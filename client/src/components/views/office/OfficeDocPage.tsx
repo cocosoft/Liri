@@ -83,6 +83,7 @@ export default function OfficeDocPage() {
   const [error, setError] = useState<string | null>(null);
   const [docSearch, setDocSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState<OfficeFileFilter>("all");
+  const [dragOver, setDragOver] = useState(false);
   const [renamingName, setRenamingName] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [creatingTemplate, setCreatingTemplate] = useState<string | null>(null);
@@ -155,6 +156,22 @@ export default function OfficeDocPage() {
       await fetchDocStatus();
     } catch {
       setError(t("office.deleteFailed", "删除失败"));
+    }
+  }
+
+  /** 拖入外部文件 → 上传到 output 目录并刷新列表 */
+  async function handleDocDrop(e: React.DragEvent) {
+    e.preventDefault();
+    setDragOver(false);
+    const dropped = e.dataTransfer.files;
+    if (!dropped || dropped.length === 0) return;
+    try {
+      for (const file of Array.from(dropped)) {
+        await useOfficeStore.getState().uploadAndSelectFile(file);
+      }
+      await fetchDocStatus();
+    } catch {
+      setError(t("office.uploadFailed", "上传失败"));
     }
   }
 
@@ -475,7 +492,23 @@ export default function OfficeDocPage() {
           }}
         />
 
-        <div className="mb-6">
+        <div
+          className={`mb-6 rounded-xl transition-colors ${
+            dragOver
+              ? "bg-blue-50/60 dark:bg-blue-950/30 ring-2 ring-blue-400"
+              : ""
+          }`}
+          onDrop={handleDocDrop}
+          onDragOver={(e) => {
+            e.preventDefault();
+            if (!dragOver) setDragOver(true);
+          }}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+              setDragOver(false);
+            }
+          }}
+        >
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-300">
               {t("office.docList", "最近文档")} ({filteredDocs.length}

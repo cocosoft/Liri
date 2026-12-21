@@ -1,0 +1,2 @@
+{"type":"turn/start","schemaVersion":1,"seq":1,"time":1000,"sessionId":"session_fixture_crash_recovery","data":{"turn":1}}
+{"type":"assistant/text","schemaVersion":1,"seq":2,"time":2000,"sessionId":"session_fixture_crash_recovery","data":{"content":"partial output before crash"}}

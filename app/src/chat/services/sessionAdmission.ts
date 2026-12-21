@@ -63,6 +63,54 @@ export function admissionSourceFromMetadata(
   return 'user_input';
 }
 
+/** 入口选项里与来源归类相关的结构化字段（`type`/`priority` 透传，不要求具体类型） */
+export interface AdmissionEntryOptions {
+  metadata?: Record<string, unknown>;
+  priority?: string;
+  _fromInternal?: boolean;
+  _fromInternalSource?: string;
+}
+
+/** 用户直接触发的内部调用来源（如上传文件后发送给 AI）：按用户输入处理，不算后台自动运行 */
+const USER_TRIGGERED_INTERNAL_SOURCES: ReadonlySet<string> = new Set([
+  'fileSendToAI',
+]);
+
+/** 已知后台自动运行来源（即使调用方漏传 `_fromInternal: true` 也按后台处理） */
+const BACKGROUND_INTERNAL_SOURCES: ReadonlySet<string> = new Set([
+  'alwayson',
+  'executeStepPrompt',
+  'queryEngine',
+]);
+
+/**
+ * 从完整入口 `options` 归类来源（2026-12-21 扩充）。
+ *
+ * 除了 `metadata` 里的系统续跑/自唤醒/计划标记，还要识别**入口级后台标记**：
+ * - `_fromInternalSource='alwayson'`（常驻自主任务）
+ * - `_fromInternalSource='executeStepPrompt'`（PDCA/计划步骤自动执行）
+ * - `priority='background'`（渠道非实时入站等后台优先级）
+ * 上述入口若在会话等待审批期间放行，仍会出现"后台自动运行"⇒ 统一归为后台来源。
+ * 用户主动触发的 `fileSendToAI` 保持 `user_input`。
+ */
+export function admissionSourceFromEntry(
+  entry?: AdmissionEntryOptions
+): SessionAdmissionSource {
+  if (!entry) return 'user_input';
+  const fromMetadata = admissionSourceFromMetadata(entry.metadata);
+  if (fromMetadata !== 'user_input') return fromMetadata;
+  const internalSource = entry._fromInternalSource?.trim();
+  if (internalSource && USER_TRIGGERED_INTERNAL_SOURCES.has(internalSource)) {
+    return 'user_input';
+  }
+  if (internalSource && BACKGROUND_INTERNAL_SOURCES.has(internalSource)) {
+    return 'background';
+  }
+  if (entry._fromInternal === true) return 'background';
+  if (entry.priority === 'background') return 'background';
+  return 'user_input';
+}
+
 /** 查询同会话仍处于 pending 的收件箱项数量（查询失败按 fail-closed 返回 1） */
 export async function countPendingInboxItems(
   sessionId: string

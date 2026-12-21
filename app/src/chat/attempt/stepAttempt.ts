@@ -93,7 +93,7 @@ import {
 import { createWatermarkReporter } from '../orchestrator/streamMessageWatermark.js';
 import { startStreamTurn } from '../orchestrator/streamMessageTurnStart.js';
 import {
-  admissionSourceFromMetadata,
+  admissionSourceFromEntry,
   isBackgroundAdmissionSource,
 } from '../services/sessionAdmission.js';
 // P2-2（2026-09-23）：请求边界事件（request/start；requestId = 该事件的 seq）
@@ -573,7 +573,7 @@ export async function* runStepAttempt(
     // P2-1l（2026-10-10）：写入单元（恢复最大 turn + 仅首轮 + 失败留痕）外移为
     // `startStreamTurn`（P0-fix / P0-fix-2 动因见其头注）；跨 `if` 的可变状态留在本处。
     if (!turnStarted) {
-      const admissionSource = admissionSourceFromMetadata(options?.metadata);
+      const admissionSource = admissionSourceFromEntry(options);
       const turn = await startStreamTurn({
         host,
         sessionId: session.id,

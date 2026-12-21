@@ -13,6 +13,7 @@ const dataDir = mkdtempSync(join(tmpdir(), 'session-admission-'));
 process.env.LIRI_DATA_DIR = dataDir;
 
 const {
+  admissionSourceFromEntry,
   admissionSourceFromMetadata,
   inspectSessionAdmission,
   isBackgroundAdmissionSource,
@@ -56,6 +57,39 @@ describe('sessionAdmission：来源归类', () => {
     expect(admissionSourceFromMetadata({ approvalResume: true })).toBe(
       'approval_resume'
     );
+  });
+
+  it('入口级后台标记（alwayson / executeStepPrompt / 渠道后台优先级）归为后台来源', () => {
+    expect(
+      admissionSourceFromEntry({
+        priority: 'background',
+        _fromInternal: true,
+        _fromInternalSource: 'alwayson',
+      })
+    ).toBe('background');
+    expect(
+      admissionSourceFromEntry({ _fromInternalSource: 'executeStepPrompt' })
+    ).toBe('background');
+    expect(admissionSourceFromEntry({ priority: 'background' })).toBe(
+      'background'
+    );
+    expect(admissionSourceFromEntry({ _fromInternal: true })).toBe(
+      'background'
+    );
+    // 用户主动上传文件发给 AI：仍是用户输入
+    expect(
+      admissionSourceFromEntry({
+        _fromInternal: true,
+        _fromInternalSource: 'fileSendToAI',
+      })
+    ).toBe('user_input');
+    // 审批后续跑即使带后台优先级也保持 approval_resume（不被降级为后台拒绝）
+    expect(
+      admissionSourceFromEntry({
+        metadata: { approvalResume: true },
+        priority: 'background',
+      })
+    ).toBe('approval_resume');
   });
 });
 

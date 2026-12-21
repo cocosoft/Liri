@@ -101,7 +101,7 @@ import { commitCompactionToSession } from './compactionCommit.js';
 import { isEstopEngaged } from '@openliri/infra/runtimeHost';
 import { STATUS_TYPE } from '@shared/types';
 import {
-  admissionSourceFromMetadata,
+  admissionSourceFromEntry,
   assertSessionAdmissible,
   inspectSessionAdmission,
   isBackgroundAdmissionSource,
@@ -423,8 +423,8 @@ export class ChatOrchestrator {
       throw new Error('No session found or created');
     }
 
-    // 会话准入闸门：后台来源（系统续跑/自唤醒/计划续跑）在有待审批卡时不得进入
-    const sendSource = admissionSourceFromMetadata(options?.metadata);
+    // 会话准入闸门：后台来源（系统续跑/自唤醒/计划续跑/内部任务）在有待审批卡时不得进入
+    const sendSource = admissionSourceFromEntry(options);
     if (isBackgroundAdmissionSource(sendSource)) {
       await assertSessionAdmissible(session.id, sendSource);
     }
@@ -1539,9 +1539,7 @@ export class ChatOrchestrator {
 
     // 会话准入闸门：后台来源（系统续跑/自唤醒/计划续跑）在有待审批卡时不得进入，
     // 不得取代挂起轮或作废其审批卡（用户输入与审批后续跑不受影响）。
-    const streamAdmissionSource = admissionSourceFromMetadata(
-      options?.metadata
-    );
+    const streamAdmissionSource = admissionSourceFromEntry(options);
     if (isBackgroundAdmissionSource(streamAdmissionSource)) {
       const admission = await inspectSessionAdmission(
         options?.sessionId,

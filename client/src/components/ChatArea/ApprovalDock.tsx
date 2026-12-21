@@ -79,10 +79,14 @@ export default function ApprovalDock({
         // 未生效通常是已过期/已被处理 ⇒ 以服务端为准刷新列表（过期卡应消失）
         removeItem(id);
         void load({ silent: true });
+        // 审批已失效 ⇒ 立即重拉运行态，刷新状态栏「待审批」徽标
+        useChatStore.getState().nudgeRuntimeProbe();
         return;
       }
       removeItem(id);
       useChatStore.getState().markApprovalResolved(id);
+      // 审批已落定 ⇒ 立即重拉运行态（后端已释放 requires_action / 可能已开始续跑）
+      useChatStore.getState().nudgeRuntimeProbe();
       addToast(
         "success",
         value === "deny"

@@ -252,30 +252,32 @@ export function CenterPanel() {
         </div>
       )}
 
-      {/* 内容区 */}
-      <div
-        className="flex-1 min-h-0 overflow-hidden"
-        style={{
-          transform: `scale(${previewZoom / 100})`,
-          transformOrigin: "top left",
-        }}
-        aria-live="polite"
-      >
-        {/* 加载/成功/失败三态由渲染器自身维护；此处只在选中文件后挂载渲染器，
-            仅 error 态由外层接管展示（避免 loading 态把渲染器挡在门外形成死锁） */}
-        {previewState === "error" ? (
-          <ErrorState
-            message={previewError ?? t("office.previewError", "文档加载失败")}
-            onRetry={() => {
-              if (selectedFile) {
-                setPreviewState("loading");
-              }
-            }}
-            onDownload={handleDownload}
-          />
+      {/* 内容区：按缩放比例反向设置布局尺寸再 scale，保证放大/缩小后仍完整贴合可视区且内部可滚动 */}
+      <div className="flex-1 min-h-0 overflow-hidden" aria-live="polite">
+        <div
+          className="origin-top-left"
+          style={{
+            width: `${10000 / previewZoom}%`,
+            height: `${10000 / previewZoom}%`,
+            transform: `scale(${previewZoom / 100})`,
+          }}
+        >
+          {/* 加载/成功/失败三态由渲染器自身维护；此处只在选中文件后挂载渲染器，
+              仅 error 态由外层接管展示（避免 loading 态把渲染器挡在门外形成死锁） */}
+          {previewState === "error" ? (
+            <ErrorState
+              message={previewError ?? t("office.previewError", "文档加载失败")}
+              onRetry={() => {
+                if (selectedFile) {
+                  setPreviewState("loading");
+                }
+              }}
+              onDownload={handleDownload}
+            />
         ) : (
           selectedFile && <PreviewContent file={selectedFile} />
         )}
+        </div>
       </div>
     </div>
   );

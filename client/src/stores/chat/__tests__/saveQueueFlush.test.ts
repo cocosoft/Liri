@@ -70,4 +70,31 @@ describe("P2-7：SaveQueue.flush 等待在途 flush", () => {
     expect(flushed).toBe(true);
     expect(order).toEqual(["start:old", "end:old", "start:new", "end:new"]);
   });
+
+  it("无效 pending 不会让 flush 死循环，且不会卡死后续落盘", async () => {
+    const q = new SaveQueue(60_000);
+    // 缺 sessionId：旧实现的条件分支同步结束 ⇒ _flushPromise 变成已结算但非空的残留值
+    q.enqueue("", "m1", blocksOf("bad"), true);
+    await q.flush();
+    expect(mocks.updateMessageBlocks).not.toHaveBeenCalled();
+    expect(q.hasPending).toBe(false);
+
+    q.enqueue("s1", "m1", blocksOf("ok"), true);
+    await q.flush();
+    expect(mocks.updateMessageBlocks).toHaveBeenCalledTimes(1);
+  });
+
+  it("此前坏掉的 flush 不应阻塞后续链式 flush", async () => {
+    const q = new SaveQueue(60_000);
+    q.enqueue("", "m1", blocksOf("bad"), true);
+    q.enqueue("", "m1", blocksOf("bad2"), true);
+    await Promise.race([
+      q.flush(),
+      new Promise((_, rej) =>
+        setTimeout(() => rej(new Error("flush hang")), 300),
+      ),
+    ]);
+    expect(q.hasPending).toBe(false);
+    expect(mocks.updateMessageBlocks).not.toHaveBeenCalled();
+  });
 });

@@ -54,11 +54,15 @@ import TableBlock from "./TableBlock";
 import { parseMarkdown } from "../../utils/markdownParser";
 import { isLatexFormula } from "../../utils/latexDetector";
 
+export type MarkdownRenderStatus = "rendering" | "rendered" | "degraded";
+
 interface MarkdownRendererProps {
   content: string;
   isStreaming?: boolean;
   onPreviewFile?: (path: string) => void;
   knownFilePaths?: string[];
+  /** 渲染状态变化回调（供文件预览等外层展示渲染进度） */
+  onRenderStatusChange?: (status: MarkdownRenderStatus) => void;
 }
 
 /** 渲染安全上限：超过此长度的内容跳过 markdown 解析，直接截断显示 */
@@ -69,11 +73,22 @@ function MarkdownRenderer({
   isStreaming,
   onPreviewFile,
   knownFilePaths,
+  onRenderStatusChange,
 }: MarkdownRendererProps) {
   const blockIdRef = useRef(0);
   // N6 修复：mermaid 只处理本组件容器内的元素（原全局 querySelectorAll 越权）
   const containerRef = useRef<HTMLDivElement>(null);
   const { t } = useTranslation();
+
+  // 回调放 ref，避免内联回调身份变化导致 mermaid 渲染 effect 反复执行
+  const onRenderStatusChangeRef = useRef(onRenderStatusChange);
+  onRenderStatusChangeRef.current = onRenderStatusChange;
+  const reportRenderStatus = useCallback(
+    (status: MarkdownRenderStatus) => {
+      onRenderStatusChangeRef.current?.(status);
+    },
+    [],
+  );
 
   /** content 归一化（undefined 防护）：调用方可能传未初始化的 result，直接 .length 会崩溃 */
   const normalizedContent = content ?? "";
@@ -113,11 +128,34 @@ function MarkdownRenderer({
     // ⑤ try/catch 兜底：语法错误不再 unhandled rejection，降级显示原文
     mermaid.initialize({ startOnLoad: false, securityLevel: "strict" });
     const root = containerRef.current;
-    if (!root) return;
+    if (!root) {
+      // 超长截断等不走容器渲染的分支：直接给出终态（截断告警已由组件本身展示）
+      reportRenderStatus(isTruncated ? "degraded" : "rendered");
+      return;
+    }
     let cancelled = false;
-    const mermaidElements = root.querySelectorAll<HTMLElement>(".mermaid");
+    const mermaidElements = Array.from(
+      root.querySelectorAll<HTMLElement>(".mermaid:not(.rendered)"),
+    );
+    if (mermaidElements.length === 0) {
+      reportRenderStatus(isTruncated ? "degraded" : "rendered");
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    reportRenderStatus("rendering");
+    let remaining = mermaidElements.length;
+    let failedCount = 0;
+    const settleOne = () => {
+      remaining -= 1;
+      if (cancelled || remaining > 0) return;
+      reportRenderStatus(
+        failedCount > 0 || isTruncated ? "degraded" : "rendered",
+      );
+    };
+
     mermaidElements.forEach(async (el) => {
-      if (el.classList.contains("rendered")) return;
       const id = `mermaid-${Date.now()}-${Math.random().toString(36).slice(2)}`;
       const code = el.textContent || "";
       try {
@@ -137,6 +175,7 @@ function MarkdownRenderer({
         document.getElementById(id)?.remove();
         document.getElementById(`d${id}`)?.remove();
         if (cancelled) return;
+        failedCount += 1;
         // 降级 UI：通俗提示（不用"语法/mermaid"等技术术语）+ 原样保留源码（可复制），
         // 不再以红字刷屏（文案见 `chat.mermaidRenderFailed`）
         const fallback = document.createElement("div");
@@ -151,12 +190,14 @@ function MarkdownRenderer({
         pre.textContent = code;
         fallback.append(hint, pre);
         el.replaceWith(fallback);
+      } finally {
+        settleOne();
       }
     });
     return () => {
       cancelled = true;
     };
-  }, [blocks, t]);
+  }, [blocks, t, isTruncated, reportRenderStatus]);
 
   const renderHeading = (content: string, level: number, key: string) => {
     return (

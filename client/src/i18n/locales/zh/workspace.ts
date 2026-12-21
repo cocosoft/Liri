@@ -1550,6 +1550,7 @@ const zhWorkspace = {
     noProjects: "暂无项目",
     createFirst: "创建第一个项目",
     sessionCount: "{{count}} 个会话",
+    lastActive: "最近活跃 {{time}}",
     badgeToday: "今天",
     badgeThisWeek: "本周",
     badgeEarlier: "更早",

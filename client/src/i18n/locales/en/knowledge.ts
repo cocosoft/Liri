@@ -81,6 +81,9 @@ const enKnowledge = {
     selectDocHint: "Select a knowledge document to view details",
     selectDocHintDesc:
       "The list on the left shows all documents in the current knowledge base",
+    emptyPaneHint: "No knowledge documents to show",
+    emptyPaneHintDesc:
+      "Upload a document, create a knowledge base, or adjust filters on the left.",
     uploadDoc: "Upload Document",
     viewStats: "View Stats",
     untitledDoc: "Untitled Document",

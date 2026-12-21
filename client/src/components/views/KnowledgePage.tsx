@@ -937,48 +937,76 @@ function KnowledgePage() {
                   )}
                 </div>
               ) : !selectedFile ? (
-                <div
-                  className={`flex items-center justify-center h-full ${textSecondary}`}
-                >
-                  <div className="text-center">
-                    <svg
-                      className="w-16 h-16 mx-auto mb-4 opacity-30"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      stroke="currentColor"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={1}
-                        d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-                      />
-                    </svg>
-                    <p className="text-sm">{t("knowledge.selectDocHint")}</p>
-                    <p className="text-xs mt-1 opacity-60">
-                      {t("knowledge.selectDocHintDesc")}
-                    </p>
-                    <div className="flex items-center justify-center gap-3 mt-4">
-                      <button
-                        onClick={() => {
-                          const el = document.querySelector<HTMLButtonElement>(
-                            '[data-testid="file-upload-trigger"]',
-                          );
-                          el?.click();
-                        }}
-                        className="px-3 py-1.5 text-xs bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
+                listTotal === 0 ? (
+                  // 2026-12-21：列表为空时不再叠加「选择文档」空态与重复上传按钮
+                  //（上传/新建入口已在左侧空态与底部拖拽区；统计入口在页头 📊）
+                  <div
+                    className={`flex items-center justify-center h-full ${textSecondary}`}
+                  >
+                    <div className="text-center">
+                      <svg
+                        className="w-16 h-16 mx-auto mb-4 opacity-30"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        stroke="currentColor"
                       >
-                        {t("knowledge.uploadDoc")}
-                      </button>
-                      <button
-                        onClick={() => setShowStats(true)}
-                        className="px-3 py-1.5 text-xs border rounded-md hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
-                      >
-                        {t("knowledge.viewStats")}
-                      </button>
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={1}
+                          d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+                        />
+                      </svg>
+                      <p className="text-sm">{t("knowledge.emptyPaneHint")}</p>
+                      <p className="text-xs mt-1 opacity-60">
+                        {t("knowledge.emptyPaneHintDesc")}
+                      </p>
                     </div>
                   </div>
-                </div>
+                ) : (
+                  <div
+                    className={`flex items-center justify-center h-full ${textSecondary}`}
+                  >
+                    <div className="text-center">
+                      <svg
+                        className="w-16 h-16 mx-auto mb-4 opacity-30"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        stroke="currentColor"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={1}
+                          d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+                        />
+                      </svg>
+                      <p className="text-sm">{t("knowledge.selectDocHint")}</p>
+                      <p className="text-xs mt-1 opacity-60">
+                        {t("knowledge.selectDocHintDesc")}
+                      </p>
+                      <div className="flex items-center justify-center gap-3 mt-4">
+                        <button
+                          onClick={() => {
+                            const el = document.querySelector<HTMLButtonElement>(
+                              '[data-testid="file-upload-trigger"]',
+                            );
+                            el?.click();
+                          }}
+                          className="px-3 py-1.5 text-xs bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
+                        >
+                          {t("knowledge.uploadDoc")}
+                        </button>
+                        <button
+                          onClick={() => setShowStats(true)}
+                          className="px-3 py-1.5 text-xs border rounded-md hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+                        >
+                          {t("knowledge.viewStats")}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )
               ) : editor.isEditing && selectedFile ? (
                 <KnowledgeEditor
                   file={selectedFile}

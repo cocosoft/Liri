@@ -1596,6 +1596,7 @@ const enWorkspace = {
     noProjects: "No projects",
     createFirst: "Create your first project",
     sessionCount: "{{count}} sessions",
+    lastActive: "Last active {{time}}",
     badgeToday: "Today",
     badgeThisWeek: "This week",
     badgeEarlier: "Earlier",

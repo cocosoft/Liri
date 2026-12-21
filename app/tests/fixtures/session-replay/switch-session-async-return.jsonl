@@ -1,0 +1,4 @@
+{"type":"turn/start","schemaVersion":1,"seq":1,"time":1000,"sessionId":"session_fixture_switch_race","data":{"turn":1}}
+{"type":"turn/start","schemaVersion":1,"seq":2,"time":2000,"sessionId":"session_fixture_switch_race","data":{"turn":2}}
+{"type":"turn/end","schemaVersion":1,"seq":3,"time":3000,"sessionId":"session_fixture_switch_race","data":{"turn":2,"finishReason":"stop"}}
+{"type":"turn/end","schemaVersion":1,"seq":4,"time":4000,"sessionId":"session_fixture_switch_race","data":{"turn":1,"finishReason":"stop"}}

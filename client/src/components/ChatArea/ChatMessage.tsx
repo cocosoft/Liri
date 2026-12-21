@@ -767,7 +767,7 @@ const ChatMessageMemo = memo(
           {/* 底部：时间戳 + 操作按钮（同一行） */}
           {!message.error && !isModelInputNotice && (
             <div
-              className={`flex items-center gap-2 mt-1 text-[10px] text-gray-400 dark:text-gray-500 ${isUser ? "justify-end flex-row-reverse" : "justify-start"}`}
+              className={`flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 text-[10px] text-gray-400 dark:text-gray-500 [&>button]:whitespace-nowrap [&>button]:shrink-0 ${isUser ? "justify-end flex-row-reverse" : "justify-start"}`}
             >
               {/* 时间戳 */}
               {message.timestamp && (

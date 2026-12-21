@@ -61,6 +61,11 @@ import {
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { isAwaitingApprovalPayload } from '@openliri/infra/utils/toolContract';
+import {
+  assertScopeCurrent,
+  isScopeCurrent,
+  type SessionExecutionScope,
+} from './sessionExecutionScope';
 
 const logger = getLogger('chat:manager');
 
@@ -181,6 +186,11 @@ export interface SessionLookupResult {
   content?: string;
   nextFromSeq?: number;
   reason?: string;
+}
+
+export interface AppendStreamEventOptions extends TurnEndAppendOptions {
+  /** P1-3：本次事件的执行作用域；旧代次提交返回 STALE_EXECUTION_COMMIT */
+  executionScope?: SessionExecutionScope;
 }
 
 export interface AppendStreamEventResult {
@@ -341,11 +351,38 @@ export class ChatEventLogStore {
     }
   }
 
+  private staleScopeRejection(
+    sessionId: string,
+    event: LiriEvent,
+    scope: SessionExecutionScope | undefined
+  ): AppendStreamEventResult | null {
+    if (!scope || isScopeCurrent(scope)) return null;
+    try {
+      assertScopeCurrent(scope);
+    } catch {
+      // assertScopeCurrent 已计数；此处只做拒绝归因
+    }
+    logger.warn('chat:manager 事件被过期执行作用域拒绝写入', {
+      sessionId,
+      eventType: event.type,
+      scopeEpoch: scope.epoch,
+      scopeTurn: scope.turnId,
+    });
+    return { ok: false, reason: 'STALE_EXECUTION_COMMIT', tailSeq: 0 };
+  }
+
   private async appendEventToLog(
     sessionId: string,
     eventLog: EventLogStorage,
-    event: LiriEvent
+    event: LiriEvent,
+    options?: AppendStreamEventOptions
   ): Promise<AppendStreamEventResult> {
+    const staleRejected = this.staleScopeRejection(
+      sessionId,
+      event,
+      options?.executionScope
+    );
+    if (staleRejected) return staleRejected;
     if (!eventLog.exists()) {
       const migrator = new MessageToEventMigrator(
         eventLog,
@@ -383,6 +420,14 @@ export class ChatEventLogStore {
       event
     );
     if (!checked.ok) return checked.result;
+
+    // 异步 seed/校验期间 epoch 可能已推进（切换/删除/新执行）⇒ 写入前再校验一次
+    const staleAfterCheck = this.staleScopeRejection(
+      sessionId,
+      event,
+      options?.executionScope
+    );
+    if (staleAfterCheck) return staleAfterCheck;
 
     const result = await eventLog.append(event);
     if (result.ok) {
@@ -585,7 +630,7 @@ export class ChatEventLogStore {
   async appendStreamEvent(
     sessionId: string,
     event: LiriEvent,
-    options?: TurnEndAppendOptions
+    options?: AppendStreamEventOptions
   ): Promise<AppendStreamEventResult> {
     // 2026-12-06（会话 `session_mxbt7dyl9a56812e89`）：turn/end **原子占位**。
     // 检查与写入之间若被另一写者插入，会出现同一 turn 两条 end（synthetic canceled +
@@ -607,7 +652,7 @@ export class ChatEventLogStore {
     try {
       const eventLog = this.getOrCreateEventLog(sessionId);
       const result = await this.enqueueGuardedAppend(eventLog, () =>
-        this.appendEventToLog(sessionId, eventLog, event)
+        this.appendEventToLog(sessionId, eventLog, event, options)
       );
       if (!result.ok && ownsTurnEndReservation) {
         // 写入失败（含不变量拒绝）⇒ 归还占位，允许后续写者补写终态

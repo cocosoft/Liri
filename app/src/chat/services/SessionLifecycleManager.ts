@@ -59,6 +59,7 @@ import { resetDemandAskBudget } from '../interactionAutoApprove.js';
 import { MessageService } from './MessageService.js';
 import { eventNotificationService } from './EventNotificationService.js';
 import { clearPathCheckCache } from './PathGuardService';
+import { advanceSessionEpoch } from '../manager/sessionExecutionScope';
 import { createSystemAbortReason } from '@modules/query';
 import { getLocalSession, mapSessionStatusToState } from './ChatHelper';
 import type {
@@ -723,11 +724,13 @@ export class SessionLifecycleManager {
       const currentId = this.currentId.get();
       if (currentId && currentId !== sessionId) {
         this.sessionLeaveTimes.set(currentId, Date.now());
+        advanceSessionEpoch(currentId);
       }
 
       // P2-3 修复：切换不存在的会话抛 404（不允许静默重建空会话）
       await this._ensureSessionLoaded(sessionId, false);
       this.currentId.set(sessionId);
+      advanceSessionEpoch(sessionId);
 
       // 会话切换时清理路径校验缓存
       clearPathCheckCache();
@@ -847,6 +850,8 @@ export class SessionLifecycleManager {
    * 挂起快照 / turn/end 登记等 per-session 条目，防止 ID 复用串状态）。
    */
   private _cleanupSessionRuntime(sessionId: string): void {
+    // P1-3：删除/清空会话即推进 epoch，旧异步回调的后续提交按 STALE_EXECUTION_COMMIT 拒绝
+    advanceSessionEpoch(sessionId);
     const pendingAbort = this.sessionAbortControllers.get(sessionId);
     if (pendingAbort) {
       // 二期 O2-1（2026-09-24）：会话删除触发的**清理性中止**属系统侧 —— 带 reason 声明来源，

@@ -65,6 +65,7 @@ import {
   markSessionResuming,
   clearSessionResuming,
 } from '../turnEndRegistry';
+import { advanceSessionEpoch } from './sessionExecutionScope';
 import { TRANSIENT_AWAITING_APPROVAL } from '../services/ToolExecutionService';
 // 2026-12-11（单一判定点）：`turn/end.finishReason` 的唯一映射入口
 import { decideTurnEnd } from '../services/turnRuntime';
@@ -450,6 +451,8 @@ export class ChatStreamResume {
     // 续跑入口的 `getOrLoadSession()` 会触发孤儿审批收割；若不登记，收割器会把这条
     // 正在恢复的审批占位误判为「批准后未续跑」并抢先写假终态/关闭 turn。
     markSessionResuming(sessionId);
+    // P1-3：续跑视为该会话的新执行代次（旧流/旧回调的提交随之失效）
+    advanceSessionEpoch(sessionId);
     try {
       // 中断治理（2026-08-15）：resume 时同步恢复会话状态（PAUSED → ACTIVE），
       // 避免崩溃恢复标记的 paused 会话在磁盘上永久冻结；失败不阻断检查点恢复主流程

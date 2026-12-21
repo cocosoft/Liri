@@ -46,6 +46,10 @@ import {
 } from '../turnEndRegistry';
 import { isApprovalResumePending } from '@openliri/service/runtime/approvalResumeGate';
 import { getSessionSuspensionRegistry } from '../services/SessionSuspensionRegistry';
+import {
+  createExecutionScope,
+  isScopeCurrent,
+} from './sessionExecutionScope';
 
 const logger = getLogger('chat:manager');
 
@@ -485,9 +489,11 @@ export async function reapOrphanApprovalCalls(
     };
   }
   const now = ports.now ?? Date.now;
+  const scope = createExecutionScope(ports.sessionId, 'approval-reaper');
   const events = await readAllEvents(ports);
-  // 读取事件后二次复核：期间续跑可能已启动（避免用旧快照写假终态）
+  // 读取事件后二次复核：期间续跑/新执行可能已启动（避免用旧快照写假终态）
   if (
+    !isScopeCurrent(scope) ||
     isSessionResuming(ports.sessionId) ||
     isApprovalResumePending(ports.sessionId)
   ) {

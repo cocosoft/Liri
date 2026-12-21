@@ -27,9 +27,8 @@
  * 直接读写）仍归宿主所有 —— 本模块不持有，经 getter/setter 注入。
  */
 
-import { STATUS_TYPE } from '@shared/types';
+import { AWAITING_APPROVAL_FINISH_REASON, STATUS_TYPE } from '@shared/types';
 import { getLogger } from '@openliri/infra/monitoring';
-import { TRANSIENT_AWAITING_APPROVAL } from '../services/ToolExecutionService';
 import {
   getYieldRegistry,
   getYieldWaitingStore,
@@ -710,7 +709,7 @@ export class ChatRecovery {
         metadata,
         pendingApprovals: admission.pendingApprovals,
       });
-      return { ok: false, error: TRANSIENT_AWAITING_APPROVAL };
+      return { ok: false, error: AWAITING_APPROVAL_FINISH_REASON };
     }
     let result: { ok: boolean; error?: string };
     try {

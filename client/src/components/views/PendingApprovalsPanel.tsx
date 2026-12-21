@@ -26,6 +26,7 @@ import {
   isOutsideWorkspaceMarker,
 } from "../ChatArea/approvalBadges";
 import { currentLocale } from "../../utils/format";
+import { useChatStore } from "../../stores/chat";
 
 function formatCreatedAt(ts?: number): string {
   if (typeof ts !== "number" || !Number.isFinite(ts)) return "";
@@ -42,6 +43,7 @@ export default function PendingApprovalsPanel() {
   const loadFailed = usePendingApprovalsStore((s) => s.loadFailed);
   const load = usePendingApprovalsStore((s) => s.load);
   const reply = usePendingApprovalsStore((s) => s.reply);
+  const removeItem = usePendingApprovalsStore((s) => s.removeItem);
   /** 正在处理的那一条（避免并发点击同一张卡） */
   const [replyingId, setReplyingId] = useState<string | null>(null);
   /** 单卡失败原因（就地内联：位置本身说明"哪一张卡没处理成功"） */
@@ -82,7 +84,11 @@ export default function PendingApprovalsPanel() {
         void load({ silent: true });
         return;
       }
-      // 生效 ⇒ 与服务端对齐（该卡已不再是 pending）
+      // 生效 ⇒ 本地立即落定（消息流锚点/工具卡 + 全局列表 + 运行态徽标同源刷新）
+      removeItem(id);
+      useChatStore.getState().markApprovalResolved(id);
+      useChatStore.getState().nudgeRuntimeProbe();
+      // 与服务端对齐（该卡已不再是 pending）
       await load({ silent: true });
     } finally {
       setReplyingId(null);

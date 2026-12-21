@@ -24,6 +24,7 @@ import { getToolManager } from '@modules/tools';
 
 import { getLogger } from '@openliri/infra/monitoring';
 import { GITHUB_API_BASE } from '@openliri/infra/constants';
+import { htmlToMarkdown } from '@openliri/infra/media/doc/htmlMarkdown';
 const logger = getLogger('commands:tools:network:fetch');
 
 /** 默认内容截断长度 */
@@ -235,39 +236,8 @@ function formatDuration(ms: number): string {
   return `${minutes}m ${seconds}s`;
 }
 
-/**
- * HTML → Markdown 转换
- * 对标 CC reference/cc_code/tools/WebFetchTool.ts htmlToMarkdown()
- */
-function htmlToMarkdown(html: string): string {
-  return html
-    .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
-    .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
-    .replace(/<h1[^>]*>(.*?)<\/h1>/gi, '# $1\n\n')
-    .replace(/<h2[^>]*>(.*?)<\/h2>/gi, '## $1\n\n')
-    .replace(/<h3[^>]*>(.*?)<\/h3>/gi, '### $1\n\n')
-    .replace(/<h4[^>]*>(.*?)<\/h4>/gi, '#### $1\n\n')
-    .replace(/<h5[^>]*>(.*?)<\/h5>/gi, '##### $1\n\n')
-    .replace(/<h6[^>]*>(.*?)<\/h6>/gi, '###### $1\n\n')
-    .replace(/<p[^>]*>(.*?)<\/p>/gi, '$1\n\n')
-    .replace(/<a[^>]*href="([^"]*)"[^>]*>(.*?)<\/a>/gi, '[$2]($1)')
-    .replace(/<li[^>]*>(.*?)<\/li>/gi, '- $1\n')
-    .replace(/<strong[^>]*>(.*?)<\/strong>/gi, '**$1**')
-    .replace(/<b[^>]*>(.*?)<\/b>/gi, '**$1**')
-    .replace(/<em[^>]*>(.*?)<\/em>/gi, '*$1*')
-    .replace(/<i[^>]*>(.*?)<\/i>/gi, '*$1*')
-    .replace(/<code[^>]*>(.*?)<\/code>/gi, '`$1`')
-    .replace(/<pre[^>]*>(.*?)<\/pre>/gi, '```\n$1\n```\n')
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&')
-    .replace(/&quot;/g, '"')
-    .replace(/<[^>]+>/g, '')
-    .replace(/\n\s*\n\s*\n/g, '\n\n')
-    .trim();
-}
+// 2026-12-21（Phase 2 归一）：HTML→Markdown 删除本地正则副本，统一复用 infra 零依赖解析器
+// （import 见文件顶部）。
 
 /**
  * 提示词提取

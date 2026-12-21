@@ -50,4 +50,7 @@ export { ZipConverter } from './converters/ZipConverter';
 export { IpynbConverter } from './converters/IpynbConverter';
 export { RssConverter } from './converters/RssConverter';
 export { OutlookMsgConverter } from './converters/OutlookMsgConverter';
-export { htmlToMarkdown, convertString } from './utils/HtmlMarkdownify';
+// 2026-12-21（Phase 2 归一）：HTML→Markdown 唯一实现收口到 infra（零依赖解析器）；
+// 原 cheerio 版 utils/HtmlMarkdownify.ts 已删除，`convertString` 保留为别名出口。
+export { htmlToMarkdown } from '@openliri/infra/media/doc/htmlMarkdown';
+export { htmlToMarkdown as convertString } from '@openliri/infra/media/doc/htmlMarkdown';

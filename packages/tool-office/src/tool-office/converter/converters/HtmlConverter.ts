@@ -1,7 +1,7 @@
 import { BaseConverter } from '../engine/BaseConverter';
 import type { ConversionResult, ConversionContext } from '../engine/types';
 import { PRIORITY_GENERIC_FILE_FORMAT } from '../engine/types';
-import { htmlToMarkdown } from '../utils/HtmlMarkdownify';
+import { htmlToMarkdown } from '@openliri/infra/media/doc/htmlMarkdown';
 import { AppError } from '@openliri/infra/error';
 import { ErrorCodes } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';

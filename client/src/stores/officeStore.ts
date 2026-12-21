@@ -116,6 +116,7 @@ export interface OfficeState {
   restoreChatMessages: (msgs: ChatMessage[]) => void;
 
   // --- 邮件/日历（保留兼容） ---
+  /** 不传 templates/docs（如仅更新连接状态）时保留现有模板与文件列表 */
   setDocStatus: (
     s: string | null,
     templates?: string[],
@@ -135,6 +136,21 @@ export interface OfficeState {
 
 /** LRU 缓存条目上限 */
 const OFFICE_STORE_CACHE_MAX = 20;
+
+/**
+ * 文件列表替换后同步当前选中文件：
+ * - 仍在列表中：更新为最新对象（刷新 path/mtime）
+ * - 已被删除/重命名（id 即文件名）：清空选中并复位预览态，避免预览指向不存在的旧路径
+ */
+function reconcileSelectedFile(
+  fileList: FileInfo[],
+  selectedFile: FileInfo | null,
+): Partial<Pick<OfficeState, "selectedFile" | "previewState" | "previewError">> {
+  if (!selectedFile) return {};
+  const fresh = fileList.find((f) => f.id === selectedFile.id);
+  if (fresh) return { selectedFile: fresh };
+  return { selectedFile: null, previewState: "idle", previewError: null };
+}
 
 export const useOfficeStore = create<OfficeState>((set, get) => ({
   fileList: [],
@@ -206,7 +222,10 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
         ...f,
         id: f.name,
       }));
-      set({ fileList: fileInfos });
+      set((state) => ({
+        fileList: fileInfos,
+        ...reconcileSelectedFile(fileInfos, state.selectedFile),
+      }));
     } catch {
       // 静默失败，保持旧列表
     }
@@ -256,11 +275,17 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
 
   restoreChatMessages: (msgs) => set({ chatMessages: msgs }),
 
-  setDocStatus: (s, templates = [], docs = []) =>
-    set({
-      docStatus: s,
-      docTemplates: templates,
-      fileList: docs.map((d) => ({ ...d, id: d.name })),
+  setDocStatus: (s, templates, docs) =>
+    set((state) => {
+      const fileList = docs
+        ? docs.map((d) => ({ ...d, id: d.name }))
+        : state.fileList;
+      return {
+        docStatus: s,
+        docTemplates: templates ?? state.docTemplates,
+        fileList,
+        ...(docs ? reconcileSelectedFile(fileList, state.selectedFile) : {}),
+      };
     }),
 
   setMailConfigured: (v) => set({ mailConfigured: v }),

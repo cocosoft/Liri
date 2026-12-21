@@ -1322,14 +1322,19 @@ export async function handleFileStream(
       '.mp3': 'audio/mpeg',
       '.wav': 'audio/wav',
       '.ogg': 'audio/ogg',
+      '.opus': 'audio/opus',
       '.aac': 'audio/aac',
       '.m4a': 'audio/mp4',
       '.flac': 'audio/flac',
+      '.wma': 'audio/x-ms-wma',
       '.mp4': 'video/mp4',
+      '.m4v': 'video/mp4',
       '.webm': 'video/webm',
       '.mov': 'video/quicktime',
       '.avi': 'video/x-msvideo',
       '.mkv': 'video/x-matroska',
+      '.flv': 'video/x-flv',
+      '.wmv': 'video/x-ms-wmv',
     };
     const contentType = mimeTypes[ext] || 'application/octet-stream';
 

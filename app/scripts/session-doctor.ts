@@ -18,10 +18,11 @@
  */
 
 import { existsSync, readFileSync, readdirSync, statSync } from 'fs';
-import { join, resolve, basename } from 'path';
+import { join, resolve, basename, dirname } from 'path';
 import { resolveDataDir } from '@openliri/infra/environment';
 import type { LiriEvent } from '@modules/session/types/events';
 import { isLiriEvent } from '@modules/session/types/events';
+import { deriveMessagesFromEvents } from '@modules/session/storage/EventMessageDeriver';
 
 const SUSPENSION_PHASE = {
   suspended: 'suspended',
@@ -105,6 +106,25 @@ export interface SessionMetrics {
 export interface SessionDoctorFile {
   sessionId: string;
   eventsPath: string;
+}
+
+export type ProjectionMismatchKind =
+  | 'missing_in_projection'
+  | 'missing_in_events'
+  | 'content_mismatch'
+  | 'last_event_seq_mismatch';
+
+export interface ProjectionMismatch {
+  id: string;
+  kind: ProjectionMismatchKind;
+  detail: Record<string, unknown>;
+}
+
+export interface ProjectionParityResult {
+  ok: boolean;
+  derivedCount: number;
+  projectedCount: number;
+  mismatches: ProjectionMismatch[];
 }
 
 interface ActiveTurn {
@@ -490,6 +510,153 @@ export function readSessionEventFile(eventsPath: string): {
   return { events, invalidLines };
 }
 
+interface ProjectionMessageRecord {
+  id: string;
+  role?: string;
+  content?: string;
+  lastEventSeq?: number;
+}
+
+function readProjectionMessages(messagesPath: string): ProjectionMessageRecord[] {
+  if (!existsSync(messagesPath)) return [];
+  const content = readFileSync(messagesPath, 'utf-8');
+  const records: ProjectionMessageRecord[] = [];
+  for (const line of content.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      if (!parsed || typeof parsed !== 'object') continue;
+      const record = parsed as Record<string, unknown>;
+      if (typeof record.id !== 'string' || record.id.length === 0) continue;
+      records.push({
+        id: record.id,
+        ...(typeof record.role === 'string' ? { role: record.role } : {}),
+        ...(typeof record.content === 'string'
+          ? { content: record.content }
+          : {}),
+        ...(typeof record.lastEventSeq === 'number'
+          ? { lastEventSeq: record.lastEventSeq }
+          : {}),
+      });
+    } catch {
+      // 单行损坏由事件诊断/后续修复处理；这里跳过不伪造记录
+    }
+  }
+  return records;
+}
+
+/** 事件回放派生消息与 messages.jsonl 投影一致性检查（只读） */
+export function checkProjectionParity(
+  sessionDir: string
+): ProjectionParityResult {
+  const eventsPath = join(sessionDir, 'events.jsonl');
+  const messagesPath = join(sessionDir, 'messages.jsonl');
+  const events = existsSync(eventsPath)
+    ? readSessionEventFile(eventsPath).events
+    : [];
+  const derived = deriveMessagesFromEvents(events, []);
+  const projected = readProjectionMessages(messagesPath);
+  const derivedById = new Map(derived.map((m) => [m.id, m]));
+  const projectedById = new Map(projected.map((m) => [m.id, m]));
+  const mismatches: ProjectionMismatch[] = [];
+
+  for (const [id, d] of derivedById) {
+    const p = projectedById.get(id);
+    if (!p) {
+      mismatches.push({
+        id,
+        kind: 'missing_in_projection',
+        detail: { derivedContentLength: (d.content ?? '').length },
+      });
+      continue;
+    }
+    if ((d.content ?? '') !== (p.content ?? '')) {
+      mismatches.push({
+        id,
+        kind: 'content_mismatch',
+        detail: {
+          derivedLength: (d.content ?? '').length,
+          projectedLength: (p.content ?? '').length,
+        },
+      });
+    }
+    if (
+      typeof d.lastEventSeq === 'number' &&
+      p.lastEventSeq !== d.lastEventSeq
+    ) {
+      mismatches.push({
+        id,
+        kind: 'last_event_seq_mismatch',
+        detail: {
+          derivedSeq: d.lastEventSeq,
+          projectedSeq: p.lastEventSeq ?? null,
+        },
+      });
+    }
+  }
+
+  for (const id of projectedById.keys()) {
+    if (!derivedById.has(id)) {
+      mismatches.push({
+        id,
+        kind: 'missing_in_events',
+        detail: {},
+      });
+    }
+  }
+
+  mismatches.sort(
+    (a, b) => a.id.localeCompare(b.id) || a.kind.localeCompare(b.kind)
+  );
+  return {
+    ok: mismatches.length === 0,
+    derivedCount: derived.length,
+    projectedCount: projected.length,
+    mismatches,
+  };
+}
+
+function appendProjectionViolation(
+  diagnostic: SessionDiagnostic,
+  sessionDir: string
+): void {
+  if (!existsSync(join(sessionDir, 'messages.jsonl'))) return;
+  const parity = checkProjectionParity(sessionDir);
+  if (parity.ok) return;
+  diagnostic.violations.push({
+    code: 'PROJECTION_MISMATCH',
+    sessionId: diagnostic.sessionId,
+    detail: {
+      derivedCount: parity.derivedCount,
+      projectedCount: parity.projectedCount,
+      mismatchCount: parity.mismatches.length,
+      sample: parity.mismatches.slice(0, 5),
+    },
+  });
+}
+
+/** 目录级诊断：事件不变量 + 投影一致性（只读） */
+export function diagnoseSessionDirectory(
+  sessionDir: string,
+  sessionIdFallback?: string
+): SessionDiagnostic {
+  const eventsPath = join(sessionDir, 'events.jsonl');
+  const { events, invalidLines } = existsSync(eventsPath)
+    ? readSessionEventFile(eventsPath)
+    : { events: [], invalidLines: 0 };
+  const diagnostic = inspectSessionEvents(events, sessionIdFallback);
+  if (invalidLines > 0) {
+    diagnostic.violations.push({
+      code: 'INVALID_EVENT_LINE',
+      sessionId: diagnostic.sessionId,
+      detail: { invalidLines },
+    });
+  }
+  appendProjectionViolation(diagnostic, sessionDir);
+  return diagnostic;
+}
+
 interface CliOptions {
   home?: string;
   session?: string;
@@ -532,6 +699,7 @@ function scanSessions(options: CliOptions): {
         detail: { invalidLines: bad },
       });
     }
+    appendProjectionViolation(diagnostic, dirname(file.eventsPath));
     diagnostics.push(diagnostic);
   }
   return {

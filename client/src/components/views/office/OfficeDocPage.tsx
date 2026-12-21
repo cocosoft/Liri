@@ -76,6 +76,7 @@ export default function OfficeDocPage() {
   const { docStatus, fileList, docTemplates, setDocStatus } = useOfficeStore();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [docSearch, setDocSearch] = useState("");
   const [creatingTemplate, setCreatingTemplate] = useState<string | null>(null);
   const [sendingToChat, setSendingToChat] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -117,6 +118,18 @@ export default function OfficeDocPage() {
   /** 预览文档：跳转到办公主页中栏预览（支持 Office / PDF / 文本代码 / 图片等全部类型） */
   function handlePreviewDoc(name: string) {
     navigate(`/office?file=${encodeURIComponent(name)}`);
+  }
+
+  /** 删除 output 目录内文件 */
+  async function handleDeleteDoc(name: string) {
+    if (!window.confirm(t("office.confirmDelete", "确定要删除此文件吗？")))
+      return;
+    try {
+      await officeApi.deleteDoc(name);
+      await fetchDocStatus();
+    } catch {
+      setError(t("office.deleteFailed", "删除失败"));
+    }
   }
 
   /** 上传任意可预览文件到 output 目录 */
@@ -233,6 +246,12 @@ export default function OfficeDocPage() {
     }
     handleCreateViaAI();
   }
+
+  const filteredDocs = docSearch.trim()
+    ? fileList.filter((d) =>
+        d.name.toLowerCase().includes(docSearch.trim().toLowerCase()),
+      )
+    : fileList;
 
   function formatSize(bytes: number): string {
     if (bytes < 1024) return bytes + "B";
@@ -432,7 +451,8 @@ export default function OfficeDocPage() {
         <div className="mb-6">
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-300">
-              {t("office.docList", "最近文档")} ({fileList.length})
+              {t("office.docList", "最近文档")} ({filteredDocs.length}
+              {docSearch.trim() ? ` / ${fileList.length}` : ""})
             </h2>
             <div className="flex items-center gap-3">
               <button
@@ -449,51 +469,74 @@ export default function OfficeDocPage() {
               </button>
             </div>
           </div>
+          <input
+            type="text"
+            value={docSearch}
+            onChange={(e) => setDocSearch(e.target.value)}
+            placeholder={t("office.searchFiles", "搜索文件...")}
+            aria-label={t("office.searchFiles", "搜索文件")}
+            className="w-full mb-3 px-3 py-1.5 text-sm border border-gray-200 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-blue-400"
+          />
           {fileList.length > 0 ? (
-            <div className="border border-gray-200 dark:border-gray-700 rounded-xl divide-y divide-gray-100 dark:divide-gray-800">
-              {fileList.map(
-                (
-                  doc: { name: string; size: number; mtime: number },
-                  i: number,
-                ) => (
-                  <div
-                    key={i}
-                    onClick={() => handlePreviewDoc(doc.name)}
-                    className="flex items-center justify-between p-3 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-900 transition-colors"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <FileTypeIcon type={inferFileType(doc.name)} />
-                      <div className="min-w-0">
-                        <div className="text-sm font-medium text-gray-900 dark:text-white truncate">
-                          {doc.name}
-                        </div>
-                        <div className="text-xs text-gray-500 dark:text-gray-400">
-                          {formatSize(doc.size)} · {formatDate(doc.mtime)}
+            filteredDocs.length > 0 ? (
+              <div className="border border-gray-200 dark:border-gray-700 rounded-xl divide-y divide-gray-100 dark:divide-gray-800">
+                {filteredDocs.map(
+                  (
+                    doc: { name: string; size: number; mtime: number },
+                    i: number,
+                  ) => (
+                    <div
+                      key={i}
+                      onClick={() => handlePreviewDoc(doc.name)}
+                      className="flex items-center justify-between p-3 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-900 transition-colors"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <FileTypeIcon type={inferFileType(doc.name)} />
+                        <div className="min-w-0">
+                          <div className="text-sm font-medium text-gray-900 dark:text-white truncate">
+                            {doc.name}
+                          </div>
+                          <div className="text-xs text-gray-500 dark:text-gray-400">
+                            {formatSize(doc.size)} · {formatDate(doc.mtime)}
+                          </div>
                         </div>
                       </div>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleDownloadDoc(doc.name);
+                        }}
+                        className="text-xs text-blue-600 dark:text-blue-400 hover:underline shrink-0 ml-2"
+                      >
+                        {t("office.download", "下载")}
+                      </button>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handlePreviewDoc(doc.name);
+                        }}
+                        className="text-xs text-green-600 dark:text-green-400 hover:underline shrink-0 ml-2"
+                      >
+                        {t("office.preview", "预览")}
+                      </button>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleDeleteDoc(doc.name);
+                        }}
+                        className="text-xs text-red-600 dark:text-red-400 hover:underline shrink-0 ml-2"
+                      >
+                        {t("office.delete", "删除")}
+                      </button>
                     </div>
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void handleDownloadDoc(doc.name);
-                      }}
-                      className="text-xs text-blue-600 dark:text-blue-400 hover:underline shrink-0 ml-2"
-                    >
-                      {t("office.download", "下载")}
-                    </button>
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handlePreviewDoc(doc.name);
-                      }}
-                      className="text-xs text-green-600 dark:text-green-400 hover:underline shrink-0 ml-2"
-                    >
-                      {t("office.preview", "预览")}
-                    </button>
-                  </div>
-                ),
-              )}
-            </div>
+                  ),
+                )}
+              </div>
+            ) : (
+              <div className="border border-dashed border-gray-300 dark:border-gray-700 rounded-xl p-8 text-center text-sm text-gray-400">
+                {t("office.noSearchResults", "无匹配文件")}
+              </div>
+            )
           ) : (
             <div className="border border-dashed border-gray-300 dark:border-gray-700 rounded-xl p-8 text-center text-sm text-gray-400">
               {creationReady

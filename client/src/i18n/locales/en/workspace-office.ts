@@ -103,6 +103,7 @@ export const enWorkspaceOffice = {
   rename: "Rename",
   delete: "Delete",
   confirmDelete: "Are you sure you want to delete this file?",
+  deleteFailed: "Delete failed",
   fileList: "File List",
   noFiles: "No files",
   noSearchResults: "No matching files",

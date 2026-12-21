@@ -250,8 +250,8 @@ export function inferFileType(filePath: string): FileType {
   return "unsupported";
 }
 
-/** 支持预览的文件扩展名（用于上传/选择文件的 accept 属性） */
-export const SUPPORTED_FILE_ACCEPT = Object.keys(EXT_TO_TYPE).join(",");
+/** 支持预览的文件扩展名（用于上传/选择文件的 accept 属性；末尾通配允许选择未列出的文本扩展名） */
+export const SUPPORTED_FILE_ACCEPT = `${Object.keys(EXT_TO_TYPE).join(",")},*/*`;
 
 /**
  * 按类型构建可预览的 FilePreview（与 chat 文件面板同源，供 chat / 办公模块共用）。

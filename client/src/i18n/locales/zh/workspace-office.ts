@@ -107,6 +107,8 @@ export const zhWorkspaceOffice = {
   retry: "重试",
   renderFailed: "渲染失败",
   unsupportedFormat: "该格式暂不支持预览",
+  legacyOfficeUnsupported:
+    "旧版 Office 格式（{{ext}}）无法内联预览，请另存为 .docx/.pptx 后再试",
   zoomIn: "放大",
   zoomOut: "缩小",
   zoomFit: "适应宽度",

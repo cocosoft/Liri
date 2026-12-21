@@ -444,6 +444,10 @@ function RenderFallback({ file }: { file: FileInfo }) {
 /** UnsupportedFormat — 不支持格式降级 */
 function UnsupportedFormat({ file }: { file: FileInfo }) {
   const { t } = useTranslation();
+  const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+  const message = LEGACY_OFFICE_EXTENSIONS.has(ext)
+    ? t("office.legacyOfficeUnsupported", "旧版 Office 格式（{{ext}}）无法内联预览，请另存为 .docx/.pptx 后再试", { ext })
+    : t("office.unsupportedFormat", "该格式暂不支持预览");
 
   const handleDownload = async () => {
     try {
@@ -471,7 +475,7 @@ function UnsupportedFormat({ file }: { file: FileInfo }) {
           📄
         </div>
         <p className="text-gray-500 dark:text-gray-400 mb-3 text-sm">
-          {t("office.unsupportedFormat", "该格式暂不支持预览")}
+          {message}
         </p>
         <button
           onClick={handleDownload}

@@ -329,9 +329,9 @@ export function FileList() {
         </div>
       </div>
 
-      {/* 文件列表（虚拟滚动） */}
+      {/* 文件列表（虚拟滚动，撑满左栏剩余高度） */}
       <div
-        className="flex-1 mt-2"
+        className="flex-1 min-h-0 mt-2"
         role="listbox"
         aria-label={t("office.fileList", "文件列表")}
       >
@@ -342,12 +342,13 @@ export function FileList() {
               : t("office.noFiles", "暂无文件")}
           </p>
         ) : (
-          <div style={{ height: 300, width: "100%" }}>
+          <div className="h-full w-full min-h-0">
             <List<Record<string, never>>
               rowCount={filteredFiles.length}
               rowHeight={ROW_HEIGHT}
               rowComponent={Row}
               rowProps={{}}
+              style={{ height: "100%", width: "100%" }}
             />
           </div>
         )}

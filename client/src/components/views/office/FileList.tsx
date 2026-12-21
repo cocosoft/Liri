@@ -3,8 +3,8 @@
  * 虚拟滚动 + 搜索过滤 + 上传按钮 + hover 操作（重命名/删除）+ 拖拽
  */
 
-import { useState, useMemo, useCallback } from "react";
-import { List } from "react-window";
+import { useState, useMemo, useCallback, useEffect, useRef } from "react";
+import { List, type ListImperativeAPI } from "react-window";
 import { useTranslation } from "react-i18next";
 import { useOfficeStore, type FileInfo } from "../../../stores/officeStore";
 import { officeApi } from "../../../services/officeApi";
@@ -57,6 +57,7 @@ export function FileList() {
   const [hoveredFile, setHoveredFile] = useState<string | null>(null);
   const [renamingFile, setRenamingFile] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
+  const listRef = useRef<ListImperativeAPI>(null);
 
   /** 前端过滤：搜索 + 类型 */
   const filteredFiles = useMemo(() => {
@@ -73,6 +74,29 @@ export function FileList() {
       return true;
     });
   }, [fileList, searchQuery, filterType]);
+
+  /** 选中文件变化（深链跳转 / 上传自动选中）时，滚动列表使其可见 */
+  useEffect(() => {
+    if (!selectedFile) return;
+    const index = filteredFiles.findIndex((f) => f.id === selectedFile.id);
+    if (index < 0) return;
+
+    // List 挂载后需等其内部容器元素就绪（ref 状态更新在下一帧），否则 scrollToRow 为空操作
+    let raf = 0;
+    let attempts = 0;
+    const tryScroll = () => {
+      const api = listRef.current;
+      if (api?.element) {
+        api.scrollToRow({ index, align: "smart" });
+        // 窄高窗口下左栏整体可滚动，确保列表容器本身不被裁切
+        api.element.scrollIntoView({ block: "nearest" });
+        return;
+      }
+      if (attempts++ < 5) raf = requestAnimationFrame(tryScroll);
+    };
+    tryScroll();
+    return () => cancelAnimationFrame(raf);
+  }, [selectedFile, filteredFiles]);
 
   /** 文件拖拽开始 */
   const handleDragStart = useCallback((e: React.DragEvent, file: FileInfo) => {
@@ -344,6 +368,7 @@ export function FileList() {
         ) : (
           <div className="h-full w-full min-h-0">
             <List<Record<string, never>>
+              listRef={listRef}
               rowCount={filteredFiles.length}
               rowHeight={ROW_HEIGHT}
               rowComponent={Row}

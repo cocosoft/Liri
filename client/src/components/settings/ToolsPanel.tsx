@@ -95,6 +95,9 @@ const GROUP_TITLE_KEYS: Record<ToolVisibilityGroupId, string> = {
   unwired: "settings.toolsGroupUnwired",
 };
 
+/** 大分组首开默认折叠阈值（2026-12-21：避免 107 项工具一次性全部挂载） */
+const GROUP_COLLAPSE_THRESHOLD = 30;
+
 /** C2（2026-11-21）：工具面档位选项（顺序 = 由紧到松） */
 const SURFACE_OPTIONS: Array<{ value: ToolSurfaceProfile; labelKey: string }> = [
   { value: "minimal", labelKey: "settings.toolsSurfaceMinimal" },
@@ -123,8 +126,13 @@ function ToolsPanel({ isDark }: ToolsPanelProps) {
   const [query, setQuery] = useState("");
   /** 待二次确认的高风险开启请求（方案 §3.5 第 3 件） */
   const [pendingConfirm, setPendingConfirm] = useState<string | null>(null);
-  /** PR-4：未接线组默认折叠（不给假开关，也不占屏） */
-  const [unwiredOpen, setUnwiredOpen] = useState(false);
+  /**
+   * 2026-12-21：分组折叠状态（覆盖默认展开策略）。
+   * 默认：未接线组折叠；「不可见」组超过阈值时折叠；其余展开；搜索时强制展开全部（命中不被隐藏）。
+   */
+  const [groupOpenOverrides, setGroupOpenOverrides] = useState<
+    Partial<Record<ToolVisibilityGroupId, boolean>>
+  >({});
   /** P2：分组视图（默认「按可见性」= 既有行为，不改三态/统计口径） */
   const [groupMode, setGroupMode] = useState<"visibility" | "pack">("visibility");
 
@@ -573,29 +581,39 @@ function ToolsPanel({ isDark }: ToolsPanelProps) {
           const rows = grouped[group];
           if (rows.length === 0) return null;
           const isUnwiredGroup = group === "unwired";
-          const collapsed = isUnwiredGroup && !unwiredOpen;
+          const searching = query.trim().length > 0;
+          const defaultOpen =
+            !isUnwiredGroup &&
+            !(group === "hidden" && rows.length > GROUP_COLLAPSE_THRESHOLD);
+          const expanded = searching
+            ? true
+            : (groupOpenOverrides[group] ?? defaultOpen);
+          const collapsed = !expanded;
           return (
             <div key={group} className="mb-4">
               <h4 className={`text-xs font-semibold mb-1 ${textMuted}`}>
-                {isUnwiredGroup ? (
-                  <button
-                    type="button"
-                    className="inline-flex items-center gap-1 hover:underline"
-                    aria-expanded={unwiredOpen}
-                    onClick={() => setUnwiredOpen((v) => !v)}
-                  >
-                    <span>{unwiredOpen ? "▾" : "▸"}</span>
-                    {t(GROUP_TITLE_KEYS[group])} · {rows.length}
-                  </button>
-                ) : (
-                  <>
-                    {t(GROUP_TITLE_KEYS[group])} · {rows.length}
-                  </>
-                )}
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1 hover:underline"
+                  aria-expanded={expanded}
+                  onClick={() =>
+                    setGroupOpenOverrides((prev) => ({
+                      ...prev,
+                      [group]: !expanded,
+                    }))
+                  }
+                >
+                  <span>{expanded ? "▾" : "▸"}</span>
+                  {t(GROUP_TITLE_KEYS[group])} · {rows.length}
+                </button>
               </h4>
               {collapsed ? (
                 <p className={`text-[11px] ${textMuted}`}>
-                  {t("settings.toolsUnwiredCollapsedHint")}
+                  {isUnwiredGroup
+                    ? t("settings.toolsUnwiredCollapsedHint")
+                    : t("settings.toolsGroupCollapsedHint", {
+                        count: rows.length,
+                      })}
                 </p>
               ) : (
                 <div className={`rounded border ${rowBorder}`}>

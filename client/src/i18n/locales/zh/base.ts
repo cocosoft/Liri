@@ -738,6 +738,9 @@ const zhBase = {
     // 2026-11-24：审批已落定但没有终态结果（读历史时按 inbox 回查）
     approvalExpiredNotExecuted: "审批已过期，该调用未执行",
     approvalResolvedNoResult: "审批已处理，但本次调用没有执行结果",
+    approvalExpiredBanner:
+      "上一次审批已过期且未执行（不会自动重放）；可直接继续对话，或重新发起该操作。",
+    approvalExpiredLocate: "定位到该消息",
     editMessage: "编辑消息",
     copyMessage: "复制消息",
     copyPlainText: "复制纯文本",

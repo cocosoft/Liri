@@ -775,6 +775,9 @@ const enBase = {
     approvalExpiredNotExecuted: "Approval expired; this call was not executed",
     approvalResolvedNoResult:
       "Approval resolved, but this call produced no result",
+    approvalExpiredBanner:
+      "The previous approval expired and was not executed (it will not replay automatically). You can continue the conversation or re-run the action.",
+    approvalExpiredLocate: "Locate message",
     editMessage: "Edit Message",
     copyMessage: "Copy Message",
     copyPlainText: "Copy Plain Text",

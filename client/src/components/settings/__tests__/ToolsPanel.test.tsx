@@ -161,6 +161,39 @@ describe("ToolsPanel：报表渲染（解释「为什么不可见」）", () => 
     expect(screen.getAllByRole("button", { name: "强制可见" }).length).toBe(3);
   });
 
+  it("大分组（>30 项）首开默认折叠，点击标题展开；搜索时强制展开命中", async () => {
+    const manyHidden: SharedToolVisibilityEntry[] = Array.from(
+      { length: 31 },
+      (_, i) => ({
+        name: `hidden_tool_${i}`,
+        category: "misc",
+        registration: "registered" as const,
+        visibleByDefault: false,
+        effective: "hidden" as const,
+        reasons: ["archived" as const],
+        risk: "low" as const,
+      }),
+    );
+    visibility.mockResolvedValue(manyHidden);
+    render(<ToolsPanel isDark={false} />);
+
+    const groupHeader = await waitFor(() =>
+      screen.getByRole("button", { name: /不可见 · 31/ }),
+    );
+    // 大分组默认折叠：行不挂载
+    expect(screen.queryByText("hidden_tool_0")).toBeNull();
+    fireEvent.click(groupHeader);
+    expect(screen.getByText("hidden_tool_0")).toBeDefined();
+    // 再次折叠后，搜索命中仍强制展开（不被折叠隐藏）
+    fireEvent.click(groupHeader);
+    expect(screen.queryByText("hidden_tool_0")).toBeNull();
+    fireEvent.change(
+      screen.getByPlaceholderText("搜索工具名 / 类别 / 原因"),
+      { target: { value: "hidden_tool_0" } },
+    );
+    expect(screen.getByText("hidden_tool_0")).toBeDefined();
+  });
+
   it("后端不可用（报表空）⇒ 如实报错，不渲染假行", async () => {
     visibility.mockResolvedValue([]);
     render(<ToolsPanel isDark={false} />);

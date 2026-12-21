@@ -58,6 +58,8 @@ export function FileList() {
   const [renamingFile, setRenamingFile] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const listRef = useRef<ListImperativeAPI>(null);
+  /** 键盘导航后待聚焦的文件 id（虚拟行渲染完成后聚焦） */
+  const pendingFocusIdRef = useRef<string | null>(null);
 
   /** 前端过滤：搜索 + 类型 */
   const filteredFiles = useMemo(() => {
@@ -75,11 +77,18 @@ export function FileList() {
     });
   }, [fileList, searchQuery, filterType]);
 
-  /** 选中文件变化（深链跳转 / 上传自动选中）时，滚动列表使其可见 */
+  /** 选中文件变化（深链跳转 / 上传自动选中 / 键盘导航）时，滚动列表使其可见 */
   useEffect(() => {
     if (!selectedFile) return;
     const index = filteredFiles.findIndex((f) => f.id === selectedFile.id);
     if (index < 0) return;
+    // 非键盘导航触发的选中：丢弃过期的聚焦请求
+    if (
+      pendingFocusIdRef.current &&
+      pendingFocusIdRef.current !== selectedFile.id
+    ) {
+      pendingFocusIdRef.current = null;
+    }
 
     // List 挂载后需等其内部容器元素就绪（ref 状态更新在下一帧），否则 scrollToRow 为空操作
     let raf = 0;
@@ -90,6 +99,19 @@ export function FileList() {
         api.scrollToRow({ index, align: "smart" });
         // 窄高窗口下左栏整体可滚动，确保列表容器本身不被裁切
         api.element.scrollIntoView({ block: "nearest" });
+        // 键盘导航：等虚拟行渲染后聚焦选中行，保证连续方向键可用
+        const focusId = pendingFocusIdRef.current;
+        if (focusId) {
+          const row = api.element.querySelector<HTMLElement>(
+            `[data-file-id="${CSS.escape(focusId)}"]`,
+          );
+          if (row) {
+            pendingFocusIdRef.current = null;
+            row.focus();
+            return;
+          }
+          if (attempts++ < 5) raf = requestAnimationFrame(tryScroll);
+        }
         return;
       }
       if (attempts++ < 5) raf = requestAnimationFrame(tryScroll);
@@ -113,14 +135,34 @@ export function FileList() {
     [selectFile, setPreviewState],
   );
 
-  /** 键盘导航 */
+  /** 键盘导航：Enter 预览，方向键 / Home / End 切换选中项 */
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent, file: FileInfo) => {
       if (e.key === "Enter") {
         handleFileClick(file);
+        return;
       }
+      const currentIndex = filteredFiles.findIndex((f) => f.id === file.id);
+      if (currentIndex < 0) return;
+      let targetIndex = -1;
+      if (e.key === "ArrowDown") {
+        targetIndex = Math.min(filteredFiles.length - 1, currentIndex + 1);
+      } else if (e.key === "ArrowUp") {
+        targetIndex = Math.max(0, currentIndex - 1);
+      } else if (e.key === "Home") {
+        targetIndex = 0;
+      } else if (e.key === "End") {
+        targetIndex = filteredFiles.length - 1;
+      } else {
+        return;
+      }
+      e.preventDefault();
+      if (targetIndex === currentIndex) return;
+      const target = filteredFiles[targetIndex];
+      pendingFocusIdRef.current = target.id;
+      handleFileClick(target);
     },
-    [handleFileClick],
+    [filteredFiles, handleFileClick],
   );
 
   /** 上传文件 */
@@ -189,6 +231,12 @@ export function FileList() {
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   };
 
+  /** roving tabindex：仅选中行（或首行）可被 Tab 聚焦 */
+  const selectedVisibleIndex = selectedFile
+    ? filteredFiles.findIndex((f) => f.id === selectedFile.id)
+    : -1;
+  const tabbableIndex = selectedVisibleIndex >= 0 ? selectedVisibleIndex : 0;
+
   /** 单行渲染（react-window） */
   const Row = useCallback(
     ({ index, style }: { index: number; style: React.CSSProperties }) => {
@@ -209,7 +257,7 @@ export function FileList() {
           onMouseLeave={() => setHoveredFile(null)}
           role="option"
           aria-selected={isSelected}
-          tabIndex={0}
+          tabIndex={index === tabbableIndex ? 0 : -1}
           className={`flex items-center gap-2 px-2 cursor-pointer outline-none
             ${isSelected ? "bg-blue-100 dark:bg-blue-900" : "hover:bg-gray-100 dark:hover:bg-gray-800"}
           `}
@@ -287,6 +335,7 @@ export function FileList() {
       hoveredFile,
       renamingFile,
       renameValue,
+      tabbableIndex,
       handleDragStart,
       handleFileClick,
       handleKeyDown,

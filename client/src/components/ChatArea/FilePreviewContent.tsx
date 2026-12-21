@@ -193,9 +193,10 @@ function FilePreviewContent({
       <div className="flex flex-col h-full">
         <FileHeader file={file} onClose={handleClose} hidden={hideHeader} />
         <div className="flex-1 overflow-auto p-4">
-          <pre className="text-sm font-mono leading-relaxed text-gray-800 dark:text-gray-200 whitespace-pre-wrap">
-            <PrettyJson content={file.content} />
-          </pre>
+          <CodeBlock
+            language="json"
+            code={formatJsonContent(file.content)}
+          />
         </div>
       </div>
     );
@@ -207,7 +208,10 @@ function FilePreviewContent({
         <FileHeader file={file} onClose={handleClose} hidden={hideHeader} />
         {/* P1-9：`prose dark:prose-invert` 为失效类（未装 typography 插件）⇒ 清理 */}
         <div className="flex-1 overflow-auto p-4 max-w-none">
-          <MarkdownRenderer content={file.content} />
+          <MarkdownRenderer
+            content={file.content}
+            baseFilePath={file.path}
+          />
         </div>
       </div>
     );
@@ -429,21 +433,17 @@ function FileHeader({ file, onClose, hidden = false }: FileHeaderProps) {
   );
 }
 
-function PrettyJson({ content }: { content: string }) {
-  let parsed: unknown;
+/** 格式化 JSON 文本；解析失败时原样返回（高亮器仍可展示源码） */
+function formatJsonContent(content: string): string {
   try {
-    parsed = JSON.parse(content);
+    return JSON.stringify(JSON.parse(content), null, 2);
   } catch (e) {
     handleClientError(e, {
       module: "components:chat:FilePreview",
       action: "parseJson",
     });
-    return <code>{content}</code>;
+    return content;
   }
-
-  const formatted = JSON.stringify(parsed, null, 2);
-
-  return <code>{formatted}</code>;
 }
 
 export default FilePreviewContent;

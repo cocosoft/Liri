@@ -53,6 +53,7 @@ import ListRenderer from "./ListRenderer";
 import TableBlock from "./TableBlock";
 import { parseMarkdown } from "../../utils/markdownParser";
 import { isLatexFormula } from "../../utils/latexDetector";
+import { resolveMarkdownImageSrc } from "../../utils/markdownAsset";
 
 export type MarkdownRenderStatus = "rendering" | "rendered" | "degraded";
 
@@ -63,6 +64,8 @@ interface MarkdownRendererProps {
   knownFilePaths?: string[];
   /** 渲染状态变化回调（供文件预览等外层展示渲染进度） */
   onRenderStatusChange?: (status: MarkdownRenderStatus) => void;
+  /** 当前 Markdown 文件路径（用于解析相对图片地址） */
+  baseFilePath?: string;
 }
 
 /** 渲染安全上限：超过此长度的内容跳过 markdown 解析，直接截断显示 */
@@ -74,6 +77,7 @@ function MarkdownRenderer({
   onPreviewFile,
   knownFilePaths,
   onRenderStatusChange,
+  baseFilePath,
 }: MarkdownRendererProps) {
   const blockIdRef = useRef(0);
   // N6 修复：mermaid 只处理本组件容器内的元素（原全局 querySelectorAll 越权）
@@ -335,15 +339,16 @@ function MarkdownRenderer({
             imgSrc = stripped[1];
           }
           const imgAlt = match[1] || "";
-          if (isSafeUrl(imgSrc)) {
+          const resolvedImgSrc = resolveMarkdownImageSrc(imgSrc, baseFilePath);
+          if (isSafeUrl(resolvedImgSrc)) {
             parts.push(
               <img
                 key={key++}
-                src={imgSrc}
+                src={resolvedImgSrc}
                 alt={imgAlt}
                 className="max-w-full h-auto rounded-lg my-2 cursor-pointer hover:opacity-90 transition-opacity"
                 loading="lazy"
-                onClick={() => onPreviewFile?.(imgSrc)}
+                onClick={() => onPreviewFile?.(resolvedImgSrc)}
                 onError={(e) => {
                   // 加载失败时显示为链接文本
                   (e.target as HTMLImageElement).style.display = "none";

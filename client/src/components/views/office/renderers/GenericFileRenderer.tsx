@@ -58,6 +58,7 @@ export function GenericFileRenderer({ file }: GenericFileRendererProps) {
   const [preview, setPreview] = useState<FilePreview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [mdStatus, setMdStatus] = useState<MarkdownViewStatus>("loading");
+  const [reloadTick, setReloadTick] = useState(0);
   const isMarkdown = inferFileType(file.name) === "markdown";
 
   useEffect(() => {
@@ -87,7 +88,9 @@ export function GenericFileRenderer({ file }: GenericFileRendererProps) {
     return () => {
       cancelled = true;
     };
-  }, [file.path, file.name, t]);
+  }, [file.path, file.name, t, reloadTick]);
+
+  const retry = () => setReloadTick((v) => v + 1);
 
   // markdown：展示可见渲染状态栏（含 mermaid 等异步渲染进度）
   if (isMarkdown) {
@@ -112,12 +115,11 @@ export function GenericFileRenderer({ file }: GenericFileRendererProps) {
           {preview ? (
             <MarkdownRenderer
               content={preview.content}
+              baseFilePath={preview.path}
               onRenderStatusChange={setMdStatus}
             />
           ) : error ? (
-            <div className="flex h-full items-center justify-center p-6 text-center">
-              <p className="text-sm text-red-500">{error}</p>
-            </div>
+            <PreviewLoadError message={error} onRetry={retry} />
           ) : (
             <div className="flex h-full items-center justify-center">
               <span className="text-sm text-gray-400 animate-pulse">
@@ -131,11 +133,7 @@ export function GenericFileRenderer({ file }: GenericFileRendererProps) {
   }
 
   if (error) {
-    return (
-      <div className="flex h-full items-center justify-center p-6 text-center">
-        <p className="text-sm text-red-500">{error}</p>
-      </div>
-    );
+    return <PreviewLoadError message={error} onRetry={retry} />;
   }
 
   if (!preview) {
@@ -149,4 +147,27 @@ export function GenericFileRenderer({ file }: GenericFileRendererProps) {
   }
 
   return <FilePreviewContent file={preview} onClose={() => {}} hideHeader />;
+}
+
+function PreviewLoadError({
+  message,
+  onRetry,
+}: {
+  message: string;
+  onRetry: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex h-full items-center justify-center p-6 text-center">
+      <div>
+        <p className="text-sm text-red-500 mb-3">{message}</p>
+        <button
+          onClick={onRetry}
+          className="px-3 py-1 text-xs bg-blue-600 text-white rounded hover:bg-blue-700 transition-colors"
+        >
+          {t("office.retry", "重试")}
+        </button>
+      </div>
+    </div>
+  );
 }

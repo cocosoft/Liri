@@ -10,6 +10,7 @@ import { QuickCreateCards } from "./QuickCreateCards";
 import { FileList } from "./FileList";
 import { SubModuleBar } from "./SubModuleBar";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { fillOfficeChatInput } from "./officeChatInput";
 
 export function LeftPanel() {
   const { t } = useTranslation();
@@ -19,15 +20,7 @@ export function LeftPanel() {
   /** QuickCreate 卡片点击 → 聚焦 ChatInput 并填入提示词 */
   const handleCardClick = useCallback(
     (prompt: string) => {
-      const chatInput = document.querySelector<HTMLTextAreaElement>(
-        "[data-office-chat-input]",
-      );
-      if (chatInput) {
-        chatInput.focus();
-        chatInput.value = prompt;
-        // 触发 input 事件以便框架感知变更
-        chatInput.dispatchEvent(new Event("input", { bubbles: true }));
-      }
+      fillOfficeChatInput(prompt);
       setGenerationStatus({ active: false });
     },
     [setGenerationStatus],

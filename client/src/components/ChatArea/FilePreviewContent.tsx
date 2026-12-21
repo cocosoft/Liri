@@ -218,9 +218,7 @@ function FilePreviewContent({
       <div className="flex flex-col h-full">
         <FileHeader file={file} onClose={handleClose} hidden={hideHeader} />
         <div className="flex-1 overflow-auto p-4">
-          <pre className="text-sm font-mono leading-relaxed text-gray-800 dark:text-gray-200 whitespace-pre-wrap">
-            <code>{file.content}</code>
-          </pre>
+          <CodeBlock language={file.language || "yaml"} code={file.content} />
         </div>
       </div>
     );

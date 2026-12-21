@@ -56,12 +56,14 @@ export type FileType =
   | "unsupported";
 
 const EXT_TO_TYPE: Record<string, FileType> = {
-  // 文档
+  // 文档 / 纯文本
   ".md": "markdown",
   ".markdown": "markdown",
   ".mdx": "markdown",
   ".txt": "text",
+  ".text": "text",
   ".csv": "text",
+  ".tsv": "text",
   ".log": "text",
   // Office 文档（预览时需转换）
   ".pdf": "pdf",
@@ -72,52 +74,103 @@ const EXT_TO_TYPE: Record<string, FileType> = {
   ".xls": "xlsx",
   ".doc": "docx",
   ".ppt": "pptx",
-  // 数据
+  // 数据 / 配置
   ".json": "json",
   ".jsonc": "json",
   ".json5": "json",
+  ".jsonl": "json",
+  ".ndjson": "json",
   ".yaml": "yaml",
   ".yml": "yaml",
   ".toml": "yaml",
   ".ini": "yaml",
   ".cfg": "yaml",
+  ".conf": "yaml",
+  ".properties": "yaml",
   ".xml": "code",
   // 前端
   ".ts": "code",
   ".tsx": "code",
+  ".mts": "code",
+  ".cts": "code",
   ".js": "code",
   ".jsx": "code",
   ".mjs": "code",
   ".cjs": "code",
   ".css": "code",
   ".scss": "code",
+  ".sass": "code",
   ".less": "code",
   ".html": "html",
   ".htm": "html",
-  // 后端
+  ".vue": "code",
+  ".svelte": "code",
+  ".astro": "code",
+  // 后端 / 脚本
   ".py": "code",
+  ".pyw": "code",
+  ".pyi": "code",
   ".rs": "code",
   ".go": "code",
   ".java": "code",
   ".c": "code",
+  ".cc": "code",
   ".cpp": "code",
+  ".cxx": "code",
   ".h": "code",
+  ".hh": "code",
   ".hpp": "code",
+  ".cs": "code",
   ".rb": "code",
   ".php": "code",
   ".swift": "code",
   ".kt": "code",
+  ".kts": "code",
   ".scala": "code",
   ".sql": "code",
   ".sh": "code",
   ".bash": "code",
+  ".zsh": "code",
+  ".fish": "code",
   ".ps1": "code",
+  ".psm1": "code",
   ".bat": "code",
-  // 配置
+  ".cmd": "code",
+  ".r": "code",
+  ".lua": "code",
+  ".dart": "code",
+  ".groovy": "code",
+  ".gradle": "code",
+  ".graphql": "code",
+  ".gql": "code",
+  ".prisma": "code",
+  ".proto": "code",
+  ".tf": "code",
+  ".tfvars": "code",
+  ".hcl": "code",
+  ".tex": "code",
+  ".latex": "code",
+  ".cmake": "code",
+  ".mk": "code",
+  ".asm": "code",
+  ".s": "code",
+  ".ex": "code",
+  ".exs": "code",
+  ".erl": "code",
+  ".hs": "code",
+  ".ml": "code",
+  ".fs": "code",
+  ".fsx": "code",
+  ".pl": "code",
+  ".pm": "code",
+  ".clj": "code",
+  ".vim": "code",
+  // 配置 / 文本补充
   ".env": "text",
   ".gitignore": "text",
   ".dockerignore": "text",
   ".editorconfig": "text",
+  ".dockerfile": "code",
   // 图片
   ".svg": "image",
   ".png": "image",
@@ -125,22 +178,39 @@ const EXT_TO_TYPE: Record<string, FileType> = {
   ".jpeg": "image",
   ".gif": "image",
   ".webp": "image",
+  ".avif": "image",
   ".ico": "image",
   ".bmp": "image",
+  ".tif": "image",
   ".tiff": "image",
   // 音频
   ".mp3": "audio",
   ".wav": "audio",
   ".ogg": "audio",
+  ".opus": "audio",
   ".aac": "audio",
   ".m4a": "audio",
   ".flac": "audio",
+  ".wma": "audio",
   // 视频
   ".mp4": "video",
+  ".m4v": "video",
   ".webm": "video",
   ".mov": "video",
   ".avi": "video",
   ".mkv": "video",
+  ".flv": "video",
+  ".wmv": "video",
+};
+
+/** 无扩展名常见文本文件（文件名 → 类型） */
+const NAME_TO_TYPE: Record<string, FileType> = {
+  dockerfile: "code",
+  makefile: "code",
+  cmakelists: "code",
+  license: "text",
+  readme: "markdown",
+  changelog: "markdown",
 };
 
 /**
@@ -162,6 +232,10 @@ export function inferFileType(filePath: string): FileType {
       return type;
     }
   }
+  const baseName = (lower.split(/[/\\]/).pop() ?? "").replace(/\.[^.]+$/, "");
+  if (baseName && NAME_TO_TYPE[baseName]) {
+    return NAME_TO_TYPE[baseName];
+  }
   for (const ext of BINARY_EXTS) {
     if (lower.endsWith(ext)) return "unsupported";
   }
@@ -182,10 +256,6 @@ export async function buildFilePreview(
 ): Promise<FilePreview> {
   const inferredType = inferFileType(resolvedPath);
   const name = extractFileName(resolvedPath);
-
-  if (inferredType === "unsupported") {
-    return { path: resolvedPath, name, content: "", type: "unsupported" };
-  }
 
   if (inferredType === "image") {
     const { buildBackendFileHtmlUrl } =
@@ -218,22 +288,48 @@ export async function buildFilePreview(
     return { path: resolvedPath, name, content: "", type: inferredType };
   }
 
-  const data = await http.get<{
-    content: string;
-    type: string;
-    language?: string;
-    size?: number;
-  }>("/api/file/read", { params: { path: resolvedPath } });
-  return {
-    path: resolvedPath,
-    name,
-    content: data.content,
-    type: (data.type && data.type !== "text"
-      ? data.type
-      : inferredType) as FilePreview["type"],
-    language: data.language,
-    size: data.size,
-  };
+  // 已知二进制扩展名直接判不支持，不读取内容
+  if (inferredType === "unsupported" && isKnownBinaryPath(resolvedPath)) {
+    return { path: resolvedPath, name, content: "", type: "unsupported" };
+  }
+
+  // 文本/代码/数据/json/yaml/html 等走 /api/file/read 读取；
+  // 未知扩展名也尝试按文本读取（覆盖各种自定义扩展名源码/配置），但二进制内容判为不支持
+  try {
+    const data = await http.get<{
+      content: string;
+      type: string;
+      language?: string;
+      size?: number;
+    }>("/api/file/read", { params: { path: resolvedPath } });
+
+    if (
+      (inferredType === "unsupported" || data.type === "text") &&
+      looksBinaryContent(data.content)
+    ) {
+      return { path: resolvedPath, name, content: "", type: "unsupported" };
+    }
+
+    const type =
+      data.type && data.type !== "text"
+        ? data.type
+        : inferredType === "unsupported"
+          ? "text"
+          : inferredType;
+    return {
+      path: resolvedPath,
+      name,
+      content: data.content,
+      type: type as FilePreview["type"],
+      language: data.language,
+      size: data.size,
+    };
+  } catch (err) {
+    if (inferredType === "unsupported") {
+      return { path: resolvedPath, name, content: "", type: "unsupported" };
+    }
+    throw err;
+  }
 }
 
 /** 二进制/不可预览文件的扩展名（防止误当作文本渲染导致乱码） */
@@ -253,6 +349,30 @@ const BINARY_EXTS: string[] = [
   ".class",
   ".pyc",
 ];
+
+/** 扩展名是否属于已知二进制文件 */
+function isKnownBinaryPath(filePath: string): boolean {
+  const lower = filePath.toLowerCase();
+  return BINARY_EXTS.some((ext) => lower.endsWith(ext));
+}
+
+/** 内容是否疑似二进制（NUL / 大量控制符或 UTF-8 替换符） */
+function looksBinaryContent(content: string): boolean {
+  const sample = content.slice(0, 4096);
+  if (!sample) return false;
+  if (sample.includes("\u0000")) return true;
+  let suspicious = 0;
+  for (const ch of sample) {
+    const code = ch.codePointAt(0) ?? 0;
+    if (
+      ch === "\uFFFD" ||
+      (code < 0x20 && ch !== "\n" && ch !== "\r" && ch !== "\t")
+    ) {
+      suspicious += 1;
+    }
+  }
+  return suspicious / sample.length > 0.05;
+}
 
 /**
  * 从工具调用中提取文件路径
@@ -593,7 +713,6 @@ export const createFileSlice: StateCreator<FileSlice, [], [], FileSlice> = (
         return;
       }
 
-      const inferredType = inferFileType(resolvedPath);
       const filePreview = await buildFilePreview(resolvedPath);
 
       // 不支持预览 / 图片 / 音视频 / Office / PDF：客户端直渲或静态流，不走文本内容缓存
@@ -607,7 +726,7 @@ export const createFileSlice: StateCreator<FileSlice, [], [], FileSlice> = (
         "pptx",
         "pdf",
       ];
-      if (directPreviewTypes.includes(inferredType)) {
+      if (directPreviewTypes.includes(filePreview.type)) {
         commitPreview(filePreview);
         useChatInspectorStore.getState().setOpen(true);
         useChatInspectorStore.getState().setActiveTab("files");

@@ -13,6 +13,8 @@ import {
 } from "../../../stores/chat";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { GenericFileRenderer } from "./renderers/GenericFileRenderer";
+import FileTypeIcon from "../../ChatArea/FileTypeIcon";
+import { formatFileSize } from "../../../utils/format";
 
 /** 懒加载渲染器 */
 const DocxRenderer = lazy(() =>
@@ -188,9 +190,20 @@ export function CenterPanel() {
       {/* PreviewToolbar */}
       {selectedFile && (
         <div className="flex items-center justify-between px-3 py-2 border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900">
-          <span className="text-sm font-medium text-gray-900 dark:text-white truncate">
-            {selectedFile.name}
-          </span>
+          <div className="flex items-center gap-2 min-w-0">
+            <FileTypeIcon type={inferFileType(selectedFile.name)} />
+            <span
+              className="text-sm font-medium text-gray-900 dark:text-white truncate"
+              title={selectedFile.name}
+            >
+              {selectedFile.name}
+            </span>
+            {selectedFile.size > 0 && (
+              <span className="text-xs text-gray-400 dark:text-gray-500 shrink-0">
+                {formatFileSize(selectedFile.size)}
+              </span>
+            )}
+          </div>
           <div className="flex items-center gap-1">
             {/* 缩放控制 */}
             <button

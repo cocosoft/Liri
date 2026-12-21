@@ -754,7 +754,7 @@ export interface LiriEventMap {
       | "allow_task"
       | "allow_always"
       | "deny";
-    by: "user" | "timeout";
+    by: "user" | "timeout" | "timeout_ai";
     reply?: string;
   };
   "approval/recorded": {

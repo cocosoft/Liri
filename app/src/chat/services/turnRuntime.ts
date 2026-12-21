@@ -81,7 +81,8 @@ export interface TurnHandle {
  */
 export async function beginTurn(
   host: TurnRuntimeHost,
-  sessionId: string
+  sessionId: string,
+  source?: 'user_input' | 'background'
 ): Promise<TurnHandle> {
   try {
     // P0-1：先收口旧未闭合/挂起轮；失败则拒绝分配新编号（fail-closed）
@@ -89,6 +90,7 @@ export async function beginTurn(
     if (typeof readSessionEvents === 'function') {
       const superseded = await closeSupersededTurnsBeforeNewTurn({
         sessionId,
+        ...(source ? { source } : {}),
         readEvents: (query) => readSessionEvents(sessionId, query),
         appendEvent: (event) => host.appendStreamEvent(sessionId, event),
       });

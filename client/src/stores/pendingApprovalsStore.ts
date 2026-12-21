@@ -67,6 +67,25 @@ export interface PendingApprovalsState {
    * `components/**`（分层方向只能是 components → stores）。
    */
   reply: (id: string, reply: string) => Promise<ApiResponse<unknown>>;
+  /** 本地移除一张已落定/已过期的卡（SSE 终态事件即时对齐，不等下一次全量拉取） */
+  removeItem: (id: string) => void;
+}
+
+/** 按会话分组（保留服务端返回顺序；无 sessionId 的归入 `undefined` 组） */
+export function groupPendingApprovalsBySession(
+  items: readonly PendingApprovalItem[]
+): Array<{ sessionId?: string; items: PendingApprovalItem[] }> {
+  const groups = new Map<string, PendingApprovalItem[]>();
+  for (const item of items) {
+    const key = item.sessionId ?? "";
+    const bucket = groups.get(key);
+    if (bucket) bucket.push(item);
+    else groups.set(key, [item]);
+  }
+  return [...groups.entries()].map(([key, groupItems]) => ({
+    ...(key ? { sessionId: key } : {}),
+    items: groupItems,
+  }));
 }
 
 export const usePendingApprovalsStore = create<PendingApprovalsState>()(
@@ -157,6 +176,16 @@ export const usePendingApprovalsStore = create<PendingApprovalsState>()(
           },
         };
       }
+    },
+
+    removeItem: (id) => {
+      const state = get();
+      if (!state.items.some((item) => item.id === id)) return;
+      const items = state.items.filter((item) => item.id !== id);
+      set({
+        items,
+        total: Math.max(0, state.total - 1),
+      });
     },
   }),
 );

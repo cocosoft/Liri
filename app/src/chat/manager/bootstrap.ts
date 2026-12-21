@@ -592,11 +592,11 @@ export class ChatBootstrap {
         //
         // 2026-11-24（批次 1 / A4）：快照**不可作准**（卡进入终态不回写检查点）⇒ 跳过前用
         // 收件箱实时复查；仅当**确有** pending 卡才跳过，否则放行恢复（自愈）。
-        const checkpointPending = cp.inboxState?.pendingInboxItems?.length ?? 0;
-        const pendingApprovals =
-          checkpointPending > 0
-            ? await this.countLivePendingApprovals(cp.sessionId)
-            : 0;
+        // 2026-12-21：快照盲区修复 —— 检查点的 `pendingInboxItems` 可能为空/落后
+        // （卡在检查点之后创建、或已回复后快照未回写），必须始终以收件箱实时状态为准。
+        const pendingApprovals = await this.countLivePendingApprovals(
+          cp.sessionId
+        );
         if (pendingApprovals > 0) {
           logger.info('Durable Resume: 跳过（检查点仍有待审批，等人工处理）', {
             scope: scopeLabel,

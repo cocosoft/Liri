@@ -226,7 +226,13 @@ function BlockRenderer({
       return <MissingDataFallback type="diff" block={block} />;
     case "inbox":
       if (block.inboxData) {
-        return <InboxBlock data={block.inboxData} sessionId={sessionId} />;
+        return (
+          <InboxBlock
+            data={block.inboxData}
+            sessionId={sessionId}
+            variant="anchor"
+          />
+        );
       }
       return <MissingDataFallback type="inbox" block={block} />;
     case "doc_workflow":

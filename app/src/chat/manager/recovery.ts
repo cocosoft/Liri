@@ -29,6 +29,7 @@
 
 import { STATUS_TYPE } from '@shared/types';
 import { getLogger } from '@openliri/infra/monitoring';
+import { TRANSIENT_AWAITING_APPROVAL } from '../services/ToolExecutionService';
 import {
   getYieldRegistry,
   getYieldWaitingStore,
@@ -699,6 +700,18 @@ export class ChatRecovery {
     content: string,
     metadata: Record<string, unknown>
   ): Promise<{ ok: boolean; error?: string }> {
+    // 会话准入闸门：系统续跑/自唤醒/计划续跑都属于后台来源，会话在等审批时不得进入
+    const { inspectSessionAdmission } =
+      await import('../services/sessionAdmission.js');
+    const admission = await inspectSessionAdmission(sessionId, 'background');
+    if (!admission.admissible) {
+      logger.info('系统续跑跳过：会话正在等待审批', {
+        sessionId,
+        metadata,
+        pendingApprovals: admission.pendingApprovals,
+      });
+      return { ok: false, error: TRANSIENT_AWAITING_APPROVAL };
+    }
     let result: { ok: boolean; error?: string };
     try {
       const generator = this.deps.streamMessage(content, {

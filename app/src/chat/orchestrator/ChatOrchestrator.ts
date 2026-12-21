@@ -99,6 +99,13 @@ import type {
 import { compactionOrchestrator } from '@modules/context';
 import { commitCompactionToSession } from './compactionCommit.js';
 import { isEstopEngaged } from '@openliri/infra/runtimeHost';
+import { STATUS_TYPE } from '@shared/types';
+import {
+  admissionSourceFromMetadata,
+  assertSessionAdmissible,
+  inspectSessionAdmission,
+  isBackgroundAdmissionSource,
+} from '../services/sessionAdmission.js';
 import {
   TurnLivenessWatchdog,
   resolveLivenessTimeout,
@@ -414,6 +421,12 @@ export class ChatOrchestrator {
     );
     if (!session) {
       throw new Error('No session found or created');
+    }
+
+    // 会话准入闸门：后台来源（系统续跑/自唤醒/计划续跑）在有待审批卡时不得进入
+    const sendSource = admissionSourceFromMetadata(options?.metadata);
+    if (isBackgroundAdmissionSource(sendSource)) {
+      await assertSessionAdmissible(session.id, sendSource);
     }
 
     // #4（2026-11-15，`.trae/specs/self-verify-turn-surface.md` §3.2）：**轮首**验证线路判定
@@ -1522,6 +1535,32 @@ export class ChatOrchestrator {
           expanded
         ),
       };
+    }
+
+    // 会话准入闸门：后台来源（系统续跑/自唤醒/计划续跑）在有待审批卡时不得进入，
+    // 不得取代挂起轮或作废其审批卡（用户输入与审批后续跑不受影响）。
+    const streamAdmissionSource = admissionSourceFromMetadata(
+      options?.metadata
+    );
+    if (isBackgroundAdmissionSource(streamAdmissionSource)) {
+      const admission = await inspectSessionAdmission(
+        options?.sessionId,
+        streamAdmissionSource
+      );
+      if (!admission.admissible) {
+        logger.info('streamMessage: 会话等待审批中，后台入口跳过', {
+          sessionId: options?.sessionId,
+          source: streamAdmissionSource,
+          pendingApprovals: admission.pendingApprovals,
+        });
+        yield {
+          type: 'status',
+          statusType: STATUS_TYPE.TASK_ALL_DONE,
+          content: `仍在等待审批（${admission.pendingApprovals} 张待审批卡），本次自动进入已跳过`,
+          sessionId: options?.sessionId ?? '',
+        } as ChatStreamChunk;
+        return null as unknown as Message;
+      }
     }
 
     const { runStreamMessage } = await import('./streamMessageFlow.js');

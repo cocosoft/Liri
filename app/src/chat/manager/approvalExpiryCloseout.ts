@@ -24,7 +24,12 @@ import { getLogger } from '@openliri/infra/monitoring';
 import type { LiriEvent } from '@modules/session/types/events';
 import type { EventLogQuery } from '@modules/session';
 import { classifyTurnTail } from '@modules/session';
-import { clearTurnSuspended, findSuspendedTurn } from '../turnEndRegistry';
+import {
+  clearTurnSuspended,
+  findSuspendedTurn,
+  releaseTurnEndReservation,
+  tryReserveTurnEnd,
+} from '../turnEndRegistry';
 import { getSessionSuspensionRegistry } from '../services/SessionSuspensionRegistry';
 
 const logger = getLogger('chat:manager');
@@ -334,6 +339,15 @@ export async function closeOutApprovalExpiredTurn(
     }
   }
 
+  // 2026-12-21：turn/end 原子占位（与其它收口写者共用登记，避免并发双写终态）
+  if (!tryReserveTurnEnd(ports.sessionId, suspendedTurn)) {
+    logger.info('审批过期：回合终态已被其它写者占用，跳过收口', {
+      sessionId: ports.sessionId,
+      turn: suspendedTurn,
+    });
+    return { finalizedCalls };
+  }
+
   if (!hasExpiredSuspension) {
     const suspension = await ports.appendEvent({
       type: 'session/suspension',
@@ -352,6 +366,7 @@ export async function closeOutApprovalExpiredTurn(
       },
     });
     if (!suspension.ok) {
+      releaseTurnEndReservation(ports.sessionId, suspendedTurn);
       logger.warn('审批过期：写 session/suspension expired 失败', {
         sessionId: ports.sessionId,
         turn: suspendedTurn,
@@ -373,6 +388,9 @@ export async function closeOutApprovalExpiredTurn(
     },
   });
   if (!turnEnd.ok) {
+    if (turnEnd.reason !== 'duplicate-turn-end') {
+      releaseTurnEndReservation(ports.sessionId, suspendedTurn);
+    }
     logger.warn('审批过期：写 turn/end 收口失败', {
       sessionId: ports.sessionId,
       turn: suspendedTurn,

@@ -1001,6 +1001,15 @@ const enWorkspace = {
     loadFailed: "Failed to load, please retry later",
     retry: "Retry",
     processing: "Processing…",
+    noSession: "No session",
+    dockTitle: "Pending your approval ({{count}})",
+    dockHint:
+      "Background auto-resume is paused while approvals are pending; approving continues automatically, denying skips the call.",
+    viewAll: "View all pending approvals",
+    expired: "Expired",
+    expiresSoon: "Expiring soon",
+    anchorHint:
+      "Approval actions have moved to the approval dock above the input or the global pending-approvals panel.",
   },
   header: {
     productZh: "Linglong Bird",

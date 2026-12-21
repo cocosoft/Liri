@@ -965,6 +965,13 @@ const zhWorkspace = {
     loadFailed: "加载失败，请稍后重试",
     retry: "重试",
     processing: "处理中…",
+    noSession: "未关联会话",
+    dockTitle: "待你审批（{{count}} 项）",
+    dockHint: "等待审批期间后台自动续跑已暂停；批准后会自动继续，拒绝则跳过该调用。",
+    viewAll: "查看全部待审批",
+    expired: "已过期",
+    expiresSoon: "即将过期",
+    anchorHint: "审批操作已移至输入框上方审批栏 / 全局待审批面板。",
   },
   header: {
     productZh: "玲珑鸟",

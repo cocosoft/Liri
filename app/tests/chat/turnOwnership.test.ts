@@ -320,4 +320,34 @@ describe('P0-1 回合所有权：新回合前显式收口', () => {
       closedSuspendedTurns: [],
     });
   });
+
+  it('后台来源遇到挂起轮 ⇒ 拒绝取代且不作废审批卡（fail-closed）', async () => {
+    const initial = [
+      ev(1, 'turn/start', { turn: 9 }),
+      ev(2, 'session/suspension', {
+        phase: 'suspended',
+        turn: 9,
+        inboxId: 'inbox-bg',
+      }),
+    ];
+    const expired: string[] = [];
+    const { appended, ports } = createHarness(initial, {
+      expireApprovalCard: async (inboxId) => {
+        expired.push(inboxId);
+      },
+    });
+
+    const result = await closeSupersededTurnsBeforeNewTurn({
+      ...ports,
+      source: 'background',
+    });
+
+    expect(result).toEqual({
+      closedTurns: [],
+      failedTurns: [9],
+      closedSuspendedTurns: [],
+    });
+    expect(appended).toEqual([]);
+    expect(expired).toEqual([]);
+  });
 });

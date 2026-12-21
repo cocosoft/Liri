@@ -33,6 +33,7 @@ import type {
 import ChatMessageList from "./ChatMessageList";
 import RoundNavigator from "./RoundNavigator";
 import StatusFloatBar from "./StatusFloatBar";
+import ApprovalDock from "./ApprovalDock";
 // N-45：会话级"已让出 / 等待结算"提示条（读会话运行态，不经消息管道）
 import YieldNoticeBar from "./YieldNoticeBar";
 // PR-3c（2026-10-23）：全局信任级别提示（配置了 defaultTrustLevel 才出现；2026-11-19 起可关闭、按级别记忆）
@@ -1044,6 +1045,8 @@ function ChatArea({ fluid = false }: { fluid?: boolean }) {
           fluid={fluid}
           sessionId={currentSession?.id}
         />
+        {/* 2026-12-21：当前会话的待审批停靠栏（在浮动状态栏上方；审批操作不再埋在消息流里） */}
+        <ApprovalDock fluid={fluid} sessionId={currentSession?.id} />
         {/* UI 期 UI-1/UI-2：浮动栏统一承载 运行状态 / 等待态 / 深度思考等待 / PDCA 入口 / 任务进度 */}
         <StatusFloatBar
           fluid={fluid}

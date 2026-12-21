@@ -34,6 +34,13 @@ interface Props {
   data: InboxBlockData;
   sessionId?: string;
   onResolved?: () => void;
+  /**
+   * 展示形态（2026-12-21）：
+   * - `full`（默认）：完整交互卡（直接渲染/单测用）；
+   * - `anchor`：聊天时间线里的**只读折叠锚点** —— 审批操作统一在 `ApprovalDock`
+   *   与全局面板，时间线只保留可审计摘要（不再在消息流里塞交互按钮）。
+   */
+  variant?: "full" | "anchor";
 }
 
 /** B8：「逐条勾选」列表里的一条待审批卡（只取渲染需要的字段） */
@@ -82,7 +89,12 @@ const ACTION_STYLE: Record<
   },
 };
 
-export default function InboxBlock({ data, sessionId, onResolved }: Props) {
+export default function InboxBlock({
+  data,
+  sessionId,
+  onResolved,
+  variant = "full",
+}: Props) {
   const [status, setStatus] = useState(data.status);
   const [replying, setReplying] = useState(false);
   const [resuming, setResuming] = useState(false);
@@ -109,7 +121,12 @@ export default function InboxBlock({ data, sessionId, onResolved }: Props) {
   // B8（2026-11-18）：入口改成「默认展开 + 逐条勾选」⇒ 这里同时取候选清单
   //（`items`），默认全选。取数失败静默（点击时后端仍会告知实际落地数量）。
   useEffect(() => {
-    if (data.status !== "pending" || data.type !== "approval" || !sessionId) {
+    if (
+      variant !== "full" ||
+      data.status !== "pending" ||
+      data.type !== "approval" ||
+      !sessionId
+    ) {
       return;
     }
     let cancelled = false;
@@ -144,7 +161,7 @@ export default function InboxBlock({ data, sessionId, onResolved }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [data.status, data.type, sessionId]);
+  }, [data.status, data.type, sessionId, variant]);
 
   /** B8：勾选/取消一条待审批卡 */
   const toggleSelected = (id: string) => {
@@ -307,6 +324,81 @@ export default function InboxBlock({ data, sessionId, onResolved }: Props) {
   );
 
   /**
+   * 2026-12-21：时间线锚点形态 —— 只读折叠摘要，不渲染任何交互按钮。
+   * 审批操作在输入框上方的 `ApprovalDock` / 全局面板完成，避免卡片埋在消息流里
+   * 与状态栏状态脱节。
+   */
+  if (variant === "anchor") {
+    const typeLabel =
+      (TYPE_LABEL_KEYS[data.type] && t(TYPE_LABEL_KEYS[data.type])) ||
+      data.type;
+    return (
+      <details className="my-1 rounded-lg border border-gray-200 bg-white/60 px-2 py-1 text-xs dark:border-gray-700 dark:bg-gray-800/60">
+        <summary className="flex cursor-pointer items-center gap-2 text-gray-600 dark:text-gray-300">
+          <span className="shrink-0 text-[10px] text-gray-400">📋</span>
+          <span className="shrink-0 rounded-full bg-purple-100 px-1.5 py-0.5 text-[10px] font-semibold text-purple-700 dark:bg-purple-900/30 dark:text-purple-300">
+            {typeLabel}
+          </span>
+          <span className="min-w-0 truncate">{data.title}</span>
+          {data.risk && (
+            <span
+              className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                isHighRiskApproval(data.risk)
+                  ? "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
+                  : "bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300"
+              }`}
+            >
+              {APPROVAL_RISK_LABEL_KEYS[data.risk]
+                ? t(APPROVAL_RISK_LABEL_KEYS[data.risk])
+                : data.risk}
+            </span>
+          )}
+          {data.workspaceMarker && (
+            <span
+              className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                isOutsideWorkspaceMarker(data.workspaceMarker)
+                  ? "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300"
+                  : "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300"
+              }`}
+            >
+              {APPROVAL_WORKSPACE_LABEL_KEYS[data.workspaceMarker]
+                ? t(APPROVAL_WORKSPACE_LABEL_KEYS[data.workspaceMarker])
+                : data.workspaceMarker}
+            </span>
+          )}
+          {isPending ? (
+            <span className="ml-auto shrink-0 text-amber-600 dark:text-amber-400">
+              ⏳ {t("chat.inboxTypeApproval")}·{t("pendingApprovals.title")}
+            </span>
+          ) : isExpired ? (
+            <span className="ml-auto shrink-0 text-gray-400">
+              ⏰ {t("chat.inboxExpired")}
+            </span>
+          ) : resuming ? (
+            <span className="ml-auto shrink-0 text-green-600 dark:text-green-400">
+              ✅ {t("chat.inboxResuming")}
+            </span>
+          ) : (
+            <span className="ml-auto shrink-0 text-green-600 dark:text-green-400">
+              ✅ {t("chat.inboxHandled")}
+            </span>
+          )}
+        </summary>
+        {data.content && (
+          <p className="mt-1 whitespace-pre-wrap text-[11px] text-gray-500 dark:text-gray-400">
+            {data.content}
+          </p>
+        )}
+        {isPending && (
+          <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-300">
+            {t("pendingApprovals.anchorHint")}
+          </p>
+        )}
+      </details>
+    );
+  }
+
+  /**
    * A3（2026-12-02 前端巡检）：已处理/已过期的审批卡**折叠成一行**。
    *
    * 实测：`/v1/inbox` 累计 50 条多为 replied/expired，却与待审批卡一样平铺在对话流里
@@ -424,16 +516,18 @@ export default function InboxBlock({ data, sessionId, onResolved }: Props) {
             ×{mergedCount}
           </span>
         )}
-        {isPending && data.expiresAt && (
-          <span className="ml-auto shrink-0 text-[10px] text-gray-400">
-            {t("chat.expiresInMinutes", {
-              count: Math.max(
-                0,
-                Math.ceil((data.expiresAt - Date.now()) / 60000),
-              ),
-            })}
-          </span>
-        )}
+        {isPending && data.expiresAt && (() => {
+          const remainingMinutes = Math.ceil(
+            (data.expiresAt - Date.now()) / 60000,
+          );
+          return (
+            <span className="ml-auto shrink-0 text-[10px] text-gray-400">
+              {remainingMinutes <= 0
+                ? t("pendingApprovals.expiresSoon")
+                : t("chat.expiresInMinutes", { count: remainingMinutes })}
+            </span>
+          );
+        })()}
       </div>
 
       {/* 内容 */}

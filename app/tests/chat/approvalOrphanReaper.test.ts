@@ -7,7 +7,7 @@
  * - 为每条调用补唯一最终 tool/result，按 turn 升序收口未闭合 turn 4/16；
  * - 幂等（二次运行零新增）、pending 卡保留不误收、已有最终结果不重复写。
  */
-import { describe, expect, it } from 'bun:test';
+import { beforeEach, describe, expect, it } from 'bun:test';
 import type { LiriEvent } from '@modules/session/types/events';
 import type { EventLogQuery } from '@modules/session';
 import { classifyTurnTail } from '@modules/session';
@@ -23,6 +23,7 @@ import {
   SUSPENSION_PHASE_EXPIRED,
 } from '../../src/chat/manager/approvalExpiryCloseout';
 import {
+  __resetTurnEndRegistry,
   hasTurnSuspended,
   markTurnSuspended,
   markSessionResuming,
@@ -34,6 +35,10 @@ import {
 } from '@openliri/service/runtime/approvalResumeGate';
 
 const SESSION_ID = 'sess-orphan-reaper';
+
+beforeEach(() => {
+  __resetTurnEndRegistry();
+});
 
 function ev(
   seq: number,

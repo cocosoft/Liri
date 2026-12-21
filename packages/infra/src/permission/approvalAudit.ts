@@ -94,8 +94,13 @@ export interface ApprovalDecidedAudit {
   stage: 'decided';
   approvalId: string;
   decision: ApprovalDecisionValue;
-  /** `timeout` = fail-closed 自动拒绝（当前真实链路尚未接线，见规格附录） */
-  by: 'user' | 'timeout';
+  /**
+   * 决定来源：
+   * - `user` = 用户作答；
+   * - `timeout` = 超时 fail-closed 自动拒绝（审批 TTL 过期收口）；
+   * - `timeout_ai` = 显式开启的低风险超时自动放行（仅可逆的本地工作区内写）。
+   */
+  by: 'user' | 'timeout' | 'timeout_ai';
   reply?: string;
 }
 

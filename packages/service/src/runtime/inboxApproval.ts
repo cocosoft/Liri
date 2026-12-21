@@ -59,6 +59,17 @@ import {
   clearApprovalResumePending,
   markApprovalResumePending,
 } from './approvalResumeGate.js';
+import {
+  bindingFromInboxItem,
+  clearResumeBindings,
+  enqueueResumeBinding,
+  takeResumeBinding,
+  type ApprovalResumeBinding,
+} from './approvalResumeBindings.js';
+import {
+  emitApprovalExpiryDenyAudit,
+  shouldTriggerChatResumeAfterResolution,
+} from './approvalResolutionHooks.js';
 import { getRuntimeCoreApi } from './api/coreApiProvider.js';
 import type { RuntimePdcaOrchestratorPort } from './api/coreApiProvider.js';
 // 2026-11-07（隐藏缺陷 #3）：Inbox 与 CLI `/goal approve` 并发续跑时只跑一个循环
@@ -292,7 +303,7 @@ export async function resolveInboxApproval(
    * P1-1（2026-11-06）：**延后续跑**。批量入口逐项落地时置真，最后由批量函数统一触发
    * 一次 `resumeStream`（否则 N 张卡会各触发一次续跑争同一把会话互斥）。
    */
-  options?: { deferResume?: boolean }
+  options?: { deferResume?: boolean; autoBy?: 'timeout_ai' }
 ): Promise<InboxApprovalOutcome> {
   const current = await inboxManager.get(id);
   if (!current) return { kind: 'not_found' };
@@ -357,13 +368,41 @@ export async function resolveInboxApproval(
     return { kind: 'update_failed' };
   }
 
-  await applyApprovalSideEffects(current, reply, selectedOption, options);
-  await applyRejectionSideEffects(current, reply, selectedOption, options);
-  await recordApprovalDecision(current, reply, selectedOption);
+  // 2026-12-21（竞态修复）：续跑必须发生在**放行缓存 / 审计 / 会话状态收回**全部完成之后。
+  // 原本各副作用内部 fire-and-forget 触发续跑 ⇒ 续跑可能读到尚未写入的放行缓存
+  // （工具重放再次命中审批），审计事件也可能晚于续跑结果。这里统一延后到落定后触发。
+  const sideEffectOptions = { ...options, deferResume: true };
+  await applyApprovalSideEffects(
+    current,
+    reply,
+    selectedOption,
+    sideEffectOptions
+  );
+  await applyRejectionSideEffects(
+    current,
+    reply,
+    selectedOption,
+    sideEffectOptions
+  );
+  await recordApprovalDecision(current, reply, selectedOption, options);
   await resumePdcaIfApplicable(current, reply, selectedOption);
   // 2026-11-24（真机 `session_mwrf18pu00456e0f2b`）：审批已落定 ⇒ 会话不再"等用户操作"。
   // 不能只靠续跑去复位状态：续跑可能被在飞守卫延后（有界 120s）甚至不启动。
   await releaseSessionAfterApproval(current);
+  if (
+    !options?.deferResume &&
+    shouldTriggerChatResumeAfterResolution(current, reply, selectedOption)
+  ) {
+    void triggerResumeWithBinding(
+      current.sessionId,
+      bindingFromInboxItem(current)
+    ).catch((resumeErr: unknown) => {
+      logger.warn('审批后自动续跑失败（前端可兜底续跑）', {
+        sessionId: current.sessionId,
+        error: String(resumeErr),
+      });
+    });
+  }
 
   // 通知旁路（企业审批镜像据此取消自身请求）
   for (const listener of resolvedListeners) {
@@ -459,8 +498,8 @@ export async function resolveInboxApprovalsBatch(params: {
   const targets = selectBatchApprovalTargets(listed.items, toolName, ids);
 
   let hasChatResumeTarget = false;
-  // P0-4 / B16：批量审批触发的一次续跑携带首个聊天审批卡的绑定（turn/toolCallId/inboxId）
-  let chatResumeBinding: ApprovalResumeBinding | undefined;
+  // P0-4 / B16：批量审批触发的续跑携带本批全部聊天审批卡绑定（按会话队列合并，不丢后到项）
+  const chatResumeBindings: ApprovalResumeBinding[] = [];
   // 2026-11-07（真机）：PDCA 步骤卡的续跑由 `resumePdcaIfApplicable` 触发（fire-and-forget），
   // 原实现只统计聊天续跑 ⇒ 纯 PDCA 批量审批返回 `resumed:false`（真机 `pdca_mw6e0e94`
   // 明明已从 stage_awaiting_approval 续跑）。此处一并统计，字段语义为"已触发续跑"。
@@ -479,7 +518,8 @@ export async function resolveInboxApprovalsBatch(params: {
       hasPdcaResumeTarget = true;
     } else {
       hasChatResumeTarget = true;
-      if (!chatResumeBinding) chatResumeBinding = bindingFromInboxItem(item);
+      const binding = bindingFromInboxItem(item);
+      if (binding) chatResumeBindings.push(binding);
     }
   }
 
@@ -495,7 +535,7 @@ export async function resolveInboxApprovalsBatch(params: {
   if (chatResumeNeeded || pdcaResumeNeeded) {
     outcome.resumed = true;
     if (hasChatResumeTarget) {
-      void triggerResumeWithBinding(sessionId, chatResumeBinding).catch(
+      void triggerResumeWithBindings(sessionId, chatResumeBindings).catch(
         (resumeErr: unknown) => {
           logger.warn('批量审批后自动续跑失败（前端可兜底续跑）', {
             sessionId,
@@ -530,7 +570,8 @@ export async function resolveInboxApprovalsBatch(params: {
 async function recordApprovalDecision(
   current: InboxItem,
   reply: string,
-  selectedOption?: string
+  selectedOption?: string,
+  options?: { autoBy?: 'timeout_ai' }
 ): Promise<void> {
   if (current.type !== 'approval' || current.source !== 'permission') return;
   const approvalId = current.metadata?.approvalId as string | undefined;
@@ -541,13 +582,14 @@ async function recordApprovalDecision(
     const { emitApprovalAudit } = await import('@openliri/infra/permission');
     const decision = resolveApprovalDecision(reply, selectedOption);
     const commandHash = current.metadata?.commandHash as string | undefined;
+    const by = options?.autoBy === 'timeout_ai' ? 'timeout_ai' : 'user';
 
     emitApprovalAudit(sessionId, {
       stage: 'decided',
       approvalId,
       decision,
-      by: 'user',
-      reply,
+      by,
+      ...(by === 'user' ? { reply } : {}),
     });
     emitApprovalAudit(sessionId, {
       stage: 'recorded',
@@ -1192,6 +1234,9 @@ export async function convergeSessionAfterApprovalExpiry(
   // 工作区访问申请没有 toolCallId，且语义是"能力授予"，不按单次调用收口
   if (metadata.kind === 'workspace-scope') return;
 
+  // 2026-12-21：超时按既有 fail-closed 口径记「拒绝」（审批四段 ③ decided, by:'timeout'）。
+  await emitApprovalExpiryDenyAudit(item);
+
   const remaining = await inboxManager.list({
     sessionId: item.sessionId,
     status: INBOX_STATUS_PENDING,
@@ -1494,36 +1539,19 @@ export async function waitForSessionIdle(
  * N-17（2026-11-07 真机）：同一会话**在飞合并**，实现见 `./resumeCoalescer`。
  */
 // P0-4 / B16（2026-12-15）：审批—回合—调用绑定（随一次续跑传递，合并器按会话消费）
-type ApprovalResumeBinding = {
-  inboxId?: string;
-  toolCallId?: string;
-  turn?: number;
-};
-const pendingResumeBindings = new Map<string, ApprovalResumeBinding>();
-
-function bindingFromInboxItem(
-  item: Pick<InboxItem, 'id' | 'metadata'>
-): ApprovalResumeBinding | undefined {
-  const meta = (item.metadata ?? {}) as Record<string, unknown>;
-  const toolCallId =
-    typeof meta.toolCallId === 'string' && meta.toolCallId
-      ? meta.toolCallId
-      : undefined;
-  const turn =
-    typeof meta.turn === 'number' && meta.turn > 0 ? meta.turn : undefined;
-  if (!toolCallId && !turn) return undefined;
-  return {
-    inboxId: item.id,
-    ...(toolCallId ? { toolCallId } : {}),
-    ...(turn ? { turn } : {}),
-  };
-}
-
 function triggerResumeWithBinding(
   sessionId: string,
   binding?: ApprovalResumeBinding
 ): Promise<void> {
-  if (binding) pendingResumeBindings.set(sessionId, binding);
+  if (binding) enqueueResumeBinding(sessionId, binding);
+  return triggerResumeAfterApproval(sessionId);
+}
+
+function triggerResumeWithBindings(
+  sessionId: string,
+  bindings: readonly ApprovalResumeBinding[]
+): Promise<void> {
+  for (const binding of bindings) enqueueResumeBinding(sessionId, binding);
   return triggerResumeAfterApproval(sessionId);
 }
 
@@ -1584,7 +1612,7 @@ async function runResumeOnce(sessionId: string): Promise<void> {
     const chatManager = getRuntimeCoreApi()?.chatManager;
     if (!chatManager || typeof chatManager.resumeStream !== 'function') {
       // SESS-19：不可用早退同样丢弃绑定，避免残留到后续无绑定续跑
-      pendingResumeBindings.delete(sessionId);
+      clearResumeBindings(sessionId);
       logger.warn('审批后自动续跑跳过：ChatManager 不可用', { sessionId });
       return;
     }
@@ -1597,7 +1625,7 @@ async function runResumeOnce(sessionId: string): Promise<void> {
     if (!idle) {
       // SESS-19（2026-12-20）：等待空闲超时 ⇒ 丢弃本次审批绑定。此前保留会被后续
       // 无绑定续跑误用（工具调用/回合对不上 ⇒ binding_mismatch 中止）。
-      pendingResumeBindings.delete(sessionId);
+      clearResumeBindings(sessionId);
       logger.info('审批后自动续跑延后：原回合仍在运行（放行缓存已生效）', {
         sessionId,
         waitedMs: APPROVAL_RESUME_IDLE_WAIT_MS,
@@ -1607,8 +1635,7 @@ async function runResumeOnce(sessionId: string): Promise<void> {
 
     // checkpointId 由 resumeStream 内部取最新自动检查点（参数仅兼容保留）
     // P0-4 / B16：消费本次审批携带的绑定
-    const resumeBinding = pendingResumeBindings.get(sessionId);
-    pendingResumeBindings.delete(sessionId);
+    const resumeBinding = takeResumeBinding(sessionId);
     const gen = resumeBinding
       ? chatManager.resumeStream(sessionId, '', resumeBinding)
       : chatManager.resumeStream(sessionId, '');

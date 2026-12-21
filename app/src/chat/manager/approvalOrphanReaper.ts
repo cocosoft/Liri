@@ -37,7 +37,12 @@ import {
   SUSPENSION_PHASE_EXPIRED,
   extractAwaitingApprovalInfo,
 } from './approvalExpiryCloseout';
-import { clearTurnSuspended, isSessionResuming } from '../turnEndRegistry';
+import {
+  clearTurnSuspended,
+  isSessionResuming,
+  releaseTurnEndReservation,
+  tryReserveTurnEnd,
+} from '../turnEndRegistry';
 import { isApprovalResumePending } from '@openliri/service/runtime/approvalResumeGate';
 import { getSessionSuspensionRegistry } from '../services/SessionSuspensionRegistry';
 
@@ -362,6 +367,15 @@ async function closeUnclosedTurn(
     bucket[0]?.inboxId ??
     '';
 
+  // 2026-12-21：`turn/end` 原子占位（与其它写者同登记），避免与真实收口并发双写。
+  if (!tryReserveTurnEnd(ports.sessionId, turnInfo.turn)) {
+    logger.info('孤儿审批调用：回合终态已被其它写者占用，跳过结案', {
+      sessionId: ports.sessionId,
+      turn: turnInfo.turn,
+    });
+    return null;
+  }
+
   if (!turnInfo.hasCloseoutSuspension) {
     const suspension = await ports.appendEvent({
       type: 'session/suspension',
@@ -383,6 +397,7 @@ async function closeUnclosedTurn(
       },
     });
     if (!suspension.ok) {
+      releaseTurnEndReservation(ports.sessionId, turnInfo.turn);
       logger.warn('孤儿审批调用：写 session/suspension 结案失败', {
         sessionId: ports.sessionId,
         turn: turnInfo.turn,
@@ -404,6 +419,9 @@ async function closeUnclosedTurn(
     },
   });
   if (!turnEnd.ok) {
+    if (turnEnd.reason !== 'duplicate-turn-end') {
+      releaseTurnEndReservation(ports.sessionId, turnInfo.turn);
+    }
     logger.warn('孤儿审批调用：写 turn/end 收口失败', {
       sessionId: ports.sessionId,
       turn: turnInfo.turn,
@@ -413,6 +431,31 @@ async function closeUnclosedTurn(
   }
   clearTurnSuspended(ports.sessionId, turnInfo.turn);
   return closeKind;
+}
+
+/** 写入终态前复核：收件箱状态必须仍支持原分类（否则放弃该条，不写假终态） */
+async function recheckDecision(
+  ports: ApprovalOrphanReaperPorts,
+  decision: OrphanDecision
+): Promise<boolean> {
+  const snapshot = await ports.lookupInbox(decision.inboxId);
+  if (!snapshot) return false;
+  if (
+    snapshot.status === INBOX_STATUS_PENDING ||
+    snapshot.status === INBOX_STATUS_PROCESSING
+  ) {
+    return false;
+  }
+  if (decision.kind === APPROVAL_EXPIRED_REASON) {
+    return (
+      snapshot.status === INBOX_STATUS_EXPIRED ||
+      snapshot.status === INBOX_STATUS_DISMISSED
+    );
+  }
+  return (
+    snapshot.status === INBOX_STATUS_REPLIED ||
+    snapshot.status === INBOX_STATUS_DISMISSED
+  );
 }
 
 /**
@@ -438,6 +481,19 @@ export async function reapOrphanApprovalCalls(
   }
   const now = ports.now ?? Date.now;
   const events = await readAllEvents(ports);
+  // 读取事件后二次复核：期间续跑可能已启动（避免用旧快照写假终态）
+  if (
+    isSessionResuming(ports.sessionId) ||
+    isApprovalResumePending(ports.sessionId)
+  ) {
+    return {
+      finalizedCalls: 0,
+      expiredCalls: 0,
+      notResumedCalls: 0,
+      skippedPending: 0,
+      closedTurns: [],
+    };
+  }
   if (events.length === 0) {
     return {
       finalizedCalls: 0,
@@ -481,6 +537,20 @@ export async function reapOrphanApprovalCalls(
   for (const turn of orderedTurns) {
     const bucket = grouped.get(turn) ?? [];
     for (const decision of bucket.sort((a, b) => a.call.seq - b.call.seq)) {
+      // 写入前再查一次收件箱状态：分类与写终态之间可能发生用户回复/续跑启动
+      // （TOCTOU）⇒ 状态已变则放弃该条并阻塞本轮，交由新状态的真实链路收口。
+      const latest = await recheckDecision(ports, decision);
+      if (!latest) {
+        blockedTurns.add(turn);
+        continue;
+      }
+      if (
+        isSessionResuming(ports.sessionId) ||
+        isApprovalResumePending(ports.sessionId)
+      ) {
+        blockedTurns.add(turn);
+        break;
+      }
       const ok = await appendFinalToolResult(ports, decision, now);
       if (!ok) continue;
       summary.finalizedCalls += 1;
@@ -505,6 +575,7 @@ export async function reapOrphanApprovalCalls(
   for (const turnInfo of [...turns.values()].sort((a, b) => a.turn - b.turn)) {
     if (!turnInfo.open || !turnInfo.hasCloseoutSuspension) continue;
     if (turnInfo.turn <= 0 || blockedTurns.has(turnInfo.turn)) continue;
+    if (!tryReserveTurnEnd(ports.sessionId, turnInfo.turn)) continue;
     const closeReason = turnInfo.closeoutReason ?? APPROVAL_EXPIRED_REASON;
     const turnEnd = await ports.appendEvent({
       type: 'turn/end',
@@ -517,7 +588,12 @@ export async function reapOrphanApprovalCalls(
         terminationReason: closeReason,
       },
     });
-    if (!turnEnd.ok) continue;
+    if (!turnEnd.ok) {
+      if (turnEnd.reason !== 'duplicate-turn-end') {
+        releaseTurnEndReservation(ports.sessionId, turnInfo.turn);
+      }
+      continue;
+    }
     turnInfo.open = false;
     clearTurnSuspended(ports.sessionId, turnInfo.turn);
     if (!summary.closedTurns.includes(turnInfo.turn)) {

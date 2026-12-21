@@ -32,6 +32,11 @@ export interface ExpireScanPorts {
     sessionId: string,
     updates: ReadonlyArray<{ inboxId: string; status: InboxItemStatus }>
   ): Promise<void>;
+  /**
+   * 可选：超时低风险自动放行策略（默认未注入 ⇒ 全部按既有 TTL 过期拒绝）。
+   * 返回 true ⇒ 该卡已落地 replied，不再过期。
+   */
+  tryAutoApprove?: (item: InboxItem) => Promise<boolean>;
 }
 
 /** 过期清理的单一实现（连接由调用方给，避免再走 `getDb()` 的当前身份语义） */
@@ -78,6 +83,29 @@ export async function expireOnDb(
     );
   });
 
+  // 2026-12-21：超时策略前置 —— 显式开启的低风险本地写可自动批准（默认关闭）。
+  // 自动批准成功 ⇒ 卡已变 replied，UPDATE 的 `status='pending'` 条件自然跳过它；
+  // 这里把它从过期列表中移除，保证后续审计/回填/通知只针对真正过期的卡。
+  let expiringItems = expired;
+  if (ports.tryAutoApprove && expired.some((e) => e.item.type === 'approval')) {
+    const remaining: typeof expired = [];
+    for (const entry of expired) {
+      if (entry.item.type === 'approval') {
+        const principal = entry.ownerKey
+          ? principalFromKey(entry.ownerKey)
+          : null;
+        const approved = principal
+          ? await runWithPrincipal(principal, () =>
+              ports.tryAutoApprove!(entry.item)
+            )
+          : await ports.tryAutoApprove(entry.item);
+        if (approved) continue;
+      }
+      remaining.push(entry);
+    }
+    expiringItems = remaining;
+  }
+
   const count = await new Promise<number>((resolve, reject) => {
     db.run(
       `UPDATE inbox_items SET status = 'expired', updated_at = ?
@@ -99,10 +127,10 @@ export async function expireOnDb(
   });
 
   // 通知渠道：已过期的审批项（按行归属身份投递，租户库下不会串到别人）
-  for (const { item, ownerKey } of expired) {
+  for (const { item, ownerKey } of expiringItems) {
     // P2-1（R09-013）：批量过期按条落审计 —— 仅当**选中行数与生效行数一致**才逐条落，
     // 否则无法确定哪几行真的过期（并发改态）⇒ 不猜，只留痕（CS06）。
-    if (count === expired.length) {
+    if (count === expiringItems.length) {
       auditInboxStatusChange(
         item.sessionId,
         item.id,
@@ -112,7 +140,7 @@ export async function expireOnDb(
       );
     } else if (count > 0) {
       logger.warn('审批 TTL 过期存在并发变更，跳过本条转移审计', {
-        selected: expired.length,
+        selected: expiringItems.length,
         changed: count,
       });
     }
@@ -153,7 +181,7 @@ export async function expireOnDb(
     string,
     { ownerKey?: string; sessionId: string; inboxIds: string[] }
   >();
-  for (const { item, ownerKey } of expired) {
+  for (const { item, ownerKey } of expiringItems) {
     if (!item.sessionId) continue;
     const key = `${ownerKey ?? ''}|${item.sessionId}`;
     const group = expiredGroups.get(key) ?? {

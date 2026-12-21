@@ -338,13 +338,17 @@ export function reduceSessionReplayState(
   state: SessionReplayState,
   event: LiriEvent
 ): SessionReplayState {
+  const toolCallSeqs = new Set(state.toolCallSeqs);
+  const toolCallIds = new Set(state.toolCallIds);
+  const toolResults = new Set(state.toolResults);
+  const requestOpen = new Set(state.requestOpen);
   const next: SessionReplayState = {
     ...state,
     lastSeq: event.seq,
-    toolCallSeqs: new Set(state.toolCallSeqs),
-    toolCallIds: new Set(state.toolCallIds),
-    toolResults: new Set(state.toolResults),
-    requestOpen: new Set(state.requestOpen),
+    toolCallSeqs,
+    toolCallIds,
+    toolResults,
+    requestOpen,
   };
   const data = recordOf(event.data);
 
@@ -387,26 +391,26 @@ export function reduceSessionReplayState(
 
   if (event.type === 'assistant/tool_call') {
     const toolCallId = stringOr(data.toolCallId);
-    next.toolCallSeqs.add(event.seq);
-    if (toolCallId) next.toolCallIds.add(toolCallId);
+    toolCallSeqs.add(event.seq);
+    if (toolCallId) toolCallIds.add(toolCallId);
     return next;
   }
 
   if (event.type === 'tool/result') {
     const toolCallId = stringOr(data.toolCallId);
     const callSeq = numberOr(data.callSeq);
-    next.toolResults.add(resultKeyFor(callSeq, toolCallId, event.seq));
+    toolResults.add(resultKeyFor(callSeq, toolCallId, event.seq));
     return next;
   }
 
   if (event.type === 'request/start') {
-    next.requestOpen.add(event.seq);
+    requestOpen.add(event.seq);
     return next;
   }
 
   if (event.type === 'request/end') {
     const requestId = numberOr(data.requestId);
-    if (requestId !== null) next.requestOpen.delete(requestId);
+    if (requestId !== null) requestOpen.delete(requestId);
     return next;
   }
 

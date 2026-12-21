@@ -58,6 +58,14 @@ export interface MessagePersistenceDeps {
   sessionGateway: SessionGateway;
   /** per-session 事件日志实例（宿主缓存） */
   getOrCreateEventLog: (sessionId: string) => EventLogStorage;
+  /**
+   * P1-2（2026-12-21）：统一受不变量校验的事件追加入口（宿主经 ChatEventLogStore）。
+   * 缺省（旧测试替身）回落 eventLog.append，生产装配必须传入。
+   */
+  appendEventChecked?: (
+    sessionId: string,
+    event: LiriEvent
+  ) => Promise<{ ok: boolean; reason?: string; tailSeq: number }>;
   /** 重启后从事件日志懒重建 `toolCallId → seq`（宿主实现） */
   rebuildToolCallSeqMap: (sessionId: string) => Promise<void>;
   /** 与宿主共享的 `toolCallId → seq` 映射 */
@@ -761,7 +769,9 @@ export class ChatMessagePersistence {
           }
         }
       }
-      const result = await eventLog.append(event);
+      const result = deps.appendEventChecked
+        ? await deps.appendEventChecked(sessionId, event)
+        : await eventLog.append(event);
       // tool_call 事件分配后回填 map（用 append 返回的真实 seq，前端按 callSeq 配对）
       if (event.type === 'assistant/tool_call' && result.ok) {
         const data = event.data as { toolCallId?: string; name?: string };
@@ -805,13 +815,16 @@ export class ChatMessagePersistence {
     // TR-14-A（2026-09-22）：回合级耗时落事件（**真实墙钟** = 流式开始 → 完成）。
     const timingData = buildAssistantTimingData(message);
     if (timingData) {
-      const timingResult = await eventLog.append({
+      const timingEvent: LiriEvent = {
         type: 'metric/timing',
         seq: 0, // 由 append 在 mutex 内原子分配（P3-7a）
         time: Date.now(),
         sessionId,
         data: timingData,
-      });
+      };
+      const timingResult = deps.appendEventChecked
+        ? await deps.appendEventChecked(sessionId, timingEvent)
+        : await eventLog.append(timingEvent);
       if (!timingResult.ok) {
         logger.warn('metric/timing 事件追加失败（回合级耗时）', {
           sessionId,

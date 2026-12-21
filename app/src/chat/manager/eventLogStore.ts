@@ -29,6 +29,13 @@ import {
 } from '@modules/session';
 import type { LiriEvent } from '@modules/session/types/events';
 import {
+  reduceSessionReplayState,
+  replaySessionEvents,
+  validateSessionEvent,
+  type SessionInvariantViolation,
+  type SessionReplayState,
+} from '@openliri/service/session/state/sessionInvariant';
+import {
   resolveWorktreeHash,
   resolveScopedDataDir,
 } from '@openliri/infra/environment';
@@ -176,11 +183,223 @@ export interface SessionLookupResult {
   reason?: string;
 }
 
+export interface AppendStreamEventResult {
+  ok: boolean;
+  reason?: string;
+  tailSeq: number;
+  /** reason='SESSION_INVARIANT_VIOLATION' 时的结构化违规详情 */
+  violation?: SessionInvariantViolation;
+}
+
 export class ChatEventLogStore {
   /** per-session `EventLogStorage` 实例缓存（key = `${worktreeHash}:${sessionId}`） */
   private _eventLogCache: Map<string, EventLogStorage> = new Map();
+  /** 事件不变量回放态缓存（按 EventLogStorage 实例；实例淘汰后自动重建） */
+  private _replayStates: WeakMap<EventLogStorage, SessionReplayState> | null =
+    null;
+  /** 同实例追加串行队列（校验→落盘→推进回放态必须原子串行） */
+  private _appendQueues: WeakMap<EventLogStorage, Promise<void>> | null = null;
 
   constructor(private readonly deps: ChatEventLogStoreDeps) {}
+
+  private getReplayStates(): WeakMap<EventLogStorage, SessionReplayState> {
+    if (!this._replayStates) this._replayStates = new WeakMap();
+    return this._replayStates;
+  }
+
+  private enqueueGuardedAppend<T>(
+    eventLog: EventLogStorage,
+    task: () => Promise<T>
+  ): Promise<T> {
+    if (!this._appendQueues) this._appendQueues = new WeakMap();
+    const queues = this._appendQueues;
+    const prev = queues.get(eventLog) ?? Promise.resolve();
+    const next = prev.then(task, task);
+    const tail = next.then(
+      () => undefined,
+      () => undefined
+    );
+    queues.set(eventLog, tail);
+    void tail.finally(() => {
+      if (queues.get(eventLog) === tail) queues.delete(eventLog);
+    });
+    return next;
+  }
+
+  /**
+   * 校验候选事件（P1-2，fail-closed）。
+   *
+   * 首次写入时会话事件日志先回放得到当前状态；候选事件按 EventLogStorage 的
+   * seq 分配语义归一后再验证，拒绝时返回结构化违规且不推进状态。
+   */
+  private async validateAppendAgainstReplayState(
+    sessionId: string,
+    eventLog: EventLogStorage,
+    event: LiriEvent
+  ): Promise<
+    | {
+        ok: true;
+        state: SessionReplayState;
+        candidate: LiriEvent;
+        baseTailSeq: number;
+      }
+    | { ok: false; result: AppendStreamEventResult }
+  > {
+    const states = this.getReplayStates();
+    let state = states.get(eventLog);
+    if (!state) {
+      try {
+        const existing = await eventLog.read();
+        state = replaySessionEvents(existing, sessionId).state;
+      } catch (e) {
+        logger.warn('chat:manager 加载会话回放态失败，事件追加 fail-closed', {
+          sessionId,
+          error: String(e),
+        });
+        return {
+          ok: false,
+          result: {
+            ok: false,
+            reason: 'SESSION_INVARIANT_STATE_UNAVAILABLE',
+            tailSeq: 0,
+          },
+        };
+      }
+    }
+    let baseTailSeq = 0;
+    try {
+      baseTailSeq = await eventLog.getTailSeq();
+    } catch (e) {
+      logger.warn('chat:manager 读取事件尾 seq 失败，事件追加 fail-closed', {
+        sessionId,
+        error: String(e),
+      });
+      return {
+        ok: false,
+        result: {
+          ok: false,
+          reason: 'SESSION_INVARIANT_STATE_UNAVAILABLE',
+          tailSeq: 0,
+        },
+      };
+    }
+    if (baseTailSeq > state.lastSeq) {
+      state = { ...state, lastSeq: baseTailSeq };
+    }
+    states.set(eventLog, state);
+    const targetSeq =
+      event.seq > 0 && event.seq > baseTailSeq ? event.seq : baseTailSeq + 1;
+    const candidate =
+      event.seq === targetSeq
+        ? event
+        : (Object.freeze({ ...event, seq: targetSeq }) as LiriEvent);
+    const violation = validateSessionEvent(state, candidate);
+    if (violation) {
+      logger.warn('chat:manager 事件被会话不变量拒绝写入', {
+        sessionId,
+        eventSeq: candidate.seq,
+        eventType: event.type,
+        code: violation.code,
+        detail: violation.detail,
+      });
+      return {
+        ok: false,
+        result: {
+          ok: false,
+          reason: 'SESSION_INVARIANT_VIOLATION',
+          tailSeq: baseTailSeq,
+          violation,
+        },
+      };
+    }
+    return { ok: true, state, candidate, baseTailSeq };
+  }
+
+  private recordSuccessfulAppend(
+    sessionId: string,
+    event: LiriEvent,
+    tailSeq: number
+  ): void {
+    if (event.type === 'assistant/tool_call') {
+      const data = event.data as { toolCallId: string; name?: string };
+      if (data.toolCallId) {
+        this.deps.getToolCallSeqMap().set(data.toolCallId, tailSeq);
+        if (data.name) {
+          this.deps.getToolCallNameMap().set(data.toolCallId, data.name);
+        }
+      }
+    }
+    if (event.type === 'tool/result') {
+      const data = event.data as { toolCallId?: string; result?: unknown };
+      if (data.toolCallId && !isAwaitingApprovalPayload(data.result)) {
+        this.deps.getToolResultCallIds().add(data.toolCallId);
+      }
+    }
+    if (event.type === 'turn/end') {
+      const turn = (event.data as { turn?: number }).turn ?? 0;
+      this.markTurnEnded(sessionId, turn);
+    }
+  }
+
+  private async appendEventToLog(
+    sessionId: string,
+    eventLog: EventLogStorage,
+    event: LiriEvent
+  ): Promise<AppendStreamEventResult> {
+    if (!eventLog.exists()) {
+      const migrator = new MessageToEventMigrator(
+        eventLog,
+        sessionId,
+        resolveWorktreeHash()
+      );
+      if (migrator.needsMigration()) {
+        logger.info('chat:manager 流式前自动触发事件日志迁移', {
+          sessionId,
+        });
+        await migrator.migrate();
+      }
+    }
+
+    // 测试替身可能只实现 exists/append；真实 EventLogStorage 具备 read/getTailSeq，
+    // 必须走 fail-closed 不变量校验。
+    const canGuard =
+      typeof (eventLog as { read?: unknown }).read === 'function' &&
+      typeof (eventLog as { getTailSeq?: unknown }).getTailSeq === 'function';
+    if (!canGuard) {
+      const legacyResult = await eventLog.append(event);
+      if (legacyResult.ok) {
+        this.recordSuccessfulAppend(sessionId, event, legacyResult.tailSeq);
+      }
+      return {
+        ok: legacyResult.ok,
+        reason: legacyResult.reason,
+        tailSeq: legacyResult.tailSeq,
+      };
+    }
+
+    const checked = await this.validateAppendAgainstReplayState(
+      sessionId,
+      eventLog,
+      event
+    );
+    if (!checked.ok) return checked.result;
+
+    const result = await eventLog.append(event);
+    if (result.ok) {
+      if (result.tailSeq > checked.baseTailSeq) {
+        const appliedEvent = Object.freeze({
+          ...checked.candidate,
+          seq: result.tailSeq,
+        }) as LiriEvent;
+        this.getReplayStates().set(
+          eventLog,
+          reduceSessionReplayState(checked.state, appliedEvent)
+        );
+      }
+      this.recordSuccessfulAppend(sessionId, event, result.tailSeq);
+    }
+    return { ok: result.ok, reason: result.reason, tailSeq: result.tailSeq };
+  }
 
   /**
    * 取（或懒建）某会话的事件日志实例。
@@ -367,7 +586,7 @@ export class ChatEventLogStore {
     sessionId: string,
     event: LiriEvent,
     options?: TurnEndAppendOptions
-  ): Promise<{ ok: boolean; reason?: string; tailSeq: number }> {
+  ): Promise<AppendStreamEventResult> {
     // 2026-12-06（会话 `session_mxbt7dyl9a56812e89`）：turn/end **原子占位**。
     // 检查与写入之间若被另一写者插入，会出现同一 turn 两条 end（synthetic canceled +
     // no_progress）。占位在同步段完成；写入失败再归还，允许后续补写。
@@ -387,29 +606,11 @@ export class ChatEventLogStore {
     }
     try {
       const eventLog = this.getOrCreateEventLog(sessionId);
-
-      // 首次使用时检测是否需要迁移旧数据
-      if (!eventLog.exists()) {
-        // TR-16（2026-09-22，N-52 同族）：原为字面量 `'default'` ⇒ 迁移器按
-        // `<sessionsRoot>/default/<sid>/` 找投影，与真实分区（worktree hash）不符 ⇒
-        // 此处的"流式前迁移检测"恒判错。改传 `resolveWorktreeHash()`（单一真源，与
-        // `ChatManager._appendEventsForMessage` 内的用法一致）。
-        const migrator = new MessageToEventMigrator(
-          eventLog,
-          sessionId,
-          resolveWorktreeHash()
-        );
-        if (migrator.needsMigration()) {
-          logger.info('chat:manager 流式前自动触发事件日志迁移', {
-            sessionId,
-          });
-          await migrator.migrate();
-        }
-      }
-
-      const result = await eventLog.append(event);
+      const result = await this.enqueueGuardedAppend(eventLog, () =>
+        this.appendEventToLog(sessionId, eventLog, event)
+      );
       if (!result.ok && ownsTurnEndReservation) {
-        // 写入失败 ⇒ 归还占位，允许后续写者补写终态
+        // 写入失败（含不变量拒绝）⇒ 归还占位，允许后续写者补写终态
         releaseTurnEndReservation(sessionId, turnEndTurn);
       }
       if (
@@ -424,35 +625,7 @@ export class ChatEventLogStore {
           reason: result.reason,
         });
       }
-      // P0-fix-4（2026-08-23）：流式实时写入的 assistant/tool_call 事件同样维护
-      // toolCallId→seq 映射，保证后续 tool/result 事件的 callSeq 能正确回填
-      // （与 `ChatManager._appendEventsForMessage` 中的回填逻辑保持一致）。
-      if (result.ok && event.type === 'assistant/tool_call') {
-        const data = event.data as { toolCallId: string; name?: string };
-        if (data.toolCallId) {
-          // TR-19 修复（2026-09-22）：`append` **不写回** `event.seq`（调用方通常传 0 =
-          // 交由 mutex 原子分配）⇒ 必须取返回值，消除两处口径不一致。
-          this.deps.getToolCallSeqMap().set(data.toolCallId, result.tailSeq);
-          // 2026-12-05：同步登记工具名，供后续 tool/result 回填 `toolName`。
-          if (data.name) {
-            this.deps.getToolCallNameMap().set(data.toolCallId, data.name);
-          }
-        }
-      }
-      // 2026-12-05：实时写入的终态 tool/result 同样登记，供重复持久化时幂等跳过。
-      if (result.ok && event.type === 'tool/result') {
-        const data = event.data as { toolCallId?: string; result?: unknown };
-        if (data.toolCallId && !isAwaitingApprovalPayload(data.result)) {
-          this.deps.getToolResultCallIds().add(data.toolCallId);
-        }
-      }
-      // Fix2（2026-09-05）：turn/end 幂等中央记录——任何写者（streamMessageFlow /
-      // finalize）追加成功的 turn/end 都登记，供 finalize 去重，杜绝同一 turn 双 end。
-      if (result.ok && event.type === 'turn/end') {
-        const turn = (event.data as { turn?: number }).turn ?? 0;
-        this.markTurnEnded(sessionId, turn);
-      }
-      return { ok: result.ok, reason: result.reason, tailSeq: result.tailSeq };
+      return result;
     } catch (e) {
       if (ownsTurnEndReservation) {
         releaseTurnEndReservation(sessionId, turnEndTurn);
@@ -464,6 +637,14 @@ export class ChatEventLogStore {
       }).catch(() => {});
       return { ok: false, reason: 'exception', tailSeq: 0 };
     }
+  }
+
+  /** 统一受校验的事件追加入口（供消息持久化等直接写者复用同一护栏） */
+  async appendEventChecked(
+    sessionId: string,
+    event: LiriEvent
+  ): Promise<AppendStreamEventResult> {
+    return this.appendStreamEvent(sessionId, event);
   }
 
   /**

@@ -59,6 +59,7 @@ const EXT_TO_TYPE: Record<string, FileType> = {
   // 文档
   ".md": "markdown",
   ".markdown": "markdown",
+  ".mdx": "markdown",
   ".txt": "text",
   ".csv": "text",
   ".log": "text",

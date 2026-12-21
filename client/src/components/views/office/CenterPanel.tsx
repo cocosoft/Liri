@@ -15,6 +15,7 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { GenericFileRenderer } from "./renderers/GenericFileRenderer";
 import FileTypeIcon from "../../ChatArea/FileTypeIcon";
 import { formatFileSize } from "../../../utils/format";
+import { fillOfficeChatInput } from "./officeChatInput";
 
 /** 懒加载渲染器 */
 const DocxRenderer = lazy(() =>
@@ -290,14 +291,7 @@ function EmptyState() {
   const { t } = useTranslation();
 
   const focusChat = (prompt: string) => {
-    const chatInput = document.querySelector<HTMLTextAreaElement>(
-      "[data-office-chat-input]",
-    );
-    if (chatInput) {
-      chatInput.focus();
-      chatInput.value = prompt;
-      chatInput.dispatchEvent(new Event("input", { bubbles: true }));
-    }
+    fillOfficeChatInput(prompt);
   };
 
   const handleUpload = () => {

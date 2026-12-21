@@ -46,28 +46,24 @@ export function QuickCreateCards({ onCardClick }: QuickCreateCardsProps) {
   const { t } = useTranslation();
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="grid grid-cols-3 gap-1.5">
       {CARDS.map((card) => (
         <button
           key={card.id}
           onClick={() => onCardClick(card.prompt)}
-          className="flex items-center gap-3 p-3 rounded-xl border border-gray-200 
+          className="flex flex-col items-center gap-1 px-1 py-2 rounded-lg border border-gray-200 
             dark:border-gray-700 bg-white dark:bg-gray-900 
             hover:bg-blue-50 dark:hover:bg-blue-950 
-            transition-colors text-left w-full"
+            transition-colors text-left"
           aria-label={card.label}
+          title={t(`office.${card.id}Desc`, card.description)}
         >
-          <span className="text-xl flex-shrink-0" aria-hidden="true">
+          <span className="text-lg leading-none" aria-hidden="true">
             {card.icon}
           </span>
-          <div className="min-w-0">
-            <p className="text-sm font-medium text-gray-900 dark:text-white truncate">
-              {t(`office.${card.id}`, card.label)}
-            </p>
-            <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
-              {t(`office.${card.id}Desc`, card.description)}
-            </p>
-          </div>
+          <span className="text-[11px] font-medium text-gray-900 dark:text-white truncate w-full text-center">
+            {t(`office.${card.id}`, card.label)}
+          </span>
         </button>
       ))}
     </div>

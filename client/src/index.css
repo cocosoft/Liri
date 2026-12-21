@@ -361,3 +361,28 @@ pre code.hljs {
   overflow: hidden;
   background: #fff;
 }
+
+/* 深色主题滚动条：跟随暗色背景，避免默认浅色滚动条在暗底上刺眼 */
+.dark {
+  scrollbar-color: #4b5563 transparent;
+}
+
+.dark ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.dark ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background-color: #4b5563;
+  border-radius: 6px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  background-color: #6b7280;
+}

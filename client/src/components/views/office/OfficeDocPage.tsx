@@ -10,7 +10,12 @@ import { DocIcon } from "../../../assets/icons/navigation";
 import { officeService } from "../../../services/officeService";
 import { officeApi } from "../../../services/officeApi";
 import { useOfficeStore } from "../../../stores/officeStore";
-import { useChatStore } from "../../../stores/chat";
+import {
+  useChatStore,
+  inferFileType,
+  SUPPORTED_FILE_ACCEPT,
+} from "../../../stores/chat";
+import FileTypeIcon from "../../ChatArea/FileTypeIcon";
 import CreateDocModal from "./CreateDocModal";
 import RemoteTemplatePanel from "./RemoteTemplatePanel";
 
@@ -112,6 +117,24 @@ export default function OfficeDocPage() {
   /** 预览文档：跳转到办公主页中栏预览（支持 Office / PDF / 文本代码 / 图片等全部类型） */
   function handlePreviewDoc(name: string) {
     navigate(`/office?file=${encodeURIComponent(name)}`);
+  }
+
+  /** 上传任意可预览文件到 output 目录 */
+  function handleUploadDoc() {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = SUPPORTED_FILE_ACCEPT;
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      try {
+        await officeApi.uploadDoc(file);
+        await fetchDocStatus();
+      } catch {
+        setError(t("office.uploadFailed", "上传失败"));
+      }
+    };
+    input.click();
   }
 
   async function fetchDocStatus() {
@@ -411,12 +434,20 @@ export default function OfficeDocPage() {
             <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-300">
               {t("office.docList", "最近文档")} ({fileList.length})
             </h2>
-            <button
-              onClick={() => fetchDocStatus()}
-              className="text-xs text-blue-600 dark:text-blue-400 hover:underline"
-            >
-              {t("office.docRefresh", "刷新")}
-            </button>
+            <div className="flex items-center gap-3">
+              <button
+                onClick={handleUploadDoc}
+                className="text-xs text-blue-600 dark:text-blue-400 hover:underline"
+              >
+                {t("office.uploadFile", "上传文件")}
+              </button>
+              <button
+                onClick={() => fetchDocStatus()}
+                className="text-xs text-blue-600 dark:text-blue-400 hover:underline"
+              >
+                {t("office.docRefresh", "刷新")}
+              </button>
+            </div>
           </div>
           {fileList.length > 0 ? (
             <div className="border border-gray-200 dark:border-gray-700 rounded-xl divide-y divide-gray-100 dark:divide-gray-800">
@@ -427,10 +458,11 @@ export default function OfficeDocPage() {
                 ) => (
                   <div
                     key={i}
-                    className="flex items-center justify-between p-3 hover:bg-gray-50 dark:hover:bg-gray-900 transition-colors"
+                    onClick={() => handlePreviewDoc(doc.name)}
+                    className="flex items-center justify-between p-3 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-900 transition-colors"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <DocIcon className="text-blue-500 shrink-0" size={18} />
+                      <FileTypeIcon type={inferFileType(doc.name)} />
                       <div className="min-w-0">
                         <div className="text-sm font-medium text-gray-900 dark:text-white truncate">
                           {doc.name}
@@ -441,13 +473,19 @@ export default function OfficeDocPage() {
                       </div>
                     </div>
                     <button
-                      onClick={() => handleDownloadDoc(doc.name)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleDownloadDoc(doc.name);
+                      }}
                       className="text-xs text-blue-600 dark:text-blue-400 hover:underline shrink-0 ml-2"
                     >
                       {t("office.download", "下载")}
                     </button>
                     <button
-                      onClick={() => handlePreviewDoc(doc.name)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handlePreviewDoc(doc.name);
+                      }}
                       className="text-xs text-green-600 dark:text-green-400 hover:underline shrink-0 ml-2"
                     >
                       {t("office.preview", "预览")}

@@ -191,9 +191,8 @@ function checkCompaction(data: Record<string, unknown>): CompactionCheckFlags {
   const summary = typeof data.summary === 'string' ? data.summary.trim() : '';
   const flags: CompactionCheckFlags = {
     nonMonotonic: before !== null && after !== null && after >= before,
-    emptySummary: data.summaryEmpty === true || summary.length === 0,
-    nestedSummary:
-      summary.length > 0 && hasNestedSummaryMarker(summary),
+    emptySummary: summary.length === 0 && data.summaryEmpty !== true,
+    nestedSummary: summary.length > 0 && hasNestedSummaryMarker(summary),
   };
   return flags;
 }

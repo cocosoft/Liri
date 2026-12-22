@@ -66,8 +66,10 @@ import {
   clearSessionResuming,
 } from '../turnEndRegistry';
 import {
+  activateExecutionScope,
   advanceSessionEpoch,
   createExecutionScope,
+  deactivateExecutionScope,
 } from './sessionExecutionScope';
 import type { TurnEndAppendOptions } from '../turnEndRegistry';
 import { TRANSIENT_AWAITING_APPROVAL } from '../services/ToolExecutionService';
@@ -459,6 +461,7 @@ export class ChatStreamResume {
     // P1-3：续跑视为该会话的新执行代次（旧流/旧回调的提交随之失效）
     advanceSessionEpoch(sessionId);
     const resumeScope = createExecutionScope(sessionId, 'resume');
+    activateExecutionScope(resumeScope);
     deps = {
       ...deps,
       appendStreamEvent: (sid, event, options) =>
@@ -1276,6 +1279,7 @@ export class ChatStreamResume {
         deps.sessionAbortControllers.delete(sessionId);
       }
       clearSessionResuming(sessionId);
+      deactivateExecutionScope(resumeScope);
       mutex.release();
     }
   }

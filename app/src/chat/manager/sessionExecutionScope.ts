@@ -43,7 +43,8 @@ export type ScopedStreamAppend = (
  */
 export function createScopedStreamAppender(
   append: ScopedStreamAppend,
-  initialSessionId?: string
+  initialSessionId?: string,
+  onScopeChange?: (scope: SessionExecutionScope) => void
 ): ScopedStreamAppend {
   let boundSessionId = initialSessionId ?? '';
   let scope: SessionExecutionScope | null = null;
@@ -51,8 +52,10 @@ export function createScopedStreamAppender(
     if (!scope || boundSessionId !== sessionId) {
       boundSessionId = sessionId;
       scope = createExecutionScope(sessionId, scopeTurnId(event));
+      onScopeChange?.(scope);
     } else if (event.type === 'turn/start') {
       scope = createExecutionScope(sessionId, scopeTurnId(event));
+      onScopeChange?.(scope);
     }
     return append(sessionId, event, { ...options, executionScope: scope });
   };
@@ -83,6 +86,12 @@ export class StaleExecutionScopeError extends AppError {
 
 const sessionEpochs = new Map<string, number>();
 const MAX_SESSION_EPOCH_ENTRIES = 1024;
+/**
+ * 当前活动执行的会话级作用域（由流式/续跑入口激活并在结束时释放）。
+ * 用于覆盖消息持久化、收尾事件等未显式透传 executionScope 的写入路径。
+ */
+const activeExecutionScopes = new Map<string, SessionExecutionScope>();
+const MAX_ACTIVE_SCOPE_ENTRIES = 1024;
 let nextEpochSeed = 0;
 let staleExecutionCommits = 0;
 
@@ -157,9 +166,36 @@ export function getStaleExecutionCommitCount(): number {
   return staleExecutionCommits;
 }
 
+/** 激活会话当前执行作用域（供未显式传 scope 的事件写入路径兜底） */
+export function activateExecutionScope(scope: SessionExecutionScope): void {
+  activeExecutionScopes.delete(scope.sessionId);
+  activeExecutionScopes.set(scope.sessionId, scope);
+  while (activeExecutionScopes.size > MAX_ACTIVE_SCOPE_ENTRIES) {
+    const oldest = activeExecutionScopes.keys().next().value as
+      | string
+      | undefined;
+    if (oldest === undefined || oldest === scope.sessionId) break;
+    activeExecutionScopes.delete(oldest);
+  }
+}
+
+/** 释放活动作用域（identity 校验，避免旧执行清理误删新执行作用域） */
+export function deactivateExecutionScope(scope: SessionExecutionScope): void {
+  if (activeExecutionScopes.get(scope.sessionId) === scope) {
+    activeExecutionScopes.delete(scope.sessionId);
+  }
+}
+
+export function getActiveExecutionScope(
+  sessionId: string
+): SessionExecutionScope | undefined {
+  return activeExecutionScopes.get(sessionId);
+}
+
 /** 仅测试用重置 */
 export function __resetSessionExecutionScopeForTests(): void {
   sessionEpochs.clear();
+  activeExecutionScopes.clear();
   nextEpochSeed = 0;
   staleExecutionCommits = 0;
 }

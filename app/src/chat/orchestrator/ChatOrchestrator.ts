@@ -179,7 +179,7 @@ async function raceStreamHeartbeat<T>(
 
 // 2026-10-19（CI 断环）：宿主端口已下沉到叶子模块 `./ChatOrchestratorHost`。
 import type { ChatOrchestratorHost } from './ChatOrchestratorHost.js';
-import { withScopedStreamHost } from './scopedStreamHost';
+import { createScopedStreamHost } from './scopedStreamHost';
 // T3（2026-11-17）：阶段函数的编排上下文类型（`type` 导入，运行时零依赖）
 import type { SendMessageContext } from './sendMessageFlow.js';
 
@@ -1584,8 +1584,12 @@ export class ChatOrchestrator {
     // 10 分钟静默熔断将永不触发（安全网失效）。真卡死的 turn 仍由看门狗中断。
     const heartbeatMs = resolveStreamHeartbeatMs();
 
+    const scopedStreamHost = createScopedStreamHost(
+      this.host,
+      options?.sessionId
+    );
     const gen = runStreamMessage(
-      withScopedStreamHost(this.host, options?.sessionId),
+      scopedStreamHost.host,
       content,
       // BUG-C（2026-10-27）：未显式给 maxTokens ⇒ 用 DB 的该模型 max_output_tokens
       //（工具轮同用副本里的 model 名解析，保持一致；取不到则原样，保留下游 4096 兜底）
@@ -1676,7 +1680,10 @@ export class ChatOrchestrator {
       // 与上游 `CoreAPIImpl.chatStream` / `chat-handlers` 的 `generator.return()` 形成闭环。
       // 挂 noop catch 防孤儿 rejection（KB-INTERRUPT-ORPHAN 同口径）；正常完成时 `.return()`
       // 对已结束的生成器是 no-op。
-      void gen.return(undefined as never).catch(() => {});
+      void gen
+        .return(undefined as never)
+        .catch(() => {})
+        .finally(() => scopedStreamHost.dispose());
     }
   }
 

@@ -7,6 +7,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { LanguageDescription } from "@codemirror/language";
 import CodePreview from "../CodePreview";
 
 describe("CodePreview（CodeMirror 6 代码预览）", () => {
@@ -81,5 +82,30 @@ describe("CodePreview（CodeMirror 6 代码预览）", () => {
     scroller.scrollTop = 700;
     fireEvent.scroll(scroller);
     expect(onReachBottom).toHaveBeenCalledTimes(1);
+  });
+
+  it("工具栏获得焦点时 Ctrl/Cmd+F 也能打开搜索面板", async () => {
+    render(<CodePreview code={"alpha\nbeta"} language="text" />);
+    expect(document.querySelector(".cm-search")).toBeNull();
+    fireEvent.keyDown(screen.getByTestId("code-preview-wrap"), {
+      key: "f",
+      code: "KeyF",
+      ctrlKey: true,
+    });
+    await waitFor(() =>
+      expect(document.querySelector(".cm-search")).not.toBeNull(),
+    );
+  });
+
+  it("语法包加载失败时退回纯文本并给出提示", async () => {
+    vi.spyOn(LanguageDescription.prototype, "load").mockRejectedValueOnce(
+      new Error("grammar unavailable"),
+    );
+    render(<CodePreview code={"const a = 1;"} language="typescript" />);
+    await waitFor(() =>
+      expect(
+        screen.getByTestId("code-preview-highlight-failed"),
+      ).toHaveTextContent("语法高亮加载失败"),
+    );
   });
 });

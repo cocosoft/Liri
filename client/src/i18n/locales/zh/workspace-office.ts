@@ -444,6 +444,7 @@ export const zhWorkspaceOffice = {
   codeEditorAria: "代码预览",
   codePreviewPartial: "仅显示已加载内容",
   codePreviewSelectionLimited: "匹配过多，已仅选择前 {{count}} 项",
+  codePreviewHighlightFailed: "语法高亮加载失败，已退回纯文本",
   cmFind: "查找",
   cmNext: "下一个",
   cmPrevious: "上一个",

@@ -24,6 +24,10 @@ vi.mock("@/services/sessionService", () => ({
 }));
 
 import { loadOlderMessagesImpl } from "../chat-message-actions";
+import {
+  __resetClientSessionScopeForTests,
+  bumpClientSessionEpoch,
+} from "../sessionScope";
 
 const SID = "sid-u05";
 
@@ -86,6 +90,7 @@ function harness(initial: Record<string, unknown>) {
 
 describe("loadOlderMessagesImpl — 复用整表归一化（U-05）", () => {
   beforeEach(() => {
+    __resetClientSessionScopeForTests();
     mocks.loadConversation.mockReset();
   });
 
@@ -155,6 +160,33 @@ describe("loadOlderMessagesImpl — 复用整表归一化（U-05）", () => {
     expect((h.get().messages as Message[]).map((m) => m.id)).toEqual(["x1"]);
     expect(h.get().oldestSeq).toBe(99);
     expect(h.get().loadingOlder).toBe(false);
+  });
+
+  it("SESS-05b：同会话 epoch 已推进 ⇒ 旧分页结果丢弃且不清理新请求 loading 态", async () => {
+    const pending = deferred<{ messages: Message[]; hasMore: boolean }>();
+    mocks.loadConversation.mockReturnValue(pending.promise);
+    const current = msg({
+      id: "a2",
+      role: "assistant",
+      content: "B",
+      lastEventSeq: 4,
+    });
+    const h = harness({
+      messages: [current],
+      oldestSeq: 4,
+      loadingOlder: false,
+    });
+
+    const p = loadOlderMessagesImpl(h.set as never, h.get as never);
+    bumpClientSessionEpoch(SID);
+    // 新一代请求已把 loadingOlder 置为 true
+    h.set({ loadingOlder: true });
+
+    pending.resolve({ messages: olderPage(), hasMore: true });
+    await p;
+
+    expect((h.get().messages as Message[]).map((m) => m.id)).toEqual(["a2"]);
+    expect(h.get().loadingOlder).toBe(true);
   });
 });
 

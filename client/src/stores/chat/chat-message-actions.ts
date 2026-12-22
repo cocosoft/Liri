@@ -13,11 +13,7 @@ import i18n from "@/i18n";
 import { removeStreamController } from "./chat-message-shared";
 import { setMessagesImpl } from "./chat-message-set-messages";
 import { getHasPendingSave, flushSaveBlocks } from "./chat-history.slice";
-import {
-  createClientScope,
-  guardedCommit,
-  isScopeCurrent,
-} from "./sessionScope";
+import { createClientScope, guardedCommit } from "./sessionScope";
 import type { MessageSet, MessageGet } from "./chat-message.types";
 
 const logger = createLogger("stores:chat:message");
@@ -863,32 +859,39 @@ export async function loadOlderMessagesImpl(
         maxVisible: MESSAGE_PAGE_VISIBLE,
       },
     );
-    // P0-5（SESS-05，2026-12-20）/ P3-1：请求在途期间切换了会话 ⇒ 丢弃旧会话的「更早一页」，
-    // 不得把旧会话历史拼进新会话或覆盖新会话分页游标（统一走前端作用域守卫）。
-    if (!isScopeCurrent(scope, get())) {
-      logger.info("[loadOlderMessages] 会话已切换，丢弃旧的更早历史页", {
+    // P0-5（SESS-05，2026-12-20）/ P3-1：请求在途期间切换了会话或同会话 epoch 推进
+    // ⇒ 丢弃旧会话的「更早一页」，不得拼进当前消息区/覆盖游标或清理新请求的 loading 态。
+    const committed = guardedCommit(scope, get, () => {
+      if (older.length > 0) {
+        // U-05（2026-10-19）：复用 `setMessagesImpl` 的整表归一化（tool 结果回填 /
+        // 连续 assistant 合并 / 块归一化 / 稳定排序 / id 去重），再把分页状态写回。
+        // 原实现只按 id 去重后前插 ⇒ 旧页保持“多条 assistant 气泡 + 裸 tool 消息”形态，
+        // 与最新页（已合并）不一致，表现为“加载更早后回复割裂”。
+        setMessagesImpl(set, get, [...older, ...get().messages]);
+        set({
+          hasOlder: hasMore,
+          // 新游标 = 更早那一页的首条（后端分页边界），而非拼接后列表的首条
+          // 2026-11-18（H1）：优先首事件 seq（与后端排序/过滤同源）
+          oldestSeq:
+            older[0]?.firstEventSeq ??
+            older[0]?.lastEventSeq ??
+            state.oldestSeq,
+          loadingOlder: false,
+        });
+      } else {
+        set({ hasOlder: false, oldestSeq: null, loadingOlder: false });
+      }
+    });
+    if (!committed) {
+      const currentSessionId = get().messages[0]?.session_id ?? null;
+      logger.info("[loadOlderMessages] 会话作用域已变化，丢弃旧的更早历史页", {
         sessionId,
-        currentSessionId: get().messages[0]?.session_id ?? null,
+        currentSessionId,
       });
-      set({ loadingOlder: false });
-      return;
-    }
-    if (older.length > 0) {
-      // U-05（2026-10-19）：复用 `setMessagesImpl` 的整表归一化（tool 结果回填 /
-      // 连续 assistant 合并 / 块归一化 / 稳定排序 / id 去重），再把分页状态写回。
-      // 原实现只按 id 去重后前插 ⇒ 旧页保持“多条 assistant 气泡 + 裸 tool 消息”形态，
-      // 与最新页（已合并）不一致，表现为“加载更早后回复割裂”。
-      setMessagesImpl(set, get, [...older, ...get().messages]);
-      set({
-        hasOlder: hasMore,
-        // 新游标 = 更早那一页的首条（后端分页边界），而非拼接后列表的首条
-        // 2026-11-18（H1）：优先首事件 seq（与后端排序/过滤同源）
-        oldestSeq:
-          older[0]?.firstEventSeq ?? older[0]?.lastEventSeq ?? state.oldestSeq,
-        loadingOlder: false,
-      });
-    } else {
-      set({ hasOlder: false, oldestSeq: null, loadingOlder: false });
+      // 切到其它会话：旧请求不应遗留 loading；同会话 epoch 推进则保留新一代请求的 loading
+      if (currentSessionId !== sessionId) {
+        set({ loadingOlder: false });
+      }
     }
   } catch (e) {
     handleClientError(
@@ -896,6 +899,10 @@ export async function loadOlderMessagesImpl(
       { module: "stores:chat:message", action: "loadOlderMessages" },
       "warn",
     );
-    set({ loadingOlder: false });
+    if ((get().messages[0]?.session_id ?? null) !== sessionId) {
+      set({ loadingOlder: false });
+    } else {
+      guardedCommit(scope, get, () => set({ loadingOlder: false }));
+    }
   }
 }

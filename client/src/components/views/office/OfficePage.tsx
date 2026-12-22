@@ -20,6 +20,11 @@ import OfficeCalendarPage from "./OfficeCalendarPage";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { useSessionContextSync } from "../../../hooks/useSessionContextSync";
 import { createLogger } from "../../../utils/logger";
+import {
+  loadStoredOfficeChatSessionId,
+  pickReusableOfficeChatSessionId,
+  saveStoredOfficeChatSessionId,
+} from "./officeChatSession";
 
 const logger = createLogger("components:office:OfficePage");
 
@@ -284,21 +289,26 @@ export default function OfficePage() {
         message: message.slice(0, 50),
       });
 
-      // 首次创建后复用同一会话（若已被删除则兜底重建）
-      let sessionId = officeSessionIdRef.current;
+      // 跨页面/刷新复用持久化的办公专用会话；会话已删除时重建
+      let sessionId = pickReusableOfficeChatSessionId(
+        officeSessionIdRef.current,
+        loadStoredOfficeChatSessionId(),
+        (id) => Boolean(useRootStore.getState().sessions[id]),
+      );
       if (!sessionId) {
         try {
           const newSession = await sessionStore.createSession(
             t("office.sessionTitle", "办公文档"),
           );
           sessionId = newSession?.id ?? "office-default";
-          officeSessionIdRef.current = sessionId;
+          saveStoredOfficeChatSessionId(sessionId);
           logger.debug("创建办公专用会话", { sessionId });
         } catch (err) {
           logger.error("创建会话失败", err);
           sessionId = "office-default";
         }
       }
+      officeSessionIdRef.current = sessionId;
 
       // 记录文件列表快照（用于生成后对比，找到新文件）
       const beforeFiles = new Set(officeStore.fileList.map((f) => f.name));

@@ -72,4 +72,18 @@ describe("parseMarkdownFrontmatter（Markdown 前置 YAML 字段）", () => {
       body: "# 正文",
     });
   });
+
+  it("兼容 BOM、分隔符行尾空白与 `...` 闭合（对齐 dsh）", () => {
+    const md = [
+      "\uFEFF---  ",
+      "title: 带空白",
+      "... ",
+      "# 正文",
+    ].join("\n");
+    expect(parseMarkdownFrontmatter(md)).toEqual({
+      fields: [{ key: "title", value: "带空白" }],
+      raw: null,
+      body: "# 正文",
+    });
+  });
 });

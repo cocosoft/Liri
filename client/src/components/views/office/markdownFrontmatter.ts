@@ -85,20 +85,23 @@ function parseBlock(block: string): FrontmatterField[] | null {
   return fields.length > 0 ? fields : null;
 }
 
+/**
+ * 前置块边界（对齐 dsh frontmatter）：允许首行 BOM、分隔符后行尾空白与 `...` 闭合；
+ * 未闭合块不算 frontmatter。
+ */
+const FRONTMATTER_RE =
+  /^\uFEFF?---[ \t]*\n(?:([\s\S]*?)\n)??(?:---|\.\.\.)[ \t]*(?:\n|$)/u;
+
 export function parseMarkdownFrontmatter(
   content: string,
 ): ParsedMarkdownFrontmatter {
   const normalized = content.replace(/\r\n/g, "\n");
-  if (!normalized.startsWith("---\n")) {
+  const match = FRONTMATTER_RE.exec(normalized);
+  if (!match) {
     return { fields: null, raw: null, body: content };
   }
-  const rest = normalized.slice(4);
-  const endMatch = /^(?:---|\.\.\.)(?:\n|$)|\n(?:---|\.\.\.)(?:\n|$)/.exec(rest);
-  if (!endMatch) {
-    return { fields: null, raw: null, body: content };
-  }
-  const block = rest.slice(0, endMatch.index);
-  const body = rest.slice(endMatch.index + endMatch[0].length);
+  const block = match[1] ?? "";
+  const body = normalized.slice(match[0].length);
   if (!block.trim()) {
     return { fields: null, raw: null, body };
   }

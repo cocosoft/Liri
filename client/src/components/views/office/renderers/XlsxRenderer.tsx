@@ -15,9 +15,11 @@ import { handleClientError } from "../../../../utils/handleError";
 import {
   columnLabel,
   computeSelectionStats,
+  detectXlsxUnsupportedFeatures,
   findXlsxMatches,
   parseXlsxWorkbook,
   type XlsxSheetModel,
+  type XlsxUnsupportedFeatures,
 } from "./xlsxWorkbook";
 import { resolveDocBlob } from "./officeBlob";
 
@@ -52,6 +54,9 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
   const { t } = useTranslation();
   const { previewCache, addToCache, setPreviewState } = useOfficeStore();
   const [sheets, setSheets] = useState<XlsxSheetModel[] | null>(null);
+  const [unsupported, setUnsupported] = useState<XlsxUnsupportedFeatures | null>(
+    null,
+  );
   const [activeSheet, setActiveSheet] = useState(0);
   const [selection, setSelection] = useState<CellRange | null>(null);
   const [copyResult, setCopyResult] = useState<{
@@ -80,6 +85,7 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
   useEffect(() => {
     let cancelled = false;
     setSheets(null);
+    setUnsupported(null);
     setActiveSheet(0);
     setSelection(null);
     setCopyResult(null);
@@ -92,10 +98,24 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
       const cached = previewCache[file.id];
       if (cached && cached.mtime === file.mtime && cached.data) {
         try {
-          const parsed = JSON.parse(cached.data) as XlsxSheetModel[];
-          if (Array.isArray(parsed)) {
+          const parsed: unknown = JSON.parse(cached.data);
+          const payload =
+            parsed && typeof parsed === "object" && !Array.isArray(parsed)
+              ? (parsed as { sheets?: unknown; unsupported?: unknown })
+              : null;
+          const cachedSheets = Array.isArray(parsed)
+            ? parsed
+            : payload && Array.isArray(payload.sheets)
+              ? payload.sheets
+              : null;
+          if (cachedSheets) {
             if (cancelled) return;
-            setSheets(parsed);
+            setSheets(cachedSheets as XlsxSheetModel[]);
+            setUnsupported(
+              payload?.unsupported && typeof payload.unsupported === "object"
+                ? (payload.unsupported as XlsxUnsupportedFeatures)
+                : null,
+            );
             setLoading(false);
             setPreviewState("success");
             return;
@@ -116,12 +136,20 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
         if (cancelled) return;
 
         const doneParse = markStart("doc-purify");
-        const models = parseXlsxWorkbook(await blob.arrayBuffer());
+        const buffer = await blob.arrayBuffer();
+        const models = parseXlsxWorkbook(buffer);
+        const detected = detectXlsxUnsupportedFeatures(buffer);
         doneParse();
         if (cancelled) return;
 
         setSheets(models);
-        addToCache(file.id, "", file.mtime, JSON.stringify(models));
+        setUnsupported(detected);
+        addToCache(
+          file.id,
+          "",
+          file.mtime,
+          JSON.stringify({ sheets: models, unsupported: detected }),
+        );
         setPreviewState("success");
       } catch (err) {
         if (cancelled) return;
@@ -172,6 +200,30 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
     () => (sheet && rangeBounds ? computeSelectionStats(sheet, rangeBounds) : null),
     [sheet, rangeBounds],
   );
+
+  /** 预览不显示的对象提示（图表/图片/形状/条件格式） */
+  const unsupportedNotice = useMemo(() => {
+    if (!unsupported) return "";
+    const labels: string[] = [];
+    if (unsupported.charts) {
+      labels.push(t("office.xlsxUnsupportedCharts", "图表"));
+    }
+    if (unsupported.images) {
+      labels.push(t("office.xlsxUnsupportedImages", "图片"));
+    }
+    if (unsupported.shapes) {
+      labels.push(t("office.xlsxUnsupportedShapes", "形状"));
+    }
+    if (unsupported.conditionalFormatting) {
+      labels.push(t("office.xlsxUnsupportedConditionalFormatting", "条件格式"));
+    }
+    if (labels.length === 0) return "";
+    return t(
+      "office.xlsxUnsupportedHint",
+      "当前预览不显示：{{features}}（仅展示单元格数据）",
+      { features: labels.join(t("office.xlsxUnsupportedSeparator", "、")) },
+    );
+  }, [unsupported, t]);
 
   const coveredSet = useMemo(
     () => new Set(sheet?.covered ?? []),
@@ -554,6 +606,15 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
           })}
         </div>
       ) : null}
+
+      {unsupportedNotice && (
+        <div
+          data-testid="xlsx-unsupported-notice"
+          className="border-b border-amber-200 bg-amber-50 px-2 py-1 text-[11px] text-amber-700 shrink-0"
+        >
+          {unsupportedNotice}
+        </div>
+      )}
 
       {/* 表格区域 */}
       {sheet.rowCount === 0 || sheet.colCount === 0 ? (

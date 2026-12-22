@@ -3,10 +3,12 @@
 
 import { describe, expect, it } from "vitest";
 import * as XLSX from "xlsx";
+import { strToU8, zipSync } from "fflate";
 import {
   buildSheetModel,
   columnLabel,
   computeSelectionStats,
+  detectXlsxUnsupportedFeatures,
   findXlsxMatches,
   parseXlsxWorkbook,
   XLSX_MAX_COLS,
@@ -112,5 +114,58 @@ describe("xlsxWorkbook 表格模型", () => {
     expect(findXlsxMatches(model, "金额")).toEqual([{ r: 0, c: 1 }]);
     expect(findXlsxMatches(model, "  ")).toEqual([]);
     expect(findXlsxMatches(model, "不存在")).toEqual([]);
+  });
+});
+
+describe("detectXlsxUnsupportedFeatures 不支持对象提示", () => {
+  it("检测图表 / 图片 / 形状 / 条件格式", () => {
+    const zip = zipSync({
+      "xl/worksheets/sheet1.xml": strToU8(
+        '<worksheet><conditionalFormatting sqref="A1:B2"><cfRule type="cellIs"/></conditionalFormatting></worksheet>',
+      ),
+      "xl/charts/chart1.xml": strToU8("<chartSpace/>"),
+      "xl/media/image1.png": new Uint8Array([1, 2, 3]),
+      "xl/drawings/drawing1.xml": strToU8("<xdr:wsDr><xdr:sp><xdr:spPr/></xdr:sp></xdr:wsDr>"),
+    });
+    expect(detectXlsxUnsupportedFeatures(zip)).toEqual({
+      charts: true,
+      images: true,
+      shapes: true,
+      conditionalFormatting: true,
+    });
+  });
+
+  it("仅有图表绘图框时不误报形状；普通工作簿与损坏文件全 false", () => {
+    const chartOnly = zipSync({
+      "xl/charts/chart1.xml": strToU8("<chartSpace/>"),
+      "xl/drawings/drawing1.xml": strToU8(
+        "<xdr:wsDr><xdr:graphicFrame/><xdr:pic/></xdr:wsDr>",
+      ),
+      "xl/worksheets/sheet1.xml": strToU8("<worksheet/>"),
+    });
+    expect(detectXlsxUnsupportedFeatures(chartOnly)).toEqual({
+      charts: true,
+      images: false,
+      shapes: false,
+      conditionalFormatting: false,
+    });
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["A", 1]]), "Sheet1");
+    const buf = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+    expect(detectXlsxUnsupportedFeatures(buf)).toEqual({
+      charts: false,
+      images: false,
+      shapes: false,
+      conditionalFormatting: false,
+    });
+    expect(
+      detectXlsxUnsupportedFeatures(new Uint8Array([1, 2, 3, 4])),
+    ).toEqual({
+      charts: false,
+      images: false,
+      shapes: false,
+      conditionalFormatting: false,
+    });
   });
 });

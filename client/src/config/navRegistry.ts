@@ -364,16 +364,16 @@ export const NAV_ENTRIES: NavEntry[] = [
     order: { high: 50, home: 30 },
   },
   {
+    // 2026-12-22：媒体按用户要求自工作台迁回左侧高频区
     id: "wb-media",
     labelKey: "nav.media",
     icon: ImageIcon,
     path: "/media",
     moduleId: "media",
-    surfaces: ["workbench", "home"],
-    workbenchGroup: "content",
+    surfaces: ["high", "home"],
     homeSection: "module",
     descKey: "home.card.mediaDesc",
-    order: { workbench: 420, home: 40 },
+    order: { high: 60, home: 40 },
   },
   {
     id: "wb-files",

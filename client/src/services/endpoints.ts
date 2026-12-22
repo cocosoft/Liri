@@ -120,6 +120,10 @@ export const ENDPOINTS = {
   state: {
     all: "/v1/state/all",
   },
+  notebooks: {
+    base: "/v1/notebooks",
+    byId: (id: string) => `/v1/notebooks/${encodeURIComponent(id)}`,
+  },
   knowledge: {
     base: "/v1/knowledge",
     byId: (id: string) => `/v1/knowledge/${id}`,

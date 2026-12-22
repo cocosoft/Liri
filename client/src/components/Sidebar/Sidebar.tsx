@@ -18,7 +18,9 @@ import {
   toEnabledModuleIds,
   WORKBENCH_PATH,
   workbenchGroups,
+  type NavActionKind,
 } from "../../config/navRegistry";
+import { APP_EVENTS } from "../../constants/events";
 
 interface MenuItem {
   id: string;
@@ -177,14 +179,22 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
     [enabledModules],
   );
   const highFrequencyItems = useMemo<MenuItem[]>(() => {
+    const actionHandlers: Record<NavActionKind, () => void> = {
+      openNotifications: () => useNotificationStore.getState().openPanel(),
+      openWorkbench: () => navigate(WORKBENCH_PATH),
+      openSettings: () => useSettingsPanelStore.getState().openPanel(),
+      openNotebookNotes: () =>
+        window.dispatchEvent(new CustomEvent(APP_EVENTS.openNotebookNotes)),
+    };
     return highFrequencyNavEntries(enabledModuleIds).map((entry) => ({
       id: entry.id,
       labelKey: entry.labelKey,
       icon: entry.icon,
       path: entry.path,
       preview: entry.preview,
+      onClickOverride: entry.action ? actionHandlers[entry.action] : undefined,
     }));
-  }, [enabledModuleIds]);
+  }, [enabledModuleIds, navigate]);
 
   /** 工作台四组（唯一来源 navRegistry；aside 折叠区与移动端抽屉共用） */
   const wbGroups = useMemo(
@@ -375,6 +385,8 @@ function MobileBottomNav() {
           // 2026-10-22：移动端不再弹 30 项抽屉，直接进 /workbench 目录页（有搜索/最近/分组收起）
           openWorkbench: () => navigate(WORKBENCH_PATH),
           openSettings: () => useSettingsPanelStore.getState().openPanel(),
+          openNotebookNotes: () =>
+            window.dispatchEvent(new CustomEvent(APP_EVENTS.openNotebookNotes)),
         }[entry.action]
       : undefined,
   }));

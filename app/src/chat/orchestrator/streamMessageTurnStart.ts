@@ -24,7 +24,11 @@ import { getLogger } from '@openliri/infra/monitoring';
 import type { ChatOrchestratorHost } from './ChatOrchestratorHost.js';
 // P0-1 / B15（2026-12-15）：新回合分配前的回合所有权守卫（未闭合/挂起轮显式收口）
 import { closeSupersededTurnsBeforeNewTurn } from '../services/turnOwnership.js';
-import { advanceSessionEpoch } from '../manager/sessionExecutionScope';
+import {
+  activateExecutionScope,
+  advanceSessionEpoch,
+  createExecutionScope,
+} from '../manager/sessionExecutionScope';
 
 // 复用与原编排函数**同名**的 logger ⇒ 日志 `module` 字段与拆分前逐字一致（`chat:streamFlow`）。
 const logger = getLogger('chat:streamFlow');
@@ -83,8 +87,10 @@ export async function startStreamTurn(
         });
       }
     }
-    // P1-3：新回合 = 新执行代次，旧执行作用域随之失效
+    // P1-3：新回合 = 新执行代次，旧执行作用域随之失效；
+    // 随即激活新代次活动作用域，避免后续 await 窗口中未显式传 scope 的持久化写入被误拒
     advanceSessionEpoch(sessionId);
+    activateExecutionScope(createExecutionScope(sessionId, 'stream'));
     // 从事件日志恢复最大 turn（重启后继续递增），兜底取内存计数器的较大值
     const [persistedTurn, memTurn] = await Promise.all([
       host.getStreamMaxTurn(sessionId),

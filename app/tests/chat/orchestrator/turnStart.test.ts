@@ -15,6 +15,13 @@ import { startStreamTurn } from '../../../src/chat/orchestrator/streamMessageTur
 import type { ChatOrchestratorHost } from '../../../src/chat/orchestrator/ChatOrchestrator.js';
 import type { EventLogQuery } from '@modules/session';
 import type { LiriEvent } from '@modules/session/types/events';
+import {
+  __resetSessionExecutionScopeForTests,
+  activateExecutionScope,
+  createExecutionScope,
+  getActiveExecutionScope,
+  isScopeCurrent,
+} from '../../../src/chat/manager/sessionExecutionScope.js';
 
 type AppendedEvent = {
   type?: string;
@@ -76,6 +83,32 @@ describe('P2-1l S4 turn/start 写入 · 恢复最大 turn + 失败留痕', () =>
   it('两侧皆 0 ⇒ turn = 1', async () => {
     const { r } = await run({ persisted: 0, toolRoundCount: 0 });
     expect(r).toEqual({ started: true, turnNo: 1 });
+  });
+
+  it('推进 epoch 后立即激活新代次作用域，await 窗口内旧作用域不再被当作活动作用域', async () => {
+    __resetSessionExecutionScopeForTests();
+    const sessionId = 's-new-turn';
+    const oldScope = createExecutionScope(sessionId, 1);
+    activateExecutionScope(oldScope);
+    let observedEpoch = -1;
+    let observedCurrent = false;
+    const host = {
+      toolRoundCount: 0,
+      getStreamMaxTurn: () => {
+        const active = getActiveExecutionScope(sessionId);
+        observedEpoch = active?.epoch ?? 0;
+        observedCurrent = active ? isScopeCurrent(active) : false;
+        return Promise.resolve(0);
+      },
+      appendStreamEvent: () => Promise.resolve({ ok: true }),
+    } as unknown as ChatOrchestratorHost;
+
+    const result = await startStreamTurn({ host, sessionId });
+
+    expect(result).toEqual({ started: true, turnNo: 1 });
+    expect(observedEpoch).toBeGreaterThan(oldScope.epoch);
+    expect(observedCurrent).toBe(true);
+    __resetSessionExecutionScopeForTests();
   });
 
   it('追加失败 ⇒ **不**抛错，返回 `started:false`（下轮可重试）', async () => {

@@ -39,6 +39,10 @@ import { projectWorkflowRunEvents } from './workflowRunProjection';
 
 const logger = getLogger('session:migrator');
 
+/** P1-11：同会话迁移单飞（进程内）+ 跨进程锁文件（migrateExclusive） */
+const migrationsInFlight = new Map<string, Promise<MigrationResult>>();
+const MIGRATION_LOCK_STALE_MS = 5 * 60 * 1000;
+
 // ─── 类型定义 ───────────────────────────────────────────────────────────────
 
 /** 迁移结果 */
@@ -184,6 +188,74 @@ export class MessageToEventMigrator {
    *   - 整体写入失败：删除半成品 events.jsonl，不备份原文件
    */
   async migrate(): Promise<MigrationResult> {
+    const key =
+      typeof this.eventLog.getFilePath === 'function'
+        ? this.eventLog.getFilePath()
+        : `${this.worktreeHash}/${this.sessionId}`;
+    const inflight = migrationsInFlight.get(key);
+    if (inflight) return inflight;
+    const promise = this.migrateExclusive()
+      .catch((err) => {
+        logger.warn('migrator: 迁移异常退出', {
+          sessionId: this.sessionId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+        throw err;
+      })
+      .finally(() => {
+        if (migrationsInFlight.get(key) === promise) {
+          migrationsInFlight.delete(key);
+        }
+      });
+    migrationsInFlight.set(key, promise);
+    return promise;
+  }
+
+  /**
+   * 跨进程互斥：会话目录下 `.migrate.lock`（wx 独占创建）。
+   * 拿不到锁说明另一个写者/进程正在迁移该会话 ⇒ 绝不清理/追加 events，直接跳过。
+   */
+  private async migrateExclusive(): Promise<MigrationResult> {
+    const lockPath = join(this.sessionDir, '.migrate.lock');
+    let lockHandle: Awaited<ReturnType<typeof fs.open>> | null = null;
+    try {
+      await fs.mkdir(this.sessionDir, { recursive: true });
+      try {
+        lockHandle = await fs.open(lockPath, 'wx');
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+        try {
+          const st = await fs.stat(lockPath);
+          if (Date.now() - st.mtimeMs > MIGRATION_LOCK_STALE_MS) {
+            await fs.unlink(lockPath);
+            lockHandle = await fs.open(lockPath, 'wx');
+          }
+        } catch {
+          // @ignore-catch — 锁竞争/残留检查失败按“迁移进行中”保守跳过
+        }
+        if (!lockHandle) {
+          logger.info('migrator: 同会话迁移进行中，跳过并发迁移', {
+            sessionId: this.sessionId,
+          });
+          return {
+            sessionId: this.sessionId,
+            migrated: 0,
+            generated: 0,
+            backupPath: '',
+            errors: [],
+          };
+        }
+      }
+      return await this.migrateInternal();
+    } finally {
+      if (lockHandle) {
+        await lockHandle.close().catch(() => {});
+        await fs.unlink(lockPath).catch(() => {});
+      }
+    }
+  }
+
+  private async migrateInternal(): Promise<MigrationResult> {
     const result: MigrationResult = {
       sessionId: this.sessionId,
       migrated: 0,

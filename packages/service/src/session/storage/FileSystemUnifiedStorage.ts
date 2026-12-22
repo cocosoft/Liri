@@ -29,6 +29,7 @@ import type {
 import { SessionStatus } from '../types/UnifiedSession.js';
 import type { UnifiedMessage } from '../types/UnifiedMessage.js';
 import { AtomicWriter } from '../persistence/AtomicWriter.js';
+import { diffDiskVsMemory } from './messageConsistency.js';
 // M8（2026-10-30）：消息投影分片（唯一实现在 `./messageSegments`）
 import {
   MESSAGE_SEGMENT_MAX_BYTES,
@@ -164,6 +165,8 @@ const DEFAULT_DUPLICATE_APPEND_BUDGET_BYTES = 1024 * 1024;
 export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
   private sessions: Map<string, UnifiedSession> = new Map();
   private messages: Map<string, UnifiedMessage[]> = new Map();
+  /** P1-7：消息按需加载单飞（并发首访共用同一 Promise，防旧快照覆盖新写入） */
+  private messageLoads: Map<string, Promise<void>> = new Map();
   /**
    * H6 修复：per-session 消息数缓存。写路径增量更新、loadMessages 校准，
    * getSessionStats/getSessionMessageCount 读此 Map 零 IO，消除"统计遍历触发热加载
@@ -256,6 +259,7 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
     this.appendBytes.clear();
     this.duplicateAppendBytes.clear();
     this.partitionRootCache.clear();
+    this.messageLoads.clear();
     this.initialized = false;
   }
 
@@ -603,7 +607,15 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
       this.touchMessageAccess(sessionId);
       return;
     }
-    await this.loadMessages(sessionId);
+    let pending = this.messageLoads.get(sessionId);
+    if (!pending) {
+      pending = this.loadMessages(sessionId);
+      this.messageLoads.set(sessionId, pending);
+      void pending.finally(() => {
+        if (this.messageLoads.get(sessionId) === pending) this.messageLoads.delete(sessionId);
+      });
+    }
+    await pending;
     this.touchMessageAccess(sessionId);
     this.evictMessageCacheIfNeeded();
   }
@@ -615,12 +627,19 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
   }
 
   private evictMessageCacheIfNeeded(): void {
+    let guard = this.messageAccessOrder.length;
     while (
       this.messageAccessOrder.length >
-      FileSystemUnifiedStorage.MESSAGE_CACHE_MAX
+        FileSystemUnifiedStorage.MESSAGE_CACHE_MAX &&
+      guard-- > 0
     ) {
       const oldest = this.messageAccessOrder.shift();
       if (!oldest) break;
+      // P1-7：排队写或加载中的会话不得淘汰（淘汰后从空数组起步会丢历史/更新）
+      if (this.writeQueues.has(oldest) || this.messageLoads.has(oldest)) {
+        this.messageAccessOrder.push(oldest);
+        continue;
+      }
       this.messages.delete(oldest);
       this.appendCounts.delete(oldest);
       this.appendBytes.delete(oldest);
@@ -734,49 +753,6 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
         }
       }
     }
-  }
-
-  /**
-   * compact 后一致性校验定位（2026-08-14）：
-   * 磁盘行数 != 内存消息数时，按消息 id 对比两侧，定位三类差异：
-   * - duplicatedIds：磁盘中同 id 出现多次（增量追加旧行未被回收，或并发写入竞争）
-   * - missingIds：内存有但磁盘无（compact 重写时丢失）
-   * - orphanIds：磁盘有但内存无（孤儿行，如其他进程/旧格式残留）
-   * @returns 差异明细；两侧完全一致时返回空数组
-   */
-  private diffDiskVsMemory(
-    _sessionId: string,
-    diskLines: string[],
-    memoryMsgs: UnifiedMessage[]
-  ): {
-    duplicatedIds: Array<{ id: string; count: number }>;
-    missingIds: string[];
-    orphanIds: string[];
-  } {
-    const diskCount = new Map<string, number>();
-    for (const line of diskLines) {
-      try {
-        const msg = JSON.parse(line) as UnifiedMessage;
-        diskCount.set(msg.id, (diskCount.get(msg.id) ?? 0) + 1);
-      } catch (badLineErr) {
-        // KB-FS-BADLINE（2026-08-29）：坏行静默不计入 → 消息去重统计失真且不可感知
-        logger.warn('消息行解析失败，坏行不计入去重统计', {
-          sessionId: _sessionId,
-          error:
-            badLineErr instanceof Error
-              ? badLineErr.message
-              : String(badLineErr),
-        });
-      }
-    }
-    const memoryIds = new Set(memoryMsgs.map((m) => m.id));
-    return {
-      duplicatedIds: [...diskCount.entries()]
-        .filter(([, count]) => count > 1)
-        .map(([id, count]) => ({ id, count })),
-      missingIds: [...memoryIds].filter((id) => !diskCount.has(id)),
-      orphanIds: [...diskCount.keys()].filter((id) => !memoryIds.has(id)),
-    };
   }
 
   /**
@@ -1155,7 +1131,7 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
           .filter((l) => l.trim().length > 0);
         diskLineCount = diskLines.length;
         if (diskLineCount !== msgs.length) {
-          consistencyDiff = this.diffDiskVsMemory(sessionId, diskLines, msgs);
+          consistencyDiff = diffDiskVsMemory(sessionId, diskLines, msgs);
         }
       } catch {
         // 读取失败不影响主流程（-1 表示校验未执行）

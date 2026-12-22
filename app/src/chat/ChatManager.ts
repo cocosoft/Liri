@@ -51,6 +51,7 @@ import {
 import type { PendingInteractionEntry } from '@openliri/infra/utils/pendingInteractions';
 // S1（2026-10-19）：会话级缓存统一 dispose 契约（会话 → 键集合）
 import { SessionScopedRegistry } from '@openliri/infra/utils/SessionScopedRegistry';
+import { unregisterSessionScopedCaches } from './manager/sessionScopedCleanup.js';
 // U4 历史会话补评（2026-10-06）：磁盘会话的"最近更新优先"排序（纯函数）
 import { rankRecentSessionIds } from './quality/sessionScan';
 import {
@@ -947,24 +948,23 @@ export class ChatManagerImpl implements ChatManager {
     this._assertSessionScopedDisposed(sessionId);
   }
 
-  /** I1：注销本实例登记过的**全部**会话并清空会话级缓存（`cleanup()` / `clearAllSessions` 用）。 */
-  private _unregisterAllTaorLoops(): void {
-    for (const sessionId of this._taorLoops.sessions()) {
-      unregisterTAORLoop(sessionId);
-    }
-    this._taorLoops.disposeAll();
-    this._planDrivenLoops.disposeAll();
-    this._pendingInteractions.disposeAll();
-    this._loopDetectors.disposeAll();
+  private _unregisterAllTaorLoops(moduleType?: string): void {
+    unregisterSessionScopedCaches(
+      {
+        taorLoops: this._taorLoops,
+        planDrivenLoops: this._planDrivenLoops,
+        pendingInteractions: this._pendingInteractions,
+        loopDetectors: this._loopDetectors,
+        chatSessions: this._chatSessions,
+        unregister: (sessionId) => unregisterTAORLoop(sessionId),
+      },
+      moduleType
+    );
   }
 
   /**
-   * S2（2026-10-19）：用不变式代替注释 —— 会话拆除后，该 `sessionId` 在**所有**
-   * 会话级注册表中的残留条目数必须为 0。
-   *
-   * 为什么不抛错：拆除链路可能已进入不可回滚的中途（会话数据已删），此时抛错只会把
-   * 「泄漏」升级为「拆除失败」；因此 dev/test 环境**显式 error 日志**（带精确字段），
-   * 由守卫测试与日志监控兜底。
+   * S2：会话拆除后，该 `sessionId` 在所有会话级注册表中的残留条目数必须为 0。
+   * 不抛错（链路可能已进入不可回滚中途）；dev/test 显式 error 日志由守卫测试兜底。
    */
   private _assertSessionScopedDisposed(sessionId: string): void {
     if (process.env.NODE_ENV === 'production') return;
@@ -1755,10 +1755,7 @@ export class ChatManagerImpl implements ChatManager {
   }
 
   async clearAllSessions(moduleType?: string): Promise<void> {
-    // I1：批量清空 ⇒ 注销本实例登记过的全部会话（按 moduleType 过滤的语义由拆除实现承担；
-    // 此处只回收进程级注册表，避免其无界增长）。
-    this._unregisterAllTaorLoops();
-    // 2026-11-07（方案 §13）：批量清空 ⇒ 已发现工具登记一并清空（不留到已删会话）
+    this._unregisterAllTaorLoops(moduleType);
     clearAllDiscoveredTools();
     await this._sessionTeardown.clearAllSessions(moduleType);
   }

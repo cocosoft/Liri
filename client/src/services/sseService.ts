@@ -1,4 +1,5 @@
 import { getBackendBaseUrl } from "./backendUrl";
+import { ENDPOINTS } from "./endpoints";
 // BUG-4 修复：心跳 HEAD 复用统一鉴权头（配置 LIRI_API_SECRET 时缺头恒 401 → 保活失效）
 import { buildAuthHeaders } from "./chatService";
 // P0-B（2026-12-22）：Tauri 下密钥只在 Rust 侧，SSE/心跳必须走统一代理通道
@@ -140,7 +141,7 @@ class SSEService {
     try {
       // P1-2.16: 注入 traceparent 查询参数，实现跨进程 TraceContext 传递
       const tp = buildTraceparentParam();
-      const ssePath = `/v1/events${tp ? `?${tp}` : ""}`;
+      const ssePath = `${ENDPOINTS.sse.events}${tp ? `?${tp}` : ""}`;
       const sseUrl = `${getBackendBaseUrl()}${ssePath}`;
       const controller = new AbortController();
       this.streamController = controller;
@@ -514,7 +515,7 @@ class SSEService {
       const startedAt = Date.now();
       // 构建一次鉴权头：同时供请求与日志 hasAuth 判断复用（不打印 secret 明文）
       const headers = buildAuthHeaders();
-      const url = `${getBackendBaseUrl()}/v1/events`;
+      const url = `${getBackendBaseUrl()}${ENDPOINTS.sse.events}`;
       logger.debug("[heartbeat] 心跳发起", {
         url,
         method: "HEAD",

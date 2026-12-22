@@ -40,6 +40,7 @@ vi.mock("../stores/chat", () => ({
       setHasOlder: vi.fn(),
       setOldestSeq: vi.fn(),
     }),
+    setState: vi.fn(),
   },
   _getCachedMessages: vi.fn(),
 }));
@@ -74,7 +75,7 @@ vi.mock("../stores/modelSwitchStore", () => ({
 import i18n from "i18next";
 import { http } from "../services/httpClient";
 import { chatCoordinator } from "../stores/chat/chatCoordinator";
-import { _getCachedMessages } from "../stores/chat";
+import { _getCachedMessages, useChatStore } from "../stores/chat";
 import { handleClientError } from "../utils/handleError";
 import { modelSwitchService } from "../services/modelSwitchService";
 import { useToastStore } from "../stores/toastStore";
@@ -258,6 +259,16 @@ describe("sessionSlice 竞态守卫（P0-1）", () => {
     expect(mockCoordinator.loadMessages).toHaveBeenCalledWith([
       expect.objectContaining({ id: "m1" }),
     ]);
+    // P1-20：切换会话清空仅属于上一会话的临时 UI 状态
+    expect(useChatStore.setState).toHaveBeenCalledWith(
+      expect.objectContaining({
+        pendingReplyToId: null,
+        replyMessage: null,
+        editTarget: null,
+        recoverySessionId: null,
+        rollbackSnapshot: null,
+      }),
+    );
   });
 
   it("乱序切换：先发起的慢切换后完成 → 被丢弃，currentSessionId 保持最新（P1-2）", async () => {

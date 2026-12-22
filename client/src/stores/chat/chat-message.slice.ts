@@ -373,30 +373,62 @@ export const createMessageSlice: StateCreator<
       const first = messages[0];
       const sessionId = first?.session_id;
       const scope = sessionId ? createClientScope(sessionId) : null;
-      if (sessionId && first?.id) {
-        await truncateMessages(sessionId, first.id).catch((e) => {
-          handleClientError(
-            e,
-            {
-              module: "stores:chat:message",
-              action: "clearSessionMessages",
-            },
-            "warn",
-          );
-        });
-        // 截断请求在途时切换会话/推进 epoch ⇒ 旧请求完成后不得清空新会话消息区
-        if (scope && !isScopeCurrent(scope, get())) {
-          logger.warn(
-            "clearSessionMessages: 会话作用域已变化，跳过旧会话清空提交",
-            { sessionId },
-          );
-          return;
+      if (sessionId) {
+        // P1-18：长会话只加载了最近一页 ⇒ 截断目标必须是全量会话最早一条，
+        // 否则 truncateMessages(首条可见) 只删掉最近一页，更早历史切回后仍复活。
+        let targetId = first?.id;
+        if (get().hasOlder) {
+          try {
+            const { sessionService } = await import(
+              "@/services/sessionService"
+            );
+            const full = await sessionService.loadConversation(sessionId);
+            targetId = full.messages[0]?.id ?? targetId;
+          } catch (e) {
+            handleClientError(
+              e,
+              {
+                module: "stores:chat:message",
+                action: "clearSessionMessages:loadFull",
+              },
+              "warn",
+            );
+            return;
+          }
+          if (scope && !isScopeCurrent(scope, get())) return;
+        }
+        if (targetId) {
+          try {
+            await truncateMessages(sessionId, targetId);
+          } catch (e) {
+            // P1-18：后端未成功清空 ⇒ 不得清空本地消息（否则刷新/切回后"复活"）
+            handleClientError(
+              e,
+              {
+                module: "stores:chat:message",
+                action: "clearSessionMessages",
+              },
+              "warn",
+            );
+            return;
+          }
+          // 截断请求在途时切换会话/推进 epoch ⇒ 旧请求完成后不得清空新会话消息区
+          if (scope && !isScopeCurrent(scope, get())) {
+            logger.warn(
+              "clearSessionMessages: 会话作用域已变化，跳过旧会话清空提交",
+              { sessionId },
+            );
+            return;
+          }
         }
       }
       if (sessionId) bumpClientSessionEpoch(sessionId);
+      if (sessionId && get().pausedStreams[sessionId]) {
+        get().abortPausedStream(sessionId);
+      }
       // #12 根因修复：清空前中止当前活跃流并清理流状态，避免 controller
       // 残留导致 stopMessage 失效（#7 同根）、以及流 chunk 回填已清空的消息。
-      const activeSid = get().activeStreamSessionId;
+      const activeSid = sessionId ?? get().activeStreamSessionId;
       const activeController = activeSid
         ? get().streamControllers[activeSid]
         : undefined;

@@ -72,43 +72,23 @@ export class ChatSessionTeardown {
       sessionId,
       elapsedMs: Date.now() - startedAt,
     });
+    this.cleanupSessionCascade(sessionId);
+  }
+
+  /** P1-5（2026-12-22）：单删/批清除共用的完整级联清理（避免批清漏清审批/缓存/TAOR 检查点）。 */
+  private cleanupSessionCascade(sessionId: string): void {
     // 4.2-5 共同前置（2026-09-05，审计 §9.8 ①）：删会话 PDCA 收口——
     // 活跃 PDL abort + 该会话任务 checkpoint 置 abort 终态（幂等，不阻塞删除主流程）
     this.closeSessionPdca(sessionId);
-    // 联动清理该会话全部检查点（不阻塞删除主流程，记录执行情况，避免残留孤儿检查点）
     void this.deleteSessionCheckpoints(sessionId);
-    // 两链对称：上面清**流式链**（session_checkpoints），此处清 **taor 链**
-    // （taor_checkpoints）。taor 行残留会让服务重启时 resumeBudgetSuspends() 把已删
-    // 会话重新登记为「幽灵挂起」，放行时对已删会话尝试续跑（额外 LLM 开销/误导日志）。
     void this.clearSessionTaorCheckpoints(sessionId);
-    // 2026-10-17（台账 `BUDGET-SUSPEND-DELETE-RELEASE`）：释放**预算挂起协调器的内存登记**。
-    // 上面两条只清**检查点**（磁盘）—— 协调器另持有 `sessionId → 挂起条目` 的**进程内**登记，
-    // 删除会话后不释放 ⇒ ① 挂起清单留**幽灵条目**（`GET /v1/cost/daily-budget/suspend` 列出
-    // 已删会话）；② 全局放行会尝试唤醒已不存在的会话 ⇒ 续跑失败回滚 + warn（无害但噪音）。
-    // 判据（真机实证，2026-10-17）：删一个仍挂起的会话后，该 sessionId 仍在挂起清单里。
     this.releaseBudgetSuspends([sessionId]);
-    // 清理协商状态文件（避免残留）
     deleteNegotiationState(sessionId);
-    // BUG-J 修复（2026-08-26）：清理事件日志缓存——原 deleteSession 不删
-    // _eventLogCache，EventLogStorage 实例（文件句柄/seq 状态）常驻内存；
-    // sessionId 复用时会继承旧 seq 计数，导致 events.tail 元数据错位
-    // P2-5：缓存 key 带 hash 前缀，删除时按同 key 清理（否则残留实例在分区
-    // 切换后可能串用旧分区事件日志）
     this.deps.dropEventLogSession(sessionId);
-    // 设计三（2026-08-26）：清理 per-session 轮次计数
     this.deps.clearToolRound(sessionId);
-    // PR-2（2026-10-23）：清理该会话的审批放行缓存 ——「本会话都允许」档**没有 TTL**，
-    // 不随会话删除清理就会常驻（内存滞留；会话 id 复用时还会错误放行）。
     this.clearApprovedCommands(sessionId);
-    // M2-T2.2（2026-08-31）：级联关闭孤儿审批项——删除含 pending 审批的会话后
-    // /v1/inbox 不再残留可答复项（对齐 openworker 五步级联的审批项关闭）
     void this.dismissSessionInboxItems(sessionId);
-    // 2026-10-23（会话级悬空资源取证）：释放**会话级工具作用域**。
-    // MCP 连接等长生命周期副作用由 `MCPTool` 登记进 `toolScopeManager.getSessionScope()`
-    // 的 `onDispose`，而 `disposeSession` 此前**全仓零调用** ⇒ 每删一个用过 mcp 的会话就多
-    // 一条 `sessionScopes` 条目（无 TTL / 无上限），且连接不会被断开。
     void this.disposeToolSessionScope(sessionId);
-    // T-11 Phase B2（2026-12-18）：清理该会话持久化的工具结果图片（保留其余会话仍引用的文件）
     this.cleanupToolResultImages(sessionId);
   }
 
@@ -362,30 +342,32 @@ export class ChatSessionTeardown {
           principal
         )
     );
-    await Promise.all(
-      targets.map((s) =>
-        this.deps
-          .getCheckpointService()
-          .deleteSessionCheckpoints(s.id)
-          .catch((e) =>
-            handleError(e, {
-              module: 'chat:manager',
-              action: 'clearAllSessions:清理检查点失败',
-              context: { sessionId: s.id },
-            })
-          )
-      )
-    );
-    // 2026-10-17（台账 `BUDGET-SUSPEND-DELETE-RELEASE`）：被清空的会话若处于挂起态，
-    // 其协调器登记须一并释放 —— 否则"清空历史"会留下**成批**幽灵条目（与 `deleteSession` 同根因）。
-    this.releaseBudgetSuspends(targets.map((s) => s.id));
-    // PR-2：批量清空同样释放审批放行缓存（含不过期的「本会话都允许」档）
-    for (const s of targets) this.clearApprovedCommands(s.id);
-    // 2026-10-23：批量清空同样释放会话级工具作用域（与 `deleteSession` 同根因，成批回收）
-    for (const s of targets) void this.disposeToolSessionScope(s.id);
-    await this.deps.getSessionLifecycle().clearAllSessions(moduleType);
-    // T-11 Phase B2（2026-12-18）：批量清空后清理各会话的持久化工具结果图片（保留仍被引用文件）
-    for (const s of targets) this.cleanupToolResultImages(s.id);
+    const targetIds = targets.map((s) => s.id);
+    let failedIds: string[] = [];
+    try {
+      await this.deps.getSessionLifecycle().clearAllSessions(moduleType);
+    } catch (err) {
+      // 部分失败：只对已真正删除（持久层不再存在）的会话做级联清理，保留失败会话资源
+      try {
+        const remaining = await this.deps
+          .getSessionGateway()
+          .listSessions({ includeTemporary: true });
+        const remainingIds = new Set(remaining.map((s) => s.id));
+        failedIds = targetIds.filter((id) => remainingIds.has(id));
+      } catch {
+        failedIds = targetIds;
+      }
+      const deletedIds = targetIds.filter((id) => !failedIds.includes(id));
+      for (const id of deletedIds) this.cleanupSessionCascade(id);
+      logger.warn('clearAllSessions:部分失败，已对成功删除会话完成级联清理', {
+        deleted: deletedIds.length,
+        failed: failedIds.length,
+      });
+      throw err;
+    }
+    // P1-5：每个目标复用 deleteSession 同一级联清理（PDCA/两链检查点/预算挂起/协商状态/
+    // 事件日志缓存/轮次计数/审批放行/审批项/工具作用域/工具结果图片），不再只清一半。
+    for (const id of targetIds) this.cleanupSessionCascade(id);
     logger.info('clearAllSessions:批量清空完成', {
       sessions: stored.length,
       elapsedMs: Date.now() - startedAt,

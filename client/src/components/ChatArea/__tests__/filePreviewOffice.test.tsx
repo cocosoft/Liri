@@ -155,4 +155,43 @@ describe("FilePreviewContent — Office / PDF 直渲接入", () => {
     expect(screen.queryByTestId("pdf-preview")).toBeNull();
     expect(screen.getByText("加载中...")).toBeInTheDocument();
   });
+
+  it("Markdown 预览展示 frontmatter 字段列表并从正文剥离", () => {
+    render(
+      <FilePreviewContent
+        file={makeFile({
+          type: "markdown",
+          name: "doc.md",
+          path: "E:\\output\\doc.md",
+          content:
+            "---\ntitle: Demo\ntags:\n  - a\n  - b\n---\n# Hello",
+        })}
+        onClose={() => {}}
+      />,
+    );
+    const box = screen.getByTestId("md-frontmatter");
+    expect(box).toHaveTextContent("title");
+    expect(box).toHaveTextContent("Demo");
+    expect(box).toHaveTextContent("tags");
+    expect(box).toHaveTextContent("- a");
+    expect(screen.getByText("Hello")).toBeInTheDocument();
+  });
+
+  it("Markdown 非法 frontmatter 原样展示源码块", () => {
+    render(
+      <FilePreviewContent
+        file={makeFile({
+          type: "markdown",
+          name: "broken.md",
+          path: "E:\\output\\broken.md",
+          content: "---\nnot yaml line\n---\nBody text",
+        })}
+        onClose={() => {}}
+      />,
+    );
+    expect(screen.getByTestId("md-frontmatter-raw")).toHaveTextContent(
+      "not yaml line",
+    );
+    expect(screen.getByText("Body text")).toBeInTheDocument();
+  });
 });

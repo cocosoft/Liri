@@ -37,6 +37,10 @@ vi.mock("@/services/sessionService", async (importOriginal) => {
 });
 
 import { attachStreamImpl } from "../chat-message-actions";
+import {
+  __resetClientSessionScopeForTests,
+  bumpClientSessionEpoch,
+} from "../sessionScope";
 
 const SID = "s_attach";
 
@@ -66,6 +70,7 @@ async function* chunks(...items: StreamChunk[]) {
 }
 
 beforeEach(() => {
+  __resetClientSessionScopeForTests();
   mocks.attachStream.mockReset();
   mocks.getMessages.mockReset();
   mocks.getMessages.mockResolvedValue([
@@ -172,6 +177,30 @@ describe("attachStreamImpl", () => {
 
     expect(mocks.attachStream).not.toHaveBeenCalled();
     expect(h.get().isStreaming).toBe(true);
+  });
+
+  it("刷新结果返回时同会话 epoch 已推进 ⇒ 丢弃旧刷新", async () => {
+    let resolveMessages!: (v: unknown[]) => void;
+    const pending = new Promise<unknown[]>((resolve) => {
+      resolveMessages = resolve;
+    });
+    mocks.attachStream.mockReturnValue(
+      chunks({ type: "done", content: "" } as StreamChunk),
+    );
+    mocks.getMessages.mockReturnValue(pending);
+    const h = harness();
+
+    const running = attachStreamImpl(h.set as never, h.get as never, SID);
+    await vi.waitFor(() =>
+      expect(mocks.getMessages).toHaveBeenCalledTimes(1),
+    );
+    bumpClientSessionEpoch(SID);
+    resolveMessages([
+      { id: "a1", session_id: SID, role: "assistant", content: "旧刷新" },
+    ]);
+    await running;
+
+    expect(h.get().mergeRefreshedMessages).not.toHaveBeenCalled();
   });
 
   it("接入不触碰 isSending（只读，不伪装成发送）", async () => {

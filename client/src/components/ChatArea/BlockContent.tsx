@@ -38,7 +38,13 @@ const BlockContent = React.memo(
   }: BlockContentProps) {
     switch (block.type) {
       case "code":
-        return <CodeBlock code={block.content} language={block.language} />;
+        return (
+          <CodeBlock
+            code={block.content}
+            language={block.language}
+            wrapToggle
+          />
+        );
       case "math": {
         let renderedFormula: string;
         try {

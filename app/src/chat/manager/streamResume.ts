@@ -65,7 +65,11 @@ import {
   markSessionResuming,
   clearSessionResuming,
 } from '../turnEndRegistry';
-import { advanceSessionEpoch } from './sessionExecutionScope';
+import {
+  advanceSessionEpoch,
+  createExecutionScope,
+} from './sessionExecutionScope';
+import type { TurnEndAppendOptions } from '../turnEndRegistry';
 import { TRANSIENT_AWAITING_APPROVAL } from '../services/ToolExecutionService';
 // 2026-12-11（单一判定点）：`turn/end.finishReason` 的唯一映射入口
 import { decideTurnEnd } from '../services/turnRuntime';
@@ -188,7 +192,8 @@ export interface StreamResumeDeps {
    */
   appendStreamEvent: (
     sessionId: string,
-    event: LiriEvent
+    event: LiriEvent,
+    options?: TurnEndAppendOptions
   ) => Promise<{ ok: boolean; reason?: string; tailSeq: number }>;
   /**
    * P0-1 / B15（2026-12-15）：事件读取面 —— 续跑新开轮前与流式入口共用同一回合所有权守卫
@@ -403,7 +408,7 @@ export class ChatStreamResume {
     checkpointId: string,
     binding?: ApprovalResumeBinding
   ): AsyncGenerator<string | ChatStreamChunk, Message, unknown> {
-    const deps = this.deps;
+    let deps = this.deps;
 
     // P2-1: 获取会话互斥锁，防止并发恢复请求操作同一会话
     let mutex = deps.sessionMutexes.get(sessionId);
@@ -453,6 +458,15 @@ export class ChatStreamResume {
     markSessionResuming(sessionId);
     // P1-3：续跑视为该会话的新执行代次（旧流/旧回调的提交随之失效）
     advanceSessionEpoch(sessionId);
+    const resumeScope = createExecutionScope(sessionId, 'resume');
+    deps = {
+      ...deps,
+      appendStreamEvent: (sid, event, options) =>
+        this.deps.appendStreamEvent(sid, event, {
+          ...options,
+          executionScope: resumeScope,
+        }),
+    };
     try {
       // 中断治理（2026-08-15）：resume 时同步恢复会话状态（PAUSED → ACTIVE），
       // 避免崩溃恢复标记的 paused 会话在磁盘上永久冻结；失败不阻断检查点恢复主流程

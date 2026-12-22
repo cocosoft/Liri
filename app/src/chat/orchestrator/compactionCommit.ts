@@ -30,6 +30,10 @@ import {
   renderStructuredFactsBlock,
 } from '@modules/context';
 import type { ChatMessage } from '@modules/ai';
+import {
+  validateCompactionCommit,
+  type ContinuationSummary,
+} from '@modules/compaction';
 
 const logger = getLogger('chat:compactionCommit');
 
@@ -107,6 +111,8 @@ export async function commitCompactionToSession(params: {
   beforeMessages: readonly unknown[];
   afterMessages: readonly unknown[];
   summaryEnvelope?: unknown;
+  /** 任务投影已就绪时传入；当前压缩上游尚未统一产出，先保留接线口 */
+  taskState?: ContinuationSummary;
 }): Promise<CompactionCommitResult> {
   const { host, session } = params;
   const beforeTokens = estimateMessagesTokens(params.beforeMessages as never);
@@ -147,6 +153,35 @@ export async function commitCompactionToSession(params: {
               compactedRange,
             });
         const effectiveSummary = llmSummary || extractiveSummary;
+        // P2-4 接入：写事件/投影前校验提交不变量（单调下降/摘要健康/可选任务续接）
+        const commitInvariant = validateCompactionCommit(
+          {
+            beforeTokens,
+            afterTokens,
+            beforeBasis: 'messages_estimator',
+            afterBasis: 'messages_estimator',
+            summary: effectiveSummary,
+            summaryEmpty: effectiveSummary === '',
+            taskState: params.taskState,
+          },
+          {
+            // Tier2 无摘要折叠是既有合法路径；Tier3（带摘要信封）仍拒绝空摘要
+            allowEmptySummary: !params.summaryEnvelope,
+            // 任务投影接入前显式暂缓 missing_task_state；其余不变量保持严格
+            requireTaskState: false,
+          }
+        );
+        if (!commitInvariant.ok) {
+          logger.warn('compaction:提交不变量校验失败，拒绝写入事件/投影', {
+            sessionId: session.id,
+            reason: commitInvariant.reason,
+            beforeTokens,
+            afterTokens,
+            summaryLen: effectiveSummary.length,
+            compressedCount: compressedSeqs.length,
+          });
+          return { committed: false, beforeTokens, afterTokens };
+        }
         const appendResult = await host.appendStreamEvent(session.id, {
           type: 'context/compaction',
           schemaVersion: 1,

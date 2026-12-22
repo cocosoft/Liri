@@ -7,14 +7,32 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
 import MarkdownRenderer from "../ChatArea/MarkdownRenderer";
 import {
   notebookService,
   type NotebookDetail,
   type NotebookSummary,
 } from "../../services/notebookService";
+import { isTauri } from "../../services/tauriProxy";
 import { handleClientError } from "@/utils/handleError";
 import { toastInfo } from "../../stores/toastStore";
+
+const MD_RECENT_KEY = "liri-notes-open-md-paths";
+
+function detailToSummary(detail: NotebookDetail): NotebookSummary {
+  return {
+    id: detail.id,
+    title: detail.title,
+    preview: detail.preview,
+    updatedAt: detail.updatedAt,
+    path: detail.path,
+    cellCount: detail.cellCount,
+    editable: detail.editable,
+    isNote: detail.isNote,
+    format: detail.format,
+  };
+}
 
 type EditorMode = "edit" | "preview" | "split";
 
@@ -46,6 +64,10 @@ export default function NotesPage() {
   const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useState<EditorMode>("split");
   const [search, setSearch] = useState("");
+  const [mdDialogOpen, setMdDialogOpen] = useState(false);
+  const [mdPath, setMdPath] = useState("");
+  const [mdError, setMdError] = useState<string | null>(null);
+  const [openingMd, setOpeningMd] = useState(false);
   const requestSeq = useRef(0);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -89,8 +111,31 @@ export default function NotesPage() {
     setError(null);
     try {
       const list = await notebookService.listNotes();
-      setNotes(list);
-      return list;
+      let merged = list;
+      try {
+        const stored = JSON.parse(
+          localStorage.getItem(MD_RECENT_KEY) ?? "[]",
+        ) as unknown;
+        if (Array.isArray(stored)) {
+          for (const p of stored) {
+            if (typeof p !== "string" || !p.trim()) continue;
+            if (merged.some((n) => n.path === p)) continue;
+            try {
+              const detail = await notebookService.openMarkdown(p);
+              merged = [...merged, detailToSummary(detail)];
+            } catch {
+              // @ignore-catch — 文件已不存在或不可访问，忽略过期最近记录
+            }
+          }
+        }
+      } catch {
+        // @ignore-catch — localStorage 不可用时不阻断笔记列表
+      }
+      merged = [...merged].sort((a, b) =>
+        b.updatedAt.localeCompare(a.updatedAt),
+      );
+      setNotes(merged);
+      return merged;
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       handleClientError(e, {
@@ -102,6 +147,75 @@ export default function NotesPage() {
       setLoading(false);
     }
   }, []);
+
+  const openMarkdownPath = useCallback(async (rawPath: string) => {
+    const trimmed = rawPath.trim();
+    if (!trimmed) return;
+    setOpeningMd(true);
+    setMdError(null);
+    setError(null);
+    try {
+      const detail = await notebookService.openMarkdown(trimmed);
+      const summary = detailToSummary(detail);
+      setNotes((prev) => [summary, ...prev.filter((n) => n.id !== detail.id)]);
+      requestSeq.current += 1;
+      setSelectedId(detail.id);
+      setEditingNew(false);
+      setTitle(detail.title);
+      setContent(detail.content);
+      setBaselineTitle(detail.title);
+      setBaselineContent(detail.content);
+      setEditable(detail.editable);
+      setMdDialogOpen(false);
+      setMdPath("");
+      try {
+        const stored = JSON.parse(
+          localStorage.getItem(MD_RECENT_KEY) ?? "[]",
+        ) as unknown;
+        const prev = Array.isArray(stored)
+          ? stored.filter((p): p is string => typeof p === "string")
+          : [];
+        const next = [
+          ...(summary.path ? [summary.path] : []),
+          ...prev.filter((p) => p !== summary.path),
+        ].slice(0, 20);
+        localStorage.setItem(MD_RECENT_KEY, JSON.stringify(next));
+      } catch {
+        // @ignore-catch — localStorage 不可用时仅在当前会话保留
+      }
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      setMdError(message);
+      handleClientError(e, {
+        module: "views:NotesPage",
+        action: "openMarkdown",
+      });
+    } finally {
+      setOpeningMd(false);
+    }
+  }, []);
+
+  const handleOpenMdClick = async () => {
+    if (isTauri) {
+      try {
+        const selected = await openFileDialog({
+          multiple: false,
+          filters: [{ name: "Markdown", extensions: ["md", "markdown"] }],
+          title: t("notebookNotes.openMdTitle"),
+        });
+        if (typeof selected === "string") {
+          await openMarkdownPath(selected);
+          return;
+        }
+        if (selected === null) return;
+      } catch {
+        // @ignore-catch — 非 Tauri 或对话框不可用时回退到手输路径
+      }
+    }
+    setMdError(null);
+    setMdPath("");
+    setMdDialogOpen(true);
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -121,6 +235,7 @@ export default function NotesPage() {
   }, [refreshList, loadDetail, startNewNote]);
 
   const activeNote = notes.find((n) => n.id === selectedId);
+  const activeIsMarkdown = activeNote?.format === "markdown";
   const filteredNotes = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return notes;
@@ -373,6 +488,13 @@ export default function NotesPage() {
             {t("notebookNotes.connected")}
           </span>
           <button
+            onClick={() => void handleOpenMdClick()}
+            data-testid="notes-open-md"
+            className="rounded-md border border-gray-200 px-2.5 py-1.5 text-xs text-gray-600 transition-colors hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700"
+          >
+            {t("notebookNotes.openMd")}
+          </button>
+          <button
             onClick={() => void refreshList()}
             disabled={loading}
             className="rounded-md px-2.5 py-1.5 text-xs text-gray-500 transition-colors hover:bg-gray-100 disabled:opacity-50 dark:text-gray-400 dark:hover:bg-gray-700"
@@ -431,11 +553,17 @@ export default function NotesPage() {
                     <span className="truncate text-xs font-medium text-gray-800 dark:text-gray-100">
                       {note.title}
                     </span>
-                    <span className="shrink-0 rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] text-indigo-600 dark:bg-indigo-900/40 dark:text-indigo-300">
-                      {note.isNote
-                        ? t("notebookNotes.noteBadge")
-                        : t("notebookNotes.notebookBadge")}
-                    </span>
+                    {note.format === "markdown" ? (
+                      <span className="shrink-0 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] text-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-300">
+                        MD
+                      </span>
+                    ) : (
+                      <span className="shrink-0 rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] text-indigo-600 dark:bg-indigo-900/40 dark:text-indigo-300">
+                        {note.isNote
+                          ? t("notebookNotes.noteBadge")
+                          : t("notebookNotes.notebookBadge")}
+                      </span>
+                    )}
                     {!note.editable && (
                       <span className="shrink-0 text-[10px] text-amber-600 dark:text-amber-400">
                         {t("notebookNotes.readOnlyShort")}
@@ -495,7 +623,12 @@ export default function NotesPage() {
             <input
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              disabled={!editable || saving}
+              disabled={!editable || saving || activeIsMarkdown}
+              title={
+                activeIsMarkdown
+                  ? t("notebookNotes.markdownTitleFixed")
+                  : undefined
+              }
               placeholder={t("notebookNotes.titlePlaceholder")}
               className="rounded-md border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 outline-none focus:border-blue-400 disabled:cursor-not-allowed disabled:opacity-60 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
             />
@@ -565,6 +698,67 @@ export default function NotesPage() {
           </div>
         </section>
       </div>
+
+      {mdDialogOpen && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4"
+          onClick={() => setMdDialogOpen(false)}
+          data-testid="notes-open-md-dialog"
+        >
+          <div
+            className="w-full max-w-lg rounded-xl border border-gray-200 bg-white p-5 shadow-2xl dark:border-gray-700 dark:bg-gray-800"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 className="text-sm font-semibold text-gray-900 dark:text-gray-100">
+              {t("notebookNotes.openMdTitle")}
+            </h2>
+            <p className="mt-1 text-xs text-gray-400 dark:text-gray-500">
+              {t("notebookNotes.openMdHint")}
+            </p>
+            {mdError && (
+              <div className="mt-3 rounded bg-red-50 px-2 py-1.5 text-xs text-red-600 dark:bg-red-900/30 dark:text-red-300">
+                {mdError}
+              </div>
+            )}
+            <input
+              autoFocus
+              value={mdPath}
+              onChange={(e) => setMdPath(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void openMarkdownPath(mdPath);
+                }
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  setMdDialogOpen(false);
+                }
+              }}
+              placeholder={t("notebookNotes.mdPathPlaceholder")}
+              data-testid="notes-open-md-path"
+              className="mt-3 w-full rounded-md border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 outline-none focus:border-blue-400 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
+            />
+            <div className="mt-4 flex items-center justify-end gap-2">
+              <button
+                onClick={() => setMdDialogOpen(false)}
+                className="rounded-lg px-3 py-1.5 text-sm text-gray-600 transition-colors hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"
+              >
+                {t("notebookNotes.close")}
+              </button>
+              <button
+                onClick={() => void openMarkdownPath(mdPath)}
+                disabled={openingMd || mdPath.trim().length === 0}
+                data-testid="notes-open-md-confirm"
+                className="rounded-lg bg-blue-600 px-3 py-1.5 text-sm text-white transition-colors hover:bg-blue-700 disabled:opacity-50"
+              >
+                {openingMd
+                  ? t("notebookNotes.mdOpening")
+                  : t("notebookNotes.openMd")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -14,7 +14,8 @@
  * - `--json` 输出机器可读 JSON（不含绝对路径与时间戳，便于作为基线对比）。
  *
  * 用法（app 目录下）：
- *   bun run session:doctor -- --home <dir> [--session <id>] [--metrics] [--json]
+ *   bun run session:doctor -- --home <dir> [--session <id>] [--exclude-prefix <prefix>]...
+ *     [--min-events <n>] [--metrics] [--json]
  */
 
 import { existsSync, readFileSync, readdirSync, statSync } from 'fs';
@@ -473,10 +474,16 @@ export function resolveSessionsRoot(home?: string): string {
   throw new Error(`未找到 sessions 目录：${nested} 或 ${direct}`);
 }
 
-/** 列出所有含 events.jsonl 的会话目录（按 sessionId 排序；可过滤单个 session） */
+export interface SessionFileFilterOptions {
+  /** 跳过 sessionId 以任一前缀开头的会话（用于排除历史/测试噪音） */
+  excludePrefixes?: readonly string[];
+}
+
+/** 列出所有含 events.jsonl 的会话目录（按 sessionId 排序；可过滤单个 session / 前缀） */
 export function listSessionEventFiles(
   sessionsRoot: string,
-  sessionId?: string
+  sessionId?: string,
+  filter?: SessionFileFilterOptions
 ): SessionDoctorFile[] {
   if (!existsSync(sessionsRoot)) return [];
   const files: SessionDoctorFile[] = [];
@@ -488,6 +495,13 @@ export function listSessionEventFiles(
       if (!session.isDirectory()) continue;
       if (session.name.startsWith('.')) continue;
       if (sessionId && session.name !== sessionId) continue;
+      if (
+        filter?.excludePrefixes?.some((prefix) =>
+          session.name.startsWith(prefix)
+        )
+      ) {
+        continue;
+      }
       const eventsPath = join(partitionDir, session.name, 'events.jsonl');
       if (!existsSync(eventsPath)) continue;
       try {
@@ -672,15 +686,22 @@ export function diagnoseSessionDirectory(
   return diagnostic;
 }
 
-interface CliOptions {
+export interface SessionDoctorCliOptions {
   home?: string;
   session?: string;
+  excludePrefixes: string[];
+  minEvents: number;
   metrics: boolean;
   json: boolean;
 }
 
-function parseCliArgs(argv: string[]): CliOptions {
-  const options: CliOptions = { metrics: false, json: false };
+export function parseCliArgs(argv: string[]): SessionDoctorCliOptions {
+  const options: SessionDoctorCliOptions = {
+    excludePrefixes: [],
+    minEvents: 0,
+    metrics: false,
+    json: false,
+  };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--metrics') options.metrics = true;
@@ -691,22 +712,42 @@ function parseCliArgs(argv: string[]): CliOptions {
     else if (arg === '--session') options.session = argv[++i];
     else if (arg.startsWith('--session='))
       options.session = arg.slice('--session='.length);
+    else if (arg === '--exclude-prefix') {
+      const prefix = argv[++i];
+      if (prefix) options.excludePrefixes.push(prefix);
+    } else if (arg.startsWith('--exclude-prefix=')) {
+      const prefix = arg.slice('--exclude-prefix='.length);
+      if (prefix) options.excludePrefixes.push(prefix);
+    } else if (arg === '--min-events') {
+      const parsed = Number(argv[++i]);
+      if (Number.isFinite(parsed) && parsed >= 0) {
+        options.minEvents = Math.floor(parsed);
+      }
+    } else if (arg.startsWith('--min-events=')) {
+      const parsed = Number(arg.slice('--min-events='.length));
+      if (Number.isFinite(parsed) && parsed >= 0) {
+        options.minEvents = Math.floor(parsed);
+      }
+    }
   }
   return options;
 }
 
-function scanSessions(options: CliOptions): {
+function scanSessions(options: SessionDoctorCliOptions): {
   sessionsRoot: string;
   diagnostics: SessionDiagnostic[];
   metrics: SessionMetrics;
   invalidLines: number;
 } {
   const sessionsRoot = resolveSessionsRoot(options.home);
-  const files = listSessionEventFiles(sessionsRoot, options.session);
+  const files = listSessionEventFiles(sessionsRoot, options.session, {
+    excludePrefixes: options.excludePrefixes,
+  });
   let invalidLines = 0;
   const diagnostics: SessionDiagnostic[] = [];
   for (const file of files) {
     const { events, invalidLines: bad } = readSessionEventFile(file.eventsPath);
+    if (options.minEvents > 0 && events.length < options.minEvents) continue;
     invalidLines += bad;
     const diagnostic = inspectSessionEvents(events, file.sessionId);
     if (bad > 0) {
@@ -785,6 +826,8 @@ function runCli(): void {
             scope: {
               sessions: result.metrics.sessions,
               sessionFilter: options.session ?? null,
+              excludePrefixes: options.excludePrefixes,
+              minEvents: options.minEvents,
             },
             metrics: result.metrics,
           },
@@ -800,6 +843,8 @@ function runCli(): void {
             scope: {
               sessions: result.diagnostics.length,
               sessionFilter: options.session ?? null,
+              excludePrefixes: options.excludePrefixes,
+              minEvents: options.minEvents,
             },
             diagnostics: result.diagnostics,
             metrics: result.metrics,

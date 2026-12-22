@@ -23,6 +23,7 @@ import { buildFilePreview, inferFileType } from "../../../../stores/chat";
 import type { FileInfo } from "../../../../stores/officeStore";
 import type { FilePreview } from "../../../../types";
 import { parseMarkdownFrontmatter } from "../markdownFrontmatter";
+import MarkdownFrontmatterView from "../../../ChatArea/markdown/MarkdownFrontmatterView";
 import {
   parseMarkdownHeadings,
   pickActiveMarkdownHeading,
@@ -504,31 +505,10 @@ export function GenericFileRenderer({
           >
             {preview ? (
               <>
-                {parsedMarkdown.fields && parsedMarkdown.fields.length > 0 && (
-                  <dl
-                    data-testid="md-frontmatter"
-                    className="mb-4 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs dark:border-gray-700 dark:bg-gray-900"
-                  >
-                    {parsedMarkdown.fields.map((field, index) => (
-                      <div
-                        key={`${field.key}-${index}`}
-                        className="flex gap-2 py-0.5"
-                      >
-                        <dt className="shrink-0 font-medium text-gray-500 dark:text-gray-400">
-                          {field.key}
-                        </dt>
-                        <dd className="min-w-0 whitespace-pre-wrap break-words text-gray-700 dark:text-gray-300">
-                          {field.value}
-                        </dd>
-                      </div>
-                    ))}
-                  </dl>
-                )}
-                {parsedMarkdown.raw && (
-                  <pre className="mb-4 overflow-x-auto rounded-lg border border-gray-200 bg-gray-50 p-3 text-xs text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">
-                    {parsedMarkdown.raw}
-                  </pre>
-                )}
+                <MarkdownFrontmatterView
+                  fields={parsedMarkdown.fields}
+                  raw={parsedMarkdown.raw}
+                />
                 <div ref={markdownBodyRef}>
                   <MarkdownRenderer
                     content={parsedMarkdown.body}

@@ -14,6 +14,8 @@ import { detectDelimitedDelimiter } from "../../utils/csvPreview";
 import DelimitedTable from "./DelimitedTable";
 import PreviewLoadMoreBar from "./PreviewLoadMoreBar";
 import PreviewZoomOverlay from "./PreviewZoomOverlay";
+import MarkdownFrontmatterView from "./markdown/MarkdownFrontmatterView";
+import { parseMarkdownFrontmatter } from "../views/office/markdownFrontmatter";
 import {
   isPreviewScrolledToBottom,
   usePreviewPaging,
@@ -267,6 +269,7 @@ function FilePreviewContent({
   }
 
   if (file.type === "markdown") {
+    const parsedMarkdown = parseMarkdownFrontmatter(content);
     return (
       <div className="flex flex-col h-full">
         <FileHeader file={file} onClose={handleClose} hidden={hideHeader} />
@@ -276,7 +279,14 @@ function FilePreviewContent({
           onScroll={handleContentScroll}
           className="flex-1 overflow-auto p-4 max-w-none"
         >
-          <MarkdownRenderer content={content} baseFilePath={file.path} />
+          <MarkdownFrontmatterView
+            fields={parsedMarkdown.fields}
+            raw={parsedMarkdown.raw}
+          />
+          <MarkdownRenderer
+            content={parsedMarkdown.body}
+            baseFilePath={file.path}
+          />
         </div>
         {loadMoreBar}
       </div>

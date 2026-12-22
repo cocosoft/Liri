@@ -7,6 +7,8 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { http } from "../../services/httpClient";
+import { handleClientError } from "../../utils/handleError";
 import type { FilePreview } from "../../types";
 
 import { computeWheelZoom } from "./previewZoomWheel";
@@ -14,6 +16,10 @@ import {
   computeAnchoredScroll,
   type ZoomAnchor,
 } from "./previewZoomAnchor";
+
+function isInlineImageSrc(src: string): boolean {
+  return src.startsWith("data:") || src.startsWith("blob:");
+}
 
 interface ImagePreviewProps {
   file: FilePreview;
@@ -59,10 +65,69 @@ export default function ImagePreview({
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
   const [containerSize, setContainerSize] = useState({ w: 0, h: 0 });
   const [imageError, setImageError] = useState(false);
+  const [resolvedSrc, setResolvedSrc] = useState<string | null>(() =>
+    isInlineImageSrc(file.content) ? file.content : null,
+  );
   const [dragging, setDragging] = useState(false);
   const dragRef = useRef({ active: false, x: 0, y: 0, left: 0, top: 0 });
   const pendingZoomAnchorRef = useRef<ZoomAnchor | null>(null);
   const previousZoomRef = useRef(contentZoom);
+
+  /**
+   * 本地图片经 http 鉴权读取为 Blob URL 展示（对齐 dsh ImageBody：使用带鉴权的文件字节），
+   * 避免配置 LIRI_API_SECRET 时 <img> 直连 /api/file/html/ 因无鉴权头 401 裂图；
+   * data:/blob: 内联图片直接使用原地址。
+   */
+  useEffect(() => {
+    if (isInlineImageSrc(file.content) || !file.path) {
+      setResolvedSrc(file.content);
+      setImageError(false);
+      setNatural(null);
+      return;
+    }
+    let cancelled = false;
+    let createdUrl: string | null = null;
+    setResolvedSrc(null);
+    setImageError(false);
+    setNatural(null);
+
+    async function load() {
+      try {
+        const res = await http.get<Blob>(
+          `/api/file/stream?path=${encodeURIComponent(file.path)}`,
+          { responseType: "blob" },
+        );
+        if (res.ok === false) {
+          throw new Error(
+            res.error?.message || t("chat.fileLoadFailed", "文件加载失败"),
+          );
+        }
+        if (typeof URL.createObjectURL !== "function") {
+          throw new Error("URL.createObjectURL unavailable");
+        }
+        const url = URL.createObjectURL(res.data as Blob);
+        if (cancelled) {
+          URL.revokeObjectURL?.(url);
+          return;
+        }
+        createdUrl = url;
+        setResolvedSrc(url);
+      } catch (err) {
+        if (cancelled) return;
+        handleClientError(err, {
+          module: "components:chat:ImagePreview",
+          action: "loadImage",
+        });
+        setImageError(true);
+      }
+    }
+
+    void load();
+    return () => {
+      cancelled = true;
+      if (createdUrl) URL.revokeObjectURL?.(createdUrl);
+    };
+  }, [file.path, file.content, t]);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -211,25 +276,35 @@ export default function ImagePreview({
       }`}
     >
       <div className="flex h-max min-h-full w-max min-w-full items-center justify-center">
-        <img
-          src={file.content}
-          alt={file.name}
-          draggable={false}
-          onLoad={(e) => {
-            const img = e.currentTarget;
-            setNatural({
-              w: img.naturalWidth || img.width,
-              h: img.naturalHeight || img.height,
-            });
-          }}
-          onError={() => setImageError(true)}
-          style={
-            size
-              ? { width: `${size.width}px`, height: `${size.height}px` }
-              : { maxWidth: "100%", maxHeight: "100%" }
-          }
-          className="select-none rounded-sm object-contain shadow-sm ring-1 ring-black/5"
-        />
+        {resolvedSrc ? (
+          <img
+            src={resolvedSrc}
+            alt={file.name}
+            draggable={false}
+            onLoad={(e) => {
+              const img = e.currentTarget;
+              setNatural({
+                w: img.naturalWidth || img.width,
+                h: img.naturalHeight || img.height,
+              });
+            }}
+            onError={() => setImageError(true)}
+            style={
+              size
+                ? { width: `${size.width}px`, height: `${size.height}px` }
+                : { maxWidth: "100%", maxHeight: "100%" }
+            }
+            className="select-none rounded-sm object-contain shadow-sm ring-1 ring-black/5"
+          />
+        ) : (
+          <span
+            role="status"
+            aria-live="polite"
+            className="text-xs text-gray-400 dark:text-gray-500"
+          >
+            {t("common.loading", "加载中...")}
+          </span>
+        )}
       </div>
     </div>
   );

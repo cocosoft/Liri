@@ -379,6 +379,9 @@ export const zhWorkspaceOffice = {
   xlsxUnsupportedShapes: "形状",
   xlsxUnsupportedConditionalFormatting: "条件格式",
   xlsxUnsupportedSeparator: "、",
+  xlsxFormulaWarningBadge: "! {{count}} 个公式无结果",
+  xlsxFormulaWarningHint:
+    "此工作簿有 {{count}} 个公式在文件中没有缓存计算结果；预览只显示已保存的结果、不重新计算公式，相关单元格可能为空。请在本地表格应用中重新计算后查看。",
   pptxLoadFailed: "演示文稿加载失败",
   pptxRenderFailed: "无法渲染演示文稿",
   pptxThumbs: "幻灯片缩略图",

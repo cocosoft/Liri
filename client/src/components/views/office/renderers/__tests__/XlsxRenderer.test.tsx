@@ -7,6 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import * as XLSX from "xlsx";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 
 const downloadMock = vi.hoisted(() => vi.fn());
 vi.mock("../../../../../services/officeApi", () => ({
@@ -30,6 +31,45 @@ function makeWorkbookBuffer(): ArrayBuffer {
     "明细",
   );
   return XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+}
+
+/** 含无缓存结果公式的工作簿（预览需在公式栏给出告警） */
+function makeMissingFormulaBuffer(): ArrayBuffer {
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet([
+    ["值", "合计"],
+    [3, ""],
+  ]);
+  ws["B2"] = { f: "SUM(A2:A2)" };
+  XLSX.utils.book_append_sheet(wb, ws, "汇总");
+  return XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+}
+
+/** 手工补丁 styles.xml 构造带纯色填充的 xlsx（SheetJS CE 写样式不支持填充） */
+function makeFilledWorkbookBlob(): Blob {
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet([["已填充"]]);
+  XLSX.utils.book_append_sheet(wb, ws, "样式");
+  const buf = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+  const files = unzipSync(new Uint8Array(buf));
+  const styles = strFromU8(files["xl/styles.xml"]!)
+    .replace('<fills count="2">', '<fills count="3">')
+    .replace(
+      "</fills>",
+      '<fill><patternFill patternType="solid"><fgColor rgb="FFFFF2CC"/><bgColor indexed="64"/></patternFill></fill></fills>',
+    )
+    .replace('<cellXfs count="1">', '<cellXfs count="2">')
+    .replace(
+      "</cellXfs>",
+      '<xf numFmtId="0" fontId="0" fillId="2" borderId="0" xfId="0" applyFill="1"/></cellXfs>',
+    );
+  files["xl/styles.xml"] = strToU8(styles);
+  const sheet = strFromU8(files["xl/worksheets/sheet1.xml"]!).replace(
+    /<c r="A1"/,
+    '<c r="A1" s="1"',
+  );
+  files["xl/worksheets/sheet1.xml"] = strToU8(sheet);
+  return new Blob([zipSync(files)]);
 }
 
 const file: FileInfo = {
@@ -81,6 +121,34 @@ describe("XlsxRenderer 表格预览", () => {
     // 列标与行号
     expect(container.querySelector("thead")?.textContent).toContain("A");
     expect(container.querySelector("tbody")?.textContent).toContain("1");
+  });
+
+  it("公式无缓存结果时在公式栏给出告警，点击展开说明", async () => {
+    downloadMock.mockResolvedValue({
+      ok: true,
+      data: new Blob([makeMissingFormulaBuffer()]),
+    });
+    render(<XlsxRenderer file={file} />);
+
+    const warning = await screen.findByTestId("xlsx-formula-warning");
+    expect(warning).toHaveTextContent("! 1 个公式无结果");
+    expect(screen.queryByTestId("xlsx-formula-warning-detail")).toBeNull();
+
+    fireEvent.click(warning);
+    const detail = screen.getByTestId("xlsx-formula-warning-detail");
+    expect(detail).toHaveTextContent("不重新计算公式");
+  });
+
+  it("单元格纯色填充按背景色渲染", async () => {
+    downloadMock.mockResolvedValue({
+      ok: true,
+      data: makeFilledWorkbookBlob(),
+    });
+    const { container } = render(<XlsxRenderer file={file} />);
+
+    expect(await screen.findByText("已填充")).toBeInTheDocument();
+    const cell = container.querySelector('[data-cell="0:0"]') as HTMLElement;
+    expect(cell.style.backgroundColor).toBe("rgb(255, 242, 204)");
   });
 
   it("点击公式单元格显示只读公式并可复制", async () => {

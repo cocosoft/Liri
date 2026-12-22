@@ -74,6 +74,7 @@ export function XlsxRenderer({ file, source }: XlsxRendererProps) {
   } | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [formulaWarningOpen, setFormulaWarningOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const tableWrapRef = useRef<HTMLDivElement>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -104,6 +105,7 @@ export function XlsxRenderer({ file, source }: XlsxRendererProps) {
     setCopyResult(null);
     setSearchOpen(false);
     setSearchQuery("");
+    setFormulaWarningOpen(false);
     setLoading(true);
     if (useOfficeCache) setPreviewState("loading");
 
@@ -213,6 +215,16 @@ export function XlsxRenderer({ file, source }: XlsxRendererProps) {
   const selectionStats = useMemo(
     () => (sheet && rangeBounds ? computeSelectionStats(sheet, rangeBounds) : null),
     [sheet, rangeBounds],
+  );
+
+  /** 工作簿内无缓存结果的公式总数（预览不重算，仅提示） */
+  const formulaWithoutResultCount = useMemo(
+    () =>
+      (sheets ?? []).reduce(
+        (sum, item) => sum + (item.formulaWithoutResultCount ?? 0),
+        0,
+      ),
+    [sheets],
   );
 
   /** 预览不显示的对象提示（图表/图片/形状/条件格式） */
@@ -488,6 +500,13 @@ export function XlsxRenderer({ file, source }: XlsxRendererProps) {
     : "—";
   const formulaText =
     selectedCell?.formula ?? selectedCell?.text ?? "";
+  const formulaWarningHint = formulaWithoutResultCount > 0
+    ? t(
+        "office.xlsxFormulaWarningHint",
+        "此工作簿有 {{count}} 个公式在文件中没有缓存计算结果；预览只显示已保存的结果、不重新计算公式，相关单元格可能为空。请在本地表格应用中重新计算后查看。",
+        { count: formulaWithoutResultCount },
+      )
+    : "";
   const rowHeaderWidth = 44;
   const hiddenCols = sheet.hiddenCols ?? [];
   const hiddenRows = sheet.hiddenRows ?? [];
@@ -539,6 +558,20 @@ export function XlsxRenderer({ file, source }: XlsxRendererProps) {
             {copyResult.message}
           </span>
         )}
+        {formulaWithoutResultCount > 0 && (
+          <button
+            type="button"
+            data-testid="xlsx-formula-warning"
+            aria-expanded={formulaWarningOpen}
+            onClick={() => setFormulaWarningOpen((value) => !value)}
+            title={formulaWarningHint}
+            className="shrink-0 rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[11px] text-amber-700 hover:bg-amber-100"
+          >
+            {t("office.xlsxFormulaWarningBadge", "! {{count}} 个公式无结果", {
+              count: formulaWithoutResultCount,
+            })}
+          </button>
+        )}
         <button
           type="button"
           onClick={() => void handleCopy()}
@@ -581,6 +614,15 @@ export function XlsxRenderer({ file, source }: XlsxRendererProps) {
           </svg>
         </button>
       </div>
+
+      {formulaWarningOpen && formulaWarningHint && (
+        <div
+          data-testid="xlsx-formula-warning-detail"
+          className="shrink-0 border-b border-amber-200 bg-amber-50 px-2 py-1 text-[11px] leading-relaxed text-amber-700"
+        >
+          {formulaWarningHint}
+        </div>
+      )}
 
       {searchOpen && (
         <div className="shrink-0 border-b border-gray-200 bg-white text-xs">
@@ -831,10 +873,28 @@ export function XlsxRenderer({ file, source }: XlsxRendererProps) {
                       c >= rangeBounds.c1 &&
                       c <= rangeBounds.c2;
                     const isMatch = matchKeys.has(key);
+                    const fillOverlay = isSelected
+                      ? "rgba(219,234,254,0.65)"
+                      : inRange
+                        ? "rgba(239,246,255,0.7)"
+                        : isMatch
+                          ? "rgba(254,243,199,0.75)"
+                          : null;
+                    const fillStyle = cell?.fill
+                      ? {
+                          backgroundColor: cell.fill,
+                          ...(fillOverlay
+                            ? {
+                                backgroundImage: `linear-gradient(${fillOverlay}, ${fillOverlay})`,
+                              }
+                            : {}),
+                        }
+                      : undefined;
                     return (
                       <td
                         key={key}
                         data-cell={key}
+                        style={fillStyle}
                         data-xlsx-match={isMatch ? "true" : undefined}
                         data-range={inRange ? "true" : undefined}
                         colSpan={cell?.colSpan}

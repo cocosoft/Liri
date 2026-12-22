@@ -22,6 +22,8 @@ export interface XlsxCellData {
   /** 合并单元格跨度（仅合并起点有值） */
   rowSpan?: number;
   colSpan?: number;
+  /** 纯色填充背景（#RRGGBB，来自 SheetJS cell.s；无填充缺省） */
+  fill?: string;
 }
 
 export interface XlsxSheetModel {
@@ -43,6 +45,8 @@ export interface XlsxSheetModel {
   hiddenCols: boolean[];
   /** 各展示行是否隐藏，长度 = rowCount */
   hiddenRows: boolean[];
+  /** 无缓存计算结果的公式数量（预览不重算，仅用于公式栏告警） */
+  formulaWithoutResultCount: number;
   truncatedRows: boolean;
   truncatedCols: boolean;
 }
@@ -76,6 +80,21 @@ function resolveColWidth(col: XLSX.ColInfo | undefined): number {
   return 96;
 }
 
+/** 解析纯色填充背景（SheetJS cellStyles 仅携带填充图案信息，取 solid 的 fgColor/bgColor） */
+function resolveCellFill(cell: XLSX.CellObject): string | undefined {
+  const fill = cell.s as
+    | {
+        patternType?: string;
+        fgColor?: { rgb?: string };
+        bgColor?: { rgb?: string };
+      }
+    | undefined;
+  if (!fill || fill.patternType !== "solid") return undefined;
+  const rgb = fill.fgColor?.rgb ?? fill.bgColor?.rgb;
+  if (!rgb || !/^[0-9a-fA-F]{6}$/.test(rgb)) return undefined;
+  return `#${rgb}`;
+}
+
 function resolveRowHeight(row: XLSX.RowInfo | undefined): number | null {
   if (!row) return null;
   if (typeof row.hpx === "number" && row.hpx > 0) {
@@ -107,6 +126,7 @@ export function buildSheetModel(
       rowHeights: [],
       hiddenCols: [],
       hiddenRows: [],
+      formulaWithoutResultCount: 0,
       truncatedRows: false,
       truncatedCols: false,
     };
@@ -121,6 +141,7 @@ export function buildSheetModel(
   const startCol = range.s.c;
 
   const cells: Record<string, XlsxCellData> = {};
+  let formulaWithoutResultCount = 0;
   for (let r = 0; r < rowCount; r++) {
     for (let c = 0; c < colCount; c++) {
       const addr = XLSX.utils.encode_cell({ r: startRow + r, c: startCol + c });
@@ -135,13 +156,21 @@ export function buildSheetModel(
         : undefined;
       if (text === "" && !formula) continue;
       const data: XlsxCellData = { text };
-      if (formula) data.formula = formula;
+      if (formula) {
+        data.formula = formula;
+        // SheetJS 对无缓存结果的公式返回 t="z"（或无 v）；预览不重算，需要提示用户
+        if (cell.t === "z" || cell.v === undefined || cell.v === null) {
+          formulaWithoutResultCount += 1;
+        }
+      }
       if (cell.t === "n") {
         data.numeric = true;
         if (typeof cell.v === "number" && Number.isFinite(cell.v)) {
           data.value = cell.v;
         }
       }
+      const fill = resolveCellFill(cell);
+      if (fill) data.fill = fill;
       cells[`${r}:${c}`] = data;
     }
   }
@@ -203,6 +232,7 @@ export function buildSheetModel(
     rowHeights,
     hiddenCols,
     hiddenRows,
+    formulaWithoutResultCount,
     truncatedRows: totalRows > rowCount,
     truncatedCols: totalCols > colCount,
   };

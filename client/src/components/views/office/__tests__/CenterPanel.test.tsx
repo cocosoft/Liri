@@ -82,6 +82,42 @@ describe("CenterPanel 渲染/缩放/错误处理", () => {
     }
   });
 
+  it("外部文件 mtime 变化时展示变更条，点击重新加载后消失", async () => {
+    const refreshSpy = vi.fn(async () => {
+      useOfficeStore.setState((state) => ({
+        fileList: state.fileList.map((item) =>
+          item.id === "note.txt" ? { ...item, mtime: 2000 } : item,
+        ),
+        selectedFile: state.selectedFile
+          ? { ...state.selectedFile, mtime: 2000 }
+          : null,
+      }));
+    });
+    const originalRefresh = useOfficeStore.getState().refreshFileList;
+    try {
+      useOfficeStore.setState({
+        selectedFile: file("note.txt"),
+        previewState: "success",
+        refreshFileList: refreshSpy,
+      });
+      render(<CenterPanel />);
+      expect(screen.queryByTestId("preview-stale-banner")).toBeNull();
+
+      window.dispatchEvent(new Event("focus"));
+      await waitFor(() =>
+        expect(screen.getByTestId("preview-stale-banner")).toBeInTheDocument(),
+      );
+      expect(refreshSpy).toHaveBeenCalled();
+
+      fireEvent.click(screen.getByTestId("preview-reload-changed"));
+      await waitFor(() =>
+        expect(screen.queryByTestId("preview-stale-banner")).toBeNull(),
+      );
+    } finally {
+      useOfficeStore.setState({ refreshFileList: originalRefresh });
+    }
+  });
+
   it("工具栏「用系统应用打开」调用 fileOpenService，失败时展示错误提示", async () => {
     useOfficeStore.setState({
       selectedFile: file("note.txt"),

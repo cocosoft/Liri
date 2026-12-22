@@ -51,6 +51,8 @@ export const enWorkspaceOffice = {
   openWithSystemFailed: "Failed to open with system application",
   refreshPreview: "Refresh preview",
   previewRefreshFailed: "Failed to refresh preview",
+  previewFileChanged: "File changed externally",
+  previewReloadNow: "Reload",
   cancel: "Cancel",
   backToList: "Back to list",
   mailFrom: "From",

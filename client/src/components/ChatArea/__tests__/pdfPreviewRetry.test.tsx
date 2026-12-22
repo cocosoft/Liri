@@ -87,9 +87,9 @@ describe("PdfPreview 单页渲染失败重试", () => {
   });
 
   it("单页渲染失败后点击重试只重绘本页，不重新加载文档", async () => {
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
-      {} as CanvasRenderingContext2D,
-    );
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      drawImage: vi.fn(),
+    } as unknown as CanvasRenderingContext2D);
     const getPageMock = vi
       .fn()
       .mockRejectedValueOnce(new Error("page boom"))
@@ -123,5 +123,57 @@ describe("PdfPreview 单页渲染失败重试", () => {
     expect(destroyMock).not.toHaveBeenCalled();
     const canvas = container.querySelector("canvas");
     expect(canvas?.style.display).toBe("block");
+  });
+
+  it("缩放重绘时保留旧位图直到新位图就绪（不闪骨架屏）", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      drawImage: vi.fn(),
+    } as unknown as CanvasRenderingContext2D);
+    const pendingRenders: Array<{ resolve: () => void }> = [];
+    const page = {
+      getViewport: ({ scale }: { scale: number }) => ({
+        width: 600 * scale,
+        height: 800 * scale,
+      }),
+      render: () => {
+        let resolve!: () => void;
+        const promise = new Promise<void>((res) => {
+          resolve = res;
+        });
+        pendingRenders.push({ resolve });
+        return { promise, cancel: () => {} };
+      },
+      getTextContent: async () => ({ items: [] }),
+    };
+    const getPageMock = vi.fn().mockResolvedValue(page);
+    getDocumentMock.mockReturnValue({
+      promise: Promise.resolve({
+        numPages: 1,
+        getPage: getPageMock,
+        getOutline: async () => null,
+        destroy: vi.fn().mockResolvedValue(undefined),
+      }),
+    });
+    getMock.mockResolvedValue({ ok: true, data: fakePdfBlob() });
+
+    const { container, rerender } = render(
+      <PdfPreview file={FILE} contentZoom={100} />,
+    );
+    await waitFor(() => expect(pendingRenders).toHaveLength(1));
+    const canvas = container.querySelector("canvas") as HTMLCanvasElement;
+    expect(canvas.style.display).toBe("none");
+    pendingRenders[0]!.resolve();
+    await waitFor(() => expect(canvas.style.display).toBe("block"));
+    const initialWidth = canvas.width;
+    expect(initialWidth).toBeGreaterThan(0);
+
+    rerender(<PdfPreview file={FILE} contentZoom={150} />);
+    await waitFor(() => expect(pendingRenders).toHaveLength(2));
+    // 新位图尚未就绪：旧位图保持可见，不切回占位骨架
+    expect(canvas.style.display).toBe("block");
+
+    pendingRenders[1]!.resolve();
+    await waitFor(() => expect(canvas.width).toBeGreaterThan(initialWidth));
+    expect(canvas.style.display).toBe("block");
   });
 });

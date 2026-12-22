@@ -864,6 +864,8 @@ function PdfPage({
   const [error, setError] = useState<string | null>(null);
   /** 单页渲染尝试次数：失败后点「重试」只重绘本页，不重载整份文档 */
   const [renderAttempt, setRenderAttempt] = useState(0);
+  /** 串行化本页渲染任务：上一次取消/完成后再开始下一次，避免 pdfjs 页代理并发冲突 */
+  const renderQueueRef = useRef<Promise<void>>(Promise.resolve());
   // 渲染协程读取最新搜索条件（避免把搜索词放进重绘依赖导致整页重绘）
   const searchRef = useRef({
     query: searchQuery,
@@ -910,82 +912,104 @@ function PdfPage({
     let cancelled = false;
     let cancelRender: (() => void) | null = null;
     let textLayer: { cancel?: () => void } | null = null;
-    setStatus("rendering");
     setError(null);
+    // 首次渲染显示占位；缩放/重排时保留旧位图直到新位图就绪，避免闪烁
+    setStatus((prev) => (prev === "ready" ? prev : "rendering"));
 
     async function render() {
+      if (cancelled) return;
+      const page = await doc.getPage(pageNumber);
+      if (cancelled) return;
+      const target = canvasRef.current;
+      if (!target) return;
+
+      const unscaled = page.getViewport({ scale: 1 });
+      const cssScale = Math.max(1, width) / unscaled.width;
+      const cssViewport = page.getViewport({ scale: cssScale });
+      const viewport = page.getViewport({
+        scale: computePdfRasterScale(
+          unscaled.width,
+          unscaled.height,
+          cssScale,
+          window.devicePixelRatio || 1,
+        ),
+      });
+      // 先画到离屏画布，成功后一次性复制到可见画布（对齐 dsh：保留旧位图、避免同画布并发渲染）
+      const buffer = (target.ownerDocument ?? document).createElement("canvas");
+      const bufferContext = buffer.getContext("2d");
+      if (!bufferContext) {
+        throw new Error(t("chat.previewRenderFailed", "预览渲染失败"));
+      }
+      buffer.width = Math.floor(viewport.width);
+      buffer.height = Math.floor(viewport.height);
+
       try {
-        const page = await doc.getPage(pageNumber);
-        if (cancelled) return;
-        const canvas = canvasRef.current;
-        if (!canvas) return;
-
-        const unscaled = page.getViewport({ scale: 1 });
-        const cssScale = Math.max(1, width) / unscaled.width;
-        const cssViewport = page.getViewport({ scale: cssScale });
-        const viewport = page.getViewport({
-          scale: computePdfRasterScale(
-            unscaled.width,
-            unscaled.height,
-            cssScale,
-            window.devicePixelRatio || 1,
-          ),
-        });
-        canvas.width = Math.floor(viewport.width);
-        canvas.height = Math.floor(viewport.height);
-        const context = canvas.getContext("2d");
-        if (!context) {
-          throw new Error(t("chat.previewRenderFailed", "预览渲染失败"));
-        }
-
         const task = page.render({
-          canvas,
-          canvasContext: context,
+          canvas: buffer,
+          canvasContext: bufferContext,
           viewport,
         });
         cancelRender = () => task.cancel();
         await task.promise;
         cancelRender = null;
         if (cancelled) return;
-        setStatus("ready");
+        const context = target.getContext("2d");
+        if (!context) {
+          throw new Error(t("chat.previewRenderFailed", "预览渲染失败"));
+        }
+        target.width = buffer.width;
+        target.height = buffer.height;
+        context.drawImage(buffer, 0, 0);
+      } finally {
+        buffer.width = 0;
+        buffer.height = 0;
+      }
 
-        // 可选中文本层（对齐 dsh：canvas 之上叠加透明文本层）
-        const textLayerDiv = textLayerRef.current;
-        if (textLayerDiv) {
-          textLayerDiv.innerHTML = "";
-          try {
-            const [pdfjs, textContent] = await Promise.all([
-              import("pdfjs-dist/legacy/build/pdf.mjs"),
-              page.getTextContent(),
-            ]);
-            if (cancelled) return;
-            const layer = new pdfjs.TextLayer({
-              textContentSource: textContent,
-              container: textLayerDiv,
-              viewport: cssViewport,
-            });
-            textLayer = layer;
-            await layer.render();
-            if (!cancelled && searchRef.current.query.trim()) {
-              applySearchHighlights(
-                textLayerDiv,
-                searchRef.current.query,
-                searchRef.current.active,
-                searchRef.current.options,
-              );
-              if (searchRef.current.active >= 0) {
-                scrollActiveMatchIntoView(textLayerDiv);
-              }
-            }
-          } catch (err) {
-            if (!cancelled) {
-              handleClientError(err, {
-                module: "components:chat:PdfPreview",
-                action: "renderTextLayer",
-              });
+      if (cancelled) return;
+      setStatus("ready");
+
+      // 可选中文本层（对齐 dsh：canvas 之上叠加透明文本层）
+      const textLayerDiv = textLayerRef.current;
+      if (textLayerDiv) {
+        textLayerDiv.innerHTML = "";
+        try {
+          const [pdfjs, textContent] = await Promise.all([
+            import("pdfjs-dist/legacy/build/pdf.mjs"),
+            page.getTextContent(),
+          ]);
+          if (cancelled) return;
+          const layer = new pdfjs.TextLayer({
+            textContentSource: textContent,
+            container: textLayerDiv,
+            viewport: cssViewport,
+          });
+          textLayer = layer;
+          await layer.render();
+          if (!cancelled && searchRef.current.query.trim()) {
+            applySearchHighlights(
+              textLayerDiv,
+              searchRef.current.query,
+              searchRef.current.active,
+              searchRef.current.options,
+            );
+            if (searchRef.current.active >= 0) {
+              scrollActiveMatchIntoView(textLayerDiv);
             }
           }
+        } catch (err) {
+          if (!cancelled) {
+            handleClientError(err, {
+              module: "components:chat:PdfPreview",
+              action: "renderTextLayer",
+            });
+          }
         }
+      }
+    }
+
+    const run = async () => {
+      try {
+        await render();
       } catch (err) {
         if (cancelled) return;
         handleClientError(err, {
@@ -995,9 +1019,10 @@ function PdfPage({
         setError(err instanceof Error ? err.message : String(err));
         setStatus("render-error");
       }
-    }
+    };
 
-    void render();
+    const queued = renderQueueRef.current.then(run);
+    renderQueueRef.current = queued;
     return () => {
       cancelled = true;
       cancelRender?.();

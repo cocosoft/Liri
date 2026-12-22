@@ -278,8 +278,8 @@ export default function OfficeMailPage() {
         );
         return;
       }
-      // 2026-10-31（口径 A）：服务端「删除」目前**实为标记已读**，并在 data.note 里如实说明
-      //（IMAP delete 未实现）。此前前端只刷新列表、不承接说明 ⇒ 用户以为删掉了，下次同步又出现。
+      // 兼容旧服务端：若 data.note 说明「未真正删除（仅标记已读）」，如实提示用户，
+      // 避免只刷新列表导致用户误以为已删除、下次同步又出现。
       const note = (res as unknown as { data?: { note?: string } } | undefined)
         ?.data?.note;
       if (note) {

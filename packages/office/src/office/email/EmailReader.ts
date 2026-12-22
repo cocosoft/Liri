@@ -379,6 +379,30 @@ export class EmailReader {
   }
 
   /**
+   * 删除邮件（IMAP 删除：优先移动到 Trash，否则打 \Deleted 标记；uid 必须显式传 { uid: true }）
+   */
+  async deleteMessage(uid: number): Promise<void> {
+    const accounts = this.configService.getAccounts();
+    if (accounts.length === 0) throw new Error('未配置邮箱账户');
+
+    const { ImapFlow } = await this.getImapFlow();
+    const client = new ImapFlow(this.buildImapConfig(accounts[0]));
+
+    try {
+      await client.connect();
+      await client.mailboxOpen('INBOX');
+      await client.messageDelete(`${uid}`, { uid: true });
+      logger.info('邮件已删除', { uid });
+    } finally {
+      try {
+        client.close();
+      } catch {
+        // @ignore-catch — 关闭连接失败不影响删除结果
+      }
+    }
+  }
+
+  /**
    * 构建 IMAP 连接配置
    */
   private buildImapConfig(account: any): Record<string, any> {

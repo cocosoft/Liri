@@ -38,7 +38,10 @@ export interface MailEmailToolLike {
   getAccounts(): EmailAccount[];
   config(account: EmailAccount): Promise<void>;
   testConnection(account: Record<string, unknown>): Promise<{ ok: boolean }>;
-  reader: { markRead(uid: number, read: boolean): Promise<void> };
+  reader: {
+    markRead(uid: number, read: boolean): Promise<void>;
+    deleteMessage(uid: number): Promise<void>;
+  };
   search(query: string, limit?: number): Promise<unknown[]>;
   inbox(limit?: number): Promise<unknown[]>;
   send(args: EmailSendArgs): Promise<EmailSendResult>;
@@ -294,14 +297,14 @@ export async function searchMail(
   return emailTool.search(query, limit);
 }
 
-/** 删除邮件（IMAP DELETE 暂未实现：标记已读作为归档替代） */
+/** 删除邮件（IMAP：优先移动到 Trash，否则打 \Deleted 标记） */
 export async function deleteMailByUid(
   uid: number,
   deps: MailApiDeps = defaultDeps
 ): Promise<void> {
   const emailTool = deps.createEmailTool();
   await emailTool.configService.load();
-  await emailTool.reader.markRead(uid, true);
+  await emailTool.reader.deleteMessage(uid);
 }
 
 /** 手动刷新收件箱，返回拉取数量 */

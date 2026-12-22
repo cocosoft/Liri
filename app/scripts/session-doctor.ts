@@ -173,6 +173,17 @@ function emptyCounters(): SessionDiagnosticCounters {
   };
 }
 
+const DOCTOR_SUMMARY_WRAPPER_MARKER = '[Previous conversation summary]';
+
+function hasNestedSummaryMarker(summary: string): boolean {
+  const marker = DOCTOR_SUMMARY_WRAPPER_MARKER.toLowerCase();
+  let rest = summary.trim();
+  if (rest.toLowerCase().startsWith(marker)) {
+    rest = rest.slice(DOCTOR_SUMMARY_WRAPPER_MARKER.length).trimStart();
+  }
+  return rest.toLowerCase().includes(marker);
+}
+
 function checkCompaction(data: Record<string, unknown>): CompactionCheckFlags {
   const before = numberOr(data.beforeTokens);
   const after = numberOr(data.afterTokens);
@@ -181,7 +192,7 @@ function checkCompaction(data: Record<string, unknown>): CompactionCheckFlags {
     nonMonotonic: before !== null && after !== null && after >= before,
     emptySummary: data.summaryEmpty === true || summary.length === 0,
     nestedSummary:
-      summary.length > 0 && summary.includes('[Previous conversation summary]'),
+      summary.length > 0 && hasNestedSummaryMarker(summary),
   };
   return flags;
 }

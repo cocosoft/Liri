@@ -102,6 +102,7 @@ export {
 export type {
   CompactionCommitDecision,
   CompactionCommitInput,
+  CompactionCommitPolicy,
   CompactionRejectReason,
   ContinuationProjection,
   ContinuationSummary,

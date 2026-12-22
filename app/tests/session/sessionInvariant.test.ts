@@ -201,6 +201,36 @@ describe('sessionInvariant / replaySessionEvents', () => {
     ]);
   });
 
+  test('callSeq 非正数时以 toolCallId 区分结果，不误报重复', () => {
+    const events = [
+      ev('turn/start', 1, { turn: 1 }),
+      ev('assistant/tool_call', 2, {
+        toolCallId: 'call-a',
+        name: 'read_file',
+        args: { path: 'a.txt' },
+      }),
+      ev('assistant/tool_call', 3, {
+        toolCallId: 'call-b',
+        name: 'read_file',
+        args: { path: 'b.txt' },
+      }),
+      ev('tool/result', 4, {
+        callSeq: -1,
+        toolCallId: 'call-a',
+        result: 'a',
+      }),
+      ev('tool/result', 5, {
+        callSeq: -1,
+        toolCallId: 'call-b',
+        result: 'b',
+      }),
+      ev('turn/end', 6, { turn: 1, finishReason: 'stop' }),
+    ];
+    const result = replaySessionEvents(events);
+    expect(result.violations).toEqual([]);
+    expect(result.state.toolResults.size).toBe(2);
+  });
+
   test('validateSessionEvent 不修改输入状态；reduceSessionReplayState 返回新状态', () => {
     const state = createInitialSessionReplayState('session_invariant');
     const startEvent = ev('turn/start', 1, { turn: 1 });

@@ -179,6 +179,7 @@ async function raceStreamHeartbeat<T>(
 
 // 2026-10-19（CI 断环）：宿主端口已下沉到叶子模块 `./ChatOrchestratorHost`。
 import type { ChatOrchestratorHost } from './ChatOrchestratorHost.js';
+import { withScopedStreamHost } from './scopedStreamHost';
 // T3（2026-11-17）：阶段函数的编排上下文类型（`type` 导入，运行时零依赖）
 import type { SendMessageContext } from './sendMessageFlow.js';
 
@@ -1584,7 +1585,7 @@ export class ChatOrchestrator {
     const heartbeatMs = resolveStreamHeartbeatMs();
 
     const gen = runStreamMessage(
-      this.host,
+      withScopedStreamHost(this.host, options?.sessionId),
       content,
       // BUG-C（2026-10-27）：未显式给 maxTokens ⇒ 用 DB 的该模型 max_output_tokens
       //（工具轮同用副本里的 model 名解析，保持一致；取不到则原样，保留下游 4096 兜底）

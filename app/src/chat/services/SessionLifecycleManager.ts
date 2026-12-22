@@ -730,7 +730,8 @@ export class SessionLifecycleManager {
       // P2-3 修复：切换不存在的会话抛 404（不允许静默重建空会话）
       await this._ensureSessionLoaded(sessionId, false);
       this.currentId.set(sessionId);
-      advanceSessionEpoch(sessionId);
+      // 进入目标会话不推进其 epoch：目标会话可能有仍在后台运行的流/执行，
+      // 其旧代次回调已在离开时失效；此处推进只会误伤当前活跃执行。
 
       // 会话切换时清理路径校验缓存
       clearPathCheckCache();

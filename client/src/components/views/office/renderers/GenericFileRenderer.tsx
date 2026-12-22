@@ -16,7 +16,10 @@ import { buildFilePreview, inferFileType } from "../../../../stores/chat";
 import type { FileInfo } from "../../../../stores/officeStore";
 import type { FilePreview } from "../../../../types";
 import { parseMarkdownFrontmatter } from "../markdownFrontmatter";
-import { parseMarkdownHeadings } from "../markdownOutline";
+import {
+  parseMarkdownHeadings,
+  pickActiveMarkdownHeading,
+} from "../markdownOutline";
 import {
   applySearchHighlights,
   findMatchOffsets,
@@ -81,6 +84,7 @@ export function GenericFileRenderer({
     [isMarkdown, parsedMarkdown.body],
   );
   const markdownBodyRef = useRef<HTMLDivElement>(null);
+  const markdownScrollRef = useRef<HTMLDivElement>(null);
   const [activeHeadingIndex, setActiveHeadingIndex] = useState<number | null>(
     null,
   );
@@ -137,6 +141,42 @@ export function GenericFileRenderer({
   };
 
   const mdSearchReady = mdStatus === "rendered" || mdStatus === "degraded";
+
+  /** Markdown 大纲：跟随滚动位置高亮当前所在标题 */
+  useEffect(() => {
+    if (!isMarkdown || markdownHeadings.length === 0 || !mdSearchReady) return;
+    const scrollEl = markdownScrollRef.current;
+    const body = markdownBodyRef.current;
+    if (!scrollEl || !body) return;
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const box = scrollEl.getBoundingClientRect();
+      const nodes = body.querySelectorAll<HTMLElement>(
+        "h1, h2, h3, h4, h5, h6",
+      );
+      const tops = markdownHeadings.map((heading) => {
+        const rect = nodes[heading.index]?.getBoundingClientRect();
+        return rect ? rect.top - box.top : Number.POSITIVE_INFINITY;
+      });
+      setActiveHeadingIndex(pickActiveMarkdownHeading(tops, 0));
+    };
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(update);
+    };
+    update();
+    scrollEl.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      scrollEl.removeEventListener("scroll", onScroll);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [
+    isMarkdown,
+    markdownHeadings,
+    mdSearchReady,
+    preview?.path,
+    parsedMarkdown.body,
+  ]);
 
   /** Markdown 搜索：渲染完成后统计全文命中并重置当前命中项 */
   useEffect(() => {
@@ -376,7 +416,10 @@ export function GenericFileRenderer({
               </nav>
             </aside>
           )}
-          <div className="max-w-none min-w-0 flex-1 overflow-auto p-4">
+          <div
+            ref={markdownScrollRef}
+            className="max-w-none min-w-0 flex-1 overflow-auto p-4"
+          >
             {preview ? (
               <>
                 {parsedMarkdown.fields && parsedMarkdown.fields.length > 0 && (

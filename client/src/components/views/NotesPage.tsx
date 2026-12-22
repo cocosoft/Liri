@@ -1,5 +1,5 @@
 /**
- * NotebookNotesPanel — 右侧笔记抽屉（连接 Notebook）
+ * NotesPage — 笔记页面（连接 Notebook）
  *
  * 笔记直接读写 NotebookManager 管理的 .ipynb 文件（/v1/notebooks）。
  * 不含代码单元的 notebook 可在此编辑 Markdown 内容；含代码单元的 notebook
@@ -15,15 +15,7 @@ import {
 import { handleClientError } from "@/utils/handleError";
 import { toastInfo } from "../../stores/toastStore";
 
-interface NotebookNotesPanelProps {
-  open: boolean;
-  onClose: () => void;
-}
-
-export default function NotebookNotesPanel({
-  open,
-  onClose,
-}: NotebookNotesPanelProps) {
+export default function NotesPage() {
   const { t } = useTranslation();
   const [notes, setNotes] = useState<NotebookSummary[]>([]);
   const [loading, setLoading] = useState(false);
@@ -35,6 +27,16 @@ export default function NotebookNotesPanel({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const requestSeq = useRef(0);
+
+  const startNewNote = useCallback(() => {
+    requestSeq.current += 1;
+    setSelectedId(null);
+    setEditingNew(true);
+    setTitle("");
+    setContent("");
+    setEditable(true);
+    setError(null);
+  }, []);
 
   const loadDetail = useCallback(async (id: string) => {
     const seq = ++requestSeq.current;
@@ -51,7 +53,7 @@ export default function NotebookNotesPanel({
       if (seq !== requestSeq.current) return;
       setError(e instanceof Error ? e.message : String(e));
       handleClientError(e, {
-        module: "common:NotebookNotesPanel",
+        module: "views:NotesPage",
         action: "loadDetail",
       });
     }
@@ -67,7 +69,7 @@ export default function NotebookNotesPanel({
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       handleClientError(e, {
-        module: "common:NotebookNotesPanel",
+        module: "views:NotesPage",
         action: "list",
       });
       return [];
@@ -77,7 +79,6 @@ export default function NotebookNotesPanel({
   }, []);
 
   useEffect(() => {
-    if (!open) return;
     let cancelled = false;
     (async () => {
       const list = await refreshList();
@@ -92,31 +93,7 @@ export default function NotebookNotesPanel({
       cancelled = true;
       requestSeq.current += 1;
     };
-  }, [open, refreshList, loadDetail]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, onClose]);
-
-  const startNewNote = () => {
-    requestSeq.current += 1;
-    setSelectedId(null);
-    setEditingNew(true);
-    setTitle("");
-    setContent("");
-    setEditable(true);
-    setError(null);
-  };
-
-  if (!open) return null;
+  }, [refreshList, loadDetail, startNewNote]);
 
   const handleSave = async () => {
     if (saving || !editable) return;
@@ -146,7 +123,7 @@ export default function NotebookNotesPanel({
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       handleClientError(e, {
-        module: "common:NotebookNotesPanel",
+        module: "views:NotesPage",
         action: "save",
       });
     } finally {
@@ -158,40 +135,22 @@ export default function NotebookNotesPanel({
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex justify-end bg-black/40"
-      onClick={onClose}
-      data-testid="notebook-notes-panel"
+      className="flex h-full flex-col overflow-hidden bg-gray-50 dark:bg-gray-900"
+      data-testid="notes-page"
     >
-      <aside
-        className="flex h-full w-full max-w-[460px] flex-col border-l border-gray-200 bg-white shadow-2xl dark:border-gray-700 dark:bg-gray-800"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between border-b border-gray-200 px-4 py-3 dark:border-gray-700">
-          <div>
-            <h2 className="text-sm font-semibold text-gray-900 dark:text-gray-100">
-              {t("notebookNotes.title")}
-            </h2>
-            <p className="mt-0.5 text-[11px] text-gray-400 dark:text-gray-500">
-              {t("notebookNotes.subtitle")}
-            </p>
-          </div>
-          <button
-            onClick={onClose}
-            className="rounded px-2 py-1 text-lg leading-none text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-700 dark:hover:text-gray-300"
-            aria-label={t("notebookNotes.close")}
-          >
-            ✕
-          </button>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 bg-white px-6 py-4 dark:border-gray-700 dark:bg-gray-800">
+        <div>
+          <h1 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
+            {t("notebookNotes.title")}
+          </h1>
+          <p className="mt-0.5 text-xs text-gray-400 dark:text-gray-500">
+            {t("notebookNotes.subtitle")}
+          </p>
         </div>
-
-        <div className="flex items-center gap-2 border-b border-gray-200 px-4 py-2 dark:border-gray-700">
-          <button
-            onClick={startNewNote}
-            className="rounded-md bg-blue-600 px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-blue-700"
-            data-testid="notebook-notes-new"
-          >
-            + {t("notebookNotes.newNote")}
-          </button>
+        <div className="flex items-center gap-2">
+          <span className="hidden text-[11px] text-gray-400 dark:text-gray-500 sm:inline">
+            {t("notebookNotes.connected")}
+          </span>
           <button
             onClick={() => void refreshList()}
             disabled={loading}
@@ -199,13 +158,22 @@ export default function NotebookNotesPanel({
           >
             {t("notebookNotes.refresh")}
           </button>
-          <span className="ml-auto text-[11px] text-gray-400 dark:text-gray-500">
-            {t("notebookNotes.connected")}
-          </span>
+          <button
+            onClick={startNewNote}
+            className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-blue-700"
+            data-testid="notebook-notes-new"
+          >
+            + {t("notebookNotes.newNote")}
+          </button>
         </div>
+      </div>
 
-        <div className="border-b border-gray-200 p-2 dark:border-gray-700">
-          <div className="max-h-[180px] space-y-1 overflow-y-auto">
+      <div className="flex flex-1 flex-col gap-4 overflow-hidden p-4 md:flex-row">
+        <aside className="flex max-h-[38vh] w-full shrink-0 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800 md:max-h-none md:w-72">
+          <div className="border-b border-gray-200 px-3 py-2 text-xs font-medium text-gray-500 dark:border-gray-700 dark:text-gray-400">
+            {t("notebookNotes.listTitle")}
+          </div>
+          <div className="flex-1 space-y-1 overflow-y-auto p-2">
             {loading && notes.length === 0 ? (
               <div className="px-2 py-3 text-xs text-gray-400">
                 {t("notebookNotes.loading")}
@@ -248,47 +216,45 @@ export default function NotebookNotesPanel({
               ))
             )}
           </div>
-        </div>
+        </aside>
 
-        <div className="flex flex-1 flex-col gap-2 overflow-hidden p-4">
-          {error && (
-            <div className="rounded bg-red-50 px-2 py-1.5 text-xs text-red-600 dark:bg-red-900/30 dark:text-red-300">
-              {error}
-            </div>
-          )}
-          <input
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            disabled={!editable || saving}
-            placeholder={t("notebookNotes.titlePlaceholder")}
-            className="rounded-md border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 outline-none focus:border-blue-400 disabled:cursor-not-allowed disabled:opacity-60 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
-          />
-          <textarea
-            value={content}
-            onChange={(e) => setContent(e.target.value)}
-            disabled={!editable || saving}
-            placeholder={t("notebookNotes.contentPlaceholder")}
-            data-testid="notebook-notes-content"
-            className="min-h-0 flex-1 resize-none rounded-md border border-gray-200 bg-white px-3 py-2 text-sm leading-6 text-gray-800 outline-none focus:border-blue-400 disabled:cursor-not-allowed disabled:opacity-70 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200"
-          />
-          {!editable && (
-            <p className="text-[11px] text-amber-600 dark:text-amber-400">
-              {t("notebookNotes.readOnly")}
-            </p>
-          )}
-        </div>
-
-        <div className="flex items-center justify-between border-t border-gray-200 px-4 py-3 dark:border-gray-700">
-          <span className="truncate text-[11px] text-gray-400 dark:text-gray-500">
-            {activeNote?.path ?? t("notebookNotes.localNotebook")}
-          </span>
-          <div className="flex shrink-0 items-center gap-2">
-            <button
-              onClick={onClose}
-              className="rounded-lg px-3 py-1.5 text-sm text-gray-600 transition-colors hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"
-            >
-              {t("notebookNotes.close")}
-            </button>
+        <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800">
+          <div className="flex items-center gap-2 border-b border-gray-200 px-4 py-2 dark:border-gray-700">
+            <span className="text-xs font-medium text-gray-500 dark:text-gray-400">
+              {t("notebookNotes.editorTitle")}
+            </span>
+            <span className="ml-auto truncate text-[11px] text-gray-400 dark:text-gray-500">
+              {activeNote?.path ?? t("notebookNotes.localNotebook")}
+            </span>
+          </div>
+          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-4">
+            {error && (
+              <div className="rounded bg-red-50 px-2 py-1.5 text-xs text-red-600 dark:bg-red-900/30 dark:text-red-300">
+                {error}
+              </div>
+            )}
+            <input
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              disabled={!editable || saving}
+              placeholder={t("notebookNotes.titlePlaceholder")}
+              className="rounded-md border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 outline-none focus:border-blue-400 disabled:cursor-not-allowed disabled:opacity-60 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
+            />
+            <textarea
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
+              disabled={!editable || saving}
+              placeholder={t("notebookNotes.contentPlaceholder")}
+              data-testid="notebook-notes-content"
+              className="min-h-[220px] flex-1 resize-none rounded-md border border-gray-200 bg-white px-3 py-2 text-sm leading-6 text-gray-800 outline-none focus:border-blue-400 disabled:cursor-not-allowed disabled:opacity-70 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200"
+            />
+            {!editable && (
+              <p className="text-[11px] text-amber-600 dark:text-amber-400">
+                {t("notebookNotes.readOnly")}
+              </p>
+            )}
+          </div>
+          <div className="flex items-center justify-end border-t border-gray-200 px-4 py-3 dark:border-gray-700">
             <button
               onClick={() => void handleSave()}
               disabled={
@@ -297,13 +263,13 @@ export default function NotebookNotesPanel({
                 (!title.trim() && content.trim().length === 0)
               }
               data-testid="notebook-notes-save"
-              className="rounded-lg bg-blue-600 px-3 py-1.5 text-sm text-white transition-colors hover:bg-blue-700 disabled:opacity-50"
+              className="rounded-lg bg-blue-600 px-4 py-1.5 text-sm text-white transition-colors hover:bg-blue-700 disabled:opacity-50"
             >
               {saving ? t("notebookNotes.saving") : t("notebookNotes.save")}
             </button>
           </div>
-        </div>
-      </aside>
+        </section>
+      </div>
     </div>
   );
 }

@@ -1106,6 +1106,8 @@ const enWorkspace = {
     entry: "Notes",
     title: "Notes",
     subtitle: "Connected to Notebook · saved as .ipynb notes",
+    listTitle: "Notebooks",
+    editorTitle: "Edit Note",
     newNote: "New Note",
     refresh: "Refresh",
     connected: "Notebook connected",

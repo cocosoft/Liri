@@ -300,6 +300,7 @@ export const enWorkspaceOffice = {
   xlsxUnsupportedShapes: "shapes",
   xlsxUnsupportedConditionalFormatting: "conditional formatting",
   xlsxUnsupportedSeparator: ", ",
+  delimitedSearchPlaceholder: "Search in table",
   xlsxFileTooLarge:
     "File exceeds {{mb}} MB and cannot be previewed; download to view it",
   xlsxTooManyCells:

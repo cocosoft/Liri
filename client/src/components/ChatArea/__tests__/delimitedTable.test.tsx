@@ -1,0 +1,70 @@
+// MIT License
+// Copyright (c) 2026 190615273@qq.com
+
+import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import DelimitedTable from "../DelimitedTable";
+
+describe("DelimitedTable（CSV / TSV 表格预览）", () => {
+  afterEach(() => cleanup());
+
+  it("首行作为数据、显示列标与行号", () => {
+    const { container } = render(
+      <DelimitedTable content={"区域,Q1\n华东,100\n华南,150"} delimiter="," />,
+    );
+    const headers = Array.from(container.querySelectorAll("thead th")).map(
+      (node) => node.textContent,
+    );
+    expect(headers).toEqual(["#", "A", "B"]);
+    expect(container.querySelector('[data-csv-cell="0:0"]')?.textContent).toBe(
+      "区域",
+    );
+    expect(container.querySelector('[data-csv-cell="2:1"]')?.textContent).toBe(
+      "150",
+    );
+    const rowNumbers = Array.from(container.querySelectorAll("tbody th")).map(
+      (node) => node.textContent,
+    );
+    expect(rowNumbers).toEqual(["1", "2", "3"]);
+  });
+
+  it("表格内搜索：命中计数、高亮、上/下一个与 Esc 清空", () => {
+    const { container } = render(
+      <DelimitedTable content={"区域,Q1\n华东,100\n华南,150"} delimiter="," />,
+    );
+    const input = screen.getByTestId("csv-search-input");
+    fireEvent.change(input, { target: { value: "华" } });
+
+    expect(screen.getByTestId("csv-search-count")).toHaveTextContent("1 / 2");
+    expect(
+      container.querySelector('[data-csv-cell="1:0"]')?.className,
+    ).toContain("bg-amber-300");
+    expect(
+      container.querySelector('[data-csv-cell="2:0"]')?.className,
+    ).toContain("bg-amber-100");
+
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(screen.getByTestId("csv-search-count")).toHaveTextContent("2 / 2");
+    expect(
+      container.querySelector('[data-csv-cell="2:0"]')?.className,
+    ).toContain("bg-amber-300");
+
+    fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
+    expect(screen.getByTestId("csv-search-count")).toHaveTextContent("1 / 2");
+
+    fireEvent.change(input, { target: { value: "不存在" } });
+    expect(screen.getByTestId("csv-search-count")).toHaveTextContent("无结果");
+
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(screen.queryByTestId("csv-search-count")).toBeNull();
+  });
+
+  it("超过 500 行时截断并提示", () => {
+    const content = Array.from({ length: 505 }, (_, i) => `row${i}`).join("\n");
+    const { container } = render(
+      <DelimitedTable content={content} delimiter="," />,
+    );
+    expect(container.querySelectorAll("tbody tr")).toHaveLength(500);
+    expect(screen.getByText("仅显示前 500 行")).toBeInTheDocument();
+  });
+});

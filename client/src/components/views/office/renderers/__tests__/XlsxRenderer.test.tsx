@@ -179,6 +179,33 @@ describe("XlsxRenderer 表格预览", () => {
     });
   });
 
+  it("点击行列标题选择整列/整行、全选按钮与 Ctrl+A 全选", async () => {
+    const { container } = render(<XlsxRenderer file={file} />);
+    await screen.findByText("苹果");
+
+    fireEvent.click(container.querySelector('[data-col-header="0"]')!);
+    expect(screen.getByTestId("xlsx-address")).toHaveTextContent("A1:A2");
+    expect(
+      container.querySelector('[data-cell="1:0"]')?.getAttribute("data-range"),
+    ).toBe("true");
+
+    fireEvent.click(container.querySelector('[data-row-header="1"]')!);
+    expect(screen.getByTestId("xlsx-address")).toHaveTextContent("A2:B2");
+    expect(
+      container.querySelector('[data-cell="1:1"]')?.getAttribute("data-range"),
+    ).toBe("true");
+
+    fireEvent.click(screen.getByTestId("xlsx-select-all"));
+    expect(screen.getByTestId("xlsx-address")).toHaveTextContent("A1:B2");
+
+    fireEvent.click(container.querySelector('[data-cell="0:0"]')!);
+    const wrap = container.querySelector('[data-cell="0:0"]')!.closest(
+      "div",
+    ) as HTMLElement;
+    fireEvent.keyDown(wrap, { key: "a", ctrlKey: true });
+    expect(screen.getByTestId("xlsx-address")).toHaveTextContent("A1:B2");
+  });
+
   it("同一 mtime 再次打开命中缓存，不重复下载", async () => {
     const first = render(<XlsxRenderer file={file} />);
     await screen.findByText("苹果");

@@ -282,7 +282,46 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
     [selected, selection, sheet],
   );
 
+  const selectRange = useCallback(
+    (anchor: CellSelection, focus: CellSelection) => {
+      tableWrapRef.current?.focus();
+      setSelection({ anchor, focus });
+    },
+    [],
+  );
+
+  const selectColumn = useCallback(
+    (c: number) => {
+      if (!sheet || sheet.rowCount === 0) return;
+      selectRange({ r: 0, c }, { r: sheet.rowCount - 1, c });
+    },
+    [sheet, selectRange],
+  );
+
+  const selectRow = useCallback(
+    (r: number) => {
+      if (!sheet || sheet.colCount === 0) return;
+      selectRange({ r, c: 0 }, { r, c: sheet.colCount - 1 });
+    },
+    [sheet, selectRange],
+  );
+
+  const selectAll = useCallback(() => {
+    if (!sheet || sheet.rowCount === 0 || sheet.colCount === 0) return;
+    selectRange(
+      { r: 0, c: 0 },
+      { r: sheet.rowCount - 1, c: sheet.colCount - 1 },
+    );
+  }, [sheet, selectRange]);
+
   function handleKeyDown(e: React.KeyboardEvent) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") {
+      if (sheet) {
+        e.preventDefault();
+        selectAll();
+      }
+      return;
+    }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c") {
       if (selection) {
         e.preventDefault();
@@ -528,13 +567,27 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
             </colgroup>
             <thead>
               <tr>
-                <th className="sticky top-0 left-0 z-30 h-7 border border-gray-200 bg-gray-100 text-center font-normal text-gray-500">
+                <th
+                  data-testid="xlsx-select-all"
+                  title={t("office.xlsxSelectAll", "选择整个工作表")}
+                  onClick={selectAll}
+                  className="sticky top-0 left-0 z-30 h-7 cursor-pointer border border-gray-200 bg-gray-100 text-center font-normal text-gray-500 hover:bg-gray-200"
+                >
                   #
                 </th>
                 {Array.from({ length: sheet.colCount }, (_, c) => (
                   <th
                     key={c}
-                    className="sticky top-0 z-20 h-7 border border-gray-200 bg-gray-100 text-center font-medium text-gray-500"
+                    data-col-header={c}
+                    title={t("office.xlsxSelectColumn", "选择整列")}
+                    onClick={() => selectColumn(c)}
+                    className={`sticky top-0 z-20 h-7 cursor-pointer border border-gray-200 text-center font-medium hover:bg-gray-200 ${
+                      rangeBounds &&
+                      c >= rangeBounds.c1 &&
+                      c <= rangeBounds.c2
+                        ? "bg-blue-50 text-blue-700"
+                        : "bg-gray-100 text-gray-500"
+                    }`}
                   >
                     {columnLabel(sheet.startCol + c)}
                   </th>
@@ -551,7 +604,18 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
                       : undefined
                   }
                 >
-                  <th className="sticky left-0 z-10 border border-gray-200 bg-gray-50 text-center font-normal text-gray-400">
+                  <th
+                    data-row-header={r}
+                    title={t("office.xlsxSelectRow", "选择整行")}
+                    onClick={() => selectRow(r)}
+                    className={`sticky left-0 z-10 cursor-pointer border border-gray-200 text-center font-normal hover:bg-gray-200 ${
+                      rangeBounds &&
+                      r >= rangeBounds.r1 &&
+                      r <= rangeBounds.r2
+                        ? "bg-blue-50 text-blue-700"
+                        : "bg-gray-50 text-gray-400"
+                    }`}
+                  >
                     {sheet.startRow + r + 1}
                   </th>
                   {Array.from({ length: sheet.colCount }, (_, c) => {

@@ -1063,6 +1063,7 @@ const enWorkspace = {
     checkingNow: "Checking...",
   },
   workbench: {
+    groupModules: "Core Modules",
     groupAgent: "Agent",
     groupAutomation: "Automation",
     groupCapability: "Models & Capabilities",
@@ -1081,7 +1082,7 @@ const enWorkspace = {
     unpinHighFreq: "Remove from high-frequency area",
     highFreqTitle: "Customize High-Frequency Area",
     highFreqSubtitle:
-      "Choose which workbench features appear in the left high-frequency area and adjust their order.",
+      "Home and Chat stay fixed in the high-frequency area; choose other features from the workbench and adjust their order.",
     highFreqSelected: "Selected",
     highFreqEmpty: "No features selected",
     highFreqAvailable: "All Features",

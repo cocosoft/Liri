@@ -310,6 +310,8 @@ export const enWorkspaceOffice = {
   pdfSearchPrev: "Previous match",
   pdfSearchNext: "Next match",
   pdfOutline: "Document outline",
+  pdfPasswordProtected: "This PDF is password-protected and cannot be previewed yet",
+  pdfInvalid: "The PDF file is corrupted or invalid",
   docxOutline: "Document outline",
   docxSearch: "Search",
   docxSearchPlaceholder: "Search in document",

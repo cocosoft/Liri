@@ -54,6 +54,19 @@ export function computePdfPageWidth(
   return Math.max(60, Math.round(base * (zoom / 100)));
 }
 
+export type PdfLoadFailureKind = "password" | "invalid" | "other";
+
+/** 归类 PDF 加载失败：加密 / 非法格式 / 其他 */
+export function classifyPdfLoadError(err: unknown): PdfLoadFailureKind {
+  const name =
+    err && typeof err === "object" && "name" in err
+      ? String((err as { name?: unknown }).name ?? "")
+      : "";
+  if (name === "PasswordException") return "password";
+  if (name === "InvalidPDFException") return "invalid";
+  return "other";
+}
+
 export interface PdfPageRect {
   page: number;
   top: number;
@@ -150,10 +163,16 @@ export default function PdfPreview({
           module: "components:chat:PdfPreview",
           action: "render",
         });
-        setState({
-          kind: "load-error",
-          message: err instanceof Error ? err.message : String(err),
-        });
+        const failureKind = classifyPdfLoadError(err);
+        const message =
+          failureKind === "password"
+            ? t("office.pdfPasswordProtected", "此 PDF 需要密码，暂不支持预览")
+            : failureKind === "invalid"
+              ? t("office.pdfInvalid", "PDF 文件损坏或格式无效")
+              : err instanceof Error
+                ? err.message
+                : String(err);
+        setState({ kind: "load-error", message });
       }
     }
 

@@ -1,0 +1,174 @@
+// MIT License
+// Copyright (c) 2026 190615273@qq.com
+
+/**
+ * PptxRenderer 回归：主舞台渲染、缩略图切换、上/下一页按钮、键盘翻页、缓存命中。
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+
+const downloadMock = vi.hoisted(() => vi.fn());
+vi.mock("../../../../../services/officeApi", () => ({
+  officeApi: { downloadDoc: downloadMock },
+}));
+
+const loadPresentationMock = vi.hoisted(() => vi.fn());
+const getThumbnailsMock = vi.hoisted(() => vi.fn());
+vi.mock("pptx-viewer", () => ({
+  loadPresentation: loadPresentationMock,
+  getThumbnails: getThumbnailsMock,
+}));
+
+vi.mock("../../../../../utils/pptxPreviewNormalize", () => ({
+  normalizePptxForPreview: (input: ArrayBuffer) => input,
+  inlinePptxBlobImages: async (raw: string) => raw,
+}));
+
+import { useOfficeStore, type FileInfo } from "../../../../../stores/officeStore";
+import { PptxRenderer } from "../PptxRenderer";
+
+function makeSlideSvg(index: number): SVGSVGElement {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 720 405");
+  svg.innerHTML = `<rect width="720" height="405" fill="#ffffff" /><text x="20" y="60">Slide ${index}</text>`;
+  return svg;
+}
+
+const file: FileInfo = {
+  id: "demo.pptx",
+  name: "demo.pptx",
+  size: 4096,
+  mtime: 3000,
+  path: "/docs/demo.pptx",
+};
+
+describe("PptxRenderer 幻灯片播放器", () => {
+  beforeEach(() => {
+    downloadMock.mockReset();
+    loadPresentationMock.mockReset();
+    getThumbnailsMock.mockReset();
+    downloadMock.mockResolvedValue({
+      ok: true,
+      data: new Blob(["pptx-bytes"]),
+    });
+    loadPresentationMock.mockResolvedValue({ cleanup: vi.fn() });
+    getThumbnailsMock.mockReturnValue([
+      makeSlideSvg(1),
+      makeSlideSvg(2),
+      makeSlideSvg(3),
+    ]);
+    useOfficeStore.setState({
+      previewCache: {},
+      previewState: "idle",
+      previewError: null,
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it("渲染主舞台与页码，底部按钮可翻页", async () => {
+    render(<PptxRenderer file={file} />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("pptx-stage")).toHaveTextContent("Slide 1");
+    });
+    expect(screen.getByText("共 3 页")).toBeInTheDocument();
+    expect(screen.getByTestId("pptx-page-indicator")).toHaveTextContent(
+      "第 1 页",
+    );
+    expect(screen.getByRole("button", { name: "上一页" })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "下一页" }));
+    expect(screen.getByTestId("pptx-page-indicator")).toHaveTextContent(
+      "第 2 页",
+    );
+    expect(screen.getByTestId("pptx-stage")).toHaveTextContent("Slide 2");
+
+    fireEvent.click(screen.getByRole("button", { name: "上一页" }));
+    expect(screen.getByTestId("pptx-page-indicator")).toHaveTextContent(
+      "第 1 页",
+    );
+  });
+
+  it("点击缩略图切换当前页，键盘左右/Home/End 也可翻页", async () => {
+    render(<PptxRenderer file={file} />);
+    await waitFor(() => {
+      expect(screen.getByTestId("pptx-stage")).toHaveTextContent("Slide 1");
+    });
+
+    const thumbs = screen.getByLabelText("幻灯片缩略图");
+    const thumbButtons = thumbs.querySelectorAll("[data-slide-thumb]");
+    expect(thumbButtons.length).toBe(3);
+    fireEvent.click(thumbButtons[2]!);
+    expect(screen.getByTestId("pptx-page-indicator")).toHaveTextContent(
+      "第 3 页",
+    );
+    expect(screen.getByTestId("pptx-stage")).toHaveTextContent("Slide 3");
+    expect(screen.getByRole("button", { name: "下一页" })).toBeDisabled();
+
+    fireEvent.keyDown(window, { key: "Home" });
+    expect(screen.getByTestId("pptx-page-indicator")).toHaveTextContent(
+      "第 1 页",
+    );
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(screen.getByTestId("pptx-page-indicator")).toHaveTextContent(
+      "第 2 页",
+    );
+    fireEvent.keyDown(window, { key: "End" });
+    expect(screen.getByTestId("pptx-page-indicator")).toHaveTextContent(
+      "第 3 页",
+    );
+    fireEvent.keyDown(window, { key: "ArrowLeft" });
+    expect(screen.getByTestId("pptx-page-indicator")).toHaveTextContent(
+      "第 2 页",
+    );
+  });
+
+  it("输入框聚焦时方向键不翻页", async () => {
+    render(<PptxRenderer file={file} />);
+    await waitFor(() => {
+      expect(screen.getByTestId("pptx-stage")).toHaveTextContent("Slide 1");
+    });
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    fireEvent.keyDown(input, { key: "ArrowRight" });
+    expect(screen.getByTestId("pptx-page-indicator")).toHaveTextContent(
+      "第 1 页",
+    );
+    input.remove();
+  });
+
+  it("同一 mtime 再次打开命中缓存，不重复下载/解析", async () => {
+    const first = render(<PptxRenderer file={file} />);
+    await waitFor(() => {
+      expect(screen.getByTestId("pptx-stage")).toHaveTextContent("Slide 1");
+    });
+    expect(downloadMock).toHaveBeenCalledTimes(1);
+    first.unmount();
+
+    downloadMock.mockClear();
+    loadPresentationMock.mockClear();
+    getThumbnailsMock.mockClear();
+    render(<PptxRenderer file={file} />);
+    await waitFor(() => {
+      expect(screen.getByTestId("pptx-stage")).toHaveTextContent("Slide 1");
+    });
+    expect(downloadMock).not.toHaveBeenCalled();
+    expect(loadPresentationMock).not.toHaveBeenCalled();
+  });
+
+  it("下载 ok:false 时进入错误态", async () => {
+    downloadMock.mockResolvedValue({
+      ok: false,
+      error: { message: "ppt 加载失败" },
+    });
+    render(<PptxRenderer file={file} />);
+    await waitFor(() => {
+      expect(useOfficeStore.getState().previewState).toBe("error");
+    });
+    expect(useOfficeStore.getState().previewError).toBe("ppt 加载失败");
+  });
+});

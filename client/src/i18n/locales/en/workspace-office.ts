@@ -315,6 +315,7 @@ export const enWorkspaceOffice = {
   pdfPasswordProtected: "This PDF is password-protected and cannot be previewed yet",
   pdfInvalid: "The PDF file is corrupted or invalid",
   docxOutline: "Document outline",
+  markdownOutline: "Document outline",
   docxSearch: "Search",
   docxSearchPlaceholder: "Search in document",
   docxSearchNoResult: "No results",

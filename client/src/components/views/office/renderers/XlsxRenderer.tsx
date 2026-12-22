@@ -400,6 +400,31 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
       }
       return;
     }
+    /** Ctrl+PageUp/PageDown 切换工作表（与 Excel 一致） */
+    if (
+      (e.ctrlKey || e.metaKey) &&
+      (e.key === "PageDown" || e.key === "PageUp")
+    ) {
+      if (!sheets || sheets.length <= 1) return;
+      e.preventDefault();
+      const delta = e.key === "PageDown" ? 1 : -1;
+      setActiveSheet(
+        (prev) => (prev + delta + sheets.length) % sheets.length,
+      );
+      setSelection(null);
+      return;
+    }
+    /** Enter / Tab 按表格习惯移动选中单元格（Shift 反向） */
+    if (e.key === "Enter") {
+      e.preventDefault();
+      moveSelection(e.shiftKey ? -1 : 1, 0);
+      return;
+    }
+    if (e.key === "Tab") {
+      e.preventDefault();
+      moveSelection(0, e.shiftKey ? -1 : 1);
+      return;
+    }
     const extend = e.shiftKey;
     if (e.key === "ArrowUp") {
       e.preventDefault();

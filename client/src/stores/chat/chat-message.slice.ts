@@ -13,7 +13,11 @@
  */
 import type { StateCreator } from "zustand";
 import type { Message } from "@/types";
-import { createClientScope, isScopeCurrent } from "./sessionScope";
+import {
+  bumpClientSessionEpoch,
+  createClientScope,
+  isScopeCurrent,
+} from "./sessionScope";
 import type { FileSlice } from "./chat-file.slice";
 import { createLogger } from "@/utils/logger";
 import { handleClientError } from "@/utils/handleError";
@@ -348,6 +352,8 @@ export const createMessageSlice: StateCreator<
     },
 
     clearMessages: () => {
+      const previousSessionId = get().messages[0]?.session_id;
+      if (previousSessionId) bumpClientSessionEpoch(previousSessionId);
       set({
         messages: [],
         error: null,
@@ -387,6 +393,7 @@ export const createMessageSlice: StateCreator<
           return;
         }
       }
+      if (sessionId) bumpClientSessionEpoch(sessionId);
       // #12 根因修复：清空前中止当前活跃流并清理流状态，避免 controller
       // 残留导致 stopMessage 失效（#7 同根）、以及流 chunk 回填已清空的消息。
       const activeSid = get().activeStreamSessionId;

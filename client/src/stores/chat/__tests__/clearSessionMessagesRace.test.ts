@@ -27,7 +27,11 @@ vi.mock("@/services/chatService", async (importOriginal) => {
 import type { MessageSlice } from "../chat-message.types";
 import { createMessageSlice } from "../chat-message.slice";
 import { createFileSlice, type FileSlice } from "../chat-file.slice";
-import { __resetClientSessionScopeForTests } from "../sessionScope";
+import {
+  __resetClientSessionScopeForTests,
+  createClientScope,
+  isScopeCurrent,
+} from "../sessionScope";
 
 type ChatState = MessageSlice & FileSlice;
 const useTestChatStore = create<ChatState>()((...a) => ({
@@ -84,5 +88,32 @@ describe("clearSessionMessages 异步竞态", () => {
     const state = useTestChatStore.getState();
     expect(state.messages.map((m) => m.id)).toEqual(["b1"]);
     expect(state.activeStreamSessionId).toBe("sess-B");
+  });
+
+  it("clearMessages 清空本地消息也推进旧会话 epoch", () => {
+    useTestChatStore.setState({
+      messages: [msg("a1", "sess-clear")],
+    });
+    const oldScope = createClientScope("sess-clear");
+    useTestChatStore.getState().clearMessages();
+    expect(
+      isScopeCurrent(oldScope, { messages: [{ session_id: "sess-clear" }] }),
+    ).toBe(false);
+  });
+
+  it("清空当前会话后推进 epoch ⇒ 旧回调不得写入重建后的同会话消息区", async () => {
+    mocks.truncateMessages.mockResolvedValue(undefined);
+    useTestChatStore.setState({
+      messages: [msg("a1", "sess-A")],
+      activeStreamSessionId: "sess-A",
+      streamControllers: {},
+    });
+    const oldScope = createClientScope("sess-A");
+
+    await useTestChatStore.getState().clearSessionMessages();
+    // 同一会话重建后，旧作用域也应失效
+    expect(
+      isScopeCurrent(oldScope, { messages: [{ session_id: "sess-A" }] }),
+    ).toBe(false);
   });
 });

@@ -518,7 +518,11 @@ export default function OfficeCalendarPage() {
           });
       }
       refreshMerged();
-    } catch {
+    } catch (err) {
+      handleClientError(err, {
+        module: "views:office:CalendarPage",
+        action: "addEvent",
+      });
       setError(t("office.calAddError", "添加日程失败"));
       setTimeout(() => setError(null), 4000);
     }
@@ -557,8 +561,11 @@ export default function OfficeCalendarPage() {
         return;
       }
       refreshMerged();
-    } catch {
-      // @ignore-catch — 失败已通过页面错误横幅展示给用户
+    } catch (err) {
+      handleClientError(err, {
+        module: "views:office:CalendarPage",
+        action: "updateEvent",
+      });
       setError(t("office.calUpdateError", "更新日程失败"));
       setTimeout(() => setError(null), 4000);
     }
@@ -588,6 +595,10 @@ export default function OfficeCalendarPage() {
       }
       refreshMerged();
     } catch (err) {
+      handleClientError(err, {
+        module: "views:office:CalendarPage",
+        action: "updateEventStatus",
+      });
       setError(
         t("office.calStatusUpdateFailed", {
           error: err instanceof Error ? err.message : String(err),
@@ -614,7 +625,11 @@ export default function OfficeCalendarPage() {
         return;
       }
       refreshMerged();
-    } catch {
+    } catch (err) {
+      handleClientError(err, {
+        module: "views:office:CalendarPage",
+        action: "deleteEvent",
+      });
       setError(t("office.calDeleteError", "删除日程失败"));
       setTimeout(() => setError(null), 4000);
     }
@@ -751,8 +766,11 @@ export default function OfficeCalendarPage() {
       showDragTip(
         t("office.calRescheduled", "已移动到 {{date}}", { date: targetDate }),
       );
-    } catch {
-      // @ignore-catch — 失败已通过页面错误横幅展示给用户
+    } catch (err) {
+      handleClientError(err, {
+        module: "views:office:CalendarPage",
+        action: "rescheduleEvent",
+      });
       setError(t("office.calRescheduleFailed", "调整日程日期失败"));
       setTimeout(() => setError(null), 4000);
     }

@@ -1,0 +1,143 @@
+/**
+ * 阶段 P3：按会话 canary 事实源路由策略与持久化存储测试。
+ */
+import { afterEach, describe, expect, test } from 'bun:test';
+import { mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import {
+  DEFAULT_SESSION_CANARY_POLICY,
+  SESSION_CANARY_MODE,
+  SESSION_FACT_SOURCE,
+  SessionCanaryPolicyStore,
+  normalizeSessionCanaryPolicy,
+  resolveSessionFactSource,
+  type SessionCanaryPolicy,
+} from '@modules/session/kernel/SessionCanaryPolicy';
+
+const roots: string[] = [];
+function newRoot(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'kernel-canary-'));
+  roots.push(dir);
+  return dir;
+}
+afterEach(() => {
+  while (roots.length > 0) {
+    const dir = roots.pop()!;
+    try {
+      rmSync(dir, { recursive: true, force: true });
+    } catch {
+      // @ignore-catch — 临时目录清理失败不影响断言
+    }
+  }
+});
+
+function policy(partial: Partial<SessionCanaryPolicy>): SessionCanaryPolicy {
+  return { ...DEFAULT_SESSION_CANARY_POLICY, ...partial };
+}
+
+describe('canary 事实源路由（P3）', () => {
+  test('off 恒旧；all 恒新；allowlist 仅名单内；new-sessions 仅新会话', () => {
+    expect(resolveSessionFactSource(policy({ mode: 'off' }), 's1')).toBe(
+      SESSION_FACT_SOURCE.legacy
+    );
+    expect(resolveSessionFactSource(policy({ mode: 'all' }), 's1')).toBe(
+      SESSION_FACT_SOURCE.kernel
+    );
+    expect(
+      resolveSessionFactSource(
+        policy({ mode: 'allowlist', allowlist: ['s1'] }),
+        's1'
+      )
+    ).toBe(SESSION_FACT_SOURCE.kernel);
+    expect(
+      resolveSessionFactSource(
+        policy({ mode: 'allowlist', allowlist: ['s1'] }),
+        's2'
+      )
+    ).toBe(SESSION_FACT_SOURCE.legacy);
+    expect(
+      resolveSessionFactSource(policy({ mode: 'new-sessions' }), 's-new', {
+        isNewSession: true,
+      })
+    ).toBe(SESSION_FACT_SOURCE.kernel);
+    expect(
+      resolveSessionFactSource(policy({ mode: 'new-sessions' }), 's-old')
+    ).toBe(SESSION_FACT_SOURCE.legacy);
+    expect(
+      resolveSessionFactSource(
+        policy({ mode: 'new-sessions', allowlist: ['s-old'] }),
+        's-old'
+      )
+    ).toBe(SESSION_FACT_SOURCE.kernel);
+  });
+
+  test('disableList 回退优先于 all/allowlist/new', () => {
+    const p = policy({
+      mode: 'all',
+      allowlist: ['s1'],
+      disableList: ['s1'],
+    });
+    expect(resolveSessionFactSource(p, 's1')).toBe(SESSION_FACT_SOURCE.legacy);
+    expect(resolveSessionFactSource(p, 's2')).toBe(SESSION_FACT_SOURCE.kernel);
+  });
+
+  test('空 sessionId 恒旧', () => {
+    expect(resolveSessionFactSource(policy({ mode: 'all' }), '')).toBe(
+      SESSION_FACT_SOURCE.legacy
+    );
+  });
+
+  test('策略规范化：非法 mode/去重/sort', () => {
+    expect(normalizeSessionCanaryPolicy(null)).toEqual(
+      DEFAULT_SESSION_CANARY_POLICY
+    );
+    const normalized = normalizeSessionCanaryPolicy({
+      mode: 'bogus',
+      allowlist: ['b', 'a', 'a', 1],
+      disableList: ['z'],
+    });
+    expect(normalized).toEqual({
+      mode: 'off',
+      allowlist: ['a', 'b'],
+      disableList: ['z'],
+    });
+    const mode = normalizeSessionCanaryPolicy({
+      mode: SESSION_CANARY_MODE.newSessions,
+    });
+    expect(mode.mode).toBe('new-sessions');
+  });
+
+  test('策略存储：缺失/损坏回默认；保存/加载；disable/enable 回退', async () => {
+    const root = newRoot();
+    const store = new SessionCanaryPolicyStore(join(root, 'canary.json'));
+    expect(await store.load()).toEqual(DEFAULT_SESSION_CANARY_POLICY);
+
+    const saved = await store.save({
+      mode: 'allowlist',
+      allowlist: ['s1'],
+      disableList: [],
+    });
+    expect(saved.allowlist).toEqual(['s1']);
+    expect(await store.load()).toEqual(saved);
+
+    const disabled = await store.disableSession('s1');
+    expect(disabled.disableList).toEqual(['s1']);
+    expect(await resolveSessionFactSource(disabled, 's1')).toBe(
+      SESSION_FACT_SOURCE.legacy
+    );
+    expect(resolveSessionFactSource(disabled, 's1')).toBe(
+      SESSION_FACT_SOURCE.legacy
+    );
+    const enabled = await store.enableSession('s1');
+    expect(enabled.disableList).toEqual([]);
+    expect(resolveSessionFactSource(enabled, 's1')).toBe(
+      SESSION_FACT_SOURCE.kernel
+    );
+
+    const corruptPath = join(root, 'corrupt.json');
+    writeFileSync(corruptPath, '{not-json', 'utf-8');
+    const corruptStore = new SessionCanaryPolicyStore(corruptPath);
+    expect(await corruptStore.load()).toEqual(DEFAULT_SESSION_CANARY_POLICY);
+  });
+});

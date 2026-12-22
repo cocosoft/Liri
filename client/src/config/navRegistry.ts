@@ -351,19 +351,17 @@ export const NAV_ENTRIES: NavEntry[] = [
 
   // ── 工作台「内容与媒体」 + 首页 ──────────────────────────
   {
-    // 4.1-1：办公/媒体自高区下沉到工作台（高区 7→5 项，对齐 Copilot）
-    // §4.3-6：补 moduleId，使"模块禁用/tier 不可见"在首页与工作台两面一致
-    //（此前工作台项无 moduleId，导致 base 版"首页看不到、工作台看得到"）
+    // 4.1-1：办公/媒体曾自高区下沉到工作台；2026-12-22 按用户要求办公迁回高区
+    // §4.3-6：补 moduleId，使"模块禁用/tier 不可见"在各导航面一致
     id: "wb-office",
     labelKey: "nav.office",
     icon: OfficeIcon,
     path: "/office",
     moduleId: "office",
-    surfaces: ["workbench", "home"],
-    workbenchGroup: "content",
+    surfaces: ["high", "home"],
     homeSection: "module",
     descKey: "home.card.officeDesc",
-    order: { workbench: 410, home: 30 },
+    order: { high: 50, home: 30 },
   },
   {
     id: "wb-media",

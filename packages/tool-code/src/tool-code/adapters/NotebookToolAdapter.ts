@@ -15,7 +15,6 @@ import { ToolTag } from '@openliri/infra/utils/toolContract/Tool';
 import { NotebookToolImpl } from '../notebook/NotebookToolImpl.js';
 import type { Notebook, CodeCell } from '@openliri/tool-office';
 import { notebookManager } from '../notebook/NotebookManager.js';
-import { handleError } from '@openliri/infra/error/handleError';
 // S6（2026-11-28）：执行类 action 的隔离自证（与 REPL / notebook 执行门控同源）
 import { isShellWriteIsolationEffective } from '@modules/sandbox';
 
@@ -45,8 +44,18 @@ const NOTEBOOK_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
       enum: ['code', 'markdown'],
       description: '新增单元格类型',
     },
-    content: { type: 'string', description: '导出内容（export 分支）' },
+    content: { type: 'string', description: '导出内容（兼容字段）' },
     format: { type: 'string', description: '导出格式（export 分支）' },
+    fileId: { type: 'string', description: '导出注册文件 ID（export 分支）' },
+    savedPath: {
+      type: 'string',
+      description: '导出保存路径（export 分支）',
+    },
+    savedName: {
+      type: 'string',
+      description: '导出保存文件名（export 分支）',
+    },
+    sizeBytes: { type: 'number', description: '导出文件字节数' },
     success: {
       type: 'boolean',
       description: '单元格执行是否成功（executeCell 分支）',
@@ -358,11 +367,6 @@ export class NotebookToolAdapter implements Tool {
   private notebookTool: NotebookToolImpl;
 
   /**
-   * 已打开的 Notebook 映射（ID → Notebook）
-   */
-  private notebookMap: Map<string, Notebook> = new Map();
-
-  /**
    * 构造函数
    */
   constructor() {
@@ -453,8 +457,7 @@ export class NotebookToolAdapter implements Tool {
     if (
       action === 'executeCell' &&
       !hasText('cellId') &&
-      (typeof params.cell_index !== 'number' ||
-        Number.isNaN(params.cell_index))
+      (typeof params.cell_index !== 'number' || Number.isNaN(params.cell_index))
     ) {
       return {
         result: false,
@@ -474,24 +477,17 @@ export class NotebookToolAdapter implements Tool {
   ): Notebook | undefined {
     const notebookId = params.notebookId as string | undefined;
     if (notebookId) {
-      return (
-        this.notebookMap.get(notebookId) ||
-        notebookManager.getNotebook(notebookId)
-      );
+      return notebookManager.getNotebook(notebookId);
     }
 
     const notebookPath = (params.notebook_path || params.path) as
       | string
       | undefined;
     if (notebookPath) {
-      const existing = Array.from(this.notebookMap.values()).find(
-        (n) => n.path === notebookPath
-      );
+      const existing = notebookManager.getNotebookByPath(notebookPath);
       if (existing) return existing;
       try {
-        const nb = notebookManager.openNotebook(notebookPath);
-        this.notebookMap.set(nb.id, nb);
-        return nb;
+        return notebookManager.openNotebook(notebookPath);
       } catch {
         return undefined;
       }
@@ -523,7 +519,6 @@ export class NotebookToolAdapter implements Tool {
       switch (action) {
         case 'create': {
           const notebook = await this.notebookTool.createNotebook(name!);
-          this.notebookMap.set(notebook.id, notebook);
           return {
             success: true,
             data: { notebookId: notebook.id, name: notebook.name },
@@ -535,7 +530,6 @@ export class NotebookToolAdapter implements Tool {
           const targetPath = (notebookPath || path)!;
           const openedNotebook =
             await this.notebookTool.openNotebook(targetPath);
-          this.notebookMap.set(openedNotebook.id, openedNotebook);
           return {
             success: true,
             data: {
@@ -693,26 +687,27 @@ export class NotebookToolAdapter implements Tool {
               output: 'Notebook not found',
             };
           }
+          const safeFormat = format || 'markdown';
           const exportedContent = await this.notebookTool.exportNotebook(
             notebook,
-            format as any
+            safeFormat as 'html' | 'pdf' | 'markdown'
           );
-          // 注册导出文件到 FileRegistry
-          const safeFormat = format || 'markdown';
-          this.registerNotebookExport(
+          // 导出注册改为等待完成，返回文件引用而非整份内容（避免大 notebook 撑爆上下文）
+          const registered = await this.registerNotebookExport(
             exportedContent,
             notebook,
             safeFormat
-          ).catch((err) => {
-            handleError(err, {
-              module: 'tools:notebook',
-              action: '注册Notebook导出文件失败',
-            });
-          });
+          );
           return {
             success: true,
-            data: { content: exportedContent.toString('utf8'), format },
-            output: `Notebook exported as ${format}`,
+            data: {
+              format: safeFormat,
+              fileId: registered.fileId,
+              savedPath: registered.savedPath,
+              savedName: registered.savedName,
+              sizeBytes: exportedContent.length,
+            },
+            output: `Notebook exported as ${safeFormat}: ${registered.savedName} (${exportedContent.length} bytes)`,
           };
         }
 
@@ -744,7 +739,6 @@ export class NotebookToolAdapter implements Tool {
             };
           }
           notebookManager.deleteNotebook(notebook);
-          this.notebookMap.delete(notebook.id);
           return {
             success: true,
             data: { notebookId: notebook.id, name: notebook.name },
@@ -820,7 +814,7 @@ export class NotebookToolAdapter implements Tool {
     content: Buffer,
     notebook: { id: string; name: string },
     format: string
-  ): Promise<void> {
+  ) {
     const { FileRegistry } =
       await import('@openliri/service/services/file/FileRegistry');
     const registry = FileRegistry.getInstance();
@@ -831,7 +825,7 @@ export class NotebookToolAdapter implements Tool {
     };
     const ext = extMap[format] || `.${format}`;
 
-    await registry.registerFile({
+    return registry.registerFile({
       originalName: `${notebook.name}${ext}`,
       content,
       source: 'notebook_export',

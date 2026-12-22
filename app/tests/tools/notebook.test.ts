@@ -280,6 +280,18 @@ describe('NotebookManager', () => {
     const tempFiles = readdirSync(testDir).filter((f) => f.endsWith('.tmp'));
     expect(tempFiles).toEqual([]);
   });
+
+  it('标准 ipynb 在新管理器实例中保持稳定 notebook id（跨重启）', () => {
+    const nb = manager.createNotebook('stable') as NotebookImpl;
+    manager.saveNotebook(nb);
+    const path = join(testDir, 'stable.ipynb');
+    const m2 = new NotebookManager(testDir);
+    const m3 = new NotebookManager(testDir);
+    const id2 = m2.openNotebook(path).id;
+    const id3 = m3.openNotebook(path).id;
+    expect(id2).toBe(id3);
+    expect(id2.startsWith('notebook-')).toBe(true);
+  });
 });
 
 describe('NotebookToolImpl.executeCell (P0-1 REPL 会话修复)', () => {
@@ -460,24 +472,20 @@ describe('Notebook 导出存储 (P0-3)', () => {
       const notebookId = created.data?.notebookId as string | undefined;
       expect(notebookId).toBeDefined();
 
-      await adapter.execute(
+      const exported = (await adapter.execute(
         { action: 'export', notebookId, format: 'markdown' },
         {} as any
-      );
+      )) as any;
 
-      // registerNotebookExport 为 fire-and-forget，轮询等待 registerFile 被调用
-      let called = false;
-      for (let i = 0; i < 50; i++) {
-        if (spy.mock.calls.length > 0) {
-          called = true;
-          break;
-        }
-        await Bun.sleep(10);
-      }
-      expect(called).toBe(true);
       expect(spy).toHaveBeenCalledWith(
         expect.objectContaining({ storeZone: 'notebook', subDir: 'exports' })
       );
+      expect(exported.data).toMatchObject({
+        format: 'markdown',
+        fileId: 'x',
+        savedPath: '/tmp/x.md',
+      });
+      expect(exported.data.content).toBeUndefined();
     } finally {
       spy.mockRestore();
       notebookManager.clearNotebooks();

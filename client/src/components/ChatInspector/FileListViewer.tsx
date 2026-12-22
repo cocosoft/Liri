@@ -11,6 +11,7 @@ import { useChatStore } from "../../stores/chat";
 import { useShallow } from "zustand/shallow";
 import FilePreviewContent from "../ChatArea/FilePreviewContent";
 import FileTypeBadge from "../ChatArea/FileTypeBadge";
+import { ErrorBoundary } from "../views/office/components/ErrorBoundary";
 import type { FilePreview } from "../../types";
 
 // ─── 子组件 ───────────────────────────────────────
@@ -188,9 +189,14 @@ export default function FileListViewer() {
             </span>
           </div>
         </div>
-        {/* 预览内容 */}
+        {/* 预览内容：渲染器异常时降级为可重试错误态，避免整块文件面板崩溃 */}
         <div className="flex-1 overflow-hidden">
-          <FilePreviewContent file={previewFile} onClose={handleClose} />
+          <ErrorBoundary
+            key={previewFile.path}
+            message={t("chat.previewRenderFailed", "预览渲染失败")}
+          >
+            <FilePreviewContent file={previewFile} onClose={handleClose} />
+          </ErrorBoundary>
         </div>
       </div>
     );

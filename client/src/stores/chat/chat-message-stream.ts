@@ -1197,11 +1197,11 @@ export async function streamMessageImpl(
             });
             // AB-18 修复：合并去重而非整表替换——前端已渲染消息保留（id 不变 → React
             // DOM 复用，滚动位置/折叠态不丢失），仅补充后端有而前端缺失的消息。
-            // F8（SESS-28，2026-12-20）：检查点查询在途期间可能已切换会话 ⇒
-            // 仅当当前消息区仍属于本会话时才拼接，避免旧会话消息混入新会话。
+            // F8（SESS-28，2026-12-20）：检查点查询在途期间可能已切换会话/推进 epoch ⇒
+            // 仅当流作用域仍属当前会话时才拼接，避免旧会话消息混入新会话。
             const current = get().messages;
-            if ((current[0]?.session_id ?? null) !== (sessionId ?? null)) {
-              logger.info("检查点恢复:会话已切换，跳过旧会话消息拼接", {
+            if (!isScopeCurrent(streamScope, get())) {
+              logger.info("检查点恢复:会话作用域已变化，跳过旧会话消息拼接", {
                 sessionId,
                 currentSessionId: current[0]?.session_id ?? null,
               });

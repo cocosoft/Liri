@@ -13,6 +13,7 @@
  */
 import type { StateCreator } from "zustand";
 import type { Message } from "@/types";
+import { createClientScope, isScopeCurrent } from "./sessionScope";
 import type { FileSlice } from "./chat-file.slice";
 import { createLogger } from "@/utils/logger";
 import { handleClientError } from "@/utils/handleError";
@@ -365,6 +366,7 @@ export const createMessageSlice: StateCreator<
       const messages = get().messages;
       const first = messages[0];
       const sessionId = first?.session_id;
+      const scope = sessionId ? createClientScope(sessionId) : null;
       if (sessionId && first?.id) {
         await truncateMessages(sessionId, first.id).catch((e) => {
           handleClientError(
@@ -376,6 +378,14 @@ export const createMessageSlice: StateCreator<
             "warn",
           );
         });
+        // 截断请求在途时切换会话/推进 epoch ⇒ 旧请求完成后不得清空新会话消息区
+        if (scope && !isScopeCurrent(scope, get())) {
+          logger.warn(
+            "clearSessionMessages: 会话作用域已变化，跳过旧会话清空提交",
+            { sessionId },
+          );
+          return;
+        }
       }
       // #12 根因修复：清空前中止当前活跃流并清理流状态，避免 controller
       // 残留导致 stopMessage 失效（#7 同根）、以及流 chunk 回填已清空的消息。

@@ -120,6 +120,30 @@ describe("XlsxRenderer 表格预览", () => {
     );
   });
 
+  it("工作表搜索：命中高亮与计数、自动选中公式单元格、关闭后清理", async () => {
+    const { container } = render(<XlsxRenderer file={file} />);
+    await screen.findByText("苹果");
+
+    fireEvent.click(screen.getByTestId("xlsx-search-toggle"));
+    const input = screen.getByTestId("xlsx-search-input");
+    fireEvent.change(input, { target: { value: "sum(" } });
+
+    expect(screen.getByTestId("xlsx-search-count")).toHaveTextContent("1 / 1");
+    const matched = container.querySelector('[data-cell="1:1"]')!;
+    expect(matched.getAttribute("data-xlsx-match")).toBe("true");
+    expect(matched.className).toContain("bg-blue-100");
+    expect(screen.getByTestId("xlsx-formula-value")).toHaveTextContent(
+      "=SUM(10,2)",
+    );
+
+    fireEvent.change(input, { target: { value: "不存在" } });
+    expect(screen.getByTestId("xlsx-search-count")).toHaveTextContent("无结果");
+    expect(container.querySelectorAll("[data-xlsx-match]").length).toBe(0);
+
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(screen.queryByTestId("xlsx-search-input")).toBeNull();
+  });
+
   it("同一 mtime 再次打开命中缓存，不重复下载", async () => {
     const first = render(<XlsxRenderer file={file} />);
     await screen.findByText("苹果");

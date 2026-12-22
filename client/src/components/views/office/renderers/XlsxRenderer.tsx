@@ -14,6 +14,7 @@ import { markStart } from "../../../../hooks/usePerformanceMarks";
 import { handleClientError } from "../../../../utils/handleError";
 import {
   columnLabel,
+  findXlsxMatches,
   parseXlsxWorkbook,
   type XlsxSheetModel,
 } from "./xlsxWorkbook";
@@ -38,6 +39,8 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
     ok: boolean;
     message: string;
   } | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const tableWrapRef = useRef<HTMLDivElement>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -54,6 +57,8 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
     setActiveSheet(0);
     setSelected(null);
     setCopyResult(null);
+    setSearchOpen(false);
+    setSearchQuery("");
     setLoading(true);
     setPreviewState("loading");
 
@@ -127,6 +132,58 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
     () => new Set(sheet?.covered ?? []),
     [sheet],
   );
+
+  const searchMatches = useMemo(
+    () => (sheet && searchQuery.trim() ? findXlsxMatches(sheet, searchQuery) : []),
+    [sheet, searchQuery],
+  );
+  const matchKeys = useMemo(
+    () => new Set(searchMatches.map((hit) => `${hit.r}:${hit.c}`)),
+    [searchMatches],
+  );
+  const currentMatchIndex = useMemo(() => {
+    if (!selected) return -1;
+    return searchMatches.findIndex(
+      (hit) => hit.r === selected.r && hit.c === selected.c,
+    );
+  }, [searchMatches, selected]);
+
+  // 搜索命中变化时自动选中首个命中并滚动到可见区域
+  useEffect(() => {
+    if (searchMatches.length === 0) return;
+    const first = searchMatches[0]!;
+    setSelected({ r: first.r, c: first.c });
+    const node = tableWrapRef.current?.querySelector<HTMLElement>(
+      `[data-cell="${first.r}:${first.c}"]`,
+    );
+    node?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [searchMatches]);
+
+  const stepMatch = useCallback(
+    (delta: number) => {
+      if (searchMatches.length === 0) return;
+      const currentKey = selected ? `${selected.r}:${selected.c}` : "";
+      const currentIdx = searchMatches.findIndex(
+        (hit) => `${hit.r}:${hit.c}` === currentKey,
+      );
+      const base = currentIdx >= 0 ? currentIdx : delta > 0 ? -1 : 0;
+      const next =
+        (((base + delta) % searchMatches.length) + searchMatches.length) %
+        searchMatches.length;
+      const hit = searchMatches[next]!;
+      setSelected({ r: hit.r, c: hit.c });
+      const node = tableWrapRef.current?.querySelector<HTMLElement>(
+        `[data-cell="${hit.r}:${hit.c}"]`,
+      );
+      node?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    },
+    [searchMatches, selected],
+  );
+
+  const closeSearch = useCallback(() => {
+    setSearchOpen(false);
+    setSearchQuery("");
+  }, []);
 
   const handleCopy = useCallback(async () => {
     if (!selectedCell) return;
@@ -252,7 +309,127 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
         >
           ⧉
         </button>
+        <button
+          type="button"
+          data-testid="xlsx-search-toggle"
+          onClick={() => {
+            if (searchOpen) closeSearch();
+            else setSearchOpen(true);
+          }}
+          aria-pressed={searchOpen}
+          title={t("office.xlsxSearch", "搜索")}
+          aria-label={t("office.xlsxSearch", "搜索")}
+          className={`rounded border px-1.5 py-0.5 transition-colors ${
+            searchOpen
+              ? "border-blue-500 bg-blue-50 text-blue-600"
+              : "border-gray-200 text-gray-600 hover:bg-gray-100"
+          }`}
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            className="h-3.5 w-3.5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M21 21l-4.35-4.35M11 18a7 7 0 100-14 7 7 0 000 14z"
+            />
+          </svg>
+        </button>
       </div>
+
+      {searchOpen && (
+        <div className="flex shrink-0 items-center gap-1 border-b border-gray-200 bg-white px-2 py-1 text-xs">
+          <input
+            autoFocus
+            type="search"
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                stepMatch(event.shiftKey ? -1 : 1);
+              } else if (event.key === "Escape") {
+                closeSearch();
+              }
+            }}
+            placeholder={t("office.xlsxSearchPlaceholder", "在当前工作表搜索")}
+            aria-label={t("office.xlsxSearchPlaceholder", "在当前工作表搜索")}
+            data-testid="xlsx-search-input"
+            className="h-6 min-w-0 flex-1 rounded border border-gray-300 px-2 text-xs text-gray-700 outline-none focus:border-blue-500"
+          />
+          <span
+            data-testid="xlsx-search-count"
+            className="min-w-[56px] text-center text-[11px] text-gray-500"
+          >
+            {searchQuery.trim()
+              ? searchMatches.length > 0
+                ? t("office.xlsxSearchPosition", "{{current}} / {{total}}", {
+                    current:
+                      currentMatchIndex >= 0 ? currentMatchIndex + 1 : 1,
+                    total: searchMatches.length,
+                  })
+                : t("office.xlsxSearchNoResult", "无结果")
+              : ""}
+          </span>
+          <button
+            type="button"
+            onClick={() => stepMatch(-1)}
+            disabled={searchMatches.length === 0}
+            aria-label={t("office.xlsxSearchPrev", "上一个匹配")}
+            className="flex h-6 w-6 items-center justify-center rounded border border-gray-300 text-gray-600 hover:bg-gray-100 disabled:opacity-40"
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              className="h-3.5 w-3.5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" d="M5 15l7-7 7 7" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            onClick={() => stepMatch(1)}
+            disabled={searchMatches.length === 0}
+            aria-label={t("office.xlsxSearchNext", "下一个匹配")}
+            className="flex h-6 w-6 items-center justify-center rounded border border-gray-300 text-gray-600 hover:bg-gray-100 disabled:opacity-40"
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              className="h-3.5 w-3.5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            onClick={closeSearch}
+            aria-label={t("common.close", "关闭")}
+            className="flex h-6 w-6 items-center justify-center rounded border border-gray-300 text-gray-600 hover:bg-gray-100"
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              className="h-3.5 w-3.5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        </div>
+      )}
 
       {sheet.truncatedRows || sheet.truncatedCols ? (
         <div className="border-b border-amber-200 bg-amber-50 px-2 py-1 text-[11px] text-amber-700 shrink-0">
@@ -319,17 +496,25 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
                     const cell = sheet.cells[key];
                     const isSelected =
                       selected?.r === r && selected?.c === c;
+                    const isMatch = matchKeys.has(key);
                     return (
                       <td
                         key={key}
                         data-cell={key}
+                        data-xlsx-match={isMatch ? "true" : undefined}
                         colSpan={cell?.colSpan}
                         rowSpan={cell?.rowSpan}
                         title={cell?.formula ?? cell?.text}
                         onClick={() => setSelected({ r, c })}
                         className={`overflow-hidden text-ellipsis whitespace-nowrap border border-gray-200 px-2 py-1 cursor-cell
                           ${cell?.numeric ? "text-right" : ""}
-                          ${isSelected ? "bg-blue-100 ring-1 ring-inset ring-blue-500" : ""}
+                          ${
+                            isSelected
+                              ? "bg-blue-100 ring-1 ring-inset ring-blue-500"
+                              : isMatch
+                                ? "bg-amber-100"
+                                : ""
+                          }
                         `}
                       >
                         {cell?.text ?? ""}

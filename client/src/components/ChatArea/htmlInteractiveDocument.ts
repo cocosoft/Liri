@@ -30,8 +30,8 @@ export interface HtmlInteractiveAsset {
   base64: string;
 }
 
-/** 单个交互预览相对资源数量上限 */
-const MAX_RELATIVE_ASSETS = 50;
+/** 交互预览相对资源数量上限（对齐 dsh：64 个） */
+const MAX_RELATIVE_ASSETS = 64;
 /** 单次编码给 btoa 的字节块大小（避免展开参数过多导致栈溢出） */
 const BASE64_CHUNK_BYTES = 0x8000;
 

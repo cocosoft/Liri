@@ -17,13 +17,13 @@ vi.mock("../../../services/httpClient", () => ({
 
 import HtmlPreview from "../HtmlPreview";
 
-function fakeBlob(text: string): Blob {
+function fakeBlob(text: string, size?: number): Blob {
   const bytes = new TextEncoder().encode(text);
   return {
     text: async () => text,
     arrayBuffer: async () =>
       bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
-    size: bytes.byteLength,
+    size: size ?? bytes.byteLength,
   } as unknown as Blob;
 }
 
@@ -137,6 +137,40 @@ describe("HtmlPreview（静态安全预览 + 交互沙箱预览）", () => {
     expect(payload.assets.find((a) => a.reference === "./app.js")?.mime).toBe(
       "text/javascript",
     );
+  });
+
+  it("交互预览跳过超过 4 MiB 的单个资源，总资源超过 32 MiB 时截断", async () => {
+    const source =
+      '<html><body><script src="./a1.js"></script><script src="./a2.js"></script><script src="./a3.js"></script><script src="./a4.js"></script><script src="./a5.js"></script><script src="./a6.js"></script><script src="./a7.js"></script><script src="./a8.js"></script><script src="./a9.js"></script><script src="./big.js"></script></body></html>';
+    getMock.mockImplementation(async (url: string) => {
+      if (url.includes(encodeURIComponent(FILE.path))) {
+        return { ok: true, data: fakeBlob(source) };
+      }
+      if (url.includes(encodeURIComponent("E:\\output\\big.js"))) {
+        return { ok: true, data: fakeBlob("big", 5 * 1024 * 1024) };
+      }
+      return { ok: true, data: fakeBlob("x", 4 * 1024 * 1024) };
+    });
+
+    render(<HtmlPreview file={FILE} />);
+    await screen.findByTestId("html-preview-static");
+    fireEvent.click(screen.getByRole("button", { name: "交互预览" }));
+
+    const frame = (await screen.findByTestId(
+      "html-preview-interactive",
+    )) as HTMLIFrameElement;
+    const payload = decodeInteractivePayload(frame.getAttribute("srcdoc") ?? "");
+    // 9 个 4 MiB 资源受 32 MiB 总上限约束只打包 8 个；big.js 超单文件 4 MiB 上限被跳过
+    expect(payload.assets.map((asset) => asset.reference)).toEqual([
+      "./a1.js",
+      "./a2.js",
+      "./a3.js",
+      "./a4.js",
+      "./a5.js",
+      "./a6.js",
+      "./a7.js",
+      "./a8.js",
+    ]);
   });
 
   it("静态预览存在被禁用脚本/资源时提示，并可从提示切到交互预览", async () => {

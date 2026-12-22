@@ -206,6 +206,31 @@ describe("XlsxRenderer 表格预览", () => {
     expect(screen.getByTestId("xlsx-address")).toHaveTextContent("A1:B2");
   });
 
+  it("选区状态栏显示计数/求和/平均值，纯文本选区不显示求和", async () => {
+    const { container } = render(<XlsxRenderer file={file} />);
+    await screen.findByText("苹果");
+
+    fireEvent.click(container.querySelector('[data-cell="1:1"]')!);
+    const stats = screen.getByTestId("xlsx-selection-stats");
+    expect(stats).toHaveTextContent("计数 1");
+    expect(stats).toHaveTextContent("求和 12");
+    expect(stats).toHaveTextContent("平均值 12");
+
+    fireEvent.click(container.querySelector('[data-cell="0:0"]')!);
+    const textStats = screen.getByTestId("xlsx-selection-stats");
+    expect(textStats).toHaveTextContent("计数 1");
+    expect(textStats).not.toHaveTextContent("求和");
+
+    const wrap = container.querySelector('[data-cell="0:0"]')!.closest(
+      "div",
+    ) as HTMLElement;
+    fireEvent.keyDown(wrap, { key: "a", ctrlKey: true });
+    const allStats = screen.getByTestId("xlsx-selection-stats");
+    expect(allStats).toHaveTextContent("计数 4");
+    expect(allStats).toHaveTextContent("求和 12");
+    expect(allStats).toHaveTextContent("平均值 12");
+  });
+
   it("同一 mtime 再次打开命中缓存，不重复下载", async () => {
     const first = render(<XlsxRenderer file={file} />);
     await screen.findByText("苹果");

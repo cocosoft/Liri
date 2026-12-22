@@ -14,6 +14,7 @@ import { markStart } from "../../../../hooks/usePerformanceMarks";
 import { handleClientError } from "../../../../utils/handleError";
 import {
   columnLabel,
+  computeSelectionStats,
   findXlsxMatches,
   parseXlsxWorkbook,
   type XlsxSheetModel,
@@ -39,6 +40,12 @@ interface CellBounds {
   c1: number;
   r2: number;
   c2: number;
+}
+
+function formatStatNumber(value: number): string {
+  if (!Number.isFinite(value)) return "0";
+  if (Number.isInteger(value)) return String(value);
+  return String(Math.round(value * 100) / 100);
 }
 
 export function XlsxRenderer({ file }: XlsxRendererProps) {
@@ -160,6 +167,11 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
     if (!sheet || !selected) return null;
     return sheet.cells[`${selected.r}:${selected.c}`] ?? null;
   }, [sheet, selected]);
+
+  const selectionStats = useMemo(
+    () => (sheet && rangeBounds ? computeSelectionStats(sheet, rangeBounds) : null),
+    [sheet, rangeBounds],
+  );
 
   const coveredSet = useMemo(
     () => new Set(sheet?.covered ?? []),
@@ -703,6 +715,34 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {/* 选区统计（计数 / 求和 / 平均值） */}
+      {selection && selectionStats && selectionStats.count > 0 && (
+        <div
+          data-testid="xlsx-selection-stats"
+          className="flex shrink-0 items-center justify-end gap-3 border-t border-gray-200 bg-white px-2 py-1 text-[11px] text-gray-500"
+        >
+          <span>
+            {t("office.xlsxStatsCount", "计数 {{count}}", {
+              count: selectionStats.count,
+            })}
+          </span>
+          {selectionStats.numericCount > 0 && (
+            <>
+              <span>
+                {t("office.xlsxStatsSum", "求和 {{sum}}", {
+                  sum: formatStatNumber(selectionStats.sum),
+                })}
+              </span>
+              <span>
+                {t("office.xlsxStatsAverage", "平均值 {{avg}}", {
+                  avg: formatStatNumber(selectionStats.average ?? 0),
+                })}
+              </span>
+            </>
+          )}
         </div>
       )}
 

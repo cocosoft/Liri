@@ -16,6 +16,8 @@ export interface XlsxCellData {
   formula?: string;
   /** 数值单元格（用于右对齐） */
   numeric?: boolean;
+  /** 数值单元格的原始数值（用于选区求和/平均值） */
+  value?: number;
   /** 合并单元格跨度（仅合并起点有值） */
   rowSpan?: number;
   colSpan?: number;
@@ -127,7 +129,12 @@ export function buildSheetModel(
       if (text === "" && !formula) continue;
       const data: XlsxCellData = { text };
       if (formula) data.formula = formula;
-      if (cell.t === "n") data.numeric = true;
+      if (cell.t === "n") {
+        data.numeric = true;
+        if (typeof cell.v === "number" && Number.isFinite(cell.v)) {
+          data.value = cell.v;
+        }
+      }
       cells[`${r}:${c}`] = data;
     }
   }
@@ -196,6 +203,46 @@ export function parseXlsxWorkbook(data: ArrayBuffer | Uint8Array): XlsxSheetMode
     }
     return buildSheetModel(name, sheet);
   });
+}
+
+export interface XlsxSelectionStats {
+  /** 选区非空单元格数量 */
+  count: number;
+  /** 数值单元格数量 */
+  numericCount: number;
+  sum: number;
+  average: number | null;
+}
+
+/** 计算选区统计（计数 / 数值个数 / 求和 / 平均值） */
+export function computeSelectionStats(
+  sheet: XlsxSheetModel,
+  bounds: { r1: number; c1: number; r2: number; c2: number },
+): XlsxSelectionStats {
+  let count = 0;
+  let numericCount = 0;
+  let sum = 0;
+  const r1 = Math.max(0, bounds.r1);
+  const c1 = Math.max(0, bounds.c1);
+  const r2 = Math.min(sheet.rowCount - 1, bounds.r2);
+  const c2 = Math.min(sheet.colCount - 1, bounds.c2);
+  for (let r = r1; r <= r2; r++) {
+    for (let c = c1; c <= c2; c++) {
+      const cell = sheet.cells[`${r}:${c}`];
+      if (!cell) continue;
+      if (cell.text !== "" || cell.formula) count += 1;
+      if (typeof cell.value === "number") {
+        numericCount += 1;
+        sum += cell.value;
+      }
+    }
+  }
+  return {
+    count,
+    numericCount,
+    sum,
+    average: numericCount > 0 ? sum / numericCount : null,
+  };
 }
 
 export interface XlsxSearchHit {

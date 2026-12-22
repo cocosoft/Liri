@@ -101,4 +101,21 @@ describe('工具失败结果去重（FIX-7）', () => {
     const text = (msg.content[0] as { value: string }).value;
     expect(text).toContain('请检查路径/参数是否正确后重试');
   });
+
+  it('无 hint 时默认指引由统一恢复动作生成（含工具名）', () => {
+    const msg = svc.createToolResultMessage(
+      {
+        toolCallId: 'tc-4',
+        toolName: 'file_read',
+        sessionId: 's-1',
+        result: err,
+        error: err,
+        failureKind: 'not_found',
+      } as never,
+      { sessionId: 's-1' }
+    );
+    const text = (msg.content[0] as { value: string }).value;
+    expect(text).toContain('file_read');
+    expect(text).toContain('请检查路径/参数是否正确后重试');
+  });
 });

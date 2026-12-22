@@ -381,6 +381,7 @@ export async function continueGenerationImpl(
   const sid = sessionId || aiMsg.session_id || messages[0]?.session_id;
   if (!sid) return;
 
+  const scope = createClientScope(sid);
   // 以该 AI 消息为回复引用（用户消息带 replyToId，AI 可见引用内容），
   // pendingReplyToId 由 streamMessageImpl 消费后自动清空
   set({ pendingReplyToId: assistantMsgId });
@@ -393,12 +394,14 @@ export async function continueGenerationImpl(
       { module: "stores:chat:message", action: "continueGeneration" },
       "warn",
     );
-    set({
-      error: String(error),
-      isSending: false,
-      isInputBlocked: false,
-      isStreaming: Object.keys(get().streamControllers).length > 0,
-    });
+    guardedCommit(scope, get, () =>
+      set({
+        error: String(error),
+        isSending: false,
+        isInputBlocked: false,
+        isStreaming: Object.keys(get().streamControllers).length > 0,
+      }),
+    );
   }
 }
 

@@ -52,6 +52,7 @@ import { trajectoryService } from "@/services/trajectoryService";
 import { shouldRecordTurnDuration } from "./turnDuration";
 import {
   createClientScope,
+  getClientSessionEpoch,
   guardedCommit,
   isScopeCurrent,
 } from "./sessionScope";
@@ -103,6 +104,13 @@ export async function streamMessageImpl(
   // P2-2: 只取消同会话的旧流（多会话并行——不再互相中止）
   const sid = sessionId || "default";
   const streamScope = createClientScope(sid);
+  const isStreamScopeStale = (): boolean => {
+    const currentMessageSessionId = get().messages[0]?.session_id ?? null;
+    if (currentMessageSessionId !== null && currentMessageSessionId !== sid) {
+      return true;
+    }
+    return getClientSessionEpoch(sid) !== streamScope.epoch;
+  };
   // 阶段2 对齐：该会话存在挂起流 —— 拦截发送（需先"立即恢复"或"放弃本次回复"）。
   // 与 sendMessageImpl 的 paused 拦截保持一致：挂起流尚未结束，直接 abort 旧流
   // 并发新消息会破坏挂起语义（N8：流恢复后旧回复会继续写入，与新一轮回复错乱）。
@@ -149,6 +157,15 @@ export async function streamMessageImpl(
   // P2-8（2026-12-20）：编辑重发必须排除 —— 否则会被当普通消息入队并残留陈旧 editTarget
   if (messageQueueEnabled && !existingUserMessageId && !get().editTarget) {
     const serverBusy = await isServerStillStreaming(sid);
+    if (isStreamScopeStale()) {
+      logger.warn(
+        "streamMessage: 服务端忙碌检测期间会话已切换，放弃旧会话发送",
+        {
+          sessionId: sid,
+        },
+      );
+      return;
+    }
     if (serverBusy) {
       get().enqueueMessage(content, sessionId, {
         images: attachedImages,
@@ -237,6 +254,12 @@ export async function streamMessageImpl(
             "warn",
           ),
         );
+        if (isStreamScopeStale()) {
+          logger.warn("streamMessage: 编辑截断期间会话已切换，放弃旧会话发送", {
+            sessionId: sid,
+          });
+          return;
+        }
       }
     } else {
       // 竞态排查：editTarget 在消息列表中已不存在（可能已被其它流/清空操作移除），

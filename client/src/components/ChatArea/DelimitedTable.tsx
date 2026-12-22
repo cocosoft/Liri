@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { parseDelimitedText, type DelimitedDelimiter } from "../../utils/csvPreview";
 import { handleClientError } from "../../utils/handleError";
+import { usePreviewFindShortcut } from "../../hooks/usePreviewFindShortcut";
 
 const MAX_PREVIEW_ROWS = 500;
 
@@ -56,6 +57,9 @@ export default function DelimitedTable({
   const [copyMessage, setCopyMessage] = useState<string | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const openSearch = useCallback(() => undefined, []);
+  usePreviewFindShortcut(true, searchInputRef, openSearch);
 
   useEffect(
     () => () => {
@@ -192,6 +196,7 @@ export default function DelimitedTable({
     <div>
       <div className="mb-2 flex flex-wrap items-center gap-1.5 text-xs">
         <input
+          ref={searchInputRef}
           type="search"
           value={query}
           onChange={(event) => {

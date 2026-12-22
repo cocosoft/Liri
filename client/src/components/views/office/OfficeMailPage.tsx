@@ -247,6 +247,26 @@ export default function OfficeMailPage() {
     }
   }
 
+  /** 打开邮件详情，并在收件箱中标记为已读（失败仅上报，不阻塞阅读） */
+  async function handleOpenMail(mail: MailItem) {
+    setSelectedMail(mail);
+    if (activeTab !== "inbox" || typeof mail.uid !== "number") return;
+    try {
+      const res = await officeService.patchMailRead(String(mail.uid), true);
+      if ((res as { ok?: boolean })?.ok === false) {
+        handleClientError(new Error("mark mail read failed"), {
+          module: "views:office:OfficeMailPage",
+          action: "markRead",
+        });
+      }
+    } catch (err) {
+      handleClientError(err, {
+        module: "views:office:OfficeMailPage",
+        action: "markRead",
+      });
+    }
+  }
+
   async function handleDeleteMail(id: string) {
     setNotice(null);
     try {
@@ -592,7 +612,7 @@ export default function OfficeMailPage() {
               {currentMails.map((mail, i) => (
                 <button
                   key={i}
-                  onClick={() => setSelectedMail(mail)}
+                  onClick={() => void handleOpenMail(mail)}
                   className="w-full text-left flex items-center gap-3 p-3 hover:bg-gray-50 dark:hover:bg-gray-900 transition-colors"
                 >
                   <MailIcon className="text-blue-500 shrink-0" size={18} />

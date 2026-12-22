@@ -106,6 +106,26 @@ export function buildExtractiveSummary(params: {
  * @param afterMessages 压缩后消息
  * @param summaryEnvelope 可选：摘要调用信封（Tier3 有，Tier2 无）
  */
+/** 从字符串或结构化文本块中提取纯文本（用户消息支持多模态/块数组形态） */
+function extractMessageText(content: unknown): string {
+  if (typeof content === 'string') return content.trim();
+  if (!Array.isArray(content)) return '';
+  return content
+    .map((block) => {
+      if (typeof block === 'string') return block;
+      if (
+        block &&
+        typeof block === 'object' &&
+        typeof (block as { text?: unknown }).text === 'string'
+      ) {
+        return (block as { text: string }).text;
+      }
+      return '';
+    })
+    .join('')
+    .trim();
+}
+
 /**
  * 从待压缩消息派生最小任务续接状态：取最近一条非空用户消息作为当前目标。
  * 无用户目标时返回 undefined，由校验拒绝（不得丢失任务上下文）。
@@ -118,14 +138,11 @@ function deriveTaskStateFromMessages(
       | { role?: unknown; content?: unknown }
       | null
       | undefined;
-    if (
-      message?.role === 'user' &&
-      typeof message.content === 'string' &&
-      message.content.trim().length > 0
-    ) {
-      return buildContinuationSummary({
-        goal: message.content.trim().slice(0, 500),
-      });
+    if (message?.role === 'user') {
+      const text = extractMessageText(message.content);
+      if (text.length > 0) {
+        return buildContinuationSummary({ goal: text.slice(0, 500) });
+      }
     }
   }
   return undefined;

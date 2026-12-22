@@ -42,6 +42,37 @@ export function computePdfPageWidth(
   return Math.max(60, Math.round(base * (zoom / 100)));
 }
 
+export interface PdfPageRect {
+  page: number;
+  top: number;
+  bottom: number;
+}
+
+/**
+ * 根据滚动视口中心点判定当前页：优先命中覆盖中心点的页，否则取纵向距离最近的一页。
+ * rects 为空（尚未渲染出页面）时回退第 1 页。
+ */
+export function pickCurrentPdfPage(
+  rects: readonly PdfPageRect[],
+  viewportCenter: number,
+): number {
+  if (rects.length === 0) return 1;
+  const containing = rects.find(
+    (rect) => rect.top <= viewportCenter && rect.bottom >= viewportCenter,
+  );
+  if (containing) return containing.page;
+  let nearest = rects[0]!;
+  let minDistance = Math.abs((nearest.top + nearest.bottom) / 2 - viewportCenter);
+  for (const rect of rects.slice(1)) {
+    const distance = Math.abs((rect.top + rect.bottom) / 2 - viewportCenter);
+    if (distance < minDistance) {
+      nearest = rect;
+      minDistance = distance;
+    }
+  }
+  return nearest.page;
+}
+
 export default function PdfPreview({
   file,
   contentZoom = 100,
@@ -52,6 +83,7 @@ export default function PdfPreview({
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   const [containerWidth, setContainerWidth] = useState(0);
   const [reloadTick, setReloadTick] = useState(0);
+  const [currentPage, setCurrentPage] = useState(1);
 
   const retry = useCallback(() => setReloadTick((v) => v + 1), []);
 
@@ -59,6 +91,7 @@ export default function PdfPreview({
     let cancelled = false;
     docRef.current = null;
     setState({ kind: "loading" });
+    setCurrentPage(1);
 
     async function load() {
       try {
@@ -127,6 +160,56 @@ export default function PdfPreview({
     return () => window.removeEventListener("resize", measure);
   }, [state.kind]);
 
+  const totalPages = state.kind === "ready" ? state.doc.numPages : 0;
+  const pageWidth = computePdfPageWidth(containerWidth, contentZoom);
+
+  /** 跟随滚动位置更新当前页（用于工具栏页码与上一页/下一页） */
+  useEffect(() => {
+    if (state.kind !== "ready") return;
+    const el = containerRef.current;
+    if (!el) return;
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const box = el.getBoundingClientRect();
+      const center = box.top + box.height / 2;
+      const rects = Array.from(
+        el.querySelectorAll<HTMLElement>("[data-pdf-page]"),
+      ).map((node) => {
+        const rect = node.getBoundingClientRect();
+        return {
+          page: Number(node.dataset.pdfPage),
+          top: rect.top,
+          bottom: rect.bottom,
+        };
+      });
+      const next = pickCurrentPdfPage(rects, center);
+      setCurrentPage((prev) => (prev === next ? prev : next));
+    };
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(update);
+    };
+    update();
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      el.removeEventListener("scroll", onScroll);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [state.kind, pageWidth]);
+
+  const goToPage = useCallback(
+    (target: number) => {
+      const el = containerRef.current;
+      if (!el || totalPages <= 0) return;
+      const page = Math.min(Math.max(1, target), totalPages);
+      const node = el.querySelector<HTMLElement>(`[data-pdf-page="${page}"]`);
+      if (!node) return;
+      node.scrollIntoView({ block: "start", behavior: "smooth" });
+      setCurrentPage(page);
+    },
+    [totalPages],
+  );
+
   if (state.kind === "loading") {
     return (
       <div
@@ -179,30 +262,70 @@ export default function PdfPreview({
 
   const { doc } = state;
   const pageNumbers = Array.from({ length: doc.numPages }, (_, i) => i + 1);
-  const pageWidth = computePdfPageWidth(containerWidth, contentZoom);
 
   return (
-    <div
-      ref={containerRef}
-      className="flex-1 overflow-auto p-3 bg-gray-100 dark:bg-neutral-950 office-preview-scroll"
-    >
-      <div className="flex flex-col items-center gap-3">
-        <span
-          className="self-end text-[11px] text-gray-500 dark:text-gray-400"
-          data-testid="pdf-page-count"
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex shrink-0 items-center justify-center gap-3 border-b border-gray-200 bg-gray-50 px-3 py-1.5 text-xs dark:border-gray-700 dark:bg-neutral-900">
+        <button
+          type="button"
+          onClick={() => goToPage(currentPage - 1)}
+          disabled={currentPage <= 1}
+          aria-label={t("office.pdfPrevPage", "上一页")}
+          className="flex h-6 w-6 items-center justify-center rounded border border-gray-300 text-gray-600 transition-colors hover:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700"
         >
-          {t("office.pdfPageCount", "共 {{count}} 页", {
-            count: doc.numPages,
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            className="h-3.5 w-3.5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2}
+          >
+            <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+          </svg>
+        </button>
+        <span
+          data-testid="pdf-page-count"
+          className="min-w-[72px] text-center text-gray-600 dark:text-gray-300"
+        >
+          {t("office.pdfPagePosition", "第 {{current}} / {{total}} 页", {
+            current: currentPage,
+            total: doc.numPages,
           })}
         </span>
-        {pageNumbers.map((pageNumber) => (
-          <PdfPage
-            key={pageNumber}
-            doc={doc}
-            pageNumber={pageNumber}
-            width={pageWidth}
-          />
-        ))}
+        <button
+          type="button"
+          onClick={() => goToPage(currentPage + 1)}
+          disabled={currentPage >= doc.numPages}
+          aria-label={t("office.pdfNextPage", "下一页")}
+          className="flex h-6 w-6 items-center justify-center rounded border border-gray-300 text-gray-600 transition-colors hover:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700"
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            className="h-3.5 w-3.5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2}
+          >
+            <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+          </svg>
+        </button>
+      </div>
+      <div
+        ref={containerRef}
+        className="min-h-0 flex-1 overflow-auto p-3 bg-gray-100 dark:bg-neutral-950 office-preview-scroll"
+      >
+        <div className="flex flex-col items-center gap-3">
+          {pageNumbers.map((pageNumber) => (
+            <PdfPage
+              key={pageNumber}
+              doc={doc}
+              pageNumber={pageNumber}
+              width={pageWidth}
+            />
+          ))}
+        </div>
       </div>
     </div>
   );

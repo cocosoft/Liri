@@ -13,10 +13,15 @@ import type { SessionPersistencePort } from '../contracts/sessionPersistenceCont
 import { SessionNotFoundError } from '../contracts/sessionPersistenceContract';
 import { parseLegacyMessagesJsonl } from './LegacyMessagesMigration';
 import { migrateLegacyMessagesToKernel } from './LegacyMessagesMigration';
+import {
+  migrateLegacyEventsToKernel,
+  parseLegacyEventsJsonl,
+} from './LegacyEventsMigration';
 
 const logger = getLogger('session:kernel:migrationBatch');
 
 const LEGACY_PROJECTION_FILE = 'messages.jsonl';
+const LEGACY_EVENTS_FILE = 'events.jsonl';
 
 export type LegacyInventoryStatus =
   | 'ready'
@@ -25,11 +30,16 @@ export type LegacyInventoryStatus =
   | 'missing-legacy'
   | 'unreadable';
 
+export type LegacyMigrationSource = 'events' | 'messages' | 'none';
+
 export interface LegacySessionInventory {
   sessionId: string;
+  /** 实际迁移源文件路径（events.jsonl 或 messages.jsonl） */
   legacyFilePath: string;
   status: LegacyInventoryStatus;
+  migrationSource: LegacyMigrationSource;
   legacyMessages: number;
+  legacyEvents: number;
   badLines: number;
   estimatedLossy: boolean;
   existingKernelEvents: number | null;
@@ -46,37 +56,103 @@ export async function inventoryLegacySession(
   legacyFilePath: string,
   port: SessionPersistencePort
 ): Promise<LegacySessionInventory> {
+  const eventsFilePath = path.join(
+    path.dirname(legacyFilePath),
+    LEGACY_EVENTS_FILE
+  );
   const base = {
     sessionId,
     legacyFilePath,
+    migrationSource: 'none' as LegacyMigrationSource,
     legacyMessages: 0,
+    legacyEvents: 0,
     badLines: 0,
     estimatedLossy: false,
     existingKernelEvents: null as number | null,
     warnings: [] as string[],
   };
 
-  // 1) 旧投影预检
-  let raw: string;
+  // 1) 旧数据源预检：优先 events.jsonl（v1 事实源），否则 messages.jsonl（v0 投影）
+  let source: LegacyMigrationSource = 'none';
+  let sourcePath = legacyFilePath;
+  let legacyMessages = 0;
+  let legacyEvents = 0;
+  let badLines = 0;
+  let estimatedLossy = false;
+  let sourceWarnings: string[] = [];
+
+  let eventsRaw: string | undefined;
   try {
-    raw = await fs.readFile(legacyFilePath, 'utf-8');
+    eventsRaw = await fs.readFile(eventsFilePath, 'utf-8');
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
-    if (code === 'ENOENT') {
+    if (code !== 'ENOENT') {
+      logger.warn('inventoryLegacySession: 旧事件日志读取失败', {
+        sessionId,
+        eventsFilePath,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return {
+        ...base,
+        status: 'unreadable',
+        warnings: [`旧事件日志读取失败: ${code ?? 'unknown'}`],
+      };
+    }
+  }
+  let eventsParsed: ReturnType<typeof parseLegacyEventsJsonl> | null = null;
+  if (eventsRaw !== undefined) {
+    eventsParsed = parseLegacyEventsJsonl(eventsRaw);
+    if (eventsParsed.events.length > 0) {
+      source = 'events';
+      sourcePath = eventsFilePath;
+      legacyEvents = eventsParsed.events.length;
+      badLines = eventsParsed.badLines;
+      estimatedLossy = eventsParsed.lossy;
+      sourceWarnings = [...eventsParsed.warnings];
+    }
+  }
+
+  if (source === 'none') {
+    let messagesRaw: string | undefined;
+    try {
+      messagesRaw = await fs.readFile(legacyFilePath, 'utf-8');
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code !== 'ENOENT') {
+        logger.warn('inventoryLegacySession: 旧投影读取失败', {
+          sessionId,
+          legacyFilePath,
+          error: err instanceof Error ? err.message : String(err),
+        });
+        return {
+          ...base,
+          status: 'unreadable',
+          warnings: [`旧投影读取失败: ${code ?? 'unknown'}`],
+        };
+      }
+    }
+    if (messagesRaw !== undefined) {
+      const parsed = parseLegacyMessagesJsonl(messagesRaw);
+      source = 'messages';
+      sourcePath = legacyFilePath;
+      legacyMessages = parsed.messages.length;
+      badLines = parsed.badLines;
+      estimatedLossy = parsed.badLines > 0;
+      sourceWarnings =
+        parsed.badLines > 0
+          ? [`legacy messages.jsonl 含 ${parsed.badLines} 行坏行`]
+          : [];
+    } else if (eventsParsed !== null) {
+      // 只有 events.jsonl 但无合法事件：按空源处理（保留坏行/lossy 信息）
+      source = 'events';
+      sourcePath = eventsFilePath;
+      badLines = eventsParsed.badLines;
+      estimatedLossy = eventsParsed.lossy;
+      sourceWarnings = [...eventsParsed.warnings];
+    } else {
       return { ...base, status: 'missing-legacy' };
     }
-    logger.warn('inventoryLegacySession: 旧投影读取失败', {
-      sessionId,
-      legacyFilePath,
-      error: err instanceof Error ? err.message : String(err),
-    });
-    return {
-      ...base,
-      status: 'unreadable',
-      warnings: [`旧投影读取失败: ${code ?? 'unknown'}`],
-    };
   }
-  const parsed = parseLegacyMessagesJsonl(raw);
 
   // 2) 新内核已有事件检查（只读）
   let existingKernelEvents: number | null = null;
@@ -100,30 +176,32 @@ export async function inventoryLegacySession(
       });
       return {
         ...base,
+        legacyFilePath: sourcePath,
+        migrationSource: source,
         status: 'unreadable',
-        badLines: parsed.badLines,
-        legacyMessages: parsed.messages.length,
-        warnings: ['新内核会话读取失败'],
+        badLines,
+        legacyMessages,
+        legacyEvents,
+        warnings: [...sourceWarnings, '新内核会话读取失败'],
       };
     }
   }
 
-  const warnings: string[] = [];
-  if (parsed.badLines > 0) {
-    warnings.push(`legacy messages.jsonl 含 ${parsed.badLines} 行坏行`);
-  }
   const baseResult = {
     ...base,
-    legacyMessages: parsed.messages.length,
-    badLines: parsed.badLines,
-    estimatedLossy: parsed.badLines > 0,
+    legacyFilePath: sourcePath,
+    migrationSource: source,
+    legacyMessages,
+    legacyEvents,
+    badLines,
+    estimatedLossy,
     existingKernelEvents,
-    warnings,
+    warnings: sourceWarnings,
   };
   if (existingKernelEvents !== null && existingKernelEvents > 0) {
     return { ...baseResult, status: 'already-migrated' };
   }
-  if (parsed.messages.length === 0) {
+  if (legacyMessages === 0 && legacyEvents === 0) {
     return { ...baseResult, status: 'empty' };
   }
   return { ...baseResult, status: 'ready' };
@@ -252,19 +330,28 @@ export async function migrateLegacySessionsBatch(
         continue;
       }
       try {
-        const result = await migrateLegacyMessagesToKernel({
-          legacyFilePath: inv.legacyFilePath,
-          sessionId: inv.sessionId,
-          port: options.port,
-        });
+        const result =
+          inv.migrationSource === 'events'
+            ? await migrateLegacyEventsToKernel({
+                legacyFilePath: inv.legacyFilePath,
+                sessionId: inv.sessionId,
+                port: options.port,
+              })
+            : await migrateLegacyMessagesToKernel({
+                legacyFilePath: inv.legacyFilePath,
+                sessionId: inv.sessionId,
+                port: options.port,
+              });
+        const mappedStatus =
+          result.status === 'migrated'
+            ? 'migrated'
+            : result.status === 'skipped-existing'
+              ? 'skipped-existing'
+              : 'empty';
         items.push({
           sessionId: inv.sessionId,
           status:
-            result.status === 'migrated'
-              ? 'migrated'
-              : result.status === 'skipped-existing'
-                ? 'skipped-existing'
-                : 'empty',
+            result.status === 'interrupted' ? 'migration-failed' : mappedStatus,
           lossy: result.lossy,
           appendedEvents: result.appendedEvents,
           warnings: result.warnings,

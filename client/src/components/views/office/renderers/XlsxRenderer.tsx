@@ -31,7 +31,7 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
 
     async function load() {
       const cached = previewCache[file.id];
-      if (cached) {
+      if (cached && cached.mtime === file.mtime) {
         setHtml(cached.html);
         setLoading(false);
         setPreviewState("success");
@@ -71,7 +71,7 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
         donePurify();
 
         setHtml(sanitized);
-        addToCache(file.id, sanitized);
+        addToCache(file.id, sanitized, file.mtime);
         setPreviewState("success");
       } catch (err) {
         if (cancelled) return;
@@ -91,7 +91,7 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [file.id, file.name]);
+  }, [file.id, file.name, file.mtime]);
 
   if (loading) {
     return (

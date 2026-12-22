@@ -33,7 +33,7 @@ export function DocxRenderer({ file }: DocxRendererProps) {
     async function load() {
       // 先查缓存
       const cached = previewCache[file.id];
-      if (cached) {
+      if (cached && cached.mtime === file.mtime) {
         setHtml(cached.html);
         setHasImages(cached.html.includes("<img"));
         setLoading(false);
@@ -72,7 +72,7 @@ export function DocxRenderer({ file }: DocxRendererProps) {
         const sanitized = sanitizeDocHtml(result.value);
         setHtml(sanitized);
         setHasImages(sanitized.includes("<img"));
-        addToCache(file.id, sanitized);
+        addToCache(file.id, sanitized, file.mtime);
         setPreviewState("success");
       } catch (err) {
         if (cancelled) return;
@@ -92,7 +92,7 @@ export function DocxRenderer({ file }: DocxRendererProps) {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [file.id, file.name]);
+  }, [file.id, file.name, file.mtime]);
 
   if (loading) {
     return (

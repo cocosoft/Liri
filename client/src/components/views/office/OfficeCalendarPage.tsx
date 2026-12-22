@@ -324,6 +324,8 @@ export default function OfficeCalendarPage() {
         }
       }
     } catch {
+      // @ignore-catch — 加载失败保留已有日历数据，loading 在 finally 统一复位
+    } finally {
       setCalendarLoading(false);
     }
   }

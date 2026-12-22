@@ -39,7 +39,7 @@ export function PptxRenderer({ file }: PptxRendererProps) {
       try {
         // 先查缓存
         const cached = previewCache[file.id];
-        if (cached) {
+        if (cached && cached.mtime === file.mtime) {
           setThumbnails(cached.html.split("|||PPTX_SLIDE|||"));
           setLoading(false);
           setPreviewState("success");
@@ -85,7 +85,7 @@ export function PptxRenderer({ file }: PptxRendererProps) {
         );
 
         // 用分隔符合并存入缓存
-        addToCache(file.id, svgStrings.join("|||PPTX_SLIDE|||"));
+        addToCache(file.id, svgStrings.join("|||PPTX_SLIDE|||"), file.mtime);
 
         if (cancelled) return;
         setThumbnails(svgStrings);
@@ -111,7 +111,7 @@ export function PptxRenderer({ file }: PptxRendererProps) {
       presentation?.cleanup();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [file.id, file.name]);
+  }, [file.id, file.name, file.mtime]);
 
   if (loading) {
     return (

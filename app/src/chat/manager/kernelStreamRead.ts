@@ -5,9 +5,18 @@
  * 返回事件数组表示内核接管读取（可为空数组）。
  */
 import type { LiriEvent } from '@modules/session/types/events';
+import type { UnifiedMessage } from '@modules/session/types/UnifiedMessage';
+import { exportKernelEventsToLegacyMessages } from '@modules/session/kernel/KernelLegacyExport';
 
 export interface KernelSessionReadHook {
   readSessionEvents(sessionId: string): Promise<LiriEvent[] | null>;
+  readSessionMessages(sessionId: string): Promise<UnifiedMessage[] | null>;
+}
+
+export function deriveKernelMessages(
+  events: readonly LiriEvent[]
+): UnifiedMessage[] {
+  return exportKernelEventsToLegacyMessages(events);
 }
 
 export function maxTurnFromKernelEvents(events: readonly LiriEvent[]): number {

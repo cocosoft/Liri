@@ -24,7 +24,10 @@ import {
 import { createKernelStreamAppend } from './kernelStreamAppend';
 import { registerCloseHandler } from '../lifecycle/shutdownHooks';
 import type { ScopedStreamAppend } from './sessionExecutionScope';
-import type { KernelSessionReadHook } from './kernelStreamRead';
+import {
+  deriveKernelMessages,
+  type KernelSessionReadHook,
+} from './kernelStreamRead';
 
 export const KERNEL_POLICY_FILE_NAME = 'session-kernel-canary.json';
 export const KERNEL_SESSIONS_DIR_NAME = 'session-kernel';
@@ -92,20 +95,26 @@ export class KernelRuntimeProvider {
         throw err;
       }
     };
+    const readEventsForSession = async (sessionId: string) => {
+      let events;
+      try {
+        events = await runtime.readAllEvents(sessionId);
+      } catch (err) {
+        if (err instanceof SessionNotFoundError) return null;
+        throw err;
+      }
+      if (events.length === 0) return null;
+      // 无旧日志产物 ⇒ 该会话数据只存在于内核（如新建会话），直接读内核
+      if (!hasLegacyArtifacts(sessionId)) return events;
+      const decision = await runtime.decide(sessionId);
+      return decision.source === SESSION_FACT_SOURCE.kernel ? events : null;
+    };
     const read: KernelSessionReadHook = {
-      readSessionEvents: async (sessionId) => {
-        let events;
-        try {
-          events = await runtime.readAllEvents(sessionId);
-        } catch (err) {
-          if (err instanceof SessionNotFoundError) return null;
-          throw err;
-        }
-        if (events.length === 0) return null;
-        // 无旧日志产物 ⇒ 该会话数据只存在于内核（如新建会话），直接读内核
-        if (!hasLegacyArtifacts(sessionId)) return events;
-        const decision = await runtime.decide(sessionId);
-        return decision.source === SESSION_FACT_SOURCE.kernel ? events : null;
+      readSessionEvents: readEventsForSession,
+      readSessionMessages: async (sessionId) => {
+        const events = await readEventsForSession(sessionId);
+        if (events === null) return null;
+        return deriveKernelMessages(events);
       },
     };
     this.runtime = runtime;

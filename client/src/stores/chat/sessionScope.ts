@@ -21,11 +21,30 @@ export interface ClientScopeState {
 }
 
 const sessionEpochs = new Map<string, number>();
+const MAX_CLIENT_EPOCH_ENTRIES = 512;
+let nextEpochSeed = 0;
+
+function touchClientEpoch(sessionId: string, epoch: number): number {
+  sessionEpochs.delete(sessionId);
+  sessionEpochs.set(sessionId, epoch);
+  if (epoch > nextEpochSeed) nextEpochSeed = epoch;
+  while (sessionEpochs.size > MAX_CLIENT_EPOCH_ENTRIES) {
+    const oldest = sessionEpochs.keys().next().value as string | undefined;
+    if (oldest === undefined || oldest === sessionId) break;
+    sessionEpochs.delete(oldest);
+  }
+  return epoch;
+}
+
+function ensureClientEpoch(sessionId: string): number {
+  const existing = sessionEpochs.get(sessionId);
+  if (existing !== undefined) return touchClientEpoch(sessionId, existing);
+  return touchClientEpoch(sessionId, nextEpochSeed + 1);
+}
 
 export function bumpClientSessionEpoch(sessionId: string): number {
-  const next = (sessionEpochs.get(sessionId) ?? 0) + 1;
-  sessionEpochs.set(sessionId, next);
-  return next;
+  const next = ensureClientEpoch(sessionId) + 1;
+  return touchClientEpoch(sessionId, next);
 }
 
 export function getClientSessionEpoch(sessionId: string): number {
@@ -34,14 +53,14 @@ export function getClientSessionEpoch(sessionId: string): number {
 
 export function createClientScope(
   sessionId: string,
-  epoch: number = getClientSessionEpoch(sessionId)
+  epoch: number = ensureClientEpoch(sessionId),
 ): ClientSessionScope {
   return { sessionId, epoch };
 }
 
 export function isScopeCurrent(
   scope: ClientSessionScope,
-  state: ClientScopeState
+  state: ClientScopeState,
 ): boolean {
   const currentSessionId =
     state.sessionId ?? state.messages?.[0]?.session_id ?? null;
@@ -55,7 +74,7 @@ export function isScopeCurrent(
 export function guardedCommit(
   scope: ClientSessionScope,
   getState: () => ClientScopeState,
-  commit: () => void
+  commit: () => void,
 ): boolean {
   if (!isScopeCurrent(scope, getState())) return false;
   commit();
@@ -65,4 +84,5 @@ export function guardedCommit(
 /** 仅测试用重置 */
 export function __resetClientSessionScopeForTests(): void {
   sessionEpochs.clear();
+  nextEpochSeed = 0;
 }

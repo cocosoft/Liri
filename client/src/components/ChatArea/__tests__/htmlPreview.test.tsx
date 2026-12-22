@@ -10,6 +10,17 @@ import {
   waitFor,
 } from "@testing-library/react";
 
+// 稳定 t 引用：HtmlPreview 的加载 effect 依赖 fetchSourceHtml（含 t），全局 mock 每次返回新函数会反复重载
+vi.mock("react-i18next", () => {
+  const t = (key: string, fallback?: string) => fallback ?? key;
+  return {
+    useTranslation: () => ({
+      t,
+      i18n: { changeLanguage: () => Promise.resolve(), language: "zh" },
+    }),
+  };
+});
+
 const getMock = vi.fn();
 vi.mock("../../../services/httpClient", () => ({
   http: { get: (...args: unknown[]) => getMock(...args) },
@@ -212,5 +223,68 @@ describe("HtmlPreview（静态安全预览 + 交互沙箱预览）", () => {
     )) as HTMLIFrameElement;
     expect(frame.getAttribute("srcdoc")).toContain("recovered");
     expect(getMock.mock.calls.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("静态 / 交互模式切换重建 iframe 浏览上下文", async () => {
+    getMock.mockResolvedValue({
+      ok: true,
+      data: fakeBlob("<html><body>x</body></html>"),
+    });
+    render(<HtmlPreview file={FILE} />);
+
+    const firstStatic = await screen.findByTestId("html-preview-static");
+    fireEvent.click(screen.getByRole("button", { name: "交互预览" }));
+    const firstInteractive = await screen.findByTestId(
+      "html-preview-interactive",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "静态预览" }));
+    const secondStatic = await screen.findByTestId("html-preview-static");
+    expect(secondStatic).not.toBe(firstStatic);
+
+    fireEvent.click(screen.getByRole("button", { name: "交互预览" }));
+    const secondInteractive = await screen.findByTestId(
+      "html-preview-interactive",
+    );
+    expect(secondInteractive).not.toBe(firstInteractive);
+  });
+
+  it("切回静态预览后停止拉取剩余相对资源", async () => {
+    const source =
+      '<html><body><script src="./a.js"></script><script src="./b.js"></script></body></html>';
+    let resolveA!: (value: unknown) => void;
+    const aPromise = new Promise((resolve) => {
+      resolveA = resolve;
+    });
+    const aUrl = encodeURIComponent("E:\\output\\a.js");
+    const bUrl = encodeURIComponent("E:\\output\\b.js");
+    getMock.mockImplementation((url: string) => {
+      if (url.includes(encodeURIComponent(FILE.path))) {
+        return Promise.resolve({ ok: true, data: fakeBlob(source) });
+      }
+      if (url.includes(aUrl)) return aPromise;
+      if (url.includes(bUrl)) {
+        return Promise.resolve({ ok: true, data: fakeBlob("b") });
+      }
+      return Promise.resolve({ ok: false, error: { message: "not found" } });
+    });
+
+    render(<HtmlPreview file={FILE} />);
+    await screen.findByTestId("html-preview-static");
+    fireEvent.click(screen.getByRole("button", { name: "交互预览" }));
+
+    await waitFor(() => {
+      expect(
+        getMock.mock.calls.some(([url]) => String(url).includes(aUrl)),
+      ).toBe(true);
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "静态预览" }));
+    resolveA({ ok: true, data: fakeBlob("a") });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(getMock.mock.calls.some(([url]) => String(url).includes(bUrl))).toBe(
+      false,
+    );
+    expect(screen.queryByTestId("html-preview-interactive")).toBeNull();
   });
 });

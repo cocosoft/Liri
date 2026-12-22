@@ -14,6 +14,7 @@ import {
   renameSync,
 } from 'fs';
 import { dirname, extname, join, resolve } from 'path';
+import { createHash } from 'crypto';
 import {
   Notebook,
   NotebookImpl,
@@ -37,6 +38,7 @@ const logger = getLogger('tools:notebook');
 export class NotebookManager {
   private notebooks: Map<string, Notebook> = new Map();
   private notebookDir: string;
+  private loaded = false;
 
   /**
    * 构造函数
@@ -44,7 +46,22 @@ export class NotebookManager {
   constructor(notebookDir: string = resolveDataSubDir('notebooks')) {
     this.notebookDir = notebookDir;
     this.ensureNotebookDir();
+  }
+
+  /** 懒加载：首次访问时再扫描磁盘，避免模块导入/启动同步读取全部 notebook */
+  private ensureLoaded(): void {
+    if (this.loaded) return;
+    this.loaded = true;
     this.loadNotebooks();
+  }
+
+  /** 标准 Jupyter 文件的稳定 id（基于规范化绝对路径，跨进程重启一致） */
+  private stableJupyterId(resolvedPath: string): string {
+    const hash = createHash('sha1')
+      .update(resolvedPath)
+      .digest('hex')
+      .slice(0, 16);
+    return `notebook-${hash}`;
   }
 
   /**
@@ -122,11 +139,12 @@ export class NotebookManager {
           const data = readFileSync(path, 'utf8');
           const notebookData = JSON.parse(data);
           // P1-1: 标准 Jupyter nbformat 与存量自定义格式双兼容
-          const notebook = JupyterNotebookConverter.isJupyterFormat(
-            notebookData
-          )
+          const isJupyter =
+            JupyterNotebookConverter.isJupyterFormat(notebookData);
+          const notebook = isJupyter
             ? JupyterNotebookConverter.fromJupyter(notebookData)
             : NotebookImpl.fromJSON(notebookData);
+          if (isJupyter) notebook.id = this.stableJupyterId(path);
           notebook.path = path;
           this.notebooks.set(notebook.id, notebook);
         } catch (error) {
@@ -143,6 +161,7 @@ export class NotebookManager {
    * 创建Notebook
    */
   createNotebook(name: string): Notebook {
+    this.ensureLoaded();
     const id = `notebook-${Date.now()}-${randomIdSuffix(9)}`;
     const notebook = new NotebookImpl(id, name);
     this.notebooks.set(id, notebook);
@@ -154,15 +173,21 @@ export class NotebookManager {
    */
   openNotebook(path: string): Notebook {
     try {
+      this.ensureLoaded();
       const resolvedPath = this.normalizeNotebookPath(path);
       const data = readFileSync(resolvedPath, 'utf8');
       const notebookData = JSON.parse(data);
       // P1-1: 标准 Jupyter nbformat 与存量自定义格式双兼容
-      const notebook = JupyterNotebookConverter.isJupyterFormat(notebookData)
+      const isJupyter = JupyterNotebookConverter.isJupyterFormat(notebookData);
+      const notebook = isJupyter
         ? JupyterNotebookConverter.fromJupyter(notebookData)
         : NotebookImpl.fromJSON(notebookData);
       const existingId = this.findNotebookIdByPath(resolvedPath);
-      if (existingId) notebook.id = existingId;
+      if (existingId) {
+        notebook.id = existingId;
+      } else if (isJupyter) {
+        notebook.id = this.stableJupyterId(resolvedPath);
+      }
       notebook.path = resolvedPath;
       this.notebooks.set(notebook.id, notebook);
       return notebook;
@@ -185,6 +210,7 @@ export class NotebookManager {
    */
   saveNotebook(notebook: Notebook): void {
     try {
+      this.ensureLoaded();
       const path = notebook.path
         ? this.normalizeNotebookPath(notebook.path)
         : join(this.notebookDir, `${sanitizeFileName(notebook.name)}.ipynb`);
@@ -212,6 +238,7 @@ export class NotebookManager {
    */
   saveNotebookAs(notebook: Notebook, path: string): void {
     try {
+      this.ensureLoaded();
       const resolvedPath = this.normalizeNotebookPath(path);
       const data = JSON.stringify(
         JupyterNotebookConverter.toJupyter(notebook),
@@ -236,13 +263,28 @@ export class NotebookManager {
    * 获取Notebook
    */
   getNotebook(id: string): Notebook | undefined {
+    this.ensureLoaded();
     return this.notebooks.get(id);
+  }
+
+  /** 按规范化路径查找已加载 notebook（供 Adapter/调用方复用，避免路径与 id 双缓存） */
+  getNotebookByPath(path: string): Notebook | undefined {
+    this.ensureLoaded();
+    try {
+      const resolvedPath = this.normalizeNotebookPath(path);
+      const id = this.findNotebookIdByPath(resolvedPath);
+      return id ? this.notebooks.get(id) : undefined;
+    } catch {
+      // @ignore-catch — 非法路径按未找到处理，由调用方决定是否报错
+      return undefined;
+    }
   }
 
   /**
    * 获取所有Notebook
    */
   getNotebooks(): Notebook[] {
+    this.ensureLoaded();
     return Array.from(this.notebooks.values());
   }
 
@@ -250,6 +292,7 @@ export class NotebookManager {
    * 删除Notebook
    */
   deleteNotebook(notebook: Notebook): void {
+    this.ensureLoaded();
     if (notebook.path && existsSync(notebook.path)) {
       unlinkSync(notebook.path);
     }
@@ -260,6 +303,7 @@ export class NotebookManager {
    * 清理Notebook
    */
   clearNotebooks(): void {
+    this.loaded = true;
     this.notebooks.clear();
   }
 
@@ -267,6 +311,7 @@ export class NotebookManager {
    * 获取Notebook数量
    */
   getNotebookCount(): number {
+    this.ensureLoaded();
     return this.notebooks.size;
   }
 }

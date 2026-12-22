@@ -17,6 +17,7 @@ import PreviewLoadMoreBar from "./PreviewLoadMoreBar";
 import PreviewZoomOverlay from "./PreviewZoomOverlay";
 import MarkdownFrontmatterView from "./markdown/MarkdownFrontmatterView";
 import { parseMarkdownFrontmatter } from "../views/office/markdownFrontmatter";
+import { useMediaPreviewSrc } from "./useMediaPreviewSrc";
 import {
   isPreviewScrolledToBottom,
   usePreviewPaging,
@@ -74,6 +75,8 @@ function FilePreviewContent({
   const handleZoomChange = zoomControlled
     ? onContentZoomChange
     : setInternalZoom;
+  const isMediaFile = file.type === "audio" || file.type === "video";
+  const mediaPreview = useMediaPreviewSrc(file, isMediaFile);
   const loadMoreBar =
     paging.nextOffset !== null ? (
       <PreviewLoadMoreBar
@@ -325,14 +328,27 @@ function FilePreviewContent({
         <FileHeader file={file} onClose={handleClose} hidden={hideHeader} />
         <div className="flex-1 flex items-center justify-center p-4 bg-gray-50 dark:bg-gray-900">
           <div className="w-full max-w-md">
-            <audio
-              controls
-              src={file.staticUrl}
-              className="w-full"
-              preload="metadata"
-            >
-              <p>{t("chat.audioNotSupported", "您的浏览器不支持音频播放")}</p>
-            </audio>
+            {mediaPreview.failed ? (
+              <p className="text-center text-sm text-gray-500 dark:text-gray-400">
+                {t("chat.fileLoadFailed", "文件加载失败")}
+              </p>
+            ) : mediaPreview.src ? (
+              <audio
+                controls
+                src={mediaPreview.src}
+                className="w-full"
+                preload="metadata"
+              >
+                <p>{t("chat.audioNotSupported", "您的浏览器不支持音频播放")}</p>
+              </audio>
+            ) : (
+              <p
+                role="status"
+                className="text-center text-xs text-gray-400 dark:text-gray-500"
+              >
+                {t("common.loading", "加载中...")}
+              </p>
+            )}
           </div>
         </div>
       </div>
@@ -345,14 +361,24 @@ function FilePreviewContent({
       <div className="flex flex-col h-full">
         <FileHeader file={file} onClose={handleClose} hidden={hideHeader} />
         <div className="flex-1 flex items-center justify-center bg-black">
-          <video
-            controls
-            src={file.staticUrl}
-            className="max-w-full max-h-full"
-            preload="metadata"
-          >
-            <p>{t("chat.videoNotSupported", "您的浏览器不支持视频播放")}</p>
-          </video>
+          {mediaPreview.failed ? (
+            <p className="text-sm text-gray-300">
+              {t("chat.fileLoadFailed", "文件加载失败")}
+            </p>
+          ) : mediaPreview.src ? (
+            <video
+              controls
+              src={mediaPreview.src}
+              className="max-w-full max-h-full"
+              preload="metadata"
+            >
+              <p>{t("chat.videoNotSupported", "您的浏览器不支持视频播放")}</p>
+            </video>
+          ) : (
+            <p role="status" className="text-xs text-gray-400">
+              {t("common.loading", "加载中...")}
+            </p>
+          )}
         </div>
       </div>
     );

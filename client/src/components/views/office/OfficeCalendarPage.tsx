@@ -23,6 +23,7 @@ import type { CronTask } from "../../../types/project";
 import { solarToLunar } from "../../../utils/lunarCalendar";
 import { useSessionContextSync } from "../../../hooks/useSessionContextSync";
 import { createLogger } from "../../../utils/logger";
+import { handleClientError } from "../../../utils/handleError";
 import CalendarAddDialog, {
   type CalendarAddFormData,
 } from "./CalendarAddDialog";
@@ -255,8 +256,11 @@ export default function OfficeCalendarPage() {
     try {
       const tasks = await cronService.list();
       setCronTasks(tasks);
-    } catch {
-      /* 静默失败 */
+    } catch (err) {
+      handleClientError(err, {
+        module: "views:office:CalendarPage",
+        action: "fetchCronTasks",
+      });
     } finally {
       setCronLoading(false);
     }
@@ -271,8 +275,11 @@ export default function OfficeCalendarPage() {
           t.id === task.id ? { ...t, enabled: !task.enabled } : t,
         ),
       );
-    } catch {
-      /* ignored */
+    } catch (err) {
+      handleClientError(err, {
+        module: "views:office:CalendarPage",
+        action: "cronToggleEnabled",
+      });
     }
   }
 
@@ -635,8 +642,11 @@ export default function OfficeCalendarPage() {
       await cronService.runNow(jobId);
       closeContextMenu();
       refreshMerged();
-    } catch {
-      /* ignored */
+    } catch (err) {
+      handleClientError(err, {
+        module: "views:office:CalendarPage",
+        action: "cronRunNow",
+      });
     }
   }
 
@@ -646,8 +656,11 @@ export default function OfficeCalendarPage() {
       await cronService.toggle(jobId, !enabled);
       closeContextMenu();
       refreshMerged();
-    } catch {
-      /* ignored */
+    } catch (err) {
+      handleClientError(err, {
+        module: "views:office:CalendarPage",
+        action: "cronToggle",
+      });
     }
   }
 
@@ -657,8 +670,11 @@ export default function OfficeCalendarPage() {
       await cronService.delete(jobId);
       closeContextMenu();
       refreshMerged();
-    } catch {
-      /* ignored */
+    } catch (err) {
+      handleClientError(err, {
+        module: "views:office:CalendarPage",
+        action: "cronDelete",
+      });
     }
   }
 

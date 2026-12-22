@@ -230,10 +230,23 @@ export async function scanLegacySessionsDirectoryShadow(
       continue;
     }
     if (!isDir) continue;
+    // 目录内 v1 事件日志优先于 v0 投影（与 inventory 来源判定口径一致）
+    let legacyFilePath = path.join(dir, 'messages.jsonl');
+    try {
+      const files = await fs.readdir(dir);
+      if (files.includes('events.jsonl')) {
+        legacyFilePath = path.join(dir, 'events.jsonl');
+      }
+    } catch (err) {
+      logger.warn('shadowScanner: 读取会话目录失败，按缺失旧投影处理', {
+        sessionId: entry,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
     results.push(
       await scanSessionShadow({
         sessionId: entry,
-        legacyFilePath: path.join(dir, 'messages.jsonl'),
+        legacyFilePath,
         port,
       })
     );

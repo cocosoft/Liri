@@ -8,6 +8,7 @@ import { join } from 'path';
 import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
 import { migrateLegacyMessagesToKernel } from '@modules/session/kernel/LegacyMessagesMigration';
 import { scanLegacySessionsDirectoryShadow } from '@modules/session/kernel/SessionShadowScanner';
+import { migrateLegacyEventsToKernel } from '@modules/session/kernel/LegacyEventsMigration';
 
 const roots: string[] = [];
 function newRoot(): string {
@@ -114,6 +115,73 @@ describe('旧会话目录批量影子扫描（P3）', () => {
 
     // 仅只读扫描：内核会话清单不变
     expect(await port.list()).toEqual(beforeKernel);
+  });
+
+  test('v1 events.jsonl 会话自动识别为旧源并完成影子对比', async () => {
+    const root = newRoot();
+    const legacyDir = join(root, 'legacy');
+    const port = new JsonlSessionPersistence(join(root, 'kernel'));
+    const sessionDir = join(legacyDir, 's-v1');
+    mkdirSync(sessionDir, { recursive: true });
+    const events = [
+      {
+        type: 'turn/start',
+        seq: 1,
+        time: 1700000000001,
+        sessionId: 's-v1',
+        schemaVersion: 1,
+        data: { turn: 1 },
+      },
+      {
+        type: 'user/message',
+        seq: 2,
+        time: 1700000000002,
+        sessionId: 's-v1',
+        schemaVersion: 1,
+        data: { content: 'hello', messageId: 'u1' },
+      },
+      {
+        type: 'assistant/text',
+        seq: 3,
+        time: 1700000000003,
+        sessionId: 's-v1',
+        schemaVersion: 1,
+        data: { content: 'world', messageId: 'a1' },
+      },
+      {
+        type: 'turn/end',
+        seq: 4,
+        time: 1700000000004,
+        sessionId: 's-v1',
+        schemaVersion: 1,
+        data: { turn: 1, finishReason: 'stop' },
+      },
+    ];
+    const eventsPath = join(sessionDir, 'events.jsonl');
+    writeFileSync(
+      eventsPath,
+      `${events.map((e) => JSON.stringify(e)).join('\n')}\n`,
+      'utf-8'
+    );
+    await migrateLegacyEventsToKernel({
+      legacyFilePath: eventsPath,
+      sessionId: 's-v1',
+      port,
+    });
+
+    const report = await scanLegacySessionsDirectoryShadow({
+      legacySessionsDir: legacyDir,
+      port,
+    });
+    expect(report.total).toBe(1);
+    expect(report.okCount).toBe(1);
+    expect(report.results[0]).toMatchObject({
+      sessionId: 's-v1',
+      status: 'compared',
+      ok: true,
+    });
+    expect(report.results[0].legacyPath.endsWith('events.jsonl')).toBe(true);
+    expect(report.results[0].legacyMessages).toBe(2);
   });
 
   test('不存在的旧目录返回空汇总', async () => {

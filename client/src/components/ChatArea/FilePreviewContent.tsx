@@ -13,6 +13,7 @@ import HtmlPreview from "./HtmlPreview";
 import { detectDelimitedDelimiter } from "../../utils/csvPreview";
 import DelimitedTable from "./DelimitedTable";
 import PreviewLoadMoreBar from "./PreviewLoadMoreBar";
+import PreviewZoomOverlay from "./PreviewZoomOverlay";
 import {
   isPreviewScrolledToBottom,
   usePreviewPaging,
@@ -60,6 +61,16 @@ function FilePreviewContent({
   useEffect(() => {
     setDelimitedAsText(false);
   }, [file.path]);
+  /** PDF/图片缩放：办公模块由工具栏受控传入，聊天文件面板使用本地状态 + 浮层 */
+  const [internalZoom, setInternalZoom] = useState(100);
+  useEffect(() => {
+    setInternalZoom(100);
+  }, [file.path]);
+  const zoomControlled = contentZoom !== undefined;
+  const effectiveZoom = zoomControlled ? contentZoom : internalZoom;
+  const handleZoomChange = zoomControlled
+    ? onContentZoomChange
+    : setInternalZoom;
   const loadMoreBar =
     paging.nextOffset !== null ? (
       <PreviewLoadMoreBar
@@ -101,11 +112,19 @@ function FilePreviewContent({
     return (
       <div className="flex flex-col h-full">
         <FileHeader file={file} onClose={handleClose} hidden={hideHeader} />
-        <PdfPreview
-          file={file}
-          contentZoom={contentZoom}
-          onZoomChange={onContentZoomChange}
-        />
+        <div className="relative flex flex-1 min-h-0 flex-col">
+          <PdfPreview
+            file={file}
+            contentZoom={effectiveZoom}
+            onZoomChange={handleZoomChange}
+          />
+          {!zoomControlled && (
+            <PreviewZoomOverlay
+              zoom={effectiveZoom}
+              onZoomChange={setInternalZoom}
+            />
+          )}
+        </div>
       </div>
     );
   }
@@ -150,11 +169,19 @@ function FilePreviewContent({
     return (
       <div className="flex flex-col h-full">
         <FileHeader file={file} onClose={handleClose} hidden={hideHeader} />
-        <ImagePreview
-          file={file}
-          contentZoom={contentZoom}
-          onZoomChange={onContentZoomChange}
-        />
+        <div className="relative flex flex-1 min-h-0 flex-col">
+          <ImagePreview
+            file={file}
+            contentZoom={effectiveZoom}
+            onZoomChange={handleZoomChange}
+          />
+          {!zoomControlled && (
+            <PreviewZoomOverlay
+              zoom={effectiveZoom}
+              onZoomChange={setInternalZoom}
+            />
+          )}
+        </div>
       </div>
     );
   }

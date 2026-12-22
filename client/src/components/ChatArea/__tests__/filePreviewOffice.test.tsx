@@ -59,6 +59,61 @@ describe("FilePreviewContent — Office / PDF 直渲接入", () => {
     expect(screen.getByTestId("pdf-preview")).toHaveTextContent("demo.pdf");
   });
 
+  it("聊天面板 PDF 无外层工具栏时提供缩放浮层，受控时不显示浮层", () => {
+    const { unmount } = render(
+      <FilePreviewContent
+        file={makeFile({ type: "pdf", name: "demo.pdf" })}
+        onClose={() => {}}
+      />,
+    );
+    const resetBtn = screen.getByTestId("preview-zoom-reset");
+    expect(resetBtn).toHaveTextContent("100%");
+    fireEvent.click(screen.getByTestId("preview-zoom-in"));
+    expect(resetBtn).toHaveTextContent("110%");
+    fireEvent.click(screen.getByTestId("preview-zoom-out"));
+    fireEvent.click(screen.getByTestId("preview-zoom-out"));
+    expect(resetBtn).toHaveTextContent("90%");
+    fireEvent.click(resetBtn);
+    expect(resetBtn).toHaveTextContent("100%");
+    unmount();
+
+    render(
+      <FilePreviewContent
+        file={makeFile({ type: "pdf", name: "demo.pdf" })}
+        contentZoom={150}
+        onContentZoomChange={() => {}}
+        onClose={() => {}}
+      />,
+    );
+    expect(screen.queryByTestId("preview-zoom-overlay")).toBeNull();
+  });
+
+  it("聊天面板图片默认显示缩放浮层并作用于图片展示尺寸", () => {
+    render(
+      <FilePreviewContent
+        file={makeFile({
+          type: "image",
+          name: "pic.png",
+          path: "E:\\output\\pic.png",
+          content: "data:image/png;base64,AAAA",
+        })}
+        onClose={() => {}}
+      />,
+    );
+    const img = screen.getByAltText("pic.png") as HTMLImageElement;
+    Object.defineProperty(img, "naturalWidth", { value: 400, configurable: true });
+    Object.defineProperty(img, "naturalHeight", { value: 200, configurable: true });
+    fireEvent.load(img);
+    expect(img.style.width).toBe("400px");
+
+    fireEvent.click(screen.getByTestId("preview-zoom-in"));
+    expect(img.style.width).toBe("440px");
+    expect(img.style.height).toBe("220px");
+
+    fireEvent.click(screen.getByTestId("preview-zoom-reset"));
+    expect(img.style.width).toBe("400px");
+  });
+
   it("CSV 默认表格视图，可切换到文本视图再切回", () => {
     render(
       <FilePreviewContent

@@ -92,7 +92,7 @@
 | `doc_generate` | core | `app/tests/tools/docGeneratePptxGuard.test.ts`（测试文件名） | write · pass |
 | `file_convert` | core | `app/tests/tools/FileConvertTool.test.ts`（测试文件名） | read · pass |
 | `file_edit` | core | `app/tests/tools/fileEditNoMatch.test.ts`（测试文件名） | write · pass |
-| `file_read` | core | `app/tests/http/fileReadChunk.test.ts`（测试文件名） | read · pass |
+| `file_read` | core | `app/tests/tools/FileReadTool.test.ts`（测试文件名） | read · pass |
 | `file_write` | core | `app/tests/tools/fileWriteReadBeforeWrite.test.ts`（测试文件名） | write · pass |
 | `glob` | core | `app/tests/tools/GlobTool/GlobTool-braces.test.ts`（测试文件名） | read · pass |
 | `grep` | core | `app/tests/commands/grepArgsParity.test.ts`（测试文件名） | read · pass |

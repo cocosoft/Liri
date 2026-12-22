@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { computePdfPageWidth, pickCurrentPdfPage } from "../PdfPreview";
+import {
+  classifyPdfLoadError,
+  computePdfPageWidth,
+  pickCurrentPdfPage,
+} from "../PdfPreview";
 
 describe("computePdfPageWidth（PDF Fit width + 缩放基准）", () => {
   it("100% 时按容器宽度减去左右内边距作为页面宽度", () => {
@@ -46,5 +50,20 @@ describe("pickCurrentPdfPage（滚动位置 → 当前页）", () => {
     expect(pickCurrentPdfPage(pages, -100)).toBe(1);
     expect(pickCurrentPdfPage(pages, 9999)).toBe(3);
     expect(pickCurrentPdfPage([], 500)).toBe(1);
+  });
+});
+
+describe("classifyPdfLoadError（加载失败归类）", () => {
+  it("识别加密与非法格式异常，其余归为 other", () => {
+    const passwordErr = new Error("no password");
+    passwordErr.name = "PasswordException";
+    const invalidErr = new Error("invalid pdf");
+    invalidErr.name = "InvalidPDFException";
+
+    expect(classifyPdfLoadError(passwordErr)).toBe("password");
+    expect(classifyPdfLoadError(invalidErr)).toBe("invalid");
+    expect(classifyPdfLoadError(new Error("boom"))).toBe("other");
+    expect(classifyPdfLoadError("plain string")).toBe("other");
+    expect(classifyPdfLoadError(null)).toBe("other");
   });
 });

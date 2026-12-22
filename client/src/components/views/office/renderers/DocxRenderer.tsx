@@ -25,7 +25,7 @@ import {
   applySearchHighlights,
   findMatchOffsets,
 } from "../../../ChatArea/pdfSearch";
-import { usePreviewFindShortcut } from "../usePreviewFindShortcut";
+import { usePreviewFindShortcut } from "../../../../hooks/usePreviewFindShortcut";
 
 interface DocxRendererProps {
   file: FileInfo;

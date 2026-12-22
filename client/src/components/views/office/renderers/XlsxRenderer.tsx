@@ -32,7 +32,7 @@ import {
   loadOfficeFileBytes,
   type OfficeRendererSource,
 } from "./officeRendererSource";
-import { usePreviewFindShortcut } from "../usePreviewFindShortcut";
+import { usePreviewFindShortcut } from "../../../../hooks/usePreviewFindShortcut";
 
 interface XlsxRendererProps {
   file: FileInfo;

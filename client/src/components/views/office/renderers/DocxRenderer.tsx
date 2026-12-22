@@ -19,6 +19,10 @@ import {
   pickActiveDocxHeading,
   type DocxHeading,
 } from "../docxOutline";
+import {
+  applySearchHighlights,
+  findMatchOffsets,
+} from "../../../ChatArea/pdfSearch";
 
 interface DocxRendererProps {
   file: FileInfo;
@@ -42,14 +46,23 @@ export function DocxRenderer({ file }: DocxRendererProps) {
   const [html, setHtml] = useState<string | null>(null);
   const [headings, setHeadings] = useState<DocxHeading[]>([]);
   const [activeHeadingId, setActiveHeadingId] = useState<string | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [activeOccurrence, setActiveOccurrence] = useState(-1);
+  const [matchCount, setMatchCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let cancelled = false;
     setHtml(null);
     setHeadings([]);
     setActiveHeadingId(null);
+    setSearchOpen(false);
+    setSearchQuery("");
+    setActiveOccurrence(-1);
+    setMatchCount(0);
     setLoading(true);
     setPreviewState("loading");
 
@@ -147,6 +160,32 @@ export function DocxRenderer({ file }: DocxRendererProps) {
     };
   }, [html, headings]);
 
+  /** 搜索：计算全文命中数量并重置当前命中项 */
+  useEffect(() => {
+    const body = bodyRef.current;
+    const query = searchQuery.trim();
+    if (!body || !query) {
+      setMatchCount(0);
+      setActiveOccurrence(-1);
+      return;
+    }
+    const count = findMatchOffsets(body.textContent ?? "", query).length;
+    setMatchCount(count);
+    setActiveOccurrence(count > 0 ? 0 : -1);
+  }, [html, searchQuery]);
+
+  /** 搜索：应用高亮并把当前命中滚动到视口居中 */
+  useEffect(() => {
+    const body = bodyRef.current;
+    if (!body) return;
+    applySearchHighlights(body, searchQuery, activeOccurrence);
+    if (searchQuery.trim() && activeOccurrence >= 0) {
+      body
+        .querySelector<HTMLElement>("mark.pdf-search-mark-active")
+        ?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+    }
+  }, [html, searchQuery, activeOccurrence]);
+
   if (loading) {
     return (
       <div
@@ -172,8 +211,26 @@ export function DocxRenderer({ file }: DocxRendererProps) {
     node?.scrollIntoView({ block: "start", behavior: "smooth" });
   };
 
+  const stepSearchMatch = (delta: number) => {
+    if (matchCount === 0) return;
+    setActiveOccurrence((prev) => {
+      const base = prev < 0 ? (delta > 0 ? -1 : 0) : prev;
+      return (((base + delta) % matchCount) + matchCount) % matchCount;
+    });
+  };
+
+  const closeSearch = () => {
+    setSearchOpen(false);
+    setSearchQuery("");
+    setActiveOccurrence(-1);
+    setMatchCount(0);
+  };
+
+  const searchNavButtonClass =
+    "flex h-6 w-6 items-center justify-center rounded border border-gray-300 text-gray-600 hover:bg-gray-100 disabled:opacity-40";
+
   return (
-    <div className="flex h-full min-h-0">
+    <div className="relative flex h-full min-h-0">
       {headings.length >= 2 && (
         <aside
           data-testid="docx-outline"
@@ -218,11 +275,125 @@ export function DocxRenderer({ file }: DocxRendererProps) {
             data-testid="docx-paper"
           >
             <div
+              ref={bodyRef}
               className="office-docx-body"
               dangerouslySetInnerHTML={{ __html: html }}
             />
           </article>
         </div>
+      </div>
+      <div className="pointer-events-none absolute right-3 top-2 z-20 flex justify-end">
+        {searchOpen ? (
+          <div className="pointer-events-auto flex items-center gap-1 rounded border border-gray-200 bg-white px-2 py-1 text-xs shadow-sm dark:border-neutral-700 dark:bg-neutral-900">
+            <input
+              autoFocus
+              type="search"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  stepSearchMatch(event.shiftKey ? -1 : 1);
+                } else if (event.key === "Escape") {
+                  closeSearch();
+                }
+              }}
+              placeholder={t("office.docxSearchPlaceholder", "在文档中搜索")}
+              aria-label={t("office.docxSearchPlaceholder", "在文档中搜索")}
+              data-testid="docx-search-input"
+              className="h-6 w-36 rounded border border-gray-300 px-2 text-xs text-gray-700 outline-none focus:border-blue-500 dark:border-neutral-600 dark:bg-neutral-800 dark:text-gray-200"
+            />
+            <span
+              data-testid="docx-search-count"
+              className="min-w-[44px] text-center text-[11px] text-gray-500 dark:text-gray-400"
+            >
+              {searchQuery.trim()
+                ? matchCount > 0
+                  ? t("office.docxSearchPosition", "{{current}} / {{total}}", {
+                      current: activeOccurrence + 1,
+                      total: matchCount,
+                    })
+                  : t("office.docxSearchNoResult", "无结果")
+                : ""}
+            </span>
+            <button
+              type="button"
+              onClick={() => stepSearchMatch(-1)}
+              disabled={matchCount === 0}
+              aria-label={t("office.docxSearchPrev", "上一个匹配")}
+              className={searchNavButtonClass}
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                className="h-3.5 w-3.5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" d="M5 15l7-7 7 7" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              onClick={() => stepSearchMatch(1)}
+              disabled={matchCount === 0}
+              aria-label={t("office.docxSearchNext", "下一个匹配")}
+              className={searchNavButtonClass}
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                className="h-3.5 w-3.5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              onClick={closeSearch}
+              aria-label={t("common.close", "关闭")}
+              className={searchNavButtonClass}
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                className="h-3.5 w-3.5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            data-testid="docx-search-toggle"
+            onClick={() => setSearchOpen(true)}
+            title={t("office.docxSearch", "搜索")}
+            aria-label={t("office.docxSearch", "搜索")}
+            className="pointer-events-auto flex h-7 w-7 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-500 shadow-sm hover:bg-gray-100 dark:border-neutral-700 dark:bg-neutral-900 dark:text-gray-300 dark:hover:bg-neutral-800"
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              className="h-3.5 w-3.5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M21 21l-4.35-4.35M11 18a7 7 0 100-14 7 7 0 000 14z"
+              />
+            </svg>
+          </button>
+        )}
       </div>
     </div>
   );

@@ -546,6 +546,16 @@ pre code.hljs {
 .pdf-text-layer mark.pdf-search-mark-active {
   background-color: rgba(251, 146, 60, 0.75);
 }
+/* 其他预览容器（Word 等）复用搜索 mark 高亮 */
+mark.pdf-search-mark {
+  background-color: rgba(253, 224, 71, 0.55);
+  color: inherit;
+  padding: 0;
+  border-radius: 2px;
+}
+mark.pdf-search-mark-active {
+  background-color: rgba(251, 146, 60, 0.75);
+}
 
 /* Office 预览滚动容器（xlsx 宽表格 / docx 长文档）：
    显式声明滚动条样式，避免系统 overlay/自动隐藏滚动条在静止时不可见，

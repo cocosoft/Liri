@@ -1490,7 +1490,7 @@
       },
       "readOnly": false,
       "destructive": null,
-      "concurrencySafe": true,
+      "concurrencySafe": false,
       "maxResultSizeChars": 10000,
       "approvalFingerprint": false,
       "checkPermissions": false,

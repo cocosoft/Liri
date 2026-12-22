@@ -222,7 +222,7 @@ export default function OfficePreview({ file }: OfficePreviewProps) {
   // 成功渲染
   return (
     <div
-      className="flex-1 overflow-auto p-4 office-preview-content dark:invert dark:hue-rotate-180"
+      className="flex-1 overflow-auto p-4 office-preview-content office-preview-scroll dark:invert dark:hue-rotate-180"
       dangerouslySetInnerHTML={{ __html: html ?? "" }}
     />
   );

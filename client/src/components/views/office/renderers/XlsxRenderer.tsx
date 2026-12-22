@@ -110,7 +110,7 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
   }
 
   return (
-    <div ref={containerRef} className="h-full overflow-auto">
+    <div ref={containerRef} className="h-full overflow-auto office-preview-scroll">
       <div
         className={`p-4 ${isDark ? "bg-gray-900" : "bg-white"} [&_h3]:mt-4 [&_h3]:mb-2 [&_h3]:text-sm [&_h3]:font-semibold [&_h3]:text-gray-700 [&_table]:border-collapse [&_table]:text-sm [&_td]:border [&_td]:border-gray-300 [&_td]:px-2 [&_td]:py-1 [&_td]:whitespace-nowrap [&_td]:text-gray-800 [&_th]:border [&_th]:border-gray-300 [&_th]:px-2 [&_th]:py-1 [&_th]:whitespace-nowrap [&_th]:text-gray-800`}
         style={isDark ? { filter: "invert(0.9) hue-rotate(180deg)" } : {}}

@@ -36,6 +36,12 @@ describe('classifyToolFailure', () => {
     expect(classifyToolFailure({ failureKind: 'unknown_kind' })).toBe(
       'tool_error'
     );
+    expect(classifyToolFailure({ failureKind: 'workspace_escape' })).toBe(
+      'permission_denied'
+    );
+    expect(classifyToolFailure({ failureKind: 'sandbox_write_denied' })).toBe(
+      'sandbox_denied'
+    );
   });
 
   test('无 failureKind 但带错误文本 ⇒ tool_error；无错误 ⇒ tool_error（保守）', () => {

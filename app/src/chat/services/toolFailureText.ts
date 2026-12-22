@@ -71,9 +71,11 @@ export function classifyToolFailure(
     case 'aborted':
       return 'aborted';
     case 'permission_denied':
+    case 'workspace_escape':
     case 'workspace_escape_pending_approval':
       return 'permission_denied';
     case 'safety_blocked':
+    case 'sandbox_write_denied':
       return 'sandbox_denied';
     case 'env_unavailable':
       return 'env_unavailable';
@@ -93,7 +95,7 @@ export function buildRecoveryAction(
       return {
         failureClass,
         nextStep: 'change_tool',
-        message: `${tool} 的目标不存在：请核对路径/文件名后改用正确目标重试，或改用其他可定位目标的工具。`,
+        message: `${tool} 的目标不存在：请检查路径/参数是否正确后重试，或改用其他可定位目标的工具。`,
       };
     case 'aborted':
       return {
@@ -123,7 +125,7 @@ export function buildRecoveryAction(
       return {
         failureClass,
         nextStep: 'retry',
-        message: `${tool} 执行失败：请依据错误信息检查参数与前置条件后重试；连续失败时改用其他工具或方式。`,
+        message: `${tool} 执行失败：请基于此错误调整后续方案，检查参数与前置条件后重试；连续失败时改用其他工具或方式。`,
       };
   }
 }

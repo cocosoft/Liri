@@ -62,6 +62,8 @@ export function tryReserveTurnEnd(sessionId: string, turn: number): boolean {
  */
 export interface TurnEndAppendOptions {
   turnEndReservationHeld?: boolean;
+  /** P1-3：本次事件的执行作用域；旧代次提交由事件追加边界拒绝 */
+  executionScope?: import('./manager/sessionExecutionScope').SessionExecutionScope;
 }
 
 /** 占位后写入失败 ⇒ 归还，允许后续写者补写终态。 */

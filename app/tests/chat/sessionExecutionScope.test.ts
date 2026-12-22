@@ -25,6 +25,7 @@ import {
   advanceSessionEpoch,
   assertScopeCurrent,
   createExecutionScope,
+  createScopedStreamAppender,
   getStaleExecutionCommitCount,
   isScopeCurrent,
   runInSessionScope,
@@ -159,5 +160,40 @@ describe('sessionExecutionScope', () => {
     );
     expect(fresh.ok).toBe(true);
     expect((await store.getOrCreateEventLog(sessionId).read()).length).toBe(2);
+  });
+
+  test('作用域绑定 appender 自动携带 executionScope：推进 epoch 后旧流写入被拒绝', async () => {
+    const sessionId = nextSessionId();
+    mkdirSync(
+      join(resolveDataDir(), 'sessions', resolveWorktreeHash(), sessionId),
+      { recursive: true }
+    );
+    const store = new ChatEventLogStore({
+      getCurrentSessionId: () => null,
+      isCodeContext: () => false,
+      getToolCallSeqMap: () => new Map(),
+      getToolCallSeqMapRebuilt: () => new Set(),
+      getToolResultCallIds: () => new Set(),
+      getToolCallNameMap: () => new Map(),
+    });
+    const scopedAppend = createScopedStreamAppender((sid, event, options) =>
+      store.appendStreamEvent(sid, event, options)
+    );
+    advanceSessionEpoch(sessionId);
+    const start = await scopedAppend(
+      sessionId,
+      ev('turn/start', { turn: 1 }, sessionId)
+    );
+    expect(start.ok).toBe(true);
+
+    // 其他执行（切换/续跑）推进 epoch ⇒ 本执行后续提交自动拒绝
+    advanceSessionEpoch(sessionId);
+    const stale = await scopedAppend(
+      sessionId,
+      ev('turn/end', { turn: 1, finishReason: 'stop' }, sessionId)
+    );
+    expect(stale.ok).toBe(false);
+    expect(stale.reason).toBe('STALE_EXECUTION_COMMIT');
+    expect((await store.getOrCreateEventLog(sessionId).read()).length).toBe(1);
   });
 });

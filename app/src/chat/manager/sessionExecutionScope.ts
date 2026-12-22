@@ -10,12 +10,57 @@
  */
 
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
+import type { LiriEvent } from '@modules/session/types/events';
 
 export interface SessionExecutionScope {
   sessionId: string;
   epoch: number;
   turnId: number | string;
   createdAt: number;
+}
+
+export interface ScopedStreamAppendResult {
+  ok: boolean;
+  reason?: string;
+  tailSeq: number;
+}
+
+export interface ScopedStreamAppendOptions {
+  executionScope?: SessionExecutionScope;
+  [key: string]: unknown;
+}
+
+export type ScopedStreamAppend = (
+  sessionId: string,
+  event: LiriEvent,
+  options?: ScopedStreamAppendOptions
+) => Promise<ScopedStreamAppendResult>;
+
+/**
+ * 为一个流式/续跑执行绑定作用域：自动给每次 append 携带 executionScope，
+ * 并在该执行自己写 turn/start（已 advanceSessionEpoch）时刷新到新代次。
+ * 旧执行在外部推进 epoch 后的提交由事件追加边界统一拒绝。
+ */
+export function createScopedStreamAppender(
+  append: ScopedStreamAppend,
+  initialSessionId?: string
+): ScopedStreamAppend {
+  let boundSessionId = initialSessionId ?? '';
+  let scope: SessionExecutionScope | null = null;
+  return (sessionId, event, options) => {
+    if (!scope || boundSessionId !== sessionId) {
+      boundSessionId = sessionId;
+      scope = createExecutionScope(sessionId, scopeTurnId(event));
+    } else if (event.type === 'turn/start') {
+      scope = createExecutionScope(sessionId, scopeTurnId(event));
+    }
+    return append(sessionId, event, { ...options, executionScope: scope });
+  };
+}
+
+function scopeTurnId(event: LiriEvent): number | string {
+  const data = event.data as { turn?: unknown } | undefined;
+  return typeof data?.turn === 'number' ? data.turn : 'stream';
 }
 
 export class StaleExecutionScopeError extends AppError {

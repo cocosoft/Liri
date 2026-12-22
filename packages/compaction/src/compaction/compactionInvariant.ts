@@ -43,6 +43,13 @@ export interface CompactionCommitInput {
   taskState?: ContinuationSummary;
 }
 
+export interface CompactionCommitPolicy {
+  /** Tier2 无摘要折叠是合法路径；默认严格拒绝空摘要 */
+  allowEmptySummary?: boolean;
+  /** 任务续接投影尚未全量接线时，允许调用方显式暂缓该项校验 */
+  requireTaskState?: boolean;
+}
+
 export type CompactionCommitDecision =
   | { ok: true; savingRatio: number }
   | { ok: false; reason: CompactionRejectReason };
@@ -74,9 +81,25 @@ function hasMeaningfulTaskState(taskState: ContinuationSummary): boolean {
   );
 }
 
+const COMPACTION_SUMMARY_WRAPPER_MARKER = '[Previous conversation summary]';
+
+/**
+ * 允许最外层恰好一个正常包装头（CompactionOrchestrator 文本回退产物），
+ * 但严禁摘录正文里再次嵌套历史摘要标记。
+ */
+function hasNestedSummaryMarker(summary: string): boolean {
+  const marker = COMPACTION_SUMMARY_WRAPPER_MARKER.toLowerCase();
+  let rest = summary.trim();
+  if (rest.toLowerCase().startsWith(marker)) {
+    rest = rest.slice(COMPACTION_SUMMARY_WRAPPER_MARKER.length).trimStart();
+  }
+  return rest.toLowerCase().includes(marker);
+}
+
 /** 校验一次压缩提交是否满足不变量（单调下降/同口径/摘要健康/任务续接） */
 export function validateCompactionCommit(
-  input: CompactionCommitInput
+  input: CompactionCommitInput,
+  policy: CompactionCommitPolicy = {}
 ): CompactionCommitDecision {
   if (input.beforeBasis !== input.afterBasis) {
     return { ok: false, reason: 'basis_mismatch' };
@@ -90,13 +113,19 @@ export function validateCompactionCommit(
     return { ok: false, reason: 'no_reduction' };
   }
   const summary = (input.summary ?? '').trim();
-  if (input.summaryEmpty === true || summary.length === 0) {
+  if (
+    policy.allowEmptySummary !== true &&
+    (input.summaryEmpty === true || summary.length === 0)
+  ) {
     return { ok: false, reason: 'empty_summary' };
   }
-  if (summary.includes('[Previous conversation summary]')) {
+  if (summary.length > 0 && hasNestedSummaryMarker(summary)) {
     return { ok: false, reason: 'nested_summary' };
   }
-  if (!input.taskState || !hasMeaningfulTaskState(input.taskState)) {
+  if (
+    policy.requireTaskState !== false &&
+    (!input.taskState || !hasMeaningfulTaskState(input.taskState))
+  ) {
     return { ok: false, reason: 'missing_task_state' };
   }
   return {

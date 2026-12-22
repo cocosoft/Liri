@@ -82,7 +82,8 @@ describe('validateCompactionCommit', () => {
         afterTokens: 50,
         beforeBasis: 'model',
         afterBasis: 'model',
-        summary: '[Previous conversation summary]\nold',
+        summary:
+          '[Previous conversation summary]\nold\n[Previous conversation summary]\nolder',
         taskState: TASK_STATE,
       })
     ).toEqual({ ok: false, reason: 'nested_summary' });

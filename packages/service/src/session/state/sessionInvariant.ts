@@ -93,8 +93,26 @@ function numberOr(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
+/** 只有正数 callSeq 才能作为工具结果去重键；-1/0 是占位哨兵，必须回退到 toolCallId */
+function positiveCallSeqOr(value: unknown): number | null {
+  const parsed = numberOr(value);
+  return parsed !== null && parsed > 0 ? parsed : null;
+}
+
 function stringOr(value: unknown): string | null {
   return typeof value === 'string' && value.length > 0 ? value : null;
+}
+
+const SESSION_SUMMARY_WRAPPER_MARKER = '[Previous conversation summary]';
+
+/** 最外层包装头允许；正文再次出现历史摘要标记才算嵌套 */
+function hasNestedSummaryMarker(summary: string): boolean {
+  const marker = SESSION_SUMMARY_WRAPPER_MARKER.toLowerCase();
+  let rest = summary.trim();
+  if (rest.toLowerCase().startsWith(marker)) {
+    rest = rest.slice(SESSION_SUMMARY_WRAPPER_MARKER.length).trimStart();
+  }
+  return rest.toLowerCase().includes(marker);
 }
 
 function recordOf(value: unknown): Record<string, unknown> {
@@ -264,7 +282,7 @@ export function validateSessionEvent(
 
   if (event.type === 'tool/result') {
     const toolCallId = stringOr(data.toolCallId);
-    const callSeq = numberOr(data.callSeq);
+    const callSeq = positiveCallSeqOr(data.callSeq);
     const key = resultKeyFor(callSeq, toolCallId, event.seq);
     if (state.toolResults.has(key)) {
       return violation('DUPLICATE_TOOL_RESULT', state, event, {
@@ -323,7 +341,7 @@ export function validateSessionEvent(
         hasSummaryField: typeof data.summary === 'string',
       });
     }
-    if (summary.includes('[Previous conversation summary]')) {
+    if (hasNestedSummaryMarker(summary)) {
       return violation('COMPACTION_NESTED_SUMMARY', state, event, {
         summaryLength: summary.length,
       });
@@ -398,7 +416,7 @@ export function reduceSessionReplayState(
 
   if (event.type === 'tool/result') {
     const toolCallId = stringOr(data.toolCallId);
-    const callSeq = numberOr(data.callSeq);
+    const callSeq = positiveCallSeqOr(data.callSeq);
     toolResults.add(resultKeyFor(callSeq, toolCallId, event.seq));
     return next;
   }

@@ -113,6 +113,32 @@ describe('ChatEventLogStore.appendStreamEvent：事件不变量护栏', () => {
     expect(readCalls).toBe(0);
   });
 
+  test('Tier2 显式 summaryEmpty 的压缩事件允许落盘', async () => {
+    const { store, sessionId } = makeStore();
+    const start = await append(
+      store,
+      sessionId,
+      ev('turn/start', { turn: 1 }, sessionId)
+    );
+    expect(start.ok).toBe(true);
+    const compaction = await append(
+      store,
+      sessionId,
+      ev(
+        'context/compaction',
+        {
+          phase: 'done',
+          beforeTokens: 1000,
+          afterTokens: 600,
+          summary: '',
+          summaryEmpty: true,
+        },
+        sessionId
+      )
+    );
+    expect(compaction.ok).toBe(true);
+  });
+
   test('合法普通流式事件（turn/tool/result/end）全部落盘', async () => {
     const { store, sessionId } = makeStore();
     const start = await append(

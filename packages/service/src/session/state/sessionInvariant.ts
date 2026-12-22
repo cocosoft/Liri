@@ -335,7 +335,8 @@ export function validateSessionEvent(
       });
     }
     const summary = typeof data.summary === 'string' ? data.summary.trim() : '';
-    if (data.summaryEmpty === true || summary.length === 0) {
+    // Tier2 折叠允许显式 summaryEmpty:true 哨兵；缺失摘要且未声明空摘要才判违规
+    if (summary.length === 0 && data.summaryEmpty !== true) {
       return violation('COMPACTION_EMPTY_SUMMARY', state, event, {
         summaryEmpty: data.summaryEmpty === true,
         hasSummaryField: typeof data.summary === 'string',

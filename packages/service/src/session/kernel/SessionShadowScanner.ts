@@ -1,0 +1,173 @@
+/**
+ * 阶段 P3（2026-12-22）：只读影子扫描器。
+ *
+ * 读取旧 messages.jsonl 投影与新内核事件日志，调用 `compareLegacyMessagesWithKernelEvents`
+ * 产出可定位 mismatch 报告；全程只读（不修复、不写入、不改盘）。
+ */
+import fs from 'fs/promises';
+import { getLogger } from '@openliri/infra/monitoring';
+import type { LiriEvent } from '../types/events';
+import type { UnifiedMessage } from '../types/UnifiedMessage';
+import type {
+  SessionPersistencePort,
+} from '../contracts/sessionPersistenceContract';
+import { SessionNotFoundError } from '../contracts/sessionPersistenceContract';
+import { parseLegacyMessagesJsonl } from './LegacyMessagesMigration';
+import {
+  compareLegacyMessagesWithKernelEvents,
+  type ShadowComparisonReport,
+} from './SessionShadowCompare';
+
+const logger = getLogger('session:kernel:shadowScanner');
+
+export type ShadowScanStatus =
+  | 'compared'
+  | 'missing-legacy'
+  | 'missing-kernel'
+  | 'empty-legacy';
+
+export interface ShadowScanResult {
+  sessionId: string;
+  status: ShadowScanStatus;
+  legacyPath: string;
+  legacyMessages: number;
+  kernelEvents: number;
+  badLines: number;
+  /** status === 'compared' 时存在 */
+  report?: ShadowComparisonReport;
+  /** status === 'compared' 且 report.ok=false 时为 false */
+  ok: boolean;
+}
+
+export interface ShadowScanOptions {
+  sessionId: string;
+  /** 旧 messages.jsonl 路径 */
+  legacyFilePath: string;
+  port: SessionPersistencePort;
+}
+
+export async function scanSessionShadow(
+  options: ShadowScanOptions
+): Promise<ShadowScanResult> {
+  const { sessionId, legacyFilePath, port } = options;
+
+  let raw: string;
+  try {
+    raw = await fs.readFile(legacyFilePath, 'utf-8');
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+      logger.warn('shadowScanner: 旧投影文件不存在，跳过对比', {
+        sessionId,
+        legacyFilePath,
+      });
+      return {
+        sessionId,
+        status: 'missing-legacy',
+        legacyPath: legacyFilePath,
+        legacyMessages: 0,
+        kernelEvents: 0,
+        badLines: 0,
+        ok: false,
+      };
+    }
+    throw err;
+  }
+
+  const parsed = parseLegacyMessagesJsonl(raw);
+  if (parsed.messages.length === 0) {
+    return {
+      sessionId,
+      status: 'empty-legacy',
+      legacyPath: legacyFilePath,
+      legacyMessages: 0,
+      kernelEvents: 0,
+      badLines: parsed.badLines,
+      ok: parsed.badLines === 0,
+    };
+  }
+
+  let events: LiriEvent[];
+  try {
+    const reader = await port.openReadOnly(sessionId);
+    events = [];
+    try {
+      for await (const event of reader.readAll()) {
+        events.push(event);
+      }
+    } finally {
+      await reader.close();
+    }
+  } catch (err) {
+    if (err instanceof SessionNotFoundError) {
+      logger.warn('shadowScanner: 新内核会话不存在，无法对比', { sessionId });
+      return {
+        sessionId,
+        status: 'missing-kernel',
+        legacyPath: legacyFilePath,
+        legacyMessages: parsed.messages.length,
+        kernelEvents: 0,
+        badLines: parsed.badLines,
+        ok: false,
+      };
+    }
+    throw err;
+  }
+
+  const report = compareLegacyMessagesWithKernelEvents(
+    parsed.messages as unknown as UnifiedMessage[],
+    events
+  );
+  return {
+    sessionId,
+    status: 'compared',
+    legacyPath: legacyFilePath,
+    legacyMessages: parsed.messages.length,
+    kernelEvents: events.length,
+    badLines: parsed.badLines,
+    report,
+    ok: report.ok,
+  };
+}
+
+export interface ShadowScanBatchOptions {
+  port: SessionPersistencePort;
+  /** 会话列表与各自旧投影路径 */
+  targets: Array<{ sessionId: string; legacyFilePath: string }>;
+}
+
+export interface ShadowScanBatchResult {
+  total: number;
+  okCount: number;
+  mismatchCount: number;
+  missingCount: number;
+  results: ShadowScanResult[];
+}
+
+export async function scanSessionsShadowBatch(
+  options: ShadowScanBatchOptions
+): Promise<ShadowScanBatchResult> {
+  const results: ShadowScanResult[] = [];
+  for (const target of options.targets) {
+    results.push(
+      await scanSessionShadow({
+        sessionId: target.sessionId,
+        legacyFilePath: target.legacyFilePath,
+        port: options.port,
+      })
+    );
+  }
+  const okCount = results.filter((r) => r.status === 'compared' && r.ok).length;
+  const mismatchCount = results.filter(
+    (r) => r.status === 'compared' && !r.ok
+  ).length;
+  const missingCount = results.filter(
+    (r) => r.status === 'missing-legacy' || r.status === 'missing-kernel'
+  ).length;
+  return {
+    total: results.length,
+    okCount,
+    mismatchCount,
+    missingCount,
+    results,
+  };
+}

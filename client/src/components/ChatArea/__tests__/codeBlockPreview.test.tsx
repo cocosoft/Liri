@@ -43,6 +43,27 @@ describe("CodeBlock 预览模式（行号/自动换行/常显操作）", () => {
     expect(container.querySelectorAll("mark.pdf-search-mark")).toHaveLength(0);
   });
 
+  it("分页截断时搜索显示「仅搜索已加载内容」提示", async () => {
+    render(
+      <CodeBlock
+        code={"alpha beta alpha"}
+        language="text"
+        showLineNumbers
+        searchable
+        searchPartial
+      />,
+    );
+    fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+    const input = await screen.findByTestId("code-search-input");
+    await waitFor(() => expect(input).toHaveFocus());
+
+    expect(screen.queryByTestId("code-search-partial")).toBeNull();
+    fireEvent.change(input, { target: { value: "alpha" } });
+    expect(screen.getByTestId("code-search-partial")).toHaveTextContent(
+      "仅搜索已加载内容",
+    );
+  });
+
   it("代码搜索支持区分大小写、全词与正则选项", async () => {
     const { container } = render(
       <CodeBlock

@@ -437,6 +437,7 @@ export const zhWorkspaceOffice = {
   codeSearchWholeWord: "全词匹配",
   codeSearchRegex: "正则表达式",
   codeSearchInvalidRegex: "正则表达式无效",
+  codeSearchPartialHint: "仅搜索已加载内容",
   docxSearch: "搜索",
   docxSearchPlaceholder: "在文档中搜索",
   docxSearchNoResult: "无结果",

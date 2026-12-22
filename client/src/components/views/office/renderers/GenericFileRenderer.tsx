@@ -367,6 +367,18 @@ export function GenericFileRenderer({
                         : t("office.markdownSearchNoResult", "无结果")
                     : ""}
                 </span>
+                {mdSearchQuery.trim() && paging.nextOffset !== null && (
+                  <span
+                    data-testid="md-search-partial"
+                    title={t(
+                      "office.codeSearchPartialHint",
+                      "仅搜索已加载内容",
+                    )}
+                    className="text-[10px] text-amber-600 dark:text-amber-400"
+                  >
+                    {t("office.codeSearchPartialHint", "仅搜索已加载内容")}
+                  </span>
+                )}
                 <button
                   type="button"
                   onClick={() => stepMarkdownMatch(-1)}

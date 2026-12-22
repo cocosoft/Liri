@@ -389,6 +389,8 @@ export const zhWorkspaceOffice = {
   docxOutline: "文档大纲",
   pptxNotes: "演讲者备注",
   pptxNoNotes: "本页无备注",
+  pptxFullscreen: "全屏放映",
+  pptxExitFullscreen: "退出全屏",
   pptxPageCount: "共 {{count}} 页",
   pptxPageIndex: "第 {{index}} 页",
   mailProviderCustom: "SMTP/IMAP 自定义",

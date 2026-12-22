@@ -5,7 +5,7 @@
  * PptxRenderer 回归：主舞台渲染、缩略图切换、上/下一页按钮、键盘翻页、缓存命中。
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const downloadMock = vi.hoisted(() => vi.fn());
 vi.mock("../../../../../services/officeApi", () => ({
@@ -223,5 +223,83 @@ describe("PptxRenderer 幻灯片播放器", () => {
       expect(screen.getByTestId("pptx-stage")).toHaveTextContent("Slide 1");
     });
     expect(screen.queryByTestId("pptx-notes-toggle")).toBeNull();
+  });
+
+  it("全屏放映：进入全屏隐藏信息栏与缩略图，退出按钮结束放映", async () => {
+    const requestMock = vi.fn().mockResolvedValue(undefined);
+    const exitMock = vi.fn().mockResolvedValue(undefined);
+    const originalRequest = Object.getOwnPropertyDescriptor(
+      Element.prototype,
+      "requestFullscreen",
+    );
+    const originalExit = Object.getOwnPropertyDescriptor(document, "exitFullscreen");
+    const originalFullscreenElement = Object.getOwnPropertyDescriptor(
+      document,
+      "fullscreenElement",
+    );
+    let fullscreenElement: Element | null = null;
+    Object.defineProperty(Element.prototype, "requestFullscreen", {
+      configurable: true,
+      writable: true,
+      value: requestMock,
+    });
+    Object.defineProperty(document, "exitFullscreen", {
+      configurable: true,
+      value: exitMock,
+    });
+    Object.defineProperty(document, "fullscreenElement", {
+      configurable: true,
+      get: () => fullscreenElement,
+    });
+    try {
+      render(<PptxRenderer file={file} />);
+      await waitFor(() => {
+        expect(screen.getByTestId("pptx-stage")).toHaveTextContent("Slide 1");
+      });
+
+      fireEvent.click(screen.getByRole("button", { name: "全屏放映" }));
+      expect(requestMock).toHaveBeenCalledTimes(1);
+
+      const preview = screen.getByTestId("pptx-preview");
+      fullscreenElement = preview;
+      act(() => {
+        document.dispatchEvent(new Event("fullscreenchange"));
+      });
+      expect(preview).toHaveAttribute("data-presenting", "true");
+      expect(screen.queryByTestId("pptx-page-indicator")).toBeNull();
+      expect(screen.queryByLabelText("幻灯片缩略图")).toBeNull();
+
+      fireEvent.click(screen.getByRole("button", { name: "退出全屏" }));
+      expect(exitMock).toHaveBeenCalledTimes(1);
+      fullscreenElement = null;
+      act(() => {
+        document.dispatchEvent(new Event("fullscreenchange"));
+      });
+      expect(preview).not.toHaveAttribute("data-presenting");
+      expect(screen.getByTestId("pptx-page-indicator")).toBeInTheDocument();
+    } finally {
+      if (originalRequest) {
+        Object.defineProperty(Element.prototype, "requestFullscreen", originalRequest);
+      } else {
+        delete (Element.prototype as unknown as { requestFullscreen?: unknown })
+          .requestFullscreen;
+      }
+      if (originalExit) {
+        Object.defineProperty(document, "exitFullscreen", originalExit);
+      } else {
+        delete (document as unknown as { exitFullscreen?: unknown })
+          .exitFullscreen;
+      }
+      if (originalFullscreenElement) {
+        Object.defineProperty(
+          document,
+          "fullscreenElement",
+          originalFullscreenElement,
+        );
+      } else {
+        delete (document as unknown as { fullscreenElement?: unknown })
+          .fullscreenElement;
+      }
+    }
   });
 });

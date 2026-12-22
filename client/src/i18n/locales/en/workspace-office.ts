@@ -310,6 +310,8 @@ export const enWorkspaceOffice = {
   docxOutline: "Document outline",
   pptxNotes: "Speaker notes",
   pptxNoNotes: "No notes for this slide",
+  pptxFullscreen: "Present fullscreen",
+  pptxExitFullscreen: "Exit fullscreen",
   pptxPageCount: "{{count}} slides",
   pptxPageIndex: "Slide {{index}}",
   mailProviderCustom: "SMTP/IMAP Custom",

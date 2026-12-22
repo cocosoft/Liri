@@ -29,12 +29,24 @@ interface CellSelection {
   c: number;
 }
 
+interface CellRange {
+  anchor: CellSelection;
+  focus: CellSelection;
+}
+
+interface CellBounds {
+  r1: number;
+  c1: number;
+  r2: number;
+  c2: number;
+}
+
 export function XlsxRenderer({ file }: XlsxRendererProps) {
   const { t } = useTranslation();
   const { previewCache, addToCache, setPreviewState } = useOfficeStore();
   const [sheets, setSheets] = useState<XlsxSheetModel[] | null>(null);
   const [activeSheet, setActiveSheet] = useState(0);
-  const [selected, setSelected] = useState<CellSelection | null>(null);
+  const [selection, setSelection] = useState<CellRange | null>(null);
   const [copyResult, setCopyResult] = useState<{
     ok: boolean;
     message: string;
@@ -44,9 +56,16 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
   const [loading, setLoading] = useState(true);
   const tableWrapRef = useRef<HTMLDivElement>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const draggingRef = useRef(false);
+  const dragMovedRef = useRef(false);
 
   useEffect(() => {
+    const stopDrag = () => {
+      draggingRef.current = false;
+    };
+    window.addEventListener("mouseup", stopDrag);
     return () => {
+      window.removeEventListener("mouseup", stopDrag);
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     };
   }, []);
@@ -55,7 +74,7 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
     let cancelled = false;
     setSheets(null);
     setActiveSheet(0);
-    setSelected(null);
+    setSelection(null);
     setCopyResult(null);
     setSearchOpen(false);
     setSearchQuery("");
@@ -123,6 +142,20 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
 
   const sheet = sheets?.[activeSheet] ?? null;
 
+  const selected = selection?.anchor ?? null;
+  const rangeBounds = useMemo<CellBounds | null>(() => {
+    if (!selection) return null;
+    return {
+      r1: Math.min(selection.anchor.r, selection.focus.r),
+      c1: Math.min(selection.anchor.c, selection.focus.c),
+      r2: Math.max(selection.anchor.r, selection.focus.r),
+      c2: Math.max(selection.anchor.c, selection.focus.c),
+    };
+  }, [selection]);
+  const isMultiCell =
+    rangeBounds !== null &&
+    (rangeBounds.r1 !== rangeBounds.r2 || rangeBounds.c1 !== rangeBounds.c2);
+
   const selectedCell = useMemo(() => {
     if (!sheet || !selected) return null;
     return sheet.cells[`${selected.r}:${selected.c}`] ?? null;
@@ -152,7 +185,10 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
   useEffect(() => {
     if (searchMatches.length === 0) return;
     const first = searchMatches[0]!;
-    setSelected({ r: first.r, c: first.c });
+    setSelection({
+      anchor: { r: first.r, c: first.c },
+      focus: { r: first.r, c: first.c },
+    });
     const node = tableWrapRef.current?.querySelector<HTMLElement>(
       `[data-cell="${first.r}:${first.c}"]`,
     );
@@ -171,7 +207,10 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
         (((base + delta) % searchMatches.length) + searchMatches.length) %
         searchMatches.length;
       const hit = searchMatches[next]!;
-      setSelected({ r: hit.r, c: hit.c });
+      setSelection({
+        anchor: { r: hit.r, c: hit.c },
+        focus: { r: hit.r, c: hit.c },
+      });
       const node = tableWrapRef.current?.querySelector<HTMLElement>(
         `[data-cell="${hit.r}:${hit.c}"]`,
       );
@@ -185,13 +224,27 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
     setSearchQuery("");
   }, []);
 
+  /** 选区文本（多单元格按 TSV 行列拼接） */
+  const buildRangeText = useCallback(() => {
+    if (!sheet || !rangeBounds) return "";
+    const lines: string[] = [];
+    for (let r = rangeBounds.r1; r <= rangeBounds.r2; r++) {
+      const cols: string[] = [];
+      for (let c = rangeBounds.c1; c <= rangeBounds.c2; c++) {
+        cols.push(sheet.cells[`${r}:${c}`]?.text ?? "");
+      }
+      lines.push(cols.join("\t"));
+    }
+    return lines.join("\n");
+  }, [sheet, rangeBounds]);
+
   const handleCopy = useCallback(async () => {
-    if (!selectedCell) return;
+    if (!selection) return;
     try {
       if (!navigator.clipboard?.writeText) {
         throw new Error(t("office.xlsxCopyFailed", "复制失败"));
       }
-      await navigator.clipboard.writeText(selectedCell.text);
+      await navigator.clipboard.writeText(buildRangeText());
       setCopyResult({ ok: true, message: t("office.xlsxCopied", "已复制") });
     } catch (err) {
       handleClientError(err, {
@@ -205,45 +258,51 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
     }
     if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     copyTimerRef.current = setTimeout(() => setCopyResult(null), 1500);
-  }, [selectedCell, t]);
+  }, [selection, buildRangeText, t]);
 
   const moveSelection = useCallback(
-    (dr: number, dc: number) => {
+    (dr: number, dc: number, extend = false) => {
       if (!sheet || sheet.rowCount === 0 || sheet.colCount === 0) return;
-      const current = selected ?? { r: 0, c: 0 };
+      const base =
+        extend && selection ? selection.focus : selected ?? { r: 0, c: 0 };
       const next = {
-        r: Math.min(sheet.rowCount - 1, Math.max(0, current.r + dr)),
-        c: Math.min(sheet.colCount - 1, Math.max(0, current.c + dc)),
+        r: Math.min(sheet.rowCount - 1, Math.max(0, base.r + dr)),
+        c: Math.min(sheet.colCount - 1, Math.max(0, base.c + dc)),
       };
-      setSelected(next);
+      if (extend && selection) {
+        setSelection({ anchor: selection.anchor, focus: next });
+      } else {
+        setSelection({ anchor: next, focus: next });
+      }
       const node = tableWrapRef.current?.querySelector<HTMLElement>(
         `[data-cell="${next.r}:${next.c}"]`,
       );
       node?.scrollIntoView({ block: "nearest", inline: "nearest" });
     },
-    [selected, sheet],
+    [selected, selection, sheet],
   );
 
   function handleKeyDown(e: React.KeyboardEvent) {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c") {
-      if (selectedCell) {
+      if (selection) {
         e.preventDefault();
         void handleCopy();
       }
       return;
     }
+    const extend = e.shiftKey;
     if (e.key === "ArrowUp") {
       e.preventDefault();
-      moveSelection(-1, 0);
+      moveSelection(-1, 0, extend);
     } else if (e.key === "ArrowDown") {
       e.preventDefault();
-      moveSelection(1, 0);
+      moveSelection(1, 0, extend);
     } else if (e.key === "ArrowLeft") {
       e.preventDefault();
-      moveSelection(0, -1);
+      moveSelection(0, -1, extend);
     } else if (e.key === "ArrowRight") {
       e.preventDefault();
-      moveSelection(0, 1);
+      moveSelection(0, 1, extend);
     }
   }
 
@@ -264,7 +323,9 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
   }
 
   const address = selected
-    ? `${columnLabel(sheet.startCol + selected.c)}${sheet.startRow + selected.r + 1}`
+    ? isMultiCell && rangeBounds
+      ? `${columnLabel(sheet.startCol + rangeBounds.c1)}${sheet.startRow + rangeBounds.r1 + 1}:${columnLabel(sheet.startCol + rangeBounds.c2)}${sheet.startRow + rangeBounds.r2 + 1}`
+      : `${columnLabel(sheet.startCol + selected.c)}${sheet.startRow + selected.r + 1}`
     : "—";
   const formulaText =
     selectedCell?.formula ?? selectedCell?.text ?? "";
@@ -280,7 +341,10 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
         className="flex items-center gap-2 border-b border-gray-200 bg-white px-2 py-1 text-xs text-gray-800 shrink-0"
         aria-label={t("office.xlsxFormulaBar", "公式栏")}
       >
-        <span className="min-w-[52px] rounded border border-gray-200 bg-gray-50 px-1.5 py-0.5 text-center font-mono text-gray-600">
+        <span
+          data-testid="xlsx-address"
+          className="min-w-[52px] rounded border border-gray-200 bg-gray-50 px-1.5 py-0.5 text-center font-mono text-gray-600"
+        >
           {address}
         </span>
         <span className="h-4 w-px bg-gray-200" aria-hidden="true" />
@@ -302,7 +366,7 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
         <button
           type="button"
           onClick={() => void handleCopy()}
-          disabled={!selectedCell}
+          disabled={!selection}
           title={t("office.xlsxCopy", "复制单元格")}
           aria-label={t("office.xlsxCopy", "复制单元格")}
           className="rounded border border-gray-200 px-1.5 py-0.5 text-gray-600 hover:bg-gray-100 disabled:opacity-40"
@@ -496,24 +560,74 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
                     const cell = sheet.cells[key];
                     const isSelected =
                       selected?.r === r && selected?.c === c;
+                    const inRange =
+                      rangeBounds !== null &&
+                      r >= rangeBounds.r1 &&
+                      r <= rangeBounds.r2 &&
+                      c >= rangeBounds.c1 &&
+                      c <= rangeBounds.c2;
                     const isMatch = matchKeys.has(key);
                     return (
                       <td
                         key={key}
                         data-cell={key}
                         data-xlsx-match={isMatch ? "true" : undefined}
+                        data-range={inRange ? "true" : undefined}
                         colSpan={cell?.colSpan}
                         rowSpan={cell?.rowSpan}
                         title={cell?.formula ?? cell?.text}
-                        onClick={() => setSelected({ r, c })}
+                        onMouseDown={(event) => {
+                          event.preventDefault();
+                          tableWrapRef.current?.focus();
+                          draggingRef.current = true;
+                          dragMovedRef.current = false;
+                          if (event.shiftKey && selection) {
+                            setSelection({
+                              anchor: selection.anchor,
+                              focus: { r, c },
+                            });
+                          } else {
+                            setSelection({
+                              anchor: { r, c },
+                              focus: { r, c },
+                            });
+                          }
+                        }}
+                        onMouseEnter={() => {
+                          if (!draggingRef.current || !selection) return;
+                          dragMovedRef.current = true;
+                          setSelection({
+                            anchor: selection.anchor,
+                            focus: { r, c },
+                          });
+                        }}
+                        onClick={(event) => {
+                          if (dragMovedRef.current) {
+                            dragMovedRef.current = false;
+                            return;
+                          }
+                          if (event.shiftKey && selection) {
+                            setSelection({
+                              anchor: selection.anchor,
+                              focus: { r, c },
+                            });
+                          } else {
+                            setSelection({
+                              anchor: { r, c },
+                              focus: { r, c },
+                            });
+                          }
+                        }}
                         className={`overflow-hidden text-ellipsis whitespace-nowrap border border-gray-200 px-2 py-1 cursor-cell
                           ${cell?.numeric ? "text-right" : ""}
                           ${
                             isSelected
                               ? "bg-blue-100 ring-1 ring-inset ring-blue-500"
-                              : isMatch
-                                ? "bg-amber-100"
-                                : ""
+                              : inRange
+                                ? "bg-blue-50"
+                                : isMatch
+                                  ? "bg-amber-100"
+                                  : ""
                           }
                         `}
                       >
@@ -544,7 +658,7 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
               aria-selected={active}
               onClick={() => {
                 setActiveSheet(index);
-                setSelected(null);
+                setSelection(null);
               }}
               className={`shrink-0 rounded px-2 py-1 text-xs transition-colors ${
                 active

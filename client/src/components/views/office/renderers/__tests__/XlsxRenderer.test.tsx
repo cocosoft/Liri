@@ -144,6 +144,41 @@ describe("XlsxRenderer 表格预览", () => {
     expect(screen.queryByTestId("xlsx-search-input")).toBeNull();
   });
 
+  it("支持 Shift 点击 / Shift+方向键范围选择，并按 TSV 复制选区", async () => {
+    const { container } = render(<XlsxRenderer file={file} />);
+    await screen.findByText("苹果");
+    const a1 = container.querySelector('[data-cell="0:0"]') as HTMLElement;
+    const b2 = container.querySelector('[data-cell="1:1"]') as HTMLElement;
+
+    fireEvent.click(a1);
+    fireEvent.click(b2, { shiftKey: true });
+    expect(screen.getByTestId("xlsx-address")).toHaveTextContent("A1:B2");
+    expect(b2.getAttribute("data-range")).toBe("true");
+    expect(b2.className).toContain("bg-blue-50");
+    expect(a1.className).toContain("bg-blue-100");
+
+    fireEvent.click(screen.getByLabelText("复制单元格"));
+    await waitFor(() => {
+      expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
+        "名称\t金额\n苹果\t12",
+      );
+    });
+
+    const wrap = a1.closest("div") as HTMLElement;
+    fireEvent.click(a1);
+    fireEvent.keyDown(wrap, { key: "ArrowRight", shiftKey: true });
+    expect(screen.getByTestId("xlsx-address")).toHaveTextContent("A1:B1");
+    expect(container.querySelector('[data-cell="0:1"]')?.getAttribute("data-range")).toBe(
+      "true",
+    );
+    fireEvent.keyDown(wrap, { key: "c", ctrlKey: true });
+    await waitFor(() => {
+      expect(navigator.clipboard.writeText).toHaveBeenLastCalledWith(
+        "名称\t金额",
+      );
+    });
+  });
+
   it("同一 mtime 再次打开命中缓存，不重复下载", async () => {
     const first = render(<XlsxRenderer file={file} />);
     await screen.findByText("苹果");

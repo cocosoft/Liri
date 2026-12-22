@@ -357,8 +357,12 @@ export function PptxRenderer({ file }: PptxRendererProps) {
             ref={stageRef}
             tabIndex={0}
             data-testid="pptx-stage"
+            onClick={() => {
+              // 放映态点击舞台翻到下一页（与幻灯片放映习惯一致）
+              if (presenting) goToSlide(activeIndex + 1);
+            }}
             className={`flex flex-1 min-h-0 items-center justify-center overflow-auto outline-none office-preview-scroll ${
-              presenting ? "p-2 md:p-4" : "p-4 md:p-8"
+              presenting ? "cursor-pointer p-2 md:p-4" : "p-4 md:p-8"
             }`}
           >
             <div

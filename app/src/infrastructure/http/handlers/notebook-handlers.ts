@@ -200,6 +200,14 @@ export async function handleDeleteNotebook(
       sendError(res, new Error('Notebook not found'), 404);
       return;
     }
+    if (!isNoteNotebook(notebook)) {
+      sendError(
+        res,
+        new Error('Only notes created from the Notes page can be deleted here'),
+        400
+      );
+      return;
+    }
     notebookManager.deleteNotebook(notebook);
     writeJson(res, 200, { success: true });
   } catch (err) {

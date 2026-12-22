@@ -1,0 +1,114 @@
+/**
+ * 阶段 P1（2026-12-22）：会话持久化端口与会话句柄契约（冻结）。
+ *
+ * 新内核实现须满足：
+ * - 单写者句柄（同一会话同 generation 只允许一个写句柄，冲突抛 SessionAlreadyOwnedError）；
+ * - 只读句柄永不改盘；
+ * - 未知事件/未来格式 fail-closed（SessionFormatUnsupportedError）；
+ * - 关闭后句柄不可再写（SessionReadOnlyError）。
+ *
+ * 本文件仅冻结契约与失败语义，不绑定旧存储实现。
+ */
+import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
+import type { LiriEvent, LiriEventType } from '../types/events';
+
+export const SESSION_FORMAT_GENERATION = 1 as const;
+
+export type SessionFormatGeneration = number;
+
+export class SessionAlreadyOwnedError extends AppError {
+  readonly sessionId: string;
+  constructor(sessionId: string) {
+    super(
+      `session already owned by another writer: ${sessionId}`,
+      ErrorCategory.EXECUTION,
+      ErrorSeverity.MEDIUM,
+      'SESSION_ALREADY_OWNED',
+      { sessionId }
+    );
+    this.name = 'SessionAlreadyOwnedError';
+    this.sessionId = sessionId;
+  }
+}
+
+export class SessionReadOnlyError extends AppError {
+  readonly sessionId: string;
+  constructor(sessionId: string) {
+    super(
+      `session handle is read-only: ${sessionId}`,
+      ErrorCategory.EXECUTION,
+      ErrorSeverity.MEDIUM,
+      'SESSION_READ_ONLY',
+      { sessionId }
+    );
+    this.name = 'SessionReadOnlyError';
+    this.sessionId = sessionId;
+  }
+}
+
+export class SessionFormatUnsupportedError extends AppError {
+  readonly reason: string;
+  constructor(reason: string) {
+    super(
+      `session format unsupported: ${reason}`,
+      ErrorCategory.EXECUTION,
+      ErrorSeverity.MEDIUM,
+      'SESSION_FORMAT_UNSUPPORTED',
+      { reason }
+    );
+    this.name = 'SessionFormatUnsupportedError';
+    this.reason = reason;
+  }
+}
+
+export interface SessionAppendSuccess {
+  ok: true;
+  seq: number;
+}
+
+export interface SessionAppendFailure {
+  ok: false;
+  code: 'SESSION_READ_ONLY' | 'SESSION_INVARIANT_VIOLATION' | 'IO_ERROR';
+  message: string;
+}
+
+export type SessionAppendResult = SessionAppendSuccess | SessionAppendFailure;
+
+export interface SessionEventInput<T extends LiriEventType = LiriEventType> {
+  type: T;
+  time: number;
+  data: LiriEvent<T>['data'];
+  schemaVersion?: LiriEvent<T>['schemaVersion'];
+  sourceEventSeqs?: number[];
+}
+
+export interface SessionHandle {
+  readonly sessionId: string;
+  readonly generation: SessionFormatGeneration;
+  append(event: SessionEventInput): Promise<SessionAppendResult>;
+  flush(): Promise<void>;
+  close(): Promise<void>;
+}
+
+export interface SessionReader {
+  readonly sessionId: string;
+  readonly generation: SessionFormatGeneration;
+  readAll(): AsyncIterable<LiriEvent>;
+  close(): Promise<void>;
+}
+
+export interface SessionSummaryView {
+  sessionId: string;
+  generation: SessionFormatGeneration;
+  lastSeq: number;
+}
+
+export interface SessionPersistencePort {
+  openForWrite(
+    sessionId: string,
+    options?: { create?: boolean }
+  ): Promise<SessionHandle>;
+  openReadOnly(sessionId: string): Promise<SessionReader>;
+  delete(sessionId: string): Promise<void>;
+  list(): Promise<SessionSummaryView[]>;
+}

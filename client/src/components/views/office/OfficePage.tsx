@@ -63,7 +63,6 @@ export default function OfficePage() {
       return {
         moduleType: "office" as const,
         fileRef: state.selectedFile?.name ?? "",
-        templateId: state.docTemplates?.[0],
       };
     },
     restore: (ctx) => {

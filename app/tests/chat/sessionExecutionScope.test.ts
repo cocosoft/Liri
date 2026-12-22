@@ -118,6 +118,18 @@ describe('sessionExecutionScope', () => {
     ).rejects.toMatchObject({ code: 'STALE_EXECUTION_COMMIT' });
   });
 
+  test('epoch 注册表有界淘汰后，旧会话作用域不会复活', () => {
+    const sessionId = nextSessionId();
+    const oldScope = createExecutionScope(sessionId, 1);
+    for (let i = 0; i < 1100; i++) {
+      advanceSessionEpoch(`evict_${i}`);
+    }
+    const fresh = createExecutionScope(sessionId, 1);
+    expect(fresh.epoch).not.toBe(oldScope.epoch);
+    expect(isScopeCurrent(oldScope)).toBe(false);
+    expect(isScopeCurrent(fresh)).toBe(true);
+  });
+
   test('事件追加携带旧 executionScope 被拒绝且不落盘', async () => {
     const sessionId = nextSessionId();
     mkdirSync(

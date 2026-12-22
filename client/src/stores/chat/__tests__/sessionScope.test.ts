@@ -22,14 +22,14 @@ describe("client sessionScope", () => {
   it("会话未切换且代次未变 ⇒ 作用域有效", () => {
     const scope = createClientScope("s1");
     expect(isScopeCurrent(scope, { messages: [{ session_id: "s1" }] })).toBe(
-      true
+      true,
     );
   });
 
   it("切到其他会话 ⇒ 旧作用域失效", () => {
     const scope = createClientScope("s1");
     expect(isScopeCurrent(scope, { messages: [{ session_id: "s2" }] })).toBe(
-      false
+      false,
     );
     expect(isScopeCurrent(scope, { sessionId: "s2" })).toBe(false);
   });
@@ -38,8 +38,23 @@ describe("client sessionScope", () => {
     const scope = createClientScope("s1");
     bumpClientSessionEpoch("s1");
     expect(isScopeCurrent(scope, { messages: [{ session_id: "s1" }] })).toBe(
-      false
+      false,
     );
+  });
+
+  it("epoch 注册表有界淘汰后，旧会话作用域不会复活", () => {
+    const oldScope = createClientScope("s-evict");
+    for (let i = 0; i < 600; i++) {
+      bumpClientSessionEpoch(`evict-${i}`);
+    }
+    const fresh = createClientScope("s-evict");
+    expect(fresh.epoch).not.toBe(oldScope.epoch);
+    expect(
+      isScopeCurrent(oldScope, { messages: [{ session_id: "s-evict" }] }),
+    ).toBe(false);
+    expect(
+      isScopeCurrent(fresh, { messages: [{ session_id: "s-evict" }] }),
+    ).toBe(true);
   });
 
   it("guardedCommit 对旧作用域不执行提交，对当前作用域执行", () => {
@@ -51,8 +66,8 @@ describe("client sessionScope", () => {
         () => ({ messages: [{ session_id: "s2" }] }),
         () => {
           committed += 1;
-        }
-      )
+        },
+      ),
     ).toBe(false);
     expect(committed).toBe(0);
     expect(
@@ -61,8 +76,8 @@ describe("client sessionScope", () => {
         () => ({ messages: [{ session_id: "s1" }] }),
         () => {
           committed += 1;
-        }
-      )
+        },
+      ),
     ).toBe(true);
     expect(committed).toBe(1);
   });

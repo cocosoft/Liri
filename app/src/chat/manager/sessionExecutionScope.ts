@@ -82,16 +82,37 @@ export class StaleExecutionScopeError extends AppError {
 }
 
 const sessionEpochs = new Map<string, number>();
+const MAX_SESSION_EPOCH_ENTRIES = 1024;
+let nextEpochSeed = 0;
 let staleExecutionCommits = 0;
 
-/** 捕获当前会话执行代次（首次执行从 epoch 0 开始） */
+/** 写入/触碰 LRU；epoch 值全局单调，淘汰后重建也不会让旧作用域复活 */
+function touchSessionEpoch(sessionId: string, epoch: number): number {
+  sessionEpochs.delete(sessionId);
+  sessionEpochs.set(sessionId, epoch);
+  if (epoch > nextEpochSeed) nextEpochSeed = epoch;
+  while (sessionEpochs.size > MAX_SESSION_EPOCH_ENTRIES) {
+    const oldest = sessionEpochs.keys().next().value as string | undefined;
+    if (oldest === undefined || oldest === sessionId) break;
+    sessionEpochs.delete(oldest);
+  }
+  return epoch;
+}
+
+function ensureSessionEpoch(sessionId: string): number {
+  const existing = sessionEpochs.get(sessionId);
+  if (existing !== undefined) return touchSessionEpoch(sessionId, existing);
+  return touchSessionEpoch(sessionId, nextEpochSeed + 1);
+}
+
+/** 捕获当前会话执行代次（首次执行分配全局唯一 epoch） */
 export function createExecutionScope(
   sessionId: string,
   turnId: number | string
 ): SessionExecutionScope {
   return {
     sessionId,
-    epoch: sessionEpochs.get(sessionId) ?? 0,
+    epoch: ensureSessionEpoch(sessionId),
     turnId,
     createdAt: Date.now(),
   };
@@ -99,9 +120,8 @@ export function createExecutionScope(
 
 /** 推进会话执行代次（会话删除/切换/新执行）；返回新 epoch */
 export function advanceSessionEpoch(sessionId: string): number {
-  const next = (sessionEpochs.get(sessionId) ?? 0) + 1;
-  sessionEpochs.set(sessionId, next);
-  return next;
+  const next = ensureSessionEpoch(sessionId) + 1;
+  return touchSessionEpoch(sessionId, next);
 }
 
 /** 作用域是否仍指向该会话当前执行代次 */
@@ -140,5 +160,6 @@ export function getStaleExecutionCommitCount(): number {
 /** 仅测试用重置 */
 export function __resetSessionExecutionScopeForTests(): void {
   sessionEpochs.clear();
+  nextEpochSeed = 0;
   staleExecutionCommits = 0;
 }

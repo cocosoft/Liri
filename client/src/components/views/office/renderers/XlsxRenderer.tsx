@@ -669,6 +669,29 @@ export function XlsxRenderer({ file, source }: XlsxRendererProps) {
   const hiddenRows = sheet.hiddenRows ?? [];
   const isColHidden = (c: number) => hiddenCols[c] === true;
   const isRowHidden = (r: number) => hiddenRows[r] === true;
+  /** 表头行高 28px / 未自定义行高时的默认行高 */
+  const headerHeight = 28;
+  const defaultRowHeight = 28;
+  const freezeRows = Math.min(sheet.freezeRows ?? 0, sheet.rowCount);
+  const freezeCols = Math.min(sheet.freezeCols ?? 0, sheet.colCount);
+  /** 冻结行顶部偏移（相对表头下方，跳过隐藏行） */
+  const frozenRowTops: number[] = [];
+  let frozenRowAcc = 0;
+  for (let r = 0; r < freezeRows; r += 1) {
+    frozenRowTops[r] = frozenRowAcc;
+    if (!isRowHidden(r)) {
+      frozenRowAcc += sheet.rowHeights[r] ?? defaultRowHeight;
+    }
+  }
+  /** 冻结列左侧偏移（相对行号列右侧，跳过隐藏列） */
+  const frozenColLefts: number[] = [];
+  let frozenColAcc = 0;
+  for (let c = 0; c < freezeCols; c += 1) {
+    frozenColLefts[c] = frozenColAcc;
+    if (!isColHidden(c)) {
+      frozenColAcc += sheet.colWidths[c] ?? 96;
+    }
+  }
   /** 合并单元格跨过的隐藏行不渲染 ⇒ rowSpan 按可见行数折算 */
   const visibleRowSpan = (span: number | undefined, r: number) => {
     if (!span || span <= 1) return span;
@@ -999,9 +1022,11 @@ export function XlsxRenderer({ file, source }: XlsxRendererProps) {
                 <tr
                   key={r}
                   style={
-                    sheet.rowHeights[r]
-                      ? { height: sheet.rowHeights[r] }
-                      : undefined
+                    r < freezeRows
+                      ? { height: sheet.rowHeights[r] ?? defaultRowHeight }
+                      : sheet.rowHeights[r]
+                        ? { height: sheet.rowHeights[r] }
+                        : undefined
                   }
                 >
                   <th
@@ -1047,7 +1072,25 @@ export function XlsxRenderer({ file, source }: XlsxRendererProps) {
                         : isMatch
                           ? "rgba(254,243,199,0.75)"
                           : null;
-                    const cellStyle = buildCellInlineStyle(cell, fillOverlay);
+                    const baseStyle = buildCellInlineStyle(cell, fillOverlay);
+                    const isFrozenRow = r < freezeRows;
+                    const isFrozenCol = c < freezeCols;
+                    const stickyStyle: React.CSSProperties =
+                      isFrozenRow || isFrozenCol
+                        ? {
+                            position: "sticky",
+                            ...(isFrozenRow
+                              ? { top: headerHeight + frozenRowTops[r]! }
+                              : {}),
+                            ...(isFrozenCol
+                              ? { left: rowHeaderWidth + frozenColLefts[c]! }
+                              : {}),
+                            zIndex: 5,
+                          }
+                        : {};
+                    const cellStyle = isFrozenRow || isFrozenCol
+                      ? { ...baseStyle, ...stickyStyle }
+                      : baseStyle;
                     return (
                       <td
                         key={key}

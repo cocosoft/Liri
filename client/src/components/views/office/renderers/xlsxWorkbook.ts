@@ -5,7 +5,12 @@
 
 import * as XLSX from "xlsx";
 import { strFromU8, unzipSync } from "fflate";
-import { extractXlsxCellStyles, type XlsxCellStyle } from "./xlsxStyles";
+import {
+  extractXlsxCellStyles,
+  extractXlsxFreezePanes,
+  type XlsxCellStyle,
+  type XlsxFreezePane,
+} from "./xlsxStyles";
 import {
   findMatchRanges,
   type SearchMatchOptions,
@@ -35,6 +40,10 @@ export interface XlsxSheetModel {
   name: string;
   /** 是否隐藏工作表（workbook.xml sheet state="hidden"/"veryHidden"） */
   hidden?: boolean;
+  /** 冻结的顶部行数（0 = 不冻结） */
+  freezeRows?: number;
+  /** 冻结的左侧列数（0 = 不冻结） */
+  freezeCols?: number;
   /** 展示范围起始（原 sheet 的行列坐标，0-based） */
   startRow: number;
   startCol: number;
@@ -363,16 +372,27 @@ interface WorkbookWithVisibility {
 function buildSheets(
   workbook: XLSX.WorkBook,
   stylesBySheet?: Map<string, Map<string, XlsxCellStyle>>,
+  freezesBySheet?: Map<string, XlsxFreezePane>,
 ): XlsxSheetModel[] {
   const metaSheets =
     (workbook as XLSX.WorkBook & WorkbookWithVisibility).Workbook?.Sheets ?? [];
   return workbook.SheetNames.map((name, index) => {
     const sheet = workbook.Sheets[name];
-    const model = buildSheetModel(name, sheet ?? {}, stylesBySheet?.get(name));
+    const base = buildSheetModel(name, sheet ?? {}, stylesBySheet?.get(name));
     const meta =
       metaSheets.find((item) => item.name === name) ?? metaSheets[index];
-    const hidden = Number(meta?.Hidden ?? 0) > 0;
-    return hidden ? { ...model, hidden: true } : model;
+    const freeze = freezesBySheet?.get(name);
+    const model: XlsxSheetModel = {
+      ...base,
+      ...(Number(meta?.Hidden ?? 0) > 0 ? { hidden: true } : {}),
+      ...(freeze
+        ? {
+            freezeRows: Math.min(freeze.rows, base.rowCount),
+            freezeCols: Math.min(freeze.cols, base.colCount),
+          }
+        : {}),
+    };
+    return model;
   });
 }
 
@@ -381,7 +401,11 @@ export function parseXlsxWorkbook(
   data: ArrayBuffer | Uint8Array,
 ): XlsxSheetModel[] {
   const workbook = readXlsxWorkbook(data);
-  return buildSheets(workbook, extractXlsxCellStyles(data));
+  return buildSheets(
+    workbook,
+    extractXlsxCellStyles(data),
+    extractXlsxFreezePanes(data),
+  );
 }
 
 export interface XlsxWorkbookBundle {
@@ -395,7 +419,11 @@ export function parseXlsxWorkbookBundle(
 ): XlsxWorkbookBundle {
   const workbook = readXlsxWorkbook(data);
   return {
-    sheets: buildSheets(workbook, extractXlsxCellStyles(data)),
+    sheets: buildSheets(
+      workbook,
+      extractXlsxCellStyles(data),
+      extractXlsxFreezePanes(data),
+    ),
     unsupported: detectXlsxUnsupportedFeatures(data),
   };
 }

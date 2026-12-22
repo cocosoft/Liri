@@ -306,6 +306,37 @@ describe("FilePreviewContent — Office / PDF 直渲接入", () => {
     expect(screen.getByText("Body text")).toBeInTheDocument();
   });
 
+  it("JavaScript 预览可在运行预览与源码之间切换", () => {
+    render(
+      <FilePreviewContent
+        file={makeFile({
+          type: "code",
+          name: "app.js",
+          path: "E:\\output\\app.js",
+          content: "console.log(1)",
+          language: "javascript",
+        })}
+        onClose={() => {}}
+      />,
+    );
+    expect(document.querySelector("iframe")).not.toBeNull();
+    expect(screen.getByTestId("code-view-preview")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    fireEvent.click(screen.getByTestId("code-view-source"));
+    expect(document.querySelector("iframe")).toBeNull();
+    expect(document.body.textContent).toContain("console.log(1)");
+    expect(screen.getByTestId("code-view-source")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    fireEvent.click(screen.getByTestId("code-view-preview"));
+    expect(document.querySelector("iframe")).not.toBeNull();
+  });
+
   it("聊天 Markdown 预览可在预览与源码视图间切换", () => {
     render(
       <FilePreviewContent

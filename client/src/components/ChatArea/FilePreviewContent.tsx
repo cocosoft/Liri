@@ -73,9 +73,12 @@ function FilePreviewContent({
   const [delimitedAsText, setDelimitedAsText] = useState(false);
   /** Markdown 视图：false = 预览，true = 源码（切换文件时回到预览） */
   const [markdownAsSource, setMarkdownAsSource] = useState(false);
+  /** JS/CSS 预览视图：false = 运行预览，true = 源码 */
+  const [codeAsSource, setCodeAsSource] = useState(false);
   useEffect(() => {
     setDelimitedAsText(false);
     setMarkdownAsSource(false);
+    setCodeAsSource(false);
   }, [file.path]);
   /** PDF/图片缩放：办公模块由工具栏受控传入，聊天文件面板使用本地状态 + 浮层 */
   const [internalZoom, setInternalZoom] = useState(100);
@@ -484,14 +487,49 @@ function FilePreviewContent({
     return (
       <div className="flex flex-col h-full">
         <FileHeader file={file} onClose={handleClose} hidden={hideHeader} />
-        <div className="flex-1 overflow-auto bg-white dark:bg-gray-900">
-          <iframe
-            title={file.name}
-            srcDoc={jsDoc}
-            sandbox="allow-scripts allow-popups allow-forms allow-modals"
-            className="w-full h-full border-0"
-          />
+        <div className="flex shrink-0 items-center justify-end gap-1 border-b border-gray-200 bg-gray-50 px-4 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-900">
+          <button
+            type="button"
+            data-testid="code-view-preview"
+            aria-pressed={!codeAsSource}
+            onClick={() => setCodeAsSource(false)}
+            className={previewViewButtonClass(!codeAsSource)}
+          >
+            {t("office.markdownViewPreview", "预览")}
+          </button>
+          <button
+            type="button"
+            data-testid="code-view-source"
+            aria-pressed={codeAsSource}
+            onClick={() => setCodeAsSource(true)}
+            className={previewViewButtonClass(codeAsSource)}
+          >
+            {t("office.markdownViewSource", "源码")}
+          </button>
         </div>
+        {codeAsSource ? (
+          <div className="min-h-0 flex-1">
+            <CodePreview
+              key={file.path}
+              code={content}
+              filePath={file.path}
+              language={file.language}
+              partial={searchPartial}
+              scrollTestId="preview-scroll"
+              onReachBottom={loadMoreIfNeeded}
+            />
+          </div>
+        ) : (
+          <div className="flex-1 overflow-auto bg-white dark:bg-gray-900">
+            <iframe
+              title={file.name}
+              srcDoc={jsDoc}
+              sandbox="allow-scripts allow-popups allow-forms allow-modals"
+              className="w-full h-full border-0"
+            />
+          </div>
+        )}
+        {loadMoreBar}
       </div>
     );
   }
@@ -518,14 +556,49 @@ function FilePreviewContent({
     return (
       <div className="flex flex-col h-full">
         <FileHeader file={file} onClose={handleClose} hidden={hideHeader} />
-        <div className="flex-1 overflow-auto bg-white dark:bg-gray-900">
-          <iframe
-            title={file.name}
-            srcDoc={cssDoc}
-            sandbox="allow-popups allow-forms"
-            className="w-full h-full border-0"
-          />
+        <div className="flex shrink-0 items-center justify-end gap-1 border-b border-gray-200 bg-gray-50 px-4 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-900">
+          <button
+            type="button"
+            data-testid="code-view-preview"
+            aria-pressed={!codeAsSource}
+            onClick={() => setCodeAsSource(false)}
+            className={previewViewButtonClass(!codeAsSource)}
+          >
+            {t("office.markdownViewPreview", "预览")}
+          </button>
+          <button
+            type="button"
+            data-testid="code-view-source"
+            aria-pressed={codeAsSource}
+            onClick={() => setCodeAsSource(true)}
+            className={previewViewButtonClass(codeAsSource)}
+          >
+            {t("office.markdownViewSource", "源码")}
+          </button>
         </div>
+        {codeAsSource ? (
+          <div className="min-h-0 flex-1">
+            <CodePreview
+              key={file.path}
+              code={content}
+              filePath={file.path}
+              language={file.language || "css"}
+              partial={searchPartial}
+              scrollTestId="preview-scroll"
+              onReachBottom={loadMoreIfNeeded}
+            />
+          </div>
+        ) : (
+          <div className="flex-1 overflow-auto bg-white dark:bg-gray-900">
+            <iframe
+              title={file.name}
+              srcDoc={cssDoc}
+              sandbox="allow-popups allow-forms"
+              className="w-full h-full border-0"
+            />
+          </div>
+        )}
+        {loadMoreBar}
       </div>
     );
   }

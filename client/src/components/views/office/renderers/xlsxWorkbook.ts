@@ -298,17 +298,75 @@ export function detectXlsxUnsupportedFeatures(
   return features;
 }
 
-/** 解析 xlsx 二进制为所有 sheet 的预览模型 */
-export function parseXlsxWorkbook(data: ArrayBuffer | Uint8Array): XlsxSheetModel[] {
+/** 工作簿矩形区域总单元格上限（对齐 dsh excel.maxCells） */
+export const XLSX_MAX_CELLS = 250_000;
+
+export type XlsxParseErrorKind = "too-large" | "too-many-cells" | "timeout";
+
+export class XlsxParseError extends Error {
+  readonly kind: XlsxParseErrorKind;
+  constructor(kind: XlsxParseErrorKind, message: string) {
+    super(message);
+    this.name = "XlsxParseError";
+    this.kind = kind;
+  }
+}
+
+/** 统计工作簿所有工作表的矩形区域总单元格数（含空单元格） */
+export function countXlsxWorkbookCells(workbook: XLSX.WorkBook): number {
+  let total = 0;
+  for (const name of workbook.SheetNames) {
+    const ref = workbook.Sheets[name]?.["!ref"];
+    if (!ref) continue;
+    const range = XLSX.utils.decode_range(ref);
+    total += (range.e.r - range.s.r + 1) * (range.e.c - range.s.c + 1);
+  }
+  return total;
+}
+
+/** 校验单元格总数上限，超出抛 XlsxParseError("too-many-cells") */
+export function assertXlsxCellLimit(workbook: XLSX.WorkBook): void {
+  if (countXlsxWorkbookCells(workbook) > XLSX_MAX_CELLS) {
+    throw new XlsxParseError(
+      "too-many-cells",
+      `Workbook exceeds ${XLSX_MAX_CELLS} cells`,
+    );
+  }
+}
+
+function readXlsxWorkbook(data: ArrayBuffer | Uint8Array): XLSX.WorkBook {
   // cellStyles 必须开启，否则 SheetJS 不解析 !cols / !rows（列宽、行高、隐藏行列全部丢失）
   const workbook = XLSX.read(data, { type: "array", cellStyles: true });
+  assertXlsxCellLimit(workbook);
+  return workbook;
+}
+
+function buildSheets(workbook: XLSX.WorkBook): XlsxSheetModel[] {
   return workbook.SheetNames.map((name) => {
     const sheet = workbook.Sheets[name];
-    if (!sheet) {
-      return buildSheetModel(name, {});
-    }
-    return buildSheetModel(name, sheet);
+    return buildSheetModel(name, sheet ?? {});
   });
+}
+
+/** 解析 xlsx 二进制为所有 sheet 的预览模型（含单元格总数上限校验） */
+export function parseXlsxWorkbook(data: ArrayBuffer | Uint8Array): XlsxSheetModel[] {
+  return buildSheets(readXlsxWorkbook(data));
+}
+
+export interface XlsxWorkbookBundle {
+  sheets: XlsxSheetModel[];
+  unsupported: XlsxUnsupportedFeatures;
+}
+
+/** 解析工作簿并同时检测预览不显示的对象（供 Worker / 预览加载使用） */
+export function parseXlsxWorkbookBundle(
+  data: ArrayBuffer | Uint8Array,
+): XlsxWorkbookBundle {
+  const workbook = readXlsxWorkbook(data);
+  return {
+    sheets: buildSheets(workbook),
+    unsupported: detectXlsxUnsupportedFeatures(data),
+  };
 }
 
 export interface XlsxSelectionStats {

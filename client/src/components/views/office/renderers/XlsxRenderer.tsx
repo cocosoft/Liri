@@ -14,14 +14,19 @@ import { handleClientError } from "../../../../utils/handleError";
 import {
   columnLabel,
   computeSelectionStats,
-  detectXlsxUnsupportedFeatures,
   findXlsxMatches,
   findXlsxMatchesInOtherSheets,
-  parseXlsxWorkbook,
   stepVisibleIndex,
   type XlsxSheetModel,
   type XlsxUnsupportedFeatures,
 } from "./xlsxWorkbook";
+import {
+  parseXlsxForPreview,
+  XLSX_MAX_BYTES,
+  XLSX_MAX_CELLS,
+  XLSX_PARSE_TIMEOUT_MS,
+  XlsxParseError,
+} from "./xlsxParseClient";
 import {
   loadOfficeFileBytes,
   type OfficeRendererSource,
@@ -108,6 +113,7 @@ export function XlsxRenderer({ file, source }: XlsxRendererProps) {
     setFormulaWarningOpen(false);
     setLoading(true);
     if (useOfficeCache) setPreviewState("loading");
+    const controller = new AbortController();
 
     async function load() {
       const cached = useOfficeCache ? previewCache[file.id] : undefined;
@@ -151,8 +157,10 @@ export function XlsxRenderer({ file, source }: XlsxRendererProps) {
         if (cancelled) return;
 
         const doneParse = markStart("doc-purify");
-        const models = parseXlsxWorkbook(buffer);
-        const detected = detectXlsxUnsupportedFeatures(buffer);
+        const { sheets: models, unsupported: detected } = await parseXlsxForPreview(
+          buffer,
+          controller.signal,
+        );
         doneParse();
         if (cancelled) return;
 
@@ -173,10 +181,33 @@ export function XlsxRenderer({ file, source }: XlsxRendererProps) {
           module: "views:office:XlsxRenderer",
           action: "render",
         });
-        const message =
-          err instanceof Error
-            ? err.message
-            : t("office.xlsxLoadFailed", "表格加载失败");
+        let message: string;
+        if (err instanceof XlsxParseError) {
+          if (err.kind === "too-large") {
+            message = t(
+              "office.xlsxFileTooLarge",
+              "文件超过 {{mb}} MB，暂不支持预览，请下载后查看",
+              { mb: Math.round(XLSX_MAX_BYTES / (1024 * 1024)) },
+            );
+          } else if (err.kind === "too-many-cells") {
+            message = t(
+              "office.xlsxTooManyCells",
+              "工作簿单元格总数超过 {{limit}} 个，暂不支持预览",
+              { limit: XLSX_MAX_CELLS },
+            );
+          } else {
+            message = t(
+              "office.xlsxParseTimeout",
+              "表格解析超时（{{seconds}} 秒），请重试或下载查看",
+              { seconds: Math.round(XLSX_PARSE_TIMEOUT_MS / 1000) },
+            );
+          }
+        } else {
+          message =
+            err instanceof Error
+              ? err.message
+              : t("office.xlsxLoadFailed", "表格加载失败");
+        }
         setRenderError(message);
         if (useOfficeCache) setPreviewState("error", message);
       } finally {
@@ -187,6 +218,7 @@ export function XlsxRenderer({ file, source }: XlsxRendererProps) {
     void load();
     return () => {
       cancelled = true;
+      controller.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [file.id, file.name, file.mtime, source]);

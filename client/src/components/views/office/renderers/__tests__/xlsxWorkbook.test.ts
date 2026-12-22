@@ -5,16 +5,21 @@ import { describe, expect, it } from "vitest";
 import * as XLSX from "xlsx";
 import { strToU8, zipSync } from "fflate";
 import {
+  assertXlsxCellLimit,
   buildSheetModel,
   columnLabel,
   computeSelectionStats,
+  countXlsxWorkbookCells,
   detectXlsxUnsupportedFeatures,
   findXlsxMatches,
   findXlsxMatchesInOtherSheets,
   parseXlsxWorkbook,
+  parseXlsxWorkbookBundle,
   stepVisibleIndex,
+  XLSX_MAX_CELLS,
   XLSX_MAX_COLS,
   XLSX_MAX_ROWS,
+  XlsxParseError,
 } from "../xlsxWorkbook";
 
 describe("xlsxWorkbook 表格模型", () => {
@@ -83,6 +88,36 @@ describe("xlsxWorkbook 表格模型", () => {
     const models = parseXlsxWorkbook(buf);
     expect(models.map((m) => m.name)).toEqual(["First", "Second"]);
     expect(models[1]?.cells["0:0"]?.text).toBe("B");
+  });
+
+  it("统计总单元格数并校验上限；bundle 同时返回不支持对象", () => {
+    const fakeWorkbook = {
+      SheetNames: ["A", "B"],
+      Sheets: {
+        A: { "!ref": "A1:B2" },
+        B: { "!ref": "A1:ZZ1000" },
+      },
+    } as unknown as XLSX.WorkBook;
+    expect(countXlsxWorkbookCells(fakeWorkbook)).toBe(4 + 702 * 1000);
+    expect(() => assertXlsxCellLimit(fakeWorkbook)).toThrow(XlsxParseError);
+    try {
+      assertXlsxCellLimit(fakeWorkbook);
+    } catch (err) {
+      expect((err as XlsxParseError).kind).toBe("too-many-cells");
+    }
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([[1, 2]]), "S");
+    const buf = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+    const bundle = parseXlsxWorkbookBundle(buf);
+    expect(bundle.sheets[0]?.cells["0:0"]?.text).toBe("1");
+    expect(bundle.unsupported).toEqual({
+      charts: false,
+      images: false,
+      shapes: false,
+      conditionalFormatting: false,
+    });
+    expect(XLSX_MAX_CELLS).toBe(250_000);
   });
 
   it("computeSelectionStats 统计选区计数/求和/平均值", () => {

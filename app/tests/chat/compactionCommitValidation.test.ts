@@ -128,6 +128,44 @@ describe('commitCompactionToSession 提交不变量', () => {
     expect(events).toEqual([]);
   });
 
+  test('用户目标为结构化文本块时仍能派生任务续接状态', async () => {
+    const before = [
+      {
+        id: 'u1',
+        role: 'user' as const,
+        content: [
+          { type: 'text', text: '请分析会话模块的压缩链路 '.repeat(12) },
+        ],
+        lastEventSeq: 1,
+      },
+      {
+        id: 'a1',
+        role: 'assistant' as const,
+        content: '已完成初步分析 '.repeat(12),
+        lastEventSeq: 2,
+      },
+    ];
+    const after = [
+      before[1],
+      {
+        id: 'summary-structured',
+        role: 'assistant' as const,
+        content: '压缩摘要',
+      },
+    ];
+    const { host, events } = makeHost();
+
+    const result = await commitCompactionToSession({
+      host,
+      session: makeSession(before as unknown as TestMessage[]),
+      beforeMessages: before,
+      afterMessages: after,
+    });
+
+    expect(result.committed).toBe(true);
+    expect(events.length).toBeGreaterThan(0);
+  });
+
   test('压缩后体积未下降被拒绝，事件与投影均不写入', async () => {
     const before = makeMessages().slice(0, 2);
     const after: TestMessage[] = [

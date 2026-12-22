@@ -1,7 +1,7 @@
 // MIT License
 // Copyright (c) 2026 190615273@qq.com
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   cleanup,
   fireEvent,
@@ -10,6 +10,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import CodeBlock from "../CodeBlock";
+import BlockContent from "../BlockContent";
 
 describe("CodeBlock 预览模式（行号/自动换行/常显操作）", () => {
   afterEach(() => cleanup());
@@ -130,5 +131,43 @@ describe("CodeBlock 预览模式（行号/自动换行/常显操作）", () => {
     // 复制按钮常显（不依赖 hover）
     const copyBtn = screen.getByRole("button", { name: "复制代码" });
     expect(copyBtn.className).not.toContain("opacity-0");
+  });
+
+  it("复制失败时按钮显示失败反馈（对齐 DSH copyFailed）", async () => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: vi.fn().mockRejectedValue(new Error("denied")) },
+      configurable: true,
+    });
+    render(
+      <CodeBlock code={"const a = 1;"} language="typescript" alwaysShowActions />,
+    );
+
+    const copyBtn = screen.getByRole("button", { name: "复制代码" });
+    fireEvent.click(copyBtn);
+
+    await waitFor(() => expect(copyBtn).toHaveTextContent("复制失败"));
+    expect(copyBtn).toHaveAttribute("aria-label", "复制失败");
+  });
+
+  it("Markdown 围栏代码块提供自动换行开关", () => {
+    render(
+      <BlockContent
+        block={{
+          id: 1,
+          type: "code",
+          content: "const veryLong = true;",
+          language: "typescript",
+        }}
+        renderText={() => []}
+        renderHeading={() => <span />}
+        renderList={() => <span />}
+        renderTable={() => null}
+      />,
+    );
+
+    const wrapBtn = screen.getByRole("button", { name: "自动换行" });
+    expect(wrapBtn).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(wrapBtn);
+    expect(wrapBtn).toHaveAttribute("aria-pressed", "true");
   });
 });

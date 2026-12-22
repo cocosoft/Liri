@@ -248,6 +248,8 @@ function CodeBlock({
 }: CodeBlockProps) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
+  const copyFeedbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [wrap, setWrap] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -342,17 +344,34 @@ function CodeBlock({
     ? LANG_DISPLAY[language.toLowerCase()] || language
     : "";
 
+  useEffect(
+    () => () => {
+      if (copyFeedbackTimer.current) clearTimeout(copyFeedbackTimer.current);
+    },
+    [],
+  );
+
+  const showCopyFeedback = (ok: boolean) => {
+    setCopied(ok);
+    setCopyFailed(!ok);
+    if (copyFeedbackTimer.current) clearTimeout(copyFeedbackTimer.current);
+    copyFeedbackTimer.current = setTimeout(() => {
+      setCopied(false);
+      setCopyFailed(false);
+      copyFeedbackTimer.current = null;
+    }, 2000);
+  };
+
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(code);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      showCopyFeedback(true);
     } catch (e) {
       handleClientError(e, {
         module: "components:chat:CodeBlock",
         action: "copyToClipboard",
       });
-      // 忽略复制失败
+      showCopyFeedback(false);
     }
   };
 
@@ -537,14 +556,24 @@ function CodeBlock({
             onClick={handleCopy}
             // P2-5（2026-09-27 审计）：原仅 hover 可见 ⇒ 触摸/键盘用户不可达；补
             // focus-visible 显示 + aria-label（复制失败的反馈仍由状态文案承担）
-            aria-label={copied ? t("chat.copiedCode") : t("chat.copyCode")}
+            aria-label={
+              copyFailed
+                ? t("chat.toastCopyFailed", "复制失败")
+                : copied
+                  ? t("chat.copiedCode")
+                  : t("chat.copyCode")
+            }
             className={`transition-opacity hover:text-gray-200 ${
               alwaysShowActions
                 ? ""
                 : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
             }`}
           >
-            {copied ? t("chat.toastCopied") : t("common.copy")}
+            {copyFailed
+              ? t("chat.toastCopyFailed", "复制失败")
+              : copied
+                ? t("chat.toastCopied")
+                : t("common.copy")}
           </button>
         </div>
       </div>

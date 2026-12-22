@@ -23,6 +23,7 @@ import {
   type HtmlInteractiveAsset,
   type HtmlRelativeAssetKind,
 } from "./htmlInteractiveDocument";
+import CodeBlock from "./CodeBlock";
 
 /** 交互预览单个相对资源大小上限（对齐 dsh：4 MiB，超过则跳过，保留原始引用） */
 const MAX_RELATIVE_ASSET_BYTES = 4 * 1024 * 1024;
@@ -80,6 +81,8 @@ interface HtmlPreviewProps {
 export default function HtmlPreview({ file }: HtmlPreviewProps) {
   const { t } = useTranslation();
   const [interactive, setInteractive] = useState(false);
+  const [sourceView, setSourceView] = useState(false);
+  const [sourceText, setSourceText] = useState<string | null>(null);
   const [staticDoc, setStaticDoc] = useState<string | null>(null);
   const [interactiveDoc, setInteractiveDoc] = useState<string | null>(null);
   const [restrictions, setRestrictions] =
@@ -104,6 +107,7 @@ export default function HtmlPreview({ file }: HtmlPreviewProps) {
   useEffect(() => {
     let cancelled = false;
     setStaticDoc(null);
+    setSourceText(null);
     setRestrictions(null);
     setError(null);
 
@@ -111,6 +115,7 @@ export default function HtmlPreview({ file }: HtmlPreviewProps) {
       try {
         const source = await fetchSourceHtml();
         if (cancelled) return;
+        setSourceText(source);
         setRestrictions(summarizeStaticHtmlRestrictions(source));
         setStaticDoc(buildStaticHtmlDocument(source));
       } catch (err) {
@@ -225,31 +230,53 @@ export default function HtmlPreview({ file }: HtmlPreviewProps) {
         : "text-gray-600 hover:bg-gray-200 dark:text-gray-300 dark:hover:bg-gray-700"
     }`;
 
+  const showStatic = () => {
+    setInteractive(false);
+    setSourceView(false);
+  };
+  const showInteractive = () => {
+    setSourceView(false);
+    setInteractive(true);
+  };
+  const showSource = () => {
+    setInteractive(false);
+    setSourceView(true);
+  };
+
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 items-center gap-1 border-b border-gray-200 bg-gray-50 px-3 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-800">
         <button
           type="button"
-          aria-pressed={!interactive}
-          onClick={() => setInteractive(false)}
-          className={modeButtonClass(!interactive)}
+          aria-pressed={!interactive && !sourceView}
+          onClick={showStatic}
+          className={modeButtonClass(!interactive && !sourceView)}
         >
           {t("chat.htmlStaticMode", "静态预览")}
         </button>
         <button
           type="button"
-          aria-pressed={interactive}
-          onClick={() => setInteractive(true)}
+          aria-pressed={interactive && !sourceView}
+          onClick={showInteractive}
           title={t(
             "chat.htmlInteractiveHint",
             "允许脚本与外链，在隔离沙箱中运行",
           )}
-          className={modeButtonClass(interactive)}
+          className={modeButtonClass(interactive && !sourceView)}
         >
           {t("chat.htmlInteractiveMode", "交互预览")}
         </button>
+        <button
+          type="button"
+          aria-pressed={sourceView}
+          onClick={showSource}
+          className={modeButtonClass(sourceView)}
+        >
+          {t("chat.htmlSourceMode", "源码")}
+        </button>
       </div>
       {!interactive &&
+        !sourceView &&
         restrictions &&
         (restrictions.scripts > 0 || restrictions.resources > 0) && (
           <div
@@ -264,7 +291,7 @@ export default function HtmlPreview({ file }: HtmlPreviewProps) {
             </span>
             <button
               type="button"
-              onClick={() => setInteractive(true)}
+              onClick={showInteractive}
               className="shrink-0 rounded border border-amber-300 px-1.5 py-0.5 hover:bg-amber-100 dark:border-amber-800 dark:hover:bg-amber-900/40"
             >
               {t("chat.htmlSwitchInteractive", "切换到交互预览")}
@@ -272,7 +299,24 @@ export default function HtmlPreview({ file }: HtmlPreviewProps) {
           </div>
         )}
       <div className="min-h-0 flex-1 bg-white dark:bg-gray-900">
-        {interactive ? (
+        {sourceView ? (
+          sourceText !== null ? (
+            <div className="h-full overflow-auto p-2" data-testid="html-preview-source">
+              <CodeBlock
+                language="html"
+                code={sourceText}
+                showLineNumbers
+                wrapToggle
+                alwaysShowActions
+                searchable
+              />
+            </div>
+          ) : error ? (
+            errorPanel(error)
+          ) : (
+            loadingPanel
+          )
+        ) : interactive ? (
           interactiveError ? (
             errorPanel(interactiveError)
           ) : interactiveDoc ? (

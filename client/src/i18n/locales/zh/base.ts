@@ -1398,6 +1398,7 @@ const zhBase = {
     wrapCode: "自动换行",
     htmlStaticMode: "静态预览",
     htmlInteractiveMode: "交互预览",
+    htmlSourceMode: "源码",
     htmlInteractiveHint: "允许脚本与外链，在隔离沙箱中运行",
     htmlStaticRestrictedHint: "静态预览已禁用脚本与外部/相对资源",
     htmlSwitchInteractive: "切换到交互预览",

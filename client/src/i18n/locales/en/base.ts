@@ -1466,6 +1466,8 @@ const enBase = {
     htmlStaticMode: "Static preview",
     htmlInteractiveMode: "Interactive preview",
     htmlInteractiveHint: "Allow scripts and external resources inside an isolated sandbox",
+    htmlStaticRestrictedHint: "Static preview disabled scripts and external/relative resources",
+    htmlSwitchInteractive: "Switch to interactive preview",
     // DiffBlock (expand/collapse; "Collapse" reuses collapse above)
     expand: "Expand",
     copying: "Copying...",

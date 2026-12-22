@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   HTML_PREVIEW_STATIC_CSP,
   buildStaticHtmlDocument,
+  summarizeStaticHtmlRestrictions,
 } from "../htmlPreviewDocument";
 
 describe("buildStaticHtmlDocument（HTML 静态预览清洗 + CSP）", () => {
@@ -53,5 +54,12 @@ describe("buildStaticHtmlDocument（HTML 静态预览清洗 + CSP）", () => {
       "padding:8px",
     );
     expect(parsed.querySelector(".card")?.textContent).toBe("hello");
+  });
+
+  it("统计静态模式会禁用的脚本与外部/相对资源（忽略 data/blob 内联）", () => {
+    const summary = summarizeStaticHtmlRestrictions(
+      '<script>x</script><link rel="stylesheet" href="./a.css"><img src="data:image/png;base64,AA=="><img src="https://a.test/x.png"><a href="https://a.test">x</a><iframe src="./frame.html"></iframe>',
+    );
+    expect(summary).toEqual({ scripts: 1, resources: 3 });
   });
 });

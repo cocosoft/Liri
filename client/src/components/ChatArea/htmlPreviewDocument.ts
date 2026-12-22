@@ -27,6 +27,37 @@ const STATIC_FORBID_TAGS = [
   "animateTransform",
 ];
 
+export interface StaticHtmlRestrictions {
+  /** 被静态模式禁用的脚本数量 */
+  scripts: number;
+  /** 被静态模式禁用的外部/相对资源数量（样式表、图片、框架等） */
+  resources: number;
+}
+
+const RESOURCE_SELECTOR = "link[href], img[src], iframe[src], object[data], embed[src], video[src], audio[src]";
+
+function isInlineResource(value: string): boolean {
+  return /^(?:data|blob):/i.test(value.trim());
+}
+
+/** 统计原始 HTML 中会被静态安全模式禁用的脚本与外部/相对资源（仅用于提示） */
+export function summarizeStaticHtmlRestrictions(
+  rawHtml: string,
+): StaticHtmlRestrictions {
+  const doc = new DOMParser().parseFromString(rawHtml, "text/html");
+  const scripts = doc.querySelectorAll("script").length;
+  let resources = 0;
+  doc.querySelectorAll(RESOURCE_SELECTOR).forEach((node) => {
+    const value =
+      node.getAttribute("src") ??
+      node.getAttribute("href") ??
+      node.getAttribute("data") ??
+      "";
+    if (value && !isInlineResource(value)) resources += 1;
+  });
+  return { scripts, resources };
+}
+
 /**
  * 清洗原始 HTML 并生成带限制性 CSP 的完整静态文档。
  * 返回可直接交给 iframe srcDoc 的字符串。

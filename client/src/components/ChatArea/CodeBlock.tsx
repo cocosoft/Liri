@@ -1,8 +1,10 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import hljs from "highlight.js/lib/core";
 import "highlight.js/styles/github-dark.css";
 import { handleClientError } from "../../utils/handleError";
+import { usePreviewFindShortcut } from "../../hooks/usePreviewFindShortcut";
+import { applySearchHighlights, findMatchOffsets } from "./pdfSearch";
 import bash from "highlight.js/lib/languages/bash";
 import c from "highlight.js/lib/languages/c";
 import cmake from "highlight.js/lib/languages/cmake";
@@ -220,6 +222,8 @@ interface CodeBlockProps {
   wrapToggle?: boolean;
   /** 预览模式：工具栏按钮常显（不依赖 hover） */
   alwaysShowActions?: boolean;
+  /** 预览模式：支持文件内搜索（Ctrl/Cmd+F、命中计数与高亮） */
+  searchable?: boolean;
 }
 
 /** 代码块组件：语法高亮 + 复制按钮 + 语言标签（预览模式可叠加行号/换行开关） */
@@ -229,10 +233,18 @@ function CodeBlock({
   showLineNumbers = false,
   wrapToggle = false,
   alwaysShowActions = false,
+  searchable = false,
 }: CodeBlockProps) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   const [wrap, setWrap] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [activeMatch, setActiveMatch] = useState(-1);
+  const codeRef = useRef<HTMLElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const openSearch = useCallback(() => setSearchOpen(true), []);
+  usePreviewFindShortcut(searchable, searchInputRef, openSearch);
   const lineNumbers = useMemo(() => {
     if (!showLineNumbers || wrap || !code) return "";
     const count = code.split("\n").length;
@@ -267,6 +279,45 @@ function CodeBlock({
     }
   }, [code, language]);
 
+  const matchCount = useMemo(
+    () => (searchable ? findMatchOffsets(code, query).length : 0),
+    [searchable, code, query],
+  );
+  const activeIndex =
+    matchCount === 0
+      ? -1
+      : ((activeMatch % matchCount) + matchCount) % matchCount;
+
+  /** 在语法高亮后的代码 DOM 上应用/清除搜索高亮（重渲染覆盖高亮后自动补齐） */
+  useEffect(() => {
+    if (!searchable) return;
+    const el = codeRef.current;
+    if (!el) return;
+    applySearchHighlights(el, query, activeIndex);
+    if (query.trim() && activeIndex >= 0) {
+      el.querySelector<HTMLElement>(
+        "mark.pdf-search-mark-active",
+      )?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+    }
+  }, [searchable, query, activeIndex, highlighted, wrap]);
+
+  const stepMatch = (delta: number) => {
+    if (matchCount === 0) return;
+    setActiveMatch((prev) => {
+      const base = prev < 0 ? (delta > 0 ? -1 : 0) : prev;
+      return base + delta;
+    });
+  };
+
+  const closeSearch = () => {
+    setSearchOpen(false);
+    setQuery("");
+    setActiveMatch(-1);
+  };
+
+  const searchNavClass =
+    "flex h-5 w-5 items-center justify-center rounded border border-gray-600 text-gray-300 hover:bg-gray-700 disabled:opacity-40";
+
   const displayLang = language
     ? LANG_DISPLAY[language.toLowerCase()] || language
     : "";
@@ -291,6 +342,141 @@ function CodeBlock({
       <div className="flex items-center justify-between px-4 py-1.5 bg-gray-800 text-gray-400 text-xs">
         <span>{displayLang || "code"}</span>
         <div className="flex items-center gap-3">
+          {searchable &&
+            (searchOpen ? (
+              <div className="flex items-center gap-1">
+                <input
+                  ref={searchInputRef}
+                  autoFocus
+                  type="search"
+                  value={query}
+                  onChange={(event) => {
+                    setQuery(event.target.value);
+                    setActiveMatch(event.target.value.trim() ? 0 : -1);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      stepMatch(event.shiftKey ? -1 : 1);
+                    } else if (event.key === "Escape") {
+                      closeSearch();
+                    }
+                  }}
+                  placeholder={t(
+                    "office.codeSearchPlaceholder",
+                    "在代码中搜索",
+                  )}
+                  aria-label={t("office.codeSearchPlaceholder", "在代码中搜索")}
+                  data-testid="code-search-input"
+                  className="h-6 w-36 rounded border border-gray-600 bg-gray-900 px-2 text-xs text-gray-200 outline-none focus:border-blue-500"
+                />
+                <span
+                  data-testid="code-search-count"
+                  className="min-w-[44px] text-center text-[11px] text-gray-400"
+                >
+                  {query.trim()
+                    ? matchCount > 0
+                      ? t(
+                          "office.codeSearchPosition",
+                          "{{current}} / {{total}}",
+                          {
+                            current: activeIndex + 1,
+                            total: matchCount,
+                          },
+                        )
+                      : t("office.codeSearchNoResult", "无结果")
+                    : ""}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => stepMatch(-1)}
+                  disabled={matchCount === 0}
+                  aria-label={t("office.codeSearchPrev", "上一个匹配")}
+                  className={searchNavClass}
+                >
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    className="h-3 w-3"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M5 15l7-7 7 7"
+                    />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => stepMatch(1)}
+                  disabled={matchCount === 0}
+                  aria-label={t("office.codeSearchNext", "下一个匹配")}
+                  className={searchNavClass}
+                >
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    className="h-3 w-3"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M19 9l-7 7-7-7"
+                    />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  onClick={closeSearch}
+                  aria-label={t("common.close", "关闭")}
+                  className={searchNavClass}
+                >
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    className="h-3 w-3"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M6 6l12 12M18 6L6 18"
+                    />
+                  </svg>
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                data-testid="code-search-toggle"
+                onClick={() => setSearchOpen(true)}
+                title={t("office.codeSearch", "搜索")}
+                aria-label={t("office.codeSearch", "搜索")}
+                className="transition-colors hover:text-gray-200"
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  className="h-3.5 w-3.5"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M21 21l-4.35-4.35M11 18a7 7 0 100-14 7 7 0 000 14z"
+                  />
+                </svg>
+              </button>
+            ))}
           {wrapToggle && (
             <button
               type="button"
@@ -335,12 +521,14 @@ function CodeBlock({
               {lineNumbers}
             </span>
             <code
+              ref={codeRef}
               className={`hljs min-w-0 flex-1 whitespace-pre${safeLangClass(language)}`}
               dangerouslySetInnerHTML={{ __html: highlighted }}
             />
           </div>
         ) : (
           <code
+            ref={codeRef}
             className={`hljs${safeLangClass(language)}`}
             dangerouslySetInnerHTML={{ __html: highlighted }}
           />

@@ -43,6 +43,42 @@ describe("CodeBlock 预览模式（行号/自动换行/常显操作）", () => {
     expect(container.querySelectorAll("mark.pdf-search-mark")).toHaveLength(0);
   });
 
+  it("代码搜索支持区分大小写、全词与正则选项", async () => {
+    const { container } = render(
+      <CodeBlock
+        code={"Foo foo food\nFOO"}
+        language="text"
+        showLineNumbers
+        searchable
+      />,
+    );
+    fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+    const input = await screen.findByTestId("code-search-input");
+    await waitFor(() => expect(input).toHaveFocus());
+
+    fireEvent.change(input, { target: { value: "foo" } });
+    expect(screen.getByTestId("code-search-count")).toHaveTextContent("1 / 4");
+
+    fireEvent.click(screen.getByTestId("code-search-whole-word"));
+    expect(screen.getByTestId("code-search-count")).toHaveTextContent("1 / 3");
+
+    fireEvent.click(screen.getByTestId("code-search-case"));
+    expect(screen.getByTestId("code-search-count")).toHaveTextContent("1 / 1");
+    expect(container.querySelectorAll("mark.pdf-search-mark")).toHaveLength(1);
+
+    fireEvent.click(screen.getByTestId("code-search-case"));
+    fireEvent.click(screen.getByTestId("code-search-whole-word"));
+    fireEvent.click(screen.getByTestId("code-search-regex"));
+    fireEvent.change(input, { target: { value: "f.o" } });
+    expect(screen.getByTestId("code-search-count")).toHaveTextContent("1 / 4");
+
+    fireEvent.change(input, { target: { value: "(" } });
+    expect(screen.getByTestId("code-search-count")).toHaveTextContent(
+      "正则表达式无效",
+    );
+    expect(container.querySelectorAll("mark.pdf-search-mark")).toHaveLength(0);
+  });
+
   it("显示行号并在开启自动换行后隐藏行号、切换 pre 换行样式", () => {
     const { container } = render(
       <CodeBlock

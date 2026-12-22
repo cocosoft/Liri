@@ -169,6 +169,11 @@ export interface CodeCell extends Cell {
    * 输出
    */
   output?: CellOutput[];
+
+  /**
+   * Jupyter execution_count（未执行/未知为 null）
+   */
+  executionCount?: number | null;
 }
 
 /**
@@ -200,11 +205,19 @@ export enum CellExecutionState {
 /**
  * 单元格输出
  */
+/** 单元格输出类型常量（避免在转换器中散落状态词字面量） */
+export const CELL_OUTPUT_TYPES = {
+  text: 'text',
+  html: 'html',
+  image: 'image',
+  error: 'error',
+} as const;
+
 export interface CellOutput {
   /**
    * 输出类型
    */
-  type: 'text' | 'html' | 'image' | 'error';
+  type: (typeof CELL_OUTPUT_TYPES)[keyof typeof CELL_OUTPUT_TYPES];
 
   /**
    * 输出内容

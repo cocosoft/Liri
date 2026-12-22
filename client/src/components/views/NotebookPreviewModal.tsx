@@ -37,12 +37,18 @@ function NotebookPreviewModal({
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    setMarkdown("");
     (async () => {
       try {
         const result = (await fileService.convert({
           filePath,
           outputFormat: "markdown",
         })) as ConvertResponse;
+        // 请求期间切换文件/关闭弹窗 ⇒ 丢弃旧响应，避免覆盖新内容
+        if (cancelled) return;
         if (result?.error) {
           setError(result.error.message || t("files.notebookConvertFailed"));
         } else if (typeof result?.markdown === "string") {
@@ -51,11 +57,15 @@ function NotebookPreviewModal({
           setError(t("files.notebookConvertUnsupported"));
         }
       } catch (e) {
+        if (cancelled) return;
         setError(e instanceof Error ? e.message : String(e));
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     })();
+    return () => {
+      cancelled = true;
+    };
   }, [filePath, t]);
 
   return (

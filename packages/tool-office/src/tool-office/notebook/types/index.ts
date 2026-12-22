@@ -59,6 +59,7 @@ export interface CodeCell extends Cell {
   code: string;
   language: string;
   output?: CellOutput[];
+  executionCount?: number | null;
 }
 
 export interface MarkdownCell extends Cell {

@@ -260,6 +260,9 @@ describe('sessionExecutionScope', () => {
       fakeHost as unknown as Parameters<typeof createScopedStreamHost>[0],
       sessionId
     );
+    // 准备阶段（首个 appendStreamEvent 之前）也应已有活动作用域
+    const preActive = getActiveExecutionScope(sessionId);
+    expect(preActive).toBeDefined();
     const result = await scoped.host.appendStreamEvent(
       sessionId,
       ev('turn/start', { turn: 1 }, sessionId)

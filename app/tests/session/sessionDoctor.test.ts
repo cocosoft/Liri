@@ -150,6 +150,21 @@ describe('session-doctor / inspectSessionEvents', () => {
     expect(codes(events)).toContain('REQUEST_UNCLOSED');
   });
 
+  test('Tier2 显式 summaryEmpty 的压缩事件不记空摘要违规', () => {
+    const events = [
+      ev('turn/start', 1, { turn: 1 }),
+      ev('context/compaction', 2, {
+        phase: 'done',
+        beforeTokens: 1000,
+        afterTokens: 600,
+        summary: '',
+        summaryEmpty: true,
+      }),
+      ev('turn/end', 3, { turn: 1, finishReason: 'stop' }),
+    ];
+    expect(codes(events)).not.toContain('COMPACTION_EMPTY_SUMMARY');
+  });
+
   test('resolveSessionsRoot 优先 data/sessions 且文件发现跳过隐藏分区', () => {
     const root = mkdtempSync(join(tmpdir(), 'liri-session-doctor-'));
     try {

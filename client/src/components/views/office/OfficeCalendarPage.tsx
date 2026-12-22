@@ -29,6 +29,10 @@ import CalendarAddDialog, {
 import StatusBadge from "./StatusBadge";
 import DayView from "./DayView";
 import { downloadCalendarIcs } from "./officeDownload";
+import {
+  buildCalendarViewSnapshot,
+  parseCalendarViewSnapshot,
+} from "./officeCalendarContext";
 
 const logger = createLogger("components:office:CalendarPage");
 
@@ -341,15 +345,17 @@ export default function OfficeCalendarPage() {
   const { scheduleSave } = useSessionContextSync("calendar", {
     save: () => ({
       moduleType: "calendar" as const,
-      view: (viewMode === "year" ? "month" : viewMode) as
-        "month" | "week" | "day",
-      dateRange: getViewRange(),
+      ...buildCalendarViewSnapshot({ viewMode, viewYear, viewMonth, weekOffset }),
     }),
     restore: (ctx) => {
       if (ctx.moduleType !== "calendar") return;
-      if (ctx.view === "month" || ctx.view === "week") {
-        setViewMode(ctx.view);
+      const parsed = parseCalendarViewSnapshot(ctx);
+      if (parsed.view) setViewMode(parsed.view);
+      if (parsed.viewYear !== undefined && parsed.viewMonth !== undefined) {
+        setViewYear(parsed.viewYear);
+        setViewMonth(parsed.viewMonth);
       }
+      if (parsed.weekOffset !== undefined) setWeekOffset(parsed.weekOffset);
     },
   });
 

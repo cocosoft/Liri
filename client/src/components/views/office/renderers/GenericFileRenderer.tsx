@@ -6,7 +6,7 @@
  * （加载中 / 渲染中 / 已渲染 / 部分降级 / 失败），与 chat 面板保持同一套渲染能力。
  */
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import FilePreviewContent from "../../../ChatArea/FilePreviewContent";
 import MarkdownRenderer, {
@@ -20,6 +20,7 @@ import {
   parseMarkdownHeadings,
   pickActiveMarkdownHeading,
 } from "../markdownOutline";
+import { usePreviewFindShortcut } from "../usePreviewFindShortcut";
 import {
   applySearchHighlights,
   findMatchOffsets,
@@ -92,6 +93,9 @@ export function GenericFileRenderer({
   const [mdSearchQuery, setMdSearchQuery] = useState("");
   const [mdActiveMatch, setMdActiveMatch] = useState(-1);
   const [mdMatchCount, setMdMatchCount] = useState(0);
+  const mdSearchInputRef = useRef<HTMLInputElement>(null);
+  const openMarkdownSearch = useCallback(() => setMdSearchOpen(true), []);
+  usePreviewFindShortcut(isMarkdown, mdSearchInputRef, openMarkdownSearch);
 
   useEffect(() => {
     let cancelled = false;
@@ -263,6 +267,7 @@ export function GenericFileRenderer({
             {mdSearchOpen ? (
               <>
                 <input
+                  ref={mdSearchInputRef}
                   autoFocus
                   type="search"
                   value={mdSearchQuery}

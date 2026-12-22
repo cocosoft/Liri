@@ -6,7 +6,7 @@
  * - 标题达到 2 个及以上时展示文档大纲侧栏，点击跳转到对应标题
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import mammoth from "mammoth";
 import { useOfficeStore, type FileInfo } from "../../../../stores/officeStore";
@@ -23,6 +23,7 @@ import {
   applySearchHighlights,
   findMatchOffsets,
 } from "../../../ChatArea/pdfSearch";
+import { usePreviewFindShortcut } from "../usePreviewFindShortcut";
 
 interface DocxRendererProps {
   file: FileInfo;
@@ -53,6 +54,9 @@ export function DocxRenderer({ file }: DocxRendererProps) {
   const [loading, setLoading] = useState(true);
   const scrollRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const openSearch = useCallback(() => setSearchOpen(true), []);
+  usePreviewFindShortcut(true, searchInputRef, openSearch);
 
   useEffect(() => {
     let cancelled = false;
@@ -286,6 +290,7 @@ export function DocxRenderer({ file }: DocxRendererProps) {
         {searchOpen ? (
           <div className="pointer-events-auto flex items-center gap-1 rounded border border-gray-200 bg-white px-2 py-1 text-xs shadow-sm dark:border-neutral-700 dark:bg-neutral-900">
             <input
+              ref={searchInputRef}
               autoFocus
               type="search"
               value={searchQuery}

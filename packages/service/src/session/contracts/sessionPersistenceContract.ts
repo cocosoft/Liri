@@ -95,6 +95,10 @@ export interface SessionEventInput<T extends LiriEventType = LiriEventType> {
   data: LiriEvent<T>['data'];
   schemaVersion?: LiriEvent<T>['schemaVersion'];
   sourceEventSeqs?: number[];
+  /** 迁移来源标记（如 legacy-messages-jsonl）；旧内核直写省略 */
+  provenance?: string;
+  /** 迁移历史是否存在有损（坏行/跳过/转换失败）；无损迁移为 false 或省略 */
+  lossy?: boolean;
 }
 
 export interface SessionHandle {

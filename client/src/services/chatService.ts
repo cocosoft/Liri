@@ -474,7 +474,43 @@ async function fetchJSON<T>(url: string, options?: RequestInit): Promise<T> {
         body = options.body;
       }
     }
-    const res = await proxyFetch<T>(method, url, headers, body, 30000, "json");
+    // I5：尊重调用方 signal/timeout（proxyFetch 自身 30s 超时之外，按 signal 立即失败）
+    const proxyPromise = proxyFetch<T>(
+      method,
+      url,
+      headers,
+      body,
+      30000,
+      "json",
+    );
+    void proxyPromise.catch(() => {});
+    let res: Awaited<typeof proxyPromise>;
+    const signal = options?.signal;
+    if (signal) {
+      if (signal.aborted) {
+        const err = new Error("The operation was aborted");
+        err.name = "AbortError";
+        throw err;
+      }
+      let onAbort: (() => void) | undefined;
+      try {
+        res = await Promise.race([
+          proxyPromise,
+          new Promise<never>((_, reject) => {
+            onAbort = () => {
+              const err = new Error("The operation was aborted");
+              err.name = "AbortError";
+              reject(err);
+            };
+            signal.addEventListener("abort", onAbort, { once: true });
+          }),
+        ]);
+      } finally {
+        if (onAbort) signal.removeEventListener("abort", onAbort);
+      }
+    } else {
+      res = await proxyPromise;
+    }
     if (!res.ok) {
       const proxyError = res.error ?? { code: 0, message: "请求失败" };
       const status =

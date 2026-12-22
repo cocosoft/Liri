@@ -752,12 +752,14 @@ describe('收尾理由按结果语义分家（INV-EC-C2 / O2）', () => {
     expect(capture.machineReasons).toContain('finish:本轮完成');
   });
 
-  it('P1-9：turn/end 写入返回 ok:false ⇒ finalize 抛错（不再静默吞掉）', async () => {
+  it('P1-9/I1：turn/end 写入返回 ok:false ⇒ finalize 抛错且仍完成资源/状态清理', async () => {
     const capture: Capture = { events: [], machineReasons: [] };
     const assistant = {
       ...makeAssistant('最终正文'),
       blocks: [{ type: 'tool_call' }],
     } as unknown as Message;
+    const abortControllers = new Map<string, AbortController>();
+    let streamSessionEnded = false;
     await expect(
       runFinalize({
         session: makeSession([STRONG_FIRST], {}, 'sess-turn-end-barrier'),
@@ -769,8 +771,14 @@ describe('收尾理由按结果语义分家（INV-EC-C2 / O2）', () => {
             reason: 'SESSION_INVARIANT_VIOLATION',
             tailSeq: 0,
           }),
+          sessionAbortControllers: abortControllers,
+          endStreamSession: () => {
+            streamSessionEnded = true;
+          },
         }),
       })
     ).rejects.toThrow('关键会话事件写入失败');
+    expect(streamSessionEnded).toBe(true);
+    expect(capture.machineReasons.length).toBeGreaterThan(0);
   });
 });

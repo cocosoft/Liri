@@ -35,6 +35,17 @@ export function readCurrentSessionPointer(
   return typeof value === 'string' && value.length > 0 ? value : undefined;
 }
 
+/** 更新内存分桶并同步持久化指针（ChatManager setter 单行委托） */
+export function setCurrentSessionInMap(
+  map: Map<string, string>,
+  principalKey: string,
+  sessionId: string | null
+): void {
+  if (sessionId === null) map.delete(principalKey);
+  else map.set(principalKey, sessionId);
+  saveCurrentSessionPointer(principalKey, sessionId);
+}
+
 export function saveCurrentSessionPointer(
   principalKey: string,
   sessionId: string | null

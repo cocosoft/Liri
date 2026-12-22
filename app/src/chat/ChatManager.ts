@@ -94,10 +94,9 @@ import { SimpleMutex } from '@openliri/kernel';
 import { resolveWorktreeHash } from '@openliri/infra/environment';
 // 多租户 P0 阶段 2：当前会话 id 按请求身份分桶（无请求作用域 ⇒ 本地身份单桶）
 import { getRequestPrincipalKey } from '@openliri/kernel/identity/requestScope.js';
-import { saveCurrentSessionPointer } from './manager/currentSessionPointer.js';
+import { setCurrentSessionInMap } from './manager/currentSessionPointer.js';
 import { join } from 'path';
 import { getModelPricing } from '@openliri/infra/cost';
-
 import { calculateTotalCost } from '@openliri/infra/cost';
 
 import type { ChatManager } from './ChatManagerInterface.js';
@@ -334,15 +333,11 @@ export class ChatManagerImpl implements ChatManager {
   }
 
   private set _currentSessionId(id: string | null) {
-    const map = (this._currentSessionIds ??= new Map<string, string>());
-    const key = getRequestPrincipalKey();
-    if (id === null) {
-      map.delete(key);
-      saveCurrentSessionPointer(key, null);
-    } else {
-      map.set(key, id);
-      saveCurrentSessionPointer(key, id);
-    }
+    setCurrentSessionInMap(
+      (this._currentSessionIds ??= new Map<string, string>()),
+      getRequestPrincipalKey(),
+      id
+    );
   }
   /** 记录每个会话的离开时间戳，用于回切召回检测 */
   private _sessionLeaveTimes = new Map<string, number>();

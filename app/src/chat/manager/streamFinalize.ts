@@ -269,12 +269,22 @@ export class ChatStreamFinalize {
     deps.syncStateForMessage(session.id, assistantMessage);
 
     // P0-fix-3（2026-08-23，顺序错乱根因）：工具调用轮次的 turn/end 在此补写（原样外移为私有方法）。
-    await this._writeTurnEnd(
-      session,
-      assistantMessage,
-      finalResponse,
-      terminationReason
-    );
+    // P1-9 / I1：关键事件写失败先记录，保证后续资源/状态收尾仍执行，结束时再如实抛出。
+    let turnEndError: unknown = null;
+    try {
+      await this._writeTurnEnd(
+        session,
+        assistantMessage,
+        finalResponse,
+        terminationReason
+      );
+    } catch (err) {
+      turnEndError = err;
+      logger.error('streamFinalize: turn 收尾事件写入失败（继续清理后上抛）', {
+        sessionId: session.id,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
 
     // Phase 1c: 停止流式水位监测（仅停本会话，不再误停其他并发会话）
     deps.endStreamSession(session.id);
@@ -588,6 +598,7 @@ export class ChatStreamFinalize {
       newValue: deps.getToolRound(session.id),
     });
 
+    if (turnEndError) throw turnEndError;
     return assistantMessage;
   }
 

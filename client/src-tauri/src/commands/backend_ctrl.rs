@@ -27,7 +27,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::net::TcpStream;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::ipc::Channel;
 use tauri::Manager;
@@ -41,6 +42,35 @@ static BACKEND_PROCESS: Lazy<Mutex<Option<BackendProcess>>> =
     Lazy::new(|| Mutex::new(None));
 
 static BACKEND_PORT: Lazy<Mutex<u16>> = Lazy::new(|| Mutex::new(18990));
+
+/// 流式代理取消登记表：streamId → 取消标记（P1-22：JS abort 时真正中止 Rust 上游读取）
+static STREAM_CANCELS: Lazy<Mutex<HashMap<String, Arc<AtomicBool>>>> =
+    Lazy::new(|| Mutex::new(HashMap::new()));
+
+struct StreamCancelGuard {
+    key: Option<String>,
+}
+
+impl Drop for StreamCancelGuard {
+    fn drop(&mut self) {
+        if let Some(key) = &self.key {
+            if let Ok(mut map) = STREAM_CANCELS.lock() {
+                map.remove(key);
+            }
+        }
+    }
+}
+
+/// 取消一个进行中的 http_proxy_stream 请求（幂等）
+#[tauri::command]
+pub fn http_proxy_cancel(stream_id: String) -> Result<(), String> {
+    if let Ok(map) = STREAM_CANCELS.lock() {
+        if let Some(flag) = map.get(&stream_id) {
+            flag.store(true, Ordering::Relaxed);
+        }
+    }
+    Ok(())
+}
 
 static BACKEND_SECRET: Lazy<Mutex<Option<String>>> =
     Lazy::new(|| Mutex::new(None));
@@ -472,6 +502,9 @@ pub struct ProxyRequest {
     /// N-2：multipart 表单字段（文件内容 base64），与 body 互斥
     #[serde(default)]
     pub form_parts: Option<Vec<ProxyFormPart>>,
+    /// P1-22：流式请求可取消标识（仅 http_proxy_stream 使用）
+    #[serde(default)]
+    pub stream_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -614,8 +647,19 @@ pub async fn http_proxy_stream(
     // 内存优先，Tauri 重启后内存为空时从磁盘恢复
     let secret = load_secret(&app_handle);
 
+    let stream_key = request.stream_id.clone();
+    let cancel_flag = stream_key.as_ref().map(|key| {
+        let flag = Arc::new(AtomicBool::new(false));
+        if let Ok(mut map) = STREAM_CANCELS.lock() {
+            map.insert(key.clone(), flag.clone());
+        }
+        flag
+    });
+    let _cancel_guard = StreamCancelGuard { key: stream_key };
+
     let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(60))
+        // 流式连接不设总时长超时（长连接 SSE 会被 60s 截断），读空闲由 JS 侧超时控制
+        .connect_timeout(Duration::from_secs(15))
         .build()
         .map_err(|e| e.to_string())?;
 
@@ -693,7 +737,23 @@ pub async fn http_proxy_stream(
     }
 
     let mut stream = resp.bytes_stream();
-    while let Some(chunk) = stream.next().await {
+    loop {
+        let next = if let Some(flag) = &cancel_flag {
+            if flag.load(Ordering::Relaxed) {
+                break;
+            }
+            tokio::select! {
+                chunk = stream.next() => chunk,
+                _ = async {
+                    while !flag.load(Ordering::Relaxed) {
+                        tokio::time::sleep(Duration::from_millis(100)).await;
+                    }
+                } => break,
+            }
+        } else {
+            stream.next().await
+        };
+        let Some(chunk) = next else { break };
         match chunk {
             Ok(bytes) => {
                 let sent = if is_text {

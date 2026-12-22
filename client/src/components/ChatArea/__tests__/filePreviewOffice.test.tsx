@@ -306,6 +306,32 @@ describe("FilePreviewContent — Office / PDF 直渲接入", () => {
     expect(screen.getByText("Body text")).toBeInTheDocument();
   });
 
+  it("聊天 Markdown 预览可在预览与源码视图间切换", () => {
+    render(
+      <FilePreviewContent
+        file={makeFile({
+          type: "markdown",
+          name: "doc.md",
+          path: "E:\\output\\doc.md",
+          content: "# Hello\n\n**bold**",
+        })}
+        onClose={() => {}}
+      />,
+    );
+    expect(screen.getByText("Hello")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("markdown-view-source"));
+    expect(screen.queryByText("Hello")).toBeNull();
+    expect(document.querySelector("pre")?.textContent).toContain("# Hello");
+    expect(screen.getByTestId("markdown-view-source")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    fireEvent.click(screen.getByTestId("markdown-view-preview"));
+    expect(screen.getByText("Hello")).toBeInTheDocument();
+  });
+
   it("音视频预览未配置鉴权时直接使用 staticUrl 流地址", () => {
     const staticUrl =
       "http://127.0.0.1:18990/api/file/stream?path=E%3A%5Coutput%5Ca.mp3";

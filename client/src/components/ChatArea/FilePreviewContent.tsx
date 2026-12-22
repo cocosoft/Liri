@@ -29,6 +29,14 @@ function escapeClosingTag(content: string, tag: "script" | "style"): string {
   return content.replace(new RegExp(`</${tag}>`, "gi"), `<\\/${tag}>`);
 }
 
+/** 预览视图切换按钮样式（CSV 表格/文本、Markdown 预览/源码） */
+const previewViewButtonClass = (active: boolean) =>
+  `rounded px-2 py-0.5 transition-colors ${
+    active
+      ? "bg-blue-600 text-white"
+      : "text-gray-600 hover:bg-gray-200 dark:text-gray-300 dark:hover:bg-gray-700"
+  }`;
+
 interface FilePreviewContentProps {
   file: FilePreview;
   onClose: () => void;
@@ -63,8 +71,11 @@ function FilePreviewContent({
   const searchPartial = paging.nextOffset !== null;
   /** CSV/TSV 视图：false = 表格，true = 文本（切换文件时回到表格） */
   const [delimitedAsText, setDelimitedAsText] = useState(false);
+  /** Markdown 视图：false = 预览，true = 源码（切换文件时回到预览） */
+  const [markdownAsSource, setMarkdownAsSource] = useState(false);
   useEffect(() => {
     setDelimitedAsText(false);
+    setMarkdownAsSource(false);
   }, [file.path]);
   /** PDF/图片缩放：办公模块由工具栏受控传入，聊天文件面板使用本地状态 + 浮层 */
   const [internalZoom, setInternalZoom] = useState(100);
@@ -220,12 +231,6 @@ function FilePreviewContent({
   // CSV / TSV：按表格渲染（空内容仍走上面的加载态守卫）
   const delimited = detectDelimitedDelimiter(file.name);
   if (file.type === "text" && delimited) {
-    const viewButtonClass = (active: boolean) =>
-      `rounded px-2 py-0.5 transition-colors ${
-        active
-          ? "bg-blue-600 text-white"
-          : "text-gray-600 hover:bg-gray-200 dark:text-gray-300 dark:hover:bg-gray-700"
-      }`;
     return (
       <div className="flex flex-col h-full">
         <FileHeader file={file} onClose={handleClose} hidden={hideHeader} />
@@ -235,7 +240,7 @@ function FilePreviewContent({
             data-testid="delimited-view-table"
             aria-pressed={!delimitedAsText}
             onClick={() => setDelimitedAsText(false)}
-            className={viewButtonClass(!delimitedAsText)}
+            className={previewViewButtonClass(!delimitedAsText)}
           >
             {t("office.delimitedViewTable", "表格")}
           </button>
@@ -244,7 +249,7 @@ function FilePreviewContent({
             data-testid="delimited-view-text"
             aria-pressed={delimitedAsText}
             onClick={() => setDelimitedAsText(true)}
-            className={viewButtonClass(delimitedAsText)}
+            className={previewViewButtonClass(delimitedAsText)}
           >
             {t("office.delimitedViewText", "文本")}
           </button>
@@ -289,21 +294,59 @@ function FilePreviewContent({
     return (
       <div className="flex flex-col h-full">
         <FileHeader file={file} onClose={handleClose} hidden={hideHeader} />
-        {/* P1-9：`prose dark:prose-invert` 为失效类（未装 typography 插件）⇒ 清理 */}
-        <div
-          data-testid="preview-scroll"
-          onScroll={handleContentScroll}
-          className="flex-1 overflow-auto p-4 max-w-none"
-        >
-          <MarkdownFrontmatterView
-            fields={parsedMarkdown.fields}
-            raw={parsedMarkdown.raw}
-          />
-          <MarkdownRenderer
-            content={parsedMarkdown.body}
-            baseFilePath={file.path}
-          />
+        <div className="flex shrink-0 items-center justify-end gap-1 border-b border-gray-200 bg-gray-50 px-4 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-900">
+          <button
+            type="button"
+            data-testid="markdown-view-preview"
+            aria-pressed={!markdownAsSource}
+            onClick={() => setMarkdownAsSource(false)}
+            className={previewViewButtonClass(!markdownAsSource)}
+          >
+            {t("office.markdownViewPreview", "预览")}
+          </button>
+          <button
+            type="button"
+            data-testid="markdown-view-source"
+            aria-pressed={markdownAsSource}
+            onClick={() => setMarkdownAsSource(true)}
+            className={previewViewButtonClass(markdownAsSource)}
+          >
+            {t("office.markdownViewSource", "源码")}
+          </button>
         </div>
+        {markdownAsSource ? (
+          <div
+            data-testid="preview-scroll"
+            onScroll={handleContentScroll}
+            className="flex-1 overflow-auto"
+          >
+            <CodeBlock
+              language={file.language || "markdown"}
+              code={content}
+              showLineNumbers
+              wrapToggle
+              alwaysShowActions
+              searchable
+              searchPartial={searchPartial}
+            />
+          </div>
+        ) : (
+          // P1-9：`prose dark:prose-invert` 为失效类（未装 typography 插件）⇒ 清理
+          <div
+            data-testid="preview-scroll"
+            onScroll={handleContentScroll}
+            className="flex-1 overflow-auto p-4 max-w-none"
+          >
+            <MarkdownFrontmatterView
+              fields={parsedMarkdown.fields}
+              raw={parsedMarkdown.raw}
+            />
+            <MarkdownRenderer
+              content={parsedMarkdown.body}
+              baseFilePath={file.path}
+            />
+          </div>
+        )}
         {loadMoreBar}
       </div>
     );

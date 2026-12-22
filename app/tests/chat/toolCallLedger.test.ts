@@ -19,9 +19,9 @@ import {
 
 describe('canonicalizeToolArgs', () => {
   test('对象键顺序不同但语义相同 ⇒ 同一 key', () => {
-    expect(
-      canonicalizeToolArgs({ b: 1, a: { y: 2, x: 1 } })
-    ).toBe(canonicalizeToolArgs({ a: { x: 1, y: 2 }, b: 1 }));
+    expect(canonicalizeToolArgs({ b: 1, a: { y: 2, x: 1 } })).toBe(
+      canonicalizeToolArgs({ a: { x: 1, y: 2 }, b: 1 })
+    );
   });
 
   test('数组顺序保留；显式 volatile 键被剔除', () => {
@@ -50,8 +50,9 @@ describe('ToolCallLedger.record', () => {
   test('只读工具重复决策：allow → reuse → inject_correction → ... → converge', () => {
     const ledger = new ToolCallLedger();
     const call = { name: 'grep', input: { pattern: 'x' } };
-    const decisions = Array.from({ length: 5 }, () =>
-      ledger.record(call).decision
+    const decisions = Array.from(
+      { length: 5 },
+      () => ledger.record(call).decision
     );
     expect(decisions).toEqual([
       'allow',
@@ -65,8 +66,9 @@ describe('ToolCallLedger.record', () => {
   test('非只读工具第 2 次不 reuse，第 3 次纠偏、第 5 次收敛', () => {
     const ledger = new ToolCallLedger();
     const call = { name: 'file_write', input: { path: 'x', content: 'a' } };
-    const decisions = Array.from({ length: 5 }, () =>
-      ledger.record(call).decision
+    const decisions = Array.from(
+      { length: 5 },
+      () => ledger.record(call).decision
     );
     expect(decisions).toEqual([
       'allow',

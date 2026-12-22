@@ -158,8 +158,6 @@ describe('sessionExecutionScope', () => {
       { executionScope: freshScope }
     );
     expect(fresh.ok).toBe(true);
-    expect(
-      (await store.getOrCreateEventLog(sessionId).read()).length
-    ).toBe(2);
+    expect((await store.getOrCreateEventLog(sessionId).read()).length).toBe(2);
   });
 });

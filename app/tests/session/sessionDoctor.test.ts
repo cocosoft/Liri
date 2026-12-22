@@ -153,7 +153,9 @@ describe('session-doctor / inspectSessionEvents', () => {
     const root = mkdtempSync(join(tmpdir(), 'liri-session-doctor-'));
     try {
       mkdirSync(join(root, 'sessions', 'persistence'), { recursive: true });
-      mkdirSync(join(root, 'data', 'sessions', 'p1', 's1'), { recursive: true });
+      mkdirSync(join(root, 'data', 'sessions', 'p1', 's1'), {
+        recursive: true,
+      });
       writeFileSync(
         join(root, 'data', 'sessions', 'p1', 's1', 'events.jsonl'),
         '',

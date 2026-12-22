@@ -598,3 +598,5 @@ cd app && bun run session:doctor -- --home <隔离或只读数据目录> --metri
 - 前端全量：临时在 worktree `vite.config.ts` 加入 `server.fs.allow` 解决 node_modules junction 解析限制后，`cd client && bun run test` → **227 files / 1543 tests pass**；`cd client && bun run typecheck` → exit 0（临时配置已还原，未提交）；
 - E2E：隔离 `LIRI_HOME` 下运行 `bun run test:e2e e2e/session-remediation.spec.ts --reporter=line` → **1 passed**（会话列表渲染 + 两临时会话切换）；
 - 诊断：`cd app && bun run session:doctor -- --home <用户数据根只读> --metrics --json` → 74 活跃会话 / 33905 事件 / 3079 条诊断（含新增投影一致性检查），基线已刷新。
+- 门禁（本轮新增代码相关）：`lint:session` / `lint:invariants` / `lint:arch` / `lint:infra` / `lint:package-independence` / `lint:mock` / `lint:no-module-mock` / `lint:fn-size` / `lint:complexity` / `lint:state-ratchet` / `lint:consts` / `lint:scripts` / `lint:license` / `contract:golden` / `lint:error-handling:check` 均通过；`app lint`（ESLint）与 `client lint` 均 0 error。
+- 完整 `bun run ci` 尚被**既有/无关**门禁阻塞：`lint:size`（既有 `client/src/components/ChatArea/ChatMessage.tsx` 2001 行，>2000 阈值，本次未改动该文件）、`lint:packages`（既有 packages/office 等 40 个 Prettier 错误，非本次改动文件）。本次新增文件已按 Prettier 修复并保持通过。

@@ -13,10 +13,11 @@
  */
 
 import { READ_TOOLS } from '@openliri/infra/constants/toolKinds';
-
-const DEFAULT_REUSE_THRESHOLD = 2;
-const DEFAULT_CORRECTION_THRESHOLD = 3;
-const DEFAULT_CONVERGE_THRESHOLD = 5;
+import {
+  TOOL_CALL_CORRECTION_AT,
+  TOOL_CALL_CONVERGE_AT,
+  TOOL_CALL_REUSE_AT,
+} from './defaults';
 
 export type ToolCallLedgerDecision =
   | 'allow'
@@ -67,7 +68,9 @@ function normalizeValue(
   if (seen.has(value)) return '[Circular]';
   seen.add(value);
   if (Array.isArray(value)) {
-    const result = value.map((item) => normalizeValue(item, volatileKeys, seen));
+    const result = value.map((item) =>
+      normalizeValue(item, volatileKeys, seen)
+    );
     seen.delete(value);
     return result;
   }
@@ -108,11 +111,10 @@ export class ToolCallLedger {
   private readonly readOnlyTools: ReadonlySet<string>;
 
   constructor(options: ToolCallLedgerOptions = {}) {
-    this.reuseThreshold = options.reuseThreshold ?? DEFAULT_REUSE_THRESHOLD;
+    this.reuseThreshold = options.reuseThreshold ?? TOOL_CALL_REUSE_AT;
     this.correctionThreshold =
-      options.correctionThreshold ?? DEFAULT_CORRECTION_THRESHOLD;
-    this.convergeThreshold =
-      options.convergeThreshold ?? DEFAULT_CONVERGE_THRESHOLD;
+      options.correctionThreshold ?? TOOL_CALL_CORRECTION_AT;
+    this.convergeThreshold = options.convergeThreshold ?? TOOL_CALL_CONVERGE_AT;
     this.volatileKeys = options.volatileKeys ?? [];
     this.readOnlyTools = options.readOnlyTools ?? READ_TOOLS;
   }

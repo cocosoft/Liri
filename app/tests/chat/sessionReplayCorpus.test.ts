@@ -16,12 +16,7 @@ import {
   readSessionEventFile,
 } from '../../scripts/session-doctor';
 
-const FIXTURE_DIR = join(
-  import.meta.dir,
-  '..',
-  'fixtures',
-  'session-replay'
-);
+const FIXTURE_DIR = join(import.meta.dir, '..', 'fixtures', 'session-replay');
 
 interface FixtureExpectation {
   file: string;

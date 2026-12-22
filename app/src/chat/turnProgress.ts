@@ -105,7 +105,9 @@ export class TurnProgressTracker {
   }
 }
 
-export function shouldConverge(snapshot: ProgressSnapshot): ConvergenceDecision {
+export function shouldConverge(
+  snapshot: ProgressSnapshot
+): ConvergenceDecision {
   if (snapshot.consecutiveNoProgress >= NO_PROGRESS_CONVERGE_ROUNDS) {
     return { converge: true, reason: 'no_progress' };
   }

@@ -9,6 +9,8 @@
  * 旧代次提交统一返回 `STALE_EXECUTION_COMMIT` 并计数，禁止静默写入。
  */
 
+import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
+
 export interface SessionExecutionScope {
   sessionId: string;
   epoch: number;
@@ -16,14 +18,17 @@ export interface SessionExecutionScope {
   createdAt: number;
 }
 
-export class StaleExecutionScopeError extends Error {
-  readonly code = 'STALE_EXECUTION_COMMIT' as const;
+export class StaleExecutionScopeError extends AppError {
   readonly scope: SessionExecutionScope;
   readonly currentEpoch: number;
 
   constructor(scope: SessionExecutionScope, currentEpoch: number) {
     super(
-      `execution scope stale: session=${scope.sessionId} epoch=${scope.epoch} current=${currentEpoch}`
+      `execution scope stale: session=${scope.sessionId} epoch=${scope.epoch} current=${currentEpoch}`,
+      ErrorCategory.EXECUTION,
+      ErrorSeverity.MEDIUM,
+      'STALE_EXECUTION_COMMIT',
+      { scope, currentEpoch }
     );
     this.name = 'StaleExecutionScopeError';
     this.scope = scope;

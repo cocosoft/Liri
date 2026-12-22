@@ -360,7 +360,7 @@ export class ChatEventLogStore {
     try {
       assertScopeCurrent(scope);
     } catch {
-      // assertScopeCurrent 已计数；此处只做拒绝归因
+      // @ignore-catch — assertScopeCurrent 已计数并抛出，此处仅转换为结构化拒绝结果（不静默吞错）
     }
     logger.warn('chat:manager 事件被过期执行作用域拒绝写入', {
       sessionId,

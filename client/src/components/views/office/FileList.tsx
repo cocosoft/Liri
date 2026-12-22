@@ -10,6 +10,7 @@ import { useOfficeStore, type FileInfo } from "../../../stores/officeStore";
 import { officeApi } from "../../../services/officeApi";
 import { inferFileType, SUPPORTED_FILE_ACCEPT } from "../../../stores/chat";
 import { handleClientError } from "../../../utils/handleError";
+import { formatFileSize } from "../../../utils/format";
 import {
   OFFICE_FILE_FILTERS,
   matchesOfficeFileFilter,
@@ -264,13 +265,6 @@ export function FileList() {
     [renameValue, refreshFileList, t, showActionError],
   );
 
-  /** 格式化文件大小 */
-  const formatSize = (bytes: number): string => {
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  };
-
   /** roving tabindex：仅选中行（或首行）可被 Tab 聚焦 */
   const selectedVisibleIndex = selectedFile
     ? filteredFiles.findIndex((f) => f.id === selectedFile.id)
@@ -328,7 +322,7 @@ export function FileList() {
                 {file.name}
               </span>
               <span className="text-xs text-gray-400 flex-shrink-0">
-                {formatSize(file.size)}
+                {formatFileSize(file.size)}
               </span>
             </>
           )}

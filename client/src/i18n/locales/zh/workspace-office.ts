@@ -37,6 +37,8 @@ export const zhWorkspaceOffice = {
   openWithSystemFailed: "用系统应用打开失败",
   refreshPreview: "刷新预览",
   previewRefreshFailed: "刷新预览失败",
+  previewFileChanged: "文件已在外部更新",
+  previewReloadNow: "重新加载",
   cancel: "取消",
   backToList: "返回列表",
   mailFrom: "发件人",

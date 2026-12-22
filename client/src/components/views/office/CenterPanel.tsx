@@ -86,6 +86,9 @@ function PreviewContent({
   );
 }
 
+/** 外部文件变更轮询间隔（窗口聚焦时也会立即检查） */
+const EXTERNAL_CHANGE_POLL_MS = 15000;
+
 export function CenterPanel() {
   const { t } = useTranslation();
 
@@ -150,12 +153,22 @@ export function CenterPanel() {
   const [previewVersion, setPreviewVersion] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [zoomMenuOpen, setZoomMenuOpen] = useState(false);
+  /** 当前预览已渲染时对应的文件 mtime（外部变更检测基准） */
+  const renderedMtimeRef = useRef<number | null>(null);
+  const [staleChange, setStaleChange] = useState(false);
+  useEffect(() => {
+    renderedMtimeRef.current = selectedFile?.mtime ?? null;
+    setStaleChange(false);
+  }, [selectedFile?.id]);
   const handleRefreshPreview = useCallback(async () => {
     if (!selectedFile || refreshing) return;
     setRefreshing(true);
     invalidatePreviewCache(selectedFile.id);
     try {
       await refreshFileList();
+      renderedMtimeRef.current =
+        useOfficeStore.getState().selectedFile?.mtime ?? null;
+      setStaleChange(false);
       setPreviewVersion((value) => value + 1);
       setPreviewState("loading");
     } catch (err) {
@@ -176,6 +189,38 @@ export function CenterPanel() {
     showActionError,
     t,
   ]);
+
+  /** 外部文件变更检测：窗口聚焦 + 定时轮询刷新列表，mtime 变化时展示变更条 */
+  const checkExternalChange = useCallback(async () => {
+    const current = useOfficeStore.getState().selectedFile;
+    const known = renderedMtimeRef.current;
+    if (!current || known === null || refreshing) return;
+    if (
+      typeof document !== "undefined" &&
+      document.visibilityState === "hidden"
+    ) {
+      return;
+    }
+    await refreshFileList();
+    const latest = useOfficeStore
+      .getState()
+      .fileList.find((item) => item.id === current.id);
+    if (latest && latest.mtime !== known) setStaleChange(true);
+  }, [refreshFileList, refreshing]);
+
+  useEffect(() => {
+    const onFocus = () => {
+      void checkExternalChange();
+    };
+    window.addEventListener("focus", onFocus);
+    const timer = setInterval(() => {
+      void checkExternalChange();
+    }, EXTERNAL_CHANGE_POLL_MS);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      clearInterval(timer);
+    };
+  }, [checkExternalChange]);
 
   /** 缩放控制 */
   const zoomIn = () => setPreviewZoom(previewZoom + 10);
@@ -392,6 +437,23 @@ export function CenterPanel() {
               {t("office.openWithSystem", "系统打开")}
             </button>
           </div>
+        </div>
+      )}
+
+      {staleChange && selectedFile && (
+        <div
+          data-testid="preview-stale-banner"
+          className="flex shrink-0 items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-800 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-200"
+        >
+          <span>{t("office.previewFileChanged", "文件已在外部更新")}</span>
+          <button
+            type="button"
+            data-testid="preview-reload-changed"
+            onClick={() => void handleRefreshPreview()}
+            className="shrink-0 rounded border border-amber-300 px-1.5 py-0.5 hover:bg-amber-100 dark:border-amber-800 dark:hover:bg-amber-900/40"
+          >
+            {t("office.previewReloadNow", "重新加载")}
+          </button>
         </div>
       )}
 

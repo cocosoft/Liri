@@ -77,6 +77,24 @@ describe("HtmlPreview（静态安全预览 + 交互沙箱预览）", () => {
     );
   });
 
+  it("静态预览存在被禁用脚本/资源时提示，并可从提示切到交互预览", async () => {
+    getMock.mockResolvedValue({
+      ok: true,
+      data: fakeBlob(
+        "<!DOCTYPE html><html><body><p>hi</p><script>alert(1)</script></body></html>",
+      ),
+    });
+    render(<HtmlPreview file={FILE} />);
+    await screen.findByTestId("html-preview-static");
+    expect(screen.getByTestId("html-static-notice")).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "切换到交互预览" }),
+    );
+    expect(screen.getByTestId("html-preview-interactive")).toBeInTheDocument();
+    expect(screen.queryByTestId("html-static-notice")).toBeNull();
+  });
+
   it("静态预览读取失败：展示错误并可重试", async () => {
     getMock
       .mockResolvedValueOnce({ ok: false, error: { message: "文件不存在" } })

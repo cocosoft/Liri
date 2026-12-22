@@ -12,7 +12,11 @@ import { http } from "../../services/httpClient";
 import { buildBackendFileHtmlUrl } from "../../services/backendUrl";
 import { handleClientError } from "../../utils/handleError";
 import type { FilePreview } from "../../types";
-import { buildStaticHtmlDocument } from "./htmlPreviewDocument";
+import {
+  buildStaticHtmlDocument,
+  summarizeStaticHtmlRestrictions,
+  type StaticHtmlRestrictions,
+} from "./htmlPreviewDocument";
 
 interface HtmlPreviewProps {
   file: FilePreview;
@@ -22,12 +26,15 @@ export default function HtmlPreview({ file }: HtmlPreviewProps) {
   const { t } = useTranslation();
   const [interactive, setInteractive] = useState(false);
   const [staticDoc, setStaticDoc] = useState<string | null>(null);
+  const [restrictions, setRestrictions] =
+    useState<StaticHtmlRestrictions | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
     setStaticDoc(null);
+    setRestrictions(null);
     setError(null);
 
     async function load() {
@@ -43,6 +50,7 @@ export default function HtmlPreview({ file }: HtmlPreviewProps) {
         }
         const source = await (blobRes.data as Blob).text();
         if (cancelled) return;
+        setRestrictions(summarizeStaticHtmlRestrictions(source));
         setStaticDoc(buildStaticHtmlDocument(source));
       } catch (err) {
         if (cancelled) return;
@@ -91,6 +99,28 @@ export default function HtmlPreview({ file }: HtmlPreviewProps) {
           {t("chat.htmlInteractiveMode", "交互预览")}
         </button>
       </div>
+      {!interactive &&
+        restrictions &&
+        (restrictions.scripts > 0 || restrictions.resources > 0) && (
+          <div
+            data-testid="html-static-notice"
+            className="flex shrink-0 items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-3 py-1 text-[11px] text-amber-800 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-200"
+          >
+            <span>
+              {t(
+                "chat.htmlStaticRestrictedHint",
+                "静态预览已禁用脚本与外部/相对资源",
+              )}
+            </span>
+            <button
+              type="button"
+              onClick={() => setInteractive(true)}
+              className="shrink-0 rounded border border-amber-300 px-1.5 py-0.5 hover:bg-amber-100 dark:border-amber-800 dark:hover:bg-amber-900/40"
+            >
+              {t("chat.htmlSwitchInteractive", "切换到交互预览")}
+            </button>
+          </div>
+        )}
       <div className="min-h-0 flex-1 bg-white dark:bg-gray-900">
         {interactive ? (
           <iframe

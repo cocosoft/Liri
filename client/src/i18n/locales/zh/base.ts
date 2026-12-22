@@ -1394,6 +1394,8 @@ const zhBase = {
     htmlStaticMode: "静态预览",
     htmlInteractiveMode: "交互预览",
     htmlInteractiveHint: "允许脚本与外链，在隔离沙箱中运行",
+    htmlStaticRestrictedHint: "静态预览已禁用脚本与外部/相对资源",
+    htmlSwitchInteractive: "切换到交互预览",
     // DiffBlock（展开/折叠「收起」复用上方 collapse）
     expand: "展开",
     copying: "复制中...",

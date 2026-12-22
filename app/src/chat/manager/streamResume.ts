@@ -77,6 +77,10 @@ import { TRANSIENT_AWAITING_APPROVAL } from '../services/ToolExecutionService';
 import { decideTurnEnd } from '../services/turnRuntime';
 import { closeSupersededTurnsBeforeNewTurn } from '../services/turnOwnership';
 import {
+  assertCriticalEventWritten,
+  CriticalEventWriteError,
+} from '../services/criticalEventBarrier';
+import {
   readApprovalResumeEvents,
   resolveSuspendedTurnForApproval,
   resolveToolCallTurns,
@@ -799,8 +803,7 @@ export class ChatStreamResume {
         }
         if (suspendedTurn && suspendedTurn > 0) {
           resumeTurnNo = suspendedTurn;
-          clearTurnSuspended(sessionId, suspendedTurn);
-          await deps.appendStreamEvent(sessionId, {
+          const resumed = await deps.appendStreamEvent(sessionId, {
             type: 'session/suspension',
             seq: 0,
             time: Date.now(),
@@ -815,6 +818,9 @@ export class ChatStreamResume {
                 : {}),
             },
           });
+          // P1-9：resumed 事件失败不得继续执行（否则审批卡已消费、日志仍挂起）
+          assertCriticalEventWritten(resumed, sessionId, 'session/suspension');
+          clearTurnSuspended(sessionId, suspendedTurn);
           logger.info('resumeStream: 接管挂起中的回合（不新开 turn/start）', {
             sessionId,
             turn: suspendedTurn,
@@ -857,11 +863,30 @@ export class ChatStreamResume {
                   : {}),
               },
             });
-            if (started.ok) resumeTurnNo = nextTurn;
+            assertCriticalEventWritten(started, sessionId, 'turn/start');
+            resumeTurnNo = nextTurn;
           }
         }
-      } catch {
-        // @ignore-catch — 事件追加失败不阻断续跑（CS03）；未开启 ⇒ finally 也不写 end
+      } catch (err) {
+        if (err instanceof CriticalEventWriteError) {
+          logger.error(
+            'resumeStream: 关键状态事件写入失败，fail-closed 中止续跑',
+            {
+              sessionId,
+              eventType: err.eventType,
+              reason: err.reason,
+            }
+          );
+          resumeTurnNo = 0;
+          yield {
+            type: 'error',
+            content: `续跑中止：会话状态事件写入失败（${err.reason}）`,
+            sessionId,
+            errorCode: 'CRITICAL_EVENT_WRITE_FAILED',
+          } as ChatStreamChunk;
+          return null as unknown as Message;
+        }
+        // @ignore-catch — 非关键路径事件追加失败不阻断续跑（CS03）；未开启 ⇒ finally 也不写 end
         resumeTurnNo = 0;
       }
 
@@ -1176,9 +1201,8 @@ export class ChatStreamResume {
             // L5（2026-12-12）：续跑再次挂起 ⇒ 仍**不写** turn/end（回合继续跨挂起）。
             // 挂起事实由 `session/suspension{suspended, turn}` 承载；本 turn 的终态由
             // 真正跑完的那次续跑写（同一 turn，唯一一条 turn/end）。
-            markTurnSuspended(sessionId, resumeTurnNo);
             const suspension = getSessionSuspensionRegistry().peek(sessionId);
-            await deps.appendStreamEvent(sessionId, {
+            const suspended = await deps.appendStreamEvent(sessionId, {
               type: 'session/suspension',
               seq: 0,
               time: Date.now(),
@@ -1206,8 +1230,14 @@ export class ChatStreamResume {
                   : {}),
               },
             });
+            assertCriticalEventWritten(
+              suspended,
+              sessionId,
+              'session/suspension'
+            );
+            markTurnSuspended(sessionId, resumeTurnNo);
           } else {
-            await deps.appendStreamEvent(sessionId, {
+            const ended = await deps.appendStreamEvent(sessionId, {
               type: 'turn/end',
               seq: 0,
               time: Date.now(),
@@ -1227,11 +1257,12 @@ export class ChatStreamResume {
                   : {}),
               },
             });
+            assertCriticalEventWritten(ended, sessionId, 'turn/end');
             // 与 `streamFinalize` 同口径：顺序 turn/end → session/suspension(saved)。
             // 开关关 ⇒ 无快照 ⇒ 不写（零行为）；只落哈希与条数。
             const suspension = getSessionSuspensionRegistry().peek(sessionId);
             if (suspension) {
-              await deps.appendStreamEvent(sessionId, {
+              const saved = await deps.appendStreamEvent(sessionId, {
                 type: 'session/suspension',
                 seq: 0,
                 time: Date.now(),
@@ -1246,10 +1277,26 @@ export class ChatStreamResume {
                   pendingCallCount: suspension.pendingCallIds.length,
                 },
               });
+              assertCriticalEventWritten(
+                saved,
+                sessionId,
+                'session/suspension'
+              );
             }
           }
-        } catch {
-          // @ignore-catch — 收尾事件失败不阻断（CS03）
+        } catch (err) {
+          if (err instanceof CriticalEventWriteError) {
+            logger.error(
+              'resumeStream: 收尾状态事件写入失败，fail-closed 上抛',
+              {
+                sessionId,
+                eventType: err.eventType,
+                reason: err.reason,
+              }
+            );
+            throw err;
+          }
+          // @ignore-catch — 非关键收尾事件失败不阻断（CS03）
         }
       }
       // 2026-12-06：状态机收口（复位过才收）。正常/失败均回 idle（与 sendMessage 的

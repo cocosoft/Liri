@@ -1199,6 +1199,9 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
     }
     this.sessions.set(session.id, { ...session });
     this.messages.set(session.id, []);
+    // P1-4（2026-12-22）：同 id 重建（渠道确定性 id / 恢复重建）必须清除删除墓碑，
+    // 否则该会话在本进程内永久无法写入（updateSession/addMessage/enqueueWrite 被拦）。
+    this.deletedSessionIds.delete(session.id);
     return session.id;
   }
 
@@ -1409,41 +1412,47 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
     logger.debug('deleteSession:新链 FileSystemUnifiedStorage 软删除', {
       sessionId,
     });
-    this.sessions.delete(sessionId);
-    this.messages.delete(sessionId);
-    // H6：软删除同步清理消息计数
-    this.messageCounts.delete(sessionId);
-    this.partitionRootCache.delete(sessionId);
 
-    // P2-3 修复（2026-09-26）：拦写标记**必须在 rename 之前**置位。
-    // 原实现放在 rename 成功之后 ⇒ rename 失败（Windows EPERM：在飞流仍持句柄）时拦写同时失效，
-    // 活跃流继续写回"已删"目录（`mkdir recursive`）⇒ 产出"只留 memory.md / messages.jsonl"的
-    // 第二类孤儿。会话此刻在内存与列表中均已删除，无论物理目录能否移入 `.trash`，
-    // 都不得让后续落盘把它重建出来。
-    this.deletedSessionIds.add(sessionId);
-
-    // A（2026-09-26）：从**实体所在分区**移入该分区自己的 `.trash`（读/写/删同分区）
-    const root = this.rootFor(sessionId);
-    await this.moveSessionDirToTrash(root, sessionId);
-
-    // A2（2026-11-25，真机 `session_mwpj4amge75a67ec4f`）：同一 id 在其它分区还留有副本
-    // （分区漂移时代写出的"只有 session.json"半份目录）⇒ 一并软删。否则用户删除后，
-    // 重启期 `loadAllSessions` 会把残留副本当会话列出 ⇒ 出现"点开无消息"的幽灵会话。
-    for (const partition of new Set([this.basePath, ...this.legacyRoots])) {
-      if (partition === root) continue;
-      let present = false;
+    // P1-3（2026-12-22）：删除与同会话写入共用写队列（排空在途写），且**先完成磁盘
+    // 软删、再清内存**；磁盘失败如实上抛并回滚拦写标记，内存态保持原样可重试。
+    // 拦写标记在 rename 之前置位（P2-3）：删除期间及成功后，滞后落盘不得重建目录。
+    await this.enqueueWrite(sessionId, async () => {
+      this.deletedSessionIds.add(sessionId);
       try {
-        present = existsSync(sessionDir(partition, sessionId));
-      } catch {
-        // sessionDir 对路径越界 id 抛错 ⇒ 该分区无合法副本
+        // A（2026-09-26）：从**实体所在分区**移入该分区自己的 `.trash`（读/写/删同分区）
+        const root = this.rootFor(sessionId);
+        await this.moveSessionDirToTrash(root, sessionId);
+
+        // A2（2026-11-25，真机 `session_mwpj4amge75a67ec4f`）：同一 id 在其它分区还留有副本
+        // （分区漂移时代写出的"只有 session.json"半份目录）⇒ 一并软删。否则用户删除后，
+        // 重启期 `loadAllSessions` 会把残留副本当会话列出 ⇒ 出现"点开无消息"的幽灵会话。
+        for (const partition of new Set([this.basePath, ...this.legacyRoots])) {
+          if (partition === root) continue;
+          let present = false;
+          try {
+            present = existsSync(sessionDir(partition, sessionId));
+          } catch {
+            // sessionDir 对路径越界 id 抛错 ⇒ 该分区无合法副本
+          }
+          if (!present) continue;
+          logger.info(
+            'deleteSession:清理同一会话在其它分区的残留副本（分区漂移产物）',
+            { sessionId, partition }
+          );
+          await this.moveSessionDirToTrash(partition, sessionId);
+        }
+      } catch (err) {
+        // 失败回滚：会话仍在磁盘，内存态与后续写入必须保持可用（可重试删除）
+        this.deletedSessionIds.delete(sessionId);
+        throw err;
       }
-      if (!present) continue;
-      logger.info(
-        'deleteSession:清理同一会话在其它分区的残留副本（分区漂移产物）',
-        { sessionId, partition }
-      );
-      await this.moveSessionDirToTrash(partition, sessionId);
-    }
+
+      this.sessions.delete(sessionId);
+      this.messages.delete(sessionId);
+      // H6：软删除同步清理消息计数
+      this.messageCounts.delete(sessionId);
+      this.partitionRootCache.delete(sessionId);
+    });
   }
 
   /**
@@ -1460,11 +1469,17 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
       await fs.mkdir(path.dirname(trashDir), { recursive: true });
       await renameToTrashWithRetry(dir, trashDir);
     } catch (err) {
-      // 目标不存在（会话目录可能已物理删除/损坏隔离）时忽略
-      handleError(err, {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code === 'ENOENT') {
+        // 目标不存在（会话目录可能已物理删除/损坏隔离）⇒ 幂等忽略
+        return;
+      }
+      // P1-3：磁盘软删失败不得吞错（否则上层返回成功、重启后会话复活）
+      void handleError(err, {
         module: 'session:storage',
         action: 'deleteSession',
       });
+      throw err;
     }
   }
 

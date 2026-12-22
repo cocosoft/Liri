@@ -443,6 +443,39 @@ describe('P1-10: fork 跨会话一致性校验（A 声明=事实 / B 前缀同�
   });
 });
 
+describe('P1-2: 崩溃恢复瞬时失败后可重试（不永久 latch）', () => {
+  it('首次 recoverAfterCrash 失败 → 再次 initialize 重新执行并成功', async () => {
+    const gateway = makeFsGateway();
+    const manager = (
+      gateway as unknown as {
+        crashRecoveryManager: {
+          recoverAfterCrash: () => Promise<unknown>;
+        };
+      }
+    ).crashRecoveryManager;
+    let calls = 0;
+    const spy = spyOn(manager, 'recoverAfterCrash').mockImplementation(
+      async () => {
+        calls += 1;
+        if (calls === 1) throw new Error('transient crash recovery failure');
+        return { totalChecked: 0, pausedSessions: 0, failedSessions: 0 };
+      }
+    );
+
+    await expect(gateway.recoverAfterCrash()).rejects.toThrow(
+      'transient crash recovery failure'
+    );
+    expect(calls).toBe(1);
+
+    await gateway.initialize();
+    expect(calls).toBe(2);
+    expect((gateway as unknown as { initialized: boolean }).initialized).toBe(
+      true
+    );
+    spy.mockRestore();
+  });
+});
+
 describe('P2-4: 并发 initialize 的 in-flight 去重', () => {
   it('三个并发 initialize() 只触发一次崩溃恢复（原实现会双扫）', async () => {
     const gateway = makeFsGateway();

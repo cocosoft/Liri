@@ -476,10 +476,12 @@ async function fetchJSON<T>(url: string, options?: RequestInit): Promise<T> {
     }
     const res = await proxyFetch<T>(method, url, headers, body, 30000, "json");
     if (!res.ok) {
-      const status = typeof res.error.code === "number" ? res.error.code : 0;
-      const err = new Error(res.error.message || `HTTP ${status}`);
+      const proxyError = res.error ?? { code: 0, message: "请求失败" };
+      const status =
+        typeof proxyError.code === "number" ? proxyError.code : 0;
+      const err = new Error(proxyError.message || `HTTP ${status}`);
       (err as { statusCode?: number }).statusCode = status;
-      const payload = res.error.payload as
+      const payload = proxyError.payload as
         | { message?: string; error?: { code?: string }; code?: string }
         | undefined;
       const code = payload?.error?.code ?? payload?.code;
@@ -488,7 +490,7 @@ async function fetchJSON<T>(url: string, options?: RequestInit): Promise<T> {
       }
       throw err;
     }
-    return res.data;
+    return res.data as T;
   }
 
   const response = await fetch(url, {

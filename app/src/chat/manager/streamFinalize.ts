@@ -71,6 +71,7 @@ import {
   lastUserMessageContent,
 } from './bareSessionEscalation';
 
+import { assertCriticalEventWritten } from '../services/criticalEventBarrier';
 const logger = getLogger('chat:manager');
 
 export interface StreamFinalizeDeps {
@@ -640,107 +641,102 @@ export class ChatStreamFinalize {
      * 不再另落一条 `saved`（同一事实一个事件，避免"挂起"与"快照"两条并列事实源）。
      */
     if (awaitingApproval) {
-      try {
-        const persistedTurn = await deps.getStreamMaxTurn(session.id);
-        const turn =
-          persistedTurn > 0 ? persistedTurn : deps.getToolRound(session.id) + 1;
-        markTurnSuspended(session.id, turn);
-        const suspension = getSessionSuspensionRegistry().peek(session.id);
-        await deps.appendStreamEvent(session.id, {
+      const persistedTurn = await deps.getStreamMaxTurn(session.id);
+      const turn =
+        persistedTurn > 0 ? persistedTurn : deps.getToolRound(session.id) + 1;
+      const suspension = getSessionSuspensionRegistry().peek(session.id);
+      const appended = await deps.appendStreamEvent(session.id, {
+        type: 'session/suspension',
+        seq: 0,
+        time: Date.now(),
+        sessionId: session.id,
+        data: {
+          phase: 'suspended',
+          turn,
+          // L5 补（刷新/回放同源）：回合级终态随事件走。挂起轮不写 `turn/end`，
+          // 服务端派生据此仍能给出 `awaiting_approval`（否则刷新后正文提示不复位）。
+          terminationReason: TRANSIENT_AWAITING_APPROVAL,
+          // S2-b-1（3b）：让回放能区分"回合结束"与"挂起在调用 N"
+          ...(pendingSuspendSeq
+            ? { suspendedAtCallSeq: pendingSuspendSeq }
+            : {}),
+          // P0-4 / B16：审批—回合—调用绑定键
+          ...(pendingSuspendBinding?.toolCallId
+            ? { toolCallId: pendingSuspendBinding.toolCallId }
+            : {}),
+          ...(pendingSuspendBinding?.inboxId
+            ? { inboxId: pendingSuspendBinding.inboxId }
+            : {}),
+          // 开关关 ⇒ 注册表无快照 ⇒ 三项省略（零行为）；只落哈希与条数，不落全文
+          ...(suspension
+            ? {
+                messageCount: suspension.apiMessages.length,
+                apiMessagesHash: suspension.apiMessagesHash,
+                pendingCallCount: suspension.pendingCallIds.length,
+              }
+            : {}),
+        },
+      });
+      assertCriticalEventWritten(appended, session.id, 'session/suspension');
+      markTurnSuspended(session.id, turn);
+      return;
+    }
+
+    // turn 编号与 turn/start 一致：turn/start 已写入事件日志，读取最大 turn 即为当前轮编号
+    const persistedTurn = await deps.getStreamMaxTurn(session.id);
+    const turn =
+      persistedTurn > 0 ? persistedTurn : deps.getToolRound(session.id) + 1;
+    // Fix2（2026-09-05）：turn/end 单写者幂等——若该 turn 已被 streamMessageFlow
+    // 或本 finalize 写过 end（appendStreamEvent 中央登记），跳过，杜绝双 end。
+    // 阶段 A（A1-d）：本轮若以 sessions_yield 让出（act 阶段已登记等待），
+    // turn/end 携带 yield 语义；并回填 turn 编号供恢复侧的"取代判定"使用。
+    // 注意：**不写 PAUSED**——会话对外状态保持 running（阶段A-恢复通路设计Spec §3-D2）。
+    const yieldRegistry = getYieldRegistry();
+    const yieldPending = yieldRegistry.get(session.id);
+    if (yieldPending) {
+      yieldRegistry.updateTurn(session.id, turn, yieldPending);
+    }
+    if (!deps.hasTurnEnded(session.id, turn)) {
+      const appended = await deps.appendStreamEvent(session.id, {
+        type: 'turn/end',
+        // seq 0 ⇒ 原子分配（收尾可能与后台写者并发，tail+1 会撞号被丢弃）
+        seq: 0,
+        time: Date.now(),
+        sessionId: session.id,
+        data: {
+          turn,
+          finishReason: resolveStreamTurnFinishReason({
+            yieldPending: Boolean(yieldPending),
+            terminationReason,
+            hasFinalToolCalls,
+          }),
+          // TB-16（2026-09-24）：主循环终止判定（与 finishReason 语义不同；无循环时省略）
+          ...(terminationReason ? { terminationReason } : {}),
+          ...(yieldPending ? { yielded: true } : {}),
+        },
+      });
+      assertCriticalEventWritten(appended, session.id, 'turn/end');
+      // S2-b-1（3b）：快照写入的可观测（顺序契约：turn/end → session/suspension(saved)）。
+      // 开关关 ⇒ 注册表无快照 ⇒ 不写（零行为）；只落哈希与条数，不落输入全文。
+      const suspension = getSessionSuspensionRegistry().peek(session.id);
+      if (suspension) {
+        const saved = await deps.appendStreamEvent(session.id, {
           type: 'session/suspension',
           seq: 0,
           time: Date.now(),
           sessionId: session.id,
           data: {
-            phase: 'suspended',
-            turn,
-            // L5 补（刷新/回放同源）：回合级终态随事件走。挂起轮不写 `turn/end`，
-            // 服务端派生据此仍能给出 `awaiting_approval`（否则刷新后正文提示不复位）。
-            terminationReason: TRANSIENT_AWAITING_APPROVAL,
-            // S2-b-1（3b）：让回放能区分"回合结束"与"挂起在调用 N"
-            ...(pendingSuspendSeq
-              ? { suspendedAtCallSeq: pendingSuspendSeq }
+            phase: 'saved',
+            ...(suspension.suspendedAtCallSeq > 0
+              ? { suspendedAtCallSeq: suspension.suspendedAtCallSeq }
               : {}),
-            // P0-4 / B16：审批—回合—调用绑定键
-            ...(pendingSuspendBinding?.toolCallId
-              ? { toolCallId: pendingSuspendBinding.toolCallId }
-              : {}),
-            ...(pendingSuspendBinding?.inboxId
-              ? { inboxId: pendingSuspendBinding.inboxId }
-              : {}),
-            // 开关关 ⇒ 注册表无快照 ⇒ 三项省略（零行为）；只落哈希与条数，不落全文
-            ...(suspension
-              ? {
-                  messageCount: suspension.apiMessages.length,
-                  apiMessagesHash: suspension.apiMessagesHash,
-                  pendingCallCount: suspension.pendingCallIds.length,
-                }
-              : {}),
+            messageCount: suspension.apiMessages.length,
+            apiMessagesHash: suspension.apiMessagesHash,
+            pendingCallCount: suspension.pendingCallIds.length,
           },
         });
-      } catch {
-        // @ignore-catch — 事件追加失败不阻断主流程
+        assertCriticalEventWritten(saved, session.id, 'session/suspension');
       }
-      return;
-    }
-
-    try {
-      // turn 编号与 turn/start 一致：turn/start 已写入事件日志，读取最大 turn 即为当前轮编号
-      const persistedTurn = await deps.getStreamMaxTurn(session.id);
-      const turn =
-        persistedTurn > 0 ? persistedTurn : deps.getToolRound(session.id) + 1;
-      // Fix2（2026-09-05）：turn/end 单写者幂等——若该 turn 已被 streamMessageFlow
-      // 或本 finalize 写过 end（appendStreamEvent 中央登记），跳过，杜绝双 end。
-      // 阶段 A（A1-d）：本轮若以 sessions_yield 让出（act 阶段已登记等待），
-      // turn/end 携带 yield 语义；并回填 turn 编号供恢复侧的"取代判定"使用。
-      // 注意：**不写 PAUSED**——会话对外状态保持 running（阶段A-恢复通路设计Spec §3-D2）。
-      const yieldRegistry = getYieldRegistry();
-      const yieldPending = yieldRegistry.get(session.id);
-      if (yieldPending) {
-        yieldRegistry.updateTurn(session.id, turn, yieldPending);
-      }
-      if (!deps.hasTurnEnded(session.id, turn)) {
-        await deps.appendStreamEvent(session.id, {
-          type: 'turn/end',
-          // seq 0 ⇒ 原子分配（收尾可能与后台写者并发，tail+1 会撞号被丢弃）
-          seq: 0,
-          time: Date.now(),
-          sessionId: session.id,
-          data: {
-            turn,
-            finishReason: resolveStreamTurnFinishReason({
-              yieldPending: Boolean(yieldPending),
-              terminationReason,
-              hasFinalToolCalls,
-            }),
-            // TB-16（2026-09-24）：主循环终止判定（与 finishReason 语义不同；无循环时省略）
-            ...(terminationReason ? { terminationReason } : {}),
-            ...(yieldPending ? { yielded: true } : {}),
-          },
-        });
-        // S2-b-1（3b）：快照写入的可观测（顺序契约：turn/end → session/suspension(saved)）。
-        // 开关关 ⇒ 注册表无快照 ⇒ 不写（零行为）；只落哈希与条数，不落输入全文。
-        const suspension = getSessionSuspensionRegistry().peek(session.id);
-        if (suspension) {
-          await deps.appendStreamEvent(session.id, {
-            type: 'session/suspension',
-            seq: 0,
-            time: Date.now(),
-            sessionId: session.id,
-            data: {
-              phase: 'saved',
-              ...(suspension.suspendedAtCallSeq > 0
-                ? { suspendedAtCallSeq: suspension.suspendedAtCallSeq }
-                : {}),
-              messageCount: suspension.apiMessages.length,
-              apiMessagesHash: suspension.apiMessagesHash,
-              pendingCallCount: suspension.pendingCallIds.length,
-            },
-          });
-        }
-      }
-    } catch {
-      // @ignore-catch — 事件追加失败不阻断主流程
     }
   }
 }

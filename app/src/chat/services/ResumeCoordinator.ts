@@ -49,6 +49,13 @@ export interface ResumeCoordinatorDeps {
    * 不得新建无关的 `Rollback Session`。缺省时回退旧行为（测试替身兼容）。
    */
   loadSession?: (sessionId: string) => Promise<ChatSession | undefined>;
+  /** P1-6：回滚结果写回消息投影（事件/存储）；缺省时仍更新内存会话 */
+  replaceMessages?: (
+    sessionId: string,
+    messages: ChatSession['messages']
+  ) => Promise<void>;
+  /** P1-6：回滚结果持久化会话元数据/标题/状态 */
+  persistSession?: (session: ChatSession) => Promise<void>;
 }
 
 /**
@@ -65,12 +72,21 @@ export class ResumeCoordinator {
   private readonly loadSessionDelegate?: (
     sessionId: string
   ) => Promise<ChatSession | undefined>;
+  private readonly replaceMessagesDelegate?: (
+    sessionId: string,
+    messages: ChatSession['messages']
+  ) => Promise<void>;
+  private readonly persistSessionDelegate?: (
+    session: ChatSession
+  ) => Promise<void>;
 
   constructor(deps: ResumeCoordinatorDeps) {
     this.checkpointService = deps.checkpointService;
     this.chatSessions = deps.chatSessions;
     this.createSessionDelegate = deps.createSession;
     this.loadSessionDelegate = deps.loadSession;
+    this.replaceMessagesDelegate = deps.replaceMessages;
+    this.persistSessionDelegate = deps.persistSession;
   }
 
   /**
@@ -130,12 +146,6 @@ export class ResumeCoordinator {
       );
     }
 
-    await this.checkpointService.rollbackToCheckpoint(checkpointId, {
-      messages: checkpoint.messages || [],
-      metadata: checkpoint.metadata || { title: '' },
-      state: DataSessionStatus.ACTIVE,
-    });
-
     // F9（SESS-29）：先查内存，再按 checkpoint.sessionId 加载冷会话；仅当两者都无
     // 才兜底创建（且沿用 checkpoint.sessionId，不再新建无关的 Rollback Session 并切走当前会话）。
     let session = this._getLocalSession(checkpoint.sessionId);
@@ -149,15 +159,35 @@ export class ResumeCoordinator {
       });
     }
 
+    const rollback = await this.checkpointService.rollbackToCheckpoint(
+      checkpointId,
+      {
+        messages: session.messages,
+        metadata: session.metadata,
+        state: session.state,
+      }
+    );
+
+    // P1-6（2026-12-22）：把回滚结果真正应用到会话并落盘（此前只算 diff 后丢弃，
+    // HTTP 返回成功但消息/metadata/state 全部未变）。
+    const updated: ChatSession = {
+      ...session,
+      messages: rollback.messages,
+      metadata: rollback.metadata,
+      state: rollback.state,
+      updatedAt: new Date(),
+    };
+    if (this.replaceMessagesDelegate) {
+      await this.replaceMessagesDelegate(updated.id, updated.messages);
+    }
+    if (this.persistSessionDelegate) {
+      await this.persistSessionDelegate(updated);
+    }
+    this.chatSessions.set(updated.id, updated);
+
     return {
-      session,
-      diff: {
-        addedMessages: 0,
-        removedMessages: checkpoint.messages?.length || 0,
-        stateChanged: true,
-        metadataChanged: true,
-        summary: `Rolled back to checkpoint: ${checkpointId}`,
-      },
+      session: updated,
+      diff: rollback.diff,
     };
   }
 

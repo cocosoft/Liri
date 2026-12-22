@@ -132,8 +132,12 @@ export const officeService = {
   deleteCalendarEvent: (id: string) =>
     http.delete<ApiEnvelope<{ id: string }>>(ENDPOINTS.calendar.eventById(id)),
 
-  /** 导出 .ics 文件 URL（直接用于 <a download>） */
-  exportCalendarEventUrl: (id: string) => ENDPOINTS.calendar.exportEvent(id),
+  /** 导出 .ics 文件（走 httpClient 携带鉴权头，返回 Blob） */
+  exportCalendarEvent: (id: string) =>
+    http.get<Blob>(ENDPOINTS.calendar.exportEvent(id), {
+      timeout: 15000,
+      responseType: "blob",
+    }),
 
   /** 获取聚合日历数据（三源：手动+Cron+AI） */
   getCalendarMerged: (start: string, end: string, timezone?: string) => {

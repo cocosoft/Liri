@@ -339,6 +339,8 @@ export const enWorkspaceOffice = {
   calLocationPlaceholder: "Location (optional)",
   calDelete: "Delete",
   calExport: "Export .ics",
+  calExportFailed: "Failed to export event",
+  calExported: ".ics file exported",
   calNoEvents: "No events yet. Add your first event to get started.",
   calSearchPlaceholder: "Search events...",
   calAddError: "Failed to add event",

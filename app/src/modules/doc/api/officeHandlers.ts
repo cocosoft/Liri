@@ -888,8 +888,7 @@ export async function handleMailDelete(
     res.end(
       JSON.stringify({
         code: 200,
-        message: '邮件已归档（标记已读）',
-        data: { note: 'IMAP DELETE 暂未实现，邮件已标记为已读' },
+        message: '邮件已删除',
       })
     );
   } catch (err) {

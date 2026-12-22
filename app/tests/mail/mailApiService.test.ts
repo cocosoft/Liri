@@ -32,6 +32,7 @@ function makeFakeTool(overrides: Partial<MailEmailToolLike> = {}) {
     savedConfig: EmailConfig | null;
     accounts: EmailAccount[];
     markRead: Array<{ uid: number; read: boolean }>;
+    deleted: number[];
     sentArgs: unknown[];
     sentMails: unknown[];
     inboxLimit: number | null;
@@ -40,6 +41,7 @@ function makeFakeTool(overrides: Partial<MailEmailToolLike> = {}) {
     savedConfig: null,
     accounts: [],
     markRead: [],
+    deleted: [],
     sentArgs: [],
     sentMails: [],
     inboxLimit: null,
@@ -66,6 +68,9 @@ function makeFakeTool(overrides: Partial<MailEmailToolLike> = {}) {
     reader: {
       async markRead(uid: number, read: boolean): Promise<void> {
         state.markRead.push({ uid, read });
+      },
+      async deleteMessage(uid: number): Promise<void> {
+        state.deleted.push(uid);
       },
     },
     async search(_query: string, _limit?: number) {
@@ -393,16 +398,14 @@ describe('A6-1-2a mailApiService', () => {
     expect(res.ok).toBe(true);
   });
 
-  it('读标记 / 搜索 / 删除归档 / 刷新 / 收件箱 / 已发送列表', async () => {
+  it('读标记 / 搜索 / 删除 / 刷新 / 收件箱 / 已发送列表', async () => {
     const { deps, toolState } = makeDeps();
     await markMailReadByUid(7, true, deps);
     expect(toolState.markRead).toEqual([{ uid: 7, read: true }]);
 
     await deleteMailByUid(9, deps);
-    expect(toolState.markRead).toEqual([
-      { uid: 7, read: true },
-      { uid: 9, read: true },
-    ]);
+    expect(toolState.deleted).toEqual([9]);
+    expect(toolState.markRead).toEqual([{ uid: 7, read: true }]);
 
     await searchMail('invoice', 15, deps);
     const inbox5 = await listMailInbox(5, deps);

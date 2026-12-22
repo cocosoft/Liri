@@ -3,10 +3,9 @@
  * 4 态覆盖 + 渲染降级链路 + 缩放 + 拖放接收 + 超时兜底
  */
 
-import { Suspense, lazy, useCallback } from "react";
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOfficeStore, type FileInfo } from "../../../stores/officeStore";
-import { officeApi } from "../../../services/officeApi";
 import {
   SUPPORTED_FILE_ACCEPT,
   inferFileType,
@@ -15,7 +14,9 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { GenericFileRenderer } from "./renderers/GenericFileRenderer";
 import FileTypeIcon from "../../ChatArea/FileTypeIcon";
 import { formatFileSize } from "../../../utils/format";
+import { handleClientError } from "../../../utils/handleError";
 import { fillOfficeChatInput } from "./officeChatInput";
+import { downloadOfficeDoc } from "./officeDownload";
 
 /** 懒加载渲染器 */
 const DocxRenderer = lazy(() =>
@@ -37,17 +38,25 @@ const LEGACY_OFFICE_EXTENSIONS = new Set(["doc", "ppt", "wps", "et", "dps"]);
  * - 其余类型（pdf / markdown / 代码 / 文本 / json / 图片 / 音视频 / html 等）：
  *   复用 chat 文件面板的 FilePreviewContent（GenericFileRenderer）
  */
-function PreviewContent({ file }: { file: FileInfo }) {
+function PreviewContent({
+  file,
+  onActionError,
+}: {
+  file: FileInfo;
+  onActionError: (message: string) => void;
+}) {
   const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
   const type = inferFileType(file.name);
 
   if (LEGACY_OFFICE_EXTENSIONS.has(ext)) {
-    return <UnsupportedFormat file={file} />;
+    return <UnsupportedFormat file={file} onActionError={onActionError} />;
   }
 
   if (type === "docx" || type === "xlsx" || type === "pptx") {
     return (
-      <ErrorBoundary fallback={<RenderFallback file={file} />}>
+      <ErrorBoundary
+        fallback={<RenderFallback file={file} onActionError={onActionError} />}
+      >
         <Suspense fallback={<PreviewSkeleton />}>
           {type === "docx" ? (
             <DocxRenderer file={file} />
@@ -62,7 +71,9 @@ function PreviewContent({ file }: { file: FileInfo }) {
   }
 
   return (
-    <ErrorBoundary fallback={<RenderFallback file={file} />}>
+    <ErrorBoundary
+      fallback={<RenderFallback file={file} onActionError={onActionError} />}
+    >
       <GenericFileRenderer file={file} />
     </ErrorBoundary>
   );
@@ -82,26 +93,30 @@ export function CenterPanel() {
     setPreviewZoom,
   } = useOfficeStore();
 
+  /** 操作失败提示（底部浮层，自动消失） */
+  const [actionError, setActionError] = useState<string | null>(null);
+  const actionErrorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+  const showActionError = useCallback((message: string) => {
+    if (actionErrorTimerRef.current) clearTimeout(actionErrorTimerRef.current);
+    setActionError(message);
+    actionErrorTimerRef.current = setTimeout(() => setActionError(null), 3000);
+  }, []);
+  useEffect(() => {
+    return () => {
+      if (actionErrorTimerRef.current) clearTimeout(actionErrorTimerRef.current);
+    };
+  }, []);
+
   /** 下载文件 */
   const handleDownload = useCallback(async () => {
     if (!selectedFile) return;
-    try {
-      const res = await officeApi.downloadDoc(selectedFile.name);
-      const blob = (res as unknown as Response)?.blob
-        ? await (res as unknown as Response).blob()
-        : (res as unknown as { data: Blob })?.data instanceof Blob
-          ? (res as unknown as { data: Blob }).data
-          : new Blob([res as unknown as string]);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = selectedFile.name;
-      a.click();
-      URL.revokeObjectURL(url);
-    } catch {
-      // 静默失败
+    const result = await downloadOfficeDoc(selectedFile.name);
+    if (!result.ok) {
+      showActionError(t("office.downloadFailed", "下载失败"));
     }
-  }, [selectedFile]);
+  }, [selectedFile, showActionError, t]);
 
   /** 缩放控制 */
   const zoomIn = () => setPreviewZoom(previewZoom + 10);
@@ -119,8 +134,12 @@ export function CenterPanel() {
           for (const file of Array.from(droppedFiles)) {
             await store.uploadAndSelectFile(file);
           }
-        } catch {
-          // @ignore-catch — 上传失败时保持当前预览与页面可用，不弹出中断性错误
+        } catch (err) {
+          handleClientError(err, {
+            module: "views:office:CenterPanel",
+            action: "dropUpload",
+          });
+          showActionError(t("office.uploadFailed", "上传失败"));
         }
         return;
       }
@@ -135,7 +154,7 @@ export function CenterPanel() {
         }
       }
     },
-    [selectFile, setPreviewState],
+    [selectFile, setPreviewState, showActionError, t],
   );
 
   const handleDragOver = (e: React.DragEvent) => {
@@ -155,7 +174,8 @@ export function CenterPanel() {
         onDrop={handleDrop}
         onDragOver={handleDragOver}
       >
-        <EmptyState />
+        <EmptyState onActionError={showActionError} />
+        <ActionErrorToast message={actionError} />
       </div>
     );
   }
@@ -276,10 +296,29 @@ export function CenterPanel() {
               onDownload={handleDownload}
             />
         ) : (
-          selectedFile && <PreviewContent file={selectedFile} />
+          selectedFile && (
+            <PreviewContent
+              file={selectedFile}
+              onActionError={showActionError}
+            />
+          )
         )}
         </div>
       </div>
+      <ActionErrorToast message={actionError} />
+    </div>
+  );
+}
+
+/** 操作失败提示浮层（底部居中，自动消失由父组件控制） */
+function ActionErrorToast({ message }: { message: string | null }) {
+  if (!message) return null;
+  return (
+    <div
+      role="alert"
+      className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2 bg-red-600 text-white text-sm rounded-lg shadow-lg"
+    >
+      {message}
     </div>
   );
 }
@@ -287,7 +326,11 @@ export function CenterPanel() {
 // ========== 子组件 ==========
 
 /** EmptyState — 首次引导（3 个操作入口） */
-function EmptyState() {
+function EmptyState({
+  onActionError,
+}: {
+  onActionError: (message: string) => void;
+}) {
   const { t } = useTranslation();
 
   const focusChat = (prompt: string) => {
@@ -303,8 +346,12 @@ function EmptyState() {
       if (!file) return;
       try {
         await useOfficeStore.getState().uploadAndSelectFile(file);
-      } catch {
-        // 静默失败
+      } catch (err) {
+        handleClientError(err, {
+          module: "views:office:CenterPanel",
+          action: "emptyUpload",
+        });
+        onActionError(t("office.uploadFailed", "上传失败"));
       }
     };
     input.click();
@@ -407,26 +454,18 @@ function ErrorState({
 }
 
 /** RenderFallback — 渲染失败降级为下载 */
-function RenderFallback({ file }: { file: FileInfo }) {
+function RenderFallback({
+  file,
+  onActionError,
+}: {
+  file: FileInfo;
+  onActionError: (message: string) => void;
+}) {
   const { t } = useTranslation();
 
   const handleDownload = async () => {
-    try {
-      const res = await officeApi.downloadDoc(file.name);
-      const blob = (res as unknown as Response)?.blob
-        ? await (res as unknown as Response).blob()
-        : (res as unknown as { data: Blob })?.data;
-      if (blob) {
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = file.name;
-        a.click();
-        URL.revokeObjectURL(url);
-      }
-    } catch {
-      // 静默失败
-    }
+    const result = await downloadOfficeDoc(file.name);
+    if (!result.ok) onActionError(t("office.downloadFailed", "下载失败"));
   };
 
   return (
@@ -449,7 +488,13 @@ function RenderFallback({ file }: { file: FileInfo }) {
 }
 
 /** UnsupportedFormat — 不支持格式降级 */
-function UnsupportedFormat({ file }: { file: FileInfo }) {
+function UnsupportedFormat({
+  file,
+  onActionError,
+}: {
+  file: FileInfo;
+  onActionError: (message: string) => void;
+}) {
   const { t } = useTranslation();
   const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
   const message = LEGACY_OFFICE_EXTENSIONS.has(ext)
@@ -457,22 +502,8 @@ function UnsupportedFormat({ file }: { file: FileInfo }) {
     : t("office.unsupportedFormat", "该格式暂不支持预览");
 
   const handleDownload = async () => {
-    try {
-      const res = await officeApi.downloadDoc(file.name);
-      const blob = (res as unknown as Response)?.blob
-        ? await (res as unknown as Response).blob()
-        : (res as unknown as { data: Blob })?.data;
-      if (blob) {
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = file.name;
-        a.click();
-        URL.revokeObjectURL(url);
-      }
-    } catch {
-      // 静默失败
-    }
+    const result = await downloadOfficeDoc(file.name);
+    if (!result.ok) onActionError(t("office.downloadFailed", "下载失败"));
   };
 
   return (

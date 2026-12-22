@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { useOfficeStore, type FileInfo } from "../../../stores/officeStore";
 import { officeApi } from "../../../services/officeApi";
 import { inferFileType, SUPPORTED_FILE_ACCEPT } from "../../../stores/chat";
+import { handleClientError } from "../../../utils/handleError";
 import {
   OFFICE_FILE_FILTERS,
   matchesOfficeFileFilter,
@@ -60,6 +61,21 @@ export function FileList() {
   const listRef = useRef<ListImperativeAPI>(null);
   /** 键盘导航后待聚焦的文件 id（虚拟行渲染完成后聚焦） */
   const pendingFocusIdRef = useRef<string | null>(null);
+  /** 左栏操作失败提示（自动消失） */
+  const [actionError, setActionError] = useState<string | null>(null);
+  const actionErrorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+  const showActionError = useCallback((message: string) => {
+    if (actionErrorTimerRef.current) clearTimeout(actionErrorTimerRef.current);
+    setActionError(message);
+    actionErrorTimerRef.current = setTimeout(() => setActionError(null), 3000);
+  }, []);
+  useEffect(() => {
+    return () => {
+      if (actionErrorTimerRef.current) clearTimeout(actionErrorTimerRef.current);
+    };
+  }, []);
 
   /** 前端过滤：搜索 + 类型 */
   const filteredFiles = useMemo(() => {
@@ -175,12 +191,16 @@ export function FileList() {
       if (!file) return;
       try {
         await useOfficeStore.getState().uploadAndSelectFile(file);
-      } catch {
-        // 静默失败
+      } catch (err) {
+        handleClientError(err, {
+          module: "views:office:FileList",
+          action: "upload",
+        });
+        showActionError(t("office.uploadFailed", "上传失败"));
       }
     };
     input.click();
-  }, []);
+  }, [showActionError, t]);
 
   /** 删除文件 */
   const handleDelete = useCallback(
@@ -188,17 +208,27 @@ export function FileList() {
       if (!window.confirm(t("office.confirmDelete", "确定要删除此文件吗？")))
         return;
       try {
-        await officeApi.deleteDoc(name);
+        const res = await officeApi.deleteDoc(name);
+        if ((res as { ok?: boolean })?.ok === false) {
+          throw new Error(
+            (res as { error?: { message?: string } })?.error?.message ??
+              "delete failed",
+          );
+        }
         // 若当前预览此文件，清空预览
         if (selectedFile?.name === name) {
           selectFile(null);
         }
         await refreshFileList();
-      } catch {
-        // 静默失败
+      } catch (err) {
+        handleClientError(err, {
+          module: "views:office:FileList",
+          action: "delete",
+        });
+        showActionError(t("office.deleteFailed", "删除失败"));
       }
     },
-    [selectedFile, selectFile, refreshFileList, t],
+    [selectedFile, selectFile, refreshFileList, t, showActionError],
   );
 
   /** 开始重命名 */
@@ -212,16 +242,26 @@ export function FileList() {
     async (oldName: string) => {
       if (renameValue && renameValue !== oldName) {
         try {
-          await officeApi.renameDoc(oldName, renameValue);
+          const res = await officeApi.renameDoc(oldName, renameValue);
+          if ((res as { ok?: boolean })?.ok === false) {
+            throw new Error(
+              (res as { error?: { message?: string } })?.error?.message ??
+                "rename failed",
+            );
+          }
           await refreshFileList();
-        } catch {
-          // 静默失败
+        } catch (err) {
+          handleClientError(err, {
+            module: "views:office:FileList",
+            action: "rename",
+          });
+          showActionError(t("office.renameFailed", "重命名失败"));
         }
       }
       setRenamingFile(null);
       setRenameValue("");
     },
-    [renameValue, refreshFileList],
+    [renameValue, refreshFileList, t, showActionError],
   );
 
   /** 格式化文件大小 */
@@ -415,6 +455,16 @@ export function FileList() {
           </button>
         </div>
       </div>
+
+      {/* 操作失败提示 */}
+      {actionError && (
+        <div
+          role="alert"
+          className="mx-2 mt-1.5 px-2 py-1 text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950 border border-red-200 dark:border-red-800 rounded"
+        >
+          {actionError}
+        </div>
+      )}
 
       {/* 文件列表（虚拟滚动，撑满左栏剩余高度） */}
       <div

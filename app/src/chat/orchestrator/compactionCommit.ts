@@ -31,6 +31,7 @@ import {
 } from '@modules/context';
 import type { ChatMessage } from '@modules/ai';
 import {
+  buildContinuationSummary,
   validateCompactionCommit,
   type ContinuationSummary,
 } from '@modules/compaction';
@@ -105,6 +106,31 @@ export function buildExtractiveSummary(params: {
  * @param afterMessages 压缩后消息
  * @param summaryEnvelope 可选：摘要调用信封（Tier3 有，Tier2 无）
  */
+/**
+ * 从待压缩消息派生最小任务续接状态：取最近一条非空用户消息作为当前目标。
+ * 无用户目标时返回 undefined，由校验拒绝（不得丢失任务上下文）。
+ */
+function deriveTaskStateFromMessages(
+  messages: readonly unknown[]
+): ContinuationSummary | undefined {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i] as
+      | { role?: unknown; content?: unknown }
+      | null
+      | undefined;
+    if (
+      message?.role === 'user' &&
+      typeof message.content === 'string' &&
+      message.content.trim().length > 0
+    ) {
+      return buildContinuationSummary({
+        goal: message.content.trim().slice(0, 500),
+      });
+    }
+  }
+  return undefined;
+}
+
 export async function commitCompactionToSession(params: {
   host: CompactionCommitHost;
   session: ChatSession;
@@ -154,6 +180,9 @@ export async function commitCompactionToSession(params: {
             });
         const effectiveSummary = llmSummary || extractiveSummary;
         // P2-4 接入：写事件/投影前校验提交不变量（单调下降/摘要健康/可选任务续接）
+        const taskState =
+          params.taskState ??
+          deriveTaskStateFromMessages(params.beforeMessages);
         const commitInvariant = validateCompactionCommit(
           {
             beforeTokens,
@@ -162,13 +191,12 @@ export async function commitCompactionToSession(params: {
             afterBasis: 'messages_estimator',
             summary: effectiveSummary,
             summaryEmpty: effectiveSummary === '',
-            taskState: params.taskState,
+            taskState,
           },
           {
             // Tier2 无摘要折叠是既有合法路径；Tier3（带摘要信封）仍拒绝空摘要
             allowEmptySummary: !params.summaryEnvelope,
-            // 任务投影接入前显式暂缓 missing_task_state；其余不变量保持严格
-            requireTaskState: false,
+            requireTaskState: true,
           }
         );
         if (!commitInvariant.ok) {

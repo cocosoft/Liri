@@ -20,7 +20,7 @@ import {
   parseMarkdownHeadings,
   pickActiveMarkdownHeading,
 } from "../markdownOutline";
-import { usePreviewFindShortcut } from "../usePreviewFindShortcut";
+import { usePreviewFindShortcut } from "../../../../hooks/usePreviewFindShortcut";
 import {
   applySearchHighlights,
   findMatchOffsets,

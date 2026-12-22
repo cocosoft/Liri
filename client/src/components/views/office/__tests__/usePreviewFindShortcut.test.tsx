@@ -4,7 +4,7 @@
 import { createRef } from "react";
 import { renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { usePreviewFindShortcut } from "../usePreviewFindShortcut";
+import { usePreviewFindShortcut } from "../../../../hooks/usePreviewFindShortcut";
 
 function dispatchFind(
   target: EventTarget,

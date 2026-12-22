@@ -13,6 +13,7 @@ import { useTranslation } from "react-i18next";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { http } from "../../services/httpClient";
 import { handleClientError } from "../../utils/handleError";
+import { usePreviewFindShortcut } from "../../hooks/usePreviewFindShortcut";
 import type { FilePreview } from "../../types";
 import {
   applySearchHighlights,
@@ -148,6 +149,10 @@ export default function PdfPreview({
   const [reloadTick, setReloadTick] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
   const [searchOpen, setSearchOpen] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  usePreviewFindShortcut(state.kind === "ready", searchInputRef, () =>
+    setSearchOpen(true),
+  );
   const [searchQuery, setSearchQuery] = useState("");
   const [searchMatches, setSearchMatches] = useState<PdfSearchHit[]>([]);
   const [activeMatch, setActiveMatch] = useState(-1);
@@ -625,6 +630,7 @@ export default function PdfPreview({
           {searchOpen ? (
             <>
               <input
+                ref={searchInputRef}
                 autoFocus
                 type="search"
                 value={searchQuery}

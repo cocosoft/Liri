@@ -30,6 +30,8 @@ export interface ScopedStreamAppendResult {
 
 export interface ScopedStreamAppendOptions {
   executionScope?: SessionExecutionScope;
+  /** 显式新会话信号（供 canary new-sessions 模式安全切换新会话，不用于存量猜测） */
+  isNewSession?: boolean;
   [key: string]: unknown;
 }
 

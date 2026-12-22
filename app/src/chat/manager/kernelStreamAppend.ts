@@ -45,10 +45,17 @@ export function createKernelStreamAppend(
       }
     }
 
-    const routeOptions: KernelRouteOptions =
+    const baseRouteOptions: KernelRouteOptions =
       typeof options.routeOptions === 'function'
         ? options.routeOptions(sessionId)
         : (options.routeOptions ?? {});
+    const routeOptions: KernelRouteOptions =
+      appendOptions?.isNewSession !== undefined
+        ? {
+            ...baseRouteOptions,
+            isNewSession: appendOptions.isNewSession,
+          }
+        : baseRouteOptions;
     const input = {
       type: event.type,
       time: event.time,

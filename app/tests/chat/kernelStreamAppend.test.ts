@@ -110,6 +110,41 @@ describe('旧执行链写入新内核适配（P2/P3）', () => {
     await runtime.close();
   });
 
+  test('显式 isNewSession 透传到路由：new-sessions 模式新会话可走内核，未标记会话回退旧源', async () => {
+    const { runtime, store } = await setup();
+    await store.save({
+      ...DEFAULT_SESSION_CANARY_POLICY,
+      mode: 'new-sessions',
+    });
+    const append = createKernelStreamAppend(runtime, {
+      routeOptions: { isNewSession: false },
+    });
+    const scope = createExecutionScope('s-fresh', 1);
+    activateExecutionScope(scope);
+    const ok = await append(
+      's-fresh',
+      ev(0, 'turn/start', { turn: 1 }, 's-fresh'),
+      { executionScope: scope, isNewSession: true }
+    );
+    expect(ok).toEqual({ ok: true, tailSeq: 1 });
+    expect((await runtime.readAllEvents('s-fresh')).length).toBe(1);
+
+    const legacy = await append(
+      's-existing-no-shadow',
+      ev(0, 'turn/start', { turn: 1 }, 's-existing-no-shadow'),
+      { isNewSession: false }
+    );
+    expect(legacy).toEqual({
+      ok: false,
+      reason: 'FACT_SOURCE_LEGACY',
+      tailSeq: 0,
+    });
+    await expect(
+      runtime.readAllEvents('s-existing-no-shadow')
+    ).rejects.toThrow();
+    await runtime.close();
+  });
+
   test('策略 off ⇒ 适配器返回 FACT_SOURCE_LEGACY，不写入', async () => {
     const { runtime, store } = await setup();
     await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'off' });

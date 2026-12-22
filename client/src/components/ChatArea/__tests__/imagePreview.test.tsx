@@ -3,7 +3,20 @@
 
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+
+const httpGetMock = vi.fn();
+vi.mock("../../../services/httpClient", () => ({
+  http: { get: (...args: unknown[]) => httpGetMock(...args) },
+}));
+
 import ImagePreview, { computeImageDisplaySize } from "../ImagePreview";
 
 describe("computeImageDisplaySize（图片 Fit + 缩放）", () => {
@@ -35,7 +48,10 @@ describe("computeImageDisplaySize（图片 Fit + 缩放）", () => {
 });
 
 describe("ImagePreview 组件", () => {
-  afterEach(() => cleanup());
+  afterEach(() => {
+    cleanup();
+    httpGetMock.mockReset();
+  });
 
   it("按缩放值设置展示尺寸，加载失败显示错误态", () => {
     render(
@@ -149,5 +165,60 @@ describe("ImagePreview 组件", () => {
 
     expect(container.scrollLeft).toBe(115);
     expect(container.scrollTop).toBe(57);
+  });
+
+  it("本地图片经 http 鉴权读取为 blob URL 展示，卸载时释放", async () => {
+    httpGetMock.mockResolvedValue({ ok: true, data: new Blob(["png"]) });
+    const createObjectURL = vi.fn(() => "blob:local-image");
+    const revokeObjectURL = vi.fn();
+    Object.defineProperty(URL, "createObjectURL", {
+      value: createObjectURL,
+      configurable: true,
+      writable: true,
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      value: revokeObjectURL,
+      configurable: true,
+      writable: true,
+    });
+
+    const { unmount } = render(
+      <ImagePreview
+        file={{
+          path: "E:\\output\\a.png",
+          name: "a.png",
+          content: "http://127.0.0.1:18990/api/file/html/E%3A/output/a.png",
+          type: "image",
+        }}
+      />,
+    );
+
+    expect(screen.getByRole("status")).toBeInTheDocument();
+    const img = (await screen.findByAltText("a.png")) as HTMLImageElement;
+    expect(httpGetMock).toHaveBeenCalledWith(
+      `/api/file/stream?path=${encodeURIComponent("E:\\output\\a.png")}`,
+      { responseType: "blob" },
+    );
+    expect(img.getAttribute("src")).toBe("blob:local-image");
+
+    unmount();
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:local-image");
+  });
+
+  it("本地图片读取失败显示加载失败态", async () => {
+    httpGetMock.mockRejectedValueOnce(new Error("401"));
+    render(
+      <ImagePreview
+        file={{
+          path: "E:\\output\\missing.png",
+          name: "missing.png",
+          content: "http://127.0.0.1:18990/api/file/html/E%3A/output/missing.png",
+          type: "image",
+        }}
+      />,
+    );
+    await waitFor(() => {
+      expect(screen.getByText("图片加载失败")).toBeInTheDocument();
+    });
   });
 });

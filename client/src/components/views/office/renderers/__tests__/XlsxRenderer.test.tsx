@@ -89,6 +89,41 @@ function makeFilledWorkbookBlob(): Blob {
   return new Blob([zipSync(files)]);
 }
 
+/** 手工补丁 styles.xml 构造带字体/边框/对齐的 xlsx */
+function makeStyledWorkbookBlob(): Blob {
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.aoa_to_sheet([["带样式"]]),
+    "样式",
+  );
+  const buf = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+  const files = unzipSync(new Uint8Array(buf));
+  const styles = strFromU8(files["xl/styles.xml"]!)
+    .replace('<fonts count="1">', '<fonts count="2">')
+    .replace(
+      "</fonts>",
+      '<font><b/><i/><sz val="14"/><color rgb="FF112233"/><name val="Calibri"/></font></fonts>',
+    )
+    .replace('<borders count="1">', '<borders count="2">')
+    .replace(
+      "</borders>",
+      '<border><left style="thin"><color rgb="FFFF0000"/></left><right style="thin"><color rgb="FF00FF00"/></right><top style="thin"><color rgb="FF0000FF"/></top><bottom style="double"><color rgb="FF000000"/></bottom><diagonal/></border></borders>',
+    )
+    .replace('<cellXfs count="1">', '<cellXfs count="2">')
+    .replace(
+      "</cellXfs>",
+      '<xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="top" wrapText="1"/></xf></cellXfs>',
+    );
+  files["xl/styles.xml"] = strToU8(styles);
+  const sheet = strFromU8(files["xl/worksheets/sheet1.xml"]!).replace(
+    /<c r="A1"/,
+    '<c r="A1" s="1"',
+  );
+  files["xl/worksheets/sheet1.xml"] = strToU8(sheet);
+  return new Blob([zipSync(files)]);
+}
+
 const file: FileInfo = {
   id: "demo.xlsx",
   name: "demo.xlsx",
@@ -209,6 +244,26 @@ describe("XlsxRenderer 表格预览", () => {
     expect(await screen.findByText("已填充")).toBeInTheDocument();
     const cell = container.querySelector('[data-cell="0:0"]') as HTMLElement;
     expect(cell.style.backgroundColor).toBe("rgb(255, 242, 204)");
+  });
+
+  it("渲染单元格字体/边框/对齐样式", async () => {
+    downloadMock.mockResolvedValue({
+      ok: true,
+      data: makeStyledWorkbookBlob(),
+    });
+    const { container } = render(<XlsxRenderer file={file} />);
+
+    expect(await screen.findByText("带样式")).toBeInTheDocument();
+    const cell = container.querySelector('[data-cell="0:0"]') as HTMLElement;
+    expect(cell.style.fontWeight).toBe("700");
+    expect(cell.style.fontStyle).toBe("italic");
+    expect(cell.style.fontSize).toBe("19px");
+    expect(cell.style.color).toBe("rgb(17, 34, 51)");
+    expect(cell.style.textAlign).toBe("center");
+    expect(cell.style.verticalAlign).toBe("top");
+    expect(cell.style.whiteSpace).toBe("pre-wrap");
+    expect(cell.style.borderLeft).toContain("1px");
+    expect(cell.style.borderBottom).toContain("double");
   });
 
   it("点击公式单元格显示只读公式并可复制", async () => {

@@ -18,6 +18,7 @@ import {
   findXlsxMatches,
   findXlsxMatchesInOtherSheets,
   stepVisibleIndex,
+  type XlsxCellData,
   type XlsxSheetModel,
   type XlsxUnsupportedFeatures,
 } from "./xlsxWorkbook";
@@ -61,6 +62,43 @@ function formatStatNumber(value: number): string {
   if (!Number.isFinite(value)) return "0";
   if (Number.isInteger(value)) return String(value);
   return String(Math.round(value * 100) / 100);
+}
+
+/** 预览缓存载荷版本（新增样式/隐藏表字段后旧缓存需重解析） */
+const XLSX_PREVIEW_CACHE_VERSION = 2;
+
+/** 合并单元格填充与字体/边框/对齐样式为内联 style（选区/搜索以半透明叠加层覆盖） */
+function buildCellInlineStyle(
+  cell: XlsxCellData | undefined,
+  fillOverlay: string | null,
+): React.CSSProperties | undefined {
+  if (!cell) return undefined;
+  const style: React.CSSProperties = {};
+  if (cell.fill) {
+    style.backgroundColor = cell.fill;
+    if (fillOverlay) {
+      style.backgroundImage = `linear-gradient(${fillOverlay}, ${fillOverlay})`;
+    }
+  }
+  if (cell.bold) style.fontWeight = 700;
+  if (cell.italic) style.fontStyle = "italic";
+  if (cell.fontSize) {
+    style.fontSize = `${Math.round(cell.fontSize * (96 / 72))}px`;
+  }
+  if (cell.color) style.color = cell.color;
+  if (cell.align) style.textAlign = cell.align;
+  if (cell.verticalAlign) style.verticalAlign = cell.verticalAlign;
+  if (cell.wrap) {
+    style.whiteSpace = "pre-wrap";
+    style.wordBreak = "break-word";
+  }
+  if (cell.border) {
+    if (cell.border.top) style.borderTop = cell.border.top;
+    if (cell.border.right) style.borderRight = cell.border.right;
+    if (cell.border.bottom) style.borderBottom = cell.border.bottom;
+    if (cell.border.left) style.borderLeft = cell.border.left;
+  }
+  return Object.keys(style).length > 0 ? style : undefined;
 }
 
 export function XlsxRenderer({ file, source }: XlsxRendererProps) {
@@ -148,11 +186,15 @@ export function XlsxRenderer({ file, source }: XlsxRendererProps) {
           const parsed: unknown = JSON.parse(cached.data);
           const payload =
             parsed && typeof parsed === "object" && !Array.isArray(parsed)
-              ? (parsed as { sheets?: unknown; unsupported?: unknown })
+              ? (parsed as {
+                  sheets?: unknown;
+                  unsupported?: unknown;
+                  version?: unknown;
+                })
               : null;
-          const cachedSheets = Array.isArray(parsed)
-            ? parsed
-            : payload && Array.isArray(payload.sheets)
+          const cachedSheets =
+            payload?.version === XLSX_PREVIEW_CACHE_VERSION &&
+            Array.isArray(payload.sheets)
               ? payload.sheets
               : null;
           if (cachedSheets) {
@@ -197,7 +239,11 @@ export function XlsxRenderer({ file, source }: XlsxRendererProps) {
             file.id,
             "",
             file.mtime,
-            JSON.stringify({ sheets: models, unsupported: detected }),
+            JSON.stringify({
+              version: XLSX_PREVIEW_CACHE_VERSION,
+              sheets: models,
+              unsupported: detected,
+            }),
           );
           setPreviewState("success");
         }
@@ -974,21 +1020,12 @@ export function XlsxRenderer({ file, source }: XlsxRendererProps) {
                         : isMatch
                           ? "rgba(254,243,199,0.75)"
                           : null;
-                    const fillStyle = cell?.fill
-                      ? {
-                          backgroundColor: cell.fill,
-                          ...(fillOverlay
-                            ? {
-                                backgroundImage: `linear-gradient(${fillOverlay}, ${fillOverlay})`,
-                              }
-                            : {}),
-                        }
-                      : undefined;
+                    const cellStyle = buildCellInlineStyle(cell, fillOverlay);
                     return (
                       <td
                         key={key}
                         data-cell={key}
-                        style={fillStyle}
+                        style={cellStyle}
                         data-xlsx-match={isMatch ? "true" : undefined}
                         data-range={inRange ? "true" : undefined}
                         colSpan={cell?.colSpan}

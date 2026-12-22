@@ -5,12 +5,13 @@
 
 import * as XLSX from "xlsx";
 import { strFromU8, unzipSync } from "fflate";
+import { extractXlsxCellStyles, type XlsxCellStyle } from "./xlsxStyles";
 
 /** 单 sheet 最大渲染行列（超出部分截断并给出提示，避免大表撑爆 DOM） */
 export const XLSX_MAX_ROWS = 300;
 export const XLSX_MAX_COLS = 60;
 
-export interface XlsxCellData {
+export interface XlsxCellData extends XlsxCellStyle {
   /** 格式化后的展示文本（XLSX.utils.format_cell） */
   text: string;
   /** 原始公式（带前导 =），无公式时缺省 */
@@ -112,6 +113,7 @@ function resolveRowHeight(row: XLSX.RowInfo | undefined): number | null {
 export function buildSheetModel(
   name: string,
   sheet: XLSX.WorkSheet,
+  styles?: Map<string, XlsxCellStyle>,
 ): XlsxSheetModel {
   const meta = sheet as SheetWithMeta;
   const ref = meta["!ref"];
@@ -173,6 +175,8 @@ export function buildSheetModel(
       }
       const fill = resolveCellFill(cell);
       if (fill) data.fill = fill;
+      const style = styles?.get(addr);
+      if (style) Object.assign(data, style);
       cells[`${r}:${c}`] = data;
     }
   }
@@ -352,12 +356,15 @@ interface WorkbookWithVisibility {
   Workbook?: { Sheets?: WorkbookSheetVisibility[] };
 }
 
-function buildSheets(workbook: XLSX.WorkBook): XlsxSheetModel[] {
+function buildSheets(
+  workbook: XLSX.WorkBook,
+  stylesBySheet?: Map<string, Map<string, XlsxCellStyle>>,
+): XlsxSheetModel[] {
   const metaSheets =
     (workbook as XLSX.WorkBook & WorkbookWithVisibility).Workbook?.Sheets ?? [];
   return workbook.SheetNames.map((name, index) => {
     const sheet = workbook.Sheets[name];
-    const model = buildSheetModel(name, sheet ?? {});
+    const model = buildSheetModel(name, sheet ?? {}, stylesBySheet?.get(name));
     const meta =
       metaSheets.find((item) => item.name === name) ?? metaSheets[index];
     const hidden = Number(meta?.Hidden ?? 0) > 0;
@@ -366,8 +373,11 @@ function buildSheets(workbook: XLSX.WorkBook): XlsxSheetModel[] {
 }
 
 /** 解析 xlsx 二进制为所有 sheet 的预览模型（含单元格总数上限校验） */
-export function parseXlsxWorkbook(data: ArrayBuffer | Uint8Array): XlsxSheetModel[] {
-  return buildSheets(readXlsxWorkbook(data));
+export function parseXlsxWorkbook(
+  data: ArrayBuffer | Uint8Array,
+): XlsxSheetModel[] {
+  const workbook = readXlsxWorkbook(data);
+  return buildSheets(workbook, extractXlsxCellStyles(data));
 }
 
 export interface XlsxWorkbookBundle {
@@ -381,7 +391,7 @@ export function parseXlsxWorkbookBundle(
 ): XlsxWorkbookBundle {
   const workbook = readXlsxWorkbook(data);
   return {
-    sheets: buildSheets(workbook),
+    sheets: buildSheets(workbook, extractXlsxCellStyles(data)),
     unsupported: detectXlsxUnsupportedFeatures(data),
   };
 }

@@ -3,12 +3,13 @@
  * 全宽两栏布局：左侧邮箱操作区 + 右侧邮件列表/详情
  */
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { MailIcon } from "../../../assets/icons/navigation";
 import { officeService } from "../../../services/officeService";
 import { useOfficeStore } from "../../../stores/officeStore";
+import { handleClientError } from "../../../utils/handleError";
 import type { MailItem } from "../../../types/office";
 
 export default function OfficeMailPage() {
@@ -29,8 +30,14 @@ export default function OfficeMailPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"inbox" | "sent">("inbox");
   const [showCompose, setShowCompose] = useState(false);
+  /** 已配置邮箱时展开配置表单（用于修改配置） */
+  const [showConfigForm, setShowConfigForm] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  /** 防抖后的搜索词（避免每次按键都发请求） */
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [selectedMail, setSelectedMail] = useState<MailItem | null>(null);
+  /** 请求序号：丢弃过期的邮件列表/搜索响应 */
+  const fetchSeqRef = useRef(0);
 
   // 配置表单
   const [provider, setProvider] = useState("gmail");
@@ -84,9 +91,11 @@ export default function OfficeMailPage() {
   }
 
   async function fetchMailList() {
+    const seq = ++fetchSeqRef.current;
     try {
-      if (searchQuery) {
-        const res = await officeService.searchMail(searchQuery);
+      if (debouncedSearch) {
+        const res = await officeService.searchMail(debouncedSearch);
+        if (seq !== fetchSeqRef.current) return;
         const data = (res as unknown as Record<string, unknown>)
           ?.data as Record<string, unknown>;
         setMailList(
@@ -94,6 +103,7 @@ export default function OfficeMailPage() {
         );
       } else if (activeTab === "inbox") {
         const res = await officeService.getMailInbox();
+        if (seq !== fetchSeqRef.current) return;
         const data = (res as unknown as Record<string, unknown>)
           ?.data as Record<string, unknown>;
         setMailList(
@@ -101,20 +111,34 @@ export default function OfficeMailPage() {
         );
       } else {
         const res = await officeService.getMailSent();
+        if (seq !== fetchSeqRef.current) return;
         const data = (res as unknown as Record<string, unknown>)
           ?.data as Record<string, unknown>;
         setMailSentList(
           ((data?.data as Record<string, unknown>)?.mails as MailItem[]) ?? [],
         );
       }
-    } catch {
-      /* ignored */
+    } catch (err) {
+      if (seq !== fetchSeqRef.current) return;
+      handleClientError(err, {
+        module: "views:office:OfficeMailPage",
+        action: "fetchMailList",
+      });
     }
   }
 
+  /** 搜索输入防抖：300ms 后同步到 debouncedSearch */
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchQuery.trim());
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
   useEffect(() => {
     if (mailConfigured && !loading) fetchMailList();
-  }, [activeTab, searchQuery]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, debouncedSearch, mailConfigured]);
 
   async function handleSaveConfig() {
     if (!emailAddress || !password) {
@@ -138,11 +162,55 @@ export default function OfficeMailPage() {
         setError(t("office.mailConfigSaveError", "配置失败"));
       } else {
         setMailConfigured(true);
+        setShowConfigForm(false);
         setPassword("");
         setError(null);
         initMailPage();
       }
-    } catch {
+    } catch (err) {
+      handleClientError(err, {
+        module: "views:office:OfficeMailPage",
+        action: "saveMailConfig",
+      });
+      setError(t("office.mailNetworkError", "网络错误"));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  /** 取消/解绑邮箱配置 */
+  async function handleDeleteConfig() {
+    if (
+      !window.confirm(
+        t("office.mailCancelConfigConfirm", "确认取消邮箱配置？此操作不可撤销"),
+      )
+    ) {
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await officeService.deleteMailConfig();
+      if ((res as unknown as { ok?: boolean })?.ok === false) {
+        setError(
+          (res as unknown as { error?: { message?: string } })?.error?.message ||
+            t("office.mailConfigSaveError", "配置失败"),
+        );
+        return;
+      }
+      setMailConfigured(false);
+      setShowConfigForm(false);
+      setMailList([]);
+      setMailSentList([]);
+      setSelectedMail(null);
+      setEmailAddress("");
+      setPassword("");
+      setNotice(null);
+    } catch (err) {
+      handleClientError(err, {
+        module: "views:office:OfficeMailPage",
+        action: "deleteMailConfig",
+      });
       setError(t("office.mailNetworkError", "网络错误"));
     } finally {
       setSaving(false);
@@ -247,8 +315,8 @@ export default function OfficeMailPage() {
           />
         </div>
 
-        {/* 配置区域（未配置时显示） */}
-        {!mailConfigured && (
+        {/* 配置区域（未配置时或已配置后点击「配置邮箱」展开时显示） */}
+        {(!mailConfigured || showConfigForm) && (
           <div className="px-3 py-2 space-y-2 flex-1 overflow-y-auto">
             <h3 className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">
               {t("office.mailConfig", "邮箱配置")}
@@ -315,6 +383,14 @@ export default function OfficeMailPage() {
                 ? t("office.mailSaving", "保存中...")
                 : t("office.mailSaveConfig", "配置邮箱")}
             </button>
+            {mailConfigured && (
+              <button
+                onClick={() => setShowConfigForm(false)}
+                className="w-full px-3 py-1.5 text-xs border border-gray-200 dark:border-gray-700 rounded-lg text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800"
+              >
+                {t("office.cancel", "取消")}
+              </button>
+            )}
           </div>
         )}
 
@@ -353,6 +429,20 @@ export default function OfficeMailPage() {
               className="w-full px-2 py-1.5 text-sm text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors"
             >
               🔄 {t("office.mailRefresh", "刷新")}
+            </button>
+            <button
+              onClick={() => setShowConfigForm((v) => !v)}
+              className="w-full px-2 py-1.5 text-sm text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors"
+              aria-expanded={showConfigForm}
+            >
+              ⚙️ {t("office.mailConfigLink", "配置邮箱")}
+            </button>
+            <button
+              onClick={() => void handleDeleteConfig()}
+              disabled={saving}
+              className="w-full px-2 py-1.5 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950 rounded-lg transition-colors disabled:opacity-50"
+            >
+              {t("office.mailCancelConfig", "取消邮箱配置")}
             </button>
           </div>
         )}

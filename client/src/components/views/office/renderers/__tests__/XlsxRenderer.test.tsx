@@ -33,6 +33,23 @@ function makeWorkbookBuffer(): ArrayBuffer {
   return XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
 }
 
+/** 含隐藏工作表的工作簿 */
+function makeHiddenSheetBuffer(): ArrayBuffer {
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.aoa_to_sheet([["可见数据"]]),
+    "可见",
+  );
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.aoa_to_sheet([["隐藏数据"]]),
+    "隐藏",
+  );
+  wb.Workbook = { Sheets: [{ Hidden: 0 }, { Hidden: 1 }] };
+  return XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+}
+
 /** 含无缓存结果公式的工作簿（预览需在公式栏给出告警） */
 function makeMissingFormulaBuffer(): ArrayBuffer {
   const wb = XLSX.utils.book_new();
@@ -144,6 +161,26 @@ describe("XlsxRenderer 表格预览", () => {
       "aria-selected",
       "true",
     );
+  });
+
+  it("隐藏工作表默认不显示，可展开显示并切换", async () => {
+    downloadMock.mockResolvedValue({
+      ok: true,
+      data: new Blob([makeHiddenSheetBuffer()]),
+    });
+    render(<XlsxRenderer file={file} />);
+
+    expect(await screen.findByText("可见数据")).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "隐藏" })).toBeNull();
+    const toggle = screen.getByTestId("xlsx-toggle-hidden-sheets");
+    expect(toggle).toHaveTextContent("显示隐藏工作表（1）");
+
+    fireEvent.click(toggle);
+    const hiddenTab = screen.getByRole("tab", { name: "隐藏" });
+    expect(hiddenTab).toHaveAttribute("data-sheet-hidden", "true");
+    fireEvent.click(hiddenTab);
+    expect(screen.getByText("隐藏数据")).toBeInTheDocument();
+    expect(screen.queryByText("可见数据")).toBeNull();
   });
 
   it("公式无缓存结果时在公式栏给出告警，点击展开说明", async () => {

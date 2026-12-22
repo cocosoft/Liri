@@ -39,6 +39,7 @@ import {
 import type { SessionCheckpoint } from '../types/checkpoint';
 import type { SessionSummaryProjection } from './SessionQueryProjection';
 import type { SessionSurfaceProjection } from './SessionSurfaceProjection';
+import { InvariantSessionPersistence } from './InvariantSessionPersistence';
 
 export const KERNEL_RUNTIME_REASON = {
   factSourceLegacy: 'FACT_SOURCE_LEGACY',
@@ -58,19 +59,26 @@ export interface KernelSessionRuntimeOptions {
   legacyFilePathForSession: (sessionId: string) => string;
   autoRollbackOnMismatch?: boolean;
   requireShadowForExisting?: boolean;
+  /** 默认 true：写入前执行会话不变量校验并 fail-closed */
+  enforceInvariants?: boolean;
 }
 
 export class KernelSessionRuntime {
   readonly pool: SessionHandlePool;
   readonly router: SessionCanaryRouter;
+  private readonly port: SessionPersistencePort;
   private readonly caches = new Map<string, SessionProjectionCache>();
   private readonly searchIndexes = new Map<string, SessionEventSearchIndex>();
 
   constructor(private readonly options: KernelSessionRuntimeOptions) {
-    this.pool = new SessionHandlePool(options.port);
+    this.port =
+      options.enforceInvariants === false
+        ? options.port
+        : new InvariantSessionPersistence(options.port);
+    this.pool = new SessionHandlePool(this.port);
     this.router = new SessionCanaryRouter({
       store: options.store,
-      port: options.port,
+      port: this.port,
       legacyFilePathForSession: options.legacyFilePathForSession,
       autoRollbackOnMismatch: options.autoRollbackOnMismatch,
       requireShadowForExisting: options.requireShadowForExisting,
@@ -85,7 +93,7 @@ export class KernelSessionRuntime {
   }
 
   async readAllEvents(sessionId: string): Promise<LiriEvent[]> {
-    const reader = await this.options.port.openReadOnly(sessionId);
+    const reader = await this.port.openReadOnly(sessionId);
     const events: LiriEvent[] = [];
     try {
       for await (const event of reader.readAll()) {
@@ -173,7 +181,7 @@ export class KernelSessionRuntime {
     options: RecoveryPlanOptions = {}
   ): Promise<RecoveryExecutionResult> {
     const result = await recoverInterruptedTurns(
-      this.options.port,
+      this.port,
       sessionId,
       options
     );

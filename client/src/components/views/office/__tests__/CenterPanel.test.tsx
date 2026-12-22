@@ -1,0 +1,165 @@
+// MIT License
+// Copyright (c) 2026 190615273@qq.com
+
+/**
+ * CenterPanel 交互回归测试：四态渲染、缩放控制、错误重试/下载失败提示、拖放选中。
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+
+const downloadMock = vi.hoisted(() => vi.fn());
+vi.mock("../officeDownload", () => ({
+  downloadOfficeDoc: downloadMock,
+}));
+
+vi.mock("../renderers/GenericFileRenderer", () => ({
+  GenericFileRenderer: ({ file }: { file: { name: string } }) => (
+    <div data-testid="generic-preview">{file.name}</div>
+  ),
+}));
+
+import { useOfficeStore, type FileInfo } from "../../../../stores/officeStore";
+import { CenterPanel } from "../CenterPanel";
+
+function file(name: string, size = 2048): FileInfo {
+  return { id: name, name, size, mtime: 1000, path: `/docs/${name}` };
+}
+
+describe("CenterPanel 渲染/缩放/错误处理", () => {
+  beforeEach(() => {
+    downloadMock.mockReset();
+    useOfficeStore.setState({
+      fileList: [file("note.txt"), file("old.doc")],
+      selectedFile: null,
+      previewState: "idle",
+      previewError: null,
+      previewZoom: 100,
+      generationStatus: { active: false },
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it("空态：未选中且未生成时显示引导文案", () => {
+    render(<CenterPanel />);
+    expect(
+      screen.getByText("点击左侧文档预览，或让 AI 帮你创建一份"),
+    ).toBeInTheDocument();
+  });
+
+  it("AI 生成中：显示生成文件名与进度", () => {
+    useOfficeStore.setState({
+      generationStatus: {
+        active: true,
+        fileName: "report.docx",
+        progress: "正在生成正文",
+      },
+    });
+    render(<CenterPanel />);
+    expect(screen.getByText(/report\.docx/)).toBeInTheDocument();
+    expect(screen.getByText("正在生成正文")).toBeInTheDocument();
+  });
+
+  it("缩放：加减与适应宽度更新 store 并反映在 transform/尺寸", () => {
+    useOfficeStore.setState({
+      selectedFile: file("note.txt"),
+      previewState: "loading",
+    });
+    const { container } = render(<CenterPanel />);
+    const zoomLayer = container.querySelector(".origin-top-left") as HTMLElement;
+
+    expect(screen.getByText("100%")).toBeInTheDocument();
+    expect(zoomLayer.style.transform).toBe("scale(1)");
+
+    fireEvent.click(screen.getByLabelText("放大"));
+    expect(useOfficeStore.getState().previewZoom).toBe(110);
+    expect(screen.getByText("110%")).toBeInTheDocument();
+    expect(zoomLayer.style.transform).toBe("scale(1.1)");
+    expect(zoomLayer.style.width).toBe(`${10000 / 110}%`);
+
+    fireEvent.click(screen.getByLabelText("缩小"));
+    fireEvent.click(screen.getByLabelText("缩小"));
+    expect(useOfficeStore.getState().previewZoom).toBe(90);
+    expect(zoomLayer.style.transform).toBe("scale(0.9)");
+
+    fireEvent.click(screen.getByText("90%"));
+    expect(useOfficeStore.getState().previewZoom).toBe(100);
+    expect(zoomLayer.style.transform).toBe("scale(1)");
+  });
+
+  it("缩放上下限：200% 不再放大、25% 不再缩小", () => {
+    useOfficeStore.setState({
+      selectedFile: file("note.txt"),
+      previewZoom: 200,
+    });
+    const { rerender } = render(<CenterPanel />);
+    fireEvent.click(screen.getByLabelText("放大"));
+    expect(useOfficeStore.getState().previewZoom).toBe(200);
+
+    act(() => {
+      useOfficeStore.setState({ previewZoom: 25 });
+    });
+    rerender(<CenterPanel />);
+    fireEvent.click(screen.getByLabelText("缩小"));
+    expect(useOfficeStore.getState().previewZoom).toBe(25);
+  });
+
+  it("错误态：显示错误信息，重试回到 loading，下载失败弹出提示", async () => {
+    downloadMock.mockResolvedValue({ ok: false, message: "boom" });
+    useOfficeStore.setState({
+      selectedFile: file("note.txt"),
+      previewState: "error",
+      previewError: "坏文件",
+    });
+    render(<CenterPanel />);
+
+    expect(screen.getByText("坏文件")).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "下载后用本地应用打开" }),
+    );
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent("下载失败");
+    });
+    expect(downloadMock).toHaveBeenCalledWith("note.txt");
+
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    expect(useOfficeStore.getState().previewState).toBe("loading");
+  });
+
+  it("选中普通文本文件走 GenericFileRenderer，旧版 .doc 显示不支持提示", () => {
+    useOfficeStore.setState({
+      selectedFile: file("note.txt"),
+      previewState: "loading",
+    });
+    const { rerender } = render(<CenterPanel />);
+    expect(screen.getByTestId("generic-preview")).toHaveTextContent("note.txt");
+
+    act(() => {
+      useOfficeStore.setState({
+        selectedFile: file("old.doc"),
+        previewState: "loading",
+      });
+    });
+    rerender(<CenterPanel />);
+    expect(screen.getByText(/无法内联预览/)).toBeInTheDocument();
+  });
+
+  it("拖放文件列表项到中栏：选中该文件并进入 loading 预览态", () => {
+    render(<CenterPanel />);
+    const region = screen.getByRole("region", { name: "文档预览" });
+
+    fireEvent.drop(region, {
+      dataTransfer: {
+        files: [],
+        getData: (type: string) => (type === "text/plain" ? "note.txt" : ""),
+      },
+    });
+
+    const state = useOfficeStore.getState();
+    expect(state.selectedFile?.id).toBe("note.txt");
+    expect(state.previewState).toBe("loading");
+  });
+});

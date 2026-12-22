@@ -65,6 +65,28 @@ describe("deriveSessionViewState", () => {
     ).toMatchObject({ phase: "running", action: "stop" });
   });
 
+  it("后端 requires_action/paused/error 即使无本地标志也能正确派生", () => {
+    expect(
+      deriveSessionViewState({ sessionStatus: "requires_action" })
+    ).toMatchObject({
+      phase: "waiting_approval",
+      action: "approve",
+      labelKey: "session.status.waitingApproval",
+    });
+    expect(
+      deriveSessionViewState({ sessionStatus: "paused" })
+    ).toMatchObject({
+      phase: "paused",
+      action: "continue",
+      labelKey: "session.status.paused",
+    });
+    expect(deriveSessionViewState({ sessionStatus: "error" })).toMatchObject({
+      phase: "error",
+      action: "retry",
+      labelKey: "session.status.error",
+    });
+  });
+
   it("空闲 ⇒ idle + 无动作", () => {
     expect(deriveSessionViewState({})).toEqual({
       phase: "idle",

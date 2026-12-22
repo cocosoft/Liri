@@ -137,13 +137,23 @@ export default function NotesPage() {
   const canSave =
     !saving &&
     editable &&
-    (title.trim().length > 0 || content.trim().length > 0) &&
-    (isDirty || editingNew || content.trim().length > 0);
+    (isDirty || editingNew) &&
+    (title.trim().length > 0 || content.trim().length > 0);
 
   const handleSave = useCallback(async () => {
     if (saving || !editable) return;
-    const trimmedTitle = title.trim();
     const trimmedContent = content;
+    const firstLine =
+      trimmedContent
+        .split("\n")
+        .map((line) => line.trim())
+        .find((line) => line.length > 0) ?? "";
+    const derivedTitle = firstLine
+      .replace(/^#+\s*/, "")
+      .replace(/[*_`>~-]/g, "")
+      .trim()
+      .slice(0, 30);
+    const trimmedTitle = title.trim() || derivedTitle;
     if (!trimmedTitle && trimmedContent.trim().length === 0) return;
     setSaving(true);
     setError(null);
@@ -534,7 +544,7 @@ export default function NotesPage() {
               <span>{t("notebookNotes.saveShortcut")}</span>
             </div>
             <div className="flex shrink-0 items-center gap-2">
-              {selectedId && !editingNew && (
+              {selectedId && !editingNew && activeNote?.isNote && (
                 <button
                   onClick={() => void handleDelete()}
                   disabled={saving}

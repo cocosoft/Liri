@@ -869,7 +869,9 @@ async function setLowIntegrity(
 
   const key = grantKey(dir);
   const journal = readIntegrityJournal(journalPath);
-  const recordedAce = journal.writeOwners.some((entry) => grantKey(entry) === key);
+  const recordedAce = journal.writeOwners.some(
+    (entry) => grantKey(entry) === key
+  );
   let addedWriteOwner = false;
 
   const grantWriteOwner = async (ownerSid: string): Promise<IcaclsResult> => {
@@ -1344,9 +1346,7 @@ export async function runWithWindowsWriteIsolation(
       .map((failure) => {
         // icacls 的 stderr 已自带 "<dir>: <原因>" 前缀，避免重复拼接路径
         const prefix = `${failure.dir}: `;
-        return failure.error
-          .toLowerCase()
-          .startsWith(prefix.toLowerCase())
+        return failure.error.toLowerCase().startsWith(prefix.toLowerCase())
           ? failure.error
           : `${failure.dir}: ${failure.error}`;
       })

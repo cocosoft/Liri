@@ -10,7 +10,14 @@ import type {
   ToolUseContext,
 } from '@openliri/infra/utils/toolContract/Tool';
 import type { ToolFailureKind } from '@openliri/infra/utils/toolContract/ToolResult';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'fs';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
 import { deflateSync } from 'zlib';
@@ -480,11 +487,7 @@ function buildPdfTableLines(
   const naturalWidths = Array.from({ length: colCount }, (_, col) => {
     const contentWidth = Math.max(
       ...cleaned.map((row) =>
-        measurePdfTextWidthPt(
-          row[col] ?? '',
-          PDF_BODY_FONT_SIZE,
-          encoding
-        )
+        measurePdfTextWidthPt(row[col] ?? '', PDF_BODY_FONT_SIZE, encoding)
       )
     );
     return Math.ceil(contentWidth) + PDF_TABLE_PADDING_X * 2;
@@ -821,9 +824,12 @@ async function tryGenerateRichPdf(
       pages: countPdfPagesFromBuffer(buffer),
     };
   } catch (err) {
-    logger.warn('PDFTool: 高级 Markdown 经 Office 引擎渲染失败，回退内置 PDF 生成器', {
-      error: err instanceof Error ? err.message : String(err),
-    });
+    logger.warn(
+      'PDFTool: 高级 Markdown 经 Office 引擎渲染失败，回退内置 PDF 生成器',
+      {
+        error: err instanceof Error ? err.message : String(err),
+      }
+    );
     return null;
   } finally {
     if (tempDir) {

@@ -592,8 +592,12 @@ export class DocLifecycleService {
     try {
       const outputDir = (this.ports.resolveOutputDir ?? resolveOutputDir)();
       const entries = readdirSync(outputDir);
-      const files: { name: string; size: number; mtime: number; path: string }[] =
-        [];
+      const files: {
+        name: string;
+        size: number;
+        mtime: number;
+        path: string;
+      }[] = [];
       for (const e of entries) {
         // 跳过隐藏文件与 Office 临时锁文件
         if (e.startsWith('.') || e.startsWith('~$')) continue;
@@ -601,7 +605,12 @@ export class DocLifecycleService {
           const fullPath = join(outputDir, e);
           const s = statSync(fullPath);
           if (!s.isFile()) continue;
-          files.push({ name: e, size: s.size, mtime: s.mtimeMs, path: fullPath });
+          files.push({
+            name: e,
+            size: s.size,
+            mtime: s.mtimeMs,
+            path: fullPath,
+          });
         } catch {
           // @ignore-catch — 扫描期间文件被删除/无权限访问时跳过该条目
         }

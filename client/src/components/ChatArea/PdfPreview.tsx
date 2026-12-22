@@ -8,7 +8,7 @@
  * - 纸张背景 / 阴影 / 12px 页间距 / 页数计数 / 加载与错误重试态。
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { http } from "../../services/httpClient";
@@ -21,6 +21,7 @@ import {
 } from "./pdfSearch";
 import {
   flattenPdfOutline,
+  pickActivePdfOutlineId,
   resolvePdfOutlineDestPage,
   type PdfOutlineItem,
   type PdfOutlineNode,
@@ -101,6 +102,7 @@ export default function PdfPreview({
   const [activeMatch, setActiveMatch] = useState(-1);
   const [searching, setSearching] = useState(false);
   const [outline, setOutline] = useState<PdfOutlineItem[]>([]);
+  const [outlinePages, setOutlinePages] = useState<Record<string, number>>({});
 
   const retry = useCallback(() => setReloadTick((v) => v + 1), []);
 
@@ -113,6 +115,7 @@ export default function PdfPreview({
     setActiveMatch(-1);
     setSearching(false);
     setOutline([]);
+    setOutlinePages({});
 
     async function load() {
       try {
@@ -297,30 +300,56 @@ export default function PdfPreview({
     setSearchQuery("");
   }, []);
 
-  /** 载入文档书签/大纲（无书签或解析失败时保持空列表） */
+  /** 载入文档书签/大纲并解析各项页码（用于高亮当前章节；解析失败不影响点击跳转） */
   useEffect(() => {
     if (state.kind !== "ready") return;
     const doc = state.doc;
     let cancelled = false;
-    doc
-      .getOutline()
-      .then((nodes) => {
+
+    async function loadOutline() {
+      try {
+        const nodes = await doc.getOutline();
         if (cancelled) return;
-        setOutline(
-          flattenPdfOutline((nodes ?? []) as unknown as PdfOutlineNode[]),
+        const items = flattenPdfOutline(
+          (nodes ?? []) as unknown as PdfOutlineNode[],
         );
-      })
-      .catch((err) => {
+        setOutline(items);
+        if (items.length === 0) return;
+        const settled = await Promise.allSettled(
+          items.map((item) =>
+            item.dest
+              ? resolvePdfOutlineDestPage(doc, item.dest)
+              : Promise.resolve(null),
+          ),
+        );
+        if (cancelled) return;
+        const pages: Record<string, number> = {};
+        settled.forEach((result, index) => {
+          const item = items[index]!;
+          if (result.status === "fulfilled" && typeof result.value === "number") {
+            pages[item.id] = result.value;
+          }
+        });
+        setOutlinePages(pages);
+      } catch (err) {
         if (cancelled) return;
         handleClientError(err, {
           module: "components:chat:PdfPreview",
           action: "loadOutline",
         });
-      });
+      }
+    }
+
+    void loadOutline();
     return () => {
       cancelled = true;
     };
   }, [state]);
+
+  const activeOutlineId = useMemo(
+    () => pickActivePdfOutlineId(outline, outlinePages, currentPage),
+    [outline, outlinePages, currentPage],
+  );
 
   const goToOutline = useCallback(
     async (dest: unknown) => {
@@ -613,19 +642,27 @@ export default function PdfPreview({
               {t("office.pdfOutline", "文档大纲")}
             </p>
             <nav className="space-y-0.5">
-              {outline.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  disabled={!item.dest}
-                  onClick={() => void goToOutline(item.dest)}
-                  title={item.title}
-                  style={{ paddingLeft: `${item.depth * 10 + 6}px` }}
-                  className="block w-full truncate rounded py-1 pr-1 text-left text-gray-700 hover:bg-gray-200 disabled:cursor-default disabled:text-gray-400 dark:text-gray-300 dark:hover:bg-neutral-800"
-                >
-                  {item.title}
-                </button>
-              ))}
+              {outline.map((item) => {
+                const active = activeOutlineId === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    disabled={!item.dest}
+                    aria-current={active ? "true" : undefined}
+                    onClick={() => void goToOutline(item.dest)}
+                    title={item.title}
+                    style={{ paddingLeft: `${item.depth * 10 + 6}px` }}
+                    className={`block w-full truncate rounded py-1 pr-1 text-left disabled:cursor-default disabled:text-gray-400 ${
+                      active
+                        ? "bg-blue-50 font-medium text-blue-700 dark:bg-blue-900/30 dark:text-blue-300"
+                        : "text-gray-700 hover:bg-gray-200 dark:text-gray-300 dark:hover:bg-neutral-800"
+                    }`}
+                  >
+                    {item.title}
+                  </button>
+                );
+              })}
             </nav>
           </aside>
         )}

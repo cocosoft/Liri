@@ -42,6 +42,28 @@ export function flattenPdfOutline(
   return items;
 }
 
+/**
+ * 根据当前页选出激活的大纲项：取已解析页码中 page <= currentPage 的最大页码项；
+ * 同页并列保留靠前的项；无匹配返回 null。
+ */
+export function pickActivePdfOutlineId(
+  items: readonly Pick<PdfOutlineItem, "id">[],
+  pageById: Readonly<Record<string, number>>,
+  currentPage: number,
+): string | null {
+  let active: string | null = null;
+  let activePage = 0;
+  for (const item of items) {
+    const page = pageById[item.id];
+    if (page === undefined) continue;
+    if (page <= currentPage && page > activePage) {
+      active = item.id;
+      activePage = page;
+    }
+  }
+  return active;
+}
+
 export interface PdfDestResolver {
   getDestination(id: string): Promise<unknown>;
   getPageIndex(ref: { num: number; gen: number }): Promise<number>;

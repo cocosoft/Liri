@@ -10,17 +10,6 @@ import {
   waitFor,
 } from "@testing-library/react";
 
-// 稳定 t 引用：HtmlPreview 的加载 effect 依赖 fetchSourceHtml（含 t），全局 mock 每次返回新函数会反复重载
-vi.mock("react-i18next", () => {
-  const t = (key: string, fallback?: string) => fallback ?? key;
-  return {
-    useTranslation: () => ({
-      t,
-      i18n: { changeLanguage: () => Promise.resolve(), language: "zh" },
-    }),
-  };
-});
-
 const getMock = vi.fn();
 vi.mock("../../../services/httpClient", () => ({
   http: { get: (...args: unknown[]) => getMock(...args) },

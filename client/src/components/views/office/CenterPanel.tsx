@@ -125,10 +125,9 @@ export function CenterPanel() {
   const zoomOut = () => setPreviewZoom(previewZoom - 10);
   const zoomFit = () => setPreviewZoom(100);
 
-  /** PDF 自行按缩放比例重新栅格化（避免外层 CSS scale 导致画布模糊） */
-  const selectedIsPdf = selectedFile
-    ? inferFileType(selectedFile.name) === "pdf"
-    : false;
+  /** PDF/图片自行消费缩放（避免外层 CSS scale 导致画布模糊），其余类型仍走外层缩放包裹 */
+  const selectedType = selectedFile ? inferFileType(selectedFile.name) : null;
+  const selectedOwnsZoom = selectedType === "pdf" || selectedType === "image";
 
   /** 拖放接收 → 快速打开预览 */
   const handleDrop = useCallback(
@@ -283,9 +282,9 @@ export function CenterPanel() {
       {/* 内容区：PDF 由渲染器按缩放比例重绘（保持清晰）；其余内容按缩放比例反向设置布局尺寸再 scale */}
       <div className="flex-1 min-h-0 overflow-hidden" aria-live="polite">
         <div
-          className={selectedIsPdf ? "h-full" : "origin-top-left"}
+          className={selectedOwnsZoom ? "h-full" : "origin-top-left"}
           style={
-            selectedIsPdf
+            selectedOwnsZoom
               ? undefined
               : {
                   width: `${10000 / previewZoom}%`,

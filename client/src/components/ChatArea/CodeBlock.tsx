@@ -214,12 +214,30 @@ const LANG_DISPLAY: Record<string, string> = {
 interface CodeBlockProps {
   code: string;
   language?: string;
+  /** 预览模式：显示行号（开启换行时自动隐藏以保证对齐） */
+  showLineNumbers?: boolean;
+  /** 预览模式：工具栏显示自动换行开关 */
+  wrapToggle?: boolean;
+  /** 预览模式：工具栏按钮常显（不依赖 hover） */
+  alwaysShowActions?: boolean;
 }
 
-/** 代码块组件：语法高亮 + 复制按钮 + 语言标签 */
-function CodeBlock({ code, language }: CodeBlockProps) {
+/** 代码块组件：语法高亮 + 复制按钮 + 语言标签（预览模式可叠加行号/换行开关） */
+function CodeBlock({
+  code,
+  language,
+  showLineNumbers = false,
+  wrapToggle = false,
+  alwaysShowActions = false,
+}: CodeBlockProps) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
+  const [wrap, setWrap] = useState(false);
+  const lineNumbers = useMemo(() => {
+    if (!showLineNumbers || wrap || !code) return "";
+    const count = code.split("\n").length;
+    return Array.from({ length: count }, (_, i) => i + 1).join("\n");
+  }, [code, showLineNumbers, wrap]);
 
   const highlighted = useMemo(() => {
     if (!code) return "";
@@ -269,26 +287,64 @@ function CodeBlock({ code, language }: CodeBlockProps) {
 
   return (
     <div className="relative group my-2 rounded-lg overflow-hidden border border-gray-700">
-      {/* 顶部栏：语言名称 + 复制按钮 */}
+      {/* 顶部栏：语言名称 + 换行/复制按钮 */}
       <div className="flex items-center justify-between px-4 py-1.5 bg-gray-800 text-gray-400 text-xs">
         <span>{displayLang || "code"}</span>
-        <button
-          onClick={handleCopy}
-          // P2-5（2026-09-27 审计）：原仅 hover 可见 ⇒ 触摸/键盘用户不可达；补
-          // focus-visible 显示 + aria-label（复制失败的反馈仍由状态文案承担）
-          aria-label={copied ? t("chat.copiedCode") : t("chat.copyCode")}
-          className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity hover:text-gray-200"
-        >
-          {copied ? t("chat.toastCopied") : t("common.copy")}
-        </button>
+        <div className="flex items-center gap-3">
+          {wrapToggle && (
+            <button
+              type="button"
+              onClick={() => setWrap((v) => !v)}
+              aria-label={t("chat.wrapCode", "自动换行")}
+              aria-pressed={wrap}
+              className={`transition-colors hover:text-gray-200 ${
+                wrap ? "text-blue-400" : ""
+              } ${alwaysShowActions ? "" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100"}`}
+            >
+              {t("chat.wrapCode", "自动换行")}
+            </button>
+          )}
+          <button
+            onClick={handleCopy}
+            // P2-5（2026-09-27 审计）：原仅 hover 可见 ⇒ 触摸/键盘用户不可达；补
+            // focus-visible 显示 + aria-label（复制失败的反馈仍由状态文案承担）
+            aria-label={copied ? t("chat.copiedCode") : t("chat.copyCode")}
+            className={`transition-opacity hover:text-gray-200 ${
+              alwaysShowActions
+                ? ""
+                : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+            }`}
+          >
+            {copied ? t("chat.toastCopied") : t("common.copy")}
+          </button>
+        </div>
       </div>
 
       {/* 代码内容 */}
-      <pre className="bg-gray-900 text-gray-100 p-4 overflow-x-auto text-sm leading-relaxed">
-        <code
-          className={`hljs${safeLangClass(language)}`}
-          dangerouslySetInnerHTML={{ __html: highlighted }}
-        />
+      <pre
+        className={`bg-gray-900 text-gray-100 p-4 text-sm leading-relaxed ${
+          wrap ? "whitespace-pre-wrap break-words" : "overflow-x-auto"
+        }`}
+      >
+        {lineNumbers ? (
+          <div className="flex">
+            <span
+              className="select-none whitespace-pre pr-3 text-right text-gray-500"
+              aria-hidden="true"
+            >
+              {lineNumbers}
+            </span>
+            <code
+              className={`hljs min-w-0 flex-1 whitespace-pre${safeLangClass(language)}`}
+              dangerouslySetInnerHTML={{ __html: highlighted }}
+            />
+          </div>
+        ) : (
+          <code
+            className={`hljs${safeLangClass(language)}`}
+            dangerouslySetInnerHTML={{ __html: highlighted }}
+          />
+        )}
       </pre>
     </div>
   );

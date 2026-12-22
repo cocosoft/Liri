@@ -1462,6 +1462,7 @@ const enBase = {
     // CodeBlock (copy-code button; "Copy" reuses common.copy, "Copied" reuses toastCopied above)
     copyCode: "Copy code",
     copiedCode: "Code copied",
+    wrapCode: "Wrap lines",
     // DiffBlock (expand/collapse; "Collapse" reuses collapse above)
     expand: "Expand",
     copying: "Copying...",

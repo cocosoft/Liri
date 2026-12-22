@@ -64,6 +64,7 @@ import { handleError } from '@openliri/infra/error';
 import { isAwaitingApprovalPayload } from '@openliri/infra/utils/toolContract';
 import {
   assertScopeCurrent,
+  getActiveExecutionScope,
   isScopeCurrent,
   type SessionExecutionScope,
 } from './sessionExecutionScope';
@@ -398,10 +399,12 @@ export class ChatEventLogStore {
     event: LiriEvent,
     options?: AppendStreamEventOptions
   ): Promise<AppendStreamEventResult> {
+    const resolveScope = () =>
+      options?.executionScope ?? getActiveExecutionScope(sessionId);
     const staleRejected = this.staleScopeRejection(
       sessionId,
       event,
-      options?.executionScope
+      resolveScope()
     );
     if (staleRejected) return staleRejected;
     if (!eventLog.exists()) {
@@ -446,7 +449,7 @@ export class ChatEventLogStore {
     const staleAfterCheck = this.staleScopeRejection(
       sessionId,
       event,
-      options?.executionScope
+      resolveScope()
     );
     if (staleAfterCheck) return staleAfterCheck;
 

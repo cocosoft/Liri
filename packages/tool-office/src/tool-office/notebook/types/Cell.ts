@@ -63,6 +63,9 @@ export class CodeCellImpl implements CodeCell {
    */
   output?: CellOutput[];
 
+  /** Jupyter execution_count（未执行/未知为 null） */
+  executionCount?: number | null;
+
   /**
    * 构造函数
    */
@@ -75,6 +78,7 @@ export class CodeCellImpl implements CodeCell {
     this.metadata = {};
     this.executionState = CellExecutionState.IDLE;
     this.output = [];
+    this.executionCount = null;
   }
 
   /**

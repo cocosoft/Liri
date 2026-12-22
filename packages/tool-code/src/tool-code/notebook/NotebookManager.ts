@@ -11,8 +11,9 @@ import {
   unlinkSync,
   mkdirSync,
   readdirSync,
+  renameSync,
 } from 'fs';
-import { join } from 'path';
+import { dirname, extname, join, resolve } from 'path';
 import {
   Notebook,
   NotebookImpl,
@@ -55,6 +56,56 @@ export class NotebookManager {
     }
   }
 
+  /** 校验并规范化 Notebook 文件路径（仅允许 .ipynb） */
+  private normalizeNotebookPath(path: string): string {
+    if (typeof path !== 'string' || path.trim().length === 0) {
+      throw new AppError(
+        'Notebook path is required',
+        ErrorCategory.VALIDATION,
+        ErrorSeverity.HIGH,
+        '1000'
+      );
+    }
+    const resolved = resolve(path.trim());
+    if (extname(resolved).toLowerCase() !== '.ipynb') {
+      throw new AppError(
+        `Notebook path must end with .ipynb: ${path}`,
+        ErrorCategory.VALIDATION,
+        ErrorSeverity.HIGH,
+        '1000'
+      );
+    }
+    return resolved;
+  }
+
+  /** 原子写入：先写同目录临时文件，再 rename 覆盖目标，避免半截文件 */
+  private writeNotebookFile(path: string, data: string): void {
+    const dir = dirname(path);
+    if (!existsSync(dir)) {
+      mkdirSync(dir, { recursive: true });
+    }
+    const tempPath = `${path}.${process.pid}.${Date.now()}.tmp`;
+    try {
+      writeFileSync(tempPath, data, 'utf8');
+      renameSync(tempPath, path);
+    } catch (e) {
+      try {
+        if (existsSync(tempPath)) unlinkSync(tempPath);
+      } catch {
+        // @ignore-catch — 临时文件清理失败不覆盖原始写入错误
+      }
+      throw e;
+    }
+  }
+
+  /** 同一规范化路径已打开时复用其笔记本 id，避免重复条目 */
+  private findNotebookIdByPath(resolvedPath: string): string | undefined {
+    for (const [id, notebook] of this.notebooks) {
+      if (notebook.path && resolve(notebook.path) === resolvedPath) return id;
+    }
+    return undefined;
+  }
+
   /**
    * 加载Notebook
    */
@@ -66,7 +117,7 @@ export class NotebookManager {
     const files = readdirSync(this.notebookDir);
     for (const file of files) {
       if (file.endsWith('.ipynb')) {
-        const path = join(this.notebookDir, file);
+        const path = resolve(this.notebookDir, file);
         try {
           const data = readFileSync(path, 'utf8');
           const notebookData = JSON.parse(data);
@@ -103,16 +154,20 @@ export class NotebookManager {
    */
   openNotebook(path: string): Notebook {
     try {
-      const data = readFileSync(path, 'utf8');
+      const resolvedPath = this.normalizeNotebookPath(path);
+      const data = readFileSync(resolvedPath, 'utf8');
       const notebookData = JSON.parse(data);
       // P1-1: 标准 Jupyter nbformat 与存量自定义格式双兼容
       const notebook = JupyterNotebookConverter.isJupyterFormat(notebookData)
         ? JupyterNotebookConverter.fromJupyter(notebookData)
         : NotebookImpl.fromJSON(notebookData);
-      notebook.path = path;
+      const existingId = this.findNotebookIdByPath(resolvedPath);
+      if (existingId) notebook.id = existingId;
+      notebook.path = resolvedPath;
       this.notebooks.set(notebook.id, notebook);
       return notebook;
     } catch (error) {
+      if (error instanceof AppError) throw error;
       throw new AppError(
         `Failed to open notebook: ${error}`,
         ErrorCategory.EXECUTION,
@@ -130,18 +185,19 @@ export class NotebookManager {
    */
   saveNotebook(notebook: Notebook): void {
     try {
-      const path =
-        notebook.path ||
-        join(this.notebookDir, `${sanitizeFileName(notebook.name)}.ipynb`);
+      const path = notebook.path
+        ? this.normalizeNotebookPath(notebook.path)
+        : join(this.notebookDir, `${sanitizeFileName(notebook.name)}.ipynb`);
       const data = JSON.stringify(
         JupyterNotebookConverter.toJupyter(notebook),
         null,
         2
       );
-      writeFileSync(path, data, 'utf8');
+      this.writeNotebookFile(path, data);
       (notebook as any).path = path;
       this.notebooks.set(notebook.id, notebook);
     } catch (error) {
+      if (error instanceof AppError) throw error;
       throw new AppError(
         `Failed to save notebook: ${error}`,
         ErrorCategory.EXECUTION,
@@ -156,15 +212,17 @@ export class NotebookManager {
    */
   saveNotebookAs(notebook: Notebook, path: string): void {
     try {
+      const resolvedPath = this.normalizeNotebookPath(path);
       const data = JSON.stringify(
         JupyterNotebookConverter.toJupyter(notebook),
         null,
         2
       );
-      writeFileSync(path, data, 'utf8');
-      (notebook as any).path = path;
+      this.writeNotebookFile(resolvedPath, data);
+      (notebook as any).path = resolvedPath;
       this.notebooks.set(notebook.id, notebook);
     } catch (error) {
+      if (error instanceof AppError) throw error;
       throw new AppError(
         `Failed to save notebook as: ${error}`,
         ErrorCategory.EXECUTION,

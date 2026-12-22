@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, type UIEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { FilePreview } from "../../types";
 import MarkdownRenderer from "./MarkdownRenderer";
@@ -13,7 +13,10 @@ import HtmlPreview from "./HtmlPreview";
 import { detectDelimitedDelimiter } from "../../utils/csvPreview";
 import DelimitedTable from "./DelimitedTable";
 import PreviewLoadMoreBar from "./PreviewLoadMoreBar";
-import { usePreviewPaging } from "../../hooks/usePreviewPaging";
+import {
+  isPreviewScrolledToBottom,
+  usePreviewPaging,
+} from "../../hooks/usePreviewPaging";
 
 /** 转义闭合标签，防止注入内容提前终止 srcdoc 中的 script/style */
 function escapeClosingTag(content: string, tag: "script" | "style"): string {
@@ -59,6 +62,18 @@ function FilePreviewContent({
         onLoadMore={() => void paging.loadMore()}
       />
     ) : null;
+
+  const handleContentScroll = (event: UIEvent<HTMLDivElement>) => {
+    if (
+      paging.nextOffset === null ||
+      paging.loadingMore ||
+      paging.failed ||
+      !isPreviewScrolledToBottom(event.currentTarget)
+    ) {
+      return;
+    }
+    void paging.loadMore();
+  };
 
   const handleClose = useCallback(() => {
     onClose();
@@ -142,7 +157,11 @@ function FilePreviewContent({
     return (
       <div className="flex flex-col h-full">
         <FileHeader file={file} onClose={handleClose} hidden={hideHeader} />
-        <div className="flex-1 overflow-auto p-4">
+        <div
+          data-testid="preview-scroll"
+          onScroll={handleContentScroll}
+          className="flex-1 overflow-auto p-4"
+        >
           <CodeBlock
             language="json"
             code={formatJsonContent(content)}
@@ -175,7 +194,11 @@ function FilePreviewContent({
       <div className="flex flex-col h-full">
         <FileHeader file={file} onClose={handleClose} hidden={hideHeader} />
         {/* P1-9：`prose dark:prose-invert` 为失效类（未装 typography 插件）⇒ 清理 */}
-        <div className="flex-1 overflow-auto p-4 max-w-none">
+        <div
+          data-testid="preview-scroll"
+          onScroll={handleContentScroll}
+          className="flex-1 overflow-auto p-4 max-w-none"
+        >
           <MarkdownRenderer content={content} baseFilePath={file.path} />
         </div>
         {loadMoreBar}
@@ -187,7 +210,11 @@ function FilePreviewContent({
     return (
       <div className="flex flex-col h-full">
         <FileHeader file={file} onClose={handleClose} hidden={hideHeader} />
-        <div className="flex-1 overflow-auto p-4">
+        <div
+          data-testid="preview-scroll"
+          onScroll={handleContentScroll}
+          className="flex-1 overflow-auto p-4"
+        >
           <CodeBlock
             language={file.language || "yaml"}
             code={content}
@@ -350,7 +377,11 @@ function FilePreviewContent({
   return (
     <div className="flex flex-col h-full">
       <FileHeader file={file} onClose={handleClose} hidden={hideHeader} />
-      <div className="flex-1 overflow-auto">
+      <div
+        data-testid="preview-scroll"
+        onScroll={handleContentScroll}
+        className="flex-1 overflow-auto"
+      >
         <CodeBlock
           language={file.language || "text"}
           code={content}

@@ -6,7 +6,14 @@
  * （加载中 / 渲染中 / 已渲染 / 部分降级 / 失败），与 chat 面板保持同一套渲染能力。
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type UIEvent,
+} from "react";
 import { useTranslation } from "react-i18next";
 import FilePreviewContent from "../../../ChatArea/FilePreviewContent";
 import MarkdownRenderer, {
@@ -21,7 +28,10 @@ import {
   pickActiveMarkdownHeading,
 } from "../markdownOutline";
 import { usePreviewFindShortcut } from "../../../../hooks/usePreviewFindShortcut";
-import { usePreviewPaging } from "../../../../hooks/usePreviewPaging";
+import {
+  isPreviewScrolledToBottom,
+  usePreviewPaging,
+} from "../../../../hooks/usePreviewPaging";
 import PreviewLoadMoreBar from "../../../ChatArea/PreviewLoadMoreBar";
 import {
   applySearchHighlights,
@@ -143,6 +153,18 @@ export function GenericFileRenderer({
   }, [file.path, file.name, t, reloadTick]);
 
   const retry = () => setReloadTick((v) => v + 1);
+
+  const handleMarkdownScroll = (event: UIEvent<HTMLDivElement>) => {
+    if (
+      paging.nextOffset === null ||
+      paging.loadingMore ||
+      paging.failed ||
+      !isPreviewScrolledToBottom(event.currentTarget)
+    ) {
+      return;
+    }
+    void paging.loadMore();
+  };
 
   const scrollToMarkdownHeading = (index: number) => {
     const container = markdownBodyRef.current;
@@ -434,6 +456,8 @@ export function GenericFileRenderer({
           )}
           <div
             ref={markdownScrollRef}
+            data-testid="preview-scroll"
+            onScroll={handleMarkdownScroll}
             className="max-w-none min-w-0 flex-1 overflow-auto p-4"
           >
             {preview ? (

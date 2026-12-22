@@ -9,6 +9,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { httpLegacy as http } from "../services/httpClient";
 import { handleClientError } from "../utils/handleError";
 
+/** 距底部多少像素内触发自动加载下一页 */
+const SCROLL_BOTTOM_THRESHOLD_PX = 48;
+
+/** 滚动容器是否已接近底部（大文本预览自动加载下一页） */
+export function isPreviewScrolledToBottom(el: HTMLElement): boolean {
+  return (
+    el.scrollTop + el.clientHeight >=
+    el.scrollHeight - SCROLL_BOTTOM_THRESHOLD_PX
+  );
+}
+
 export interface PreviewPagingSource {
   path: string;
   content: string;
@@ -34,10 +45,12 @@ export function usePreviewPaging(
   const [nextOffset, setNextOffset] = useState<number | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [failed, setFailed] = useState(false);
-  const activePathRef = useRef(path);
+  const generationRef = useRef(0);
+  const loadingRef = useRef(false);
 
   useEffect(() => {
-    activePathRef.current = path;
+    generationRef.current += 1;
+    loadingRef.current = false;
     setExtra("");
     setFailed(false);
     setLoadingMore(false);
@@ -49,8 +62,9 @@ export function usePreviewPaging(
   }, [path, content, truncated, initialNextOffset]);
 
   const loadMore = useCallback(async () => {
-    if (nextOffset === null || loadingMore) return;
-    const requestedPath = path;
+    if (nextOffset === null || loadingMore || loadingRef.current) return;
+    const generation = generationRef.current;
+    loadingRef.current = true;
     setLoadingMore(true);
     setFailed(false);
     try {
@@ -59,9 +73,9 @@ export function usePreviewPaging(
         truncated?: boolean;
         nextOffset?: number | null;
       }>("/api/file/read", {
-        params: { path: requestedPath, offset: nextOffset },
+        params: { path, offset: nextOffset },
       });
-      if (activePathRef.current !== requestedPath) return;
+      if (generationRef.current !== generation) return;
       setExtra((prev) => prev + (chunk.content ?? ""));
       setNextOffset(
         chunk.truncated &&
@@ -71,14 +85,15 @@ export function usePreviewPaging(
           : null,
       );
     } catch (err) {
-      if (activePathRef.current !== requestedPath) return;
+      if (generationRef.current !== generation) return;
       handleClientError(err, {
         module: "hooks:usePreviewPaging",
         action: "loadMore",
       });
       setFailed(true);
     } finally {
-      if (activePathRef.current === requestedPath) {
+      if (generationRef.current === generation) {
+        loadingRef.current = false;
         setLoadingMore(false);
       }
     }

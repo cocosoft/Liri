@@ -14,6 +14,11 @@ import type { PDFDocumentProxy } from "pdfjs-dist";
 import { http } from "../../services/httpClient";
 import { handleClientError } from "../../utils/handleError";
 import type { FilePreview } from "../../types";
+import {
+  applySearchHighlights,
+  collectPdfSearchHits,
+  type PdfSearchHit,
+} from "./pdfSearch";
 
 interface PdfPreviewProps {
   file: FilePreview;
@@ -84,6 +89,11 @@ export default function PdfPreview({
   const [containerWidth, setContainerWidth] = useState(0);
   const [reloadTick, setReloadTick] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchMatches, setSearchMatches] = useState<PdfSearchHit[]>([]);
+  const [activeMatch, setActiveMatch] = useState(-1);
+  const [searching, setSearching] = useState(false);
 
   const retry = useCallback(() => setReloadTick((v) => v + 1), []);
 
@@ -92,6 +102,9 @@ export default function PdfPreview({
     docRef.current = null;
     setState({ kind: "loading" });
     setCurrentPage(1);
+    setSearchMatches([]);
+    setActiveMatch(-1);
+    setSearching(false);
 
     async function load() {
       try {
@@ -210,6 +223,72 @@ export default function PdfPreview({
     [totalPages],
   );
 
+  /** 全文搜索：逐页取文本内容聚合命中（大小写不敏感），并定位到首个命中页 */
+  useEffect(() => {
+    if (state.kind !== "ready" || !searchQuery.trim()) {
+      setSearchMatches([]);
+      setActiveMatch(-1);
+      setSearching(false);
+      return;
+    }
+    const doc = state.doc;
+    const query = searchQuery;
+    let cancelled = false;
+    setSearching(true);
+
+    async function run() {
+      try {
+        const pageTexts: string[] = [];
+        for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber++) {
+          if (cancelled) return;
+          const page = await doc.getPage(pageNumber);
+          const content = await page.getTextContent();
+          pageTexts.push(
+            content.items
+              .map((item) => ("str" in item ? item.str : ""))
+              .join(""),
+          );
+        }
+        if (cancelled) return;
+        const hits = collectPdfSearchHits(pageTexts, query);
+        setSearchMatches(hits);
+        setActiveMatch(hits.length > 0 ? 0 : -1);
+        if (hits.length > 0) goToPage(hits[0]!.page);
+      } catch (err) {
+        if (!cancelled) {
+          handleClientError(err, {
+            module: "components:chat:PdfPreview",
+            action: "search",
+          });
+        }
+      } finally {
+        if (!cancelled) setSearching(false);
+      }
+    }
+
+    void run();
+    return () => {
+      cancelled = true;
+    };
+  }, [state, searchQuery, goToPage]);
+
+  const goToMatch = useCallback(
+    (index: number) => {
+      if (searchMatches.length === 0) return;
+      const normalized =
+        ((index % searchMatches.length) + searchMatches.length) %
+        searchMatches.length;
+      setActiveMatch(normalized);
+      goToPage(searchMatches[normalized]!.page);
+    },
+    [searchMatches, goToPage],
+  );
+
+  const closeSearch = useCallback(() => {
+    setSearchOpen(false);
+    setSearchQuery("");
+  }, []);
+
   if (state.kind === "loading") {
     return (
       <div
@@ -262,55 +341,177 @@ export default function PdfPreview({
 
   const { doc } = state;
   const pageNumbers = Array.from({ length: doc.numPages }, (_, i) => i + 1);
+  const activeHit = activeMatch >= 0 ? searchMatches[activeMatch] : undefined;
+  const navButtonClass =
+    "flex h-6 w-6 items-center justify-center rounded border border-gray-300 text-gray-600 transition-colors hover:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700";
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center justify-center gap-3 border-b border-gray-200 bg-gray-50 px-3 py-1.5 text-xs dark:border-gray-700 dark:bg-neutral-900">
-        <button
-          type="button"
-          onClick={() => goToPage(currentPage - 1)}
-          disabled={currentPage <= 1}
-          aria-label={t("office.pdfPrevPage", "上一页")}
-          className="flex h-6 w-6 items-center justify-center rounded border border-gray-300 text-gray-600 transition-colors hover:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700"
-        >
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 24 24"
-            className="h-3.5 w-3.5"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-gray-200 bg-gray-50 px-3 py-1.5 text-xs dark:border-gray-700 dark:bg-neutral-900">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => goToPage(currentPage - 1)}
+            disabled={currentPage <= 1}
+            aria-label={t("office.pdfPrevPage", "上一页")}
+            className={navButtonClass}
           >
-            <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
-          </svg>
-        </button>
-        <span
-          data-testid="pdf-page-count"
-          className="min-w-[72px] text-center text-gray-600 dark:text-gray-300"
-        >
-          {t("office.pdfPagePosition", "第 {{current}} / {{total}} 页", {
-            current: currentPage,
-            total: doc.numPages,
-          })}
-        </span>
-        <button
-          type="button"
-          onClick={() => goToPage(currentPage + 1)}
-          disabled={currentPage >= doc.numPages}
-          aria-label={t("office.pdfNextPage", "下一页")}
-          className="flex h-6 w-6 items-center justify-center rounded border border-gray-300 text-gray-600 transition-colors hover:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700"
-        >
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 24 24"
-            className="h-3.5 w-3.5"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2}
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              className="h-3.5 w-3.5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M15 19l-7-7 7-7"
+              />
+            </svg>
+          </button>
+          <span
+            data-testid="pdf-page-count"
+            className="min-w-[72px] text-center text-gray-600 dark:text-gray-300"
           >
-            <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-          </svg>
-        </button>
+            {t("office.pdfPagePosition", "第 {{current}} / {{total}} 页", {
+              current: currentPage,
+              total: doc.numPages,
+            })}
+          </span>
+          <button
+            type="button"
+            onClick={() => goToPage(currentPage + 1)}
+            disabled={currentPage >= doc.numPages}
+            aria-label={t("office.pdfNextPage", "下一页")}
+            className={navButtonClass}
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              className="h-3.5 w-3.5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+            </svg>
+          </button>
+        </div>
+        <div className="flex items-center gap-1">
+          {searchOpen ? (
+            <>
+              <input
+                autoFocus
+                type="search"
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    goToMatch(activeMatch + (event.shiftKey ? -1 : 1));
+                  } else if (event.key === "Escape") {
+                    closeSearch();
+                  }
+                }}
+                placeholder={t("office.pdfSearchPlaceholder", "在文档中搜索")}
+                aria-label={t("office.pdfSearchPlaceholder", "在文档中搜索")}
+                data-testid="pdf-search-input"
+                className="h-6 w-36 rounded border border-gray-300 bg-white px-2 text-xs text-gray-700 outline-none focus:border-blue-500 dark:border-gray-600 dark:bg-neutral-800 dark:text-gray-200"
+              />
+              <span
+                data-testid="pdf-search-count"
+                className="min-w-[48px] text-center text-[11px] text-gray-500 dark:text-gray-400"
+              >
+                {searchQuery.trim()
+                  ? searching
+                    ? t("common.loading", "加载中...")
+                    : searchMatches.length > 0
+                      ? t("office.pdfSearchPosition", "{{current}} / {{total}}", {
+                          current: activeMatch + 1,
+                          total: searchMatches.length,
+                        })
+                      : t("office.pdfSearchNoResult", "无结果")
+                  : ""}
+              </span>
+              <button
+                type="button"
+                onClick={() => goToMatch(activeMatch - 1)}
+                disabled={searchMatches.length === 0}
+                aria-label={t("office.pdfSearchPrev", "上一个匹配")}
+                className={navButtonClass}
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  className="h-3.5 w-3.5"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                >
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 15l7-7 7 7" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                onClick={() => goToMatch(activeMatch + 1)}
+                disabled={searchMatches.length === 0}
+                aria-label={t("office.pdfSearchNext", "下一个匹配")}
+                className={navButtonClass}
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  className="h-3.5 w-3.5"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                >
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                onClick={closeSearch}
+                aria-label={t("common.close", "关闭")}
+                className={navButtonClass}
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  className="h-3.5 w-3.5"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                >
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 6l12 12M18 6L6 18" />
+                </svg>
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              aria-label={t("office.pdfSearch", "搜索")}
+              className={navButtonClass}
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                className="h-3.5 w-3.5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M21 21l-4.35-4.35M11 18a7 7 0 100-14 7 7 0 000 14z"
+                />
+              </svg>
+            </button>
+          )}
+        </div>
       </div>
       <div
         ref={containerRef}
@@ -323,6 +524,10 @@ export default function PdfPreview({
               doc={doc}
               pageNumber={pageNumber}
               width={pageWidth}
+              searchQuery={searchQuery}
+              activeOccurrence={
+                activeHit?.page === pageNumber ? activeHit.occurrence : -1
+              }
             />
           ))}
         </div>
@@ -335,9 +540,19 @@ interface PdfPageProps {
   doc: PDFDocumentProxy;
   pageNumber: number;
   width: number;
+  /** 当前搜索关键词（空串表示不搜索） */
+  searchQuery?: string;
+  /** 本页内当前激活命中序号（-1 表示无） */
+  activeOccurrence?: number;
 }
 
-function PdfPage({ doc, pageNumber, width }: PdfPageProps) {
+function PdfPage({
+  doc,
+  pageNumber,
+  width,
+  searchQuery = "",
+  activeOccurrence = -1,
+}: PdfPageProps) {
   const { t } = useTranslation();
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -347,6 +562,16 @@ function PdfPage({ doc, pageNumber, width }: PdfPageProps) {
     "unrendered" | "rendering" | "ready" | "render-error"
   >("unrendered");
   const [error, setError] = useState<string | null>(null);
+  // 渲染协程读取最新搜索条件（避免把搜索词放进重绘依赖导致整页重绘）
+  const searchRef = useRef({ query: searchQuery, active: activeOccurrence });
+  searchRef.current = { query: searchQuery, active: activeOccurrence };
+
+  // 搜索条件变化时，在已渲染文本层上即时重算高亮
+  useEffect(() => {
+    const div = textLayerRef.current;
+    if (status !== "ready" || !div) return;
+    applySearchHighlights(div, searchQuery, activeOccurrence);
+  }, [status, searchQuery, activeOccurrence]);
 
   // 懒渲染：进入视口附近才绘制
   useEffect(() => {
@@ -424,6 +649,13 @@ function PdfPage({ doc, pageNumber, width }: PdfPageProps) {
             });
             textLayer = layer;
             await layer.render();
+            if (!cancelled && searchRef.current.query.trim()) {
+              applySearchHighlights(
+                textLayerDiv,
+                searchRef.current.query,
+                searchRef.current.active,
+              );
+            }
           } catch (err) {
             if (!cancelled) {
               handleClientError(err, {

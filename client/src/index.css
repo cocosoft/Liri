@@ -536,6 +536,16 @@ pre code.hljs {
 .pdf-text-layer.selecting .endOfContent {
   top: 0;
 }
+/* PDF 页面内搜索结果高亮（包裹文本层 span 内的 `<mark>`） */
+.pdf-text-layer mark.pdf-search-mark {
+  background-color: rgba(253, 224, 71, 0.55);
+  color: transparent;
+  padding: 0;
+  border-radius: 2px;
+}
+.pdf-text-layer mark.pdf-search-mark-active {
+  background-color: rgba(251, 146, 60, 0.75);
+}
 
 /* Office 预览滚动容器（xlsx 宽表格 / docx 长文档）：
    显式声明滚动条样式，避免系统 overlay/自动隐藏滚动条在静止时不可见，

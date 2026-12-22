@@ -155,6 +155,20 @@ describe("xlsxWorkbook 表格模型", () => {
     expect(model?.rowHeights[0]).toBeGreaterThan(0);
   });
 
+  it("统计无缓存结果的公式并读取纯色填充", () => {
+    const ws: XLSX.WorkSheet = {
+      A1: { t: "s", v: "标题", s: { patternType: "solid", fgColor: { rgb: "FFF2CC" } } } as XLSX.CellObject,
+      B1: { f: "SUM(A2:A2)", t: "z" } as XLSX.CellObject,
+      A2: { t: "n", v: 5 },
+      B2: { t: "n", v: 5, f: "SUM(A2:A2)", s: { patternType: "none" } } as XLSX.CellObject,
+      "!ref": "A1:B2",
+    };
+    const model = buildSheetModel("Sheet1", ws);
+    expect(model.cells["0:0"]?.fill).toBe("#FFF2CC");
+    expect(model.cells["1:1"]?.fill).toBeUndefined();
+    expect(model.formulaWithoutResultCount).toBe(1);
+  });
+
   it("保留隐藏行列标记；搜索与方向键跳过隐藏行列", () => {
     const ws = XLSX.utils.aoa_to_sheet([
       ["A1", "B1", "C1"],

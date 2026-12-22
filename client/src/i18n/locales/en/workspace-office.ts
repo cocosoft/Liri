@@ -300,6 +300,9 @@ export const enWorkspaceOffice = {
   xlsxUnsupportedShapes: "shapes",
   xlsxUnsupportedConditionalFormatting: "conditional formatting",
   xlsxUnsupportedSeparator: ", ",
+  xlsxFormulaWarningBadge: "! {{count}} formulas without results",
+  xlsxFormulaWarningHint:
+    "{{count}} formulas have no cached results in this workbook. The preview shows saved results only and does not recalculate, so those cells may appear empty. Recalculate in a local spreadsheet app to view them.",
   pptxLoadFailed: "Failed to load presentation",
   pptxRenderFailed: "Unable to render presentation",
   pptxThumbs: "Slide thumbnails",

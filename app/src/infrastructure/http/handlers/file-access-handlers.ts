@@ -35,7 +35,7 @@ import { sendApiError } from './handler-utils';
 import { handleError } from '@openliri/infra/error';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import { LOCAL_SERVICE_HOST } from '@openliri/kernel';
-import { readUtf8Chunk } from './file-read-chunk';
+import { readTextChunk } from './file-read-chunk';
 
 /** 文本预览单次返回的最大字节数（大文件通过 offset 分页继续读取） */
 const DEFAULT_TEXT_CHUNK_BYTES = 1024 * 1024;
@@ -291,7 +291,7 @@ export async function handleFileRead(
       Number.isFinite(rawLimit) && rawLimit > 0
         ? Math.min(Math.floor(rawLimit), MAX_TEXT_CHUNK_BYTES)
         : DEFAULT_TEXT_CHUNK_BYTES;
-    const chunk = readUtf8Chunk(filePath, offset, limit, size);
+    const chunk = readTextChunk(filePath, offset, limit, size);
 
     // 根据扩展名判断类型和语言
     const typeMap: Record<string, { type: string; language?: string }> = {

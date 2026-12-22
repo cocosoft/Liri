@@ -125,9 +125,10 @@ describe('failureKind 生产者接线（LRO-09 步骤 1b）', () => {
   });
 
   it('成功路径生产者：优先沿用上游分类，缺省按工具自身失败兜底', () => {
-    expect(POST_PROCESS_SRC).toContain(
-      "toolResult.failureKind ?? (toolResult.error ? 'tool_error' : undefined)"
-    );
+    // P2-3（2026-12-21）：落盘前经 resolvePersistedFailureKind 校验枚举，
+    // 非法值有错误时降级 tool_error，无错误时剔除。
+    expect(POST_PROCESS_SRC).toContain('resolvePersistedFailureKind(');
+    expect(POST_PROCESS_SRC).toContain('Boolean(toolResult.error)');
   });
 
   it('BashTool：命令未找到（POSIX 工具在 Windows 缺失）⇒ env_unavailable，不停留未分类', () => {

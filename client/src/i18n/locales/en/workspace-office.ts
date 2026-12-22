@@ -155,6 +155,7 @@ export const enWorkspaceOffice = {
   zoomOut: "Zoom Out",
   zoomFit: "Fit Width",
   zoomPresets: "Zoom presets",
+  zoomControls: "Zoom controls",
   createTable: "Create Spreadsheet",
   createPpt: "Create Presentation",
   docStatusError: "Failed to get document status",

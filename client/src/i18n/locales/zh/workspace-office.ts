@@ -133,6 +133,7 @@ export const zhWorkspaceOffice = {
   zoomOut: "缩小",
   zoomFit: "适应宽度",
   zoomPresets: "缩放预设",
+  zoomControls: "缩放",
   createTable: "创建表格",
   createPpt: "创建演示",
   cliNotInstalledTitle: "OfficeCLI 未安装",

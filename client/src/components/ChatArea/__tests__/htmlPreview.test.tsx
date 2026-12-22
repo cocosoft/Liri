@@ -214,6 +214,31 @@ describe("HtmlPreview（静态安全预览 + 交互沙箱预览）", () => {
     expect(getMock.mock.calls.length).toBeGreaterThanOrEqual(2);
   });
 
+  it("源码视图展示原始 HTML 并可切回静态预览", async () => {
+    const source = "<!DOCTYPE html><html><body><p>hello</p></body></html>";
+    getMock.mockResolvedValue({ ok: true, data: fakeBlob(source) });
+    const { container } = render(<HtmlPreview file={FILE} />);
+    await screen.findByTestId("html-preview-static");
+
+    fireEvent.click(screen.getByRole("button", { name: "源码" }));
+
+    expect(screen.queryByTestId("html-preview-static")).toBeNull();
+    const sourcePanel = screen.getByTestId("html-preview-source");
+    expect(sourcePanel.querySelector("pre")?.textContent).toContain(
+      "<p>hello</p>",
+    );
+    expect(screen.getByRole("button", { name: "源码" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "静态预览" }));
+    expect(
+      await screen.findByTestId("html-preview-static"),
+    ).toBeInTheDocument();
+    expect(container.querySelector('[data-testid="html-preview-source"]')).toBeNull();
+  });
+
   it("静态 / 交互模式切换重建 iframe 浏览上下文", async () => {
     getMock.mockResolvedValue({
       ok: true,

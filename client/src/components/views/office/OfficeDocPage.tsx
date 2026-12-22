@@ -229,7 +229,11 @@ export default function OfficeDocPage() {
         data?.templates ?? [],
         data?.documents ?? [],
       );
-    } catch {
+    } catch (err) {
+      handleClientError(err, {
+        module: "views:office:OfficeDocPage",
+        action: "fetchDocStatus",
+      });
       setError(t("office.docStatusError", "后端不可用，请检查服务是否启动"));
     }
   }
@@ -246,7 +250,11 @@ export default function OfficeDocPage() {
       const prompt = template ? template.prompt : "请帮我创建一份文档（.docx）";
       await useChatStore.getState().sendMessage(prompt);
       navigate("/chat");
-    } catch {
+    } catch (err) {
+      handleClientError(err, {
+        module: "views:office:OfficeDocPage",
+        action: "createViaAI",
+      });
       setError(t("office.docCreateError", "创建失败，请稍后在聊天界面中重试"));
     } finally {
       setSendingToChat(false);
@@ -268,7 +276,11 @@ export default function OfficeDocPage() {
           "请帮我创建一份 Excel 电子表格（.xlsx），包含合适的列标题和示例数据",
         );
       navigate("/chat");
-    } catch {
+    } catch (err) {
+      handleClientError(err, {
+        module: "views:office:OfficeDocPage",
+        action: "createExcel",
+      });
       setError(t("office.docCreateError"));
     } finally {
       setSendingToChat(false);
@@ -289,7 +301,11 @@ export default function OfficeDocPage() {
           "请帮我创建一份演示文稿（.pptx），包含标题页、内容页和图表",
         );
       navigate("/chat");
-    } catch {
+    } catch (err) {
+      handleClientError(err, {
+        module: "views:office:OfficeDocPage",
+        action: "createPptx",
+      });
       setError(t("office.docCreateError"));
     } finally {
       setSendingToChat(false);

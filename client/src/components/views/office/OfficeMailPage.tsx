@@ -80,12 +80,19 @@ export default function OfficeMailPage() {
             setAuthMethod((accounts[0].authMethod as string) || "password");
             setEmailAddress((accounts[0].user as string) || "");
           }
-        } catch {
-          /* 配置读取失败 */
+        } catch (err) {
+          handleClientError(err, {
+            module: "views:office:OfficeMailPage",
+            action: "getMailConfig",
+          });
         }
         fetchMailList();
       }
-    } catch {
+    } catch (err) {
+      handleClientError(err, {
+        module: "views:office:OfficeMailPage",
+        action: "initMailPage",
+      });
       setError(t("office.mailStatusError", "获取邮件状态失败"));
     }
   }
@@ -240,7 +247,11 @@ export default function OfficeMailPage() {
       setMailSubject("");
       setMailBody("");
       initMailPage();
-    } catch {
+    } catch (err) {
+      handleClientError(err, {
+        module: "views:office:OfficeMailPage",
+        action: "sendMail",
+      });
       setError(t("office.mailSendError", "发送失败"));
     } finally {
       setSaving(false);
@@ -289,7 +300,11 @@ export default function OfficeMailPage() {
       }
       fetchMailList();
       setSelectedMail(null);
-    } catch {
+    } catch (err) {
+      handleClientError(err, {
+        module: "views:office:OfficeMailPage",
+        action: "deleteMail",
+      });
       setError(t("office.mailDeleteError", "删除失败"));
     }
   }

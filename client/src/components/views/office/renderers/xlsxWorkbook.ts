@@ -1,0 +1,199 @@
+/**
+ * xlsxWorkbook — 把 SheetJS 工作簿转换为可序列化的表格预览模型
+ * 供 XlsxRenderer 渲染（sheet 切换/合并单元格/列宽/行高/公式/截断提示）。
+ */
+
+import * as XLSX from "xlsx";
+
+/** 单 sheet 最大渲染行列（超出部分截断并给出提示，避免大表撑爆 DOM） */
+export const XLSX_MAX_ROWS = 300;
+export const XLSX_MAX_COLS = 60;
+
+export interface XlsxCellData {
+  /** 格式化后的展示文本（XLSX.utils.format_cell） */
+  text: string;
+  /** 原始公式（带前导 =），无公式时缺省 */
+  formula?: string;
+  /** 数值单元格（用于右对齐） */
+  numeric?: boolean;
+  /** 合并单元格跨度（仅合并起点有值） */
+  rowSpan?: number;
+  colSpan?: number;
+}
+
+export interface XlsxSheetModel {
+  name: string;
+  /** 展示范围起始（原 sheet 的行列坐标，0-based） */
+  startRow: number;
+  startCol: number;
+  rowCount: number;
+  colCount: number;
+  /** 相对展示范围的单元格字典，key = `${r}:${c}` */
+  cells: Record<string, XlsxCellData>;
+  /** 被合并覆盖的单元格（渲染时跳过） */
+  covered: string[];
+  /** 各展示列宽度（px），长度 = colCount */
+  colWidths: number[];
+  /** 各展示行高度（px），无自定义行高时为空数组 */
+  rowHeights: number[];
+  truncatedRows: boolean;
+  truncatedCols: boolean;
+}
+
+type SheetWithMeta = XLSX.WorkSheet & {
+  "!ref"?: string;
+  "!merges"?: XLSX.Range[];
+  "!cols"?: XLSX.ColInfo[];
+  "!rows"?: XLSX.RowInfo[];
+};
+
+/** 0-based 列号 → Excel 列标（0=A, 25=Z, 26=AA） */
+export function columnLabel(index: number): string {
+  let n = index;
+  let label = "";
+  do {
+    label = String.fromCharCode(65 + (n % 26)) + label;
+    n = Math.floor(n / 26) - 1;
+  } while (n >= 0);
+  return label;
+}
+
+function resolveColWidth(col: XLSX.ColInfo | undefined): number {
+  if (!col) return 96;
+  if (typeof col.wpx === "number" && col.wpx > 0) {
+    return Math.min(420, Math.max(48, Math.round(col.wpx)));
+  }
+  if (typeof col.wch === "number" && col.wch > 0) {
+    return Math.min(420, Math.max(48, Math.round(col.wch * 8 + 12)));
+  }
+  return 96;
+}
+
+function resolveRowHeight(row: XLSX.RowInfo | undefined): number | null {
+  if (!row) return null;
+  if (typeof row.hpx === "number" && row.hpx > 0) {
+    return Math.min(400, Math.max(20, Math.round(row.hpx)));
+  }
+  if (typeof row.hpt === "number" && row.hpt > 0) {
+    return Math.min(400, Math.max(20, Math.round(row.hpt * (96 / 72))));
+  }
+  return null;
+}
+
+/** 把单个工作表转换为预览模型（限定行列上限） */
+export function buildSheetModel(
+  name: string,
+  sheet: XLSX.WorkSheet,
+): XlsxSheetModel {
+  const meta = sheet as SheetWithMeta;
+  const ref = meta["!ref"];
+  if (!ref) {
+    return {
+      name,
+      startRow: 0,
+      startCol: 0,
+      rowCount: 0,
+      colCount: 0,
+      cells: {},
+      covered: [],
+      colWidths: [],
+      rowHeights: [],
+      truncatedRows: false,
+      truncatedCols: false,
+    };
+  }
+
+  const range = XLSX.utils.decode_range(ref);
+  const totalRows = range.e.r - range.s.r + 1;
+  const totalCols = range.e.c - range.s.c + 1;
+  const rowCount = Math.min(totalRows, XLSX_MAX_ROWS);
+  const colCount = Math.min(totalCols, XLSX_MAX_COLS);
+  const startRow = range.s.r;
+  const startCol = range.s.c;
+
+  const cells: Record<string, XlsxCellData> = {};
+  for (let r = 0; r < rowCount; r++) {
+    for (let c = 0; c < colCount; c++) {
+      const addr = XLSX.utils.encode_cell({ r: startRow + r, c: startCol + c });
+      const cell = (sheet[addr] ?? undefined) as XLSX.CellObject | undefined;
+      if (!cell || (cell.v === undefined && !cell.f)) continue;
+      const formatted = XLSX.utils.format_cell(cell);
+      const text = formatted ?? (cell.v == null ? "" : String(cell.v));
+      const formula = cell.f
+        ? cell.f.startsWith("=")
+          ? cell.f
+          : `=${cell.f}`
+        : undefined;
+      if (text === "" && !formula) continue;
+      const data: XlsxCellData = { text };
+      if (formula) data.formula = formula;
+      if (cell.t === "n") data.numeric = true;
+      cells[`${r}:${c}`] = data;
+    }
+  }
+
+  const covered: string[] = [];
+  for (const merge of meta["!merges"] ?? []) {
+    const relR = merge.s.r - startRow;
+    const relC = merge.s.c - startCol;
+    if (relR < 0 || relC < 0 || relR >= rowCount || relC >= colCount) {
+      continue;
+    }
+    const endR = Math.min(merge.e.r, startRow + rowCount - 1);
+    const endC = Math.min(merge.e.c, startCol + colCount - 1);
+    const rowSpan = endR - merge.s.r + 1;
+    const colSpan = endC - merge.s.c + 1;
+    if (rowSpan <= 1 && colSpan <= 1) continue;
+    const originKey = `${relR}:${relC}`;
+    const origin = cells[originKey] ?? { text: "" };
+    origin.rowSpan = rowSpan;
+    origin.colSpan = colSpan;
+    cells[originKey] = origin;
+    for (let r = relR; r < relR + rowSpan; r++) {
+      for (let c = relC; c < relC + colSpan; c++) {
+        if (r === relR && c === relC) continue;
+        covered.push(`${r}:${c}`);
+        delete cells[`${r}:${c}`];
+      }
+    }
+  }
+
+  const colsMeta = meta["!cols"] ?? [];
+  const colWidths = Array.from({ length: colCount }, (_, c) =>
+    resolveColWidth(colsMeta[startCol + c]),
+  );
+
+  const rowsMeta = meta["!rows"] ?? [];
+  const rowHeightValues = Array.from({ length: rowCount }, (_, r) =>
+    resolveRowHeight(rowsMeta[startRow + r]),
+  );
+  const rowHeights = rowHeightValues.some((h) => h !== null)
+    ? rowHeightValues.map((h) => h ?? 28)
+    : [];
+
+  return {
+    name,
+    startRow,
+    startCol,
+    rowCount,
+    colCount,
+    cells,
+    covered,
+    colWidths,
+    rowHeights,
+    truncatedRows: totalRows > rowCount,
+    truncatedCols: totalCols > colCount,
+  };
+}
+
+/** 解析 xlsx 二进制为所有 sheet 的预览模型 */
+export function parseXlsxWorkbook(data: ArrayBuffer | Uint8Array): XlsxSheetModel[] {
+  const workbook = XLSX.read(data, { type: "array" });
+  return workbook.SheetNames.map((name) => {
+    const sheet = workbook.Sheets[name];
+    if (!sheet) {
+      return buildSheetModel(name, {});
+    }
+    return buildSheetModel(name, sheet);
+  });
+}

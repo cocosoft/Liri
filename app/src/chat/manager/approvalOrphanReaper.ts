@@ -487,6 +487,11 @@ export async function reapOrphanApprovalCalls(
   }
   const now = ports.now ?? Date.now;
   const scope = createExecutionScope(ports.sessionId, 'approval-reaper');
+  const scopedPorts: ApprovalOrphanReaperPorts = {
+    ...ports,
+    appendEvent: (event, options) =>
+      ports.appendEvent(event, { ...options, executionScope: scope }),
+  };
   const events = await readAllEvents(ports);
   // 读取事件后二次复核：期间续跑/新执行可能已启动（避免用旧快照写假终态）
   if (
@@ -559,7 +564,7 @@ export async function reapOrphanApprovalCalls(
         blockedTurns.add(turn);
         break;
       }
-      const ok = await appendFinalToolResult(ports, decision, now);
+      const ok = await appendFinalToolResult(scopedPorts, decision, now);
       if (!ok) continue;
       summary.finalizedCalls += 1;
       if (decision.kind === APPROVAL_EXPIRED_REASON) {
@@ -571,7 +576,7 @@ export async function reapOrphanApprovalCalls(
     if (turn <= 0) continue;
     const turnInfo = turns.get(turn);
     if (!turnInfo?.open || blockedTurns.has(turn)) continue;
-    const reason = await closeUnclosedTurn(ports, turnInfo, bucket, now);
+    const reason = await closeUnclosedTurn(scopedPorts, turnInfo, bucket, now);
     if (reason) {
       turnInfo.open = false;
       summary.closedTurns.push(turn);
@@ -585,7 +590,7 @@ export async function reapOrphanApprovalCalls(
     if (turnInfo.turn <= 0 || blockedTurns.has(turnInfo.turn)) continue;
     if (!tryReserveTurnEnd(ports.sessionId, turnInfo.turn)) continue;
     const closeReason = turnInfo.closeoutReason ?? APPROVAL_EXPIRED_REASON;
-    const turnEnd = await ports.appendEvent(
+    const turnEnd = await scopedPorts.appendEvent(
       {
         type: 'turn/end',
         seq: 0,
@@ -648,6 +653,7 @@ interface OrphanReaperHost {
     event: LiriEvent,
     options?: TurnEndAppendOptions
   ): Promise<{ ok: boolean; reason?: string; tailSeq: number }>;
+  // options already include executionScope from the reaper scope
   getSessionMachine(sessionId: string): {
     hasPendingAction(): boolean;
     complete(reason?: string): boolean;

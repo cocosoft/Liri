@@ -32,6 +32,7 @@ import {
   type TurnEndAppendOptions,
 } from '../turnEndRegistry';
 import { getSessionSuspensionRegistry } from '../services/SessionSuspensionRegistry';
+import { createExecutionScope, isScopeCurrent } from './sessionExecutionScope';
 
 const logger = getLogger('chat:manager');
 
@@ -204,7 +205,11 @@ async function readExpiryEvents(
 export async function closeOutApprovalExpiredTurn(
   ports: ApprovalExpiryCloseoutPorts
 ): Promise<ApprovalExpiryCloseoutResult> {
+  const scope = createExecutionScope(ports.sessionId, 'approval-expiry');
+  const appendScoped = (event: LiriEvent, options?: TurnEndAppendOptions) =>
+    ports.appendEvent(event, { ...options, executionScope: scope });
   const events = await readExpiryEvents(ports);
+  if (!isScopeCurrent(scope)) return { finalizedCalls: 0 };
   const tail = classifyTurnTail(events);
   if (!tail.open) return { finalizedCalls: 0 };
 
@@ -316,7 +321,7 @@ export async function closeOutApprovalExpiredTurn(
   for (const id of unresolved) {
     const call = calls.get(id)!;
     if (firstResolvedCallSeq <= 0) firstResolvedCallSeq = call.seq;
-    const result = await ports.appendEvent({
+    const result = await appendScoped({
       type: 'tool/result',
       seq: 0,
       time: now(),
@@ -351,7 +356,7 @@ export async function closeOutApprovalExpiredTurn(
   }
 
   if (!hasExpiredSuspension) {
-    const suspension = await ports.appendEvent({
+    const suspension = await appendScoped({
       type: 'session/suspension',
       seq: 0,
       time: now(),
@@ -378,7 +383,7 @@ export async function closeOutApprovalExpiredTurn(
     }
   }
 
-  const turnEnd = await ports.appendEvent(
+  const turnEnd = await appendScoped(
     {
       type: 'turn/end',
       seq: 0,

@@ -128,7 +128,8 @@ export interface OrchestratorWiringHost {
   _msgPersist: ChatMessagePersistence;
   appendStreamEvent(
     sessionId: string,
-    event: LiriEvent
+    event: LiriEvent,
+    options?: import('../turnEndRegistry').TurnEndAppendOptions
   ): Promise<{ ok: boolean; reason?: string; tailSeq: number }>;
   readSessionEvents(
     sessionId: string,
@@ -442,7 +443,8 @@ export function createOrchestratorHost(
     getLoopDetector: (sid) => host.getLoopDetector(sid),
     // S0（2026-12-11）：编排写盘统一走投影总线（唯一订阅者 = `_msgPersist`）
     emitMessageProjection: (event) => host._msgPersist.projection.emit(event),
-    appendStreamEvent: (sid, event) => host.appendStreamEvent(sid, event),
+    appendStreamEvent: (sid, event, options) =>
+      host.appendStreamEvent(sid, event, options),
     // 2026-12-03：压缩结果写回投影（跨重启保持压缩；事件已先落盘）
     replaceSessionMessages: (sid, messages) =>
       host.sessionGateway.replaceMessages(

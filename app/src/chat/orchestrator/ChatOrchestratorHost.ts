@@ -102,7 +102,8 @@ export interface ChatOrchestratorHost {
    */
   appendStreamEvent(
     sessionId: string,
-    event: LiriEvent
+    event: LiriEvent,
+    options?: import('../turnEndRegistry').TurnEndAppendOptions
   ): Promise<{ ok: boolean; reason?: string; tailSeq: number }>;
   /**
    * 2026-12-03（真机 `session_mx750bpp9ba2bf2918`）：把**压缩后的消息集**写回会话投影

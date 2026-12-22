@@ -24,7 +24,12 @@ import {
 import {
   applySearchHighlights,
   findMatchOffsets,
+  hasValidSearchPattern,
 } from "../../../ChatArea/pdfSearch";
+import SearchOptionToggles, {
+  DEFAULT_SEARCH_MATCH_OPTIONS,
+  type SearchMatchOptionsState,
+} from "../../../ChatArea/SearchOptionToggles";
 import { usePreviewFindShortcut } from "../../../../hooks/usePreviewFindShortcut";
 
 interface DocxRendererProps {
@@ -56,6 +61,9 @@ export function DocxRenderer({ file, source }: DocxRendererProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [activeOccurrence, setActiveOccurrence] = useState(-1);
   const [matchCount, setMatchCount] = useState(0);
+  const [searchOptions, setSearchOptions] = useState<SearchMatchOptionsState>(
+    DEFAULT_SEARCH_MATCH_OPTIONS,
+  );
   const [loading, setLoading] = useState(true);
   const useOfficeCache = !source;
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -182,22 +190,31 @@ export function DocxRenderer({ file, source }: DocxRendererProps) {
       setActiveOccurrence(-1);
       return;
     }
-    const count = findMatchOffsets(body.textContent ?? "", query).length;
+    const count = findMatchOffsets(
+      body.textContent ?? "",
+      query,
+      searchOptions,
+    ).length;
     setMatchCount(count);
     setActiveOccurrence(count > 0 ? 0 : -1);
-  }, [html, searchQuery]);
+  }, [html, searchQuery, searchOptions]);
 
   /** 搜索：应用高亮并把当前命中滚动到视口居中 */
   useEffect(() => {
     const body = bodyRef.current;
     if (!body) return;
-    applySearchHighlights(body, searchQuery, activeOccurrence);
+    applySearchHighlights(body, searchQuery, activeOccurrence, searchOptions);
     if (searchQuery.trim() && activeOccurrence >= 0) {
       body
         .querySelector<HTMLElement>("mark.pdf-search-mark-active")
         ?.scrollIntoView?.({ block: "center", behavior: "smooth" });
     }
-  }, [html, searchQuery, activeOccurrence]);
+  }, [html, searchQuery, activeOccurrence, searchOptions]);
+
+  const regexInvalid =
+    searchQuery.trim() !== "" &&
+    searchOptions.regex &&
+    !hasValidSearchPattern(searchQuery, searchOptions);
 
   if (loading) {
     return (
@@ -316,17 +333,27 @@ export function DocxRenderer({ file, source }: DocxRendererProps) {
               data-testid="docx-search-input"
               className="h-6 w-36 rounded border border-gray-300 px-2 text-xs text-gray-700 outline-none focus:border-blue-500 dark:border-neutral-600 dark:bg-neutral-800 dark:text-gray-200"
             />
+            <SearchOptionToggles
+              value={searchOptions}
+              onChange={(next) => {
+                setSearchOptions(next);
+                setActiveOccurrence(searchQuery.trim() ? 0 : -1);
+              }}
+              testIdPrefix="docx-search"
+            />
             <span
               data-testid="docx-search-count"
               className="min-w-[44px] text-center text-[11px] text-gray-500 dark:text-gray-400"
             >
               {searchQuery.trim()
-                ? matchCount > 0
-                  ? t("office.docxSearchPosition", "{{current}} / {{total}}", {
-                      current: activeOccurrence + 1,
-                      total: matchCount,
-                    })
-                  : t("office.docxSearchNoResult", "无结果")
+                ? regexInvalid
+                  ? t("office.codeSearchInvalidRegex", "正则表达式无效")
+                  : matchCount > 0
+                    ? t("office.docxSearchPosition", "{{current}} / {{total}}", {
+                        current: activeOccurrence + 1,
+                        total: matchCount,
+                      })
+                    : t("office.docxSearchNoResult", "无结果")
                 : ""}
             </span>
             <button

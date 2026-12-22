@@ -18,8 +18,14 @@ import type { FilePreview } from "../../types";
 import {
   applySearchHighlights,
   collectPdfSearchHits,
+  hasValidSearchPattern,
   type PdfSearchHit,
+  type SearchMatchOptions,
 } from "./pdfSearch";
+import SearchOptionToggles, {
+  DEFAULT_SEARCH_MATCH_OPTIONS,
+  type SearchMatchOptionsState,
+} from "./SearchOptionToggles";
 import {
   flattenPdfOutline,
   pickActivePdfOutlineId,
@@ -154,6 +160,9 @@ export default function PdfPreview({
     setSearchOpen(true),
   );
   const [searchQuery, setSearchQuery] = useState("");
+  const [searchOptions, setSearchOptions] = useState<SearchMatchOptionsState>(
+    DEFAULT_SEARCH_MATCH_OPTIONS,
+  );
   const [searchMatches, setSearchMatches] = useState<PdfSearchHit[]>([]);
   const [activeMatch, setActiveMatch] = useState(-1);
   const [searching, setSearching] = useState(false);
@@ -344,7 +353,7 @@ export default function PdfPreview({
           );
         }
         if (cancelled) return;
-        const hits = collectPdfSearchHits(pageTexts, query);
+        const hits = collectPdfSearchHits(pageTexts, query, searchOptions);
         setSearchMatches(hits);
         setActiveMatch(hits.length > 0 ? 0 : -1);
         if (hits.length > 0) goToPage(hits[0]!.page);
@@ -364,7 +373,12 @@ export default function PdfPreview({
     return () => {
       cancelled = true;
     };
-  }, [state, searchQuery, goToPage]);
+  }, [state, searchQuery, searchOptions, goToPage]);
+
+  const searchRegexInvalid =
+    searchQuery.trim() !== "" &&
+    searchOptions.regex &&
+    !hasValidSearchPattern(searchQuery, searchOptions);
 
   const goToMatch = useCallback(
     (index: number) => {
@@ -647,19 +661,29 @@ export default function PdfPreview({
                 data-testid="pdf-search-input"
                 className="h-6 w-36 rounded border border-gray-300 bg-white px-2 text-xs text-gray-700 outline-none focus:border-blue-500 dark:border-gray-600 dark:bg-neutral-800 dark:text-gray-200"
               />
+              <SearchOptionToggles
+                value={searchOptions}
+                onChange={(next) => {
+                  setSearchOptions(next);
+                  setActiveMatch(searchQuery.trim() ? 0 : -1);
+                }}
+                testIdPrefix="pdf-search"
+              />
               <span
                 data-testid="pdf-search-count"
                 className="min-w-[48px] text-center text-[11px] text-gray-500 dark:text-gray-400"
               >
                 {searchQuery.trim()
-                  ? searching
-                    ? t("common.loading", "加载中...")
-                    : searchMatches.length > 0
-                      ? t("office.pdfSearchPosition", "{{current}} / {{total}}", {
-                          current: activeMatch + 1,
-                          total: searchMatches.length,
-                        })
-                      : t("office.pdfSearchNoResult", "无结果")
+                  ? searchRegexInvalid
+                    ? t("office.codeSearchInvalidRegex", "正则表达式无效")
+                    : searching
+                      ? t("common.loading", "加载中...")
+                      : searchMatches.length > 0
+                        ? t("office.pdfSearchPosition", "{{current}} / {{total}}", {
+                            current: activeMatch + 1,
+                            total: searchMatches.length,
+                          })
+                        : t("office.pdfSearchNoResult", "无结果")
                   : ""}
               </span>
               <button
@@ -788,6 +812,7 @@ export default function PdfPreview({
                 pageNumber={pageNumber}
                 width={pageWidth}
                 searchQuery={searchQuery}
+                searchOptions={searchOptions}
                 activeOccurrence={
                   activeHit?.page === pageNumber ? activeHit.occurrence : -1
                 }
@@ -814,6 +839,8 @@ interface PdfPageProps {
   width: number;
   /** 当前搜索关键词（空串表示不搜索） */
   searchQuery?: string;
+  /** 搜索匹配选项（大小写/全词/正则） */
+  searchOptions?: SearchMatchOptions;
   /** 本页内当前激活命中序号（-1 表示无） */
   activeOccurrence?: number;
 }
@@ -823,6 +850,7 @@ function PdfPage({
   pageNumber,
   width,
   searchQuery = "",
+  searchOptions = DEFAULT_SEARCH_MATCH_OPTIONS,
   activeOccurrence = -1,
 }: PdfPageProps) {
   const { t } = useTranslation();
@@ -835,16 +863,24 @@ function PdfPage({
   >("unrendered");
   const [error, setError] = useState<string | null>(null);
   // 渲染协程读取最新搜索条件（避免把搜索词放进重绘依赖导致整页重绘）
-  const searchRef = useRef({ query: searchQuery, active: activeOccurrence });
-  searchRef.current = { query: searchQuery, active: activeOccurrence };
+  const searchRef = useRef({
+    query: searchQuery,
+    options: searchOptions,
+    active: activeOccurrence,
+  });
+  searchRef.current = {
+    query: searchQuery,
+    options: searchOptions,
+    active: activeOccurrence,
+  };
 
   // 搜索条件变化时，在已渲染文本层上即时重算高亮；激活命中滚动到视口居中
   useEffect(() => {
     const div = textLayerRef.current;
     if (status !== "ready" || !div) return;
-    applySearchHighlights(div, searchQuery, activeOccurrence);
+    applySearchHighlights(div, searchQuery, activeOccurrence, searchOptions);
     if (activeOccurrence >= 0) scrollActiveMatchIntoView(div);
-  }, [status, searchQuery, activeOccurrence]);
+  }, [status, searchQuery, activeOccurrence, searchOptions]);
 
   // 懒渲染：进入视口附近才绘制
   useEffect(() => {
@@ -933,6 +969,7 @@ function PdfPage({
                 textLayerDiv,
                 searchRef.current.query,
                 searchRef.current.active,
+                searchRef.current.options,
               );
               if (searchRef.current.active >= 0) {
                 scrollActiveMatchIntoView(textLayerDiv);

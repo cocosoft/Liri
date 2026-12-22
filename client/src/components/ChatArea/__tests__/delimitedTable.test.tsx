@@ -122,6 +122,24 @@ describe("DelimitedTable（CSV / TSV 表格预览）", () => {
     expect(screen.getByText("仅显示前 500 行")).toBeInTheDocument();
   });
 
+  it("搜索选项：区分大小写与全词匹配", () => {
+    render(
+      <DelimitedTable
+        content={"Alpha,alpha,alphabet\nfoo,bar,baz"}
+        delimiter=","
+      />,
+    );
+    const input = screen.getByTestId("csv-search-input");
+    fireEvent.change(input, { target: { value: "alpha" } });
+    expect(screen.getByTestId("csv-search-count")).toHaveTextContent("1 / 3");
+
+    fireEvent.click(screen.getByTestId("csv-search-whole-word"));
+    expect(screen.getByTestId("csv-search-count")).toHaveTextContent("1 / 2");
+
+    fireEvent.click(screen.getByTestId("csv-search-case"));
+    expect(screen.getByTestId("csv-search-count")).toHaveTextContent("1 / 1");
+  });
+
   it("CSV 引号格式有误时展示错误提示而不是错位表格", () => {
     const { container } = render(
       <DelimitedTable content={'a,b\n"未闭合,1'} delimiter="," />,

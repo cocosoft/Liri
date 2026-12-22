@@ -34,6 +34,11 @@ import {
   type OfficeRendererSource,
 } from "./officeRendererSource";
 import { usePreviewFindShortcut } from "../../../../hooks/usePreviewFindShortcut";
+import { hasValidSearchPattern } from "../../../ChatArea/pdfSearch";
+import SearchOptionToggles, {
+  DEFAULT_SEARCH_MATCH_OPTIONS,
+  type SearchMatchOptionsState,
+} from "../../../ChatArea/SearchOptionToggles";
 
 interface XlsxRendererProps {
   file: FileInfo;
@@ -119,6 +124,9 @@ export function XlsxRenderer({ file, source }: XlsxRendererProps) {
   } | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [searchOptions, setSearchOptions] = useState<SearchMatchOptionsState>(
+    DEFAULT_SEARCH_MATCH_OPTIONS,
+  );
   const [formulaWarningOpen, setFormulaWarningOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const tableWrapRef = useRef<HTMLDivElement>(null);
@@ -361,8 +369,11 @@ export function XlsxRenderer({ file, source }: XlsxRendererProps) {
   );
 
   const searchMatches = useMemo(
-    () => (sheet && searchQuery.trim() ? findXlsxMatches(sheet, searchQuery) : []),
-    [sheet, searchQuery],
+    () =>
+      sheet && searchQuery.trim()
+        ? findXlsxMatches(sheet, searchQuery, searchOptions)
+        : [],
+    [sheet, searchQuery, searchOptions],
   );
   /** 当前表无命中时，列出其他工作表命中数供一键切换 */
   const otherSheetMatches = useMemo(
@@ -371,12 +382,18 @@ export function XlsxRenderer({ file, source }: XlsxRendererProps) {
       searchOpen &&
       searchQuery.trim() &&
       searchMatches.length === 0
-        ? findXlsxMatchesInOtherSheets(sheets, effectiveSheetIndex, searchQuery)
+        ? findXlsxMatchesInOtherSheets(
+            sheets,
+            effectiveSheetIndex,
+            searchQuery,
+            searchOptions,
+          )
         : [],
     [
       sheets,
       searchOpen,
       searchQuery,
+      searchOptions,
       searchMatches.length,
       effectiveSheetIndex,
     ],
@@ -785,18 +802,28 @@ export function XlsxRenderer({ file, source }: XlsxRendererProps) {
             data-testid="xlsx-search-input"
             className="h-6 min-w-0 flex-1 rounded border border-gray-300 px-2 text-xs text-gray-700 outline-none focus:border-blue-500"
           />
+          <SearchOptionToggles
+            value={searchOptions}
+            onChange={(next) => {
+              setSearchOptions(next);
+            }}
+            testIdPrefix="xlsx-search"
+          />
           <span
             data-testid="xlsx-search-count"
             className="min-w-[56px] text-center text-[11px] text-gray-500"
           >
             {searchQuery.trim()
-              ? searchMatches.length > 0
-                ? t("office.xlsxSearchPosition", "{{current}} / {{total}}", {
-                    current:
-                      currentMatchIndex >= 0 ? currentMatchIndex + 1 : 1,
-                    total: searchMatches.length,
-                  })
-                : t("office.xlsxSearchNoResult", "无结果")
+              ? searchOptions.regex &&
+                !hasValidSearchPattern(searchQuery, searchOptions)
+                ? t("office.codeSearchInvalidRegex", "正则表达式无效")
+                : searchMatches.length > 0
+                  ? t("office.xlsxSearchPosition", "{{current}} / {{total}}", {
+                      current:
+                        currentMatchIndex >= 0 ? currentMatchIndex + 1 : 1,
+                      total: searchMatches.length,
+                    })
+                  : t("office.xlsxSearchNoResult", "无结果")
               : ""}
           </span>
           <button

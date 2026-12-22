@@ -36,7 +36,12 @@ import PreviewLoadMoreBar from "../../../ChatArea/PreviewLoadMoreBar";
 import {
   applySearchHighlights,
   findMatchOffsets,
+  hasValidSearchPattern,
 } from "../../../ChatArea/pdfSearch";
+import SearchOptionToggles, {
+  DEFAULT_SEARCH_MATCH_OPTIONS,
+  type SearchMatchOptionsState,
+} from "../../../ChatArea/SearchOptionToggles";
 
 interface GenericFileRendererProps {
   file: FileInfo;
@@ -112,6 +117,9 @@ export function GenericFileRenderer({
   );
   const [mdSearchOpen, setMdSearchOpen] = useState(false);
   const [mdSearchQuery, setMdSearchQuery] = useState("");
+  const [mdSearchOptions, setMdSearchOptions] = useState<SearchMatchOptionsState>(
+    DEFAULT_SEARCH_MATCH_OPTIONS,
+  );
   const [mdActiveMatch, setMdActiveMatch] = useState(-1);
   const [mdMatchCount, setMdMatchCount] = useState(0);
   const mdSearchInputRef = useRef<HTMLInputElement>(null);
@@ -126,6 +134,7 @@ export function GenericFileRenderer({
     setActiveHeadingIndex(null);
     setMdSearchOpen(false);
     setMdSearchQuery("");
+    setMdSearchOptions(DEFAULT_SEARCH_MATCH_OPTIONS);
     setMdActiveMatch(-1);
     setMdMatchCount(0);
 
@@ -226,13 +235,18 @@ export function GenericFileRenderer({
       return;
     }
     if (!body || !mdSearchReady) return;
-    const count = findMatchOffsets(body.textContent ?? "", query).length;
+    const count = findMatchOffsets(
+      body.textContent ?? "",
+      query,
+      mdSearchOptions,
+    ).length;
     setMdMatchCount(count);
     setMdActiveMatch(count > 0 ? 0 : -1);
   }, [
     isMarkdown,
     mdSearchOpen,
     mdSearchQuery,
+    mdSearchOptions,
     mdSearchReady,
     preview?.path,
     parsedMarkdown.body,
@@ -243,7 +257,7 @@ export function GenericFileRenderer({
     if (!isMarkdown) return;
     const body = markdownBodyRef.current;
     if (!body) return;
-    applySearchHighlights(body, mdSearchQuery, mdActiveMatch);
+    applySearchHighlights(body, mdSearchQuery, mdActiveMatch, mdSearchOptions);
     if (mdSearchQuery.trim() && mdActiveMatch >= 0) {
       body
         .querySelector<HTMLElement>("mark.pdf-search-mark-active")
@@ -253,6 +267,7 @@ export function GenericFileRenderer({
     isMarkdown,
     mdSearchQuery,
     mdActiveMatch,
+    mdSearchOptions,
     mdSearchReady,
     preview?.path,
     parsedMarkdown.body,
@@ -275,6 +290,11 @@ export function GenericFileRenderer({
 
   const mdSearchNavClass =
     "flex h-5 w-5 items-center justify-center rounded border border-gray-300 text-gray-600 hover:bg-gray-100 disabled:opacity-40";
+
+  const mdRegexInvalid =
+    mdSearchQuery.trim() !== "" &&
+    mdSearchOptions.regex &&
+    !hasValidSearchPattern(mdSearchQuery, mdSearchOptions);
 
   // markdown：展示可见渲染状态栏（含 mermaid 等异步渲染进度）与标题大纲
   if (isMarkdown) {
@@ -323,18 +343,28 @@ export function GenericFileRenderer({
                   data-testid="md-search-input"
                   className="h-6 w-36 rounded border border-gray-300 px-2 text-xs text-gray-700 outline-none focus:border-blue-500 dark:border-neutral-600 dark:bg-neutral-800 dark:text-gray-200"
                 />
+                <SearchOptionToggles
+                  value={mdSearchOptions}
+                  onChange={(next) => {
+                    setMdSearchOptions(next);
+                    setMdActiveMatch(mdSearchQuery.trim() ? 0 : -1);
+                  }}
+                  testIdPrefix="md-search"
+                />
                 <span
                   data-testid="md-search-count"
                   className="min-w-[44px] text-center text-[11px] text-gray-500 dark:text-gray-400"
                 >
                   {mdSearchQuery.trim()
-                    ? mdMatchCount > 0
-                      ? t(
-                          "office.markdownSearchPosition",
-                          "{{current}} / {{total}}",
-                          { current: mdActiveMatch + 1, total: mdMatchCount },
-                        )
-                      : t("office.markdownSearchNoResult", "无结果")
+                    ? mdRegexInvalid
+                      ? t("office.codeSearchInvalidRegex", "正则表达式无效")
+                      : mdMatchCount > 0
+                        ? t(
+                            "office.markdownSearchPosition",
+                            "{{current}} / {{total}}",
+                            { current: mdActiveMatch + 1, total: mdMatchCount },
+                          )
+                        : t("office.markdownSearchNoResult", "无结果")
                     : ""}
                 </span>
                 <button

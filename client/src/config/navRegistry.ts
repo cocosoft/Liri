@@ -74,7 +74,7 @@ export type HomeSectionId = "module" | "tool";
  * 具体行为由消费侧（Sidebar）映射，注册表只承载"是什么动作"。
  */
 export type NavActionKind =
-  "openNotifications" | "openWorkbench" | "openSettings";
+  "openNotifications" | "openWorkbench" | "openSettings" | "openNotebookNotes";
 
 export interface NavEntry {
   /** 全局唯一 id */
@@ -177,6 +177,14 @@ export const NAV_ENTRIES: NavEntry[] = [
     homeSection: "module",
     descKey: "home.card.projectsDesc",
     order: { high: 30, home: 20, mobile: 10 },
+  },
+  {
+    id: "notebook-notes",
+    labelKey: "notebookNotes.entry",
+    icon: DocIcon,
+    action: "openNotebookNotes",
+    surfaces: ["high"],
+    order: { high: 40 },
   },
   {
     id: "knowledge",

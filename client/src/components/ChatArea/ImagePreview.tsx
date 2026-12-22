@@ -9,10 +9,14 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { FilePreview } from "../../types";
 
+import { computeWheelZoom } from "./previewZoomWheel";
+
 interface ImagePreviewProps {
   file: FilePreview;
   /** 缩放百分比（100 = Fit 适应容器且不放大） */
   contentZoom?: number;
+  /** Ctrl/Cmd + 滚轮缩放回调（办公模块工具栏缩放；缺省不拦截滚轮） */
+  onZoomChange?: (zoom: number) => void;
 }
 
 const CONTAINER_PADDING = 32;
@@ -44,6 +48,7 @@ export function computeImageDisplaySize(
 export default function ImagePreview({
   file,
   contentZoom = 100,
+  onZoomChange,
 }: ImagePreviewProps) {
   const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -70,6 +75,21 @@ export default function ImagePreview({
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
   }, [imageError]);
+
+  /** Ctrl/Cmd + 滚轮缩放（需父级提供缩放回调，否则不拦截原滚轮） */
+  useEffect(() => {
+    if (!onZoomChange) return;
+    const el = containerRef.current;
+    if (!el) return;
+    const handleWheel = (event: WheelEvent) => {
+      if (!(event.ctrlKey || event.metaKey)) return;
+      event.preventDefault();
+      const next = computeWheelZoom(contentZoom, event.deltaY);
+      if (next !== contentZoom) onZoomChange(next);
+    };
+    el.addEventListener("wheel", handleWheel, { passive: false });
+    return () => el.removeEventListener("wheel", handleWheel);
+  }, [contentZoom, onZoomChange]);
 
   const size = natural
     ? computeImageDisplaySize(

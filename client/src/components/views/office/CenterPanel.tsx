@@ -40,10 +40,12 @@ function PreviewContent({
   file,
   onActionError,
   contentZoom,
+  onZoomChange,
 }: {
   file: FileInfo;
   onActionError: (message: string) => void;
   contentZoom: number;
+  onZoomChange: (zoom: number) => void;
 }) {
   const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
   const type = inferFileType(file.name);
@@ -74,7 +76,11 @@ function PreviewContent({
     <ErrorBoundary
       fallback={<RenderFallback file={file} onActionError={onActionError} />}
     >
-      <GenericFileRenderer file={file} contentZoom={contentZoom} />
+      <GenericFileRenderer
+        file={file}
+        contentZoom={contentZoom}
+        onContentZoomChange={onZoomChange}
+      />
     </ErrorBoundary>
   );
 }
@@ -352,6 +358,7 @@ export function CenterPanel() {
               file={selectedFile}
               onActionError={showActionError}
               contentZoom={previewZoom}
+              onZoomChange={setPreviewZoom}
             />
           )
         )}

@@ -26,8 +26,10 @@ interface FilePreviewContentProps {
   onClose: () => void;
   /** 隐藏内置文件头（由外层提供标题栏时使用，如办公模块中栏预览） */
   hideHeader?: boolean;
-  /** PDF 缩放百分比（100 = 适应宽度；办公模块工具栏传入） */
+  /** PDF/图片缩放百分比（100 = 适应宽度；办公模块工具栏传入） */
   contentZoom?: number;
+  /** Ctrl/Cmd + 滚轮缩放回调（办公模块工具栏缩放；缺省不拦截滚轮） */
+  onContentZoomChange?: (zoom: number) => void;
 }
 
 /**
@@ -45,6 +47,7 @@ function FilePreviewContent({
   onClose,
   hideHeader = false,
   contentZoom,
+  onContentZoomChange,
 }: FilePreviewContentProps) {
   const { t } = useTranslation();
 
@@ -68,7 +71,11 @@ function FilePreviewContent({
     return (
       <div className="flex flex-col h-full">
         <FileHeader file={file} onClose={handleClose} hidden={hideHeader} />
-        <PdfPreview file={file} contentZoom={contentZoom} />
+        <PdfPreview
+          file={file}
+          contentZoom={contentZoom}
+          onZoomChange={onContentZoomChange}
+        />
       </div>
     );
   }
@@ -113,7 +120,11 @@ function FilePreviewContent({
     return (
       <div className="flex flex-col h-full">
         <FileHeader file={file} onClose={handleClose} hidden={hideHeader} />
-        <ImagePreview file={file} contentZoom={contentZoom} />
+        <ImagePreview
+          file={file}
+          contentZoom={contentZoom}
+          onZoomChange={onContentZoomChange}
+        />
       </div>
     );
   }

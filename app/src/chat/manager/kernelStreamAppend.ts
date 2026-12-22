@@ -1,0 +1,71 @@
+/**
+ * 阶段 P2/P3（2026-12-22）：旧执行链 ScopedStreamAppend 到新内核运行时的写入适配。
+ *
+ * - 保留既有执行代次校验语义：旧作用域提交返回 `STALE_EXECUTION_COMMIT` 且不落盘；
+ * - 将 LiriEvent 映射为新内核 `SessionEventInput`（seq/sessionId 由内核分配）；
+ * - 政策/路由拒绝（如 FACT_SOURCE_LEGACY）如实返回 ok:false 与原因。
+ */
+import { KernelSessionRuntime } from '@modules/session';
+import {
+  assertScopeCurrent,
+  getActiveExecutionScope,
+  StaleExecutionScopeError,
+  type ScopedStreamAppend,
+  type ScopedStreamAppendOptions,
+} from './sessionExecutionScope';
+
+type KernelEventInput = Parameters<KernelSessionRuntime['append']>[1];
+type KernelRouteOptions = Parameters<KernelSessionRuntime['append']>[2];
+
+export interface CreateKernelStreamAppendOptions {
+  routeOptions?:
+    | { isNewSession?: boolean }
+    | ((sessionId: string) => { isNewSession?: boolean });
+}
+
+export function createKernelStreamAppend(
+  runtime: KernelSessionRuntime,
+  options: CreateKernelStreamAppendOptions = {}
+): ScopedStreamAppend {
+  const append: ScopedStreamAppend = async (
+    sessionId: string,
+    event,
+    appendOptions?: ScopedStreamAppendOptions
+  ) => {
+    const scope =
+      appendOptions?.executionScope ?? getActiveExecutionScope(sessionId);
+    if (scope) {
+      try {
+        assertScopeCurrent(scope);
+      } catch (err) {
+        if (err instanceof StaleExecutionScopeError) {
+          return { ok: false, reason: 'STALE_EXECUTION_COMMIT', tailSeq: 0 };
+        }
+        throw err;
+      }
+    }
+
+    const routeOptions: KernelRouteOptions =
+      typeof options.routeOptions === 'function'
+        ? options.routeOptions(sessionId)
+        : (options.routeOptions ?? {});
+    const input = {
+      type: event.type,
+      time: event.time,
+      data: event.data,
+      ...(event.schemaVersion !== undefined
+        ? { schemaVersion: event.schemaVersion }
+        : {}),
+      ...(event.sourceEventSeqs !== undefined
+        ? { sourceEventSeqs: event.sourceEventSeqs }
+        : {}),
+    } as KernelEventInput;
+
+    const result = await runtime.append(sessionId, input, routeOptions);
+    if (result.ok) {
+      return { ok: true, tailSeq: result.seq };
+    }
+    return { ok: false, reason: result.code, tailSeq: 0 };
+  };
+  return append;
+}

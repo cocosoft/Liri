@@ -8,11 +8,25 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { FilePreview } from "../../../types";
+import { STORAGE_KEYS } from "../../../constants/storage";
 
 const openLocalFileMock = vi.fn();
 vi.mock("../../../services/fileOpenService", () => ({
   openLocalFile: (...args: unknown[]) => openLocalFileMock(...args),
 }));
+
+const httpGetMock = vi.fn();
+vi.mock("../../../services/httpClient", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../../../services/httpClient")>();
+  return {
+    ...actual,
+    http: {
+      ...actual.http,
+      get: (...args: unknown[]) => httpGetMock(...args),
+    },
+  };
+});
 
 vi.mock("../OfficePreview", () => ({
   default: ({ file }: { file: FilePreview }) => (
@@ -41,6 +55,8 @@ function makeFile(overrides: Partial<FilePreview>): FilePreview {
 describe("FilePreviewContent — Office / PDF 直渲接入", () => {
   afterEach(() => {
     openLocalFileMock.mockReset();
+    httpGetMock.mockReset();
+    localStorage.removeItem(STORAGE_KEYS.authToken);
   });
 
   it.each(["docx", "xlsx", "pptx"] as const)(
@@ -225,5 +241,72 @@ describe("FilePreviewContent — Office / PDF 直渲接入", () => {
       "not yaml line",
     );
     expect(screen.getByText("Body text")).toBeInTheDocument();
+  });
+
+  it("音视频预览未配置鉴权时直接使用 staticUrl 流地址", () => {
+    const staticUrl =
+      "http://127.0.0.1:18990/api/file/stream?path=E%3A%5Coutput%5Ca.mp3";
+    render(
+      <FilePreviewContent
+        file={makeFile({
+          type: "audio",
+          name: "a.mp3",
+          path: "E:\\output\\a.mp3",
+          content: "",
+          staticUrl,
+        })}
+        onClose={() => {}}
+      />,
+    );
+    const audio = document.querySelector("audio");
+    expect(audio?.getAttribute("src")).toBe(staticUrl);
+    expect(httpGetMock).not.toHaveBeenCalled();
+  });
+
+  it("音视频预览配置鉴权时经 http 鉴权读取为 blob URL，卸载释放", async () => {
+    localStorage.setItem(STORAGE_KEYS.authToken, "test-token");
+    httpGetMock.mockResolvedValue({
+      ok: true,
+      data: new Blob(["mp3"], { type: "audio/mpeg" }),
+    });
+    const createObjectURL = vi.fn(() => "blob:media-src");
+    const revokeObjectURL = vi.fn();
+    Object.defineProperty(URL, "createObjectURL", {
+      value: createObjectURL,
+      configurable: true,
+      writable: true,
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      value: revokeObjectURL,
+      configurable: true,
+      writable: true,
+    });
+
+    const { unmount } = render(
+      <FilePreviewContent
+        file={makeFile({
+          type: "audio",
+          name: "a.mp3",
+          path: "E:\\output\\a.mp3",
+          content: "",
+          staticUrl:
+            "http://127.0.0.1:18990/api/file/stream?path=E%3A%5Coutput%5Ca.mp3",
+        })}
+        onClose={() => {}}
+      />,
+    );
+
+    expect(screen.getByRole("status")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(document.querySelector("audio")?.getAttribute("src")).toBe(
+        "blob:media-src",
+      );
+    });
+    expect(httpGetMock).toHaveBeenCalledWith(
+      `/api/file/stream?path=${encodeURIComponent("E:\\output\\a.mp3")}`,
+      { responseType: "blob" },
+    );
+    unmount();
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:media-src");
   });
 });

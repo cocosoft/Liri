@@ -1,80 +1,111 @@
 /**
- * XlsxRenderer — .xlsx 懒加载渲染器
- * 使用 SheetJS 解析 .xlsx，输出 HTML 表格，DOMPurify 清洗后渲染
+ * XlsxRenderer — .xlsx 表格预览渲染器（对标 dsh 表格预览能力）
+ * - 工作表 tab 切换，只渲染当前 sheet
+ * - 列标 / 行号 / 首行首列吸附、合并单元格、列宽行高、数值右对齐
+ * - 单元格选中 + 方向键移动 + 只读公式栏 + 复制
+ * - 大表截断提示；暗色以浅色表格 + 深色外框呈现（不再使用 invert 滤镜）
  */
 
-import { useEffect, useState, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import * as XLSX from "xlsx";
 import { useOfficeStore, type FileInfo } from "../../../../stores/officeStore";
 import { officeApi } from "../../../../services/officeApi";
-import { sanitizeDocHtml } from "./purifyConfig";
-import { useTheme } from "../../../../hooks/useTheme";
 import { markStart } from "../../../../hooks/usePerformanceMarks";
+import { handleClientError } from "../../../../utils/handleError";
+import {
+  columnLabel,
+  parseXlsxWorkbook,
+  type XlsxSheetModel,
+} from "./xlsxWorkbook";
 
 interface XlsxRendererProps {
   file: FileInfo;
 }
 
+interface CellSelection {
+  r: number;
+  c: number;
+}
+
 export function XlsxRenderer({ file }: XlsxRendererProps) {
   const { t } = useTranslation();
-  const theme = useTheme();
-  const isDark = theme === "dark";
-
   const { previewCache, addToCache, setPreviewState } = useOfficeStore();
-  const [html, setHtml] = useState<string | null>(null);
+  const [sheets, setSheets] = useState<XlsxSheetModel[] | null>(null);
+  const [activeSheet, setActiveSheet] = useState(0);
+  const [selected, setSelected] = useState<CellSelection | null>(null);
+  const [copyResult, setCopyResult] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
-  const containerRef = useRef<HTMLDivElement>(null);
+  const tableWrapRef = useRef<HTMLDivElement>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
+    setSheets(null);
+    setActiveSheet(0);
+    setSelected(null);
+    setCopyResult(null);
+    setLoading(true);
+    setPreviewState("loading");
 
     async function load() {
       const cached = previewCache[file.id];
-      if (cached && cached.mtime === file.mtime) {
-        setHtml(cached.html);
-        setLoading(false);
-        setPreviewState("success");
-        return;
+      if (cached && cached.mtime === file.mtime && cached.data) {
+        try {
+          const parsed = JSON.parse(cached.data) as XlsxSheetModel[];
+          if (Array.isArray(parsed)) {
+            if (cancelled) return;
+            setSheets(parsed);
+            setLoading(false);
+            setPreviewState("success");
+            return;
+          }
+        } catch {
+          // @ignore-catch — 缓存载荷损坏时忽略缓存并重新解析文件
+        }
       }
-
-      setLoading(true);
-      setPreviewState("loading");
 
       try {
         const doneDownload = markStart("doc-download");
-        const res = await officeApi.downloadDoc(file.name);
-
-        const blob = (res as unknown as Response)?.blob
-          ? await (res as unknown as Response).blob()
-          : (res as unknown as { data: Blob })?.data instanceof Blob
-            ? (res as unknown as { data: Blob }).data
-            : new Blob([res as unknown as string]);
-
-        doneDownload();
-
-        const arrayBuffer = await blob.arrayBuffer();
-        const workbook = XLSX.read(arrayBuffer, { type: "array" });
-
-        // 渲染所有 sheet，每个 sheet 一个表格
-        let tableHtml = "";
-        for (const sheetName of workbook.SheetNames) {
-          const sheet = workbook.Sheets[sheetName];
-          const sheetHtml = XLSX.utils.sheet_to_html(sheet, { id: sheetName });
-          tableHtml += `<h3>${sheetName}</h3>${sheetHtml}`;
+        const res = (await officeApi.downloadDoc(file.name)) as unknown as
+          | Response
+          | {
+              ok?: boolean;
+              error?: { message?: string };
+              data?: unknown;
+            };
+        if ((res as { ok?: boolean })?.ok === false) {
+          throw new Error(
+            (res as { error?: { message?: string } }).error?.message ??
+              t("office.xlsxLoadFailed", "表格加载失败"),
+          );
         }
-
+        const blob = await resolveBlob(res);
+        doneDownload();
         if (cancelled) return;
 
-        const donePurify = markStart("doc-purify");
-        const sanitized = sanitizeDocHtml(tableHtml);
-        donePurify();
+        const doneParse = markStart("doc-purify");
+        const models = parseXlsxWorkbook(await blob.arrayBuffer());
+        doneParse();
+        if (cancelled) return;
 
-        setHtml(sanitized);
-        addToCache(file.id, sanitized, file.mtime);
+        setSheets(models);
+        addToCache(file.id, "", file.mtime, JSON.stringify(models));
         setPreviewState("success");
       } catch (err) {
         if (cancelled) return;
+        handleClientError(err, {
+          module: "views:office:XlsxRenderer",
+          action: "render",
+        });
         setPreviewState(
           "error",
           err instanceof Error
@@ -86,12 +117,86 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
       }
     }
 
-    load();
+    void load();
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [file.id, file.name, file.mtime]);
+
+  const sheet = sheets?.[activeSheet] ?? null;
+
+  const selectedCell = useMemo(() => {
+    if (!sheet || !selected) return null;
+    return sheet.cells[`${selected.r}:${selected.c}`] ?? null;
+  }, [sheet, selected]);
+
+  const coveredSet = useMemo(
+    () => new Set(sheet?.covered ?? []),
+    [sheet],
+  );
+
+  const handleCopy = useCallback(async () => {
+    if (!selectedCell) return;
+    try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error(t("office.xlsxCopyFailed", "复制失败"));
+      }
+      await navigator.clipboard.writeText(selectedCell.text);
+      setCopyResult({ ok: true, message: t("office.xlsxCopied", "已复制") });
+    } catch (err) {
+      handleClientError(err, {
+        module: "views:office:XlsxRenderer",
+        action: "copyCell",
+      });
+      setCopyResult({
+        ok: false,
+        message: t("office.xlsxCopyFailed", "复制失败"),
+      });
+    }
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = setTimeout(() => setCopyResult(null), 1500);
+  }, [selectedCell, t]);
+
+  const moveSelection = useCallback(
+    (dr: number, dc: number) => {
+      if (!sheet || sheet.rowCount === 0 || sheet.colCount === 0) return;
+      const current = selected ?? { r: 0, c: 0 };
+      const next = {
+        r: Math.min(sheet.rowCount - 1, Math.max(0, current.r + dr)),
+        c: Math.min(sheet.colCount - 1, Math.max(0, current.c + dc)),
+      };
+      setSelected(next);
+      const node = tableWrapRef.current?.querySelector<HTMLElement>(
+        `[data-cell="${next.r}:${next.c}"]`,
+      );
+      node?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    },
+    [selected, sheet],
+  );
+
+  function handleKeyDown(e: React.KeyboardEvent) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c") {
+      if (selectedCell) {
+        e.preventDefault();
+        void handleCopy();
+      }
+      return;
+    }
+    if (e.key === "ArrowUp") {
+      e.preventDefault();
+      moveSelection(-1, 0);
+    } else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      moveSelection(1, 0);
+    } else if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      moveSelection(0, -1);
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      moveSelection(0, 1);
+    }
+  }
 
   if (loading) {
     return (
@@ -101,7 +206,7 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
     );
   }
 
-  if (!html) {
+  if (!sheets || sheets.length === 0 || !sheet) {
     return (
       <div className="flex items-center justify-center h-full text-gray-400">
         {t("office.xlsxRenderFailed", "无法渲染表格内容")}
@@ -109,13 +214,184 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
     );
   }
 
+  const address = selected
+    ? `${columnLabel(sheet.startCol + selected.c)}${sheet.startRow + selected.r + 1}`
+    : "—";
+  const formulaText =
+    selectedCell?.formula ?? selectedCell?.text ?? "";
+  const rowHeaderWidth = 44;
+  const totalWidth =
+    rowHeaderWidth +
+    (sheet.colWidths.reduce((sum, width) => sum + width, 0) || 0);
+
   return (
-    <div ref={containerRef} className="h-full overflow-auto office-preview-scroll">
+    <div className="h-full flex flex-col bg-gray-100 dark:bg-neutral-900">
+      {/* 只读公式栏 */}
       <div
-        className={`p-4 ${isDark ? "bg-gray-900" : "bg-white"} [&_h3]:mt-4 [&_h3]:mb-2 [&_h3]:text-sm [&_h3]:font-semibold [&_h3]:text-gray-700 [&_table]:border-collapse [&_table]:text-sm [&_td]:border [&_td]:border-gray-300 [&_td]:px-2 [&_td]:py-1 [&_td]:whitespace-nowrap [&_td]:text-gray-800 [&_th]:border [&_th]:border-gray-300 [&_th]:px-2 [&_th]:py-1 [&_th]:whitespace-nowrap [&_th]:text-gray-800`}
-        style={isDark ? { filter: "invert(0.9) hue-rotate(180deg)" } : {}}
-        dangerouslySetInnerHTML={{ __html: html }}
-      />
+        className="flex items-center gap-2 border-b border-gray-200 bg-white px-2 py-1 text-xs text-gray-800 shrink-0"
+        aria-label={t("office.xlsxFormulaBar", "公式栏")}
+      >
+        <span className="min-w-[52px] rounded border border-gray-200 bg-gray-50 px-1.5 py-0.5 text-center font-mono text-gray-600">
+          {address}
+        </span>
+        <span className="h-4 w-px bg-gray-200" aria-hidden="true" />
+        <span
+          className="flex-1 min-w-0 truncate font-mono"
+          title={formulaText}
+          data-testid="xlsx-formula-value"
+        >
+          {formulaText}
+        </span>
+        {copyResult && (
+          <span
+            role="status"
+            className={copyResult.ok ? "text-green-600" : "text-red-500"}
+          >
+            {copyResult.message}
+          </span>
+        )}
+        <button
+          type="button"
+          onClick={() => void handleCopy()}
+          disabled={!selectedCell}
+          title={t("office.xlsxCopy", "复制单元格")}
+          aria-label={t("office.xlsxCopy", "复制单元格")}
+          className="rounded border border-gray-200 px-1.5 py-0.5 text-gray-600 hover:bg-gray-100 disabled:opacity-40"
+        >
+          ⧉
+        </button>
+      </div>
+
+      {sheet.truncatedRows || sheet.truncatedCols ? (
+        <div className="border-b border-amber-200 bg-amber-50 px-2 py-1 text-[11px] text-amber-700 shrink-0">
+          {t("office.xlsxTruncated", {
+            rows: sheet.rowCount,
+            cols: sheet.colCount,
+          })}
+        </div>
+      ) : null}
+
+      {/* 表格区域 */}
+      {sheet.rowCount === 0 || sheet.colCount === 0 ? (
+        <div className="flex-1 flex items-center justify-center text-sm text-gray-400">
+          {t("office.docPreviewEmptyWorkbook", "空工作簿")}
+        </div>
+      ) : (
+        <div
+          ref={tableWrapRef}
+          tabIndex={0}
+          onKeyDown={handleKeyDown}
+          className="flex-1 min-h-0 overflow-auto bg-white outline-none office-preview-scroll"
+        >
+          <table
+            className="border-collapse text-xs text-gray-800"
+            style={{ tableLayout: "fixed", width: totalWidth }}
+          >
+            <colgroup>
+              <col style={{ width: rowHeaderWidth }} />
+              {sheet.colWidths.map((width, c) => (
+                <col key={c} style={{ width }} />
+              ))}
+            </colgroup>
+            <thead>
+              <tr>
+                <th className="sticky top-0 left-0 z-30 h-7 border border-gray-200 bg-gray-100 text-center font-normal text-gray-500">
+                  #
+                </th>
+                {Array.from({ length: sheet.colCount }, (_, c) => (
+                  <th
+                    key={c}
+                    className="sticky top-0 z-20 h-7 border border-gray-200 bg-gray-100 text-center font-medium text-gray-500"
+                  >
+                    {columnLabel(sheet.startCol + c)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {Array.from({ length: sheet.rowCount }, (_, r) => (
+                <tr
+                  key={r}
+                  style={
+                    sheet.rowHeights[r]
+                      ? { height: sheet.rowHeights[r] }
+                      : undefined
+                  }
+                >
+                  <th className="sticky left-0 z-10 border border-gray-200 bg-gray-50 text-center font-normal text-gray-400">
+                    {sheet.startRow + r + 1}
+                  </th>
+                  {Array.from({ length: sheet.colCount }, (_, c) => {
+                    const key = `${r}:${c}`;
+                    if (coveredSet.has(key)) return null;
+                    const cell = sheet.cells[key];
+                    const isSelected =
+                      selected?.r === r && selected?.c === c;
+                    return (
+                      <td
+                        key={key}
+                        data-cell={key}
+                        colSpan={cell?.colSpan}
+                        rowSpan={cell?.rowSpan}
+                        title={cell?.formula ?? cell?.text}
+                        onClick={() => setSelected({ r, c })}
+                        className={`overflow-hidden text-ellipsis whitespace-nowrap border border-gray-200 px-2 py-1 cursor-cell
+                          ${cell?.numeric ? "text-right" : ""}
+                          ${isSelected ? "bg-blue-100 ring-1 ring-inset ring-blue-500" : ""}
+                        `}
+                      >
+                        {cell?.text ?? ""}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* 工作表 tab */}
+      <div
+        role="tablist"
+        aria-label={t("office.xlsxSheetTabs", "工作表")}
+        className="flex items-center gap-1 border-t border-gray-200 bg-gray-50 px-2 py-1 overflow-x-auto shrink-0 dark:bg-gray-900 dark:border-gray-700"
+      >
+        {sheets.map((item, index) => {
+          const active = index === activeSheet;
+          return (
+            <button
+              key={`${item.name}-${index}`}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => {
+                setActiveSheet(index);
+                setSelected(null);
+              }}
+              className={`shrink-0 rounded px-2 py-1 text-xs transition-colors ${
+                active
+                  ? "bg-white text-blue-600 shadow-sm dark:bg-gray-700 dark:text-blue-300"
+                  : "text-gray-600 hover:bg-gray-200 dark:text-gray-400 dark:hover:bg-gray-800"
+              }`}
+            >
+              {item.name}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
+}
+
+/** 兼容 httpClient 的 {data: Blob}、Response 与原始 Blob 形态 */
+async function resolveBlob(res: unknown): Promise<Blob> {
+  if (res instanceof Blob) return res;
+  const maybeResponse = res as { blob?: () => Promise<Blob> };
+  if (typeof maybeResponse?.blob === "function") {
+    return maybeResponse.blob();
+  }
+  const data = (res as { data?: unknown })?.data;
+  if (data instanceof Blob) return data;
+  return new Blob([String(res)]);
 }

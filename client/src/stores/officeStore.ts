@@ -18,6 +18,8 @@ interface CacheEntry {
   timestamp: number;
   /** 生成缓存时文件的 mtime（文件被覆盖/替换后 mtime 变化 ⇒ 判定缓存过期） */
   mtime?: number;
+  /** 非 HTML 渲染器的结构化缓存载荷（JSON 字符串，如 xlsx 工作表模型） */
+  data?: string;
 }
 
 /** 文件信息（扩展自 DocItem，增加 id 等） */
@@ -109,8 +111,8 @@ export interface OfficeState {
   /** 上传文件并刷新列表、自动选中该文件进入预览 */
   uploadAndSelectFile: (file: File) => Promise<void>;
 
-  /** 将渲染结果加入预览缓存（含 LRU 淘汰，上限 20 条） */
-  addToCache: (fileId: string, html: string, mtime?: number) => void;
+  /** 将渲染结果加入预览缓存（含 LRU 淘汰，上限 20 条）；data 为可选结构化载荷 */
+  addToCache: (fileId: string, html: string, mtime?: number, data?: string) => void;
 
   // --- 聊天操作 ---
   addChatMessage: (msg: ChatMessage) => void;
@@ -281,7 +283,7 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
    * 将渲染结果加入缓存，含 LRU 淘汰策略。
    * 上限 20 条，超出时淘汰最旧的条目。
    */
-  addToCache: (fileId, html, mtime) => {
+  addToCache: (fileId, html, mtime, data) => {
     const cache = { ...get().previewCache };
     const entries = Object.entries(cache);
 
@@ -294,7 +296,12 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
       }
     }
 
-    cache[fileId] = { html, timestamp: Date.now(), mtime };
+    cache[fileId] = {
+      html,
+      timestamp: Date.now(),
+      mtime,
+      ...(data !== undefined ? { data } : {}),
+    };
     set({ previewCache: cache });
   },
 

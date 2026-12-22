@@ -1,0 +1,81 @@
+// MIT License
+// Copyright (c) 2026 190615273@qq.com
+
+import { describe, expect, it } from "vitest";
+import * as XLSX from "xlsx";
+import {
+  buildSheetModel,
+  columnLabel,
+  parseXlsxWorkbook,
+  XLSX_MAX_COLS,
+  XLSX_MAX_ROWS,
+} from "../xlsxWorkbook";
+
+describe("xlsxWorkbook 表格模型", () => {
+  it("列标与合并单元格/公式/列宽行高转换", () => {
+    expect(columnLabel(0)).toBe("A");
+    expect(columnLabel(25)).toBe("Z");
+    expect(columnLabel(26)).toBe("AA");
+
+    const ws = XLSX.utils.aoa_to_sheet([
+      ["标题", ""],
+      ["Name", "Score"],
+      ["Alice", ""],
+      [42, 7],
+    ]);
+    ws["B3"] = { t: "n", v: 3, f: "1+2" };
+    ws["!merges"] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 1 } }];
+    ws["!cols"] = [{ wch: 20 }, { wpx: 140 }];
+    ws["!rows"] = [{ hpt: 30 }];
+
+    const model = buildSheetModel("Sheet1", ws);
+    expect(model.rowCount).toBe(4);
+    expect(model.colCount).toBe(2);
+    expect(model.cells["0:0"]).toMatchObject({
+      text: "标题",
+      colSpan: 2,
+    });
+    expect(model.covered).toContain("0:1");
+    expect(model.cells["0:1"]).toBeUndefined();
+    expect(model.cells["2:1"]).toMatchObject({
+      text: "3",
+      formula: "=1+2",
+      numeric: true,
+    });
+    expect(model.cells["3:0"]).toMatchObject({ text: "42", numeric: true });
+    expect(model.colWidths).toEqual([172, 140]);
+    expect(model.rowHeights[0]).toBe(40);
+    expect(model.truncatedRows).toBe(false);
+    expect(model.truncatedCols).toBe(false);
+  });
+
+  it("超过行列上限时截断并标记 truncated", () => {
+    const ws: XLSX.WorkSheet = { A1: { t: "s", v: "x" } };
+    ws["!ref"] = "A1:BI400";
+    const model = buildSheetModel("Big", ws);
+    expect(model.rowCount).toBe(XLSX_MAX_ROWS);
+    expect(model.colCount).toBe(XLSX_MAX_COLS);
+    expect(model.truncatedRows).toBe(true);
+    expect(model.truncatedCols).toBe(true);
+  });
+
+  it("空表返回 0 行模型；parseXlsxWorkbook 解析多 sheet", () => {
+    expect(buildSheetModel("Empty", {}).rowCount).toBe(0);
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.aoa_to_sheet([["A", 1]]),
+      "First",
+    );
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.aoa_to_sheet([["B", 2]]),
+      "Second",
+    );
+    const buf = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+    const models = parseXlsxWorkbook(buf);
+    expect(models.map((m) => m.name)).toEqual(["First", "Second"]);
+    expect(models[1]?.cells["0:0"]?.text).toBe("B");
+  });
+});

@@ -92,6 +92,42 @@ describe('commitCompactionToSession 提交不变量', () => {
     expect(events).toEqual([]);
   });
 
+  test('缺少任务续接状态（无用户目标）被拒绝，事件与投影均不写入', async () => {
+    const before: TestMessage[] = [
+      {
+        id: 'a1',
+        role: 'assistant',
+        content: '只有助手输出 '.repeat(12),
+        lastEventSeq: 1,
+      },
+      {
+        id: 'a2',
+        role: 'assistant',
+        content: '继续输出 '.repeat(12),
+        lastEventSeq: 2,
+      },
+    ];
+    const after: TestMessage[] = [
+      before[1],
+      {
+        id: 'summary-no-task',
+        role: 'assistant',
+        content: '压缩摘要',
+      },
+    ];
+    const { host, events } = makeHost();
+
+    const result = await commitCompactionToSession({
+      host,
+      session: makeSession(before),
+      beforeMessages: before,
+      afterMessages: after,
+    });
+
+    expect(result.committed).toBe(false);
+    expect(events).toEqual([]);
+  });
+
   test('压缩后体积未下降被拒绝，事件与投影均不写入', async () => {
     const before = makeMessages().slice(0, 2);
     const after: TestMessage[] = [

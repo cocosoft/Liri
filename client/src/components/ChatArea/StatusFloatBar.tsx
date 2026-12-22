@@ -19,7 +19,7 @@ import { useRunClock } from "../../hooks/useRunClock";
 // 2026-11-13：等待审批是会话级状态；2026-12-02 起唯一判据改为后端 `requires_action`
 // （与侧栏徽标同源），不再从前端消息里"有没有审批卡"派生。
 import { collectApprovalInboxIds } from "../../stores/chat/chat-message-shared";
-import { isRequiresAction } from "../../utils/sessionStatus";
+import { deriveSessionViewState } from "../../stores/chat/deriveSessionViewState";
 // 2026-11-24（批次 5 / C2）：任务状态图标/颜色的单一事实源
 import { getTaskStatusStyle } from "../../constants/taskStatus";
 // 批次 4（2026-11-24）：执行阶段文案的单一事实源（ProgressCard 已下线，现仅此处消费）
@@ -238,7 +238,11 @@ export default function StatusFloatBar({
    * 与侧栏徽标同一事实源）。原实现用 `hasPendingApproval(messages)` 派生，消息未加载
    * 或刷新时序不同时会与侧栏徽标不一致。
    */
-  const pendingApproval = isRequiresAction(wait?.sessionStatus);
+  const pendingApproval =
+    deriveSessionViewState({
+      sessionStatus: wait?.sessionStatus,
+      streaming: isActive,
+    }).phase === "waiting_approval";
   /**
    * 2026-11-24：本会话已落定的审批数 —— >0 时说明当前待审批是**又一张新卡**
    * （批准后模型继续执行会继续申请），用它区分文案，避免误读成"上一张没生效"。

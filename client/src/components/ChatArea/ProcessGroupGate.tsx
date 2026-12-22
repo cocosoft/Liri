@@ -20,6 +20,7 @@ import {
   type ProcessGateHint,
 } from "../../stores/chat/toolOutcome";
 import { resolvedApprovalInboxIds } from "../../stores/chat/chat-message-shared";
+import { classifyChatBlockTier, isTierVisibleByDefault } from "./chatHierarchy";
 
 interface ProcessGroupGateProps {
   blocks: MessageBlock[];
@@ -34,7 +35,10 @@ interface ProcessGroupGateProps {
 }
 
 /** 入口文案兜底（i18n 缺失时仍可读） */
-const STATUS_FALLBACK: Record<NonNullable<ProcessGateHint["statusKey"]>, string> = {
+const STATUS_FALLBACK: Record<
+  NonNullable<ProcessGateHint["statusKey"]>,
+  string
+> = {
   executing: "执行中",
   pendingApproval: "等待审批",
   failed: "失败",
@@ -48,7 +52,14 @@ export default function ProcessGroupGate({
   variant,
 }: ProcessGroupGateProps) {
   const { t } = useTranslation();
-  const [revealed, setRevealed] = useState(false);
+  const [revealed, setRevealed] = useState(() =>
+    blocks.some((block) =>
+      isTierVisibleByDefault(
+        // 旁白 text 在过程组内按过程内容处理（由消息折叠层显式归入），不因主信息类型默认展开
+        classifyChatBlockTier(block.type === "text" ? "thinking" : block.type),
+      ),
+    ),
+  );
   const messages = useChatStore((s) => s.messages);
   const resolvedApprovalIds = useMemo(
     () => resolvedApprovalInboxIds(messages),

@@ -170,6 +170,8 @@ export const zhWorkspaceOffice = {
   calLocationPlaceholder: "地点（可选）",
   calDelete: "删除",
   calExport: "导出 .ics",
+  calExportFailed: "导出日程失败",
+  calExported: "已导出 .ics 文件",
   calNoEvents: "暂无日程，添加第一个日程开始使用",
   calSearchPlaceholder: "搜索日程...",
   calAddError: "添加日程失败",

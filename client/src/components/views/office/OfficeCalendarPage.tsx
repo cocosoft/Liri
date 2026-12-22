@@ -28,6 +28,7 @@ import CalendarAddDialog, {
 } from "./CalendarAddDialog";
 import StatusBadge from "./StatusBadge";
 import DayView from "./DayView";
+import { downloadCalendarIcs } from "./officeDownload";
 
 const logger = createLogger("components:office:CalendarPage");
 
@@ -548,6 +549,17 @@ export default function OfficeCalendarPage() {
       setError(t("office.calUpdateError", "更新日程失败"));
       setTimeout(() => setError(null), 4000);
     }
+  }
+
+  /** 导出单个日程为 .ics 文件 */
+  async function handleExportEvent(id: string) {
+    const result = await downloadCalendarIcs(id);
+    if (!result.ok) {
+      setError(result.message || t("office.calExportFailed", "导出日程失败"));
+      setTimeout(() => setError(null), 4000);
+      return;
+    }
+    showDragTip(t("office.calExported", "已导出 .ics 文件"));
   }
 
   /** 更新事件状态 */
@@ -1826,6 +1838,16 @@ export default function OfficeCalendarPage() {
                 </button>
               )}
               <div className="border-t border-gray-100 dark:border-gray-700 my-0.5" />
+              <button
+                onClick={() => {
+                  const id = contextMenu.event.sourceId;
+                  closeContextMenu();
+                  void handleExportEvent(id);
+                }}
+                className="w-full text-left px-3 py-1.5 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+              >
+                📥 {t("office.calExport", "导出 .ics")}
+              </button>
               <button
                 onClick={() => {
                   handleDeleteEvent(contextMenu.event.sourceId);

@@ -791,6 +791,20 @@ function generateSimplePDF(
   return { buffer: buildPdf(objects), pages: pageCount, cjkFont: true };
 }
 
+/**
+ * 供其它工具复用的纯文本/Markdown → PDF Buffer 入口。
+ * 复用 PDFTool 同一套语言识别、字体探测与内置 PDF 构建器；无可用字体时返回 null。
+ */
+export function generatePdfBufferFromText(
+  title: string,
+  content: string
+): Buffer | null {
+  const lang = resolveLanguage(undefined, content);
+  const font = resolvePdfFont(lang, content);
+  if (!font) return null;
+  return generateSimplePDF(title || 'Untitled', content, font).buffer;
+}
+
 function countPdfPagesFromBuffer(buffer: Buffer): number {
   const text = buffer.toString('latin1');
   const pageMatches = text.match(/\/Type\s*\/Page(?!s)\b/g);

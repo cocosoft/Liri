@@ -171,7 +171,7 @@ export class NotebookToolAdapter implements Tool {
       name: 'action',
       type: 'string',
       description:
-        '操作类型：create, open, save, addCodeCell, addMarkdownCell, executeCell, export, list, delete',
+        '操作类型：create, open, save, addCodeCell, addMarkdownCell, executeCell, executeAllCells, export, list, delete',
       required: true,
       enum: [
         'create',
@@ -180,6 +180,7 @@ export class NotebookToolAdapter implements Tool {
         'addCodeCell',
         'addMarkdownCell',
         'executeCell',
+        'executeAllCells',
         'export',
         'list',
         'delete',
@@ -298,8 +299,10 @@ export class NotebookToolAdapter implements Tool {
 
   /**
    * 是否并发安全
+   * 注意：Notebook 修改共享 map/文件，且 execute* 共享 REPL 会话；
+   * 为避免并发交错，声明为非并发安全，由执行器串行调度。
    */
-  concurrencySafe = true;
+  concurrencySafe = false;
 
   /**
    * 是否延迟加载
@@ -374,19 +377,89 @@ export class NotebookToolAdapter implements Tool {
       return { result: false, message: 'Missing required parameter: action' };
     }
 
-    const action = params.action as string;
+    const action = String(params.action);
+    const validActions = this.params.find((p) => p.name === 'action')?.enum;
+    if (validActions && !validActions.includes(action)) {
+      return {
+        result: false,
+        message: `Unknown action: ${action}`,
+      };
+    }
+    const hasText = (key: string): boolean =>
+      typeof params[key] === 'string' &&
+      (params[key] as string).trim().length > 0;
+    const hasNotebookTarget = (): boolean =>
+      hasText('notebookId') || hasText('notebook_path') || hasText('path');
 
-    if (action === 'create' && !params.name) {
+    if (action === 'create' && !hasText('name')) {
       return {
         result: false,
         message: 'Missing required parameter: name for create action',
       };
     }
 
-    if (action === 'export' && !params.format) {
+    if (action === 'open' && !hasText('notebook_path') && !hasText('path')) {
       return {
         result: false,
-        message: 'Missing required parameter: format for export action',
+        message:
+          'Missing required parameter: notebook_path or path for open action',
+      };
+    }
+
+    if (action === 'export') {
+      if (!hasText('format')) {
+        return {
+          result: false,
+          message: 'Missing required parameter: format for export action',
+        };
+      }
+      if (!['html', 'pdf', 'markdown'].includes(String(params.format))) {
+        return {
+          result: false,
+          message: `Unsupported export format: ${String(params.format)}`,
+        };
+      }
+    }
+
+    const targetRequiredActions = new Set([
+      'save',
+      'addCodeCell',
+      'addMarkdownCell',
+      'executeCell',
+      'executeAllCells',
+      'export',
+      'delete',
+    ]);
+    if (targetRequiredActions.has(action) && !hasNotebookTarget()) {
+      return {
+        result: false,
+        message: `Missing notebook identifier for ${action} action (notebookId or path)`,
+      };
+    }
+
+    if (action === 'addCodeCell' && typeof params.code !== 'string') {
+      return {
+        result: false,
+        message: 'Missing required parameter: code for addCodeCell action',
+      };
+    }
+    if (action === 'addMarkdownCell' && typeof params.content !== 'string') {
+      return {
+        result: false,
+        message:
+          'Missing required parameter: content for addMarkdownCell action',
+      };
+    }
+    if (
+      action === 'executeCell' &&
+      !hasText('cellId') &&
+      (typeof params.cell_index !== 'number' ||
+        Number.isNaN(params.cell_index))
+    ) {
+      return {
+        result: false,
+        message:
+          'Missing required parameter: cellId or cell_index for executeCell action',
       };
     }
 

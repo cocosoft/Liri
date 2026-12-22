@@ -9,12 +9,16 @@ import { NotebookImpl } from './types/Notebook.js';
 // C1（2026-10-09）：notebook/cell id 熵源改用 crypto
 import { randomIdSuffix } from '@openliri/infra/utils/common';
 import { CodeCellImpl, MarkdownCellImpl } from './types/Cell.js';
-import { CellExecutionState } from './types/NotebookTool.js';
+import {
+  CELL_OUTPUT_TYPES,
+  CellExecutionState,
+} from './types/NotebookTool.js';
 import type {
   Notebook,
   Cell,
   CodeCell,
   MarkdownCell,
+  CellOutput,
 } from './types/NotebookTool.js';
 
 /** 将 Jupyter source（string | string[]）归一化为字符串 */
@@ -29,6 +33,130 @@ function splitLines(text: string): string[] {
   const lines = text.split('\n').map((line) => line + '\n');
   lines[lines.length - 1] = lines[lines.length - 1]!.replace(/\n$/, '');
   return lines;
+}
+
+/** 深拷贝 JSON 值（Jupyter output 均为 JSON 安全结构） */
+function cloneJson<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+/** 写入 nbformat 前剔除内部元数据标记，避免污染标准文件 */
+function stripInternalMetadata(
+  metadata: Record<string, unknown> | undefined
+): Record<string, unknown> {
+  if (!metadata) return {};
+  const { originalCellType: _internal, ...rest } = metadata;
+  return { ...rest };
+}
+
+/** 标准 Jupyter outputs → 内部 CellOutput（保留原始结构用于无损往返） */
+function parseJupyterOutputs(raw: unknown): CellOutput[] {
+  if (!Array.isArray(raw)) return [];
+  const outputs: CellOutput[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    const metadata = { jupyterOutput: cloneJson(obj) };
+    const outputType = obj.output_type;
+    if (outputType === 'stream') {
+      outputs.push({
+        type: 'text',
+        content: sourceToString(obj.text),
+        metadata,
+      });
+    } else if (outputType === CELL_OUTPUT_TYPES.error) {
+      const ename = typeof obj.ename === 'string' ? obj.ename : 'Error';
+      const evalue = typeof obj.evalue === 'string' ? obj.evalue : '';
+      outputs.push({
+        type: CELL_OUTPUT_TYPES.error,
+        content: evalue ? `${ename}: ${evalue}` : ename,
+        metadata,
+      });
+    } else if (outputType === 'execute_result' || outputType === 'display_data') {
+      const data =
+        obj.data && typeof obj.data === 'object'
+          ? (obj.data as Record<string, unknown>)
+          : {};
+      if (data['text/html'] !== undefined) {
+        outputs.push({
+          type: 'html',
+          content: sourceToString(data['text/html']),
+          metadata,
+        });
+      } else if (data['image/png'] !== undefined) {
+        outputs.push({
+          type: 'image',
+          content: sourceToString(data['image/png']),
+          metadata,
+        });
+      } else if (data['image/jpeg'] !== undefined) {
+        outputs.push({
+          type: 'image',
+          content: sourceToString(data['image/jpeg']),
+          metadata,
+        });
+      } else {
+        outputs.push({
+          type: 'text',
+          content: sourceToString(data['text/plain']),
+          metadata,
+        });
+      }
+    } else {
+      outputs.push({
+        type: 'text',
+        content: sourceToString(obj.text) || JSON.stringify(obj),
+        metadata,
+      });
+    }
+  }
+  return outputs;
+}
+
+/** 内部 CellOutput → 标准 Jupyter outputs（优先还原原始结构） */
+function serializeJupyterOutputs(
+  outputs: CellOutput[] | undefined
+): Record<string, unknown>[] {
+  if (!outputs || outputs.length === 0) return [];
+  return outputs.map((output) => {
+    const original = output.metadata?.jupyterOutput;
+    if (original && typeof original === 'object') {
+      return cloneJson(original as Record<string, unknown>);
+    }
+    const content =
+      typeof output.content === 'string'
+        ? output.content
+        : Buffer.isBuffer(output.content)
+          ? output.content.toString('utf8')
+          : String(output.content);
+    if (output.type === CELL_OUTPUT_TYPES.error) {
+      return {
+        output_type: CELL_OUTPUT_TYPES.error,
+        ename: 'Error',
+        evalue: content,
+        traceback: [content],
+      };
+    }
+    if (output.type === 'html') {
+      return {
+        output_type: 'display_data',
+        data: { 'text/html': content },
+        metadata: {},
+      };
+    }
+    if (output.type === 'image') {
+      return {
+        output_type: 'display_data',
+        data: { 'image/png': content },
+        metadata: {},
+      };
+    }
+    return {
+      output_type: 'stream',
+      name: 'stdout',
+      text: [content],
+    };
+  });
 }
 
 /** kernelspec 缺 display_name 时按语言补默认显示名（nbformat 4.x 必填） */
@@ -82,20 +210,29 @@ export class JupyterNotebookConverter {
       cells: notebook.cells.map((cell) => {
         if (cell.type === 'code') {
           const codeCell = cell as CodeCell;
+          const metadata = stripInternalMetadata(codeCell.metadata);
+          if (codeCell.metadata?.originalCellType === 'raw') {
+            return {
+              id: cell.id,
+              cell_type: 'raw',
+              metadata,
+              source: splitLines(codeCell.code),
+            };
+          }
           return {
             id: cell.id,
             cell_type: 'code',
-            metadata: { ...(codeCell.metadata ?? {}) },
-            execution_count: null,
+            metadata,
+            execution_count: codeCell.executionCount ?? null,
             source: splitLines(codeCell.code),
-            outputs: [],
+            outputs: serializeJupyterOutputs(codeCell.output),
           };
         }
         const markdownCell = cell as MarkdownCell;
         return {
           id: cell.id,
           cell_type: 'markdown',
-          metadata: { ...(markdownCell.metadata ?? {}) },
+          metadata: stripInternalMetadata(markdownCell.metadata),
           source: splitLines(markdownCell.content),
         };
       }),
@@ -133,7 +270,8 @@ export class JupyterNotebookConverter {
     const obj = (data ?? {}) as Record<string, unknown>;
     const cellType = obj.cell_type ?? 'code';
     const source = sourceToString(obj.source);
-    const id = `cell-${Date.now()}-${randomIdSuffix(9)}`;
+    const rawId = typeof obj.id === 'string' ? obj.id.trim() : '';
+    const id = rawId || `cell-${Date.now()}-${randomIdSuffix(9)}`;
     const metadata: Record<string, unknown> = {
       ...((obj.metadata as Record<string, unknown>) ?? {}),
       // 保留原始 cell_type，供 IpynbConverter 等下游区分 raw
@@ -155,6 +293,11 @@ export class JupyterNotebookConverter {
     const cell = new CodeCellImpl(id, source, language);
     cell.metadata = metadata;
     cell.executionState = CellExecutionState.IDLE;
+    if (cellType !== 'raw') {
+      cell.executionCount =
+        typeof obj.execution_count === 'number' ? obj.execution_count : null;
+      cell.output = parseJupyterOutputs(obj.outputs);
+    }
     return cell;
   }
 }

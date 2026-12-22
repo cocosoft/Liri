@@ -31,13 +31,16 @@ afterEach(() => {
   }
 });
 
-function makeDeps(readHook: ChatEventLogStoreDeps['getKernelStreamRead']) {
+function makeDeps(
+  readHook: ChatEventLogStoreDeps['getKernelStreamRead'],
+  currentSessionId: string | null = null
+) {
   const seqMap = new Map<string, number>();
   const rebuilt = new Set<string>();
   const resultCallIds = new Set<string>();
   const nameMap = new Map<string, string>();
   const deps: ChatEventLogStoreDeps = {
-    getCurrentSessionId: () => null,
+    getCurrentSessionId: () => currentSessionId,
     isCodeContext: () => false,
     getToolCallSeqMap: () => seqMap,
     getToolCallSeqMapRebuilt: () => rebuilt,
@@ -129,6 +132,33 @@ describe('ChatEventLogStore 新内核读取接入（P3）', () => {
     expect(maps.nameMap.get('tc1')).toBe('bash');
     expect(maps.resultCallIds.has('tc1')).toBe(true);
     expect(maps.rebuilt.has(sessionId)).toBe(true);
+
+    // sessionLookup 走内核事件，保持 seq 区间/条数窗口与格式化口径
+    const lookupMaps = makeDeps(
+      () => provider.getKernelStreamRead(),
+      sessionId
+    );
+    const lookupStore = new ChatEventLogStore(lookupMaps.deps);
+    const page = await lookupStore.sessionLookup({
+      sessionId,
+      fromSeq: 2,
+      limit: 1,
+    });
+    expect(page.ok).toBe(true);
+    expect(page.content).toContain('用户: hello');
+    const all = await lookupStore.sessionLookup({
+      sessionId,
+      limit: 20,
+    });
+    expect(all.ok).toBe(true);
+    expect(all.content).toContain('工具调用: bash');
+    expect(all.content).toContain('工具结果: ok');
+    expect(all.content).toContain('[会话摘要] summary-text');
+    const cross = await lookupStore.sessionLookup({
+      sessionId: 'other-session',
+      limit: 5,
+    });
+    expect(cross.ok).toBe(false);
     await provider.close();
   });
 

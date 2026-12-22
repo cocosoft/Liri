@@ -828,10 +828,6 @@ export class ChatEventLogStore {
             'sessionId 缺失或与当前会话不匹配（session_lookup 仅支持当前会话）',
         };
       }
-      const eventLog = await this.ensureEventLogReady(sessionId);
-      if (!eventLog.exists()) {
-        return { ok: true, content: '（会话暂无事件记录）' };
-      }
       // 代码/文档会话翻倍（D5② 取回增强，2026-09-02）：代码原文按页取回更完整，
       // 仍受 LLM 输出预算与 truncation 约束
       const PAGE_CHARS = this.deps.isCodeContext() ? 16000 : 8000; // ≈2K tokens（4 chars/token 保守口径）
@@ -841,11 +837,27 @@ export class ChatEventLogStore {
         offset,
         limit: args.limit,
       });
-      const events = await eventLog.read({
-        fromSeq: window.from,
-        toSeq: toSeq ?? Number.MAX_SAFE_INTEGER,
-        limit: window.readLimit,
-      });
+      const kernelEvents = await this.readKernelSessionEvents(sessionId);
+      let events: LiriEvent[];
+      if (kernelEvents !== null) {
+        if (kernelEvents.length === 0) {
+          return { ok: true, content: '（会话暂无事件记录）' };
+        }
+        const upper = toSeq ?? Number.MAX_SAFE_INTEGER;
+        events = kernelEvents
+          .filter((e) => e.seq >= window.from && e.seq <= upper)
+          .slice(0, window.readLimit);
+      } else {
+        const eventLog = await this.ensureEventLogReady(sessionId);
+        if (!eventLog.exists()) {
+          return { ok: true, content: '（会话暂无事件记录）' };
+        }
+        events = await eventLog.read({
+          fromSeq: window.from,
+          toSeq: toSeq ?? Number.MAX_SAFE_INTEGER,
+          limit: window.readLimit,
+        });
+      }
       const startIdx = window.startIdx;
       if (startIdx >= events.length) {
         return { ok: true, content: '（无更多记录）' };

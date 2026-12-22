@@ -31,6 +31,10 @@ describe('ResumeCoordinator.rollbackToCheckpoint（P1-6）', () => {
     const sessions = new Map<string, ReturnType<typeof makeSession>>([
       ['sess-rb', session],
     ]);
+    const computeDeletedRange = vi.fn(async () => ({
+      startSeq: 10,
+      endSeq: null,
+    }));
     const checkpointService = {
       getCheckpoint: async () => ({
         id: 'cp-1',
@@ -62,14 +66,20 @@ describe('ResumeCoordinator.rollbackToCheckpoint（P1-6）', () => {
       loadSession: vi.fn(async () => session) as never,
       replaceMessages: replaceMessages as never,
       persistSession: persistSession as never,
+      computeDeletedRange: computeDeletedRange as never,
     });
 
     const result = await coordinator.rollbackToCheckpoint('cp-1');
 
     expect(result.session.messages).toEqual(checkpointMessages);
-    expect(result.session.metadata).toMatchObject({ title: 'cp-title' });
+    expect(result.session.title).toBe('cp-title');
+    expect(result.session.metadata).toMatchObject({
+      title: 'cp-title',
+      deletedMessageRanges: [{ startSeq: 10, endSeq: null }],
+    });
     expect(result.diff.addedMessages).toBe(1);
     expect(replaceMessages).toHaveBeenCalledWith('sess-rb', checkpointMessages);
     expect(persistSession).toHaveBeenCalled();
+    expect(computeDeletedRange).toHaveBeenCalled();
   });
 });

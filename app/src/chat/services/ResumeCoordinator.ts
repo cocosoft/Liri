@@ -56,6 +56,11 @@ export interface ResumeCoordinatorDeps {
   ) => Promise<void>;
   /** P1-6：回滚结果持久化会话元数据/标题/状态 */
   persistSession?: (session: ChatSession) => Promise<void>;
+  /** C3：回滚时计算事件派生消息的删除墓碑区间（隐藏检查点之后的派生消息） */
+  computeDeletedRange?: (
+    sessionId: string,
+    checkpointMessages: ChatSession['messages']
+  ) => Promise<{ startSeq: number; endSeq: number | null } | null>;
 }
 
 /**
@@ -79,6 +84,7 @@ export class ResumeCoordinator {
   private readonly persistSessionDelegate?: (
     session: ChatSession
   ) => Promise<void>;
+  private readonly computeDeletedRangeDelegate?: ResumeCoordinatorDeps['computeDeletedRange'];
 
   constructor(deps: ResumeCoordinatorDeps) {
     this.checkpointService = deps.checkpointService;
@@ -87,6 +93,7 @@ export class ResumeCoordinator {
     this.loadSessionDelegate = deps.loadSession;
     this.replaceMessagesDelegate = deps.replaceMessages;
     this.persistSessionDelegate = deps.persistSession;
+    this.computeDeletedRangeDelegate = deps.computeDeletedRange;
   }
 
   /**
@@ -170,10 +177,33 @@ export class ResumeCoordinator {
 
     // P1-6（2026-12-22）：把回滚结果真正应用到会话并落盘（此前只算 diff 后丢弃，
     // HTTP 返回成功但消息/metadata/state 全部未变）。
+    // C3：事件派生读路径为主源，回滚必须在 metadata 写入删除墓碑隐藏检查点之后的派生消息，
+    // 否则刷新后事件会重新派生出已回滚消息。
+    const nextMetadata = { ...rollback.metadata } as Record<string, unknown>;
+    const deletedRange =
+      (await this.computeDeletedRangeDelegate?.(
+        session.id,
+        rollback.messages
+      )) ?? null;
+    if (deletedRange) {
+      const { addDeletedRange } =
+        await import('@modules/session/storage/deletedRanges');
+      nextMetadata.deletedMessageRanges = addDeletedRange(
+        nextMetadata.deletedMessageRanges as
+          | Array<{ startSeq: number; endSeq: number | null }>
+          | undefined,
+        deletedRange
+      );
+    }
+    const checkpointTitle =
+      typeof nextMetadata.title === 'string' && nextMetadata.title.length > 0
+        ? nextMetadata.title
+        : session.title;
     const updated: ChatSession = {
       ...session,
+      title: checkpointTitle,
       messages: rollback.messages,
-      metadata: rollback.metadata,
+      metadata: nextMetadata as ChatSession['metadata'],
       state: rollback.state,
       updatedAt: new Date(),
     };

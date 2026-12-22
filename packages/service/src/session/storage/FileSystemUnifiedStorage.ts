@@ -980,7 +980,8 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
    */
   private enqueueWrite(
     sessionId: string,
-    op: () => Promise<void>
+    op: () => Promise<void>,
+    skipDeletedGuard = false
   ): Promise<void> {
     // H5 修复（K-6 幽灵消息）：闭包执行前重新检查 deletedSessionIds。
     // deleteSession 软删除（清空内存 Map + rename 目录）后，若 addMessage/updateMessage
@@ -988,7 +989,7 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
     // 造成「内存有、磁盘无」的幽灵消息。与 persistMessageAppend/persistMessagesRewrite
     // 的 BUG-I 拦截对齐，保证「内存不写入 + 磁盘不写入」同时成立。
     const run = (): Promise<void> => {
-      if (this.deletedSessionIds.has(sessionId)) {
+      if (!skipDeletedGuard && this.deletedSessionIds.has(sessionId)) {
         logger.warn('enqueueWrite:已删除会话的队列写操作被拦截', { sessionId });
         return Promise.resolve();
       }
@@ -1182,26 +1183,28 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
   }
 
   async createSession(session: UnifiedSession): Promise<string> {
-    // TB-14（2026-09-24）：**先落盘、后入内存** —— 建立"内存 Map ⊆ 磁盘目录"不变式，
-    // 使 getSession/listSessions 新增的磁盘回查不会与创建过程竞争（§1.6 写前持久化）。
-    await this.persistSession(session);
-    // KB-SESSION-INIT（2026-08-29）：创建即建空 messages.jsonl——原懒创建（首条消息
-    // append 才建文件）使"新建未发消息"的合法空会话无消息文件，被 K-6 误判为僵尸会话
-    // 软删除（重启后用户新建的空会话消失）。与 Write-Ahead 一致：元数据与消息文件同时
-    // 落盘；真正的僵尸（文件确实丢失）仍由 K-6 防护保留。
-    const root = this.rootFor(session.id); // A：与 persistSession 同分区
-    const msgPath = messagesFilePath(root, session.id);
-    if (!existsSync(msgPath)) {
-      await fs.mkdir(sessionDir(root, session.id), {
-        recursive: true,
-      });
-      await fs.writeFile(msgPath, '', 'utf-8');
-    }
-    this.sessions.set(session.id, { ...session });
-    this.messages.set(session.id, []);
-    // P1-4（2026-12-22）：同 id 重建（渠道确定性 id / 恢复重建）必须清除删除墓碑，
-    // 否则该会话在本进程内永久无法写入（updateSession/addMessage/enqueueWrite 被拦）。
-    this.deletedSessionIds.delete(session.id);
+    await this.enqueueWrite(session.id, async () => {
+      // TB-14（2026-09-24）：**先落盘、后入内存** —— 建立"内存 Map ⊆ 磁盘目录"不变式，
+      // 使 getSession/listSessions 新增的磁盘回查不会与创建过程竞争（§1.6 写前持久化）。
+      await this.persistSession(session);
+      // KB-SESSION-INIT（2026-08-29）：创建即建空 messages.jsonl——原懒创建（首条消息
+      // append 才建文件）使"新建未发消息"的合法空会话无消息文件，被 K-6 误判为僵尸会话
+      // 软删除（重启后用户新建的空会话消失）。与 Write-Ahead 一致：元数据与消息文件同时
+      // 落盘；真正的僵尸（文件确实丢失）仍由 K-6 防护保留。
+      const root = this.rootFor(session.id); // A：与 persistSession 同分区
+      const msgPath = messagesFilePath(root, session.id);
+      if (!existsSync(msgPath)) {
+        await fs.mkdir(sessionDir(root, session.id), {
+          recursive: true,
+        });
+        await fs.writeFile(msgPath, '', 'utf-8');
+      }
+      this.sessions.set(session.id, { ...session });
+      this.messages.set(session.id, []);
+      // P1-4（2026-12-22）：同 id 重建（渠道确定性 id / 恢复重建）必须清除删除墓碑，
+      // 否则该会话在本进程内永久无法写入（updateSession/addMessage/enqueueWrite 被拦）。
+      this.deletedSessionIds.delete(session.id);
+    }, true);
     return session.id;
   }
 
@@ -1375,37 +1378,43 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
    * 会话不在内存 Map 时返回 false，由调用方回退原路径。
    */
   async touchSession(sessionId: string): Promise<boolean> {
-    if (this.deletedSessionIds.has(sessionId)) return false;
-    const session = this.sessions.get(sessionId);
-    if (!session) return false;
-    // TB-14（2026-09-24）：外部进程已删除 ⇒ 摘除内存条目并按"未命中"返回（调用方回退原路径）
-    if (this.isExternallyDeleted(sessionId)) {
-      logger.warn('touchSession:会话已被外部进程删除,摘除内存条目', {
-        sessionId,
-      });
-      this.forgetSession(sessionId);
-      return false;
-    }
-    const now = Date.now();
-    session.lastActivityAt = now;
-    session.updatedAt = now;
-    this.sessions.set(sessionId, session);
-    await this.persistSession(session);
-    return true;
+    let touched = false;
+    await this.enqueueWrite(sessionId, async () => {
+      if (this.deletedSessionIds.has(sessionId)) return;
+      const session = this.sessions.get(sessionId);
+      if (!session) return;
+      // TB-14（2026-09-24）：外部进程已删除 ⇒ 摘除内存条目并按"未命中"返回（调用方回退原路径）
+      if (this.isExternallyDeleted(sessionId)) {
+        logger.warn('touchSession:会话已被外部进程删除,摘除内存条目', {
+          sessionId,
+        });
+        this.forgetSession(sessionId);
+        return;
+      }
+      const now = Date.now();
+      session.lastActivityAt = now;
+      session.updatedAt = now;
+      this.sessions.set(sessionId, session);
+      await this.persistSession(session);
+      touched = true;
+    });
+    return touched;
   }
 
   async updateSession(session: UnifiedSession): Promise<void> {
     // KB-SESSION-UPDATE-INTERCEPT（2026-08-29 专项审查）：与 persistMessageAppend 的
     // BUG-I 拦截对齐——已软删除会话的元数据更新若落盘，persistSession 的 mkdir
     // recursive 会在 .trash 外重建目录导致"幽灵复活"
-    if (this.deletedSessionIds.has(session.id)) {
-      logger.warn('deleteSession:已删除会话的元数据更新被拦截', {
-        sessionId: session.id,
-      });
-      return;
-    }
-    this.sessions.set(session.id, { ...session });
-    await this.persistSession(session);
+    await this.enqueueWrite(session.id, async () => {
+      if (this.deletedSessionIds.has(session.id)) {
+        logger.warn('deleteSession:已删除会话的元数据更新被拦截', {
+          sessionId: session.id,
+        });
+        return;
+      }
+      this.sessions.set(session.id, { ...session });
+      await this.persistSession(session);
+    });
   }
 
   async deleteSession(sessionId: string): Promise<void> {
@@ -1418,10 +1427,12 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
     // 拦写标记在 rename 之前置位（P2-3）：删除期间及成功后，滞后落盘不得重建目录。
     await this.enqueueWrite(sessionId, async () => {
       this.deletedSessionIds.add(sessionId);
+      const moved: Array<{ root: string; trashDir: string }> = [];
       try {
         // A（2026-09-26）：从**实体所在分区**移入该分区自己的 `.trash`（读/写/删同分区）
         const root = this.rootFor(sessionId);
-        await this.moveSessionDirToTrash(root, sessionId);
+        const movedRoot = await this.moveSessionDirToTrash(root, sessionId);
+        if (movedRoot) moved.push({ root, trashDir: movedRoot });
 
         // A2（2026-11-25，真机 `session_mwpj4amge75a67ec4f`）：同一 id 在其它分区还留有副本
         // （分区漂移时代写出的"只有 session.json"半份目录）⇒ 一并软删。否则用户删除后，
@@ -1439,10 +1450,30 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
             'deleteSession:清理同一会话在其它分区的残留副本（分区漂移产物）',
             { sessionId, partition }
           );
-          await this.moveSessionDirToTrash(partition, sessionId);
+          const movedPartition = await this.moveSessionDirToTrash(
+            partition,
+            sessionId
+          );
+          if (movedPartition) {
+            moved.push({ root: partition, trashDir: movedPartition });
+          }
         }
       } catch (err) {
-        // 失败回滚：会话仍在磁盘，内存态与后续写入必须保持可用（可重试删除）
+        // I3：多分区部分已移走时必须还原，否则内存态仍声称会话在原分区但磁盘实体已进 .trash
+        for (const item of moved.reverse()) {
+          try {
+            await fs.rename(
+              item.trashDir,
+              sessionDir(item.root, sessionId)
+            );
+          } catch (restoreErr) {
+            void handleError(restoreErr, {
+              module: 'session:storage',
+              action: 'deleteSession:restoreAfterPartialMove',
+            });
+          }
+        }
+        // 失败回滚：内存态与后续写入保持可用（可重试删除）
         this.deletedSessionIds.delete(sessionId);
         throw err;
       }
@@ -1462,17 +1493,18 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
   private async moveSessionDirToTrash(
     root: string,
     sessionId: string
-  ): Promise<void> {
+  ): Promise<string | null> {
     const dir = sessionDir(root, sessionId);
     try {
       const trashDir = path.join(root, '.trash', `${sessionId}_${Date.now()}`);
       await fs.mkdir(path.dirname(trashDir), { recursive: true });
       await renameToTrashWithRetry(dir, trashDir);
+      return trashDir;
     } catch (err) {
       const code = (err as NodeJS.ErrnoException).code;
       if (code === 'ENOENT') {
         // 目标不存在（会话目录可能已物理删除/损坏隔离）⇒ 幂等忽略
-        return;
+        return null;
       }
       // P1-3：磁盘软删失败不得吞错（否则上层返回成功、重启后会话复活）
       void handleError(err, {

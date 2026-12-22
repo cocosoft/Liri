@@ -737,6 +737,10 @@ export class SessionLifecycleManager {
         const pendingAbort = this.sessionAbortControllers.get(currentId);
         if (pendingAbort && !pendingAbort.signal.aborted) {
           pendingAbort.abort(createSystemAbortReason());
+        }
+        // I2：客户端 abort 会立即把 controller 从 Map 删除，不能用 controller 是否存在
+        // 作为判断；只要执行作用域仍活跃就必须等待（有界）流收尾写完 turn/end。
+        if (getActiveExecutionScope(currentId)) {
           const deadline = Date.now() + 2000;
           while (getActiveExecutionScope(currentId) && Date.now() < deadline) {
             await new Promise((r) => setTimeout(r, 10));
@@ -850,12 +854,14 @@ export class SessionLifecycleManager {
     } catch (err) {
       const code = (err as NodeJS.ErrnoException | undefined)?.code;
       const pendingAbort = this.sessionAbortControllers.get(sessionId);
+      const hasActiveScope = Boolean(getActiveExecutionScope(sessionId));
       if (
         (code === 'EPERM' || code === 'EBUSY') &&
-        pendingAbort &&
-        !pendingAbort.signal.aborted
+        (pendingAbort || hasActiveScope)
       ) {
-        pendingAbort.abort(createSystemAbortReason());
+        if (pendingAbort && !pendingAbort.signal.aborted) {
+          pendingAbort.abort(createSystemAbortReason());
+        }
         const deadline = Date.now() + 500;
         while (getActiveExecutionScope(sessionId) && Date.now() < deadline) {
           await new Promise((r) => setTimeout(r, 10));

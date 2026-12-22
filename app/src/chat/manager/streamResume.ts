@@ -437,6 +437,8 @@ export class ChatStreamResume {
     // 2026-11-12：续跑轮 turn 包裹状态（0 = 未开启）。开启后必须在 finally 收尾，
     // 否则崩溃恢复会把它当成"未闭合 turn"并合成 canceled ⇒ 前端把正常续跑标成「已中断」。
     let resumeTurnNo = 0;
+    // P1-9 / C1：收尾关键事件写失败时延迟到所有清理（mutex/作用域/controller）完成后再抛
+    let finallyError: unknown = null;
     /**
      * 2026-12-06：本轮是否已把会话状态机复位到 `running`（复位过才在 finally 收口）。
      * 与 `resumeTurnNo` 分开：状态机在 turn/start 之前复位，即使后续没有 turn 也要回 idle。
@@ -1294,7 +1296,7 @@ export class ChatStreamResume {
                 reason: err.reason,
               }
             );
-            throw err;
+            finallyError = err;
           }
           // @ignore-catch — 非关键收尾事件失败不阻断（CS03）
         }
@@ -1328,6 +1330,7 @@ export class ChatStreamResume {
       clearSessionResuming(sessionId);
       deactivateExecutionScope(resumeScope);
       mutex.release();
+      if (finallyError) throw finallyError;
     }
   }
 }

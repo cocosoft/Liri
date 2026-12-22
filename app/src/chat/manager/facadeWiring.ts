@@ -776,13 +776,42 @@ export function wireChatFacades(host: FacadeWiringHost): void {
     persistSession: async (session) => {
       const stored = await host.sessionGateway.getSession(session.id);
       if (!stored) return;
-      stored.title = session.title ?? stored.title;
-      stored.metadata = {
-        ...stored.metadata,
+      const nextMeta = {
         ...(session.metadata as Record<string, unknown>),
       };
+      // I8：回滚 metadata 应忠实还原检查点；仅保留检查点缺省时的归属字段防止丢失
+      if (
+        nextMeta.owner === undefined &&
+        (stored.metadata as Record<string, unknown> | undefined)?.owner !==
+          undefined
+      ) {
+        nextMeta.owner = (stored.metadata as Record<string, unknown>).owner;
+      }
+      stored.title =
+        typeof nextMeta.title === 'string' && nextMeta.title.length > 0
+          ? nextMeta.title
+          : (session.title ?? stored.title);
+      stored.metadata = nextMeta as typeof stored.metadata;
       stored.status = session.state as never;
       await host.sessionGateway.updateSession(stored);
+    },
+    computeDeletedRange: async (sid, checkpointMessages) => {
+      const [eventLogModule, deriverModule, tombstoneModule] =
+        await Promise.all([
+          import('@modules/session/storage/EventLogReadAll'),
+          import('@modules/session/storage/EventMessageDeriver'),
+          import('../services/rollbackTombstone'),
+        ]);
+      const eventLog = host._eventLogStore.getOrCreateEventLog(sid);
+      const events = await eventLogModule.readAllEventLog(eventLog);
+      const derived = deriverModule.deriveMessagesFromEvents(
+        events,
+        []
+      ) as unknown as Array<{ id?: unknown; lastEventSeq?: unknown }>;
+      return tombstoneModule.computeRollbackDeletedRange(
+        derived,
+        checkpointMessages
+      );
     },
   });
 

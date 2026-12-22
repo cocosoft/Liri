@@ -34,7 +34,7 @@ import {
   usePreviewPaging,
 } from "../../../../hooks/usePreviewPaging";
 import PreviewLoadMoreBar from "../../../ChatArea/PreviewLoadMoreBar";
-import CodeBlock from "../../../ChatArea/CodeBlock";
+import CodePreview from "../../../ChatArea/CodePreview";
 import {
   applySearchHighlights,
   findMatchOffsets,
@@ -544,18 +544,29 @@ export function GenericFileRenderer({
             ref={markdownScrollRef}
             data-testid="preview-scroll"
             onScroll={handleMarkdownScroll}
-            className="max-w-none min-w-0 flex-1 overflow-auto p-4"
+            className={`max-w-none min-w-0 flex-1 ${
+              mdSourceView ? "min-h-0" : "overflow-auto p-4"
+            }`}
           >
             {mdSourceView && preview ? (
-              <CodeBlock
-                language={preview.language || "markdown"}
-                code={paging.content}
-                showLineNumbers
-                wrapToggle
-                alwaysShowActions
-                searchable
-                searchPartial={paging.nextOffset !== null}
-              />
+              <div className="h-full min-h-0">
+                <CodePreview
+                  key={preview.path}
+                  code={paging.content}
+                  filePath={preview.path}
+                  language={preview.language || "markdown"}
+                  partial={paging.nextOffset !== null}
+                  onReachBottom={() => {
+                    if (
+                      paging.nextOffset !== null &&
+                      !paging.loadingMore &&
+                      !paging.failed
+                    ) {
+                      void paging.loadMore();
+                    }
+                  }}
+                />
+              </div>
             ) : preview ? (
               <>
                 <MarkdownFrontmatterView

@@ -23,7 +23,7 @@ import {
   type HtmlInteractiveAsset,
   type HtmlRelativeAssetKind,
 } from "./htmlInteractiveDocument";
-import CodeBlock from "./CodeBlock";
+import CodePreview from "./CodePreview";
 
 /** 交互预览单个相对资源大小上限（对齐 dsh：4 MiB，超过则跳过，保留原始引用） */
 const MAX_RELATIVE_ASSET_BYTES = 4 * 1024 * 1024;
@@ -301,14 +301,15 @@ export default function HtmlPreview({ file }: HtmlPreviewProps) {
       <div className="min-h-0 flex-1 bg-white dark:bg-gray-900">
         {sourceView ? (
           sourceText !== null ? (
-            <div className="h-full overflow-auto p-2" data-testid="html-preview-source">
-              <CodeBlock
-                language="html"
+            <div
+              className="h-full min-h-0"
+              data-testid="html-preview-source"
+            >
+              <CodePreview
+                key={file.path}
                 code={sourceText}
-                showLineNumbers
-                wrapToggle
-                alwaysShowActions
-                searchable
+                filePath={file.path}
+                language="html"
               />
             </div>
           ) : error ? (

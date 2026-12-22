@@ -59,8 +59,8 @@ describe("GenericFileRenderer Markdown 视图切换", () => {
     fireEvent.click(screen.getByTestId("md-view-source"));
 
     expect(screen.queryByTestId("md-rendered")).toBeNull();
-    expect(container.querySelector("pre")?.textContent).toContain("# Hello");
-    expect(container.querySelector("pre")?.textContent).toContain("**bold**");
+    expect(container.textContent).toContain("# Hello");
+    expect(container.textContent).toContain("**bold**");
     expect(screen.getByTestId("md-view-source")).toHaveAttribute(
       "aria-pressed",
       "true",

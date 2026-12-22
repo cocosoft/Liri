@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState, type UIEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { FilePreview } from "../../types";
 import MarkdownRenderer from "./MarkdownRenderer";
-import CodeBlock from "./CodeBlock";
 import CodePreview from "./CodePreview";
 import FileTypeIcon from "./FileTypeIcon";
 import OfficePreview from "./OfficePreview";
@@ -253,19 +252,15 @@ function FilePreviewContent({
         </div>
         {delimitedAsText ? (
           <>
-            <div
-              data-testid="preview-scroll"
-              onScroll={handleContentScroll}
-              className="flex-1 overflow-auto"
-            >
-              <CodeBlock
-                language={file.language || "text"}
+            <div className="min-h-0 flex-1">
+              <CodePreview
+                key={file.path}
                 code={content}
-                showLineNumbers
-                wrapToggle
-                alwaysShowActions
-                searchable
-                searchPartial={searchPartial}
+                filePath={file.path}
+                language={file.language || "text"}
+                partial={searchPartial}
+                scrollTestId="preview-scroll"
+                onReachBottom={loadMoreIfNeeded}
               />
             </div>
             {loadMoreBar}
@@ -312,19 +307,15 @@ function FilePreviewContent({
           </button>
         </div>
         {markdownAsSource ? (
-          <div
-            data-testid="preview-scroll"
-            onScroll={handleContentScroll}
-            className="flex-1 overflow-auto"
-          >
-            <CodeBlock
-              language={file.language || "markdown"}
+          <div className="min-h-0 flex-1">
+            <CodePreview
+              key={file.path}
               code={content}
-              showLineNumbers
-              wrapToggle
-              alwaysShowActions
-              searchable
-              searchPartial={searchPartial}
+              filePath={file.path}
+              language={file.language || "markdown"}
+              partial={searchPartial}
+              scrollTestId="preview-scroll"
+              onReachBottom={loadMoreIfNeeded}
             />
           </div>
         ) : (

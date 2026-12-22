@@ -17,6 +17,10 @@ import type { FileInfo } from "../../../../stores/officeStore";
 import type { FilePreview } from "../../../../types";
 import { parseMarkdownFrontmatter } from "../markdownFrontmatter";
 import { parseMarkdownHeadings } from "../markdownOutline";
+import {
+  applySearchHighlights,
+  findMatchOffsets,
+} from "../../../ChatArea/pdfSearch";
 
 interface GenericFileRendererProps {
   file: FileInfo;
@@ -80,6 +84,10 @@ export function GenericFileRenderer({
   const [activeHeadingIndex, setActiveHeadingIndex] = useState<number | null>(
     null,
   );
+  const [mdSearchOpen, setMdSearchOpen] = useState(false);
+  const [mdSearchQuery, setMdSearchQuery] = useState("");
+  const [mdActiveMatch, setMdActiveMatch] = useState(-1);
+  const [mdMatchCount, setMdMatchCount] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -87,6 +95,10 @@ export function GenericFileRenderer({
     setError(null);
     setMdStatus("loading");
     setActiveHeadingIndex(null);
+    setMdSearchOpen(false);
+    setMdSearchQuery("");
+    setMdActiveMatch(-1);
+    setMdMatchCount(0);
 
     if (!file.path) {
       setError(t("office.previewPathMissing", "缺少文件路径，无法预览"));
@@ -124,24 +136,209 @@ export function GenericFileRenderer({
     node.scrollIntoView({ block: "start", behavior: "smooth" });
   };
 
+  const mdSearchReady = mdStatus === "rendered" || mdStatus === "degraded";
+
+  /** Markdown 搜索：渲染完成后统计全文命中并重置当前命中项 */
+  useEffect(() => {
+    if (!isMarkdown || !mdSearchOpen) return;
+    const body = markdownBodyRef.current;
+    const query = mdSearchQuery.trim();
+    if (!query) {
+      setMdMatchCount(0);
+      setMdActiveMatch(-1);
+      return;
+    }
+    if (!body || !mdSearchReady) return;
+    const count = findMatchOffsets(body.textContent ?? "", query).length;
+    setMdMatchCount(count);
+    setMdActiveMatch(count > 0 ? 0 : -1);
+  }, [
+    isMarkdown,
+    mdSearchOpen,
+    mdSearchQuery,
+    mdSearchReady,
+    preview?.path,
+    parsedMarkdown.body,
+  ]);
+
+  /** Markdown 搜索：应用高亮并将当前命中滚动到视口居中 */
+  useEffect(() => {
+    if (!isMarkdown) return;
+    const body = markdownBodyRef.current;
+    if (!body) return;
+    applySearchHighlights(body, mdSearchQuery, mdActiveMatch);
+    if (mdSearchQuery.trim() && mdActiveMatch >= 0) {
+      body
+        .querySelector<HTMLElement>("mark.pdf-search-mark-active")
+        ?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+    }
+  }, [
+    isMarkdown,
+    mdSearchQuery,
+    mdActiveMatch,
+    mdSearchReady,
+    preview?.path,
+    parsedMarkdown.body,
+  ]);
+
+  const stepMarkdownMatch = (delta: number) => {
+    if (mdMatchCount === 0) return;
+    setMdActiveMatch((prev) => {
+      const base = prev < 0 ? (delta > 0 ? -1 : 0) : prev;
+      return (((base + delta) % mdMatchCount) + mdMatchCount) % mdMatchCount;
+    });
+  };
+
+  const closeMarkdownSearch = () => {
+    setMdSearchOpen(false);
+    setMdSearchQuery("");
+    setMdActiveMatch(-1);
+    setMdMatchCount(0);
+  };
+
+  const mdSearchNavClass =
+    "flex h-5 w-5 items-center justify-center rounded border border-gray-300 text-gray-600 hover:bg-gray-100 disabled:opacity-40";
+
   // markdown：展示可见渲染状态栏（含 mermaid 等异步渲染进度）与标题大纲
   if (isMarkdown) {
     const meta = MD_STATUS_META[mdStatus];
     return (
       <div className="flex h-full flex-col">
-        <div className="flex shrink-0 items-center gap-2 border-b border-gray-200 bg-gray-50 px-3 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-900">
-          <span
-            className={`h-2 w-2 rounded-full ${meta.dot}`}
-            aria-hidden="true"
-          />
-          <span
-            className={meta.text}
-            role="status"
-            aria-live="polite"
-            data-markdown-status={mdStatus}
-          >
-            {t(meta.key)}
-          </span>
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-gray-200 bg-gray-50 px-3 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-900">
+          <div className="flex items-center gap-2">
+            <span
+              className={`h-2 w-2 rounded-full ${meta.dot}`}
+              aria-hidden="true"
+            />
+            <span
+              className={meta.text}
+              role="status"
+              aria-live="polite"
+              data-markdown-status={mdStatus}
+            >
+              {t(meta.key)}
+            </span>
+          </div>
+          <div className="flex items-center gap-1">
+            {mdSearchOpen ? (
+              <>
+                <input
+                  autoFocus
+                  type="search"
+                  value={mdSearchQuery}
+                  onChange={(event) => setMdSearchQuery(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      stepMarkdownMatch(event.shiftKey ? -1 : 1);
+                    } else if (event.key === "Escape") {
+                      closeMarkdownSearch();
+                    }
+                  }}
+                  placeholder={t(
+                    "office.markdownSearchPlaceholder",
+                    "在文档中搜索",
+                  )}
+                  aria-label={t(
+                    "office.markdownSearchPlaceholder",
+                    "在文档中搜索",
+                  )}
+                  data-testid="md-search-input"
+                  className="h-6 w-36 rounded border border-gray-300 px-2 text-xs text-gray-700 outline-none focus:border-blue-500 dark:border-neutral-600 dark:bg-neutral-800 dark:text-gray-200"
+                />
+                <span
+                  data-testid="md-search-count"
+                  className="min-w-[44px] text-center text-[11px] text-gray-500 dark:text-gray-400"
+                >
+                  {mdSearchQuery.trim()
+                    ? mdMatchCount > 0
+                      ? t(
+                          "office.markdownSearchPosition",
+                          "{{current}} / {{total}}",
+                          { current: mdActiveMatch + 1, total: mdMatchCount },
+                        )
+                      : t("office.markdownSearchNoResult", "无结果")
+                    : ""}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => stepMarkdownMatch(-1)}
+                  disabled={mdMatchCount === 0}
+                  aria-label={t("office.markdownSearchPrev", "上一个匹配")}
+                  className={mdSearchNavClass}
+                >
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    className="h-3 w-3"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                  >
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 15l7-7 7 7" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => stepMarkdownMatch(1)}
+                  disabled={mdMatchCount === 0}
+                  aria-label={t("office.markdownSearchNext", "下一个匹配")}
+                  className={mdSearchNavClass}
+                >
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    className="h-3 w-3"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                  >
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  onClick={closeMarkdownSearch}
+                  aria-label={t("common.close", "关闭")}
+                  className={mdSearchNavClass}
+                >
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    className="h-3 w-3"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                  >
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 6l12 12M18 6L6 18" />
+                  </svg>
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                data-testid="md-search-toggle"
+                onClick={() => setMdSearchOpen(true)}
+                title={t("office.markdownSearch", "搜索")}
+                aria-label={t("office.markdownSearch", "搜索")}
+                className="flex h-6 w-6 items-center justify-center rounded border border-gray-300 text-gray-500 hover:bg-gray-100 dark:border-neutral-600 dark:text-gray-300 dark:hover:bg-neutral-800"
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  className="h-3.5 w-3.5"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M21 21l-4.35-4.35M11 18a7 7 0 100-14 7 7 0 000 14z"
+                  />
+                </svg>
+              </button>
+            )}
+          </div>
         </div>
         <div className="flex min-h-0 flex-1">
           {markdownHeadings.length >= 2 && (

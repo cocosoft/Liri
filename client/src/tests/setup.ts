@@ -116,6 +116,29 @@ if (typeof canvasGlobals.Path2D === "undefined") {
   };
 }
 
+// Polyfill Range client rects for CodeMirror (jsdom Range lacks getClientRects)
+const rangeProto = globalThis.Range?.prototype as
+  | (Range & { getClientRects?: () => DOMRectList })
+  | undefined;
+if (rangeProto && typeof rangeProto.getClientRects !== "function") {
+  rangeProto.getClientRects = () =>
+    ({ length: 0, item: () => null, [Symbol.iterator]: [] }) as unknown as DOMRectList;
+}
+if (rangeProto && typeof rangeProto.getBoundingClientRect !== "function") {
+  rangeProto.getBoundingClientRect = () =>
+    ({
+      x: 0,
+      y: 0,
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      width: 0,
+      height: 0,
+      toJSON: () => ({}),
+    }) as DOMRect;
+}
+
 // Polyfill ImageData for test environments
 // Needed by canvas editor tool tests that construct new ImageData(width, height).
 if (typeof canvasGlobals.ImageData === "undefined") {

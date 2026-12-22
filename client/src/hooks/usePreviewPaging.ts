@@ -10,7 +10,7 @@ import { httpLegacy as http } from "../services/httpClient";
 import { handleClientError } from "../utils/handleError";
 
 /** 距底部多少像素内触发自动加载下一页 */
-const SCROLL_BOTTOM_THRESHOLD_PX = 48;
+export const SCROLL_BOTTOM_THRESHOLD_PX = 48;
 
 /** 滚动容器是否已接近底部（大文本预览自动加载下一页） */
 export function isPreviewScrolledToBottom(el: HTMLElement): boolean {

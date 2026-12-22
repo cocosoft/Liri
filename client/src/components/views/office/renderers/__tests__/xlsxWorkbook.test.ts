@@ -11,6 +11,7 @@ import {
   detectXlsxUnsupportedFeatures,
   findXlsxMatches,
   parseXlsxWorkbook,
+  stepVisibleIndex,
   XLSX_MAX_COLS,
   XLSX_MAX_ROWS,
 } from "../xlsxWorkbook";
@@ -114,6 +115,49 @@ describe("xlsxWorkbook 表格模型", () => {
     expect(findXlsxMatches(model, "金额")).toEqual([{ r: 0, c: 1 }]);
     expect(findXlsxMatches(model, "  ")).toEqual([]);
     expect(findXlsxMatches(model, "不存在")).toEqual([]);
+  });
+
+  it("parseXlsxWorkbook 读取真实文件的列宽/行高与隐藏行列（cellStyles）", () => {
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet([
+      ["A", 1],
+      ["B", 2],
+    ]);
+    ws["!cols"] = [{ wch: 20, hidden: true }, { wch: 10 }];
+    ws["!rows"] = [{ hpt: 30, hidden: true }, {}];
+    XLSX.utils.book_append_sheet(wb, ws, "Sheet1");
+    const buf = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+    const [model] = parseXlsxWorkbook(buf);
+    expect(model?.hiddenCols).toEqual([true, false]);
+    expect(model?.hiddenRows).toEqual([true, false]);
+    expect(model?.colWidths[0]).toBe(125);
+    expect(model?.rowHeights[0]).toBeGreaterThan(0);
+  });
+
+  it("保留隐藏行列标记；搜索与方向键跳过隐藏行列", () => {
+    const ws = XLSX.utils.aoa_to_sheet([
+      ["A1", "B1", "C1"],
+      ["A2", "B2", "C2"],
+      ["A3", "B3", "C3"],
+    ]);
+    ws["!cols"] = [{}, { hidden: true }, {}];
+    ws["!rows"] = [{}, { hidden: true }, {}];
+    const model = buildSheetModel("Sheet1", ws);
+    expect(model.hiddenCols).toEqual([false, true, false]);
+    expect(model.hiddenRows).toEqual([false, true, false]);
+
+    expect(findXlsxMatches(model, "A")).toEqual([
+      { r: 0, c: 0 },
+      { r: 2, c: 0 },
+    ]);
+    expect(findXlsxMatches(model, "B1")).toEqual([]);
+    expect(findXlsxMatches(model, "A2")).toEqual([]);
+
+    expect(stepVisibleIndex(0, 1, 4, [false, true, true, false])).toBe(3);
+    expect(stepVisibleIndex(3, -1, 4, [false, true, true, false])).toBe(0);
+    expect(stepVisibleIndex(0, -1, 4, [false, true, true, false])).toBe(0);
+    expect(stepVisibleIndex(1, 1, 3, [false, false, true])).toBe(1);
+    expect(stepVisibleIndex(0, 1, 3, undefined)).toBe(1);
   });
 });
 

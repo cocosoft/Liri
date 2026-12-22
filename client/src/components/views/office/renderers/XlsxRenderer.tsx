@@ -18,6 +18,7 @@ import {
   detectXlsxUnsupportedFeatures,
   findXlsxMatches,
   parseXlsxWorkbook,
+  stepVisibleIndex,
   type XlsxSheetModel,
   type XlsxUnsupportedFeatures,
 } from "./xlsxWorkbook";
@@ -330,8 +331,14 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
       const base =
         extend && selection ? selection.focus : selected ?? { r: 0, c: 0 };
       const next = {
-        r: Math.min(sheet.rowCount - 1, Math.max(0, base.r + dr)),
-        c: Math.min(sheet.colCount - 1, Math.max(0, base.c + dc)),
+        r:
+          dr !== 0
+            ? stepVisibleIndex(base.r, dr, sheet.rowCount, sheet.hiddenRows)
+            : base.r,
+        c:
+          dc !== 0
+            ? stepVisibleIndex(base.c, dc, sheet.colCount, sheet.hiddenCols)
+            : base.c,
       };
       if (extend && selection) {
         setSelection({ anchor: selection.anchor, focus: next });
@@ -433,9 +440,26 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
   const formulaText =
     selectedCell?.formula ?? selectedCell?.text ?? "";
   const rowHeaderWidth = 44;
+  const hiddenCols = sheet.hiddenCols ?? [];
+  const hiddenRows = sheet.hiddenRows ?? [];
+  const isColHidden = (c: number) => hiddenCols[c] === true;
+  const isRowHidden = (r: number) => hiddenRows[r] === true;
+  /** 合并单元格跨过的隐藏行不渲染 ⇒ rowSpan 按可见行数折算 */
+  const visibleRowSpan = (span: number | undefined, r: number) => {
+    if (!span || span <= 1) return span;
+    let count = 0;
+    const end = Math.min(r + span, sheet.rowCount);
+    for (let rr = r; rr < end; rr += 1) {
+      if (!isRowHidden(rr)) count += 1;
+    }
+    return Math.max(1, count);
+  };
   const totalWidth =
     rowHeaderWidth +
-    (sheet.colWidths.reduce((sum, width) => sum + width, 0) || 0);
+    sheet.colWidths.reduce(
+      (sum, width, c) => sum + (isColHidden(c) ? 0 : width),
+      0,
+    );
 
   return (
     <div className="h-full flex flex-col bg-gray-100 dark:bg-neutral-900">
@@ -635,7 +659,7 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
             <colgroup>
               <col style={{ width: rowHeaderWidth }} />
               {sheet.colWidths.map((width, c) => (
-                <col key={c} style={{ width }} />
+                <col key={c} style={{ width: isColHidden(c) ? 0 : width }} />
               ))}
             </colgroup>
             <thead>
@@ -648,27 +672,40 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
                 >
                   #
                 </th>
-                {Array.from({ length: sheet.colCount }, (_, c) => (
-                  <th
-                    key={c}
-                    data-col-header={c}
-                    title={t("office.xlsxSelectColumn", "选择整列")}
-                    onClick={() => selectColumn(c)}
-                    className={`sticky top-0 z-20 h-7 cursor-pointer border border-gray-200 text-center font-medium hover:bg-gray-200 ${
-                      rangeBounds &&
-                      c >= rangeBounds.c1 &&
-                      c <= rangeBounds.c2
-                        ? "bg-blue-50 text-blue-700"
-                        : "bg-gray-100 text-gray-500"
-                    }`}
-                  >
-                    {columnLabel(sheet.startCol + c)}
-                  </th>
-                ))}
+                {Array.from({ length: sheet.colCount }, (_, c) => {
+                  if (isColHidden(c)) {
+                    return (
+                      <th
+                        key={c}
+                        aria-hidden="true"
+                        className="w-0 max-w-0 border-0 p-0"
+                      />
+                    );
+                  }
+                  return (
+                    <th
+                      key={c}
+                      data-col-header={c}
+                      title={t("office.xlsxSelectColumn", "选择整列")}
+                      onClick={() => selectColumn(c)}
+                      className={`sticky top-0 z-20 h-7 cursor-pointer border border-gray-200 text-center font-medium hover:bg-gray-200 ${
+                        rangeBounds &&
+                        c >= rangeBounds.c1 &&
+                        c <= rangeBounds.c2
+                          ? "bg-blue-50 text-blue-700"
+                          : "bg-gray-100 text-gray-500"
+                      }`}
+                    >
+                      {columnLabel(sheet.startCol + c)}
+                    </th>
+                  );
+                })}
               </tr>
             </thead>
             <tbody>
-              {Array.from({ length: sheet.rowCount }, (_, r) => (
+              {Array.from({ length: sheet.rowCount }, (_, r) => {
+                if (isRowHidden(r)) return null;
+                return (
                 <tr
                   key={r}
                   style={
@@ -694,6 +731,15 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
                   {Array.from({ length: sheet.colCount }, (_, c) => {
                     const key = `${r}:${c}`;
                     if (coveredSet.has(key)) return null;
+                    if (isColHidden(c)) {
+                      return (
+                        <td
+                          key={key}
+                          aria-hidden="true"
+                          className="w-0 max-w-0 border-0 p-0"
+                        />
+                      );
+                    }
                     const cell = sheet.cells[key];
                     const isSelected =
                       selected?.r === r && selected?.c === c;
@@ -711,7 +757,7 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
                         data-xlsx-match={isMatch ? "true" : undefined}
                         data-range={inRange ? "true" : undefined}
                         colSpan={cell?.colSpan}
-                        rowSpan={cell?.rowSpan}
+                        rowSpan={visibleRowSpan(cell?.rowSpan, r)}
                         title={cell?.formula ?? cell?.text}
                         onMouseDown={(event) => {
                           event.preventDefault();
@@ -773,7 +819,8 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
                     );
                   })}
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

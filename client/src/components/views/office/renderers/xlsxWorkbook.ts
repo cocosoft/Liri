@@ -39,6 +39,10 @@ export interface XlsxSheetModel {
   colWidths: number[];
   /** 各展示行高度（px），无自定义行高时为空数组 */
   rowHeights: number[];
+  /** 各展示列是否隐藏，长度 = colCount */
+  hiddenCols: boolean[];
+  /** 各展示行是否隐藏，长度 = rowCount */
+  hiddenRows: boolean[];
   truncatedRows: boolean;
   truncatedCols: boolean;
 }
@@ -101,6 +105,8 @@ export function buildSheetModel(
       covered: [],
       colWidths: [],
       rowHeights: [],
+      hiddenCols: [],
+      hiddenRows: [],
       truncatedRows: false,
       truncatedCols: false,
     };
@@ -178,6 +184,12 @@ export function buildSheetModel(
   const rowHeights = rowHeightValues.some((h) => h !== null)
     ? rowHeightValues.map((h) => h ?? 28)
     : [];
+  const hiddenCols = Array.from({ length: colCount }, (_, c) =>
+    Boolean(colsMeta[startCol + c]?.hidden),
+  );
+  const hiddenRows = Array.from({ length: rowCount }, (_, r) =>
+    Boolean(rowsMeta[startRow + r]?.hidden),
+  );
 
   return {
     name,
@@ -189,6 +201,8 @@ export function buildSheetModel(
     covered,
     colWidths,
     rowHeights,
+    hiddenCols,
+    hiddenRows,
     truncatedRows: totalRows > rowCount,
     truncatedCols: totalCols > colCount,
   };
@@ -256,7 +270,8 @@ export function detectXlsxUnsupportedFeatures(
 
 /** 解析 xlsx 二进制为所有 sheet 的预览模型 */
 export function parseXlsxWorkbook(data: ArrayBuffer | Uint8Array): XlsxSheetModel[] {
-  const workbook = XLSX.read(data, { type: "array" });
+  // cellStyles 必须开启，否则 SheetJS 不解析 !cols / !rows（列宽、行高、隐藏行列全部丢失）
+  const workbook = XLSX.read(data, { type: "array", cellStyles: true });
   return workbook.SheetNames.map((name) => {
     const sheet = workbook.Sheets[name];
     if (!sheet) {
@@ -320,7 +335,9 @@ export function findXlsxMatches(
   if (!query) return [];
   const hits: XlsxSearchHit[] = [];
   for (let r = 0; r < sheet.rowCount; r++) {
+    if (sheet.hiddenRows?.[r]) continue;
     for (let c = 0; c < sheet.colCount; c++) {
+      if (sheet.hiddenCols?.[c]) continue;
       const cell = sheet.cells[`${r}:${c}`];
       if (!cell) continue;
       if (
@@ -332,4 +349,19 @@ export function findXlsxMatches(
     }
   }
   return hits;
+}
+
+/** 沿行列方向移动一格时跳过隐藏行/列；目标超出边界或无可视单元格时返回原位 */
+export function stepVisibleIndex(
+  current: number,
+  delta: number,
+  total: number,
+  hidden: readonly boolean[] | undefined,
+): number {
+  let next = current + delta;
+  while (next >= 0 && next < total) {
+    if (!hidden?.[next]) return next;
+    next += delta;
+  }
+  return current;
 }

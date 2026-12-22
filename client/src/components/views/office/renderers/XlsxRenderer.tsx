@@ -134,6 +134,7 @@ export function XlsxRenderer({ file, source }: XlsxRendererProps) {
   const draggingRef = useRef(false);
   const dragMovedRef = useRef(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const tabListRef = useRef<HTMLDivElement>(null);
   const openSearch = useCallback(() => setSearchOpen(true), []);
   usePreviewFindShortcut(true, searchInputRef, openSearch);
 
@@ -159,6 +160,13 @@ export function XlsxRenderer({ file, source }: XlsxRendererProps) {
     setActiveSheet(visibleSheetIndexes[0]!);
     setSelection(null);
   }, [sheets, visibleSheetIndexes, activeSheet]);
+
+  /** 切换工作表后把激活标签滚动到标签栏可见区域 */
+  useEffect(() => {
+    tabListRef.current
+      ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+      ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [effectiveSheetIndex, visibleSheetIndexes]);
 
   useEffect(() => {
     const stopDrag = () => {
@@ -1211,6 +1219,7 @@ export function XlsxRenderer({ file, source }: XlsxRendererProps) {
           </button>
         )}
         <div
+          ref={tabListRef}
           role="tablist"
           aria-label={t("office.xlsxSheetTabs", "工作表")}
           onWheel={(event) => {

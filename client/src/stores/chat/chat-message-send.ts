@@ -19,6 +19,11 @@ import { createLogger } from "@/utils/logger";
 import { toastWarning } from "@/stores/toastStore";
 import i18n from "@/i18n";
 import type { MessageSet, MessageGet } from "./chat-message.types";
+import {
+  createClientScope,
+  guardedCommit,
+  isScopeCurrent,
+} from "./sessionScope";
 
 const logger = createLogger("stores:chat:message");
 
@@ -58,10 +63,29 @@ export async function sendMessageImpl(
   // P2-6: 检查是否有可恢复的中止检查点
   const state = get();
   const currentSid = sessionId ?? state.messages[0]?.session_id ?? "";
+  const scope = currentSid ? createClientScope(currentSid) : null;
+  const releaseSendingIfIdle = () => {
+    if (!get().isStreaming) {
+      set({ isSending: false, isInputBlocked: false });
+    }
+  };
+  const commit = (fn: () => void): boolean => {
+    if (!scope) {
+      fn();
+      return true;
+    }
+    return guardedCommit(scope, get, fn);
+  };
   if (currentSid) {
     const hasRecovery = await get().checkAbortRecovery(currentSid);
     if (hasRecovery) {
       return; // 等待用户确认恢复或拒绝
+    }
+    if (scope && !isScopeCurrent(scope, get())) {
+      logger.warn("sendMessage: 恢复检查完成时会话作用域已变化，放弃旧请求", {
+        sessionId: currentSid,
+      });
+      return;
     }
   }
 
@@ -171,18 +195,37 @@ export async function sendMessageImpl(
         session_id: sessionId || "default",
         blocks,
       };
-      set({
-        messages: [...get().messages, questionMessage],
-        isSending: false,
-        isInputBlocked: false,
-      });
+      const committedQuestion = commit(() =>
+        set({
+          messages: [...get().messages, questionMessage],
+          isSending: false,
+          isInputBlocked: false,
+        }),
+      );
+      if (!committedQuestion) {
+        releaseSendingIfIdle();
+        logger.warn("sendMessage: 会话作用域已变化，丢弃旧会话问题消息", {
+          sessionId: userMessage.session_id,
+        });
+      }
       return;
     }
 
-    const newMessages = [...get().messages, response];
-
-    // 先重置 isSending/isInputBlocked，UI 立刻响应
-    set({ messages: newMessages, isSending: false, isInputBlocked: false });
+    // 先重置 isSending/isInputBlocked，UI 立刻响应；
+    // 请求在途切换会话/推进 epoch ⇒ 旧会话响应不写入新会话消息区
+    const committedResponse = commit(() =>
+      set({
+        messages: [...get().messages, response],
+        isSending: false,
+        isInputBlocked: false,
+      }),
+    );
+    if (!committedResponse) {
+      releaseSendingIfIdle();
+      logger.warn("sendMessage: 会话作用域已变化，丢弃旧会话响应写入", {
+        sessionId: userMessage.session_id,
+      });
+    }
 
     // 非流式路径也持久化 blocks，避免下次全量加载时重建丢失结构
     const assistantMsg = response as Message;
@@ -227,11 +270,19 @@ export async function sendMessageImpl(
       { module: "stores:chat:message", action: "sendMessage" },
       "warn",
     );
-    set({
-      error: String(error),
-      errorCode: resolveClientErrorCode(error),
-      isSending: false,
-      isInputBlocked: false,
-    });
+    const committedError = commit(() =>
+      set({
+        error: String(error),
+        errorCode: resolveClientErrorCode(error),
+        isSending: false,
+        isInputBlocked: false,
+      }),
+    );
+    if (!committedError) {
+      releaseSendingIfIdle();
+      logger.warn("sendMessage: 会话作用域已变化，丢弃旧会话错误写入", {
+        sessionId: userMessage.session_id,
+      });
+    }
   }
 }

@@ -37,9 +37,11 @@ import {
   type RecoveryPlanOptions,
 } from './SessionRecovery';
 import type { SessionCheckpoint } from '../types/checkpoint';
+import type { UnifiedMessage } from '../types/UnifiedMessage';
 import type { SessionSummaryProjection } from './SessionQueryProjection';
 import type { SessionSurfaceProjection } from './SessionSurfaceProjection';
 import { InvariantSessionPersistence } from './InvariantSessionPersistence';
+import { exportKernelEventsToLegacyMessages } from './KernelLegacyExport';
 
 export const KERNEL_RUNTIME_REASON = {
   factSourceLegacy: 'FACT_SOURCE_LEGACY',
@@ -154,6 +156,20 @@ export class KernelSessionRuntime {
   ): Promise<SessionCheckpoint> {
     const events = await this.readAllEvents(sessionId);
     return deriveKernelCheckpointFromEvents(events, params);
+  }
+
+  /** 从事件派生旧消息模型（供读路径/导出复用；log-only 事件不导出） */
+  async readMessages(sessionId: string): Promise<UnifiedMessage[]> {
+    const events = await this.readAllEvents(sessionId);
+    return exportKernelEventsToLegacyMessages(events);
+  }
+
+  /** 安全删除会话：先释放句柄与缓存，再删除内核端口数据（幂等） */
+  async delete(sessionId: string): Promise<void> {
+    await this.pool.closeSession(sessionId);
+    this.caches.delete(sessionId);
+    this.searchIndexes.delete(sessionId);
+    await this.port.delete(sessionId);
   }
 
   async append(

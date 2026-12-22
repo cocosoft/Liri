@@ -175,6 +175,43 @@ describe('新内核会话运行时门面（P2/P3）', () => {
     await runtime.close();
   });
 
+  test('readMessages 派生消息；delete 释放句柄、清缓存并删除内核数据', async () => {
+    const root = newRoot();
+    const { port, store, runtime } = await setup(root);
+    await store.save({
+      ...DEFAULT_SESSION_CANARY_POLICY,
+      mode: 'allowlist',
+      allowlist: ['s1'],
+    });
+    await runtime.append(
+      's1',
+      {
+        type: 'assistant/text',
+        time: 1700000000003,
+        data: { content: 'gamma kernel', messageId: 'a2' },
+        schemaVersion: 1,
+      },
+      {}
+    );
+    const messages = await runtime.readMessages('s1');
+    expect(messages.map((m) => [m.id, m.role, m.content])).toEqual([
+      ['u1', 'user', 'hello alpha'],
+      ['a1', 'assistant', 'world beta'],
+      ['a2', 'assistant', 'gamma kernel'],
+    ]);
+
+    // 预热缓存后删除
+    await runtime.project('s1');
+    await runtime.delete('s1');
+    expect((await port.list()).some((s) => s.sessionId === 's1')).toBe(false);
+    await expect(runtime.readAllEvents('s1')).rejects.toThrow();
+    await expect(runtime.project('s1')).rejects.toThrow();
+    // 句柄已释放：外部可重新打开（创建空会话）
+    const reopened = await port.openForWrite('s1');
+    await reopened.close();
+    await runtime.close();
+  });
+
   test('recover 修复打开 turn 并刷新投影缓存', async () => {
     const root = newRoot();
     const { port, runtime } = await setup(root);

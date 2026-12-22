@@ -56,6 +56,8 @@ export const zhWorkspaceOffice = {
   mdStatusRendered: "Markdown 已渲染",
   mdStatusDegraded: "Markdown 已渲染（部分内容降级）",
   mdStatusFailed: "Markdown 渲染失败",
+  markdownViewPreview: "预览",
+  markdownViewSource: "源码",
   filterAll: "全部",
   filterDocx: "📄 文档",
   filterXlsx: "📊 表格",

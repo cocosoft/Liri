@@ -34,6 +34,7 @@ import {
   usePreviewPaging,
 } from "../../../../hooks/usePreviewPaging";
 import PreviewLoadMoreBar from "../../../ChatArea/PreviewLoadMoreBar";
+import CodeBlock from "../../../ChatArea/CodeBlock";
 import {
   applySearchHighlights,
   findMatchOffsets,
@@ -116,6 +117,7 @@ export function GenericFileRenderer({
   const [activeHeadingIndex, setActiveHeadingIndex] = useState<number | null>(
     null,
   );
+  const [mdSourceView, setMdSourceView] = useState(false);
   const [mdSearchOpen, setMdSearchOpen] = useState(false);
   const [mdSearchQuery, setMdSearchQuery] = useState("");
   const [mdSearchOptions, setMdSearchOptions] = useState<SearchMatchOptionsState>(
@@ -125,7 +127,11 @@ export function GenericFileRenderer({
   const [mdMatchCount, setMdMatchCount] = useState(0);
   const mdSearchInputRef = useRef<HTMLInputElement>(null);
   const openMarkdownSearch = useCallback(() => setMdSearchOpen(true), []);
-  usePreviewFindShortcut(isMarkdown, mdSearchInputRef, openMarkdownSearch);
+  usePreviewFindShortcut(
+    isMarkdown && !mdSourceView,
+    mdSearchInputRef,
+    openMarkdownSearch,
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -133,6 +139,7 @@ export function GenericFileRenderer({
     setError(null);
     setMdStatus("loading");
     setActiveHeadingIndex(null);
+    setMdSourceView(false);
     setMdSearchOpen(false);
     setMdSearchQuery("");
     setMdSearchOptions(DEFAULT_SEARCH_MATCH_OPTIONS);
@@ -187,7 +194,8 @@ export function GenericFileRenderer({
     node.scrollIntoView({ block: "start", behavior: "smooth" });
   };
 
-  const mdSearchReady = mdStatus === "rendered" || mdStatus === "degraded";
+  const mdSearchReady =
+    !mdSourceView && (mdStatus === "rendered" || mdStatus === "degraded");
 
   /** Markdown 大纲：跟随滚动位置高亮当前所在标题 */
   useEffect(() => {
@@ -255,7 +263,7 @@ export function GenericFileRenderer({
 
   /** Markdown 搜索：应用高亮并将当前命中滚动到视口居中 */
   useEffect(() => {
-    if (!isMarkdown) return;
+    if (!isMarkdown || mdSourceView) return;
     const body = markdownBodyRef.current;
     if (!body) return;
     applySearchHighlights(body, mdSearchQuery, mdActiveMatch, mdSearchOptions);
@@ -266,6 +274,7 @@ export function GenericFileRenderer({
     }
   }, [
     isMarkdown,
+    mdSourceView,
     mdSearchQuery,
     mdActiveMatch,
     mdSearchOptions,
@@ -318,7 +327,41 @@ export function GenericFileRenderer({
             </span>
           </div>
           <div className="flex items-center gap-1">
-            {mdSearchOpen ? (
+            {preview && (
+              <>
+                <button
+                  type="button"
+                  data-testid="md-view-preview"
+                  aria-pressed={!mdSourceView}
+                  onClick={() => setMdSourceView(false)}
+                  className={`rounded px-2 py-0.5 text-[11px] transition-colors ${
+                    !mdSourceView
+                      ? "bg-blue-600 text-white"
+                      : "text-gray-600 hover:bg-gray-200 dark:text-gray-300 dark:hover:bg-gray-700"
+                  }`}
+                >
+                  {t("office.markdownViewPreview", "预览")}
+                </button>
+                <button
+                  type="button"
+                  data-testid="md-view-source"
+                  aria-pressed={mdSourceView}
+                  onClick={() => {
+                    setMdSourceView(true);
+                    closeMarkdownSearch();
+                  }}
+                  className={`rounded px-2 py-0.5 text-[11px] transition-colors ${
+                    mdSourceView
+                      ? "bg-blue-600 text-white"
+                      : "text-gray-600 hover:bg-gray-200 dark:text-gray-300 dark:hover:bg-gray-700"
+                  }`}
+                >
+                  {t("office.markdownViewSource", "源码")}
+                </button>
+                <span className="mx-0.5 text-gray-300 dark:text-gray-600">|</span>
+              </>
+            )}
+            {!mdSourceView && (mdSearchOpen ? (
               <>
                 <input
                   ref={mdSearchInputRef}
@@ -458,11 +501,11 @@ export function GenericFileRenderer({
                   />
                 </svg>
               </button>
-            )}
+            ))}
           </div>
         </div>
         <div className="flex min-h-0 flex-1">
-          {markdownHeadings.length >= 2 && (
+          {!mdSourceView && markdownHeadings.length >= 2 && (
             <aside
               data-testid="md-outline"
               aria-label={t("office.markdownOutline", "文档大纲")}
@@ -503,7 +546,17 @@ export function GenericFileRenderer({
             onScroll={handleMarkdownScroll}
             className="max-w-none min-w-0 flex-1 overflow-auto p-4"
           >
-            {preview ? (
+            {mdSourceView && preview ? (
+              <CodeBlock
+                language={preview.language || "markdown"}
+                code={paging.content}
+                showLineNumbers
+                wrapToggle
+                alwaysShowActions
+                searchable
+                searchPartial={paging.nextOffset !== null}
+              />
+            ) : preview ? (
               <>
                 <MarkdownFrontmatterView
                   fields={parsedMarkdown.fields}

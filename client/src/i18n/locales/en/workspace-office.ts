@@ -70,6 +70,8 @@ export const enWorkspaceOffice = {
   mdStatusRendered: "Markdown rendered",
   mdStatusDegraded: "Markdown rendered (some content degraded)",
   mdStatusFailed: "Markdown render failed",
+  markdownViewPreview: "Preview",
+  markdownViewSource: "Source",
   filterAll: "All",
   filterDocx: "📄 Documents",
   filterXlsx: "📊 Spreadsheets",

@@ -1,9 +1,9 @@
 /**
- * PptxRenderer — .pptx 懒加载渲染器
- * 使用 pptx-viewer 的 loadPresentation + getThumbnails 渲染幻灯片缩略图
+ * PptxRenderer — .pptx 幻灯片预览（主舞台 + 缩略图导航 + 键盘翻页）
+ * 使用 pptx-viewer 的 loadPresentation + getThumbnails 生成 SVG，清洗后展示。
  */
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOfficeStore, type FileInfo } from "../../../../stores/officeStore";
 import { officeApi } from "../../../../services/officeApi";
@@ -13,6 +13,10 @@ import {
   normalizePptxForPreview,
 } from "../../../../utils/pptxPreviewNormalize";
 import { sanitizePptxSvg } from "./purifyConfig";
+import { resolveDocBlob } from "./officeBlob";
+import { handleClientError } from "../../../../utils/handleError";
+
+const SLIDE_SEPARATOR = "|||PPTX_SLIDE|||";
 
 interface PptxRendererProps {
   file: FileInfo;
@@ -22,8 +26,10 @@ export function PptxRenderer({ file }: PptxRendererProps) {
   const { t } = useTranslation();
   const { previewCache, addToCache, setPreviewState } = useOfficeStore();
   const [thumbnails, setThumbnails] = useState<string[] | null>(null);
+  const [activeIndex, setActiveIndex] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -32,15 +38,19 @@ export function PptxRenderer({ file }: PptxRendererProps) {
       ReturnType<typeof import("pptx-viewer").loadPresentation>
     > | null = null;
 
-    async function load() {
-      setLoading(true);
-      setPreviewState("loading");
+    setThumbnails(null);
+    setActiveIndex(0);
+    setError(null);
+    setLoading(true);
+    setPreviewState("loading");
 
+    async function load() {
       try {
         // 先查缓存
         const cached = previewCache[file.id];
         if (cached && cached.mtime === file.mtime) {
-          setThumbnails(cached.html.split("|||PPTX_SLIDE|||"));
+          if (cancelled) return;
+          setThumbnails(cached.html.split(SLIDE_SEPARATOR));
           setLoading(false);
           setPreviewState("success");
           return;
@@ -48,13 +58,10 @@ export function PptxRenderer({ file }: PptxRendererProps) {
 
         const doneDownload = markStart("doc-download");
         const res = await officeApi.downloadDoc(file.name);
-
-        const blob = (res as unknown as Response)?.blob
-          ? await (res as unknown as Response).blob()
-          : (res as unknown as { data: Blob })?.data instanceof Blob
-            ? (res as unknown as { data: Blob }).data
-            : new Blob([res as unknown as string]);
-
+        const blob = await resolveDocBlob(
+          res,
+          t("office.pptxLoadFailed", "演示文稿加载失败"),
+        );
         doneDownload();
 
         const arrayBuffer = await blob.arrayBuffer();
@@ -85,13 +92,17 @@ export function PptxRenderer({ file }: PptxRendererProps) {
         );
 
         // 用分隔符合并存入缓存
-        addToCache(file.id, svgStrings.join("|||PPTX_SLIDE|||"), file.mtime);
+        addToCache(file.id, svgStrings.join(SLIDE_SEPARATOR), file.mtime);
 
         if (cancelled) return;
         setThumbnails(svgStrings);
         setPreviewState("success");
       } catch (err) {
         if (cancelled) return;
+        handleClientError(err, {
+          module: "views:office:PptxRenderer",
+          action: "render",
+        });
         const msg =
           err instanceof Error
             ? err.message
@@ -105,7 +116,7 @@ export function PptxRenderer({ file }: PptxRendererProps) {
       }
     }
 
-    load();
+    void load();
     return () => {
       cancelled = true;
       presentation?.cleanup();
@@ -113,9 +124,62 @@ export function PptxRenderer({ file }: PptxRendererProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [file.id, file.name, file.mtime]);
 
+  const slideCount = thumbnails?.length ?? 0;
+
+  const goToSlide = useCallback(
+    (index: number) => {
+      const max = Math.max(0, slideCount - 1);
+      setActiveIndex(Math.min(max, Math.max(0, index)));
+    },
+    [slideCount],
+  );
+
+  /** 键盘翻页（避开输入框/可编辑区域） */
+  useEffect(() => {
+    if (slideCount === 0) return;
+    const handler = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        goToSlide(activeIndex - 1);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        goToSlide(activeIndex + 1);
+      } else if (e.key === "Home") {
+        e.preventDefault();
+        goToSlide(0);
+      } else if (e.key === "End") {
+        e.preventDefault();
+        goToSlide(slideCount - 1);
+      }
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [activeIndex, goToSlide, slideCount]);
+
+  /** 缩略图栏跟随当前页滚动 */
+  useEffect(() => {
+    const thumb = document.querySelector<HTMLElement>(
+      `[data-slide-thumb="${activeIndex}"]`,
+    );
+    thumb?.scrollIntoView?.({ block: "nearest" });
+  }, [activeIndex]);
+
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-full text-gray-400">
+      <div
+        role="status"
+        className="flex items-center justify-center h-full text-gray-400"
+      >
         {t("common.loading", "加载中...")}
       </div>
     );
@@ -129,29 +193,106 @@ export function PptxRenderer({ file }: PptxRendererProps) {
     );
   }
 
-  return (
-    <div className="h-full overflow-y-auto bg-gray-100 dark:bg-gray-900 p-4">
-      <div className="flex flex-col items-center gap-4 max-w-3xl mx-auto">
-        <p className="text-xs text-gray-500 dark:text-gray-400">
-          {t("office.pptxPageCount", "共 {{count}} 页", {
-            count: thumbnails.length,
-          })}
-        </p>
+  if (thumbnails.length === 0) {
+    return (
+      <div className="flex items-center justify-center h-full text-gray-400">
+        {t("office.pptxRenderFailed", "无法渲染演示文稿")}
+      </div>
+    );
+  }
 
-        {thumbnails.map((svgStr, i) => (
+  const currentSlide = thumbnails[activeIndex] ?? thumbnails[0]!;
+
+  return (
+    <div
+      className="h-full flex flex-col bg-gray-100 dark:bg-neutral-900"
+      data-testid="pptx-preview"
+    >
+      {/* 顶部信息栏 */}
+      <div className="flex shrink-0 items-center justify-between border-b border-gray-200 bg-white px-3 py-1.5 text-xs text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-400">
+        <span>{t("office.pptxPageCount", "共 {{count}} 页", { count: slideCount })}</span>
+        <span data-testid="pptx-page-indicator">
+          {t("office.pptxPageIndex", "第 {{index}} 页", {
+            index: activeIndex + 1,
+          })}
+        </span>
+      </div>
+
+      <div className="flex flex-1 min-h-0">
+        {/* 缩略图导航（窄屏隐藏，仍可底部翻页） */}
+        <aside
+          aria-label={t("office.pptxThumbs", "幻灯片缩略图")}
+          className="hidden w-[148px] shrink-0 space-y-2 overflow-y-auto border-r border-gray-200 bg-gray-50 p-2 md:block dark:border-gray-700 dark:bg-gray-950 office-preview-scroll"
+        >
+          {thumbnails.map((svgStr, i) => {
+            const active = i === activeIndex;
+            return (
+              <button
+                key={i}
+                type="button"
+                data-slide-thumb={i}
+                aria-label={t("office.pptxPageIndex", "第 {{index}} 页", {
+                  index: i + 1,
+                })}
+                aria-current={active ? "true" : undefined}
+                onClick={() => goToSlide(i)}
+                className={`block w-full overflow-hidden rounded border bg-white text-left transition-shadow ${
+                  active
+                    ? "border-blue-500 ring-2 ring-blue-400"
+                    : "border-gray-200 hover:border-blue-300 dark:border-gray-700"
+                }`}
+              >
+                <span className="block border-b border-gray-100 px-1.5 py-0.5 text-[10px] text-gray-400">
+                  {i + 1}
+                </span>
+                <span
+                  className="block [&>svg]:block [&>svg]:h-auto [&>svg]:w-full"
+                  dangerouslySetInnerHTML={{ __html: svgStr }}
+                />
+              </button>
+            );
+          })}
+        </aside>
+
+        {/* 主舞台 */}
+        <section className="flex flex-1 min-w-0 flex-col min-h-0">
           <div
-            key={i}
-            className="bg-white dark:bg-gray-800 rounded-lg shadow-md overflow-hidden w-full"
+            ref={stageRef}
+            tabIndex={0}
+            data-testid="pptx-stage"
+            className="flex flex-1 min-h-0 items-center justify-center overflow-auto p-4 outline-none office-preview-scroll md:p-8"
           >
-            <p className="text-xs text-gray-400 px-3 py-1 border-b border-gray-100 dark:border-gray-700">
-              {t("office.pptxPageIndex", "第 {{index}} 页", { index: i + 1 })}
-            </p>
             <div
-              dangerouslySetInnerHTML={{ __html: svgStr }}
-              className="[&>svg]:w-full [&>svg]:h-auto"
+              className="w-full max-w-[960px] overflow-hidden rounded-md bg-white shadow-lg [&>svg]:block [&>svg]:h-auto [&>svg]:w-full"
+              dangerouslySetInnerHTML={{ __html: currentSlide }}
             />
           </div>
-        ))}
+
+          {/* 底部翻页控制 */}
+          <div className="flex shrink-0 items-center justify-center gap-3 border-t border-gray-200 bg-white py-2 text-xs text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-400">
+            <button
+              type="button"
+              onClick={() => goToSlide(activeIndex - 1)}
+              disabled={activeIndex <= 0}
+              aria-label={t("office.pptxPrev", "上一页")}
+              className="rounded border border-gray-200 px-2 py-1 hover:bg-gray-100 disabled:opacity-40 dark:border-gray-700 dark:hover:bg-gray-800"
+            >
+              ← {t("office.pptxPrev", "上一页")}
+            </button>
+            <span className="min-w-[52px] text-center">
+              {activeIndex + 1} / {slideCount}
+            </span>
+            <button
+              type="button"
+              onClick={() => goToSlide(activeIndex + 1)}
+              disabled={activeIndex >= slideCount - 1}
+              aria-label={t("office.pptxNext", "下一页")}
+              className="rounded border border-gray-200 px-2 py-1 hover:bg-gray-100 disabled:opacity-40 dark:border-gray-700 dark:hover:bg-gray-800"
+            >
+              {t("office.pptxNext", "下一页")} →
+            </button>
+          </div>
+        </section>
       </div>
     </div>
   );

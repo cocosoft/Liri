@@ -2,7 +2,10 @@
  * 高频区自定义配置 — 用户从工作台选择并排序后持久化到 localStorage
  */
 import { create } from "zustand";
-import { defaultHighFrequencyIds } from "../config/navRegistry";
+import {
+  defaultHighFrequencyIds,
+  isFixedHighFrequencyId,
+} from "../config/navRegistry";
 
 const STORAGE_KEY = "liri-high-frequency-nav-v1";
 
@@ -13,7 +16,10 @@ function readStoredIds(): string[] {
     if (!raw) return defaultHighFrequencyIds();
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return defaultHighFrequencyIds();
-    return parsed.filter((value): value is string => typeof value === "string");
+    return parsed.filter(
+      (value): value is string =>
+        typeof value === "string" && !isFixedHighFrequencyId(value),
+    );
   } catch {
     // @ignore-catch — 配置损坏或 localStorage 不可用时回退默认高频区
     return defaultHighFrequencyIds();

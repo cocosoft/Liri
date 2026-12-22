@@ -1026,6 +1026,7 @@ const zhWorkspace = {
     checkingNow: "检查中...",
   },
   workbench: {
+    groupModules: "常用模块",
     groupAgent: "Agent",
     groupAutomation: "自动化",
     groupCapability: "模型与能力",
@@ -1043,7 +1044,8 @@ const zhWorkspace = {
     pinToHighFreq: "加入高频区",
     unpinHighFreq: "从高频区移除",
     highFreqTitle: "自定义高频区",
-    highFreqSubtitle: "从工作台选择要显示在左侧高频区的功能，并可调整顺序。",
+    highFreqSubtitle:
+      "首页与对话固定在高频区；其余功能可从工作台选择并调整顺序。",
     highFreqSelected: "高频区已选",
     highFreqEmpty: "高频区暂未选择功能",
     highFreqAvailable: "所有功能",

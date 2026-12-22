@@ -58,6 +58,7 @@ export type NavSurface = "high" | "workbench" | "home" | "mobile";
 
 /** 工作台分组 id（组顺序见 WORKBENCH_GROUPS_META） */
 export type WorkbenchGroupId =
+  | "modules"
   | "agent"
   | "automation"
   | "capability"
@@ -119,6 +120,7 @@ export const WORKBENCH_GROUPS_META: Array<{
   id: WorkbenchGroupId;
   labelKey: string;
 }> = [
+  { id: "modules", labelKey: "workbench.groupModules" },
   { id: "agent", labelKey: "workbench.groupAgent" },
   { id: "automation", labelKey: "workbench.groupAutomation" },
   { id: "capability", labelKey: "workbench.groupCapability" },
@@ -173,18 +175,20 @@ export const NAV_ENTRIES: NavEntry[] = [
     icon: DashboardIcon,
     path: "/projects",
     moduleId: "project",
-    surfaces: ["high", "home", "mobile"],
+    surfaces: ["high", "workbench", "home", "mobile"],
+    workbenchGroup: "modules",
     homeSection: "module",
     descKey: "home.card.projectsDesc",
-    order: { high: 30, home: 20, mobile: 10 },
+    order: { high: 30, workbench: 10, home: 20, mobile: 10 },
   },
   {
     id: "notebook-notes",
     labelKey: "notebookNotes.entry",
     icon: DocIcon,
     path: "/notes",
-    surfaces: ["high"],
-    order: { high: 40 },
+    surfaces: ["high", "workbench"],
+    workbenchGroup: "modules",
+    order: { high: 40, workbench: 20 },
   },
   {
     id: "knowledge",
@@ -192,10 +196,11 @@ export const NAV_ENTRIES: NavEntry[] = [
     icon: KnowledgeIcon,
     path: "/knowledge",
     moduleId: "knowledge",
-    surfaces: ["high", "home"],
+    surfaces: ["high", "workbench", "home"],
+    workbenchGroup: "modules",
     homeSection: "module",
     descKey: "home.card.knowledgeDesc",
-    order: { high: 70, home: 50 },
+    order: { high: 70, workbench: 50, home: 50 },
   },
 
   // ── 工作台「Agent」 ────────────────────────────────────
@@ -358,10 +363,11 @@ export const NAV_ENTRIES: NavEntry[] = [
     icon: OfficeIcon,
     path: "/office",
     moduleId: "office",
-    surfaces: ["high", "home"],
+    surfaces: ["high", "workbench", "home"],
+    workbenchGroup: "modules",
     homeSection: "module",
     descKey: "home.card.officeDesc",
-    order: { high: 50, home: 30 },
+    order: { high: 50, workbench: 30, home: 30 },
   },
   {
     // 2026-12-22：媒体按用户要求自工作台迁回左侧高频区
@@ -370,10 +376,11 @@ export const NAV_ENTRIES: NavEntry[] = [
     icon: ImageIcon,
     path: "/media",
     moduleId: "media",
-    surfaces: ["high", "home"],
+    surfaces: ["high", "workbench", "home"],
+    workbenchGroup: "modules",
     homeSection: "module",
     descKey: "home.card.mediaDesc",
-    order: { high: 60, home: 40 },
+    order: { high: 60, workbench: 40, home: 40 },
   },
   {
     id: "wb-files",
@@ -635,18 +642,30 @@ export function mobileNavEntries(
 }
 
 /** 默认高频区条目 id（按高区 order 排序） */
-export function defaultHighFrequencyIds(): string[] {
-  return entriesForSurface("high").map((entry) => entry.id);
+/** 固定在高频区、不参与自定义的入口（基础导航：首页 / 对话） */
+export const FIXED_HIGH_FREQUENCY_IDS = ["home", "chat"] as const;
+
+export function isFixedHighFrequencyId(id: string): boolean {
+  return (FIXED_HIGH_FREQUENCY_IDS as readonly string[]).includes(id);
 }
 
-/** 高频区可选条目：当前高频区 + 工作台条目（均过模块门控） */
+/** 默认可自定义高频区条目 id（按高区 order 排序；不含固定基础入口） */
+export function defaultHighFrequencyIds(): string[] {
+  return entriesForSurface("high")
+    .map((entry) => entry.id)
+    .filter((id) => !isFixedHighFrequencyId(id));
+}
+
+/** 高频区可选条目：高频区 + 工作台条目（排除固定基础入口，过模块门控） */
 export function customizableNavEntries(
   enabledModuleIds: ReadonlySet<string>,
 ): NavEntry[] {
   return filterByEnabledModules(
     NAV_ENTRIES.filter(
       (entry) =>
-        entry.surfaces.includes("high") || entry.surfaces.includes("workbench"),
+        (entry.surfaces.includes("high") ||
+          entry.surfaces.includes("workbench")) &&
+        !isFixedHighFrequencyId(entry.id),
     ),
     enabledModuleIds,
   );
@@ -654,19 +673,32 @@ export function customizableNavEntries(
 
 /**
  * 桌面高区条目（已过模块门控）
- * 传入 selectedIds 时按用户选择顺序解析；未传时保持默认高区。
+ * 固定入口（首页 / 对话）始终在最前，其后按用户选择顺序解析；
+ * 未传 selectedIds 时保持默认高区。
  */
 export function highFrequencyNavEntries(
   enabledModuleIds: ReadonlySet<string>,
   selectedIds?: readonly string[],
 ): NavEntry[] {
+  const allHigh = entriesForSurface("high");
   if (selectedIds === undefined) {
-    return filterByEnabledModules(entriesForSurface("high"), enabledModuleIds);
+    return filterByEnabledModules(allHigh, enabledModuleIds);
   }
+  const fixedEntries = filterByEnabledModules(
+    allHigh.filter((entry) => isFixedHighFrequencyId(entry.id)),
+    enabledModuleIds,
+  );
   const candidateMap = new Map(
     customizableNavEntries(enabledModuleIds).map((entry) => [entry.id, entry]),
   );
-  return selectedIds
-    .map((id) => candidateMap.get(id))
-    .filter((entry): entry is NavEntry => entry !== undefined);
+  const userEntries: NavEntry[] = [];
+  const seen = new Set<string>();
+  for (const id of selectedIds) {
+    if (seen.has(id)) continue;
+    const entry = candidateMap.get(id);
+    if (!entry) continue;
+    seen.add(id);
+    userEntries.push(entry);
+  }
+  return [...fixedEntries, ...userEntries];
 }

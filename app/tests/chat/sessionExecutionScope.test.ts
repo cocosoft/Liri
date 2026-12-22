@@ -1,0 +1,163 @@
+// MIT License
+// Copyright (c) 2026 190615273@qq.com
+
+/**
+ * 后端执行作用域（P1-3，2026-12-21）
+ *
+ * 契约：
+ * - 作用域绑定 sessionId + epoch；推进 epoch 后旧作用域失效；
+ * - 旧作用域提交返回 STALE_EXECUTION_COMMIT 并计数，不落盘；
+ * - 事件追加边界支持携带 executionScope，旧作用域事件被拒绝且不推进状态。
+ */
+
+import { beforeEach, describe, expect, test } from 'bun:test';
+import { mkdirSync } from 'fs';
+import { join } from 'path';
+import {
+  resolveDataDir,
+  resolveWorktreeHash,
+} from '@openliri/infra/environment';
+import type { LiriEvent } from '@modules/session/types/events';
+import type { LiriEventMap } from '@modules/session/types/eventPayloads';
+import { ChatEventLogStore } from '../../src/chat/manager/eventLogStore';
+import {
+  __resetSessionExecutionScopeForTests,
+  advanceSessionEpoch,
+  assertScopeCurrent,
+  createExecutionScope,
+  getStaleExecutionCommitCount,
+  isScopeCurrent,
+  runInSessionScope,
+  StaleExecutionScopeError,
+} from '../../src/chat/manager/sessionExecutionScope';
+import { __resetTurnEndRegistry } from '../../src/chat/turnEndRegistry';
+
+let counter = 0;
+const PREFIX = `scope_session_${Date.now()}`;
+
+function nextSessionId(): string {
+  return `${PREFIX}_${++counter}`;
+}
+
+function ev<T extends LiriEvent['type']>(
+  type: T,
+  data: LiriEventMap[T],
+  sessionId: string
+): LiriEvent<T> {
+  return {
+    type,
+    schemaVersion: 1,
+    seq: 0,
+    time: Date.now(),
+    sessionId,
+    data,
+  };
+}
+
+beforeEach(() => {
+  __resetSessionExecutionScopeForTests();
+  __resetTurnEndRegistry();
+});
+
+describe('sessionExecutionScope', () => {
+  test('推进 epoch 后旧作用域失效，新作用域有效', () => {
+    const sessionId = nextSessionId();
+    const oldScope = createExecutionScope(sessionId, 1);
+    expect(isScopeCurrent(oldScope)).toBe(true);
+    const nextEpoch = advanceSessionEpoch(sessionId);
+    expect(nextEpoch).toBe(oldScope.epoch + 1);
+    expect(isScopeCurrent(oldScope)).toBe(false);
+    const newScope = createExecutionScope(sessionId, 1);
+    expect(newScope.epoch).toBe(nextEpoch);
+    expect(isScopeCurrent(newScope)).toBe(true);
+  });
+
+  test('旧作用域 assert 抛 STALE_EXECUTION_COMMIT 并计数', () => {
+    const sessionId = nextSessionId();
+    const oldScope = createExecutionScope(sessionId, 1);
+    advanceSessionEpoch(sessionId);
+    expect(() => assertScopeCurrent(oldScope)).toThrow(
+      StaleExecutionScopeError
+    );
+    try {
+      assertScopeCurrent(oldScope);
+    } catch (error) {
+      expect((error as StaleExecutionScopeError).code).toBe(
+        'STALE_EXECUTION_COMMIT'
+      );
+    }
+    expect(getStaleExecutionCommitCount()).toBe(2);
+  });
+
+  test('runInSessionScope 对旧作用域不执行函数体并拒绝', async () => {
+    const sessionId = nextSessionId();
+    const oldScope = createExecutionScope(sessionId, 1);
+    advanceSessionEpoch(sessionId);
+    let ran = false;
+    await expect(
+      runInSessionScope(oldScope, async () => {
+        ran = true;
+        return 'ok';
+      })
+    ).rejects.toMatchObject({ code: 'STALE_EXECUTION_COMMIT' });
+    expect(ran).toBe(false);
+  });
+
+  test('runInSessionScope 当前作用域正常执行，执行期间推进 epoch 则拒绝提交', async () => {
+    const sessionId = nextSessionId();
+    const scope = createExecutionScope(sessionId, 1);
+    await expect(runInSessionScope(scope, async () => 'ok')).resolves.toBe(
+      'ok'
+    );
+    await expect(
+      runInSessionScope(scope, async () => {
+        advanceSessionEpoch(sessionId);
+        return 'late';
+      })
+    ).rejects.toMatchObject({ code: 'STALE_EXECUTION_COMMIT' });
+  });
+
+  test('事件追加携带旧 executionScope 被拒绝且不落盘', async () => {
+    const sessionId = nextSessionId();
+    mkdirSync(
+      join(resolveDataDir(), 'sessions', resolveWorktreeHash(), sessionId),
+      { recursive: true }
+    );
+    const toolCallSeqMap = new Map<string, number>();
+    const store = new ChatEventLogStore({
+      getCurrentSessionId: () => null,
+      isCodeContext: () => false,
+      getToolCallSeqMap: () => toolCallSeqMap,
+      getToolCallSeqMapRebuilt: () => new Set(),
+      getToolResultCallIds: () => new Set(),
+      getToolCallNameMap: () => new Map(),
+    });
+    const scope = createExecutionScope(sessionId, 1);
+    const start = await store.appendStreamEvent(
+      sessionId,
+      ev('turn/start', { turn: 1 }, sessionId),
+      { executionScope: scope }
+    );
+    expect(start.ok).toBe(true);
+
+    advanceSessionEpoch(sessionId);
+    const stale = await store.appendStreamEvent(
+      sessionId,
+      ev('turn/end', { turn: 1, finishReason: 'stop' }, sessionId),
+      { executionScope: scope }
+    );
+    expect(stale.ok).toBe(false);
+    expect(stale.reason).toBe('STALE_EXECUTION_COMMIT');
+    const events = await store.getOrCreateEventLog(sessionId).read();
+    expect(events.length).toBe(1);
+
+    const freshScope = createExecutionScope(sessionId, 1);
+    const fresh = await store.appendStreamEvent(
+      sessionId,
+      ev('turn/end', { turn: 1, finishReason: 'stop' }, sessionId),
+      { executionScope: freshScope }
+    );
+    expect(fresh.ok).toBe(true);
+    expect((await store.getOrCreateEventLog(sessionId).read()).length).toBe(2);
+  });
+});

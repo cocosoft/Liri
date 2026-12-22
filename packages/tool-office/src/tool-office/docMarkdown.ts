@@ -276,7 +276,10 @@ function readLatexArg(
   return { content: '', next: i };
 }
 
-function mapScriptChars(input: string, map: Record<string, string>): string | null {
+function mapScriptChars(
+  input: string,
+  map: Record<string, string>
+): string | null {
   let out = '';
   for (const ch of input.replace(/\s+/g, '')) {
     const mapped = map[ch];
@@ -306,11 +309,24 @@ export function latexToUnicode(source: string): string {
         if (!/[A-Za-z]/.test(next)) {
           if (next === '\\') {
             result += ' ';
-          } else if (next === ',' || next === ';' || next === ':' || next === '!') {
+          } else if (
+            next === ',' ||
+            next === ';' ||
+            next === ':' ||
+            next === '!'
+          ) {
             result += ' ';
           } else if (next === ' ') {
             result += ' ';
-          } else if (next === '{' || next === '}' || next === '%' || next === '&' || next === '_' || next === '$' || next === '#') {
+          } else if (
+            next === '{' ||
+            next === '}' ||
+            next === '%' ||
+            next === '&' ||
+            next === '_' ||
+            next === '$' ||
+            next === '#'
+          ) {
             result += next;
           } else {
             result += next;
@@ -345,7 +361,16 @@ export function latexToUnicode(source: string): string {
           p = a.next;
           continue;
         }
-        if (name === 'text' || name === 'mathrm' || name === 'operatorname' || name === 'mathbf' || name === 'mathit' || name === 'mathcal' || name === 'mathbb' || name === 'boldsymbol') {
+        if (
+          name === 'text' ||
+          name === 'mathrm' ||
+          name === 'operatorname' ||
+          name === 'mathbf' ||
+          name === 'mathit' ||
+          name === 'mathcal' ||
+          name === 'mathbb' ||
+          name === 'boldsymbol'
+        ) {
           const a = readLatexArg(text, nextPos);
           result +=
             name === 'text' || name === 'mathrm' || name === 'operatorname'
@@ -362,9 +387,17 @@ export function latexToUnicode(source: string): string {
             const delimName = delimMatch?.[0] ?? '';
             if (delimName === 'langle' || delimName === 'rangle') {
               result += delimName === 'langle' ? '⟨' : '⟩';
-            } else if (delimName === 'lvert' || delimName === 'rvert' || delimName === 'vert') {
+            } else if (
+              delimName === 'lvert' ||
+              delimName === 'rvert' ||
+              delimName === 'vert'
+            ) {
               result += '|';
-            } else if (delimName === 'lVert' || delimName === 'rVert' || delimName === 'Vert') {
+            } else if (
+              delimName === 'lVert' ||
+              delimName === 'rVert' ||
+              delimName === 'Vert'
+            ) {
               result += '‖';
             } else {
               result += LATEX_SYMBOLS[delimName] ?? '';
@@ -409,7 +442,10 @@ export function latexToUnicode(source: string): string {
       if (ch === '^' || ch === '_') {
         const a = readLatexArg(text, p + 1);
         const arg = convert(a.content).replace(/\s+/g, '');
-        const mapped = mapScriptChars(arg, ch === '^' ? SUPERSCRIPT_MAP : SUBSCRIPT_MAP);
+        const mapped = mapScriptChars(
+          arg,
+          ch === '^' ? SUPERSCRIPT_MAP : SUBSCRIPT_MAP
+        );
         result += mapped ?? `${ch}(${arg})`;
         p = a.next;
         continue;
@@ -548,7 +584,10 @@ function parseFenceStart(line: string): FenceStart | null {
   const info = (match[2] ?? '').trim();
   if (char === '`' && info.includes('`')) return null;
   const rawLang = info.split(/\s+/)[0] ?? '';
-  const language = rawLang.replace(/^\{\.?/, '').replace(/\}$/, '').toLowerCase();
+  const language = rawLang
+    .replace(/^\{\.?/, '')
+    .replace(/\}$/, '')
+    .toLowerCase();
   return { char, length: marker.length, language };
 }
 
@@ -596,7 +635,10 @@ function collectMathBlock(
   const closer = kind === '$' ? '$$' : '\\]';
   const first = lines[index]!.trim().slice(openerLen);
   let i = index + 1;
-  if (first.trimEnd().endsWith(closer) && first.trimEnd().length > closer.length) {
+  if (
+    first.trimEnd().endsWith(closer) &&
+    first.trimEnd().length > closer.length
+  ) {
     return {
       text: first.trimEnd().slice(0, -closer.length).trim(),
       next: i,
@@ -652,12 +694,14 @@ export function mermaidToReadableLines(source: string): string[] {
   if (lines.length === 0) return [];
   const header = lines[0]!;
   if (/^(flowchart|graph)\b/i.test(header)) {
-    const body = lines.slice(1).filter(
-      (line) =>
-        !/^(subgraph|end|classDef|class |style|linkStyle|click|direction)\b/i.test(
-          line
-        )
-    );
+    const body = lines
+      .slice(1)
+      .filter(
+        (line) =>
+          !/^(subgraph|end|classDef|class |style|linkStyle|click|direction)\b/i.test(
+            line
+          )
+      );
     const labelMap = new Map<string, string>();
     const nodeDefRe =
       /([A-Za-z0-9_]+)\s*(?:\[\(([^)\]]*)\)\]|\[([^\]]*)\]|\{([^}]*)\}|\(([^)]*)\)|\(\(([^)]*)\)\))/g;
@@ -723,10 +767,15 @@ export function mermaidToReadableLines(source: string): string[] {
     for (const line of lines.slice(1)) {
       const participant = line.match(/^participant\s+(\S+)(?:\s+as\s+(.+))?$/i);
       if (participant) {
-        participants.set(participant[1]!, participant[2]?.trim() || participant[1]!);
+        participants.set(
+          participant[1]!,
+          participant[2]?.trim() || participant[1]!
+        );
         continue;
       }
-      const message = line.match(/^([^:>]+?)(?:->>|-->|->|=>)\s*([^:]+?):\s*(.*)$/);
+      const message = line.match(
+        /^([^:>]+?)(?:->>|-->|->|=>)\s*([^:]+?):\s*(.*)$/
+      );
       if (message) {
         const from = participants.get(message[1]!.trim()) ?? message[1]!.trim();
         const to = participants.get(message[2]!.trim()) ?? message[2]!.trim();
@@ -836,7 +885,8 @@ export function parseMarkdownBlocks(content: string): MarkdownBlock[] {
 
     if (isTableStart(lines, index)) {
       const table = collectTableRows(lines, index);
-      if (table.rows.length > 0) blocks.push({ type: 'table', rows: table.rows });
+      if (table.rows.length > 0)
+        blocks.push({ type: 'table', rows: table.rows });
       index = table.next;
       continue;
     }
@@ -1228,9 +1278,7 @@ export function hasAdvancedMarkdown(content: string): boolean {
       if (extractInlineMath(block.text).formulas.length > 0) return true;
     } else if (block.type === 'list') {
       if (
-        block.items.some(
-          (item) => extractInlineMath(item).formulas.length > 0
-        )
+        block.items.some((item) => extractInlineMath(item).formulas.length > 0)
       ) {
         return true;
       }

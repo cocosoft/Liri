@@ -1,0 +1,6 @@
+{"type":"turn/start","schemaVersion":1,"seq":1,"time":1000,"sessionId":"session_fixture_approval_resume","data":{"turn":1}}
+{"type":"assistant/tool_call","schemaVersion":1,"seq":2,"time":2000,"sessionId":"session_fixture_approval_resume","data":{"toolCallId":"call-1","name":"powershell","args":{"command":"echo ok"}}}
+{"type":"session/suspension","schemaVersion":1,"seq":3,"time":3000,"sessionId":"session_fixture_approval_resume","data":{"phase":"suspended","turn":1,"terminationReason":"awaiting_approval","suspendedAtCallSeq":2,"inboxId":"inbox-1","toolCallId":"call-1"}}
+{"type":"session/suspension","schemaVersion":1,"seq":4,"time":4000,"sessionId":"session_fixture_approval_resume","data":{"phase":"resumed","turn":1,"inboxId":"inbox-1","toolCallId":"call-1"}}
+{"type":"tool/result","schemaVersion":1,"seq":5,"time":5000,"sessionId":"session_fixture_approval_resume","data":{"callSeq":2,"toolCallId":"call-1","result":"ok"}}
+{"type":"turn/end","schemaVersion":1,"seq":6,"time":6000,"sessionId":"session_fixture_approval_resume","data":{"turn":1,"finishReason":"stop"}}

@@ -381,7 +381,10 @@ function docxCodeBlockXml(text: string): string {
 }
 
 /** 原生 docx 块级公式 / 流程图降级行：居中排版，无原始 Markdown 围栏/美元符。 */
-function docxCenteredLinesXml(lines: readonly string[], italic = false): string {
+function docxCenteredLinesXml(
+  lines: readonly string[],
+  italic = false
+): string {
   return lines
     .map(
       (line) =>
@@ -464,7 +467,9 @@ export function createNativeDocx(
     } else if (block.type === 'code') {
       bodyParts.push(docxCodeBlockXml(block.text));
     } else if (block.type === 'math') {
-      bodyParts.push(docxCenteredLinesXml([latexToUnicode(block.text) || block.text], true));
+      bodyParts.push(
+        docxCenteredLinesXml([latexToUnicode(block.text) || block.text], true)
+      );
     } else if (block.type === 'mermaid') {
       const readable = mermaidToReadableLines(block.text);
       bodyParts.push(

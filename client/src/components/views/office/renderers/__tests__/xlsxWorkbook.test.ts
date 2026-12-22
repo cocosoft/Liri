@@ -10,6 +10,7 @@ import {
   computeSelectionStats,
   detectXlsxUnsupportedFeatures,
   findXlsxMatches,
+  findXlsxMatchesInOtherSheets,
   parseXlsxWorkbook,
   stepVisibleIndex,
   XLSX_MAX_COLS,
@@ -115,6 +116,26 @@ describe("xlsxWorkbook 表格模型", () => {
     expect(findXlsxMatches(model, "金额")).toEqual([{ r: 0, c: 1 }]);
     expect(findXlsxMatches(model, "  ")).toEqual([]);
     expect(findXlsxMatches(model, "不存在")).toEqual([]);
+  });
+
+  it("findXlsxMatchesInOtherSheets 统计其他表命中数（排除当前表与空查询）", () => {
+    const sheets = [
+      buildSheetModel("First", XLSX.utils.aoa_to_sheet([["本地"]])),
+      buildSheetModel(
+        "Second",
+        XLSX.utils.aoa_to_sheet([
+          ["预算", "说明"],
+          ["预算计划", "预算"],
+        ]),
+      ),
+      buildSheetModel("Third", XLSX.utils.aoa_to_sheet([["其他"]])),
+    ];
+    expect(findXlsxMatchesInOtherSheets(sheets, 0, " 预算 ")).toEqual([
+      { sheetIndex: 1, sheetName: "Second", count: 3 },
+    ]);
+    expect(findXlsxMatchesInOtherSheets(sheets, 1, "预算")).toEqual([]);
+    expect(findXlsxMatchesInOtherSheets(sheets, 0, "   ")).toEqual([]);
+    expect(findXlsxMatchesInOtherSheets(sheets, 0, "不存在")).toEqual([]);
   });
 
   it("parseXlsxWorkbook 读取真实文件的列宽/行高与隐藏行列（cellStyles）", () => {

@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   classifyPdfLoadError,
   computePdfPageWidth,
+  computePdfRasterScale,
+  PDF_MAX_RASTER_PIXELS,
   parsePdfPageInput,
   pickCurrentPdfPage,
 } from "../PdfPreview";
@@ -23,6 +25,26 @@ describe("computePdfPageWidth（PDF Fit width + 缩放基准）", () => {
     // 容器宽度 200 < 320 下限 ⇒ base = max(240, 320-24) = 296
     expect(computePdfPageWidth(200, 100)).toBe(296);
     expect(computePdfPageWidth(200, 10)).toBe(60);
+  });
+});
+
+describe("computePdfRasterScale（PDF 栅格倍率与位图上限）", () => {
+  it("普通页面按 cssScale × DPR 栅格化，DPR 上限为 2", () => {
+    expect(computePdfRasterScale(600, 800, 1, 2)).toBe(2);
+    expect(computePdfRasterScale(600, 800, 1, 3)).toBe(2);
+    expect(computePdfRasterScale(600, 800, 2, 1)).toBe(2);
+  });
+
+  it("超高缩放或超大页面时按 16M 像素上限收敛", () => {
+    const scale = computePdfRasterScale(600, 800, 4, 2);
+    expect(scale).toBeLessThan(8);
+    expect(600 * scale * 800 * scale).toBeLessThanOrEqual(
+      PDF_MAX_RASTER_PIXELS + 1e-3,
+    );
+  });
+
+  it("非法参数安全回退（cssScale 回退 1、DPR 至少 1）", () => {
+    expect(computePdfRasterScale(600, 800, Number.NaN, 0)).toBe(1);
   });
 });
 

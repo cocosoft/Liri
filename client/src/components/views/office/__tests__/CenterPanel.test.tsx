@@ -124,14 +124,14 @@ describe("CenterPanel 渲染/缩放/错误处理", () => {
     expect(zoomLayer.style.transform).toBe("scale(1)");
   });
 
-  it("缩放上下限：200% 不再放大、25% 不再缩小", () => {
+  it("缩放上下限：400% 不再放大、25% 不再缩小", () => {
     useOfficeStore.setState({
       selectedFile: file("note.txt"),
-      previewZoom: 200,
+      previewZoom: 400,
     });
     const { rerender } = render(<CenterPanel />);
     fireEvent.click(screen.getByLabelText("放大"));
-    expect(useOfficeStore.getState().previewZoom).toBe(200);
+    expect(useOfficeStore.getState().previewZoom).toBe(400);
 
     act(() => {
       useOfficeStore.setState({ previewZoom: 25 });

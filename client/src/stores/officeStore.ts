@@ -12,6 +12,10 @@ import type {
 } from "../types/office";
 import { officeApi } from "../services/officeApi";
 
+/** 预览缩放范围（百分比；上限 400% 对齐 dsh） */
+export const PREVIEW_ZOOM_MIN = 25;
+export const PREVIEW_ZOOM_MAX = 400;
+
 /** 预览缓存条目 */
 interface CacheEntry {
   html: string;
@@ -217,7 +221,12 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
     set({ previewState: state, previewError: error ?? null }),
 
   setPreviewZoom: (zoom) =>
-    set({ previewZoom: Math.max(25, Math.min(200, zoom)) }),
+    set({
+      previewZoom: Math.max(
+        PREVIEW_ZOOM_MIN,
+        Math.min(PREVIEW_ZOOM_MAX, zoom),
+      ),
+    }),
 
   setGenerationStatus: (status) => set({ generationStatus: status }),
 

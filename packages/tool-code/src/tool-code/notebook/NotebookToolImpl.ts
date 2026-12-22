@@ -114,12 +114,18 @@ export class NotebookToolImpl implements NotebookTool {
    * P0-1: 复用 replSessionManager 中的 RUNNING 会话（不再自维护 Map、不复用已 STOPPED 会话）；
    *       每次执行前回收闲置超时会话，防止子进程常驻泄漏。
    */
-  async executeCell(cell: CodeCell): Promise<CellExecutionResult> {
-    return this.enqueueExecution(() => this.executeCellUnlocked(cell));
+  async executeCell(
+    cell: CodeCell,
+    notebookId?: string
+  ): Promise<CellExecutionResult> {
+    return this.enqueueExecution(() =>
+      this.executeCellUnlocked(cell, notebookId)
+    );
   }
 
   private async executeCellUnlocked(
-    cell: CodeCell
+    cell: CodeCell,
+    notebookId?: string
   ): Promise<CellExecutionResult> {
     const startTime = Date.now();
     cell.executionState = CellExecutionState.RUNNING;
@@ -128,11 +134,20 @@ export class NotebookToolImpl implements NotebookTool {
       // P0-1: 惰性回收闲置超时的 REPL 会话
       this.recycleIdleReplSessions();
 
-      // P0-1: 复用同语言 RUNNING 会话；否则新建（残留的 STOPPED/ERROR 会话不被复用，直接重建）
+      // P0-1 / kernel 隔离：仅复用同语言且同归属（notebook）的 RUNNING 会话；
+      // 残留的 STOPPED/ERROR 会话不被复用，直接重建。无 notebookId 的旧调用归入默认归属。
+      const ownerKey = notebookId
+        ? `notebook:${notebookId}`
+        : 'notebook:default';
       const running = replSessionManager
         .getSessionsByLanguage(cell.language)
-        .find((s) => s.status === REPLSessionStatus.RUNNING);
-      const session = running ?? (await this.replTool.startREPL(cell.language));
+        .find(
+          (s) =>
+            s.status === REPLSessionStatus.RUNNING &&
+            (s.options.ownerKey ?? 'notebook:default') === ownerKey
+        );
+      const session =
+        running ?? (await this.replTool.startREPL(cell.language, { ownerKey }));
 
       // 执行代码
       const result = await this.replTool.executeCode(session, cell.code);
@@ -210,7 +225,10 @@ export class NotebookToolImpl implements NotebookTool {
       const results: CellExecutionResult[] = [];
       for (const cell of notebook.cells) {
         if (cell.type === 'code') {
-          const result = await this.executeCellUnlocked(cell as CodeCell);
+          const result = await this.executeCellUnlocked(
+            cell as CodeCell,
+            notebook.id
+          );
           results.push(result);
         }
       }

@@ -15,17 +15,6 @@ import {
   waitFor,
 } from "@testing-library/react";
 
-// PdfPreview 的渲染副作用依赖 t 的引用稳定；全局测试 mock 每次返回新函数会触发无限重渲染
-vi.mock("react-i18next", () => {
-  const t = (key: string, fallback?: string) => fallback ?? key;
-  return {
-    useTranslation: () => ({
-      t,
-      i18n: { changeLanguage: () => Promise.resolve(), language: "zh" },
-    }),
-  };
-});
-
 const getMock = vi.fn();
 vi.mock("../../../services/httpClient", () => ({
   http: { get: (...args: unknown[]) => getMock(...args) },

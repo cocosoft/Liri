@@ -26,17 +26,23 @@ testTStore.__liriTestT = createTestT() as TestT;
 
 // initReactI18next 必须有 type（i18next v26 use() 严格校验 module.type），
 // 否则 i18n/index.ts 的 i18n.use(initReactI18next) 抛 "You are passing a wrong module!"（L-3242）
-vi.mock("react-i18next", () => ({
-  useTranslation: () => ({
-    t: (key: string, arg2?: unknown, arg3?: unknown): string => {
-      const g = globalThis as unknown as { __liriTestT?: TestT };
-      return g.__liriTestT ? g.__liriTestT(key, arg2, arg3) : key; // 兜底：setup 未执行完时（不应发生）退回裸 key
-    },
-    i18n: { changeLanguage: () => Promise.resolve(), language: "zh" },
-  }),
-  Trans: ({ children }: { children: React.ReactNode }) => children,
-  initReactI18next: { type: "3rdParty", init: () => {} },
-}));
+vi.mock("react-i18next", () => {
+  // t 引用保持稳定（与生产 i18next 一致）：若每次 useTranslation() 返回新函数，
+  // 依赖 [.., t] 的 effect 会在每次渲染后重跑，测试中引发状态循环/反复重载。
+  const t = (key: string, arg2?: unknown, arg3?: unknown): string => {
+    const g = globalThis as unknown as { __liriTestT?: TestT };
+    return g.__liriTestT ? g.__liriTestT(key, arg2, arg3) : key; // 兜底：setup 未执行完时（不应发生）退回裸 key
+  };
+  const i18n = {
+    changeLanguage: () => Promise.resolve(),
+    language: "zh",
+  };
+  return {
+    useTranslation: () => ({ t, i18n }),
+    Trans: ({ children }: { children: React.ReactNode }) => children,
+    initReactI18next: { type: "3rdParty", init: () => {} },
+  };
+});
 
 // Polyfill Path2D for test environments (Vitest / jsdom)
 // Node/jsdom does not provide the browser Canvas Path2D global.

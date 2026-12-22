@@ -33,6 +33,7 @@ import type {
 import type { Message } from '@modules/session/types/message.js';
 import type { ToolLoopContext } from './ToolLoopRunner.js';
 import { extractTodoData } from './services/ChatHelper';
+import { resolvePersistedFailureKind } from './services/toolFailureText';
 // S2-b-1（3b 修复）：pendingApproval 载荷判定（对象 / JSON 字符串统一口径）
 import { isPendingApprovalPayload } from './services/approvalSuspension';
 import { enterPhase, exitPhase } from '@openliri/infra/diagnostics';
@@ -915,8 +916,10 @@ export function buildExecutedToolResultEntry(
           : undefined,
     error: toolResult.error,
     // LRO-09：上游（权限决策 / 安全门）已给出的分类优先；缺省按「工具自身失败」兜底
-    failureKind:
-      toolResult.failureKind ?? (toolResult.error ? 'tool_error' : undefined),
+    failureKind: resolvePersistedFailureKind(
+      toolResult.failureKind,
+      Boolean(toolResult.error)
+    ),
   };
 }
 

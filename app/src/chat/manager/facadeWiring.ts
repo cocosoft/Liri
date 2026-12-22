@@ -861,6 +861,8 @@ export function wireChatFacades(host: FacadeWiringHost): void {
     chatSessions: host._chatSessions,
     sessionGateway: host.sessionGateway,
     getOrCreateEventLog: (sid) => host._eventLogStore.getOrCreateEventLog(sid),
+    appendEventChecked: (sid, event) =>
+      host._eventLogStore.appendEventChecked(sid, event),
     rebuildToolCallSeqMap: (sid) =>
       host._eventLogStore.rebuildToolCallSeqMap(sid),
     toolCallSeqMap: host._toolCallSeqMap,

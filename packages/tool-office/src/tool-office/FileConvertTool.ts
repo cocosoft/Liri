@@ -221,7 +221,9 @@ export class FileConvertTool extends BaseTool {
         const ext = path.extname(filePath).toLowerCase();
         if (['.md', '.markdown', '.txt', '.html', '.htm'].includes(ext)) {
           const markdown = await readFileAsMarkdown(filePath);
-          const tempDir = fs.mkdtempSync(path.join(tmpdir(), 'liri-fileconvert-'));
+          const tempDir = fs.mkdtempSync(
+            path.join(tmpdir(), 'liri-fileconvert-')
+          );
           try {
             const baseName = path.basename(filePath, path.extname(filePath));
             const outputDir = (

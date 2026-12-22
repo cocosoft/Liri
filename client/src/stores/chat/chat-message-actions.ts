@@ -13,6 +13,7 @@ import i18n from "@/i18n";
 import { removeStreamController } from "./chat-message-shared";
 import { setMessagesImpl } from "./chat-message-set-messages";
 import { getHasPendingSave, flushSaveBlocks } from "./chat-history.slice";
+import { createClientScope, isScopeCurrent } from "./sessionScope";
 import type { MessageSet, MessageGet } from "./chat-message.types";
 
 const logger = createLogger("stores:chat:message");
@@ -831,6 +832,7 @@ export async function loadOlderMessagesImpl(
   }
 
   set({ loadingOlder: true });
+  const scope = createClientScope(sessionId);
   try {
     const { messages: older, hasMore } = await sessionService.loadConversation(
       sessionId,
@@ -841,9 +843,9 @@ export async function loadOlderMessagesImpl(
         maxVisible: MESSAGE_PAGE_VISIBLE,
       },
     );
-    // P0-5（SESS-05，2026-12-20）：请求在途期间切换了会话 ⇒ 丢弃旧会话的「更早一页」，
-    // 不得把旧会话历史拼进新会话或覆盖新会话分页游标（旧实现只按 id 去重后前插）。
-    if ((get().messages[0]?.session_id ?? null) !== sessionId) {
+    // P0-5（SESS-05，2026-12-20）/ P3-1：请求在途期间切换了会话 ⇒ 丢弃旧会话的「更早一页」，
+    // 不得把旧会话历史拼进新会话或覆盖新会话分页游标（统一走前端作用域守卫）。
+    if (!isScopeCurrent(scope, get())) {
       logger.info("[loadOlderMessages] 会话已切换，丢弃旧的更早历史页", {
         sessionId,
         currentSessionId: get().messages[0]?.session_id ?? null,

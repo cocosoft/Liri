@@ -1,0 +1,6 @@
+{"type":"turn/start","schemaVersion":1,"seq":1,"time":1000,"sessionId":"session_fixture_approval_expiry","data":{"turn":1}}
+{"type":"assistant/tool_call","schemaVersion":1,"seq":2,"time":2000,"sessionId":"session_fixture_approval_expiry","data":{"toolCallId":"call-1","name":"powershell","args":{"command":"echo ok"}}}
+{"type":"session/suspension","schemaVersion":1,"seq":3,"time":3000,"sessionId":"session_fixture_approval_expiry","data":{"phase":"suspended","turn":1,"terminationReason":"awaiting_approval","suspendedAtCallSeq":2,"inboxId":"inbox-1","toolCallId":"call-1"}}
+{"type":"tool/result","schemaVersion":1,"seq":4,"time":4000,"sessionId":"session_fixture_approval_expiry","data":{"callSeq":2,"toolCallId":"call-1","result":"[FAILED:permission_denied] approval expired","isError":true,"failureKind":"permission_denied"}}
+{"type":"session/suspension","schemaVersion":1,"seq":5,"time":5000,"sessionId":"session_fixture_approval_expiry","data":{"phase":"expired","turn":1,"reason":"approval_expired","inboxId":"inbox-1","terminationReason":"approval_expired"}}
+{"type":"turn/end","schemaVersion":1,"seq":6,"time":6000,"sessionId":"session_fixture_approval_expiry","data":{"turn":1,"finishReason":"canceled","terminationReason":"approval_expired"}}

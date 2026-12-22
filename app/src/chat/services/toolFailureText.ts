@@ -21,6 +21,122 @@
  * 抽成不依赖 `this` 的函数即可直接单测（见 `app/tests/chat/toolFailureText.test.ts`）。
  */
 
+import {
+  isToolFailureKind,
+  type ToolFailureKind,
+} from '@openliri/infra/utils/toolContract';
+
+/** 统一失败类别（对既有 ToolFailureKind 的语义归并；落盘仍用原枚举） */
+export type ToolFailureClass =
+  | 'not_found'
+  | 'aborted'
+  | 'permission_denied'
+  | 'sandbox_denied'
+  | 'env_unavailable'
+  | 'tool_error';
+
+export type RecoveryNextStep =
+  | 'retry'
+  | 'change_tool'
+  | 'request_approval'
+  | 'ask_user'
+  | 'converge';
+
+export interface ToolFailureResultLike {
+  failureKind?: unknown;
+  error?: unknown;
+  isError?: boolean;
+  status?: string;
+}
+
+export interface RecoveryContext {
+  toolName?: string;
+  errorText?: string;
+}
+
+export interface RecoveryAction {
+  failureClass: ToolFailureClass;
+  nextStep: RecoveryNextStep;
+  message: string;
+}
+
+/** 将工具结果折叠为统一失败类别（未知值保守归为 tool_error） */
+export function classifyToolFailure(
+  result: ToolFailureResultLike
+): ToolFailureClass {
+  const kind = typeof result.failureKind === 'string' ? result.failureKind : '';
+  switch (kind) {
+    case 'not_found':
+      return 'not_found';
+    case 'aborted':
+      return 'aborted';
+    case 'permission_denied':
+    case 'workspace_escape_pending_approval':
+      return 'permission_denied';
+    case 'safety_blocked':
+      return 'sandbox_denied';
+    case 'env_unavailable':
+      return 'env_unavailable';
+    default:
+      return 'tool_error';
+  }
+}
+
+/** 生成结构化恢复动作与可行动文案（禁止空泛“请调整方案”） */
+export function buildRecoveryAction(
+  failureClass: ToolFailureClass,
+  context: RecoveryContext = {}
+): RecoveryAction {
+  const tool = context.toolName?.trim() || '该工具';
+  switch (failureClass) {
+    case 'not_found':
+      return {
+        failureClass,
+        nextStep: 'change_tool',
+        message: `${tool} 的目标不存在：请核对路径/文件名后改用正确目标重试，或改用其他可定位目标的工具。`,
+      };
+    case 'aborted':
+      return {
+        failureClass,
+        nextStep: 'converge',
+        message: `${tool} 执行被中止（非工具失败）；请基于已掌握信息给出阶段性结论，不要重复已中止的操作。`,
+      };
+    case 'permission_denied':
+      return {
+        failureClass,
+        nextStep: 'request_approval',
+        message: `${tool} 需要用户批准或权限放行；请在审批入口确认授权后重试，未获批准前不要假设操作已执行。`,
+      };
+    case 'sandbox_denied':
+      return {
+        failureClass,
+        nextStep: 'change_tool',
+        message: `${tool} 被沙箱或安全策略拦截；请改用沙箱允许的工作区路径/安全命令，或说明需要用户调整沙箱策略后再试。`,
+      };
+    case 'env_unavailable':
+      return {
+        failureClass,
+        nextStep: 'ask_user',
+        message: `${tool} 依赖的运行环境/组件不可用；请先安装或配置所需环境，或告知用户当前阻塞点。`,
+      };
+    default:
+      return {
+        failureClass,
+        nextStep: 'retry',
+        message: `${tool} 执行失败：请依据错误信息检查参数与前置条件后重试；连续失败时改用其他工具或方式。`,
+      };
+  }
+}
+
+/** 落盘 failureKind 校验：只接受既有 ToolFailureKind 枚举；非法值按是否有错误降级 */
+export function resolvePersistedFailureKind(
+  failureKind: unknown,
+  hasError: boolean
+): ToolFailureKind | undefined {
+  if (isToolFailureKind(failureKind)) return failureKind;
+  return hasError ? 'tool_error' : undefined;
+}
+
 /** 失败文案的读取面（工具契约信封 `ToolResult` 的子集） */
 export interface ToolFailureTextSource {
   error?: unknown;

@@ -121,4 +121,14 @@ describe("DelimitedTable（CSV / TSV 表格预览）", () => {
     expect(container.querySelectorAll("tbody tr")).toHaveLength(500);
     expect(screen.getByText("仅显示前 500 行")).toBeInTheDocument();
   });
+
+  it("CSV 引号格式有误时展示错误提示而不是错位表格", () => {
+    const { container } = render(
+      <DelimitedTable content={'a,b\n"未闭合,1'} delimiter="," />,
+    );
+    expect(screen.getByTestId("csv-parse-error")).toHaveTextContent(
+      "第 2 行第 1 列",
+    );
+    expect(container.querySelector("table")).toBeNull();
+  });
 });

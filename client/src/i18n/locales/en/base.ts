@@ -1173,6 +1173,8 @@ const enBase = {
     previewLoadMore: "Load more",
     previewLoadMoreHint: "Showing partial content",
     previewLoadMoreFailed: "Failed to load more. Please retry.",
+    delimitedParseFailed:
+      "Malformed CSV quoting (line {{line}}, column {{column}}); cannot preview as a table.",
     // DocWorkflowProgress
     docAwaitingConfirm: "Awaiting confirmation",
     // ---- P2-1 i18n migration batch 5 (2026-09-27) ----

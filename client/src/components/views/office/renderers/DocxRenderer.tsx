@@ -14,7 +14,11 @@ import { officeApi } from "../../../../services/officeApi";
 import { sanitizeDocHtml } from "./purifyConfig";
 import { resolveDocBlob } from "./officeBlob";
 import { handleClientError } from "../../../../utils/handleError";
-import { buildDocxOutline, type DocxHeading } from "../docxOutline";
+import {
+  buildDocxOutline,
+  pickActiveDocxHeading,
+  type DocxHeading,
+} from "../docxOutline";
 
 interface DocxRendererProps {
   file: FileInfo;
@@ -37,6 +41,7 @@ export function DocxRenderer({ file }: DocxRendererProps) {
   const { previewCache, addToCache, setPreviewState } = useOfficeStore();
   const [html, setHtml] = useState<string | null>(null);
   const [headings, setHeadings] = useState<DocxHeading[]>([]);
+  const [activeHeadingId, setActiveHeadingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -44,6 +49,7 @@ export function DocxRenderer({ file }: DocxRendererProps) {
     let cancelled = false;
     setHtml(null);
     setHeadings([]);
+    setActiveHeadingId(null);
     setLoading(true);
     setPreviewState("loading");
 
@@ -111,6 +117,36 @@ export function DocxRenderer({ file }: DocxRendererProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [file.id, file.name, file.mtime]);
 
+  /** 跟随滚动位置高亮当前所在标题 */
+  useEffect(() => {
+    if (!html || headings.length === 0) return;
+    const el = scrollRef.current;
+    if (!el) return;
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const box = el.getBoundingClientRect();
+      const positions = headings.map((heading) => {
+        const node = el.querySelector<HTMLElement>(`#${heading.id}`);
+        const rect = node?.getBoundingClientRect();
+        return {
+          id: heading.id,
+          top: rect ? rect.top - box.top : Number.POSITIVE_INFINITY,
+        };
+      });
+      setActiveHeadingId(pickActiveDocxHeading(positions, 0));
+    };
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(update);
+    };
+    update();
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      el.removeEventListener("scroll", onScroll);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [html, headings]);
+
   if (loading) {
     return (
       <div
@@ -131,6 +167,7 @@ export function DocxRenderer({ file }: DocxRendererProps) {
   }
 
   const scrollToHeading = (id: string) => {
+    setActiveHeadingId(id);
     const node = scrollRef.current?.querySelector<HTMLElement>(`#${id}`);
     node?.scrollIntoView({ block: "start", behavior: "smooth" });
   };
@@ -147,18 +184,26 @@ export function DocxRenderer({ file }: DocxRendererProps) {
             {t("office.docxOutline", "文档大纲")}
           </p>
           <nav className="space-y-0.5">
-            {headings.map((heading) => (
-              <button
-                key={heading.id}
-                type="button"
-                onClick={() => scrollToHeading(heading.id)}
-                title={heading.text}
-                style={{ paddingLeft: `${(heading.level - 1) * 10 + 6}px` }}
-                className="block w-full truncate rounded py-1 pr-1 text-left text-gray-700 hover:bg-gray-200 dark:text-gray-300 dark:hover:bg-neutral-800"
-              >
-                {heading.text}
-              </button>
-            ))}
+            {headings.map((heading) => {
+              const active = activeHeadingId === heading.id;
+              return (
+                <button
+                  key={heading.id}
+                  type="button"
+                  aria-current={active ? "true" : undefined}
+                  onClick={() => scrollToHeading(heading.id)}
+                  title={heading.text}
+                  style={{ paddingLeft: `${(heading.level - 1) * 10 + 6}px` }}
+                  className={`block w-full truncate rounded py-1 pr-1 text-left ${
+                    active
+                      ? "bg-blue-50 font-medium text-blue-700 dark:bg-blue-900/30 dark:text-blue-300"
+                      : "text-gray-700 hover:bg-gray-200 dark:text-gray-300 dark:hover:bg-neutral-800"
+                  }`}
+                >
+                  {heading.text}
+                </button>
+              );
+            })}
           </nav>
         </aside>
       )}

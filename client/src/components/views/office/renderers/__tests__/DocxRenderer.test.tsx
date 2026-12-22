@@ -146,6 +146,8 @@ describe("DocxRenderer 纸张化预览", () => {
 
       fireEvent.click(buttons[1]!);
       expect(scrolled).toBe(heading);
+      expect(buttons[1]).toHaveAttribute("aria-current", "true");
+      expect(buttons[0]).not.toHaveAttribute("aria-current");
     } finally {
       Element.prototype.scrollIntoView = originalScroll;
     }

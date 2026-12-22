@@ -1134,6 +1134,13 @@ const enWorkspace = {
     confirmDelete: "Delete this note? This cannot be undone.",
     deleted: "Note deleted",
     newNote: "New Note",
+    openMd: "Open MD",
+    openMdTitle: "Open Markdown File",
+    openMdHint:
+      "Open a local .md / .markdown file directly; saving writes back to the same path.",
+    mdPathPlaceholder: "Enter a .md file path, e.g. C:\\Users\\...\\note.md",
+    mdOpening: "Opening...",
+    markdownTitleFixed: "Markdown title comes from the file name",
     refresh: "Refresh",
     connected: "Notebook connected",
     loading: "Loading...",

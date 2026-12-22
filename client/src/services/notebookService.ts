@@ -14,6 +14,7 @@ export interface NotebookSummary {
   cellCount: number;
   editable: boolean;
   isNote: boolean;
+  format: "notebook" | "markdown";
 }
 
 export interface NotebookDetail extends NotebookSummary {
@@ -67,6 +68,14 @@ export const notebookService = {
       params,
     );
     return unwrap(res, "NOTEBOOK_UPDATE").notebook;
+  },
+
+  openMarkdown: async (filePath: string): Promise<NotebookDetail> => {
+    const res = await http.post<{ notebook: NotebookDetail }>(
+      `${ENDPOINTS.notebooks.base}/open-md`,
+      { path: filePath },
+    );
+    return unwrap(res, "NOTEBOOK_OPEN_MD").notebook;
   },
 
   deleteNote: async (id: string): Promise<void> => {

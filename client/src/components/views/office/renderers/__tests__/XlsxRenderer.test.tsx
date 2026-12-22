@@ -219,6 +219,17 @@ describe("XlsxRenderer 表格预览", () => {
     );
   });
 
+  it("切换工作表后激活标签滚动到可见区域", async () => {
+    render(<XlsxRenderer file={file} />);
+    await screen.findByText("苹果");
+    const scrollSpy = Element.prototype.scrollIntoView as ReturnType<
+      typeof vi.fn
+    >;
+    scrollSpy.mockClear();
+    fireEvent.click(screen.getByTestId("xlsx-next-sheet"));
+    await waitFor(() => expect(scrollSpy).toHaveBeenCalled());
+  });
+
   it("隐藏工作表默认不显示，可展开显示并切换", async () => {
     downloadMock.mockResolvedValue({
       ok: true,

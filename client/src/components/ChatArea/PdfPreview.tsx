@@ -67,6 +67,20 @@ export function classifyPdfLoadError(err: unknown): PdfLoadFailureKind {
   return "other";
 }
 
+/**
+ * 解析页码输入：仅接受正整数（超出总页数时夹取到末页），非法输入返回 null。
+ */
+export function parsePdfPageInput(
+  raw: string,
+  totalPages: number,
+): number | null {
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+  const value = Number(trimmed);
+  if (!Number.isFinite(value) || value < 1) return null;
+  return Math.min(Math.max(1, totalPages), value);
+}
+
 export interface PdfPageRect {
   page: number;
   top: number;
@@ -116,6 +130,12 @@ export default function PdfPreview({
   const [searching, setSearching] = useState(false);
   const [outline, setOutline] = useState<PdfOutlineItem[]>([]);
   const [outlinePages, setOutlinePages] = useState<Record<string, number>>({});
+  const [pageInput, setPageInput] = useState("1");
+
+  /** 当前页变化时同步页码输入框（滚动翻页/大纲/搜索跳转均可保持一致） */
+  useEffect(() => {
+    setPageInput(String(currentPage));
+  }, [currentPage]);
 
   const retry = useCallback(() => setReloadTick((v) => v + 1), []);
 
@@ -510,12 +530,38 @@ export default function PdfPreview({
           </button>
           <span
             data-testid="pdf-page-count"
-            className="min-w-[72px] text-center text-gray-600 dark:text-gray-300"
+            className="flex items-center gap-1 text-gray-600 dark:text-gray-300"
           >
-            {t("office.pdfPagePosition", "第 {{current}} / {{total}} 页", {
-              current: currentPage,
-              total: doc.numPages,
-            })}
+            <span>{t("office.pdfPagePrefix", "第")}</span>
+            <input
+              type="text"
+              inputMode="numeric"
+              value={pageInput}
+              onChange={(event) =>
+                setPageInput(event.target.value.replace(/[^\d]/g, ""))
+              }
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  const target = parsePdfPageInput(pageInput, doc.numPages);
+                  if (target !== null) {
+                    setPageInput(String(target));
+                    goToPage(target);
+                  } else {
+                    setPageInput(String(currentPage));
+                  }
+                }
+              }}
+              onBlur={() => setPageInput(String(currentPage))}
+              aria-label={t("office.pdfJumpPage", "跳转到页码")}
+              title={t("office.pdfJumpPage", "跳转到页码")}
+              data-testid="pdf-page-input"
+              className="h-6 w-11 rounded border border-gray-300 bg-white px-1 text-center text-xs text-gray-700 outline-none focus:border-blue-500 dark:border-gray-600 dark:bg-neutral-800 dark:text-gray-200"
+            />
+            <span>
+              {t("office.pdfPageSuffix", "/ {{total}} 页", {
+                total: doc.numPages,
+              })}
+            </span>
           </span>
           <button
             type="button"

@@ -93,6 +93,8 @@ export function CenterPanel() {
     selectFile,
     setPreviewState,
     setPreviewZoom,
+    refreshFileList,
+    invalidatePreviewCache,
   } = useOfficeStore();
 
   /** 操作失败提示（底部浮层，自动消失） */
@@ -119,6 +121,36 @@ export function CenterPanel() {
       showActionError(t("office.downloadFailed", "下载失败"));
     }
   }, [selectedFile, showActionError, t]);
+
+  /** 强制刷新预览：清缓存 + 刷新列表（更新 mtime）+ 重新挂载渲染器 */
+  const [previewVersion, setPreviewVersion] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+  const handleRefreshPreview = useCallback(async () => {
+    if (!selectedFile || refreshing) return;
+    setRefreshing(true);
+    invalidatePreviewCache(selectedFile.id);
+    try {
+      await refreshFileList();
+      setPreviewVersion((value) => value + 1);
+      setPreviewState("loading");
+    } catch (err) {
+      handleClientError(err, {
+        module: "views:office:CenterPanel",
+        action: "refreshPreview",
+      });
+      showActionError(t("office.previewRefreshFailed", "刷新预览失败"));
+    } finally {
+      setRefreshing(false);
+    }
+  }, [
+    selectedFile,
+    refreshing,
+    invalidatePreviewCache,
+    refreshFileList,
+    setPreviewState,
+    showActionError,
+    t,
+  ]);
 
   /** 缩放控制 */
   const zoomIn = () => setPreviewZoom(previewZoom + 10);
@@ -270,6 +302,16 @@ export function CenterPanel() {
             </button>
             <span className="text-gray-300 dark:text-gray-600 mx-1">|</span>
             <button
+              type="button"
+              onClick={() => void handleRefreshPreview()}
+              disabled={refreshing}
+              title={t("office.refreshPreview", "刷新预览")}
+              aria-label={t("office.refreshPreview", "刷新预览")}
+              className="px-2 py-0.5 text-xs rounded hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-400 disabled:opacity-40"
+            >
+              ↻
+            </button>
+            <button
               onClick={handleDownload}
               className="px-2 py-0.5 text-xs rounded hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-400"
             >
@@ -308,6 +350,7 @@ export function CenterPanel() {
         ) : (
           selectedFile && (
             <PreviewContent
+              key={`${selectedFile.id}:${previewVersion}`}
               file={selectedFile}
               onActionError={showActionError}
               contentZoom={previewZoom}

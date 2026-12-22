@@ -46,6 +46,8 @@ export const enWorkspaceOffice = {
   backToHome: "Back to Office",
   docList: "Document List",
   download: "Download",
+  refreshPreview: "Refresh preview",
+  previewRefreshFailed: "Failed to refresh preview",
   cancel: "Cancel",
   backToList: "Back to list",
   mailFrom: "From",

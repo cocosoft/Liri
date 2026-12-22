@@ -9,7 +9,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOfficeStore, type FileInfo } from "../../../../stores/officeStore";
-import { officeApi } from "../../../../services/officeApi";
 import { markStart } from "../../../../hooks/usePerformanceMarks";
 import { handleClientError } from "../../../../utils/handleError";
 import {
@@ -23,11 +22,16 @@ import {
   type XlsxSheetModel,
   type XlsxUnsupportedFeatures,
 } from "./xlsxWorkbook";
-import { resolveDocBlob } from "./officeBlob";
+import {
+  loadOfficeFileBytes,
+  type OfficeRendererSource,
+} from "./officeRendererSource";
 import { usePreviewFindShortcut } from "../usePreviewFindShortcut";
 
 interface XlsxRendererProps {
   file: FileInfo;
+  /** 自定义二进制来源（聊天文件面板按绝对路径读取）；提供后不读写办公预览缓存 */
+  source?: OfficeRendererSource;
 }
 
 interface CellSelection {
@@ -53,13 +57,15 @@ function formatStatNumber(value: number): string {
   return String(Math.round(value * 100) / 100);
 }
 
-export function XlsxRenderer({ file }: XlsxRendererProps) {
+export function XlsxRenderer({ file, source }: XlsxRendererProps) {
   const { t } = useTranslation();
   const { previewCache, addToCache, setPreviewState } = useOfficeStore();
   const [sheets, setSheets] = useState<XlsxSheetModel[] | null>(null);
+  const [renderError, setRenderError] = useState<string | null>(null);
   const [unsupported, setUnsupported] = useState<XlsxUnsupportedFeatures | null>(
     null,
   );
+  const useOfficeCache = !source;
   const [activeSheet, setActiveSheet] = useState(0);
   const [selection, setSelection] = useState<CellRange | null>(null);
   const [copyResult, setCopyResult] = useState<{
@@ -91,6 +97,7 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
   useEffect(() => {
     let cancelled = false;
     setSheets(null);
+    setRenderError(null);
     setUnsupported(null);
     setActiveSheet(0);
     setSelection(null);
@@ -98,10 +105,10 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
     setSearchOpen(false);
     setSearchQuery("");
     setLoading(true);
-    setPreviewState("loading");
+    if (useOfficeCache) setPreviewState("loading");
 
     async function load() {
-      const cached = previewCache[file.id];
+      const cached = useOfficeCache ? previewCache[file.id] : undefined;
       if (cached && cached.mtime === file.mtime && cached.data) {
         try {
           const parsed: unknown = JSON.parse(cached.data);
@@ -133,16 +140,15 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
 
       try {
         const doneDownload = markStart("doc-download");
-        const res = await officeApi.downloadDoc(file.name);
-        const blob = await resolveDocBlob(
-          res,
+        const buffer = await loadOfficeFileBytes(
+          file,
+          source,
           t("office.xlsxLoadFailed", "表格加载失败"),
         );
         doneDownload();
         if (cancelled) return;
 
         const doneParse = markStart("doc-purify");
-        const buffer = await blob.arrayBuffer();
         const models = parseXlsxWorkbook(buffer);
         const detected = detectXlsxUnsupportedFeatures(buffer);
         doneParse();
@@ -150,25 +156,27 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
 
         setSheets(models);
         setUnsupported(detected);
-        addToCache(
-          file.id,
-          "",
-          file.mtime,
-          JSON.stringify({ sheets: models, unsupported: detected }),
-        );
-        setPreviewState("success");
+        if (useOfficeCache) {
+          addToCache(
+            file.id,
+            "",
+            file.mtime,
+            JSON.stringify({ sheets: models, unsupported: detected }),
+          );
+          setPreviewState("success");
+        }
       } catch (err) {
         if (cancelled) return;
         handleClientError(err, {
           module: "views:office:XlsxRenderer",
           action: "render",
         });
-        setPreviewState(
-          "error",
+        const message =
           err instanceof Error
             ? err.message
-            : t("office.xlsxLoadFailed", "表格加载失败"),
-        );
+            : t("office.xlsxLoadFailed", "表格加载失败");
+        setRenderError(message);
+        if (useOfficeCache) setPreviewState("error", message);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -179,7 +187,7 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [file.id, file.name, file.mtime]);
+  }, [file.id, file.name, file.mtime, source]);
 
   const sheet = sheets?.[activeSheet] ?? null;
 
@@ -467,8 +475,8 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
 
   if (!sheets || sheets.length === 0 || !sheet) {
     return (
-      <div className="flex items-center justify-center h-full text-gray-400">
-        {t("office.xlsxRenderFailed", "无法渲染表格内容")}
+      <div className="flex items-center justify-center h-full px-4 text-center text-gray-400">
+        {renderError ?? t("office.xlsxRenderFailed", "无法渲染表格内容")}
       </div>
     );
   }

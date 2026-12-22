@@ -179,6 +179,21 @@ describe("PptxRenderer 幻灯片播放器", () => {
     expect(useOfficeStore.getState().previewError).toBe("ppt 加载失败");
   });
 
+  it("source 模式：走自定义 loadBytes，不写办公缓存/状态", async () => {
+    const loadBytes = vi
+      .fn()
+      .mockResolvedValue(new TextEncoder().encode("pptx").buffer);
+    render(<PptxRenderer file={file} source={{ loadBytes }} />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("pptx-stage")).toHaveTextContent("Slide 1");
+    });
+    expect(loadBytes).toHaveBeenCalledTimes(1);
+    expect(downloadMock).not.toHaveBeenCalled();
+    expect(useOfficeStore.getState().previewState).toBe("idle");
+    expect(useOfficeStore.getState().previewCache[file.id]).toBeUndefined();
+  });
+
   it("展示演讲者备注面板，翻页同步当前页备注并提示无备注页", async () => {
     render(<PptxRenderer file={file} />);
     await waitFor(() => {

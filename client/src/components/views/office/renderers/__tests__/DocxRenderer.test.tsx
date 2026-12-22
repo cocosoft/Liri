@@ -124,6 +124,27 @@ describe("DocxRenderer 纸张化预览", () => {
     expect(useOfficeStore.getState().previewError).toBe("下载失败 x");
   });
 
+  it("source 模式：走自定义 loadBytes，不读写办公预览缓存与状态", async () => {
+    const loadBytes = vi
+      .fn()
+      .mockResolvedValue(new TextEncoder().encode("docx").buffer);
+    render(<DocxRenderer file={file} source={{ loadBytes }} />);
+
+    expect(await screen.findByText("标题")).toBeInTheDocument();
+    expect(loadBytes).toHaveBeenCalledTimes(1);
+    expect(downloadMock).not.toHaveBeenCalled();
+    expect(useOfficeStore.getState().previewState).toBe("idle");
+    expect(useOfficeStore.getState().previewCache[file.id]).toBeUndefined();
+  });
+
+  it("source 模式失败时在组件内显示具体错误信息", async () => {
+    const loadBytes = vi.fn().mockRejectedValue(new Error("路径不可读"));
+    render(<DocxRenderer file={file} source={{ loadBytes }} />);
+
+    expect(await screen.findByText("路径不可读")).toBeInTheDocument();
+    expect(useOfficeStore.getState().previewState).toBe("idle");
+  });
+
   it("文档内搜索：高亮命中计数、上下切换与关闭清理", async () => {
     convertToHtmlMock.mockResolvedValue({
       value: "<p>苹果 香蕉 苹果派</p>",

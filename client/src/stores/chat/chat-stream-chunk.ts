@@ -17,7 +17,7 @@ import { useContextWatermarkStore } from "@/stores/contextWatermarkStore";
 import { playWarningSound } from "@/services/SoundService";
 import { stripStructuralTags } from "./chat-toolcall.slice";
 import { friendlyErrorSummary } from "@/utils/friendlyError";
-import { switchState } from "./chat-message-shared";
+import { switchState, isCurrentUiSession } from "./chat-message-shared";
 import { createLogger } from "@/utils/logger";
 import type { SaveQueue } from "./chat-history.slice";
 import type { StreamChunk } from "@/services/chatService";
@@ -150,6 +150,7 @@ export async function processChunk(
 
   // AB-5：以 batch.latestMessages 为累积基准（同帧内多个 chunk 连续累加）
   const current = batch.latestMessages ?? get().messages;
+  const uiActive = isCurrentUiSession(get, sid);
   const msgIdx = current.findIndex((m) => m.id === assistantId);
 
   if (msgIdx === -1) {
@@ -164,11 +165,11 @@ export async function processChunk(
   // （全部保留在 processChunk 内，不写入 aggregator 事件流，避免回放时重复触发副作用）
   switch (chunk.type) {
     case "status":
-      set({ streamingStatus: chunk.content });
+      if (uiActive) set({ streamingStatus: chunk.content });
       break;
 
     case "reconnect_status":
-      set({ streamingStatus: chunk.content });
+      if (uiActive) set({ streamingStatus: chunk.content });
       break;
 
     case "context_state": {
@@ -181,7 +182,7 @@ export async function processChunk(
         // CS02：水位判据只用 `chunk.watermarkState`（结构化）；不再解析 content 文本
         // —— 全部 context_state 生产者均带该字段（chat-handlers 的 onProgress 守卫 +
         // streamMessageFlow 降级分支），文本解析分支已无可达路径。
-        set({ streamingStatus: chunk.content });
+        if (uiActive) set({ streamingStatus: chunk.content });
       }
       break;
     }
@@ -264,19 +265,22 @@ export async function processChunk(
             currentStep: ep.currentStep ?? "",
           });
         }
-        set({
-          executionPhase: {
-            phase: progressData.phase,
-            progress: progressData.progress,
-            description: progressData.description,
-          },
-        });
+        if (uiActive) {
+          set({
+            executionPhase: {
+              phase: progressData.phase,
+              progress: progressData.progress,
+              description: progressData.description,
+            },
+          });
+        }
       }
       break;
 
     case "error": {
+      // P1-19：后台流错误不得覆盖/去重当前 UI 会话的全局错误状态
       // 错误去重：已有 error 状态时仅补充 errorCode，不重复追加 status 块/覆盖错误文本
-      const hasExistingError = !!get().error;
+      const hasExistingError = uiActive && !!get().error;
       if (!hasExistingError) {
         // 注入友好摘要到 chunk._meta，供 aggregator 渲染 assistant/status 块
         chunk = {
@@ -317,7 +321,7 @@ export async function processChunk(
         if (chunk.errorCode && chunk.errorCode !== "UNKNOWN") {
           set({ errorCode: chunk.errorCode });
         }
-      } else {
+      } else if (uiActive) {
         set({
           error: chunk.content,
           errorCode: chunk.errorCode || "UNKNOWN",
@@ -355,13 +359,15 @@ export async function processChunk(
         }
         // 明确等待态：question 到达后 executionPhase 切换为"等待回答"，
         // 让 StatusFloatBar / 输入框区域明确提示用户需要作答，而不是"执行中"。
-        set({
-          executionPhase: {
-            phase: "implementing",
-            progress: 0,
-            description: "等待您的回答",
-          },
-        });
+        if (uiActive) {
+          set({
+            executionPhase: {
+              phase: "implementing",
+              progress: 0,
+              description: "等待您的回答",
+            },
+          });
+        }
         playWarningSound();
       }
       break;

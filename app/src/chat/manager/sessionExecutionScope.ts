@@ -47,7 +47,10 @@ export function createScopedStreamAppender(
   onScopeChange?: (scope: SessionExecutionScope) => void
 ): ScopedStreamAppend {
   let boundSessionId = initialSessionId ?? '';
-  let scope: SessionExecutionScope | null = null;
+  let scope: SessionExecutionScope | null = initialSessionId
+    ? createExecutionScope(initialSessionId, 'stream')
+    : null;
+  if (scope) onScopeChange?.(scope);
   return (sessionId, event, options) => {
     if (!scope || boundSessionId !== sessionId) {
       boundSessionId = sessionId;

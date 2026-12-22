@@ -94,3 +94,15 @@ export type {
   SessionMemoryCompactResult,
   SessionMemoryCompactionResult,
 } from './sessionMemoryCompact';
+
+export {
+  buildContinuationSummary,
+  validateCompactionCommit,
+} from './compactionInvariant';
+export type {
+  CompactionCommitDecision,
+  CompactionCommitInput,
+  CompactionRejectReason,
+  ContinuationProjection,
+  ContinuationSummary,
+} from './compactionInvariant';

@@ -389,6 +389,8 @@ export const zhWorkspaceOffice = {
   xlsxShowHiddenSheets: "显示隐藏工作表（{{count}}）",
   xlsxHideHiddenSheets: "收起隐藏工作表",
   delimitedSearchPlaceholder: "在表格中搜索",
+  delimitedViewTable: "表格",
+  delimitedViewText: "文本",
   xlsxFileTooLarge: "文件超过 {{mb}} MB，暂不支持预览，请下载后查看",
   xlsxTooManyCells: "工作簿单元格总数超过 {{limit}} 个，暂不支持预览",
   xlsxParseTimeout: "表格解析超时（{{seconds}} 秒），请重试或下载查看",

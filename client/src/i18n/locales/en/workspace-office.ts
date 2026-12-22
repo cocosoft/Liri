@@ -310,6 +310,8 @@ export const enWorkspaceOffice = {
   xlsxShowHiddenSheets: "Show hidden sheets ({{count}})",
   xlsxHideHiddenSheets: "Hide hidden sheets",
   delimitedSearchPlaceholder: "Search in table",
+  delimitedViewTable: "Table",
+  delimitedViewText: "Text",
   xlsxFileTooLarge:
     "File exceeds {{mb}} MB and cannot be previewed; download to view it",
   xlsxTooManyCells:

@@ -4,7 +4,11 @@ import hljs from "highlight.js/lib/core";
 import "highlight.js/styles/github-dark.css";
 import { handleClientError } from "../../utils/handleError";
 import { usePreviewFindShortcut } from "../../hooks/usePreviewFindShortcut";
-import { applySearchHighlights, findMatchOffsets } from "./pdfSearch";
+import {
+  applySearchHighlights,
+  findMatchRanges,
+  hasValidSearchPattern,
+} from "./pdfSearch";
 import bash from "highlight.js/lib/languages/bash";
 import c from "highlight.js/lib/languages/c";
 import cmake from "highlight.js/lib/languages/cmake";
@@ -241,6 +245,9 @@ function CodeBlock({
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [activeMatch, setActiveMatch] = useState(-1);
+  const [caseSensitive, setCaseSensitive] = useState(false);
+  const [wholeWord, setWholeWord] = useState(false);
+  const [useRegex, setUseRegex] = useState(false);
   const codeRef = useRef<HTMLElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const openSearch = useCallback(() => setSearchOpen(true), []);
@@ -279,10 +286,18 @@ function CodeBlock({
     }
   }, [code, language]);
 
-  const matchCount = useMemo(
-    () => (searchable ? findMatchOffsets(code, query).length : 0),
-    [searchable, code, query],
+  const searchOptions = useMemo(
+    () => ({ caseSensitive, wholeWord, regex: useRegex }),
+    [caseSensitive, wholeWord, useRegex],
   );
+  const matchCount = useMemo(
+    () => (searchable ? findMatchRanges(code, query, searchOptions).length : 0),
+    [searchable, code, query, searchOptions],
+  );
+  const regexInvalid =
+    query.trim() !== "" &&
+    useRegex &&
+    !hasValidSearchPattern(query, searchOptions);
   const activeIndex =
     matchCount === 0
       ? -1
@@ -293,13 +308,13 @@ function CodeBlock({
     if (!searchable) return;
     const el = codeRef.current;
     if (!el) return;
-    applySearchHighlights(el, query, activeIndex);
+    applySearchHighlights(el, query, activeIndex, searchOptions);
     if (query.trim() && activeIndex >= 0) {
       el.querySelector<HTMLElement>(
         "mark.pdf-search-mark-active",
       )?.scrollIntoView?.({ block: "center", behavior: "smooth" });
     }
-  }, [searchable, query, activeIndex, highlighted, wrap]);
+  }, [searchable, query, activeIndex, highlighted, wrap, searchOptions]);
 
   const stepMatch = (delta: number) => {
     if (matchCount === 0) return;
@@ -317,6 +332,17 @@ function CodeBlock({
 
   const searchNavClass =
     "flex h-5 w-5 items-center justify-center rounded border border-gray-600 text-gray-300 hover:bg-gray-700 disabled:opacity-40";
+
+  const searchOptionClass = (active: boolean) =>
+    `flex h-5 min-w-5 items-center justify-center rounded border px-1 text-[10px] ${
+      active
+        ? "border-blue-500 bg-blue-600 text-white"
+        : "border-gray-600 text-gray-300 hover:bg-gray-700"
+    }`;
+
+  const resetMatchOnOptionChange = () => {
+    setActiveMatch(query.trim() ? 0 : -1);
+  };
 
   const displayLang = language
     ? LANG_DISPLAY[language.toLowerCase()] || language
@@ -369,21 +395,65 @@ function CodeBlock({
                   data-testid="code-search-input"
                   className="h-6 w-36 rounded border border-gray-600 bg-gray-900 px-2 text-xs text-gray-200 outline-none focus:border-blue-500"
                 />
+                <button
+                  type="button"
+                  aria-pressed={caseSensitive}
+                  aria-label={t("office.codeSearchCaseSensitive", "区分大小写")}
+                  title={t("office.codeSearchCaseSensitive", "区分大小写")}
+                  data-testid="code-search-case"
+                  onClick={() => {
+                    setCaseSensitive((v) => !v);
+                    resetMatchOnOptionChange();
+                  }}
+                  className={searchOptionClass(caseSensitive)}
+                >
+                  Aa
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={wholeWord}
+                  aria-label={t("office.codeSearchWholeWord", "全词匹配")}
+                  title={t("office.codeSearchWholeWord", "全词匹配")}
+                  data-testid="code-search-whole-word"
+                  onClick={() => {
+                    setWholeWord((v) => !v);
+                    resetMatchOnOptionChange();
+                  }}
+                  className={searchOptionClass(wholeWord)}
+                >
+                  W
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={useRegex}
+                  aria-label={t("office.codeSearchRegex", "正则表达式")}
+                  title={t("office.codeSearchRegex", "正则表达式")}
+                  data-testid="code-search-regex"
+                  onClick={() => {
+                    setUseRegex((v) => !v);
+                    resetMatchOnOptionChange();
+                  }}
+                  className={searchOptionClass(useRegex)}
+                >
+                  .*
+                </button>
                 <span
                   data-testid="code-search-count"
                   className="min-w-[44px] text-center text-[11px] text-gray-400"
                 >
                   {query.trim()
-                    ? matchCount > 0
-                      ? t(
-                          "office.codeSearchPosition",
-                          "{{current}} / {{total}}",
-                          {
-                            current: activeIndex + 1,
-                            total: matchCount,
-                          },
-                        )
-                      : t("office.codeSearchNoResult", "无结果")
+                    ? regexInvalid
+                      ? t("office.codeSearchInvalidRegex", "正则表达式无效")
+                      : matchCount > 0
+                        ? t(
+                            "office.codeSearchPosition",
+                            "{{current}} / {{total}}",
+                            {
+                              current: activeIndex + 1,
+                              total: matchCount,
+                            },
+                          )
+                        : t("office.codeSearchNoResult", "无结果")
                     : ""}
                 </span>
                 <button

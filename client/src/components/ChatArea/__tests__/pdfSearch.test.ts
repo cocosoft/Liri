@@ -7,6 +7,8 @@ import {
   clearSearchHighlights,
   collectPdfSearchHits,
   findMatchOffsets,
+  findMatchRanges,
+  hasValidSearchPattern,
 } from "../pdfSearch";
 
 describe("findMatchOffsets / collectPdfSearchHits", () => {
@@ -23,6 +25,29 @@ describe("findMatchOffsets / collectPdfSearchHits", () => {
       { page: 3, occurrence: 0 },
     ]);
     expect(collectPdfSearchHits(["abc"], "")).toEqual([]);
+  });
+
+  it("支持区分大小写、全词与正则匹配（含非法正则处理）", () => {
+    expect(
+      findMatchOffsets("Hello hello HELLO", "hello", { caseSensitive: true }),
+    ).toEqual([6]);
+    expect(
+      findMatchOffsets("foo bar foobar bar", "bar", { wholeWord: true }),
+    ).toEqual([4, 15]);
+    expect(
+      findMatchOffsets("Ab ab AB", "ab", {
+        regex: true,
+        caseSensitive: true,
+      }),
+    ).toEqual([3]);
+    expect(findMatchRanges("a1 b22 c333", "\\d+", { regex: true })).toEqual([
+      { start: 1, end: 2 },
+      { start: 4, end: 6 },
+      { start: 8, end: 11 },
+    ]);
+    expect(findMatchRanges("abc", "(", { regex: true })).toEqual([]);
+    expect(hasValidSearchPattern("(", { regex: true })).toBe(false);
+    expect(hasValidSearchPattern("(", { regex: false })).toBe(true);
   });
 });
 
@@ -74,5 +99,14 @@ describe("applySearchHighlights（文本层 mark 包裹）", () => {
     expect(layer.querySelectorAll("mark").length).toBe(0);
     applySearchHighlights(layer, "");
     expect(layer.querySelectorAll("mark").length).toBe(0);
+  });
+
+  it("正则匹配按实际命中长度包裹 mark", () => {
+    const layer = makeLayer(["x", "a1 b22"]);
+    applySearchHighlights(layer, "\\d+", 1, { regex: true });
+    const marks = Array.from(layer.querySelectorAll("mark.pdf-search-mark"));
+    expect(marks.map((mark) => mark.textContent)).toEqual(["1", "22"]);
+    expect(marks[1]!.className).toContain("pdf-search-mark-active");
+    expect(layer.textContent).toBe("xa1 b22");
   });
 });

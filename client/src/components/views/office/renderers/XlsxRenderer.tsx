@@ -73,6 +73,7 @@ export function XlsxRenderer({ file, source }: XlsxRendererProps) {
   );
   const useOfficeCache = !source;
   const [activeSheet, setActiveSheet] = useState(0);
+  const [showHidden, setShowHidden] = useState(false);
   const [selection, setSelection] = useState<CellRange | null>(null);
   const [copyResult, setCopyResult] = useState<{
     ok: boolean;
@@ -89,6 +90,29 @@ export function XlsxRenderer({ file, source }: XlsxRendererProps) {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const openSearch = useCallback(() => setSearchOpen(true), []);
   usePreviewFindShortcut(true, searchInputRef, openSearch);
+
+  const hiddenSheetCount = useMemo(
+    () => (sheets ?? []).filter((item) => item.hidden).length,
+    [sheets],
+  );
+  /** 当前可见标签对应的 sheets 下标（默认隐藏 hidden 工作表；全隐藏时兜底全显示） */
+  const visibleSheetIndexes = useMemo(() => {
+    if (!sheets) return [];
+    const all = sheets.map((_, index) => index);
+    if (showHidden || hiddenSheetCount === 0) return all;
+    const visible = all.filter((index) => !sheets[index]!.hidden);
+    return visible.length > 0 ? visible : all;
+  }, [sheets, showHidden, hiddenSheetCount]);
+  const effectiveSheetIndex = visibleSheetIndexes.includes(activeSheet)
+    ? activeSheet
+    : (visibleSheetIndexes[0] ?? 0);
+
+  useEffect(() => {
+    if (!sheets || visibleSheetIndexes.length === 0) return;
+    if (visibleSheetIndexes.includes(activeSheet)) return;
+    setActiveSheet(visibleSheetIndexes[0]!);
+    setSelection(null);
+  }, [sheets, visibleSheetIndexes, activeSheet]);
 
   useEffect(() => {
     const stopDrag = () => {
@@ -107,6 +131,7 @@ export function XlsxRenderer({ file, source }: XlsxRendererProps) {
     setRenderError(null);
     setUnsupported(null);
     setActiveSheet(0);
+    setShowHidden(false);
     setSelection(null);
     setCopyResult(null);
     setSearchOpen(false);
@@ -224,7 +249,7 @@ export function XlsxRenderer({ file, source }: XlsxRendererProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [file.id, file.name, file.mtime, source]);
 
-  const sheet = sheets?.[activeSheet] ?? null;
+  const sheet = sheets?.[effectiveSheetIndex] ?? null;
 
   const selected = selection?.anchor ?? null;
   const rangeBounds = useMemo<CellBounds | null>(() => {
@@ -300,9 +325,15 @@ export function XlsxRenderer({ file, source }: XlsxRendererProps) {
       searchOpen &&
       searchQuery.trim() &&
       searchMatches.length === 0
-        ? findXlsxMatchesInOtherSheets(sheets, activeSheet, searchQuery)
+        ? findXlsxMatchesInOtherSheets(sheets, effectiveSheetIndex, searchQuery)
         : [],
-    [sheets, searchOpen, searchQuery, searchMatches.length, activeSheet],
+    [
+      sheets,
+      searchOpen,
+      searchQuery,
+      searchMatches.length,
+      effectiveSheetIndex,
+    ],
   );
   const matchKeys = useMemo(
     () => new Set(searchMatches.map((hit) => `${hit.r}:${hit.c}`)),
@@ -493,13 +524,12 @@ export function XlsxRenderer({ file, source }: XlsxRendererProps) {
       (e.ctrlKey || e.metaKey) &&
       (e.key === "PageDown" || e.key === "PageUp")
     ) {
-      if (!sheets || sheets.length <= 1) return;
+      if (!sheets || visibleSheetIndexes.length <= 1) return;
       e.preventDefault();
       const delta = e.key === "PageDown" ? 1 : -1;
-      setActiveSheet(
-        (prev) => (prev + delta + sheets.length) % sheets.length,
-      );
-      setSelection(null);
+      const total = visibleSheetIndexes.length;
+      const pos = Math.max(0, visibleSheetIndexes.indexOf(effectiveSheetIndex));
+      switchSheet(visibleSheetIndexes[(pos + delta + total) % total]!);
       return;
     }
     /** Enter / Tab 按表格习惯移动选中单元格（Shift 反向） */
@@ -560,13 +590,15 @@ export function XlsxRenderer({ file, source }: XlsxRendererProps) {
       )
     : "";
   const switchSheet = (index: number) => {
+    if (sheets[index]?.hidden) setShowHidden(true);
     setActiveSheet(index);
     setSelection(null);
   };
   const stepSheet = (delta: number) => {
-    const total = sheets.length;
+    const total = visibleSheetIndexes.length;
     if (total <= 1) return;
-    switchSheet(((activeSheet + delta) % total + total) % total);
+    const pos = Math.max(0, visibleSheetIndexes.indexOf(effectiveSheetIndex));
+    switchSheet(visibleSheetIndexes[(pos + delta + total) % total]!);
   };
 
   const rowHeaderWidth = 44;
@@ -1059,7 +1091,7 @@ export function XlsxRenderer({ file, source }: XlsxRendererProps) {
 
       {/* 工作表 tab（左右切换按钮 + 横向滚动） */}
       <div className="flex shrink-0 items-center gap-1 border-t border-gray-200 bg-gray-50 px-2 py-1 dark:border-gray-700 dark:bg-gray-900">
-        {sheets.length > 1 && (
+        {visibleSheetIndexes.length > 1 && (
           <button
             type="button"
             onClick={() => stepSheet(-1)}
@@ -1081,16 +1113,26 @@ export function XlsxRenderer({ file, source }: XlsxRendererProps) {
           }}
           className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
         >
-          {sheets.map((item, index) => {
-            const active = index === activeSheet;
+          {visibleSheetIndexes.map((index) => {
+            const item = sheets[index]!;
+            const active = index === effectiveSheetIndex;
+            const hiddenStyle = item.hidden
+              ? " italic opacity-70"
+              : "";
             return (
               <button
                 key={`${item.name}-${index}`}
                 type="button"
                 role="tab"
                 aria-selected={active}
+                title={
+                  item.hidden
+                    ? t("office.xlsxHiddenSheet", "隐藏工作表")
+                    : undefined
+                }
+                data-sheet-hidden={item.hidden ? "true" : undefined}
                 onClick={() => switchSheet(index)}
-                className={`shrink-0 rounded px-2 py-1 text-xs transition-colors ${
+                className={`shrink-0 rounded px-2 py-1 text-xs transition-colors${hiddenStyle} ${
                   active
                     ? "bg-white text-blue-600 shadow-sm dark:bg-gray-700 dark:text-blue-300"
                     : "text-gray-600 hover:bg-gray-200 dark:text-gray-400 dark:hover:bg-gray-800"
@@ -1101,7 +1143,29 @@ export function XlsxRenderer({ file, source }: XlsxRendererProps) {
             );
           })}
         </div>
-        {sheets.length > 1 && (
+        {hiddenSheetCount > 0 && (
+          <button
+            type="button"
+            data-testid="xlsx-toggle-hidden-sheets"
+            aria-pressed={showHidden}
+            title={
+              showHidden
+                ? t("office.xlsxHideHiddenSheets", "收起隐藏工作表")
+                : t("office.xlsxShowHiddenSheets", "显示隐藏工作表（{{count}}）", {
+                    count: hiddenSheetCount,
+                  })
+            }
+            onClick={() => setShowHidden((value) => !value)}
+            className="shrink-0 rounded px-1.5 py-0.5 text-[11px] text-gray-500 hover:bg-gray-200 dark:text-gray-400 dark:hover:bg-gray-700"
+          >
+            {showHidden
+              ? t("office.xlsxHideHiddenSheets", "收起隐藏工作表")
+              : t("office.xlsxShowHiddenSheets", "显示隐藏工作表（{{count}}）", {
+                  count: hiddenSheetCount,
+                })}
+          </button>
+        )}
+        {visibleSheetIndexes.length > 1 && (
           <button
             type="button"
             onClick={() => stepSheet(1)}

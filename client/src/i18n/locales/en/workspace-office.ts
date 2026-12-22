@@ -303,6 +303,9 @@ export const enWorkspaceOffice = {
   xlsxUnsupportedSeparator: ", ",
   xlsxPrevSheet: "Previous sheet",
   xlsxNextSheet: "Next sheet",
+  xlsxHiddenSheet: "Hidden sheet",
+  xlsxShowHiddenSheets: "Show hidden sheets ({{count}})",
+  xlsxHideHiddenSheets: "Hide hidden sheets",
   delimitedSearchPlaceholder: "Search in table",
   xlsxFileTooLarge:
     "File exceeds {{mb}} MB and cannot be previewed; download to view it",

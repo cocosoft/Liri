@@ -91,6 +91,27 @@ describe("xlsxWorkbook 表格模型", () => {
     expect(models[1]?.cells["0:0"]?.text).toBe("B");
   });
 
+  it("parseXlsxWorkbook 识别隐藏工作表（Hidden 1/2）", () => {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["可见"]]), "可见");
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["隐藏"]]), "隐藏");
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.aoa_to_sheet([["极隐藏"]]),
+      "极隐藏",
+    );
+    wb.Workbook = {
+      Sheets: [{ Hidden: 0 }, { Hidden: 1 }, { Hidden: 2 }],
+    };
+    const buf = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+    const models = parseXlsxWorkbook(buf);
+    expect(models.map((m) => [m.name, Boolean(m.hidden)])).toEqual([
+      ["可见", false],
+      ["隐藏", true],
+      ["极隐藏", true],
+    ]);
+  });
+
   it("统计总单元格数并校验上限；bundle 同时返回不支持对象", () => {
     const fakeWorkbook = {
       SheetNames: ["A", "B"],

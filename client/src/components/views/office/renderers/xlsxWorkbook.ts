@@ -28,6 +28,8 @@ export interface XlsxCellData {
 
 export interface XlsxSheetModel {
   name: string;
+  /** 是否隐藏工作表（workbook.xml sheet state="hidden"/"veryHidden"） */
+  hidden?: boolean;
   /** 展示范围起始（原 sheet 的行列坐标，0-based） */
   startRow: number;
   startCol: number;
@@ -341,10 +343,25 @@ function readXlsxWorkbook(data: ArrayBuffer | Uint8Array): XLSX.WorkBook {
   return workbook;
 }
 
+interface WorkbookSheetVisibility {
+  name?: string;
+  Hidden?: number | string;
+}
+
+interface WorkbookWithVisibility {
+  Workbook?: { Sheets?: WorkbookSheetVisibility[] };
+}
+
 function buildSheets(workbook: XLSX.WorkBook): XlsxSheetModel[] {
-  return workbook.SheetNames.map((name) => {
+  const metaSheets =
+    (workbook as XLSX.WorkBook & WorkbookWithVisibility).Workbook?.Sheets ?? [];
+  return workbook.SheetNames.map((name, index) => {
     const sheet = workbook.Sheets[name];
-    return buildSheetModel(name, sheet ?? {});
+    const model = buildSheetModel(name, sheet ?? {});
+    const meta =
+      metaSheets.find((item) => item.name === name) ?? metaSheets[index];
+    const hidden = Number(meta?.Hidden ?? 0) > 0;
+    return hidden ? { ...model, hidden: true } : model;
   });
 }
 

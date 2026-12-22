@@ -483,6 +483,60 @@ pre code.hljs {
   border-top: 1px solid #e5e7eb;
 }
 
+/* PDF 可选中文本层（pdfjs TextLayer）：透明文本覆盖在 canvas 之上，支持选择/复制 */
+.pdf-text-layer {
+  --total-scale-factor: 1;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 1;
+  text-align: initial;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  z-index: 1;
+}
+.pdf-text-layer :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+.pdf-text-layer > :not(.markedContent),
+.pdf-text-layer .markedContent span:not(.markedContent) {
+  z-index: 1;
+  --font-height: 0;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  --scale-x: 1;
+  --rotate: 0deg;
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x))
+    scale(var(--min-font-size-inv));
+}
+.pdf-text-layer .markedContent {
+  display: contents;
+}
+.pdf-text-layer ::selection {
+  background: rgba(59, 130, 246, 0.35);
+}
+.pdf-text-layer br::selection {
+  background: transparent;
+}
+.pdf-text-layer .endOfContent {
+  display: block;
+  position: absolute;
+  inset: 100% 0 0;
+  z-index: -1;
+  cursor: default;
+  user-select: none;
+}
+.pdf-text-layer.selecting .endOfContent {
+  top: 0;
+}
+
 /* Office 预览滚动容器（xlsx 宽表格 / docx 长文档）：
    显式声明滚动条样式，避免系统 overlay/自动隐藏滚动条在静止时不可见，
    保证横向滚动条始终显示且可拖拽 */

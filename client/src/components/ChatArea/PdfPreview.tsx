@@ -218,6 +218,7 @@ function PdfPage({ doc, pageNumber, width }: PdfPageProps) {
   const { t } = useTranslation();
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const textLayerRef = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
   const [status, setStatus] = useState<
     "unrendered" | "rendering" | "ready" | "render-error"
@@ -249,6 +250,7 @@ function PdfPage({ doc, pageNumber, width }: PdfPageProps) {
     if (!visible) return;
     let cancelled = false;
     let cancelRender: (() => void) | null = null;
+    let textLayer: { cancel?: () => void } | null = null;
     setStatus("rendering");
     setError(null);
 
@@ -262,6 +264,7 @@ function PdfPage({ doc, pageNumber, width }: PdfPageProps) {
         const unscaled = page.getViewport({ scale: 1 });
         const cssScale = Math.max(1, width) / unscaled.width;
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const cssViewport = page.getViewport({ scale: cssScale });
         const viewport = page.getViewport({ scale: cssScale * dpr });
         canvas.width = Math.floor(viewport.width);
         canvas.height = Math.floor(viewport.height);
@@ -280,6 +283,33 @@ function PdfPage({ doc, pageNumber, width }: PdfPageProps) {
         cancelRender = null;
         if (cancelled) return;
         setStatus("ready");
+
+        // 可选中文本层（对齐 dsh：canvas 之上叠加透明文本层）
+        const textLayerDiv = textLayerRef.current;
+        if (textLayerDiv) {
+          textLayerDiv.innerHTML = "";
+          try {
+            const [pdfjs, textContent] = await Promise.all([
+              import("pdfjs-dist/legacy/build/pdf.mjs"),
+              page.getTextContent(),
+            ]);
+            if (cancelled) return;
+            const layer = new pdfjs.TextLayer({
+              textContentSource: textContent,
+              container: textLayerDiv,
+              viewport: cssViewport,
+            });
+            textLayer = layer;
+            await layer.render();
+          } catch (err) {
+            if (!cancelled) {
+              handleClientError(err, {
+                module: "components:chat:PdfPreview",
+                action: "renderTextLayer",
+              });
+            }
+          }
+        }
       } catch (err) {
         if (cancelled) return;
         handleClientError(err, {
@@ -295,6 +325,9 @@ function PdfPage({ doc, pageNumber, width }: PdfPageProps) {
     return () => {
       cancelled = true;
       cancelRender?.();
+      textLayer?.cancel?.();
+      const div = textLayerRef.current;
+      if (div) div.innerHTML = "";
     };
   }, [doc, pageNumber, width, t, visible]);
 
@@ -316,15 +349,18 @@ function PdfPage({ doc, pageNumber, width }: PdfPageProps) {
           )}
         </div>
       ) : (
-        <canvas
-          ref={canvasRef}
-          className="block bg-white shadow-sm ring-1 ring-black/5"
-          style={{
-            width: `${width}px`,
-            display: status === "ready" ? "block" : "none",
-          }}
-          aria-label={`PDF ${pageNumber}`}
-        />
+        <div className="relative" style={{ width: `${width}px` }}>
+          <canvas
+            ref={canvasRef}
+            className="block w-full bg-white shadow-sm ring-1 ring-black/5"
+            style={{
+              height: "auto",
+              display: status === "ready" ? "block" : "none",
+            }}
+            aria-label={`PDF ${pageNumber}`}
+          />
+          <div ref={textLayerRef} className="pdf-text-layer" />
+        </div>
       )}
       {status !== "ready" && status !== "render-error" && (
         <div

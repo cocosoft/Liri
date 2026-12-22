@@ -29,6 +29,7 @@ import {
 } from '@modules/session';
 import type { LiriEvent } from '@modules/session/types/events';
 import {
+  createInitialSessionReplayState,
   reduceSessionReplayState,
   replaySessionEvents,
   validateSessionEvent,
@@ -256,26 +257,6 @@ export class ChatEventLogStore {
     | { ok: false; result: AppendStreamEventResult }
   > {
     const states = this.getReplayStates();
-    let state = states.get(eventLog);
-    if (!state) {
-      try {
-        const existing = await eventLog.read();
-        state = replaySessionEvents(existing, sessionId).state;
-      } catch (e) {
-        logger.warn('chat:manager 加载会话回放态失败，事件追加 fail-closed', {
-          sessionId,
-          error: String(e),
-        });
-        return {
-          ok: false,
-          result: {
-            ok: false,
-            reason: 'SESSION_INVARIANT_STATE_UNAVAILABLE',
-            tailSeq: 0,
-          },
-        };
-      }
-    }
     let baseTailSeq = 0;
     try {
       baseTailSeq = await eventLog.getTailSeq();
@@ -292,6 +273,42 @@ export class ChatEventLogStore {
           tailSeq: 0,
         },
       };
+    }
+    let state = states.get(eventLog);
+    if (!state) {
+      if (baseTailSeq === 0) {
+        // 全新会话无需全量 read 回放；直接从初始状态开始（避免触发修复/磁盘读）
+        state = createInitialSessionReplayState(sessionId);
+      } else {
+        try {
+          const existing = await eventLog.read();
+          const replayed = replaySessionEvents(existing, sessionId);
+          state = replayed.state;
+          if (replayed.violations.length > 0) {
+            logger.warn(
+              'chat:manager 历史事件存在不变量违规，按有效事件继续回放',
+              {
+                sessionId,
+                violationCount: replayed.violations.length,
+                codes: [...new Set(replayed.violations.map((v) => v.code))],
+              }
+            );
+          }
+        } catch (e) {
+          logger.warn('chat:manager 加载会话回放态失败，事件追加 fail-closed', {
+            sessionId,
+            error: String(e),
+          });
+          return {
+            ok: false,
+            result: {
+              ok: false,
+              reason: 'SESSION_INVARIANT_STATE_UNAVAILABLE',
+              tailSeq: 0,
+            },
+          };
+        }
+      }
     }
     if (baseTailSeq > state.lastSeq) {
       state = { ...state, lastSeq: baseTailSeq };

@@ -16,6 +16,8 @@ import { officeApi } from "../services/officeApi";
 interface CacheEntry {
   html: string;
   timestamp: number;
+  /** 生成缓存时文件的 mtime（文件被覆盖/替换后 mtime 变化 ⇒ 判定缓存过期） */
+  mtime?: number;
 }
 
 /** 文件信息（扩展自 DocItem，增加 id 等） */
@@ -108,7 +110,7 @@ export interface OfficeState {
   uploadAndSelectFile: (file: File) => Promise<void>;
 
   /** 将渲染结果加入预览缓存（含 LRU 淘汰，上限 20 条） */
-  addToCache: (fileId: string, html: string) => void;
+  addToCache: (fileId: string, html: string, mtime?: number) => void;
 
   // --- 聊天操作 ---
   addChatMessage: (msg: ChatMessage) => void;
@@ -150,6 +152,19 @@ function reconcileSelectedFile(
   const fresh = fileList.find((f) => f.id === selectedFile.id);
   if (fresh) return { selectedFile: fresh };
   return { selectedFile: null, previewState: "idle", previewError: null };
+}
+
+/** 清理已不存在于文件列表中的预览缓存（删除/重命名后的旧 key） */
+function prunePreviewCache(
+  cache: Record<string, CacheEntry>,
+  fileList: FileInfo[],
+): Record<string, CacheEntry> {
+  const aliveIds = new Set(fileList.map((f) => f.id));
+  const next: Record<string, CacheEntry> = {};
+  for (const [id, entry] of Object.entries(cache)) {
+    if (aliveIds.has(id)) next[id] = entry;
+  }
+  return next;
 }
 
 export const useOfficeStore = create<OfficeState>((set, get) => ({
@@ -224,6 +239,7 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
       }));
       set((state) => ({
         fileList: fileInfos,
+        previewCache: prunePreviewCache(state.previewCache, fileInfos),
         ...reconcileSelectedFile(fileInfos, state.selectedFile),
       }));
     } catch {
@@ -236,6 +252,13 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
    */
   uploadAndSelectFile: async (file) => {
     await officeApi.uploadDoc(file);
+    // 同名覆盖上传：先清掉该文件的旧渲染缓存（即使 mtime 未变也不复用旧内容）
+    set((state) => {
+      if (!(file.name in state.previewCache)) return {};
+      const previewCache = { ...state.previewCache };
+      delete previewCache[file.name];
+      return { previewCache };
+    });
     await get().refreshFileList();
     const uploaded = get().fileList.find((f) => f.name === file.name);
     if (uploaded) {
@@ -251,7 +274,7 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
    * 将渲染结果加入缓存，含 LRU 淘汰策略。
    * 上限 20 条，超出时淘汰最旧的条目。
    */
-  addToCache: (fileId, html) => {
+  addToCache: (fileId, html, mtime) => {
     const cache = { ...get().previewCache };
     const entries = Object.entries(cache);
 
@@ -264,7 +287,7 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
       }
     }
 
-    cache[fileId] = { html, timestamp: Date.now() };
+    cache[fileId] = { html, timestamp: Date.now(), mtime };
     set({ previewCache: cache });
   },
 
@@ -284,7 +307,12 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
         docStatus: s,
         docTemplates: templates ?? state.docTemplates,
         fileList,
-        ...(docs ? reconcileSelectedFile(fileList, state.selectedFile) : {}),
+        ...(docs
+          ? {
+              previewCache: prunePreviewCache(state.previewCache, fileList),
+              ...reconcileSelectedFile(fileList, state.selectedFile),
+            }
+          : {}),
       };
     }),
 

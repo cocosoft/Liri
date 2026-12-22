@@ -18,9 +18,10 @@ import type { FileReadDetail } from "../../services/fileService";
 import FileListView from "./FileListView";
 import DirectoryTree from "./DirectoryTree";
 import DetailedFileList from "./DetailedFileList";
-import CodeBlock from "../ChatArea/CodeBlock";
+import CodePreview from "../ChatArea/CodePreview";
 import MarkdownRenderer from "../ChatArea/MarkdownRenderer";
 import { currentLocale } from "../../utils/format";
+import { formatJsonContent } from "../../utils/jsonPreview";
 
 /**
  * 格式化文件大小
@@ -877,10 +878,10 @@ interface FilePreviewModalProps {
  * 文件预览弹窗组件
  * 根据文件类型选择不同的渲染方式：
  * - image: 图片直接显示（含错误回退）
- * - code: 语法高亮（复用 CodeBlock）
+ * - code: 代码预览（复用 CodePreview，按文件路径识别语法）
  * - markdown: Markdown 渲染（复用 MarkdownRenderer）
- * - json: 格式化 JSON
- * - yaml: 语法高亮展示
+ * - json: 格式化 JSON（复用 CodePreview）
+ * - yaml: 代码预览（复用 CodePreview）
  * - pdf/docx/pptx: 使用 MarkdownRenderer 渲染后端转换后的文本
  * - text: 纯文本显示
  */
@@ -964,10 +965,13 @@ function FilePreviewModal({
           copySuccess={copySuccess}
           showCopy={isTextContent}
         />
-        <div className="flex-1 overflow-auto p-4">
-          <pre className="text-sm font-mono leading-relaxed text-gray-800 dark:text-gray-200 whitespace-pre-wrap">
-            <PrettyJson content={preview.content} />
-          </pre>
+        <div className="min-h-0 flex-1">
+          <CodePreview
+            key={preview.path}
+            code={formatJsonContent(preview.content)}
+            filePath={preview.path}
+            language="json"
+          />
         </div>
       </ModalOverlay>
     );
@@ -1036,8 +1040,13 @@ function FilePreviewModal({
         copySuccess={copySuccess}
         showCopy={isTextContent}
       />
-      <div className="flex-1 overflow-auto">
-        <CodeBlock language={language || "text"} code={preview.content} />
+      <div className="min-h-0 flex-1">
+        <CodePreview
+          key={preview.path}
+          code={preview.content}
+          filePath={preview.path}
+          language={language || "text"}
+        />
       </div>
     </ModalOverlay>
   );
@@ -1208,22 +1217,6 @@ function FileTypeBadge({ type }: { type: FilePreview["type"] }) {
       {label}
     </span>
   );
-}
-
-/**
- * JSON 美化渲染组件
- */
-function PrettyJson({ content }: { content: string }) {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(content);
-  } catch {
-    return <code>{content}</code>;
-  }
-
-  const formatted = JSON.stringify(parsed, null, 2);
-
-  return <code>{formatted}</code>;
 }
 
 export default FileExplorerPage;

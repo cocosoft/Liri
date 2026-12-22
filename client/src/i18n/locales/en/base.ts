@@ -1463,6 +1463,9 @@ const enBase = {
     copyCode: "Copy code",
     copiedCode: "Code copied",
     wrapCode: "Wrap lines",
+    htmlStaticMode: "Static preview",
+    htmlInteractiveMode: "Interactive preview",
+    htmlInteractiveHint: "Allow scripts and external resources inside an isolated sandbox",
     // DiffBlock (expand/collapse; "Collapse" reuses collapse above)
     expand: "Expand",
     copying: "Copying...",

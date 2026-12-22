@@ -9,7 +9,7 @@ import PdfPreview from "./PdfPreview";
 import ImagePreview from "./ImagePreview";
 import { formatFileSize } from "../../utils/format";
 import { handleClientError } from "../../utils/handleError";
-import { buildBackendFileHtmlUrl } from "../../services/backendUrl";
+import HtmlPreview from "./HtmlPreview";
 import {
   detectDelimitedDelimiter,
   parseDelimitedText,
@@ -255,18 +255,13 @@ function FilePreviewContent({
     );
   }
 
-  // HTML：iframe 加载（路径段 URL，页面内相对引用的 css/js/图片可正常加载；sandbox 隔离脚本）
+  // HTML：静态安全预览（默认，清洗 + CSP + 禁脚本）/ 交互沙箱预览
   if (file.type === "html") {
     return (
       <div className="flex flex-col h-full">
         <FileHeader file={file} onClose={handleClose} hidden={hideHeader} />
-        <div className="flex-1 overflow-auto bg-white dark:bg-gray-900">
-          <iframe
-            title={file.name}
-            src={buildBackendFileHtmlUrl(file.path)}
-            sandbox="allow-scripts allow-popups allow-forms allow-modals"
-            className="w-full h-full border-0"
-          />
+        <div className="flex-1 min-h-0">
+          <HtmlPreview key={file.path} file={file} />
         </div>
       </div>
     );

@@ -3,9 +3,10 @@
  * mammoth 将 .docx 转为 HTML，DOMPurify 清洗后以「纸张」容器排版渲染：
  * - A4 视觉纸张（白底 + 阴影 + 灰底背景），保留原始文档颜色（不再整页反色）
  * - 标题 1–6 / 引用 / 列表 / 表格 / 图片自适应样式由 .office-docx-body 统一提供
+ * - 标题达到 2 个及以上时展示文档大纲侧栏，点击跳转到对应标题
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import mammoth from "mammoth";
 import { useOfficeStore, type FileInfo } from "../../../../stores/officeStore";
@@ -13,6 +14,7 @@ import { officeApi } from "../../../../services/officeApi";
 import { sanitizeDocHtml } from "./purifyConfig";
 import { resolveDocBlob } from "./officeBlob";
 import { handleClientError } from "../../../../utils/handleError";
+import { buildDocxOutline, type DocxHeading } from "../docxOutline";
 
 interface DocxRendererProps {
   file: FileInfo;
@@ -34,11 +36,14 @@ export function DocxRenderer({ file }: DocxRendererProps) {
   const { t } = useTranslation();
   const { previewCache, addToCache, setPreviewState } = useOfficeStore();
   const [html, setHtml] = useState<string | null>(null);
+  const [headings, setHeadings] = useState<DocxHeading[]>([]);
   const [loading, setLoading] = useState(true);
+  const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let cancelled = false;
     setHtml(null);
+    setHeadings([]);
     setLoading(true);
     setPreviewState("loading");
 
@@ -46,7 +51,9 @@ export function DocxRenderer({ file }: DocxRendererProps) {
       const cached = previewCache[file.id];
       if (cached && cached.mtime === file.mtime) {
         if (cancelled) return;
-        setHtml(cached.html);
+        const outline = buildDocxOutline(cached.html);
+        setHtml(outline.html);
+        setHeadings(outline.headings);
         setLoading(false);
         setPreviewState("success");
         return;
@@ -75,8 +82,10 @@ export function DocxRenderer({ file }: DocxRendererProps) {
         if (cancelled) return;
 
         const sanitized = sanitizeDocHtml(result.value);
-        setHtml(sanitized);
-        addToCache(file.id, sanitized, file.mtime);
+        const outline = buildDocxOutline(sanitized);
+        setHtml(outline.html);
+        setHeadings(outline.headings);
+        addToCache(file.id, outline.html, file.mtime);
         setPreviewState("success");
       } catch (err) {
         if (cancelled) return;
@@ -121,21 +130,54 @@ export function DocxRenderer({ file }: DocxRendererProps) {
     );
   }
 
+  const scrollToHeading = (id: string) => {
+    const node = scrollRef.current?.querySelector<HTMLElement>(`#${id}`);
+    node?.scrollIntoView({ block: "start", behavior: "smooth" });
+  };
+
   return (
-    <div
-      className="h-full overflow-auto office-preview-scroll bg-gray-100 dark:bg-neutral-900"
-      data-testid="docx-preview-scroll"
-    >
-      <div className="flex min-h-full justify-center px-4 py-5 md:px-6 md:py-6">
-        <article
-          className="office-docx-paper w-full max-w-[820px] min-h-[960px] rounded-sm bg-white px-8 py-10 text-gray-900 md:px-14 md:py-14"
-          data-testid="docx-paper"
+    <div className="flex h-full min-h-0">
+      {headings.length >= 2 && (
+        <aside
+          data-testid="docx-outline"
+          aria-label={t("office.docxOutline", "文档大纲")}
+          className="office-preview-scroll hidden w-52 shrink-0 overflow-auto border-r border-gray-200 bg-gray-50 px-2 py-3 text-xs dark:border-neutral-700 dark:bg-neutral-900 md:block"
         >
-          <div
-            className="office-docx-body"
-            dangerouslySetInnerHTML={{ __html: html }}
-          />
-        </article>
+          <p className="mb-2 px-1 font-medium text-gray-500 dark:text-gray-400">
+            {t("office.docxOutline", "文档大纲")}
+          </p>
+          <nav className="space-y-0.5">
+            {headings.map((heading) => (
+              <button
+                key={heading.id}
+                type="button"
+                onClick={() => scrollToHeading(heading.id)}
+                title={heading.text}
+                style={{ paddingLeft: `${(heading.level - 1) * 10 + 6}px` }}
+                className="block w-full truncate rounded py-1 pr-1 text-left text-gray-700 hover:bg-gray-200 dark:text-gray-300 dark:hover:bg-neutral-800"
+              >
+                {heading.text}
+              </button>
+            ))}
+          </nav>
+        </aside>
+      )}
+      <div
+        ref={scrollRef}
+        className="h-full min-w-0 flex-1 overflow-auto office-preview-scroll bg-gray-100 dark:bg-neutral-900"
+        data-testid="docx-preview-scroll"
+      >
+        <div className="flex min-h-full justify-center px-4 py-5 md:px-6 md:py-6">
+          <article
+            className="office-docx-paper w-full max-w-[820px] min-h-[960px] rounded-sm bg-white px-8 py-10 text-gray-900 md:px-14 md:py-14"
+            data-testid="docx-paper"
+          >
+            <div
+              className="office-docx-body"
+              dangerouslySetInnerHTML={{ __html: html }}
+            />
+          </article>
+        </div>
       </div>
     </div>
   );

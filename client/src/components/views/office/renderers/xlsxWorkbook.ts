@@ -351,6 +351,30 @@ export function findXlsxMatches(
   return hits;
 }
 
+export interface XlsxSheetSearchSummary {
+  sheetIndex: number;
+  sheetName: string;
+  count: number;
+}
+
+/** 统计其余工作表的命中数（当前表无结果时提示可跳转的工作表） */
+export function findXlsxMatchesInOtherSheets(
+  sheets: readonly XlsxSheetModel[],
+  activeIndex: number,
+  rawQuery: string,
+): XlsxSheetSearchSummary[] {
+  if (!rawQuery.trim()) return [];
+  const result: XlsxSheetSearchSummary[] = [];
+  sheets.forEach((sheet, index) => {
+    if (index === activeIndex) return;
+    const count = findXlsxMatches(sheet, rawQuery).length;
+    if (count > 0) {
+      result.push({ sheetIndex: index, sheetName: sheet.name, count });
+    }
+  });
+  return result;
+}
+
 /** 沿行列方向移动一格时跳过隐藏行/列；目标超出边界或无可视单元格时返回原位 */
 export function stepVisibleIndex(
   current: number,

@@ -17,6 +17,7 @@ import {
   computeSelectionStats,
   detectXlsxUnsupportedFeatures,
   findXlsxMatches,
+  findXlsxMatchesInOtherSheets,
   parseXlsxWorkbook,
   stepVisibleIndex,
   type XlsxSheetModel,
@@ -234,6 +235,17 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
   const searchMatches = useMemo(
     () => (sheet && searchQuery.trim() ? findXlsxMatches(sheet, searchQuery) : []),
     [sheet, searchQuery],
+  );
+  /** 当前表无命中时，列出其他工作表命中数供一键切换 */
+  const otherSheetMatches = useMemo(
+    () =>
+      sheets &&
+      searchOpen &&
+      searchQuery.trim() &&
+      searchMatches.length === 0
+        ? findXlsxMatchesInOtherSheets(sheets, activeSheet, searchQuery)
+        : [],
+    [sheets, searchOpen, searchQuery, searchMatches.length, activeSheet],
   );
   const matchKeys = useMemo(
     () => new Set(searchMatches.map((hit) => `${hit.r}:${hit.c}`)),
@@ -559,7 +571,8 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
       </div>
 
       {searchOpen && (
-        <div className="flex shrink-0 items-center gap-1 border-b border-gray-200 bg-white px-2 py-1 text-xs">
+        <div className="shrink-0 border-b border-gray-200 bg-white text-xs">
+          <div className="flex items-center gap-1 px-2 py-1">
           <input
             autoFocus
             type="search"
@@ -644,6 +657,36 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
               <path strokeLinecap="round" strokeLinejoin="round" d="M6 6l12 12M18 6L6 18" />
             </svg>
           </button>
+          </div>
+          {otherSheetMatches.length > 0 && (
+            <div
+              data-testid="xlsx-search-other-sheets"
+              className="flex flex-wrap items-center gap-1 border-t border-gray-100 px-2 py-1 text-[11px] text-gray-500"
+            >
+              <span>{t("office.xlsxSearchOtherSheets", "其他工作表命中：")}</span>
+              {otherSheetMatches.map((item) => (
+                <button
+                  key={item.sheetIndex}
+                  type="button"
+                  onClick={() => {
+                    setActiveSheet(item.sheetIndex);
+                    setSelection(null);
+                  }}
+                  title={t(
+                    "office.xlsxSearchSwitchSheet",
+                    "切换到该工作表查看命中",
+                  )}
+                  className="rounded border border-gray-200 px-1.5 py-0.5 text-gray-600 hover:bg-gray-100 hover:text-blue-600"
+                >
+                  {t(
+                    "office.xlsxSearchOtherSheetChip",
+                    "{{name}}（{{count}}）",
+                    { name: item.sheetName, count: item.count },
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

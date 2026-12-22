@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type UIEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type UIEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { FilePreview } from "../../types";
 import MarkdownRenderer from "./MarkdownRenderer";
@@ -9,6 +9,7 @@ import PdfPreview from "./PdfPreview";
 import ImagePreview from "./ImagePreview";
 import { formatFileSize } from "../../utils/format";
 import { handleClientError } from "../../utils/handleError";
+import { openLocalFile } from "../../services/fileOpenService";
 import HtmlPreview from "./HtmlPreview";
 import { detectDelimitedDelimiter } from "../../utils/csvPreview";
 import DelimitedTable from "./DelimitedTable";
@@ -493,7 +494,36 @@ interface FileHeaderProps {
 
 function FileHeader({ file, onClose, hidden = false }: FileHeaderProps) {
   const { t } = useTranslation();
+  const [openError, setOpenError] = useState(false);
+  const openErrorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (openErrorTimerRef.current) clearTimeout(openErrorTimerRef.current);
+    },
+    [],
+  );
   if (hidden) return null;
+  const showOpenError = () => {
+    setOpenError(true);
+    if (openErrorTimerRef.current) clearTimeout(openErrorTimerRef.current);
+    openErrorTimerRef.current = setTimeout(() => setOpenError(false), 3000);
+  };
+  const handleOpenWithSystem = async () => {
+    if (!file.path) {
+      showOpenError();
+      return;
+    }
+    try {
+      await openLocalFile(file.path);
+    } catch (err) {
+      handleClientError(err, {
+        module: "components:chat:FilePreview",
+        action: "openWithSystem",
+      });
+      showOpenError();
+    }
+  };
+  const openHint = t("office.openWithSystemHint", "用系统应用打开");
   return (
     <div className="flex items-center justify-between px-4 py-2 border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800">
       <div className="flex items-center gap-2 min-w-0">
@@ -507,25 +537,46 @@ function FileHeader({ file, onClose, hidden = false }: FileHeaderProps) {
           </span>
         )}
       </div>
-      <button
-        onClick={onClose}
-        className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 rounded hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
-        title={t("chat.closePreview")}
-      >
-        <svg
-          className="w-4 h-4"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
+      <div className="flex items-center gap-1 shrink-0">
+        {openError && (
+          <span
+            role="alert"
+            data-testid="file-open-error"
+            className="text-xs text-red-500 dark:text-red-400"
+          >
+            {t("office.openWithSystemFailed", "用系统应用打开失败")}
+          </span>
+        )}
+        <button
+          type="button"
+          data-testid="file-open-with-system"
+          onClick={() => void handleOpenWithSystem()}
+          title={openHint}
+          aria-label={openHint}
+          className="px-2 py-0.5 text-xs text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 rounded hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
         >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M6 18L18 6M6 6l12 12"
-          />
-        </svg>
-      </button>
+          {t("office.openWithSystem", "系统打开")}
+        </button>
+        <button
+          onClick={onClose}
+          className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 rounded hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
+          title={t("chat.closePreview")}
+        >
+          <svg
+            className="w-4 h-4"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2}
+              d="M6 18L18 6M6 6l12 12"
+            />
+          </svg>
+        </button>
+      </div>
     </div>
   );
 }

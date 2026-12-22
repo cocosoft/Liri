@@ -5,9 +5,14 @@
  * FilePreviewContent 的 content 判空守卫曾把这类文件永久挡在骨架屏，永远到不了
  * OfficePreview / PdfPreview 分支。
  */
-import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { FilePreview } from "../../../types";
+
+const openLocalFileMock = vi.fn();
+vi.mock("../../../services/fileOpenService", () => ({
+  openLocalFile: (...args: unknown[]) => openLocalFileMock(...args),
+}));
 
 vi.mock("../OfficePreview", () => ({
   default: ({ file }: { file: FilePreview }) => (
@@ -34,6 +39,10 @@ function makeFile(overrides: Partial<FilePreview>): FilePreview {
 }
 
 describe("FilePreviewContent — Office / PDF 直渲接入", () => {
+  afterEach(() => {
+    openLocalFileMock.mockReset();
+  });
+
   it.each(["docx", "xlsx", "pptx"] as const)(
     "%s 空 content 也进入 OfficePreview（不被加载骨架屏拦截）",
     (type) => {
@@ -154,6 +163,29 @@ describe("FilePreviewContent — Office / PDF 直渲接入", () => {
     expect(screen.queryByTestId("office-preview")).toBeNull();
     expect(screen.queryByTestId("pdf-preview")).toBeNull();
     expect(screen.getByText("加载中...")).toBeInTheDocument();
+  });
+
+  it("聊天预览头部支持用系统应用打开，失败展示提示", async () => {
+    openLocalFileMock.mockRejectedValueOnce(new Error("open failed"));
+    render(
+      <FilePreviewContent
+        file={makeFile({
+          type: "text",
+          name: "note.txt",
+          path: "E:\\output\\note.txt",
+          content: "hello",
+        })}
+        onClose={() => {}}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId("file-open-with-system"));
+    await waitFor(() =>
+      expect(openLocalFileMock).toHaveBeenCalledWith("E:\\output\\note.txt"),
+    );
+    expect(await screen.findByTestId("file-open-error")).toHaveTextContent(
+      "用系统应用打开失败",
+    );
   });
 
   it("Markdown 预览展示 frontmatter 字段列表并从正文剥离", () => {

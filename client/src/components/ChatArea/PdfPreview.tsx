@@ -289,6 +289,46 @@ export default function PdfPreview({
     setSearchQuery("");
   }, []);
 
+  // 键盘翻页（PageUp/PageDown、方向键、Home/End）；搜索输入框聚焦时不拦截
+  useEffect(() => {
+    if (state.kind !== "ready") return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey
+      ) {
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (event.key === "ArrowLeft" || event.key === "PageUp") {
+        event.preventDefault();
+        goToPage(currentPage - 1);
+      } else if (event.key === "ArrowRight" || event.key === "PageDown") {
+        event.preventDefault();
+        goToPage(currentPage + 1);
+      } else if (event.key === "Home") {
+        event.preventDefault();
+        goToPage(1);
+      } else if (event.key === "End") {
+        event.preventDefault();
+        goToPage(totalPages);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [state.kind, currentPage, totalPages, goToPage]);
+
   if (state.kind === "loading") {
     return (
       <div
@@ -536,6 +576,14 @@ export default function PdfPreview({
   );
 }
 
+/** 把当前激活的搜索命中滚动到视口居中（无激活命中时不动作） */
+function scrollActiveMatchIntoView(container: HTMLElement | null): void {
+  const active = container?.querySelector<HTMLElement>(
+    "mark.pdf-search-mark-active",
+  );
+  active?.scrollIntoView({ block: "center", behavior: "smooth" });
+}
+
 interface PdfPageProps {
   doc: PDFDocumentProxy;
   pageNumber: number;
@@ -566,11 +614,12 @@ function PdfPage({
   const searchRef = useRef({ query: searchQuery, active: activeOccurrence });
   searchRef.current = { query: searchQuery, active: activeOccurrence };
 
-  // 搜索条件变化时，在已渲染文本层上即时重算高亮
+  // 搜索条件变化时，在已渲染文本层上即时重算高亮；激活命中滚动到视口居中
   useEffect(() => {
     const div = textLayerRef.current;
     if (status !== "ready" || !div) return;
     applySearchHighlights(div, searchQuery, activeOccurrence);
+    if (activeOccurrence >= 0) scrollActiveMatchIntoView(div);
   }, [status, searchQuery, activeOccurrence]);
 
   // 懒渲染：进入视口附近才绘制
@@ -655,6 +704,9 @@ function PdfPage({
                 searchRef.current.query,
                 searchRef.current.active,
               );
+              if (searchRef.current.active >= 0) {
+                scrollActiveMatchIntoView(textLayerDiv);
+              }
             }
           } catch (err) {
             if (!cancelled) {

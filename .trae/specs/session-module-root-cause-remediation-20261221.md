@@ -589,13 +589,12 @@ cd app && bun run session:doctor -- --home <隔离或只读数据目录> --metri
 
 延期/待后续处理（不阻塞本分支合并前的核心回归）：
 
-- **P3-3** 界面视觉层级降噪：需要产品/视觉验收与 UI 快照评审，本分支不做大范围布局重排；
-- **P4-2 全量 E2E**：Playwright E2E 尚未运行（需真实构建与隔离数据目录）；
 - 严格压缩提交校验尚未在历史/Tier2 压缩路径强制启用（先以诊断/不变量模块接入，待任务投影接线后开启）；
-- 前端全量 vitest 在本 worktree 下有 8 个既有 suite 因 `node_modules` junction 路径被 Vite 拒绝 `katex.min.css?raw`（环境问题，非本次改动；定向测试与 typecheck 全绿）。
+- 前端全局异步回调尚未全部迁移到 `guardedCommit`（当前已完成 `loadOlderMessages` + 切换/删除 epoch 推进 + 既有手动守卫保留）。
 
-验证记录：
+验证记录（2026-12-22 补跑）：
 
 - 后端：`cd app && bun test tests/session tests/chat tests/context` → **2582 pass / 1 skip / 0 fail**；`cd app && bun run typecheck` → exit 0；
-- 前端定向：`cd client && bun run test src/stores/chat/__tests__/sessionScope.test.ts src/tests/session-race-harness.test.ts src/tests/sessionViewState.test.ts src/tests/sessionFaultInjection.test.ts src/stores/chat/__tests__/loadOlderMessages.test.ts` → 全绿；`cd client && bun run typecheck` → exit 0；
+- 前端全量：临时在 worktree `vite.config.ts` 加入 `server.fs.allow` 解决 node_modules junction 解析限制后，`cd client && bun run test` → **227 files / 1543 tests pass**；`cd client && bun run typecheck` → exit 0（临时配置已还原，未提交）；
+- E2E：隔离 `LIRI_HOME` 下运行 `bun run test:e2e e2e/session-remediation.spec.ts --reporter=line` → **1 passed**（会话列表渲染 + 两临时会话切换）；
 - 诊断：`cd app && bun run session:doctor -- --home <用户数据根只读> --metrics --json` → 74 活跃会话 / 33905 事件 / 3079 条诊断（含新增投影一致性检查），基线已刷新。

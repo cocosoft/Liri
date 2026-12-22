@@ -559,6 +559,16 @@ export function XlsxRenderer({ file, source }: XlsxRendererProps) {
         { count: formulaWithoutResultCount },
       )
     : "";
+  const switchSheet = (index: number) => {
+    setActiveSheet(index);
+    setSelection(null);
+  };
+  const stepSheet = (delta: number) => {
+    const total = sheets.length;
+    if (total <= 1) return;
+    switchSheet(((activeSheet + delta) % total + total) % total);
+  };
+
   const rowHeaderWidth = 44;
   const hiddenCols = sheet.hiddenCols ?? [];
   const hiddenRows = sheet.hiddenRows ?? [];
@@ -1047,34 +1057,62 @@ export function XlsxRenderer({ file, source }: XlsxRendererProps) {
         </div>
       )}
 
-      {/* 工作表 tab */}
-      <div
-        role="tablist"
-        aria-label={t("office.xlsxSheetTabs", "工作表")}
-        className="flex items-center gap-1 border-t border-gray-200 bg-gray-50 px-2 py-1 overflow-x-auto shrink-0 dark:bg-gray-900 dark:border-gray-700"
-      >
-        {sheets.map((item, index) => {
-          const active = index === activeSheet;
-          return (
-            <button
-              key={`${item.name}-${index}`}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => {
-                setActiveSheet(index);
-                setSelection(null);
-              }}
-              className={`shrink-0 rounded px-2 py-1 text-xs transition-colors ${
-                active
-                  ? "bg-white text-blue-600 shadow-sm dark:bg-gray-700 dark:text-blue-300"
-                  : "text-gray-600 hover:bg-gray-200 dark:text-gray-400 dark:hover:bg-gray-800"
-              }`}
-            >
-              {item.name}
-            </button>
-          );
-        })}
+      {/* 工作表 tab（左右切换按钮 + 横向滚动） */}
+      <div className="flex shrink-0 items-center gap-1 border-t border-gray-200 bg-gray-50 px-2 py-1 dark:border-gray-700 dark:bg-gray-900">
+        {sheets.length > 1 && (
+          <button
+            type="button"
+            onClick={() => stepSheet(-1)}
+            aria-label={t("office.xlsxPrevSheet", "上一个工作表")}
+            title={t("office.xlsxPrevSheet", "上一个工作表")}
+            data-testid="xlsx-prev-sheet"
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-gray-500 hover:bg-gray-200 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-700"
+          >
+            ‹
+          </button>
+        )}
+        <div
+          role="tablist"
+          aria-label={t("office.xlsxSheetTabs", "工作表")}
+          onWheel={(event) => {
+            if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+              event.currentTarget.scrollLeft += event.deltaY;
+            }
+          }}
+          className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
+        >
+          {sheets.map((item, index) => {
+            const active = index === activeSheet;
+            return (
+              <button
+                key={`${item.name}-${index}`}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => switchSheet(index)}
+                className={`shrink-0 rounded px-2 py-1 text-xs transition-colors ${
+                  active
+                    ? "bg-white text-blue-600 shadow-sm dark:bg-gray-700 dark:text-blue-300"
+                    : "text-gray-600 hover:bg-gray-200 dark:text-gray-400 dark:hover:bg-gray-800"
+                }`}
+              >
+                {item.name}
+              </button>
+            );
+          })}
+        </div>
+        {sheets.length > 1 && (
+          <button
+            type="button"
+            onClick={() => stepSheet(1)}
+            aria-label={t("office.xlsxNextSheet", "下一个工作表")}
+            title={t("office.xlsxNextSheet", "下一个工作表")}
+            data-testid="xlsx-next-sheet"
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-gray-500 hover:bg-gray-200 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-700"
+          >
+            ›
+          </button>
+        )}
       </div>
     </div>
   );

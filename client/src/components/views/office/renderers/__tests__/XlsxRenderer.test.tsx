@@ -123,6 +123,29 @@ describe("XlsxRenderer 表格预览", () => {
     expect(container.querySelector("tbody")?.textContent).toContain("1");
   });
 
+  it("工作表栏左右按钮循环切换工作表", async () => {
+    render(<XlsxRenderer file={file} />);
+    await screen.findByText("苹果");
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+
+    fireEvent.click(screen.getByTestId("xlsx-next-sheet"));
+    expect(screen.getAllByRole("tab")[1]).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    fireEvent.click(screen.getByTestId("xlsx-next-sheet"));
+    expect(screen.getAllByRole("tab")[0]).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    fireEvent.click(screen.getByTestId("xlsx-prev-sheet"));
+    expect(screen.getAllByRole("tab")[1]).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
   it("公式无缓存结果时在公式栏给出告警，点击展开说明", async () => {
     downloadMock.mockResolvedValue({
       ok: true,

@@ -5,8 +5,9 @@
  * 不含代码单元的 notebook 可在此编辑 Markdown 内容；含代码单元的 notebook
  * 以只读方式展示，避免笔记编辑器误删代码单元。
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import MarkdownRenderer from "../ChatArea/MarkdownRenderer";
 import {
   notebookService,
   type NotebookDetail,
@@ -14,6 +15,21 @@ import {
 } from "../../services/notebookService";
 import { handleClientError } from "@/utils/handleError";
 import { toastInfo } from "../../stores/toastStore";
+
+type EditorMode = "edit" | "preview" | "split";
+
+type FormatAction =
+  | "bold"
+  | "italic"
+  | "heading"
+  | "quote"
+  | "code"
+  | "codeBlock"
+  | "bullet"
+  | "numbered"
+  | "task"
+  | "link"
+  | "divider";
 
 export default function NotesPage() {
   const { t } = useTranslation();
@@ -23,10 +39,15 @@ export default function NotesPage() {
   const [editingNew, setEditingNew] = useState(false);
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
+  const [baselineTitle, setBaselineTitle] = useState("");
+  const [baselineContent, setBaselineContent] = useState("");
   const [editable, setEditable] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [mode, setMode] = useState<EditorMode>("split");
+  const [search, setSearch] = useState("");
   const requestSeq = useRef(0);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   const startNewNote = useCallback(() => {
     requestSeq.current += 1;
@@ -34,6 +55,8 @@ export default function NotesPage() {
     setEditingNew(true);
     setTitle("");
     setContent("");
+    setBaselineTitle("");
+    setBaselineContent("");
     setEditable(true);
     setError(null);
   }, []);
@@ -48,6 +71,8 @@ export default function NotesPage() {
       setEditingNew(false);
       setTitle(detail.title);
       setContent(detail.content);
+      setBaselineTitle(detail.title);
+      setBaselineContent(detail.content);
       setEditable(detail.editable);
     } catch (e) {
       if (seq !== requestSeq.current) return;
@@ -95,7 +120,27 @@ export default function NotesPage() {
     };
   }, [refreshList, loadDetail, startNewNote]);
 
-  const handleSave = async () => {
+  const activeNote = notes.find((n) => n.id === selectedId);
+  const filteredNotes = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return notes;
+    return notes.filter(
+      (n) =>
+        n.title.toLowerCase().includes(q) ||
+        n.preview.toLowerCase().includes(q),
+    );
+  }, [notes, search]);
+
+  const isDirty = editingNew
+    ? title.trim().length > 0 || content.trim().length > 0
+    : title !== baselineTitle || content !== baselineContent;
+  const canSave =
+    !saving &&
+    editable &&
+    (title.trim().length > 0 || content.trim().length > 0) &&
+    (isDirty || editingNew || content.trim().length > 0);
+
+  const handleSave = useCallback(async () => {
     if (saving || !editable) return;
     const trimmedTitle = title.trim();
     const trimmedContent = content;
@@ -117,6 +162,8 @@ export default function NotesPage() {
       setEditingNew(false);
       setTitle(saved.title);
       setContent(saved.content);
+      setBaselineTitle(saved.title);
+      setBaselineContent(saved.content);
       setEditable(saved.editable);
       toastInfo(t("notebookNotes.saved"));
       await refreshList();
@@ -129,13 +176,177 @@ export default function NotesPage() {
     } finally {
       setSaving(false);
     }
+  }, [
+    saving,
+    editable,
+    title,
+    content,
+    editingNew,
+    selectedId,
+    refreshList,
+    t,
+  ]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        void handleSave();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [handleSave]);
+
+  const handleDelete = async () => {
+    if (!selectedId || editingNew || saving) return;
+    if (!window.confirm(t("notebookNotes.confirmDelete"))) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await notebookService.deleteNote(selectedId);
+      toastInfo(t("notebookNotes.deleted"));
+      const list = await refreshList();
+      if (list.length > 0) {
+        void loadDetail(list[0].id);
+      } else {
+        startNewNote();
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      handleClientError(e, {
+        module: "views:NotesPage",
+        action: "delete",
+      });
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const activeNote = notes.find((n) => n.id === selectedId);
+  const applyFormat = (action: FormatAction) => {
+    if (!editable || saving) return;
+    if (mode === "preview") setMode("edit");
+    const textarea = textareaRef.current;
+    const start = textarea?.selectionStart ?? content.length;
+    const end = textarea?.selectionEnd ?? content.length;
+    const selected = content.slice(start, end);
+    let inserted = "";
+    let cursorOffset = 0;
+    const wrap = (before: string, after: string, fallback: string) => {
+      const body = selected || fallback;
+      inserted = `${before}${body}${after}`;
+      cursorOffset = before.length + body.length;
+    };
+    switch (action) {
+      case "bold":
+        wrap("**", "**", t("notebookNotes.toolbarBold"));
+        break;
+      case "italic":
+        wrap("*", "*", t("notebookNotes.toolbarItalic"));
+        break;
+      case "heading":
+        wrap("## ", "", t("notebookNotes.toolbarHeading"));
+        break;
+      case "quote":
+        wrap("> ", "", t("notebookNotes.toolbarQuote"));
+        break;
+      case "code":
+        wrap("`", "`", "code");
+        break;
+      case "codeBlock":
+        wrap("```\n", "\n```", "");
+        break;
+      case "bullet":
+        wrap("- ", "", t("notebookNotes.toolbarBullet"));
+        break;
+      case "numbered":
+        wrap("1. ", "", t("notebookNotes.toolbarNumbered"));
+        break;
+      case "task":
+        wrap("- [ ] ", "", t("notebookNotes.toolbarTask"));
+        break;
+      case "link":
+        wrap("[", "](https://)", selected || t("notebookNotes.toolbarLink"));
+        break;
+      case "divider":
+        inserted = "\n---\n";
+        cursorOffset = inserted.length;
+        break;
+    }
+    const next = content.slice(0, start) + inserted + content.slice(end);
+    setContent(next);
+    requestAnimationFrame(() => {
+      const el = textareaRef.current;
+      if (!el) return;
+      const pos = start + cursorOffset;
+      el.focus();
+      el.setSelectionRange(pos, pos);
+    });
+  };
+
+  const toolbarItems: Array<{
+    action: FormatAction;
+    label: string;
+    text: string;
+  }> = [
+    { action: "bold", label: t("notebookNotes.toolbarBold"), text: "B" },
+    { action: "italic", label: t("notebookNotes.toolbarItalic"), text: "I" },
+    { action: "heading", label: t("notebookNotes.toolbarHeading"), text: "H" },
+    { action: "quote", label: t("notebookNotes.toolbarQuote"), text: "❝" },
+    { action: "code", label: t("notebookNotes.toolbarCode"), text: "</>" },
+    {
+      action: "codeBlock",
+      label: t("notebookNotes.toolbarCodeBlock"),
+      text: "{ }",
+    },
+    { action: "bullet", label: t("notebookNotes.toolbarBullet"), text: "•" },
+    {
+      action: "numbered",
+      label: t("notebookNotes.toolbarNumbered"),
+      text: "1.",
+    },
+    { action: "task", label: t("notebookNotes.toolbarTask"), text: "☐" },
+    { action: "link", label: t("notebookNotes.toolbarLink"), text: "🔗" },
+    {
+      action: "divider",
+      label: t("notebookNotes.toolbarDivider"),
+      text: "—",
+    },
+  ];
+
+  const showEditor = mode === "edit" || mode === "split";
+  const showPreview = mode === "preview" || mode === "split";
+
+  const editorPanel = (
+    <textarea
+      ref={textareaRef}
+      value={content}
+      onChange={(e) => setContent(e.target.value)}
+      disabled={!editable || saving}
+      placeholder={t("notebookNotes.contentPlaceholder")}
+      data-testid="notebook-notes-content"
+      className="min-h-[260px] flex-1 resize-none rounded-md border border-gray-200 bg-white px-3 py-2 font-mono text-sm leading-6 text-gray-800 outline-none focus:border-blue-400 disabled:cursor-not-allowed disabled:opacity-70 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200"
+    />
+  );
+
+  const previewPanel = (
+    <div
+      className="min-h-[260px] flex-1 overflow-y-auto rounded-md border border-gray-200 bg-white px-4 py-3 dark:border-gray-600 dark:bg-gray-900"
+      data-testid="notebook-notes-preview"
+    >
+      {content.trim() ? (
+        <MarkdownRenderer content={content} />
+      ) : (
+        <div className="py-10 text-center text-xs text-gray-400 dark:text-gray-500">
+          {t("notebookNotes.previewEmpty")}
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <div
-      className="flex h-full flex-col overflow-hidden bg-gray-50 dark:bg-gray-900"
+      className="flex h-full w-full min-w-0 flex-1 flex-col overflow-hidden bg-gray-50 dark:bg-gray-900"
       data-testid="notes-page"
     >
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 bg-white px-6 py-4 dark:border-gray-700 dark:bg-gray-800">
@@ -168,10 +379,18 @@ export default function NotesPage() {
         </div>
       </div>
 
-      <div className="flex flex-1 flex-col gap-4 overflow-hidden p-4 md:flex-row">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden p-4 md:flex-row">
         <aside className="flex max-h-[38vh] w-full shrink-0 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800 md:max-h-none md:w-72">
           <div className="border-b border-gray-200 px-3 py-2 text-xs font-medium text-gray-500 dark:border-gray-700 dark:text-gray-400">
             {t("notebookNotes.listTitle")}
+          </div>
+          <div className="border-b border-gray-200 p-2 dark:border-gray-700">
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={t("notebookNotes.searchPlaceholder")}
+              className="w-full rounded-md border border-gray-200 bg-gray-50 px-2.5 py-1.5 text-xs text-gray-700 outline-none focus:border-blue-400 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-200"
+            />
           </div>
           <div className="flex-1 space-y-1 overflow-y-auto p-2">
             {loading && notes.length === 0 ? (
@@ -182,8 +401,12 @@ export default function NotesPage() {
               <div className="px-2 py-3 text-xs text-gray-400">
                 {t("notebookNotes.empty")}
               </div>
+            ) : filteredNotes.length === 0 ? (
+              <div className="px-2 py-3 text-xs text-gray-400">
+                {t("notebookNotes.filterEmpty")}
+              </div>
             ) : (
-              notes.map((note) => (
+              filteredNotes.map((note) => (
                 <button
                   key={note.id}
                   onClick={() => void loadDetail(note.id)}
@@ -219,14 +442,40 @@ export default function NotesPage() {
         </aside>
 
         <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800">
-          <div className="flex items-center gap-2 border-b border-gray-200 px-4 py-2 dark:border-gray-700">
+          <div className="flex flex-wrap items-center gap-2 border-b border-gray-200 px-4 py-2 dark:border-gray-700">
             <span className="text-xs font-medium text-gray-500 dark:text-gray-400">
               {t("notebookNotes.editorTitle")}
             </span>
+            <span className="flex items-center gap-1 rounded-md bg-gray-100 p-0.5 dark:bg-gray-700">
+              {(["edit", "preview", "split"] as EditorMode[]).map((m) => (
+                <button
+                  key={m}
+                  onClick={() => setMode(m)}
+                  className={`rounded px-2 py-1 text-[11px] transition-colors ${
+                    mode === m
+                      ? "bg-white text-blue-600 shadow-sm dark:bg-gray-800 dark:text-blue-300"
+                      : "text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+                  }`}
+                  data-testid={`notes-mode-${m}`}
+                >
+                  {m === "edit"
+                    ? t("notebookNotes.modeEdit")
+                    : m === "preview"
+                      ? t("notebookNotes.modePreview")
+                      : t("notebookNotes.modeSplit")}
+                </button>
+              ))}
+            </span>
+            {isDirty && (
+              <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] text-amber-600 dark:bg-amber-900/30 dark:text-amber-300">
+                {t("notebookNotes.dirty")}
+              </span>
+            )}
             <span className="ml-auto truncate text-[11px] text-gray-400 dark:text-gray-500">
               {activeNote?.path ?? t("notebookNotes.localNotebook")}
             </span>
           </div>
+
           <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-4">
             {error && (
               <div className="rounded bg-red-50 px-2 py-1.5 text-xs text-red-600 dark:bg-red-900/30 dark:text-red-300">
@@ -240,33 +489,69 @@ export default function NotesPage() {
               placeholder={t("notebookNotes.titlePlaceholder")}
               className="rounded-md border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 outline-none focus:border-blue-400 disabled:cursor-not-allowed disabled:opacity-60 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
             />
-            <textarea
-              value={content}
-              onChange={(e) => setContent(e.target.value)}
-              disabled={!editable || saving}
-              placeholder={t("notebookNotes.contentPlaceholder")}
-              data-testid="notebook-notes-content"
-              className="min-h-[220px] flex-1 resize-none rounded-md border border-gray-200 bg-white px-3 py-2 text-sm leading-6 text-gray-800 outline-none focus:border-blue-400 disabled:cursor-not-allowed disabled:opacity-70 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200"
-            />
+            {showEditor && (
+              <div className="flex flex-wrap items-center gap-1 rounded-md border border-gray-200 bg-gray-50 p-1 dark:border-gray-600 dark:bg-gray-900">
+                {toolbarItems.map((item) => (
+                  <button
+                    key={item.action}
+                    type="button"
+                    title={item.label}
+                    aria-label={item.label}
+                    disabled={!editable || saving}
+                    onClick={() => applyFormat(item.action)}
+                    className="rounded px-2 py-1 text-[11px] text-gray-600 transition-colors hover:bg-white hover:text-gray-900 disabled:opacity-40 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-gray-100"
+                  >
+                    {item.text}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div
+              className={`flex min-h-0 flex-1 gap-3 overflow-hidden ${
+                mode === "split" ? "flex-col lg:flex-row" : "flex-col"
+              }`}
+            >
+              {showEditor && editorPanel}
+              {showPreview && previewPanel}
+            </div>
             {!editable && (
               <p className="text-[11px] text-amber-600 dark:text-amber-400">
                 {t("notebookNotes.readOnly")}
               </p>
             )}
           </div>
-          <div className="flex items-center justify-end border-t border-gray-200 px-4 py-3 dark:border-gray-700">
-            <button
-              onClick={() => void handleSave()}
-              disabled={
-                saving ||
-                !editable ||
-                (!title.trim() && content.trim().length === 0)
-              }
-              data-testid="notebook-notes-save"
-              className="rounded-lg bg-blue-600 px-4 py-1.5 text-sm text-white transition-colors hover:bg-blue-700 disabled:opacity-50"
-            >
-              {saving ? t("notebookNotes.saving") : t("notebookNotes.save")}
-            </button>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-200 px-4 py-3 dark:border-gray-700">
+            <div className="flex items-center gap-2 text-[11px] text-gray-400 dark:text-gray-500">
+              <span>{t("notebookNotes.chars", { count: content.length })}</span>
+              <span>·</span>
+              <span>
+                {t("notebookNotes.lines", {
+                  count: content ? content.split("\n").length : 0,
+                })}
+              </span>
+              <span>·</span>
+              <span>{t("notebookNotes.saveShortcut")}</span>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              {selectedId && !editingNew && (
+                <button
+                  onClick={() => void handleDelete()}
+                  disabled={saving}
+                  className="rounded-lg px-3 py-1.5 text-sm text-red-500 transition-colors hover:bg-red-50 disabled:opacity-50 dark:hover:bg-red-900/20"
+                >
+                  {t("notebookNotes.delete")}
+                </button>
+              )}
+              <button
+                onClick={() => void handleSave()}
+                disabled={!canSave}
+                data-testid="notebook-notes-save"
+                className="rounded-lg bg-blue-600 px-4 py-1.5 text-sm text-white transition-colors hover:bg-blue-700 disabled:opacity-50"
+              >
+                {saving ? t("notebookNotes.saving") : t("notebookNotes.save")}
+              </button>
+            </div>
           </div>
         </section>
       </div>

@@ -34,6 +34,11 @@ export interface REPLOptions {
    * 额外参数
    */
   extraArgs?: string[];
+
+  /**
+   * 执行隔离归属键（例如 notebook:<id>）；同一语言下不同归属键不共享 kernel 状态
+   */
+  ownerKey?: string;
 }
 
 /**

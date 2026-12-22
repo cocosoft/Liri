@@ -386,6 +386,26 @@ describe('NotebookToolImpl.executeCell (P0-1 REPL 会话修复)', () => {
     expect(r2.success).toBe(true);
   });
 
+  it('不同 notebook 的 kernel 按归属键隔离，同 notebook 复用会话', async () => {
+    startSpy.mockImplementation(
+      async (language: string, options: Record<string, unknown> = {}) => {
+        const s = replSessionManager.createSession(language, options);
+        s.setStatus(REPLSessionStatus.RUNNING);
+        return s;
+      }
+    );
+    const cellA = new CodeCellImpl('c-a', 'a = 1', 'python');
+    const cellB = new CodeCellImpl('c-b', 'b = 2', 'python');
+
+    await tool.executeCell(cellA, 'nb-a');
+    await tool.executeCell(cellB, 'nb-b');
+    expect(startSpy).toHaveBeenCalledTimes(2);
+    expect(replSessionManager.getSessionCount()).toBe(2);
+
+    await tool.executeCell(cellA, 'nb-a');
+    expect(startSpy).toHaveBeenCalledTimes(2);
+  });
+
   it('闲置超过 10min 的会话在下次执行时被回收（N-2 常驻泄漏回归）', async () => {
     // 预置一个 11min 无活动的 RUNNING 会话（模拟泄漏场景）
     const idle = replSessionManager.createSession('python');

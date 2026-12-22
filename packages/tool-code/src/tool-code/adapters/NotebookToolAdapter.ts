@@ -647,7 +647,8 @@ export class NotebookToolAdapter implements Tool {
             };
           }
           const result = await this.notebookTool.executeCell(
-            targetCell as CodeCell
+            targetCell as CodeCell,
+            notebook.id
           );
           return {
             success: result.success,

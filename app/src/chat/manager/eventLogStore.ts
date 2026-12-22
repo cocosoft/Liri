@@ -201,6 +201,8 @@ export interface SessionLookupResult {
 export interface AppendStreamEventOptions extends TurnEndAppendOptions {
   /** P1-3：本次事件的执行作用域；旧代次提交返回 STALE_EXECUTION_COMMIT */
   executionScope?: SessionExecutionScope;
+  /** 显式新会话信号（canary new-sessions 模式使用） */
+  isNewSession?: boolean;
 }
 
 export interface AppendStreamEventResult {
@@ -672,6 +674,9 @@ export class ChatEventLogStore {
       try {
         kernelResult = await kernelAppend(sessionId, event, {
           executionScope: options?.executionScope,
+          ...(options?.isNewSession !== undefined
+            ? { isNewSession: options.isNewSession }
+            : {}),
         });
       } catch (e) {
         await handleError(e, {

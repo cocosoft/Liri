@@ -171,6 +171,7 @@ export class NotebookImpl implements NotebookInterface {
         code: codeCell.code,
         language: codeCell.language,
         output: codeCell.output,
+        executionCount: codeCell.executionCount ?? null,
       };
     } else {
       const markdownCell = cell as MarkdownCell;
@@ -217,6 +218,7 @@ export class NotebookImpl implements NotebookInterface {
         code: data.code,
         language: data.language,
         output: data.output,
+        executionCount: data.executionCount ?? null,
       };
     } else {
       return {

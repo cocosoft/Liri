@@ -8,6 +8,7 @@ import {
   unlinkSync,
   existsSync,
   readFileSync,
+  readdirSync,
   rmSync,
   mkdirSync,
   writeFileSync,
@@ -262,6 +263,23 @@ describe('NotebookManager', () => {
     expect(loaded.name).toBe('persist-test');
     expect(loaded.cells.length).toBe(1);
   });
+
+  it('拒绝非 .ipynb 扩展名的打开/另存路径', () => {
+    const nb = manager.createNotebook('x') as NotebookImpl;
+    expect(() => manager.openNotebook(join(testDir, 'x.txt'))).toThrow();
+    expect(() => manager.saveNotebookAs(nb, join(testDir, 'x.txt'))).toThrow();
+  });
+
+  it('同一路径重复打开复用 notebook id，且原子写入不遗留临时文件', () => {
+    const nb = manager.createNotebook('dedupe') as NotebookImpl;
+    manager.saveNotebook(nb);
+    const path = join(testDir, 'dedupe.ipynb');
+    const first = manager.openNotebook(path);
+    const second = manager.openNotebook(path);
+    expect(second.id).toBe(first.id);
+    const tempFiles = readdirSync(testDir).filter((f) => f.endsWith('.tmp'));
+    expect(tempFiles).toEqual([]);
+  });
 });
 
 describe('NotebookToolImpl.executeCell (P0-1 REPL 会话修复)', () => {
@@ -327,6 +345,33 @@ describe('NotebookToolImpl.executeCell (P0-1 REPL 会话修复)', () => {
     expect(startSpy).toHaveBeenCalledTimes(1);
     // STOPPED 残留 + 新建 RUNNING
     expect(replSessionManager.getSessionCount()).toBe(2);
+  });
+
+  it('并发 executeCell 被串行化，不会交错进入同一 REPL 会话', async () => {
+    let resolveFirst!: () => void;
+    let callCount = 0;
+    execSpy.mockImplementation(async () => {
+      callCount += 1;
+      if (callCount === 1) {
+        await new Promise<void>((resolve) => {
+          resolveFirst = resolve;
+        });
+      }
+      return { success: true, output: `ok-${callCount}`, executionTime: 1 };
+    });
+    const cell1 = new CodeCellImpl('c1', 'print(1)', 'python');
+    const cell2 = new CodeCellImpl('c2', 'print(2)', 'python');
+
+    const p1 = tool.executeCell(cell1);
+    const p2 = tool.executeCell(cell2);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(callCount).toBe(1);
+
+    resolveFirst();
+    const [r1, r2] = await Promise.all([p1, p2]);
+    expect(callCount).toBe(2);
+    expect(r1.success).toBe(true);
+    expect(r2.success).toBe(true);
   });
 
   it('闲置超过 10min 的会话在下次执行时被回收（N-2 常驻泄漏回归）', async () => {
@@ -497,6 +542,91 @@ describe('JupyterNotebookConverter (P1-1 标准 nbformat 对齐)', () => {
     expect((back.cells[1] as any).content).toBe('## Doc');
   });
 
+  it('fromJupyter → toJupyter 保留 cell id、execution_count、输出与 raw cell', () => {
+    const source = {
+      nbformat: 4,
+      nbformat_minor: 5,
+      metadata: {
+        title: 'Roundtrip',
+        kernelspec: {
+          display_name: 'Python 3',
+          language: 'python',
+          name: 'python3',
+        },
+      },
+      cells: [
+        {
+          id: 'code-1',
+          cell_type: 'code',
+          metadata: { tags: ['demo'] },
+          execution_count: 3,
+          source: ['x = 1\n', 'print(x)'],
+          outputs: [
+            {
+              output_type: 'stream',
+              name: 'stdout',
+              text: ['1\n'],
+            },
+            {
+              output_type: 'execute_result',
+              execution_count: 3,
+              data: { 'text/plain': ['1'] },
+              metadata: {},
+            },
+          ],
+        },
+        {
+          id: 'md-1',
+          cell_type: 'markdown',
+          metadata: {},
+          source: ['# Hi'],
+        },
+        {
+          id: 'raw-1',
+          cell_type: 'raw',
+          metadata: { format: 'text/plain' },
+          source: ['raw text'],
+        },
+      ],
+    };
+    const nb = JupyterNotebookConverter.fromJupyter(source) as any;
+    expect(nb.cells.map((c: any) => c.id)).toEqual(['code-1', 'md-1', 'raw-1']);
+    expect(nb.cells[0].executionCount).toBe(3);
+    expect(nb.cells[0].output?.length).toBe(2);
+
+    const back = JupyterNotebookConverter.toJupyter(nb) as any;
+    expect(back.cells[0].id).toBe('code-1');
+    expect(back.cells[0].execution_count).toBe(3);
+    expect(back.cells[0].outputs).toEqual(source.cells[0].outputs);
+    expect(back.cells[0].metadata.originalCellType).toBeUndefined();
+    expect(back.cells[1].id).toBe('md-1');
+    expect(back.cells[1].metadata.originalCellType).toBeUndefined();
+    expect(back.cells[2].id).toBe('raw-1');
+    expect(back.cells[2].cell_type).toBe('raw');
+    expect(back.cells[2].source.join('')).toBe('raw text');
+  });
+
+  it('toJupyter 将内部文本/错误输出编码为标准 outputs', () => {
+    const nb = new NotebookImpl('nb-out', 'Out');
+    const cell = new CodeCellImpl('c1', 'print(1)', 'python');
+    cell.output = [
+      { type: 'text', content: '1\n' },
+      { type: 'error', content: 'boom' },
+    ];
+    nb.addCell(cell);
+    const j = JupyterNotebookConverter.toJupyter(nb) as any;
+    expect(j.cells[0].outputs[0]).toMatchObject({
+      output_type: 'stream',
+      name: 'stdout',
+      text: ['1\n'],
+    });
+    expect(j.cells[0].outputs[1]).toMatchObject({
+      output_type: 'error',
+      ename: 'Error',
+      evalue: 'boom',
+    });
+  });
+
   it('NotebookManager 保存写标准格式且可回读（含打开标准 ipynb）', () => {
     const dir = join(tmpdir(), `pyapp-notebook-p1-${randomUUID()}`);
     try {
@@ -548,6 +678,81 @@ describe('JupyterNotebookConverter (P1-1 标准 nbformat 对齐)', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('NotebookToolImpl 导出安全与格式（P0 修复）', () => {
+  it('HTML 导出转义 notebook 名称与 markdown 内容，避免脚本注入', async () => {
+    const tool = new NotebookToolImpl();
+    const nb = new NotebookImpl('nb-xss', '<script>alert("name")</script>');
+    nb.addCell(
+      new MarkdownCellImpl(
+        'c-md',
+        '<img src=x onerror=alert(1)> **bold**'
+      )
+    );
+    const html = (await tool.exportNotebook(nb, 'html')).toString('utf8');
+    expect(html).not.toContain('<script>alert("name")</script>');
+    expect(html).not.toContain('<img src=x onerror=alert(1)>');
+    expect(html).toContain('&lt;script&gt;alert(&quot;name&quot;)&lt;/script&gt;');
+    expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
+  });
+
+  it('PDF 导出返回真实 PDF 内容（不是 HTML 伪装）', async () => {
+    const tool = new NotebookToolImpl();
+    const nb = new NotebookImpl('nb-pdf', 'PDF Demo');
+    nb.addCell(new CodeCellImpl('c1', 'print(1)', 'python'));
+    const pdf = await tool.exportNotebook(nb, 'pdf');
+    expect(pdf.subarray(0, 5).toString('latin1')).toBe('%PDF-');
+  });
+});
+
+describe('NotebookToolAdapter 参数契约（P1 修复）', () => {
+  const adapter = new NotebookToolAdapter();
+
+  it('action 枚举包含 executeAllCells 且声明为非并发安全', () => {
+    const actionParam = adapter.params.find((p) => p.name === 'action');
+    expect(actionParam?.enum).toContain('executeAllCells');
+    expect(adapter.isConcurrencySafe()).toBe(false);
+  });
+
+  it('validateParams 拒绝未知 action 与缺失必填参数', () => {
+    expect(adapter.validateParams({}).result).toBe(false);
+    expect(adapter.validateParams({ action: 'unknown' }).result).toBe(false);
+    expect(adapter.validateParams({ action: 'open' }).result).toBe(false);
+    expect(
+      adapter.validateParams({ action: 'export', notebookId: 'nb' }).result
+    ).toBe(false);
+    expect(
+      adapter.validateParams({
+        action: 'export',
+        notebookId: 'nb',
+        format: 'docx',
+      }).result
+    ).toBe(false);
+    expect(
+      adapter.validateParams({ action: 'executeCell', notebookId: 'nb' })
+        .result
+    ).toBe(false);
+    expect(
+      adapter.validateParams({
+        action: 'executeCell',
+        notebookId: 'nb',
+        cell_index: 0,
+      }).result
+    ).toBe(true);
+    expect(
+      adapter.validateParams({ action: 'addCodeCell', notebookId: 'nb' })
+        .result
+    ).toBe(false);
+    expect(
+      adapter.validateParams({
+        action: 'addCodeCell',
+        notebookId: 'nb',
+        code: 'x = 1',
+      }).result
+    ).toBe(true);
+    expect(adapter.validateParams({ action: 'list' }).result).toBe(true);
   });
 });
 

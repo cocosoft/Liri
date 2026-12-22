@@ -14,6 +14,7 @@ import {
   CellOutput,
   CodeCellImpl,
   MarkdownCellImpl,
+  generatePdfBufferFromText,
 } from '@openliri/tool-office';
 import { notebookManager } from './NotebookManager.js';
 import { REPLToolImpl } from '../repl/REPLToolImpl.js';
@@ -33,6 +34,18 @@ export class NotebookToolImpl implements NotebookTool {
   private static readonly REPL_IDLE_TIMEOUT_MS = 10 * 60 * 1000;
 
   private replTool: REPLToolImpl;
+
+  /** 串行化单元格执行，避免并发调用在共享 REPL 会话上交错 */
+  private executionQueue: Promise<void> = Promise.resolve();
+
+  private enqueueExecution<T>(task: () => Promise<T>): Promise<T> {
+    const run = this.executionQueue.then(task, task);
+    this.executionQueue = run.then(
+      () => undefined,
+      () => undefined
+    );
+    return run;
+  }
 
   /**
    * 构造函数
@@ -102,6 +115,12 @@ export class NotebookToolImpl implements NotebookTool {
    *       每次执行前回收闲置超时会话，防止子进程常驻泄漏。
    */
   async executeCell(cell: CodeCell): Promise<CellExecutionResult> {
+    return this.enqueueExecution(() => this.executeCellUnlocked(cell));
+  }
+
+  private async executeCellUnlocked(
+    cell: CodeCell
+  ): Promise<CellExecutionResult> {
     const startTime = Date.now();
     cell.executionState = CellExecutionState.RUNNING;
 
@@ -187,16 +206,16 @@ export class NotebookToolImpl implements NotebookTool {
    * 执行所有单元格
    */
   async executeAllCells(notebook: Notebook): Promise<CellExecutionResult[]> {
-    const results: CellExecutionResult[] = [];
-
-    for (const cell of notebook.cells) {
-      if (cell.type === 'code') {
-        const result = await this.executeCell(cell as CodeCell);
-        results.push(result);
+    return this.enqueueExecution(async () => {
+      const results: CellExecutionResult[] = [];
+      for (const cell of notebook.cells) {
+        if (cell.type === 'code') {
+          const result = await this.executeCellUnlocked(cell as CodeCell);
+          results.push(result);
+        }
       }
-    }
-
-    return results;
+      return results;
+    });
   }
 
   /**
@@ -256,18 +275,19 @@ export class NotebookToolImpl implements NotebookTool {
    * 导出为HTML
    */
   private exportToHTML(notebook: Notebook): Buffer {
+    const safeName = this.escapeHtml(notebook.name);
     let html = `
 <!DOCTYPE html>
 <html>
 <head>
   <meta charset="UTF-8">
-  <title>${notebook.name}</title>
+  <title>${safeName}</title>
   <style>
     body { font-family: Arial, sans-serif; margin: 40px; }
     h1 { color: #333; }
     .cell { margin: 20px 0; padding: 15px; border: 1px solid #ddd; }
     .code-cell { background-color: #f5f5f5; }
-    .markdown-cell { background-color: #fff; }
+    .markdown-cell { background-color: #fff; white-space: pre-wrap; }
     pre { background-color: #f0f0f0; padding: 10px; overflow-x: auto; }
     code { font-family: 'Courier New', monospace; }
     .output { margin-top: 10px; padding: 10px; background-color: #e8f4f8; }
@@ -275,15 +295,16 @@ export class NotebookToolImpl implements NotebookTool {
   </style>
 </head>
 <body>
-  <h1>${notebook.name}</h1>
+  <h1>${safeName}</h1>
 `;
 
     for (const cell of notebook.cells) {
       if (cell.type === 'markdown') {
         const mdCell = cell as MarkdownCell;
+        // 安全导出：markdown/渲染内容来自用户或模型，统一按纯文本转义，避免 HTML 注入
         html += `
   <div class="cell markdown-cell">
-    ${mdCell.renderedContent || mdCell.content}
+    ${this.escapeHtml(mdCell.renderedContent || mdCell.content)}
   </div>
 `;
       } else if (cell.type === 'code') {
@@ -325,40 +346,21 @@ export class NotebookToolImpl implements NotebookTool {
   }
 
   /**
-   * 导出为PDF（打印就绪 HTML）
-   * 基于 HTML 输出构建，增加 @media print 样式和页面元数据，
-   * 浏览器打印/另存为 PDF 时可获得良好排版效果
+   * 导出为 PDF（真实可打开的 PDF 文件）
+   * 复用 @openliri/tool-office PDFTool 的同一套字体解析与 PDF 构建器。
    */
   private exportToPDF(notebook: Notebook): Buffer {
-    const html = this.exportToHTML(notebook).toString('utf8');
-
-    const printStyles = `
-  @media print {
-    @page { margin: 2cm; size: A4; }
-    body { font-size: 11pt; line-height: 1.6; color: #000; background: #fff; margin: 0; padding: 0; }
-    h1 { font-size: 18pt; margin-top: 0; page-break-before: avoid; page-break-after: avoid; }
-    h2 { font-size: 14pt; page-break-after: avoid; }
-    .cell { border: 1px solid #ccc; page-break-inside: avoid; margin: 1.5em 0; padding: 1em; }
-    .code-cell { background: #f9f9f9; border-left: 3px solid #4a9; }
-    .markdown-cell { border-left: 3px solid #69c; }
-    pre { font-size: 9pt; background: #f5f5f5; padding: 0.5em; border: 1px solid #ddd; white-space: pre-wrap; word-break: break-all; }
-    .output { border-top: 1px dashed #aaa; margin-top: 0.5em; padding-top: 0.5em; }
-    .error { color: #c00; font-weight: bold; }
-    .metadata { text-align: center; font-size: 9pt; color: #666; margin-top: 0.5em; padding-top: 0.5em; border-top: 1px solid #ccc; }
-  }`;
-
-    const metadata = `
-  <div class="metadata">
-    <span>导出时间: ${new Date().toISOString().split('T')[0]}</span>
-    <span> | 单元格数: ${notebook.cells.length}</span>
-    <span> | 版本: ${(notebook as any).version || '1.0'}</span>
-  </div>`;
-
-    const pdfContent = html
-      .replace('</style>', `${printStyles}\n</style>`)
-      .replace('</body>', `${metadata}\n</body>`);
-
-    return Buffer.from(pdfContent, 'utf8');
+    const markdown = this.exportToMarkdown(notebook).toString('utf8');
+    const pdf = generatePdfBufferFromText(notebook.name, markdown);
+    if (!pdf) {
+      throw new AppError(
+        '导出 PDF 失败：当前内容无可用 PDF 字体',
+        ErrorCategory.EXECUTION,
+        ErrorSeverity.HIGH,
+        '1000'
+      );
+    }
+    return pdf;
   }
 
   /**

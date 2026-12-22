@@ -634,9 +634,39 @@ export function mobileNavEntries(
   return filterByEnabledModules(entriesForSurface("mobile"), enabledModuleIds);
 }
 
-/** 桌面高区条目（已过模块门控） */
-export function highFrequencyNavEntries(
+/** 默认高频区条目 id（按高区 order 排序） */
+export function defaultHighFrequencyIds(): string[] {
+  return entriesForSurface("high").map((entry) => entry.id);
+}
+
+/** 高频区可选条目：当前高频区 + 工作台条目（均过模块门控） */
+export function customizableNavEntries(
   enabledModuleIds: ReadonlySet<string>,
 ): NavEntry[] {
-  return filterByEnabledModules(entriesForSurface("high"), enabledModuleIds);
+  return filterByEnabledModules(
+    NAV_ENTRIES.filter(
+      (entry) =>
+        entry.surfaces.includes("high") || entry.surfaces.includes("workbench"),
+    ),
+    enabledModuleIds,
+  );
+}
+
+/**
+ * 桌面高区条目（已过模块门控）
+ * 传入 selectedIds 时按用户选择顺序解析；未传时保持默认高区。
+ */
+export function highFrequencyNavEntries(
+  enabledModuleIds: ReadonlySet<string>,
+  selectedIds?: readonly string[],
+): NavEntry[] {
+  if (selectedIds === undefined) {
+    return filterByEnabledModules(entriesForSurface("high"), enabledModuleIds);
+  }
+  const candidateMap = new Map(
+    customizableNavEntries(enabledModuleIds).map((entry) => [entry.id, entry]),
+  );
+  return selectedIds
+    .map((id) => candidateMap.get(id))
+    .filter((entry): entry is NavEntry => entry !== undefined);
 }

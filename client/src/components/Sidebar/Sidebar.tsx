@@ -7,6 +7,7 @@ import type { AppPage } from "../../stores/navigationStore";
 import { useConfigStore } from "../../stores/configStore";
 import { useNotificationStore } from "../../stores/notificationStore";
 import { useRootStore } from "../../stores/root-store";
+import { useHighFrequencyNavStore } from "../../stores/highFrequencyNavStore";
 import { selectEnabledModules } from "../../stores/selectors";
 import { DashboardIcon, ThemeIcon, SettingsIcon } from "../../assets/icons";
 import { PreviewBadge } from "../common/PreviewBadge";
@@ -176,15 +177,21 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
     () => toEnabledModuleIds(enabledModules),
     [enabledModules],
   );
+  const selectedHighFrequencyIds = useHighFrequencyNavStore(
+    (s) => s.selectedIds,
+  );
   const highFrequencyItems = useMemo<MenuItem[]>(() => {
-    return highFrequencyNavEntries(enabledModuleIds).map((entry) => ({
+    return highFrequencyNavEntries(
+      enabledModuleIds,
+      selectedHighFrequencyIds,
+    ).map((entry) => ({
       id: entry.id,
       labelKey: entry.labelKey,
       icon: entry.icon,
       path: entry.path,
       preview: entry.preview,
     }));
-  }, [enabledModuleIds]);
+  }, [enabledModuleIds, selectedHighFrequencyIds]);
 
   /** 工作台四组（唯一来源 navRegistry；aside 折叠区与移动端抽屉共用） */
   const wbGroups = useMemo(
@@ -228,15 +235,30 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       {/* 高频导航 */}
       <div className="flex-1 overflow-y-auto p-1">
         <div className="space-y-0.5">
-          {highFrequencyItems.map((item) => (
-            <MenuButton
-              key={item.id}
-              item={item}
-              isActive={isActive(item)}
-              onNavigate={onNavigate}
-              onClickOverride={item.onClickOverride}
-            />
-          ))}
+          {highFrequencyItems.length === 0 ? (
+            <button
+              type="button"
+              onClick={() => navigate(WORKBENCH_PATH)}
+              className="flex h-14 w-full flex-col items-center justify-center rounded px-2 py-2 text-gray-500 transition-colors hover:bg-gray-200 dark:text-gray-400 dark:hover:bg-gray-700"
+              title={t("workbench.customizeHighFreq")}
+              data-testid="sidebar-customize-highfreq"
+            >
+              <span className="text-lg leading-none">+</span>
+              <span className="mt-0.5 text-xs">
+                {t("workbench.customizeHighFreqShort")}
+              </span>
+            </button>
+          ) : (
+            highFrequencyItems.map((item) => (
+              <MenuButton
+                key={item.id}
+                item={item}
+                isActive={isActive(item)}
+                onNavigate={onNavigate}
+                onClickOverride={item.onClickOverride}
+              />
+            ))
+          )}
         </div>
       </div>
 

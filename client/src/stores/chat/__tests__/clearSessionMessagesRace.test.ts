@@ -1,0 +1,88 @@
+// MIT License
+// Copyright (c) 2026 190615273@qq.com
+
+/**
+ * clearSessionMessages 异步竞态守卫（2026-12-22）
+ *
+ * 清空会话需等待后端 truncate；在途切换会话时，旧请求完成后不得清空新会话消息区
+ * 或中止新会话的活跃流。
+ */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { create } from "zustand";
+import type { Message } from "@/types";
+
+const mocks = vi.hoisted(() => ({
+  truncateMessages: vi.fn(),
+}));
+
+vi.mock("@/services/chatService", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/services/chatService")>();
+  return {
+    ...actual,
+    truncateMessages: mocks.truncateMessages,
+  };
+});
+
+import type { MessageSlice } from "../chat-message.types";
+import { createMessageSlice } from "../chat-message.slice";
+import { createFileSlice, type FileSlice } from "../chat-file.slice";
+import { __resetClientSessionScopeForTests } from "../sessionScope";
+
+type ChatState = MessageSlice & FileSlice;
+const useTestChatStore = create<ChatState>()((...a) => ({
+  ...createMessageSlice(...a),
+  ...createFileSlice(...a),
+}));
+
+function msg(id: string, sessionId: string): Message {
+  return {
+    id,
+    role: "user",
+    content: id,
+    timestamp: 1,
+    session_id: sessionId,
+  } as Message;
+}
+
+beforeEach(() => {
+  __resetClientSessionScopeForTests();
+  mocks.truncateMessages.mockReset();
+  useTestChatStore.setState({
+    messages: [],
+    activeStreamSessionId: null,
+    streamControllers: {},
+    isStreaming: false,
+  });
+});
+
+describe("clearSessionMessages 异步竞态", () => {
+  it("等待截断期间切换会话 ⇒ 不清空新会话消息区", async () => {
+    let resolveTruncate!: () => void;
+    mocks.truncateMessages.mockReturnValue(
+      new Promise<void>((resolve) => {
+        resolveTruncate = resolve;
+      }),
+    );
+    useTestChatStore.setState({
+      messages: [msg("a1", "sess-A")],
+      activeStreamSessionId: "sess-A",
+      streamControllers: {},
+    });
+
+    const running = useTestChatStore.getState().clearSessionMessages();
+    expect(mocks.truncateMessages).toHaveBeenCalledWith("sess-A", "a1");
+
+    // 请求在途时切到会话 B
+    useTestChatStore.setState({
+      messages: [msg("b1", "sess-B")],
+      activeStreamSessionId: "sess-B",
+    });
+    resolveTruncate();
+    await running;
+
+    const state = useTestChatStore.getState();
+    expect(state.messages.map((m) => m.id)).toEqual(["b1"]);
+    expect(state.activeStreamSessionId).toBe("sess-B");
+  });
+});

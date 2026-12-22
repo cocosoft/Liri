@@ -2,7 +2,13 @@
 // Copyright (c) 2026 190615273@qq.com
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 
 const getMock = vi.fn();
 vi.mock("../../../services/httpClient", () => ({
@@ -12,7 +18,25 @@ vi.mock("../../../services/httpClient", () => ({
 import HtmlPreview from "../HtmlPreview";
 
 function fakeBlob(text: string): Blob {
-  return { text: async () => text } as unknown as Blob;
+  const bytes = new TextEncoder().encode(text);
+  return {
+    text: async () => text,
+    arrayBuffer: async () =>
+      bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+    size: bytes.byteLength,
+  } as unknown as Blob;
+}
+
+/** 从交互预览 srcDoc 中解出 bootstrap 打包的 payload */
+function decodeInteractivePayload(srcDoc: string): {
+  html: string;
+  assets: Array<{ reference: string; base64: string; mime: string }>;
+} {
+  const match = srcDoc.match(/bytes\("([^"]+)"\)/);
+  const base64 = match?.[1] ?? "";
+  const binary = atob(base64);
+  const bytes = Uint8Array.from(binary, (ch) => ch.charCodeAt(0));
+  return JSON.parse(new TextDecoder().decode(bytes));
 }
 
 const FILE = {
@@ -53,7 +77,7 @@ describe("HtmlPreview（静态安全预览 + 交互沙箱预览）", () => {
     );
   });
 
-  it("切到交互预览：走路径段 URL，sandbox 允许脚本但无 same-origin", async () => {
+  it("切到交互预览：带鉴权取回源 HTML 并打包为 srcDoc，sandbox 允许脚本但无 same-origin", async () => {
     getMock.mockResolvedValue({
       ok: true,
       data: fakeBlob("<html><body>ok</body></html>"),
@@ -64,16 +88,54 @@ describe("HtmlPreview（静态安全预览 + 交互沙箱预览）", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "交互预览" }));
 
-    const frame = screen.getByTestId(
+    const frame = (await screen.findByTestId(
       "html-preview-interactive",
-    ) as HTMLIFrameElement;
-    expect(frame.getAttribute("src")).toContain("/api/file/html/E%3A/output/demo.html");
+    )) as HTMLIFrameElement;
+    expect(frame.getAttribute("src")).toBeNull();
+    const srcDoc = frame.getAttribute("srcdoc") ?? "";
+    expect(srcDoc).toContain("document.write");
+    expect(decodeInteractivePayload(srcDoc).html).toContain("<body>ok</body>");
     const sandbox = frame.getAttribute("sandbox") ?? "";
     expect(sandbox).toContain("allow-scripts");
     expect(sandbox).not.toContain("allow-same-origin");
     expect(screen.getByRole("button", { name: "交互预览" })).toHaveAttribute(
       "aria-pressed",
       "true",
+    );
+  });
+
+  it("交互预览打包相对脚本与样式资源（带鉴权读取）", async () => {
+    const source =
+      '<html><head><link rel="stylesheet" href="./style.css"></head><body><script src="./app.js"></script></body></html>';
+    getMock.mockImplementation(async (url: string) => {
+      if (url.includes(encodeURIComponent(FILE.path))) {
+        return { ok: true, data: fakeBlob(source) };
+      }
+      if (url.includes(encodeURIComponent("E:\\output\\app.js"))) {
+        return { ok: true, data: fakeBlob("console.log('hi')") };
+      }
+      if (url.includes(encodeURIComponent("E:\\output\\style.css"))) {
+        return { ok: true, data: fakeBlob("body{color:red}") };
+      }
+      return { ok: false, error: { message: "not found" } };
+    });
+
+    render(<HtmlPreview file={FILE} />);
+    await screen.findByTestId("html-preview-static");
+    fireEvent.click(screen.getByRole("button", { name: "交互预览" }));
+
+    const frame = (await screen.findByTestId(
+      "html-preview-interactive",
+    )) as HTMLIFrameElement;
+    const payload = decodeInteractivePayload(
+      frame.getAttribute("srcdoc") ?? "",
+    );
+    expect(payload.assets.map((asset) => asset.reference).sort()).toEqual([
+      "./app.js",
+      "./style.css",
+    ]);
+    expect(payload.assets.find((a) => a.reference === "./app.js")?.mime).toBe(
+      "text/javascript",
     );
   });
 
@@ -88,10 +150,10 @@ describe("HtmlPreview（静态安全预览 + 交互沙箱预览）", () => {
     await screen.findByTestId("html-preview-static");
     expect(screen.getByTestId("html-static-notice")).toBeInTheDocument();
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "切换到交互预览" }),
-    );
-    expect(screen.getByTestId("html-preview-interactive")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "切换到交互预览" }));
+    expect(
+      await screen.findByTestId("html-preview-interactive"),
+    ).toBeInTheDocument();
     expect(screen.queryByTestId("html-static-notice")).toBeNull();
   });
 

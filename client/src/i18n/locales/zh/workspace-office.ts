@@ -394,6 +394,7 @@ export const zhWorkspaceOffice = {
   pdfPasswordProtected: "此 PDF 需要密码，暂不支持预览",
   pdfInvalid: "PDF 文件损坏或格式无效",
   docxOutline: "文档大纲",
+  markdownOutline: "文档大纲",
   docxSearch: "搜索",
   docxSearchPlaceholder: "在文档中搜索",
   docxSearchNoResult: "无结果",

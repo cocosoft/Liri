@@ -6,7 +6,7 @@
  * （加载中 / 渲染中 / 已渲染 / 部分降级 / 失败），与 chat 面板保持同一套渲染能力。
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import FilePreviewContent from "../../../ChatArea/FilePreviewContent";
 import MarkdownRenderer, {
@@ -16,6 +16,7 @@ import { buildFilePreview, inferFileType } from "../../../../stores/chat";
 import type { FileInfo } from "../../../../stores/officeStore";
 import type { FilePreview } from "../../../../types";
 import { parseMarkdownFrontmatter } from "../markdownFrontmatter";
+import { parseMarkdownHeadings } from "../markdownOutline";
 
 interface GenericFileRendererProps {
   file: FileInfo;
@@ -70,12 +71,22 @@ export function GenericFileRenderer({
     () => parseMarkdownFrontmatter(preview?.content ?? ""),
     [preview?.content],
   );
+  const markdownHeadings = useMemo(
+    () =>
+      isMarkdown ? parseMarkdownHeadings(parsedMarkdown.body) : [],
+    [isMarkdown, parsedMarkdown.body],
+  );
+  const markdownBodyRef = useRef<HTMLDivElement>(null);
+  const [activeHeadingIndex, setActiveHeadingIndex] = useState<number | null>(
+    null,
+  );
 
   useEffect(() => {
     let cancelled = false;
     setPreview(null);
     setError(null);
     setMdStatus("loading");
+    setActiveHeadingIndex(null);
 
     if (!file.path) {
       setError(t("office.previewPathMissing", "缺少文件路径，无法预览"));
@@ -102,7 +113,18 @@ export function GenericFileRenderer({
 
   const retry = () => setReloadTick((v) => v + 1);
 
-  // markdown：展示可见渲染状态栏（含 mermaid 等异步渲染进度）
+  const scrollToMarkdownHeading = (index: number) => {
+    const container = markdownBodyRef.current;
+    if (!container) return;
+    const node = container.querySelectorAll<HTMLElement>(
+      "h1, h2, h3, h4, h5, h6",
+    )[index];
+    if (!node) return;
+    setActiveHeadingIndex(index);
+    node.scrollIntoView({ block: "start", behavior: "smooth" });
+  };
+
+  // markdown：展示可见渲染状态栏（含 mermaid 等异步渲染进度）与标题大纲
   if (isMarkdown) {
     const meta = MD_STATUS_META[mdStatus];
     return (
@@ -121,45 +143,84 @@ export function GenericFileRenderer({
             {t(meta.key)}
           </span>
         </div>
-        <div className="max-w-none flex-1 min-h-0 overflow-auto p-4">
-          {preview ? (
-            <>
-              {parsedMarkdown.fields && parsedMarkdown.fields.length > 0 && (
-                <dl
-                  data-testid="md-frontmatter"
-                  className="mb-4 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs dark:border-gray-700 dark:bg-gray-900"
-                >
-                  {parsedMarkdown.fields.map((field, index) => (
-                    <div
-                      key={`${field.key}-${index}`}
-                      className="flex gap-2 py-0.5"
+        <div className="flex min-h-0 flex-1">
+          {markdownHeadings.length >= 2 && (
+            <aside
+              data-testid="md-outline"
+              aria-label={t("office.markdownOutline", "文档大纲")}
+              className="office-preview-scroll hidden w-52 shrink-0 overflow-auto border-r border-gray-200 bg-gray-50 px-2 py-3 text-xs dark:border-neutral-700 dark:bg-neutral-900 md:block"
+            >
+              <p className="mb-2 px-1 font-medium text-gray-500 dark:text-gray-400">
+                {t("office.markdownOutline", "文档大纲")}
+              </p>
+              <nav className="space-y-0.5">
+                {markdownHeadings.map((heading) => {
+                  const active = activeHeadingIndex === heading.index;
+                  return (
+                    <button
+                      key={heading.index}
+                      type="button"
+                      aria-current={active ? "true" : undefined}
+                      onClick={() => scrollToMarkdownHeading(heading.index)}
+                      title={heading.text}
+                      style={{
+                        paddingLeft: `${(heading.level - 1) * 10 + 6}px`,
+                      }}
+                      className={`block w-full truncate rounded py-1 pr-1 text-left ${
+                        active
+                          ? "bg-blue-50 font-medium text-blue-700 dark:bg-blue-900/30 dark:text-blue-300"
+                          : "text-gray-700 hover:bg-gray-200 dark:text-gray-300 dark:hover:bg-neutral-800"
+                      }`}
                     >
-                      <dt className="shrink-0 font-medium text-gray-500 dark:text-gray-400">
-                        {field.key}
-                      </dt>
-                      <dd className="min-w-0 whitespace-pre-wrap break-words text-gray-700 dark:text-gray-300">
-                        {field.value}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              )}
-              {parsedMarkdown.raw && (
-                <pre className="mb-4 overflow-x-auto rounded-lg border border-gray-200 bg-gray-50 p-3 text-xs text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">
-                  {parsedMarkdown.raw}
-                </pre>
-              )}
-              <MarkdownRenderer
-                content={parsedMarkdown.body}
-                baseFilePath={preview.path}
-                onRenderStatusChange={setMdStatus}
-              />
-            </>
-          ) : error ? (
-            <PreviewLoadError message={error} onRetry={retry} />
-          ) : (
-            <PreviewSkeleton />
+                      {heading.text}
+                    </button>
+                  );
+                })}
+              </nav>
+            </aside>
           )}
+          <div className="max-w-none min-w-0 flex-1 overflow-auto p-4">
+            {preview ? (
+              <>
+                {parsedMarkdown.fields && parsedMarkdown.fields.length > 0 && (
+                  <dl
+                    data-testid="md-frontmatter"
+                    className="mb-4 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs dark:border-gray-700 dark:bg-gray-900"
+                  >
+                    {parsedMarkdown.fields.map((field, index) => (
+                      <div
+                        key={`${field.key}-${index}`}
+                        className="flex gap-2 py-0.5"
+                      >
+                        <dt className="shrink-0 font-medium text-gray-500 dark:text-gray-400">
+                          {field.key}
+                        </dt>
+                        <dd className="min-w-0 whitespace-pre-wrap break-words text-gray-700 dark:text-gray-300">
+                          {field.value}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
+                {parsedMarkdown.raw && (
+                  <pre className="mb-4 overflow-x-auto rounded-lg border border-gray-200 bg-gray-50 p-3 text-xs text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">
+                    {parsedMarkdown.raw}
+                  </pre>
+                )}
+                <div ref={markdownBodyRef}>
+                  <MarkdownRenderer
+                    content={parsedMarkdown.body}
+                    baseFilePath={preview.path}
+                    onRenderStatusChange={setMdStatus}
+                  />
+                </div>
+              </>
+            ) : error ? (
+              <PreviewLoadError message={error} onRetry={retry} />
+            ) : (
+              <PreviewSkeleton />
+            )}
+          </div>
         </div>
       </div>
     );

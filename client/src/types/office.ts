@@ -3,20 +3,6 @@
  * 复用项目已有的 ApiResponse（src/types/api.ts）
  */
 
-/** 模块卡片状态 */
-export type ModuleCardStatus = "active" | "degraded" | "inactive";
-
-/** 模块信息（OfficePage 入口页使用） */
-export interface ModuleStatus {
-  id: string;
-  name: string;
-  icon: React.ComponentType<{ className?: string; size?: number }>;
-  description: string;
-  status: ModuleCardStatus;
-  statusText: string;
-  path: string;
-}
-
 /** 文档项（来自 /v1/doc/status） */
 export interface DocItem {
   name: string;

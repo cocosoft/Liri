@@ -6,6 +6,7 @@
  *
  * 所有用户可见的运行/等待审批/暂停/异常状态由后端事件字段派生，不凭本地定时器猜测。
  */
+import { SESSION_STATUS } from "@shared/types/status-types";
 
 export type SessionViewPhase =
   | "idle"
@@ -63,29 +64,51 @@ export function deriveSessionViewState(
   }
 
   const suspensionPhase = normalizeNullable(input.suspension?.phase);
-  if (input.awaitingApproval || suspensionPhase === "suspended") {
+  const sessionStatus = normalizeNullable(input.sessionStatus);
+  if (
+    input.awaitingApproval ||
+    suspensionPhase === "suspended" ||
+    sessionStatus === SESSION_STATUS.REQUIRES_ACTION
+  ) {
     return {
       phase: "waiting_approval",
-      ...(suspensionPhase ? { reasonCode: suspensionPhase } : {}),
+      ...(suspensionPhase
+        ? { reasonCode: suspensionPhase }
+        : sessionStatus === SESSION_STATUS.REQUIRES_ACTION
+          ? { reasonCode: SESSION_STATUS.REQUIRES_ACTION }
+          : {}),
       action: "approve",
       labelKey: "session.status.waitingApproval",
     };
   }
 
-  if (suspensionPhase === "paused" || suspensionPhase === "stopped") {
+  if (
+    suspensionPhase === "paused" ||
+    suspensionPhase === "stopped" ||
+    sessionStatus === SESSION_STATUS.PAUSED
+  ) {
     return {
       phase: "paused",
-      reasonCode: suspensionPhase,
+      reasonCode: suspensionPhase ?? SESSION_STATUS.PAUSED,
       action: "continue",
       labelKey: "session.status.paused",
+    };
+  }
+
+  if (sessionStatus === SESSION_STATUS.ERROR) {
+    return {
+      phase: "error",
+      reasonCode: SESSION_STATUS.ERROR,
+      action: "retry",
+      labelKey: "session.status.error",
     };
   }
 
   if (
     input.streaming ||
     input.backgroundActivity?.running ||
-    normalizeNullable(input.sessionStatus) === "running" ||
-    normalizeNullable(input.sessionStatus) === "active"
+    sessionStatus === SESSION_STATUS.RUNNING ||
+    sessionStatus === SESSION_STATUS.ACTIVE
   ) {
     return {
       phase: "running",

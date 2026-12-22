@@ -14,6 +14,8 @@ import type {
 } from '../contracts/sessionPersistenceContract';
 import { SessionNotFoundError } from '../contracts/sessionPersistenceContract';
 import { parseLegacyMessagesJsonl } from './LegacyMessagesMigration';
+import { parseLegacyEventsJsonl } from './LegacyEventsMigration';
+import { deriveSessionSurface } from './SessionSurfaceProjection';
 import {
   compareLegacyMessagesWithKernelEvents,
   type ShadowComparisonReport,
@@ -74,16 +76,29 @@ export async function scanSessionShadow(
     throw err;
   }
 
-  const parsed = parseLegacyMessagesJsonl(raw);
-  if (parsed.messages.length === 0) {
+  // 旧数据源：messages.jsonl（v0 投影）或 events.jsonl（v1 事件日志）
+  let legacyMessages: unknown[];
+  let badLines: number;
+  if (path.basename(legacyFilePath) === 'events.jsonl') {
+    const parsedEvents = parseLegacyEventsJsonl(raw);
+    badLines = parsedEvents.badLines;
+    legacyMessages = deriveSessionSurface(
+      parsedEvents.events
+    ).messages as unknown as unknown[];
+  } else {
+    const parsed = parseLegacyMessagesJsonl(raw);
+    badLines = parsed.badLines;
+    legacyMessages = parsed.messages as unknown as unknown[];
+  }
+  if (legacyMessages.length === 0) {
     return {
       sessionId,
       status: 'empty-legacy',
       legacyPath: legacyFilePath,
       legacyMessages: 0,
       kernelEvents: 0,
-      badLines: parsed.badLines,
-      ok: parsed.badLines === 0,
+      badLines,
+      ok: badLines === 0,
     };
   }
 
@@ -105,9 +120,9 @@ export async function scanSessionShadow(
         sessionId,
         status: 'missing-kernel',
         legacyPath: legacyFilePath,
-        legacyMessages: parsed.messages.length,
+        legacyMessages: legacyMessages.length,
         kernelEvents: 0,
-        badLines: parsed.badLines,
+        badLines,
         ok: false,
       };
     }
@@ -115,16 +130,16 @@ export async function scanSessionShadow(
   }
 
   const report = compareLegacyMessagesWithKernelEvents(
-    parsed.messages as unknown as UnifiedMessage[],
+    legacyMessages as UnifiedMessage[],
     events
   );
   return {
     sessionId,
     status: 'compared',
     legacyPath: legacyFilePath,
-    legacyMessages: parsed.messages.length,
+    legacyMessages: legacyMessages.length,
     kernelEvents: events.length,
-    badLines: parsed.badLines,
+    badLines,
     report,
     ok: report.ok,
   };

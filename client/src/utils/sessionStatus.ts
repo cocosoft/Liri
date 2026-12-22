@@ -62,7 +62,10 @@ const STATUS_BADGES: Partial<Record<SessionStatus, SessionStatusBadge>> = {
  * 浮动栏原用 `hasPendingApproval(messages)` 派生，消息未加载/时序差异会与侧栏不一致。
  */
 export function isRequiresAction(status?: string | null): boolean {
-  return status === SESSION_STATUS.REQUIRES_ACTION;
+  return (
+    typeof status === "string" &&
+    status.trim() === SESSION_STATUS.REQUIRES_ACTION
+  );
 }
 
 /**

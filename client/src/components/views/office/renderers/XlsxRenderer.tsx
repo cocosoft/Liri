@@ -12,6 +12,7 @@ import { useOfficeStore, type FileInfo } from "../../../../stores/officeStore";
 import { markStart } from "../../../../hooks/usePerformanceMarks";
 import { handleClientError } from "../../../../utils/handleError";
 import {
+  buildXlsxRangeHtml,
   columnLabel,
   computeSelectionStats,
   findXlsxMatches,
@@ -372,12 +373,31 @@ export function XlsxRenderer({ file, source }: XlsxRendererProps) {
   }, [sheet, rangeBounds]);
 
   const handleCopy = useCallback(async () => {
-    if (!selection) return;
+    if (!selection || !sheet || !rangeBounds) return;
     try {
       if (!navigator.clipboard?.writeText) {
         throw new Error(t("office.xlsxCopyFailed", "复制失败"));
       }
-      await navigator.clipboard.writeText(buildRangeText());
+      const text = buildRangeText();
+      const html = buildXlsxRangeHtml(sheet, rangeBounds);
+      if (
+        typeof ClipboardItem !== "undefined" &&
+        typeof navigator.clipboard.write === "function"
+      ) {
+        try {
+          await navigator.clipboard.write([
+            new ClipboardItem({
+              "text/plain": new Blob([text], { type: "text/plain" }),
+              "text/html": new Blob([html], { type: "text/html" }),
+            }),
+          ]);
+        } catch {
+          // @ignore-catch — 富文本剪贴板写入失败时降级为纯文本复制
+          await navigator.clipboard.writeText(text);
+        }
+      } else {
+        await navigator.clipboard.writeText(text);
+      }
       setCopyResult({ ok: true, message: t("office.xlsxCopied", "已复制") });
     } catch (err) {
       handleClientError(err, {
@@ -391,7 +411,7 @@ export function XlsxRenderer({ file, source }: XlsxRendererProps) {
     }
     if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     copyTimerRef.current = setTimeout(() => setCopyResult(null), 1500);
-  }, [selection, buildRangeText, t]);
+  }, [selection, sheet, rangeBounds, buildRangeText, t]);
 
   const moveSelection = useCallback(
     (dr: number, dc: number, extend = false) => {
@@ -576,7 +596,7 @@ export function XlsxRenderer({ file, source }: XlsxRendererProps) {
         </span>
         <span className="h-4 w-px bg-gray-200" aria-hidden="true" />
         <span
-          className="flex-1 min-w-0 truncate font-mono"
+          className="flex-1 min-w-0 overflow-x-auto whitespace-nowrap font-mono"
           title={formulaText}
           data-testid="xlsx-formula-value"
         >

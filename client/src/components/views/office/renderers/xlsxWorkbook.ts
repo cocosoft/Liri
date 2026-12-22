@@ -409,6 +409,37 @@ export function computeSelectionStats(
   };
 }
 
+function escapeHtmlText(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/** 选区复制用 HTML 表格（含转义与保存的公式结果文本，供粘贴到富文本应用） */
+export function buildXlsxRangeHtml(
+  sheet: XlsxSheetModel,
+  bounds: { r1: number; c1: number; r2: number; c2: number },
+): string {
+  const r1 = Math.max(0, bounds.r1);
+  const c1 = Math.max(0, bounds.c1);
+  const r2 = Math.min(sheet.rowCount - 1, bounds.r2);
+  const c2 = Math.min(sheet.colCount - 1, bounds.c2);
+  const rows: string[] = ["<table>"];
+  for (let r = r1; r <= r2; r += 1) {
+    const cells: string[] = [];
+    for (let c = c1; c <= c2; c += 1) {
+      const text = sheet.cells[`${r}:${c}`]?.text ?? "";
+      cells.push(`<td>${escapeHtmlText(text)}</td>`);
+    }
+    rows.push(`<tr>${cells.join("")}</tr>`);
+  }
+  rows.push("</table>");
+  return rows.join("");
+}
+
 export interface XlsxSearchHit {
   r: number;
   c: number;

@@ -1,0 +1,200 @@
+/**
+ * 阶段 P2/P3（2026-12-22）：新内核会话运行时门面。
+ *
+ * 把 canary 路由、写句柄池、投影缓存、搜索索引、检查点与恢复整合为单入口，
+ * 供生产读写路径按会话接入；所有读投影/搜索/检查点均由事件重建（可丢弃重建）。
+ */
+import type { LiriEvent } from '../types/events';
+import type {
+  SessionAppendResult,
+  SessionEventInput,
+  SessionPersistencePort,
+} from '../contracts/sessionPersistenceContract';
+import { SessionCanaryPolicyStore } from './SessionCanaryPolicy';
+import {
+  SessionCanaryRouter,
+  type RouteSessionOptions,
+} from './SessionCanaryRouter';
+import {
+  SESSION_FACT_SOURCE,
+  type SessionCanaryPolicy,
+} from './SessionCanaryPolicy';
+import type { SessionCanaryGateDecision } from './SessionCanaryGate';
+import { SessionHandlePool } from './SessionHandlePool';
+import { SessionProjectionCache } from './SessionProjectionCache';
+import {
+  SessionEventSearchIndex,
+  type SessionSearchHit,
+  type SessionSearchIndexOptions,
+} from './SessionEventSearchIndex';
+import {
+  deriveKernelCheckpointFromEvents,
+  type DeriveKernelCheckpointParams,
+} from './SessionCheckpointProjection';
+import {
+  recoverInterruptedTurns,
+  type RecoveryExecutionResult,
+  type RecoveryPlanOptions,
+} from './SessionRecovery';
+import type { SessionCheckpoint } from '../types/checkpoint';
+import type { SessionSummaryProjection } from './SessionQueryProjection';
+import type { SessionSurfaceProjection } from './SessionSurfaceProjection';
+
+export const KERNEL_RUNTIME_REASON = {
+  factSourceLegacy: 'FACT_SOURCE_LEGACY',
+} as const;
+
+export type KernelRuntimeAppendResult =
+  | SessionAppendResult
+  | {
+      ok: false;
+      code: typeof KERNEL_RUNTIME_REASON.factSourceLegacy;
+      message: string;
+    };
+
+export interface KernelSessionRuntimeOptions {
+  port: SessionPersistencePort;
+  store: SessionCanaryPolicyStore;
+  legacyFilePathForSession: (sessionId: string) => string;
+  autoRollbackOnMismatch?: boolean;
+  requireShadowForExisting?: boolean;
+}
+
+export class KernelSessionRuntime {
+  readonly pool: SessionHandlePool;
+  readonly router: SessionCanaryRouter;
+  private readonly caches = new Map<string, SessionProjectionCache>();
+  private readonly searchIndexes = new Map<string, SessionEventSearchIndex>();
+
+  constructor(private readonly options: KernelSessionRuntimeOptions) {
+    this.pool = new SessionHandlePool(options.port);
+    this.router = new SessionCanaryRouter({
+      store: options.store,
+      port: options.port,
+      legacyFilePathForSession: options.legacyFilePathForSession,
+      autoRollbackOnMismatch: options.autoRollbackOnMismatch,
+      requireShadowForExisting: options.requireShadowForExisting,
+    });
+  }
+
+  decide(
+    sessionId: string,
+    routeOptions: RouteSessionOptions = {}
+  ): Promise<SessionCanaryGateDecision> {
+    return this.router.decide(sessionId, routeOptions);
+  }
+
+  async readAllEvents(sessionId: string): Promise<LiriEvent[]> {
+    const reader = await this.options.port.openReadOnly(sessionId);
+    const events: LiriEvent[] = [];
+    try {
+      for await (const event of reader.readAll()) {
+        events.push(event);
+      }
+    } finally {
+      await reader.close();
+    }
+    return events;
+  }
+
+  private async refreshCache(sessionId: string): Promise<SessionProjectionCache> {
+    const events = await this.readAllEvents(sessionId);
+    let cache = this.caches.get(sessionId);
+    if (!cache) {
+      cache = new SessionProjectionCache(events);
+      this.caches.set(sessionId, cache);
+    } else {
+      cache.load(events);
+    }
+    return cache;
+  }
+
+  async project(
+    sessionId: string
+  ): Promise<{
+    summary: SessionSummaryProjection;
+    surface: SessionSurfaceProjection;
+    lastSeq: number;
+  }> {
+    const cache = await this.refreshCache(sessionId);
+    return {
+      summary: cache.getSummary(),
+      surface: cache.getSurface(),
+      lastSeq: cache.lastSeq,
+    };
+  }
+
+  async search(
+    sessionId: string,
+    query: string,
+    options: SessionSearchIndexOptions = {}
+  ): Promise<SessionSearchHit[]> {
+    const events = await this.readAllEvents(sessionId);
+    let index = this.searchIndexes.get(sessionId);
+    if (!index) {
+      index = new SessionEventSearchIndex(events);
+      this.searchIndexes.set(sessionId, index);
+    } else {
+      index.load(events);
+    }
+    return index.search(query, options);
+  }
+
+  async checkpoint(
+    sessionId: string,
+    params: DeriveKernelCheckpointParams
+  ): Promise<SessionCheckpoint> {
+    const events = await this.readAllEvents(sessionId);
+    return deriveKernelCheckpointFromEvents(events, params);
+  }
+
+  async append(
+    sessionId: string,
+    event: SessionEventInput,
+    routeOptions: RouteSessionOptions = {}
+  ): Promise<KernelRuntimeAppendResult> {
+    const decision = await this.decide(sessionId, routeOptions);
+    if (decision.source !== SESSION_FACT_SOURCE.kernel) {
+      return {
+        ok: false,
+        code: KERNEL_RUNTIME_REASON.factSourceLegacy,
+        message: `session fact source is legacy (${decision.reason})`,
+      };
+    }
+    const result = await this.pool.append(sessionId, event);
+    // 写入后丢弃该会话投影/搜索缓存（下次读从事件重建）
+    this.caches.delete(sessionId);
+    this.searchIndexes.delete(sessionId);
+    return result;
+  }
+
+  async recover(
+    sessionId: string,
+    options: RecoveryPlanOptions = {}
+  ): Promise<RecoveryExecutionResult> {
+    const result = await recoverInterruptedTurns(
+      this.options.port,
+      sessionId,
+      options
+    );
+    if (result.appended > 0) {
+      this.caches.delete(sessionId);
+      this.searchIndexes.delete(sessionId);
+    }
+    return result;
+  }
+
+  async readPolicy(): Promise<SessionCanaryPolicy> {
+    return this.options.store.load();
+  }
+
+  async flushAll(): Promise<void> {
+    await this.pool.flushAll();
+  }
+
+  async close(): Promise<void> {
+    await this.pool.closeAll();
+    this.caches.clear();
+    this.searchIndexes.clear();
+  }
+}

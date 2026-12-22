@@ -23,7 +23,7 @@ import { useNotificationStore } from "../stores/notificationStore";
 import { useRootStore } from "../stores/root-store";
 import { useChatStore } from "../stores/chat";
 import { sessionService } from "../services/sessionService";
-import { chatCoordinator } from "../stores/chat/chatCoordinator";
+import { createClientScope, guardedCommit } from "../stores/chat/sessionScope";
 import { sseService } from "../services/sseService";
 import { useSleepNoticeStore } from "../stores/sleepNoticeStore";
 import { useEstopStore } from "../stores/estopStore";
@@ -74,14 +74,21 @@ function refreshSessionIfActive(sessionId?: string): void {
   if (!sessionId) return;
   const current = useRootStore.getState().currentSessionId;
   if (sessionId !== current) return;
+  const scope = createClientScope(sessionId);
   sessionService
     .getMessages(sessionId)
     .then((messages) => {
       // U-05 残余（2026-10-19）：事件刷新是**增量**更新 —— 用 merge 保留已加载的更早
       // 历史与分页游标（原 `loadMessages` 整表替换会丢历史并让 oldestSeq 错位）。
-      // 竞态防护：请求期间用户可能已切走 ⇒ 落地前复核当前会话。
-      if (useRootStore.getState().currentSessionId !== sessionId) return;
-      return chatCoordinator.mergeRefreshedMessages(messages);
+      // 竞态防护：请求期间切换会话或同会话 epoch 推进 ⇒ 丢弃旧刷新。
+      guardedCommit(
+        scope,
+        () => ({
+          sessionId: useRootStore.getState().currentSessionId,
+          messages: useChatStore.getState().messages,
+        }),
+        () => useChatStore.getState().mergeRefreshedMessages(messages),
+      );
     })
     .catch(() => {
       /* 会话消息刷新失败静默，用户可在下次打开会话时看到 */

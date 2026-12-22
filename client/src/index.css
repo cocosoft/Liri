@@ -362,6 +362,127 @@ pre code.hljs {
   background: #fff;
 }
 
+/* Word 纸张化预览（DocxRenderer）：白底纸张 + 阴影，正文排版与表格/图片自适应；
+   文档保留原始配色，不随暗色整页反色 */
+.office-docx-paper {
+  box-shadow:
+    0 1px 3px rgba(15, 23, 42, 0.12),
+    0 8px 24px rgba(15, 23, 42, 0.08);
+}
+.dark .office-docx-paper {
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.55),
+    0 10px 28px rgba(0, 0, 0, 0.4);
+}
+.office-docx-body {
+  font-size: 14px;
+  line-height: 1.75;
+  color: #1f2937;
+  overflow-wrap: break-word;
+}
+.office-docx-body > :first-child {
+  margin-top: 0;
+}
+.office-docx-body > :last-child {
+  margin-bottom: 0;
+}
+.office-docx-body h1,
+.office-docx-body h2,
+.office-docx-body h3,
+.office-docx-body h4,
+.office-docx-body h5,
+.office-docx-body h6 {
+  font-weight: 700;
+  line-height: 1.35;
+  color: #111827;
+  margin: 1.4em 0 0.6em;
+}
+.office-docx-body h1 {
+  font-size: 24px;
+}
+.office-docx-body h2 {
+  font-size: 20px;
+}
+.office-docx-body h3 {
+  font-size: 17px;
+}
+.office-docx-body h4 {
+  font-size: 15px;
+}
+.office-docx-body h5,
+.office-docx-body h6 {
+  font-size: 14px;
+}
+.office-docx-body p {
+  margin: 0.6em 0;
+}
+.office-docx-body ul,
+.office-docx-body ol {
+  margin: 0.6em 0;
+  padding-left: 1.5em;
+}
+.office-docx-body ul {
+  list-style: disc;
+}
+.office-docx-body ol {
+  list-style: decimal;
+}
+.office-docx-body li {
+  margin: 0.25em 0;
+}
+.office-docx-body blockquote {
+  margin: 0.8em 0;
+  padding: 0.35em 0.9em;
+  border-left: 3px solid #d1d5db;
+  background: #f9fafb;
+  color: #4b5563;
+}
+.office-docx-body table {
+  width: 100%;
+  margin: 0.9em 0;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.office-docx-body th,
+.office-docx-body td {
+  border: 1px solid #d1d5db;
+  padding: 6px 10px;
+  vertical-align: top;
+  text-align: left;
+}
+.office-docx-body th {
+  background: #f3f4f6;
+  font-weight: 600;
+}
+.office-docx-body img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0.8em auto;
+}
+.office-docx-body a {
+  color: #2563eb;
+  text-decoration: underline;
+}
+.office-docx-body pre {
+  margin: 0.8em 0;
+  padding: 10px 12px;
+  border-radius: 4px;
+  background: #f3f4f6;
+  overflow-x: auto;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.office-docx-body code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.92em;
+}
+.office-docx-body hr {
+  margin: 1.2em 0;
+  border: none;
+  border-top: 1px solid #e5e7eb;
+}
+
 /* Office 预览滚动容器（xlsx 宽表格 / docx 长文档）：
    显式声明滚动条样式，避免系统 overlay/自动隐藏滚动条在静止时不可见，
    保证横向滚动条始终显示且可拖拽 */

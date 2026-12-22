@@ -1,0 +1,126 @@
+// MIT License
+// Copyright (c) 2026 190615273@qq.com
+
+/**
+ * DocxRenderer 回归：纸张容器排版、清洗、标题/引用样式映射、图片内联、缓存与错误态。
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+
+const downloadMock = vi.hoisted(() => vi.fn());
+vi.mock("../../../../../services/officeApi", () => ({
+  officeApi: { downloadDoc: downloadMock },
+}));
+
+const convertToHtmlMock = vi.hoisted(() => vi.fn());
+vi.mock("mammoth", () => ({
+  default: {
+    convertToHtml: convertToHtmlMock,
+    images: { imgElement: (fn: unknown) => fn },
+  },
+}));
+
+import { useOfficeStore, type FileInfo } from "../../../../../stores/officeStore";
+import { DocxRenderer } from "../DocxRenderer";
+
+const file: FileInfo = {
+  id: "demo.docx",
+  name: "demo.docx",
+  size: 2048,
+  mtime: 2000,
+  path: "/docs/demo.docx",
+};
+
+describe("DocxRenderer 纸张化预览", () => {
+  beforeEach(() => {
+    downloadMock.mockReset();
+    convertToHtmlMock.mockReset();
+    downloadMock.mockResolvedValue({
+      ok: true,
+      data: new Blob(["docx-bytes"]),
+    });
+    convertToHtmlMock.mockResolvedValue({
+      value:
+        '<h1>标题</h1><p>正文</p><table><tr><td>单元</td></tr></table><script>alert(1)</script><img src="data:image/png;base64,AAAA" alt="图">',
+    });
+    useOfficeStore.setState({
+      previewCache: {},
+      previewState: "idle",
+      previewError: null,
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it("使用纸张容器与统一排版类渲染清洗后的内容，不再整页反色", async () => {
+    const { container } = render(<DocxRenderer file={file} />);
+
+    expect(await screen.findByText("标题")).toBeInTheDocument();
+    const paper = screen.getByTestId("docx-paper");
+    expect(paper.className).toContain("bg-white");
+    const body = container.querySelector(".office-docx-body")!;
+    expect(body.querySelector("table")).not.toBeNull();
+    expect(body.querySelector("img")).not.toBeNull();
+    // 脚本被 DOMPurify 清洗掉
+    expect(body.querySelector("script")).toBeNull();
+    // 容器无 invert/filter 反色
+    expect(container.innerHTML).not.toContain("invert");
+    expect(useOfficeStore.getState().previewState).toBe("success");
+  });
+
+  it("mammoth 传入完整标题/引用样式映射与图片内联转换", async () => {
+    render(<DocxRenderer file={file} />);
+    await screen.findByText("标题");
+
+    const options = convertToHtmlMock.mock.calls[0]?.[1] as {
+      styleMap: string[];
+      convertImage: (image: {
+        contentType: string;
+        read: (enc: string) => Promise<string>;
+      }) => Promise<{ src: string }>;
+    };
+    expect(options.styleMap).toEqual(
+      expect.arrayContaining([
+        "p[style-name='Heading 1'] => h1:fresh",
+        "p[style-name='Heading 6'] => h6:fresh",
+        "p[style-name='Quote'] => blockquote:fresh",
+      ]),
+    );
+    const converted = await options.convertImage({
+      contentType: "image/png",
+      read: async () => "AAAA",
+    });
+    expect(converted).toEqual({ src: "data:image/png;base64,AAAA" });
+  });
+
+  it("同一 mtime 二次打开命中缓存，不重复下载/解析", async () => {
+    const first = render(<DocxRenderer file={file} />);
+    await screen.findByText("标题");
+    expect(downloadMock).toHaveBeenCalledTimes(1);
+    expect(convertToHtmlMock).toHaveBeenCalledTimes(1);
+    first.unmount();
+
+    downloadMock.mockClear();
+    convertToHtmlMock.mockClear();
+    render(<DocxRenderer file={file} />);
+    expect(await screen.findByText("标题")).toBeInTheDocument();
+    expect(downloadMock).not.toHaveBeenCalled();
+    expect(convertToHtmlMock).not.toHaveBeenCalled();
+  });
+
+  it("下载返回 ok:false 时进入错误态", async () => {
+    downloadMock.mockResolvedValue({
+      ok: false,
+      error: { message: "下载失败 x" },
+    });
+    render(<DocxRenderer file={file} />);
+
+    await waitFor(() => {
+      expect(useOfficeStore.getState().previewState).toBe("error");
+    });
+    expect(useOfficeStore.getState().previewError).toBe("下载失败 x");
+  });
+});

@@ -125,6 +125,65 @@ describe('会话内核维护命令入口（P3）', () => {
     }
   });
 
+  test('rollback：反向导出旧投影并写 disableList；缺参数拒绝', async () => {
+    const { legacyDir, kernelDir, policyPath } = setupLegacy();
+    await runSessionKernelMaintenance({
+      command: SESSION_KERNEL_COMMAND.migrate,
+      legacySessionsDir: legacyDir,
+      kernelSessionsDir: kernelDir,
+      execute: true,
+    });
+    const store = new SessionCanaryPolicyStore(policyPath);
+    await store.save({
+      ...DEFAULT_SESSION_CANARY_POLICY,
+      mode: 'all',
+      allowlist: ['s1'],
+    });
+    // 破坏旧投影，验证 rollback 会由内核事件反向导出覆盖
+    writeFileSync(
+      join(legacyDir, 's1', 'messages.jsonl'),
+      `${lines[0]}\n`,
+      'utf-8'
+    );
+
+    const r = await runSessionKernelMaintenance({
+      command: SESSION_KERNEL_COMMAND.rollback,
+      legacySessionsDir: legacyDir,
+      kernelSessionsDir: kernelDir,
+      policyFilePath: policyPath,
+      sessionId: 's1',
+    });
+    expect(r.command).toBe('rollback');
+    if (r.command === 'rollback') {
+      expect(r.rollback.exportedMessages).toBe(2);
+      expect(r.rollback.disableList).toContain('s1');
+      expect(r.rollback.backupPath).toBeDefined();
+    }
+    const exported = await Bun.file(
+      join(legacyDir, 's1', 'messages.jsonl')
+    ).text();
+    expect(exported).toContain('"id":"u1"');
+    expect(exported).toContain('"id":"a1"');
+    expect((await store.load()).disableList).toContain('s1');
+
+    await expect(
+      runSessionKernelMaintenance({
+        command: SESSION_KERNEL_COMMAND.rollback,
+        legacySessionsDir: legacyDir,
+        kernelSessionsDir: kernelDir,
+        policyFilePath: policyPath,
+      })
+    ).rejects.toThrow();
+    await expect(
+      runSessionKernelMaintenance({
+        command: SESSION_KERNEL_COMMAND.rollback,
+        legacySessionsDir: legacyDir,
+        kernelSessionsDir: kernelDir,
+        sessionId: 's1',
+      })
+    ).rejects.toThrow();
+  });
+
   test('preflight 未给策略文件 ⇒ 默认 off 不切换', async () => {
     const { legacyDir, kernelDir } = setupLegacy();
     const report = await runSessionKernelMaintenance({

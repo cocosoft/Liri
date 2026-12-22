@@ -6,11 +6,17 @@
  * - migrate：批量迁移（默认 dry-run，execute=true 才写入）；
  * - shadow：旧会话目录只读影子扫描。
  */
+import fs from 'fs/promises';
+import path from 'path';
 import { JsonlSessionPersistence } from './JsonlSessionPersistence';
 import {
   DEFAULT_SESSION_CANARY_POLICY,
   SessionCanaryPolicyStore,
 } from './SessionCanaryPolicy';
+import {
+  rollbackKernelSessionToLegacy,
+  type RollbackKernelSessionResult,
+} from './SessionCanaryRollback';
 import {
   buildSessionMigrationPreflight,
   type SessionMigrationPreflightReport,
@@ -28,6 +34,7 @@ export const SESSION_KERNEL_COMMAND = {
   preflight: 'preflight',
   migrate: 'migrate',
   shadow: 'shadow',
+  rollback: 'rollback',
 } as const;
 
 export type SessionKernelCommand =
@@ -38,6 +45,8 @@ export interface SessionKernelMaintenanceOptions {
   legacySessionsDir: string;
   kernelSessionsDir: string;
   policyFilePath?: string;
+  /** 会话 ID（rollback 专用） */
+  sessionId?: string;
   /** migrate 专用：默认 false（dry-run） */
   execute?: boolean;
 }
@@ -54,6 +63,10 @@ export type SessionKernelMaintenanceResult =
   | {
       command: typeof SESSION_KERNEL_COMMAND.shadow;
       shadow: ShadowScanBatchResult;
+    }
+  | {
+      command: typeof SESSION_KERNEL_COMMAND.rollback;
+      rollback: RollbackKernelSessionResult;
     };
 
 export async function runSessionKernelMaintenance(
@@ -78,6 +91,28 @@ export async function runSessionKernelMaintenance(
         port,
       }),
     };
+  }
+  if (options.command === SESSION_KERNEL_COMMAND.rollback) {
+    if (!options.sessionId) {
+      throw new Error('rollback requires sessionId');
+    }
+    if (!options.policyFilePath) {
+      throw new Error('rollback requires policyFilePath');
+    }
+    const legacyFilePath = path.join(
+      options.legacySessionsDir,
+      options.sessionId,
+      'messages.jsonl'
+    );
+    await fs.mkdir(path.dirname(legacyFilePath), { recursive: true });
+    const store = new SessionCanaryPolicyStore(options.policyFilePath);
+    const rollback = await rollbackKernelSessionToLegacy({
+      sessionId: options.sessionId,
+      port,
+      store,
+      legacyFilePath,
+    });
+    return { command: SESSION_KERNEL_COMMAND.rollback, rollback };
   }
   const policy = options.policyFilePath
     ? await new SessionCanaryPolicyStore(options.policyFilePath).load()

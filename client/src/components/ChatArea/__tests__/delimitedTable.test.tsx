@@ -105,6 +105,14 @@ describe("DelimitedTable（CSV / TSV 表格预览）", () => {
     expect(screen.getByTestId("csv-selected-address")).toHaveTextContent("A2");
   });
 
+  it("Ctrl+F 打开并聚焦表格搜索框", async () => {
+    render(<DelimitedTable content={"区域,Q1\n华东,100"} delimiter="," />);
+    const input = screen.getByTestId("csv-search-input");
+    expect(input).not.toHaveFocus();
+    fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+    await waitFor(() => expect(input).toHaveFocus());
+  });
+
   it("超过 500 行时截断并提示", () => {
     const content = Array.from({ length: 505 }, (_, i) => `row${i}`).join("\n");
     const { container } = render(

@@ -336,4 +336,64 @@ describe('D4 撕裂修复链（EventLogStorage）', () => {
     expect(await storage.commitTornRepair()).toBe(true);
     expect(readRaw(dir, 'torn-append')).toBe(completeTwoLines);
   });
+
+  it('⑨ 多字节中文行 + 半写尾行：按字节偏移截断，不误删完整事件', async () => {
+    const { storage, dir } = makeStorage('torn-multibyte');
+    const zh1 = ev(1, 'user/message', {
+      content: '你好，世界！这是一段多字节内容😀',
+      messageId: 'm1',
+    });
+    const zh2 = ev(2, 'assistant/text', {
+      content: '中文回复'.repeat(200),
+      messageId: 'm1',
+    });
+    const complete = lineOf(zh1) + lineOf(zh2);
+    writeRaw(dir, 'torn-multibyte', complete + halfLine);
+
+    const scan = await storage.scanForTornTail();
+    expect(scan.torn).toBe(true);
+    expect(scan.offset).toBe(Buffer.byteLength(complete, 'utf-8'));
+
+    expect(await storage.commitTornRepair()).toBe(true);
+    expect(readRaw(dir, 'torn-multibyte')).toBe(complete);
+    const events = await storage.read();
+    expect(events.map((e) => e.seq)).toEqual([1, 2]);
+  });
+
+  it('⑩ 单个 >64KB 大事件 + 半写尾行：64KB 窗口不会截掉合法大事件', async () => {
+    const { storage, dir } = makeStorage('torn-large');
+    const large = ev(1, 'assistant/text', {
+      content: '大文本'.repeat(30 * 1024),
+      messageId: 'm1',
+    });
+    const complete = lineOf(large);
+    expect(Buffer.byteLength(complete, 'utf-8')).toBeGreaterThan(64 * 1024);
+    writeRaw(dir, 'torn-large', complete + halfLine);
+
+    const scan = await storage.scanForTornTail();
+    expect(scan.torn).toBe(true);
+    expect(scan.offset).toBe(Buffer.byteLength(complete, 'utf-8'));
+
+    expect(await storage.commitTornRepair()).toBe(true);
+    expect(readRaw(dir, 'torn-large')).toBe(complete);
+    const events = await storage.read();
+    expect(events.map((e) => e.seq)).toEqual([1]);
+  });
+
+  it('⑪ 单个 >64KB 完整事件（无换行）：不得误判 torn', async () => {
+    const { storage, dir } = makeStorage('torn-large-clean');
+    const large = ev(1, 'assistant/text', {
+      content: '大文本'.repeat(30 * 1024),
+      messageId: 'm1',
+    });
+    const raw = JSON.stringify(large);
+    expect(Buffer.byteLength(raw, 'utf-8')).toBeGreaterThan(64 * 1024);
+    writeRaw(dir, 'torn-large-clean', raw);
+
+    const scan = await storage.scanForTornTail();
+    expect(scan.torn).toBe(false);
+    expect(scan.offset).toBe(Buffer.byteLength(raw, 'utf-8'));
+    expect(await storage.commitTornRepair()).toBe(false);
+    expect(readRaw(dir, 'torn-large-clean')).toBe(raw);
+  });
 });

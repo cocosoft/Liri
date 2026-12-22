@@ -48,6 +48,7 @@ import {
   type DerivedMessage,
 } from '../storage/EventMessageDeriver';
 import type { EventLogStorage } from '../storage/EventLogStorage';
+import { readAllEventLog } from '../storage/EventLogReadAll';
 
 const logger = getLogger('session:reconcile');
 
@@ -125,7 +126,7 @@ export class ReconcileService {
         // 文件不存在/读取失败 → 视为无坏行（投影兜底）
       }
 
-      const events = await eventLog.read();
+      const events = await readAllEventLog(eventLog);
       const projections = await this.deps.getProjections(sessionId);
       const meta = await this.deps.getSessionMeta(sessionId);
 

@@ -163,6 +163,56 @@ describe('SessionLifecycleManager.clearAllSessions：模块 + 归属过滤（P0-
     expect(deleted).toEqual(['alice-chat']);
     expect([...memory.keys()].sort()).toEqual(['alice-proj', 'bob-chat']);
   });
+
+  test('P0-F：存量会话缺 metadata.moduleType 时按兼容口径判定（chat 清掉 / legacy project 保留）', async () => {
+    const aliceOwner = { tenantId: 'acme', userId: 'alice' };
+    const legacyChat = makeSession('legacy-chat', 'chat', aliceOwner);
+    delete (legacyChat.metadata as Record<string, unknown>).moduleType;
+    const legacyProj = makeSession('legacy-proj', 'project', aliceOwner);
+    delete (legacyProj.metadata as Record<string, unknown>).moduleType;
+    (legacyProj.metadata as Record<string, unknown>).workspaceId =
+      'project-123';
+    const memory = new Map<string, ChatSession>([
+      ['legacy-chat', legacyChat],
+      ['legacy-proj', legacyProj],
+    ]);
+    const deleted: string[] = [];
+    const stored = [
+      {
+        id: 'legacy-chat',
+        metadata: { owner: aliceOwner },
+      },
+      {
+        id: 'legacy-proj',
+        metadata: { owner: aliceOwner, workspaceId: 'project-123' },
+      },
+    ];
+    const lifecycle = new SessionLifecycleManager({
+      chatSessions: memory,
+      currentSessionIdRef: { get: () => null, set: () => {} },
+      sessionLeaveTimes: new Map(),
+      sessionMutexes: new Map(),
+      sessionAbortControllers: new Map(),
+      sessionGateway: {
+        listSessions: async () => stored,
+        deleteSession: async (id: string) => {
+          deleted.push(id);
+        },
+      } as unknown as SessionGateway,
+      sessionAccess: {
+        trackActivityEnd: () => {},
+      } as unknown as SessionAccessFacade,
+      hookChainManager: {
+        execute: () => {},
+      } as unknown as HookChainManager,
+      messageService: {} as MessageService,
+    });
+
+    await runWithPrincipal(ALICE, () => lifecycle.clearAllSessions('chat'));
+
+    expect(deleted).toEqual(['legacy-chat']);
+    expect([...memory.keys()]).toEqual(['legacy-proj']);
+  });
 });
 
 describe('SessionLifecycleManager.clearAllSessions：临时会话 + 失败上抛（SESS-18）', () => {

@@ -31,6 +31,8 @@
 /** 结构化事件（只取判定所需字段，便于纯函数单测） */
 export interface TurnTailEvent {
   type: string;
+  /** 事件序号（分页续读用；旧测试替身可不提供） */
+  seq?: number;
   data?: unknown;
 }
 
@@ -73,8 +75,41 @@ export interface TurnTailSource {
   getTailSeq(): Promise<number>;
   read(query: {
     fromSeq: number;
+    limit?: number;
     types: Array<'turn/start' | 'turn/end' | 'session/suspension'>;
   }): Promise<readonly TurnTailEvent[]>;
+}
+
+const TURN_TAIL_PAGE_LIMIT = 10_000;
+
+/**
+ * 分页读窗口内全部匹配事件。
+ *
+ * `EventLogStorage.read()` 默认只返回最早 1000 条；窗口扩张后必须显式分页，
+ * 否则长回合/高频挂起标记会把真正的尾部边界挤在页外（SESS-14 残余）。
+ */
+async function readTurnWindow(
+  log: TurnTailSource,
+  fromSeq: number,
+  tail: number
+): Promise<TurnTailEvent[]> {
+  const events: TurnTailEvent[] = [];
+  let cursor = fromSeq;
+  while (cursor <= tail) {
+    const page = await log.read({
+      fromSeq: cursor,
+      limit: TURN_TAIL_PAGE_LIMIT,
+      types: ['turn/start', 'turn/end', 'session/suspension'],
+    });
+    if (page.length === 0) break;
+    events.push(...page);
+    const last = page[page.length - 1];
+    if (typeof last.seq !== 'number') break;
+    if (last.seq >= tail) break;
+    if (last.seq < cursor) break;
+    cursor = last.seq + 1;
+  }
+  return events;
 }
 
 /**
@@ -91,10 +126,7 @@ export async function readTurnTailFromLog(
   let window = TURN_TAIL_SCAN_WINDOW;
   for (;;) {
     const fromSeq = Math.max(1, tail - window);
-    const events = await log.read({
-      fromSeq,
-      types: ['turn/start', 'turn/end', 'session/suspension'],
-    });
+    const events = await readTurnWindow(log, fromSeq, tail);
     // SESS-14（2026-12-20）：窗口内只有 `session/suspension`、没有 turn 边界时不得
     // 直接 classify（会把长回合挂起误判为「无 turn」）；继续扩窗直到命中 turn 边界
     // 或扫到日志开头（与 approvalExpiryCloseout 的 hasTurnBoundary 同口径）。

@@ -1876,7 +1876,25 @@ export const createSessionSlice: StateCreator<
     // 方案 A（服务端按 `DELETE /v1/sessions?moduleType=chat` 过滤）真机失败：后端过滤键是
     // `metadata.moduleType`，而存量会话普遍缺失该字段，前端却是自行推导模块类型 ⇒ 两侧口径
     // 不一致（实测 734 条只删掉 2 条）。A′ 由前端**显式传 id 列表**，后端不做模块推断。
-    const targets = get().chatSessions.map((s) => s.id);
+    //
+    // P0-F（2026-12-22）：`chatSessions` 实际来自 /v1/sessions 全量列表（含 project/office 等
+    // 模块会话）且只加载了分页首屏。原实现直接 map 全部 id ⇒ ① 误删项目/模块会话；
+    // ② 分页外的 chat 会话永远删不掉（刷新后复活）。修复：
+    //   ① 先加载剩余页（分页游标由后端 total 驱动）；
+    //   ② 只取按统一换算入口判定为 chat 的会话作为批删目标；
+    //   ③ 本地只移除目标，保留非 chat 会话。
+    await get().loadAllChatSessions();
+    const snapshot = get();
+    const targetSessions = snapshot.chatSessions.filter(
+      (s) =>
+        resolveSessionModuleType(
+          s.metadata as Record<string, unknown> | undefined,
+          snapshot.sessions[s.id],
+          s.workspaceId ?? "",
+        ) === "chat",
+    );
+    const targetIdSet = new Set(targetSessions.map((s) => s.id));
+    const targets = targetSessions.map((s) => s.id);
     if (targets.length === 0) {
       // 无目标会话：只复位本地状态，不发请求、不置进行中计数
       logger.info("clearAllChatSessions:无 chat 会话，跳过批删请求", {
@@ -1900,7 +1918,7 @@ export const createSessionSlice: StateCreator<
       Object.entries(get().sessions).filter(([, v]) => v.moduleType !== "chat"),
     );
     set({
-      chatSessions: [],
+      chatSessions: get().chatSessions.filter((s) => !targetIdSet.has(s.id)),
       currentSessionId: null,
       // F7（SESS-27，2026-12-20）：清空历史必须同时清掉临时会话引用，否则下次
       // loadChatSessions 会把 currentTempSession 重新恢复为当前会话并显示旧消息。

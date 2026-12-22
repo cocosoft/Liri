@@ -164,75 +164,53 @@ export class EventLogRepair {
       const stat = await fs.stat(this.deps.filePath);
       if (stat.size === 0) return { offset: 0, torn: false };
 
-      // 读末尾 64KB（足够覆盖典型半写；超大单行理论上可能超限，但事件行通常 < 10KB）
-      const tailSize = Math.min(64 * 1024, stat.size);
-      const buf = Buffer.alloc(tailSize);
+      // 2026-12-22（P0-A）：按字节扫描换行，禁止把 UTF-16 字符下标当字节偏移。
+      // 旧实现读末尾 64KB 后对解码字符串做下标运算：
+      //   1) 含中文/emoji 时 lastCompleteEnd 是字符数而非 UTF-8 字节数 ⇒ truncate 切在行中；
+      //   2) 单个合法事件 >64KB 时窗口起点落在该行中间 ⇒ 整条合法事件被截掉。
+      // 新口径：只检查最后一个 '\n' 之后的尾段（不依赖固定窗口大小，按 64KB 块反向查换行）：
+      //   - 尾段为空/仅空白 → 文件以完整行结束；
+      //   - 尾段可 JSON.parse → 完整但缺换行，整条保留（KB-TORN-PRESERVE）；
+      //   - 尾段不可解析 → 半写 torn，截断点 = 最后一个换行之后（无换行则 0）。
+      const CHUNK = 64 * 1024;
       const fd = await fs.open(this.deps.filePath, 'r');
       try {
-        await fd.read(buf, 0, tailSize, stat.size - tailSize);
+        let searchEnd = stat.size;
+        let lastNlOffset = -1;
+        while (searchEnd > 0 && lastNlOffset < 0) {
+          const start = Math.max(0, searchEnd - CHUNK);
+          const len = searchEnd - start;
+          const chunk = Buffer.alloc(len);
+          await fd.read(chunk, 0, len, start);
+          const idx = chunk.lastIndexOf(0x0a);
+          if (idx >= 0) {
+            lastNlOffset = start + idx;
+            break;
+          }
+          searchEnd = start;
+        }
+
+        const trailingStart = lastNlOffset >= 0 ? lastNlOffset + 1 : 0;
+        const trailingLen = stat.size - trailingStart;
+        if (trailingLen === 0) {
+          return { offset: stat.size, torn: false };
+        }
+
+        const trailingBuf = Buffer.alloc(trailingLen);
+        await fd.read(trailingBuf, 0, trailingLen, trailingStart);
+        const trailingText = trailingBuf.toString('utf-8').trim();
+        if (trailingText.length === 0) {
+          return { offset: stat.size, torn: false };
+        }
+        try {
+          JSON.parse(trailingText);
+          return { offset: stat.size, torn: false };
+        } catch {
+          return { offset: trailingStart, torn: true };
+        }
       } finally {
         await fd.close();
       }
-
-      const text = buf.toString('utf-8');
-      // 逐行解析，最后一条完整行的结束字节偏移
-      let lastCompleteEnd = 0;
-      let lineStart = 0;
-      let sawTorn = false;
-
-      // KB-TORN-CUT（2026-09-02 根因修复，P3-8 测试暴露）：读的是"文件末尾 64KB
-      // 块"（stat.size-64KB 起），块起点可能切在多字节 UTF-8 字符**中间** → 块首
-      // "行"是上一行内容的尾部残片，JSON.parse 必失败——若参与 torn 判定会把正常
-      // 文件误报 torn，导致 commitTornRepair 截断删除末尾完整事件（实测中文长文件
-      // 600 行被误删 29 行，newTailSeq 回退到 571）。块起点非文件开头时，跳过
-      // 首残缺行（推进到第一个 \n 之后）再开始判定。
-      if (stat.size > tailSize) {
-        const firstNl = text.indexOf('\n');
-        if (firstNl >= 0) {
-          lineStart = firstNl + 1;
-        }
-      }
-
-      for (let i = lineStart; i < text.length; i++) {
-        if (text[i] === '\n') {
-          const line = text.slice(lineStart, i);
-          const trimmed = line.trim();
-          if (trimmed.length > 0) {
-            try {
-              JSON.parse(trimmed);
-              lastCompleteEnd = i + 1; // 完整行（含换行）
-            } catch {
-              // 中间损坏行（非末尾）——保守视为 torn（可能是崩溃点）
-              sawTorn = true;
-            }
-          }
-          lineStart = i + 1;
-        }
-      }
-
-      // 剩余无换行的尾行：若 trim 非空且 JSON 不可解析 → torn
-      const lastLine = text.slice(lineStart);
-      const lastTrimmed = lastLine.trim();
-      if (lastTrimmed.length > 0) {
-        try {
-          JSON.parse(lastTrimmed);
-          // KB-TORN-PRESERVE（2026-08-29）：可解析尾行 = JSON 内容完整（半写内容
-          // 不可能 parse 成功），无换行仅缺 '\n' 终止符，非数据损坏。原实现把
-          // "可解析但无换行"判为 torn 并截断（lastCompleteEnd 停在倒数第二行），
-          // 丢弃了完整事件（外部工具/异常落盘的假阳性）。改为整条保留。
-          lastCompleteEnd = text.length;
-        } catch {
-          // 尾行不可解析 → 明确的半写 torn
-          sawTorn = true;
-        }
-      }
-
-      // 全局偏移：读的是末尾 64KB，需加上文件头偏移
-      const baseOffset = stat.size - tailSize;
-      return {
-        offset: baseOffset + lastCompleteEnd,
-        torn: sawTorn,
-      };
     } catch (e) {
       await handleError(e, {
         module: 'session:event-log',

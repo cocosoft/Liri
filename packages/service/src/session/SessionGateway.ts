@@ -714,11 +714,15 @@ export class SessionGateway {
     sourceId: string,
     options: ForkSessionOptions = {}
   ): Promise<ForkSessionResult> {
+    // P1-12（2026-12-22）：fork 的事件日志必须与当前身份的 scoped store 同分区；
+    // 此前只用构造期 storageConfig.basePath（租户请求下为空）⇒ 源/子事件落到本地共享分区。
+    const store = await this.store();
+    const scopedBasePath = store.getStorageInfo?.()?.basePath;
     return forkSessionFrom(sourceId, options, {
       getSession: (id) => this.getSession(id),
       createSession: (params) => this.createSession(params),
       deleteSession: (id) => this.deleteSession(id),
-      storageBasePath: this.config.storageConfig?.basePath,
+      storageBasePath: scopedBasePath ?? this.config.storageConfig?.basePath,
     });
   }
 
@@ -970,7 +974,15 @@ export class SessionGateway {
     // P2-4 修复（2026-09-26）：先查 **in-flight** 再执行。
     // 原实现直接执行 ⇒ 并发调用同时通过上面的缓存检查 ⇒ 双扫。
     if (!this.crashRecoveryInFlight) {
-      this.crashRecoveryInFlight = this.doRunCrashRecovery();
+      const inFlight = this.doRunCrashRecovery();
+      this.crashRecoveryInFlight = inFlight;
+      // P1-2（2026-12-22）：in-flight 只做并发去重，不是失败结果缓存。瞬时失败必须
+      // 清空句柄，否则后续每次 initialize() 都拿到同一个 rejected Promise 永久失败。
+      void inFlight.catch(() => {
+        if (this.crashRecoveryInFlight === inFlight) {
+          this.crashRecoveryInFlight = null;
+        }
+      });
     }
     return this.crashRecoveryInFlight;
   }
@@ -1261,7 +1273,36 @@ export class SessionGateway {
     limit?: number,
     allowedSessionIds?: Set<string>
   ): Promise<{ results: FTSSearchResult[]; meta: FTSSearchMeta }> {
-    return this.fts.searchWithMeta(query, sessionId, limit, allowedSessionIds);
+    // P0-E（2026-12-22）：FTS 索引是进程级共享目录（跨身份），必须把「当前身份可访问的
+    // 会话集合」强制下推为作用域谓词。此前只在调用方传 moduleType 时才有
+    // allowedSessionIds；不传即全局扇出 ⇒ 其他租户消息可被搜到。
+    // 本层统一收口：按当前 principal 的 scoped store 列出可访问会话，并与调用方
+    // 传入的 allowedSessionIds / sessionId 取交集；集合为空 ⇒ 引擎返回零命中。
+    const principal = getRequestPrincipal();
+    const store = await this.store();
+    const sessions = await store.listSessions({ includeTemporary: true });
+    const accessible = new Set<string>();
+    for (const s of sessions) {
+      if (canAccessSession(s.metadata?.owner, principal)) accessible.add(s.id);
+    }
+    let scopedIds: Set<string>;
+    if (sessionId) {
+      scopedIds = accessible.has(sessionId)
+        ? new Set([sessionId])
+        : new Set<string>();
+      if (allowedSessionIds) {
+        scopedIds = new Set(
+          [...scopedIds].filter((id) => allowedSessionIds.has(id))
+        );
+      }
+    } else if (allowedSessionIds) {
+      scopedIds = new Set(
+        [...allowedSessionIds].filter((id) => accessible.has(id))
+      );
+    } else {
+      scopedIds = accessible;
+    }
+    return this.fts.searchWithMeta(query, sessionId, limit, scopedIds);
   }
 
   /**

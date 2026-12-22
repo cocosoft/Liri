@@ -158,6 +158,17 @@ import { UnifiedStorageAdapter } from './storage/UnifiedStorageAdapter.js';
 const logger = getLogger('session:gateway');
 
 /**
+ * 网关可选内核读取钩子（阶段 P3）：
+ * `getMessages` 返回 null 表示会话仍由旧存储承载（回退旧链）；返回数组表示内核接管。
+ */
+export interface SessionGatewayKernelRead {
+  getMessages?: (
+    sessionId: string,
+    options?: { limit?: number; offset?: number }
+  ) => Promise<UnifiedMessage[] | null>;
+}
+
+/**
  * 网关配置
  */
 export interface SessionGatewayConfig {
@@ -169,6 +180,8 @@ export interface SessionGatewayConfig {
   };
   keyFactoryConfig?: SessionKeyFactoryConfig;
   wireServices?: boolean;
+  /** 可选：按会话 canary 选择内核读取消息 */
+  kernelRead?: SessionGatewayKernelRead;
 }
 
 /**
@@ -1069,6 +1082,18 @@ export class SessionGateway {
     sessionId: string,
     options?: { limit?: number; offset?: number }
   ): Promise<UnifiedMessage[]> {
+    const kernelHook = this.config.kernelRead?.getMessages;
+    if (kernelHook) {
+      try {
+        const kernelMessages = await kernelHook(sessionId, options);
+        if (kernelMessages !== null) return kernelMessages;
+      } catch (err) {
+        logger.warn('SessionGateway: 内核消息读取失败，回退旧存储', {
+          sessionId,
+          error: errText(err),
+        });
+      }
+    }
     return (await this.store()).getMessages(sessionId, options);
   }
 

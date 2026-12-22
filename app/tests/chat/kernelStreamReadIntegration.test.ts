@@ -133,6 +133,13 @@ describe('ChatEventLogStore 新内核读取接入（P3）', () => {
     expect(maps.resultCallIds.has('tc1')).toBe(true);
     expect(maps.rebuilt.has(sessionId)).toBe(true);
 
+    const hook = provider.getKernelStreamRead();
+    expect(hook).not.toBeNull();
+    const derivedMessages = await hook!.readSessionMessages(sessionId);
+    expect(
+      derivedMessages?.some((m) => m.id === 'u1' && m.content === 'hello')
+    ).toBe(true);
+
     // sessionLookup 走内核事件，保持 seq 区间/条数窗口与格式化口径
     const lookupMaps = makeDeps(
       () => provider.getKernelStreamRead(),

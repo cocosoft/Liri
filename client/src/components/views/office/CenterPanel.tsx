@@ -17,6 +17,7 @@ import { formatFileSize } from "../../../utils/format";
 import { handleClientError } from "../../../utils/handleError";
 import { fillOfficeChatInput } from "./officeChatInput";
 import { downloadOfficeDoc } from "./officeDownload";
+import { openLocalFile } from "../../../services/fileOpenService";
 import { LEGACY_OFFICE_EXTENSIONS } from "./officeLegacy";
 
 /** 懒加载渲染器 */
@@ -123,6 +124,25 @@ export function CenterPanel() {
     const result = await downloadOfficeDoc(selectedFile.name);
     if (!result.ok) {
       showActionError(t("office.downloadFailed", "下载失败"));
+    }
+  }, [selectedFile, showActionError, t]);
+
+  /** 用系统默认应用打开当前文件（后端 /api/file/open 带鉴权） */
+  const handleOpenWithSystem = useCallback(async () => {
+    const filePath = selectedFile?.path;
+    if (!selectedFile) return;
+    if (!filePath) {
+      showActionError(t("office.openWithSystemFailed", "用系统应用打开失败"));
+      return;
+    }
+    try {
+      await openLocalFile(filePath);
+    } catch (err) {
+      handleClientError(err, {
+        module: "views:office:CenterPanel",
+        action: "openWithSystem",
+      });
+      showActionError(t("office.openWithSystemFailed", "用系统应用打开失败"));
     }
   }, [selectedFile, showActionError, t]);
 
@@ -361,6 +381,15 @@ export function CenterPanel() {
               className="px-2 py-0.5 text-xs rounded hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-400"
             >
               {t("office.download", "下载")}
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleOpenWithSystem()}
+              title={t("office.openWithSystemHint", "用系统应用打开")}
+              aria-label={t("office.openWithSystemHint", "用系统应用打开")}
+              className="px-2 py-0.5 text-xs rounded hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-400"
+            >
+              {t("office.openWithSystem", "系统打开")}
             </button>
           </div>
         </div>

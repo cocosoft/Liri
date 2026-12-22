@@ -11,6 +11,10 @@ const downloadMock = vi.hoisted(() => vi.fn());
 vi.mock("../officeDownload", () => ({
   downloadOfficeDoc: downloadMock,
 }));
+const openLocalFileMock = vi.hoisted(() => vi.fn());
+vi.mock("../../../../services/fileOpenService", () => ({
+  openLocalFile: openLocalFileMock,
+}));
 
 vi.mock("../renderers/GenericFileRenderer", () => ({
   GenericFileRenderer: ({
@@ -36,6 +40,7 @@ function file(name: string, size = 2048): FileInfo {
 describe("CenterPanel 渲染/缩放/错误处理", () => {
   beforeEach(() => {
     downloadMock.mockReset();
+    openLocalFileMock.mockReset();
     useOfficeStore.setState({
       fileList: [file("note.txt"), file("old.doc")],
       selectedFile: null,
@@ -75,6 +80,26 @@ describe("CenterPanel 渲染/缩放/错误处理", () => {
         previewCache: {},
       });
     }
+  });
+
+  it("工具栏「用系统应用打开」调用 fileOpenService，失败时展示错误提示", async () => {
+    useOfficeStore.setState({
+      selectedFile: file("note.txt"),
+      previewState: "success",
+    });
+    openLocalFileMock.mockResolvedValueOnce(undefined);
+    render(<CenterPanel />);
+
+    fireEvent.click(screen.getByRole("button", { name: "用系统应用打开" }));
+    await waitFor(() =>
+      expect(openLocalFileMock).toHaveBeenCalledWith("/docs/note.txt"),
+    );
+
+    openLocalFileMock.mockRejectedValueOnce(new Error("HTTP 500"));
+    fireEvent.click(screen.getByRole("button", { name: "用系统应用打开" }));
+    await waitFor(() =>
+      expect(screen.getByText("用系统应用打开失败")).toBeInTheDocument(),
+    );
   });
 
   it("空态：未选中且未生成时显示引导文案", () => {

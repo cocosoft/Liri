@@ -13,6 +13,7 @@
  * - 压缩 done 必须单调下降且摘要非空、不嵌套历史摘要。
  */
 
+import { isAwaitingApprovalPayload } from '@openliri/infra/utils/toolContract';
 import type { LiriEvent } from '../types/events';
 
 const SUSPENSION_PHASE = {
@@ -284,7 +285,10 @@ export function validateSessionEvent(
     const toolCallId = stringOr(data.toolCallId);
     const callSeq = positiveCallSeqOr(data.callSeq);
     const key = resultKeyFor(callSeq, toolCallId, event.seq);
-    if (state.toolResults.has(key)) {
+    // 审批挂起占位结果不是终态：批准续跑后同一工具调用仍会写入真实终态。
+    // 只对终态做重复判定与登记，避免占位把真实结果判成 DUPLICATE_TOOL_RESULT。
+    const isPlaceholder = isAwaitingApprovalPayload(data.result);
+    if (!isPlaceholder && state.toolResults.has(key)) {
       return violation('DUPLICATE_TOOL_RESULT', state, event, {
         callSeq,
         toolCallId,
@@ -416,6 +420,7 @@ export function reduceSessionReplayState(
   }
 
   if (event.type === 'tool/result') {
+    if (isAwaitingApprovalPayload(data.result)) return next;
     const toolCallId = stringOr(data.toolCallId);
     const callSeq = positiveCallSeqOr(data.callSeq);
     toolResults.add(resultKeyFor(callSeq, toolCallId, event.seq));

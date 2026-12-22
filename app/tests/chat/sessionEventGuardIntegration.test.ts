@@ -12,7 +12,7 @@
  */
 
 import { beforeEach, describe, expect, test } from 'bun:test';
-import { mkdirSync } from 'fs';
+import { mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import {
   resolveDataDir,
@@ -117,6 +117,51 @@ describe('ChatEventLogStore.appendStreamEvent：事件不变量护栏', () => {
     );
     expect(start.ok).toBe(true);
     expect(readCalls).toBe(0);
+  });
+
+  test('长会话（>1000 事件）回放读全量：第 1000 条之后的 turn/end 必须被看见', async () => {
+    const { store, sessionId } = makeStore();
+    const dir = join(
+      resolveDataDir(),
+      'sessions',
+      resolveWorktreeHash(),
+      sessionId
+    );
+    const lines: string[] = [];
+    const base = Date.now();
+    const mk = <T extends LiriEvent['type']>(
+      seq: number,
+      type: T,
+      data: LiriEventMap[T]
+    ) =>
+      JSON.stringify({
+        type,
+        schemaVersion: 1,
+        seq,
+        time: base + seq,
+        sessionId,
+        data,
+      });
+    lines.push(mk(1, 'turn/start', { turn: 1 }));
+    for (let seq = 2; seq <= 1001; seq++) {
+      lines.push(
+        mk(seq, 'assistant/text', {
+          content: `chunk-${seq}`,
+          messageId: 'm1',
+        })
+      );
+    }
+    // 真实的 turn/end 落在默认分页 limit=1000 之外
+    lines.push(mk(1002, 'turn/end', { turn: 1, finishReason: 'stop' }));
+    writeFileSync(join(dir, 'events.jsonl'), lines.join('\n') + '\n', 'utf-8');
+
+    const next = await append(
+      store,
+      sessionId,
+      ev('turn/start', { turn: 2 }, sessionId)
+    );
+    expect(next.ok).toBe(true);
+    expect(next.tailSeq).toBe(1003);
   });
 
   test('Tier2 显式 summaryEmpty 的压缩事件允许落盘', async () => {

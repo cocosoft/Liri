@@ -36,6 +36,7 @@ import {
   type SessionOwner,
 } from '@openliri/infra/security/identity';
 import type { SessionGateway } from '@modules/session';
+import { resolveSessionModuleType } from '@modules/session/types/sessionModuleType';
 import { abortSessionPlans } from '../planAbortRegistry.js';
 import { deleteNegotiationState } from '../services/NegotiationState';
 import type { SessionLifecycleManager } from '../services/SessionLifecycleManager.js';
@@ -353,8 +354,9 @@ export class ChatSessionTeardown {
     const targets = stored.filter(
       (s) =>
         (!moduleType ||
-          (s.metadata as Record<string, unknown> | undefined)?.moduleType ===
-            moduleType) &&
+          resolveSessionModuleType(
+            s.metadata as Record<string, unknown> | undefined
+          ) === moduleType) &&
         canAccessSession(
           (s.metadata as { owner?: SessionOwner } | undefined)?.owner,
           principal

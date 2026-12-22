@@ -62,6 +62,7 @@ import {
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { isAwaitingApprovalPayload } from '@openliri/infra/utils/toolContract';
+import { readAllEventLog } from '@modules/session/storage/EventLogReadAll';
 import {
   assertScopeCurrent,
   getActiveExecutionScope,
@@ -282,7 +283,7 @@ export class ChatEventLogStore {
         state = createInitialSessionReplayState(sessionId);
       } else {
         try {
-          const existing = await eventLog.read();
+          const existing = await readAllEventLog(eventLog);
           const replayed = replaySessionEvents(existing, sessionId);
           state = replayed.state;
           if (replayed.violations.length > 0) {

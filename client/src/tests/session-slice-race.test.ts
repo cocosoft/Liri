@@ -757,6 +757,76 @@ describe("方案 1（渐进 UI）：clearAllChatSessions 立即清空 + 后台�
     expect(handleClientError).toHaveBeenCalled();
   });
 
+  it("⑥ 混合列表：项目会话不进入批删目标且保留在本地列表（P0-F）", async () => {
+    mockHttp.post.mockImplementation((url: string) =>
+      url.includes("/v1/sessions/batch-delete")
+        ? Promise.resolve({
+            ok: true,
+            data: { success: true, deleted: 1, failed: 0 },
+          })
+        : Promise.resolve({ ok: true, data: makeSession("default") }),
+    );
+    useTestStore.setState({
+      chatSessions: [
+        makeSession("sess-A"),
+        makeSession("sess-proj", { workspaceId: "project-123" }),
+      ],
+      sessions: {
+        "sess-A": makeHubRecord("sess-A", "chat"),
+        "sess-proj": makeHubRecord("sess-proj", "project"),
+      },
+      currentSessionId: "sess-A",
+    });
+
+    await useTestStore.getState().clearAllChatSessions();
+    await waitUntil(() => useTestStore.getState().clearingCount === 0, 500);
+
+    expect(mockHttp.post).toHaveBeenCalledTimes(1);
+    expect(mockHttp.post).toHaveBeenCalledWith("/v1/sessions/batch-delete", {
+      ids: ["sess-A"],
+    });
+    expect(
+      useTestStore.getState().chatSessions.map((s) => s.id),
+    ).toEqual(["sess-proj"]);
+  });
+
+  it("⑦ 分页场景：先加载剩余页，未加载的 chat 会话也纳入批删目标（P0-F）", async () => {
+    mockHttp.get.mockImplementation((url: string) => {
+      if (url.includes("offset=1")) {
+        return Promise.resolve({
+          ok: true,
+          data: { items: [makeSession("sess-C")], total: 2 },
+        });
+      }
+      return Promise.resolve({ ok: true, data: { items: [], total: 0 } });
+    });
+    mockHttp.post.mockImplementation((url: string) =>
+      url.includes("/v1/sessions/batch-delete")
+        ? Promise.resolve({
+            ok: true,
+            data: { success: true, deleted: 2, failed: 0 },
+          })
+        : Promise.resolve({ ok: true, data: makeSession("default") }),
+    );
+    useTestStore.setState({
+      chatSessions: [makeSession("sess-A")],
+      chatSessionsLoadedCount: 1,
+      chatSessionsTotal: 2,
+      sessionsHasMore: true,
+      currentSessionId: "sess-A",
+    });
+
+    await useTestStore.getState().clearAllChatSessions();
+    await waitUntil(() => useTestStore.getState().clearingCount === 0, 500);
+
+    const batchCall = mockHttp.post.mock.calls.find(([url]) =>
+      String(url).includes("/v1/sessions/batch-delete"),
+    );
+    expect(batchCall).toBeDefined();
+    const batchIds = (batchCall![1] as { ids: string[] }).ids;
+    expect([...batchIds].sort()).toEqual(["sess-A", "sess-C"]);
+  });
+
   it("⑤ 部分失败（deleted:2 / failed:1）：既有 toast 告警通道反映失败数 + clearingCount 复位", async () => {
     mockHttp.post.mockImplementation((url: string) =>
       url.includes("/v1/sessions/batch-delete")

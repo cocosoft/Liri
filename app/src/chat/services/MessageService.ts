@@ -36,6 +36,7 @@ import {
   toolResultPayloadText,
   type ToolResultTristate,
 } from './toolResultContract';
+import { buildRecoveryAction, classifyToolFailure } from './toolFailureText';
 
 const logger = getLogger('chat:messageService');
 
@@ -626,20 +627,16 @@ export class MessageServiceImpl implements MessageService {
       typeof toolResult.metadata?.hint === 'string'
         ? toolResult.metadata.hint.trim()
         : '';
-    const defaultGuidance = (() => {
-      switch (toolResult.failureKind) {
-        case 'not_found':
-          return '请检查路径/参数是否正确后重试。';
-        case 'safety_blocked':
-          return '该操作被安全门阻止；请改用被允许的替代方式，或向用户说明原因。';
-        case 'sandbox_write_denied':
-          return '写入越界被沙箱拒绝；请把产物改写到工作目录或允许的临时/输出目录后重试。';
-        case 'env_unavailable':
-          return '所需环境/依赖当前不可用；请如实告知用户，不要改用脚本绕过。';
-        default:
-          return '请基于此错误调整后续方案。';
+    const defaultGuidance = buildRecoveryAction(
+      classifyToolFailure({
+        failureKind: toolResult.failureKind,
+        error: toolResult.error,
+      }),
+      {
+        toolName: toolResult.toolName,
+        errorText: typeof errorText === 'string' ? errorText : undefined,
       }
-    })();
+    ).message;
     const errorPrefix =
       hasError && !expectedNonzeroExit
         ? `⚠️ 工具执行失败: ${errorText}\n\n${toolHint || defaultGuidance}`

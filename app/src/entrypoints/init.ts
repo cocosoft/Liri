@@ -713,18 +713,26 @@ async function startDeferredPrefetches(): Promise<void> {
       // 启动 SessionSupervisor 会话监管器（空闲检测 + 自动回收）
       (async () => {
         try {
-          const { SessionGateway } =
-            await import('@modules/session/SessionGateway.js');
-          const { SessionManagerAdapter } =
-            await import('@modules/session/SessionManagerAdapter.js');
+          const { resolveSessionsDir } =
+            await import('@openliri/infra/environment');
+          const { StorageFactory, SessionStore, FileCheckpointStorage } =
+            await import('@modules/session');
+          const { UnifiedStorageAdapter } =
+            await import('@modules/session/storage/UnifiedStorageAdapter.js');
           const { SessionSupervisor } =
             await import('@modules/session/maintenance/SessionSupervisor.js');
           const { createSupervisorStore } =
             await import('@modules/session/maintenance/SessionStoreAdapter.js');
-          const { FileCheckpointStorage } = await import('@modules/session');
-          const gateway = new SessionGateway();
-          const adapter = new SessionManagerAdapter(gateway);
-          const store = createSupervisorStore(adapter.store);
+          // P2：必须初始化存储并直接读盘，此前 new SessionGateway() 未 initialize ⇒
+          // 内存 sessions 为空，监管器恒扫 0 条会话（接线但空转）。
+          const storage =
+            StorageFactory.createFileSystemStorage(resolveSessionsDir());
+          await storage.initialize();
+          const store = createSupervisorStore(
+            new SessionStore({
+              storage: new UnifiedStorageAdapter(storage),
+            })
+          );
           const supervisor = new SessionSupervisor(
             store,
             {
@@ -751,8 +759,8 @@ async function startDeferredPrefetches(): Promise<void> {
             ) {
               (sup as { dispose: () => void }).dispose();
             }
-            void gateway.close().catch((error: unknown) => {
-              logger.warning('SessionSupervisor 网关关闭失败', { error });
+            void storage.close().catch((error: unknown) => {
+              logger.warning('SessionSupervisor 存储关闭失败', { error });
             });
           });
           logger.info(

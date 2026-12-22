@@ -122,14 +122,6 @@ export default function DelimitedTable({
   useEffect(() => {
     if (!selected) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (
-        !(event.ctrlKey || event.metaKey) ||
-        event.altKey ||
-        event.shiftKey ||
-        event.key.toLowerCase() !== "c"
-      ) {
-        return;
-      }
       const target = event.target as HTMLElement | null;
       if (
         target &&
@@ -139,12 +131,45 @@ export default function DelimitedTable({
       ) {
         return;
       }
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        !event.altKey &&
+        !event.shiftKey &&
+        event.key.toLowerCase() === "c"
+      ) {
+        event.preventDefault();
+        void copySelected();
+        return;
+      }
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      let dr = 0;
+      let dc = 0;
+      if (event.key === "ArrowUp") dr = -1;
+      else if (event.key === "ArrowDown") dr = 1;
+      else if (event.key === "ArrowLeft") dc = -1;
+      else if (event.key === "ArrowRight") dc = 1;
+      else return;
       event.preventDefault();
-      void copySelected();
+      setSelected((prev) => {
+        if (!prev) return prev;
+        return {
+          r: Math.max(0, Math.min(displayed.length - 1, prev.r + dr)),
+          c: Math.max(0, Math.min(columnCount - 1, prev.c + dc)),
+        };
+      });
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selected, copySelected]);
+  }, [selected, copySelected, displayed.length, columnCount]);
+
+  useEffect(() => {
+    if (!selected) return;
+    scrollRef.current
+      ?.querySelector<HTMLElement>(
+        `[data-csv-cell="${selected.r}:${selected.c}"]`,
+      )
+      ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [selected]);
 
   if (rows.length === 0) {
     return (

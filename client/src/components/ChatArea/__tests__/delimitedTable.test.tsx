@@ -84,6 +84,27 @@ describe("DelimitedTable（CSV / TSV 表格预览）", () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2));
   });
 
+  it("选中单元格后可用方向键移动（输入框聚焦时不拦截）", () => {
+    const { container } = render(
+      <DelimitedTable content={"区域,Q1\n华东,100\n华南,150"} delimiter="," />,
+    );
+    fireEvent.click(container.querySelector('[data-csv-cell="1:0"]')!);
+    expect(screen.getByTestId("csv-selected-address")).toHaveTextContent("A2");
+
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(screen.getByTestId("csv-selected-address")).toHaveTextContent("B2");
+    fireEvent.keyDown(window, { key: "ArrowDown" });
+    expect(screen.getByTestId("csv-selected-address")).toHaveTextContent("B3");
+    fireEvent.keyDown(window, { key: "ArrowLeft" });
+    expect(screen.getByTestId("csv-selected-address")).toHaveTextContent("A3");
+    fireEvent.keyDown(window, { key: "ArrowUp" });
+    expect(screen.getByTestId("csv-selected-address")).toHaveTextContent("A2");
+
+    const input = screen.getByTestId("csv-search-input");
+    fireEvent.keyDown(input, { key: "ArrowRight" });
+    expect(screen.getByTestId("csv-selected-address")).toHaveTextContent("A2");
+  });
+
   it("超过 500 行时截断并提示", () => {
     const content = Array.from({ length: 505 }, (_, i) => `row${i}`).join("\n");
     const { container } = render(

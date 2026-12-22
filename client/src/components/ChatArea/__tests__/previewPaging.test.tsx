@@ -62,6 +62,60 @@ describe("FilePreviewContent — 大文本分页加载", () => {
     expect(container.textContent).toContain("第一段第二段");
   });
 
+  it("滚动到接近底部时自动加载下一页，未到底部不触发", async () => {
+    getMock.mockResolvedValueOnce({
+      content: "第二段",
+      truncated: false,
+      nextOffset: null,
+    });
+    render(<FilePreviewContent file={makeFile()} onClose={() => {}} />);
+    const scroller = screen.getByTestId("preview-scroll");
+    Object.defineProperty(scroller, "scrollHeight", {
+      value: 1000,
+      configurable: true,
+    });
+    Object.defineProperty(scroller, "clientHeight", {
+      value: 300,
+      configurable: true,
+    });
+
+    scroller.scrollTop = 100;
+    fireEvent.scroll(scroller);
+    expect(getMock).not.toHaveBeenCalled();
+
+    scroller.scrollTop = 700;
+    fireEvent.scroll(scroller);
+    await waitFor(() =>
+      expect(getMock).toHaveBeenCalledWith("/api/file/read", {
+        params: { path: "E:\\output\\big.txt", offset: 9 },
+      }),
+    );
+  });
+
+  it("加载失败后滚动不再自动重试（仅手动点击按钮）", async () => {
+    getMock.mockRejectedValueOnce(new Error("network down"));
+    render(<FilePreviewContent file={makeFile()} onClose={() => {}} />);
+    fireEvent.click(screen.getByTestId("preview-load-more"));
+    await waitFor(() =>
+      expect(screen.getByTestId("preview-load-more-hint")).toHaveTextContent(
+        "加载更多失败，请重试",
+      ),
+    );
+
+    const scroller = screen.getByTestId("preview-scroll");
+    Object.defineProperty(scroller, "scrollHeight", {
+      value: 1000,
+      configurable: true,
+    });
+    Object.defineProperty(scroller, "clientHeight", {
+      value: 300,
+      configurable: true,
+    });
+    scroller.scrollTop = 700;
+    fireEvent.scroll(scroller);
+    expect(getMock).toHaveBeenCalledTimes(1);
+  });
+
   it("加载失败时保留按钮并提示重试", async () => {
     getMock.mockRejectedValueOnce(new Error("network down"));
     render(<FilePreviewContent file={makeFile()} onClose={() => {}} />);

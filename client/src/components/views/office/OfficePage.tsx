@@ -20,6 +20,7 @@ import OfficeCalendarPage from "./OfficeCalendarPage";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { useSessionContextSync } from "../../../hooks/useSessionContextSync";
 import { createLogger } from "../../../utils/logger";
+import { handleClientError } from "../../../utils/handleError";
 import {
   loadStoredOfficeChatSessionId,
   pickReusableOfficeChatSessionId,
@@ -186,8 +187,11 @@ export default function OfficePage() {
               date: string;
             }>,
           );
-        } catch {
-          // 静默
+        } catch (err) {
+          handleClientError(err, {
+            module: "views:office:OfficePage",
+            action: "fetchMailInbox",
+          });
         }
       }
 
@@ -209,11 +213,18 @@ export default function OfficePage() {
               end: string;
             }>,
           );
-        } catch {
-          // 静默
+        } catch (err) {
+          handleClientError(err, {
+            module: "views:office:OfficePage",
+            action: "fetchCalendarEvents",
+          });
         }
       }
-    } catch {
+    } catch (err) {
+      handleClientError(err, {
+        module: "views:office:OfficePage",
+        action: "fetchOfficeStatus",
+      });
       setDocStatus("degraded");
     }
   }

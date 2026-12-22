@@ -1067,6 +1067,8 @@ const zhWorkspace = {
     entry: "笔记",
     title: "笔记",
     subtitle: "连接 Notebook · 保存为 .ipynb 笔记",
+    listTitle: "笔记本",
+    editorTitle: "编辑笔记",
     newNote: "新建笔记",
     refresh: "刷新",
     connected: "已连接 Notebook",

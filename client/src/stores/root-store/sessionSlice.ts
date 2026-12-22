@@ -23,6 +23,7 @@ import { createLogger } from "@/utils/logger";
 import { useModelSwitchStore } from "../modelSwitchStore";
 import { chatCoordinator } from "@/stores/chat/chatCoordinator";
 import { isProjectEntityId } from "@/stores/selectors";
+import { bumpClientSessionEpoch } from "../chat/sessionScope";
 
 const logger = createLogger("root-store:sessionSlice");
 
@@ -1497,6 +1498,8 @@ export const createSessionSlice: StateCreator<
       const { useChatStore } = await import("@/stores/chat");
       useChatStore.getState().setHasOlder(loadedHasOlder);
       useChatStore.getState().setOldestSeq(loadedOldestSeq);
+      // P3-1：切换成功推进前端执行代次，旧会话异步回调提交即失效
+      bumpClientSessionEpoch(id);
       set({ currentSessionId: id, currentTempSession: null });
       const t4 = performance.now();
       await chatCoordinator.loadMessages(messages);
@@ -1703,6 +1706,8 @@ export const createSessionSlice: StateCreator<
       const { sessionService } = await import("@/services/sessionService");
       await sessionService.delete(id);
       logger.info("deleteChatSession:删除成功", { sessionId: id });
+      // P3-1：删除会话推进代次，旧会话迟到异步回调不得再提交
+      bumpClientSessionEpoch(id);
 
       // R-K 修复：删除会话后清除其消息缓存，防止残留（切回时拉到幽灵数据）
       const { staleSessionCache } =

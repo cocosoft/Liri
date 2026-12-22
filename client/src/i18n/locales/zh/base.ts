@@ -1391,6 +1391,9 @@ const zhBase = {
     copyCode: "复制代码",
     copiedCode: "已复制代码",
     wrapCode: "自动换行",
+    htmlStaticMode: "静态预览",
+    htmlInteractiveMode: "交互预览",
+    htmlInteractiveHint: "允许脚本与外链，在隔离沙箱中运行",
     // DiffBlock（展开/折叠「收起」复用上方 collapse）
     expand: "展开",
     copying: "复制中...",

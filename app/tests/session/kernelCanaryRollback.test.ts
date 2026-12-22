@@ -1,0 +1,143 @@
+/**
+ * 阶段 P3：canary 回退编排测试。
+ */
+import { afterEach, describe, expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
+import { migrateLegacyMessagesToKernel } from '@modules/session/kernel/LegacyMessagesMigration';
+import {
+  DEFAULT_SESSION_CANARY_POLICY,
+  SESSION_FACT_SOURCE,
+  SessionCanaryPolicyStore,
+  resolveSessionFactSource,
+} from '@modules/session/kernel/SessionCanaryPolicy';
+import { SessionCanaryRouter } from '@modules/session/kernel/SessionCanaryRouter';
+import { CANARY_GATE_REASON } from '@modules/session/kernel/SessionCanaryGate';
+import { rollbackKernelSessionToLegacy } from '@modules/session/kernel/SessionCanaryRollback';
+import { scanSessionShadow } from '@modules/session/kernel/SessionShadowScanner';
+
+const roots: string[] = [];
+function newRoot(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'kernel-canary-rollback-'));
+  roots.push(dir);
+  return dir;
+}
+afterEach(() => {
+  while (roots.length > 0) {
+    const dir = roots.pop()!;
+    try {
+      rmSync(dir, { recursive: true, force: true });
+    } catch {
+      // @ignore-catch — 临时目录清理失败不影响断言
+    }
+  }
+});
+
+const lines = [
+  JSON.stringify({
+    id: 'u1',
+    role: 'user',
+    content: 'hello',
+    timestamp: 1700000000001,
+  }),
+  JSON.stringify({
+    id: 'a1',
+    role: 'assistant',
+    content: 'world',
+    timestamp: 1700000000002,
+  }),
+];
+
+function setup(root: string) {
+  const legacyDir = join(root, 'legacy');
+  mkdirSync(legacyDir, { recursive: true });
+  const legacyPath = join(legacyDir, 's1.jsonl');
+  writeFileSync(legacyPath, `${lines.join('\n')}\n`, 'utf-8');
+  const port = new JsonlSessionPersistence(join(root, 'kernel'));
+  const store = new SessionCanaryPolicyStore(join(root, 'canary.json'));
+  return { legacyDir, legacyPath, port, store };
+}
+
+describe('canary 回退编排（P3）', () => {
+  test('回退：反向导出覆盖旧投影（含备份）、写 disableList、路由回旧且影子一致', async () => {
+    const root = newRoot();
+    const { legacyPath, port, store } = setup(root);
+    await migrateLegacyMessagesToKernel({
+      legacyFilePath: legacyPath,
+      sessionId: 's1',
+      port,
+    });
+    await store.save({
+      ...DEFAULT_SESSION_CANARY_POLICY,
+      mode: 'allowlist',
+      allowlist: ['s1'],
+    });
+
+    // 篡改旧投影，模拟切内核后旧投影过时
+    writeFileSync(legacyPath, `${lines[0]}\n`, 'utf-8');
+
+    const result = await rollbackKernelSessionToLegacy({
+      sessionId: 's1',
+      port,
+      store,
+      legacyFilePath: legacyPath,
+    });
+    expect(result.exportedMessages).toBe(2);
+    expect(result.backupPath).toBe(`${legacyPath}.bak`);
+    expect(result.disableList).toEqual(['s1']);
+    expect(await Bun.file(`${legacyPath}.bak`).text()).toBe(`${lines[0]}\n`);
+
+    const exported = await Bun.file(legacyPath).text();
+    expect(exported).toContain('"id":"u1"');
+    expect(exported).toContain('"id":"a1"');
+
+    const policy = await store.load();
+    expect(resolveSessionFactSource(policy, 's1')).toBe(
+      SESSION_FACT_SOURCE.legacy
+    );
+    const router = new SessionCanaryRouter({
+      store,
+      port,
+      legacyFilePathForSession: () => legacyPath,
+      autoRollbackOnMismatch: true,
+    });
+    const d = await router.decide('s1');
+    expect(d.source).toBe(SESSION_FACT_SOURCE.legacy);
+    expect(d.reason).toBe(CANARY_GATE_REASON.disabled);
+
+    const scan = await scanSessionShadow({
+      sessionId: 's1',
+      legacyFilePath: legacyPath,
+      port,
+    });
+    expect(scan.status).toBe('compared');
+    expect(scan.ok).toBe(true);
+  });
+
+  test('回退失败（内核会话不存在）不改策略、不写旧投影', async () => {
+    const root = newRoot();
+    const { legacyPath, port, store } = setup(root);
+    await store.save({
+      ...DEFAULT_SESSION_CANARY_POLICY,
+      mode: 'allowlist',
+      allowlist: ['s1'],
+    });
+    const before = await Bun.file(legacyPath).text();
+    await expect(
+      rollbackKernelSessionToLegacy({
+        sessionId: 's1',
+        port,
+        store,
+        legacyFilePath: legacyPath,
+      })
+    ).rejects.toThrow();
+    expect(await store.load()).toEqual({
+      ...DEFAULT_SESSION_CANARY_POLICY,
+      mode: 'allowlist',
+      allowlist: ['s1'],
+    });
+    expect(await Bun.file(legacyPath).text()).toBe(before);
+  });
+});

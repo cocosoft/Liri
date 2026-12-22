@@ -171,6 +171,7 @@ export class ReActToolLoop extends ReActLoop<
     markCorrectionPending: () => {
       this.repeatCorrectionPending = true;
     },
+    requestForceConverge: (reason) => this.requestForceConverge(reason),
   });
   /** R4（2026-12-08）：同文件未变更时的读取复用（每 run 复位） */
   private readonly readReuse = new ReadReuseCache();

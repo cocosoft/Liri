@@ -174,6 +174,34 @@ describe('sessionExecutionScope', () => {
     expect((await store.getOrCreateEventLog(sessionId).read()).length).toBe(2);
   });
 
+  test('跨会话 executionScope 不能写入目标会话', async () => {
+    const targetSession = nextSessionId();
+    const otherSession = nextSessionId();
+    mkdirSync(
+      join(resolveDataDir(), 'sessions', resolveWorktreeHash(), targetSession),
+      { recursive: true }
+    );
+    const store = new ChatEventLogStore({
+      getCurrentSessionId: () => null,
+      isCodeContext: () => false,
+      getToolCallSeqMap: () => new Map(),
+      getToolCallSeqMapRebuilt: () => new Set(),
+      getToolResultCallIds: () => new Set(),
+      getToolCallNameMap: () => new Map(),
+    });
+    const otherScope = createExecutionScope(otherSession, 1);
+    const denied = await store.appendStreamEvent(
+      targetSession,
+      ev('turn/start', { turn: 1 }, targetSession),
+      { executionScope: otherScope }
+    );
+    expect(denied.ok).toBe(false);
+    expect(denied.reason).toBe('STALE_EXECUTION_COMMIT');
+    expect((await store.getOrCreateEventLog(targetSession).read()).length).toBe(
+      0
+    );
+  });
+
   test('作用域绑定 appender 自动携带 executionScope：推进 epoch 后旧流写入被拒绝', async () => {
     const sessionId = nextSessionId();
     mkdirSync(

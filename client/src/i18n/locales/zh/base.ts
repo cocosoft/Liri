@@ -1121,6 +1121,8 @@ const zhBase = {
     previewLoadMore: "加载更多",
     previewLoadMoreHint: "已加载部分内容",
     previewLoadMoreFailed: "加载更多失败，请重试",
+    delimitedParseFailed:
+      "CSV 引号格式有误（第 {{line}} 行第 {{column}} 列），无法以表格预览",
     // DocWorkflowProgress（文档工作流进度）
     docAwaitingConfirm: "等待确认",
     // ---- P2-1 i18n 全量迁移 第5批（2026-09-27）----

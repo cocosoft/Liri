@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   detectDelimitedDelimiter,
   parseDelimitedText,
+  parseDelimitedTextWithIssues,
 } from "../csvPreview";
 
 describe("csvPreview", () => {
@@ -35,5 +36,31 @@ describe("csvPreview", () => {
       ["a", "b"],
       ["1", "2"],
     ]);
+  });
+
+  it("合法引号（含跨行字段）不报告格式问题", () => {
+    const result = parseDelimitedTextWithIssues(
+      'name,note\n"a,b","line1\nline2"\n"say ""hi""",ok',
+      ",",
+    );
+    expect(result.issue).toBeNull();
+  });
+
+  it("检测引号格式问题并定位行列", () => {
+    expect(
+      parseDelimitedTextWithIssues('a,b\n"未闭合,1', ",").issue,
+    ).toEqual({ reason: "unterminated-quote", line: 2, column: 1 });
+    expect(
+      parseDelimitedTextWithIssues('"ab"x,c', ",").issue,
+    ).toEqual({
+      reason: "unexpected-character-after-quote",
+      line: 1,
+      column: 5,
+    });
+    expect(parseDelimitedTextWithIssues('ab"cd,e', ",").issue).toEqual({
+      reason: "quote-in-unquoted-field",
+      line: 1,
+      column: 3,
+    });
   });
 });

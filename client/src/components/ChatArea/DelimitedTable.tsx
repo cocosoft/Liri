@@ -8,7 +8,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { parseDelimitedText, type DelimitedDelimiter } from "../../utils/csvPreview";
+import {
+  parseDelimitedTextWithIssues,
+  type DelimitedDelimiter,
+} from "../../utils/csvPreview";
 import { handleClientError } from "../../utils/handleError";
 import { usePreviewFindShortcut } from "../../hooks/usePreviewFindShortcut";
 
@@ -35,10 +38,12 @@ export default function DelimitedTable({
   delimiter,
 }: DelimitedTableProps) {
   const { t } = useTranslation();
-  const rows = useMemo(
-    () => parseDelimitedText(content, delimiter),
+  const parseResult = useMemo(
+    () => parseDelimitedTextWithIssues(content, delimiter),
     [content, delimiter],
   );
+  const rows = parseResult.rows;
+  const parseIssue = parseResult.issue;
   const displayed = useMemo(() => rows.slice(0, MAX_PREVIEW_ROWS), [rows]);
   const columnCount = useMemo(
     () => displayed.reduce((max, row) => Math.max(max, row.length), 0),
@@ -174,6 +179,22 @@ export default function DelimitedTable({
       )
       ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   }, [selected]);
+
+  if (parseIssue) {
+    return (
+      <div
+        data-testid="csv-parse-error"
+        role="alert"
+        className="rounded border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-300"
+      >
+        {t(
+          "chat.delimitedParseFailed",
+          "CSV 引号格式有误（第 {{line}} 行第 {{column}} 列），无法以表格预览",
+          { line: parseIssue.line, column: parseIssue.column },
+        )}
+      </div>
+    );
+  }
 
   if (rows.length === 0) {
     return (

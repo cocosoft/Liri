@@ -65,6 +65,14 @@ describe("htmlInteractiveDocument（HTML 交互预览自打包）", () => {
     ]);
   });
 
+  it("含 <base href> 时不打包相对资源（交由浏览器按 base 解析）", () => {
+    const refs = collectRelativeAssetRefs(
+      '<html><head><base href="https://cdn.test/app/"></head><body><script src="./app.js"></script><link rel="stylesheet" href="./style.css"></body></html>',
+      "E:\\output\\demo.html",
+    );
+    expect(refs).toEqual([]);
+  });
+
   it("推断脚本/样式/媒体 MIME", () => {
     expect(mimeForRelativeAsset("script", "a.js")).toBe("text/javascript");
     expect(mimeForRelativeAsset("stylesheet", "a.css")).toBe("text/css");

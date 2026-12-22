@@ -368,6 +368,7 @@ export const enWorkspaceOffice = {
   codeEditorAria: "Code preview",
   codePreviewPartial: "Showing loaded content only",
   codePreviewSelectionLimited: "Too many matches; selected only the first {{count}}",
+  codePreviewHighlightFailed: "Syntax highlighting failed; showing plain text",
   cmFind: "Find",
   cmNext: "next",
   cmPrevious: "previous",

@@ -202,6 +202,7 @@ export default function CodePreview({
   const [copied, setCopied] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
   const [selectionLimited, setSelectionLimited] = useState(false);
+  const [highlightFailed, setHighlightFailed] = useState(false);
   const copyFeedbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const phrases = useMemo(
@@ -341,7 +342,8 @@ export default function CodePreview({
           }
         },
         () => {
-          // 语法包加载失败时保持纯文本，编辑与搜索仍可用
+          // 语法包加载失败时保持纯文本（编辑与搜索仍可用），并如实提示
+          if (!destroyed) setHighlightFailed(true);
         },
       );
     }
@@ -423,7 +425,21 @@ export default function CodePreview({
   const wrapLabel = t("chat.wrapCode", "自动换行");
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-gray-900">
+    <div
+      className="flex h-full min-h-0 flex-col bg-gray-900"
+      onKeyDown={(event) => {
+        if (
+          (event.ctrlKey || event.metaKey) &&
+          !event.altKey &&
+          !event.shiftKey &&
+          event.code === "KeyF"
+        ) {
+          event.preventDefault();
+          event.stopPropagation();
+          openSearch();
+        }
+      }}
+    >
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-gray-700 bg-gray-800 px-4 py-1.5 text-xs text-gray-400">
         <span className="truncate">{language || "text"}</span>
         <div className="flex items-center gap-3">
@@ -441,6 +457,7 @@ export default function CodePreview({
             data-testid="code-preview-search"
             onClick={openSearch}
             aria-label={searchLabel}
+            aria-keyshortcuts="Control+F Meta+F"
             title={searchLabel}
             className="transition-colors hover:text-gray-200"
           >
@@ -473,6 +490,18 @@ export default function CodePreview({
           </button>
         </div>
       </div>
+      {highlightFailed && (
+        <p
+          role="status"
+          data-testid="code-preview-highlight-failed"
+          className="shrink-0 border-b border-gray-700 bg-gray-800 px-4 py-1 text-[11px] text-amber-300"
+        >
+          {t(
+            "office.codePreviewHighlightFailed",
+            "语法高亮加载失败，已退回纯文本",
+          )}
+        </p>
+      )}
       {selectionLimited && (
         <p
           role="status"

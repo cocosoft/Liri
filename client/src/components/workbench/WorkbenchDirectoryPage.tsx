@@ -24,7 +24,9 @@ import {
   type WorkbenchGroupId,
 } from "@/config/navRegistry";
 import { createLogger } from "@/utils/logger";
+import { useHighFrequencyNavStore } from "@/stores/highFrequencyNavStore";
 import { PreviewBadge } from "../common/PreviewBadge";
+import HighFrequencyCustomizer from "./HighFrequencyCustomizer";
 
 const logger = createLogger("components:workbench:directory");
 
@@ -115,7 +117,12 @@ export default function WorkbenchDirectoryPage() {
   );
 
   const [query, setQuery] = useState("");
+  const [customizerOpen, setCustomizerOpen] = useState(false);
   const [recentIds, setRecentIds] = useState<string[]>(() => readRecent());
+  const selectedHighFrequencyIds = useHighFrequencyNavStore(
+    (s) => s.selectedIds,
+  );
+  const toggleHighFrequency = useHighFrequencyNavStore((s) => s.toggle);
   // 2026-10-30（用户裁定）：默认**全部展开**。
   // 原实现"只展开第一组、其余收起"会让用户以为工作台只有 6 项能力（其余 5 组被折叠隐藏）。
   const [expanded, setExpanded] = useState<ReadonlySet<WorkbenchGroupId>>(
@@ -184,22 +191,44 @@ export default function WorkbenchDirectoryPage() {
 
   const renderCard = (item: NavEntry) => {
     const ItemIcon = item.icon;
+    const pinned = selectedHighFrequencyIds.includes(item.id);
     return (
-      <button
-        key={item.id}
-        type="button"
-        aria-current={
-          item.path && pathname === item.path.split("?")[0] ? "page" : undefined
-        }
-        onClick={() => openEntry(item.id)}
-        className="flex flex-col items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2 py-3 text-gray-700 transition-colors hover:border-blue-400 hover:bg-blue-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:border-blue-500 dark:hover:bg-gray-700"
-      >
-        <ItemIcon size={20} />
-        <span className="w-full truncate text-center text-xs flex items-center justify-center gap-1">
-          {t(item.labelKey)}
-          {item.preview && <PreviewBadge />}
-        </span>
-      </button>
+      <div key={item.id} className="relative">
+        <button
+          type="button"
+          aria-current={
+            item.path && pathname === item.path.split("?")[0]
+              ? "page"
+              : undefined
+          }
+          onClick={() => openEntry(item.id)}
+          className="flex w-full flex-col items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2 py-3 text-gray-700 transition-colors hover:border-blue-400 hover:bg-blue-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:border-blue-500 dark:hover:bg-gray-700"
+        >
+          <ItemIcon size={20} />
+          <span className="w-full truncate text-center text-xs flex items-center justify-center gap-1">
+            {t(item.labelKey)}
+            {item.preview && <PreviewBadge />}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => toggleHighFrequency(item.id)}
+          aria-label={
+            pinned ? t("workbench.unpinHighFreq") : t("workbench.pinHighFreq")
+          }
+          title={
+            pinned ? t("workbench.unpinHighFreq") : t("workbench.pinHighFreq")
+          }
+          data-testid={`workbench-pin-${item.id}`}
+          className={`absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded text-xs transition-colors ${
+            pinned
+              ? "text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-900/30"
+              : "text-gray-300 hover:bg-gray-100 hover:text-amber-500 dark:text-gray-500 dark:hover:bg-gray-700"
+          }`}
+        >
+          {pinned ? "★" : "☆"}
+        </button>
+      </div>
     );
   };
 
@@ -218,6 +247,15 @@ export default function WorkbenchDirectoryPage() {
             aria-label={t("workbench.searchPlaceholder")}
             className="h-8 min-w-[12rem] flex-1 rounded-md border border-gray-200 bg-white px-2 text-sm text-gray-700 outline-none focus:border-blue-400 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
           />
+          <button
+            type="button"
+            onClick={() => setCustomizerOpen(true)}
+            data-testid="workbench-customize-highfreq"
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-gray-200 bg-white px-2.5 text-xs text-gray-600 transition-colors hover:border-blue-400 hover:text-blue-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:border-blue-500 dark:hover:text-blue-300"
+          >
+            <span className="text-amber-500">★</span>
+            {t("workbench.customizeHighFreq")}
+          </button>
         </div>
 
         {recentEntries.length > 0 && tokens.length === 0 && (
@@ -267,6 +305,10 @@ export default function WorkbenchDirectoryPage() {
           </p>
         )}
       </div>
+      <HighFrequencyCustomizer
+        open={customizerOpen}
+        onClose={() => setCustomizerOpen(false)}
+      />
     </div>
   );
 }

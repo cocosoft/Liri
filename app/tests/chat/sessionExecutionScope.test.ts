@@ -33,6 +33,7 @@ import {
   isScopeCurrent,
   runInSessionScope,
   StaleExecutionScopeError,
+  withActiveExecutionScope,
 } from '../../src/chat/manager/sessionExecutionScope';
 import { createScopedStreamHost } from '../../src/chat/orchestrator/scopedStreamHost';
 import { __resetTurnEndRegistry } from '../../src/chat/turnEndRegistry';
@@ -273,6 +274,25 @@ describe('sessionExecutionScope', () => {
     expect(receivedOptions[0]?.executionScope).toBe(active);
 
     scoped.dispose();
+    expect(getActiveExecutionScope(sessionId)).toBeUndefined();
+  });
+
+  test('withActiveExecutionScope 在回调内激活并在正常/异常路径释放', async () => {
+    const sessionId = nextSessionId();
+    const scope = createExecutionScope(sessionId, 'send');
+    const result = await withActiveExecutionScope(scope, () => {
+      expect(getActiveExecutionScope(sessionId)).toBe(scope);
+      return 'ok';
+    });
+    expect(result).toBe('ok');
+    expect(getActiveExecutionScope(sessionId)).toBeUndefined();
+
+    await expect(
+      withActiveExecutionScope(scope, () => {
+        expect(getActiveExecutionScope(sessionId)).toBe(scope);
+        throw new Error('boom');
+      })
+    ).rejects.toThrow('boom');
     expect(getActiveExecutionScope(sessionId)).toBeUndefined();
   });
 

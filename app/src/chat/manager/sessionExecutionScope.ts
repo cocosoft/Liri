@@ -195,6 +195,19 @@ export function getActiveExecutionScope(
   return activeExecutionScopes.get(sessionId);
 }
 
+/** 在激活的单次执行作用域内运行回调，正常/异常路径都释放（identity 校验） */
+export async function withActiveExecutionScope<T>(
+  scope: SessionExecutionScope,
+  fn: () => Promise<T> | T
+): Promise<T> {
+  activateExecutionScope(scope);
+  try {
+    return await fn();
+  } finally {
+    deactivateExecutionScope(scope);
+  }
+}
+
 /** 仅测试用重置 */
 export function __resetSessionExecutionScopeForTests(): void {
   sessionEpochs.clear();

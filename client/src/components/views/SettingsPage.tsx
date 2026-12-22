@@ -223,7 +223,7 @@ const CROSS_LINK_ENTRIES: Record<string, { labelKey: string; path: string }> = {
   estop: { labelKey: "workbench.permissions", path: "/permissions" },
   // 身份：资料编辑在设置，个人中心页在工作台
   user: { labelKey: "header.userCenter", path: "/user" },
-  // 办公：集成开关在设置，办公产品页在工作台
+  // 办公：集成开关在设置，办公产品页在左侧高频区
   office: { labelKey: "nav.office", path: "/office" },
 };
 
@@ -858,7 +858,7 @@ function SettingsPage() {
                   isDark={isDark}
                   collapsible
                   features={
-                    ({
+                    {
                       autoCompact: true,
                       showTurnDuration: true,
                       fileCheckpointing: true,
@@ -895,7 +895,7 @@ function SettingsPage() {
                       toolPackCode: true,
                       // 合并而非整体替换：`config.features` 缺键时保留上述默认
                       ...((config.features as Record<string, unknown>) || {}),
-                    }) as unknown as Parameters<
+                    } as unknown as Parameters<
                       typeof FeatureFlagsPanel
                     >[0]["features"]
                   }
@@ -911,15 +911,14 @@ function SettingsPage() {
                   isDark={isDark}
                   collapsible
                   limits={
-                    ({
+                    {
                       timeoutMinutes: 45,
                       maxToolCalls: 400,
                       dailyBudget: 8,
                       cooldownMinutes: 30,
                       ...((config["autonomy.limits"] as
-                        | Partial<AutonomyLimitsValue>
-                        | undefined) || {}),
-                    }) as AutonomyLimitsValue
+                        Partial<AutonomyLimitsValue> | undefined) || {}),
+                    } as AutonomyLimitsValue
                   }
                   onUpdate={(patch) =>
                     setConfig("autonomy.limits", {

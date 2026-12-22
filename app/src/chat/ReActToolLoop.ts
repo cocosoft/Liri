@@ -65,6 +65,12 @@ import { resolveToolParamNames } from '@modules/tools';
 import { ToolCallCorrection } from './manager/toolCallCorrection';
 // R4（2026-12-08）：同文件未变更的读取复用（主对话链；LRO 侧已有 repeatedReads）
 import { ReadReuseCache } from './readReuseCache';
+import {
+  TurnProgressTracker,
+  shouldConverge,
+  type ProgressSignal,
+} from './turnProgress';
+import { READ_TOOLS } from '@openliri/infra/constants/toolKinds';
 // R5（2026-12-08）：终稿校验（mermaid + 结论-证据绑定）外移，守 R04-001 行数
 import { toolCallArgsKey } from '@openliri/infra/utils/toolCallKey';
 import type { TodoBlockData } from '@openliri/service/runtime/api/todo-types';
@@ -175,6 +181,8 @@ export class ReActToolLoop extends ReActLoop<
   });
   /** R4（2026-12-08）：同文件未变更时的读取复用（每 run 复位） */
   private readonly readReuse = new ReadReuseCache();
+  /** P2-2（2026-12-21）：回合进展账本（每 run 复位） */
+  private readonly turnProgress = new TurnProgressTracker();
   /** 动态上限固定基础值（构造时确定，env MAX_TOOL_TURNS/MAX_TAOR_TURNS 覆盖），
    *  动态扩容基于此值而非已扩容值，避免每轮重复叠加 */
   private readonly baseMaxToolTurns: number;
@@ -453,7 +461,50 @@ export class ReActToolLoop extends ReActLoop<
     calls: ToolCallEntry[],
     _context?: ToolLoopContext
   ): AsyncGenerator<ReActEvent, ActResult> {
-    return yield* runToolActRound(calls, this.hosts().act);
+    const actResult = yield* runToolActRound(calls, this.hosts().act);
+    this.recordTurnProgress(actResult.results);
+    return actResult;
+  }
+
+  private recordTurnProgress(
+    results: ReadonlyArray<{
+      name?: string;
+      status?: string;
+      failureKind?: string;
+    }>
+  ): void {
+    const successes = results.filter((r) => r.status === 'success');
+    let signal: ProgressSignal;
+    if (successes.length > 0) {
+      const hasNonRead = successes.some((r) => !READ_TOOLS.has(r.name ?? ''));
+      signal = { kind: hasNonRead ? 'write_success' : 'read_new' };
+    } else {
+      const failures = results.filter((r) => r.status === 'error');
+      if (failures.length > 0) {
+        const categories = new Set(
+          failures.map((r) => r.failureKind ?? 'tool_error')
+        );
+        signal = {
+          kind: 'tool_failure',
+          category: categories.size === 1 ? [...categories][0] : 'mixed',
+        };
+      } else {
+        signal = { kind: 'no_progress' };
+      }
+    }
+    const snapshot = this.turnProgress.record(signal);
+    const decision = shouldConverge(snapshot);
+    if (decision.reason === 'repeated_failure') {
+      this.queueSteering(
+        `连续多轮出现同类工具失败（${signal.category ?? 'unknown'}）。` +
+          `请先调整工具选择或参数，基于已有错误信息换一种策略，不要重复失败路径。`,
+        'loop-guard'
+      );
+      return;
+    }
+    if (decision.converge && decision.reason === 'no_progress') {
+      this.requestForceConverge('exploration_fatigue');
+    }
   }
 
   protected shouldContinue(
@@ -529,6 +580,7 @@ export class ReActToolLoop extends ReActLoop<
   protected override resetRunState(): void {
     super.resetRunState();
     resetLoopRunState(this.hosts().hooks);
+    this.turnProgress.reset();
   }
 
   /** A2（2026-09-05）：循环检测终止由 loopState.loopDetected 判别（供骨架访问器） */

@@ -251,7 +251,14 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
    * 上传文件并自动选中新文件预览
    */
   uploadAndSelectFile: async (file) => {
-    await officeApi.uploadDoc(file);
+    const uploadRes = (await officeApi.uploadDoc(file)) as unknown as {
+      ok?: boolean;
+      error?: { message?: string };
+    };
+    // httpClient 失败以 { ok:false } 返回不抛异常，需显式转为异常供调用方提示
+    if (uploadRes?.ok === false) {
+      throw new Error(uploadRes.error?.message ?? "upload failed");
+    }
     // 同名覆盖上传：先清掉该文件的旧渲染缓存（即使 mtime 未变也不复用旧内容）
     set((state) => {
       if (!(file.name in state.previewCache)) return {};

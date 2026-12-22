@@ -9,6 +9,8 @@ import { useTranslation } from "react-i18next";
 import { DocIcon } from "../../../assets/icons/navigation";
 import { officeService } from "../../../services/officeService";
 import { officeApi } from "../../../services/officeApi";
+import { handleClientError } from "../../../utils/handleError";
+import { downloadOfficeDoc } from "./officeDownload";
 import { useOfficeStore } from "../../../stores/officeStore";
 import {
   useChatStore,
@@ -103,24 +105,9 @@ export default function OfficeDocPage() {
 
   /** D-11 修复：下载文档走 httpClient（携带鉴权头），替代原生 <a href> 导致 LIRI_API_SECRET 配置后 401 */
   async function handleDownloadDoc(name: string) {
-    try {
-      const res = await officeApi.downloadDoc(name);
-      if (res?.ok === false) {
-        setError(
-          (res.error as unknown as { message?: string })?.message ||
-            t("office.downloadFailed", "下载失败"),
-        );
-        return;
-      }
-      const blob = res.data as Blob;
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = name;
-      a.click();
-      URL.revokeObjectURL(url);
-    } catch {
-      setError(t("office.downloadFailed", "下载失败"));
+    const result = await downloadOfficeDoc(name);
+    if (!result.ok) {
+      setError(result.message || t("office.downloadFailed", "下载失败"));
     }
   }
 
@@ -138,11 +125,21 @@ export default function OfficeDocPage() {
       return;
     }
     try {
-      await officeApi.renameDoc(oldName, newName);
+      const res = await officeApi.renameDoc(oldName, newName);
+      if ((res as { ok?: boolean })?.ok === false) {
+        throw new Error(
+          (res as { error?: { message?: string } })?.error?.message ??
+            "rename failed",
+        );
+      }
       setRenamingName(null);
       setRenameValue("");
       await fetchDocStatus();
-    } catch {
+    } catch (err) {
+      handleClientError(err, {
+        module: "views:office:OfficeDocPage",
+        action: "rename",
+      });
       setError(t("office.renameFailed", "重命名失败"));
     }
   }
@@ -152,9 +149,19 @@ export default function OfficeDocPage() {
     if (!window.confirm(t("office.confirmDelete", "确定要删除此文件吗？")))
       return;
     try {
-      await officeApi.deleteDoc(name);
+      const res = await officeApi.deleteDoc(name);
+      if ((res as { ok?: boolean })?.ok === false) {
+        throw new Error(
+          (res as { error?: { message?: string } })?.error?.message ??
+            "delete failed",
+        );
+      }
       await fetchDocStatus();
-    } catch {
+    } catch (err) {
+      handleClientError(err, {
+        module: "views:office:OfficeDocPage",
+        action: "delete",
+      });
       setError(t("office.deleteFailed", "删除失败"));
     }
   }
@@ -170,7 +177,11 @@ export default function OfficeDocPage() {
         await useOfficeStore.getState().uploadAndSelectFile(file);
       }
       await fetchDocStatus();
-    } catch {
+    } catch (err) {
+      handleClientError(err, {
+        module: "views:office:OfficeDocPage",
+        action: "dropUpload",
+      });
       setError(t("office.uploadFailed", "上传失败"));
     }
   }
@@ -186,7 +197,11 @@ export default function OfficeDocPage() {
       try {
         await useOfficeStore.getState().uploadAndSelectFile(file);
         await fetchDocStatus();
-      } catch {
+      } catch (err) {
+        handleClientError(err, {
+          module: "views:office:OfficeDocPage",
+          action: "upload",
+        });
         setError(t("office.uploadFailed", "上传失败"));
       }
     };

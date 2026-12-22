@@ -42,6 +42,25 @@ type LoadState =
 const MIN_PAGE_WIDTH = 240;
 /** 容器左右内边距总和（与 p-3 的 12px×2 对齐） */
 const PAGE_INSET = 24;
+/** 单页画布像素上限（对齐 dsh：超高缩放/高分屏下降低栅格倍率，避免位图内存失控） */
+export const PDF_MAX_RASTER_PIXELS = 16_777_216;
+
+/**
+ * 计算 PDF 页面的栅格倍率（cssScale × DPR，DPR 上限 2），并受 16M 像素上限约束。
+ */
+export function computePdfRasterScale(
+  unscaledWidth: number,
+  unscaledHeight: number,
+  cssScale: number,
+  devicePixelRatio: number,
+): number {
+  const safeCssScale = Number.isFinite(cssScale) && cssScale > 0 ? cssScale : 1;
+  const dpr = Math.min(Math.max(devicePixelRatio || 1, 1), 2);
+  const desired = safeCssScale * dpr;
+  const area = Math.max(unscaledWidth * unscaledHeight, 1);
+  const maxScale = Math.sqrt(PDF_MAX_RASTER_PIXELS / area);
+  return Math.min(desired, maxScale);
+}
 
 /** 计算 PDF 页面渲染宽度：容器可用宽度 × 缩放比例，且不低于下限 */
 export function computePdfPageWidth(
@@ -839,9 +858,15 @@ function PdfPage({
 
         const unscaled = page.getViewport({ scale: 1 });
         const cssScale = Math.max(1, width) / unscaled.width;
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const cssViewport = page.getViewport({ scale: cssScale });
-        const viewport = page.getViewport({ scale: cssScale * dpr });
+        const viewport = page.getViewport({
+          scale: computePdfRasterScale(
+            unscaled.width,
+            unscaled.height,
+            cssScale,
+            window.devicePixelRatio || 1,
+          ),
+        });
         canvas.width = Math.floor(viewport.width);
         canvas.height = Math.floor(viewport.height);
         const context = canvas.getContext("2d");

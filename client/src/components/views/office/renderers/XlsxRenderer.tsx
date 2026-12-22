@@ -17,6 +17,7 @@ import {
   parseXlsxWorkbook,
   type XlsxSheetModel,
 } from "./xlsxWorkbook";
+import { resolveDocBlob } from "./officeBlob";
 
 interface XlsxRendererProps {
   file: FileInfo;
@@ -75,20 +76,11 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
 
       try {
         const doneDownload = markStart("doc-download");
-        const res = (await officeApi.downloadDoc(file.name)) as unknown as
-          | Response
-          | {
-              ok?: boolean;
-              error?: { message?: string };
-              data?: unknown;
-            };
-        if ((res as { ok?: boolean })?.ok === false) {
-          throw new Error(
-            (res as { error?: { message?: string } }).error?.message ??
-              t("office.xlsxLoadFailed", "表格加载失败"),
-          );
-        }
-        const blob = await resolveBlob(res);
+        const res = await officeApi.downloadDoc(file.name);
+        const blob = await resolveDocBlob(
+          res,
+          t("office.xlsxLoadFailed", "表格加载失败"),
+        );
         doneDownload();
         if (cancelled) return;
 
@@ -384,14 +376,3 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
   );
 }
 
-/** 兼容 httpClient 的 {data: Blob}、Response 与原始 Blob 形态 */
-async function resolveBlob(res: unknown): Promise<Blob> {
-  if (res instanceof Blob) return res;
-  const maybeResponse = res as { blob?: () => Promise<Blob> };
-  if (typeof maybeResponse?.blob === "function") {
-    return maybeResponse.blob();
-  }
-  const data = (res as { data?: unknown })?.data;
-  if (data instanceof Blob) return data;
-  return new Blob([String(res)]);
-}

@@ -587,15 +587,24 @@ cd app && bun run session:doctor -- --home <隔离或只读数据目录> --metri
 - **P3-2**：`deriveSessionViewState.ts` 统一前端可见状态派生；
 - **P4-1**：后端 6 + 前端 6 故障注入时序测试。
 
-延期/待后续处理（不阻塞本分支合并前的核心回归）：
+### 后续硬化（2026-12-22 复查后补充完成）
 
-- 严格压缩提交校验尚未在历史/Tier2 压缩路径强制启用（先以诊断/不变量模块接入，待任务投影接线后开启）；
-- 前端全局异步回调尚未全部迁移到 `guardedCommit`（当前已完成 `loadOlderMessages` + 切换/删除 epoch 推进 + 既有手动守卫保留）。
+- **执行作用域生产接线**：流式 host 包装、续跑、审批过期收口、孤儿审批收割全部携带 `executionScope`；追加边界同时校验 `scope.sessionId` 一致，跨会话作用域返回 `STALE_EXECUTION_COMMIT`；新增 `createScopedStreamAppender` / `scopedStreamHost`。
+- **压缩提交严格校验**：`commitCompactionToSession` 写事件/投影前强制校验同口径、单调下降、摘要健康、嵌套摘要、任务续接；任务续接状态从最近非空用户目标派生；Tier2 无摘要折叠保留 `allowEmptySummary` 豁免。
+- **状态内核修正**：`sessionInvariant` 仅正数 `callSeq` 作为结果去重键（`-1/0` 回退 `toolCallId`）；压缩摘要允许最外层单个正常包装头、拒绝正文再次嵌套历史摘要标记。
+- **TurnProgress 修正**：`deriveProgressSignal` 结合 `ToolCallCorrection` 的新旧读取分类，重复读取成功计为 `no_progress`，不再无限续命。
+- **前端异步提交统一守卫**：`deleteMessage` 回滚、`rollbackToMessage` 回滚、`attachStream` 刷新、`loadOlderMessages` 合并、流式收尾消息/文件路径追加、审批卡补拉均走 `createClientScope` / `guardedCommit`；同会话 epoch 推进保留新一代请求的 loading 态。
+- **注册表有界化**：前后端 epoch 注册表改为有界 LRU + 全局单调 epoch 种子，淘汰后重建不会让旧作用域复活。
+- **事件护栏性能与历史可观测性**：新会话（tail=0）首次追加跳过全量 `read()` 回放；非空会话回放发现历史违规时记录告警与违规码集合；保留 fail-closed 路径。
+- **session:doctor 降噪**：新增 `--exclude-prefix`（可重复）与 `--min-events`，JSON scope 同步记录过滤条件。
+- **UI/文案消费接入**：`ProcessGroupGate` 默认展开由 `chatHierarchy` 策略推导；`StatusFloatBar` 等待审批由 `deriveSessionViewState` 推导；`MessageService` 默认失败指引由 `buildRecoveryAction` 生成；状态值首尾空白在 `deriveSessionViewState` / `isRequiresAction` 中归一化。
+
+当前无遗留的阻塞性延期项；如后续继续迭代，可按需再扩展 E2E 场景（审批/断连/删除/加载更早/错误动作）与真机手工验收清单。
 
 验证记录（2026-12-22 补跑）：
 
-- 后端：`cd app && bun test tests/session tests/chat tests/context` → **2582 pass / 1 skip / 0 fail**；`cd app && bun run typecheck` → exit 0；
-- 前端全量：临时在 worktree `vite.config.ts` 加入 `server.fs.allow` 解决 node_modules junction 解析限制后，`cd client && bun run test` → **227 files / 1543 tests pass**；`cd client && bun run typecheck` → exit 0（临时配置已还原，未提交）；
+- 后端：`cd app && bun test tests/session tests/chat tests/context` → **2595 pass / 1 skip / 0 fail**（368 files，2026-12-22 最新补跑）；`cd app && bun run typecheck` → exit 0；
+- 前端全量：临时在 worktree `vite.config.ts` 加入 `server.fs.allow` 解决 node_modules junction 解析限制后，`cd client && bun run test` → **235 files / 1590 tests pass**；`cd client && bun run typecheck` → exit 0（临时配置已还原，未提交）；
 - E2E：隔离 `LIRI_HOME` 下运行 `bun run test:e2e e2e/session-remediation.spec.ts --reporter=line` → **1 passed**（会话列表渲染 + 两临时会话切换）；
 - 诊断：`cd app && bun run session:doctor -- --home <用户数据根只读> --metrics --json` → 74 活跃会话 / 33905 事件 / 3079 条诊断（含新增投影一致性检查），基线已刷新。
 - 门禁（本轮新增代码相关）：`lint:session` / `lint:invariants` / `lint:arch` / `lint:infra` / `lint:package-independence` / `lint:mock` / `lint:no-module-mock` / `lint:fn-size` / `lint:complexity` / `lint:state-ratchet` / `lint:consts` / `lint:scripts` / `lint:license` / `contract:golden` / `lint:error-handling:check` 均通过；`app lint`（ESLint）与 `client lint` 均 0 error。

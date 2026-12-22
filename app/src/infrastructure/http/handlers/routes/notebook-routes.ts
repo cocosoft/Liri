@@ -7,6 +7,7 @@ import {
   handleDeleteNotebook,
   handleGetNotebook,
   handleListNotebooks,
+  handleOpenMarkdown,
   handleUpdateNotebook,
 } from '../notebook-handlers';
 
@@ -22,6 +23,10 @@ export async function dispatchNotebookRoutes(
   }
   if (method === 'POST' && url === '/v1/notebooks') {
     await handleCreateNotebook(req, res);
+    return true;
+  }
+  if (method === 'POST' && url === '/v1/notebooks/open-md') {
+    await handleOpenMarkdown(req, res);
     return true;
   }
   const match = url.match(/^\/v1\/notebooks\/([^/]+)$/);

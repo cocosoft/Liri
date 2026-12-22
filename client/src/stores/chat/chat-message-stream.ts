@@ -50,6 +50,11 @@ import { isServerStillStreaming, scheduleFlushWhenIdle } from "./serverBusy";
 import { trajectoryService } from "@/services/trajectoryService";
 // 每轮助手回复耗时写入判据（纯函数单一事实源；口径见该模块 JSDoc）
 import { shouldRecordTurnDuration } from "./turnDuration";
+import {
+  createClientScope,
+  guardedCommit,
+  isScopeCurrent,
+} from "./sessionScope";
 
 // P8（2026-08-25）：稀疏基线——骨架（turn/tool_call/result 全量，重建 toolCallSeqMap）
 // + 最近 N 条完整事件（尾部正文可见），更早正文按需 loadMore，降低长会话常驻内存。
@@ -97,6 +102,7 @@ export async function streamMessageImpl(
 ): Promise<void> {
   // P2-2: 只取消同会话的旧流（多会话并行——不再互相中止）
   const sid = sessionId || "default";
+  const streamScope = createClientScope(sid);
   // 阶段2 对齐：该会话存在挂起流 —— 拦截发送（需先"立即恢复"或"放弃本次回复"）。
   // 与 sendMessageImpl 的 paused 拦截保持一致：挂起流尚未结束，直接 abort 旧流
   // 并发新消息会破坏挂起语义（N8：流恢复后旧回复会继续写入，与新一轮回复错乱）。
@@ -1039,16 +1045,19 @@ export async function streamMessageImpl(
           ? { durationMs: Date.now() - streamStartTime }
           : {}),
       };
-      set({
-        messages: finalMessages.map((m) => (m.id === assistantId ? msg : m)),
+      const committed = guardedCommit(streamScope, get, () => {
+        set({
+          messages: finalMessages.map((m) => (m.id === assistantId ? msg : m)),
+        });
       });
-
-      // R1 修复：流式结束追加 sessionFile 需会话守卫——会话 A 的流在用户
-      // 切到会话 B 之后才结束时会污染 B 的 knownFilePaths（BUG-4 只修了
-      // setMessages 加载替换路径，流式追加路径未加守卫，FileLink 偶发漂移）。
-      // 当前活跃会话以加载时 setMessages 写入的 messages[0].session_id 为准。
-      const activeSessionId = get().messages[0]?.session_id ?? "default";
-      if (sid === activeSessionId) {
+      if (!committed) {
+        logger.info(
+          "streamMessage:会话作用域已变化，丢弃旧流的最终消息与文件路径追加",
+          { sessionId: sid, assistantId },
+        );
+      } else {
+        // R1 修复：流式结束追加 sessionFile 需会话守卫——会话 A 的流在用户
+        // 切到会话 B 之后才结束时会污染 B 的 knownFilePaths。
         addFilePathsFromBlocks(
           finalBlocks,
           (file) => get().addSessionFile(file),
@@ -1122,7 +1131,7 @@ export async function streamMessageImpl(
       const refreshApprovalCard = async (attempt: number): Promise<void> => {
         try {
           const msgs = await sessionService.getMessages(sid);
-          if (get().messages[0]?.session_id !== sid) return;
+          if (!isScopeCurrent(streamScope, get())) return;
           if (!hasPendingApprovalCard(msgs)) {
             // 服务端可能尚未落盘本轮 assistant 消息 ⇒ 一次有界重试（不做轮询）
             if (attempt < 1) {
@@ -1130,7 +1139,9 @@ export async function streamMessageImpl(
             }
             return;
           }
-          get().mergeRefreshedMessages(msgs);
+          guardedCommit(streamScope, get, () =>
+            get().mergeRefreshedMessages(msgs),
+          );
           logger.info("[P0-1:streamMessage] 等待审批收尾后已补拉审批卡片", {
             sessionId: sid,
             attempt,

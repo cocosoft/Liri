@@ -386,6 +386,7 @@ export const zhWorkspaceOffice = {
   pdfSearchPosition: "{{current}} / {{total}}",
   pdfSearchPrev: "上一个匹配",
   pdfSearchNext: "下一个匹配",
+  pdfOutline: "文档大纲",
   docxOutline: "文档大纲",
   pptxNotes: "演讲者备注",
   pptxNoNotes: "本页无备注",

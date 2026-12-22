@@ -307,6 +307,7 @@ export const enWorkspaceOffice = {
   pdfSearchPosition: "{{current}} / {{total}}",
   pdfSearchPrev: "Previous match",
   pdfSearchNext: "Next match",
+  pdfOutline: "Document outline",
   docxOutline: "Document outline",
   pptxNotes: "Speaker notes",
   pptxNoNotes: "No notes for this slide",

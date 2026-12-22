@@ -19,6 +19,12 @@ import {
   collectPdfSearchHits,
   type PdfSearchHit,
 } from "./pdfSearch";
+import {
+  flattenPdfOutline,
+  resolvePdfOutlineDestPage,
+  type PdfOutlineItem,
+  type PdfOutlineNode,
+} from "./pdfOutline";
 
 interface PdfPreviewProps {
   file: FilePreview;
@@ -94,6 +100,7 @@ export default function PdfPreview({
   const [searchMatches, setSearchMatches] = useState<PdfSearchHit[]>([]);
   const [activeMatch, setActiveMatch] = useState(-1);
   const [searching, setSearching] = useState(false);
+  const [outline, setOutline] = useState<PdfOutlineItem[]>([]);
 
   const retry = useCallback(() => setReloadTick((v) => v + 1), []);
 
@@ -105,6 +112,7 @@ export default function PdfPreview({
     setSearchMatches([]);
     setActiveMatch(-1);
     setSearching(false);
+    setOutline([]);
 
     async function load() {
       try {
@@ -288,6 +296,47 @@ export default function PdfPreview({
     setSearchOpen(false);
     setSearchQuery("");
   }, []);
+
+  /** 载入文档书签/大纲（无书签或解析失败时保持空列表） */
+  useEffect(() => {
+    if (state.kind !== "ready") return;
+    const doc = state.doc;
+    let cancelled = false;
+    doc
+      .getOutline()
+      .then((nodes) => {
+        if (cancelled) return;
+        setOutline(
+          flattenPdfOutline((nodes ?? []) as unknown as PdfOutlineNode[]),
+        );
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        handleClientError(err, {
+          module: "components:chat:PdfPreview",
+          action: "loadOutline",
+        });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [state]);
+
+  const goToOutline = useCallback(
+    async (dest: unknown) => {
+      if (!dest || state.kind !== "ready") return;
+      try {
+        const page = await resolvePdfOutlineDestPage(state.doc, dest);
+        if (page !== null) goToPage(page);
+      } catch (err) {
+        handleClientError(err, {
+          module: "components:chat:PdfPreview",
+          action: "resolveOutline",
+        });
+      }
+    },
+    [state, goToPage],
+  );
 
   // 键盘翻页（PageUp/PageDown、方向键、Home/End）；搜索输入框聚焦时不拦截
   useEffect(() => {
@@ -553,23 +602,51 @@ export default function PdfPreview({
           )}
         </div>
       </div>
-      <div
-        ref={containerRef}
-        className="min-h-0 flex-1 overflow-auto p-3 bg-gray-100 dark:bg-neutral-950 office-preview-scroll"
-      >
-        <div className="flex flex-col items-center gap-3">
-          {pageNumbers.map((pageNumber) => (
-            <PdfPage
-              key={pageNumber}
-              doc={doc}
-              pageNumber={pageNumber}
-              width={pageWidth}
-              searchQuery={searchQuery}
-              activeOccurrence={
-                activeHit?.page === pageNumber ? activeHit.occurrence : -1
-              }
-            />
-          ))}
+      <div className="flex min-h-0 flex-1">
+        {outline.length > 0 && (
+          <aside
+            data-testid="pdf-outline"
+            aria-label={t("office.pdfOutline", "文档大纲")}
+            className="office-preview-scroll hidden w-52 shrink-0 overflow-auto border-r border-gray-200 bg-gray-50 px-2 py-3 text-xs dark:border-neutral-700 dark:bg-neutral-900 md:block"
+          >
+            <p className="mb-2 px-1 font-medium text-gray-500 dark:text-gray-400">
+              {t("office.pdfOutline", "文档大纲")}
+            </p>
+            <nav className="space-y-0.5">
+              {outline.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  disabled={!item.dest}
+                  onClick={() => void goToOutline(item.dest)}
+                  title={item.title}
+                  style={{ paddingLeft: `${item.depth * 10 + 6}px` }}
+                  className="block w-full truncate rounded py-1 pr-1 text-left text-gray-700 hover:bg-gray-200 disabled:cursor-default disabled:text-gray-400 dark:text-gray-300 dark:hover:bg-neutral-800"
+                >
+                  {item.title}
+                </button>
+              ))}
+            </nav>
+          </aside>
+        )}
+        <div
+          ref={containerRef}
+          className="min-h-0 min-w-0 flex-1 overflow-auto p-3 bg-gray-100 dark:bg-neutral-950 office-preview-scroll"
+        >
+          <div className="flex flex-col items-center gap-3">
+            {pageNumbers.map((pageNumber) => (
+              <PdfPage
+                key={pageNumber}
+                doc={doc}
+                pageNumber={pageNumber}
+                width={pageWidth}
+                searchQuery={searchQuery}
+                activeOccurrence={
+                  activeHit?.page === pageNumber ? activeHit.occurrence : -1
+                }
+              />
+            ))}
+          </div>
         </div>
       </div>
     </div>

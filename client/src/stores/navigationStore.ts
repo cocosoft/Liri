@@ -20,6 +20,7 @@ export type AppPage =
   | "skills"
   | "cron"
   | "files"
+  | "notes"
   | "knowledge"
   | "media"
   | "office"

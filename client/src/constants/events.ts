@@ -10,8 +10,6 @@
 export const APP_EVENTS = {
   /** 全局速记浮层（`useKeyboard` 派发 → `App` 监听；D-j） */
   openQuickNote: "open-quick-note",
-  /** 右侧笔记/Notebook 抽屉（`Header` 派发 → `App` 监听） */
-  openNotebookNotes: "open-notebook-notes",
   /** 全局搜索（`Header` / `ChatInput` 派发 → `App` 监听） */
   openGlobalSearch: "open-global-search",
   /** 快捷键帮助浮层（`useKeyboard` 派发 → `KeyboardShortcutsHelp` 监听） */

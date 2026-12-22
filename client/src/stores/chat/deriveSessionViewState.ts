@@ -9,18 +9,10 @@
 import { SESSION_STATUS } from "@shared/types/status-types";
 
 export type SessionViewPhase =
-  | "idle"
-  | "running"
-  | "waiting_approval"
-  | "paused"
-  | "error";
+  "idle" | "running" | "waiting_approval" | "paused" | "error";
 
 export type SessionViewAction =
-  | "stop"
-  | "retry"
-  | "continue"
-  | "approve"
-  | "none";
+  "stop" | "retry" | "continue" | "approve" | "none";
 
 export interface SessionViewErrorInput {
   code?: string;
@@ -45,11 +37,13 @@ export interface SessionViewState {
 }
 
 function normalizeNullable(value: string | null | undefined): string | null {
-  return typeof value === "string" && value.trim().length > 0 ? value : null;
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
 }
 
 export function deriveSessionViewState(
-  input: SessionViewInput
+  input: SessionViewInput,
 ): SessionViewState {
   const error = input.lastError;
   if (error && (error.code || error.kind || error.message)) {

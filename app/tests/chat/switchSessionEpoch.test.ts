@@ -70,4 +70,41 @@ describe('switchSession epoch 语义', () => {
     expect(getActiveExecutionScope('s-b')).toBe(targetScope);
     __resetSessionExecutionScopeForTests();
   });
+
+  test('目标会话加载失败 ⇒ 当前会话不变且其 epoch 不被提前推进', async () => {
+    __resetSessionExecutionScopeForTests();
+    let current: string | null = 's-a';
+    const sessions = new Map<string, ChatSession>([
+      ['s-a', makeSession('s-a')],
+    ]);
+    const lifecycle = new SessionLifecycleManager({
+      chatSessions: sessions,
+      currentSessionIdRef: {
+        get: () => current,
+        set: (id) => {
+          current = id;
+        },
+      },
+      sessionLeaveTimes: new Map(),
+      sessionMutexes: new Map(),
+      sessionAbortControllers: new Map(),
+      sessionGateway: {
+        getSession: async () => null,
+        createSession: async () => {
+          throw new Error('should not create in switch');
+        },
+      } as unknown as SessionGateway,
+      sessionAccess: {} as unknown as SessionAccessFacade,
+      hookChainManager: {} as unknown as HookChainManager,
+      messageService: {} as unknown as MessageService,
+    });
+    const currentScope = createExecutionScope('s-a', 1);
+    activateExecutionScope(currentScope);
+
+    await expect(lifecycle.switchSession('s-missing')).rejects.toThrow();
+
+    expect(current).toBe('s-a');
+    expect(isScopeCurrent(currentScope)).toBe(true);
+    __resetSessionExecutionScopeForTests();
+  });
 });

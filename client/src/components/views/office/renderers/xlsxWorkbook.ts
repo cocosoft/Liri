@@ -6,6 +6,10 @@
 import * as XLSX from "xlsx";
 import { strFromU8, unzipSync } from "fflate";
 import { extractXlsxCellStyles, type XlsxCellStyle } from "./xlsxStyles";
+import {
+  findMatchRanges,
+  type SearchMatchOptions,
+} from "../../../ChatArea/pdfSearch";
 
 /** 单 sheet 最大渲染行列（超出部分截断并给出提示，避免大表撑爆 DOM） */
 export const XLSX_MAX_ROWS = 300;
@@ -472,24 +476,23 @@ export interface XlsxSearchHit {
   c: number;
 }
 
-/** 在当前 sheet 的展示文本或公式中查找匹配（行优先、大小写不敏感，空查询返回空） */
+/** 在当前 sheet 的展示文本或公式中查找匹配（行优先，支持搜索匹配选项） */
 export function findXlsxMatches(
   sheet: XlsxSheetModel,
   rawQuery: string,
+  options?: SearchMatchOptions,
 ): XlsxSearchHit[] {
-  const query = rawQuery.trim().toLowerCase();
-  if (!query) return [];
+  if (!rawQuery.trim()) return [];
   const hits: XlsxSearchHit[] = [];
+  const matches = (value: string | undefined) =>
+    value !== undefined && findMatchRanges(value, rawQuery, options).length > 0;
   for (let r = 0; r < sheet.rowCount; r++) {
     if (sheet.hiddenRows?.[r]) continue;
     for (let c = 0; c < sheet.colCount; c++) {
       if (sheet.hiddenCols?.[c]) continue;
       const cell = sheet.cells[`${r}:${c}`];
       if (!cell) continue;
-      if (
-        cell.text.toLowerCase().includes(query) ||
-        (cell.formula?.toLowerCase().includes(query) ?? false)
-      ) {
+      if (matches(cell.text) || matches(cell.formula)) {
         hits.push({ r, c });
       }
     }
@@ -508,12 +511,13 @@ export function findXlsxMatchesInOtherSheets(
   sheets: readonly XlsxSheetModel[],
   activeIndex: number,
   rawQuery: string,
+  options?: SearchMatchOptions,
 ): XlsxSheetSearchSummary[] {
   if (!rawQuery.trim()) return [];
   const result: XlsxSheetSearchSummary[] = [];
   sheets.forEach((sheet, index) => {
     if (index === activeIndex) return;
-    const count = findXlsxMatches(sheet, rawQuery).length;
+    const count = findXlsxMatches(sheet, rawQuery, options).length;
     if (count > 0) {
       result.push({ sheetIndex: index, sheetName: sheet.name, count });
     }

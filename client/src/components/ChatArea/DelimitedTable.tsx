@@ -14,6 +14,11 @@ import {
 } from "../../utils/csvPreview";
 import { handleClientError } from "../../utils/handleError";
 import { usePreviewFindShortcut } from "../../hooks/usePreviewFindShortcut";
+import { findMatchRanges, hasValidSearchPattern } from "./pdfSearch";
+import SearchOptionToggles, {
+  DEFAULT_SEARCH_MATCH_OPTIONS,
+  type SearchMatchOptionsState,
+} from "./SearchOptionToggles";
 
 const MAX_PREVIEW_ROWS = 500;
 
@@ -55,6 +60,9 @@ export default function DelimitedTable({
   );
 
   const [query, setQuery] = useState("");
+  const [searchOptions, setSearchOptions] = useState<SearchMatchOptionsState>(
+    DEFAULT_SEARCH_MATCH_OPTIONS,
+  );
   const [activeMatch, setActiveMatch] = useState(0);
   const [selected, setSelected] = useState<{ r: number; c: number } | null>(
     null,
@@ -74,19 +82,25 @@ export default function DelimitedTable({
   );
 
   const matches = useMemo(() => {
-    const keyword = query.trim().toLowerCase();
-    if (!keyword) return [];
+    const rawQuery = query.trim();
+    if (!rawQuery) return [];
     const hits: Array<{ r: number; c: number }> = [];
     for (let r = 0; r < displayed.length; r += 1) {
       const row = displayed[r]!;
       for (let c = 0; c < columnCount; c += 1) {
-        if ((row[c] ?? "").toLowerCase().includes(keyword)) {
+        const cellValue = row[c] ?? "";
+        if (findMatchRanges(cellValue, rawQuery, searchOptions).length > 0) {
           hits.push({ r, c });
         }
       }
     }
     return hits;
-  }, [displayed, columnCount, query]);
+  }, [displayed, columnCount, query, searchOptions]);
+
+  const searchRegexInvalid =
+    query.trim() !== "" &&
+    searchOptions.regex &&
+    !hasValidSearchPattern(query, searchOptions);
 
   const activeIndex =
     matches.length === 0
@@ -237,17 +251,27 @@ export default function DelimitedTable({
           data-testid="csv-search-input"
           className="h-6 w-44 rounded border border-gray-300 bg-white px-2 text-xs text-gray-700 outline-none focus:border-blue-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200"
         />
+        <SearchOptionToggles
+          value={searchOptions}
+          onChange={(next) => {
+            setSearchOptions(next);
+            setActiveMatch(0);
+          }}
+          testIdPrefix="csv-search"
+        />
         {query.trim() && (
           <span
             data-testid="csv-search-count"
             className="min-w-[44px] text-center text-[11px] text-gray-500 dark:text-gray-400"
           >
-            {matches.length > 0
-              ? t("office.xlsxSearchPosition", "{{current}} / {{total}}", {
-                  current: activeIndex + 1,
-                  total: matches.length,
-                })
-              : t("office.xlsxSearchNoResult", "无结果")}
+            {searchRegexInvalid
+              ? t("office.codeSearchInvalidRegex", "正则表达式无效")
+              : matches.length > 0
+                ? t("office.xlsxSearchPosition", "{{current}} / {{total}}", {
+                    current: activeIndex + 1,
+                    total: matches.length,
+                  })
+                : t("office.xlsxSearchNoResult", "无结果")}
           </span>
         )}
         <button

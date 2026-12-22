@@ -123,11 +123,12 @@ export function findMatchOffsets(
 export function collectPdfSearchHits(
   pageTexts: readonly string[],
   rawQuery: string,
+  options?: SearchMatchOptions,
 ): PdfSearchHit[] {
   if (!rawQuery.trim()) return [];
   const hits: PdfSearchHit[] = [];
   pageTexts.forEach((text, index) => {
-    findMatchOffsets(text, rawQuery).forEach((_offset, occurrence) => {
+    findMatchOffsets(text, rawQuery, options).forEach((_offset, occurrence) => {
       hits.push({ page: index + 1, occurrence });
     });
   });

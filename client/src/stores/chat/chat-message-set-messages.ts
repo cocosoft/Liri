@@ -437,6 +437,7 @@ async function reconcileResolvedToolApprovals(
     // 同一会话内若有流式新消息，则基于**最新**消息列表打补丁（不覆盖在途更新）。
     const currentMessages: Message[] = get().messages ?? [];
     if ((currentMessages[0]?.session_id ?? null) !== sourceSessionId) {
+      // P3-1：此处等价于前端会话作用域守卫（sessionId 不一致即旧会话迟到结果）
       logger.info("[setMessages] 审批对账返回时会话已切换，丢弃旧会话结果", {
         sourceSessionId,
         currentSessionId: currentMessages[0]?.session_id ?? null,

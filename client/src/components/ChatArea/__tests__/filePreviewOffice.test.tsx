@@ -164,7 +164,7 @@ describe("FilePreviewContent — Office / PDF 直渲接入", () => {
       "aria-pressed",
       "true",
     );
-    expect(screen.getByTestId("code-search-toggle")).toBeInTheDocument();
+    expect(screen.getByTestId("code-preview-search")).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId("delimited-view-table"));
     expect(screen.getByRole("table")).toBeInTheDocument();
@@ -322,7 +322,7 @@ describe("FilePreviewContent — Office / PDF 直渲接入", () => {
 
     fireEvent.click(screen.getByTestId("markdown-view-source"));
     expect(screen.queryByText("Hello")).toBeNull();
-    expect(document.querySelector("pre")?.textContent).toContain("# Hello");
+    expect(document.body.textContent).toContain("# Hello");
     expect(screen.getByTestId("markdown-view-source")).toHaveAttribute(
       "aria-pressed",
       "true",

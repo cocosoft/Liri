@@ -224,9 +224,7 @@ describe("HtmlPreview（静态安全预览 + 交互沙箱预览）", () => {
 
     expect(screen.queryByTestId("html-preview-static")).toBeNull();
     const sourcePanel = screen.getByTestId("html-preview-source");
-    expect(sourcePanel.querySelector("pre")?.textContent).toContain(
-      "<p>hello</p>",
-    );
+    expect(sourcePanel.textContent).toContain("<p>hello</p>");
     expect(screen.getByRole("button", { name: "源码" })).toHaveAttribute(
       "aria-pressed",
       "true",

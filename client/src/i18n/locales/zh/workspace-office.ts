@@ -379,6 +379,7 @@ export const zhWorkspaceOffice = {
   xlsxUnsupportedShapes: "形状",
   xlsxUnsupportedConditionalFormatting: "条件格式",
   xlsxUnsupportedSeparator: "、",
+  delimitedSearchPlaceholder: "在表格中搜索",
   xlsxFileTooLarge: "文件超过 {{mb}} MB，暂不支持预览，请下载后查看",
   xlsxTooManyCells: "工作簿单元格总数超过 {{limit}} 个，暂不支持预览",
   xlsxParseTimeout: "表格解析超时（{{seconds}} 秒），请重试或下载查看",

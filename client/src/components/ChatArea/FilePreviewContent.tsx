@@ -10,11 +10,8 @@ import ImagePreview from "./ImagePreview";
 import { formatFileSize } from "../../utils/format";
 import { handleClientError } from "../../utils/handleError";
 import HtmlPreview from "./HtmlPreview";
-import {
-  detectDelimitedDelimiter,
-  parseDelimitedText,
-  type DelimitedDelimiter,
-} from "../../utils/csvPreview";
+import { detectDelimitedDelimiter } from "../../utils/csvPreview";
+import DelimitedTable from "./DelimitedTable";
 
 /** 转义闭合标签，防止注入内容提前终止 srcdoc 中的 script/style */
 function escapeClosingTag(content: string, tag: "script" | "style"): string {
@@ -408,79 +405,6 @@ function formatJsonContent(content: string): string {
     });
     return content;
   }
-}
-
-/** 表格预览最大行数（避免超大 CSV 撑爆 DOM） */
-const MAX_DELIMITED_PREVIEW_ROWS = 500;
-
-function DelimitedTable({
-  content,
-  delimiter,
-}: {
-  content: string;
-  delimiter: DelimitedDelimiter;
-}) {
-  const { t } = useTranslation();
-  const rows = parseDelimitedText(content, delimiter);
-  if (rows.length === 0) {
-    return (
-      <p className="text-sm text-gray-400">{t("office.docPreviewEmptyWorkbook", "空表格")}</p>
-    );
-  }
-  const header = rows[0];
-  const allRows = rows.slice(1);
-  const bodyRows = allRows.slice(0, MAX_DELIMITED_PREVIEW_ROWS);
-  const columnCount = Math.max(
-    header.length,
-    ...bodyRows.map((r) => r.length),
-    1,
-  );
-  const columns = Array.from({ length: columnCount }, (_, i) => i);
-
-  return (
-    <div>
-      <div className="overflow-auto rounded border border-gray-200 dark:border-gray-700">
-        <table className="min-w-full border-collapse text-xs">
-          <thead className="bg-gray-100 dark:bg-gray-800">
-            <tr>
-              {columns.map((col) => (
-                <th
-                  key={col}
-                  className="border border-gray-200 dark:border-gray-700 px-2 py-1.5 text-left font-semibold text-gray-700 dark:text-gray-200 whitespace-pre-wrap break-words"
-                >
-                  {header[col] ?? ""}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {bodyRows.map((row, rowIndex) => (
-              <tr
-                key={rowIndex}
-                className="odd:bg-white even:bg-gray-50 dark:odd:bg-gray-900 dark:even:bg-gray-800/50"
-              >
-                {columns.map((col) => (
-                  <td
-                    key={col}
-                    className="border border-gray-200 dark:border-gray-700 px-2 py-1.5 align-top text-gray-700 dark:text-gray-300 whitespace-pre-wrap break-words"
-                  >
-                    {row[col] ?? ""}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {allRows.length > MAX_DELIMITED_PREVIEW_ROWS && (
-        <p className="mt-2 text-xs text-gray-400 dark:text-gray-500">
-          {t("chat.previewRowsLimited", "仅显示前 {{count}} 行", {
-            count: MAX_DELIMITED_PREVIEW_ROWS,
-          })}
-        </p>
-      )}
-    </div>
-  );
 }
 
 export default FilePreviewContent;

@@ -337,6 +337,7 @@ function FilePreviewContent({
               <audio
                 controls
                 src={mediaPreview.src}
+                onError={() => mediaPreview.handleError()}
                 className="w-full"
                 preload="metadata"
               >
@@ -370,6 +371,7 @@ function FilePreviewContent({
             <video
               controls
               src={mediaPreview.src}
+              onError={() => mediaPreview.handleError()}
               className="max-w-full max-h-full"
               preload="metadata"
             >

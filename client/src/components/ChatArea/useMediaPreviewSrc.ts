@@ -1,9 +1,10 @@
 /**
  * 音视频预览地址（鉴权配置下走带鉴权读取）
  *
- * <audio>/<video> 直连 /api/file/stream 无法携带 X-API-Key / Bearer 头；
- * 配置了共享密钥或登录态时，先经 http 带鉴权读取为 Blob URL 再播放（卸载释放），
- * 未配置鉴权时保持原有 staticUrl 直接流式播放。
+ * <audio>/<video> 直连 /api/file/stream 无法携带 X-API-Key / Bearer 头：
+ * - 已配置共享密钥或登录态时，直接经 http 带鉴权读取为 Blob URL 再播放（卸载释放）；
+ * - 未配置时保持原有 staticUrl 直接流式播放；若直连加载失败（如桌面端后端开启了
+ *   共享密钥而前端无密钥感知），再回退到带鉴权读取一次。
  */
 import { useEffect, useState } from "react";
 import { http } from "../../services/httpClient";
@@ -26,18 +27,23 @@ export function mediaPreviewNeedsAuth(): boolean {
 export function useMediaPreviewSrc(
   file: FilePreview,
   enabled: boolean,
-): { src: string | null; failed: boolean } {
+): { src: string | null; failed: boolean; handleError: () => void } {
   const [src, setSrc] = useState<string | null>(() =>
     enabled && file.staticUrl && !mediaPreviewNeedsAuth()
       ? file.staticUrl
       : null,
   );
   const [failed, setFailed] = useState(false);
+  /** 直连加载失败后回退带鉴权读取的文件路径（切换文件自动失效） */
+  const [fallbackPath, setFallbackPath] = useState<string | null>(null);
+  const needsAuth = mediaPreviewNeedsAuth();
+  const directFailed = fallbackPath !== null && fallbackPath === file.path;
+  const shouldFetchBlob = needsAuth || directFailed;
 
   useEffect(() => {
     if (!enabled) return;
     setFailed(false);
-    if (!mediaPreviewNeedsAuth()) {
+    if (!shouldFetchBlob) {
       setSrc(file.staticUrl ?? null);
       return;
     }
@@ -84,7 +90,15 @@ export function useMediaPreviewSrc(
       cancelled = true;
       if (createdUrl) URL.revokeObjectURL?.(createdUrl);
     };
-  }, [enabled, file.path, file.staticUrl]);
+  }, [enabled, shouldFetchBlob, file.path, file.staticUrl]);
 
-  return { src, failed };
+  const handleError = () => {
+    if (!needsAuth && !directFailed && file.staticUrl && file.path) {
+      setFallbackPath(file.path);
+      return;
+    }
+    setFailed(true);
+  };
+
+  return { src, failed, handleError };
 }

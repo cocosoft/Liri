@@ -372,4 +372,53 @@ describe("FilePreviewContent — Office / PDF 直渲接入", () => {
     unmount();
     expect(revokeObjectURL).toHaveBeenCalledWith("blob:media-src");
   });
+
+  it("音视频直连加载失败时回退到带鉴权 Blob 读取", async () => {
+    httpGetMock.mockResolvedValue({
+      ok: true,
+      data: new Blob(["mp3"], { type: "audio/mpeg" }),
+    });
+    const createObjectURL = vi.fn(() => "blob:fallback-media");
+    const revokeObjectURL = vi.fn();
+    Object.defineProperty(URL, "createObjectURL", {
+      value: createObjectURL,
+      configurable: true,
+      writable: true,
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      value: revokeObjectURL,
+      configurable: true,
+      writable: true,
+    });
+
+    const { unmount } = render(
+      <FilePreviewContent
+        file={makeFile({
+          type: "audio",
+          name: "a.mp3",
+          path: "E:\\output\\a.mp3",
+          content: "",
+          staticUrl:
+            "http://127.0.0.1:18990/api/file/stream?path=E%3A%5Coutput%5Ca.mp3",
+        })}
+        onClose={() => {}}
+      />,
+    );
+    const audio = document.querySelector("audio")!;
+    expect(audio.getAttribute("src")).toContain("/api/file/stream?");
+
+    fireEvent.error(audio);
+
+    await waitFor(() => {
+      expect(document.querySelector("audio")?.getAttribute("src")).toBe(
+        "blob:fallback-media",
+      );
+    });
+    expect(httpGetMock).toHaveBeenCalledWith(
+      `/api/file/stream?path=${encodeURIComponent("E:\\output\\a.mp3")}`,
+      { responseType: "blob" },
+    );
+    unmount();
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:fallback-media");
+  });
 });

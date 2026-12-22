@@ -68,4 +68,11 @@ export const notebookService = {
     );
     return unwrap(res, "NOTEBOOK_UPDATE").notebook;
   },
+
+  deleteNote: async (id: string): Promise<void> => {
+    const res = await http.delete<{ success: boolean }>(
+      ENDPOINTS.notebooks.byId(id),
+    );
+    unwrap(res, "NOTEBOOK_DELETE");
+  },
 };

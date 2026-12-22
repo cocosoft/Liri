@@ -124,6 +124,38 @@ describe("DocxRenderer 纸张化预览", () => {
     expect(useOfficeStore.getState().previewError).toBe("下载失败 x");
   });
 
+  it("文档内搜索：高亮命中计数、上下切换与关闭清理", async () => {
+    convertToHtmlMock.mockResolvedValue({
+      value: "<p>苹果 香蕉 苹果派</p>",
+    });
+    const { container } = render(<DocxRenderer file={file} />);
+    expect(await screen.findByText("苹果 香蕉 苹果派")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("docx-search-toggle"));
+    const input = screen.getByTestId("docx-search-input");
+    fireEvent.change(input, { target: { value: "苹果" } });
+
+    expect(screen.getByTestId("docx-search-count")).toHaveTextContent("1 / 2");
+    let marks = container.querySelectorAll("mark.pdf-search-mark");
+    expect(marks).toHaveLength(2);
+    expect(marks[0]!.className).toContain("pdf-search-mark-active");
+    expect(marks[1]!.className).not.toContain("pdf-search-mark-active");
+
+    fireEvent.click(screen.getByRole("button", { name: "下一个匹配" }));
+    marks = container.querySelectorAll("mark.pdf-search-mark");
+    expect(screen.getByTestId("docx-search-count")).toHaveTextContent("2 / 2");
+    expect(marks[1]!.className).toContain("pdf-search-mark-active");
+    expect(marks[0]!.className).not.toContain("pdf-search-mark-active");
+
+    fireEvent.change(input, { target: { value: "不存在" } });
+    expect(screen.getByTestId("docx-search-count")).toHaveTextContent("无结果");
+    expect(container.querySelectorAll("mark.pdf-search-mark")).toHaveLength(0);
+
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(screen.queryByTestId("docx-search-input")).toBeNull();
+    expect(container.querySelectorAll("mark.pdf-search-mark")).toHaveLength(0);
+  });
+
   it("标题达到两个及以上时展示文档大纲，点击跳转到对应标题锚点", async () => {
     convertToHtmlMock.mockResolvedValue({
       value: "<h1>第一章</h1><p>正文</p><h2>小节 A</h2>",

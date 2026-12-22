@@ -387,6 +387,8 @@ export const zhWorkspaceOffice = {
   pdfSearchPrev: "上一个匹配",
   pdfSearchNext: "下一个匹配",
   docxOutline: "文档大纲",
+  pptxNotes: "演讲者备注",
+  pptxNoNotes: "本页无备注",
   pptxPageCount: "共 {{count}} 页",
   pptxPageIndex: "第 {{index}} 页",
   mailProviderCustom: "SMTP/IMAP 自定义",

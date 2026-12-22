@@ -308,6 +308,8 @@ export const enWorkspaceOffice = {
   pdfSearchPrev: "Previous match",
   pdfSearchNext: "Next match",
   docxOutline: "Document outline",
+  pptxNotes: "Speaker notes",
+  pptxNoNotes: "No notes for this slide",
   pptxPageCount: "{{count}} slides",
   pptxPageIndex: "Slide {{index}}",
   mailProviderCustom: "SMTP/IMAP Custom",

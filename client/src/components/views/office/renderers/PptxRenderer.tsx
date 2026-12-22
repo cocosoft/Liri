@@ -15,6 +15,7 @@ import {
 import { sanitizePptxSvg } from "./purifyConfig";
 import { resolveDocBlob } from "./officeBlob";
 import { handleClientError } from "../../../../utils/handleError";
+import { extractPptxNotes } from "../../../../utils/pptxNotes";
 
 const SLIDE_SEPARATOR = "|||PPTX_SLIDE|||";
 
@@ -27,6 +28,8 @@ export function PptxRenderer({ file }: PptxRendererProps) {
   const { previewCache, addToCache, setPreviewState } = useOfficeStore();
   const [thumbnails, setThumbnails] = useState<string[] | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [notes, setNotes] = useState<string[]>([]);
+  const [notesOpen, setNotesOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -40,6 +43,8 @@ export function PptxRenderer({ file }: PptxRendererProps) {
 
     setThumbnails(null);
     setActiveIndex(0);
+    setNotes([]);
+    setNotesOpen(false);
     setError(null);
     setLoading(true);
     setPreviewState("loading");
@@ -50,6 +55,19 @@ export function PptxRenderer({ file }: PptxRendererProps) {
         const cached = previewCache[file.id];
         if (cached && cached.mtime === file.mtime) {
           if (cancelled) return;
+          if (cached.data) {
+            try {
+              const parsed: unknown = JSON.parse(cached.data);
+              if (
+                Array.isArray(parsed) &&
+                parsed.every((item) => typeof item === "string")
+              ) {
+                setNotes(parsed);
+              }
+            } catch {
+              // @ignore-catch — 缓存中的备注数据非合法 JSON 时视为无备注
+            }
+          }
           setThumbnails(cached.html.split(SLIDE_SEPARATOR));
           setLoading(false);
           setPreviewState("success");
@@ -66,6 +84,8 @@ export function PptxRenderer({ file }: PptxRendererProps) {
 
         const arrayBuffer = await blob.arrayBuffer();
         if (cancelled) return;
+
+        const slideNotes = extractPptxNotes(arrayBuffer);
 
         const doneParse = markStart("doc-purify");
         const pptxViewer = await import("pptx-viewer");
@@ -91,11 +111,17 @@ export function PptxRenderer({ file }: PptxRendererProps) {
           }),
         );
 
-        // 用分隔符合并存入缓存
-        addToCache(file.id, svgStrings.join(SLIDE_SEPARATOR), file.mtime);
+        // 用分隔符合并存入缓存（备注 JSON 放 data，缓存命中时仍可展示）
+        addToCache(
+          file.id,
+          svgStrings.join(SLIDE_SEPARATOR),
+          file.mtime,
+          JSON.stringify(slideNotes),
+        );
 
         if (cancelled) return;
         setThumbnails(svgStrings);
+        setNotes(slideNotes);
         setPreviewState("success");
       } catch (err) {
         if (cancelled) return;
@@ -202,6 +228,8 @@ export function PptxRenderer({ file }: PptxRendererProps) {
   }
 
   const currentSlide = thumbnails[activeIndex] ?? thumbnails[0]!;
+  const currentNote = notes[activeIndex] ?? "";
+  const hasNotes = notes.some((note) => note.trim().length > 0);
 
   return (
     <div
@@ -211,11 +239,28 @@ export function PptxRenderer({ file }: PptxRendererProps) {
       {/* 顶部信息栏 */}
       <div className="flex shrink-0 items-center justify-between border-b border-gray-200 bg-white px-3 py-1.5 text-xs text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-400">
         <span>{t("office.pptxPageCount", "共 {{count}} 页", { count: slideCount })}</span>
-        <span data-testid="pptx-page-indicator">
-          {t("office.pptxPageIndex", "第 {{index}} 页", {
-            index: activeIndex + 1,
-          })}
-        </span>
+        <div className="flex items-center gap-2">
+          {hasNotes && (
+            <button
+              type="button"
+              data-testid="pptx-notes-toggle"
+              aria-pressed={notesOpen}
+              onClick={() => setNotesOpen((value) => !value)}
+              className={`rounded border px-1.5 py-0.5 transition-colors ${
+                notesOpen
+                  ? "border-blue-500 bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-300"
+                  : "border-gray-200 hover:bg-gray-100 dark:border-gray-700 dark:hover:bg-gray-800"
+              }`}
+            >
+              {t("office.pptxNotes", "演讲者备注")}
+            </button>
+          )}
+          <span data-testid="pptx-page-indicator">
+            {t("office.pptxPageIndex", "第 {{index}} 页", {
+              index: activeIndex + 1,
+            })}
+          </span>
+        </div>
       </div>
 
       <div className="flex flex-1 min-h-0">
@@ -267,6 +312,25 @@ export function PptxRenderer({ file }: PptxRendererProps) {
               dangerouslySetInnerHTML={{ __html: currentSlide }}
             />
           </div>
+
+          {/* 演讲者备注（当前页有备注或打开面板后展示） */}
+          {notesOpen && (
+            <aside
+              data-testid="pptx-notes"
+              aria-label={t("office.pptxNotes", "演讲者备注")}
+              className="office-preview-scroll max-h-40 shrink-0 overflow-auto border-t border-gray-200 bg-amber-50/60 px-4 py-2 dark:border-gray-700 dark:bg-neutral-950"
+            >
+              <p
+                className={`whitespace-pre-wrap text-xs leading-relaxed ${
+                  currentNote
+                    ? "text-gray-700 dark:text-gray-300"
+                    : "text-gray-400 dark:text-gray-500"
+                }`}
+              >
+                {currentNote || t("office.pptxNoNotes", "本页无备注")}
+              </p>
+            </aside>
+          )}
 
           {/* 底部翻页控制 */}
           <div className="flex shrink-0 items-center justify-center gap-3 border-t border-gray-200 bg-white py-2 text-xs text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-400">

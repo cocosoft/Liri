@@ -101,6 +101,10 @@ export interface FilePreview {
   staticUrl?: string;
   /** 来源标记（缺省按 generated 处理）：用于文件面板区分产物与 AI 读取过的文件 */
   origin?: FileOrigin;
+  /** 文本内容是否被分页截断（大文件可继续加载后续分块） */
+  truncated?: boolean;
+  /** 下一块的字节偏移（truncated 为 true 时提供） */
+  nextOffset?: number;
 }
 
 export interface FileRegistryRecord {

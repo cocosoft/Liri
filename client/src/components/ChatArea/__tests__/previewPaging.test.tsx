@@ -1,0 +1,88 @@
+/**
+ * 大文本预览分页加载：点击「加载更多」按 nextOffset 请求后续分块并追加，
+ * 加载失败保留按钮提示重试，未截断文件不显示加载条。
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import type { FilePreview } from "../../../types";
+
+const getMock = vi.fn();
+
+vi.mock("@/services/httpClient", () => ({
+  httpLegacy: { get: (...args: unknown[]) => getMock(...args) },
+  http: { get: (...args: unknown[]) => getMock(...args) },
+  unwrapOrThrow: (res: unknown) => res,
+}));
+
+import FilePreviewContent from "../FilePreviewContent";
+
+function makeFile(overrides: Partial<FilePreview> = {}): FilePreview {
+  return {
+    path: "E:\\output\\big.txt",
+    name: "big.txt",
+    content: "第一段",
+    type: "text",
+    size: 10,
+    truncated: true,
+    nextOffset: 9,
+    ...overrides,
+  };
+}
+
+describe("FilePreviewContent — 大文本分页加载", () => {
+  beforeEach(() => getMock.mockReset());
+  afterEach(() => cleanup());
+
+  it("点击加载更多后追加下一分块，全部加载后隐藏按钮", async () => {
+    getMock.mockResolvedValueOnce({
+      content: "第二段",
+      truncated: false,
+      nextOffset: null,
+    });
+    const { container } = render(
+      <FilePreviewContent file={makeFile()} onClose={() => {}} />,
+    );
+
+    const button = screen.getByTestId("preview-load-more");
+    expect(button).toHaveTextContent("加载更多");
+    fireEvent.click(button);
+
+    await waitFor(() =>
+      expect(screen.queryByTestId("preview-load-more")).toBeNull(),
+    );
+    expect(getMock).toHaveBeenCalledWith("/api/file/read", {
+      params: { path: "E:\\output\\big.txt", offset: 9 },
+    });
+    expect(container.textContent).toContain("第一段第二段");
+  });
+
+  it("加载失败时保留按钮并提示重试", async () => {
+    getMock.mockRejectedValueOnce(new Error("network down"));
+    render(<FilePreviewContent file={makeFile()} onClose={() => {}} />);
+
+    fireEvent.click(screen.getByTestId("preview-load-more"));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("preview-load-more-hint")).toHaveTextContent(
+        "加载更多失败，请重试",
+      ),
+    );
+    expect(screen.getByTestId("preview-load-more")).not.toBeDisabled();
+  });
+
+  it("未截断文件不显示加载更多", () => {
+    render(
+      <FilePreviewContent
+        file={makeFile({ truncated: false, nextOffset: undefined })}
+        onClose={() => {}}
+      />,
+    );
+    expect(screen.queryByTestId("preview-load-more")).toBeNull();
+  });
+});

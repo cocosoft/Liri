@@ -1170,6 +1170,9 @@ const enBase = {
       "Legacy Office formats ({{ext}}) cannot be previewed inline. Save as .docx/.pptx and try again.",
     previewRenderFailed: "Preview rendering failed",
     previewRowsLimited: "Showing first {{count}} rows",
+    previewLoadMore: "Load more",
+    previewLoadMoreHint: "Showing partial content",
+    previewLoadMoreFailed: "Failed to load more. Please retry.",
     // DocWorkflowProgress
     docAwaitingConfirm: "Awaiting confirmation",
     // ---- P2-1 i18n migration batch 5 (2026-09-27) ----

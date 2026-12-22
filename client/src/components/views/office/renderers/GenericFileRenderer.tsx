@@ -21,6 +21,8 @@ import {
   pickActiveMarkdownHeading,
 } from "../markdownOutline";
 import { usePreviewFindShortcut } from "../../../../hooks/usePreviewFindShortcut";
+import { usePreviewPaging } from "../../../../hooks/usePreviewPaging";
+import PreviewLoadMoreBar from "../../../ChatArea/PreviewLoadMoreBar";
 import {
   applySearchHighlights,
   findMatchOffsets,
@@ -78,9 +80,15 @@ export function GenericFileRenderer({
   const [mdStatus, setMdStatus] = useState<MarkdownViewStatus>("loading");
   const [reloadTick, setReloadTick] = useState(0);
   const isMarkdown = inferFileType(file.name) === "markdown";
+  const paging = usePreviewPaging({
+    path: preview?.path ?? file.path ?? "",
+    content: preview?.content ?? "",
+    truncated: preview?.truncated,
+    nextOffset: preview?.nextOffset,
+  });
   const parsedMarkdown = useMemo(
-    () => parseMarkdownFrontmatter(preview?.content ?? ""),
-    [preview?.content],
+    () => parseMarkdownFrontmatter(paging.content),
+    [paging.content],
   );
   const markdownHeadings = useMemo(
     () =>
@@ -470,6 +478,13 @@ export function GenericFileRenderer({
             )}
           </div>
         </div>
+        {paging.nextOffset !== null && (
+          <PreviewLoadMoreBar
+            loading={paging.loadingMore}
+            failed={paging.failed}
+            onLoadMore={() => void paging.loadMore()}
+          />
+        )}
       </div>
     );
   }

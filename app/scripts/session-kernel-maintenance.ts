@@ -1,0 +1,100 @@
+/**
+ * 会话内核维护 CLI（阶段 P3，2026-12-22）。
+ *
+ * 用法（在 app/ 下运行）：
+ *   bun run scripts/session-kernel-maintenance.ts <command> \
+ *     --legacy-dir=<旧会话目录> --kernel-dir=<内核会话目录> \
+ *     [--policy=<canary 策略文件>] [--session-id=<会话ID>] [--execute]
+ *
+ * 命令：
+ *   preflight  只读预检（inventory + 影子 + canary 门禁）
+ *   migrate    批量迁移（默认 dry-run；--execute 才写入）
+ *   shadow     目录级只读影子扫描
+ *   rollback   单会话回退（反向导出旧投影 + 写 disableList；需 --session-id 与 --policy）
+ *
+ * 输出：结构化 JSON 到 stdout；失败信息到 stderr 并置退出码 1。
+ */
+import {
+  SESSION_KERNEL_COMMAND,
+  runSessionKernelMaintenance,
+  type SessionKernelCommand,
+  type SessionKernelMaintenanceOptions,
+} from '@modules/session/kernel/SessionKernelMaintenance';
+
+const HELP = `用法:
+  bun run scripts/session-kernel-maintenance.ts <preflight|migrate|shadow|rollback> \\
+    --legacy-dir=<旧会话目录> --kernel-dir=<内核会话目录> \\
+    [--policy=<策略文件>] [--session-id=<会话ID>] [--execute]
+`;
+
+function parseArgs(argv: string[]): SessionKernelMaintenanceOptions {
+  const values: Record<string, string> = {};
+  let command = '';
+  let execute = false;
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--help' || arg === '-h') {
+      process.stdout.write(HELP);
+      process.exit(0);
+    }
+    if (arg === '--execute') {
+      execute = true;
+      continue;
+    }
+    if (arg.startsWith('--')) {
+      const eq = arg.indexOf('=');
+      if (eq > 0) {
+        values[arg.slice(2, eq)] = arg.slice(eq + 1);
+      } else {
+        const key = arg.slice(2);
+        const value = argv[i + 1];
+        if (!value || value.startsWith('--')) {
+          throw new Error(`缺少参数值: ${arg}`);
+        }
+        values[key] = value;
+        i += 1;
+      }
+      continue;
+    }
+    if (!command) {
+      command = arg;
+      continue;
+    }
+    throw new Error(`无法识别的参数: ${arg}`);
+  }
+  if (
+    command !== SESSION_KERNEL_COMMAND.preflight &&
+    command !== SESSION_KERNEL_COMMAND.migrate &&
+    command !== SESSION_KERNEL_COMMAND.shadow &&
+    command !== SESSION_KERNEL_COMMAND.rollback
+  ) {
+    throw new Error(
+      `未知命令: ${command || '(空)'}，可选: preflight|migrate|shadow|rollback`
+    );
+  }
+  const legacyDir = values['legacy-dir'];
+  const kernelDir = values['kernel-dir'];
+  if (!legacyDir) throw new Error('缺少必填参数 --legacy-dir');
+  if (!kernelDir) throw new Error('缺少必填参数 --kernel-dir');
+  return {
+    command: command as SessionKernelCommand,
+    legacySessionsDir: legacyDir,
+    kernelSessionsDir: kernelDir,
+    ...(values['policy'] ? { policyFilePath: values['policy'] } : {}),
+    ...(values['session-id'] ? { sessionId: values['session-id'] } : {}),
+    execute,
+  };
+}
+
+async function main(): Promise<void> {
+  const options = parseArgs(process.argv.slice(2));
+  const result = await runSessionKernelMaintenance(options);
+  process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+}
+
+main().catch((err: unknown) => {
+  process.stderr.write(
+    `${err instanceof Error ? err.message : String(err)}\n${HELP}`
+  );
+  process.exitCode = 1;
+});

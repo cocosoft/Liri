@@ -35,6 +35,12 @@ import { sendApiError } from './handler-utils';
 import { handleError } from '@openliri/infra/error';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import { LOCAL_SERVICE_HOST } from '@openliri/kernel';
+import { readUtf8Chunk } from './file-read-chunk';
+
+/** 文本预览单次返回的最大字节数（大文件通过 offset 分页继续读取） */
+const DEFAULT_TEXT_CHUNK_BYTES = 1024 * 1024;
+/** 单次分页读取允许的最大字节数（防止 offset/limit 被放大成整文件读取） */
+const MAX_TEXT_CHUNK_BYTES = 4 * 1024 * 1024;
 
 /**
  * 文件访问统一白名单（Access denied 根治，2026-08-12）：
@@ -268,19 +274,24 @@ export async function handleFileRead(
       return;
     }
 
-    // 文本文件：读取内容
-    const maxPreviewSize = 1 * 1024 * 1024; // 1MB
-    let content: string;
-    if (size > maxPreviewSize) {
-      const fd = fs.openSync(filePath, 'r');
-      const buffer = Buffer.alloc(maxPreviewSize);
-      fs.readSync(fd, buffer, 0, maxPreviewSize, 0);
-      fs.closeSync(fd);
-      content =
-        buffer.toString('utf-8') + '\n\n... 文件过大，仅显示前 1MB 内容';
-    } else {
-      content = fs.readFileSync(filePath, 'utf-8');
+    // 文本文件：按块读取（默认 1MB），返回 truncated / nextOffset 供前端「加载更多」
+    const offsetParam = parsedUrl.searchParams.get('offset');
+    const offset = offsetParam === null ? 0 : Number(offsetParam);
+    if (!Number.isInteger(offset) || offset < 0) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({ error: { message: 'Invalid offset parameter' } })
+      );
+      return;
     }
+    const limitParam = parsedUrl.searchParams.get('limit');
+    const rawLimit =
+      limitParam === null ? DEFAULT_TEXT_CHUNK_BYTES : Number(limitParam);
+    const limit =
+      Number.isFinite(rawLimit) && rawLimit > 0
+        ? Math.min(Math.floor(rawLimit), MAX_TEXT_CHUNK_BYTES)
+        : DEFAULT_TEXT_CHUNK_BYTES;
+    const chunk = readUtf8Chunk(filePath, offset, limit, size);
 
     // 根据扩展名判断类型和语言
     const typeMap: Record<string, { type: string; language?: string }> = {
@@ -390,10 +401,12 @@ export async function handleFileRead(
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
       JSON.stringify({
-        content,
+        content: chunk.content,
         type: fileInfo.type,
         size,
         language: fileInfo.language,
+        truncated: chunk.truncated,
+        nextOffset: chunk.truncated ? chunk.nextOffset : null,
       })
     );
   } catch (err) {

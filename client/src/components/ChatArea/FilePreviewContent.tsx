@@ -12,6 +12,8 @@ import { handleClientError } from "../../utils/handleError";
 import HtmlPreview from "./HtmlPreview";
 import { detectDelimitedDelimiter } from "../../utils/csvPreview";
 import DelimitedTable from "./DelimitedTable";
+import PreviewLoadMoreBar from "./PreviewLoadMoreBar";
+import { usePreviewPaging } from "../../hooks/usePreviewPaging";
 
 /** 转义闭合标签，防止注入内容提前终止 srcdoc 中的 script/style */
 function escapeClosingTag(content: string, tag: "script" | "style"): string {
@@ -47,6 +49,16 @@ function FilePreviewContent({
   onContentZoomChange,
 }: FilePreviewContentProps) {
   const { t } = useTranslation();
+  const paging = usePreviewPaging(file);
+  const content = paging.content;
+  const loadMoreBar =
+    paging.nextOffset !== null ? (
+      <PreviewLoadMoreBar
+        loading={paging.loadingMore}
+        failed={paging.failed}
+        onLoadMore={() => void paging.loadMore()}
+      />
+    ) : null;
 
   const handleClose = useCallback(() => {
     onClose();
@@ -133,13 +145,14 @@ function FilePreviewContent({
         <div className="flex-1 overflow-auto p-4">
           <CodeBlock
             language="json"
-            code={formatJsonContent(file.content)}
+            code={formatJsonContent(content)}
             showLineNumbers
             wrapToggle
             alwaysShowActions
             searchable
           />
         </div>
+        {loadMoreBar}
       </div>
     );
   }
@@ -163,11 +176,9 @@ function FilePreviewContent({
         <FileHeader file={file} onClose={handleClose} hidden={hideHeader} />
         {/* P1-9：`prose dark:prose-invert` 为失效类（未装 typography 插件）⇒ 清理 */}
         <div className="flex-1 overflow-auto p-4 max-w-none">
-          <MarkdownRenderer
-            content={file.content}
-            baseFilePath={file.path}
-          />
+          <MarkdownRenderer content={content} baseFilePath={file.path} />
         </div>
+        {loadMoreBar}
       </div>
     );
   }
@@ -179,13 +190,14 @@ function FilePreviewContent({
         <div className="flex-1 overflow-auto p-4">
           <CodeBlock
             language={file.language || "yaml"}
-            code={file.content}
+            code={content}
             showLineNumbers
             wrapToggle
             alwaysShowActions
             searchable
           />
         </div>
+        {loadMoreBar}
       </div>
     );
   }
@@ -341,13 +353,14 @@ function FilePreviewContent({
       <div className="flex-1 overflow-auto">
         <CodeBlock
           language={file.language || "text"}
-          code={file.content}
+          code={content}
           showLineNumbers
           wrapToggle
           alwaysShowActions
           searchable
         />
       </div>
+      {loadMoreBar}
     </div>
   );
 }

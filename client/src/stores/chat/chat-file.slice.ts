@@ -309,6 +309,8 @@ export async function buildFilePreview(
       type: string;
       language?: string;
       size?: number;
+      truncated?: boolean;
+      nextOffset?: number | null;
     }>("/api/file/read", { params: { path: resolvedPath } });
 
     if (
@@ -331,6 +333,9 @@ export async function buildFilePreview(
       type: type as FilePreview["type"],
       language: data.language,
       size: data.size,
+      ...(data.truncated && typeof data.nextOffset === "number"
+        ? { truncated: true, nextOffset: data.nextOffset }
+        : {}),
     };
   } catch (err) {
     if (inferredType === "unsupported") {

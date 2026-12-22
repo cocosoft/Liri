@@ -4,6 +4,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   flattenPdfOutline,
+  pickActivePdfOutlineId,
   resolvePdfOutlineDestPage,
   type PdfDestResolver,
   type PdfOutlineNode,
@@ -62,5 +63,31 @@ describe("resolvePdfOutlineDestPage（书签目标 → 页码）", () => {
     expect(await resolvePdfOutlineDestPage(doc, "missing")).toBeNull();
     expect(await resolvePdfOutlineDestPage(doc, [Number.NaN])).toBeNull();
     expect(await resolvePdfOutlineDestPage(doc, [])).toBeNull();
+  });
+});
+
+describe("pickActivePdfOutlineId（当前页 → 激活大纲项）", () => {
+  const items = [
+    { id: "pdf-outline-1" },
+    { id: "pdf-outline-2" },
+    { id: "pdf-outline-3" },
+  ];
+  const pages = {
+    "pdf-outline-1": 1,
+    "pdf-outline-2": 3,
+    "pdf-outline-3": 5,
+  };
+
+  it("取 page <= currentPage 的最大页码项", () => {
+    expect(pickActivePdfOutlineId(items, pages, 1)).toBe("pdf-outline-1");
+    expect(pickActivePdfOutlineId(items, pages, 2)).toBe("pdf-outline-1");
+    expect(pickActivePdfOutlineId(items, pages, 4)).toBe("pdf-outline-2");
+    expect(pickActivePdfOutlineId(items, pages, 5)).toBe("pdf-outline-3");
+    expect(pickActivePdfOutlineId(items, pages, 99)).toBe("pdf-outline-3");
+  });
+
+  it("当前页早于所有书签或无匹配时返回 null", () => {
+    expect(pickActivePdfOutlineId(items, pages, 0)).toBeNull();
+    expect(pickActivePdfOutlineId(items, {}, 2)).toBeNull();
   });
 });

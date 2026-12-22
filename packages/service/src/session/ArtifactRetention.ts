@@ -494,6 +494,8 @@ export async function runArtifactRetention(
  */
 const DEFAULT_RETENTION_INTERVAL_MS = MS_PER_MINUTE * 5;
 let retentionTimer: ReturnType<typeof setInterval> | null = null;
+/** P2：调度器单飞（上一轮清理未结束时跳过本轮，避免重叠删除/统计互相干扰） */
+let retentionRun: Promise<void> | null = null;
 
 /** A3：生产路径 —— 交给 `runtime` 的 InboxManager（动态导入，避免静态耦合与启动图膨胀） */
 async function purgeInboxRows(cutoffMs: number): Promise<number> {
@@ -521,11 +523,18 @@ export function ensureArtifactRetentionScheduler(
 ): void {
   if (retentionTimer) return;
   const runOnce = (): void => {
-    void runArtifactRetention({ purgeInbox: purgeInboxRows }).catch(
-      (err: unknown) => {
+    if (retentionRun) {
+      logger.info('制品保留上一轮仍在执行，跳过本轮');
+      return;
+    }
+    retentionRun = runArtifactRetention({ purgeInbox: purgeInboxRows })
+      .then(() => undefined)
+      .catch((err: unknown) => {
         logger.warn('制品保留执行失败（下一轮重试）', { error: String(err) });
-      }
-    );
+      })
+      .finally(() => {
+        retentionRun = null;
+      });
   };
   runOnce();
   retentionTimer = setInterval(runOnce, intervalMs);

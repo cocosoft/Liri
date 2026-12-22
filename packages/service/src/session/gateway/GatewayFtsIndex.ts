@@ -183,6 +183,18 @@ export class SessionGatewayFtsIndex {
    * ③ 落盘本次重建的片。清单齐备时零重建（对比整索引时代：每次启动读 403MB + `JSON.parse`）。
    */
   async rebuildIndex(): Promise<number> {
+    // P2：并发 rebuildIndex 单飞（否则两个重建循环同时写新片互相替换丢文档）
+    if (this.rebuildInFlight) return this.rebuildInFlight;
+    const promise = this.rebuildIndexInternal().finally(() => {
+      if (this.rebuildInFlight === promise) this.rebuildInFlight = null;
+    });
+    this.rebuildInFlight = promise;
+    return promise;
+  }
+
+  private rebuildInFlight: Promise<number> | null = null;
+
+  private async rebuildIndexInternal(): Promise<number> {
     const store = this.getStore();
     const engine = this.engine();
 

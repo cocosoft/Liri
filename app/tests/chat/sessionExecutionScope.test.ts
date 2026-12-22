@@ -135,6 +135,19 @@ describe('sessionExecutionScope', () => {
     expect(isScopeCurrent(fresh)).toBe(true);
   });
 
+  test('活跃执行作用域的会话不被 epoch LRU 淘汰（P2）', () => {
+    const sessionId = nextSessionId();
+    const activeScope = createExecutionScope(sessionId, 1);
+    activateExecutionScope(activeScope);
+    for (let i = 0; i < 1100; i++) {
+      advanceSessionEpoch(`evict_with_active_${i}`);
+    }
+    expect(isScopeCurrent(activeScope)).toBe(true);
+    expect(getActiveExecutionScope(sessionId)).toBe(activeScope);
+    deactivateExecutionScope(activeScope);
+    expect(getActiveExecutionScope(sessionId)).toBeUndefined();
+  });
+
   test('事件追加携带旧 executionScope 被拒绝且不落盘', async () => {
     const sessionId = nextSessionId();
     mkdirSync(

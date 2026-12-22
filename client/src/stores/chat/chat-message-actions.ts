@@ -450,9 +450,14 @@ export function stopMessageImpl(set: MessageSet, get: MessageGet): void {
     // 消息排队：停止后也消费队列
     const messageQueueEnabled =
       useFeatureFlagStore.getState().flags.message_queue;
-    if (messageQueueEnabled && get().messageQueue.length > 0) {
+    if (
+      messageQueueEnabled &&
+      get().messageQueue.some(
+        (q) => !q.sessionId || q.sessionId === sessionId,
+      )
+    ) {
       get()
-        .dequeueAndSend()
+        .dequeueAndSend(sessionId)
         .catch((e) =>
           handleClientError(
             e,

@@ -99,17 +99,14 @@ export const APP_SHUTDOWN_HOOKS: readonly ShutdownHook[] = [
   { name: 'mcp', run: gracefulMcpShutdown },
   { name: 'proactive', run: gracefulProactiveShutdown },
   {
-    name: 'flush-event-buffers',
-    run: () =>
-      import('../chat/lifecycle/shutdownHooks.js').then((m) =>
-        m.flushAllEventBuffers()
-      ),
-  },
-  {
-    name: 'mark-clean-shutdown',
-    run: () =>
-      import('../chat/lifecycle/shutdownHooks.js').then((m) =>
-        m.markSessionsCleanShutdown()
-      ),
+    // P2：会话侧三步保持顺序（flush → cleanShutdown 标记 → 关闭网关），
+    // 避免网关提前关闭与另两个钩子并行竞态。
+    name: 'session-shutdown',
+    run: async () => {
+      const m = await import('../chat/lifecycle/shutdownHooks.js');
+      await m.flushAllEventBuffers();
+      await m.markSessionsCleanShutdown();
+      await m.closeSessionGateways();
+    },
   },
 ];

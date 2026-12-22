@@ -751,6 +751,9 @@ async function startDeferredPrefetches(): Promise<void> {
             ) {
               (sup as { dispose: () => void }).dispose();
             }
+            void gateway.close().catch((error: unknown) => {
+              logger.warning('SessionSupervisor 网关关闭失败', { error });
+            });
           });
           logger.info(
             'SessionSupervisor 已启动: 空闲检测 30min, 检查周期 5min'

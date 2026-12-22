@@ -95,9 +95,12 @@ export interface HostWiringPorts {
   flushAllCheckpoints: () => Promise<void>;
   /** 优雅退出：标记"本次为优雅关闭"（崩溃恢复据此跳过） */
   markCleanShutdown: () => Promise<unknown>;
+  /** P2：优雅退出：关闭网关（FTS flush / 存储队列 / 定时器） */
+  closeSessionGateway: () => Promise<void>;
   /** 退出钩子注册表（`ChatManager` 模块级；经参数传入以避免循环 import） */
   registerEventBufferFlusher: (fn: () => Promise<number>) => void;
   registerCleanShutdownHandler: (fn: () => Promise<void>) => void;
+  registerCloseHandler: (fn: () => Promise<void> | void) => void;
 }
 
 /**
@@ -181,6 +184,10 @@ export function installHostWiring(ports: HostWiringPorts): void {
   // M4（2026-09-17）：退出前为可中断会话写 cleanShutdown 标记——下次启动崩溃恢复跳过
   ports.registerCleanShutdownHandler(async () => {
     await ports.markCleanShutdown();
+  });
+  // P2：会话钩子结束后关闭网关（避免 FTS 脏片/存储写队列/定时器随进程硬退出泄漏）
+  ports.registerCloseHandler(async () => {
+    await ports.closeSessionGateway();
   });
   // 内存水位订阅（2026-09-02）：L0+ 触发时先落盘全部会话缓冲（脏页写回，
   // OS kswapd 式"压力前先写回"）；订阅在构造期幂等注册一次

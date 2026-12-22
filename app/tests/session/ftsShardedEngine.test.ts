@@ -75,6 +75,23 @@ describe('§8-5：分片检索', () => {
     expect(global.map((r) => r.document.id).sort()).toEqual(['a1', 'b1']);
   });
 
+  test('P2：并发向新会话写索引不丢文档（按会话串行化）', async () => {
+    const { engine } = makeEngine();
+    await Promise.all([
+      engine.index(doc('s-race', 'r1', 'concurrenttoken alpha')),
+      engine.index(doc('s-race', 'r2', 'concurrenttoken beta')),
+      engine.index(doc('s-race', 'r3', 'concurrenttoken gamma')),
+    ]);
+    const results = await engine.search('concurrenttoken', {
+      sessionIds: ['s-race'],
+    });
+    expect(results.map((r) => r.document.id).sort()).toEqual([
+      'r1',
+      'r2',
+      'r3',
+    ]);
+  });
+
   test('新建片未落盘也可立即检索（M5：发消息后立即搜索须命中）', async () => {
     const { engine, store } = makeEngine();
     await engine.index(doc('s-new', 'n1', 'm5uniquetokenxyz'));

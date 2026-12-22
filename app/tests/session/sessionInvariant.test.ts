@@ -295,6 +295,31 @@ describe('sessionInvariant / replaySessionEvents', () => {
     expect(result.state.toolResults.size).toBe(1);
   });
 
+  test('P2：未挂起孤儿轮次允许 expired/abandoned 收口再 turn/end', () => {
+    for (const phase of ['expired', 'abandoned'] as const) {
+      const events = [
+        ev('turn/start', 1, { turn: 1 }),
+        ev('session/suspension', 2, { phase, turn: 1 }),
+        ev('turn/end', 3, { turn: 1, finishReason: 'canceled' }),
+      ];
+      const result = replaySessionEvents(events);
+      expect(result.violations).toEqual([]);
+      expect(result.state.openTurnId).toBeNull();
+      expect(result.state.sessionStatus).toBe('idle');
+    }
+  });
+
+  test('P2：未挂起轮次仍拒绝 resumed 收口', () => {
+    const events = [
+      ev('turn/start', 1, { turn: 1 }),
+      ev('session/suspension', 2, { phase: 'resumed', turn: 1 }),
+    ];
+    const result = replaySessionEvents(events);
+    expect(result.violations.map((v) => v.code)).toContain(
+      'ILLEGAL_TRANSITION'
+    );
+  });
+
   test('validateSessionEvent 不修改输入状态；reduceSessionReplayState 返回新状态', () => {
     const state = createInitialSessionReplayState('session_invariant');
     const startEvent = ev('turn/start', 1, { turn: 1 });

@@ -180,7 +180,9 @@ export async function streamMessageImpl(
       scheduleFlushWhenIdle({
         sessionId: sid,
         isBusy: isServerStillStreaming,
-        hasQueued: () => get().messageQueue.length > 0,
+        // P2：只关心本会话（或未标会话）的排队项，避免被其他会话队列卡住
+        hasQueued: () =>
+          get().messageQueue.some((q) => !q.sessionId || q.sessionId === sid),
         onIdle: () => get().dequeueAndSend(sid),
       });
       return;
@@ -276,7 +278,12 @@ export async function streamMessageImpl(
 
   // 消息排队：流结束后自动消费队列
   const tryDequeue = () => {
-    if (messageQueueEnabled && get().messageQueue.length > 0) {
+    if (
+      messageQueueEnabled &&
+      get().messageQueue.some(
+        (q) => !q.sessionId || q.sessionId === sessionId,
+      )
+    ) {
       get()
         .dequeueAndSend(sessionId)
         .catch((e) =>
@@ -727,8 +734,9 @@ export async function streamMessageImpl(
 
       // 正常收尾标志（rawChunk 层与子 chunk 层都检查，覆盖 chatService
       // 解析路径与 extractor 拆分路径）
-      if (rawChunk.type === "done") {
-        receivedDone = true;
+      // P2：finishReason 随 usage 帧下发（有 usage 时无独立 done），必须同样采集
+      if (rawChunk.type === "done" || rawChunk.type === "usage") {
+        if (rawChunk.type === "done") receivedDone = true;
         doneFinishReason =
           (rawChunk as { finishReason?: string }).finishReason ??
           doneFinishReason;
@@ -742,8 +750,8 @@ export async function streamMessageImpl(
       for (const chunk of chunks) {
         chunkCount++;
         // 子 chunk 层标志（extractor 可能拆分出 done/error）
-        if (chunk.type === "done") {
-          receivedDone = true;
+        if (chunk.type === "done" || chunk.type === "usage") {
+          if (chunk.type === "done") receivedDone = true;
           doneFinishReason =
             (chunk as { finishReason?: string }).finishReason ??
             doneFinishReason;

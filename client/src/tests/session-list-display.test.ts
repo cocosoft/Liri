@@ -16,9 +16,19 @@ import { describe, expect, it } from "vitest";
 import { sessionMatchesModuleScope } from "../stores/selectors";
 import {
   isEmptySession,
+  isRequiresAction,
   resolveSessionBadge,
   resolveSessionStatusBadge,
 } from "../utils/sessionStatus";
+
+describe("isRequiresAction：后端状态归一化", () => {
+  it("首尾空白不改变 requires_action 判定", () => {
+    expect(isRequiresAction("requires_action")).toBe(true);
+    expect(isRequiresAction("  requires_action  ")).toBe(true);
+    expect(isRequiresAction("running")).toBe(false);
+    expect(isRequiresAction(null)).toBe(false);
+  });
+});
 
 describe("sessionMatchesModuleScope：列表作用域口径", () => {
   it("Hub 记录的 moduleType 优先（与 workspaceId 冲突时以 Hub 为准）", () => {

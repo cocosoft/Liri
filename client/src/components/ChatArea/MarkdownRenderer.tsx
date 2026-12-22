@@ -53,7 +53,13 @@ import ListRenderer from "./ListRenderer";
 import TableBlock from "./TableBlock";
 import { parseMarkdown } from "../../utils/markdownParser";
 import { isLatexFormula } from "../../utils/latexDetector";
-import { resolveMarkdownAssetSrc } from "../../utils/markdownAsset";
+import {
+  resolveMarkdownAssetPath,
+  resolveMarkdownAssetSrc,
+} from "../../utils/markdownAsset";
+import MarkdownLocalImage from "./markdown/MarkdownLocalImage";
+import { openLocalFile } from "../../services/fileOpenService";
+import { handleClientError } from "../../utils/handleError";
 
 export type MarkdownRenderStatus = "rendering" | "rendered" | "degraded";
 
@@ -339,20 +345,20 @@ function MarkdownRenderer({
             imgSrc = stripped[1];
           }
           const imgAlt = match[1] || "";
+          const localImagePath = resolveMarkdownAssetPath(imgSrc, baseFilePath);
           const resolvedImgSrc = resolveMarkdownAssetSrc(imgSrc, baseFilePath);
           if (isSafeUrl(resolvedImgSrc)) {
             parts.push(
-              <img
+              <MarkdownLocalImage
                 key={key++}
-                src={resolvedImgSrc}
+                resolvedSrc={resolvedImgSrc}
+                localPath={localImagePath}
                 alt={imgAlt}
-                className="max-w-full h-auto rounded-lg my-2 cursor-pointer hover:opacity-90 transition-opacity"
-                loading="lazy"
-                onClick={() => onPreviewFile?.(resolvedImgSrc)}
-                onError={(e) => {
-                  // 加载失败时显示为链接文本
-                  (e.target as HTMLImageElement).style.display = "none";
-                }}
+                onClick={
+                  onPreviewFile
+                    ? () => onPreviewFile(localImagePath ?? resolvedImgSrc)
+                    : undefined
+                }
               />,
             );
           } else {
@@ -364,6 +370,7 @@ function MarkdownRenderer({
             );
           }
         } else if (pattern.tag === "link") {
+          const localLinkPath = resolveMarkdownAssetPath(match[2], baseFilePath);
           const linkHref = resolveMarkdownAssetSrc(match[2], baseFilePath);
           if (isSafeUrl(linkHref)) {
             parts.push(
@@ -373,6 +380,19 @@ function MarkdownRenderer({
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-blue-500 hover:underline"
+                onClick={
+                  localLinkPath
+                    ? (event) => {
+                        event.preventDefault();
+                        void openLocalFile(localLinkPath).catch((err) => {
+                          handleClientError(err, {
+                            module: "components:chat:MarkdownRenderer",
+                            action: "openLocalLink",
+                          });
+                        });
+                      }
+                    : undefined
+                }
               >
                 {match[1]}
               </a>,

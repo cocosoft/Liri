@@ -32,6 +32,8 @@ export const zhWorkspaceOffice = {
   backToHome: "返回办公",
   docList: "文档列表",
   download: "下载",
+  refreshPreview: "刷新预览",
+  previewRefreshFailed: "刷新预览失败",
   cancel: "取消",
   backToList: "返回列表",
   mailFrom: "发件人",

@@ -51,6 +51,32 @@ describe("CenterPanel 渲染/缩放/错误处理", () => {
     vi.restoreAllMocks();
   });
 
+  it("刷新预览：清除缓存、刷新文件列表并回到 loading", async () => {
+    const refreshSpy = vi.fn().mockResolvedValue(undefined);
+    const originalRefresh = useOfficeStore.getState().refreshFileList;
+    try {
+      useOfficeStore.setState({
+        selectedFile: file("note.txt"),
+        previewState: "success",
+        previewCache: {
+          "note.txt": { html: "<p>old</p>", timestamp: 1, mtime: 1000 },
+        },
+        refreshFileList: refreshSpy,
+      });
+      render(<CenterPanel />);
+
+      fireEvent.click(screen.getByRole("button", { name: "刷新预览" }));
+      await waitFor(() => expect(refreshSpy).toHaveBeenCalledTimes(1));
+      expect(useOfficeStore.getState().previewCache["note.txt"]).toBeUndefined();
+      expect(useOfficeStore.getState().previewState).toBe("loading");
+    } finally {
+      useOfficeStore.setState({
+        refreshFileList: originalRefresh,
+        previewCache: {},
+      });
+    }
+  });
+
   it("空态：未选中且未生成时显示引导文案", () => {
     render(<CenterPanel />);
     expect(

@@ -113,6 +113,8 @@ export interface OfficeState {
 
   /** 将渲染结果加入预览缓存（含 LRU 淘汰，上限 20 条）；data 为可选结构化载荷 */
   addToCache: (fileId: string, html: string, mtime?: number, data?: string) => void;
+  /** 清除指定文件的预览缓存（手动刷新预览时强制重新解析） */
+  invalidatePreviewCache: (fileId: string) => void;
 
   // --- 聊天操作 ---
   addChatMessage: (msg: ChatMessage) => void;
@@ -303,6 +305,15 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
       ...(data !== undefined ? { data } : {}),
     };
     set({ previewCache: cache });
+  },
+
+  invalidatePreviewCache: (fileId) => {
+    set((state) => {
+      if (!(fileId in state.previewCache)) return {};
+      const previewCache = { ...state.previewCache };
+      delete previewCache[fileId];
+      return { previewCache };
+    });
   },
 
   addChatMessage: (msg) =>

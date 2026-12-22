@@ -143,6 +143,38 @@ describe('新内核会话运行时门面（P2/P3）', () => {
     await runtime.close();
   });
 
+  test('默认启用不变量校验：重复 turn/start 被拒且不落盘', async () => {
+    const root = newRoot();
+    const { runtime, store } = await setup(root);
+    await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
+    const first = await runtime.append(
+      's-new',
+      {
+        type: 'turn/start',
+        time: 1700000000001,
+        data: { turn: 1 },
+        schemaVersion: 1,
+      },
+      { isNewSession: true }
+    );
+    expect(first.ok).toBe(true);
+    const bad = await runtime.append(
+      's-new',
+      {
+        type: 'turn/start',
+        time: 1700000000002,
+        data: { turn: 1 },
+        schemaVersion: 1,
+      },
+      { isNewSession: true }
+    );
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) expect(bad.code).toBe('SESSION_INVARIANT_VIOLATION');
+    const events = await runtime.readAllEvents('s-new');
+    expect(events.map((e) => e.type)).toEqual(['turn/start']);
+    await runtime.close();
+  });
+
   test('recover 修复打开 turn 并刷新投影缓存', async () => {
     const root = newRoot();
     const { port, runtime } = await setup(root);

@@ -4,6 +4,7 @@
  */
 
 import * as XLSX from "xlsx";
+import { strFromU8, unzipSync } from "fflate";
 
 /** 单 sheet 最大渲染行列（超出部分截断并给出提示，避免大表撑爆 DOM） */
 export const XLSX_MAX_ROWS = 300;
@@ -191,6 +192,66 @@ export function buildSheetModel(
     truncatedRows: totalRows > rowCount,
     truncatedCols: totalCols > colCount,
   };
+}
+
+/** 预览不显示的 xlsx 对象（仅用于对用户给出如实提示） */
+export interface XlsxUnsupportedFeatures {
+  charts: boolean;
+  images: boolean;
+  shapes: boolean;
+  conditionalFormatting: boolean;
+}
+
+const XLSX_XML_SHAPE = /<(?:\w+:)?sp[\s/>]/i;
+const XLSX_XML_CONDITIONAL_FORMAT = /<(?:\w+:)?conditionalFormatting[\s/>]/i;
+
+/**
+ * 扫描 xlsx 压缩包，检测预览不渲染的对象：
+ * 图表（xl/charts）、图片（xl/media）、形状（drawing 中的 sp 元素）、条件格式（sheet 中的 conditionalFormatting）。
+ * 非 zip / 损坏文件返回全 false。
+ */
+export function detectXlsxUnsupportedFeatures(
+  data: ArrayBuffer | Uint8Array,
+): XlsxUnsupportedFeatures {
+  const features: XlsxUnsupportedFeatures = {
+    charts: false,
+    images: false,
+    shapes: false,
+    conditionalFormatting: false,
+  };
+  try {
+    const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
+    const extracted = unzipSync(bytes, {
+      filter: (file) => {
+        const name = file.name.toLowerCase();
+        if (/^xl\/charts\/[^/]+\.xml$/.test(name)) {
+          features.charts = true;
+          return false;
+        }
+        if (name.startsWith("xl/media/")) {
+          features.images = true;
+          return false;
+        }
+        return (
+          /^xl\/drawings\/drawing\d+\.xml$/.test(name) ||
+          /^xl\/worksheets\/sheet\d+\.xml$/.test(name)
+        );
+      },
+    });
+    for (const [name, content] of Object.entries(extracted)) {
+      const lower = name.toLowerCase();
+      if (lower.startsWith("xl/drawings/")) {
+        if (XLSX_XML_SHAPE.test(strFromU8(content))) features.shapes = true;
+      } else if (lower.startsWith("xl/worksheets/")) {
+        if (XLSX_XML_CONDITIONAL_FORMAT.test(strFromU8(content))) {
+          features.conditionalFormatting = true;
+        }
+      }
+    }
+  } catch {
+    // @ignore-catch — 损坏/非 zip 文件不产生功能提示
+  }
+  return features;
 }
 
 /** 解析 xlsx 二进制为所有 sheet 的预览模型 */

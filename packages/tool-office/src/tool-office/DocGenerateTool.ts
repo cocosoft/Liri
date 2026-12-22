@@ -5,8 +5,16 @@ import { DEFAULT_LOCALE, TOOL_NAME_CONSTANTS } from '@openliri/infra/constants';
  * 管线：用户数据 → Handlebars 渲染 → officecli 分格式填充 → .docx/.xlsx/.pptx
  */
 
-import { existsSync, mkdirSync, unlinkSync, statSync, writeFileSync } from 'fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  unlinkSync,
+  statSync,
+  writeFileSync,
+} from 'fs';
 import { join, resolve } from 'path';
+import { validateOoxmlBuffer } from '@openliri/infra/media/doc/officeOoxmlValidation';
 
 import { BaseTool } from '@openliri/tool-base';
 import type {
@@ -50,6 +58,35 @@ const logger = getLogger('tools:DocGenerateTool');
 /** 支持的文档类型（html 为原生生成，不依赖 officecli） */
 const VALID_TYPES = ['docx', 'xlsx', 'pptx', 'html'] as const;
 type DocType = (typeof VALID_TYPES)[number];
+
+/** 生成产物的 OOXML 结构校验结果（对齐 dsh 的生成后校验闭环） */
+export interface GeneratedOoxmlCheck {
+  valid: boolean;
+  blocking: string[];
+  advisory: string[];
+}
+
+/**
+ * 校验已生成的 OOXML 文件结构（docx/xlsx/pptx）。
+ * blocking 表示文件结构损坏/无法打开；advisory 仅提示、不影响交付。
+ */
+export function validateGeneratedOoxmlFile(
+  filePath: string,
+  format: 'docx' | 'xlsx' | 'pptx'
+): GeneratedOoxmlCheck {
+  const result = validateOoxmlBuffer(readFileSync(filePath), { format });
+  const formatIssue = (issue: { code: string; message: string; part?: string }) =>
+    `${issue.code}${issue.part ? `@${issue.part}` : ''}：${issue.message}`;
+  return {
+    valid: result.valid,
+    blocking: result.issues
+      .filter((issue) => issue.severity === 'blocking')
+      .map(formatIssue),
+    advisory: result.issues
+      .filter((issue) => issue.severity === 'advisory')
+      .map(formatIssue),
+  };
+}
 
 /** 工具输入参数 */
 interface DocGenerateInput {
@@ -473,6 +510,35 @@ export class DocGenerateTool extends BaseTool {
       // 获取文件大小
       const size = statSync(result.filePath).size;
 
+      // 生成后 OOXML 结构校验（docx/xlsx/pptx）：
+      // blocking ⇒ 阻止交付并清理损坏文件；advisory ⇒ 在结果中如实提示
+      let ooxmlAdvisoryNote = '';
+      if (docType !== 'html') {
+        const check = validateGeneratedOoxmlFile(result.filePath, docType);
+        if (!check.valid) {
+          logger.error('DocGenerateTool: 产物结构校验失败', {
+            filePath: result.filePath,
+            format: docType,
+            blocking: check.blocking,
+          });
+          try {
+            unlinkSync(result.filePath);
+          } catch {
+            // @ignore-catch — 清理失败不掩盖结构校验的主错误
+          }
+          return {
+            success: false,
+            failureKind: 'tool_error',
+            error: `生成的 ${docType} 结构校验失败（${result.fileName}）：${check.blocking.join('; ')}`,
+          };
+        }
+        if (check.advisory.length > 0) {
+          ooxmlAdvisoryNote = `\n\n⚠️ 结构校验提示（不影响打开）：${check.advisory
+            .slice(0, 5)
+            .join('; ')}${check.advisory.length > 5 ? ' …' : ''}`;
+        }
+      }
+
       // 空壳终检（2026-12-08）：无论走哪条路径，pptx 必须真的含幻灯片。
       // 0 张幻灯片 ⇒ 返回失败并清理空壳，禁止「看起来成功」的交付。
       if (docType === 'pptx') {
@@ -523,7 +589,7 @@ export class DocGenerateTool extends BaseTool {
       return {
         success: true,
         data,
-        output: `文档已生成：${result.fileName}（${(size / 1024).toFixed(1)} KB，格式：${docType}）${cliNote}\n\n${GLOBAL_OUTPUT_RECEIPT_NOTE}`,
+        output: `文档已生成：${result.fileName}（${(size / 1024).toFixed(1)} KB，格式：${docType}）${cliNote}${ooxmlAdvisoryNote}\n\n${GLOBAL_OUTPUT_RECEIPT_NOTE}`,
       };
     } catch (error) {
       await handleError(error, {

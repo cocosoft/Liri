@@ -1584,17 +1584,17 @@ export class ChatOrchestrator {
     // 10 分钟静默熔断将永不触发（安全网失效）。真卡死的 turn 仍由看门狗中断。
     const heartbeatMs = resolveStreamHeartbeatMs();
 
+    // BUG-C（2026-10-27）：未显式给 maxTokens ⇒ 用 DB 的该模型 max_output_tokens
+    //（工具轮同用副本里的 model 名解析，保持一致；取不到则原样，保留下游 4096 兜底）
+    const streamOptions = await withTurnBudget(
+      options,
+      this.host.getClientForModel(options?.model)
+    );
     const scopedStreamHost = createScopedStreamHost(
       this.host,
-      options?.sessionId
+      options?.sessionId ?? this.host.currentSessionIdRef.get() ?? undefined
     );
-    const gen = runStreamMessage(
-      scopedStreamHost.host,
-      content,
-      // BUG-C（2026-10-27）：未显式给 maxTokens ⇒ 用 DB 的该模型 max_output_tokens
-      //（工具轮同用副本里的 model 名解析，保持一致；取不到则原样，保留下游 4096 兜底）
-      await withTurnBudget(options, this.host.getClientForModel(options?.model))
-    );
+    const gen = runStreamMessage(scopedStreamHost.host, content, streamOptions);
     let started = false;
     /**
      * 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：sessionId **在 turn 开始即可取得**。

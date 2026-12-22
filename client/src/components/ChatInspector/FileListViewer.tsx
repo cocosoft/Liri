@@ -5,10 +5,11 @@
  * 不包含 FilePreviewPanel 的 Tab 栏、拖拽、收起/展开（由 ChatInspector 主框架接管）。
  */
 
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useChatStore } from "../../stores/chat";
+import { useChatStore, buildFilePreview } from "../../stores/chat";
 import { useShallow } from "zustand/shallow";
+import { handleClientError } from "../../utils/handleError";
 import FilePreviewContent from "../ChatArea/FilePreviewContent";
 import FileTypeBadge from "../ChatArea/FileTypeBadge";
 import { ErrorBoundary } from "../views/office/components/ErrorBoundary";
@@ -133,9 +134,40 @@ export default function FileListViewer() {
     })),
   );
 
+  const [refreshTick, setRefreshTick] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshFailed, setRefreshFailed] = useState(false);
+
   const handleClose = useCallback(() => {
     setPreviewFile(null);
   }, [setPreviewFile]);
+
+  /** 重新读取当前预览文件并重挂渲染器（对齐 dsh 预览头部 reload 动作） */
+  const handleRefresh = useCallback(async () => {
+    if (!previewFile || refreshing) return;
+    setRefreshing(true);
+    setRefreshFailed(false);
+    try {
+      const fresh = await buildFilePreview(previewFile.path);
+      const files = useChatStore.getState().sessionFiles;
+      const idx = files.findIndex((f) => f.path === previewFile.path);
+      if (idx !== -1) {
+        const updated = [...files];
+        updated[idx] = { ...updated[idx], ...fresh, origin: files[idx].origin };
+        useChatStore.setState({ sessionFiles: updated });
+      }
+      setPreviewFile(fresh);
+      setRefreshTick((v) => v + 1);
+    } catch (err) {
+      handleClientError(err, {
+        module: "components:ChatInspector:FileListViewer",
+        action: "refreshPreview",
+      });
+      setRefreshFailed(true);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [previewFile, refreshing, setPreviewFile]);
 
   const handleSelectFile = useCallback(
     (file: FilePreview) => {
@@ -154,6 +186,11 @@ export default function FileListViewer() {
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [previewFile, setPreviewFile]);
+
+  /** 切换文件后清除刷新失败提示 */
+  useEffect(() => {
+    setRefreshFailed(false);
+  }, [previewFile?.path]);
 
   const hasFiles = sessionFiles.length > 0;
 
@@ -188,11 +225,33 @@ export default function FileListViewer() {
               {previewFile.name}
             </span>
           </div>
+          <div className="flex items-center gap-1 shrink-0">
+            {refreshFailed && (
+              <span
+                role="alert"
+                data-testid="file-preview-refresh-failed"
+                className="text-[11px] text-red-500 dark:text-red-400"
+              >
+                {t("office.previewRefreshFailed", "刷新预览失败")}
+              </span>
+            )}
+            <button
+              type="button"
+              data-testid="file-preview-refresh"
+              onClick={() => void handleRefresh()}
+              disabled={refreshing}
+              title={t("office.refreshPreview", "刷新预览")}
+              aria-label={t("office.refreshPreview", "刷新预览")}
+              className="p-1 text-gray-400 hover:text-blue-500 hover:bg-gray-200 dark:hover:bg-gray-600 rounded transition-colors disabled:opacity-40"
+            >
+              ↻
+            </button>
+          </div>
         </div>
         {/* 预览内容：渲染器异常时降级为可重试错误态，避免整块文件面板崩溃 */}
         <div className="flex-1 overflow-hidden">
           <ErrorBoundary
-            key={previewFile.path}
+            key={`${previewFile.path}:${refreshTick}`}
             message={t("chat.previewRenderFailed", "预览渲染失败")}
           >
             <FilePreviewContent file={previewFile} onClose={handleClose} />

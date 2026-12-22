@@ -129,6 +129,7 @@ export function CenterPanel() {
   /** 强制刷新预览：清缓存 + 刷新列表（更新 mtime）+ 重新挂载渲染器 */
   const [previewVersion, setPreviewVersion] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
+  const [zoomMenuOpen, setZoomMenuOpen] = useState(false);
   const handleRefreshPreview = useCallback(async () => {
     if (!selectedFile || refreshing) return;
     setRefreshing(true);
@@ -304,6 +305,46 @@ export function CenterPanel() {
             >
               +
             </button>
+            <div className="relative flex items-center">
+              <button
+                type="button"
+                data-testid="zoom-presets-toggle"
+                aria-label={t("office.zoomPresets", "缩放预设")}
+                aria-expanded={zoomMenuOpen}
+                aria-haspopup="menu"
+                title={t("office.zoomPresets", "缩放预设")}
+                onClick={() => setZoomMenuOpen((open) => !open)}
+                className="px-1 py-0.5 text-xs rounded hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-500 dark:text-gray-400"
+              >
+                ▾
+              </button>
+              {zoomMenuOpen && (
+                <div
+                  role="menu"
+                  aria-label={t("office.zoomPresets", "缩放预设")}
+                  className="absolute right-0 top-full z-50 mt-1 flex flex-col gap-0.5 rounded border border-gray-200 bg-white p-1 shadow-lg dark:border-gray-700 dark:bg-gray-800"
+                >
+                  {[50, 100, 150, 200, 300, 400].map((value) => (
+                    <button
+                      key={value}
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setPreviewZoom(value);
+                        setZoomMenuOpen(false);
+                      }}
+                      className={`rounded px-3 py-1 text-left text-xs hover:bg-gray-100 dark:hover:bg-gray-700 ${
+                        previewZoom === value
+                          ? "text-blue-600 dark:text-blue-300"
+                          : "text-gray-700 dark:text-gray-200"
+                      }`}
+                    >
+                      {value}%
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
             <span className="text-gray-300 dark:text-gray-600 mx-1">|</span>
             <button
               type="button"

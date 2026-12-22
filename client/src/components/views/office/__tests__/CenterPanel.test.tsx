@@ -97,6 +97,20 @@ describe("CenterPanel 渲染/缩放/错误处理", () => {
     expect(screen.getByText("正在生成正文")).toBeInTheDocument();
   });
 
+  it("缩放预设菜单：选择档位更新缩放并关闭菜单", () => {
+    useOfficeStore.setState({
+      selectedFile: file("note.txt"),
+      previewState: "loading",
+    });
+    render(<CenterPanel />);
+    fireEvent.click(screen.getByTestId("zoom-presets-toggle"));
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("menuitem", { name: "150%" }));
+    expect(useOfficeStore.getState().previewZoom).toBe(150);
+    expect(screen.getByText("150%")).toBeInTheDocument();
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
   it("缩放：加减与适应宽度更新 store 并反映在 transform/尺寸", () => {
     useOfficeStore.setState({
       selectedFile: file("note.txt"),

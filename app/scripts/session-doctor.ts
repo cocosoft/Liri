@@ -811,4 +811,5 @@ function runCli(): void {
 
 if (import.meta.main) {
   runCli();
+  process.exit(0);
 }

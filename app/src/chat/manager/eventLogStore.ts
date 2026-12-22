@@ -373,14 +373,18 @@ export class ChatEventLogStore {
     event: LiriEvent,
     scope: SessionExecutionScope | undefined
   ): AppendStreamEventResult | null {
-    if (!scope || isScopeCurrent(scope)) return null;
-    try {
-      assertScopeCurrent(scope);
-    } catch {
-      // @ignore-catch — assertScopeCurrent 已计数并抛出，此处仅转换为结构化拒绝结果（不静默吞错）
+    if (!scope) return null;
+    if (scope.sessionId === sessionId && isScopeCurrent(scope)) return null;
+    if (scope.sessionId === sessionId) {
+      try {
+        assertScopeCurrent(scope);
+      } catch {
+        // @ignore-catch — assertScopeCurrent 已计数并抛出，此处仅转换为结构化拒绝结果（不静默吞错）
+      }
     }
-    logger.warn('chat:manager 事件被过期执行作用域拒绝写入', {
+    logger.warn('chat:manager 事件被过期/跨会话执行作用域拒绝写入', {
       sessionId,
+      scopeSessionId: scope.sessionId,
       eventType: event.type,
       scopeEpoch: scope.epoch,
       scopeTurn: scope.turnId,

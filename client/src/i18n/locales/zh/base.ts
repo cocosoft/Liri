@@ -1390,6 +1390,7 @@ const zhBase = {
     // CodeBlock（复制代码按钮；「复制」复用 common.copy、「已复制」复用上方 toastCopied）
     copyCode: "复制代码",
     copiedCode: "已复制代码",
+    wrapCode: "自动换行",
     // DiffBlock（展开/折叠「收起」复用上方 collapse）
     expand: "展开",
     copying: "复制中...",

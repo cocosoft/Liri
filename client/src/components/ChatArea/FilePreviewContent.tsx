@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import type { FilePreview } from "../../types";
 import MarkdownRenderer from "./MarkdownRenderer";
@@ -6,6 +6,7 @@ import CodeBlock from "./CodeBlock";
 import FileTypeIcon from "./FileTypeIcon";
 import OfficePreview from "./OfficePreview";
 import PdfPreview from "./PdfPreview";
+import ImagePreview from "./ImagePreview";
 import { formatFileSize } from "../../utils/format";
 import { handleClientError } from "../../utils/handleError";
 import { buildBackendFileHtmlUrl } from "../../services/backendUrl";
@@ -46,7 +47,6 @@ function FilePreviewContent({
   contentZoom,
 }: FilePreviewContentProps) {
   const { t } = useTranslation();
-  const [imageError, setImageError] = useState(false);
 
   const handleClose = useCallback(() => {
     onClose();
@@ -109,46 +109,11 @@ function FilePreviewContent({
     );
   }
 
-  if (file.type === "image" && !imageError) {
+  if (file.type === "image") {
     return (
       <div className="flex flex-col h-full">
         <FileHeader file={file} onClose={handleClose} hidden={hideHeader} />
-        <div className="flex-1 overflow-auto p-4 bg-gray-50 dark:bg-gray-900 flex items-center justify-center">
-          <img
-            src={file.content}
-            alt={file.name}
-            className="max-w-full max-h-full object-contain rounded shadow-sm"
-            onError={() => setImageError(true)}
-          />
-        </div>
-      </div>
-    );
-  }
-
-  if (file.type === "image" && imageError) {
-    return (
-      <div className="flex flex-col h-full">
-        <FileHeader file={file} onClose={handleClose} hidden={hideHeader} />
-        <div className="flex-1 flex items-center justify-center p-8 text-gray-400 dark:text-gray-500">
-          <div className="text-center">
-            <svg
-              className="w-12 h-12 mx-auto mb-2"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z"
-              />
-            </svg>
-            <p className="text-sm">
-              {t("chat.imageLoadFailed", "图片加载失败")}
-            </p>
-          </div>
-        </div>
+        <ImagePreview file={file} contentZoom={contentZoom} />
       </div>
     );
   }
@@ -161,6 +126,9 @@ function FilePreviewContent({
           <CodeBlock
             language="json"
             code={formatJsonContent(file.content)}
+            showLineNumbers
+            wrapToggle
+            alwaysShowActions
           />
         </div>
       </div>
@@ -200,7 +168,13 @@ function FilePreviewContent({
       <div className="flex flex-col h-full">
         <FileHeader file={file} onClose={handleClose} hidden={hideHeader} />
         <div className="flex-1 overflow-auto p-4">
-          <CodeBlock language={file.language || "yaml"} code={file.content} />
+          <CodeBlock
+            language={file.language || "yaml"}
+            code={file.content}
+            showLineNumbers
+            wrapToggle
+            alwaysShowActions
+          />
         </div>
       </div>
     );
@@ -360,7 +334,13 @@ function FilePreviewContent({
     <div className="flex flex-col h-full">
       <FileHeader file={file} onClose={handleClose} hidden={hideHeader} />
       <div className="flex-1 overflow-auto">
-        <CodeBlock language={file.language || "text"} code={file.content} />
+        <CodeBlock
+          language={file.language || "text"}
+          code={file.content}
+          showLineNumbers
+          wrapToggle
+          alwaysShowActions
+        />
       </div>
     </div>
   );

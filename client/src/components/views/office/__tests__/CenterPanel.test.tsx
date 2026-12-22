@@ -172,6 +172,19 @@ describe("CenterPanel 渲染/缩放/错误处理", () => {
     expect(useOfficeStore.getState().previewZoom).toBe(110);
   });
 
+  it("图片文件同样由渲染器消费缩放，不套外层 CSS scale", () => {
+    useOfficeStore.setState({
+      selectedFile: file("photo.png"),
+      previewState: "loading",
+    });
+    const { container } = render(<CenterPanel />);
+    expect(container.querySelector(".origin-top-left")).toBeNull();
+    expect(screen.getByTestId("generic-preview")).toHaveAttribute(
+      "data-zoom",
+      "100",
+    );
+  });
+
   it("拖放文件列表项到中栏：选中该文件并进入 loading 预览态", () => {
     render(<CenterPanel />);
     const region = screen.getByRole("region", { name: "文档预览" });

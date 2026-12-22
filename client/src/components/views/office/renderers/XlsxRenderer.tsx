@@ -24,6 +24,7 @@ import {
   type XlsxUnsupportedFeatures,
 } from "./xlsxWorkbook";
 import { resolveDocBlob } from "./officeBlob";
+import { usePreviewFindShortcut } from "../usePreviewFindShortcut";
 
 interface XlsxRendererProps {
   file: FileInfo;
@@ -72,6 +73,9 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const draggingRef = useRef(false);
   const dragMovedRef = useRef(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const openSearch = useCallback(() => setSearchOpen(true), []);
+  usePreviewFindShortcut(true, searchInputRef, openSearch);
 
   useEffect(() => {
     const stopDrag = () => {
@@ -574,6 +578,7 @@ export function XlsxRenderer({ file }: XlsxRendererProps) {
         <div className="shrink-0 border-b border-gray-200 bg-white text-xs">
           <div className="flex items-center gap-1 px-2 py-1">
           <input
+            ref={searchInputRef}
             autoFocus
             type="search"
             value={searchQuery}

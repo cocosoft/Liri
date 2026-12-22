@@ -24,6 +24,11 @@ vi.mock("../../../../../utils/pptxPreviewNormalize", () => ({
   inlinePptxBlobImages: async (raw: string) => raw,
 }));
 
+const extractNotesMock = vi.hoisted(() => vi.fn());
+vi.mock("../../../../../utils/pptxNotes", () => ({
+  extractPptxNotes: extractNotesMock,
+}));
+
 import { useOfficeStore, type FileInfo } from "../../../../../stores/officeStore";
 import { PptxRenderer } from "../PptxRenderer";
 
@@ -47,6 +52,8 @@ describe("PptxRenderer 幻灯片播放器", () => {
     downloadMock.mockReset();
     loadPresentationMock.mockReset();
     getThumbnailsMock.mockReset();
+    extractNotesMock.mockReset();
+    extractNotesMock.mockReturnValue(["第一页备注", "", "第三页备注"]);
     downloadMock.mockResolvedValue({
       ok: true,
       data: new Blob(["pptx-bytes"]),
@@ -170,5 +177,51 @@ describe("PptxRenderer 幻灯片播放器", () => {
       expect(useOfficeStore.getState().previewState).toBe("error");
     });
     expect(useOfficeStore.getState().previewError).toBe("ppt 加载失败");
+  });
+
+  it("展示演讲者备注面板，翻页同步当前页备注并提示无备注页", async () => {
+    render(<PptxRenderer file={file} />);
+    await waitFor(() => {
+      expect(screen.getByTestId("pptx-stage")).toHaveTextContent("Slide 1");
+    });
+    const toggle = screen.getByTestId("pptx-notes-toggle");
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByTestId("pptx-notes")).toBeNull();
+
+    fireEvent.click(toggle);
+    expect(screen.getByTestId("pptx-notes")).toHaveTextContent("第一页备注");
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(screen.getByRole("button", { name: "下一页" }));
+    expect(screen.getByTestId("pptx-notes")).toHaveTextContent("本页无备注");
+
+    fireEvent.click(screen.getByRole("button", { name: "下一页" }));
+    expect(screen.getByTestId("pptx-notes")).toHaveTextContent("第三页备注");
+  });
+
+  it("缓存命中时从缓存 data 恢复备注，不重新提取", async () => {
+    const first = render(<PptxRenderer file={file} />);
+    await waitFor(() => {
+      expect(screen.getByTestId("pptx-stage")).toHaveTextContent("Slide 1");
+    });
+    first.unmount();
+
+    extractNotesMock.mockClear();
+    render(<PptxRenderer file={file} />);
+    await waitFor(() => {
+      expect(screen.getByTestId("pptx-stage")).toHaveTextContent("Slide 1");
+    });
+    expect(extractNotesMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("pptx-notes-toggle"));
+    expect(screen.getByTestId("pptx-notes")).toHaveTextContent("第一页备注");
+  });
+
+  it("所有页都无备注时不显示备注按钮", async () => {
+    extractNotesMock.mockReturnValue(["", "", ""]);
+    render(<PptxRenderer file={file} />);
+    await waitFor(() => {
+      expect(screen.getByTestId("pptx-stage")).toHaveTextContent("Slide 1");
+    });
+    expect(screen.queryByTestId("pptx-notes-toggle")).toBeNull();
   });
 });

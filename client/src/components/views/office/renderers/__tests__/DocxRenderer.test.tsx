@@ -5,7 +5,7 @@
  * DocxRenderer 回归：纸张容器排版、清洗、标题/引用样式映射、图片内联、缓存与错误态。
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const downloadMock = vi.hoisted(() => vi.fn());
 vi.mock("../../../../../services/officeApi", () => ({
@@ -122,5 +122,32 @@ describe("DocxRenderer 纸张化预览", () => {
       expect(useOfficeStore.getState().previewState).toBe("error");
     });
     expect(useOfficeStore.getState().previewError).toBe("下载失败 x");
+  });
+
+  it("标题达到两个及以上时展示文档大纲，点击跳转到对应标题锚点", async () => {
+    convertToHtmlMock.mockResolvedValue({
+      value: "<h1>第一章</h1><p>正文</p><h2>小节 A</h2>",
+    });
+    let scrolled: Element | null = null;
+    const originalScroll = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled = this;
+    };
+    try {
+      const { container } = render(<DocxRenderer file={file} />);
+      const outline = await screen.findByTestId("docx-outline");
+      const buttons = Array.from(outline.querySelectorAll("button"));
+      expect(buttons.map((button) => button.textContent)).toEqual([
+        "第一章",
+        "小节 A",
+      ]);
+      const heading = container.querySelector("#docx-heading-2");
+      expect(heading?.tagName).toBe("H2");
+
+      fireEvent.click(buttons[1]!);
+      expect(scrolled).toBe(heading);
+    } finally {
+      Element.prototype.scrollIntoView = originalScroll;
+    }
   });
 });

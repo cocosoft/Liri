@@ -307,6 +307,7 @@ export const enWorkspaceOffice = {
   pdfSearchPosition: "{{current}} / {{total}}",
   pdfSearchPrev: "Previous match",
   pdfSearchNext: "Next match",
+  docxOutline: "Document outline",
   pptxPageCount: "{{count}} slides",
   pptxPageIndex: "Slide {{index}}",
   mailProviderCustom: "SMTP/IMAP Custom",

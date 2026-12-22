@@ -33,6 +33,10 @@ import { downloadCalendarIcs } from "./officeDownload";
 import {
   buildCalendarViewSnapshot,
   parseCalendarViewSnapshot,
+  getCalendarViewRange,
+  localDateOf,
+  localTimeOf,
+  shiftEventRangeToDate,
 } from "./officeCalendarContext";
 
 const logger = createLogger("components:office:CalendarPage");
@@ -56,29 +60,6 @@ const WEEKDAY_FULL_KEYS = [
   "office.calWeekdaySat",
 ];
 type ViewMode = "month" | "week" | "year" | "day";
-
-/**
- * 拖拽改期：把起止时间整体平移到目标日期（保持原时间点）。
- * 以 ISO 字符串的 UTC 日期段为准（与 unifiedEvents 的 date/time 显示口径一致）。
- */
-function shiftEventRangeToDate(
-  start: string,
-  end: string,
-  targetDate: string,
-): { start: string; end: string } | null {
-  const startMs = Date.parse(start);
-  const endMs = Date.parse(end);
-  const oldDay = Date.parse(`${start.slice(0, 10)}T00:00:00Z`);
-  const newDay = Date.parse(`${targetDate}T00:00:00Z`);
-  if (Number.isNaN(startMs) || Number.isNaN(oldDay) || Number.isNaN(newDay)) {
-    return null;
-  }
-  const delta = newDay - oldDay;
-  return {
-    start: new Date(startMs + delta).toISOString(),
-    end: new Date((Number.isNaN(endMs) ? startMs + 3600000 : endMs) + delta).toISOString(),
-  };
-}
 
 /** ISO 时间 → datetime-local 输入值（YYYY-MM-DDTHH:mm，本地时区） */
 function toDateTimeLocalValue(iso: string): string {
@@ -283,31 +264,6 @@ export default function OfficeCalendarPage() {
     }
   }
 
-  /** 计算当前视图的日期范围 */
-  function getViewRange(): { start: string; end: string } {
-    let start: Date, end: Date;
-    if (viewMode === "year") {
-      start = new Date(viewYear, 0, 1);
-      end = new Date(viewYear + 1, 0, 1);
-    } else if (viewMode === "week") {
-      const now = new Date();
-      const currentMonday = new Date(now);
-      const dow = now.getDay();
-      currentMonday.setDate(now.getDate() - dow + (dow === 0 ? -6 : 1));
-      start = new Date(currentMonday);
-      start.setDate(currentMonday.getDate() + weekOffset * 7);
-      end = new Date(start);
-      end.setDate(start.getDate() + 7);
-    } else {
-      start = new Date(viewYear, viewMonth - 1, 1); // 上一个月第一天（缓冲区）
-      end = new Date(viewYear, viewMonth + 2, 1); // 下一个月第一天
-    }
-    return {
-      start: start.toISOString().slice(0, 10),
-      end: end.toISOString().slice(0, 10),
-    };
-  }
-
   /** 刷新聚合日历数据 */
   async function refreshMerged() {
     setCalendarLoading(true);
@@ -316,7 +272,12 @@ export default function OfficeCalendarPage() {
       const ok =
         (statusRes as unknown as Record<string, unknown>)?.ok !== false;
       if (ok) {
-        const { start, end } = getViewRange();
+        const { start, end } = getCalendarViewRange({
+          viewMode,
+          viewYear,
+          viewMonth,
+          weekOffset,
+        });
         const res = await officeService.getCalendarMerged(
           start,
           end,
@@ -406,8 +367,8 @@ export default function OfficeCalendarPage() {
     for (const ev of mergedCalendar.data.calendarEvents ?? []) {
       if (!visibleSources.manual) continue;
       if (statusFilter !== "all" && ev.status !== statusFilter) continue;
-      const dateStr = ev.start.slice(0, 10);
-      const timeStr = ev.start.slice(11, 16);
+      const dateStr = localDateOf(ev.start);
+      const timeStr = localTimeOf(ev.start);
       events.push({
         date: dateStr,
         time: timeStr || undefined,
@@ -508,7 +469,7 @@ export default function OfficeCalendarPage() {
             source: "calendar",
             link_to: {
               type: "page",
-              id: `/office?view=calendar&date=${data.start.slice(0, 10)}`,
+              id: `/office?view=calendar&date=${localDateOf(data.start)}`,
               label: t("office.calViewCalendar"),
             },
             expires_at: Math.floor(new Date(data.start).getTime() / 1000),
@@ -741,7 +702,7 @@ export default function OfficeCalendarPage() {
     );
     if (!source) return;
     // 原地放下不做处理
-    if (source.start.slice(0, 10) === targetDate) return;
+    if (localDateOf(source.start) === targetDate) return;
     const range = shiftEventRangeToDate(source.start, source.end, targetDate);
     if (!range) {
       setError(t("office.calRescheduleFailed", "调整日程日期失败"));

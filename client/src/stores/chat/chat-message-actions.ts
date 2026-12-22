@@ -13,7 +13,11 @@ import i18n from "@/i18n";
 import { removeStreamController } from "./chat-message-shared";
 import { setMessagesImpl } from "./chat-message-set-messages";
 import { getHasPendingSave, flushSaveBlocks } from "./chat-history.slice";
-import { createClientScope, guardedCommit } from "./sessionScope";
+import {
+  createClientScope,
+  guardedCommit,
+  isScopeCurrent,
+} from "./sessionScope";
 import type { MessageSet, MessageGet } from "./chat-message.types";
 
 const logger = createLogger("stores:chat:message");
@@ -140,6 +144,7 @@ export async function regenerateMessageImpl(
 
   // 边界条件3：中止本会话的旧流（P2-2: 只影响本会话）
   const sid = sessionId || messages[0]?.session_id || "default";
+  const scope = createClientScope(sid);
   const prevController = get().streamControllers[sid];
   if (prevController) {
     prevController.abort();
@@ -169,6 +174,13 @@ export async function regenerateMessageImpl(
 
   // 检测工作模式：若当前工作项活跃，传递 Plan/Do 模式到后端
   const workMode = await resolveWorkMode(sessionId || userMsg.session_id);
+  // 等待工作模式解析期间切换会话/推进 epoch ⇒ 不再向旧会话启动新的流
+  if (!isScopeCurrent(scope, get())) {
+    logger.warn("regenerateMessage: 会话作用域已变化，放弃旧会话重新生成", {
+      sessionId: sid,
+    });
+    return;
+  }
 
   try {
     await get().streamMessage(
@@ -184,12 +196,14 @@ export async function regenerateMessageImpl(
       { module: "stores:chat:message", action: "regenerateMessage" },
       "warn",
     );
-    set({
-      error: String(error),
-      isSending: false,
-      isInputBlocked: false,
-      isStreaming: Object.keys(get().streamControllers).length > 0,
-    });
+    guardedCommit(scope, get, () =>
+      set({
+        error: String(error),
+        isSending: false,
+        isInputBlocked: false,
+        isStreaming: Object.keys(get().streamControllers).length > 0,
+      }),
+    );
   }
 }
 
@@ -274,6 +288,7 @@ export async function retryFromErrorImpl(
 
   // 边界条件3：中止本会话的旧流（P2-2: 只影响本会话）
   const sid = sessionId || messages[0]?.session_id || "default";
+  const scope = createClientScope(sid);
   const prevController = get().streamControllers[sid];
   if (prevController) {
     logger.debug("retryFromError: 中止本会话旧流", { sid, assistantMsgId });
@@ -303,6 +318,13 @@ export async function retryFromErrorImpl(
   try {
     // 修复 BUG F3: 检测工作模式，传递给 streamMessage
     const workMode = await resolveWorkMode(sessionId || userMsg.session_id);
+    // 等待工作模式解析期间切换会话/推进 epoch ⇒ 不再向旧会话启动新的流
+    if (!isScopeCurrent(scope, get())) {
+      logger.warn("retryFromError: 会话作用域已变化，放弃旧会话重试", {
+        sessionId: sid,
+      });
+      return;
+    }
     await get().streamMessage(
       content,
       sessionId || userMsg.session_id,
@@ -323,12 +345,14 @@ export async function retryFromErrorImpl(
       { module: "stores:chat:message", action: "retryFromError" },
       "warn",
     );
-    set({
-      error: String(error),
-      isSending: false,
-      isInputBlocked: false,
-      isStreaming: Object.keys(get().streamControllers).length > 0,
-    });
+    guardedCommit(scope, get, () =>
+      set({
+        error: String(error),
+        isSending: false,
+        isInputBlocked: false,
+        isStreaming: Object.keys(get().streamControllers).length > 0,
+      }),
+    );
   }
 }
 

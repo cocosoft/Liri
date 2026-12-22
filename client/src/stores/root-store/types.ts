@@ -136,7 +136,6 @@ export interface MediaSessionContext {
 export interface OfficeSessionContext {
   moduleType: "office";
   fileRef: string;
-  templateId?: string;
 }
 
 export interface CalendarSessionContext {

@@ -139,6 +139,7 @@ export default function HtmlPreview({ file }: HtmlPreviewProps) {
     async function loadInteractive() {
       try {
         const source = await fetchSourceHtml();
+        if (cancelled) return;
         const refs = collectRelativeAssetRefs(source, file.path);
         const loaded = new Map<
           string,
@@ -147,12 +148,15 @@ export default function HtmlPreview({ file }: HtmlPreviewProps) {
         const assets: HtmlInteractiveAsset[] = [];
         let totalAssetBytes = 0;
         for (const ref of refs) {
+          // 切换回静态预览或卸载后停止继续拉取剩余资源（对齐 dsh pack 取消语义）
+          if (cancelled) return;
           const key = `${ref.kind}:${ref.filePath}`;
           let asset = loaded.get(key);
           if (asset === undefined) {
             asset = await fetchRelativeAsset(ref.filePath, ref.kind);
             loaded.set(key, asset);
           }
+          if (cancelled) return;
           if (!asset) continue;
           if (totalAssetBytes + asset.bytes > MAX_RELATIVE_ASSETS_TOTAL_BYTES) {
             continue;
@@ -273,6 +277,7 @@ export default function HtmlPreview({ file }: HtmlPreviewProps) {
             errorPanel(interactiveError)
           ) : interactiveDoc ? (
             <iframe
+              key="html-interactive"
               title={file.name}
               srcDoc={interactiveDoc}
               sandbox="allow-scripts allow-forms allow-popups allow-modals"
@@ -286,6 +291,7 @@ export default function HtmlPreview({ file }: HtmlPreviewProps) {
           errorPanel(error)
         ) : staticDoc ? (
           <iframe
+            key="html-static"
             title={file.name}
             srcDoc={staticDoc}
             sandbox=""

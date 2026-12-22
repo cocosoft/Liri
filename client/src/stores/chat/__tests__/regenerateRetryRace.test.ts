@@ -47,6 +47,7 @@ vi.mock("../../sessionStore", () => ({
 
 import type { Message } from "@/types";
 import {
+  continueGenerationImpl,
   regenerateMessageImpl,
   retryFromErrorImpl,
 } from "../chat-message-actions";
@@ -134,5 +135,29 @@ describe("regenerate / retryFromError 异步竞态", () => {
     await running;
 
     expect(mocks.streamMessage).not.toHaveBeenCalled();
+  });
+
+  it("continueGeneration 流失败时若已切换会话 ⇒ 不写入新会话错误态", async () => {
+    let rejectStream!: (err: Error) => void;
+    mocks.streamMessage.mockReturnValue(
+      new Promise<void>((_resolve, reject) => {
+        rejectStream = reject;
+      }),
+    );
+    const h = makeHarness({
+      messages: [msg("a1", "sess-A", "assistant")],
+    });
+    const running = continueGenerationImpl(
+      h.set as never,
+      h.get as never,
+      "a1",
+      "sess-A",
+    );
+    h.write({ messages: [msg("b1", "sess-B")], error: null });
+    rejectStream(new Error("stream failed"));
+    await running;
+
+    expect(h.read().error).toBeNull();
+    expect(h.read().messages.map((m) => m.id)).toEqual(["b1"]);
   });
 });

@@ -54,11 +54,13 @@ function parseBlock(block: string): FrontmatterField[] | null {
     if (value === "" || value === "|" || value === ">") {
       // 收集后续缩进行 / 列表项
       const collected: string[] = [];
+      const rawCollected: string[] = [];
       while (i < lines.length && (/^\s/.test(lines[i]!) || lines[i]!.trim() === "")) {
         const cont = lines[i]!;
         i++;
         if (!cont.trim()) continue;
         const trimmed = cont.trim();
+        rawCollected.push(trimmed);
         if (trimmed.startsWith("- ")) {
           collected.push(trimmed.slice(2).trim());
         } else {
@@ -66,7 +68,8 @@ function parseBlock(block: string): FrontmatterField[] | null {
         }
       }
       if (value === "") {
-        value = collected.join(", ");
+        // 列表 / 嵌套映射保留 authored YAML 多行形态（对齐 dsh frontmatter 展示）
+        value = rawCollected.join("\n");
       } else if (value === "|") {
         value = collected.join("\n");
       } else {

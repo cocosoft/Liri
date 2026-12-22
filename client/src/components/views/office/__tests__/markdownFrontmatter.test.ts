@@ -28,12 +28,26 @@ describe("parseMarkdownFrontmatter（Markdown 前置 YAML 字段）", () => {
       fields: [
         { key: "title", value: "季度报告" },
         { key: "owner", value: "张三" },
-        { key: "tags", value: "q4, rsi" },
+        { key: "tags", value: "- q4\n- rsi" },
         { key: "summary", value: "第一行\n第二行" },
       ],
       raw: null,
       body: "# 正文",
     });
+  });
+
+  it("嵌套映射保留多行 YAML 文本", () => {
+    const md = [
+      "---",
+      "meta:",
+      "  author: 张三",
+      "  version: 2",
+      "---",
+      "正文",
+    ].join("\n");
+    expect(parseMarkdownFrontmatter(md).fields).toEqual([
+      { key: "meta", value: "author: 张三\nversion: 2" },
+    ]);
   });
 
   it("未闭合块视为普通 Markdown 正文", () => {

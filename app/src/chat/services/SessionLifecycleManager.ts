@@ -60,7 +60,10 @@ import { resetDemandAskBudget } from '../interactionAutoApprove.js';
 import { MessageService } from './MessageService.js';
 import { eventNotificationService } from './EventNotificationService.js';
 import { clearPathCheckCache } from './PathGuardService';
-import { advanceSessionEpoch } from '../manager/sessionExecutionScope';
+import {
+  advanceSessionEpoch,
+  getActiveExecutionScope,
+} from '../manager/sessionExecutionScope';
 import { createSystemAbortReason } from '@modules/query';
 import { getLocalSession, mapSessionStatusToState } from './ChatHelper';
 import type {
@@ -728,6 +731,17 @@ export class SessionLifecycleManager {
       // 目标加载失败时当前会话保持在途操作不受影响
       const currentId = this.currentId.get();
       if (currentId && currentId !== sessionId) {
+        // P1-8（2026-12-22）：离开当前会话前，若其仍有活跃流 ⇒ 先中止并等待执行
+        // 作用域释放（流收尾写 turn/end），再推进 epoch；否则旧流继续消耗 token，
+        // 但其后续所有事件（含 turn/end）都会被 STALE_EXECUTION_COMMIT 拒绝而永不闭合。
+        const pendingAbort = this.sessionAbortControllers.get(currentId);
+        if (pendingAbort && !pendingAbort.signal.aborted) {
+          pendingAbort.abort(createSystemAbortReason());
+          const deadline = Date.now() + 2000;
+          while (getActiveExecutionScope(currentId) && Date.now() < deadline) {
+            await new Promise((r) => setTimeout(r, 10));
+          }
+        }
         this.sessionLeaveTimes.set(currentId, Date.now());
         advanceSessionEpoch(currentId);
       }
@@ -828,15 +842,29 @@ export class SessionLifecycleManager {
       })();
     }
 
-    // P1-3（2026-12-22）：先中止活跃流（释放 Windows 文件句柄）再删磁盘；磁盘失败时
-    // 内存会话/互斥锁/登记保持原样（stores 层只在成功后才清），错误上抛由 handler 返回 500。
-    const pendingAbort = this.sessionAbortControllers.get(sessionId);
-    if (pendingAbort && !pendingAbort.signal.aborted) {
-      pendingAbort.abort(createSystemAbortReason());
+    // SESS-09（2026-12-20）：先删持久化存储，再清内存；失败上抛且保留运行时状态。
+    // P1-3（2026-12-22）：若因 Windows 句柄占用（EPERM/EBUSY）删除失败，则中止活跃流
+    // 释放句柄后重试一次；其它失败（如真实磁盘错误）不触碰流/互斥锁，保持 SESS-09 契约。
+    try {
+      await this.sessionGateway.deleteSession(sessionId);
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException | undefined)?.code;
+      const pendingAbort = this.sessionAbortControllers.get(sessionId);
+      if (
+        (code === 'EPERM' || code === 'EBUSY') &&
+        pendingAbort &&
+        !pendingAbort.signal.aborted
+      ) {
+        pendingAbort.abort(createSystemAbortReason());
+        const deadline = Date.now() + 500;
+        while (getActiveExecutionScope(sessionId) && Date.now() < deadline) {
+          await new Promise((r) => setTimeout(r, 10));
+        }
+        await this.sessionGateway.deleteSession(sessionId);
+      } else {
+        throw err;
+      }
     }
-    // SESS-09（2026-12-20）：先删持久化存储，再清内存。
-    // BUG-3 修复：失败不再 `.catch()` 吞掉。
-    await this.sessionGateway.deleteSession(sessionId);
 
     // 触发 ChatSessionEnd Hook
     this.hookChainManager.execute('chat', {

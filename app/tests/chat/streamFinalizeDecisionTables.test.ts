@@ -751,4 +751,26 @@ describe('收尾理由按结果语义分家（INV-EC-C2 / O2）', () => {
 
     expect(capture.machineReasons).toContain('finish:本轮完成');
   });
+
+  it('P1-9：turn/end 写入返回 ok:false ⇒ finalize 抛错（不再静默吞掉）', async () => {
+    const capture: Capture = { events: [], machineReasons: [] };
+    const assistant = {
+      ...makeAssistant('最终正文'),
+      blocks: [{ type: 'tool_call' }],
+    } as unknown as Message;
+    await expect(
+      runFinalize({
+        session: makeSession([STRONG_FIRST], {}, 'sess-turn-end-barrier'),
+        assistant,
+        deps: makeDeps(capture, {
+          getStreamMaxTurn: async () => 2,
+          appendStreamEvent: async () => ({
+            ok: false,
+            reason: 'SESSION_INVARIANT_VIOLATION',
+            tailSeq: 0,
+          }),
+        }),
+      })
+    ).rejects.toThrow('关键会话事件写入失败');
+  });
 });

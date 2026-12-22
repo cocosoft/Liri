@@ -34,7 +34,13 @@
  * 前提不成立即判红，**不允许空绿**。
  */
 import { afterEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, readdirSync, rmSync } from 'fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'fs';
 import { promises as fsp } from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -115,6 +121,35 @@ describe('P2-3：删除流式会话的软删除健壮性', () => {
     await storage.addMessage(SESSION_ID, mkMessage('m-late', SESSION_ID));
 
     expect(existsSync(path.join(base, SESSION_ID))).toBe(false);
+  });
+
+  test('P1-3：磁盘软删失败 ⇒ deleteSession 上抛且内存会话保留（不再吞错）', async () => {
+    const { base, storage } = await setup();
+    // .trash 位置放同名文件 ⇒ mkdir(.trash) 失败（模拟磁盘删除失败）
+    writeFileSync(path.join(base, '.trash'), 'blocker', 'utf-8');
+
+    await expect(storage.deleteSession(SESSION_ID)).rejects.toThrow();
+
+    // 失败不可逆丢内存态：会话与消息仍在，可重试删除
+    expect(await storage.getSession(SESSION_ID)).not.toBeNull();
+    expect(await storage.getMessages(SESSION_ID)).toHaveLength(1);
+
+    rmSync(path.join(base, '.trash'), { force: true });
+    await storage.deleteSession(SESSION_ID);
+    expect(await storage.getSession(SESSION_ID)).toBeNull();
+  });
+
+  test('P1-4：删除后同 ID 重建 ⇒ 清除墓碑，后续写入正常落盘', async () => {
+    const { storage } = await setup();
+
+    await storage.deleteSession(SESSION_ID);
+    await storage.createSession(mkSession(SESSION_ID));
+    await storage.addMessage(SESSION_ID, mkMessage('m-reuse', SESSION_ID));
+
+    expect((await storage.getMessages(SESSION_ID)).map((m) => m.id)).toEqual([
+      'm-reuse',
+    ]);
+    expect(await storage.getSession(SESSION_ID)).not.toBeNull();
   });
 
   test.skipIf(process.platform !== 'win32')(

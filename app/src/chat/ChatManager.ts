@@ -88,13 +88,13 @@ import { ChatOrchestrator } from './orchestrator/ChatOrchestrator.js';
 // issue #8 · Cut C（2026-10-29）：用量记账（R16 日预算结算 / 债四金额台账 / `metric/timing`）
 // 已外移到 `manager/usageAccounting.ts`；本类保留同名 thin delegate。
 import { recordChatResponseUsage as recordChatResponseUsageImpl } from './manager/usageAccounting';
-
 const logger = getLogger('chat:manager');
 
 import { SimpleMutex } from '@openliri/kernel';
 import { resolveWorktreeHash } from '@openliri/infra/environment';
 // 多租户 P0 阶段 2：当前会话 id 按请求身份分桶（无请求作用域 ⇒ 本地身份单桶）
 import { getRequestPrincipalKey } from '@openliri/kernel/identity/requestScope.js';
+import { saveCurrentSessionPointer } from './manager/currentSessionPointer.js';
 import { join } from 'path';
 import { getModelPricing } from '@openliri/infra/cost';
 
@@ -336,8 +336,13 @@ export class ChatManagerImpl implements ChatManager {
   private set _currentSessionId(id: string | null) {
     const map = (this._currentSessionIds ??= new Map<string, string>());
     const key = getRequestPrincipalKey();
-    if (id === null) map.delete(key);
-    else map.set(key, id);
+    if (id === null) {
+      map.delete(key);
+      saveCurrentSessionPointer(key, null);
+    } else {
+      map.set(key, id);
+      saveCurrentSessionPointer(key, id);
+    }
   }
   /** 记录每个会话的离开时间戳，用于回切召回检测 */
   private _sessionLeaveTimes = new Map<string, number>();

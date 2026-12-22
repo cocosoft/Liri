@@ -720,15 +720,16 @@ export class SessionLifecycleManager {
       'session.id': sessionId,
     });
     try {
-      // 记录离开当前会话的时间戳（用于回切召回）
+      // P2-3 修复：切换不存在的会话抛 404（不允许静默重建空会话）
+      await this._ensureSessionLoaded(sessionId, false);
+
+      // 目标会话确认可用后才离开当前会话并推进其 epoch：
+      // 目标加载失败时当前会话保持在途操作不受影响
       const currentId = this.currentId.get();
       if (currentId && currentId !== sessionId) {
         this.sessionLeaveTimes.set(currentId, Date.now());
         advanceSessionEpoch(currentId);
       }
-
-      // P2-3 修复：切换不存在的会话抛 404（不允许静默重建空会话）
-      await this._ensureSessionLoaded(sessionId, false);
       this.currentId.set(sessionId);
       // 进入目标会话不推进其 epoch：目标会话可能有仍在后台运行的流/执行，
       // 其旧代次回调已在离开时失效；此处推进只会误伤当前活跃执行。

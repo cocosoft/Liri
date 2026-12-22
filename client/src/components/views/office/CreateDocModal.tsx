@@ -9,6 +9,7 @@ import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { officeService } from "../../../services/officeService";
 import { useChatStore } from "../../../stores/chat";
+import { handleClientError } from "../../../utils/handleError";
 
 /** 已知模板名 → 文案 key（未知模板回退显示原始名称） */
 const TEMPLATE_LABEL_KEYS: Record<string, string> = {
@@ -38,6 +39,7 @@ export default function CreateDocModal({
     "loading" | "ready" | "unavailable"
   >("loading");
   const [degradedMode, setDegradedMode] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
 
   // 进入时检查文档模块状态（full / degraded 均可创建；degraded 走内置原生生成）
   useEffect(() => {
@@ -54,7 +56,13 @@ export default function CreateDocModal({
           setStatusCheck("unavailable");
         }
       })
-      .catch(() => setStatusCheck("unavailable"));
+      .catch((err) => {
+        handleClientError(err, {
+          module: "views:office:CreateDocModal",
+          action: "getDocStatus",
+        });
+        setStatusCheck("unavailable");
+      });
   }, []);
 
   function templateLabel(name: string): string {
@@ -65,6 +73,7 @@ export default function CreateDocModal({
   /** 通过 AI 聊天创建文档 */
   async function handleCreate() {
     setSending(true);
+    setCreateError(null);
     try {
       const prompts: Record<string, string> = {
         docx: t("office.docPromptDocx"),
@@ -80,8 +89,14 @@ export default function CreateDocModal({
       await useChatStore.getState().sendMessage(prompt);
       onClose();
       navigate("/chat");
-    } catch {
-      /* ignore */
+    } catch (err) {
+      handleClientError(err, {
+        module: "views:office:CreateDocModal",
+        action: "createDoc",
+      });
+      setCreateError(
+        t("office.docCreateError", "创建失败，请稍后在聊天界面中重试"),
+      );
     } finally {
       setSending(false);
     }
@@ -185,6 +200,15 @@ export default function CreateDocModal({
                   ))}
                 </select>
               </div>
+
+              {createError && (
+                <p
+                  role="alert"
+                  className="text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950 border border-red-200 dark:border-red-800 rounded-lg px-3 py-2"
+                >
+                  {createError}
+                </p>
+              )}
 
               <div className="flex justify-end gap-2 pt-2">
                 <button

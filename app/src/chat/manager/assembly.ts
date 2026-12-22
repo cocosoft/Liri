@@ -27,6 +27,7 @@ import { ChatRequestPrep } from './requestPrep';
 import { ChatRollback } from './rollback';
 import { ChatSessionTeardown } from './sessionTeardown';
 import { ChatStreamMessageLifecycle } from '../pipeline/streamMessageLifecycle';
+import { createKernelRuntimeProvider } from './kernelRuntimeProvider';
 
 /**
  * 装配所需的全部惰性访问器（8 个 helper 的 deps 取交集）。
@@ -71,8 +72,14 @@ export interface ChatManagerHelpers {
 export function buildChatManagerHelpers(
   host: ChatManagerHelpersHost
 ): ChatManagerHelpers {
+  const kernelProvider = createKernelRuntimeProvider({
+    registerShutdown: true,
+  });
   return {
-    eventLogStore: new ChatEventLogStore(host),
+    eventLogStore: new ChatEventLogStore({
+      ...host,
+      getKernelStreamAppend: () => kernelProvider.getKernelStreamAppend(),
+    }),
     requestPrep: new ChatRequestPrep(host),
     rollback: new ChatRollback(host),
     promptAssembly: new ChatPromptAssembly(host),

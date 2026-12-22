@@ -124,6 +124,27 @@ function makeStyledWorkbookBlob(): Blob {
   return new Blob([zipSync(files)]);
 }
 
+/** 手工补丁 sheetViews 构造带冻结窗格的 xlsx（冻结首行首列） */
+function makeFrozenWorkbookBlob(): Blob {
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.aoa_to_sheet([
+      ["A", "B"],
+      ["C", "D"],
+    ]),
+    "冻结",
+  );
+  const buf = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+  const files = unzipSync(new Uint8Array(buf));
+  const sheet = strFromU8(files["xl/worksheets/sheet1.xml"]!).replace(
+    /<sheetView\b([^>]*?)\/>/,
+    '<sheetView$1><pane xSplit="1" ySplit="1" topLeftCell="B2" activePane="bottomRight" state="frozen"/></sheetView>',
+  );
+  files["xl/worksheets/sheet1.xml"] = strToU8(sheet);
+  return new Blob([zipSync(files)]);
+}
+
 const file: FileInfo = {
   id: "demo.xlsx",
   name: "demo.xlsx",
@@ -264,6 +285,37 @@ describe("XlsxRenderer 表格预览", () => {
     expect(cell.style.whiteSpace).toBe("pre-wrap");
     expect(cell.style.borderLeft).toContain("1px");
     expect(cell.style.borderBottom).toContain("double");
+  });
+
+  it("冻结窗格：冻结行列单元格使用 sticky 偏移", async () => {
+    downloadMock.mockResolvedValue({
+      ok: true,
+      data: makeFrozenWorkbookBlob(),
+    });
+    const { container } = render(<XlsxRenderer file={file} />);
+
+    expect(await screen.findByText("C")).toBeInTheDocument();
+    const corner = container.querySelector('[data-cell="0:0"]') as HTMLElement;
+    const frozenRowCell = container.querySelector(
+      '[data-cell="0:1"]',
+    ) as HTMLElement;
+    const frozenColCell = container.querySelector(
+      '[data-cell="1:0"]',
+    ) as HTMLElement;
+    const normalCell = container.querySelector(
+      '[data-cell="1:1"]',
+    ) as HTMLElement;
+
+    expect(corner.style.position).toBe("sticky");
+    expect(corner.style.top).toBe("28px");
+    expect(corner.style.left).toBe("44px");
+    expect(frozenRowCell.style.position).toBe("sticky");
+    expect(frozenRowCell.style.top).toBe("28px");
+    expect(frozenRowCell.style.left).toBe("");
+    expect(frozenColCell.style.position).toBe("sticky");
+    expect(frozenColCell.style.left).toBe("44px");
+    expect(frozenColCell.style.top).toBe("");
+    expect(normalCell.style.position).toBe("");
   });
 
   it("点击公式单元格显示只读公式并可复制", async () => {

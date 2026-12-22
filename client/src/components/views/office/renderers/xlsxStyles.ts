@@ -252,6 +252,55 @@ function parseSheetTargets(
   return targets;
 }
 
+export interface XlsxFreezePane {
+  /** 冻结的顶部行数（ySplit） */
+  rows: number;
+  /** 冻结的左侧列数（xSplit） */
+  cols: number;
+}
+
+/** 解析各工作表冻结窗格设置（sheetView 中 state="frozen" 的 pane） */
+export function extractXlsxFreezePanes(
+  data: ArrayBuffer | Uint8Array,
+): Map<string, XlsxFreezePane> {
+  const result = new Map<string, XlsxFreezePane>();
+  try {
+    const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
+    const extracted = unzipSync(bytes, {
+      filter: (file) => {
+        const name = file.name.toLowerCase();
+        return (
+          name === "xl/workbook.xml" ||
+          name === "xl/_rels/workbook.xml.rels" ||
+          /^xl\/worksheets\/sheet\d+\.xml$/.test(name)
+        );
+      },
+    });
+    const files = new Map<string, Uint8Array>();
+    for (const [name, content] of Object.entries(extracted)) {
+      files.set(name.toLowerCase(), content);
+    }
+    const getFile = (path: string) => files.get(path.toLowerCase());
+    const targets = parseSheetTargets(getFile);
+    for (const [sheetName, sheetPath] of targets) {
+      const sheetBytes = getFile(sheetPath);
+      if (!sheetBytes) continue;
+      const sheetXml = strFromU8(sheetBytes);
+      const paneTag = /<pane\b[^>]*>/.exec(sheetXml)?.[0];
+      if (!paneTag) continue;
+      const state = readXmlAttr(paneTag, "state");
+      if (state && state !== "frozen" && state !== "frozenSplit") continue;
+      const rows = Math.max(0, Math.floor(Number(readXmlAttr(paneTag, "ySplit") ?? 0) || 0));
+      const cols = Math.max(0, Math.floor(Number(readXmlAttr(paneTag, "xSplit") ?? 0) || 0));
+      if (rows > 0 || cols > 0) result.set(sheetName, { rows, cols });
+    }
+  } catch {
+    // @ignore-catch — 损坏/非 zip 文件不提供冻结窗格，预览其余能力不受影响
+    return result;
+  }
+  return result;
+}
+
 /** 解析 zip 内所有工作表的单元格样式，返回「工作表名 → (单元格地址 → 样式)」 */
 export function extractXlsxCellStyles(
   data: ArrayBuffer | Uint8Array,

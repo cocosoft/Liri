@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   classifyPdfLoadError,
   computePdfPageWidth,
+  parsePdfPageInput,
   pickCurrentPdfPage,
 } from "../PdfPreview";
 
@@ -50,6 +51,18 @@ describe("pickCurrentPdfPage（滚动位置 → 当前页）", () => {
     expect(pickCurrentPdfPage(pages, -100)).toBe(1);
     expect(pickCurrentPdfPage(pages, 9999)).toBe(3);
     expect(pickCurrentPdfPage([], 500)).toBe(1);
+  });
+});
+
+describe("parsePdfPageInput（页码输入解析）", () => {
+  it("接受正整数并在越界时夹取到总页数，非法输入返回 null", () => {
+    expect(parsePdfPageInput("3", 5)).toBe(3);
+    expect(parsePdfPageInput(" 12 ", 5)).toBe(5);
+    expect(parsePdfPageInput("2", 1)).toBe(1);
+    expect(parsePdfPageInput("0", 5)).toBeNull();
+    expect(parsePdfPageInput("-2", 5)).toBeNull();
+    expect(parsePdfPageInput("abc", 5)).toBeNull();
+    expect(parsePdfPageInput("", 5)).toBeNull();
   });
 });
 

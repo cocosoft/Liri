@@ -10,6 +10,8 @@
  * - 连续 3 轮无新增进展 ⇒ no_progress（请求既有 forceConverge 收口）。
  */
 
+import { READ_TOOLS } from '@openliri/infra/constants/toolKinds';
+
 export type ProgressSignalKind =
   | 'read_new'
   | 'write_success'
@@ -37,6 +39,62 @@ export interface ProgressSnapshot {
 export interface ConvergenceDecision {
   converge: boolean;
   reason: 'no_progress' | 'repeated_failure' | 'budget' | null;
+}
+
+export interface ProgressResultLike {
+  toolCallId?: string;
+  name?: string;
+  status?: string;
+  failureKind?: string;
+}
+
+export interface ReadNoveltyInfo {
+  newReadCallIds: ReadonlySet<string>;
+  repeatedReadCallIds: ReadonlySet<string>;
+}
+
+/**
+ * 将一轮工具结果归类为进展信号。
+ *
+ * 重复读取（同参数再次成功）不产生新信息，必须计为 no_progress，避免把
+ * 重复调用误判为持续进展并无限续命；缺少 novelty 信息（旧调用方/测试替身）
+ * 时保持既有 fallback。
+ */
+export function deriveProgressSignal(
+  results: ReadonlyArray<ProgressResultLike>,
+  readNovelty?: ReadNoveltyInfo
+): ProgressSignal {
+  const successes = results.filter((r) => r.status === 'success');
+  if (successes.length > 0) {
+    const hasNonRead = successes.some((r) => !READ_TOOLS.has(r.name ?? ''));
+    if (hasNonRead) return { kind: 'write_success' };
+    if (readNovelty) {
+      const hasNewRead = successes.some(
+        (r) =>
+          typeof r.toolCallId === 'string' &&
+          readNovelty.newReadCallIds.has(r.toolCallId)
+      );
+      if (hasNewRead) return { kind: 'read_new' };
+      const onlyRepeated = successes.every(
+        (r) =>
+          typeof r.toolCallId === 'string' &&
+          readNovelty.repeatedReadCallIds.has(r.toolCallId)
+      );
+      if (onlyRepeated) return { kind: 'no_progress' };
+    }
+    return { kind: 'read_new' };
+  }
+  const failures = results.filter((r) => r.status === 'error');
+  if (failures.length > 0) {
+    const categories = new Set(
+      failures.map((r) => r.failureKind ?? 'tool_error')
+    );
+    return {
+      kind: 'tool_failure',
+      category: categories.size === 1 ? [...categories][0] : 'mixed',
+    };
+  }
+  return { kind: 'no_progress' };
 }
 
 const PROGRESS_KINDS: ReadonlySet<ProgressSignalKind> = new Set([

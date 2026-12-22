@@ -93,7 +93,6 @@
       "app/src/workspace/types.ts",
       "client/src/components/common/OTELTraceViewer/index.tsx",
       "client/src/components/views/background/WorkItemCockpit.tsx",
-      "client/src/components/views/office/components/OfficeStatusBadge.tsx",
       "client/src/components/views/office/LeftPanel.tsx",
       "client/src/components/views/office/OfficeDocPage.tsx",
       "client/src/components/views/office/OfficePage.tsx",
@@ -104,7 +103,6 @@
       "client/src/stores/root-store/types.ts",
       "client/src/stores/root-store/workspaceSlice.ts",
       "client/src/stores/voiceStore.ts",
-      "client/src/types/office.ts",
       "client/src/types/session.ts",
       "client/src/types/work.ts",
       "client/src/utils/projectMerge.ts",
@@ -616,7 +614,6 @@
       "app/src/chat/orchestrator/streamMessageApiMessagesBuild.ts",
       "app/src/chat/orchestrator/streamMessageToolLoop.ts",
       "app/src/chat/reactEventsToChunks.ts",
-      "app/src/chat/ReActToolLoop.ts",
       "app/src/chat/services/MessageService.ts",
       "app/src/chat/services/toolResultContract.ts",
       "app/src/chat/services/turnRuntime.ts",
@@ -624,6 +621,7 @@
       "app/src/chat/terminationOutput.ts",
       "app/src/chat/toolActRound.ts",
       "app/src/chat/toolResultPostProcess.ts",
+      "app/src/chat/turnProgress.ts",
       "app/src/cli/config.ts",
       "app/src/cli/handlers/agentHandler.ts",
       "app/src/cli/handlers/diagnoseHandler.ts",
@@ -2513,8 +2511,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "P1/P3 会话整改新增派生状态/不变量模块使用既有会话状态词汇（idle/running/requires_action/aborted/expired/paused/error/active/unknown），非新状态机",
-  "generatedAt": "2026-12-22T00:41:13.265Z",
+  "reason": "TurnProgress 依据既有 ToolResultEntry status 枚举过滤失败结果（error），属既有状态词汇的合法消费点",
+  "generatedAt": "2026-12-22T02:15:12.298Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

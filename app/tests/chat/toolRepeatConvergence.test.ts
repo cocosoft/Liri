@@ -35,4 +35,27 @@ describe('重复工具调用收敛接入', () => {
     expect(typeof convergeReasons[0]).toBe('string');
     expect(reminders.length).toBeGreaterThan(0);
   });
+
+  it('按 toolCallId 区分新读取与重复读取，供 TurnProgress 判定进展', () => {
+    const guard = new ToolCallCorrection({
+      argsKey: (input: Record<string, unknown>) => JSON.stringify(input),
+      getToolTurn: () => 1,
+      getSessionId: () => 's-novelty',
+      pushReminder: () => {},
+      markCorrectionPending: () => {},
+    });
+    guard.evaluate([
+      { id: 'r1', name: 'file_read', input: { path: 'a.txt' } },
+    ] as never);
+    const first = guard.getLastTurnReadNovelty();
+    expect(first.newReadCallIds.has('r1')).toBe(true);
+    expect(first.repeatedReadCallIds.size).toBe(0);
+
+    guard.evaluate([
+      { id: 'r2', name: 'file_read', input: { path: 'a.txt' } },
+    ] as never);
+    const second = guard.getLastTurnReadNovelty();
+    expect(second.newReadCallIds.size).toBe(0);
+    expect(second.repeatedReadCallIds.has('r2')).toBe(true);
+  });
 });

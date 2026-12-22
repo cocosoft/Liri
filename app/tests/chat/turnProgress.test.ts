@@ -14,6 +14,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
   TurnProgressTracker,
+  deriveProgressSignal,
   shouldConverge,
 } from '../../src/chat/turnProgress';
 
@@ -66,6 +67,43 @@ describe('TurnProgressTracker', () => {
     });
     expect(snapshot.consecutiveSameFailure).toBe(1);
     expect(snapshot.lastFailureCategory).toBe('not_found');
+  });
+
+  test('重复读取成功不算新进展，连续 3 轮重复读触发 no_progress', () => {
+    const tracker = new TurnProgressTracker();
+    let snapshot = tracker.snapshot();
+    for (let i = 0; i < 3; i++) {
+      const id = `read-${i}`;
+      const signal = deriveProgressSignal(
+        [{ toolCallId: id, name: 'file_read', status: 'success' }],
+        {
+          newReadCallIds: new Set<string>(),
+          repeatedReadCallIds: new Set<string>([id]),
+        }
+      );
+      expect(signal.kind).toBe('no_progress');
+      snapshot = tracker.record(signal);
+    }
+    expect(snapshot.consecutiveNoProgress).toBe(3);
+    expect(shouldConverge(snapshot)).toEqual({
+      converge: true,
+      reason: 'no_progress',
+    });
+  });
+
+  test('首次读取成功计为 read_new，非读取成功计为 write_success', () => {
+    const firstRead = deriveProgressSignal(
+      [{ toolCallId: 'r1', name: 'file_read', status: 'success' }],
+      {
+        newReadCallIds: new Set(['r1']),
+        repeatedReadCallIds: new Set<string>(),
+      }
+    );
+    expect(firstRead.kind).toBe('read_new');
+    const write = deriveProgressSignal([
+      { toolCallId: 'w1', name: 'write_file', status: 'success' },
+    ]);
+    expect(write.kind).toBe('write_success');
   });
 
   test('snapshot 可 JSON 序列化且含计数', () => {

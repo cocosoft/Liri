@@ -139,4 +139,47 @@ describe("FilePreviewContent — 大文本分页加载", () => {
     );
     expect(screen.queryByTestId("preview-load-more")).toBeNull();
   });
+
+  it("CSV 表格视图支持分页加载更多并追加内容", async () => {
+    getMock.mockResolvedValueOnce({
+      content: "3,4",
+      truncated: false,
+      nextOffset: null,
+    });
+    render(
+      <FilePreviewContent
+        file={makeFile({
+          path: "E:\\output\\big.csv",
+          name: "big.csv",
+          content: "a,b\n1,2\n",
+        })}
+        onClose={() => {}}
+      />,
+    );
+    expect(screen.getByRole("table")).toBeInTheDocument();
+    const button = screen.getByTestId("preview-load-more");
+    expect(button).toBeInTheDocument();
+
+    const scroller = screen.getByTestId("preview-scroll");
+    Object.defineProperty(scroller, "scrollHeight", {
+      value: 1000,
+      configurable: true,
+    });
+    Object.defineProperty(scroller, "clientHeight", {
+      value: 300,
+      configurable: true,
+    });
+    scroller.scrollTop = 700;
+    fireEvent.scroll(scroller);
+
+    await waitFor(() =>
+      expect(getMock).toHaveBeenCalledWith("/api/file/read", {
+        params: { path: "E:\\output\\big.csv", offset: 9 },
+      }),
+    );
+    await waitFor(() => {
+      expect(screen.queryByTestId("preview-load-more")).toBeNull();
+      expect(screen.getByRole("table")).toHaveTextContent("3");
+    });
+  });
 });

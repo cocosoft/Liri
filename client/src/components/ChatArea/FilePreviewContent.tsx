@@ -251,7 +251,11 @@ function FilePreviewContent({
         </div>
         {delimitedAsText ? (
           <>
-            <div className="flex-1 overflow-auto">
+            <div
+              data-testid="preview-scroll"
+              onScroll={handleContentScroll}
+              className="flex-1 overflow-auto"
+            >
               <CodeBlock
                 language={file.language || "text"}
                 code={content}
@@ -265,9 +269,16 @@ function FilePreviewContent({
             {loadMoreBar}
           </>
         ) : (
-          <div className="flex-1 overflow-auto p-4">
-            <DelimitedTable content={content} delimiter={delimited} />
-          </div>
+          <>
+            <div
+              data-testid="preview-scroll"
+              onScroll={handleContentScroll}
+              className="flex-1 overflow-auto p-4"
+            >
+              <DelimitedTable content={content} delimiter={delimited} />
+            </div>
+            {loadMoreBar}
+          </>
         )}
       </div>
     );

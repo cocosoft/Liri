@@ -1,0 +1,73 @@
+// MIT License
+// Copyright (c) 2026 190615273@qq.com
+
+/**
+ * 会话切换 epoch 语义：离开当前会话推进其 epoch（失效旧回调），
+ * 进入目标会话不得推进目标 epoch（避免误伤目标会话仍在后台运行的流）。
+ */
+import { describe, expect, test } from 'bun:test';
+import type { ChatSession } from '@modules/session/types/session';
+import { DataSessionStatus } from '@openliri/kernel';
+import type { SessionGateway } from '@modules/session/SessionGateway';
+import type { SessionAccessFacade } from '../../src/chat/services/SessionAccessFacade';
+import type { HookChainManager } from '../../src/hooks';
+import type { MessageService } from '../../src/chat/services/MessageService';
+import { SessionLifecycleManager } from '../../src/chat/services/SessionLifecycleManager';
+import {
+  __resetSessionExecutionScopeForTests,
+  activateExecutionScope,
+  createExecutionScope,
+  getActiveExecutionScope,
+  isScopeCurrent,
+} from '../../src/chat/manager/sessionExecutionScope';
+
+function makeSession(id: string): ChatSession {
+  return {
+    id,
+    title: id,
+    state: DataSessionStatus.ACTIVE,
+    metadata: { title: id },
+    messages: [],
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  } as unknown as ChatSession;
+}
+
+describe('switchSession epoch 语义', () => {
+  test('离开当前会话推进其 epoch；目标会话 epoch 保持不变', async () => {
+    __resetSessionExecutionScopeForTests();
+    const sessions = new Map<string, ChatSession>([
+      ['s-a', makeSession('s-a')],
+      ['s-b', makeSession('s-b')],
+    ]);
+    let current: string | null = 's-a';
+    const lifecycle = new SessionLifecycleManager({
+      chatSessions: sessions,
+      currentSessionIdRef: {
+        get: () => current,
+        set: (id) => {
+          current = id;
+        },
+      },
+      sessionLeaveTimes: new Map(),
+      sessionMutexes: new Map(),
+      sessionAbortControllers: new Map(),
+      sessionGateway: {} as unknown as SessionGateway,
+      sessionAccess: {} as unknown as SessionAccessFacade,
+      hookChainManager: {} as unknown as HookChainManager,
+      messageService: {} as unknown as MessageService,
+    });
+
+    const leavingScope = createExecutionScope('s-a', 1);
+    const targetScope = createExecutionScope('s-b', 1);
+    activateExecutionScope(leavingScope);
+    activateExecutionScope(targetScope);
+
+    await lifecycle.switchSession('s-b');
+
+    expect(isScopeCurrent(leavingScope)).toBe(false);
+    expect(isScopeCurrent(targetScope)).toBe(true);
+    expect(getActiveExecutionScope('s-b')).toBe(targetScope);
+    __resetSessionExecutionScopeForTests();
+  });
+});

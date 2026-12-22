@@ -10,6 +10,7 @@ import ImagePreview from "./ImagePreview";
 import { formatFileSize } from "../../utils/format";
 import { handleClientError } from "../../utils/handleError";
 import { openLocalFile } from "../../services/fileOpenService";
+import { http } from "../../services/httpClient";
 import HtmlPreview from "./HtmlPreview";
 import { detectDelimitedDelimiter } from "../../utils/csvPreview";
 import DelimitedTable from "./DelimitedTable";
@@ -520,23 +521,29 @@ interface FileHeaderProps {
 
 function FileHeader({ file, onClose, hidden = false }: FileHeaderProps) {
   const { t } = useTranslation();
-  const [openError, setOpenError] = useState(false);
-  const openErrorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [headerError, setHeaderError] = useState<string | null>(null);
+  const headerErrorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
   useEffect(
     () => () => {
-      if (openErrorTimerRef.current) clearTimeout(openErrorTimerRef.current);
+      if (headerErrorTimerRef.current)
+        clearTimeout(headerErrorTimerRef.current);
     },
     [],
   );
   if (hidden) return null;
-  const showOpenError = () => {
-    setOpenError(true);
-    if (openErrorTimerRef.current) clearTimeout(openErrorTimerRef.current);
-    openErrorTimerRef.current = setTimeout(() => setOpenError(false), 3000);
+  const showHeaderError = (message: string) => {
+    setHeaderError(message);
+    if (headerErrorTimerRef.current) clearTimeout(headerErrorTimerRef.current);
+    headerErrorTimerRef.current = setTimeout(
+      () => setHeaderError(null),
+      3000,
+    );
   };
   const handleOpenWithSystem = async () => {
     if (!file.path) {
-      showOpenError();
+      showHeaderError(t("office.openWithSystemFailed", "用系统应用打开失败"));
       return;
     }
     try {
@@ -546,10 +553,47 @@ function FileHeader({ file, onClose, hidden = false }: FileHeaderProps) {
         module: "components:chat:FilePreview",
         action: "openWithSystem",
       });
-      showOpenError();
+      showHeaderError(t("office.openWithSystemFailed", "用系统应用打开失败"));
+    }
+  };
+  /** 通过带鉴权的流接口下载当前文件（避免直连 URL 无鉴权头 401） */
+  const handleDownload = async () => {
+    if (!file.path) {
+      showHeaderError(t("office.downloadFailed", "下载失败"));
+      return;
+    }
+    try {
+      const res = await http.get<Blob>(
+        `/api/file/stream?path=${encodeURIComponent(file.path)}`,
+        { responseType: "blob" },
+      );
+      if (res.ok === false) {
+        throw new Error(res.error?.message || "download failed");
+      }
+      if (typeof URL.createObjectURL !== "function") {
+        throw new Error("URL.createObjectURL unavailable");
+      }
+      const url = URL.createObjectURL(res.data as Blob);
+      try {
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = file.name || "download";
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+      } finally {
+        URL.revokeObjectURL?.(url);
+      }
+    } catch (err) {
+      handleClientError(err, {
+        module: "components:chat:FilePreview",
+        action: "download",
+      });
+      showHeaderError(t("office.downloadFailed", "下载失败"));
     }
   };
   const openHint = t("office.openWithSystemHint", "用系统应用打开");
+  const downloadLabel = t("office.download", "下载");
   return (
     <div className="flex items-center justify-between px-4 py-2 border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800">
       <div className="flex items-center gap-2 min-w-0">
@@ -564,15 +608,25 @@ function FileHeader({ file, onClose, hidden = false }: FileHeaderProps) {
         )}
       </div>
       <div className="flex items-center gap-1 shrink-0">
-        {openError && (
+        {headerError && (
           <span
             role="alert"
-            data-testid="file-open-error"
+            data-testid="file-header-error"
             className="text-xs text-red-500 dark:text-red-400"
           >
-            {t("office.openWithSystemFailed", "用系统应用打开失败")}
+            {headerError}
           </span>
         )}
+        <button
+          type="button"
+          data-testid="file-download"
+          onClick={() => void handleDownload()}
+          title={downloadLabel}
+          aria-label={downloadLabel}
+          className="px-2 py-0.5 text-xs text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 rounded hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
+        >
+          {downloadLabel}
+        </button>
         <button
           type="button"
           data-testid="file-open-with-system"

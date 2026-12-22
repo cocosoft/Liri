@@ -57,6 +57,7 @@ describe("FilePreviewContent — Office / PDF 直渲接入", () => {
     openLocalFileMock.mockReset();
     httpGetMock.mockReset();
     localStorage.removeItem(STORAGE_KEYS.authToken);
+    vi.restoreAllMocks();
   });
 
   it.each(["docx", "xlsx", "pptx"] as const)(
@@ -199,8 +200,70 @@ describe("FilePreviewContent — Office / PDF 直渲接入", () => {
     await waitFor(() =>
       expect(openLocalFileMock).toHaveBeenCalledWith("E:\\output\\note.txt"),
     );
-    expect(await screen.findByTestId("file-open-error")).toHaveTextContent(
+    expect(await screen.findByTestId("file-header-error")).toHaveTextContent(
       "用系统应用打开失败",
+    );
+  });
+
+  it("聊天预览头部支持带鉴权下载当前文件", async () => {
+    httpGetMock.mockResolvedValue({
+      ok: true,
+      data: new Blob(["hello"], { type: "text/plain" }),
+    });
+    Object.defineProperty(URL, "createObjectURL", {
+      value: vi.fn(() => "blob:download"),
+      configurable: true,
+      writable: true,
+    });
+    const revokeObjectURL = vi.fn();
+    Object.defineProperty(URL, "revokeObjectURL", {
+      value: revokeObjectURL,
+      configurable: true,
+      writable: true,
+    });
+    const clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {});
+
+    render(
+      <FilePreviewContent
+        file={makeFile({
+          type: "text",
+          name: "note.txt",
+          path: "E:\\output\\note.txt",
+          content: "hello",
+        })}
+        onClose={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("file-download"));
+
+    await waitFor(() =>
+      expect(httpGetMock).toHaveBeenCalledWith(
+        `/api/file/stream?path=${encodeURIComponent("E:\\output\\note.txt")}`,
+        { responseType: "blob" },
+      ),
+    );
+    expect(clickSpy).toHaveBeenCalled();
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:download");
+  });
+
+  it("下载失败时展示失败提示", async () => {
+    httpGetMock.mockRejectedValueOnce(new Error("network down"));
+    render(
+      <FilePreviewContent
+        file={makeFile({
+          type: "text",
+          name: "note.txt",
+          path: "E:\\output\\note.txt",
+          content: "hello",
+        })}
+        onClose={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("file-download"));
+    expect(await screen.findByTestId("file-header-error")).toHaveTextContent(
+      "下载失败",
     );
   });
 

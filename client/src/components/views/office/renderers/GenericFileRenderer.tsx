@@ -28,8 +28,10 @@ import {
 
 interface GenericFileRendererProps {
   file: FileInfo;
-  /** PDF 缩放百分比（100 = 适应宽度） */
+  /** PDF/图片缩放百分比（100 = 适应宽度） */
   contentZoom?: number;
+  /** Ctrl/Cmd + 滚轮缩放回调（办公模块工具栏缩放） */
+  onContentZoomChange?: (zoom: number) => void;
 }
 
 type MarkdownViewStatus = "loading" | MarkdownRenderStatus | "render-error";
@@ -68,6 +70,7 @@ const MD_STATUS_META: Record<
 export function GenericFileRenderer({
   file,
   contentZoom,
+  onContentZoomChange,
 }: GenericFileRendererProps) {
   const { t } = useTranslation();
   const [preview, setPreview] = useState<FilePreview | null>(null);
@@ -485,6 +488,7 @@ export function GenericFileRenderer({
       onClose={() => {}}
       hideHeader
       contentZoom={contentZoom}
+      onContentZoomChange={onContentZoomChange}
     />
   );
 }

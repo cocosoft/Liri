@@ -27,10 +27,14 @@ import {
   type PdfOutlineNode,
 } from "./pdfOutline";
 
+import { computeWheelZoom } from "./previewZoomWheel";
+
 interface PdfPreviewProps {
   file: FilePreview;
   /** 缩放百分比（100 = 适应宽度；由办公模块工具栏传入，聊天面板默认 100） */
   contentZoom?: number;
+  /** Ctrl/Cmd + 滚轮缩放回调（办公模块工具栏缩放；缺省不拦截滚轮） */
+  onZoomChange?: (zoom: number) => void;
 }
 
 type LoadState =
@@ -134,6 +138,7 @@ export function pickCurrentPdfPage(
 export default function PdfPreview({
   file,
   contentZoom = 100,
+  onZoomChange,
 }: PdfPreviewProps) {
   const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -241,6 +246,21 @@ export default function PdfPreview({
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
   }, [state.kind]);
+
+  /** Ctrl/Cmd + 滚轮缩放（需父级提供缩放回调，否则不拦截原滚轮） */
+  useEffect(() => {
+    if (!onZoomChange) return;
+    const el = containerRef.current;
+    if (!el) return;
+    const handleWheel = (event: WheelEvent) => {
+      if (!(event.ctrlKey || event.metaKey)) return;
+      event.preventDefault();
+      const next = computeWheelZoom(contentZoom, event.deltaY);
+      if (next !== contentZoom) onZoomChange(next);
+    };
+    el.addEventListener("wheel", handleWheel, { passive: false });
+    return () => el.removeEventListener("wheel", handleWheel);
+  }, [contentZoom, onZoomChange, state.kind]);
 
   const totalPages = state.kind === "ready" ? state.doc.numPages : 0;
   const pageWidth = computePdfPageWidth(containerWidth, contentZoom);

@@ -1,7 +1,7 @@
 // MIT License
 // Copyright (c) 2026 190615273@qq.com
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import ImagePreview, { computeImageDisplaySize } from "../ImagePreview";
 
@@ -58,5 +58,51 @@ describe("ImagePreview 组件", () => {
     fireEvent.error(img);
     expect(screen.getByText("图片加载失败")).toBeInTheDocument();
     expect(screen.queryByAltText("a.png")).toBeNull();
+  });
+
+  it("Ctrl/Cmd + 滚轮触发缩放回调，普通滚轮不拦截", () => {
+    const onZoomChange = vi.fn();
+    render(
+      <ImagePreview
+        file={{
+          path: "/docs/a.png",
+          name: "a.png",
+          content: "data:image/png;base64,AAAA",
+          type: "image",
+        }}
+        contentZoom={100}
+        onZoomChange={onZoomChange}
+      />,
+    );
+    const container = screen.getByTestId("image-preview");
+
+    const plain = new WheelEvent("wheel", {
+      deltaY: -100,
+      bubbles: true,
+      cancelable: true,
+    });
+    container.dispatchEvent(plain);
+    expect(onZoomChange).not.toHaveBeenCalled();
+    expect(plain.defaultPrevented).toBe(false);
+
+    const zoomIn = new WheelEvent("wheel", {
+      deltaY: -100,
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    container.dispatchEvent(zoomIn);
+    expect(onZoomChange).toHaveBeenCalledWith(110);
+    expect(zoomIn.defaultPrevented).toBe(true);
+
+    container.dispatchEvent(
+      new WheelEvent("wheel", {
+        deltaY: 100,
+        metaKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    expect(onZoomChange).toHaveBeenLastCalledWith(90);
   });
 });

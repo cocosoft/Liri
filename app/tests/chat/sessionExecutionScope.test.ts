@@ -22,15 +22,19 @@ import type { LiriEventMap } from '@modules/session/types/eventPayloads';
 import { ChatEventLogStore } from '../../src/chat/manager/eventLogStore';
 import {
   __resetSessionExecutionScopeForTests,
+  activateExecutionScope,
   advanceSessionEpoch,
   assertScopeCurrent,
   createExecutionScope,
   createScopedStreamAppender,
+  deactivateExecutionScope,
+  getActiveExecutionScope,
   getStaleExecutionCommitCount,
   isScopeCurrent,
   runInSessionScope,
   StaleExecutionScopeError,
 } from '../../src/chat/manager/sessionExecutionScope';
+import { createScopedStreamHost } from '../../src/chat/orchestrator/scopedStreamHost';
 import { __resetTurnEndRegistry } from '../../src/chat/turnEndRegistry';
 
 let counter = 0;
@@ -200,6 +204,73 @@ describe('sessionExecutionScope', () => {
     expect((await store.getOrCreateEventLog(targetSession).read()).length).toBe(
       0
     );
+  });
+
+  test('活动作用域兜底未显式传 scope 的事件写入（消息持久化等路径）', async () => {
+    const sessionId = nextSessionId();
+    mkdirSync(
+      join(resolveDataDir(), 'sessions', resolveWorktreeHash(), sessionId),
+      { recursive: true }
+    );
+    const store = new ChatEventLogStore({
+      getCurrentSessionId: () => null,
+      isCodeContext: () => false,
+      getToolCallSeqMap: () => new Map(),
+      getToolCallSeqMapRebuilt: () => new Set(),
+      getToolResultCallIds: () => new Set(),
+      getToolCallNameMap: () => new Map(),
+    });
+    const scope = createExecutionScope(sessionId, 1);
+    activateExecutionScope(scope);
+    expect(getActiveExecutionScope(sessionId)).toBe(scope);
+
+    const start = await store.appendStreamEvent(
+      sessionId,
+      ev('turn/start', { turn: 1 }, sessionId)
+    );
+    expect(start.ok).toBe(true);
+
+    advanceSessionEpoch(sessionId);
+    const stale = await store.appendStreamEvent(
+      sessionId,
+      ev('turn/end', { turn: 1, finishReason: 'stop' }, sessionId)
+    );
+    expect(stale.ok).toBe(false);
+    expect(stale.reason).toBe('STALE_EXECUTION_COMMIT');
+    expect((await store.getOrCreateEventLog(sessionId).read()).length).toBe(1);
+
+    deactivateExecutionScope(scope);
+    expect(getActiveExecutionScope(sessionId)).toBeUndefined();
+  });
+
+  test('scoped host 激活并在释放后清理当前执行作用域', async () => {
+    const sessionId = nextSessionId();
+    const receivedOptions: Array<{ executionScope?: unknown }> = [];
+    const fakeHost = {
+      appendStreamEvent: async (
+        _sid: string,
+        _event: LiriEvent,
+        options?: { executionScope?: unknown }
+      ) => {
+        receivedOptions.push(options ?? {});
+        return { ok: true, tailSeq: 1 };
+      },
+    };
+    const scoped = createScopedStreamHost(
+      fakeHost as unknown as Parameters<typeof createScopedStreamHost>[0],
+      sessionId
+    );
+    const result = await scoped.host.appendStreamEvent(
+      sessionId,
+      ev('turn/start', { turn: 1 }, sessionId)
+    );
+    expect(result).toMatchObject({ ok: true });
+    const active = getActiveExecutionScope(sessionId);
+    expect(active).toBeDefined();
+    expect(receivedOptions[0]?.executionScope).toBe(active);
+
+    scoped.dispose();
+    expect(getActiveExecutionScope(sessionId)).toBeUndefined();
   });
 
   test('作用域绑定 appender 自动携带 executionScope：推进 epoch 后旧流写入被拒绝', async () => {

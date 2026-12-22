@@ -13,7 +13,11 @@ import i18n from "@/i18n";
 import { removeStreamController } from "./chat-message-shared";
 import { setMessagesImpl } from "./chat-message-set-messages";
 import { getHasPendingSave, flushSaveBlocks } from "./chat-history.slice";
-import { createClientScope, isScopeCurrent } from "./sessionScope";
+import {
+  createClientScope,
+  guardedCommit,
+  isScopeCurrent,
+} from "./sessionScope";
 import type { MessageSet, MessageGet } from "./chat-message.types";
 
 const logger = createLogger("stores:chat:message");
@@ -498,6 +502,7 @@ export async function deleteMessageImpl(
   // 快照用于失败回滚
   const prev = [...messages];
   const optimistic = messages.filter((m) => m.id !== messageId);
+  const scope = createClientScope(sessionId);
   set({ messages: optimistic });
 
   try {
@@ -511,7 +516,14 @@ export async function deleteMessageImpl(
     // F8（SESS-28，2026-12-20）：失败回滚必须带会话守卫 —— 慢请求在途切会话时
     // 不得把旧会话整表写回当前消息区。仅当消息区仍是本次乐观更新结果时回滚。
     if (get().messages === optimistic) {
-      set({ messages: prev });
+      const committed = guardedCommit(scope, get, () =>
+        set({ messages: prev }),
+      );
+      if (!committed) {
+        logger.warn("deleteMessage:失败时会话作用域已变化，跳过旧快照回滚", {
+          sessionId,
+        });
+      }
     } else {
       logger.warn("deleteMessage:失败时会话/消息区已变化，跳过旧快照回滚", {
         sessionId,
@@ -551,6 +563,7 @@ export async function rollbackToMessageImpl(
   // 快照用于失败回滚 + 撤销
   const prev = [...messages];
   const optimistic = messages.slice(0, index);
+  const scope = createClientScope(sessionId);
   set({ messages: optimistic, rollbackSnapshot: prev });
 
   try {
@@ -569,7 +582,15 @@ export async function rollbackToMessageImpl(
     // F8（SESS-28）：仅当消息区与回滚快照仍是本次操作留下的状态才回滚
     // （切会话/清空/新操作已替换消息区时不得用旧会话快照覆盖）。
     if (get().messages === optimistic && get().rollbackSnapshot === prev) {
-      set({ messages: prev, rollbackSnapshot: null });
+      const committed = guardedCommit(scope, get, () =>
+        set({ messages: prev, rollbackSnapshot: null }),
+      );
+      if (!committed) {
+        logger.warn(
+          "rollbackToMessage:失败时会话作用域已变化，跳过旧快照回滚",
+          { sessionId },
+        );
+      }
     } else {
       logger.warn("rollbackToMessage:失败时会话/消息区已变化，跳过旧快照回滚", {
         sessionId,
@@ -660,6 +681,7 @@ export async function attachStreamImpl(
 ): Promise<void> {
   const sid = sessionId;
   if (!sid) return;
+  const scope = createClientScope(sid);
   if (get().streamControllers[sid] || get().pausedStreams[sid]) {
     logger.debug("attachStream: 本会话已有本地流/挂起流，跳过接入", {
       sessionId: sid,
@@ -764,9 +786,7 @@ export async function attachStreamImpl(
     // 正文唯一来源 = 服务端落盘：成功/失败都做一次增量刷新（失败时也要把界面拉回真相）
     try {
       const msgs = await sessionService.getMessages(sid);
-      if (get().messages[0]?.session_id === sid) {
-        get().mergeRefreshedMessages(msgs);
-      }
+      guardedCommit(scope, get, () => get().mergeRefreshedMessages(msgs));
     } catch (e) {
       handleClientError(
         e,

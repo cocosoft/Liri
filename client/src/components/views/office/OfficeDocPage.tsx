@@ -10,6 +10,7 @@ import { DocIcon } from "../../../assets/icons/navigation";
 import { officeService } from "../../../services/officeService";
 import { officeApi } from "../../../services/officeApi";
 import { handleClientError } from "../../../utils/handleError";
+import { formatFileSize } from "../../../utils/format";
 import { downloadOfficeDoc } from "./officeDownload";
 import { useOfficeStore } from "../../../stores/officeStore";
 import {
@@ -312,11 +313,6 @@ export default function OfficeDocPage() {
     return !keyword || d.name.toLowerCase().includes(keyword);
   });
 
-  function formatSize(bytes: number): string {
-    if (bytes < 1024) return bytes + "B";
-    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + "KB";
-    return (bytes / (1024 * 1024)).toFixed(1) + "MB";
-  }
   function formatDate(mtime: number): string {
     const d = new Date(mtime);
     return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
@@ -609,7 +605,7 @@ export default function OfficeDocPage() {
                             </div>
                           )}
                           <div className="text-xs text-gray-500 dark:text-gray-400">
-                            {formatSize(doc.size)} · {formatDate(doc.mtime)}
+                            {formatFileSize(doc.size)} · {formatDate(doc.mtime)}
                           </div>
                         </div>
                       </div>

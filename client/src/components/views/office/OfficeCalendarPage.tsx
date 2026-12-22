@@ -51,6 +51,37 @@ const WEEKDAY_FULL_KEYS = [
 ];
 type ViewMode = "month" | "week" | "year" | "day";
 
+/**
+ * 拖拽改期：把起止时间整体平移到目标日期（保持原时间点）。
+ * 以 ISO 字符串的 UTC 日期段为准（与 unifiedEvents 的 date/time 显示口径一致）。
+ */
+function shiftEventRangeToDate(
+  start: string,
+  end: string,
+  targetDate: string,
+): { start: string; end: string } | null {
+  const startMs = Date.parse(start);
+  const endMs = Date.parse(end);
+  const oldDay = Date.parse(`${start.slice(0, 10)}T00:00:00Z`);
+  const newDay = Date.parse(`${targetDate}T00:00:00Z`);
+  if (Number.isNaN(startMs) || Number.isNaN(oldDay) || Number.isNaN(newDay)) {
+    return null;
+  }
+  const delta = newDay - oldDay;
+  return {
+    start: new Date(startMs + delta).toISOString(),
+    end: new Date((Number.isNaN(endMs) ? startMs + 3600000 : endMs) + delta).toISOString(),
+  };
+}
+
+/** ISO 时间 → datetime-local 输入值（YYYY-MM-DDTHH:mm，本地时区） */
+function toDateTimeLocalValue(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso.slice(0, 16);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
 /** 响应式布局 Hook */
 function useCalendarLayout() {
   const [width, setWidth] = useState(window.innerWidth);
@@ -147,6 +178,12 @@ export default function OfficeCalendarPage() {
     }
   }, [searchParams]);
   const [showAddDialog, setShowAddDialog] = useState(false);
+  /** 正在编辑的手动日程（null 表示未打开编辑弹窗） */
+  const [editingEvent, setEditingEvent] = useState<CalendarEventItem | null>(
+    null,
+  );
+  /** 拖拽悬停的日期（用于落点高亮） */
+  const [dragOverDate, setDragOverDate] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>("month");
 
   const today = new Date();
@@ -180,6 +217,20 @@ export default function OfficeCalendarPage() {
 
   /** 拖拽提示 */
   const [dragTip, setDragTip] = useState<string | null>(null);
+  const dragTipTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  /** 显示底部提示（统一清理上一个定时器） */
+  function showDragTip(message: string) {
+    if (dragTipTimerRef.current) clearTimeout(dragTipTimerRef.current);
+    setDragTip(message);
+    dragTipTimerRef.current = setTimeout(() => setDragTip(null), 2500);
+  }
+
+  useEffect(() => {
+    return () => {
+      if (dragTipTimerRef.current) clearTimeout(dragTipTimerRef.current);
+    };
+  }, []);
 
   /** 定时任务面板 */
   const [cronTasks, setCronTasks] = useState<CronTask[]>([]);
@@ -457,6 +508,46 @@ export default function OfficeCalendarPage() {
     }
   }
 
+  /** 编辑日程：保存更新（摘要/时间/描述/地点/状态/优先级/标签） */
+  async function handleUpdateEvent(data: CalendarAddFormData) {
+    if (!editingEvent) return;
+    setError(null);
+    try {
+      const res = await officeService.updateCalendarEvent(editingEvent.id, {
+        summary: data.summary,
+        start: data.start,
+        end: data.end,
+        // 传空串而非 undefined：后端按字段合并，JSON 会丢弃 undefined ⇒ 清空描述/地点不生效
+        description: data.description ?? "",
+        location: data.location ?? "",
+        status: data.status,
+        priority: data.priority,
+        tags: data.tags
+          ? data.tags
+              .split(",")
+              .map((s) => s.trim())
+              .filter(Boolean)
+          : [],
+      });
+      const wrapped = res as unknown as {
+        ok?: boolean;
+        error?: { message?: string };
+      };
+      if (wrapped.ok === false) {
+        setError(
+          wrapped.error?.message ?? t("office.calUpdateError", "更新日程失败"),
+        );
+        setTimeout(() => setError(null), 4000);
+        return;
+      }
+      refreshMerged();
+    } catch {
+      // @ignore-catch — 失败已通过页面错误横幅展示给用户
+      setError(t("office.calUpdateError", "更新日程失败"));
+      setTimeout(() => setError(null), 4000);
+    }
+  }
+
   /** 更新事件状态 */
   async function handleUpdateEventStatus(id: string, status: EventStatus) {
     try {
@@ -555,14 +646,80 @@ export default function OfficeCalendarPage() {
   function handleDragStart(e: React.DragEvent, ev: UnifiedCalendarEvent) {
     if (!ev.draggable) {
       e.preventDefault();
-      setDragTip(t("office.calCronCantDrag", "请到定时任务页面修改调度时间"));
-      setTimeout(() => setDragTip(null), 2500);
+      showDragTip(t("office.calCronCantDrag", "请到定时任务页面修改调度时间"));
       return;
     }
     e.dataTransfer.setData(
       "text/plain",
       JSON.stringify({ id: ev.sourceId, date: ev.date }),
     );
+    e.dataTransfer.effectAllowed = "move";
+  }
+
+  /** 拖拽经过日期格：允许放置并记录高亮日期 */
+  function handleCellDragOver(e: React.DragEvent, dateStr: string) {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    if (dragOverDate !== dateStr) setDragOverDate(dateStr);
+  }
+
+  /** 拖拽离开日期格 */
+  function handleCellDragLeave(e: React.DragEvent) {
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+      setDragOverDate(null);
+    }
+  }
+
+  /** 拖拽放下：把手动日程改期到目标日期（保持原时间点） */
+  async function handleDropReschedule(e: React.DragEvent, targetDate: string) {
+    e.preventDefault();
+    setDragOverDate(null);
+    let payload: { id?: string; date?: string } | null = null;
+    try {
+      payload = JSON.parse(e.dataTransfer.getData("text/plain")) as {
+        id?: string;
+        date?: string;
+      };
+    } catch {
+      // @ignore-catch — 非法拖拽载荷（如外部文本）直接忽略，不影响页面
+      return;
+    }
+    if (!payload?.id) return;
+    const source = mergedCalendar?.data.calendarEvents?.find(
+      (ev) => ev.id === payload!.id,
+    );
+    if (!source) return;
+    // 原地放下不做处理
+    if (source.start.slice(0, 10) === targetDate) return;
+    const range = shiftEventRangeToDate(source.start, source.end, targetDate);
+    if (!range) {
+      setError(t("office.calRescheduleFailed", "调整日程日期失败"));
+      setTimeout(() => setError(null), 4000);
+      return;
+    }
+    try {
+      const res = await officeService.updateCalendarEvent(source.id, range);
+      const wrapped = res as unknown as {
+        ok?: boolean;
+        error?: { message?: string };
+      };
+      if (wrapped.ok === false) {
+        setError(
+          wrapped.error?.message ??
+            t("office.calRescheduleFailed", "调整日程日期失败"),
+        );
+        setTimeout(() => setError(null), 4000);
+        return;
+      }
+      await refreshMerged();
+      showDragTip(
+        t("office.calRescheduled", "已移动到 {{date}}", { date: targetDate }),
+      );
+    } catch {
+      // @ignore-catch — 失败已通过页面错误横幅展示给用户
+      setError(t("office.calRescheduleFailed", "调整日程日期失败"));
+      setTimeout(() => setError(null), 4000);
+    }
   }
 
   // 全局点击关闭右键菜单
@@ -1172,6 +1329,27 @@ export default function OfficeCalendarPage() {
             />
           )}
 
+          {editingEvent && (
+            <CalendarAddDialog
+              key={editingEvent.id}
+              open
+              onClose={() => setEditingEvent(null)}
+              initialData={{
+                summary: editingEvent.summary,
+                start: toDateTimeLocalValue(editingEvent.start),
+                end: toDateTimeLocalValue(
+                  editingEvent.end || editingEvent.start,
+                ),
+                description: editingEvent.description ?? "",
+                location: editingEvent.location ?? "",
+                status: editingEvent.status ?? "pending",
+                priority: editingEvent.priority ?? 3,
+                tags: editingEvent.tags?.join(", ") ?? "",
+              }}
+              onSave={handleUpdateEvent}
+            />
+          )}
+
           {/* 月/周/年 切换面板 */}
           <div className="flex-1 flex flex-col min-h-0">
             {/* 视图切换 bar */}
@@ -1309,6 +1487,7 @@ export default function OfficeCalendarPage() {
                       {week.map((cell, di) => (
                         <div
                           key={di}
+                          data-cal-date={cell.dateStr}
                           onClick={() =>
                             cell.isCurrentMonth && handleDayClick(cell.dateStr)
                           }
@@ -1316,9 +1495,17 @@ export default function OfficeCalendarPage() {
                             cell.isCurrentMonth &&
                             handleDayDoubleClick(cell.dateStr)
                           }
+                          onDragOver={(e) =>
+                            handleCellDragOver(e, cell.dateStr)
+                          }
+                          onDragLeave={handleCellDragLeave}
+                          onDrop={(e) =>
+                            void handleDropReschedule(e, cell.dateStr)
+                          }
                           className={`border-r border-gray-100 dark:border-gray-800 p-1 min-h-0 overflow-hidden
                           ${cell.isCurrentMonth ? "cursor-pointer hover:bg-blue-50 dark:hover:bg-blue-950" : "bg-gray-50 dark:bg-gray-900/50 opacity-50"}
-                          ${cell.dateStr === selectedDate ? "ring-2 ring-blue-400 ring-inset bg-blue-50/50 dark:bg-blue-950/50" : ""}`}
+                          ${cell.dateStr === selectedDate ? "ring-2 ring-blue-400 ring-inset bg-blue-50/50 dark:bg-blue-950/50" : ""}
+                          ${dragOverDate === cell.dateStr ? "ring-2 ring-blue-500 ring-inset bg-blue-100/70 dark:bg-blue-900/50" : ""}`}
                         >
                           <div
                             className={`text-xs mb-0.5 font-medium ${di === 0 || di === 6 ? "text-red-400 dark:text-red-500" : "text-gray-500 dark:text-gray-400"}`}
@@ -1356,10 +1543,12 @@ export default function OfficeCalendarPage() {
                                 return (
                                   <div
                                     key={`${ev.source}-${ev.sourceId}`}
+                                    data-cal-event-id={ev.sourceId}
                                     className={`text-xs px-1 py-0.5 rounded truncate leading-tight ${stateColors ?? `${colors.bg} ${colors.text}`}`}
                                     title={`${ev.summary} (${ev.time ?? ""})`}
                                     draggable={ev.draggable}
                                     onDragStart={(e) => handleDragStart(e, ev)}
+                                    onDragEnd={() => setDragOverDate(null)}
                                     onContextMenu={(e) =>
                                       handleContextMenu(e, ev)
                                     }
@@ -1433,12 +1622,17 @@ export default function OfficeCalendarPage() {
                   {weekDays.map((wd) => (
                     <div
                       key={wd.dateStr}
+                      data-cal-date={wd.dateStr}
                       onClick={() => handleDayClick(wd.dateStr)}
                       onDoubleClick={() => handleDayDoubleClick(wd.dateStr)}
+                      onDragOver={(e) => handleCellDragOver(e, wd.dateStr)}
+                      onDragLeave={handleCellDragLeave}
+                      onDrop={(e) => void handleDropReschedule(e, wd.dateStr)}
                       className={`border-r border-gray-100 dark:border-gray-800 last:border-r-0 p-2 overflow-y-auto
                       cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-900
                       ${wd.isToday ? "bg-blue-50/50 dark:bg-blue-950/50" : ""}
-                      ${wd.dateStr === selectedDate ? "ring-2 ring-blue-400 ring-inset" : ""}`}
+                      ${wd.dateStr === selectedDate ? "ring-2 ring-blue-400 ring-inset" : ""}
+                      ${dragOverDate === wd.dateStr ? "ring-2 ring-blue-500 ring-inset bg-blue-100/70 dark:bg-blue-900/50" : ""}`}
                     >
                       {wd.events.length === 0 ? (
                         <div className="text-xs text-gray-300 dark:text-gray-600 mt-2 text-center">
@@ -1453,10 +1647,12 @@ export default function OfficeCalendarPage() {
                             return (
                               <div
                                 key={`${ev.source}-${ev.sourceId}`}
+                                data-cal-event-id={ev.sourceId}
                                 className={`text-xs px-1.5 py-1 rounded ${stateColors ?? `${colors.bg} ${colors.text}`}`}
                                 title={`${ev.summary}${ev.details ? ` · ${ev.details}` : ""}`}
                                 draggable={ev.draggable}
                                 onDragStart={(e) => handleDragStart(e, ev)}
+                                onDragEnd={() => setDragOverDate(null)}
                                 onContextMenu={(e) => handleContextMenu(e, ev)}
                               >
                                 <div className="font-medium truncate">
@@ -1559,6 +1755,18 @@ export default function OfficeCalendarPage() {
                   </span>
                 )}
               </div>
+              <button
+                onClick={() => {
+                  const full = mergedCalendar?.data.calendarEvents?.find(
+                    (e) => e.id === contextMenu.event.sourceId,
+                  );
+                  closeContextMenu();
+                  if (full) setEditingEvent(full);
+                }}
+                className="w-full text-left px-3 py-1.5 text-sm text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950 transition-colors"
+              >
+                ✏️ {t("office.calEditEvent", "编辑日程")}
+              </button>
               {contextMenu.event.status !== "completed" && (
                 <button
                   onClick={() => {

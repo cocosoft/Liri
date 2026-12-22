@@ -377,6 +377,7 @@ export const zhWorkspaceOffice = {
   generatingProgress: "AI 正在处理您的请求...",
   docGeneratedPlaceholder: "(文档已生成)",
   docGenerateError: "抱歉，文档生成遇到问题：{{error}}",
+  sessionCreateError: "创建办公会话失败：{{error}}",
   collapseAiPanel: "收起AI面板",
   expandAiPanel: "展开AI面板",
   componentLoadFailed: "组件加载失败",

@@ -310,12 +310,27 @@ export default function OfficePage() {
           const newSession = await sessionStore.createSession(
             t("office.sessionTitle", "办公文档"),
           );
-          sessionId = newSession?.id ?? "office-default";
+          const createdId = newSession?.id;
+          if (!createdId) {
+            throw new Error(t("office.sessionCreateError", "创建办公会话失败"));
+          }
+          sessionId = createdId;
           saveStoredOfficeChatSessionId(sessionId);
           logger.debug("创建办公专用会话", { sessionId });
         } catch (err) {
-          logger.error("创建会话失败", err);
-          sessionId = "office-default";
+          // CS04：不用伪造的会话 ID 继续发送；明确报错并结束本次请求
+          handleClientError(err, {
+            module: "views:office:OfficePage",
+            action: "createOfficeSession",
+          });
+          const errMsg = err instanceof Error ? err.message : String(err);
+          officeStore.addChatMessage({
+            id: `err-${Date.now()}`,
+            role: "assistant",
+            content: t("office.sessionCreateError", { error: errMsg }),
+            timestamp: Date.now(),
+          });
+          return;
         }
       }
       officeSessionIdRef.current = sessionId;

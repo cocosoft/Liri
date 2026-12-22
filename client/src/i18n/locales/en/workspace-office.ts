@@ -298,6 +298,7 @@ export const enWorkspaceOffice = {
   generatingProgress: "AI is processing your request...",
   docGeneratedPlaceholder: "(Document generated)",
   docGenerateError: "Sorry, document generation failed: {{error}}",
+  sessionCreateError: "Failed to create office session: {{error}}",
   collapseAiPanel: "Collapse AI panel",
   expandAiPanel: "Expand AI panel",
   componentLoadFailed: "Failed to load component",

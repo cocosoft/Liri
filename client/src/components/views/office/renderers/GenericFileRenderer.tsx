@@ -6,7 +6,7 @@
  * （加载中 / 渲染中 / 已渲染 / 部分降级 / 失败），与 chat 面板保持同一套渲染能力。
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import FilePreviewContent from "../../../ChatArea/FilePreviewContent";
 import MarkdownRenderer, {
@@ -15,6 +15,7 @@ import MarkdownRenderer, {
 import { buildFilePreview, inferFileType } from "../../../../stores/chat";
 import type { FileInfo } from "../../../../stores/officeStore";
 import type { FilePreview } from "../../../../types";
+import { parseMarkdownFrontmatter } from "../markdownFrontmatter";
 
 interface GenericFileRendererProps {
   file: FileInfo;
@@ -65,6 +66,10 @@ export function GenericFileRenderer({
   const [mdStatus, setMdStatus] = useState<MarkdownViewStatus>("loading");
   const [reloadTick, setReloadTick] = useState(0);
   const isMarkdown = inferFileType(file.name) === "markdown";
+  const parsedMarkdown = useMemo(
+    () => parseMarkdownFrontmatter(preview?.content ?? ""),
+    [preview?.content],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -118,11 +123,38 @@ export function GenericFileRenderer({
         </div>
         <div className="max-w-none flex-1 min-h-0 overflow-auto p-4">
           {preview ? (
-            <MarkdownRenderer
-              content={preview.content}
-              baseFilePath={preview.path}
-              onRenderStatusChange={setMdStatus}
-            />
+            <>
+              {parsedMarkdown.fields && parsedMarkdown.fields.length > 0 && (
+                <dl
+                  data-testid="md-frontmatter"
+                  className="mb-4 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs dark:border-gray-700 dark:bg-gray-900"
+                >
+                  {parsedMarkdown.fields.map((field, index) => (
+                    <div
+                      key={`${field.key}-${index}`}
+                      className="flex gap-2 py-0.5"
+                    >
+                      <dt className="shrink-0 font-medium text-gray-500 dark:text-gray-400">
+                        {field.key}
+                      </dt>
+                      <dd className="min-w-0 whitespace-pre-wrap break-words text-gray-700 dark:text-gray-300">
+                        {field.value}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+              {parsedMarkdown.raw && (
+                <pre className="mb-4 overflow-x-auto rounded-lg border border-gray-200 bg-gray-50 p-3 text-xs text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">
+                  {parsedMarkdown.raw}
+                </pre>
+              )}
+              <MarkdownRenderer
+                content={parsedMarkdown.body}
+                baseFilePath={preview.path}
+                onRenderStatusChange={setMdStatus}
+              />
+            </>
           ) : error ? (
             <PreviewLoadError message={error} onRetry={retry} />
           ) : (

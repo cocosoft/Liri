@@ -24,6 +24,25 @@ function stripInlineMarkdown(text: string): string {
     .trim();
 }
 
+/**
+ * 根据当前滚动位置选出激活标题序号：
+ * 取 top <= viewportTop + offset 的最后一个标题（视口顶部最近滚过的标题）；
+ * 全部在下方时回退第一个标题；无标题返回 null。
+ */
+export function pickActiveMarkdownHeading(
+  tops: readonly number[],
+  viewportTop: number,
+  offset = 64,
+): number | null {
+  if (tops.length === 0) return null;
+  const threshold = viewportTop + offset;
+  let active = 0;
+  for (let index = 0; index < tops.length; index += 1) {
+    if (tops[index]! <= threshold) active = index;
+  }
+  return active;
+}
+
 export function parseMarkdownHeadings(markdown: string): MarkdownHeading[] {
   const headings: MarkdownHeading[] = [];
   let fence: string | null = null;

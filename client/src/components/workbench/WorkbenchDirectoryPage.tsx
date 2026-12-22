@@ -217,10 +217,10 @@ export default function WorkbenchDirectoryPage() {
           type="button"
           onClick={() => toggleHighFrequency(item.id)}
           aria-label={
-            pinned ? t("workbench.unpinHighFreq") : t("workbench.pinHighFreq")
+            pinned ? t("workbench.unpinHighFreq") : t("workbench.pinToHighFreq")
           }
           title={
-            pinned ? t("workbench.unpinHighFreq") : t("workbench.pinHighFreq")
+            pinned ? t("workbench.unpinHighFreq") : t("workbench.pinToHighFreq")
           }
           data-testid={`workbench-pin-${item.id}`}
           className={`absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded text-xs transition-colors ${

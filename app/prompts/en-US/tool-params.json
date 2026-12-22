@@ -264,7 +264,7 @@
     "music.outputPath": "Path for the output audio file",
     "music.startTime": "Start time in seconds for trim action",
     "music.volume": "Volume multiplier (e.g., 0.5 halves volume, 2.0 doubles) for volume action",
-    "notebook.action": "Operation type: create, open, save, addCodeCell, addMarkdownCell, executeCell, export, list, delete",
+    "notebook.action": "Operation type: create, open, save, addCodeCell, addMarkdownCell, executeCell, executeAllCells, export, list, delete",
     "notebook.cellId": "Cell ID",
     "notebook.cell_index": "Cell index (compatible with the NotebookEditTool interface)",
     "notebook.code": "Code content",

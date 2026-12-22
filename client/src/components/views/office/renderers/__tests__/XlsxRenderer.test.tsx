@@ -212,6 +212,45 @@ describe("XlsxRenderer 表格预览", () => {
     expect(screen.queryByTestId("xlsx-search-input")).toBeNull();
   });
 
+  it("浏览器支持富文本剪贴板时同时写入 TSV 与 HTML 表格", async () => {
+    const writeMock = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: vi.fn(), write: writeMock },
+    });
+    const originalClipboardItem = globalThis.ClipboardItem;
+    class FakeClipboardItem {
+      readonly data: Record<string, Blob>;
+      constructor(data: Record<string, Blob>) {
+        this.data = data;
+      }
+    }
+    vi.stubGlobal("ClipboardItem", FakeClipboardItem);
+    try {
+      const { container } = render(<XlsxRenderer file={file} />);
+      await screen.findByText("苹果");
+      fireEvent.click(container.querySelector('[data-cell="0:0"]')!);
+      fireEvent.click(screen.getByLabelText("复制单元格"));
+
+      await waitFor(() => expect(writeMock).toHaveBeenCalledTimes(1));
+      const item = writeMock.mock.calls[0]?.[0]?.[0] as FakeClipboardItem;
+      const text = await item.data["text/plain"]!.text();
+      const html = await item.data["text/html"]!.text();
+      expect(text).toBe("名称");
+      expect(html).toBe("<table><tr><td>名称</td></tr></table>");
+    } finally {
+      vi.stubGlobal("ClipboardItem", originalClipboardItem);
+    }
+  });
+
+  it("公式栏内容使用横向滚动而不是截断", async () => {
+    render(<XlsxRenderer file={file} />);
+    await screen.findByText("苹果");
+    expect(screen.getByTestId("xlsx-formula-value").className).toContain(
+      "overflow-x-auto",
+    );
+  });
+
   it("支持 Shift 点击 / Shift+方向键范围选择，并按 TSV 复制选区", async () => {
     const { container } = render(<XlsxRenderer file={file} />);
     await screen.findByText("苹果");

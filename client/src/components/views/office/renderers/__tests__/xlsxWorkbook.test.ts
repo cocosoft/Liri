@@ -7,6 +7,7 @@ import { strToU8, zipSync } from "fflate";
 import {
   assertXlsxCellLimit,
   buildSheetModel,
+  buildXlsxRangeHtml,
   columnLabel,
   computeSelectionStats,
   countXlsxWorkbookCells,
@@ -136,6 +137,19 @@ describe("xlsxWorkbook 表格模型", () => {
     expect(
       computeSelectionStats(model, { r1: 0, c1: 0, r2: 0, c2: 0 }),
     ).toEqual({ count: 1, numericCount: 0, sum: 0, average: null });
+  });
+
+  it("buildXlsxRangeHtml 生成转义后的 HTML 表格（含保存的公式结果）", () => {
+    const ws = XLSX.utils.aoa_to_sheet([
+      ["<a&b>", "\"引号\""],
+      ["", ""],
+    ]);
+    ws["B2"] = { t: "n", v: 12, f: "SUM(10,2)" } as XLSX.CellObject;
+    const model = buildSheetModel("Sheet1", ws);
+    const html = buildXlsxRangeHtml(model, { r1: 0, c1: 0, r2: 1, c2: 1 });
+    expect(html).toBe(
+      "<table><tr><td>&lt;a&amp;b&gt;</td><td>&quot;引号&quot;</td></tr><tr><td></td><td>12</td></tr></table>",
+    );
   });
 
   it("findXlsxMatches 匹配展示文本与公式（大小写不敏感、行优先）", () => {

@@ -16,6 +16,7 @@ import { sanitizePptxSvg } from "./purifyConfig";
 import { resolveDocBlob } from "./officeBlob";
 import { handleClientError } from "../../../../utils/handleError";
 import { extractPptxNotes } from "../../../../utils/pptxNotes";
+import { resolvePptxKeyAction } from "../pptxKeyNav";
 
 const SLIDE_SEPARATOR = "|||PPTX_SLIDE|||";
 
@@ -103,7 +104,8 @@ export function PptxRenderer({ file }: PptxRendererProps) {
         const svgStrings = await Promise.all(
           svgs.map(async (svg) => {
             svg.setAttribute("width", "100%");
-            svg.setAttribute("height", "auto");
+            // 高度由容器 CSS（h-auto）按 viewBox 比例决定；SVG height="auto" 非法长度会刷控制台错误
+            svg.removeAttribute("height");
             const raw = new XMLSerializer().serializeToString(svg);
             // 先把 blob: 图片内联为 data URI：cleanup() 会 revoke blob URL，缓存后再打开会丢图
             const inlined = await inlinePptxBlobImages(raw);
@@ -214,23 +216,17 @@ export function PptxRenderer({ file }: PptxRendererProps) {
       ) {
         return;
       }
-      if (e.key === "ArrowLeft") {
-        e.preventDefault();
-        goToSlide(activeIndex - 1);
-      } else if (e.key === "ArrowRight") {
-        e.preventDefault();
-        goToSlide(activeIndex + 1);
-      } else if (e.key === "Home") {
-        e.preventDefault();
-        goToSlide(0);
-      } else if (e.key === "End") {
-        e.preventDefault();
-        goToSlide(slideCount - 1);
-      }
+      const action = resolvePptxKeyAction(e.key, presenting);
+      if (!action) return;
+      e.preventDefault();
+      if (action === "prev") goToSlide(activeIndex - 1);
+      else if (action === "next") goToSlide(activeIndex + 1);
+      else if (action === "first") goToSlide(0);
+      else goToSlide(slideCount - 1);
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [activeIndex, goToSlide, slideCount]);
+  }, [activeIndex, goToSlide, presenting, slideCount]);
 
   /** 缩略图栏跟随当前页滚动 */
   useEffect(() => {

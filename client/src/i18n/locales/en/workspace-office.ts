@@ -300,6 +300,12 @@ export const enWorkspaceOffice = {
   xlsxUnsupportedShapes: "shapes",
   xlsxUnsupportedConditionalFormatting: "conditional formatting",
   xlsxUnsupportedSeparator: ", ",
+  xlsxFileTooLarge:
+    "File exceeds {{mb}} MB and cannot be previewed; download to view it",
+  xlsxTooManyCells:
+    "Workbook exceeds {{limit}} cells and cannot be previewed",
+  xlsxParseTimeout:
+    "Spreadsheet parsing timed out after {{seconds}}s; try again or download",
   xlsxFormulaWarningBadge: "! {{count}} formulas without results",
   xlsxFormulaWarningHint:
     "{{count}} formulas have no cached results in this workbook. The preview shows saved results only and does not recalculate, so those cells may appear empty. Recalculate in a local spreadsheet app to view them.",

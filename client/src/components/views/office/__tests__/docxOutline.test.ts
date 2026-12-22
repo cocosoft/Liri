@@ -2,7 +2,7 @@
 // Copyright (c) 2026 190615273@qq.com
 
 import { describe, expect, it } from "vitest";
-import { buildDocxOutline } from "../docxOutline";
+import { buildDocxOutline, pickActiveDocxHeading } from "../docxOutline";
 
 describe("buildDocxOutline（DOCX 标题大纲）", () => {
   it("提取 h1–h6 文本与层级，并注入稳定的顺序锚点 id", () => {
@@ -33,5 +33,26 @@ describe("buildDocxOutline（DOCX 标题大纲）", () => {
     const result = buildDocxOutline("<p>纯正文</p>");
     expect(result.headings).toEqual([]);
     expect(result.html).toContain("<p>纯正文</p>");
+  });
+});
+
+describe("pickActiveDocxHeading（滚动位置 → 激活标题）", () => {
+  const positions = [
+    { id: "a", top: -200 },
+    { id: "b", top: 40 },
+    { id: "c", top: 300 },
+  ];
+
+  it("取视口顶部（含偏移）最近滚过的标题", () => {
+    expect(pickActiveDocxHeading(positions, 0)).toBe("b");
+    expect(pickActiveDocxHeading(positions, 0, 20)).toBe("a");
+    expect(pickActiveDocxHeading(positions, 260)).toBe("c");
+  });
+
+  it("全部在下方回退首个标题，空列表返回 null", () => {
+    expect(
+      pickActiveDocxHeading([{ id: "a", top: 200 }, { id: "b", top: 500 }], 0),
+    ).toBe("a");
+    expect(pickActiveDocxHeading([], 0)).toBeNull();
   });
 });

@@ -16,6 +16,31 @@ export interface DocxOutlineResult {
   headings: DocxHeading[];
 }
 
+export interface DocxHeadingPosition {
+  id: string;
+  /** 相对滚动容器视口顶部的偏移（px），负值表示已滚过 */
+  top: number;
+}
+
+/**
+ * 根据当前滚动位置选出激活标题：
+ * 取 top <= viewportTop + offset 的最后一个标题（即视口顶部最近滚过的标题）；
+ * 全部在下方时回退第一个标题；无标题返回 null。
+ */
+export function pickActiveDocxHeading(
+  headings: readonly DocxHeadingPosition[],
+  viewportTop: number,
+  offset = 64,
+): string | null {
+  if (headings.length === 0) return null;
+  const threshold = viewportTop + offset;
+  let active = headings[0]!.id;
+  for (const heading of headings) {
+    if (heading.top <= threshold) active = heading.id;
+  }
+  return active;
+}
+
 export function buildDocxOutline(rawHtml: string): DocxOutlineResult {
   const doc = new DOMParser().parseFromString(
     `<div id="docx-outline-root">${rawHtml}</div>`,

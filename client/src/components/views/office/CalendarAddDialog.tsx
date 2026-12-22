@@ -33,7 +33,8 @@ interface CalendarAddDialogProps {
   defaultDate?: string;
   /** 编辑模式下的现有数据 */
   initialData?: Partial<CalendarAddFormData>;
-  onSave: (data: CalendarAddFormData) => Promise<void>;
+  /** 返回 false 表示保存失败：不关闭弹窗、保留用户输入 */
+  onSave: (data: CalendarAddFormData) => Promise<boolean | void>;
 }
 
 export default function CalendarAddDialog({
@@ -80,7 +81,7 @@ export default function CalendarAddDialog({
     if (!summary || !start) return;
     setSaving(true);
     try {
-      await onSave({
+      const ok = await onSave({
         summary,
         start: new Date(start).toISOString(),
         end: end ? new Date(end).toISOString() : new Date(start).toISOString(),
@@ -91,8 +92,10 @@ export default function CalendarAddDialog({
         tags: tags || undefined,
         syncToNotification,
       });
-      onClose();
-      reset();
+      if (ok !== false) {
+        onClose();
+        reset();
+      }
     } finally {
       setSaving(false);
     }

@@ -432,7 +432,7 @@ export default function OfficeCalendarPage() {
     return events;
   }, [mergedCalendar, visibleSources, statusFilter, t]);
 
-  async function handleSaveEvent(data: CalendarAddFormData) {
+  async function handleSaveEvent(data: CalendarAddFormData): Promise<boolean> {
     setError(null);
     try {
       // G-11 修复：检查响应 ok，添加失败不再静默当作成功
@@ -455,7 +455,7 @@ export default function OfficeCalendarPage() {
           wrapped.error?.message ?? t("office.calAddError", "添加日程失败"),
         );
         setTimeout(() => setError(null), 4000);
-        return;
+        return false;
       }
       // 同步到消息中心待办
       if (data.syncToNotification) {
@@ -479,6 +479,7 @@ export default function OfficeCalendarPage() {
           });
       }
       refreshMerged();
+      return true;
     } catch (err) {
       handleClientError(err, {
         module: "views:office:CalendarPage",
@@ -486,12 +487,15 @@ export default function OfficeCalendarPage() {
       });
       setError(t("office.calAddError", "添加日程失败"));
       setTimeout(() => setError(null), 4000);
+      return false;
     }
   }
 
   /** 编辑日程：保存更新（摘要/时间/描述/地点/状态/优先级/标签） */
-  async function handleUpdateEvent(data: CalendarAddFormData) {
-    if (!editingEvent) return;
+  async function handleUpdateEvent(
+    data: CalendarAddFormData,
+  ): Promise<boolean> {
+    if (!editingEvent) return false;
     setError(null);
     try {
       const res = await officeService.updateCalendarEvent(editingEvent.id, {
@@ -519,9 +523,10 @@ export default function OfficeCalendarPage() {
           wrapped.error?.message ?? t("office.calUpdateError", "更新日程失败"),
         );
         setTimeout(() => setError(null), 4000);
-        return;
+        return false;
       }
       refreshMerged();
+      return true;
     } catch (err) {
       handleClientError(err, {
         module: "views:office:CalendarPage",
@@ -529,6 +534,7 @@ export default function OfficeCalendarPage() {
       });
       setError(t("office.calUpdateError", "更新日程失败"));
       setTimeout(() => setError(null), 4000);
+      return false;
     }
   }
 

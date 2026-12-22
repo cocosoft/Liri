@@ -24,6 +24,12 @@ import type { Message } from '@modules/session/types/message';
 import { EventLogStorage } from '@modules/session/storage/EventLogStorage';
 import { ChatEventLogStore } from '../../src/chat/manager/eventLogStore';
 import { ChatMessagePersistence } from '../../src/chat/manager/messagePersistence';
+import {
+  activateExecutionScope,
+  advanceSessionEpoch,
+  createExecutionScope,
+  deactivateExecutionScope,
+} from '../../src/chat/manager/sessionExecutionScope';
 import { __resetTurnEndRegistry } from '../../src/chat/turnEndRegistry';
 
 interface GuardedAppendResult {
@@ -376,5 +382,66 @@ describe('ChatEventLogStore.appendStreamEvent：事件不变量护栏', () => {
       (message.metadata as Record<string, unknown> | undefined)?.pendingRepair
     ).toBe(true);
     expect(await log.getTailSeq()).toBe(0);
+  });
+
+  test('活动执行作用域下消息持久化事件自动携带作用域，推进 epoch 后拒绝', async () => {
+    const { store, sessionId } = makeStore();
+    const scope = createExecutionScope(sessionId, 1);
+    activateExecutionScope(scope);
+    try {
+      const start = await append(
+        store,
+        sessionId,
+        ev('turn/start', { turn: 1 }, sessionId)
+      );
+      expect(start.ok).toBe(true);
+
+      const log = store.getOrCreateEventLog(sessionId);
+      const persistence = new ChatMessagePersistence({
+        chatSessions: new Map(),
+        sessionGateway: {} as never,
+        getOrCreateEventLog: () => log,
+        appendEventChecked: (sid: string, event: LiriEvent) =>
+          store.appendEventChecked(sid, event),
+        rebuildToolCallSeqMap: async () => {},
+        toolCallSeqMap: new Map<string, number>(),
+        toolResultCallIds: new Set<string>(),
+        toolCallNameMap: new Map<string, string>(),
+        requestReconcile: () => {},
+        pendingPersistPromises: new Set(),
+        createAssistantMessage: () => ({}) as never,
+        getStreamTailSeq: async () => log.getTailSeq(),
+        isStreaming: () => false,
+      } as never);
+      const firstMessage = {
+        id: 'msg-active-scope-1',
+        role: 'user',
+        sessionId,
+        content: 'hello',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      } as unknown as Message;
+      await persistence.appendEventsForMessage(sessionId, firstMessage);
+      const beforeCount = (await readEvents(store, sessionId)).length;
+      expect(beforeCount).toBeGreaterThan(1);
+
+      advanceSessionEpoch(sessionId);
+      const secondMessage = {
+        id: 'msg-active-scope-2',
+        role: 'user',
+        sessionId,
+        content: 'stale write',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      } as unknown as Message;
+      await persistence.appendEventsForMessage(sessionId, secondMessage);
+      expect(
+        (secondMessage.metadata as Record<string, unknown> | undefined)
+          ?.pendingRepair
+      ).toBe(true);
+      expect((await readEvents(store, sessionId)).length).toBe(beforeCount);
+    } finally {
+      deactivateExecutionScope(scope);
+    }
   });
 });

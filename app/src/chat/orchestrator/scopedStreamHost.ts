@@ -10,21 +10,50 @@
  */
 
 import type { ChatOrchestratorHost } from './ChatOrchestratorHost.js';
-import { createScopedStreamAppender } from '../manager/sessionExecutionScope';
+import {
+  activateExecutionScope,
+  createScopedStreamAppender,
+  deactivateExecutionScope,
+  type SessionExecutionScope,
+} from '../manager/sessionExecutionScope';
 
-export function withScopedStreamHost(
+export interface ScopedStreamHost {
+  host: ChatOrchestratorHost;
+  dispose: () => void;
+}
+
+export function createScopedStreamHost(
   host: ChatOrchestratorHost,
   initialSessionId?: string
-): ChatOrchestratorHost {
+): ScopedStreamHost {
   const baseHost = host;
+  let currentScope: SessionExecutionScope | null = null;
   const scopedAppend = createScopedStreamAppender(
     (sid, event, options) => baseHost.appendStreamEvent(sid, event, options),
-    initialSessionId
+    initialSessionId,
+    (scope) => {
+      currentScope = scope;
+      activateExecutionScope(scope);
+    }
   );
-  return new Proxy(baseHost, {
+  const scopedHost = new Proxy(baseHost, {
     get(target, prop, receiver) {
       if (prop === 'appendStreamEvent') return scopedAppend;
       return Reflect.get(target, prop, receiver);
     },
   });
+  return {
+    host: scopedHost,
+    dispose: () => {
+      if (currentScope) deactivateExecutionScope(currentScope);
+      currentScope = null;
+    },
+  };
+}
+
+export function withScopedStreamHost(
+  host: ChatOrchestratorHost,
+  initialSessionId?: string
+): ChatOrchestratorHost {
+  return createScopedStreamHost(host, initialSessionId).host;
 }

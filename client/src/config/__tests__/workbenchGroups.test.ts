@@ -7,13 +7,13 @@
  * 本用例锁住结构本身，防止后续"加一个入口"把组又撑回 9 项：
  *  ① 组数固定为 7，且顺序 = WORKBENCH_GROUPS_META；
  *  ② 每组 1..6 项（上限 6 是本次改造的核心约束）；
- *  ③ 条目总数 = 29 且 id 唯一（防止拆分时漏项/重复登记）；
+ *  ③ 条目总数 = 28 且 id 唯一（防止拆分时漏项/重复登记）；
  *
  * 数量沿革（如实）：拆分时 32 项；`def565eb0`（2026-11-25「收敛 /dream 双入口」）移除
  * `wb-dream` 条目 ⇒ 31 项；2026-12-03（Agent 治理）移除 `wb-loops` / `wb-autoreply`
  * （前者合并到定时任务，后者接线前隐藏）并把定时任务归入「自动化」组 ⇒ 29 项 / 7 组；
  * 2026-12-06（M3）自动回复接线验收后恢复 `wb-autoreply`（「自动化」组，order 20）⇒ 30 项；
- * 2026-12-22 办公入口迁回左侧高频区（`surfaces: ["high","home"]`）⇒ 工作台 29 项。
+ * 2026-12-22 办公、媒体入口迁回左侧高频区（`surfaces: ["high","home"]`）⇒ 工作台 28 项。
  *  ④ 工作台条目不得再借用 `settings.*` 命名（这些页只存在于工作台，名字应自己拥有）；
  *  ⑤ 同组内 `order.workbench` 唯一（否则渲染顺序依赖数组下标，改一行就乱）。
  */
@@ -50,9 +50,9 @@ describe("工作台分组结构（7 组 × ≤6 项）", () => {
     }
   });
 
-  it("条目总数 29 且 id 唯一（拆分不漏项、不重复登记）", () => {
+  it("条目总数 28 且 id 唯一（拆分不漏项、不重复登记）", () => {
     const items = groups.flatMap((group) => group.items);
-    expect(items).toHaveLength(29);
+    expect(items).toHaveLength(28);
     expect(new Set(items.map((item) => item.id)).size).toBe(items.length);
     // 工作台条目必须是页面型（无 path 的动作型入口不该出现在目录页）
     expect(items.filter((item) => !item.path)).toEqual([]);
@@ -109,5 +109,16 @@ describe("工作台分组结构（7 组 × ≤6 项）", () => {
     );
     expect(workbenchIds).not.toContain("wb-office");
     expect(highIds).toContain("wb-office");
+  });
+
+  it("媒体入口位于左侧高频区，不再出现在工作台", () => {
+    const workbenchIds = groups.flatMap((group) =>
+      group.items.map((item) => item.id),
+    );
+    const highIds = highFrequencyNavEntries(toEnabledModuleIds(allModules)).map(
+      (item) => item.id,
+    );
+    expect(workbenchIds).not.toContain("wb-media");
+    expect(highIds).toContain("wb-media");
   });
 });

@@ -9,18 +9,22 @@
  * - 策略文件：`<dataDir>/session-kernel-canary.json`
  * - 旧投影：`<dataDir>/sessions/<worktreeHash>/<sessionId>/messages.jsonl`
  */
-import { existsSync } from 'fs';
+import { existsSync, readdirSync } from 'fs';
 import { join } from 'path';
 import {
   resolveScopedDataDir,
   resolveWorktreeHash,
 } from '@openliri/infra/environment';
-import { KernelSessionRuntime } from '@modules/session';
+import { KernelSessionRuntime, SessionNotFoundError } from '@modules/session';
 import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
-import { SessionCanaryPolicyStore } from '@modules/session/kernel/SessionCanaryPolicy';
+import {
+  SessionCanaryPolicyStore,
+  SESSION_FACT_SOURCE,
+} from '@modules/session/kernel/SessionCanaryPolicy';
 import { createKernelStreamAppend } from './kernelStreamAppend';
 import { registerCloseHandler } from '../lifecycle/shutdownHooks';
 import type { ScopedStreamAppend } from './sessionExecutionScope';
+import type { KernelSessionReadHook } from './kernelStreamRead';
 
 export const KERNEL_POLICY_FILE_NAME = 'session-kernel-canary.json';
 export const KERNEL_SESSIONS_DIR_NAME = 'session-kernel';
@@ -38,6 +42,7 @@ export class KernelRuntimeProvider {
   private cachedKey = '';
   private disabledKey = '';
   private cachedAppend: ScopedStreamAppend | null = null;
+  private cachedRead: KernelSessionReadHook | null = null;
   private runtime: KernelSessionRuntime | null = null;
   private shutdownRegistered = false;
 
@@ -73,8 +78,39 @@ export class KernelRuntimeProvider {
         join(dataDir, 'sessions', hash, sessionId, 'messages.jsonl'),
     });
     const append = createKernelStreamAppend(runtime);
+    const legacyDirFor = (sessionId: string) =>
+      join(dataDir, 'sessions', hash, sessionId);
+    const hasLegacyArtifacts = (sessionId: string): boolean => {
+      try {
+        const files = readdirSync(legacyDirFor(sessionId));
+        return (
+          files.includes('messages.jsonl') ||
+          files.some((name) => name.startsWith('events'))
+        );
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === 'ENOENT') return false;
+        throw err;
+      }
+    };
+    const read: KernelSessionReadHook = {
+      readSessionEvents: async (sessionId) => {
+        let events;
+        try {
+          events = await runtime.readAllEvents(sessionId);
+        } catch (err) {
+          if (err instanceof SessionNotFoundError) return null;
+          throw err;
+        }
+        if (events.length === 0) return null;
+        // 无旧日志产物 ⇒ 该会话数据只存在于内核（如新建会话），直接读内核
+        if (!hasLegacyArtifacts(sessionId)) return events;
+        const decision = await runtime.decide(sessionId);
+        return decision.source === SESSION_FACT_SOURCE.kernel ? events : null;
+      },
+    };
     this.runtime = runtime;
     this.cachedAppend = append;
+    this.cachedRead = read;
     this.cachedKey = key;
     if (this.options.registerShutdown && !this.shutdownRegistered) {
       this.shutdownRegistered = true;
@@ -83,11 +119,17 @@ export class KernelRuntimeProvider {
     return append;
   }
 
+  getKernelStreamRead(): KernelSessionReadHook | null {
+    if (!this.getKernelStreamAppend()) return null;
+    return this.cachedRead;
+  }
+
   async close(): Promise<void> {
     const runtime = this.runtime;
     this.runtime = null;
     this.cachedKey = '';
     this.cachedAppend = null;
+    this.cachedRead = null;
     if (runtime) await runtime.close();
   }
 }

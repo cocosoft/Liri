@@ -79,6 +79,7 @@ export function buildChatManagerHelpers(
     eventLogStore: new ChatEventLogStore({
       ...host,
       getKernelStreamAppend: () => kernelProvider.getKernelStreamAppend(),
+      getKernelStreamRead: () => kernelProvider.getKernelStreamRead(),
     }),
     requestPrep: new ChatRequestPrep(host),
     rollback: new ChatRollback(host),

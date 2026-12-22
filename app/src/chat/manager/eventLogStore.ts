@@ -71,6 +71,8 @@ import {
   type ScopedStreamAppend,
   type SessionExecutionScope,
 } from './sessionExecutionScope';
+import type { KernelSessionReadHook } from './kernelStreamRead';
+import { maxTurnFromKernelEvents } from './kernelStreamRead';
 
 const logger = getLogger('chat:manager');
 
@@ -179,6 +181,8 @@ export interface ChatEventLogStoreDeps {
    * 返回 `FACT_SOURCE_LEGACY` 时回退旧事件日志链；undefined/null 时保持纯旧链。
    */
   getKernelStreamAppend?: () => ScopedStreamAppend | null | undefined;
+  /** 可选：新内核 canary 读取钩子；返回 null 表示该会话继续走旧读取 */
+  getKernelStreamRead?: () => KernelSessionReadHook | null | undefined;
 }
 
 /** `session_lookup` 入参（对外契约，宿主转发共用） */
@@ -945,6 +949,13 @@ export class ChatEventLogStore {
     limit: number = 200
   ): Promise<SessionSummaryRecord[]> {
     try {
+      const kernelEvents = await this.readKernelSessionEvents(sessionId);
+      if (kernelEvents !== null) {
+        const summaryEvents = kernelEvents
+          .filter((e) => e.type === 'session/summary')
+          .slice(0, Math.min(limit, 1000));
+        return parseSessionSummaries(summaryEvents);
+      }
       const eventLog = this.getOrCreateEventLog(sessionId);
       if (!eventLog.exists()) return [];
       const events = await eventLog.read({
@@ -978,7 +989,29 @@ export class ChatEventLogStore {
   /**
    * M1 事件溯源：获取当前会话的 tailSeq（供 streamMessageFlow 分配新 seq）
    */
+  private async readKernelSessionEvents(
+    sessionId: string
+  ): Promise<LiriEvent[] | null> {
+    const hook = this.deps?.getKernelStreamRead?.();
+    if (!hook) return null;
+    try {
+      return await hook.readSessionEvents(sessionId);
+    } catch (err) {
+      logger.warn('chat:manager 新内核会话读取失败，回退旧事件日志', {
+        sessionId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return null;
+    }
+  }
+
   async getStreamTailSeq(sessionId: string): Promise<number> {
+    const kernelEvents = await this.readKernelSessionEvents(sessionId);
+    if (kernelEvents !== null) {
+      return kernelEvents.length > 0
+        ? kernelEvents[kernelEvents.length - 1].seq
+        : 0;
+    }
     const eventLog = this.getOrCreateEventLog(sessionId);
     return eventLog.getTailSeq();
   }
@@ -997,6 +1030,30 @@ export class ChatEventLogStore {
     const nameMap = this.deps.getToolCallNameMap();
     if (rebuilt.has(sessionId)) return;
     try {
+      const kernelEvents = await this.readKernelSessionEvents(sessionId);
+      if (kernelEvents !== null) {
+        for (const e of kernelEvents) {
+          if (e.type === 'assistant/tool_call') {
+            const d = e.data as { toolCallId?: string; name?: string };
+            if (d.toolCallId) {
+              seqMap.set(d.toolCallId, e.seq);
+              if (d.name) nameMap.set(d.toolCallId, d.name);
+            }
+          } else if (e.type === 'tool/result') {
+            const d = e.data as { toolCallId?: string; result?: unknown };
+            if (d.toolCallId && !isAwaitingApprovalPayload(d.result)) {
+              resultCallIds.add(d.toolCallId);
+            }
+          }
+        }
+        logger.debug('chat:manager 从新内核事件重建 _toolCallSeqMap', {
+          sessionId,
+          entries: seqMap.size,
+          resultCallIds: resultCallIds.size,
+        });
+        rebuilt.add(sessionId);
+        return;
+      }
       const eventLog = this.getOrCreateEventLog(sessionId);
       if (!eventLog.exists()) {
         rebuilt.add(sessionId);
@@ -1046,6 +1103,10 @@ export class ChatEventLogStore {
    * 修复：写入 turn/start 前调用本方法取事件日志中的最大 turn，继续递增。
    */
   async getStreamMaxTurn(sessionId: string): Promise<number> {
+    const kernelEvents = await this.readKernelSessionEvents(sessionId);
+    if (kernelEvents !== null) {
+      return maxTurnFromKernelEvents(kernelEvents);
+    }
     const eventLog = this.getOrCreateEventLog(sessionId);
     return eventLog.getMaxTurn();
   }

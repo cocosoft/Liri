@@ -1,0 +1,145 @@
+/**
+ * 阶段 P3：ChatEventLogStore 可选内核读取接入测试。
+ */
+import { afterEach, describe, expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
+import { ChatEventLogStore } from '../../src/chat/manager/eventLogStore';
+import type { ChatEventLogStoreDeps } from '../../src/chat/manager/eventLogStore';
+import {
+  KERNEL_POLICY_FILE_NAME,
+  KERNEL_SESSIONS_DIR_NAME,
+  createKernelRuntimeProvider,
+} from '../../src/chat/manager/kernelRuntimeProvider';
+
+const roots: string[] = [];
+function newRoot(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'kernel-read-int-'));
+  roots.push(dir);
+  return dir;
+}
+afterEach(() => {
+  while (roots.length > 0) {
+    const dir = roots.pop()!;
+    try {
+      rmSync(dir, { recursive: true, force: true });
+    } catch {
+      // @ignore-catch — 临时目录清理失败不影响断言
+    }
+  }
+});
+
+function makeDeps(readHook: ChatEventLogStoreDeps['getKernelStreamRead']) {
+  const seqMap = new Map<string, number>();
+  const rebuilt = new Set<string>();
+  const resultCallIds = new Set<string>();
+  const nameMap = new Map<string, string>();
+  const deps: ChatEventLogStoreDeps = {
+    getCurrentSessionId: () => null,
+    isCodeContext: () => false,
+    getToolCallSeqMap: () => seqMap,
+    getToolCallSeqMapRebuilt: () => rebuilt,
+    getToolResultCallIds: () => resultCallIds,
+    getToolCallNameMap: () => nameMap,
+    ...(readHook ? { getKernelStreamRead: readHook } : {}),
+  };
+  return { deps, seqMap, rebuilt, resultCallIds, nameMap };
+}
+
+async function seedKernelSession(root: string, sessionId: string) {
+  const dataDir = join(root, 'data');
+  const hash = 'hash-read';
+  mkdirSync(dataDir, { recursive: true });
+  writeFileSync(
+    join(dataDir, KERNEL_POLICY_FILE_NAME),
+    JSON.stringify({ mode: 'all', allowlist: [], disableList: [] }),
+    'utf-8'
+  );
+  // 新建会话：无旧日志产物，只有内核事件
+  mkdirSync(join(dataDir, 'sessions', hash, sessionId), { recursive: true });
+  const port = new JsonlSessionPersistence(
+    join(dataDir, KERNEL_SESSIONS_DIR_NAME)
+  );
+  const handle = await port.openForWrite(sessionId);
+  const events = [
+    {
+      type: 'turn/start',
+      time: 1,
+      data: { turn: 1 },
+      schemaVersion: 1,
+    },
+    {
+      type: 'user/message',
+      time: 2,
+      data: { content: 'hello', messageId: 'u1' },
+      schemaVersion: 1,
+    },
+    {
+      type: 'assistant/tool_call',
+      time: 3,
+      data: { toolCallId: 'tc1', name: 'bash', args: {} },
+      schemaVersion: 1,
+    },
+    {
+      type: 'tool/result',
+      time: 4,
+      data: { toolCallId: 'tc1', result: 'ok' },
+      schemaVersion: 1,
+    },
+    {
+      type: 'session/summary',
+      time: 5,
+      data: { content: 'summary-text', keywords: ['k1'] },
+      schemaVersion: 1,
+    },
+    {
+      type: 'turn/end',
+      time: 6,
+      data: { turn: 1, finishReason: 'stop' },
+      schemaVersion: 1,
+    },
+  ];
+  for (const e of events) await handle.append(e as never);
+  await handle.close();
+  const provider = createKernelRuntimeProvider({
+    dataDir,
+    worktreeHash: hash,
+  });
+  return { dataDir, hash, provider };
+}
+
+describe('ChatEventLogStore 新内核读取接入（P3）', () => {
+  test('tailSeq/maxTurn/摘要/工具映射从内核事件读取', async () => {
+    const root = newRoot();
+    const sessionId = 's-kernel';
+    const { provider } = await seedKernelSession(root, sessionId);
+    const maps = makeDeps(() => provider.getKernelStreamRead());
+    const store = new ChatEventLogStore(maps.deps);
+
+    expect(await store.getStreamTailSeq(sessionId)).toBe(6);
+    expect(await store.getStreamMaxTurn(sessionId)).toBe(1);
+    const summaries = await store.getSessionSummaries(sessionId);
+    expect(summaries.length).toBe(1);
+    expect(summaries[0].content).toBe('summary-text');
+
+    await store.rebuildToolCallSeqMap(sessionId);
+    expect(maps.seqMap.get('tc1')).toBe(3);
+    expect(maps.nameMap.get('tc1')).toBe('bash');
+    expect(maps.resultCallIds.has('tc1')).toBe(true);
+    expect(maps.rebuilt.has(sessionId)).toBe(true);
+    await provider.close();
+  });
+
+  test('无内核会话 ⇒ 读取回退旧链（不存在时 tailSeq=0）', async () => {
+    const root = newRoot();
+    const { provider } = await seedKernelSession(root, 's-kernel');
+    const maps = makeDeps(() => provider.getKernelStreamRead());
+    const store = new ChatEventLogStore(maps.deps);
+    expect(await store.getStreamTailSeq('s-absent')).toBe(0);
+    expect(await store.getStreamMaxTurn('s-absent')).toBe(0);
+    expect(await store.getSessionSummaries('s-absent')).toEqual([]);
+    await provider.close();
+  });
+});

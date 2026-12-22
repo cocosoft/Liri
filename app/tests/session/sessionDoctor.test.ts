@@ -20,6 +20,7 @@ import {
   collectSessionMetrics,
   inspectSessionEvents,
   listSessionEventFiles,
+  parseCliArgs,
   resolveSessionsRoot,
 } from '../../scripts/session-doctor';
 
@@ -176,6 +177,44 @@ describe('session-doctor / inspectSessionEvents', () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+
+  test('listSessionEventFiles 支持按会话前缀排除噪音会话', () => {
+    const root = mkdtempSync(join(tmpdir(), 'liri-session-doctor-'));
+    try {
+      for (const id of ['keep_1', 'legacy_1', 'legacy_2']) {
+        mkdirSync(join(root, 'p1', id), { recursive: true });
+        writeFileSync(join(root, 'p1', id, 'events.jsonl'), '', 'utf8');
+      }
+      const files = listSessionEventFiles(root, undefined, {
+        excludePrefixes: ['legacy_'],
+      });
+      expect(files.map((f) => f.sessionId)).toEqual(['keep_1']);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test('parseCliArgs 解析排除前缀与最小事件数', () => {
+    const options = parseCliArgs([
+      '--home',
+      'C:/data',
+      '--session',
+      'sid-1',
+      '--exclude-prefix',
+      'legacy_',
+      '--exclude-prefix=test_',
+      '--min-events',
+      '5',
+      '--metrics',
+      '--json',
+    ]);
+    expect(options.home).toBe('C:/data');
+    expect(options.session).toBe('sid-1');
+    expect(options.excludePrefixes).toEqual(['legacy_', 'test_']);
+    expect(options.minEvents).toBe(5);
+    expect(options.metrics).toBe(true);
+    expect(options.json).toBe(true);
   });
 
   test('collectSessionMetrics 聚合会话与违规计数', () => {

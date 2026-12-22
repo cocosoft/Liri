@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { FilePreview } from "../../types";
 import MarkdownRenderer from "./MarkdownRenderer";
 import CodeBlock from "./CodeBlock";
+import CodePreview from "./CodePreview";
 import FileTypeIcon from "./FileTypeIcon";
 import OfficePreview from "./OfficePreview";
 import PdfPreview from "./PdfPreview";
@@ -98,16 +99,16 @@ function FilePreviewContent({
       />
     ) : null;
 
-  const handleContentScroll = (event: UIEvent<HTMLDivElement>) => {
-    if (
-      paging.nextOffset === null ||
-      paging.loadingMore ||
-      paging.failed ||
-      !isPreviewScrolledToBottom(event.currentTarget)
-    ) {
+  const loadMoreIfNeeded = () => {
+    if (paging.nextOffset === null || paging.loadingMore || paging.failed) {
       return;
     }
     void paging.loadMore();
+  };
+
+  const handleContentScroll = (event: UIEvent<HTMLDivElement>) => {
+    if (!isPreviewScrolledToBottom(event.currentTarget)) return;
+    loadMoreIfNeeded();
   };
 
   const handleClose = useCallback(() => {
@@ -208,19 +209,15 @@ function FilePreviewContent({
     return (
       <div className="flex flex-col h-full">
         <FileHeader file={file} onClose={handleClose} hidden={hideHeader} />
-        <div
-          data-testid="preview-scroll"
-          onScroll={handleContentScroll}
-          className="flex-1 overflow-auto p-4"
-        >
-          <CodeBlock
-            language="json"
+        <div className="min-h-0 flex-1">
+          <CodePreview
+            key={file.path}
             code={formatJsonContent(content)}
-            showLineNumbers
-            wrapToggle
-            alwaysShowActions
-            searchable
-            searchPartial={searchPartial}
+            filePath={file.path}
+            language="json"
+            partial={searchPartial}
+            scrollTestId="preview-scroll"
+            onReachBottom={loadMoreIfNeeded}
           />
         </div>
         {loadMoreBar}
@@ -356,19 +353,15 @@ function FilePreviewContent({
     return (
       <div className="flex flex-col h-full">
         <FileHeader file={file} onClose={handleClose} hidden={hideHeader} />
-        <div
-          data-testid="preview-scroll"
-          onScroll={handleContentScroll}
-          className="flex-1 overflow-auto p-4"
-        >
-          <CodeBlock
-            language={file.language || "yaml"}
+        <div className="min-h-0 flex-1">
+          <CodePreview
+            key={file.path}
             code={content}
-            showLineNumbers
-            wrapToggle
-            alwaysShowActions
-            searchable
-            searchPartial={searchPartial}
+            filePath={file.path}
+            language={file.language || "yaml"}
+            partial={searchPartial}
+            scrollTestId="preview-scroll"
+            onReachBottom={loadMoreIfNeeded}
           />
         </div>
         {loadMoreBar}
@@ -549,19 +542,15 @@ function FilePreviewContent({
   return (
     <div className="flex flex-col h-full">
       <FileHeader file={file} onClose={handleClose} hidden={hideHeader} />
-      <div
-        data-testid="preview-scroll"
-        onScroll={handleContentScroll}
-        className="flex-1 overflow-auto"
-      >
-        <CodeBlock
-          language={file.language || "text"}
+      <div className="min-h-0 flex-1">
+        <CodePreview
+          key={file.path}
           code={content}
-          showLineNumbers
-          wrapToggle
-          alwaysShowActions
-          searchable
-          searchPartial={searchPartial}
+          filePath={file.path}
+          language={file.language || "text"}
+          partial={searchPartial}
+          scrollTestId="preview-scroll"
+          onReachBottom={loadMoreIfNeeded}
         />
       </div>
       {loadMoreBar}

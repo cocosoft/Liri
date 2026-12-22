@@ -6,9 +6,10 @@
  * - 超过 500 行截断并提示
  */
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { parseDelimitedText, type DelimitedDelimiter } from "../../utils/csvPreview";
+import { handleClientError } from "../../utils/handleError";
 
 const MAX_PREVIEW_ROWS = 500;
 
@@ -49,7 +50,19 @@ export default function DelimitedTable({
 
   const [query, setQuery] = useState("");
   const [activeMatch, setActiveMatch] = useState(0);
+  const [selected, setSelected] = useState<{ r: number; c: number } | null>(
+    null,
+  );
+  const [copyMessage, setCopyMessage] = useState<string | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(
+    () => () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    },
+    [],
+  );
 
   const matches = useMemo(() => {
     const keyword = query.trim().toLowerCase();
@@ -85,6 +98,53 @@ export default function DelimitedTable({
       ?.querySelector<HTMLElement>(`[data-csv-cell="${hit.r}:${hit.c}"]`)
       ?.scrollIntoView?.({ block: "center", inline: "center" });
   }, [activeIndex, matches]);
+
+  const copySelected = useCallback(async () => {
+    if (!selected) return;
+    const value = displayed[selected.r]?.[selected.c] ?? "";
+    try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error(t("office.xlsxCopyFailed", "复制失败"));
+      }
+      await navigator.clipboard.writeText(value);
+      setCopyMessage(t("office.xlsxCopied", "已复制"));
+    } catch (err) {
+      handleClientError(err, {
+        module: "components:chat:DelimitedTable",
+        action: "copyCell",
+      });
+      setCopyMessage(t("office.xlsxCopyFailed", "复制失败"));
+    }
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = setTimeout(() => setCopyMessage(null), 1500);
+  }, [selected, displayed, t]);
+
+  useEffect(() => {
+    if (!selected) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        !(event.ctrlKey || event.metaKey) ||
+        event.altKey ||
+        event.shiftKey ||
+        event.key.toLowerCase() !== "c"
+      ) {
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      event.preventDefault();
+      void copySelected();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selected, copySelected]);
 
   if (rows.length === 0) {
     return (
@@ -177,6 +237,34 @@ export default function DelimitedTable({
         </button>
       </div>
 
+      {selected && (
+        <div className="mb-1.5 flex items-center gap-2 text-xs">
+          <span
+            data-testid="csv-selected-address"
+            className="w-12 shrink-0 rounded bg-gray-100 px-1 text-center font-mono text-gray-600 dark:bg-gray-800 dark:text-gray-300"
+          >
+            {delimitedColumnLabel(selected.c)}
+            {selected.r + 1}
+          </span>
+          <span
+            data-testid="csv-selected-value"
+            title={displayed[selected.r]?.[selected.c] ?? ""}
+            className="min-w-0 flex-1 truncate rounded border border-gray-200 bg-white px-2 py-0.5 font-mono text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+          >
+            {displayed[selected.r]?.[selected.c] || "—"}
+          </span>
+          <button
+            type="button"
+            onClick={() => void copySelected()}
+            aria-label={t("office.xlsxCopy", "复制单元格")}
+            title={t("office.xlsxCopy", "复制单元格")}
+            className="shrink-0 rounded border border-gray-200 px-2 py-0.5 text-gray-600 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-700"
+          >
+            {copyMessage ?? t("office.xlsxCopy", "复制单元格")}
+          </button>
+        </div>
+      )}
+
       <div
         ref={scrollRef}
         className="max-h-[70vh] overflow-auto rounded border border-gray-200 office-preview-scroll dark:border-gray-700"
@@ -207,17 +295,20 @@ export default function DelimitedTable({
                   const key = `${r}:${c}`;
                   const isActive = key === activeKey;
                   const isMatch = matchKeys.has(key);
+                  const isSelected =
+                    selected?.r === r && selected?.c === c;
                   return (
                     <td
                       key={c}
                       data-csv-cell={key}
-                      className={`border border-gray-200 px-2 py-1.5 align-top text-gray-700 dark:border-gray-700 dark:text-gray-300 whitespace-pre-wrap break-words ${
+                      onClick={() => setSelected({ r, c })}
+                      className={`cursor-cell border border-gray-200 px-2 py-1.5 align-top text-gray-700 dark:border-gray-700 dark:text-gray-300 whitespace-pre-wrap break-words ${
                         isActive
                           ? "bg-amber-300 text-gray-900"
                           : isMatch
                             ? "bg-amber-100 text-gray-900"
                             : "odd:bg-white even:bg-gray-50 dark:odd:bg-gray-900 dark:even:bg-gray-800/50"
-                      }`}
+                      } ${isSelected ? "ring-2 ring-inset ring-blue-500" : ""}`}
                     >
                       {row[c] ?? ""}
                     </td>

@@ -1,8 +1,8 @@
 // MIT License
 // Copyright (c) 2026 190615273@qq.com
 
-import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import DelimitedTable from "../DelimitedTable";
 
 describe("DelimitedTable（CSV / TSV 表格预览）", () => {
@@ -57,6 +57,31 @@ describe("DelimitedTable（CSV / TSV 表格预览）", () => {
 
     fireEvent.keyDown(input, { key: "Escape" });
     expect(screen.queryByTestId("csv-search-count")).toBeNull();
+  });
+
+  it("点击单元格显示地址与内容，并支持按钮 / Ctrl+C 复制", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+    const { container } = render(
+      <DelimitedTable content={"区域,Q1\n华东,100"} delimiter="," />,
+    );
+    fireEvent.click(container.querySelector('[data-csv-cell="1:0"]')!);
+
+    expect(screen.getByTestId("csv-selected-address")).toHaveTextContent("A2");
+    expect(screen.getByTestId("csv-selected-value")).toHaveTextContent("华东");
+    expect(
+      container.querySelector('[data-csv-cell="1:0"]')?.className,
+    ).toContain("ring-blue-500");
+
+    fireEvent.click(screen.getByLabelText("复制单元格"));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("华东"));
+    expect(await screen.findByText("已复制")).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "c", ctrlKey: true });
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2));
   });
 
   it("超过 500 行时截断并提示", () => {

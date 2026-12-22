@@ -1,0 +1,157 @@
+// MIT License
+// Copyright (c) 2026 190615273@qq.com
+
+/**
+ * OfficePage 发送消息前会话创建失败回归：
+ * 不得用伪造会话 ID 继续发送，应给出可见错误并保持生成态关闭。
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+
+vi.mock("react-router-dom", () => ({
+  useSearchParams: () => [new URLSearchParams(), vi.fn()],
+}));
+
+const rootStateMock = vi.hoisted(() => ({
+  sessions: {} as Record<string, unknown>,
+  enterModule: vi.fn(),
+  leaveModule: vi.fn(),
+}));
+vi.mock("../../../../stores/root-store", () => ({
+  useRootStore: Object.assign(
+    (selector: (s: typeof rootStateMock) => unknown) => selector(rootStateMock),
+    { getState: () => rootStateMock },
+  ),
+}));
+
+const sendMessageMock = vi.hoisted(() => vi.fn());
+vi.mock("../../../../stores/chat", () => {
+  const state = () => ({ sendMessage: sendMessageMock, messages: [] });
+  return {
+    useChatStore: Object.assign(() => state(), { getState: state }),
+    inferFileType: () => "text",
+    SUPPORTED_FILE_ACCEPT: "*",
+  };
+});
+
+const createSessionMock = vi.hoisted(() => vi.fn());
+vi.mock("../../../../stores/sessionStore", () => ({
+  useSessionStore: { getState: () => ({ createSession: createSessionMock }) },
+}));
+
+vi.mock("../../../../services/officeApi", () => ({
+  officeApi: {
+    listFiles: vi.fn().mockResolvedValue([]),
+    uploadDoc: vi.fn().mockResolvedValue({ ok: true }),
+    downloadDoc: vi.fn().mockResolvedValue({ ok: true, data: new Blob(["x"]) }),
+  },
+}));
+
+vi.mock("../../../../services/officeService", () => ({
+  officeService: {
+    getDocStatus: vi.fn().mockResolvedValue(null),
+    getMailStatus: vi.fn().mockResolvedValue(null),
+    getCalendarStatus: vi.fn().mockResolvedValue(null),
+    getMailInbox: vi.fn().mockResolvedValue(null),
+    getCalendarEvents: vi.fn().mockResolvedValue(null),
+  },
+}));
+
+vi.mock("../../../../hooks/useOfficeHotkeys", () => ({
+  useOfficeHotkeys: () => {},
+}));
+
+vi.mock("../../../../hooks/useSessionContextSync", () => ({
+  useSessionContextSync: () => ({ scheduleSave: vi.fn() }),
+}));
+
+vi.mock("../LeftPanel", () => ({
+  LeftPanel: () => <div data-testid="left-panel" />,
+}));
+
+vi.mock("../CenterPanel", () => ({
+  CenterPanel: () => <div data-testid="center-panel" />,
+}));
+
+vi.mock("../OfficeCalendarPage", () => ({
+  default: () => <div data-testid="calendar-page" />,
+}));
+
+vi.mock("../OfficeChatPanel", () => ({
+  OfficeChatPanel: ({
+    onSendMessage,
+  }: {
+    onSendMessage?: (message: string) => void;
+  }) => (
+    <button type="button" onClick={() => onSendMessage?.("生成周报")}>
+      发送消息
+    </button>
+  ),
+}));
+
+import { useOfficeStore } from "../../../../stores/officeStore";
+import OfficePage from "../OfficePage";
+
+const SESSION_KEY = "liri-office-chat-session-id";
+
+async function flushAsync() {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+
+describe("OfficePage 发送消息前的会话创建", () => {
+  beforeEach(() => {
+    rootStateMock.sessions = {};
+    createSessionMock.mockReset();
+    sendMessageMock.mockReset();
+    localStorage.removeItem(SESSION_KEY);
+    useOfficeStore.setState({
+      userCollapsed: false,
+      responsiveMode: "normal",
+      fileList: [],
+      selectedFile: null,
+      chatMessages: [],
+      generationStatus: { active: false },
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it("创建会话失败：显示错误消息、不调用 sendMessage、不落伪造会话 ID", async () => {
+    createSessionMock.mockRejectedValue(new Error("创建失败 x"));
+    render(<OfficePage />);
+    await flushAsync();
+
+    fireEvent.click(screen.getByRole("button", { name: "发送消息" }));
+
+    await waitFor(() => {
+      expect(useOfficeStore.getState().chatMessages.length).toBe(1);
+    });
+    const msg = useOfficeStore.getState().chatMessages[0]!;
+    expect(msg.role).toBe("assistant");
+    expect(msg.content).toContain("创建办公会话失败");
+    expect(msg.content).toContain("创建失败 x");
+    expect(sendMessageMock).not.toHaveBeenCalled();
+    expect(useOfficeStore.getState().generationStatus.active).toBe(false);
+    expect(localStorage.getItem(SESSION_KEY)).toBeNull();
+  });
+
+  it("创建会话成功：用新会话 ID 发送并持久化会话 ID", async () => {
+    createSessionMock.mockResolvedValue({ id: "sess-1" });
+    sendMessageMock.mockResolvedValue(undefined);
+    render(<OfficePage />);
+    await flushAsync();
+
+    fireEvent.click(screen.getByRole("button", { name: "发送消息" }));
+
+    await waitFor(() => {
+      expect(sendMessageMock).toHaveBeenCalledWith("生成周报", "sess-1");
+    });
+    expect(createSessionMock).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem(SESSION_KEY)).toBe("sess-1");
+  });
+});

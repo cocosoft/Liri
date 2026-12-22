@@ -5,6 +5,7 @@
  * 产出可定位 mismatch 报告；全程只读（不修复、不写入、不改盘）。
  */
 import fs from 'fs/promises';
+import path from 'path';
 import { getLogger } from '@openliri/infra/monitoring';
 import type { LiriEvent } from '../types/events';
 import type { UnifiedMessage } from '../types/UnifiedMessage';
@@ -143,19 +144,9 @@ export interface ShadowScanBatchResult {
   results: ShadowScanResult[];
 }
 
-export async function scanSessionsShadowBatch(
-  options: ShadowScanBatchOptions
-): Promise<ShadowScanBatchResult> {
-  const results: ShadowScanResult[] = [];
-  for (const target of options.targets) {
-    results.push(
-      await scanSessionShadow({
-        sessionId: target.sessionId,
-        legacyFilePath: target.legacyFilePath,
-        port: options.port,
-      })
-    );
-  }
+export function summarizeShadowResults(
+  results: ShadowScanResult[]
+): ShadowScanBatchResult {
   const okCount = results.filter((r) => r.status === 'compared' && r.ok).length;
   const mismatchCount = results.filter(
     (r) => r.status === 'compared' && !r.ok
@@ -170,4 +161,68 @@ export async function scanSessionsShadowBatch(
     missingCount,
     results,
   };
+}
+
+export async function scanSessionsShadowBatch(
+  options: ShadowScanBatchOptions
+): Promise<ShadowScanBatchResult> {
+  const results: ShadowScanResult[] = [];
+  for (const target of options.targets) {
+    results.push(
+      await scanSessionShadow({
+        sessionId: target.sessionId,
+        legacyFilePath: target.legacyFilePath,
+        port: options.port,
+      })
+    );
+  }
+  return summarizeShadowResults(results);
+}
+
+export interface ShadowDirectoryScanOptions {
+  legacySessionsDir: string;
+  port: SessionPersistencePort;
+}
+
+/**
+ * 旧会话目录批量只读影子扫描：目录约定 `<legacySessionsDir>/<sessionId>/messages.jsonl`。
+ */
+export async function scanLegacySessionsDirectoryShadow(
+  options: ShadowDirectoryScanOptions
+): Promise<ShadowScanBatchResult> {
+  const { legacySessionsDir, port } = options;
+  let entries: string[];
+  try {
+    entries = await fs.readdir(legacySessionsDir);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+      return summarizeShadowResults([]);
+    }
+    throw err;
+  }
+  const results: ShadowScanResult[] = [];
+  for (const entry of entries) {
+    if (entry.startsWith('.')) continue;
+    const dir = path.join(legacySessionsDir, entry);
+    let isDir = false;
+    try {
+      isDir = (await fs.stat(dir)).isDirectory();
+    } catch (err) {
+      logger.warn('shadowScanner: 目录条目 stat 失败，跳过', {
+        entry,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      continue;
+    }
+    if (!isDir) continue;
+    results.push(
+      await scanSessionShadow({
+        sessionId: entry,
+        legacyFilePath: path.join(dir, 'messages.jsonl'),
+        port,
+      })
+    );
+  }
+  results.sort((a, b) => a.sessionId.localeCompare(b.sessionId));
+  return summarizeShadowResults(results);
 }

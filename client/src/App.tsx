@@ -33,6 +33,7 @@ import SleepConfirmNotice from "./components/common/SleepConfirmNotice";
 import EstopBanner from "./components/common/EstopBanner";
 import ConnectionBanner from "./components/common/ConnectionBanner";
 import QuickNoteModal from "./components/common/QuickNoteModal";
+import NotebookNotesPanel from "./components/common/NotebookNotesPanel";
 import GlobalSearchModal from "./components/ChatArea/GlobalSearchModal";
 import { APP_EVENTS } from "./constants/events";
 // G8 二期（2026-11-14）：托盘「悬浮窗」→ JS 单点创建
@@ -66,6 +67,14 @@ function App() {
     const open = () => setQuickNoteOpen(true);
     window.addEventListener(APP_EVENTS.openQuickNote, open);
     return () => window.removeEventListener(APP_EVENTS.openQuickNote, open);
+  }, []);
+
+  // 右侧笔记抽屉（Header 常用功能区入口 → 连接 Notebook）
+  const [notebookNotesOpen, setNotebookNotesOpen] = useState(false);
+  useEffect(() => {
+    const open = () => setNotebookNotesOpen(true);
+    window.addEventListener(APP_EVENTS.openNotebookNotes, open);
+    return () => window.removeEventListener(APP_EVENTS.openNotebookNotes, open);
   }, []);
 
   // H7/E-4：全局搜索（⌘K + Header 按钮）上提到应用层——应用级能力不寄生 UI 组件
@@ -241,6 +250,10 @@ function App() {
         <QuickNoteModal
           open={quickNoteOpen}
           onClose={() => setQuickNoteOpen(false)}
+        />
+        <NotebookNotesPanel
+          open={notebookNotesOpen}
+          onClose={() => setNotebookNotesOpen(false)}
         />
         <GlobalSearchModal
           isOpen={searchOpen}

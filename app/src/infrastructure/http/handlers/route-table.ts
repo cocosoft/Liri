@@ -18,6 +18,7 @@ import { dispatchMemoryFilesRoutes } from './routes/memory-files-routes';
 import { dispatchWorkspaceRoutes } from './routes/workspace-routes';
 import { dispatchProjectRoutes } from './routes/project-routes';
 import { dispatchKnowledgeRoutes } from './routes/knowledge-routes';
+import { dispatchNotebookRoutes } from './routes/notebook-routes';
 import { dispatchCostChannelRoutes } from './routes/cost-channel-routes';
 import { dispatchConfigSkillsRoutes } from './routes/config-skills-routes';
 import { dispatchMonitorCommandRoutes } from './routes/monitor-command-routes';
@@ -119,6 +120,7 @@ export async function dispatchRoute(
     return true;
   if (await dispatchKnowledgeRoutes(req, res, url, broadcastEvent, handlerCtx))
     return true;
+  if (await dispatchNotebookRoutes(req, res, url)) return true;
   if (
     await dispatchCostChannelRoutes(req, res, url, broadcastEvent, handlerCtx)
   )

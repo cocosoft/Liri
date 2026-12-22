@@ -67,10 +67,9 @@ import { ToolCallCorrection } from './manager/toolCallCorrection';
 import { ReadReuseCache } from './readReuseCache';
 import {
   TurnProgressTracker,
+  deriveProgressSignal,
   shouldConverge,
-  type ProgressSignal,
 } from './turnProgress';
-import { READ_TOOLS } from '@openliri/infra/constants/toolKinds';
 // R5（2026-12-08）：终稿校验（mermaid + 结论-证据绑定）外移，守 R04-001 行数
 import { toolCallArgsKey } from '@openliri/infra/utils/toolCallKey';
 import type { TodoBlockData } from '@openliri/service/runtime/api/todo-types';
@@ -468,30 +467,16 @@ export class ReActToolLoop extends ReActLoop<
 
   private recordTurnProgress(
     results: ReadonlyArray<{
+      toolCallId?: string;
       name?: string;
       status?: string;
       failureKind?: string;
     }>
   ): void {
-    const successes = results.filter((r) => r.status === 'success');
-    let signal: ProgressSignal;
-    if (successes.length > 0) {
-      const hasNonRead = successes.some((r) => !READ_TOOLS.has(r.name ?? ''));
-      signal = { kind: hasNonRead ? 'write_success' : 'read_new' };
-    } else {
-      const failures = results.filter((r) => r.status === 'error');
-      if (failures.length > 0) {
-        const categories = new Set(
-          failures.map((r) => r.failureKind ?? 'tool_error')
-        );
-        signal = {
-          kind: 'tool_failure',
-          category: categories.size === 1 ? [...categories][0] : 'mixed',
-        };
-      } else {
-        signal = { kind: 'no_progress' };
-      }
-    }
+    const signal = deriveProgressSignal(
+      results,
+      this._toolCallCorrection.getLastTurnReadNovelty()
+    );
     const snapshot = this.turnProgress.record(signal);
     const decision = shouldConverge(snapshot);
     if (decision.reason === 'repeated_failure') {

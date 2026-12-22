@@ -28,8 +28,14 @@ const REPEAT_CALL_CONVERGE_REASON = 'exploration_fatigue' as const;
 
 /** 最小工具调用形状（与 `ToolCallEntry` 结构兼容） */
 export interface ToolCallLike {
+  id?: string;
   name: string;
   input?: Record<string, unknown>;
+}
+
+export interface TurnReadNovelty {
+  newReadCallIds: ReadonlySet<string>;
+  repeatedReadCallIds: ReadonlySet<string>;
 }
 
 /** 宿主依赖（由 `ReActToolLoop` 注入，模块本身不持有循环状态） */
@@ -52,8 +58,17 @@ export class ToolCallCorrection {
   private lastKeys: string[] | null = null;
   private readonly readAnchor = createReadFileAnchorState();
   private readonly ledger = new ToolCallLedger();
+  private lastTurnReadNovelty: TurnReadNovelty = {
+    newReadCallIds: new Set<string>(),
+    repeatedReadCallIds: new Set<string>(),
+  };
 
   constructor(private readonly deps: ToolCallCorrectionDeps) {}
+
+  /** 本轮读取类调用的新旧分类（按 toolCallId），供 TurnProgress 判定真实进展 */
+  getLastTurnReadNovelty(): TurnReadNovelty {
+    return this.lastTurnReadNovelty;
+  }
 
   /**
    * 每 run 复位（宿主 `resetRunState()` 调用）。
@@ -67,6 +82,10 @@ export class ToolCallCorrection {
     this.lastKeys = null;
     this.readAnchor.records = {};
     this.ledger.reset();
+    this.lastTurnReadNovelty = {
+      newReadCallIds: new Set<string>(),
+      repeatedReadCallIds: new Set<string>(),
+    };
   }
 
   /** 每轮工具调用结束后调用一次 */
@@ -74,6 +93,16 @@ export class ToolCallCorrection {
     const ledgerOutcomes = calls.map((tc) =>
       this.ledger.record({ name: tc.name, input: tc.input ?? {} })
     );
+    const newReadCallIds = new Set<string>();
+    const repeatedReadCallIds = new Set<string>();
+    calls.forEach((tc, index) => {
+      const outcome = ledgerOutcomes[index];
+      if (!outcome?.isReadOnly) return;
+      const id = tc.id ?? `${index}:${tc.name}`;
+      if (outcome.count > 1) repeatedReadCallIds.add(id);
+      else newReadCallIds.add(id);
+    });
+    this.lastTurnReadNovelty = { newReadCallIds, repeatedReadCallIds };
     const shouldConverge = ledgerOutcomes.some(
       (o) => o.decision === 'converge'
     );

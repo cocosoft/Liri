@@ -46,10 +46,7 @@ import {
 } from '../turnEndRegistry';
 import { isApprovalResumePending } from '@openliri/service/runtime/approvalResumeGate';
 import { getSessionSuspensionRegistry } from '../services/SessionSuspensionRegistry';
-import {
-  createExecutionScope,
-  isScopeCurrent,
-} from './sessionExecutionScope';
+import { createExecutionScope, isScopeCurrent } from './sessionExecutionScope';
 
 const logger = getLogger('chat:manager');
 

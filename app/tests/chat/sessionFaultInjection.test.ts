@@ -73,34 +73,34 @@ beforeEach(() => {
   __resetSessionExecutionScopeForTests();
 });
 
-describe("后端故障注入时序", () => {
-  test("1. 旧 epoch 的异步提交被拒绝且不落盘", async () => {
+describe('后端故障注入时序', () => {
+  test('1. 旧 epoch 的异步提交被拒绝且不落盘', async () => {
     const { store, sessionId } = makeStore();
     const scope = createExecutionScope(sessionId, 1);
     await store.appendStreamEvent(
       sessionId,
-      ev("turn/start", { turn: 1 }, sessionId),
+      ev('turn/start', { turn: 1 }, sessionId),
       { executionScope: scope }
     );
     advanceSessionEpoch(sessionId);
     const late = await store.appendStreamEvent(
       sessionId,
-      ev("turn/end", { turn: 1, finishReason: "stop" }, sessionId),
+      ev('turn/end', { turn: 1, finishReason: 'stop' }, sessionId),
       { executionScope: scope }
     );
     expect(late).toMatchObject({
       ok: false,
-      reason: "STALE_EXECUTION_COMMIT",
+      reason: 'STALE_EXECUTION_COMMIT',
     });
     expect((await events(store, sessionId)).length).toBe(1);
   });
 
-  test("2. 延迟回调期间 epoch 推进 ⇒ 第二次校验拒绝写入", async () => {
+  test('2. 延迟回调期间 epoch 推进 ⇒ 第二次校验拒绝写入', async () => {
     const { store, sessionId } = makeStore();
     const scope = createExecutionScope(sessionId, 1);
     await store.appendStreamEvent(
       sessionId,
-      ev("turn/start", { turn: 1 }, sessionId),
+      ev('turn/start', { turn: 1 }, sessionId),
       { executionScope: scope }
     );
     // 模拟另一个写入者推进 epoch（切换/删除/新执行）后再迟到提交
@@ -108,64 +108,60 @@ describe("后端故障注入时序", () => {
     expect(isScopeCurrent(scope)).toBe(false);
     const late = await store.appendStreamEvent(
       sessionId,
-      ev(
-        "assistant/text",
-        { messageId: "m-late", content: "late" },
-        sessionId
-      ),
+      ev('assistant/text', { messageId: 'm-late', content: 'late' }, sessionId),
       { executionScope: scope }
     );
-    expect(late.reason).toBe("STALE_EXECUTION_COMMIT");
+    expect(late.reason).toBe('STALE_EXECUTION_COMMIT');
     expect((await events(store, sessionId)).length).toBe(1);
   });
 
-  test("3. 挂起期间新 turn/start 被不变量护栏拒绝", async () => {
+  test('3. 挂起期间新 turn/start 被不变量护栏拒绝', async () => {
     const { store, sessionId } = makeStore();
     await store.appendStreamEvent(
       sessionId,
-      ev("turn/start", { turn: 1 }, sessionId)
+      ev('turn/start', { turn: 1 }, sessionId)
     );
     await store.appendStreamEvent(
       sessionId,
       ev(
-        "session/suspension",
-        { phase: "suspended", turn: 1, terminationReason: "awaiting_approval" },
+        'session/suspension',
+        { phase: 'suspended', turn: 1, terminationReason: 'awaiting_approval' },
         sessionId
       )
     );
     const overlap = await store.appendStreamEvent(
       sessionId,
-      ev("turn/start", { turn: 2 }, sessionId)
+      ev('turn/start', { turn: 2 }, sessionId)
     );
     expect(overlap.ok).toBe(false);
-    expect(overlap.violation?.code).toBe("TURN_START_WHILE_SUSPENDED");
+    expect(overlap.violation?.code).toBe('TURN_START_WHILE_SUSPENDED');
     expect((await events(store, sessionId)).length).toBe(2);
   });
 
-  test("4. 挂起轮直接 turn/end 被拒绝，合法 expired 收口可继续", async () => {
+  test('4. 挂起轮直接 turn/end 被拒绝，合法 expired 收口可继续', async () => {
     const { store, sessionId } = makeStore();
     await store.appendStreamEvent(
       sessionId,
-      ev("turn/start", { turn: 1 }, sessionId)
+      ev('turn/start', { turn: 1 }, sessionId)
     );
     await store.appendStreamEvent(
       sessionId,
       ev(
-        "session/suspension",
-        { phase: "suspended", turn: 1, terminationReason: "awaiting_approval" },
+        'session/suspension',
+        { phase: 'suspended', turn: 1, terminationReason: 'awaiting_approval' },
         sessionId
       )
     );
     const illegal = await store.appendStreamEvent(
       sessionId,
-      ev("turn/end", { turn: 1, finishReason: "canceled" }, sessionId)
+      ev('turn/end', { turn: 1, finishReason: 'canceled' }, sessionId)
     );
-    expect(illegal.violation?.code).toBe("SUSPENDED_TURN_ENDED");
+    expect(illegal.violation?.code).toBe('SUSPENDED_TURN_ENDED');
     const expired = await store.appendStreamEvent(
       sessionId,
       ev(
-        "session/suspension",
-        { phase: "expired", turn: 1, reason: "approval_expired" },
+        'session/suspension',
+        { phase: 'expired', turn: 1, reason: 'approval_expired' },
         sessionId
       )
     );
@@ -173,11 +169,11 @@ describe("后端故障注入时序", () => {
     const end = await store.appendStreamEvent(
       sessionId,
       ev(
-        "turn/end",
+        'turn/end',
         {
           turn: 1,
-          finishReason: "canceled",
-          terminationReason: "approval_expired",
+          finishReason: 'canceled',
+          terminationReason: 'approval_expired',
         },
         sessionId
       )
@@ -185,45 +181,45 @@ describe("后端故障注入时序", () => {
     expect(end.ok).toBe(true);
   });
 
-  test("5. 并发重复 turn/end 只允许一个写入", async () => {
+  test('5. 并发重复 turn/end 只允许一个写入', async () => {
     const { store, sessionId } = makeStore();
     await store.appendStreamEvent(
       sessionId,
-      ev("turn/start", { turn: 1 }, sessionId)
+      ev('turn/start', { turn: 1 }, sessionId)
     );
     const [a, b] = await Promise.all([
       store.appendStreamEvent(
         sessionId,
-        ev("turn/end", { turn: 1, finishReason: "stop" }, sessionId)
+        ev('turn/end', { turn: 1, finishReason: 'stop' }, sessionId)
       ),
       store.appendStreamEvent(
         sessionId,
-        ev("turn/end", { turn: 1, finishReason: "canceled" }, sessionId)
+        ev('turn/end', { turn: 1, finishReason: 'canceled' }, sessionId)
       ),
     ]);
     expect([a.ok, b.ok].filter(Boolean).length).toBe(1);
     expect((await events(store, sessionId)).length).toBe(2);
   });
 
-  test("6. 重复 tool/result 在真实结果后到达被拒绝", async () => {
+  test('6. 重复 tool/result 在真实结果后到达被拒绝', async () => {
     const { store, sessionId } = makeStore();
     await store.appendStreamEvent(
       sessionId,
-      ev("turn/start", { turn: 1 }, sessionId)
+      ev('turn/start', { turn: 1 }, sessionId)
     );
     const call = await store.appendStreamEvent(
       sessionId,
       ev(
-        "assistant/tool_call",
-        { toolCallId: "call-1", name: "grep", args: { pattern: "x" } },
+        'assistant/tool_call',
+        { toolCallId: 'call-1', name: 'grep', args: { pattern: 'x' } },
         sessionId
       )
     );
     const real = await store.appendStreamEvent(
       sessionId,
       ev(
-        "tool/result",
-        { callSeq: call.tailSeq, toolCallId: "call-1", result: "real" },
+        'tool/result',
+        { callSeq: call.tailSeq, toolCallId: 'call-1', result: 'real' },
         sessionId
       )
     );
@@ -231,12 +227,12 @@ describe("后端故障注入时序", () => {
     const lateFake = await store.appendStreamEvent(
       sessionId,
       ev(
-        "tool/result",
-        { callSeq: call.tailSeq, toolCallId: "call-1", result: "fake" },
+        'tool/result',
+        { callSeq: call.tailSeq, toolCallId: 'call-1', result: 'fake' },
         sessionId
       )
     );
-    expect(lateFake.violation?.code).toBe("DUPLICATE_TOOL_RESULT");
+    expect(lateFake.violation?.code).toBe('DUPLICATE_TOOL_RESULT');
     expect((await events(store, sessionId)).length).toBe(3);
   });
 });

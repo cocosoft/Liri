@@ -147,7 +147,9 @@ function stringOr(value: unknown): string | null {
 }
 
 function recordOf(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+  return value && typeof value === 'object'
+    ? (value as Record<string, unknown>)
+    : {};
 }
 
 function emptyCounters(): SessionDiagnosticCounters {
@@ -171,16 +173,15 @@ function emptyCounters(): SessionDiagnosticCounters {
   };
 }
 
-function checkCompaction(
-  data: Record<string, unknown>
-): CompactionCheckFlags {
+function checkCompaction(data: Record<string, unknown>): CompactionCheckFlags {
   const before = numberOr(data.beforeTokens);
   const after = numberOr(data.afterTokens);
   const summary = typeof data.summary === 'string' ? data.summary.trim() : '';
   const flags: CompactionCheckFlags = {
     nonMonotonic: before !== null && after !== null && after >= before,
     emptySummary: data.summaryEmpty === true || summary.length === 0,
-    nestedSummary: summary.length > 0 && summary.includes('[Previous conversation summary]'),
+    nestedSummary:
+      summary.length > 0 && summary.includes('[Previous conversation summary]'),
   };
   return flags;
 }
@@ -450,7 +451,8 @@ export function collectSessionMetrics(
 export function resolveSessionsRoot(home?: string): string {
   if (!home) return join(resolveDataDir(), 'sessions');
   const resolved = resolve(home);
-  if (basename(resolved) === 'sessions' && existsSync(resolved)) return resolved;
+  if (basename(resolved) === 'sessions' && existsSync(resolved))
+    return resolved;
   // 用户根（如 ~/.pyapp）下 `<home>/sessions` 可能是 persistence 派生目录；
   // 真正事件日志根在 `<home>/data/sessions`，必须优先。
   const nested = join(resolved, 'data', 'sessions');
@@ -517,7 +519,9 @@ interface ProjectionMessageRecord {
   lastEventSeq?: number;
 }
 
-function readProjectionMessages(messagesPath: string): ProjectionMessageRecord[] {
+function readProjectionMessages(
+  messagesPath: string
+): ProjectionMessageRecord[] {
   if (!existsSync(messagesPath)) return [];
   const content = readFileSync(messagesPath, 'utf-8');
   const records: ProjectionMessageRecord[] = [];
@@ -671,9 +675,11 @@ function parseCliArgs(argv: string[]): CliOptions {
     if (arg === '--metrics') options.metrics = true;
     else if (arg === '--json') options.json = true;
     else if (arg === '--home') options.home = argv[++i];
-    else if (arg.startsWith('--home=')) options.home = arg.slice('--home='.length);
+    else if (arg.startsWith('--home='))
+      options.home = arg.slice('--home='.length);
     else if (arg === '--session') options.session = argv[++i];
-    else if (arg.startsWith('--session=')) options.session = arg.slice('--session='.length);
+    else if (arg.startsWith('--session='))
+      options.session = arg.slice('--session='.length);
   }
   return options;
 }
@@ -735,7 +741,9 @@ function formatDiagnosticsText(
   const lines: string[] = [`会话事件根（只读）: ${sessionsRoot}`];
   for (const diagnostic of diagnostics) {
     if (diagnostic.violations.length === 0) {
-      lines.push(`  ✓ ${diagnostic.sessionId}（${diagnostic.eventCount} 事件）`);
+      lines.push(
+        `  ✓ ${diagnostic.sessionId}（${diagnostic.eventCount} 事件）`
+      );
       continue;
     }
     lines.push(

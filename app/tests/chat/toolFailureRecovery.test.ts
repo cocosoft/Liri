@@ -21,9 +21,9 @@ describe('classifyToolFailure', () => {
   test('既有 failureKind 映射到统一类别', () => {
     expect(classifyToolFailure({ failureKind: 'not_found' })).toBe('not_found');
     expect(classifyToolFailure({ failureKind: 'aborted' })).toBe('aborted');
-    expect(
-      classifyToolFailure({ failureKind: 'permission_denied' })
-    ).toBe('permission_denied');
+    expect(classifyToolFailure({ failureKind: 'permission_denied' })).toBe(
+      'permission_denied'
+    );
     expect(
       classifyToolFailure({ failureKind: 'workspace_escape_pending_approval' })
     ).toBe('permission_denied');

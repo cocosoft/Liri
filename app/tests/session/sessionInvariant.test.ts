@@ -179,7 +179,9 @@ describe('sessionInvariant / replaySessionEvents', () => {
   test('无 turn/start 的 turn/end 属非法迁移', () => {
     const events = [ev('turn/end', 1, { turn: 1, finishReason: 'stop' })];
     const result = replaySessionEvents(events);
-    expect(result.violations.map((v) => v.code)).toContain('ILLEGAL_TRANSITION');
+    expect(result.violations.map((v) => v.code)).toContain(
+      'ILLEGAL_TRANSITION'
+    );
   });
 
   test('压缩 done 但体积未降被拒', () => {

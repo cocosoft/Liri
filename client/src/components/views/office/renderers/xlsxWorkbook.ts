@@ -197,3 +197,31 @@ export function parseXlsxWorkbook(data: ArrayBuffer | Uint8Array): XlsxSheetMode
     return buildSheetModel(name, sheet);
   });
 }
+
+export interface XlsxSearchHit {
+  r: number;
+  c: number;
+}
+
+/** 在当前 sheet 的展示文本或公式中查找匹配（行优先、大小写不敏感，空查询返回空） */
+export function findXlsxMatches(
+  sheet: XlsxSheetModel,
+  rawQuery: string,
+): XlsxSearchHit[] {
+  const query = rawQuery.trim().toLowerCase();
+  if (!query) return [];
+  const hits: XlsxSearchHit[] = [];
+  for (let r = 0; r < sheet.rowCount; r++) {
+    for (let c = 0; c < sheet.colCount; c++) {
+      const cell = sheet.cells[`${r}:${c}`];
+      if (!cell) continue;
+      if (
+        cell.text.toLowerCase().includes(query) ||
+        (cell.formula?.toLowerCase().includes(query) ?? false)
+      ) {
+        hits.push({ r, c });
+      }
+    }
+  }
+  return hits;
+}

@@ -6,6 +6,7 @@ import * as XLSX from "xlsx";
 import {
   buildSheetModel,
   columnLabel,
+  findXlsxMatches,
   parseXlsxWorkbook,
   XLSX_MAX_COLS,
   XLSX_MAX_ROWS,
@@ -77,5 +78,20 @@ describe("xlsxWorkbook 表格模型", () => {
     const models = parseXlsxWorkbook(buf);
     expect(models.map((m) => m.name)).toEqual(["First", "Second"]);
     expect(models[1]?.cells["0:0"]?.text).toBe("B");
+  });
+
+  it("findXlsxMatches 匹配展示文本与公式（大小写不敏感、行优先）", () => {
+    const ws = XLSX.utils.aoa_to_sheet([
+      ["名称", "金额"],
+      ["苹果", ""],
+    ]);
+    ws["B2"] = { t: "n", v: 12, f: "SUM(10,2)" };
+    const model = buildSheetModel("Sheet1", ws);
+
+    expect(findXlsxMatches(model, "苹果")).toEqual([{ r: 1, c: 0 }]);
+    expect(findXlsxMatches(model, "sum(")).toEqual([{ r: 1, c: 1 }]);
+    expect(findXlsxMatches(model, "金额")).toEqual([{ r: 0, c: 1 }]);
+    expect(findXlsxMatches(model, "  ")).toEqual([]);
+    expect(findXlsxMatches(model, "不存在")).toEqual([]);
   });
 });

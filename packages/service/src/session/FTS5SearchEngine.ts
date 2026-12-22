@@ -155,10 +155,12 @@ export class FTS5SearchEngine {
         continue;
       }
       this.validateDocumentPaths(doc);
-      const shard = await this.mutableShard(sessionId);
-      if (!shard) continue; // 损坏片：拒绝单文档覆盖式写入，等按会话重建
-      addDocumentToShard(shard, doc);
-      this.store.markShardDirty(sessionId);
+      await this.withShardLock(sessionId, async () => {
+        const shard = await this.mutableShard(sessionId);
+        if (!shard) return; // 损坏片：拒绝单文档覆盖式写入，等按会话重建
+        addDocumentToShard(shard, doc);
+        this.store.markShardDirty(sessionId);
+      });
     }
   }
 
@@ -166,15 +168,17 @@ export class FTS5SearchEngine {
    * 删除文档（按会话定位片）
    */
   async remove(sessionId: string, docId: string): Promise<void> {
-    // 无片 / 损坏片 ⇒ 无可移除（损坏片整体由重建覆盖，逐个删无意义）
-    const shard = await this.store.loadShard(sessionId);
-    if (!shard) return;
-    if (!shard.documents.delete(docId)) return;
+    await this.withShardLock(sessionId, async () => {
+      // 无片 / 损坏片 ⇒ 无可移除（损坏片整体由重建覆盖，逐个删无意义）
+      const shard = await this.store.loadShard(sessionId);
+      if (!shard) return;
+      if (!shard.documents.delete(docId)) return;
 
-    for (const ids of shard.invertedIndex.values()) {
-      ids.delete(docId);
-    }
-    this.store.markShardDirty(sessionId);
+      for (const ids of shard.invertedIndex.values()) {
+        ids.delete(docId);
+      }
+      this.store.markShardDirty(sessionId);
+    });
   }
 
   /**
@@ -200,7 +204,9 @@ export class FTS5SearchEngine {
         skipped,
       });
     }
-    await this.store.putShard(sessionId, shard);
+    await this.withShardLock(sessionId, async () => {
+      await this.store.putShard(sessionId, shard);
+    });
   }
 
   /**
@@ -344,6 +350,34 @@ export class FTS5SearchEngine {
   }
 
   // ───────────────────────── 内部 ─────────────────────────
+
+  /** P2：按会话串行化分片写（防止并发建新片互相覆盖丢文档） */
+  private readonly shardLocks = new Map<string, Promise<void>>();
+
+  private async withShardLock<T>(
+    sessionId: string,
+    fn: () => Promise<T>
+  ): Promise<T> {
+    const prev = this.shardLocks.get(sessionId) ?? Promise.resolve();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const tail = prev.then(
+      () => gate,
+      () => gate
+    );
+    this.shardLocks.set(sessionId, tail);
+    await prev.catch(() => {});
+    try {
+      return await fn();
+    } finally {
+      release();
+      if (this.shardLocks.get(sessionId) === tail) {
+        this.shardLocks.delete(sessionId);
+      }
+    }
+  }
 
   /** 片键：`metadata.sessionId`（分片模型下无归属即无法索引） */
   private shardKeyOf(doc: FTSDocument): string | null {

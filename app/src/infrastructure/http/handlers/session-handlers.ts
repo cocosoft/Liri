@@ -134,19 +134,7 @@ export interface SessionScopeFilter {
   projectId?: string;
 }
 
-/**
- * 作用域过滤的**单一实现**（P2，2026-10-31）：`lite` 与非 `lite` 两个分支共用。
- *
- * 修掉两个既有缺陷：
- *  ① `lite=true` 分支**完全忽略** `moduleType` / `projectId`（"看起来过滤了"更危险）；
- *  ② 非 `lite` 分支用 `md?.moduleType || legacyProjectModuleType(md)` 与作用域比较
- *     ⇒ 缺 `moduleType` 的会话**永远不等于 `chat`**（传 `moduleType=chat` 会返回空）。
- *     现统一为「缺省视为 `chat`」，与搜索结果下推（本文件 `:120`）及前端
- *     `sessionMatchesModuleScope` 同口径。
- *
- * 2026-11-03：`lite` 投影补 `workspaceId` ⇒ 两个分支都能对"只有 workspaceId 的历史会话"
- * 做 `proj_*` 兜底（此前 `lite` 分支在这种会话上会漏判）。
- */
+/** 作用域过滤单一实现：`lite` 与非 `lite` 共用；缺省 moduleType 视为 chat，并支持 workspaceId 兜底。 */
 export function applySessionScopeFilter<T>(
   items: T[],
   filter: SessionScopeFilter,
@@ -1542,10 +1530,7 @@ export async function handleCompactSession(
   }
 }
 
-/**
- * 处理触发会话修剪请求
- * POST /v1/sessions/prune（全量修剪，P2-22 修复：原 :id 路由与全量实现语义不符）
- */
+/** POST /v1/sessions/prune（全量修剪） */
 export async function handlePruneSession(
   ctx: HandlerCtx,
   req: http.IncomingMessage,
@@ -1553,9 +1538,15 @@ export async function handlePruneSession(
 ): Promise<void> {
   try {
     const coreAPI = getCoreAPI();
-    // 修剪修复：调用 CoreAPIImpl 正式方法（委托 ChatManager → SessionGateway.pruneNow）。
-    // 原实现反射取 coreAPI.sessionGateway（CoreAPIImpl 无此属性）恒 undefined → 恒 501。
     const result = await coreAPI.pruneSessions();
+    if (!result) {
+      sendApiError(res, {
+        status: 501,
+        code: 'not_implemented',
+        message: 'Session pruner is not configured',
+      });
+      return;
+    }
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ success: true, result }));
     ctx.broadcastEvent('session:pruned', {});

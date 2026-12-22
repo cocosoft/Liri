@@ -46,6 +46,7 @@ import { SessionRuntimeState } from './manager/sessionRuntimeState';
 // C 批外移（2026-11-05）：退出前 flush / cleanShutdown 钩子注册表（main 信号链同源）
 import {
   registerCleanShutdownHandler,
+  registerCloseHandler,
   registerEventBufferFlusher,
 } from './lifecycle/shutdownHooks';
 import type { PendingInteractionEntry } from '@openliri/infra/utils/pendingInteractions';
@@ -850,8 +851,10 @@ export class ChatManagerImpl implements ChatManager {
         this._eventLogStore.flushAllPendingEventBuffers(),
       flushAllCheckpoints: () => this.flushAllCheckpoints(),
       markCleanShutdown: () => this.sessionGateway.markCleanShutdown(),
+      closeSessionGateway: () => this.sessionGateway.close(),
       registerEventBufferFlusher,
       registerCleanShutdownHandler,
+      registerCloseHandler,
     });
 
     // issue #8 · Cut C / #16：子门面装配外移（顺序不变）+ 宿主端口单点断言与契约守卫

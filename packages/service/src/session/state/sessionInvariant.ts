@@ -262,7 +262,23 @@ export function validateSessionEvent(
       phase === SUSPENSION_PHASE.expired ||
       phase === SUSPENSION_PHASE.abandoned
     ) {
-      if (state.suspendedTurnId === null || turn === undefined) {
+      if (state.suspendedTurnId === null) {
+        // P2：孤儿/历史未挂起轮次的收口允许直接写 expired/abandoned（绑定 openTurn），
+        // 但 resumed 仍必须来自真实挂起态。
+        const orphanCloseout =
+          (phase === SUSPENSION_PHASE.expired ||
+            phase === SUSPENSION_PHASE.abandoned) &&
+          state.openTurnId !== null &&
+          turn === state.openTurnId;
+        if (!orphanCloseout) {
+          return violation('ILLEGAL_TRANSITION', state, event, {
+            reason: 'suspension phase without suspended turn',
+            phase,
+          });
+        }
+        return null;
+      }
+      if (turn === undefined) {
         return violation('ILLEGAL_TRANSITION', state, event, {
           reason: 'suspension phase without suspended turn',
           phase,

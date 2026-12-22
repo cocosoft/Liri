@@ -54,3 +54,22 @@ export async function markSessionsCleanShutdown(): Promise<void> {
     )
   );
 }
+
+/** P2：退出前关闭会话网关（flush FTS 脏片 / 存储写队列 / 定时器；逐条容错） */
+const closeHandlers: Array<() => Promise<void> | void> = [];
+
+export function registerCloseHandler(fn: () => Promise<void> | void): void {
+  closeHandlers.push(fn);
+}
+
+export async function closeSessionGateways(): Promise<void> {
+  await Promise.all(
+    closeHandlers.map((fn) =>
+      Promise.resolve()
+        .then(() => fn())
+        .catch(() => {
+          // @ignore-catch — 单条关闭失败不阻断退出链（CS03）
+        })
+    )
+  );
+}

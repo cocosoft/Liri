@@ -282,15 +282,23 @@ export const createMessageSlice: StateCreator<
     dequeueAndSend: async (sessionId?: string) => {
       const queue = get().messageQueue;
       if (queue.length === 0) return;
-      const next = queue[0];
-      set({ messageQueue: queue.slice(1) });
+      const targetSid = sessionId ?? get().messages[0]?.session_id;
+      // P2：队列按会话隔离消费——不得把后台会话 B 的排队消息发到当前会话 A
+      const idx = targetSid
+        ? queue.findIndex(
+            (q) => !q.sessionId || q.sessionId === targetSid,
+          )
+        : 0;
+      if (idx === -1) return;
+      const next = queue[idx];
+      set({ messageQueue: queue.filter((_, i) => i !== idx) });
       // F3（SESS-23，2026-12-20）：排队消息必须走**流式**管道（原实现走非流式
       // sendMessageImpl ⇒ 丢失流式渲染、工具实时进度、workMode/chatMode 与图片）。
       await streamMessageImpl(
         messageSet,
         messageGet,
         next.content,
-        next.sessionId || sessionId,
+        next.sessionId || targetSid,
         next.workMode,
         next.images,
         undefined,

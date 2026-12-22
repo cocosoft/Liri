@@ -50,6 +50,7 @@ const FileExplorerPage = lazy(
 const UsageCenterPage = lazy(
   () => import("../components/views/UsageCenterPage"),
 );
+const NotesPage = lazy(() => import("../components/views/NotesPage"));
 const KnowledgePage = lazy(() => import("../components/views/KnowledgePage"));
 const MemoryPage = lazy(() => import("../components/views/MemoryPage"));
 const SkillPage = lazy(() => import("../components/views/SkillPage"));
@@ -194,6 +195,16 @@ export const routes: RouteObject[] = [
     element: (
       <AuthGuard>
         <FileExplorerPage />
+      </AuthGuard>
+    ),
+  },
+
+  // 笔记（连接 Notebook）
+  {
+    path: "/notes",
+    element: (
+      <AuthGuard>
+        <NotesPage />
       </AuthGuard>
     ),
   },

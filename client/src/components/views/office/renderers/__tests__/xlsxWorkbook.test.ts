@@ -6,6 +6,7 @@ import * as XLSX from "xlsx";
 import {
   buildSheetModel,
   columnLabel,
+  computeSelectionStats,
   findXlsxMatches,
   parseXlsxWorkbook,
   XLSX_MAX_COLS,
@@ -78,6 +79,24 @@ describe("xlsxWorkbook 表格模型", () => {
     const models = parseXlsxWorkbook(buf);
     expect(models.map((m) => m.name)).toEqual(["First", "Second"]);
     expect(models[1]?.cells["0:0"]?.text).toBe("B");
+  });
+
+  it("computeSelectionStats 统计选区计数/求和/平均值", () => {
+    const ws = XLSX.utils.aoa_to_sheet([
+      ["名称", "金额"],
+      ["苹果", ""],
+      ["香蕉", ""],
+    ]);
+    ws["B2"] = { t: "n", v: 12, f: "SUM(10,2)" };
+    ws["B3"] = { t: "n", v: 7 };
+    const model = buildSheetModel("Sheet1", ws);
+    expect(
+      computeSelectionStats(model, { r1: 0, c1: 0, r2: 2, c2: 1 }),
+    ).toEqual({ count: 6, numericCount: 2, sum: 19, average: 9.5 });
+    // 仅文本选区：无数值时不返回平均值
+    expect(
+      computeSelectionStats(model, { r1: 0, c1: 0, r2: 0, c2: 0 }),
+    ).toEqual({ count: 1, numericCount: 0, sum: 0, average: null });
   });
 
   it("findXlsxMatches 匹配展示文本与公式（大小写不敏感、行优先）", () => {

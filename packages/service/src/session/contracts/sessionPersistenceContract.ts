@@ -61,6 +61,21 @@ export class SessionFormatUnsupportedError extends AppError {
   }
 }
 
+export class SessionNotFoundError extends AppError {
+  readonly sessionId: string;
+  constructor(sessionId: string) {
+    super(
+      `session not found: ${sessionId}`,
+      ErrorCategory.EXECUTION,
+      ErrorSeverity.LOW,
+      'SESSION_NOT_FOUND',
+      { sessionId }
+    );
+    this.name = 'SessionNotFoundError';
+    this.sessionId = sessionId;
+  }
+}
+
 export interface SessionAppendSuccess {
   ok: true;
   seq: number;

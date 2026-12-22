@@ -13,6 +13,7 @@ import {
   SESSION_FORMAT_GENERATION,
   SessionAlreadyOwnedError,
   SessionFormatUnsupportedError,
+  SessionNotFoundError,
   SessionReadOnlyError,
 } from '@modules/session/contracts/sessionPersistenceContract';
 import type { LiriEventType } from '@modules/session/types/events';
@@ -74,5 +75,7 @@ describe('会话持久化端口契约（P1 冻结）', () => {
     const f = new SessionFormatUnsupportedError('unknown event x');
     expect(f.code).toBe('SESSION_FORMAT_UNSUPPORTED');
     expect(f.reason).toBe('unknown event x');
+    const nf = new SessionNotFoundError('s1');
+    expect(nf.code).toBe('SESSION_NOT_FOUND');
   });
 });

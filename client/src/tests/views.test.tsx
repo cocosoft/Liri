@@ -1,10 +1,12 @@
-import { describe, it, expect, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, it, expect, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import DashboardPage from "../components/views/DashboardPage";
 import FileExplorerPage from "../components/views/FileExplorerPage";
 import KnowledgePage from "../components/views/KnowledgePage";
 import AgentPage from "../components/views/AgentPage";
+import { fileService } from "../services/fileService";
+import { useFileStore } from "../stores/fileStore";
 
 vi.mock("../services/agentService", () => ({
   agentService: {
@@ -41,6 +43,16 @@ describe("DashboardPage", () => {
 });
 
 describe("FileExplorerPage", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    useFileStore.setState({
+      entries: [],
+      currentPath: "",
+      error: null,
+      isLoading: false,
+    });
+  });
+
   it("renders title and workspace info", () => {
     render(
       <MemoryRouter>
@@ -62,6 +74,28 @@ describe("FileExplorerPage", () => {
 
     expect(screen.getByText("上级目录")).toBeInTheDocument();
     expect(screen.getByText("返回聊天")).toBeInTheDocument();
+  });
+
+  it("代码文件预览弹窗使用 CodePreview", async () => {
+    vi.spyOn(fileService, "listDir").mockResolvedValue([
+      { name: "demo.ts", path: "demo.ts", type: "file", size: 12 },
+    ]);
+    vi.spyOn(fileService, "readFileDetail").mockResolvedValue({
+      content: "const a = 1;",
+      isBase64: false,
+      mimeType: "text/plain",
+    });
+    render(
+      <MemoryRouter>
+        <FileExplorerPage />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByText("👁️ 预览"));
+    await waitFor(() =>
+      expect(screen.getByTestId("code-preview-search")).toBeInTheDocument(),
+    );
+    expect(document.body.textContent).toContain("const a = 1;");
   });
 });
 

@@ -13,6 +13,7 @@ import { openLocalFile } from "../../services/fileOpenService";
 import { http } from "../../services/httpClient";
 import HtmlPreview from "./HtmlPreview";
 import { detectDelimitedDelimiter } from "../../utils/csvPreview";
+import { formatJsonContent } from "../../utils/jsonPreview";
 import DelimitedTable from "./DelimitedTable";
 import PreviewLoadMoreBar from "./PreviewLoadMoreBar";
 import PreviewZoomOverlay from "./PreviewZoomOverlay";
@@ -768,19 +769,6 @@ function FileHeader({ file, onClose, hidden = false }: FileHeaderProps) {
       </div>
     </div>
   );
-}
-
-/** 格式化 JSON 文本；解析失败时原样返回（高亮器仍可展示源码） */
-function formatJsonContent(content: string): string {
-  try {
-    return JSON.stringify(JSON.parse(content), null, 2);
-  } catch (e) {
-    handleClientError(e, {
-      module: "components:chat:FilePreview",
-      action: "parseJson",
-    });
-    return content;
-  }
 }
 
 export default FilePreviewContent;

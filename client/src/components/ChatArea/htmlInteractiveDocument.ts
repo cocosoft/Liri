@@ -116,6 +116,8 @@ export function collectRelativeAssetRefs(
   baseFilePath: string,
 ): HtmlRelativeAssetRef[] {
   const doc = new DOMParser().parseFromString(rawHtml, "text/html");
+  // 含 <base href> 时相对地址解析交给浏览器（对齐 dsh），不按源文件目录打包资源
+  if (doc.querySelector("base[href]")) return [];
   const refs: HtmlRelativeAssetRef[] = [];
   const seen = new Set<string>();
   const add = (

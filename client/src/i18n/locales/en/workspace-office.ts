@@ -361,6 +361,7 @@ export const enWorkspaceOffice = {
   codeSearchWholeWord: "Match whole word",
   codeSearchRegex: "Regular expression",
   codeSearchInvalidRegex: "Invalid regular expression",
+  codeSearchPartialHint: "Searching loaded content only",
   docxSearch: "Search",
   docxSearchPlaceholder: "Search in document",
   docxSearchNoResult: "No results",

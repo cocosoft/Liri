@@ -228,6 +228,8 @@ interface CodeBlockProps {
   alwaysShowActions?: boolean;
   /** 预览模式：支持文件内搜索（Ctrl/Cmd+F、命中计数与高亮） */
   searchable?: boolean;
+  /** 内容因分页只加载了部分（搜索仅覆盖已加载前缀） */
+  searchPartial?: boolean;
 }
 
 /** 代码块组件：语法高亮 + 复制按钮 + 语言标签（预览模式可叠加行号/换行开关） */
@@ -238,6 +240,7 @@ function CodeBlock({
   wrapToggle = false,
   alwaysShowActions = false,
   searchable = false,
+  searchPartial = false,
 }: CodeBlockProps) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
@@ -456,6 +459,18 @@ function CodeBlock({
                         : t("office.codeSearchNoResult", "无结果")
                     : ""}
                 </span>
+                {query.trim() && searchPartial && (
+                  <span
+                    data-testid="code-search-partial"
+                    title={t(
+                      "office.codeSearchPartialHint",
+                      "仅搜索已加载内容",
+                    )}
+                    className="text-[10px] text-amber-300"
+                  >
+                    {t("office.codeSearchPartialHint", "仅搜索已加载内容")}
+                  </span>
+                )}
                 <button
                   type="button"
                   onClick={() => stepMatch(-1)}

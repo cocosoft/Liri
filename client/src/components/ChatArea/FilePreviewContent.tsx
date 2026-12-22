@@ -54,6 +54,7 @@ function FilePreviewContent({
   const { t } = useTranslation();
   const paging = usePreviewPaging(file);
   const content = paging.content;
+  const searchPartial = paging.nextOffset !== null;
   /** CSV/TSV 视图：false = 表格，true = 文本（切换文件时回到表格） */
   const [delimitedAsText, setDelimitedAsText] = useState(false);
   useEffect(() => {
@@ -174,6 +175,7 @@ function FilePreviewContent({
             wrapToggle
             alwaysShowActions
             searchable
+            searchPartial={searchPartial}
           />
         </div>
         {loadMoreBar}
@@ -223,6 +225,7 @@ function FilePreviewContent({
                 wrapToggle
                 alwaysShowActions
                 searchable
+                searchPartial={searchPartial}
               />
             </div>
             {loadMoreBar}
@@ -269,6 +272,7 @@ function FilePreviewContent({
             wrapToggle
             alwaysShowActions
             searchable
+            searchPartial={searchPartial}
           />
         </div>
         {loadMoreBar}
@@ -436,6 +440,7 @@ function FilePreviewContent({
           wrapToggle
           alwaysShowActions
           searchable
+          searchPartial={searchPartial}
         />
       </div>
       {loadMoreBar}

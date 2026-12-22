@@ -32,6 +32,11 @@ export default function MarkdownLocalImage({
   const { t } = useTranslation();
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const [remoteFailed, setRemoteFailed] = useState(false);
+
+  useEffect(() => {
+    setRemoteFailed(false);
+  }, [resolvedSrc]);
 
   useEffect(() => {
     if (!localPath) {
@@ -107,6 +112,10 @@ export default function MarkdownLocalImage({
     );
   }
 
+  if (remoteFailed) {
+    return <span className="text-gray-700 dark:text-gray-300">{alt}</span>;
+  }
+
   return (
     <img
       src={resolvedSrc}
@@ -114,9 +123,9 @@ export default function MarkdownLocalImage({
       className={IMG_CLASS}
       loading="lazy"
       onClick={onClick}
-      onError={(e) => {
-        // 加载失败时显示为链接文本（原有降级行为）
-        (e.target as HTMLImageElement).style.display = "none";
+      onError={() => {
+        // 加载失败时降级为 alt 文本（对齐 dsh：failed image loads show alt text）
+        setRemoteFailed(true);
       }}
     />
   );

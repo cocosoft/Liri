@@ -2,7 +2,7 @@
 // Copyright (c) 2026 190615273@qq.com
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const getMock = vi.fn();
 
@@ -70,6 +70,20 @@ describe("MarkdownLocalImage（本地图片带鉴权读取）", () => {
       expect(screen.getByText("示例图")).toBeInTheDocument();
     });
     expect(screen.queryByAltText("示例图")).toBeNull();
+  });
+
+  it("远程图片加载失败时降级显示 alt 文本", () => {
+    render(
+      <MarkdownLocalImage
+        resolvedSrc="https://cdn.test/missing.png"
+        localPath={null}
+        alt="缺失图"
+      />,
+    );
+    const img = screen.getByAltText("缺失图");
+    fireEvent.error(img);
+    expect(screen.getByText("缺失图")).toBeInTheDocument();
+    expect(screen.queryByAltText("缺失图")).toBeNull();
   });
 
   it("远程图片直接按 URL 渲染，不调用鉴权接口", () => {

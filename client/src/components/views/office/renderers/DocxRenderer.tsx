@@ -10,9 +10,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import mammoth from "mammoth";
 import { useOfficeStore, type FileInfo } from "../../../../stores/officeStore";
-import { officeApi } from "../../../../services/officeApi";
 import { sanitizeDocHtml } from "./purifyConfig";
-import { resolveDocBlob } from "./officeBlob";
+import {
+  loadOfficeFileBytes,
+  type OfficeRendererSource,
+} from "./officeRendererSource";
 import { handleClientError } from "../../../../utils/handleError";
 import {
   buildDocxOutline,
@@ -27,6 +29,8 @@ import { usePreviewFindShortcut } from "../usePreviewFindShortcut";
 
 interface DocxRendererProps {
   file: FileInfo;
+  /** 自定义二进制来源（聊天文件面板按绝对路径读取）；提供后不读写办公预览缓存 */
+  source?: OfficeRendererSource;
 }
 
 /** 标题/引用样式映射（Word 样式名 → 语义 HTML） */
@@ -41,10 +45,11 @@ const DOCX_STYLE_MAP = [
   "p[style-name='Intense Quote'] => blockquote:fresh",
 ];
 
-export function DocxRenderer({ file }: DocxRendererProps) {
+export function DocxRenderer({ file, source }: DocxRendererProps) {
   const { t } = useTranslation();
   const { previewCache, addToCache, setPreviewState } = useOfficeStore();
   const [html, setHtml] = useState<string | null>(null);
+  const [renderError, setRenderError] = useState<string | null>(null);
   const [headings, setHeadings] = useState<DocxHeading[]>([]);
   const [activeHeadingId, setActiveHeadingId] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -52,6 +57,7 @@ export function DocxRenderer({ file }: DocxRendererProps) {
   const [activeOccurrence, setActiveOccurrence] = useState(-1);
   const [matchCount, setMatchCount] = useState(0);
   const [loading, setLoading] = useState(true);
+  const useOfficeCache = !source;
   const scrollRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -61,6 +67,7 @@ export function DocxRenderer({ file }: DocxRendererProps) {
   useEffect(() => {
     let cancelled = false;
     setHtml(null);
+    setRenderError(null);
     setHeadings([]);
     setActiveHeadingId(null);
     setSearchOpen(false);
@@ -68,10 +75,10 @@ export function DocxRenderer({ file }: DocxRendererProps) {
     setActiveOccurrence(-1);
     setMatchCount(0);
     setLoading(true);
-    setPreviewState("loading");
+    if (useOfficeCache) setPreviewState("loading");
 
     async function load() {
-      const cached = previewCache[file.id];
+      const cached = useOfficeCache ? previewCache[file.id] : undefined;
       if (cached && cached.mtime === file.mtime) {
         if (cancelled) return;
         const outline = buildDocxOutline(cached.html);
@@ -83,11 +90,11 @@ export function DocxRenderer({ file }: DocxRendererProps) {
       }
 
       try {
-        const blob = await resolveDocBlob(
-          await officeApi.downloadDoc(file.name),
+        const arrayBuffer = await loadOfficeFileBytes(
+          file,
+          source,
           t("office.docxLoadFailed", "文档加载失败"),
         );
-        const arrayBuffer = await blob.arrayBuffer();
         if (cancelled) return;
 
         const result = await mammoth.convertToHtml(
@@ -108,20 +115,22 @@ export function DocxRenderer({ file }: DocxRendererProps) {
         const outline = buildDocxOutline(sanitized);
         setHtml(outline.html);
         setHeadings(outline.headings);
-        addToCache(file.id, outline.html, file.mtime);
-        setPreviewState("success");
+        if (useOfficeCache) {
+          addToCache(file.id, outline.html, file.mtime);
+          setPreviewState("success");
+        }
       } catch (err) {
         if (cancelled) return;
         handleClientError(err, {
           module: "views:office:DocxRenderer",
           action: "render",
         });
-        setPreviewState(
-          "error",
+        const message =
           err instanceof Error
             ? err.message
-            : t("office.docxLoadFailed", "文档加载失败"),
-        );
+            : t("office.docxLoadFailed", "文档加载失败");
+        setRenderError(message);
+        if (useOfficeCache) setPreviewState("error", message);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -132,7 +141,7 @@ export function DocxRenderer({ file }: DocxRendererProps) {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [file.id, file.name, file.mtime]);
+  }, [file.id, file.name, file.mtime, source]);
 
   /** 跟随滚动位置高亮当前所在标题 */
   useEffect(() => {
@@ -203,8 +212,8 @@ export function DocxRenderer({ file }: DocxRendererProps) {
 
   if (!html) {
     return (
-      <div className="flex items-center justify-center h-full text-gray-400">
-        {t("office.docxRenderFailed", "无法渲染文档内容")}
+      <div className="flex items-center justify-center h-full px-4 text-center text-gray-400">
+        {renderError ?? t("office.docxRenderFailed", "无法渲染文档内容")}
       </div>
     );
   }

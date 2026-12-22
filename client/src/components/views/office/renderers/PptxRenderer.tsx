@@ -6,14 +6,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOfficeStore, type FileInfo } from "../../../../stores/officeStore";
-import { officeApi } from "../../../../services/officeApi";
 import { markStart } from "../../../../hooks/usePerformanceMarks";
 import {
   inlinePptxBlobImages,
   normalizePptxForPreview,
 } from "../../../../utils/pptxPreviewNormalize";
 import { sanitizePptxSvg } from "./purifyConfig";
-import { resolveDocBlob } from "./officeBlob";
+import {
+  loadOfficeFileBytes,
+  type OfficeRendererSource,
+} from "./officeRendererSource";
 import { handleClientError } from "../../../../utils/handleError";
 import { extractPptxNotes } from "../../../../utils/pptxNotes";
 import { resolvePptxKeyAction } from "../pptxKeyNav";
@@ -22,11 +24,14 @@ const SLIDE_SEPARATOR = "|||PPTX_SLIDE|||";
 
 interface PptxRendererProps {
   file: FileInfo;
+  /** 自定义二进制来源（聊天文件面板按绝对路径读取）；提供后不读写办公预览缓存 */
+  source?: OfficeRendererSource;
 }
 
-export function PptxRenderer({ file }: PptxRendererProps) {
+export function PptxRenderer({ file, source }: PptxRendererProps) {
   const { t } = useTranslation();
   const { previewCache, addToCache, setPreviewState } = useOfficeStore();
+  const useOfficeCache = !source;
   const [thumbnails, setThumbnails] = useState<string[] | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const [notes, setNotes] = useState<string[]>([]);
@@ -50,12 +55,12 @@ export function PptxRenderer({ file }: PptxRendererProps) {
     setNotesOpen(false);
     setError(null);
     setLoading(true);
-    setPreviewState("loading");
+    if (useOfficeCache) setPreviewState("loading");
 
     async function load() {
       try {
         // 先查缓存
-        const cached = previewCache[file.id];
+        const cached = useOfficeCache ? previewCache[file.id] : undefined;
         if (cached && cached.mtime === file.mtime) {
           if (cancelled) return;
           if (cached.data) {
@@ -78,14 +83,12 @@ export function PptxRenderer({ file }: PptxRendererProps) {
         }
 
         const doneDownload = markStart("doc-download");
-        const res = await officeApi.downloadDoc(file.name);
-        const blob = await resolveDocBlob(
-          res,
+        const arrayBuffer = await loadOfficeFileBytes(
+          file,
+          source,
           t("office.pptxLoadFailed", "演示文稿加载失败"),
         );
         doneDownload();
-
-        const arrayBuffer = await blob.arrayBuffer();
         if (cancelled) return;
 
         const slideNotes = extractPptxNotes(arrayBuffer);
@@ -116,17 +119,19 @@ export function PptxRenderer({ file }: PptxRendererProps) {
         );
 
         // 用分隔符合并存入缓存（备注 JSON 放 data，缓存命中时仍可展示）
-        addToCache(
-          file.id,
-          svgStrings.join(SLIDE_SEPARATOR),
-          file.mtime,
-          JSON.stringify(slideNotes),
-        );
+        if (useOfficeCache) {
+          addToCache(
+            file.id,
+            svgStrings.join(SLIDE_SEPARATOR),
+            file.mtime,
+            JSON.stringify(slideNotes),
+          );
+        }
 
         if (cancelled) return;
         setThumbnails(svgStrings);
         setNotes(slideNotes);
-        setPreviewState("success");
+        if (useOfficeCache) setPreviewState("success");
       } catch (err) {
         if (cancelled) return;
         handleClientError(err, {
@@ -138,7 +143,7 @@ export function PptxRenderer({ file }: PptxRendererProps) {
             ? err.message
             : t("office.pptxLoadFailed", "演示文稿加载失败");
         setError(msg);
-        setPreviewState("error", msg);
+        if (useOfficeCache) setPreviewState("error", msg);
       } finally {
         if (!cancelled) {
           setLoading(false);
@@ -152,7 +157,7 @@ export function PptxRenderer({ file }: PptxRendererProps) {
       presentation?.cleanup();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [file.id, file.name, file.mtime]);
+  }, [file.id, file.name, file.mtime, source]);
 
   const slideCount = thumbnails?.length ?? 0;
 

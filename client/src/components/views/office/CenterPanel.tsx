@@ -17,6 +17,7 @@ import { formatFileSize } from "../../../utils/format";
 import { handleClientError } from "../../../utils/handleError";
 import { fillOfficeChatInput } from "./officeChatInput";
 import { downloadOfficeDoc } from "./officeDownload";
+import { LEGACY_OFFICE_EXTENSIONS } from "./officeLegacy";
 
 /** 懒加载渲染器 */
 const DocxRenderer = lazy(() =>
@@ -28,9 +29,6 @@ const XlsxRenderer = lazy(() =>
 const PptxRenderer = lazy(() =>
   import("./renderers/PptxRenderer").then((m) => ({ default: m.PptxRenderer })),
 );
-
-/** 旧版 Office 二进制格式（非 OOXML 包，mammoth / pptx-viewer 无法解析） */
-const LEGACY_OFFICE_EXTENSIONS = new Set(["doc", "ppt", "wps", "et", "dps"]);
 
 /**
  * 根据文件类型选择渲染器：

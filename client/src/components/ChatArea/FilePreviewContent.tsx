@@ -1,4 +1,4 @@
-import { useCallback, type UIEvent } from "react";
+import { useCallback, useEffect, useState, type UIEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { FilePreview } from "../../types";
 import MarkdownRenderer from "./MarkdownRenderer";
@@ -54,6 +54,11 @@ function FilePreviewContent({
   const { t } = useTranslation();
   const paging = usePreviewPaging(file);
   const content = paging.content;
+  /** CSV/TSV 视图：false = 表格，true = 文本（切换文件时回到表格） */
+  const [delimitedAsText, setDelimitedAsText] = useState(false);
+  useEffect(() => {
+    setDelimitedAsText(false);
+  }, [file.path]);
   const loadMoreBar =
     paging.nextOffset !== null ? (
       <PreviewLoadMoreBar
@@ -179,12 +184,54 @@ function FilePreviewContent({
   // CSV / TSV：按表格渲染（空内容仍走上面的加载态守卫）
   const delimited = detectDelimitedDelimiter(file.name);
   if (file.type === "text" && delimited) {
+    const viewButtonClass = (active: boolean) =>
+      `rounded px-2 py-0.5 transition-colors ${
+        active
+          ? "bg-blue-600 text-white"
+          : "text-gray-600 hover:bg-gray-200 dark:text-gray-300 dark:hover:bg-gray-700"
+      }`;
     return (
       <div className="flex flex-col h-full">
         <FileHeader file={file} onClose={handleClose} hidden={hideHeader} />
-        <div className="flex-1 overflow-auto p-4">
-          <DelimitedTable content={file.content} delimiter={delimited} />
+        <div className="flex shrink-0 items-center justify-end gap-1 border-b border-gray-200 bg-gray-50 px-4 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-900">
+          <button
+            type="button"
+            data-testid="delimited-view-table"
+            aria-pressed={!delimitedAsText}
+            onClick={() => setDelimitedAsText(false)}
+            className={viewButtonClass(!delimitedAsText)}
+          >
+            {t("office.delimitedViewTable", "表格")}
+          </button>
+          <button
+            type="button"
+            data-testid="delimited-view-text"
+            aria-pressed={delimitedAsText}
+            onClick={() => setDelimitedAsText(true)}
+            className={viewButtonClass(delimitedAsText)}
+          >
+            {t("office.delimitedViewText", "文本")}
+          </button>
         </div>
+        {delimitedAsText ? (
+          <>
+            <div className="flex-1 overflow-auto">
+              <CodeBlock
+                language={file.language || "text"}
+                code={content}
+                showLineNumbers
+                wrapToggle
+                alwaysShowActions
+                searchable
+              />
+            </div>
+            {loadMoreBar}
+          </>
+        ) : (
+          <div className="flex-1 overflow-auto p-4">
+            <DelimitedTable content={content} delimiter={delimited} />
+          </div>
+        )}
       </div>
     );
   }

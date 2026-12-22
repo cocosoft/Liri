@@ -6,7 +6,7 @@
  * OfficePreview / PdfPreview 分支。
  */
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import type { FilePreview } from "../../../types";
 
 vi.mock("../OfficePreview", () => ({
@@ -57,6 +57,36 @@ describe("FilePreviewContent — Office / PDF 直渲接入", () => {
       />,
     );
     expect(screen.getByTestId("pdf-preview")).toHaveTextContent("demo.pdf");
+  });
+
+  it("CSV 默认表格视图，可切换到文本视图再切回", () => {
+    render(
+      <FilePreviewContent
+        file={makeFile({
+          type: "text",
+          name: "data.csv",
+          path: "E:\\output\\data.csv",
+          content: "a,b\n1,2",
+        })}
+        onClose={() => {}}
+      />,
+    );
+    expect(screen.getByTestId("delimited-view-table")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("table")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("delimited-view-text"));
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.getByRole("button", { name: "文本" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByTestId("code-search-toggle")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("delimited-view-table"));
+    expect(screen.getByRole("table")).toBeInTheDocument();
   });
 
   it("普通文本空 content 仍保持加载骨架屏", () => {

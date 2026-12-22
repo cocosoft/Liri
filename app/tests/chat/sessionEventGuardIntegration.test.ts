@@ -92,6 +92,27 @@ beforeEach(() => {
 });
 
 describe('ChatEventLogStore.appendStreamEvent：事件不变量护栏', () => {
+  test('新会话（tail=0）首次追加不触发全量 read 回放', async () => {
+    const { store, sessionId } = makeStore();
+    const log = store.getOrCreateEventLog(sessionId);
+    let readCalls = 0;
+    const originalRead = log.read.bind(log);
+    log.read = (async (
+      query?: Parameters<typeof originalRead>[0]
+    ): Promise<LiriEvent[]> => {
+      readCalls += 1;
+      return originalRead(query);
+    }) as typeof log.read;
+
+    const start = await append(
+      store,
+      sessionId,
+      ev('turn/start', { turn: 1 }, sessionId)
+    );
+    expect(start.ok).toBe(true);
+    expect(readCalls).toBe(0);
+  });
+
   test('合法普通流式事件（turn/tool/result/end）全部落盘', async () => {
     const { store, sessionId } = makeStore();
     const start = await append(

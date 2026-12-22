@@ -1994,8 +1994,6 @@ function renderBlocksWithGroups(
       />,
     );
   }
-
   return result;
 }
-
 export default ChatMessageMemo;

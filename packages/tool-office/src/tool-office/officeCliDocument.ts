@@ -140,7 +140,9 @@ function validateGeneratedOfficeFile(
       parseMarkdownBlocks(content).some((block) => block.type === 'table') &&
       !/<w:tbl[\s>]/.test(xml)
     ) {
-      throw new Error('officecli 生成的 docx 未渲染 Markdown 表格（回退原生生成）');
+      throw new Error(
+        'officecli 生成的 docx 未渲染 Markdown 表格（回退原生生成）'
+      );
     }
     return;
   }
@@ -169,7 +171,9 @@ function validateGeneratedOfficeFile(
     parsePptxSlides(content).some((slide) => slide.tables.length > 0) &&
     !slideNames.some((name) => /<a:tbl[\s>]/.test(zip.readText(name)))
   ) {
-    throw new Error('officecli 生成的 pptx 未渲染 Markdown 表格（回退原生生成）');
+    throw new Error(
+      'officecli 生成的 pptx 未渲染 Markdown 表格（回退原生生成）'
+    );
   }
 
   // 强结构校验（CRC / 重复成员 / Content_Types / rels 目标 / 主部件）
@@ -192,7 +196,10 @@ interface MathTokenInfo {
 }
 
 function escapeXmlText(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
 }
 
 function buildTokenRegex(tokens: ReadonlyMap<string, MathTokenInfo>): RegExp {
@@ -299,8 +306,9 @@ function injectDocxMathIntoXml(
         const openTag = openMatch[0];
         const inner = run.slice(openTag.length, -'</w:r>'.length);
         const rPr =
-          inner.match(/<w:rPr(?:\s[^>]*)?>[\s\S]*?<\/w:rPr>|<w:rPr\s*\/>/)?.[0] ??
-          '';
+          inner.match(
+            /<w:rPr(?:\s[^>]*)?>[\s\S]*?<\/w:rPr>|<w:rPr\s*\/>/
+          )?.[0] ?? '';
         const tMatch = inner.match(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/);
         if (!tMatch) return run;
         const text = tMatch[1]!;
@@ -744,9 +752,7 @@ async function populateDocx(
     if (segment.type === 'math') {
       const added = await addDisplayEquation(segment.text);
       if (added) {
-        displayFallbacks.push(
-          latexToUnicode(segment.text) || segment.text
-        );
+        displayFallbacks.push(latexToUnicode(segment.text) || segment.text);
       }
       continue;
     }
@@ -896,9 +902,7 @@ async function populatePptx(
     let visualIndex = 0;
     const nextY = (): string => `${4 + visualIndex * 8}cm`;
     for (const table of slide.tables) {
-      const cells = table.map((row) =>
-        row.map((cell) => tokenizeText(cell))
-      );
+      const cells = table.map((row) => row.map((cell) => tokenizeText(cell)));
       commands.push({
         command: 'add',
         parent: `/slide[${slideNumber}]`,
@@ -929,9 +933,7 @@ async function populatePptx(
       visualIndex++;
     }
     for (const block of slide.codeBlocks) {
-      const codeText = block.text
-        .replace(/\r/g, '')
-        .replace(/\t/g, '    ');
+      const codeText = block.text.replace(/\r/g, '').replace(/\t/g, '    ');
       const lineCount = Math.max(1, codeText.split('\n').length);
       advanced.push({
         slideNumber,

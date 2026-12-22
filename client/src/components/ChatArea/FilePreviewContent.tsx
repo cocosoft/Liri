@@ -137,6 +137,7 @@ function FilePreviewContent({
             showLineNumbers
             wrapToggle
             alwaysShowActions
+            searchable
           />
         </div>
       </div>
@@ -182,6 +183,7 @@ function FilePreviewContent({
             showLineNumbers
             wrapToggle
             alwaysShowActions
+            searchable
           />
         </div>
       </div>
@@ -343,6 +345,7 @@ function FilePreviewContent({
           showLineNumbers
           wrapToggle
           alwaysShowActions
+          searchable
         />
       </div>
     </div>

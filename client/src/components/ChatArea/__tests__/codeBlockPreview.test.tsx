@@ -2,11 +2,46 @@
 // Copyright (c) 2026 190615273@qq.com
 
 import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import CodeBlock from "../CodeBlock";
 
 describe("CodeBlock 预览模式（行号/自动换行/常显操作）", () => {
   afterEach(() => cleanup());
+
+  it("searchable 模式支持 Ctrl+F 聚焦、命中高亮与 Esc 清除", async () => {
+    const { container } = render(
+      <CodeBlock
+        code={"const a = 1;\nconst b = 2;\nconst a = 3;"}
+        language="typescript"
+        showLineNumbers
+        searchable
+      />,
+    );
+
+    fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+    const input = await screen.findByTestId("code-search-input");
+    await waitFor(() => expect(input).toHaveFocus());
+
+    fireEvent.change(input, { target: { value: "const" } });
+    expect(screen.getByTestId("code-search-count")).toHaveTextContent("1 / 3");
+    expect(container.querySelectorAll("mark.pdf-search-mark")).toHaveLength(3);
+    expect(
+      container.querySelectorAll("mark.pdf-search-mark-active"),
+    ).toHaveLength(1);
+
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(screen.getByTestId("code-search-count")).toHaveTextContent("2 / 3");
+
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(screen.queryByTestId("code-search-input")).toBeNull();
+    expect(container.querySelectorAll("mark.pdf-search-mark")).toHaveLength(0);
+  });
 
   it("显示行号并在开启自动换行后隐藏行号、切换 pre 换行样式", () => {
     const { container } = render(

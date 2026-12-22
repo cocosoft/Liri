@@ -25,6 +25,7 @@ import {
   MessageToEventMigrator,
   parseSessionSummaries,
   findSummaryByKeyword,
+  KERNEL_RUNTIME_REASON,
   type SessionSummaryRecord,
 } from '@modules/session';
 import type { LiriEvent } from '@modules/session/types/events';
@@ -67,6 +68,7 @@ import {
   assertScopeCurrent,
   getActiveExecutionScope,
   isScopeCurrent,
+  type ScopedStreamAppend,
   type SessionExecutionScope,
 } from './sessionExecutionScope';
 
@@ -172,6 +174,11 @@ export interface ChatEventLogStoreDeps {
    * 来源 `assistant/tool_call.name`，供 `tool/result` 事件回填缺失的 `toolName`。
    */
   getToolCallNameMap: () => Map<string, string>;
+  /**
+   * 可选：新内核 canary 写入适配（阶段 P2/P3）。
+   * 返回 `FACT_SOURCE_LEGACY` 时回退旧事件日志链；undefined/null 时保持纯旧链。
+   */
+  getKernelStreamAppend?: () => ScopedStreamAppend | null | undefined;
 }
 
 /** `session_lookup` 入参（对外契约，宿主转发共用） */
@@ -657,6 +664,40 @@ export class ChatEventLogStore {
     event: LiriEvent,
     options?: AppendStreamEventOptions
   ): Promise<AppendStreamEventResult> {
+    // 阶段 P2/P3：可选新内核 canary 写入；只在新内核事实源接管时短路旧链，
+    // 策略为 legacy 时回退下方旧事件日志路径（含 turn/end 占位/不变量校验）。
+    const kernelAppend = this.deps?.getKernelStreamAppend?.();
+    if (kernelAppend) {
+      let kernelResult: AppendStreamEventResult;
+      try {
+        kernelResult = await kernelAppend(sessionId, event, {
+          executionScope: options?.executionScope,
+        });
+      } catch (e) {
+        await handleError(e, {
+          module: 'chat:manager',
+          action: 'appendStreamEvent:kernel',
+          context: { sessionId, eventType: event.type },
+        }).catch(() => {});
+        return { ok: false, reason: 'exception', tailSeq: 0 };
+      }
+      if (
+        kernelResult.ok ||
+        kernelResult.reason !== KERNEL_RUNTIME_REASON.factSourceLegacy
+      ) {
+        if (
+          !kernelResult.ok &&
+          kernelResult.reason !== 'STALE_EXECUTION_COMMIT'
+        ) {
+          logger.warn('chat:manager 新内核流式事件追加失败', {
+            sessionId,
+            type: event.type,
+            reason: kernelResult.reason,
+          });
+        }
+        return kernelResult;
+      }
+    }
     // 2026-12-06（会话 `session_mxbt7dyl9a56812e89`）：turn/end **原子占位**。
     // 检查与写入之间若被另一写者插入，会出现同一 turn 两条 end（synthetic canceled +
     // no_progress）。占位在同步段完成；写入失败再归还，允许后续补写。

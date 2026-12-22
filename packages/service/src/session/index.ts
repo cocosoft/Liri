@@ -243,8 +243,14 @@ export { ReconcileService } from './reconcile/ReconcileService.js';
 export { SessionActivityTracker } from './activity/SessionActivityTracker.js';
 export { SessionStateHydrator } from './hydration/SessionStateHydrator.js';
 // 阶段 P2/P3：新内核会话运行时门面（供生产读写路径按会话接入）
-export { KernelSessionRuntime } from './kernel/KernelSessionRuntime.js';
-export type { KernelSessionRuntimeOptions } from './kernel/KernelSessionRuntime.js';
+export {
+  KernelSessionRuntime,
+  KERNEL_RUNTIME_REASON,
+} from './kernel/KernelSessionRuntime.js';
+export type {
+  KernelSessionRuntimeOptions,
+  KernelRuntimeAppendResult,
+} from './kernel/KernelSessionRuntime.js';
 
 /**
  * yield 语义（阶段 A：sessions_yield 真实实现）

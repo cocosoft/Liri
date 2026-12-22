@@ -24,8 +24,10 @@ import {
   type HtmlRelativeAssetKind,
 } from "./htmlInteractiveDocument";
 
-/** 交互预览单个相对资源大小上限（超过则跳过，保留原始引用） */
-const MAX_RELATIVE_ASSET_BYTES = 5 * 1024 * 1024;
+/** 交互预览单个相对资源大小上限（对齐 dsh：4 MiB，超过则跳过，保留原始引用） */
+const MAX_RELATIVE_ASSET_BYTES = 4 * 1024 * 1024;
+/** 交互预览打包相对资源总大小上限（对齐 dsh：32 MiB） */
+const MAX_RELATIVE_ASSETS_TOTAL_BYTES = 32 * 1024 * 1024;
 /** UTF-8 字节分块编码大小（避免展开参数过多导致栈溢出） */
 const HTML_PREVIEW_BASE64_CHUNK_BYTES = 0x8000;
 
@@ -43,7 +45,7 @@ function bytesToBase64(bytes: Uint8Array): string {
 async function fetchRelativeAsset(
   assetPath: string,
   kind: HtmlRelativeAssetKind,
-): Promise<{ base64: string; mime: string } | null> {
+): Promise<{ base64: string; mime: string; bytes: number } | null> {
   try {
     const res = await http.get<Blob>(
       `/api/file/stream?path=${encodeURIComponent(assetPath)}`,
@@ -55,9 +57,11 @@ async function fetchRelativeAsset(
       return null;
     }
     const buffer = await blob.arrayBuffer();
+    const bytes = typeof blob.size === "number" ? blob.size : buffer.byteLength;
     return {
       base64: bytesToBase64(new Uint8Array(buffer)),
       mime: mimeForRelativeAsset(kind, assetPath),
+      bytes,
     };
   } catch (err) {
     // @ignore-catch — 单个资源读取失败时跳过该资源，页面其余部分照常展示
@@ -138,9 +142,10 @@ export default function HtmlPreview({ file }: HtmlPreviewProps) {
         const refs = collectRelativeAssetRefs(source, file.path);
         const loaded = new Map<
           string,
-          { base64: string; mime: string } | null
+          { base64: string; mime: string; bytes: number } | null
         >();
         const assets: HtmlInteractiveAsset[] = [];
+        let totalAssetBytes = 0;
         for (const ref of refs) {
           const key = `${ref.kind}:${ref.filePath}`;
           let asset = loaded.get(key);
@@ -148,15 +153,18 @@ export default function HtmlPreview({ file }: HtmlPreviewProps) {
             asset = await fetchRelativeAsset(ref.filePath, ref.kind);
             loaded.set(key, asset);
           }
-          if (asset) {
-            assets.push({
-              kind: ref.kind,
-              attr: ref.attr,
-              reference: ref.reference,
-              mime: asset.mime,
-              base64: asset.base64,
-            });
+          if (!asset) continue;
+          if (totalAssetBytes + asset.bytes > MAX_RELATIVE_ASSETS_TOTAL_BYTES) {
+            continue;
           }
+          totalAssetBytes += asset.bytes;
+          assets.push({
+            kind: ref.kind,
+            attr: ref.attr,
+            reference: ref.reference,
+            mime: asset.mime,
+            base64: asset.base64,
+          });
         }
         if (cancelled) return;
         setInteractiveDoc(buildInteractiveHtmlDocument(source, assets));

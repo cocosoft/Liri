@@ -13,8 +13,16 @@ vi.mock("../officeDownload", () => ({
 }));
 
 vi.mock("../renderers/GenericFileRenderer", () => ({
-  GenericFileRenderer: ({ file }: { file: { name: string } }) => (
-    <div data-testid="generic-preview">{file.name}</div>
+  GenericFileRenderer: ({
+    file,
+    contentZoom,
+  }: {
+    file: { name: string };
+    contentZoom?: number;
+  }) => (
+    <div data-testid="generic-preview" data-zoom={String(contentZoom ?? "")}>
+      {file.name}
+    </div>
   ),
 }));
 
@@ -145,6 +153,23 @@ describe("CenterPanel 渲染/缩放/错误处理", () => {
     });
     rerender(<CenterPanel />);
     expect(screen.getByText(/无法内联预览/)).toBeInTheDocument();
+  });
+
+  it("PDF 文件不套外层 CSS scale，缩放值透传给渲染器按比例重绘", () => {
+    useOfficeStore.setState({
+      selectedFile: file("report.pdf"),
+      previewState: "loading",
+    });
+    const { container } = render(<CenterPanel />);
+
+    expect(container.querySelector(".origin-top-left")).toBeNull();
+    const preview = screen.getByTestId("generic-preview");
+    expect(preview).toHaveTextContent("report.pdf");
+    expect(preview).toHaveAttribute("data-zoom", "100");
+
+    fireEvent.click(screen.getByLabelText("放大"));
+    expect(preview).toHaveAttribute("data-zoom", "110");
+    expect(useOfficeStore.getState().previewZoom).toBe(110);
   });
 
   it("拖放文件列表项到中栏：选中该文件并进入 loading 预览态", () => {

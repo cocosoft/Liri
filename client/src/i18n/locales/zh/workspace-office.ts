@@ -376,6 +376,7 @@ export const zhWorkspaceOffice = {
   pptxThumbs: "幻灯片缩略图",
   pptxPrev: "上一页",
   pptxNext: "下一页",
+  pdfPageCount: "共 {{count}} 页",
   pptxPageCount: "共 {{count}} 页",
   pptxPageIndex: "第 {{index}} 页",
   mailProviderCustom: "SMTP/IMAP 自定义",

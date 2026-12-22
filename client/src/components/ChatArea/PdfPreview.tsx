@@ -2,12 +2,13 @@
  * PdfPreview — 客户端 PDF 预览（对标 dsh / deepseek-harness）
  *
  * 通过 /api/file/stream 获取二进制，前端用 pdfjs-dist 逐页渲染到 canvas：
- * - 页面按容器宽度自适应缩放；
+ * - Fit width 基准随容器 resize 重算；contentZoom（100 = 适应宽度）按比例放大页面，
+ *   并按 devicePixelRatio 重新栅格化，缩放后保持清晰；
  * - 懒渲染：仅当页面进入视口附近时绘制，长文档不一次性占满内存；
- * - 与 OfficePreview 同风格加载 / 错误态。
+ * - 纸张背景 / 阴影 / 12px 页间距 / 页数计数 / 加载与错误重试态。
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { http } from "../../services/httpClient";
@@ -16,6 +17,8 @@ import type { FilePreview } from "../../types";
 
 interface PdfPreviewProps {
   file: FilePreview;
+  /** 缩放百分比（100 = 适应宽度；由办公模块工具栏传入，聊天面板默认 100） */
+  contentZoom?: number;
 }
 
 type LoadState =
@@ -25,13 +28,32 @@ type LoadState =
 
 /** 页面渲染宽度下限（窄面板下仍保证可读） */
 const MIN_PAGE_WIDTH = 240;
+/** 容器左右内边距总和（与 p-3 的 12px×2 对齐） */
+const PAGE_INSET = 24;
 
-export default function PdfPreview({ file }: PdfPreviewProps) {
+/** 计算 PDF 页面渲染宽度：容器可用宽度 × 缩放比例，且不低于下限 */
+export function computePdfPageWidth(
+  containerWidth: number,
+  contentZoom: number,
+): number {
+  const available = Math.max(containerWidth || 640, 320) - PAGE_INSET;
+  const base = Math.max(MIN_PAGE_WIDTH, available);
+  const zoom = Number.isFinite(contentZoom) && contentZoom > 0 ? contentZoom : 100;
+  return Math.max(60, Math.round(base * (zoom / 100)));
+}
+
+export default function PdfPreview({
+  file,
+  contentZoom = 100,
+}: PdfPreviewProps) {
   const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
   const docRef = useRef<PDFDocumentProxy | null>(null);
   const [state, setState] = useState<LoadState>({ kind: "loading" });
-  const [pageWidth, setPageWidth] = useState(0);
+  const [containerWidth, setContainerWidth] = useState(0);
+  const [reloadTick, setReloadTick] = useState(0);
+
+  const retry = useCallback(() => setReloadTick((v) => v + 1), []);
 
   useEffect(() => {
     let cancelled = false;
@@ -64,9 +86,6 @@ export default function PdfPreview({ file }: PdfPreviewProps) {
           return;
         }
         docRef.current = doc;
-
-        const availableWidth = containerRef.current?.clientWidth ?? 640;
-        setPageWidth(Math.max(availableWidth - 32, MIN_PAGE_WIDTH));
         setState({ kind: "ready", doc });
       } catch (err) {
         if (cancelled) return;
@@ -88,23 +107,45 @@ export default function PdfPreview({ file }: PdfPreviewProps) {
       docRef.current = null;
       void doc?.destroy();
     };
-  }, [file.path, t]);
+  }, [file.path, t, reloadTick]);
+
+  /** 跟随容器尺寸变化重算 Fit width 基准 */
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const measure = () => {
+      const width = el.clientWidth;
+      if (width > 0) setContainerWidth(width);
+    };
+    measure();
+    if (typeof ResizeObserver !== "undefined") {
+      const observer = new ResizeObserver(measure);
+      observer.observe(el);
+      return () => observer.disconnect();
+    }
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [state.kind]);
 
   if (state.kind === "loading") {
     return (
       <div
         ref={containerRef}
-        className="flex-1 overflow-auto p-4 bg-gray-100 dark:bg-gray-950"
+        className="flex-1 overflow-auto p-3 bg-gray-100 dark:bg-neutral-950 office-preview-scroll"
       >
-        <div className="flex flex-col items-center gap-4">
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex flex-col items-center gap-3"
+        >
           {[0, 1].map((index) => (
             <div
               key={index}
-              className="w-full max-w-md h-80 bg-white dark:bg-gray-800 rounded shadow-sm animate-pulse"
+              className="w-full max-w-[640px] h-80 bg-white dark:bg-gray-800 rounded-sm shadow-sm ring-1 ring-black/5 animate-pulse"
             />
           ))}
           <p className="text-xs text-gray-400 dark:text-gray-500">
-            {t("common.loading")}
+            {t("common.loading", "加载中...")}
           </p>
         </div>
       </div>
@@ -115,15 +156,22 @@ export default function PdfPreview({ file }: PdfPreviewProps) {
     return (
       <div
         ref={containerRef}
-        className="flex-1 flex items-center justify-center p-8"
+        className="flex-1 flex items-center justify-center p-8 bg-gray-100 dark:bg-neutral-950"
       >
         <div className="text-center">
           <p className="text-sm text-red-500 dark:text-red-400 mb-2">
             {t("chat.previewRenderFailed", "预览渲染失败")}
           </p>
-          <p className="text-xs text-gray-400 dark:text-gray-500">
+          <p className="text-xs text-gray-400 dark:text-gray-500 mb-3 break-all">
             {state.message}
           </p>
+          <button
+            type="button"
+            onClick={retry}
+            className="px-3 py-1 text-xs bg-blue-600 text-white rounded hover:bg-blue-700 transition-colors"
+          >
+            {t("common.retry", "重试")}
+          </button>
         </div>
       </div>
     );
@@ -131,13 +179,22 @@ export default function PdfPreview({ file }: PdfPreviewProps) {
 
   const { doc } = state;
   const pageNumbers = Array.from({ length: doc.numPages }, (_, i) => i + 1);
+  const pageWidth = computePdfPageWidth(containerWidth, contentZoom);
 
   return (
     <div
       ref={containerRef}
-      className="flex-1 overflow-auto p-4 bg-gray-100 dark:bg-gray-950"
+      className="flex-1 overflow-auto p-3 bg-gray-100 dark:bg-neutral-950 office-preview-scroll"
     >
-      <div className="flex flex-col items-center gap-4">
+      <div className="flex flex-col items-center gap-3">
+        <span
+          className="self-end text-[11px] text-gray-500 dark:text-gray-400"
+          data-testid="pdf-page-count"
+        >
+          {t("office.pdfPageCount", "共 {{count}} 页", {
+            count: doc.numPages,
+          })}
+        </span>
         {pageNumbers.map((pageNumber) => (
           <PdfPage
             key={pageNumber}
@@ -203,7 +260,7 @@ function PdfPage({ doc, pageNumber, width }: PdfPageProps) {
         if (!canvas) return;
 
         const unscaled = page.getViewport({ scale: 1 });
-        const cssScale = Math.max(width, MIN_PAGE_WIDTH) / unscaled.width;
+        const cssScale = Math.max(1, width) / unscaled.width;
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const viewport = page.getViewport({ scale: cssScale * dpr });
         canvas.width = Math.floor(viewport.width);
@@ -244,11 +301,11 @@ function PdfPage({ doc, pageNumber, width }: PdfPageProps) {
   return (
     <div
       ref={hostRef}
-      className="w-full flex justify-center"
+      className="flex w-full justify-center"
       data-pdf-page={pageNumber}
     >
       {status === "render-error" ? (
-        <div className="w-full max-w-md p-6 text-center bg-white dark:bg-gray-900 rounded shadow-sm">
+        <div className="w-full max-w-md p-6 text-center bg-white dark:bg-gray-900 rounded-sm shadow-sm ring-1 ring-black/5">
           <p className="text-xs text-red-500 dark:text-red-400">
             {t("chat.previewRenderFailed", "预览渲染失败")}
           </p>
@@ -261,18 +318,19 @@ function PdfPage({ doc, pageNumber, width }: PdfPageProps) {
       ) : (
         <canvas
           ref={canvasRef}
-          className="block bg-white rounded shadow-sm"
+          className="block bg-white shadow-sm ring-1 ring-black/5"
           style={{
-            width: "100%",
-            maxWidth: `${width}px`,
-            height: "auto",
+            width: `${width}px`,
             display: status === "ready" ? "block" : "none",
           }}
           aria-label={`PDF ${pageNumber}`}
         />
       )}
       {status !== "ready" && status !== "render-error" && (
-        <div className="w-full max-w-md h-80 bg-white dark:bg-gray-800 rounded shadow-sm animate-pulse" />
+        <div
+          className="bg-white dark:bg-gray-800 rounded-sm shadow-sm ring-1 ring-black/5 animate-pulse"
+          style={{ width: `${width}px`, aspectRatio: "3 / 4" }}
+        />
       )}
     </div>
   );

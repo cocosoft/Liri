@@ -41,9 +41,11 @@ const LEGACY_OFFICE_EXTENSIONS = new Set(["doc", "ppt", "wps", "et", "dps"]);
 function PreviewContent({
   file,
   onActionError,
+  contentZoom,
 }: {
   file: FileInfo;
   onActionError: (message: string) => void;
+  contentZoom: number;
 }) {
   const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
   const type = inferFileType(file.name);
@@ -74,7 +76,7 @@ function PreviewContent({
     <ErrorBoundary
       fallback={<RenderFallback file={file} onActionError={onActionError} />}
     >
-      <GenericFileRenderer file={file} />
+      <GenericFileRenderer file={file} contentZoom={contentZoom} />
     </ErrorBoundary>
   );
 }
@@ -122,6 +124,11 @@ export function CenterPanel() {
   const zoomIn = () => setPreviewZoom(previewZoom + 10);
   const zoomOut = () => setPreviewZoom(previewZoom - 10);
   const zoomFit = () => setPreviewZoom(100);
+
+  /** PDF 自行按缩放比例重新栅格化（避免外层 CSS scale 导致画布模糊） */
+  const selectedIsPdf = selectedFile
+    ? inferFileType(selectedFile.name) === "pdf"
+    : false;
 
   /** 拖放接收 → 快速打开预览 */
   const handleDrop = useCallback(
@@ -273,15 +280,19 @@ export function CenterPanel() {
         </div>
       )}
 
-      {/* 内容区：按缩放比例反向设置布局尺寸再 scale，保证放大/缩小后仍完整贴合可视区且内部可滚动 */}
+      {/* 内容区：PDF 由渲染器按缩放比例重绘（保持清晰）；其余内容按缩放比例反向设置布局尺寸再 scale */}
       <div className="flex-1 min-h-0 overflow-hidden" aria-live="polite">
         <div
-          className="origin-top-left"
-          style={{
-            width: `${10000 / previewZoom}%`,
-            height: `${10000 / previewZoom}%`,
-            transform: `scale(${previewZoom / 100})`,
-          }}
+          className={selectedIsPdf ? "h-full" : "origin-top-left"}
+          style={
+            selectedIsPdf
+              ? undefined
+              : {
+                  width: `${10000 / previewZoom}%`,
+                  height: `${10000 / previewZoom}%`,
+                  transform: `scale(${previewZoom / 100})`,
+                }
+          }
         >
           {/* 加载/成功/失败三态由渲染器自身维护；此处只在选中文件后挂载渲染器，
               仅 error 态由外层接管展示（避免 loading 态把渲染器挡在门外形成死锁） */}
@@ -300,6 +311,7 @@ export function CenterPanel() {
             <PreviewContent
               file={selectedFile}
               onActionError={showActionError}
+              contentZoom={previewZoom}
             />
           )
         )}

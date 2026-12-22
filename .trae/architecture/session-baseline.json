@@ -1,21 +1,21 @@
 {
   "schemaVersion": 1,
-  "capturedAt": "2026-12-21",
+  "capturedAt": "2026-12-22",
   "scope": {
     "source": "local-readonly-session-doctor-scan",
     "sessions": 74,
     "sessionFilter": null,
-    "notes": "扫描活跃分区（排除 .trash 与隐藏目录），只读；基线含历史/测试会话，后续对比必须使用同一扫描口径（metrics 中 sessions/events 变化需说明）。"
+    "notes": "扫描活跃分区（排除 .trash 与隐藏目录），只读；本轮已启用 P1-4 投影一致性诊断（violations 含 PROJECTION_MISMATCH）。后续对比必须使用同一扫描口径（metrics 中 sessions/events 变化需说明）。"
   },
   "metrics": {
     "sessions": 74,
-    "events": 33848,
-    "turnsStarted": 352,
-    "turnsEnded": 356,
-    "toolCalls": 4493,
-    "toolResults": 4496,
-    "requestsStarted": 3541,
-    "compactionsDone": 13,
+    "events": 33905,
+    "turnsStarted": 353,
+    "turnsEnded": 357,
+    "toolCalls": 4500,
+    "toolResults": 4503,
+    "requestsStarted": 3546,
+    "compactionsDone": 14,
     "openTurns": 0,
     "overlappingTurns": 0,
     "suspendedTurnsEnded": 0,
@@ -25,6 +25,6 @@
     "compactionsNonMonotonic": 0,
     "compactionsEmptySummary": 7,
     "compactionsNestedSummary": 0,
-    "violations": 3005
+    "violations": 3079
   }
 }

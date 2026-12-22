@@ -568,3 +568,34 @@ cd app && bun run session:doctor -- --home <隔离或只读数据目录> --metri
 1. §3.2 的量化阈值与基线口径是否接受（尤其重复调用率、压缩净节省率、「继续」比例）。
 2. P2-3/P3-3 涉及的文件清单实施前需以当前 main 核对并回填实际路径。
 3. 是否需要把本方案中的部分任务拆成独立小方案（例如压缩与前端降噪可单独排期），以及执行方式（Native 或 Subagent-driven）。
+
+## 九、执行状态（2026-12-22 分支 `feat/session-module-remediation`）
+
+已完成并提交：
+
+- **P0-1**：`app/scripts/session-doctor.ts` 只读诊断/指标 + `.trae/architecture/session-baseline.json`；
+- **P0-2**：6 类脱敏事件回放 fixtures + `sessionReplayCorpus.test.ts`；
+- **P1-1**：`packages/service/src/session/state/sessionInvariant.ts` 纯函数状态归约/不变量；
+- **P1-2**：事件追加边界接入不变量校验（`ChatEventLogStore` 串行校验→落盘→推进状态；`ChatMessagePersistence` 走统一受校验入口）；重复假结果/非法 turn/end 返回 `SESSION_INVARIANT_VIOLATION`；
+- **P1-3**：`sessionExecutionScope.ts`（sessionId + epoch）；事件追加支持 `executionScope`，旧作用域返回 `STALE_EXECUTION_COMMIT`；会话切换/删除/清空、新 turn、续跑推进 epoch；孤儿审批收割器读取后复核作用域；
+- **P1-4**：`checkProjectionParity` / `diagnoseSessionDirectory`，投影不一致输出 `PROJECTION_MISMATCH`（只读诊断，未自动改写数据）；
+- **P2-1**：`toolCallLedger.ts`（allow/reuse/inject_correction/converge）+ `ToolCallCorrection` 跨轮累计，第 5 次重复走既有 `requestForceConverge`；
+- **P2-2**：`turnProgress.ts` 进展账本 + `ReActToolLoop` 每轮记录，同类失败 steering/无进展收敛；
+- **P2-3**：`classifyToolFailure` / `buildRecoveryAction` / `resolvePersistedFailureKind`，落盘 failureKind 枚举校验；
+- **P2-4**：`compactionInvariant.ts`（同口径/单调下降/摘要健康/任务续接）+ `buildContinuationSummary`；
+- **P3-1**：`client/.../sessionScope.ts` 前端作用域守卫，`loadOlderMessages` 接入、切换/删除推进 epoch；
+- **P3-2**：`deriveSessionViewState.ts` 统一前端可见状态派生；
+- **P4-1**：后端 6 + 前端 6 故障注入时序测试。
+
+延期/待后续处理（不阻塞本分支合并前的核心回归）：
+
+- **P3-3** 界面视觉层级降噪：需要产品/视觉验收与 UI 快照评审，本分支不做大范围布局重排；
+- **P4-2 全量 E2E**：Playwright E2E 尚未运行（需真实构建与隔离数据目录）；
+- 严格压缩提交校验尚未在历史/Tier2 压缩路径强制启用（先以诊断/不变量模块接入，待任务投影接线后开启）；
+- 前端全量 vitest 在本 worktree 下有 8 个既有 suite 因 `node_modules` junction 路径被 Vite 拒绝 `katex.min.css?raw`（环境问题，非本次改动；定向测试与 typecheck 全绿）。
+
+验证记录：
+
+- 后端：`cd app && bun test tests/session tests/chat tests/context` → **2582 pass / 1 skip / 0 fail**；`cd app && bun run typecheck` → exit 0；
+- 前端定向：`cd client && bun run test src/stores/chat/__tests__/sessionScope.test.ts src/tests/session-race-harness.test.ts src/tests/sessionViewState.test.ts src/tests/sessionFaultInjection.test.ts src/stores/chat/__tests__/loadOlderMessages.test.ts` → 全绿；`cd client && bun run typecheck` → exit 0；
+- 诊断：`cd app && bun run session:doctor -- --home <用户数据根只读> --metrics --json` → 74 活跃会话 / 33905 事件 / 3079 条诊断（含新增投影一致性检查），基线已刷新。

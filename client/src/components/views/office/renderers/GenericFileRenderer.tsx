@@ -18,6 +18,8 @@ import type { FilePreview } from "../../../../types";
 
 interface GenericFileRendererProps {
   file: FileInfo;
+  /** PDF 缩放百分比（100 = 适应宽度） */
+  contentZoom?: number;
 }
 
 type MarkdownViewStatus = "loading" | MarkdownRenderStatus | "render-error";
@@ -53,7 +55,10 @@ const MD_STATUS_META: Record<
   },
 };
 
-export function GenericFileRenderer({ file }: GenericFileRendererProps) {
+export function GenericFileRenderer({
+  file,
+  contentZoom,
+}: GenericFileRendererProps) {
   const { t } = useTranslation();
   const [preview, setPreview] = useState<FilePreview | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -136,7 +141,14 @@ export function GenericFileRenderer({ file }: GenericFileRendererProps) {
     return <PreviewSkeleton />;
   }
 
-  return <FilePreviewContent file={preview} onClose={() => {}} hideHeader />;
+  return (
+    <FilePreviewContent
+      file={preview}
+      onClose={() => {}}
+      hideHeader
+      contentZoom={contentZoom}
+    />
+  );
 }
 
 /** 加载骨架屏：文件内容读取期间占位，与通用预览加载态保持一致 */

@@ -297,6 +297,7 @@ export const enWorkspaceOffice = {
   pptxThumbs: "Slide thumbnails",
   pptxPrev: "Previous slide",
   pptxNext: "Next slide",
+  pdfPageCount: "{{count}} pages",
   pptxPageCount: "{{count}} slides",
   pptxPageIndex: "Slide {{index}}",
   mailProviderCustom: "SMTP/IMAP Custom",

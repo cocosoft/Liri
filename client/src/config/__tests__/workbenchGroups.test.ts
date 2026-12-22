@@ -22,6 +22,7 @@ import { describe, expect, it } from "vitest";
 import {
   NAV_ENTRIES,
   WORKBENCH_GROUPS_META,
+  customizableNavEntries,
   highFrequencyNavEntries,
   toEnabledModuleIds,
   workbenchGroups,
@@ -120,5 +121,22 @@ describe("工作台分组结构（7 组 × ≤6 项）", () => {
     );
     expect(workbenchIds).not.toContain("wb-media");
     expect(highIds).toContain("wb-media");
+  });
+
+  it("高频区支持用户自定义选择与排序，可选条目来自高频区 + 工作台", () => {
+    const enabledIds = toEnabledModuleIds(allModules);
+    const customIds = ["wb-media", "chat", "wb-office"];
+    expect(
+      highFrequencyNavEntries(enabledIds, customIds).map((item) => item.id),
+    ).toEqual(customIds);
+
+    const candidates = customizableNavEntries(enabledIds).map(
+      (item) => item.id,
+    );
+    expect(candidates).toContain("wb-office");
+    expect(candidates).toContain("wb-media");
+    expect(candidates).toContain("chat");
+    expect(candidates).toContain("wb-agent");
+    expect(candidates).not.toContain("settings");
   });
 });

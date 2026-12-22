@@ -8,7 +8,14 @@
  * - 纸张背景 / 阴影 / 12px 页间距 / 页数计数 / 加载与错误重试态。
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { http } from "../../services/httpClient";
@@ -35,6 +42,10 @@ import {
 } from "./pdfOutline";
 
 import { computeWheelZoom } from "./previewZoomWheel";
+import {
+  computeAnchoredScroll,
+  type ZoomAnchor,
+} from "./previewZoomAnchor";
 
 interface PdfPreviewProps {
   file: FilePreview;
@@ -150,6 +161,8 @@ export default function PdfPreview({
   const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
   const docRef = useRef<PDFDocumentProxy | null>(null);
+  const pendingZoomAnchorRef = useRef<ZoomAnchor | null>(null);
+  const previousZoomRef = useRef(contentZoom);
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   const [containerWidth, setContainerWidth] = useState(0);
   const [reloadTick, setReloadTick] = useState(0);
@@ -270,11 +283,45 @@ export default function PdfPreview({
       if (!(event.ctrlKey || event.metaKey)) return;
       event.preventDefault();
       const next = computeWheelZoom(contentZoom, event.deltaY);
-      if (next !== contentZoom) onZoomChange(next);
+      if (next !== contentZoom) {
+        const rect = el.getBoundingClientRect();
+        pendingZoomAnchorRef.current = {
+          x: event.clientX - rect.left,
+          y: event.clientY - rect.top,
+          scrollLeft: el.scrollLeft,
+          scrollTop: el.scrollTop,
+          zoom: contentZoom,
+        };
+        onZoomChange(next);
+      }
     };
     el.addEventListener("wheel", handleWheel, { passive: false });
     return () => el.removeEventListener("wheel", handleWheel);
   }, [contentZoom, onZoomChange, state.kind]);
+
+  /** 缩放后保持锚点（滚轮指针 / 视口中心）处内容原位 */
+  useLayoutEffect(() => {
+    const previous = previousZoomRef.current;
+    previousZoomRef.current = contentZoom;
+    const pendingAnchor = pendingZoomAnchorRef.current;
+    pendingZoomAnchorRef.current = null;
+    if (previous === contentZoom) return;
+    const el = containerRef.current;
+    if (!el || state.kind !== "ready") return;
+    const anchor: ZoomAnchor = pendingAnchor ?? {
+      x: el.clientWidth / 2,
+      y: el.clientHeight / 2,
+      scrollLeft: el.scrollLeft,
+      scrollTop: el.scrollTop,
+      zoom: previous,
+    };
+    const next = computeAnchoredScroll(anchor, contentZoom, {
+      left: el.scrollWidth - el.clientWidth,
+      top: el.scrollHeight - el.clientHeight,
+    });
+    el.scrollLeft = next.scrollLeft;
+    el.scrollTop = next.scrollTop;
+  }, [contentZoom, state.kind]);
 
   const totalPages = state.kind === "ready" ? state.doc.numPages : 0;
   const pageWidth = computePdfPageWidth(containerWidth, contentZoom);

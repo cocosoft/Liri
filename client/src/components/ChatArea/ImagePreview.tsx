@@ -5,11 +5,15 @@
  * - 复用办公模块预览缩放工具栏，聊天面板默认 100%。
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { FilePreview } from "../../types";
 
 import { computeWheelZoom } from "./previewZoomWheel";
+import {
+  computeAnchoredScroll,
+  type ZoomAnchor,
+} from "./previewZoomAnchor";
 
 interface ImagePreviewProps {
   file: FilePreview;
@@ -57,6 +61,8 @@ export default function ImagePreview({
   const [imageError, setImageError] = useState(false);
   const [dragging, setDragging] = useState(false);
   const dragRef = useRef({ active: false, x: 0, y: 0, left: 0, top: 0 });
+  const pendingZoomAnchorRef = useRef<ZoomAnchor | null>(null);
+  const previousZoomRef = useRef(contentZoom);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -85,11 +91,45 @@ export default function ImagePreview({
       if (!(event.ctrlKey || event.metaKey)) return;
       event.preventDefault();
       const next = computeWheelZoom(contentZoom, event.deltaY);
-      if (next !== contentZoom) onZoomChange(next);
+      if (next !== contentZoom) {
+        const rect = el.getBoundingClientRect();
+        pendingZoomAnchorRef.current = {
+          x: event.clientX - rect.left,
+          y: event.clientY - rect.top,
+          scrollLeft: el.scrollLeft,
+          scrollTop: el.scrollTop,
+          zoom: contentZoom,
+        };
+        onZoomChange(next);
+      }
     };
     el.addEventListener("wheel", handleWheel, { passive: false });
     return () => el.removeEventListener("wheel", handleWheel);
   }, [contentZoom, onZoomChange]);
+
+  /** 缩放后保持锚点（滚轮指针 / 视口中心）处内容原位 */
+  useLayoutEffect(() => {
+    const previous = previousZoomRef.current;
+    previousZoomRef.current = contentZoom;
+    const pendingAnchor = pendingZoomAnchorRef.current;
+    pendingZoomAnchorRef.current = null;
+    if (previous === contentZoom) return;
+    const el = containerRef.current;
+    if (!el) return;
+    const anchor: ZoomAnchor = pendingAnchor ?? {
+      x: el.clientWidth / 2,
+      y: el.clientHeight / 2,
+      scrollLeft: el.scrollLeft,
+      scrollTop: el.scrollTop,
+      zoom: previous,
+    };
+    const next = computeAnchoredScroll(anchor, contentZoom, {
+      left: el.scrollWidth - el.clientWidth,
+      top: el.scrollHeight - el.clientHeight,
+    });
+    el.scrollLeft = next.scrollLeft;
+    el.scrollTop = next.scrollTop;
+  }, [contentZoom]);
 
   const size = natural
     ? computeImageDisplaySize(

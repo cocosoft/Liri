@@ -1,8 +1,9 @@
 // MIT License
 // Copyright (c) 2026 190615273@qq.com
 
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import ImagePreview, { computeImageDisplaySize } from "../ImagePreview";
 
 describe("computeImageDisplaySize（图片 Fit + 缩放）", () => {
@@ -104,5 +105,49 @@ describe("ImagePreview 组件", () => {
       }),
     );
     expect(onZoomChange).toHaveBeenLastCalledWith(90);
+  });
+
+  it("Ctrl/Cmd + 滚轮缩放后保持指针处的图片内容原位", () => {
+    const file = {
+      path: "/docs/a.png",
+      name: "a.png",
+      content: "data:image/png;base64,AAAA",
+      type: "image" as const,
+    };
+    function Harness() {
+      const [zoom, setZoom] = useState(100);
+      return (
+        <ImagePreview file={file} contentZoom={zoom} onZoomChange={setZoom} />
+      );
+    }
+    render(<Harness />);
+    const container = screen.getByTestId("image-preview");
+    const img = screen.getByAltText("a.png") as HTMLImageElement;
+    Object.defineProperty(img, "naturalWidth", { value: 400, configurable: true });
+    Object.defineProperty(img, "naturalHeight", { value: 200, configurable: true });
+    fireEvent.load(img);
+
+    Object.defineProperty(container, "clientWidth", { value: 400, configurable: true });
+    Object.defineProperty(container, "clientHeight", { value: 300, configurable: true });
+    Object.defineProperty(container, "scrollWidth", { value: 800, configurable: true });
+    Object.defineProperty(container, "scrollHeight", { value: 600, configurable: true });
+    container.scrollLeft = 100;
+    container.scrollTop = 50;
+
+    act(() => {
+      container.dispatchEvent(
+        new WheelEvent("wheel", {
+          deltaY: -100,
+          ctrlKey: true,
+          clientX: 50,
+          clientY: 20,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+
+    expect(container.scrollLeft).toBe(115);
+    expect(container.scrollTop).toBe(57);
   });
 });

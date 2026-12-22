@@ -862,6 +862,8 @@ function PdfPage({
     "unrendered" | "rendering" | "ready" | "render-error"
   >("unrendered");
   const [error, setError] = useState<string | null>(null);
+  /** 单页渲染尝试次数：失败后点「重试」只重绘本页，不重载整份文档 */
+  const [renderAttempt, setRenderAttempt] = useState(0);
   // 渲染协程读取最新搜索条件（避免把搜索词放进重绘依赖导致整页重绘）
   const searchRef = useRef({
     query: searchQuery,
@@ -1003,7 +1005,7 @@ function PdfPage({
       const div = textLayerRef.current;
       if (div) div.innerHTML = "";
     };
-  }, [doc, pageNumber, width, t, visible]);
+  }, [doc, pageNumber, width, t, visible, renderAttempt]);
 
   return (
     <div
@@ -1021,6 +1023,18 @@ function PdfPage({
               {error}
             </p>
           )}
+          <button
+            type="button"
+            data-testid="pdf-page-retry"
+            onClick={() => {
+              setError(null);
+              setStatus("rendering");
+              setRenderAttempt((value) => value + 1);
+            }}
+            className="mt-2 px-3 py-1 text-xs bg-blue-600 text-white rounded hover:bg-blue-700 transition-colors"
+          >
+            {t("common.retry", "重试")}
+          </button>
         </div>
       ) : (
         <div className="relative" style={{ width: `${width}px` }}>

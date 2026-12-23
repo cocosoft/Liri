@@ -158,6 +158,32 @@ describe("CenterPanel 渲染/缩放/错误处理", () => {
     expect(screen.getByText("正在生成正文")).toBeInTheDocument();
   });
 
+  it("缩放：Ctrl/Cmd + 滚轮缩放预览，普通滚轮不变，已处理的事件不重复缩放", () => {
+    useOfficeStore.setState({
+      selectedFile: file("note.txt"),
+      previewState: "success",
+    });
+    render(<CenterPanel />);
+    const content = screen.getByTestId("generic-preview");
+
+    fireEvent.wheel(content, { deltaY: -100 });
+    expect(useOfficeStore.getState().previewZoom).toBe(100);
+
+    fireEvent.wheel(content, { deltaY: -100, ctrlKey: true });
+    expect(useOfficeStore.getState().previewZoom).toBe(110);
+
+    fireEvent.wheel(content, { deltaY: 100, metaKey: true });
+    expect(useOfficeStore.getState().previewZoom).toBe(100);
+
+    const ownHandler = (event: WheelEvent) => {
+      if (event.ctrlKey) event.preventDefault();
+    };
+    content.addEventListener("wheel", ownHandler);
+    fireEvent.wheel(content, { deltaY: -100, ctrlKey: true });
+    expect(useOfficeStore.getState().previewZoom).toBe(100);
+    content.removeEventListener("wheel", ownHandler);
+  });
+
   it("缩放预设菜单：选择档位更新缩放并关闭菜单", () => {
     useOfficeStore.setState({
       selectedFile: file("note.txt"),

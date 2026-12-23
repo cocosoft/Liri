@@ -19,6 +19,7 @@ import { fillOfficeChatInput } from "./officeChatInput";
 import { downloadOfficeDoc } from "./officeDownload";
 import { openLocalFile } from "../../../services/fileOpenService";
 import { LEGACY_OFFICE_EXTENSIONS } from "./officeLegacy";
+import { computeWheelZoom } from "../../ChatArea/previewZoomWheel";
 
 /** 懒加载渲染器 */
 const DocxRenderer = lazy(() =>
@@ -226,6 +227,23 @@ export function CenterPanel() {
   const zoomIn = () => setPreviewZoom(previewZoom + 10);
   const zoomOut = () => setPreviewZoom(previewZoom - 10);
   const zoomFit = () => setPreviewZoom(100);
+
+  /** 预览内容区：Ctrl/Cmd + 滚轮缩放（PDF/图片渲染器已自行处理并 preventDefault，此处跳过避免双重缩放） */
+  const previewAreaRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = previewAreaRef.current;
+    if (!el) return;
+    const handleWheel = (event: WheelEvent) => {
+      if (!(event.ctrlKey || event.metaKey)) return;
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      const store = useOfficeStore.getState();
+      const next = computeWheelZoom(store.previewZoom, event.deltaY);
+      if (next !== store.previewZoom) store.setPreviewZoom(next);
+    };
+    el.addEventListener("wheel", handleWheel, { passive: false });
+    return () => el.removeEventListener("wheel", handleWheel);
+  }, [selectedFile?.id, generationStatus.active]);
 
   /** PDF/图片/办公文档自行消费缩放（避免外层 CSS scale 导致画布/文字模糊），其余类型仍走外层缩放包裹 */
   const selectedType = selectedFile ? inferFileType(selectedFile.name) : null;
@@ -463,7 +481,11 @@ export function CenterPanel() {
       )}
 
       {/* 内容区：PDF/图片/Docx/Xlsx/Pptx 由渲染器消费缩放（保持清晰）；其余内容按缩放比例反向设置布局尺寸再 scale */}
-      <div className="flex-1 min-h-0 overflow-hidden" aria-live="polite">
+      <div
+        ref={previewAreaRef}
+        className="flex-1 min-h-0 overflow-hidden"
+        aria-live="polite"
+      >
         <div
           className={selectedOwnsZoom ? "h-full" : "origin-top-left"}
           style={

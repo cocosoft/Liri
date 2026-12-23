@@ -298,7 +298,7 @@ interface OutlineToggleState {
 }
 
 /** 预览缓存载荷版本（新增样式/隐藏表字段后旧缓存需重解析） */
-const XLSX_PREVIEW_CACHE_VERSION = 15;
+const XLSX_PREVIEW_CACHE_VERSION = 16;
 
 /** 合并单元格填充与字体/边框/对齐样式为内联 style（选区/搜索以半透明叠加层覆盖） */
 function buildCellInlineStyle(
@@ -2358,6 +2358,7 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
                         width: item.width,
                         height: item.height,
                         backgroundColor: shape.fill,
+                        backgroundImage: shape.fillGradient,
                         border: shape.line
                           ? `${Math.max(1, shape.lineWidth ?? 1)}px solid ${shape.line}`
                           : undefined,

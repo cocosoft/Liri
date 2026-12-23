@@ -895,6 +895,7 @@ function FileExplorerPage() {
           <FilePreviewModal
             preview={previewFile}
             onClose={closePreview}
+            onRefresh={() => void handlePreview(previewFile)}
             onSendToAI={handleSendToAI}
             onSaveToKnowledge={handleSaveToKnowledge}
           />
@@ -910,6 +911,7 @@ function FileExplorerPage() {
 interface FilePreviewModalProps {
   preview: FilePreview;
   onClose: () => void;
+  onRefresh: () => void;
   onSendToAI: (path: string) => void;
   onSaveToKnowledge: (path: string) => void;
 }
@@ -930,6 +932,7 @@ interface FilePreviewModalProps {
 function FilePreviewModal({
   preview,
   onClose,
+  onRefresh,
   onSendToAI,
   onSaveToKnowledge,
 }: FilePreviewModalProps) {
@@ -959,6 +962,7 @@ function FilePreviewModal({
       <ModalHeader
         preview={preview}
         onClose={onClose}
+        onRefresh={onRefresh}
         onSendToAI={onSendToAI}
         onSaveToKnowledge={onSaveToKnowledge}
         onCopy={handleCopyContent}
@@ -1136,6 +1140,7 @@ function ModalOverlay({
 interface ModalHeaderProps {
   preview: FilePreview;
   onClose: () => void;
+  onRefresh: () => void;
   onSendToAI: (path: string) => void;
   onSaveToKnowledge: (path: string) => void;
   onCopy: () => void;
@@ -1146,6 +1151,7 @@ interface ModalHeaderProps {
 function ModalHeader({
   preview,
   onClose,
+  onRefresh,
   onSendToAI,
   onSaveToKnowledge,
   onCopy,
@@ -1201,6 +1207,16 @@ function ModalHeader({
             {copySuccess ? t("files.copiedBadge") : t("files.copyContent")}
           </button>
         )}
+        <button
+          type="button"
+          data-testid="file-page-refresh"
+          onClick={onRefresh}
+          title={t("office.refreshPreview", "刷新预览")}
+          aria-label={t("office.refreshPreview", "刷新预览")}
+          className="px-2 py-1.5 text-sm text-gray-600 hover:bg-gray-200 dark:text-gray-300 dark:hover:bg-gray-700 rounded-lg transition-colors"
+        >
+          ↻
+        </button>
         <button
           type="button"
           data-testid="file-page-download"

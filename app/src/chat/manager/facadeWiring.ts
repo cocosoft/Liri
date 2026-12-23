@@ -913,6 +913,7 @@ export function wireChatFacades(host: FacadeWiringHost): void {
       host._eventLogStore.appendEventChecked(sid, event),
     hasStreamedTextForMessage: (sid, messageId) =>
       host._eventLogStore.hasStreamedTextForMessage(sid, messageId),
+    isKernelSession: (sid) => host._eventLogStore.isKernelSession(sid),
     rebuildToolCallSeqMap: (sid) =>
       host._eventLogStore.rebuildToolCallSeqMap(sid),
     toolCallSeqMap: host._toolCallSeqMap,

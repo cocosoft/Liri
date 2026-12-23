@@ -1050,6 +1050,11 @@ export class ChatEventLogStore {
   /**
    * M1 事件溯源：获取当前会话的 tailSeq（供 streamMessageFlow 分配新 seq）
    */
+  /** 公开判定：该会话是否由内核承载（供消息持久化跳过旧日志迁移等使用）。 */
+  async isKernelSession(sessionId: string): Promise<boolean> {
+    return this.isKernelStreamSession(sessionId);
+  }
+
   private async isKernelStreamSession(sessionId: string): Promise<boolean> {
     const cached = this._kernelStreamSessionCache.get(sessionId);
     if (cached !== undefined) return cached;

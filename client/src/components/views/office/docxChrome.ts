@@ -18,6 +18,7 @@ export const DOCX_SECTION_MARKER_SUFFIX = "@@";
 
 export type DocxPageNumberFormat =
   | "decimal"
+  | "decimalZero"
   | "lowerRoman"
   | "upperRoman"
   | "lowerLetter"
@@ -116,18 +117,24 @@ const PAGE_NUMBER_FORMAT_MAP: Record<string, DocxPageNumberFormat> = {
   Arabic: "decimal",
 };
 
+function fieldFormatSwitch(instr: string): DocxPageNumberFormat | undefined {
+  const switchMatch = /\\\*\s*([A-Za-z]+)/.exec(instr);
+  return switchMatch ? PAGE_NUMBER_FORMAT_MAP[switchMatch[1]!] : undefined;
+}
+
 function fieldToken(instr: string): string | null {
   const normalized = instr.replace(/\s+/g, " ").trim().toUpperCase();
   if (!normalized) return null;
+  const format = fieldFormatSwitch(instr);
   if (/^PAGE(?:\s|\\|$)/.test(normalized)) {
-    const switchMatch = /\\\*\s*([A-Za-z]+)/.exec(instr);
-    const format = switchMatch
-      ? PAGE_NUMBER_FORMAT_MAP[switchMatch[1]!]
-      : undefined;
     return format ? `{{PAGE:${format}}}` : "{{PAGE}}";
   }
-  if (/^NUMPAGES(?:\s|\\|$)/.test(normalized)) return "{{NUMPAGES}}";
-  if (/^SECTIONPAGES(?:\s|\\|$)/.test(normalized)) return "{{SECTIONPAGES}}";
+  if (/^NUMPAGES(?:\s|\\|$)/.test(normalized)) {
+    return format ? `{{NUMPAGES:${format}}}` : "{{NUMPAGES}}";
+  }
+  if (/^SECTIONPAGES(?:\s|\\|$)/.test(normalized)) {
+    return format ? `{{SECTIONPAGES:${format}}}` : "{{SECTIONPAGES}}";
+  }
   return null;
 }
 
@@ -218,6 +225,10 @@ export function formatDocxPageNumber(
     case "chineseCounting":
     case "chineseCountingThousand":
       return toChineseNumber(value);
+    case "decimalZero":
+      return Number.isFinite(value)
+        ? String(Math.max(0, Math.trunc(value))).padStart(2, "0")
+        : String(value);
     default:
       return String(value);
   }
@@ -1222,6 +1233,7 @@ function parseSectionNumbering(sectPr: string): {
   const fmt = readXmlTagAttr(pgNumTag, "fmt");
   const formatMap: Record<string, DocxPageNumberFormat> = {
     decimal: "decimal",
+    decimalZero: "decimalZero",
     lowerRoman: "lowerRoman",
     upperRoman: "upperRoman",
     lowerLetter: "lowerLetter",
@@ -1446,6 +1458,7 @@ export function fillDocxPageTokens(
 ): string {
   const validFormats: DocxPageNumberFormat[] = [
     "decimal",
+    "decimalZero",
     "lowerRoman",
     "upperRoman",
     "lowerLetter",
@@ -1453,21 +1466,27 @@ export function fillDocxPageTokens(
     "chineseCounting",
     "chineseCountingThousand",
   ];
+  const resolveFormat = (rawFormat: string | undefined) =>
+    validFormats.includes(rawFormat as DocxPageNumberFormat)
+      ? (rawFormat as DocxPageNumberFormat)
+      : format;
   return html
     .replace(
       /\{\{PAGE(?::([a-zA-Z]+))?\}\}/g,
-      (_match: string, rawFormat: string | undefined) => {
-        const tokenFormat = validFormats.includes(
-          rawFormat as DocxPageNumberFormat,
-        )
-          ? (rawFormat as DocxPageNumberFormat)
-          : format;
-        return formatDocxPageNumber(pageNumber, tokenFormat);
-      },
+      (_match: string, rawFormat: string | undefined) =>
+        formatDocxPageNumber(pageNumber, resolveFormat(rawFormat)),
     )
-    .replace(/\{\{NUMPAGES\}\}/g, String(totalPages))
     .replace(
-      /\{\{SECTIONPAGES\}\}/g,
-      formatDocxPageNumber(sectionPages ?? totalPages, format),
+      /\{\{NUMPAGES(?::([a-zA-Z]+))?\}\}/g,
+      (_match: string, rawFormat: string | undefined) =>
+        formatDocxPageNumber(totalPages, resolveFormat(rawFormat)),
+    )
+    .replace(
+      /\{\{SECTIONPAGES(?::([a-zA-Z]+))?\}\}/g,
+      (_match: string, rawFormat: string | undefined) =>
+        formatDocxPageNumber(
+          sectionPages ?? totalPages,
+          resolveFormat(rawFormat),
+        ),
     );
 }

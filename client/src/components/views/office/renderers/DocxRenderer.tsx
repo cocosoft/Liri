@@ -51,7 +51,7 @@ interface DocxRendererProps {
 }
 
 /** 预览缓存载荷版本（页眉页脚样式继承/空白页修复后旧缓存需回源重解析） */
-const DOCX_PREVIEW_CACHE_VERSION = 9;
+const DOCX_PREVIEW_CACHE_VERSION = 10;
 
 /** 标题/引用样式映射（Word 样式名 → 语义 HTML） */
 const DOCX_STYLE_MAP = [
@@ -86,6 +86,7 @@ function parseSectionChrome(raw: unknown): DocxSectionChrome | null {
   const format = parsed.pageNumberFormat;
   const validFormat =
     format === "decimal" ||
+    format === "decimalZero" ||
     format === "lowerRoman" ||
     format === "upperRoman" ||
     format === "lowerLetter" ||

@@ -307,7 +307,7 @@ export const enWorkspaceOffice = {
   xlsxUnsupportedCharts: "charts",
   xlsxUnsupportedImages: "images",
   xlsxUnsupportedShapes: "shapes",
-  xlsxUnsupportedConditionalFormatting: "conditional formatting",
+  xlsxUnsupportedConditionalFormatting: "some conditional formatting",
   xlsxUnsupportedSeparator: ", ",
   xlsxPrevSheet: "Previous sheet",
   xlsxNextSheet: "Next sheet",

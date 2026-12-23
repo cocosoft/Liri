@@ -72,7 +72,7 @@ function formatStatNumber(value: number): string {
 }
 
 /** 预览缓存载荷版本（新增样式/隐藏表字段后旧缓存需重解析） */
-const XLSX_PREVIEW_CACHE_VERSION = 6;
+const XLSX_PREVIEW_CACHE_VERSION = 7;
 
 /** 合并单元格填充与字体/边框/对齐样式为内联 style（选区/搜索以半透明叠加层覆盖） */
 function buildCellInlineStyle(
@@ -81,11 +81,24 @@ function buildCellInlineStyle(
 ): React.CSSProperties | undefined {
   if (!cell) return undefined;
   const style: React.CSSProperties = {};
+  const backgroundLayers: string[] = [];
+  if (fillOverlay) {
+    backgroundLayers.push(`linear-gradient(${fillOverlay}, ${fillOverlay})`);
+  }
+  if (cell.dataBar) {
+    const pct = Math.max(
+      0,
+      Math.min(100, Math.round(cell.dataBar.ratio * 1000) / 10),
+    );
+    backgroundLayers.push(
+      `linear-gradient(to right, ${cell.dataBar.color} 0, ${cell.dataBar.color} ${pct}%, transparent ${pct}%, transparent 100%)`,
+    );
+  }
   if (cell.fill) {
     style.backgroundColor = cell.fill;
-    if (fillOverlay) {
-      style.backgroundImage = `linear-gradient(${fillOverlay}, ${fillOverlay})`;
-    }
+  }
+  if (backgroundLayers.length > 0) {
+    style.backgroundImage = backgroundLayers.join(", ");
   }
   if (cell.bold) style.fontWeight = 700;
   if (cell.italic) style.fontStyle = "italic";
@@ -367,7 +380,7 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
     [sheets],
   );
 
-  /** 预览不显示的对象提示（图表/图片/形状/条件格式） */
+  /** 预览不显示或可能降级的对象提示（图表/图片/形状/复杂条件格式） */
   const unsupportedNotice = useMemo(() => {
     if (!unsupported) return "";
     const labels: string[] = [];
@@ -381,7 +394,9 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
       labels.push(t("office.xlsxUnsupportedShapes", "形状"));
     }
     if (unsupported.conditionalFormatting) {
-      labels.push(t("office.xlsxUnsupportedConditionalFormatting", "条件格式"));
+      labels.push(
+        t("office.xlsxUnsupportedConditionalFormatting", "部分复杂条件格式"),
+      );
     }
     if (labels.length === 0) return "";
     return t(
@@ -1152,6 +1167,14 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
                     }
                     const clipWrapContent =
                       cell?.wrap === true && clipHeight !== undefined;
+                    const cellContent = cell?.icon ? (
+                      <>
+                        <span className="mr-1">{cell.icon}</span>
+                        {cell.text ?? ""}
+                      </>
+                    ) : (
+                      (cell?.text ?? "")
+                    );
                     return (
                       <td
                         key={key}
@@ -1225,10 +1248,10 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
                               overflow: "hidden",
                             }}
                           >
-                            {cell?.text ?? ""}
+                            {cellContent}
                           </div>
                         ) : (
-                          (cell?.text ?? "")
+                          cellContent
                         )}
                       </td>
                     );

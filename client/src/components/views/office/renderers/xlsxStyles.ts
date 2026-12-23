@@ -163,6 +163,23 @@ function parseIndexedColors(stylesXml: string): string[] {
   return colors;
 }
 
+export interface XlsxColorTools {
+  colorIn: (xml: string) => string | undefined;
+  fillIn: (xml: string) => string | undefined;
+}
+
+/** 供条件格式等模块解析 rgb/theme/indexed 颜色（含 tint 与主题/索引调色板） */
+export function createXlsxColorTools(
+  stylesXml: string,
+  themeXml?: string,
+): XlsxColorTools {
+  const resolver = createColorResolver(stylesXml, themeXml);
+  return {
+    colorIn: (xml) => resolver.colorIn(xml),
+    fillIn: (xml) => resolver.fillColorIn(xml),
+  };
+}
+
 function createColorResolver(
   stylesXml: string,
   themeXml: string | undefined,

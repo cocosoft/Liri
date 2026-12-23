@@ -7,6 +7,7 @@ import KnowledgePage from "../components/views/KnowledgePage";
 import AgentPage from "../components/views/AgentPage";
 import { fileService } from "../services/fileService";
 import { http } from "../services/httpClient";
+import { openLocalFile } from "../services/fileOpenService";
 import { useFileStore } from "../stores/fileStore";
 
 vi.mock("../services/agentService", () => ({
@@ -26,6 +27,10 @@ vi.mock("../services/knowledgeService", () => ({
   knowledgeService: {
     listBases: vi.fn().mockResolvedValue([]),
   },
+}));
+
+vi.mock("../services/fileOpenService", () => ({
+  openLocalFile: vi.fn(),
 }));
 
 vi.mock("../components/ChatArea/HtmlPreview", () => ({
@@ -246,6 +251,57 @@ describe("FileExplorerPage", () => {
       expect(screen.queryByTestId("md-frontmatter")).toBeNull(),
     );
     expect(document.body.textContent).toContain("title: 测试文档");
+  });
+
+  it("预览弹窗头部支持带鉴权下载与系统打开", async () => {
+    vi.spyOn(fileService, "listDir").mockResolvedValue([
+      { name: "note.txt", path: "E:\\output\\note.txt", type: "file", size: 12 },
+    ]);
+    vi.spyOn(fileService, "readFileDetail").mockResolvedValue({
+      content: "hello",
+      isBase64: false,
+      mimeType: "text/plain",
+    });
+    const httpGet = vi.spyOn(http, "get").mockResolvedValue({
+      ok: true,
+      data: new Blob(["hello"], { type: "text/plain" }),
+    } as never);
+    const revokeObjectURL = vi.fn();
+    Object.defineProperty(URL, "createObjectURL", {
+      value: vi.fn(() => "blob:file-page-download"),
+      configurable: true,
+      writable: true,
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      value: revokeObjectURL,
+      configurable: true,
+      writable: true,
+    });
+    const clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {});
+    vi.mocked(openLocalFile).mockResolvedValueOnce(undefined);
+    render(
+      <MemoryRouter>
+        <FileExplorerPage />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByText("👁️ 预览"));
+    fireEvent.click(await screen.findByTestId("file-page-download"));
+    await waitFor(() =>
+      expect(httpGet).toHaveBeenCalledWith(
+        `/api/file/stream?path=${encodeURIComponent("E:\\output\\note.txt")}`,
+        { responseType: "blob" },
+      ),
+    );
+    expect(clickSpy).toHaveBeenCalled();
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:file-page-download");
+
+    fireEvent.click(screen.getByTestId("file-page-open-system"));
+    await waitFor(() =>
+      expect(openLocalFile).toHaveBeenCalledWith("E:\\output\\note.txt"),
+    );
   });
 });
 

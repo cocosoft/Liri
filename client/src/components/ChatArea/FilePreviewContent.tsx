@@ -9,8 +9,10 @@ import PdfPreview from "./PdfPreview";
 import ImagePreview from "./ImagePreview";
 import { formatFileSize } from "../../utils/format";
 import { handleClientError } from "../../utils/handleError";
-import { openLocalFile } from "../../services/fileOpenService";
-import { http } from "../../services/httpClient";
+import {
+  downloadPreviewFile,
+  openPreviewFileInSystem,
+} from "../../utils/previewFileActions";
 import HtmlPreview from "./HtmlPreview";
 import { detectDelimitedDelimiter } from "../../utils/csvPreview";
 import { formatJsonContent } from "../../utils/jsonPreview";
@@ -652,12 +654,8 @@ function FileHeader({ file, onClose, hidden = false }: FileHeaderProps) {
     );
   };
   const handleOpenWithSystem = async () => {
-    if (!file.path) {
-      showHeaderError(t("office.openWithSystemFailed", "用系统应用打开失败"));
-      return;
-    }
     try {
-      await openLocalFile(file.path);
+      await openPreviewFileInSystem(file.path);
     } catch (err) {
       handleClientError(err, {
         module: "components:chat:FilePreview",
@@ -666,34 +664,9 @@ function FileHeader({ file, onClose, hidden = false }: FileHeaderProps) {
       showHeaderError(t("office.openWithSystemFailed", "用系统应用打开失败"));
     }
   };
-  /** 通过带鉴权的流接口下载当前文件（避免直连 URL 无鉴权头 401） */
   const handleDownload = async () => {
-    if (!file.path) {
-      showHeaderError(t("office.downloadFailed", "下载失败"));
-      return;
-    }
     try {
-      const res = await http.get<Blob>(
-        `/api/file/stream?path=${encodeURIComponent(file.path)}`,
-        { responseType: "blob" },
-      );
-      if (res.ok === false) {
-        throw new Error(res.error?.message || "download failed");
-      }
-      if (typeof URL.createObjectURL !== "function") {
-        throw new Error("URL.createObjectURL unavailable");
-      }
-      const url = URL.createObjectURL(res.data as Blob);
-      try {
-        const anchor = document.createElement("a");
-        anchor.href = url;
-        anchor.download = file.name || "download";
-        document.body.appendChild(anchor);
-        anchor.click();
-        anchor.remove();
-      } finally {
-        URL.revokeObjectURL?.(url);
-      }
+      await downloadPreviewFile(file.path, file.name);
     } catch (err) {
       handleClientError(err, {
         module: "components:chat:FilePreview",

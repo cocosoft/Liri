@@ -2,14 +2,14 @@
  * 工具执行结果类型
  * 参考CC_CODE的ToolResult设计，适应backend现有架构
  */
-import type { ToolResult as CoreToolResult } from '@openliri/kernel';
+import type { ToolResult as CoreToolResult } from "@openliri/kernel";
 
 export enum ToolExecutionStatus {
-  SUCCESS = 'success',
-  FAILURE = 'failure',
-  PARTIAL = 'partial',
+  SUCCESS = "success",
+  FAILURE = "failure",
+  PARTIAL = "partial",
   /** 需要用户审批才能继续执行 */
-  REQUIRES_APPROVAL = 'requires_approval',
+  REQUIRES_APPROVAL = "requires_approval",
 }
 
 /**
@@ -32,18 +32,18 @@ export interface FileOperationResult {
  */
 export const TOOL_FAILURE_KINDS = [
   /** 权限规则 / 审批拒绝（含 Inbox 不可用降级） */
-  'permission_denied',
+  "permission_denied",
   /** 安全分析器 / PathGuard / 预处理拦截 */
-  'safety_blocked',
+  "safety_blocked",
   /** 依赖缺失、能力未就绪（如沙箱 helper 不可用） */
-  'env_unavailable',
+  "env_unavailable",
   /**
    * 会话工作区严格边界越界（B1，2026-10-30，issue #35）。
    *
    * **可恢复**：用户批准后目标可作为新根加入 `metadata.workspaceRoots` ⇒ 重发即通过。
    * 因此**不得**归入 `environment_blocked`（那会在 2 轮内熔断整轮，模型没有改错机会）。
    */
-  'workspace_escape',
+  "workspace_escape",
   /**
    * 会话工作区越界**且已提交「允许访问」审批申请**（2026-10-31，台账 §16）。
    *
@@ -51,7 +51,7 @@ export const TOOL_FAILURE_KINDS = [
    * 唯一出路是等审批落地后自动重试。故熔断分型把它判为**中性**（同 `aborted`：既不计数、
    * 也不清零），避免「等批准」把 `consecutiveInvalidTurns`（3 轮）烧完导致审批落地已无轮次可用。
    */
-  'workspace_escape_pending_approval',
+  "workspace_escape_pending_approval",
   /**
    * 检查/测试类命令**以非零退出码结束**（P1-1，2026-11-06）。
    *
@@ -62,7 +62,7 @@ export const TOOL_FAILURE_KINDS = [
    * 分型：`classifyTurn()` 判为 `progress`（有信息产出，清零失败计数）——是否真的原地打转
    * 由既有的 no_progress（轮签名重复）与 maxTurns 兜底。
    */
-  'expected_nonzero_exit',
+  "expected_nonzero_exit",
   /**
    * INV-EC-O2（2026-11-30）：目标路径不存在。
    *
@@ -70,7 +70,7 @@ export const TOOL_FAILURE_KINDS = [
    * 不置 `isError`（否则按 TE08 模型会停机，而正确动作是换路径重试）。
    * 但必须结构化留痕，供审计/统计区分「模型在猜路径」与「工具故障」。
    */
-  'not_found',
+  "not_found",
   /**
    * P0-2（2026-12-08）：命令**已执行**，但其中部分写入被沙箱（写隔离）拒绝。
    *
@@ -85,7 +85,7 @@ export const TOOL_FAILURE_KINDS = [
    *
    * 分型：`classifyTurn()` 判为 `progress`（输出即证据，不算无效轮次）。
    */
-  'sandbox_write_denied',
+  "sandbox_write_denied",
   /**
    * Q5（2026-11-30，真机 `session_mx1oo7p87e3cdfc741`）：**外部/用户中止**（abort signal）。
    *
@@ -93,15 +93,15 @@ export const TOOL_FAILURE_KINDS = [
    * 模型下一轮把"中止"当"命令失败"处理。分型侧与 `status='aborted'` 同口径：**中性**
    *（既不记进展，也不消耗 `consecutiveInvalidTurns` 预算）。
    */
-  'aborted',
+  "aborted",
   /** 工具自身执行失败（可能可恢复） */
-  'tool_error',
+  "tool_error",
 ] as const;
 
 export type ToolFailureKind = (typeof TOOL_FAILURE_KINDS)[number];
 
 /** 供工具实现复用，避免在业务文件里散落状态字面量（state-ratchet） */
-export const TOOL_FAILURE_KIND_ABORTED: ToolFailureKind = 'aborted';
+export const TOOL_FAILURE_KIND_ABORTED: ToolFailureKind = "aborted";
 
 /**
  * 类型守卫：`unknown` ⇒ `ToolFailureKind`。
@@ -110,7 +110,7 @@ export const TOOL_FAILURE_KIND_ABORTED: ToolFailureKind = 'aborted';
  */
 export function isToolFailureKind(value: unknown): value is ToolFailureKind {
   return (
-    typeof value === 'string' &&
+    typeof value === "string" &&
     (TOOL_FAILURE_KINDS as readonly string[]).includes(value)
   );
 }
@@ -136,14 +136,11 @@ export function isToolFailureKind(value: unknown): value is ToolFailureKind {
  * 只递归 `type === 'tool_result'` 的块（`value` 或 `content` 字段），普通字符串原样返回。
  * `maxDepth` 防止异常数据无限递归。
  */
-export function unwrapNestedToolResultText(
-  text: string,
-  maxDepth = 4
-): string {
+export function unwrapNestedToolResultText(text: string, maxDepth = 4): string {
   let current = text;
   for (let depth = 0; depth < maxDepth; depth++) {
     const trimmed = current.trim();
-    if (!trimmed.startsWith('[') && !trimmed.startsWith('{')) break;
+    if (!trimmed.startsWith("[") && !trimmed.startsWith("{")) break;
     let parsed: unknown;
     try {
       parsed = JSON.parse(trimmed);
@@ -153,53 +150,108 @@ export function unwrapNestedToolResultText(
     const blocks = Array.isArray(parsed) ? parsed : [parsed];
     const values = blocks
       .filter(
-        (block): block is { type?: unknown; value?: unknown; content?: unknown } =>
-          typeof block === 'object' && block !== null
+        (
+          block,
+        ): block is { type?: unknown; value?: unknown; content?: unknown } =>
+          typeof block === "object" && block !== null,
       )
-      .filter((block) => block.type === 'tool_result')
+      .filter((block) => block.type === "tool_result")
       .map((block) =>
-        typeof block.value === 'string'
+        typeof block.value === "string"
           ? block.value
-          : typeof block.content === 'string'
+          : typeof block.content === "string"
             ? block.content
-            : ''
+            : "",
       )
       .filter((value) => value.length > 0);
     if (values.length === 0) break;
-    current = values.join('');
+    current = values.join("");
   }
   return current;
 }
 
-export function isAwaitingApprovalPayload(payload: unknown): boolean {
-  if (!payload) return false;
-  let value: unknown = payload;
-  if (typeof value === 'string') {
+/** 尝试解析历史工具结果里可能带 `[OK]` 前缀 / 嵌套对象的 JSON 载荷 */
+function parseApprovalPayloadJson(raw: string): unknown {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    // @ignore-catch — 历史结果可能带 `[OK]` 等前缀，继续尝试对象/数组边界
+  }
+  const objectStart = raw.indexOf("{");
+  const objectEnd = raw.lastIndexOf("}");
+  if (objectStart >= 0 && objectEnd > objectStart) {
     try {
-      value = JSON.parse(value);
+      return JSON.parse(raw.slice(objectStart, objectEnd + 1));
     } catch {
-      return false;
+      // @ignore-catch — 对象边界解析失败，继续尝试数组边界
     }
+  }
+  const arrayStart = raw.indexOf("[");
+  const arrayEnd = raw.lastIndexOf("]");
+  if (arrayStart >= 0 && arrayEnd > arrayStart) {
+    try {
+      return JSON.parse(raw.slice(arrayStart, arrayEnd + 1));
+    } catch {
+      // @ignore-catch — 数组边界解析失败按非 JSON 处理
+    }
+  }
+  return undefined;
+}
+
+export function isAwaitingApprovalPayload(
+  payload: unknown,
+  depth = 0,
+): boolean {
+  if (depth > 4 || payload == null) return false;
+  let value: unknown = payload;
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!trimmed) return false;
+    const parsed = parseApprovalPayloadJson(trimmed);
+    return parsed === undefined
+      ? false
+      : isAwaitingApprovalPayload(parsed, depth + 1);
   }
   // 2026-12-05：兼容历史重放产生的嵌套工具结果
   // `[{"type":"tool_result","value":"{\"pendingApproval\":true}"}]`。
   // 只递归 `tool_result` 块，避免把普通数组内容误判为审批挂起。
   if (Array.isArray(value)) {
     return value.some((item) => {
-      if (typeof item === 'object' && item !== null) {
-        const block = item as { type?: unknown; value?: unknown };
-        if (block.type === 'tool_result' && 'value' in block) {
-          return isAwaitingApprovalPayload(block.value);
+      if (typeof item === "object" && item !== null) {
+        const block = item as {
+          type?: unknown;
+          value?: unknown;
+          content?: unknown;
+        };
+        if (
+          block.type === "tool_result" &&
+          ("value" in block || "content" in block)
+        ) {
+          return isAwaitingApprovalPayload(
+            block.value ?? block.content,
+            depth + 1,
+          );
         }
       }
       return false;
     });
   }
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    (value as { pendingApproval?: unknown }).pendingApproval === true
-  );
+  if (typeof value === "object") {
+    const obj = value as {
+      pendingApproval?: unknown;
+      status?: unknown;
+      type?: unknown;
+      value?: unknown;
+      content?: unknown;
+    };
+    if (obj.pendingApproval === true || obj.status === "awaiting_approval") {
+      return true;
+    }
+    if (obj.type === "tool_result" && ("value" in obj || "content" in obj)) {
+      return isAwaitingApprovalPayload(obj.value ?? obj.content, depth + 1);
+    }
+  }
+  return false;
 }
 
 /**
@@ -247,13 +299,13 @@ export interface ToolResultImage {
  * 过滤非对象/空路径项；无有效项返回 `undefined`（不落空数组键）。
  */
 export function normalizeToolResultImages(
-  value: unknown
+  value: unknown,
 ): ToolResultImage[] | undefined {
   if (!Array.isArray(value)) return undefined;
   const valid = value.filter((item): item is ToolResultImage => {
-    if (typeof item !== 'object' || item === null) return false;
+    if (typeof item !== "object" || item === null) return false;
     const path = (item as { path?: unknown }).path;
-    return typeof path === 'string' && path.trim().length > 0;
+    return typeof path === "string" && path.trim().length > 0;
   });
   return valid.length > 0 ? valid : undefined;
 }
@@ -283,7 +335,7 @@ export interface ToolResult<T = unknown> extends CoreToolResult<T> {
 
 export function createToolResult<T = unknown>(
   data: T,
-  options?: Partial<ToolResult<T>>
+  options?: Partial<ToolResult<T>>,
 ): ToolResult<T> {
   return {
     data,

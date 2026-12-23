@@ -88,6 +88,61 @@ describe("fitPptxSvgTextOverflow", () => {
     }
   });
 
+  it("窄框中过大的段落缩进被清零，避免行宽塌缩导致文字被裁", () => {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">' +
+      '<foreignObject width="55" height="261"><div xmlns="http://www.w3.org/1999/xhtml" ' +
+      'style="width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden;padding:4.8px 15px">' +
+      '<p style="margin: 0px 0px 0px 36px"><span>问题分类</span></p></div></foreignObject></svg>';
+    const descriptors = {
+      clientHeight: Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientHeight"),
+      scrollHeight: Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollHeight"),
+      clientWidth: Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth"),
+      scrollWidth: Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollWidth"),
+    };
+    const isTarget = (el: HTMLElement) =>
+      el.localName === "div" && (el.textContent ?? "").includes("问题分类");
+    Object.defineProperty(HTMLElement.prototype, "clientHeight", {
+      configurable: true,
+      get() {
+        return isTarget(this) ? 261 : 0;
+      },
+    });
+    Object.defineProperty(HTMLElement.prototype, "scrollHeight", {
+      configurable: true,
+      get() {
+        return isTarget(this) ? 261 : 0;
+      },
+    });
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+      configurable: true,
+      get() {
+        return isTarget(this) ? 55 : 0;
+      },
+    });
+    Object.defineProperty(HTMLElement.prototype, "scrollWidth", {
+      configurable: true,
+      get() {
+        return isTarget(this) ? 55 : 0;
+      },
+    });
+    try {
+      const out = fitPptxSvgTextOverflow(svg);
+      expect(out).toMatch(/margin:\s*0px/);
+      expect(out).not.toContain("36px");
+    } finally {
+      for (const [name, descriptor] of Object.entries(descriptors)) {
+        if (descriptor) {
+          Object.defineProperty(HTMLElement.prototype, name, descriptor);
+        } else {
+          delete (HTMLElement.prototype as unknown as Record<string, unknown>)[
+            name
+          ];
+        }
+      }
+    }
+  });
+
   it("按内容高度扩展居中文本框并平移 y 保持视觉位置", () => {
     const svg =
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">' +

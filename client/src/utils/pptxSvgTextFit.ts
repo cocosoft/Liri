@@ -88,6 +88,31 @@ function applyCjkFontFallback(rootSvg: Element): boolean {
   return changed;
 }
 
+/**
+ * 极窄竖排标签框（如「问题分类」胶囊）里，pptx-viewer 会给段落带上默认级别缩进
+ * （margin-left:36px），当它超过框内可用宽度时段落宽度塌缩为 0，整行文字被裁掉。
+ * 边距吃掉过半可用宽度时清零，让文本在窄框内按字折行（等价 PowerPoint 的竖排观感）。
+ */
+function clampNarrowParagraphMargins(inner: HTMLElement): boolean {
+  let changed = false;
+  const available = inner.clientWidth;
+  if (available <= 0) return false;
+  for (const child of Array.from(inner.children)) {
+    if (child.localName !== "p" && child.localName !== "P") continue;
+    const style = (child as HTMLElement).style;
+    if (!style) continue;
+    const marginLeft = parseFloat(style.marginLeft || "0") || 0;
+    const marginRight = parseFloat(style.marginRight || "0") || 0;
+    const consumed = marginLeft + marginRight;
+    if (consumed <= 0) continue;
+    if (available - consumed < Math.max(8, available * 0.5)) {
+      style.margin = "0px";
+      changed = true;
+    }
+  }
+  return changed;
+}
+
 function scaleTextStyles(inner: HTMLElement, factor: number): boolean {
   let changed = false;
   const elements: HTMLElement[] = [inner];
@@ -163,6 +188,7 @@ export function fitPptxSvgTextOverflow(svg: string): string {
         continue;
       }
       if (!(inner.textContent ?? "").trim()) continue;
+      if (clampNarrowParagraphMargins(inner)) changed = true;
       const originalHeight = inner.clientHeight;
       if (originalHeight <= 0) continue;
       // 横向溢出：按宽度比例缩小字号/行距（迭代直至适配），而不是只扩展高度

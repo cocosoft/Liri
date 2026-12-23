@@ -87,6 +87,8 @@ export function buildChatManagerHelpers(
     bootstrap: new ChatBootstrap(host),
     streamMessageLifecycle: new ChatStreamMessageLifecycle(host),
     sessionTeardown: new ChatSessionTeardown(host),
-    recovery: new ChatRecovery(host),
+    recovery: new ChatRecovery(host, {
+      recoverKernelSessions: () => kernelProvider.recoverKernelSessions(),
+    }),
   };
 }

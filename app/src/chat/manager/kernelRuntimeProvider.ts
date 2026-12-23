@@ -15,6 +15,7 @@ import {
   resolveScopedDataDir,
   resolveWorktreeHash,
 } from '@openliri/infra/environment';
+import { getLogger } from '@openliri/infra/monitoring';
 import {
   KernelSessionRuntime,
   SessionNotFoundError,
@@ -41,6 +42,15 @@ import {
 
 export const KERNEL_POLICY_FILE_NAME = 'session-kernel-canary.json';
 export const KERNEL_SESSIONS_DIR_NAME = 'session-kernel';
+
+const logger = getLogger('chat:kernelRuntimeProvider');
+
+export interface KernelSessionRecoveryReport {
+  enabled: boolean;
+  scanned: number;
+  recovered: number;
+  failures: number;
+}
 
 export interface KernelRuntimeProviderOptions {
   /** 默认 resolveScopedDataDir()（测试可注入） */
@@ -92,20 +102,6 @@ export class KernelRuntimeProvider {
         join(dataDir, 'sessions', hash, sessionId, 'messages.jsonl'),
     });
     const append = createKernelStreamAppend(runtime);
-    const legacyDirFor = (sessionId: string) =>
-      join(dataDir, 'sessions', hash, sessionId);
-    const hasLegacyArtifacts = (sessionId: string): boolean => {
-      try {
-        const files = readdirSync(legacyDirFor(sessionId));
-        return (
-          files.includes('messages.jsonl') ||
-          files.some((name) => name.startsWith('events'))
-        );
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException).code === 'ENOENT') return false;
-        throw err;
-      }
-    };
     const readEventsForSession = async (sessionId: string) => {
       let events;
       try {
@@ -116,7 +112,7 @@ export class KernelRuntimeProvider {
       }
       if (events.length === 0) return null;
       // 无旧日志产物 ⇒ 该会话数据只存在于内核（如新建会话），直接读内核
-      if (!hasLegacyArtifacts(sessionId)) return events;
+      if (!this.hasLegacyArtifacts(sessionId, dataDir, hash)) return events;
       const decision = await runtime.decide(sessionId);
       return decision.source === SESSION_FACT_SOURCE.kernel ? events : null;
     };
@@ -140,9 +136,82 @@ export class KernelRuntimeProvider {
     return append;
   }
 
+  private hasLegacyArtifacts(
+    sessionId: string,
+    dataDir: string,
+    hash: string
+  ): boolean {
+    try {
+      const files = readdirSync(join(dataDir, 'sessions', hash, sessionId));
+      return (
+        files.includes('messages.jsonl') ||
+        files.some((name) => name.startsWith('events'))
+      );
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return false;
+      throw err;
+    }
+  }
+
   getKernelStreamRead(): KernelSessionReadHook | null {
     if (!this.getKernelStreamAppend()) return null;
     return this.cachedRead;
+  }
+
+  /**
+   * 启动期恢复内核事实源中未闭合的 turn / 工具调用 / request（对齐 DSH
+   * interruptedTurnClosers）：仅处理内核实际承载的会话，挂起轮由恢复规划跳过；
+   * 单会话失败不阻断启动恢复循环。
+   */
+  async recoverKernelSessions(): Promise<KernelSessionRecoveryReport> {
+    if (!this.getKernelStreamAppend() || !this.runtime || !this.kernelPort) {
+      return { enabled: false, scanned: 0, recovered: 0, failures: 0 };
+    }
+    const runtime = this.runtime;
+    const port = this.kernelPort;
+    const { dataDir, hash } = this.resolveContext();
+    let sessions;
+    try {
+      sessions = await port.list();
+    } catch (err) {
+      logger.warn('kernel 启动恢复：列出内核会话失败（不阻断启动）', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return { enabled: true, scanned: 0, recovered: 0, failures: 1 };
+    }
+    let recovered = 0;
+    let failures = 0;
+    for (const summary of sessions) {
+      const sessionId = summary.sessionId;
+      try {
+        let kernelOwned = !this.hasLegacyArtifacts(sessionId, dataDir, hash);
+        if (!kernelOwned) {
+          const decision = await runtime.decide(sessionId, {
+            isNewSession: false,
+          });
+          kernelOwned = decision.source === SESSION_FACT_SOURCE.kernel;
+        }
+        if (!kernelOwned) continue;
+        const result = await runtime.recover(sessionId, {
+          terminationReason: 'interrupted',
+        });
+        if (result.appended > 0) recovered += 1;
+      } catch (err) {
+        failures += 1;
+        logger.warn('kernel 启动恢复：单会话恢复失败（不阻断启动）', {
+          sessionId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+    if (recovered > 0 || failures > 0) {
+      logger.info('kernel 启动恢复完成', {
+        scanned: sessions.length,
+        recovered,
+        failures,
+      });
+    }
+    return { enabled: true, scanned: sessions.length, recovered, failures };
   }
 
   async getKernelSessionList(): Promise<UnifiedSession[] | null> {

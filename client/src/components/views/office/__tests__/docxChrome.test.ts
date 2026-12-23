@@ -73,6 +73,8 @@ function makeDocxVariant(options: {
   headerXml?: string;
   footerXml?: string;
   stylesXml?: string;
+  headerRelsXml?: string;
+  extraFiles?: Record<string, Uint8Array>;
 }): ArrayBuffer {
   const rels =
     dec +
@@ -98,6 +100,14 @@ function makeDocxVariant(options: {
   }
   if (options.stylesXml) {
     files["word/styles.xml"] = strToU8(dec + options.stylesXml);
+  }
+  if (options.headerRelsXml) {
+    files["word/_rels/header1.xml.rels"] = strToU8(
+      dec + options.headerRelsXml,
+    );
+  }
+  if (options.extraFiles) {
+    Object.assign(files, options.extraFiles);
   }
   const zipped = zipSync(files);
   return zipped.buffer.slice(
@@ -328,6 +338,32 @@ describe("docxChrome 页眉页脚与分页符", () => {
     });
     const { chrome } = prepareDocxPreview(buffer);
     expect(chrome.headerHtml).toContain("文本框页眉");
+  });
+
+  it("页眉页脚空段落仅有边框时仍渲染分隔线，并支持 VML 图片", () => {
+    const buffer = makeDocxVariant({
+      headerXml:
+        `<w:hdr ${wNs} ${rNs} xmlns:v="urn:schemas-microsoft-com:vml">` +
+        '<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="6" w:color="D9E2F3"/></w:pBdr></w:pPr></w:p>' +
+        '<w:p><w:r><w:pict><v:shape style="width:120pt;height:24pt"><v:imagedata r:id="rIdImg"/></v:shape></w:pict></w:r></w:p>' +
+        "</w:hdr>",
+      headerRelsXml:
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        '<Relationship Id="rIdImg" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/logo.png"/>' +
+        "</Relationships>",
+      extraFiles: { "word/media/logo.png": strToU8("PNGDATA") },
+      documentXml:
+        `<w:document ${wNs} ${rNs}><w:body><w:p><w:r><w:t>正文</w:t></w:r></w:p>` +
+        '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>' +
+        '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720"/>' +
+        '<w:headerReference w:type="default" r:id="rId9"/></w:sectPr>' +
+        "</w:body></w:document>",
+    });
+    const { chrome } = prepareDocxPreview(buffer);
+    expect(chrome.headerHtml).toContain("border-bottom:1px solid #D9E2F3");
+    expect(chrome.headerHtml).toContain("data:image/png;base64,");
+    expect(chrome.headerHtml).toContain("height:32px");
+    expect(chrome.headerHtml).toContain("width:160px");
   });
 
   it("多节文档按节解析页眉页脚与页码起始（封面节无页眉，正文节重新编号）", () => {

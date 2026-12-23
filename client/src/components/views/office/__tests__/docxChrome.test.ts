@@ -647,4 +647,32 @@ describe("docxChrome 页眉页脚与分页符", () => {
       '<span style="color:#0000FF">run 覆盖</span>',
     );
   });
+
+  it("支持带横线页码与带圈页码格式（pgNumType 与域格式开关）", () => {
+    const buffer = makeDocxVariant({
+      footerXml:
+        `<w:ftr ${wNs}><w:p>` +
+        '<w:fldSimple w:instr=" PAGE "><w:r><w:t>1</w:t></w:r></w:fldSimple>' +
+        '<w:fldSimple w:instr=" NUMPAGES \\* ArabicDash "><w:r><w:t>1</w:t></w:r></w:fldSimple>' +
+        "</w:p></w:ftr>",
+      documentXml:
+        `<w:document ${wNs} ${rNs}><w:body><w:p><w:r><w:t>正文</w:t></w:r></w:p>` +
+        '<w:sectPr><w:pgNumType w:fmt="decimalEnclosedCircle" w:start="1"/>' +
+        '<w:pgSz w:w="11906" w:h="16838"/>' +
+        '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720"/>' +
+        '<w:footerReference w:type="default" r:id="rId10"/></w:sectPr>' +
+        "</w:body></w:document>",
+    });
+    const { chrome } = prepareDocxPreview(buffer);
+    expect(chrome.pageNumberFormat).toBe("decimalEnclosedCircle");
+    expect(chrome.footerHtml).toContain("{{NUMPAGES:numberInDash}}");
+    expect(formatDocxPageNumber(3, "numberInDash")).toBe("-3-");
+    expect(formatDocxPageNumber(1, "decimalEnclosedCircle")).toBe("①");
+    expect(formatDocxPageNumber(20, "decimalEnclosedCircle")).toBe("⑳");
+    expect(formatDocxPageNumber(21, "decimalEnclosedCircle")).toBe("㉑");
+    expect(formatDocxPageNumber(51, "decimalEnclosedCircle")).toBe("51");
+    expect(
+      fillDocxPageTokens(chrome.footerHtml!, 3, 12, "decimalEnclosedCircle"),
+    ).toContain("③-12-");
+  });
 });

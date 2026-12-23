@@ -24,7 +24,9 @@ export type DocxPageNumberFormat =
   | "lowerLetter"
   | "upperLetter"
   | "chineseCounting"
-  | "chineseCountingThousand";
+  | "chineseCountingThousand"
+  | "numberInDash"
+  | "decimalEnclosedCircle";
 
 export interface DocxSectionChrome {
   headerHtml: string | null;
@@ -115,6 +117,8 @@ const PAGE_NUMBER_FORMAT_MAP: Record<string, DocxPageNumberFormat> = {
   alphabetic: "lowerLetter",
   ARABIC: "decimal",
   Arabic: "decimal",
+  ARABICDASH: "numberInDash",
+  ArabicDash: "numberInDash",
 };
 
 function fieldFormatSwitch(instr: string): DocxPageNumberFormat | undefined {
@@ -229,6 +233,15 @@ export function formatDocxPageNumber(
       return Number.isFinite(value)
         ? String(Math.max(0, Math.trunc(value))).padStart(2, "0")
         : String(value);
+    case "numberInDash":
+      return `-${value}-`;
+    case "decimalEnclosedCircle": {
+      const n = Number.isFinite(value) ? Math.trunc(value) : 0;
+      if (n >= 1 && n <= 20) return String.fromCodePoint(0x2460 + n - 1);
+      if (n >= 21 && n <= 35) return String.fromCodePoint(0x3251 + n - 21);
+      if (n >= 36 && n <= 50) return String.fromCodePoint(0x32b1 + n - 36);
+      return String(value);
+    }
     default:
       return String(value);
   }
@@ -1319,6 +1332,8 @@ function parseSectionNumbering(sectPr: string): {
     upperLetter: "upperLetter",
     chineseCounting: "chineseCounting",
     chineseCountingThousand: "chineseCountingThousand",
+    numberInDash: "numberInDash",
+    decimalEnclosedCircle: "decimalEnclosedCircle",
   };
   if (fmt && formatMap[fmt]) {
     result.pageNumberFormat = formatMap[fmt];
@@ -1544,6 +1559,8 @@ export function fillDocxPageTokens(
     "upperLetter",
     "chineseCounting",
     "chineseCountingThousand",
+    "numberInDash",
+    "decimalEnclosedCircle",
   ];
   const resolveFormat = (rawFormat: string | undefined) =>
     validFormats.includes(rawFormat as DocxPageNumberFormat)

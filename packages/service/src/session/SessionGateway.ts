@@ -889,6 +889,43 @@ export class SessionGateway {
    */
   async listSessions(filter?: SessionFilter): Promise<UnifiedSession[]> {
     const sessions = await (await this.store()).listSessions(filter);
+    const kernelListHook =
+      this.config.kernelRead?.listSessions ??
+      getSessionGatewayKernelReadProvider()?.listSessions;
+    if (kernelListHook) {
+      try {
+        const kernelSessions = await kernelListHook(filter);
+        if (kernelSessions !== null && kernelSessions.length > 0) {
+          const byId = new Map<string, UnifiedSession>();
+          for (const session of sessions) byId.set(session.id, session);
+          for (const kernelSession of kernelSessions) {
+            const existing = byId.get(kernelSession.id);
+            if (existing) {
+              byId.set(kernelSession.id, {
+                ...existing,
+                ...kernelSession,
+                metadata: {
+                  ...existing.metadata,
+                  ...kernelSession.metadata,
+                },
+              });
+            } else {
+              byId.set(kernelSession.id, kernelSession);
+            }
+          }
+          sessions.splice(0, sessions.length, ...byId.values());
+          sessions.sort(
+            (a, b) =>
+              (b.lastActivityAt ?? 0) - (a.lastActivityAt ?? 0) ||
+              a.id.localeCompare(b.id)
+          );
+        }
+      } catch (err) {
+        logger.warn('SessionGateway: 内核会话列表读取失败，回退旧存储', {
+          error: errText(err),
+        });
+      }
+    }
     // A1 临时对话：temporary 会话不入历史列表（仍可按 id 加载/恢复）
     // P3-1（2026-09-26）：显式 `includeTemporary: true` 时**不过滤** —— 启动期血缘重建需要全量会话。
     // （`includeTemporary` 是本层语义，存储层不消费未知键 ⇒ 直接透传即可，存储实现只读它认识的字段。）

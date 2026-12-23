@@ -5,12 +5,20 @@
  * SessionGateway 继续走旧存储，行为零变化。
  */
 import type { UnifiedMessage } from '../types/UnifiedMessage.js';
+import type {
+  UnifiedSession,
+  SessionFilter,
+} from '../types/UnifiedSession.js';
 
 export interface SessionGatewayKernelRead {
   getMessages?: (
     sessionId: string,
     options?: { limit?: number; offset?: number }
   ) => Promise<UnifiedMessage[] | null>;
+  /** 返回内核会话列表（null 表示未启用/回退旧存储） */
+  listSessions?: (
+    filter?: SessionFilter
+  ) => Promise<UnifiedSession[] | null>;
 }
 
 type KernelReadProvider = () => SessionGatewayKernelRead | null;

@@ -15,6 +15,11 @@ import {
   projectSessionSummary,
   type SessionSummaryProjection,
 } from './SessionQueryProjection';
+import {
+  SessionStatus,
+  SessionType,
+  type UnifiedSession,
+} from '../types/UnifiedSession';
 
 const logger = getLogger('session:kernel:catalog');
 
@@ -22,6 +27,7 @@ export interface KernelCatalogEntry {
   sessionId: string;
   generation: SessionFormatGeneration;
   lastSeq: number;
+  createdAt: number;
   lastActivityAt: number;
   messageCount: number;
   roundCount: number;
@@ -30,6 +36,35 @@ export interface KernelCatalogEntry {
   suspendedTurnId: number | null;
   title?: string;
   workspacePath?: string;
+}
+
+const SESSION_STATUS_BY_VALUE = new Map<string, SessionStatus>(
+  Object.values(SessionStatus).map((status) => [String(status), status])
+);
+
+export function catalogEntryToUnifiedSession(
+  entry: KernelCatalogEntry
+): UnifiedSession {
+  const status =
+    SESSION_STATUS_BY_VALUE.get(entry.sessionStatus) ?? SessionStatus.ACTIVE;
+  return {
+    id: entry.sessionId,
+    type: SessionType.CHAT,
+    ...(entry.title !== undefined ? { title: entry.title } : {}),
+    createdAt: entry.createdAt,
+    updatedAt: entry.lastActivityAt,
+    lastActivityAt: entry.lastActivityAt,
+    status,
+    metadata: {
+      ...(entry.title !== undefined ? { title: entry.title } : {}),
+      ...(entry.workspacePath !== undefined
+        ? { workspacePath: entry.workspacePath }
+        : {}),
+      messageCount: entry.messageCount,
+      roundCount: entry.roundCount,
+      totalMessages: entry.messageCount,
+    },
+  };
 }
 
 export interface KernelCatalogReport {
@@ -86,6 +121,7 @@ export async function projectKernelSessionCatalog(
       sessionId: item.sessionId,
       generation: item.generation,
       lastSeq: summary.lastSeq,
+      createdAt: events[0]?.time ?? summary.lastActivityAt,
       lastActivityAt: summary.lastActivityAt,
       messageCount: summary.messageCount,
       roundCount: summary.roundCount,
@@ -116,4 +152,13 @@ export async function projectKernelSessionCatalog(
       a.sessionId.localeCompare(b.sessionId)
   );
   return { total: entries.length, entries };
+}
+
+/** 内核会话目录 → UnifiedSession 列表（供 SessionGateway.listSessions 钩子合并） */
+export async function projectKernelSessionList(
+  port: SessionPersistencePort,
+  options: ProjectKernelCatalogOptions = {}
+): Promise<UnifiedSession[]> {
+  const report = await projectKernelSessionCatalog(port, options);
+  return report.entries.map(catalogEntryToUnifiedSession);
 }

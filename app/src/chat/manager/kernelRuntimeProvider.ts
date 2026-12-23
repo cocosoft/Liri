@@ -19,8 +19,10 @@ import {
   KernelSessionRuntime,
   SessionNotFoundError,
   type SessionGatewayKernelRead,
+  type UnifiedSession,
 } from '@modules/session';
 import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
+import { projectKernelSessionList } from '@modules/session/kernel/SessionCatalogProjection';
 import {
   SessionCanaryPolicyStore,
   SESSION_FACT_SOURCE,
@@ -50,6 +52,7 @@ export class KernelRuntimeProvider {
   private disabledKey = '';
   private cachedAppend: ScopedStreamAppend | null = null;
   private cachedRead: KernelSessionReadHook | null = null;
+  private kernelPort: JsonlSessionPersistence | null = null;
   private runtime: KernelSessionRuntime | null = null;
   private shutdownRegistered = false;
 
@@ -122,6 +125,7 @@ export class KernelRuntimeProvider {
       },
     };
     this.runtime = runtime;
+    this.kernelPort = port;
     this.cachedAppend = append;
     this.cachedRead = read;
     this.cachedKey = key;
@@ -137,9 +141,15 @@ export class KernelRuntimeProvider {
     return this.cachedRead;
   }
 
+  async getKernelSessionList(): Promise<UnifiedSession[] | null> {
+    if (!this.getKernelStreamAppend() || !this.kernelPort) return null;
+    return projectKernelSessionList(this.kernelPort);
+  }
+
   async close(): Promise<void> {
     const runtime = this.runtime;
     this.runtime = null;
+    this.kernelPort = null;
     this.cachedKey = '';
     this.cachedAppend = null;
     this.cachedRead = null;
@@ -173,5 +183,6 @@ export function createGatewayKernelRead(
         ? messages.slice(offset, offset + limit)
         : messages.slice(offset);
     },
+    listSessions: async () => provider.getKernelSessionList(),
   };
 }

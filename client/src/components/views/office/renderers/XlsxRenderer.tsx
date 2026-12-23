@@ -384,6 +384,37 @@ function buildCellInlineStyle(
   return Object.keys(style).length > 0 ? style : undefined;
 }
 
+/**
+ * 未换行长文本可向右溢出到空白相邻单元格（Excel 行为），遇到非空/有填充/隐藏列停止。
+ * 返回可溢出宽度（px），0 表示不溢出。
+ */
+function resolveXlsxTextSpillWidth(
+  sheet: XlsxSheetModel,
+  r: number,
+  c: number,
+  isColHidden: (col: number) => boolean,
+  allowed: boolean,
+): number {
+  if (!allowed) return 0;
+  let width = 0;
+  for (let nc = c + 1; nc < sheet.colCount; nc += 1) {
+    if (isColHidden(nc)) break;
+    const neighbor = sheet.cells[`${r}:${nc}`];
+    if (
+      neighbor &&
+      ((neighbor.text ?? "").length > 0 ||
+        neighbor.icon ||
+        neighbor.fill ||
+        neighbor.richText?.length)
+    ) {
+      break;
+    }
+    width += sheet.colWidths[nc] ?? 0;
+    if (width >= 600) break;
+  }
+  return width;
+}
+
 export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
   const { t } = useTranslation();
   const {
@@ -2113,6 +2144,34 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
                     const clipWrapContent =
                       cell?.wrap === true && clipHeight !== undefined;
                     const cellText = cell?.text ?? "";
+                    const spillAllowed =
+                      !!cell &&
+                      cell.wrap !== true &&
+                      cell.numeric !== true &&
+                      cellText.length > 0 &&
+                      !(cell.colSpan && cell.colSpan > 1) &&
+                      !isFrozenRow &&
+                      !isFrozenCol &&
+                      (cellStyle?.textAlign === undefined ||
+                        cellStyle.textAlign === "left" ||
+                        cellStyle.textAlign === "justify");
+                    const spillWidth = resolveXlsxTextSpillWidth(
+                      sheet,
+                      r,
+                      c,
+                      isColHidden,
+                      spillAllowed,
+                    );
+                    const cellTdStyle: React.CSSProperties | undefined =
+                      spillWidth > 0
+                        ? {
+                            ...(cellStyle ?? {}),
+                            overflow: "visible",
+                            textOverflow: "clip",
+                            position: "relative",
+                            zIndex: 1,
+                          }
+                        : cellStyle;
                     const linkHref = cell?.hyperlink?.href;
                     const linkLocation = cell?.hyperlink?.location;
                     const textContent = cell?.richText?.length ? (
@@ -2192,7 +2251,7 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
                       <td
                         key={key}
                         data-cell={key}
-                        style={cellStyle}
+                        style={cellTdStyle}
                         data-xlsx-match={isMatch ? "true" : undefined}
                         data-range={inRange ? "true" : undefined}
                         colSpan={cell?.colSpan}
@@ -2260,6 +2319,19 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
                             style={{
                               maxHeight: Math.max(12, (clipHeight ?? 0) - 1),
                               overflow: "hidden",
+                            }}
+                          >
+                            {cellContent}
+                          </div>
+                        ) : spillWidth > 0 ? (
+                          <div
+                            data-xlsx-spill="true"
+                            style={{
+                              width: `calc(100% + ${spillWidth}px)`,
+                              minWidth: "100%",
+                              overflow: "hidden",
+                              whiteSpace: "nowrap",
+                              textOverflow: "clip",
                             }}
                           >
                             {cellContent}

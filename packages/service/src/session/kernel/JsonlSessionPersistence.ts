@@ -29,12 +29,28 @@ import {
   type SessionReader,
   type SessionSummaryView,
 } from "../contracts/sessionPersistenceContract";
+import {
+  compileSessionFormatChain,
+  type SessionFormatChain,
+  type SessionFormatMigration,
+} from "./SessionFormatChain";
 
 const logger = getLogger("session:kernel:jsonl");
 
-const KERNEL_EVENTS_FILE = "events.jsonl";
 const KERNEL_FORMAT_FILE = "format.json";
 const KERNEL_WRITER_LOCK_FILE = ".writer.lock";
+
+export interface JsonlSessionPersistenceOptions {
+  /** 当前写入/逻辑格式代际（默认 SESSION_FORMAT_GENERATION；测试可注入未来代） */
+  currentGeneration?: number;
+  /** 相邻代迁移声明（currentGeneration 之前必须完整覆盖） */
+  migrations?: readonly SessionFormatMigration[];
+}
+
+/** 代际文件名：v1 保持历史 `events.jsonl`，v2+ 使用 `events.vN.jsonl`（旧代文件不可变） */
+function eventsFileNameForGeneration(generation: number): string {
+  return generation === 1 ? "events.jsonl" : `events.v${generation}.jsonl`;
+}
 
 /** 进程内同会话写句柄占用表（跨句柄同进程也不能双写） */
 const activeWriters = new Set<string>();
@@ -187,7 +203,10 @@ function parseLogBuffer(buffer: Buffer, sessionId: string): ParsedLog {
   return { events, lastSeq, validBytes, hadTornTail };
 }
 
-async function readFormatGeneration(dir: string): Promise<number> {
+async function readFormatGeneration(
+  dir: string,
+  currentGeneration: number,
+): Promise<number> {
   const formatPath = path.join(dir, KERNEL_FORMAT_FILE);
   let raw: string;
   try {
@@ -204,17 +223,18 @@ async function readFormatGeneration(dir: string): Promise<number> {
   } catch {
     throw new SessionFormatUnsupportedError("invalid format.json");
   }
-  if (typeof parsed.generation !== "number") {
-    throw new SessionFormatUnsupportedError("format.json missing generation");
-  }
-  if (parsed.generation > SESSION_FORMAT_GENERATION) {
+  if (
+    typeof parsed.generation !== "number" ||
+    !Number.isInteger(parsed.generation) ||
+    parsed.generation < 1
+  ) {
     throw new SessionFormatUnsupportedError(
-      `future format generation: ${parsed.generation}`,
+      `format.json missing/invalid generation: ${String(parsed.generation)}`,
     );
   }
-  if (parsed.generation !== SESSION_FORMAT_GENERATION) {
+  if (parsed.generation > currentGeneration) {
     throw new SessionFormatUnsupportedError(
-      `unsupported format generation: ${parsed.generation}`,
+      `future format generation: ${parsed.generation}`,
     );
   }
   return parsed.generation;
@@ -326,8 +346,63 @@ class JsonlSessionWriter implements SessionHandle {
     private readonly dir: string,
     private readonly eventsPath: string,
     private readonly onRelease: () => void,
+    private readonly chain: SessionFormatChain,
+    private readonly currentGeneration: number,
   ) {
     this.nextSeq = 1;
+  }
+
+  private async writeCurrentFormat(): Promise<void> {
+    const formatPath = path.join(this.dir, KERNEL_FORMAT_FILE);
+    const tmpPath = `${formatPath}.tmp.${randomUUID()}`;
+    await fs.writeFile(
+      tmpPath,
+      JSON.stringify({ generation: this.currentGeneration }),
+      "utf-8",
+    );
+    await fs.rename(tmpPath, formatPath);
+  }
+
+  /**
+   * 写打开旧代日志：只读旧代文件 → 按相邻链迁移 → 先发布新代事件文件（独占命名），
+   * 最后才原子切换 format.json；旧代文件保持不可变，崩溃在任一阶段不会破坏旧代。
+   */
+  private async migrateFromGeneration(fromGeneration: number): Promise<void> {
+    if (fromGeneration === this.currentGeneration) return;
+    const oldEventsPath = path.join(
+      this.dir,
+      eventsFileNameForGeneration(fromGeneration),
+    );
+    let oldBuffer: Buffer;
+    try {
+      oldBuffer = await fs.readFile(oldEventsPath);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+      oldBuffer = Buffer.alloc(0);
+    }
+    const oldParsed = parseLogBuffer(oldBuffer, this.sessionId);
+    if (oldParsed.hadTornTail) {
+      logger.warn("kernel: 旧代日志存在物理尾半行，迁移时丢弃尾部半行", {
+        sessionId: this.sessionId,
+        fromGeneration,
+        validBytes: oldParsed.validBytes,
+      });
+    }
+    const migrated = this.chain.migrateEvents(oldParsed.events, fromGeneration);
+    const tmpEventsPath = `${this.eventsPath}.migrate.${randomUUID()}.tmp`;
+    await fs.writeFile(
+      tmpEventsPath,
+      migrated.map(toEventLine).join(""),
+      "utf-8",
+    );
+    await fs.rename(tmpEventsPath, this.eventsPath);
+    await this.writeCurrentFormat();
+    logger.info("kernel: 会话日志格式已迁移并发布新代", {
+      sessionId: this.sessionId,
+      fromGeneration,
+      toGeneration: this.currentGeneration,
+      events: migrated.length,
+    });
   }
 
   async init(): Promise<void> {
@@ -335,15 +410,30 @@ class JsonlSessionWriter implements SessionHandle {
     this.lock = await acquireWriterLock(this.dir);
     try {
       const formatPath = path.join(this.dir, KERNEL_FORMAT_FILE);
+      let storedGeneration: number | null = null;
       try {
-        await fs.access(formatPath);
-        await readFormatGeneration(this.dir);
+        storedGeneration = await readFormatGeneration(
+          this.dir,
+          this.currentGeneration,
+        );
       } catch (err) {
-        if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-        await fs.writeFile(
-          formatPath,
-          JSON.stringify({ generation: SESSION_FORMAT_GENERATION }),
-          "utf-8",
+        if (!(
+          err instanceof SessionFormatUnsupportedError &&
+          err.reason === "missing format.json"
+        )) {
+          throw err;
+        }
+      }
+      if (storedGeneration === null) {
+        await this.writeCurrentFormat();
+        storedGeneration = this.currentGeneration;
+      }
+      if (storedGeneration < this.currentGeneration) {
+        this.chain.plan(storedGeneration);
+        await this.migrateFromGeneration(storedGeneration);
+      } else if (storedGeneration > this.currentGeneration) {
+        throw new SessionFormatUnsupportedError(
+          `future format generation: ${storedGeneration}`,
         );
       }
 
@@ -455,9 +545,14 @@ class JsonlSessionReader implements SessionReader {
     readonly sessionId: string,
     readonly generation: number,
     private readonly eventsPath: string,
+    private readonly preloadedEvents?: readonly LiriEvent[],
   ) {}
 
   async *readAll(): AsyncIterable<LiriEvent> {
+    if (this.preloadedEvents) {
+      for (const event of this.preloadedEvents) yield event;
+      return;
+    }
     let buffer: Buffer;
     try {
       buffer = await fs.readFile(this.eventsPath);
@@ -478,7 +573,20 @@ class JsonlSessionReader implements SessionReader {
 }
 
 export class JsonlSessionPersistence implements SessionPersistencePort {
-  constructor(private readonly rootDir: string) {}
+  private readonly currentGeneration: number;
+  private readonly chain: SessionFormatChain;
+
+  constructor(
+    private readonly rootDir: string,
+    options: JsonlSessionPersistenceOptions = {},
+  ) {
+    this.currentGeneration =
+      options.currentGeneration ?? SESSION_FORMAT_GENERATION;
+    this.chain = compileSessionFormatChain(
+      this.currentGeneration,
+      options.migrations ?? [],
+    );
+  }
 
   private dirFor(sessionId: string): string {
     return path.join(this.rootDir, sessionDirName(sessionId));
@@ -495,10 +603,12 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
     activeWriters.add(dir);
     const writer = new JsonlSessionWriter(
       sessionId,
-      SESSION_FORMAT_GENERATION,
+      this.currentGeneration,
       dir,
-      path.join(dir, KERNEL_EVENTS_FILE),
+      path.join(dir, eventsFileNameForGeneration(this.currentGeneration)),
       () => activeWriters.delete(dir),
+      this.chain,
+      this.currentGeneration,
     );
     try {
       await writer.init();
@@ -521,11 +631,40 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
       }
       throw err;
     }
-    const generation = await readFormatGeneration(dir);
+    const storedGeneration = await readFormatGeneration(
+      dir,
+      this.currentGeneration,
+    );
+    const currentEventsPath = path.join(
+      dir,
+      eventsFileNameForGeneration(this.currentGeneration),
+    );
+    if (storedGeneration === this.currentGeneration) {
+      return new JsonlSessionReader(
+        sessionId,
+        this.currentGeneration,
+        currentEventsPath,
+      );
+    }
+    // 只读迁移：在内存中按相邻链转换旧代事件，不修改旧文件/不发布新代
+    const oldEventsPath = path.join(
+      dir,
+      eventsFileNameForGeneration(storedGeneration),
+    );
+    let oldBuffer: Buffer;
+    try {
+      oldBuffer = await fs.readFile(oldEventsPath);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+      oldBuffer = Buffer.alloc(0);
+    }
+    const parsed = parseLogBuffer(oldBuffer, sessionId);
+    const migrated = this.chain.migrateEvents(parsed.events, storedGeneration);
     return new JsonlSessionReader(
       sessionId,
-      generation,
-      path.join(dir, KERNEL_EVENTS_FILE),
+      this.currentGeneration,
+      currentEventsPath,
+      migrated,
     );
   }
 
@@ -551,15 +690,25 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
       const sessionId = decodeURIComponent(entry.slice(2));
       const dir = path.join(this.rootDir, entry);
       try {
-        const generation = await readFormatGeneration(dir);
+        const storedGeneration = await readFormatGeneration(
+          dir,
+          this.currentGeneration,
+        );
+        this.chain.plan(storedGeneration);
         let lastSeq = 0;
         try {
-          const buffer = await fs.readFile(path.join(dir, KERNEL_EVENTS_FILE));
+          const buffer = await fs.readFile(
+            path.join(dir, eventsFileNameForGeneration(storedGeneration)),
+          );
           lastSeq = parseLogBuffer(buffer, sessionId).lastSeq;
         } catch (err) {
           if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
         }
-        result.push({ sessionId, generation, lastSeq });
+        result.push({
+          sessionId,
+          generation: this.currentGeneration,
+          lastSeq,
+        });
       } catch (err) {
         logger.warn("kernel: 跳过不可读会话目录", {
           entry,

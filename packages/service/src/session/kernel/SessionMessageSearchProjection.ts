@@ -20,6 +20,8 @@ export interface KernelMessageSearchOptions {
   overlayForSession?: (
     sessionId: string,
   ) => Promise<SessionProjectionOverlay | null>;
+  /** 可选：仅纳入满足条件的会话（false = 已回退/非内核事实源） */
+  sessionFilter?: (sessionId: string) => Promise<boolean>;
 }
 
 export interface KernelMessageSearchReport {
@@ -62,6 +64,12 @@ export async function searchKernelMessages(
     if (
       options.allowedSessionIds &&
       !options.allowedSessionIds.has(item.sessionId)
+    ) {
+      continue;
+    }
+    if (
+      options.sessionFilter &&
+      !(await options.sessionFilter(item.sessionId))
     ) {
       continue;
     }

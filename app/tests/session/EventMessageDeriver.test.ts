@@ -465,6 +465,36 @@ describe('D4 压缩区间：事件为权威、metadata 为可重建缓存', () =
     );
   });
 
+  it('缓存为合并区间、事件为相邻多区间 ⇒ 合并后等价，不误报冲突', () => {
+    const events: LiriEvent[] = [
+      ...baseEvents(),
+      ev(4, 'context/compaction', {
+        compactedRange: { startSeq: 1, endSeq: 1 },
+        summary: '第一段摘要',
+        summaryMessageId: 'sum-1',
+      }),
+      ev(5, 'context/compaction', {
+        compactedRange: { startSeq: 2, endSeq: 2 },
+        summary: '第二段摘要',
+        summaryMessageId: 'sum-2',
+      }),
+    ];
+    const warnSpy = spyOn(console, 'warn').mockImplementation(() => {});
+
+    const messages = deriveMessagesFromEvents(events, [], {
+      // 缓存只持久化合并后的区间（且不缓存 summary 正文）
+      compactionRanges: [{ startSeq: 1, endSeq: 2 }],
+    });
+
+    expect(messages.map((m) => m.id)).toEqual(['sum-2', 'm3']);
+    expect(
+      warnSpy.mock.calls.some((c) =>
+        String(c[0]).includes('压缩区间缓存与事件冲突，以事件为准')
+      )
+    ).toBe(false);
+    warnSpy.mockRestore();
+  });
+
   it('缓存与事件冲突 ⇒ 事件胜（区间以事件为准）并记 warning', () => {
     const events: LiriEvent[] = [
       ...baseEvents(),

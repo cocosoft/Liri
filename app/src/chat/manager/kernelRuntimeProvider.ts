@@ -406,19 +406,32 @@ export class KernelRuntimeProvider {
     );
   }
 
+  private async getKernelDisabledSessionIds(): Promise<Set<string>> {
+    const { dataDir } = this.resolveContext();
+    const store =
+      this.policyStore ??
+      new SessionCanaryPolicyStore(join(dataDir, KERNEL_POLICY_FILE_NAME));
+    const policy = await store.load();
+    return new Set(policy.disableList);
+  }
+
   async getKernelSessionList(): Promise<UnifiedSession[] | null> {
     if (!this.getKernelStreamAppend() || !this.kernelPort) return null;
+    const disabled = await this.getKernelDisabledSessionIds();
     return projectKernelSessionList(this.kernelPort, {
       overlayForSession: (sessionId) =>
         this.readLegacyProjectionOverlay(sessionId),
+      sessionFilter: async (sessionId) => !disabled.has(sessionId),
     });
   }
 
   async searchKernelSessions(query: string): Promise<UnifiedSession[] | null> {
     if (!this.getKernelStreamAppend() || !this.kernelPort) return null;
+    const disabled = await this.getKernelDisabledSessionIds();
     return searchKernelSessionList(this.kernelPort, query, {
       overlayForSession: (sessionId) =>
         this.readLegacyProjectionOverlay(sessionId),
+      sessionFilter: async (sessionId) => !disabled.has(sessionId),
     });
   }
 
@@ -431,10 +444,12 @@ export class KernelRuntimeProvider {
     }
   ) {
     if (!this.getKernelStreamAppend() || !this.kernelPort) return null;
+    const disabled = await this.getKernelDisabledSessionIds();
     return searchKernelMessages(this.kernelPort, query, {
       ...options,
       overlayForSession: (sessionId) =>
         this.readLegacyProjectionOverlay(sessionId),
+      sessionFilter: async (sessionId) => !disabled.has(sessionId),
     });
   }
 

@@ -470,6 +470,51 @@ describe('内核运行时生产提供器（P3）', () => {
     await provider.close();
   });
 
+  test('已回退（disableList）会话不再出现在内核目录与内核搜索', async () => {
+    const { dataDir, hash, policyPath, kernelRoot, legacyDirFor } =
+      setupPaths();
+    const store = new SessionCanaryPolicyStore(policyPath);
+    await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
+    mkdirSync(legacyDirFor('s-rolled'), { recursive: true });
+    const legacyFile = join(legacyDirFor('s-rolled'), 'messages.jsonl');
+    writeFileSync(legacyFile, `${lines.join('\n')}\n`, 'utf-8');
+    const basePort = new JsonlSessionPersistence(kernelRoot);
+    await migrateLegacyMessagesToKernel({
+      legacyFilePath: legacyFile,
+      sessionId: 's-rolled',
+      port: basePort,
+    });
+    const provider = createKernelRuntimeProvider({
+      dataDir,
+      worktreeHash: hash,
+    });
+    const append = provider.getKernelStreamAppend();
+    await append!(
+      's-rolled',
+      ev(
+        0,
+        'assistant/text',
+        { content: 'rolled kernel mark', messageId: 'a2' },
+        's-rolled'
+      ),
+      { isNewSession: true }
+    );
+    expect((await provider.getKernelSessionList())?.map((s) => s.id)).toContain(
+      's-rolled'
+    );
+    await store.disableSession('s-rolled');
+    expect(
+      (await provider.getKernelSessionList())?.map((s) => s.id) ?? []
+    ).not.toContain('s-rolled');
+    expect(await provider.searchKernelSessions('rolled kernel mark')).toEqual(
+      []
+    );
+    expect(
+      (await provider.searchKernelMessages('rolled kernel mark'))?.results ?? []
+    ).toEqual([]);
+    await provider.close();
+  });
+
   test('启动恢复：无策略文件 disabled；旧事实源会话不恢复', async () => {
     const { dataDir, hash, policyPath, kernelRoot, legacyDirFor } =
       setupPaths();

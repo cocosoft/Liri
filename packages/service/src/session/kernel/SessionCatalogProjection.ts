@@ -83,6 +83,8 @@ export interface ProjectKernelCatalogOptions {
   overlayForSession?: (
     sessionId: string,
   ) => Promise<SessionProjectionOverlay | null>;
+  /** 可选：仅纳入满足条件的会话（false = 已回退/非内核事实源，不进入内核目录） */
+  sessionFilter?: (sessionId: string) => Promise<boolean>;
 }
 
 async function readAllEvents(
@@ -108,6 +110,12 @@ export async function projectKernelSessionCatalog(
   const keyword = options.keyword?.trim().toLowerCase() ?? "";
 
   for (const item of listed) {
+    if (
+      options.sessionFilter &&
+      !(await options.sessionFilter(item.sessionId))
+    ) {
+      continue;
+    }
     let events: LiriEvent[];
     try {
       events = await readAllEvents(port, item.sessionId);
@@ -177,13 +185,22 @@ export async function projectKernelSessionList(
 export async function searchKernelSessionList(
   port: SessionPersistencePort,
   query: string,
-  options: Pick<ProjectKernelCatalogOptions, "overlayForSession"> = {},
+  options: Pick<
+    ProjectKernelCatalogOptions,
+    "overlayForSession" | "sessionFilter"
+  > = {},
 ): Promise<UnifiedSession[]> {
   const keyword = query.trim().toLowerCase();
   if (!keyword) return [];
   const listed = await port.list();
   const sessions: UnifiedSession[] = [];
   for (const item of listed) {
+    if (
+      options.sessionFilter &&
+      !(await options.sessionFilter(item.sessionId))
+    ) {
+      continue;
+    }
     let events: LiriEvent[];
     try {
       const reader = await port.openReadOnly(item.sessionId);

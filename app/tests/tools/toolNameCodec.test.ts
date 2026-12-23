@@ -14,7 +14,7 @@
  *  ④ wire 安全名冲突时**跳过别名登记**（不做静默改名，避免两工具抢同一 wire 名）。
  */
 
-import { afterEach, describe, expect, it } from 'bun:test';
+import { afterEach, describe, expect, it, spyOn } from 'bun:test';
 import {
   isWireSafeToolName,
   toWireToolName,
@@ -103,6 +103,23 @@ describe('ToolRegistry — wire 别名（入站回真名）', () => {
     registry.unregisterTool('calendar:add');
     expect(registry.getTool('calendar_add')).toBeUndefined();
     expect(registry.resolveRegisteredName('calendar_add')).toBe('calendar_add');
+  });
+
+  it('wire 安全名已是本工具自身别名 ⇒ 不误报冲突且保持可解析', () => {
+    const registry = createToolRegistry();
+    const warnSpy = spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      registry.registerTool(fakeTool('office:workflow', ['office_workflow']));
+      expect(registry.getTool('office:workflow')?.name).toBe('office:workflow');
+      expect(registry.resolveRegisteredName('office_workflow')).toBe(
+        'office:workflow'
+      );
+      expect(
+        warnSpy.mock.calls.some((c) => String(c[0]).includes('wire 安全名冲突'))
+      ).toBe(false);
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 
   it('wire 安全名冲突时跳过别名登记（不做静默改名）', () => {

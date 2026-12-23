@@ -1073,11 +1073,9 @@ export async function registerAllSpis(
   // `AgentTool` 过去动态 import app 的 `AgentRoleStore`；改为组合根推送注入，
   // 包内不再反向依赖 app/src。
   {
-    const { registerAgentRoleStoreProvider } =
-      await import('@openliri/tool-agent/AgentTool/agentRolePort');
-    const { getAgentRoleStore } =
-      await import('@modules/workspace/AgentRoleStore');
-    registerAgentRoleStoreProvider(() => getAgentRoleStore());
+    const { registerAgentRoleStorePort } =
+      await import('./agentRoleStorePort');
+    await registerAgentRoleStorePort();
   }
 
   // ---- 压缩编排运行时端口（2026-12-10，P1 context 核心下沉）----

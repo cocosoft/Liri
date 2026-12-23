@@ -205,6 +205,13 @@ export async function init(): Promise<void> {
   // 环境初始化阶段结束（配置 + 优雅关闭已就绪，后续是模块级并行加载）
   getStartupChainProfiler().markPhaseEnd('env_init');
 
+  // 2.3. 角色存储端口必须早于工具系统预加载：AgentTool 构造即刷新可用子代理类型名，
+  // 而 DIContainer 的 SPI 装配在环境初始化之后，晚注册会导致首次刷新失败并保留旧快照。
+  {
+    const { registerAgentRoleStorePort } = await import('./agentRoleStorePort');
+    await registerAgentRoleStorePort();
+  }
+
   // 3. 并行初始化其他核心系统（优化：最大化并行度）
   const [toolsResult, pluginsResult, commandsResult, monitoringResult] =
     await Promise.all([

@@ -349,14 +349,15 @@ export class ToolRegistry {
     // **不做静默改名**（避免两个工具抢同一 wire 名导致误执行）。
     if (!isWireSafeToolName(tool.name)) {
       const wireName = toWireToolName(tool.name);
-      if (this.tools.has(wireName) || this.aliases.has(wireName)) {
+      const occupiedBy =
+        this.tools.get(wireName)?.name ?? this.aliases.get(wireName);
+      if (occupiedBy !== undefined && occupiedBy !== tool.name) {
         logger.warn('工具名 codec：wire 安全名冲突，跳过别名登记', {
           toolName: tool.name,
           wireName,
-          occupiedBy:
-            this.tools.get(wireName)?.name ?? this.aliases.get(wireName),
+          occupiedBy,
         });
-      } else {
+      } else if (occupiedBy === undefined) {
         this.aliases.set(wireName, tool.name);
       }
     }

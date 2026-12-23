@@ -14,24 +14,25 @@ import type {
   SessionPersistencePort,
   SessionReader,
   SessionSummaryView,
-} from '../contracts/sessionPersistenceContract';
+} from "../contracts/sessionPersistenceContract";
 import {
   SessionFormatUnsupportedError,
   SessionNotFoundError,
-} from '../contracts/sessionPersistenceContract';
-import type { LiriEvent } from '../types/events';
+} from "../contracts/sessionPersistenceContract";
+import type { LiriEvent } from "../types/events";
 import {
   createInitialSessionReplayState,
   reduceSessionReplayState,
   validateSessionEvent,
   type SessionReplayState,
-} from '../state/sessionInvariant';
+} from "../state/sessionInvariant";
+import { KERNEL_METRIC, kernelMetrics } from "./SessionKernelMetrics";
 
 export class InvariantSessionPersistence implements SessionPersistencePort {
   constructor(private readonly delegate: SessionPersistencePort) {}
 
   private async loadReplayState(
-    sessionId: string
+    sessionId: string,
   ): Promise<SessionReplayState> {
     let reader: SessionReader | null = null;
     try {
@@ -55,7 +56,7 @@ export class InvariantSessionPersistence implements SessionPersistencePort {
       const violation = validateSessionEvent(state, event);
       if (violation) {
         throw new SessionFormatUnsupportedError(
-          `existing event log has invariant violation: ${violation.code}`
+          `existing event log has invariant violation: ${violation.code}`,
         );
       }
       state = reduceSessionReplayState(state, event);
@@ -65,7 +66,7 @@ export class InvariantSessionPersistence implements SessionPersistencePort {
 
   async openForWrite(
     sessionId: string,
-    options?: { create?: boolean }
+    options?: { create?: boolean },
   ): Promise<SessionHandle> {
     const handle = await this.delegate.openForWrite(sessionId, options);
     let state: SessionReplayState;
@@ -82,19 +83,20 @@ export class InvariantSessionPersistence implements SessionPersistencePort {
       generation: handle.generation,
       append: (input: SessionEventInput): Promise<SessionAppendResult> => {
         const task = tail.then(
-          () => this.appendChecked(handle, sessionId, state, input).then((r) => {
-            if (r.result.ok) state = r.state;
-            return r.result;
-          }),
           () =>
             this.appendChecked(handle, sessionId, state, input).then((r) => {
               if (r.result.ok) state = r.state;
               return r.result;
-            })
+            }),
+          () =>
+            this.appendChecked(handle, sessionId, state, input).then((r) => {
+              if (r.result.ok) state = r.state;
+              return r.result;
+            }),
         );
         tail = task.then(
           () => undefined,
-          () => undefined
+          () => undefined,
         );
         return task;
       },
@@ -108,7 +110,7 @@ export class InvariantSessionPersistence implements SessionPersistencePort {
     handle: SessionHandle,
     sessionId: string,
     state: SessionReplayState,
-    input: SessionEventInput
+    input: SessionEventInput,
   ): Promise<{ result: SessionAppendResult; state: SessionReplayState }> {
     const nextSeq = state.lastSeq + 1;
     const candidate = {
@@ -119,12 +121,13 @@ export class InvariantSessionPersistence implements SessionPersistencePort {
     } as unknown as LiriEvent;
     const violation = validateSessionEvent(state, candidate);
     if (violation) {
+      kernelMetrics.inc(KERNEL_METRIC.appendRejected);
       return {
         result: {
           ok: false,
-          code: 'SESSION_INVARIANT_VIOLATION',
+          code: "SESSION_INVARIANT_VIOLATION",
           message: `${violation.code}${
-            violation.turn !== undefined ? ` (turn=${violation.turn})` : ''
+            violation.turn !== undefined ? ` (turn=${violation.turn})` : ""
           }`,
         },
         state,

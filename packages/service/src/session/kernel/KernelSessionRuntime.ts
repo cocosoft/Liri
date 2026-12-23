@@ -45,6 +45,7 @@ import type { SessionSummaryProjection } from "./SessionQueryProjection";
 import type { SessionSurfaceProjection } from "./SessionSurfaceProjection";
 import { InvariantSessionPersistence } from "./InvariantSessionPersistence";
 import { exportKernelEventsToLegacyMessages } from "./KernelLegacyExport";
+import { KERNEL_METRIC, kernelMetrics } from "./SessionKernelMetrics";
 
 export const KERNEL_RUNTIME_REASON = {
   factSourceLegacy: "FACT_SOURCE_LEGACY",
@@ -189,6 +190,9 @@ export class KernelSessionRuntime {
       };
     }
     const result = await this.pool.append(sessionId, event);
+    kernelMetrics.inc(
+      result.ok ? KERNEL_METRIC.appendOk : KERNEL_METRIC.appendRejected,
+    );
     // 写入后丢弃该会话投影/搜索缓存（下次读从事件重建）
     this.caches.delete(sessionId);
     this.searchIndexes.delete(sessionId);
@@ -205,8 +209,13 @@ export class KernelSessionRuntime {
   ): Promise<RecoveryExecutionResult> {
     const result = await recoverInterruptedTurns(this.port, sessionId, options);
     if (result.appended > 0) {
+      kernelMetrics.inc(KERNEL_METRIC.recoveryClosers, result.appended);
       this.caches.delete(sessionId);
       this.searchIndexes.delete(sessionId);
+    }
+    const failures = result.results.filter((item) => !item.ok).length;
+    if (failures > 0) {
+      kernelMetrics.inc(KERNEL_METRIC.recoveryFailures, failures);
     }
     return result;
   }

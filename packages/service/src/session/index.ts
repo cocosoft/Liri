@@ -94,6 +94,13 @@ export {
   extractSessionProjectionOverlayFromEvents,
   type SessionProjectionOverlay,
 } from "./kernel/SessionMessageProjectionOverlay.js";
+export {
+  KERNEL_METRIC,
+  SessionKernelMetricsCollector,
+  kernelMetrics,
+  type KernelMetricKey,
+  type KernelMetricsSnapshot,
+} from "./kernel/SessionKernelMetrics.js";
 // 2026-10-31（隔离 P2）：`lite` 列表项类型（含作用域字段）—— CoreAPI / HTTP handler 共用同一份定义
 export type { LiteSessionSummary } from "./gateway/LiteSessionLister.js";
 export {

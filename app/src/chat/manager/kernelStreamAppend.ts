@@ -8,6 +8,10 @@
 import { getLogger } from '@openliri/infra/monitoring';
 import { KernelSessionRuntime } from '@modules/session';
 import {
+  KERNEL_METRIC,
+  kernelMetrics,
+} from '@modules/session/kernel/SessionKernelMetrics';
+import {
   assertScopeCurrent,
   getActiveExecutionScope,
   StaleExecutionScopeError,
@@ -93,6 +97,7 @@ export function createKernelStreamAppend(
       try {
         await runtime.flush(sessionId);
       } catch (error) {
+        kernelMetrics.inc(KERNEL_METRIC.durabilityFlushFailed);
         logger.warning('新内核关键事件持久化屏障失败', {
           sessionId,
           eventType: event.type,

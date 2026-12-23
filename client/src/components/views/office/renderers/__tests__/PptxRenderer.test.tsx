@@ -292,6 +292,30 @@ describe("PptxRenderer 幻灯片播放器", () => {
     expect(screen.getByTestId("pptx-notes")).toHaveTextContent("第一页备注");
   });
 
+  it("旧版缓存（数组备注格式）不命中，回源重解析并写入新版本缓存", async () => {
+    useOfficeStore.setState({
+      previewCache: {
+        [file.id]: {
+          html: "旧幻灯片",
+          timestamp: 1,
+          mtime: file.mtime,
+          data: JSON.stringify(["旧备注"]),
+        },
+      },
+    });
+    render(<PptxRenderer file={file} />);
+    await waitFor(() => {
+      expect(screen.getByTestId("pptx-stage")).toHaveTextContent("Slide 1");
+    });
+    expect(downloadMock).toHaveBeenCalledTimes(1);
+    expect(extractNotesMock).toHaveBeenCalledTimes(1);
+    const entry = useOfficeStore.getState().previewCache[file.id];
+    expect(JSON.parse(entry?.data ?? "{}")).toMatchObject({
+      version: 2,
+      notes: ["第一页备注", "", "第三页备注"],
+    });
+  });
+
   it("所有页都无备注时不显示备注按钮", async () => {
     extractNotesMock.mockReturnValue(["", "", ""]);
     render(<PptxRenderer file={file} />);

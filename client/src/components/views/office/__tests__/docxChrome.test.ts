@@ -554,4 +554,40 @@ describe("docxChrome 页眉页脚与分页符", () => {
       ),
     ).toBe("IX/03");
   });
+
+  it("页眉页脚表格支持单元格边距与内框线", () => {
+    const buffer = makeDocxVariant({
+      headerXml:
+        `<w:hdr ${wNs}><w:tbl>` +
+        "<w:tblPr><w:tblBorders>" +
+        '<w:top w:val="single" w:sz="6" w:color="000000"/>' +
+        '<w:insideH w:val="single" w:sz="6" w:color="112233"/>' +
+        '<w:insideV w:val="single" w:sz="6" w:color="445566"/>' +
+        "</w:tblBorders><w:tblCellMar>" +
+        '<w:top w:w="40" w:type="dxa"/><w:left w:w="200" w:type="dxa"/>' +
+        '<w:bottom w:w="20" w:type="dxa"/><w:right w:w="100" w:type="dxa"/>' +
+        "</w:tblCellMar></w:tblPr>" +
+        "<w:tr><w:tc><w:p><w:r><w:t>A</w:t></w:r></w:p></w:tc>" +
+        '<w:tc><w:tcPr><w:tcMar><w:left w:w="60" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tcMar></w:tcPr>' +
+        "<w:p><w:r><w:t>B</w:t></w:r></w:p></w:tc></w:tr>" +
+        "<w:tr><w:tc><w:p><w:r><w:t>C</w:t></w:r></w:p></w:tc>" +
+        '<w:tc><w:tcPr><w:tcMar><w:top w:type="nil"/></w:tcMar></w:tcPr>' +
+        "<w:p><w:r><w:t>D</w:t></w:r></w:p></w:tc></w:tr>" +
+        "</w:tbl></w:hdr>",
+      documentXml:
+        `<w:document ${wNs} ${rNs}><w:body><w:p><w:r><w:t>正文</w:t></w:r></w:p>` +
+        '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>' +
+        '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720"/>' +
+        '<w:headerReference w:type="default" r:id="rId9"/></w:sectPr>' +
+        "</w:body></w:document>",
+    });
+    const { chrome } = prepareDocxPreview(buffer);
+    const html = chrome.headerHtml!;
+    expect(html).toContain("padding:2.7px 6.7px 1.3px 13.3px");
+    expect(html).toContain("padding:2.7px 0px 1.3px 4px");
+    expect(html).toContain("padding:0px 6.7px 1.3px 13.3px");
+    // 仅首行单元格有内横线，仅非末列单元格有内竖线，且列尾不重复描边
+    expect(html.match(/border-bottom:1px solid #112233/g) ?? []).toHaveLength(2);
+    expect(html.match(/border-right:1px solid #445566/g) ?? []).toHaveLength(2);
+  });
 });

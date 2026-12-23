@@ -7,6 +7,23 @@
  * - 输出可直接渲染的转义 HTML，页码以 `{{PAGE}}` / `{{NUMPAGES}}` 占位。
  */
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import {
+  attrOf,
+  borderSideCss,
+  childElement,
+  collectStyleChain,
+  findProperty,
+  parseDocxStyles,
+  parseParagraphStyleParts,
+  readXmlTagAttr,
+  resolveDocxAlign,
+  resolveDocxRunStyles,
+  type DocxStyleSheet,
+} from "./docxStyleModel";
+import {
+  collectDocxBodyParagraphs,
+  type DocxBodyParagraphStyle,
+} from "./docxBodyStyle";
 
 /** 归一化后的分页符标记 class（mammoth 将 br[type=page] 映射为 hr） */
 export const DOCX_PAGE_BREAK_CLASS = "docx-page-break";
@@ -82,32 +99,12 @@ export const EMPTY_DOCX_CHROME: DocxPageChrome = {
   sections: [DEFAULT_SECTION_CHROME],
 };
 
-function attrOf(el: Element, localName: string): string | undefined {
-  for (const attr of Array.from(el.attributes)) {
-    if (attr.localName === localName || attr.name.endsWith(`:${localName}`)) {
-      return attr.value;
-    }
-  }
-  return undefined;
-}
-
-function readXmlTagAttr(tag: string, localName: string): string | undefined {
-  const re = new RegExp(`(?:^|\\s)(?:[\\w-]+:)?${localName}="([^"]*)"`);
-  return re.exec(tag)?.[1];
-}
-
 function escapeHtml(text: string): string {
   return text
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
-}
-
-function isEnabledProp(el: Element | null): boolean {
-  if (!el) return false;
-  const val = attrOf(el, "val");
-  return val !== "0" && val !== "false";
 }
 
 const PAGE_NUMBER_FORMAT_MAP: Record<string, DocxPageNumberFormat> = {
@@ -119,25 +116,6 @@ const PAGE_NUMBER_FORMAT_MAP: Record<string, DocxPageNumberFormat> = {
   Arabic: "decimal",
   ARABICDASH: "numberInDash",
   ArabicDash: "numberInDash",
-};
-
-const WORD_HIGHLIGHT_COLORS: Record<string, string> = {
-  yellow: "#FFFF00",
-  green: "#00FF00",
-  cyan: "#00FFFF",
-  magenta: "#FF00FF",
-  blue: "#0000FF",
-  red: "#FF0000",
-  darkBlue: "#000080",
-  darkCyan: "#008080",
-  darkGreen: "#008000",
-  darkMagenta: "#800080",
-  darkRed: "#800000",
-  darkYellow: "#808000",
-  darkGray: "#808080",
-  lightGray: "#C0C0C0",
-  black: "#000000",
-  white: "#FFFFFF",
 };
 
 function fieldFormatSwitch(instr: string): DocxPageNumberFormat | undefined {
@@ -277,95 +255,6 @@ interface HeaderFooterContext {
   files: Record<string, Uint8Array>;
   rels: Map<string, string>;
   styles: DocxStyleSheet;
-}
-
-interface DocxStyleDef {
-  basedOn?: string;
-  pPr?: Element;
-  rPr?: Element;
-}
-
-interface DocxStyleSheet {
-  paragraphStyles: Map<string, DocxStyleDef>;
-  characterStyles: Map<string, DocxStyleDef>;
-  defaultPPr?: Element;
-  defaultRPr?: Element;
-}
-
-function childElement(
-  parent: Element | null | undefined,
-  localName: string,
-): Element | undefined {
-  if (!parent) return undefined;
-  return Array.from(parent.children).find(
-    (child) => child.localName === localName,
-  );
-}
-
-function findProperty(
-  sources: Array<Element | null | undefined>,
-  localName: string,
-): Element | undefined {
-  for (const source of sources) {
-    const child = childElement(source, localName);
-    if (child) return child;
-  }
-  return undefined;
-}
-
-function parseDocxStyles(xml: string | undefined): DocxStyleSheet {
-  const sheet: DocxStyleSheet = {
-    paragraphStyles: new Map(),
-    characterStyles: new Map(),
-  };
-  if (!xml) return sheet;
-  try {
-    const doc = new DOMParser().parseFromString(xml, "application/xml");
-    if (doc.getElementsByTagName("parsererror").length > 0) return sheet;
-    const docDefaults = doc.getElementsByTagNameNS("*", "docDefaults")[0];
-    if (docDefaults) {
-      const pPrDefault = docDefaults.getElementsByTagNameNS("*", "pPrDefault")[0];
-      const rPrDefault = docDefaults.getElementsByTagNameNS("*", "rPrDefault")[0];
-      sheet.defaultPPr = pPrDefault ? childElement(pPrDefault, "pPr") : undefined;
-      sheet.defaultRPr = rPrDefault ? childElement(rPrDefault, "rPr") : undefined;
-    }
-    for (const styleEl of Array.from(
-      doc.getElementsByTagNameNS("*", "style"),
-    )) {
-      const type = attrOf(styleEl, "type");
-      if (type !== "paragraph" && type !== "character") continue;
-      const styleId = attrOf(styleEl, "styleId");
-      if (!styleId) continue;
-      const basedOnEl = childElement(styleEl, "basedOn");
-      const def: DocxStyleDef = {
-        basedOn: basedOnEl ? attrOf(basedOnEl, "val") : undefined,
-        pPr: childElement(styleEl, "pPr"),
-        rPr: childElement(styleEl, "rPr"),
-      };
-      if (type === "paragraph") sheet.paragraphStyles.set(styleId, def);
-      else sheet.characterStyles.set(styleId, def);
-    }
-  } catch {
-    // @ignore-catch — styles.xml 损坏时不影响页眉页脚基础渲染
-  }
-  return sheet;
-}
-
-function collectStyleChain(
-  styleId: string | undefined,
-  styles: Map<string, DocxStyleDef>,
-): DocxStyleDef[] {
-  const chain: DocxStyleDef[] = [];
-  const seen = new Set<string>();
-  let current = styleId;
-  while (current && !seen.has(current) && chain.length < 12) {
-    seen.add(current);
-    const def = styles.get(current);
-    if (!def) break;
-    chain.push(def);
-    current = def.basedOn;
-  }
-  return chain;
 }
 
 const IMAGE_MIME_BY_EXT: Record<string, string> = {
@@ -559,102 +448,6 @@ function parseTabStops(tabsEl: Element | undefined): DocxTabStop[] {
     .sort((a, b) => a.pos - b.pos);
 }
 
-function borderCssStyle(val: string): string {
-  const lower = val.toLowerCase();
-  if (lower === "none" || lower === "nil") return "";
-  if (lower.includes("double")) return "double";
-  if (lower.includes("dot")) return "dotted";
-  if (lower.includes("dash")) return "dashed";
-  return "solid";
-}
-
-function borderSideCss(borderEl: Element): string | null {
-  const val = attrOf(borderEl, "val") ?? "single";
-  const cssStyle = borderCssStyle(val);
-  if (!cssStyle) return null;
-  const sz = Number(attrOf(borderEl, "sz") ?? 4);
-  const width = Number.isFinite(sz) && sz > 0
-    ? Math.max(1, Math.round((sz / 6) * 100) / 100)
-    : 1;
-  const colorRaw = attrOf(borderEl, "color");
-  const color =
-    colorRaw && /^[0-9a-fA-F]{6}$/.test(colorRaw)
-      ? `#${colorRaw}`
-      : "#000000";
-  return `${width}px ${cssStyle} ${color}`;
-}
-
-function parseParagraphStyleParts(
-  sources: Array<Element | null | undefined>,
-): string[] {
-  const parts: string[] = [];
-  const pBdr = findProperty(sources, "pBdr");
-  if (pBdr) {
-    for (const side of ["top", "right", "bottom", "left"] as const) {
-      const borderEl = Array.from(pBdr.children).find(
-        (child) => child.localName === side,
-      );
-      if (!borderEl) continue;
-      const css = borderSideCss(borderEl);
-      if (!css) continue;
-      parts.push(`border-${side}:${css}`);
-      const space = Number(attrOf(borderEl, "space"));
-      if (Number.isFinite(space) && space > 0) {
-        parts.push(
-          `padding-${side}:${Math.round(space * (96 / 72) * 10) / 10}px`,
-        );
-      }
-    }
-  }
-  const spacing = findProperty(sources, "spacing");
-  if (spacing) {
-    const before = Number(attrOf(spacing, "before"));
-    const after = Number(attrOf(spacing, "after"));
-    if (Number.isFinite(before) && before > 0) {
-      parts.push(`margin-top:${Math.round((before / 15) * 10) / 10}px`);
-    }
-    if (Number.isFinite(after) && after > 0) {
-      parts.push(`margin-bottom:${Math.round((after / 15) * 10) / 10}px`);
-    }
-    const lineRaw = Number(attrOf(spacing, "line"));
-    const lineRule = (attrOf(spacing, "lineRule") ?? "auto").toLowerCase();
-    if (Number.isFinite(lineRaw) && lineRaw > 0) {
-      if (lineRule === "exact" || lineRule === "atleast") {
-        parts.push(`line-height:${Math.round((lineRaw / 15) * 10) / 10}px`);
-      } else {
-        parts.push(`line-height:${Math.round((lineRaw / 240) * 100) / 100}`);
-      }
-    }
-  }
-  const ind = findProperty(sources, "ind");
-  if (ind) {
-    const leftRaw = Number(attrOf(ind, "left") ?? attrOf(ind, "start"));
-    const rightRaw = Number(attrOf(ind, "right") ?? attrOf(ind, "end"));
-    const firstLineRaw = Number(attrOf(ind, "firstLine"));
-    const hangingRaw = Number(attrOf(ind, "hanging"));
-    const toPx = (value: number) => Math.round((value / 15) * 10) / 10;
-    if (Number.isFinite(leftRaw) && leftRaw > 0) {
-      parts.push(`margin-left:${toPx(leftRaw)}px`);
-    }
-    if (Number.isFinite(rightRaw) && rightRaw > 0) {
-      parts.push(`margin-right:${toPx(rightRaw)}px`);
-    }
-    if (Number.isFinite(hangingRaw) && hangingRaw > 0) {
-      parts.push(`text-indent:-${toPx(hangingRaw)}px`);
-    } else if (Number.isFinite(firstLineRaw) && firstLineRaw > 0) {
-      parts.push(`text-indent:${toPx(firstLineRaw)}px`);
-    }
-  }
-  const shd = findProperty(sources, "shd");
-  if (shd) {
-    const fill = attrOf(shd, "fill");
-    if (fill && /^[0-9a-fA-F]{6}$/.test(fill)) {
-      parts.push(`background-color:#${fill}`);
-    }
-  }
-  return parts;
-}
-
 function renderParagraph(p: Element, ctx: HeaderFooterContext): string {
   const pPr = childElement(p, "pPr");
   const pStyleEl = childElement(pPr, "pStyle");
@@ -668,16 +461,7 @@ function renderParagraph(p: Element, ctx: HeaderFooterContext): string {
     ctx.styles.defaultPPr,
   ];
   const findPPr = (name: string) => findProperty(pPrSources, name);
-  const jc = findPPr("jc");
-  const alignRaw = jc ? attrOf(jc, "val") : undefined;
-  const align =
-    alignRaw === "center"
-      ? "center"
-      : alignRaw === "right" || alignRaw === "end"
-        ? "right"
-        : alignRaw === "both" || alignRaw === "distribute"
-          ? "justify"
-          : undefined;
+  const align = resolveDocxAlign(pPrSources);
   const tabStops = parseTabStops(findPPr("tabs"));
   const hasTabStops = tabStops.length > 0;
   const paragraphStyles = parseParagraphStyleParts(pPrSources);
@@ -688,84 +472,9 @@ function renderParagraph(p: Element, ctx: HeaderFooterContext): string {
 
   const fields: FieldState[] = [];
   const emittedTabAlignments: string[] = [];
-  const styleForRun = (rEl: Element): string[] => {
-    const rPr = childElement(rEl, "rPr");
-    const rStyleEl = childElement(rPr, "rStyle");
-    const characterStyleChain = collectStyleChain(
-      rStyleEl ? attrOf(rStyleEl, "val") : undefined,
-      ctx.styles.characterStyles,
-    );
-    const rPrSources: Array<Element | null | undefined> = [
-      rPr,
-      ...characterStyleChain.map((style) => style.rPr),
-      childElement(pPr, "rPr"),
-      ...paragraphStyleChain.map((style) => style.rPr),
-      ctx.styles.defaultRPr,
-    ];
-    const styles: string[] = [];
-    const find = (name: string) => findProperty(rPrSources, name) ?? null;
-    if (isEnabledProp(find("b"))) styles.push("font-weight:700");
-    if (isEnabledProp(find("i"))) styles.push("font-style:italic");
-    const u = find("u");
-    const uVal = u ? attrOf(u, "val") : undefined;
-    const decorations: string[] = [];
-    if (u && uVal !== "none" && isEnabledProp(u)) decorations.push("underline");
-    if (
-      isEnabledProp(find("strike")) ||
-      isEnabledProp(find("dstrike"))
-    ) {
-      decorations.push("line-through");
-    }
-    if (decorations.length > 0) {
-      styles.push(`text-decoration:${decorations.join(" ")}`);
-    }
-    if (isEnabledProp(find("caps"))) styles.push("text-transform:uppercase");
-    if (isEnabledProp(find("smallCaps"))) {
-      styles.push("font-variant:small-caps");
-    }
-    const vertAlign = find("vertAlign");
-    const vertVal = vertAlign ? attrOf(vertAlign, "val") : undefined;
-    if (vertVal === "superscript") styles.push("vertical-align:super");
-    else if (vertVal === "subscript") styles.push("vertical-align:sub");
-    const sz = find("sz");
-    const szVal = sz ? Number(attrOf(sz, "val")) : Number.NaN;
-    if (Number.isFinite(szVal) && szVal > 0) {
-      styles.push(`font-size:${Math.round(szVal / 2 * (96 / 72) * 10) / 10}px`);
-    }
-    const rFonts = find("rFonts");
-    if (rFonts) {
-      const font =
-        attrOf(rFonts, "eastAsia") ??
-        attrOf(rFonts, "ascii") ??
-        attrOf(rFonts, "hAnsi");
-      if (font) {
-        const safeFont = font.replace(/["'<>;{}]/g, "");
-        styles.push(
-          `font-family:'${safeFont}', 'Microsoft YaHei', sans-serif`,
-        );
-      }
-    }
-    const color = find("color");
-    const colorVal = color ? attrOf(color, "val") : undefined;
-    if (colorVal && /^[0-9a-fA-F]{6}$/.test(colorVal)) {
-      styles.push(`color:#${colorVal}`);
-    }
-    const highlight = find("highlight");
-    const highlightVal = highlight ? attrOf(highlight, "val") : undefined;
-    const highlightColor = highlightVal
-      ? WORD_HIGHLIGHT_COLORS[highlightVal]
-      : undefined;
-    if (highlightColor) {
-      styles.push(`background-color:${highlightColor}`);
-    } else {
-      const rShd = find("shd");
-      const fill = rShd ? attrOf(rShd, "fill") : undefined;
-      if (fill && /^[0-9a-fA-F]{6}$/.test(fill)) {
-        styles.push(`background-color:#${fill}`);
-      }
-    }
-    return styles;
-  };
+  const runContext = { pPr, paragraphStyleChain };
+  const styleForRun = (rEl: Element): string[] =>
+    resolveDocxRunStyles(rEl, runContext, ctx.styles);
   const suppressed = () =>
     fields.length > 0 &&
     fields[fields.length - 1]!.phase === "result" &&
@@ -1413,6 +1122,8 @@ function parseSectionNumbering(sectPr: string): {
 export interface PreparedDocxPreview {
   arrayBuffer: ArrayBuffer;
   chrome: DocxPageChrome;
+  /** 正文段落/run 样式（用于回填 mammoth 输出的内联样式） */
+  bodyParagraphs: DocxBodyParagraphStyle[];
 }
 
 /** 解析页眉页脚，并在需要时预补丁 `w:pageBreakBefore` 供 mammoth 读取 */
@@ -1422,7 +1133,11 @@ export function prepareDocxPreview(input: ArrayBuffer): PreparedDocxPreview {
     files = unzipSync(new Uint8Array(input));
   } catch {
     // @ignore-catch — 非 zip/损坏文件交由 mammoth 自行报错
-    return { arrayBuffer: input, chrome: EMPTY_DOCX_CHROME };
+    return {
+      arrayBuffer: input,
+      chrome: EMPTY_DOCX_CHROME,
+      bodyParagraphs: [],
+    };
   }
   const readText = (name: string): string | undefined =>
     files[name] ? strFromU8(files[name]!) : undefined;
@@ -1521,7 +1236,8 @@ export function prepareDocxPreview(input: ArrayBuffer): PreparedDocxPreview {
       zipped.byteOffset + zipped.byteLength,
     ) as ArrayBuffer;
   }
-  return { arrayBuffer, chrome };
+  const bodyParagraphs = collectDocxBodyParagraphs(documentXml, styleSheet);
+  return { arrayBuffer, chrome, bodyParagraphs };
 }
 
 /** 将 mammoth 输出中的 `<hr class="docx-page-break">` 归一化为块级分页标记 */

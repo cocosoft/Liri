@@ -32,6 +32,7 @@ import SearchOptionToggles, {
 } from "../../../ChatArea/SearchOptionToggles";
 import { usePreviewFindShortcut } from "../../../../hooks/usePreviewFindShortcut";
 import { paginateDocxHtml } from "../docxPagination";
+import { applyDocxBodyStyles } from "../docxBodyStyle";
 import {
   EMPTY_DOCX_CHROME,
   fillDocxPageTokens,
@@ -51,7 +52,7 @@ interface DocxRendererProps {
 }
 
 /** 预览缓存载荷版本（页眉页脚样式继承/空白页修复后旧缓存需回源重解析） */
-const DOCX_PREVIEW_CACHE_VERSION = 16;
+const DOCX_PREVIEW_CACHE_VERSION = 17;
 
 /** 标题/引用样式映射（Word 样式名 → 语义 HTML） */
 const DOCX_STYLE_MAP = [
@@ -296,8 +297,12 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
         if (cancelled) return;
 
         const sanitized = sanitizeDocHtml(result.value);
+        const styled = applyDocxBodyStyles(
+          sanitized,
+          prepared.bodyParagraphs,
+        );
         const normalized = normalizeDocxSectionBreaks(
-          normalizeDocxPageBreaks(sanitized),
+          normalizeDocxPageBreaks(styled),
         );
         const outline = buildDocxOutline(normalized);
         setHtml(outline.html);

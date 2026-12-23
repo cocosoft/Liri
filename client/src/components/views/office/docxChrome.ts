@@ -997,8 +997,12 @@ function parseRelationships(xml: string | undefined): Map<string, string> {
   return map;
 }
 
-function sectionMarkerText(index: number): string {
-  return `${DOCX_SECTION_MARKER_PREFIX}${index}${DOCX_SECTION_MARKER_SUFFIX}`;
+function sectionMarkerText(index: number, breakType?: string): string {
+  const suffix =
+    breakType === "oddPage" || breakType === "evenPage"
+      ? `:${breakType}`
+      : "";
+  return `${DOCX_SECTION_MARKER_PREFIX}${index}${suffix}${DOCX_SECTION_MARKER_SUFFIX}`;
 }
 
 function patchPageBreakBefore(xml: string): { xml: string; changed: boolean } {
@@ -1042,7 +1046,7 @@ function patchPageBreakBefore(xml: string): { xml: string; changed: boolean } {
         }
       }
       sectionIndex += 1;
-      markerParagraph = `<w:p><w:r><w:t>${sectionMarkerText(sectionIndex)}</w:t></w:r></w:p>`;
+      markerParagraph = `<w:p><w:r><w:t>${sectionMarkerText(sectionIndex, typeVal)}</w:t></w:r></w:p>`;
       changed = true;
     }
     return out + markerParagraph;
@@ -1338,13 +1342,17 @@ export function normalizeDocxSectionBreaks(html: string): string {
   );
   const root = doc.getElementById("docx-section-root");
   if (!root) return html;
-  const markerRe = /^\s*@@LIRI_SECTION_BREAK_(\d+)@@\s*$/;
+  const markerRe = /^\s*@@LIRI_SECTION_BREAK_(\d+)(?::([a-zA-Z]+))?@@\s*$/;
   for (const paragraph of Array.from(root.querySelectorAll("p"))) {
     const match = markerRe.exec(paragraph.textContent ?? "");
     if (!match) continue;
     const marker = doc.createElement("div");
     marker.className = DOCX_SECTION_BREAK_CLASS;
     marker.setAttribute("data-section-index", match[1]!);
+    const breakType = match[2];
+    if (breakType === "oddPage" || breakType === "evenPage") {
+      marker.setAttribute("data-section-break-type", breakType);
+    }
     paragraph.replaceWith(marker);
   }
   return root.innerHTML;

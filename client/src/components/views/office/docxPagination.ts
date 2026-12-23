@@ -44,7 +44,12 @@ export type DocxFlowItem =
   | ({ kind: "block" } & DocxFlowBlock)
   | DocxFlowTable
   | { kind: "pageBreak" }
-  | { kind: "sectionBreak"; sectionIndex: number };
+  | {
+      kind: "sectionBreak";
+      sectionIndex: number;
+      /** 分节符类型：oddPage/evenPage 需按物理页奇偶补空白页 */
+      breakType?: "oddPage" | "evenPage";
+    };
 
 export interface DocxPaginationResult {
   pages: string[];
@@ -121,6 +126,16 @@ export function packDocxDocument(
       continue;
     }
     if (item.kind === "sectionBreak") {
+      if (item.breakType === "oddPage" || item.breakType === "evenPage") {
+        if (current.length > 0) flush();
+        const nextPageOdd = (pages.length + 1) % 2 === 1;
+        const wantOdd = item.breakType === "oddPage";
+        if (nextPageOdd !== wantOdd) {
+          // 奇偶页分节：补一张空白页，使下一节从指定奇偶页开始
+          pages.push("");
+          pageSections.push(currentSection);
+        }
+      }
       if (current.length > 0) {
         // 连续分节（未强制换页）：当前页仍属旧节，下一页起归属新节
         pendingSection = item.sectionIndex;
@@ -272,12 +287,16 @@ export async function paginateDocxHtml(
       }
       if (child.classList.contains(DOCX_SECTION_BREAK_CLASS)) {
         const sectionIndex = Number(child.getAttribute("data-section-index"));
+        const breakType = child.getAttribute("data-section-break-type");
         items.push({
           kind: "sectionBreak",
           sectionIndex:
             Number.isInteger(sectionIndex) && sectionIndex >= 0
               ? sectionIndex
               : 0,
+          ...(breakType === "oddPage" || breakType === "evenPage"
+            ? { breakType }
+            : {}),
         });
         previousBottom = null;
         continue;

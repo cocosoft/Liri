@@ -154,7 +154,7 @@ describe("docxChrome 页眉页脚与分页符", () => {
     expect(out).not.toContain("<hr");
   });
 
-  it("页码占位符替换（含罗马/字母页码格式）", () => {
+  it("页码占位符替换（含罗马/字母/中文页码格式与 SECTIONPAGES）", () => {
     expect(
       fillDocxPageTokens("<div>第 {{PAGE}} 页 共 {{NUMPAGES}} 页</div>", 3, 9),
     ).toBe("<div>第 3 页 共 9 页</div>");
@@ -167,6 +167,37 @@ describe("docxChrome 页眉页脚与分页符", () => {
     ).toBe("4 IV d 9");
     expect(formatDocxPageNumber(9, "lowerRoman")).toBe("ix");
     expect(formatDocxPageNumber(27, "upperLetter")).toBe("AA");
+    expect(formatDocxPageNumber(105, "chineseCountingThousand")).toBe("一百零五");
+    expect(formatDocxPageNumber(21, "chineseCounting")).toBe("二十一");
+    expect(formatDocxPageNumber(10, "chineseCounting")).toBe("十");
+    expect(
+      fillDocxPageTokens(
+        "{{PAGE}}/{{SECTIONPAGES}}/{{NUMPAGES}}",
+        3,
+        9,
+        "chineseCounting",
+        12,
+      ),
+    ).toBe("三/十二/9");
+  });
+
+  it("解析中文页码格式并识别 SECTIONPAGES 域", () => {
+    const buffer = makeDocxVariant({
+      footerXml:
+        `<w:ftr ${wNs}><w:p>` +
+        '<w:fldSimple w:instr=" SECTIONPAGES "><w:r><w:t>1</w:t></w:r></w:fldSimple>' +
+        "</w:p></w:ftr>",
+      documentXml:
+        `<w:document ${wNs} ${rNs}><w:body><w:p><w:r><w:t>正文</w:t></w:r></w:p>` +
+        '<w:sectPr><w:pgNumType w:fmt="chineseCounting" w:start="1"/>' +
+        '<w:pgSz w:w="11906" w:h="16838"/>' +
+        '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720"/>' +
+        '<w:footerReference w:type="default" r:id="rId10"/></w:sectPr>' +
+        "</w:body></w:document>",
+    });
+    const { chrome } = prepareDocxPreview(buffer);
+    expect(chrome.pageNumberFormat).toBe("chineseCounting");
+    expect(chrome.footerHtml).toContain("{{SECTIONPAGES}}");
   });
 
   it("页眉页脚支持制表位（左/中/右）、段落底边框与 PAGE 格式开关", () => {

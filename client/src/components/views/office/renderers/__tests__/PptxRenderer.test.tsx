@@ -311,7 +311,7 @@ describe("PptxRenderer 幻灯片播放器", () => {
     expect(extractNotesMock).toHaveBeenCalledTimes(1);
     const entry = useOfficeStore.getState().previewCache[file.id];
     expect(JSON.parse(entry?.data ?? "{}")).toMatchObject({
-      version: 2,
+      version: 3,
       notes: ["第一页备注", "", "第三页备注"],
     });
   });

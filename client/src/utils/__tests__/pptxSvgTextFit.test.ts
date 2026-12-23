@@ -7,6 +7,16 @@ describe("fitPptxSvgTextOverflow", () => {
     expect(fitPptxSvgTextOverflow(svg)).toBe(svg);
   });
 
+  it("移除空数据源的 image 元素，保留正常图片", () => {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">' +
+      '<g><image href="data:image/jpeg;base64," width="10" height="10"/></g>' +
+      '<image href="data:image/png;base64,AAAA" width="5" height="5"/></svg>';
+    const out = fitPptxSvgTextOverflow(svg);
+    expect(out).not.toMatch(/data:image\/jpeg;base64,\s*"/);
+    expect(out).toContain("data:image/png;base64,AAAA");
+  });
+
   it("按内容高度扩展居中文本框并平移 y 保持视觉位置", () => {
     const svg =
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">' +

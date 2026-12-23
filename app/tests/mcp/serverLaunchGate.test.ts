@@ -165,6 +165,19 @@ describe('S5：接线边界（可执行断言）', () => {
     expect(iGate).toBeLessThan(iSpawn);
   });
 
+  it('内置 OfficeCLI 适配层连接前登记内置启动批准（绝对路径）', () => {
+    const src = readFileSync(
+      join(
+        import.meta.dir,
+        '../../../app/src/modules/doc/docLifecyclePorts.ts'
+      ),
+      'utf8'
+    );
+    expect(src).toContain("approveMcpServerLaunch('officecli'");
+    expect(src).toContain("'builtin'");
+    expect(src).toContain('approveBuiltinOfficeCliLaunch(config)');
+  });
+
   it('用户添加配置的入口会登记指纹（addConfig）', () => {
     const src = readFileSync(
       join(

@@ -7,12 +7,15 @@
 import { describe, expect, it } from "vitest";
 import {
   buildMessageWithContext,
+  buildXlsxSelectionExcerpt,
   contextRefFromFile,
   formatAnchorLabel,
   inferOfficeFileExt,
   OFFICE_CONTEXT_EXCERPT_MAX,
   OFFICE_CONTEXT_TOTAL_MAX,
   OFFICE_CONTEXT_TRUNCATED_MARK,
+  OFFICE_CONTEXT_XLSX_MAX_COLS,
+  OFFICE_CONTEXT_XLSX_MAX_ROWS,
   truncateOfficeExcerpt,
   type OfficeContextRef,
 } from "../officeContext";
@@ -72,6 +75,10 @@ describe("officeContext 文件上下文（Phase A）", () => {
       formatAnchorLabel({ kind: "pptx", slideIndex: 2, slideCount: 10 }),
     ).toBe("第 3 页");
     expect(formatAnchorLabel({ kind: "docx", page: 5 })).toBe("第 5 页");
+    expect(formatAnchorLabel({ kind: "docx", paragraphIndex: 2 })).toBe(
+      "第 3 段",
+    );
+    expect(formatAnchorLabel({ kind: "docx" })).toBe("");
     expect(formatAnchorLabel(null)).toBe("");
   });
 
@@ -111,6 +118,48 @@ describe("officeContext 文件上下文（Phase A）", () => {
     );
     expect(ref.excerpt?.endsWith(OFFICE_CONTEXT_TRUNCATED_MARK)).toBe(true);
     expect(ref.source).toBe("selection");
+  });
+
+  it("Excel 选区生成 TSV 摘录：清洗制表/换行、空选区返回 undefined", () => {
+    const sheet = {
+      cells: {
+        "0:0": { text: "事项" },
+        "0:1": { text: "分值\nA\tB" },
+        "1:0": { text: "一" },
+        "1:1": { text: "10" },
+      },
+    };
+    expect(buildXlsxSelectionExcerpt(sheet, { r1: 0, c1: 0, r2: 1, c2: 1 })).toBe(
+      "事项\t分值 A B\n一\t10",
+    );
+    expect(
+      buildXlsxSelectionExcerpt({ cells: {} }, { r1: 0, c1: 0, r2: 1, c2: 1 }),
+    ).toBeUndefined();
+  });
+
+  it("Excel 选区超过 20 行 × 12 列时截取窗口并附提示", () => {
+    const cells: Record<string, { text: string }> = {};
+    for (let r = 0; r < OFFICE_CONTEXT_XLSX_MAX_ROWS + 3; r += 1) {
+      for (let c = 0; c < OFFICE_CONTEXT_XLSX_MAX_COLS + 2; c += 1) {
+        cells[`${r}:${c}`] = { text: `${r}-${c}` };
+      }
+    }
+    const out = buildXlsxSelectionExcerpt(
+      { cells },
+      {
+        r1: 0,
+        c1: 0,
+        r2: OFFICE_CONTEXT_XLSX_MAX_ROWS + 2,
+        c2: OFFICE_CONTEXT_XLSX_MAX_COLS + 1,
+      },
+    );
+    expect(out).toBeDefined();
+    const lines = out!.split("\n");
+    expect(lines[0]?.split("\t")).toHaveLength(OFFICE_CONTEXT_XLSX_MAX_COLS);
+    expect(lines).toHaveLength(OFFICE_CONTEXT_XLSX_MAX_ROWS + 1);
+    expect(out).toContain(
+      `仅提供前 ${OFFICE_CONTEXT_XLSX_MAX_ROWS} 行 × ${OFFICE_CONTEXT_XLSX_MAX_COLS} 列摘要`,
+    );
   });
 
   it("整体上下文超长截断，并中和文档内容里的闭合标签", () => {

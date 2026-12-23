@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
   useCallback,
+  useMemo,
   type FormEvent,
 } from "react";
 import { useTranslation } from "react-i18next";
@@ -15,6 +16,7 @@ import { useOfficeStore, type ChatMessage } from "../../../stores/officeStore";
 import {
   contextRefFromFile,
   formatAnchorLabel,
+  OFFICE_CONTEXT_MAX_REFS,
   type OfficeContextRef,
 } from "./officeContext";
 
@@ -72,10 +74,15 @@ export function OfficeChatPanel({
     pendingMessage,
     selectedFile,
     previewAnchor,
+    fileList,
+    composerRefs,
     setChatDirty,
     addChatMessage,
     clearChatMessages,
     restoreChatMessages,
+    addComposerContextRef,
+    removeComposerContextRef,
+    clearComposerRefs,
   } = useOfficeStore();
 
   const [input, setInput] = useState("");
@@ -83,11 +90,29 @@ export function OfficeChatPanel({
   const skipScrollRef = useRef(true);
   /** 本次是否暂不附带当前文件上下文（切换文件或发送后恢复） */
   const [contextDismissed, setContextDismissed] = useState(false);
+  /** 多文件引用选择浮层（@ 触发或「＋ 引用文件」打开） */
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerQuery, setPickerQuery] = useState("");
+  const [pickerFromInput, setPickerFromInput] = useState(false);
+  /** 达到引用上限提示 */
+  const [limitNotice, setLimitNotice] = useState(false);
   const selectedFileId = selectedFile?.id ?? null;
   useEffect(() => {
     setContextDismissed(false);
   }, [selectedFileId]);
   const anchorLabel = previewAnchor ? formatAnchorLabel(previewAnchor) : "";
+  const fileIdSet = useMemo(
+    () => new Set(fileList.map((item) => item.id)),
+    [fileList],
+  );
+  const pickerCandidates = useMemo(() => {
+    const query = pickerQuery.trim().toLowerCase();
+    return fileList
+      .filter(
+        (item) => !query || item.name.toLowerCase().includes(query),
+      )
+      .slice(0, 8);
+  }, [fileList, pickerQuery]);
 
   /** 初始化：从 localStorage 恢复 */
   useEffect(() => {
@@ -127,13 +152,28 @@ export function OfficeChatPanel({
       const text = input.trim();
       if (!text) return;
 
-      const contextRefs: OfficeContextRef[] = [];
-      if (selectedFile && !contextDismissed) {
-        contextRefs.push(
+      // 失效引用（文件已从列表删除）不再发送，仅保留仍可用的引用
+      const explicitRefs = composerRefs.filter(
+        (ref) => fileList.length === 0 || fileIdSet.has(ref.file.id),
+      );
+      const contextRefs: OfficeContextRef[] = [...explicitRefs];
+      const currentFileReferenced = explicitRefs.some(
+        (ref) => ref.file.id === selectedFile?.id,
+      );
+      if (
+        selectedFile &&
+        !contextDismissed &&
+        !currentFileReferenced &&
+        contextRefs.length < OFFICE_CONTEXT_MAX_REFS
+      ) {
+        contextRefs.unshift(
           contextRefFromFile(selectedFile, previewAnchor, {
             source: "current-file",
           }),
         );
+      }
+      if (contextRefs.length > OFFICE_CONTEXT_MAX_REFS) {
+        contextRefs.length = OFFICE_CONTEXT_MAX_REFS;
       }
 
       const userMsg: ChatMessage = {
@@ -147,6 +187,11 @@ export function OfficeChatPanel({
       setInput("");
       setChatDirty(false);
       setContextDismissed(false);
+      clearComposerRefs();
+      setPickerOpen(false);
+      setPickerQuery("");
+      setPickerFromInput(false);
+      setLimitNotice(false);
 
       onSendMessage?.(text, contextRefs);
     },
@@ -155,7 +200,11 @@ export function OfficeChatPanel({
       selectedFile,
       previewAnchor,
       contextDismissed,
+      composerRefs,
+      fileList,
+      fileIdSet,
       addChatMessage,
+      clearComposerRefs,
       setChatDirty,
       onSendMessage,
     ],
@@ -166,13 +215,53 @@ export function OfficeChatPanel({
     if (!window.confirm(t("office.confirmClearChat", "确定要清空所有对话吗？")))
       return;
     clearChatMessages();
+    clearComposerRefs();
     localStorage.removeItem(CHAT_STORAGE_KEY);
-  }, [clearChatMessages, t]);
+  }, [clearChatMessages, clearComposerRefs, t]);
 
-  /** 输入变更 */
+  /** 输入变更（检测末尾 @ 触发文件引用选择） */
   const handleInputChange = (value: string) => {
     setInput(value);
     setChatDirty(value.trim().length > 0);
+    const mention = /@([^\s@]*)$/.exec(value);
+    if (mention) {
+      setPickerOpen(true);
+      setPickerQuery(mention[1] ?? "");
+      setPickerFromInput(true);
+    } else if (pickerFromInput) {
+      setPickerOpen(false);
+      setPickerQuery("");
+      setPickerFromInput(false);
+    }
+  };
+
+  /** 从文件选择浮层添加一条文件引用 */
+  const handlePickFile = (candidate: (typeof fileList)[number]) => {
+    const anchor =
+      candidate.id === selectedFile?.id ? previewAnchor : null;
+    const ref = contextRefFromFile(candidate, anchor, {
+      source: "file-picker",
+    });
+    if (!addComposerContextRef(ref)) {
+      setLimitNotice(true);
+      return;
+    }
+    setLimitNotice(false);
+    if (pickerFromInput) {
+      const nextInput = input.replace(/@[^\s@]*$/, "");
+      setInput(nextInput);
+      setChatDirty(nextInput.trim().length > 0);
+    }
+    setPickerOpen(false);
+    setPickerQuery("");
+    setPickerFromInput(false);
+  };
+
+  /** 切换多文件引用选择浮层 */
+  const togglePicker = () => {
+    setPickerOpen((open) => !open);
+    setPickerQuery("");
+    setPickerFromInput(false);
   };
 
   /** 快捷指令 */
@@ -340,6 +429,109 @@ export function OfficeChatPanel({
       {pendingMessage && (
         <div className="px-3 py-1.5 text-xs text-center text-gray-500 bg-yellow-50 dark:bg-yellow-950 dark:text-yellow-400">
           {t("office.generationQueued", "正在生成中，您的消息已排队...")}
+        </div>
+      )}
+
+      {/* 显式引用芯片 + 多文件引用入口 */}
+      {(composerRefs.length > 0 || fileList.length > 0 || limitNotice) && (
+        <div
+          data-testid="office-composer-refs"
+          className="border-t border-gray-200 dark:border-gray-700 px-2 py-1.5"
+        >
+          <div className="flex flex-wrap items-center gap-1">
+            {composerRefs.map((ref) => {
+              const unavailable =
+                fileList.length > 0 && !fileIdSet.has(ref.file.id);
+              const label = formatAnchorLabel(ref.anchor);
+              return (
+                <span
+                  key={ref.id}
+                  data-testid="office-composer-ref"
+                  title={
+                    unavailable
+                      ? t("office.contextRefUnavailable", "文件不可用")
+                      : ref.file.name
+                  }
+                  className={`inline-flex max-w-full items-center gap-1 rounded px-1.5 py-0.5 text-[11px] ${
+                    unavailable
+                      ? "bg-red-50 text-red-500 dark:bg-red-950/40 dark:text-red-300"
+                      : "bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-300"
+                  }`}
+                >
+                  <span className="truncate">
+                    {unavailable ? "⚠ " : "📎 "}
+                    {ref.file.name}
+                    {label ? ` · ${label}` : ""}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      removeComposerContextRef(ref.id);
+                      setLimitNotice(false);
+                    }}
+                    aria-label={`${t("office.removeContextRef", "移除引用")} ${ref.file.name}`}
+                    title={t("office.removeContextRef", "移除引用")}
+                    className="shrink-0 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+                  >
+                    ×
+                  </button>
+                </span>
+              );
+            })}
+            {fileList.length > 0 && (
+              <button
+                type="button"
+                data-testid="office-context-add"
+                onClick={togglePicker}
+                aria-expanded={pickerOpen}
+                title={t("office.addFileContext", "引用其他文件")}
+                className="rounded border border-dashed border-gray-300 px-1.5 py-0.5 text-[11px] text-gray-500 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-400 dark:hover:bg-gray-800"
+              >
+                ＋ {t("office.addFileContext", "引用其他文件")}
+              </button>
+            )}
+          </div>
+          {(limitNotice || composerRefs.length >= OFFICE_CONTEXT_MAX_REFS) && (
+            <div
+              data-testid="office-context-limit"
+              role="status"
+              className="mt-1 text-[11px] text-amber-600 dark:text-amber-400"
+            >
+              {t("office.contextRefLimit", "单条消息最多引用 5 个文件")}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 多文件引用选择浮层 */}
+      {pickerOpen && (
+        <div
+          data-testid="office-context-picker"
+          className="border-t border-gray-200 dark:border-gray-700 px-2 py-1.5"
+        >
+          <div className="mb-1 text-[11px] text-gray-400">
+            {t("office.pickFileContext", "选择要引用的文件")}
+          </div>
+          {pickerCandidates.length === 0 ? (
+            <div className="px-1 py-1 text-xs text-gray-400">
+              {t("office.noMatchingFiles", "没有匹配的文件")}
+            </div>
+          ) : (
+            <div className="max-h-40 space-y-0.5 overflow-auto">
+              {pickerCandidates.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handlePickFile(item)}
+                  title={item.name}
+                  data-testid="office-context-picker-item"
+                  className="flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-xs text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800"
+                >
+                  <span className="truncate">📄 {item.name}</span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

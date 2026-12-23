@@ -163,6 +163,9 @@ describe("PptxRenderer 幻灯片播放器", () => {
       previewCache: {},
       previewState: "idle",
       previewError: null,
+      selectedFile: null,
+      previewAnchor: null,
+      composerRefs: [],
     });
   });
 
@@ -819,6 +822,49 @@ describe("PptxRenderer 幻灯片播放器", () => {
       expect(fs.exitMock).toHaveBeenCalledTimes(1);
     } finally {
       fs.restore();
+    }
+  });
+
+  it("「询问 AI 关于本页」附带页码锚点与当前页摘要（备注优先，其次幻灯片文本）", async () => {
+    const input = document.createElement("input");
+    input.setAttribute("data-office-chat-input", "");
+    document.body.appendChild(input);
+    useOfficeStore.setState({
+      selectedFile: file,
+      composerRefs: [],
+      previewAnchor: null,
+    });
+    try {
+      render(<PptxRenderer file={file} />);
+      await waitFor(() => {
+        expect(screen.getByTestId("pptx-stage")).toHaveTextContent("Slide 1");
+      });
+
+      fireEvent.click(screen.getByTestId("pptx-ask-ai-slide"));
+      let refs = useOfficeStore.getState().composerRefs;
+      expect(refs).toHaveLength(1);
+      expect(refs[0]).toMatchObject({
+        source: "selection",
+        anchor: { kind: "pptx", slideIndex: 0, slideCount: 3 },
+        excerpt: "第一页备注",
+      });
+      expect(input.value).toBe("请帮我总结第 1 页的内容：");
+
+      fireEvent.click(screen.getByRole("button", { name: "下一页" }));
+      expect(screen.getByTestId("pptx-page-indicator")).toHaveTextContent(
+        "第 2 页",
+      );
+      fireEvent.click(screen.getByTestId("pptx-ask-ai-slide"));
+      refs = useOfficeStore.getState().composerRefs;
+      // 同文件替换引用，不累加重复文件
+      expect(refs).toHaveLength(1);
+      expect(refs[0]).toMatchObject({
+        anchor: { kind: "pptx", slideIndex: 1, slideCount: 3 },
+      });
+      expect(refs[0]?.excerpt).toContain("Slide 2");
+      expect(input.value).toBe("请帮我总结第 2 页的内容：");
+    } finally {
+      input.remove();
     }
   });
 });

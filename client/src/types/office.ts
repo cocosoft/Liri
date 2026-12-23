@@ -226,6 +226,9 @@ export type OfficeViewAnchor =
 
 export type OfficeContextRefSource = "current-file" | "selection" | "file-picker";
 
+/** 单条用户消息最多附带文件上下文引用数 */
+export const OFFICE_CONTEXT_MAX_REFS = 5;
+
 /** 用户消息附带的文件上下文引用 */
 export interface OfficeContextRef {
   id: string;

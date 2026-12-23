@@ -56,6 +56,16 @@ describe("docxPagination 分页打包", () => {
     expect(pages[2]).toContain("R5");
   });
 
+  it("手动分页符强制换页（即使当前页仍有剩余高度）", () => {
+    const items: DocxFlowItem[] = [
+      { kind: "block", html: "<p>A</p>", height: 20, gapBefore: 0 },
+      { kind: "pageBreak" },
+      { kind: "block", html: "<p>B</p>", height: 20, gapBefore: 0 },
+    ];
+    const pages = packDocxFlow(items, 1000);
+    expect(pages).toEqual(["<p>A</p>", "<p>B</p>"]);
+  });
+
   it("可整页放下的表格保持单块不拆分", () => {
     const table: DocxFlowItem = {
       kind: "table",

@@ -29,6 +29,7 @@ import {
   parseVmlShapeSize,
   type DocxBodyImageStyle,
 } from "./docxImageStyle";
+import { parseDocxNumbering } from "./docxNumbering";
 import {
   DEFAULT_CELL_MARGINS,
   parseCellMargins,
@@ -1130,6 +1131,10 @@ export function prepareDocxPreview(input: ArrayBuffer): PreparedDocxPreview {
 
   const documentXml = readText("word/document.xml") ?? "";
   const styleSheet = parseDocxStyles(readText("word/styles.xml"));
+  const numbering = parseDocxNumbering(
+    readText("word/numbering.xml"),
+    styleSheet,
+  );
   const rels = parseRelationships(
     readText("word/_rels/document.xml.rels"),
   );
@@ -1226,7 +1231,7 @@ export function prepareDocxPreview(input: ArrayBuffer): PreparedDocxPreview {
     paragraphs: bodyParagraphs,
     tables: bodyTables,
     images: bodyImages,
-  } = collectDocxBodyStyles(documentXml, styleSheet);
+  } = collectDocxBodyStyles(documentXml, styleSheet, numbering);
   return { arrayBuffer, chrome, bodyParagraphs, bodyTables, bodyImages };
 }
 

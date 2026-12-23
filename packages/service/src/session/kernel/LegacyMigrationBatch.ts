@@ -241,7 +241,7 @@ export async function inventoryLegacySessions(
 
   const items: LegacySessionInventory[] = [];
   for (const entry of entries) {
-    if (entry.startsWith('.')) continue;
+    if (entry.startsWith('.') || entry === 'pid') continue;
     const dir = path.join(legacySessionsDir, entry);
     let isDir = false;
     try {

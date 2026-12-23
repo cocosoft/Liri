@@ -217,7 +217,7 @@ export async function scanLegacySessionsDirectoryShadow(
   }
   const results: ShadowScanResult[] = [];
   for (const entry of entries) {
-    if (entry.startsWith('.')) continue;
+    if (entry.startsWith('.') || entry === 'pid') continue;
     const dir = path.join(legacySessionsDir, entry);
     let isDir = false;
     try {

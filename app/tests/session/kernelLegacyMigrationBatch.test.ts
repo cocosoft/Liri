@@ -67,6 +67,8 @@ function setupLegacy(root: string) {
     'utf-8'
   );
   mkdirSync(join(legacyDir, '.hidden'), { recursive: true });
+  mkdirSync(join(legacyDir, 'pid'), { recursive: true });
+  writeFileSync(join(legacyDir, 'pid', 's-ready.pid'), '123', 'utf-8');
   return legacyDir;
 }
 

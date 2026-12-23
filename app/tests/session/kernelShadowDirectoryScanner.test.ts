@@ -65,6 +65,8 @@ describe('旧会话目录批量影子扫描（P3）', () => {
     writeLegacy(legacyDir, 's-unmigrated', `${lines.join('\n')}\n`);
     mkdirSync(join(legacyDir, 's-dir-missing-file'), { recursive: true });
     mkdirSync(join(legacyDir, '.hidden'), { recursive: true });
+    mkdirSync(join(legacyDir, 'pid'), { recursive: true });
+    writeFileSync(join(legacyDir, 'pid', 's-ok.pid'), '12345', 'utf-8');
 
     await migrateLegacyMessagesToKernel({
       legacyFilePath: okPath,

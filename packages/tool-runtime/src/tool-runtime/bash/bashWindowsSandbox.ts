@@ -49,7 +49,10 @@ import { execFile } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
-import { resolveDataDir } from "@openliri/infra/environment";
+import {
+  resolveDataDir,
+  resolveProjectRoot,
+} from "@openliri/infra/environment";
 import { getLogger } from "@openliri/infra/monitoring";
 import {
   decodeWindowsConsoleOutput,
@@ -955,13 +958,14 @@ async function grantOne(
   const low = await setLowIntegrity(dir, run, journalPath, sid);
   if (!low.ok) {
     const actual = await readEffectiveLevel(dir, run);
-    if (actual !== "Low") {
-      updateIntegrityJournal(journalPath, (current) =>
-        removeGrantOwner(current, dir, ownerToken, {
-          removeEntryIfNoOwners: true,
-        }),
-      );
-    }
+    // 无论是否保留了恢复条目，都先移除本进程 owner 租约：
+    // 失败调用不会进入 activeGrants/finally release，若保留存活 owner 会让启动清理
+    // 误以为该 Low 仍被本进程使用而永久跳过。
+    updateIntegrityJournal(journalPath, (current) =>
+      removeGrantOwner(current, dir, ownerToken, {
+        removeEntryIfNoOwners: actual !== "Low" && actual !== null,
+      }),
+    );
     return low.failure;
   }
 
@@ -976,7 +980,8 @@ async function grantOne(
     });
     updateIntegrityJournal(journalPath, (current) =>
       removeGrantOwner(current, dir, ownerToken, {
-        removeEntryIfNoOwners: true,
+        // 回读不可读时保留条目（可能实际已 Low），交给启动清理按 Medium 恢复
+        removeEntryIfNoOwners: grantedLevel !== null,
       }),
     );
     return {
@@ -1395,7 +1400,7 @@ export async function inspectWindowsIntegrityPosture(
 ): Promise<WindowsIntegrityPosture> {
   const run = deps.runIcacls ?? defaultIcaclsRunner;
   const dataDir = deps.dataDir ?? resolveDataDir();
-  const projectRoot = deps.projectRoot ?? process.cwd();
+  const projectRoot = deps.projectRoot ?? resolveProjectRoot();
   const pathExists = deps.pathExists ?? existsSync;
   const memo = new Map<string, ResolvedIntegrityLevel>();
   const low: Array<{ path: string; source: string }> = [];
@@ -1443,9 +1448,11 @@ export interface WindowsIntegrityHealResult {
  * 背景：控制面目录被误留在 Low 时，工具会拒绝所有写授权，并提示用户手工执行
  * `icacls`；助手侧不能执行 `icacls`（安全层拒绝）⇒ 形成死路。
  *
- * 边界（**只修应用自有控制面**）：
+ * 边界（**默认只修应用自有控制面**）：
  * - `~/.pyapp` 根 / data / sessions / memory / permissions 处于 Low ⇒ 尝试恢复到 Medium；
- * - 项目根 Low **不自动修**（用户仓库的标签策略不属于应用控制面，跳过并如实返回）；
+ * - 项目根 Low **默认不自动修**（用户仓库的标签策略不属于应用控制面，跳过并如实返回）；
+ *   仅在调用方显式传入 `includeProjectRoot: true`（用户确认的修复入口）时才允许修复
+ *   项目根自身显式 Low，且 Low 来源必须是项目根自身（不会修改项目根之外的祖先）；
  * - 只处理 Low；High/System 需 `SeRelabelPrivilege`，不在自愈范围；
  * - 任一步失败只记结果，不抛错、不阻断启动。
  */
@@ -1456,6 +1463,7 @@ export async function healWindowsIntegrityPosture(
     projectRoot?: string;
     pathExists?: (path: string) => boolean;
     platform?: NodeJS.Platform;
+    includeProjectRoot?: boolean;
   } = {},
 ): Promise<WindowsIntegrityHealResult> {
   const platform = deps.platform ?? process.platform;
@@ -1471,7 +1479,7 @@ export async function healWindowsIntegrityPosture(
   const run = deps.runIcacls ?? defaultIcaclsRunner;
   const dataDir = deps.dataDir ?? resolveDataDir();
   const pathExists = deps.pathExists ?? existsSync;
-  const projectRoot = deps.projectRoot ?? process.cwd();
+  const projectRoot = deps.projectRoot ?? resolveProjectRoot();
   const posture = await inspectWindowsIntegrityPosture({
     runIcacls: run,
     dataDir,
@@ -1494,8 +1502,43 @@ export async function healWindowsIntegrityPosture(
         normalizePathForCompare(path) === normalizePathForCompare(low.path),
     );
     if (!isControlPlane) {
-      // 项目根等非应用自有目录：不替用户改标签策略
-      skipped.push(low.path);
+      const isProjectRoot =
+        normalizePathForCompare(low.path) ===
+        normalizePathForCompare(projectRoot);
+      if (deps.includeProjectRoot !== true || !isProjectRoot) {
+        // 项目根等非应用自有目录：默认不替用户改标签策略
+        skipped.push(low.path);
+        continue;
+      }
+      const rootSource = low.source;
+      const rootSourceKey = normalizePathForCompare(rootSource);
+      if (attemptedSources.has(rootSourceKey)) continue;
+      attemptedSources.add(rootSourceKey);
+      if (rootSourceKey !== normalizePathForCompare(projectRoot)) {
+        // Low 来自项目根之外的祖先：不能替用户改项目根之外的目录
+        failures.push({
+          path: low.path,
+          error: `项目根 Low 来自项目根之外的祖先（${rootSource}）⇒ 需用户在 Medium/High 终端修复`,
+        });
+        continue;
+      }
+      const rootResult = await run(
+        buildIntegrityLevelArgs(projectRoot, "Medium"),
+      );
+      if (!rootResult.ok) {
+        failures.push({
+          path: projectRoot,
+          error:
+            rootResult.error ??
+            (rootResult.stderr.trim() || "icacls 恢复完整性标签失败"),
+        });
+        continue;
+      }
+      repaired.push(projectRoot);
+      logger.info("bash: windows-integrity-heal", {
+        path: projectRoot,
+        scope: "project-root",
+      });
       continue;
     }
     const source = low.source;

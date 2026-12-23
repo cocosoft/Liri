@@ -422,6 +422,44 @@ describe.skipIf(!win)('§10 授权 / 撤销（引用计数 + 台账）', () => {
     await session.release();
   });
 
+  it('授权失败但目录已被部分打成 Low ⇒ 释放本进程 owner 租约并保留恢复条目', async () => {
+    const journal = tempJournal();
+    const icacls = fakeIcacls();
+    const dir = 'C:\\work\\ws';
+    const run: IcaclsRunner = async (args) => {
+      if (args[1] === '/setintegritylevel' && args[2] === '(OI)(CI)Low') {
+        icacls.levels.set(dir, 'Low');
+        return { ok: false, stdout: '', stderr: 'Access is denied.' };
+      }
+      return icacls.run(args);
+    };
+    const session = await beginWindowsBashGrants([dir], {
+      runIcacls: run,
+      journalPath: journal,
+      pathExists: () => true,
+      resolveUserSid: async () => null,
+    });
+    expect(session.ok).toBe(false);
+    expect(readGrantJournal(journal)).toEqual([
+      { dir, restoreLevel: 'Medium' },
+    ]);
+    expect(
+      readIntegrityJournal(journal).owners[getIntegrityJournalOwnerKey(dir)] ??
+        []
+    ).toEqual([]);
+
+    const cleanup = await cleanupStaleWindowsBashGrants({
+      platform: 'win32',
+      runIcacls: icacls.run,
+      journalPath: journal,
+      pathExists: () => true,
+      resolveUserSid,
+    });
+    expect(cleanup.restored).toEqual([dir]);
+    expect(icacls.levels.get(dir)).toBe('Medium');
+    expect(readGrantJournal(journal)).toEqual([]);
+  });
+
   it('台账写入失败 ⇒ fail-closed 拒绝授权，且不改任何标签', async () => {
     const root = mkdtempSync(join(tmpdir(), 'bashwin-bad-journal-'));
     const blocker = join(root, 'blocker');
@@ -1019,6 +1057,44 @@ describe.skipIf(!win)('R-01/R-02/R-04 安全门禁（2026-12-05 事故整改）'
     expect(heal.skipped).toContain('C:\\proj');
     expect(heal.posture.ok).toBe(false);
     expect(icacls.levels.get('C:\\proj')).toBe('Low');
+  });
+
+  it('显式 includeProjectRoot 才修复项目根自身显式 Low', async () => {
+    const icacls = fakeIcacls();
+    icacls.levels.set('C:\\proj', 'Low');
+
+    const heal = await healWindowsIntegrityPosture({
+      runIcacls: icacls.run,
+      dataDir: TEST_DATA_DIR,
+      projectRoot: 'C:\\proj',
+      pathExists: () => true,
+      platform: 'win32',
+      includeProjectRoot: true,
+    });
+
+    expect(heal.repaired).toEqual(['C:\\proj']);
+    expect(heal.posture.ok).toBe(true);
+    expect(icacls.levels.get('C:\\proj')).toBe('Medium');
+  });
+
+  it('includeProjectRoot 不修复项目根之外的祖先 Low', async () => {
+    const icacls = fakeIcacls();
+    icacls.levels.set('C:\\ancestor', 'Low');
+
+    const heal = await healWindowsIntegrityPosture({
+      runIcacls: icacls.run,
+      dataDir: TEST_DATA_DIR,
+      projectRoot: 'C:\\ancestor\\proj',
+      pathExists: () => true,
+      platform: 'win32',
+      includeProjectRoot: true,
+    });
+
+    expect(heal.repaired).toEqual([]);
+    expect(
+      heal.failures.some((failure) => failure.path === 'C:\\ancestor\\proj')
+    ).toBe(true);
+    expect(icacls.levels.get('C:\\ancestor')).toBe('Low');
   });
 
   it('P0 自愈：恢复失败 ⇒ 保留失败原因，不阻断', async () => {

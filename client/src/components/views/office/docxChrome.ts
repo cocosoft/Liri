@@ -10,8 +10,20 @@ import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 
 /** 归一化后的分页符标记 class（mammoth 将 br[type=page] 映射为 hr） */
 export const DOCX_PAGE_BREAK_CLASS = "docx-page-break";
+/** 分节标记 class（预补丁段落被 mammoth 输出后归一化为零高度元素） */
+export const DOCX_SECTION_BREAK_CLASS = "docx-section-break";
+/** 写入 docx 段落的节标记文本前缀/后缀（用于把节边界穿透 mammoth 带到 HTML 层） */
+export const DOCX_SECTION_MARKER_PREFIX = "@@LIRI_SECTION_BREAK_";
+export const DOCX_SECTION_MARKER_SUFFIX = "@@";
 
-export interface DocxPageChrome {
+export type DocxPageNumberFormat =
+  | "decimal"
+  | "lowerRoman"
+  | "upperRoman"
+  | "lowerLetter"
+  | "upperLetter";
+
+export interface DocxSectionChrome {
   headerHtml: string | null;
   footerHtml: string | null;
   firstHeaderHtml: string | null;
@@ -30,9 +42,18 @@ export interface DocxPageChrome {
   /** 页眉/页脚距页面边缘距离（px，来自 header/footer 属性） */
   headerDistance: number;
   footerDistance: number;
+  /** 本节首页页码（来自 pgNumType/@start；缺省表示接续上一节） */
+  pageNumberStart?: number;
+  /** 页码格式（来自 pgNumType/@fmt，缺省 decimal） */
+  pageNumberFormat?: DocxPageNumberFormat;
 }
 
-export const EMPTY_DOCX_CHROME: DocxPageChrome = {
+export interface DocxPageChrome extends DocxSectionChrome {
+  /** 各节页眉页脚/纸张配置（按文档顺序；旧缓存无此字段时按单节处理） */
+  sections: DocxSectionChrome[];
+}
+
+const DEFAULT_SECTION_CHROME: DocxSectionChrome = {
   headerHtml: null,
   footerHtml: null,
   firstHeaderHtml: null,
@@ -49,6 +70,11 @@ export const EMPTY_DOCX_CHROME: DocxPageChrome = {
   marginRight: 56,
   headerDistance: 24,
   footerDistance: 24,
+};
+
+export const EMPTY_DOCX_CHROME: DocxPageChrome = {
+  ...DEFAULT_SECTION_CHROME,
+  sections: [DEFAULT_SECTION_CHROME],
 };
 
 function attrOf(el: Element, localName: string): string | undefined {
@@ -79,12 +105,88 @@ function isEnabledProp(el: Element | null): boolean {
   return val !== "0" && val !== "false";
 }
 
+const PAGE_NUMBER_FORMAT_MAP: Record<string, DocxPageNumberFormat> = {
+  ROMAN: "upperRoman",
+  roman: "lowerRoman",
+  ALPHABETIC: "upperLetter",
+  alphabetic: "lowerLetter",
+  ARABIC: "decimal",
+  Arabic: "decimal",
+};
+
 function fieldToken(instr: string): string | null {
   const normalized = instr.replace(/\s+/g, " ").trim().toUpperCase();
   if (!normalized) return null;
-  if (/^PAGE(?:\s|\\|$)/.test(normalized)) return "{{PAGE}}";
+  if (/^PAGE(?:\s|\\|$)/.test(normalized)) {
+    const switchMatch = /\\\*\s*([A-Za-z]+)/.exec(instr);
+    const format = switchMatch
+      ? PAGE_NUMBER_FORMAT_MAP[switchMatch[1]!]
+      : undefined;
+    return format ? `{{PAGE:${format}}}` : "{{PAGE}}";
+  }
   if (/^NUMPAGES(?:\s|\\|$)/.test(normalized)) return "{{NUMPAGES}}";
   return null;
+}
+
+function toRoman(value: number, upper: boolean): string {
+  if (!Number.isFinite(value) || value <= 0 || value > 3999) {
+    return String(value);
+  }
+  const numerals: Array<[number, string]> = [
+    [1000, "M"],
+    [900, "CM"],
+    [500, "D"],
+    [400, "CD"],
+    [100, "C"],
+    [90, "XC"],
+    [50, "L"],
+    [40, "XL"],
+    [10, "X"],
+    [9, "IX"],
+    [5, "V"],
+    [4, "IV"],
+    [1, "I"],
+  ];
+  let rest = Math.floor(value);
+  let out = "";
+  for (const [num, sym] of numerals) {
+    while (rest >= num) {
+      out += sym;
+      rest -= num;
+    }
+  }
+  return upper ? out : out.toLowerCase();
+}
+
+function toLetters(value: number, upper: boolean): string {
+  if (!Number.isFinite(value) || value <= 0) return String(value);
+  let rest = Math.floor(value);
+  let out = "";
+  while (rest > 0) {
+    rest -= 1;
+    out = String.fromCharCode(65 + (rest % 26)) + out;
+    rest = Math.floor(rest / 26);
+  }
+  return upper ? out : out.toLowerCase();
+}
+
+/** 按 Word 页码格式（decimal/罗马数字/字母）格式化页码 */
+export function formatDocxPageNumber(
+  value: number,
+  format?: DocxPageNumberFormat,
+): string {
+  switch (format) {
+    case "upperRoman":
+      return toRoman(value, true);
+    case "lowerRoman":
+      return toRoman(value, false);
+    case "upperLetter":
+      return toLetters(value, true);
+    case "lowerLetter":
+      return toLetters(value, false);
+    default:
+      return String(value);
+  }
 }
 
 interface FieldState {
@@ -169,11 +271,147 @@ function renderDrawing(el: Element, ctx: HeaderFooterContext): string {
   return `<img src="${src}" alt="" style="display:inline-block;height:${heightPx}px;width:auto;max-width:100%;vertical-align:middle"/>`;
 }
 
+const TAB_MARKER = '<span data-docx-tab="1"></span>';
+
+/** 把带 tab 标记的段落 HTML 拆分为多段（保留各段 run 行内样式） */
+function splitHtmlByTabs(html: string): string[] {
+  const doc = new DOMParser().parseFromString(
+    `<div id="docx-tab-root">${html}</div>`,
+    "text/html",
+  );
+  const root = doc.getElementById("docx-tab-root");
+  if (!root) return [html];
+  const segments: string[] = [""];
+  const appendChunk = (node: Node, stack: Element[]) => {
+    let inner: Node;
+    if (node.nodeType === 3) {
+      inner = doc.createTextNode(node.textContent ?? "");
+    } else if (node.nodeType === 1) {
+      inner = node.cloneNode(true);
+    } else {
+      return;
+    }
+    let current: Node = inner;
+    for (let i = stack.length - 1; i >= 0; i -= 1) {
+      const clone = stack[i]!.cloneNode(false) as Element;
+      clone.appendChild(current);
+      current = clone;
+    }
+    const holder = doc.createElement("div");
+    holder.appendChild(current);
+    segments[segments.length - 1] += holder.innerHTML;
+  };
+  const walkNode = (node: Node, stack: Element[]) => {
+    if (node.nodeType === 3) {
+      if ((node.textContent ?? "").length > 0) appendChunk(node, stack);
+      return;
+    }
+    if (node.nodeType !== 1) return;
+    const el = node as Element;
+    if (el.hasAttribute("data-docx-tab")) {
+      segments.push("");
+      return;
+    }
+    if (el.localName === "br") {
+      appendChunk(el, stack);
+      return;
+    }
+    const nextStack = [...stack, el];
+    for (const child of Array.from(el.childNodes)) walkNode(child, nextStack);
+  };
+  for (const child of Array.from(root.childNodes)) walkNode(child, []);
+  return segments;
+}
+
+function segmentHasContent(segment: string): boolean {
+  if (/<(?:img|table|br)\b/i.test(segment)) return true;
+  return segment.replace(/<[^>]*>/g, "").trim().length > 0;
+}
+
+interface DocxTabStop {
+  pos: number;
+  val: string;
+}
+
+function parseTabStops(tabsEl: Element | undefined): DocxTabStop[] {
+  if (!tabsEl) return [];
+  return Array.from(tabsEl.children)
+    .filter((child) => child.localName === "tab")
+    .map((child) => ({
+      pos: Number(attrOf(child, "pos") ?? 0) || 0,
+      val: (attrOf(child, "val") ?? "left").toLowerCase(),
+    }))
+    .sort((a, b) => a.pos - b.pos);
+}
+
+function borderCssStyle(val: string): string {
+  const lower = val.toLowerCase();
+  if (lower === "none" || lower === "nil") return "";
+  if (lower.includes("double")) return "double";
+  if (lower.includes("dot")) return "dotted";
+  if (lower.includes("dash")) return "dashed";
+  return "solid";
+}
+
+function parseParagraphStyleParts(pPr: Element | null): string[] {
+  if (!pPr) return [];
+  const parts: string[] = [];
+  const children = Array.from(pPr.children);
+  const pBdr = children.find((child) => child.localName === "pBdr");
+  if (pBdr) {
+    for (const side of ["top", "right", "bottom", "left"] as const) {
+      const borderEl = Array.from(pBdr.children).find(
+        (child) => child.localName === side,
+      );
+      if (!borderEl) continue;
+      const val = attrOf(borderEl, "val") ?? "single";
+      const cssStyle = borderCssStyle(val);
+      if (!cssStyle) continue;
+      const sz = Number(attrOf(borderEl, "sz") ?? 4);
+      const width = Number.isFinite(sz) && sz > 0
+        ? Math.max(1, Math.round((sz / 6) * 100) / 100)
+        : 1;
+      const colorRaw = attrOf(borderEl, "color");
+      const color =
+        colorRaw && /^[0-9a-fA-F]{6}$/.test(colorRaw)
+          ? `#${colorRaw}`
+          : "#000000";
+      parts.push(`border-${side}:${width}px ${cssStyle} ${color}`);
+      const space = Number(attrOf(borderEl, "space"));
+      if (Number.isFinite(space) && space > 0) {
+        parts.push(
+          `padding-${side}:${Math.round(space * (96 / 72) * 10) / 10}px`,
+        );
+      }
+    }
+  }
+  const spacing = children.find((child) => child.localName === "spacing");
+  if (spacing) {
+    const before = Number(attrOf(spacing, "before"));
+    const after = Number(attrOf(spacing, "after"));
+    if (Number.isFinite(before) && before > 0) {
+      parts.push(`margin-top:${Math.round((before / 15) * 10) / 10}px`);
+    }
+    if (Number.isFinite(after) && after > 0) {
+      parts.push(`margin-bottom:${Math.round((after / 15) * 10) / 10}px`);
+    }
+  }
+  const shd = children.find((child) => child.localName === "shd");
+  if (shd) {
+    const fill = attrOf(shd, "fill");
+    if (fill && /^[0-9a-fA-F]{6}$/.test(fill)) {
+      parts.push(`background-color:#${fill}`);
+    }
+  }
+  return parts;
+}
+
 function renderParagraph(p: Element, ctx: HeaderFooterContext): string {
   const pPr = Array.from(p.children).find((child) => child.localName === "pPr");
-  const jc = pPr
-    ? Array.from(pPr.children).find((child) => child.localName === "jc")
-    : undefined;
+  const pPrChildren = pPr ? Array.from(pPr.children) : [];
+  const findPPr = (name: string) =>
+    pPrChildren.find((child) => child.localName === name);
+  const jc = findPPr("jc");
   const alignRaw = jc ? attrOf(jc, "val") : undefined;
   const align =
     alignRaw === "center"
@@ -183,6 +421,9 @@ function renderParagraph(p: Element, ctx: HeaderFooterContext): string {
         : alignRaw === "both" || alignRaw === "distribute"
           ? "justify"
           : undefined;
+  const tabStops = parseTabStops(findPPr("tabs"));
+  const hasTabStops = tabStops.length > 0;
+  const paragraphStyles = parseParagraphStyleParts(pPr ?? null);
 
   const fields: FieldState[] = [];
   const suppressed = () =>
@@ -236,7 +477,7 @@ function renderParagraph(p: Element, ctx: HeaderFooterContext): string {
       return;
     }
     if (local === "tab") {
-      if (!suppressed()) html += "&emsp;";
+      if (!suppressed()) html += hasTabStops ? TAB_MARKER : "&emsp;";
       return;
     }
     if (local === "br" || local === "cr") {
@@ -266,6 +507,19 @@ function renderParagraph(p: Element, ctx: HeaderFooterContext): string {
         if (Number.isFinite(szVal) && szVal > 0) {
           styles.push(`font-size:${Math.round(szVal / 2 * (96 / 72) * 10) / 10}px`);
         }
+        const rFonts = find("rFonts");
+        if (rFonts) {
+          const font =
+            attrOf(rFonts, "eastAsia") ??
+            attrOf(rFonts, "ascii") ??
+            attrOf(rFonts, "hAnsi");
+          if (font) {
+            const safeFont = font.replace(/["'<>;{}]/g, "");
+            styles.push(
+              `font-family:'${safeFont}', 'Microsoft YaHei', sans-serif`,
+            );
+          }
+        }
         const color = find("color");
         const colorVal = color ? attrOf(color, "val") : undefined;
         if (colorVal && /^[0-9a-fA-F]{6}$/.test(colorVal)) {
@@ -289,7 +543,37 @@ function renderParagraph(p: Element, ctx: HeaderFooterContext): string {
 
   for (const child of Array.from(p.childNodes)) walk(child);
   if (!html.trim()) return "";
-  return `<div${align ? ` style="text-align:${align}"` : ""}>${html}</div>`;
+
+  let bodyHtml = html;
+  let tabLayout = false;
+  if (hasTabStops && html.includes("data-docx-tab")) {
+    const segments = splitHtmlByTabs(html).filter(segmentHasContent);
+    if (segments.length >= 2) {
+      tabLayout = true;
+      const hasCenter = tabStops.some((stop) => stop.val === "center");
+      const hasRight = tabStops.some((stop) => stop.val === "right");
+      if (segments.length === 3 && hasCenter && hasRight) {
+        // 左 / 中 / 右 三段：居中对齐中间段、右对齐末段（页脚常见布局）
+        bodyHtml =
+          '<div style="display:grid;grid-template-columns:1fr auto 1fr;align-items:baseline;gap:8px">' +
+          `<span style="justify-self:start">${segments[0]}</span>` +
+          `<span style="justify-self:center;text-align:center">${segments[1]}</span>` +
+          `<span style="justify-self:end;text-align:right">${segments[2]}</span>` +
+          "</div>";
+      } else {
+        bodyHtml =
+          `<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">` +
+          segments.map((segment) => `<span>${segment}</span>`).join("") +
+          "</div>";
+      }
+    } else if (segments.length === 1) {
+      bodyHtml = segments[0]!;
+    }
+  }
+  const divStyles: string[] = [];
+  if (align && !tabLayout) divStyles.push(`text-align:${align}`);
+  divStyles.push(...paragraphStyles);
+  return `<div${divStyles.length > 0 ? ` style="${divStyles.join(";")}"` : ""}>${bodyHtml}</div>`;
 }
 
 function renderHeaderTable(tbl: Element, ctx: HeaderFooterContext): string {
@@ -369,11 +653,16 @@ function parseRelationships(xml: string | undefined): Map<string, string> {
   return map;
 }
 
+function sectionMarkerText(index: number): string {
+  return `${DOCX_SECTION_MARKER_PREFIX}${index}${DOCX_SECTION_MARKER_SUFFIX}`;
+}
+
 function patchPageBreakBefore(xml: string): { xml: string; changed: boolean } {
   if (!xml.includes("pageBreakBefore") && !xml.includes("<w:sectPr")) {
     return { xml, changed: false };
   }
   let changed = false;
+  let sectionIndex = 0;
   const marker = '<w:r><w:br w:type="page"/></w:r>';
   const patched = xml.replace(/<w:p\b[^>]*>[\s\S]*?<\/w:p>/g, (block) => {
     let out = block;
@@ -393,11 +682,12 @@ function patchPageBreakBefore(xml: string): { xml: string; changed: boolean } {
         changed = true;
       }
     }
-    // 段落属性里的分节符（非 continuous）同样另起一页
+    // 段落属性里的分节符（非 continuous）同样另起一页，并标记下一节索引
     const pPr = /<w:pPr\b[^>]*>[\s\S]*?<\/w:pPr>/.exec(out)?.[0];
     const sectPr = pPr
       ? /<w:sectPr\b[^>]*>[\s\S]*?<\/w:sectPr>/.exec(pPr)?.[0]
       : undefined;
+    let markerParagraph = "";
     if (sectPr) {
       const typeTag = /<w:type\b[^>]*>/.exec(sectPr)?.[0];
       const typeVal = typeTag ? readXmlTagAttr(typeTag, "val") : undefined;
@@ -405,11 +695,13 @@ function patchPageBreakBefore(xml: string): { xml: string; changed: boolean } {
         const closeIndex = out.lastIndexOf("</w:p>");
         if (closeIndex !== -1) {
           out = out.slice(0, closeIndex) + marker + out.slice(closeIndex);
-          changed = true;
         }
       }
+      sectionIndex += 1;
+      markerParagraph = `<w:p><w:r><w:t>${sectionMarkerText(sectionIndex)}</w:t></w:r></w:p>`;
+      changed = true;
     }
-    return out;
+    return out + markerParagraph;
   });
   return { xml: patched, changed };
 }
@@ -484,6 +776,37 @@ function parsePageMetrics(sectPr: string): PageMetrics {
   return metrics;
 }
 
+function parseSectionNumbering(sectPr: string): {
+  pageNumberStart?: number;
+  pageNumberFormat?: DocxPageNumberFormat;
+} {
+  const pgNumTag = /<w:pgNumType\b[^>]*>/.exec(sectPr)?.[0];
+  if (!pgNumTag) return {};
+  const result: {
+    pageNumberStart?: number;
+    pageNumberFormat?: DocxPageNumberFormat;
+  } = {};
+  const startRaw = readXmlTagAttr(pgNumTag, "start");
+  if (startRaw !== undefined) {
+    const start = Number(startRaw);
+    if (Number.isInteger(start) && start >= 0) {
+      result.pageNumberStart = start;
+    }
+  }
+  const fmt = readXmlTagAttr(pgNumTag, "fmt");
+  const formatMap: Record<string, DocxPageNumberFormat> = {
+    decimal: "decimal",
+    lowerRoman: "lowerRoman",
+    upperRoman: "upperRoman",
+    lowerLetter: "lowerLetter",
+    upperLetter: "upperLetter",
+  };
+  if (fmt && formatMap[fmt]) {
+    result.pageNumberFormat = formatMap[fmt];
+  }
+  return result;
+}
+
 export interface PreparedDocxPreview {
   arrayBuffer: ArrayBuffer;
   chrome: DocxPageChrome;
@@ -505,30 +828,16 @@ export function prepareDocxPreview(input: ArrayBuffer): PreparedDocxPreview {
   const rels = parseRelationships(
     readText("word/_rels/document.xml.rels"),
   );
-  const sectMatches = [...documentXml.matchAll(/<w:sectPr\b[\s\S]*?<\/w:sectPr>/g)];
-  const sectPr = sectMatches[sectMatches.length - 1]?.[0] ?? "";
-  const titlePage = /<w:titlePg\b/.test(sectPr);
-  const refs: Record<string, Record<string, string>> = {
-    header: {},
-    footer: {},
-  };
-  for (const match of sectPr.matchAll(/<w:(header|footer)Reference\b[^>]*>/g)) {
-    const tag = match[0];
-    const kind = match[1]!;
-    const type = readXmlTagAttr(tag, "type") ?? "default";
-    const rid = readXmlTagAttr(tag, "id");
-    if (!rid) continue;
-    const target = rels.get(rid);
-    if (target) refs[kind]![type] = target;
-  }
   const settingsXml = readText("word/settings.xml") ?? "";
   const evenTag = /<w:evenAndOddHeaders\b[^>]*>/.exec(settingsXml)?.[0];
   const evenVal = evenTag ? readXmlTagAttr(evenTag, "val") : undefined;
   const evenAndOddHeaders =
     Boolean(evenTag) && evenVal !== "0" && evenVal !== "false";
 
+  const renderPartCache = new Map<string, string | null>();
   const renderPart = (path: string | undefined): string | null => {
     if (!path) return null;
+    if (renderPartCache.has(path)) return renderPartCache.get(path) ?? null;
     const partName = path.split("/").pop() ?? "";
     const relXml = readText(`word/_rels/${partName}.rels`);
     const partRels = new Map<string, string>();
@@ -541,23 +850,61 @@ export function prepareDocxPreview(input: ArrayBuffer): PreparedDocxPreview {
         }
       }
     }
-    return renderHeaderFooterXml(readText(path), {
+    const html = renderHeaderFooterXml(readText(path), {
       files,
       rels: partRels,
     });
+    renderPartCache.set(path, html);
+    return html;
   };
 
-  const chrome: DocxPageChrome = {
-    headerHtml: renderPart(refs.header.default),
-    footerHtml: renderPart(refs.footer.default),
-    firstHeaderHtml: renderPart(refs.header.first),
-    firstFooterHtml: renderPart(refs.footer.first),
-    evenHeaderHtml: renderPart(refs.header.even),
-    evenFooterHtml: renderPart(refs.footer.even),
-    titlePage,
-    evenAndOddHeaders,
-    ...parsePageMetrics(sectPr),
-  };
+  const sectPrList = [...documentXml.matchAll(/<w:sectPr\b[\s\S]*?<\/w:sectPr>/g)].map(
+    (match) => match[0],
+  );
+  if (sectPrList.length === 0) sectPrList.push("");
+  // 后节未声明某类页眉页脚时继承前一节（OOXML 链接到前一节语义）
+  const inheritedRefs: {
+    header: Record<string, string>;
+    footer: Record<string, string>;
+  } = { header: {}, footer: {} };
+  const sections: DocxSectionChrome[] = [];
+  for (const sectPr of sectPrList) {
+    const ownHeader: Record<string, string> = {};
+    const ownFooter: Record<string, string> = {};
+    for (const match of sectPr.matchAll(/<w:(header|footer)Reference\b[^>]*>/g)) {
+      const tag = match[0];
+      const kind = match[1]!;
+      const type = readXmlTagAttr(tag, "type") ?? "default";
+      const rid = readXmlTagAttr(tag, "id");
+      if (!rid) continue;
+      const target = rels.get(rid);
+      if (!target) continue;
+      if (kind === "header") ownHeader[type] = target;
+      else ownFooter[type] = target;
+    }
+    inheritedRefs.header = { ...inheritedRefs.header, ...ownHeader };
+    inheritedRefs.footer = { ...inheritedRefs.footer, ...ownFooter };
+    const numbering = parseSectionNumbering(sectPr);
+    sections.push({
+      headerHtml: renderPart(inheritedRefs.header.default),
+      footerHtml: renderPart(inheritedRefs.footer.default),
+      firstHeaderHtml: renderPart(inheritedRefs.header.first),
+      firstFooterHtml: renderPart(inheritedRefs.footer.first),
+      evenHeaderHtml: renderPart(inheritedRefs.header.even),
+      evenFooterHtml: renderPart(inheritedRefs.footer.even),
+      titlePage: /<w:titlePg\b/.test(sectPr),
+      evenAndOddHeaders,
+      ...parsePageMetrics(sectPr),
+      ...(numbering.pageNumberStart !== undefined
+        ? { pageNumberStart: numbering.pageNumberStart }
+        : {}),
+      ...(numbering.pageNumberFormat !== undefined
+        ? { pageNumberFormat: numbering.pageNumberFormat }
+        : {}),
+    });
+  }
+  const lastSection = sections[sections.length - 1] ?? DEFAULT_SECTION_CHROME;
+  const chrome: DocxPageChrome = { ...lastSection, sections };
 
   let arrayBuffer = input;
   const patched = patchPageBreakBefore(documentXml);
@@ -634,13 +981,52 @@ export function normalizeDocxPageBreaks(html: string): string {
   return root.innerHTML;
 }
 
+/** 将节标记段落归一化为零高度分节元素（data-section-index 指向后续内容所属节） */
+export function normalizeDocxSectionBreaks(html: string): string {
+  if (!html.includes(DOCX_SECTION_MARKER_PREFIX)) return html;
+  const doc = new DOMParser().parseFromString(
+    `<div id="docx-section-root">${html}</div>`,
+    "text/html",
+  );
+  const root = doc.getElementById("docx-section-root");
+  if (!root) return html;
+  const markerRe = /^\s*@@LIRI_SECTION_BREAK_(\d+)@@\s*$/;
+  for (const paragraph of Array.from(root.querySelectorAll("p"))) {
+    const match = markerRe.exec(paragraph.textContent ?? "");
+    if (!match) continue;
+    const marker = doc.createElement("div");
+    marker.className = DOCX_SECTION_BREAK_CLASS;
+    marker.setAttribute("data-section-index", match[1]!);
+    paragraph.replaceWith(marker);
+  }
+  return root.innerHTML;
+}
+
 /** 替换页眉/页脚中的页码占位符 */
 export function fillDocxPageTokens(
   html: string,
   pageNumber: number,
   totalPages: number,
+  format?: DocxPageNumberFormat,
 ): string {
+  const validFormats: DocxPageNumberFormat[] = [
+    "decimal",
+    "lowerRoman",
+    "upperRoman",
+    "lowerLetter",
+    "upperLetter",
+  ];
   return html
-    .replace(/\{\{PAGE\}\}/g, String(pageNumber))
+    .replace(
+      /\{\{PAGE(?::([a-zA-Z]+))?\}\}/g,
+      (_match: string, rawFormat: string | undefined) => {
+        const tokenFormat = validFormats.includes(
+          rawFormat as DocxPageNumberFormat,
+        )
+          ? (rawFormat as DocxPageNumberFormat)
+          : format;
+        return formatDocxPageNumber(pageNumber, tokenFormat);
+      },
+    )
     .replace(/\{\{NUMPAGES\}\}/g, String(totalPages));
 }

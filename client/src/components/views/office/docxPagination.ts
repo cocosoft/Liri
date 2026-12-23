@@ -7,7 +7,10 @@
  * - 最终每页输出一段独立 HTML，由 DocxRenderer 渲染为独立纸张。
  */
 
-import { DOCX_PAGE_BREAK_CLASS } from "./docxChrome";
+import {
+  DOCX_PAGE_BREAK_CLASS,
+  DOCX_SECTION_BREAK_CLASS,
+} from "./docxChrome";
 
 /** A4 纸张在 96dpi 下的像素尺寸（与 DSH / Word 页面比例一致） */
 export const DOCX_PAGE_WIDTH = 794;
@@ -40,7 +43,14 @@ export interface DocxFlowTable {
 export type DocxFlowItem =
   | ({ kind: "block" } & DocxFlowBlock)
   | DocxFlowTable
-  | { kind: "pageBreak" };
+  | { kind: "pageBreak" }
+  | { kind: "sectionBreak"; sectionIndex: number };
+
+export interface DocxPaginationResult {
+  pages: string[];
+  /** 每页起始内容所属节索引（与 pages 等长） */
+  pageSections: number[];
+}
 
 function buildTableFragment(
   shellHtml: string,
@@ -60,20 +70,28 @@ function isLikelyHeaderRow(row: HTMLTableRowElement): boolean {
   return cells.every((cell) => cell.querySelector("strong, b") !== null);
 }
 
-/** 将测得的块/表格流按页高打包为多页 HTML */
-export function packDocxFlow(
+/** 将测得的块/表格流按页高打包为多页 HTML，并记录每页所属节 */
+export function packDocxDocument(
   items: readonly DocxFlowItem[],
   contentHeight: number,
-): string[] {
+): DocxPaginationResult {
   const pages: string[] = [];
+  const pageSections: number[] = [];
   let current: string[] = [];
   let used = 0;
+  let currentSection = 0;
+  let pendingSection: number | null = null;
 
   const flush = () => {
     if (current.length > 0) {
       pages.push(current.join(""));
+      pageSections.push(currentSection);
       current = [];
       used = 0;
+    }
+    if (pendingSection !== null) {
+      currentSection = pendingSection;
+      pendingSection = null;
     }
   };
   const append = (html: string, height: number, gapBefore: number) => {
@@ -92,11 +110,25 @@ export function packDocxFlow(
       if (current.length > 0) flush();
       continue;
     }
+    if (item.kind === "sectionBreak") {
+      if (current.length > 0) {
+        // 连续分节（未强制换页）：当前页仍属旧节，下一页起归属新节
+        pendingSection = item.sectionIndex;
+      } else {
+        currentSection = item.sectionIndex;
+        pendingSection = null;
+      }
+      continue;
+    }
     if (item.kind === "block") {
       // 标题与紧随其后的内容保持同页，避免页尾孤立标题
       if (current.length > 0 && /^<h[1-6][\s>]/i.test(item.html)) {
         const next = items[index + 1];
-        if (next && next.kind !== "pageBreak") {
+        if (
+          next &&
+          next.kind !== "pageBreak" &&
+          next.kind !== "sectionBreak"
+        ) {
           const nextFirstHeight =
             next.kind === "block"
               ? next.height
@@ -161,7 +193,18 @@ export function packDocxFlow(
     }
   }
   flush();
-  return pages.length > 0 ? pages : [""];
+  if (pages.length === 0) {
+    return { pages: [""], pageSections: [currentSection] };
+  }
+  return { pages, pageSections };
+}
+
+/** 将测得的块/表格流按页高打包为多页 HTML */
+export function packDocxFlow(
+  items: readonly DocxFlowItem[],
+  contentHeight: number,
+): string[] {
+  return packDocxDocument(items, contentHeight).pages;
 }
 
 async function waitForImages(container: HTMLElement): Promise<void> {
@@ -187,10 +230,12 @@ async function waitForImages(container: HTMLElement): Promise<void> {
 export async function paginateDocxHtml(
   html: string,
   options?: { contentWidth?: number; contentHeight?: number },
-): Promise<string[]> {
+): Promise<DocxPaginationResult> {
   const contentWidth = options?.contentWidth ?? DOCX_PAGE_CONTENT_WIDTH;
   const contentHeight = options?.contentHeight ?? DOCX_PAGE_CONTENT_HEIGHT;
-  if (typeof document === "undefined") return [html];
+  if (typeof document === "undefined") {
+    return { pages: [html], pageSections: [0] };
+  }
 
   const measure = document.createElement("div");
   measure.className = "office-docx-body";
@@ -215,7 +260,28 @@ export async function paginateDocxHtml(
         previousBottom = null;
         continue;
       }
+      if (child.classList.contains(DOCX_SECTION_BREAK_CLASS)) {
+        const sectionIndex = Number(child.getAttribute("data-section-index"));
+        items.push({
+          kind: "sectionBreak",
+          sectionIndex:
+            Number.isInteger(sectionIndex) && sectionIndex >= 0
+              ? sectionIndex
+              : 0,
+        });
+        previousBottom = null;
+        continue;
+      }
       const rect = child.getBoundingClientRect();
+      if (
+        rect.height === 0 &&
+        !child.matches("img,table,svg") &&
+        !child.querySelector("img,table,svg") &&
+        (child.textContent ?? "").trim() === ""
+      ) {
+        // 空段落（如分页符拆分产生的空 <p>）不占版面，也不应让分节标记误判当前页已有内容
+        continue;
+      }
       const top = rect.top - topOffset;
       const bottom = rect.bottom - topOffset;
       const gapBefore =
@@ -255,7 +321,7 @@ export async function paginateDocxHtml(
         gapBefore,
       });
     }
-    return packDocxFlow(items, contentHeight);
+    return packDocxDocument(items, contentHeight);
   } finally {
     measure.remove();
   }

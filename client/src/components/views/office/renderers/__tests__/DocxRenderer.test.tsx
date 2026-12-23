@@ -6,6 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { strToU8, zipSync } from "fflate";
 
 const downloadMock = vi.hoisted(() => vi.fn());
 vi.mock("../../../../../services/officeApi", () => ({
@@ -22,6 +23,51 @@ vi.mock("mammoth", () => ({
 
 import { useOfficeStore, type FileInfo } from "../../../../../stores/officeStore";
 import { DocxRenderer } from "../DocxRenderer";
+
+/** 构造两节 docx：封面节无页眉页脚，正文节带页眉页脚并从 1 重新编号 */
+function makeMultiSectionDocxBlob(): Blob {
+  const dec = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const wNs =
+    'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+  const rNs =
+    'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+  const documentXml =
+    dec +
+    `<w:document ${wNs} ${rNs}><w:body>` +
+    "<w:p><w:r><w:t>封面</w:t></w:r></w:p>" +
+    '<w:p><w:pPr><w:sectPr><w:type w:val="nextPage"/>' +
+    '<w:pgSz w:w="11906" w:h="16838"/>' +
+    '<w:pgMar w:top="1247" w:right="1134" w:bottom="1077" w:left="1134" w:header="624" w:footer="510"/>' +
+    "</w:sectPr></w:pPr></w:p>" +
+    "<w:p><w:r><w:t>正文</w:t></w:r></w:p>" +
+    '<w:sectPr><w:pgNumType w:start="1"/><w:pgSz w:w="11906" w:h="16838"/>' +
+    '<w:pgMar w:top="1247" w:right="1134" w:bottom="1077" w:left="1134" w:header="567" w:footer="482"/>' +
+    '<w:headerReference w:type="default" r:id="rId9"/>' +
+    '<w:footerReference w:type="default" r:id="rId10"/></w:sectPr>' +
+    "</w:body></w:document>";
+  const rels =
+    dec +
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    '<Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>' +
+    '<Relationship Id="rId10" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>' +
+    "</Relationships>";
+  const headerXml =
+    dec + `<w:hdr ${wNs}><w:p><w:r><w:t>正文页眉</w:t></w:r></w:p></w:hdr>`;
+  const footerXml =
+    dec +
+    `<w:ftr ${wNs}><w:p><w:r><w:t>第 </w:t></w:r>` +
+    '<w:r><w:fldChar w:fldCharType="begin"/><w:instrText>PAGE</w:instrText><w:fldChar w:fldCharType="separate"/><w:t>1</w:t><w:fldChar w:fldCharType="end"/></w:r>' +
+    "<w:r><w:t> 页</w:t></w:r></w:p></w:ftr>";
+  const zipped = zipSync({
+    "[Content_Types].xml": strToU8(dec + "<Types/>"),
+    "_rels/.rels": strToU8(dec + "<Relationships/>"),
+    "word/document.xml": strToU8(documentXml),
+    "word/_rels/document.xml.rels": strToU8(rels),
+    "word/header1.xml": strToU8(headerXml),
+    "word/footer1.xml": strToU8(footerXml),
+  });
+  return new Blob([zipped]);
+}
 
 const file: FileInfo = {
   id: "demo.docx",
@@ -150,6 +196,37 @@ describe("DocxRenderer 纸张化预览", () => {
 
     expect(await screen.findByText("路径不可读")).toBeInTheDocument();
     expect(useOfficeStore.getState().previewState).toBe("idle");
+  });
+
+  it("多节文档：封面节无页眉页脚，正文节从第 1 页重新编号", async () => {
+    downloadMock.mockResolvedValue({
+      ok: true,
+      data: makeMultiSectionDocxBlob(),
+    });
+    convertToHtmlMock.mockResolvedValue({
+      value:
+        '<p>封面</p><hr class="docx-page-break"><p>@@LIRI_SECTION_BREAK_1@@</p><p>正文</p>',
+    });
+    const { container } = render(<DocxRenderer file={file} />);
+
+    expect(await screen.findByText("正文")).toBeInTheDocument();
+    const papers = Array.from(
+      container.querySelectorAll('[data-testid="docx-paper"]'),
+    );
+    expect(papers).toHaveLength(2);
+    expect(
+      papers[0]?.querySelector('[data-testid="docx-page-header"]'),
+    ).toBeNull();
+    expect(
+      papers[0]?.querySelector('[data-testid="docx-page-footer"]'),
+    ).toBeNull();
+    expect(
+      papers[1]?.querySelector('[data-testid="docx-page-header"]')?.textContent,
+    ).toBe("正文页眉");
+    expect(
+      papers[1]?.querySelector('[data-testid="docx-page-footer"]')?.textContent,
+    ).toBe("第 1 页");
+    expect(papers[1]).toHaveAttribute("data-logical-page", "1");
   });
 
   it("文档内搜索：高亮命中计数、上下切换与关闭清理", async () => {

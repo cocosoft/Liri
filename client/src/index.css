@@ -383,6 +383,10 @@ pre code.hljs {
 .office-docx-body > :first-child {
   margin-top: 0;
 }
+/* 首块内图片的顶外边距会折叠穿透容器，导致分页首块多出高度、页面被撑高 */
+.office-docx-body > :first-child img {
+  margin-top: 0;
+}
 .office-docx-body > :last-child {
   margin-bottom: 0;
 }

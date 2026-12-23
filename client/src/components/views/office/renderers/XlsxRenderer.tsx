@@ -72,7 +72,7 @@ function formatStatNumber(value: number): string {
 }
 
 /** 预览缓存载荷版本（新增样式/隐藏表字段后旧缓存需重解析） */
-const XLSX_PREVIEW_CACHE_VERSION = 2;
+const XLSX_PREVIEW_CACHE_VERSION = 3;
 
 /** 合并单元格填充与字体/边框/对齐样式为内联 style（选区/搜索以半透明叠加层覆盖） */
 function buildCellInlineStyle(
@@ -89,6 +89,17 @@ function buildCellInlineStyle(
   }
   if (cell.bold) style.fontWeight = 700;
   if (cell.italic) style.fontStyle = "italic";
+  if (cell.underline || cell.strike) {
+    style.textDecoration = [
+      cell.underline ? "underline" : null,
+      cell.strike ? "line-through" : null,
+    ]
+      .filter(Boolean)
+      .join(" ");
+  }
+  if (cell.fontFamily) {
+    style.fontFamily = `${cell.fontFamily}, "Microsoft YaHei", "PingFang SC", sans-serif`;
+  }
   if (cell.fontSize) {
     style.fontSize = `${Math.round(cell.fontSize * (96 / 72))}px`;
     // 覆盖表格默认固定行高（text-xs 的 1rem），避免大字号多行文本行间重叠
@@ -683,7 +694,8 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
   const isRowHidden = (r: number) => hiddenRows[r] === true;
   /** 表头行高 28px / 未自定义行高时的默认行高 */
   const headerHeight = 28;
-  const defaultRowHeight = 28;
+  const defaultRowHeight = sheet.defaultRowHeight ?? 28;
+  const customRowHeights = sheet.customRowHeights ?? [];
   const freezeRows = Math.min(sheet.freezeRows ?? 0, sheet.rowCount);
   const freezeCols = Math.min(sheet.freezeCols ?? 0, sheet.colCount);
   /** 冻结行顶部偏移（相对表头下方，跳过隐藏行） */
@@ -1031,16 +1043,17 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
             <tbody>
               {Array.from({ length: sheet.rowCount }, (_, r) => {
                 if (isRowHidden(r)) return null;
+                const isCustomRowHeight = customRowHeights[r] === true;
+                const rowHeightStyle =
+                  isCustomRowHeight || r < freezeRows
+                    ? { height: sheet.rowHeights[r] ?? defaultRowHeight }
+                    : sheet.defaultRowHeight !== undefined
+                      ? { height: sheet.defaultRowHeight }
+                      : undefined;
                 return (
                 <tr
                   key={r}
-                  style={
-                    r < freezeRows
-                      ? { height: sheet.rowHeights[r] ?? defaultRowHeight }
-                      : sheet.rowHeights[r]
-                        ? { height: sheet.rowHeights[r] }
-                        : undefined
-                  }
+                  style={rowHeightStyle}
                 >
                   <th
                     data-row-header={r}
@@ -1105,12 +1118,12 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
                       ? { ...baseStyle, ...stickyStyle }
                       : baseStyle;
                     const rowSpan = visibleRowSpan(cell?.rowSpan, r);
-                    // 显式行高下换行文本应裁剪；合并单元格按跨越可见行高之和计算
+                    // 仅显式自定义行高才裁剪换行文本；自动行高随内容增高（合并单元格需跨行均自定义）
                     let clipHeight: number | undefined;
                     if (cell?.wrap === true) {
                       if (rowSpan && rowSpan > 1) {
                         let sum = 0;
-                        let allKnown = true;
+                        let allCustom = true;
                         for (
                           let rr = r;
                           rr < Math.min(r + rowSpan, sheet.rowCount);
@@ -1118,14 +1131,17 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
                         ) {
                           if (isRowHidden(rr)) continue;
                           const height = sheet.rowHeights[rr];
-                          if (height === undefined) {
-                            allKnown = false;
+                          if (
+                            customRowHeights[rr] !== true ||
+                            height === undefined
+                          ) {
+                            allCustom = false;
                             break;
                           }
                           sum += height;
                         }
-                        if (allKnown) clipHeight = sum;
-                      } else {
+                        if (allCustom) clipHeight = sum;
+                      } else if (customRowHeights[r] === true) {
                         clipHeight = sheet.rowHeights[r];
                       }
                     }

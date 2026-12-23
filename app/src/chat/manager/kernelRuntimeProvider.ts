@@ -281,37 +281,45 @@ export class KernelRuntimeProvider {
     return result;
   }
 
+  /**
+   * 删除内核承载会话的数据与策略标记（幂等；运行时删除失败会上抛，供会话删除 fail-closed）。
+   */
+  async deleteKernelSession(sessionId: string): Promise<void> {
+    if (!this.getKernelStreamAppend()) return;
+    await this.runtime?.delete(sessionId);
+    if (this.policyStore) {
+      try {
+        const policy = await this.policyStore.load();
+        if (
+          policy.switched.includes(sessionId) ||
+          policy.allowlist.includes(sessionId) ||
+          policy.disableList.includes(sessionId)
+        ) {
+          await this.policyStore.save({
+            ...policy,
+            switched: policy.switched.filter((id) => id !== sessionId),
+            allowlist: policy.allowlist.filter((id) => id !== sessionId),
+            disableList: policy.disableList.filter((id) => id !== sessionId),
+          });
+        }
+      } catch (err) {
+        logger.warn('kernel 会话删除：清理策略标记失败（不阻断删除）', {
+          sessionId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+  }
+
   async deleteForkSession(childId: string): Promise<void> {
     if (!this.getKernelStreamAppend()) return;
     try {
-      await this.runtime?.delete(childId);
+      await this.deleteKernelSession(childId);
     } catch (err) {
       logger.warn('kernel fork 回滚删除内核子会话失败', {
         childId,
         error: err instanceof Error ? err.message : String(err),
       });
-    }
-    if (this.policyStore) {
-      try {
-        const policy = await this.policyStore.load();
-        if (
-          policy.switched.includes(childId) ||
-          policy.allowlist.includes(childId) ||
-          policy.disableList.includes(childId)
-        ) {
-          await this.policyStore.save({
-            ...policy,
-            switched: policy.switched.filter((id) => id !== childId),
-            allowlist: policy.allowlist.filter((id) => id !== childId),
-            disableList: policy.disableList.filter((id) => id !== childId),
-          });
-        }
-      } catch (err) {
-        logger.warn('kernel fork 回滚清理策略标记失败', {
-          childId,
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
     }
   }
 
@@ -487,5 +495,6 @@ export function createGatewayKernelRead(
     searchSessions: async (query) => provider.searchKernelSessions(query),
     searchMessagesFTS: async (query, options) =>
       provider.searchKernelMessages(query, options),
+    deleteSession: async (sessionId) => provider.deleteKernelSession(sessionId),
   };
 }

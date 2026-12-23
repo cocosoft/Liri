@@ -22,6 +22,8 @@ export interface SessionGatewayKernelRead {
   ) => Promise<UnifiedSession[] | null>;
   /** 返回内核轻量会话摘要（null 表示未启用/回退旧存储） */
   listLiteSessions?: () => Promise<LiteSessionSummary[] | null>;
+  /** 按关键词搜索内核会话（null 表示未启用/回退旧存储） */
+  searchSessions?: (query: string) => Promise<UnifiedSession[] | null>;
 }
 
 type KernelReadProvider = () => SessionGatewayKernelRead | null;

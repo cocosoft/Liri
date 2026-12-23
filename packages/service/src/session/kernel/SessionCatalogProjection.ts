@@ -15,6 +15,7 @@ import {
   projectSessionSummary,
   type SessionSummaryProjection,
 } from './SessionQueryProjection';
+import { deriveSessionSurface } from './SessionSurfaceProjection';
 import {
   SessionStatus,
   SessionType,
@@ -161,4 +162,74 @@ export async function projectKernelSessionList(
 ): Promise<UnifiedSession[]> {
   const report = await projectKernelSessionCatalog(port, options);
   return report.entries.map(catalogEntryToUnifiedSession);
+}
+
+/**
+ * 内核会话搜索：匹配会话 ID/标题/工作目录或派生消息正文（大小写不敏感子串）。
+ * 纯只读，按最近活动倒序返回 UnifiedSession 列表。
+ */
+export async function searchKernelSessionList(
+  port: SessionPersistencePort,
+  query: string
+): Promise<UnifiedSession[]> {
+  const keyword = query.trim().toLowerCase();
+  if (!keyword) return [];
+  const listed = await port.list();
+  const sessions: UnifiedSession[] = [];
+  for (const item of listed) {
+    let events: LiriEvent[];
+    try {
+      const reader = await port.openReadOnly(item.sessionId);
+      events = [];
+      try {
+        for await (const event of reader.readAll()) events.push(event);
+      } finally {
+        await reader.close();
+      }
+    } catch (err) {
+      if (err instanceof SessionNotFoundError) continue;
+      throw err;
+    }
+    if (events.length === 0) continue;
+    const summary = projectSessionSummary(events);
+    const haystack = [
+      item.sessionId,
+      summary.title ?? '',
+      summary.workspacePath ?? '',
+    ]
+      .join('\n')
+      .toLowerCase();
+    let matched = haystack.includes(keyword);
+    if (!matched) {
+      const messages = deriveSessionSurface(events).messages;
+      matched = messages.some((message) =>
+        (message.content ?? '').toLowerCase().includes(keyword)
+      );
+    }
+    if (!matched) continue;
+    sessions.push(
+      catalogEntryToUnifiedSession({
+        sessionId: item.sessionId,
+        generation: item.generation,
+        lastSeq: summary.lastSeq,
+        createdAt: events[0]?.time ?? summary.lastActivityAt,
+        lastActivityAt: summary.lastActivityAt,
+        messageCount: summary.messageCount,
+        roundCount: summary.roundCount,
+        sessionStatus: summary.sessionStatus,
+        openTurnId: summary.openTurnId,
+        suspendedTurnId: summary.suspendedTurnId,
+        ...(summary.title !== undefined ? { title: summary.title } : {}),
+        ...(summary.workspacePath != null
+          ? { workspacePath: summary.workspacePath }
+          : {}),
+      })
+    );
+  }
+  sessions.sort(
+    (a, b) =>
+      (b.lastActivityAt ?? 0) - (a.lastActivityAt ?? 0) ||
+      a.id.localeCompare(b.id)
+  );
+  return sessions;
 }

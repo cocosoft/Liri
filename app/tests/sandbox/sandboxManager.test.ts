@@ -84,6 +84,18 @@ describe('Sandbox Module Tests', () => {
   });
 
   describe('沙箱管理器', () => {
+    it('默认设置 enabled=true 与运行时启用状态一致（构造/重置后保持同步）', () => {
+      expect(sandboxManager.getSettings().enabled).toBe(true);
+      expect(sandboxManager.isSandboxingEnabled()).toBe(true);
+
+      sandboxManager.updateSettings({ enabled: false });
+      expect(sandboxManager.isSandboxingEnabled()).toBe(false);
+
+      sandboxManager.reset();
+      expect(sandboxManager.getSettings().enabled).toBe(true);
+      expect(sandboxManager.isSandboxingEnabled()).toBe(true);
+    });
+
     it('应该检查命令安全性', () => {
       const result = sandboxManager.checkCommand('rm -rf /');
       expect(result.allowed).toBe(false);

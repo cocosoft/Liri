@@ -299,8 +299,18 @@ export class KernelRuntimeProvider {
    * 删除内核承载会话的数据与策略标记（幂等；运行时删除失败会上抛，供会话删除 fail-closed）。
    */
   async deleteKernelSession(sessionId: string): Promise<void> {
-    if (!this.getKernelStreamAppend()) return;
-    await this.runtime?.delete(sessionId);
+    const { dataDir } = this.resolveContext();
+    // 若策略文件存在，确保 runtime/policyStore 已初始化（用于关闭写句柄与清理策略标记）
+    this.getKernelStreamAppend();
+    if (this.runtime) {
+      await this.runtime.delete(sessionId);
+    } else {
+      // 策略文件缺失/从未启用时仍须清理已存在的内核数据，避免日后重建策略时会话复活。
+      const port = new JsonlSessionPersistence(
+        join(dataDir, KERNEL_SESSIONS_DIR_NAME)
+      );
+      await port.delete(sessionId);
+    }
     if (this.policyStore) {
       try {
         const policy = await this.policyStore.load();
@@ -326,7 +336,6 @@ export class KernelRuntimeProvider {
   }
 
   async deleteForkSession(childId: string): Promise<void> {
-    if (!this.getKernelStreamAppend()) return;
     try {
       await this.deleteKernelSession(childId);
     } catch (err) {
@@ -498,10 +507,10 @@ export function createGatewayKernelProjection(
 export function createGatewayKernelRead(
   provider: KernelRuntimeProvider
 ): SessionGatewayKernelRead | null {
-  const hook = provider.getKernelStreamRead();
-  if (!hook) return null;
   return {
     getMessages: async (sessionId, options) => {
+      const hook = provider.getKernelStreamRead();
+      if (!hook) return null;
       const messages = await hook.readSessionMessages(sessionId);
       if (messages === null) return null;
       const offset = options?.offset && options.offset > 0 ? options.offset : 0;

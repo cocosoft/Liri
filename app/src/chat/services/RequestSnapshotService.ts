@@ -94,7 +94,17 @@ export class RequestSnapshotService {
 
   constructor(
     /** 复用 ChatManager 的 per-session 事件日志实例（禁止自建，避免 tailSeq 分裂） */
-    private readonly _getEventLog: (sessionId: string) => EventLogStorage
+    private readonly _getEventLog: (sessionId: string) => EventLogStorage,
+    /** 统一事件追加入口（内核 canary 路由）；缺省回退旧 EventLogStorage.append */
+    private readonly _appendEventChecked?: (
+      sessionId: string,
+      event: LiriEvent
+    ) => Promise<{
+      ok: boolean;
+      reason?: string;
+      tailSeq: number;
+      correctedSeq?: number;
+    }>
   ) {}
 
   /**
@@ -155,7 +165,9 @@ export class RequestSnapshotService {
 
     try {
       const log = this._getEventLog(sessionId);
-      const result = await log.append(event);
+      const result = this._appendEventChecked
+        ? await this._appendEventChecked(sessionId, event)
+        : await log.append(event);
       if (
         !result.ok &&
         // TB-14/E1-a：会话已被外部进程删除 ⇒ 主动放弃落盘，非真实写失败

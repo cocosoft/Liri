@@ -145,6 +145,16 @@ export interface ChatRecoveryDeps {
   ) => AsyncGenerator<string | ChatStreamChunk, Message, unknown>;
   /** 取（或创建）会话事件日志（`rebuildTrailingTurnFromEvents` 读尾部事件） */
   getOrCreateEventLog: (sessionId: string) => EventLogStorage;
+  /** 统一事件追加入口（内核 canary 路由 + 不变量校验）；缺省回退旧 EventLogStorage.append */
+  appendEventChecked?: (
+    sessionId: string,
+    event: LiriEvent
+  ) => Promise<{
+    ok: boolean;
+    reason?: string;
+    tailSeq: number;
+    correctedSeq?: number;
+  }>;
   /** 会话生命周期门面（取或加载会话） */
   getSessionLifecycle: () => SessionLifecycleManager;
   /** 消息服务（重建 assistant 消息） */
@@ -169,6 +179,15 @@ export class ChatRecovery {
     private readonly deps: ChatRecoveryDeps,
     private readonly kernelRecovery?: {
       recoverKernelSessions: () => Promise<KernelSessionRecoveryReport>;
+      appendEventChecked?: (
+        sessionId: string,
+        event: LiriEvent
+      ) => Promise<{
+        ok: boolean;
+        reason?: string;
+        tailSeq: number;
+        correctedSeq?: number;
+      }>;
     }
   ) {}
 
@@ -299,7 +318,11 @@ export class ChatRecovery {
         questionId: plan.questionId,
       },
     };
-    const result = await this.deps.getOrCreateEventLog(sessionId).append(event);
+    const appendChecked =
+      this.kernelRecovery?.appendEventChecked ?? this.deps.appendEventChecked;
+    const result = appendChecked
+      ? await appendChecked(sessionId, event)
+      : await this.deps.getOrCreateEventLog(sessionId).append(event);
     if (!result.ok) {
       throw new Error(
         `挂起结算事件落盘失败（${result.reason}）：sessionId=${sessionId} questionId=${plan.questionId}`
@@ -686,9 +709,11 @@ export class ChatRecovery {
       },
     };
     try {
-      const result = await this.deps
-        .getOrCreateEventLog(sessionId)
-        .append(event);
+      const appendChecked =
+        this.kernelRecovery?.appendEventChecked ?? this.deps.appendEventChecked;
+      const result = appendChecked
+        ? await appendChecked(sessionId, event)
+        : await this.deps.getOrCreateEventLog(sessionId).append(event);
       if (!result.ok) {
         logger.warn('空转暂停提示落盘失败', {
           sessionId,

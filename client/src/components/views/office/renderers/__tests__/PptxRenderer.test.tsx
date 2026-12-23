@@ -171,6 +171,12 @@ describe("PptxRenderer 幻灯片播放器", () => {
     });
     expect(screen.getByTestId("pptx-search-count")).toHaveTextContent("1 / 1");
     expect(screen.getByTestId("pptx-thumb-match-1")).toHaveTextContent("1");
+    await waitFor(() => {
+      expect(
+        screen.getByTestId("pptx-stage").querySelector(".pptx-search-mark")
+          ?.textContent,
+      ).toBe("Slide 2");
+    });
 
     fireEvent.change(input, { target: { value: "Slide" } });
     await waitFor(() => {

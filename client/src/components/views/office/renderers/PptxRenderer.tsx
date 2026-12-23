@@ -23,6 +23,7 @@ import {
   collectPptxMatchSlides,
   countMatchesBySlide,
   extractSlideTexts,
+  highlightSlideSvg,
 } from "../pptxSearch";
 import { usePreviewFindShortcut } from "../../../../hooks/usePreviewFindShortcut";
 import { hasValidSearchPattern } from "../../../ChatArea/pdfSearch";
@@ -313,6 +314,15 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
     thumb?.scrollIntoView?.({ block: "nearest" });
   }, [activeIndex]);
 
+  const currentSlide = useMemo(() => {
+    const raw = thumbnails?.[activeIndex] ?? thumbnails?.[0];
+    if (!raw) return "";
+    if (!searchQuery.trim() || (matchCountBySlide[activeIndex] ?? 0) === 0) {
+      return raw;
+    }
+    return highlightSlideSvg(raw, searchQuery, searchOptions);
+  }, [thumbnails, activeIndex, searchQuery, searchOptions, matchCountBySlide]);
+
   if (loading) {
     return (
       <div
@@ -340,7 +350,6 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
     );
   }
 
-  const currentSlide = thumbnails[activeIndex] ?? thumbnails[0]!;
   const currentNote = notes[activeIndex] ?? "";
   const hasNotes = notes.some((note) => note.trim().length > 0);
 

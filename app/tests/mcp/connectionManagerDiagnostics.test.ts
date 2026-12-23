@@ -31,10 +31,11 @@
 import { afterAll, describe, expect, it } from 'bun:test';
 import { mcpConnectionManager } from '@openliri/mcp/MCPConnectionManager';
 import { getMCPServerManager } from '@openliri/mcp/MCPServerManager';
-import type {
-  ConnectedMCPServer,
-  MCPServerConnection,
-  ScopedMcpServerConfig,
+import {
+  MCPServerStatus,
+  type ConnectedMCPServer,
+  type MCPServerConnection,
+  type ScopedMcpServerConfig,
 } from '@openliri/mcp/types';
 
 /** 仅注册、**不连接**的探针服务器名 */
@@ -97,6 +98,12 @@ describe('MCP 连接管理器诊断口径与关闭语义（真实 e2e 缺陷守�
     expect(mcpConnectionManager.getServerTools('guard-external')).toEqual(
       tools
     );
+    // 投影状态必须为 CONNECTED：供文档健康检查等消费方按投影判定存活
+    expect(
+      getMCPServerManager()
+        .getServerInfos()
+        .find((info) => info.name === 'guard-external')?.status
+    ).toBe(MCPServerStatus.CONNECTED);
   });
 
   it('closeAll() 会关闭 SDK Client（调用其 cleanup）', async () => {

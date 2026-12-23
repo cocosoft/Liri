@@ -314,14 +314,49 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
     thumb?.scrollIntoView?.({ block: "nearest" });
   }, [activeIndex]);
 
+  /** 当前命中在本页内的序号（用于区分高亮当前命中项） */
+  const activeOccurrenceOnSlide = useMemo(() => {
+    if (activeMatchIndex < 0 || activeMatchIndex >= matchSlides.length) {
+      return -1;
+    }
+    const slideIndex = matchSlides[activeMatchIndex]!;
+    if (slideIndex !== activeIndex) return -1;
+    let occurrence = 0;
+    for (let i = 0; i < activeMatchIndex; i += 1) {
+      if (matchSlides[i] === slideIndex) occurrence += 1;
+    }
+    return occurrence;
+  }, [activeMatchIndex, activeIndex, matchSlides]);
+
   const currentSlide = useMemo(() => {
     const raw = thumbnails?.[activeIndex] ?? thumbnails?.[0];
     if (!raw) return "";
     if (!searchQuery.trim() || (matchCountBySlide[activeIndex] ?? 0) === 0) {
       return raw;
     }
-    return highlightSlideSvg(raw, searchQuery, searchOptions);
-  }, [thumbnails, activeIndex, searchQuery, searchOptions, matchCountBySlide]);
+    return highlightSlideSvg(
+      raw,
+      searchQuery,
+      searchOptions,
+      activeOccurrenceOnSlide,
+    );
+  }, [
+    thumbnails,
+    activeIndex,
+    searchQuery,
+    searchOptions,
+    matchCountBySlide,
+    activeOccurrenceOnSlide,
+  ]);
+
+  /** 当前命中高亮滚入舞台视口 */
+  useEffect(() => {
+    if (activeMatchIndex < 0) return;
+    const mark = stageRef.current?.querySelector(
+      ".pptx-search-mark-active, .pptx-search-mark",
+    );
+    mark?.scrollIntoView?.({ block: "center", inline: "center" });
+  }, [activeIndex, activeMatchIndex, currentSlide]);
 
   if (loading) {
     return (

@@ -45,4 +45,28 @@ describe("pptxSearch 幻灯片搜索", () => {
     expect(htmlHighlighted).toContain("<mark");
     expect(htmlHighlighted).toContain("me</mark>");
   });
+
+  it("高亮当前命中项（activeOccurrence）与普通命中项区分", () => {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg"><text>Hi Hi</text></svg>';
+    const marks = (output: string) => {
+      const doc = new DOMParser().parseFromString(output, "image/svg+xml");
+      return Array.from(doc.querySelectorAll(".pptx-search-mark")).map((el) => ({
+        text: el.textContent,
+        active: el.classList.contains("pptx-search-mark-active"),
+      }));
+    };
+    expect(marks(highlightSlideSvg(svg, "Hi", undefined, 0))).toEqual([
+      { text: "Hi", active: true },
+      { text: "Hi", active: false },
+    ]);
+    expect(marks(highlightSlideSvg(svg, "Hi", undefined, 1))).toEqual([
+      { text: "Hi", active: false },
+      { text: "Hi", active: true },
+    ]);
+    expect(marks(highlightSlideSvg(svg, "Hi", undefined, -1))).toEqual([
+      { text: "Hi", active: false },
+      { text: "Hi", active: false },
+    ]);
+  });
 });

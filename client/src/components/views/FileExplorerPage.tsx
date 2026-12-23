@@ -27,6 +27,11 @@ import PdfPreview from "../ChatArea/PdfPreview";
 import { parseMarkdownFrontmatter } from "./office/markdownFrontmatter";
 import { currentLocale } from "../../utils/format";
 import { formatJsonContent } from "../../utils/jsonPreview";
+import { handleClientError } from "../../utils/handleError";
+import {
+  downloadPreviewFile,
+  openPreviewFileInSystem,
+} from "../../utils/previewFileActions";
 
 /**
  * 格式化文件大小
@@ -1194,6 +1199,32 @@ function ModalHeader({
   showCopy,
 }: ModalHeaderProps) {
   const { t } = useTranslation();
+  const addToast = useToastStore((s) => s.addToast);
+
+  const handleDownload = async () => {
+    try {
+      await downloadPreviewFile(preview.path, preview.name);
+    } catch (err) {
+      handleClientError(err, {
+        module: "components:views:FileExplorerPage",
+        action: "download",
+      });
+      addToast("error", t("office.downloadFailed", "下载失败"));
+    }
+  };
+
+  const handleOpenWithSystem = async () => {
+    try {
+      await openPreviewFileInSystem(preview.path);
+    } catch (err) {
+      handleClientError(err, {
+        module: "components:views:FileExplorerPage",
+        action: "openWithSystem",
+      });
+      addToast("error", t("office.openWithSystemFailed", "用系统应用打开失败"));
+    }
+  };
+
   return (
     <div className="flex items-center justify-between px-5 py-3 border-b border-gray-200 dark:border-gray-700">
       <div className="flex items-center gap-3 min-w-0">
@@ -1216,6 +1247,24 @@ function ModalHeader({
             {copySuccess ? t("files.copiedBadge") : t("files.copyContent")}
           </button>
         )}
+        <button
+          type="button"
+          data-testid="file-page-download"
+          onClick={() => void handleDownload()}
+          title={t("office.download", "下载")}
+          className="px-2 py-1.5 text-sm text-gray-600 hover:bg-gray-200 dark:text-gray-300 dark:hover:bg-gray-700 rounded-lg transition-colors"
+        >
+          {t("office.download", "下载")}
+        </button>
+        <button
+          type="button"
+          data-testid="file-page-open-system"
+          onClick={() => void handleOpenWithSystem()}
+          title={t("office.openWithSystemHint", "用系统应用打开")}
+          className="px-2 py-1.5 text-sm text-gray-600 hover:bg-gray-200 dark:text-gray-300 dark:hover:bg-gray-700 rounded-lg transition-colors"
+        >
+          {t("office.openWithSystem", "系统打开")}
+        </button>
         <button
           onClick={() => onSendToAI(preview.path)}
           className="px-3 py-1.5 text-sm bg-blue-500 hover:bg-blue-600 text-white rounded-lg transition-colors"

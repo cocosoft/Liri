@@ -503,6 +503,7 @@ function parseTabStops(tabsEl: Element | undefined): DocxTabStop[] {
       pos: Number(attrOf(child, "pos") ?? 0) || 0,
       val: (attrOf(child, "val") ?? "left").toLowerCase(),
     }))
+    .filter((stop) => stop.val !== "clear" && stop.val !== "bar")
     .sort((a, b) => a.pos - b.pos);
 }
 
@@ -606,6 +607,7 @@ function renderParagraph(p: Element, ctx: HeaderFooterContext): string {
   );
 
   const fields: FieldState[] = [];
+  const emittedTabAlignments: string[] = [];
   const suppressed = () =>
     fields.length > 0 &&
     fields[fields.length - 1]!.phase === "result" &&
@@ -657,7 +659,16 @@ function renderParagraph(p: Element, ctx: HeaderFooterContext): string {
       return;
     }
     if (local === "tab") {
-      if (!suppressed()) html += hasTabStops ? TAB_MARKER : "&emsp;";
+      if (!suppressed()) {
+        if (hasTabStops) {
+          emittedTabAlignments.push(
+            tabStops[emittedTabAlignments.length]?.val ?? "left",
+          );
+          html += TAB_MARKER;
+        } else {
+          html += "&emsp;";
+        }
+      }
       return;
     }
     if (local === "br" || local === "cr") {
@@ -735,27 +746,53 @@ function renderParagraph(p: Element, ctx: HeaderFooterContext): string {
   let bodyHtml = html;
   let tabLayout = false;
   if (hasTabStops && html.includes("data-docx-tab")) {
-    const segments = splitHtmlByTabs(html).filter(segmentHasContent);
-    if (segments.length >= 2) {
-      tabLayout = true;
-      const hasCenter = tabStops.some((stop) => stop.val === "center");
-      const hasRight = tabStops.some((stop) => stop.val === "right");
-      if (segments.length === 3 && hasCenter && hasRight) {
-        // 左 / 中 / 右 三段：居中对齐中间段、右对齐末段（页脚常见布局）
+    const rawSegments = splitHtmlByTabs(html);
+    const segments = rawSegments.filter(segmentHasContent);
+    if (segments.length >= 1) {
+      const slots: Record<"left" | "center" | "right", string> = {
+        left: "",
+        center: "",
+        right: "",
+      };
+      let slotsValid = true;
+      if (rawSegments.length >= 2) {
+        for (let i = 0; i < rawSegments.length; i += 1) {
+          const segment = rawSegments[i]!;
+          if (!segmentHasContent(segment)) continue;
+          const rawAlign = i === 0 ? "left" : emittedTabAlignments[i - 1];
+          const slot =
+            rawAlign === "center"
+              ? "center"
+              : rawAlign === "right" || rawAlign === "decimal"
+                ? "right"
+                : rawAlign === "left"
+                  ? "left"
+                  : null;
+          if (!slot || slots[slot]) {
+            slotsValid = false;
+            break;
+          }
+          slots[slot] = segment;
+        }
+      }
+      if (rawSegments.length >= 2 && slotsValid) {
+        // 按各 tab 制表位对齐方式放入左/中/右槽位，兼容仅前导 tab 右对齐与左+中两段
+        tabLayout = true;
         bodyHtml =
-          '<div style="display:grid;grid-template-columns:1fr auto 1fr;align-items:baseline;gap:8px">' +
-          `<span style="justify-self:start">${segments[0]}</span>` +
-          `<span style="justify-self:center;text-align:center">${segments[1]}</span>` +
-          `<span style="justify-self:end;text-align:right">${segments[2]}</span>` +
+          '<div style="display:grid;grid-template-columns:1fr auto 1fr;align-items:baseline">' +
+          `<span style="justify-self:start">${slots.left}</span>` +
+          `<span style="justify-self:center;text-align:center">${slots.center}</span>` +
+          `<span style="justify-self:end;text-align:right">${slots.right}</span>` +
           "</div>";
-      } else {
+      } else if (segments.length >= 2) {
+        tabLayout = true;
         bodyHtml =
           `<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">` +
           segments.map((segment) => `<span>${segment}</span>`).join("") +
           "</div>";
+      } else {
+        bodyHtml = segments[0]!;
       }
-    } else if (segments.length === 1) {
-      bodyHtml = segments[0]!;
     }
   }
   const divStyles: string[] = [];

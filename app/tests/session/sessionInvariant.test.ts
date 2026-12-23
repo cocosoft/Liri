@@ -263,6 +263,37 @@ describe('sessionInvariant / replaySessionEvents', () => {
     expect(result.state.toolResults.size).toBe(1);
   });
 
+  test('历史审批占位形态（status-only / [OK] 前缀）同样不占终态', () => {
+    for (const placeholder of [
+      JSON.stringify({ status: 'awaiting_approval' }),
+      `[OK]\n${JSON.stringify({ status: 'awaiting_approval' })}`,
+    ]) {
+      const events = [
+        ev('turn/start', 1, { turn: 1 }),
+        ev('assistant/tool_call', 2, {
+          toolCallId: 'call-approval',
+          name: 'file_write',
+          args: {},
+        }),
+        ev('tool/result', 3, {
+          callSeq: 2,
+          toolCallId: 'call-approval',
+          result: placeholder,
+        }),
+        ev('tool/result', 4, {
+          callSeq: 2,
+          toolCallId: 'call-approval',
+          result: 'real result',
+        }),
+        ev('turn/end', 5, { turn: 1, finishReason: 'stop' }),
+      ];
+      const result = replaySessionEvents(events);
+      expect(result.violations).toEqual([]);
+      expect(result.state.toolResults.has('call:2')).toBe(true);
+      expect(result.state.toolResults.size).toBe(1);
+    }
+  });
+
   test('审批占位后真实结果仍重复出现时按终态去重键拒绝', () => {
     const events = [
       ev('turn/start', 1, { turn: 1 }),

@@ -56,6 +56,8 @@ export class ModuleRegistry {
   /** A4-2：统一生命周期描述符只读并行缓存（与 modules 同生命周期） */
   private lifecycleDescriptors = new Map<string, UnifiedLifecycleDescriptor>();
   private initializedModules: Set<string> = new Set();
+  /** 并发 initialize(moduleId) 单飞表：避免共享依赖被两个调用者同时初始化/激活 */
+  private initializingModules = new Map<string, Promise<void>>();
   private container: DIContainerLike | null = null;
   /** 模块启停配置（entry 层在 bootstrap 前注入；未注入 ⇒ 全启用） */
   private moduleEnablementConfig: ModuleEnablementConfig | undefined;
@@ -214,7 +216,21 @@ export class ModuleRegistry {
     if (this.initializedModules.has(moduleId)) {
       return; // 已经初始化
     }
+    const inFlight = this.initializingModules.get(moduleId);
+    if (inFlight) {
+      return inFlight;
+    }
 
+    const task = this.initializeOnce(moduleId).finally(() => {
+      if (this.initializingModules.get(moduleId) === task) {
+        this.initializingModules.delete(moduleId);
+      }
+    });
+    this.initializingModules.set(moduleId, task);
+    return task;
+  }
+
+  private async initializeOnce(moduleId: string): Promise<void> {
     const module = this.find(moduleId);
     if (!module) {
       throw new AppError(
@@ -226,7 +242,7 @@ export class ModuleRegistry {
       );
     }
 
-    // 先初始化依赖模块
+    // 先初始化依赖模块（递归调用同样走单飞表，共享依赖只执行一次）
     const dependencies = this.resolveDependencies(moduleId);
     for (const dep of dependencies) {
       await this.initialize(dep.id);

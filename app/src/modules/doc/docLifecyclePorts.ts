@@ -89,6 +89,8 @@ function createOfficeMcpPort(): OfficeMcpPort {
         await import('@openliri/mcp/client');
       const { getMCPServerManager } =
         await import('@openliri/mcp/MCPServerManager');
+      const { mcpConnectionManager } =
+        await import('@openliri/mcp/MCPConnectionManager');
       let connected = false;
       await getMcpToolsCommandsAndResources(
         (result) => {
@@ -96,6 +98,10 @@ function createOfficeMcpPort(): OfficeMcpPort {
             getMCPServerManager().addServer(
               'officecli',
               result.connection.config
+            );
+            mcpConnectionManager.registerExternalConnection(
+              result.connection,
+              result.tools
             );
             connected = true;
           }
@@ -109,11 +115,24 @@ function createOfficeMcpPort(): OfficeMcpPort {
       await approveBuiltinOfficeCliLaunch(config);
       const { getMcpToolsCommandsAndResources } =
         await import('@openliri/mcp/client');
+      const { getMCPServerManager } =
+        await import('@openliri/mcp/MCPServerManager');
       const { mcpConnectionManager } =
         await import('@openliri/mcp/MCPConnectionManager');
       let injectedTools = 0;
       await getMcpToolsCommandsAndResources(
         (result) => {
+          if (result.connection.type === 'connected') {
+            getMCPServerManager().addServer(
+              'officecli',
+              result.connection.config
+            );
+            // 同步回填连接：否则 refreshAllTools 看到 pending 连接会跳过工具注册
+            mcpConnectionManager.registerExternalConnection(
+              result.connection,
+              result.tools
+            );
+          }
           if (result.tools?.length > 0) {
             mcpConnectionManager.addServerTools('officecli', result.tools);
             injectedTools = result.tools.length;

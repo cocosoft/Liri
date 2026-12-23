@@ -70,6 +70,35 @@ describe('MCP 连接管理器诊断口径与关闭语义（真实 e2e 缺陷守�
     expect(rec?.type).toBe('pending');
   });
 
+  it('外部模块回填已连接连接 ⇒ 同步可见 connected 且工具缓存可读取', () => {
+    getMCPServerManager().addServer('guard-external', CONFIG);
+    const fakeConnected = {
+      name: 'guard-external',
+      type: 'connected',
+      config: CONFIG,
+      capabilities: {},
+      client: { onclose: null },
+      cleanup: async () => {},
+    } as unknown as ConnectedMCPServer;
+    const tools = [
+      { name: 'probe_tool', description: 'probe' },
+    ] as unknown as Parameters<
+      typeof mcpConnectionManager.registerExternalConnection
+    >[1];
+
+    mcpConnectionManager.registerExternalConnection(fakeConnected, tools);
+
+    expect(mcpConnectionManager.getServer('guard-external')?.type).toBe(
+      'connected'
+    );
+    expect(mcpConnectionManager.getSdkClient('guard-external')).toBe(
+      fakeConnected.client
+    );
+    expect(mcpConnectionManager.getServerTools('guard-external')).toEqual(
+      tools
+    );
+  });
+
   it('closeAll() 会关闭 SDK Client（调用其 cleanup）', async () => {
     let cleanupCalls = 0;
     const fakeConnected = {

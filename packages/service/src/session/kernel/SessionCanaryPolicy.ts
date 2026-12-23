@@ -34,12 +34,18 @@ export interface SessionCanaryPolicy {
   allowlist: string[];
   /** 回退到旧事实源的会话（优先级最高） */
   disableList: string[];
+  /**
+   * 已完成切换（已写内核事件）的会话：旧投影不再随内核写入更新，
+   * 因此后续决策跳过影子门禁；回退时从本集合移除。
+   */
+  switched: string[];
 }
 
 export const DEFAULT_SESSION_CANARY_POLICY: SessionCanaryPolicy = {
   mode: SESSION_CANARY_MODE.off,
   allowlist: [],
   disableList: [],
+  switched: [],
 };
 
 const VALID_MODES = new Set<string>(Object.values(SESSION_CANARY_MODE));
@@ -68,6 +74,7 @@ export function normalizeSessionCanaryPolicy(
     mode,
     allowlist: normalizeStringList(record.allowlist),
     disableList: normalizeStringList(record.disableList),
+    switched: normalizeStringList(record.switched),
   };
 }
 
@@ -88,6 +95,9 @@ export function resolveSessionFactSource(
   }
   if (policy.mode === SESSION_CANARY_MODE.off) {
     return SESSION_FACT_SOURCE.legacy;
+  }
+  if (policy.switched.includes(sessionId)) {
+    return SESSION_FACT_SOURCE.kernel;
   }
   if (policy.allowlist.includes(sessionId)) {
     return SESSION_FACT_SOURCE.kernel;
@@ -139,12 +149,13 @@ export class SessionCanaryPolicyStore {
     return normalized;
   }
 
-  /** 添加回退会话（所有模式下都优先回旧事实源） */
+  /** 添加回退会话（所有模式下都优先回旧事实源；同时摘除已切换标记） */
   async disableSession(sessionId: string): Promise<SessionCanaryPolicy> {
     const current = await this.load();
     const next: SessionCanaryPolicy = {
       ...current,
       disableList: normalizeStringList([...current.disableList, sessionId]),
+      switched: current.switched.filter((id) => id !== sessionId),
     };
     return this.save(next);
   }
@@ -155,6 +166,17 @@ export class SessionCanaryPolicyStore {
     const next: SessionCanaryPolicy = {
       ...current,
       disableList: current.disableList.filter((id) => id !== sessionId),
+    };
+    return this.save(next);
+  }
+
+  /** 标记会话已完成内核切换（后续跳过影子门禁；需先处于可切换策略内） */
+  async markSwitched(sessionId: string): Promise<SessionCanaryPolicy> {
+    const current = await this.load();
+    if (current.switched.includes(sessionId)) return current;
+    const next: SessionCanaryPolicy = {
+      ...current,
+      switched: normalizeStringList([...current.switched, sessionId]),
     };
     return this.save(next);
   }

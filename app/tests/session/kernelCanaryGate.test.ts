@@ -123,6 +123,23 @@ describe('canary 切换门禁（P3）', () => {
     expect(d2.reason).toBe(CANARY_GATE_REASON.policyLegacy);
   });
 
+  test('switched 会话免影子门禁；disableList 仍优先', () => {
+    const switched = { ...policy, switched: ['s1'] };
+    const d = evaluateSessionCanaryGate(switched, 's1', {
+      shadow: scan('compared', false),
+    });
+    expect(d.source).toBe(SESSION_FACT_SOURCE.kernel);
+    expect(d.allowedKernel).toBe(true);
+    expect(d.reason).toBe(CANARY_GATE_REASON.alreadySwitched);
+
+    const disabled = { ...switched, disableList: ['s1'] };
+    const d2 = evaluateSessionCanaryGate(disabled, 's1', {
+      shadow: scan('compared', true),
+    });
+    expect(d2.source).toBe(SESSION_FACT_SOURCE.legacy);
+    expect(d2.reason).toBe(CANARY_GATE_REASON.disabled);
+  });
+
   test('自动回退：mismatch 写入 disableList，后续始终旧事实源', async () => {
     const root = newRoot();
     const store = new SessionCanaryPolicyStore(join(root, 'canary.json'));
@@ -130,6 +147,7 @@ describe('canary 切换门禁（P3）', () => {
       mode: 'allowlist',
       allowlist: ['s1'],
       disableList: [],
+      switched: [],
     });
     const current = await store.load();
     const decision = await enforceSessionCanaryGate(current, 's1', {

@@ -82,6 +82,20 @@ describe('canary 事实源路由（P3）', () => {
     expect(resolveSessionFactSource(p, 's2')).toBe(SESSION_FACT_SOURCE.kernel);
   });
 
+  test('switched 会话在非 off 模式下免策略名单直接走内核；mode off 仍回旧', () => {
+    const switchedPolicy = policy({
+      mode: 'new-sessions',
+      switched: ['s-switched'],
+    });
+    expect(resolveSessionFactSource(switchedPolicy, 's-switched')).toBe(
+      SESSION_FACT_SOURCE.kernel
+    );
+    const offPolicy = policy({ mode: 'off', switched: ['s-switched'] });
+    expect(resolveSessionFactSource(offPolicy, 's-switched')).toBe(
+      SESSION_FACT_SOURCE.legacy
+    );
+  });
+
   test('空 sessionId 恒旧', () => {
     expect(resolveSessionFactSource(policy({ mode: 'all' }), '')).toBe(
       SESSION_FACT_SOURCE.legacy
@@ -101,6 +115,7 @@ describe('canary 事实源路由（P3）', () => {
       mode: 'off',
       allowlist: ['a', 'b'],
       disableList: ['z'],
+      switched: [],
     });
     const mode = normalizeSessionCanaryPolicy({
       mode: SESSION_CANARY_MODE.newSessions,
@@ -117,6 +132,7 @@ describe('canary 事实源路由（P3）', () => {
       mode: 'allowlist',
       allowlist: ['s1'],
       disableList: [],
+      switched: [],
     });
     expect(saved.allowlist).toEqual(['s1']);
     expect(await store.load()).toEqual(saved);

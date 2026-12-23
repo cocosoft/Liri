@@ -5,7 +5,9 @@
  * 此处把 app 全局单例与动态 `@openliri/mcp/**` 适配为 `DocLifecyclePorts`。
  * MCP 模块仍在每次调用时动态 import，保持既有懒加载时机与失败隔离语义。
  */
+import { isAbsolute } from 'node:path';
 import { feature } from '@openliri/kernel';
+import { getLogger } from '@openliri/kernel/loggerFacade.js';
 import {
   globalToolManager,
   getToolRegistry,
@@ -29,6 +31,39 @@ import type {
   OfficeMcpPort,
 } from '@openliri/office/ports';
 
+const logger = getLogger('doc:lifecyclePorts');
+
+type OfficeCliLaunchConfig = {
+  type?: string;
+  command?: string;
+  args?: string[];
+  env?: Record<string, string>;
+};
+
+/**
+ * 内置 OfficeCLI 是应用自行检测并解析到**原生绝对路径**的受管 MCP server，
+ * 不走用户/插件配置入口；连接前需按当前解析指纹登记启动批准（source=builtin），
+ * 否则 S5 准入闸在已有登记表时会把内置连接判成未批准。
+ * 只自动批准绝对路径命令，PATH 兜底命令仍走 fail-closed。
+ */
+async function approveBuiltinOfficeCliLaunch(config: unknown): Promise<void> {
+  const cfg = config as OfficeCliLaunchConfig | null | undefined;
+  if (
+    !cfg ||
+    cfg.type !== 'stdio' ||
+    typeof cfg.command !== 'string' ||
+    !isAbsolute(cfg.command)
+  ) {
+    return;
+  }
+  const { approveMcpServerLaunch } =
+    await import('@openliri/mcp/serverLaunchGate');
+  const approved = approveMcpServerLaunch('officecli', cfg, 'builtin');
+  if (!approved) {
+    logger.warn('OfficeCLI 内置 MCP 启动批准登记失败（准入闸将按未批准处理）');
+  }
+}
+
 /** OfficeCLI 的 MCP 连接端口（懒加载 @openliri/mcp 的适配实现） */
 function createOfficeMcpPort(): OfficeMcpPort {
   return {
@@ -39,6 +74,7 @@ function createOfficeMcpPort(): OfficeMcpPort {
     },
 
     async addOfficeCliServer(config) {
+      await approveBuiltinOfficeCliLaunch(config);
       const { getMCPServerManager } =
         await import('@openliri/mcp/MCPServerManager');
       getMCPServerManager().addServer(
@@ -48,6 +84,7 @@ function createOfficeMcpPort(): OfficeMcpPort {
     },
 
     async connectOfficeCliDirect(config) {
+      await approveBuiltinOfficeCliLaunch(config);
       const { getMcpToolsCommandsAndResources } =
         await import('@openliri/mcp/client');
       const { getMCPServerManager } =
@@ -69,6 +106,7 @@ function createOfficeMcpPort(): OfficeMcpPort {
     },
 
     async syncServerTools(config) {
+      await approveBuiltinOfficeCliLaunch(config);
       const { getMcpToolsCommandsAndResources } =
         await import('@openliri/mcp/client');
       const { mcpConnectionManager } =

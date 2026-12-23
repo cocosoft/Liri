@@ -1140,6 +1140,49 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
     }
   }
 
+  async stat(sessionId: string): Promise<{
+    sessionId: string;
+    generation: number;
+    lastSeq: number;
+    sizeBytes: number;
+  }> {
+    const dir = this.dirFor(sessionId);
+    try {
+      const st = await this.fsImpl.stat(dir);
+      if (!st.isDirectory()) throw new SessionNotFoundError(sessionId);
+    } catch (err) {
+      if (err instanceof SessionNotFoundError) throw err;
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+        throw new SessionNotFoundError(sessionId);
+      }
+      throw err;
+    }
+    const storedGeneration = await readFormatGeneration(
+      dir,
+      this.currentGeneration,
+    );
+    this.chain.plan(storedGeneration);
+    const eventsPath = path.join(
+      dir,
+      eventsFileNameForGeneration(storedGeneration),
+    );
+    let lastSeq = 0;
+    let sizeBytes = 0;
+    try {
+      const st = await this.fsImpl.stat(eventsPath);
+      sizeBytes = st.size;
+      lastSeq = await readLastSeqFromTail(this.fsImpl, eventsPath, sessionId);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+    }
+    return {
+      sessionId,
+      generation: storedGeneration,
+      lastSeq,
+      sizeBytes,
+    };
+  }
+
   async delete(sessionId: string): Promise<void> {
     const dir = this.dirFor(sessionId);
     try {

@@ -116,6 +116,7 @@ export class KernelRuntimeProvider {
       store,
       legacyFilePathForSession: (sessionId) =>
         join(dataDir, 'sessions', hash, sessionId, 'messages.jsonl'),
+      projectionSnapshotRoot: join(dataDir, KERNEL_SESSIONS_DIR_NAME),
     });
     const append = createKernelStreamAppend(runtime, {
       // 无旧事件/消息产物的会话按新会话参与路由（new-sessions 模式首次写入即可切内核）；

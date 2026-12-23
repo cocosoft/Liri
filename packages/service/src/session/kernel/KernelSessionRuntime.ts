@@ -46,6 +46,7 @@ import type { SessionSurfaceProjection } from "./SessionSurfaceProjection";
 import { InvariantSessionPersistence } from "./InvariantSessionPersistence";
 import { exportKernelEventsToLegacyMessages } from "./KernelLegacyExport";
 import { KERNEL_METRIC, kernelMetrics } from "./SessionKernelMetrics";
+import { SessionProjectionSnapshotStore } from "./SessionProjectionSnapshot";
 
 export const KERNEL_RUNTIME_REASON = {
   factSourceLegacy: "FACT_SOURCE_LEGACY",
@@ -67,6 +68,8 @@ export interface KernelSessionRuntimeOptions {
   requireShadowForExisting?: boolean;
   /** 默认 true：写入前执行会话不变量校验并 fail-closed */
   enforceInvariants?: boolean;
+  /** 可选的投影快照根目录（通常为内核会话根；缺省只用内存缓存） */
+  projectionSnapshotRoot?: string;
 }
 
 export class KernelSessionRuntime {
@@ -75,6 +78,7 @@ export class KernelSessionRuntime {
   private readonly port: SessionPersistencePort;
   private readonly caches = new Map<string, SessionProjectionCache>();
   private readonly searchIndexes = new Map<string, SessionEventSearchIndex>();
+  private readonly projectionSnapshots: SessionProjectionSnapshotStore | null;
 
   constructor(private readonly options: KernelSessionRuntimeOptions) {
     this.port =
@@ -82,6 +86,9 @@ export class KernelSessionRuntime {
         ? options.port
         : new InvariantSessionPersistence(options.port);
     this.pool = new SessionHandlePool(this.port);
+    this.projectionSnapshots = options.projectionSnapshotRoot
+      ? new SessionProjectionSnapshotStore(options.projectionSnapshotRoot)
+      : null;
     this.router = new SessionCanaryRouter({
       store: options.store,
       port: this.port,
@@ -89,6 +96,20 @@ export class KernelSessionRuntime {
       autoRollbackOnMismatch: options.autoRollbackOnMismatch,
       requireShadowForExisting: options.requireShadowForExisting,
     });
+  }
+
+  private async readStat(sessionId: string) {
+    if (typeof this.port.stat === "function") {
+      return this.port.stat(sessionId);
+    }
+    const summaries = await this.port.list();
+    const found = summaries.find((item) => item.sessionId === sessionId);
+    if (!found) {
+      const { SessionNotFoundError } =
+        await import("../contracts/sessionPersistenceContract");
+      throw new SessionNotFoundError(sessionId);
+    }
+    return { ...found, sizeBytes: undefined };
   }
 
   decide(
@@ -130,6 +151,34 @@ export class KernelSessionRuntime {
     surface: SessionSurfaceProjection;
     lastSeq: number;
   }> {
+    if (this.projectionSnapshots) {
+      const stat = await this.readStat(sessionId);
+      const identity = {
+        formatGeneration: stat.generation,
+        lastSeq: stat.lastSeq,
+        sizeBytes: stat.sizeBytes ?? 0,
+      };
+      const cached = await this.projectionSnapshots.load(sessionId, identity);
+      if (cached) {
+        kernelMetrics.inc(KERNEL_METRIC.snapshotHit);
+        return {
+          summary: cached.summary,
+          surface: cached.surface,
+          lastSeq: stat.lastSeq,
+        };
+      }
+      const cache = await this.refreshCache(sessionId);
+      const summary = cache.getSummary();
+      const surface = cache.getSurface();
+      await this.projectionSnapshots.save(
+        sessionId,
+        identity,
+        { summary, surface },
+        cache.eventCount,
+      );
+      kernelMetrics.inc(KERNEL_METRIC.snapshotRebuild);
+      return { summary, surface, lastSeq: cache.lastSeq };
+    }
     const cache = await this.refreshCache(sessionId);
     return {
       summary: cache.getSummary(),
@@ -173,6 +222,7 @@ export class KernelSessionRuntime {
     await this.pool.closeSession(sessionId);
     this.caches.delete(sessionId);
     this.searchIndexes.delete(sessionId);
+    await this.projectionSnapshots?.remove(sessionId);
     await this.port.delete(sessionId);
   }
 

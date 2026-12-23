@@ -433,6 +433,9 @@ describe('SessionGateway 内核消息读取钩子（P3）', () => {
     expect(stats?.totalMessages).toBe(1);
     const results = await gateway.searchTranscript('s-tr', 'transcript hit');
     expect(results[0]?.entries.length).toBe(1);
+    const transcript = await gateway.loadTranscript('s-tr');
+    expect(transcript?.entries.length).toBe(1);
+    expect(transcript?.sessionId).toBe('s-tr');
   });
 
   test('钩子返回 null 或抛错 ⇒ 回退旧存储', async () => {

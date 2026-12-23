@@ -8,12 +8,49 @@ import type {
   TranscriptStats,
 } from "../types/Transcript.js";
 import type { UnifiedSession } from "../types/UnifiedSession.js";
+import type { Transcript } from "../types/Transcript.js";
 import { getLogger } from "@openliri/infra/monitoring";
 
 const logger = getLogger("session:gateway:transcriptFallback");
 
 export interface TranscriptKernelReadLike {
   isKernelSession?: (sessionId: string) => Promise<boolean>;
+}
+
+export async function getSessionTranscriptCompat(params: {
+  sessionId: string;
+  transcriptManager: {
+    loadTranscript: (id: string) => Promise<Transcript | null>;
+  };
+  getKernelRead: () => TranscriptKernelReadLike | null;
+  getMessages: (id: string) => Promise<UnifiedMessage[]>;
+  getSession: (id: string) => Promise<UnifiedSession | null>;
+}): Promise<Transcript | null> {
+  try {
+    const transcript = await params.transcriptManager.loadTranscript(
+      params.sessionId,
+    );
+    if (transcript) return transcript;
+    const kernelRead = params.getKernelRead();
+    if (!kernelRead?.isKernelSession) return null;
+    if (!(await kernelRead.isKernelSession(params.sessionId))) return null;
+    const messages = await params.getMessages(params.sessionId);
+    const session = await params.getSession(params.sessionId);
+    const now = Date.now();
+    return {
+      sessionId: params.sessionId,
+      entries: [...messages],
+      createdAt: session?.createdAt ?? now,
+      updatedAt: session?.lastActivityAt ?? now,
+      version: "1.0",
+    };
+  } catch (err) {
+    logger.warn("SessionGateway: 内核 transcript 读取失败，回退旧存储", {
+      sessionId: params.sessionId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return null;
+  }
 }
 
 export async function getSessionTranscriptStatsCompat(params: {

@@ -149,6 +149,103 @@ describe("normalizePptxForPreview", () => {
     expect(spcPct?.getAttribute("val")).toBe("100000");
   });
 
+  it("不支持的图表与 SmartArt 图示降级为带文本的可见占位框，表格保持原样", () => {
+    const slideXml =
+      '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" ' +
+      'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ' +
+      'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ' +
+      'xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" ' +
+      'xmlns:dgm="http://schemas.openxmlformats.org/drawingml/2006/diagram">' +
+      "<p:cSld><p:spTree>" +
+      '<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="10" name="Radar Chart"/></p:nvGraphicFramePr>' +
+      '<p:xfrm><a:off x="100" y="200"/><a:ext cx="500" cy="300"/></p:xfrm>' +
+      '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart">' +
+      '<c:chart r:id="rIdChart"/></a:graphicData></a:graphic></p:graphicFrame>' +
+      '<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="11" name="Diagram"/></p:nvGraphicFramePr>' +
+      '<p:xfrm><a:off x="700" y="200"/><a:ext cx="400" cy="200"/></p:xfrm>' +
+      '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/diagram">' +
+      '<dgm:relIds r:dm="rIdDiagram"/></a:graphicData></a:graphic></p:graphicFrame>' +
+      '<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="12" name="Table"/></p:nvGraphicFramePr>' +
+      '<p:xfrm><a:off x="100" y="600"/><a:ext cx="400" cy="120"/></p:xfrm>' +
+      '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table">' +
+      '<a:tbl><a:tblGrid><a:gridCol w="400"/></a:tblGrid>' +
+      '<a:tr h="60000"><a:tc><a:txBody><a:bodyPr/><a:p><a:r><a:t>表格单元格</a:t></a:r></a:p></a:txBody></a:tc></a:tr>' +
+      "</a:tbl></a:graphicData></a:graphic></p:graphicFrame>" +
+      '<p:pic><p:nvPicPr><p:cNvPr id="13" name="Video" descr="演示视频"/><p:cNvPicPr/>' +
+      '<p:nvPr><a:videoFile r:link="rIdVideo"/></p:nvPr></p:nvPicPr>' +
+      '<p:spPr><a:xfrm><a:off x="700" y="600"/><a:ext cx="320" cy="180"/></a:xfrm></p:spPr>' +
+      "</p:pic>" +
+      "</p:spTree></p:cSld></p:sld>";
+    const chartXml =
+      "<c:chartSpace><c:chart>" +
+      "<c:title><c:tx><c:rich><a:p><a:r><a:t>渠道占比</a:t></a:r></a:p></c:rich></c:tx></c:title>" +
+      "<c:plotArea><c:radarChart><c:ser>" +
+      "<c:tx><c:strRef><c:strCache><c:pt idx=\"0\"><c:v>销售额</c:v></c:pt></c:strCache></c:strRef></c:tx>" +
+      "<c:val><c:numRef><c:numCache>" +
+      '<c:pt idx="0"><c:v>10</c:v></c:pt><c:pt idx="1"><c:v>20</c:v></c:pt><c:pt idx="2"><c:v>30</c:v></c:pt>' +
+      "</c:numCache></c:numRef></c:val></c:ser></c:radarChart></c:plotArea></c:chart></c:chartSpace>";
+    const diagramXml =
+      '<dgm:dataModel><dgm:ptLst><dgm:pt><dgm:t><a:p><a:r><a:t>步骤一</a:t></a:r></a:p></dgm:t></dgm:pt>' +
+      "<dgm:pt><dgm:t><a:p><a:r><a:t>步骤二</a:t></a:r></a:p></dgm:t></dgm:pt></dgm:ptLst></dgm:dataModel>";
+    const input = buildPptx({
+      "ppt/slides/slide1.xml": slideXml,
+      "ppt/slides/_rels/slide1.xml.rels":
+        '<Relationships>' +
+        '<Relationship Id="rIdChart" Type="http://x/chart" Target="../charts/chart1.xml"/>' +
+        '<Relationship Id="rIdDiagram" Type="http://x/diagramData" Target="../diagrams/data1.xml"/>' +
+        "</Relationships>",
+      "ppt/charts/chart1.xml": chartXml,
+      "ppt/diagrams/data1.xml": diagramXml,
+    });
+    const output = normalizePptxForPreview(input);
+    const xml = strFromU8(
+      unzipSync(new Uint8Array(output))["ppt/slides/slide1.xml"]!,
+    );
+    const doc = new DOMParser().parseFromString(xml, "application/xml");
+    // 不支持的图表与图示已替换为文本框占位，表格仍保留交给 viewer 渲染
+    expect(doc.getElementsByTagNameNS("*", "graphicFrame")).toHaveLength(1);
+    expect(doc.getElementsByTagNameNS("*", "tbl")).toHaveLength(1);
+    const text = Array.from(doc.getElementsByTagNameNS("*", "t"))
+      .map((node) => node.textContent)
+      .join(" | ");
+    expect(text).toContain("渠道占比");
+    expect(text).toContain("销售额：10 / 20 / 30");
+    expect(text).toContain("步骤一");
+    expect(text).toContain("步骤二");
+    expect(text).toContain("表格单元格");
+    // 视频媒体无可用播放画面时显示占位框
+    expect(doc.getElementsByTagNameNS("*", "pic")).toHaveLength(0);
+    expect(text).toContain("视频：演示视频");
+    expect(text).toContain("预览中暂不播放媒体文件");
+  });
+
+  it("受支持的图表类型保持原样交由 viewer 渲染", () => {
+    const slideXml =
+      '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" ' +
+      'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ' +
+      'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ' +
+      'xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart">' +
+      "<p:cSld><p:spTree>" +
+      '<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="10" name="Bar Chart"/></p:nvGraphicFramePr>' +
+      '<p:xfrm><a:off x="100" y="200"/><a:ext cx="500" cy="300"/></p:xfrm>' +
+      '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart">' +
+      '<c:chart r:id="rIdChart"/></a:graphicData></a:graphic></p:graphicFrame>' +
+      "</p:spTree></p:cSld></p:sld>";
+    const input = buildPptx({
+      "ppt/slides/slide1.xml": slideXml,
+      "ppt/slides/_rels/slide1.xml.rels":
+        '<Relationships><Relationship Id="rIdChart" Type="http://x/chart" Target="../charts/chart1.xml"/></Relationships>',
+      "ppt/charts/chart1.xml":
+        "<c:chartSpace><c:chart><c:plotArea><c:barChart><c:barDir val=\"col\"/></c:barChart></c:plotArea></c:chart></c:chartSpace>",
+    });
+    const output = normalizePptxForPreview(input);
+    const xml = strFromU8(
+      unzipSync(new Uint8Array(output))["ppt/slides/slide1.xml"]!,
+    );
+    expect(xml).toContain("graphicFrame");
+    expect(xml).not.toContain("暂不支持预览此图表类型");
+  });
+
   it("非 zip 输入原样返回", () => {
     const buf = new Uint8Array([1, 2, 3]).buffer;
     expect(normalizePptxForPreview(buf)).toBe(buf);

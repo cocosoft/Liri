@@ -36,7 +36,7 @@ import SearchOptionToggles, {
 
 const SLIDE_SEPARATOR = "|||PPTX_SLIDE|||";
 /** 预览缓存载荷版本（分组展开/文本溢出/隐藏页标记后旧缓存需回源重解析） */
-const PPTX_PREVIEW_CACHE_VERSION = 4;
+const PPTX_PREVIEW_CACHE_VERSION = 5;
 
 interface PptxCacheMeta {
   notes: string[];

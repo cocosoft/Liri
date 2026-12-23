@@ -370,13 +370,392 @@ function normalizeVerticalTextBodies(doc: Document): boolean {
   return changed;
 }
 
-/** 展开幻灯片/版式/母版中的分组、烘焙坐标变换并规范化竖排文本，返回更新后的 XML */
-function normalizeSlideShapeXml(xml: string): string {
+const SUPPORTED_PPTX_CHART_TAGS = [
+  "barChart",
+  "bar3DChart",
+  "pieChart",
+  "pie3DChart",
+  "doughnutChart",
+  "lineChart",
+  "line3DChart",
+  "areaChart",
+  "area3DChart",
+  "scatterChart",
+];
+
+interface SlideNormalizeContext {
+  resolveTarget: (rid: string) => string | undefined;
+  getFileText: (path: string) => string | undefined;
+}
+
+function runText(chunk: string): string {
+  return chunk
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, "&");
+}
+
+function relsPathForPart(partPath: string): string {
+  const slash = partPath.lastIndexOf("/");
+  const dir = slash >= 0 ? partPath.slice(0, slash) : "";
+  const file = slash >= 0 ? partPath.slice(slash + 1) : partPath;
+  return `${dir}/_rels/${file}.rels`;
+}
+
+function resolvePartTarget(partPath: string, target: string): string {
+  if (target.startsWith("/")) return target.replace(/^\/+/, "");
+  const slash = partPath.lastIndexOf("/");
+  const baseDir = slash >= 0 ? partPath.slice(0, slash) : "";
+  const parts = baseDir.split("/").filter(Boolean);
+  for (const segment of target.split("/")) {
+    if (!segment || segment === ".") continue;
+    if (segment === "..") parts.pop();
+    else parts.push(segment);
+  }
+  return parts.join("/");
+}
+
+function parsePartRelationships(
+  xml: string | undefined,
+  partPath: string,
+): Map<string, string> {
+  const map = new Map<string, string>();
+  if (!xml) return map;
+  for (const match of xml.matchAll(/<Relationship\b[^>]*>/g)) {
+    const tag = match[0];
+    const id = /\bId="([^"]*)"/.exec(tag)?.[1];
+    const target = /\bTarget="([^"]*)"/.exec(tag)?.[1];
+    if (id && target) map.set(id, resolvePartTarget(partPath, target));
+  }
+  return map;
+}
+
+function chartPlotArea(chartXml: string): string | undefined {
+  return /<(?:[\w-]+:)?plotArea\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?plotArea>/.exec(
+    chartXml,
+  )?.[1];
+}
+
+function isSupportedPptxChart(chartXml: string): boolean {
+  const plotArea = chartPlotArea(chartXml);
+  if (!plotArea) return false;
+  return SUPPORTED_PPTX_CHART_TAGS.some((tag) =>
+    new RegExp(`<(?:[\\w-]+:)?${tag}\\b`).test(plotArea),
+  );
+}
+
+function extractChartTitle(xml: string): string | undefined {
+  const chartBody =
+    /<(?:[\w-]+:)?chart\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?chart>/.exec(xml)?.[1] ??
+    xml;
+  const plotIndex = chartBody.search(/<(?:[\w-]+:)?plotArea\b/);
+  const head = plotIndex >= 0 ? chartBody.slice(0, plotIndex) : chartBody;
+  const titleBlock =
+    /<(?:[\w-]+:)?title\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?title>/.exec(head)?.[1];
+  if (!titleBlock) return undefined;
+  const texts = Array.from(
+    titleBlock.matchAll(
+      /<(?:[\w-]+:)?t\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?t>/g,
+    ),
+  ).map((match) => runText(match[1] ?? ""));
+  const title = texts.join("").trim();
+  return title || undefined;
+}
+
+function extractChartSeriesSummary(xml: string): string[] {
+  const lines: string[] = [];
+  const serRe =
+    /<(?:[\w-]+:)?ser\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?ser>/g;
+  let serMatch: RegExpExecArray | null;
+  while ((serMatch = serRe.exec(xml)) !== null && lines.length < 4) {
+    const body = serMatch[1] ?? "";
+    let name = "";
+    const txBlock =
+      /<(?:[\w-]+:)?tx\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?tx>/.exec(body)?.[1];
+    if (txBlock) {
+      const literal = /<(?:[\w-]+:)?v\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?v>/.exec(
+        txBlock,
+      )?.[1];
+      if (literal !== undefined) {
+        name = runText(literal).trim();
+      } else {
+        name = Array.from(
+          txBlock.matchAll(
+            /<(?:[\w-]+:)?t\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?t>/g,
+          ),
+        )
+          .map((match) => runText(match[1] ?? ""))
+          .join("")
+          .trim();
+      }
+    }
+    const valuesBlock =
+      /<(?:[\w-]+:)?(?:val|yVal)\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?(?:val|yVal)>/.exec(
+        body,
+      )?.[1] ?? "";
+    const values: string[] = [];
+    for (const pt of valuesBlock.matchAll(
+      /<(?:[\w-]+:)?pt\b[^>]*\bidx="\d+"[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?pt>/g,
+    )) {
+      if (values.length >= 8) break;
+      const value =
+        /<(?:[\w-]+:)?v\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?v>/.exec(
+          pt[1] ?? "",
+        )?.[1] ?? "";
+      const text = runText(value).trim();
+      if (text) values.push(text);
+    }
+    if (name || values.length > 0) {
+      lines.push(
+        `${name || "系列"}：${values.length > 0 ? values.join(" / ") : "暂无数据"}`,
+      );
+    }
+  }
+  return lines;
+}
+
+function extractDiagramTexts(xml: string): string[] {
+  const texts: string[] = [];
+  for (const match of xml.matchAll(
+    /<(?:[A-Za-z][\w-]*:)?t\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z][\w-]*:)?t>/g,
+  )) {
+    const text = runText(match[1] ?? "").trim();
+    if (text && !texts.includes(text)) texts.push(text);
+    if (texts.length >= 12) break;
+  }
+  return texts;
+}
+
+function createFallbackTextShape(
+  doc: Document,
+  frame: Element,
+  texts: string[],
+): Element | null {
+  const presentationNs = frame.namespaceURI;
+  const drawingNs =
+    frame.getElementsByTagNameNS("*", "graphicData")[0]?.namespaceURI ??
+    frame.getElementsByTagNameNS("*", "xfrm")[0]?.namespaceURI ??
+    presentationNs;
+  if (!presentationNs || !drawingNs) return null;
+  const makeP = (name: string): Element =>
+    doc.createElementNS(presentationNs, `p:${name}`);
+  const makeA = (name: string): Element =>
+    doc.createElementNS(drawingNs, `a:${name}`);
+  const shape = makeP("sp");
+  const nvSpPr = makeP("nvSpPr");
+  const originalCnv =
+    frame.getElementsByTagNameNS("*", "cNvPr")[0] ?? undefined;
+  const cNvPr = makeP("cNvPr");
+  cNvPr.setAttribute("id", xmlAttr(originalCnv ?? frame, "id") ?? "9001");
+  cNvPr.setAttribute(
+    "name",
+    xmlAttr(originalCnv ?? frame, "name") ?? "Preview fallback",
+  );
+  const cNvSpPr = makeP("cNvSpPr");
+  cNvSpPr.setAttribute("txBox", "1");
+  nvSpPr.append(cNvPr, cNvSpPr, makeP("nvPr"));
+  shape.appendChild(nvSpPr);
+
+  const spPr = makeP("spPr");
+  const frameXfrm =
+    xmlLocalChild(frame, "xfrm") ??
+    frame.getElementsByTagNameNS("*", "xfrm")[0];
+  if (frameXfrm) {
+    const xfrm = makeA("xfrm");
+    for (const attrName of ["rot", "flipH", "flipV"]) {
+      const value = xmlAttr(frameXfrm, attrName);
+      if (value !== undefined) xfrm.setAttribute(attrName, value);
+    }
+    for (const child of Array.from(frameXfrm.children)) {
+      if (child.localName === "off" || child.localName === "ext") {
+        xfrm.appendChild(child.cloneNode(true));
+      }
+    }
+    spPr.appendChild(xfrm);
+  }
+  const prstGeom = makeA("prstGeom");
+  prstGeom.setAttribute("prst", "rect");
+  prstGeom.appendChild(makeA("avLst"));
+  spPr.appendChild(prstGeom);
+  const fill = makeA("solidFill");
+  const fillColor = makeA("srgbClr");
+  fillColor.setAttribute("val", "F8FAFC");
+  fill.appendChild(fillColor);
+  spPr.appendChild(fill);
+  const line = makeA("ln");
+  line.setAttribute("w", "12700");
+  const lineFill = makeA("solidFill");
+  const lineColor = makeA("srgbClr");
+  lineColor.setAttribute("val", "94A3B8");
+  lineFill.appendChild(lineColor);
+  line.appendChild(lineFill);
+  const dash = makeA("prstDash");
+  dash.setAttribute("val", "dash");
+  line.appendChild(dash);
+  spPr.appendChild(line);
+  shape.appendChild(spPr);
+
+  const txBody = makeP("txBody");
+  const bodyPr = makeA("bodyPr");
+  bodyPr.setAttribute("wrap", "square");
+  bodyPr.setAttribute("lIns", "91440");
+  bodyPr.setAttribute("rIns", "91440");
+  bodyPr.setAttribute("tIns", "45720");
+  bodyPr.setAttribute("bIns", "45720");
+  txBody.appendChild(bodyPr);
+  txBody.appendChild(makeA("lstStyle"));
+  for (const [index, text] of texts.slice(0, 6).entries()) {
+    const paragraph = makeA("p");
+    const run = makeA("r");
+    const rPr = makeA("rPr");
+    rPr.setAttribute("lang", "zh-CN");
+    rPr.setAttribute("sz", index === 0 ? "1400" : "1050");
+    if (index === 0) rPr.setAttribute("b", "1");
+    const textFill = makeA("solidFill");
+    const textColor = makeA("srgbClr");
+    textColor.setAttribute("val", index === 0 ? "0F172A" : "475569");
+    textFill.appendChild(textColor);
+    rPr.appendChild(textFill);
+    run.appendChild(rPr);
+    const t = makeA("t");
+    t.textContent = text;
+    run.appendChild(t);
+    paragraph.appendChild(run);
+    txBody.appendChild(paragraph);
+  }
+  shape.appendChild(txBody);
+  return shape;
+}
+
+/**
+ * 评估 pptx-viewer 能力后补齐不可见图形：
+ * - 不支持的图表类型 → 带标题与系列数据摘要的占位文本框；
+ * - SmartArt 图示 → 从 diagramData/Layout 提取文本降级为文本框；
+ * - a:tbl 表格由 viewer 直接渲染，保持原样。
+ */
+function normalizeGraphicFrameFallbacks(
+  doc: Document,
+  context: SlideNormalizeContext,
+): boolean {
+  let changed = false;
+  for (const frame of Array.from(
+    doc.getElementsByTagNameNS("*", "graphicFrame"),
+  )) {
+    const graphicData = frame.getElementsByTagNameNS("*", "graphicData")[0];
+    if (!graphicData) continue;
+    if (graphicData.getElementsByTagNameNS("*", "tbl").length > 0) continue;
+    const chartEl = graphicData.getElementsByTagNameNS("*", "chart")[0];
+    if (chartEl) {
+      const rid = xmlAttr(chartEl, "id") ?? "";
+      const chartPath = rid ? context.resolveTarget(rid) : undefined;
+      const chartXml = chartPath ? context.getFileText(chartPath) : undefined;
+      if (chartXml && isSupportedPptxChart(chartXml)) continue;
+      const title = chartXml ? extractChartTitle(chartXml) ?? "图表" : "图表";
+      const summaries = chartXml ? extractChartSeriesSummary(chartXml) : [];
+      const lines =
+        summaries.length > 0 ? summaries : ["暂不支持预览此图表类型"];
+      const replacement = createFallbackTextShape(doc, frame, [title, ...lines]);
+      if (replacement && frame.parentNode) {
+        frame.parentNode.replaceChild(replacement, frame);
+        changed = true;
+      }
+      continue;
+    }
+    const uri = xmlAttr(graphicData, "uri") ?? "";
+    const relIds = graphicData.getElementsByTagNameNS("*", "relIds")[0];
+    if (uri.includes("diagram") || relIds) {
+      let texts: string[] = [];
+      if (relIds) {
+        for (const attrName of ["dm", "lo"]) {
+          const rid = xmlAttr(relIds, attrName);
+          if (!rid) continue;
+          const path = context.resolveTarget(rid);
+          const xml = path ? context.getFileText(path) : undefined;
+          if (!xml) continue;
+          const extracted = extractDiagramTexts(xml);
+          if (extracted.length > 0) {
+            texts = extracted;
+            break;
+          }
+        }
+      }
+      const replacement = createFallbackTextShape(doc, frame, [
+        ...(texts.length > 0 ? texts : ["SmartArt 图示"]),
+      ]);
+      if (replacement && frame.parentNode) {
+        frame.parentNode.replaceChild(replacement, frame);
+        changed = true;
+      }
+      continue;
+    }
+    const oleObj = graphicData.getElementsByTagNameNS("*", "oleObj")[0];
+    if (oleObj || uri.toLowerCase().includes("ole")) {
+      const label =
+        (oleObj ? xmlAttr(oleObj, "name") : undefined) ??
+        (oleObj ? xmlAttr(oleObj, "progId") : undefined) ??
+        "嵌入对象";
+      const replacement = createFallbackTextShape(doc, frame, [
+        "嵌入对象",
+        label,
+      ]);
+      if (replacement && frame.parentNode) {
+        frame.parentNode.replaceChild(replacement, frame);
+        changed = true;
+      }
+    }
+  }
+  return changed;
+}
+
+/** 视频/音频等媒体元素无法播放：替换为带名称的可见占位框 */
+function normalizeMediaFallbacks(doc: Document): boolean {
+  let changed = false;
+  for (const pic of Array.from(doc.getElementsByTagNameNS("*", "pic"))) {
+    const video = pic.getElementsByTagNameNS("*", "videoFile")[0];
+    const audio = pic.getElementsByTagNameNS("*", "audioFile")[0];
+    const media = pic.getElementsByTagNameNS("*", "media")[0];
+    if (!video && !audio && !media) continue;
+    const cNvPr = pic.getElementsByTagNameNS("*", "cNvPr")[0];
+    const rawName = cNvPr
+      ? xmlAttr(cNvPr, "descr") ?? xmlAttr(cNvPr, "name")
+      : undefined;
+    const name = rawName?.trim() ?? "";
+    const kind = video ? "视频" : audio ? "音频" : "媒体";
+    const title = name ? `${kind}：${name}` : `${kind}媒体`;
+    const replacement = createFallbackTextShape(doc, pic, [
+      title,
+      "预览中暂不播放媒体文件",
+    ]);
+    if (replacement && pic.parentNode) {
+      pic.parentNode.replaceChild(replacement, pic);
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+/** 展开分组/烘焙坐标、规范化竖排与 autofit，并为不可渲染图形补占位文本 */
+function normalizeSlideShapeXml(
+  xml: string,
+  context?: SlideNormalizeContext,
+): string {
   const unwrapped = unwrapAlternateContent(xml);
   const hasGroups = /<(?:[\w-]+:)?grpSp\b/.test(unwrapped);
   const hasVerticalText = VERTICAL_BODY_PATTERN.test(unwrapped);
   const hasAutofitReduction = NORM_AUTOFIT_REDUCTION_PATTERN.test(unwrapped);
-  if (!hasGroups && !hasVerticalText && !hasAutofitReduction) return unwrapped;
+  const hasGraphicFrames = /<(?:[\w-]+:)?graphicFrame\b/.test(unwrapped);
+  const hasMedia = /<(?:[\w-]+:)?(?:videoFile|audioFile|media)\b/.test(unwrapped);
+  if (
+    !hasGroups &&
+    !hasVerticalText &&
+    !hasAutofitReduction &&
+    !hasMedia &&
+    (!context || !hasGraphicFrames)
+  ) {
+    return unwrapped;
+  }
   try {
     const doc = new DOMParser().parseFromString(unwrapped, "application/xml");
     if (doc.getElementsByTagName("parsererror").length > 0) return unwrapped;
@@ -395,6 +774,14 @@ function normalizeSlideShapeXml(xml: string): string {
     ) {
       changed = true;
     }
+    if (
+      context &&
+      hasGraphicFrames &&
+      normalizeGraphicFrameFallbacks(doc, context)
+    ) {
+      changed = true;
+    }
+    if (hasMedia && normalizeMediaFallbacks(doc)) changed = true;
     return changed ? new XMLSerializer().serializeToString(doc) : unwrapped;
   } catch {
     // @ignore-catch — XML 结构异常时保留原始幻灯片 XML，交由 pptx-viewer 自行处理
@@ -434,7 +821,18 @@ export function normalizePptxForPreview(input: ArrayBuffer): ArrayBuffer {
       /^ppt\/(?:slides|slideLayouts|slideMasters)\/[^/]+\.xml$/i.test(name)
     ) {
       const text = strFromU8(files[name]!);
-      const updated = normalizeSlideShapeXml(text);
+      const relsBytes = files[relsPathForPart(name)];
+      const relationships = parsePartRelationships(
+        relsBytes ? strFromU8(relsBytes) : undefined,
+        name,
+      );
+      const updated = normalizeSlideShapeXml(text, {
+        resolveTarget: (rid) => relationships.get(rid),
+        getFileText: (path) => {
+          const bytes = files[path];
+          return bytes ? strFromU8(bytes) : undefined;
+        },
+      });
       if (updated !== text) {
         files[name] = strToU8(updated);
         changed = true;

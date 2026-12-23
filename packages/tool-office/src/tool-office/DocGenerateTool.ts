@@ -16,11 +16,7 @@ import {
 import { join, resolve } from 'path';
 import { validateOoxmlBuffer } from '@openliri/infra/media/doc/officeOoxmlValidation';
 import { buildDocumentVisualCheckHint } from '@openliri/infra/media/doc/visualCheckHint';
-import {
-  DocumentRenderError,
-  renderDocument,
-} from '@openliri/infra/media/doc/renderService';
-import { persistToolResultImages } from '@openliri/infra/media/toolResultImages';
+import { renderGeneratedDocumentVisualCheck } from '@openliri/infra/media/doc/documentVisualCheck';
 import type { ToolResultImage } from '@openliri/infra/utils/toolContract/ToolResult';
 
 import { BaseTool } from '@openliri/tool-base';
@@ -608,64 +604,12 @@ export class DocGenerateTool extends BaseTool {
           ? ''
           : buildDocumentVisualCheckHint(result.filePath);
       if (docType !== 'html' && params.visual_check === true) {
-        try {
-          const rendered = await renderDocument(result.filePath, {
-            pageRange: '1',
-            dpi: 96,
-            format: 'jpeg',
-          });
-          const refs: ToolResultImage[] = rendered.pages.map((p) => ({
-            path: p.imagePath,
-            mimeType: p.format === 'png' ? 'image/png' : 'image/jpeg',
-            ...(p.width ? { width: p.width } : {}),
-            ...(p.height ? { height: p.height } : {}),
-          }));
-          let pages = rendered.pages;
-          let persistedRefs = refs;
-          if (refs.length > 0) {
-            const persisted = await persistToolResultImages(refs, {
-              sessionId: context.sessionId,
-            });
-            if (persisted.images.length === refs.length) {
-              persistedRefs = persisted.images;
-              pages = rendered.pages.map((p) => {
-                const mapped = persisted.mapping.get(p.imagePath);
-                return mapped && mapped !== p.imagePath
-                  ? { ...p, imagePath: mapped }
-                  : p;
-              });
-            }
-          }
-          visualCheckImages = persistedRefs;
-          const first = pages[0];
-          if (!first) {
-            visualCheckNote =
-              '\n\n视觉检查：未渲染出页面，请改用 doc_inspect / file_read 核对，不得将未渲染产物判为视觉验收通过。';
-          } else {
-            const extras = [
-              first.blank ? '空白/透明页，不得当作有效预览' : '',
-              rendered.missingFonts && rendered.missingFonts.length > 0
-                ? `缺失字体：${rendered.missingFonts.join(', ')}`
-                : '',
-            ].filter(Boolean);
-            visualCheckNote =
-              `\n\n视觉检查：已渲染第 1 页（${rendered.renderer}，${first.imagePath}${extras.length > 0 ? `；${extras.join('；')}` : ''}）。` +
-              `页面图已附带，可直接检查版式；更多页请调用 document_render(file_path=${JSON.stringify(result.filePath)}, pageRange="1-3", attachToContext=true)。` +
-              (first.blank ? '不得将空白页判为视觉验收通过。' : '');
-          }
-        } catch (err) {
-          const message =
-            err instanceof DocumentRenderError
-              ? `${err.message}${err.hint ? `（${err.hint}）` : ''}`
-              : err instanceof Error
-                ? err.message
-                : String(err);
-          logger.warn('DocGenerateTool: 视觉检查渲染失败（文档已生成）', {
-            filePath: result.filePath,
-            message,
-          });
-          visualCheckNote = `\n\n视觉检查未执行：${message}。文档已正常生成；不得将未渲染的产物判为视觉验收通过。`;
-        }
+        const check = await renderGeneratedDocumentVisualCheck(
+          result.filePath,
+          { sessionId: context.sessionId }
+        );
+        visualCheckImages = check.images;
+        visualCheckNote = check.note;
       }
 
       return {

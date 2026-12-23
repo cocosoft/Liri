@@ -414,13 +414,19 @@ export class KernelRuntimeProvider {
     }
   }
 
-  private async readLegacyProjectionOverlay(
+  async readProjectionOverlay(
     sessionId: string
   ): Promise<SessionProjectionOverlay | null> {
     const { dataDir, hash } = this.resolveContext();
     return readSessionProjectionOverlayFromMetadataFile(
       join(dataDir, 'sessions', hash, sessionId, 'session.json')
     );
+  }
+
+  private async readLegacyProjectionOverlay(
+    sessionId: string
+  ): Promise<SessionProjectionOverlay | null> {
+    return this.readProjectionOverlay(sessionId);
   }
 
   private async getKernelDisabledSessionIds(): Promise<Set<string>> {
@@ -622,5 +628,7 @@ export function createGatewayKernelRead(
     isKernelSession: (sessionId) => provider.isKernelSession(sessionId),
     getSession: (sessionId) => provider.getKernelSessionById(sessionId),
     getSessionStats: (sessionId) => provider.getKernelSessionStats(sessionId),
+    readProjectionOverlay: (sessionId) =>
+      provider.readProjectionOverlay(sessionId),
   };
 }

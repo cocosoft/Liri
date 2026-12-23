@@ -13,6 +13,7 @@ import type {
 } from "../types/UnifiedSession.js";
 import type { LiteSessionSummary } from "./LiteSessionLister.js";
 import type { FTSSearchMeta, FTSSearchResult } from "../FTS5SearchEngine.js";
+import type { SessionProjectionOverlay } from "../kernel/SessionMessageProjectionOverlay.js";
 
 export interface SessionGatewayKernelRead {
   getMessages?: (
@@ -47,6 +48,10 @@ export interface SessionGatewayKernelRead {
   getSession?: (sessionId: string) => Promise<UnifiedSession | null>;
   /** 会话统计（内核投影计数；null = 未启用/回退旧存储） */
   getSessionStats?: (sessionId?: string) => Promise<SessionStats | null>;
+  /** 读取旧 session.json 中的读时投影覆盖（删除墓碑/消息编辑；兼容桥） */
+  readProjectionOverlay?: (
+    sessionId: string,
+  ) => Promise<SessionProjectionOverlay | null>;
 }
 
 type KernelReadProvider = () => SessionGatewayKernelRead | null;

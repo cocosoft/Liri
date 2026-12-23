@@ -293,18 +293,107 @@ function flattenGroupShapes(spTree: Element): boolean {
   return true;
 }
 
-/** 展开幻灯片/版式/母版中的分组并烘焙坐标变换，返回更新后的 XML */
+const VERTICAL_BODY_PATTERN =
+  /<(?:[\w-]+:)?bodyPr\b[^>]*\bvert="(?:vert|eaVert|vert270|mongolianVert|wordArtVert|wordArtVertRtl)"/;
+const NORM_AUTOFIT_REDUCTION_PATTERN =
+  /<(?:[\w-]+:)?normAutofit\b[^>]*\blnSpcReduction="[1-9]\d*"/;
+
+/**
+ * normAutofit 的 lnSpcReduction 需要作用于默认行距（无显式 lnSpc 的段落）；
+ * pptx-viewer 只在段落已有 lineSpacing 时才乘以 (1-reduction)，这里为缺少 lnSpc
+ * 的段落补 100% 行距占位，使其同样被缩减。
+ */
+function normalizeNormAutofitLineSpacing(doc: Document): boolean {
+  let changed = false;
+  for (const bodyPr of Array.from(doc.getElementsByTagNameNS("*", "bodyPr"))) {
+    const normAutofit = Array.from(bodyPr.children).find(
+      (child) => child.localName === "normAutofit",
+    );
+    if (!normAutofit) continue;
+    const reduction = Number(
+      Array.from(normAutofit.attributes).find(
+        (attr) => attr.localName === "lnSpcReduction",
+      )?.value ?? 0,
+    );
+    if (!Number.isFinite(reduction) || reduction <= 0) continue;
+    const txBody = bodyPr.parentElement;
+    if (!txBody || txBody.localName !== "txBody") continue;
+    const namespace = txBody.namespaceURI;
+    const create = (name: string): Element =>
+      namespace ? doc.createElementNS(namespace, name) : doc.createElement(name);
+    for (const paragraph of Array.from(txBody.children)) {
+      if (paragraph.localName !== "p") continue;
+      let pPr = xmlLocalChild(paragraph, "pPr");
+      if (pPr && xmlLocalChild(pPr, "lnSpc")) continue;
+      if (!pPr) {
+        pPr = create("a:pPr");
+        paragraph.insertBefore(pPr, paragraph.firstChild);
+      }
+      const lnSpc = create("a:lnSpc");
+      const spcPct = create("a:spcPct");
+      spcPct.setAttribute("val", "100000");
+      lnSpc.appendChild(spcPct);
+      pPr.insertBefore(lnSpc, pPr.firstChild);
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+/**
+ * pptx-viewer 忽略 bodyPr/@vert（竖排文本），把竖排文本按逐字换行处理，
+ * 使中文竖排按字自上而下堆叠（CSS pre-wrap 渲染换行）。
+ */
+function normalizeVerticalTextBodies(doc: Document): boolean {
+  let changed = false;
+  for (const bodyPr of Array.from(doc.getElementsByTagNameNS("*", "bodyPr"))) {
+    const vert = Array.from(bodyPr.attributes).find(
+      (attr) => attr.localName === "vert",
+    )?.value;
+    if (!vert || vert === "horz") continue;
+    const txBody = bodyPr.parentElement;
+    if (!txBody || txBody.localName !== "txBody") continue;
+    let isFirstChar = true;
+    for (const textEl of Array.from(txBody.getElementsByTagNameNS("*", "t"))) {
+      const text = textEl.textContent ?? "";
+      if (!text) continue;
+      const chars = Array.from(text);
+      textEl.textContent = chars
+        .map((ch, index) =>
+          isFirstChar && index === 0 ? ch : `\n${ch}`,
+        )
+        .join("");
+      isFirstChar = false;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+/** 展开幻灯片/版式/母版中的分组、烘焙坐标变换并规范化竖排文本，返回更新后的 XML */
 function normalizeSlideShapeXml(xml: string): string {
   const unwrapped = unwrapAlternateContent(xml);
-  if (!/<(?:\w+:)?grpSp\b/.test(unwrapped)) return unwrapped;
+  const hasGroups = /<(?:[\w-]+:)?grpSp\b/.test(unwrapped);
+  const hasVerticalText = VERTICAL_BODY_PATTERN.test(unwrapped);
+  const hasAutofitReduction = NORM_AUTOFIT_REDUCTION_PATTERN.test(unwrapped);
+  if (!hasGroups && !hasVerticalText && !hasAutofitReduction) return unwrapped;
   try {
     const doc = new DOMParser().parseFromString(unwrapped, "application/xml");
     if (doc.getElementsByTagName("parsererror").length > 0) return unwrapped;
     let changed = false;
-    for (const spTree of Array.from(
-      doc.getElementsByTagNameNS("*", "spTree"),
-    )) {
-      if (flattenGroupShapes(spTree)) changed = true;
+    if (hasGroups) {
+      for (const spTree of Array.from(
+        doc.getElementsByTagNameNS("*", "spTree"),
+      )) {
+        if (flattenGroupShapes(spTree)) changed = true;
+      }
+    }
+    if (hasVerticalText && normalizeVerticalTextBodies(doc)) changed = true;
+    if (
+      hasAutofitReduction &&
+      normalizeNormAutofitLineSpacing(doc)
+    ) {
+      changed = true;
     }
     return changed ? new XMLSerializer().serializeToString(doc) : unwrapped;
   } catch {

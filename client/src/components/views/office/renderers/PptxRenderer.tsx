@@ -19,6 +19,7 @@ import {
 } from "./officeRendererSource";
 import { handleClientError } from "../../../../utils/handleError";
 import { extractPptxNotes } from "../../../../utils/pptxNotes";
+import { extractPptxHiddenSlides } from "../../../../utils/pptxSlideMeta";
 import { resolvePptxKeyAction } from "../pptxKeyNav";
 import {
   collectPptxMatchSlides,
@@ -34,10 +35,15 @@ import SearchOptionToggles, {
 } from "../../../ChatArea/SearchOptionToggles";
 
 const SLIDE_SEPARATOR = "|||PPTX_SLIDE|||";
-/** 预览缓存载荷版本（分组展开/文本溢出修复后旧缓存需回源重解析） */
-const PPTX_PREVIEW_CACHE_VERSION = 3;
+/** 预览缓存载荷版本（分组展开/文本溢出/隐藏页标记后旧缓存需回源重解析） */
+const PPTX_PREVIEW_CACHE_VERSION = 4;
 
-function parsePptxCacheNotes(raw: string | undefined): string[] | null {
+interface PptxCacheMeta {
+  notes: string[];
+  hiddenSlides: boolean[];
+}
+
+function parsePptxCacheMeta(raw: string | undefined): PptxCacheMeta | null {
   if (!raw) return null;
   try {
     const parsed: unknown = JSON.parse(raw);
@@ -50,7 +56,13 @@ function parsePptxCacheNotes(raw: string | undefined): string[] | null {
     ) {
       const notes = (parsed as { notes?: unknown }).notes;
       if (Array.isArray(notes) && notes.every((item) => typeof item === "string")) {
-        return notes;
+        const hiddenRaw = (parsed as { hiddenSlides?: unknown }).hiddenSlides;
+        const hiddenSlides =
+          Array.isArray(hiddenRaw) &&
+          hiddenRaw.every((item) => typeof item === "boolean")
+            ? hiddenRaw
+            : [];
+        return { notes, hiddenSlides };
       }
     }
   } catch {
@@ -74,6 +86,8 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
   const [thumbnails, setThumbnails] = useState<string[] | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const [notes, setNotes] = useState<string[]>([]);
+  const [hiddenSlides, setHiddenSlides] = useState<boolean[]>([]);
+  const [skipHidden, setSkipHidden] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const [presenting, setPresenting] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -103,6 +117,8 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
     setSearchQuery("");
     setActiveMatchIndex(-1);
     setNotes([]);
+    setHiddenSlides([]);
+    setSkipHidden(false);
     setNotesOpen(false);
     setError(null);
     setLoading(true);
@@ -113,10 +129,11 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
         // 先查缓存（旧版缓存缺少分组展开/文本溢出修复，解析失败时回源重解析）
         const cached = useOfficeCache ? previewCache[file.id] : undefined;
         if (cached && cached.mtime === file.mtime) {
-          const cachedNotes = parsePptxCacheNotes(cached.data);
-          if (cachedNotes) {
+          const cachedMeta = parsePptxCacheMeta(cached.data);
+          if (cachedMeta) {
             if (cancelled) return;
-            setNotes(cachedNotes);
+            setNotes(cachedMeta.notes);
+            setHiddenSlides(cachedMeta.hiddenSlides);
             setThumbnails(cached.html.split(SLIDE_SEPARATOR));
             setLoading(false);
             setPreviewState("success");
@@ -134,6 +151,7 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
         if (cancelled) return;
 
         const slideNotes = extractPptxNotes(arrayBuffer);
+        const slideHidden = extractPptxHiddenSlides(arrayBuffer);
 
         const doneParse = markStart("doc-purify");
         const pptxViewer = await import("pptx-viewer");
@@ -172,6 +190,7 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
             JSON.stringify({
               version: PPTX_PREVIEW_CACHE_VERSION,
               notes: slideNotes,
+              hiddenSlides: slideHidden,
             }),
           );
         }
@@ -179,6 +198,7 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
         if (cancelled) return;
         setThumbnails(svgStrings);
         setNotes(slideNotes);
+        setHiddenSlides(slideHidden);
         if (useOfficeCache) setPreviewState("success");
       } catch (err) {
         if (cancelled) return;
@@ -230,6 +250,53 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
     },
     [slideCount],
   );
+
+  const resolveStepIndex = useCallback(
+    (from: number, delta: number, skip: boolean): number => {
+      let index = from + delta;
+      while (index >= 0 && index < slideCount) {
+        if (!skip || !hiddenSlides[index]) return index;
+        index += delta;
+      }
+      return from;
+    },
+    [hiddenSlides, slideCount],
+  );
+  const goStep = useCallback(
+    (delta: number) => {
+      setActiveIndex((prev) => resolveStepIndex(prev, delta, skipHidden));
+      setActiveMatchIndex(-1);
+    },
+    [resolveStepIndex, skipHidden],
+  );
+  const hasHiddenSlides = hiddenSlides.some(Boolean);
+  const firstSlideIndex = useMemo(() => {
+    if (!skipHidden) return 0;
+    const index = hiddenSlides.findIndex((hidden) => !hidden);
+    return index >= 0 ? index : 0;
+  }, [hiddenSlides, skipHidden]);
+  const lastSlideIndex = useMemo(() => {
+    if (!skipHidden) return Math.max(0, slideCount - 1);
+    for (let i = slideCount - 1; i >= 0; i -= 1) {
+      if (!hiddenSlides[i]) return i;
+    }
+    return Math.max(0, slideCount - 1);
+  }, [hiddenSlides, skipHidden, slideCount]);
+  const toggleSkipHidden = () => {
+    const next = !skipHidden;
+    setSkipHidden(next);
+    if (next && hiddenSlides[activeIndex]) {
+      const forward = resolveStepIndex(activeIndex, 1, true);
+      const target =
+        forward !== activeIndex
+          ? forward
+          : resolveStepIndex(activeIndex, -1, true);
+      if (target !== activeIndex) {
+        setActiveIndex(target);
+        setActiveMatchIndex(-1);
+      }
+    }
+  };
 
   /** 搜索条件变化：自动跳到第一个命中页并重置当前命中序号 */
   useEffect(() => {
@@ -319,14 +386,14 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
       const action = resolvePptxKeyAction(e.key, presenting);
       if (!action) return;
       e.preventDefault();
-      if (action === "prev") goToSlide(activeIndex - 1);
-      else if (action === "next") goToSlide(activeIndex + 1);
-      else if (action === "first") goToSlide(0);
-      else goToSlide(slideCount - 1);
+      if (action === "prev") goStep(-1);
+      else if (action === "next") goStep(1);
+      else if (action === "first") goToSlide(firstSlideIndex);
+      else goToSlide(lastSlideIndex);
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [activeIndex, goToSlide, presenting, slideCount]);
+  }, [firstSlideIndex, goStep, goToSlide, lastSlideIndex, presenting, slideCount]);
 
   /** 缩略图栏跟随当前页滚动 */
   useEffect(() => {
@@ -409,6 +476,8 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
 
   const currentNote = notes[activeIndex] ?? "";
   const hasNotes = notes.some((note) => note.trim().length > 0);
+  const canGoPrev = resolveStepIndex(activeIndex, -1, skipHidden) !== activeIndex;
+  const canGoNext = resolveStepIndex(activeIndex, 1, skipHidden) !== activeIndex;
 
   return (
     <div
@@ -424,6 +493,22 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
         <div className="flex shrink-0 items-center justify-between border-b border-gray-200 bg-white px-3 py-1.5 text-xs text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-400">
           <span>{t("office.pptxPageCount", "共 {{count}} 页", { count: slideCount })}</span>
           <div className="flex items-center gap-2">
+            {hasHiddenSlides && (
+              <button
+                type="button"
+                data-testid="pptx-skip-hidden"
+                aria-pressed={skipHidden}
+                onClick={toggleSkipHidden}
+                title={t("office.pptxSkipHiddenHint", "翻页时跳过标记为隐藏的幻灯片")}
+                className={`rounded border px-1.5 py-0.5 transition-colors ${
+                  skipHidden
+                    ? "border-blue-500 bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-300"
+                    : "border-gray-200 hover:bg-gray-100 dark:border-gray-700 dark:hover:bg-gray-800"
+                }`}
+              >
+                {t("office.pptxSkipHidden", "跳过隐藏页")}
+              </button>
+            )}
             <button
               type="button"
               data-testid="pptx-fullscreen-toggle"
@@ -601,6 +686,7 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
                   key={i}
                   type="button"
                   data-slide-thumb={i}
+                  data-hidden-slide={hiddenSlides[i] ? "true" : undefined}
                   aria-label={t("office.pptxPageIndex", "第 {{index}} 页", {
                     index: i + 1,
                   })}
@@ -615,6 +701,14 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
                   <span className="block border-b border-gray-100 px-1.5 py-0.5 text-[10px] text-gray-400">
                     {i + 1}
                   </span>
+                  {hiddenSlides[i] && (
+                    <span
+                      data-testid={`pptx-hidden-badge-${i}`}
+                      className="absolute left-1 top-6 rounded bg-gray-700/80 px-1 text-[10px] text-white"
+                    >
+                      {t("office.pptxHiddenSlide", "隐藏")}
+                    </span>
+                  )}
                   {matchCountBySlide[i] > 0 && (
                     <span
                       data-testid={`pptx-thumb-match-${i}`}
@@ -641,7 +735,7 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
             data-testid="pptx-stage"
             onClick={() => {
               // 放映态点击舞台翻到下一页（与幻灯片放映习惯一致）
-              if (presenting) goToSlide(activeIndex + 1);
+              if (presenting) goStep(1);
             }}
             className={`flex flex-1 min-h-0 items-center justify-center overflow-auto outline-none office-preview-scroll ${
               presenting ? "cursor-pointer p-2 md:p-4" : "p-4 md:p-8"
@@ -689,8 +783,8 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
           >
             <button
               type="button"
-              onClick={() => goToSlide(activeIndex - 1)}
-              disabled={activeIndex <= 0}
+              onClick={() => goStep(-1)}
+              disabled={!canGoPrev}
               aria-label={t("office.pptxPrev", "上一页")}
               className={
                 presenting
@@ -705,8 +799,8 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
             </span>
             <button
               type="button"
-              onClick={() => goToSlide(activeIndex + 1)}
-              disabled={activeIndex >= slideCount - 1}
+              onClick={() => goStep(1)}
+              disabled={!canGoNext}
               aria-label={t("office.pptxNext", "下一页")}
               className={
                 presenting

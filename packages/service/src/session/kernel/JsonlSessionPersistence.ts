@@ -1183,6 +1183,156 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
     };
   }
 
+  async verifyFormat(sessionId: string): Promise<{
+    sessionId: string;
+    storedGeneration: number;
+    targetGeneration: number;
+    currentFileExists: boolean;
+    eventCount: number;
+    lastSeq: number;
+  }> {
+    const dir = this.dirFor(sessionId);
+    try {
+      const st = await this.fsImpl.stat(dir);
+      if (!st.isDirectory()) throw new SessionNotFoundError(sessionId);
+    } catch (err) {
+      if (err instanceof SessionNotFoundError) throw err;
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+        throw new SessionNotFoundError(sessionId);
+      }
+      throw err;
+    }
+    const storedGeneration = await readFormatGeneration(
+      dir,
+      this.currentGeneration,
+    );
+    this.chain.plan(storedGeneration);
+    const storedEventsPath = path.join(
+      dir,
+      eventsFileNameForGeneration(storedGeneration),
+    );
+    let buffer: Buffer;
+    try {
+      buffer = await this.fsImpl.readFile(storedEventsPath);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+      buffer = Buffer.alloc(0);
+    }
+    const parsed = parseLogBuffer(buffer, sessionId);
+    const events =
+      storedGeneration === this.currentGeneration
+        ? parsed.events
+        : this.chain.migrateEvents(parsed.events, storedGeneration);
+    let currentFileExists = storedGeneration === this.currentGeneration;
+    if (!currentFileExists) {
+      try {
+        await this.fsImpl.access(
+          path.join(dir, eventsFileNameForGeneration(this.currentGeneration)),
+        );
+        currentFileExists = true;
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+      }
+    }
+    return {
+      sessionId,
+      storedGeneration,
+      targetGeneration: this.currentGeneration,
+      currentFileExists,
+      eventCount: events.length,
+      lastSeq: events.length > 0 ? events[events.length - 1].seq : 0,
+    };
+  }
+
+  async rollbackGeneration(
+    sessionId: string,
+    targetGeneration: number,
+    options: { apply?: boolean } = {},
+  ): Promise<{
+    sessionId: string;
+    fromGeneration: number;
+    toGeneration: number;
+    applied: boolean;
+    backupPath?: string;
+  }> {
+    const dir = this.dirFor(sessionId);
+    try {
+      const st = await this.fsImpl.stat(dir);
+      if (!st.isDirectory()) throw new SessionNotFoundError(sessionId);
+    } catch (err) {
+      if (err instanceof SessionNotFoundError) throw err;
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+        throw new SessionNotFoundError(sessionId);
+      }
+      throw err;
+    }
+    if (!Number.isInteger(targetGeneration) || targetGeneration < 1) {
+      throw new SessionFormatUnsupportedError(
+        `invalid target generation: ${String(targetGeneration)}`,
+      );
+    }
+    const storedGeneration = await readFormatGeneration(
+      dir,
+      this.currentGeneration,
+    );
+    if (targetGeneration >= storedGeneration) {
+      throw new SessionFormatUnsupportedError(
+        `target generation v${targetGeneration} must be older than stored v${storedGeneration}`,
+      );
+    }
+    const targetPath = path.join(
+      dir,
+      eventsFileNameForGeneration(targetGeneration),
+    );
+    let targetBuffer: Buffer;
+    try {
+      targetBuffer = await this.fsImpl.readFile(targetPath);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+        throw new SessionFormatUnsupportedError(
+          `target generation events file missing: v${targetGeneration}`,
+        );
+      }
+      throw err;
+    }
+    parseLogBuffer(targetBuffer, sessionId);
+    if (options.apply !== true) {
+      return {
+        sessionId,
+        fromGeneration: storedGeneration,
+        toGeneration: targetGeneration,
+        applied: false,
+      };
+    }
+    return this.withSessionWriteLease(sessionId, async () => {
+      const currentGenerationAtApply = await readFormatGeneration(
+        dir,
+        this.currentGeneration,
+      );
+      if (currentGenerationAtApply !== storedGeneration) {
+        throw new SessionFormatUnsupportedError(
+          `format generation changed during rollback: ${currentGenerationAtApply} != ${storedGeneration}`,
+        );
+      }
+      const formatPath = path.join(dir, KERNEL_FORMAT_FILE);
+      const backupPath = `${formatPath}.bak.${Date.now()}.${randomUUID()}`;
+      await this.fsImpl.copyFile(formatPath, backupPath);
+      await writeFileDurable(
+        this.fsImpl,
+        formatPath,
+        JSON.stringify({ generation: targetGeneration }, null, 2),
+        dir,
+      );
+      return {
+        sessionId,
+        fromGeneration: storedGeneration,
+        toGeneration: targetGeneration,
+        applied: true,
+        backupPath,
+      };
+    });
+  }
+
   async delete(sessionId: string): Promise<void> {
     const dir = this.dirFor(sessionId);
     try {

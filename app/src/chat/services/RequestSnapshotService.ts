@@ -104,7 +104,11 @@ export class RequestSnapshotService {
       reason?: string;
       tailSeq: number;
       correctedSeq?: number;
-    }>
+    }>,
+    /** 可选内核事件读取（返回 null = 旧事实源回退旧日志读取） */
+    private readonly _readKernelEvents?: (
+      sessionId: string
+    ) => Promise<LiriEvent[] | null>
   ) {}
 
   /**
@@ -215,12 +219,22 @@ export class RequestSnapshotService {
     const map = new Map<string, UnitIndexEntry>();
     this._index.set(sessionId, map);
     try {
-      const log = this._getEventLog(sessionId);
-      if (!log.exists()) return map;
-      const events = await log.read({
-        types: ['context/model-input'],
-        limit: MAX_INDEX_SCAN,
-      });
+      const kernelEvents = this._readKernelEvents
+        ? await this._readKernelEvents(sessionId)
+        : null;
+      let events: LiriEvent[];
+      if (kernelEvents !== null) {
+        events = kernelEvents
+          .filter((ev) => ev.type === 'context/model-input')
+          .slice(0, MAX_INDEX_SCAN);
+      } else {
+        const log = this._getEventLog(sessionId);
+        if (!log.exists()) return map;
+        events = await log.read({
+          types: ['context/model-input'],
+          limit: MAX_INDEX_SCAN,
+        });
+      }
       for (const ev of events) {
         const data = ev.data as ModelInputPayload;
         if (data.tools?.schemas) {

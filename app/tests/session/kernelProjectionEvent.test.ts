@@ -83,6 +83,11 @@ describe('内核消息投影事件化（W4）', () => {
     const second = deriveSessionSurface(next);
     expect(second.messages.map((m) => m.id)).toEqual(['u1']);
     expect(second.messages[0]?.content).toBe('hello final');
+    // 旧 metadata 兼容覆盖先应用，事件内快照权威胜出（不被 stale metadata 反向覆盖）
+    const withLegacyOverlay = deriveSessionSurface(next, {
+      messageOverrides: { u1: { content: 'stale metadata' } },
+    });
+    expect(withLegacyOverlay.messages[0]?.content).toBe('hello final');
   });
 
   test('provider 追加投影事件：内核读取与搜索应用事件快照', async () => {

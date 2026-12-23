@@ -156,4 +156,32 @@ describe('canary 事实源路由（P3）', () => {
     const corruptStore = new SessionCanaryPolicyStore(corruptPath);
     expect(await corruptStore.load()).toEqual(DEFAULT_SESSION_CANARY_POLICY);
   });
+
+  test('并发 markSwitched/disable 不丢更新（同路径跨实例串行化 + 唯一临时文件）', async () => {
+    const root = newRoot();
+    const filePath = join(root, 'canary-concurrent.json');
+    const storeA = new SessionCanaryPolicyStore(filePath);
+    const storeB = new SessionCanaryPolicyStore(filePath);
+    await storeA.save(policy({ mode: 'all' }));
+    const ids = Array.from({ length: 12 }, (_, i) => `s-${i}`);
+    await Promise.all(
+      ids.map((id, index) =>
+        (index % 2 === 0 ? storeA : storeB).markSwitched(id)
+      )
+    );
+    const afterSwitch = await storeA.load();
+    expect(afterSwitch.switched).toEqual([...ids].sort());
+
+    await Promise.all([
+      storeA.disableSession('s-0'),
+      storeB.disableSession('s-1'),
+      storeA.disableSession('s-2'),
+    ]);
+    const afterDisable = await storeA.load();
+    expect(afterDisable.disableList).toEqual(['s-0', 's-1', 's-2']);
+    expect(afterDisable.switched).not.toContain('s-0');
+    expect(afterDisable.switched).not.toContain('s-1');
+    expect(afterDisable.switched).not.toContain('s-2');
+    expect(afterDisable.switched).toContain('s-3');
+  });
 });

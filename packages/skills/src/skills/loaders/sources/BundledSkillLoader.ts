@@ -705,7 +705,7 @@ skill-name/
 1. 明确格式（docx/xlsx/pptx/html）与受众；信息不足时用 \`ask_user_question\` 一次问清。PDF 不是 \`doc_generate\` 的输出类型：需要 PDF 时先生成 docx/pptx/html，再调用 \`file_convert(file_path, target_format="pdf")\` 导出（引擎优先 LibreOffice Kit，未装则回退本机 LibreOffice；缺引擎如实告知）。
 2. 需要分阶段打磨时，按 doc-workflow 执行：大纲 → 用户确认 → 内容+配图 → 成稿。
 3. 配图：含 imageHint 的节点用 \`image_generate\` 生成；失败保留占位符并说明，不要伪造图片。
-4. 调用 \`doc_generate\` 生成，返回文件路径与格式。
+4. 调用 \`doc_generate\` 生成，返回文件路径与格式；需要直接查看页面版式时可传 \`visual_check=true\`（自动渲染第 1 页并附图；缺渲染引擎会如实提示未执行，不得判 PASS）。
 5. 生成后调用 \`office-verify\` 或按其步骤用真实工具验收（\`doc_inspect\` / \`document_render\` / \`file_read\`）；依赖不可用不得判 PASS。
 
 ## 格式约束

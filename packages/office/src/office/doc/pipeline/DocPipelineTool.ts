@@ -46,6 +46,7 @@ import {
 } from '../workflow/DocWorkflowProvider';
 import type { DocFormat, DocOutlineNode } from '../types/outline';
 import { buildDocumentVisualCheckHint } from '@openliri/infra/media/doc/visualCheckHint';
+import { renderGeneratedDocumentVisualCheck } from '@openliri/infra/media/doc/documentVisualCheck';
 
 /** 支持格式（不含 pdf：底层 `doc_generate` 的 type 无 pdf） */
 const PIPELINE_FORMATS: readonly DocFormat[] = ['docx', 'pptx', 'html'];
@@ -223,6 +224,14 @@ export function createDocPipelineTool(ports: DocPipelinePorts): Tool {
         description: '配图并发度（默认 3）',
         required: false,
       },
+      {
+        name: 'visual_check',
+        type: 'boolean',
+        description:
+          '成稿后是否自动渲染第 1 页并附图到工具结果（默认 false；仅 docx/pptx 生效；需要本机 LibreOffice Kit/soffice/Word COM，缺少引擎时如实说明不伪造图）',
+        required: false,
+        default: false,
+      },
     ],
     aliases: ['office_doc_pipeline', 'doc_pipeline'],
     searchTips: ['doc', 'document', 'pipeline', 'long-form', 'report'],
@@ -366,10 +375,21 @@ export function createDocPipelineTool(ports: DocPipelinePorts): Tool {
           };
         }
         const composedFormat = composed.format ?? format;
-        const visualCheckNote =
+        let visualCheckNote =
           composedFormat === 'html'
             ? ''
             : buildDocumentVisualCheckHint(composed.filePath);
+        let visualCheckImages: Awaited<
+          ReturnType<typeof renderGeneratedDocumentVisualCheck>
+        >['images'] = [];
+        if (composedFormat !== 'html' && input.visual_check === true) {
+          const check = await renderGeneratedDocumentVisualCheck(
+            composed.filePath,
+            { sessionId }
+          );
+          visualCheckImages = check.images;
+          visualCheckNote = check.note;
+        }
         return {
           status: ToolExecutionStatus.SUCCESS,
           data: {
@@ -378,6 +398,9 @@ export function createDocPipelineTool(ports: DocPipelinePorts): Tool {
             format: composedFormat,
           },
           output: `文档已生成：${composed.filePath}${visualCheckNote}`,
+          ...(visualCheckImages.length > 0
+            ? { images: visualCheckImages }
+            : {}),
           errorOutput: '',
           executionTime: 0,
           executionId: `doc_pipeline_${Date.now()}`,

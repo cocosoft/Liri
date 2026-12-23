@@ -71,6 +71,7 @@ describe('office:doc-pipeline · 元信息', () => {
       'nodes',
       'fillConcurrency',
       'imageConcurrency',
+      'visual_check',
     ]);
     // ToolInfo.interruptBehavior 为**必填**（tools/types/Tool.ts:86）——曾因漏写而编译失败，故锁定
     expect(tool.getInfo().interruptBehavior).toBe('block');

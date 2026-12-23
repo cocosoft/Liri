@@ -318,6 +318,63 @@ describe("OfficeChatPanel 当前文件上下文（Phase A）", () => {
     expect(useOfficeStore.getState().previewState).toBe("loading");
   });
 
+  it("动态快捷指令按文件类型/选区裁剪：点击设置引用并预填提示词", () => {
+    const fileA = file("业务表.xlsx");
+    useOfficeStore.setState({
+      fileList: [fileA],
+      composerRefs: [],
+      selectedFile: fileA,
+      previewAnchor: {
+        kind: "xlsx",
+        sheetIndex: 0,
+        sheetName: "汇总",
+        range: "B2:D8",
+        activeCell: "B2",
+      },
+    });
+    render(<OfficeChatPanel />);
+
+    expect(
+      screen.getAllByTestId("office-quick-action").map((el) => el.textContent),
+    ).toEqual(["总结当前文件", "解释当前选区", "生成图表建议"]);
+    fireEvent.click(screen.getByRole("button", { name: "解释当前选区" }));
+    expect(useOfficeStore.getState().composerRefs[0]).toMatchObject({
+      source: "selection",
+      anchor: { kind: "xlsx", sheetName: "汇总", range: "B2:D8" },
+    });
+    expect(screen.getByRole("textbox")).toHaveValue(
+      "请帮我解释选区「汇总!B2:D8」：",
+    );
+
+    act(() => {
+      useOfficeStore.setState({
+        selectedFile: fileA,
+        previewAnchor: { kind: "xlsx", sheetIndex: 0, sheetName: "汇总" },
+        composerRefs: [],
+      });
+    });
+    expect(screen.queryByRole("button", { name: "解释当前选区" })).toBeNull();
+
+    act(() => {
+      useOfficeStore.setState({
+        selectedFile: file("演示.pptx"),
+        previewAnchor: { kind: "pptx", slideIndex: 2, slideCount: 10 },
+        composerRefs: [],
+      });
+    });
+    expect(
+      screen.getByRole("button", { name: "检查当前页问题" }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "检查当前页问题" }));
+    expect(screen.getByRole("textbox")).toHaveValue(
+      "请帮我检查第 3 页存在的问题：",
+    );
+    expect(useOfficeStore.getState().composerRefs[0]).toMatchObject({
+      source: "selection",
+      anchor: { kind: "pptx", slideIndex: 2, slideCount: 10 },
+    });
+  });
+
   it("单条消息最多 5 个引用：超出展示提示，移除后恢复可添加", () => {
     const files = Array.from({ length: 6 }, (_, i) => file(`f${i}.docx`));
     const refs = files.slice(0, 5).map((item) => contextRefFromFile(item));

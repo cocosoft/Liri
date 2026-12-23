@@ -17,9 +17,11 @@ import {
   contextRefFromFile,
   formatAnchorLabel,
   formatFocusTargetLabel,
+  inferOfficeFileExt,
   splitOfficeMessageSegments,
   OFFICE_CONTEXT_MAX_REFS,
   type OfficeContextRef,
+  type OfficeViewAnchor,
 } from "./officeContext";
 
 /** localStorage 存储键 */
@@ -116,6 +118,84 @@ export function OfficeChatPanel({
       )
       .slice(0, 8);
   }, [fileList, pickerQuery]);
+  /** 与当前文件相关的动态快捷指令（按扩展名/选区裁剪） */
+  const fileQuickActions = useMemo(() => {
+    if (!selectedFile) return [];
+    type FileQuickAction = {
+      key: string;
+      label: string;
+      prompt: string;
+      anchor: OfficeViewAnchor | null;
+      source: "current-file" | "selection";
+    };
+    const ext = inferOfficeFileExt(selectedFile.name);
+    const actions: FileQuickAction[] = [];
+    if (ext === "xlsx") {
+      actions.push({
+        key: "xlsx-summary",
+        label: t("office.quickSummaryAction", "总结当前文件"),
+        prompt: t("office.quickSummaryPrompt", "请总结这份文件的主要内容："),
+        anchor: previewAnchor,
+        source: "current-file",
+      });
+      if (previewAnchor?.kind === "xlsx" && previewAnchor.range) {
+        actions.push({
+          key: "xlsx-selection",
+          label: t("office.quickExplainSelectionAction", "解释当前选区"),
+          prompt: t(
+            "office.quickExplainSelectionPrompt",
+            "请帮我解释选区「{{range}}」：",
+            { range: formatAnchorLabel(previewAnchor) },
+          ),
+          anchor: previewAnchor,
+          source: "selection",
+        });
+      }
+      actions.push({
+        key: "xlsx-chart",
+        label: t("office.quickChartAdviceAction", "生成图表建议"),
+        prompt: t(
+          "office.quickChartAdvicePrompt",
+          "请基于当前表格给出图表建议：",
+        ),
+        anchor: previewAnchor,
+        source: "current-file",
+      });
+    } else if (ext === "pptx") {
+      actions.push({
+        key: "pptx-summary",
+        label: t("office.quickSummaryAction", "总结当前文件"),
+        prompt: t("office.quickSummaryPrompt", "请总结这份文件的主要内容："),
+        anchor: previewAnchor,
+        source: "current-file",
+      });
+      const page =
+        previewAnchor?.kind === "pptx" ? previewAnchor.slideIndex + 1 : null;
+      actions.push({
+        key: "pptx-slide-check",
+        label: t("office.quickCheckSlideAction", "检查当前页问题"),
+        prompt:
+          page !== null
+            ? t(
+                "office.quickCheckSlidePrompt",
+                "请帮我检查第 {{page}} 页存在的问题：",
+                { page },
+              )
+            : t("office.quickCheckSlidePromptPlain", "请帮我检查这一页存在的问题："),
+        anchor: previewAnchor,
+        source: "selection",
+      });
+    } else if (ext === "docx") {
+      actions.push({
+        key: "docx-summary",
+        label: t("office.quickSummaryAction", "总结当前文件"),
+        prompt: t("office.quickSummaryPrompt", "请总结这份文件的主要内容："),
+        anchor: previewAnchor,
+        source: "current-file",
+      });
+    }
+    return actions;
+  }, [selectedFile, previewAnchor, t]);
 
   /** 初始化：从 localStorage 恢复 */
   useEffect(() => {
@@ -265,6 +345,26 @@ export function OfficeChatPanel({
     setPickerOpen((open) => !open);
     setPickerQuery("");
     setPickerFromInput(false);
+  };
+
+  /** 点击动态快捷指令：设置对应引用并预填提示词 */
+  const handleQuickFileAction = (action: {
+    anchor: OfficeViewAnchor | null;
+    prompt: string;
+    source: "current-file" | "selection";
+  }) => {
+    if (!selectedFile) return;
+    const ref = contextRefFromFile(selectedFile, action.anchor, {
+      source: action.source,
+    });
+    if (!addComposerContextRef(ref)) {
+      setLimitNotice(true);
+      return;
+    }
+    setLimitNotice(false);
+    setContextDismissed(false);
+    setInput(action.prompt);
+    setChatDirty(action.prompt.trim().length > 0);
   };
 
   /** 渲染消息正文：助手回答定位标记转为 chip，非法或文件不存在时降级普通文本 */
@@ -478,6 +578,26 @@ export function OfficeChatPanel({
       {pendingMessage && (
         <div className="px-3 py-1.5 text-xs text-center text-gray-500 bg-yellow-50 dark:bg-yellow-950 dark:text-yellow-400">
           {t("office.generationQueued", "正在生成中，您的消息已排队...")}
+        </div>
+      )}
+
+      {/* 与当前文件相关的动态快捷指令 */}
+      {selectedFile && fileQuickActions.length > 0 && (
+        <div
+          data-testid="office-quick-actions"
+          className="flex flex-wrap gap-1 border-t border-gray-200 dark:border-gray-700 px-2 pt-1.5"
+        >
+          {fileQuickActions.map((action) => (
+            <button
+              key={action.key}
+              type="button"
+              data-testid="office-quick-action"
+              onClick={() => handleQuickFileAction(action)}
+              className="rounded-full border border-gray-200 px-2 py-0.5 text-[11px] text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+            >
+              {action.label}
+            </button>
+          ))}
         </div>
       )}
 

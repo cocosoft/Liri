@@ -72,7 +72,7 @@ function formatStatNumber(value: number): string {
 }
 
 /** 预览缓存载荷版本（新增样式/隐藏表字段后旧缓存需重解析） */
-const XLSX_PREVIEW_CACHE_VERSION = 7;
+const XLSX_PREVIEW_CACHE_VERSION = 8;
 
 /** 合并单元格填充与字体/边框/对齐样式为内联 style（选区/搜索以半透明叠加层覆盖） */
 function buildCellInlineStyle(
@@ -123,6 +123,17 @@ function buildCellInlineStyle(
   if (cell.color) style.color = cell.color;
   if (cell.align) style.textAlign = cell.align;
   if (cell.verticalAlign) style.verticalAlign = cell.verticalAlign;
+  if (cell.indent) {
+    style.paddingLeft = `${Math.min(80, 8 + cell.indent * 8)}px`;
+  }
+  if (cell.textRotation !== undefined && cell.textRotation > 0) {
+    style.writingMode = "vertical-rl";
+    if (cell.textRotation === 255) {
+      style.textOrientation = "upright";
+    } else if (cell.textRotation <= 90) {
+      style.transform = "rotate(180deg)";
+    }
+  }
   if (cell.wrap) {
     style.whiteSpace = "pre-wrap";
     style.wordBreak = "break-word";
@@ -1167,14 +1178,41 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
                     }
                     const clipWrapContent =
                       cell?.wrap === true && clipHeight !== undefined;
+                    const cellText = cell?.text ?? "";
+                    const linkHref = cell?.hyperlink?.href;
+                    const linkLocation = cell?.hyperlink?.location;
+                    const cellTextNode = cell?.hyperlink ? (
+                      <a
+                        href={
+                          linkHref ??
+                          (linkLocation ? `#${linkLocation}` : undefined)
+                        }
+                        {...(linkHref
+                          ? { target: "_blank", rel: "noreferrer noopener" }
+                          : {})}
+                        title={
+                          cell.hyperlink.tooltip ?? linkHref ?? linkLocation
+                        }
+                        className="text-blue-600 underline"
+                        onClick={(event) => event.stopPropagation()}
+                        onMouseDown={(event) => event.stopPropagation()}
+                      >
+                        {cellText}
+                      </a>
+                    ) : (
+                      cellText
+                    );
                     const cellContent = cell?.icon ? (
                       <>
                         <span className="mr-1">{cell.icon}</span>
-                        {cell.text ?? ""}
+                        {cellTextNode}
                       </>
                     ) : (
-                      (cell?.text ?? "")
+                      cellTextNode
                     );
+                    const cellTitle = cell?.comment
+                      ? `${cell.comment}\n${cell.formula ?? cell.text ?? ""}`
+                      : (cell?.formula ?? cell?.text);
                     return (
                       <td
                         key={key}
@@ -1184,7 +1222,7 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
                         data-range={inRange ? "true" : undefined}
                         colSpan={cell?.colSpan}
                         rowSpan={rowSpan}
-                        title={cell?.formula ?? cell?.text}
+                        title={cellTitle}
                         onMouseDown={(event) => {
                           event.preventDefault();
                           tableWrapRef.current?.focus();
@@ -1227,7 +1265,8 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
                             });
                           }
                         }}
-                        className={`overflow-hidden text-ellipsis whitespace-nowrap border border-gray-200 px-2 py-1 cursor-cell
+                        className={`relative overflow-hidden text-ellipsis whitespace-nowrap border px-2 py-1 cursor-cell
+                          ${sheet.showGridLines === false ? "border-transparent" : "border-gray-200"}
                           ${cell?.numeric ? "text-right" : ""}
                           ${
                             isSelected
@@ -1252,6 +1291,13 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
                           </div>
                         ) : (
                           cellContent
+                        )}
+                        {cell?.comment && (
+                          <span
+                            aria-label={cell.comment}
+                            title={cell.comment}
+                            className="pointer-events-none absolute right-0 top-0 h-0 w-0 border-l-[6px] border-t-[6px] border-l-transparent border-t-red-500"
+                          />
                         )}
                       </td>
                     );

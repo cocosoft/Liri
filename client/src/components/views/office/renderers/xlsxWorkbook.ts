@@ -24,6 +24,10 @@ import {
   extractXlsxConditionalFormats,
   type XlsxCfBlock,
 } from "./xlsxConditionalFormat";
+import {
+  extractXlsxSheetAnnotations,
+  type XlsxSheetAnnotations,
+} from "./xlsxAnnotations";
 
 /** 单 sheet 最大渲染行列（超出部分截断并给出提示，避免大表撑爆 DOM） */
 export const XLSX_MAX_ROWS = 300;
@@ -47,12 +51,18 @@ export interface XlsxCellData extends XlsxCellStyle {
   dataBar?: { ratio: number; color: string };
   /** 条件格式图标集符号 */
   icon?: string;
+  /** 超链接（外部地址或内部位置） */
+  hyperlink?: { href?: string; location?: string; tooltip?: string };
+  /** 批注文本 */
+  comment?: string;
 }
 
 export interface XlsxSheetModel {
   name: string;
   /** 是否隐藏工作表（workbook.xml sheet state="hidden"/"veryHidden"） */
   hidden?: boolean;
+  /** 工作表关闭网格线（sheetView showGridLines="0"） */
+  showGridLines?: boolean;
   /** 冻结的顶部行数（0 = 不冻结） */
   freezeRows?: number;
   /** 冻结的左侧列数（0 = 不冻结） */
@@ -190,6 +200,7 @@ export function buildSheetModel(
   styles?: XlsxStyleSource,
   layout?: XlsxSheetLayoutDefaults,
   conditionalFormats?: readonly XlsxCfBlock[],
+  annotations?: XlsxSheetAnnotations,
 ): XlsxSheetModel {
   const meta = sheet as SheetWithMeta;
   const defaultRowHeightPx =
@@ -346,6 +357,44 @@ export function buildSheetModel(
     }
   }
 
+  if (annotations) {
+    const resolveKey = (ref: string): string | null => {
+      const match = /^([A-Za-z]+)(\d+)$/.exec(ref.trim());
+      if (!match) return null;
+      let col = 0;
+      for (const ch of match[1]!.toUpperCase()) {
+        col = col * 26 + (ch.charCodeAt(0) - 64);
+      }
+      const relR = Number(match[2]) - 1 - startRow;
+      const relC = col - 1 - startCol;
+      if (
+        relR < 0 ||
+        relC < 0 ||
+        relR >= rowCount ||
+        relC >= colCount
+      ) {
+        return null;
+      }
+      return `${relR}:${relC}`;
+    };
+    for (const [ref, link] of annotations.hyperlinks) {
+      const key = resolveKey(ref);
+      if (!key) continue;
+      const data = cells[key] ?? { text: "" };
+      data.hyperlink = link;
+      cells[key] = data;
+    }
+    for (const [ref, comment] of annotations.comments) {
+      const key = resolveKey(ref);
+      if (!key) continue;
+      const data = cells[key] ?? { text: "" };
+      data.comment = comment.author
+        ? `${comment.author}: ${comment.text}`
+        : comment.text;
+      cells[key] = data;
+    }
+  }
+
   const covered: string[] = [];
   for (const merge of meta["!merges"] ?? []) {
     const relR = merge.s.r - startRow;
@@ -443,6 +492,7 @@ export function buildSheetModel(
     hiddenCols,
     hiddenRows,
     formulaWithoutResultCount,
+    ...(annotations?.showGridLines === false ? { showGridLines: false } : {}),
     truncatedRows: totalRows > rowCount,
     truncatedCols: totalCols > colCount,
   };
@@ -566,6 +616,7 @@ function buildSheets(
   freezesBySheet?: Map<string, XlsxFreezePane>,
   layoutsBySheet?: Map<string, XlsxSheetLayoutDefaults>,
   conditionalsBySheet?: Map<string, XlsxCfBlock[]>,
+  annotationsBySheet?: Map<string, XlsxSheetAnnotations>,
 ): XlsxSheetModel[] {
   const metaSheets =
     (workbook as XLSX.WorkBook & WorkbookWithVisibility).Workbook?.Sheets ?? [];
@@ -577,6 +628,7 @@ function buildSheets(
       stylesBySheet?.get(name),
       layoutsBySheet?.get(name),
       conditionalsBySheet?.get(name),
+      annotationsBySheet?.get(name),
     );
     const meta =
       metaSheets.find((item) => item.name === name) ?? metaSheets[index];
@@ -606,6 +658,7 @@ export function parseXlsxWorkbook(
     extractXlsxFreezePanes(data),
     extractXlsxSheetLayoutDefaults(data),
     extractXlsxConditionalFormats(data),
+    extractXlsxSheetAnnotations(data),
   );
 }
 
@@ -626,6 +679,7 @@ export function parseXlsxWorkbookBundle(
       extractXlsxFreezePanes(data),
       extractXlsxSheetLayoutDefaults(data),
       extractXlsxConditionalFormats(data),
+      extractXlsxSheetAnnotations(data),
     ),
     unsupported: detectXlsxUnsupportedFeatures(data),
   };

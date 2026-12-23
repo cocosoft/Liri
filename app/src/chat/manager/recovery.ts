@@ -114,6 +114,7 @@ import {
   inspectNarrationStall,
 } from './narrationStallGuard';
 import type { StreamingAutoCheckpoint } from '../services/StreamingAutoCheckpoint.js';
+import type { KernelSessionRecoveryReport } from './kernelRuntimeProvider';
 import type { SessionLifecycleManager } from '../services/SessionLifecycleManager.js';
 import type { MessageService } from '../services/MessageService.js';
 import type { UnifiedTokenTracker } from '@modules/tokenBudget';
@@ -164,7 +165,12 @@ export interface ChatRecoveryDeps {
 }
 
 export class ChatRecovery {
-  constructor(private readonly deps: ChatRecoveryDeps) {}
+  constructor(
+    private readonly deps: ChatRecoveryDeps,
+    private readonly kernelRecovery?: {
+      recoverKernelSessions: () => Promise<KernelSessionRecoveryReport>;
+    }
+  ) {}
 
   /**
    * B1-3 / B1-4（P0-2 / P0-4）：**启动期恢复装配** —— 不依赖任何用户活动。
@@ -321,6 +327,13 @@ export class ChatRecovery {
   async bootstrapRecovery(opts?: {
     rebuildState?: boolean;
   }): Promise<RecoveryReport> {
+    try {
+      await this.kernelRecovery?.recoverKernelSessions();
+    } catch (err) {
+      logger.warn('新内核会话启动恢复失败（不阻断启动）', {
+        error: String(err),
+      });
+    }
     const gateway = this.deps.getSessionGateway();
     // 2026-11-21（真机 52 paused / 4 error）：先对账**历史遗留**的陈旧崩溃徽标 ——
     // 逐条核对 `events.jsonl` 后这些会话的最后一个 turn 均已闭合，徽标是旧口径的产物。

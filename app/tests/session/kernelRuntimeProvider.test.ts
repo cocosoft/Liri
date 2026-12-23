@@ -169,4 +169,114 @@ describe('内核运行时生产提供器（P3）', () => {
 
     await provider.close();
   });
+
+  test('启动恢复：内核承载会话补工具结果与 turn/end，二次恢复幂等', async () => {
+    const { dataDir, hash, policyPath, kernelRoot } = setupPaths();
+    const store = new SessionCanaryPolicyStore(policyPath);
+    await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
+    const port = new JsonlSessionPersistence(kernelRoot);
+    const writer = await port.openForWrite('s-interrupted');
+    await writer.append({
+      type: 'turn/start',
+      time: 1,
+      data: { turn: 1 },
+      schemaVersion: 1,
+    });
+    await writer.append({
+      type: 'assistant/tool_call',
+      time: 2,
+      data: { toolCallId: 't1', name: 'bash', args: { command: 'echo' } },
+      schemaVersion: 1,
+    });
+    await writer.close();
+
+    const provider = createKernelRuntimeProvider({
+      dataDir,
+      worktreeHash: hash,
+    });
+    const report = await provider.recoverKernelSessions();
+    expect(report).toEqual({
+      enabled: true,
+      scanned: 1,
+      recovered: 1,
+      failures: 0,
+    });
+
+    const reader = await port.openReadOnly('s-interrupted');
+    const events: LiriEvent[] = [];
+    for await (const event of reader.readAll()) events.push(event);
+    expect(events.map((e) => e.type)).toEqual([
+      'turn/start',
+      'assistant/tool_call',
+      'tool/result',
+      'turn/end',
+    ]);
+    expect(events[2].data).toMatchObject({
+      callSeq: 2,
+      toolCallId: 't1',
+      isError: true,
+      failureKind: 'tool_error',
+    });
+
+    const second = await provider.recoverKernelSessions();
+    expect(second).toEqual({
+      enabled: true,
+      scanned: 1,
+      recovered: 0,
+      failures: 0,
+    });
+    await provider.close();
+  });
+
+  test('启动恢复：无策略文件 disabled；旧事实源会话不恢复', async () => {
+    const { dataDir, hash, policyPath, kernelRoot, legacyDirFor } =
+      setupPaths();
+    const disabled = createKernelRuntimeProvider({
+      dataDir,
+      worktreeHash: hash,
+    });
+    expect(await disabled.recoverKernelSessions()).toEqual({
+      enabled: false,
+      scanned: 0,
+      recovered: 0,
+      failures: 0,
+    });
+
+    const store = new SessionCanaryPolicyStore(policyPath);
+    await store.save({
+      ...DEFAULT_SESSION_CANARY_POLICY,
+      mode: 'allowlist',
+      allowlist: [],
+    });
+    const port = new JsonlSessionPersistence(kernelRoot);
+    const writer = await port.openForWrite('s-legacy-owned');
+    await writer.append({
+      type: 'turn/start',
+      time: 1,
+      data: { turn: 1 },
+      schemaVersion: 1,
+    });
+    await writer.close();
+    mkdirSync(legacyDirFor('s-legacy-owned'), { recursive: true });
+    writeFileSync(
+      join(legacyDirFor('s-legacy-owned'), 'messages.jsonl'),
+      `${lines.join('\n')}\n`,
+      'utf-8'
+    );
+
+    const provider = createKernelRuntimeProvider({
+      dataDir,
+      worktreeHash: hash,
+    });
+    const report = await provider.recoverKernelSessions();
+    expect(report.enabled).toBe(true);
+    expect(report.scanned).toBe(1);
+    expect(report.recovered).toBe(0);
+
+    const reader = await port.openReadOnly('s-legacy-owned');
+    const events: LiriEvent[] = [];
+    for await (const event of reader.readAll()) events.push(event);
+    expect(events.map((e) => e.type)).toEqual(['turn/start']);
+    await provider.close();
+  });
 });

@@ -836,6 +836,14 @@ export class SessionGateway {
       sessionId,
       costMs: Date.now() - startedAt,
     });
+    // 新内核承载会话的数据独立存放在内核根目录；必须一并删除，否则列表/读取会复活。
+    const kernelDelete =
+      this.config.kernelRead?.deleteSession ??
+      getSessionGatewayKernelReadProvider()?.deleteSession;
+    if (kernelDelete) {
+      await kernelDelete(sessionId);
+      logger.debug("deleteSession:内核会话数据已删除", { sessionId });
+    }
     // M2：直写 storage 删除后失效 SessionStore 缓存对应 key
     this.sessionStore?.invalidate(sessionId);
 

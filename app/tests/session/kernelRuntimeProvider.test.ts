@@ -343,6 +343,43 @@ describe('内核运行时生产提供器（P3）', () => {
     await provider.close();
   });
 
+  test('内核删除提供器：删除内核数据并清理策略标记，重复删除幂等', async () => {
+    const { dataDir, hash, policyPath, kernelRoot } = setupPaths();
+    const store = new SessionCanaryPolicyStore(policyPath);
+    await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
+    const port = new JsonlSessionPersistence(kernelRoot);
+    const writer = await port.openForWrite('s-del');
+    await writer.append({
+      type: 'user/message',
+      time: 1,
+      data: { content: 'bye', messageId: 'u1' },
+      schemaVersion: 1,
+    });
+    await writer.close();
+    await store.markSwitched('s-del');
+    const provider = createKernelRuntimeProvider({
+      dataDir,
+      worktreeHash: hash,
+    });
+    const read = new KernelSessionRuntime({
+      port,
+      store,
+      legacyFilePathForSession: (id) => join(dataDir, 'legacy', id),
+    });
+    expect((await read.readAllEvents('s-del')).length).toBe(1);
+    await read.close();
+
+    await provider.deleteKernelSession('s-del');
+    const policy = await store.load();
+    expect(policy.switched).not.toContain('s-del');
+    await expect(port.openReadOnly('s-del')).rejects.toThrow();
+    // 幂等：再次删除不抛错
+    await expect(
+      provider.deleteKernelSession('s-deleted-again')
+    ).resolves.toBeUndefined();
+    await provider.close();
+  });
+
   test('启动恢复：无策略文件 disabled；旧事实源会话不恢复', async () => {
     const { dataDir, hash, policyPath, kernelRoot, legacyDirFor } =
       setupPaths();

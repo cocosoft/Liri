@@ -106,6 +106,36 @@ describe('MCP 连接管理器诊断口径与关闭语义（真实 e2e 缺陷守�
     ).toBe(MCPServerStatus.CONNECTED);
   });
 
+  it('替换同名外部连接 ⇒ 关闭旧连接且不把新连接覆盖为失败', async () => {
+    getMCPServerManager().addServer('guard-replace', CONFIG);
+    let oldCleanups = 0;
+    const oldConn = {
+      name: 'guard-replace',
+      type: 'connected',
+      config: CONFIG,
+      capabilities: {},
+      client: { onclose: (() => {}) as (() => void) | null },
+      cleanup: async () => {
+        oldCleanups += 1;
+      },
+    } as unknown as ConnectedMCPServer;
+    const newConn = {
+      name: 'guard-replace',
+      type: 'connected',
+      config: CONFIG,
+      capabilities: {},
+      client: { onclose: null },
+      cleanup: async () => {},
+    } as unknown as ConnectedMCPServer;
+
+    mcpConnectionManager.registerExternalConnection(oldConn, []);
+    mcpConnectionManager.registerExternalConnection(newConn, []);
+
+    expect(oldConn.client.onclose).toBeUndefined();
+    expect(oldCleanups).toBe(1);
+    expect(mcpConnectionManager.getServer('guard-replace')).toBe(newConn);
+  });
+
   it('closeAll() 会关闭 SDK Client（调用其 cleanup）', async () => {
     let cleanupCalls = 0;
     const fakeConnected = {

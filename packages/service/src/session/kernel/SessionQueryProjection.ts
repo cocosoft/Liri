@@ -4,10 +4,11 @@
  * 与既有存储层 metadata 派生计数同口径（`computeConversationCounts`），
  * 标题/工作目录来自对应 log-only 事件，状态来自不变量回放结果。
  */
-import { computeConversationCounts } from '@openliri/infra/utils/sessionCounts';
-import type { LiriEvent } from '../types/events';
-import { replaySessionEvents } from '../state/sessionInvariant';
-import { deriveSessionSurface } from './SessionSurfaceProjection';
+import { computeConversationCounts } from "@openliri/infra/utils/sessionCounts";
+import type { LiriEvent } from "../types/events";
+import { replaySessionEvents } from "../state/sessionInvariant";
+import { deriveSessionSurface } from "./SessionSurfaceProjection";
+import type { SessionProjectionOverlay } from "./SessionMessageProjectionOverlay";
 
 export interface SessionSummaryProjection {
   sessionId: string;
@@ -32,11 +33,12 @@ export interface ProjectedMessageMatch {
 }
 
 export function projectSessionSummary(
-  events: readonly LiriEvent[]
+  events: readonly LiriEvent[],
+  overlay?: SessionProjectionOverlay | null,
 ): SessionSummaryProjection {
-  const surface = deriveSessionSurface(events);
+  const surface = deriveSessionSurface(events, overlay);
   const counts = computeConversationCounts(
-    surface.messages as Array<{ role?: string }>
+    surface.messages as Array<{ role?: string }>,
   );
   const replay = replaySessionEvents(events);
   let lastSeq = 0;
@@ -46,15 +48,15 @@ export function projectSessionSummary(
   for (const event of events) {
     if (event.seq > lastSeq) lastSeq = event.seq;
     if (event.time > lastActivityAt) lastActivityAt = event.time;
-    if (event.type === 'session/title') {
+    if (event.type === "session/title") {
       const data = event.data as { title?: unknown };
-      if (typeof data.title === 'string' && data.title.length > 0) {
+      if (typeof data.title === "string" && data.title.length > 0) {
         title = data.title;
       }
-    } else if (event.type === 'session/workspace_changed') {
+    } else if (event.type === "session/workspace_changed") {
       const data = event.data as { workspacePath?: unknown };
       if (data.workspacePath === null) workspacePath = null;
-      else if (typeof data.workspacePath === 'string') {
+      else if (typeof data.workspacePath === "string") {
         workspacePath = data.workspacePath;
       }
     }
@@ -80,17 +82,14 @@ export interface SearchProjectedOptions {
 export function searchProjectedMessages(
   events: readonly LiriEvent[],
   query: string,
-  options: SearchProjectedOptions = {}
+  options: SearchProjectedOptions = {},
 ): ProjectedMessageMatch[] {
   const q = query.trim().toLowerCase();
   if (!q) return [];
   const projection = deriveSessionSurface(events);
   const matches: ProjectedMessageMatch[] = [];
   for (const message of projection.messages) {
-    if (
-      !message.content ||
-      !message.content.toLowerCase().includes(q)
-    ) {
+    if (!message.content || !message.content.toLowerCase().includes(q)) {
       continue;
     }
     matches.push({

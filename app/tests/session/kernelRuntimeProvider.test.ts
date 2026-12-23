@@ -228,6 +228,62 @@ describe('内核运行时生产提供器（P3）', () => {
     await provider.close();
   });
 
+  test('内核读取/搜索应用旧 metadata 删除墓碑与消息编辑覆盖', async () => {
+    const { dataDir, hash, policyPath, kernelRoot, legacyDirFor } =
+      setupPaths();
+    const store = new SessionCanaryPolicyStore(policyPath);
+    await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
+    const port = new JsonlSessionPersistence(kernelRoot);
+    const writer = await port.openForWrite('s-overlay');
+    await writer.append({
+      type: 'user/message',
+      time: 1,
+      data: { content: 'keep me', messageId: 'u1' },
+      schemaVersion: 1,
+    });
+    await writer.append({
+      type: 'assistant/text',
+      time: 2,
+      data: { content: 'deleted-secret', messageId: 'a1' },
+      schemaVersion: 1,
+    });
+    await writer.append({
+      type: 'assistant/text',
+      time: 3,
+      data: { content: 'old text', messageId: 'a2' },
+      schemaVersion: 1,
+    });
+    await writer.close();
+    mkdirSync(legacyDirFor('s-overlay'), { recursive: true });
+    writeFileSync(
+      join(legacyDirFor('s-overlay'), 'session.json'),
+      JSON.stringify({
+        metadata: {
+          deletedMessageRanges: [{ startSeq: 2, endSeq: 2 }],
+          messageOverrides: { a2: { content: 'edited text' } },
+        },
+      }),
+      'utf-8'
+    );
+
+    const provider = createKernelRuntimeProvider({
+      dataDir,
+      worktreeHash: hash,
+    });
+    const hook = provider.getKernelStreamRead();
+    expect(hook).not.toBeNull();
+    const messages = await hook!.readSessionMessages('s-overlay');
+    expect(messages).not.toBeNull();
+    expect(messages!.map((m) => m.id)).toEqual(['u1', 'a2']);
+    expect(messages!.find((m) => m.id === 'a2')?.content).toBe('edited text');
+
+    const deletedSearch = await provider.searchKernelMessages('deleted-secret');
+    expect(deletedSearch?.results ?? []).toEqual([]);
+    const editedSearch = await provider.searchKernelMessages('edited text');
+    expect(editedSearch?.results.length ?? 0).toBeGreaterThan(0);
+    await provider.close();
+  });
+
   test('启动恢复：无策略文件 disabled；旧事实源会话不恢复', async () => {
     const { dataDir, hash, policyPath, kernelRoot, legacyDirFor } =
       setupPaths();

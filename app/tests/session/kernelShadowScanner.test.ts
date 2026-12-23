@@ -121,7 +121,7 @@ describe('只读影子扫描器（P3）', () => {
     expect(missingKernel.ok).toBe(false);
   });
 
-  test('旧 v1 events + metadata 删除墓碑 ⇒ 影子对比按旧 UI 可见口径判定 mismatch', async () => {
+  test('旧 v1 events + metadata 删除墓碑 ⇒ 影子和内核读路径同口径应用后一致', async () => {
     const root = newRoot();
     const legacyPath = join(root, 'events.jsonl');
     const events = [
@@ -167,11 +167,12 @@ describe('只读影子扫描器（P3）', () => {
       port,
     });
     expect(r.status).toBe('compared');
-    expect(r.ok).toBe(false);
-    expect(r.report?.issues.map((i) => i.kind)).toContain('extra-in-derived');
+    expect(r.ok).toBe(true);
+    expect(r.legacyMessages).toBe(1);
+    expect(r.report?.derivedCount).toBe(1);
   });
 
-  test('旧 v1 events + metadata 消息编辑覆盖 ⇒ 影子对比检测内容不一致', async () => {
+  test('旧 v1 events + metadata 消息编辑覆盖 ⇒ 影子与内核读路径同口径应用后一致', async () => {
     const root = newRoot();
     const legacyPath = join(root, 'events.jsonl');
     const events = [
@@ -219,8 +220,8 @@ describe('只读影子扫描器（P3）', () => {
       port,
     });
     expect(r.status).toBe('compared');
-    expect(r.ok).toBe(false);
-    expect(r.report?.issues.map((i) => i.kind)).toContain('content-mismatch');
+    expect(r.ok).toBe(true);
+    expect(r.report?.derivedCount).toBe(2);
   });
 
   test('批量扫描汇总计数', async () => {

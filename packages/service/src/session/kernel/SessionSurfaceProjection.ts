@@ -5,12 +5,19 @@
  * - `messages`：复用既有 EventMessageDeriver 单一派生实现（禁止复制第二套派生逻辑）；
  * - `logOnlyCount`：仅审计/遥测等不投影为消息面的事件条数。
  */
-import { EVENT_SURFACE_CLASS, SESSION_EVENT_SURFACE } from '../contracts/eventSurface';
-import type { LiriEvent } from '../types/events';
+import {
+  EVENT_SURFACE_CLASS,
+  SESSION_EVENT_SURFACE,
+} from "../contracts/eventSurface";
+import type { LiriEvent } from "../types/events";
 import {
   deriveMessagesFromEvents,
   type DerivedMessage,
-} from '../storage/EventMessageDeriver';
+} from "../storage/EventMessageDeriver";
+import {
+  applySessionProjectionOverlay,
+  type SessionProjectionOverlay,
+} from "./SessionMessageProjectionOverlay";
 
 export interface SessionSurfaceProjection {
   surfaceEvents: LiriEvent[];
@@ -19,16 +26,16 @@ export interface SessionSurfaceProjection {
   messages: DerivedMessage[];
 }
 
-export function filterSurfaceEvents(
-  events: readonly LiriEvent[]
-): LiriEvent[] {
+export function filterSurfaceEvents(events: readonly LiriEvent[]): LiriEvent[] {
   return events.filter(
-    (event) => SESSION_EVENT_SURFACE[event.type] === EVENT_SURFACE_CLASS.surface
+    (event) =>
+      SESSION_EVENT_SURFACE[event.type] === EVENT_SURFACE_CLASS.surface,
   );
 }
 
 export function deriveSessionSurface(
-  events: readonly LiriEvent[]
+  events: readonly LiriEvent[],
+  overlay?: SessionProjectionOverlay | null,
 ): SessionSurfaceProjection {
   const surfaceEvents: LiriEvent[] = [];
   const logOnlyEvents: LiriEvent[] = [];
@@ -41,7 +48,8 @@ export function deriveSessionSurface(
   }
   // 派生实现仍接收全量事件：log-only 控制事件（如挂起标记）可影响消息收尾元数据，
   // 但不进入 surfaceEvents 列表（严格区分“消息面事件”与“可影响派生的控制事件”）。
-  const messages = deriveMessagesFromEvents([...events], []);
+  const derived = deriveMessagesFromEvents([...events], []);
+  const messages = applySessionProjectionOverlay(derived, overlay);
   return {
     surfaceEvents,
     logOnlyEvents,

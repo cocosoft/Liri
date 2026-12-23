@@ -115,7 +115,13 @@ export class KernelRuntimeProvider {
       legacyFilePathForSession: (sessionId) =>
         join(dataDir, 'sessions', hash, sessionId, 'messages.jsonl'),
     });
-    const append = createKernelStreamAppend(runtime);
+    const append = createKernelStreamAppend(runtime, {
+      // 无旧事件/消息产物的会话按新会话参与路由（new-sessions 模式首次写入即可切内核）；
+      // 已存在旧资产（messages.jsonl/events*）的会话仍走影子门禁。
+      routeOptions: (sessionId) => ({
+        isNewSession: !this.hasLegacyArtifacts(sessionId, dataDir, hash),
+      }),
+    });
     const readEventsForSession = async (sessionId: string) => {
       let events;
       try {

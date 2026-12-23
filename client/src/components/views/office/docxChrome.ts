@@ -657,6 +657,7 @@ function renderParagraph(p: Element, ctx: HeaderFooterContext): string {
     const rPrSources: Array<Element | null | undefined> = [
       rPr,
       ...characterStyleChain.map((style) => style.rPr),
+      childElement(pPr, "rPr"),
       ...paragraphStyleChain.map((style) => style.rPr),
       ctx.styles.defaultRPr,
     ];

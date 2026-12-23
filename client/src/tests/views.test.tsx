@@ -221,6 +221,32 @@ describe("FileExplorerPage", () => {
       expect(readDetail).not.toHaveBeenCalled();
     },
   );
+
+  it("Markdown 预览展示 frontmatter 并可切换源码", async () => {
+    vi.spyOn(fileService, "listDir").mockResolvedValue([
+      { name: "notes.md", path: "notes.md", type: "file", size: 20 },
+    ]);
+    vi.spyOn(fileService, "readFileDetail").mockResolvedValue({
+      content: "---\ntitle: 测试文档\n---\n# 正文",
+      isBase64: false,
+      mimeType: "text/markdown",
+    });
+    render(
+      <MemoryRouter>
+        <FileExplorerPage />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByText("👁️ 预览"));
+    expect(await screen.findByTestId("md-frontmatter")).toHaveTextContent(
+      "测试文档",
+    );
+    fireEvent.click(screen.getByTestId("file-page-markdown-source"));
+    await waitFor(() =>
+      expect(screen.queryByTestId("md-frontmatter")).toBeNull(),
+    );
+    expect(document.body.textContent).toContain("title: 测试文档");
+  });
 });
 
 describe("KnowledgePage", () => {

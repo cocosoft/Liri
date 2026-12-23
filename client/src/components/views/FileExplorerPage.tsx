@@ -21,8 +21,10 @@ import CodePreview from "../ChatArea/CodePreview";
 import HtmlPreview from "../ChatArea/HtmlPreview";
 import ImagePreview from "../ChatArea/ImagePreview";
 import MarkdownRenderer from "../ChatArea/MarkdownRenderer";
+import MarkdownFrontmatterView from "../ChatArea/markdown/MarkdownFrontmatterView";
 import OfficePreview from "../ChatArea/OfficePreview";
 import PdfPreview from "../ChatArea/PdfPreview";
+import { parseMarkdownFrontmatter } from "./office/markdownFrontmatter";
 import { currentLocale } from "../../utils/format";
 import { formatJsonContent } from "../../utils/jsonPreview";
 
@@ -112,6 +114,14 @@ const CATEGORY_CONFIG: Partial<
 };
 
 /** 目录树根配置（`labelKey` 由渲染处 t() 解析） */
+/** Markdown 预览/源码切换按钮样式 */
+const filePagePreviewButtonClass = (active: boolean) =>
+  `rounded px-2 py-0.5 transition-colors ${
+    active
+      ? "bg-blue-600 text-white"
+      : "text-gray-600 hover:bg-gray-200 dark:text-gray-300 dark:hover:bg-gray-700"
+  }`;
+
 /** 由预览组件自行从 /api/file/stream 读取内容的文件类型（不走文本读取） */
 const FILE_EXPLORER_SELF_LOADING_TYPES: ReadonlyArray<FilePreview["type"]> = [
   "image",
@@ -903,7 +913,7 @@ interface FilePreviewModalProps {
  * 根据文件类型选择不同的渲染方式：
  * - image: 复用 ImagePreview（鉴权读取 + 缩放拖拽）
  * - code: 代码预览（复用 CodePreview，按文件路径识别语法）
- * - markdown: Markdown 渲染（复用 MarkdownRenderer）
+ * - markdown: frontmatter 字段展示 + MarkdownRenderer/CodePreview 预览源码切换
  * - json: 格式化 JSON（复用 CodePreview）
  * - yaml: 代码预览（复用 CodePreview）
  * - html: 复用 HtmlPreview（静态安全 / 交互沙箱 / 源码）
@@ -917,7 +927,12 @@ function FilePreviewModal({
   onSendToAI,
   onSaveToKnowledge,
 }: FilePreviewModalProps) {
+  const { t } = useTranslation();
   const [copySuccess, setCopySuccess] = useState(false);
+  const [markdownAsSource, setMarkdownAsSource] = useState(false);
+  useEffect(() => {
+    setMarkdownAsSource(false);
+  }, [preview.path]);
 
   const handleCopyContent = async () => {
     try {
@@ -977,8 +992,9 @@ function FilePreviewModal({
     );
   }
 
-  // Markdown 渲染
+  // Markdown 渲染（frontmatter 字段展示 + 预览/源码切换）
   if (preview.type === "markdown") {
+    const parsedMarkdown = parseMarkdownFrontmatter(preview.content);
     return (
       <ModalOverlay onClose={onClose}>
         <ModalHeader
@@ -990,9 +1006,47 @@ function FilePreviewModal({
           copySuccess={copySuccess}
           showCopy={isTextContent}
         />
-        <div className="flex-1 overflow-auto p-4 max-w-none">
-          <MarkdownRenderer content={preview.content} />
+        <div className="flex shrink-0 items-center justify-end gap-1 border-b border-gray-200 bg-gray-50 px-4 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-900">
+          <button
+            type="button"
+            data-testid="file-page-markdown-preview"
+            aria-pressed={!markdownAsSource}
+            onClick={() => setMarkdownAsSource(false)}
+            className={filePagePreviewButtonClass(!markdownAsSource)}
+          >
+            {t("office.markdownViewPreview", "预览")}
+          </button>
+          <button
+            type="button"
+            data-testid="file-page-markdown-source"
+            aria-pressed={markdownAsSource}
+            onClick={() => setMarkdownAsSource(true)}
+            className={filePagePreviewButtonClass(markdownAsSource)}
+          >
+            {t("office.markdownViewSource", "源码")}
+          </button>
         </div>
+        {markdownAsSource ? (
+          <div className="min-h-0 flex-1">
+            <CodePreview
+              key={preview.path}
+              code={preview.content}
+              filePath={preview.path}
+              language="markdown"
+            />
+          </div>
+        ) : (
+          <div className="flex-1 overflow-auto p-4 max-w-none">
+            <MarkdownFrontmatterView
+              fields={parsedMarkdown.fields}
+              raw={parsedMarkdown.raw}
+            />
+            <MarkdownRenderer
+              content={parsedMarkdown.body}
+              baseFilePath={preview.path}
+            />
+          </div>
+        )}
       </ModalOverlay>
     );
   }

@@ -56,7 +56,11 @@ function makeMultiSectionDocxBlob(): Blob {
   const footerXml =
     dec +
     `<w:ftr ${wNs}><w:p><w:r><w:t>第 </w:t></w:r>` +
-    '<w:r><w:fldChar w:fldCharType="begin"/><w:instrText>PAGE</w:instrText><w:fldChar w:fldCharType="separate"/><w:t>1</w:t><w:fldChar w:fldCharType="end"/></w:r>' +
+    '<w:fldSimple w:instr=" PAGE "><w:r><w:t>1</w:t></w:r></w:fldSimple>' +
+    "<w:r><w:t> 页 本页共 </w:t></w:r>" +
+    '<w:fldSimple w:instr=" SECTIONPAGES "><w:r><w:t>1</w:t></w:r></w:fldSimple>' +
+    "<w:r><w:t> 页 总 </w:t></w:r>" +
+    '<w:fldSimple w:instr=" NUMPAGES "><w:r><w:t>1</w:t></w:r></w:fldSimple>' +
     "<w:r><w:t> 页</w:t></w:r></w:p></w:ftr>";
   const zipped = zipSync({
     "[Content_Types].xml": strToU8(dec + "<Types/>"),
@@ -180,7 +184,7 @@ describe("DocxRenderer 纸张化预览", () => {
     expect(downloadMock).toHaveBeenCalledTimes(1);
     const entry = useOfficeStore.getState().previewCache[file.id];
     expect(JSON.parse(entry?.data ?? "{}")).toMatchObject({
-      cacheVersion: 3,
+      cacheVersion: 4,
     });
   });
 
@@ -245,7 +249,7 @@ describe("DocxRenderer 纸张化预览", () => {
     ).toBe("正文页眉");
     expect(
       papers[1]?.querySelector('[data-testid="docx-page-footer"]')?.textContent,
-    ).toBe("第 1 页");
+    ).toBe("第 1 页 本页共 1 页 总 2 页");
     expect(papers[1]).toHaveAttribute("data-logical-page", "1");
   });
 

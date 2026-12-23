@@ -21,7 +21,9 @@ export type DocxPageNumberFormat =
   | "lowerRoman"
   | "upperRoman"
   | "lowerLetter"
-  | "upperLetter";
+  | "upperLetter"
+  | "chineseCounting"
+  | "chineseCountingThousand";
 
 export interface DocxSectionChrome {
   headerHtml: string | null;
@@ -125,6 +127,7 @@ function fieldToken(instr: string): string | null {
     return format ? `{{PAGE:${format}}}` : "{{PAGE}}";
   }
   if (/^NUMPAGES(?:\s|\\|$)/.test(normalized)) return "{{NUMPAGES}}";
+  if (/^SECTIONPAGES(?:\s|\\|$)/.test(normalized)) return "{{SECTIONPAGES}}";
   return null;
 }
 
@@ -170,7 +173,35 @@ function toLetters(value: number, upper: boolean): string {
   return upper ? out : out.toLowerCase();
 }
 
-/** 按 Word 页码格式（decimal/罗马数字/字母）格式化页码 */
+function toChineseNumber(value: number): string {
+  if (!Number.isFinite(value) || value <= 0 || value > 9999) {
+    return String(value);
+  }
+  const digits = "零一二三四五六七八九";
+  const units = ["", "十", "百", "千"];
+  const n = Math.floor(value);
+  if (n < 10) return digits[n]!;
+  if (n < 20) return `十${n % 10 === 0 ? "" : digits[n % 10]!}`;
+  const text = String(n);
+  const parts: string[] = [];
+  let zeroPending = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const digit = Number(text[i]);
+    const position = text.length - 1 - i;
+    if (digit === 0) {
+      zeroPending = parts.length > 0;
+      continue;
+    }
+    if (zeroPending) {
+      parts.push("零");
+      zeroPending = false;
+    }
+    parts.push(digits[digit]! + units[position]!);
+  }
+  return parts.join("");
+}
+
+/** 按 Word 页码格式（decimal/罗马数字/字母/中文数字）格式化页码 */
 export function formatDocxPageNumber(
   value: number,
   format?: DocxPageNumberFormat,
@@ -184,6 +215,9 @@ export function formatDocxPageNumber(
       return toLetters(value, true);
     case "lowerLetter":
       return toLetters(value, false);
+    case "chineseCounting":
+    case "chineseCountingThousand":
+      return toChineseNumber(value);
     default:
       return String(value);
   }
@@ -1085,6 +1119,8 @@ function parseSectionNumbering(sectPr: string): {
     upperRoman: "upperRoman",
     lowerLetter: "lowerLetter",
     upperLetter: "upperLetter",
+    chineseCounting: "chineseCounting",
+    chineseCountingThousand: "chineseCountingThousand",
   };
   if (fmt && formatMap[fmt]) {
     result.pageNumberFormat = formatMap[fmt];
@@ -1295,6 +1331,7 @@ export function fillDocxPageTokens(
   pageNumber: number,
   totalPages: number,
   format?: DocxPageNumberFormat,
+  sectionPages?: number,
 ): string {
   const validFormats: DocxPageNumberFormat[] = [
     "decimal",
@@ -1302,6 +1339,8 @@ export function fillDocxPageTokens(
     "upperRoman",
     "lowerLetter",
     "upperLetter",
+    "chineseCounting",
+    "chineseCountingThousand",
   ];
   return html
     .replace(
@@ -1315,5 +1354,9 @@ export function fillDocxPageTokens(
         return formatDocxPageNumber(pageNumber, tokenFormat);
       },
     )
-    .replace(/\{\{NUMPAGES\}\}/g, String(totalPages));
+    .replace(/\{\{NUMPAGES\}\}/g, String(totalPages))
+    .replace(
+      /\{\{SECTIONPAGES\}\}/g,
+      formatDocxPageNumber(sectionPages ?? totalPages, format),
+    );
 }

@@ -51,7 +51,7 @@ interface DocxRendererProps {
 }
 
 /** 预览缓存载荷版本（页眉页脚样式继承/空白页修复后旧缓存需回源重解析） */
-const DOCX_PREVIEW_CACHE_VERSION = 3;
+const DOCX_PREVIEW_CACHE_VERSION = 4;
 
 /** 标题/引用样式映射（Word 样式名 → 语义 HTML） */
 const DOCX_STYLE_MAP = [
@@ -89,7 +89,9 @@ function parseSectionChrome(raw: unknown): DocxSectionChrome | null {
     format === "lowerRoman" ||
     format === "upperRoman" ||
     format === "lowerLetter" ||
-    format === "upperLetter";
+    format === "upperLetter" ||
+    format === "chineseCounting" ||
+    format === "chineseCountingThousand";
   return {
     headerHtml: strOrNull(parsed.headerHtml),
     footerHtml: strOrNull(parsed.footerHtml),
@@ -152,7 +154,9 @@ function parseCachedChrome(raw: string | undefined): DocxPageChrome | null {
 
 interface RenderedDocxPageMeta {
   section: DocxSectionChrome;
+  sectionIndex: number;
   pageNumber: number;
+  sectionPageCount: number;
   isFirstOfSection: boolean;
 }
 
@@ -165,28 +169,45 @@ function resolveDocxPageMeta(
     chrome.sections && chrome.sections.length > 0 ? chrome.sections : [chrome];
   let currentSectionIdx = 0;
   let currentNumber = 0;
-  return pages.map((_, index) => {
-    const rawIdx = pageSections?.[index];
-    let sectionIdx =
-      typeof rawIdx === "number" &&
-      Number.isInteger(rawIdx) &&
-      rawIdx >= 0 &&
-      rawIdx < sections.length
-        ? rawIdx
-        : currentSectionIdx;
-    if (sectionIdx < currentSectionIdx) sectionIdx = currentSectionIdx;
-    const section = sections[sectionIdx]!;
-    const isFirstOfSection =
-      index === 0 || sectionIdx !== currentSectionIdx;
-    if (isFirstOfSection) {
-      currentNumber =
-        section.pageNumberStart ?? (index === 0 ? 1 : currentNumber + 1);
-      currentSectionIdx = sectionIdx;
-    } else {
-      currentNumber += 1;
-    }
-    return { section, pageNumber: currentNumber, isFirstOfSection };
-  });
+  const resolved: Array<Omit<RenderedDocxPageMeta, "sectionPageCount">> =
+    pages.map((_, index) => {
+      const rawIdx = pageSections?.[index];
+      let sectionIdx =
+        typeof rawIdx === "number" &&
+        Number.isInteger(rawIdx) &&
+        rawIdx >= 0 &&
+        rawIdx < sections.length
+          ? rawIdx
+          : currentSectionIdx;
+      if (sectionIdx < currentSectionIdx) sectionIdx = currentSectionIdx;
+      const section = sections[sectionIdx]!;
+      const isFirstOfSection =
+        index === 0 || sectionIdx !== currentSectionIdx;
+      if (isFirstOfSection) {
+        currentNumber =
+          section.pageNumberStart ?? (index === 0 ? 1 : currentNumber + 1);
+        currentSectionIdx = sectionIdx;
+      } else {
+        currentNumber += 1;
+      }
+      return {
+        section,
+        sectionIndex: sectionIdx,
+        pageNumber: currentNumber,
+        isFirstOfSection,
+      };
+    });
+  const sectionCounts = new Map<number, number>();
+  for (const meta of resolved) {
+    sectionCounts.set(
+      meta.sectionIndex,
+      (sectionCounts.get(meta.sectionIndex) ?? 0) + 1,
+    );
+  }
+  return resolved.map((meta) => ({
+    ...meta,
+    sectionPageCount: sectionCounts.get(meta.sectionIndex) ?? 1,
+  }));
 }
 
 export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
@@ -570,6 +591,7 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
                         logicalPageNumber,
                         totalPages,
                         section.pageNumberFormat,
+                        meta.sectionPageCount,
                       ),
                     }}
                   />
@@ -596,6 +618,7 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
                         logicalPageNumber,
                         totalPages,
                         section.pageNumberFormat,
+                        meta.sectionPageCount,
                       ),
                     }}
                   />

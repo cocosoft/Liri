@@ -96,6 +96,18 @@ describe("xlsxWorkbook 表格模型", () => {
     expect(model.customRowHeights).toEqual([true, true, true]);
   });
 
+  it("仅 customHeight 标记的行视为自定义行高（有 ht 的自动行高仍可按内容撑开）", () => {
+    const ws = XLSX.utils.aoa_to_sheet([["A"], ["B"], ["C"]]);
+    ws["!rows"] = [{ hpt: 30 }, { hpt: 50 }, {}];
+    const model = buildSheetModel("Sheet1", ws, undefined, undefined, undefined, {
+      comments: new Map(),
+      hyperlinks: new Map(),
+      customRowHeights: new Set([0, 2]),
+    });
+    expect(model.rowHeights).toEqual([40, 67, 28]);
+    expect(model.customRowHeights).toEqual([true, false, false]);
+  });
+
   it("合并单元格补齐外框边框（底边/右边来自边缘单元格），不修改共享样式对象", () => {
     const a1Border: XlsxBorderSides = {
       top: "1px solid #111111",

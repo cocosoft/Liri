@@ -36,7 +36,7 @@ function makeAnnotatedZip(): ArrayBuffer {
       `${dec}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
         '<sheetViews><sheetView showGridLines="0" workbookViewId="0"/></sheetViews>' +
         '<cols><col min="2" max="3" outlineLevel="1"/></cols>' +
-        '<sheetData><row r="2" outlineLevel="1"><c r="A2"><v>1</v></c></row></sheetData>' +
+        '<sheetData><row r="1" ht="43.8" customHeight="1"/><row r="2" outlineLevel="1" ht="50"><c r="A2"><v>1</v></c></row></sheetData>' +
         '<pageSetup orientation="landscape" paperSize="9" scale="80"/>' +
         "<hyperlinks>" +
         '<hyperlink ref="A1" r:id="rIdH" tooltip="官网"/>' +
@@ -88,6 +88,8 @@ describe("xlsxAnnotations 批注/超链接/网格线/文本方向", () => {
         },
       ],
     });
+    expect(sheet?.customRowHeights.has(0)).toBe(true);
+    expect(sheet?.customRowHeights.has(1)).toBe(false);
     expect(sheet?.outline?.rows.get(1)).toBe(1);
     expect(sheet?.outline?.cols.get(1)).toBe(1);
     expect(sheet?.outline?.cols.get(2)).toBe(1);

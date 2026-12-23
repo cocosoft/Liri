@@ -500,7 +500,14 @@ export function buildSheetModel(
     resolveRowHeight(rowsMeta[startRow + r]),
   );
   const fallbackRowHeight = defaultRowHeightPx ?? 28;
-  const customRowHeights = rowHeightValues.map((h) => h !== null);
+  // SheetJS 对带 ht 的自动行高也会给出 hpx；仅 raw XML 显式 customHeight 才视为固定行高，
+  // 否则自动行高会按内容撑开（否则真实业务表的换行文本被裁掉）
+  const explicitCustomRows = annotations?.customRowHeights;
+  const customRowHeights = rowHeightValues.map(
+    (h, r) =>
+      h !== null &&
+      (explicitCustomRows ? explicitCustomRows.has(startRow + r) : true),
+  );
   const rowHeights = rowHeightValues.some((h) => h !== null)
     ? rowHeightValues.map((h) => h ?? fallbackRowHeight)
     : [];

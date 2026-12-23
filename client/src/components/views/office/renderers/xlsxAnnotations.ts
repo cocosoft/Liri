@@ -52,6 +52,8 @@ export interface XlsxPrintSetup {
 export interface XlsxSheetAnnotations {
   comments: Map<string, XlsxCellComment>;
   hyperlinks: Map<string, XlsxCellHyperlink>;
+  /** 显式自定义行高（row customHeight="1"）的绝对 0-based 行号集合 */
+  customRowHeights: Set<number>;
   /** false 表示工作表关闭网格线（showGridLines="0"） */
   showGridLines?: boolean;
   /** 自动筛选区域与条件（只读展示，不实际过滤） */
@@ -246,6 +248,19 @@ function parseAutoFilter(sheetXml: string): XlsxAutoFilter | undefined {
   return { ref: ref.trim().toUpperCase(), columns };
 }
 
+/** 解析显式自定义行高（仅 customHeight 才视为固定行高，排除 Excel 缓存的自动行高 ht） */
+function parseCustomRowHeights(sheetXml: string): Set<number> {
+  const rows = new Set<number>();
+  for (const match of sheetXml.matchAll(/<row\b([^>]*?)\/?>/g)) {
+    const tag = `<row ${match[1] ?? ""}>`;
+    const custom = readXmlAttr(tag, "customHeight");
+    if (custom !== "1" && custom !== "true") continue;
+    const rowIndex = Number(readXmlAttr(tag, "r"));
+    if (Number.isInteger(rowIndex) && rowIndex > 0) rows.add(rowIndex - 1);
+  }
+  return rows;
+}
+
 function parseOutline(sheetXml: string): XlsxSheetOutline | undefined {
   const rows = new Map<number, number>();
   for (const match of sheetXml.matchAll(/<row\b([^>]*?)\/?>/g)) {
@@ -406,27 +421,20 @@ export function extractXlsxSheetAnnotations(
       }
       const autoFilter = parseAutoFilter(sheetXml);
       const outline = parseOutline(sheetXml);
+      const customRowHeights = parseCustomRowHeights(sheetXml);
       const printSetup = parsePrintSetup(
         sheetXml,
         printAreas.get(currentSheetOrder),
       );
-      if (
-        comments.size > 0 ||
-        hyperlinks.size > 0 ||
-        showGridLines === false ||
-        autoFilter ||
-        outline ||
-        printSetup
-      ) {
-        result.set(sheetName, {
-          comments,
-          hyperlinks,
-          ...(showGridLines === false ? { showGridLines } : {}),
-          ...(autoFilter ? { autoFilter } : {}),
-          ...(outline ? { outline } : {}),
-          ...(printSetup ? { printSetup } : {}),
-        });
-      }
+      result.set(sheetName, {
+        comments,
+        hyperlinks,
+        customRowHeights,
+        ...(showGridLines === false ? { showGridLines } : {}),
+        ...(autoFilter ? { autoFilter } : {}),
+        ...(outline ? { outline } : {}),
+        ...(printSetup ? { printSetup } : {}),
+      });
     }
   } catch {
     // @ignore-catch — 批注/超链接解析失败不阻断表格预览

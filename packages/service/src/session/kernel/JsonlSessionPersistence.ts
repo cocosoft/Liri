@@ -46,6 +46,88 @@ export interface JsonlSessionPersistenceOptions {
   currentGeneration?: number;
   /** 相邻代迁移声明（currentGeneration 之前必须完整覆盖） */
   migrations?: readonly SessionFormatMigration[];
+  /** 可选 fs 适配器（默认 node:fs/promises；测试/故障注入可替换） */
+  fs?: typeof fs;
+}
+
+async function syncDirectory(dir: string, fsImpl: typeof fs): Promise<void> {
+  let handle: Awaited<ReturnType<typeof fsImpl.open>> | null = null;
+  try {
+    handle = await fsImpl.open(dir, "r");
+    await handle.sync();
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    // Windows/部分文件系统不支持目录 fsync：显式降级记录，不静默假定成功
+    if (
+      code === "EISDIR" ||
+      code === "EPERM" ||
+      code === "EACCES" ||
+      code === "ENOTSUP" ||
+      code === "EINVAL"
+    ) {
+      // @ignore-catch — 平台不支持目录 fsync 的显式降级，已记录 debug
+      logger.debug("kernel: 当前平台不支持目录 fsync，已记录降级", {
+        dir,
+        code,
+      });
+      return;
+    }
+    throw err;
+  } finally {
+    if (handle) {
+      try {
+        await handle.close();
+      } catch (err) {
+        // @ignore-catch — 清理失败不影响主流程，已记录 debug
+        logger.debug("kernel: 关闭目录 fsync 句柄失败", {
+          dir,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+  }
+}
+
+async function writeFileDurable(
+  fsImpl: typeof fs,
+  finalPath: string,
+  data: string,
+  dir: string,
+): Promise<void> {
+  const tmpPath = `${finalPath}.tmp.${randomUUID()}`;
+  let handle: Awaited<ReturnType<typeof fsImpl.open>> | null = null;
+  try {
+    handle = await fsImpl.open(tmpPath, "w");
+    await handle.writeFile(data, "utf-8");
+    await handle.sync();
+    await handle.close();
+    handle = null;
+    await fsImpl.rename(tmpPath, finalPath);
+    await syncDirectory(dir, fsImpl);
+  } catch (err) {
+    if (handle) {
+      try {
+        await handle.close();
+      } catch (closeErr) {
+        // @ignore-catch — 清理失败不掩盖原始写入错误，已记录 debug
+        logger.debug("kernel: 关闭耐久写入临时句柄失败", {
+          tmpPath,
+          error:
+            closeErr instanceof Error ? closeErr.message : String(closeErr),
+        });
+      }
+    }
+    try {
+      await fsImpl.rm(tmpPath, { force: true });
+    } catch (rmErr) {
+      // @ignore-catch — 清理失败不掩盖原始写入错误，已记录 debug
+      logger.debug("kernel: 清理耐久写入临时文件失败", {
+        tmpPath,
+        error: rmErr instanceof Error ? rmErr.message : String(rmErr),
+      });
+    }
+    throw err;
+  }
 }
 
 /** 代际文件名：v1 保持历史 `events.jsonl`，v2+ 使用 `events.vN.jsonl`（旧代文件不可变） */
@@ -341,6 +423,8 @@ class JsonlSessionWriter implements SessionHandle {
   private writeChain: Promise<void> = Promise.resolve();
   private lock: LockHandle | null = null;
   private fileHandle: Awaited<ReturnType<typeof fs.open>> | null = null;
+  /** 写失败/耐久失败后锁存：后续 append 拒绝，需 close 后重新打开校验日志 */
+  private writeFailure: Error | null = null;
 
   constructor(
     readonly sessionId: string,
@@ -350,19 +434,19 @@ class JsonlSessionWriter implements SessionHandle {
     private readonly onRelease: () => void,
     private readonly chain: SessionFormatChain,
     private readonly currentGeneration: number,
+    private readonly fsImpl: typeof fs,
   ) {
     this.nextSeq = 1;
   }
 
   private async writeCurrentFormat(): Promise<void> {
     const formatPath = path.join(this.dir, KERNEL_FORMAT_FILE);
-    const tmpPath = `${formatPath}.tmp.${randomUUID()}`;
-    await fs.writeFile(
-      tmpPath,
+    await writeFileDurable(
+      this.fsImpl,
+      formatPath,
       JSON.stringify({ generation: this.currentGeneration }),
-      "utf-8",
+      this.dir,
     );
-    await fs.rename(tmpPath, formatPath);
   }
 
   /**
@@ -377,7 +461,7 @@ class JsonlSessionWriter implements SessionHandle {
     );
     let oldBuffer: Buffer;
     try {
-      oldBuffer = await fs.readFile(oldEventsPath);
+      oldBuffer = await this.fsImpl.readFile(oldEventsPath);
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
       oldBuffer = Buffer.alloc(0);
@@ -391,13 +475,15 @@ class JsonlSessionWriter implements SessionHandle {
       });
     }
     const migrated = this.chain.migrateEvents(oldParsed.events, fromGeneration);
-    const tmpEventsPath = `${this.eventsPath}.migrate.${randomUUID()}.tmp`;
-    await fs.writeFile(
-      tmpEventsPath,
-      migrated.map(toEventLine).join(""),
-      "utf-8",
+    const migratedJsonl = migrated.map(toEventLine).join("");
+    // 发布新代前先校验迁移结果数量/seq/类型与格式合法
+    parseLogBuffer(Buffer.from(migratedJsonl, "utf-8"), this.sessionId);
+    await writeFileDurable(
+      this.fsImpl,
+      this.eventsPath,
+      migratedJsonl,
+      this.dir,
     );
-    await fs.rename(tmpEventsPath, this.eventsPath);
     await this.writeCurrentFormat();
     logger.info("kernel: 会话日志格式已迁移并发布新代", {
       sessionId: this.sessionId,
@@ -408,7 +494,7 @@ class JsonlSessionWriter implements SessionHandle {
   }
 
   async init(): Promise<void> {
-    await fs.mkdir(this.dir, { recursive: true });
+    await this.fsImpl.mkdir(this.dir, { recursive: true });
     this.lock = await acquireWriterLock(this.dir);
     try {
       const formatPath = path.join(this.dir, KERNEL_FORMAT_FILE);
@@ -440,17 +526,19 @@ class JsonlSessionWriter implements SessionHandle {
       }
 
       let logBuffer: Buffer;
+      let logExisted = true;
       try {
-        logBuffer = await fs.readFile(this.eventsPath);
+        logBuffer = await this.fsImpl.readFile(this.eventsPath);
       } catch (err) {
         if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
         logBuffer = Buffer.alloc(0);
+        logExisted = false;
       }
       const parsed = parseLogBuffer(logBuffer, this.sessionId);
       this.nextSeq = parsed.lastSeq + 1;
       if (parsed.hadTornTail) {
         // 只截断物理尾半行；中部损坏已由 parseLogBuffer 抛错 fail-closed
-        await fs.truncate(this.eventsPath, parsed.validBytes);
+        await this.fsImpl.truncate(this.eventsPath, parsed.validBytes);
         kernelMetrics.inc(KERNEL_METRIC.tornTailTruncated);
         logger.warn("kernel: 已截断物理尾半行（torn-tail）", {
           sessionId: this.sessionId,
@@ -458,7 +546,13 @@ class JsonlSessionWriter implements SessionHandle {
           hadBytes: logBuffer.length,
         });
       }
-      this.fileHandle = await fs.open(this.eventsPath, "a");
+      this.fileHandle = await this.fsImpl.open(this.eventsPath, "a");
+      if (parsed.hadTornTail) {
+        await this.fileHandle.sync();
+        await syncDirectory(this.dir, this.fsImpl);
+      } else if (!logExisted) {
+        await syncDirectory(this.dir, this.fsImpl);
+      }
     } catch (err) {
       await this.releaseResources();
       throw err;
@@ -467,6 +561,13 @@ class JsonlSessionWriter implements SessionHandle {
 
   append(event: SessionEventInput): Promise<SessionAppendResult> {
     const run = async (): Promise<SessionAppendResult> => {
+      if (this.writeFailure) {
+        return {
+          ok: false,
+          code: "SESSION_WRITE_FAILED",
+          message: this.writeFailure.message,
+        };
+      }
       if (this.closed || !this.fileHandle) {
         return {
           ok: false,
@@ -490,13 +591,31 @@ class JsonlSessionWriter implements SessionHandle {
           message: "event time must be a finite number",
         };
       }
-      const seq = this.nextSeq++;
+      const seq = this.nextSeq;
       const fullEvent = {
         ...event,
         seq,
         sessionId: this.sessionId,
       } as LiriEvent;
-      await this.fileHandle.write(toEventLine(fullEvent));
+      try {
+        await this.fileHandle.write(toEventLine(fullEvent));
+      } catch (err) {
+        const failure = err instanceof Error ? err : new Error(String(err));
+        this.writeFailure = failure;
+        kernelMetrics.inc(KERNEL_METRIC.appendRejected);
+        kernelMetrics.inc(KERNEL_METRIC.writerPoisoned);
+        logger.warn("kernel: 事件写失败，写句柄已 poison", {
+          sessionId: this.sessionId,
+          seq,
+          error: failure.message,
+        });
+        return {
+          ok: false,
+          code: "SESSION_WRITE_FAILED",
+          message: failure.message,
+        };
+      }
+      this.nextSeq = seq + 1;
       return { ok: true, seq };
     };
     const next = this.writeChain.then(run, run);
@@ -508,20 +627,46 @@ class JsonlSessionWriter implements SessionHandle {
   }
 
   async flush(): Promise<void> {
+    if (this.writeFailure) {
+      throw this.writeFailure;
+    }
     await this.writeChain;
+    if (this.writeFailure) {
+      throw this.writeFailure;
+    }
     if (this.fileHandle) {
-      await this.fileHandle.sync();
+      try {
+        await this.fileHandle.sync();
+      } catch (err) {
+        const failure = err instanceof Error ? err : new Error(String(err));
+        this.writeFailure = failure;
+        kernelMetrics.inc(KERNEL_METRIC.durabilityFlushFailed);
+        kernelMetrics.inc(KERNEL_METRIC.writerPoisoned);
+        logger.warn("kernel: 事件日志 fsync 失败，写句柄已 poison", {
+          sessionId: this.sessionId,
+          error: failure.message,
+        });
+        throw failure;
+      }
     }
   }
 
   async close(): Promise<void> {
     if (this.closed) return;
+    let flushError: unknown;
     try {
-      await this.flush();
+      if (!this.writeFailure) {
+        await this.flush();
+      }
+    } catch (err) {
+      // @ignore-catch — 暂存 flush 失败，finally 释放资源后再显式重抛
+      flushError = err;
     } finally {
       this.closed = true;
       await this.releaseResources();
     }
+    if (flushError !== undefined) throw flushError;
+    if (this.writeFailure) throw this.writeFailure;
   }
 
   private async releaseResources(): Promise<void> {
@@ -579,6 +724,7 @@ class JsonlSessionReader implements SessionReader {
 export class JsonlSessionPersistence implements SessionPersistencePort {
   private readonly currentGeneration: number;
   private readonly chain: SessionFormatChain;
+  private readonly fsImpl: typeof fs;
 
   constructor(
     private readonly rootDir: string,
@@ -590,6 +736,7 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
       this.currentGeneration,
       options.migrations ?? [],
     );
+    this.fsImpl = options.fs ?? fs;
   }
 
   private dirFor(sessionId: string): string {
@@ -614,6 +761,7 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
       () => activeWriters.delete(dir),
       this.chain,
       this.currentGeneration,
+      this.fsImpl,
     );
     try {
       await writer.init();

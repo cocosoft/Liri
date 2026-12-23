@@ -9,8 +9,8 @@
  *
  * 本文件仅冻结契约与失败语义，不绑定旧存储实现。
  */
-import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
-import type { LiriEvent, LiriEventType } from '../types/events';
+import { AppError, ErrorCategory, ErrorSeverity } from "@openliri/infra/error";
+import type { LiriEvent, LiriEventType } from "../types/events";
 
 export const SESSION_FORMAT_GENERATION = 1 as const;
 
@@ -23,10 +23,10 @@ export class SessionAlreadyOwnedError extends AppError {
       `session already owned by another writer: ${sessionId}`,
       ErrorCategory.EXECUTION,
       ErrorSeverity.MEDIUM,
-      'SESSION_ALREADY_OWNED',
-      { sessionId }
+      "SESSION_ALREADY_OWNED",
+      { sessionId },
     );
-    this.name = 'SessionAlreadyOwnedError';
+    this.name = "SessionAlreadyOwnedError";
     this.sessionId = sessionId;
   }
 }
@@ -38,10 +38,10 @@ export class SessionReadOnlyError extends AppError {
       `session handle is read-only: ${sessionId}`,
       ErrorCategory.EXECUTION,
       ErrorSeverity.MEDIUM,
-      'SESSION_READ_ONLY',
-      { sessionId }
+      "SESSION_READ_ONLY",
+      { sessionId },
     );
-    this.name = 'SessionReadOnlyError';
+    this.name = "SessionReadOnlyError";
     this.sessionId = sessionId;
   }
 }
@@ -53,10 +53,10 @@ export class SessionFormatUnsupportedError extends AppError {
       `session format unsupported: ${reason}`,
       ErrorCategory.EXECUTION,
       ErrorSeverity.MEDIUM,
-      'SESSION_FORMAT_UNSUPPORTED',
-      { reason }
+      "SESSION_FORMAT_UNSUPPORTED",
+      { reason },
     );
-    this.name = 'SessionFormatUnsupportedError';
+    this.name = "SessionFormatUnsupportedError";
     this.reason = reason;
   }
 }
@@ -68,10 +68,10 @@ export class SessionNotFoundError extends AppError {
       `session not found: ${sessionId}`,
       ErrorCategory.EXECUTION,
       ErrorSeverity.LOW,
-      'SESSION_NOT_FOUND',
-      { sessionId }
+      "SESSION_NOT_FOUND",
+      { sessionId },
     );
-    this.name = 'SessionNotFoundError';
+    this.name = "SessionNotFoundError";
     this.sessionId = sessionId;
   }
 }
@@ -83,7 +83,11 @@ export interface SessionAppendSuccess {
 
 export interface SessionAppendFailure {
   ok: false;
-  code: 'SESSION_READ_ONLY' | 'SESSION_INVARIANT_VIOLATION' | 'IO_ERROR';
+  code:
+    | "SESSION_READ_ONLY"
+    | "SESSION_INVARIANT_VIOLATION"
+    | "SESSION_WRITE_FAILED"
+    | "IO_ERROR";
   message: string;
 }
 
@@ -92,8 +96,8 @@ export type SessionAppendResult = SessionAppendSuccess | SessionAppendFailure;
 export interface SessionEventInput<T extends LiriEventType = LiriEventType> {
   type: T;
   time: number;
-  data: LiriEvent<T>['data'];
-  schemaVersion?: LiriEvent<T>['schemaVersion'];
+  data: LiriEvent<T>["data"];
+  schemaVersion?: LiriEvent<T>["schemaVersion"];
   sourceEventSeqs?: number[];
   /** 迁移来源标记（如 legacy-messages-jsonl）；旧内核直写省略 */
   provenance?: string;
@@ -125,7 +129,7 @@ export interface SessionSummaryView {
 export interface SessionPersistencePort {
   openForWrite(
     sessionId: string,
-    options?: { create?: boolean }
+    options?: { create?: boolean },
   ): Promise<SessionHandle>;
   openReadOnly(sessionId: string): Promise<SessionReader>;
   delete(sessionId: string): Promise<void>;

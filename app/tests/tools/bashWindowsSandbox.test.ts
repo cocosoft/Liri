@@ -1059,6 +1059,44 @@ describe.skipIf(!win)('R-01/R-02/R-04 安全门禁（2026-12-05 事故整改）'
     expect(icacls.levels.get('C:\\proj')).toBe('Low');
   });
 
+  it('显式 includeProjectRoot 才修复项目根自身显式 Low', async () => {
+    const icacls = fakeIcacls();
+    icacls.levels.set('C:\\proj', 'Low');
+
+    const heal = await healWindowsIntegrityPosture({
+      runIcacls: icacls.run,
+      dataDir: TEST_DATA_DIR,
+      projectRoot: 'C:\\proj',
+      pathExists: () => true,
+      platform: 'win32',
+      includeProjectRoot: true,
+    });
+
+    expect(heal.repaired).toEqual(['C:\\proj']);
+    expect(heal.posture.ok).toBe(true);
+    expect(icacls.levels.get('C:\\proj')).toBe('Medium');
+  });
+
+  it('includeProjectRoot 不修复项目根之外的祖先 Low', async () => {
+    const icacls = fakeIcacls();
+    icacls.levels.set('C:\\ancestor', 'Low');
+
+    const heal = await healWindowsIntegrityPosture({
+      runIcacls: icacls.run,
+      dataDir: TEST_DATA_DIR,
+      projectRoot: 'C:\\ancestor\\proj',
+      pathExists: () => true,
+      platform: 'win32',
+      includeProjectRoot: true,
+    });
+
+    expect(heal.repaired).toEqual([]);
+    expect(
+      heal.failures.some((failure) => failure.path === 'C:\\ancestor\\proj')
+    ).toBe(true);
+    expect(icacls.levels.get('C:\\ancestor')).toBe('Low');
+  });
+
   it('P0 自愈：恢复失败 ⇒ 保留失败原因，不阻断', async () => {
     const icacls = fakeIcacls({ failOnSet: true });
     icacls.levels.set(TEST_APP_ROOT, 'Low');

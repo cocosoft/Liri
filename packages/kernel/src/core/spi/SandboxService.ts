@@ -52,7 +52,7 @@
  * 分支上**取舍相反**，见其文档；**不可互相替代**。
  */
 
-import type { SandboxPermission } from '../sandboxPermission.js';
+import type { SandboxPermission } from "../sandboxPermission.js";
 
 /**
  * 沙箱运行时状态快照（**最小投影** —— `sandbox-handlers.ts` 的 `GET /v1/sandbox/status` 读取面）
@@ -202,9 +202,17 @@ export interface ISandboxPort {
   /**
    * P0（2026-12-07）：Windows 控制面完整性自愈。
    *
-   * 只修应用自有目录（`~/.pyapp` 控制面）；项目根等非应用目录跳过并如实返回。
+   * 默认只修应用自有目录（`~/.pyapp` 控制面）；项目根等非应用目录跳过并如实返回。
+   * 显式传入 `includeProjectRoot: true` 表示用户确认修复项目根自身显式 Low。
    */
-  repairIntegrity?(): Promise<SandboxIntegrityHealReport>;
+  repairIntegrity?(
+    options?: SandboxIntegrityRepairOptions,
+  ): Promise<SandboxIntegrityHealReport>;
+}
+
+/** 完整性自愈的显式选项（用户确认后才允许扩大修复范围） */
+export interface SandboxIntegrityRepairOptions {
+  includeProjectRoot?: boolean;
 }
 
 /** 完整性巡检结果（语言中立，供 HTTP 直接序列化） */
@@ -223,7 +231,7 @@ export interface SandboxIntegrityHealReport {
 }
 
 /** SPI 服务标识符常量 */
-export const SANDBOX_SERVICE_ID = 'core.spi.ISandboxPort';
+export const SANDBOX_SERVICE_ID = "core.spi.ISandboxPort";
 
 // ---------------------------------------------------------------------------
 // 内部 SPI 服务引用：由 registerSandboxSpi 在启动时设置。
@@ -241,7 +249,7 @@ const _EMPTY_RUNTIME_STATUS: SandboxRuntimeStatus = {
   processStats: null,
   resourceSummary: null,
   activeWorkspaceCount: 0,
-  runtimeIsolation: 'none',
+  runtimeIsolation: "none",
 };
 
 /** 转发**代理**（延迟绑定，同 `resolveBroadcast()` 语义；注册前为空值语义） */
@@ -258,8 +266,8 @@ const _proxy: ISandboxPort = {
   getRuntimeStatus: () => _service?.getRuntimeStatus() ?? _EMPTY_RUNTIME_STATUS,
   inspectIntegrity: async () =>
     _service?.inspectIntegrity?.() ?? { ok: true, low: [], unreadable: [] },
-  repairIntegrity: async () =>
-    _service?.repairIntegrity?.() ?? {
+  repairIntegrity: async (options) =>
+    _service?.repairIntegrity?.(options) ?? {
       repaired: [],
       skipped: [],
       failures: [],
@@ -286,16 +294,16 @@ export async function registerSandboxSpi(
     registerDescriptor: <T>(desc: {
       id: string;
       factory: () => T;
-      scope: 'singleton' | 'transient' | 'request';
+      scope: "singleton" | "transient" | "request";
     }) => void;
   },
-  service: ISandboxPort
+  service: ISandboxPort,
 ): Promise<void> {
   _service = service;
 
   container.registerDescriptor<ISandboxPort>({
     id: SANDBOX_SERVICE_ID,
     factory: () => _service as ISandboxPort,
-    scope: 'singleton',
+    scope: "singleton",
   });
 }

@@ -78,11 +78,46 @@ export async function handleGetSandboxIntegrity(
 }
 
 export async function handleRepairSandboxIntegrity(
-  _req: http.IncomingMessage,
+  req: http.IncomingMessage,
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const result = await resolveSandbox().repairIntegrity?.();
+    let includeProjectRoot = false;
+    const rawBody = (await readRequestBody(req)).trim();
+    if (rawBody) {
+      let parsed: { includeProjectRoot?: unknown };
+      try {
+        parsed = JSON.parse(rawBody) as { includeProjectRoot?: unknown };
+      } catch {
+        // @ignore-catch 请求体不是 JSON：下面返回 400，由调用方修正请求
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            error: {
+              message:
+                '请求体必须是合法 JSON（例如 {"includeProjectRoot":true}）',
+            },
+          })
+        );
+        return;
+      }
+      if (
+        parsed.includeProjectRoot !== undefined &&
+        typeof parsed.includeProjectRoot !== 'boolean'
+      ) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            error: { message: 'includeProjectRoot 必须是布尔值' },
+          })
+        );
+        return;
+      }
+      includeProjectRoot = parsed.includeProjectRoot === true;
+    }
+    const result = await resolveSandbox().repairIntegrity?.({
+      includeProjectRoot,
+    });
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
       JSON.stringify({

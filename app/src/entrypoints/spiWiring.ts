@@ -767,10 +767,16 @@ export async function registerAllSpis(
           await import('@openliri/tool-runtime/bash/bashWindowsSandbox');
         return inspectWindowsIntegrityPosture();
       },
-      repairIntegrity: async () => {
-        const { healWindowsIntegrityPosture } =
+      repairIntegrity: async (options) => {
+        const { cleanupStaleWindowsBashGrants, healWindowsIntegrityPosture } =
           await import('@openliri/tool-runtime/bash/bashWindowsSandbox');
-        return healWindowsIntegrityPosture();
+        if (options?.includeProjectRoot === true) {
+          // 先按台账清理本应用遗留的临时授权/无主 Low，再做用户确认的修复
+          await cleanupStaleWindowsBashGrants();
+        }
+        return healWindowsIntegrityPosture({
+          includeProjectRoot: options?.includeProjectRoot === true,
+        });
       },
     });
 

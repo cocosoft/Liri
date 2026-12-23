@@ -136,11 +136,12 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
             // 高度由容器 CSS（h-auto）按 viewBox 比例决定；SVG height="auto" 非法长度会刷控制台错误
             svg.removeAttribute("height");
             const raw = new XMLSerializer().serializeToString(svg);
-            // 先把 blob: 图片内联为 data URI：cleanup() 会 revoke blob URL，缓存后再打开会丢图
-            const inlined = await inlinePptxBlobImages(raw);
             // R6 修复：SVG 经 DOMPurify 白名单清洗（需保留 foreignObject 内的文本/表格，
             // 并继续过滤事件属性/外链）。裸插 dangerouslySetInnerHTML 即 XSS。
-            return sanitizePptxSvg(inlined);
+            // 先清洗再内联数据 URI：避免 DOMPurify 解析大体积 base64 载荷拖慢加载
+            const sanitized = sanitizePptxSvg(raw);
+            // 将 blob: 图片内联为 data URI：cleanup() 会 revoke blob URL，缓存后再打开会丢图
+            return inlinePptxBlobImages(sanitized);
           }),
         );
 

@@ -33,6 +33,32 @@ function toRelativePackageTarget(
   return [...ups, ...toParts.slice(common)].join("/");
 }
 
+/**
+ * pptx-viewer 的 getByType 回退匹配用子串包含（`"relationships/slideMaster".includes("slide")`），
+ * 若 presentation.xml.rels 中 slide 关系先于 slideMaster 出现，会把幻灯片当成母版解析，
+ * 导致缺少母版/版式的幻灯片回退到错误“母版”（典型表现：其他页内容叠在本页上）。
+ * 预览前把 slideMaster 关系排到最前即可恢复正确解析。
+ */
+function reorderPresentationRelationships(xml: string): string {
+  const tagRe = /<Relationship\b[^>]*>/g;
+  const tags = xml.match(tagRe);
+  if (!tags || tags.length < 2) return xml;
+  const isMaster = (tag: string) =>
+    /Type="[^"]*\/slideMaster"/.test(tag);
+  const isSlide = (tag: string) => /Type="[^"]*\/slide"/.test(tag);
+  const firstMaster = tags.findIndex(isMaster);
+  const firstSlide = tags.findIndex(isSlide);
+  if (firstMaster === -1 || firstSlide === -1 || firstMaster < firstSlide) {
+    return xml;
+  }
+  const reordered = [
+    ...tags.filter(isMaster),
+    ...tags.filter((tag) => !isMaster(tag)),
+  ];
+  let cursor = 0;
+  return xml.replace(tagRe, () => reordered[cursor++]!);
+}
+
 function unwrapAlternateContent(xml: string): string {
   return xml.replace(
     /<mc:AlternateContent\b[^>]*>[\s\S]*?<\/mc:AlternateContent>/g,
@@ -56,11 +82,14 @@ export function normalizePptxForPreview(input: ArrayBuffer): ArrayBuffer {
       /^ppt\/(?:.*\/)?_rels\/[^/]+\.rels$/i.test(name)
     ) {
       const text = strFromU8(files[name]!);
-      const updated = text.replace(
+      let updated = text.replace(
         /Target="(\/[^"]+)"/g,
         (_match, target: string) =>
           `Target="${toRelativePackageTarget(name, target)}"`,
       );
+      if (/^ppt\/_rels\/presentation\.xml\.rels$/i.test(name)) {
+        updated = reorderPresentationRelationships(updated);
+      }
       if (updated !== text) {
         files[name] = strToU8(updated);
         changed = true;

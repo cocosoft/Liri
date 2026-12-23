@@ -46,6 +46,16 @@ describe("pptxSearch 幻灯片搜索", () => {
     expect(htmlHighlighted).toContain("me</mark>");
   });
 
+  it("真实 SVG 含 &nbsp; 实体与 title 时仍能高亮可见文本", () => {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg"><title>Find me</title>' +
+      '<foreignObject><div xmlns="http://www.w3.org/1999/xhtml"><span>指标&nbsp;中心</span></div></foreignObject></svg>';
+    expect(extractSlideTexts([svg])[0]).not.toContain("Find me");
+    const highlighted = highlightSlideSvg(svg, "指标");
+    expect(highlighted).toContain("<mark");
+    expect(highlighted).toContain("指标</mark>");
+  });
+
   it("高亮当前命中项（activeOccurrence）与普通命中项区分", () => {
     const svg =
       '<svg xmlns="http://www.w3.org/2000/svg"><text>Hi Hi</text></svg>';

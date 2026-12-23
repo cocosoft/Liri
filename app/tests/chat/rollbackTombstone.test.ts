@@ -15,7 +15,7 @@ describe('computeRollbackDeletedRange', () => {
       computeRollbackDeletedRange(derived, [{ id: 'm1' }, { id: 'm2' }])
     ).toEqual({
       startSeq: 10,
-      endSeq: null,
+      endSeq: 15,
     });
   });
 
@@ -33,7 +33,7 @@ describe('computeRollbackDeletedRange', () => {
     const derived = [{ id: 'm1', lastEventSeq: 7 }];
     expect(computeRollbackDeletedRange(derived, [])).toEqual({
       startSeq: 7,
-      endSeq: null,
+      endSeq: 7,
     });
   });
 });

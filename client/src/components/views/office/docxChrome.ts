@@ -135,9 +135,24 @@ function fieldFormatSwitch(instr: string): DocxPageNumberFormat | undefined {
   return switchMatch ? PAGE_NUMBER_FORMAT_MAP[switchMatch[1]!] : undefined;
 }
 
+function styleRefToken(instr: string): string | null {
+  const match = /^STYLEREF\b\s+(?:"([^"]+)"|'([^']+)'|(\d+))/i.exec(
+    instr.replace(/\s+/g, " ").trim(),
+  );
+  if (!match) return null;
+  const raw = (match[1] ?? match[2] ?? match[3] ?? "").trim();
+  if (!raw) return null;
+  const key = /^\d+$/.test(raw)
+    ? `level:${Number(raw)}`
+    : `style:${raw.toLowerCase()}`;
+  return `{{STYLEREF:${key}}}`;
+}
+
 function fieldToken(instr: string): string | null {
   const normalized = instr.replace(/\s+/g, " ").trim().toUpperCase();
   if (!normalized) return null;
+  const styleRef = styleRefToken(instr);
+  if (styleRef) return styleRef;
   const format = fieldFormatSwitch(instr);
   if (/^PAGE(?:\s|\\|$)/.test(normalized)) {
     return format ? `{{PAGE:${format}}}` : "{{PAGE}}";
@@ -148,6 +163,7 @@ function fieldToken(instr: string): string | null {
   if (/^SECTIONPAGES(?:\s|\\|$)/.test(normalized)) {
     return format ? `{{SECTIONPAGES:${format}}}` : "{{SECTIONPAGES}}";
   }
+  if (/^SECTION(?:\s|\\|$)/.test(normalized)) return "{{SECTION}}";
   return null;
 }
 
@@ -1325,13 +1341,56 @@ export function normalizeDocxSectionBreaks(html: string): string {
   return root.innerHTML;
 }
 
-/** 替换页眉/页脚中的页码占位符 */
+export interface DocxTokenFillContext {
+  styleRefs?: ReadonlyMap<string, string>;
+  sectionNumber?: number;
+}
+
+function plainHtmlText(html: string): string {
+  return html
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** 按页累积标题文本，供 STYLEREF 域解析（key 含 heading level 与 Heading/标题 别名） */
+export function collectDocxStyleRefsByPage(
+  pages: readonly string[],
+): Array<Map<string, string>> {
+  const refs: Array<Map<string, string>> = [];
+  const current = new Map<string, string>();
+  const headingRe = /<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi;
+  for (const page of pages) {
+    headingRe.lastIndex = 0;
+    let match: RegExpExecArray | null;
+    while ((match = headingRe.exec(page)) !== null) {
+      const level = Number(match[1]);
+      const text = plainHtmlText(match[2] ?? "");
+      if (!text) continue;
+      current.set(`level:${level}`, text);
+      current.set(`style:heading ${level}`, text);
+      current.set(`style:heading${level}`, text);
+      current.set(`style:标题 ${level}`, text);
+    }
+    refs.push(new Map(current));
+  }
+  return refs;
+}
+
+/** 替换页眉/页脚中的页码/STYLEREF/SECTION 占位符 */
 export function fillDocxPageTokens(
   html: string,
   pageNumber: number,
   totalPages: number,
   format?: DocxPageNumberFormat,
   sectionPages?: number,
+  context?: DocxTokenFillContext,
 ): string {
   const validFormats: DocxPageNumberFormat[] = [
     "decimal",
@@ -1367,5 +1426,11 @@ export function fillDocxPageTokens(
           sectionPages ?? totalPages,
           resolveFormat(rawFormat),
         ),
+    )
+    .replace(/\{\{STYLEREF:([^}]+)\}\}/g, (_match: string, rawKey: string) => {
+      return context?.styleRefs?.get(rawKey.toLowerCase()) ?? "";
+    })
+    .replace(/\{\{SECTION\}\}/g, () =>
+      context?.sectionNumber !== undefined ? String(context.sectionNumber) : "",
     );
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import {
+  collectDocxStyleRefsByPage,
   fillDocxPageTokens,
   formatDocxPageNumber,
   normalizeDocxPageBreaks,
@@ -774,5 +775,46 @@ describe("docxChrome 页眉页脚与分页符", () => {
     const emf = prepareDocxPreview(emfBuffer);
     expect(emf.chrome.headerHtml).toContain("EMF 图片");
     expect(emf.chrome.headerHtml).not.toContain("<img");
+  });
+
+  it("页眉页脚支持 STYLEREF/SECTION 域占位，并按页标题/节号填充", () => {
+    const buffer = makeDocxVariant({
+      headerXml:
+        `<w:hdr ${wNs}><w:p>` +
+        '<w:fldSimple w:instr=" STYLEREF &quot;Heading 1&quot; "><w:r><w:t>旧标题</w:t></w:r></w:fldSimple>' +
+        '<w:r><w:t> / </w:t></w:r>' +
+        '<w:fldSimple w:instr=" SECTION "><w:r><w:t>1</w:t></w:r></w:fldSimple>' +
+        "</w:p></w:hdr>",
+      documentXml:
+        `<w:document ${wNs} ${rNs}><w:body><w:p><w:r><w:t>正文</w:t></w:r></w:p>` +
+        '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>' +
+        '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720"/>' +
+        '<w:headerReference w:type="default" r:id="rId9"/></w:sectPr>' +
+        "</w:body></w:document>",
+    });
+    const { chrome } = prepareDocxPreview(buffer);
+    expect(chrome.headerHtml).toContain("{{STYLEREF:style:heading 1}}");
+    expect(chrome.headerHtml).toContain("{{SECTION}}");
+    expect(chrome.headerHtml).not.toContain("旧标题");
+
+    const pageRefs = collectDocxStyleRefsByPage([
+      "<h1>第一章</h1><p>内容</p>",
+      "<p>续页</p>",
+      "<h1>第二章</h1><p>内容</p>",
+    ]);
+    expect(pageRefs.map((refs) => refs.get("style:heading 1"))).toEqual([
+      "第一章",
+      "第一章",
+      "第二章",
+    ]);
+    const filled = fillDocxPageTokens(
+      chrome.headerHtml!,
+      2,
+      5,
+      undefined,
+      5,
+      { styleRefs: pageRefs[1], sectionNumber: 2 },
+    );
+    expect(filled).toContain("第一章 / 2");
   });
 });

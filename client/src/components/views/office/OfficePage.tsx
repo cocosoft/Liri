@@ -26,6 +26,10 @@ import {
   pickReusableOfficeChatSessionId,
   saveStoredOfficeChatSessionId,
 } from "./officeChatSession";
+import {
+  buildMessageWithContext,
+  type OfficeContextRef,
+} from "./officeContext";
 
 const logger = createLogger("components:office:OfficePage");
 
@@ -290,13 +294,14 @@ export default function OfficePage() {
   // 遗留项 3：复用办公专用会话，避免每次生成文档创建新会话无限堆积
   const officeSessionIdRef = useRef<string | null>(null);
   const handleSendMessage = useCallback(
-    async (message: string) => {
+    async (message: string, contextRefs: OfficeContextRef[] = []) => {
       const officeStore = useOfficeStore.getState();
       const chatStore = useChatStore.getState();
       const sessionStore = useSessionStore.getState();
 
       logger.debug("handleSendMessage 触发", {
         message: message.slice(0, 50),
+        contextRefCount: contextRefs.length,
       });
 
       // 跨页面/刷新复用持久化的办公专用会话；会话已删除时重建
@@ -353,9 +358,10 @@ export default function OfficePage() {
       });
 
       try {
-        // 通过主 AI 管线发送消息
+        // 通过主 AI 管线发送消息（附加当前文件上下文；无引用时原样发送）
+        const outgoing = buildMessageWithContext(message, contextRefs);
         logger.debug("调用 chatStore.sendMessage", { sessionId });
-        await chatStore.sendMessage(message, sessionId);
+        await chatStore.sendMessage(outgoing, sessionId);
         logger.debug("sendMessage 完成");
 
         // AI 响应完成后，同步助手消息到办公面板

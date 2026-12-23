@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOfficeStore, type FileInfo } from "../../../../stores/officeStore";
+import type { OfficeViewAnchor } from "../../../../types/office";
 import { markStart } from "../../../../hooks/usePerformanceMarks";
 import { handleClientError } from "../../../../utils/handleError";
 import {
@@ -378,7 +379,8 @@ function buildCellInlineStyle(
 
 export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
   const { t } = useTranslation();
-  const { previewCache, addToCache, setPreviewState } = useOfficeStore();
+  const { previewCache, addToCache, setPreviewState, setPreviewAnchor } =
+    useOfficeStore();
   const [sheets, setSheets] = useState<XlsxSheetModel[] | null>(null);
   const [renderError, setRenderError] = useState<string | null>(null);
   const [unsupported, setUnsupported] = useState<XlsxUnsupportedFeatures | null>(
@@ -641,6 +643,34 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
     () => (sheet && rangeBounds ? computeSelectionStats(sheet, rangeBounds) : null),
     [sheet, rangeBounds],
   );
+
+  /** 当前工作表/选区锚点（供右侧 AI 助手附带文件上下文） */
+  const selectionAnchor = useMemo<OfficeViewAnchor | null>(() => {
+    if (!sheet) return null;
+    const base = {
+      kind: "xlsx" as const,
+      sheetIndex: effectiveSheetIndex,
+      sheetName: sheet.name,
+    };
+    if (!selection || !rangeBounds) return base;
+    const startCol = columnLabel(sheet.startCol + rangeBounds.c1);
+    const endCol = columnLabel(sheet.startCol + rangeBounds.c2);
+    const startRow = sheet.startRow + rangeBounds.r1 + 1;
+    const endRow = sheet.startRow + rangeBounds.r2 + 1;
+    return {
+      ...base,
+      range: isMultiCell
+        ? `${startCol}${startRow}:${endCol}${endRow}`
+        : `${startCol}${startRow}`,
+      activeCell: `${columnLabel(sheet.startCol + selection.anchor.c)}${sheet.startRow + selection.anchor.r + 1}`,
+    };
+  }, [sheet, effectiveSheetIndex, selection, rangeBounds, isMultiCell]);
+
+  useEffect(() => {
+    if (!selectionAnchor) return;
+    if (useOfficeStore.getState().selectedFile?.id !== file.id) return;
+    setPreviewAnchor(selectionAnchor);
+  }, [selectionAnchor, file.id, setPreviewAnchor]);
 
   /** 工作簿内无缓存结果的公式总数（预览不重算，仅提示） */
   const formulaWithoutResultCount = useMemo(

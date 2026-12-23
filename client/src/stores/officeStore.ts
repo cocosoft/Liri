@@ -11,6 +11,7 @@ import type {
   EventStatus,
 } from "../types/office";
 import { officeApi } from "../services/officeApi";
+import type { OfficeContextRef, OfficeViewAnchor } from "../types/office";
 
 /** 预览缩放范围（百分比；上限 400% 对齐 dsh） */
 export const PREVIEW_ZOOM_MIN = 25;
@@ -38,6 +39,8 @@ export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
   timestamp: number;
+  /** 用户消息附带的文件上下文引用（仅前端展示与持久化，旧消息可缺省） */
+  contextRefs?: OfficeContextRef[];
 }
 
 export interface OfficeState {
@@ -59,6 +62,8 @@ export interface OfficeState {
   // --- 预览状态 ---
   previewState: "idle" | "loading" | "success" | "error";
   previewError: string | null;
+  /** 当前预览文件的位置锚点（由渲染器只读上报，用于 AI 文件上下文） */
+  previewAnchor: OfficeViewAnchor | null;
   previewCache: Record<string, CacheEntry>;
   previewZoom: number;
   generationStatus: {
@@ -104,6 +109,7 @@ export interface OfficeState {
   setSearchQuery: (q: string) => void;
   setFilterType: (type: string) => void;
   setPreviewState: (state: OfficeState["previewState"], error?: string) => void;
+  setPreviewAnchor: (anchor: OfficeViewAnchor | null) => void;
   setPreviewZoom: (zoom: number) => void;
   setGenerationStatus: (status: OfficeState["generationStatus"]) => void;
   setPendingMessage: (msg: string | null) => void;
@@ -155,11 +161,21 @@ const OFFICE_STORE_CACHE_MAX = 20;
 function reconcileSelectedFile(
   fileList: FileInfo[],
   selectedFile: FileInfo | null,
-): Partial<Pick<OfficeState, "selectedFile" | "previewState" | "previewError">> {
+): Partial<
+  Pick<
+    OfficeState,
+    "selectedFile" | "previewState" | "previewError" | "previewAnchor"
+  >
+> {
   if (!selectedFile) return {};
   const fresh = fileList.find((f) => f.id === selectedFile.id);
   if (fresh) return { selectedFile: fresh };
-  return { selectedFile: null, previewState: "idle", previewError: null };
+  return {
+    selectedFile: null,
+    previewState: "idle",
+    previewError: null,
+    previewAnchor: null,
+  };
 }
 
 /** 清理已不存在于文件列表中的预览缓存（删除/重命名后的旧 key） */
@@ -183,6 +199,7 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
 
   previewState: "idle",
   previewError: null,
+  previewAnchor: null,
   previewCache: {},
   previewZoom: 100,
   generationStatus: { active: false },
@@ -210,7 +227,7 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
   calendarLoading: false,
   statusFilter: "all",
 
-  selectFile: (file) => set({ selectedFile: file }),
+  selectFile: (file) => set({ selectedFile: file, previewAnchor: null }),
 
   setSearchQuery: (q) => set({ searchQuery: q }),
 
@@ -219,6 +236,8 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
 
   setPreviewState: (state, error) =>
     set({ previewState: state, previewError: error ?? null }),
+
+  setPreviewAnchor: (anchor) => set({ previewAnchor: anchor }),
 
   setPreviewZoom: (zoom) =>
     set({
@@ -286,6 +305,7 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
         selectedFile: uploaded,
         previewState: "loading",
         previewError: null,
+        previewAnchor: null,
       });
     }
   },

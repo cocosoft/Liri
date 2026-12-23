@@ -7,6 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { OfficeContextRef } from "../officeContext";
 
 vi.mock("react-router-dom", () => ({
   useSearchParams: () => [new URLSearchParams(), vi.fn()],
@@ -81,11 +82,39 @@ vi.mock("../OfficeChatPanel", () => ({
   OfficeChatPanel: ({
     onSendMessage,
   }: {
-    onSendMessage?: (message: string) => void;
+    onSendMessage?: (message: string, contextRefs?: OfficeContextRef[]) => void;
   }) => (
-    <button type="button" onClick={() => onSendMessage?.("生成周报")}>
-      发送消息
-    </button>
+    <div>
+      <button type="button" onClick={() => onSendMessage?.("生成周报")}>
+        发送消息
+      </button>
+      <button
+        type="button"
+        onClick={() =>
+          onSendMessage?.("解释选区", [
+            {
+              id: "ctx-业务表.xlsx",
+              file: {
+                id: "业务表.xlsx",
+                name: "业务表.xlsx",
+                path: "C:\\docs\\业务表.xlsx",
+                ext: "xlsx",
+              },
+              anchor: {
+                kind: "xlsx",
+                sheetIndex: 0,
+                sheetName: "汇总",
+                range: "B2:D8",
+                activeCell: "B2",
+              },
+              source: "current-file",
+            },
+          ])
+        }
+      >
+        发送带上下文
+      </button>
+    </div>
   ),
 }));
 
@@ -112,6 +141,7 @@ describe("OfficePage 发送消息前的会话创建", () => {
       responsiveMode: "normal",
       fileList: [],
       selectedFile: null,
+      previewAnchor: null,
       chatMessages: [],
       generationStatus: { active: false },
     });
@@ -191,5 +221,24 @@ describe("OfficePage 发送消息前的会话创建", () => {
       fileName: oldFile.name,
     });
     expect(oldFile.name in state.previewCache).toBe(false);
+  });
+
+  it("携带文件上下文引用时：发送内容包含 office_context 与 user_request 包裹", async () => {
+    createSessionMock.mockResolvedValue({ id: "sess-ctx" });
+    sendMessageMock.mockResolvedValue(undefined);
+    render(<OfficePage />);
+    await flushAsync();
+
+    fireEvent.click(screen.getByRole("button", { name: "发送带上下文" }));
+
+    await waitFor(() => expect(sendMessageMock).toHaveBeenCalledTimes(1));
+    const [outgoing, sessionId] = sendMessageMock.mock.calls[0]!;
+    expect(sessionId).toBe("sess-ctx");
+    expect(outgoing).toContain("<office_context>");
+    expect(outgoing).toContain("- file: 业务表.xlsx");
+    expect(outgoing).toContain(
+      "  view: sheet=汇总; range=B2:D8; activeCell=B2",
+    );
+    expect(outgoing).toContain("<user_request>\n解释选区\n</user_request>");
   });
 });

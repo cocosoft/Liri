@@ -298,7 +298,7 @@ interface OutlineToggleState {
 }
 
 /** 预览缓存载荷版本（新增样式/隐藏表字段后旧缓存需重解析） */
-const XLSX_PREVIEW_CACHE_VERSION = 16;
+const XLSX_PREVIEW_CACHE_VERSION = 17;
 
 /** 合并单元格填充与字体/边框/对齐样式为内联 style（选区/搜索以半透明叠加层覆盖） */
 function buildCellInlineStyle(
@@ -2244,6 +2244,10 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
                           width: item.width,
                           height: item.height,
                           objectFit: "contain",
+                          transform: image.rotation
+                            ? `rotate(${image.rotation}deg)`
+                            : undefined,
+                          transformOrigin: "center center",
                         }}
                       />
                     );
@@ -2419,6 +2423,10 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
                         top: item.top,
                         width: item.width,
                         height: item.height,
+                        transform: chart.rotation
+                          ? `rotate(${chart.rotation}deg)`
+                          : undefined,
+                        transformOrigin: "center center",
                       }}
                     >
                       <span className="font-medium">
@@ -2449,6 +2457,10 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
                       top: item.top,
                       width: item.width,
                       height: item.height,
+                      transform: chart.rotation
+                        ? `rotate(${chart.rotation}deg)`
+                        : undefined,
+                      transformOrigin: "center center",
                     }}
                   >
                     <div

@@ -35,6 +35,10 @@ import {
   type XlsxSheetChart,
   type XlsxSheetImage,
 } from "./xlsxMedia";
+import type {
+  XlsxAutoFilterColumn,
+  XlsxAutoFilterCondition,
+} from "./xlsxAnnotations";
 import {
   loadOfficeFileBytes,
   type OfficeRendererSource,
@@ -97,8 +101,73 @@ function formatStatNumber(value: number): string {
   return String(Math.round(value * 100) / 100);
 }
 
+/** 解析 A1 / A1:C3 / $A$1 等区域引用（0-based，无效返回 null） */
+function parseXlsxRangeRef(
+  ref: string,
+): { r1: number; c1: number; r2: number; c2: number } | null {
+  const match =
+    /^\$?([A-Za-z]{1,3})\$?(\d+)(?::\$?([A-Za-z]{1,3})\$?(\d+))?$/.exec(
+      ref.trim(),
+    );
+  if (!match) return null;
+  const decodeCol = (letters: string): number => {
+    let col = 0;
+    for (const ch of letters.toUpperCase()) {
+      col = col * 26 + (ch.charCodeAt(0) - 64);
+    }
+    return col - 1;
+  };
+  const c1 = decodeCol(match[1]!);
+  const r1 = Number(match[2]) - 1;
+  const c2 = match[3] ? decodeCol(match[3]) : c1;
+  const r2 = match[4] ? Number(match[4]) - 1 : r1;
+  if (
+    !Number.isInteger(r1) ||
+    !Number.isInteger(r2) ||
+    !Number.isInteger(c1) ||
+    !Number.isInteger(c2) ||
+    r1 < 0 ||
+    r2 < 0 ||
+    c1 < 0 ||
+    c2 < 0
+  ) {
+    return null;
+  }
+  return {
+    r1: Math.min(r1, r2),
+    c1: Math.min(c1, c2),
+    r2: Math.max(r1, r2),
+    c2: Math.max(c1, c2),
+  };
+}
+
+const AUTO_FILTER_OPERATORS: Record<string, string> = {
+  equal: "=",
+  notEqual: "≠",
+  greaterThan: ">",
+  greaterThanOrEqual: "≥",
+  lessThan: "<",
+  lessThanOrEqual: "≤",
+};
+
+function filterColumnHasCriteria(
+  column: XlsxAutoFilterColumn | null | undefined,
+): boolean {
+  return Boolean(
+    column &&
+      ((column.values?.length ?? 0) > 0 || (column.conditions?.length ?? 0) > 0),
+  );
+}
+
+function filterConditionLabel(condition: XlsxAutoFilterCondition): string {
+  const operator = condition.operator
+    ? (AUTO_FILTER_OPERATORS[condition.operator] ?? condition.operator)
+    : "=";
+  return `${operator} ${condition.value}`;
+}
+
 /** 预览缓存载荷版本（新增样式/隐藏表字段后旧缓存需重解析） */
-const XLSX_PREVIEW_CACHE_VERSION = 10;
+const XLSX_PREVIEW_CACHE_VERSION = 11;
 
 /** 合并单元格填充与字体/边框/对齐样式为内联 style（选区/搜索以半透明叠加层覆盖） */
 function buildCellInlineStyle(
@@ -198,6 +267,11 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
     DEFAULT_SEARCH_MATCH_OPTIONS,
   );
   const [formulaWarningOpen, setFormulaWarningOpen] = useState(false);
+  const [filterPopup, setFilterPopup] = useState<{ r: number; c: number } | null>(
+    null,
+  );
+  const [nameBoxEditing, setNameBoxEditing] = useState(false);
+  const [nameBoxValue, setNameBoxValue] = useState("");
   const [loading, setLoading] = useState(true);
   const tableWrapRef = useRef<HTMLDivElement>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -261,6 +335,8 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
     setSearchOpen(false);
     setSearchQuery("");
     setFormulaWarningOpen(false);
+    setFilterPopup(null);
+    setNameBoxEditing(false);
     setLoading(true);
     if (useOfficeCache) setPreviewState("loading");
     const controller = new AbortController();
@@ -734,6 +810,7 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
     : "";
   const switchSheet = (index: number) => {
     if (sheets[index]?.hidden) setShowHidden(true);
+    setFilterPopup(null);
     setActiveSheet(index);
     setSelection(null);
   };
@@ -742,6 +819,75 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
     if (total <= 1) return;
     const pos = Math.max(0, visibleSheetIndexes.indexOf(effectiveSheetIndex));
     switchSheet(visibleSheetIndexes[(pos + delta + total) % total]!);
+  };
+  /** 名称框跳转：支持单元格/区域地址与「工作表名!地址」，隐藏目标行/列时吸附到最近可见位置 */
+  const jumpToNameBox = (raw: string) => {
+    if (!sheets) return;
+    const trimmed = raw.trim();
+    if (!trimmed) return;
+    let sheetIndex = effectiveSheetIndex;
+    let refPart = trimmed;
+    const bang = trimmed.lastIndexOf("!");
+    if (bang >= 0) {
+      let sheetName = trimmed.slice(0, bang).trim();
+      if (
+        sheetName.length >= 2 &&
+        ((sheetName.startsWith("'") && sheetName.endsWith("'")) ||
+          (sheetName.startsWith('"') && sheetName.endsWith('"')))
+      ) {
+        sheetName = sheetName.slice(1, -1).replace(/''/g, "'");
+      }
+      const found = sheets.findIndex(
+        (item) => item.name.toLowerCase() === sheetName.toLowerCase(),
+      );
+      if (found < 0) return;
+      sheetIndex = found;
+      refPart = trimmed.slice(bang + 1).trim();
+    }
+    const parsed = parseXlsxRangeRef(refPart);
+    const target = sheets[sheetIndex];
+    if (!parsed || !target || target.rowCount <= 0 || target.colCount <= 0) {
+      return;
+    }
+    const resolveVisible = (
+      index: number,
+      total: number,
+      hidden: readonly boolean[] | undefined,
+    ): number => {
+      const clamped = Math.max(0, Math.min(total - 1, index));
+      if (!hidden?.[clamped]) return clamped;
+      const forward = stepVisibleIndex(clamped, 1, total, hidden);
+      if (forward !== clamped) return forward;
+      return stepVisibleIndex(clamped, -1, total, hidden);
+    };
+    const r1 = resolveVisible(
+      parsed.r1 - target.startRow,
+      target.rowCount,
+      target.hiddenRows,
+    );
+    const c1 = resolveVisible(
+      parsed.c1 - target.startCol,
+      target.colCount,
+      target.hiddenCols,
+    );
+    const r2 = resolveVisible(
+      parsed.r2 - target.startRow,
+      target.rowCount,
+      target.hiddenRows,
+    );
+    const c2 = resolveVisible(
+      parsed.c2 - target.startCol,
+      target.colCount,
+      target.hiddenCols,
+    );
+    if (sheetIndex !== effectiveSheetIndex) switchSheet(sheetIndex);
+    setSelection({ anchor: { r: r1, c: c1 }, focus: { r: r2, c: c2 } });
+    window.setTimeout(() => {
+      const node = tableWrapRef.current?.querySelector<HTMLElement>(
+        `[data-cell="${r1}:${c1}"]`,
+      );
+      node?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }, 0);
   };
 
   const rowHeaderWidth = 44;
@@ -864,6 +1010,31 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
     (max, item) => Math.max(max, item.top + item.height),
     tableHeight,
   );
+  /** 自动筛选：表头行（筛选区域首行）各列的只读筛选按钮与条件 */
+  const filterColumnsByCol = new Map<number, XlsxAutoFilterColumn | null>();
+  const filterHeaderRow = sheet.autoFilter
+    ? (() => {
+        const range = parseXlsxRangeRef(sheet.autoFilter.ref);
+        if (!range) return -1;
+        for (let absCol = range.c1; absCol <= range.c2; absCol += 1) {
+          const relCol = absCol - sheet.startCol;
+          if (relCol >= 0 && relCol < sheet.colCount) {
+            filterColumnsByCol.set(relCol, null);
+          }
+        }
+        for (const column of sheet.autoFilter.columns) {
+          const absCol = range.c1 + column.colId;
+          if (absCol > range.c2) continue;
+          const relCol = absCol - sheet.startCol;
+          if (filterColumnsByCol.has(relCol)) {
+            filterColumnsByCol.set(relCol, column);
+          }
+        }
+        return range.r1 - sheet.startRow;
+      })()
+    : -1;
+  const filterPopupColumn =
+    filterPopup !== null ? (filterColumnsByCol.get(filterPopup.c) ?? null) : null;
 
   return (
     <div className="h-full flex flex-col bg-gray-100 dark:bg-neutral-900">
@@ -872,12 +1043,39 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
         className="flex items-center gap-2 border-b border-gray-200 bg-white px-2 py-1 text-xs text-gray-800 shrink-0"
         aria-label={t("office.xlsxFormulaBar", "公式栏")}
       >
-        <span
-          data-testid="xlsx-address"
-          className="min-w-[52px] rounded border border-gray-200 bg-gray-50 px-1.5 py-0.5 text-center font-mono text-gray-600"
-        >
-          {address}
-        </span>
+        {nameBoxEditing ? (
+          <input
+            data-testid="xlsx-name-box-input"
+            autoFocus
+            value={nameBoxValue}
+            onChange={(event) => setNameBoxValue(event.target.value)}
+            onKeyDown={(event) => {
+              event.stopPropagation();
+              if (event.key === "Enter") {
+                jumpToNameBox(nameBoxValue);
+                setNameBoxEditing(false);
+              } else if (event.key === "Escape") {
+                setNameBoxEditing(false);
+              }
+            }}
+            onBlur={() => setNameBoxEditing(false)}
+            className="h-5 w-[86px] rounded border border-blue-400 bg-white px-1.5 text-center font-mono text-gray-700 outline-none"
+          />
+        ) : (
+          <span
+            data-testid="xlsx-address"
+            role="button"
+            tabIndex={0}
+            title={t("office.xlsxNameBoxHint", "点击输入单元格或区域地址跳转")}
+            onClick={() => {
+              setNameBoxValue(address === "—" ? "" : address);
+              setNameBoxEditing(true);
+            }}
+            className="min-w-[52px] cursor-text rounded border border-gray-200 bg-gray-50 px-1.5 py-0.5 text-center font-mono text-gray-600 hover:border-gray-300"
+          >
+            {address}
+          </span>
+        )}
         <span className="h-4 w-px bg-gray-200" aria-hidden="true" />
         <span
           className="flex-1 min-w-0 overflow-x-auto whitespace-nowrap font-mono"
@@ -1158,6 +1356,14 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
                       data-col-header={c}
                       title={t("office.xlsxSelectColumn", "选择整列")}
                       onClick={() => selectColumn(c)}
+                      style={
+                        c < freezeCols
+                          ? {
+                              left: rowHeaderWidth + frozenColLefts[c]!,
+                              zIndex: 25,
+                            }
+                          : undefined
+                      }
                       className={`sticky top-0 z-20 h-7 cursor-pointer border border-gray-200 text-center font-medium hover:bg-gray-200 ${
                         rangeBounds &&
                         c >= rangeBounds.c1 &&
@@ -1191,6 +1397,14 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
                     data-row-header={r}
                     title={t("office.xlsxSelectRow", "选择整行")}
                     onClick={() => selectRow(r)}
+                    style={
+                      r < freezeRows
+                        ? {
+                            top: headerHeight + frozenRowTops[r]!,
+                            zIndex: 25,
+                          }
+                        : undefined
+                    }
                     className={`sticky left-0 z-10 cursor-pointer border border-gray-200 text-center font-normal hover:bg-gray-200 ${
                       rangeBounds &&
                       r >= rangeBounds.r1 &&
@@ -1435,6 +1649,37 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
                             className="pointer-events-none absolute right-0 top-0 h-0 w-0 border-l-[6px] border-t-[6px] border-l-transparent border-t-red-500"
                           />
                         )}
+                        {filterHeaderRow === r && filterColumnsByCol.has(c) && (
+                          <button
+                            type="button"
+                            data-testid="xlsx-filter-button"
+                            data-filter-active={
+                              filterColumnHasCriteria(filterColumnsByCol.get(c))
+                                ? "true"
+                                : undefined
+                            }
+                            aria-label={t("office.xlsxFilterReadonly", "筛选（只读）")}
+                            title={t("office.xlsxFilterReadonly", "筛选（只读）")}
+                            onMouseDown={(event) => event.stopPropagation()}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setFilterPopup((prev) =>
+                                prev && prev.r === r && prev.c === c
+                                  ? null
+                                  : { r, c },
+                              );
+                            }}
+                            className={`absolute right-0 top-0 z-10 flex h-4 w-4 items-center justify-center rounded-bl border-b border-l text-[9px] leading-none ${
+                              filterColumnHasCriteria(
+                                filterColumnsByCol.get(c),
+                              )
+                                ? "border-blue-500 bg-blue-500 text-white"
+                                : "border-gray-300 bg-gray-50 text-gray-500 hover:bg-gray-200"
+                            }`}
+                          >
+                            ▾
+                          </button>
+                        )}
                       </td>
                     );
                   })}
@@ -1558,6 +1803,63 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
                   </div>
                 );
               })}
+            </div>
+          )}
+          {filterPopup && filterHeaderRow >= 0 && (
+            <div
+              data-testid="xlsx-filter-popup"
+              className="absolute z-40 w-56 rounded border border-gray-300 bg-white p-2 text-xs text-gray-700 shadow-lg"
+              style={{
+                left: Math.min(
+                  colEdges[filterPopup.c] ?? rowHeaderWidth,
+                  Math.max(0, overlayRight - 240),
+                ),
+                top:
+                  (rowEdges[filterPopup.r] ?? headerHeight) +
+                  (sheet.rowHeights[filterPopup.r] ?? defaultRowHeight),
+                transform: `scale(${zoom / 100})`,
+                transformOrigin: "0 0",
+              }}
+              onMouseDown={(event) => event.stopPropagation()}
+            >
+              <div className="mb-1 flex items-center justify-between">
+                <span className="font-medium">
+                  {t("office.xlsxFilterTitle", "筛选条件（只读）")}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setFilterPopup(null)}
+                  aria-label={t("common.close", "关闭")}
+                  className="text-gray-400 hover:text-gray-600"
+                >
+                  ×
+                </button>
+              </div>
+              {filterColumnHasCriteria(filterPopupColumn) ? (
+                <div className="space-y-0.5">
+                  {filterPopupColumn?.values &&
+                  filterPopupColumn.values.length > 0 ? (
+                    <div>
+                      {t("office.xlsxFilterValues", "可选值：{{values}}", {
+                        values: filterPopupColumn.values.join("、"),
+                      })}
+                    </div>
+                  ) : null}
+                  {filterPopupColumn?.conditions?.map((condition, index) => (
+                    <div key={index}>{filterConditionLabel(condition)}</div>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-gray-500">
+                  {t("office.xlsxFilterNoCriteria", "未设置筛选条件")}
+                </div>
+              )}
+              <div className="mt-1 border-t border-gray-100 pt-1 text-[10px] text-gray-400">
+                {t(
+                  "office.xlsxFilterReadonlyHint",
+                  "预览为只读模式，不会修改或应用筛选",
+                )}
+              </div>
             </div>
           )}
         </div>

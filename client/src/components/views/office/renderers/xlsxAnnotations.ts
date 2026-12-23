@@ -15,11 +15,31 @@ export interface XlsxCellComment {
   author?: string;
 }
 
+export interface XlsxAutoFilterCondition {
+  operator?: string;
+  value: string;
+}
+
+export interface XlsxAutoFilterColumn {
+  /** 相对 autoFilter 区域起始列的偏移（0-based） */
+  colId: number;
+  values?: string[];
+  conditions?: XlsxAutoFilterCondition[];
+}
+
+export interface XlsxAutoFilter {
+  /** 筛选区域（如 A1:D20） */
+  ref: string;
+  columns: XlsxAutoFilterColumn[];
+}
+
 export interface XlsxSheetAnnotations {
   comments: Map<string, XlsxCellComment>;
   hyperlinks: Map<string, XlsxCellHyperlink>;
   /** false 表示工作表关闭网格线（showGridLines="0"） */
   showGridLines?: boolean;
+  /** 自动筛选区域与条件（只读展示，不实际过滤） */
+  autoFilter?: XlsxAutoFilter;
 }
 
 function readXmlAttr(tag: string, name: string): string | undefined {
@@ -157,7 +177,56 @@ function parseHyperlinks(
   return hyperlinks;
 }
 
-/** 解析各工作表批注、超链接与网格线开关 */
+function parseAutoFilter(sheetXml: string): XlsxAutoFilter | undefined {
+  const match =
+    /<autoFilter\b([^>]*?)(?:\/>|>([\s\S]*?)<\/autoFilter>)/.exec(sheetXml);
+  if (!match) return undefined;
+  const openTag = `<autoFilter ${match[1] ?? ""}>`;
+  const ref = readXmlAttr(openTag, "ref");
+  if (!ref) return undefined;
+  const body = match[2] ?? "";
+  const columns: XlsxAutoFilterColumn[] = [];
+  const colRe =
+    /<filterColumn\b([^>]*?)(?:\/>|>([\s\S]*?)<\/filterColumn>)/g;
+  let colMatch: RegExpExecArray | null;
+  while ((colMatch = colRe.exec(body)) !== null) {
+    const colOpen = `<filterColumn ${colMatch[1] ?? ""}>`;
+    const colIdRaw = readXmlAttr(colOpen, "colId");
+    if (colIdRaw === undefined) continue;
+    const colId = Number(colIdRaw);
+    if (!Number.isInteger(colId) || colId < 0) continue;
+    const colBody = colMatch[2] ?? "";
+    const values: string[] = [];
+    const filtersBlock =
+      /<filters\b[^>]*>([\s\S]*?)<\/filters>/.exec(colBody)?.[1] ?? "";
+    for (const fm of filtersBlock.matchAll(
+      /<filter\b[^>]*\bval="([^"]*)"/g,
+    )) {
+      values.push(decodeXml(fm[1] ?? ""));
+    }
+    const conditions: XlsxAutoFilterCondition[] = [];
+    const customBlock =
+      /<customFilters\b[^>]*>([\s\S]*?)<\/customFilters>/.exec(colBody)?.[1] ??
+      "";
+    for (const cm of customBlock.matchAll(/<customFilter\b[^>]*>/g)) {
+      const val = readXmlAttr(cm[0], "val");
+      if (val === undefined) continue;
+      const operator = readXmlAttr(cm[0], "operator");
+      conditions.push({
+        ...(operator ? { operator } : {}),
+        value: decodeXml(val),
+      });
+    }
+    columns.push({
+      colId,
+      ...(values.length > 0 ? { values } : {}),
+      ...(conditions.length > 0 ? { conditions } : {}),
+    });
+  }
+  return { ref: ref.trim().toUpperCase(), columns };
+}
+
+/** 解析各工作表批注、超链接、网格线开关与自动筛选区域 */
 export function extractXlsxSheetAnnotations(
   data: ArrayBuffer | Uint8Array,
 ): Map<string, XlsxSheetAnnotations> {
@@ -219,11 +288,18 @@ export function extractXlsxSheetAnnotations(
         const raw = readXmlAttr(sheetViewTag, "showGridLines");
         if (raw === "0" || raw === "false") showGridLines = false;
       }
-      if (comments.size > 0 || hyperlinks.size > 0 || showGridLines === false) {
+      const autoFilter = parseAutoFilter(sheetXml);
+      if (
+        comments.size > 0 ||
+        hyperlinks.size > 0 ||
+        showGridLines === false ||
+        autoFilter
+      ) {
         result.set(sheetName, {
           comments,
           hyperlinks,
           ...(showGridLines === false ? { showGridLines } : {}),
+          ...(autoFilter ? { autoFilter } : {}),
         });
       }
     }

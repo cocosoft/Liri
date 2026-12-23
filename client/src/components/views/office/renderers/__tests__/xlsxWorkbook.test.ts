@@ -335,13 +335,33 @@ describe("xlsxWorkbook 表格模型", () => {
       B1: { f: "SUM(A2:A2)", t: "z" } as XLSX.CellObject,
       A2: { t: "n", v: 5 },
       B2: { t: "n", v: 5, f: "SUM(A2:A2)", s: { patternType: "none" } } as XLSX.CellObject,
-      C1: { t: "s", v: "", f: "SUM(A2:A2)" } as XLSX.CellObject,
+      C1: { f: "UNKNOWNFN(A2)", t: "z" } as XLSX.CellObject,
       "!ref": "A1:C2",
     };
     const model = buildSheetModel("Sheet1", ws);
     expect(model.cells["0:0"]?.fill).toBe("#FFF2CC");
     expect(model.cells["1:1"]?.fill).toBeUndefined();
     expect(model.formulaWithoutResultCount).toBe(2);
+  });
+
+  it("解析 xlsx 时无缓存公式按常用函数子集求值并回填文本", () => {
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet([
+      [3, ""],
+      [4, ""],
+      ["", ""],
+    ]);
+    ws["B1"] = { f: "SUM(A1:A2)" } as XLSX.CellObject;
+    ws["B2"] = { f: "AVERAGE(A1:A2)" } as XLSX.CellObject;
+    ws["A3"] = { t: "s", v: "合计" };
+    ws["B3"] = { f: "A1+A2", t: "z" } as XLSX.CellObject;
+    XLSX.utils.book_append_sheet(wb, ws, "Sheet1");
+    const buf = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+    const model = parseXlsxWorkbook(buf)[0]!;
+    expect(model.cells["0:1"]).toMatchObject({ text: "7", numeric: true, value: 7 });
+    expect(model.cells["1:1"]).toMatchObject({ text: "3.5", numeric: true });
+    expect(model.cells["2:1"]).toMatchObject({ text: "7", numeric: true });
+    expect(model.formulaWithoutResultCount).toBe(0);
   });
 
   it("保留隐藏行列标记；搜索与方向键跳过隐藏行列", () => {

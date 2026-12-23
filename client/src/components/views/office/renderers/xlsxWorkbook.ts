@@ -26,6 +26,7 @@ import {
 } from "./xlsxConditionalFormat";
 import {
   extractXlsxSheetAnnotations,
+  type XlsxAutoFilter,
   type XlsxSheetAnnotations,
 } from "./xlsxAnnotations";
 import {
@@ -39,6 +40,7 @@ import {
   type XlsxSheetImage,
   type XlsxSheetMedia,
 } from "./xlsxMedia";
+import { evaluateXlsxMissingFormulas } from "./xlsxFormula";
 
 /** 单 sheet 最大渲染行列（超出部分截断并给出提示，避免大表撑爆 DOM） */
 export const XLSX_MAX_ROWS = 300;
@@ -80,6 +82,8 @@ export interface XlsxSheetModel {
   freezeRows?: number;
   /** 冻结的左侧列数（0 = 不冻结） */
   freezeCols?: number;
+  /** 自动筛选区域与条件（只读展示） */
+  autoFilter?: XlsxAutoFilter;
   /** 展示范围起始（原 sheet 的行列坐标，0-based） */
   startRow: number;
   startCol: number;
@@ -310,13 +314,8 @@ export function buildSheetModel(
       }
       if (formula) {
         data.formula = formula;
-        // SheetJS 对无缓存结果的公式返回 t="z"/空缓存；预览不重算，需要提示用户
-        if (
-          cell.t === "z" ||
-          cell.v === undefined ||
-          cell.v === null ||
-          text === ""
-        ) {
+        // SheetJS 对无缓存结果的公式返回 t="z"/空缓存；可计算的已由求值器回填，剩余无法求值的提示用户
+        if (cell.t === "z" || cell.v === undefined || cell.v === null) {
           formulaWithoutResultCount += 1;
         }
       }
@@ -523,6 +522,7 @@ export function buildSheetModel(
     hiddenRows,
     formulaWithoutResultCount,
     ...(annotations?.showGridLines === false ? { showGridLines: false } : {}),
+    ...(annotations?.autoFilter ? { autoFilter: annotations.autoFilter } : {}),
     truncatedRows: totalRows > rowCount,
     truncatedCols: totalCols > colCount,
   };
@@ -633,6 +633,8 @@ function readXlsxWorkbook(data: ArrayBuffer | Uint8Array): XLSX.WorkBook {
   // cellStyles 必须开启，否则 SheetJS 不解析 !cols / !rows（列宽、行高、隐藏行列全部丢失）
   const workbook = XLSX.read(data, { type: "array", cellStyles: true });
   assertXlsxCellLimit(workbook);
+  // 无缓存结果的公式先按常用函数子集求值并写回，无法求值的保留给后续告警
+  evaluateXlsxMissingFormulas(workbook);
   return workbook;
 }
 

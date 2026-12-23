@@ -749,7 +749,21 @@ export class SessionGateway {
    * 获取会话
    */
   async getSession(sessionId: string): Promise<UnifiedSession | null> {
-    return (await this.store()).getSession(sessionId);
+    const stored = await (await this.store()).getSession(sessionId);
+    if (stored) return stored;
+    const kernelRead =
+      this.config.kernelRead ?? getSessionGatewayKernelReadProvider();
+    const kernelGetSession = kernelRead?.getSession;
+    if (!kernelGetSession) return null;
+    try {
+      return await kernelGetSession(sessionId);
+    } catch (err) {
+      logger.warn("SessionGateway: 内核会话元数据读取失败，回退旧存储", {
+        sessionId,
+        error: errText(err),
+      });
+      return null;
+    }
   }
 
   /**

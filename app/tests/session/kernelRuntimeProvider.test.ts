@@ -470,6 +470,39 @@ describe('内核运行时生产提供器（P3）', () => {
     await provider.close();
   });
 
+  test('旧存储缺失时网关 getSession 回退内核投影元数据（回退会话不返回）', async () => {
+    const { dataDir, hash, policyPath, kernelRoot } = setupPaths();
+    const store = new SessionCanaryPolicyStore(policyPath);
+    await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
+    const port = new JsonlSessionPersistence(kernelRoot);
+    const writer = await port.openForWrite('s-meta-only');
+    await writer.append({
+      type: 'session/title',
+      time: 1,
+      data: { title: 'Kernel Title', source: 'manual' },
+      schemaVersion: 1,
+    });
+    await writer.append({
+      type: 'user/message',
+      time: 2,
+      data: { content: 'hello', messageId: 'u1' },
+      schemaVersion: 1,
+    });
+    await writer.close();
+    const provider = createKernelRuntimeProvider({
+      dataDir,
+      worktreeHash: hash,
+    });
+    const gatewayRead = createGatewayKernelRead(provider);
+    const session = await gatewayRead!.getSession!('s-meta-only');
+    expect(session?.id).toBe('s-meta-only');
+    expect(session?.title).toBe('Kernel Title');
+    expect(session?.metadata?.messageCount).toBe(1);
+    await store.disableSession('s-meta-only');
+    expect(await gatewayRead!.getSession!('s-meta-only')).toBeNull();
+    await provider.close();
+  });
+
   test('已回退（disableList）会话不再出现在内核目录与内核搜索', async () => {
     const { dataDir, hash, policyPath, kernelRoot, legacyDirFor } =
       setupPaths();

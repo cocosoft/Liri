@@ -435,6 +435,19 @@ export class KernelRuntimeProvider {
     });
   }
 
+  async getKernelSessionById(
+    sessionId: string
+  ): Promise<UnifiedSession | null> {
+    if (!this.getKernelStreamAppend() || !this.kernelPort) return null;
+    const disabled = await this.getKernelDisabledSessionIds();
+    if (disabled.has(sessionId)) return null;
+    const list = await projectKernelSessionList(this.kernelPort, {
+      overlayForSession: (id) => this.readLegacyProjectionOverlay(id),
+      sessionFilter: async (id) => id === sessionId,
+    });
+    return list[0] ?? null;
+  }
+
   async searchKernelMessages(
     query: string,
     options?: {
@@ -553,5 +566,6 @@ export function createGatewayKernelRead(
     readSessionEvents: (sessionId) =>
       provider.readSessionEventsForKernel(sessionId),
     isKernelSession: (sessionId) => provider.isKernelSession(sessionId),
+    getSession: (sessionId) => provider.getKernelSessionById(sessionId),
   };
 }

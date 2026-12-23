@@ -153,6 +153,7 @@ import {
 } from "./gateway/kernelSearchMerge.js";
 import { mergeKernelSessionStats } from "./gateway/kernelStatsMerge.js";
 import {
+  getSessionTranscriptCompat,
   getSessionTranscriptSearchCompat,
   getSessionTranscriptStatsCompat,
 } from "./gateway/kernelTranscriptFallback.js";
@@ -1281,7 +1282,14 @@ export class SessionGateway {
    * 加载Transcript
    */
   async loadTranscript(sessionId: string): Promise<Transcript | null> {
-    return this.transcriptManager.loadTranscript(sessionId);
+    return getSessionTranscriptCompat({
+      sessionId,
+      transcriptManager: this.transcriptManager,
+      getKernelRead: () =>
+        this.config.kernelRead ?? getSessionGatewayKernelReadProvider(),
+      getMessages: (id) => this.getMessages(id),
+      getSession: (id) => this.getSession(id),
+    });
   }
 
   /**

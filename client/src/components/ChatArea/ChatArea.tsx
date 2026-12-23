@@ -1,6 +1,7 @@
 import { useMemo, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useChatStore } from "../../stores/chat";
+import { selectIsSessionStreaming } from "../../stores/chat/sessionScopedState";
 import { useFeatureFlagStore } from "../../stores/featureFlags";
 import { useSessionStore } from "../../stores/sessionStore";
 import { useBackendStore } from "../../stores/backendStore";
@@ -122,7 +123,10 @@ function ChatArea({ fluid = false }: { fluid?: boolean }) {
       cancelled = true;
     };
   }, [isDailyLimitExceeded, isSuspended]);
-  const isStreaming = useChatStore((s) => s.isStreaming);
+  const currentSessionIdForScope = useSessionStore((s) => s.currentSession?.id);
+  const isStreaming = useChatStore((s) =>
+    selectIsSessionStreaming(s, currentSessionIdForScope),
+  );
   // 2026-11-24（会话 session_mwurduuh1b0b38db30）：后端续跑启动（session:resumed）时递增 ⇒
   // 立即重拉运行态，浮动栏不再等续跑结束才出现。
   const runtimeProbeNonce = useChatStore((s) => s.runtimeProbeNonce);

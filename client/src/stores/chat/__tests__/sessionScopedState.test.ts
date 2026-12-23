@@ -50,7 +50,7 @@ describe("会话级运行态选择器（P4）", () => {
     const state = {
       isSending: true,
       isStreaming: false,
-      streamControllers: {},
+      streamControllers: { "s-other": {} },
       pausedStreams: {},
       activeStreamSessionId: null,
       messages: [{ session_id: "s-infer" }],
@@ -72,5 +72,16 @@ describe("会话级运行态选择器（P4）", () => {
     expect(selectIsSessionStreaming({ ...state, messages: [] }, null)).toBe(
       false,
     );
+    // 兼容未记录 controller/active 的旧夹具：回退全局字段
+    expect(
+      selectIsSessionStreaming(
+        {
+          isStreaming: true,
+          streamControllers: {},
+          activeStreamSessionId: null,
+        },
+        "s-infer",
+      ),
+    ).toBe(true);
   });
 });

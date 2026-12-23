@@ -12,6 +12,8 @@
  *   shadow     目录级只读影子扫描
  *   rollback   单会话回退（反向导出旧投影 + 写 disableList；需 --session-id 与 --policy）
  *   status     只读健康/soak 观测快照（内核会话可读性/代数分布/策略状态）
+ *   verify     单会话格式/代际只读校验（--session-id）
+ *   rollback-generation 代际回退（--session-id --target-generation；默认 dry-run，--execute 才落盘）
  *
  * 输出：结构化 JSON 到 stdout；失败信息到 stderr 并置退出码 1。
  */
@@ -23,9 +25,9 @@ import {
 } from '@modules/session/kernel/SessionKernelMaintenance';
 
 const HELP = `用法:
-  bun run scripts/session-kernel-maintenance.ts <preflight|migrate|shadow|rollback|status> \\
+  bun run scripts/session-kernel-maintenance.ts <preflight|migrate|shadow|rollback|status|verify|rollback-generation> \\
     --legacy-dir=<旧会话目录> --kernel-dir=<内核会话目录> \\
-    [--policy=<策略文件>] [--session-id=<会话ID>] [--execute]
+    [--policy=<策略文件>] [--session-id=<会话ID>] [--target-generation=<N>] [--execute]
 `;
 
 function parseArgs(argv: string[]): SessionKernelMaintenanceOptions {
@@ -68,10 +70,12 @@ function parseArgs(argv: string[]): SessionKernelMaintenanceOptions {
     command !== SESSION_KERNEL_COMMAND.migrate &&
     command !== SESSION_KERNEL_COMMAND.shadow &&
     command !== SESSION_KERNEL_COMMAND.rollback &&
-    command !== SESSION_KERNEL_COMMAND.status
+    command !== SESSION_KERNEL_COMMAND.status &&
+    command !== SESSION_KERNEL_COMMAND.verify &&
+    command !== SESSION_KERNEL_COMMAND.rollbackGeneration
   ) {
     throw new Error(
-      `未知命令: ${command || '(空)'}，可选: preflight|migrate|shadow|rollback|status`
+      `未知命令: ${command || '(空)'}，可选: preflight|migrate|shadow|rollback|status|verify|rollback-generation`
     );
   }
   const legacyDir = values['legacy-dir'];
@@ -84,6 +88,9 @@ function parseArgs(argv: string[]): SessionKernelMaintenanceOptions {
     kernelSessionsDir: kernelDir,
     ...(values['policy'] ? { policyFilePath: values['policy'] } : {}),
     ...(values['session-id'] ? { sessionId: values['session-id'] } : {}),
+    ...(values['target-generation']
+      ? { targetGeneration: Number.parseInt(values['target-generation'], 10) }
+      : {}),
     execute,
   };
 }

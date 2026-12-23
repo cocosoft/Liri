@@ -40,6 +40,8 @@ export const SESSION_KERNEL_COMMAND = {
   shadow: "shadow",
   rollback: "rollback",
   status: "status",
+  verify: "verify",
+  rollbackGeneration: "rollback-generation",
 } as const;
 
 export type SessionKernelCommand =
@@ -54,6 +56,8 @@ export interface SessionKernelMaintenanceOptions {
   sessionId?: string;
   /** migrate 专用：默认 false（dry-run） */
   execute?: boolean;
+  /** rollback-generation 专用：目标旧代际 */
+  targetGeneration?: number;
 }
 
 export type SessionKernelMaintenanceResult =
@@ -76,6 +80,16 @@ export type SessionKernelMaintenanceResult =
   | {
       command: typeof SESSION_KERNEL_COMMAND.status;
       status: SessionKernelHealthReport;
+    }
+  | {
+      command: typeof SESSION_KERNEL_COMMAND.verify;
+      verify: Awaited<ReturnType<JsonlSessionPersistence["verifyFormat"]>>;
+    }
+  | {
+      command: typeof SESSION_KERNEL_COMMAND.rollbackGeneration;
+      rollbackGeneration: Awaited<
+        ReturnType<JsonlSessionPersistence["rollbackGeneration"]>
+      >;
     };
 
 export async function runSessionKernelMaintenance(
@@ -99,6 +113,34 @@ export async function runSessionKernelMaintenance(
         legacySessionsDir: options.legacySessionsDir,
         port,
       }),
+    };
+  }
+  if (options.command === SESSION_KERNEL_COMMAND.verify) {
+    if (!options.sessionId) {
+      throw new Error("verify requires sessionId");
+    }
+    return {
+      command: SESSION_KERNEL_COMMAND.verify,
+      verify: await port.verifyFormat(options.sessionId),
+    };
+  }
+  if (options.command === SESSION_KERNEL_COMMAND.rollbackGeneration) {
+    if (!options.sessionId) {
+      throw new Error("rollback-generation requires sessionId");
+    }
+    if (
+      typeof options.targetGeneration !== "number" ||
+      !Number.isFinite(options.targetGeneration)
+    ) {
+      throw new Error("rollback-generation requires targetGeneration");
+    }
+    return {
+      command: SESSION_KERNEL_COMMAND.rollbackGeneration,
+      rollbackGeneration: await port.rollbackGeneration(
+        options.sessionId,
+        options.targetGeneration,
+        { apply: options.execute === true },
+      ),
     };
   }
   if (options.command === SESSION_KERNEL_COMMAND.rollback) {

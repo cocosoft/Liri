@@ -34,6 +34,11 @@ vi.mock("../../../../../utils/pptxSlideMeta", () => ({
   extractPptxHiddenSlides: extractHiddenSlidesMock,
 }));
 
+const extractCommentsMock = vi.hoisted(() => vi.fn());
+vi.mock("../../../../../utils/pptxComments", () => ({
+  extractPptxComments: extractCommentsMock,
+}));
+
 import { useOfficeStore, type FileInfo } from "../../../../../stores/officeStore";
 import { PptxRenderer } from "../PptxRenderer";
 
@@ -137,6 +142,8 @@ describe("PptxRenderer 幻灯片播放器", () => {
     extractNotesMock.mockReturnValue(["第一页备注", "", "第三页备注"]);
     extractHiddenSlidesMock.mockReset();
     extractHiddenSlidesMock.mockReturnValue([false, false, false]);
+    extractCommentsMock.mockReset();
+    extractCommentsMock.mockReturnValue([[], [], []]);
     downloadMock.mockResolvedValue({
       ok: true,
       data: new Blob(["pptx-bytes"]),
@@ -503,11 +510,42 @@ describe("PptxRenderer 幻灯片播放器", () => {
     expect(extractNotesMock).toHaveBeenCalledTimes(1);
     const entry = useOfficeStore.getState().previewCache[file.id];
     expect(JSON.parse(entry?.data ?? "{}")).toMatchObject({
-      version: 6,
+      version: 7,
       notes: ["第一页备注", "", "第三页备注"],
       hiddenSlides: [false, false, false],
+      comments: [[], [], []],
       slideCount: 3,
     });
+  });
+
+  it("批注面板显示当前页批注，缩略图显示批注角标", async () => {
+    extractCommentsMock.mockReturnValue([
+      [{ author: "张三", date: "2024-05-01", text: "请核对数据" }],
+      [],
+      [{ author: "李四", text: "第三页批注" }],
+    ]);
+    render(<PptxRenderer file={file} />);
+    await waitFor(() => {
+      expect(screen.getByTestId("pptx-stage")).toHaveTextContent("Slide 1");
+    });
+    expect(screen.getByTestId("pptx-thumb-comments-0")).toHaveTextContent("1");
+    expect(screen.queryByTestId("pptx-thumb-comments-1")).toBeNull();
+    expect(screen.getByTestId("pptx-thumb-comments-2")).toHaveTextContent("1");
+
+    const toggle = screen.getByTestId("pptx-comments-toggle");
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByTestId("pptx-comments")).toBeNull();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    const panel = screen.getByTestId("pptx-comments");
+    expect(panel).toHaveTextContent("张三");
+    expect(panel).toHaveTextContent("2024-05-01");
+    expect(panel).toHaveTextContent("请核对数据");
+
+    fireEvent.click(screen.getByRole("button", { name: "下一页" }));
+    expect(screen.getByTestId("pptx-comments")).toHaveTextContent("本页无批注");
+    fireEvent.click(screen.getByRole("button", { name: "下一页" }));
+    expect(screen.getByTestId("pptx-comments")).toHaveTextContent("第三页批注");
   });
 
   it("隐藏幻灯片显示标记，可开启跳过隐藏页翻页", async () => {

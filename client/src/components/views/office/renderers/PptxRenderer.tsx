@@ -22,6 +22,10 @@ import {
 import { handleClientError } from "../../../../utils/handleError";
 import { extractPptxNotes } from "../../../../utils/pptxNotes";
 import { extractPptxHiddenSlides } from "../../../../utils/pptxSlideMeta";
+import {
+  extractPptxComments,
+  type PptxComment,
+} from "../../../../utils/pptxComments";
 import { resolvePptxKeyAction } from "../pptxKeyNav";
 import {
   collectPptxMatchSlides,
@@ -38,11 +42,12 @@ import SearchOptionToggles, {
 
 const SLIDE_SEPARATOR = "|||PPTX_SLIDE|||";
 /** 预览缓存载荷版本（懒渲染按页缓存/分组展开/文本溢出/隐藏页标记） */
-const PPTX_PREVIEW_CACHE_VERSION = 6;
+const PPTX_PREVIEW_CACHE_VERSION = 7;
 
 interface PptxCacheMeta {
   notes: string[];
   hiddenSlides: boolean[];
+  comments: PptxComment[][];
   slideCount: number;
   pages: string[];
 }
@@ -69,6 +74,21 @@ function parsePptxCacheMeta(
           hiddenRaw.every((item) => typeof item === "boolean")
             ? hiddenRaw
             : [];
+        const commentsRaw = (parsed as { comments?: unknown }).comments;
+        const comments =
+          Array.isArray(commentsRaw) &&
+          commentsRaw.every(
+            (slide) =>
+              Array.isArray(slide) &&
+              slide.every(
+                (comment) =>
+                  Boolean(comment) &&
+                  typeof comment === "object" &&
+                  typeof (comment as { text?: unknown }).text === "string",
+              ),
+          )
+            ? (commentsRaw as PptxComment[][])
+            : [];
         const parts = rawHtml ? rawHtml.split(SLIDE_SEPARATOR) : [];
         const countRaw = (parsed as { slideCount?: unknown }).slideCount;
         const slideCount =
@@ -80,7 +100,7 @@ function parsePptxCacheMeta(
           { length: slideCount },
           (_, index) => parts[index] ?? "",
         );
-        return { notes, hiddenSlides, slideCount, pages };
+        return { notes, hiddenSlides, comments, slideCount, pages };
       }
     }
   } catch {
@@ -152,8 +172,10 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [notes, setNotes] = useState<string[]>([]);
   const [hiddenSlides, setHiddenSlides] = useState<boolean[]>([]);
+  const [comments, setComments] = useState<PptxComment[][]>([]);
   const [skipHidden, setSkipHidden] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
+  const [commentsOpen, setCommentsOpen] = useState(false);
   const [presenting, setPresenting] = useState(false);
   const [presenterView, setPresenterView] = useState(false);
   const [stageScale, setStageScale] = useState(1);
@@ -184,6 +206,7 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
   const slideCountRef = useRef(0);
   const notesRef = useRef<string[]>([]);
   const hiddenSlidesRef = useRef<boolean[]>([]);
+  const commentsRef = useRef<PptxComment[][]>([]);
   const generationRef = useRef(0);
   const persistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stageDragRef = useRef<{
@@ -215,6 +238,7 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
             version: PPTX_PREVIEW_CACHE_VERSION,
             notes: notesRef.current,
             hiddenSlides: hiddenSlidesRef.current,
+            comments: commentsRef.current,
             slideCount: count,
           }),
         );
@@ -346,6 +370,7 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
     slideCountRef.current = 0;
     notesRef.current = [];
     hiddenSlidesRef.current = [];
+    commentsRef.current = [];
 
     setSlideSvgs([]);
     setSlideCount(0);
@@ -355,6 +380,8 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
     setActiveMatchIndex(-1);
     setNotes([]);
     setHiddenSlides([]);
+    setComments([]);
+    setCommentsOpen(false);
     setSkipHidden(false);
     setPresenterView(false);
     setStageScale(1);
@@ -384,10 +411,12 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
             slideCountRef.current = cachedMeta.slideCount;
             notesRef.current = cachedMeta.notes;
             hiddenSlidesRef.current = cachedMeta.hiddenSlides;
+            commentsRef.current = cachedMeta.comments;
             setSlideSvgs(cachedMeta.pages);
             setSlideCount(cachedMeta.slideCount);
             setNotes(cachedMeta.notes);
             setHiddenSlides(cachedMeta.hiddenSlides);
+            setComments(cachedMeta.comments);
             if (cachedMeta.pages.some((page) => page === "")) {
               rehydrateRef.current = async () => {
                 if (presentationRef.current) return;
@@ -440,8 +469,10 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
 
         const slideNotes = extractPptxNotes(arrayBuffer);
         const slideHidden = extractPptxHiddenSlides(arrayBuffer);
+        const slideComments = extractPptxComments(arrayBuffer);
         notesRef.current = slideNotes;
         hiddenSlidesRef.current = slideHidden;
+        commentsRef.current = slideComments;
 
         const doneParse = markStart("doc-purify");
         const pptxViewer = await import("pptx-viewer");
@@ -461,6 +492,7 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
         setSlideCount(count);
         setNotes(slideNotes);
         setHiddenSlides(slideHidden);
+        setComments(slideComments);
         setSlideSvgs(new Array<string>(count).fill(""));
         // 首屏只渲染当前页（index 0）；其余页由缩略图视口/搜索/翻页按需渲染
         ensureSlide(0, { persistNow: true });
@@ -894,6 +926,8 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
 
   const currentNote = notes[activeIndex] ?? "";
   const hasNotes = notes.some((note) => note.trim().length > 0);
+  const currentComments = comments[activeIndex] ?? [];
+  const hasComments = comments.some((slideComments) => slideComments.length > 0);
   const canGoPrev = resolveStepIndex(activeIndex, -1, skipHidden) !== activeIndex;
   const canGoNext = resolveStepIndex(activeIndex, 1, skipHidden) !== activeIndex;
   const stageTransform =
@@ -953,6 +987,21 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
                 }`}
               >
                 {t("office.pptxNotes", "演讲者备注")}
+              </button>
+            )}
+            {hasComments && (
+              <button
+                type="button"
+                data-testid="pptx-comments-toggle"
+                aria-pressed={commentsOpen}
+                onClick={() => setCommentsOpen((value) => !value)}
+                className={`rounded border px-1.5 py-0.5 transition-colors ${
+                  commentsOpen
+                    ? "border-sky-500 bg-sky-50 text-sky-600 dark:bg-sky-900/30 dark:text-sky-300"
+                    : "border-gray-200 hover:bg-gray-100 dark:border-gray-700 dark:hover:bg-gray-800"
+                }`}
+              >
+                {t("office.pptxComments", "批注")}
               </button>
             )}
             <span data-testid="pptx-page-indicator">
@@ -1142,6 +1191,15 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
                       {matchCountBySlide[i]}
                     </span>
                   )}
+                  {(comments[i]?.length ?? 0) > 0 && (
+                    <span
+                      data-testid={`pptx-thumb-comments-${i}`}
+                      title={t("office.pptxComments", "批注")}
+                      className="absolute bottom-1 right-1 rounded bg-sky-500 px-1 text-[10px] font-medium text-white"
+                    >
+                      {comments[i]!.length}
+                    </span>
+                  )}
                   {svgStr ? (
                     <span
                       className="block [&>svg]:block [&>svg]:h-auto [&>svg]:w-full"
@@ -1322,6 +1380,41 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
               >
                 {currentNote || t("office.pptxNoNotes", "本页无备注")}
               </p>
+            </aside>
+          )}
+
+          {/* 幻灯片批注（只读；全屏放映时隐藏） */}
+          {!presenting && commentsOpen && (
+            <aside
+              data-testid="pptx-comments"
+              aria-label={t("office.pptxComments", "批注")}
+              className="office-preview-scroll max-h-40 shrink-0 overflow-auto border-t border-gray-200 bg-sky-50/60 px-4 py-2 dark:border-gray-700 dark:bg-neutral-950"
+            >
+              {currentComments.length > 0 ? (
+                <div className="space-y-1.5">
+                  {currentComments.map((comment, index) => (
+                    <div
+                      key={index}
+                      data-testid="pptx-comment"
+                      className="text-xs leading-relaxed text-gray-700 dark:text-gray-300"
+                    >
+                      {(comment.author || comment.date) && (
+                        <div className="mb-0.5 flex items-center gap-2 text-[11px] text-gray-500 dark:text-gray-400">
+                          {comment.author && (
+                            <span className="font-medium">{comment.author}</span>
+                          )}
+                          {comment.date && <span>{comment.date}</span>}
+                        </div>
+                      )}
+                      <p className="whitespace-pre-wrap">{comment.text}</p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-gray-400">
+                  {t("office.pptxNoComments", "本页无批注")}
+                </p>
+              )}
             </aside>
           )}
 

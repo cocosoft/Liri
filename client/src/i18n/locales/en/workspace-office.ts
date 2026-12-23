@@ -422,6 +422,8 @@ export const enWorkspaceOffice = {
   xlsxStatsAverage: "Average {{avg}}",
   pptxNotes: "Speaker notes",
   pptxNoNotes: "No notes for this slide",
+  pptxComments: "Comments",
+  pptxNoComments: "No comments for this slide",
   pptxSkipHidden: "Skip hidden slides",
   pptxSkipHiddenHint: "Skip slides marked as hidden when navigating",
   pptxHiddenSlide: "Hidden",

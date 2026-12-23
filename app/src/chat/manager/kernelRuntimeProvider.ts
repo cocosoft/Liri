@@ -22,7 +22,10 @@ import {
   type UnifiedSession,
 } from '@modules/session';
 import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
-import { projectKernelSessionList } from '@modules/session/kernel/SessionCatalogProjection';
+import {
+  projectKernelSessionList,
+  searchKernelSessionList,
+} from '@modules/session/kernel/SessionCatalogProjection';
 import {
   SessionCanaryPolicyStore,
   SESSION_FACT_SOURCE,
@@ -146,6 +149,11 @@ export class KernelRuntimeProvider {
     return projectKernelSessionList(this.kernelPort);
   }
 
+  async searchKernelSessions(query: string): Promise<UnifiedSession[] | null> {
+    if (!this.getKernelStreamAppend() || !this.kernelPort) return null;
+    return searchKernelSessionList(this.kernelPort, query);
+  }
+
   async close(): Promise<void> {
     const runtime = this.runtime;
     this.runtime = null;
@@ -194,5 +202,6 @@ export function createGatewayKernelRead(
         updatedAt: new Date(session.updatedAt).toISOString(),
       }));
     },
+    searchSessions: async (query) => provider.searchKernelSessions(query),
   };
 }

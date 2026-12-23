@@ -982,6 +982,43 @@ export class SessionGateway {
   async searchSessions(query: string): Promise<UnifiedSession[]> {
     const store = await this.store();
     const hits = await store.searchSessions(query);
+    const kernelSearchHook =
+      this.config.kernelRead?.searchSessions ??
+      getSessionGatewayKernelReadProvider()?.searchSessions;
+    if (kernelSearchHook) {
+      try {
+        const kernelHits = await kernelSearchHook(query);
+        if (kernelHits !== null && kernelHits.length > 0) {
+          const byId = new Map<string, UnifiedSession>();
+          for (const session of hits) byId.set(session.id, session);
+          for (const kernelSession of kernelHits) {
+            const existing = byId.get(kernelSession.id);
+            if (existing) {
+              byId.set(kernelSession.id, {
+                ...existing,
+                ...kernelSession,
+                metadata: {
+                  ...existing.metadata,
+                  ...kernelSession.metadata,
+                },
+              });
+            } else {
+              byId.set(kernelSession.id, kernelSession);
+            }
+          }
+          hits.splice(0, hits.length, ...byId.values());
+          hits.sort(
+            (a, b) =>
+              (b.lastActivityAt ?? 0) - (a.lastActivityAt ?? 0) ||
+              a.id.localeCompare(b.id)
+          );
+        }
+      } catch (err) {
+        logger.warn('SessionGateway: 内核会话搜索读取失败，回退旧存储', {
+          error: errText(err),
+        });
+      }
+    }
     // 多租户 P1：FTS 索引是**进程级单实例**（不按身份分桶）⇒ 非本地身份必须按归属过滤，
     // 否则会搜到本机其他身份的会话标题。本地身份 ⇒ 原样返回（零行为变更）。
     const principal = getRequestPrincipal();

@@ -158,6 +158,10 @@ describe('ChatEventLogStore 新内核读取接入（P3）', () => {
     expect(liteSessions?.[0].updatedAt).toBe(
       new Date(sessions![0].lastActivityAt).toISOString()
     );
+    const searched = await gatewayRead!.searchSessions!('hello');
+    expect(searched?.map((s) => s.id)).toEqual([sessionId]);
+    const noMatch = await gatewayRead!.searchSessions!('definitely-absent');
+    expect(noMatch).toEqual([]);
 
     // sessionLookup 走内核事件，保持 seq 区间/条数窗口与格式化口径
     const lookupMaps = makeDeps(

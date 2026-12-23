@@ -48,6 +48,19 @@ function msg(id: string, content: string): UnifiedMessage {
   };
 }
 
+function kernelSessionFixture(id: string): UnifiedSession {
+  return {
+    id,
+    type: SessionType.CHAT,
+    title: `Kernel ${id}`,
+    createdAt: 100,
+    updatedAt: 200,
+    lastActivityAt: 200,
+    status: SessionStatus.IDLE,
+    metadata: { title: `Kernel ${id}` },
+  };
+}
+
 describe('SessionGateway 内核消息读取钩子（P3）', () => {
   test('钩子返回数组 ⇒ 内核接管并透传分页选项', async () => {
     const root = newRoot();
@@ -176,6 +189,37 @@ describe('SessionGateway 内核消息读取钩子（P3）', () => {
     });
     const legacyOnly = await nullGateway.listLiteSessions();
     expect(legacyOnly.some((s) => s.id === 's-lite-kernel')).toBe(false);
+  });
+
+  test('searchSessions 内核钩子：命中合并、异常/null 回退旧存储', async () => {
+    const root = newRoot();
+    const gateway = new SessionGateway({
+      storageConfig: { type: StorageType.FILESYSTEM, basePath: root },
+      kernelRead: {
+        searchSessions: async (query) =>
+          query === 'kernel-hit' ? [kernelSessionFixture('s-kernel-hit')] : [],
+      },
+    });
+    const hits = await gateway.searchSessions('kernel-hit');
+    expect(hits.map((s) => s.id)).toEqual(['s-kernel-hit']);
+
+    const badGateway = new SessionGateway({
+      storageConfig: { type: StorageType.FILESYSTEM, basePath: root },
+      kernelRead: {
+        searchSessions: async () => {
+          throw new Error('search boom');
+        },
+      },
+    });
+    const fallback = await badGateway.searchSessions('kernel-hit');
+    expect(fallback.some((s) => s.id === 's-kernel-hit')).toBe(false);
+
+    const nullGateway = new SessionGateway({
+      storageConfig: { type: StorageType.FILESYSTEM, basePath: root },
+      kernelRead: { searchSessions: async () => null },
+    });
+    const legacyOnly = await nullGateway.searchSessions('kernel-hit');
+    expect(legacyOnly.some((s) => s.id === 's-kernel-hit')).toBe(false);
   });
 
   test('钩子返回 null 或抛错 ⇒ 回退旧存储', async () => {

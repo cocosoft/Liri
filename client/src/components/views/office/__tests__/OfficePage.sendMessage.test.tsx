@@ -89,6 +89,7 @@ vi.mock("../OfficeChatPanel", () => ({
   ),
 }));
 
+import { officeApi } from "../../../../services/officeApi";
 import { useOfficeStore } from "../../../../stores/officeStore";
 import OfficePage from "../OfficePage";
 
@@ -153,5 +154,42 @@ describe("OfficePage 发送消息前的会话创建", () => {
     });
     expect(createSessionMock).toHaveBeenCalledTimes(1);
     expect(localStorage.getItem(SESSION_KEY)).toBe("sess-1");
+  });
+
+  it("生成后同名覆盖：自动选中更新文件并清除旧预览缓存", async () => {
+    const oldFile = { name: "周报.docx", size: 10, mtime: 1 };
+    const newFile = { name: "周报.docx", size: 20, mtime: 2 };
+    const listFilesMock = officeApi.listFiles as ReturnType<typeof vi.fn>;
+    listFilesMock.mockReset();
+    listFilesMock
+      .mockResolvedValueOnce([oldFile])
+      .mockResolvedValueOnce([newFile]);
+    createSessionMock.mockResolvedValue({ id: "sess-2" });
+    sendMessageMock.mockResolvedValue(undefined);
+    useOfficeStore.setState({
+      fileList: [{ ...oldFile, id: oldFile.name }],
+      selectedFile: { ...oldFile, id: oldFile.name },
+      previewCache: {
+        [oldFile.name]: { html: "<p>旧内容</p>", timestamp: 1, mtime: 1 },
+      },
+      previewState: "success",
+    });
+
+    render(<OfficePage />);
+    await flushAsync();
+
+    fireEvent.click(screen.getByRole("button", { name: "发送消息" }));
+
+    await waitFor(() => {
+      expect(useOfficeStore.getState().selectedFile?.mtime).toBe(2);
+    });
+    const state = useOfficeStore.getState();
+    expect(state.selectedFile?.size).toBe(20);
+    expect(state.previewState).toBe("loading");
+    expect(state.generationStatus).toEqual({
+      active: false,
+      fileName: oldFile.name,
+    });
+    expect(oldFile.name in state.previewCache).toBe(false);
   });
 });

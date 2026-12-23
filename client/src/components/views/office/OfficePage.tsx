@@ -335,11 +335,15 @@ export default function OfficePage() {
       }
       officeSessionIdRef.current = sessionId;
 
-      // 记录文件列表快照（用于生成后对比，找到新文件）
-      const beforeFiles = new Set(officeStore.fileList.map((f) => f.name));
+      // 记录文件列表快照（name -> mtime:size，用于生成后对比：新文件或同名覆盖更新）
+      const fileSignature = (f: { mtime: number; size: number }) =>
+        `${f.mtime}:${f.size}`;
+      const beforeFiles = new Map(
+        officeStore.fileList.map((f) => [f.name, fileSignature(f)]),
+      );
       logger.debug("发送前文件列表", {
         count: beforeFiles.size,
-        files: [...beforeFiles],
+        files: [...beforeFiles.keys()],
       });
 
       officeStore.setGenerationStatus({
@@ -382,23 +386,32 @@ export default function OfficePage() {
         logger.debug("刷新文件列表");
         await officeStore.refreshFileList();
 
-        // 自动选中新生成的文件（对比前后文件列表差异）
+        // 自动选中新生成或同名覆盖更新的文件（对比前后文件列表差异）
         const afterFiles = useOfficeStore.getState().fileList;
         const newFile = afterFiles.find((f) => !beforeFiles.has(f.name));
+        const changedFile = afterFiles.find(
+          (f) =>
+            beforeFiles.has(f.name) &&
+            beforeFiles.get(f.name) !== fileSignature(f),
+        );
+        const targetFile = newFile ?? changedFile;
 
         logger.debug("文件对比结果", {
           beforeCount: beforeFiles.size,
           afterCount: afterFiles.length,
-          newFileName: newFile?.name,
+          targetFileName: targetFile?.name,
+          isOverwrite: !newFile && !!changedFile,
           afterFileNames: afterFiles.map((f) => f.name),
         });
 
-        if (newFile) {
-          officeStore.selectFile(newFile);
+        if (targetFile) {
+          // 同名覆盖：清掉旧渲染缓存，强制重新解析最新内容
+          officeStore.invalidatePreviewCache(targetFile.id);
+          officeStore.selectFile(targetFile);
           officeStore.setPreviewState("loading");
           officeStore.setGenerationStatus({
             active: false,
-            fileName: newFile.name,
+            fileName: targetFile.name,
           });
         } else {
           // 未检测到新文件，可能是 AI 以文本方式回复

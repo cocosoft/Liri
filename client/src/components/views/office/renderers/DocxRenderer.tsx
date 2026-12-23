@@ -31,6 +31,13 @@ import SearchOptionToggles, {
   type SearchMatchOptionsState,
 } from "../../../ChatArea/SearchOptionToggles";
 import { usePreviewFindShortcut } from "../../../../hooks/usePreviewFindShortcut";
+import {
+  DOCX_PAGE_HEIGHT,
+  DOCX_PAGE_PADDING_X,
+  DOCX_PAGE_PADDING_Y,
+  DOCX_PAGE_WIDTH,
+  paginateDocxHtml,
+} from "../docxPagination";
 
 interface DocxRendererProps {
   file: FileInfo;
@@ -56,6 +63,7 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
   const { t } = useTranslation();
   const { previewCache, addToCache, setPreviewState } = useOfficeStore();
   const [html, setHtml] = useState<string | null>(null);
+  const [pages, setPages] = useState<string[] | null>(null);
   const [renderError, setRenderError] = useState<string | null>(null);
   const [headings, setHeadings] = useState<DocxHeading[]>([]);
   const [activeHeadingId, setActiveHeadingId] = useState<string | null>(null);
@@ -77,6 +85,7 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
   useEffect(() => {
     let cancelled = false;
     setHtml(null);
+    setPages(null);
     setRenderError(null);
     setHeadings([]);
     setActiveHeadingId(null);
@@ -153,9 +162,34 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [file.id, file.name, file.mtime, source]);
 
+  /** 正文 HTML 就绪后按 A4 页高切分为多页（测量失败退化为单页） */
+  useEffect(() => {
+    if (!html) {
+      setPages(null);
+      return;
+    }
+    let cancelled = false;
+    setPages(null);
+    void paginateDocxHtml(html)
+      .then((result) => {
+        if (!cancelled) setPages(result);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        handleClientError(err, {
+          module: "views:office:DocxRenderer",
+          action: "paginate",
+        });
+        setPages([html]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [html]);
+
   /** 跟随滚动位置高亮当前所在标题 */
   useEffect(() => {
-    if (!html || headings.length === 0) return;
+    if (!html || !pages || headings.length === 0) return;
     const el = scrollRef.current;
     if (!el) return;
     let raf = 0;
@@ -181,7 +215,7 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
       el.removeEventListener("scroll", onScroll);
       if (raf) cancelAnimationFrame(raf);
     };
-  }, [html, headings]);
+  }, [html, pages, headings]);
 
   /** 搜索：计算全文命中数量并重置当前命中项 */
   useEffect(() => {
@@ -199,7 +233,7 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
     ).length;
     setMatchCount(count);
     setActiveOccurrence(count > 0 ? 0 : -1);
-  }, [html, searchQuery, searchOptions]);
+  }, [html, pages, searchQuery, searchOptions]);
 
   /** 搜索：应用高亮并把当前命中滚动到视口居中 */
   useEffect(() => {
@@ -211,14 +245,14 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
         .querySelector<HTMLElement>("mark.pdf-search-mark-active")
         ?.scrollIntoView?.({ block: "center", behavior: "smooth" });
     }
-  }, [html, searchQuery, activeOccurrence, searchOptions]);
+  }, [html, pages, searchQuery, activeOccurrence, searchOptions]);
 
   const regexInvalid =
     searchQuery.trim() !== "" &&
     searchOptions.regex &&
     !hasValidSearchPattern(searchQuery, searchOptions);
 
-  if (loading) {
+  if (loading || (html && !pages)) {
     return (
       <div
         role="status"
@@ -301,19 +335,31 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
         className="h-full min-w-0 flex-1 overflow-auto office-preview-scroll bg-gray-100 dark:bg-neutral-900"
         data-testid="docx-preview-scroll"
       >
-        <div className="flex min-h-full justify-center px-4 py-5 md:px-6 md:py-6">
-          <article
-            className="office-docx-paper w-full max-w-[820px] min-h-[960px] rounded-sm bg-white px-8 py-10 text-gray-900 md:px-14 md:py-14"
-            style={{ zoom: zoom / 100 }}
-            data-testid="docx-paper"
-            data-zoom={zoom}
-          >
-            <div
-              ref={bodyRef}
-              className="office-docx-body"
-              dangerouslySetInnerHTML={{ __html: html }}
-            />
-          </article>
+        <div
+          ref={bodyRef}
+          data-testid="docx-pages"
+          className="flex min-h-full flex-col items-center gap-4 px-4 py-5 md:px-6 md:py-6"
+        >
+          {(pages ?? [html ?? ""]).map((pageHtml, index) => (
+            <article
+              key={index}
+              className="office-docx-paper w-[794px] shrink-0 rounded-sm bg-white text-gray-900"
+              style={{
+                width: DOCX_PAGE_WIDTH,
+                minHeight: DOCX_PAGE_HEIGHT,
+                padding: `${DOCX_PAGE_PADDING_Y}px ${DOCX_PAGE_PADDING_X}px`,
+                zoom: zoom / 100,
+              }}
+              data-testid="docx-paper"
+              data-page={index + 1}
+              data-zoom={zoom}
+            >
+              <div
+                className="office-docx-body"
+                dangerouslySetInnerHTML={{ __html: pageHtml }}
+              />
+            </article>
+          ))}
         </div>
       </div>
       <div className="pointer-events-none absolute right-3 top-2 z-20 flex justify-end">

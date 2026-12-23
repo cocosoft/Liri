@@ -121,6 +121,39 @@ describe('Phase 0 原生生成器与 doc_pipeline 修复', () => {
     expect(extracted.pagesText![1]).toContain('内容C');
   });
 
+  it('原生 pptx 富内容：标题居中、文本与表格/图片不重叠', () => {
+    const md =
+      '# 端到端富内容验证\n\n' +
+      '正文包含 **粗体**、*斜体*、inline code、链接 Liri，行内公式 $E = mc^2$ 结束。\n\n' +
+      '表格\n\n| 区域 | Q1 | Q2 |\n|---|---|---|\n| 华东 | 100 | 200 |\n| 华南 | 150 | 180 |\n\n' +
+      '块级公式\n\n$$\n\\frac{a}{b} = \\sqrt{x^2 + y^2}\n$$\n\n' +
+      '行内复杂公式 $\\sum_{i=1}^{n} i = \\frac{n(n+1)}{2}$ 结束。\n\n' +
+      '代码块\n\n```python\ndef hello():\n    print("hi")\n```\n\n' +
+      '流程图\n\n```mermaid\nflowchart TD\n  A[开始] -->|是| B{判断}\n  B --> C[结束]\n```';
+    const out = createNativePptx('端到端富内容验证', md, dir);
+    expect(countPptxSlides(out.filePath)).toBeGreaterThan(1);
+    const zip = ZipArchive.open(readFileSync(out.filePath));
+    const slideXmls = zip
+      .names()
+      .filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name))
+      .map((name) => zip.readText(name));
+    for (const xml of slideXmls) {
+      expect(xml).toContain('<a:pPr algn="ctr"/>');
+      const content =
+        /name="Content"[\s\S]*?<a:off x="\d+" y="(\d+)"\/><a:ext cx="\d+" cy="(\d+)"/.exec(
+          xml
+        );
+      const table = /<p:graphicFrame>[\s\S]*?<a:off x="\d+" y="(\d+)"\/>/.exec(
+        xml
+      );
+      if (content && table) {
+        expect(Number(table[1])).toBeGreaterThanOrEqual(
+          Number(content[1]) + Number(content[2])
+        );
+      }
+    }
+  });
+
   it('Markdown 高级块解析：围栏不误判表格，行内公式与货币区分', () => {
     const md = [
       '| A | B |',

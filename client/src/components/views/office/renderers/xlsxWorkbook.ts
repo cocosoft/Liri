@@ -85,13 +85,24 @@ export function columnLabel(index: number): string {
   return label;
 }
 
+/** Excel 字符列宽 → 像素（对齐 DSH/FortuneSheet：`width * 7 + 5`，小于 1 字符按 12px 估算） */
+function toColumnPixels(width: number): number {
+  return Math.floor(width < 1 ? width * 12 : width * 7 + 5);
+}
+
 function resolveColWidth(col: XLSX.ColInfo | undefined): number {
   if (!col) return 96;
+  const chars =
+    typeof col.width === "number" && col.width > 0
+      ? col.width
+      : typeof col.wch === "number" && col.wch > 0
+        ? col.wch
+        : null;
+  if (chars !== null) {
+    return Math.min(420, Math.max(48, toColumnPixels(chars)));
+  }
   if (typeof col.wpx === "number" && col.wpx > 0) {
     return Math.min(420, Math.max(48, Math.round(col.wpx)));
-  }
-  if (typeof col.wch === "number" && col.wch > 0) {
-    return Math.min(420, Math.max(48, Math.round(col.wch * 8 + 12)));
   }
   return 96;
 }
@@ -175,8 +186,13 @@ export function buildSheetModel(
       const data: XlsxCellData = { text };
       if (formula) {
         data.formula = formula;
-        // SheetJS 对无缓存结果的公式返回 t="z"（或无 v）；预览不重算，需要提示用户
-        if (cell.t === "z" || cell.v === undefined || cell.v === null) {
+        // SheetJS 对无缓存结果的公式返回 t="z"/空缓存；预览不重算，需要提示用户
+        if (
+          cell.t === "z" ||
+          cell.v === undefined ||
+          cell.v === null ||
+          text === ""
+        ) {
           formulaWithoutResultCount += 1;
         }
       }

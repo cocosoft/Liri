@@ -91,6 +91,8 @@ function buildCellInlineStyle(
   if (cell.italic) style.fontStyle = "italic";
   if (cell.fontSize) {
     style.fontSize = `${Math.round(cell.fontSize * (96 / 72))}px`;
+    // 覆盖表格默认固定行高（text-xs 的 1rem），避免大字号多行文本行间重叠
+    style.lineHeight = 1.35;
   }
   if (cell.color) style.color = cell.color;
   if (cell.align) style.textAlign = cell.align;
@@ -1102,6 +1104,33 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
                     const cellStyle = isFrozenRow || isFrozenCol
                       ? { ...baseStyle, ...stickyStyle }
                       : baseStyle;
+                    const rowSpan = visibleRowSpan(cell?.rowSpan, r);
+                    // 显式行高下换行文本应裁剪；合并单元格按跨越可见行高之和计算
+                    let clipHeight: number | undefined;
+                    if (cell?.wrap === true) {
+                      if (rowSpan && rowSpan > 1) {
+                        let sum = 0;
+                        let allKnown = true;
+                        for (
+                          let rr = r;
+                          rr < Math.min(r + rowSpan, sheet.rowCount);
+                          rr += 1
+                        ) {
+                          if (isRowHidden(rr)) continue;
+                          const height = sheet.rowHeights[rr];
+                          if (height === undefined) {
+                            allKnown = false;
+                            break;
+                          }
+                          sum += height;
+                        }
+                        if (allKnown) clipHeight = sum;
+                      } else {
+                        clipHeight = sheet.rowHeights[r];
+                      }
+                    }
+                    const clipWrapContent =
+                      cell?.wrap === true && clipHeight !== undefined;
                     return (
                       <td
                         key={key}
@@ -1110,7 +1139,7 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
                         data-xlsx-match={isMatch ? "true" : undefined}
                         data-range={inRange ? "true" : undefined}
                         colSpan={cell?.colSpan}
-                        rowSpan={visibleRowSpan(cell?.rowSpan, r)}
+                        rowSpan={rowSpan}
                         title={cell?.formula ?? cell?.text}
                         onMouseDown={(event) => {
                           event.preventDefault();
@@ -1167,7 +1196,19 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
                           }
                         `}
                       >
-                        {cell?.text ?? ""}
+                        {clipWrapContent ? (
+                          <div
+                            data-xlsx-clip="true"
+                            style={{
+                              maxHeight: Math.max(12, (clipHeight ?? 0) - 9),
+                              overflow: "hidden",
+                            }}
+                          >
+                            {cell?.text ?? ""}
+                          </div>
+                        ) : (
+                          (cell?.text ?? "")
+                        )}
                       </td>
                     );
                   })}

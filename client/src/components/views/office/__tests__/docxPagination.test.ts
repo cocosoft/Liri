@@ -1,0 +1,78 @@
+import { describe, expect, it } from "vitest";
+import {
+  packDocxFlow,
+  type DocxFlowItem,
+} from "../docxPagination";
+
+describe("docxPagination 分页打包", () => {
+  it("按累计高度分页，块间保留外边距", () => {
+    const items: DocxFlowItem[] = [
+      { kind: "block", html: "<p>A</p>", height: 40, gapBefore: 0 },
+      { kind: "block", html: "<p>B</p>", height: 50, gapBefore: 10 },
+      { kind: "block", html: "<p>C</p>", height: 60, gapBefore: 10 },
+    ];
+    const pages = packDocxFlow(items, 100);
+    expect(pages).toHaveLength(2);
+    expect(pages[0]).toBe("<p>A</p><p>B</p>");
+    expect(pages[1]).toBe("<p>C</p>");
+  });
+
+  it("标题与紧随内容保持同页，避免页尾孤立标题", () => {
+    const items: DocxFlowItem[] = [
+      { kind: "block", html: "<p>正文</p>", height: 70, gapBefore: 0 },
+      { kind: "block", html: "<h2>小节</h2>", height: 30, gapBefore: 10 },
+      { kind: "block", html: "<p>内容</p>", height: 50, gapBefore: 10 },
+    ];
+    const pages = packDocxFlow(items, 100);
+    expect(pages).toHaveLength(2);
+    expect(pages[0]).toBe("<p>正文</p>");
+    expect(pages[1]).toContain("<h2>小节</h2>");
+    expect(pages[1]).toContain("<p>内容</p>");
+  });
+
+  it("超过整页高度的表格按行拆分，并在续页重复表头", () => {
+    const table: DocxFlowItem = {
+      kind: "table",
+      shellHtml: "<table></table>",
+      headerHtml: "<tr><td>表头</td></tr>",
+      headerHeight: 20,
+      rows: [1, 2, 3, 4, 5].map((n) => ({
+        html: `<tr><td>R${n}</td></tr>`,
+        height: 30,
+      })),
+      fullHtml: "<table><tbody>full</tbody></table>",
+      fullHeight: 170,
+      gapBefore: 0,
+    };
+    const pages = packDocxFlow([table], 100);
+    expect(pages).toHaveLength(3);
+    expect(pages[0]).toContain("<thead><tr><td>表头</td></tr></thead>");
+    expect(pages[0]).toContain("R1");
+    expect(pages[0]).toContain("R2");
+    expect(pages[0]).not.toContain("R3");
+    expect(pages[1]).toContain("<thead><tr><td>表头</td></tr></thead>");
+    expect(pages[1]).toContain("R3");
+    expect(pages[1]).toContain("R4");
+    expect(pages[2]).toContain("R5");
+  });
+
+  it("可整页放下的表格保持单块不拆分", () => {
+    const table: DocxFlowItem = {
+      kind: "table",
+      shellHtml: "<table></table>",
+      headerHtml: null,
+      headerHeight: 0,
+      rows: [
+        { html: "<tr><td>R1</td></tr>", height: 30 },
+        { html: "<tr><td>R2</td></tr>", height: 30 },
+      ],
+      fullHtml: "<table><tbody><tr><td>R1</td></tr><tr><td>R2</td></tr></tbody></table>",
+      fullHeight: 60,
+      gapBefore: 0,
+    };
+    const pages = packDocxFlow([table], 100);
+    expect(pages).toHaveLength(1);
+    expect(pages[0]).toContain("R1");
+    expect(pages[0]).toContain("R2");
+  });
+});

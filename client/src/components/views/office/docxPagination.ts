@@ -1,0 +1,248 @@
+/**
+ * DOCX 客户端分页：把 mammoth 生成的连续 HTML 按 A4 纸张高度切分为多页。
+ *
+ * 做法：
+ * - 用与预览完全一致的 `.office-docx-body` 样式在离屏容器中按页宽测量每个顶层块；
+ * - 普通块按累计高度分页；超过整页高度的表格按行切分，并在续页重复表头；
+ * - 最终每页输出一段独立 HTML，由 DocxRenderer 渲染为独立纸张。
+ */
+
+/** A4 纸张在 96dpi 下的像素尺寸（与 DSH / Word 页面比例一致） */
+export const DOCX_PAGE_WIDTH = 794;
+export const DOCX_PAGE_HEIGHT = 1123;
+export const DOCX_PAGE_PADDING_X = 56;
+export const DOCX_PAGE_PADDING_Y = 56;
+export const DOCX_PAGE_CONTENT_WIDTH = DOCX_PAGE_WIDTH - DOCX_PAGE_PADDING_X * 2;
+export const DOCX_PAGE_CONTENT_HEIGHT = DOCX_PAGE_HEIGHT - DOCX_PAGE_PADDING_Y * 2;
+
+export interface DocxFlowBlock {
+  html: string;
+  height: number;
+  /** 相对上一块底部的外部距离（仅当本块不是页首元素时生效） */
+  gapBefore: number;
+}
+
+export interface DocxFlowTable {
+  kind: "table";
+  /** 仅含表格属性的空表壳（`<table ...></table>`），用于生成每页片段 */
+  shellHtml: string;
+  headerHtml: string | null;
+  headerHeight: number;
+  rows: Array<{ html: string; height: number }>;
+  /** 未超页时直接使用的整表 HTML 与高度 */
+  fullHtml: string;
+  fullHeight: number;
+  gapBefore: number;
+}
+
+export type DocxFlowItem = ({ kind: "block" } & DocxFlowBlock) | DocxFlowTable;
+
+function buildTableFragment(
+  shellHtml: string,
+  headerHtml: string | null,
+  rowHtmls: string[],
+): string {
+  const inner: string[] = [];
+  if (headerHtml) inner.push(`<thead>${headerHtml}</thead>`);
+  inner.push(`<tbody>${rowHtmls.join("")}</tbody>`);
+  return shellHtml.replace(/<\/table>\s*$/i, `${inner.join("")}</table>`);
+}
+
+function isLikelyHeaderRow(row: HTMLTableRowElement): boolean {
+  const cells = Array.from(row.cells);
+  if (cells.length === 0) return false;
+  if (cells.some((cell) => cell.tagName === "TH")) return true;
+  return cells.every((cell) => cell.querySelector("strong, b") !== null);
+}
+
+/** 将测得的块/表格流按页高打包为多页 HTML */
+export function packDocxFlow(
+  items: readonly DocxFlowItem[],
+  contentHeight: number,
+): string[] {
+  const pages: string[] = [];
+  let current: string[] = [];
+  let used = 0;
+
+  const flush = () => {
+    if (current.length > 0) {
+      pages.push(current.join(""));
+      current = [];
+      used = 0;
+    }
+  };
+  const append = (html: string, height: number, gapBefore: number) => {
+    const gap = current.length > 0 ? gapBefore : 0;
+    if (current.length > 0 && used + gap + height > contentHeight) {
+      flush();
+    }
+    const actualGap = current.length > 0 ? gapBefore : 0;
+    current.push(html);
+    used += actualGap + height;
+  };
+
+  for (let index = 0; index < items.length; index += 1) {
+    const item = items[index]!;
+    if (item.kind === "block") {
+      // 标题与紧随其后的内容保持同页，避免页尾孤立标题
+      if (current.length > 0 && /^<h[1-6][\s>]/i.test(item.html)) {
+        const next = items[index + 1];
+        if (next) {
+          const nextFirstHeight =
+            next.kind === "block"
+              ? next.height
+              : next.fullHeight <= contentHeight
+                ? next.fullHeight
+                : (next.headerHtml ? next.headerHeight : 0) +
+                  (next.rows[0]?.height ?? 0);
+          const combined = item.height + next.gapBefore + nextFirstHeight;
+          if (
+            combined <= contentHeight &&
+            used + item.gapBefore + combined > contentHeight
+          ) {
+            flush();
+          }
+        }
+      }
+      append(item.html, item.height, item.gapBefore);
+      continue;
+    }
+
+    // 能整页放下的表格优先整体保留
+    if (item.fullHeight <= contentHeight) {
+      append(item.fullHtml, item.fullHeight, item.gapBefore);
+      continue;
+    }
+
+    const rows = item.rows;
+    let rowIndex = 0;
+    let firstFragment = true;
+    while (rowIndex < rows.length) {
+      const gap = current.length > 0 ? item.gapBefore : 0;
+      const headerHeight = item.headerHtml ? item.headerHeight : 0;
+      const available = contentHeight - used - gap - headerHeight;
+      if (available <= 0 && current.length > 0) {
+        flush();
+        continue;
+      }
+      const fragmentRows: string[] = [];
+      let fragmentHeight = 0;
+      while (rowIndex < rows.length) {
+        const row = rows[rowIndex]!;
+        if (fragmentRows.length > 0 && fragmentHeight + row.height > available) {
+          break;
+        }
+        // 单行本身超过可用空间时也至少放一行，避免死循环
+        fragmentRows.push(row.html);
+        fragmentHeight += row.height;
+        rowIndex += 1;
+        if (fragmentHeight >= available) break;
+      }
+      const html = buildTableFragment(
+        item.shellHtml,
+        item.headerHtml,
+        fragmentRows,
+      );
+      append(
+        html,
+        headerHeight + fragmentHeight,
+        firstFragment ? item.gapBefore : 0,
+      );
+      firstFragment = false;
+    }
+  }
+  flush();
+  return pages.length > 0 ? pages : [""];
+}
+
+async function waitForImages(container: HTMLElement): Promise<void> {
+  const pending = Array.from(container.querySelectorAll("img")).filter(
+    (img) => !img.complete && typeof img.decode === "function",
+  );
+  if (pending.length === 0) return;
+  await Promise.all(
+    pending.map(async (img) => {
+      try {
+        await img.decode();
+      } catch {
+        // @ignore-catch — 单张图片解码失败不影响其余内容分页
+      }
+    }),
+  );
+}
+
+/**
+ * 将已清洗的 DOCX HTML 按页高切分为多页 HTML。
+ * 无法在无布局环境（如 jsdom）中测量时自然退化为单页。
+ */
+export async function paginateDocxHtml(
+  html: string,
+  options?: { contentWidth?: number; contentHeight?: number },
+): Promise<string[]> {
+  const contentWidth = options?.contentWidth ?? DOCX_PAGE_CONTENT_WIDTH;
+  const contentHeight = options?.contentHeight ?? DOCX_PAGE_CONTENT_HEIGHT;
+  if (typeof document === "undefined") return [html];
+
+  const measure = document.createElement("div");
+  measure.className = "office-docx-body";
+  measure.style.cssText = `position:absolute;left:-99999px;top:0;visibility:hidden;pointer-events:none;width:${contentWidth}px;`;
+  measure.innerHTML = html;
+  document.body.appendChild(measure);
+  try {
+    // 仅在确有图片需要解码时才让出事件循环；纯文本/已加载图片保持同步测量，避免临时节点被外部观察到
+    const pendingImages = Array.from(measure.querySelectorAll("img")).some(
+      (img) => !img.complete && typeof img.decode === "function",
+    );
+    if (pendingImages) await waitForImages(measure);
+    const containerRect = measure.getBoundingClientRect();
+    const topOffset = containerRect.top;
+
+    const items: DocxFlowItem[] = [];
+    let previousBottom: number | null = null;
+    for (const child of Array.from(measure.children)) {
+      if (!(child instanceof HTMLElement)) continue;
+      const rect = child.getBoundingClientRect();
+      const top = rect.top - topOffset;
+      const bottom = rect.bottom - topOffset;
+      const gapBefore =
+        previousBottom === null ? 0 : Math.max(0, top - previousBottom);
+      previousBottom = Math.max(previousBottom ?? bottom, bottom);
+
+      if (child.tagName === "TABLE") {
+        const table = child as HTMLTableElement;
+        const allRows = Array.from(table.rows);
+        if (rect.height > contentHeight && allRows.length > 1) {
+          const firstIsHeader = isLikelyHeaderRow(allRows[0]!);
+          const headerRow = firstIsHeader ? allRows[0]! : null;
+          const bodyRows = firstIsHeader ? allRows.slice(1) : allRows;
+          const shell = table.cloneNode(false) as HTMLTableElement;
+          items.push({
+            kind: "table",
+            shellHtml: shell.outerHTML,
+            headerHtml: headerRow?.outerHTML ?? null,
+            headerHeight: headerRow
+              ? headerRow.getBoundingClientRect().height
+              : 0,
+            rows: bodyRows.map((row) => ({
+              html: row.outerHTML,
+              height: row.getBoundingClientRect().height,
+            })),
+            fullHtml: table.outerHTML,
+            fullHeight: rect.height,
+            gapBefore,
+          });
+          continue;
+        }
+      }
+      items.push({
+        kind: "block",
+        html: child.outerHTML,
+        height: rect.height,
+        gapBefore,
+      });
+    }
+    return packDocxFlow(items, contentHeight);
+  } finally {
+    measure.remove();
+  }
+}

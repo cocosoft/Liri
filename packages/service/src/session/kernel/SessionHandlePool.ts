@@ -10,17 +10,25 @@ import type {
   SessionEventInput,
   SessionHandle,
   SessionPersistencePort,
-} from '../contracts/sessionPersistenceContract';
+} from "../contracts/sessionPersistenceContract";
 
 export class SessionHandlePool {
   private readonly handles = new Map<string, SessionHandle>();
   private readonly opening = new Map<string, Promise<SessionHandle>>();
+  private readonly lastUsedAt = new Map<string, number>();
 
   constructor(private readonly port: SessionPersistencePort) {}
 
+  private touch(sessionId: string): void {
+    this.lastUsedAt.set(sessionId, Date.now());
+  }
+
   async getHandle(sessionId: string): Promise<SessionHandle> {
     const existing = this.handles.get(sessionId);
-    if (existing) return existing;
+    if (existing) {
+      this.touch(sessionId);
+      return existing;
+    }
     const pending = this.opening.get(sessionId);
     if (pending) return pending;
 
@@ -28,6 +36,7 @@ export class SessionHandlePool {
       .openForWrite(sessionId)
       .then((handle) => {
         this.handles.set(sessionId, handle);
+        this.touch(sessionId);
         return handle;
       })
       .finally(() => {
@@ -41,17 +50,19 @@ export class SessionHandlePool {
 
   async append(
     sessionId: string,
-    event: SessionEventInput
+    event: SessionEventInput,
   ): Promise<SessionAppendResult> {
     const handle = await this.getHandle(sessionId);
+    this.touch(sessionId);
     return handle.append(event);
   }
 
   async appendMany(
     sessionId: string,
-    events: readonly SessionEventInput[]
+    events: readonly SessionEventInput[],
   ): Promise<SessionAppendResult[]> {
     const handle = await this.getHandle(sessionId);
+    this.touch(sessionId);
     const results: SessionAppendResult[] = [];
     for (const event of events) {
       results.push(await handle.append(event));
@@ -61,13 +72,37 @@ export class SessionHandlePool {
 
   async flush(sessionId: string): Promise<void> {
     const handle = this.handles.get(sessionId);
-    if (handle) await handle.flush();
+    if (handle) {
+      this.touch(sessionId);
+      await handle.flush();
+    }
   }
 
   async flushAll(): Promise<void> {
-    for (const handle of this.handles.values()) {
-      await handle.flush();
+    let firstError: unknown;
+    for (const [sessionId, handle] of [...this.handles]) {
+      try {
+        await handle.flush();
+        this.touch(sessionId);
+      } catch (err) {
+        // @ignore-catch — 聚合失败后统一抛出首个错误，不中断其它会话 flush
+        if (firstError === undefined) firstError = err;
+      }
     }
+    if (firstError !== undefined) throw firstError;
+  }
+
+  /** 关闭空闲会话句柄并释放写锁；返回关闭数量（供维护/轮转调用）。 */
+  async releaseIdleHandles(maxIdleMs: number): Promise<number> {
+    let closed = 0;
+    const now = Date.now();
+    for (const sessionId of [...this.handles.keys()]) {
+      const last = this.lastUsedAt.get(sessionId) ?? 0;
+      if (now - last < maxIdleMs) continue;
+      await this.closeSession(sessionId);
+      closed += 1;
+    }
+    return closed;
   }
 
   async closeSession(sessionId: string): Promise<void> {
@@ -82,19 +117,24 @@ export class SessionHandlePool {
       }
     }
     const handle = this.handles.get(sessionId);
+    this.lastUsedAt.delete(sessionId);
     if (!handle) return;
     this.handles.delete(sessionId);
     await handle.close();
   }
 
   async closeAll(): Promise<void> {
-    const ids = new Set([
-      ...this.handles.keys(),
-      ...this.opening.keys(),
-    ]);
+    const ids = new Set([...this.handles.keys(), ...this.opening.keys()]);
+    let firstError: unknown;
     for (const sessionId of ids) {
-      await this.closeSession(sessionId);
+      try {
+        await this.closeSession(sessionId);
+      } catch (err) {
+        // @ignore-catch — 聚合 close 失败后统一抛出首个错误，确保所有句柄释放
+        if (firstError === undefined) firstError = err;
+      }
     }
+    if (firstError !== undefined) throw firstError;
   }
 
   get openSessionCount(): number {

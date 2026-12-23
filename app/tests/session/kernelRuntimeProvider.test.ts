@@ -16,6 +16,7 @@ import {
   KERNEL_POLICY_FILE_NAME,
   KERNEL_SESSIONS_DIR_NAME,
   createGatewayKernelFork,
+  createGatewayKernelRead,
   createKernelRuntimeProvider,
 } from '../../src/chat/manager/kernelRuntimeProvider';
 import type { LiriEvent } from '@modules/session/types/events';
@@ -127,6 +128,41 @@ describe('内核运行时生产提供器（P3）', () => {
     const second = provider.getKernelStreamAppend();
     expect(second).not.toBeNull();
     expect(second).toBe(first);
+    await provider.close();
+  });
+
+  test('网关内核适配器随策略文件动态启停；策略缺失时删除仍清理内核数据', async () => {
+    const { dataDir, hash, policyPath, kernelRoot } = setupPaths();
+    const provider = createKernelRuntimeProvider({
+      dataDir,
+      worktreeHash: hash,
+    });
+    const gatewayRead = createGatewayKernelRead(provider);
+    expect(gatewayRead).not.toBeNull();
+    expect(await gatewayRead!.getMessages!('s-dyn')).toBeNull();
+
+    writeFileSync(
+      policyPath,
+      JSON.stringify({ mode: 'all', allowlist: [], disableList: [] }),
+      'utf-8'
+    );
+    const port = new JsonlSessionPersistence(kernelRoot);
+    const writer = await port.openForWrite('s-dyn');
+    await writer.append({
+      type: 'user/message',
+      time: 1,
+      data: { content: 'dynamic', messageId: 'u1' },
+      schemaVersion: 1,
+    });
+    await writer.close();
+    const messages = await gatewayRead!.getMessages!('s-dyn');
+    expect(messages?.map((m) => m.id)).toEqual(['u1']);
+
+    rmSync(policyPath, { force: true });
+    expect(await gatewayRead!.getMessages!('s-dyn')).toBeNull();
+    // 策略文件缺失也要删除内核数据
+    await provider.deleteKernelSession('s-dyn');
+    expect(await port.list()).toEqual([]);
     await provider.close();
   });
 

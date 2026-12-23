@@ -11,7 +11,11 @@ import type {
   EventStatus,
 } from "../types/office";
 import { officeApi } from "../services/officeApi";
-import type { OfficeContextRef, OfficeViewAnchor } from "../types/office";
+import {
+  OFFICE_CONTEXT_MAX_REFS,
+  type OfficeContextRef,
+  type OfficeViewAnchor,
+} from "../types/office";
 
 /** 预览缩放范围（百分比；上限 400% 对齐 dsh） */
 export const PREVIEW_ZOOM_MIN = 25;
@@ -85,6 +89,8 @@ export interface OfficeState {
 
   // --- 聊天消息 ---
   chatMessages: ChatMessage[];
+  /** 输入区待发送的显式文件引用（选区/本页/多文件） */
+  composerRefs: OfficeContextRef[];
 
   // --- 邮件/日历 ---
   docStatus: string | null;
@@ -130,6 +136,10 @@ export interface OfficeState {
   addChatMessage: (msg: ChatMessage) => void;
   clearChatMessages: () => void;
   restoreChatMessages: (msgs: ChatMessage[]) => void;
+  /** 添加显式上下文引用（同文件替换；达到上限返回 false） */
+  addComposerContextRef: (ref: OfficeContextRef) => boolean;
+  removeComposerContextRef: (id: string) => void;
+  clearComposerRefs: () => void;
 
   // --- 邮件/日历（保留兼容） ---
   /** 不传 templates/docs（如仅更新连接状态）时保留现有模板与文件列表 */
@@ -212,6 +222,7 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
   theme: "auto",
 
   chatMessages: [],
+  composerRefs: [],
 
   docStatus: null,
   docTemplates: [],
@@ -351,6 +362,29 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
   clearChatMessages: () => set({ chatMessages: [] }),
 
   restoreChatMessages: (msgs) => set({ chatMessages: msgs }),
+
+  addComposerContextRef: (ref) => {
+    const current = get().composerRefs;
+    const existingIndex = current.findIndex(
+      (item) => item.file.id === ref.file.id,
+    );
+    if (existingIndex >= 0) {
+      const next = [...current];
+      next[existingIndex] = ref;
+      set({ composerRefs: next });
+      return true;
+    }
+    if (current.length >= OFFICE_CONTEXT_MAX_REFS) return false;
+    set({ composerRefs: [...current, ref] });
+    return true;
+  },
+
+  removeComposerContextRef: (id) =>
+    set((state) => ({
+      composerRefs: state.composerRefs.filter((item) => item.id !== id),
+    })),
+
+  clearComposerRefs: () => set({ composerRefs: [] }),
 
   setDocStatus: (s, templates, docs) =>
     set((state) => {

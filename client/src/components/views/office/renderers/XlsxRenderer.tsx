@@ -10,6 +10,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOfficeStore, type FileInfo } from "../../../../stores/officeStore";
 import type { OfficeViewAnchor } from "../../../../types/office";
+import {
+  buildXlsxSelectionExcerpt,
+  contextRefFromFile,
+  formatAnchorLabel,
+  OFFICE_CONTEXT_MAX_REFS,
+} from "../officeContext";
+import { fillOfficeChatInput } from "../officeChatInput";
 import { markStart } from "../../../../hooks/usePerformanceMarks";
 import { handleClientError } from "../../../../utils/handleError";
 import {
@@ -379,8 +386,15 @@ function buildCellInlineStyle(
 
 export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
   const { t } = useTranslation();
-  const { previewCache, addToCache, setPreviewState, setPreviewAnchor } =
-    useOfficeStore();
+  const {
+    previewCache,
+    addToCache,
+    setPreviewState,
+    setPreviewAnchor,
+    selectedFile,
+    composerRefs,
+    addComposerContextRef,
+  } = useOfficeStore();
   const [sheets, setSheets] = useState<XlsxSheetModel[] | null>(null);
   const [renderError, setRenderError] = useState<string | null>(null);
   const [unsupported, setUnsupported] = useState<XlsxUnsupportedFeatures | null>(
@@ -657,12 +671,14 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
     const endCol = columnLabel(sheet.startCol + rangeBounds.c2);
     const startRow = sheet.startRow + rangeBounds.r1 + 1;
     const endRow = sheet.startRow + rangeBounds.r2 + 1;
+    const selectionText = buildXlsxSelectionExcerpt(sheet, rangeBounds);
     return {
       ...base,
       range: isMultiCell
         ? `${startCol}${startRow}:${endCol}${endRow}`
         : `${startCol}${startRow}`,
       activeCell: `${columnLabel(sheet.startCol + selection.anchor.c)}${sheet.startRow + selection.anchor.r + 1}`,
+      ...(selectionText ? { selectionText } : {}),
     };
   }, [sheet, effectiveSheetIndex, selection, rangeBounds, isMultiCell]);
 
@@ -983,6 +999,19 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
       ? `${columnLabel(sheet.startCol + rangeBounds.c1)}${sheet.startRow + rangeBounds.r1 + 1}:${columnLabel(sheet.startCol + rangeBounds.c2)}${sheet.startRow + rangeBounds.r2 + 1}`
       : `${columnLabel(sheet.startCol + selected.c)}${sheet.startRow + selected.r + 1}`
     : "—";
+  const isOfficePreview = selectedFile?.id === file.id;
+  const handleAskAiSelection = () => {
+    if (!selection || !selectionAnchor || !isOfficePreview) return;
+    const ref = contextRefFromFile(file, selectionAnchor, {
+      source: "selection",
+    });
+    if (!addComposerContextRef(ref)) return;
+    fillOfficeChatInput(
+      t("office.xlsxAskAiSelectionPrompt", "请帮我分析选区「{{range}}」：", {
+        range: formatAnchorLabel(selectionAnchor),
+      }),
+    );
+  };
   const formulaText =
     selectedCell?.formula ?? selectedCell?.text ?? "";
   const formulaWarningHint = formulaWithoutResultCount > 0
@@ -1513,6 +1542,22 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
         >
           {formulaText}
         </span>
+        {selection && isOfficePreview && (
+          <button
+            type="button"
+            data-testid="xlsx-ask-ai-selection"
+            onClick={handleAskAiSelection}
+            disabled={composerRefs.length >= OFFICE_CONTEXT_MAX_REFS}
+            title={
+              composerRefs.length >= OFFICE_CONTEXT_MAX_REFS
+                ? t("office.contextRefLimit", "单条消息最多引用 5 个文件")
+                : t("office.xlsxAskAiSelection", "询问 AI 关于选区")
+            }
+            className="shrink-0 rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[11px] text-blue-600 hover:bg-blue-100 disabled:opacity-40 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300"
+          >
+            {t("office.xlsxAskAiSelection", "询问 AI 关于选区")}
+          </button>
+        )}
         {copyResult && (
           <span
             role="status"

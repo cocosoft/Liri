@@ -49,6 +49,11 @@ import {
   extractDocxComments,
   type DocxComment,
 } from "../../../../utils/docxComments";
+import {
+  contextRefFromFile,
+  OFFICE_CONTEXT_MAX_REFS,
+} from "../officeContext";
+import { fillOfficeChatInput } from "../officeChatInput";
 
 interface DocxRendererProps {
   file: FileInfo;
@@ -240,9 +245,19 @@ function resolveDocxPageMeta(
   }));
 }
 
+const DOCX_QUOTE_BLOCK_SELECTOR =
+  ".office-docx-body p, .office-docx-body h1, .office-docx-body h2, .office-docx-body h3, .office-docx-body h4, .office-docx-body h5, .office-docx-body h6, .office-docx-body li, .office-docx-body td, .office-docx-body blockquote";
+
 export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
   const { t } = useTranslation();
-  const { previewCache, addToCache, setPreviewState } = useOfficeStore();
+  const {
+    previewCache,
+    addToCache,
+    setPreviewState,
+    selectedFile,
+    composerRefs,
+    addComposerContextRef,
+  } = useOfficeStore();
   const [html, setHtml] = useState<string | null>(null);
   const [pages, setPages] = useState<string[] | null>(null);
   const [pageSections, setPageSections] = useState<number[] | null>(null);
@@ -260,6 +275,13 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
     DEFAULT_SEARCH_MATCH_OPTIONS,
   );
   const [loading, setLoading] = useState(true);
+  /** 正文选中文字后的「引用给 AI」浮层锚点 */
+  const [selectionQuote, setSelectionQuote] = useState<{
+    text: string;
+    paragraphIndex?: number;
+    x: number;
+    y: number;
+  } | null>(null);
   const useOfficeCache = !source;
   const scrollRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -282,6 +304,7 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
     setSearchQuery("");
     setActiveOccurrence(-1);
     setMatchCount(0);
+    setSelectionQuote(null);
     setLoading(true);
     if (useOfficeCache) setPreviewState("loading");
 
@@ -539,6 +562,69 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
   const searchNavButtonClass =
     "flex h-6 w-6 items-center justify-center rounded border border-gray-300 text-gray-600 hover:bg-gray-100 disabled:opacity-40";
 
+  const isOfficePreview = selectedFile?.id === file.id;
+
+  /** 捕获正文选中文字，显示「引用给 AI」浮层并尝试定位段落序号 */
+  const captureDocxSelection = () => {
+    if (!isOfficePreview) return;
+    const root = bodyRef.current;
+    const selection = window.getSelection();
+    if (!root || !selection || selection.isCollapsed || selection.rangeCount === 0) {
+      setSelectionQuote(null);
+      return;
+    }
+    const range = selection.getRangeAt(0);
+    const container = range.commonAncestorContainer;
+    const element =
+      container.nodeType === Node.ELEMENT_NODE
+        ? (container as Element)
+        : container.parentElement;
+    if (!element || !root.contains(element)) {
+      setSelectionQuote(null);
+      return;
+    }
+    const text = selection.toString().trim();
+    if (!text) {
+      setSelectionQuote(null);
+      return;
+    }
+    const anchorEl = element.closest(DOCX_QUOTE_BLOCK_SELECTOR);
+    const blocks = Array.from(root.querySelectorAll(DOCX_QUOTE_BLOCK_SELECTOR));
+    const paragraphIndex = anchorEl ? blocks.indexOf(anchorEl) : -1;
+    const rect = range.getBoundingClientRect();
+    setSelectionQuote({
+      text,
+      ...(paragraphIndex >= 0 ? { paragraphIndex } : {}),
+      x: Math.min(
+        Math.max(8, rect.left + rect.width / 2 - 44),
+        Math.max(8, window.innerWidth - 104),
+      ),
+      y: Math.min(
+        Math.max(8, rect.bottom + 8),
+        Math.max(8, window.innerHeight - 40),
+      ),
+    });
+  };
+
+  const handleQuoteDocxSelection = () => {
+    const quote = selectionQuote;
+    if (!quote || !isOfficePreview) return;
+    if (composerRefs.length >= OFFICE_CONTEXT_MAX_REFS) return;
+    const ref = contextRefFromFile(
+      file,
+      quote.paragraphIndex !== undefined
+        ? { kind: "docx", paragraphIndex: quote.paragraphIndex }
+        : null,
+      { source: "selection", excerpt: quote.text },
+    );
+    if (!addComposerContextRef(ref)) return;
+    fillOfficeChatInput(
+      t("office.docxQuoteSelectionPrompt", "请帮我解释这段选中内容："),
+    );
+    setSelectionQuote(null);
+    window.getSelection()?.removeAllRanges();
+  };
+
   const renderedPages = pages ?? [html ?? ""];
   const totalPages = renderedPages.length;
   const pageMeta = resolveDocxPageMeta(renderedPages, pageSections, chrome);
@@ -583,6 +669,7 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
         ref={scrollRef}
         className="h-full min-w-0 flex-1 overflow-auto office-preview-scroll bg-gray-100 dark:bg-neutral-900"
         data-testid="docx-preview-scroll"
+        onMouseUp={captureDocxSelection}
       >
         <div
           ref={bodyRef}
@@ -875,6 +962,24 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
           </button>
         )}
       </div>
+      {selectionQuote && isOfficePreview && (
+        <button
+          type="button"
+          data-testid="docx-quote-selection"
+          disabled={composerRefs.length >= OFFICE_CONTEXT_MAX_REFS}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={handleQuoteDocxSelection}
+          style={{ left: selectionQuote.x, top: selectionQuote.y }}
+          title={
+            composerRefs.length >= OFFICE_CONTEXT_MAX_REFS
+              ? t("office.contextRefLimit", "单条消息最多引用 5 个文件")
+              : t("office.docxQuoteSelection", "引用给 AI")
+          }
+          className="fixed z-50 rounded-md bg-blue-600 px-2 py-1 text-xs text-white shadow-md hover:bg-blue-700 disabled:opacity-40"
+        >
+          {t("office.docxQuoteSelection", "引用给 AI")}
+        </button>
+      )}
     </div>
   );
 }

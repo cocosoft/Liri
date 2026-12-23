@@ -18,10 +18,16 @@ export type {
   OfficeFileExt,
   OfficeViewAnchor,
 } from "../../../types/office";
+export { OFFICE_CONTEXT_MAX_REFS } from "../../../types/office";
 
 export const OFFICE_CONTEXT_EXCERPT_MAX = 2000;
 export const OFFICE_CONTEXT_TOTAL_MAX = 8000;
 export const OFFICE_CONTEXT_TRUNCATED_MARK = "…(已截断，完整内容请读取文件)";
+/** Excel 选区摘录窗口上限（超出取前 N 行 × M 列摘要） */
+export const OFFICE_CONTEXT_XLSX_MAX_ROWS = 20;
+export const OFFICE_CONTEXT_XLSX_MAX_COLS = 12;
+/** PPT 当前页文本摘要上限（备注优先，其次幻灯片文本） */
+export const OFFICE_CONTEXT_PPT_EXCERPT_MAX = 1200;
 
 export function inferOfficeFileExt(name: string): OfficeFileExt {
   const lower = name.toLowerCase();
@@ -51,7 +57,11 @@ export function formatAnchorLabel(
     return `第 ${anchor.slideIndex + 1} 页`;
   }
   if (anchor.kind === "docx") {
-    return anchor.page !== undefined ? `第 ${anchor.page} 页` : "文档";
+    if (anchor.page !== undefined) return `第 ${anchor.page} 页`;
+    if (anchor.paragraphIndex !== undefined) {
+      return `第 ${anchor.paragraphIndex + 1} 段`;
+    }
+    return "";
   }
   return "";
 }
@@ -88,6 +98,37 @@ export function contextRefFromFile(
     ...(excerpt ? { excerpt } : {}),
     source: options?.source ?? "current-file",
   };
+}
+
+/** Excel 选区 → TSV 摘录（最多 20 行 × 12 列；超出附截断提示） */
+export function buildXlsxSelectionExcerpt(
+  sheet: { cells: Record<string, { text?: string } | undefined> },
+  bounds: { r1: number; c1: number; r2: number; c2: number },
+): string | undefined {
+  const totalRows = bounds.r2 - bounds.r1 + 1;
+  const totalCols = bounds.c2 - bounds.c1 + 1;
+  if (totalRows <= 0 || totalCols <= 0) return undefined;
+  const rowLimit = Math.min(totalRows, OFFICE_CONTEXT_XLSX_MAX_ROWS);
+  const colLimit = Math.min(totalCols, OFFICE_CONTEXT_XLSX_MAX_COLS);
+  const lines: string[] = [];
+  let hasContent = false;
+  for (let r = bounds.r1; r < bounds.r1 + rowLimit; r += 1) {
+    const columns: string[] = [];
+    for (let c = bounds.c1; c < bounds.c1 + colLimit; c += 1) {
+      const clean = (sheet.cells[`${r}:${c}`]?.text ?? "").replace(
+        /[\t\r\n]+/g,
+        " ",
+      );
+      if (clean.trim()) hasContent = true;
+      columns.push(clean);
+    }
+    lines.push(columns.join("\t"));
+  }
+  if (!hasContent) return undefined;
+  const tsv = lines.join("\n");
+  return totalRows > rowLimit || totalCols > colLimit
+    ? `${tsv}\n（选区较大，仅提供前 ${rowLimit} 行 × ${colLimit} 列摘要）`
+    : tsv;
 }
 
 /** 防止文档内容破坏上下文包裹标签 */

@@ -535,6 +535,9 @@ describe("XlsxRenderer 表格预览", () => {
       previewCache: {},
       previewState: "idle",
       previewError: null,
+      selectedFile: null,
+      previewAnchor: null,
+      composerRefs: [],
     });
   });
 
@@ -1299,5 +1302,41 @@ describe("XlsxRenderer 表格预览", () => {
     render(<XlsxRenderer file={file} />);
     expect(await screen.findByText("苹果")).toBeInTheDocument();
     expect(downloadMock).not.toHaveBeenCalled();
+  });
+
+  it("选中单元格后可「询问 AI 关于选区」：加入引用、TSV 摘录并预填输入框", async () => {
+    const input = document.createElement("input");
+    input.setAttribute("data-office-chat-input", "");
+    document.body.appendChild(input);
+    useOfficeStore.setState({
+      selectedFile: file,
+      composerRefs: [],
+      previewAnchor: null,
+    });
+    try {
+      const { container } = render(<XlsxRenderer file={file} />);
+      await screen.findByText("苹果");
+
+      fireEvent.click(container.querySelector('[data-cell="0:0"]')!);
+      const button = await screen.findByTestId("xlsx-ask-ai-selection");
+      fireEvent.click(button);
+
+      const refs = useOfficeStore.getState().composerRefs;
+      expect(refs).toHaveLength(1);
+      expect(refs[0]).toMatchObject({
+        source: "selection",
+        file: { id: "demo.xlsx", ext: "xlsx" },
+        anchor: {
+          kind: "xlsx",
+          sheetName: "汇总",
+          range: "A1",
+          activeCell: "A1",
+          selectionText: "名称",
+        },
+      });
+      expect(input.value).toBe("请帮我分析选区「汇总!A1」：");
+    } finally {
+      input.remove();
+    }
   });
 });

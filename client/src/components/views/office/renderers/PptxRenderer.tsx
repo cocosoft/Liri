@@ -28,6 +28,13 @@ import {
 } from "../../../../utils/pptxComments";
 import { resolvePptxKeyAction } from "../pptxKeyNav";
 import {
+  contextRefFromFile,
+  truncateOfficeExcerpt,
+  OFFICE_CONTEXT_MAX_REFS,
+  OFFICE_CONTEXT_PPT_EXCERPT_MAX,
+} from "../officeContext";
+import { fillOfficeChatInput } from "../officeChatInput";
+import {
   collectPptxMatchSlides,
   countMatchesBySlide,
   extractSlideTexts,
@@ -165,8 +172,15 @@ interface PptxRendererProps {
 
 export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
   const { t } = useTranslation();
-  const { previewCache, addToCache, setPreviewState, setPreviewAnchor } =
-    useOfficeStore();
+  const {
+    previewCache,
+    addToCache,
+    setPreviewState,
+    setPreviewAnchor,
+    selectedFile,
+    composerRefs,
+    addComposerContextRef,
+  } = useOfficeStore();
   const useOfficeCache = !source;
   const [slideSvgs, setSlideSvgs] = useState<string[]>([]);
   const [slideCount, setSlideCount] = useState(0);
@@ -937,6 +951,31 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
   }
 
   const currentNote = notes[activeIndex] ?? "";
+  const isOfficePreview = selectedFile?.id === file.id;
+  const slideExcerptText = (() => {
+    const noteText = currentNote.trim();
+    const svgText = (slideTexts[activeIndex] ?? "")
+      .replace(/\s+/g, " ")
+      .trim();
+    const source = noteText || svgText;
+    return source
+      ? truncateOfficeExcerpt(source, OFFICE_CONTEXT_PPT_EXCERPT_MAX)
+      : undefined;
+  })();
+  const handleAskAiSlide = () => {
+    if (!isOfficePreview) return;
+    const ref = contextRefFromFile(
+      file,
+      { kind: "pptx", slideIndex: activeIndex, slideCount },
+      { source: "selection", excerpt: slideExcerptText },
+    );
+    if (!addComposerContextRef(ref)) return;
+    fillOfficeChatInput(
+      t("office.pptxAskAiSlidePrompt", "请帮我总结第 {{page}} 页的内容：", {
+        page: activeIndex + 1,
+      }),
+    );
+  };
   const hasNotes = notes.some((note) => note.trim().length > 0);
   const currentComments = comments[activeIndex] ?? [];
   const hasComments = comments.some((slideComments) => slideComments.length > 0);
@@ -976,6 +1015,22 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
                 }`}
               >
                 {t("office.pptxSkipHidden", "跳过隐藏页")}
+              </button>
+            )}
+            {isOfficePreview && (
+              <button
+                type="button"
+                data-testid="pptx-ask-ai-slide"
+                onClick={handleAskAiSlide}
+                disabled={composerRefs.length >= OFFICE_CONTEXT_MAX_REFS}
+                title={
+                  composerRefs.length >= OFFICE_CONTEXT_MAX_REFS
+                    ? t("office.contextRefLimit", "单条消息最多引用 5 个文件")
+                    : t("office.pptxAskAiSlide", "询问 AI 关于本页")
+                }
+                className="rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[11px] text-blue-600 transition-colors hover:bg-blue-100 disabled:opacity-40 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300"
+              >
+                {t("office.pptxAskAiSlide", "询问 AI 关于本页")}
               </button>
             )}
             <button

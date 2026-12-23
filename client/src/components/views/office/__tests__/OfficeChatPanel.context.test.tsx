@@ -8,6 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useOfficeStore, type FileInfo } from "../../../../stores/officeStore";
+import { contextRefFromFile } from "../officeContext";
 import { OfficeChatPanel } from "../OfficeChatPanel";
 
 function file(name: string, mtime = 1000): FileInfo {
@@ -33,6 +34,8 @@ describe("OfficeChatPanel 当前文件上下文（Phase A）", () => {
       chatMessages: [],
       pendingMessage: null,
       chatDirty: false,
+      fileList: [],
+      composerRefs: [],
       selectedFile: null,
       previewAnchor: null,
     });
@@ -171,5 +174,97 @@ describe("OfficeChatPanel 当前文件上下文（Phase A）", () => {
       ext: "docx",
     });
     expect(refs[0].anchor).toBeUndefined();
+  });
+
+  it("多文件引用：从文件选择浮层添加，发送时自动当前文件 + 显式引用", () => {
+    const onSendMessage = vi.fn();
+    const fileA = file("业务表.xlsx");
+    const fileB = file("报告.docx");
+    const fileC = file("演示.pptx");
+    useOfficeStore.setState({
+      fileList: [fileA, fileB, fileC],
+      selectedFile: fileA,
+      previewAnchor: null,
+      composerRefs: [],
+    });
+    render(<OfficeChatPanel onSendMessage={onSendMessage} />);
+
+    fireEvent.click(screen.getByTestId("office-context-add"));
+    expect(screen.getByTestId("office-context-picker")).toHaveTextContent(
+      "报告.docx",
+    );
+    const item = screen
+      .getAllByTestId("office-context-picker-item")
+      .find((el) => el.textContent?.includes("报告.docx"))!;
+    fireEvent.click(item);
+
+    expect(useOfficeStore.getState().composerRefs).toHaveLength(1);
+    expect(screen.getByTestId("office-composer-ref")).toHaveTextContent(
+      "报告.docx",
+    );
+    expect(screen.queryByTestId("office-context-picker")).toBeNull();
+
+    sendMessage("对比两个文件");
+    const [, refs] = onSendMessage.mock.calls[0]!;
+    expect(refs.map((ref: { file: { name: string } }) => ref.file.name)).toEqual(
+      ["业务表.xlsx", "报告.docx"],
+    );
+    expect(refs[0].source).toBe("current-file");
+    expect(refs[1].source).toBe("file-picker");
+    expect(useOfficeStore.getState().composerRefs).toEqual([]);
+  });
+
+  it("输入 @ 打开文件选择浮层并过滤，选中后移除 @query", () => {
+    const onSendMessage = vi.fn();
+    const fileA = file("业务表.xlsx");
+    const fileB = file("报告.docx");
+    const fileC = file("演示.pptx");
+    useOfficeStore.setState({
+      fileList: [fileA, fileB, fileC],
+      selectedFile: fileA,
+      previewAnchor: null,
+      composerRefs: [],
+    });
+    render(<OfficeChatPanel onSendMessage={onSendMessage} />);
+    const input = screen.getByRole("textbox");
+
+    fireEvent.change(input, { target: { value: "看看@报" } });
+    expect(screen.getByTestId("office-context-picker")).toHaveTextContent(
+      "报告.docx",
+    );
+    expect(screen.getByTestId("office-context-picker")).not.toHaveTextContent(
+      "演示.pptx",
+    );
+
+    fireEvent.click(screen.getByTestId("office-context-picker-item"));
+    expect(input).toHaveValue("看看");
+    expect(screen.getByTestId("office-composer-ref")).toHaveTextContent(
+      "报告.docx",
+    );
+  });
+
+  it("单条消息最多 5 个引用：超出展示提示，移除后恢复可添加", () => {
+    const files = Array.from({ length: 6 }, (_, i) => file(`f${i}.docx`));
+    const refs = files.slice(0, 5).map((item) => contextRefFromFile(item));
+    useOfficeStore.setState({
+      fileList: files,
+      selectedFile: files[0]!,
+      previewAnchor: null,
+      composerRefs: refs,
+    });
+    render(<OfficeChatPanel />);
+
+    expect(screen.getByTestId("office-context-limit")).toHaveTextContent(
+      "单条消息最多引用 5 个文件",
+    );
+    const input = screen.getByRole("textbox");
+    fireEvent.change(input, { target: { value: "@f5" } });
+    fireEvent.click(screen.getByTestId("office-context-picker-item"));
+    expect(useOfficeStore.getState().composerRefs).toHaveLength(5);
+    expect(screen.getByTestId("office-context-limit")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "移除引用 f0.docx" }));
+    expect(useOfficeStore.getState().composerRefs).toHaveLength(4);
+    expect(screen.queryByTestId("office-context-limit")).toBeNull();
   });
 });

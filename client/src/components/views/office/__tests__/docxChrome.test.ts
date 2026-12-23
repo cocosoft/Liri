@@ -314,6 +314,28 @@ describe("docxChrome 页眉页脚与分页符", () => {
     );
   });
 
+  it("页眉页脚段落支持左右缩进与首行/悬挂缩进", () => {
+    const buffer = makeDocxVariant({
+      headerXml:
+        `<w:hdr ${wNs}>` +
+        '<w:p><w:pPr><w:ind w:left="720" w:right="360" w:firstLine="240"/></w:pPr>' +
+        "<w:r><w:t>首行缩进</w:t></w:r></w:p>" +
+        '<w:p><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr>' +
+        "<w:r><w:t>悬挂缩进</w:t></w:r></w:p></w:hdr>",
+      documentXml:
+        `<w:document ${wNs} ${rNs}><w:body><w:p><w:r><w:t>正文</w:t></w:r></w:p>` +
+        '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>' +
+        '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720"/>' +
+        '<w:headerReference w:type="default" r:id="rId9"/></w:sectPr>' +
+        "</w:body></w:document>",
+    });
+    const { chrome } = prepareDocxPreview(buffer);
+    expect(chrome.headerHtml).toContain(
+      "margin-left:48px;margin-right:24px;text-indent:16px",
+    );
+    expect(chrome.headerHtml).toContain("margin-left:48px;text-indent:-24px");
+  });
+
   it("页眉页脚表格支持列宽/合并单元格/对齐/行高/底纹边框", () => {
     const buffer = makeDocxVariant({
       headerXml:

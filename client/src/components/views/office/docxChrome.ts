@@ -565,6 +565,25 @@ function parseParagraphStyleParts(
       parts.push(`margin-bottom:${Math.round((after / 15) * 10) / 10}px`);
     }
   }
+  const ind = findProperty(sources, "ind");
+  if (ind) {
+    const leftRaw = Number(attrOf(ind, "left") ?? attrOf(ind, "start"));
+    const rightRaw = Number(attrOf(ind, "right") ?? attrOf(ind, "end"));
+    const firstLineRaw = Number(attrOf(ind, "firstLine"));
+    const hangingRaw = Number(attrOf(ind, "hanging"));
+    const toPx = (value: number) => Math.round((value / 15) * 10) / 10;
+    if (Number.isFinite(leftRaw) && leftRaw > 0) {
+      parts.push(`margin-left:${toPx(leftRaw)}px`);
+    }
+    if (Number.isFinite(rightRaw) && rightRaw > 0) {
+      parts.push(`margin-right:${toPx(rightRaw)}px`);
+    }
+    if (Number.isFinite(hangingRaw) && hangingRaw > 0) {
+      parts.push(`text-indent:-${toPx(hangingRaw)}px`);
+    } else if (Number.isFinite(firstLineRaw) && firstLineRaw > 0) {
+      parts.push(`text-indent:${toPx(firstLineRaw)}px`);
+    }
+  }
   const shd = findProperty(sources, "shd");
   if (shd) {
     const fill = attrOf(shd, "fill");

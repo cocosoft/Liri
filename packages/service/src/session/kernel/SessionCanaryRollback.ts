@@ -28,6 +28,8 @@ export interface RollbackKernelSessionOptions {
   sessionMetadataPath?: string;
   /** 默认 true：输出前把现有旧投影复制为 `<legacyFilePath>.bak` */
   backupExisting?: boolean;
+  /** 可选：旧事件日志输出路径；缺省当 legacyFilePath 为 messages.jsonl 时同目录 events.jsonl */
+  legacyEventsFilePath?: string;
 }
 
 export interface RollbackKernelSessionResult {
@@ -35,6 +37,9 @@ export interface RollbackKernelSessionResult {
   exportedMessages: number;
   outputPath: string;
   backupPath?: string;
+  exportedEvents?: number;
+  eventsOutputPath?: string;
+  eventsBackupPath?: string;
   disableList: string[];
 }
 
@@ -82,6 +87,36 @@ export async function rollbackKernelSessionToLegacy(
   await fs.writeFile(tmpPath, jsonl, "utf-8");
   await fs.rename(tmpPath, legacyFilePath);
 
+  // 3b) 同步回写旧事件日志（旧链 UI/派生优先读 events.jsonl；若仍保留旧事件文件，
+  // 回退导出的 messages.jsonl 会被陈旧 events.jsonl 覆盖）。旧链 sidecar 为派生物，
+  // 事件文件已整体替换后必须清理（否则 events.idx/events.tail 与新文件不一致）。
+  const legacyEventsPath =
+    options.legacyEventsFilePath ??
+    (path.basename(legacyFilePath) === "messages.jsonl"
+      ? path.join(path.dirname(legacyFilePath), "events.jsonl")
+      : undefined);
+  let eventsBackupPath: string | undefined;
+  if (legacyEventsPath !== undefined) {
+    if (
+      options.backupExisting !== false &&
+      (await fileExists(legacyEventsPath))
+    ) {
+      eventsBackupPath = `${legacyEventsPath}.bak`;
+      await fs.copyFile(legacyEventsPath, eventsBackupPath);
+    }
+    const eventsJsonl =
+      events.length > 0
+        ? `${events.map((event) => JSON.stringify(event)).join("\n")}\n`
+        : "";
+    const tmpEventsPath = `${legacyEventsPath}.kernel-export.tmp`;
+    await fs.writeFile(tmpEventsPath, eventsJsonl, "utf-8");
+    await fs.rename(tmpEventsPath, legacyEventsPath);
+    const sessionDir = path.dirname(legacyEventsPath);
+    for (const sidecar of ["events.idx", "events.tail"]) {
+      await fs.rm(path.join(sessionDir, sidecar), { force: true });
+    }
+  }
+
   // 4) 数据已回退成功后才禁用会话的内核路由
   const policy = await store.disableSession(sessionId);
   return {
@@ -89,6 +124,13 @@ export async function rollbackKernelSessionToLegacy(
     exportedMessages: messages.length,
     outputPath: legacyFilePath,
     ...(backupPath !== undefined ? { backupPath } : {}),
+    ...(legacyEventsPath !== undefined
+      ? {
+          exportedEvents: events.length,
+          eventsOutputPath: legacyEventsPath,
+          ...(eventsBackupPath !== undefined ? { eventsBackupPath } : {}),
+        }
+      : {}),
     disableList: policy.disableList,
   };
 }

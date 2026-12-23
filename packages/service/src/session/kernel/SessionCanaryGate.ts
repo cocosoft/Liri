@@ -25,6 +25,7 @@ export const CANARY_GATE_REASON = {
   shadowMissing: 'shadow-missing',
   shadowRequired: 'shadow-required',
   shadowSkipped: 'shadow-skipped',
+  alreadySwitched: 'already-switched',
 } as const;
 
 export type CanaryGateReason =
@@ -74,6 +75,16 @@ export function evaluateSessionCanaryGate(
       source: SESSION_FACT_SOURCE.kernel,
       allowedKernel: true,
       reason: CANARY_GATE_REASON.newSession,
+    };
+  }
+
+  // 已切换会话：内核写入后旧投影不再更新，影子必然失配，不再作为每次写入的门禁
+  if (policy.switched.includes(sessionId)) {
+    return {
+      ...base,
+      source: SESSION_FACT_SOURCE.kernel,
+      allowedKernel: true,
+      reason: CANARY_GATE_REASON.alreadySwitched,
     };
   }
 

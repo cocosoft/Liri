@@ -143,6 +143,45 @@ describe('新内核会话运行时门面（P2/P3）', () => {
     await runtime.close();
   });
 
+  test('首次写入成功后标记 switched：旧投影失配不再阻断后续写入', async () => {
+    const root = newRoot();
+    const { store, runtime, legacyPath } = await setup(root);
+    await store.save({
+      ...DEFAULT_SESSION_CANARY_POLICY,
+      mode: 'allowlist',
+      allowlist: ['s1'],
+    });
+    const scope1 = await runtime.append('s1', {
+      type: 'assistant/text',
+      time: 1700000000003,
+      data: { content: 'switch me', messageId: 'a2' },
+      schemaVersion: 1,
+    });
+    expect(scope1.ok).toBe(true);
+    // 旧投影未更新 ⇒ 影子必然失配，但会话已 switched
+    writeFileSync(
+      legacyPath,
+      `${JSON.stringify({
+        id: 'u1',
+        role: 'user',
+        content: 'stale legacy',
+        timestamp: 1,
+      })}\n`,
+      'utf-8'
+    );
+    const second = await runtime.append('s1', {
+      type: 'assistant/text',
+      time: 1700000000004,
+      data: { content: 'still kernel', messageId: 'a3' },
+      schemaVersion: 1,
+    });
+    expect(second.ok).toBe(true);
+    const persisted = await store.load();
+    expect(persisted.switched).toContain('s1');
+    expect(persisted.disableList).toEqual([]);
+    await runtime.close();
+  });
+
   test('默认启用不变量校验：重复 turn/start 被拒且不落盘', async () => {
     const root = newRoot();
     const { runtime, store } = await setup(root);

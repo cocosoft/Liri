@@ -143,6 +143,48 @@ describe("docxPagination 分页打包", () => {
     expect(evenResult.pageSections).toEqual([0, 1]);
   });
 
+  it("奇偶页分节按逻辑页码判定（分节重启页码后与物理页奇偶不同）", () => {
+    // 物理第 3 页为奇数，但正文节重启页码后逻辑页码为 2（偶）⇒ oddPage 需补空白页
+    const items: DocxFlowItem[] = [
+      { kind: "block", html: "<p>封面</p>", height: 20, gapBefore: 0 },
+      { kind: "pageBreak" },
+      { kind: "sectionBreak", sectionIndex: 1 },
+      { kind: "block", html: "<p>正文</p>", height: 20, gapBefore: 0 },
+      { kind: "pageBreak" },
+      { kind: "sectionBreak", sectionIndex: 2, breakType: "oddPage" },
+      { kind: "block", html: "<p>附录</p>", height: 20, gapBefore: 0 },
+    ];
+    const sections = [{}, { pageNumberStart: 1 }, {}];
+    const result = packDocxDocument(items, 1000, sections);
+    expect(result.pages).toEqual([
+      "<p>封面</p>",
+      "<p>正文</p>",
+      "",
+      "<p>附录</p>",
+    ]);
+    expect(result.pageSections).toEqual([0, 1, 1, 2]);
+
+    // 物理第 4 页为偶数，但逻辑页码 3（奇）⇒ oddPage 不补空白页
+    const items2: DocxFlowItem[] = [
+      { kind: "block", html: "<p>封面</p>", height: 20, gapBefore: 0 },
+      { kind: "pageBreak" },
+      { kind: "sectionBreak", sectionIndex: 1 },
+      { kind: "block", html: "<p>正文1</p>", height: 20, gapBefore: 0 },
+      { kind: "pageBreak" },
+      { kind: "block", html: "<p>正文2</p>", height: 20, gapBefore: 0 },
+      { kind: "sectionBreak", sectionIndex: 2, breakType: "oddPage" },
+      { kind: "block", html: "<p>附录</p>", height: 20, gapBefore: 0 },
+    ];
+    const result2 = packDocxDocument(items2, 1000, sections);
+    expect(result2.pages).toEqual([
+      "<p>封面</p>",
+      "<p>正文1</p>",
+      "<p>正文2</p>",
+      "<p>附录</p>",
+    ]);
+    expect(result2.pageSections).toEqual([0, 1, 1, 2]);
+  });
+
   it("分节标记记录每页所属节索引（非连续分节另起一页并切换节归属）", () => {
     const items: DocxFlowItem[] = [
       { kind: "block", html: "<p>封面</p>", height: 20, gapBefore: 0 },

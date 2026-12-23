@@ -75,10 +75,15 @@ function isLikelyHeaderRow(row: HTMLTableRowElement): boolean {
   return cells.every((cell) => cell.querySelector("strong, b") !== null);
 }
 
+export interface DocxPaginationSection {
+  pageNumberStart?: number;
+}
+
 /** 将测得的块/表格流按页高打包为多页 HTML，并记录每页所属节 */
 export function packDocxDocument(
   items: readonly DocxFlowItem[],
   contentHeight: number,
+  sectionNumbering?: readonly DocxPaginationSection[],
 ): DocxPaginationResult {
   const pages: string[] = [];
   const pageSections: number[] = [];
@@ -86,17 +91,37 @@ export function packDocxDocument(
   let used = 0;
   let currentSection = 0;
   let pendingSection: number | null = null;
+  const hasNumbering =
+    Array.isArray(sectionNumbering) && sectionNumbering.length > 0;
+  const startOf = (sectionIndex: number): number | undefined => {
+    const raw = sectionNumbering?.[sectionIndex]?.pageNumberStart;
+    return typeof raw === "number" && Number.isInteger(raw) && raw >= 0
+      ? raw
+      : undefined;
+  };
+  let nextLogical = hasNumbering ? (startOf(0) ?? 1) : 1;
 
+  const enterSection = (sectionIndex: number) => {
+    currentSection = sectionIndex;
+    if (!hasNumbering) return;
+    const start = startOf(sectionIndex);
+    if (start !== undefined) nextLogical = start;
+  };
+  const pushPage = (html: string, sectionIndex: number) => {
+    pages.push(html);
+    pageSections.push(sectionIndex);
+    if (hasNumbering) nextLogical += 1;
+  };
   const flush = () => {
     if (current.length > 0) {
-      pages.push(current.join(""));
-      pageSections.push(currentSection);
+      pushPage(current.join(""), currentSection);
       current = [];
       used = 0;
     }
     if (pendingSection !== null) {
-      currentSection = pendingSection;
+      const next = pendingSection;
       pendingSection = null;
+      enterSection(next);
     }
   };
   const append = (html: string, height: number, gapBefore: number) => {
@@ -116,11 +141,11 @@ export function packDocxDocument(
         flush();
       } else {
         // 连续手动分页符（或文首分页符）在 Word 中会产生空白页，保留该页
-        pages.push("");
-        pageSections.push(currentSection);
+        pushPage("", currentSection);
         if (pendingSection !== null) {
-          currentSection = pendingSection;
+          const next = pendingSection;
           pendingSection = null;
+          enterSection(next);
         }
       }
       continue;
@@ -128,20 +153,23 @@ export function packDocxDocument(
     if (item.kind === "sectionBreak") {
       if (item.breakType === "oddPage" || item.breakType === "evenPage") {
         if (current.length > 0) flush();
-        const nextPageOdd = (pages.length + 1) % 2 === 1;
         const wantOdd = item.breakType === "oddPage";
-        if (nextPageOdd !== wantOdd) {
+        // 有节页码元数据时按逻辑页码判定奇偶（含分节重启页码），否则退回物理页
+        const candidateLogical = hasNumbering
+          ? (startOf(item.sectionIndex) ?? nextLogical)
+          : pages.length + 1;
+        const candidateOdd = candidateLogical % 2 === 1;
+        if (candidateOdd !== wantOdd) {
           // 奇偶页分节：补一张空白页，使下一节从指定奇偶页开始
-          pages.push("");
-          pageSections.push(currentSection);
+          pushPage("", currentSection);
         }
       }
       if (current.length > 0) {
         // 连续分节（未强制换页）：当前页仍属旧节，下一页起归属新节
         pendingSection = item.sectionIndex;
       } else {
-        currentSection = item.sectionIndex;
         pendingSection = null;
+        enterSection(item.sectionIndex);
       }
       continue;
     }
@@ -254,7 +282,11 @@ async function waitForImages(container: HTMLElement): Promise<void> {
  */
 export async function paginateDocxHtml(
   html: string,
-  options?: { contentWidth?: number; contentHeight?: number },
+  options?: {
+    contentWidth?: number;
+    contentHeight?: number;
+    sections?: readonly DocxPaginationSection[];
+  },
 ): Promise<DocxPaginationResult> {
   const contentWidth = options?.contentWidth ?? DOCX_PAGE_CONTENT_WIDTH;
   const contentHeight = options?.contentHeight ?? DOCX_PAGE_CONTENT_HEIGHT;
@@ -353,7 +385,7 @@ export async function paginateDocxHtml(
         gapBefore,
       });
     }
-    return packDocxDocument(items, contentHeight);
+    return packDocxDocument(items, contentHeight, options?.sections);
   } finally {
     measure.remove();
   }

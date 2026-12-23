@@ -50,14 +50,28 @@ function makeHiddenSheetBuffer(): ArrayBuffer {
   return XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
 }
 
-/** 含无缓存结果公式的工作簿（预览需在公式栏给出告警） */
+/** 含无法求值公式的工作簿（预览需在公式栏给出告警） */
 function makeMissingFormulaBuffer(): ArrayBuffer {
   const wb = XLSX.utils.book_new();
   const ws = XLSX.utils.aoa_to_sheet([
     ["值", "合计"],
     [3, ""],
   ]);
-  ws["B2"] = { f: "SUM(A2:A2)" };
+  ws["B2"] = { f: "UNKNOWNFN(A2:A2)" };
+  XLSX.utils.book_append_sheet(wb, ws, "汇总");
+  return XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+}
+
+/** 含可计算的无缓存公式工作簿（预览应回填计算结果而非告警） */
+function makeComputedFormulaBuffer(): ArrayBuffer {
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet([
+    ["值", "合计"],
+    [3, ""],
+    [4, ""],
+  ]);
+  ws["B2"] = { f: "SUM(A2:A3)" };
+  ws["B3"] = { f: "IF(A2>1, A3*2, 0)" };
   XLSX.utils.book_append_sheet(wb, ws, "汇总");
   return XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
 }
@@ -332,6 +346,50 @@ function makeMediaWorkbookBlob(complex = false): Blob {
   return new Blob([zipSync(files)]);
 }
 
+/** 手工补丁构造带自动筛选区域的工作簿 */
+function makeFilterWorkbookBlob(): Blob {
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet([
+    ["名称", "金额", "备注"],
+    ["甲", 20, "首笔"],
+    ["乙", 30, "次笔"],
+  ]);
+  XLSX.utils.book_append_sheet(wb, ws, "数据");
+  const buf = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+  const files = unzipSync(new Uint8Array(buf));
+  files["xl/worksheets/sheet1.xml"] = strToU8(
+    strFromU8(files["xl/worksheets/sheet1.xml"]!).replace(
+      "</worksheet>",
+      '<autoFilter ref="A1:C3">' +
+        '<filterColumn colId="1"><filters><filter val="20"/><filter val="30"/></filters></filterColumn>' +
+        '<filterColumn colId="2"><customFilters><customFilter operator="greaterThan" val="5"/></customFilters></filterColumn>' +
+        "</autoFilter></worksheet>",
+    ),
+  );
+  return new Blob([zipSync(files)]);
+}
+
+/** 手工补丁构造「冻结行列 + 隐藏行列」的工作簿（冻结偏移需跳过隐藏行列尺寸） */
+function makeFrozenHiddenWorkbookBlob(): Blob {
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet([
+    ["A1", "B1", "C1"],
+    ["A2", "B2", "C2"],
+    ["A3", "B3", "C3"],
+  ]);
+  ws["!cols"] = [{ wch: 12 }, { wch: 12, hidden: true }, { wch: 12 }];
+  ws["!rows"] = [{ hpt: 20 }, { hpt: 20, hidden: true }, { hpt: 20 }];
+  XLSX.utils.book_append_sheet(wb, ws, "冻结隐藏");
+  const buf = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+  const files = unzipSync(new Uint8Array(buf));
+  const sheet = strFromU8(files["xl/worksheets/sheet1.xml"]!).replace(
+    /<sheetView\b([^>]*?)\/>/,
+    '<sheetView$1><pane xSplit="3" ySplit="3" topLeftCell="D4" activePane="bottomRight" state="frozen"/></sheetView>',
+  );
+  files["xl/worksheets/sheet1.xml"] = strToU8(sheet);
+  return new Blob([zipSync(files)]);
+}
+
 const file: FileInfo = {
   id: "demo.xlsx",
   name: "demo.xlsx",
@@ -516,6 +574,131 @@ describe("XlsxRenderer 表格预览", () => {
     fireEvent.click(hiddenTab);
     expect(screen.getByText("隐藏数据")).toBeInTheDocument();
     expect(screen.queryByText("可见数据")).toBeNull();
+  });
+
+  it("冻结行列与隐藏行列交错：表头同步 sticky 且偏移跳过隐藏尺寸", async () => {
+    downloadMock.mockResolvedValue({
+      ok: true,
+      data: makeFrozenHiddenWorkbookBlob(),
+    });
+    const { container } = render(<XlsxRenderer file={file} />);
+    await screen.findByText("A1");
+
+    // 隐藏行列不渲染
+    expect(container.querySelector('[data-row-header="1"]')).toBeNull();
+    expect(container.querySelector('[data-col-header="1"]')).toBeNull();
+
+    const rowHeader0 = container.querySelector(
+      '[data-row-header="0"]',
+    ) as HTMLElement;
+    const rowHeader2 = container.querySelector(
+      '[data-row-header="2"]',
+    ) as HTMLElement;
+    expect(rowHeader0.className).toContain("sticky");
+    expect(rowHeader0.style.top).toBe("28px");
+    // 冻结第 3 行顶部偏移 = 表头 28 + 可视第 1 行高 27（跳过隐藏第 2 行）
+    expect(rowHeader2.style.top).toBe("55px");
+
+    const colHeader0 = container.querySelector(
+      '[data-col-header="0"]',
+    ) as HTMLElement;
+    const colHeader2 = container.querySelector(
+      '[data-col-header="2"]',
+    ) as HTMLElement;
+    expect(colHeader0.className).toContain("sticky");
+    expect(colHeader0.style.left).toBe("44px");
+    const col0Width = parseFloat(
+      (container.querySelectorAll("colgroup col")[1] as HTMLElement).style
+        .width,
+    );
+    // 冻结第 3 列左侧偏移 = 行号列 44 + 可视第 1 列宽（跳过隐藏第 2 列）
+    expect(colHeader2.style.left).toBe(`${44 + col0Width}px`);
+
+    const cell = container.querySelector('[data-cell="2:2"]') as HTMLElement;
+    expect(cell.style.top).toBe("55px");
+    expect(cell.style.left).toBe(`${44 + col0Width}px`);
+  });
+
+  it("自动筛选表头显示只读下拉标记与筛选条件弹层", async () => {
+    downloadMock.mockResolvedValue({
+      ok: true,
+      data: makeFilterWorkbookBlob(),
+    });
+    render(<XlsxRenderer file={file} />);
+    await screen.findByText("名称");
+
+    const buttons = screen.getAllByTestId("xlsx-filter-button");
+    expect(buttons).toHaveLength(3);
+    expect(buttons[0]).not.toHaveAttribute("data-filter-active");
+    expect(buttons[1]).toHaveAttribute("data-filter-active", "true");
+
+    fireEvent.click(buttons[1]!);
+    const popup = screen.getByTestId("xlsx-filter-popup");
+    expect(popup).toHaveTextContent("筛选条件（只读）");
+    expect(popup).toHaveTextContent("可选值：20、30");
+    expect(popup).toHaveTextContent("不会修改或应用筛选");
+
+    fireEvent.click(screen.getByLabelText("关闭"));
+    expect(screen.queryByTestId("xlsx-filter-popup")).toBeNull();
+
+    fireEvent.click(buttons[2]!);
+    expect(screen.getByTestId("xlsx-filter-popup")).toHaveTextContent("> 5");
+  });
+
+  it("名称框支持单元格/区域/跨表地址跳转", async () => {
+    const { container } = render(<XlsxRenderer file={file} />);
+    await screen.findByText("苹果");
+    fireEvent.click(container.querySelector('[data-cell="0:0"]')!);
+    expect(screen.getByTestId("xlsx-address")).toHaveTextContent("A1");
+
+    fireEvent.click(screen.getByTestId("xlsx-address"));
+    const input = screen.getByTestId("xlsx-name-box-input");
+    fireEvent.change(input, { target: { value: "B2" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(screen.getByTestId("xlsx-address")).toHaveTextContent("B2");
+    expect(
+      container.querySelector('[data-cell="1:1"]')?.className,
+    ).toContain("bg-blue-100");
+    expect(screen.getByTestId("xlsx-formula-value")).toHaveTextContent(
+      "=SUM(10,2)",
+    );
+
+    fireEvent.click(screen.getByTestId("xlsx-address"));
+    const rangeInput = screen.getByTestId("xlsx-name-box-input");
+    fireEvent.change(rangeInput, { target: { value: "A1:B2" } });
+    fireEvent.keyDown(rangeInput, { key: "Enter" });
+    expect(screen.getByTestId("xlsx-address")).toHaveTextContent("A1:B2");
+
+    fireEvent.click(screen.getByTestId("xlsx-address"));
+    const sheetInput = screen.getByTestId("xlsx-name-box-input");
+    fireEvent.change(sheetInput, { target: { value: "明细!A1" } });
+    fireEvent.keyDown(sheetInput, { key: "Enter" });
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: "明细" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      ),
+    );
+    expect(
+      container.querySelector('[data-cell="0:0"]')?.textContent,
+    ).toContain("明细项");
+    expect(screen.getByTestId("xlsx-address")).toHaveTextContent("A1");
+  });
+
+  it("无缓存公式可计算时回填结果并保留公式", async () => {
+    downloadMock.mockResolvedValue({
+      ok: true,
+      data: new Blob([makeComputedFormulaBuffer()]),
+    });
+    const { container } = render(<XlsxRenderer file={file} />);
+    await screen.findByText("值");
+    expect(screen.getByText("7")).toBeInTheDocument();
+    expect(screen.getByText("8")).toBeInTheDocument();
+    expect(screen.queryByTestId("xlsx-formula-warning")).toBeNull();
+    fireEvent.click(container.querySelector('[data-cell="1:1"]')!);
+    expect(screen.getByTestId("xlsx-formula-value")).toHaveTextContent(
+      "=SUM(A2:A3)",
+    );
   });
 
   it("公式无缓存结果时在公式栏给出告警，点击展开说明", async () => {

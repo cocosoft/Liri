@@ -36,7 +36,11 @@ function makeAnnotatedZip(): ArrayBuffer {
         "<hyperlinks>" +
         '<hyperlink ref="A1" r:id="rIdH" tooltip="官网"/>' +
         '<hyperlink ref="B2" location="其他!A1"/>' +
-        "</hyperlinks></worksheet>",
+        "</hyperlinks>" +
+        '<autoFilter ref="A1:C3">' +
+        '<filterColumn colId="1"><filters><filter val="20"/><filter val="30"/></filters></filterColumn>' +
+        '<filterColumn colId="2"><customFilters><customFilter operator="greaterThan" val="5"/></customFilters></filterColumn>' +
+        "</autoFilter></worksheet>",
     ),
     "xl/worksheets/_rels/sheet1.xml.rels": strToU8(
       `${dec}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
@@ -69,6 +73,16 @@ describe("xlsxAnnotations 批注/超链接/网格线/文本方向", () => {
       author: "张三",
     });
     expect(sheet?.comments.get("A3")?.text).toBe("空白批注");
+    expect(sheet?.autoFilter).toEqual({
+      ref: "A1:C3",
+      columns: [
+        { colId: 1, values: ["20", "30"] },
+        {
+          colId: 2,
+          conditions: [{ operator: "greaterThan", value: "5" }],
+        },
+      ],
+    });
   });
 
   it("批注/超链接/网格线写入表格模型（含空白批注单元格）", () => {
@@ -91,6 +105,16 @@ describe("xlsxAnnotations 批注/超链接/网格线/文本方向", () => {
     expect(model.cells["0:2"]?.comment).toBe("张三: 注意：单位换算");
     expect(model.cells["2:0"]?.comment).toBe("张三: 空白批注");
     expect(model.cells["2:0"]?.text).toBe("");
+    expect(model.autoFilter).toEqual({
+      ref: "A1:C3",
+      columns: [
+        { colId: 1, values: ["20", "30"] },
+        {
+          colId: 2,
+          conditions: [{ operator: "greaterThan", value: "5" }],
+        },
+      ],
+    });
   });
 
   it("解析单元格对齐的文本旋转角度与缩进", () => {

@@ -375,7 +375,11 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
       120,
       chrome.pageHeight - chrome.marginTop - chrome.marginBottom,
     );
-    void paginateDocxHtml(html, { contentWidth, contentHeight })
+    void paginateDocxHtml(html, {
+      contentWidth,
+      contentHeight,
+      sections: chrome.sections,
+    })
       .then((result) => {
         if (cancelled) return;
         setPages(result.pages);

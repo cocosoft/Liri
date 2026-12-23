@@ -165,7 +165,8 @@ interface PptxRendererProps {
 
 export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
   const { t } = useTranslation();
-  const { previewCache, addToCache, setPreviewState } = useOfficeStore();
+  const { previewCache, addToCache, setPreviewState, setPreviewAnchor } =
+    useOfficeStore();
   const useOfficeCache = !source;
   const [slideSvgs, setSlideSvgs] = useState<string[]>([]);
   const [slideCount, setSlideCount] = useState(0);
@@ -736,6 +737,17 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
   useEffect(() => {
     setStagePan({ x: 0, y: 0 });
   }, [activeIndex]);
+
+  /** 上报当前幻灯片锚点（供右侧 AI 助手附带文件上下文） */
+  useEffect(() => {
+    if (slideCount <= 0) return;
+    if (useOfficeStore.getState().selectedFile?.id !== file.id) return;
+    setPreviewAnchor({
+      kind: "pptx",
+      slideIndex: activeIndex,
+      slideCount,
+    });
+  }, [activeIndex, slideCount, file.id, setPreviewAnchor]);
 
   /** 同步浏览器全屏状态（Esc 退出全屏同样走 fullscreenchange） */
   useEffect(() => {

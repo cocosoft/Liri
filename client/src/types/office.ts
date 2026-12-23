@@ -200,3 +200,52 @@ export interface MergedCalendarResponse {
   }>;
   timestamp: string;
 }
+
+/** 办公文件类型（AI 文件上下文） */
+export type OfficeFileExt = "docx" | "xlsx" | "pptx" | "other";
+
+/** 预览位置锚点（由三件套渲染器只读上报，供右侧 AI 助手附带文件上下文） */
+export type OfficeViewAnchor =
+  | { kind: "docx"; page?: number; paragraphIndex?: number }
+  | {
+      kind: "xlsx";
+      sheetIndex: number;
+      sheetName: string;
+      /** A1 表示法（如 B2:D8），未选中单元格时省略 */
+      range?: string;
+      activeCell?: string;
+      selectionText?: string;
+    }
+  | {
+      kind: "pptx";
+      slideIndex: number;
+      slideCount: number;
+      slideTitle?: string;
+      selectedText?: string;
+    };
+
+export type OfficeContextRefSource = "current-file" | "selection" | "file-picker";
+
+/** 用户消息附带的文件上下文引用 */
+export interface OfficeContextRef {
+  id: string;
+  file: {
+    id: string;
+    name: string;
+    path?: string;
+    ext: OfficeFileExt;
+    mtime?: number;
+    size?: number;
+  };
+  anchor?: OfficeViewAnchor;
+  excerpt?: string;
+  source: OfficeContextRefSource;
+}
+
+export interface OfficeContextFileLike {
+  id?: string;
+  name: string;
+  path?: string;
+  mtime?: number;
+  size?: number;
+}

@@ -12,6 +12,11 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useOfficeStore, type ChatMessage } from "../../../stores/officeStore";
+import {
+  contextRefFromFile,
+  formatAnchorLabel,
+  type OfficeContextRef,
+} from "./officeContext";
 
 /** localStorage 存储键 */
 const CHAT_STORAGE_KEY = "liri-office-chat-messages";
@@ -49,8 +54,8 @@ interface OfficeChatPanelProps {
   onClose?: () => void;
   /** 是否为抽屉模式（显示收起按钮） */
   drawerMode?: boolean;
-  /** 用户发送消息回调（接入 AI） */
-  onSendMessage?: (message: string) => void;
+  /** 用户发送消息回调（接入 AI；附带当前文件上下文引用） */
+  onSendMessage?: (message: string, contextRefs: OfficeContextRef[]) => void;
 }
 
 export function OfficeChatPanel({
@@ -65,6 +70,8 @@ export function OfficeChatPanel({
   const {
     chatMessages,
     pendingMessage,
+    selectedFile,
+    previewAnchor,
     setChatDirty,
     addChatMessage,
     clearChatMessages,
@@ -74,6 +81,13 @@ export function OfficeChatPanel({
   const [input, setInput] = useState("");
   /** 跳过首次挂载和恢复时的自动滚动，仅在新增消息时滚动 */
   const skipScrollRef = useRef(true);
+  /** 本次是否暂不附带当前文件上下文（切换文件或发送后恢复） */
+  const [contextDismissed, setContextDismissed] = useState(false);
+  const selectedFileId = selectedFile?.id ?? null;
+  useEffect(() => {
+    setContextDismissed(false);
+  }, [selectedFileId]);
+  const anchorLabel = previewAnchor ? formatAnchorLabel(previewAnchor) : "";
 
   /** 初始化：从 localStorage 恢复 */
   useEffect(() => {
@@ -113,19 +127,38 @@ export function OfficeChatPanel({
       const text = input.trim();
       if (!text) return;
 
+      const contextRefs: OfficeContextRef[] = [];
+      if (selectedFile && !contextDismissed) {
+        contextRefs.push(
+          contextRefFromFile(selectedFile, previewAnchor, {
+            source: "current-file",
+          }),
+        );
+      }
+
       const userMsg: ChatMessage = {
         id: genId(),
         role: "user",
         content: text,
         timestamp: Date.now(),
+        ...(contextRefs.length > 0 ? { contextRefs } : {}),
       };
       addChatMessage(userMsg);
       setInput("");
       setChatDirty(false);
+      setContextDismissed(false);
 
-      onSendMessage?.(text);
+      onSendMessage?.(text, contextRefs);
     },
-    [input, addChatMessage, setChatDirty, onSendMessage],
+    [
+      input,
+      selectedFile,
+      previewAnchor,
+      contextDismissed,
+      addChatMessage,
+      setChatDirty,
+      onSendMessage,
+    ],
   );
 
   /** 清空对话 */
@@ -201,6 +234,58 @@ export function OfficeChatPanel({
         </div>
       </div>
 
+      {/* 当前文件上下文栏 */}
+      {selectedFile && (
+        <div
+          data-testid="office-context-bar"
+          className="flex items-center justify-between gap-2 border-b border-gray-200 dark:border-gray-700 bg-blue-50/60 dark:bg-blue-950/30 px-3 py-1.5 text-xs text-gray-600 dark:text-gray-300"
+        >
+          {contextDismissed ? (
+            <>
+              <span className="truncate">
+                {t("office.fileContextIgnored", "已忽略当前文件上下文")}
+              </span>
+              <button
+                type="button"
+                onClick={() => setContextDismissed(false)}
+                className="shrink-0 text-blue-600 hover:underline dark:text-blue-400"
+              >
+                {t("office.restoreFileContext", "恢复")}
+              </button>
+            </>
+          ) : (
+            <>
+              <div className="min-w-0 flex-1">
+                <div
+                  className="truncate font-medium"
+                  title={selectedFile.name}
+                >
+                  📎 {t("office.currentFileContext", "当前文件")}：
+                  {selectedFile.name}
+                </div>
+                {anchorLabel && (
+                  <div
+                    data-testid="office-context-anchor"
+                    className="truncate text-[11px] text-gray-400 dark:text-gray-500"
+                  >
+                    {anchorLabel}
+                  </div>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setContextDismissed(true)}
+                aria-label={t("office.dismissFileContext", "本次不附带")}
+                title={t("office.dismissFileContext", "本次不附带")}
+                className="shrink-0 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+              >
+                ×
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
       {/* ChatMessages */}
       <div className="flex-1 min-h-0 overflow-y-auto px-3 py-2 space-y-3">
         {chatMessages.length === 0 ? (
@@ -215,8 +300,25 @@ export function OfficeChatPanel({
           chatMessages.map((msg) => (
             <div
               key={msg.id}
-              className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
+              className={`flex flex-col ${
+                msg.role === "user" ? "items-end" : "items-start"
+              }`}
             >
+              {msg.role === "user" && msg.contextRefs?.length ? (
+                <div className="mb-1 flex max-w-[85%] flex-wrap justify-end gap-1">
+                  {msg.contextRefs.map((ref) => (
+                    <span
+                      key={ref.id}
+                      data-testid="office-message-context-ref"
+                      className="truncate rounded bg-blue-50 dark:bg-blue-950/40 px-1.5 py-0.5 text-[10px] text-blue-600 dark:text-blue-300"
+                      title={ref.file.name}
+                    >
+                      📎 {ref.file.name}
+                      {ref.anchor ? ` · ${formatAnchorLabel(ref.anchor)}` : ""}
+                    </span>
+                  ))}
+                </div>
+              ) : null}
               <div
                 className={`max-w-[85%] px-3 py-1.5 rounded-xl text-sm whitespace-pre-wrap
                   ${
@@ -251,10 +353,18 @@ export function OfficeChatPanel({
             type="text"
             value={input}
             onChange={(e) => handleInputChange(e.target.value)}
-            placeholder={t(
-              "office.chatPlaceholder",
-              "输入指令，让 AI 帮你处理文档...",
-            )}
+            placeholder={
+              selectedFile && !contextDismissed
+                ? t(
+                    "office.chatPlaceholderWithFile",
+                    "询问关于「{{name}}」的问题…",
+                    { name: selectedFile.name },
+                  )
+                : t(
+                    "office.chatPlaceholder",
+                    "输入指令，让 AI 帮你处理文档...",
+                  )
+            }
             data-office-chat-input
             className="flex-1 px-2.5 py-1.5 text-sm border border-gray-200 
               dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 

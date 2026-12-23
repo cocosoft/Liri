@@ -1,0 +1,175 @@
+// MIT License
+// Copyright (c) 2026 190615273@qq.com
+
+/**
+ * OfficeChatPanel 当前文件上下文（Phase A）回归：
+ * 上下文栏展示、自动附带引用、本次不附带、无选中文件与切换文件更新。
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useOfficeStore, type FileInfo } from "../../../../stores/officeStore";
+import { OfficeChatPanel } from "../OfficeChatPanel";
+
+function file(name: string, mtime = 1000): FileInfo {
+  return { id: name, name, size: 2048, mtime, path: `/docs/${name}` };
+}
+
+function sendMessage(text: string) {
+  const input = screen.getByRole("textbox");
+  fireEvent.change(input, { target: { value: text } });
+  fireEvent.submit(input.closest("form")!);
+}
+
+describe("OfficeChatPanel 当前文件上下文（Phase A）", () => {
+  beforeEach(() => {
+    // jsdom 未实现 scrollIntoView，消息更新时自动滚动会调用它
+    Object.defineProperty(Element.prototype, "scrollIntoView", {
+      configurable: true,
+      writable: true,
+      value: vi.fn(),
+    });
+    localStorage.clear();
+    useOfficeStore.setState({
+      chatMessages: [],
+      pendingMessage: null,
+      chatDirty: false,
+      selectedFile: null,
+      previewAnchor: null,
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    delete (Element.prototype as unknown as Record<string, unknown>)
+      .scrollIntoView;
+  });
+
+  it("选中文件与锚点时展示上下文栏，发送时附带引用并持久化到消息", () => {
+    const onSendMessage = vi.fn();
+    useOfficeStore.setState({
+      selectedFile: file("业务表.xlsx"),
+      previewAnchor: {
+        kind: "xlsx",
+        sheetIndex: 0,
+        sheetName: "汇总",
+        range: "B2:D8",
+        activeCell: "B2",
+      },
+    });
+    render(<OfficeChatPanel onSendMessage={onSendMessage} />);
+
+    expect(screen.getByTestId("office-context-bar")).toHaveTextContent(
+      "业务表.xlsx",
+    );
+    expect(screen.getByTestId("office-context-anchor")).toHaveTextContent(
+      "汇总!B2:D8",
+    );
+    expect(screen.getByRole("textbox").getAttribute("placeholder")).toContain(
+      "业务表.xlsx",
+    );
+
+    sendMessage("解释这个公式");
+
+    expect(onSendMessage).toHaveBeenCalledTimes(1);
+    const [text, refs] = onSendMessage.mock.calls[0]!;
+    expect(text).toBe("解释这个公式");
+    expect(refs).toHaveLength(1);
+    expect(refs[0].file).toMatchObject({
+      name: "业务表.xlsx",
+      ext: "xlsx",
+      path: "/docs/业务表.xlsx",
+      mtime: 1000,
+    });
+    expect(refs[0].anchor).toMatchObject({
+      kind: "xlsx",
+      sheetName: "汇总",
+      range: "B2:D8",
+    });
+
+    const stored = useOfficeStore.getState().chatMessages.at(-1)!;
+    expect(stored.role).toBe("user");
+    expect(stored.contextRefs).toHaveLength(1);
+    expect(screen.getByTestId("office-message-context-ref")).toHaveTextContent(
+      "业务表.xlsx · 汇总!B2:D8",
+    );
+  });
+
+  it("点击「本次不附带」后不携带引用，发送后恢复上下文栏", () => {
+    const onSendMessage = vi.fn();
+    useOfficeStore.setState({
+      selectedFile: file("演示.pptx"),
+      previewAnchor: { kind: "pptx", slideIndex: 2, slideCount: 10 },
+    });
+    render(<OfficeChatPanel onSendMessage={onSendMessage} />);
+    expect(screen.getByTestId("office-context-anchor")).toHaveTextContent(
+      "第 3 页",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "本次不附带" }));
+    expect(screen.getByTestId("office-context-bar")).toHaveTextContent(
+      "已忽略当前文件上下文",
+    );
+    expect(screen.getByRole("textbox").getAttribute("placeholder")).not.toContain(
+      "演示.pptx",
+    );
+
+    sendMessage("总结一下");
+
+    expect(onSendMessage).toHaveBeenCalledWith("总结一下", []);
+    const stored = useOfficeStore.getState().chatMessages.at(-1)!;
+    expect(stored.contextRefs).toBeUndefined();
+    // 发送后恢复上下文栏，便于下一条消息继续附带
+    expect(screen.getByTestId("office-context-bar")).toHaveTextContent(
+      "演示.pptx",
+    );
+  });
+
+  it("未选中文件时不展示上下文栏，发送不携带引用", () => {
+    const onSendMessage = vi.fn();
+    render(<OfficeChatPanel onSendMessage={onSendMessage} />);
+    expect(screen.queryByTestId("office-context-bar")).not.toBeInTheDocument();
+
+    sendMessage("你好");
+    expect(onSendMessage).toHaveBeenCalledWith("你好", []);
+    expect(
+      useOfficeStore.getState().chatMessages.at(-1)?.contextRefs,
+    ).toBeUndefined();
+  });
+
+  it("切换文件后上下文栏与发送引用即时更新", () => {
+    const onSendMessage = vi.fn();
+    useOfficeStore.setState({
+      selectedFile: file("旧表.xlsx"),
+      previewAnchor: {
+        kind: "xlsx",
+        sheetIndex: 0,
+        sheetName: "Sheet1",
+      },
+    });
+    render(<OfficeChatPanel onSendMessage={onSendMessage} />);
+    expect(screen.getByTestId("office-context-bar")).toHaveTextContent(
+      "旧表.xlsx",
+    );
+
+    act(() => {
+      useOfficeStore.setState({
+        selectedFile: file("新文档.docx"),
+        previewAnchor: null,
+      });
+    });
+    expect(screen.getByTestId("office-context-bar")).toHaveTextContent(
+      "新文档.docx",
+    );
+    expect(
+      screen.queryByTestId("office-context-anchor"),
+    ).not.toBeInTheDocument();
+
+    sendMessage("看看这个");
+    const [, refs] = onSendMessage.mock.calls[0]!;
+    expect(refs[0].file).toMatchObject({
+      name: "新文档.docx",
+      ext: "docx",
+    });
+    expect(refs[0].anchor).toBeUndefined();
+  });
+});

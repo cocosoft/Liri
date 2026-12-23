@@ -390,6 +390,97 @@ function makeFrozenHiddenWorkbookBlob(): Blob {
   return new Blob([zipSync(files)]);
 }
 
+/** 手工补丁构造带打印区域与页面设置的工作簿 */
+function makePrintSetupWorkbookBlob(): Blob {
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet([
+    ["A", "B", "C"],
+    [1, 2, 3],
+    [4, 5, 6],
+  ]);
+  XLSX.utils.book_append_sheet(wb, ws, "打印");
+  const buf = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+  const files = unzipSync(new Uint8Array(buf));
+  files["xl/workbook.xml"] = strToU8(
+    strFromU8(files["xl/workbook.xml"]!).replace(
+      "</workbook>",
+      '<definedNames><definedName name="_xlnm.Print_Area" localSheetId="0">\'打印\'!$A$1:$B$2</definedName></definedNames></workbook>',
+    ),
+  );
+  files["xl/worksheets/sheet1.xml"] = strToU8(
+    strFromU8(files["xl/worksheets/sheet1.xml"]!).replace(
+      "</worksheet>",
+      '<pageSetup orientation="landscape" paperSize="9" scale="80"/></worksheet>',
+    ),
+  );
+  return new Blob([zipSync(files)]);
+}
+
+/** 手工补丁构造带行分组（第 2–4 行 outlineLevel=1）的工作簿 */
+function makeOutlineWorkbookBlob(): Blob {
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet([
+    ["表头"],
+    ["一"],
+    ["二"],
+    ["三"],
+    ["合计"],
+  ]);
+  XLSX.utils.book_append_sheet(wb, ws, "分组");
+  const buf = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+  const files = unzipSync(new Uint8Array(buf));
+  let sheet = strFromU8(files["xl/worksheets/sheet1.xml"]!);
+  for (const rowNo of [2, 3, 4]) {
+    sheet = sheet.replace(
+      new RegExp(`(<row\\b[^>]*?\\br="${rowNo}"[^>]*?)(/?>)`),
+      '$1 outlineLevel="1"$2',
+    );
+  }
+  files["xl/worksheets/sheet1.xml"] = strToU8(sheet);
+  return new Blob([zipSync(files)]);
+}
+
+/** 手工补丁构造带列分组（第 2–3 列 outlineLevel=1）的工作簿 */
+function makeOutlineColsWorkbookBlob(): Blob {
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet([["一", "二", "三", "四"]]);
+  XLSX.utils.book_append_sheet(wb, ws, "分组列");
+  const buf = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+  const files = unzipSync(new Uint8Array(buf));
+  const sheet = strFromU8(files["xl/worksheets/sheet1.xml"]!).replace(
+    "<sheetData>",
+    '<cols><col min="2" max="3" outlineLevel="1"/></cols><sheetData>',
+  );
+  files["xl/worksheets/sheet1.xml"] = strToU8(sheet);
+  return new Blob([zipSync(files)]);
+}
+
+/** 500 行大表（触发虚拟滚动） */
+function makeVirtualRowsBuffer(): ArrayBuffer {
+  const wb = XLSX.utils.book_new();
+  const rows = Array.from({ length: 500 }, (_, index) => [
+    `行${index + 1}`,
+    index + 1,
+    index + 2,
+    index + 3,
+    index + 4,
+  ]);
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), "大表");
+  return XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+}
+
+/** 60 列宽表（触发列虚拟滚动） */
+function makeVirtualColsBuffer(): ArrayBuffer {
+  const wb = XLSX.utils.book_new();
+  const header = Array.from({ length: 60 }, (_, index) => `列${index + 1}`);
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.aoa_to_sheet([header, header.map((_, index) => index + 1)]),
+    "宽表",
+  );
+  return XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+}
+
 const file: FileInfo = {
   id: "demo.xlsx",
   name: "demo.xlsx",
@@ -617,6 +708,140 @@ describe("XlsxRenderer 表格预览", () => {
     const cell = container.querySelector('[data-cell="2:2"]') as HTMLElement;
     expect(cell.style.top).toBe("55px");
     expect(cell.style.left).toBe(`${44 + col0Width}px`);
+  });
+
+  it("打印设置只读提示与打印区域虚线框", async () => {
+    downloadMock.mockResolvedValue({
+      ok: true,
+      data: makePrintSetupWorkbookBlob(),
+    });
+    render(<XlsxRenderer file={file} />);
+    await waitFor(() =>
+      expect(screen.getByTestId("xlsx-print-setup")).toBeInTheDocument(),
+    );
+
+    const setup = screen.getByTestId("xlsx-print-setup");
+    expect(setup).toHaveTextContent("打印设置（只读）");
+    expect(setup).toHaveTextContent("横向");
+    expect(setup).toHaveTextContent("纸张 A4");
+    expect(setup).toHaveTextContent("缩放 80%");
+    expect(setup).toHaveTextContent("打印区域 A1:B2");
+
+    const area = screen.getByTestId("xlsx-print-area");
+    expect(parseFloat(area.style.width)).toBeGreaterThan(0);
+    expect(parseFloat(area.style.height)).toBeGreaterThan(0);
+  });
+
+  it("行分组可折叠/展开（折叠后隐藏分组行）", async () => {
+    downloadMock.mockResolvedValue({
+      ok: true,
+      data: makeOutlineWorkbookBlob(),
+    });
+    render(<XlsxRenderer file={file} />);
+    await screen.findByText("合计");
+    expect(screen.getByText("一")).toBeInTheDocument();
+    expect(screen.getByText("二")).toBeInTheDocument();
+    expect(screen.getByText("三")).toBeInTheDocument();
+
+    const toggle = screen.getByTestId("xlsx-row-group-toggle");
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(toggle);
+    expect(screen.getByTestId("xlsx-row-group-toggle")).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    expect(screen.queryByText("一")).toBeNull();
+    expect(screen.queryByText("二")).toBeNull();
+    expect(screen.queryByText("三")).toBeNull();
+    expect(screen.getByText("合计")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("xlsx-row-group-toggle"));
+    expect(screen.getByText("一")).toBeInTheDocument();
+    expect(screen.getByText("三")).toBeInTheDocument();
+  });
+
+  it("列分组可折叠/展开（折叠后隐藏分组列）", async () => {
+    downloadMock.mockResolvedValue({
+      ok: true,
+      data: makeOutlineColsWorkbookBlob(),
+    });
+    const { container } = render(<XlsxRenderer file={file} />);
+    await screen.findByText("一");
+
+    expect(container.querySelector('[data-col-header="1"]')).not.toBeNull();
+    expect(container.querySelector('[data-col-header="2"]')).not.toBeNull();
+    const toggle = screen.getByTestId("xlsx-col-group-toggle");
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+
+    fireEvent.click(toggle);
+    expect(container.querySelector('[data-col-header="1"]')).toBeNull();
+    expect(container.querySelector('[data-col-header="2"]')).toBeNull();
+    expect(container.querySelector('[data-col-header="0"]')).not.toBeNull();
+    expect(container.querySelector('[data-col-header="3"]')).not.toBeNull();
+
+    fireEvent.click(screen.getByTestId("xlsx-col-group-toggle"));
+    expect(container.querySelector('[data-col-header="1"]')).not.toBeNull();
+    expect(container.querySelector('[data-col-header="2"]')).not.toBeNull();
+  });
+
+  it("大表按视口虚拟滚动仅渲染附近行，滚动后更新窗口", async () => {
+    downloadMock.mockResolvedValue({
+      ok: true,
+      data: new Blob([makeVirtualRowsBuffer()]),
+    });
+    const { container } = render(<XlsxRenderer file={file} />);
+    await screen.findByText("行1");
+
+    const initialHeaders = Array.from(
+      container.querySelectorAll("[data-row-header]"),
+    ).map((node) => Number(node.getAttribute("data-row-header")));
+    expect(initialHeaders.length).toBeGreaterThan(0);
+    expect(initialHeaders.length).toBeLessThan(80);
+    expect(initialHeaders).toContain(0);
+    expect(screen.getByTestId("xlsx-row-spacer-bottom")).toBeInTheDocument();
+
+    const scroller = container.querySelector(
+      ".office-preview-scroll",
+    ) as HTMLElement;
+    scroller.scrollTop = 3000;
+    fireEvent.scroll(scroller);
+    await waitFor(() => {
+      const headers = Array.from(
+        container.querySelectorAll("[data-row-header]"),
+      ).map((node) => Number(node.getAttribute("data-row-header")));
+      expect(headers.some((index) => index >= 80)).toBe(true);
+      expect(headers).not.toContain(0);
+    });
+  });
+
+  it("宽表按视口虚拟滚动仅渲染附近列，横向滚动后更新窗口", async () => {
+    downloadMock.mockResolvedValue({
+      ok: true,
+      data: new Blob([makeVirtualColsBuffer()]),
+    });
+    const { container } = render(<XlsxRenderer file={file} />);
+    await screen.findByText("列1");
+
+    const initialCols = Array.from(
+      container.querySelectorAll("[data-col-header]"),
+    ).map((node) => Number(node.getAttribute("data-col-header")));
+    expect(initialCols.length).toBeGreaterThan(0);
+    expect(initialCols.length).toBeLessThan(40);
+    expect(initialCols).toContain(0);
+    expect(initialCols).not.toContain(59);
+
+    const scroller = container.querySelector(
+      ".office-preview-scroll",
+    ) as HTMLElement;
+    scroller.scrollLeft = 3000;
+    fireEvent.scroll(scroller);
+    await waitFor(() => {
+      const cols = Array.from(
+        container.querySelectorAll("[data-col-header]"),
+      ).map((node) => Number(node.getAttribute("data-col-header")));
+      expect(cols.some((index) => index >= 30)).toBe(true);
+      expect(cols).not.toContain(0);
+    });
   });
 
   it("自动筛选表头显示只读下拉标记与筛选条件弹层", async () => {

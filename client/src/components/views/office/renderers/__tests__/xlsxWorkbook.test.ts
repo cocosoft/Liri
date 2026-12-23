@@ -134,14 +134,28 @@ describe("xlsxWorkbook 表格模型", () => {
     });
   });
 
-  it("超过行列上限时截断并标记 truncated", () => {
-    const ws: XLSX.WorkSheet = { A1: { t: "s", v: "x" } };
-    ws["!ref"] = "A1:BI400";
-    const model = buildSheetModel("Big", ws);
-    expect(model.rowCount).toBe(XLSX_MAX_ROWS);
-    expect(model.colCount).toBe(XLSX_MAX_COLS);
-    expect(model.truncatedRows).toBe(true);
-    expect(model.truncatedCols).toBe(true);
+  it("超过行列上限时截断并标记 truncated（安全上限内不再按 300×60 截断）", () => {
+    const oldLimit: XLSX.WorkSheet = { A1: { t: "s", v: "x" } };
+    oldLimit["!ref"] = `A1:BI${Math.min(400, XLSX_MAX_ROWS)}`;
+    const oldModel = buildSheetModel("Old", oldLimit);
+    expect(oldModel.rowCount).toBe(Math.min(400, XLSX_MAX_ROWS));
+    expect(oldModel.colCount).toBe(Math.min(61, XLSX_MAX_COLS));
+    expect(oldModel.truncatedRows).toBe(false);
+    expect(oldModel.truncatedCols).toBe(false);
+
+    const tall: XLSX.WorkSheet = { A1: { t: "s", v: "x" } };
+    tall["!ref"] = `A1:A${XLSX_MAX_ROWS + 1}`;
+    const tallModel = buildSheetModel("Tall", tall);
+    expect(tallModel.rowCount).toBe(XLSX_MAX_ROWS);
+    expect(tallModel.truncatedRows).toBe(true);
+    expect(tallModel.truncatedCols).toBe(false);
+
+    const wide: XLSX.WorkSheet = { A1: { t: "s", v: "x" } };
+    wide["!ref"] = `A1:${columnLabel(XLSX_MAX_COLS)}1`;
+    const wideModel = buildSheetModel("Wide", wide);
+    expect(wideModel.colCount).toBe(XLSX_MAX_COLS);
+    expect(wideModel.truncatedCols).toBe(true);
+    expect(wideModel.truncatedRows).toBe(false);
   });
 
   it("空表返回 0 行模型；parseXlsxWorkbook 解析多 sheet", () => {

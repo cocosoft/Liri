@@ -13,12 +13,14 @@ import { markStart } from "../../../../hooks/usePerformanceMarks";
 import { handleClientError } from "../../../../utils/handleError";
 import {
   buildXlsxRangeHtml,
+  buildXlsxOutlineGroups,
   columnLabel,
   computeSelectionStats,
   findXlsxMatches,
   findXlsxMatchesInOtherSheets,
   stepVisibleIndex,
   type XlsxCellData,
+  type XlsxOutlineGroup,
   type XlsxSheetModel,
   type XlsxUnsupportedFeatures,
 } from "./xlsxWorkbook";
@@ -166,8 +168,100 @@ function filterConditionLabel(condition: XlsxAutoFilterCondition): string {
   return `${operator} ${condition.value}`;
 }
 
+const PRINT_PAPER_LABELS: Record<number, string> = {
+  1: "Letter",
+  5: "Legal",
+  8: "A3",
+  9: "A4",
+  11: "A5",
+  12: "B4",
+  13: "B5",
+};
+
+function paperSizeLabel(size: number): string {
+  return PRINT_PAPER_LABELS[size] ?? `#${size}`;
+}
+
+function offsetForIndex(
+  index: number,
+  total: number,
+  hidden: readonly boolean[] | undefined,
+  sizes: readonly number[],
+  fallback: number,
+): number {
+  let acc = 0;
+  const end = Math.min(Math.max(0, index), total);
+  for (let i = 0; i < end; i += 1) {
+    if (!hidden?.[i]) acc += sizes[i] ?? fallback;
+  }
+  return acc;
+}
+
+/** 目标单元格不在当前虚拟窗口 DOM 中时，把滚动容器滚到对应行列位置 */
+function scrollCellIntoView(
+  container: HTMLElement | null,
+  sheet: XlsxSheetModel,
+  r: number,
+  c: number,
+): void {
+  const node = container?.querySelector<HTMLElement>(
+    `[data-cell="${r}:${c}"]`,
+  );
+  if (node) {
+    node.scrollIntoView({ block: "nearest", inline: "nearest" });
+    return;
+  }
+  if (!container) return;
+  const headerHeight = 28;
+  const rowHeaderWidth = 44;
+  const defaultRowHeight = sheet.defaultRowHeight ?? 28;
+  const x =
+    rowHeaderWidth +
+    offsetForIndex(c, sheet.colCount, sheet.hiddenCols, sheet.colWidths, 96);
+  const y =
+    headerHeight +
+    offsetForIndex(
+      r,
+      sheet.rowCount,
+      sheet.hiddenRows,
+      sheet.rowHeights,
+      defaultRowHeight,
+    );
+  const width = sheet.colWidths[c] ?? 96;
+  const height = sheet.rowHeights[r] ?? defaultRowHeight;
+  if (y - headerHeight < container.scrollTop) {
+    container.scrollTop = Math.max(0, y - headerHeight);
+  } else if (
+    container.clientHeight > 0 &&
+    y + height > container.scrollTop + container.clientHeight
+  ) {
+    container.scrollTop = Math.max(0, y + height - container.clientHeight);
+  }
+  if (x - rowHeaderWidth < container.scrollLeft) {
+    container.scrollLeft = Math.max(0, x - rowHeaderWidth);
+  } else if (
+    container.clientWidth > 0 &&
+    x + width > container.scrollLeft + container.clientWidth
+  ) {
+    container.scrollLeft = Math.max(0, x + width - container.clientWidth);
+  }
+}
+
+type RowRenderEntry =
+  | { type: "row"; r: number }
+  | { type: "spacer"; key: string; height: number };
+
+type ColRenderEntry =
+  | { type: "col"; c: number }
+  | { type: "gap"; key: string; span: number };
+
+interface OutlineToggleState {
+  key: string;
+  collapsed: boolean;
+}
+
 /** 预览缓存载荷版本（新增样式/隐藏表字段后旧缓存需重解析） */
-const XLSX_PREVIEW_CACHE_VERSION = 11;
+const XLSX_PREVIEW_CACHE_VERSION = 12;
 
 /** 合并单元格填充与字体/边框/对齐样式为内联 style（选区/搜索以半透明叠加层覆盖） */
 function buildCellInlineStyle(
@@ -272,6 +366,18 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
   );
   const [nameBoxEditing, setNameBoxEditing] = useState(false);
   const [nameBoxValue, setNameBoxValue] = useState("");
+  const [collapsedRowGroups, setCollapsedRowGroups] = useState<Set<string>>(
+    new Set(),
+  );
+  const [collapsedColGroups, setCollapsedColGroups] = useState<Set<string>>(
+    new Set(),
+  );
+  const [scrollViewport, setScrollViewport] = useState({
+    scrollTop: 0,
+    scrollLeft: 0,
+    width: 900,
+    height: 600,
+  });
   const [loading, setLoading] = useState(true);
   const tableWrapRef = useRef<HTMLDivElement>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -323,6 +429,19 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
     };
   }, []);
 
+  /** 载入/切换工作表后测量滚动视口（虚拟滚动窗口依据） */
+  useEffect(() => {
+    if (loading) return;
+    const el = tableWrapRef.current;
+    if (!el) return;
+    setScrollViewport({
+      scrollTop: el.scrollTop,
+      scrollLeft: el.scrollLeft,
+      width: el.clientWidth || 900,
+      height: el.clientHeight || 600,
+    });
+  }, [loading, effectiveSheetIndex, sheets]);
+
   useEffect(() => {
     let cancelled = false;
     setSheets(null);
@@ -337,6 +456,9 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
     setFormulaWarningOpen(false);
     setFilterPopup(null);
     setNameBoxEditing(false);
+    setCollapsedRowGroups(new Set());
+    setCollapsedColGroups(new Set());
+    setScrollViewport({ scrollTop: 0, scrollLeft: 0, width: 900, height: 600 });
     setLoading(true);
     if (useOfficeCache) setPreviewState("loading");
     const controller = new AbortController();
@@ -573,11 +695,10 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
       anchor: { r: first.r, c: first.c },
       focus: { r: first.r, c: first.c },
     });
-    const node = tableWrapRef.current?.querySelector<HTMLElement>(
-      `[data-cell="${first.r}:${first.c}"]`,
-    );
-    node?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [searchMatches]);
+    if (sheet) {
+      scrollCellIntoView(tableWrapRef.current, sheet, first.r, first.c);
+    }
+  }, [searchMatches, sheet]);
 
   const stepMatch = useCallback(
     (delta: number) => {
@@ -595,12 +716,11 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
         anchor: { r: hit.r, c: hit.c },
         focus: { r: hit.r, c: hit.c },
       });
-      const node = tableWrapRef.current?.querySelector<HTMLElement>(
-        `[data-cell="${hit.r}:${hit.c}"]`,
-      );
-      node?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      if (sheet) {
+        scrollCellIntoView(tableWrapRef.current, sheet, hit.r, hit.c);
+      }
     },
-    [searchMatches, selected],
+    [searchMatches, selected, sheet],
   );
 
   const closeSearch = useCallback(() => {
@@ -683,10 +803,7 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
       } else {
         setSelection({ anchor: next, focus: next });
       }
-      const node = tableWrapRef.current?.querySelector<HTMLElement>(
-        `[data-cell="${next.r}:${next.c}"]`,
-      );
-      node?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      scrollCellIntoView(tableWrapRef.current, sheet, next.r, next.c);
     },
     [selected, selection, sheet],
   );
@@ -811,6 +928,8 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
   const switchSheet = (index: number) => {
     if (sheets[index]?.hidden) setShowHidden(true);
     setFilterPopup(null);
+    setCollapsedRowGroups(new Set());
+    setCollapsedColGroups(new Set());
     setActiveSheet(index);
     setSelection(null);
   };
@@ -883,18 +1002,80 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
     if (sheetIndex !== effectiveSheetIndex) switchSheet(sheetIndex);
     setSelection({ anchor: { r: r1, c: c1 }, focus: { r: r2, c: c2 } });
     window.setTimeout(() => {
-      const node = tableWrapRef.current?.querySelector<HTMLElement>(
-        `[data-cell="${r1}:${c1}"]`,
-      );
-      node?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      scrollCellIntoView(tableWrapRef.current, target, r1, c1);
     }, 0);
   };
 
   const rowHeaderWidth = 44;
   const hiddenCols = sheet.hiddenCols ?? [];
   const hiddenRows = sheet.hiddenRows ?? [];
-  const isColHidden = (c: number) => hiddenCols[c] === true;
-  const isRowHidden = (r: number) => hiddenRows[r] === true;
+  const rowOutlineGroups = sheet.rowOutlineLevels
+    ? buildXlsxOutlineGroups(sheet.rowOutlineLevels)
+    : [];
+  const colOutlineGroups = sheet.colOutlineLevels
+    ? buildXlsxOutlineGroups(sheet.colOutlineLevels)
+    : [];
+  const outlineGroupKey = (axis: "row" | "col", group: XlsxOutlineGroup) =>
+    `${axis}:${group.level}:${group.start}:${group.end}`;
+  const collapsedRowMask = new Array<boolean>(sheet.rowCount).fill(false);
+  for (const group of rowOutlineGroups) {
+    const key = outlineGroupKey("row", group);
+    if (!collapsedRowGroups.has(key)) continue;
+    for (let r = group.start; r <= group.end && r < sheet.rowCount; r += 1) {
+      if ((sheet.rowOutlineLevels?.[r] ?? 0) >= group.level) {
+        collapsedRowMask[r] = true;
+      }
+    }
+  }
+  const collapsedColMask = new Array<boolean>(sheet.colCount).fill(false);
+  for (const group of colOutlineGroups) {
+    const key = outlineGroupKey("col", group);
+    if (!collapsedColGroups.has(key)) continue;
+    for (let c = group.start; c <= group.end && c < sheet.colCount; c += 1) {
+      if ((sheet.colOutlineLevels?.[c] ?? 0) >= group.level) {
+        collapsedColMask[c] = true;
+      }
+    }
+  }
+  const isColHidden = (c: number) =>
+    hiddenCols[c] === true || collapsedColMask[c] === true;
+  const isRowHidden = (r: number) =>
+    hiddenRows[r] === true || collapsedRowMask[r] === true;
+  const rowOutlineAnchors = new Map<number, OutlineToggleState[]>();
+  for (const group of rowOutlineGroups) {
+    const key = outlineGroupKey("row", group);
+    const anchor =
+      group.end + 1 < sheet.rowCount
+        ? group.end + 1
+        : Math.max(0, group.start - 1);
+    const list = rowOutlineAnchors.get(anchor) ?? [];
+    list.push({ key, collapsed: collapsedRowGroups.has(key) });
+    rowOutlineAnchors.set(anchor, list);
+  }
+  const colOutlineAnchors = new Map<number, OutlineToggleState[]>();
+  for (const group of colOutlineGroups) {
+    const key = outlineGroupKey("col", group);
+    const anchor =
+      group.end + 1 < sheet.colCount
+        ? group.end + 1
+        : Math.max(0, group.start - 1);
+    const list = colOutlineAnchors.get(anchor) ?? [];
+    list.push({ key, collapsed: collapsedColGroups.has(key) });
+    colOutlineAnchors.set(anchor, list);
+  }
+  const toggleOutlineGroup = (
+    axis: "row" | "col",
+    key: string,
+  ): void => {
+    const updater = (prev: Set<string>): Set<string> => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    };
+    if (axis === "row") setCollapsedRowGroups(updater);
+    else setCollapsedColGroups(updater);
+  };
   /** 表头行高 28px / 未自定义行高时的默认行高 */
   const headerHeight = 28;
   const defaultRowHeight = sheet.defaultRowHeight ?? 28;
@@ -1035,6 +1216,177 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
     : -1;
   const filterPopupColumn =
     filterPopup !== null ? (filterColumnsByCol.get(filterPopup.c) ?? null) : null;
+  /** 打印区域虚线框（只读提示） */
+  const printRange = sheet.printSetup?.printArea
+    ? parseXlsxRangeRef(sheet.printSetup.printArea)
+    : null;
+  const printAreaBox = (() => {
+    if (!printRange) return null;
+    const r1 = Math.max(0, Math.min(sheet.rowCount, printRange.r1 - sheet.startRow));
+    const c1 = Math.max(0, Math.min(sheet.colCount, printRange.c1 - sheet.startCol));
+    const r2 = Math.max(
+      0,
+      Math.min(sheet.rowCount, printRange.r2 - sheet.startRow + 1),
+    );
+    const c2 = Math.max(
+      0,
+      Math.min(sheet.colCount, printRange.c2 - sheet.startCol + 1),
+    );
+    if (r2 <= r1 || c2 <= c1) return null;
+    const left = colEdges[c1] ?? rowHeaderWidth;
+    const top = rowEdges[r1] ?? headerHeight;
+    const width = (colEdges[c2] ?? left) - left;
+    const height = (rowEdges[r2] ?? top) - top;
+    if (width <= 0 || height <= 0) return null;
+    return { left, top, width, height };
+  })();
+  const printSetupText = (() => {
+    const setup = sheet.printSetup;
+    if (!setup) return "";
+    const parts: string[] = [];
+    if (setup.orientation) {
+      parts.push(
+        setup.orientation === "landscape"
+          ? t("office.xlsxPrintLandscape", "横向")
+          : t("office.xlsxPrintPortrait", "纵向"),
+      );
+    }
+    if (setup.paperSize) {
+      parts.push(
+        t("office.xlsxPrintPaper", "纸张 {{paper}}", {
+          paper: paperSizeLabel(setup.paperSize),
+        }),
+      );
+    }
+    if (setup.scale) {
+      parts.push(t("office.xlsxPrintScale", "缩放 {{scale}}%", { scale: setup.scale }));
+    }
+    if (setup.fitToWidth) {
+      parts.push(
+        t("office.xlsxPrintFitWidth", "适应 {{width}} 页宽", {
+          width: setup.fitToWidth,
+        }),
+      );
+    }
+    if (setup.fitToHeight) {
+      parts.push(
+        t("office.xlsxPrintFitHeight", "适应 {{height}} 页高", {
+          height: setup.fitToHeight,
+        }),
+      );
+    }
+    if (setup.printArea) {
+      parts.push(
+        t("office.xlsxPrintArea", "打印区域 {{area}}", {
+          area: setup.printArea,
+        }),
+      );
+    }
+    return parts.join(t("office.xlsxUnsupportedSeparator", "、"));
+  })();
+  /** 虚拟滚动：仅渲染冻结行列与视口附近的行列（小表保持全量渲染） */
+  const virtualRows = sheet.rowCount > 120;
+  const virtualCols = sheet.colCount > 30;
+  let winRowStart = 0;
+  let winRowEnd = sheet.rowCount;
+  let winColStart = 0;
+  let winColEnd = sheet.colCount;
+  if (virtualRows) {
+    const visibleTop = scrollViewport.scrollTop + headerHeight + frozenRowAcc;
+    const visibleBottom =
+      scrollViewport.scrollTop + Math.max(1, scrollViewport.height);
+    winRowStart = freezeRows;
+    while (
+      winRowStart < sheet.rowCount &&
+      rowEdges[winRowStart + 1]! <= visibleTop
+    ) {
+      winRowStart += 1;
+    }
+    winRowStart = Math.max(freezeRows, winRowStart - 2);
+    winRowEnd = winRowStart;
+    while (
+      winRowEnd < sheet.rowCount &&
+      rowEdges[winRowEnd]! < visibleBottom
+    ) {
+      winRowEnd += 1;
+    }
+    winRowEnd = Math.min(sheet.rowCount, winRowEnd + 2);
+  }
+  if (virtualCols) {
+    const visibleLeft =
+      scrollViewport.scrollLeft + rowHeaderWidth + frozenColAcc;
+    const visibleRight =
+      scrollViewport.scrollLeft + Math.max(1, scrollViewport.width);
+    winColStart = freezeCols;
+    while (
+      winColStart < sheet.colCount &&
+      colEdges[winColStart + 1]! <= visibleLeft
+    ) {
+      winColStart += 1;
+    }
+    winColStart = Math.max(freezeCols, winColStart - 1);
+    winColEnd = winColStart;
+    while (
+      winColEnd < sheet.colCount &&
+      colEdges[winColEnd]! < visibleRight
+    ) {
+      winColEnd += 1;
+    }
+    winColEnd = Math.min(sheet.colCount, winColEnd + 1);
+  }
+  const rowRenderList: RowRenderEntry[] = [];
+  if (virtualRows) {
+    for (let r = 0; r < freezeRows; r += 1) {
+      rowRenderList.push({ type: "row", r });
+    }
+    const topSpacer = rowEdges[winRowStart]! - rowEdges[freezeRows]!;
+    if (topSpacer > 0) {
+      rowRenderList.push({ type: "spacer", key: "row-top", height: topSpacer });
+    }
+    for (let r = winRowStart; r < winRowEnd; r += 1) {
+      rowRenderList.push({ type: "row", r });
+    }
+    const bottomSpacer =
+      rowEdges[sheet.rowCount]! - rowEdges[winRowEnd]!;
+    if (bottomSpacer > 0) {
+      rowRenderList.push({
+        type: "spacer",
+        key: "row-bottom",
+        height: bottomSpacer,
+      });
+    }
+  } else {
+    for (let r = 0; r < sheet.rowCount; r += 1) {
+      rowRenderList.push({ type: "row", r });
+    }
+  }
+  const colRenderList: ColRenderEntry[] = [];
+  if (virtualCols) {
+    for (let c = 0; c < freezeCols; c += 1) {
+      colRenderList.push({ type: "col", c });
+    }
+    if (winColStart > freezeCols) {
+      colRenderList.push({
+        type: "gap",
+        key: "col-left",
+        span: winColStart - freezeCols,
+      });
+    }
+    for (let c = winColStart; c < winColEnd; c += 1) {
+      colRenderList.push({ type: "col", c });
+    }
+    if (winColEnd < sheet.colCount) {
+      colRenderList.push({
+        type: "gap",
+        key: "col-right",
+        span: sheet.colCount - winColEnd,
+      });
+    }
+  } else {
+    for (let c = 0; c < sheet.colCount; c += 1) {
+      colRenderList.push({ type: "col", c });
+    }
+  }
 
   return (
     <div className="h-full flex flex-col bg-gray-100 dark:bg-neutral-900">
@@ -1307,6 +1659,15 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
         </div>
       )}
 
+      {printSetupText && (
+        <div
+          data-testid="xlsx-print-setup"
+          className="border-b border-gray-200 bg-gray-50 px-2 py-1 text-[11px] text-gray-500 shrink-0"
+        >
+          {t("office.xlsxPrintSetup", "打印设置（只读）")}：{printSetupText}
+        </div>
+      )}
+
       {/* 表格区域 */}
       {sheet.rowCount === 0 || sheet.colCount === 0 ? (
         <div className="flex-1 flex items-center justify-center text-sm text-gray-400">
@@ -1317,6 +1678,15 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
           ref={tableWrapRef}
           tabIndex={0}
           onKeyDown={handleKeyDown}
+          onScroll={(event) => {
+            const el = event.currentTarget;
+            setScrollViewport({
+              scrollTop: el.scrollTop,
+              scrollLeft: el.scrollLeft,
+              width: el.clientWidth || 900,
+              height: el.clientHeight || 600,
+            });
+          }}
           className="relative flex-1 min-h-0 overflow-auto bg-white outline-none office-preview-scroll"
         >
           <table
@@ -1340,7 +1710,18 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
                 >
                   #
                 </th>
-                {Array.from({ length: sheet.colCount }, (_, c) => {
+                {colRenderList.map((entry) => {
+                  if (entry.type === "gap") {
+                    return (
+                      <th
+                        key={entry.key}
+                        colSpan={entry.span}
+                        aria-hidden="true"
+                        className="h-7 border border-gray-200 bg-gray-100"
+                      />
+                    );
+                  }
+                  const c = entry.c;
                   if (isColHidden(c)) {
                     return (
                       <th
@@ -1364,7 +1745,7 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
                             }
                           : undefined
                       }
-                      className={`sticky top-0 z-20 h-7 cursor-pointer border border-gray-200 text-center font-medium hover:bg-gray-200 ${
+                      className={`relative sticky top-0 z-20 h-7 cursor-pointer border border-gray-200 text-center font-medium hover:bg-gray-200 ${
                         rangeBounds &&
                         c >= rangeBounds.c1 &&
                         c <= rangeBounds.c2
@@ -1373,13 +1754,52 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
                       }`}
                     >
                       {columnLabel(sheet.startCol + c)}
+                      {(colOutlineAnchors.get(c) ?? []).map((toggle) => (
+                        <button
+                          key={toggle.key}
+                          type="button"
+                          data-testid="xlsx-col-group-toggle"
+                          data-group-key={toggle.key}
+                          aria-expanded={!toggle.collapsed}
+                          title={
+                            toggle.collapsed
+                              ? t("office.xlsxExpandColGroup", "展开列分组")
+                              : t("office.xlsxCollapseColGroup", "折叠列分组")
+                          }
+                          onMouseDown={(event) => event.stopPropagation()}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            toggleOutlineGroup("col", toggle.key);
+                          }}
+                          className="absolute right-0 top-0 z-10 flex h-3 w-3 items-center justify-center rounded-bl border-b border-l border-gray-300 bg-white text-[9px] leading-none text-gray-600 hover:bg-gray-100"
+                        >
+                          {toggle.collapsed ? "+" : "−"}
+                        </button>
+                      ))}
                     </th>
                   );
                 })}
               </tr>
             </thead>
             <tbody>
-              {Array.from({ length: sheet.rowCount }, (_, r) => {
+              {rowRenderList.map((entry) => {
+                if (entry.type === "spacer") {
+                  return (
+                    <tr
+                      key={entry.key}
+                      aria-hidden="true"
+                      data-testid={
+                        entry.key === "row-top"
+                          ? "xlsx-row-spacer-top"
+                          : "xlsx-row-spacer-bottom"
+                      }
+                      style={{ height: entry.height }}
+                    >
+                      <td colSpan={1 + sheet.colCount} className="p-0" />
+                    </tr>
+                  );
+                }
+                const r = entry.r;
                 if (isRowHidden(r)) return null;
                 const isCustomRowHeight = customRowHeights[r] === true;
                 const rowHeightStyle =
@@ -1405,7 +1825,7 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
                           }
                         : undefined
                     }
-                    className={`sticky left-0 z-10 cursor-pointer border border-gray-200 text-center font-normal hover:bg-gray-200 ${
+                    className={`relative sticky left-0 z-10 cursor-pointer border border-gray-200 text-center font-normal hover:bg-gray-200 ${
                       rangeBounds &&
                       r >= rangeBounds.r1 &&
                       r <= rangeBounds.r2
@@ -1414,8 +1834,45 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
                     }`}
                   >
                     {sheet.startRow + r + 1}
+                    {(rowOutlineAnchors.get(r) ?? []).map((toggle) => (
+                      <button
+                        key={toggle.key}
+                        type="button"
+                        data-testid="xlsx-row-group-toggle"
+                        data-group-key={toggle.key}
+                        aria-expanded={!toggle.collapsed}
+                        title={
+                          toggle.collapsed
+                            ? t("office.xlsxExpandRowGroup", "展开行分组")
+                            : t("office.xlsxCollapseRowGroup", "折叠行分组")
+                        }
+                        onMouseDown={(event) => event.stopPropagation()}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          toggleOutlineGroup("row", toggle.key);
+                        }}
+                        className="absolute right-0 top-0 z-10 flex h-3 w-3 items-center justify-center rounded-bl border-b border-l border-gray-300 bg-white text-[9px] leading-none text-gray-600 hover:bg-gray-100"
+                      >
+                        {toggle.collapsed ? "+" : "−"}
+                      </button>
+                    ))}
                   </th>
-                  {Array.from({ length: sheet.colCount }, (_, c) => {
+                  {colRenderList.map((entry) => {
+                    if (entry.type === "gap") {
+                      return (
+                        <td
+                          key={`${r}:gap:${entry.key}`}
+                          colSpan={entry.span}
+                          aria-hidden="true"
+                          className={
+                            sheet.showGridLines === false
+                              ? "border-transparent"
+                              : "border border-gray-200"
+                          }
+                        />
+                      );
+                    }
+                    const c = entry.c;
                     const key = `${r}:${c}`;
                     if (coveredSet.has(key)) return null;
                     if (isColHidden(c)) {
@@ -1688,6 +2145,22 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
               })}
             </tbody>
           </table>
+          {printAreaBox && (
+            <div
+              data-testid="xlsx-print-area"
+              aria-hidden="true"
+              className="pointer-events-none absolute border-2 border-dashed border-blue-400/70"
+              style={{
+                left: printAreaBox.left,
+                top: printAreaBox.top,
+                width: printAreaBox.width,
+                height: printAreaBox.height,
+                transform: `scale(${zoom / 100})`,
+                transformOrigin: "0 0",
+                zIndex: 1,
+              }}
+            />
+          )}
           {overlayItems.length > 0 && (
             <div
               data-testid="xlsx-overlays"

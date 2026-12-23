@@ -33,6 +33,22 @@ export interface XlsxAutoFilter {
   columns: XlsxAutoFilterColumn[];
 }
 
+/** 行列分组层级（key 为工作表绝对 0-based 行/列号） */
+export interface XlsxSheetOutline {
+  rows: Map<number, number>;
+  cols: Map<number, number>;
+}
+
+/** 打印设置（只读提示，不生成打印分页） */
+export interface XlsxPrintSetup {
+  printArea?: string;
+  orientation?: "portrait" | "landscape";
+  paperSize?: number;
+  scale?: number;
+  fitToWidth?: number;
+  fitToHeight?: number;
+}
+
 export interface XlsxSheetAnnotations {
   comments: Map<string, XlsxCellComment>;
   hyperlinks: Map<string, XlsxCellHyperlink>;
@@ -40,6 +56,10 @@ export interface XlsxSheetAnnotations {
   showGridLines?: boolean;
   /** 自动筛选区域与条件（只读展示，不实际过滤） */
   autoFilter?: XlsxAutoFilter;
+  /** 行列分组层级（outlineLevel） */
+  outline?: XlsxSheetOutline;
+  /** 打印区域与页面设置 */
+  printSetup?: XlsxPrintSetup;
 }
 
 function readXmlAttr(tag: string, name: string): string | undefined {
@@ -226,7 +246,96 @@ function parseAutoFilter(sheetXml: string): XlsxAutoFilter | undefined {
   return { ref: ref.trim().toUpperCase(), columns };
 }
 
-/** 解析各工作表批注、超链接、网格线开关与自动筛选区域 */
+function parseOutline(sheetXml: string): XlsxSheetOutline | undefined {
+  const rows = new Map<number, number>();
+  for (const match of sheetXml.matchAll(/<row\b([^>]*?)\/?>/g)) {
+    const tag = `<row ${match[1] ?? ""}>`;
+    const rowIndex = Number(readXmlAttr(tag, "r"));
+    const level = Number(readXmlAttr(tag, "outlineLevel"));
+    if (!Number.isInteger(rowIndex) || rowIndex <= 0) continue;
+    if (Number.isInteger(level) && level > 0) {
+      rows.set(rowIndex - 1, level);
+    }
+  }
+  const cols = new Map<number, number>();
+  for (const match of sheetXml.matchAll(/<col\b([^>]*?)\/?>/g)) {
+    const tag = `<col ${match[1] ?? ""}>`;
+    const level = Number(readXmlAttr(tag, "outlineLevel"));
+    if (!Number.isInteger(level) || level <= 0) continue;
+    const minRaw = Number(readXmlAttr(tag, "min") ?? 1);
+    const maxRaw = Number(readXmlAttr(tag, "max") ?? minRaw);
+    const min = Math.max(1, Number.isFinite(minRaw) ? Math.floor(minRaw) : 1);
+    const max = Math.min(
+      1024,
+      Number.isFinite(maxRaw) ? Math.floor(maxRaw) : min,
+    );
+    for (let col = min; col <= max; col += 1) {
+      cols.set(col - 1, level);
+    }
+  }
+  return rows.size > 0 || cols.size > 0 ? { rows, cols } : undefined;
+}
+
+function parsePrintAreas(workbookXml: string | undefined): Map<number, string> {
+  const map = new Map<number, string>();
+  if (!workbookXml) return map;
+  for (const match of workbookXml.matchAll(
+    /<definedName\b([^>]*)>([\s\S]*?)<\/definedName>/g,
+  )) {
+    const tag = `<definedName ${match[1] ?? ""}>`;
+    if ((readXmlAttr(tag, "name") ?? "") !== "_xlnm.Print_Area") continue;
+    const localRaw = readXmlAttr(tag, "localSheetId");
+    const localSheetId = localRaw !== undefined ? Number(localRaw) : NaN;
+    if (!Number.isInteger(localSheetId) || localSheetId < 0) continue;
+    const rawValue = decodeXml(match[2] ?? "").trim();
+    if (!rawValue) continue;
+    const firstArea = rawValue.split(",")[0]?.trim() ?? "";
+    const bang = firstArea.lastIndexOf("!");
+    const refPart = (bang >= 0 ? firstArea.slice(bang + 1) : firstArea)
+      .replace(/\$/g, "")
+      .trim();
+    if (refPart) map.set(localSheetId, refPart.toUpperCase());
+  }
+  return map;
+}
+
+function parsePrintSetup(
+  sheetXml: string,
+  printArea: string | undefined,
+): XlsxPrintSetup | undefined {
+  const setup: XlsxPrintSetup = {};
+  const setupTag = /<pageSetup\b[^>]*>/.exec(sheetXml)?.[0];
+  if (setupTag) {
+    const orientation = readXmlAttr(setupTag, "orientation");
+    if (orientation === "portrait" || orientation === "landscape") {
+      setup.orientation = orientation;
+    }
+    const paperRaw = readXmlAttr(setupTag, "paperSize");
+    const paperSize = paperRaw !== undefined ? Number(paperRaw) : NaN;
+    if (Number.isInteger(paperSize) && paperSize > 0) {
+      setup.paperSize = paperSize;
+    }
+    const scaleRaw = readXmlAttr(setupTag, "scale");
+    const scale = scaleRaw !== undefined ? Number(scaleRaw) : NaN;
+    if (Number.isFinite(scale) && scale > 0 && Math.round(scale) !== 100) {
+      setup.scale = Math.round(scale);
+    }
+    const fitWidthRaw = readXmlAttr(setupTag, "fitToWidth");
+    const fitWidth = fitWidthRaw !== undefined ? Number(fitWidthRaw) : NaN;
+    if (Number.isInteger(fitWidth) && fitWidth > 0) {
+      setup.fitToWidth = fitWidth;
+    }
+    const fitHeightRaw = readXmlAttr(setupTag, "fitToHeight");
+    const fitHeight = fitHeightRaw !== undefined ? Number(fitHeightRaw) : NaN;
+    if (Number.isInteger(fitHeight) && fitHeight > 0) {
+      setup.fitToHeight = fitHeight;
+    }
+  }
+  if (printArea) setup.printArea = printArea;
+  return Object.keys(setup).length > 0 ? setup : undefined;
+}
+
+/** 解析各工作表批注、超链接、网格线开关、自动筛选、分组层级与打印设置 */
 export function extractXlsxSheetAnnotations(
   data: ArrayBuffer | Uint8Array,
 ): Map<string, XlsxSheetAnnotations> {
@@ -251,8 +360,15 @@ export function extractXlsxSheetAnnotations(
     }
     const getFile = (path: string) => files.get(path.toLowerCase());
     const targets = parseSheetTargets(getFile);
+    const workbookBytes = getFile("xl/workbook.xml");
+    const printAreas = parsePrintAreas(
+      workbookBytes ? strFromU8(workbookBytes) : undefined,
+    );
     const commentCache = new Map<string, Map<string, XlsxCellComment>>();
+    let sheetOrder = 0;
     for (const [sheetName, sheetPath] of targets) {
+      const currentSheetOrder = sheetOrder;
+      sheetOrder += 1;
       const sheetBytes = getFile(sheetPath);
       if (!sheetBytes) continue;
       const sheetXml = strFromU8(sheetBytes);
@@ -289,17 +405,26 @@ export function extractXlsxSheetAnnotations(
         if (raw === "0" || raw === "false") showGridLines = false;
       }
       const autoFilter = parseAutoFilter(sheetXml);
+      const outline = parseOutline(sheetXml);
+      const printSetup = parsePrintSetup(
+        sheetXml,
+        printAreas.get(currentSheetOrder),
+      );
       if (
         comments.size > 0 ||
         hyperlinks.size > 0 ||
         showGridLines === false ||
-        autoFilter
+        autoFilter ||
+        outline ||
+        printSetup
       ) {
         result.set(sheetName, {
           comments,
           hyperlinks,
           ...(showGridLines === false ? { showGridLines } : {}),
           ...(autoFilter ? { autoFilter } : {}),
+          ...(outline ? { outline } : {}),
+          ...(printSetup ? { printSetup } : {}),
         });
       }
     }

@@ -27,6 +27,7 @@ import {
 import {
   extractXlsxSheetAnnotations,
   type XlsxAutoFilter,
+  type XlsxPrintSetup,
   type XlsxSheetAnnotations,
 } from "./xlsxAnnotations";
 import {
@@ -42,9 +43,9 @@ import {
 } from "./xlsxMedia";
 import { evaluateXlsxMissingFormulas } from "./xlsxFormula";
 
-/** 单 sheet 最大渲染行列（超出部分截断并给出提示，避免大表撑爆 DOM） */
-export const XLSX_MAX_ROWS = 300;
-export const XLSX_MAX_COLS = 60;
+/** 单 sheet 最大渲染行列（安全上限；渲染层对大表按视口虚拟滚动） */
+export const XLSX_MAX_ROWS = 2000;
+export const XLSX_MAX_COLS = 120;
 
 export interface XlsxCellData extends XlsxCellStyle {
   /** 格式化后的展示文本（XLSX.utils.format_cell） */
@@ -84,6 +85,12 @@ export interface XlsxSheetModel {
   freezeCols?: number;
   /** 自动筛选区域与条件（只读展示） */
   autoFilter?: XlsxAutoFilter;
+  /** 各展示行的分组层级（outlineLevel，0 表示未分组） */
+  rowOutlineLevels?: number[];
+  /** 各展示列的分组层级（outlineLevel，0 表示未分组） */
+  colOutlineLevels?: number[];
+  /** 打印区域与页面设置（只读提示） */
+  printSetup?: XlsxPrintSetup;
   /** 展示范围起始（原 sheet 的行列坐标，0-based） */
   startRow: number;
   startCol: number;
@@ -500,6 +507,16 @@ export function buildSheetModel(
   const hiddenRows = Array.from({ length: rowCount }, (_, r) =>
     Boolean(rowsMeta[startRow + r]?.hidden),
   );
+  const rowOutlineLevels = Array.from(
+    { length: rowCount },
+    (_, r) => annotations?.outline?.rows.get(startRow + r) ?? 0,
+  );
+  const hasRowOutline = rowOutlineLevels.some((level) => level > 0);
+  const colOutlineLevels = Array.from(
+    { length: colCount },
+    (_, c) => annotations?.outline?.cols.get(startCol + c) ?? 0,
+  );
+  const hasColOutline = colOutlineLevels.some((level) => level > 0);
 
   return {
     name,
@@ -523,6 +540,11 @@ export function buildSheetModel(
     formulaWithoutResultCount,
     ...(annotations?.showGridLines === false ? { showGridLines: false } : {}),
     ...(annotations?.autoFilter ? { autoFilter: annotations.autoFilter } : {}),
+    ...(hasRowOutline ? { rowOutlineLevels } : {}),
+    ...(hasColOutline ? { colOutlineLevels } : {}),
+    ...(annotations?.printSetup
+      ? { printSetup: annotations.printSetup }
+      : {}),
     truncatedRows: totalRows > rowCount,
     truncatedCols: totalCols > colCount,
   };
@@ -858,6 +880,35 @@ export function findXlsxMatchesInOtherSheets(
     }
   });
   return result;
+}
+
+export interface XlsxOutlineGroup {
+  level: number;
+  start: number;
+  end: number;
+}
+
+/** 连续同层级（outlineLevel > 0）的行/列合并为分组区间 */
+export function buildXlsxOutlineGroups(
+  levels: readonly number[],
+): XlsxOutlineGroup[] {
+  const groups: XlsxOutlineGroup[] = [];
+  let start = -1;
+  let currentLevel = 0;
+  for (let i = 0; i <= levels.length; i += 1) {
+    const level = i < levels.length && levels[i]! > 0 ? levels[i]! : 0;
+    if (level > 0 && level === currentLevel) continue;
+    if (start >= 0) {
+      groups.push({ level: currentLevel, start, end: i - 1 });
+      start = -1;
+      currentLevel = 0;
+    }
+    if (level > 0) {
+      start = i;
+      currentLevel = level;
+    }
+  }
+  return groups;
 }
 
 /** 沿行列方向移动一格时跳过隐藏行/列；目标超出边界或无可视单元格时返回原位 */

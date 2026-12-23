@@ -1455,12 +1455,15 @@ export class SessionGateway {
     const kernelRead =
       this.config.kernelRead ?? getSessionGatewayKernelReadProvider();
     const kernelFtsHook = kernelRead?.searchMessagesFTS;
-    if (kernelFtsHook && isLocalPrincipal(principal)) {
+    const localPrincipal = isLocalPrincipal(principal);
+    const kernelAllowed =
+      allowedSessionIds ?? (localPrincipal ? undefined : scopedIds);
+    if (kernelFtsHook) {
       try {
         const kernelResult = await kernelFtsHook(query, {
           sessionId,
           limit,
-          allowedSessionIds,
+          allowedSessionIds: kernelAllowed,
         });
         if (kernelResult !== null) {
           return await mergeKernelMessageSearch({
@@ -1468,6 +1471,7 @@ export class SessionGateway {
             kernelResult,
             isKernelSession: kernelRead?.isKernelSession,
             limit,
+            allowedSessionIds: localPrincipal ? allowedSessionIds : scopedIds,
           });
         }
       } catch (err) {

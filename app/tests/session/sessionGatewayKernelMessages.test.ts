@@ -348,6 +348,48 @@ describe('SessionGateway 内核消息读取钩子（P3）', () => {
     });
   });
 
+  test('非本地租户：内核 FTS 接收 scopedIds 且越界内核结果被丢弃', async () => {
+    const root = newRoot();
+    let capturedAllowed: Set<string> | undefined;
+    const gateway = new SessionGateway({
+      storageConfig: { type: StorageType.FILESYSTEM, basePath: root },
+      kernelRead: {
+        searchMessagesFTS: async (_query, options) => {
+          capturedAllowed = options?.allowedSessionIds;
+          return {
+            results: [
+              {
+                document: {
+                  id: 'msg_secret',
+                  title: '',
+                  content: 'secret',
+                  category: 'message',
+                  timestamp: 1,
+                  metadata: {
+                    messageId: 'secret',
+                    sessionId: 's-other-tenant',
+                  },
+                },
+                score: 1,
+                snippet: 'secret',
+              },
+            ],
+            meta: { skippedShards: 0, timedOut: false },
+          };
+        },
+      },
+    });
+    const { runWithPrincipal } =
+      await import('@openliri/kernel/identity/requestScope.js');
+    const results = await runWithPrincipal(
+      { tenantId: 'acme', userId: 'bob', roles: ['user'] },
+      () => gateway.searchMessagesFTS('secret')
+    );
+    expect(capturedAllowed).toBeInstanceOf(Set);
+    expect(capturedAllowed?.size).toBe(0);
+    expect(results).toEqual([]);
+  });
+
   test('钩子返回 null 或抛错 ⇒ 回退旧存储', async () => {
     const root = newRoot();
     const nullGateway = new SessionGateway({

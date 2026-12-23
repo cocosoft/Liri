@@ -548,6 +548,41 @@ describe('内核运行时生产提供器（P3）', () => {
     await provider.close();
   });
 
+  test('disableList 对内核-only 会话同样生效：isKernelSession/readSessionMessages 回退', async () => {
+    const { dataDir, hash, policyPath, kernelRoot } = setupPaths();
+    const store = new SessionCanaryPolicyStore(policyPath);
+    await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
+    const port = new JsonlSessionPersistence(kernelRoot);
+    const writer = await port.openForWrite('s-only-disabled');
+    await writer.append({
+      type: 'user/message',
+      time: 1,
+      data: { content: 'kernel only', messageId: 'u1' },
+      schemaVersion: 1,
+    });
+    await writer.close();
+    const provider = createKernelRuntimeProvider({
+      dataDir,
+      worktreeHash: hash,
+    });
+    expect(await provider.isKernelSession('s-only-disabled')).toBe(true);
+    expect(
+      (
+        await provider
+          .getKernelStreamRead()!
+          .readSessionMessages('s-only-disabled')
+      )?.length
+    ).toBe(1);
+    await store.disableSession('s-only-disabled');
+    expect(await provider.isKernelSession('s-only-disabled')).toBe(false);
+    expect(
+      await provider
+        .getKernelStreamRead()!
+        .readSessionMessages('s-only-disabled')
+    ).toBeNull();
+    await provider.close();
+  });
+
   test('启动恢复：无策略文件 disabled；旧事实源会话不恢复', async () => {
     const { dataDir, hash, policyPath, kernelRoot, legacyDirFor } =
       setupPaths();

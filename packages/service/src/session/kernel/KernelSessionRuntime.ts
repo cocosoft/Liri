@@ -4,50 +4,50 @@
  * 把 canary 路由、写句柄池、投影缓存、搜索索引、检查点与恢复整合为单入口，
  * 供生产读写路径按会话接入；所有读投影/搜索/检查点均由事件重建（可丢弃重建）。
  */
-import type { LiriEvent } from '../types/events';
+import type { LiriEvent } from "../types/events";
 import type {
   SessionAppendResult,
   SessionEventInput,
   SessionPersistencePort,
-} from '../contracts/sessionPersistenceContract';
-import { SessionCanaryPolicyStore } from './SessionCanaryPolicy';
+} from "../contracts/sessionPersistenceContract";
+import { SessionCanaryPolicyStore } from "./SessionCanaryPolicy";
 import {
   SessionCanaryRouter,
   type RouteSessionOptions,
-} from './SessionCanaryRouter';
+} from "./SessionCanaryRouter";
 import {
   SESSION_FACT_SOURCE,
   type SessionCanaryPolicy,
-} from './SessionCanaryPolicy';
+} from "./SessionCanaryPolicy";
 import {
   CANARY_GATE_REASON,
   type SessionCanaryGateDecision,
-} from './SessionCanaryGate';
-import { SessionHandlePool } from './SessionHandlePool';
-import { SessionProjectionCache } from './SessionProjectionCache';
+} from "./SessionCanaryGate";
+import { SessionHandlePool } from "./SessionHandlePool";
+import { SessionProjectionCache } from "./SessionProjectionCache";
 import {
   SessionEventSearchIndex,
   type SessionSearchHit,
   type SessionSearchIndexOptions,
-} from './SessionEventSearchIndex';
+} from "./SessionEventSearchIndex";
 import {
   deriveKernelCheckpointFromEvents,
   type DeriveKernelCheckpointParams,
-} from './SessionCheckpointProjection';
+} from "./SessionCheckpointProjection";
 import {
   recoverInterruptedTurns,
   type RecoveryExecutionResult,
   type RecoveryPlanOptions,
-} from './SessionRecovery';
-import type { SessionCheckpoint } from '../types/checkpoint';
-import type { UnifiedMessage } from '../types/UnifiedMessage';
-import type { SessionSummaryProjection } from './SessionQueryProjection';
-import type { SessionSurfaceProjection } from './SessionSurfaceProjection';
-import { InvariantSessionPersistence } from './InvariantSessionPersistence';
-import { exportKernelEventsToLegacyMessages } from './KernelLegacyExport';
+} from "./SessionRecovery";
+import type { SessionCheckpoint } from "../types/checkpoint";
+import type { UnifiedMessage } from "../types/UnifiedMessage";
+import type { SessionSummaryProjection } from "./SessionQueryProjection";
+import type { SessionSurfaceProjection } from "./SessionSurfaceProjection";
+import { InvariantSessionPersistence } from "./InvariantSessionPersistence";
+import { exportKernelEventsToLegacyMessages } from "./KernelLegacyExport";
 
 export const KERNEL_RUNTIME_REASON = {
-  factSourceLegacy: 'FACT_SOURCE_LEGACY',
+  factSourceLegacy: "FACT_SOURCE_LEGACY",
 } as const;
 
 export type KernelRuntimeAppendResult =
@@ -92,7 +92,7 @@ export class KernelSessionRuntime {
 
   decide(
     sessionId: string,
-    routeOptions: RouteSessionOptions = {}
+    routeOptions: RouteSessionOptions = {},
   ): Promise<SessionCanaryGateDecision> {
     return this.router.decide(sessionId, routeOptions);
   }
@@ -110,7 +110,9 @@ export class KernelSessionRuntime {
     return events;
   }
 
-  private async refreshCache(sessionId: string): Promise<SessionProjectionCache> {
+  private async refreshCache(
+    sessionId: string,
+  ): Promise<SessionProjectionCache> {
     const events = await this.readAllEvents(sessionId);
     let cache = this.caches.get(sessionId);
     if (!cache) {
@@ -122,9 +124,7 @@ export class KernelSessionRuntime {
     return cache;
   }
 
-  async project(
-    sessionId: string
-  ): Promise<{
+  async project(sessionId: string): Promise<{
     summary: SessionSummaryProjection;
     surface: SessionSurfaceProjection;
     lastSeq: number;
@@ -140,7 +140,7 @@ export class KernelSessionRuntime {
   async search(
     sessionId: string,
     query: string,
-    options: SessionSearchIndexOptions = {}
+    options: SessionSearchIndexOptions = {},
   ): Promise<SessionSearchHit[]> {
     const events = await this.readAllEvents(sessionId);
     let index = this.searchIndexes.get(sessionId);
@@ -155,7 +155,7 @@ export class KernelSessionRuntime {
 
   async checkpoint(
     sessionId: string,
-    params: DeriveKernelCheckpointParams
+    params: DeriveKernelCheckpointParams,
   ): Promise<SessionCheckpoint> {
     const events = await this.readAllEvents(sessionId);
     return deriveKernelCheckpointFromEvents(events, params);
@@ -178,7 +178,7 @@ export class KernelSessionRuntime {
   async append(
     sessionId: string,
     event: SessionEventInput,
-    routeOptions: RouteSessionOptions = {}
+    routeOptions: RouteSessionOptions = {},
   ): Promise<KernelRuntimeAppendResult> {
     const decision = await this.decide(sessionId, routeOptions);
     if (decision.source !== SESSION_FACT_SOURCE.kernel) {
@@ -192,10 +192,7 @@ export class KernelSessionRuntime {
     // 写入后丢弃该会话投影/搜索缓存（下次读从事件重建）
     this.caches.delete(sessionId);
     this.searchIndexes.delete(sessionId);
-    if (
-      result.ok &&
-      decision.reason !== CANARY_GATE_REASON.alreadySwitched
-    ) {
+    if (result.ok && decision.reason !== CANARY_GATE_REASON.alreadySwitched) {
       // 首次成功切到内核后标记为已切换；后续写入/读取不再受影子门禁阻塞
       await this.options.store.markSwitched(sessionId);
     }
@@ -204,13 +201,9 @@ export class KernelSessionRuntime {
 
   async recover(
     sessionId: string,
-    options: RecoveryPlanOptions = {}
+    options: RecoveryPlanOptions = {},
   ): Promise<RecoveryExecutionResult> {
-    const result = await recoverInterruptedTurns(
-      this.port,
-      sessionId,
-      options
-    );
+    const result = await recoverInterruptedTurns(this.port, sessionId, options);
     if (result.appended > 0) {
       this.caches.delete(sessionId);
       this.searchIndexes.delete(sessionId);
@@ -220,6 +213,10 @@ export class KernelSessionRuntime {
 
   async readPolicy(): Promise<SessionCanaryPolicy> {
     return this.options.store.load();
+  }
+
+  async flush(sessionId: string): Promise<void> {
+    await this.pool.flush(sessionId);
   }
 
   async flushAll(): Promise<void> {

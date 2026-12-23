@@ -13,19 +13,20 @@ import {
   type SessionCanaryPolicy,
   type SessionCanaryPolicyStore,
   type SessionFactSource,
-} from './SessionCanaryPolicy';
-import type { ShadowScanResult } from './SessionShadowScanner';
+} from "./SessionCanaryPolicy";
+import type { ShadowScanResult } from "./SessionShadowScanner";
 
 export const CANARY_GATE_REASON = {
-  disabled: 'disabled-session',
-  policyLegacy: 'policy-legacy',
-  newSession: 'new-session',
-  shadowOk: 'shadow-ok',
-  shadowMismatch: 'shadow-mismatch',
-  shadowMissing: 'shadow-missing',
-  shadowRequired: 'shadow-required',
-  shadowSkipped: 'shadow-skipped',
-  alreadySwitched: 'already-switched',
+  disabled: "disabled-session",
+  policyLegacy: "policy-legacy",
+  newSession: "new-session",
+  shadowOk: "shadow-ok",
+  shadowMismatch: "shadow-mismatch",
+  shadowMissing: "shadow-missing",
+  shadowRequired: "shadow-required",
+  shadowSkipped: "shadow-skipped",
+  alreadySwitched: "already-switched",
+  forcedKernel: "forced-kernel",
 } as const;
 
 export type CanaryGateReason =
@@ -37,7 +38,7 @@ export interface SessionCanaryGateDecision {
   allowedKernel: boolean;
   reason: CanaryGateReason;
   /** 影子扫描结果摘要（存在扫描时） */
-  shadowStatus?: ShadowScanResult['status'];
+  shadowStatus?: ShadowScanResult["status"];
   shadowOk?: boolean;
 }
 
@@ -51,7 +52,7 @@ export interface EvaluateCanaryGateOptions {
 export function evaluateSessionCanaryGate(
   policy: SessionCanaryPolicy,
   sessionId: string,
-  options: EvaluateCanaryGateOptions = {}
+  options: EvaluateCanaryGateOptions = {},
 ): SessionCanaryGateDecision {
   const desired = resolveSessionFactSource(policy, sessionId, {
     isNewSession: options.isNewSession,
@@ -106,7 +107,7 @@ export function evaluateSessionCanaryGate(
   }
 
   const shadowOk =
-    options.shadow.status === 'compared' && options.shadow.ok === true;
+    options.shadow.status === "compared" && options.shadow.ok === true;
   if (shadowOk) {
     return {
       ...base,
@@ -121,7 +122,7 @@ export function evaluateSessionCanaryGate(
     source: SESSION_FACT_SOURCE.legacy,
     allowedKernel: false,
     reason:
-      options.shadow.status === 'compared'
+      options.shadow.status === "compared"
         ? CANARY_GATE_REASON.shadowMismatch
         : CANARY_GATE_REASON.shadowMissing,
     shadowOk: false,
@@ -137,7 +138,7 @@ export interface EnforceCanaryGateOptions extends EvaluateCanaryGateOptions {
 export async function enforceSessionCanaryGate(
   policy: SessionCanaryPolicy,
   sessionId: string,
-  options: EnforceCanaryGateOptions = {}
+  options: EnforceCanaryGateOptions = {},
 ): Promise<SessionCanaryGateDecision> {
   const decision = evaluateSessionCanaryGate(policy, sessionId, options);
   if (

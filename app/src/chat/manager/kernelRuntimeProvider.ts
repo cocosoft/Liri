@@ -34,7 +34,10 @@ import {
 } from '@modules/session/kernel/SessionCatalogProjection';
 import { searchKernelMessages } from '@modules/session/kernel/SessionMessageSearchProjection';
 import { seedKernelFork } from '@modules/session/kernel/SessionFork';
-import type { SessionGatewayKernelFork } from '@modules/session';
+import type {
+  SessionGatewayKernelFork,
+  SessionGatewayKernelProjection,
+} from '@modules/session';
 import {
   SessionCanaryPolicyStore,
   SESSION_FACT_SOURCE,
@@ -312,6 +315,57 @@ export class KernelRuntimeProvider {
     }
   }
 
+  /**
+   * 把删除墓碑/消息编辑覆盖追加为内核事件快照（事件化投影事实源）；
+   * 非内核承载会话返回 skipped，旧链 metadata 仍为权威。
+   */
+  async appendProjectionEvent(
+    sessionId: string,
+    overlay: SessionProjectionOverlay
+  ): Promise<{ ok: boolean; skipped?: boolean; reason?: string }> {
+    if (!this.getKernelStreamAppend() || !this.runtime) {
+      return { ok: true, skipped: true };
+    }
+    try {
+      if (!(await this.isKernelSession(sessionId))) {
+        return {
+          ok: true,
+          skipped: true,
+          reason: 'FACT_SOURCE_LEGACY',
+        };
+      }
+      const result = await this.runtime.append(
+        sessionId,
+        {
+          type: 'session/message_projection',
+          time: Date.now(),
+          data: {
+            deletedMessageRanges: overlay.deletedMessageRanges ?? [],
+            messageOverrides: overlay.messageOverrides ?? {},
+          },
+        },
+        { isNewSession: false, forceKernel: true }
+      );
+      if (result.ok) {
+        await this.runtime.flush(sessionId);
+        return { ok: true };
+      }
+      if (result.code === 'FACT_SOURCE_LEGACY') {
+        return { ok: true, skipped: true, reason: result.code };
+      }
+      return { ok: false, reason: result.code };
+    } catch (err) {
+      logger.warn('kernel 投影事件追加失败', {
+        sessionId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return {
+        ok: false,
+        reason: err instanceof Error ? err.message : String(err),
+      };
+    }
+  }
+
   private async readLegacyProjectionOverlay(
     sessionId: string
   ): Promise<SessionProjectionOverlay | null> {
@@ -390,6 +444,16 @@ export function createGatewayKernelFork(
       };
     },
     deleteFork: (childId) => provider.deleteForkSession(childId),
+  };
+}
+
+export function createGatewayKernelProjection(
+  provider: KernelRuntimeProvider
+): SessionGatewayKernelProjection | null {
+  if (!provider.getKernelStreamRead()) return null;
+  return {
+    appendProjection: (sessionId, overlay) =>
+      provider.appendProjectionEvent(sessionId, overlay),
   };
 }
 

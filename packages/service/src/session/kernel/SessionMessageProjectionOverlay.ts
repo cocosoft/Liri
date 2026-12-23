@@ -15,6 +15,7 @@ import {
   applyMessageOverrides,
   type MessageOverrideMap,
 } from "../storage/messageOverrides";
+import type { LiriEvent } from "../types/events";
 
 const logger = getLogger("session:kernel:projectionOverlay");
 
@@ -38,6 +39,31 @@ export function applySessionProjectionOverlay<
     );
   }
   return applyMessageOverrides(visible, overlay.messageOverrides);
+}
+
+/**
+ * 提取事件日志中最新一条 `session/message_projection` 快照（完整快照，后者覆盖前者）。
+ */
+export function extractSessionProjectionOverlayFromEvents(
+  events: readonly LiriEvent[],
+): SessionProjectionOverlay | null {
+  for (let i = events.length - 1; i >= 0; i--) {
+    const event = events[i];
+    if (event.type !== "session/message_projection") continue;
+    const data = event.data as {
+      deletedMessageRanges?: unknown;
+      messageOverrides?: unknown;
+    };
+    const deletedMessageRanges = Array.isArray(data.deletedMessageRanges)
+      ? (data.deletedMessageRanges as DeletedSeqRange[])
+      : [];
+    const messageOverrides =
+      data.messageOverrides && typeof data.messageOverrides === "object"
+        ? (data.messageOverrides as MessageOverrideMap)
+        : {};
+    return { deletedMessageRanges, messageOverrides };
+  }
+  return null;
 }
 
 /**

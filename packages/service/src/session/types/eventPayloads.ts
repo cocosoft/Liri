@@ -8,7 +8,7 @@
  *   ③ ./knownEventTypes.ts 的 ALL_SESSION_EVENT_TYPES 清单（文件末穷尽断言）。
  */
 
-import type { DataAttachment } from '@openliri/kernel';
+import type { DataAttachment } from "@openliri/kernel";
 // B2-2（2026-09-23）：目标事件载荷复用 Goal 域的既有词表（单一来源，不另立联合类型）
 // 2026-10-01 B11 前置 P1（D-223）：词表已下沉**类型中心** `@modules/types/goal`(core) ——
 // 本文件由此**不再依赖 `@modules/tasks`(app)**，为其迁往 `session/types/`(service) 扫清
@@ -18,13 +18,13 @@ import type {
   TaskGoalUpdateReason,
   GoalTemplateKind,
   GoalDeviationSeverity,
-} from '@shared/types/goal-types';
+} from "@shared/types/goal-types";
 // P1-1②（2026-09-28）：输出校验问题项复用校验器的既有形状（单一来源，不复制字段定义）
 // P6（2026-11-01）：`utils` 迁入 `packages/infra` 后，infra 包的 R6 边界禁止包内引用 core
 // ⇒ 问题项接口的唯一事实源回到 `@modules/utils/mermaidLint`（`types/mermaid.ts` 已删除）。
-import type { MermaidLintIssue } from '@openliri/infra/utils/mermaidLint';
+import type { MermaidLintIssue } from "@openliri/infra/utils/mermaidLint";
 // P2-3（2026-10-27）：工具失败分类随 `tool/result` 落盘（与 `ToolResult.failureKind` 同源）
-import type { ToolFailureKind } from '@openliri/infra/utils/toolContract/ToolResult';
+import type { ToolFailureKind } from "@openliri/infra/utils/toolContract/ToolResult";
 
 /**
  * Steering 注入**来源**（2026-10-08，架构治理 P1 · §1.6 红线审计修复）。
@@ -35,19 +35,19 @@ import type { ToolFailureKind } from '@openliri/infra/utils/toolContract/ToolRes
  */
 export type SteeringSource =
   /** 用户中途注入（`POST /v1/sessions/:id/steer`） */
-  | 'user'
+  | "user"
   /** 断点恢复摘要（`ChatManager` durable resume） */
-  | 'durable-resume'
+  | "durable-resume"
   /** 编排器注入（如安全拦截 ⇒ 改道指令） */
-  | 'orchestrator'
+  | "orchestrator"
   /** 预算/收尾类（主会话预算触顶 ⇒ 收尾指令） */
-  | 'budget'
+  | "budget"
   /** 终稿校验回喂（如 mermaid 结构预检未过） */
-  | 'validation'
+  | "validation"
   /** 循环守卫（探索预算 / 探索疲劳 / 收敛窗口 / 工具结果后处理） */
-  | 'loop-guard'
+  | "loop-guard"
   /** 未归类（如构造期 `steeringMessages` 初始注入） */
-  | 'other';
+  | "other";
 
 /**
  * 一次 LLM 请求尝试的**结局归因**（`request/end.outcome` 的单一事实源）。
@@ -66,14 +66,14 @@ export type SteeringSource =
  * - `aborted`：客户端中止（消费方 `.return()` 关闭生成器 / 预期中断）。
  */
 export const REQUEST_END_OUTCOME = {
-  success: 'success',
-  truncatedRetry: 'truncated_retry',
-  truncatedExhausted: 'truncated_exhausted',
-  budgetDegradedRetry: 'budget_degraded_retry',
-  contextDegradedRetry: 'context_degraded_retry',
-  giveUp: 'give_up',
-  error: 'error',
-  aborted: 'aborted',
+  success: "success",
+  truncatedRetry: "truncated_retry",
+  truncatedExhausted: "truncated_exhausted",
+  budgetDegradedRetry: "budget_degraded_retry",
+  contextDegradedRetry: "context_degraded_retry",
+  giveUp: "give_up",
+  error: "error",
+  aborted: "aborted",
 } as const;
 
 /** `request/end.outcome` 的取值域（由 {@link REQUEST_END_OUTCOME} 派生，不重复维护） */
@@ -99,7 +99,7 @@ export const REQUEST_END_OUTCOMES: readonly RequestEndOutcome[] =
  */
 export interface LiriEventMap {
   /** 新一轮对话开始 */
-  'turn/start': {
+  "turn/start": {
     /** Turn 编号（从 1 开始） */
     turn: number;
     /** 触发本轮的用户消息 seq（若有） */
@@ -107,7 +107,7 @@ export interface LiriEventMap {
   };
 
   /** 本轮结束（含错误信息） */
-  'turn/end': {
+  "turn/end": {
     turn: number;
     /**
      * 结束原因。
@@ -115,19 +115,19 @@ export interface LiriEventMap {
      * 会话对外状态保持 running，待子代理结算后由恢复通路开启新 turn。
      */
     finishReason?:
-      | 'stop'
-      | 'length'
-      | 'tool_use'
-      | 'error'
-      | 'canceled'
-      | 'yielded'
+      | "stop"
+      | "length"
+      | "tool_use"
+      | "error"
+      | "canceled"
+      | "yielded"
       /**
        * 人工复位（2026-12-11 补登记）：`recovery/manualTurnClose` 在用户确认"这一轮结束"时
        * 补写的**非合成** closer。此前该值已在生产写入（`MANUAL_RESET_FINISH_REASON`），
        * 但类型联合不承认它、写入处只能 `as LiriEvent` 绕过 ⇒ 契约与事实不符，
        * 穷尽 switch 的消费方也看不见这个取值。
        */
-      | 'reset_by_user';
+      | "reset_by_user";
     /** 阶段 A：本轮是否为 yield 让出（与 finishReason='yielded' 同时写入） */
     yielded?: boolean;
     /**
@@ -180,7 +180,7 @@ export interface LiriEventMap {
    * 载荷**刻意内联**（不 import 评测域类型）：与 `assistant/doc_workflow` / 工作流 run 记录
    * 同口径 —— 事件载荷是前后端共享的**自包含 schema**，导入实现域类型会让契约随实现漂移。
    */
-  'turn/quality': {
+  "turn/quality": {
     /** 轮次编号（与该轮 `turn/start` / `turn/end` 的 `turn` 同源） */
     turnNumber: number;
     /** 合成分 0..1（**相对分**，非正确率） */
@@ -197,7 +197,7 @@ export interface LiriEventMap {
      * ⚠️ 本字段引入前写入的历史事件**缺省** ⇒ 声明为可选，消费方按 `undefined`（= 来源未知）
      * 处理，不得回填猜测值。
      */
-    source?: 'agent' | 'tool' | 'subagent';
+    source?: "agent" | "tool" | "subagent";
     /** 各分量（可解释"为何是这个分"） */
     components: {
       /** 完成度：completed=1 / aborted 部分 / error=0 */
@@ -211,7 +211,7 @@ export interface LiriEventMap {
     };
     /** 打分所依据的**结构化信号**（回放可复核，禁按文案推断 —— CS02） */
     signals: {
-      status: 'running' | 'completed' | 'error' | 'aborted';
+      status: "running" | "completed" | "error" | "aborted";
       toolCalls: number;
       durationMs?: number;
       inputTokens: number;
@@ -220,10 +220,10 @@ export interface LiriEventMap {
     /** 是否触发了 LLM 复核 */
     reviewed: boolean;
     /** 未复核的**结构化原因**（禁按文案判定） */
-    reviewSkipped?: 'no-model' | 'budget';
+    reviewSkipped?: "no-model" | "budget";
     /** LLM 复核结论（复用 `VerifierAgent` 三态产物的**精简视图**） */
     review?: {
-      verdict: 'APPROVE' | 'REJECT' | 'ESCALATE';
+      verdict: "APPROVE" | "REJECT" | "ESCALATE";
       confidence: number;
       checkPassRate?: number;
       reason?: string;
@@ -231,7 +231,7 @@ export interface LiriEventMap {
   };
 
   /** 用户输入 */
-  'user/message': {
+  "user/message": {
     content: string;
     /** 附件列表（图片、文件等） */
     attachments?: DataAttachment[];
@@ -250,14 +250,14 @@ export interface LiriEventMap {
   };
 
   /** AI 思考（纯文本，无 RichMediaReference 标签） */
-  'assistant/thinking': {
+  "assistant/thinking": {
     content: string;
     /** 所属 assistant 消息 id（v1 起） */
     messageId?: string;
   };
 
   /** AI 正文（纯 markdown，不含 thinking 段） */
-  'assistant/text': {
+  "assistant/text": {
     content: string;
     /** 所属 assistant 消息 id（v1 起） */
     messageId?: string;
@@ -277,14 +277,14 @@ export interface LiriEventMap {
    * text 流式 chunk 按 64KB/2s 聚合后落盘，content = 聚合片段。
    * 回放侧（EventMessageDeriver）按 seq 顺序展开，语义与逐条 assistant/text 一致。
    */
-  'assistant/text-batch': {
+  "assistant/text-batch": {
     content: string;
     /** 所属 assistant 消息 id（v1 起） */
     messageId?: string;
   };
 
   /** 工具调用开始 */
-  'assistant/tool_call': {
+  "assistant/tool_call": {
     /** 工具调用 ID（与 tool/result 配对） */
     toolCallId: string;
     /** 工具名 */
@@ -298,7 +298,7 @@ export interface LiriEventMap {
   };
 
   /** 工具结果（引用 assistant/tool_call 的 seq） */
-  'tool/result': {
+  "tool/result": {
     /** 对应的 assistant/tool_call 事件的 seq */
     callSeq: number;
     /** 工具调用 ID（与 assistant/tool_call 配对） */
@@ -327,7 +327,7 @@ export interface LiriEventMap {
   };
 
   /** 工具调用未完成终态（B-2，2026-08-23：被放弃/循环中止的工具无 result，补发取消终态） */
-  'tool/canceled': {
+  "tool/canceled": {
     /** 对应的 assistant/tool_call 事件的 seq */
     callSeq: number;
     /** 工具调用 ID（与 assistant/tool_call 配对） */
@@ -339,7 +339,7 @@ export interface LiriEventMap {
   };
 
   /** 上下文压缩状态（独立 seq，不混进 blocks） */
-  'context/compaction': {
+  "context/compaction": {
     /**
      * 压缩阶段。
      *
@@ -348,7 +348,7 @@ export interface LiriEventMap {
      * 语义：不是"压缩成功"，而是"发生了有损丢弃"，载荷必须带 `droppedMessages` /
      * `beforeTokens` / `afterTokens` / `truncateReason`。
      */
-    phase: 'start' | 'compacting' | 'done' | 'failed' | 'truncated';
+    phase: "start" | "compacting" | "done" | "failed" | "truncated";
     /**
      * 压缩**前** token 数。**口径按 `phase` 分列**（D-245，2026-10-07 发现 / 2026-10-08 方案 B 修复）：
      *
@@ -382,17 +382,17 @@ export interface LiriEventMap {
      * - `presend_estimate` / `presend_precise`：发送前估算截断 / llama.cpp 精确截断。
      */
     truncateReason?:
-      | 'post_compaction_overflow'
-      | 'forced_compaction_ineffective'
-      | 'compaction_not_applied'
-      | 'compaction_exception'
-      | 'presend_estimate'
-      | 'presend_precise'
+      | "post_compaction_overflow"
+      | "forced_compaction_ineffective"
+      | "compaction_not_applied"
+      | "compaction_exception"
+      | "presend_estimate"
+      | "presend_precise"
       /**
        * 2026-12-06（INV-EC-B3）：发送前"历史污染清洗"丢弃空 assistant ——
        * 与窗口截断不同来源，必须可区分（真机 `session_mxaxhbevc6e723c708` 一次丢 61 条）。
        */
-      | 'history_sanitize';
+      | "history_sanitize";
     /**
      * 2026-12-06：`truncateReason='history_sanitize'` 的**丢弃样本**（前 N 条）。
      *
@@ -400,7 +400,7 @@ export interface LiriEventMap {
      */
     droppedSamples?: Array<{
       index: number;
-      contentType: 'empty-string' | 'null' | 'undefined';
+      contentType: "empty-string" | "null" | "undefined";
       hasToolCalls: boolean;
     }>;
     /** 阶段说明 */
@@ -412,7 +412,7 @@ export interface LiriEventMap {
      * "压不动"（`no_effect`）与"压缩异常"（`exception`，来自 `CompactionOutcome.failure.reason`
      * 的结构化归因，禁止按文案判别 —— CS02）。
      */
-    reason?: 'exception' | 'no_effect';
+    reason?: "exception" | "no_effect";
     /** 异常路径的原始错误信息（诊断用；`reason==='exception'` 时存在） */
     failureMessage?: string;
     /**
@@ -446,7 +446,7 @@ export interface LiriEventMap {
   };
 
   /** 压缩后的摘要 */
-  'context/summary': {
+  "context/summary": {
     /** 摘要内容 */
     summary: string;
     /** 被压缩掉的原始事件 seq 列表 */
@@ -461,7 +461,7 @@ export interface LiriEventMap {
    * 与 `validation/injected` / `goal/injected` 同口径：`text` 为**注入正文**，
    * `[STEERING] ` 前缀由片段类型（`kind:'steering'`）渲染，故事件内**不含**前缀。
    */
-  'context/steering': {
+  "context/steering": {
     /** 注入正文（**不含** `[STEERING] ` 前缀） */
     text: string;
     /** 来源：谁把这段指令插进了模型上下文 */
@@ -475,7 +475,7 @@ export interface LiriEventMap {
    * 注入占位说明；本事件把该次省略决策（含省略原因）持久化，供回放/审计重建
    * 「模型当时看到了哪些图片、哪些被省略」。
    */
-  'context/image-offload': {
+  "context/image-offload": {
     /** 协议：anthropic / openai */
     protocol: string;
     /** 解析后的模型名（DB modelId） */
@@ -491,14 +491,14 @@ export interface LiriEventMap {
    * 摘要也是轨迹的一部分——与 M1 事件溯源闭环（seq 单调/损坏恢复/快照一致性
    * 均沿用）；后续摘要索引/检索以本事件为读取视图，无第二真相源。
    */
-  'session/summary': {
+  "session/summary": {
     /** 摘要正文 */
     content: string;
     /**
      * 摘要来源：`extractive` = 压缩时确定性提取（路径/命令，无 LLM）；
      * 缺省 = LLM 摘要（Tier3）。
      */
-    summaryKind?: 'llm' | 'extractive';
+    summaryKind?: "llm" | "extractive";
     /** 检索关键词（轻量词频提取，供索引读取视图筛选） */
     keywords?: string[];
     /** 投影 summary 消息的真实 id（与 context/compaction done 对齐） */
@@ -520,7 +520,7 @@ export interface LiriEventMap {
    * 注：引用语义与信封级 `sourceEventSeqs`（"由哪些事件**合成**"）不同，
    * 故用**载荷内独立字段**表达"内容**相同**"，避免既有派生器误判（Spec D2）。
    */
-  'context/model-input': {
+  "context/model-input": {
     /** 工具清单快照（内容未变时省略，用 toolsRefSeq 引用） */
     tools?: {
       /** 规范化 JSON 的 hashContent() */
@@ -556,7 +556,7 @@ export interface LiriEventMap {
   };
 
   /** 错误（含 module/action/errorCode） */
-  'system/error': {
+  "system/error": {
     /** 模块名（命名约定：<大模块>:<子模块>） */
     module: string;
     /** 动作名 */
@@ -570,19 +570,19 @@ export interface LiriEventMap {
   };
 
   /** 警告 */
-  'system/warning': {
+  "system/warning": {
     module: string;
     message: string;
   };
 
   /** 信息 */
-  'system/info': {
+  "system/info": {
     module: string;
     message: string;
   };
 
   /** 性能指标（TTFT/throughput/tokens） */
-  'metric/timing': {
+  "metric/timing": {
     /**
      * **首块（字节）延迟** ms（端到端：本轮请求发起 → 收到第一个流块，**含准备阶段**）。
      *
@@ -626,20 +626,20 @@ export interface LiriEventMap {
   };
 
   /** 通道连接 */
-  'channel/connect': {
+  "channel/connect": {
     channelType: string;
     channelId: string;
   };
 
   /** 通道断开 */
-  'channel/disconnect': {
+  "channel/disconnect": {
     channelType: string;
     channelId: string;
     reason?: string;
   };
 
   /** 通道入站消息 */
-  'channel/message': {
+  "channel/message": {
     channelType: string;
     /** 原始消息（不同通道格式不同） */
     raw: unknown;
@@ -655,13 +655,13 @@ export interface LiriEventMap {
    * 的配对使用（`EventLogStorage.append` 在调用方未指定时把它填成**事件自身的 seq**，
    * 见 `session/storage/EventLogStorage.ts` 的 A1 闭环），语义不同、不可挪用。
    */
-  'request/start': {
+  "request/start": {
     /** 所属回合（turn 编号）。请求发出时 turn 尚未分配（如首轮）⇒ 缺省，不猜。 */
     turn?: number;
     /** 模型标识（便于按模型分组读数） */
     model?: string;
     /** 请求来源：普通对话请求 / compaction 摘要请求（两者**共用同一编号序列**） */
-    reason?: 'chat' | 'compaction';
+    reason?: "chat" | "compaction";
   };
 
   /**
@@ -676,7 +676,7 @@ export interface LiriEventMap {
    * - `metric/timing`：**用量/延迟**（同一请求可多条，字段能拿才写）；
    * - `request/end`：**结局**（每条 start 一条；`outcome` 必写）。
    */
-  'request/end': {
+  "request/end": {
     /** 结局归因（枚举见 {@link REQUEST_END_OUTCOMES}，必写） */
     outcome: RequestEndOutcome;
     /** 所属请求标识（= 同请求 `request/start` 的 seq）；start 落盘失败 ⇒ 缺省，不硬凑 */
@@ -698,7 +698,7 @@ export interface LiriEventMap {
    * **无归属会话（`sessionId` 缺省）⇒ 不落盘** —— 本事件是**会话事件**，
    * 无 `sessionId` 便无处可落（不硬凑）。
    */
-  'goal/created': {
+  "goal/created": {
     goalId: string;
     objective: string;
     sessionId?: string;
@@ -711,7 +711,7 @@ export interface LiriEventMap {
    * ⚠️ 当前**无生产者**：目标变更入口 `PATCH /v1/goals/{id}` 属缺口 X4（本批未做）。
    * 本类型按 Spec §4.1 先登记（§1.6 三处同步），待 X4 落地后由策略层落盘。
    */
-  'goal/updated': {
+  "goal/updated": {
     goalId: string;
     /** 本次**真实变更**的字段（只列变更项，不做全量覆盖） */
     changes: {
@@ -731,7 +731,7 @@ export interface LiriEventMap {
    *
    * `reason` 是"为何停下"的**机器可读**唯一答案（禁止按文案/objective 文本推断，CS02）。
    */
-  'goal/status_changed': {
+  "goal/status_changed": {
     goalId: string;
     from: TaskGoalStatus;
     to: TaskGoalStatus;
@@ -753,7 +753,7 @@ export interface LiriEventMap {
    * 载荷**只放该注入点的原文与必要标识**，不做提示词全文归档：
    * 目标指令是按模板渲染的**短指令**（4 条模板均 < 400 字符），非大段 prompt。
    */
-  'goal/injected': {
+  "goal/injected": {
     goalId: string;
     /** 注入的目标指令类别（与 `GOAL_TEMPLATES` / `CONTINUATION_TEMPLATES` 的键同源） */
     templateKind: GoalTemplateKind;
@@ -764,7 +764,7 @@ export interface LiriEventMap {
      * 在**下一轮请求前**注入的收尾指令。通道前缀（`[STEERING] ` / `[steering]`）由**通道
      * 自身**拼装（与 `[SYSTEM] ` 前缀同口径，Spec §5.3.1 #4）⇒ `text` 仍只记模板正文。
      */
-    channel: 'tool_result' | 'user_message' | 'steering';
+    channel: "tool_result" | "user_message" | "steering";
     /** **注入正文的完整文本**（§1.6：模型看到了什么必须可重建） */
     text: string;
   };
@@ -778,14 +778,14 @@ export interface LiriEventMap {
    *
    * 阈值**零新增常量**：`warning = ratio ≥ WARNING(0.75)`、`critical = ratio ≥ CRITICAL(0.92)`。
    */
-  'goal/deviation': {
+  "goal/deviation": {
     /**
      * 偏差维度（B3，2026-12-06）：
      * - `turn_budget`：turn 预算消耗速率（T-②02 既有维度）；
      * - `review_quality`：评审质量（失败率 = 1 - 通过率）。
      * 缺省 = `turn_budget`（历史落盘无该字段）。
      */
-    kind?: 'turn_budget' | 'review_quality';
+    kind?: "turn_budget" | "review_quality";
     /** 目标标识（PDCA 口径 = `taskId`，与 `goal_metrics.goal_id` 同源） */
     goalId: string;
     /** 阶段标识（`goal_metrics.stage_id`，如 `pdca_completed` / `pdca_aborted`） */
@@ -811,9 +811,9 @@ export interface LiriEventMap {
    * 且 `text` 是**实际注入的原文**。与 `goal/injected` 同口径：载荷只记原文与必要标识，
    * **不含通道前缀**（前缀由通道/片段类型拼装）。
    */
-  'validation/injected': {
+  "validation/injected": {
     /** 校验器类别（mermaid 结构预检 / R5 结论-证据绑定；新增校验器在此加值，不新增事件类型） */
-    kind: 'mermaid' | 'evidence';
+    kind: "mermaid" | "evidence";
     /**
      * 未通过的结构性问题（结构化可判定，不依赖日志文本）。
      * 形状与 `@modules/utils/mermaidLint` 的 `MermaidLintIssue` **同源**（单一事实来源）；
@@ -821,7 +821,7 @@ export interface LiriEventMap {
      */
     issues: MermaidLintIssue[];
     /** 回喂通道：经循环内 steering 队列在**下一轮请求前**注入 */
-    channel: 'steering';
+    channel: "steering";
     /** 注入的完整正文（不含 `[STEERING] ` 前缀 —— 前缀由 `kind:'steering'` 片段给出） */
     text: string;
   };
@@ -839,9 +839,9 @@ export interface LiriEventMap {
    *
    * log-only：**不入消息 surface**（与 `session/title`、`agent/recovery` 同口径）。
    */
-  'validation/output_guard_applied': {
+  "validation/output_guard_applied": {
     /** 护栏处置动作（与 `OutputGuardNoticeAction` 同源口径） */
-    action: 'blocked' | 'redacted';
+    action: "blocked" | "redacted";
     /** 被打码/阻断的助手消息 id（便于与消息面互证） */
     messageId: string;
     /** 命中的护栏名（诊断用；**不含**命中片段本身） */
@@ -873,9 +873,9 @@ export interface LiriEventMap {
    * 载荷不重复承载 ⇒ 按 `seq` 升序读出即可重建"这次恢复发生了什么"（有结构化字段可判定，
    * 不依赖日志文本）。log-only：不入消息 surface（与 `session/title` 同口径）。
    */
-  'agent/recovery': {
+  "agent/recovery": {
     /** 动作：认领 / 恢复 / 放弃 */
-    action: 'claim' | 'resume' | 'abandon';
+    action: "claim" | "resume" | "abandon";
     /**
      * 本次动作的结果（枚举，禁止按文案判定状态，CS02）：
      * - `claimed`：认领成功（同步 CAS 独占）；
@@ -883,7 +883,7 @@ export interface LiriEventMap {
      * - `abandoned`：等待登记被作废（恢复失败 / 抛错）；
      * - `failed`：动作未达成目标（如"已触发恢复但未真正记账"）。
      */
-    outcome: 'claimed' | 'resumed' | 'abandoned' | 'failed';
+    outcome: "claimed" | "resumed" | "abandoned" | "failed";
     /** 该 yield 所属 turn（登记时补全；认领路径通常可得） */
     turn?: number;
     /** 该轮 `sessions_yield` 的 toolCallId（被恢复等待对象的身份） */
@@ -895,13 +895,13 @@ export interface LiriEventMap {
   };
 
   /** 会话开始 */
-  'session/start': {
+  "session/start": {
     startedAt: number;
     modelId?: string;
   };
 
   /** 会话结束 */
-  'session/end': {
+  "session/end": {
     endedAt: number;
     reason?: string;
   };
@@ -917,14 +917,14 @@ export interface LiriEventMap {
    * 归属会话与时间由**事件信封**给出（`LiriEvent.sessionId` / `.time` / `.seq`）——载荷不重复承载；
    * 按 `seq` 升序读出即可重建轨迹（字段结构化可判定，不依赖日志文本，CS02）。
    */
-  'session/wake': {
+  "session/wake": {
     /** 唤醒条目 id（`WakeEntry.id`，可回查 `WakeStore`） */
     wakeId: string;
     /**
      * 唤醒类别（取值与 `WakeKind` 同源）：
      * `timer`=定时 / `completion`=后台任务完成 / `event`=connector 事件。
      */
-    kind: 'timer' | 'completion' | 'event';
+    kind: "timer" | "completion" | "event";
     /** 登记时的任务键（`WakeEntry.taskId`） */
     taskId?: string;
     /**
@@ -936,7 +936,7 @@ export interface LiriEventMap {
      * 注：`wakeId` 反查不到条目（陈旧/已清理）时**无法**落本事件——事件信封的
      * `sessionId` 必填，而该分支拿不到 `sessionId`，故仍只有日志。
      */
-    outcome: 'resumed' | 'resume_failed' | 'handler_absent';
+    outcome: "resumed" | "resume_failed" | "handler_absent";
     /** `outcome='resume_failed'` 时的失败原因 */
     error?: string;
   };
@@ -955,9 +955,9 @@ export interface LiriEventMap {
    * 同口径：它记录"**产物何时被自动改写**"这一可判定节点（此前只有 logger 文本）。
    * 覆盖层正文本身的模型可见性由 `context/model-input` 的 sections 快照承担（§1.6 红线）。
    */
-  'evolution/applied': {
+  "evolution/applied": {
     /** 产物形态：提示覆盖层 / 技能侧车 */
-    scope: 'prompt' | 'skill';
+    scope: "prompt" | "skill";
     /** 技能名（`scope='skill'` 时给出；`scope='prompt'` 缺省） */
     target?: string;
     /** 本次演化依据的**失败样本数**（如实计数，不臆造） */
@@ -966,11 +966,11 @@ export interface LiriEventMap {
     bytes: number;
   };
 
-  'session/title': {
+  "session/title": {
     /** 标准化后的标题文本 */
     title: string;
     /** 标题来源：占位（preliminary）/ AI 精化（final）/ 用户手动（manual） */
-    source: 'preliminary' | 'final' | 'manual';
+    source: "preliminary" | "final" | "manual";
   };
 
   /**
@@ -979,11 +979,11 @@ export interface LiriEventMap {
    * 为什么需要：工具 cwd 与系统提示的 git / AGENTS.md / 项目信息都跟随该目录；
    * 用户改目录后，模型可见输入的基准发生变化 ⇒ 必须能从持久层重建（log-only，不入消息 surface）。
    */
-  'session/workspace_changed': {
+  "session/workspace_changed": {
     /** 显式写入的会话工作区；`null` = 清除会话覆盖（回落到项目目录 / 平台兜底） */
     workspacePath: string | null;
     /** 变更后的生效来源 */
-    source: 'session' | 'project' | 'bare-default';
+    source: "session" | "project" | "bare-default";
     /** 变更后的生效 cwd（与工具面同一解析结果） */
     effectiveCwd: string;
   };
@@ -997,7 +997,23 @@ export interface LiriEventMap {
    * §1.6 边界：本事件**只落哈希与条数**，不落输入全文（全文仍由 `context/model-input`
    * 的 sections 快照承担）。`expired`（TTL/LRU 淘汰）当前只有 logger，未落本事件。
    */
-  'session/suspension': {
+  /**
+   * 消息读时投影覆盖快照（2026-12-23，W4 事件化投影；log-only，不入消息 surface）。
+   *
+   * 旧实现把删除墓碑/编辑覆盖存在 `session.json` metadata；本事件把**最新完整快照**
+   * 追加进事件日志，使删除/编辑语义也能仅凭事件重建（metadata 字段保留为兼容桥）。
+   */
+  "session/message_projection": {
+    /** 已删除消息的闭区间墓碑（endSeq=null 表示到末尾） */
+    deletedMessageRanges: Array<{ startSeq: number; endSeq: number | null }>;
+    /** 消息级读时覆盖（正文 + 需隐藏的块 id） */
+    messageOverrides: Record<
+      string,
+      { content?: string; hiddenBlockIds?: string[] }
+    >;
+  };
+
+  "session/suspension": {
     /**
      * 生命周期阶段：
      * - `suspended`（L5，2026-12-12）：**挂起标记本身** —— 本回合在等用户操作，
@@ -1008,13 +1024,13 @@ export interface LiriEventMap {
      * - `saved` / `hit` / `miss`：输入快照的生命周期审计（历史口径，保留兼容）。
      */
     phase:
-      | 'suspended'
-      | 'resumed'
-      | 'expired'
-      | 'abandoned'
-      | 'saved'
-      | 'hit'
-      | 'miss';
+      | "suspended"
+      | "resumed"
+      | "expired"
+      | "abandoned"
+      | "saved"
+      | "hit"
+      | "miss";
     /** 挂起 / 续跑所属回合号（跨挂起回合的**唯一归属键**；`saved`/`hit`/`miss` 可省略） */
     turn?: number;
     /**
@@ -1044,7 +1060,7 @@ export interface LiriEventMap {
      * `missing`=无快照 / `pending-mismatch`=待审批集合与本次重放不一致 /
      * `messages-differ`=快照归一后与现状重建不逐字节相等。
      */
-    missReason?: 'missing' | 'pending-mismatch' | 'messages-differ';
+    missReason?: "missing" | "pending-mismatch" | "messages-differ";
   };
 
   /**
@@ -1058,7 +1074,7 @@ export interface LiriEventMap {
    * ⚠️ 如实边界：pattern 选择**不直接进入模型请求** ⇒ 本事件**非** `project_rules §1.6`
    * 「模型可见 ⇔ 已落盘」红线所迫；它记录的是**编排决策**，不宣称对红线有贡献。
    */
-  'pattern/decision': {
+  "pattern/decision": {
     /**
      * 决策发生点（闭集；将来新增 pattern 消费点须**同批**扩此联合，否则轨迹不完整）
      *
@@ -1067,11 +1083,11 @@ export interface LiriEventMap {
      *   **每轮入口**的验证线路判定（`chat/manager/verifyRecipeTurn.ts`）—— 仅在命中
      *   verify / refine 意图时落一条（低频），供 `SELF_VERIFY_PATTERN` 默认关判据① 度量。
      */
-    site: 'research_dispatch' | 'turn_dispatch';
+    site: "research_dispatch" | "turn_dispatch";
     /** 选择层产出的模式名（`null` = 无匹配，**如实记录**，不臆造） */
     selected: string | null;
     /** 装配状态（仅 `selected` 非空时给出） */
-    status?: 'ready' | 'unavailable';
+    status?: "ready" | "unavailable";
     /** 可执行路由（仅 `status === 'ready'`） */
     route?: string;
     /** 命中模式声明的功能门控（仅该模式有门控时；`enabled` = 本次判定时刻的值） */
@@ -1085,17 +1101,17 @@ export interface LiriEventMap {
    * 富状态块（上下文压缩、重连提示、异常水位、错误提示等一次性提示块）
    * 不参与 meaningful 判断，仅作为 UI 装饰层。
    */
-  'assistant/status': {
+  "assistant/status": {
     /** 提示内容 */
     content: string;
     /** 状态子类型（compaction/watermark/reconnect/error 等，缺省为普通提示） */
-    statusType?: 'compaction' | 'watermark' | 'reconnect' | 'error' | string;
+    statusType?: "compaction" | "watermark" | "reconnect" | "error" | string;
     /** 阶段（compaction 使用：compacting/done/error） */
-    phase?: 'compacting' | 'done' | 'error';
+    phase?: "compacting" | "done" | "error";
     /** 工具状态块关联的 toolCallId（C-1 schema 对齐前端 P1-6：按 toolCallId 去重） */
     toolCallId?: string;
     /** 结构化水位数据（statusType='watermark' 时存在，C-1 schema 对齐前端 P1-3） */
-    watermark?: { pct: number; severity: 'warn' | 'compact' };
+    watermark?: { pct: number; severity: "warn" | "compact" };
     /**
      * A1 T4（2026-10-05）：**挂起提问的结算标记**（`statusType='suspension_settled'` 时写入）。
      *
@@ -1109,7 +1125,7 @@ export interface LiriEventMap {
    * 用户提问卡片（ask_user_question 工具触发）
    * 与前端 QuestionData 结构一致。
    */
-  'assistant/question': {
+  "assistant/question": {
     questionId: string;
     question: string;
     header: string;
@@ -1121,7 +1137,7 @@ export interface LiriEventMap {
        * 回放 / 审计据此重建「取消」判定，无需对 `label` 做字面量匹配。
        * 非门控提问（普通 question 工具）无此字段。
        */
-      outcome?: 'continue' | 'cancel';
+      outcome?: "continue" | "cancel";
     }>;
     multiSelect?: boolean;
   };
@@ -1131,22 +1147,22 @@ export interface LiriEventMap {
    * 生产者仅产 action='write'（携带完整 taskCard）。增量 update 事件已废弃：
    * 后端 streamMessageFlow 恒产 write，前端 derive 与回放 deriver 均按 write 整卡替换。
    */
-  'assistant/todo': {
-    action: 'write';
+  "assistant/todo": {
+    action: "write";
     /** 完整任务卡 */
     taskCard?: {
       title: string;
-      status: 'planning' | 'executing' | 'done';
+      status: "planning" | "executing" | "done";
       tasks: Array<{
         id: string;
         name: string;
         status:
-          | 'pending'
-          | 'in_progress'
-          | 'completed'
-          | 'failed'
-          | 'blocked'
-          | 'skipped';
+          | "pending"
+          | "in_progress"
+          | "completed"
+          | "failed"
+          | "blocked"
+          | "skipped";
         dependsOn: string[];
         result?: string;
         durationMs?: number;
@@ -1161,25 +1177,25 @@ export interface LiriEventMap {
    * 文档工作流进度
    * 与前端 DocWorkflowProgressData 结构保持一致。
    */
-  'assistant/doc_workflow': {
+  "assistant/doc_workflow": {
     title: string;
-    format: 'docx' | 'pptx' | 'html' | 'pdf';
-    currentStage: 'outline' | 'filling' | 'compose';
+    format: "docx" | "pptx" | "html" | "pdf";
+    currentStage: "outline" | "filling" | "compose";
     stages: Record<
-      'outline' | 'filling' | 'compose',
+      "outline" | "filling" | "compose",
       {
         status:
-          | 'pending'
-          | 'in_progress'
-          | 'awaiting_confirm'
-          | 'completed'
-          | 'failed';
+          | "pending"
+          | "in_progress"
+          | "awaiting_confirm"
+          | "completed"
+          | "failed";
         progress?: number;
         description?: string;
         nodes?: Array<{
           id: string;
           title: string;
-          status: 'pending' | 'in_progress' | 'completed' | 'failed';
+          status: "pending" | "in_progress" | "completed" | "failed";
           hasImage?: boolean;
         }>;
       }
@@ -1192,10 +1208,10 @@ export interface LiriEventMap {
    * P2-A（2026-09-17）：PDCA 自动启动快照（聊天正文内嵌卡片承载的启动态）
    * 只落启动快照；实时阶段进度走 /v1/events 的 pdca:* 通道不经此事件。
    */
-  'assistant/pdca_workflow': {
-    decision: 'pdl' | 'stage-chain' | 'research';
-    stage?: 'plan' | 'execute' | 'review' | 'decide';
-    status?: 'started' | 'running' | 'completed' | 'failed';
+  "assistant/pdca_workflow": {
+    decision: "pdl" | "stage-chain" | "research";
+    stage?: "plan" | "execute" | "review" | "decide";
+    status?: "started" | "running" | "completed" | "failed";
     message: string;
     projectId?: string;
     reasons?: string[];
@@ -1211,7 +1227,7 @@ export interface LiriEventMap {
   // 一致性由编译期承担：改名/改形状必须同时改 seam 的类型（两边都有穷尽检查）。
 
   /** 工作流 run 开始（一次 run 一条，与 `assistant/workflow_run_end` 配对） */
-  'assistant/workflow_run_start': {
+  "assistant/workflow_run_start": {
     /** 运行标识（seam 生成，形如 `wf_<ts>_<seq>`） */
     runId: string;
     workflow: string;
@@ -1222,12 +1238,12 @@ export interface LiriEventMap {
   };
 
   /** 工作流 run 结束（该 run 的**最后一条**事件） */
-  'assistant/workflow_run_end': {
+  "assistant/workflow_run_end": {
     runId: string;
     workflow: string;
     providerId: string;
     /** 与 seam 的 `WorkflowStopReason` 同源（不另立第二套停止语义） */
-    stopReason: 'completed' | 'cancelled' | 'error';
+    stopReason: "completed" | "cancelled" | "error";
     /** 已成功完成的步骤 id */
     completedSteps: string[];
     /** 首个未完成的步骤 id（仅 stopReason='error' 时给出） */
@@ -1248,7 +1264,7 @@ export interface LiriEventMap {
   };
 
   /** 工作流步骤开始（成员级；配对不变式由 seam 账本保证） */
-  'assistant/workflow_step_start': {
+  "assistant/workflow_step_start": {
     runId: string;
     stepId: string;
     /** 实际调用的工具名 */
@@ -1258,12 +1274,12 @@ export interface LiriEventMap {
   };
 
   /** 工作流步骤结束 */
-  'assistant/workflow_step_end': {
+  "assistant/workflow_step_end": {
     runId: string;
     stepId: string;
     tool: string;
     description: string;
-    outcome: 'completed' | 'failed' | 'cancelled';
+    outcome: "completed" | "failed" | "cancelled";
     /** 耗时（ms，由 seam 账本按 start/end 计算） */
     durationMs: number;
     /** 由 seam **强制结算**（Provider 未上报结束，如取消宽限期到期） */
@@ -1274,9 +1290,9 @@ export interface LiriEventMap {
   /**
    * 输出截断提示（finishReason='length' 时追加，与 assistant/text 同级渲染为 text block）
    */
-  'assistant/truncation': {
+  "assistant/truncation": {
     /** 截断原因（当前仅 length） */
-    reason: 'length';
+    reason: "length";
     /** 提示文本（追加到正文中） */
     suffix: string;
   };
@@ -1285,17 +1301,17 @@ export interface LiriEventMap {
    * 交付物卡片（E-1，2026-08-23；对齐前端 DeliverableData）
    * AI 完成工作后推送的文件变更列表。
    */
-  'assistant/deliverable': {
+  "assistant/deliverable": {
     files: Array<{
       path: string;
-      change: 'added' | 'modified' | 'deleted';
-      status: 'pending' | 'verified' | 'failed';
+      change: "added" | "modified" | "deleted";
+      status: "pending" | "verified" | "failed";
     }>;
     summary: string;
     checks?: Array<{ name: string; passed: boolean; detail?: string }>;
     actions?: Array<{
       label: string;
-      action: 'accept' | 'reject' | 'retry';
+      action: "accept" | "reject" | "retry";
       file?: string;
     }>;
   };
@@ -1304,7 +1320,7 @@ export interface LiriEventMap {
    * diff 卡片（E-1，2026-08-23；对齐前端 DiffData）
    * AI 代码变更的 unified diff 格式预览。
    */
-  'assistant/diff': {
+  "assistant/diff": {
     file: string;
     diff: string;
     language?: string;
@@ -1316,19 +1332,19 @@ export interface LiriEventMap {
    * 记录 code_run 工具执行：每轮代码版本 + 结果 + 内部工具调用摘要（不逐条落 tool_call）。
    * round 序号同时供轮次计数事件流重建（CM-1 持久化）。
    */
-  'assistant/code_run': {
+  "assistant/code_run": {
     /** 本轮编排代码（完整版本） */
     code: string;
     /** 轮次序号（供轮次计数事件流重建） */
     round: number;
     /** 执行结果分类 */
     status:
-      | 'completed'
-      | 'failed'
-      | 'compiled-error'
-      | 'security-rejected'
-      | 'timeout'
-      | 'canceled';
+      | "completed"
+      | "failed"
+      | "compiled-error"
+      | "security-rejected"
+      | "timeout"
+      | "canceled";
     /** 结构化结果（done(result) 携带） */
     output?: unknown;
     /** 错误信息 */
@@ -1356,7 +1372,7 @@ export interface LiriEventMap {
    * 会话事件流内没有它的轨迹 ⇒ 会话结束后无法按序重建"这次运行的 execution 状态如何演进"。
    * ⚠️ 如实边界：execution 状态**不直接进入模型请求** ⇒ **非** `project_rules §1.6` 红线所迫。
    */
-  'execution/status_changed': {
+  "execution/status_changed": {
     /** Execution 标识 */
     executionId: string;
     /** 代次（generation fencing） */
@@ -1377,10 +1393,10 @@ export interface LiriEventMap {
    *
    * 处置动作：心跳陈旧 ⇒ `stale`（孤儿：置 `STALE` + `generation++`）；否则 `kept`。
    */
-  'execution/recovery': {
+  "execution/recovery": {
     executionId: string;
     /** 处置动作 */
-    action: 'stale' | 'kept';
+    action: "stale" | "kept";
     /** 恢复前状态 */
     priorStatus: string;
     /** 恢复前代次 */
@@ -1406,7 +1422,7 @@ export interface LiriEventMap {
    * ⚠️ 与 `context/model-input`（`RequestSnapshotService`）**口径不同**：后者记 **trim 前 + 全量注册表**，
    * 本事件记 **trim 后最终可见集**（只存**工具名**，不存 schema 正文）。二者**不合并**（CS01 已核）。
    */
-  'execution/prepared': {
+  "execution/prepared": {
     /** Execution 标识 */
     executionId: string;
     /** 代次（generation fencing） */
@@ -1428,19 +1444,16 @@ export interface LiriEventMap {
    * 记"这条消息进入时，会话被谁持有、判定为什么动作"——用于审计与面板复算，
    * 不驱动状态机（归属是**派生视图**，不写状态位）。
    */
-  'execution/ownership_decision': {
+  "execution/ownership_decision": {
     /** 本次执行标识（判定发生在 acquire 之后 ⇒ 必有） */
     executionId: string;
     /** 判定动作（当前策略只有 accept / queue；严格模式留作后续开关） */
-    action: 'accept' | 'queue';
+    action: "accept" | "queue";
     /** 判定理由（闭集，禁止自由文本） */
     reason:
-      | 'session_free'
-      | 'owner_autonomous'
-      | 'owner_manual'
-      | 'occupied_unknown';
+      "session_free" | "owner_autonomous" | "owner_manual" | "occupied_unknown";
     /** 会话当前的持有者类别 */
-    ownerKind: 'none' | 'autonomous' | 'manual';
+    ownerKind: "none" | "autonomous" | "manual";
     /** 持有者的工作项（自主持有时有值） */
     ownerTicketId?: string;
     /** 归属消息 id（入口未下传则省略） */
@@ -1459,7 +1472,7 @@ export interface LiriEventMap {
   // （持久化白名单与任务档都是既有一等能力，不能记账成 session）。
 
   /** ① 申请：工具请求审批（尚未呈现给用户） */
-  'approval/requested': {
+  "approval/requested": {
     /** 审批链 id（同一条链的四个事件共用；不复用 Inbox 项 id —— 复用卡时卡 id 会重复） */
     approvalId: string;
     toolName: string;
@@ -1472,7 +1485,7 @@ export interface LiriEventMap {
   };
 
   /** ② 呈现：审批卡已落成，用户侧可见（含可选项与授权维度摘要） */
-  'approval/presented': {
+  "approval/presented": {
     approvalId: string;
     toolName: string;
     risk: string;
@@ -1485,29 +1498,21 @@ export interface LiriEventMap {
   };
 
   /** ③ 决定：用户作答或超时（超时按既有 `timeoutToDeny` 口径记 `deny`） */
-  'approval/decided': {
+  "approval/decided": {
     approvalId: string;
     decision:
-      | 'allow_once'
-      | 'allow_session'
-      | 'allow_task'
-      | 'allow_always'
-      | 'deny';
+      "allow_once" | "allow_session" | "allow_task" | "allow_always" | "deny";
     /** 决定来源；`timeout` = fail-closed 自动拒绝，`timeout_ai` = 低风险超时自动放行 */
-    by: 'user' | 'timeout' | 'timeout_ai';
+    by: "user" | "timeout" | "timeout_ai";
     /** 原始回复值（对账用；`by:'timeout'` 时省略） */
     reply?: string;
   };
 
   /** ④ 留痕：放行缓存/规则落盘结果（与 `ApprovedCommandRegistry` 同口径） */
-  'approval/recorded': {
+  "approval/recorded": {
     approvalId: string;
     decision:
-      | 'allow_once'
-      | 'allow_session'
-      | 'allow_task'
-      | 'allow_always'
-      | 'deny';
+      "allow_once" | "allow_session" | "allow_task" | "allow_always" | "deny";
     /** 放行缓存键（`hashCommandForExecution(approvalFingerprint)`） */
     commandHash?: string;
     /**
@@ -1518,7 +1523,7 @@ export interface LiriEventMap {
      * `packages/infra/src/permission/ApprovedCommandRegistry.ts` 的 `APPROVAL_SCOPE_COMMAND_TTL`。
      * `deny` ⇒ `once`（拒绝不落任何放行）。
      */
-    scopeKind: 'once' | 'session' | 'task' | 'always';
+    scopeKind: "once" | "session" | "task" | "always";
   };
 
   // ─── 权限自动放行审计（P0 默认安全清单 L52，2026-12-20；log-only） ───
@@ -1528,11 +1533,11 @@ export interface LiriEventMap {
    * 与 `security-audit.log` 的 `approval:auto` 同源（入口 `auditAutoAllow` 双写）；
    * 只记工具/风险/规则/依据，不落明文参数。
    */
-  'permission/auto_allowed': {
+  "permission/auto_allowed": {
     toolName: string;
     risk: string;
     /** 命中规则（当前会话事件只写 `approval:auto`；保留枚举与审计口径一致） */
-    rule: 'approval:auto' | 'approval:sandbox' | 'approval:eval-domain';
+    rule: "approval:auto" | "approval:sandbox" | "approval:eval-domain";
     /** 放行依据（如 `session auto-local: workspace-bounded write`） */
     detail?: string;
   };
@@ -1549,7 +1554,7 @@ export interface LiriEventMap {
    * `from` / `to` 取该条目 `states` 的取值（不在此重复声明词表）。
    * ⚠️ 如实边界：状态**不直接进入模型请求** ⇒ **非** `project_rules §1.6` 红线所迫。
    */
-  'state/transition': {
+  "state/transition": {
     /** 目录机器 id（如 `sessionState` / `inboxApproval` / `plan`） */
     machine: string;
     /** 转移前状态（首次创建时为 `null`） */

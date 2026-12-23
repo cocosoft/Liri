@@ -786,11 +786,13 @@ async function startDeferredPrefetches(): Promise<void> {
           const {
             setSessionGatewayKernelReadProvider,
             setSessionGatewayKernelForkProvider,
+            setSessionGatewayKernelProjectionProvider,
           } = await import('@modules/session');
           const {
             createKernelRuntimeProvider,
             createGatewayKernelRead,
             createGatewayKernelFork,
+            createGatewayKernelProjection,
           } = await import('../chat/manager/kernelRuntimeProvider.js');
           const kernelReadProvider = createKernelRuntimeProvider({
             registerShutdown: true,
@@ -800,6 +802,9 @@ async function startDeferredPrefetches(): Promise<void> {
           );
           setSessionGatewayKernelForkProvider(() =>
             createGatewayKernelFork(kernelReadProvider)
+          );
+          setSessionGatewayKernelProjectionProvider(() =>
+            createGatewayKernelProjection(kernelReadProvider)
           );
         } catch (error) {
           logger.warning('SessionGateway 内核读取提供器注册失败（非关键）', {

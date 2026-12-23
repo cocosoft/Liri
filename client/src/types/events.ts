@@ -351,6 +351,14 @@ export interface LiriEventMap {
     source: "session" | "project" | "bare-default";
     effectiveCwd: string;
   };
+  // 2026-12-23（W4 事件化投影）：消息删除墓碑/编辑覆盖最新完整快照（log-only）
+  "session/message_projection": {
+    deletedMessageRanges: Array<{ startSeq: number; endSeq: number | null }>;
+    messageOverrides: Record<
+      string,
+      { content?: string; hiddenBlockIds?: string[] }
+    >;
+  };
   // S2-b-1（2026-11-30）：审批调用级挂起快照的生命周期审计（log-only；镜像 app 侧同名载荷）
   "session/suspension": {
     /** `suspended`/`resumed` = L5 跨挂起回合的挂起标记与续跑标记；`expired`/`abandoned` = 审批结案；其余为快照审计 */
@@ -721,10 +729,7 @@ export interface LiriEventMap {
     executionId: string;
     action: "accept" | "queue";
     reason:
-      | "session_free"
-      | "owner_autonomous"
-      | "owner_manual"
-      | "occupied_unknown";
+      "session_free" | "owner_autonomous" | "owner_manual" | "occupied_unknown";
     ownerKind: "none" | "autonomous" | "manual";
     ownerTicketId?: string;
     messageId?: string;
@@ -749,22 +754,14 @@ export interface LiriEventMap {
   "approval/decided": {
     approvalId: string;
     decision:
-      | "allow_once"
-      | "allow_session"
-      | "allow_task"
-      | "allow_always"
-      | "deny";
+      "allow_once" | "allow_session" | "allow_task" | "allow_always" | "deny";
     by: "user" | "timeout" | "timeout_ai";
     reply?: string;
   };
   "approval/recorded": {
     approvalId: string;
     decision:
-      | "allow_once"
-      | "allow_session"
-      | "allow_task"
-      | "allow_always"
-      | "deny";
+      "allow_once" | "allow_session" | "allow_task" | "allow_always" | "deny";
     commandHash?: string;
     /**
      * P2-4（2026-11-07）：`once` = 同一命令指纹在短 TTL（默认 5 分钟）内可复用，
@@ -807,12 +804,7 @@ export interface LiriEvent<T extends LiriEventType = LiriEventType> {
 // ─── 事件分类（用于面板过滤） ───────────────────
 
 export type LiriEventCategory =
-  | "conversation"
-  | "tool"
-  | "context"
-  | "system"
-  | "channel"
-  | "lifecycle";
+  "conversation" | "tool" | "context" | "system" | "channel" | "lifecycle";
 
 export function categorizeEvent(type: LiriEventType): LiriEventCategory {
   if (type.startsWith("user/") || type.startsWith("assistant/")) {

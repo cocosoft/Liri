@@ -703,4 +703,34 @@ describe("docxChrome 页眉页脚与分页符", () => {
       '<span style="text-decoration:underline line-through;font-variant:small-caps">sub</span>',
     );
   });
+
+  it("页眉页脚 mc:AlternateContent 只渲染优先分支，避免图文重复", () => {
+    const buffer = makeDocxVariant({
+      headerXml:
+        `<w:hdr ${wNs} ` +
+        'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" ' +
+        'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" ' +
+        'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ' +
+        'xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" ' +
+        'xmlns:v="urn:schemas-microsoft-com:vml">' +
+        "<w:p><w:r><mc:AlternateContent>" +
+        '<mc:Choice Requires="wps"><w:drawing><wp:inline><a:graphic><a:graphicData><wps:wsp><wps:txbx>' +
+        "<w:txbxContent><w:p><w:r><w:t>新式文本框</w:t></w:r></w:p></w:txbxContent>" +
+        "</wps:txbx></wps:wsp></a:graphicData></a:graphic></wp:inline></w:drawing></mc:Choice>" +
+        "<mc:Fallback><w:pict><v:shape><v:textbox>" +
+        "<w:txbxContent><w:p><w:r><w:t>旧式文本框</w:t></w:r></w:p></w:txbxContent>" +
+        "</v:textbox></v:shape></w:pict></mc:Fallback>" +
+        "</mc:AlternateContent></w:r></w:p></w:hdr>",
+      documentXml:
+        `<w:document ${wNs} ${rNs}><w:body><w:p><w:r><w:t>正文</w:t></w:r></w:p>` +
+        '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>' +
+        '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720"/>' +
+        '<w:headerReference w:type="default" r:id="rId9"/></w:sectPr>' +
+        "</w:body></w:document>",
+    });
+    const { chrome } = prepareDocxPreview(buffer);
+    const html = chrome.headerHtml!;
+    expect(html).toContain("新式文本框");
+    expect(html).not.toContain("旧式文本框");
+  });
 });

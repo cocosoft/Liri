@@ -736,6 +736,53 @@ function normalizeMediaFallbacks(doc: Document): boolean {
   return changed;
 }
 
+/** 建立「幻灯片包内路径 → 展示顺序下标」映射（供内部幻灯片链接改写） */
+function buildSlideOrderMap(
+  files: Record<string, Uint8Array>,
+): Map<string, number> {
+  const map = new Map<string, number>();
+  const presentationBytes = files["ppt/presentation.xml"];
+  const relsBytes = files["ppt/_rels/presentation.xml.rels"];
+  if (!presentationBytes || !relsBytes) return map;
+  const rels = parsePartRelationships(
+    strFromU8(relsBytes),
+    "ppt/presentation.xml",
+  );
+  const presentationXml = strFromU8(presentationBytes);
+  let index = 0;
+  for (const match of presentationXml.matchAll(/<(?:\w+:)?sldId\b[^>]*>/g)) {
+    const rid = /\br:id="([^"]*)"/.exec(match[0])?.[1];
+    const target = rid ? rels.get(rid) : undefined;
+    if (target) {
+      if (!map.has(target)) map.set(target, index);
+      index += 1;
+    }
+  }
+  return map;
+}
+
+/** 把 slide rels 中指向其它幻灯片的内部链接改写成 `#pptx-slide-N` 标记 */
+function rewriteSlideJumpTargets(
+  relsXml: string,
+  relsPath: string,
+  slideOrder: Map<string, number>,
+): string {
+  const imageRelsMatch = /^ppt\/slides\/_rels\/([^/]+)\.xml\.rels$/i.exec(
+    relsPath,
+  );
+  if (!imageRelsMatch) return relsXml;
+  return relsXml.replace(/<Relationship\b[^>]*>/g, (tag) => {
+    const type = /\bType="([^"]*)"/.exec(tag)?.[1] ?? "";
+    if (!type.endsWith("/slide")) return tag;
+    const target = /\bTarget="([^"]*)"/.exec(tag)?.[1];
+    if (!target || target.startsWith("#")) return tag;
+    const resolved = resolvePartTarget("ppt/slides/placeholder.xml", target);
+    const index = slideOrder.get(resolved);
+    if (index === undefined) return tag;
+    return tag.replace(/\bTarget="[^"]*"/, `Target="#pptx-slide-${index}"`);
+  });
+}
+
 /** 展开分组/烘焙坐标、规范化竖排与 autofit，并为不可渲染图形补占位文本 */
 function normalizeSlideShapeXml(
   xml: string,
@@ -799,6 +846,7 @@ export function normalizePptxForPreview(input: ArrayBuffer): ArrayBuffer {
     return input;
   }
   let changed = false;
+  const slideOrder = buildSlideOrderMap(files);
   for (const name of Object.keys(files)) {
     if (
       name === "_rels/.rels" ||
@@ -812,6 +860,8 @@ export function normalizePptxForPreview(input: ArrayBuffer): ArrayBuffer {
       );
       if (/^ppt\/_rels\/presentation\.xml\.rels$/i.test(name)) {
         updated = reorderPresentationRelationships(updated);
+      } else if (/^ppt\/slides\/_rels\/[^/]+\.xml\.rels$/i.test(name)) {
+        updated = rewriteSlideJumpTargets(updated, name, slideOrder);
       }
       if (updated !== text) {
         files[name] = strToU8(updated);

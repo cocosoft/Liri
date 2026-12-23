@@ -246,6 +246,32 @@ describe("normalizePptxForPreview", () => {
     expect(xml).not.toContain("暂不支持预览此图表类型");
   });
 
+  it("内部幻灯片超链接改写为 #pptx-slide-N 标记，展示关系保持不变", () => {
+    const input = buildPptx({
+      "ppt/presentation.xml":
+        '<p:presentation xmlns:p="p" xmlns:r="r"><p:sldIdLst>' +
+        '<p:sldId id="256" r:id="rId1"/><p:sldId id="257" r:id="rId2"/>' +
+        "</p:sldIdLst></p:presentation>",
+      "ppt/_rels/presentation.xml.rels":
+        "<Relationships>" +
+        '<Relationship Id="rId1" Type="http://x/slide" Target="slides/slide1.xml"/>' +
+        '<Relationship Id="rId2" Type="http://x/slide" Target="slides/slide2.xml"/>' +
+        "</Relationships>",
+      "ppt/slides/slide1.xml": "<p:sld/>",
+      "ppt/slides/slide2.xml": "<p:sld/>",
+      "ppt/slides/_rels/slide1.xml.rels":
+        '<Relationships><Relationship Id="rIdJump" Type="http://x/slide" Target="slide2.xml"/></Relationships>',
+    });
+    const output = normalizePptxForPreview(input);
+    const files = unzipSync(new Uint8Array(output));
+    expect(
+      strFromU8(files["ppt/slides/_rels/slide1.xml.rels"]!),
+    ).toContain('Target="#pptx-slide-1"');
+    expect(
+      strFromU8(files["ppt/_rels/presentation.xml.rels"]!),
+    ).toContain('Target="slides/slide2.xml"');
+  });
+
   it("非 zip 输入原样返回", () => {
     const buf = new Uint8Array([1, 2, 3]).buffer;
     expect(normalizePptxForPreview(buf)).toBe(buf);

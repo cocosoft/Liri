@@ -510,7 +510,7 @@ describe("PptxRenderer 幻灯片播放器", () => {
     expect(extractNotesMock).toHaveBeenCalledTimes(1);
     const entry = useOfficeStore.getState().previewCache[file.id];
     expect(JSON.parse(entry?.data ?? "{}")).toMatchObject({
-      version: 7,
+      version: 8,
       notes: ["第一页备注", "", "第三页备注"],
       hiddenSlides: [false, false, false],
       comments: [[], [], []],
@@ -598,6 +598,33 @@ describe("PptxRenderer 幻灯片播放器", () => {
     expect(screen.getByTestId("pptx-page-indicator")).toHaveTextContent(
       "第 3 页",
     );
+  });
+
+  it("内部幻灯片超链接点击跳转到目标页，外部链接不触发翻页", async () => {
+    renderSlideWithInheritanceMock.mockImplementation(
+      (slide: { index?: number }) => {
+        const svg = makeSlideSvg((slide?.index ?? 0) + 1);
+        if (slide.index === 0) {
+          svg.innerHTML +=
+            '<a href="#pptx-slide-2">Jump</a>' +
+            '<a href="https://example.com/" target="_blank">External</a>';
+        }
+        return svg;
+      },
+    );
+    const { container } = render(<PptxRenderer file={file} />);
+    await waitFor(() => {
+      expect(screen.getByTestId("pptx-stage")).toHaveTextContent("Slide 1");
+    });
+    const jump = container.querySelector(
+      '[data-testid="pptx-stage"] a[href="#pptx-slide-2"]',
+    );
+    expect(jump).not.toBeNull();
+    fireEvent.click(jump!);
+    expect(screen.getByTestId("pptx-page-indicator")).toHaveTextContent(
+      "第 3 页",
+    );
+    expect(screen.getByTestId("pptx-stage")).toHaveTextContent("Slide 3");
   });
 
   it("所有页都无备注时不显示备注按钮", async () => {

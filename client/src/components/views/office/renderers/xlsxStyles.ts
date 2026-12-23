@@ -27,6 +27,8 @@ export interface XlsxCellStyle {
   verticalAlign?: "top" | "middle" | "bottom";
   wrap?: boolean;
   border?: XlsxBorderSides;
+  /** 纯色背景填充（解析 theme/indexed/tint 后结果） */
+  fill?: string;
 }
 
 interface FontDef {
@@ -49,8 +51,157 @@ interface AlignmentDef {
 
 interface XfDef {
   fontId: number;
+  fillId: number;
   borderId: number;
   alignment?: AlignmentDef;
+}
+
+interface ColorResolver {
+  colorIn: (xml: string) => string | undefined;
+  fillColorIn: (xml: string) => string | undefined;
+}
+
+/** Excel 默认 64 色索引调色板（ECMA-376） */
+const DEFAULT_INDEXED_COLORS = [
+  "000000", "FFFFFF", "FF0000", "00FF00", "0000FF", "FFFF00", "FF00FF", "00FFFF",
+  "000000", "FFFFFF", "FF0000", "00FF00", "0000FF", "FFFF00", "FF00FF", "00FFFF",
+  "800000", "008000", "000080", "808000", "800080", "008080", "C0C0C0", "808080",
+  "9999FF", "993366", "FFFFCC", "CCFFFF", "660066", "FF8080", "0066CC", "CCCCFF",
+  "000080", "FF00FF", "FFFF00", "00FFFF", "800080", "800000", "008080", "0000FF",
+  "00CCFF", "CCFFFF", "CCFFCC", "FFFF99", "99CCFF", "FF99CC", "CC99FF", "FFCC99",
+  "3366FF", "33CCCC", "99CC00", "FFCC00", "FF9900", "FF6600", "666699", "969696",
+  "003366", "339966", "003300", "333300", "993300", "993366", "333399", "333333",
+];
+
+/** OOXML theme 索引 → clrScheme 槽位名 */
+const THEME_SLOT_BY_INDEX = [
+  "lt1",
+  "dk1",
+  "lt2",
+  "dk2",
+  "accent1",
+  "accent2",
+  "accent3",
+  "accent4",
+  "accent5",
+  "accent6",
+  "hlink",
+  "folHlink",
+];
+
+function applyTint(hex: string, tint: number | undefined): string {
+  if (!hex || tint === undefined || !Number.isFinite(tint) || tint === 0) {
+    return hex;
+  }
+  const raw = hex.replace(/^#/, "");
+  if (!/^[0-9a-fA-F]{6}$/.test(raw)) return hex;
+  const num = parseInt(raw, 16);
+  const apply = (channel: number) =>
+    Math.max(
+      0,
+      Math.min(
+        255,
+        Math.round(
+          tint > 0
+            ? channel + (255 - channel) * tint
+            : channel * (1 + tint),
+        ),
+      ),
+    );
+  const r = apply((num >> 16) & 255);
+  const g = apply((num >> 8) & 255);
+  const b = apply(num & 255);
+  return (
+    "#" +
+    [r, g, b]
+      .map((v) => v.toString(16).padStart(2, "0"))
+      .join("")
+      .toUpperCase()
+  );
+}
+
+function parseThemeColors(themeXml: string | undefined): string[] {
+  const colors = new Array<string>(THEME_SLOT_BY_INDEX.length).fill("#000000");
+  if (!themeXml) return colors;
+  const scheme =
+    /<(?:[\w-]+:)?clrScheme\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?clrScheme>/.exec(
+      themeXml,
+    )?.[1] ?? "";
+  THEME_SLOT_BY_INDEX.forEach((slot, index) => {
+    const slotMatch = new RegExp(
+      `<(?:[\\w-]+:)?${slot}\\b[^>]*>([\\s\\S]*?)<\\/(?:[\\w-]+:)?${slot}>`,
+    ).exec(scheme);
+    if (!slotMatch) return;
+    const inner = slotMatch[1] ?? "";
+    const srgb = /<(?:[\w-]+:)?srgbClr\b[^>]*\bval="([0-9a-fA-F]{6})"/.exec(
+      inner,
+    )?.[1];
+    const sys = /<(?:[\w-]+:)?sysClr\b[^>]*\blastClr="([0-9a-fA-F]{6})"/.exec(
+      inner,
+    )?.[1];
+    if (srgb) colors[index] = `#${srgb}`;
+    else if (sys) colors[index] = `#${sys}`;
+  });
+  return colors;
+}
+
+function parseIndexedColors(stylesXml: string): string[] {
+  const colors = DEFAULT_INDEXED_COLORS.map((hex) => `#${hex}`);
+  const block =
+    /<(?:[\w-]+:)?indexedColors\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?indexedColors>/.exec(
+      stylesXml,
+    )?.[1];
+  if (!block) return colors;
+  const parsed: string[] = [];
+  for (const match of block.matchAll(
+    /<(?:[\w-]+:)?rgbColor\b[^>]*\brgb="([0-9a-fA-F]{6,8})"/g,
+  )) {
+    const css = rgbaToCss(match[1]);
+    if (css) parsed.push(css);
+  }
+  if (parsed.length > 0) return parsed;
+  return colors;
+}
+
+function createColorResolver(
+  stylesXml: string,
+  themeXml: string | undefined,
+): ColorResolver {
+  const theme = parseThemeColors(themeXml);
+  const indexed = parseIndexedColors(stylesXml);
+  const resolveTag = (tag: string | undefined): string | undefined => {
+    if (!tag) return undefined;
+    const tintRaw = readXmlAttr(tag, "tint");
+    const tint =
+      tintRaw !== undefined && Number.isFinite(Number(tintRaw))
+        ? Number(tintRaw)
+        : undefined;
+    const rgb = readXmlAttr(tag, "rgb");
+    if (rgb) {
+      const css = rgbaToCss(rgb);
+      if (css) return applyTint(css, tint);
+    }
+    const themeRaw = readXmlAttr(tag, "theme");
+    if (themeRaw !== undefined) {
+      const idx = Number(themeRaw);
+      if (Number.isInteger(idx) && idx >= 0 && idx < theme.length) {
+        return applyTint(theme[idx]!, tint);
+      }
+    }
+    const indexedRaw = readXmlAttr(tag, "indexed");
+    if (indexedRaw !== undefined) {
+      const idx = Number(indexedRaw);
+      if (Number.isInteger(idx) && idx >= 0 && idx < indexed.length) {
+        return applyTint(indexed[idx]!, tint);
+      }
+    }
+    return undefined;
+  };
+  return {
+    colorIn: (xml) => resolveTag(findTag(xml, "color")),
+    fillColorIn: (xml) =>
+      resolveTag(findTag(xml, "fgColor")) ?? resolveTag(findTag(xml, "bgColor")),
+  };
 }
 
 const BORDER_STYLE_CSS: Record<string, string> = {
@@ -93,13 +244,14 @@ function rgbaToCss(rgb: string | undefined): string | undefined {
   return undefined;
 }
 
-function extractColor(snippet: string): string | undefined {
-  const tag = findTag(snippet, "color");
-  if (!tag) return undefined;
-  return rgbaToCss(readXmlAttr(tag, "rgb"));
+function extractColor(
+  snippet: string,
+  resolver: ColorResolver,
+): string | undefined {
+  return resolver.colorIn(snippet);
 }
 
-function parseFonts(stylesXml: string): FontDef[] {
+function parseFonts(stylesXml: string, resolver: ColorResolver): FontDef[] {
   const block = /<fonts\b[^>]*>([\s\S]*?)<\/fonts>/.exec(stylesXml)?.[1] ?? "";
   const defs: FontDef[] = [];
   const re = /<font(?:\s[^>]*)?>([\s\S]*?)<\/font>/g;
@@ -121,14 +273,14 @@ function parseFonts(stylesXml: string): FontDef[] {
     const sizeTag = findTag(body, "sz");
     const size = sizeTag ? Number(readXmlAttr(sizeTag, "val")) : Number.NaN;
     if (Number.isFinite(size) && size > 0) font.fontSize = size;
-    const color = extractColor(body);
+    const color = extractColor(body, resolver);
     if (color) font.color = color;
     defs.push(font);
   }
   return defs;
 }
 
-function parseBorders(stylesXml: string): BorderDef[] {
+function parseBorders(stylesXml: string, resolver: ColorResolver): BorderDef[] {
   const block =
     /<borders\b[^>]*>([\s\S]*?)<\/borders>/.exec(stylesXml)?.[1] ?? "";
   const re = /<border(?:\s[^>]*)?>([\s\S]*?)<\/border>/g;
@@ -147,10 +299,28 @@ function parseBorders(stylesXml: string): BorderDef[] {
         readXmlAttr(`<${side} ${sm[1] ?? ""}>`, "style") ?? ""
       ).toLowerCase();
       if (!style || style === "none") continue;
-      const color = extractColor(sm[2] ?? "") ?? "#000000";
+      const color = extractColor(sm[2] ?? "", resolver) ?? "#000000";
       border[side] = `${BORDER_STYLE_CSS[style] ?? "1px solid"} ${color}`;
     }
     defs.push(border);
+  }
+  return defs;
+}
+
+function parseFills(stylesXml: string, resolver: ColorResolver): Array<string | undefined> {
+  const block = /<fills\b[^>]*>([\s\S]*?)<\/fills>/.exec(stylesXml)?.[1] ?? "";
+  const defs: Array<string | undefined> = [];
+  const re = /<fill(?:\s[^>]*)?>([\s\S]*?)<\/fill>/g;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(block)) !== null) {
+    const body = match[1] ?? "";
+    const patternTag = /<patternFill\b[^>]*>/.exec(body)?.[0] ?? "";
+    const patternType = readXmlAttr(patternTag, "patternType");
+    if (patternType !== "solid") {
+      defs.push(undefined);
+      continue;
+    }
+    defs.push(resolver.fillColorIn(body));
   }
   return defs;
 }
@@ -165,6 +335,7 @@ function parseCellXfs(stylesXml: string): XfDef[] {
     const openTag = `<xf ${match[1] ?? ""}>`;
     const inner = match[2] ?? "";
     const fontId = Number(readXmlAttr(openTag, "fontId") ?? 0) || 0;
+    const fillId = Number(readXmlAttr(openTag, "fillId") ?? 0) || 0;
     const borderId = Number(readXmlAttr(openTag, "borderId") ?? 0) || 0;
     const alignmentTag = findTag(inner, "alignment");
     const alignment: AlignmentDef | undefined = alignmentTag
@@ -176,7 +347,7 @@ function parseCellXfs(stylesXml: string): XfDef[] {
             readXmlAttr(alignmentTag, "wrapText") === "true",
         }
       : undefined;
-    defs.push({ fontId, borderId, alignment });
+    defs.push({ fontId, fillId, borderId, alignment });
   }
   return defs;
 }
@@ -206,6 +377,7 @@ function resolveCellStyle(
   xf: XfDef | undefined,
   fonts: FontDef[],
   borders: BorderDef[],
+  fills: Array<string | undefined>,
 ): XlsxCellStyle | null {
   if (!xf) return null;
   const style: XlsxCellStyle = {};
@@ -223,6 +395,8 @@ function resolveCellStyle(
   if (border && (border.top || border.right || border.bottom || border.left)) {
     style.border = border;
   }
+  const fill = fills[xf.fillId];
+  if (fill) style.fill = fill;
   if (xf.alignment) {
     const align = normalizeAlign(xf.alignment.horizontal);
     if (align) style.align = align;
@@ -391,6 +565,7 @@ export function extractXlsxCellStyles(
           name === "xl/workbook.xml" ||
           name === "xl/_rels/workbook.xml.rels" ||
           name === "xl/styles.xml" ||
+          /^xl\/theme\/theme\d+\.xml$/.test(name) ||
           /^xl\/worksheets\/sheet\d+\.xml$/.test(name)
         );
       },
@@ -403,8 +578,16 @@ export function extractXlsxCellStyles(
     const stylesBytes = getFile("xl/styles.xml");
     if (!stylesBytes) return result;
     const stylesXml = strFromU8(stylesBytes);
-    const fonts = parseFonts(stylesXml);
-    const borders = parseBorders(stylesXml);
+    const themeEntry = [...files.entries()].find(([name]) =>
+      /^xl\/theme\/theme\d+\.xml$/.test(name),
+    );
+    const resolver = createColorResolver(
+      stylesXml,
+      themeEntry ? strFromU8(themeEntry[1]) : undefined,
+    );
+    const fonts = parseFonts(stylesXml, resolver);
+    const borders = parseBorders(stylesXml, resolver);
+    const fills = parseFills(stylesXml, resolver);
     const xfs = parseCellXfs(stylesXml);
     const targets = parseSheetTargets(getFile);
 
@@ -422,7 +605,12 @@ export function extractXlsxCellStyles(
         if (!ref || !sAttr) continue;
         const styleIndex = Number(sAttr);
         if (!Number.isInteger(styleIndex) || styleIndex <= 0) continue;
-        const style = resolveCellStyle(xfs[styleIndex], fonts, borders);
+        const style = resolveCellStyle(
+          xfs[styleIndex],
+          fonts,
+          borders,
+          fills,
+        );
         if (style) sheetStyles.set(ref, style);
       }
       if (sheetStyles.size > 0) result.set(sheetName, sheetStyles);

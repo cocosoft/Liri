@@ -72,7 +72,7 @@ function formatStatNumber(value: number): string {
 }
 
 /** 预览缓存载荷版本（新增样式/隐藏表字段后旧缓存需重解析） */
-const XLSX_PREVIEW_CACHE_VERSION = 5;
+const XLSX_PREVIEW_CACHE_VERSION = 6;
 
 /** 合并单元格填充与字体/边框/对齐样式为内联 style（选区/搜索以半透明叠加层覆盖） */
 function buildCellInlineStyle(
@@ -101,9 +101,11 @@ function buildCellInlineStyle(
     style.fontFamily = `${cell.fontFamily}, "Microsoft YaHei", "PingFang SC", sans-serif`;
   }
   if (cell.fontSize) {
-    style.fontSize = `${Math.round(cell.fontSize * (96 / 72))}px`;
-    // 覆盖表格默认固定行高（text-xs 的 1rem），避免大字号多行文本行间重叠
-    style.lineHeight = 1.35;
+    const fontPx = cell.fontSize * (96 / 72);
+    style.fontSize = `${Math.round(fontPx * 100) / 100}px`;
+    // 覆盖表格默认固定行高（text-xs 的 1rem），按 Excel 行高节奏（约 1.23 倍字号）设置行距，
+    // 避免大字号多行文本行间重叠，同时不在固定行高下多裁掉最后一行
+    style.lineHeight = `${Math.round(fontPx * 1.23 * 100) / 100}px`;
   }
   if (cell.color) style.color = cell.color;
   if (cell.align) style.textAlign = cell.align;
@@ -111,6 +113,9 @@ function buildCellInlineStyle(
   if (cell.wrap) {
     style.whiteSpace = "pre-wrap";
     style.wordBreak = "break-word";
+    // 换行单元格去掉上下内边距：Excel 行高按行数精确计算，内边距会额外挤掉最后一行
+    style.paddingTop = 0;
+    style.paddingBottom = 0;
   }
   if (cell.border) {
     if (cell.border.top) style.borderTop = cell.border.top;
@@ -1216,7 +1221,7 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
                           <div
                             data-xlsx-clip="true"
                             style={{
-                              maxHeight: Math.max(12, (clipHeight ?? 0) - 9),
+                              maxHeight: Math.max(12, (clipHeight ?? 0) - 1),
                               overflow: "hidden",
                             }}
                           >

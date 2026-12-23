@@ -22,6 +22,7 @@ import {
   XLSX_MAX_ROWS,
   XlsxParseError,
 } from "../xlsxWorkbook";
+import type { XlsxBorderSides, XlsxCellStyle } from "../xlsxStyles";
 
 describe("xlsxWorkbook 表格模型", () => {
   it("列标与合并单元格/公式/列宽行高转换", () => {
@@ -61,11 +62,11 @@ describe("xlsxWorkbook 表格模型", () => {
     expect(model.truncatedCols).toBe(false);
   });
 
-  it("列宽按 Excel 字符宽换算（width * 7 + 5），无 width 时保留 wpx", () => {
-    const ws = XLSX.utils.aoa_to_sheet([["A", "B"]]);
-    ws["!cols"] = [{ width: 14 }, { wpx: 140 }];
+  it("列宽按 Excel 字符宽换算（width * 7 + 5），无 width 时保留 wpx，宽列不被 420px 截断", () => {
+    const ws = XLSX.utils.aoa_to_sheet([["A", "B", "C"]]);
+    ws["!cols"] = [{ width: 14 }, { wpx: 140 }, { width: 85.2 }];
     const model = buildSheetModel("Sheet1", ws);
-    expect(model.colWidths).toEqual([103, 140]);
+    expect(model.colWidths).toEqual([103, 140, 601]);
   });
 
   it("区分自定义行高与自动行高，并应用 sheetFormatPr 默认行高/列宽", () => {
@@ -81,6 +82,56 @@ describe("xlsxWorkbook 表格模型", () => {
     expect(model.rowHeights[0]).toBe(40);
     expect(model.rowHeights[1]).toBe(24);
     expect(model.colWidths).toEqual([75, 75]);
+  });
+
+  it("行高以 hpt（磅）换算像素，忽略与 hpt 相等的 SheetJS hpx", () => {
+    const ws = XLSX.utils.aoa_to_sheet([["A"], ["B"], ["C"]]);
+    ws["!rows"] = [
+      { hpt: 30, hpx: 30 },
+      { hpx: 50 },
+      { hpt: 409.5, hpx: 409.5 },
+    ];
+    const model = buildSheetModel("Sheet1", ws);
+    expect(model.rowHeights).toEqual([40, 50, 546]);
+    expect(model.customRowHeights).toEqual([true, true, true]);
+  });
+
+  it("合并单元格补齐外框边框（底边/右边来自边缘单元格），不修改共享样式对象", () => {
+    const a1Border: XlsxBorderSides = {
+      top: "1px solid #111111",
+      left: "1px solid #111111",
+    };
+    const ws: XLSX.WorkSheet = {
+      A1: { t: "s", v: "合并" },
+      "!ref": "A1:B2",
+      "!merges": [{ s: { r: 0, c: 0 }, e: { r: 1, c: 1 } }],
+    };
+    const styles = new Map<string, XlsxCellStyle>([
+      ["A1", { border: a1Border }],
+      [
+        "B1",
+        { border: { top: "1px solid #222222", right: "1px solid #222222" } },
+      ],
+      [
+        "A2",
+        { border: { bottom: "1px solid #333333", left: "1px solid #111111" } },
+      ],
+      [
+        "B2",
+        { border: { bottom: "1px solid #333333", right: "1px solid #333333" } },
+      ],
+    ]);
+    const model = buildSheetModel("Sheet1", ws, styles);
+    expect(model.cells["0:0"]?.border).toEqual({
+      top: "1px solid #111111",
+      left: "1px solid #111111",
+      right: "1px solid #222222",
+      bottom: "1px solid #333333",
+    });
+    expect(a1Border).toEqual({
+      top: "1px solid #111111",
+      left: "1px solid #111111",
+    });
   });
 
   it("超过行列上限时截断并标记 truncated", () => {

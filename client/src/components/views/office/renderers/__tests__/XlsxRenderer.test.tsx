@@ -327,7 +327,7 @@ describe("XlsxRenderer 表格预览", () => {
     const cell = container.querySelector('[data-cell="0:0"]') as HTMLElement;
     expect(cell.style.fontWeight).toBe("700");
     expect(cell.style.fontStyle).toBe("italic");
-    expect(cell.style.fontSize).toBe("19px");
+    expect(cell.style.fontSize).toBe("18.67px");
     expect(cell.style.color).toBe("rgb(17, 34, 51)");
     expect(cell.style.textAlign).toBe("center");
     expect(cell.style.verticalAlign).toBe("top");

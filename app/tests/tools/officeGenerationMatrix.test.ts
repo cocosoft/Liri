@@ -128,6 +128,20 @@ describe('Phase 2 T2-3 办公生成矩阵与特殊路径', () => {
     expect(extracted.markdown ?? extracted.text).toContain('路径含空格与竖线');
   });
 
+  it('doc_generate：docx/xlsx/pptx 生成结果附带 document_render 视觉检查提示', async () => {
+    const tool = new DocGenerateTool();
+    for (const type of ['docx', 'xlsx', 'pptx'] as const) {
+      const r = await tool.execute(
+        { title: `视觉检查-${type}`, content: '# 页\n\n正文内容', type },
+        {} as never
+      );
+      expect(r.success).toBe(true);
+      expect(String(r.output ?? '')).toContain('document_render');
+      expect(String(r.output ?? '')).toContain('attachToContext=true');
+      expect(String(r.output ?? '')).toContain('不得判 PASS');
+    }
+  }, 60000);
+
   it('officecli 富 Markdown：表/流程图/公式/代码渲染为原生元素（2026-12-21）', async () => {
     if (!(await isOfficeCLIAvailable())) return;
     const rich = [

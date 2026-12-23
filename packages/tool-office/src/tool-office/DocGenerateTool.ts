@@ -585,11 +585,15 @@ export class DocGenerateTool extends BaseTool {
             : cliAvailable
               ? ''
               : '\n\n⚠️ officecli 未安装，已使用内置原生生成器生成 .docx/.xlsx/.pptx。安装 officecli 可获得更丰富的格式支持。';
+      const visualCheckNote =
+        docType === 'html'
+          ? ''
+          : `\n\n版式视觉检查：可调用 document_render(file_path=${JSON.stringify(result.filePath)}, pageRange="1", attachToContext=true) 渲染页面抽查版式（按需调整 pageRange，单次最多 20 页）；若当前模型/协议不支持工具结果图片，可改用返回 imagePath 调 image_analysis(action="vision") 查看。渲染引擎不可用时如实说明"无法验证"，不得判 PASS。`;
 
       return {
         success: true,
         data,
-        output: `文档已生成：${result.fileName}（${(size / 1024).toFixed(1)} KB，格式：${docType}）${cliNote}${ooxmlAdvisoryNote}\n\n${GLOBAL_OUTPUT_RECEIPT_NOTE}`,
+        output: `文档已生成：${result.fileName}（${(size / 1024).toFixed(1)} KB，格式：${docType}）${cliNote}${ooxmlAdvisoryNote}${visualCheckNote}\n\n${GLOBAL_OUTPUT_RECEIPT_NOTE}`,
       };
     } catch (error) {
       await handleError(error, {

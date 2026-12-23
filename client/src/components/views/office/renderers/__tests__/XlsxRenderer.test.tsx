@@ -275,7 +275,7 @@ const MEDIA_DRAWING_NS =
   'xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"';
 
 /** 手工补丁构造带内嵌图片与图表的工作簿（复杂模式改用 EMF + 雷达图） */
-function makeMediaWorkbookBlob(complex = false): Blob {
+function makeMediaWorkbookBlob(complex = false, withConnector = false): Blob {
   const wb = XLSX.utils.book_new();
   const ws = XLSX.utils.aoa_to_sheet([
     ["名称", "一月", "二月", "三月"],
@@ -325,7 +325,19 @@ function makeMediaWorkbookBlob(complex = false): Blob {
       '<a:p><a:pPr algn="ctr"/><a:r><a:rPr sz="1100">' +
       '<a:solidFill><a:srgbClr val="7F6000"/></a:solidFill></a:rPr>' +
       "<a:t>重点提示</a:t></a:r></a:p></xdr:txBody></xdr:sp>" +
-      "</xdr:twoCellAnchor></xdr:wsDr>",
+      "</xdr:twoCellAnchor>" +
+      (withConnector
+        ? "<xdr:twoCellAnchor>" +
+          "<xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>3</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>" +
+          "<xdr:to><xdr:col>2</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>5</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>" +
+          '<xdr:cxnSp><xdr:nvCxnSpPr><xdr:cNvPr id="5" name="Connector"/></xdr:nvCxnSpPr>' +
+          '<xdr:spPr><a:xfrm flipV="1"><a:off x="0" y="0"/><a:ext cx="952500" cy="476250"/></a:xfrm>' +
+          '<a:prstGeom prst="line"><a:avLst/></a:prstGeom>' +
+          '<a:ln w="19050"><a:solidFill><a:srgbClr val="2563EB"/></a:solidFill>' +
+          '<a:tailEnd type="triangle"/></a:ln></xdr:spPr></xdr:cxnSp>' +
+          "</xdr:twoCellAnchor>"
+        : "") +
+      "</xdr:wsDr>",
   );
   files["xl/drawings/_rels/drawing1.xml.rels"] = strToU8(
     `<Relationships ${MEDIA_REL_NS}>` +
@@ -572,6 +584,27 @@ describe("XlsxRenderer 表格预览", () => {
     expect(shape.style.border).toContain("1px solid");
     expect(shape.style.color).toBe("rgb(127, 96, 0)");
     expect(container.querySelector('[data-testid="xlsx-unsupported-notice"]')).toBeNull();
+  });
+
+  it("渲染 Excel 连接线与箭头端点", async () => {
+    downloadMock.mockResolvedValue({
+      ok: true,
+      data: makeMediaWorkbookBlob(false, true),
+    });
+    const { container } = render(<XlsxRenderer file={file} />);
+    expect(await screen.findByText("名称")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getAllByTestId("xlsx-shape")).toHaveLength(2);
+    });
+    const connector = container.querySelector(
+      '[data-testid="xlsx-shape"][data-shape-geometry="line"]',
+    );
+    expect(connector).not.toBeNull();
+    const line = connector?.querySelector("svg line");
+    expect(line).not.toBeNull();
+    expect(line?.getAttribute("stroke")).toBe("#2563EB");
+    expect(line?.getAttribute("stroke-width")).toBe("2");
+    expect(connector?.querySelector("svg polygon")).not.toBeNull();
   });
 
   it("复杂图表与 EMF 图片降级为占位并给出准确提示", async () => {

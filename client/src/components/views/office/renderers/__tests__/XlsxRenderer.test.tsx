@@ -175,6 +175,49 @@ function makeFrozenWorkbookBlob(): Blob {
   return new Blob([zipSync(files)]);
 }
 
+/** 手工补丁构造带超链接与关闭网格线的 xlsx */
+function makeAnnotatedWorkbookBlob(): Blob {
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.aoa_to_sheet([["官网", ""]]),
+    "数据",
+  );
+  const buf = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+  const files = unzipSync(new Uint8Array(buf));
+  let sheet = strFromU8(files["xl/worksheets/sheet1.xml"]!);
+  if (/<sheetViews>[\s\S]*?<\/sheetViews>/.test(sheet)) {
+    sheet = sheet.replace(
+      /<sheetViews>[\s\S]*?<\/sheetViews>/,
+      '<sheetViews><sheetView showGridLines="0" workbookViewId="0"/></sheetViews>',
+    );
+  } else {
+    sheet = sheet.replace(
+      /(<worksheet\b[^>]*>)/,
+      '$1<sheetViews><sheetView showGridLines="0" workbookViewId="0"/></sheetViews>',
+    );
+  }
+  sheet = sheet.replace(
+    "</worksheet>",
+    '<hyperlinks><hyperlink ref="A1" r:id="rIdHl" tooltip="官网"/></hyperlinks></worksheet>',
+  );
+  files["xl/worksheets/sheet1.xml"] = strToU8(sheet);
+  const relsPath = "xl/worksheets/_rels/sheet1.xml.rels";
+  const relsHead =
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">';
+  const rels = files[relsPath]
+    ? strFromU8(files[relsPath]!)
+    : `${relsHead}</Relationships>`;
+  files[relsPath] = strToU8(
+    rels.replace(
+      "</Relationships>",
+      '<Relationship Id="rIdHl" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://example.com/" TargetMode="External"/></Relationships>',
+    ),
+  );
+  return new Blob([zipSync(files)]);
+}
+
 const file: FileInfo = {
   id: "demo.xlsx",
   name: "demo.xlsx",
@@ -224,6 +267,19 @@ describe("XlsxRenderer 表格预览", () => {
     // 列标与行号
     expect(container.querySelector("thead")?.textContent).toContain("A");
     expect(container.querySelector("tbody")?.textContent).toContain("1");
+  });
+
+  it("渲染超链接与关闭网格线状态", async () => {
+    downloadMock.mockResolvedValue({
+      ok: true,
+      data: makeAnnotatedWorkbookBlob(),
+    });
+    const { container } = render(<XlsxRenderer file={file} />);
+    const link = await screen.findByRole("link", { name: "官网" });
+    expect(link).toHaveAttribute("href", "https://example.com/");
+    expect(link).toHaveAttribute("target", "_blank");
+    const cell = container.querySelector('td[data-cell="0:0"]');
+    expect(cell?.className).toContain("border-transparent");
   });
 
   it("zoom 由表格自身消费（CSS zoom），不依赖外层 scale", async () => {

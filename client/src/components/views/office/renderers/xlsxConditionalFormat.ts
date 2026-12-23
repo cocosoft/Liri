@@ -8,7 +8,11 @@
  * 跨表引用与复杂函数不参与匹配（按未命中处理）。
  */
 import { strFromU8, unzipSync } from "fflate";
-import { createXlsxColorTools, type XlsxColorTools } from "./xlsxStyles";
+import {
+  createXlsxColorTools,
+  parseSheetTargets,
+  type XlsxColorTools,
+} from "./xlsxStyles";
 
 export interface XlsxCfStyle {
   fill?: string;
@@ -90,37 +94,6 @@ function decodeXml(text: string): string {
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'")
     .replace(/&amp;/g, "&");
-}
-
-function parseSheetTargets(
-  getFile: (path: string) => Uint8Array | undefined,
-): Map<string, string> {
-  const targets = new Map<string, string>();
-  const workbookXml = getFile("xl/workbook.xml");
-  const relsXml = getFile("xl/_rels/workbook.xml.rels");
-  if (!workbookXml || !relsXml) return targets;
-  const workbookText = strFromU8(workbookXml);
-  const relsText = strFromU8(relsXml);
-  const rels = new Map<string, string>();
-  for (const match of relsText.matchAll(/<Relationship\b[^>]*>/g)) {
-    const id = readXmlAttr(match[0], "Id");
-    const target = readXmlAttr(match[0], "Target");
-    if (id && target) rels.set(id, target);
-  }
-  for (const match of workbookText.matchAll(/<sheet\b[^>]*>/g)) {
-    const name = readXmlAttr(match[0], "name");
-    const rid = readXmlAttr(match[0], "r:id");
-    if (!name || !rid) continue;
-    const target = rels.get(rid);
-    if (!target) continue;
-    const normalized = target.startsWith("/")
-      ? target.slice(1)
-      : target.toLowerCase().startsWith("xl/")
-        ? target
-        : `xl/${target.replace(/^\.\//, "")}`;
-    targets.set(name, normalized.toLowerCase());
-  }
-  return targets;
 }
 
 function parseDxfs(stylesXml: string, tools: XlsxColorTools): XlsxCfStyle[] {

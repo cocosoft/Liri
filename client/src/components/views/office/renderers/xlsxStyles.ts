@@ -26,6 +26,10 @@ export interface XlsxCellStyle {
   align?: "left" | "center" | "right" | "justify";
   verticalAlign?: "top" | "middle" | "bottom";
   wrap?: boolean;
+  /** 文本旋转（0–180 角度，255 为竖排） */
+  textRotation?: number;
+  /** 左缩进（字符单位） */
+  indent?: number;
   border?: XlsxBorderSides;
   /** 纯色背景填充（解析 theme/indexed/tint 后结果） */
   fill?: string;
@@ -47,6 +51,8 @@ interface AlignmentDef {
   horizontal?: string;
   vertical?: string;
   wrapText?: boolean;
+  textRotation?: number;
+  indent?: number;
 }
 
 interface XfDef {
@@ -355,6 +361,12 @@ function parseCellXfs(stylesXml: string): XfDef[] {
     const fillId = Number(readXmlAttr(openTag, "fillId") ?? 0) || 0;
     const borderId = Number(readXmlAttr(openTag, "borderId") ?? 0) || 0;
     const alignmentTag = findTag(inner, "alignment");
+    const rotationRaw = alignmentTag
+      ? Number(readXmlAttr(alignmentTag, "textRotation"))
+      : Number.NaN;
+    const indentRaw = alignmentTag
+      ? Number(readXmlAttr(alignmentTag, "indent"))
+      : Number.NaN;
     const alignment: AlignmentDef | undefined = alignmentTag
       ? {
           horizontal: readXmlAttr(alignmentTag, "horizontal"),
@@ -362,6 +374,12 @@ function parseCellXfs(stylesXml: string): XfDef[] {
           wrapText:
             readXmlAttr(alignmentTag, "wrapText") === "1" ||
             readXmlAttr(alignmentTag, "wrapText") === "true",
+          ...(Number.isFinite(rotationRaw) && rotationRaw > 0
+            ? { textRotation: Math.min(255, Math.max(0, Math.round(rotationRaw))) }
+            : {}),
+          ...(Number.isFinite(indentRaw) && indentRaw > 0
+            ? { indent: Math.round(indentRaw) }
+            : {}),
         }
       : undefined;
     defs.push({ fontId, fillId, borderId, alignment });
@@ -420,12 +438,18 @@ function resolveCellStyle(
     const verticalAlign = normalizeVertical(xf.alignment.vertical);
     if (verticalAlign) style.verticalAlign = verticalAlign;
     if (xf.alignment.wrapText) style.wrap = true;
+    if (xf.alignment.textRotation !== undefined) {
+      style.textRotation = xf.alignment.textRotation;
+    }
+    if (xf.alignment.indent !== undefined) {
+      style.indent = xf.alignment.indent;
+    }
   }
   return Object.keys(style).length > 0 ? style : null;
 }
 
 /** 解析 workbook.xml + rels，返回「工作表名 → 压缩包内 worksheet 路径」 */
-function parseSheetTargets(
+export function parseSheetTargets(
   getFile: (path: string) => Uint8Array | undefined,
 ): Map<string, string> {
   const targets = new Map<string, string>();

@@ -11,6 +11,7 @@ import type { ChatEventLogStoreDeps } from '../../src/chat/manager/eventLogStore
 import {
   KERNEL_POLICY_FILE_NAME,
   KERNEL_SESSIONS_DIR_NAME,
+  createGatewayKernelRead,
   createKernelRuntimeProvider,
 } from '../../src/chat/manager/kernelRuntimeProvider';
 
@@ -139,6 +140,16 @@ describe('ChatEventLogStore 新内核读取接入（P3）', () => {
     expect(
       derivedMessages?.some((m) => m.id === 'u1' && m.content === 'hello')
     ).toBe(true);
+
+    const gatewayRead = createGatewayKernelRead(provider);
+    expect(gatewayRead).not.toBeNull();
+    const allMessages = await gatewayRead!.getMessages!(sessionId);
+    expect(allMessages?.some((m) => m.id === 'u1')).toBe(true);
+    const firstPage = await gatewayRead!.getMessages!(sessionId, {
+      limit: 1,
+      offset: 0,
+    });
+    expect(firstPage?.length).toBe(1);
 
     // sessionLookup 走内核事件，保持 seq 区间/条数窗口与格式化口径
     const lookupMaps = makeDeps(

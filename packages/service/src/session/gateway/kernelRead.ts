@@ -1,0 +1,34 @@
+/**
+ * 阶段 P3（2026-12-22）：SessionGateway 内核读取钩子与全局只读提供器注册。
+ *
+ * 全局提供器由 app 启动装配注册（懒构造内核运行时）；未注册或提供器返回 null 时
+ * SessionGateway 继续走旧存储，行为零变化。
+ */
+import type { UnifiedMessage } from '../types/UnifiedMessage.js';
+
+export interface SessionGatewayKernelRead {
+  getMessages?: (
+    sessionId: string,
+    options?: { limit?: number; offset?: number }
+  ) => Promise<UnifiedMessage[] | null>;
+}
+
+type KernelReadProvider = () => SessionGatewayKernelRead | null;
+
+let globalProvider: KernelReadProvider | null = null;
+
+export function setSessionGatewayKernelReadProvider(
+  provider: KernelReadProvider | null
+): void {
+  globalProvider = provider;
+}
+
+export function getSessionGatewayKernelReadProvider(): SessionGatewayKernelRead | null {
+  if (!globalProvider) return null;
+  try {
+    return globalProvider();
+  } catch {
+    // @ignore-catch — 读取提供器异常不阻断旧链读取
+    return null;
+  }
+}

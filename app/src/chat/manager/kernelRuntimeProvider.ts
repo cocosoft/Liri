@@ -15,7 +15,11 @@ import {
   resolveScopedDataDir,
   resolveWorktreeHash,
 } from '@openliri/infra/environment';
-import { KernelSessionRuntime, SessionNotFoundError } from '@modules/session';
+import {
+  KernelSessionRuntime,
+  SessionNotFoundError,
+  type SessionGatewayKernelRead,
+} from '@modules/session';
 import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
 import {
   SessionCanaryPolicyStore,
@@ -147,4 +151,27 @@ export function createKernelRuntimeProvider(
   options?: KernelRuntimeProviderOptions
 ): KernelRuntimeProvider {
   return new KernelRuntimeProvider(options);
+}
+
+/**
+ * 将运行时提供器适配为 SessionGateway 内核读取钩子；
+ * 策略未启用/无内核会话时返回 null（网关继续走旧存储）。
+ */
+export function createGatewayKernelRead(
+  provider: KernelRuntimeProvider
+): SessionGatewayKernelRead | null {
+  const hook = provider.getKernelStreamRead();
+  if (!hook) return null;
+  return {
+    getMessages: async (sessionId, options) => {
+      const messages = await hook.readSessionMessages(sessionId);
+      if (messages === null) return null;
+      const offset = options?.offset && options.offset > 0 ? options.offset : 0;
+      const limit =
+        options?.limit && options.limit > 0 ? options.limit : undefined;
+      return limit !== undefined
+        ? messages.slice(offset, offset + limit)
+        : messages.slice(offset);
+    },
+  };
 }

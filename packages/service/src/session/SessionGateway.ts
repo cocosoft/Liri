@@ -161,12 +161,11 @@ const logger = getLogger('session:gateway');
  * 网关可选内核读取钩子（阶段 P3）：
  * `getMessages` 返回 null 表示会话仍由旧存储承载（回退旧链）；返回数组表示内核接管。
  */
-export interface SessionGatewayKernelRead {
-  getMessages?: (
-    sessionId: string,
-    options?: { limit?: number; offset?: number }
-  ) => Promise<UnifiedMessage[] | null>;
-}
+export type { SessionGatewayKernelRead } from './gateway/kernelRead.js';
+import {
+  getSessionGatewayKernelReadProvider,
+  type SessionGatewayKernelRead,
+} from './gateway/kernelRead.js';
 
 /**
  * 网关配置
@@ -1082,7 +1081,9 @@ export class SessionGateway {
     sessionId: string,
     options?: { limit?: number; offset?: number }
   ): Promise<UnifiedMessage[]> {
-    const kernelHook = this.config.kernelRead?.getMessages;
+    const kernelHook =
+      this.config.kernelRead?.getMessages ??
+      getSessionGatewayKernelReadProvider()?.getMessages;
     if (kernelHook) {
       try {
         const kernelMessages = await kernelHook(sessionId, options);

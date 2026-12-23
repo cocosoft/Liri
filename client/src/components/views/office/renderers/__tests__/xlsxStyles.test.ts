@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { strToU8, zipSync } from "fflate";
-import { extractXlsxCellStyles } from "../xlsxStyles";
+import {
+  extractXlsxCellStyles,
+  extractXlsxSheetStyles,
+} from "../xlsxStyles";
 
 function buildThemedXlsx(): ArrayBuffer {
   const styles =
@@ -64,5 +67,60 @@ describe("xlsxStyles 主题色与填充", () => {
     expect(style?.color).toBe("#8FAADC");
     expect(style?.fill).toBe("#B25E25");
     expect(style?.border?.left).toBe("1px solid #FF0000");
+  });
+
+  it("单元格未显式指定样式时按列/行默认样式继承，显式 s=0 不回退继承", () => {
+    const styles =
+      "<styleSheet>" +
+      '<fonts count="2"><font><sz val="11"/></font><font><b/><color rgb="FFFF0000"/></font></fonts>' +
+      '<fills count="2"><fill><patternFill patternType="none"/></fill>' +
+      '<fill><patternFill patternType="solid"><fgColor rgb="FF00FF00"/></patternFill></fill></fills>' +
+      '<borders count="1"><border/></borders>' +
+      '<cellXfs count="4">' +
+      '<xf fontId="0" fillId="0" borderId="0"/>' +
+      '<xf fontId="1" fillId="0" borderId="0"/>' +
+      '<xf fontId="0" fillId="1" borderId="0"/>' +
+      '<xf fontId="1" fillId="1" borderId="0"/>' +
+      "</cellXfs></styleSheet>";
+    const zip = zipSync({
+      "xl/workbook.xml": strToU8(
+        '<workbook xmlns:r="r"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>',
+      ),
+      "xl/_rels/workbook.xml.rels": strToU8(
+        '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>',
+      ),
+      "xl/styles.xml": strToU8(styles),
+      "xl/worksheets/sheet1.xml": strToU8(
+        "<worksheet><cols><col min=\"1\" max=\"2\" style=\"1\"/></cols><sheetData>" +
+          '<row r="1"><c r="A1"/><c r="B1" s="3"/><c r="C1" s="0"/></row>' +
+          '<row r="2" s="2" customFormat="1"><c r="A2"/><c r="D2" s="3"/></row>' +
+          "</sheetData></worksheet>",
+      ),
+    });
+    const bytes = zip.buffer.slice(
+      zip.byteOffset,
+      zip.byteOffset + zip.byteLength,
+    ) as ArrayBuffer;
+    const ctx = extractXlsxSheetStyles(bytes).get("S")!;
+    // A1 继承列默认样式（粗体红字）；B1 显式样式覆盖；C1 显式 s=0 不回退列样式
+    expect(ctx.cells.get("A1")).toMatchObject({ bold: true, color: "#FF0000" });
+    expect(ctx.cells.get("B1")).toMatchObject({
+      bold: true,
+      fill: "#00FF00",
+    });
+    expect(ctx.cells.get("C1")).toBeUndefined();
+    // A2 继承行默认样式（绿色填充）；D2 显式样式优先
+    expect(ctx.cells.get("A2")).toMatchObject({ fill: "#00FF00" });
+    expect(ctx.cells.get("D2")).toMatchObject({
+      bold: true,
+      fill: "#00FF00",
+    });
+    expect(ctx.colStyles.get(0)).toMatchObject({ bold: true });
+    expect(ctx.colStyles.get(1)).toMatchObject({ bold: true });
+    expect(ctx.rowStyles.get(1)).toMatchObject({ fill: "#00FF00" });
+    // 兼容旧接口：仅返回单元格映射
+    expect(extractXlsxCellStyles(bytes).get("S")?.get("A1")).toMatchObject({
+      bold: true,
+    });
   });
 });

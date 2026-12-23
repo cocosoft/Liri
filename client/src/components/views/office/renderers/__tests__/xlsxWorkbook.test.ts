@@ -247,6 +247,37 @@ describe("xlsxWorkbook 表格模型", () => {
     expect(model?.rowHeights[0]).toBeGreaterThan(0);
   });
 
+  it("空白但带样式的单元格保留边框/填充，并按行/列默认样式继承", () => {
+    const ws = XLSX.utils.aoa_to_sheet([["A", ""]]);
+    ws["!ref"] = "A1:B2";
+    const fromMap = buildSheetModel(
+      "Sheet1",
+      ws,
+      new Map([
+        ["B1", { fill: "#B25E25", border: { bottom: "1px solid #000000" } }],
+      ]),
+    );
+    expect(fromMap.cells["0:1"]).toMatchObject({
+      text: "",
+      fill: "#B25E25",
+      border: { bottom: "1px solid #000000" },
+    });
+    expect(fromMap.cells["0:0"]).toMatchObject({ text: "A" });
+
+    const fromContext = buildSheetModel("Sheet1", ws, {
+      cells: new Map([["B2", { italic: true }]]),
+      colStyles: new Map([[1, { align: "right" as const }]]),
+      rowStyles: new Map([[1, { bold: true }]]),
+    });
+    expect(fromContext.cells["0:1"]).toMatchObject({ text: "", align: "right" });
+    expect(fromContext.cells["1:0"]).toMatchObject({ text: "", bold: true });
+    // 单元格显式样式优先于行/列默认样式，不叠加
+    const b2 = fromContext.cells["1:1"];
+    expect(b2).toMatchObject({ text: "", italic: true });
+    expect(b2?.bold).toBeUndefined();
+    expect(b2?.align).toBeUndefined();
+  });
+
   it("统计无缓存结果的公式并读取纯色填充", () => {
     const ws: XLSX.WorkSheet = {
       A1: { t: "s", v: "标题", s: { patternType: "solid", fgColor: { rgb: "FFF2CC" } } } as XLSX.CellObject,

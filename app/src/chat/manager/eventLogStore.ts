@@ -67,6 +67,7 @@ import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { isAwaitingApprovalPayload } from '@openliri/infra/utils/toolContract';
 import { readAllEventLog } from '@modules/session/storage/EventLogReadAll';
+import { EventLogTextBuffer } from '@modules/session/storage/EventLogTextBuffer';
 import {
   assertScopeCurrent,
   getActiveExecutionScope,
@@ -223,6 +224,10 @@ export interface AppendStreamEventResult {
 export class ChatEventLogStore {
   /** per-session `EventLogStorage` 实例缓存（key = `${worktreeHash}:${sessionId}`） */
   private _eventLogCache: Map<string, EventLogStorage> = new Map();
+  /** 内核承载会话的流式正文缓冲（flush 走内核 appendStreamEvent，不写旧事件日志） */
+  private _kernelTextBuffers = new Map<string, EventLogTextBuffer>();
+  /** 会话是否内核承载的缓存（避免逐 chunk 重读内核事件） */
+  private _kernelStreamSessionCache = new Map<string, boolean>();
   /** 事件不变量回放态缓存（按 EventLogStorage 实例；实例淘汰后自动重建） */
   private _replayStates: WeakMap<EventLogStorage, SessionReplayState> | null =
     null;
@@ -677,6 +682,16 @@ export class ChatEventLogStore {
     // 策略为 legacy 时回退下方旧事件日志路径（含 turn/end 占位/不变量校验）。
     const kernelAppend = this.deps?.getKernelStreamAppend?.();
     if (kernelAppend) {
+      // 保持 seq 顺序：非正文事件写内核前先 flush 待落盘正文缓冲（正文事件自身不触发递归）
+      if (
+        event.type !== 'assistant/text-batch' &&
+        event.type !== 'assistant/text'
+      ) {
+        const pendingBuffer = this._kernelTextBuffers.get(sessionId);
+        if (pendingBuffer?.hasPending()) {
+          await pendingBuffer.flushTextBuffer();
+        }
+      }
       let kernelResult: AppendStreamEventResult;
       try {
         kernelResult = await kernelAppend(sessionId, event, {
@@ -692,6 +707,13 @@ export class ChatEventLogStore {
           context: { sessionId, eventType: event.type },
         }).catch(() => {});
         return { ok: false, reason: 'exception', tailSeq: 0 };
+      }
+      if (kernelResult.ok) {
+        this._kernelStreamSessionCache.set(sessionId, true);
+      } else if (
+        kernelResult.reason === KERNEL_RUNTIME_REASON.factSourceLegacy
+      ) {
+        this._kernelStreamSessionCache.set(sessionId, false);
       }
       if (
         kernelResult.ok ||
@@ -780,6 +802,13 @@ export class ChatEventLogStore {
     content: string
   ): Promise<{ ok: boolean }> {
     try {
+      if (await this.isKernelStreamSession(sessionId)) {
+        const r = await this.getKernelTextBuffer(sessionId).bufferTextChunk(
+          messageId,
+          content
+        );
+        return { ok: r.ok };
+      }
       const eventLog = await this.ensureEventLogReady(sessionId);
       const r = await eventLog.bufferTextChunk(messageId, content);
       return { ok: r.ok };
@@ -802,6 +831,12 @@ export class ChatEventLogStore {
     sessionId: string
   ): Promise<{ ok: boolean; flushed: number }> {
     try {
+      if (await this.isKernelStreamSession(sessionId)) {
+        const buffer = this._kernelTextBuffers.get(sessionId);
+        if (!buffer) return { ok: true, flushed: 0 };
+        const flushed = await buffer.flushTextBuffer();
+        return { ok: true, flushed };
+      }
       const eventLog = await this.ensureEventLogReady(sessionId);
       const flushed = await eventLog.flushTextBuffer();
       return { ok: true, flushed };
@@ -1004,6 +1039,48 @@ export class ChatEventLogStore {
   /**
    * M1 事件溯源：获取当前会话的 tailSeq（供 streamMessageFlow 分配新 seq）
    */
+  private async isKernelStreamSession(sessionId: string): Promise<boolean> {
+    const cached = this._kernelStreamSessionCache.get(sessionId);
+    if (cached !== undefined) return cached;
+    const hook = this.deps?.getKernelStreamRead?.();
+    if (!hook?.isKernelSession) return false;
+    try {
+      const result = await hook.isKernelSession(sessionId);
+      this._kernelStreamSessionCache.set(sessionId, result);
+      return result;
+    } catch (err) {
+      logger.warn('chat:manager 判断内核承载会话失败，按旧链处理', {
+        sessionId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return false;
+    }
+  }
+
+  private getKernelTextBuffer(sessionId: string): EventLogTextBuffer {
+    let buffer = this._kernelTextBuffers.get(sessionId);
+    if (!buffer) {
+      buffer = new EventLogTextBuffer({
+        sessionId,
+        append: async (event) => {
+          const result = await this.appendStreamEvent(sessionId, event);
+          return { ok: result.ok, reason: result.reason };
+        },
+      });
+      this._kernelTextBuffers.set(sessionId, buffer);
+    }
+    return buffer;
+  }
+
+  /** 该消息的流式正文是否已进入事件通道（内核文本缓冲或旧事件日志）。 */
+  hasStreamedTextForMessage(sessionId: string, messageId: string): boolean {
+    const kernelBuffer = this._kernelTextBuffers.get(sessionId);
+    if (kernelBuffer?.hasStreamedTextForMessage(messageId)) return true;
+    return this.getOrCreateEventLog(sessionId).hasStreamedTextForMessage(
+      messageId
+    );
+  }
+
   /**
    * 公开只读内核事件访问（canary 内核承载会话返回事件数组；旧事实源返回 null 表示回退旧日志）。
    * 供模型输入快照索引重建等直接读取者复用统一口径。
@@ -1213,5 +1290,7 @@ export class ChatEventLogStore {
     this._eventLogCache.delete(
       eventLogCacheKeyFor(sessionId, resolveWorktreeHash())
     );
+    this._kernelTextBuffers.delete(sessionId);
+    this._kernelStreamSessionCache.delete(sessionId);
   }
 }

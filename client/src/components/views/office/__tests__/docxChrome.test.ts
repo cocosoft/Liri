@@ -17,7 +17,10 @@ function makeDocx(): ArrayBuffer {
     '<w:p><w:r><w:t>第一页</w:t></w:r></w:p>' +
     '<w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:t>强制另起一页</w:t></w:r></w:p>' +
     '<w:p><w:pPr><w:pageBreakBefore w:val="0"/></w:pPr><w:r><w:t>不分页</w:t></w:r></w:p>' +
+    '<w:p><w:pPr><w:sectPr><w:type w:val="nextPage"/></w:sectPr></w:pPr><w:r><w:t>分节前</w:t></w:r></w:p>' +
     "<w:sectPr>" +
+    '<w:pgSz w:w="16838" w:h="11906"/>' +
+    '<w:pgMar w:top="1440" w:right="1800" w:bottom="1080" w:left="1800" w:header="720" w:footer="720"/>' +
     '<w:headerReference w:type="default" r:id="rId9"/>' +
     '<w:footerReference w:type="default" r:id="rId10"/>' +
     "</w:sectPr></w:body></w:document>";
@@ -29,7 +32,16 @@ function makeDocx(): ArrayBuffer {
     "</Relationships>";
   const headerXml =
     dec +
-    `<w:hdr ${wNs}><w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/></w:rPr><w:t>测试页眉</w:t></w:r></w:p></w:hdr>`;
+    `<w:hdr ${wNs} ${rNs} xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">` +
+    '<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/></w:rPr><w:t>测试页眉</w:t></w:r></w:p>' +
+    "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>表左</w:t></w:r></w:p></w:tc>" +
+    '<w:tc><w:p><w:r><w:drawing><wp:extent cx="914400" cy="274320"/><a:blip r:embed="rIdImg"/></w:drawing></w:r></w:p></w:tc>' +
+    "</w:tr></w:tbl></w:hdr>";
+  const headerRelsXml =
+    dec +
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    '<Relationship Id="rIdImg" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/logo.png"/>' +
+    "</Relationships>";
   const footerXml =
     dec +
     `<w:ftr ${wNs}><w:p><w:pPr><w:jc w:val="center"/></w:pPr>` +
@@ -44,6 +56,8 @@ function makeDocx(): ArrayBuffer {
     "word/document.xml": strToU8(documentXml),
     "word/_rels/document.xml.rels": strToU8(relsXml),
     "word/header1.xml": strToU8(headerXml),
+    "word/_rels/header1.xml.rels": strToU8(headerRelsXml),
+    "word/media/logo.png": strToU8(new Uint8Array([137, 80, 78, 71])),
     "word/footer1.xml": strToU8(footerXml),
   });
   return zipped.buffer.slice(
@@ -58,20 +72,32 @@ describe("docxChrome 页眉页脚与分页符", () => {
     expect(chrome.headerHtml).toContain("测试页眉");
     expect(chrome.headerHtml).toContain("text-align:center");
     expect(chrome.headerHtml).toContain("font-weight:700");
+    expect(chrome.headerHtml).toContain("<table");
+    expect(chrome.headerHtml).toContain("表左");
+    expect(chrome.headerHtml).toContain("data:image/png;base64,");
     expect(chrome.footerHtml).toContain("{{PAGE}}");
     expect(chrome.footerHtml).toContain("{{NUMPAGES}}");
     expect(chrome.footerHtml).not.toContain(">1<");
     expect(chrome.titlePage).toBe(false);
+    expect(chrome.pageWidth).toBe(1123);
+    expect(chrome.pageHeight).toBe(794);
+    expect(chrome.marginTop).toBe(96);
+    expect(chrome.marginRight).toBe(120);
+    expect(chrome.marginBottom).toBe(72);
+    expect(chrome.marginLeft).toBe(120);
+    expect(chrome.headerDistance).toBe(48);
+    expect(chrome.footerDistance).toBe(48);
   });
 
-  it("预补丁 pageBreakBefore：仅启用的段落插入分页符 run", () => {
+  it("预补丁 pageBreakBefore 与分节符：启用的段落插入分页符 run", () => {
     const { arrayBuffer } = prepareDocxPreview(makeDocx());
     const files = unzipSync(new Uint8Array(arrayBuffer));
     const xml = strFromU8(files["word/document.xml"]!);
     const inserted = xml.match(/<w:br w:type="page"\/>/g) ?? [];
-    expect(inserted).toHaveLength(1);
+    expect(inserted).toHaveLength(2);
     expect(xml).toContain("强制另起一页");
     expect(xml).toContain("不分页");
+    expect(xml).toContain("分节前");
   });
 
   it("归一化段落内分页标记为块级标记并保持前后文本顺序", () => {

@@ -31,13 +31,7 @@ import SearchOptionToggles, {
   type SearchMatchOptionsState,
 } from "../../../ChatArea/SearchOptionToggles";
 import { usePreviewFindShortcut } from "../../../../hooks/usePreviewFindShortcut";
-import {
-  DOCX_PAGE_HEIGHT,
-  DOCX_PAGE_PADDING_X,
-  DOCX_PAGE_PADDING_Y,
-  DOCX_PAGE_WIDTH,
-  paginateDocxHtml,
-} from "../docxPagination";
+import { paginateDocxHtml } from "../docxPagination";
 import {
   EMPTY_DOCX_CHROME,
   fillDocxPageTokens,
@@ -72,14 +66,43 @@ function parseCachedChrome(raw: string | undefined): DocxPageChrome | null {
   try {
     const parsed = JSON.parse(raw) as Partial<DocxPageChrome>;
     if (typeof parsed !== "object" || parsed === null) return null;
+    // 旧版缓存缺少页面尺寸/边距信息，强制回源重新解析
+    if (
+      typeof parsed.pageWidth !== "number" ||
+      typeof parsed.pageHeight !== "number" ||
+      typeof parsed.marginTop !== "number" ||
+      typeof parsed.marginBottom !== "number" ||
+      typeof parsed.marginLeft !== "number" ||
+      typeof parsed.marginRight !== "number"
+    ) {
+      return null;
+    }
+    const strOrNull = (v: unknown) => (typeof v === "string" ? v : null);
+    const numOr = (v: unknown, fallback: number) =>
+      typeof v === "number" && Number.isFinite(v) ? v : fallback;
     return {
-      headerHtml: typeof parsed.headerHtml === "string" ? parsed.headerHtml : null,
-      footerHtml: typeof parsed.footerHtml === "string" ? parsed.footerHtml : null,
-      firstHeaderHtml:
-        typeof parsed.firstHeaderHtml === "string" ? parsed.firstHeaderHtml : null,
-      firstFooterHtml:
-        typeof parsed.firstFooterHtml === "string" ? parsed.firstFooterHtml : null,
+      headerHtml: strOrNull(parsed.headerHtml),
+      footerHtml: strOrNull(parsed.footerHtml),
+      firstHeaderHtml: strOrNull(parsed.firstHeaderHtml),
+      firstFooterHtml: strOrNull(parsed.firstFooterHtml),
+      evenHeaderHtml: strOrNull(parsed.evenHeaderHtml),
+      evenFooterHtml: strOrNull(parsed.evenFooterHtml),
       titlePage: parsed.titlePage === true,
+      evenAndOddHeaders: parsed.evenAndOddHeaders === true,
+      pageWidth: parsed.pageWidth,
+      pageHeight: parsed.pageHeight,
+      marginTop: parsed.marginTop,
+      marginBottom: parsed.marginBottom,
+      marginLeft: parsed.marginLeft,
+      marginRight: parsed.marginRight,
+      headerDistance: numOr(
+        parsed.headerDistance,
+        EMPTY_DOCX_CHROME.headerDistance,
+      ),
+      footerDistance: numOr(
+        parsed.footerDistance,
+        EMPTY_DOCX_CHROME.footerDistance,
+      ),
     };
   } catch {
     // @ignore-catch — 缓存中的页眉页脚数据损坏时退回重新解析
@@ -213,7 +236,15 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
     }
     let cancelled = false;
     setPages(null);
-    void paginateDocxHtml(html)
+    const contentWidth = Math.max(
+      120,
+      chrome.pageWidth - chrome.marginLeft - chrome.marginRight,
+    );
+    const contentHeight = Math.max(
+      120,
+      chrome.pageHeight - chrome.marginTop - chrome.marginBottom,
+    );
+    void paginateDocxHtml(html, { contentWidth, contentHeight })
       .then((result) => {
         if (!cancelled) setPages(result);
       })
@@ -228,7 +259,7 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
     return () => {
       cancelled = true;
     };
-  }, [html]);
+  }, [html, chrome]);
 
   /** 跟随滚动位置高亮当前所在标题 */
   useEffect(() => {
@@ -389,20 +420,34 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
           {renderedPages.map((pageHtml, index) => {
             const pageNumber = index + 1;
             const isFirst = index === 0 && chrome.titlePage;
+            const isEven =
+              chrome.evenAndOddHeaders && pageNumber % 2 === 0 && !isFirst;
             const headerHtml = isFirst
               ? chrome.firstHeaderHtml
-              : chrome.headerHtml;
+              : isEven
+                ? chrome.evenHeaderHtml
+                : chrome.headerHtml;
             const footerHtml = isFirst
               ? chrome.firstFooterHtml
-              : chrome.footerHtml;
+              : isEven
+                ? chrome.evenFooterHtml
+                : chrome.footerHtml;
+            const headerMaxHeight = Math.max(
+              14,
+              chrome.marginTop - chrome.headerDistance - 2,
+            );
+            const footerMaxHeight = Math.max(
+              14,
+              chrome.marginBottom - chrome.footerDistance - 2,
+            );
             return (
               <article
                 key={index}
-                className="office-docx-paper relative w-[794px] shrink-0 rounded-sm bg-white text-gray-900"
+                className="office-docx-paper relative shrink-0 rounded-sm bg-white text-gray-900"
                 style={{
-                  width: DOCX_PAGE_WIDTH,
-                  minHeight: DOCX_PAGE_HEIGHT,
-                  padding: `${DOCX_PAGE_PADDING_Y}px ${DOCX_PAGE_PADDING_X}px`,
+                  width: chrome.pageWidth,
+                  minHeight: chrome.pageHeight,
+                  padding: `${chrome.marginTop}px ${chrome.marginRight}px ${chrome.marginBottom}px ${chrome.marginLeft}px`,
                   zoom: zoom / 100,
                 }}
                 data-testid="docx-paper"
@@ -414,10 +459,10 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
                     data-testid="docx-page-header"
                     className="docx-page-header pointer-events-none absolute overflow-hidden text-gray-500"
                     style={{
-                      top: 14,
-                      left: DOCX_PAGE_PADDING_X,
-                      right: DOCX_PAGE_PADDING_X,
-                      maxHeight: 30,
+                      top: chrome.headerDistance,
+                      left: chrome.marginLeft,
+                      right: chrome.marginRight,
+                      maxHeight: headerMaxHeight,
                       fontSize: 12,
                       lineHeight: 1.35,
                     }}
@@ -439,10 +484,10 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
                     data-testid="docx-page-footer"
                     className="docx-page-footer pointer-events-none absolute overflow-hidden text-gray-500"
                     style={{
-                      bottom: 14,
-                      left: DOCX_PAGE_PADDING_X,
-                      right: DOCX_PAGE_PADDING_X,
-                      maxHeight: 30,
+                      bottom: chrome.footerDistance,
+                      left: chrome.marginLeft,
+                      right: chrome.marginRight,
+                      maxHeight: footerMaxHeight,
                       fontSize: 12,
                       lineHeight: 1.35,
                     }}

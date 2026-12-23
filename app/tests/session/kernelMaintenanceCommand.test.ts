@@ -197,6 +197,8 @@ describe('会话内核维护命令入口（P3）', () => {
       ...DEFAULT_SESSION_CANARY_POLICY,
       mode: 'allowlist',
       allowlist: ['s1'],
+      switched: ['s1', 's-missing'],
+      disableList: ['s2'],
     });
     const report = await runSessionKernelMaintenance({
       command: SESSION_KERNEL_COMMAND.status,
@@ -213,6 +215,8 @@ describe('会话内核维护命令入口（P3）', () => {
       expect(report.status.totalMessages).toBe(4);
       expect(report.status.generations['1']).toBe(2);
       expect(report.status.policy?.mode).toBe('allowlist');
+      expect(report.status.missingSwitchedSessions).toEqual(['s-missing']);
+      expect(report.status.disabledKernelSessions).toEqual(['s2']);
       expect(
         report.status.sessions.every((s) => s.readable && s.seqContiguous)
       ).toBe(true);

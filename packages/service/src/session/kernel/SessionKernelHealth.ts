@@ -33,6 +33,10 @@ export interface SessionKernelHealthReport {
   totalMessages: number;
   /** generation（字符串键）→ 会话数 */
   generations: Record<string, number>;
+  /** 策略 switched 但内核目录缺失的会话（策略与内核数据漂移告警） */
+  missingSwitchedSessions: string[];
+  /** 策略 disableList 但内核仍存在数据的会话（回退后残留，供清理/诊断） */
+  disabledKernelSessions: string[];
   policy?: SessionCanaryPolicy;
   sessions: SessionKernelHealthSession[];
 }
@@ -113,6 +117,13 @@ export async function buildSessionKernelHealthReport(options: {
     const key = String(session.generation);
     generations[key] = (generations[key] ?? 0) + 1;
   }
+  const listedIds = new Set(sessions.map((session) => session.sessionId));
+  const missingSwitchedSessions = options.policy
+    ? options.policy.switched.filter((id) => !listedIds.has(id))
+    : [];
+  const disabledKernelSessions = options.policy
+    ? options.policy.disableList.filter((id) => listedIds.has(id))
+    : [];
   return {
     totalSessions: sessions.length,
     readableSessions,
@@ -121,6 +132,8 @@ export async function buildSessionKernelHealthReport(options: {
     totalEvents,
     totalMessages,
     generations,
+    missingSwitchedSessions,
+    disabledKernelSessions,
     ...(options.policy ? { policy: options.policy } : {}),
     sessions,
   };

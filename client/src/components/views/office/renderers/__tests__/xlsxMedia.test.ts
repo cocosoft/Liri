@@ -83,7 +83,8 @@ describe("xlsxMedia 内嵌图片与图表", () => {
       "<xdr:from><xdr:col>1</xdr:col><xdr:colOff>95250</xdr:colOff><xdr:row>2</xdr:row><xdr:rowOff>47625</xdr:rowOff></xdr:from>" +
       "<xdr:to><xdr:col>3</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>5</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>" +
       '<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="Picture 1" descr="公司 Logo"/></xdr:nvPicPr>' +
-      '<xdr:blipFill><a:blip r:embed="rIdImg1"/></xdr:blipFill></xdr:pic>' +
+      '<xdr:blipFill><a:blip r:embed="rIdImg1"/></xdr:blipFill>' +
+      '<xdr:spPr><a:xfrm rot="5400000"/></xdr:spPr></xdr:pic>' +
       "<xdr:clientData/></xdr:twoCellAnchor>" +
       "<xdr:oneCellAnchor>" +
       "<xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>" +
@@ -95,6 +96,7 @@ describe("xlsxMedia 内嵌图片与图表", () => {
       "<xdr:from><xdr:col>4</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>" +
       "<xdr:to><xdr:col>10</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>12</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>" +
       '<xdr:graphicFrame><xdr:nvGraphicFramePr><xdr:cNvPr id="4" name="Chart 1"/></xdr:nvGraphicFramePr>' +
+      '<xdr:xfrm rot="2700000"/>' +
       "<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\">" +
       '<c:chart r:id="rIdChart1"/></a:graphicData></a:graphic></xdr:graphicFrame>' +
       "</xdr:twoCellAnchor></xdr:wsDr>";
@@ -128,6 +130,7 @@ describe("xlsxMedia 内嵌图片与图表", () => {
     expect(png.toCol).toBe(3);
     expect(png.toRow).toBe(5);
     expect(png.unsupportedFormat).toBeUndefined();
+    expect(png.rotation).toBe(90);
 
     const emf = media!.images[1]!;
     expect(emf.src).toBeUndefined();
@@ -142,6 +145,7 @@ describe("xlsxMedia 内嵌图片与图表", () => {
     expect(chart.showLegend).toBe(true);
     expect(chart.fromCol).toBe(4);
     expect(chart.toRow).toBe(12);
+    expect(chart.rotation).toBe(45);
     expect(chart.series[0]).toMatchObject({
       name: "销售额",
       categories: ["一月", "二月", "三月"],

@@ -310,7 +310,8 @@ function makeMediaWorkbookBlob(complex = false, withConnector = false): Blob {
       "<xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>" +
       "<xdr:to><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>3</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>" +
       '<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="Logo" descr="公司 Logo"/></xdr:nvPicPr>' +
-      '<xdr:blipFill><a:blip r:embed="rIdImg"/></xdr:blipFill></xdr:pic>' +
+      '<xdr:blipFill><a:blip r:embed="rIdImg"/></xdr:blipFill>' +
+      '<xdr:spPr><a:xfrm rot="5400000"/></xdr:spPr></xdr:pic>' +
       "</xdr:twoCellAnchor>" +
       "<xdr:twoCellAnchor>" +
       "<xdr:from><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>" +
@@ -574,6 +575,7 @@ describe("XlsxRenderer 表格预览", () => {
     expect(image.getAttribute("src")).toMatch(/^data:image\/png;base64,/);
     expect(parseFloat((image as HTMLElement).style.left)).toBeGreaterThan(0);
     expect(parseFloat((image as HTMLElement).style.width)).toBeGreaterThan(0);
+    expect((image as HTMLElement).style.transform).toContain("rotate(90deg)");
 
     const chart = await screen.findByTestId("xlsx-chart");
     expect(chart).toHaveAttribute("data-chart-kind", "column");

@@ -34,6 +34,8 @@ export interface XlsxSheetImage extends XlsxFloatingAnchor {
   /** 不支持直接显示的格式（emf/wmf 等），渲染为占位片 */
   unsupportedFormat?: string;
   title?: string;
+  /** 旋转角度（度） */
+  rotation?: number;
 }
 
 export interface XlsxChartSeries {
@@ -52,6 +54,8 @@ export interface XlsxSheetChart extends XlsxFloatingAnchor {
   title?: string;
   series: XlsxChartSeries[];
   showLegend?: boolean;
+  /** 旋转角度（度） */
+  rotation?: number;
 }
 
 export interface XlsxSheetShape extends XlsxFloatingAnchor {
@@ -305,6 +309,14 @@ function parseDrawingAnchors(xml: string): RawAnchor[] {
   return anchors;
 }
 
+function parseRotationDeg(xml: string | undefined): number | undefined {
+  const tag = /<(?:[\w-]+:)?xfrm\b[^>]*>/.exec(xml ?? "")?.[0];
+  if (!tag) return undefined;
+  const raw = Number(readXmlAttr(tag, "rot"));
+  if (!Number.isFinite(raw) || raw === 0) return undefined;
+  return Math.round((raw / 60000) * 100) / 100;
+}
+
 function parsePicture(
   picXml: string,
   anchor: XlsxFloatingAnchor,
@@ -328,17 +340,20 @@ function parsePicture(
   const title = rawTitle ? decodeXml(rawTitle) : undefined;
   const mime = IMAGE_MIME[ext];
   const mediaBytes = getFile(mediaPath);
+  const rotation = parseRotationDeg(picXml);
   if (mime && mediaBytes && mediaBytes.length > 0) {
     return {
       ...anchor,
       src: `data:${mime};base64,${bytesToBase64(mediaBytes)}`,
       ...(title ? { title } : {}),
+      ...(rotation !== undefined ? { rotation } : {}),
     };
   }
   return {
     ...anchor,
     unsupportedFormat: ext || "bin",
     ...(title ? { title } : {}),
+    ...(rotation !== undefined ? { rotation } : {}),
   };
 }
 
@@ -581,7 +596,12 @@ function parseChartFrame(
   const chartBytes = getFile(chartPath);
   if (!chartBytes) return null;
   const parsed = parseChartXml(strFromU8(chartBytes));
-  return { ...anchor, ...parsed };
+  const rotation = parseRotationDeg(frameXml);
+  return {
+    ...anchor,
+    ...parsed,
+    ...(rotation !== undefined ? { rotation } : {}),
+  };
 }
 
 function colorInBlock(block: string): string | undefined {

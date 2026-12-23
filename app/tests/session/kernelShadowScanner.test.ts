@@ -7,6 +7,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
 import { migrateLegacyMessagesToKernel } from '@modules/session/kernel/LegacyMessagesMigration';
+import { migrateLegacyEventsToKernel } from '@modules/session/kernel/LegacyEventsMigration';
 import {
   scanSessionShadow,
   scanSessionsShadowBatch,
@@ -118,6 +119,108 @@ describe('只读影子扫描器（P3）', () => {
     });
     expect(missingKernel.status).toBe('missing-kernel');
     expect(missingKernel.ok).toBe(false);
+  });
+
+  test('旧 v1 events + metadata 删除墓碑 ⇒ 影子对比按旧 UI 可见口径判定 mismatch', async () => {
+    const root = newRoot();
+    const legacyPath = join(root, 'events.jsonl');
+    const events = [
+      {
+        type: 'user/message',
+        seq: 1,
+        time: 1700000000001,
+        sessionId: 's-deleted',
+        schemaVersion: 1,
+        data: { content: 'visible', messageId: 'u1' },
+      },
+      {
+        type: 'assistant/text',
+        seq: 2,
+        time: 1700000000002,
+        sessionId: 's-deleted',
+        schemaVersion: 1,
+        data: { content: 'old answer', messageId: 'a1' },
+      },
+    ];
+    writeFileSync(
+      legacyPath,
+      `${events.map((e) => JSON.stringify(e)).join('\n')}\n`,
+      'utf-8'
+    );
+    writeFileSync(
+      join(root, 'session.json'),
+      JSON.stringify({
+        metadata: { deletedMessageRanges: [{ startSeq: 2, endSeq: 2 }] },
+      }),
+      'utf-8'
+    );
+    const port = new JsonlSessionPersistence(join(root, 'kernel'));
+    await migrateLegacyEventsToKernel({
+      legacyFilePath: legacyPath,
+      sessionId: 's-deleted',
+      port,
+    });
+
+    const r = await scanSessionShadow({
+      sessionId: 's-deleted',
+      legacyFilePath: legacyPath,
+      port,
+    });
+    expect(r.status).toBe('compared');
+    expect(r.ok).toBe(false);
+    expect(r.report?.issues.map((i) => i.kind)).toContain('extra-in-derived');
+  });
+
+  test('旧 v1 events + metadata 消息编辑覆盖 ⇒ 影子对比检测内容不一致', async () => {
+    const root = newRoot();
+    const legacyPath = join(root, 'events.jsonl');
+    const events = [
+      {
+        type: 'user/message',
+        seq: 1,
+        time: 1700000000001,
+        sessionId: 's-edited',
+        schemaVersion: 1,
+        data: { content: 'visible', messageId: 'u1' },
+      },
+      {
+        type: 'assistant/text',
+        seq: 2,
+        time: 1700000000002,
+        sessionId: 's-edited',
+        schemaVersion: 1,
+        data: { content: 'old answer', messageId: 'a1' },
+      },
+    ];
+    writeFileSync(
+      legacyPath,
+      `${events.map((e) => JSON.stringify(e)).join('\n')}\n`,
+      'utf-8'
+    );
+    writeFileSync(
+      join(root, 'session.json'),
+      JSON.stringify({
+        metadata: {
+          messageOverrides: { a1: { content: 'edited answer' } },
+        },
+      }),
+      'utf-8'
+    );
+    const port = new JsonlSessionPersistence(join(root, 'kernel'));
+    await migrateLegacyEventsToKernel({
+      legacyFilePath: legacyPath,
+      sessionId: 's-edited',
+      port,
+    });
+
+    const r = await scanSessionShadow({
+      sessionId: 's-edited',
+      legacyFilePath: legacyPath,
+      port,
+    });
+    expect(r.status).toBe('compared');
+    expect(r.ok).toBe(false);
+    expect(r.report?.issues.map((i) => i.kind)).toContain('content-mismatch');
   });
 
   test('批量扫描汇总计数', async () => {

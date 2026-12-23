@@ -425,6 +425,15 @@ function mediaDataUri(
   }
 }
 
+/** 从 mc:AlternateContent 中取优先分支（Choice 优先，缺失时回退 Fallback） */
+function alternateContentBranch(el: Element): Element | undefined {
+  const branches = Array.from(el.children);
+  return (
+    branches.find((child) => child.localName === "Choice") ??
+    branches.find((child) => child.localName === "Fallback")
+  );
+}
+
 function renderDrawing(el: Element, ctx: HeaderFooterContext): string {
   const descendants = Array.from(el.querySelectorAll("*"));
   const parts: string[] = [];
@@ -831,6 +840,14 @@ function renderParagraph(p: Element, ctx: HeaderFooterContext): string {
       if (!suppressed()) html += renderDrawing(el, ctx);
       return;
     }
+    if (local === "AlternateContent") {
+      // mc:AlternateContent 同时含 Choice 与 Fallback 两份等价内容，只取其一避免重复渲染
+      const branch = alternateContentBranch(el);
+      if (branch) {
+        for (const child of Array.from(branch.childNodes)) walk(child);
+      }
+      return;
+    }
     if (local === "r") {
       const styles = styleForRun(el);
       const before = html.length;
@@ -1180,6 +1197,10 @@ function collectBlocks(root: Element, ctx: HeaderFooterContext): string {
       if (html) blocks.push(html);
     } else if (local === "tbl") {
       const html = renderHeaderTable(child, ctx);
+      if (html) blocks.push(html);
+    } else if (local === "AlternateContent") {
+      const branch = alternateContentBranch(child);
+      const html = branch ? collectBlocks(branch, ctx) : "";
       if (html) blocks.push(html);
     } else if (
       local === "sdt" ||

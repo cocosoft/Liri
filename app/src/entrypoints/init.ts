@@ -789,14 +789,12 @@ async function startDeferredPrefetches(): Promise<void> {
             setSessionGatewayKernelProjectionProvider,
           } = await import('@modules/session');
           const {
-            createKernelRuntimeProvider,
+            getSharedKernelRuntimeProvider,
             createGatewayKernelRead,
             createGatewayKernelFork,
             createGatewayKernelProjection,
           } = await import('../chat/manager/kernelRuntimeProvider.js');
-          const kernelReadProvider = createKernelRuntimeProvider({
-            registerShutdown: true,
-          });
+          const kernelReadProvider = getSharedKernelRuntimeProvider();
           setSessionGatewayKernelReadProvider(() =>
             createGatewayKernelRead(kernelReadProvider)
           );

@@ -8,6 +8,7 @@
 import fs from "fs/promises";
 import { getLogger } from "@openliri/infra/monitoring";
 import {
+  addDeletedRange,
   isSeqInDeletedRanges,
   type DeletedSeqRange,
 } from "../storage/deletedRanges";
@@ -64,6 +65,27 @@ export function extractSessionProjectionOverlayFromEvents(
     return { deletedMessageRanges, messageOverrides };
   }
   return null;
+}
+
+/**
+ * 合并投影覆盖快照：删除墓碑取并集（区间归并），编辑覆盖后写优先。
+ * 用于事件事实源与旧 metadata 兼容桥合并（事件日志不因 metadata 缺失而丢失旧覆盖）。
+ */
+export function mergeSessionProjectionOverlays(
+  base?: SessionProjectionOverlay | null,
+  next?: SessionProjectionOverlay | null,
+): SessionProjectionOverlay {
+  let ranges: DeletedSeqRange[] = [...(base?.deletedMessageRanges ?? [])];
+  for (const range of next?.deletedMessageRanges ?? []) {
+    ranges = addDeletedRange(ranges, range);
+  }
+  return {
+    deletedMessageRanges: ranges,
+    messageOverrides: {
+      ...(base?.messageOverrides ?? {}),
+      ...(next?.messageOverrides ?? {}),
+    },
+  };
 }
 
 /**

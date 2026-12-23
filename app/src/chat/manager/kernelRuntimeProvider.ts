@@ -19,7 +19,9 @@ import { getLogger } from '@openliri/infra/monitoring';
 import {
   KernelSessionRuntime,
   SessionNotFoundError,
+  SessionStatus,
   type SessionGatewayKernelRead,
+  type SessionStats,
   type UnifiedSession,
 } from '@modules/session';
 import type { LiriEvent } from '@modules/session/types/events';
@@ -456,6 +458,43 @@ export class KernelRuntimeProvider {
     return list[0] ?? null;
   }
 
+  async getKernelSessionStats(
+    sessionId?: string
+  ): Promise<SessionStats | null> {
+    if (sessionId) {
+      const session = await this.getKernelSessionById(sessionId);
+      if (!session) return null;
+      return {
+        totalSessions: 1,
+        activeSessions: session.status === SessionStatus.ACTIVE ? 1 : 0,
+        archivedSessions: session.status === SessionStatus.ARCHIVED ? 1 : 0,
+        averageSessionDuration: 0,
+        totalMessages: Number(session.metadata?.messageCount ?? 0),
+        sessions: [session.id],
+      };
+    }
+    const sessions = await this.getKernelSessionList();
+    if (sessions === null) return null;
+    let totalMessages = 0;
+    let activeSessions = 0;
+    let archivedSessions = 0;
+    const ids: string[] = [];
+    for (const session of sessions) {
+      ids.push(session.id);
+      totalMessages += Number(session.metadata?.messageCount ?? 0);
+      if (session.status === SessionStatus.ACTIVE) activeSessions += 1;
+      if (session.status === SessionStatus.ARCHIVED) archivedSessions += 1;
+    }
+    return {
+      totalSessions: sessions.length,
+      activeSessions,
+      archivedSessions,
+      averageSessionDuration: 0,
+      totalMessages,
+      sessions: ids,
+    };
+  }
+
   async searchKernelMessages(
     query: string,
     options?: {
@@ -575,5 +614,6 @@ export function createGatewayKernelRead(
       provider.readSessionEventsForKernel(sessionId),
     isKernelSession: (sessionId) => provider.isKernelSession(sessionId),
     getSession: (sessionId) => provider.getKernelSessionById(sessionId),
+    getSessionStats: (sessionId) => provider.getKernelSessionStats(sessionId),
   };
 }

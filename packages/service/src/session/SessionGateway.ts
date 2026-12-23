@@ -151,6 +151,7 @@ import {
   mergeKernelMessageSearch,
   mergeKernelSessionSearchHits,
 } from "./gateway/kernelSearchMerge.js";
+import { mergeKernelSessionStats } from "./gateway/kernelStatsMerge.js";
 import type { ArchivableSession } from "./archive/SessionArchiver.js";
 import type {
   ArchiveResult,
@@ -1329,36 +1330,41 @@ export class SessionGateway {
    * 获取会话统计
    */
   async getSessionStats(sessionId?: string): Promise<SessionStats> {
+    const kernelRead =
+      this.config.kernelRead ?? getSessionGatewayKernelReadProvider();
+    const kernelStatsHook = kernelRead?.getSessionStats;
     if (sessionId) {
+      if (kernelStatsHook) {
+        try {
+          const kernelStats = await kernelStatsHook(sessionId);
+          if (kernelStats) return kernelStats;
+        } catch (err) {
+          logger.warn("SessionGateway: 内核会话统计读取失败，回退旧存储", {
+            sessionId,
+            error: errText(err),
+          });
+        }
+      }
       return (await this.store()).getSessionStats(sessionId);
     }
 
-    const sessions = await this.listSessions();
-    const stats: SessionStats = {
-      totalSessions: sessions.length,
-      activeSessions: sessions.filter((s) => s.status === SessionStatus.ACTIVE)
-        .length,
-      archivedSessions: sessions.filter(
-        (s) => s.status === SessionStatus.ARCHIVED,
-      ).length,
-      averageSessionDuration: 0,
-      totalMessages: 0,
-    };
-
-    let totalDuration = 0;
-    for (const session of sessions) {
-      const sessionStats = await (
-        await this.store()
-      ).getSessionStats(session.id);
-      totalDuration += sessionStats.averageSessionDuration;
-      stats.totalMessages += sessionStats.totalMessages;
+    const store = await this.store();
+    const base = await store.getSessionStats();
+    if (!kernelStatsHook) return base;
+    try {
+      const kernelStats = await kernelStatsHook();
+      if (!kernelStats) return base;
+      return await mergeKernelSessionStats({
+        base,
+        kernelStats,
+        getOldStats: (id) => store.getSessionStats(id),
+      });
+    } catch (err) {
+      logger.warn("SessionGateway: 内核会话统计读取失败，回退旧存储", {
+        error: errText(err),
+      });
+      return base;
     }
-
-    if (sessions.length > 0) {
-      stats.averageSessionDuration = totalDuration / sessions.length;
-    }
-
-    return stats;
   }
 
   /**

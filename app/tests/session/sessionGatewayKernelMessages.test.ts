@@ -390,6 +390,31 @@ describe('SessionGateway 内核消息读取钩子（P3）', () => {
     expect(results).toEqual([]);
   });
 
+  test('getSessionStats 内核钩子：单会话优先内核统计，全局避免双计', async () => {
+    const root = newRoot();
+    const gateway = new SessionGateway({
+      storageConfig: { type: StorageType.FILESYSTEM, basePath: root },
+      kernelRead: {
+        getSessionStats: async (sessionId) =>
+          sessionId === undefined || sessionId === 's-k'
+            ? {
+                totalSessions: 1,
+                activeSessions: 1,
+                archivedSessions: 0,
+                averageSessionDuration: 0,
+                totalMessages: 7,
+                sessions: ['s-k'],
+              }
+            : null,
+      },
+    });
+    const single = await gateway.getSessionStats('s-k');
+    expect(single.totalMessages).toBe(7);
+    const global = await gateway.getSessionStats();
+    expect(global.totalMessages).toBe(7);
+    expect(global.sessions).toContain('s-k');
+  });
+
   test('钩子返回 null 或抛错 ⇒ 回退旧存储', async () => {
     const root = newRoot();
     const nullGateway = new SessionGateway({

@@ -6,7 +6,11 @@
  */
 import type { UnifiedMessage } from "../types/UnifiedMessage.js";
 import type { LiriEvent } from "../types/events.js";
-import type { UnifiedSession, SessionFilter } from "../types/UnifiedSession.js";
+import type {
+  UnifiedSession,
+  SessionFilter,
+  SessionStats,
+} from "../types/UnifiedSession.js";
 import type { LiteSessionSummary } from "./LiteSessionLister.js";
 import type { FTSSearchMeta, FTSSearchResult } from "../FTS5SearchEngine.js";
 
@@ -41,6 +45,8 @@ export interface SessionGatewayKernelRead {
   isKernelSession?: (sessionId: string) => Promise<boolean>;
   /** 旧存储缺失时的内核会话元数据兜底读取（内核-only/迁移无 session.json 场景） */
   getSession?: (sessionId: string) => Promise<UnifiedSession | null>;
+  /** 会话统计（内核投影计数；null = 未启用/回退旧存储） */
+  getSessionStats?: (sessionId?: string) => Promise<SessionStats | null>;
 }
 
 type KernelReadProvider = () => SessionGatewayKernelRead | null;

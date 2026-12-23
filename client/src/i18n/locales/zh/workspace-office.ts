@@ -386,7 +386,7 @@ export const zhWorkspaceOffice = {
   xlsxUnsupportedCharts: "图表",
   xlsxUnsupportedImages: "图片",
   xlsxUnsupportedShapes: "形状",
-  xlsxUnsupportedConditionalFormatting: "条件格式",
+  xlsxUnsupportedConditionalFormatting: "部分复杂条件格式",
   xlsxUnsupportedSeparator: "、",
   xlsxPrevSheet: "上一个工作表",
   xlsxNextSheet: "下一个工作表",

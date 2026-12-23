@@ -19,6 +19,11 @@ import {
   findMatchRanges,
   type SearchMatchOptions,
 } from "../../../ChatArea/pdfSearch";
+import {
+  computeXlsxConditionalFormats,
+  extractXlsxConditionalFormats,
+  type XlsxCfBlock,
+} from "./xlsxConditionalFormat";
 
 /** 单 sheet 最大渲染行列（超出部分截断并给出提示，避免大表撑爆 DOM） */
 export const XLSX_MAX_ROWS = 300;
@@ -38,6 +43,10 @@ export interface XlsxCellData extends XlsxCellStyle {
   colSpan?: number;
   /** 纯色填充背景（#RRGGBB，来自 SheetJS cell.s；无填充缺省） */
   fill?: string;
+  /** 条件格式数据条（比例 0–1 与颜色） */
+  dataBar?: { ratio: number; color: string };
+  /** 条件格式图标集符号 */
+  icon?: string;
 }
 
 export interface XlsxSheetModel {
@@ -180,6 +189,7 @@ export function buildSheetModel(
   sheet: XLSX.WorkSheet,
   styles?: XlsxStyleSource,
   layout?: XlsxSheetLayoutDefaults,
+  conditionalFormats?: readonly XlsxCfBlock[],
 ): XlsxSheetModel {
   const meta = sheet as SheetWithMeta;
   const defaultRowHeightPx =
@@ -278,6 +288,61 @@ export function buildSheetModel(
       if (fill) data.fill = fill;
       if (style) Object.assign(data, style);
       cells[`${r}:${c}`] = data;
+    }
+  }
+
+  if (conditionalFormats && conditionalFormats.length > 0) {
+    const getCellText = (absR: number, absC: number): string => {
+      const cell = sheet[
+        XLSX.utils.encode_cell({ r: absR, c: absC })
+      ] as XLSX.CellObject | undefined;
+      if (!cell) return "";
+      const formatted = XLSX.utils.format_cell(cell);
+      return formatted ?? (cell.v == null ? "" : String(cell.v));
+    };
+    const getCellValue = (absR: number, absC: number): number | undefined => {
+      const cell = sheet[
+        XLSX.utils.encode_cell({ r: absR, c: absC })
+      ] as XLSX.CellObject | undefined;
+      return cell &&
+        cell.t === "n" &&
+        typeof cell.v === "number" &&
+        Number.isFinite(cell.v)
+        ? cell.v
+        : undefined;
+    };
+    const overlays = computeXlsxConditionalFormats(
+      conditionalFormats,
+      getCellText,
+      getCellValue,
+      { startRow, startCol, rowCount, colCount },
+    );
+    for (const [key, overlay] of overlays) {
+      let data = cells[key];
+      if (!data) {
+        if (
+          !overlay.fill &&
+          !overlay.color &&
+          !overlay.bold &&
+          !overlay.italic &&
+          !overlay.underline &&
+          !overlay.strike &&
+          !overlay.dataBar &&
+          !overlay.icon
+        ) {
+          continue;
+        }
+        data = { text: "" };
+        cells[key] = data;
+      }
+      if (overlay.fill) data.fill = overlay.fill;
+      if (overlay.color) data.color = overlay.color;
+      if (overlay.bold) data.bold = true;
+      if (overlay.italic) data.italic = true;
+      if (overlay.underline) data.underline = true;
+      if (overlay.strike) data.strike = true;
+      if (overlay.dataBar) data.dataBar = overlay.dataBar;
+      if (overlay.icon) data.icon = overlay.icon;
     }
   }
 
@@ -500,6 +565,7 @@ function buildSheets(
   stylesBySheet?: Map<string, XlsxSheetStyleContext>,
   freezesBySheet?: Map<string, XlsxFreezePane>,
   layoutsBySheet?: Map<string, XlsxSheetLayoutDefaults>,
+  conditionalsBySheet?: Map<string, XlsxCfBlock[]>,
 ): XlsxSheetModel[] {
   const metaSheets =
     (workbook as XLSX.WorkBook & WorkbookWithVisibility).Workbook?.Sheets ?? [];
@@ -510,6 +576,7 @@ function buildSheets(
       sheet ?? {},
       stylesBySheet?.get(name),
       layoutsBySheet?.get(name),
+      conditionalsBySheet?.get(name),
     );
     const meta =
       metaSheets.find((item) => item.name === name) ?? metaSheets[index];
@@ -538,6 +605,7 @@ export function parseXlsxWorkbook(
     extractXlsxSheetStyles(data),
     extractXlsxFreezePanes(data),
     extractXlsxSheetLayoutDefaults(data),
+    extractXlsxConditionalFormats(data),
   );
 }
 
@@ -557,6 +625,7 @@ export function parseXlsxWorkbookBundle(
       extractXlsxSheetStyles(data),
       extractXlsxFreezePanes(data),
       extractXlsxSheetLayoutDefaults(data),
+      extractXlsxConditionalFormats(data),
     ),
     unsupported: detectXlsxUnsupportedFeatures(data),
   };

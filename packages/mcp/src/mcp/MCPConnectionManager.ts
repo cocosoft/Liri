@@ -11,14 +11,14 @@
  * - 所有查询操作改为委托 getMCPServerManager()
  */
 
-import { getLogger } from '@openliri/infra/monitoring';
-import { handleError } from '@openliri/infra/error';
+import { getLogger } from "@openliri/infra/monitoring";
+import { handleError } from "@openliri/infra/error";
 
-const logger = getLogger('services:mcp:connManager');
+const logger = getLogger("services:mcp:connManager");
 import {
   getMcpToolsCommandsAndResources,
   reconnectMcpServerImpl,
-} from './client';
+} from "./client";
 import {
   MCPServerStatus,
   type ConnectedMCPServer,
@@ -30,16 +30,16 @@ import {
   type ScopedMcpServerConfig,
   type ServerResource,
   type SerializedTool,
-} from './types';
+} from "./types";
 import {
   MCP_RECONNECT_INITIAL_BACKOFF_MS,
   MCP_RECONNECT_MAX_BACKOFF_MS,
-} from './types';
-import type { McpCommand } from './commandManager';
-import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
-import { getMCPServerManager } from './MCPServerManager';
+} from "./types";
+import type { McpCommand } from "./commandManager";
+import { AppError, ErrorCategory, ErrorSeverity } from "@openliri/infra/error";
+import { getMCPServerManager } from "./MCPServerManager";
 // 2026-10-08（MCP 双轨收敛 C-1）：SDK 客户端取用的**单一入口**返回类型
-import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 
 // 重连常量
 const MCP_MANAGER_MAX_RECONNECT_ATTEMPTS = 5;
@@ -50,14 +50,14 @@ const MCP_BATCH_FLUSH_MS = 16;
 /**
  * C1 连接状态 → `MCPServerStatus`（C-3 投影映射）
  */
-function toServerStatus(type: MCPServerConnection['type']): MCPServerStatus {
+function toServerStatus(type: MCPServerConnection["type"]): MCPServerStatus {
   switch (type) {
-    case 'connected':
+    case "connected":
       return MCPServerStatus.CONNECTED;
-    case 'pending':
+    case "pending":
       return MCPServerStatus.CONNECTING;
-    case 'failed':
-    case 'needs-auth':
+    case "failed":
+    case "needs-auth":
       return MCPServerStatus.ERROR;
     default:
       return MCPServerStatus.DISCONNECTED;
@@ -113,7 +113,7 @@ export class MCPConnectionManager {
    * 使用 client.ts 获取 MCPServerConnection 对象（含 SDK Client），同时注册到 MCPServerManager
    */
   async initialize(
-    configs: Record<string, ScopedMcpServerConfig>
+    configs: Record<string, ScopedMcpServerConfig>,
   ): Promise<void> {
     try {
       const manager = getMCPServerManager();
@@ -126,7 +126,7 @@ export class MCPConnectionManager {
       }) => {
         this.updateServer(result);
         const { connection, tools } = result;
-        if (connection.type === 'connected') {
+        if (connection.type === "connected") {
           manager.addServer(connection.name, connection.config);
         }
       };
@@ -141,8 +141,8 @@ export class MCPConnectionManager {
       await manager.initialize();
     } catch (error) {
       await handleError(error, {
-        module: 'services:mcp:connection',
-        action: 'initialize',
+        module: "services:mcp:connection",
+        action: "initialize",
       });
     }
   }
@@ -163,9 +163,36 @@ export class MCPConnectionManager {
     if (!this.flushTimer) {
       this.flushTimer = setTimeout(
         () => this.flushPendingUpdates(),
-        MCP_BATCH_FLUSH_MS
+        MCP_BATCH_FLUSH_MS,
       );
     }
+  }
+
+  /**
+   * 将一条连接更新写入 clientCache / toolsCache / 投影（同步执行）。
+   */
+  private applyUpdate(update: {
+    connection: MCPServerConnection;
+    tools?: SerializedTool[];
+  }): void {
+    const { connection, tools } = update;
+
+    // 缓存 SDK Client 引用（所有状态都缓存，供消费者查询状态）
+    this.clientCache.set(connection.name, connection);
+
+    // 缓存工具数据
+    if (tools && tools.length > 0) {
+      this.toolsCache.set(connection.name, tools);
+    }
+
+    // 已连接的服务注册 onclose 事件
+    if (connection.type === "connected") {
+      (connection as unknown as ConnectedMCPServer).client.onclose = () =>
+        this.handleDisconnect(connection);
+    }
+
+    // C-3 投影：把 C1 状态/工具推给 MCPServerManager（消除双连接后其为唯一数据源）
+    this.pushProjection(connection);
   }
 
   /**
@@ -183,26 +210,24 @@ export class MCPConnectionManager {
     this.flushTimer = null;
 
     for (const update of updates) {
-      const { connection, tools } = update;
-
-      // 缓存 SDK Client 引用（所有状态都缓存，供消费者查询状态）
-      this.clientCache.set(connection.name, connection);
-
-      // 缓存工具数据
-      if (tools && tools.length > 0) {
-        this.toolsCache.set(connection.name, tools);
-      }
-
-      // 已连接的服务注册 onclose 事件
-      if (connection.type === 'connected') {
-        (connection as unknown as ConnectedMCPServer).client.onclose = () =>
-          this.handleDisconnect(connection);
-      }
-
-      // C-3 投影：把 C1 状态/工具推给 MCPServerManager（消除双连接后其为唯一数据源）
-      this.pushProjection(connection);
+      this.applyUpdate(update);
     }
 
+    this.emitStateChange();
+  }
+
+  /**
+   * 外部模块（如 DocModule 内置 OfficeCLI 直连）完成 SDK 连接后**同步**回填连接与工具。
+   *
+   * 不能走 16ms 批量队列：紧随其后的 `mcpSystem.refreshAllTools()` 会按
+   * `getServer().type === 'connected'` 判定能否注册该服务器工具，异步刷新会导致
+   * 合法连接被当作 pending 而跳过工具注册（真机：officecli 已连接但 0 个工具）。
+   */
+  registerExternalConnection(
+    connection: MCPServerConnection,
+    tools: SerializedTool[] = [],
+  ): void {
+    this.applyUpdate({ connection, tools });
     this.emitStateChange();
   }
 
@@ -217,7 +242,7 @@ export class MCPConnectionManager {
     getMCPServerManager().setProjection(connection.name, {
       status: toServerStatus(connection.type),
       tools: tools.map(toToolDefinition),
-      error: connection.type === 'failed' ? connection.error : undefined,
+      error: connection.type === "failed" ? connection.error : undefined,
     });
   }
 
@@ -227,11 +252,11 @@ export class MCPConnectionManager {
    * 处理服务器断开连接
    */
   private handleDisconnect(client: MCPServerConnection): void {
-    const configType = client.config.type ?? 'stdio';
+    const configType = client.config.type ?? "stdio";
 
-    if (configType === 'stdio' || configType === 'sdk') {
+    if (configType === "stdio" || configType === "sdk") {
       this.updateServer({
-        connection: { ...client, type: 'failed' } as MCPServerConnection,
+        connection: { ...client, type: "failed" } as MCPServerConnection,
       });
       return;
     }
@@ -249,7 +274,7 @@ export class MCPConnectionManager {
    * 指数退避重连
    */
   private async reconnectWithBackoff(
-    client: MCPServerConnection
+    client: MCPServerConnection,
   ): Promise<void> {
     for (
       let attempt = 1;
@@ -259,7 +284,7 @@ export class MCPConnectionManager {
       this.updateServer({
         connection: {
           ...client,
-          type: 'pending',
+          type: "pending",
           reconnectAttempt: attempt,
           maxReconnectAttempts: MCP_MANAGER_MAX_RECONNECT_ATTEMPTS,
         } as MCPServerConnection,
@@ -268,9 +293,9 @@ export class MCPConnectionManager {
       try {
         const result = await reconnectMcpServerImpl(client.name, client.config);
 
-        if (result.connection.type === 'connected') {
+        if (result.connection.type === "connected") {
           logger.info(
-            `Reconnection successful for server ${client.name} (attempt ${attempt})`
+            `Reconnection successful for server ${client.name} (attempt ${attempt})`,
           );
           this.reconnectTimers.delete(client.name);
           this.updateServer(result);
@@ -279,7 +304,7 @@ export class MCPConnectionManager {
 
         if (attempt === MCP_MANAGER_MAX_RECONNECT_ATTEMPTS) {
           logger.warn(
-            `Max reconnection attempts reached for server ${client.name}`
+            `Max reconnection attempts reached for server ${client.name}`,
           );
           this.reconnectTimers.delete(client.name);
           this.updateServer(result);
@@ -287,21 +312,21 @@ export class MCPConnectionManager {
         }
       } catch (error) {
         await handleError(error, {
-          module: 'services:mcp:connection',
-          action: 'reconnect_attempt',
+          module: "services:mcp:connection",
+          action: "reconnect_attempt",
           context: { serverName: client.name, attempt },
         });
 
         if (attempt === MCP_MANAGER_MAX_RECONNECT_ATTEMPTS) {
           logger.warn(
-            `Max reconnection attempts reached for server ${client.name}`
+            `Max reconnection attempts reached for server ${client.name}`,
           );
           this.reconnectTimers.delete(client.name);
           this.updateServer({
             connection: {
               ...client,
-              type: 'failed',
-              error: error instanceof Error ? error.message : 'Unknown error',
+              type: "failed",
+              error: error instanceof Error ? error.message : "Unknown error",
             } as MCPServerConnection,
           });
           return;
@@ -310,11 +335,11 @@ export class MCPConnectionManager {
 
       const backoffMs = Math.min(
         MCP_RECONNECT_INITIAL_BACKOFF_MS * Math.pow(2, attempt - 1),
-        MCP_RECONNECT_MAX_BACKOFF_MS
+        MCP_RECONNECT_MAX_BACKOFF_MS,
       );
 
       logger.info(
-        `Scheduling reconnection attempt ${attempt + 1} for server ${client.name} in ${backoffMs}ms`
+        `Scheduling reconnection attempt ${attempt + 1} for server ${client.name} in ${backoffMs}ms`,
       );
 
       await new Promise<void>((resolve) => {
@@ -337,7 +362,7 @@ export class MCPConnectionManager {
         `Server not found: ${serverName}`,
         ErrorCategory.EXECUTION,
         ErrorSeverity.HIGH,
-        '1000'
+        "1000",
       );
     }
 
@@ -352,13 +377,13 @@ export class MCPConnectionManager {
       await manager.reconnectServer(serverName);
       this.clientCache.set(serverName, {
         ...cached,
-        type: 'connected',
+        type: "connected",
       } as MCPServerConnection);
     } catch (error) {
       this.clientCache.set(serverName, {
         ...cached,
-        type: 'failed',
-        error: error instanceof Error ? error.message : 'Unknown error',
+        type: "failed",
+        error: error instanceof Error ? error.message : "Unknown error",
       } as MCPServerConnection);
     }
 
@@ -381,15 +406,15 @@ export class MCPConnectionManager {
         // 根据 MCPServerManager 的状态更新 clientCache
         this.clientCache.set(serverName, {
           ...existing,
-          type: existing.type === 'connected' ? 'failed' : 'connected',
+          type: existing.type === "connected" ? "failed" : "connected",
         } as MCPServerConnection);
         // C-3：同步投影（状态变更必须反映到 MCPServerManager）
         this.pushProjection(this.clientCache.get(serverName)!);
       }
     } catch (error) {
       await handleError(error, {
-        module: 'services:mcp:connection',
-        action: 'toggle_server',
+        module: "services:mcp:connection",
+        action: "toggle_server",
         context: { serverName },
       });
     }
@@ -452,7 +477,7 @@ export class MCPConnectionManager {
    */
   getSdkClient(serverName: string): Client | undefined {
     const cached = this.clientCache.get(serverName);
-    if (!cached || cached.type !== 'connected') return undefined;
+    if (!cached || cached.type !== "connected") return undefined;
     return (cached as ConnectedMCPServer).client as unknown as Client;
   }
 
@@ -492,16 +517,16 @@ export class MCPConnectionManager {
    *   （"未连接 / 在途"，**非失败**）。
    */
   private fromManagerInfo(
-    info: MCPServerConnectionInfo
+    info: MCPServerConnectionInfo,
   ): PendingMCPServer | FailedMCPServer {
     const base = {
       name: info.name,
       config: info.config as ScopedMcpServerConfig,
     };
     if (info.status === MCPServerStatus.ERROR) {
-      return { ...base, type: 'failed', error: info.error };
+      return { ...base, type: "failed", error: info.error };
     }
-    return { ...base, type: 'pending' };
+    return { ...base, type: "pending" };
   }
 
   /**
@@ -551,13 +576,13 @@ export class MCPConnectionManager {
     // （真实 e2e 里必须手动 `client.close()` 才能让进程干净退出，即为该缺陷的直接证据）。
     const cachedConnections = Array.from(this.clientCache.values());
     for (const conn of cachedConnections) {
-      if (conn.type !== 'connected') continue;
+      if (conn.type !== "connected") continue;
       try {
         await conn.cleanup();
       } catch (error) {
         await handleError(error, {
-          module: 'services:mcp:connection',
-          action: 'close_sdk_client',
+          module: "services:mcp:connection",
+          action: "close_sdk_client",
           context: { serverName: conn.name },
         });
       }
@@ -590,7 +615,7 @@ export class MCPConnectionManager {
    * 触发状态更新事件
    */
   private emitStateChange(): void {
-    logger.debug('MCP state changed');
+    logger.debug("MCP state changed");
   }
 }
 

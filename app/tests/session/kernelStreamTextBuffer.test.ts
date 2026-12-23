@@ -103,12 +103,26 @@ describe('内核流式正文缓冲（W5）', () => {
     await logStore.bufferStreamTextChunk('s-buf', 'a1', 'hello ');
     await logStore.bufferStreamTextChunk('s-buf', 'a1', 'world');
     expect(logStore.hasStreamedTextForMessage('s-buf', 'a1')).toBe(true);
-    // 非正文事件写入前自动 flush 正文缓冲
+    // 读前自动 flush 内核正文缓冲（Read-Your-Writes）
+    const midBatch = await logStore.readSessionEvents('s-buf', {
+      types: ['assistant/text-batch'],
+    });
+    expect(midBatch).toHaveLength(1);
+    expect((midBatch[0].data as { content?: string }).content).toBe(
+      'hello world'
+    );
+    // 非正文事件写入前自动 flush 正文缓冲，保持顺序
+    await logStore.bufferStreamTextChunk('s-buf', 'a1', ' more');
     const status = await logStore.appendStreamEvent(
       's-buf',
       ev(0, 'assistant/status', { type: 'info', message: 'after' }, 's-buf')
     );
     expect(status.ok).toBe(true);
+    // 退出路径统一 flush 所有待落盘内核正文缓冲
+    await logStore.bufferStreamTextChunk('s-buf', 'a2', 'tail');
+    expect(await logStore.flushAllPendingEventBuffers()).toBeGreaterThanOrEqual(
+      1
+    );
     const read = provider.getKernelStreamRead();
     const events = (await read!.readSessionEvents('s-buf')) ?? [];
     const types = events.map((e) => e.type);
@@ -116,9 +130,12 @@ describe('内核流式正文缓冲（W5）', () => {
     expect(types.indexOf('assistant/text-batch')).toBeLessThan(
       types.indexOf('assistant/status')
     );
-    const batch = events.find((e) => e.type === 'assistant/text-batch');
-    expect((batch?.data as { content?: string }).content).toBe('hello world');
-    expect((batch?.data as { messageId?: string }).messageId).toBe('a1');
+    const batches = events.filter((e) => e.type === 'assistant/text-batch');
+    expect(
+      batches.map((e) => (e.data as { content?: string }).content)
+    ).toEqual(['hello world', ' more', 'tail']);
+    expect((batches[0]?.data as { messageId?: string }).messageId).toBe('a1');
+    expect((batches[2]?.data as { messageId?: string }).messageId).toBe('a2');
     expect(
       existsSync(join(dataDir, 'sessions', hash, 's-buf', 'events.jsonl'))
     ).toBe(false);

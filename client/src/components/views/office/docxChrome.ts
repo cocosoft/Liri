@@ -25,6 +25,11 @@ import {
   type DocxBodyParagraphStyle,
 } from "./docxBodyStyle";
 import {
+  emuToPx,
+  parseVmlShapeSize,
+  type DocxBodyImageStyle,
+} from "./docxImageStyle";
+import {
   DEFAULT_CELL_MARGINS,
   parseCellMargins,
   type CellMargins,
@@ -335,34 +340,41 @@ function renderDrawing(el: Element, ctx: HeaderFooterContext): string {
   const blip = descendants.find((node) => node.localName === "blip");
   const embed = blip ? attrOf(blip, "embed") : undefined;
   const src = mediaDataUri(ctx, embed);
+  const unsupportedPlaceholder = (relId: string | undefined): string | null => {
+    if (!relId) return null;
+    const target = ctx.rels.get(relId);
+    if (!target) return null;
+    const ext = target.split(".").pop()?.toLowerCase() ?? "";
+    if (ext === "emf" || ext === "wmf") {
+      return `<span style="display:inline-block;padding:2px 6px;border:1px dashed #9ca3af;border-radius:3px;color:#6b7280;font-size:12px">${ext.toUpperCase()} 图片</span>`;
+    }
+    return null;
+  };
   if (src) {
     const extent = descendants.find((node) => node.localName === "extent");
+    const cx = extent ? Number(attrOf(extent, "cx")) : Number.NaN;
     const cy = extent ? Number(attrOf(extent, "cy")) : Number.NaN;
-    const heightPx =
-      Number.isFinite(cy) && cy > 0 ? Math.min(32, Math.max(12, Math.round(cy / 9525))) : 18;
+    const widthPx = Number.isFinite(cx) && cx > 0 ? emuToPx(cx) : undefined;
+    const heightPx = Number.isFinite(cy) && cy > 0 ? emuToPx(cy) : undefined;
     parts.push(
-      `<img src="${src}" alt="" style="display:inline-block;height:${heightPx}px;width:auto;max-width:100%;vertical-align:middle"/>`,
+      `<img src="${src}" alt="" style="display:inline-block;${widthPx !== undefined ? `width:${widthPx}px;` : "width:auto;"}${heightPx !== undefined ? `height:${heightPx}px;` : "height:18px;"}max-width:100%;object-fit:contain;vertical-align:middle"/>`,
     );
   } else {
     // 旧式 VML 图片：<v:shape><v:imagedata r:id="..."/>
     const imageData = descendants.find((node) => node.localName === "imagedata");
-    const vmlSrc = imageData
-      ? mediaDataUri(ctx, attrOf(imageData, "id"))
-      : undefined;
+    const vmlId = imageData ? attrOf(imageData, "id") : undefined;
+    const vmlSrc = mediaDataUri(ctx, vmlId);
     if (vmlSrc) {
       const shape = descendants.find((node) => node.localName === "shape");
-      const shapeStyle = shape ? attrOf(shape, "style") ?? "" : "";
-      const heightRaw = /height\s*:\s*([\d.]+)\s*pt/i.exec(shapeStyle)?.[1];
-      const widthRaw = /width\s*:\s*([\d.]+)\s*pt/i.exec(shapeStyle)?.[1];
-      const heightPx = heightRaw
-        ? Math.min(48, Math.max(12, Math.round(Number(heightRaw) * (96 / 72))))
-        : 18;
-      const widthPx = widthRaw
-        ? Math.min(240, Math.max(12, Math.round(Number(widthRaw) * (96 / 72))))
-        : null;
+      const size = parseVmlShapeSize(shape ? attrOf(shape, "style") : undefined);
+      const widthPx = size.widthPx;
+      const heightPx = size.heightPx;
       parts.push(
-        `<img src="${vmlSrc}" alt="" style="display:inline-block;height:${heightPx}px;${widthPx ? `width:${widthPx}px;` : "width:auto;"}max-width:100%;vertical-align:middle"/>`,
+        `<img src="${vmlSrc}" alt="" style="display:inline-block;${widthPx !== undefined ? `width:${widthPx}px;` : "width:auto;"}${heightPx !== undefined ? `height:${heightPx}px;` : "height:18px;"}max-width:100%;object-fit:contain;vertical-align:middle"/>`,
       );
+    } else {
+      const placeholder = unsupportedPlaceholder(embed) ?? unsupportedPlaceholder(vmlId);
+      if (placeholder) parts.push(placeholder);
     }
   }
   // DrawingML / VML 文本框：页眉页脚常用形状承载说明文字
@@ -1094,6 +1106,8 @@ export interface PreparedDocxPreview {
   bodyParagraphs: DocxBodyParagraphStyle[];
   /** 正文表格布局样式（列宽/合并/边框/边距/行高） */
   bodyTables: DocxBodyTableStyle[];
+  /** 正文图片尺寸与浮动定位 */
+  bodyImages: DocxBodyImageStyle[];
 }
 
 /** 解析页眉页脚，并在需要时预补丁 `w:pageBreakBefore` 供 mammoth 读取 */
@@ -1108,6 +1122,7 @@ export function prepareDocxPreview(input: ArrayBuffer): PreparedDocxPreview {
       chrome: EMPTY_DOCX_CHROME,
       bodyParagraphs: [],
       bodyTables: [],
+      bodyImages: [],
     };
   }
   const readText = (name: string): string | undefined =>
@@ -1207,9 +1222,12 @@ export function prepareDocxPreview(input: ArrayBuffer): PreparedDocxPreview {
       zipped.byteOffset + zipped.byteLength,
     ) as ArrayBuffer;
   }
-  const { paragraphs: bodyParagraphs, tables: bodyTables } =
-    collectDocxBodyStyles(documentXml, styleSheet);
-  return { arrayBuffer, chrome, bodyParagraphs, bodyTables };
+  const {
+    paragraphs: bodyParagraphs,
+    tables: bodyTables,
+    images: bodyImages,
+  } = collectDocxBodyStyles(documentXml, styleSheet);
+  return { arrayBuffer, chrome, bodyParagraphs, bodyTables, bodyImages };
 }
 
 /** 将 mammoth 输出中的 `<hr class="docx-page-break">` 归一化为块级分页标记 */

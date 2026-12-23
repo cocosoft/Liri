@@ -459,10 +459,10 @@ pre code.hljs {
   font-weight: 600;
 }
 .office-docx-body img {
-  display: block;
+  display: inline-block;
   max-width: 100%;
   height: auto;
-  margin: 0.8em auto;
+  vertical-align: baseline;
 }
 .office-docx-body a {
   color: #2563eb;

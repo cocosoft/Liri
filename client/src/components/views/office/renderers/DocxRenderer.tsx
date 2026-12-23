@@ -34,6 +34,7 @@ import { usePreviewFindShortcut } from "../../../../hooks/usePreviewFindShortcut
 import { paginateDocxHtml } from "../docxPagination";
 import { applyDocxBodyStyles } from "../docxBodyStyle";
 import { applyDocxBodyTables } from "../docxTableStyle";
+import { applyDocxBodyImages } from "../docxImageStyle";
 import {
   EMPTY_DOCX_CHROME,
   fillDocxPageTokens,
@@ -53,7 +54,7 @@ interface DocxRendererProps {
 }
 
 /** 预览缓存载荷版本（页眉页脚样式继承/空白页修复后旧缓存需回源重解析） */
-const DOCX_PREVIEW_CACHE_VERSION = 18;
+const DOCX_PREVIEW_CACHE_VERSION = 19;
 
 /** 标题/引用样式映射（Word 样式名 → 语义 HTML） */
 const DOCX_STYLE_MAP = [
@@ -303,8 +304,19 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
           prepared.bodyParagraphs,
         );
         const withTables = applyDocxBodyTables(styled, prepared.bodyTables);
+        const firstSection = prepared.chrome.sections[0] ?? prepared.chrome;
+        const withImages = applyDocxBodyImages(
+          withTables,
+          prepared.bodyImages,
+          {
+            left: firstSection.marginLeft,
+            top: firstSection.marginTop,
+            right: firstSection.marginRight,
+            bottom: firstSection.marginBottom,
+          },
+        );
         const normalized = normalizeDocxSectionBreaks(
-          normalizeDocxPageBreaks(withTables),
+          normalizeDocxPageBreaks(withImages),
         );
         const outline = buildDocxOutline(normalized);
         setHtml(outline.html);

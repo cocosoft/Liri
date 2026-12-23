@@ -322,6 +322,28 @@ describe("FileExplorerPage", () => {
     expect(await screen.findByText("预览渲染失败")).toBeInTheDocument();
     expect(screen.getByTestId("file-page-download")).toBeInTheDocument();
   });
+
+  it("预览弹窗支持刷新重新读取文件内容", async () => {
+    vi.spyOn(fileService, "listDir").mockResolvedValue([
+      { name: "note.txt", path: "E:\\output\\note.txt", type: "file", size: 12 },
+    ]);
+    const readDetail = vi.spyOn(fileService, "readFileDetail").mockResolvedValue({
+      content: "hello",
+      isBase64: false,
+      mimeType: "text/plain",
+    });
+    render(
+      <MemoryRouter>
+        <FileExplorerPage />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByText("👁️ 预览"));
+    expect(await screen.findByTestId("file-page-refresh")).toBeInTheDocument();
+    expect(readDetail).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId("file-page-refresh"));
+    await waitFor(() => expect(readDetail).toHaveBeenCalledTimes(2));
+  });
 });
 
 describe("KnowledgePage", () => {

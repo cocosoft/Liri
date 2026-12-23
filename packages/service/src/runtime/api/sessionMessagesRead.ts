@@ -79,6 +79,7 @@ import {
   applySessionProjectionOverlay,
   extractSessionProjectionOverlayFromEvents,
   getSessionGatewayKernelReadProvider,
+  type SessionProjectionOverlay,
 } from "@modules/session";
 // P3-1（2026-11-06）：已处理/已过期审批块也要留痕（否则"有文字没卡片"）
 import {
@@ -503,9 +504,26 @@ export class SessionMessagesRead {
     return hook.readSessionEvents(sessionId);
   }
 
+  private async _readKernelProjectionOverlay(
+    sessionId: string,
+  ): Promise<SessionProjectionOverlay | null> {
+    const hook = getSessionGatewayKernelReadProvider();
+    if (!hook?.readProjectionOverlay) return null;
+    try {
+      return await hook.readProjectionOverlay(sessionId);
+    } catch (err) {
+      logger.warn("读取内核兼容投影覆盖失败，按无覆盖处理", {
+        sessionId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return null;
+    }
+  }
+
   private async _loadDerivationHead(sessionId: string): Promise<{
     eventLog?: EventLogStorage;
     kernelEvents?: LiriEvent[] | null;
+    legacyOverlay?: SessionProjectionOverlay | null;
     tailSeq: number;
     projections: UnifiedMessage[];
     mappedProjections: DerivedMessage[];
@@ -521,6 +539,10 @@ export class SessionMessagesRead {
     // （真实分区为 worktree hash，如 `57971aa3`）⇒ `exists()` 恒 false ⇒ 派生恒返回 null、
     // 事件派生路径沦为死代码。详见 `.trae/specs/event-derivation-read-path-rootfix.md`。
     const kernelEvents = await this._readKernelEvents(sessionId);
+    const legacyOverlay =
+      kernelEvents !== null
+        ? await this._readKernelProjectionOverlay(sessionId)
+        : null;
     const chatManager = this.deps.getChatManager() as unknown as {
       _getOrCreateEventLog?(sessionId: string): EventLogStorage;
     };
@@ -570,6 +592,7 @@ export class SessionMessagesRead {
     return {
       eventLog,
       kernelEvents,
+      legacyOverlay,
       tailSeq,
       projections,
       mappedProjections,
@@ -641,7 +664,13 @@ export class SessionMessagesRead {
     // ⚠️ 缓存命中路径**顺序不变**：head 不含 events ⇒ 命中时不会读事件（N-55 的省算语义保持）。
     const head = await this._loadDerivationHead(sessionId);
     if (!head) return null;
-    const { tailSeq, projections, mappedProjections, compactionRanges } = head;
+    const {
+      tailSeq,
+      projections,
+      mappedProjections,
+      compactionRanges,
+      legacyOverlay,
+    } = head;
 
     // N-55（2026-09-20，长会话读性能）：**派生结果缓存**。
     // 实测：3847 事件 / 192 消息的长会话，热读 ~34ms —— 其中"读 events"已被 EventLogStorage 的
@@ -672,6 +701,12 @@ export class SessionMessagesRead {
     let derived = deriveMessagesFromEvents(events, mappedProjections, {
       compactionRanges,
     });
+    if (legacyOverlay) {
+      derived = applySessionProjectionOverlay(
+        derived,
+        legacyOverlay,
+      ) as typeof derived;
+    }
     const eventOverlay = extractSessionProjectionOverlayFromEvents(events);
     if (eventOverlay) {
       derived = applySessionProjectionOverlay(

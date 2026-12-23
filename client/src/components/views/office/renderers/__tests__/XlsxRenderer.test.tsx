@@ -124,6 +124,36 @@ function makeStyledWorkbookBlob(): Blob {
   return new Blob([zipSync(files)]);
 }
 
+/** 手工补丁构造「空白但有填充」的单元格（真实表格中大量存在） */
+function makeEmptyStyledWorkbookBlob(): Blob {
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.aoa_to_sheet([["有值", "占位"]]),
+    "样式",
+  );
+  const buf = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+  const files = unzipSync(new Uint8Array(buf));
+  const styles = strFromU8(files["xl/styles.xml"]!)
+    .replace('<fills count="2">', '<fills count="3">')
+    .replace(
+      "</fills>",
+      '<fill><patternFill patternType="solid"><fgColor rgb="FFFFF2CC"/><bgColor indexed="64"/></patternFill></fill></fills>',
+    )
+    .replace('<cellXfs count="1">', '<cellXfs count="2">')
+    .replace(
+      "</cellXfs>",
+      '<xf numFmtId="0" fontId="0" fillId="2" borderId="0" xfId="0" applyFill="1"/></cellXfs>',
+    );
+  files["xl/styles.xml"] = strToU8(styles);
+  const sheet = strFromU8(files["xl/worksheets/sheet1.xml"]!).replace(
+    /<c r="B1"[^>]*(?:\/>|>[\s\S]*?<\/c>)/,
+    '<c r="B1" s="1"/>',
+  );
+  files["xl/worksheets/sheet1.xml"] = strToU8(sheet);
+  return new Blob([zipSync(files)]);
+}
+
 /** 手工补丁 sheetViews 构造带冻结窗格的 xlsx（冻结首行首列） */
 function makeFrozenWorkbookBlob(): Blob {
   const wb = XLSX.utils.book_new();
@@ -304,6 +334,22 @@ describe("XlsxRenderer 表格预览", () => {
     expect(cell.style.whiteSpace).toBe("pre-wrap");
     expect(cell.style.borderLeft).toContain("1px");
     expect(cell.style.borderBottom).toContain("double");
+  });
+
+  it("空白但有填充的单元格也渲染样式（不再跳过无值样式单元格）", async () => {
+    downloadMock.mockResolvedValue({
+      ok: true,
+      data: makeEmptyStyledWorkbookBlob(),
+    });
+    const { container } = render(<XlsxRenderer file={file} />);
+
+    expect(await screen.findByText("有值")).toBeInTheDocument();
+    const emptyCell = container.querySelector(
+      '[data-cell="0:1"]',
+    ) as HTMLElement | null;
+    expect(emptyCell).not.toBeNull();
+    expect(emptyCell?.textContent).toBe("");
+    expect(emptyCell?.style.backgroundColor).toBe("rgb(255, 242, 204)");
   });
 
   it("冻结窗格：冻结行列单元格使用 sticky 偏移", async () => {

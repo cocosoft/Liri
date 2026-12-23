@@ -6,12 +6,13 @@
 import * as XLSX from "xlsx";
 import { strFromU8, unzipSync } from "fflate";
 import {
-  extractXlsxCellStyles,
   extractXlsxFreezePanes,
   extractXlsxSheetLayoutDefaults,
+  extractXlsxSheetStyles,
   type XlsxCellStyle,
   type XlsxFreezePane,
   type XlsxSheetLayoutDefaults,
+  type XlsxSheetStyleContext,
 } from "./xlsxStyles";
 import {
   findMatchRanges,
@@ -148,11 +149,31 @@ function resolveRowHeight(row: XLSX.RowInfo | undefined): number | null {
   return null;
 }
 
+/** 样式来源：旧式「地址 → 样式」表，或带行/列默认样式继承的上下文 */
+export type XlsxStyleSource =
+  | Map<string, XlsxCellStyle>
+  | XlsxSheetStyleContext;
+
+function styleAt(
+  styles: XlsxStyleSource | undefined,
+  addr: string,
+  row: number,
+  col: number,
+): XlsxCellStyle | undefined {
+  if (!styles) return undefined;
+  if (styles instanceof Map) return styles.get(addr);
+  return (
+    styles.cells.get(addr) ??
+    styles.rowStyles.get(row) ??
+    styles.colStyles.get(col)
+  );
+}
+
 /** 把单个工作表转换为预览模型（限定行列上限） */
 export function buildSheetModel(
   name: string,
   sheet: XLSX.WorkSheet,
-  styles?: Map<string, XlsxCellStyle>,
+  styles?: XlsxStyleSource,
   layout?: XlsxSheetLayoutDefaults,
 ): XlsxSheetModel {
   const meta = sheet as SheetWithMeta;
@@ -208,7 +229,20 @@ export function buildSheetModel(
     for (let c = 0; c < colCount; c++) {
       const addr = XLSX.utils.encode_cell({ r: startRow + r, c: startCol + c });
       const cell = (sheet[addr] ?? undefined) as XLSX.CellObject | undefined;
-      if (!cell || (cell.v === undefined && !cell.f)) continue;
+      const style = styleAt(styles, addr, startRow + r, startCol + c);
+      const fill = cell ? resolveCellFill(cell) : undefined;
+      if (!cell && !style) continue;
+      const hasContent =
+        cell !== undefined && (cell.v !== undefined || cell.f !== undefined);
+      if (!cell || !hasContent) {
+        // 空白但带样式（边框/填充/对齐）的单元格同样要渲染，否则表格出现样式空洞
+        if (!style && !fill) continue;
+        const data: XlsxCellData = { text: "" };
+        if (fill) data.fill = fill;
+        if (style) Object.assign(data, style);
+        cells[`${r}:${c}`] = data;
+        continue;
+      }
       const formatted = XLSX.utils.format_cell(cell);
       const text = formatted ?? (cell.v == null ? "" : String(cell.v));
       const formula = cell.f
@@ -216,7 +250,7 @@ export function buildSheetModel(
           ? cell.f
           : `=${cell.f}`
         : undefined;
-      if (text === "" && !formula) continue;
+      if (text === "" && !formula && !style && !fill) continue;
       const data: XlsxCellData = { text };
       if (formula) {
         data.formula = formula;
@@ -236,9 +270,7 @@ export function buildSheetModel(
           data.value = cell.v;
         }
       }
-      const fill = resolveCellFill(cell);
       if (fill) data.fill = fill;
-      const style = styles?.get(addr);
       if (style) Object.assign(data, style);
       cells[`${r}:${c}`] = data;
     }
@@ -430,7 +462,7 @@ interface WorkbookWithVisibility {
 
 function buildSheets(
   workbook: XLSX.WorkBook,
-  stylesBySheet?: Map<string, Map<string, XlsxCellStyle>>,
+  stylesBySheet?: Map<string, XlsxSheetStyleContext>,
   freezesBySheet?: Map<string, XlsxFreezePane>,
   layoutsBySheet?: Map<string, XlsxSheetLayoutDefaults>,
 ): XlsxSheetModel[] {
@@ -468,7 +500,7 @@ export function parseXlsxWorkbook(
   const workbook = readXlsxWorkbook(data);
   return buildSheets(
     workbook,
-    extractXlsxCellStyles(data),
+    extractXlsxSheetStyles(data),
     extractXlsxFreezePanes(data),
     extractXlsxSheetLayoutDefaults(data),
   );
@@ -487,7 +519,7 @@ export function parseXlsxWorkbookBundle(
   return {
     sheets: buildSheets(
       workbook,
-      extractXlsxCellStyles(data),
+      extractXlsxSheetStyles(data),
       extractXlsxFreezePanes(data),
       extractXlsxSheetLayoutDefaults(data),
     ),

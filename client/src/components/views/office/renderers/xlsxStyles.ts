@@ -551,11 +551,31 @@ export function extractXlsxSheetLayoutDefaults(
   return result;
 }
 
-/** 解析 zip 内所有工作表的单元格样式，返回「工作表名 → (单元格地址 → 样式)」 */
-export function extractXlsxCellStyles(
+export interface XlsxSheetStyleContext {
+  /** 单元格地址（A1 形式）→ 样式 */
+  cells: Map<string, XlsxCellStyle>;
+  /** 列默认样式（0-based 列号），供未显式指定 s 的单元格继承 */
+  colStyles: Map<number, XlsxCellStyle>;
+  /** 行默认样式（0-based 行号），供未显式指定 s 的单元格继承 */
+  rowStyles: Map<number, XlsxCellStyle>;
+}
+
+/** A1 引用 → 0-based 行列坐标；非法引用返回 null */
+function parseCellRef(ref: string): { row: number; col: number } | null {
+  const match = /^([A-Za-z]+)(\d+)$/.exec(ref.trim());
+  if (!match) return null;
+  let col = 0;
+  for (const ch of match[1]!.toUpperCase()) {
+    col = col * 26 + (ch.charCodeAt(0) - 64);
+  }
+  return { row: Number(match[2]) - 1, col: col - 1 };
+}
+
+/** 解析 zip 内所有工作表的样式上下文（单元格 + 行/列默认样式继承） */
+export function extractXlsxSheetStyles(
   data: ArrayBuffer | Uint8Array,
-): Map<string, Map<string, XlsxCellStyle>> {
-  const result = new Map<string, Map<string, XlsxCellStyle>>();
+): Map<string, XlsxSheetStyleContext> {
+  const result = new Map<string, XlsxSheetStyleContext>();
   try {
     const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
     const extracted = unzipSync(bytes, {
@@ -591,33 +611,113 @@ export function extractXlsxCellStyles(
     const xfs = parseCellXfs(stylesXml);
     const targets = parseSheetTargets(getFile);
 
+    const styleCache = new Map<number, XlsxCellStyle | null>();
+    const resolveStyle = (styleIndex: number): XlsxCellStyle | null => {
+      if (!Number.isInteger(styleIndex) || styleIndex <= 0) return null;
+      if (!styleCache.has(styleIndex)) {
+        styleCache.set(
+          styleIndex,
+          resolveCellStyle(xfs[styleIndex], fonts, borders, fills),
+        );
+      }
+      return styleCache.get(styleIndex) ?? null;
+    };
+
     for (const [sheetName, sheetPath] of targets) {
       const sheetBytes = getFile(sheetPath);
       if (!sheetBytes) continue;
       const sheetXml = strFromU8(sheetBytes);
+      // 工作表使用范围（用于把整列默认样式收敛到实际渲染列）
+      const dimTag = /<dimension\b[^>]*>/.exec(sheetXml)?.[0];
+      const dimRef = dimTag ? readXmlAttr(dimTag, "ref") : undefined;
+      const dimEnd = dimRef
+        ? parseCellRef(dimRef.split(":").pop() ?? "")
+        : null;
+      const maxColLimit = dimEnd ? dimEnd.col + 1 : 16384;
+
+      // 列默认样式：<col min max style>
+      const colStyleIds = new Map<number, number>();
+      const colRe = /<col\b([^>]*?)\/?>/g;
+      let colMatch: RegExpExecArray | null;
+      while ((colMatch = colRe.exec(sheetXml)) !== null) {
+        const tag = `<col ${colMatch[1] ?? ""}>`;
+        const styleId = Number(readXmlAttr(tag, "style") ?? 0);
+        if (!Number.isInteger(styleId) || styleId <= 0) continue;
+        const minRaw = Number(readXmlAttr(tag, "min") ?? 1);
+        const maxRaw = Number(readXmlAttr(tag, "max") ?? minRaw);
+        const min = Math.max(
+          1,
+          Number.isFinite(minRaw) ? Math.floor(minRaw) : 1,
+        );
+        const max = Math.min(
+          maxColLimit,
+          Number.isFinite(maxRaw) ? Math.floor(maxRaw) : min,
+        );
+        for (let col = min; col <= max; col += 1) {
+          colStyleIds.set(col - 1, styleId);
+        }
+      }
+
+      // 行默认样式：<row r s>
+      const rowStyleIds = new Map<number, number>();
+      const rowRe = /<row\b([^>]*?)\/?>/g;
+      let rowMatch: RegExpExecArray | null;
+      while ((rowMatch = rowRe.exec(sheetXml)) !== null) {
+        const tag = `<row ${rowMatch[1] ?? ""}>`;
+        const rowIndex = Number(readXmlAttr(tag, "r"));
+        const styleId = Number(readXmlAttr(tag, "s") ?? 0);
+        if (!Number.isInteger(rowIndex) || rowIndex <= 0) continue;
+        if (!Number.isInteger(styleId) || styleId <= 0) continue;
+        rowStyleIds.set(rowIndex - 1, styleId);
+      }
+
+      const colStyles = new Map<number, XlsxCellStyle>();
+      for (const [col, styleId] of colStyleIds) {
+        const style = resolveStyle(styleId);
+        if (style) colStyles.set(col, style);
+      }
+      const rowStyles = new Map<number, XlsxCellStyle>();
+      for (const [row, styleId] of rowStyleIds) {
+        const style = resolveStyle(styleId);
+        if (style) rowStyles.set(row, style);
+      }
+
       const sheetStyles = new Map<string, XlsxCellStyle>();
       const cellRe = /<c\b([^>]*?)\/?>/g;
       let cellMatch: RegExpExecArray | null;
       while ((cellMatch = cellRe.exec(sheetXml)) !== null) {
         const tag = `<c ${cellMatch[1] ?? ""}>`;
         const ref = readXmlAttr(tag, "r");
+        if (!ref) continue;
+        const pos = parseCellRef(ref);
+        if (!pos) continue;
         const sAttr = readXmlAttr(tag, "s");
-        if (!ref || !sAttr) continue;
-        const styleIndex = Number(sAttr);
-        if (!Number.isInteger(styleIndex) || styleIndex <= 0) continue;
-        const style = resolveCellStyle(
-          xfs[styleIndex],
-          fonts,
-          borders,
-          fills,
-        );
-        if (style) sheetStyles.set(ref, style);
+        // 单元格显式样式优先，其次行默认样式，再次列默认样式（与 Excel 继承顺序一致）
+        const styleIndex =
+          sAttr !== undefined
+            ? Number(sAttr) || 0
+            : (rowStyleIds.get(pos.row) ?? colStyleIds.get(pos.col) ?? 0);
+        const style = resolveStyle(styleIndex);
+        if (style) sheetStyles.set(ref.toUpperCase(), style);
       }
-      if (sheetStyles.size > 0) result.set(sheetName, sheetStyles);
+      if (sheetStyles.size > 0 || colStyles.size > 0 || rowStyles.size > 0) {
+        result.set(sheetName, { cells: sheetStyles, colStyles, rowStyles });
+      }
     }
   } catch {
     // @ignore-catch — 损坏/非 zip 文件不提供样式，预览其余能力不受影响
     return result;
+  }
+  return result;
+}
+
+/** 解析 zip 内所有工作表的单元格样式，返回「工作表名 → (单元格地址 → 样式)」 */
+export function extractXlsxCellStyles(
+  data: ArrayBuffer | Uint8Array,
+): Map<string, Map<string, XlsxCellStyle>> {
+  const result = new Map<string, Map<string, XlsxCellStyle>>();
+  for (const [sheetName, ctx] of extractXlsxSheetStyles(data)) {
+    if (ctx.cells.size > 0) result.set(sheetName, ctx.cells);
   }
   return result;
 }

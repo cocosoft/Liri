@@ -149,9 +149,15 @@ function createOfficeMcpPort(): OfficeMcpPort {
       const { getMCPServerManager } =
         await import('@openliri/mcp/MCPServerManager');
       const { MCPServerStatus } = await import('@openliri/mcp/types');
-      const connStatus = getMCPServerManager()
-        .getServer('officecli')
-        ?.getStatus();
+      const manager = getMCPServerManager();
+      // 外置 SDK 连接的状态由 MCPConnectionManager 投影到 MCPServerManager；
+      // 不能直接读自研 MCPConnection.getStatus()（其恒为 disconnected），否则健康检查
+      // 会把已连接的内置 officecli 误判失效并每 30s 重连一次。
+      const projected = manager
+        .getServerInfos()
+        .find((info) => info.name === 'officecli');
+      const connStatus =
+        projected?.status ?? manager.getServer('officecli')?.getStatus();
       return {
         connStatus,
         aliveStatuses: [MCPServerStatus.CONNECTED, MCPServerStatus.CONNECTING],

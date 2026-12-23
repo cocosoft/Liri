@@ -562,7 +562,23 @@ export interface XlsxUnsupportedFeatures {
 }
 
 const XLSX_XML_GROUP_SHAPE = /<(?:\w+:)?grpSp[\s/>]/i;
-const XLSX_XML_CONDITIONAL_FORMAT = /<(?:\w+:)?conditionalFormatting[\s/>]/i;
+const XLSX_SUPPORTED_CF_RULE_TYPES = new Set([
+  "cellIs",
+  "expression",
+  "containsText",
+  "notContainsText",
+  "beginsWith",
+  "endsWith",
+  "containsBlanks",
+  "notContainsBlanks",
+  "duplicateValues",
+  "uniqueValues",
+  "top10",
+  "aboveAverage",
+  "colorScale",
+  "dataBar",
+  "iconSet",
+]);
 
 /**
  * 扫描 xlsx 压缩包，检测预览无法完整呈现的对象：
@@ -612,8 +628,16 @@ export function detectXlsxUnsupportedFeatures(
           features.shapes = true;
         }
       } else if (lower.startsWith("xl/worksheets/")) {
-        if (XLSX_XML_CONDITIONAL_FORMAT.test(strFromU8(content))) {
-          features.conditionalFormatting = true;
+        const sheetXml = strFromU8(content);
+        if (/<conditionalFormatting\b/.test(sheetXml)) {
+          for (const match of sheetXml.matchAll(
+            /<cfRule\b[^>]*\btype="([^"]+)"/g,
+          )) {
+            if (!XLSX_SUPPORTED_CF_RULE_TYPES.has(match[1] ?? "")) {
+              features.conditionalFormatting = true;
+              break;
+            }
+          }
         }
       }
     }

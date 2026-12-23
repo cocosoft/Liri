@@ -1119,12 +1119,23 @@ function ModalOverlay({
   children: React.ReactNode;
   onClose: () => void;
 }) {
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onClose]);
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm"
       onClick={onClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
         className="relative w-[90vw] h-[85vh] bg-white dark:bg-gray-800 rounded-xl shadow-2xl flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
@@ -1310,9 +1321,19 @@ function FileTypeBadge({ type }: { type: FilePreview["type"] }) {
       label: "PDF",
       color: "bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300",
     },
+    html: {
+      label: "HTML",
+      color:
+        "bg-indigo-100 text-indigo-700 dark:bg-indigo-900 dark:text-indigo-300",
+    },
     docx: {
       labelKey: "files.typeDoc",
       color: "bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300",
+    },
+    xlsx: {
+      label: "XLSX",
+      color:
+        "bg-emerald-100 text-emerald-700 dark:bg-emerald-900 dark:text-emerald-300",
     },
     pptx: {
       labelKey: "files.typePpt",

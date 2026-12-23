@@ -33,6 +33,12 @@ import {
   type XlsxRichTextBook,
   type XlsxRichTextRun,
 } from "./xlsxRichText";
+import {
+  extractXlsxSheetMedia,
+  type XlsxSheetChart,
+  type XlsxSheetImage,
+  type XlsxSheetMedia,
+} from "./xlsxMedia";
 
 /** 单 sheet 最大渲染行列（超出部分截断并给出提示，避免大表撑爆 DOM） */
 export const XLSX_MAX_ROWS = 300;
@@ -101,6 +107,10 @@ export interface XlsxSheetModel {
   formulaWithoutResultCount: number;
   truncatedRows: boolean;
   truncatedCols: boolean;
+  /** 内嵌浮动图片（drawing 锚点 + xl/media） */
+  images?: XlsxSheetImage[];
+  /** 内嵌图表（常用类型轻量 SVG，复杂类型含 unsupportedKind 占位） */
+  charts?: XlsxSheetChart[];
 }
 
 type SheetWithMeta = XLSX.WorkSheet & {
@@ -530,12 +540,14 @@ const XLSX_XML_SHAPE = /<(?:\w+:)?sp[\s/>]/i;
 const XLSX_XML_CONDITIONAL_FORMAT = /<(?:\w+:)?conditionalFormatting[\s/>]/i;
 
 /**
- * 扫描 xlsx 压缩包，检测预览不渲染的对象：
- * 图表（xl/charts）、图片（xl/media）、形状（drawing 中的 sp 元素）、条件格式（sheet 中的 conditionalFormatting）。
- * 非 zip / 损坏文件返回全 false。
+ * 扫描 xlsx 压缩包，检测预览无法完整呈现的对象：
+ * 复杂图表（不支持的类型/组合图表）、EMF/WMF 等无法直接显示的图片、
+ * 形状（drawing 中的 sp 元素）、条件格式（sheet 中的 conditionalFormatting）。
+ * 已能内嵌渲染的常用图表与图片不计入；非 zip / 损坏文件返回全 false。
  */
 export function detectXlsxUnsupportedFeatures(
   data: ArrayBuffer | Uint8Array,
+  mediaMap?: Map<string, XlsxSheetMedia>,
 ): XlsxUnsupportedFeatures {
   const features: XlsxUnsupportedFeatures = {
     charts: false,
@@ -544,18 +556,21 @@ export function detectXlsxUnsupportedFeatures(
     conditionalFormatting: false,
   };
   try {
+    const media = mediaMap ?? extractXlsxSheetMedia(data);
+    for (const sheetMedia of media.values()) {
+      if (sheetMedia.charts.some((chart) => chart.unsupportedKind !== undefined)) {
+        features.charts = true;
+      }
+      if (
+        sheetMedia.images.some((image) => image.unsupportedFormat !== undefined)
+      ) {
+        features.images = true;
+      }
+    }
     const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
     const extracted = unzipSync(bytes, {
       filter: (file) => {
         const name = file.name.toLowerCase();
-        if (/^xl\/charts\/[^/]+\.xml$/.test(name)) {
-          features.charts = true;
-          return false;
-        }
-        if (name.startsWith("xl/media/")) {
-          features.images = true;
-          return false;
-        }
         return (
           /^xl\/drawings\/drawing\d+\.xml$/.test(name) ||
           /^xl\/worksheets\/sheet\d+\.xml$/.test(name)
@@ -638,6 +653,7 @@ function buildSheets(
   conditionalsBySheet?: Map<string, XlsxCfBlock[]>,
   annotationsBySheet?: Map<string, XlsxSheetAnnotations>,
   richTextBook?: XlsxRichTextBook,
+  mediaBySheet?: Map<string, XlsxSheetMedia>,
 ): XlsxSheetModel[] {
   const metaSheets =
     (workbook as XLSX.WorkBook & WorkbookWithVisibility).Workbook?.Sheets ?? [];
@@ -656,6 +672,7 @@ function buildSheets(
     const meta =
       metaSheets.find((item) => item.name === name) ?? metaSheets[index];
     const freeze = freezesBySheet?.get(name);
+    const media = mediaBySheet?.get(name);
     const model: XlsxSheetModel = {
       ...base,
       ...(Number(meta?.Hidden ?? 0) > 0 ? { hidden: true } : {}),
@@ -665,6 +682,8 @@ function buildSheets(
             freezeCols: Math.min(freeze.cols, base.colCount),
           }
         : {}),
+      ...(media && media.images.length > 0 ? { images: media.images } : {}),
+      ...(media && media.charts.length > 0 ? { charts: media.charts } : {}),
     };
     return model;
   });
@@ -675,6 +694,7 @@ export function parseXlsxWorkbook(
   data: ArrayBuffer | Uint8Array,
 ): XlsxSheetModel[] {
   const workbook = readXlsxWorkbook(data);
+  const media = extractXlsxSheetMedia(data);
   return buildSheets(
     workbook,
     extractXlsxSheetStyles(data),
@@ -683,6 +703,7 @@ export function parseXlsxWorkbook(
     extractXlsxConditionalFormats(data),
     extractXlsxSheetAnnotations(data),
     extractXlsxRichText(data),
+    media,
   );
 }
 
@@ -696,6 +717,7 @@ export function parseXlsxWorkbookBundle(
   data: ArrayBuffer | Uint8Array,
 ): XlsxWorkbookBundle {
   const workbook = readXlsxWorkbook(data);
+  const media = extractXlsxSheetMedia(data);
   return {
     sheets: buildSheets(
       workbook,
@@ -705,8 +727,9 @@ export function parseXlsxWorkbookBundle(
       extractXlsxConditionalFormats(data),
       extractXlsxSheetAnnotations(data),
       extractXlsxRichText(data),
+      media,
     ),
-    unsupported: detectXlsxUnsupportedFeatures(data),
+    unsupported: detectXlsxUnsupportedFeatures(data, media),
   };
 }
 

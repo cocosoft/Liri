@@ -148,6 +148,7 @@ import type {
 } from "./budget/BudgetTypes.js";
 import { SessionArchiver } from "./archive/SessionArchiver.js";
 import {
+  matchesSessionFilter,
   mergeKernelMessageSearch,
   mergeKernelSessionSearchHits,
 } from "./gateway/kernelSearchMerge.js";
@@ -177,7 +178,6 @@ import {
   type SessionGatewayKernelRead,
 } from "./gateway/kernelRead.js";
 import { getSessionGatewayKernelForkProvider } from "./gateway/kernelFork.js";
-
 /**
  * 网关配置
  */
@@ -931,7 +931,7 @@ export class SessionGateway {
       getSessionGatewayKernelReadProvider()?.listSessions;
     if (kernelListHook) {
       try {
-        const kernelSessions = await kernelListHook(filter);
+        const kernelSessions = await kernelListHook();
         if (kernelSessions !== null && kernelSessions.length > 0) {
           const byId = new Map<string, UnifiedSession>();
           for (const session of sessions) byId.set(session.id, session);
@@ -966,8 +966,11 @@ export class SessionGateway {
     // A1 临时对话：temporary 会话不入历史列表（仍可按 id 加载/恢复）
     // P3-1（2026-09-26）：显式 `includeTemporary: true` 时**不过滤** —— 启动期血缘重建需要全量会话。
     // （`includeTemporary` 是本层语义，存储层不消费未知键 ⇒ 直接透传即可，存储实现只读它认识的字段。）
-    if (filter?.includeTemporary === true) return sessions;
-    return sessions.filter((s) => s.metadata?.temporary !== true);
+    const filtered = filter
+      ? sessions.filter((s) => matchesSessionFilter(s, filter))
+      : sessions;
+    if (filter?.includeTemporary === true) return filtered;
+    return filtered.filter((s) => s.metadata?.temporary !== true);
   }
 
   /**

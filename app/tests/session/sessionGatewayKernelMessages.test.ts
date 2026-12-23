@@ -95,6 +95,23 @@ describe('SessionGateway 内核消息读取钩子（P3）', () => {
     ]);
   });
 
+  test('listSessions 合并后统一应用 SessionFilter（内核状态覆盖后筛选一致）', async () => {
+    const root = newRoot();
+    const kernelSession = kernelSessionFixture('s-kernel-idle');
+    const gateway = new SessionGateway({
+      storageConfig: { type: StorageType.FILESYSTEM, basePath: root },
+      kernelRead: { listSessions: async () => [kernelSession] },
+    });
+    const all = await gateway.listSessions();
+    expect(all.map((s) => s.id)).toEqual(['s-kernel-idle']);
+    const active = await gateway.listSessions({
+      status: SessionStatus.ACTIVE,
+    });
+    expect(active).toEqual([]);
+    const idle = await gateway.listSessions({ status: SessionStatus.IDLE });
+    expect(idle.map((s) => s.id)).toEqual(['s-kernel-idle']);
+  });
+
   test('listSessions 内核钩子：合并去重（内核字段覆盖）、排序与异常回退', async () => {
     const root = newRoot();
     const kernelSession: UnifiedSession = {

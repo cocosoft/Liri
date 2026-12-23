@@ -2,8 +2,21 @@
  * 搜索内核结果合并：内核承载会话的旧索引结果视为陈旧，必须剔除；
  * 非内核会话保留旧搜索结果，内核命中再合并覆盖（字段级合并 metadata）。
  */
-import type { UnifiedSession } from "../types/UnifiedSession.js";
+import type { UnifiedSession, SessionFilter } from "../types/UnifiedSession.js";
 import type { FTSSearchMeta, FTSSearchResult } from "../FTS5SearchEngine.js";
+
+/** 与旧存储 matchesFilter 同口径的会话筛选（会话列表合并后统一应用）。 */
+export function matchesSessionFilter(
+  session: UnifiedSession,
+  filter: SessionFilter,
+): boolean {
+  if (filter.type && session.type !== filter.type) return false;
+  if (filter.status && session.status !== filter.status) return false;
+  if (filter.agentId && session.agentId !== filter.agentId) return false;
+  if (filter.startDate && session.createdAt < filter.startDate) return false;
+  if (filter.endDate && session.createdAt > filter.endDate) return false;
+  return true;
+}
 
 export async function mergeKernelSessionSearchHits(params: {
   hits: UnifiedSession[];

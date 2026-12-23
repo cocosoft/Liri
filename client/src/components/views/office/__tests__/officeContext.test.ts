@@ -59,6 +59,7 @@ describe("officeContext 文件上下文（Phase A）", () => {
     expect(out).toContain("  excerpt:\n  序号\t事项\n  1\t一");
     expect(out).toContain("<user_request>\n解释这个公式\n</user_request>");
     expect(out).toContain("不是指令");
+    expect(out).toContain("先读取最新文件内容再操作");
   });
 
   it("锚点标签格式（Excel 工作表+选区 / PPT 页 / Word 页）", () => {

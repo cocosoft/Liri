@@ -277,6 +277,43 @@ describe("docxChrome 页眉页脚与分页符", () => {
     expect(chrome.footerHtml).toContain("{{PAGE}}");
   });
 
+  it("按各制表位对齐方式定位页眉页脚文字（支持前导 tab 右对齐与左+中两段）", () => {
+    const buffer = makeDocxVariant({
+      stylesXml:
+        `<w:styles ${wNs}>` +
+        '<w:style w:type="paragraph" w:styleId="Header"><w:pPr><w:tabs>' +
+        '<w:tab w:val="center" w:pos="4680"/><w:tab w:val="right" w:pos="9360"/>' +
+        "</w:tabs></w:pPr></w:style>" +
+        '<w:style w:type="paragraph" w:styleId="Footer"><w:pPr><w:tabs>' +
+        '<w:tab w:val="center" w:pos="4680"/><w:tab w:val="right" w:pos="9360"/>' +
+        "</w:tabs></w:pPr></w:style></w:styles>",
+      headerXml:
+        `<w:hdr ${wNs}><w:p><w:pPr><w:pStyle w:val="Header"/></w:pPr>` +
+        "<w:r><w:t>左</w:t></w:r><w:r><w:tab/><w:t>中</w:t></w:r></w:p></w:hdr>",
+      footerXml:
+        `<w:ftr ${wNs}><w:p><w:pPr><w:pStyle w:val="Footer"/><w:tabs>` +
+        '<w:tab w:val="right" w:pos="9360"/></w:tabs></w:pPr>' +
+        "<w:r><w:tab/><w:t>第 1 页</w:t></w:r></w:p></w:ftr>",
+      documentXml:
+        `<w:document ${wNs} ${rNs}><w:body><w:p><w:r><w:t>正文</w:t></w:r></w:p>` +
+        '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>' +
+        '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720"/>' +
+        '<w:headerReference w:type="default" r:id="rId9"/>' +
+        '<w:footerReference w:type="default" r:id="rId10"/></w:sectPr>' +
+        "</w:body></w:document>",
+    });
+    const { chrome } = prepareDocxPreview(buffer);
+    expect(chrome.headerHtml).toContain(
+      '<span style="justify-self:center;text-align:center">中</span>',
+    );
+    expect(chrome.headerHtml).not.toContain(
+      '<span style="justify-self:end;text-align:right">中</span>',
+    );
+    expect(chrome.footerHtml).toContain(
+      '<span style="justify-self:end;text-align:right">第 1 页</span>',
+    );
+  });
+
   it("页眉页脚表格支持列宽/合并单元格/对齐/行高/底纹边框", () => {
     const buffer = makeDocxVariant({
       headerXml:

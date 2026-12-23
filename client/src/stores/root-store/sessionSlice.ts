@@ -1693,6 +1693,8 @@ export const createSessionSlice: StateCreator<
       logger.info("deleteChatSession:删除成功", { sessionId: id });
       // P3-1：删除会话推进代次，旧会话迟到异步回调不得再提交
       bumpClientSessionEpoch(id);
+      // 删除会话时同步清理其排队消息，避免用户切走/删除后旧队列残留或误发
+      await chatCoordinator.clearSessionQueue(id).catch(() => {});
 
       // R-K 修复：删除会话后清除其消息缓存，防止残留（切回时拉到幽灵数据）
       const { staleSessionCache } =
@@ -1880,6 +1882,12 @@ export const createSessionSlice: StateCreator<
     await Promise.all(
       targets.map((id) =>
         chatCoordinator.abortPausedStream(id).catch(() => {}),
+      ),
+    );
+    // 清空历史时同步清理被删 chat 会话的排队消息
+    await Promise.all(
+      targets.map((id) =>
+        chatCoordinator.clearSessionQueue(id).catch(() => {}),
       ),
     );
 

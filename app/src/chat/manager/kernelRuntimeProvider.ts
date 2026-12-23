@@ -528,5 +528,6 @@ export function createGatewayKernelRead(
     deleteSession: async (sessionId) => provider.deleteKernelSession(sessionId),
     readSessionEvents: (sessionId) =>
       provider.readSessionEventsForKernel(sessionId),
+    isKernelSession: (sessionId) => provider.isKernelSession(sessionId),
   };
 }

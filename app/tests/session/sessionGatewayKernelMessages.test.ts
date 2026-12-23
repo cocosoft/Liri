@@ -274,6 +274,40 @@ describe('SessionGateway 内核消息读取钩子（P3）', () => {
     );
   });
 
+  test('内核承载会话的陈旧旧搜索命中被剔除（会话搜索与消息 FTS）', async () => {
+    const root = newRoot();
+    const legacy = new SessionGateway({
+      storageConfig: { type: StorageType.FILESYSTEM, basePath: root },
+    });
+    const session = await legacy.createSession({ title: 'legacy stale title' });
+    await legacy.sendMessage(session.id, {
+      ...msg('m-stale', 'stale unique token'),
+      sessionId: session.id,
+      type: MessageType.USER,
+      role: MessageRole.USER,
+    });
+    expect(
+      (await legacy.searchSessions('legacy stale')).map((s) => s.id)
+    ).toContain(session.id);
+    expect(
+      (await legacy.searchMessagesFTS('stale unique')).length
+    ).toBeGreaterThan(0);
+
+    const kernel = new SessionGateway({
+      storageConfig: { type: StorageType.FILESYSTEM, basePath: root },
+      kernelRead: {
+        searchSessions: async () => [],
+        searchMessagesFTS: async () => ({
+          results: [],
+          meta: { skippedShards: 0, timedOut: false },
+        }),
+        isKernelSession: async (id) => id === session.id,
+      },
+    });
+    expect(await kernel.searchSessions('legacy stale')).toEqual([]);
+    expect(await kernel.searchMessagesFTS('stale unique')).toEqual([]);
+  });
+
   test('钩子返回 null 或抛错 ⇒ 回退旧存储', async () => {
     const root = newRoot();
     const nullGateway = new SessionGateway({

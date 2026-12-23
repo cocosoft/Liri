@@ -147,6 +147,10 @@ import type {
   BudgetPeriod,
 } from "./budget/BudgetTypes.js";
 import { SessionArchiver } from "./archive/SessionArchiver.js";
+import {
+  mergeKernelMessageSearch,
+  mergeKernelSessionSearchHits,
+} from "./gateway/kernelSearchMerge.js";
 import type { ArchivableSession } from "./archive/SessionArchiver.js";
 import type {
   ArchiveResult,
@@ -993,36 +997,18 @@ export class SessionGateway {
   async searchSessions(query: string): Promise<UnifiedSession[]> {
     const store = await this.store();
     const hits = await store.searchSessions(query);
-    const kernelSearchHook =
-      this.config.kernelRead?.searchSessions ??
-      getSessionGatewayKernelReadProvider()?.searchSessions;
+    const kernelRead =
+      this.config.kernelRead ?? getSessionGatewayKernelReadProvider();
+    const kernelSearchHook = kernelRead?.searchSessions;
     if (kernelSearchHook) {
       try {
         const kernelHits = await kernelSearchHook(query);
-        if (kernelHits !== null && kernelHits.length > 0) {
-          const byId = new Map<string, UnifiedSession>();
-          for (const session of hits) byId.set(session.id, session);
-          for (const kernelSession of kernelHits) {
-            const existing = byId.get(kernelSession.id);
-            if (existing) {
-              byId.set(kernelSession.id, {
-                ...existing,
-                ...kernelSession,
-                metadata: {
-                  ...existing.metadata,
-                  ...kernelSession.metadata,
-                },
-              });
-            } else {
-              byId.set(kernelSession.id, kernelSession);
-            }
-          }
-          hits.splice(0, hits.length, ...byId.values());
-          hits.sort(
-            (a, b) =>
-              (b.lastActivityAt ?? 0) - (a.lastActivityAt ?? 0) ||
-              a.id.localeCompare(b.id),
-          );
+        if (kernelHits !== null) {
+          await mergeKernelSessionSearchHits({
+            hits,
+            kernelHits,
+            isKernelSession: kernelRead?.isKernelSession,
+          });
         }
       } catch (err) {
         logger.warn("SessionGateway: 内核会话搜索读取失败，回退旧存储", {
@@ -1451,9 +1437,9 @@ export class SessionGateway {
       limit,
       scopedIds,
     );
-    const kernelFtsHook =
-      this.config.kernelRead?.searchMessagesFTS ??
-      getSessionGatewayKernelReadProvider()?.searchMessagesFTS;
+    const kernelRead =
+      this.config.kernelRead ?? getSessionGatewayKernelReadProvider();
+    const kernelFtsHook = kernelRead?.searchMessagesFTS;
     if (kernelFtsHook && isLocalPrincipal(principal)) {
       try {
         const kernelResult = await kernelFtsHook(query, {
@@ -1461,33 +1447,13 @@ export class SessionGateway {
           limit,
           allowedSessionIds,
         });
-        if (kernelResult !== null && kernelResult.results.length > 0) {
-          const byId = new Map<string, FTSSearchResult>();
-          for (const result of legacyResult.results) {
-            byId.set(result.document.id, result);
-          }
-          for (const result of kernelResult.results) {
-            if (!byId.has(result.document.id)) {
-              byId.set(result.document.id, result);
-            }
-          }
-          const merged = [...byId.values()].sort(
-            (a, b) =>
-              b.score - a.score ||
-              a.document.timestamp - b.document.timestamp ||
-              a.document.id.localeCompare(b.document.id),
-          );
-          const limited = limit && limit > 0 ? merged.slice(0, limit) : merged;
-          return {
-            results: limited,
-            meta: {
-              skippedShards:
-                legacyResult.meta.skippedShards +
-                kernelResult.meta.skippedShards,
-              timedOut:
-                legacyResult.meta.timedOut || kernelResult.meta.timedOut,
-            },
-          };
+        if (kernelResult !== null) {
+          return await mergeKernelMessageSearch({
+            legacyResult,
+            kernelResult,
+            isKernelSession: kernelRead?.isKernelSession,
+            limit,
+          });
         }
       } catch (err) {
         logger.warn("SessionGateway: 内核消息全文搜索失败，回退旧 FTS", {

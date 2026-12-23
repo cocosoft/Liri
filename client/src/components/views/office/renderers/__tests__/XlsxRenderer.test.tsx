@@ -196,6 +196,14 @@ describe("XlsxRenderer 表格预览", () => {
     expect(container.querySelector("tbody")?.textContent).toContain("1");
   });
 
+  it("zoom 由表格自身消费（CSS zoom），不依赖外层 scale", async () => {
+    const { container } = render(<XlsxRenderer file={file} zoom={150} />);
+    await screen.findByText("苹果");
+    const table = container.querySelector("table")!;
+    expect(table).toHaveAttribute("data-zoom", "150");
+    expect(table.style.zoom).toBe("1.5");
+  });
+
   it("工作表栏左右按钮循环切换工作表", async () => {
     render(<XlsxRenderer file={file} />);
     await screen.findByText("苹果");

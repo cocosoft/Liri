@@ -100,6 +100,13 @@ describe("PptxRenderer 幻灯片播放器", () => {
     );
   });
 
+  it("zoom 由幻灯片画布自行消费（全屏放映时忽略）", async () => {
+    render(<PptxRenderer file={file} zoom={150} />);
+    const slide = await screen.findByTestId("pptx-slide");
+    expect(slide).toHaveAttribute("data-zoom", "150");
+    expect(slide.style.zoom).toBe("1.5");
+  });
+
   it("点击缩略图切换当前页，键盘左右/Home/End 也可翻页", async () => {
     render(<PptxRenderer file={file} />);
     await waitFor(() => {

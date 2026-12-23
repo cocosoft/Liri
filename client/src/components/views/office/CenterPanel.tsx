@@ -62,11 +62,11 @@ function PreviewContent({
       >
         <Suspense fallback={<PreviewSkeleton />}>
           {type === "docx" ? (
-            <DocxRenderer file={file} />
+            <DocxRenderer file={file} zoom={contentZoom} />
           ) : type === "xlsx" ? (
-            <XlsxRenderer file={file} />
+            <XlsxRenderer file={file} zoom={contentZoom} />
           ) : (
-            <PptxRenderer file={file} />
+            <PptxRenderer file={file} zoom={contentZoom} />
           )}
         </Suspense>
       </ErrorBoundary>
@@ -227,9 +227,14 @@ export function CenterPanel() {
   const zoomOut = () => setPreviewZoom(previewZoom - 10);
   const zoomFit = () => setPreviewZoom(100);
 
-  /** PDF/图片自行消费缩放（避免外层 CSS scale 导致画布模糊），其余类型仍走外层缩放包裹 */
+  /** PDF/图片/办公文档自行消费缩放（避免外层 CSS scale 导致画布/文字模糊），其余类型仍走外层缩放包裹 */
   const selectedType = selectedFile ? inferFileType(selectedFile.name) : null;
-  const selectedOwnsZoom = selectedType === "pdf" || selectedType === "image";
+  const selectedOwnsZoom =
+    selectedType === "pdf" ||
+    selectedType === "image" ||
+    selectedType === "docx" ||
+    selectedType === "xlsx" ||
+    selectedType === "pptx";
 
   /** 拖放接收 → 快速打开预览 */
   const handleDrop = useCallback(
@@ -457,7 +462,7 @@ export function CenterPanel() {
         </div>
       )}
 
-      {/* 内容区：PDF 由渲染器按缩放比例重绘（保持清晰）；其余内容按缩放比例反向设置布局尺寸再 scale */}
+      {/* 内容区：PDF/图片/Docx/Xlsx/Pptx 由渲染器消费缩放（保持清晰）；其余内容按缩放比例反向设置布局尺寸再 scale */}
       <div className="flex-1 min-h-0 overflow-hidden" aria-live="polite">
         <div
           className={selectedOwnsZoom ? "h-full" : "origin-top-left"}

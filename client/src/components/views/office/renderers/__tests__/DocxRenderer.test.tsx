@@ -71,6 +71,13 @@ describe("DocxRenderer 纸张化预览", () => {
     expect(useOfficeStore.getState().previewState).toBe("success");
   });
 
+  it("zoom 由纸张容器自行消费（CSS zoom），不依赖外层 scale", async () => {
+    render(<DocxRenderer file={file} zoom={150} />);
+    const paper = await screen.findByTestId("docx-paper");
+    expect(paper).toHaveAttribute("data-zoom", "150");
+    expect(paper.style.zoom).toBe("1.5");
+  });
+
   it("mammoth 传入完整标题/引用样式映射与图片内联转换", async () => {
     render(<DocxRenderer file={file} />);
     await screen.findByText("标题");

@@ -55,10 +55,17 @@ describe("xlsxWorkbook 表格模型", () => {
       numeric: true,
     });
     expect(model.cells["3:0"]).toMatchObject({ text: "42", numeric: true });
-    expect(model.colWidths).toEqual([172, 140]);
+    expect(model.colWidths).toEqual([145, 140]);
     expect(model.rowHeights[0]).toBe(40);
     expect(model.truncatedRows).toBe(false);
     expect(model.truncatedCols).toBe(false);
+  });
+
+  it("列宽按 Excel 字符宽换算（width * 7 + 5），无 width 时保留 wpx", () => {
+    const ws = XLSX.utils.aoa_to_sheet([["A", "B"]]);
+    ws["!cols"] = [{ width: 14 }, { wpx: 140 }];
+    const model = buildSheetModel("Sheet1", ws);
+    expect(model.colWidths).toEqual([103, 140]);
   });
 
   it("超过行列上限时截断并标记 truncated", () => {
@@ -221,7 +228,7 @@ describe("xlsxWorkbook 表格模型", () => {
     const [model] = parseXlsxWorkbook(buf);
     expect(model?.hiddenCols).toEqual([true, false]);
     expect(model?.hiddenRows).toEqual([true, false]);
-    expect(model?.colWidths[0]).toBe(125);
+    expect(model?.colWidths[0]).toBe(150);
     expect(model?.rowHeights[0]).toBeGreaterThan(0);
   });
 
@@ -231,12 +238,13 @@ describe("xlsxWorkbook 表格模型", () => {
       B1: { f: "SUM(A2:A2)", t: "z" } as XLSX.CellObject,
       A2: { t: "n", v: 5 },
       B2: { t: "n", v: 5, f: "SUM(A2:A2)", s: { patternType: "none" } } as XLSX.CellObject,
-      "!ref": "A1:B2",
+      C1: { t: "s", v: "", f: "SUM(A2:A2)" } as XLSX.CellObject,
+      "!ref": "A1:C2",
     };
     const model = buildSheetModel("Sheet1", ws);
     expect(model.cells["0:0"]?.fill).toBe("#FFF2CC");
     expect(model.cells["1:1"]?.fill).toBeUndefined();
-    expect(model.formulaWithoutResultCount).toBe(1);
+    expect(model.formulaWithoutResultCount).toBe(2);
   });
 
   it("保留隐藏行列标记；搜索与方向键跳过隐藏行列", () => {

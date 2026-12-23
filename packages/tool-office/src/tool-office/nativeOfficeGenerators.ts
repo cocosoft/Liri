@@ -594,9 +594,9 @@ export function createNativeXlsx(
           if (cell === '') return '';
           const ref = `${columnName(colIndex)}${rowNumber}`;
           if (cell.startsWith('=') && cell.length > 1) {
-            // 保留 <v></v> 空缓存位，便于 SheetJS 等读取器保留公式单元格；
-            // workbook.calcPr(fullCalcOnLoad=1) 会让 Excel 打开时重算。
-            return `<c r="${ref}"${styleAttr}><f>${xmlEscape(cell.slice(1))}</f><v>0</v></c>`;
+            // 以空字符串缓存保留公式节点（不写占位 0，避免预览显示错误结果）；
+            // Excel 打开时按 workbook.calcPr(fullCalcOnLoad=1) 重算，预览端如实提示「公式无结果」。
+            return `<c r="${ref}"${styleAttr} t="str"><f>${xmlEscape(cell.slice(1))}</f><v></v></c>`;
           }
           if (XLSX_NUMERIC_RE.test(cell)) {
             return `<c r="${ref}"${styleAttr}><v>${cell}</v></c>`;
@@ -726,72 +726,98 @@ function pptxPictureXml(
   yEmu: number
 ): string {
   const cx = 7_000_000;
-  const ratio =
-    image.widthPx > 0 && image.heightPx > 0
-      ? image.heightPx / image.widthPx
-      : 0.75;
-  const cy = Math.max(800_000, Math.min(3_000_000, Math.round(cx * ratio)));
+  const cy = pptxPictureHeight(image);
   return `<p:pic><p:nvPicPr><p:cNvPr id="${startId}" name="Picture ${startId}" descr="${xmlEscape(image.alt)}"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="${image.relId}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="1500000" y="${yEmu}"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`;
 }
 
-function buildPptxSlideXml(
-  slide: MarkdownSlide,
-  index: number,
+const PPTX_SLIDE_HEIGHT_EMU = 6_858_000;
+const PPTX_TITLE_X = 914_400;
+const PPTX_TITLE_Y = 457_200;
+const PPTX_TITLE_WIDTH = 10_374_400;
+const PPTX_TITLE_HEIGHT = 1_371_600;
+const PPTX_CONTENT_X = 914_400;
+const PPTX_CONTENT_Y = 2_286_000;
+const PPTX_CONTENT_WIDTH = 10_374_400;
+const PPTX_CONTENT_BOTTOM = PPTX_SLIDE_HEIGHT_EMU - 120_000;
+const PPTX_CONTENT_MAX_HEIGHT = PPTX_CONTENT_BOTTOM - PPTX_CONTENT_Y;
+const PPTX_VISUAL_GAP = 110_000;
+
+function pptxTextUnits(text: string): number {
+  let units = 0;
+  for (const ch of text) {
+    units += /[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/.test(ch) ? 1 : 0.55;
+  }
+  return units;
+}
+
+/** 估算段落高度（EMU），用于纵向排布避免文本与表格/图片重叠 */
+function estimatePptxParagraphHeight(text: string, fontPt: number): number {
+  const usablePt = PPTX_CONTENT_WIDTH / 12700;
+  const unitsPerLine = Math.max(8, usablePt / fontPt);
+  const lines = Math.max(1, Math.ceil(pptxTextUnits(text) / unitsPerLine));
+  return Math.round(lines * fontPt * 1.5 * 12700) + 20_000;
+}
+
+function pptxTableHeight(rows: string[][]): number {
+  const rowCount = Math.max(1, rows.length);
+  const rowHeight = Math.min(500_000, Math.floor(3_600_000 / rowCount));
+  return rowHeight * rowCount;
+}
+
+function pptxPictureHeight(asset: EmbeddedImage): number {
+  const cx = 7_000_000;
+  const ratio =
+    asset.widthPx > 0 && asset.heightPx > 0 ? asset.heightPx / asset.widthPx : 0.75;
+  return Math.max(800_000, Math.min(3_000_000, Math.round(cx * ratio)));
+}
+
+interface PptxBodyItem {
+  xml: string;
+  height: number;
+}
+
+interface PptxVisualItem {
+  kind: "table" | "image";
+  height: number;
+  y: number;
+  table?: string[][];
+  asset?: EmbeddedImage;
+}
+
+interface PptxLayoutPage {
+  bodyItems: PptxBodyItem[];
+  visuals: PptxVisualItem[];
+}
+
+function renderPptxSlideXml(
+  titleText: string,
+  page: PptxLayoutPage,
   langTag: string,
-  imageAssets: Map<MarkdownImage, EmbeddedImage>
 ): string {
-  const titleText = stripMarkdownInline(slide.title) || `第 ${index} 页`;
-  const bodyParagraphsList: string[] = slide.lines.map(
-    (line) =>
-      `<a:p><a:r><a:rPr lang="${xmlEscape(langTag)}" sz="1800"/><a:t>${xmlEscape(stripMarkdownInline(line))}</a:t></a:r></a:p>`
-  );
-  for (const block of slide.codeBlocks) {
-    for (const codeLine of block.text.replace(/\r/g, '').split('\n')) {
-      bodyParagraphsList.push(
-        `<a:p><a:r><a:rPr lang="${xmlEscape(langTag)}" sz="1400"><a:latin typeface="Consolas"/><a:ea typeface="Consolas"/></a:rPr><a:t xml:space="preserve">${xmlEscape(codeLine)}</a:t></a:r></a:p>`
-      );
-    }
-  }
-  for (const equation of slide.equations) {
-    bodyParagraphsList.push(
-      `<a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="${xmlEscape(langTag)}" sz="1800" i="1"><a:latin typeface="Cambria Math"/></a:rPr><a:t>${xmlEscape(latexToUnicode(equation) || equation)}</a:t></a:r></a:p>`
-    );
-  }
-  for (const diagram of slide.diagrams) {
-    for (const line of mermaidToReadableLines(diagram)) {
-      bodyParagraphsList.push(
-        `<a:p><a:r><a:rPr lang="${xmlEscape(langTag)}" sz="1600"/><a:t>${xmlEscape(line)}</a:t></a:r></a:p>`
-      );
-    }
-  }
+  const bodyHeight = page.bodyItems.reduce((sum, item) => sum + item.height, 0);
   const bodyParagraphs =
-    bodyParagraphsList.length > 0
-      ? bodyParagraphsList.join('')
-      : '<a:p><a:r><a:rPr lang="' +
-        xmlEscape(langTag) +
-        '" sz="1800"/><a:t></a:t></a:r></a:p>';
-  const hasVisual =
-    slide.tables.length > 0 ||
-    slide.images.length > 0 ||
-    slide.diagrams.length > 0;
+    page.bodyItems.length > 0
+      ? page.bodyItems.map((item) => item.xml).join('')
+      : null;
+  const contentXml = bodyParagraphs
+    ? `<p:sp>
+        <p:nvSpPr><p:cNvPr id="3" name="Content"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>
+        <p:spPr><a:xfrm><a:off x="${PPTX_CONTENT_X}" y="${PPTX_CONTENT_Y}"/><a:ext cx="${PPTX_CONTENT_WIDTH}" cy="${Math.max(300_000, bodyHeight)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>
+        <p:txBody><a:bodyPr/><a:lstStyle/>${bodyParagraphs}</p:txBody>
+      </p:sp>`
+    : '';
   const shapes: string[] = [];
   let nextId = 4;
-  let y = 2_286_000;
-
-  for (const table of slide.tables) {
-    const result = pptxTableXml(table, nextId, y, langTag);
-    shapes.push(result.xml);
-    nextId = result.nextId;
-    y += 1_500_000;
+  for (const visual of page.visuals) {
+    if (visual.kind === 'table' && visual.table) {
+      const result = pptxTableXml(visual.table, nextId, visual.y, langTag);
+      shapes.push(result.xml);
+      nextId = result.nextId;
+    } else if (visual.kind === 'image' && visual.asset) {
+      shapes.push(pptxPictureXml(visual.asset, nextId, visual.y));
+      nextId++;
+    }
   }
-  for (const image of slide.images) {
-    const asset = imageAssets.get(image);
-    if (!asset) continue;
-    shapes.push(pptxPictureXml(asset, nextId, y));
-    nextId++;
-    y += 1_500_000;
-  }
-
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">
   <p:cSld>
@@ -800,19 +826,132 @@ function buildPptxSlideXml(
       <p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>
       <p:sp>
         <p:nvSpPr><p:cNvPr id="2" name="Title"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>
-        <p:spPr><a:xfrm><a:off x="914400" y="457200"/><a:ext cx="10374400" cy="1371600"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>
-        <p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="${xmlEscape(langTag)}" sz="3200" b="1"/><a:t>${xmlEscape(titleText)}</a:t></a:r></a:p></p:txBody>
+        <p:spPr><a:xfrm><a:off x="${PPTX_TITLE_X}" y="${PPTX_TITLE_Y}"/><a:ext cx="${PPTX_TITLE_WIDTH}" cy="${PPTX_TITLE_HEIGHT}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>
+        <p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="${xmlEscape(langTag)}" sz="3200" b="1"/><a:t>${xmlEscape(titleText)}</a:t></a:r></a:p></p:txBody>
       </p:sp>
-      <p:sp>
-        <p:nvSpPr><p:cNvPr id="3" name="Content"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>
-        <p:spPr><a:xfrm><a:off x="914400" y="2286000"/><a:ext cx="10374400" cy="${hasVisual ? '1600000' : '4114800'}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>
-        <p:txBody><a:bodyPr/><a:lstStyle/>${bodyParagraphs}</p:txBody>
-      </p:sp>
+      ${contentXml}
       ${shapes.join('\n')}
     </p:spTree>
   </p:cSld>
   <p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>
 </p:sld>`;
+}
+
+/**
+ * 把一页 Markdown 内容排布为一页或多页 PPTX：
+ * - 正文/代码/公式/流程图文本按估算高度累计，超出可用高度则换页；
+ * - 表格与图片排在正文下方，放不下时另起一页，避免与文本重叠。
+ */
+function buildPptxSlideLayouts(
+  slide: MarkdownSlide,
+  index: number,
+  langTag: string,
+  imageAssets: Map<MarkdownImage, EmbeddedImage>
+): string[] {
+  const baseTitle = stripMarkdownInline(slide.title) || `第 ${index} 页`;
+  const bodyItems: PptxBodyItem[] = [];
+  const pushParagraph = (text: string, fontPt: number, runXml: string) => {
+    bodyItems.push({
+      xml: `<a:p>${runXml}<a:t xml:space="preserve">${xmlEscape(text)}</a:t></a:r></a:p>`,
+      height: estimatePptxParagraphHeight(text, fontPt),
+    });
+  };
+  for (const line of slide.lines) {
+    const text = stripMarkdownInline(line);
+    pushParagraph(
+      text,
+      18,
+      `<a:r><a:rPr lang="${xmlEscape(langTag)}" sz="1800"/>`
+    );
+  }
+  for (const block of slide.codeBlocks) {
+    for (const codeLine of block.text.replace(/\r/g, '').split('\n')) {
+      pushParagraph(
+        codeLine,
+        14,
+        `<a:r><a:rPr lang="${xmlEscape(langTag)}" sz="1400"><a:latin typeface="Consolas"/><a:ea typeface="Consolas"/></a:rPr>`
+      );
+    }
+  }
+  for (const equation of slide.equations) {
+    bodyItems.push({
+      xml: `<a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="${xmlEscape(langTag)}" sz="1800" i="1"><a:latin typeface="Cambria Math"/></a:rPr><a:t>${xmlEscape(latexToUnicode(equation) || equation)}</a:t></a:r></a:p>`,
+      height: estimatePptxParagraphHeight(
+        latexToUnicode(equation) || equation,
+        18
+      ),
+    });
+  }
+  for (const diagram of slide.diagrams) {
+    for (const line of mermaidToReadableLines(diagram)) {
+      pushParagraph(
+        line,
+        16,
+        `<a:r><a:rPr lang="${xmlEscape(langTag)}" sz="1600"/>`
+      );
+    }
+  }
+
+  const pages: PptxLayoutPage[] = [];
+  const newPage = (): PptxLayoutPage => {
+    const page: PptxLayoutPage = { bodyItems: [], visuals: [] };
+    pages.push(page);
+    return page;
+  };
+  if (bodyItems.length === 0) newPage();
+  let currentPage = pages[0] ?? newPage();
+  let bodyUsed = 0;
+  for (const item of bodyItems) {
+    if (
+      currentPage.bodyItems.length > 0 &&
+      bodyUsed + item.height > PPTX_CONTENT_MAX_HEIGHT
+    ) {
+      currentPage = newPage();
+      bodyUsed = 0;
+    }
+    currentPage.bodyItems.push(item);
+    bodyUsed += item.height;
+  }
+
+  const visuals: Array<Omit<PptxVisualItem, "y">> = [];
+  for (const table of slide.tables) {
+    visuals.push({ kind: 'table', height: pptxTableHeight(table), table });
+  }
+  for (const image of slide.images) {
+    const asset = imageAssets.get(image);
+    if (asset) {
+      visuals.push({ kind: 'image', height: pptxPictureHeight(asset), asset });
+    }
+  }
+  if (visuals.length > 0) {
+    let page = pages[pages.length - 1] ?? newPage();
+    const pageBodyHeight = (p: PptxLayoutPage) =>
+      p.bodyItems.reduce((sum, item) => sum + item.height, 0);
+    let cursorY =
+      PPTX_CONTENT_Y +
+      pageBodyHeight(page) +
+      (page.bodyItems.length > 0 ? PPTX_VISUAL_GAP : 0);
+    for (const visual of visuals) {
+      if (
+        cursorY + visual.height > PPTX_CONTENT_BOTTOM &&
+        (page.bodyItems.length > 0 || page.visuals.length > 0)
+      ) {
+        page = newPage();
+        cursorY = PPTX_CONTENT_Y;
+      }
+      page.visuals.push({ ...visual, y: cursorY });
+      cursorY += visual.height + PPTX_VISUAL_GAP;
+    }
+  }
+  if (pages.length === 0) newPage();
+
+  return pages.map((page, pageIndex) =>
+    renderPptxSlideXml(
+      pageIndex === 0 ? baseTitle : `${baseTitle}（续）`,
+      page,
+      langTag,
+    ),
+  );
 }
 
 export function countPptxSlideEntries(buffer: Buffer): number {
@@ -849,9 +988,10 @@ export function createNativePptx(
   const mediaExtensions = new Set<string>();
   const slideIdLst: string[] = [];
   const slideRelsLst: string[] = [];
+  let totalSlideCount = 0;
 
   slides.forEach((slide, i) => {
-    const n = i + 1;
+    const sourceIndex = i + 1;
     const imageAssets = new Map<MarkdownImage, EmbeddedImage>();
     const slideRels: string[] = [
       `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>`,
@@ -860,7 +1000,7 @@ export function createNativePptx(
     for (const image of slide.images) {
       imageCounter++;
       const relId = `rId${imageCounter + 1}`;
-      const embedded = loadImageAsset(image, relId, `${n}_${imageCounter}`);
+      const embedded = loadImageAsset(image, relId, `${sourceIndex}_${imageCounter}`);
       if (!embedded) continue;
       mediaEntries.push({
         name: `ppt/media/${embedded.mediaName}`,
@@ -873,27 +1013,34 @@ export function createNativePptx(
       imageAssets.set(image, embedded);
     }
 
-    slideEntries.push({
-      name: `ppt/slides/slide${n}.xml`,
-      data: Buffer.from(
-        buildPptxSlideXml(slide, n, langTag, imageAssets),
-        'utf-8'
-      ),
-    });
-    slideEntries.push({
-      name: `ppt/slides/_rels/slide${n}.xml.rels`,
-      data: Buffer.from(
-        `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    const slideXmls = buildPptxSlideLayouts(
+      slide,
+      sourceIndex,
+      langTag,
+      imageAssets
+    );
+    for (const slideXml of slideXmls) {
+      totalSlideCount += 1;
+      const n = totalSlideCount;
+      slideEntries.push({
+        name: `ppt/slides/slide${n}.xml`,
+        data: Buffer.from(slideXml, 'utf-8'),
+      });
+      slideEntries.push({
+        name: `ppt/slides/_rels/slide${n}.xml.rels`,
+        data: Buffer.from(
+          `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
 ${slideRels.join('\n')}
 </Relationships>`,
-        'utf-8'
-      ),
-    });
-    slideIdLst.push(`<p:sldId id="${255 + n}" r:id="rId${1 + n}"/>`);
-    slideRelsLst.push(
-      `<Relationship Id="rId${1 + n}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide${n}.xml"/>`
-    );
+          'utf-8'
+        ),
+      });
+      slideIdLst.push(`<p:sldId id="${255 + n}" r:id="rId${1 + n}"/>`);
+      slideRelsLst.push(
+        `<Relationship Id="rId${1 + n}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide${n}.xml"/>`
+      );
+    }
   });
 
   const presentationXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -953,7 +1100,11 @@ ${imageTypeDefaults}
   <Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/>
   <Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/>
   <Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>
-  ${slides.map((_, i) => `<Override PartName="/ppt/slides/slide${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`).join('')}
+  ${Array.from(
+    { length: totalSlideCount },
+    (_, i) =>
+      `<Override PartName="/ppt/slides/slide${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`
+  ).join('')}
   <Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>
   <Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>
 </Types>`;

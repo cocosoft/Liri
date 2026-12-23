@@ -24,6 +24,7 @@ import {
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { isPathWithin, resolveOutputDir } from '@openliri/infra/environment';
 import { validateOoxmlBuffer } from '@openliri/infra/media/doc/officeOoxmlValidation';
+import { buildDocumentVisualCheckHint } from '@openliri/infra/media/doc/visualCheckHint';
 import type {
   Tool,
   ToolParam,
@@ -558,6 +559,9 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
           ...(readOnly ? [] : [`原文件未修改：${source}`]),
           ...(runResult.stdout ? [runResult.stdout] : []),
         ].join('\n');
+        const formattedOutput = readOnly
+          ? output
+          : `${output}${buildDocumentVisualCheckHint(dest)}`;
         return {
           status: ToolExecutionStatus.SUCCESS,
           data: {
@@ -567,7 +571,7 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
             op: editOp,
             result: runResult.stdout ?? '',
           },
-          output,
+          output: formattedOutput,
           errorOutput: '',
           executionTime: Date.now() - startedAt,
           executionId: `office_edit_${Date.now()}`,

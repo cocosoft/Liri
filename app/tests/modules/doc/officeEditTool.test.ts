@@ -63,6 +63,9 @@ describe('office:edit（T1-3 既有文档局部编辑）', () => {
     ]);
     expect(calls[1]).toEqual(['save', data.filePath, '--json']);
     expect(calls[2]).toEqual(['close', data.filePath, '--json']);
+    // OFF-DSH-44/45：编辑副本后输出附带视觉检查下一步提示
+    expect(String(r.output)).toContain('document_render');
+    expect(String(r.output)).toContain('attachToContext=true');
   });
 
   it('batch：--commands 透传命令数组', async () => {

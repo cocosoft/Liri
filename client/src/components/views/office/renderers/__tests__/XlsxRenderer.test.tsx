@@ -519,6 +519,18 @@ const file: FileInfo = {
   path: "/docs/demo.xlsx",
 };
 
+/** 未换行长文本 + 右侧空白单元格（Excel 允许溢出显示） */
+function makeOverflowWorkbookBuffer(): ArrayBuffer {
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet([
+    ["这是一段很长的不会换行的文本内容需要溢出显示到右侧空白单元格", "", "右侧有内容"],
+    ["短文本", "非空", ""],
+  ]);
+  ws["!cols"] = [{ wch: 10 }, { wch: 12 }, { wch: 12 }];
+  XLSX.utils.book_append_sheet(wb, ws, "溢出");
+  return XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+}
+
 describe("XlsxRenderer 表格预览", () => {
   beforeEach(() => {
     Element.prototype.scrollIntoView = vi.fn();
@@ -1363,5 +1375,27 @@ describe("XlsxRenderer 表格预览", () => {
       "明细项",
     );
     expect(useOfficeStore.getState().pendingFocusAnchor).toBeNull();
+  });
+
+  it("未换行长文本向右溢出到空白单元格，遇到非空单元格停止", async () => {
+    downloadMock.mockResolvedValue({
+      ok: true,
+      data: new Blob([makeOverflowWorkbookBuffer()]),
+    });
+    const { container } = render(<XlsxRenderer file={file} />);
+    await screen.findByText("右侧有内容");
+
+    const a1 = container.querySelector('[data-cell="0:0"]') as HTMLElement;
+    const spill = a1.querySelector('[data-xlsx-spill="true"]') as HTMLElement;
+    expect(spill).not.toBeNull();
+    expect(a1.style.overflow).toBe("visible");
+    expect(spill.style.whiteSpace).toBe("nowrap");
+    // 右侧空白 B1 不生成溢出包裹；A2 右侧 B2 非空 → 不溢出
+    expect(
+      container.querySelector('[data-cell="0:1"] [data-xlsx-spill="true"]'),
+    ).toBeNull();
+    expect(
+      container.querySelector('[data-cell="1:0"] [data-xlsx-spill="true"]'),
+    ).toBeNull();
   });
 });

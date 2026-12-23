@@ -34,6 +34,7 @@ import {
   type SessionFormatChain,
   type SessionFormatMigration,
 } from "./SessionFormatChain";
+import { KERNEL_METRIC, kernelMetrics } from "./SessionKernelMetrics";
 
 const logger = getLogger("session:kernel:jsonl");
 
@@ -310,6 +311,7 @@ async function acquireWriterLock(dir: string): Promise<LockHandle> {
     }
   }
   if (!created) {
+    kernelMetrics.inc(KERNEL_METRIC.leaseConflict);
     throw new SessionAlreadyOwnedError(path.basename(dir));
   }
   return {
@@ -449,6 +451,7 @@ class JsonlSessionWriter implements SessionHandle {
       if (parsed.hadTornTail) {
         // 只截断物理尾半行；中部损坏已由 parseLogBuffer 抛错 fail-closed
         await fs.truncate(this.eventsPath, parsed.validBytes);
+        kernelMetrics.inc(KERNEL_METRIC.tornTailTruncated);
         logger.warn("kernel: 已截断物理尾半行（torn-tail）", {
           sessionId: this.sessionId,
           validBytes: parsed.validBytes,
@@ -480,6 +483,7 @@ class JsonlSessionWriter implements SessionHandle {
       const refusal = eventFormatVersionRefusal(event.schemaVersion);
       if (refusal) throw new SessionFormatUnsupportedError(refusal);
       if (typeof event.time !== "number" || !Number.isFinite(event.time)) {
+        kernelMetrics.inc(KERNEL_METRIC.appendRejected);
         return {
           ok: false,
           code: "SESSION_INVARIANT_VIOLATION",
@@ -598,6 +602,7 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
   ): Promise<SessionHandle> {
     const dir = this.dirFor(sessionId);
     if (activeWriters.has(dir)) {
+      kernelMetrics.inc(KERNEL_METRIC.leaseConflict);
       throw new SessionAlreadyOwnedError(sessionId);
     }
     activeWriters.add(dir);
@@ -671,6 +676,7 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
   async delete(sessionId: string): Promise<void> {
     const dir = this.dirFor(sessionId);
     if (activeWriters.has(dir)) {
+      kernelMetrics.inc(KERNEL_METRIC.leaseConflict);
       throw new SessionAlreadyOwnedError(sessionId);
     }
     await fs.rm(dir, { recursive: true, force: true });

@@ -1,0 +1,50 @@
+/**
+ * 阶段 W5：会话内核运行期指标（进程内轻量计数器，供 soak/放量观测与测试）。
+ *
+ * 计数均为单调递增，snapshot 返回副本；reset 仅供测试/显式重启统计周期使用。
+ */
+export const KERNEL_METRIC = {
+  appendOk: "appendOk",
+  appendRejected: "appendRejected",
+  durabilityFlushFailed: "durabilityFlushFailed",
+  tornTailTruncated: "tornTailTruncated",
+  leaseConflict: "leaseConflict",
+  recoveryClosers: "recoveryClosers",
+  recoveryFailures: "recoveryFailures",
+} as const;
+
+export type KernelMetricKey =
+  (typeof KERNEL_METRIC)[keyof typeof KERNEL_METRIC];
+
+export type KernelMetricsSnapshot = Record<KernelMetricKey, number>;
+
+function emptyCounters(): KernelMetricsSnapshot {
+  return {
+    appendOk: 0,
+    appendRejected: 0,
+    durabilityFlushFailed: 0,
+    tornTailTruncated: 0,
+    leaseConflict: 0,
+    recoveryClosers: 0,
+    recoveryFailures: 0,
+  };
+}
+
+export class SessionKernelMetricsCollector {
+  private counters: KernelMetricsSnapshot = emptyCounters();
+
+  inc(key: KernelMetricKey, delta: number = 1): void {
+    if (!Number.isFinite(delta) || delta <= 0) return;
+    this.counters[key] += delta;
+  }
+
+  snapshot(): KernelMetricsSnapshot {
+    return { ...this.counters };
+  }
+
+  reset(): void {
+    this.counters = emptyCounters();
+  }
+}
+
+export const kernelMetrics = new SessionKernelMetricsCollector();

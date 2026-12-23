@@ -54,6 +54,12 @@ export const chatCoordinator = {
     getChat().abortPausedStream(sessionId);
   },
 
+  /** 清理指定会话的排队消息（或清空全部队列） */
+  async clearSessionQueue(sessionId?: string): Promise<void> {
+    const getChat = await _ensureChatStore();
+    getChat().clearSessionQueue(sessionId);
+  },
+
   /** 加载新会话消息到 chat store */
   async loadMessages(messages: Message[]): Promise<void> {
     const getChat = await _ensureChatStore();

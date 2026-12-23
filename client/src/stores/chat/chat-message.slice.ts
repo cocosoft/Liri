@@ -251,6 +251,17 @@ export const createMessageSlice: StateCreator<
       await sendMessageImpl(messageSet, messageGet, content, sessionId, images);
     },
 
+    clearSessionQueue: (sessionId?: string) => {
+      const queue = get().messageQueue;
+      if (queue.length === 0) return;
+      if (!sessionId) {
+        set({ messageQueue: [] });
+        return;
+      }
+      const next = queue.filter((item) => item.sessionId !== sessionId);
+      if (next.length !== queue.length) set({ messageQueue: next });
+    },
+
     enqueueMessage: (
       content: string,
       sessionId?: string,
@@ -285,9 +296,7 @@ export const createMessageSlice: StateCreator<
       const targetSid = sessionId ?? get().messages[0]?.session_id;
       // P2：队列按会话隔离消费——不得把后台会话 B 的排队消息发到当前会话 A
       const idx = targetSid
-        ? queue.findIndex(
-            (q) => !q.sessionId || q.sessionId === targetSid,
-          )
+        ? queue.findIndex((q) => !q.sessionId || q.sessionId === targetSid)
         : 0;
       if (idx === -1) return;
       const next = queue[idx];
@@ -387,9 +396,8 @@ export const createMessageSlice: StateCreator<
         let targetId = first?.id;
         if (get().hasOlder) {
           try {
-            const { sessionService } = await import(
-              "@/services/sessionService"
-            );
+            const { sessionService } =
+              await import("@/services/sessionService");
             const full = await sessionService.loadConversation(sessionId);
             targetId = full.messages[0]?.id ?? targetId;
           } catch (e) {
@@ -431,6 +439,9 @@ export const createMessageSlice: StateCreator<
         }
       }
       if (sessionId) bumpClientSessionEpoch(sessionId);
+      if (sessionId) {
+        get().clearSessionQueue(sessionId);
+      }
       if (sessionId && get().pausedStreams[sessionId]) {
         get().abortPausedStream(sessionId);
       }

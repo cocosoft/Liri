@@ -161,6 +161,12 @@ export function CenterPanel() {
     renderedMtimeRef.current = selectedFile?.mtime ?? null;
     setStaleChange(false);
   }, [selectedFile?.id]);
+  /** 同名覆盖刷新（选中文件 id 不变但进入 loading）时同步新 mtime 基准，避免误报外部变更 */
+  useEffect(() => {
+    if (previewState !== "loading") return;
+    renderedMtimeRef.current = selectedFile?.mtime ?? null;
+    setStaleChange(false);
+  }, [previewState, selectedFile?.mtime]);
   const handleRefreshPreview = useCallback(async () => {
     if (!selectedFile || refreshing) return;
     setRefreshing(true);

@@ -118,6 +118,41 @@ describe("CenterPanel 渲染/缩放/错误处理", () => {
     }
   });
 
+  it("同名覆盖进入 loading 后同步 mtime 基准，不误报外部变更条", async () => {
+    const refreshSpy = vi.fn(async () => {
+      useOfficeStore.setState((state) => ({
+        fileList: state.fileList.map((item) =>
+          item.id === "note.txt" ? { ...item, mtime: 2000, size: 4096 } : item,
+        ),
+      }));
+    });
+    const originalRefresh = useOfficeStore.getState().refreshFileList;
+    try {
+      useOfficeStore.setState({
+        selectedFile: file("note.txt"),
+        previewState: "success",
+        refreshFileList: refreshSpy,
+      });
+      render(<CenterPanel />);
+
+      act(() => {
+        useOfficeStore.setState({
+          selectedFile: { ...file("note.txt"), mtime: 2000, size: 4096 },
+          previewState: "loading",
+        });
+      });
+
+      window.dispatchEvent(new Event("focus"));
+      await waitFor(() => expect(refreshSpy).toHaveBeenCalled());
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+      expect(screen.queryByTestId("preview-stale-banner")).toBeNull();
+    } finally {
+      useOfficeStore.setState({ refreshFileList: originalRefresh });
+    }
+  });
+
   it("工具栏「用系统应用打开」调用 fileOpenService，失败时展示错误提示", async () => {
     useOfficeStore.setState({
       selectedFile: file("note.txt"),

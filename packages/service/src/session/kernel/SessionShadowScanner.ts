@@ -20,6 +20,7 @@ import {
 } from "./SessionShadowCompare";
 import {
   applySessionProjectionOverlay,
+  readSessionProjectionOverlayFromMetadataFile,
   type SessionProjectionOverlay,
 } from "./SessionMessageProjectionOverlay";
 
@@ -56,40 +57,7 @@ async function readLegacyProjectionOverlay(
 ): Promise<SessionProjectionOverlay | null> {
   const metadataPath =
     explicitPath ?? path.join(path.dirname(legacyFilePath), "session.json");
-  let raw: string;
-  try {
-    raw = await fs.readFile(metadataPath, "utf-8");
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw err;
-  }
-  try {
-    const parsed = JSON.parse(raw) as { metadata?: unknown };
-    const metadata =
-      parsed && typeof parsed === "object" ? parsed.metadata : undefined;
-    if (!metadata || typeof metadata !== "object") return null;
-    const record = metadata as Record<string, unknown>;
-    return {
-      ...(Array.isArray(record.deletedMessageRanges)
-        ? {
-            deletedMessageRanges:
-              record.deletedMessageRanges as SessionProjectionOverlay["deletedMessageRanges"],
-          }
-        : {}),
-      ...(record.messageOverrides && typeof record.messageOverrides === "object"
-        ? {
-            messageOverrides:
-              record.messageOverrides as SessionProjectionOverlay["messageOverrides"],
-          }
-        : {}),
-    };
-  } catch (err) {
-    logger.warn("shadowScanner: session.json 无法解析，忽略读时投影覆盖", {
-      metadataPath,
-      error: err instanceof Error ? err.message : String(err),
-    });
-    return null;
-  }
+  return readSessionProjectionOverlayFromMetadataFile(metadataPath);
 }
 
 export async function scanSessionShadow(
@@ -188,6 +156,7 @@ export async function scanSessionShadow(
   const report = compareLegacyMessagesWithKernelEvents(
     legacyMessages as UnifiedMessage[],
     events,
+    overlay,
   );
   return {
     sessionId,

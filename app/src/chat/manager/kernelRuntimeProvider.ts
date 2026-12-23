@@ -24,6 +24,10 @@ import {
 } from '@modules/session';
 import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
 import {
+  readSessionProjectionOverlayFromMetadataFile,
+  type SessionProjectionOverlay,
+} from '@modules/session/kernel/SessionMessageProjectionOverlay';
+import {
   projectKernelSessionList,
   searchKernelSessionList,
 } from '@modules/session/kernel/SessionCatalogProjection';
@@ -121,7 +125,10 @@ export class KernelRuntimeProvider {
       readSessionMessages: async (sessionId) => {
         const events = await readEventsForSession(sessionId);
         if (events === null) return null;
-        return deriveKernelMessages(events);
+        const overlay = await readSessionProjectionOverlayFromMetadataFile(
+          join(dataDir, 'sessions', hash, sessionId, 'session.json')
+        );
+        return deriveKernelMessages(events, overlay);
       },
     };
     this.runtime = runtime;
@@ -214,14 +221,29 @@ export class KernelRuntimeProvider {
     return { enabled: true, scanned: sessions.length, recovered, failures };
   }
 
+  private async readLegacyProjectionOverlay(
+    sessionId: string
+  ): Promise<SessionProjectionOverlay | null> {
+    const { dataDir, hash } = this.resolveContext();
+    return readSessionProjectionOverlayFromMetadataFile(
+      join(dataDir, 'sessions', hash, sessionId, 'session.json')
+    );
+  }
+
   async getKernelSessionList(): Promise<UnifiedSession[] | null> {
     if (!this.getKernelStreamAppend() || !this.kernelPort) return null;
-    return projectKernelSessionList(this.kernelPort);
+    return projectKernelSessionList(this.kernelPort, {
+      overlayForSession: (sessionId) =>
+        this.readLegacyProjectionOverlay(sessionId),
+    });
   }
 
   async searchKernelSessions(query: string): Promise<UnifiedSession[] | null> {
     if (!this.getKernelStreamAppend() || !this.kernelPort) return null;
-    return searchKernelSessionList(this.kernelPort, query);
+    return searchKernelSessionList(this.kernelPort, query, {
+      overlayForSession: (sessionId) =>
+        this.readLegacyProjectionOverlay(sessionId),
+    });
   }
 
   async searchKernelMessages(
@@ -233,7 +255,11 @@ export class KernelRuntimeProvider {
     }
   ) {
     if (!this.getKernelStreamAppend() || !this.kernelPort) return null;
-    return searchKernelMessages(this.kernelPort, query, options);
+    return searchKernelMessages(this.kernelPort, query, {
+      ...options,
+      overlayForSession: (sessionId) =>
+        this.readLegacyProjectionOverlay(sessionId),
+    });
   }
 
   async close(): Promise<void> {

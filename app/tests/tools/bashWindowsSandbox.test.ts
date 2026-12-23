@@ -29,6 +29,8 @@ import {
   cleanupStaleWindowsBashGrants,
   describeIcaclsFailure,
   expandWindowsEnvVars,
+  getCurrentIntegrityOwnerToken,
+  getIntegrityJournalOwnerKey,
   healWindowsIntegrityPosture,
   inspectWindowsIntegrityPosture,
   isWindowsAccessDenied,
@@ -392,6 +394,85 @@ describe.skipIf(!win)('§10 授权 / 撤销（引用计数 + 台账）', () => {
     expect(readGrantJournal(journal)).toEqual([]);
   });
 
+  it('WAL：打 Low 之前先把 restoreLevel 与 owner 写入台账', async () => {
+    const journal = tempJournal();
+    const icacls = fakeIcacls();
+    let journalAtSet: unknown = null;
+    const run: IcaclsRunner = async (args) => {
+      if (args[1] === '/setintegritylevel' && args[2] === '(OI)(CI)Low') {
+        journalAtSet = readIntegrityJournal(journal);
+      }
+      return icacls.run(args);
+    };
+    const session = await beginWindowsBashGrants(['C:\\work\\ws'], {
+      runIcacls: run,
+      journalPath: journal,
+      pathExists: () => true,
+      resolveUserSid,
+    });
+    expect(session.ok).toBe(true);
+    expect(journalAtSet).toMatchObject({
+      entries: [{ dir: 'C:\\work\\ws', restoreLevel: 'Medium' }],
+    });
+    expect(
+      (journalAtSet as { owners: Record<string, string[]> }).owners[
+        getIntegrityJournalOwnerKey('C:\\work\\ws')
+      ]
+    ).toEqual([getCurrentIntegrityOwnerToken()]);
+    await session.release();
+  });
+
+  it('台账写入失败 ⇒ fail-closed 拒绝授权，且不改任何标签', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'bashwin-bad-journal-'));
+    const blocker = join(root, 'blocker');
+    writeFileSync(blocker, 'not-a-directory', 'utf8');
+    const journal = join(blocker, 'grants.json');
+    const icacls = fakeIcacls();
+    const session = await beginWindowsBashGrants(['C:\\work\\ws'], {
+      runIcacls: icacls.run,
+      journalPath: journal,
+      pathExists: () => true,
+      resolveUserSid,
+    });
+    expect(session.ok).toBe(false);
+    expect(session.failures[0]?.kind).toBe('journal');
+    expect(setCalls(icacls.calls)).toEqual([]);
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('同目录存在其他存活 owner ⇒ 本进程释放后不恢复标签、保留对方租约', async () => {
+    const journal = tempJournal();
+    const key = getIntegrityJournalOwnerKey('E:\\repo');
+    const [pid, startedAt] = getCurrentIntegrityOwnerToken().split('@');
+    const otherOwner = `${pid}@${startedAt}@other-process`;
+    writeFileSync(
+      journal,
+      JSON.stringify({
+        version: 2,
+        entries: [{ dir: 'E:\\repo', restoreLevel: 'Medium' }],
+        writeOwners: [],
+        owners: { [key]: [otherOwner] },
+      }),
+      'utf8'
+    );
+    const icacls = fakeIcacls();
+    const session = await beginWindowsBashGrants(['E:\\repo'], {
+      runIcacls: icacls.run,
+      journalPath: journal,
+      pathExists: () => true,
+      resolveUserSid,
+    });
+    expect(session.ok).toBe(true);
+
+    await session.release();
+
+    expect(icacls.levels.get('E:\\repo')).toBe('Low');
+    expect(readGrantJournal(journal)).toEqual([
+      { dir: 'E:\\repo', restoreLevel: 'Medium' },
+    ]);
+    expect(readIntegrityJournal(journal).owners[key]).toEqual([otherOwner]);
+  });
+
   it('设置标签失败 ⇒ ok=false（带原因），且不记台账', async () => {
     const journal = tempJournal();
     const icacls = fakeIcacls({ failOnSet: true });
@@ -436,6 +517,27 @@ describe.skipIf(!win)('§10 授权 / 撤销（引用计数 + 台账）', () => {
     expect(icacls.writeOwner.has('E:\\repo')).toBe(true);
     expect(readGrantJournal(journal)).toEqual([]);
     expect(readIntegrityJournal(journal).writeOwners).toEqual(['E:\\repo']);
+  });
+
+  it('WAL：补临时 WO ACE 之前先记 writeOwners', async () => {
+    const journal = tempJournal();
+    const icacls = fakeIcacls({ needWriteOwner: true });
+    let writeOwnersAtGrant: string[] | null = null;
+    const run: IcaclsRunner = async (args) => {
+      if (args[1] === '/grant') {
+        writeOwnersAtGrant = readIntegrityJournal(journal).writeOwners;
+      }
+      return icacls.run(args);
+    };
+    const session = await beginWindowsBashGrants(['E:\\repo'], {
+      runIcacls: run,
+      journalPath: journal,
+      pathExists: () => true,
+      resolveUserSid,
+    });
+    expect(session.ok).toBe(true);
+    expect(writeOwnersAtGrant).toEqual(['E:\\repo']);
+    await session.release();
   });
 
   it('第二次命令复用已补的 WO ACE（不再触发 ACL 传播）', async () => {
@@ -999,6 +1101,92 @@ describe.skipIf(!win)('§10 崩溃兜底：启动清理', () => {
     const journal = tempJournal();
     writeFileSync(journal, '{ not json', 'utf8');
     expect(readGrantJournal(journal)).toEqual([]);
+  });
+
+  it('启动清理跳过仍有存活 owner 的条目与临时 WRITE_OWNER', async () => {
+    const journal = tempJournal();
+    const key = getIntegrityJournalOwnerKey('C:\\work\\ws');
+    writeFileSync(
+      journal,
+      JSON.stringify({
+        version: 2,
+        entries: [{ dir: 'C:\\work\\ws', restoreLevel: 'Medium' }],
+        writeOwners: ['C:\\work\\ws'],
+        owners: { [key]: [getCurrentIntegrityOwnerToken()] },
+      }),
+      'utf8'
+    );
+    const icacls = fakeIcacls();
+
+    const result = await cleanupStaleWindowsBashGrants({
+      platform: 'win32',
+      runIcacls: icacls.run,
+      journalPath: journal,
+      pathExists: () => true,
+      resolveUserSid,
+    });
+
+    expect(result).toEqual({ restored: [], failures: [] });
+    expect(icacls.calls).toEqual([]);
+    expect(readGrantJournal(journal)).toHaveLength(1);
+    expect(readIntegrityJournal(journal).writeOwners).toEqual(['C:\\work\\ws']);
+  });
+
+  it('启动清理恢复已退出 owner 的条目并清理死租约', async () => {
+    const journal = tempJournal();
+    const key = getIntegrityJournalOwnerKey('C:\\work\\ws');
+    writeFileSync(
+      journal,
+      JSON.stringify({
+        version: 2,
+        entries: [{ dir: 'C:\\work\\ws', restoreLevel: 'Medium' }],
+        writeOwners: [],
+        owners: { [key]: ['999999@1700000000000@dead'] },
+      }),
+      'utf8'
+    );
+    const icacls = fakeIcacls();
+
+    const result = await cleanupStaleWindowsBashGrants({
+      platform: 'win32',
+      runIcacls: icacls.run,
+      journalPath: journal,
+      pathExists: () => true,
+      resolveUserSid,
+    });
+
+    expect(result.restored).toEqual(['C:\\work\\ws']);
+    expect(readGrantJournal(journal)).toEqual([]);
+    expect(readIntegrityJournal(journal).owners).toEqual({});
+  });
+
+  it('旧版 WAL 缺口：只有 WO 记录且目录为 Low ⇒ 先恢复 Medium 再撤 WO', async () => {
+    const journal = tempJournal();
+    writeFileSync(
+      journal,
+      JSON.stringify({
+        version: 2,
+        entries: [],
+        writeOwners: ['C:\\work\\ws'],
+      }),
+      'utf8'
+    );
+    const icacls = fakeIcacls();
+    icacls.levels.set('C:\\work\\ws', 'Low');
+    icacls.writeOwner.add('C:\\work\\ws');
+
+    const result = await cleanupStaleWindowsBashGrants({
+      platform: 'win32',
+      runIcacls: icacls.run,
+      journalPath: journal,
+      pathExists: () => true,
+      resolveUserSid,
+    });
+
+    expect(result.restored).toEqual(['C:\\work\\ws']);
+    expect(icacls.levels.get('C:\\work\\ws')).toBe('Medium');
+    expect(icacls.writeOwner.has('C:\\work\\ws')).toBe(false);
+    expect(readIntegrityJournal(journal).writeOwners).toEqual([]);
   });
 
   it('启动清理会撤掉上次进程缓存的临时 WRITE_OWNER', async () => {

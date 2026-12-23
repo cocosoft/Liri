@@ -5,6 +5,7 @@
  * PowerPoint 对 `<a:noAutofit/>` 文本框允许文字溢出形状显示，预览中则会被裁掉最后几行。
  * 这里离屏测量每个文本容器真实内容高度，按需增大 foreignObject 高度，
  * 并按原垂直对齐方式（top/center/bottom）平移 y，保持文字在原文本框中的视觉位置。
+ * 同时移除源文件中媒体为空导致坏图图标的 image 元素。
  */
 
 function round2(value: number): number {
@@ -13,7 +14,10 @@ function round2(value: number): number {
 
 /** 按内容实际高度扩展 SVG 中溢出裁剪的 foreignObject；无溢出时原样返回 */
 export function fitPptxSvgTextOverflow(svg: string): string {
-  if (typeof document === "undefined" || !/foreignObject/i.test(svg)) {
+  if (
+    typeof document === "undefined" ||
+    !/(?:foreignObject|<image\b)/i.test(svg)
+  ) {
     return svg;
   }
   const host = document.createElement("div");
@@ -35,6 +39,16 @@ export function fitPptxSvgTextOverflow(svg: string): string {
   try {
     const rootSvg = host.querySelector("svg");
     if (!rootSvg) return svg;
+    // 源 PPTX 中媒体文件为空（如 0 字节 jpeg）时内联得到空 data URI，移除该 image 避免显示破图图标
+    for (const image of Array.from(rootSvg.querySelectorAll("image"))) {
+      const href =
+        Array.from(image.attributes).find((attr) => attr.localName === "href")
+          ?.value ?? "";
+      if (!href.trim() || /^data:[^,]*,\s*$/.test(href)) {
+        image.remove();
+        changed = true;
+      }
+    }
     for (const fo of Array.from(
       rootSvg.querySelectorAll("foreignObject"),
     )) {

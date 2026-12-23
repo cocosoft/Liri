@@ -391,11 +391,20 @@ export async function inlinePptxBlobImages(svg: string): Promise<string> {
   );
 
   let result = svg;
+  let hasEmptyData = false;
   for (const replacement of replacements) {
     if (replacement) {
       const [url, dataUrl] = replacement;
+      if (/^data:[^,]*,\s*$/.test(dataUrl)) hasEmptyData = true;
       result = result.split(url).join(dataUrl);
     }
+  }
+  if (hasEmptyData) {
+    // 源 PPTX 的 0 字节媒体会内联为空 data URI，移除对应 image 避免出现破图图标
+    result = result.replace(
+      /<image\b[^>]*?\bhref="data:[^",]*,\s*"[^>]*?(?:\/>|>[\s\S]*?<\/image>)/g,
+      "",
+    );
   }
   return result;
 }

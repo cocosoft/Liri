@@ -114,6 +114,27 @@ describe("normalizePptxForPreview", () => {
 });
 
 describe("inlinePptxBlobImages", () => {
+  it("内联 0 字节 blob 图片时移除 image 元素，避免空 data URI 破图", async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(
+      async () =>
+        new Response(new Uint8Array(0), {
+          headers: { "content-type": "image/jpeg" },
+        }),
+    ) as unknown as typeof fetch;
+    try {
+      const svg =
+        '<svg><g><image href="blob:http://localhost/empty" width="10" height="10"><title>broken</title></image></g>' +
+        '<image href="data:image/png;base64,AAAA" width="5" height="5"/></svg>';
+      const out = await inlinePptxBlobImages(svg);
+      expect(out).not.toContain("blob:http://localhost/empty");
+      expect(out).not.toMatch(/<image[^>]*href="data:[^",]*,\s*"/);
+      expect(out).toContain('href="data:image/png;base64,AAAA"');
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
   it("将 SVG 中的 blob: 图片内联为 data URI", async () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = vi.fn(

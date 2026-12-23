@@ -314,6 +314,31 @@ describe("docxChrome 页眉页脚与分页符", () => {
     );
   });
 
+  it("复杂 PAGE 域占位符继承结果 run 的字体/颜色/字号格式", () => {
+    const buffer = makeDocxVariant({
+      footerXml:
+        `<w:ftr ${wNs}><w:p>` +
+        "<w:r><w:t>第 </w:t></w:r>" +
+        '<w:r><w:fldChar w:fldCharType="begin"/></w:r>' +
+        "<w:r><w:instrText> PAGE </w:instrText></w:r>" +
+        '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
+        '<w:r><w:rPr><w:b/><w:color w:val="FF0000"/><w:sz w:val="28"/></w:rPr><w:t>1</w:t></w:r>' +
+        '<w:r><w:fldChar w:fldCharType="end"/></w:r>' +
+        "<w:r><w:t> 页</w:t></w:r></w:p></w:ftr>",
+      documentXml:
+        `<w:document ${wNs} ${rNs}><w:body><w:p><w:r><w:t>正文</w:t></w:r></w:p>` +
+        '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>' +
+        '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720"/>' +
+        '<w:footerReference w:type="default" r:id="rId10"/></w:sectPr>' +
+        "</w:body></w:document>",
+    });
+    const { chrome } = prepareDocxPreview(buffer);
+    expect(chrome.footerHtml).toContain(
+      '<span style="font-weight:700;font-size:18.7px;color:#FF0000">{{PAGE}}</span>',
+    );
+    expect(chrome.footerHtml).not.toContain(">1<");
+  });
+
   it("页眉页脚段落支持左右缩进与首行/悬挂缩进", () => {
     const buffer = makeDocxVariant({
       headerXml:

@@ -627,6 +627,54 @@ function renderParagraph(p: Element, ctx: HeaderFooterContext): string {
 
   const fields: FieldState[] = [];
   const emittedTabAlignments: string[] = [];
+  const styleForRun = (rEl: Element): string[] => {
+    const rPr = childElement(rEl, "rPr");
+    const rStyleEl = childElement(rPr, "rStyle");
+    const characterStyleChain = collectStyleChain(
+      rStyleEl ? attrOf(rStyleEl, "val") : undefined,
+      ctx.styles.characterStyles,
+    );
+    const rPrSources: Array<Element | null | undefined> = [
+      rPr,
+      ...characterStyleChain.map((style) => style.rPr),
+      ...paragraphStyleChain.map((style) => style.rPr),
+      ctx.styles.defaultRPr,
+    ];
+    const styles: string[] = [];
+    const find = (name: string) => findProperty(rPrSources, name) ?? null;
+    if (isEnabledProp(find("b"))) styles.push("font-weight:700");
+    if (isEnabledProp(find("i"))) styles.push("font-style:italic");
+    const u = find("u");
+    const uVal = u ? attrOf(u, "val") : undefined;
+    if (u && uVal !== "none" && isEnabledProp(u)) {
+      styles.push("text-decoration:underline");
+    }
+    if (isEnabledProp(find("strike"))) styles.push("text-decoration:line-through");
+    const sz = find("sz");
+    const szVal = sz ? Number(attrOf(sz, "val")) : Number.NaN;
+    if (Number.isFinite(szVal) && szVal > 0) {
+      styles.push(`font-size:${Math.round(szVal / 2 * (96 / 72) * 10) / 10}px`);
+    }
+    const rFonts = find("rFonts");
+    if (rFonts) {
+      const font =
+        attrOf(rFonts, "eastAsia") ??
+        attrOf(rFonts, "ascii") ??
+        attrOf(rFonts, "hAnsi");
+      if (font) {
+        const safeFont = font.replace(/["'<>;{}]/g, "");
+        styles.push(
+          `font-family:'${safeFont}', 'Microsoft YaHei', sans-serif`,
+        );
+      }
+    }
+    const color = find("color");
+    const colorVal = color ? attrOf(color, "val") : undefined;
+    if (colorVal && /^[0-9a-fA-F]{6}$/.test(colorVal)) {
+      styles.push(`color:#${colorVal}`);
+    }
+    return styles;
+  };
   const suppressed = () =>
     fields.length > 0 &&
     fields[fields.length - 1]!.phase === "result" &&
@@ -649,7 +697,14 @@ function renderParagraph(p: Element, ctx: HeaderFooterContext): string {
       const instr = attrOf(el, "instr") ?? "";
       const token = fieldToken(instr);
       if (token) {
-        html += token;
+        const resultRun = Array.from(el.querySelectorAll("*")).find(
+          (node) => node.localName === "r" && childElement(node, "t"),
+        );
+        const styles = resultRun ? styleForRun(resultRun) : [];
+        html +=
+          styles.length > 0
+            ? `<span style="${styles.join(";")}">${token}</span>`
+            : token;
       } else {
         for (const child of Array.from(el.childNodes)) walk(child);
       }
@@ -662,10 +717,6 @@ function renderParagraph(p: Element, ctx: HeaderFooterContext): string {
       } else if (type === "separate" && fields.length > 0) {
         const top = fields[fields.length - 1]!;
         top.token = fieldToken(top.instr);
-        if (top.token && !top.emitted) {
-          html += top.token;
-          top.emitted = true;
-        }
         top.phase = "result";
       } else if (type === "end" && fields.length > 0) {
         const top = fields.pop()!;
@@ -699,52 +750,23 @@ function renderParagraph(p: Element, ctx: HeaderFooterContext): string {
       return;
     }
     if (local === "r") {
-      const rPr = childElement(el, "rPr");
-      const rStyleEl = childElement(rPr, "rStyle");
-      const characterStyleChain = collectStyleChain(
-        rStyleEl ? attrOf(rStyleEl, "val") : undefined,
-        ctx.styles.characterStyles,
-      );
-      const rPrSources: Array<Element | null | undefined> = [
-        rPr,
-        ...characterStyleChain.map((style) => style.rPr),
-        ...paragraphStyleChain.map((style) => style.rPr),
-        ctx.styles.defaultRPr,
-      ];
-      const styles: string[] = [];
-      const find = (name: string) => findProperty(rPrSources, name) ?? null;
-      if (isEnabledProp(find("b"))) styles.push("font-weight:700");
-      if (isEnabledProp(find("i"))) styles.push("font-style:italic");
-      const u = find("u");
-      const uVal = u ? attrOf(u, "val") : undefined;
-      if (u && uVal !== "none" && isEnabledProp(u)) {
-        styles.push("text-decoration:underline");
-      }
-      if (isEnabledProp(find("strike"))) styles.push("text-decoration:line-through");
-      const sz = find("sz");
-      const szVal = sz ? Number(attrOf(sz, "val")) : Number.NaN;
-      if (Number.isFinite(szVal) && szVal > 0) {
-        styles.push(`font-size:${Math.round(szVal / 2 * (96 / 72) * 10) / 10}px`);
-      }
-      const rFonts = find("rFonts");
-      if (rFonts) {
-        const font =
-          attrOf(rFonts, "eastAsia") ??
-          attrOf(rFonts, "ascii") ??
-          attrOf(rFonts, "hAnsi");
-        if (font) {
-          const safeFont = font.replace(/["'<>;{}]/g, "");
-          styles.push(
-            `font-family:'${safeFont}', 'Microsoft YaHei', sans-serif`,
-          );
-        }
-      }
-      const color = find("color");
-      const colorVal = color ? attrOf(color, "val") : undefined;
-      if (colorVal && /^[0-9a-fA-F]{6}$/.test(colorVal)) {
-        styles.push(`color:#${colorVal}`);
-      }
+      const styles = styleForRun(el);
       const before = html.length;
+      const activeField =
+        fields.length > 0 ? fields[fields.length - 1]! : undefined;
+      if (
+        activeField &&
+        activeField.phase === "result" &&
+        activeField.token &&
+        !activeField.emitted &&
+        Array.from(el.querySelectorAll("*")).some(
+          (node) => node.localName === "t",
+        )
+      ) {
+        // 页码域占位符在结果 run 处输出，以继承结果 run 的字体/颜色/加粗等格式
+        html += activeField.token;
+        activeField.emitted = true;
+      }
       for (const child of Array.from(el.childNodes)) walk(child);
       if (styles.length > 0 && html.length > before) {
         html =

@@ -575,6 +575,15 @@ function parseParagraphStyleParts(
     if (Number.isFinite(after) && after > 0) {
       parts.push(`margin-bottom:${Math.round((after / 15) * 10) / 10}px`);
     }
+    const lineRaw = Number(attrOf(spacing, "line"));
+    const lineRule = (attrOf(spacing, "lineRule") ?? "auto").toLowerCase();
+    if (Number.isFinite(lineRaw) && lineRaw > 0) {
+      if (lineRule === "exact" || lineRule === "atleast") {
+        parts.push(`line-height:${Math.round((lineRaw / 15) * 10) / 10}px`);
+      } else {
+        parts.push(`line-height:${Math.round((lineRaw / 240) * 100) / 100}`);
+      }
+    }
   }
   const ind = findProperty(sources, "ind");
   if (ind) {

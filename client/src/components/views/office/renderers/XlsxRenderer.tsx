@@ -107,6 +107,20 @@ type ResolvedOverlay =
       shape: XlsxSheetShape;
     };
 
+function connectorArrowPoints(
+  tipX: number,
+  tipY: number,
+  angle: number,
+  size: number,
+): string {
+  const backX = tipX - Math.cos(angle) * size;
+  const backY = tipY - Math.sin(angle) * size;
+  const perpX = -Math.sin(angle) * size * 0.45;
+  const perpY = Math.cos(angle) * size * 0.45;
+  const round = (value: number) => Math.round(value * 100) / 100;
+  return `${round(tipX)},${round(tipY)} ${round(backX + perpX)},${round(backY + perpY)} ${round(backX - perpX)},${round(backY - perpY)}`;
+}
+
 const SHAPE_CLIP_PATHS: Record<string, string> = {
   triangle: "polygon(50% 0, 100% 100%, 0 100%)",
   rtTriangle: "polygon(0 0, 100% 100%, 0 100%)",
@@ -284,7 +298,7 @@ interface OutlineToggleState {
 }
 
 /** 预览缓存载荷版本（新增样式/隐藏表字段后旧缓存需重解析） */
-const XLSX_PREVIEW_CACHE_VERSION = 14;
+const XLSX_PREVIEW_CACHE_VERSION = 15;
 
 /** 合并单元格填充与字体/边框/对齐样式为内联 style（选区/搜索以半透明叠加层覆盖） */
 function buildCellInlineStyle(
@@ -2253,6 +2267,75 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
                 }
                 if (item.kind === "shape") {
                   const shape = item.shape;
+                  if (shape.geometry === "line") {
+                    const width = Math.max(1, item.width);
+                    const height = Math.max(1, item.height);
+                    const startX = shape.flipH ? width : 0;
+                    const startY = shape.flipV ? height : 0;
+                    const endX = shape.flipH ? 0 : width;
+                    const endY = shape.flipV ? 0 : height;
+                    const stroke = shape.line ?? "#111827";
+                    const strokeWidth = Math.max(1, shape.lineWidth ?? 1);
+                    const angle = Math.atan2(endY - startY, endX - startX);
+                    const arrowSize = Math.max(6, strokeWidth * 3);
+                    return (
+                      <div
+                        key={item.key}
+                        data-testid="xlsx-shape"
+                        data-shape-geometry="line"
+                        className="pointer-events-none absolute"
+                        style={{
+                          left: item.left,
+                          top: item.top,
+                          width,
+                          height,
+                          overflow: "visible",
+                          transform: shape.rotation
+                            ? `rotate(${shape.rotation}deg)`
+                            : undefined,
+                          transformOrigin: "center center",
+                        }}
+                      >
+                        <svg
+                          width={width}
+                          height={height}
+                          className="block overflow-visible"
+                          aria-hidden="true"
+                        >
+                          <line
+                            x1={startX}
+                            y1={startY}
+                            x2={endX}
+                            y2={endY}
+                            stroke={stroke}
+                            strokeWidth={strokeWidth}
+                          />
+                          {shape.endArrow && (
+                            <polygon
+                              points={connectorArrowPoints(
+                                endX,
+                                endY,
+                                angle,
+                                arrowSize,
+                              )}
+                              fill={stroke}
+                            />
+                          )}
+                          {shape.startArrow && (
+                            <polygon
+                              points={connectorArrowPoints(
+                                startX,
+                                startY,
+                                angle + Math.PI,
+                                arrowSize,
+                              )}
+                              fill={stroke}
+                            />
+                          )}
+                        </svg>
+                      </div>
+                    );
+                  }
                   const borderRadius =
                     shape.geometry === "ellipse"
                       ? "50%"

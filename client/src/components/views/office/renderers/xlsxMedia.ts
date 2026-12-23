@@ -71,6 +71,12 @@ export interface XlsxSheetShape extends XlsxFloatingAnchor {
   verticalAlign?: "top" | "middle" | "bottom";
   /** 旋转角度（度） */
   rotation?: number;
+  /** 连接线端点翻转 */
+  flipH?: boolean;
+  flipV?: boolean;
+  /** 连接线箭头端点 */
+  startArrow?: boolean;
+  endArrow?: boolean;
 }
 
 export interface XlsxSheetMedia {
@@ -125,6 +131,7 @@ interface RawAnchor {
   picXml?: string;
   graphicFrameXml?: string;
   shapeXml?: string;
+  connectorXml?: string;
 }
 
 function roundPx(value: number): number {
@@ -287,7 +294,11 @@ function parseDrawingAnchors(xml: string): RawAnchor[] {
       /<(?:[\w-]+:)?sp\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?sp>/.exec(
         withoutGroups,
       )?.[1];
-    anchors.push({ anchor, picXml, graphicFrameXml, shapeXml });
+    const connectorXml =
+      /<(?:[\w-]+:)?cxnSp\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?cxnSp>/.exec(
+        withoutGroups,
+      )?.[1];
+    anchors.push({ anchor, picXml, graphicFrameXml, shapeXml, connectorXml });
   }
   return anchors;
 }
@@ -695,6 +706,61 @@ function parseShape(
   };
 }
 
+function parseConnector(
+  connectorXml: string,
+  anchor: XlsxFloatingAnchor,
+): XlsxSheetShape | null {
+  const spPr =
+    /<(?:[\w-]+:)?spPr\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?spPr>/.exec(
+      connectorXml,
+    )?.[1] ?? connectorXml;
+  const prstTag = /<(?:[\w-]+:)?prstGeom\b[^>]*>/.exec(spPr)?.[0];
+  const prst = prstTag ? readXmlAttr(prstTag, "prst") : undefined;
+  const straight = !prst || prst === "line" || prst === "straightConnector1";
+  const lineTag = /<(?:[\w-]+:)?ln\b[^>]*>/.exec(spPr)?.[0];
+  const lineMatch =
+    /<(?:[\w-]+:)?ln\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?ln>/.exec(spPr);
+  const lineBlock = lineMatch?.[1] ?? "";
+  const color = extractSolidFillColor(lineBlock);
+  const widthRaw = lineTag ? Number(readXmlAttr(lineTag, "w")) : NaN;
+  const lineWidth =
+    Number.isFinite(widthRaw) && widthRaw > 0
+      ? roundPx(widthRaw / EMU_PER_PX)
+      : undefined;
+  const startArrow = /<(?:[\w-]+:)?headEnd\b[^>]*\btype="(?!none)/i.test(
+    lineBlock,
+  );
+  const endArrow = /<(?:[\w-]+:)?tailEnd\b[^>]*\btype="(?!none)/i.test(
+    lineBlock,
+  );
+  const xfrmTag = /<(?:[\w-]+:)?xfrm\b[^>]*>/.exec(spPr)?.[0];
+  const rotRaw = xfrmTag ? Number(readXmlAttr(xfrmTag, "rot")) : NaN;
+  const rotation =
+    Number.isFinite(rotRaw) && Math.abs(rotRaw) > 0
+      ? Math.round((rotRaw / 60000) * 100) / 100
+      : undefined;
+  const flipH = xfrmTag
+    ? readXmlAttr(xfrmTag, "flipH") === "1" ||
+      readXmlAttr(xfrmTag, "flipH") === "true"
+    : false;
+  const flipV = xfrmTag
+    ? readXmlAttr(xfrmTag, "flipV") === "1" ||
+      readXmlAttr(xfrmTag, "flipV") === "true"
+    : false;
+  return {
+    ...anchor,
+    geometry: "line",
+    line: color ?? "#111827",
+    ...(lineWidth !== undefined ? { lineWidth } : {}),
+    ...(rotation !== undefined ? { rotation } : {}),
+    ...(flipH ? { flipH: true } : {}),
+    ...(flipV ? { flipV: true } : {}),
+    ...(startArrow ? { startArrow: true } : {}),
+    ...(endArrow ? { endArrow: true } : {}),
+    ...(straight ? {} : { unsupported: true }),
+  };
+}
+
 /** 解析各工作表的浮动图片、图表与形状（含锚点位置与图表缓存数据） */
 export function extractXlsxSheetMedia(
   data: ArrayBuffer | Uint8Array,
@@ -775,6 +841,10 @@ export function extractXlsxSheetMedia(
           if (raw.shapeXml !== undefined) {
             const shape = parseShape(raw.shapeXml, raw.anchor);
             if (shape) shapes.push(shape);
+          }
+          if (raw.connectorXml !== undefined) {
+            const connector = parseConnector(raw.connectorXml, raw.anchor);
+            if (connector) shapes.push(connector);
           }
         }
       }

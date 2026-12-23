@@ -291,4 +291,39 @@ describe("xlsxMedia 内嵌图片与图表", () => {
     expect(custom.width).toBe(100);
     expect(custom.height).toBe(50);
   });
+
+  it("解析连接线颜色/线宽/翻转/箭头，非直线连接器标记不支持", () => {
+    const connector = (prst: string) =>
+      '<xdr:cxnSp macro=""><xdr:nvCxnSpPr><xdr:cNvPr id="5" name="Connector"/></xdr:nvCxnSpPr>' +
+      '<xdr:spPr><a:xfrm flipH="1" rot="5400000"><a:off x="0" y="0"/><a:ext cx="952500" cy="476250"/></a:xfrm>' +
+      `<a:prstGeom prst="${prst}"><a:avLst/></a:prstGeom>` +
+      '<a:ln w="19050"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill>' +
+      '<a:headEnd type="none"/><a:tailEnd type="triangle"/></a:ln>' +
+      "</xdr:spPr></xdr:cxnSp>";
+    const anchor = (xdr: string) =>
+      "<xdr:twoCellAnchor>" +
+      "<xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>" +
+      "<xdr:to><xdr:col>2</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>2</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>" +
+      xdr +
+      "</xdr:twoCellAnchor>";
+    const drawing =
+      `<xdr:wsDr ${DRAWING_NS}>` +
+      anchor(connector("line")) +
+      anchor(connector("bentConnector3")) +
+      "</xdr:wsDr>";
+    const media = extractXlsxSheetMedia(buildMediaZip({ drawing })).get("数据");
+    expect(media?.shapes).toHaveLength(2);
+    const line = media!.shapes[0]!;
+    expect(line).toMatchObject({
+      geometry: "line",
+      line: "#FF0000",
+      lineWidth: 2,
+      flipH: true,
+      endArrow: true,
+      rotation: 90,
+    });
+    expect(line.startArrow).toBeUndefined();
+    expect(line.unsupported).toBeUndefined();
+    expect(media!.shapes[1]!.unsupported).toBe(true);
+  });
 });

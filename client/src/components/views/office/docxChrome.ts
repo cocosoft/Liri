@@ -1231,7 +1231,10 @@ export function prepareDocxPreview(input: ArrayBuffer): PreparedDocxPreview {
     paragraphs: bodyParagraphs,
     tables: bodyTables,
     images: bodyImages,
-  } = collectDocxBodyStyles(documentXml, styleSheet, numbering);
+  } = collectDocxBodyStyles(documentXml, styleSheet, numbering, {
+    footnotesXml: readText("word/footnotes.xml"),
+    endnotesXml: readText("word/endnotes.xml"),
+  });
   return { arrayBuffer, chrome, bodyParagraphs, bodyTables, bodyImages };
 }
 

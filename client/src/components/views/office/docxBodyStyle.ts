@@ -36,6 +36,11 @@ export interface DocxBodyStyles {
   images: DocxBodyImageStyle[];
 }
 
+export interface DocxBodyCollectOptions {
+  footnotesXml?: string;
+  endnotesXml?: string;
+}
+
 export interface DocxBodyRunSegment {
   text: string;
   css: string;
@@ -170,11 +175,61 @@ function collectParagraphImages(
   }
 }
 
+interface DocxNoteRef {
+  type: "footnote" | "endnote";
+  id: string;
+}
+
+function collectNoteReferences(el: Element, refs: DocxNoteRef[]): void {
+  for (const child of Array.from(el.children)) {
+    const local = child.localName;
+    if (SKIP_PARAGRAPH_SUBTREES.has(local)) continue;
+    if (local === "footnoteReference" || local === "endnoteReference") {
+      const id = attrOf(child, "id");
+      if (id) {
+        refs.push({
+          type: local === "footnoteReference" ? "footnote" : "endnote",
+          id,
+        });
+      }
+      continue;
+    }
+    if (local === "AlternateContent") continue;
+    collectNoteReferences(child, refs);
+  }
+}
+
+function parseNoteParagraphs(
+  xml: string | undefined,
+  tagName: "footnote" | "endnote",
+): Map<string, Element[]> {
+  const map = new Map<string, Element[]>();
+  if (!xml) return map;
+  try {
+    const doc = new DOMParser().parseFromString(xml, "application/xml");
+    if (doc.getElementsByTagName("parsererror").length > 0) return map;
+    for (const noteEl of Array.from(
+      doc.getElementsByTagNameNS("*", tagName),
+    )) {
+      const id = attrOf(noteEl, "id");
+      if (id === undefined) continue;
+      const paragraphs = Array.from(noteEl.children).filter(
+        (child) => child.localName === "p",
+      );
+      map.set(id, paragraphs);
+    }
+  } catch {
+    // @ignore-catch — 脚注/尾注 XML 损坏时忽略其样式，不影响正文
+  }
+  return map;
+}
+
 /** 按文档顺序提取正文段落/run、表格布局与图片布局样式 */
 export function collectDocxBodyStyles(
   documentXml: string,
   styles: DocxStyleSheet,
   numbering?: DocxNumberingModel,
+  options?: DocxBodyCollectOptions,
 ): DocxBodyStyles {
   if (!documentXml) return { paragraphs: [], tables: [], images: [] };
   let doc: Document;
@@ -193,6 +248,7 @@ export function collectDocxBodyStyles(
   const paragraphs: DocxBodyParagraphStyle[] = [];
   const tables: DocxBodyTableStyle[] = [];
   const images: DocxBodyImageStyle[] = [];
+  const noteRefs: DocxNoteRef[] = [];
   const listState = createDocxNumberingState();
   const visit = (el: Element): void => {
     for (const child of Array.from(el.children)) {
@@ -203,6 +259,7 @@ export function collectDocxBodyStyles(
           buildParagraphStyle(child, styles, numbering, listState),
         );
         collectParagraphImages(child, images);
+        collectNoteReferences(child, noteRefs);
         continue;
       }
       if (local === "tbl") {
@@ -212,6 +269,20 @@ export function collectDocxBodyStyles(
     }
   };
   visit(body);
+  // mammoth 在正文之后按引用顺序输出脚注/尾注内容 ⇒ 追加同序段落样式供回填
+  if (noteRefs.length > 0 && options) {
+    const footnoteMap = parseNoteParagraphs(options.footnotesXml, "footnote");
+    const endnoteMap = parseNoteParagraphs(options.endnotesXml, "endnote");
+    for (const ref of noteRefs) {
+      const noteParagraphs = (
+        ref.type === "footnote" ? footnoteMap : endnoteMap
+      ).get(ref.id);
+      if (!noteParagraphs) continue;
+      for (const noteP of noteParagraphs) {
+        paragraphs.push(buildParagraphStyle(noteP, styles));
+      }
+    }
+  }
   return { paragraphs, tables, images };
 }
 
@@ -230,7 +301,18 @@ function normalizeText(text: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
 
-/** 段落自身文本（跳过嵌套列表/段落/表格，避免把子块文字算进父块） */
+/** mammoth 生成的脚注/尾注/批注引用与回链锚点（不计入段落文本与 run 偏移） */
+function isReferenceMarker(el: Element): boolean {
+  if (el.localName !== "a") return false;
+  const href = el.getAttribute("href") ?? "";
+  return (
+    href.startsWith("#footnote-") ||
+    href.startsWith("#endnote-") ||
+    href.startsWith("#comment-")
+  );
+}
+
+/** 段落自身文本（跳过嵌套列表/段落/表格与引用标记，避免把子块文字算进父块） */
 function ownText(el: Element): string {
   let out = "";
   const walk = (node: Node): void => {
@@ -240,7 +322,12 @@ function ownText(el: Element): string {
     }
     if (node.nodeType !== 1) return;
     const child = node as Element;
-    if (child !== el && child.matches(NESTED_BLOCK_SELECTOR)) return;
+    if (
+      child !== el &&
+      (child.matches(NESTED_BLOCK_SELECTOR) || isReferenceMarker(child))
+    ) {
+      return;
+    }
     for (const grand of Array.from(child.childNodes)) walk(grand);
   };
   for (const child of Array.from(el.childNodes)) walk(child);
@@ -279,7 +366,9 @@ function applyRunStyles(
       }
       if (child.nodeType !== 1) continue;
       const el = child as Element;
-      if (el.matches(NESTED_BLOCK_SELECTOR)) continue;
+      if (el.matches(NESTED_BLOCK_SELECTOR) || isReferenceMarker(el)) {
+        continue;
+      }
       collectText(el);
     }
   };

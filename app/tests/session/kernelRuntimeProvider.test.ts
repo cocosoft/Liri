@@ -12,6 +12,7 @@ import {
   DEFAULT_SESSION_CANARY_POLICY,
   SessionCanaryPolicyStore,
 } from '@modules/session/kernel/SessionCanaryPolicy';
+import { SessionStatus } from '@modules/session';
 import {
   KERNEL_POLICY_FILE_NAME,
   KERNEL_SESSIONS_DIR_NAME,
@@ -609,6 +610,49 @@ describe('内核运行时生产提供器（P3）', () => {
       existsSync(join(dataDir, 'sessions', hash, 's-brand-new', 'events.jsonl'))
     ).toBe(false);
     void kernelRoot;
+    await provider.close();
+  });
+
+  test('内核目录读取钩子应用 SessionFilter（状态/时间）', async () => {
+    const { dataDir, hash, policyPath } = setupPaths();
+    const store = new SessionCanaryPolicyStore(policyPath);
+    await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
+    const provider = createKernelRuntimeProvider({
+      dataDir,
+      worktreeHash: hash,
+    });
+    const append = provider.getKernelStreamAppend()!;
+    const ok = await append(
+      's-filter',
+      ev(0, 'turn/start', { turn: 1 }, 's-filter'),
+      { isNewSession: true }
+    );
+    expect(ok.ok).toBe(true);
+    const ended = await append(
+      's-filter',
+      ev(0, 'turn/end', { turn: 1, finishReason: 'stop' }, 's-filter')
+    );
+    expect(ended.ok).toBe(true);
+    const read = createGatewayKernelRead(provider)!;
+    const all = await read.listSessions?.();
+    expect(all?.map((s) => s.id)).toEqual(['s-filter']);
+    const archived = await read.listSessions?.({
+      status: SessionStatus.ARCHIVED,
+    });
+    expect(archived).toEqual([]);
+    const idle = await read.listSessions?.({
+      status: SessionStatus.IDLE,
+    });
+    expect(idle?.map((s) => s.id)).toEqual(['s-filter']);
+    const future = await read.listSessions?.({
+      startDate: Date.now() + 60_000,
+    });
+    expect(future).toEqual([]);
+    const past = await read.listSessions?.({
+      startDate: 0,
+      endDate: Date.now() + 60_000,
+    });
+    expect(past?.map((s) => s.id)).toEqual(['s-filter']);
     await provider.close();
   });
 

@@ -15,6 +15,10 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useChatStore } from "../stores/chat";
 import {
+  selectIsSessionSending,
+  selectIsSessionStreaming,
+} from "../stores/chat/sessionScopedState";
+import {
   getStreamHeartbeatAt,
   subscribeStreamHeartbeat,
   STREAM_BEAT_STALL_MS,
@@ -49,8 +53,10 @@ export function deriveRunStalled(
  * @param sessionId 当前会话 id（心跳按会话分键，避免别的会话替本会话作证）
  */
 export function useRunClock(sessionId?: string): RunClockState {
-  const isSending = useChatStore((s) => s.isSending);
-  const isStreaming = useChatStore((s) => s.isStreaming);
+  const isSending = useChatStore((s) => selectIsSessionSending(s, sessionId));
+  const isStreaming = useChatStore((s) =>
+    selectIsSessionStreaming(s, sessionId),
+  );
   const isUploading = useChatStore((s) => s.isUploading);
   const active = isSending || isStreaming || isUploading;
   // 心跳只存在于聊天 SSE 打开期间（isStreaming）；发送/上传阶段没有心跳来源

@@ -44,12 +44,21 @@ export function selectSessionMessageQueue<T extends SessionQueueEntry>(
   );
 }
 
+function hasKnownActiveStream(state: SessionRuntimeStateForSelectors): boolean {
+  return (
+    Object.keys(state.streamControllers ?? {}).length > 0 ||
+    state.activeStreamSessionId != null
+  );
+}
+
 export function selectIsSessionStreaming(
   state: SessionRuntimeStateForSelectors,
   sessionId?: string | null,
 ): boolean {
   const sid = resolveSid(state, sessionId);
   if (!sid) return Boolean(state.isStreaming);
+  // 兼容未记录 controller/active 的旧状态/测试夹具：回退全局字段
+  if (!hasKnownActiveStream(state)) return Boolean(state.isStreaming);
   if (state.pausedStreams?.[sid]) return false;
   if (hasOwn(state.streamControllers, sid)) {
     return Boolean(state.streamControllers?.[sid]);
@@ -63,6 +72,7 @@ export function selectIsSessionSending(
 ): boolean {
   const sid = resolveSid(state, sessionId);
   if (!sid) return Boolean(state.isSending);
+  if (!hasKnownActiveStream(state)) return Boolean(state.isSending);
   if (hasOwn(state.streamControllers, sid)) {
     return Boolean(state.isSending);
   }

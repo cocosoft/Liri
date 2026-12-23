@@ -350,15 +350,32 @@ function mediaDataUri(
 
 function renderDrawing(el: Element, ctx: HeaderFooterContext): string {
   const descendants = Array.from(el.querySelectorAll("*"));
+  const parts: string[] = [];
   const blip = descendants.find((node) => node.localName === "blip");
   const embed = blip ? attrOf(blip, "embed") : undefined;
   const src = mediaDataUri(ctx, embed);
-  if (!src) return "";
-  const extent = descendants.find((node) => node.localName === "extent");
-  const cy = extent ? Number(attrOf(extent, "cy")) : Number.NaN;
-  const heightPx =
-    Number.isFinite(cy) && cy > 0 ? Math.min(32, Math.max(12, Math.round(cy / 9525))) : 18;
-  return `<img src="${src}" alt="" style="display:inline-block;height:${heightPx}px;width:auto;max-width:100%;vertical-align:middle"/>`;
+  if (src) {
+    const extent = descendants.find((node) => node.localName === "extent");
+    const cy = extent ? Number(attrOf(extent, "cy")) : Number.NaN;
+    const heightPx =
+      Number.isFinite(cy) && cy > 0 ? Math.min(32, Math.max(12, Math.round(cy / 9525))) : 18;
+    parts.push(
+      `<img src="${src}" alt="" style="display:inline-block;height:${heightPx}px;width:auto;max-width:100%;vertical-align:middle"/>`,
+    );
+  }
+  // DrawingML / VML 文本框：页眉页脚常用形状承载说明文字
+  for (const txbx of descendants.filter(
+    (node) => node.localName === "txbxContent",
+  )) {
+    const html = collectBlocks(txbx, ctx);
+    if (html) {
+      parts.push(
+        `<div style="display:inline-block;vertical-align:middle">${html}</div>`,
+      );
+      break;
+    }
+  }
+  return parts.join("");
 }
 
 const TAB_MARKER = '<span data-docx-tab="1"></span>';
@@ -443,6 +460,22 @@ function borderCssStyle(val: string): string {
   return "solid";
 }
 
+function borderSideCss(borderEl: Element): string | null {
+  const val = attrOf(borderEl, "val") ?? "single";
+  const cssStyle = borderCssStyle(val);
+  if (!cssStyle) return null;
+  const sz = Number(attrOf(borderEl, "sz") ?? 4);
+  const width = Number.isFinite(sz) && sz > 0
+    ? Math.max(1, Math.round((sz / 6) * 100) / 100)
+    : 1;
+  const colorRaw = attrOf(borderEl, "color");
+  const color =
+    colorRaw && /^[0-9a-fA-F]{6}$/.test(colorRaw)
+      ? `#${colorRaw}`
+      : "#000000";
+  return `${width}px ${cssStyle} ${color}`;
+}
+
 function parseParagraphStyleParts(
   sources: Array<Element | null | undefined>,
 ): string[] {
@@ -454,19 +487,9 @@ function parseParagraphStyleParts(
         (child) => child.localName === side,
       );
       if (!borderEl) continue;
-      const val = attrOf(borderEl, "val") ?? "single";
-      const cssStyle = borderCssStyle(val);
-      if (!cssStyle) continue;
-      const sz = Number(attrOf(borderEl, "sz") ?? 4);
-      const width = Number.isFinite(sz) && sz > 0
-        ? Math.max(1, Math.round((sz / 6) * 100) / 100)
-        : 1;
-      const colorRaw = attrOf(borderEl, "color");
-      const color =
-        colorRaw && /^[0-9a-fA-F]{6}$/.test(colorRaw)
-          ? `#${colorRaw}`
-          : "#000000";
-      parts.push(`border-${side}:${width}px ${cssStyle} ${color}`);
+      const css = borderSideCss(borderEl);
+      if (!css) continue;
+      parts.push(`border-${side}:${css}`);
       const space = Number(attrOf(borderEl, "space"));
       if (Number.isFinite(space) && space > 0) {
         parts.push(
@@ -682,26 +705,182 @@ function renderParagraph(p: Element, ctx: HeaderFooterContext): string {
   return `<div${divStyles.length > 0 ? ` style="${divStyles.join(";")}"` : ""}>${bodyHtml}</div>`;
 }
 
+function headerTableCellStyle(tc: Element, hasGrid: boolean): string {
+  const tcPr = childElement(tc, "tcPr");
+  const parts: string[] = [];
+  const vAlignEl = childElement(tcPr, "vAlign");
+  const vVal = vAlignEl ? attrOf(vAlignEl, "val") : undefined;
+  parts.push(
+    `vertical-align:${vVal === "center" ? "middle" : vVal === "bottom" ? "bottom" : "top"}`,
+  );
+  const shd = childElement(tcPr, "shd");
+  const fill = shd ? attrOf(shd, "fill") : undefined;
+  if (fill && /^[0-9a-fA-F]{6}$/.test(fill)) {
+    parts.push(`background-color:#${fill}`);
+  }
+  const tcBorders = childElement(tcPr, "tcBorders");
+  if (tcBorders) {
+    for (const side of ["top", "right", "bottom", "left"] as const) {
+      const borderEl = childElement(tcBorders, side);
+      if (!borderEl) continue;
+      const css = borderSideCss(borderEl);
+      if (css) parts.push(`border-${side}:${css}`);
+    }
+  }
+  if (!hasGrid) {
+    const tcW = childElement(tcPr, "tcW");
+    if (tcW) {
+      const type = attrOf(tcW, "type");
+      const w = Number(attrOf(tcW, "w"));
+      if (type === "dxa" && w > 0) {
+        parts.push(`width:${Math.round(w / 15)}px`);
+      } else if (type === "pct" && w > 0) {
+        parts.push(`width:${Math.round((w / 50) * 100) / 100}%`);
+      }
+    }
+  }
+  return parts.join(";");
+}
+
 function renderHeaderTable(tbl: Element, ctx: HeaderFooterContext): string {
   const rows = Array.from(tbl.children).filter(
     (child) => child.localName === "tr",
   );
   if (rows.length === 0) return "";
-  const rowHtml = rows
-    .map((tr) => {
-      const cells = Array.from(tr.children).filter(
-        (child) => child.localName === "tc",
-      );
-      const cellHtml = cells
-        .map((tc) => {
-          const inner = collectBlocks(tc, ctx);
-          return `<td style="padding:0 4px;vertical-align:middle">${inner}</td>`;
+  const tblPr = childElement(tbl, "tblPr");
+  const grid = childElement(tbl, "tblGrid");
+  const gridWidths = grid
+    ? Array.from(grid.children)
+        .filter((child) => child.localName === "gridCol")
+        .map((col) => {
+          const raw = Number(attrOf(col, "w"));
+          return Number.isFinite(raw) && raw > 0 ? Math.round(raw / 15) : 0;
+        })
+    : [];
+  const hasGrid =
+    gridWidths.length > 0 && gridWidths.every((width) => width > 0);
+  const tableStyles: string[] = [
+    "width:100%",
+    "border-collapse:collapse",
+    "margin:0",
+  ];
+  if (hasGrid) {
+    const total = gridWidths.reduce((sum, width) => sum + width, 0);
+    tableStyles[0] = `width:${total}px`;
+    tableStyles.push("table-layout:fixed");
+  } else if (tblPr) {
+    const tblW = childElement(tblPr, "tblW");
+    if (tblW) {
+      const type = attrOf(tblW, "type");
+      const w = Number(attrOf(tblW, "w"));
+      if (type === "dxa" && w > 0) {
+        tableStyles[0] = `width:${Math.round(w / 15)}px`;
+      } else if (type === "pct" && w > 0) {
+        tableStyles[0] = `width:${Math.round((w / 50) * 100) / 100}%`;
+      }
+    }
+  }
+  const jc = tblPr ? childElement(tblPr, "jc") : undefined;
+  const align = jc ? attrOf(jc, "val") : undefined;
+  if (align === "center") {
+    tableStyles.push("margin-left:auto", "margin-right:auto");
+  } else if (align === "right" || align === "end") {
+    tableStyles.push("margin-left:auto");
+  }
+  const tblBorders = tblPr ? childElement(tblPr, "tblBorders") : undefined;
+  if (tblBorders) {
+    for (const side of ["top", "right", "bottom", "left"] as const) {
+      const borderEl = childElement(tblBorders, side);
+      if (!borderEl) continue;
+      const css = borderSideCss(borderEl);
+      if (css) tableStyles.push(`border-${side}:${css}`);
+    }
+  }
+
+  type CellEntry = {
+    colSpan: number;
+    rowSpan: number;
+    style: string;
+    inner: string;
+  };
+  const gridRows: CellEntry[][] = [];
+  const rowStyles: string[] = [];
+  const activeVertical = new Map<number, CellEntry>();
+  for (const tr of rows) {
+    const trPr = childElement(tr, "trPr");
+    const trHeight = trPr ? childElement(trPr, "trHeight") : undefined;
+    const heightRaw = trHeight ? Number(attrOf(trHeight, "val")) : Number.NaN;
+    rowStyles.push(
+      Number.isFinite(heightRaw) && heightRaw > 0
+        ? ` style="height:${Math.round(heightRaw / 15)}px"`
+        : "",
+    );
+    const cells = Array.from(tr.children).filter(
+      (child) => child.localName === "tc",
+    );
+    let cursor = 0;
+    const entries: CellEntry[] = [];
+    const touchedOrigins = new Set<CellEntry>();
+    for (const tc of cells) {
+      const tcPr = childElement(tc, "tcPr");
+      const gridSpanEl = childElement(tcPr, "gridSpan");
+      const spanRaw = gridSpanEl ? Number(attrOf(gridSpanEl, "val")) : 1;
+      const colSpan = Number.isInteger(spanRaw) && spanRaw > 1 ? spanRaw : 1;
+      const col = cursor;
+      cursor += colSpan;
+      const vMergeEl = childElement(tcPr, "vMerge");
+      const vMergeVal = vMergeEl ? attrOf(vMergeEl, "val") : undefined;
+      if (vMergeEl && vMergeVal !== "restart") {
+        const origin = activeVertical.get(col);
+        if (origin) {
+          if (!touchedOrigins.has(origin)) {
+            origin.rowSpan += 1;
+            touchedOrigins.add(origin);
+          }
+          continue;
+        }
+      }
+      const entry: CellEntry = {
+        colSpan,
+        rowSpan: 1,
+        style: headerTableCellStyle(tc, hasGrid),
+        inner: collectBlocks(tc, ctx),
+      };
+      entries.push(entry);
+      if (vMergeEl && vMergeVal === "restart") {
+        for (let c = col; c < col + colSpan; c += 1) {
+          activeVertical.set(c, entry);
+        }
+      } else {
+        for (let c = col; c < col + colSpan; c += 1) {
+          activeVertical.delete(c);
+        }
+      }
+    }
+    gridRows.push(entries);
+  }
+  const rowHtml = gridRows
+    .map((entries, rowIndex) => {
+      const cellHtml = entries
+        .map((entry) => {
+          const attrs: string[] = [];
+          if (entry.colSpan > 1) attrs.push(`colspan="${entry.colSpan}"`);
+          if (entry.rowSpan > 1) attrs.push(`rowspan="${entry.rowSpan}"`);
+          const style = entry.style
+            ? `padding:0 4px;${entry.style}`
+            : "padding:0 4px";
+          return `<td${attrs.length ? ` ${attrs.join(" ")}` : ""} style="${style}">${entry.inner}</td>`;
         })
         .join("");
-      return `<tr>${cellHtml}</tr>`;
+      return `<tr${rowStyles[rowIndex] ?? ""}>${cellHtml}</tr>`;
     })
     .join("");
-  return `<table style="width:100%;border-collapse:collapse;margin:0"><tbody>${rowHtml}</tbody></table>`;
+  const colgroup = hasGrid
+    ? `<colgroup>${gridWidths
+        .map((width) => `<col style="width:${width}px">`)
+        .join("")}</colgroup>`
+    : "";
+  return `<table style="${tableStyles.join(";")}">${colgroup}<tbody>${rowHtml}</tbody></table>`;
 }
 
 function collectBlocks(root: Element, ctx: HeaderFooterContext): string {

@@ -9,6 +9,7 @@ import {
   extractXlsxFreezePanes,
   extractXlsxSheetLayoutDefaults,
   extractXlsxSheetStyles,
+  type XlsxBorderSides,
   type XlsxCellStyle,
   type XlsxFreezePane,
   type XlsxSheetLayoutDefaults,
@@ -100,7 +101,8 @@ function toColumnPixels(width: number): number {
 }
 
 function clampColWidth(px: number): number {
-  return Math.min(420, Math.max(48, px));
+  // Excel 列宽上限 255 字符（≈1790px）；不按 420px 截断，否则宽列被压窄导致换行/裁字
+  return Math.min(1800, Math.max(16, px));
 }
 
 function resolveColWidth(
@@ -140,11 +142,14 @@ function resolveCellFill(cell: XLSX.CellObject): string | undefined {
 
 function resolveRowHeight(row: XLSX.RowInfo | undefined): number | null {
   if (!row) return null;
-  if (typeof row.hpx === "number" && row.hpx > 0) {
-    return Math.min(400, Math.max(20, Math.round(row.hpx)));
-  }
+  // SheetJS CE 的 `hpx` 由 `pt2px(hpt)` 得到，但其内部 PPI/96 换算实际等于 hpt 本身
+  // （真实文件中 hpx === hpt，并非像素值），因此必须以 hpt（磅）为准换算为像素；
+  // 仅当缺少 hpt 时才退回 hpx（供手工构造的模型使用）。
   if (typeof row.hpt === "number" && row.hpt > 0) {
-    return Math.min(400, Math.max(20, Math.round(row.hpt * (96 / 72))));
+    return Math.min(600, Math.max(12, Math.round(row.hpt * (96 / 72))));
+  }
+  if (typeof row.hpx === "number" && row.hpx > 0) {
+    return Math.min(600, Math.max(12, Math.round(row.hpx)));
   }
   return null;
 }
@@ -290,6 +295,36 @@ export function buildSheetModel(
     if (rowSpan <= 1 && colSpan <= 1) continue;
     const originKey = `${relR}:${relC}`;
     const origin = cells[originKey] ?? { text: "" };
+    // 合并区域外框边框补齐：Excel 的框线可能分散在边缘单元格（底边在最后一行、右边在最后一列），
+    // 覆盖单元格删除前先按上/下/左/右边缘收集，避免合并后框线缺口。
+    const border: XlsxBorderSides = { ...(origin.border ?? {}) };
+    const pickSide = (side: keyof XlsxBorderSides, keys: string[]): void => {
+      if (border[side]) return;
+      for (const key of keys) {
+        const sideBorder = cells[key]?.border?.[side];
+        if (sideBorder) {
+          border[side] = sideBorder;
+          return;
+        }
+      }
+    };
+    const topKeys: string[] = [];
+    const bottomKeys: string[] = [];
+    const leftKeys: string[] = [];
+    const rightKeys: string[] = [];
+    for (let c = relC; c < relC + colSpan; c++) {
+      topKeys.push(`${relR}:${c}`);
+      bottomKeys.push(`${relR + rowSpan - 1}:${c}`);
+    }
+    for (let r = relR; r < relR + rowSpan; r++) {
+      leftKeys.push(`${r}:${relC}`);
+      rightKeys.push(`${r}:${relC + colSpan - 1}`);
+    }
+    pickSide("top", topKeys);
+    pickSide("bottom", bottomKeys);
+    pickSide("left", leftKeys);
+    pickSide("right", rightKeys);
+    if (Object.keys(border).length > 0) origin.border = border;
     origin.rowSpan = rowSpan;
     origin.colSpan = colSpan;
     cells[originKey] = origin;

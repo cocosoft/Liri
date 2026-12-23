@@ -16,7 +16,20 @@ export interface DocxPageChrome {
   footerHtml: string | null;
   firstHeaderHtml: string | null;
   firstFooterHtml: string | null;
+  evenHeaderHtml: string | null;
+  evenFooterHtml: string | null;
   titlePage: boolean;
+  evenAndOddHeaders: boolean;
+  /** 页面尺寸与边距（px，来自 sectPr 的 pgSz/pgMar；缺省为 A4 + 56px 边距） */
+  pageWidth: number;
+  pageHeight: number;
+  marginTop: number;
+  marginBottom: number;
+  marginLeft: number;
+  marginRight: number;
+  /** 页眉/页脚距页面边缘距离（px，来自 header/footer 属性） */
+  headerDistance: number;
+  footerDistance: number;
 }
 
 export const EMPTY_DOCX_CHROME: DocxPageChrome = {
@@ -24,7 +37,18 @@ export const EMPTY_DOCX_CHROME: DocxPageChrome = {
   footerHtml: null,
   firstHeaderHtml: null,
   firstFooterHtml: null,
+  evenHeaderHtml: null,
+  evenFooterHtml: null,
   titlePage: false,
+  evenAndOddHeaders: false,
+  pageWidth: 794,
+  pageHeight: 1123,
+  marginTop: 56,
+  marginBottom: 56,
+  marginLeft: 56,
+  marginRight: 56,
+  headerDistance: 24,
+  footerDistance: 24,
 };
 
 function attrOf(el: Element, localName: string): string | undefined {
@@ -70,7 +94,82 @@ interface FieldState {
   emitted: boolean;
 }
 
-function renderParagraph(p: Element): string {
+interface HeaderFooterContext {
+  files: Record<string, Uint8Array>;
+  rels: Map<string, string>;
+}
+
+const IMAGE_MIME_BY_EXT: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  bmp: "image/bmp",
+  webp: "image/webp",
+  svg: "image/svg+xml",
+};
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(
+      ...Array.from(bytes.subarray(i, i + chunk)),
+    );
+  }
+  return btoa(binary);
+}
+
+function resolvePartTarget(basePath: string, target: string): string {
+  const clean = target.replace(/^\/+/, "");
+  if (!target.startsWith("/")) {
+    const baseDir = basePath.slice(0, basePath.lastIndexOf("/"));
+    const parts = baseDir.split("/").filter(Boolean);
+    for (const seg of clean.split("/")) {
+      if (seg === "..") parts.pop();
+      else if (seg && seg !== ".") parts.push(seg);
+    }
+    return parts.join("/");
+  }
+  return clean;
+}
+
+function mediaDataUri(
+  ctx: HeaderFooterContext,
+  relId: string | undefined,
+): string | undefined {
+  if (!relId) return undefined;
+  const target = ctx.rels.get(relId);
+  if (!target) return undefined;
+  const entry = Object.entries(ctx.files).find(
+    ([name]) => name.toLowerCase() === target.toLowerCase(),
+  );
+  if (!entry) return undefined;
+  const ext = target.split(".").pop()?.toLowerCase() ?? "";
+  const mime = IMAGE_MIME_BY_EXT[ext];
+  if (!mime) return undefined;
+  try {
+    return `data:${mime};base64,${bytesToBase64(entry[1])}`;
+  } catch {
+    // @ignore-catch — 单张页眉页脚图片编码失败时跳过，不影响文字
+    return undefined;
+  }
+}
+
+function renderDrawing(el: Element, ctx: HeaderFooterContext): string {
+  const descendants = Array.from(el.querySelectorAll("*"));
+  const blip = descendants.find((node) => node.localName === "blip");
+  const embed = blip ? attrOf(blip, "embed") : undefined;
+  const src = mediaDataUri(ctx, embed);
+  if (!src) return "";
+  const extent = descendants.find((node) => node.localName === "extent");
+  const cy = extent ? Number(attrOf(extent, "cy")) : Number.NaN;
+  const heightPx =
+    Number.isFinite(cy) && cy > 0 ? Math.min(32, Math.max(12, Math.round(cy / 9525))) : 18;
+  return `<img src="${src}" alt="" style="display:inline-block;height:${heightPx}px;width:auto;max-width:100%;vertical-align:middle"/>`;
+}
+
+function renderParagraph(p: Element, ctx: HeaderFooterContext): string {
   const pPr = Array.from(p.children).find((child) => child.localName === "pPr");
   const jc = pPr
     ? Array.from(pPr.children).find((child) => child.localName === "jc")
@@ -144,6 +243,10 @@ function renderParagraph(p: Element): string {
       if (!suppressed()) html += "<br/>";
       return;
     }
+    if (local === "drawing" || local === "pict") {
+      if (!suppressed()) html += renderDrawing(el, ctx);
+      return;
+    }
     if (local === "r") {
       const rPr = Array.from(el.children).find(
         (child) => child.localName === "rPr",
@@ -189,33 +292,60 @@ function renderParagraph(p: Element): string {
   return `<div${align ? ` style="text-align:${align}"` : ""}>${html}</div>`;
 }
 
-function collectParagraphs(root: Element, out: string[]): void {
+function renderHeaderTable(tbl: Element, ctx: HeaderFooterContext): string {
+  const rows = Array.from(tbl.children).filter(
+    (child) => child.localName === "tr",
+  );
+  if (rows.length === 0) return "";
+  const rowHtml = rows
+    .map((tr) => {
+      const cells = Array.from(tr.children).filter(
+        (child) => child.localName === "tc",
+      );
+      const cellHtml = cells
+        .map((tc) => {
+          const inner = collectBlocks(tc, ctx);
+          return `<td style="padding:0 4px;vertical-align:middle">${inner}</td>`;
+        })
+        .join("");
+      return `<tr>${cellHtml}</tr>`;
+    })
+    .join("");
+  return `<table style="width:100%;border-collapse:collapse;margin:0"><tbody>${rowHtml}</tbody></table>`;
+}
+
+function collectBlocks(root: Element, ctx: HeaderFooterContext): string {
+  const blocks: string[] = [];
   for (const child of Array.from(root.children)) {
     const local = child.localName;
     if (local === "p") {
-      const html = renderParagraph(child);
-      if (html) out.push(html);
+      const html = renderParagraph(child, ctx);
+      if (html) blocks.push(html);
+    } else if (local === "tbl") {
+      const html = renderHeaderTable(child, ctx);
+      if (html) blocks.push(html);
     } else if (
-      local === "tbl" ||
-      local === "tr" ||
-      local === "tc" ||
       local === "sdt" ||
       local === "sdtContent" ||
       local === "txbxContent"
     ) {
-      collectParagraphs(child, out);
+      const html = collectBlocks(child, ctx);
+      if (html) blocks.push(html);
     }
   }
+  return blocks.join("");
 }
 
-function renderHeaderFooterXml(xml: string | undefined): string | null {
+function renderHeaderFooterXml(
+  xml: string | undefined,
+  ctx: HeaderFooterContext,
+): string | null {
   if (!xml) return null;
   try {
     const doc = new DOMParser().parseFromString(xml, "application/xml");
     if (doc.getElementsByTagName("parsererror").length > 0) return null;
-    const blocks: string[] = [];
-    collectParagraphs(doc.documentElement, blocks);
-    return blocks.length > 0 ? blocks.join("") : null;
+    const html = collectBlocks(doc.documentElement, ctx);
+    return html.trim() ? html : null;
   } catch {
     return null;
   }
@@ -240,27 +370,118 @@ function parseRelationships(xml: string | undefined): Map<string, string> {
 }
 
 function patchPageBreakBefore(xml: string): { xml: string; changed: boolean } {
-  if (!xml.includes("pageBreakBefore")) return { xml, changed: false };
+  if (!xml.includes("pageBreakBefore") && !xml.includes("<w:sectPr")) {
+    return { xml, changed: false };
+  }
   let changed = false;
+  const marker = '<w:r><w:br w:type="page"/></w:r>';
   const patched = xml.replace(/<w:p\b[^>]*>[\s\S]*?<\/w:p>/g, (block) => {
-    if (!block.includes("pageBreakBefore")) return block;
-    const pbb = /<w:pageBreakBefore\b[^>]*>/.exec(block)?.[0];
-    if (!pbb) return block;
-    const val = readXmlTagAttr(pbb, "val");
-    if (val === "0" || val === "false") return block;
-    const marker = '<w:r><w:br w:type="page"/></w:r>';
-    const pPrClose = "</w:pPr>";
-    const pPrEnd = block.indexOf(pPrClose);
-    if (pPrEnd !== -1) {
-      changed = true;
-      const insertAt = pPrEnd + pPrClose.length;
-      return block.slice(0, insertAt) + marker + block.slice(insertAt);
+    let out = block;
+    if (out.includes("pageBreakBefore")) {
+      const pbb = /<w:pageBreakBefore\b[^>]*>/.exec(out)?.[0];
+      const val = pbb ? readXmlTagAttr(pbb, "val") : undefined;
+      if (pbb && val !== "0" && val !== "false") {
+        const pPrClose = "</w:pPr>";
+        const pPrEnd = out.indexOf(pPrClose);
+        if (pPrEnd !== -1) {
+          const insertAt = pPrEnd + pPrClose.length;
+          out = out.slice(0, insertAt) + marker + out.slice(insertAt);
+        } else {
+          const openEnd = out.indexOf(">") + 1;
+          out = out.slice(0, openEnd) + marker + out.slice(openEnd);
+        }
+        changed = true;
+      }
     }
-    const openEnd = block.indexOf(">") + 1;
-    changed = true;
-    return block.slice(0, openEnd) + marker + block.slice(openEnd);
+    // 段落属性里的分节符（非 continuous）同样另起一页
+    const pPr = /<w:pPr\b[^>]*>[\s\S]*?<\/w:pPr>/.exec(out)?.[0];
+    const sectPr = pPr
+      ? /<w:sectPr\b[^>]*>[\s\S]*?<\/w:sectPr>/.exec(pPr)?.[0]
+      : undefined;
+    if (sectPr) {
+      const typeTag = /<w:type\b[^>]*>/.exec(sectPr)?.[0];
+      const typeVal = typeTag ? readXmlTagAttr(typeTag, "val") : undefined;
+      if (typeVal !== "continuous") {
+        const closeIndex = out.lastIndexOf("</w:p>");
+        if (closeIndex !== -1) {
+          out = out.slice(0, closeIndex) + marker + out.slice(closeIndex);
+          changed = true;
+        }
+      }
+    }
+    return out;
   });
   return { xml: patched, changed };
+}
+
+function twipsToPx(raw: string | undefined, fallback: number): number {
+  const value = Number(raw);
+  return Number.isFinite(value) && value > 0
+    ? Math.round(value / 15)
+    : fallback;
+}
+
+interface PageMetrics {
+  pageWidth: number;
+  pageHeight: number;
+  marginTop: number;
+  marginBottom: number;
+  marginLeft: number;
+  marginRight: number;
+  headerDistance: number;
+  footerDistance: number;
+}
+
+function parsePageMetrics(sectPr: string): PageMetrics {
+  const metrics: PageMetrics = {
+    pageWidth: EMPTY_DOCX_CHROME.pageWidth,
+    pageHeight: EMPTY_DOCX_CHROME.pageHeight,
+    marginTop: EMPTY_DOCX_CHROME.marginTop,
+    marginBottom: EMPTY_DOCX_CHROME.marginBottom,
+    marginLeft: EMPTY_DOCX_CHROME.marginLeft,
+    marginRight: EMPTY_DOCX_CHROME.marginRight,
+    headerDistance: EMPTY_DOCX_CHROME.headerDistance,
+    footerDistance: EMPTY_DOCX_CHROME.footerDistance,
+  };
+  const pgSz = /<w:pgSz\b[^>]*>/.exec(sectPr)?.[0];
+  if (pgSz) {
+    metrics.pageWidth = Math.max(
+      200,
+      twipsToPx(readXmlTagAttr(pgSz, "w"), metrics.pageWidth),
+    );
+    metrics.pageHeight = Math.max(
+      200,
+      twipsToPx(readXmlTagAttr(pgSz, "h"), metrics.pageHeight),
+    );
+  }
+  const pgMar = /<w:pgMar\b[^>]*>/.exec(sectPr)?.[0];
+  if (pgMar) {
+    metrics.marginTop = Math.min(
+      metrics.pageHeight / 2 - 20,
+      twipsToPx(readXmlTagAttr(pgMar, "top"), metrics.marginTop),
+    );
+    metrics.marginBottom = Math.min(
+      metrics.pageHeight / 2 - 20,
+      twipsToPx(readXmlTagAttr(pgMar, "bottom"), metrics.marginBottom),
+    );
+    metrics.marginLeft = Math.min(
+      metrics.pageWidth / 2 - 20,
+      twipsToPx(readXmlTagAttr(pgMar, "left"), metrics.marginLeft),
+    );
+    metrics.marginRight = Math.min(
+      metrics.pageWidth / 2 - 20,
+      twipsToPx(readXmlTagAttr(pgMar, "right"), metrics.marginRight),
+    );
+    metrics.headerDistance = Math.min(
+      metrics.marginTop,
+      twipsToPx(readXmlTagAttr(pgMar, "header"), metrics.headerDistance),
+    );
+    metrics.footerDistance = Math.min(
+      metrics.marginBottom,
+      twipsToPx(readXmlTagAttr(pgMar, "footer"), metrics.footerDistance),
+    );
+  }
+  return metrics;
 }
 
 export interface PreparedDocxPreview {
@@ -300,15 +521,42 @@ export function prepareDocxPreview(input: ArrayBuffer): PreparedDocxPreview {
     const target = rels.get(rid);
     if (target) refs[kind]![type] = target;
   }
-  const renderPart = (path: string | undefined) =>
-    path ? renderHeaderFooterXml(readText(path)) : null;
+  const settingsXml = readText("word/settings.xml") ?? "";
+  const evenTag = /<w:evenAndOddHeaders\b[^>]*>/.exec(settingsXml)?.[0];
+  const evenVal = evenTag ? readXmlTagAttr(evenTag, "val") : undefined;
+  const evenAndOddHeaders =
+    Boolean(evenTag) && evenVal !== "0" && evenVal !== "false";
+
+  const renderPart = (path: string | undefined): string | null => {
+    if (!path) return null;
+    const partName = path.split("/").pop() ?? "";
+    const relXml = readText(`word/_rels/${partName}.rels`);
+    const partRels = new Map<string, string>();
+    if (relXml) {
+      for (const match of relXml.matchAll(/<Relationship\b[^>]*>/g)) {
+        const id = readXmlTagAttr(match[0], "Id");
+        const target = readXmlTagAttr(match[0], "Target");
+        if (id && target) {
+          partRels.set(id, resolvePartTarget(path, target));
+        }
+      }
+    }
+    return renderHeaderFooterXml(readText(path), {
+      files,
+      rels: partRels,
+    });
+  };
 
   const chrome: DocxPageChrome = {
     headerHtml: renderPart(refs.header.default),
     footerHtml: renderPart(refs.footer.default),
     firstHeaderHtml: renderPart(refs.header.first),
     firstFooterHtml: renderPart(refs.footer.first),
+    evenHeaderHtml: renderPart(refs.header.even),
+    evenFooterHtml: renderPart(refs.footer.even),
     titlePage,
+    evenAndOddHeaders,
+    ...parsePageMetrics(sectPr),
   };
 
   let arrayBuffer = input;

@@ -60,6 +60,8 @@ export interface XlsxSheetShape extends XlsxFloatingAnchor {
   /** 自定义几何/复杂形状无法准确呈现时置位 */
   unsupported?: boolean;
   fill?: string;
+  /** 渐变填充（CSS linear-gradient，来自 a:gradFill） */
+  fillGradient?: string;
   line?: string;
   lineWidth?: number;
   text?: string;
@@ -582,19 +584,45 @@ function parseChartFrame(
   return { ...anchor, ...parsed };
 }
 
+function colorInBlock(block: string): string | undefined {
+  const srgb =
+    /<(?:[\w-]+:)?srgbClr\b[^>]*\bval="([0-9A-Fa-f]{6})"/.exec(block)?.[1];
+  if (srgb) return `#${srgb.toUpperCase()}`;
+  const scheme =
+    /<(?:[\w-]+:)?schemeClr\b[^>]*\bval="([^"]+)"/.exec(block)?.[1];
+  return scheme ? SCHEME_COLORS[scheme.toLowerCase()] : undefined;
+}
+
 function extractSolidFillColor(xml: string | undefined): string | undefined {
   if (!xml) return undefined;
   const solid =
     /<(?:[\w-]+:)?solidFill\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?solidFill>/.exec(
       xml,
     )?.[1];
-  if (!solid) return undefined;
-  const srgb =
-    /<(?:[\w-]+:)?srgbClr\b[^>]*\bval="([0-9A-Fa-f]{6})"/.exec(solid)?.[1];
-  if (srgb) return `#${srgb.toUpperCase()}`;
-  const scheme =
-    /<(?:[\w-]+:)?schemeClr\b[^>]*\bval="([^"]+)"/.exec(solid)?.[1];
-  return scheme ? SCHEME_COLORS[scheme.toLowerCase()] : undefined;
+  return solid ? colorInBlock(solid) : undefined;
+}
+
+function extractGradientFill(xml: string | undefined): string | undefined {
+  if (!xml) return undefined;
+  const grad =
+    /<(?:[\w-]+:)?gradFill\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?gradFill>/.exec(
+      xml,
+    )?.[1];
+  if (!grad) return undefined;
+  const stops: string[] = [];
+  for (const match of grad.matchAll(
+    /<(?:[\w-]+:)?gs\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?gs>/g,
+  )) {
+    const color = colorInBlock(match[1] ?? "");
+    if (color) stops.push(color);
+  }
+  if (stops.length < 2) return undefined;
+  const linTag = /<(?:[\w-]+:)?lin\b[^>]*>/.exec(grad)?.[0];
+  const angleRaw = linTag ? Number(readXmlAttr(linTag, "ang")) : NaN;
+  const cssAngle = Number.isFinite(angleRaw)
+    ? ((angleRaw / 60000 + 90) % 360 + 360) % 360
+    : 90;
+  return `linear-gradient(${Math.round(cssAngle)}deg, ${stops.join(", ")})`;
 }
 
 function parseShape(
@@ -614,7 +642,10 @@ function parseShape(
     /<(?:[\w-]+:)?ln\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?ln>/.exec(spPr);
   const lineBlock = lineMatch?.[0] ?? lineTag ?? "";
   const fillSource = lineBlock ? spPr.replace(lineBlock, "") : spPr;
-  const fill = extractSolidFillColor(fillSource);
+  const fillGradient = extractGradientFill(fillSource);
+  const fill = fillGradient
+    ? undefined
+    : extractSolidFillColor(fillSource);
   const line = extractSolidFillColor(lineMatch?.[1]);
   const lineWidthRaw = lineTag ? Number(readXmlAttr(lineTag, "w")) : NaN;
   const lineWidth =
@@ -648,7 +679,7 @@ function parseShape(
     }
   }
   const text = paragraphs.join("\n");
-  if (!text && !fill && !line && !custom) return null;
+  if (!text && !fill && !fillGradient && !line && !custom) return null;
 
   let fontSize: number | undefined;
   if (txBody) {
@@ -693,6 +724,7 @@ function parseShape(
     geometry,
     ...(custom ? { unsupported: true } : {}),
     ...(fill ? { fill } : {}),
+    ...(fillGradient ? { fillGradient } : {}),
     ...(line ? { line } : {}),
     ...(lineWidth !== undefined ? { lineWidth } : {}),
     ...(text ? { text } : {}),

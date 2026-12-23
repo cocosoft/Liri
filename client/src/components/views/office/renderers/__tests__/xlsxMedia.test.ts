@@ -262,9 +262,20 @@ describe("xlsxMedia 内嵌图片与图表", () => {
         '<a:prstGeom prst="customGeometryPlaceholder"><a:avLst/></a:prstGeom>',
         "<a:custGeom/>",
       ) +
+      "</xdr:oneCellAnchor>" +
+      "<xdr:oneCellAnchor>" +
+      "<xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>" +
+      '<xdr:ext cx="952500" cy="476250"/>' +
+      shape("rect").replace(
+        '<a:solidFill><a:srgbClr val="4472C4"/></a:solidFill>',
+        '<a:gradFill><a:gsLst>' +
+          '<a:gs pos="0"><a:srgbClr val="FF0000"/></a:gs>' +
+          '<a:gs pos="100000"><a:srgbClr val="0000FF"/></a:gs>' +
+          '</a:gsLst><a:lin ang="5400000" scaled="1"/></a:gradFill>',
+      ) +
       "</xdr:oneCellAnchor></xdr:wsDr>";
     const media = extractXlsxSheetMedia(buildMediaZip({ drawing })).get("数据");
-    expect(media?.shapes).toHaveLength(2);
+    expect(media?.shapes).toHaveLength(3);
     const roundRect = media!.shapes[0]!;
     expect(roundRect).toMatchObject({
       geometry: "roundRect",
@@ -290,6 +301,11 @@ describe("xlsxMedia 内嵌图片与图表", () => {
     expect(custom.unsupported).toBe(true);
     expect(custom.width).toBe(100);
     expect(custom.height).toBe(50);
+    const gradient = media!.shapes[2]!;
+    expect(gradient.fill).toBeUndefined();
+    expect(gradient.fillGradient).toContain("linear-gradient");
+    expect(gradient.fillGradient).toContain("#FF0000");
+    expect(gradient.fillGradient).toContain("#0000FF");
   });
 
   it("解析连接线颜色/线宽/翻转/箭头，非直线连接器标记不支持", () => {

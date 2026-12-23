@@ -2,18 +2,23 @@
  * 阶段 P3：按会话 canary 事实源路由策略与持久化存储测试。
  */
 import { afterEach, describe, expect, test } from 'bun:test';
-import { mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import {
   DEFAULT_SESSION_CANARY_POLICY,
   SESSION_CANARY_MODE,
   SESSION_FACT_SOURCE,
+  SessionCanaryPolicyCorruptionError,
   SessionCanaryPolicyStore,
   normalizeSessionCanaryPolicy,
   resolveSessionFactSource,
   type SessionCanaryPolicy,
 } from '@modules/session/kernel/SessionCanaryPolicy';
+import {
+  KERNEL_METRIC,
+  kernelMetrics,
+} from '@modules/session/kernel/SessionKernelMetrics';
 
 const roots: string[] = [];
 function newRoot(): string {
@@ -22,6 +27,7 @@ function newRoot(): string {
   return dir;
 }
 afterEach(() => {
+  kernelMetrics.reset();
   while (roots.length > 0) {
     const dir = roots.pop()!;
     try {
@@ -154,7 +160,59 @@ describe('canary 事实源路由（P3）', () => {
     const corruptPath = join(root, 'corrupt.json');
     writeFileSync(corruptPath, '{not-json', 'utf-8');
     const corruptStore = new SessionCanaryPolicyStore(corruptPath);
-    expect(await corruptStore.load()).toEqual(DEFAULT_SESSION_CANARY_POLICY);
+    await expect(corruptStore.load()).rejects.toBeInstanceOf(
+      SessionCanaryPolicyCorruptionError
+    );
+  });
+
+  test('策略损坏：备份恢复并标记 degraded；主备都坏 fail-closed 且不静默 off', async () => {
+    const root = newRoot();
+    kernelMetrics.reset();
+    const filePath = join(root, 'canary-recovery.json');
+    const store = new SessionCanaryPolicyStore(filePath);
+    const saved = await store.save(policy({ mode: 'all', switched: ['s1'] }));
+    expect(saved.switched).toEqual(['s1']);
+    const backupPath = `${filePath}.last-good.json`;
+    expect(await Bun.file(backupPath).json()).toEqual(saved);
+
+    writeFileSync(filePath, '{broken-primary', 'utf-8');
+    const degradedStore = new SessionCanaryPolicyStore(filePath);
+    const degraded = await degradedStore.load();
+    expect(degraded).toEqual(saved);
+    expect(
+      kernelMetrics.snapshot()[KERNEL_METRIC.policyDegraded]
+    ).toBeGreaterThanOrEqual(1);
+    expect(degradedStore.getLastLoadStatus().degraded).toBe(true);
+
+    writeFileSync(backupPath, '{broken-backup', 'utf-8');
+    kernelMetrics.reset();
+    await expect(
+      new SessionCanaryPolicyStore(filePath).load()
+    ).rejects.toBeInstanceOf(SessionCanaryPolicyCorruptionError);
+    expect(
+      kernelMetrics.snapshot()[KERNEL_METRIC.policyCorrupt]
+    ).toBeGreaterThanOrEqual(1);
+  });
+
+  test('跨进程协调锁保护策略写入，死进程陈旧协调锁可回收', async () => {
+    const root = newRoot();
+    const filePath = join(root, 'canary-lock.json');
+    const store = new SessionCanaryPolicyStore(filePath);
+    const lockDir = `${filePath}.lock`;
+    mkdirSync(lockDir, { recursive: true });
+    writeFileSync(
+      join(lockDir, 'owner.json'),
+      JSON.stringify({ pid: 999999, processStartedAt: 1, nonce: 'dead' }),
+      'utf-8'
+    );
+    const saved = await store.save(
+      policy({ mode: 'allowlist', allowlist: ['s1'] })
+    );
+    expect(saved.allowlist).toEqual(['s1']);
+    await expect(Bun.file(join(lockDir, 'owner.json')).exists()).resolves.toBe(
+      false
+    );
+    expect(await store.load()).toEqual(saved);
   });
 
   test('并发 markSwitched/disable 不丢更新（同路径跨实例串行化 + 唯一临时文件）', async () => {

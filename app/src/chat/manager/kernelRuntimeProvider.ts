@@ -27,6 +27,8 @@ import {
 import type { LiriEvent } from '@modules/session/types/events';
 import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
 import {
+  extractSessionProjectionOverlayFromEvents,
+  mergeSessionProjectionOverlays,
   readSessionProjectionOverlayFromMetadataFile,
   type SessionProjectionOverlay,
 } from '@modules/session/kernel/SessionMessageProjectionOverlay';
@@ -382,14 +384,28 @@ export class KernelRuntimeProvider {
           reason: 'FACT_SOURCE_LEGACY',
         };
       }
+      // 合并事件日志内已有投影快照：避免冷会话/旧 metadata 缺失时用不完整快照
+      // 覆盖掉之前的删除墓碑/编辑覆盖（事件日志是事实源，墓碑并集、编辑后写优先）。
+      let existingOverlay: SessionProjectionOverlay | null = null;
+      try {
+        const existingEvents = await this.runtime.readAllEvents(sessionId);
+        existingOverlay =
+          extractSessionProjectionOverlayFromEvents(existingEvents);
+      } catch (err) {
+        if (!(err instanceof SessionNotFoundError)) throw err;
+      }
+      const mergedOverlay = mergeSessionProjectionOverlays(
+        existingOverlay,
+        overlay
+      );
       const result = await this.runtime.append(
         sessionId,
         {
           type: 'session/message_projection',
           time: Date.now(),
           data: {
-            deletedMessageRanges: overlay.deletedMessageRanges ?? [],
-            messageOverrides: overlay.messageOverrides ?? {},
+            deletedMessageRanges: mergedOverlay.deletedMessageRanges ?? [],
+            messageOverrides: mergedOverlay.messageOverrides ?? {},
           },
         },
         { isNewSession: false, forceKernel: true }

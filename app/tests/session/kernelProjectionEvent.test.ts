@@ -143,6 +143,13 @@ describe('内核消息投影事件化（W4）', () => {
     expect(deletedSearch?.results ?? []).toEqual([]);
     const editedSearch = await provider.searchKernelMessages('edited text');
     expect(editedSearch?.results.length ?? 0).toBeGreaterThan(0);
+
+    // 追加空快照（模拟冷会话 metadata 缺失）不得覆盖既有删除/编辑覆盖
+    const appendedAgain = await projection!.appendProjection('s-proj', {});
+    expect(appendedAgain).toEqual({ ok: true });
+    const messagesAfter = await hook!.readSessionMessages('s-proj');
+    expect(messagesAfter?.map((m) => m.id)).toEqual(['u1']);
+    expect(messagesAfter?.[0]?.content).toBe('edited text');
     await provider.close();
   });
 

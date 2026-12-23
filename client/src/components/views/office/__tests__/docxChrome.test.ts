@@ -617,4 +617,34 @@ describe("docxChrome 页眉页脚与分页符", () => {
     expect(html).toContain("margin-top:8px;margin-bottom:4px;line-height:26.7px");
     expect(html).toContain("line-height:20px");
   });
+
+  it("页眉页脚段落标记字符属性（pPr/rPr）参与 run 样式继承", () => {
+    const buffer = makeDocxVariant({
+      stylesXml:
+        `<w:styles ${wNs}>` +
+        '<w:style w:type="paragraph" w:styleId="Header"><w:rPr>' +
+        '<w:color w:val="00FF00"/><w:i/></w:rPr></w:style></w:styles>',
+      headerXml:
+        `<w:hdr ${wNs}>` +
+        '<w:p><w:pPr><w:pStyle w:val="Header"/><w:rPr>' +
+        '<w:b/><w:color w:val="FF0000"/><w:sz w:val="24"/></w:rPr></w:pPr>' +
+        "<w:r><w:t>段落级格式</w:t></w:r></w:p>" +
+        '<w:p><w:pPr><w:rPr><w:color w:val="FF0000"/></w:rPr></w:pPr>' +
+        '<w:r><w:rPr><w:color w:val="0000FF"/></w:rPr><w:t>run 覆盖</w:t></w:r></w:p></w:hdr>',
+      documentXml:
+        `<w:document ${wNs} ${rNs}><w:body><w:p><w:r><w:t>正文</w:t></w:r></w:p>` +
+        '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>' +
+        '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720"/>' +
+        '<w:headerReference w:type="default" r:id="rId9"/></w:sectPr>' +
+        "</w:body></w:document>",
+    });
+    const { chrome } = prepareDocxPreview(buffer);
+    const html = chrome.headerHtml!;
+    expect(html).toContain(
+      '<span style="font-weight:700;font-style:italic;font-size:16px;color:#FF0000">段落级格式</span>',
+    );
+    expect(html).toContain(
+      '<span style="color:#0000FF">run 覆盖</span>',
+    );
+  });
 });

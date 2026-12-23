@@ -37,9 +37,11 @@ interface PptxRendererProps {
   file: FileInfo;
   /** 自定义二进制来源（聊天文件面板按绝对路径读取）；提供后不读写办公预览缓存 */
   source?: OfficeRendererSource;
+  /** 缩放百分比（100 = 适应舞台宽度；办公模块工具栏传入） */
+  zoom?: number;
 }
 
-export function PptxRenderer({ file, source }: PptxRendererProps) {
+export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
   const { t } = useTranslation();
   const { previewCache, addToCache, setPreviewState } = useOfficeStore();
   const useOfficeCache = !source;
@@ -585,6 +587,9 @@ export function PptxRenderer({ file, source }: PptxRendererProps) {
                   ? "max-w-[min(100%,1600px)] rounded-none"
                   : "max-w-[960px] rounded-md"
               }`}
+              style={presenting ? undefined : { zoom: zoom / 100 }}
+              data-testid="pptx-slide"
+              data-zoom={presenting ? 100 : zoom}
               dangerouslySetInnerHTML={{ __html: currentSlide }}
             />
           </div>

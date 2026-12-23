@@ -44,6 +44,8 @@ interface XlsxRendererProps {
   file: FileInfo;
   /** 自定义二进制来源（聊天文件面板按绝对路径读取）；提供后不读写办公预览缓存 */
   source?: OfficeRendererSource;
+  /** 缩放百分比（100 = 原始表格大小；办公模块工具栏传入） */
+  zoom?: number;
 }
 
 interface CellSelection {
@@ -106,7 +108,7 @@ function buildCellInlineStyle(
   return Object.keys(style).length > 0 ? style : undefined;
 }
 
-export function XlsxRenderer({ file, source }: XlsxRendererProps) {
+export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
   const { t } = useTranslation();
   const { previewCache, addToCache, setPreviewState } = useOfficeStore();
   const [sheets, setSheets] = useState<XlsxSheetModel[] | null>(null);
@@ -975,7 +977,8 @@ export function XlsxRenderer({ file, source }: XlsxRendererProps) {
         >
           <table
             className="border-collapse text-xs text-gray-800"
-            style={{ tableLayout: "fixed", width: totalWidth }}
+            style={{ tableLayout: "fixed", width: totalWidth, zoom: zoom / 100 }}
+            data-zoom={zoom}
           >
             <colgroup>
               <col style={{ width: rowHeaderWidth }} />

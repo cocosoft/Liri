@@ -36,6 +36,8 @@ interface DocxRendererProps {
   file: FileInfo;
   /** 自定义二进制来源（聊天文件面板按绝对路径读取）；提供后不读写办公预览缓存 */
   source?: OfficeRendererSource;
+  /** 缩放百分比（100 = 原始纸张大小；办公模块工具栏传入） */
+  zoom?: number;
 }
 
 /** 标题/引用样式映射（Word 样式名 → 语义 HTML） */
@@ -50,7 +52,7 @@ const DOCX_STYLE_MAP = [
   "p[style-name='Intense Quote'] => blockquote:fresh",
 ];
 
-export function DocxRenderer({ file, source }: DocxRendererProps) {
+export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
   const { t } = useTranslation();
   const { previewCache, addToCache, setPreviewState } = useOfficeStore();
   const [html, setHtml] = useState<string | null>(null);
@@ -302,7 +304,9 @@ export function DocxRenderer({ file, source }: DocxRendererProps) {
         <div className="flex min-h-full justify-center px-4 py-5 md:px-6 md:py-6">
           <article
             className="office-docx-paper w-full max-w-[820px] min-h-[960px] rounded-sm bg-white px-8 py-10 text-gray-900 md:px-14 md:py-14"
+            style={{ zoom: zoom / 100 }}
             data-testid="docx-paper"
+            data-zoom={zoom}
           >
             <div
               ref={bodyRef}

@@ -190,6 +190,91 @@ describe('canary 回退编排（P3）', () => {
     expect(exported).not.toContain('deleted secret');
   });
 
+  test('回退同步回写旧 events.jsonl 并清理陈旧 sidecar，避免旧事件覆盖导出投影', async () => {
+    const root = newRoot();
+    const legacyDir = join(root, 'legacy-session-events');
+    mkdirSync(legacyDir, { recursive: true });
+    const legacyPath = join(legacyDir, 'messages.jsonl');
+    const legacyEventsPath = join(legacyDir, 'events.jsonl');
+    writeFileSync(legacyPath, '', 'utf-8');
+    // 陈旧旧事件日志（仅 1 条）与陈旧 sidecar
+    writeFileSync(
+      legacyEventsPath,
+      `${JSON.stringify({
+        type: 'user/message',
+        seq: 1,
+        time: 1,
+        sessionId: 's-events-rollback',
+        data: { content: 'stale', messageId: 'old' },
+      })}\n`,
+      'utf-8'
+    );
+    writeFileSync(join(legacyDir, 'events.idx'), 'stale-idx', 'utf-8');
+    writeFileSync(join(legacyDir, 'events.tail'), '1', 'utf-8');
+
+    const port = new JsonlSessionPersistence(join(root, 'kernel'));
+    const writer = await port.openForWrite('s-events-rollback');
+    await writer.append({
+      type: 'turn/start',
+      time: 10,
+      data: { turn: 1 },
+      schemaVersion: 1,
+    });
+    await writer.append({
+      type: 'user/message',
+      time: 11,
+      data: { content: 'fresh', messageId: 'u1' },
+      schemaVersion: 1,
+    });
+    await writer.append({
+      type: 'assistant/text',
+      time: 12,
+      data: { content: 'answer', messageId: 'a1' },
+      schemaVersion: 1,
+    });
+    await writer.append({
+      type: 'turn/end',
+      time: 13,
+      data: { turn: 1, finishReason: 'stop' },
+      schemaVersion: 1,
+    });
+    await writer.close();
+    const store = new SessionCanaryPolicyStore(join(root, 'canary.json'));
+    await store.save({
+      ...DEFAULT_SESSION_CANARY_POLICY,
+      mode: 'allowlist',
+      allowlist: ['s-events-rollback'],
+    });
+
+    const result = await rollbackKernelSessionToLegacy({
+      sessionId: 's-events-rollback',
+      port,
+      store,
+      legacyFilePath: legacyPath,
+    });
+    expect(result.exportedEvents).toBe(4);
+    expect(result.eventsOutputPath).toBe(legacyEventsPath);
+    const eventsText = await Bun.file(legacyEventsPath).text();
+    const parsedEvents = eventsText
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line) as { topic?: string; type: string });
+    expect(parsedEvents.map((e) => e.type)).toEqual([
+      'turn/start',
+      'user/message',
+      'assistant/text',
+      'turn/end',
+    ]);
+    expect(eventsText).not.toContain('stale');
+    // 陈旧索引/tail 已清理
+    await expect(
+      Bun.file(join(legacyDir, 'events.idx')).exists()
+    ).resolves.toBe(false);
+    await expect(
+      Bun.file(join(legacyDir, 'events.tail')).exists()
+    ).resolves.toBe(false);
+  });
+
   test('回退失败（内核会话不存在）不改策略、不写旧投影', async () => {
     const root = newRoot();
     const { legacyPath, port, store } = setup(root);

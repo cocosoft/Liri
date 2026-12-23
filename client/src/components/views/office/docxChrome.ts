@@ -396,6 +396,27 @@ function renderDrawing(el: Element, ctx: HeaderFooterContext): string {
     parts.push(
       `<img src="${src}" alt="" style="display:inline-block;height:${heightPx}px;width:auto;max-width:100%;vertical-align:middle"/>`,
     );
+  } else {
+    // 旧式 VML 图片：<v:shape><v:imagedata r:id="..."/>
+    const imageData = descendants.find((node) => node.localName === "imagedata");
+    const vmlSrc = imageData
+      ? mediaDataUri(ctx, attrOf(imageData, "id"))
+      : undefined;
+    if (vmlSrc) {
+      const shape = descendants.find((node) => node.localName === "shape");
+      const shapeStyle = shape ? attrOf(shape, "style") ?? "" : "";
+      const heightRaw = /height\s*:\s*([\d.]+)\s*pt/i.exec(shapeStyle)?.[1];
+      const widthRaw = /width\s*:\s*([\d.]+)\s*pt/i.exec(shapeStyle)?.[1];
+      const heightPx = heightRaw
+        ? Math.min(48, Math.max(12, Math.round(Number(heightRaw) * (96 / 72))))
+        : 18;
+      const widthPx = widthRaw
+        ? Math.min(240, Math.max(12, Math.round(Number(widthRaw) * (96 / 72))))
+        : null;
+      parts.push(
+        `<img src="${vmlSrc}" alt="" style="display:inline-block;height:${heightPx}px;${widthPx ? `width:${widthPx}px;` : "width:auto;"}max-width:100%;vertical-align:middle"/>`,
+      );
+    }
   }
   // DrawingML / VML 文本框：页眉页脚常用形状承载说明文字
   for (const txbx of descendants.filter(
@@ -579,6 +600,10 @@ function renderParagraph(p: Element, ctx: HeaderFooterContext): string {
   const tabStops = parseTabStops(findPPr("tabs"));
   const hasTabStops = tabStops.length > 0;
   const paragraphStyles = parseParagraphStyleParts(pPrSources);
+  const hasDecorativeStyle = paragraphStyles.some(
+    (part) =>
+      part.startsWith("border-") || part.startsWith("background-color"),
+  );
 
   const fields: FieldState[] = [];
   const suppressed = () =>
@@ -705,7 +730,7 @@ function renderParagraph(p: Element, ctx: HeaderFooterContext): string {
   };
 
   for (const child of Array.from(p.childNodes)) walk(child);
-  if (!html.trim()) return "";
+  if (!html.trim() && !hasDecorativeStyle) return "";
 
   let bodyHtml = html;
   let tabLayout = false;

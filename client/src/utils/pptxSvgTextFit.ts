@@ -3,16 +3,121 @@
  *
  * pptx-viewer 把幻灯片文本渲染在固定宽高的 `foreignObject` 内并设置 `overflow:hidden`；
  * PowerPoint 对 `<a:noAutofit/>` 文本框允许文字溢出形状显示，预览中则会被裁掉最后几行。
- * 这里离屏测量每个文本容器真实内容高度，按需增大 foreignObject 高度，
- * 并按原垂直对齐方式（top/center/bottom）平移 y，保持文字在原文本框中的视觉位置。
- * 同时移除源文件中媒体为空导致坏图图标的 image 元素。
+ * 这里离屏测量每个文本容器真实内容：
+ * - 横向溢出时按比例缩小字号/行距直至适配宽度（避免仅扩展高度导致横向裁字）；
+ * - 纵向溢出时按内容高度增大 foreignObject 高度，并按原垂直对齐方式（top/center/bottom）
+ *   平移 y，保持文字在原文本框中的视觉位置；
+ * - 为字体栈补齐 CJK 回退字体（主题字体缺失时中文不落到默认字体）；
+ * - 移除源文件中媒体为空导致坏图图标的 image 元素。
  */
+
+const CJK_FALLBACK_FONTS = [
+  '"Microsoft YaHei"',
+  '"PingFang SC"',
+  '"Hiragino Sans GB"',
+  '"Noto Sans CJK SC"',
+  '"Source Han Sans SC"',
+];
+
+const GENERIC_FONT_FAMILIES = new Set([
+  "sans-serif",
+  "serif",
+  "monospace",
+  "system-ui",
+  "cursive",
+  "fantasy",
+]);
 
 function round2(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
-/** 按内容实际高度扩展 SVG 中溢出裁剪的 foreignObject；无溢出时原样返回 */
+function parsePxValue(value: string): number | null {
+  const match = /^(-?\d+(?:\.\d+)?)px$/i.exec(value.trim());
+  if (!match) return null;
+  const num = Number(match[1]);
+  return Number.isFinite(num) && num > 0 ? num : null;
+}
+
+function appendCjkFallback(fontFamily: string): string {
+  if (!fontFamily) return fontFamily;
+  if (
+    /Microsoft YaHei|PingFang|Hiragino Sans GB|Noto Sans CJK|Source Han Sans|WenQuanYi|DengXian|SimSun|SimHei|Songti|STHeiti/i.test(
+      fontFamily,
+    )
+  ) {
+    return fontFamily;
+  }
+  const parts = fontFamily
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (parts.length === 0) return fontFamily;
+  const tail: string[] = [];
+  while (parts.length > 0) {
+    const last = parts[parts.length - 1]!;
+    const normalized = last.replace(/^['"]|['"]$/g, "").toLowerCase();
+    if (!GENERIC_FONT_FAMILIES.has(normalized)) break;
+    tail.unshift(parts.pop()!);
+  }
+  return [...parts, ...CJK_FALLBACK_FONTS, ...(tail.length > 0 ? tail : ["sans-serif"])].join(
+    ", ",
+  );
+}
+
+function applyCjkFontFallback(rootSvg: Element): boolean {
+  let changed = false;
+  for (const element of Array.from(rootSvg.querySelectorAll("[style]"))) {
+    const style = (element as HTMLElement).style;
+    if (!style?.fontFamily) continue;
+    const next = appendCjkFallback(style.fontFamily);
+    if (next !== style.fontFamily) {
+      style.fontFamily = next;
+      changed = true;
+    }
+  }
+  for (const element of Array.from(rootSvg.querySelectorAll("[font-family]"))) {
+    const fontFamily = element.getAttribute("font-family");
+    if (!fontFamily) continue;
+    const next = appendCjkFallback(fontFamily);
+    if (next !== fontFamily) {
+      element.setAttribute("font-family", next);
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+function scaleTextStyles(inner: HTMLElement, factor: number): boolean {
+  let changed = false;
+  const elements: HTMLElement[] = [inner];
+  for (const element of Array.from(inner.querySelectorAll<HTMLElement>("*"))) {
+    elements.push(element);
+  }
+  for (const element of elements) {
+    const style = element.style;
+    if (!style) continue;
+    const fontSize = parsePxValue(style.fontSize);
+    if (fontSize !== null) {
+      style.fontSize = `${round2(Math.max(4, fontSize * factor))}px`;
+      changed = true;
+    }
+    const lineHeightPx = parsePxValue(style.lineHeight);
+    if (lineHeightPx !== null) {
+      style.lineHeight = `${round2(Math.max(4, lineHeightPx * factor))}px`;
+      changed = true;
+    } else if (style.lineHeight) {
+      const unitless = Number(style.lineHeight);
+      if (Number.isFinite(unitless) && unitless > 0) {
+        style.lineHeight = String(round2(Math.max(0.5, unitless * factor)));
+        changed = true;
+      }
+    }
+  }
+  return changed;
+}
+
+/** 按内容实际尺寸修复 SVG 中的文本溢出、补 CJK 字体回退；无需修复时原样返回 */
 export function fitPptxSvgTextOverflow(svg: string): string {
   if (
     typeof document === "undefined" ||
@@ -49,6 +154,7 @@ export function fitPptxSvgTextOverflow(svg: string): string {
         changed = true;
       }
     }
+    if (applyCjkFontFallback(rootSvg)) changed = true;
     for (const fo of Array.from(
       rootSvg.querySelectorAll("foreignObject"),
     )) {
@@ -59,6 +165,19 @@ export function fitPptxSvgTextOverflow(svg: string): string {
       if (!(inner.textContent ?? "").trim()) continue;
       const originalHeight = inner.clientHeight;
       if (originalHeight <= 0) continue;
+      // 横向溢出：按宽度比例缩小字号/行距（迭代直至适配），而不是只扩展高度
+      let narrowGuard = 0;
+      while (
+        inner.clientWidth > 0 &&
+        inner.scrollWidth > inner.clientWidth + 0.5 &&
+        narrowGuard < 6
+      ) {
+        const ratio = inner.clientWidth / inner.scrollWidth;
+        const factor = Math.min(0.98, Math.max(0.5, ratio * 0.98));
+        if (!scaleTextStyles(inner, factor)) break;
+        changed = true;
+        narrowGuard += 1;
+      }
       const justify =
         inner.style.justifyContent ||
         getComputedStyle(inner).justifyContent ||
@@ -68,7 +187,7 @@ export function fitPptxSvgTextOverflow(svg: string): string {
       inner.style.justifyContent = "flex-start";
       const contentHeight = inner.scrollHeight;
       inner.style.justifyContent = prevJustify;
-      if (contentHeight <= originalHeight + 1) continue;
+      if (contentHeight <= originalHeight) continue;
       const heightAttr = Number(fo.getAttribute("height"));
       if (!Number.isFinite(heightAttr) || heightAttr <= 0) continue;
       const delta = contentHeight - originalHeight;

@@ -17,6 +17,77 @@ describe("fitPptxSvgTextOverflow", () => {
     expect(out).toContain("data:image/png;base64,AAAA");
   });
 
+  it("为文本字体栈补齐 CJK 回退字体（插入在 sans-serif 之前）", () => {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">' +
+      '<foreignObject width="200" height="50"><div xmlns="http://www.w3.org/1999/xhtml" ' +
+      'style="width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden">' +
+      '<span style="font-family: &quot;Calibri&quot;, sans-serif">中文标题</span></div></foreignObject></svg>';
+    const out = fitPptxSvgTextOverflow(svg);
+    expect(out).toContain("Microsoft YaHei");
+    expect(out.indexOf("Microsoft YaHei")).toBeLessThan(
+      out.lastIndexOf("sans-serif"),
+    );
+  });
+
+  it("横向溢出时按宽度比例缩小字号与行距", () => {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">' +
+      '<foreignObject width="100" height="50"><div xmlns="http://www.w3.org/1999/xhtml" ' +
+      'style="width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden">' +
+      '<p style="line-height: 1.5"><span style="font-size: 20px">横向溢出长文本</span></p></div></foreignObject></svg>';
+    const descriptors = {
+      clientHeight: Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientHeight"),
+      scrollHeight: Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollHeight"),
+      clientWidth: Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth"),
+      scrollWidth: Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollWidth"),
+    };
+    const isTarget = (el: HTMLElement) =>
+      el.localName === "div" && (el.textContent ?? "").includes("横向溢出");
+    Object.defineProperty(HTMLElement.prototype, "clientHeight", {
+      configurable: true,
+      get() {
+        return isTarget(this) ? 50 : 0;
+      },
+    });
+    Object.defineProperty(HTMLElement.prototype, "scrollHeight", {
+      configurable: true,
+      get() {
+        return isTarget(this) ? 50 : 0;
+      },
+    });
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+      configurable: true,
+      get() {
+        return isTarget(this) ? 100 : 0;
+      },
+    });
+    Object.defineProperty(HTMLElement.prototype, "scrollWidth", {
+      configurable: true,
+      get() {
+        if (!isTarget(this)) return 0;
+        const span = this.querySelector("span");
+        const size = parseFloat(span?.style.fontSize ?? "20") || 20;
+        return Math.round((200 * size) / 20);
+      },
+    });
+    try {
+      const out = fitPptxSvgTextOverflow(svg);
+      expect(out).toMatch(/font-size:\s*10px/);
+      expect(out).toMatch(/line-height:\s*0\.75/);
+    } finally {
+      for (const [name, descriptor] of Object.entries(descriptors)) {
+        if (descriptor) {
+          Object.defineProperty(HTMLElement.prototype, name, descriptor);
+        } else {
+          delete (HTMLElement.prototype as unknown as Record<string, unknown>)[
+            name
+          ];
+        }
+      }
+    }
+  });
+
   it("按内容高度扩展居中文本框并平移 y 保持视觉位置", () => {
     const svg =
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">' +

@@ -107,6 +107,48 @@ describe("normalizePptxForPreview", () => {
     expect(bounds(shapes[1]!)).toEqual(["3400", "3200", "200", "100"]);
   });
 
+  it("竖排文本（bodyPr vert）逐字换行以保留竖排方向", () => {
+    const slideXml =
+      '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" ' +
+      'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">' +
+      "<p:cSld><p:spTree><p:sp><p:txBody>" +
+      '<a:bodyPr vert="eaVert"/>' +
+      "<a:p><a:r><a:t>竖排</a:t></a:r><a:r><a:t>文字</a:t></a:r></a:p>" +
+      "</p:txBody></p:sp></p:spTree></p:cSld></p:sld>";
+    const output = normalizePptxForPreview(
+      buildPptx({ "ppt/slides/slide1.xml": slideXml }),
+    );
+    const xml = strFromU8(
+      unzipSync(new Uint8Array(output))["ppt/slides/slide1.xml"]!,
+    );
+    const doc = new DOMParser().parseFromString(xml, "application/xml");
+    const contents = Array.from(doc.getElementsByTagNameNS("*", "t")).map(
+      (node) => node.textContent,
+    );
+    expect(contents).toEqual(["竖\n排", "\n文\n字"]);
+  });
+
+  it("normAutofit lnSpcReduction 为缺少行距的段落补 100% 行距占位", () => {
+    const slideXml =
+      '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" ' +
+      'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">' +
+      "<p:cSld><p:spTree><p:sp><p:txBody>" +
+      '<a:bodyPr><a:normAutofit fontScale="80000" lnSpcReduction="10000"/></a:bodyPr>' +
+      "<a:p><a:r><a:t>自动缩放文本</a:t></a:r></a:p>" +
+      "</p:txBody></p:sp></p:spTree></p:cSld></p:sld>";
+    const output = normalizePptxForPreview(
+      buildPptx({ "ppt/slides/slide1.xml": slideXml }),
+    );
+    const xml = strFromU8(
+      unzipSync(new Uint8Array(output))["ppt/slides/slide1.xml"]!,
+    );
+    const doc = new DOMParser().parseFromString(xml, "application/xml");
+    const lnSpc = doc.getElementsByTagNameNS("*", "lnSpc")[0];
+    expect(lnSpc).toBeDefined();
+    const spcPct = lnSpc?.getElementsByTagNameNS("*", "spcPct")[0];
+    expect(spcPct?.getAttribute("val")).toBe("100000");
+  });
+
   it("非 zip 输入原样返回", () => {
     const buf = new Uint8Array([1, 2, 3]).buffer;
     expect(normalizePptxForPreview(buf)).toBe(buf);

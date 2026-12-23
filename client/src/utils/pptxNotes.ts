@@ -79,7 +79,7 @@ function relationshipIdOf(node: Element): string {
   return "";
 }
 
-function orderedSlidePaths(files: Record<string, Uint8Array>): string[] {
+export function orderedSlidePaths(files: Record<string, Uint8Array>): string[] {
   const presentationBytes = files["ppt/presentation.xml"];
   if (presentationBytes) {
     const doc = parseXml(strFromU8(presentationBytes));

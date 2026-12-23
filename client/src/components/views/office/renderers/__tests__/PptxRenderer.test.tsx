@@ -29,6 +29,11 @@ vi.mock("../../../../../utils/pptxNotes", () => ({
   extractPptxNotes: extractNotesMock,
 }));
 
+const extractHiddenSlidesMock = vi.hoisted(() => vi.fn());
+vi.mock("../../../../../utils/pptxSlideMeta", () => ({
+  extractPptxHiddenSlides: extractHiddenSlidesMock,
+}));
+
 import { useOfficeStore, type FileInfo } from "../../../../../stores/officeStore";
 import { PptxRenderer } from "../PptxRenderer";
 
@@ -54,6 +59,8 @@ describe("PptxRenderer 幻灯片播放器", () => {
     getThumbnailsMock.mockReset();
     extractNotesMock.mockReset();
     extractNotesMock.mockReturnValue(["第一页备注", "", "第三页备注"]);
+    extractHiddenSlidesMock.mockReset();
+    extractHiddenSlidesMock.mockReturnValue([false, false, false]);
     downloadMock.mockResolvedValue({
       ok: true,
       data: new Blob(["pptx-bytes"]),
@@ -311,9 +318,62 @@ describe("PptxRenderer 幻灯片播放器", () => {
     expect(extractNotesMock).toHaveBeenCalledTimes(1);
     const entry = useOfficeStore.getState().previewCache[file.id];
     expect(JSON.parse(entry?.data ?? "{}")).toMatchObject({
-      version: 3,
+      version: 4,
       notes: ["第一页备注", "", "第三页备注"],
+      hiddenSlides: [false, false, false],
     });
+  });
+
+  it("隐藏幻灯片显示标记，可开启跳过隐藏页翻页", async () => {
+    extractHiddenSlidesMock.mockReturnValue([false, true, false]);
+    render(<PptxRenderer file={file} />);
+    await waitFor(() => {
+      expect(screen.getByTestId("pptx-stage")).toHaveTextContent("Slide 1");
+    });
+
+    const thumb2 = document.querySelector('[data-slide-thumb="1"]');
+    expect(thumb2).toHaveAttribute("data-hidden-slide", "true");
+    expect(screen.getByTestId("pptx-hidden-badge-1")).toHaveTextContent("隐藏");
+    const skip = screen.getByTestId("pptx-skip-hidden");
+    expect(skip).toHaveAttribute("aria-pressed", "false");
+
+    // 未开启跳过时逐页翻页会经过隐藏页
+    fireEvent.click(screen.getByRole("button", { name: "下一页" }));
+    expect(screen.getByTestId("pptx-page-indicator")).toHaveTextContent(
+      "第 2 页",
+    );
+
+    fireEvent.keyDown(window, { key: "Home" });
+    fireEvent.click(skip);
+    expect(skip).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("pptx-page-indicator")).toHaveTextContent(
+      "第 1 页",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "下一页" }));
+    expect(screen.getByTestId("pptx-page-indicator")).toHaveTextContent(
+      "第 3 页",
+    );
+    expect(screen.getByRole("button", { name: "下一页" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "上一页" }));
+    expect(screen.getByTestId("pptx-page-indicator")).toHaveTextContent(
+      "第 1 页",
+    );
+  });
+
+  it("开启跳过隐藏页时若当前停留在隐藏页会跳到最近可见页", async () => {
+    extractHiddenSlidesMock.mockReturnValue([false, true, false]);
+    render(<PptxRenderer file={file} />);
+    await waitFor(() => {
+      expect(screen.getByTestId("pptx-stage")).toHaveTextContent("Slide 1");
+    });
+    fireEvent.click(screen.getByRole("button", { name: "下一页" }));
+    expect(screen.getByTestId("pptx-page-indicator")).toHaveTextContent(
+      "第 2 页",
+    );
+    fireEvent.click(screen.getByTestId("pptx-skip-hidden"));
+    expect(screen.getByTestId("pptx-page-indicator")).toHaveTextContent(
+      "第 3 页",
+    );
   });
 
   it("所有页都无备注时不显示备注按钮", async () => {

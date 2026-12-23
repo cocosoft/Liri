@@ -338,6 +338,75 @@ describe('ChatEventLogStore.appendStreamEvent：事件不变量护栏', () => {
     expect((await readEvents(store, sessionId)).length).toBe(6);
   });
 
+  test('审批占位（历史 status-only 形态）后补写终态结果可落盘，重复终态仍被拒', async () => {
+    const { store, sessionId } = makeStore();
+    await append(store, sessionId, ev('turn/start', { turn: 1 }, sessionId));
+    const call = await append(
+      store,
+      sessionId,
+      ev(
+        'assistant/tool_call',
+        { toolCallId: 'call-approval', name: 'powershell', args: {} },
+        sessionId
+      )
+    );
+    expect(call.ok).toBe(true);
+    const placeholder = await append(
+      store,
+      sessionId,
+      ev(
+        'tool/result',
+        {
+          callSeq: call.tailSeq,
+          toolCallId: 'call-approval',
+          result: JSON.stringify({ status: 'awaiting_approval' }),
+        },
+        sessionId
+      )
+    );
+    expect(placeholder.ok).toBe(true);
+    const final = await append(
+      store,
+      sessionId,
+      ev(
+        'tool/result',
+        {
+          callSeq: call.tailSeq,
+          toolCallId: 'call-approval',
+          result: '[FAILED:permission_denied]\n审批已过期（未执行）',
+          isError: true,
+          failureKind: 'permission_denied',
+        },
+        sessionId
+      )
+    );
+    expect(final.ok).toBe(true);
+    const duplicate = await append(
+      store,
+      sessionId,
+      ev(
+        'tool/result',
+        {
+          callSeq: call.tailSeq,
+          toolCallId: 'call-approval',
+          result: 'duplicate final',
+        },
+        sessionId
+      )
+    );
+    expect(duplicate.ok).toBe(false);
+    expect(duplicate.violation?.code).toBe('DUPLICATE_TOOL_RESULT');
+    expect(
+      (
+        await append(
+          store,
+          sessionId,
+          ev('turn/end', { turn: 1, finishReason: 'canceled' }, sessionId)
+        )
+      ).ok
+    ).toBe(true);
+  });
+
   test('消息持久化直写路径走统一受校验入口并处理拒绝', async () => {
     const sessionId = `${SESSION_PREFIX}_persist_${++sessionCounter}`;
     mkdirSync(

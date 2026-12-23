@@ -21,9 +21,15 @@ import {
   type DocxStyleSheet,
 } from "./docxStyleModel";
 import {
-  collectDocxBodyParagraphs,
+  collectDocxBodyStyles,
   type DocxBodyParagraphStyle,
 } from "./docxBodyStyle";
+import {
+  DEFAULT_CELL_MARGINS,
+  parseCellMargins,
+  type CellMargins,
+  type DocxBodyTableStyle,
+} from "./docxTableStyle";
 
 /** 归一化后的分页符标记 class（mammoth 将 br[type=page] 映射为 hr） */
 export const DOCX_PAGE_BREAK_CLASS = "docx-page-break";
@@ -650,44 +656,6 @@ function renderParagraph(p: Element, ctx: HeaderFooterContext): string {
   return `<div${divStyles.length > 0 ? ` style="${divStyles.join(";")}"` : ""}>${bodyHtml}</div>`;
 }
 
-type CellMargins = { top: number; right: number; bottom: number; left: number };
-
-/** Word 表格默认单元格边距：左右 108 twips（7.2px），上下 0 */
-const DEFAULT_CELL_MARGINS: CellMargins = {
-  top: 0,
-  right: 7.2,
-  bottom: 0,
-  left: 7.2,
-};
-
-function parseCellMargins(el: Element | undefined): Partial<CellMargins> {
-  const margins: Partial<CellMargins> = {};
-  if (!el) return margins;
-  const sides: Array<[string, keyof CellMargins]> = [
-    ["top", "top"],
-    ["left", "left"],
-    ["start", "left"],
-    ["bottom", "bottom"],
-    ["right", "right"],
-    ["end", "right"],
-  ];
-  for (const [name, side] of sides) {
-    const marginEl = childElement(el, name);
-    if (!marginEl) continue;
-    const type = (attrOf(marginEl, "type") ?? "dxa").toLowerCase();
-    if (type === "nil") {
-      margins[side] = 0;
-      continue;
-    }
-    const raw = Number(attrOf(marginEl, "w"));
-    if (!Number.isFinite(raw)) continue;
-    if (type === "dxa") {
-      margins[side] = Math.round((raw / 15) * 10) / 10;
-    }
-  }
-  return margins;
-}
-
 function headerTableCellStyle(
   tc: Element,
   hasGrid: boolean,
@@ -1124,6 +1092,8 @@ export interface PreparedDocxPreview {
   chrome: DocxPageChrome;
   /** 正文段落/run 样式（用于回填 mammoth 输出的内联样式） */
   bodyParagraphs: DocxBodyParagraphStyle[];
+  /** 正文表格布局样式（列宽/合并/边框/边距/行高） */
+  bodyTables: DocxBodyTableStyle[];
 }
 
 /** 解析页眉页脚，并在需要时预补丁 `w:pageBreakBefore` 供 mammoth 读取 */
@@ -1137,6 +1107,7 @@ export function prepareDocxPreview(input: ArrayBuffer): PreparedDocxPreview {
       arrayBuffer: input,
       chrome: EMPTY_DOCX_CHROME,
       bodyParagraphs: [],
+      bodyTables: [],
     };
   }
   const readText = (name: string): string | undefined =>
@@ -1236,8 +1207,9 @@ export function prepareDocxPreview(input: ArrayBuffer): PreparedDocxPreview {
       zipped.byteOffset + zipped.byteLength,
     ) as ArrayBuffer;
   }
-  const bodyParagraphs = collectDocxBodyParagraphs(documentXml, styleSheet);
-  return { arrayBuffer, chrome, bodyParagraphs };
+  const { paragraphs: bodyParagraphs, tables: bodyTables } =
+    collectDocxBodyStyles(documentXml, styleSheet);
+  return { arrayBuffer, chrome, bodyParagraphs, bodyTables };
 }
 
 /** 将 mammoth 输出中的 `<hr class="docx-page-break">` 归一化为块级分页标记 */

@@ -33,6 +33,7 @@ import SearchOptionToggles, {
 import { usePreviewFindShortcut } from "../../../../hooks/usePreviewFindShortcut";
 import { paginateDocxHtml } from "../docxPagination";
 import { applyDocxBodyStyles } from "../docxBodyStyle";
+import { applyDocxBodyTables } from "../docxTableStyle";
 import {
   EMPTY_DOCX_CHROME,
   fillDocxPageTokens,
@@ -52,7 +53,7 @@ interface DocxRendererProps {
 }
 
 /** 预览缓存载荷版本（页眉页脚样式继承/空白页修复后旧缓存需回源重解析） */
-const DOCX_PREVIEW_CACHE_VERSION = 17;
+const DOCX_PREVIEW_CACHE_VERSION = 18;
 
 /** 标题/引用样式映射（Word 样式名 → 语义 HTML） */
 const DOCX_STYLE_MAP = [
@@ -301,8 +302,9 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
           sanitized,
           prepared.bodyParagraphs,
         );
+        const withTables = applyDocxBodyTables(styled, prepared.bodyTables);
         const normalized = normalizeDocxSectionBreaks(
-          normalizeDocxPageBreaks(styled),
+          normalizeDocxPageBreaks(withTables),
         );
         const outline = buildDocxOutline(normalized);
         setHtml(outline.html);

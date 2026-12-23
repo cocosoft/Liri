@@ -325,6 +325,9 @@ export async function paginateDocxHtml(
           const headerRow = firstIsHeader ? allRows[0]! : null;
           const bodyRows = firstIsHeader ? allRows.slice(1) : allRows;
           const shell = table.cloneNode(false) as HTMLTableElement;
+          // 保留列宽定义：分页切片时 colgroup 必须在每个续页片段中重复
+          const colgroup = table.querySelector(":scope > colgroup");
+          if (colgroup) shell.appendChild(colgroup.cloneNode(true));
           items.push({
             kind: "table",
             shellHtml: shell.outerHTML,

@@ -9,11 +9,13 @@ export interface DocxStyleDef {
   basedOn?: string;
   pPr?: Element;
   rPr?: Element;
+  tblPr?: Element;
 }
 
 export interface DocxStyleSheet {
   paragraphStyles: Map<string, DocxStyleDef>;
   characterStyles: Map<string, DocxStyleDef>;
+  tableStyles: Map<string, DocxStyleDef>;
   defaultPPr?: Element;
   defaultRPr?: Element;
 }
@@ -65,12 +67,14 @@ export function findProperty(
 export const EMPTY_DOCX_STYLE_SHEET: DocxStyleSheet = {
   paragraphStyles: new Map(),
   characterStyles: new Map(),
+  tableStyles: new Map(),
 };
 
 export function parseDocxStyles(xml: string | undefined): DocxStyleSheet {
   const sheet: DocxStyleSheet = {
     paragraphStyles: new Map(),
     characterStyles: new Map(),
+    tableStyles: new Map(),
   };
   if (!xml) return sheet;
   try {
@@ -87,7 +91,9 @@ export function parseDocxStyles(xml: string | undefined): DocxStyleSheet {
       doc.getElementsByTagNameNS("*", "style"),
     )) {
       const type = attrOf(styleEl, "type");
-      if (type !== "paragraph" && type !== "character") continue;
+      if (type !== "paragraph" && type !== "character" && type !== "table") {
+        continue;
+      }
       const styleId = attrOf(styleEl, "styleId");
       if (!styleId) continue;
       const basedOnEl = childElement(styleEl, "basedOn");
@@ -95,9 +101,13 @@ export function parseDocxStyles(xml: string | undefined): DocxStyleSheet {
         basedOn: basedOnEl ? attrOf(basedOnEl, "val") : undefined,
         pPr: childElement(styleEl, "pPr"),
         rPr: childElement(styleEl, "rPr"),
+        ...(type === "table"
+          ? { tblPr: childElement(styleEl, "tblPr") }
+          : {}),
       };
       if (type === "paragraph") sheet.paragraphStyles.set(styleId, def);
-      else sheet.characterStyles.set(styleId, def);
+      else if (type === "character") sheet.characterStyles.set(styleId, def);
+      else sheet.tableStyles.set(styleId, def);
     }
   } catch {
     // @ignore-catch — styles.xml 损坏时不影响基础渲染

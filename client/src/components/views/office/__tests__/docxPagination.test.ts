@@ -57,6 +57,31 @@ describe("docxPagination 分页打包", () => {
     expect(pages[2]).toContain("R5");
   });
 
+  it("表格跨页拆分时每个片段保留 colgroup 列宽定义", () => {
+    const table: DocxFlowItem = {
+      kind: "table",
+      shellHtml:
+        '<table style="width:400px;table-layout:fixed"><colgroup><col style="width:200px"><col style="width:200px"></colgroup></table>',
+      headerHtml: "<tr><td>H1</td><td>H2</td></tr>",
+      headerHeight: 20,
+      rows: [1, 2, 3].map((n) => ({
+        html: `<tr><td>R${n}</td><td>V</td></tr>`,
+        height: 40,
+      })),
+      fullHtml: "<table></table>",
+      fullHeight: 140,
+      gapBefore: 0,
+    };
+    const pages = packDocxFlow([table], 100);
+    expect(pages).toHaveLength(2);
+    for (const page of pages) {
+      expect(page).toContain(
+        '<colgroup><col style="width:200px"><col style="width:200px"></colgroup>',
+      );
+      expect(page).toContain("<thead><tr><td>H1</td><td>H2</td></tr></thead>");
+    }
+  });
+
   it("手动分页符强制换页（即使当前页仍有剩余高度）", () => {
     const items: DocxFlowItem[] = [
       { kind: "block", html: "<p>A</p>", height: 20, gapBefore: 0 },

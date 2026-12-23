@@ -14,6 +14,15 @@ import {
   type DocxStyleDef,
   type DocxStyleSheet,
 } from "./docxStyleModel";
+import {
+  buildDocxBodyTableStyle,
+  type DocxBodyTableStyle,
+} from "./docxTableStyle";
+
+export interface DocxBodyStyles {
+  paragraphs: DocxBodyParagraphStyle[];
+  tables: DocxBodyTableStyle[];
+}
 
 export interface DocxBodyRunSegment {
   text: string;
@@ -117,24 +126,27 @@ function buildParagraphStyle(
   };
 }
 
-/** 按文档顺序提取正文段落/run 的样式（供 `applyDocxBodyStyles` 回填） */
-export function collectDocxBodyParagraphs(
+/** 按文档顺序提取正文段落/run 与表格布局样式 */
+export function collectDocxBodyStyles(
   documentXml: string,
   styles: DocxStyleSheet,
-): DocxBodyParagraphStyle[] {
-  if (!documentXml) return [];
+): DocxBodyStyles {
+  if (!documentXml) return { paragraphs: [], tables: [] };
   let doc: Document;
   try {
     doc = new DOMParser().parseFromString(documentXml, "application/xml");
-    if (doc.getElementsByTagName("parsererror").length > 0) return [];
+    if (doc.getElementsByTagName("parsererror").length > 0) {
+      return { paragraphs: [], tables: [] };
+    }
   } catch {
     // @ignore-catch — document.xml 解析失败时不回填正文样式，不影响基础预览
-    return [];
+    return { paragraphs: [], tables: [] };
   }
   const body =
     doc.getElementsByTagNameNS("*", "body")[0] ?? doc.documentElement;
-  if (!body) return [];
+  if (!body) return { paragraphs: [], tables: [] };
   const paragraphs: DocxBodyParagraphStyle[] = [];
+  const tables: DocxBodyTableStyle[] = [];
   const visit = (el: Element): void => {
     for (const child of Array.from(el.children)) {
       const local = child.localName;
@@ -143,11 +155,22 @@ export function collectDocxBodyParagraphs(
         paragraphs.push(buildParagraphStyle(child, styles));
         continue;
       }
+      if (local === "tbl") {
+        tables.push(buildDocxBodyTableStyle(child, styles));
+      }
       visit(child);
     }
   };
   visit(body);
-  return paragraphs;
+  return { paragraphs, tables };
+}
+
+/** 按文档顺序提取正文段落/run 的样式（供 `applyDocxBodyStyles` 回填） */
+export function collectDocxBodyParagraphs(
+  documentXml: string,
+  styles: DocxStyleSheet,
+): DocxBodyParagraphStyle[] {
+  return collectDocxBodyStyles(documentXml, styles).paragraphs;
 }
 
 const BLOCK_SELECTOR = "p,h1,h2,h3,h4,h5,h6,blockquote,li";

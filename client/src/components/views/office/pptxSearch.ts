@@ -50,3 +50,112 @@ export function countMatchesBySlide(
   }
   return counts;
 }
+
+function findSvgTextNamespace(node: Node): string | null {
+  let parent = node.parentNode;
+  while (parent && parent.nodeType === 1) {
+    const el = parent as Element;
+    const ns = el.namespaceURI ?? "";
+    if (ns.endsWith("/2000/svg")) {
+      return el.localName === "text" || el.localName === "tspan" ? ns : null;
+    }
+    if (ns.endsWith("/1999/xhtml")) return null;
+    parent = parent.parentNode;
+  }
+  return null;
+}
+
+function createSlideHighlightNode(
+  doc: Document,
+  text: string,
+  svgNamespace: string | null,
+  htmlNamespace: string | null,
+): Node {
+  if (svgNamespace) {
+    const tspan = doc.createElementNS(svgNamespace, "tspan");
+    tspan.setAttribute("class", "pptx-search-mark");
+    tspan.setAttribute(
+      "style",
+      "paint-order:stroke;stroke:#fde047;stroke-width:4px",
+    );
+    tspan.textContent = text;
+    return tspan;
+  }
+  const mark = htmlNamespace
+    ? doc.createElementNS(htmlNamespace, "mark")
+    : doc.createElement("mark");
+  mark.setAttribute("class", "pptx-search-mark");
+  mark.setAttribute(
+    "style",
+    "background-color:#fde047;color:inherit;border-radius:2px",
+  );
+  mark.textContent = text;
+  return mark;
+}
+
+/**
+ * 高亮当前幻灯片 SVG 中的搜索命中文本：
+ * SVG `<text>`/`<tspan>` 内用高亮描边 tspan，foreignObject 的 XHTML 内容用 `<mark>`。
+ * 解析失败时原样返回，不影响预览。
+ */
+export function highlightSlideSvg(
+  svg: string,
+  query: string,
+  options?: SearchMatchOptions,
+): string {
+  if (!query.trim()) return svg;
+  try {
+    const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
+    if (doc.querySelector("parsererror")) return svg;
+    const walker = doc.createTreeWalker(doc.documentElement, NodeFilter.SHOW_TEXT);
+    const targets: Text[] = [];
+    let current = walker.nextNode();
+    while (current) {
+      const textNode = current as Text;
+      const tag = textNode.parentElement?.localName.toLowerCase();
+      if (
+        tag !== "style" &&
+        tag !== "script" &&
+        findMatchRanges(textNode.data, query, options).length > 0
+      ) {
+        targets.push(textNode);
+      }
+      current = walker.nextNode();
+    }
+    for (const node of targets) {
+      const ranges = findMatchRanges(node.data, query, options);
+      if (ranges.length === 0) continue;
+      const owner = node.ownerDocument;
+      if (!owner) continue;
+      const svgNamespace = findSvgTextNamespace(node);
+      const parentNamespace = node.parentElement?.namespaceURI ?? "";
+      const htmlNamespace = parentNamespace.endsWith("/1999/xhtml")
+        ? parentNamespace
+        : null;
+      const fragment = owner.createDocumentFragment();
+      let cursor = 0;
+      for (const range of ranges) {
+        if (range.start > cursor) {
+          fragment.appendChild(owner.createTextNode(node.data.slice(cursor, range.start)));
+        }
+        fragment.appendChild(
+          createSlideHighlightNode(
+            owner,
+            node.data.slice(range.start, range.end),
+            svgNamespace,
+            htmlNamespace,
+          ),
+        );
+        cursor = range.end;
+      }
+      if (cursor < node.data.length) {
+        fragment.appendChild(owner.createTextNode(node.data.slice(cursor)));
+      }
+      node.parentNode?.replaceChild(fragment, node);
+    }
+    return new XMLSerializer().serializeToString(doc.documentElement);
+  } catch {
+    // @ignore-catch — 高亮失败回退原 SVG，不影响预览
+    return svg;
+  }
+}

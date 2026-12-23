@@ -174,7 +174,8 @@ function buildNextCallHint(result: DocumentRenderResult): string {
     return '渲染页全部为空白/透明（可能源文件无内容或渲染后端异常）；请改用 doc_inspect / file_read 核对，不要将空白图当作有效预览。';
   }
   return (
-    `可用 image_analysis(inputPath=${JSON.stringify(first.imagePath)}, action="vision", ` +
+    `若当前模型支持图片输入，可在调用 document_render 时传 attachToContext=true 直接查看页面图；` +
+    `也可用 image_analysis(inputPath=${JSON.stringify(first.imagePath)}, action="vision", ` +
     'prompt="检查这页的版式与图表") 查看页面像素；文本/备注仍可用 file_read 读取。'
   );
 }

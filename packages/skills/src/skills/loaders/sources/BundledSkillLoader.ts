@@ -733,7 +733,14 @@ skill-name/
     routingHint: '文档生成后的验收/渲染/页数检查',
     whenToUse: '任何文档生成完成后，或用户质疑产出质量/版式时使用。',
     argumentHint: '<文件路径>',
-    allowedTools: ['bash', 'file_read', 'glob', 'pdf', 'file_convert'],
+    allowedTools: [
+      'bash',
+      'file_read',
+      'glob',
+      'pdf',
+      'file_convert',
+      'image_analysis',
+    ],
     examples: ['验收 ~/.pyapp/output/季度总结.pptx'],
     userInvocable: true,
     async getPromptForCommand(args) {
@@ -747,9 +754,11 @@ skill-name/
 ## 验收步骤（按顺序，优先真实工具）
 1. **存在性**：文件存在且大小 > 0；否则 FAIL。
 2. **结构概览**：调用 \`doc_inspect(filePath)\` 检查真实格式、页数与文本覆盖，按其 next call 建议选择后续通道；格式不符或无法解析记 FAIL。
-3. **渲染**：调用 \`document_render(file_path, pageRange?, dpi?, format?)\` 渲染页面图片（PDF 用内置渲染器；docx/xlsx/pptx 优先 LibreOffice Kit，未装则回退本机 LibreOffice，单次最多 20 页）。
+3. **渲染**：调用 \`document_render(file_path, pageRange?, dpi?, format?, attachToContext=true)\` 渲染页面图片（PDF 用内置渲染器；docx/xlsx/pptx 优先 LibreOffice Kit，未装则回退本机 LibreOffice，单次最多 20 页）。
+   - 视觉模型传 \`attachToContext=true\` 可直接在工具结果中看到页面图；模型/协议不支持图片输入时改按返回的 \`imagePath\` 调 \`image_analysis(action="vision")\` 查看。
    - 若返回 \`RENDER_BACKEND_UNAVAILABLE\` 或缺少引擎（LibreOffice Kit / \`soffice\`）：结论写"无法验证"并给出安装/替代建议，**不得判 PASS**。
    - 渲染图不存在、大小为 0、空白或全透明 ⇒ 视为渲染失败，不得当成功预览。
+   - 重点检查：PPT 文字是否溢出/重叠、标题/正文是否分区；docx 分页/表格/图片是否被截断；xlsx 表头/列宽/公式结果是否正常。
 4. **内容抽查**：用 \`file_read\`（文档自动转 Markdown）或 \`media_pdf_extract\` 检查关键标题/段落是否存在。注意：\`pdf\` 工具**仅支持 generate**，extract/info 本构建不可用（fail-closed），不要用它读取内容。
 5. **PDF 导出校验（可选）**：对 docx/xlsx/pptx 调用 \`file_convert(file_path, target_format="pdf")\` 导出，确认产物非空、以 \`%PDF-\` 开头且页数 > 0；导出成功 ≠ 视觉验收通过。
 6. **bash fallback（仅当上述工具不可用时）**：才允许执行
@@ -865,12 +874,13 @@ skill-name/
 2. 正文用 Markdown 组织（标题 # ## ###、列表、粗体、Markdown 表格）；内容较长时先落盘为本地文件，再用 \`doc_generate(content_file=...)\`，不要复述长内容。
 3. 配图：用 \`image_generate\` 生成后用 Markdown 图片语法插入；失败保留占位符并如实说明，不要伪造图片。
 4. 调用 \`doc_generate(title, content/content_file, type="docx", template?, language?)\` 生成。
-5. 验收：优先按 \`office-verify\` 用真实工具（\`doc_inspect\` 查结构与页数、\`file_read\` 抽查内容）；需要视觉检查时用 \`document_render\`。
+5. 验收：优先按 \`office-verify\` 用真实工具（\`doc_inspect\` 查结构与页数、\`file_read\` 抽查内容）；需要视觉检查时用 \`document_render\`（视觉模型传 \`attachToContext=true\` 直接看图）。
 
 ## 定位与保真边界（如实告知）
 - 定位方式：通过 Markdown 标题/段落/列表/表格重建，不支持对既有 docx 做局部原位编辑。
 - \`officecli\` 可用时走高保真路径。
 - 原生回退支持：标题/列表/段落/表格/图片/粗斜体/代码；**不支持目录、页眉页脚、图表**。需要这些能力时确认 \`officecli\` 可用，否则如实说明限制。
+- 含中文/日文/韩文时：用脚本编辑 docx 需同时设置 \`w:eastAsia\` 字体（只设 \`run.font.name\` 对 CJK 文本不生效）；原生生成器默认中文字体「宋体」，可用 \`fontName\` 调整。
 - 需要 PDF：生成 docx 后调用 \`file_convert(file_path, target_format="pdf")\`（引擎优先 LibreOffice Kit，回退本机 LibreOffice；缺引擎如实说明，不得假装成功）。
 
 ## 交付
@@ -963,6 +973,7 @@ skill-name/
 3. 配图：用 \`image_generate\` 生成后插入对应页；失败保留占位符并说明，不伪造图片。
 4. 调用 \`doc_generate(title, content/content_file, type="pptx")\` 生成。
 5. 验收：用 \`doc_inspect\` 查结构与页数；用 \`document_render\` 渲染抽查版式（Office 渲染优先 LibreOffice Kit，回退本机 LibreOffice；缺失时结论为"无法验证"，不得判 PASS）。
+   - PPT 无法自动测量文字是否溢出/重叠：生成后必须用 \`document_render\` 逐页/分段渲染检查（单次最多 20 页，可传 \`attachToContext=true\` 直接看图；不支持图片输入时用 \`image_analysis\` 查看渲染图）。
 
 ## PPT 精炼规则
 - 标题精炼：每页标题 ≤6 字（改写，不是截断）。
@@ -1010,8 +1021,9 @@ skill-name/
 
 ## 执行步骤
 1. 先调用 \`doc_inspect(filePath)\` 获取页数/格式，决定页码范围。
-2. 调用 \`document_render(file_path, pageRange?, dpi?, format?, attachToContext?)\`：
+2. 调用 \`document_render(file_path, pageRange?, dpi?, format?, attachToContext=true)\`：
    - PDF 使用内置渲染器；docx/xlsx/pptx 优先 LibreOffice Kit，未安装则回退本机 LibreOffice(\`soffice\`)。
+   - 视觉模型传 \`attachToContext=true\` 可直接在工具结果中查看页面图（模型/协议不支持图片输入时会自动回落为文字提示，再按 \`imagePath\` 用 \`image_analysis\` 查看）。
    - 单次最多 20 页；\`pageRange\` 支持 \`"1-3"\` / \`"1,4,7-9"\` 等 1-based 写法；\`dpi\` 72-300（默认 144）。
 3. 检查返回的页面图片：文件不存在、大小为 0、空白或全透明 ⇒ 视为渲染失败并停止，不得声称渲染成功或判 PASS。
 4. 需要理解版式时用 \`image_analysis\`（action="vision"）查看渲染图。

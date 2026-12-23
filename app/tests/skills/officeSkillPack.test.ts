@@ -99,6 +99,7 @@ describe('办公技能包', () => {
     expect(docx).toContain('原生回退');
     expect(docx).toContain('页眉页脚');
     expect(docx).toContain('office-verify');
+    expect(docx).toContain('eastAsia');
 
     const xlsx = await promptOf('office-xlsx');
     expect(xlsx).toContain('doc_generate');
@@ -109,11 +110,13 @@ describe('办公技能包', () => {
     expect(pptx).toContain('doc_generate');
     expect(pptx).toContain('document_render');
     expect(pptx).toContain('16:9');
+    expect(pptx).toContain('溢出');
   });
 
   it('office-render：空白/透明视为失败，缺依赖不得判 PASS', async () => {
     const text = await promptOf('office-render');
     expect(text).toContain('document_render');
+    expect(text).toContain('attachToContext=true');
     expect(text).toContain('空白');
     expect(text).toContain('透明');
     expect(text).toContain('soffice');
@@ -165,6 +168,9 @@ describe('办公技能包', () => {
     const text = await promptOf('office-verify');
     expect(text).toContain('doc_inspect');
     expect(text).toContain('document_render');
+    expect(text).toContain('attachToContext=true');
+    expect(text).toContain('image_analysis');
+    expect(text).toContain('溢出');
     expect(text).toContain('file_convert');
     expect(text).toContain('soffice');
     expect(text).toContain('无法验证');

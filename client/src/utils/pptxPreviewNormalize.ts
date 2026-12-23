@@ -104,7 +104,8 @@ export function normalizePptxForPreview(input: ArrayBuffer): ArrayBuffer {
     }
   }
   if (!changed) return input;
-  const zipped = zipSync(files, { level: 6 });
+  // 仅内存预览副本：优先速度用 store 模式重打包，避免对几十 MB 图片再次 deflate 压缩
+  const zipped = zipSync(files, { level: 0 });
   return zipped.buffer.slice(
     zipped.byteOffset,
     zipped.byteOffset + zipped.byteLength,

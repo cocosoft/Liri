@@ -7,6 +7,8 @@
  * - 最终每页输出一段独立 HTML，由 DocxRenderer 渲染为独立纸张。
  */
 
+import { DOCX_PAGE_BREAK_CLASS } from "./docxChrome";
+
 /** A4 纸张在 96dpi 下的像素尺寸（与 DSH / Word 页面比例一致） */
 export const DOCX_PAGE_WIDTH = 794;
 export const DOCX_PAGE_HEIGHT = 1123;
@@ -35,7 +37,10 @@ export interface DocxFlowTable {
   gapBefore: number;
 }
 
-export type DocxFlowItem = ({ kind: "block" } & DocxFlowBlock) | DocxFlowTable;
+export type DocxFlowItem =
+  | ({ kind: "block" } & DocxFlowBlock)
+  | DocxFlowTable
+  | { kind: "pageBreak" };
 
 function buildTableFragment(
   shellHtml: string,
@@ -83,11 +88,15 @@ export function packDocxFlow(
 
   for (let index = 0; index < items.length; index += 1) {
     const item = items[index]!;
+    if (item.kind === "pageBreak") {
+      if (current.length > 0) flush();
+      continue;
+    }
     if (item.kind === "block") {
       // 标题与紧随其后的内容保持同页，避免页尾孤立标题
       if (current.length > 0 && /^<h[1-6][\s>]/i.test(item.html)) {
         const next = items[index + 1];
-        if (next) {
+        if (next && next.kind !== "pageBreak") {
           const nextFirstHeight =
             next.kind === "block"
               ? next.height
@@ -201,6 +210,11 @@ export async function paginateDocxHtml(
     let previousBottom: number | null = null;
     for (const child of Array.from(measure.children)) {
       if (!(child instanceof HTMLElement)) continue;
+      if (child.classList.contains(DOCX_PAGE_BREAK_CLASS)) {
+        items.push({ kind: "pageBreak" });
+        previousBottom = null;
+        continue;
+      }
       const rect = child.getBoundingClientRect();
       const top = rect.top - topOffset;
       const bottom = rect.bottom - topOffset;

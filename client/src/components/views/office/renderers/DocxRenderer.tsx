@@ -38,6 +38,13 @@ import {
   DOCX_PAGE_WIDTH,
   paginateDocxHtml,
 } from "../docxPagination";
+import {
+  EMPTY_DOCX_CHROME,
+  fillDocxPageTokens,
+  normalizeDocxPageBreaks,
+  prepareDocxPreview,
+  type DocxPageChrome,
+} from "../docxChrome";
 
 interface DocxRendererProps {
   file: FileInfo;
@@ -57,13 +64,35 @@ const DOCX_STYLE_MAP = [
   "p[style-name='Heading 6'] => h6:fresh",
   "p[style-name='Quote'] => blockquote:fresh",
   "p[style-name='Intense Quote'] => blockquote:fresh",
+  "br[type='page'] => hr.docx-page-break",
 ];
+
+function parseCachedChrome(raw: string | undefined): DocxPageChrome | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<DocxPageChrome>;
+    if (typeof parsed !== "object" || parsed === null) return null;
+    return {
+      headerHtml: typeof parsed.headerHtml === "string" ? parsed.headerHtml : null,
+      footerHtml: typeof parsed.footerHtml === "string" ? parsed.footerHtml : null,
+      firstHeaderHtml:
+        typeof parsed.firstHeaderHtml === "string" ? parsed.firstHeaderHtml : null,
+      firstFooterHtml:
+        typeof parsed.firstFooterHtml === "string" ? parsed.firstFooterHtml : null,
+      titlePage: parsed.titlePage === true,
+    };
+  } catch {
+    // @ignore-catch — 缓存中的页眉页脚数据损坏时退回重新解析
+    return null;
+  }
+}
 
 export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
   const { t } = useTranslation();
   const { previewCache, addToCache, setPreviewState } = useOfficeStore();
   const [html, setHtml] = useState<string | null>(null);
   const [pages, setPages] = useState<string[] | null>(null);
+  const [chrome, setChrome] = useState<DocxPageChrome>(EMPTY_DOCX_CHROME);
   const [renderError, setRenderError] = useState<string | null>(null);
   const [headings, setHeadings] = useState<DocxHeading[]>([]);
   const [activeHeadingId, setActiveHeadingId] = useState<string | null>(null);
@@ -86,6 +115,7 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
     let cancelled = false;
     setHtml(null);
     setPages(null);
+    setChrome(EMPTY_DOCX_CHROME);
     setRenderError(null);
     setHeadings([]);
     setActiveHeadingId(null);
@@ -98,11 +128,16 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
 
     async function load() {
       const cached = useOfficeCache ? previewCache[file.id] : undefined;
-      if (cached && cached.mtime === file.mtime) {
+      const cachedChrome =
+        cached && cached.mtime === file.mtime
+          ? parseCachedChrome(cached.data)
+          : null;
+      if (cached && cached.mtime === file.mtime && cachedChrome) {
         if (cancelled) return;
         const outline = buildDocxOutline(cached.html);
         setHtml(outline.html);
         setHeadings(outline.headings);
+        setChrome(cachedChrome);
         setLoading(false);
         setPreviewState("success");
         return;
@@ -116,8 +151,10 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
         );
         if (cancelled) return;
 
+        const prepared = prepareDocxPreview(arrayBuffer);
+        setChrome(prepared.chrome);
         const result = await mammoth.convertToHtml(
-          { arrayBuffer },
+          { arrayBuffer: prepared.arrayBuffer },
           {
             styleMap: DOCX_STYLE_MAP,
             // 图片内联为 data URI，避免 blob URL 生命周期问题
@@ -131,11 +168,17 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
         if (cancelled) return;
 
         const sanitized = sanitizeDocHtml(result.value);
-        const outline = buildDocxOutline(sanitized);
+        const normalized = normalizeDocxPageBreaks(sanitized);
+        const outline = buildDocxOutline(normalized);
         setHtml(outline.html);
         setHeadings(outline.headings);
         if (useOfficeCache) {
-          addToCache(file.id, outline.html, file.mtime);
+          addToCache(
+            file.id,
+            outline.html,
+            file.mtime,
+            JSON.stringify(prepared.chrome),
+          );
           setPreviewState("success");
         }
       } catch (err) {
@@ -295,6 +338,9 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
   const searchNavButtonClass =
     "flex h-6 w-6 items-center justify-center rounded border border-gray-300 text-gray-600 hover:bg-gray-100 disabled:opacity-40";
 
+  const renderedPages = pages ?? [html ?? ""];
+  const totalPages = renderedPages.length;
+
   return (
     <div className="relative flex h-full min-h-0">
       {headings.length >= 2 && (
@@ -340,26 +386,78 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
           data-testid="docx-pages"
           className="flex min-h-full flex-col items-center gap-4 px-4 py-5 md:px-6 md:py-6"
         >
-          {(pages ?? [html ?? ""]).map((pageHtml, index) => (
-            <article
-              key={index}
-              className="office-docx-paper w-[794px] shrink-0 rounded-sm bg-white text-gray-900"
-              style={{
-                width: DOCX_PAGE_WIDTH,
-                minHeight: DOCX_PAGE_HEIGHT,
-                padding: `${DOCX_PAGE_PADDING_Y}px ${DOCX_PAGE_PADDING_X}px`,
-                zoom: zoom / 100,
-              }}
-              data-testid="docx-paper"
-              data-page={index + 1}
-              data-zoom={zoom}
-            >
-              <div
-                className="office-docx-body"
-                dangerouslySetInnerHTML={{ __html: pageHtml }}
-              />
-            </article>
-          ))}
+          {renderedPages.map((pageHtml, index) => {
+            const pageNumber = index + 1;
+            const isFirst = index === 0 && chrome.titlePage;
+            const headerHtml = isFirst
+              ? chrome.firstHeaderHtml
+              : chrome.headerHtml;
+            const footerHtml = isFirst
+              ? chrome.firstFooterHtml
+              : chrome.footerHtml;
+            return (
+              <article
+                key={index}
+                className="office-docx-paper relative w-[794px] shrink-0 rounded-sm bg-white text-gray-900"
+                style={{
+                  width: DOCX_PAGE_WIDTH,
+                  minHeight: DOCX_PAGE_HEIGHT,
+                  padding: `${DOCX_PAGE_PADDING_Y}px ${DOCX_PAGE_PADDING_X}px`,
+                  zoom: zoom / 100,
+                }}
+                data-testid="docx-paper"
+                data-page={pageNumber}
+                data-zoom={zoom}
+              >
+                {headerHtml && (
+                  <div
+                    data-testid="docx-page-header"
+                    className="docx-page-header pointer-events-none absolute overflow-hidden text-gray-500"
+                    style={{
+                      top: 14,
+                      left: DOCX_PAGE_PADDING_X,
+                      right: DOCX_PAGE_PADDING_X,
+                      maxHeight: 30,
+                      fontSize: 12,
+                      lineHeight: 1.35,
+                    }}
+                    dangerouslySetInnerHTML={{
+                      __html: fillDocxPageTokens(
+                        headerHtml,
+                        pageNumber,
+                        totalPages,
+                      ),
+                    }}
+                  />
+                )}
+                <div
+                  className="office-docx-body"
+                  dangerouslySetInnerHTML={{ __html: pageHtml }}
+                />
+                {footerHtml && (
+                  <div
+                    data-testid="docx-page-footer"
+                    className="docx-page-footer pointer-events-none absolute overflow-hidden text-gray-500"
+                    style={{
+                      bottom: 14,
+                      left: DOCX_PAGE_PADDING_X,
+                      right: DOCX_PAGE_PADDING_X,
+                      maxHeight: 30,
+                      fontSize: 12,
+                      lineHeight: 1.35,
+                    }}
+                    dangerouslySetInnerHTML={{
+                      __html: fillDocxPageTokens(
+                        footerHtml,
+                        pageNumber,
+                        totalPages,
+                      ),
+                    }}
+                  />
+                )}
+              </article>
+            );
+          })}
         </div>
       </div>
       <div className="pointer-events-none absolute right-3 top-2 z-20 flex justify-end">

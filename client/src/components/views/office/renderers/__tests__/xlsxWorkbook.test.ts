@@ -450,7 +450,7 @@ describe("detectXlsxUnsupportedFeatures 不支持对象提示", () => {
   it("复杂图表 / 不支持图片格式 / 形状 / 条件格式计入提示", () => {
     const zip = buildDrawingWorkbookZip({
       sheetXml:
-        '<worksheet><sheetData/><conditionalFormatting sqref="A1:B2"><cfRule type="cellIs"/></conditionalFormatting></worksheet>',
+        '<worksheet><sheetData/><conditionalFormatting sqref="A1:B2"><cfRule type="timePeriod"/></conditionalFormatting></worksheet>',
       drawing:
         `<xdr:wsDr ${DRAWING_NS}><xdr:twoCellAnchor>` +
         "<xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>" +
@@ -519,6 +519,35 @@ describe("detectXlsxUnsupportedFeatures 不支持对象提示", () => {
     expect(
       detectXlsxUnsupportedFeatures(new Uint8Array([1, 2, 3, 4])),
     ).toEqual({
+      charts: false,
+      images: false,
+      shapes: false,
+      conditionalFormatting: false,
+    });
+  });
+
+  it("常用条件格式规则与支持的预设形状不计入复杂提示", () => {
+    const zip = buildDrawingWorkbookZip({
+      sheetXml:
+        "<worksheet><sheetData/>" +
+        '<conditionalFormatting sqref="A1:B2">' +
+        '<cfRule type="cellIs" priority="1" operator="greaterThan"><formula>10</formula></cfRule>' +
+        '<cfRule type="expression" priority="2"><formula>$A1&gt;0</formula></cfRule>' +
+        '<cfRule type="containsText" priority="3" text="完成"/>' +
+        '<cfRule type="colorScale" priority="4"><colorScale><cfvo type="min"/><cfvo type="max"/><color rgb="FFF8696B"/><color rgb="FF63BE7B"/></colorScale></cfRule>' +
+        '<cfRule type="dataBar" priority="5"><dataBar><cfvo type="min"/><cfvo type="max"/></dataBar></cfRule>' +
+        '<cfRule type="iconSet" priority="6"><iconSet iconSet="3Arrows"><cfvo type="percent" val="0"/><cfvo type="percent" val="33"/><cfvo type="percent" val="67"/></iconSet></cfRule>' +
+        "</conditionalFormatting></worksheet>",
+      drawing:
+        `<xdr:wsDr ${DRAWING_NS}><xdr:twoCellAnchor>` +
+        "<xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>" +
+        "<xdr:to><xdr:col>2</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>2</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>" +
+        "<xdr:sp><xdr:spPr><a:prstGeom prst=\"roundRect\"/></xdr:spPr></xdr:sp>" +
+        "</xdr:twoCellAnchor></xdr:wsDr>",
+      drawingRels: `<Relationships ${REL_NS}></Relationships>`,
+      extras: {},
+    });
+    expect(detectXlsxUnsupportedFeatures(zip)).toEqual({
       charts: false,
       images: false,
       shapes: false,

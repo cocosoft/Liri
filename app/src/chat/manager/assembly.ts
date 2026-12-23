@@ -73,13 +73,18 @@ export function buildChatManagerHelpers(
   host: ChatManagerHelpersHost
 ): ChatManagerHelpers {
   const kernelProvider = getSharedKernelRuntimeProvider();
+  const eventLogStore = new ChatEventLogStore({
+    ...host,
+    getKernelStreamAppend: () => kernelProvider.getKernelStreamAppend(),
+    getKernelStreamRead: () => kernelProvider.getKernelStreamRead(),
+  });
+  const appendEventChecked = (
+    sessionId: string,
+    event: Parameters<ChatEventLogStore['appendEventChecked']>[1]
+  ) => eventLogStore.appendEventChecked(sessionId, event);
   return {
-    eventLogStore: new ChatEventLogStore({
-      ...host,
-      getKernelStreamAppend: () => kernelProvider.getKernelStreamAppend(),
-      getKernelStreamRead: () => kernelProvider.getKernelStreamRead(),
-    }),
-    requestPrep: new ChatRequestPrep(host),
+    eventLogStore,
+    requestPrep: new ChatRequestPrep(host, appendEventChecked),
     rollback: new ChatRollback(host),
     promptAssembly: new ChatPromptAssembly(host),
     bootstrap: new ChatBootstrap(host),
@@ -87,6 +92,7 @@ export function buildChatManagerHelpers(
     sessionTeardown: new ChatSessionTeardown(host),
     recovery: new ChatRecovery(host, {
       recoverKernelSessions: () => kernelProvider.recoverKernelSessions(),
+      appendEventChecked,
     }),
   };
 }

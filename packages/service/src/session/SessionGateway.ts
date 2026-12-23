@@ -152,6 +152,10 @@ import {
   mergeKernelSessionSearchHits,
 } from "./gateway/kernelSearchMerge.js";
 import { mergeKernelSessionStats } from "./gateway/kernelStatsMerge.js";
+import {
+  getSessionTranscriptSearchCompat,
+  getSessionTranscriptStatsCompat,
+} from "./gateway/kernelTranscriptFallback.js";
 import type { ArchivableSession } from "./archive/SessionArchiver.js";
 import type {
   ArchiveResult,
@@ -1371,14 +1375,28 @@ export class SessionGateway {
    * 获取Transcript统计
    */
   async getTranscriptStats(sessionId: string) {
-    return this.transcriptManager.getTranscriptStats(sessionId);
+    return getSessionTranscriptStatsCompat({
+      sessionId,
+      transcriptManager: this.transcriptManager,
+      getKernelRead: () =>
+        this.config.kernelRead ?? getSessionGatewayKernelReadProvider(),
+      getMessages: (id) => this.getMessages(id),
+      getSession: (id) => this.getSession(id),
+    });
   }
 
   /**
    * 搜索Transcript
    */
   async searchTranscript(sessionId: string, query: string) {
-    return this.transcriptManager.searchTranscript(sessionId, query);
+    return getSessionTranscriptSearchCompat({
+      sessionId,
+      query,
+      transcriptManager: this.transcriptManager,
+      getKernelRead: () =>
+        this.config.kernelRead ?? getSessionGatewayKernelReadProvider(),
+      getMessages: (id) => this.getMessages(id),
+    });
   }
 
   /**

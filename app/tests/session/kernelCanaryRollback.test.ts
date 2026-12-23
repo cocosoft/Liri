@@ -116,6 +116,80 @@ describe('canary 回退编排（P3）', () => {
     expect(scan.ok).toBe(true);
   });
 
+  test('回退导出应用 metadata 删除墓碑与消息编辑覆盖，不复活已删除消息', async () => {
+    const root = newRoot();
+    const legacyDir = join(root, 'legacy-session');
+    mkdirSync(legacyDir, { recursive: true });
+    const legacyPath = join(legacyDir, 'messages.jsonl');
+    writeFileSync(legacyPath, '', 'utf-8');
+    writeFileSync(
+      join(legacyDir, 'session.json'),
+      JSON.stringify({
+        metadata: {
+          deletedMessageRanges: [{ startSeq: 3, endSeq: 3 }],
+          messageOverrides: { a2: { content: 'edited answer' } },
+        },
+      }),
+      'utf-8'
+    );
+    const port = new JsonlSessionPersistence(join(root, 'kernel'));
+    const writer = await port.openForWrite('s-overlay-rollback');
+    await writer.append({
+      type: 'turn/start',
+      time: 1,
+      data: { turn: 1 },
+      schemaVersion: 1,
+    });
+    await writer.append({
+      type: 'user/message',
+      time: 2,
+      data: { content: 'keep me', messageId: 'u1' },
+      schemaVersion: 1,
+    });
+    await writer.append({
+      type: 'assistant/text',
+      time: 3,
+      data: { content: 'deleted secret', messageId: 'a1' },
+      schemaVersion: 1,
+    });
+    await writer.append({
+      type: 'assistant/text',
+      time: 4,
+      data: { content: 'old answer', messageId: 'a2' },
+      schemaVersion: 1,
+    });
+    await writer.append({
+      type: 'turn/end',
+      time: 5,
+      data: { turn: 1, finishReason: 'stop' },
+      schemaVersion: 1,
+    });
+    await writer.close();
+    const store = new SessionCanaryPolicyStore(join(root, 'canary.json'));
+    await store.save({
+      ...DEFAULT_SESSION_CANARY_POLICY,
+      mode: 'allowlist',
+      allowlist: ['s-overlay-rollback'],
+    });
+
+    const result = await rollbackKernelSessionToLegacy({
+      sessionId: 's-overlay-rollback',
+      port,
+      store,
+      legacyFilePath: legacyPath,
+    });
+    expect(result.exportedMessages).toBe(2);
+    const exported = await Bun.file(legacyPath).text();
+    const parsed = exported
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line) as { id: string; content: string });
+    expect(parsed.map((m) => m.id)).toEqual(['u1', 'a2']);
+    expect(parsed.find((m) => m.id === 'u1')?.content).toBe('keep me');
+    expect(parsed.find((m) => m.id === 'a2')?.content).toBe('edited answer');
+    expect(exported).not.toContain('deleted secret');
+  });
+
   test('回退失败（内核会话不存在）不改策略、不写旧投影', async () => {
     const root = newRoot();
     const { legacyPath, port, store } = setup(root);

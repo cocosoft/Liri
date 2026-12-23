@@ -44,6 +44,82 @@ function makeSlideSvg(index: number): SVGSVGElement {
   return svg;
 }
 
+function mockFullscreen() {
+  const requestMock = vi.fn().mockResolvedValue(undefined);
+  const exitMock = vi.fn().mockResolvedValue(undefined);
+  let fullscreenElement: Element | null = null;
+  const originalRequest = Object.getOwnPropertyDescriptor(
+    Element.prototype,
+    "requestFullscreen",
+  );
+  const originalExit = Object.getOwnPropertyDescriptor(
+    document,
+    "exitFullscreen",
+  );
+  const originalFullscreenElement = Object.getOwnPropertyDescriptor(
+    document,
+    "fullscreenElement",
+  );
+  Object.defineProperty(Element.prototype, "requestFullscreen", {
+    configurable: true,
+    writable: true,
+    value: requestMock,
+  });
+  Object.defineProperty(document, "exitFullscreen", {
+    configurable: true,
+    value: exitMock,
+  });
+  Object.defineProperty(document, "fullscreenElement", {
+    configurable: true,
+    get: () => fullscreenElement,
+  });
+  return {
+    requestMock,
+    exitMock,
+    setFullscreen(element: Element | null) {
+      fullscreenElement = element;
+    },
+    restore() {
+      if (originalRequest) {
+        Object.defineProperty(
+          Element.prototype,
+          "requestFullscreen",
+          originalRequest,
+        );
+      } else {
+        delete (Element.prototype as unknown as { requestFullscreen?: unknown })
+          .requestFullscreen;
+      }
+      if (originalExit) {
+        Object.defineProperty(document, "exitFullscreen", originalExit);
+      } else {
+        delete (document as unknown as { exitFullscreen?: unknown })
+          .exitFullscreen;
+      }
+      if (originalFullscreenElement) {
+        Object.defineProperty(
+          document,
+          "fullscreenElement",
+          originalFullscreenElement,
+        );
+      } else {
+        delete (document as unknown as { fullscreenElement?: unknown })
+          .fullscreenElement;
+      }
+    },
+  };
+}
+
+async function enterPresenting(fs: ReturnType<typeof mockFullscreen>) {
+  fireEvent.click(screen.getByRole("button", { name: "全屏放映" }));
+  const preview = screen.getByTestId("pptx-preview");
+  fs.setFullscreen(preview);
+  act(() => {
+    document.dispatchEvent(new Event("fullscreenchange"));
+  });
+  return preview;
+}
+
 const file: FileInfo = {
   id: "demo.pptx",
   name: "demo.pptx",
@@ -570,6 +646,114 @@ describe("PptxRenderer 幻灯片播放器", () => {
         delete (document as unknown as { fullscreenElement?: unknown })
           .fullscreenElement;
       }
+    }
+  });
+
+  it("放映态演讲者视图：当前页 + 备注 + 下一页预览", async () => {
+    const fs = mockFullscreen();
+    try {
+      render(<PptxRenderer file={file} />);
+      await waitFor(() => {
+        expect(screen.getByTestId("pptx-stage")).toHaveTextContent("Slide 1");
+      });
+      await enterPresenting(fs);
+      const toggle = screen.getByTestId("pptx-presenter-toggle");
+      expect(toggle).toHaveAttribute("aria-pressed", "false");
+      expect(screen.queryByTestId("pptx-presenter-view")).toBeNull();
+
+      fireEvent.click(toggle);
+      expect(screen.getByTestId("pptx-presenter-view")).toBeInTheDocument();
+      expect(screen.getByTestId("pptx-presenter-current")).toHaveTextContent(
+        "Slide 1",
+      );
+      expect(screen.getByTestId("pptx-presenter-notes")).toHaveTextContent(
+        "第一页备注",
+      );
+      await waitFor(() => {
+        expect(screen.getByTestId("pptx-presenter-next")).toHaveTextContent(
+          "Slide 2",
+        );
+      });
+
+      fireEvent.keyDown(window, { key: "ArrowRight" });
+      await waitFor(() => {
+        expect(screen.getByTestId("pptx-presenter-next")).toHaveTextContent(
+          "Slide 3",
+        );
+      });
+      expect(screen.getByTestId("pptx-presenter-notes")).toHaveTextContent(
+        "本页无备注",
+      );
+
+      fireEvent.keyDown(window, { key: "ArrowRight" });
+      expect(screen.getByTestId("pptx-presenter-next-empty")).toHaveTextContent(
+        "已是最后一页",
+      );
+    } finally {
+      fs.restore();
+    }
+  });
+
+  it("放映态舞台缩放与拖拽平移，拖拽后不误触发翻页", async () => {
+    const fs = mockFullscreen();
+    try {
+      render(<PptxRenderer file={file} />);
+      await waitFor(() => {
+        expect(screen.getByTestId("pptx-stage")).toHaveTextContent("Slide 1");
+      });
+      await enterPresenting(fs);
+      expect(screen.getByTestId("pptx-stage-zoom-value")).toHaveTextContent(
+        "100%",
+      );
+      expect(screen.getByTestId("pptx-stage-zoom-out")).toBeDisabled();
+
+      fireEvent.click(screen.getByTestId("pptx-stage-zoom-in"));
+      expect(screen.getByTestId("pptx-stage-zoom-value")).toHaveTextContent(
+        "125%",
+      );
+      const zoomedSlide = screen.getByTestId("pptx-slide");
+      expect(zoomedSlide).toHaveAttribute("data-stage-scale", "1.25");
+      expect((zoomedSlide as HTMLElement).style.transform).toContain(
+        "scale(1.25)",
+      );
+
+      const stage = screen.getByTestId("pptx-stage");
+      fireEvent.mouseDown(stage, { clientX: 100, clientY: 100 });
+      fireEvent.mouseMove(window, { clientX: 150, clientY: 130 });
+      fireEvent.mouseUp(window);
+      const pannedSlide = screen.getByTestId("pptx-slide") as HTMLElement;
+      expect(pannedSlide.style.transform).toContain("translate(50px, 30px)");
+      expect(pannedSlide.style.transform).toContain("scale(1.25)");
+
+      fireEvent.click(stage);
+      expect(screen.getByTestId("pptx-stage")).toHaveTextContent("Slide 1");
+
+      fireEvent.click(screen.getByTestId("pptx-stage-zoom-reset"));
+      expect(screen.getByTestId("pptx-stage-zoom-value")).toHaveTextContent(
+        "100%",
+      );
+      expect(
+        (screen.getByTestId("pptx-slide") as HTMLElement).style.transform,
+      ).toBe("");
+      expect(screen.getByTestId("pptx-stage-zoom-out")).toBeDisabled();
+    } finally {
+      fs.restore();
+    }
+  });
+
+  it("放映态按 Esc 退出全屏", async () => {
+    const fs = mockFullscreen();
+    try {
+      render(<PptxRenderer file={file} />);
+      await waitFor(() => {
+        expect(screen.getByTestId("pptx-stage")).toHaveTextContent("Slide 1");
+      });
+      await enterPresenting(fs);
+      expect(fs.exitMock).not.toHaveBeenCalled();
+      fireEvent.keyDown(window, { key: "Escape" });
+      expect(fs.exitMock).toHaveBeenCalledTimes(1);
+    } finally {
+      fs.restore();
     }
   });
 });

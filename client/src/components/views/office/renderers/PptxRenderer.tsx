@@ -3,7 +3,7 @@
  * 使用 pptx-viewer 的 loadPresentation + getThumbnails 生成 SVG，清洗后展示。
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOfficeStore, type FileInfo } from "../../../../stores/officeStore";
 import { markStart } from "../../../../hooks/usePerformanceMarks";
@@ -19,6 +19,17 @@ import {
 import { handleClientError } from "../../../../utils/handleError";
 import { extractPptxNotes } from "../../../../utils/pptxNotes";
 import { resolvePptxKeyAction } from "../pptxKeyNav";
+import {
+  collectPptxMatchSlides,
+  countMatchesBySlide,
+  extractSlideTexts,
+} from "../pptxSearch";
+import { usePreviewFindShortcut } from "../../../../hooks/usePreviewFindShortcut";
+import { hasValidSearchPattern } from "../../../ChatArea/pdfSearch";
+import SearchOptionToggles, {
+  DEFAULT_SEARCH_MATCH_OPTIONS,
+  type SearchMatchOptionsState,
+} from "../../../ChatArea/SearchOptionToggles";
 
 const SLIDE_SEPARATOR = "|||PPTX_SLIDE|||";
 
@@ -39,8 +50,17 @@ export function PptxRenderer({ file, source }: PptxRendererProps) {
   const [presenting, setPresenting] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchOptions, setSearchOptions] = useState<SearchMatchOptionsState>(
+    DEFAULT_SEARCH_MATCH_OPTIONS,
+  );
+  const [activeMatchIndex, setActiveMatchIndex] = useState(-1);
   const stageRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const openSearch = useCallback(() => setSearchOpen(true), []);
+  usePreviewFindShortcut(!presenting, searchInputRef, openSearch);
 
   useEffect(() => {
     let cancelled = false;
@@ -51,6 +71,9 @@ export function PptxRenderer({ file, source }: PptxRendererProps) {
 
     setThumbnails(null);
     setActiveIndex(0);
+    setSearchOpen(false);
+    setSearchQuery("");
+    setActiveMatchIndex(-1);
     setNotes([]);
     setNotesOpen(false);
     setError(null);
@@ -160,14 +183,61 @@ export function PptxRenderer({ file, source }: PptxRendererProps) {
   }, [file.id, file.name, file.mtime, source]);
 
   const slideCount = thumbnails?.length ?? 0;
+  const slideTexts = useMemo(
+    () => (thumbnails ? extractSlideTexts(thumbnails) : []),
+    [thumbnails],
+  );
+  const matchSlides = useMemo(
+    () => collectPptxMatchSlides(slideTexts, searchQuery, searchOptions),
+    [slideTexts, searchQuery, searchOptions],
+  );
+  const matchCount = matchSlides.length;
+  const matchCountBySlide = useMemo(
+    () => countMatchesBySlide(matchSlides, slideCount),
+    [matchSlides, slideCount],
+  );
 
   const goToSlide = useCallback(
     (index: number) => {
       const max = Math.max(0, slideCount - 1);
       setActiveIndex(Math.min(max, Math.max(0, index)));
+      setActiveMatchIndex(-1);
     },
     [slideCount],
   );
+
+  /** 搜索条件变化：自动跳到第一个命中页并重置当前命中序号 */
+  useEffect(() => {
+    if (!searchQuery.trim() || matchSlides.length === 0) {
+      setActiveMatchIndex(-1);
+      return;
+    }
+    setActiveMatchIndex(0);
+    setActiveIndex(matchSlides[0]!);
+  }, [matchSlides, searchQuery]);
+
+  const stepMatch = (delta: number) => {
+    if (matchCount === 0) return;
+    const base =
+      activeMatchIndex < 0 ? (delta > 0 ? -1 : 0) : activeMatchIndex;
+    const next = (((base + delta) % matchCount) + matchCount) % matchCount;
+    setActiveMatchIndex(next);
+    setActiveIndex(matchSlides[next]!);
+  };
+
+  const closeSearch = () => {
+    setSearchOpen(false);
+    setSearchQuery("");
+    setActiveMatchIndex(-1);
+  };
+
+  const regexInvalid =
+    searchQuery.trim() !== "" &&
+    searchOptions.regex &&
+    !hasValidSearchPattern(searchQuery, searchOptions);
+
+  const searchNavButtonClass =
+    "flex h-6 w-6 items-center justify-center rounded border border-gray-200 bg-white text-gray-600 hover:bg-gray-100 disabled:opacity-40 dark:border-neutral-700 dark:bg-neutral-900 dark:text-gray-300 dark:hover:bg-neutral-800";
 
   /** 同步浏览器全屏状态（Esc 退出全屏同样走 fullscreenchange） */
   useEffect(() => {
@@ -275,7 +345,7 @@ export function PptxRenderer({ file, source }: PptxRendererProps) {
   return (
     <div
       ref={rootRef}
-      className={`h-full flex flex-col ${
+      className={`relative h-full flex flex-col ${
         presenting ? "bg-black" : "bg-gray-100 dark:bg-neutral-900"
       }`}
       data-testid="pptx-preview"
@@ -318,6 +388,137 @@ export function PptxRenderer({ file, source }: PptxRendererProps) {
         </div>
       )}
 
+      {/* 幻灯片搜索（悬浮于舞台右上角；全屏放映时隐藏） */}
+      {!presenting && (
+        <div className="pointer-events-none absolute right-3 top-10 z-20 flex justify-end">
+          {searchOpen ? (
+            <div className="pointer-events-auto flex items-center gap-1 rounded border border-gray-200 bg-white px-2 py-1 text-xs shadow-sm dark:border-neutral-700 dark:bg-neutral-900">
+              <input
+                ref={searchInputRef}
+                autoFocus
+                type="search"
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    stepMatch(event.shiftKey ? -1 : 1);
+                  } else if (event.key === "Escape") {
+                    closeSearch();
+                  }
+                }}
+                placeholder={t("office.pptxSearchPlaceholder", "在幻灯片中搜索")}
+                aria-label={t("office.pptxSearchPlaceholder", "在幻灯片中搜索")}
+                data-testid="pptx-search-input"
+                className="h-6 w-36 rounded border border-gray-300 px-2 text-xs text-gray-700 outline-none focus:border-blue-500 dark:border-neutral-600 dark:bg-neutral-800 dark:text-gray-200"
+              />
+              <SearchOptionToggles
+                value={searchOptions}
+                onChange={(next) => {
+                  setSearchOptions(next);
+                  setActiveMatchIndex(-1);
+                }}
+                testIdPrefix="pptx-search"
+              />
+              <span
+                data-testid="pptx-search-count"
+                className="min-w-[44px] text-center text-[11px] text-gray-500 dark:text-gray-400"
+              >
+                {searchQuery.trim()
+                  ? regexInvalid
+                    ? t("office.codeSearchInvalidRegex", "正则表达式无效")
+                    : matchCount > 0
+                      ? t("office.docxSearchPosition", "{{current}} / {{total}}", {
+                          current: activeMatchIndex >= 0 ? activeMatchIndex + 1 : 1,
+                          total: matchCount,
+                        })
+                      : t("office.docxSearchNoResult", "无结果")
+                  : ""}
+              </span>
+              <button
+                type="button"
+                data-testid="pptx-search-prev"
+                onClick={() => stepMatch(-1)}
+                disabled={matchCount === 0}
+                aria-label={t("office.docxSearchPrev", "上一个匹配")}
+                className={searchNavButtonClass}
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  className="h-3.5 w-3.5"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                >
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 15l7-7 7 7" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                data-testid="pptx-search-next"
+                onClick={() => stepMatch(1)}
+                disabled={matchCount === 0}
+                aria-label={t("office.docxSearchNext", "下一个匹配")}
+                className={searchNavButtonClass}
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  className="h-3.5 w-3.5"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                >
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                data-testid="pptx-search-close"
+                onClick={closeSearch}
+                aria-label={t("common.close", "关闭")}
+                className={searchNavButtonClass}
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  className="h-3.5 w-3.5"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                >
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 6l12 12M18 6L6 18" />
+                </svg>
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              data-testid="pptx-search-toggle"
+              onClick={() => setSearchOpen(true)}
+              title={t("office.pptxSearch", "搜索幻灯片")}
+              aria-label={t("office.pptxSearch", "搜索幻灯片")}
+              className="pointer-events-auto flex h-7 w-7 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-500 shadow-sm hover:bg-gray-100 dark:border-neutral-700 dark:bg-neutral-900 dark:text-gray-300 dark:hover:bg-neutral-800"
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                className="h-3.5 w-3.5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M21 21l-4.35-4.35M11 18a7 7 0 100-14 7 7 0 000 14z"
+                />
+              </svg>
+            </button>
+          )}
+        </div>
+      )}
+
       <div className="flex flex-1 min-h-0">
         {/* 缩略图导航（窄屏与全屏放映时隐藏） */}
         {!presenting && (
@@ -337,7 +538,7 @@ export function PptxRenderer({ file, source }: PptxRendererProps) {
                   })}
                   aria-current={active ? "true" : undefined}
                   onClick={() => goToSlide(i)}
-                  className={`block w-full overflow-hidden rounded border bg-white text-left transition-shadow ${
+                  className={`relative block w-full overflow-hidden rounded border bg-white text-left transition-shadow ${
                     active
                       ? "border-blue-500 ring-2 ring-blue-400"
                       : "border-gray-200 hover:border-blue-300 dark:border-gray-700"
@@ -346,6 +547,14 @@ export function PptxRenderer({ file, source }: PptxRendererProps) {
                   <span className="block border-b border-gray-100 px-1.5 py-0.5 text-[10px] text-gray-400">
                     {i + 1}
                   </span>
+                  {matchCountBySlide[i] > 0 && (
+                    <span
+                      data-testid={`pptx-thumb-match-${i}`}
+                      className="absolute right-1 top-1 rounded bg-yellow-400 px-1 text-[10px] font-medium text-gray-900"
+                    >
+                      {matchCountBySlide[i]}
+                    </span>
+                  )}
                   <span
                     className="block [&>svg]:block [&>svg]:h-auto [&>svg]:w-full"
                     dangerouslySetInnerHTML={{ __html: svgStr }}

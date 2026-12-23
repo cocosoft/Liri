@@ -8,6 +8,11 @@ import React, {
 import { useTranslation } from "react-i18next";
 import { useChatStore, inferFileType } from "../../stores/chat";
 import { useShallow } from "zustand/shallow";
+import {
+  selectIsSessionSending,
+  selectIsSessionStreaming,
+  selectSessionMessageQueue,
+} from "@/stores/chat/sessionScopedState";
 import { useSessionStore } from "../../stores/sessionStore";
 import { useConfigStore } from "../../stores/configStore";
 import { useNavigationStore } from "../../stores/navigationStore";
@@ -150,20 +155,24 @@ function ChatInput({ fluid = false }: { fluid?: boolean }) {
   }, []);
 
   // P0-5：精准 selector 订阅（避免流式期间无关字段变化触发本组件重渲染）
+  const currentSid = useSessionStore((s) => s.currentSession?.id);
   const streamMessage = useChatStore((s) => s.streamMessage);
-  const isSending = useChatStore((s) => s.isSending);
-  const isStreaming = useChatStore((s) => s.isStreaming);
+  const isSending = useChatStore((s) => selectIsSessionSending(s, currentSid));
+  const isStreaming = useChatStore((s) =>
+    selectIsSessionStreaming(s, currentSid),
+  );
   const isUploading = useChatStore((s) => s.isUploading);
   // P2-3: 会话级待回答 question 标记 —— 有 pending question 时输入框显示"请先回答"提示
   const hasPendingQuestion = useChatStore(
     useShallow((s) => s.hasPendingQuestion),
   );
-  const currentSid = useSessionStore((s) => s.currentSession?.id);
   const pendingQuestionActive = Boolean(
     currentSid && hasPendingQuestion[currentSid],
   );
   const clearSessionMessages = useChatStore((s) => s.clearSessionMessages);
-  const messageQueue = useChatStore((s) => s.messageQueue);
+  const messageQueue = useChatStore(
+    useShallow((s) => selectSessionMessageQueue(s.messageQueue, currentSid)),
+  );
   const stopMessage = useChatStore((s) => s.stopMessage);
   const sessionFiles = useChatStore(useShallow((s) => s.sessionFiles));
   const { currentSession, createSession } = useSessionStore();

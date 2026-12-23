@@ -188,7 +188,7 @@ describe("docxChrome 页眉页脚与分页符", () => {
         "chineseCounting",
         12,
       ),
-    ).toBe("三/十二/9");
+    ).toBe("三/十二/九");
   });
 
   it("解析中文页码格式并识别 SECTIONPAGES 域", () => {
@@ -518,5 +518,40 @@ describe("docxChrome 页眉页脚与分页符", () => {
       "<p>正文</p><p>@@LIRI_SECTION_BREAK_1:oddPage@@</p>",
     );
     expect(oddOut).toContain('data-section-break-type="oddPage"');
+  });
+
+  it("页码域支持补零格式与 NUMPAGES/SECTIONPAGES 格式开关", () => {
+    const buffer = makeDocxVariant({
+      footerXml:
+        `<w:ftr ${wNs}><w:p>` +
+        '<w:fldSimple w:instr=" PAGE "><w:r><w:t>1</w:t></w:r></w:fldSimple>' +
+        '<w:fldSimple w:instr=" NUMPAGES \\* ROMAN "><w:r><w:t>1</w:t></w:r></w:fldSimple>' +
+        '<w:fldSimple w:instr=" SECTIONPAGES \\* ARABIC "><w:r><w:t>1</w:t></w:r></w:fldSimple>' +
+        "</w:p></w:ftr>",
+      documentXml:
+        `<w:document ${wNs} ${rNs}><w:body><w:p><w:r><w:t>正文</w:t></w:r></w:p>` +
+        '<w:sectPr><w:pgNumType w:fmt="decimalZero" w:start="1"/>' +
+        '<w:pgSz w:w="11906" w:h="16838"/>' +
+        '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720"/>' +
+        '<w:footerReference w:type="default" r:id="rId10"/></w:sectPr>' +
+        "</w:body></w:document>",
+    });
+    const { chrome } = prepareDocxPreview(buffer);
+    expect(chrome.pageNumberFormat).toBe("decimalZero");
+    expect(chrome.footerHtml).toContain("{{PAGE}}");
+    expect(chrome.footerHtml).toContain("{{NUMPAGES:upperRoman}}");
+    expect(chrome.footerHtml).toContain("{{SECTIONPAGES:decimal}}");
+    expect(formatDocxPageNumber(5, "decimalZero")).toBe("05");
+    expect(formatDocxPageNumber(12, "decimalZero")).toBe("12");
+    expect(fillDocxPageTokens("{{PAGE}}", 5, 9, "decimalZero")).toBe("05");
+    expect(
+      fillDocxPageTokens(
+        "{{NUMPAGES:upperRoman}}/{{SECTIONPAGES:decimalZero}}",
+        5,
+        9,
+        undefined,
+        3,
+      ),
+    ).toBe("IX/03");
   });
 });

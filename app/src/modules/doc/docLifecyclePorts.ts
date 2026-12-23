@@ -113,12 +113,21 @@ function createOfficeMcpPort(): OfficeMcpPort {
 
     async syncServerTools(config) {
       await approveBuiltinOfficeCliLaunch(config);
+      const { mcpConnectionManager } =
+        await import('@openliri/mcp/MCPConnectionManager');
+      const { mcpSystem } = await import('@openliri/mcp');
+      // 直连路径（connectOfficeCliDirect）已经建立并回填连接时，直接刷新工具，
+      // 避免同一 server 再创建第二个 SDK 子进程并泄漏旧连接。
+      const existing = mcpConnectionManager.getServer('officecli');
+      const existingTools = mcpConnectionManager.getServerTools('officecli');
+      if (existing?.type === 'connected' && existingTools.length > 0) {
+        const count = await mcpSystem.refreshAllTools();
+        return { count, injectedTools: existingTools.length };
+      }
       const { getMcpToolsCommandsAndResources } =
         await import('@openliri/mcp/client');
       const { getMCPServerManager } =
         await import('@openliri/mcp/MCPServerManager');
-      const { mcpConnectionManager } =
-        await import('@openliri/mcp/MCPConnectionManager');
       let injectedTools = 0;
       await getMcpToolsCommandsAndResources(
         (result) => {
@@ -140,7 +149,6 @@ function createOfficeMcpPort(): OfficeMcpPort {
         },
         { officecli: config as unknown as ScopedMcpServerConfig }
       );
-      const { mcpSystem } = await import('@openliri/mcp');
       const count = await mcpSystem.refreshAllTools();
       return { count, injectedTools };
     },

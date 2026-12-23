@@ -402,7 +402,27 @@ describe("docxChrome 页眉页脚与分页符", () => {
     expect(xml).toContain("@@LIRI_SECTION_BREAK_1@@");
   });
 
-  it("节标记段落归一化为零高度分节元素", () => {
+  it("奇偶页分节符在标记中保留类型", () => {
+    const buffer = makeDocxVariant({
+      documentXml:
+        `<w:document ${wNs} ${rNs}><w:body>` +
+        '<w:p><w:pPr><w:sectPr><w:type w:val="oddPage"/>' +
+        '<w:pgSz w:w="11906" w:h="16838"/>' +
+        '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720"/></w:sectPr></w:pPr>' +
+        "<w:r><w:t>第一节</w:t></w:r></w:p>" +
+        "<w:p><w:r><w:t>第二节</w:t></w:r></w:p>" +
+        '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>' +
+        '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720"/></w:sectPr>' +
+        "</w:body></w:document>",
+    });
+    const { arrayBuffer } = prepareDocxPreview(buffer);
+    const xml = strFromU8(
+      unzipSync(new Uint8Array(arrayBuffer))["word/document.xml"]!,
+    );
+    expect(xml).toContain("@@LIRI_SECTION_BREAK_1:oddPage@@");
+  });
+
+  it("节标记段落归一化为零高度分节元素（含奇偶页分节类型）", () => {
     const out = normalizeDocxSectionBreaks(
       "<p>正文</p><p>@@LIRI_SECTION_BREAK_1@@</p><p>下一节</p>",
     );
@@ -410,5 +430,9 @@ describe("docxChrome 页眉页脚与分页符", () => {
     expect(out).toContain('data-section-index="1"');
     expect(out).not.toContain("@@LIRI_SECTION_BREAK_");
     expect(out).toContain("<p>下一节</p>");
+    const oddOut = normalizeDocxSectionBreaks(
+      "<p>正文</p><p>@@LIRI_SECTION_BREAK_1:oddPage@@</p>",
+    );
+    expect(oddOut).toContain('data-section-break-type="oddPage"');
   });
 });

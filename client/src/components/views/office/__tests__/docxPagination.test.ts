@@ -88,6 +88,36 @@ describe("docxPagination 分页打包", () => {
     expect(result.pages).toEqual(["", "<p>A</p>"]);
   });
 
+  it("奇偶页分节在物理页奇偶不符时补空白页（空白页归前一节）", () => {
+    const oddItems: DocxFlowItem[] = [
+      { kind: "block", html: "<p>封面</p>", height: 20, gapBefore: 0 },
+      { kind: "pageBreak" },
+      {
+        kind: "sectionBreak",
+        sectionIndex: 1,
+        breakType: "oddPage",
+      },
+      { kind: "block", html: "<p>正文</p>", height: 20, gapBefore: 0 },
+    ];
+    const oddResult = packDocxDocument(oddItems, 1000);
+    expect(oddResult.pages).toEqual(["<p>封面</p>", "", "<p>正文</p>"]);
+    expect(oddResult.pageSections).toEqual([0, 0, 1]);
+
+    const evenItems: DocxFlowItem[] = [
+      { kind: "block", html: "<p>封面</p>", height: 20, gapBefore: 0 },
+      { kind: "pageBreak" },
+      {
+        kind: "sectionBreak",
+        sectionIndex: 1,
+        breakType: "evenPage",
+      },
+      { kind: "block", html: "<p>正文</p>", height: 20, gapBefore: 0 },
+    ];
+    const evenResult = packDocxDocument(evenItems, 1000);
+    expect(evenResult.pages).toEqual(["<p>封面</p>", "<p>正文</p>"]);
+    expect(evenResult.pageSections).toEqual([0, 1]);
+  });
+
   it("分节标记记录每页所属节索引（非连续分节另起一页并切换节归属）", () => {
     const items: DocxFlowItem[] = [
       { kind: "block", html: "<p>封面</p>", height: 20, gapBefore: 0 },

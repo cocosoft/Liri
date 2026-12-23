@@ -372,14 +372,70 @@ describe("xlsxWorkbook 表格模型", () => {
 });
 
 describe("detectXlsxUnsupportedFeatures 不支持对象提示", () => {
-  it("检测图表 / 图片 / 形状 / 条件格式", () => {
-    const zip = zipSync({
-      "xl/worksheets/sheet1.xml": strToU8(
-        '<worksheet><conditionalFormatting sqref="A1:B2"><cfRule type="cellIs"/></conditionalFormatting></worksheet>',
+  const REL_NS =
+    'xmlns="http://schemas.openxmlformats.org/package/2006/relationships"';
+
+  function buildDrawingWorkbookZip(options: {
+    drawing: string;
+    drawingRels: string;
+    extras: Record<string, Uint8Array | string>;
+    sheetXml?: string;
+  }): Uint8Array {
+    const files: Record<string, Uint8Array> = {
+      "xl/workbook.xml": strToU8(
+        '<workbook><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>',
       ),
-      "xl/charts/chart1.xml": strToU8("<chartSpace/>"),
-      "xl/media/image1.png": new Uint8Array([1, 2, 3]),
-      "xl/drawings/drawing1.xml": strToU8("<xdr:wsDr><xdr:sp><xdr:spPr/></xdr:sp></xdr:wsDr>"),
+      "xl/_rels/workbook.xml.rels": strToU8(
+        `<Relationships ${REL_NS}>` +
+          '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
+          "</Relationships>",
+      ),
+      "xl/worksheets/sheet1.xml": strToU8(
+        options.sheetXml ?? "<worksheet><sheetData/></worksheet>",
+      ),
+      "xl/worksheets/_rels/sheet1.xml.rels": strToU8(
+        `<Relationships ${REL_NS}>` +
+          '<Relationship Id="rIdDraw" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/>' +
+          "</Relationships>",
+      ),
+      "xl/drawings/drawing1.xml": strToU8(options.drawing),
+      "xl/drawings/_rels/drawing1.xml.rels": strToU8(options.drawingRels),
+    };
+    for (const [path, content] of Object.entries(options.extras)) {
+      files[path] = typeof content === "string" ? strToU8(content) : content;
+    }
+    return zipSync(files);
+  }
+
+  const DRAWING_NS =
+    'xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" ' +
+    'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ' +
+    'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ' +
+    'xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"';
+
+  it("复杂图表 / 不支持图片格式 / 形状 / 条件格式计入提示", () => {
+    const zip = buildDrawingWorkbookZip({
+      sheetXml:
+        '<worksheet><sheetData/><conditionalFormatting sqref="A1:B2"><cfRule type="cellIs"/></conditionalFormatting></worksheet>',
+      drawing:
+        `<xdr:wsDr ${DRAWING_NS}><xdr:twoCellAnchor>` +
+        "<xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>" +
+        "<xdr:to><xdr:col>2</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>2</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>" +
+        '<xdr:pic><xdr:blipFill><a:blip r:embed="rIdImg"/></xdr:blipFill></xdr:pic>' +
+        '<xdr:graphicFrame><a:graphic><a:graphicData><c:chart r:id="rIdChart"/></a:graphicData></a:graphic></xdr:graphicFrame>' +
+        "<xdr:sp><xdr:spPr/></xdr:sp>" +
+        "</xdr:twoCellAnchor></xdr:wsDr>",
+      drawingRels:
+        `<Relationships ${REL_NS}>` +
+        '<Relationship Id="rIdImg" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/legacy.emf"/>' +
+        '<Relationship Id="rIdChart" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart1.xml"/>' +
+        "</Relationships>",
+      extras: {
+        "xl/media/legacy.emf": new Uint8Array([1, 2, 3]),
+        "xl/charts/chart1.xml": strToU8(
+          "<chartSpace><chart><plotArea><radarChart/></plotArea></chart></chartSpace>",
+        ),
+      },
     });
     expect(detectXlsxUnsupportedFeatures(zip)).toEqual({
       charts: true,
@@ -389,16 +445,29 @@ describe("detectXlsxUnsupportedFeatures 不支持对象提示", () => {
     });
   });
 
-  it("仅有图表绘图框时不误报形状；普通工作簿与损坏文件全 false", () => {
-    const chartOnly = zipSync({
-      "xl/charts/chart1.xml": strToU8("<chartSpace/>"),
-      "xl/drawings/drawing1.xml": strToU8(
-        "<xdr:wsDr><xdr:graphicFrame/><xdr:pic/></xdr:wsDr>",
-      ),
-      "xl/worksheets/sheet1.xml": strToU8("<worksheet/>"),
+  it("支持的内嵌图片与常用图表不计入提示；普通工作簿与损坏文件全 false", () => {
+    const supportedZip = buildDrawingWorkbookZip({
+      drawing:
+        `<xdr:wsDr ${DRAWING_NS}><xdr:twoCellAnchor>` +
+        "<xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>" +
+        "<xdr:to><xdr:col>2</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>2</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>" +
+        '<xdr:pic><xdr:blipFill><a:blip r:embed="rIdImg"/></xdr:blipFill></xdr:pic>' +
+        '<xdr:graphicFrame><a:graphic><a:graphicData><c:chart r:id="rIdChart"/></a:graphicData></a:graphic></xdr:graphicFrame>' +
+        "</xdr:twoCellAnchor></xdr:wsDr>",
+      drawingRels:
+        `<Relationships ${REL_NS}>` +
+        '<Relationship Id="rIdImg" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image1.png"/>' +
+        '<Relationship Id="rIdChart" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart1.xml"/>' +
+        "</Relationships>",
+      extras: {
+        "xl/media/image1.png": new Uint8Array([1, 2, 3]),
+        "xl/charts/chart1.xml": strToU8(
+          '<chartSpace><chart><plotArea><barChart><barDir val="col"/></barChart></plotArea></chart></chartSpace>',
+        ),
+      },
     });
-    expect(detectXlsxUnsupportedFeatures(chartOnly)).toEqual({
-      charts: true,
+    expect(detectXlsxUnsupportedFeatures(supportedZip)).toEqual({
+      charts: false,
       images: false,
       shapes: false,
       conditionalFormatting: false,

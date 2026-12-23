@@ -30,6 +30,12 @@ import {
   XlsxParseError,
 } from "./xlsxParseClient";
 import {
+  buildXlsxChartSvg,
+  type XlsxFloatingAnchor,
+  type XlsxSheetChart,
+  type XlsxSheetImage,
+} from "./xlsxMedia";
+import {
   loadOfficeFileBytes,
   type OfficeRendererSource,
 } from "./officeRendererSource";
@@ -65,6 +71,26 @@ interface CellBounds {
   c2: number;
 }
 
+type ResolvedOverlay =
+  | {
+      kind: "image";
+      key: string;
+      left: number;
+      top: number;
+      width: number;
+      height: number;
+      image: XlsxSheetImage;
+    }
+  | {
+      kind: "chart";
+      key: string;
+      left: number;
+      top: number;
+      width: number;
+      height: number;
+      chart: XlsxSheetChart;
+    };
+
 function formatStatNumber(value: number): string {
   if (!Number.isFinite(value)) return "0";
   if (Number.isInteger(value)) return String(value);
@@ -72,7 +98,7 @@ function formatStatNumber(value: number): string {
 }
 
 /** 预览缓存载荷版本（新增样式/隐藏表字段后旧缓存需重解析） */
-const XLSX_PREVIEW_CACHE_VERSION = 9;
+const XLSX_PREVIEW_CACHE_VERSION = 10;
 
 /** 合并单元格填充与字体/边框/对齐样式为内联 style（选区/搜索以半透明叠加层覆盖） */
 function buildCellInlineStyle(
@@ -396,10 +422,10 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
     if (!unsupported) return "";
     const labels: string[] = [];
     if (unsupported.charts) {
-      labels.push(t("office.xlsxUnsupportedCharts", "图表"));
+      labels.push(t("office.xlsxUnsupportedCharts", "部分复杂图表"));
     }
     if (unsupported.images) {
-      labels.push(t("office.xlsxUnsupportedImages", "图片"));
+      labels.push(t("office.xlsxUnsupportedImages", "部分格式不支持的图片"));
     }
     if (unsupported.shapes) {
       labels.push(t("office.xlsxUnsupportedShapes", "形状"));
@@ -412,7 +438,7 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
     if (labels.length === 0) return "";
     return t(
       "office.xlsxUnsupportedHint",
-      "当前预览不显示：{{features}}（仅展示单元格数据）",
+      "当前预览部分内容降级或未显示：{{features}}",
       { features: labels.join(t("office.xlsxUnsupportedSeparator", "、")) },
     );
   }, [unsupported, t]);
@@ -763,6 +789,81 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
       (sum, width, c) => sum + (isColHidden(c) ? 0 : width),
       0,
     );
+  /** 画布列边界（相对滚动内容左侧）与行边界（相对顶部）——图片/图表锚点定位用 */
+  const colEdges: number[] = [rowHeaderWidth];
+  for (let c = 0; c < sheet.colCount; c += 1) {
+    colEdges.push(
+      colEdges[c]! + (isColHidden(c) ? 0 : (sheet.colWidths[c] ?? 96)),
+    );
+  }
+  const rowEdges: number[] = [headerHeight];
+  for (let r = 0; r < sheet.rowCount; r += 1) {
+    rowEdges.push(
+      rowEdges[r]! +
+        (isRowHidden(r) ? 0 : (sheet.rowHeights[r] ?? defaultRowHeight)),
+    );
+  }
+  const tableHeight = rowEdges[sheet.rowCount] ?? headerHeight;
+  const resolveColX = (absCol: number, offsetPx: number): number => {
+    const rel = absCol - sheet.startCol;
+    if (rel <= 0) return rowHeaderWidth + offsetPx;
+    if (rel >= sheet.colCount) return colEdges[sheet.colCount]! + offsetPx;
+    return colEdges[rel]! + offsetPx;
+  };
+  const resolveRowY = (absRow: number, offsetPx: number): number => {
+    const rel = absRow - sheet.startRow;
+    if (rel <= 0) return headerHeight + offsetPx;
+    if (rel >= sheet.rowCount) return rowEdges[sheet.rowCount]! + offsetPx;
+    return rowEdges[rel]! + offsetPx;
+  };
+  const resolveAnchorBox = (anchor: XlsxFloatingAnchor) => {
+    const left =
+      anchor.absoluteXPx !== undefined
+        ? rowHeaderWidth + anchor.absoluteXPx
+        : resolveColX(anchor.fromCol, anchor.fromColOffsetPx);
+    const top =
+      anchor.absoluteYPx !== undefined
+        ? headerHeight + anchor.absoluteYPx
+        : resolveRowY(anchor.fromRow, anchor.fromRowOffsetPx);
+    let width = anchor.width;
+    let height = anchor.height;
+    if (anchor.toCol !== undefined && anchor.toRow !== undefined) {
+      const right = resolveColX(anchor.toCol, anchor.toColOffsetPx ?? 0);
+      const bottom = resolveRowY(anchor.toRow, anchor.toRowOffsetPx ?? 0);
+      if (right - left > 1) width = right - left;
+      if (bottom - top > 1) height = bottom - top;
+    }
+    return { left, top, width, height };
+  };
+  const overlayItems: ResolvedOverlay[] = [];
+  (sheet.images ?? []).forEach((image, index) => {
+    const box = resolveAnchorBox(image);
+    if (box.width <= 0 || box.height <= 0) return;
+    overlayItems.push({
+      kind: "image",
+      key: `image-${index}`,
+      ...box,
+      image,
+    });
+  });
+  (sheet.charts ?? []).forEach((chart, index) => {
+    const box = resolveAnchorBox(chart);
+    if (box.width <= 0 || box.height <= 0) return;
+    overlayItems.push({
+      kind: "chart",
+      key: `chart-${index}`,
+      ...box,
+      chart,
+    });
+  });
+  const overlayRight = overlayItems.reduce(
+    (max, item) => Math.max(max, item.left + item.width),
+    totalWidth,
+  );
+  const overlayBottom = overlayItems.reduce(
+    (max, item) => Math.max(max, item.top + item.height),
+    tableHeight,
+  );
 
   return (
     <div className="h-full flex flex-col bg-gray-100 dark:bg-neutral-900">
@@ -1018,7 +1119,7 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
           ref={tableWrapRef}
           tabIndex={0}
           onKeyDown={handleKeyDown}
-          className="flex-1 min-h-0 overflow-auto bg-white outline-none office-preview-scroll"
+          className="relative flex-1 min-h-0 overflow-auto bg-white outline-none office-preview-scroll"
         >
           <table
             className="border-collapse text-xs text-gray-800"
@@ -1342,6 +1443,123 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
               })}
             </tbody>
           </table>
+          {overlayItems.length > 0 && (
+            <div
+              data-testid="xlsx-overlays"
+              className="pointer-events-none absolute left-0 top-0"
+              style={{
+                width: overlayRight,
+                height: overlayBottom,
+                transform: `scale(${zoom / 100})`,
+                transformOrigin: "0 0",
+              }}
+            >
+              {overlayItems.map((item) => {
+                if (item.kind === "image") {
+                  const image = item.image;
+                  if (image.src) {
+                    return (
+                      <img
+                        key={item.key}
+                        data-testid="xlsx-image"
+                        src={image.src}
+                        alt={image.title ?? ""}
+                        title={image.title}
+                        draggable={false}
+                        className="absolute"
+                        style={{
+                          left: item.left,
+                          top: item.top,
+                          width: item.width,
+                          height: item.height,
+                          objectFit: "contain",
+                        }}
+                      />
+                    );
+                  }
+                  return (
+                    <div
+                      key={item.key}
+                      data-testid="xlsx-image-placeholder"
+                      title={image.title}
+                      className="absolute flex items-center justify-center overflow-hidden border border-dashed border-amber-400 bg-amber-50/80 px-1 text-center text-[10px] text-amber-700"
+                      style={{
+                        left: item.left,
+                        top: item.top,
+                        width: item.width,
+                        height: item.height,
+                      }}
+                    >
+                      {t(
+                        "office.xlsxImageUnsupported",
+                        "{{format}} 图片暂不支持预览",
+                        {
+                          format: (image.unsupportedFormat ?? "").toUpperCase(),
+                        },
+                      )}
+                    </div>
+                  );
+                }
+                const chart = item.chart;
+                if (!chart.kind) {
+                  return (
+                    <div
+                      key={item.key}
+                      data-testid="xlsx-chart-placeholder"
+                      title={chart.title}
+                      className="absolute flex flex-col items-center justify-center gap-1 overflow-hidden border border-dashed border-amber-400 bg-amber-50/80 px-2 text-center text-[11px] text-amber-700"
+                      style={{
+                        left: item.left,
+                        top: item.top,
+                        width: item.width,
+                        height: item.height,
+                      }}
+                    >
+                      <span className="font-medium">
+                        {chart.title ??
+                          t("office.xlsxUnsupportedCharts", "部分复杂图表")}
+                      </span>
+                      <span>
+                        {t(
+                          "office.xlsxChartUnsupported",
+                          "此图表类型暂不支持预览",
+                        )}
+                        {chart.unsupportedKind
+                          ? ` (${chart.unsupportedKind})`
+                          : ""}
+                      </span>
+                    </div>
+                  );
+                }
+                return (
+                  <div
+                    key={item.key}
+                    data-testid="xlsx-chart"
+                    data-chart-kind={chart.kind}
+                    title={chart.title}
+                    className="absolute overflow-hidden"
+                    style={{
+                      left: item.left,
+                      top: item.top,
+                      width: item.width,
+                      height: item.height,
+                    }}
+                  >
+                    <div
+                      className="h-full w-full"
+                      dangerouslySetInnerHTML={{
+                        __html: buildXlsxChartSvg(
+                          chart,
+                          item.width,
+                          item.height,
+                        ),
+                      }}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 

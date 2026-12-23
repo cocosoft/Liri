@@ -1,0 +1,237 @@
+// MIT License
+// Copyright (c) 2026 190615273@qq.com
+
+import { describe, expect, it } from "vitest";
+import { strToU8, zipSync } from "fflate";
+import {
+  buildXlsxChartSvg,
+  extractXlsxSheetMedia,
+  type XlsxSheetChart,
+} from "../xlsxMedia";
+
+const REL_NS =
+  'xmlns="http://schemas.openxmlformats.org/package/2006/relationships"';
+
+const DRAWING_NS =
+  'xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" ' +
+  'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ' +
+  'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ' +
+  'xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"';
+
+function buildMediaZip(options: {
+  drawing?: string;
+  drawingRels?: string;
+  extras?: Record<string, Uint8Array | string>;
+}): Uint8Array {
+  const files: Record<string, Uint8Array> = {
+    "xl/workbook.xml": strToU8(
+      '<?xml version="1.0" encoding="UTF-8"?>' +
+        '<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+        '<sheets><sheet name="数据" sheetId="1" r:id="rId1"/></sheets></workbook>',
+    ),
+    "xl/_rels/workbook.xml.rels": strToU8(
+      `<Relationships ${REL_NS}>` +
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
+        "</Relationships>",
+    ),
+    "xl/worksheets/sheet1.xml": strToU8("<worksheet><sheetData/></worksheet>"),
+  };
+  if (options.drawing !== undefined) {
+    files["xl/worksheets/_rels/sheet1.xml.rels"] = strToU8(
+      `<Relationships ${REL_NS}>` +
+        '<Relationship Id="rIdDraw" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/>' +
+        "</Relationships>",
+    );
+    files["xl/drawings/drawing1.xml"] = strToU8(options.drawing);
+  }
+  if (options.drawingRels !== undefined) {
+    files["xl/drawings/_rels/drawing1.xml.rels"] = strToU8(
+      options.drawingRels,
+    );
+  }
+  for (const [path, content] of Object.entries(options.extras ?? {})) {
+    files[path] = typeof content === "string" ? strToU8(content) : content;
+  }
+  return zipSync(files);
+}
+
+const COLUMN_CHART_XML =
+  '<?xml version="1.0" encoding="UTF-8"?>' +
+  '<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" ' +
+  'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">' +
+  "<c:chart>" +
+  "<c:title><c:tx><c:rich><a:p><a:r><a:t>销售趋势</a:t></a:r></a:p></c:rich></c:tx></c:title>" +
+  "<c:plotArea><c:barChart><c:barDir val=\"col\"/>" +
+  "<c:ser><c:idx val=\"0\"/><c:order val=\"0\"/>" +
+  "<c:tx><c:strRef><c:strCache><c:pt idx=\"0\"><c:v>销售额</c:v></c:pt></c:strCache></c:strRef></c:tx>" +
+  '<c:spPr><a:solidFill><a:srgbClr val="ED7D31"/></a:solidFill></c:spPr>' +
+  "<c:cat><c:strRef><c:strCache><c:ptCount val=\"3\"/>" +
+  '<c:pt idx="0"><c:v>一月</c:v></c:pt><c:pt idx="1"><c:v>二月</c:v></c:pt><c:pt idx="2"><c:v>三月</c:v></c:pt>' +
+  "</c:strCache></c:strRef></c:cat>" +
+  "<c:val><c:numRef><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val=\"3\"/>" +
+  '<c:pt idx="0"><c:v>10</c:v></c:pt><c:pt idx="1"><c:v>20</c:v></c:pt><c:pt idx="2"><c:v>30</c:v></c:pt>' +
+  "</c:numCache></c:numRef></c:val>" +
+  "</c:ser></c:barChart><c:catAx/><c:valAx/></c:plotArea>" +
+  '<c:legend><c:legendPos val="b"/></c:legend>' +
+  "</c:chart></c:chartSpace>";
+
+describe("xlsxMedia 内嵌图片与图表", () => {
+  it("解析图片锚点/尺寸与柱状图数据，并生成含标题/分类/图例的 SVG", () => {
+    const drawing =
+      `<xdr:wsDr ${DRAWING_NS}>` +
+      "<xdr:twoCellAnchor>" +
+      "<xdr:from><xdr:col>1</xdr:col><xdr:colOff>95250</xdr:colOff><xdr:row>2</xdr:row><xdr:rowOff>47625</xdr:rowOff></xdr:from>" +
+      "<xdr:to><xdr:col>3</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>5</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>" +
+      '<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="Picture 1" descr="公司 Logo"/></xdr:nvPicPr>' +
+      '<xdr:blipFill><a:blip r:embed="rIdImg1"/></xdr:blipFill></xdr:pic>' +
+      "<xdr:clientData/></xdr:twoCellAnchor>" +
+      "<xdr:oneCellAnchor>" +
+      "<xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>" +
+      '<xdr:ext cx="952500" cy="476250"/>' +
+      "<xdr:pic><xdr:nvPicPr><xdr:cNvPr id=\"3\" name=\"Legacy\"/></xdr:nvPicPr>" +
+      '<xdr:blipFill><a:blip r:embed="rIdImg2"/></xdr:blipFill></xdr:pic>' +
+      "</xdr:oneCellAnchor>" +
+      "<xdr:twoCellAnchor>" +
+      "<xdr:from><xdr:col>4</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>" +
+      "<xdr:to><xdr:col>10</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>12</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>" +
+      '<xdr:graphicFrame><xdr:nvGraphicFramePr><xdr:cNvPr id="4" name="Chart 1"/></xdr:nvGraphicFramePr>' +
+      "<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\">" +
+      '<c:chart r:id="rIdChart1"/></a:graphicData></a:graphic></xdr:graphicFrame>' +
+      "</xdr:twoCellAnchor></xdr:wsDr>";
+    const drawingRels =
+      `<Relationships ${REL_NS}>` +
+      '<Relationship Id="rIdImg1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image1.png"/>' +
+      '<Relationship Id="rIdImg2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/legacy.emf"/>' +
+      '<Relationship Id="rIdChart1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart1.xml"/>' +
+      "</Relationships>";
+    const zip = buildMediaZip({
+      drawing,
+      drawingRels,
+      extras: {
+        "xl/media/image1.png": new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
+        "xl/media/legacy.emf": new Uint8Array([1, 2, 3]),
+        "xl/charts/chart1.xml": COLUMN_CHART_XML,
+      },
+    });
+
+    const media = extractXlsxSheetMedia(zip).get("数据");
+    expect(media).toBeDefined();
+    expect(media?.images).toHaveLength(2);
+
+    const png = media!.images[0]!;
+    expect(png.src).toBe("data:image/png;base64,iVBORw==");
+    expect(png.title).toBe("公司 Logo");
+    expect(png.fromCol).toBe(1);
+    expect(png.fromRow).toBe(2);
+    expect(png.fromColOffsetPx).toBe(10);
+    expect(png.fromRowOffsetPx).toBe(5);
+    expect(png.toCol).toBe(3);
+    expect(png.toRow).toBe(5);
+    expect(png.unsupportedFormat).toBeUndefined();
+
+    const emf = media!.images[1]!;
+    expect(emf.src).toBeUndefined();
+    expect(emf.unsupportedFormat).toBe("emf");
+    expect(emf.width).toBe(100);
+    expect(emf.height).toBe(50);
+
+    expect(media?.charts).toHaveLength(1);
+    const chart = media!.charts[0]!;
+    expect(chart.kind).toBe("column");
+    expect(chart.title).toBe("销售趋势");
+    expect(chart.showLegend).toBe(true);
+    expect(chart.fromCol).toBe(4);
+    expect(chart.toRow).toBe(12);
+    expect(chart.series[0]).toMatchObject({
+      name: "销售额",
+      categories: ["一月", "二月", "三月"],
+      values: [10, 20, 30],
+      color: "#ED7D31",
+    });
+
+    const svg = buildXlsxChartSvg(chart, 360, 220);
+    expect(svg).toContain("<svg");
+    expect(svg).toContain("销售趋势");
+    expect(svg).toContain("一月");
+    expect(svg).toContain("销售额");
+    expect(svg).toContain('fill="#ED7D31"');
+    expect(svg).toContain("data-chart-legend");
+    expect(svg).toContain("<rect");
+  });
+
+  it("识别横向条形图与折线/饼/散点类型，复杂图表标记降级", () => {
+    const drawing = (chartRid: string) =>
+      `<xdr:wsDr ${DRAWING_NS}><xdr:twoCellAnchor>` +
+      "<xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>" +
+      "<xdr:to><xdr:col>8</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>15</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>" +
+      `<xdr:graphicFrame><a:graphic><a:graphicData><c:chart r:id="${chartRid}"/></a:graphicData></a:graphic></xdr:graphicFrame>` +
+      "</xdr:twoCellAnchor></xdr:wsDr>";
+    const rels =
+      `<Relationships ${REL_NS}>` +
+      '<Relationship Id="rIdChart" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart1.xml"/>' +
+      "</Relationships>";
+
+    const parseChart = (chartXml: string): XlsxSheetChart =>
+      extractXlsxSheetMedia(
+        buildMediaZip({
+          drawing: drawing("rIdChart"),
+          drawingRels: rels,
+          extras: { "xl/charts/chart1.xml": chartXml },
+        }),
+      ).get("数据")!.charts[0]!;
+
+    const bar = parseChart(
+      "<chartSpace><chart><plotArea><barChart><barDir val=\"bar\"/><ser><tx><v>数量</v></tx>" +
+        "<cat><strRef><strCache><pt idx=\"0\"><v>A</v></pt></strCache></strRef></cat>" +
+        "<val><numRef><numCache><pt idx=\"0\"><v>5</v></pt></numCache></numRef></val></ser></barChart></plotArea></chart></chartSpace>",
+    );
+    expect(bar.kind).toBe("bar");
+    expect(bar.series[0]?.values).toEqual([5]);
+
+    const line = parseChart(
+      "<chartSpace><chart><plotArea><lineChart><ser><tx><v>趋势</v></tx>" +
+        "<cat><strRef><strCache><pt idx=\"0\"><v>Q1</v></pt><pt idx=\"1\"><v>Q2</v></pt></strCache></strRef></cat>" +
+        "<val><numRef><numCache><pt idx=\"0\"><v>1</v></pt><pt idx=\"1\"><v>3</v></pt></numCache></numRef></val></ser></lineChart></plotArea></chart></chartSpace>",
+    );
+    expect(line.kind).toBe("line");
+    expect(line.series[0]?.values).toEqual([1, 3]);
+    const lineSvg = buildXlsxChartSvg(line, 320, 200);
+    expect(lineSvg).toContain("<polyline");
+    expect(lineSvg).toContain("Q1");
+
+    const pie = parseChart(
+      "<chartSpace><chart><plotArea><pieChart><ser><tx><v>占比</v></tx>" +
+        "<cat><strRef><strCache><pt idx=\"0\"><v>甲</v></pt><pt idx=\"1\"><v>乙</v></pt></strCache></strRef></cat>" +
+        "<val><numRef><numCache><pt idx=\"0\"><v>60</v></pt><pt idx=\"1\"><v>40</v></pt></numCache></numRef></val></ser></pieChart></plotArea><c:legend/></chart></chartSpace>",
+    );
+    expect(pie.kind).toBe("pie");
+    const pieSvg = buildXlsxChartSvg(pie, 320, 220);
+    expect(pieSvg).toContain("<path");
+    expect(pieSvg).toContain("甲");
+
+    const scatter = parseChart(
+      "<chartSpace><chart><plotArea><scatterChart><ser><tx><v>分布</v></tx>" +
+        "<xVal><numRef><numCache><pt idx=\"0\"><v>1</v></pt><pt idx=\"1\"><v>2</v></pt></numCache></numRef></xVal>" +
+        "<yVal><numRef><numCache><pt idx=\"0\"><v>4</v></pt><pt idx=\"1\"><v>9</v></pt></numCache></numRef></yVal></ser></scatterChart></plotArea></chart></chartSpace>",
+    );
+    expect(scatter.kind).toBe("scatter");
+    expect(scatter.series[0]?.xs).toEqual([1, 2]);
+    expect(scatter.series[0]?.values).toEqual([4, 9]);
+    const scatterSvg = buildXlsxChartSvg(scatter, 320, 200);
+    expect(scatterSvg).toContain("<circle");
+
+    const radar = parseChart(
+      "<chartSpace><chart><title><tx><rich><a:p><a:r><a:t>雷达图</a:t></a:r></a:p></rich></tx></title>" +
+        "<plotArea><radarChart/></plotArea></chart></chartSpace>",
+    );
+    expect(radar.kind).toBeUndefined();
+    expect(radar.unsupportedKind).toBe("radarChart");
+    expect(radar.title).toBe("雷达图");
+
+    const combo = parseChart(
+      "<chartSpace><chart><plotArea><barChart/><lineChart/></plotArea></chart></chartSpace>",
+    );
+    expect(combo.kind).toBeUndefined();
+    expect(combo.unsupportedKind).toBe("combo");
+  });
+});

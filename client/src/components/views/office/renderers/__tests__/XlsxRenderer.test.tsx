@@ -252,6 +252,86 @@ function makeRichTextWorkbookBlob(): Blob {
   return new Blob([zipSync(files)]);
 }
 
+const MEDIA_REL_NS =
+  'xmlns="http://schemas.openxmlformats.org/package/2006/relationships"';
+const MEDIA_DRAWING_NS =
+  'xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" ' +
+  'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ' +
+  'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ' +
+  'xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"';
+
+/** 手工补丁构造带内嵌图片与图表的工作簿（复杂模式改用 EMF + 雷达图） */
+function makeMediaWorkbookBlob(complex = false): Blob {
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet([
+    ["名称", "一月", "二月", "三月"],
+    ["A", 10, 20, 30],
+    ["B", 5, 15, 25],
+    ["C", 8, 12, 18],
+  ]);
+  XLSX.utils.book_append_sheet(wb, ws, "报表");
+  const buf = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+  const files = unzipSync(new Uint8Array(buf));
+  const relsHead =
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    `<Relationships ${MEDIA_REL_NS}>`;
+  const sheetRelsPath = "xl/worksheets/_rels/sheet1.xml.rels";
+  const currentRels = files[sheetRelsPath]
+    ? strFromU8(files[sheetRelsPath]!)
+    : `${relsHead}</Relationships>`;
+  files[sheetRelsPath] = strToU8(
+    currentRels.replace(
+      "</Relationships>",
+      '<Relationship Id="rIdMediaDraw" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>',
+    ),
+  );
+  files["xl/drawings/drawing1.xml"] = strToU8(
+    `<xdr:wsDr ${MEDIA_DRAWING_NS}>` +
+      "<xdr:twoCellAnchor>" +
+      "<xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>" +
+      "<xdr:to><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>3</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>" +
+      '<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="Logo" descr="公司 Logo"/></xdr:nvPicPr>' +
+      '<xdr:blipFill><a:blip r:embed="rIdImg"/></xdr:blipFill></xdr:pic>' +
+      "</xdr:twoCellAnchor>" +
+      "<xdr:twoCellAnchor>" +
+      "<xdr:from><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>" +
+      "<xdr:to><xdr:col>4</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>4</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>" +
+      '<xdr:graphicFrame><xdr:nvGraphicFramePr><xdr:cNvPr id="3" name="Chart 1"/></xdr:nvGraphicFramePr>' +
+      '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart">' +
+      '<c:chart r:id="rIdChart"/></a:graphicData></a:graphic></xdr:graphicFrame>' +
+      "</xdr:twoCellAnchor></xdr:wsDr>",
+  );
+  files["xl/drawings/_rels/drawing1.xml.rels"] = strToU8(
+    `<Relationships ${MEDIA_REL_NS}>` +
+      `<Relationship Id="rIdImg" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="${
+        complex ? "../media/legacy.emf" : "../media/image1.png"
+      }"/>` +
+      '<Relationship Id="rIdChart" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart1.xml"/>' +
+      "</Relationships>",
+  );
+  files[complex ? "xl/media/legacy.emf" : "xl/media/image1.png"] =
+    new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+  files["xl/charts/chart1.xml"] = strToU8(
+    complex
+      ? '<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">' +
+          "<c:chart><c:title><c:tx><c:rich><a:p><a:r><a:t>渠道占比</a:t></a:r></a:p></c:rich></c:tx></c:title>" +
+          "<c:plotArea><c:radarChart/></c:plotArea></c:chart></c:chartSpace>"
+      : '<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">' +
+          "<c:chart><c:title><c:tx><c:rich><a:p><a:r><a:t>月度销售</a:t></a:r></a:p></c:rich></c:tx></c:title>" +
+          '<c:plotArea><c:barChart><c:barDir val="col"/>' +
+          '<c:ser><c:idx val="0"/><c:order val="0"/>' +
+          "<c:tx><c:strRef><c:strCache><c:pt idx=\"0\"><c:v>销售额</c:v></c:pt></c:strCache></c:strRef></c:tx>" +
+          "<c:cat><c:strRef><c:strCache><c:ptCount val=\"3\"/>" +
+          '<c:pt idx="0"><c:v>一月</c:v></c:pt><c:pt idx="1"><c:v>二月</c:v></c:pt><c:pt idx="2"><c:v>三月</c:v></c:pt>' +
+          "</c:strCache></c:strRef></c:cat>" +
+          "<c:val><c:numRef><c:numCache><c:ptCount val=\"3\"/> " +
+          '<c:pt idx="0"><c:v>10</c:v></c:pt><c:pt idx="1"><c:v>20</c:v></c:pt><c:pt idx="2"><c:v>30</c:v></c:pt>' +
+          "</c:numCache></c:numRef></c:val></c:ser></c:barChart></c:plotArea>" +
+          '<c:legend><c:legendPos val="b"/></c:legend></c:chart></c:chartSpace>',
+  );
+  return new Blob([zipSync(files)]);
+}
+
 const file: FileInfo = {
   id: "demo.xlsx",
   name: "demo.xlsx",
@@ -301,6 +381,51 @@ describe("XlsxRenderer 表格预览", () => {
     // 列标与行号
     expect(container.querySelector("thead")?.textContent).toContain("A");
     expect(container.querySelector("tbody")?.textContent).toContain("1");
+  });
+
+  it("渲染内嵌图片与常用柱状图（轻量 SVG），不再只提示不支持", async () => {
+    downloadMock.mockResolvedValue({
+      ok: true,
+      data: makeMediaWorkbookBlob(),
+    });
+    const { container } = render(<XlsxRenderer file={file} />);
+
+    expect(await screen.findByText("名称")).toBeInTheDocument();
+    const image = await screen.findByTestId("xlsx-image");
+    expect(image).toHaveAttribute("alt", "公司 Logo");
+    expect(image.getAttribute("src")).toMatch(/^data:image\/png;base64,/);
+    expect(parseFloat((image as HTMLElement).style.left)).toBeGreaterThan(0);
+    expect(parseFloat((image as HTMLElement).style.width)).toBeGreaterThan(0);
+
+    const chart = await screen.findByTestId("xlsx-chart");
+    expect(chart).toHaveAttribute("data-chart-kind", "column");
+    const svg = chart.querySelector("svg");
+    expect(svg).not.toBeNull();
+    expect(svg?.textContent).toContain("月度销售");
+    expect(svg?.textContent).toContain("一月");
+    expect(svg?.textContent).toContain("销售额");
+    expect(container.querySelector('[data-testid="xlsx-unsupported-notice"]')).toBeNull();
+  });
+
+  it("复杂图表与 EMF 图片降级为占位并给出准确提示", async () => {
+    downloadMock.mockResolvedValue({
+      ok: true,
+      data: makeMediaWorkbookBlob(true),
+    });
+    render(<XlsxRenderer file={file} />);
+
+    expect(await screen.findByText("名称")).toBeInTheDocument();
+    const chartPlaceholder = screen.getByTestId("xlsx-chart-placeholder");
+    expect(chartPlaceholder).toHaveTextContent("渠道占比");
+    expect(chartPlaceholder).toHaveTextContent("此图表类型暂不支持预览");
+    expect(chartPlaceholder).toHaveTextContent("radarChart");
+
+    const imagePlaceholder = screen.getByTestId("xlsx-image-placeholder");
+    expect(imagePlaceholder).toHaveTextContent("EMF 图片暂不支持预览");
+
+    const notice = screen.getByTestId("xlsx-unsupported-notice");
+    expect(notice).toHaveTextContent("部分复杂图表");
+    expect(notice).toHaveTextContent("部分格式不支持的图片");
   });
 
   it("渲染共享字符串富文本 run 样式", async () => {

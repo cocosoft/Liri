@@ -33,14 +33,14 @@
 import type {
   LiriEvent,
   LiriEventType,
-} from '@modules/session/types/events.js';
-import { getLogger } from '@openliri/infra/monitoring';
-import { pickMoreCompleteContent } from '@openliri/infra/utils/common';
-import { KNOWN_SESSION_EVENT_TYPES } from '@modules/session/types/knownEventTypes.js';
+} from "@modules/session/types/events.js";
+import { getLogger } from "@openliri/infra/monitoring";
+import { pickMoreCompleteContent } from "@openliri/infra/utils/common";
+import { KNOWN_SESSION_EVENT_TYPES } from "@modules/session/types/knownEventTypes.js";
 // 状态块 statusType 契约（CS02）：判据的单一事实来源，与前端共用同一集合
-import { isTransientStatusType } from '@shared/types';
+import { isTransientStatusType } from "@shared/types";
 
-const logger = getLogger('session:event-deriver');
+const logger = getLogger("session:event-deriver");
 
 /** 与 getSessionMessages 返回兼容的派生消息 */
 export interface DerivedMessage {
@@ -70,7 +70,7 @@ export interface DerivedMessage {
 /** 事件聚合中间态 */
 interface Aggregated {
   messageId: string;
-  role: 'user' | 'assistant';
+  role: "user" | "assistant";
   content: string;
   timestamp: number;
   firstSeq: number;
@@ -84,12 +84,12 @@ interface Aggregated {
 function makeBlock(
   seq: number,
   type: string,
-  data: Record<string, unknown>
+  data: Record<string, unknown>,
 ): Record<string, unknown> {
   const block: Record<string, unknown> = {
     id: `blk_${seq}`,
     type,
-    content: (data.content as string) ?? '',
+    content: (data.content as string) ?? "",
     ...(data.toolCallId ? { toolCallId: data.toolCallId as string } : {}),
     ...(data.name ? { toolName: data.name as string } : {}),
     ...(data.args !== undefined ? { args: data.args } : {}),
@@ -98,10 +98,10 @@ function makeBlock(
   // 此前仅存 toolName/args，前端 ToolInlineTags/ToolCallGroup 读 block.toolCall.name
   // 显示工具名 → 事件聚合路径（投影滞后 / fork 子会话等）下工具标签退化为
   // 仅显示状态图标（"✓ ▼"）甚至被过滤（hasMeaningfulContentBlocks 要求 toolCall）。
-  if (type === 'tool_call' && (data.toolCallId || data.name)) {
+  if (type === "tool_call" && (data.toolCallId || data.name)) {
     block.toolCall = {
-      id: (data.toolCallId as string) ?? '',
-      name: (data.name as string) ?? '',
+      id: (data.toolCallId as string) ?? "",
+      name: (data.name as string) ?? "",
       arguments: (data.args as Record<string, unknown>) ?? {},
     };
   }
@@ -123,8 +123,8 @@ function makeBlock(
  * 排序函数（主键 lastEventSeq，次键 timestamp，三级 id）仍能稳定兜底。
  */
 function resolveFallbackSeq(proj: DerivedMessage, events: LiriEvent[]): number {
-  if (typeof proj.lastEventSeq === 'number') return proj.lastEventSeq;
-  const ts = typeof proj.timestamp === 'number' ? proj.timestamp : 0;
+  if (typeof proj.lastEventSeq === "number") return proj.lastEventSeq;
+  const ts = typeof proj.timestamp === "number" ? proj.timestamp : 0;
   if (events.length === 0 || ts <= 0) return 0;
   let lo = 0;
   let hi = events.length - 1;
@@ -149,14 +149,14 @@ function resolveFallbackSeq(proj: DerivedMessage, events: LiriEvent[]): number {
  * 对任意 blocks 数组做相邻同类型 text/thinking 合并（对齐前端 deriveConversationBlocks 语义）。
  */
 function mergeAdjacentTextBlocks(
-  blocks: Array<Record<string, unknown>>
+  blocks: Array<Record<string, unknown>>,
 ): Array<Record<string, unknown>> {
   const merged: Array<Record<string, unknown>> = [];
   for (const b of blocks) {
     const last = merged[merged.length - 1];
-    if ((b.type === 'text' || b.type === 'thinking') && last?.type === b.type) {
+    if ((b.type === "text" || b.type === "thinking") && last?.type === b.type) {
       last.content =
-        ((last.content as string) ?? '') + ((b.content as string) ?? '');
+        ((last.content as string) ?? "") + ((b.content as string) ?? "");
     } else {
       merged.push({ ...b });
     }
@@ -176,21 +176,21 @@ export interface CompactionRange {
 
 /** 富块事件类型（无 messageId，按事件流归属最近 assistant 消息） */
 const RICH_BLOCK_TYPES = new Set<LiriEventType>([
-  'assistant/status',
-  'assistant/question',
-  'assistant/todo',
-  'assistant/doc_workflow',
-  'assistant/pdca_workflow',
+  "assistant/status",
+  "assistant/question",
+  "assistant/todo",
+  "assistant/doc_workflow",
+  "assistant/pdca_workflow",
   // P0-1 接入点第二刀 ②b（2026-09-24）：工作流 run 记录（run 级 2 + 成员级 2）
-  'assistant/workflow_run_start',
-  'assistant/workflow_step_start',
-  'assistant/workflow_step_end',
-  'assistant/workflow_run_end',
-  'assistant/truncation',
-  'assistant/deliverable',
-  'assistant/diff',
+  "assistant/workflow_run_start",
+  "assistant/workflow_step_start",
+  "assistant/workflow_step_end",
+  "assistant/workflow_run_end",
+  "assistant/truncation",
+  "assistant/deliverable",
+  "assistant/diff",
   // CM-5（2026-08-25）：Code Mode 执行块（无 messageId，归属最近 assistant）
-  'assistant/code_run',
+  "assistant/code_run",
 ]);
 
 function isRichBlockEvent(type: LiriEventType): boolean {
@@ -199,21 +199,21 @@ function isRichBlockEvent(type: LiriEventType): boolean {
 
 /** 富块事件在 blocks 中产出的块类型（用于判断投影是否缺失事件侧的富块） */
 const RICH_BLOCK_RENDER_TYPES = new Set([
-  'status',
-  'question',
-  'todo',
-  'doc_workflow',
-  'pdca_workflow',
-  'workflow_run',
-  'truncation',
-  'deliverable',
-  'diff',
-  'code_run',
+  "status",
+  "question",
+  "todo",
+  "doc_workflow",
+  "pdca_workflow",
+  "workflow_run",
+  "truncation",
+  "deliverable",
+  "diff",
+  "code_run",
 ]);
 
 function hasRichBlock(blocks: Array<Record<string, unknown>>): boolean {
   return blocks.some(
-    (b) => typeof b.type === 'string' && RICH_BLOCK_RENDER_TYPES.has(b.type)
+    (b) => typeof b.type === "string" && RICH_BLOCK_RENDER_TYPES.has(b.type),
   );
 }
 
@@ -225,20 +225,20 @@ function hasRichBlock(blocks: Array<Record<string, unknown>>): boolean {
 
 function findWorkflowBlockIndex(
   blocks: Array<Record<string, unknown>>,
-  runId: string
+  runId: string,
 ): number {
   return blocks.findIndex(
     (b) =>
-      b.type === 'workflow_run' &&
-      (b.workflowData as { runId?: unknown } | undefined)?.runId === runId
+      b.type === "workflow_run" &&
+      (b.workflowData as { runId?: unknown } | undefined)?.runId === runId,
   );
 }
 
 function workflowDataOf(
-  block: Record<string, unknown>
+  block: Record<string, unknown>,
 ): Record<string, unknown> | undefined {
   const d = block.workflowData;
-  return typeof d === 'object' && d !== null
+  return typeof d === "object" && d !== null
     ? (d as Record<string, unknown>)
     : undefined;
 }
@@ -246,44 +246,45 @@ function workflowDataOf(
 function asStepRecords(value: unknown): Array<Record<string, unknown>> {
   return Array.isArray(value)
     ? value.filter(
-        (s): s is Record<string, unknown> => typeof s === 'object' && s !== null
+        (s): s is Record<string, unknown> =>
+          typeof s === "object" && s !== null,
       )
     : [];
 }
 
 function readStr(value: unknown): string {
-  return typeof value === 'string' ? value : '';
+  return typeof value === "string" ? value : "";
 }
 
 /** 步骤结果归一：仅接受账本封闭联合（未知值 ⇒ undefined，不猜测 —— CS06） */
 function toWorkflowStepOutcome(
-  value: unknown
-): 'completed' | 'failed' | 'cancelled' | undefined {
-  return value === 'completed' || value === 'failed' || value === 'cancelled'
+  value: unknown,
+): "completed" | "failed" | "cancelled" | undefined {
+  return value === "completed" || value === "failed" || value === "cancelled"
     ? value
     : undefined;
 }
 
 /** 停止原因归一（与 `workflowRunProjection.toStopReason` 同口径） */
 function toWorkflowStopReason(
-  value: unknown
-): 'completed' | 'cancelled' | 'error' | undefined {
-  return value === 'completed' || value === 'cancelled' || value === 'error'
+  value: unknown,
+): "completed" | "cancelled" | "error" | undefined {
+  return value === "completed" || value === "cancelled" || value === "error"
     ? value
     : undefined;
 }
 
 /** 上游根因候选摘要（P0-2）；无候选或形状不符时不给该片段 */
 function rootCauseSummary(value: unknown): string {
-  if (!Array.isArray(value)) return '';
+  if (!Array.isArray(value)) return "";
   const nodeIds = value
     .map((item) =>
-      typeof item === 'object' && item !== null
+      typeof item === "object" && item !== null
         ? (item as { nodeId?: unknown }).nodeId
-        : undefined
+        : undefined,
     )
-    .filter((nodeId): nodeId is string => typeof nodeId === 'string');
-  return nodeIds.length > 0 ? `上游可疑：${nodeIds.join(' → ')}` : '';
+    .filter((nodeId): nodeId is string => typeof nodeId === "string");
+  return nodeIds.length > 0 ? `上游可疑：${nodeIds.join(" → ")}` : "";
 }
 
 // ─── D15/D16 工作流中断语义合成（P1-3 §12，2026-10-05，与 D8 工具中断同型） ───
@@ -294,23 +295,23 @@ function rootCauseSummary(value: unknown): string {
 // 保持 `pending`（如实，不夸大为中断）。**不做续跑恢复**（D16：步骤是带副作用的工具
 // 调用，重放会重复副作用）。
 const WORKFLOW_INTERRUPTED_HINT =
-  '工作流执行中断，运行结果未知。若含对外副作用（如已发出邮件 / 已写入文件），请先确认外部状态，再决定是否重试。';
+  "工作流执行中断，运行结果未知。若含对外副作用（如已发出邮件 / 已写入文件），请先确认外部状态，再决定是否重试。";
 
 function markOrphanWorkflowBlocks(
-  blocks: Array<Record<string, unknown>>
+  blocks: Array<Record<string, unknown>>,
 ): Array<Record<string, unknown>> {
   return blocks.map((b) => {
-    if (b.type !== 'workflow_run') return b;
+    if (b.type !== "workflow_run") return b;
     const data = workflowDataOf(b);
-    if (!data || data.status !== 'running') return b;
+    if (!data || data.status !== "running") return b;
     const steps = asStepRecords(data.steps).map((s) =>
-      s.status === 'running' ? { ...s, status: 'interrupted' } : s
+      s.status === "running" ? { ...s, status: "interrupted" } : s,
     );
     return {
       ...b,
       workflowData: {
         ...data,
-        status: 'interrupted',
+        status: "interrupted",
         steps,
         interruptedHint: WORKFLOW_INTERRUPTED_HINT,
       },
@@ -322,10 +323,10 @@ function markOrphanWorkflowBlocks(
 
 /** 工具中断语义文案：已记录但无结果（崩溃/中断后结果未知） */
 const TOOL_OUTCOME_UNKNOWN =
-  '工具调用已发起但未记录结果，其结果未知。若需重试，请先确认工具执行是只读/幂等操作；若可能有副作用，请先验证外部状态或询问用户，不要盲目重试。';
+  "工具调用已发起但未记录结果，其结果未知。若需重试，请先确认工具执行是只读/幂等操作；若可能有副作用，请先验证外部状态或询问用户，不要盲目重试。";
 
 /** 工具中断语义文案：未记录开始执行 */
-const TOOL_NOT_STARTED = '工具调用在记录执行前被中断，如需仍可重试。';
+const TOOL_NOT_STARTED = "工具调用在记录执行前被中断，如需仍可重试。";
 
 /**
  * C-2：内部过渡状态过滤。
@@ -337,7 +338,7 @@ const TOOL_NOT_STARTED = '工具调用在记录执行前被中断，如需仍可
  */
 function isInternalTransitionStatus(
   content: string,
-  statusType?: string
+  statusType?: string,
 ): boolean {
   // content 形参保留（调用方签名不变）；判据只用 statusType
   void content;
@@ -355,20 +356,20 @@ function applyRichBlock(ev: LiriEvent, agg: Aggregated): void {
   const blocks = agg.blocks;
   const data = ev.data as Record<string, unknown>;
   switch (ev.type) {
-    case 'assistant/status': {
-      const content = (data.content as string) ?? '';
+    case "assistant/status": {
+      const content = (data.content as string) ?? "";
       const statusType = data.statusType as string | undefined;
-      const phase = data.phase as 'compacting' | 'done' | undefined;
+      const phase = data.phase as "compacting" | "done" | undefined;
       // compaction 已由 context/compaction 分支处理，这里避免重复
-      if (statusType === 'compaction') break;
+      if (statusType === "compaction") break;
       // 内部过渡状态 → 丢弃（与前端 isInternalTransitionStatus 一致）
       if (isInternalTransitionStatus(content, statusType)) break;
       // 连续重复 status 去重（对齐前端 addStatus：连续相同 content 跳过）
       const last = blocks[blocks.length - 1];
-      if (last?.type === 'status' && last.content === content) break;
+      if (last?.type === "status" && last.content === content) break;
       blocks.push({
         id: `blk_${ev.seq}`,
-        type: 'status',
+        type: "status",
         content,
         ...(statusType ? { status: statusType } : {}),
         ...(phase ? { phase } : {}),
@@ -377,11 +378,11 @@ function applyRichBlock(ev: LiriEvent, agg: Aggregated): void {
       });
       break;
     }
-    case 'assistant/question': {
+    case "assistant/question": {
       blocks.push({
         id: `blk_${ev.seq}`,
-        type: 'question',
-        content: (data.question as string) ?? '',
+        type: "question",
+        content: (data.question as string) ?? "",
         questionData: {
           questionId: data.questionId,
           question: data.question,
@@ -394,14 +395,14 @@ function applyRichBlock(ev: LiriEvent, agg: Aggregated): void {
       });
       break;
     }
-    case 'assistant/todo': {
-      const action = data.action as 'write' | undefined;
-      if (action === 'write' && data.taskCard) {
+    case "assistant/todo": {
+      const action = data.action as "write" | undefined;
+      if (action === "write" && data.taskCard) {
         const card = data.taskCard as Record<string, unknown>;
-        const cardTitle = (card.title as string) ?? '';
+        const cardTitle = (card.title as string) ?? "";
         const newBlock = {
           id: `blk_${ev.seq}`,
-          type: 'todo',
+          type: "todo",
           content: cardTitle,
           taskCard: card,
         };
@@ -409,7 +410,7 @@ function applyRichBlock(ev: LiriEvent, agg: Aggregated): void {
         // （streamMessageFlow 硬编码），连续 write 按 title 查重——命中已有
         // todo 块则全量替换（回放不重复建卡，对齐前端 deriveConversationBlocks）
         const existingIdx = blocks.findIndex(
-          (b) => b.type === 'todo' && b.content === cardTitle
+          (b) => b.type === "todo" && b.content === cardTitle,
         );
         if (existingIdx !== -1) {
           blocks[existingIdx] = newBlock;
@@ -419,20 +420,20 @@ function applyRichBlock(ev: LiriEvent, agg: Aggregated): void {
       }
       break;
     }
-    case 'assistant/doc_workflow': {
+    case "assistant/doc_workflow": {
       blocks.push({
         id: `blk_${ev.seq}`,
-        type: 'doc_workflow',
-        content: (data.title as string) ?? '',
+        type: "doc_workflow",
+        content: (data.title as string) ?? "",
         docWorkflowData: data,
       });
       break;
     }
-    case 'assistant/pdca_workflow': {
+    case "assistant/pdca_workflow": {
       blocks.push({
         id: `blk_${ev.seq}`,
-        type: 'pdca_workflow',
-        content: (data.message as string) ?? '',
+        type: "pdca_workflow",
+        content: (data.message as string) ?? "",
         pdcaWorkflowData: data,
       });
       break;
@@ -440,25 +441,25 @@ function applyRichBlock(ev: LiriEvent, agg: Aggregated): void {
     // ─── 工作流 run 记录（P1-3 §12 D14 聚合卡片，2026-10-05）────────────────
     // 4 类事件原地聚合为一张 `workflow_run` 卡片（与前端 deriveConversationBlocks 同形）。
     // step/run_end 在缺 run_start 时不建卡（如实丢弃，不编造 —— CS06）。
-    case 'assistant/workflow_run_start': {
+    case "assistant/workflow_run_start": {
       const runId = readStr(data.runId);
       const workflow = readStr(data.workflow);
       const planned = Array.isArray(data.steps)
-        ? data.steps.filter((s): s is string => typeof s === 'string')
+        ? data.steps.filter((s): s is string => typeof s === "string")
         : [];
       const block: Record<string, unknown> = {
         id: `blk_${ev.seq}`,
-        type: 'workflow_run',
+        type: "workflow_run",
         content: workflow,
         workflowData: {
           runId,
           workflow,
-          status: 'running',
+          status: "running",
           steps: planned.map((stepId) => ({
             stepId,
             tool: stepId,
-            description: '',
-            status: 'pending',
+            description: "",
+            status: "pending",
           })),
         },
       };
@@ -467,7 +468,7 @@ function applyRichBlock(ev: LiriEvent, agg: Aggregated): void {
       else blocks.push(block);
       break;
     }
-    case 'assistant/workflow_step_start': {
+    case "assistant/workflow_step_start": {
       const idx = findWorkflowBlockIndex(blocks, readStr(data.runId));
       const prev = idx !== -1 ? workflowDataOf(blocks[idx]) : undefined;
       if (!prev) break; // 未见 run_start ⇒ 不建卡（CS06）
@@ -479,17 +480,17 @@ function applyRichBlock(ev: LiriEvent, agg: Aggregated): void {
       const nextSteps = found
         ? steps.map((s) =>
             s.stepId === stepId
-              ? { ...s, tool, description, status: 'running' }
-              : s
+              ? { ...s, tool, description, status: "running" }
+              : s,
           )
-        : [...steps, { stepId, tool, description, status: 'running' }];
+        : [...steps, { stepId, tool, description, status: "running" }];
       blocks[idx] = {
         ...blocks[idx],
         workflowData: { ...prev, steps: nextSteps },
       };
       break;
     }
-    case 'assistant/workflow_step_end': {
+    case "assistant/workflow_step_end": {
       const idx = findWorkflowBlockIndex(blocks, readStr(data.runId));
       const prev = idx !== -1 ? workflowDataOf(blocks[idx]) : undefined;
       if (!prev) break; // 未见 run_start ⇒ 不建卡（CS06）
@@ -499,7 +500,7 @@ function applyRichBlock(ev: LiriEvent, agg: Aggregated): void {
       const outcome = toWorkflowStepOutcome(data.outcome);
       const patch: Record<string, unknown> = { tool, description };
       if (outcome) patch.status = outcome;
-      if (typeof data.durationMs === 'number')
+      if (typeof data.durationMs === "number")
         patch.durationMs = data.durationMs;
       if (data.synthesized === true) patch.synthesized = true;
       const stepError = readStr(data.error);
@@ -514,7 +515,7 @@ function applyRichBlock(ev: LiriEvent, agg: Aggregated): void {
               stepId,
               tool,
               description,
-              status: outcome ?? 'running',
+              status: outcome ?? "running",
               ...patch,
             },
           ];
@@ -524,7 +525,7 @@ function applyRichBlock(ev: LiriEvent, agg: Aggregated): void {
       };
       break;
     }
-    case 'assistant/workflow_run_end': {
+    case "assistant/workflow_run_end": {
       const idx = findWorkflowBlockIndex(blocks, readStr(data.runId));
       const prev = idx !== -1 ? workflowDataOf(blocks[idx]) : undefined;
       if (!prev) break; // 未见 run_start ⇒ 不建卡（CS06）
@@ -532,14 +533,14 @@ function applyRichBlock(ev: LiriEvent, agg: Aggregated): void {
       const nextData: Record<string, unknown> = {
         ...prev,
         status:
-          stopReason === 'completed'
-            ? 'completed'
-            : stopReason === 'cancelled'
-              ? 'cancelled'
-              : 'failed',
+          stopReason === "completed"
+            ? "completed"
+            : stopReason === "cancelled"
+              ? "cancelled"
+              : "failed",
       };
       if (stopReason) nextData.stopReason = stopReason;
-      if (typeof data.durationMs === 'number') {
+      if (typeof data.durationMs === "number") {
         nextData.durationMs = data.durationMs;
       }
       const failedStep = readStr(data.failedStep);
@@ -551,40 +552,40 @@ function applyRichBlock(ev: LiriEvent, agg: Aggregated): void {
       blocks[idx] = { ...blocks[idx], workflowData: nextData };
       break;
     }
-    case 'assistant/truncation': {
-      const suffix = (data.suffix as string) ?? '';
+    case "assistant/truncation": {
+      const suffix = (data.suffix as string) ?? "";
       blocks.push({
         id: `blk_${ev.seq}`,
-        type: 'text',
+        type: "text",
         content: suffix,
       });
-      agg.content = (agg.content ?? '') + suffix;
+      agg.content = (agg.content ?? "") + suffix;
       break;
     }
-    case 'assistant/deliverable': {
+    case "assistant/deliverable": {
       blocks.push({
         id: `blk_${ev.seq}`,
-        type: 'deliverable',
-        content: (data.summary as string) ?? '',
+        type: "deliverable",
+        content: (data.summary as string) ?? "",
         deliverableData: data,
       });
       break;
     }
-    case 'assistant/diff': {
+    case "assistant/diff": {
       blocks.push({
         id: `blk_${ev.seq}`,
-        type: 'diff',
-        content: (data.diff as string) ?? '',
+        type: "diff",
+        content: (data.diff as string) ?? "",
         diffData: data,
       });
       break;
     }
     // CM-5（2026-08-25）：Code Mode 执行块（对齐前端 deriveConversationBlocks code_run 分支）
-    case 'assistant/code_run': {
+    case "assistant/code_run": {
       blocks.push({
         id: `blk_${ev.seq}`,
-        type: 'code_run',
-        content: (data.code as string) ?? 'Code Run',
+        type: "code_run",
+        content: (data.code as string) ?? "Code Run",
         codeRunData: data,
       });
       break;
@@ -602,7 +603,7 @@ function applyRichBlock(ev: LiriEvent, agg: Aggregated): void {
  * 禁止两处重复维护合并逻辑。
  */
 export function mergeCompactionRanges(
-  ranges: CompactionRange[]
+  ranges: CompactionRange[],
 ): CompactionRange[] {
   if (ranges.length <= 1) return ranges;
   const sorted = [...ranges].sort((a, b) => a.startSeq - b.startSeq);
@@ -628,11 +629,11 @@ export function mergeCompactionRanges(
  * 降级为可重建缓存（见 `resolveCompactionRanges`）。
  */
 export function extractCompactionRangesFromEvents(
-  events: LiriEvent[]
+  events: LiriEvent[],
 ): CompactionRange[] {
   const ranges: CompactionRange[] = [];
   for (const ev of events) {
-    if (ev.type !== 'context/compaction') continue;
+    if (ev.type !== "context/compaction") continue;
     const d = ev.data as {
       compactedRange?: { startSeq?: number; endSeq?: number };
       summary?: string;
@@ -640,8 +641,8 @@ export function extractCompactionRangesFromEvents(
     };
     if (
       d.compactedRange &&
-      typeof d.compactedRange.startSeq === 'number' &&
-      typeof d.compactedRange.endSeq === 'number'
+      typeof d.compactedRange.startSeq === "number" &&
+      typeof d.compactedRange.endSeq === "number"
     ) {
       ranges.push({
         startSeq: d.compactedRange.startSeq,
@@ -668,11 +669,14 @@ export function extractCompactionRangesFromEvents(
  */
 export function resolveCompactionRanges(
   cached: CompactionRange[],
-  fromEvents: CompactionRange[]
+  fromEvents: CompactionRange[],
 ): CompactionRange[] {
   if (fromEvents.length === 0) return cached;
+  // 缓存写入前已经过 mergeCompactionRanges 合并；事件侧必须先按同一规则归一，
+  // 否则合法相邻/重叠事件会与合并后的缓存区间误判冲突。
+  const authoritativeRanges = mergeCompactionRanges(fromEvents);
   const byStart = new Map<number, CompactionRange>();
-  for (const r of fromEvents) byStart.set(r.startSeq, r);
+  for (const r of authoritativeRanges) byStart.set(r.startSeq, r);
 
   const resolved: CompactionRange[] = [];
   const claimed = new Set<number>();
@@ -683,7 +687,7 @@ export function resolveCompactionRanges(
       continue;
     }
     if (!sameCompactionRange(c, authoritative)) {
-      logger.warn('session:event-deriver 压缩区间缓存与事件冲突，以事件为准', {
+      logger.warn("session:event-deriver 压缩区间缓存与事件冲突，以事件为准", {
         cached: {
           startSeq: c.startSeq,
           endSeq: c.endSeq,
@@ -699,19 +703,23 @@ export function resolveCompactionRanges(
     resolved.push(authoritative);
     claimed.add(c.startSeq);
   }
-  for (const e of fromEvents) {
+  for (const e of authoritativeRanges) {
     if (!claimed.has(e.startSeq)) resolved.push(e);
   }
   return mergeCompactionRanges(resolved);
 }
 
-/** 两区间在权威字段上是否等价（冲突判定用） */
+/** 两区间在权威字段上是否等价（冲突判定用；缓存未持久化的可选字段不参与误报） */
 function sameCompactionRange(a: CompactionRange, b: CompactionRange): boolean {
-  return (
-    a.endSeq === b.endSeq &&
-    a.summary === b.summary &&
-    a.summaryMessageId === b.summaryMessageId
-  );
+  if (a.endSeq !== b.endSeq) return false;
+  if (
+    a.summaryMessageId !== undefined &&
+    a.summaryMessageId !== b.summaryMessageId
+  ) {
+    return false;
+  }
+  if (a.summary !== undefined && a.summary !== b.summary) return false;
+  return true;
 }
 
 /**
@@ -727,12 +735,12 @@ function sameCompactionRange(a: CompactionRange, b: CompactionRange): boolean {
 export function deriveMessagesFromEvents(
   events: LiriEvent[],
   projections: DerivedMessage[],
-  opts?: { compactionRanges?: CompactionRange[] }
+  opts?: { compactionRanges?: CompactionRange[] },
 ): DerivedMessage[] {
   // D4：事件为唯一权威；metadata 仅作缓存（冲突 ⇒ 事件胜 + warning；缓存缺失 ⇒ 事件重建）
   const ranges = resolveCompactionRanges(
     opts?.compactionRanges ?? [],
-    extractCompactionRangesFromEvents(events)
+    extractCompactionRangesFromEvents(events),
   );
   const isCompactedSeq = (seq: number): boolean =>
     ranges.some((r) => seq >= r.startSeq && seq <= r.endSeq);
@@ -745,13 +753,13 @@ export function deriveMessagesFromEvents(
     ranges
       // 仅"事件带非空摘要"的区间才会合成 summary ⇒ 这类 id 才需要跳过投影（避免重复）；
       // 空摘要（Tier2）不得跳过投影，否则会丢掉投影侧的真实内容。
-      .filter((r) => typeof r.summary === 'string' && r.summary.length > 0)
+      .filter((r) => typeof r.summary === "string" && r.summary.length > 0)
       .map((r) => r.summaryMessageId)
-      .filter((id): id is string => typeof id === 'string' && id.length > 0)
+      .filter((id): id is string => typeof id === "string" && id.length > 0),
   );
   const isCompactedProjection = (m: DerivedMessage): boolean =>
     compactionSummaryIds.has(m.id) ||
-    (typeof m.lastEventSeq === 'number' && isCompactedSeq(m.lastEventSeq));
+    (typeof m.lastEventSeq === "number" && isCompactedSeq(m.lastEventSeq));
 
   const aggregated = new Map<string, Aggregated>();
 
@@ -778,12 +786,12 @@ export function deriveMessagesFromEvents(
     // A-3：跳过被压缩区间内的事件（旧消息不回放）
     if (isCompactedSeq(ev.seq)) continue;
     // D8：终态工具收集——无论事件是否参与消息聚合（tool/result 不单独成消息）
-    if (ev.type === 'tool/result') {
+    if (ev.type === "tool/result") {
       const d = ev.data as { toolCallId?: string };
       if (d.toolCallId) terminalToolCallIds.add(d.toolCallId);
       continue;
     }
-    if (ev.type === 'tool/canceled') {
+    if (ev.type === "tool/canceled") {
       const d = ev.data as { toolCallId?: string };
       if (d.toolCallId) terminalToolCallIds.add(d.toolCallId);
       continue;
@@ -791,7 +799,7 @@ export function deriveMessagesFromEvents(
     // D2（2026-08-24）：未知事件类型告警——正常读取路径已由 EventLogStorage.read
     // 过滤（assertEventReadable），此处防御直调 deriveMessagesFromEvents 的场景
     if (!KNOWN_SESSION_EVENT_TYPES.has(ev.type) && ev.ignorable !== true) {
-      logger.warn('event-deriver: 遇到未知事件类型', {
+      logger.warn("event-deriver: 遇到未知事件类型", {
         eventSeq: ev.seq,
         eventType: ev.type,
       });
@@ -800,11 +808,11 @@ export function deriveMessagesFromEvents(
 
     // 2026-08-24 中断提示链路（3.5）：turn 边界跟踪（turn/start 更新当前 turn，
     // turn/end 记录该 turn 的 finishReason，供后续消息派生使用）
-    if (ev.type === 'turn/start') {
-      currentTurnNo = typeof data.turn === 'number' ? data.turn : currentTurnNo;
+    if (ev.type === "turn/start") {
+      currentTurnNo = typeof data.turn === "number" ? data.turn : currentTurnNo;
       continue;
     }
-    if (ev.type === 'turn/end') {
+    if (ev.type === "turn/end") {
       const fr = data.finishReason;
       // 2026-08-24 根因修复：
       // ① key 用事件自身的 data.turn（而非 currentTurnNo）——turn/end 配对可能
@@ -812,9 +820,9 @@ export function deriveMessagesFromEvents(
       // ② 非 canceled 优先——崩溃恢复（interruptedTurnClosers）合成的 canceled
       //    turn/end 追加在文件后部，若后写覆盖会把真实 tool_use/stop 抹成 canceled，
       //    导致所有回复在前端显示"该回复已中断"
-      const turnNo = typeof data.turn === 'number' ? data.turn : currentTurnNo;
+      const turnNo = typeof data.turn === "number" ? data.turn : currentTurnNo;
       const synthetic = data.synthetic === true;
-      if (typeof fr === 'string' && fr) {
+      if (typeof fr === "string" && fr) {
         const existing = finishReasonByTurn.get(turnNo);
         if (synthetic) {
           // P1-3：合成 closer 只做**兜底**（没有真实结束原因时才落），
@@ -824,7 +832,7 @@ export function deriveMessagesFromEvents(
             syntheticFinishTurns.add(turnNo);
           }
         } else {
-          if (!existing || existing === 'canceled' || fr !== 'canceled') {
+          if (!existing || existing === "canceled" || fr !== "canceled") {
             finishReasonByTurn.set(turnNo, fr);
           }
           // 真实 closer 到达 ⇒ 不再是"合成原因"
@@ -834,7 +842,7 @@ export function deriveMessagesFromEvents(
       // 2026-11-03 P1：终止判定随 turn 记录（崩溃恢复合成的 closers 不带该字段，
       // 因此"后写覆盖"不会把真实的非 completed 原因抹成缺失）。
       const tr = data.terminationReason;
-      if (typeof tr === 'string' && tr) {
+      if (typeof tr === "string" && tr) {
         terminationReasonByTurn.set(turnNo, tr);
       }
       continue;
@@ -849,18 +857,18 @@ export function deriveMessagesFromEvents(
      * 失效（助手正文里的「等待审批」提示不再被审批卡替代，刷新后重复一行）。
      * 后写覆盖：真正跑完的 `turn/end` 会把同一 turn 的原因刷新为 `completed`。
      */
-    if (ev.type === 'session/suspension') {
+    if (ev.type === "session/suspension") {
       const tr = data.terminationReason;
-      if (data.phase === 'suspended' && typeof tr === 'string' && tr) {
+      if (data.phase === "suspended" && typeof tr === "string" && tr) {
         // `turn` 缺省时按当前轮归属（兼容早期写入）
         const turnNo =
-          typeof data.turn === 'number' ? data.turn : currentTurnNo;
+          typeof data.turn === "number" ? data.turn : currentTurnNo;
         terminationReasonByTurn.set(turnNo, tr);
       }
       continue;
     }
 
-    const mid = typeof data.messageId === 'string' ? data.messageId : undefined;
+    const mid = typeof data.messageId === "string" ? data.messageId : undefined;
 
     // C-2：富块事件（无 messageId）→ 归属最近 assistant 消息的 blocks
     if (!mid && isRichBlockEvent(ev.type)) {
@@ -878,14 +886,14 @@ export function deriveMessagesFromEvents(
     // status_changed）携带的是**入站用户消息 id**，但落盘发生在**回合结束之后** ⇒ 若计入
     // `maxChunkSeq`，该用户消息的排序键会大于自己的助手回复（实测 14 > 9、32 > 26 …，8 轮全翻转）
     // ⇒ Web 会话页出现"答案排在问题之上"的乱序。它们不承载消息内容（聚合分支无对应 case）⇒ 跳过。
-    if (ev.type.startsWith('execution/')) continue;
+    if (ev.type.startsWith("execution/")) continue;
 
     let agg = aggregated.get(mid);
     if (!agg) {
       agg = {
         messageId: mid,
-        role: 'assistant',
-        content: '',
+        role: "assistant",
+        content: "",
         timestamp: ev.time,
         firstSeq: ev.seq,
         maxChunkSeq: ev.seq,
@@ -898,53 +906,53 @@ export function deriveMessagesFromEvents(
     agg.maxChunkSeq = Math.max(agg.maxChunkSeq, ev.seq);
 
     if (
-      ev.type === 'assistant/text' ||
+      ev.type === "assistant/text" ||
       // F-2（2026-09-02）：text-batch 为聚合批事件，回放语义与逐条 text 一致
-      ev.type === 'assistant/text-batch'
+      ev.type === "assistant/text-batch"
     ) {
-      agg.content += (data.content as string) ?? '';
+      agg.content += (data.content as string) ?? "";
       // FIX(2026-08-23)：text 是流式 delta，合并到最后一个相邻 text block（对齐前端
       // deriveConversationBlocks）。原先每个 chunk 新建 block → 一条消息碎片化为上千 blocks
       //（实测 contentLen=7091 → blockCount=12031），前端渲染巨量块组件导致会话页卡死。
       const lastText = agg.blocks[agg.blocks.length - 1];
-      if (lastText?.type === 'text') {
+      if (lastText?.type === "text") {
         lastText.content =
-          ((lastText.content as string) ?? '') + (data.content ?? '');
+          ((lastText.content as string) ?? "") + (data.content ?? "");
       } else {
-        agg.blocks.push(makeBlock(ev.seq, 'text', data));
+        agg.blocks.push(makeBlock(ev.seq, "text", data));
       }
       lastAssistantMid = mid;
-    } else if (ev.type === 'assistant/thinking') {
+    } else if (ev.type === "assistant/thinking") {
       // FIX(2026-08-23)：thinking 同为流式 delta，合并到最后一个相邻 thinking block
       const lastThink = agg.blocks[agg.blocks.length - 1];
-      if (lastThink?.type === 'thinking') {
+      if (lastThink?.type === "thinking") {
         lastThink.content =
-          ((lastThink.content as string) ?? '') + (data.content ?? '');
+          ((lastThink.content as string) ?? "") + (data.content ?? "");
       } else {
-        agg.blocks.push(makeBlock(ev.seq, 'thinking', data));
+        agg.blocks.push(makeBlock(ev.seq, "thinking", data));
       }
       lastAssistantMid = mid;
-    } else if (ev.type === 'assistant/tool_call') {
+    } else if (ev.type === "assistant/tool_call") {
       agg.blocks.push(
-        makeBlock(ev.seq, 'tool_call', {
+        makeBlock(ev.seq, "tool_call", {
           toolCallId: data.toolCallId as string,
           name: data.name as string,
           args: data.args,
-          content: '',
-        })
+          content: "",
+        }),
       );
       agg.tool_calls.push({
         id: data.toolCallId,
-        type: 'function',
+        type: "function",
         function: {
           name: data.name,
           arguments: JSON.stringify(data.args ?? {}),
         },
       });
       lastAssistantMid = mid;
-    } else if (ev.type === 'user/message') {
-      agg.role = 'user';
-      agg.content = (data.content as string) ?? '';
+    } else if (ev.type === "user/message") {
+      agg.role = "user";
+      agg.content = (data.content as string) ?? "";
       // F4（2026-08-25）：透传 replyToId，刷新后回复引用（被回复标记/引用跳转）不丢失
       if (data.replyToId) {
         (agg as { replyToId?: string }).replyToId = data.replyToId as string;
@@ -959,14 +967,14 @@ export function deriveMessagesFromEvents(
   // D8（2026-08-24）：孤儿 tool_call 块（已发起但无终态）标记中断语义。
   // 仅处理工具块：无 toolCallId 或已进入终态（tool/result/tool/canceled）的保留原样。
   const markOrphanToolBlocks = (
-    blocks: Array<Record<string, unknown>>
+    blocks: Array<Record<string, unknown>>,
   ): Array<Record<string, unknown>> =>
     blocks.map((b) => {
-      if (b.type !== 'tool_call' || !b.toolCallId) return b;
+      if (b.type !== "tool_call" || !b.toolCallId) return b;
       if (terminalToolCallIds.has(b.toolCallId as string)) return b;
       return {
         ...b,
-        status: 'interrupted',
+        status: "interrupted",
         // 语义化指导文案（对齐 deepseek-harness repair.ts）——由前端按块渲染展示
         error: TOOL_OUTCOME_UNKNOWN,
       };
@@ -986,25 +994,25 @@ export function deriveMessagesFromEvents(
     // 回复都显示"该回复已中断"。仅消息无正文（thinking-only / 空）时才视为
     // 真中断并补 canceled（此时没有可展示的正文，提示"生成中断"是准确的）。
     const hasFullContent =
-      typeof agg.content === 'string' && agg.content.trim().length > 0;
+      typeof agg.content === "string" && agg.content.trim().length > 0;
     // P1-3：合成 closer 带来的原因不是用户可感知的中断 ⇒ 不补 canceled。
     const finishFromSynthetic = syntheticFinishTurns.has(agg.turnNo);
     const interruptedTurnFinish =
-      turnFinish === 'error'
-        ? 'error'
-        : turnFinish === 'canceled' && !finishFromSynthetic && !hasFullContent
-          ? 'canceled'
+      turnFinish === "error"
+        ? "error"
+        : turnFinish === "canceled" && !finishFromSynthetic && !hasFullContent
+          ? "canceled"
           : undefined;
     // 阶段 A（A1-f，历史回填）：本轮以 `sessions_yield` 让出（turn/end
     // finishReason='yielded'）时，把该语义带到派生消息上——历史回放才能识别
     // "已让出、等待子代理结算"，而不是看起来像一次普通结束。
     // 与 canceled 的"中断提示"不同：yield 不是异常，仅作语义标记。
-    const yieldTurnFinish = turnFinish === 'yielded' ? 'yielded' : undefined;
+    const yieldTurnFinish = turnFinish === "yielded" ? "yielded" : undefined;
     // 2026-11-03 P1：该消息所属 turn 的终止判定（无则 undefined ⇒ 前端不显示徽标）
     const turnTerminationReason = terminationReasonByTurn.get(agg.turnNo);
     if (
       proj &&
-      typeof proj.lastEventSeq === 'number' &&
+      typeof proj.lastEventSeq === "number" &&
       proj.lastEventSeq >= agg.maxChunkSeq
     ) {
       // 投影可信 → 用投影覆盖聚合结果（省去 chunk→content 拼接）
@@ -1023,7 +1031,7 @@ export function deriveMessagesFromEvents(
         // 写过什么"⇒ **从头重写**（同一开场重复落盘、上下文膨胀、旧框架残留复读）。
         // 改为"**取更完整者**" —— 与 `:670` 排序键"以事件真实序为准"同一原则：
         // 投影只作**补齐**，不作**降级**。
-        content: pickMoreCompleteContent(proj.content ?? '', agg.content ?? ''),
+        content: pickMoreCompleteContent(proj.content ?? "", agg.content ?? ""),
         // 2026-08-24 根因修复：排序键以事件真实序（maxChunkSeq）为准，而非投影
         // lastEventSeq——投影版本戳可能错误指向后续事件（如损坏行/并发写入后
         // updateMessageBlocks 落盘的 seq 漂移），导致该消息被排到实际时序之后
@@ -1042,7 +1050,7 @@ export function deriveMessagesFromEvents(
         //（每 token 一个 text block），合并相邻 text/thinking 防前端渲染卡死
         // D15/D16：投影覆盖路径同样做工作流中断合成（重放期，与工具中断同型）
         blocks: markOrphanWorkflowBlocks(
-          markOrphanToolBlocks(useAggBlocks ? agg.blocks : projBlocks)
+          markOrphanToolBlocks(useAggBlocks ? agg.blocks : projBlocks),
         ),
       });
     } else {
@@ -1089,7 +1097,7 @@ export function deriveMessagesFromEvents(
         // FIX(2026-08-23)：同投影覆盖分支，读时归一化碎片化 blocks
         // D15/D16：纯投影兜底路径同样做工作流中断合成（重放期）
         blocks: markOrphanWorkflowBlocks(
-          mergeAdjacentTextBlocks(proj.blocks ?? [])
+          mergeAdjacentTextBlocks(proj.blocks ?? []),
         ),
       });
     }
@@ -1101,10 +1109,10 @@ export function deriveMessagesFromEvents(
     // Tier2 压缩事件没有摘要（summary=''），旧实现会为每个区间生成一条**空 assistant**
     // （真机 `session_mx750bpp9ba2bf2918` 出现 `compacted_1_21` / `compacted_205_3252`），
     // 污染 UI 历史与消息计数。
-    if (typeof r.summary !== 'string' || r.summary.length === 0) continue;
+    if (typeof r.summary !== "string" || r.summary.length === 0) continue;
     result.push({
       id: r.summaryMessageId ?? `compacted_${r.startSeq}_${r.endSeq}`,
-      role: 'assistant',
+      role: "assistant",
       content: r.summary,
       timestamp: 0,
       lastEventSeq: r.endSeq, // 排序键：区间尾
@@ -1113,8 +1121,8 @@ export function deriveMessagesFromEvents(
       blocks: [
         {
           id: `blk_compacted_${r.startSeq}_${r.endSeq}`,
-          type: 'text',
-          content: r.summary ?? '',
+          type: "text",
+          content: r.summary ?? "",
           isStreaming: false,
         },
       ],
@@ -1128,21 +1136,21 @@ export function deriveMessagesFromEvents(
   // 都会把消息排到其后，真机 `c2c_9FF0…` 通道会话 8 轮问答全翻转。
   result.sort((a, b) => {
     const aSeq =
-      typeof a.firstEventSeq === 'number'
+      typeof a.firstEventSeq === "number"
         ? a.firstEventSeq
-        : typeof a.lastEventSeq === 'number'
+        : typeof a.lastEventSeq === "number"
           ? a.lastEventSeq
           : 0;
     const bSeq =
-      typeof b.firstEventSeq === 'number'
+      typeof b.firstEventSeq === "number"
         ? b.firstEventSeq
-        : typeof b.lastEventSeq === 'number'
+        : typeof b.lastEventSeq === "number"
           ? b.lastEventSeq
           : 0;
     if (aSeq !== bSeq) return aSeq - bSeq;
     // 同键（如无事件源消息）→ 按时间稳定兜底
-    const ta = typeof a.timestamp === 'number' ? a.timestamp : 0;
-    const tb = typeof b.timestamp === 'number' ? b.timestamp : 0;
+    const ta = typeof a.timestamp === "number" ? a.timestamp : 0;
+    const tb = typeof b.timestamp === "number" ? b.timestamp : 0;
     if (ta !== tb) return ta - tb;
     return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
   });
@@ -1155,14 +1163,13 @@ export function deriveMessagesFromEvents(
     if (!blocks || blocks.length === 0) continue;
     const kept: Array<Record<string, unknown>> = [];
     for (const block of blocks) {
-      if (block.type !== 'todo') {
+      if (block.type !== "todo") {
         kept.push(block);
         continue;
       }
-      const planId = (
-        block.taskCard as { planId?: unknown } | undefined
-      )?.planId;
-      if (typeof planId !== 'string' || !planId) {
+      const planId = (block.taskCard as { planId?: unknown } | undefined)
+        ?.planId;
+      if (typeof planId !== "string" || !planId) {
         kept.push(block);
         continue;
       }
@@ -1252,13 +1259,13 @@ export interface DerivationDiff {
  */
 export function diffDerivationMessages(
   baseline: Array<{ id: string; lastEventSeq?: number }>,
-  projected: Array<{ id: string; lastEventSeq?: number }>
+  projected: Array<{ id: string; lastEventSeq?: number }>,
 ): DerivationDiff {
   const baselineIds = new Set(baseline.map((m) => m.id));
   const projectedIds = new Set(projected.map((m) => m.id));
   const onlyInEvents = [...baselineIds].filter((id) => !projectedIds.has(id));
   const onlyInProjections = [...projectedIds].filter(
-    (id) => !baselineIds.has(id)
+    (id) => !baselineIds.has(id),
   );
   const maxSeq = (list: Array<{ lastEventSeq?: number }>): number | null =>
     list.length === 0
@@ -1303,27 +1310,27 @@ export function deriveSessionStats(events: LiriEvent[]): EventSessionStats {
 
   for (const ev of events) {
     switch (ev.type) {
-      case 'user/message':
+      case "user/message":
         stats.userMessageCount++;
         stats.messageCount++;
         break;
-      case 'assistant/text':
-      case 'assistant/thinking':
-      case 'assistant/tool_call':
-        if (ev.type === 'assistant/tool_call') {
+      case "assistant/text":
+      case "assistant/thinking":
+      case "assistant/tool_call":
+        if (ev.type === "assistant/tool_call") {
           stats.toolCallCount++;
           const d = ev.data as { toolCallId?: string };
           if (d.toolCallId) toolCallIds.add(d.toolCallId);
         } else if (
-          ev.type === 'assistant/text' ||
-          ev.type === 'assistant/thinking'
+          ev.type === "assistant/text" ||
+          ev.type === "assistant/thinking"
         ) {
           // 消息计数按消息归属去重：聚合循环同消息多 chunk 只计一次。
           // 此处按事件计粗口径会在 D7-2 精化（消息去重由调用方二次聚合）。
           // 简单方案：text/thinking 首事件计一条，后续同 messageId 跳过。
         }
         break;
-      case 'tool/result': {
+      case "tool/result": {
         toolResultEvents++;
         const d = ev.data as { toolCallId?: string };
         if (d.toolCallId) {
@@ -1335,18 +1342,18 @@ export function deriveSessionStats(events: LiriEvent[]): EventSessionStats {
         }
         break;
       }
-      case 'tool/canceled': {
+      case "tool/canceled": {
         stats.toolCanceledCount++;
         const d = ev.data as { toolCallId?: string };
         if (d.toolCallId) terminalToolCallIds.add(d.toolCallId);
         break;
       }
-      case 'turn/start':
+      case "turn/start":
         stats.turnCount++;
         break;
-      case 'context/compaction': {
+      case "context/compaction": {
         const d = ev.data as { phase?: string };
-        if (d.phase === 'done') {
+        if (d.phase === "done") {
           stats.compactionCount++;
           // 2026-12-04：`sourceEventSeqs` 是**信封级**字段（`LiriEvent.sourceEventSeqs`，
           // 见 events.ts「溯源引用」），不载荷内。原读 `data.sourceEventSeqs` 恒 undefined
@@ -1367,7 +1374,7 @@ export function deriveSessionStats(events: LiriEvent[]): EventSessionStats {
   stats.toolResultCount = toolResultCallIds.size + toolResultUnkeyed;
   stats.toolResultReplayCount = Math.max(
     0,
-    toolResultEvents - toolResultCallIds.size - toolResultUnkeyed
+    toolResultEvents - toolResultCallIds.size - toolResultUnkeyed,
   );
 
   // 孤儿数：已发起但无终态
@@ -1379,10 +1386,10 @@ export function deriveSessionStats(events: LiriEvent[]): EventSessionStats {
   const assistantMessageIds = new Set<string>();
   for (const ev of events) {
     if (
-      ev.type === 'assistant/text' ||
-      ev.type === 'assistant/text-batch' ||
-      ev.type === 'assistant/thinking' ||
-      ev.type === 'assistant/tool_call'
+      ev.type === "assistant/text" ||
+      ev.type === "assistant/text-batch" ||
+      ev.type === "assistant/thinking" ||
+      ev.type === "assistant/tool_call"
     ) {
       const d = ev.data as { messageId?: string };
       if (d.messageId) assistantMessageIds.add(d.messageId);

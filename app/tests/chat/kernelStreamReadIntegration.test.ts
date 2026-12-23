@@ -162,6 +162,16 @@ describe('ChatEventLogStore 新内核读取接入（P3）', () => {
     expect(searched?.map((s) => s.id)).toEqual([sessionId]);
     const noMatch = await gatewayRead!.searchSessions!('definitely-absent');
     expect(noMatch).toEqual([]);
+    const messageHits = await gatewayRead!.searchMessagesFTS!('hello');
+    expect(messageHits?.results.length).toBe(1);
+    expect(messageHits?.results[0].document.metadata).toMatchObject({
+      messageId: 'u1',
+      sessionId,
+    });
+    const scopedMiss = await gatewayRead!.searchMessagesFTS!('hello', {
+      sessionId: 'other-session',
+    });
+    expect(scopedMiss?.results).toEqual([]);
 
     // sessionLookup 走内核事件，保持 seq 区间/条数窗口与格式化口径
     const lookupMaps = makeDeps(

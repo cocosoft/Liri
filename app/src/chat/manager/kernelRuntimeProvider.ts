@@ -26,6 +26,7 @@ import {
   projectKernelSessionList,
   searchKernelSessionList,
 } from '@modules/session/kernel/SessionCatalogProjection';
+import { searchKernelMessages } from '@modules/session/kernel/SessionMessageSearchProjection';
 import {
   SessionCanaryPolicyStore,
   SESSION_FACT_SOURCE,
@@ -154,6 +155,18 @@ export class KernelRuntimeProvider {
     return searchKernelSessionList(this.kernelPort, query);
   }
 
+  async searchKernelMessages(
+    query: string,
+    options?: {
+      sessionId?: string;
+      limit?: number;
+      allowedSessionIds?: Set<string>;
+    }
+  ) {
+    if (!this.getKernelStreamAppend() || !this.kernelPort) return null;
+    return searchKernelMessages(this.kernelPort, query, options);
+  }
+
   async close(): Promise<void> {
     const runtime = this.runtime;
     this.runtime = null;
@@ -203,5 +216,7 @@ export function createGatewayKernelRead(
       }));
     },
     searchSessions: async (query) => provider.searchKernelSessions(query),
+    searchMessagesFTS: async (query, options) =>
+      provider.searchKernelMessages(query, options),
   };
 }

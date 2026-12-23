@@ -1434,7 +1434,58 @@ export class SessionGateway {
     } else {
       scopedIds = accessible;
     }
-    return this.fts.searchWithMeta(query, sessionId, limit, scopedIds);
+    const legacyResult = await this.fts.searchWithMeta(
+      query,
+      sessionId,
+      limit,
+      scopedIds
+    );
+    const kernelFtsHook =
+      this.config.kernelRead?.searchMessagesFTS ??
+      getSessionGatewayKernelReadProvider()?.searchMessagesFTS;
+    if (kernelFtsHook && isLocalPrincipal(principal)) {
+      try {
+        const kernelResult = await kernelFtsHook(query, {
+          sessionId,
+          limit,
+          allowedSessionIds,
+        });
+        if (kernelResult !== null && kernelResult.results.length > 0) {
+          const byId = new Map<string, FTSSearchResult>();
+          for (const result of legacyResult.results) {
+            byId.set(result.document.id, result);
+          }
+          for (const result of kernelResult.results) {
+            if (!byId.has(result.document.id)) {
+              byId.set(result.document.id, result);
+            }
+          }
+          const merged = [...byId.values()].sort(
+            (a, b) =>
+              b.score - a.score ||
+              a.document.timestamp - b.document.timestamp ||
+              a.document.id.localeCompare(b.document.id)
+          );
+          const limited =
+            limit && limit > 0 ? merged.slice(0, limit) : merged;
+          return {
+            results: limited,
+            meta: {
+              skippedShards:
+                legacyResult.meta.skippedShards +
+                kernelResult.meta.skippedShards,
+              timedOut:
+                legacyResult.meta.timedOut || kernelResult.meta.timedOut,
+            },
+          };
+        }
+      } catch (err) {
+        logger.warn('SessionGateway: 内核消息全文搜索失败，回退旧 FTS', {
+          error: errText(err),
+        });
+      }
+    }
+    return legacyResult;
   }
 
   /**

@@ -10,6 +10,10 @@ import type {
   SessionFilter,
 } from '../types/UnifiedSession.js';
 import type { LiteSessionSummary } from './LiteSessionLister.js';
+import type {
+  FTSSearchMeta,
+  FTSSearchResult,
+} from '../FTS5SearchEngine.js';
 
 export interface SessionGatewayKernelRead {
   getMessages?: (
@@ -24,6 +28,18 @@ export interface SessionGatewayKernelRead {
   listLiteSessions?: () => Promise<LiteSessionSummary[] | null>;
   /** 按关键词搜索内核会话（null 表示未启用/回退旧存储） */
   searchSessions?: (query: string) => Promise<UnifiedSession[] | null>;
+  /** 搜索内核消息全文（null 表示未启用/回退旧 FTS） */
+  searchMessagesFTS?: (
+    query: string,
+    options?: {
+      sessionId?: string;
+      limit?: number;
+      allowedSessionIds?: Set<string>;
+    }
+  ) => Promise<{
+    results: FTSSearchResult[];
+    meta: FTSSearchMeta;
+  } | null>;
 }
 
 type KernelReadProvider = () => SessionGatewayKernelRead | null;

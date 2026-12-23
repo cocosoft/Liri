@@ -129,6 +129,10 @@ export interface SessionSummaryView {
   lastSeq: number;
 }
 
+export interface SessionStatView extends SessionSummaryView {
+  sizeBytes?: number;
+}
+
 export interface SessionPersistencePort {
   openForWrite(
     sessionId: string,
@@ -137,4 +141,6 @@ export interface SessionPersistencePort {
   openReadOnly(sessionId: string): Promise<SessionReader>;
   delete(sessionId: string): Promise<void>;
   list(): Promise<SessionSummaryView[]>;
+  /** 可选：只读 stat 快照（generation/lastSeq/可选 sizeBytes），不读取正文 */
+  stat?(sessionId: string): Promise<SessionStatView>;
 }

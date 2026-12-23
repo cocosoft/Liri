@@ -415,6 +415,26 @@ describe('SessionGateway 内核消息读取钩子（P3）', () => {
     expect(global.sessions).toContain('s-k');
   });
 
+  test('Transcript 查询内核兜底：无旧 transcript 时从内核消息统计/搜索', async () => {
+    const root = newRoot();
+    const gateway = new SessionGateway({
+      storageConfig: { type: StorageType.FILESYSTEM, basePath: root },
+      kernelRead: {
+        isKernelSession: async (id) => id === 's-tr',
+        getMessages: async () => [
+          {
+            ...msg('m1', 'kernel transcript hit'),
+            sessionId: 's-tr',
+          },
+        ],
+      },
+    });
+    const stats = await gateway.getTranscriptStats('s-tr');
+    expect(stats?.totalMessages).toBe(1);
+    const results = await gateway.searchTranscript('s-tr', 'transcript hit');
+    expect(results[0]?.entries.length).toBe(1);
+  });
+
   test('钩子返回 null 或抛错 ⇒ 回退旧存储', async () => {
     const root = newRoot();
     const nullGateway = new SessionGateway({

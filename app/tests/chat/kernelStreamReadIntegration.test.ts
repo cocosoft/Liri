@@ -150,6 +150,9 @@ describe('ChatEventLogStore 新内核读取接入（P3）', () => {
       offset: 0,
     });
     expect(firstPage?.length).toBe(1);
+    const sessions = await gatewayRead!.listSessions!();
+    expect(sessions?.map((s) => s.id)).toEqual([sessionId]);
+    expect(sessions?.[0].metadata.messageCount).toBe(1);
 
     // sessionLookup 走内核事件，保持 seq 区间/条数窗口与格式化口径
     const lookupMaps = makeDeps(

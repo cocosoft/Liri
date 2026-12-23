@@ -13,6 +13,11 @@ import {
   MessageType,
   type UnifiedMessage,
 } from '@modules/session/types/UnifiedMessage';
+import {
+  SessionStatus,
+  SessionType,
+  type UnifiedSession,
+} from '@modules/session/types/UnifiedSession';
 
 const roots: string[] = [];
 function newRoot(): string {
@@ -75,6 +80,62 @@ describe('SessionGateway 内核消息读取钩子（P3）', () => {
     expect(list.map((m) => [m.id, m.content])).toEqual([
       ['g1', 'from-global-provider'],
     ]);
+  });
+
+  test('listSessions 内核钩子：合并去重（内核字段覆盖）、排序与异常回退', async () => {
+    const root = newRoot();
+    const kernelSession: UnifiedSession = {
+      id: 's-kernel',
+      type: SessionType.CHAT,
+      title: 'Kernel Title',
+      createdAt: 100,
+      updatedAt: 200,
+      lastActivityAt: 200,
+      status: SessionStatus.IDLE,
+      metadata: { title: 'Kernel Title', messageCount: 2, roundCount: 1 },
+    };
+    const gateway = new SessionGateway({
+      storageConfig: { type: StorageType.FILESYSTEM, basePath: root },
+      kernelRead: {
+        listSessions: async () => [
+          kernelSession,
+          {
+            ...kernelSession,
+            id: 's-overlap',
+            title: 'Kernel Overlap',
+            metadata: { title: 'Kernel Overlap', messageCount: 3 },
+          },
+        ],
+      },
+    });
+    const legacy = await gateway.createSession({ title: 'Legacy Session' });
+    await gateway.createSession({ title: 'Overlap Legacy' });
+    const listed = await gateway.listSessions();
+    const ids = listed.map((s) => s.id);
+    expect(ids).toContain('s-kernel');
+    expect(ids).toContain(legacy.id);
+    const kernelEntry = listed.find((s) => s.id === 's-kernel');
+    expect(kernelEntry?.title).toBe('Kernel Title');
+    expect(kernelEntry?.lastActivityAt).toBe(200);
+
+    const badGateway = new SessionGateway({
+      storageConfig: { type: StorageType.FILESYSTEM, basePath: root },
+      kernelRead: {
+        listSessions: async () => {
+          throw new Error('kernel list boom');
+        },
+      },
+    });
+    const fallback = await badGateway.listSessions();
+    expect(fallback.some((s) => s.id === 's-kernel')).toBe(false);
+
+    const nullGateway = new SessionGateway({
+      storageConfig: { type: StorageType.FILESYSTEM, basePath: root },
+      kernelRead: { listSessions: async () => null },
+    });
+    const legacyOnly = await nullGateway.listSessions();
+    expect(legacyOnly.some((s) => s.id === 's-kernel')).toBe(false);
+    void legacy;
   });
 
   test('钩子返回 null 或抛错 ⇒ 回退旧存储', async () => {

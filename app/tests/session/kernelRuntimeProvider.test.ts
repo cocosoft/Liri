@@ -102,6 +102,34 @@ describe('内核运行时生产提供器（P3）', () => {
     );
   });
 
+  test('动态启用/停用：同一 provider 在策略文件创建后生效，删除后停用，重建后恢复', async () => {
+    const { dataDir, hash, policyPath } = setupPaths();
+    const provider = createKernelRuntimeProvider({
+      dataDir,
+      worktreeHash: hash,
+    });
+    expect(provider.getKernelStreamAppend()).toBeNull();
+    writeFileSync(
+      policyPath,
+      JSON.stringify({ mode: 'all', allowlist: [], disableList: [] }),
+      'utf-8'
+    );
+    const first = provider.getKernelStreamAppend();
+    expect(first).not.toBeNull();
+    rmSync(policyPath, { force: true });
+    expect(provider.getKernelStreamAppend()).toBeNull();
+    expect(provider.getKernelStreamRead()).toBeNull();
+    writeFileSync(
+      policyPath,
+      JSON.stringify({ mode: 'all', allowlist: [], disableList: [] }),
+      'utf-8'
+    );
+    const second = provider.getKernelStreamAppend();
+    expect(second).not.toBeNull();
+    expect(second).toBe(first);
+    await provider.close();
+  });
+
   test('已迁移会话在策略允许时可经提供器写入内核；未迁移 fail-closed', async () => {
     const { dataDir, hash, policyPath, kernelRoot, legacyDirFor } =
       setupPaths();

@@ -91,16 +91,17 @@ export class KernelRuntimeProvider {
 
   getKernelStreamAppend(): ScopedStreamAppend | null {
     const { dataDir, hash, key } = this.resolveContext();
-    if (this.cachedKey === key) return this.cachedAppend;
-    if (this.disabledKey === key) return null;
-
     const policyPath = join(dataDir, KERNEL_POLICY_FILE_NAME);
+    // 每次检查策略文件存在性：支持维护命令在线启用（无文件→有文件）与停用（删除文件），
+    // 不再需要重启进程；沿用已有运行时（若曾启用）避免重复打开写句柄。
     if (!existsSync(policyPath)) {
       this.disabledKey = key;
-      this.cachedKey = key;
-      this.cachedAppend = null;
       return null;
     }
+    if (this.cachedKey === key && this.cachedAppend) {
+      return this.cachedAppend;
+    }
+    this.disabledKey = '';
 
     const port = new JsonlSessionPersistence(
       join(dataDir, KERNEL_SESSIONS_DIR_NAME)

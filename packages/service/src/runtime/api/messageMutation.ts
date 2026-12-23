@@ -41,13 +41,17 @@
 import {
   addDeletedRange,
   isSeqInDeletedRanges,
-} from '@modules/session/storage/deletedRanges';
-import type { SessionManager } from '@modules/session/types/session';
-import type { RuntimeChatManagerRef } from './runtimeChatManagerRef';
-import { getLogger } from '@openliri/infra/monitoring';
-import { handleError } from '@openliri/infra/error';
+} from "@modules/session/storage/deletedRanges";
+import {
+  getSessionGatewayKernelProjectionProvider,
+  type SessionProjectionOverlay,
+} from "@modules/session";
+import type { SessionManager } from "@modules/session/types/session";
+import type { RuntimeChatManagerRef } from "./runtimeChatManagerRef";
+import { getLogger } from "@openliri/infra/monitoring";
+import { handleError } from "@openliri/infra/error";
 
-const logger = getLogger('runtime:api:CoreAPIImpl');
+const logger = getLogger("runtime:api:CoreAPIImpl");
 
 /**
  * B3（2026-10-05）：宿主依赖（全 getter，零初始化顺序陷阱）。
@@ -58,11 +62,11 @@ export interface MessageMutationDeps {
   /** C20（宿主 `CoreAPIImpl.cleanupOrphanAttachments`）：删除消息后清理孤儿附件。 */
   getCleanupOrphanAttachments: () => (
     sessionId: string,
-    ids: string[]
+    ids: string[],
   ) => Promise<void>;
   /** B2 模块（public `_deriveSessionMessagesFromEvents`）：事件派生消息（墓碑区间定位用）。 */
   getDeriveSessionMessagesFromEvents: () => (
-    sessionId: string
+    sessionId: string,
   ) => Promise<unknown>;
 }
 
@@ -77,7 +81,7 @@ export class MessageMutation {
     messageId: string,
     blocks: Array<Record<string, unknown>>,
     text?: string,
-    override?: { content?: string; hiddenBlockIds?: string[] }
+    override?: { content?: string; hiddenBlockIds?: string[] },
   ): Promise<void> {
     await this.deps
       .getChatManager()
@@ -97,11 +101,11 @@ export class MessageMutation {
   private async persistMessageOverride(
     sessionId: string,
     messageId: string,
-    override: { content?: string; hiddenBlockIds?: string[] }
+    override: { content?: string; hiddenBlockIds?: string[] },
   ): Promise<void> {
     const session = this.deps.getSessionManager().getSession(sessionId);
     if (!session?.metadata) {
-      logger.warn('updateMessageBlocks: 会话未加载，读时覆盖未写入', {
+      logger.warn("updateMessageBlocks: 会话未加载，读时覆盖未写入", {
         sessionId,
         messageId,
       });
@@ -109,7 +113,7 @@ export class MessageMutation {
     }
     const metadata = session.metadata as Record<string, unknown>;
     const previous =
-      metadata.messageOverrides && typeof metadata.messageOverrides === 'object'
+      metadata.messageOverrides && typeof metadata.messageOverrides === "object"
         ? (metadata.messageOverrides as Record<string, unknown>)
         : {};
     // 只存小字段（正文 + 隐藏块 id）；存整份 blocks 会让 session.json 膨胀到百 KB
@@ -137,9 +141,56 @@ export class MessageMutation {
       }
     } catch (err) {
       await handleError(err, {
-        module: 'runtime:api',
-        action: 'updateMessageBlocks:persistOverride',
+        module: "runtime:api",
+        action: "updateMessageBlocks:persistOverride",
         context: { sessionId, messageId },
+      });
+    }
+    await this.appendKernelProjectionSnapshot(sessionId);
+  }
+
+  /**
+   * 把当前会话 metadata 的删除墓碑/消息编辑快照追加为内核事件（仅内核承载会话生效）；
+   * 失败不阻断消息修改（metadata 兼容覆盖仍生效），记录告警供观测。
+   */
+  private async appendKernelProjectionSnapshot(
+    sessionId: string,
+  ): Promise<void> {
+    const provider = getSessionGatewayKernelProjectionProvider();
+    if (!provider) return;
+    try {
+      let metadata = this.deps.getSessionManager().getSession(sessionId)
+        ?.metadata as Record<string, unknown> | undefined;
+      if (!metadata) {
+        const gateway = this.deps.getChatManager().getSessionGateway?.();
+        const stored = (await gateway?.getSession(sessionId)) as {
+          metadata?: Record<string, unknown>;
+        } | null;
+        metadata = stored?.metadata;
+      }
+      if (!metadata) return;
+      const deletedMessageRanges = Array.isArray(metadata.deletedMessageRanges)
+        ? (metadata.deletedMessageRanges as SessionProjectionOverlay["deletedMessageRanges"])
+        : [];
+      const messageOverrides =
+        metadata.messageOverrides &&
+        typeof metadata.messageOverrides === "object"
+          ? (metadata.messageOverrides as SessionProjectionOverlay["messageOverrides"])
+          : {};
+      const result = await provider.appendProjection(sessionId, {
+        deletedMessageRanges,
+        messageOverrides,
+      });
+      if (!result.ok && !result.skipped) {
+        logger.warn("内核投影事件写入失败（metadata 兼容覆盖仍生效）", {
+          sessionId,
+          reason: result.reason,
+        });
+      }
+    } catch (err) {
+      logger.warn("内核投影事件写入异常（metadata 兼容覆盖仍生效）", {
+        sessionId,
+        error: err instanceof Error ? err.message : String(err),
       });
     }
   }
@@ -149,17 +200,17 @@ export class MessageMutation {
    */
   async deleteMessage(
     sessionId: string,
-    messageId: string
+    messageId: string,
   ): Promise<{ success: boolean; messages: Array<Record<string, unknown>> }> {
     const gateway = this.deps.getChatManager().getSessionGateway();
     if (!gateway) {
-      throw new Error('SessionGateway not available');
+      throw new Error("SessionGateway not available");
     }
 
     // 并发防护：检查是否正在流式输出
     const session = this.deps.getSessionManager().getSession(sessionId);
     if (session?.metadata?.isStreaming) {
-      const err = new Error('Cannot delete message while streaming');
+      const err = new Error("Cannot delete message while streaming");
       (err as unknown as Record<string, unknown>).statusCode = 409;
       throw err;
     }
@@ -168,12 +219,12 @@ export class MessageMutation {
     const messages = await gateway.getMessages(sessionId);
     const targetMsg = messages.find((m) => m.id === messageId);
     if (!targetMsg) {
-      const err = new Error('Message not found');
+      const err = new Error("Message not found");
       (err as unknown as Record<string, unknown>).statusCode = 404;
       throw err;
     }
-    if (targetMsg.role !== 'user' && targetMsg.role !== 'assistant') {
-      const err = new Error('Only user or assistant messages can be deleted');
+    if (targetMsg.role !== "user" && targetMsg.role !== "assistant") {
+      const err = new Error("Only user or assistant messages can be deleted");
       (err as unknown as Record<string, unknown>).statusCode = 400;
       throw err;
     }
@@ -189,7 +240,7 @@ export class MessageMutation {
      * 删除这类消息不会让 `role: 'tool'` 结果失去归属；反之直接拒绝。
      * `blocks` 里的 tool_call 仅用于前端展示，故只作兜底判断。
      */
-    const singleAssistant = targetMsg.role === 'assistant';
+    const singleAssistant = targetMsg.role === "assistant";
     if (singleAssistant) {
       // 2026-11-11（P1）：**结构性判定** —— 以派生结果为准收集该消息声明的 toolCallId，
       // 并确认没有 `role:'tool'` 结果引用它们。只看 `targetMsg` 会漏：投影与派生两套
@@ -199,7 +250,7 @@ export class MessageMutation {
       try {
         derived =
           ((await this.deps.getDeriveSessionMessagesFromEvents()(
-            sessionId
+            sessionId,
           )) as Array<Record<string, unknown>> | null) ?? null;
       } catch {
         // @ignore-catch — 下方按 fail-closed 处理（无法证明无归属就不删）
@@ -207,14 +258,12 @@ export class MessageMutation {
       }
       if (!derived) {
         const err = new Error(
-          'Cannot verify tool ownership; refusing to delete assistant message'
+          "Cannot verify tool ownership; refusing to delete assistant message",
         );
         (err as unknown as Record<string, unknown>).statusCode = 409;
         throw err;
       }
-      const derivedTarget = derived.find(
-        (message) => message.id === messageId
-      );
+      const derivedTarget = derived.find((message) => message.id === messageId);
       if (derivedTarget) {
         for (const id of collectDeclaredToolCallIds(derivedTarget)) {
           declared.add(id);
@@ -222,12 +271,11 @@ export class MessageMutation {
       }
       const stillReferenced = derived.some(
         (message) =>
-          message.role === 'tool' &&
-          declared.has(toolCallIdOf(message) ?? '')
+          message.role === "tool" && declared.has(toolCallIdOf(message) ?? ""),
       );
       if (declared.size > 0 || stillReferenced) {
         const err = new Error(
-          'Assistant message with tool calls cannot be deleted individually'
+          "Assistant message with tool calls cannot be deleted individually",
         );
         (err as unknown as Record<string, unknown>).statusCode = 400;
         throw err;
@@ -249,7 +297,7 @@ export class MessageMutation {
     let turnEndIndex = messages.length;
     if (!singleAssistant) {
       for (let i = targetIndex + 1; i < messages.length; i++) {
-        if (messages[i].role === 'user') {
+        if (messages[i].role === "user") {
           turnEndIndex = i;
           break;
         }
@@ -267,11 +315,11 @@ export class MessageMutation {
     let endSeq: number | null = null;
     try {
       const derived = (await this.deps.getDeriveSessionMessagesFromEvents()(
-        sessionId
+        sessionId,
       )) as Array<{ id: string; role: string; lastEventSeq?: number }> | null;
       const idx = derived?.findIndex((m) => m.id === messageId) ?? -1;
       const from = idx >= 0 ? derived?.[idx]?.lastEventSeq : undefined;
-      if (idx >= 0 && typeof from === 'number' && Number.isFinite(from)) {
+      if (idx >= 0 && typeof from === "number" && Number.isFinite(from)) {
         startSeq = from;
         if (singleAssistant) {
           // 单条 assistant：墓碑只覆盖**本条**的 seq（闭区间），不波及相邻消息
@@ -279,26 +327,26 @@ export class MessageMutation {
         } else {
           const nextUser = derived
             ?.slice(idx + 1)
-            .find((m) => m.role === 'user');
+            .find((m) => m.role === "user");
           const nextSeq = nextUser?.lastEventSeq;
           endSeq =
-            typeof nextSeq === 'number' && Number.isFinite(nextSeq)
+            typeof nextSeq === "number" && Number.isFinite(nextSeq)
               ? Math.max(nextSeq - 1, from)
               : null;
         }
       }
     } catch (err) {
       await handleError(err, {
-        module: 'runtime:api',
-        action: 'deleteMessage:computeDeletedRange',
+        module: "runtime:api",
+        action: "deleteMessage:computeDeletedRange",
         context: { sessionId, messageId },
       });
     }
 
     if (startSeq === undefined) {
       logger.warn(
-        'deleteMessage: 未能定位该轮的事件 seq 区间，墓碑未写入（投影侧仍已整轮删除）',
-        { sessionId, messageId, turnMessageIds }
+        "deleteMessage: 未能定位该轮的事件 seq 区间，墓碑未写入（投影侧仍已整轮删除）",
+        { sessionId, messageId, turnMessageIds },
       );
     } else {
       const ranges = addDeletedRange(session?.metadata?.deletedMessageRanges, {
@@ -319,8 +367,8 @@ export class MessageMutation {
         }
       } catch (err) {
         await handleError(err, {
-          module: 'runtime:api',
-          action: 'deleteMessage:persistDeletedRange',
+          module: "runtime:api",
+          action: "deleteMessage:persistDeletedRange",
           context: { sessionId, messageId, ranges },
         });
       }
@@ -328,17 +376,18 @@ export class MessageMutation {
 
     // 投影侧：删除该轮全部条目（用户消息 + 其助手/工具回复）
     await gateway.deleteMessages(sessionId, turnMessageIds);
+    await this.appendKernelProjectionSnapshot(sessionId);
 
     // 附件清理（引用计数归零时删除文件）
     this.deps
       .getCleanupOrphanAttachments()(sessionId, turnMessageIds)
       .catch((err) => {
-        logger.debug('附件清理失败（非关键）', { error: String(err) });
+        logger.debug("附件清理失败（非关键）", { error: String(err) });
       });
 
     // 审计日志
-    logger.info('Message deleted', {
-      module: 'audit:message',
+    logger.info("Message deleted", {
+      module: "audit:message",
       sessionId,
       messageId,
       // N-50：记录整轮删除范围 + 事件 seq 墓碑，便于追溯"连带删了哪些回复"
@@ -354,7 +403,7 @@ export class MessageMutation {
       messages: updatedMessages.map((m) => ({
         id: m.id,
         role: m.role,
-        content: typeof m.content === 'string' ? m.content : '',
+        content: typeof m.content === "string" ? m.content : "",
         timestamp: m.timestamp,
       })),
     };
@@ -379,12 +428,12 @@ export class MessageMutation {
       (m) =>
         !isSeqInDeletedRanges(
           (m as { lastEventSeq?: unknown }).lastEventSeq,
-          ranges
-        )
+          ranges,
+        ),
     );
     if (kept.length !== messages.length) {
-      logger.info('已按删除墓碑过滤事件派生消息', {
-        module: 'runtime:api',
+      logger.info("已按删除墓碑过滤事件派生消息", {
+        module: "runtime:api",
         sessionId,
         before: messages.length,
         after: kept.length,
@@ -399,7 +448,7 @@ export class MessageMutation {
    */
   async truncateMessages(
     sessionId: string,
-    beforeMessageId: string
+    beforeMessageId: string,
   ): Promise<{
     success: boolean;
     messages: Array<Record<string, unknown>>;
@@ -409,13 +458,13 @@ export class MessageMutation {
   }> {
     const gateway = this.deps.getChatManager().getSessionGateway();
     if (!gateway) {
-      throw new Error('SessionGateway not available');
+      throw new Error("SessionGateway not available");
     }
 
     // 并发防护：检查是否正在流式输出
     const session = this.deps.getSessionManager().getSession(sessionId);
     if (session?.metadata?.isStreaming) {
-      const err = new Error('Cannot rollback while streaming');
+      const err = new Error("Cannot rollback while streaming");
       (err as unknown as Record<string, unknown>).statusCode = 409;
       throw err;
     }
@@ -425,7 +474,7 @@ export class MessageMutation {
       (session?.metadata?.rollbackCount as number) ?? 0;
     const MAX_ROLLBACKS = 5;
     if (rollbackCount >= MAX_ROLLBACKS) {
-      const err = new Error('Rollback limit reached (max 5)');
+      const err = new Error("Rollback limit reached (max 5)");
       (err as unknown as Record<string, unknown>).statusCode = 429;
       throw err;
     }
@@ -434,12 +483,12 @@ export class MessageMutation {
     const messages = await gateway.getMessages(sessionId);
     const targetIndex = messages.findIndex((m) => m.id === beforeMessageId);
     if (targetIndex === -1) {
-      const err = new Error('Target message not found');
+      const err = new Error("Target message not found");
       (err as unknown as Record<string, unknown>).statusCode = 404;
       throw err;
     }
-    if (messages[targetIndex].role !== 'user') {
-      const err = new Error('Can only rollback to a user message');
+    if (messages[targetIndex].role !== "user") {
+      const err = new Error("Can only rollback to a user message");
       (err as unknown as Record<string, unknown>).statusCode = 400;
       throw err;
     }
@@ -462,14 +511,14 @@ export class MessageMutation {
         undoResults = await this.deps
           .getChatManager()
           .undoRoundsSince(sessionId, targetRoundId, maxRound, roundIndex);
-        logger.info('File rollback completed', {
+        logger.info("File rollback completed", {
           sessionId,
           targetRoundId,
           undoCount: undoResults.length,
           failedCount: undoResults.filter((r) => !r.success).length,
         });
       } catch (err) {
-        logger.warn('File rollback failed, continuing with message deletion', {
+        logger.warn("File rollback failed, continuing with message deletion", {
           error: err instanceof Error ? err.message : String(err),
         });
       }
@@ -482,12 +531,12 @@ export class MessageMutation {
     this.deps
       .getCleanupOrphanAttachments()(sessionId, deletedMessageIds)
       .catch((err) => {
-        logger.debug('附件清理失败（非关键）', { error: String(err) });
+        logger.debug("附件清理失败（非关键）", { error: String(err) });
       });
 
     // 审计日志
-    logger.info('Messages truncated (rollback)', {
-      module: 'audit:message',
+    logger.info("Messages truncated (rollback)", {
+      module: "audit:message",
       sessionId,
       beforeMessageId,
       deletedMessageIds,
@@ -511,7 +560,7 @@ export class MessageMutation {
       messages: updatedMessages.map((m) => ({
         id: m.id,
         role: m.role,
-        content: typeof m.content === 'string' ? m.content : '',
+        content: typeof m.content === "string" ? m.content : "",
         timestamp: m.timestamp,
       })),
       remainingRollbacks: MAX_ROLLBACKS - (rollbackCount + 1),
@@ -529,14 +578,14 @@ export class MessageMutation {
  */
 function collectDeclaredToolCallIds(message: unknown): Set<string> {
   const ids = new Set<string>();
-  if (!message || typeof message !== 'object') return ids;
+  if (!message || typeof message !== "object") return ids;
   const record = message as Record<string, unknown>;
   const declared = (record.metadata as { tool_calls?: unknown } | undefined)
     ?.tool_calls;
   if (Array.isArray(declared)) {
     for (const call of declared) {
       const id = (call as { id?: unknown } | null)?.id;
-      if (typeof id === 'string' && id) ids.add(id);
+      if (typeof id === "string" && id) ids.add(id);
     }
   }
   if (Array.isArray(record.blocks)) {
@@ -547,9 +596,9 @@ function collectDeclaredToolCallIds(message: unknown): Set<string> {
         toolCall?: { id?: string };
       } | null;
       if (!shape) continue;
-      if (shape.type !== 'tool_call' && shape.type !== 'tool_use') continue;
+      if (shape.type !== "tool_call" && shape.type !== "tool_use") continue;
       const id = shape.toolCallId ?? shape.toolCall?.id;
-      if (typeof id === 'string' && id) ids.add(id);
+      if (typeof id === "string" && id) ids.add(id);
     }
   }
   return ids;
@@ -557,14 +606,13 @@ function collectDeclaredToolCallIds(message: unknown): Set<string> {
 
 /** 2026-11-11（P1）：取 tool 消息引用的 toolCallId（投影 / 派生两套字段）。 */
 function toolCallIdOf(message: Record<string, unknown>): string | undefined {
-  if (typeof message.toolCallId === 'string' && message.toolCallId) {
+  if (typeof message.toolCallId === "string" && message.toolCallId) {
     return message.toolCallId;
   }
   const metadata = message.metadata as
-    | { toolCallId?: unknown; tool_call_id?: unknown }
-    | undefined;
+    { toolCallId?: unknown; tool_call_id?: unknown } | undefined;
   for (const value of [metadata?.toolCallId, metadata?.tool_call_id]) {
-    if (typeof value === 'string' && value) return value;
+    if (typeof value === "string" && value) return value;
   }
   return undefined;
 }

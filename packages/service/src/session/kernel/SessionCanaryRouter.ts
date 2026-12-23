@@ -10,13 +10,13 @@ import {
   SESSION_FACT_SOURCE,
   SessionCanaryPolicyStore,
   resolveSessionFactSource,
-} from './SessionCanaryPolicy';
+} from "./SessionCanaryPolicy";
 import {
   enforceSessionCanaryGate,
   type SessionCanaryGateDecision,
-} from './SessionCanaryGate';
-import { scanSessionShadow } from './SessionShadowScanner';
-import type { SessionPersistencePort } from '../contracts/sessionPersistenceContract';
+} from "./SessionCanaryGate";
+import { scanSessionShadow } from "./SessionShadowScanner";
+import type { SessionPersistencePort } from "../contracts/sessionPersistenceContract";
 
 export interface SessionCanaryRouterOptions {
   store: SessionCanaryPolicyStore;
@@ -29,6 +29,8 @@ export interface SessionCanaryRouterOptions {
 
 export interface RouteSessionOptions {
   isNewSession?: boolean;
+  /** 调用方已确认会话由内核承载（如投影事件追加），跳过影子重扫直接路由内核 */
+  forceKernel?: boolean;
 }
 
 export class SessionCanaryRouter {
@@ -36,8 +38,16 @@ export class SessionCanaryRouter {
 
   async decide(
     sessionId: string,
-    routeOptions: RouteSessionOptions = {}
+    routeOptions: RouteSessionOptions = {},
   ): Promise<SessionCanaryGateDecision> {
+    if (routeOptions.forceKernel === true) {
+      return {
+        sessionId,
+        source: SESSION_FACT_SOURCE.kernel,
+        allowedKernel: true,
+        reason: "forced-kernel",
+      };
+    }
     const isNewSession = routeOptions.isNewSession === true;
     const policy = await this.options.store.load();
     const desired = resolveSessionFactSource(policy, sessionId, {
@@ -48,8 +58,7 @@ export class SessionCanaryRouter {
     if (desired === SESSION_FACT_SOURCE.kernel && !isNewSession) {
       shadow = await scanSessionShadow({
         sessionId,
-        legacyFilePath:
-          this.options.legacyFilePathForSession(sessionId),
+        legacyFilePath: this.options.legacyFilePathForSession(sessionId),
         port: this.options.port,
       });
     }

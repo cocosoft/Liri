@@ -26,21 +26,22 @@ export function computeRollbackDeletedRange(
   }
   let boundary = 0;
   let minExtra = Number.POSITIVE_INFINITY;
+  let maxHidden = 0;
   for (const m of derived) {
     const seq = m.lastEventSeq;
     if (typeof seq !== 'number' || !Number.isFinite(seq)) continue;
     const id = typeof m.id === 'string' ? m.id : '';
     if (id && checkpointIds.has(id)) {
       if (seq > boundary) boundary = seq;
-    } else if (seq < minExtra) {
-      minExtra = seq;
+    } else {
+      if (seq < minExtra) minExtra = seq;
+      if (seq > maxHidden) maxHidden = seq;
     }
   }
   if (!Number.isFinite(minExtra)) return null;
   if (boundary > 0) {
     // 只隐藏检查点边界之后的派生消息；若额外消息全在边界内则不生成墓碑
     if (
-      minExtra <= boundary &&
       !derived.some((m) => {
         const id = typeof m.id === 'string' ? m.id : '';
         return (
@@ -52,7 +53,8 @@ export function computeRollbackDeletedRange(
     ) {
       return null;
     }
-    return { startSeq: boundary + 1, endSeq: null };
+    // 闭区间上界取当前待隐藏消息的最大 seq，避免 endSeq=null 永久隐藏回滚后的新消息
+    return { startSeq: boundary + 1, endSeq: maxHidden };
   }
-  return { startSeq: minExtra, endSeq: null };
+  return { startSeq: minExtra, endSeq: maxHidden };
 }

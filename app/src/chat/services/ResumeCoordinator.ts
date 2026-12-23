@@ -27,6 +27,11 @@
  */
 
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
+import { getLogger } from '@openliri/infra/monitoring';
+import {
+  getSessionGatewayKernelProjectionProvider,
+  type SessionProjectionOverlay,
+} from '@modules/session';
 import { createCheckpointService } from './SessionCheckpointService.js';
 import { getLocalSession } from './ChatHelper';
 import type {
@@ -34,6 +39,8 @@ import type {
   CreateSessionParams,
 } from '@modules/session/types/session.js';
 import { DataSessionStatus } from '@openliri/kernel';
+
+const logger = getLogger('chat:services:ResumeCoordinator');
 
 /**
  * ResumeCoordinator 门面依赖
@@ -212,6 +219,40 @@ export class ResumeCoordinator {
     }
     if (this.persistSessionDelegate) {
       await this.persistSessionDelegate(updated);
+    }
+    // 内核承载会话：回滚墓碑同步追加投影事件快照（仅日志事实源生效；旧链返回 skipped）
+    const projectionProvider = getSessionGatewayKernelProjectionProvider();
+    if (projectionProvider) {
+      const deletedMessageRanges = Array.isArray(
+        nextMetadata.deletedMessageRanges
+      )
+        ? (nextMetadata.deletedMessageRanges as SessionProjectionOverlay['deletedMessageRanges'])
+        : [];
+      const messageOverrides =
+        nextMetadata.messageOverrides &&
+        typeof nextMetadata.messageOverrides === 'object'
+          ? (nextMetadata.messageOverrides as SessionProjectionOverlay['messageOverrides'])
+          : {};
+      try {
+        const appended = await projectionProvider.appendProjection(updated.id, {
+          deletedMessageRanges,
+          messageOverrides,
+        });
+        if (!appended.ok && !appended.skipped) {
+          logger.warn(
+            '检查点回滚：内核投影事件追加失败（metadata 墓碑仍生效）',
+            {
+              sessionId: updated.id,
+              reason: appended.reason,
+            }
+          );
+        }
+      } catch (err) {
+        logger.warn('检查点回滚：内核投影事件追加异常（metadata 墓碑仍生效）', {
+          sessionId: updated.id,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
     }
     this.chatSessions.set(updated.id, updated);
 

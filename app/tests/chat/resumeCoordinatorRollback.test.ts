@@ -2,8 +2,13 @@
  * P1-6：检查点回滚必须真正应用并持久化会话消息/metadata/state，
  * 不能只计算 diff 后返回成功。
  */
-import { describe, expect, it, vi } from 'bun:test';
+import { afterEach, describe, expect, it, vi } from 'bun:test';
 import { ResumeCoordinator } from '../../src/chat/services/ResumeCoordinator';
+import { setSessionGatewayKernelProjectionProvider } from '@modules/session/gateway/kernelProjection';
+
+afterEach(() => {
+  setSessionGatewayKernelProjectionProvider(null);
+});
 
 const checkpointMessages = [{ id: 'm1', role: 'user', content: 'hello' }];
 const currentMessages = [
@@ -33,7 +38,14 @@ describe('ResumeCoordinator.rollbackToCheckpoint（P1-6）', () => {
     ]);
     const computeDeletedRange = vi.fn(async () => ({
       startSeq: 10,
-      endSeq: null,
+      endSeq: 20,
+    }));
+    const projectionCalls: Array<{ id: string; overlay: unknown }> = [];
+    setSessionGatewayKernelProjectionProvider(() => ({
+      appendProjection: async (id, overlay) => {
+        projectionCalls.push({ id, overlay });
+        return { ok: true };
+      },
     }));
     const checkpointService = {
       getCheckpoint: async () => ({
@@ -75,8 +87,17 @@ describe('ResumeCoordinator.rollbackToCheckpoint（P1-6）', () => {
     expect(result.session.title).toBe('cp-title');
     expect(result.session.metadata).toMatchObject({
       title: 'cp-title',
-      deletedMessageRanges: [{ startSeq: 10, endSeq: null }],
+      deletedMessageRanges: [{ startSeq: 10, endSeq: 20 }],
     });
+    expect(projectionCalls).toEqual([
+      {
+        id: 'sess-rb',
+        overlay: {
+          deletedMessageRanges: [{ startSeq: 10, endSeq: 20 }],
+          messageOverrides: {},
+        },
+      },
+    ]);
     expect(result.diff.addedMessages).toBe(1);
     expect(replaceMessages).toHaveBeenCalledWith('sess-rb', checkpointMessages);
     expect(persistSession).toHaveBeenCalled();

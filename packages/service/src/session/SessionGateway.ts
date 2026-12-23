@@ -3,44 +3,44 @@
  * 整合所有Session相关模块，提供统一入口
  */
 
-import { randomUUID } from 'crypto';
+import { randomUUID } from "crypto";
 
-import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
-import { SpanStatusCode } from '@opentelemetry/api';
-import { handleError } from '@openliri/infra/error';
+import { getLogger, getOTelTracing } from "@openliri/infra/monitoring";
+import { SpanStatusCode } from "@opentelemetry/api";
+import { handleError } from "@openliri/infra/error";
 import {
   resolveSessionsDir,
   resolveDataDir,
   resolveWorktreeHash,
-} from '@openliri/infra/environment';
+} from "@openliri/infra/environment";
 // 多租户 P1：按请求身份选择存储实例（本地身份 ⇒ 原实例，零变更）
 import {
   getRequestPrincipal,
   isLocalPrincipal,
-} from '@openliri/kernel/identity/requestScope.js';
-import { canAccessSession } from '@openliri/infra/security/identity';
-import { ownerOf } from '@openliri/infra/security/identity';
-import { ScopedStorageRegistry } from './gateway/ScopedStorageRegistry.js';
+} from "@openliri/kernel/identity/requestScope.js";
+import { canAccessSession } from "@openliri/infra/security/identity";
+import { ownerOf } from "@openliri/infra/security/identity";
+import { ScopedStorageRegistry } from "./gateway/ScopedStorageRegistry.js";
 // 2026-10-01 B14 C′ 步：原经 `@modules/context` 桶取用 ⇒ 改指 infra（`utils/`），
 // 解除 `session -> context`(app) 倒挂的一半（另一半 resolveContextWindow 见 D 步）。
 // 依赖 A′/B′：Context 家族已下沉类型中心、AsyncContextStorage 已迁 utils/。
-import { asyncContextStorage } from '@openliri/infra/utils/AsyncContextStorage';
+import { asyncContextStorage } from "@openliri/infra/utils/AsyncContextStorage";
 // 2026-10-01 B14b 步 3：原经 `@modules/context`(app) 取用 ⇒ 改指 infra（该实现已迁
 // `utils/ContextWindowResolver`，其 app 耦合已由该文件自持的 infra 级窗口缓存解除）。
 // ⇒ 本文件的**两条 `@modules/context` 取用**清零（第三条相对路径类型导入见下方 L29）。
-import { resolveContextWindow } from '@openliri/infra/utils/ContextWindowResolver';
+import { resolveContextWindow } from "@openliri/infra/utils/ContextWindowResolver";
 // 2026-10-01（子批 F `runtime -> query` 收口）：B13 当年判定 `FileCheckpointStorage`
 // "app 耦合、不可下沉"（其引 `chat/types/checkpoint`）—— 该前提**随 B11 失效**
 // （`checkpoint.ts` 已迁 `session/types/`(service)）⇒ 该文件已**下沉本模块** `session/storage/`，
 // B13 的 CoreAPI 门面 `getCheckpointCleanup()` 随之**作废**，本处回归**同模块直连**。
-import { FileCheckpointStorage } from './storage/FileCheckpointStorage.js';
+import { FileCheckpointStorage } from "./storage/FileCheckpointStorage.js";
 // 大文件拆分（spec file-size-debt-partition-plan §32 批 C2）：轻量会话扫描簇外迁
 import {
   listLiteSessions,
   type LiteSessionSummary,
-} from './gateway/LiteSessionLister.js';
+} from "./gateway/LiteSessionLister.js";
 // 大文件拆分（spec §34 批 C3）：FTS5 分片索引簇外迁（存储/引擎/定时器/重建/检索）
-import { SessionGatewayFtsIndex } from './gateway/GatewayFtsIndex.js';
+import { SessionGatewayFtsIndex } from "./gateway/GatewayFtsIndex.js";
 // 大文件拆分（R04-001 文件行数门禁）：fork 前置的**源会话**解析与校验外迁
 // （边界解析 / 未闭合轮次校验 / 前缀同构校验；一律分页读全前缀，免受 read() 的 1000 条窗口截断）
 // —— 2026-11-28：该簇的调用方已随 fork 实现整体外移到 `./gateway/forkSession.ts`。
@@ -49,57 +49,57 @@ import {
   forkSessionFrom,
   type ForkSessionOptions,
   type ForkSessionResult,
-} from './gateway/forkSession.js';
+} from "./gateway/forkSession.js";
 // 2026-10-01 B14b 步 3：本条为**相对路径**类型导入，此前未被识别为 `session -> context` 边
 // （写的是 `../context/...` 而非 `@modules/context`），故 B14 长期未清零的**真实根因**在此。
 // 依 B′ 步已确立约定改指类型中心（core）⇒ `session -> context` 的「文件 × 模块」对**整条消失**。
 // P1（2026-11-13，session 并入 `packages/service`）：相对路径 `../types/context` 会随搬包断链
 // ⇒ 改走模块别名（`types` 为 core 层类型中心，service→core 合法）。
-import type { SessionContext } from '@shared/types/context';
+import type { SessionContext } from "@shared/types/context";
 import {
   createTranscriptManager,
   TranscriptManager,
-} from './TranscriptManager.js';
-import type { TranscriptManagerConfig } from './TranscriptManager.js';
+} from "./TranscriptManager.js";
+import type { TranscriptManagerConfig } from "./TranscriptManager.js";
 import {
   createRemoteSessionManager,
   RemoteSessionManager,
-} from './remote/RemoteSessionManager.js';
+} from "./remote/RemoteSessionManager.js";
 import type {
   RemoteSessionConfig,
   RemoteSessionCallbacks,
-} from './remote/RemoteSessionManager.js';
+} from "./remote/RemoteSessionManager.js";
 import {
   createSessionsWebSocket,
   SessionsWebSocket,
-} from './websocket/SessionsWebSocket.js';
+} from "./websocket/SessionsWebSocket.js";
 import type {
   SessionsWebSocketConfig,
   SessionsWebSocketCallbacks,
-} from './websocket/SessionsWebSocket.js';
-import { StorageFactory } from './storage/StorageFactory.js';
-import type { UnifiedSessionStorage } from './storage/UnifiedStorage.js';
-import type { StorageConfig } from './storage/UnifiedStorage.js';
+} from "./websocket/SessionsWebSocket.js";
+import { StorageFactory } from "./storage/StorageFactory.js";
+import type { UnifiedSessionStorage } from "./storage/UnifiedStorage.js";
+import type { StorageConfig } from "./storage/UnifiedStorage.js";
 
 // 确保 FILESYSTEM 存储实现被注册（SessionGateway 默认使用）
-import './storage/FileSystemUnifiedStorage.js';
+import "./storage/FileSystemUnifiedStorage.js";
 
 import {
   CrashRecoveryManager,
   CLEAN_SHUTDOWN_MARKER,
-} from './recovery/CrashRecoveryManager.js';
-import { createGatewayTurnOpenProbe } from './recovery/fileTurnOpenProbe.js';
-import type { CrashRecoveryResult } from './recovery/CrashRecoveryManager.js';
-import type { SessionRebuildStats } from './recovery/RecoveryOrchestrator.js';
+} from "./recovery/CrashRecoveryManager.js";
+import { createGatewayTurnOpenProbe } from "./recovery/fileTurnOpenProbe.js";
+import type { CrashRecoveryResult } from "./recovery/CrashRecoveryManager.js";
+import type { SessionRebuildStats } from "./recovery/RecoveryOrchestrator.js";
 
-import { SessionType, SessionStatus } from './types/UnifiedSession.js';
-import { StorageType } from './storage/UnifiedStorage.js';
+import { SessionType, SessionStatus } from "./types/UnifiedSession.js";
+import { StorageType } from "./storage/UnifiedStorage.js";
 import type {
   UnifiedSession,
   SessionFilter,
   SessionStats,
   CreateSessionParams,
-} from './types/UnifiedSession.js';
+} from "./types/UnifiedSession.js";
 import type {
   UnifiedMessage,
   MessageType,
@@ -107,65 +107,66 @@ import type {
   SDKMessage,
   PermissionRequest,
   PermissionResponse,
-} from './types/UnifiedMessage.js';
-import type { Transcript } from './types/Transcript.js';
-import type { FTSSearchResult, FTSSearchMeta } from './FTS5SearchEngine.js';
+} from "./types/UnifiedMessage.js";
+import type { Transcript } from "./types/Transcript.js";
+import type { FTSSearchResult, FTSSearchMeta } from "./FTS5SearchEngine.js";
 
-import { SessionTokenTracker } from './TokenTracker.js';
-import type { PruningDecider } from './pruning/PruningDecider.js';
-import type { PruningResult } from './pruning/PruningStrategy.js';
-import type { SessionCompactionBridge } from './compaction/SessionCompactionBridge.js';
-import { createWiredCompactionBridge } from './compaction/ServiceAdapters.js';
-import { SessionKeyFactory } from './key/SessionKeyFactory.js';
-import type { SessionKeyFactoryConfig } from './key/SessionKeyFactory.js';
-import { SessionRouter } from './key/SessionRouter.js';
-import type { SessionSource } from './key/SessionSource.js';
+import { SessionTokenTracker } from "./TokenTracker.js";
+import type { PruningDecider } from "./pruning/PruningDecider.js";
+import type { PruningResult } from "./pruning/PruningStrategy.js";
+import type { SessionCompactionBridge } from "./compaction/SessionCompactionBridge.js";
+import { createWiredCompactionBridge } from "./compaction/ServiceAdapters.js";
+import { SessionKeyFactory } from "./key/SessionKeyFactory.js";
+import type { SessionKeyFactoryConfig } from "./key/SessionKeyFactory.js";
+import { SessionRouter } from "./key/SessionRouter.js";
+import type { SessionSource } from "./key/SessionSource.js";
 import {
   SessionLifecycleEventBus,
   createSessionLifecycleEvent,
-} from './lifecycle/index.js';
-import { SessionStore } from './SessionStore.js';
-import type { SessionStoreOptions } from './SessionStore.js';
-import { SessionPruner } from './SessionPruner.js';
+} from "./lifecycle/index.js";
+import { SessionStore } from "./SessionStore.js";
+import type { SessionStoreOptions } from "./SessionStore.js";
+import { SessionPruner } from "./SessionPruner.js";
 // D3（2026-09-22）：制品级保留（traces / checkpoints / rollback snapshots）
-import { ensureArtifactRetentionScheduler } from './ArtifactRetention.js';
-import type { PrunerOptions, PruneResult } from './SessionPruner.js';
-import { SessionLock } from './SessionLock.js';
-import type { LockOptions, LockAcquireResult } from './SessionLock.js';
-import { PriorityManager } from './qos/PriorityManager.js';
+import { ensureArtifactRetentionScheduler } from "./ArtifactRetention.js";
+import type { PrunerOptions, PruneResult } from "./SessionPruner.js";
+import { SessionLock } from "./SessionLock.js";
+import type { LockOptions, LockAcquireResult } from "./SessionLock.js";
+import { PriorityManager } from "./qos/PriorityManager.js";
 import type {
   SessionPriorityLevel,
   SessionPriority,
   QoSLevel,
-} from './qos/SessionPriority.js';
-import { QoSEnforcer } from './qos/QoSEnforcer.js';
-import { BudgetTracker } from './budget/BudgetTracker.js';
-import { BudgetEnforcer } from './budget/BudgetEnforcer.js';
+} from "./qos/SessionPriority.js";
+import { QoSEnforcer } from "./qos/QoSEnforcer.js";
+import { BudgetTracker } from "./budget/BudgetTracker.js";
+import { BudgetEnforcer } from "./budget/BudgetEnforcer.js";
 import type {
   SessionTokenBudgetConfig,
   BudgetDecision,
   BudgetPeriod,
-} from './budget/BudgetTypes.js';
-import { SessionArchiver } from './archive/SessionArchiver.js';
-import type { ArchivableSession } from './archive/SessionArchiver.js';
+} from "./budget/BudgetTypes.js";
+import { SessionArchiver } from "./archive/SessionArchiver.js";
+import type { ArchivableSession } from "./archive/SessionArchiver.js";
 import type {
   ArchiveResult,
   ArchiveTrigger,
   ArchiveMetadata,
-} from './archive/ArchiveTypes.js';
-import { UnifiedStorageAdapter } from './storage/UnifiedStorageAdapter.js';
+} from "./archive/ArchiveTypes.js";
+import { UnifiedStorageAdapter } from "./storage/UnifiedStorageAdapter.js";
 
-const logger = getLogger('session:gateway');
+const logger = getLogger("session:gateway");
 
 /**
  * 网关可选内核读取钩子（阶段 P3）：
  * `getMessages` 返回 null 表示会话仍由旧存储承载（回退旧链）；返回数组表示内核接管。
  */
-export type { SessionGatewayKernelRead } from './gateway/kernelRead.js';
+export type { SessionGatewayKernelRead } from "./gateway/kernelRead.js";
 import {
   getSessionGatewayKernelReadProvider,
   type SessionGatewayKernelRead,
-} from './gateway/kernelRead.js';
+} from "./gateway/kernelRead.js";
+import { getSessionGatewayKernelForkProvider } from "./gateway/kernelFork.js";
 
 /**
  * 网关配置
@@ -253,7 +254,7 @@ export class SessionGateway {
       this.config.storageConfig ?? {
         type: StorageType.FILESYSTEM,
         basePath: resolveSessionsDir(),
-      }
+      },
     );
     // FTS 簇门面（依赖已就绪的 storage；构造期无 IO —— 与拆分前一致）
     this.fts = new SessionGatewayFtsIndex({ storage: this.storage });
@@ -262,7 +263,7 @@ export class SessionGateway {
     // P0-0-2：打印 SessionGateway 构造处 basePath 冻结点实例值（评审#3 增量一）
     // P2-3：basePath 空串不生效（?? 不拦截空串），统一回退默认目录。
     const gatewayBasePath = this.storage.getStorageInfo()?.basePath;
-    logger.info('SessionGateway:构造 basePath 实例值', {
+    logger.info("SessionGateway:构造 basePath 实例值", {
       basePath:
         gatewayBasePath && gatewayBasePath.trim()
           ? gatewayBasePath
@@ -270,20 +271,20 @@ export class SessionGateway {
     });
     // P0-0-1：启动日志打印分区键 hash 实际值（评审#3 增量一），
     // 与 resolveSessionsDir() 实际值对照，根治"分区错位"类问题排查无证据。
-    logger.info('SessionGateway:分区键 hash 实际值', {
+    logger.info("SessionGateway:分区键 hash 实际值", {
       worktreeHash: resolveWorktreeHash(),
       sessionsDir: resolveSessionsDir(),
     });
 
     this.transcriptManager = createTranscriptManager(
       this.storage,
-      this.config.transcriptConfig
+      this.config.transcriptConfig,
     );
 
     this.crashRecoveryManager = new CrashRecoveryManager({
       storage: this.storage,
       isTurnOpen: createGatewayTurnOpenProbe(
-        this.config.storageConfig?.basePath
+        this.config.storageConfig?.basePath,
       ),
     });
 
@@ -502,7 +503,7 @@ export class SessionGateway {
       new SessionStore({
         storage: adapter,
         ...options?.storeOptions,
-      })
+      }),
     );
 
     this.setSessionPruner(
@@ -510,8 +511,9 @@ export class SessionGateway {
         adapter,
         options?.prunerOptions,
         // 联动清理被剪枝会话的检查点（按 sessionId 精确匹配，不匹配则无操作）
-        (id: string) => new FileCheckpointStorage().deleteSessionCheckpoints(id)
-      )
+        (id: string) =>
+          new FileCheckpointStorage().deleteSessionCheckpoints(id),
+      ),
     );
     this.setSessionLock(new SessionLock());
     this.setPriorityManager(new PriorityManager());
@@ -591,13 +593,13 @@ export class SessionGateway {
       userId?: string;
       chatType?: string;
       sessionSource?: SessionSource;
-    } = {}
+    } = {},
   ): Promise<UnifiedSession> {
     const otel = getOTelTracing();
-    const span = otel.startSpanSafe('SessionGateway.createSession');
+    const span = otel.startSpanSafe("SessionGateway.createSession");
     const startedAt = Date.now();
     // 入口日志：记录创建请求的参数摘要（排除大字段），用于排查 id 来源与重复创建
-    logger.debug('createSession:入口', {
+    logger.debug("createSession:入口", {
       id: params.id ?? null,
       type: params.type ?? SessionType.LOCAL,
       title: params.title ?? null,
@@ -612,7 +614,7 @@ export class SessionGateway {
 
       if (!sessionId && this.sessionRouter && params.sessionSource) {
         sessionId = this.sessionRouter.route(params.sessionSource);
-        logger.debug('createSession:sessionId 由 sessionRouter 路由生成', {
+        logger.debug("createSession:sessionId 由 sessionRouter 路由生成", {
           sessionId,
           sessionSource: params.sessionSource,
         });
@@ -623,7 +625,7 @@ export class SessionGateway {
             chatType: params.chatType as any,
           })
           .toString();
-        logger.debug('createSession:sessionId 由 keyFactory 生成', {
+        logger.debug("createSession:sessionId 由 keyFactory 生成", {
           sessionId,
           userId: params.userId,
           chatType: params.chatType,
@@ -632,9 +634,9 @@ export class SessionGateway {
 
       sessionId = sessionId ?? randomUUID();
       if (params.id && params.id === sessionId) {
-        logger.debug('createSession:使用调用方指定 id', { sessionId });
+        logger.debug("createSession:使用调用方指定 id", { sessionId });
       } else if (sessionId && !params.id) {
-        logger.debug('createSession:fallback randomUUID 生成', { sessionId });
+        logger.debug("createSession:fallback randomUUID 生成", { sessionId });
       }
       const now = Date.now();
       // 多租户 P1：请求身份 → 会话归属（本地身份不写；调用方已显式给出则不覆盖）
@@ -664,32 +666,32 @@ export class SessionGateway {
       // （sessions.set + persistSession，且清空消息缓存）。若调用方重复提交同一 id
       // 会覆盖既有会话，warn 便于排查（不做行为变更，避免破坏既有幂等语义）。
       if (preExists) {
-        logger.warn('createSession:检测到同 id 会话已存在，即将覆盖', {
+        logger.warn("createSession:检测到同 id 会话已存在，即将覆盖", {
           sessionId,
         });
       } else {
-        logger.debug('createSession:落盘前存在性检查通过', {
+        logger.debug("createSession:落盘前存在性检查通过", {
           sessionId,
           preExists,
         });
       }
       await store.createSession(session);
-      logger.debug('createSession:storage.createSession 完成', {
+      logger.debug("createSession:storage.createSession 完成", {
         sessionId,
         costMs: Date.now() - startedAt,
       });
 
       this.eventBus?.emit(
-        createSessionLifecycleEvent('session:created', session.id, {
+        createSessionLifecycleEvent("session:created", session.id, {
           sessionKey: session.id,
           metadata: { userId: params.userId, type: params.type },
-        })
+        }),
       );
-      logger.debug('createSession:已 emit session:created 事件', {
+      logger.debug("createSession:已 emit session:created 事件", {
         sessionId: session.id,
       });
 
-      logger.info('会话已创建', {
+      logger.info("会话已创建", {
         sessionId: session.id,
         preExists,
         costMs: Date.now() - startedAt,
@@ -697,7 +699,7 @@ export class SessionGateway {
       otel.endSpanSafe(span);
       return session;
     } catch (e) {
-      logger.warn('createSession:失败', {
+      logger.warn("createSession:失败", {
         params: {
           id: params.id ?? null,
           type: params.type,
@@ -709,8 +711,8 @@ export class SessionGateway {
       otel.recordError(span, e instanceof Error ? e : new Error(String(e)));
       otel.endSpanSafe(span, SpanStatusCode.ERROR);
       await handleError(e, {
-        module: 'session:gateway',
-        action: 'createSession',
+        module: "session:gateway",
+        action: "createSession",
         rethrow: true,
       });
       throw e;
@@ -724,7 +726,7 @@ export class SessionGateway {
    */
   async forkSession(
     sourceId: string,
-    options: ForkSessionOptions = {}
+    options: ForkSessionOptions = {},
   ): Promise<ForkSessionResult> {
     // P1-12（2026-12-22）：fork 的事件日志必须与当前身份的 scoped store 同分区；
     // 此前只用构造期 storageConfig.basePath（租户请求下为空）⇒ 源/子事件落到本地共享分区。
@@ -735,6 +737,7 @@ export class SessionGateway {
       createSession: (params) => this.createSession(params),
       deleteSession: (id) => this.deleteSession(id),
       storageBasePath: scopedBasePath ?? this.config.storageConfig?.basePath,
+      kernelFork: getSessionGatewayKernelForkProvider() ?? undefined,
     });
   }
 
@@ -753,10 +756,10 @@ export class SessionGateway {
     sessionId: string,
     userId: string,
     fn: () => Promise<T>,
-    extra?: { agentName?: string; channelType?: string }
+    extra?: { agentName?: string; channelType?: string },
   ): Promise<T> {
     const ctx: SessionContext = {
-      type: 'session',
+      type: "session",
       createdAt: new Date(),
       sessionId,
       userId,
@@ -776,7 +779,7 @@ export class SessionGateway {
    */
   async updateSession(
     session: UnifiedSession,
-    options?: { touch?: boolean }
+    options?: { touch?: boolean },
   ): Promise<void> {
     // M4（2026-09-17）：会话重新激活（ACTIVE/RUNNING）时清除 cleanShutdown 标记——
     // 避免"上次优雅关闭"标记残留掩盖后续真实崩溃（恢复被跳过的误判）。
@@ -804,7 +807,9 @@ export class SessionGateway {
   }
 
   /** 注入「最后一个 turn 仍未闭合」探针；构造期已由 `createGatewayTurnOpenProbe` 默认接线，宿主注入优先。 */
-  setCrashRecoveryTurnProbe(probe?: (id: string) => boolean | Promise<boolean>): void {
+  setCrashRecoveryTurnProbe(
+    probe?: (id: string) => boolean | Promise<boolean>,
+  ): void {
     this.crashRecoveryManager.setTurnOpenProbe(probe);
   }
 
@@ -813,21 +818,21 @@ export class SessionGateway {
    */
   async deleteSession(sessionId: string): Promise<void> {
     const startedAt = Date.now();
-    logger.debug('deleteSession:入口，新链存储', { sessionId });
+    logger.debug("deleteSession:入口，新链存储", { sessionId });
 
     const store = await this.store();
     const messages = await store.getMessages(sessionId);
     // BUG-3 修复：删除前记录 messageIds，供 FTS5 索引清理使用——
     // 原实现监听器在删除后重新 getMessages 得到空数组，导致索引残留（幽灵数据）。
     const messageIds = messages.map((m) => m.id);
-    logger.debug('deleteSession:已读取消息（删除前）', {
+    logger.debug("deleteSession:已读取消息（删除前）", {
       sessionId,
       messageCount: messages.length,
       messageIds,
     });
 
     await store.deleteSession(sessionId);
-    logger.debug('deleteSession:storage.deleteSession 完成', {
+    logger.debug("deleteSession:storage.deleteSession 完成", {
       sessionId,
       costMs: Date.now() - startedAt,
     });
@@ -835,30 +840,30 @@ export class SessionGateway {
     this.sessionStore?.invalidate(sessionId);
 
     await this.transcriptManager.deleteTranscript(sessionId);
-    logger.debug('deleteSession:transcript 已删除', {
+    logger.debug("deleteSession:transcript 已删除", {
       sessionId,
     });
 
     // BUG-3 修复：事件名统一为复数 messages:deleted（原单数 message:deleted 孤发无人消费），
     // 携带 messageIds 供 :456 监听器清理 FTS5 索引。
     this.eventBus?.emit(
-      createSessionLifecycleEvent('messages:deleted', sessionId, {
+      createSessionLifecycleEvent("messages:deleted", sessionId, {
         sessionKey: sessionId,
         metadata: { messageIds, messageCount: messages.length },
-      })
+      }),
     );
-    logger.debug('deleteSession:已 emit messages:deleted 事件', {
+    logger.debug("deleteSession:已 emit messages:deleted 事件", {
       sessionId,
       messageCount: messages.length,
     });
 
     this.eventBus?.emit(
-      createSessionLifecycleEvent('session:deleted', sessionId, {
+      createSessionLifecycleEvent("session:deleted", sessionId, {
         sessionKey: sessionId,
         metadata: { messageIds, messageCount: messages.length },
-      })
+      }),
     );
-    logger.debug('deleteSession:已 emit session:deleted 事件', {
+    logger.debug("deleteSession:已 emit session:deleted 事件", {
       sessionId,
       messageCount: messages.length,
     });
@@ -867,17 +872,17 @@ export class SessionGateway {
     if (remoteSession) {
       remoteSession.disconnect();
       this.remoteSessions.delete(sessionId);
-      logger.info('deleteSession:已断开远程会话连接', { sessionId });
+      logger.info("deleteSession:已断开远程会话连接", { sessionId });
     }
 
     const ws = this.webSockets.get(sessionId);
     if (ws) {
       ws.close();
       this.webSockets.delete(sessionId);
-      logger.info('deleteSession:已关闭 WebSocket 订阅', { sessionId });
+      logger.info("deleteSession:已关闭 WebSocket 订阅", { sessionId });
     }
 
-    logger.info('deleteSession:完成', {
+    logger.info("deleteSession:完成", {
       sessionId,
       messageCount: messages.length,
       costMs: Date.now() - startedAt,
@@ -917,11 +922,11 @@ export class SessionGateway {
           sessions.sort(
             (a, b) =>
               (b.lastActivityAt ?? 0) - (a.lastActivityAt ?? 0) ||
-              a.id.localeCompare(b.id)
+              a.id.localeCompare(b.id),
           );
         }
       } catch (err) {
-        logger.warn('SessionGateway: 内核会话列表读取失败，回退旧存储', {
+        logger.warn("SessionGateway: 内核会话列表读取失败，回退旧存储", {
           error: errText(err),
         });
       }
@@ -955,20 +960,18 @@ export class SessionGateway {
             const existing = byId.get(kernelSession.id);
             byId.set(
               kernelSession.id,
-              existing
-                ? { ...existing, ...kernelSession }
-                : kernelSession
+              existing ? { ...existing, ...kernelSession } : kernelSession,
             );
           }
           sessions.splice(0, sessions.length, ...byId.values());
           sessions.sort(
             (a, b) =>
-              (b.updatedAt ?? '').localeCompare(a.updatedAt ?? '') ||
-              a.id.localeCompare(b.id)
+              (b.updatedAt ?? "").localeCompare(a.updatedAt ?? "") ||
+              a.id.localeCompare(b.id),
           );
         }
       } catch (err) {
-        logger.warn('SessionGateway: 内核轻量会话列表读取失败，回退旧存储', {
+        logger.warn("SessionGateway: 内核轻量会话列表读取失败，回退旧存储", {
           error: errText(err),
         });
       }
@@ -1010,11 +1013,11 @@ export class SessionGateway {
           hits.sort(
             (a, b) =>
               (b.lastActivityAt ?? 0) - (a.lastActivityAt ?? 0) ||
-              a.id.localeCompare(b.id)
+              a.id.localeCompare(b.id),
           );
         }
       } catch (err) {
-        logger.warn('SessionGateway: 内核会话搜索读取失败，回退旧存储', {
+        logger.warn("SessionGateway: 内核会话搜索读取失败，回退旧存储", {
           error: errText(err),
         });
       }
@@ -1047,7 +1050,7 @@ export class SessionGateway {
     this.sessionStore?.invalidate(sessionId);
 
     this.eventBus?.emit(
-      createSessionLifecycleEvent('message:created', sessionId, {
+      createSessionLifecycleEvent("message:created", sessionId, {
         sessionKey: sessionId,
         metadata: {
           messageId: message.id,
@@ -1056,7 +1059,7 @@ export class SessionGateway {
           content: message.content,
           temporary: isTemporary,
         },
-      })
+      }),
     );
 
     // L5：touchSession 节流合并——命中内存 Map 时免 getSession+updateSession 双 IO
@@ -1111,7 +1114,7 @@ export class SessionGateway {
     const crashResult = await this.crashRecoveryManager.recoverAfterCrash();
     this._crashRecoveryResult = crashResult;
     if (crashResult.totalChecked > 0) {
-      logger.info('会话崩溃恢复完毕', {
+      logger.info("会话崩溃恢复完毕", {
         totalChecked: crashResult.totalChecked,
         paused: crashResult.pausedSessions,
         failed: crashResult.failedSessions,
@@ -1185,7 +1188,7 @@ export class SessionGateway {
    */
   async getMessages(
     sessionId: string,
-    options?: { limit?: number; offset?: number }
+    options?: { limit?: number; offset?: number },
   ): Promise<UnifiedMessage[]> {
     const kernelHook =
       this.config.kernelRead?.getMessages ??
@@ -1195,7 +1198,7 @@ export class SessionGateway {
         const kernelMessages = await kernelHook(sessionId, options);
         if (kernelMessages !== null) return kernelMessages;
       } catch (err) {
-        logger.warn('SessionGateway: 内核消息读取失败，回退旧存储', {
+        logger.warn("SessionGateway: 内核消息读取失败，回退旧存储", {
           sessionId,
           error: errText(err),
         });
@@ -1210,7 +1213,7 @@ export class SessionGateway {
   async updateMessage(
     sessionId: string,
     messageId: string,
-    message: UnifiedMessage
+    message: UnifiedMessage,
   ): Promise<void> {
     await (await this.store()).updateMessage(sessionId, messageId, message);
   }
@@ -1225,7 +1228,7 @@ export class SessionGateway {
    */
   async replaceMessages(
     sessionId: string,
-    messages: UnifiedMessage[]
+    messages: UnifiedMessage[],
   ): Promise<void> {
     await (await this.store()).replaceMessages?.(sessionId, messages);
   }
@@ -1238,9 +1241,9 @@ export class SessionGateway {
     // M2：直写 storage 删除消息后失效 SessionStore 消息缓存
     this.sessionStore?.invalidate(sessionId);
     this.eventBus?.emit(
-      createSessionLifecycleEvent('messages:deleted', sessionId, {
+      createSessionLifecycleEvent("messages:deleted", sessionId, {
         metadata: { messageIds: [messageId] },
-      })
+      }),
     );
   }
 
@@ -1253,9 +1256,9 @@ export class SessionGateway {
     this.sessionStore?.invalidate(sessionId);
     if (messageIds.length > 0) {
       this.eventBus?.emit(
-        createSessionLifecycleEvent('messages:deleted', sessionId, {
+        createSessionLifecycleEvent("messages:deleted", sessionId, {
           metadata: { messageIds },
-        })
+        }),
       );
     }
   }
@@ -1277,7 +1280,7 @@ export class SessionGateway {
       getAccessToken: () => string;
       orgUuid?: string;
     },
-    callbacks: SessionsWebSocketCallbacks
+    callbacks: SessionsWebSocketCallbacks,
   ): SessionsWebSocket {
     const existingWs = this.webSockets.get(sessionId);
     if (existingWs) {
@@ -1301,7 +1304,7 @@ export class SessionGateway {
    */
   createRemoteSession(
     config: RemoteSessionConfig,
-    callbacks: RemoteSessionCallbacks
+    callbacks: RemoteSessionCallbacks,
   ): RemoteSessionManager {
     const existingRemote = this.remoteSessions.get(config.sessionId);
     if (existingRemote) {
@@ -1327,7 +1330,7 @@ export class SessionGateway {
       activeSessions: sessions.filter((s) => s.status === SessionStatus.ACTIVE)
         .length,
       archivedSessions: sessions.filter(
-        (s) => s.status === SessionStatus.ARCHIVED
+        (s) => s.status === SessionStatus.ARCHIVED,
       ).length,
       averageSessionDuration: 0,
       totalMessages: 0,
@@ -1381,7 +1384,7 @@ export class SessionGateway {
     query: string,
     sessionId?: string,
     limit?: number,
-    allowedSessionIds?: Set<string>
+    allowedSessionIds?: Set<string>,
   ): Promise<FTSSearchResult[]> {
     // 实现已外迁 `session/gateway/GatewayFtsIndex.ts`（spec §34）；本方法保留为对外契约入口
     return (
@@ -1389,7 +1392,7 @@ export class SessionGateway {
         query,
         sessionId,
         limit,
-        allowedSessionIds
+        allowedSessionIds,
       )
     ).results;
   }
@@ -1403,7 +1406,7 @@ export class SessionGateway {
     query: string,
     sessionId?: string,
     limit?: number,
-    allowedSessionIds?: Set<string>
+    allowedSessionIds?: Set<string>,
   ): Promise<{ results: FTSSearchResult[]; meta: FTSSearchMeta }> {
     // P0-E（2026-12-22）：FTS 索引是进程级共享目录（跨身份），必须把「当前身份可访问的
     // 会话集合」强制下推为作用域谓词。此前只在调用方传 moduleType 时才有
@@ -1424,12 +1427,12 @@ export class SessionGateway {
         : new Set<string>();
       if (allowedSessionIds) {
         scopedIds = new Set(
-          [...scopedIds].filter((id) => allowedSessionIds.has(id))
+          [...scopedIds].filter((id) => allowedSessionIds.has(id)),
         );
       }
     } else if (allowedSessionIds) {
       scopedIds = new Set(
-        [...allowedSessionIds].filter((id) => accessible.has(id))
+        [...allowedSessionIds].filter((id) => accessible.has(id)),
       );
     } else {
       scopedIds = accessible;
@@ -1438,7 +1441,7 @@ export class SessionGateway {
       query,
       sessionId,
       limit,
-      scopedIds
+      scopedIds,
     );
     const kernelFtsHook =
       this.config.kernelRead?.searchMessagesFTS ??
@@ -1464,10 +1467,9 @@ export class SessionGateway {
             (a, b) =>
               b.score - a.score ||
               a.document.timestamp - b.document.timestamp ||
-              a.document.id.localeCompare(b.document.id)
+              a.document.id.localeCompare(b.document.id),
           );
-          const limited =
-            limit && limit > 0 ? merged.slice(0, limit) : merged;
+          const limited = limit && limit > 0 ? merged.slice(0, limit) : merged;
           return {
             results: limited,
             meta: {
@@ -1480,7 +1482,7 @@ export class SessionGateway {
           };
         }
       } catch (err) {
-        logger.warn('SessionGateway: 内核消息全文搜索失败，回退旧 FTS', {
+        logger.warn("SessionGateway: 内核消息全文搜索失败，回退旧 FTS", {
           error: errText(err),
         });
       }
@@ -1499,7 +1501,7 @@ export class SessionGateway {
       cacheReadTokens?: number;
       cacheCreationTokens?: number;
       totalTokens?: number;
-    }
+    },
   ): void {
     if (!this.tokenTracker) return;
     this.tokenTracker.recordUsage(sessionId, {
@@ -1538,34 +1540,34 @@ export class SessionGateway {
       session: {
         id: sessionId,
         messages:
-          messages as never as import('../session/models/SessionMessage').SessionMessage[],
+          messages as never as import("../session/models/SessionMessage").SessionMessage[],
         metadata:
-          session.metadata as never as import('../session/models/SessionMetadata').SessionMetadata,
+          session.metadata as never as import("../session/models/SessionMetadata").SessionMetadata,
         createdAt: new Date(session.createdAt),
         updatedAt: new Date(session.updatedAt),
-      } as import('../session/models/Session').Session,
+      } as import("../session/models/Session").Session,
       tokenUsage: totalTokens,
       // L3-fix: 从模型注册表解析上下文窗口（model_registry 事实来源），
       // 原 200000 硬编码违反 model-usage 规则（模型属性必须读 DB）。
       modelContextWindow: resolveContextWindow(
-        (session.metadata as { model?: string } | undefined)?.model ?? ''
+        (session.metadata as { model?: string } | undefined)?.model ?? "",
       ).tokens,
     });
 
-    if (decision.action === 'skip') return null;
+    if (decision.action === "skip") return null;
 
     return {
       prunedMessageCount: decision.results.reduce(
         (s, r) => s + r.prunedMessageCount,
-        0
+        0,
       ),
       prunedTokenEstimate: decision.results.reduce(
         (s, r) => s + r.prunedTokenEstimate,
-        0
+        0,
       ),
       messagesRemaining: decision.results.reduce(
         (s, r) => s + r.messagesRemaining,
-        0
+        0,
       ),
       reason: decision.reason,
     };
@@ -1576,35 +1578,35 @@ export class SessionGateway {
    */
   async compactSession(
     sessionId: string,
-    model?: string
+    model?: string,
   ): Promise<{
     success: boolean;
-    record?: import('../session/compaction/CompactionRecord').CompactionRecord;
+    record?: import("../session/compaction/CompactionRecord").CompactionRecord;
     error?: string;
   } | null> {
     if (!this.compactionBridge) return null;
 
-    logger.debug('compactSession:SessionGateway 入口，compactionBridge 链', {
+    logger.debug("compactSession:SessionGateway 入口，compactionBridge 链", {
       sessionId,
     });
 
     const session = await this.getSession(sessionId);
-    if (!session) return { success: false, error: 'Session not found' };
+    if (!session) return { success: false, error: "Session not found" };
 
     const messages = await this.getMessages(sessionId);
     const sessionLike = {
       id: sessionId,
       messages:
-        messages as never as import('../session/models/SessionMessage').SessionMessage[],
+        messages as never as import("../session/models/SessionMessage").SessionMessage[],
       metadata:
-        session.metadata as never as import('../session/models/SessionMetadata').SessionMetadata,
+        session.metadata as never as import("../session/models/SessionMetadata").SessionMetadata,
       createdAt: new Date(session.createdAt),
       updatedAt: new Date(session.updatedAt),
-    } as import('../session/models/Session').Session;
+    } as import("../session/models/Session").Session;
 
     const preResult = await this.compactionBridge.beforeCompact(
       sessionLike,
-      model ?? ''
+      model ?? "",
     );
 
     if (!preResult.proceed) {
@@ -1613,8 +1615,8 @@ export class SessionGateway {
 
     const record = await this.compactionBridge.performCompact(
       sessionLike,
-      model ?? '',
-      'manual'
+      model ?? "",
+      "manual",
     );
 
     return { success: record.success, record, error: record.error };
@@ -1663,8 +1665,8 @@ export class SessionGateway {
         await this.executePrune();
       } catch (err) {
         await handleError(err, {
-          module: 'sessions:gateway',
-          action: '定时修剪执行失败',
+          module: "sessions:gateway",
+          action: "定时修剪执行失败",
         });
       }
     }, intervalMs);
@@ -1722,7 +1724,7 @@ export class SessionGateway {
    */
   async acquireLock(
     sessionId: string,
-    options?: LockOptions
+    options?: LockOptions,
   ): Promise<LockAcquireResult> {
     if (!this.lock) {
       this.lock = new SessionLock(options);
@@ -1754,7 +1756,7 @@ export class SessionGateway {
   setSessionPriority(
     sessionId: string,
     level: SessionPriorityLevel,
-    qos?: QoSLevel
+    qos?: QoSLevel,
   ): void {
     if (!this.priorityManager) {
       this.priorityManager = new PriorityManager();
@@ -1798,7 +1800,7 @@ export class SessionGateway {
   recordTokenConsumption(
     sessionId: string,
     tokens: number,
-    period: BudgetPeriod = 'per_session'
+    period: BudgetPeriod = "per_session",
   ): void {
     this.budgetTracker?.recordConsumption(sessionId, tokens, period);
   }
@@ -1809,8 +1811,8 @@ export class SessionGateway {
   checkBudget(sessionId: string, estimatedTokens?: number): BudgetDecision {
     if (!this.budgetEnforcer) {
       return {
-        action: 'allow' as const,
-        reason: 'No budget configured',
+        action: "allow" as const,
+        reason: "No budget configured",
         currentUsage: 0,
         limit: 0,
         percentage: 0,
@@ -1834,7 +1836,7 @@ export class SessionGateway {
    */
   async archiveSession(
     sessionId: string,
-    trigger: ArchiveTrigger = 'manual'
+    trigger: ArchiveTrigger = "manual",
   ): Promise<ArchiveResult | null> {
     if (!this.archiver) return null;
 
@@ -1844,7 +1846,7 @@ export class SessionGateway {
         sessionId,
         success: false,
         archivedAt: Date.now(),
-        error: 'Session not found',
+        error: "Session not found",
       };
     }
 
@@ -1912,7 +1914,7 @@ export class SessionGateway {
 
     // KB-FTS-CLOSE-LOG（2026-08-29）：关闭时 FTS 索引持久化失败静默 → 索引损坏无从排查。
     // §8-4：落盘只写脏片；await 保证关闭前索引真正写完（日志由 flush 按 trigger 记）。
-    await this.fts.flush('close');
+    await this.fts.flush("close");
 
     for (const remoteSession of this.remoteSessions.values()) {
       remoteSession.disconnect();
@@ -1963,7 +1965,7 @@ export class SessionGateway {
  * 创建会话网关
  */
 export function createSessionGateway(
-  config?: SessionGatewayConfig
+  config?: SessionGatewayConfig,
 ): SessionGateway {
   return new SessionGateway(config);
 }

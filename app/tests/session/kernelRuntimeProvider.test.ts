@@ -15,6 +15,7 @@ import {
 import {
   KERNEL_POLICY_FILE_NAME,
   KERNEL_SESSIONS_DIR_NAME,
+  createGatewayKernelFork,
   createKernelRuntimeProvider,
 } from '../../src/chat/manager/kernelRuntimeProvider';
 import type { LiriEvent } from '@modules/session/types/events';
@@ -281,6 +282,64 @@ describe('内核运行时生产提供器（P3）', () => {
     expect(deletedSearch?.results ?? []).toEqual([]);
     const editedSearch = await provider.searchKernelMessages('edited text');
     expect(editedSearch?.results.length ?? 0).toBeGreaterThan(0);
+    await provider.close();
+  });
+
+  test('内核 fork 提供器：前缀复制、子会话 switched 标记、回滚清理', async () => {
+    const { dataDir, hash, policyPath, kernelRoot } = setupPaths();
+    const store = new SessionCanaryPolicyStore(policyPath);
+    await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
+    const port = new JsonlSessionPersistence(kernelRoot);
+    const writer = await port.openForWrite('s-fork-source');
+    await writer.append({
+      type: 'turn/start',
+      time: 1,
+      data: { turn: 1 },
+      schemaVersion: 1,
+    });
+    await writer.append({
+      type: 'user/message',
+      time: 2,
+      data: { content: 'hi', messageId: 'u1' },
+      schemaVersion: 1,
+    });
+    await writer.append({
+      type: 'turn/end',
+      time: 3,
+      data: { turn: 1, finishReason: 'stop' },
+      schemaVersion: 1,
+    });
+    await writer.close();
+
+    const provider = createKernelRuntimeProvider({
+      dataDir,
+      worktreeHash: hash,
+    });
+    const fork = createGatewayKernelFork(provider);
+    expect(fork).not.toBeNull();
+    expect(await fork!.isKernelSession('s-fork-source')).toBe(true);
+    const sourceEvents = await fork!.readEvents('s-fork-source');
+    expect(sourceEvents?.length).toBe(3);
+
+    const seeded = await fork!.seedFork({
+      sourceId: 's-fork-source',
+      childId: 's-fork-child',
+      events: sourceEvents!,
+    });
+    expect(seeded).toEqual({ ok: true, copied: 3 });
+    const policy = await store.load();
+    expect(policy.switched).toContain('s-fork-child');
+    const childEvents = await fork!.readEvents('s-fork-child');
+    expect(childEvents?.map((e) => e.sessionId)).toEqual([
+      's-fork-child',
+      's-fork-child',
+      's-fork-child',
+    ]);
+
+    await fork!.deleteFork('s-fork-child');
+    const afterDelete = await store.load();
+    expect(afterDelete.switched).not.toContain('s-fork-child');
+    await expect(port.openReadOnly('s-fork-child')).rejects.toThrow();
     await provider.close();
   });
 

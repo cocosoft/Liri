@@ -783,15 +783,23 @@ async function startDeferredPrefetches(): Promise<void> {
       // 注册 SessionGateway 内核消息读取提供器（阶段 P3；策略文件缺失时默认关闭）
       (async () => {
         try {
-          const { setSessionGatewayKernelReadProvider } =
-            await import('@modules/session');
-          const { createKernelRuntimeProvider, createGatewayKernelRead } =
-            await import('../chat/manager/kernelRuntimeProvider.js');
+          const {
+            setSessionGatewayKernelReadProvider,
+            setSessionGatewayKernelForkProvider,
+          } = await import('@modules/session');
+          const {
+            createKernelRuntimeProvider,
+            createGatewayKernelRead,
+            createGatewayKernelFork,
+          } = await import('../chat/manager/kernelRuntimeProvider.js');
           const kernelReadProvider = createKernelRuntimeProvider({
             registerShutdown: true,
           });
           setSessionGatewayKernelReadProvider(() =>
             createGatewayKernelRead(kernelReadProvider)
+          );
+          setSessionGatewayKernelForkProvider(() =>
+            createGatewayKernelFork(kernelReadProvider)
           );
         } catch (error) {
           logger.warning('SessionGateway 内核读取提供器注册失败（非关键）', {

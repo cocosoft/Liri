@@ -22,6 +22,7 @@ import {
   type SessionGatewayKernelRead,
   type UnifiedSession,
 } from '@modules/session';
+import type { LiriEvent } from '@modules/session/types/events';
 import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
 import {
   readSessionProjectionOverlayFromMetadataFile,
@@ -32,6 +33,8 @@ import {
   searchKernelSessionList,
 } from '@modules/session/kernel/SessionCatalogProjection';
 import { searchKernelMessages } from '@modules/session/kernel/SessionMessageSearchProjection';
+import { seedKernelFork } from '@modules/session/kernel/SessionFork';
+import type { SessionGatewayKernelFork } from '@modules/session';
 import {
   SessionCanaryPolicyStore,
   SESSION_FACT_SOURCE,
@@ -72,6 +75,7 @@ export class KernelRuntimeProvider {
   private cachedRead: KernelSessionReadHook | null = null;
   private kernelPort: JsonlSessionPersistence | null = null;
   private runtime: KernelSessionRuntime | null = null;
+  private policyStore: SessionCanaryPolicyStore | null = null;
   private shutdownRegistered = false;
 
   constructor(private readonly options: KernelRuntimeProviderOptions = {}) {}
@@ -133,6 +137,7 @@ export class KernelRuntimeProvider {
     };
     this.runtime = runtime;
     this.kernelPort = port;
+    this.policyStore = store;
     this.cachedAppend = append;
     this.cachedRead = read;
     this.cachedKey = key;
@@ -221,6 +226,92 @@ export class KernelRuntimeProvider {
     return { enabled: true, scanned: sessions.length, recovered, failures };
   }
 
+  /** 该会话当前是否由新内核事实源承载（policy 关闭/旧事实源会话返回 false） */
+  async isKernelSession(sessionId: string): Promise<boolean> {
+    if (!this.getKernelStreamAppend() || !this.runtime) return false;
+    const { dataDir, hash } = this.resolveContext();
+    let events;
+    try {
+      events = await this.runtime.readAllEvents(sessionId);
+    } catch (err) {
+      if (err instanceof SessionNotFoundError) return false;
+      throw err;
+    }
+    if (events.length === 0) return false;
+    if (!this.hasLegacyArtifacts(sessionId, dataDir, hash)) return true;
+    const decision = await this.runtime.decide(sessionId, {
+      isNewSession: false,
+    });
+    return decision.source === SESSION_FACT_SOURCE.kernel;
+  }
+
+  async readEventsForFork(sessionId: string): Promise<LiriEvent[] | null> {
+    if (!this.getKernelStreamAppend() || !this.runtime) return null;
+    try {
+      return await this.runtime.readAllEvents(sessionId);
+    } catch (err) {
+      if (err instanceof SessionNotFoundError) return null;
+      throw err;
+    }
+  }
+
+  async seedForkSession(
+    childId: string,
+    events: readonly LiriEvent[]
+  ): Promise<{ ok: boolean; copied: number; error?: string }> {
+    if (!this.getKernelStreamAppend() || !this.kernelPort) {
+      return { ok: false, copied: 0, error: 'kernel runtime not enabled' };
+    }
+    const result = await seedKernelFork(this.kernelPort, childId, events);
+    if (!result.ok) return result;
+    if (this.policyStore) {
+      try {
+        await this.policyStore.markSwitched(childId);
+      } catch (err) {
+        return {
+          ok: false,
+          copied: result.copied,
+          error: `markSwitched failed: ${err instanceof Error ? err.message : String(err)}`,
+        };
+      }
+    }
+    return result;
+  }
+
+  async deleteForkSession(childId: string): Promise<void> {
+    if (!this.getKernelStreamAppend()) return;
+    try {
+      await this.runtime?.delete(childId);
+    } catch (err) {
+      logger.warn('kernel fork 回滚删除内核子会话失败', {
+        childId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+    if (this.policyStore) {
+      try {
+        const policy = await this.policyStore.load();
+        if (
+          policy.switched.includes(childId) ||
+          policy.allowlist.includes(childId) ||
+          policy.disableList.includes(childId)
+        ) {
+          await this.policyStore.save({
+            ...policy,
+            switched: policy.switched.filter((id) => id !== childId),
+            allowlist: policy.allowlist.filter((id) => id !== childId),
+            disableList: policy.disableList.filter((id) => id !== childId),
+          });
+        }
+      } catch (err) {
+        logger.warn('kernel fork 回滚清理策略标记失败', {
+          childId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+  }
+
   private async readLegacyProjectionOverlay(
     sessionId: string
   ): Promise<SessionProjectionOverlay | null> {
@@ -283,6 +374,25 @@ export function createKernelRuntimeProvider(
  * 将运行时提供器适配为 SessionGateway 内核读取钩子；
  * 策略未启用/无内核会话时返回 null（网关继续走旧存储）。
  */
+export function createGatewayKernelFork(
+  provider: KernelRuntimeProvider
+): SessionGatewayKernelFork | null {
+  if (!provider.getKernelStreamRead()) return null;
+  return {
+    isKernelSession: (sessionId) => provider.isKernelSession(sessionId),
+    readEvents: (sessionId) => provider.readEventsForFork(sessionId),
+    seedFork: async ({ childId, events }) => {
+      const result = await provider.seedForkSession(childId, events);
+      return {
+        ok: result.ok,
+        copied: result.copied,
+        ...(result.error ? { error: result.error } : {}),
+      };
+    },
+    deleteFork: (childId) => provider.deleteForkSession(childId),
+  };
+}
+
 export function createGatewayKernelRead(
   provider: KernelRuntimeProvider
 ): SessionGatewayKernelRead | null {

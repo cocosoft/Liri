@@ -8,8 +8,10 @@ import { strFromU8, unzipSync } from "fflate";
 import {
   extractXlsxCellStyles,
   extractXlsxFreezePanes,
+  extractXlsxSheetLayoutDefaults,
   type XlsxCellStyle,
   type XlsxFreezePane,
+  type XlsxSheetLayoutDefaults,
 } from "./xlsxStyles";
 import {
   findMatchRanges,
@@ -57,6 +59,12 @@ export interface XlsxSheetModel {
   colWidths: number[];
   /** 各展示行高度（px），无自定义行高时为空数组 */
   rowHeights: number[];
+  /** 各展示行是否为显式自定义行高（false 表示自动行高，可随换行内容增高） */
+  customRowHeights: boolean[];
+  /** 工作表默认行高（px，来自 sheetFormatPr） */
+  defaultRowHeight?: number;
+  /** 工作表默认列宽（px，来自 sheetFormatPr） */
+  defaultColWidth?: number;
   /** 各展示列是否隐藏，长度 = colCount */
   hiddenCols: boolean[];
   /** 各展示行是否隐藏，长度 = rowCount */
@@ -90,8 +98,15 @@ function toColumnPixels(width: number): number {
   return Math.floor(width < 1 ? width * 12 : width * 7 + 5);
 }
 
-function resolveColWidth(col: XLSX.ColInfo | undefined): number {
-  if (!col) return 96;
+function clampColWidth(px: number): number {
+  return Math.min(420, Math.max(48, px));
+}
+
+function resolveColWidth(
+  col: XLSX.ColInfo | undefined,
+  defaultWidth?: number,
+): number {
+  if (!col) return defaultWidth ?? 96;
   const chars =
     typeof col.width === "number" && col.width > 0
       ? col.width
@@ -99,12 +114,12 @@ function resolveColWidth(col: XLSX.ColInfo | undefined): number {
         ? col.wch
         : null;
   if (chars !== null) {
-    return Math.min(420, Math.max(48, toColumnPixels(chars)));
+    return clampColWidth(toColumnPixels(chars));
   }
   if (typeof col.wpx === "number" && col.wpx > 0) {
-    return Math.min(420, Math.max(48, Math.round(col.wpx)));
+    return clampColWidth(Math.round(col.wpx));
   }
-  return 96;
+  return defaultWidth ?? 96;
 }
 
 /** 解析纯色填充背景（SheetJS cellStyles 仅携带填充图案信息，取 solid 的 fgColor/bgColor） */
@@ -138,8 +153,20 @@ export function buildSheetModel(
   name: string,
   sheet: XLSX.WorkSheet,
   styles?: Map<string, XlsxCellStyle>,
+  layout?: XlsxSheetLayoutDefaults,
 ): XlsxSheetModel {
   const meta = sheet as SheetWithMeta;
+  const defaultRowHeightPx =
+    layout?.defaultRowHeightPt !== undefined
+      ? Math.min(
+          200,
+          Math.max(16, Math.round(layout.defaultRowHeightPt * (96 / 72))),
+        )
+      : undefined;
+  const defaultColWidthPx =
+    layout?.defaultColWidthChars !== undefined
+      ? clampColWidth(toColumnPixels(layout.defaultColWidthChars))
+      : undefined;
   const ref = meta["!ref"];
   if (!ref) {
     return {
@@ -152,6 +179,13 @@ export function buildSheetModel(
       covered: [],
       colWidths: [],
       rowHeights: [],
+      customRowHeights: [],
+      ...(defaultRowHeightPx !== undefined
+        ? { defaultRowHeight: defaultRowHeightPx }
+        : {}),
+      ...(defaultColWidthPx !== undefined
+        ? { defaultColWidth: defaultColWidthPx }
+        : {}),
       hiddenCols: [],
       hiddenRows: [],
       formulaWithoutResultCount: 0,
@@ -238,15 +272,17 @@ export function buildSheetModel(
 
   const colsMeta = meta["!cols"] ?? [];
   const colWidths = Array.from({ length: colCount }, (_, c) =>
-    resolveColWidth(colsMeta[startCol + c]),
+    resolveColWidth(colsMeta[startCol + c], defaultColWidthPx),
   );
 
   const rowsMeta = meta["!rows"] ?? [];
   const rowHeightValues = Array.from({ length: rowCount }, (_, r) =>
     resolveRowHeight(rowsMeta[startRow + r]),
   );
+  const fallbackRowHeight = defaultRowHeightPx ?? 28;
+  const customRowHeights = rowHeightValues.map((h) => h !== null);
   const rowHeights = rowHeightValues.some((h) => h !== null)
-    ? rowHeightValues.map((h) => h ?? 28)
+    ? rowHeightValues.map((h) => h ?? fallbackRowHeight)
     : [];
   const hiddenCols = Array.from({ length: colCount }, (_, c) =>
     Boolean(colsMeta[startCol + c]?.hidden),
@@ -265,6 +301,13 @@ export function buildSheetModel(
     covered,
     colWidths,
     rowHeights,
+    customRowHeights,
+    ...(defaultRowHeightPx !== undefined
+      ? { defaultRowHeight: defaultRowHeightPx }
+      : {}),
+    ...(defaultColWidthPx !== undefined
+      ? { defaultColWidth: defaultColWidthPx }
+      : {}),
     hiddenCols,
     hiddenRows,
     formulaWithoutResultCount,
@@ -389,12 +432,18 @@ function buildSheets(
   workbook: XLSX.WorkBook,
   stylesBySheet?: Map<string, Map<string, XlsxCellStyle>>,
   freezesBySheet?: Map<string, XlsxFreezePane>,
+  layoutsBySheet?: Map<string, XlsxSheetLayoutDefaults>,
 ): XlsxSheetModel[] {
   const metaSheets =
     (workbook as XLSX.WorkBook & WorkbookWithVisibility).Workbook?.Sheets ?? [];
   return workbook.SheetNames.map((name, index) => {
     const sheet = workbook.Sheets[name];
-    const base = buildSheetModel(name, sheet ?? {}, stylesBySheet?.get(name));
+    const base = buildSheetModel(
+      name,
+      sheet ?? {},
+      stylesBySheet?.get(name),
+      layoutsBySheet?.get(name),
+    );
     const meta =
       metaSheets.find((item) => item.name === name) ?? metaSheets[index];
     const freeze = freezesBySheet?.get(name);
@@ -421,6 +470,7 @@ export function parseXlsxWorkbook(
     workbook,
     extractXlsxCellStyles(data),
     extractXlsxFreezePanes(data),
+    extractXlsxSheetLayoutDefaults(data),
   );
 }
 
@@ -439,6 +489,7 @@ export function parseXlsxWorkbookBundle(
       workbook,
       extractXlsxCellStyles(data),
       extractXlsxFreezePanes(data),
+      extractXlsxSheetLayoutDefaults(data),
     ),
     unsupported: detectXlsxUnsupportedFeatures(data),
   };

@@ -18,6 +18,9 @@ export interface XlsxBorderSides {
 export interface XlsxCellStyle {
   bold?: boolean;
   italic?: boolean;
+  underline?: boolean;
+  strike?: boolean;
+  fontFamily?: string;
   fontSize?: number;
   color?: string;
   align?: "left" | "center" | "right" | "justify";
@@ -29,6 +32,9 @@ export interface XlsxCellStyle {
 interface FontDef {
   bold?: boolean;
   italic?: boolean;
+  underline?: boolean;
+  strike?: boolean;
+  fontFamily?: string;
   fontSize?: number;
   color?: string;
 }
@@ -103,6 +109,15 @@ function parseFonts(stylesXml: string): FontDef[] {
     const font: FontDef = {};
     if (hasEnabledTag(body, "b")) font.bold = true;
     if (hasEnabledTag(body, "i")) font.italic = true;
+    const underlineTag = findTag(body, "u");
+    if (underlineTag) {
+      const uVal = readXmlAttr(underlineTag, "val");
+      if (uVal !== "none" && uVal !== "false") font.underline = true;
+    }
+    if (hasEnabledTag(body, "strike")) font.strike = true;
+    const nameTag = findTag(body, "name");
+    const fontFamily = nameTag ? readXmlAttr(nameTag, "val") : undefined;
+    if (fontFamily) font.fontFamily = fontFamily;
     const sizeTag = findTag(body, "sz");
     const size = sizeTag ? Number(readXmlAttr(sizeTag, "val")) : Number.NaN;
     if (Number.isFinite(size) && size > 0) font.fontSize = size;
@@ -198,6 +213,9 @@ function resolveCellStyle(
   if (xf.fontId > 0 && font) {
     if (font.bold) style.bold = true;
     if (font.italic) style.italic = true;
+    if (font.underline) style.underline = true;
+    if (font.strike) style.strike = true;
+    if (font.fontFamily) style.fontFamily = font.fontFamily;
     if (font.fontSize) style.fontSize = font.fontSize;
     if (font.color) style.color = font.color;
   }
@@ -296,6 +314,64 @@ export function extractXlsxFreezePanes(
     }
   } catch {
     // @ignore-catch — 损坏/非 zip 文件不提供冻结窗格，预览其余能力不受影响
+    return result;
+  }
+  return result;
+}
+
+export interface XlsxSheetLayoutDefaults {
+  /** sheetFormatPr defaultRowHeight（单位：磅） */
+  defaultRowHeightPt?: number;
+  /** sheetFormatPr defaultColWidth（单位：Excel 字符宽） */
+  defaultColWidthChars?: number;
+}
+
+/** 解析各工作表 sheetFormatPr 默认行高/列宽 */
+export function extractXlsxSheetLayoutDefaults(
+  data: ArrayBuffer | Uint8Array,
+): Map<string, XlsxSheetLayoutDefaults> {
+  const result = new Map<string, XlsxSheetLayoutDefaults>();
+  try {
+    const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
+    const extracted = unzipSync(bytes, {
+      filter: (file) => {
+        const name = file.name.toLowerCase();
+        return (
+          name === "xl/workbook.xml" ||
+          name === "xl/_rels/workbook.xml.rels" ||
+          /^xl\/worksheets\/sheet\d+\.xml$/.test(name)
+        );
+      },
+    });
+    const files = new Map<string, Uint8Array>();
+    for (const [name, content] of Object.entries(extracted)) {
+      files.set(name.toLowerCase(), content);
+    }
+    const getFile = (path: string) => files.get(path.toLowerCase());
+    const targets = parseSheetTargets(getFile);
+    for (const [sheetName, sheetPath] of targets) {
+      const sheetBytes = getFile(sheetPath);
+      if (!sheetBytes) continue;
+      const formatTag = /<sheetFormatPr\b[^>]*>/.exec(strFromU8(sheetBytes))?.[0];
+      if (!formatTag) continue;
+      const defaults: XlsxSheetLayoutDefaults = {};
+      const rowHeight = Number(readXmlAttr(formatTag, "defaultRowHeight"));
+      if (Number.isFinite(rowHeight) && rowHeight > 0) {
+        defaults.defaultRowHeightPt = rowHeight;
+      }
+      const colWidth = Number(readXmlAttr(formatTag, "defaultColWidth"));
+      if (Number.isFinite(colWidth) && colWidth > 0) {
+        defaults.defaultColWidthChars = colWidth;
+      }
+      if (
+        defaults.defaultRowHeightPt !== undefined ||
+        defaults.defaultColWidthChars !== undefined
+      ) {
+        result.set(sheetName, defaults);
+      }
+    }
+  } catch {
+    // @ignore-catch — 损坏/非 zip 文件不提供默认行高列宽，预览其余能力不受影响
     return result;
   }
   return result;

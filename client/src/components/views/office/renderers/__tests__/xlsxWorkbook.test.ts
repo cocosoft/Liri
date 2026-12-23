@@ -68,6 +68,21 @@ describe("xlsxWorkbook 表格模型", () => {
     expect(model.colWidths).toEqual([103, 140]);
   });
 
+  it("区分自定义行高与自动行高，并应用 sheetFormatPr 默认行高/列宽", () => {
+    const ws = XLSX.utils.aoa_to_sheet([["A", "B"], ["C", "D"]]);
+    ws["!rows"] = [{ hpt: 30 }, {}];
+    const model = buildSheetModel("Sheet1", ws, undefined, {
+      defaultRowHeightPt: 18,
+      defaultColWidthChars: 10,
+    });
+    expect(model.defaultRowHeight).toBe(24);
+    expect(model.defaultColWidth).toBe(75);
+    expect(model.customRowHeights).toEqual([true, false]);
+    expect(model.rowHeights[0]).toBe(40);
+    expect(model.rowHeights[1]).toBe(24);
+    expect(model.colWidths).toEqual([75, 75]);
+  });
+
   it("超过行列上限时截断并标记 truncated", () => {
     const ws: XLSX.WorkSheet = { A1: { t: "s", v: "x" } };
     ws["!ref"] = "A1:BI400";

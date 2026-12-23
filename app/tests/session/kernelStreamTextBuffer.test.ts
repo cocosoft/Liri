@@ -20,6 +20,7 @@ import {
 } from '@modules/session/kernel/SessionCanaryPolicy';
 import type { LiriEvent } from '@modules/session/types/events';
 import type { ChatEventLogStoreDeps } from '../../src/chat/manager/eventLogStore';
+import { ChatMessagePersistence } from '../../src/chat/manager/messagePersistence';
 
 const roots: string[] = [];
 function newRoot(): string {
@@ -103,6 +104,7 @@ describe('内核流式正文缓冲（W5）', () => {
     await logStore.bufferStreamTextChunk('s-buf', 'a1', 'hello ');
     await logStore.bufferStreamTextChunk('s-buf', 'a1', 'world');
     expect(logStore.hasStreamedTextForMessage('s-buf', 'a1')).toBe(true);
+    expect(await logStore.isKernelSession('s-buf')).toBe(true);
     // 读前自动 flush 内核正文缓冲（Read-Your-Writes）
     const midBatch = await logStore.readSessionEvents('s-buf', {
       types: ['assistant/text-batch'],
@@ -140,5 +142,46 @@ describe('内核流式正文缓冲（W5）', () => {
       existsSync(join(dataDir, 'sessions', hash, 's-buf', 'events.jsonl'))
     ).toBe(false);
     await provider.close();
+  });
+
+  test('内核会话消息落盘跳过旧 messages→events 迁移（不检查/写旧日志）', async () => {
+    const events: LiriEvent[] = [];
+    let legacyExistsChecked = false;
+    const eventLog = {
+      exists: () => {
+        legacyExistsChecked = true;
+        return false;
+      },
+    } as never;
+    const deps = {
+      chatSessions: new Map(),
+      sessionGateway: {} as never,
+      getOrCreateEventLog: () => eventLog,
+      isKernelSession: async () => true,
+      appendEventChecked: async (sessionId: string, event: LiriEvent) => {
+        events.push({ ...event, seq: events.length + 1, sessionId });
+        return { ok: true, tailSeq: events.length };
+      },
+      rebuildToolCallSeqMap: async () => {},
+      toolCallSeqMap: new Map(),
+      toolResultCallIds: new Set(),
+      toolCallNameMap: new Map(),
+      requestReconcile: () => {},
+      pendingPersistPromises: new Set(),
+      createAssistantMessage: () => ({}) as never,
+      getStreamTailSeq: async () => events.length,
+      isStreaming: () => false,
+    } as never;
+    const persistence = new ChatMessagePersistence(deps);
+    await persistence.appendEventsForMessage('s-k', {
+      id: 'u1',
+      role: 'user',
+      content: 'hello kernel',
+      createdAt: new Date(1),
+      updatedAt: new Date(1),
+    } as never);
+    expect(events.length).toBeGreaterThan(0);
+    expect(events.some((e) => e.type === 'user/message')).toBe(true);
+    expect(legacyExistsChecked).toBe(false);
   });
 });

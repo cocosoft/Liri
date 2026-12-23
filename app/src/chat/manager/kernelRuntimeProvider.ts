@@ -123,6 +123,9 @@ export class KernelRuntimeProvider {
         throw err;
       }
       if (events.length === 0) return null;
+      // 显式回退会话：即使没有旧日志产物也必须回退旧事实源，不再暴露内核读取
+      const policy = await store.load();
+      if (policy.disableList.includes(sessionId)) return null;
       // 无旧日志产物 ⇒ 该会话数据只存在于内核（如新建会话），直接读内核
       if (!this.hasLegacyArtifacts(sessionId, dataDir, hash)) return events;
       const decision = await runtime.decide(sessionId);
@@ -234,6 +237,11 @@ export class KernelRuntimeProvider {
   async isKernelSession(sessionId: string): Promise<boolean> {
     if (!this.getKernelStreamAppend() || !this.runtime) return false;
     const { dataDir, hash } = this.resolveContext();
+    const policyStore =
+      this.policyStore ??
+      new SessionCanaryPolicyStore(join(dataDir, KERNEL_POLICY_FILE_NAME));
+    const policy = await policyStore.load();
+    if (policy.disableList.includes(sessionId)) return false;
     let events;
     try {
       events = await this.runtime.readAllEvents(sessionId);

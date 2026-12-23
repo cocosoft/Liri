@@ -622,6 +622,8 @@ export function wireChatFacades(host: FacadeWiringHost): void {
   wireCodeRunnerDeps({
     getCurrentSessionId: () => host._currentSessionId,
     getOrCreateEventLog: (sid) => host._eventLogStore.getOrCreateEventLog(sid),
+    readSessionEvents: (sid, query) =>
+      host._eventLogStore.readSessionEvents(sid, query),
     appendStreamEvent: (sid, event) => host.appendStreamEvent(sid, event),
   });
 
@@ -796,14 +798,11 @@ export function wireChatFacades(host: FacadeWiringHost): void {
       await host.sessionGateway.updateSession(stored);
     },
     computeDeletedRange: async (sid, checkpointMessages) => {
-      const [eventLogModule, deriverModule, tombstoneModule] =
-        await Promise.all([
-          import('@modules/session/storage/EventLogReadAll'),
-          import('@modules/session/storage/EventMessageDeriver'),
-          import('../services/rollbackTombstone'),
-        ]);
-      const eventLog = host._eventLogStore.getOrCreateEventLog(sid);
-      const events = await eventLogModule.readAllEventLog(eventLog);
+      const [deriverModule, tombstoneModule] = await Promise.all([
+        import('@modules/session/storage/EventMessageDeriver'),
+        import('../services/rollbackTombstone'),
+      ]);
+      const events = await host._eventLogStore.readAllSessionEvents(sid);
       const derived = deriverModule.deriveMessagesFromEvents(
         events,
         []
@@ -1006,9 +1005,7 @@ export function wireChatFacades(host: FacadeWiringHost): void {
     findSuspendedTurn: async (sid) => {
       const inMemory = host._eventLogStore.findSuspendedTurn(sid);
       if (inMemory) return inMemory;
-      const tail = await readTurnTailFromLog(
-        host._eventLogStore.getOrCreateEventLog(sid)
-      );
+      const tail = await host._eventLogStore.getTurnTail(sid);
       return tail.open && tail.suspended && tail.turn ? tail.turn : null;
     },
     getOrLoadSession: (sid) => host.sessionLifecycle.getOrLoadSession(sid),
@@ -1038,7 +1035,7 @@ export function wireChatFacades(host: FacadeWiringHost): void {
       host.appendStreamEvent(sid, event, options),
     // P0-1 / B15：续跑新开轮前共用回合所有权守卫（读事件日志收口旧未闭合轮）
     readSessionEvents: (sid, query) =>
-      host._eventLogStore.getOrCreateEventLog(sid).read(query),
+      host._eventLogStore.readSessionEvents(sid, query),
     // 2026-11-12：续跑轮 turn 编号取自事件日志最大 turn（与流式主路径同源，避免编号回退）。
     // 走已登记的 `_eventLogStore` 端口，不新增宿主成员（避免装配契约守卫的键表扩散）。
     getStreamMaxTurn: (sid) => host._eventLogStore.getStreamMaxTurn(sid),

@@ -26,6 +26,9 @@ import {
   parseSessionSummaries,
   findSummaryByKeyword,
   KERNEL_RUNTIME_REASON,
+  classifyTurnTail,
+  readTurnTailFromLog,
+  type EventLogQuery,
   type SessionSummaryRecord,
 } from '@modules/session';
 import type { LiriEvent } from '@modules/session/types/events';
@@ -1019,6 +1022,84 @@ export class ChatEventLogStore {
       });
       return null;
     }
+  }
+
+  private filterEventsForQuery(
+    events: readonly LiriEvent[],
+    query?: EventLogQuery
+  ): LiriEvent[] {
+    let selected = [...events];
+    if (query?.fromSeq !== undefined) {
+      selected = selected.filter((e) => e.seq >= query.fromSeq!);
+    }
+    if (query?.toSeq !== undefined) {
+      selected = selected.filter((e) => e.seq <= query.toSeq!);
+    }
+    if (query?.types && query.types.length > 0) {
+      const allowed = new Set(query.types);
+      selected = selected.filter((e) => allowed.has(e.type));
+    }
+    if (query?.excludeTypes && query.excludeTypes.length > 0) {
+      const excluded = new Set(query.excludeTypes);
+      selected = selected.filter((e) => !excluded.has(e.type));
+    }
+    const limit = query?.limit ?? 1000;
+    return selected.slice(0, limit);
+  }
+
+  /** 统一事件读取：内核事实源优先，非内核回退旧 EventLogStorage.read。 */
+  async readSessionEvents(
+    sessionId: string,
+    query?: EventLogQuery
+  ): Promise<LiriEvent[]> {
+    const kernelEvents = await this.readKernelSessionEvents(sessionId);
+    if (kernelEvents !== null) {
+      return this.filterEventsForQuery(kernelEvents, query);
+    }
+    return this.getOrCreateEventLog(sessionId).read(query);
+  }
+
+  /** 读取会话全部事件（内核优先；旧链分页拉全）。 */
+  async readAllSessionEvents(sessionId: string): Promise<LiriEvent[]> {
+    const kernelEvents = await this.readKernelSessionEvents(sessionId);
+    if (kernelEvents !== null) return kernelEvents;
+    return readAllEventLog(this.getOrCreateEventLog(sessionId));
+  }
+
+  /** 尾部窗口事件（挂起恢复/续跑定位共用；内核按序列尾部窗口）。 */
+  async readRecentSessionEvents(
+    sessionId: string,
+    options: { types?: EventLogQuery['types']; window: number }
+  ): Promise<LiriEvent[]> {
+    const kernelEvents = await this.readKernelSessionEvents(sessionId);
+    if (kernelEvents !== null) {
+      const tail = kernelEvents.length
+        ? kernelEvents[kernelEvents.length - 1].seq
+        : 0;
+      return this.filterEventsForQuery(kernelEvents, {
+        fromSeq: Math.max(1, tail - options.window + 1),
+        types: options.types,
+        limit: kernelEvents.length || 1,
+      });
+    }
+    const log = this.getOrCreateEventLog(sessionId);
+    const tailSeq = await log.getTailSeq();
+    if (tailSeq <= 0) return [];
+    return log.read({
+      fromSeq: Math.max(1, tailSeq - options.window + 1),
+      types: options.types,
+    });
+  }
+
+  /** turn 尾部判定（内核事件/旧日志统一口径，供续跑/状态对账使用）。 */
+  async getTurnTail(
+    sessionId: string
+  ): Promise<Awaited<ReturnType<typeof readTurnTailFromLog>>> {
+    const kernelEvents = await this.readKernelSessionEvents(sessionId);
+    if (kernelEvents !== null) {
+      return classifyTurnTail(kernelEvents);
+    }
+    return readTurnTailFromLog(this.getOrCreateEventLog(sessionId));
   }
 
   async getStreamTailSeq(sessionId: string): Promise<number> {

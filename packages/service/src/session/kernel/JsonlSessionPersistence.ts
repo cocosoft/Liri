@@ -9,8 +9,10 @@
  * - append 串行赋 seq；`flush()` 调 fsync 作为持久化屏障；close 后写返回 SESSION_READ_ONLY。
  */
 import fs from "fs/promises";
+import { createReadStream } from "fs";
 import path from "path";
 import { randomUUID } from "node:crypto";
+import { StringDecoder } from "string_decoder";
 import { getLogger } from "@openliri/infra/monitoring";
 import {
   KNOWN_SESSION_EVENT_TYPES,
@@ -870,6 +872,61 @@ class JsonlSessionWriter implements SessionHandle {
   }
 }
 
+async function readLastSeqFromTail(
+  fsImpl: typeof fs,
+  filePath: string,
+  sessionId: string,
+): Promise<number> {
+  let st;
+  try {
+    st = await fsImpl.stat(filePath);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return 0;
+    throw err;
+  }
+  if (st.size === 0) return 0;
+  const handle = await fsImpl.open(filePath, "r");
+  try {
+    let position = st.size;
+    const chunks: Buffer[] = [];
+    let total = 0;
+    const maxTailBytes = 2 * 1024 * 1024;
+    while (position > 0) {
+      const len = Math.min(64 * 1024, position);
+      position -= len;
+      const buf = Buffer.alloc(len);
+      await handle.read(buf, 0, len, position);
+      chunks.unshift(buf);
+      total += len;
+      const text = Buffer.concat(chunks).toString("utf-8");
+      const end = text.endsWith("\n")
+        ? text.length
+        : text.lastIndexOf("\n") + 1;
+      if (end > 0) {
+        const body = text.slice(0, end).replace(/\n+$/g, "");
+        const lastNl = body.lastIndexOf("\n");
+        const line = (lastNl >= 0 ? body.slice(lastNl + 1) : body).trim();
+        if (line) {
+          try {
+            return parseEventLine(line, sessionId).seq;
+          } catch (err) {
+            if (position === 0 || total >= maxTailBytes) throw err;
+          }
+        } else if (position === 0) {
+          return 0;
+        }
+      }
+      if (position === 0) return 0;
+      if (total >= maxTailBytes) {
+        throw new SessionFormatUnsupportedError("tail event line too large");
+      }
+    }
+    return 0;
+  } finally {
+    await handle.close();
+  }
+}
+
 class JsonlSessionReader implements SessionReader {
   constructor(
     readonly sessionId: string,
@@ -883,18 +940,68 @@ class JsonlSessionReader implements SessionReader {
       for (const event of this.preloadedEvents) yield event;
       return;
     }
-    let buffer: Buffer;
     try {
-      buffer = await fs.readFile(this.eventsPath);
+      await fs.access(this.eventsPath);
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === "ENOENT") return;
       throw err;
     }
-    // 只读句柄绝不改盘：尾部半行忽略，其余逐行 fail-closed 解析
-    const parsed = parseLogBuffer(buffer, this.sessionId);
-    for (const event of parsed.events) {
-      yield event;
+    const decoder = new StringDecoder("utf8");
+    let pending = "";
+    let lastSeq = 0;
+    const maxLineBytes = 16 * 1024 * 1024;
+    for await (const chunk of createReadStream(this.eventsPath)) {
+      const text = pending + decoder.write(chunk as Buffer);
+      let start = 0;
+      let newline = text.indexOf("\n", start);
+      while (newline !== -1) {
+        const line = text.slice(start, newline).trim();
+        start = newline + 1;
+        if (line) {
+          if (Buffer.byteLength(line, "utf-8") > maxLineBytes) {
+            throw new SessionFormatUnsupportedError("event line too large");
+          }
+          const event = parseEventLine(line, this.sessionId);
+          if (event.seq <= lastSeq) {
+            throw new SessionFormatUnsupportedError(
+              `non-monotonic event seq: ${event.seq} <= ${lastSeq}`,
+            );
+          }
+          lastSeq = event.seq;
+          yield event;
+        }
+        newline = text.indexOf("\n", start);
+      }
+      pending = text.slice(start);
+      if (Buffer.byteLength(pending, "utf-8") > maxLineBytes) {
+        throw new SessionFormatUnsupportedError("event line too large");
+      }
     }
+    pending += decoder.end();
+    // 只读句柄绝不改盘：仅最终物理尾半行忽略；已提交区域坏行已在上面 fail-closed
+    if (
+      pending.trim().length > 0 &&
+      Buffer.byteLength(pending, "utf-8") > maxLineBytes
+    ) {
+      throw new SessionFormatUnsupportedError("event line too large");
+    }
+  }
+
+  async read(offset = 0, length?: number): Promise<LiriEvent[]> {
+    if (!Number.isInteger(offset) || offset < 0) {
+      throw new RangeError(`invalid read offset: ${offset}`);
+    }
+    if (length !== undefined && (!Number.isInteger(length) || length < 0)) {
+      throw new RangeError(`invalid read length: ${length}`);
+    }
+    const out: LiriEvent[] = [];
+    let index = 0;
+    for await (const event of this.readAll()) {
+      if (index >= offset) out.push(event);
+      index += 1;
+      if (length !== undefined && out.length >= length) break;
+    }
+    return out;
   }
 
   async close(): Promise<void> {
@@ -1071,10 +1178,11 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
         this.chain.plan(storedGeneration);
         let lastSeq = 0;
         try {
-          const buffer = await fs.readFile(
+          lastSeq = await readLastSeqFromTail(
+            this.fsImpl,
             path.join(dir, eventsFileNameForGeneration(storedGeneration)),
+            sessionId,
           );
-          lastSeq = parseLogBuffer(buffer, sessionId).lastSeq;
         } catch (err) {
           if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
         }

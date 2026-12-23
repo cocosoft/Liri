@@ -222,6 +222,58 @@ describe('SessionGateway 内核消息读取钩子（P3）', () => {
     expect(legacyOnly.some((s) => s.id === 's-kernel-hit')).toBe(false);
   });
 
+  test('searchMessagesFTS 内核钩子：命中合并、meta 合并与异常/null 回退', async () => {
+    const root = newRoot();
+    const kernelHit = {
+      document: {
+        id: 'msg_kernel-1',
+        title: '',
+        content: 'kernel message',
+        category: 'message',
+        timestamp: 123,
+        metadata: { messageId: 'kernel-1', sessionId: 's-kernel' },
+      },
+      score: 2,
+      snippet: 'kernel message',
+    };
+    const gateway = new SessionGateway({
+      storageConfig: { type: StorageType.FILESYSTEM, basePath: root },
+      kernelRead: {
+        searchMessagesFTS: async (query) =>
+          query === 'kernel'
+            ? {
+                results: [kernelHit],
+                meta: { skippedShards: 1, timedOut: true },
+              }
+            : null,
+      },
+    });
+    const withMeta = await gateway.searchMessagesFTSWithMeta('kernel');
+    expect(withMeta.results.map((r) => r.document.id)).toContain(
+      'msg_kernel-1'
+    );
+    expect(withMeta.meta.timedOut).toBe(true);
+    expect(
+      (await gateway.searchMessagesFTS('kernel')).some(
+        (r) => r.document.id === 'msg_kernel-1'
+      )
+    ).toBe(true);
+    expect(await gateway.searchMessagesFTS('miss')).toEqual([]);
+
+    const badGateway = new SessionGateway({
+      storageConfig: { type: StorageType.FILESYSTEM, basePath: root },
+      kernelRead: {
+        searchMessagesFTS: async () => {
+          throw new Error('fts boom');
+        },
+      },
+    });
+    const fallback = await badGateway.searchMessagesFTSWithMeta('kernel');
+    expect(fallback.results.some((r) => r.document.id === 'msg_kernel-1')).toBe(
+      false
+    );
+  });
+
   test('钩子返回 null 或抛错 ⇒ 回退旧存储', async () => {
     const root = newRoot();
     const nullGateway = new SessionGateway({

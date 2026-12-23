@@ -13,10 +13,10 @@ vi.mock("../../../../../services/officeApi", () => ({
 }));
 
 const loadPresentationMock = vi.hoisted(() => vi.fn());
-const getThumbnailsMock = vi.hoisted(() => vi.fn());
+const renderSlideWithInheritanceMock = vi.hoisted(() => vi.fn());
 vi.mock("pptx-viewer", () => ({
   loadPresentation: loadPresentationMock,
-  getThumbnails: getThumbnailsMock,
+  renderSlideWithInheritance: renderSlideWithInheritanceMock,
 }));
 
 vi.mock("../../../../../utils/pptxPreviewNormalize", () => ({
@@ -56,7 +56,7 @@ describe("PptxRenderer 幻灯片播放器", () => {
   beforeEach(() => {
     downloadMock.mockReset();
     loadPresentationMock.mockReset();
-    getThumbnailsMock.mockReset();
+    renderSlideWithInheritanceMock.mockReset();
     extractNotesMock.mockReset();
     extractNotesMock.mockReturnValue(["第一页备注", "", "第三页备注"]);
     extractHiddenSlidesMock.mockReset();
@@ -65,12 +65,17 @@ describe("PptxRenderer 幻灯片播放器", () => {
       ok: true,
       data: new Blob(["pptx-bytes"]),
     });
-    loadPresentationMock.mockResolvedValue({ cleanup: vi.fn() });
-    getThumbnailsMock.mockReturnValue([
-      makeSlideSvg(1),
-      makeSlideSvg(2),
-      makeSlideSvg(3),
-    ]);
+    loadPresentationMock.mockResolvedValue({
+      slides: [{ index: 0 }, { index: 1 }, { index: 2 }],
+      slideSize: { width: 720, height: 405 },
+      slideLayouts: new Map(),
+      slideMasters: new Map(),
+      fonts: new Map(),
+      cleanup: vi.fn(),
+    });
+    renderSlideWithInheritanceMock.mockImplementation(
+      (slide: { index?: number }) => makeSlideSvg((slide?.index ?? 0) + 1),
+    );
     useOfficeStore.setState({
       previewCache: {},
       previewState: "idle",
@@ -105,6 +110,110 @@ describe("PptxRenderer 幻灯片播放器", () => {
     expect(screen.getByTestId("pptx-page-indicator")).toHaveTextContent(
       "第 1 页",
     );
+  });
+
+  it("首屏只渲染当前页，缩略图进入视口后按需渲染", async () => {
+    const originalIO = globalThis.IntersectionObserver;
+    const observers: Array<{
+      callback: IntersectionObserverCallback;
+      observed: Element[];
+      unobserve: (el: Element) => void;
+      disconnect: () => void;
+      observe: (el: Element) => void;
+    }> = [];
+    class FakeIntersectionObserver {
+      callback: IntersectionObserverCallback;
+      observed: Element[] = [];
+      constructor(callback: IntersectionObserverCallback) {
+        this.callback = callback;
+        observers.push(this);
+      }
+      observe(el: Element) {
+        this.observed.push(el);
+      }
+      unobserve(el: Element) {
+        this.observed = this.observed.filter((item) => item !== el);
+      }
+      disconnect() {
+        this.observed = [];
+      }
+    }
+    vi.stubGlobal("IntersectionObserver", FakeIntersectionObserver);
+    try {
+      render(<PptxRenderer file={file} />);
+      await waitFor(() => {
+        expect(screen.getByTestId("pptx-stage")).toHaveTextContent("Slide 1");
+      });
+      expect(renderSlideWithInheritanceMock).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId("pptx-thumb-placeholder-1")).toBeInTheDocument();
+      expect(screen.getByTestId("pptx-thumb-placeholder-2")).toBeInTheDocument();
+
+      const observer = observers[observers.length - 1]!;
+      const thumb1 = observer.observed.find(
+        (el) => el.getAttribute("data-slide-thumb") === "1",
+      );
+      expect(thumb1).toBeDefined();
+      observer.callback(
+        [{ isIntersecting: true, target: thumb1! } as IntersectionObserverEntry],
+        observer as unknown as IntersectionObserver,
+      );
+      await waitFor(() => {
+        expect(screen.getByLabelText("幻灯片缩略图")).toHaveTextContent("Slide 2");
+      });
+      expect(renderSlideWithInheritanceMock).toHaveBeenCalledTimes(2);
+      // 未进入视口的第 3 页仍未渲染
+      expect(screen.getByTestId("pptx-thumb-placeholder-2")).toBeInTheDocument();
+    } finally {
+      if (originalIO) vi.stubGlobal("IntersectionObserver", originalIO);
+      else vi.unstubAllGlobals();
+    }
+  });
+
+  it("按页缓存：翻页只渲染目标页，回看已缓存页不重复渲染", async () => {
+    const { unmount } = render(<PptxRenderer file={file} />);
+    await waitFor(() => {
+      expect(screen.getByTestId("pptx-stage")).toHaveTextContent("Slide 1");
+    });
+    fireEvent.click(screen.getByRole("button", { name: "下一页" }));
+    expect(screen.getByTestId("pptx-stage")).toHaveTextContent("Slide 2");
+    expect(renderSlideWithInheritanceMock).toHaveBeenCalledTimes(2);
+
+    const cachedHtml =
+      useOfficeStore.getState().previewCache[file.id]?.html ?? "";
+    const parts = cachedHtml.split("|||PPTX_SLIDE|||");
+    expect(parts[0]).toContain("Slide 1");
+    expect(parts[1]).toContain("Slide 2");
+    expect(parts[2]).toBe("");
+
+    fireEvent.click(screen.getByRole("button", { name: "上一页" }));
+    expect(screen.getByTestId("pptx-stage")).toHaveTextContent("Slide 1");
+    expect(renderSlideWithInheritanceMock).toHaveBeenCalledTimes(2);
+    unmount();
+  });
+
+  it("缓存命中缺页时按需回源补齐并渲染目标页", async () => {
+    const first = render(<PptxRenderer file={file} />);
+    await waitFor(() => {
+      expect(screen.getByTestId("pptx-stage")).toHaveTextContent("Slide 1");
+    });
+    first.unmount();
+
+    downloadMock.mockClear();
+    loadPresentationMock.mockClear();
+    renderSlideWithInheritanceMock.mockClear();
+    render(<PptxRenderer file={file} />);
+    await waitFor(() => {
+      expect(screen.getByTestId("pptx-stage")).toHaveTextContent("Slide 1");
+    });
+    expect(downloadMock).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "下一页" }));
+    await waitFor(() => {
+      expect(screen.getByTestId("pptx-stage")).toHaveTextContent("Slide 2");
+    });
+    expect(downloadMock).toHaveBeenCalledTimes(1);
+    expect(loadPresentationMock).toHaveBeenCalledTimes(1);
+    expect(renderSlideWithInheritanceMock).toHaveBeenCalledTimes(1);
   });
 
   it("zoom 由幻灯片画布自行消费（全屏放映时忽略）", async () => {
@@ -226,7 +335,7 @@ describe("PptxRenderer 幻灯片播放器", () => {
 
     downloadMock.mockClear();
     loadPresentationMock.mockClear();
-    getThumbnailsMock.mockClear();
+    renderSlideWithInheritanceMock.mockClear();
     render(<PptxRenderer file={file} />);
     await waitFor(() => {
       expect(screen.getByTestId("pptx-stage")).toHaveTextContent("Slide 1");
@@ -318,9 +427,10 @@ describe("PptxRenderer 幻灯片播放器", () => {
     expect(extractNotesMock).toHaveBeenCalledTimes(1);
     const entry = useOfficeStore.getState().previewCache[file.id];
     expect(JSON.parse(entry?.data ?? "{}")).toMatchObject({
-      version: 5,
+      version: 6,
       notes: ["第一页备注", "", "第三页备注"],
       hiddenSlides: [false, false, false],
+      slideCount: 3,
     });
   });
 

@@ -1,9 +1,11 @@
 /**
  * PptxRenderer — .pptx 幻灯片预览（主舞台 + 缩略图导航 + 键盘翻页）
- * 使用 pptx-viewer 的 loadPresentation + getThumbnails 生成 SVG，清洗后展示。
+ * 使用 pptx-viewer 的 loadPresentation + renderSlideWithInheritance 按需生成 SVG：
+ * 首屏只渲染当前页，缩略图由 IntersectionObserver + 空闲调度按需渲染，缓存按页存储。
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { LoadedPresentation } from "pptx-viewer";
 import { useTranslation } from "react-i18next";
 import { useOfficeStore, type FileInfo } from "../../../../stores/officeStore";
 import { markStart } from "../../../../hooks/usePerformanceMarks";
@@ -35,18 +37,23 @@ import SearchOptionToggles, {
 } from "../../../ChatArea/SearchOptionToggles";
 
 const SLIDE_SEPARATOR = "|||PPTX_SLIDE|||";
-/** 预览缓存载荷版本（分组展开/文本溢出/隐藏页标记后旧缓存需回源重解析） */
-const PPTX_PREVIEW_CACHE_VERSION = 5;
+/** 预览缓存载荷版本（懒渲染按页缓存/分组展开/文本溢出/隐藏页标记） */
+const PPTX_PREVIEW_CACHE_VERSION = 6;
 
 interface PptxCacheMeta {
   notes: string[];
   hiddenSlides: boolean[];
+  slideCount: number;
+  pages: string[];
 }
 
-function parsePptxCacheMeta(raw: string | undefined): PptxCacheMeta | null {
-  if (!raw) return null;
+function parsePptxCacheMeta(
+  rawHtml: string,
+  rawData: string | undefined,
+): PptxCacheMeta | null {
+  if (!rawData) return null;
   try {
-    const parsed: unknown = JSON.parse(raw);
+    const parsed: unknown = JSON.parse(rawData);
     if (
       parsed &&
       typeof parsed === "object" &&
@@ -62,13 +69,70 @@ function parsePptxCacheMeta(raw: string | undefined): PptxCacheMeta | null {
           hiddenRaw.every((item) => typeof item === "boolean")
             ? hiddenRaw
             : [];
-        return { notes, hiddenSlides };
+        const parts = rawHtml ? rawHtml.split(SLIDE_SEPARATOR) : [];
+        const countRaw = (parsed as { slideCount?: unknown }).slideCount;
+        const slideCount =
+          Number.isInteger(countRaw) && (countRaw as number) >= 0
+            ? (countRaw as number)
+            : parts.length;
+        if (slideCount <= 0) return null;
+        const pages = Array.from(
+          { length: slideCount },
+          (_, index) => parts[index] ?? "",
+        );
+        return { notes, hiddenSlides, slideCount, pages };
       }
     }
   } catch {
     // @ignore-catch — 缓存备注数据损坏时视为旧缓存并回源重解析
   }
   return null;
+}
+
+function createPptxSlideRenderer(
+  pptxViewer: typeof import("pptx-viewer"),
+  presentation: LoadedPresentation,
+  width = 720,
+): (index: number) => SVGSVGElement | null {
+  return (index: number) => {
+    const slide = presentation.slides[index];
+    if (!slide) return null;
+    const ratio =
+      presentation.slideSize.width > 0
+        ? presentation.slideSize.height / presentation.slideSize.width
+        : 9 / 16;
+    const layout = slide.layoutId
+      ? presentation.slideLayouts.get(slide.layoutId)
+      : undefined;
+    const master =
+      layout?.masterId !== undefined
+        ? presentation.slideMasters.get(layout.masterId)
+        : presentation.slideMasters.values().next().value;
+    return pptxViewer.renderSlideWithInheritance(
+      slide,
+      presentation.slideSize,
+      layout,
+      master,
+      { width, height: width * ratio },
+    );
+  };
+}
+
+/** 空闲调度（requestIdleCallback 优先，环境不支持时退回短延时） */
+function schedulePptxIdle(task: () => void): () => void {
+  const globalIdle = globalThis as unknown as {
+    requestIdleCallback?: (
+      callback: () => void,
+      options?: { timeout?: number },
+    ) => number;
+    cancelIdleCallback?: (id: number) => void;
+  };
+  if (typeof globalIdle.requestIdleCallback === "function") {
+    const id = globalIdle.requestIdleCallback(task, { timeout: 400 });
+    return () => globalIdle.cancelIdleCallback?.(id);
+  }
+  const id = window.setTimeout(task, 16);
+  return () => window.clearTimeout(id);
 }
 
 interface PptxRendererProps {
@@ -83,7 +147,8 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
   const { t } = useTranslation();
   const { previewCache, addToCache, setPreviewState } = useOfficeStore();
   const useOfficeCache = !source;
-  const [thumbnails, setThumbnails] = useState<string[] | null>(null);
+  const [slideSvgs, setSlideSvgs] = useState<string[]>([]);
+  const [slideCount, setSlideCount] = useState(0);
   const [activeIndex, setActiveIndex] = useState(0);
   const [notes, setNotes] = useState<string[]>([]);
   const [hiddenSlides, setHiddenSlides] = useState<boolean[]>([]);
@@ -100,18 +165,179 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
   const [activeMatchIndex, setActiveMatchIndex] = useState(-1);
   const stageRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const thumbsRef = useRef<HTMLElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const presentationRef = useRef<LoadedPresentation | null>(null);
+  const renderSlideRef = useRef<((index: number) => SVGSVGElement | null) | null>(
+    null,
+  );
+  const rehydrateRef = useRef<(() => Promise<void>) | null>(null);
+  const rehydratePromiseRef = useRef<Promise<void> | null>(null);
+  const pagesRef = useRef<Map<number, string>>(new Map());
+  const displayPagesRef = useRef<Map<number, string>>(new Map());
+  const inliningRef = useRef<Set<number>>(new Set());
+  const pendingThumbRef = useRef<Set<number>>(new Set());
+  const idleCancelsRef = useRef<Set<() => void>>(new Set());
+  const slideCountRef = useRef(0);
+  const notesRef = useRef<string[]>([]);
+  const hiddenSlidesRef = useRef<boolean[]>([]);
+  const generationRef = useRef(0);
+  const persistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const openSearch = useCallback(() => setSearchOpen(true), []);
   usePreviewFindShortcut(!presenting, searchInputRef, openSearch);
 
+  const persistCache = useCallback(
+    (immediate: boolean) => {
+      if (!useOfficeCache || slideCountRef.current <= 0) return;
+      const write = () => {
+        const count = slideCountRef.current;
+        if (count <= 0) return;
+        const pages = Array.from(
+          { length: count },
+          (_, index) => pagesRef.current.get(index) ?? "",
+        );
+        addToCache(
+          file.id,
+          pages.join(SLIDE_SEPARATOR),
+          file.mtime,
+          JSON.stringify({
+            version: PPTX_PREVIEW_CACHE_VERSION,
+            notes: notesRef.current,
+            hiddenSlides: hiddenSlidesRef.current,
+            slideCount: count,
+          }),
+        );
+      };
+      if (immediate) {
+        if (persistTimerRef.current) {
+          clearTimeout(persistTimerRef.current);
+          persistTimerRef.current = null;
+        }
+        write();
+        return;
+      }
+      if (persistTimerRef.current) return;
+      persistTimerRef.current = setTimeout(() => {
+        persistTimerRef.current = null;
+        write();
+      }, 350);
+    },
+    [addToCache, file.id, file.mtime, useOfficeCache],
+  );
+
+  /** 按需渲染单页（先同步产出可显示 SVG，blob 图片再异步内联并写入按页缓存） */
+  const ensureSlide = useCallback(
+    (index: number, options?: { persistNow?: boolean }): string | null => {
+      const count = slideCountRef.current;
+      if (index < 0 || index >= count) return null;
+      const cached = pagesRef.current.get(index);
+      if (cached) return cached;
+      const display = displayPagesRef.current.get(index);
+      if (display) return display;
+      if (inliningRef.current.has(index)) return null;
+      const renderer = renderSlideRef.current;
+      if (!renderer) return null;
+      const svg = renderer(index);
+      if (!svg) return null;
+      svg.setAttribute("width", "100%");
+      // 高度由容器 CSS（h-auto）按 viewBox 比例决定；SVG height="auto" 非法长度会刷控制台错误
+      svg.removeAttribute("height");
+      const raw = new XMLSerializer().serializeToString(svg);
+      // R6 修复：SVG 经 DOMPurify 白名单清洗（需保留 foreignObject 内的文本/表格，
+      // 并继续过滤事件属性/外链）。裸插 dangerouslySetInnerHTML 即 XSS。
+      // 先清洗再内联数据 URI：避免 DOMPurify 解析大体积 base64 载荷拖慢加载
+      const sanitized = sanitizePptxSvg(raw);
+      // 修复 PowerPoint 允许溢出但 pptx-viewer 固定高度裁掉的文本框
+      const fitted = fitPptxSvgTextOverflow(sanitized);
+      displayPagesRef.current.set(index, fitted);
+      setSlideSvgs((prev) => {
+        const next =
+          prev.length === count ? [...prev] : new Array<string>(count).fill("");
+        next[index] = fitted;
+        return next;
+      });
+      if (/blob:/.test(fitted)) {
+        inliningRef.current.add(index);
+        const generation = generationRef.current;
+        void inlinePptxBlobImages(fitted)
+          .then((inlined) => {
+            inliningRef.current.delete(index);
+            if (generationRef.current !== generation) return;
+            displayPagesRef.current.set(index, inlined);
+            pagesRef.current.set(index, inlined);
+            setSlideSvgs((prev) => {
+              const next =
+                prev.length === count
+                  ? [...prev]
+                  : new Array<string>(count).fill("");
+              next[index] = inlined;
+              return next;
+            });
+            persistCache(options?.persistNow === true);
+          })
+          .catch(() => {
+            // @ignore-catch — 单页图片内联失败保留 blob 预览，不阻塞其余页
+            inliningRef.current.delete(index);
+          });
+      } else {
+        pagesRef.current.set(index, fitted);
+        persistCache(options?.persistNow === true);
+      }
+      return fitted;
+    },
+    [persistCache],
+  );
+
+  const scheduleSlide = useCallback(
+    (index: number) => {
+      if (index < 0 || index >= slideCountRef.current) return;
+      if (
+        pagesRef.current.has(index) ||
+        displayPagesRef.current.has(index)
+      ) {
+        return;
+      }
+      if (pendingThumbRef.current.has(index)) return;
+      pendingThumbRef.current.add(index);
+      const cancel = schedulePptxIdle(() => {
+        idleCancelsRef.current.delete(cancel);
+        pendingThumbRef.current.delete(index);
+        if (!ensureSlide(index) && rehydrateRef.current) {
+          void rehydrateRef.current()
+            .then(() => ensureSlide(index))
+            .catch(() => {
+              // @ignore-catch — 补齐缺失页失败时保持占位，不中断浏览
+            });
+        }
+      });
+      idleCancelsRef.current.add(cancel);
+    },
+    [ensureSlide],
+  );
+
   useEffect(() => {
     let cancelled = false;
-    /** 用于 cleanup 释放 blob URL 资源 */
-    let presentation: Awaited<
-      ReturnType<typeof import("pptx-viewer").loadPresentation>
-    > | null = null;
+    const generation = (generationRef.current += 1);
+    for (const cancel of idleCancelsRef.current) cancel();
+    idleCancelsRef.current.clear();
+    pendingThumbRef.current.clear();
+    pagesRef.current = new Map();
+    displayPagesRef.current = new Map();
+    inliningRef.current.clear();
+    rehydratePromiseRef.current = null;
+    presentationRef.current = null;
+    renderSlideRef.current = null;
+    rehydrateRef.current = null;
+    if (persistTimerRef.current) {
+      clearTimeout(persistTimerRef.current);
+      persistTimerRef.current = null;
+    }
+    slideCountRef.current = 0;
+    notesRef.current = [];
+    hiddenSlidesRef.current = [];
 
-    setThumbnails(null);
+    setSlideSvgs([]);
+    setSlideCount(0);
     setActiveIndex(0);
     setSearchOpen(false);
     setSearchQuery("");
@@ -126,15 +352,63 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
 
     async function load() {
       try {
-        // 先查缓存（旧版缓存缺少分组展开/文本溢出修复，解析失败时回源重解析）
+        // 先查按页缓存（旧版或损坏缓存回源重解析）
         const cached = useOfficeCache ? previewCache[file.id] : undefined;
         if (cached && cached.mtime === file.mtime) {
-          const cachedMeta = parsePptxCacheMeta(cached.data);
-          if (cachedMeta) {
+          const cachedMeta = parsePptxCacheMeta(cached.html, cached.data);
+          if (
+            cachedMeta &&
+            cachedMeta.slideCount > 0 &&
+            cachedMeta.pages.some((page) => page !== "")
+          ) {
             if (cancelled) return;
+            cachedMeta.pages.forEach((svg, index) => {
+              if (!svg) return;
+              pagesRef.current.set(index, svg);
+              displayPagesRef.current.set(index, svg);
+            });
+            slideCountRef.current = cachedMeta.slideCount;
+            notesRef.current = cachedMeta.notes;
+            hiddenSlidesRef.current = cachedMeta.hiddenSlides;
+            setSlideSvgs(cachedMeta.pages);
+            setSlideCount(cachedMeta.slideCount);
             setNotes(cachedMeta.notes);
             setHiddenSlides(cachedMeta.hiddenSlides);
-            setThumbnails(cached.html.split(SLIDE_SEPARATOR));
+            if (cachedMeta.pages.some((page) => page === "")) {
+              rehydrateRef.current = async () => {
+                if (presentationRef.current) return;
+                if (rehydratePromiseRef.current) {
+                  await rehydratePromiseRef.current;
+                  return;
+                }
+                const promise = (async () => {
+                  const buffer = await loadOfficeFileBytes(
+                    file,
+                    source,
+                    t("office.pptxLoadFailed", "演示文稿加载失败"),
+                  );
+                  const pptxViewer = await import("pptx-viewer");
+                  const loaded = await pptxViewer.loadPresentation(
+                    normalizePptxForPreview(buffer),
+                  );
+                  if (cancelled || generationRef.current !== generation) {
+                    loaded.cleanup();
+                    return;
+                  }
+                  presentationRef.current = loaded;
+                  renderSlideRef.current = createPptxSlideRenderer(
+                    pptxViewer,
+                    loaded,
+                  );
+                })();
+                rehydratePromiseRef.current = promise;
+                try {
+                  await promise;
+                } finally {
+                  rehydratePromiseRef.current = null;
+                }
+              };
+            }
             setLoading(false);
             setPreviewState("success");
             return;
@@ -152,53 +426,31 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
 
         const slideNotes = extractPptxNotes(arrayBuffer);
         const slideHidden = extractPptxHiddenSlides(arrayBuffer);
+        notesRef.current = slideNotes;
+        hiddenSlidesRef.current = slideHidden;
 
         const doneParse = markStart("doc-purify");
         const pptxViewer = await import("pptx-viewer");
-        presentation = await pptxViewer.loadPresentation(
+        const loaded = await pptxViewer.loadPresentation(
           normalizePptxForPreview(arrayBuffer),
         );
         doneParse();
 
-        if (cancelled) return;
-
-        // 生成缩略图 SVG（宽度 720px）
-        const svgs = pptxViewer.getThumbnails(presentation, 720);
-        const svgStrings = await Promise.all(
-          svgs.map(async (svg) => {
-            svg.setAttribute("width", "100%");
-            // 高度由容器 CSS（h-auto）按 viewBox 比例决定；SVG height="auto" 非法长度会刷控制台错误
-            svg.removeAttribute("height");
-            const raw = new XMLSerializer().serializeToString(svg);
-            // R6 修复：SVG 经 DOMPurify 白名单清洗（需保留 foreignObject 内的文本/表格，
-            // 并继续过滤事件属性/外链）。裸插 dangerouslySetInnerHTML 即 XSS。
-            // 先清洗再内联数据 URI：避免 DOMPurify 解析大体积 base64 载荷拖慢加载
-            const sanitized = sanitizePptxSvg(raw);
-            // 修复 PowerPoint 允许溢出但 pptx-viewer 固定高度裁掉的文本框
-            const fitted = fitPptxSvgTextOverflow(sanitized);
-            // 将 blob: 图片内联为 data URI：cleanup() 会 revoke blob URL，缓存后再打开会丢图
-            return inlinePptxBlobImages(fitted);
-          }),
-        );
-
-        // 用分隔符合并存入缓存（备注 JSON 放 data，缓存命中时仍可展示）
-        if (useOfficeCache) {
-          addToCache(
-            file.id,
-            svgStrings.join(SLIDE_SEPARATOR),
-            file.mtime,
-            JSON.stringify({
-              version: PPTX_PREVIEW_CACHE_VERSION,
-              notes: slideNotes,
-              hiddenSlides: slideHidden,
-            }),
-          );
+        if (cancelled || generationRef.current !== generation) {
+          loaded.cleanup();
+          return;
         }
-
-        if (cancelled) return;
-        setThumbnails(svgStrings);
+        presentationRef.current = loaded;
+        renderSlideRef.current = createPptxSlideRenderer(pptxViewer, loaded);
+        const count = loaded.slides.length;
+        slideCountRef.current = count;
+        setSlideCount(count);
         setNotes(slideNotes);
         setHiddenSlides(slideHidden);
+        setSlideSvgs(new Array<string>(count).fill(""));
+        // 首屏只渲染当前页（index 0）；其余页由缩略图视口/搜索/翻页按需渲染
+        ensureSlide(0, { persistNow: true });
+        setLoading(false);
         if (useOfficeCache) setPreviewState("success");
       } catch (err) {
         if (cancelled) return;
@@ -222,15 +474,82 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
     void load();
     return () => {
       cancelled = true;
-      presentation?.cleanup();
+      generationRef.current += 1;
+      for (const cancel of idleCancelsRef.current) cancel();
+      idleCancelsRef.current.clear();
+      pendingThumbRef.current.clear();
+      if (persistTimerRef.current) {
+        clearTimeout(persistTimerRef.current);
+        persistTimerRef.current = null;
+      }
+      presentationRef.current?.cleanup();
+      presentationRef.current = null;
+      renderSlideRef.current = null;
+      rehydrateRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [file.id, file.name, file.mtime, source]);
 
-  const slideCount = thumbnails?.length ?? 0;
+  /** 当前页按需渲染（缓存命中缺页时懒补齐） */
+  useEffect(() => {
+    if (loading || slideCount === 0) return;
+    if (ensureSlide(activeIndex, { persistNow: true })) return;
+    if (
+      pagesRef.current.has(activeIndex) ||
+      displayPagesRef.current.has(activeIndex)
+    ) {
+      return;
+    }
+    const rehydrate = rehydrateRef.current;
+    if (!rehydrate) return;
+    let cancelledLocal = false;
+    void rehydrate()
+      .then(() => {
+        if (!cancelledLocal) ensureSlide(activeIndex, { persistNow: true });
+      })
+      .catch(() => {
+        // @ignore-catch — 缺失页补齐失败时保留当前占位，不影响其他已缓存页
+      });
+    return () => {
+      cancelledLocal = true;
+    };
+  }, [activeIndex, ensureSlide, loading, slideCount]);
+
+  /** 缩略图进入视口后通过空闲调度按需渲染 */
+  useEffect(() => {
+    if (loading || slideCount === 0) return;
+    if (typeof IntersectionObserver === "undefined") return;
+    const root = thumbsRef.current;
+    if (!root) return;
+    const nodes = Array.from(
+      root.querySelectorAll<HTMLElement>("[data-slide-thumb]"),
+    );
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          observer.unobserve(entry.target);
+          const index = Number(entry.target.getAttribute("data-slide-thumb"));
+          scheduleSlide(index);
+        }
+      },
+      { root, rootMargin: "120px 0px" },
+    );
+    for (const node of nodes) observer.observe(node);
+    return () => observer.disconnect();
+  }, [loading, scheduleSlide, slideCount]);
+
+  /** 搜索时补齐所有页文本（仍在空闲调度中分片渲染，避免搜索漏页） */
+  useEffect(() => {
+    if (loading || !searchQuery.trim() || slideCount === 0) return;
+    for (let index = 0; index < slideCount; index += 1) {
+      scheduleSlide(index);
+    }
+  }, [loading, scheduleSlide, searchQuery, slideCount]);
+
   const slideTexts = useMemo(
-    () => (thumbnails ? extractSlideTexts(thumbnails) : []),
-    [thumbnails],
+    () => (slideCount > 0 ? extractSlideTexts(slideSvgs) : []),
+    [slideCount, slideSvgs],
   );
   const matchSlides = useMemo(
     () => collectPptxMatchSlides(slideTexts, searchQuery, searchOptions),
@@ -418,7 +737,7 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
   }, [activeMatchIndex, activeIndex, matchSlides]);
 
   const currentSlide = useMemo(() => {
-    const raw = thumbnails?.[activeIndex] ?? thumbnails?.[0];
+    const raw = slideSvgs[activeIndex] ?? "";
     if (!raw) return "";
     if (!searchQuery.trim() || (matchCountBySlide[activeIndex] ?? 0) === 0) {
       return raw;
@@ -430,7 +749,7 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
       activeOccurrenceOnSlide,
     );
   }, [
-    thumbnails,
+    slideSvgs,
     activeIndex,
     searchQuery,
     searchOptions,
@@ -458,18 +777,10 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
     );
   }
 
-  if (error || !thumbnails) {
+  if (error || slideCount === 0) {
     return (
       <div className="flex items-center justify-center h-full text-gray-400 px-4 text-center">
         {error ?? t("office.pptxRenderFailed", "无法渲染演示文稿")}
-      </div>
-    );
-  }
-
-  if (thumbnails.length === 0) {
-    return (
-      <div className="flex items-center justify-center h-full text-gray-400">
-        {t("office.pptxRenderFailed", "无法渲染演示文稿")}
       </div>
     );
   }
@@ -676,10 +987,12 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
         {/* 缩略图导航（窄屏与全屏放映时隐藏） */}
         {!presenting && (
           <aside
+            ref={thumbsRef}
             aria-label={t("office.pptxThumbs", "幻灯片缩略图")}
             className="hidden w-[148px] shrink-0 space-y-2 overflow-y-auto border-r border-gray-200 bg-gray-50 p-2 md:block dark:border-gray-700 dark:bg-gray-950 office-preview-scroll"
           >
-            {thumbnails.map((svgStr, i) => {
+            {Array.from({ length: slideCount }, (_, i) => {
+              const svgStr = slideSvgs[i] ?? "";
               const active = i === activeIndex;
               return (
                 <button
@@ -717,10 +1030,19 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
                       {matchCountBySlide[i]}
                     </span>
                   )}
-                  <span
-                    className="block [&>svg]:block [&>svg]:h-auto [&>svg]:w-full"
-                    dangerouslySetInnerHTML={{ __html: svgStr }}
-                  />
+                  {svgStr ? (
+                    <span
+                      className="block [&>svg]:block [&>svg]:h-auto [&>svg]:w-full"
+                      dangerouslySetInnerHTML={{ __html: svgStr }}
+                    />
+                  ) : (
+                    <span
+                      data-testid={`pptx-thumb-placeholder-${i}`}
+                      className="flex aspect-video w-full items-center justify-center bg-gray-50 text-[10px] text-gray-300"
+                    >
+                      {t("common.loading", "加载中...")}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -741,17 +1063,28 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
               presenting ? "cursor-pointer p-2 md:p-4" : "p-4 md:p-8"
             }`}
           >
-            <div
-              className={`w-full overflow-hidden bg-white shadow-lg [&>svg]:block [&>svg]:h-auto [&>svg]:w-full ${
-                presenting
-                  ? "max-w-[min(100%,1600px)] rounded-none"
-                  : "max-w-[960px] rounded-md"
-              }`}
-              style={presenting ? undefined : { zoom: zoom / 100 }}
-              data-testid="pptx-slide"
-              data-zoom={presenting ? 100 : zoom}
-              dangerouslySetInnerHTML={{ __html: currentSlide }}
-            />
+            {currentSlide ? (
+              <div
+                className={`w-full overflow-hidden bg-white shadow-lg [&>svg]:block [&>svg]:h-auto [&>svg]:w-full ${
+                  presenting
+                    ? "max-w-[min(100%,1600px)] rounded-none"
+                    : "max-w-[960px] rounded-md"
+                }`}
+                style={presenting ? undefined : { zoom: zoom / 100 }}
+                data-testid="pptx-slide"
+                data-zoom={presenting ? 100 : zoom}
+                dangerouslySetInnerHTML={{ __html: currentSlide }}
+              />
+            ) : (
+              <div
+                className={`flex aspect-video w-full max-w-[960px] items-center justify-center rounded-md bg-white text-sm text-gray-400 shadow-lg`}
+                style={presenting ? undefined : { zoom: zoom / 100 }}
+                data-testid="pptx-slide"
+                data-zoom={presenting ? 100 : zoom}
+              >
+                {t("common.loading", "加载中...")}
+              </div>
+            )}
           </div>
 
           {/* 演讲者备注（当前页有备注或打开面板后展示；全屏放映时隐藏） */}

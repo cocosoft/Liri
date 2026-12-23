@@ -1,7 +1,7 @@
 /**
  * 阶段 P2/P3：旧执行链 ScopedStreamAppend → 新内核运行时写入适配测试。
  */
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -143,6 +143,66 @@ describe('旧执行链写入新内核适配（P2/P3）', () => {
       runtime.readAllEvents('s-existing-no-shadow')
     ).rejects.toThrow();
     await runtime.close();
+  });
+
+  test('关键事件写入后执行 flush 持久化屏障，普通事件不强制 flush', async () => {
+    const { runtime } = await setup();
+    const append = createKernelStreamAppend(runtime, {
+      routeOptions: { isNewSession: true },
+    });
+    const flushSpy = spyOn(runtime.pool, 'flush');
+    try {
+      expect(
+        await append('s-durable', ev(0, 'turn/start', { turn: 1 }, 's-durable'))
+      ).toEqual({ ok: true, tailSeq: 1 });
+      expect(flushSpy.mock.calls.length).toBe(1);
+
+      expect(
+        await append(
+          's-durable',
+          ev(0, 'user/message', { content: 'hi', messageId: 'u1' }, 's-durable')
+        )
+      ).toEqual({ ok: true, tailSeq: 2 });
+      expect(flushSpy.mock.calls.length).toBe(1);
+
+      expect(
+        await append(
+          's-durable',
+          ev(0, 'turn/end', { turn: 1, finishReason: 'stop' }, 's-durable')
+        )
+      ).toEqual({ ok: true, tailSeq: 3 });
+      expect(flushSpy.mock.calls.length).toBe(2);
+    } finally {
+      flushSpy.mockRestore();
+      await runtime.close();
+    }
+  });
+
+  test('关键事件 flush 失败 ⇒ fail-closed 返回 DURABILITY_BARRIER_FAILED', async () => {
+    const { runtime } = await setup();
+    const append = createKernelStreamAppend(runtime, {
+      routeOptions: { isNewSession: true },
+    });
+    const flushSpy = spyOn(runtime.pool, 'flush');
+    (
+      flushSpy as unknown as {
+        mockRejectedValueOnce: (error: Error) => void;
+      }
+    ).mockRejectedValueOnce(new Error('disk full'));
+    try {
+      const result = await append(
+        's-flush-fail',
+        ev(0, 'turn/start', { turn: 1 }, 's-flush-fail')
+      );
+      expect(result).toEqual({
+        ok: false,
+        reason: 'DURABILITY_BARRIER_FAILED',
+        tailSeq: 0,
+      });
+    } finally {
+      flushSpy.mockRestore();
+      await runtime.close();
+    }
   });
 
   test('策略 off ⇒ 适配器返回 FACT_SOURCE_LEGACY，不写入', async () => {

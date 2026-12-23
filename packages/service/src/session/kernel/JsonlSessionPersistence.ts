@@ -8,14 +8,15 @@
  * - 读句柄只读不改盘，尾部半行忽略；未知事件/未来格式抛 `SessionFormatUnsupportedError`；
  * - append 串行赋 seq；`flush()` 调 fsync 作为持久化屏障；close 后写返回 SESSION_READ_ONLY。
  */
-import fs from 'fs/promises';
-import path from 'path';
-import { getLogger } from '@openliri/infra/monitoring';
+import fs from "fs/promises";
+import path from "path";
+import { randomUUID } from "node:crypto";
+import { getLogger } from "@openliri/infra/monitoring";
 import {
   KNOWN_SESSION_EVENT_TYPES,
   eventFormatVersionRefusal,
-} from '../types/knownEventTypes';
-import type { LiriEvent, LiriEventType } from '../types/events';
+} from "../types/knownEventTypes";
+import type { LiriEvent, LiriEventType } from "../types/events";
 import {
   SESSION_FORMAT_GENERATION,
   SessionAlreadyOwnedError,
@@ -27,13 +28,13 @@ import {
   type SessionPersistencePort,
   type SessionReader,
   type SessionSummaryView,
-} from '../contracts/sessionPersistenceContract';
+} from "../contracts/sessionPersistenceContract";
 
-const logger = getLogger('session:kernel:jsonl');
+const logger = getLogger("session:kernel:jsonl");
 
-const KERNEL_EVENTS_FILE = 'events.jsonl';
-const KERNEL_FORMAT_FILE = 'format.json';
-const KERNEL_WRITER_LOCK_FILE = '.writer.lock';
+const KERNEL_EVENTS_FILE = "events.jsonl";
+const KERNEL_FORMAT_FILE = "format.json";
+const KERNEL_WRITER_LOCK_FILE = ".writer.lock";
 
 /** 进程内同会话写句柄占用表（跨句柄同进程也不能双写） */
 const activeWriters = new Set<string>();
@@ -41,11 +42,50 @@ const activeWriters = new Set<string>();
 interface WriterLockPayload {
   pid: number;
   startedAt: number;
+  /** 当前进程启动时间，用于识别同 pid 复用的崩溃残留锁 */
+  processStartedAt: number;
+  /** 每次加锁唯一令牌，释放时校验所有权，避免误删他人的新锁 */
+  nonce: string;
+}
+
+const LOCK_PROCESS_START_TOLERANCE_MS = 2000;
+
+function currentProcessStartedAt(): number {
+  return Math.round(Date.now() - process.uptime() * 1000);
+}
+
+/**
+ * 判定锁记录是否仍由存活写者持有（fail-closed：信息不完整按仍持有处理）。
+ */
+function isLockPayloadAlive(info: Partial<WriterLockPayload>): boolean {
+  if (
+    typeof info.pid !== "number" ||
+    !Number.isInteger(info.pid) ||
+    info.pid <= 0
+  ) {
+    return true;
+  }
+  if (!isProcessAlive(info.pid)) return false;
+  if (info.pid === process.pid) {
+    if (
+      typeof info.processStartedAt === "number" &&
+      Number.isFinite(info.processStartedAt)
+    ) {
+      return (
+        Math.abs(info.processStartedAt - currentProcessStartedAt()) <=
+        LOCK_PROCESS_START_TOLERANCE_MS
+      );
+    }
+    // 同 pid 且本进程 activeWriters 未登记（openForWrite 已先检查）⇒ 旧进程残留
+    return false;
+  }
+  // 其他存活进程的启动时间不可跨平台可靠查询，保守视为仍持有
+  return true;
 }
 
 function sessionDirName(sessionId: string): string {
   // encodeURIComponent 不能处理 "." / ".."；额外加固定前缀避免目录名撞保留名/隐藏文件
-  if (!sessionId || sessionId === '.' || sessionId === '..') {
+  if (!sessionId || sessionId === "." || sessionId === "..") {
     throw new SessionFormatUnsupportedError(`invalid sessionId: ${sessionId}`);
   }
   return `s_${encodeURIComponent(sessionId)}`;
@@ -57,12 +97,12 @@ function isProcessAlive(pid: number): boolean {
     return true;
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
-    logger.debug('kernel: 进程存活探测失败（按信号权限/不存在分类）', {
+    logger.debug("kernel: 进程存活探测失败（按信号权限/不存在分类）", {
       pid,
       code,
     });
     // EPERM = 进程存在但无权限发信号；ESRCH = 不存在
-    return code === 'EPERM';
+    return code === "EPERM";
   }
 }
 
@@ -70,40 +110,42 @@ function toEventLine(event: LiriEvent): string {
   return `${JSON.stringify(event)}\n`;
 }
 
-function parseEventLine(
-  raw: string,
-  expectedSessionId: string
-): LiriEvent {
+function parseEventLine(raw: string, expectedSessionId: string): LiriEvent {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
   } catch (err) {
     throw new SessionFormatUnsupportedError(
-      `malformed event JSON: ${err instanceof Error ? err.message : String(err)}`
+      `malformed event JSON: ${err instanceof Error ? err.message : String(err)}`,
     );
   }
-  if (!parsed || typeof parsed !== 'object') {
-    throw new SessionFormatUnsupportedError('event line is not an object');
+  if (!parsed || typeof parsed !== "object") {
+    throw new SessionFormatUnsupportedError("event line is not an object");
   }
   const event = parsed as Partial<LiriEvent>;
-  if (typeof event.type !== 'string' || !KNOWN_SESSION_EVENT_TYPES.has(event.type)) {
-    throw new SessionFormatUnsupportedError(`unknown event type: ${String(event.type)}`);
+  if (
+    typeof event.type !== "string" ||
+    !KNOWN_SESSION_EVENT_TYPES.has(event.type)
+  ) {
+    throw new SessionFormatUnsupportedError(
+      `unknown event type: ${String(event.type)}`,
+    );
   }
   const refusal = eventFormatVersionRefusal(event.schemaVersion);
   if (refusal) throw new SessionFormatUnsupportedError(refusal);
   if (
-    typeof event.seq !== 'number' ||
+    typeof event.seq !== "number" ||
     !Number.isFinite(event.seq) ||
     event.seq <= 0
   ) {
-    throw new SessionFormatUnsupportedError('invalid event seq');
+    throw new SessionFormatUnsupportedError("invalid event seq");
   }
-  if (typeof event.sessionId !== 'string' || event.sessionId.length === 0) {
-    throw new SessionFormatUnsupportedError('invalid event sessionId');
+  if (typeof event.sessionId !== "string" || event.sessionId.length === 0) {
+    throw new SessionFormatUnsupportedError("invalid event sessionId");
   }
   if (event.sessionId !== expectedSessionId) {
     throw new SessionFormatUnsupportedError(
-      `event sessionId mismatch: ${event.sessionId} != ${expectedSessionId}`
+      `event sessionId mismatch: ${event.sessionId} != ${expectedSessionId}`,
     );
   }
   return event as LiriEvent;
@@ -129,14 +171,14 @@ function parseLogBuffer(buffer: Buffer, sessionId: string): ParsedLog {
       hadTornTail = true;
       break;
     }
-    const line = buffer.subarray(offset, newline).toString('utf-8').trim();
+    const line = buffer.subarray(offset, newline).toString("utf-8").trim();
     offset = newline + 1;
     validBytes = offset;
     if (!line) continue;
     const event = parseEventLine(line, sessionId);
     if (event.seq <= lastSeq) {
       throw new SessionFormatUnsupportedError(
-        `non-monotonic event seq: ${event.seq} <= ${lastSeq}`
+        `non-monotonic event seq: ${event.seq} <= ${lastSeq}`,
       );
     }
     lastSeq = event.seq;
@@ -149,10 +191,10 @@ async function readFormatGeneration(dir: string): Promise<number> {
   const formatPath = path.join(dir, KERNEL_FORMAT_FILE);
   let raw: string;
   try {
-    raw = await fs.readFile(formatPath, 'utf-8');
+    raw = await fs.readFile(formatPath, "utf-8");
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
-      throw new SessionFormatUnsupportedError('missing format.json');
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+      throw new SessionFormatUnsupportedError("missing format.json");
     }
     throw err;
   }
@@ -160,19 +202,19 @@ async function readFormatGeneration(dir: string): Promise<number> {
   try {
     parsed = JSON.parse(raw) as { generation?: unknown };
   } catch {
-    throw new SessionFormatUnsupportedError('invalid format.json');
+    throw new SessionFormatUnsupportedError("invalid format.json");
   }
-  if (typeof parsed.generation !== 'number') {
-    throw new SessionFormatUnsupportedError('format.json missing generation');
+  if (typeof parsed.generation !== "number") {
+    throw new SessionFormatUnsupportedError("format.json missing generation");
   }
   if (parsed.generation > SESSION_FORMAT_GENERATION) {
     throw new SessionFormatUnsupportedError(
-      `future format generation: ${parsed.generation}`
+      `future format generation: ${parsed.generation}`,
     );
   }
   if (parsed.generation !== SESSION_FORMAT_GENERATION) {
     throw new SessionFormatUnsupportedError(
-      `unsupported format generation: ${parsed.generation}`
+      `unsupported format generation: ${parsed.generation}`,
     );
   }
   return parsed.generation;
@@ -185,47 +227,66 @@ interface LockHandle {
 
 async function acquireWriterLock(dir: string): Promise<LockHandle> {
   const lockPath = path.join(dir, KERNEL_WRITER_LOCK_FILE);
-  const payload: WriterLockPayload = { pid: process.pid, startedAt: Date.now() };
+  const payload: WriterLockPayload = {
+    pid: process.pid,
+    startedAt: Date.now(),
+    processStartedAt: currentProcessStartedAt(),
+    nonce: randomUUID(),
+  };
+  const payloadRaw = JSON.stringify(payload);
   const tryCreate = async (): Promise<boolean> => {
     try {
-      const fh = await fs.open(lockPath, 'wx');
+      const fh = await fs.open(lockPath, "wx");
       try {
-        await fh.writeFile(JSON.stringify(payload), 'utf-8');
+        await fh.writeFile(payloadRaw, "utf-8");
+        await fh.sync();
       } finally {
         await fh.close();
       }
       return true;
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === 'EEXIST') return false;
+      if ((err as NodeJS.ErrnoException).code === "EEXIST") return false;
       throw err;
     }
   };
   let created = await tryCreate();
   if (!created) {
-    // 跨进程锁：若锁内 pid 已不存在则回收陈旧锁后重试一次
-    let stale = false;
+    // 跨进程锁：仅当锁记录确认属于已死亡/旧代次写者时才回收陈旧锁
+    let staleRaw: string | null = null;
     try {
-      const raw = await fs.readFile(lockPath, 'utf-8');
+      const raw = await fs.readFile(lockPath, "utf-8");
       const info = JSON.parse(raw) as Partial<WriterLockPayload>;
-      if (typeof info.pid === 'number' && !isProcessAlive(info.pid)) {
-        stale = true;
-      }
+      if (!isLockPayloadAlive(info)) staleRaw = raw;
     } catch (err) {
-      logger.warn('kernel: 锁文件内容无法解析，按仍被占有处理', {
+      logger.warn("kernel: 锁文件内容无法解析，按仍被占有处理", {
         lockPath,
         error: err instanceof Error ? err.message : String(err),
       });
     }
-    if (stale) {
+    if (staleRaw !== null) {
+      // 二次核对仍为同一份陈旧内容，降低并发回收时误删新锁的窗口
+      let currentRaw: string | null = null;
       try {
-        await fs.unlink(lockPath);
+        currentRaw = await fs.readFile(lockPath, "utf-8");
       } catch (err) {
-        logger.warn('kernel: 清理陈旧写锁失败', {
-          lockPath,
-          error: err instanceof Error ? err.message : String(err),
-        });
+        if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
+          logger.warn("kernel: 复核陈旧写锁失败，按仍被占有处理", {
+            lockPath,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
       }
-      created = await tryCreate();
+      if (currentRaw === staleRaw) {
+        try {
+          await fs.unlink(lockPath);
+        } catch (err) {
+          logger.warn("kernel: 清理陈旧写锁失败", {
+            lockPath,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+        created = await tryCreate();
+      }
     }
   }
   if (!created) {
@@ -235,9 +296,15 @@ async function acquireWriterLock(dir: string): Promise<LockHandle> {
     lockPath,
     release: async () => {
       try {
+        const raw = await fs.readFile(lockPath, "utf-8");
+        if (raw !== payloadRaw) {
+          logger.warn("kernel: 写锁已被其他写者替换，跳过释放", { lockPath });
+          return;
+        }
         await fs.unlink(lockPath);
       } catch (err) {
-        logger.warn('kernel: 释放写锁失败', {
+        if ((err as NodeJS.ErrnoException).code === "ENOENT") return;
+        logger.warn("kernel: 释放写锁失败", {
           lockPath,
           error: err instanceof Error ? err.message : String(err),
         });
@@ -258,7 +325,7 @@ class JsonlSessionWriter implements SessionHandle {
     readonly generation: number,
     private readonly dir: string,
     private readonly eventsPath: string,
-    private readonly onRelease: () => void
+    private readonly onRelease: () => void,
   ) {
     this.nextSeq = 1;
   }
@@ -272,11 +339,11 @@ class JsonlSessionWriter implements SessionHandle {
         await fs.access(formatPath);
         await readFormatGeneration(this.dir);
       } catch (err) {
-        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+        if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
         await fs.writeFile(
           formatPath,
           JSON.stringify({ generation: SESSION_FORMAT_GENERATION }),
-          'utf-8'
+          "utf-8",
         );
       }
 
@@ -284,7 +351,7 @@ class JsonlSessionWriter implements SessionHandle {
       try {
         logBuffer = await fs.readFile(this.eventsPath);
       } catch (err) {
-        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+        if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
         logBuffer = Buffer.alloc(0);
       }
       const parsed = parseLogBuffer(logBuffer, this.sessionId);
@@ -292,13 +359,13 @@ class JsonlSessionWriter implements SessionHandle {
       if (parsed.hadTornTail) {
         // 只截断物理尾半行；中部损坏已由 parseLogBuffer 抛错 fail-closed
         await fs.truncate(this.eventsPath, parsed.validBytes);
-        logger.warn('kernel: 已截断物理尾半行（torn-tail）', {
+        logger.warn("kernel: 已截断物理尾半行（torn-tail）", {
           sessionId: this.sessionId,
           validBytes: parsed.validBytes,
           hadBytes: logBuffer.length,
         });
       }
-      this.fileHandle = await fs.open(this.eventsPath, 'a');
+      this.fileHandle = await fs.open(this.eventsPath, "a");
     } catch (err) {
       await this.releaseResources();
       throw err;
@@ -310,23 +377,23 @@ class JsonlSessionWriter implements SessionHandle {
       if (this.closed || !this.fileHandle) {
         return {
           ok: false,
-          code: 'SESSION_READ_ONLY',
-          message: 'session handle is closed',
+          code: "SESSION_READ_ONLY",
+          message: "session handle is closed",
         };
       }
       const eventType = event.type as LiriEventType;
       if (!KNOWN_SESSION_EVENT_TYPES.has(eventType)) {
         throw new SessionFormatUnsupportedError(
-          `unknown event type: ${String(event.type)}`
+          `unknown event type: ${String(event.type)}`,
         );
       }
       const refusal = eventFormatVersionRefusal(event.schemaVersion);
       if (refusal) throw new SessionFormatUnsupportedError(refusal);
-      if (typeof event.time !== 'number' || !Number.isFinite(event.time)) {
+      if (typeof event.time !== "number" || !Number.isFinite(event.time)) {
         return {
           ok: false,
-          code: 'SESSION_INVARIANT_VIOLATION',
-          message: 'event time must be a finite number',
+          code: "SESSION_INVARIANT_VIOLATION",
+          message: "event time must be a finite number",
         };
       }
       const seq = this.nextSeq++;
@@ -341,7 +408,7 @@ class JsonlSessionWriter implements SessionHandle {
     const next = this.writeChain.then(run, run);
     this.writeChain = next.then(
       () => undefined,
-      () => undefined
+      () => undefined,
     );
     return next;
   }
@@ -368,7 +435,7 @@ class JsonlSessionWriter implements SessionHandle {
       try {
         await this.fileHandle.close();
       } catch (err) {
-        logger.warn('kernel: 关闭事件文件句柄失败', {
+        logger.warn("kernel: 关闭事件文件句柄失败", {
           sessionId: this.sessionId,
           error: err instanceof Error ? err.message : String(err),
         });
@@ -387,7 +454,7 @@ class JsonlSessionReader implements SessionReader {
   constructor(
     readonly sessionId: string,
     readonly generation: number,
-    private readonly eventsPath: string
+    private readonly eventsPath: string,
   ) {}
 
   async *readAll(): AsyncIterable<LiriEvent> {
@@ -395,7 +462,7 @@ class JsonlSessionReader implements SessionReader {
     try {
       buffer = await fs.readFile(this.eventsPath);
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return;
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") return;
       throw err;
     }
     // 只读句柄绝不改盘：尾部半行忽略，其余逐行 fail-closed 解析
@@ -419,7 +486,7 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
 
   async openForWrite(
     sessionId: string,
-    _options?: { create?: boolean }
+    _options?: { create?: boolean },
   ): Promise<SessionHandle> {
     const dir = this.dirFor(sessionId);
     if (activeWriters.has(dir)) {
@@ -431,7 +498,7 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
       SESSION_FORMAT_GENERATION,
       dir,
       path.join(dir, KERNEL_EVENTS_FILE),
-      () => activeWriters.delete(dir)
+      () => activeWriters.delete(dir),
     );
     try {
       await writer.init();
@@ -449,7 +516,7 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
       if (!st.isDirectory()) throw new SessionNotFoundError(sessionId);
     } catch (err) {
       if (err instanceof SessionNotFoundError) throw err;
-      if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") {
         throw new SessionNotFoundError(sessionId);
       }
       throw err;
@@ -458,7 +525,7 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
     return new JsonlSessionReader(
       sessionId,
       generation,
-      path.join(dir, KERNEL_EVENTS_FILE)
+      path.join(dir, KERNEL_EVENTS_FILE),
     );
   }
 
@@ -475,12 +542,12 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
     try {
       entries = await fs.readdir(this.rootDir);
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
       throw err;
     }
     const result: SessionSummaryView[] = [];
     for (const entry of entries) {
-      if (!entry.startsWith('s_')) continue;
+      if (!entry.startsWith("s_")) continue;
       const sessionId = decodeURIComponent(entry.slice(2));
       const dir = path.join(this.rootDir, entry);
       try {
@@ -490,11 +557,11 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
           const buffer = await fs.readFile(path.join(dir, KERNEL_EVENTS_FILE));
           lastSeq = parseLogBuffer(buffer, sessionId).lastSeq;
         } catch (err) {
-          if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+          if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
         }
         result.push({ sessionId, generation, lastSeq });
       } catch (err) {
-        logger.warn('kernel: 跳过不可读会话目录', {
+        logger.warn("kernel: 跳过不可读会话目录", {
           entry,
           error: err instanceof Error ? err.message : String(err),
         });

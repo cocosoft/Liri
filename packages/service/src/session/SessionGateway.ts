@@ -941,7 +941,39 @@ export class SessionGateway {
    * 本方法保留为**对外契约入口**（薄委托）。
    */
   async listLiteSessions(): Promise<LiteSessionSummary[]> {
-    return listLiteSessions(await this.store());
+    const sessions = await listLiteSessions(await this.store());
+    const kernelLiteHook =
+      this.config.kernelRead?.listLiteSessions ??
+      getSessionGatewayKernelReadProvider()?.listLiteSessions;
+    if (kernelLiteHook) {
+      try {
+        const kernelSessions = await kernelLiteHook();
+        if (kernelSessions !== null && kernelSessions.length > 0) {
+          const byId = new Map<string, LiteSessionSummary>();
+          for (const session of sessions) byId.set(session.id, session);
+          for (const kernelSession of kernelSessions) {
+            const existing = byId.get(kernelSession.id);
+            byId.set(
+              kernelSession.id,
+              existing
+                ? { ...existing, ...kernelSession }
+                : kernelSession
+            );
+          }
+          sessions.splice(0, sessions.length, ...byId.values());
+          sessions.sort(
+            (a, b) =>
+              (b.updatedAt ?? '').localeCompare(a.updatedAt ?? '') ||
+              a.id.localeCompare(b.id)
+          );
+        }
+      } catch (err) {
+        logger.warn('SessionGateway: 内核轻量会话列表读取失败，回退旧存储', {
+          error: errText(err),
+        });
+      }
+    }
+    return sessions;
   }
 
   /**

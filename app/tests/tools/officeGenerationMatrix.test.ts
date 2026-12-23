@@ -142,6 +142,27 @@ describe('Phase 2 T2-3 办公生成矩阵与特殊路径', () => {
     }
   }, 60000);
 
+  it('doc_generate：visual_check=true 渲染第 1 页并给出视觉检查结论（缺引擎如实未执行）', async () => {
+    const tool = new DocGenerateTool();
+    const r = await tool.execute(
+      {
+        title: '自动视觉检查',
+        content: '# 页\n\n正文内容',
+        type: 'xlsx',
+        visual_check: true,
+      },
+      {} as never
+    );
+    expect(r.success).toBe(true);
+    const output = String(r.output ?? '');
+    expect(output).toContain('视觉检查');
+    if (output.includes('已渲染第 1 页')) {
+      expect(Array.isArray(r.images) && r.images.length > 0).toBe(true);
+    } else {
+      expect(output).toContain('视觉检查未执行');
+    }
+  }, 60000);
+
   it('officecli 富 Markdown：表/流程图/公式/代码渲染为原生元素（2026-12-21）', async () => {
     if (!(await isOfficeCLIAvailable())) return;
     const rich = [

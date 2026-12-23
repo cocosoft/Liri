@@ -4,7 +4,7 @@
   "generatedBy": "app/scripts/export-tool-params.ts",
   "counts": {
     "tools": 82,
-    "params": 439
+    "params": 440
   },
   "params": {
     "agent.allowedTools": "逗号分隔的工具名，表示子代理允许使用哪些工具。若为空，则所有工具均可用。",
@@ -123,6 +123,7 @@
     "doc_generate.template": "模板名称（可选）：内置 weekly-report 周报 / meeting-minutes 会议纪要 / tech-design 技术设计 / prd 产品需求文档，或已安装的远程模板名",
     "doc_generate.title": "文档标题，同时用作文件名",
     "doc_generate.type": "文档类型：docx（Word文档）、xlsx（Excel表格）、pptx（演示文稿）、html（网页）。默认 docx",
+    "doc_generate.visual_check": "生成后是否自动渲染第 1 页并把页面图附到工具结果，便于直接检查版式（默认 false；仅 docx/xlsx/pptx 生效；需要本机 LibreOffice Kit/soffice/Word COM，缺少引擎时如实说明不伪造图）",
     "file_convert.file_path": "Path to the file to convert",
     "file_convert.format": "Source format (optional, auto-detected if omitted)",
     "file_convert.limit": "Maximum number of lines to return for segmented Markdown output; only applies when target_format=md.",

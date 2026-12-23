@@ -4,7 +4,7 @@
   "generatedBy": "manual translation (C-3b, 2026-10-18)",
   "counts": {
     "tools": 82,
-    "params": 439
+    "params": 440
   },
   "params": {
     "agent.allowedTools": "Comma-separated tool names that the subagent is allowed to use. If empty, all tools are available.",
@@ -123,6 +123,7 @@
     "doc_generate.template": "Preset template name (optional). weekly-report=weekly report, meeting-minutes=meeting minutes, tech-design=technical design, prd=product requirements document",
     "doc_generate.title": "Document title, also used as the file name",
     "doc_generate.type": "Document type: docx (Word), xlsx (Excel), pptx (presentation), html (web page). Default docx.",
+    "doc_generate.visual_check": "Whether to automatically render page 1 after generation and attach the page image to the tool result for direct layout inspection (default false; docx/xlsx/pptx only; requires LibreOffice Kit / soffice / Word COM; when no renderer is available, report honestly without forging images).",
     "file_convert.file_path": "Path to the file to convert",
     "file_convert.format": "Source format (optional, auto-detected if omitted)",
     "file_convert.limit": "Maximum number of lines to return for segmented Markdown output; only applies when target_format=md.",

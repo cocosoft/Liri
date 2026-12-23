@@ -457,7 +457,7 @@ describe("detectXlsxUnsupportedFeatures 不支持对象提示", () => {
         "<xdr:to><xdr:col>2</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>2</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>" +
         '<xdr:pic><xdr:blipFill><a:blip r:embed="rIdImg"/></xdr:blipFill></xdr:pic>' +
         '<xdr:graphicFrame><a:graphic><a:graphicData><c:chart r:id="rIdChart"/></a:graphicData></a:graphic></xdr:graphicFrame>' +
-        "<xdr:sp><xdr:spPr/></xdr:sp>" +
+        "<xdr:sp><xdr:spPr><a:custGeom/></xdr:spPr></xdr:sp>" +
         "</xdr:twoCellAnchor></xdr:wsDr>",
       drawingRels:
         `<Relationships ${REL_NS}>` +

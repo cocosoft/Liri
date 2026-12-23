@@ -36,6 +36,7 @@ import {
   type XlsxFloatingAnchor,
   type XlsxSheetChart,
   type XlsxSheetImage,
+  type XlsxSheetShape,
 } from "./xlsxMedia";
 import type {
   XlsxAutoFilterColumn,
@@ -95,7 +96,29 @@ type ResolvedOverlay =
       width: number;
       height: number;
       chart: XlsxSheetChart;
+    }
+  | {
+      kind: "shape";
+      key: string;
+      left: number;
+      top: number;
+      width: number;
+      height: number;
+      shape: XlsxSheetShape;
     };
+
+const SHAPE_CLIP_PATHS: Record<string, string> = {
+  triangle: "polygon(50% 0, 100% 100%, 0 100%)",
+  rtTriangle: "polygon(0 0, 100% 100%, 0 100%)",
+  diamond: "polygon(50% 0, 100% 50%, 50% 100%, 0 50%)",
+  parallelogram: "polygon(20% 0, 100% 0, 80% 100%, 0 100%)",
+  trapezoid: "polygon(20% 0, 80% 0, 100% 100%, 0 100%)",
+  hexagon: "polygon(20% 0, 80% 0, 100% 50%, 80% 100%, 20% 100%, 0 50%)",
+  pentagon: "polygon(50% 0, 100% 38%, 82% 100%, 18% 100%, 0 38%)",
+  octagon:
+    "polygon(29% 0, 71% 0, 100% 29%, 100% 71%, 71% 100%, 29% 100%, 0 71%, 0 29%)",
+  plus: "polygon(35% 0, 65% 0, 65% 35%, 100% 35%, 100% 65%, 65% 65%, 65% 100%, 35% 100%, 35% 65%, 0 65%, 0 35%, 35% 35%)",
+};
 
 function formatStatNumber(value: number): string {
   if (!Number.isFinite(value)) return "0";
@@ -261,7 +284,7 @@ interface OutlineToggleState {
 }
 
 /** 预览缓存载荷版本（新增样式/隐藏表字段后旧缓存需重解析） */
-const XLSX_PREVIEW_CACHE_VERSION = 12;
+const XLSX_PREVIEW_CACHE_VERSION = 13;
 
 /** 合并单元格填充与字体/边框/对齐样式为内联 style（选区/搜索以半透明叠加层覆盖） */
 function buildCellInlineStyle(
@@ -1181,6 +1204,16 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
       key: `chart-${index}`,
       ...box,
       chart,
+    });
+  });
+  (sheet.shapes ?? []).forEach((shape, index) => {
+    const box = resolveAnchorBox(shape);
+    if (box.width <= 0 || box.height <= 0) return;
+    overlayItems.push({
+      kind: "shape",
+      key: `shape-${index}`,
+      ...box,
+      shape,
     });
   });
   const overlayRight = overlayItems.reduce(
@@ -2214,6 +2247,71 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
                         {
                           format: (image.unsupportedFormat ?? "").toUpperCase(),
                         },
+                      )}
+                    </div>
+                  );
+                }
+                if (item.kind === "shape") {
+                  const shape = item.shape;
+                  const borderRadius =
+                    shape.geometry === "ellipse"
+                      ? "50%"
+                      : shape.geometry === "roundRect"
+                        ? Math.min(
+                            24,
+                            Math.max(4, Math.min(item.width, item.height) * 0.16),
+                          )
+                        : undefined;
+                  return (
+                    <div
+                      key={item.key}
+                      data-testid="xlsx-shape"
+                      data-shape-geometry={shape.geometry}
+                      title={shape.text}
+                      className="absolute flex overflow-hidden"
+                      style={{
+                        left: item.left,
+                        top: item.top,
+                        width: item.width,
+                        height: item.height,
+                        backgroundColor: shape.fill,
+                        border: shape.line
+                          ? `${Math.max(1, shape.lineWidth ?? 1)}px solid ${shape.line}`
+                          : undefined,
+                        borderRadius,
+                        clipPath: SHAPE_CLIP_PATHS[shape.geometry],
+                        justifyContent:
+                          shape.align === "left"
+                            ? "flex-start"
+                            : shape.align === "right"
+                              ? "flex-end"
+                              : "center",
+                        alignItems:
+                          shape.verticalAlign === "top"
+                            ? "flex-start"
+                            : shape.verticalAlign === "bottom"
+                              ? "flex-end"
+                              : "center",
+                        padding: 4,
+                        boxSizing: "border-box",
+                        transform: shape.rotation
+                          ? `rotate(${shape.rotation}deg)`
+                          : undefined,
+                        transformOrigin: "center center",
+                        color: shape.textColor ?? "#111827",
+                        fontSize: shape.fontSize ?? 12,
+                        fontWeight: shape.bold ? 700 : undefined,
+                        fontStyle: shape.italic ? "italic" : undefined,
+                        lineHeight: 1.25,
+                      }}
+                    >
+                      {shape.text && (
+                        <span
+                          className="w-full whitespace-pre-wrap break-words"
+                          style={{ textAlign: shape.align ?? "center" }}
+                        >
+                          {shape.text}
+                        </span>
                       )}
                     </div>
                   );

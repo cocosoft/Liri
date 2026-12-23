@@ -54,10 +54,47 @@ export interface XlsxSheetChart extends XlsxFloatingAnchor {
   showLegend?: boolean;
 }
 
+export interface XlsxSheetShape extends XlsxFloatingAnchor {
+  /** OOXML 预设形状（prst）或 custom */
+  geometry: string;
+  /** 自定义几何/复杂形状无法准确呈现时置位 */
+  unsupported?: boolean;
+  fill?: string;
+  line?: string;
+  lineWidth?: number;
+  text?: string;
+  textColor?: string;
+  fontSize?: number;
+  bold?: boolean;
+  italic?: boolean;
+  align?: "left" | "center" | "right";
+  verticalAlign?: "top" | "middle" | "bottom";
+  /** 旋转角度（度） */
+  rotation?: number;
+}
+
 export interface XlsxSheetMedia {
   images: XlsxSheetImage[];
   charts: XlsxSheetChart[];
+  shapes: XlsxSheetShape[];
 }
+
+const SCHEME_COLORS: Record<string, string> = {
+  tx1: "#000000",
+  dk1: "#000000",
+  bg1: "#FFFFFF",
+  lt1: "#FFFFFF",
+  tx2: "#44546A",
+  dk2: "#44546A",
+  bg2: "#E7E6E6",
+  lt2: "#E7E6E6",
+  accent1: "#4472C4",
+  accent2: "#ED7D31",
+  accent3: "#A5A5A5",
+  accent4: "#FFC000",
+  accent5: "#5B9BD5",
+  accent6: "#70AD47",
+};
 
 const IMAGE_MIME: Record<string, string> = {
   png: "image/png",
@@ -87,6 +124,7 @@ interface RawAnchor {
   anchor: XlsxFloatingAnchor;
   picXml?: string;
   graphicFrameXml?: string;
+  shapeXml?: string;
 }
 
 function roundPx(value: number): number {
@@ -241,7 +279,15 @@ function parseDrawingAnchors(xml: string): RawAnchor[] {
       /<(?:[\w-]+:)?graphicFrame\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?graphicFrame>/.exec(
         body,
       )?.[1];
-    anchors.push({ anchor, picXml, graphicFrameXml });
+    const withoutGroups = body.replace(
+      /<(?:[\w-]+:)?grpSp\b[^>]*>[\s\S]*?<\/(?:[\w-]+:)?grpSp>/g,
+      "",
+    );
+    const shapeXml =
+      /<(?:[\w-]+:)?sp\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?sp>/.exec(
+        withoutGroups,
+      )?.[1];
+    anchors.push({ anchor, picXml, graphicFrameXml, shapeXml });
   }
   return anchors;
 }
@@ -525,7 +571,131 @@ function parseChartFrame(
   return { ...anchor, ...parsed };
 }
 
-/** 解析各工作表的浮动图片与图表（含锚点位置与图表缓存数据） */
+function extractSolidFillColor(xml: string | undefined): string | undefined {
+  if (!xml) return undefined;
+  const solid =
+    /<(?:[\w-]+:)?solidFill\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?solidFill>/.exec(
+      xml,
+    )?.[1];
+  if (!solid) return undefined;
+  const srgb =
+    /<(?:[\w-]+:)?srgbClr\b[^>]*\bval="([0-9A-Fa-f]{6})"/.exec(solid)?.[1];
+  if (srgb) return `#${srgb.toUpperCase()}`;
+  const scheme =
+    /<(?:[\w-]+:)?schemeClr\b[^>]*\bval="([^"]+)"/.exec(solid)?.[1];
+  return scheme ? SCHEME_COLORS[scheme.toLowerCase()] : undefined;
+}
+
+function parseShape(
+  shapeXml: string,
+  anchor: XlsxFloatingAnchor,
+): XlsxSheetShape | null {
+  const spPr =
+    /<(?:[\w-]+:)?spPr\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?spPr>/.exec(
+      shapeXml,
+    )?.[1] ?? shapeXml;
+  const prstTag = /<(?:[\w-]+:)?prstGeom\b[^>]*>/.exec(spPr)?.[0];
+  const prst = prstTag ? readXmlAttr(prstTag, "prst") : undefined;
+  const custom = /<(?:[\w-]+:)?custGeom\b/.test(spPr);
+  const geometry = custom ? "custom" : (prst ?? "rect");
+  const lineTag = /<(?:[\w-]+:)?ln\b[^>]*>/.exec(spPr)?.[0];
+  const lineMatch =
+    /<(?:[\w-]+:)?ln\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?ln>/.exec(spPr);
+  const lineBlock = lineMatch?.[0] ?? lineTag ?? "";
+  const fillSource = lineBlock ? spPr.replace(lineBlock, "") : spPr;
+  const fill = extractSolidFillColor(fillSource);
+  const line = extractSolidFillColor(lineMatch?.[1]);
+  const lineWidthRaw = lineTag ? Number(readXmlAttr(lineTag, "w")) : NaN;
+  const lineWidth =
+    Number.isFinite(lineWidthRaw) && lineWidthRaw > 0
+      ? roundPx(lineWidthRaw / EMU_PER_PX)
+      : undefined;
+  const xfrmTag = /<(?:[\w-]+:)?xfrm\b[^>]*>/.exec(spPr)?.[0];
+  const rotationRaw = xfrmTag ? Number(readXmlAttr(xfrmTag, "rot")) : NaN;
+  const rotation =
+    Number.isFinite(rotationRaw) && Math.abs(rotationRaw) > 0
+      ? Math.round((rotationRaw / 60000) * 100) / 100
+      : undefined;
+
+  const txBody =
+    /<(?:[\w-]+:)?txBody\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?txBody>/.exec(
+      shapeXml,
+    )?.[1] ?? "";
+  const paragraphs: string[] = [];
+  if (txBody) {
+    for (const p of txBody.matchAll(
+      /<(?:[\w-]+:)?p\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?p>/g,
+    )) {
+      const line = Array.from(
+        (p[1] ?? "").matchAll(
+          /<(?:[\w-]+:)?t\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?t>/g,
+        ),
+      )
+        .map((match) => decodeXml(match[1] ?? ""))
+        .join("");
+      if (line.trim().length > 0) paragraphs.push(line);
+    }
+  }
+  const text = paragraphs.join("\n");
+  if (!text && !fill && !line && !custom) return null;
+
+  let fontSize: number | undefined;
+  if (txBody) {
+    const szMatch = /\bsz="(\d+)"/.exec(txBody);
+    if (szMatch) {
+      const pt = Number(szMatch[1]) / 100;
+      if (Number.isFinite(pt) && pt > 0) {
+        fontSize = Math.round(pt * (96 / 72) * 100) / 100;
+      }
+    }
+  }
+  const textColor = extractSolidFillColor(txBody);
+  const bold =
+    /<(?:[\w-]+:)?(?:rPr|defRPr)\b[^>]*\bb="(?:1|true)"/i.test(txBody);
+  const italic =
+    /<(?:[\w-]+:)?(?:rPr|defRPr)\b[^>]*\bi="(?:1|true)"/i.test(txBody);
+  const alignRaw = /<(?:[\w-]+:)?pPr\b[^>]*\balgn="([^"]+)"/.exec(
+    txBody,
+  )?.[1];
+  const align =
+    alignRaw === "ctr"
+      ? "center"
+      : alignRaw === "r"
+        ? "right"
+        : alignRaw === "l"
+          ? "left"
+          : undefined;
+  const verticalRaw = /<(?:[\w-]+:)?bodyPr\b[^>]*\banchor="([^"]+)"/.exec(
+    txBody,
+  )?.[1];
+  const verticalAlign =
+    verticalRaw === "ctr"
+      ? "middle"
+      : verticalRaw === "b"
+        ? "bottom"
+        : verticalRaw === "t"
+          ? "top"
+          : undefined;
+
+  return {
+    ...anchor,
+    geometry,
+    ...(custom ? { unsupported: true } : {}),
+    ...(fill ? { fill } : {}),
+    ...(line ? { line } : {}),
+    ...(lineWidth !== undefined ? { lineWidth } : {}),
+    ...(text ? { text } : {}),
+    ...(textColor ? { textColor } : {}),
+    ...(fontSize !== undefined ? { fontSize } : {}),
+    ...(bold ? { bold: true } : {}),
+    ...(italic ? { italic: true } : {}),
+    ...(align ? { align } : {}),
+    ...(verticalAlign ? { verticalAlign } : {}),
+    ...(rotation !== undefined ? { rotation } : {}),
+  };
+}
+
+/** 解析各工作表的浮动图片、图表与形状（含锚点位置与图表缓存数据） */
 export function extractXlsxSheetMedia(
   data: ArrayBuffer | Uint8Array,
 ): Map<string, XlsxSheetMedia> {
@@ -569,6 +739,7 @@ export function extractXlsxSheetMedia(
       if (drawingPaths.length === 0) continue;
       const images: XlsxSheetImage[] = [];
       const charts: XlsxSheetChart[] = [];
+      const shapes: XlsxSheetShape[] = [];
       for (const drawingPath of drawingPaths) {
         const drawingBytes = getFile(drawingPath);
         if (!drawingBytes) continue;
@@ -601,10 +772,14 @@ export function extractXlsxSheetMedia(
             );
             if (chart) charts.push(chart);
           }
+          if (raw.shapeXml !== undefined) {
+            const shape = parseShape(raw.shapeXml, raw.anchor);
+            if (shape) shapes.push(shape);
+          }
         }
       }
-      if (images.length > 0 || charts.length > 0) {
-        result.set(sheetName, { images, charts });
+      if (images.length > 0 || charts.length > 0 || shapes.length > 0) {
+        result.set(sheetName, { images, charts, shapes });
       }
     }
   } catch {

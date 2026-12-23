@@ -234,4 +234,61 @@ describe("xlsxMedia 内嵌图片与图表", () => {
     expect(combo.kind).toBeUndefined();
     expect(combo.unsupportedKind).toBe("combo");
   });
+
+  it("解析预设形状锚点/填充/线条/文本/旋转，自定义几何标记不支持", () => {
+    const shape = (prst: string) =>
+      "<xdr:sp macro=\"\" textlink=\"\">" +
+      "<xdr:nvSpPr><xdr:cNvPr id=\"2\" name=\"Shape 1\"/><xdr:cNvSpPr/></xdr:nvSpPr>" +
+      "<xdr:spPr>" +
+      '<a:xfrm rot="5400000"><a:off x="0" y="0"/><a:ext cx="952500" cy="476250"/></a:xfrm>' +
+      `<a:prstGeom prst="${prst}"><a:avLst/></a:prstGeom>` +
+      '<a:solidFill><a:srgbClr val="4472C4"/></a:solidFill>' +
+      '<a:ln w="19050"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:ln>' +
+      "</xdr:spPr>" +
+      '<xdr:txBody><a:bodyPr anchor="ctr"/><a:lstStyle/>' +
+      '<a:p><a:pPr algn="ctr"/><a:r><a:rPr sz="1600" b="1" i="1">' +
+      '<a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:rPr><a:t>标题</a:t></a:r></a:p>' +
+      "</xdr:txBody></xdr:sp>";
+    const drawing =
+      `<xdr:wsDr ${DRAWING_NS}><xdr:twoCellAnchor>` +
+      "<xdr:from><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>2</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>" +
+      "<xdr:to><xdr:col>3</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>5</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>" +
+      shape("roundRect") +
+      "</xdr:twoCellAnchor>" +
+      "<xdr:oneCellAnchor>" +
+      "<xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>" +
+      '<xdr:ext cx="952500" cy="476250"/>' +
+      shape("customGeometryPlaceholder").replace(
+        '<a:prstGeom prst="customGeometryPlaceholder"><a:avLst/></a:prstGeom>',
+        "<a:custGeom/>",
+      ) +
+      "</xdr:oneCellAnchor></xdr:wsDr>";
+    const media = extractXlsxSheetMedia(buildMediaZip({ drawing })).get("数据");
+    expect(media?.shapes).toHaveLength(2);
+    const roundRect = media!.shapes[0]!;
+    expect(roundRect).toMatchObject({
+      geometry: "roundRect",
+      fromCol: 1,
+      fromRow: 2,
+      toCol: 3,
+      toRow: 5,
+      fill: "#4472C4",
+      line: "#FF0000",
+      lineWidth: 2,
+      text: "标题",
+      textColor: "#FFFFFF",
+      fontSize: 21.33,
+      bold: true,
+      italic: true,
+      align: "center",
+      verticalAlign: "middle",
+      rotation: 90,
+    });
+    expect(roundRect.unsupported).toBeUndefined();
+    const custom = media!.shapes[1]!;
+    expect(custom.geometry).toBe("custom");
+    expect(custom.unsupported).toBe(true);
+    expect(custom.width).toBe(100);
+    expect(custom.height).toBe(50);
+  });
 });

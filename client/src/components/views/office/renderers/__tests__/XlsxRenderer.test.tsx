@@ -313,6 +313,18 @@ function makeMediaWorkbookBlob(complex = false): Blob {
       '<xdr:graphicFrame><xdr:nvGraphicFramePr><xdr:cNvPr id="3" name="Chart 1"/></xdr:nvGraphicFramePr>' +
       '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart">' +
       '<c:chart r:id="rIdChart"/></a:graphicData></a:graphic></xdr:graphicFrame>' +
+      "</xdr:twoCellAnchor>" +
+      "<xdr:twoCellAnchor>" +
+      "<xdr:from><xdr:col>2</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>" +
+      "<xdr:to><xdr:col>4</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>" +
+      '<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="4" name="Callout"/></xdr:nvSpPr>' +
+      '<xdr:spPr><a:prstGeom prst="roundRect"><a:avLst/></a:prstGeom>' +
+      '<a:solidFill><a:srgbClr val="FFF2CC"/></a:solidFill>' +
+      '<a:ln w="9525"><a:solidFill><a:srgbClr val="D6B656"/></a:solidFill></a:ln></xdr:spPr>' +
+      '<xdr:txBody><a:bodyPr anchor="ctr"/><a:lstStyle/>' +
+      '<a:p><a:pPr algn="ctr"/><a:r><a:rPr sz="1100">' +
+      '<a:solidFill><a:srgbClr val="7F6000"/></a:solidFill></a:rPr>' +
+      "<a:t>重点提示</a:t></a:r></a:p></xdr:txBody></xdr:sp>" +
       "</xdr:twoCellAnchor></xdr:wsDr>",
   );
   files["xl/drawings/_rels/drawing1.xml.rels"] = strToU8(
@@ -553,6 +565,12 @@ describe("XlsxRenderer 表格预览", () => {
     expect(svg?.textContent).toContain("月度销售");
     expect(svg?.textContent).toContain("一月");
     expect(svg?.textContent).toContain("销售额");
+    const shape = await screen.findByTestId("xlsx-shape");
+    expect(shape).toHaveAttribute("data-shape-geometry", "roundRect");
+    expect(shape).toHaveTextContent("重点提示");
+    expect(shape.style.borderRadius).not.toBe("");
+    expect(shape.style.border).toContain("1px solid");
+    expect(shape.style.color).toBe("rgb(127, 96, 0)");
     expect(container.querySelector('[data-testid="xlsx-unsupported-notice"]')).toBeNull();
   });
 

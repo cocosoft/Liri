@@ -40,6 +40,7 @@ import {
   type XlsxSheetChart,
   type XlsxSheetImage,
   type XlsxSheetMedia,
+  type XlsxSheetShape,
 } from "./xlsxMedia";
 import { evaluateXlsxMissingFormulas } from "./xlsxFormula";
 
@@ -122,6 +123,8 @@ export interface XlsxSheetModel {
   images?: XlsxSheetImage[];
   /** 内嵌图表（常用类型轻量 SVG，复杂类型含 unsupportedKind 占位） */
   charts?: XlsxSheetChart[];
+  /** 内嵌形状（预设几何 + 填充/线条/文本；复杂几何置 unsupported） */
+  shapes?: XlsxSheetShape[];
 }
 
 type SheetWithMeta = XLSX.WorkSheet & {
@@ -558,14 +561,14 @@ export interface XlsxUnsupportedFeatures {
   conditionalFormatting: boolean;
 }
 
-const XLSX_XML_SHAPE = /<(?:\w+:)?sp[\s/>]/i;
+const XLSX_XML_GROUP_SHAPE = /<(?:\w+:)?grpSp[\s/>]/i;
 const XLSX_XML_CONDITIONAL_FORMAT = /<(?:\w+:)?conditionalFormatting[\s/>]/i;
 
 /**
  * 扫描 xlsx 压缩包，检测预览无法完整呈现的对象：
  * 复杂图表（不支持的类型/组合图表）、EMF/WMF 等无法直接显示的图片、
- * 形状（drawing 中的 sp 元素）、条件格式（sheet 中的 conditionalFormatting）。
- * 已能内嵌渲染的常用图表与图片不计入；非 zip / 损坏文件返回全 false。
+ * 复杂形状（组合形状/自定义几何）、条件格式（sheet 中的 conditionalFormatting）。
+ * 已能内嵌渲染的常用图表、图片与预设形状不计入；非 zip / 损坏文件返回全 false。
  */
 export function detectXlsxUnsupportedFeatures(
   data: ArrayBuffer | Uint8Array,
@@ -588,6 +591,9 @@ export function detectXlsxUnsupportedFeatures(
       ) {
         features.images = true;
       }
+      if (sheetMedia.shapes.some((shape) => shape.unsupported)) {
+        features.shapes = true;
+      }
     }
     const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
     const extracted = unzipSync(bytes, {
@@ -602,7 +608,9 @@ export function detectXlsxUnsupportedFeatures(
     for (const [name, content] of Object.entries(extracted)) {
       const lower = name.toLowerCase();
       if (lower.startsWith("xl/drawings/")) {
-        if (XLSX_XML_SHAPE.test(strFromU8(content))) features.shapes = true;
+        if (XLSX_XML_GROUP_SHAPE.test(strFromU8(content))) {
+          features.shapes = true;
+        }
       } else if (lower.startsWith("xl/worksheets/")) {
         if (XLSX_XML_CONDITIONAL_FORMAT.test(strFromU8(content))) {
           features.conditionalFormatting = true;
@@ -708,6 +716,7 @@ function buildSheets(
         : {}),
       ...(media && media.images.length > 0 ? { images: media.images } : {}),
       ...(media && media.charts.length > 0 ? { charts: media.charts } : {}),
+      ...(media && media.shapes.length > 0 ? { shapes: media.shapes } : {}),
     };
     return model;
   });

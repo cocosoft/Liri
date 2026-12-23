@@ -218,6 +218,40 @@ function makeAnnotatedWorkbookBlob(): Blob {
   return new Blob([zipSync(files)]);
 }
 
+/** 手工补丁 sharedStrings 构造含富文本 run 的 xlsx */
+function makeRichTextWorkbookBlob(): Blob {
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["红字"]]), "富文本");
+  const buf = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+  const files = unzipSync(new Uint8Array(buf));
+  files["xl/worksheets/sheet1.xml"] = strToU8(
+    strFromU8(files["xl/worksheets/sheet1.xml"]!).replace(
+      /<c r="A1"[^>]*>[\s\S]*?<\/c>/,
+      '<c r="A1" t="s"><v>0</v></c>',
+    ),
+  );
+  files["xl/sharedStrings.xml"] = strToU8(
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="1" uniqueCount="1">' +
+      '<si><r><rPr><b/><color rgb="FFFF0000"/></rPr><t>红字</t></r><r><t>普通</t></r></si></sst>',
+  );
+  files["xl/_rels/workbook.xml.rels"] = strToU8(
+    strFromU8(files["xl/_rels/workbook.xml.rels"]!).replace(
+      "</Relationships>",
+      '<Relationship Id="rIdShared" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/></Relationships>',
+    ),
+  );
+  if (files["[Content_Types].xml"]) {
+    files["[Content_Types].xml"] = strToU8(
+      strFromU8(files["[Content_Types].xml"]!).replace(
+        "</Types>",
+        '<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/></Types>',
+      ),
+    );
+  }
+  return new Blob([zipSync(files)]);
+}
+
 const file: FileInfo = {
   id: "demo.xlsx",
   name: "demo.xlsx",
@@ -267,6 +301,21 @@ describe("XlsxRenderer 表格预览", () => {
     // 列标与行号
     expect(container.querySelector("thead")?.textContent).toContain("A");
     expect(container.querySelector("tbody")?.textContent).toContain("1");
+  });
+
+  it("渲染共享字符串富文本 run 样式", async () => {
+    downloadMock.mockResolvedValue({
+      ok: true,
+      data: makeRichTextWorkbookBlob(),
+    });
+    const { container } = render(<XlsxRenderer file={file} />);
+    const red = await screen.findByText("红字");
+    expect(red.tagName).toBe("SPAN");
+    expect(red).toHaveStyle({ color: "#FF0000", fontWeight: "700" });
+    expect(screen.getByText("普通")).toBeInTheDocument();
+    expect(
+      container.querySelector('td[data-cell="0:0"]')?.textContent,
+    ).toContain("红字普通");
   });
 
   it("渲染超链接与关闭网格线状态", async () => {

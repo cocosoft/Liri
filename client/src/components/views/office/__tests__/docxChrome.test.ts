@@ -733,4 +733,46 @@ describe("docxChrome 页眉页脚与分页符", () => {
     expect(html).toContain("新式文本框");
     expect(html).not.toContain("旧式文本框");
   });
+
+  it("页眉页脚图片按 extent 真实尺寸渲染，EMF/WMF 以占位提示替代破图", () => {
+    const drawingHeader =
+      `<w:hdr ${wNs} ${rNs} xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" ` +
+      'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">' +
+      "<w:p><w:r><w:drawing><wp:inline>" +
+      '<wp:extent cx="3600000" cy="1800000"/>' +
+      '<a:graphic><a:graphicData><a:blip r:embed="rIdImg"/></a:graphicData></a:graphic>' +
+      "</wp:inline></w:drawing></w:r></w:p></w:hdr>";
+    const rels =
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rIdImg" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/logo.png"/>' +
+      "</Relationships>";
+    const buffer = makeDocxVariant({
+      headerXml: drawingHeader,
+      headerRelsXml: rels,
+      extraFiles: { "word/media/logo.png": strToU8("PNGDATA") },
+      documentXml:
+        `<w:document ${wNs} ${rNs}><w:body><w:p><w:r><w:t>正文</w:t></w:r></w:p>` +
+        '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>' +
+        '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720"/>' +
+        '<w:headerReference w:type="default" r:id="rId9"/></w:sectPr>' +
+        "</w:body></w:document>",
+    });
+    const { chrome } = prepareDocxPreview(buffer);
+    expect(chrome.headerHtml).toContain("width:378px;height:189px");
+
+    const emfBuffer = makeDocxVariant({
+      headerXml: drawingHeader,
+      headerRelsXml: rels.replaceAll("logo.png", "logo.emf"),
+      extraFiles: { "word/media/logo.emf": strToU8("EMFDATA") },
+      documentXml:
+        `<w:document ${wNs} ${rNs}><w:body><w:p><w:r><w:t>正文</w:t></w:r></w:p>` +
+        '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>' +
+        '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720"/>' +
+        '<w:headerReference w:type="default" r:id="rId9"/></w:sectPr>' +
+        "</w:body></w:document>",
+    });
+    const emf = prepareDocxPreview(emfBuffer);
+    expect(emf.chrome.headerHtml).toContain("EMF 图片");
+    expect(emf.chrome.headerHtml).not.toContain("<img");
+  });
 });

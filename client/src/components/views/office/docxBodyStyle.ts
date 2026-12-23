@@ -18,10 +18,15 @@ import {
   buildDocxBodyTableStyle,
   type DocxBodyTableStyle,
 } from "./docxTableStyle";
+import {
+  parseDocxImageElement,
+  type DocxBodyImageStyle,
+} from "./docxImageStyle";
 
 export interface DocxBodyStyles {
   paragraphs: DocxBodyParagraphStyle[];
   tables: DocxBodyTableStyle[];
+  images: DocxBodyImageStyle[];
 }
 
 export interface DocxBodyRunSegment {
@@ -126,33 +131,58 @@ function buildParagraphStyle(
   };
 }
 
-/** 按文档顺序提取正文段落/run 与表格布局样式 */
+function collectParagraphImages(
+  el: Element,
+  images: DocxBodyImageStyle[],
+): void {
+  for (const child of Array.from(el.children)) {
+    const local = child.localName;
+    if (SKIP_PARAGRAPH_SUBTREES.has(local)) continue;
+    if (local === "drawing" || local === "pict") {
+      const image = parseDocxImageElement(child);
+      if (image) images.push(image);
+      continue;
+    }
+    if (local === "AlternateContent") {
+      const branch =
+        Array.from(child.children).find((c) => c.localName === "Choice") ??
+        Array.from(child.children).find((c) => c.localName === "Fallback");
+      if (branch) collectParagraphImages(branch, images);
+      continue;
+    }
+    collectParagraphImages(child, images);
+  }
+}
+
+/** 按文档顺序提取正文段落/run、表格布局与图片布局样式 */
 export function collectDocxBodyStyles(
   documentXml: string,
   styles: DocxStyleSheet,
 ): DocxBodyStyles {
-  if (!documentXml) return { paragraphs: [], tables: [] };
+  if (!documentXml) return { paragraphs: [], tables: [], images: [] };
   let doc: Document;
   try {
     doc = new DOMParser().parseFromString(documentXml, "application/xml");
     if (doc.getElementsByTagName("parsererror").length > 0) {
-      return { paragraphs: [], tables: [] };
+      return { paragraphs: [], tables: [], images: [] };
     }
   } catch {
     // @ignore-catch — document.xml 解析失败时不回填正文样式，不影响基础预览
-    return { paragraphs: [], tables: [] };
+    return { paragraphs: [], tables: [], images: [] };
   }
   const body =
     doc.getElementsByTagNameNS("*", "body")[0] ?? doc.documentElement;
-  if (!body) return { paragraphs: [], tables: [] };
+  if (!body) return { paragraphs: [], tables: [], images: [] };
   const paragraphs: DocxBodyParagraphStyle[] = [];
   const tables: DocxBodyTableStyle[] = [];
+  const images: DocxBodyImageStyle[] = [];
   const visit = (el: Element): void => {
     for (const child of Array.from(el.children)) {
       const local = child.localName;
       if (SKIP_PARAGRAPH_SUBTREES.has(local)) continue;
       if (local === "p") {
         paragraphs.push(buildParagraphStyle(child, styles));
+        collectParagraphImages(child, images);
         continue;
       }
       if (local === "tbl") {
@@ -162,7 +192,7 @@ export function collectDocxBodyStyles(
     }
   };
   visit(body);
-  return { paragraphs, tables };
+  return { paragraphs, tables, images };
 }
 
 /** 按文档顺序提取正文段落/run 的样式（供 `applyDocxBodyStyles` 回填） */

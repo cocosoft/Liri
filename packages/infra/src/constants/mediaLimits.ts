@@ -39,6 +39,14 @@ export const DEFAULT_OFFICE_CONVERT_TIMEOUT_MS = 60_000;
 export const WORD_COM_DEFAULT_TIMEOUT_MS = 240_000;
 
 /**
+ * 2026-12-23（OFF-DSH-49）：自动视觉检查渲染超时（15s）。
+ * 避免 Word COM 等回退路径挂起时长时间阻塞 doc_generate / office:edit / office:doc-pipeline。
+ *
+ * @kind A（产品判据常数，非 env 可覆盖）
+ */
+export const AUTO_VISUAL_CHECK_TIMEOUT_MS = 15_000;
+
+/**
  * 2026-12-19（OFF-12）：PDF 页面渲染临时产物 TTL（24h）。
  * 成功渲染的页图保留供 image_analysis / 用户查看；超过 TTL 的旧目录在下一次渲染前机会式清理。
  *

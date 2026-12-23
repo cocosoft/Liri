@@ -3,6 +3,7 @@
  * 供 doc_generate / office:doc-pipeline 等产物输出复用；缺渲染引擎时如实返回未执行，不伪造图。
  */
 import { getLogger } from '@openliri/infra/monitoring';
+import { AUTO_VISUAL_CHECK_TIMEOUT_MS } from '@openliri/infra/constants/mediaLimits';
 import type { ToolResultImage } from '../../utils/toolContract/ToolResult';
 import { persistToolResultImages } from '../toolResultImages';
 import { DocumentRenderError, renderDocument } from './renderService';
@@ -16,13 +17,14 @@ export interface DocumentVisualCheckOutcome {
 
 export async function renderGeneratedDocumentVisualCheck(
   filePath: string,
-  options?: { sessionId?: string; pageRange?: string }
+  options?: { sessionId?: string; pageRange?: string; timeoutMs?: number }
 ): Promise<DocumentVisualCheckOutcome> {
   try {
     const rendered = await renderDocument(filePath, {
       pageRange: options?.pageRange ?? '1',
       dpi: 96,
       format: 'jpeg',
+      timeoutMs: options?.timeoutMs ?? AUTO_VISUAL_CHECK_TIMEOUT_MS,
     });
     const refs: ToolResultImage[] = rendered.pages.map((p) => ({
       path: p.imagePath,
@@ -75,9 +77,10 @@ export async function renderGeneratedDocumentVisualCheck(
       filePath,
       message,
     });
+    const cleanMessage = message.replace(/[。.]+$/g, '');
     return {
       images: [],
-      note: `\n\n视觉检查未执行：${message}。文档已正常生成；不得将未渲染的产物判为视觉验收通过。`,
+      note: `\n\n视觉检查未执行：${cleanMessage}。文档已正常生成；不得将未渲染的产物判为视觉验收通过。`,
     };
   }
 }

@@ -21,6 +21,7 @@ import {
 } from '@openliri/tool-office';
 import { extractDocument } from '@openliri/infra/media/doc/documentReadService';
 import { validateOoxmlBuffer } from '@openliri/infra/media/doc/officeOoxmlValidation';
+import { renderGeneratedDocumentVisualCheck } from '@openliri/infra/media/doc/documentVisualCheck';
 import { ZipArchive } from '@openliri/infra/media/doc/zipArchive';
 
 const TEMPLATES = [
@@ -162,6 +163,17 @@ describe('Phase 2 T2-3 办公生成矩阵与特殊路径', () => {
       expect(output).toContain('视觉检查未执行');
     }
   }, 60000);
+
+  it('自动视觉检查：渲染超时快速返回未执行（不阻塞工具）', async () => {
+    const docx = createNativeDocx('超时测试', '# 标题\n\n正文', dir).filePath;
+    const started = Date.now();
+    const outcome = await renderGeneratedDocumentVisualCheck(docx, {
+      timeoutMs: 300,
+    });
+    expect(Date.now() - started).toBeLessThan(5000);
+    expect(outcome.images).toHaveLength(0);
+    expect(outcome.note).toContain('视觉检查未执行');
+  }, 15000);
 
   it('officecli 富 Markdown：表/流程图/公式/代码渲染为原生元素（2026-12-21）', async () => {
     if (!(await isOfficeCLIAvailable())) return;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fitPptxSvgTextOverflow } from "../pptxSvgTextFit";
+import { PPTX_TEXT_WARP_MARKERS } from "../pptxPreviewNormalize";
 
 describe("fitPptxSvgTextOverflow", () => {
   it("无 foreignObject 时原样返回", () => {
@@ -141,6 +142,19 @@ describe("fitPptxSvgTextOverflow", () => {
         }
       }
     }
+  });
+
+  it("弧形文字标记转为逐字弧形排布并移除零宽标记", () => {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">' +
+      '<foreignObject width="200" height="200"><div xmlns="http://www.w3.org/1999/xhtml">' +
+      `<span style="font-size: 20px; color: rgb(255, 255, 255)">${PPTX_TEXT_WARP_MARKERS.archUp}个人操作视图</span>` +
+      "</div></foreignObject></svg>";
+    const out = fitPptxSvgTextOverflow(svg);
+    expect(out).not.toContain(PPTX_TEXT_WARP_MARKERS.archUp);
+    expect(out).toContain("rotate(");
+    expect((out.match(/rotate\(/g) ?? []).length).toBe(6);
+    expect(out).toContain("position: absolute");
   });
 
   it("按内容高度扩展居中文本框并平移 y 保持视觉位置", () => {

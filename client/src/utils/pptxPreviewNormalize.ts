@@ -295,6 +295,14 @@ function flattenGroupShapes(spTree: Element): boolean {
 
 const VERTICAL_BODY_PATTERN =
   /<(?:[\w-]+:)?bodyPr\b[^>]*\bvert="(?:vert|eaVert|vert270|mongolianVert|wordArtVert|wordArtVertRtl)"/;
+const TEXT_WARP_PATTERN =
+  /<(?:[\w-]+:)?prstTxWarp\b[^>]*\bprst="(textArchUp|textArchDown)"/;
+
+/** 弧形文字零宽标记：经 pptx-viewer 传到 SVG 后由文本适配层还原为弧形逐字排布 */
+export const PPTX_TEXT_WARP_MARKERS = {
+  archUp: "\u200B\u200C\u200D\u200B",
+  archDown: "\u200D\u200C\u200B\u200D",
+} as const;
 const NORM_AUTOFIT_REDUCTION_PATTERN =
   /<(?:[\w-]+:)?normAutofit\b[^>]*\blnSpcReduction="[1-9]\d*"/;
 
@@ -366,6 +374,32 @@ function normalizeVerticalTextBodies(doc: Document): boolean {
       isFirstChar = false;
       changed = true;
     }
+  }
+  return changed;
+}
+
+/** 为 textArchUp/textArchDown 文本首段注入零宽标记，供预览层做弧形排布近似 */
+function normalizeTextWarpMarkers(doc: Document): boolean {
+  let changed = false;
+  for (const sp of Array.from(doc.getElementsByTagNameNS("*", "sp"))) {
+    const bodyPr = sp.getElementsByTagNameNS("*", "bodyPr")[0];
+    if (!bodyPr) continue;
+    const warp = Array.from(bodyPr.children).find(
+      (child) => child.localName === "prstTxWarp",
+    );
+    if (!warp) continue;
+    const prst = Array.from(warp.attributes).find(
+      (attr) => attr.localName === "prst",
+    )?.value;
+    if (prst !== "textArchUp" && prst !== "textArchDown") continue;
+    const textEl = sp.getElementsByTagNameNS("*", "t")[0];
+    if (!textEl) continue;
+    const marker =
+      prst === "textArchUp"
+        ? PPTX_TEXT_WARP_MARKERS.archUp
+        : PPTX_TEXT_WARP_MARKERS.archDown;
+    textEl.textContent = `${marker}${textEl.textContent ?? ""}`;
+    changed = true;
   }
   return changed;
 }
@@ -791,12 +825,14 @@ function normalizeSlideShapeXml(
   const unwrapped = unwrapAlternateContent(xml);
   const hasGroups = /<(?:[\w-]+:)?grpSp\b/.test(unwrapped);
   const hasVerticalText = VERTICAL_BODY_PATTERN.test(unwrapped);
+  const hasTextWarp = TEXT_WARP_PATTERN.test(unwrapped);
   const hasAutofitReduction = NORM_AUTOFIT_REDUCTION_PATTERN.test(unwrapped);
   const hasGraphicFrames = /<(?:[\w-]+:)?graphicFrame\b/.test(unwrapped);
   const hasMedia = /<(?:[\w-]+:)?(?:videoFile|audioFile|media)\b/.test(unwrapped);
   if (
     !hasGroups &&
     !hasVerticalText &&
+    !hasTextWarp &&
     !hasAutofitReduction &&
     !hasMedia &&
     (!context || !hasGraphicFrames)
@@ -815,6 +851,7 @@ function normalizeSlideShapeXml(
       }
     }
     if (hasVerticalText && normalizeVerticalTextBodies(doc)) changed = true;
+    if (hasTextWarp && normalizeTextWarpMarkers(doc)) changed = true;
     if (
       hasAutofitReduction &&
       normalizeNormAutofitLineSpacing(doc)

@@ -344,6 +344,27 @@ describe("FileExplorerPage", () => {
     fireEvent.click(screen.getByTestId("file-page-refresh"));
     await waitFor(() => expect(readDetail).toHaveBeenCalledTimes(2));
   });
+
+  it("预览弹窗支持 Escape 关闭并具备 dialog 语义", async () => {
+    vi.spyOn(fileService, "listDir").mockResolvedValue([
+      { name: "note.txt", path: "E:\\output\\note.txt", type: "file", size: 12 },
+    ]);
+    vi.spyOn(fileService, "readFileDetail").mockResolvedValue({
+      content: "hello",
+      isBase64: false,
+      mimeType: "text/plain",
+    });
+    render(
+      <MemoryRouter>
+        <FileExplorerPage />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByText("👁️ 预览"));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
 });
 
 describe("KnowledgePage", () => {

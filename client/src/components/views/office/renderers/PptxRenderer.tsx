@@ -155,6 +155,9 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
   const [skipHidden, setSkipHidden] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const [presenting, setPresenting] = useState(false);
+  const [presenterView, setPresenterView] = useState(false);
+  const [stageScale, setStageScale] = useState(1);
+  const [stagePan, setStagePan] = useState({ x: 0, y: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -183,6 +186,14 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
   const hiddenSlidesRef = useRef<boolean[]>([]);
   const generationRef = useRef(0);
   const persistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stageDragRef = useRef<{
+    startX: number;
+    startY: number;
+    panX: number;
+    panY: number;
+    moved: boolean;
+  } | null>(null);
+  const stageDragMovedRef = useRef(false);
   const openSearch = useCallback(() => setSearchOpen(true), []);
   usePreviewFindShortcut(!presenting, searchInputRef, openSearch);
 
@@ -345,6 +356,9 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
     setNotes([]);
     setHiddenSlides([]);
     setSkipHidden(false);
+    setPresenterView(false);
+    setStageScale(1);
+    setStagePan({ x: 0, y: 0 });
     setNotesOpen(false);
     setError(null);
     setLoading(true);
@@ -650,10 +664,57 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
   const searchNavButtonClass =
     "flex h-6 w-6 items-center justify-center rounded border border-gray-200 bg-white text-gray-600 hover:bg-gray-100 disabled:opacity-40 dark:border-neutral-700 dark:bg-neutral-900 dark:text-gray-300 dark:hover:bg-neutral-800";
 
+  const adjustStageScale = useCallback((delta: number) => {
+    setStageScale((prev) => {
+      const next = Math.min(3, Math.max(1, Math.round((prev + delta) * 100) / 100));
+      if (next <= 1) setStagePan({ x: 0, y: 0 });
+      return next;
+    });
+  }, []);
+
+  /** 放映态舞台拖拽平移 */
+  useEffect(() => {
+    const onMove = (e: MouseEvent) => {
+      const drag = stageDragRef.current;
+      if (!drag) return;
+      const dx = e.clientX - drag.startX;
+      const dy = e.clientY - drag.startY;
+      if (!drag.moved && Math.hypot(dx, dy) > 3) drag.moved = true;
+      if (drag.moved) setStagePan({ x: drag.panX + dx, y: drag.panY + dy });
+    };
+    const onUp = () => {
+      const drag = stageDragRef.current;
+      if (!drag) return;
+      stageDragRef.current = null;
+      if (drag.moved) {
+        stageDragMovedRef.current = true;
+        window.setTimeout(() => {
+          stageDragMovedRef.current = false;
+        }, 0);
+      }
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+    return () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+  }, []);
+
+  useEffect(() => {
+    setStagePan({ x: 0, y: 0 });
+  }, [activeIndex]);
+
   /** 同步浏览器全屏状态（Esc 退出全屏同样走 fullscreenchange） */
   useEffect(() => {
     const onFullscreenChange = () => {
-      setPresenting(document.fullscreenElement === rootRef.current);
+      const nextPresenting = document.fullscreenElement === rootRef.current;
+      setPresenting(nextPresenting);
+      if (!nextPresenting) {
+        setPresenterView(false);
+        setStageScale(1);
+        setStagePan({ x: 0, y: 0 });
+      }
     };
     document.addEventListener("fullscreenchange", onFullscreenChange);
     return () => document.removeEventListener("fullscreenchange", onFullscreenChange);
@@ -702,6 +763,11 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
       ) {
         return;
       }
+      if (presenting && e.key === "Escape") {
+        e.preventDefault();
+        void exitFullscreen();
+        return;
+      }
       const action = resolvePptxKeyAction(e.key, presenting);
       if (!action) return;
       e.preventDefault();
@@ -712,7 +778,15 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [firstSlideIndex, goStep, goToSlide, lastSlideIndex, presenting, slideCount]);
+  }, [
+    exitFullscreen,
+    firstSlideIndex,
+    goStep,
+    goToSlide,
+    lastSlideIndex,
+    presenting,
+    slideCount,
+  ]);
 
   /** 缩略图栏跟随当前页滚动 */
   useEffect(() => {
@@ -757,6 +831,39 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
     activeOccurrenceOnSlide,
   ]);
 
+  const nextPreviewIndex = useMemo(() => {
+    if (slideCount === 0) return null;
+    const next = resolveStepIndex(activeIndex, 1, skipHidden);
+    return next !== activeIndex ? next : null;
+  }, [activeIndex, resolveStepIndex, skipHidden, slideCount]);
+  const presenterNextSlide =
+    nextPreviewIndex !== null ? (slideSvgs[nextPreviewIndex] ?? "") : "";
+
+  /** 演讲者视图打开时按需渲染下一页预览 */
+  useEffect(() => {
+    if (!presenting || !presenterView || nextPreviewIndex === null) return;
+    if (ensureSlide(nextPreviewIndex)) return;
+    if (
+      pagesRef.current.has(nextPreviewIndex) ||
+      displayPagesRef.current.has(nextPreviewIndex)
+    ) {
+      return;
+    }
+    const rehydrate = rehydrateRef.current;
+    if (!rehydrate) return;
+    let cancelledLocal = false;
+    void rehydrate()
+      .then(() => {
+        if (!cancelledLocal) ensureSlide(nextPreviewIndex);
+      })
+      .catch(() => {
+        // @ignore-catch — 下一页预览补齐失败时显示占位，不影响放映
+      });
+    return () => {
+      cancelledLocal = true;
+    };
+  }, [ensureSlide, nextPreviewIndex, presenting, presenterView]);
+
   /** 当前命中高亮滚入舞台视口 */
   useEffect(() => {
     if (activeMatchIndex < 0) return;
@@ -789,6 +896,11 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
   const hasNotes = notes.some((note) => note.trim().length > 0);
   const canGoPrev = resolveStepIndex(activeIndex, -1, skipHidden) !== activeIndex;
   const canGoNext = resolveStepIndex(activeIndex, 1, skipHidden) !== activeIndex;
+  const stageTransform =
+    presenting &&
+    (stageScale !== 1 || stagePan.x !== 0 || stagePan.y !== 0)
+      ? `translate(${stagePan.x}px, ${stagePan.y}px) scale(${stageScale})`
+      : undefined;
 
   return (
     <div
@@ -1056,11 +1168,32 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
             tabIndex={0}
             data-testid="pptx-stage"
             onClick={() => {
-              // 放映态点击舞台翻到下一页（与幻灯片放映习惯一致）
+              // 放映态点击舞台翻到下一页（与幻灯片放映习惯一致）；拖拽平移后不触发翻页
+              if (stageDragMovedRef.current) {
+                stageDragMovedRef.current = false;
+                return;
+              }
               if (presenting) goStep(1);
             }}
+            onWheel={(event) => {
+              if (!presenting || (!event.ctrlKey && !event.metaKey)) return;
+              adjustStageScale(event.deltaY < 0 ? 0.25 : -0.25);
+            }}
+            onMouseDown={(event) => {
+              if (!presenting || stageScale <= 1) return;
+              event.preventDefault();
+              stageDragRef.current = {
+                startX: event.clientX,
+                startY: event.clientY,
+                panX: stagePan.x,
+                panY: stagePan.y,
+                moved: false,
+              };
+            }}
             className={`flex flex-1 min-h-0 items-center justify-center overflow-auto outline-none office-preview-scroll ${
-              presenting ? "cursor-pointer p-2 md:p-4" : "p-4 md:p-8"
+              presenting
+                ? `cursor-pointer p-2 md:p-4 ${stageScale > 1 ? "cursor-grab active:cursor-grabbing" : ""}`
+                : "p-4 md:p-8"
             }`}
           >
             {currentSlide ? (
@@ -1070,22 +1203,108 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
                     ? "max-w-[min(100%,1600px)] rounded-none"
                     : "max-w-[960px] rounded-md"
                 }`}
-                style={presenting ? undefined : { zoom: zoom / 100 }}
+                style={
+                  presenting
+                    ? {
+                        transform: stageTransform,
+                        transformOrigin: "center center",
+                        transition: stageDragRef.current
+                          ? undefined
+                          : "transform 120ms ease-out",
+                      }
+                    : { zoom: zoom / 100 }
+                }
                 data-testid="pptx-slide"
                 data-zoom={presenting ? 100 : zoom}
+                data-stage-scale={presenting ? stageScale : undefined}
                 dangerouslySetInnerHTML={{ __html: currentSlide }}
               />
             ) : (
               <div
                 className={`flex aspect-video w-full max-w-[960px] items-center justify-center rounded-md bg-white text-sm text-gray-400 shadow-lg`}
-                style={presenting ? undefined : { zoom: zoom / 100 }}
+                style={
+                  presenting
+                    ? {
+                        transform: stageTransform,
+                        transformOrigin: "center center",
+                      }
+                    : { zoom: zoom / 100 }
+                }
                 data-testid="pptx-slide"
                 data-zoom={presenting ? 100 : zoom}
+                data-stage-scale={presenting ? stageScale : undefined}
               >
                 {t("common.loading", "加载中...")}
               </div>
             )}
           </div>
+
+          {/* 演讲者视图：当前页 + 备注 + 下一页预览 */}
+          {presenting && presenterView && (
+            <aside
+              data-testid="pptx-presenter-view"
+              aria-label={t("office.pptxPresenterView", "演讲者视图")}
+              className="absolute right-4 top-4 z-30 w-64 max-h-[calc(100%-2rem)] overflow-auto rounded-lg border border-white/15 bg-black/85 p-3 text-xs text-white shadow-2xl backdrop-blur"
+              onMouseDown={(event) => event.stopPropagation()}
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div className="mb-2 flex items-center justify-between">
+                <span className="font-medium">
+                  {t("office.pptxPresenterView", "演讲者视图")}
+                </span>
+                <span className="text-gray-300">
+                  {activeIndex + 1} / {slideCount}
+                </span>
+              </div>
+              <div className="mb-2">
+                <div className="mb-1 text-[10px] text-gray-400">
+                  {t("office.pptxCurrentSlide", "当前页")}
+                </div>
+                <div
+                  data-testid="pptx-presenter-current"
+                  className="overflow-hidden rounded bg-white [&>svg]:block [&>svg]:h-auto [&>svg]:w-full"
+                  dangerouslySetInnerHTML={{ __html: currentSlide }}
+                />
+              </div>
+              <div className="mb-2">
+                <div className="mb-1 text-[10px] text-gray-400">
+                  {t("office.pptxPresenterNotes", "备注")}
+                </div>
+                <div
+                  data-testid="pptx-presenter-notes"
+                  className="max-h-24 overflow-auto whitespace-pre-wrap rounded bg-white/10 p-1.5 text-gray-100"
+                >
+                  {currentNote || t("office.pptxNoNotes", "本页无备注")}
+                </div>
+              </div>
+              <div>
+                <div className="mb-1 text-[10px] text-gray-400">
+                  {t("office.pptxNextSlide", "下一页预览")}
+                </div>
+                {nextPreviewIndex === null ? (
+                  <div
+                    data-testid="pptx-presenter-next-empty"
+                    className="rounded bg-white/10 p-3 text-center text-gray-400"
+                  >
+                    {t("office.pptxLastSlide", "已是最后一页")}
+                  </div>
+                ) : presenterNextSlide ? (
+                  <div
+                    data-testid="pptx-presenter-next"
+                    className="overflow-hidden rounded bg-white [&>svg]:block [&>svg]:h-auto [&>svg]:w-full"
+                    dangerouslySetInnerHTML={{ __html: presenterNextSlide }}
+                  />
+                ) : (
+                  <div
+                    data-testid="pptx-presenter-next-empty"
+                    className="rounded bg-white/10 p-3 text-center text-gray-400"
+                  >
+                    {t("common.loading", "加载中...")}
+                  </div>
+                )}
+              </div>
+            </aside>
+          )}
 
           {/* 演讲者备注（当前页有备注或打开面板后展示；全屏放映时隐藏） */}
           {!presenting && notesOpen && (
@@ -1144,15 +1363,76 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
               {t("office.pptxNext", "下一页")} →
             </button>
             {presenting && (
-              <button
-                type="button"
-                data-testid="pptx-exit-fullscreen"
-                onClick={() => void exitFullscreen()}
-                aria-label={t("office.pptxExitFullscreen", "退出全屏")}
-                className="rounded border border-white/30 px-2 py-1 hover:bg-white/10"
-              >
-                {t("office.pptxExitFullscreen", "退出全屏")}
-              </button>
+              <>
+                <div
+                  data-testid="pptx-stage-zoom-controls"
+                  className="flex items-center gap-1"
+                >
+                  <button
+                    type="button"
+                    data-testid="pptx-stage-zoom-out"
+                    onClick={() => adjustStageScale(-0.25)}
+                    disabled={stageScale <= 1}
+                    aria-label={t("office.pptxZoomOut", "缩小")}
+                    className="rounded border border-white/30 px-1.5 py-1 hover:bg-white/10 disabled:opacity-40"
+                  >
+                    −
+                  </button>
+                  <span
+                    data-testid="pptx-stage-zoom-value"
+                    className="min-w-[38px] text-center"
+                  >
+                    {Math.round(stageScale * 100)}%
+                  </span>
+                  <button
+                    type="button"
+                    data-testid="pptx-stage-zoom-in"
+                    onClick={() => adjustStageScale(0.25)}
+                    disabled={stageScale >= 3}
+                    aria-label={t("office.pptxZoomIn", "放大")}
+                    className="rounded border border-white/30 px-1.5 py-1 hover:bg-white/10 disabled:opacity-40"
+                  >
+                    +
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="pptx-stage-zoom-reset"
+                    onClick={() => {
+                      setStageScale(1);
+                      setStagePan({ x: 0, y: 0 });
+                    }}
+                    disabled={
+                      stageScale === 1 && stagePan.x === 0 && stagePan.y === 0
+                    }
+                    aria-label={t("office.pptxZoomReset", "重置缩放")}
+                    className="rounded border border-white/30 px-1.5 py-1 hover:bg-white/10 disabled:opacity-40"
+                  >
+                    1:1
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  data-testid="pptx-presenter-toggle"
+                  aria-pressed={presenterView}
+                  onClick={() => setPresenterView((value) => !value)}
+                  className={`rounded border px-2 py-1 ${
+                    presenterView
+                      ? "border-blue-400 bg-blue-500/30"
+                      : "border-white/30 hover:bg-white/10"
+                  }`}
+                >
+                  {t("office.pptxPresenterView", "演讲者视图")}
+                </button>
+                <button
+                  type="button"
+                  data-testid="pptx-exit-fullscreen"
+                  onClick={() => void exitFullscreen()}
+                  aria-label={t("office.pptxExitFullscreen", "退出全屏")}
+                  className="rounded border border-white/30 px-2 py-1 hover:bg-white/10"
+                >
+                  {t("office.pptxExitFullscreen", "退出全屏")}
+                </button>
+              </>
             )}
           </div>
         </section>

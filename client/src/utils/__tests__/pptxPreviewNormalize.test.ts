@@ -44,6 +44,24 @@ describe("normalizePptxForPreview", () => {
     expect(slide).toContain("E = mc²");
   });
 
+  it("slide 关系早于 slideMaster 时重排，避免误把幻灯片当母版解析", () => {
+    const input = buildPptx({
+      "ppt/_rels/presentation.xml.rels":
+        '<Relationships>' +
+        '<Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide4.xml"/>' +
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="slideMasters/slideMaster1.xml"/>' +
+        "</Relationships>",
+    });
+    const output = normalizePptxForPreview(input);
+    expect(output).not.toBe(input);
+    const rels = strFromU8(
+      unzipSync(new Uint8Array(output))["ppt/_rels/presentation.xml.rels"]!,
+    );
+    expect(rels.indexOf("slideMaster1.xml")).toBeLessThan(
+      rels.indexOf("slide4.xml"),
+    );
+  });
+
   it("非 zip 输入原样返回", () => {
     const buf = new Uint8Array([1, 2, 3]).buffer;
     expect(normalizePptxForPreview(buf)).toBe(buf);

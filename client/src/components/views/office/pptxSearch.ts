@@ -12,8 +12,7 @@ import {
 export function extractSlideTexts(slides: string[]): string[] {
   return slides.map((svg) =>
     svg
-      .replace(/<style[\s\S]*?<\/style>/gi, " ")
-      .replace(/<script[\s\S]*?<\/script>/gi, " ")
+      .replace(/<(style|script|title|desc)[\s\S]*?<\/\1>/gi, " ")
       // 标签替换为空格：避免相邻 text/tspan/div 文本拼接后丧失词边界
       .replace(/<[^>]+>/g, " ")
       .replace(/&nbsp;/gi, " ")
@@ -114,9 +113,15 @@ export function highlightSlideSvg(
 ): string {
   if (!query.trim()) return svg;
   try {
-    const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
-    if (doc.querySelector("parsererror")) return svg;
-    const walker = doc.createTreeWalker(doc.documentElement, NodeFilter.SHOW_TEXT);
+    // 真实 pptx-viewer 输出含 &nbsp; 等 HTML 实体与 XHTML foreignObject，
+    // 严格 XML 解析会失败；改用 HTML 解析器保留 SVG/HTML 命名空间后再序列化。
+    const parsed = new DOMParser().parseFromString(
+      `<div id="pptx-search-root">${svg}</div>`,
+      "text/html",
+    );
+    const svgEl = parsed.getElementById("pptx-search-root")?.querySelector("svg");
+    if (!svgEl) return svg;
+    const walker = parsed.createTreeWalker(svgEl, NodeFilter.SHOW_TEXT);
     const targets: Text[] = [];
     let current = walker.nextNode();
     while (current) {
@@ -125,6 +130,8 @@ export function highlightSlideSvg(
       if (
         tag !== "style" &&
         tag !== "script" &&
+        tag !== "title" &&
+        tag !== "desc" &&
         findMatchRanges(textNode.data, query, options).length > 0
       ) {
         targets.push(textNode);
@@ -165,7 +172,7 @@ export function highlightSlideSvg(
       }
       node.parentNode?.replaceChild(fragment, node);
     }
-    return new XMLSerializer().serializeToString(doc.documentElement);
+    return svgEl.outerHTML;
   } catch {
     // @ignore-catch — 高亮失败回退原 SVG，不影响预览
     return svg;

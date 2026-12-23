@@ -15,6 +15,7 @@ import {
 } from 'fs';
 import { join, resolve } from 'path';
 import { validateOoxmlBuffer } from '@openliri/infra/media/doc/officeOoxmlValidation';
+import { buildDocumentVisualCheckHint } from '@openliri/infra/media/doc/visualCheckHint';
 
 import { BaseTool } from '@openliri/tool-base';
 import type {
@@ -588,7 +589,7 @@ export class DocGenerateTool extends BaseTool {
       const visualCheckNote =
         docType === 'html'
           ? ''
-          : `\n\n版式视觉检查：可调用 document_render(file_path=${JSON.stringify(result.filePath)}, pageRange="1", attachToContext=true) 渲染页面抽查版式（按需调整 pageRange，单次最多 20 页）；若当前模型/协议不支持工具结果图片，可改用返回 imagePath 调 image_analysis(action="vision") 查看。渲染引擎不可用时如实说明"无法验证"，不得判 PASS。`;
+          : buildDocumentVisualCheckHint(result.filePath);
 
       return {
         success: true,

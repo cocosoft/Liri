@@ -45,6 +45,7 @@ import {
   type DocPipelineParams,
 } from '../workflow/DocWorkflowProvider';
 import type { DocFormat, DocOutlineNode } from '../types/outline';
+import { buildDocumentVisualCheckHint } from '@openliri/infra/media/doc/visualCheckHint';
 
 /** 支持格式（不含 pdf：底层 `doc_generate` 的 type 无 pdf） */
 const PIPELINE_FORMATS: readonly DocFormat[] = ['docx', 'pptx', 'html'];
@@ -364,14 +365,19 @@ export function createDocPipelineTool(ports: DocPipelinePorts): Tool {
             },
           };
         }
+        const composedFormat = composed.format ?? format;
+        const visualCheckNote =
+          composedFormat === 'html'
+            ? ''
+            : buildDocumentVisualCheckHint(composed.filePath);
         return {
           status: ToolExecutionStatus.SUCCESS,
           data: {
             success: true,
             filePath: composed.filePath,
-            format: composed.format ?? format,
+            format: composedFormat,
           },
-          output: `文档已生成：${composed.filePath}`,
+          output: `文档已生成：${composed.filePath}${visualCheckNote}`,
           errorOutput: '',
           executionTime: 0,
           executionId: `doc_pipeline_${Date.now()}`,

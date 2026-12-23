@@ -134,6 +134,7 @@ export class KernelRuntimeProvider {
       return decision.source === SESSION_FACT_SOURCE.kernel ? events : null;
     };
     const read: KernelSessionReadHook = {
+      isKernelSession: (sessionId) => this.isKernelSession(sessionId),
       readSessionEvents: readEventsForSession,
       readSessionMessages: async (sessionId) => {
         const events = await readEventsForSession(sessionId);

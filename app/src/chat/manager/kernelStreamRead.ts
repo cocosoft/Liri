@@ -12,6 +12,7 @@ import type { SessionProjectionOverlay } from '@modules/session/kernel/SessionMe
 export interface KernelSessionReadHook {
   readSessionEvents(sessionId: string): Promise<LiriEvent[] | null>;
   readSessionMessages(sessionId: string): Promise<UnifiedMessage[] | null>;
+  isKernelSession?(sessionId: string): Promise<boolean>;
 }
 
 export function deriveKernelMessages(

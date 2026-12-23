@@ -28,6 +28,11 @@ import {
   extractXlsxSheetAnnotations,
   type XlsxSheetAnnotations,
 } from "./xlsxAnnotations";
+import {
+  extractXlsxRichText,
+  type XlsxRichTextBook,
+  type XlsxRichTextRun,
+} from "./xlsxRichText";
 
 /** 单 sheet 最大渲染行列（超出部分截断并给出提示，避免大表撑爆 DOM） */
 export const XLSX_MAX_ROWS = 300;
@@ -55,6 +60,8 @@ export interface XlsxCellData extends XlsxCellStyle {
   hyperlink?: { href?: string; location?: string; tooltip?: string };
   /** 批注文本 */
   comment?: string;
+  /** 共享字符串富文本分段（仅含格式的富文本单元格存在） */
+  richText?: XlsxRichTextRun[];
 }
 
 export interface XlsxSheetModel {
@@ -201,6 +208,8 @@ export function buildSheetModel(
   layout?: XlsxSheetLayoutDefaults,
   conditionalFormats?: readonly XlsxCfBlock[],
   annotations?: XlsxSheetAnnotations,
+  richTextRuns?: Map<number, XlsxRichTextRun[]>,
+  richTextCells?: Map<string, number>,
 ): XlsxSheetModel {
   const meta = sheet as SheetWithMeta;
   const defaultRowHeightPx =
@@ -278,6 +287,17 @@ export function buildSheetModel(
         : undefined;
       if (text === "" && !formula && !style && !fill) continue;
       const data: XlsxCellData = { text };
+      const sharedIndex =
+        richTextCells?.get(addr.toUpperCase()) ??
+        (cell.t === "s" && typeof cell.v === "number" ? cell.v : undefined);
+      const richRuns =
+        typeof sharedIndex === "number"
+          ? richTextRuns?.get(sharedIndex)
+          : undefined;
+      if (richRuns && richRuns.length > 0) {
+        data.richText = richRuns;
+        data.text = richRuns.map((run) => run.text).join("");
+      }
       if (formula) {
         data.formula = formula;
         // SheetJS 对无缓存结果的公式返回 t="z"/空缓存；预览不重算，需要提示用户
@@ -617,6 +637,7 @@ function buildSheets(
   layoutsBySheet?: Map<string, XlsxSheetLayoutDefaults>,
   conditionalsBySheet?: Map<string, XlsxCfBlock[]>,
   annotationsBySheet?: Map<string, XlsxSheetAnnotations>,
+  richTextBook?: XlsxRichTextBook,
 ): XlsxSheetModel[] {
   const metaSheets =
     (workbook as XLSX.WorkBook & WorkbookWithVisibility).Workbook?.Sheets ?? [];
@@ -629,6 +650,8 @@ function buildSheets(
       layoutsBySheet?.get(name),
       conditionalsBySheet?.get(name),
       annotationsBySheet?.get(name),
+      richTextBook?.runs,
+      richTextBook?.sheetCells.get(name),
     );
     const meta =
       metaSheets.find((item) => item.name === name) ?? metaSheets[index];
@@ -659,6 +682,7 @@ export function parseXlsxWorkbook(
     extractXlsxSheetLayoutDefaults(data),
     extractXlsxConditionalFormats(data),
     extractXlsxSheetAnnotations(data),
+    extractXlsxRichText(data),
   );
 }
 
@@ -680,6 +704,7 @@ export function parseXlsxWorkbookBundle(
       extractXlsxSheetLayoutDefaults(data),
       extractXlsxConditionalFormats(data),
       extractXlsxSheetAnnotations(data),
+      extractXlsxRichText(data),
     ),
     unsupported: detectXlsxUnsupportedFeatures(data),
   };

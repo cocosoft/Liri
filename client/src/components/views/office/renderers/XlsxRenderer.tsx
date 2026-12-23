@@ -72,7 +72,7 @@ function formatStatNumber(value: number): string {
 }
 
 /** 预览缓存载荷版本（新增样式/隐藏表字段后旧缓存需重解析） */
-const XLSX_PREVIEW_CACHE_VERSION = 8;
+const XLSX_PREVIEW_CACHE_VERSION = 9;
 
 /** 合并单元格填充与字体/边框/对齐样式为内联 style（选区/搜索以半透明叠加层覆盖） */
 function buildCellInlineStyle(
@@ -1181,6 +1181,41 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
                     const cellText = cell?.text ?? "";
                     const linkHref = cell?.hyperlink?.href;
                     const linkLocation = cell?.hyperlink?.location;
+                    const textContent = cell?.richText?.length ? (
+                      <>
+                        {cell.richText.map((run, runIndex) => {
+                          const runStyle: React.CSSProperties = {};
+                          if (run.color) runStyle.color = run.color;
+                          if (run.bold) runStyle.fontWeight = 700;
+                          if (run.italic) runStyle.fontStyle = "italic";
+                          if (run.underline || run.strike) {
+                            runStyle.textDecoration = [
+                              run.underline ? "underline" : null,
+                              run.strike ? "line-through" : null,
+                            ]
+                              .filter(Boolean)
+                              .join(" ");
+                          }
+                          if (run.fontSize) {
+                            runStyle.fontSize = `${
+                              Math.round(
+                                run.fontSize * (96 / 72) * 100,
+                              ) / 100
+                            }px`;
+                          }
+                          if (run.fontFamily) {
+                            runStyle.fontFamily = `${run.fontFamily}, "Microsoft YaHei", "PingFang SC", sans-serif`;
+                          }
+                          return (
+                            <span key={runIndex} style={runStyle}>
+                              {run.text}
+                            </span>
+                          );
+                        })}
+                      </>
+                    ) : (
+                      cellText
+                    );
                     const cellTextNode = cell?.hyperlink ? (
                       <a
                         href={
@@ -1197,10 +1232,10 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
                         onClick={(event) => event.stopPropagation()}
                         onMouseDown={(event) => event.stopPropagation()}
                       >
-                        {cellText}
+                        {textContent}
                       </a>
                     ) : (
-                      cellText
+                      textContent
                     );
                     const cellContent = cell?.icon ? (
                       <>

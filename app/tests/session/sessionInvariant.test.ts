@@ -231,6 +231,126 @@ describe('sessionInvariant / replaySessionEvents', () => {
     expect(result.state.toolResults.size).toBe(2);
   });
 
+  test('审批占位 tool/result 不占终态：批准后真实结果合法且仅登记终态', () => {
+    const events = [
+      ev('turn/start', 1, { turn: 1 }),
+      ev('assistant/tool_call', 2, {
+        toolCallId: 'call-approval',
+        name: 'powershell',
+        args: { command: 'echo ok' },
+      }),
+      ev('session/suspension', 3, {
+        phase: 'suspended',
+        turn: 1,
+        terminationReason: 'awaiting_approval',
+      }),
+      ev('session/suspension', 4, { phase: 'resumed', turn: 1 }),
+      ev('tool/result', 5, {
+        callSeq: 2,
+        toolCallId: 'call-approval',
+        result: JSON.stringify({ pendingApproval: true }),
+      }),
+      ev('tool/result', 6, {
+        callSeq: 2,
+        toolCallId: 'call-approval',
+        result: 'real result',
+      }),
+      ev('turn/end', 7, { turn: 1, finishReason: 'stop' }),
+    ];
+    const result = replaySessionEvents(events);
+    expect(result.violations).toEqual([]);
+    expect(result.state.toolResults.has('call:2')).toBe(true);
+    expect(result.state.toolResults.size).toBe(1);
+  });
+
+  test('历史审批占位形态（status-only / [OK] 前缀）同样不占终态', () => {
+    for (const placeholder of [
+      JSON.stringify({ status: 'awaiting_approval' }),
+      `[OK]\n${JSON.stringify({ status: 'awaiting_approval' })}`,
+    ]) {
+      const events = [
+        ev('turn/start', 1, { turn: 1 }),
+        ev('assistant/tool_call', 2, {
+          toolCallId: 'call-approval',
+          name: 'file_write',
+          args: {},
+        }),
+        ev('tool/result', 3, {
+          callSeq: 2,
+          toolCallId: 'call-approval',
+          result: placeholder,
+        }),
+        ev('tool/result', 4, {
+          callSeq: 2,
+          toolCallId: 'call-approval',
+          result: 'real result',
+        }),
+        ev('turn/end', 5, { turn: 1, finishReason: 'stop' }),
+      ];
+      const result = replaySessionEvents(events);
+      expect(result.violations).toEqual([]);
+      expect(result.state.toolResults.has('call:2')).toBe(true);
+      expect(result.state.toolResults.size).toBe(1);
+    }
+  });
+
+  test('审批占位后真实结果仍重复出现时按终态去重键拒绝', () => {
+    const events = [
+      ev('turn/start', 1, { turn: 1 }),
+      ev('assistant/tool_call', 2, {
+        toolCallId: 'call-approval',
+        name: 'powershell',
+        args: { command: 'echo ok' },
+      }),
+      ev('tool/result', 3, {
+        callSeq: 2,
+        toolCallId: 'call-approval',
+        result: JSON.stringify({ pendingApproval: true }),
+      }),
+      ev('tool/result', 4, {
+        callSeq: 2,
+        toolCallId: 'call-approval',
+        result: 'real result',
+      }),
+      ev('tool/result', 5, {
+        callSeq: 2,
+        toolCallId: 'call-approval',
+        result: 'second real result',
+      }),
+      ev('turn/end', 6, { turn: 1, finishReason: 'stop' }),
+    ];
+    const result = replaySessionEvents(events);
+    expect(result.violations.map((v) => v.code)).toEqual([
+      'DUPLICATE_TOOL_RESULT',
+    ]);
+    expect(result.state.toolResults.size).toBe(1);
+  });
+
+  test('P2：未挂起孤儿轮次允许 expired/abandoned 收口再 turn/end', () => {
+    for (const phase of ['expired', 'abandoned'] as const) {
+      const events = [
+        ev('turn/start', 1, { turn: 1 }),
+        ev('session/suspension', 2, { phase, turn: 1 }),
+        ev('turn/end', 3, { turn: 1, finishReason: 'canceled' }),
+      ];
+      const result = replaySessionEvents(events);
+      expect(result.violations).toEqual([]);
+      expect(result.state.openTurnId).toBeNull();
+      expect(result.state.sessionStatus).toBe('idle');
+    }
+  });
+
+  test('P2：未挂起轮次仍拒绝 resumed 收口', () => {
+    const events = [
+      ev('turn/start', 1, { turn: 1 }),
+      ev('session/suspension', 2, { phase: 'resumed', turn: 1 }),
+    ];
+    const result = replaySessionEvents(events);
+    expect(result.violations.map((v) => v.code)).toContain(
+      'ILLEGAL_TRANSITION'
+    );
+  });
+
   test('validateSessionEvent 不修改输入状态；reduceSessionReplayState 返回新状态', () => {
     const state = createInitialSessionReplayState('session_invariant');
     const startEvent = ev('turn/start', 1, { turn: 1 });

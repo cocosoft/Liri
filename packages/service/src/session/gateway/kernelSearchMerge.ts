@@ -9,6 +9,8 @@ export async function mergeKernelSessionSearchHits(params: {
   hits: UnifiedSession[];
   kernelHits: UnifiedSession[] | null;
   isKernelSession?: (sessionId: string) => Promise<boolean>;
+  /** 旧存储会话元数据（用于合并 owner/projectId/temporary 等内核投影不含字段） */
+  getStoredSession?: (sessionId: string) => Promise<UnifiedSession | null>;
 }): Promise<void> {
   if (params.kernelHits === null) return;
   const ownership = new Map<string, boolean>();
@@ -26,7 +28,11 @@ export async function mergeKernelSessionSearchHits(params: {
     byId.set(session.id, session);
   }
   for (const kernelSession of params.kernelHits) {
-    const existing = byId.get(kernelSession.id);
+    const existing =
+      byId.get(kernelSession.id) ??
+      (params.getStoredSession
+        ? ((await params.getStoredSession(kernelSession.id)) ?? undefined)
+        : undefined);
     if (existing) {
       byId.set(kernelSession.id, {
         ...existing,

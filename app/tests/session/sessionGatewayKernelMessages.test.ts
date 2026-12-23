@@ -308,6 +308,46 @@ describe('SessionGateway 内核消息读取钩子（P3）', () => {
     expect(await kernel.searchMessagesFTS('stale unique')).toEqual([]);
   });
 
+  test('内核会话搜索命中合并旧存储归属等元数据（避免多租户过滤误丢）', async () => {
+    const root = newRoot();
+    let searchKernel = false;
+    let createdId = '';
+    const gateway: SessionGateway = new SessionGateway({
+      storageConfig: { type: StorageType.FILESYSTEM, basePath: root },
+      kernelRead: {
+        searchSessions: async (query) => {
+          if (!searchKernel || query !== 'new-kernel-title') return [];
+          return [
+            {
+              ...kernelSessionFixture(createdId),
+              title: 'New Kernel Title',
+              metadata: { title: 'New Kernel Title' },
+            },
+          ];
+        },
+      },
+    });
+    const created = await gateway.createSession({ title: 'Old Title' });
+    createdId = created.id;
+    await gateway.updateSession({
+      ...created,
+      metadata: {
+        ...created.metadata,
+        owner: { tenantId: 't1', userId: 'u1' },
+        workspaceId: 'proj-1',
+      },
+    });
+    searchKernel = true;
+    const hits = await gateway.searchSessions('new-kernel-title');
+    expect(hits).toHaveLength(1);
+    expect(hits[0].title).toBe('New Kernel Title');
+    expect(hits[0].metadata?.workspaceId).toBe('proj-1');
+    expect(hits[0].metadata?.owner).toEqual({
+      tenantId: 't1',
+      userId: 'u1',
+    });
+  });
+
   test('钩子返回 null 或抛错 ⇒ 回退旧存储', async () => {
     const root = newRoot();
     const nullGateway = new SessionGateway({

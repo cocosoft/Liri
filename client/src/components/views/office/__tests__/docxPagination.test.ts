@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  packDocxDocument,
   packDocxFlow,
   type DocxFlowItem,
 } from "../docxPagination";
@@ -64,6 +65,32 @@ describe("docxPagination 分页打包", () => {
     ];
     const pages = packDocxFlow(items, 1000);
     expect(pages).toEqual(["<p>A</p>", "<p>B</p>"]);
+  });
+
+  it("分节标记记录每页所属节索引（非连续分节另起一页并切换节归属）", () => {
+    const items: DocxFlowItem[] = [
+      { kind: "block", html: "<p>封面</p>", height: 20, gapBefore: 0 },
+      { kind: "pageBreak" },
+      { kind: "sectionBreak", sectionIndex: 1 },
+      { kind: "block", html: "<p>正文</p>", height: 20, gapBefore: 0 },
+      { kind: "pageBreak" },
+      { kind: "sectionBreak", sectionIndex: 2 },
+      { kind: "block", html: "<p>附录</p>", height: 20, gapBefore: 0 },
+    ];
+    const result = packDocxDocument(items, 100);
+    expect(result.pages).toEqual(["<p>封面</p>", "<p>正文</p>", "<p>附录</p>"]);
+    expect(result.pageSections).toEqual([0, 1, 2]);
+  });
+
+  it("连续分节不强制换页，仅让后续页归属新节", () => {
+    const items: DocxFlowItem[] = [
+      { kind: "block", html: "<p>A</p>", height: 60, gapBefore: 0 },
+      { kind: "sectionBreak", sectionIndex: 1 },
+      { kind: "block", html: "<p>B</p>", height: 60, gapBefore: 0 },
+    ];
+    const result = packDocxDocument(items, 100);
+    expect(result.pages).toEqual(["<p>A</p>", "<p>B</p>"]);
+    expect(result.pageSections).toEqual([0, 1]);
   });
 
   it("可整页放下的表格保持单块不拆分", () => {

@@ -36,8 +36,10 @@ import {
   EMPTY_DOCX_CHROME,
   fillDocxPageTokens,
   normalizeDocxPageBreaks,
+  normalizeDocxSectionBreaks,
   prepareDocxPreview,
   type DocxPageChrome,
+  type DocxSectionChrome,
 } from "../docxChrome";
 
 interface DocxRendererProps {
@@ -61,53 +63,120 @@ const DOCX_STYLE_MAP = [
   "br[type='page'] => hr.docx-page-break",
 ];
 
+function parseSectionChrome(raw: unknown): DocxSectionChrome | null {
+  if (!raw || typeof raw !== "object") return null;
+  const parsed = raw as Partial<DocxSectionChrome>;
+  if (
+    typeof parsed.pageWidth !== "number" ||
+    typeof parsed.pageHeight !== "number" ||
+    typeof parsed.marginTop !== "number" ||
+    typeof parsed.marginBottom !== "number" ||
+    typeof parsed.marginLeft !== "number" ||
+    typeof parsed.marginRight !== "number"
+  ) {
+    return null;
+  }
+  const strOrNull = (v: unknown) => (typeof v === "string" ? v : null);
+  const numOr = (v: unknown, fallback: number) =>
+    typeof v === "number" && Number.isFinite(v) ? v : fallback;
+  const start = parsed.pageNumberStart;
+  const format = parsed.pageNumberFormat;
+  const validFormat =
+    format === "decimal" ||
+    format === "lowerRoman" ||
+    format === "upperRoman" ||
+    format === "lowerLetter" ||
+    format === "upperLetter";
+  return {
+    headerHtml: strOrNull(parsed.headerHtml),
+    footerHtml: strOrNull(parsed.footerHtml),
+    firstHeaderHtml: strOrNull(parsed.firstHeaderHtml),
+    firstFooterHtml: strOrNull(parsed.firstFooterHtml),
+    evenHeaderHtml: strOrNull(parsed.evenHeaderHtml),
+    evenFooterHtml: strOrNull(parsed.evenFooterHtml),
+    titlePage: parsed.titlePage === true,
+    evenAndOddHeaders: parsed.evenAndOddHeaders === true,
+    pageWidth: parsed.pageWidth,
+    pageHeight: parsed.pageHeight,
+    marginTop: parsed.marginTop,
+    marginBottom: parsed.marginBottom,
+    marginLeft: parsed.marginLeft,
+    marginRight: parsed.marginRight,
+    headerDistance: numOr(
+      parsed.headerDistance,
+      EMPTY_DOCX_CHROME.headerDistance,
+    ),
+    footerDistance: numOr(
+      parsed.footerDistance,
+      EMPTY_DOCX_CHROME.footerDistance,
+    ),
+    ...(typeof start === "number" && Number.isInteger(start) && start >= 0
+      ? { pageNumberStart: start }
+      : {}),
+    ...(validFormat ? { pageNumberFormat: format } : {}),
+  };
+}
+
 function parseCachedChrome(raw: string | undefined): DocxPageChrome | null {
   if (!raw) return null;
   try {
-    const parsed = JSON.parse(raw) as Partial<DocxPageChrome>;
-    if (typeof parsed !== "object" || parsed === null) return null;
-    // 旧版缓存缺少页面尺寸/边距信息，强制回源重新解析
-    if (
-      typeof parsed.pageWidth !== "number" ||
-      typeof parsed.pageHeight !== "number" ||
-      typeof parsed.marginTop !== "number" ||
-      typeof parsed.marginBottom !== "number" ||
-      typeof parsed.marginLeft !== "number" ||
-      typeof parsed.marginRight !== "number"
-    ) {
+    const parsed = JSON.parse(raw) as { sections?: unknown };
+    if (!parsed || typeof parsed !== "object") return null;
+    // 新缓存必须包含分节页眉/页码信息；旧缓存缺少则回源重新解析
+    if (!Array.isArray(parsed.sections) || parsed.sections.length === 0) {
       return null;
     }
-    const strOrNull = (v: unknown) => (typeof v === "string" ? v : null);
-    const numOr = (v: unknown, fallback: number) =>
-      typeof v === "number" && Number.isFinite(v) ? v : fallback;
-    return {
-      headerHtml: strOrNull(parsed.headerHtml),
-      footerHtml: strOrNull(parsed.footerHtml),
-      firstHeaderHtml: strOrNull(parsed.firstHeaderHtml),
-      firstFooterHtml: strOrNull(parsed.firstFooterHtml),
-      evenHeaderHtml: strOrNull(parsed.evenHeaderHtml),
-      evenFooterHtml: strOrNull(parsed.evenFooterHtml),
-      titlePage: parsed.titlePage === true,
-      evenAndOddHeaders: parsed.evenAndOddHeaders === true,
-      pageWidth: parsed.pageWidth,
-      pageHeight: parsed.pageHeight,
-      marginTop: parsed.marginTop,
-      marginBottom: parsed.marginBottom,
-      marginLeft: parsed.marginLeft,
-      marginRight: parsed.marginRight,
-      headerDistance: numOr(
-        parsed.headerDistance,
-        EMPTY_DOCX_CHROME.headerDistance,
-      ),
-      footerDistance: numOr(
-        parsed.footerDistance,
-        EMPTY_DOCX_CHROME.footerDistance,
-      ),
-    };
+    const sections: DocxSectionChrome[] = [];
+    for (const item of parsed.sections) {
+      const section = parseSectionChrome(item);
+      if (!section) return null;
+      sections.push(section);
+    }
+    const last = sections[sections.length - 1]!;
+    return { ...last, sections };
   } catch {
     // @ignore-catch — 缓存中的页眉页脚数据损坏时退回重新解析
     return null;
   }
+}
+
+interface RenderedDocxPageMeta {
+  section: DocxSectionChrome;
+  pageNumber: number;
+  isFirstOfSection: boolean;
+}
+
+function resolveDocxPageMeta(
+  pages: string[],
+  pageSections: number[] | null,
+  chrome: DocxPageChrome,
+): RenderedDocxPageMeta[] {
+  const sections =
+    chrome.sections && chrome.sections.length > 0 ? chrome.sections : [chrome];
+  let currentSectionIdx = 0;
+  let currentNumber = 0;
+  return pages.map((_, index) => {
+    const rawIdx = pageSections?.[index];
+    let sectionIdx =
+      typeof rawIdx === "number" &&
+      Number.isInteger(rawIdx) &&
+      rawIdx >= 0 &&
+      rawIdx < sections.length
+        ? rawIdx
+        : currentSectionIdx;
+    if (sectionIdx < currentSectionIdx) sectionIdx = currentSectionIdx;
+    const section = sections[sectionIdx]!;
+    const isFirstOfSection =
+      index === 0 || sectionIdx !== currentSectionIdx;
+    if (isFirstOfSection) {
+      currentNumber =
+        section.pageNumberStart ?? (index === 0 ? 1 : currentNumber + 1);
+      currentSectionIdx = sectionIdx;
+    } else {
+      currentNumber += 1;
+    }
+    return { section, pageNumber: currentNumber, isFirstOfSection };
+  });
 }
 
 export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
@@ -115,6 +184,7 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
   const { previewCache, addToCache, setPreviewState } = useOfficeStore();
   const [html, setHtml] = useState<string | null>(null);
   const [pages, setPages] = useState<string[] | null>(null);
+  const [pageSections, setPageSections] = useState<number[] | null>(null);
   const [chrome, setChrome] = useState<DocxPageChrome>(EMPTY_DOCX_CHROME);
   const [renderError, setRenderError] = useState<string | null>(null);
   const [headings, setHeadings] = useState<DocxHeading[]>([]);
@@ -138,6 +208,7 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
     let cancelled = false;
     setHtml(null);
     setPages(null);
+    setPageSections(null);
     setChrome(EMPTY_DOCX_CHROME);
     setRenderError(null);
     setHeadings([]);
@@ -191,7 +262,9 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
         if (cancelled) return;
 
         const sanitized = sanitizeDocHtml(result.value);
-        const normalized = normalizeDocxPageBreaks(sanitized);
+        const normalized = normalizeDocxSectionBreaks(
+          normalizeDocxPageBreaks(sanitized),
+        );
         const outline = buildDocxOutline(normalized);
         setHtml(outline.html);
         setHeadings(outline.headings);
@@ -232,10 +305,12 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
   useEffect(() => {
     if (!html) {
       setPages(null);
+      setPageSections(null);
       return;
     }
     let cancelled = false;
     setPages(null);
+    setPageSections(null);
     const contentWidth = Math.max(
       120,
       chrome.pageWidth - chrome.marginLeft - chrome.marginRight,
@@ -246,7 +321,9 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
     );
     void paginateDocxHtml(html, { contentWidth, contentHeight })
       .then((result) => {
-        if (!cancelled) setPages(result);
+        if (cancelled) return;
+        setPages(result.pages);
+        setPageSections(result.pageSections);
       })
       .catch((err) => {
         if (cancelled) return;
@@ -255,6 +332,7 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
           action: "paginate",
         });
         setPages([html]);
+        setPageSections([0]);
       });
     return () => {
       cancelled = true;
@@ -371,6 +449,7 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
 
   const renderedPages = pages ?? [html ?? ""];
   const totalPages = renderedPages.length;
+  const pageMeta = resolveDocxPageMeta(renderedPages, pageSections, chrome);
 
   return (
     <div className="relative flex h-full min-h-0">
@@ -419,39 +498,45 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
         >
           {renderedPages.map((pageHtml, index) => {
             const pageNumber = index + 1;
-            const isFirst = index === 0 && chrome.titlePage;
+            const meta = pageMeta[index]!;
+            const { section, pageNumber: logicalPageNumber, isFirstOfSection } =
+              meta;
+            const isFirst = isFirstOfSection && section.titlePage;
             const isEven =
-              chrome.evenAndOddHeaders && pageNumber % 2 === 0 && !isFirst;
+              section.evenAndOddHeaders &&
+              logicalPageNumber % 2 === 0 &&
+              !isFirst;
             const headerHtml = isFirst
-              ? chrome.firstHeaderHtml
+              ? section.firstHeaderHtml
               : isEven
-                ? chrome.evenHeaderHtml
-                : chrome.headerHtml;
+                ? section.evenHeaderHtml
+                : section.headerHtml;
             const footerHtml = isFirst
-              ? chrome.firstFooterHtml
+              ? section.firstFooterHtml
               : isEven
-                ? chrome.evenFooterHtml
-                : chrome.footerHtml;
+                ? section.evenFooterHtml
+                : section.footerHtml;
             const headerMaxHeight = Math.max(
               14,
-              chrome.marginTop - chrome.headerDistance - 2,
+              section.marginTop - section.headerDistance - 2,
             );
             const footerMaxHeight = Math.max(
               14,
-              chrome.marginBottom - chrome.footerDistance - 2,
+              section.marginBottom - section.footerDistance - 2,
             );
             return (
               <article
                 key={index}
                 className="office-docx-paper relative shrink-0 rounded-sm bg-white text-gray-900"
                 style={{
-                  width: chrome.pageWidth,
-                  minHeight: chrome.pageHeight,
-                  padding: `${chrome.marginTop}px ${chrome.marginRight}px ${chrome.marginBottom}px ${chrome.marginLeft}px`,
+                  width: section.pageWidth,
+                  minHeight: section.pageHeight,
+                  padding: `${section.marginTop}px ${section.marginRight}px ${section.marginBottom}px ${section.marginLeft}px`,
                   zoom: zoom / 100,
                 }}
                 data-testid="docx-paper"
                 data-page={pageNumber}
+                data-logical-page={logicalPageNumber}
                 data-zoom={zoom}
               >
                 {headerHtml && (
@@ -459,9 +544,9 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
                     data-testid="docx-page-header"
                     className="docx-page-header pointer-events-none absolute overflow-hidden text-gray-500"
                     style={{
-                      top: chrome.headerDistance,
-                      left: chrome.marginLeft,
-                      right: chrome.marginRight,
+                      top: section.headerDistance,
+                      left: section.marginLeft,
+                      right: section.marginRight,
                       maxHeight: headerMaxHeight,
                       fontSize: 12,
                       lineHeight: 1.35,
@@ -469,8 +554,9 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
                     dangerouslySetInnerHTML={{
                       __html: fillDocxPageTokens(
                         headerHtml,
-                        pageNumber,
+                        logicalPageNumber,
                         totalPages,
+                        section.pageNumberFormat,
                       ),
                     }}
                   />
@@ -484,9 +570,9 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
                     data-testid="docx-page-footer"
                     className="docx-page-footer pointer-events-none absolute overflow-hidden text-gray-500"
                     style={{
-                      bottom: chrome.footerDistance,
-                      left: chrome.marginLeft,
-                      right: chrome.marginRight,
+                      bottom: section.footerDistance,
+                      left: section.marginLeft,
+                      right: section.marginRight,
                       maxHeight: footerMaxHeight,
                       fontSize: 12,
                       lineHeight: 1.35,
@@ -494,8 +580,9 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
                     dangerouslySetInnerHTML={{
                       __html: fillDocxPageTokens(
                         footerHtml,
-                        pageNumber,
+                        logicalPageNumber,
                         totalPages,
+                        section.pageNumberFormat,
                       ),
                     }}
                   />

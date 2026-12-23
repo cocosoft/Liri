@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { SessionGateway } from '@modules/session/SessionGateway';
+import { setSessionGatewayKernelReadProvider } from '@modules/session';
 import { StorageType } from '@modules/session/storage/UnifiedStorage';
 import {
   MessageRole,
@@ -20,6 +21,7 @@ function newRoot(): string {
   return dir;
 }
 afterEach(() => {
+  setSessionGatewayKernelReadProvider(null);
   while (roots.length > 0) {
     const dir = roots.pop()!;
     try {
@@ -58,6 +60,20 @@ describe('SessionGateway 内核消息读取钩子（P3）', () => {
     expect(list.map((m) => [m.id, m.content])).toEqual([['k1', 'from-kernel']]);
     expect(seen).toEqual([
       { sessionId: 's1', options: { limit: 5, offset: 1 } },
+    ]);
+  });
+
+  test('全局提供器（生产启动注册路径）在无显式配置时生效', async () => {
+    const root = newRoot();
+    setSessionGatewayKernelReadProvider(() => ({
+      getMessages: async () => [msg('g1', 'from-global-provider')],
+    }));
+    const gateway = new SessionGateway({
+      storageConfig: { type: StorageType.FILESYSTEM, basePath: root },
+    });
+    const list = await gateway.getMessages('s-any');
+    expect(list.map((m) => [m.id, m.content])).toEqual([
+      ['g1', 'from-global-provider'],
     ]);
   });
 

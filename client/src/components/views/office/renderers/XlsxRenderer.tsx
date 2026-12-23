@@ -394,6 +394,8 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
     selectedFile,
     composerRefs,
     addComposerContextRef,
+    pendingFocusAnchor,
+    clearPendingFocusAnchor,
   } = useOfficeStore();
   const [sheets, setSheets] = useState<XlsxSheetModel[] | null>(null);
   const [renderError, setRenderError] = useState<string | null>(null);
@@ -436,6 +438,7 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const draggingRef = useRef(false);
   const dragMovedRef = useRef(false);
+  const jumpToNameBoxRef = useRef<((raw: string) => void) | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const tabListRef = useRef<HTMLDivElement>(null);
   const openSearch = useCallback(() => setSearchOpen(true), []);
@@ -687,6 +690,42 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
     if (useOfficeStore.getState().selectedFile?.id !== file.id) return;
     setPreviewAnchor(selectionAnchor);
   }, [selectionAnchor, file.id, setPreviewAnchor]);
+
+  /** 消费 AI 回答定位 chip 写入的待跳转工作表/选区（仅执行一次） */
+  useEffect(() => {
+    const pending = pendingFocusAnchor;
+    if (
+      !pending ||
+      pending.fileId !== file.id ||
+      pending.target.kind !== "xlsx"
+    ) {
+      return;
+    }
+    if (loading || !sheets || sheets.length === 0) return;
+    const target = pending.target;
+    if (target.range) {
+      jumpToNameBoxRef.current?.(`${target.sheetName}!${target.range}`);
+    } else {
+      const found = sheets.findIndex(
+        (item) => item.name.toLowerCase() === target.sheetName.toLowerCase(),
+      );
+      if (found >= 0) {
+        if (sheets[found]?.hidden) setShowHidden(true);
+        setFilterPopup(null);
+        setCollapsedRowGroups(new Set());
+        setCollapsedColGroups(new Set());
+        setActiveSheet(found);
+        setSelection(null);
+      }
+    }
+    clearPendingFocusAnchor();
+  }, [
+    pendingFocusAnchor,
+    file.id,
+    loading,
+    sheets,
+    clearPendingFocusAnchor,
+  ]);
 
   /** 工作簿内无缓存结果的公式总数（预览不重算，仅提示） */
   const formulaWithoutResultCount = useMemo(
@@ -1101,6 +1140,7 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
       scrollCellIntoView(tableWrapRef.current, target, r1, c1);
     }, 0);
   };
+  jumpToNameBoxRef.current = jumpToNameBox;
 
   const rowHeaderWidth = 44;
   const hiddenCols = sheet.hiddenCols ?? [];

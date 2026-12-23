@@ -16,6 +16,8 @@ import { useOfficeStore, type ChatMessage } from "../../../stores/officeStore";
 import {
   contextRefFromFile,
   formatAnchorLabel,
+  formatFocusTargetLabel,
+  splitOfficeMessageSegments,
   OFFICE_CONTEXT_MAX_REFS,
   type OfficeContextRef,
 } from "./officeContext";
@@ -83,6 +85,7 @@ export function OfficeChatPanel({
     addComposerContextRef,
     removeComposerContextRef,
     clearComposerRefs,
+    requestPreviewFocus,
   } = useOfficeStore();
 
   const [input, setInput] = useState("");
@@ -264,6 +267,35 @@ export function OfficeChatPanel({
     setPickerFromInput(false);
   };
 
+  /** 渲染消息正文：助手回答定位标记转为 chip，非法或文件不存在时降级普通文本 */
+  const renderMessageContent = (msg: ChatMessage) => {
+    if (msg.role !== "assistant") return msg.content;
+    const segments = splitOfficeMessageSegments(msg.content);
+    return segments.map((segment, index) => {
+      if (segment.type === "text") {
+        return <span key={index}>{segment.text}</span>;
+      }
+      if (!fileIdSet.has(segment.fileRef)) {
+        return <span key={index}>{segment.raw}</span>;
+      }
+      return (
+        <button
+          key={index}
+          type="button"
+          data-testid="office-locator-chip"
+          onClick={() => requestPreviewFocus(segment.fileRef, segment.target)}
+          title={formatFocusTargetLabel(segment.fileRef, segment.target)}
+          className="mx-0.5 inline-flex max-w-full items-center gap-0.5 rounded bg-blue-50 px-1.5 py-0.5 align-baseline text-[11px] text-blue-600 underline decoration-blue-300 underline-offset-2 hover:bg-blue-100 dark:bg-blue-950/40 dark:text-blue-300"
+        >
+          📍{" "}
+          <span className="truncate">
+            {formatFocusTargetLabel(segment.fileRef, segment.target)}
+          </span>
+        </button>
+      );
+    });
+  };
+
   /** 快捷指令 */
   const quickActions = [
     {
@@ -417,8 +449,25 @@ export function OfficeChatPanel({
                   }
                 `}
               >
-                {msg.content}
+                {renderMessageContent(msg)}
               </div>
+              {msg.role === "assistant" && msg.updatedFiles?.length ? (
+                <div className="mt-1 flex max-w-[85%] flex-wrap gap-1">
+                  {msg.updatedFiles.map((fileName) => (
+                    <button
+                      key={fileName}
+                      type="button"
+                      data-testid="office-updated-file"
+                      onClick={() => requestPreviewFocus(fileName)}
+                      className="rounded border border-green-200 bg-green-50 px-1.5 py-0.5 text-[10px] text-green-700 hover:bg-green-100 dark:border-green-800 dark:bg-green-950/40 dark:text-green-300"
+                    >
+                      {t("office.fileUpdatedView", "已更新 {{name}}（点击查看）", {
+                        name: fileName,
+                      })}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
             </div>
           ))
         )}

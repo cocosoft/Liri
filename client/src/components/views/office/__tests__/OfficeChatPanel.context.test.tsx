@@ -38,6 +38,7 @@ describe("OfficeChatPanel 当前文件上下文（Phase A）", () => {
       composerRefs: [],
       selectedFile: null,
       previewAnchor: null,
+      pendingFocusAnchor: null,
     });
   });
 
@@ -241,6 +242,80 @@ describe("OfficeChatPanel 当前文件上下文（Phase A）", () => {
     expect(screen.getByTestId("office-composer-ref")).toHaveTextContent(
       "报告.docx",
     );
+  });
+
+  it("助手回答定位标记：可用文件渲染为 chip，点击切换文件并写入定位请求；失效/非法降级文本", () => {
+    const fileA = file("业务表.xlsx");
+    const fileB = file("演示.pptx");
+    const content =
+      '请看 [[office:业务表.xlsx#xlsx:汇总!B2:D8]]、[[office:演示.pptx#pptx:3]]、[[office:不存在.xlsx#xlsx:汇总!A1]] 和 [[office:业务表.xlsx#xlsx:汇总!bad]]';
+    useOfficeStore.setState({
+      fileList: [fileA, fileB],
+      selectedFile: fileA,
+      previewState: "success",
+      pendingFocusAnchor: null,
+      chatMessages: [
+        { id: "a1", role: "assistant", content, timestamp: 1 },
+      ],
+    });
+    render(<OfficeChatPanel />);
+
+    const chips = screen.getAllByTestId("office-locator-chip");
+    expect(chips).toHaveLength(2);
+    expect(chips[0]).toHaveTextContent("业务表.xlsx · 汇总!B2:D8");
+    expect(chips[1]).toHaveTextContent("演示.pptx · 第 3 页");
+    expect(document.body).toHaveTextContent(
+      "[[office:不存在.xlsx#xlsx:汇总!A1]]",
+    );
+    expect(document.body).toHaveTextContent(
+      "[[office:业务表.xlsx#xlsx:汇总!bad]]",
+    );
+
+    fireEvent.click(chips[1]!);
+    expect(useOfficeStore.getState().selectedFile?.id).toBe("演示.pptx");
+    expect(useOfficeStore.getState().previewState).toBe("loading");
+    expect(useOfficeStore.getState().pendingFocusAnchor).toEqual({
+      fileId: "演示.pptx",
+      target: { kind: "pptx", slideIndex: 2 },
+    });
+
+    fireEvent.click(screen.getAllByTestId("office-locator-chip")[0]!);
+    expect(useOfficeStore.getState().selectedFile?.id).toBe("业务表.xlsx");
+    expect(useOfficeStore.getState().pendingFocusAnchor).toEqual({
+      fileId: "业务表.xlsx",
+      target: {
+        kind: "xlsx",
+        sheetName: "汇总",
+        range: "B2:D8",
+        activeCell: "B2",
+      },
+    });
+  });
+
+  it("助手消息 updatedFiles 展示「已更新（点击查看）」并打开对应文件", () => {
+    const fileA = file("业务表.xlsx");
+    const fileB = file("报告.docx");
+    useOfficeStore.setState({
+      fileList: [fileA, fileB],
+      selectedFile: fileB,
+      previewState: "success",
+      chatMessages: [
+        {
+          id: "a2",
+          role: "assistant",
+          content: "已更新",
+          timestamp: 2,
+          updatedFiles: ["业务表.xlsx"],
+        },
+      ],
+    });
+    render(<OfficeChatPanel />);
+
+    const updated = screen.getByTestId("office-updated-file");
+    expect(updated).toHaveTextContent("已更新 业务表.xlsx（点击查看）");
+    fireEvent.click(updated);
+    expect(useOfficeStore.getState().selectedFile?.id).toBe("业务表.xlsx");
+    expect(useOfficeStore.getState().previewState).toBe("loading");
   });
 
   it("单条消息最多 5 个引用：超出展示提示，移除后恢复可添加", () => {

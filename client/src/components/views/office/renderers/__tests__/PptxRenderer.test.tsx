@@ -165,6 +165,7 @@ describe("PptxRenderer 幻灯片播放器", () => {
       previewError: null,
       selectedFile: null,
       previewAnchor: null,
+      pendingFocusAnchor: null,
       composerRefs: [],
     });
   });
@@ -866,5 +867,23 @@ describe("PptxRenderer 幻灯片播放器", () => {
     } finally {
       input.remove();
     }
+  });
+
+  it("消费 pendingFocusAnchor 跳转到目标幻灯片并清空请求", async () => {
+    useOfficeStore.setState({
+      selectedFile: file,
+      pendingFocusAnchor: {
+        fileId: "demo.pptx",
+        target: { kind: "pptx", slideIndex: 2 },
+      },
+    });
+    render(<PptxRenderer file={file} />);
+    await waitFor(() => {
+      expect(screen.getByTestId("pptx-page-indicator")).toHaveTextContent(
+        "第 3 页",
+      );
+    });
+    expect(screen.getByTestId("pptx-stage")).toHaveTextContent("Slide 3");
+    expect(useOfficeStore.getState().pendingFocusAnchor).toBeNull();
   });
 });

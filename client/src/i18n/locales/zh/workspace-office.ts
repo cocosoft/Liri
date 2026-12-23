@@ -126,6 +126,7 @@ export const zhWorkspaceOffice = {
   pptxAskAiSlidePrompt: "请帮我总结第 {{page}} 页的内容：",
   docxQuoteSelection: "引用给 AI",
   docxQuoteSelectionPrompt: "请帮我解释这段选中内容：",
+  fileUpdatedView: "已更新 {{name}}（点击查看）",
   chatInput: "输入消息",
   send: "发送",
   clearChat: "清空对话",

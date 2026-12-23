@@ -257,6 +257,8 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
     selectedFile,
     composerRefs,
     addComposerContextRef,
+    pendingFocusAnchor,
+    clearPendingFocusAnchor,
   } = useOfficeStore();
   const [html, setHtml] = useState<string | null>(null);
   const [pages, setPages] = useState<string[] | null>(null);
@@ -513,6 +515,42 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
         ?.scrollIntoView?.({ block: "center", behavior: "smooth" });
     }
   }, [html, pages, searchQuery, activeOccurrence, searchOptions]);
+
+  /** 消费 AI 回答定位 chip 写入的待跳转页码/段落（仅执行一次） */
+  useEffect(() => {
+    const pending = pendingFocusAnchor;
+    if (
+      !pending ||
+      pending.fileId !== file.id ||
+      pending.target.kind !== "docx"
+    ) {
+      return;
+    }
+    if (loading || !html) return;
+    const root = bodyRef.current;
+    if (!root) return;
+    const target = pending.target;
+    let element: HTMLElement | null = null;
+    if (target.paragraphIndex !== undefined) {
+      element =
+        root.querySelectorAll<HTMLElement>(DOCX_QUOTE_BLOCK_SELECTOR)[
+          target.paragraphIndex
+        ] ?? null;
+    } else if (target.page !== undefined) {
+      element = root.querySelector<HTMLElement>(
+        `[data-testid="docx-paper"][data-page="${target.page}"]`,
+      );
+    }
+    element?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+    clearPendingFocusAnchor();
+  }, [
+    pendingFocusAnchor,
+    file.id,
+    loading,
+    html,
+    pages,
+    clearPendingFocusAnchor,
+  ]);
 
   const regexInvalid =
     searchQuery.trim() !== "" &&

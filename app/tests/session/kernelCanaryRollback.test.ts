@@ -17,6 +17,8 @@ import { SessionCanaryRouter } from '@modules/session/kernel/SessionCanaryRouter
 import { CANARY_GATE_REASON } from '@modules/session/kernel/SessionCanaryGate';
 import { rollbackKernelSessionToLegacy } from '@modules/session/kernel/SessionCanaryRollback';
 import { scanSessionShadow } from '@modules/session/kernel/SessionShadowScanner';
+import { rollbackMaintenanceJournalPath } from '@modules/session/kernel/SessionMaintenanceJournal';
+import { SessionAlreadyOwnedError } from '@modules/session/contracts/sessionPersistenceContract';
 
 const roots: string[] = [];
 function newRoot(): string {
@@ -85,9 +87,13 @@ describe('canary 回退编排（P3）', () => {
       legacyFilePath: legacyPath,
     });
     expect(result.exportedMessages).toBe(2);
-    expect(result.backupPath).toBe(`${legacyPath}.bak`);
+    expect(result.backupPath).toContain(`${legacyPath}.bak.`);
+    expect(result.backupPath).not.toBe(`${legacyPath}.bak`);
     expect(result.disableList).toEqual(['s1']);
-    expect(await Bun.file(`${legacyPath}.bak`).text()).toBe(`${lines[0]}\n`);
+    expect(await Bun.file(result.backupPath!).text()).toBe(`${lines[0]}\n`);
+    expect(
+      await Bun.file(rollbackMaintenanceJournalPath('s1', legacyPath)).exists()
+    ).toBe(false);
 
     const exported = await Bun.file(legacyPath).text();
     expect(exported).toContain('"id":"u1"');
@@ -273,6 +279,129 @@ describe('canary 回退编排（P3）', () => {
     await expect(
       Bun.file(join(legacyDir, 'events.tail')).exists()
     ).resolves.toBe(false);
+  });
+
+  test('回退持独占写租约：活跃写者占用时拒绝且不改旧投影/策略；释放后可回退', async () => {
+    const root = newRoot();
+    const { legacyPath, port, store } = setup(root);
+    await migrateLegacyMessagesToKernel({
+      legacyFilePath: legacyPath,
+      sessionId: 's1',
+      port,
+    });
+    await store.save({
+      ...DEFAULT_SESSION_CANARY_POLICY,
+      mode: 'allowlist',
+      allowlist: ['s1'],
+    });
+    const before = await Bun.file(legacyPath).text();
+    const activeWriter = await port.openForWrite('s1');
+    await activeWriter.append({
+      type: 'user/message',
+      time: 1700000001000,
+      data: { content: 'in-flight', messageId: 'u-inflight' },
+      schemaVersion: 1,
+    });
+    await expect(
+      rollbackKernelSessionToLegacy({
+        sessionId: 's1',
+        port,
+        store,
+        legacyFilePath: legacyPath,
+      })
+    ).rejects.toBeInstanceOf(SessionAlreadyOwnedError);
+    expect(await Bun.file(legacyPath).text()).toBe(before);
+    expect((await store.load()).disableList).toEqual([]);
+    await activeWriter.close();
+
+    const result = await rollbackKernelSessionToLegacy({
+      sessionId: 's1',
+      port,
+      store,
+      legacyFilePath: legacyPath,
+    });
+    expect(result.disableList).toEqual(['s1']);
+    const exported = await Bun.file(legacyPath).text();
+    expect(exported).toContain('in-flight');
+  });
+
+  test('回退备份唯一不覆盖历史 .bak；策略失败保留 pending journal 且不改路由', async () => {
+    const root = newRoot();
+    const { legacyPath, port, store } = setup(root);
+    await migrateLegacyMessagesToKernel({
+      legacyFilePath: legacyPath,
+      sessionId: 's1',
+      port,
+    });
+    await store.save({
+      ...DEFAULT_SESSION_CANARY_POLICY,
+      mode: 'allowlist',
+      allowlist: ['s1'],
+    });
+    const oldBackupPath = `${legacyPath}.bak`;
+    writeFileSync(oldBackupPath, 'historical-backup', 'utf-8');
+    const result = await rollbackKernelSessionToLegacy({
+      sessionId: 's1',
+      port,
+      store,
+      legacyFilePath: legacyPath,
+    });
+    expect(result.backupPath).not.toBe(oldBackupPath);
+    expect(await Bun.file(oldBackupPath).text()).toBe('historical-backup');
+    expect(result.backupPath).toContain(`${legacyPath}.bak.`);
+
+    // 模拟策略写入失败：数据已发布但策略未改，pending journal 保留待恢复
+    const root2 = newRoot();
+    const setup2 = setup(root2);
+    await migrateLegacyMessagesToKernel({
+      legacyFilePath: setup2.legacyPath,
+      sessionId: 's1',
+      port: setup2.port,
+    });
+    await setup2.store.save({
+      ...DEFAULT_SESSION_CANARY_POLICY,
+      mode: 'allowlist',
+      allowlist: ['s1'],
+    });
+    const originalDisable = setup2.store.disableSession.bind(setup2.store);
+    setup2.store.disableSession = async () => {
+      throw new Error('injected policy failure');
+    };
+    await expect(
+      rollbackKernelSessionToLegacy({
+        sessionId: 's1',
+        port: setup2.port,
+        store: setup2.store,
+        legacyFilePath: setup2.legacyPath,
+      })
+    ).rejects.toThrow('injected policy failure');
+    expect(
+      await Bun.file(
+        rollbackMaintenanceJournalPath('s1', setup2.legacyPath)
+      ).exists()
+    ).toBe(true);
+    expect((await setup2.store.load()).disableList).toEqual([]);
+    setup2.store.disableSession = originalDisable;
+  });
+
+  test('删除持独占写租约、拒绝活跃写者且重复删除幂等', async () => {
+    const root = newRoot();
+    const kernelDir = join(root, 'kernel');
+    const port = new JsonlSessionPersistence(kernelDir);
+    const writer = await port.openForWrite('s-delete');
+    await writer.append({
+      type: 'turn/start',
+      time: 1,
+      data: { turn: 1 },
+      schemaVersion: 1,
+    });
+    await expect(port.delete('s-delete')).rejects.toBeInstanceOf(
+      SessionAlreadyOwnedError
+    );
+    await writer.close();
+    await port.delete('s-delete');
+    await port.delete('s-delete');
+    expect(await port.list()).toEqual([]);
   });
 
   test('回退失败（内核会话不存在）不改策略、不写旧投影', async () => {

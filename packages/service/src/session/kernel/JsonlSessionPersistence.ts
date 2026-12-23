@@ -523,25 +523,31 @@ async function acquireWriterLock(
         }
       },
       release: async () => {
-        await withCoordinationLock(dir, fsImpl, async () => {
-          try {
-            const raw = await fsImpl.readFile(lockPath, "utf-8");
-            if (raw !== payloadRaw) {
-              logger.warn("kernel: 写锁已被其他写者替换，跳过释放", {
+        try {
+          await withCoordinationLock(dir, fsImpl, async () => {
+            try {
+              const raw = await fsImpl.readFile(lockPath, "utf-8");
+              if (raw !== payloadRaw) {
+                logger.warn("kernel: 写锁已被其他写者替换，跳过释放", {
+                  lockPath,
+                });
+                return;
+              }
+              await fsImpl.unlink(lockPath);
+            } catch (err) {
+              // @ignore-catch — 释放失败不掩盖调用方结果，已记录 warn
+              if ((err as NodeJS.ErrnoException).code === "ENOENT") return;
+              logger.warn("kernel: 释放写锁失败", {
                 lockPath,
+                error: err instanceof Error ? err.message : String(err),
               });
-              return;
             }
-            await fsImpl.unlink(lockPath);
-          } catch (err) {
-            // @ignore-catch — 释放失败不掩盖调用方结果，已记录 warn
-            if ((err as NodeJS.ErrnoException).code === "ENOENT") return;
-            logger.warn("kernel: 释放写锁失败", {
-              lockPath,
-              error: err instanceof Error ? err.message : String(err),
-            });
-          }
-        });
+          });
+        } catch (err) {
+          // @ignore-catch — 会话目录可能已被持有租约的维护删除（delete），释放安全跳过
+          if ((err as NodeJS.ErrnoException).code === "ENOENT") return;
+          throw err;
+        }
       },
     };
   });
@@ -996,13 +1002,52 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
     );
   }
 
-  async delete(sessionId: string): Promise<void> {
+  /**
+   * 维护操作独占写租约：持有跨进程 writer lock（fencing token）期间执行回调，
+   * 不打开可追加句柄，因此不会产生未发布 append 状态。
+   */
+  async withSessionWriteLease<T>(
+    sessionId: string,
+    fn: () => Promise<T>,
+  ): Promise<T> {
     const dir = this.dirFor(sessionId);
+    try {
+      const st = await this.fsImpl.stat(dir);
+      if (!st.isDirectory()) throw new SessionNotFoundError(sessionId);
+    } catch (err) {
+      if (err instanceof SessionNotFoundError) throw err;
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+        throw new SessionNotFoundError(sessionId);
+      }
+      throw err;
+    }
     if (activeWriters.has(dir)) {
       kernelMetrics.inc(KERNEL_METRIC.leaseConflict);
       throw new SessionAlreadyOwnedError(sessionId);
     }
-    await fs.rm(dir, { recursive: true, force: true });
+    const lock = await acquireWriterLock(dir, this.fsImpl);
+    try {
+      return await fn();
+    } finally {
+      await lock.release();
+    }
+  }
+
+  async delete(sessionId: string): Promise<void> {
+    const dir = this.dirFor(sessionId);
+    try {
+      const st = await this.fsImpl.stat(dir);
+      if (!st.isDirectory()) {
+        await this.fsImpl.rm(dir, { recursive: true, force: true });
+        return;
+      }
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") return;
+      throw err;
+    }
+    await this.withSessionWriteLease(sessionId, async () => {
+      await this.fsImpl.rm(dir, { recursive: true, force: true });
+    });
   }
 
   async list(): Promise<SessionSummaryView[]> {

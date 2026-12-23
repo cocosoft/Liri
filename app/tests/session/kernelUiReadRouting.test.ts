@@ -35,7 +35,9 @@ const kernelEvents: LiriEvent[] = [
   }),
 ];
 
-function makeReader(): SessionMessagesRead {
+function makeReader(
+  metadata: Record<string, unknown> = {}
+): SessionMessagesRead {
   return new SessionMessagesRead({
     getChatManager: () =>
       ({
@@ -50,9 +52,22 @@ function makeReader(): SessionMessagesRead {
       }) as never,
     getSessionManager: () =>
       ({
-        getSession: () => ({ metadata: {} }),
+        getSession: () => ({ metadata }),
       }) as never,
-    getFilterDeletedRanges: () => (_sessionId, messages) => messages,
+    getFilterDeletedRanges: () => (sessionId, messages) => {
+      const ranges = metadata.deletedMessageRanges as
+        | Array<{ startSeq: number; endSeq: number | null }>
+        | undefined;
+      if (!ranges?.length) return messages;
+      const list = messages as unknown as Array<{ lastEventSeq?: number }>;
+      return list.filter((m) => {
+        const seq = m.lastEventSeq;
+        if (typeof seq !== 'number') return true;
+        return !ranges.some(
+          (r) => seq >= r.startSeq && (r.endSeq === null || seq <= r.endSeq)
+        );
+      }) as unknown as typeof messages;
+    },
   });
 }
 
@@ -85,6 +100,19 @@ describe('UI 读取接入内核事件（W4）', () => {
       await makeReader()._deriveSessionMessagesFromEvents('s-ui');
     expect(messages?.map((m) => m.id)).toEqual(['u1']);
     expect(messages?.[0]?.content).toBe('hello from metadata');
+  });
+
+  test('getSessionMessages 中事件投影快照覆盖 stale metadata 覆盖', async () => {
+    setSessionGatewayKernelReadProvider(() => ({
+      readSessionEvents: async (sessionId) =>
+        sessionId === 's-ui' ? kernelEvents : null,
+    }));
+    const reader = makeReader({
+      messageOverrides: { u1: { content: 'stale metadata' } },
+    });
+    const out = await reader.getSessionMessages('s-ui');
+    expect(out.messages.map((m) => m.id)).toEqual(['u1']);
+    expect(out.messages[0]?.content).toBe('hello edited');
   });
 
   test('getSessionEvents 内核分支支持 recent 尾部窗口读取', async () => {

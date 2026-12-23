@@ -228,16 +228,9 @@ export class SessionMessagesRead {
       const derived = await this._deriveSessionMessagesFromEvents(sessionId);
       if (derived) {
         const afterDerive = Date.now();
-        // N-50（2026-09-20）：过滤"已删除轮次"（元数据墓碑的 seq 区间）——派生路径生效后
-        // 仅删投影不足以移除该轮（agg 会按事件重新派生）⇒ 必须在此按 `lastEventSeq` 过滤；
-        // 下方 catch 的投影回退路径依赖投影条目已由 `deleteMessage` 整轮删除。
-        const visible = applyMessageOverrides(
-          this.deps.getFilterDeletedRanges()(sessionId, derived),
-          (
-            this.deps.getSessionManager().getSession(sessionId)?.metadata as
-              { messageOverrides?: unknown } | undefined
-          )?.messageOverrides,
-        );
+        // 删除墓碑/编辑覆盖已在 `_deriveSessionMessagesFromEvents` 内按
+        // 「metadata 兼容桥 → 事件投影快照」顺序应用（事件快照权威）。
+        const visible = derived;
         await this._attachPendingApprovalBlocks(
           sessionId,
           visible as unknown as UnifiedMessage[],
@@ -701,6 +694,13 @@ export class SessionMessagesRead {
     let derived = deriveMessagesFromEvents(events, mappedProjections, {
       compactionRanges,
     });
+    // N-50：metadata 删除墓碑/编辑覆盖作为兼容桥先应用（事件投影快照最后覆盖）
+    const sessionMeta = this.deps.getSessionManager().getSession(sessionId)
+      ?.metadata as { messageOverrides?: unknown } | undefined;
+    derived = applyMessageOverrides(
+      this.deps.getFilterDeletedRanges()(sessionId, derived),
+      sessionMeta?.messageOverrides,
+    ) as typeof derived;
     if (legacyOverlay) {
       derived = applySessionProjectionOverlay(
         derived,

@@ -50,14 +50,14 @@ export function deriveSessionSurface(
   // 派生实现仍接收全量事件：log-only 控制事件（如挂起标记）可影响消息收尾元数据，
   // 但不进入 surfaceEvents 列表（严格区分“消息面事件”与“可影响派生的控制事件”）。
   const derived = deriveMessagesFromEvents([...events], []);
-  // 事件日志内自包含的投影快照优先（事件化事实源）；外部 metadata 覆盖作为兼容桥补充。
+  // 旧 metadata 覆盖作为兼容桥先应用；事件日志内投影快照为权威事实源，最后应用覆盖。
   const eventOverlay = extractSessionProjectionOverlayFromEvents(events);
   let messages = derived;
-  if (eventOverlay) {
-    messages = applySessionProjectionOverlay(messages, eventOverlay);
-  }
   if (overlay) {
     messages = applySessionProjectionOverlay(messages, overlay);
+  }
+  if (eventOverlay) {
+    messages = applySessionProjectionOverlay(messages, eventOverlay);
   }
   return {
     surfaceEvents,

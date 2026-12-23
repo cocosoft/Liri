@@ -2048,7 +2048,13 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
                           cell.hyperlink.tooltip ?? linkHref ?? linkLocation
                         }
                         className="text-blue-600 underline"
-                        onClick={(event) => event.stopPropagation()}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          if (!linkHref && linkLocation) {
+                            event.preventDefault();
+                            jumpToNameBox(linkLocation.replace(/^#/, ""));
+                          }
+                        }}
                         onMouseDown={(event) => event.stopPropagation()}
                       >
                         {textContent}

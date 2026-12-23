@@ -590,4 +590,31 @@ describe("docxChrome 页眉页脚与分页符", () => {
     expect(html.match(/border-bottom:1px solid #112233/g) ?? []).toHaveLength(2);
     expect(html.match(/border-right:1px solid #445566/g) ?? []).toHaveLength(2);
   });
+
+  it("页眉页脚段落支持行距（倍数/固定值/最小值）与段前段后间距", () => {
+    const buffer = makeDocxVariant({
+      stylesXml:
+        `<w:styles ${wNs}>` +
+        '<w:style w:type="paragraph" w:styleId="Header"><w:pPr>' +
+        '<w:spacing w:line="360" w:lineRule="auto"/></w:pPr></w:style></w:styles>',
+      headerXml:
+        `<w:hdr ${wNs}>` +
+        "<w:p><w:pPr><w:pStyle w:val=\"Header\"/></w:pPr><w:r><w:t>一点五倍行距</w:t></w:r></w:p>" +
+        '<w:p><w:pPr><w:spacing w:line="400" w:lineRule="exact" w:before="120" w:after="60"/></w:pPr>' +
+        "<w:r><w:t>固定行距</w:t></w:r></w:p>" +
+        '<w:p><w:pPr><w:spacing w:line="300" w:lineRule="atLeast"/></w:pPr>' +
+        "<w:r><w:t>最小行距</w:t></w:r></w:p></w:hdr>",
+      documentXml:
+        `<w:document ${wNs} ${rNs}><w:body><w:p><w:r><w:t>正文</w:t></w:r></w:p>` +
+        '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>' +
+        '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720"/>' +
+        '<w:headerReference w:type="default" r:id="rId9"/></w:sectPr>' +
+        "</w:body></w:document>",
+    });
+    const { chrome } = prepareDocxPreview(buffer);
+    const html = chrome.headerHtml!;
+    expect(html).toContain("line-height:1.5");
+    expect(html).toContain("margin-top:8px;margin-bottom:4px;line-height:26.7px");
+    expect(html).toContain("line-height:20px");
+  });
 });

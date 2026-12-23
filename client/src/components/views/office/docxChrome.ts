@@ -277,6 +277,22 @@ interface FieldState {
   phase: "instr" | "result";
   token: string | null;
   emitted: boolean;
+  result: string;
+  marker?: string;
+}
+
+function collectFieldResultText(el: Element): string {
+  return Array.from(el.querySelectorAll("*"))
+    .filter((node) => node.localName === "t")
+    .map((node) => node.textContent ?? "")
+    .join("");
+}
+
+/** STYLEREF/SECTION 域保留缓存结果文本作为无上下文时的回退 */
+function withFieldFallback(token: string, fallback: string): string {
+  const trimmed = fallback.trim();
+  if (!trimmed || !/^\{\{(?:STYLEREF:|SECTION\}\})/.test(token)) return token;
+  return token.replace(/\}\}$/, `|${escapeHtml(trimmed)}}}`);
 }
 
 interface HeaderFooterContext {
@@ -515,6 +531,7 @@ function renderParagraph(p: Element, ctx: HeaderFooterContext): string {
     fields[fields.length - 1]!.phase === "result" &&
     fields[fields.length - 1]!.token !== null;
   let html = "";
+  let fieldSeq = 0;
 
   const walk = (node: Node): void => {
     if (node.nodeType === 3) return;
@@ -530,8 +547,12 @@ function renderParagraph(p: Element, ctx: HeaderFooterContext): string {
     }
     if (local === "fldSimple") {
       const instr = attrOf(el, "instr") ?? "";
-      const token = fieldToken(instr);
-      if (token) {
+      const baseToken = fieldToken(instr);
+      if (baseToken) {
+        const token = withFieldFallback(
+          baseToken,
+          collectFieldResultText(el),
+        );
         const resultRun = Array.from(el.querySelectorAll("*")).find(
           (node) => node.localName === "r" && childElement(node, "t"),
         );
@@ -548,19 +569,38 @@ function renderParagraph(p: Element, ctx: HeaderFooterContext): string {
     if (local === "fldChar") {
       const type = attrOf(el, "fldCharType");
       if (type === "begin") {
-        fields.push({ instr: "", phase: "instr", token: null, emitted: false });
+        fields.push({
+          instr: "",
+          phase: "instr",
+          token: null,
+          emitted: false,
+          result: "",
+        });
       } else if (type === "separate" && fields.length > 0) {
         const top = fields[fields.length - 1]!;
         top.token = fieldToken(top.instr);
         top.phase = "result";
       } else if (type === "end" && fields.length > 0) {
         const top = fields.pop()!;
-        if (top.token && !top.emitted) html += top.token;
+        const finalToken = top.token
+          ? withFieldFallback(top.token, top.result)
+          : null;
+        if (finalToken) {
+          if (top.marker) {
+            html = html.split(top.marker).join(finalToken);
+          } else if (!top.emitted) {
+            html += finalToken;
+          }
+        }
       }
       return;
     }
     if (local === "t") {
-      if (!suppressed()) html += escapeHtml(el.textContent ?? "");
+      if (suppressed()) {
+        fields[fields.length - 1]!.result += el.textContent ?? "";
+      } else {
+        html += escapeHtml(el.textContent ?? "");
+      }
       return;
     }
     if (local === "tab") {
@@ -606,8 +646,10 @@ function renderParagraph(p: Element, ctx: HeaderFooterContext): string {
           (node) => node.localName === "t",
         )
       ) {
-        // 页码域占位符在结果 run 处输出，以继承结果 run 的字体/颜色/加粗等格式
-        html += activeField.token;
+        // 域占位符在结果 run 处输出，以继承结果 run 的格式；结束后再按回退文本替换标记
+        fieldSeq += 1;
+        activeField.marker = `@@DOCX_FIELD_${fieldSeq}@@`;
+        html += activeField.marker;
         activeField.emitted = true;
       }
       for (const child of Array.from(el.childNodes)) walk(child);
@@ -1427,10 +1469,16 @@ export function fillDocxPageTokens(
           resolveFormat(rawFormat),
         ),
     )
-    .replace(/\{\{STYLEREF:([^}]+)\}\}/g, (_match: string, rawKey: string) => {
-      return context?.styleRefs?.get(rawKey.toLowerCase()) ?? "";
-    })
-    .replace(/\{\{SECTION\}\}/g, () =>
-      context?.sectionNumber !== undefined ? String(context.sectionNumber) : "",
+    .replace(
+      /\{\{STYLEREF:([^|}]+)(?:\|([^}]*))?\}\}/g,
+      (_match: string, rawKey: string, fallback: string | undefined) =>
+        context?.styleRefs?.get(rawKey.toLowerCase()) ?? fallback ?? "",
+    )
+    .replace(
+      /\{\{SECTION(?:\|([^}]*))?\}\}/g,
+      (_match: string, fallback: string | undefined) =>
+        context?.sectionNumber !== undefined
+          ? String(context.sectionNumber)
+          : (fallback ?? ""),
     );
 }

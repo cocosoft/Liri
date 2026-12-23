@@ -793,9 +793,10 @@ describe("docxChrome 页眉页脚与分页符", () => {
         "</w:body></w:document>",
     });
     const { chrome } = prepareDocxPreview(buffer);
-    expect(chrome.headerHtml).toContain("{{STYLEREF:style:heading 1}}");
-    expect(chrome.headerHtml).toContain("{{SECTION}}");
-    expect(chrome.headerHtml).not.toContain("旧标题");
+    expect(chrome.headerHtml).toContain(
+      "{{STYLEREF:style:heading 1|旧标题}}",
+    );
+    expect(chrome.headerHtml).toContain("{{SECTION|1}}");
 
     const pageRefs = collectDocxStyleRefsByPage([
       "<h1>第一章</h1><p>内容</p>",
@@ -816,5 +817,37 @@ describe("docxChrome 页眉页脚与分页符", () => {
       { styleRefs: pageRefs[1], sectionNumber: 2 },
     );
     expect(filled).toContain("第一章 / 2");
+
+    const noContext = fillDocxPageTokens(
+      chrome.headerHtml!,
+      2,
+      5,
+      undefined,
+      5,
+    );
+    expect(noContext).toContain("旧标题 / 1");
+  });
+
+  it("复杂 STYLEREF 域保留缓存结果回退文本且不泄漏内部标记", () => {
+    const buffer = makeDocxVariant({
+      headerXml:
+        `<w:hdr ${wNs}><w:p>` +
+        '<w:r><w:fldChar w:fldCharType="begin"/><w:instrText>STYLEREF "Heading 1"</w:instrText><w:fldChar w:fldCharType="separate"/></w:r>' +
+        '<w:r><w:rPr><w:b/></w:rPr><w:t>旧标题</w:t></w:r>' +
+        '<w:r><w:fldChar w:fldCharType="end"/></w:r>' +
+        "</w:p></w:hdr>",
+      documentXml:
+        `<w:document ${wNs} ${rNs}><w:body><w:p><w:r><w:t>正文</w:t></w:r></w:p>` +
+        '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>' +
+        '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720"/>' +
+        '<w:headerReference w:type="default" r:id="rId9"/></w:sectPr>' +
+        "</w:body></w:document>",
+    });
+    const { chrome } = prepareDocxPreview(buffer);
+    expect(chrome.headerHtml).toContain("{{STYLEREF:style:heading 1|旧标题}}");
+    expect(chrome.headerHtml).not.toContain("@@DOCX_FIELD_");
+    expect(
+      fillDocxPageTokens(chrome.headerHtml!, 1, 3, undefined, 3),
+    ).toContain("旧标题");
   });
 });

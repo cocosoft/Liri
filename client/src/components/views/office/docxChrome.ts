@@ -853,9 +853,59 @@ function renderParagraph(p: Element, ctx: HeaderFooterContext): string {
   return `<div${divStyles.length > 0 ? ` style="${divStyles.join(";")}"` : ""}>${bodyHtml}</div>`;
 }
 
-function headerTableCellStyle(tc: Element, hasGrid: boolean): string {
+type CellMargins = { top: number; right: number; bottom: number; left: number };
+
+/** Word 表格默认单元格边距：左右 108 twips（7.2px），上下 0 */
+const DEFAULT_CELL_MARGINS: CellMargins = {
+  top: 0,
+  right: 7.2,
+  bottom: 0,
+  left: 7.2,
+};
+
+function parseCellMargins(el: Element | undefined): Partial<CellMargins> {
+  const margins: Partial<CellMargins> = {};
+  if (!el) return margins;
+  const sides: Array<[string, keyof CellMargins]> = [
+    ["top", "top"],
+    ["left", "left"],
+    ["start", "left"],
+    ["bottom", "bottom"],
+    ["right", "right"],
+    ["end", "right"],
+  ];
+  for (const [name, side] of sides) {
+    const marginEl = childElement(el, name);
+    if (!marginEl) continue;
+    const type = (attrOf(marginEl, "type") ?? "dxa").toLowerCase();
+    if (type === "nil") {
+      margins[side] = 0;
+      continue;
+    }
+    const raw = Number(attrOf(marginEl, "w"));
+    if (!Number.isFinite(raw)) continue;
+    if (type === "dxa") {
+      margins[side] = Math.round((raw / 15) * 10) / 10;
+    }
+  }
+  return margins;
+}
+
+function headerTableCellStyle(
+  tc: Element,
+  hasGrid: boolean,
+  tableMargins: Partial<CellMargins>,
+): string {
   const tcPr = childElement(tc, "tcPr");
   const parts: string[] = [];
+  const margins: CellMargins = {
+    ...DEFAULT_CELL_MARGINS,
+    ...tableMargins,
+    ...parseCellMargins(tcPr ? childElement(tcPr, "tcMar") : undefined),
+  };
+  parts.push(
+    `padding:${margins.top}px ${margins.right}px ${margins.bottom}px ${margins.left}px`,
+  );
   const vAlignEl = childElement(tcPr, "vAlign");
   const vVal = vAlignEl ? attrOf(vAlignEl, "val") : undefined;
   parts.push(
@@ -936,6 +986,10 @@ function renderHeaderTable(tbl: Element, ctx: HeaderFooterContext): string {
     tableStyles.push("margin-left:auto");
   }
   const tblBorders = tblPr ? childElement(tblPr, "tblBorders") : undefined;
+  const insideHEl = tblBorders ? childElement(tblBorders, "insideH") : undefined;
+  const insideVEl = tblBorders ? childElement(tblBorders, "insideV") : undefined;
+  const insideH = insideHEl ? borderSideCss(insideHEl) : null;
+  const insideV = insideVEl ? borderSideCss(insideVEl) : null;
   if (tblBorders) {
     for (const side of ["top", "right", "bottom", "left"] as const) {
       const borderEl = childElement(tblBorders, side);
@@ -944,9 +998,13 @@ function renderHeaderTable(tbl: Element, ctx: HeaderFooterContext): string {
       if (css) tableStyles.push(`border-${side}:${css}`);
     }
   }
+  const tableMargins = parseCellMargins(
+    tblPr ? childElement(tblPr, "tblCellMar") : undefined,
+  );
 
   type CellEntry = {
     colSpan: number;
+    colEnd: number;
     rowSpan: number;
     style: string;
     inner: string;
@@ -954,6 +1012,7 @@ function renderHeaderTable(tbl: Element, ctx: HeaderFooterContext): string {
   const gridRows: CellEntry[][] = [];
   const rowStyles: string[] = [];
   const activeVertical = new Map<number, CellEntry>();
+  let totalColumns = gridWidths.length;
   for (const tr of rows) {
     const trPr = childElement(tr, "trPr");
     const trHeight = trPr ? childElement(trPr, "trHeight") : undefined;
@@ -990,10 +1049,12 @@ function renderHeaderTable(tbl: Element, ctx: HeaderFooterContext): string {
       }
       const entry: CellEntry = {
         colSpan,
+        colEnd: cursor,
         rowSpan: 1,
-        style: headerTableCellStyle(tc, hasGrid),
+        style: headerTableCellStyle(tc, hasGrid, tableMargins),
         inner: collectBlocks(tc, ctx),
       };
+      totalColumns = Math.max(totalColumns, cursor);
       entries.push(entry);
       if (vMergeEl && vMergeVal === "restart") {
         for (let c = col; c < col + colSpan; c += 1) {
@@ -1014,9 +1075,17 @@ function renderHeaderTable(tbl: Element, ctx: HeaderFooterContext): string {
           const attrs: string[] = [];
           if (entry.colSpan > 1) attrs.push(`colspan="${entry.colSpan}"`);
           if (entry.rowSpan > 1) attrs.push(`rowspan="${entry.rowSpan}"`);
-          const style = entry.style
-            ? `padding:0 4px;${entry.style}`
-            : "padding:0 4px";
+          const innerBorders: string[] = [];
+          if (insideH && rowIndex + entry.rowSpan < gridRows.length) {
+            innerBorders.push(`border-bottom:${insideH}`);
+          }
+          if (insideV && entry.colEnd < totalColumns) {
+            innerBorders.push(`border-right:${insideV}`);
+          }
+          // 内框线先写，单元格自身 tcBorders 后写以便覆盖
+          const style = [...innerBorders, entry.style]
+            .filter(Boolean)
+            .join(";");
           return `<td${attrs.length ? ` ${attrs.join(" ")}` : ""} style="${style}">${entry.inner}</td>`;
         })
         .join("");

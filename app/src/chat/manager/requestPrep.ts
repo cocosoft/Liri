@@ -84,13 +84,17 @@ export class ChatRequestPrep {
       reason?: string;
       tailSeq: number;
       correctedSeq?: number;
-    }>
+    }>,
+    private readonly readKernelEvents?: (
+      sessionId: string
+    ) => Promise<LiriEvent[] | null>
   ) {}
 
   private get requestSnapshot(): RequestSnapshotService {
     this._requestSnapshot ??= new RequestSnapshotService(
       (sid) => this.deps.getOrCreateEventLog(sid),
-      this.appendEventChecked ?? this.deps.appendEventChecked
+      this.appendEventChecked ?? this.deps.appendEventChecked,
+      this.readKernelEvents
     );
     return this._requestSnapshot;
   }

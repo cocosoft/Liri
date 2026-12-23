@@ -84,7 +84,9 @@ export function buildChatManagerHelpers(
   ) => eventLogStore.appendEventChecked(sessionId, event);
   return {
     eventLogStore,
-    requestPrep: new ChatRequestPrep(host, appendEventChecked),
+    requestPrep: new ChatRequestPrep(host, appendEventChecked, (sessionId) =>
+      eventLogStore.readKernelSessionEvents(sessionId)
+    ),
     rollback: new ChatRollback(host),
     promptAssembly: new ChatPromptAssembly(host),
     bootstrap: new ChatBootstrap(host),

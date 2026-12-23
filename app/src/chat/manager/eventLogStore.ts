@@ -1001,7 +1001,11 @@ export class ChatEventLogStore {
   /**
    * M1 事件溯源：获取当前会话的 tailSeq（供 streamMessageFlow 分配新 seq）
    */
-  private async readKernelSessionEvents(
+  /**
+   * 公开只读内核事件访问（canary 内核承载会话返回事件数组；旧事实源返回 null 表示回退旧日志）。
+   * 供模型输入快照索引重建等直接读取者复用统一口径。
+   */
+  async readKernelSessionEvents(
     sessionId: string
   ): Promise<LiriEvent[] | null> {
     const hook = this.deps?.getKernelStreamRead?.();

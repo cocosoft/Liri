@@ -102,6 +102,13 @@ describe('旧消息迁移桥（P2）', () => {
       expect(raw.provenance).toBe('legacy-messages-jsonl');
       expect(raw.lossy).toBeUndefined();
     }
+    // v0 顶层 timestamp 必须保留为事件时间（不得全部退化为固定基准值）
+    const eventTimes = events.map((e) => e.time);
+    expect(eventTimes).toContain(1700000000001);
+    expect(eventTimes).toContain(1700000000002);
+    expect(eventTimes).toContain(1700000000003);
+    expect(eventTimes).toContain(1700000000004);
+
     const surface = deriveSessionSurface(events);
     const roles = surface.messages.map((m) => m.role);
     expect(roles).toContain('user');

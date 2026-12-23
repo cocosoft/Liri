@@ -11,6 +11,7 @@ import {
   inlinePptxBlobImages,
   normalizePptxForPreview,
 } from "../../../../utils/pptxPreviewNormalize";
+import { fitPptxSvgTextOverflow } from "../../../../utils/pptxSvgTextFit";
 import { sanitizePptxSvg } from "./purifyConfig";
 import {
   loadOfficeFileBytes,
@@ -33,6 +34,30 @@ import SearchOptionToggles, {
 } from "../../../ChatArea/SearchOptionToggles";
 
 const SLIDE_SEPARATOR = "|||PPTX_SLIDE|||";
+/** 预览缓存载荷版本（分组展开/文本溢出修复后旧缓存需回源重解析） */
+const PPTX_PREVIEW_CACHE_VERSION = 2;
+
+function parsePptxCacheNotes(raw: string | undefined): string[] | null {
+  if (!raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (
+      parsed &&
+      typeof parsed === "object" &&
+      !Array.isArray(parsed) &&
+      (parsed as { version?: unknown }).version ===
+        PPTX_PREVIEW_CACHE_VERSION
+    ) {
+      const notes = (parsed as { notes?: unknown }).notes;
+      if (Array.isArray(notes) && notes.every((item) => typeof item === "string")) {
+        return notes;
+      }
+    }
+  } catch {
+    // @ignore-catch — 缓存备注数据损坏时视为旧缓存并回源重解析
+  }
+  return null;
+}
 
 interface PptxRendererProps {
   file: FileInfo;
@@ -85,27 +110,18 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
 
     async function load() {
       try {
-        // 先查缓存
+        // 先查缓存（旧版缓存缺少分组展开/文本溢出修复，解析失败时回源重解析）
         const cached = useOfficeCache ? previewCache[file.id] : undefined;
         if (cached && cached.mtime === file.mtime) {
-          if (cancelled) return;
-          if (cached.data) {
-            try {
-              const parsed: unknown = JSON.parse(cached.data);
-              if (
-                Array.isArray(parsed) &&
-                parsed.every((item) => typeof item === "string")
-              ) {
-                setNotes(parsed);
-              }
-            } catch {
-              // @ignore-catch — 缓存中的备注数据非合法 JSON 时视为无备注
-            }
+          const cachedNotes = parsePptxCacheNotes(cached.data);
+          if (cachedNotes) {
+            if (cancelled) return;
+            setNotes(cachedNotes);
+            setThumbnails(cached.html.split(SLIDE_SEPARATOR));
+            setLoading(false);
+            setPreviewState("success");
+            return;
           }
-          setThumbnails(cached.html.split(SLIDE_SEPARATOR));
-          setLoading(false);
-          setPreviewState("success");
-          return;
         }
 
         const doneDownload = markStart("doc-download");
@@ -140,8 +156,10 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
             // 并继续过滤事件属性/外链）。裸插 dangerouslySetInnerHTML 即 XSS。
             // 先清洗再内联数据 URI：避免 DOMPurify 解析大体积 base64 载荷拖慢加载
             const sanitized = sanitizePptxSvg(raw);
+            // 修复 PowerPoint 允许溢出但 pptx-viewer 固定高度裁掉的文本框
+            const fitted = fitPptxSvgTextOverflow(sanitized);
             // 将 blob: 图片内联为 data URI：cleanup() 会 revoke blob URL，缓存后再打开会丢图
-            return inlinePptxBlobImages(sanitized);
+            return inlinePptxBlobImages(fitted);
           }),
         );
 
@@ -151,7 +169,10 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
             file.id,
             svgStrings.join(SLIDE_SEPARATOR),
             file.mtime,
-            JSON.stringify(slideNotes),
+            JSON.stringify({
+              version: PPTX_PREVIEW_CACHE_VERSION,
+              notes: slideNotes,
+            }),
           );
         }
 

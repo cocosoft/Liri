@@ -62,6 +62,51 @@ describe("normalizePptxForPreview", () => {
     );
   });
 
+  it("展开分组并按 chOff/chExt 缩放坐标（嵌套分组累积变换）", () => {
+    const slideXml =
+      '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" ' +
+      'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">' +
+      "<p:cSld><p:spTree>" +
+      '<p:grpSp><p:nvGrpSpPr><p:cNvPr id="2" name="outer"/></p:nvGrpSpPr>' +
+      '<p:grpSpPr><a:xfrm><a:off x="1000" y="2000"/><a:ext cx="4000" cy="2000"/>' +
+      '<a:chOff x="0" y="0"/><a:chExt cx="1000" cy="1000"/></a:xfrm></p:grpSpPr>' +
+      '<p:sp><p:nvSpPr><p:cNvPr id="3" name="direct"/></p:nvSpPr><p:spPr>' +
+      '<a:xfrm><a:off x="100" y="200"/><a:ext cx="300" cy="100"/></a:xfrm>' +
+      "</p:spPr></p:sp>" +
+      '<p:grpSp><p:nvGrpSpPr><p:cNvPr id="4" name="nested"/></p:nvGrpSpPr>' +
+      '<p:grpSpPr><a:xfrm><a:off x="500" y="500"/><a:ext cx="500" cy="500"/>' +
+      '<a:chOff x="0" y="0"/><a:chExt cx="1000" cy="1000"/></a:xfrm></p:grpSpPr>' +
+      '<p:sp><p:nvSpPr><p:cNvPr id="5" name="inner"/></p:nvSpPr><p:spPr>' +
+      '<a:xfrm><a:off x="200" y="200"/><a:ext cx="100" cy="100"/></a:xfrm>' +
+      "</p:spPr></p:sp></p:grpSp>" +
+      "</p:grpSp></p:spTree></p:cSld></p:sld>";
+    const output = normalizePptxForPreview(
+      buildPptx({ "ppt/slides/slide1.xml": slideXml }),
+    );
+    const xml = strFromU8(
+      unzipSync(new Uint8Array(output))["ppt/slides/slide1.xml"]!,
+    );
+    expect(xml).not.toContain("grpSp");
+    const doc = new DOMParser().parseFromString(xml, "application/xml");
+    const shapes = Array.from(doc.getElementsByTagNameNS("*", "sp"));
+    expect(shapes).toHaveLength(2);
+    const bounds = (shape: Element) => {
+      const xfrm = shape.getElementsByTagNameNS("*", "xfrm")[0]!;
+      const off = xfrm.getElementsByTagNameNS("*", "off")[0]!;
+      const ext = xfrm.getElementsByTagNameNS("*", "ext")[0]!;
+      return [
+        off.getAttribute("x"),
+        off.getAttribute("y"),
+        ext.getAttribute("cx"),
+        ext.getAttribute("cy"),
+      ];
+    };
+    // 外层分组 x 缩放 4 倍、y 缩放 2 倍
+    expect(bounds(shapes[0]!)).toEqual(["1400", "2400", "1200", "200"]);
+    // 内层分组先缩放 0.5，再经外层变换
+    expect(bounds(shapes[1]!)).toEqual(["3400", "3200", "200", "100"]);
+  });
+
   it("非 zip 输入原样返回", () => {
     const buf = new Uint8Array([1, 2, 3]).buffer;
     expect(normalizePptxForPreview(buf)).toBe(buf);

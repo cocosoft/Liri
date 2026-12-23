@@ -88,7 +88,9 @@ export function OfficeChatPanel({
     removeComposerContextRef,
     clearComposerRefs,
     requestPreviewFocus,
+    generationStatus,
   } = useOfficeStore();
+  const isGenerating = generationStatus.active;
 
   const [input, setInput] = useState("");
   /** 跳过首次挂载和恢复时的自动滚动，仅在新增消息时滚动 */
@@ -302,10 +304,11 @@ export function OfficeChatPanel({
     localStorage.removeItem(CHAT_STORAGE_KEY);
   }, [clearChatMessages, clearComposerRefs, t]);
 
-  /** 输入变更（检测末尾 @ 触发文件引用选择） */
+  /** 输入变更（检测末尾 @ 触发文件引用选择；生成中不响应引用编辑） */
   const handleInputChange = (value: string) => {
     setInput(value);
     setChatDirty(value.trim().length > 0);
+    if (isGenerating) return;
     const mention = /@([^\s@]*)$/.exec(value);
     if (mention) {
       setPickerOpen(true);
@@ -320,6 +323,7 @@ export function OfficeChatPanel({
 
   /** 从文件选择浮层添加一条文件引用 */
   const handlePickFile = (candidate: (typeof fileList)[number]) => {
+    if (isGenerating) return;
     const anchor =
       candidate.id === selectedFile?.id ? previewAnchor : null;
     const ref = contextRefFromFile(candidate, anchor, {
@@ -342,6 +346,7 @@ export function OfficeChatPanel({
 
   /** 切换多文件引用选择浮层 */
   const togglePicker = () => {
+    if (isGenerating) return;
     setPickerOpen((open) => !open);
     setPickerQuery("");
     setPickerFromInput(false);
@@ -353,7 +358,7 @@ export function OfficeChatPanel({
     prompt: string;
     source: "current-file" | "selection";
   }) => {
-    if (!selectedFile) return;
+    if (isGenerating || !selectedFile) return;
     const ref = contextRefFromFile(selectedFile, action.anchor, {
       source: action.source,
     });
@@ -468,8 +473,9 @@ export function OfficeChatPanel({
               </span>
               <button
                 type="button"
+                disabled={isGenerating}
                 onClick={() => setContextDismissed(false)}
-                className="shrink-0 text-blue-600 hover:underline dark:text-blue-400"
+                className="shrink-0 text-blue-600 hover:underline disabled:opacity-40 disabled:cursor-not-allowed dark:text-blue-400"
               >
                 {t("office.restoreFileContext", "恢复")}
               </button>
@@ -495,10 +501,11 @@ export function OfficeChatPanel({
               </div>
               <button
                 type="button"
+                disabled={isGenerating}
                 onClick={() => setContextDismissed(true)}
                 aria-label={t("office.dismissFileContext", "本次不附带")}
                 title={t("office.dismissFileContext", "本次不附带")}
-                className="shrink-0 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+                className="shrink-0 text-gray-400 hover:text-gray-600 disabled:opacity-40 disabled:cursor-not-allowed dark:hover:text-gray-300"
               >
                 ×
               </button>
@@ -592,8 +599,9 @@ export function OfficeChatPanel({
               key={action.key}
               type="button"
               data-testid="office-quick-action"
+              disabled={isGenerating}
               onClick={() => handleQuickFileAction(action)}
-              className="rounded-full border border-gray-200 px-2 py-0.5 text-[11px] text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+              className="rounded-full border border-gray-200 px-2 py-0.5 text-[11px] text-gray-600 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
             >
               {action.label}
             </button>
@@ -634,13 +642,14 @@ export function OfficeChatPanel({
                   </span>
                   <button
                     type="button"
+                    disabled={isGenerating}
                     onClick={() => {
                       removeComposerContextRef(ref.id);
                       setLimitNotice(false);
                     }}
                     aria-label={`${t("office.removeContextRef", "移除引用")} ${ref.file.name}`}
                     title={t("office.removeContextRef", "移除引用")}
-                    className="shrink-0 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+                    className="shrink-0 text-gray-400 hover:text-gray-600 disabled:opacity-40 disabled:cursor-not-allowed dark:hover:text-gray-300"
                   >
                     ×
                   </button>
@@ -651,10 +660,11 @@ export function OfficeChatPanel({
               <button
                 type="button"
                 data-testid="office-context-add"
+                disabled={isGenerating}
                 onClick={togglePicker}
                 aria-expanded={pickerOpen}
                 title={t("office.addFileContext", "引用其他文件")}
-                className="rounded border border-dashed border-gray-300 px-1.5 py-0.5 text-[11px] text-gray-500 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-400 dark:hover:bg-gray-800"
+                className="rounded border border-dashed border-gray-300 px-1.5 py-0.5 text-[11px] text-gray-500 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed dark:border-gray-700 dark:text-gray-400 dark:hover:bg-gray-800"
               >
                 ＋ {t("office.addFileContext", "引用其他文件")}
               </button>
@@ -694,7 +704,8 @@ export function OfficeChatPanel({
                   onClick={() => handlePickFile(item)}
                   title={item.name}
                   data-testid="office-context-picker-item"
-                  className="flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-xs text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800"
+                  disabled={isGenerating}
+                  className="flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-xs text-gray-700 hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed dark:text-gray-200 dark:hover:bg-gray-800"
                 >
                   <span className="truncate">📄 {item.name}</span>
                 </button>

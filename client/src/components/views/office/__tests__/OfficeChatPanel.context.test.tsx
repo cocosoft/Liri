@@ -39,6 +39,7 @@ describe("OfficeChatPanel 当前文件上下文（Phase A）", () => {
       selectedFile: null,
       previewAnchor: null,
       pendingFocusAnchor: null,
+      generationStatus: { active: false },
     });
   });
 
@@ -373,6 +374,48 @@ describe("OfficeChatPanel 当前文件上下文（Phase A）", () => {
       source: "selection",
       anchor: { kind: "pptx", slideIndex: 2, slideCount: 10 },
     });
+  });
+
+  it("生成中禁用引用编辑（快捷指令/引用芯片/文件选择），结束后恢复", () => {
+    const fileA = file("业务表.xlsx");
+    const refB = contextRefFromFile(file("报告.docx"));
+    useOfficeStore.setState({
+      fileList: [fileA, file("报告.docx")],
+      selectedFile: fileA,
+      previewAnchor: {
+        kind: "xlsx",
+        sheetIndex: 0,
+        sheetName: "汇总",
+        range: "B2:D8",
+        activeCell: "B2",
+      },
+      composerRefs: [refB],
+      generationStatus: { active: true },
+    });
+    render(<OfficeChatPanel />);
+
+    const quick = screen.getByRole("button", { name: "解释当前选区" });
+    const add = screen.getByTestId("office-context-add");
+    const remove = screen.getByRole("button", { name: /移除引用 报告\.docx/ });
+    expect(quick).toBeDisabled();
+    expect(add).toBeDisabled();
+    expect(remove).toBeDisabled();
+
+    fireEvent.click(quick);
+    expect(useOfficeStore.getState().composerRefs).toHaveLength(1);
+    fireEvent.click(remove);
+    expect(useOfficeStore.getState().composerRefs).toHaveLength(1);
+    fireEvent.change(screen.getByRole("textbox"), {
+      target: { value: "测试@" },
+    });
+    expect(screen.queryByTestId("office-context-picker")).toBeNull();
+
+    act(() => {
+      useOfficeStore.setState({ generationStatus: { active: false } });
+    });
+    expect(quick).not.toBeDisabled();
+    expect(add).not.toBeDisabled();
+    expect(remove).not.toBeDisabled();
   });
 
   it("单条消息最多 5 个引用：超出展示提示，移除后恢复可添加", () => {

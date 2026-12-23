@@ -537,6 +537,7 @@ describe("XlsxRenderer 表格预览", () => {
       previewError: null,
       selectedFile: null,
       previewAnchor: null,
+      pendingFocusAnchor: null,
       composerRefs: [],
     });
   });
@@ -1338,5 +1339,29 @@ describe("XlsxRenderer 表格预览", () => {
     } finally {
       input.remove();
     }
+  });
+
+  it("消费 pendingFocusAnchor 切换到目标工作表与选区并清空请求", async () => {
+    useOfficeStore.setState({
+      selectedFile: file,
+      pendingFocusAnchor: {
+        fileId: "demo.xlsx",
+        target: { kind: "xlsx", sheetName: "明细", range: "A1" },
+      },
+    });
+    const { container } = render(<XlsxRenderer file={file} />);
+    await waitFor(() => {
+      expect(screen.getByRole("tab", { name: "明细" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("xlsx-address")).toHaveTextContent("A1");
+    });
+    expect(container.querySelector('[data-cell="0:0"]')?.textContent).toContain(
+      "明细项",
+    );
+    expect(useOfficeStore.getState().pendingFocusAnchor).toBeNull();
   });
 });

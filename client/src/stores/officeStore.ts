@@ -14,6 +14,8 @@ import { officeApi } from "../services/officeApi";
 import {
   OFFICE_CONTEXT_MAX_REFS,
   type OfficeContextRef,
+  type OfficeFocusTarget,
+  type OfficePendingFocus,
   type OfficeViewAnchor,
 } from "../types/office";
 
@@ -45,6 +47,8 @@ export interface ChatMessage {
   timestamp: number;
   /** 用户消息附带的文件上下文引用（仅前端展示与持久化，旧消息可缺省） */
   contextRefs?: OfficeContextRef[];
+  /** 本轮生成覆盖/更新的引用文件名（助手消息下展示「已更新」入口） */
+  updatedFiles?: string[];
 }
 
 export interface OfficeState {
@@ -68,6 +72,8 @@ export interface OfficeState {
   previewError: string | null;
   /** 当前预览文件的位置锚点（由渲染器只读上报，用于 AI 文件上下文） */
   previewAnchor: OfficeViewAnchor | null;
+  /** 点击回答定位 chip 后写入，由匹配文件渲染器消费一次 */
+  pendingFocusAnchor: OfficePendingFocus | null;
   previewCache: Record<string, CacheEntry>;
   previewZoom: number;
   generationStatus: {
@@ -116,6 +122,12 @@ export interface OfficeState {
   setFilterType: (type: string) => void;
   setPreviewState: (state: OfficeState["previewState"], error?: string) => void;
   setPreviewAnchor: (anchor: OfficeViewAnchor | null) => void;
+  /** 选中目标文件（必要时）并写入一次性定位目标；文件不在列表返回 false */
+  requestPreviewFocus: (
+    fileId: string,
+    target?: OfficeFocusTarget,
+  ) => boolean;
+  clearPendingFocusAnchor: () => void;
   setPreviewZoom: (zoom: number) => void;
   setGenerationStatus: (status: OfficeState["generationStatus"]) => void;
   setPendingMessage: (msg: string | null) => void;
@@ -140,6 +152,8 @@ export interface OfficeState {
   addComposerContextRef: (ref: OfficeContextRef) => boolean;
   removeComposerContextRef: (id: string) => void;
   clearComposerRefs: () => void;
+  /** 标记助手消息本轮已更新/覆盖的文件（去重） */
+  markChatMessageUpdated: (id: string, fileName: string) => void;
 
   // --- 邮件/日历（保留兼容） ---
   /** 不传 templates/docs（如仅更新连接状态）时保留现有模板与文件列表 */
@@ -174,7 +188,11 @@ function reconcileSelectedFile(
 ): Partial<
   Pick<
     OfficeState,
-    "selectedFile" | "previewState" | "previewError" | "previewAnchor"
+    | "selectedFile"
+    | "previewState"
+    | "previewError"
+    | "previewAnchor"
+    | "pendingFocusAnchor"
   >
 > {
   if (!selectedFile) return {};
@@ -185,6 +203,7 @@ function reconcileSelectedFile(
     previewState: "idle",
     previewError: null,
     previewAnchor: null,
+    pendingFocusAnchor: null,
   };
 }
 
@@ -210,6 +229,7 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
   previewState: "idle",
   previewError: null,
   previewAnchor: null,
+  pendingFocusAnchor: null,
   previewCache: {},
   previewZoom: 100,
   generationStatus: { active: false },
@@ -238,7 +258,12 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
   calendarLoading: false,
   statusFilter: "all",
 
-  selectFile: (file) => set({ selectedFile: file, previewAnchor: null }),
+  selectFile: (file) =>
+    set({
+      selectedFile: file,
+      previewAnchor: null,
+      pendingFocusAnchor: null,
+    }),
 
   setSearchQuery: (q) => set({ searchQuery: q }),
 
@@ -249,6 +274,26 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
     set({ previewState: state, previewError: error ?? null }),
 
   setPreviewAnchor: (anchor) => set({ previewAnchor: anchor }),
+
+  requestPreviewFocus: (fileId, target) => {
+    const state = get();
+    const file = state.fileList.find((item) => item.id === fileId);
+    if (!file) return false;
+    if (state.selectedFile?.id !== file.id) {
+      set({
+        selectedFile: file,
+        previewAnchor: null,
+        previewState: "loading",
+        previewError: null,
+      });
+    }
+    if (target) {
+      set({ pendingFocusAnchor: { fileId, target } });
+    }
+    return true;
+  },
+
+  clearPendingFocusAnchor: () => set({ pendingFocusAnchor: null }),
 
   setPreviewZoom: (zoom) =>
     set({
@@ -317,6 +362,7 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
         previewState: "loading",
         previewError: null,
         previewAnchor: null,
+        pendingFocusAnchor: null,
       });
     }
   },
@@ -385,6 +431,15 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
     })),
 
   clearComposerRefs: () => set({ composerRefs: [] }),
+
+  markChatMessageUpdated: (id, fileName) =>
+    set((state) => ({
+      chatMessages: state.chatMessages.map((msg) =>
+        msg.id === id && !(msg.updatedFiles ?? []).includes(fileName)
+          ? { ...msg, updatedFiles: [...(msg.updatedFiles ?? []), fileName] }
+          : msg,
+      ),
+    })),
 
   setDocStatus: (s, templates, docs) =>
     set((state) => {

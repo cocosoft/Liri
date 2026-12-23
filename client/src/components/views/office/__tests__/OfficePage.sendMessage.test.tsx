@@ -26,8 +26,14 @@ vi.mock("../../../../stores/root-store", () => ({
 }));
 
 const sendMessageMock = vi.hoisted(() => vi.fn());
+const chatMessagesMock = vi.hoisted(() => ({
+  current: [] as Array<Record<string, unknown>>,
+}));
 vi.mock("../../../../stores/chat", () => {
-  const state = () => ({ sendMessage: sendMessageMock, messages: [] });
+  const state = () => ({
+    sendMessage: sendMessageMock,
+    messages: chatMessagesMock.current,
+  });
   return {
     useChatStore: Object.assign(() => state(), { getState: state }),
     inferFileType: () => "text",
@@ -114,6 +120,20 @@ vi.mock("../OfficeChatPanel", () => ({
       >
         发送带上下文
       </button>
+      <button
+        type="button"
+        onClick={() =>
+          onSendMessage?.("更新周报", [
+            {
+              id: "ctx-周报.docx",
+              file: { id: "周报.docx", name: "周报.docx", ext: "docx" },
+              source: "current-file",
+            },
+          ])
+        }
+      >
+        发送当前文件上下文
+      </button>
     </div>
   ),
 }));
@@ -135,6 +155,7 @@ describe("OfficePage 发送消息前的会话创建", () => {
     rootStateMock.sessions = {};
     createSessionMock.mockReset();
     sendMessageMock.mockReset();
+    chatMessagesMock.current = [];
     localStorage.removeItem(SESSION_KEY);
     useOfficeStore.setState({
       userCollapsed: false,
@@ -142,6 +163,8 @@ describe("OfficePage 发送消息前的会话创建", () => {
       fileList: [],
       selectedFile: null,
       previewAnchor: null,
+      pendingFocusAnchor: null,
+      previewZoom: 100,
       chatMessages: [],
       generationStatus: { active: false },
     });
@@ -240,5 +263,54 @@ describe("OfficePage 发送消息前的会话创建", () => {
       "  view: sheet=汇总; range=B2:D8; activeCell=B2",
     );
     expect(outgoing).toContain("<user_request>\n解释选区\n</user_request>");
+    expect(outgoing).toContain("[[office:文件名#xlsx:工作表!A1:B2]]");
+  });
+
+  it("生成覆盖当前引用文件：助手消息标记已更新，保留缩放并刷新预览", async () => {
+    const oldFile = { name: "周报.docx", size: 10, mtime: 1 };
+    const newFile = { name: "周报.docx", size: 20, mtime: 2 };
+    const listFilesMock = officeApi.listFiles as ReturnType<typeof vi.fn>;
+    listFilesMock.mockReset();
+    listFilesMock
+      .mockResolvedValueOnce([oldFile])
+      .mockResolvedValueOnce([newFile]);
+    createSessionMock.mockResolvedValue({ id: "sess-upd" });
+    sendMessageMock.mockImplementation(async () => {
+      chatMessagesMock.current = [
+        {
+          id: "a-upd",
+          role: "assistant",
+          content: "已完成更新",
+          timestamp: 99,
+          session_id: "sess-upd",
+        },
+      ];
+    });
+    useOfficeStore.setState({
+      fileList: [{ ...oldFile, id: oldFile.name }],
+      selectedFile: { ...oldFile, id: oldFile.name },
+      previewZoom: 150,
+      previewCache: {
+        [oldFile.name]: { html: "<p>旧内容</p>", timestamp: 1, mtime: 1 },
+      },
+      previewState: "success",
+      chatMessages: [],
+      pendingFocusAnchor: null,
+    });
+
+    render(<OfficePage />);
+    await flushAsync();
+    fireEvent.click(
+      screen.getByRole("button", { name: "发送当前文件上下文" }),
+    );
+
+    await waitFor(() => {
+      expect(useOfficeStore.getState().selectedFile?.mtime).toBe(2);
+    });
+    const state = useOfficeStore.getState();
+    expect(state.previewZoom).toBe(150);
+    expect(oldFile.name in state.previewCache).toBe(false);
+    const assistantMsg = state.chatMessages.find((msg) => msg.id === "a-upd");
+    expect(assistantMsg?.updatedFiles).toEqual(["周报.docx"]);
   });
 });

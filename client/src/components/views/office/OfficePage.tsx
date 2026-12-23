@@ -411,10 +411,23 @@ export default function OfficePage() {
         });
 
         if (targetFile) {
-          // 同名覆盖：清掉旧渲染缓存，强制重新解析最新内容
+          const referencedIds = new Set(
+            contextRefs.map((ref) => ref.file.id),
+          );
+          const beforeSelectedId = officeStore.selectedFile?.id;
+          const isReferencedFile =
+            referencedIds.has(targetFile.name) ||
+            (referencedIds.size === 0 && targetFile.name === beforeSelectedId);
+          // 同名覆盖：清掉旧渲染缓存，强制重新解析最新内容；不改变 previewZoom
           officeStore.invalidatePreviewCache(targetFile.id);
           officeStore.selectFile(targetFile);
           officeStore.setPreviewState("loading");
+          if (lastAssistant && isReferencedFile) {
+            officeStore.markChatMessageUpdated(
+              lastAssistant.id,
+              targetFile.name,
+            );
+          }
           officeStore.setGenerationStatus({
             active: false,
             fileName: targetFile.name,

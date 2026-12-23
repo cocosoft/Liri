@@ -10,12 +10,14 @@ import {
   buildXlsxSelectionExcerpt,
   contextRefFromFile,
   formatAnchorLabel,
+  formatFocusTargetLabel,
   inferOfficeFileExt,
   OFFICE_CONTEXT_EXCERPT_MAX,
   OFFICE_CONTEXT_TOTAL_MAX,
   OFFICE_CONTEXT_TRUNCATED_MARK,
   OFFICE_CONTEXT_XLSX_MAX_COLS,
   OFFICE_CONTEXT_XLSX_MAX_ROWS,
+  splitOfficeMessageSegments,
   truncateOfficeExcerpt,
   type OfficeContextRef,
 } from "../officeContext";
@@ -160,6 +162,58 @@ describe("officeContext 文件上下文（Phase A）", () => {
     expect(out).toContain(
       `仅提供前 ${OFFICE_CONTEXT_XLSX_MAX_ROWS} 行 × ${OFFICE_CONTEXT_XLSX_MAX_COLS} 列摘要`,
     );
+  });
+
+  it("解析回答定位标记：xlsx 选区 / pptx 页码 / docx 页码与段落", () => {
+    const segments = splitOfficeMessageSegments(
+      "请看 [[office:业务表.xlsx#xlsx:汇总!b2:d8]] 和 [[office:deck.pptx#pptx:3]] 以及 [[office:doc.docx#docx:page=5]]、[[office:doc.docx#docx:paragraph=2]]",
+    );
+    const locators = segments.filter((item) => item.type === "locator");
+    expect(locators).toHaveLength(4);
+    expect(locators[0]).toMatchObject({
+      fileRef: "业务表.xlsx",
+      target: {
+        kind: "xlsx",
+        sheetName: "汇总",
+        range: "B2:D8",
+        activeCell: "B2",
+      },
+    });
+    expect(locators[1]).toMatchObject({
+      fileRef: "deck.pptx",
+      target: { kind: "pptx", slideIndex: 2 },
+    });
+    expect(locators[2]).toMatchObject({
+      fileRef: "doc.docx",
+      target: { kind: "docx", page: 5 },
+    });
+    expect(locators[3]).toMatchObject({
+      fileRef: "doc.docx",
+      target: { kind: "docx", paragraphIndex: 1 },
+    });
+    expect(formatFocusTargetLabel("业务表.xlsx", locators[0]!.target)).toBe(
+      "业务表.xlsx · 汇总!B2:D8",
+    );
+    expect(formatFocusTargetLabel("deck.pptx", locators[1]!.target)).toBe(
+      "deck.pptx · 第 3 页",
+    );
+    expect(formatFocusTargetLabel("doc.docx", locators[2]!.target)).toBe(
+      "doc.docx · 第 5 页",
+    );
+  });
+
+  it("非法定位标记降级为普通文本，不抛错", () => {
+    const segments = splitOfficeMessageSegments(
+      "无效 [[office:x.xlsx#xlsx:汇总!not-a-range]] 与 [[office:y.pptx#pptx:0]] 以及 [[office:z.docx#docx:foo=1]]",
+    );
+    expect(segments).toHaveLength(1);
+    expect(segments[0]).toEqual({
+      type: "text",
+      text: "无效 [[office:x.xlsx#xlsx:汇总!not-a-range]] 与 [[office:y.pptx#pptx:0]] 以及 [[office:z.docx#docx:foo=1]]",
+    });
+    expect(splitOfficeMessageSegments("普通回答")).toEqual([
+      { type: "text", text: "普通回答" },
+    ]);
   });
 
   it("整体上下文超长截断，并中和文档内容里的闭合标签", () => {

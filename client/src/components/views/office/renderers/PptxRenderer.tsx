@@ -180,6 +180,8 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
     selectedFile,
     composerRefs,
     addComposerContextRef,
+    pendingFocusAnchor,
+    clearPendingFocusAnchor,
   } = useOfficeStore();
   const useOfficeCache = !source;
   const [slideSvgs, setSlideSvgs] = useState<string[]>([]);
@@ -762,6 +764,26 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
       slideCount,
     });
   }, [activeIndex, slideCount, file.id, setPreviewAnchor]);
+
+  /** 消费 AI 回答定位 chip 写入的待跳转幻灯片（仅执行一次） */
+  useEffect(() => {
+    const pending = pendingFocusAnchor;
+    if (
+      !pending ||
+      pending.fileId !== file.id ||
+      pending.target.kind !== "pptx"
+    ) {
+      return;
+    }
+    if (slideCount <= 0) return;
+    const index = Math.min(
+      slideCount - 1,
+      Math.max(0, pending.target.slideIndex),
+    );
+    setActiveIndex(index);
+    setActiveMatchIndex(-1);
+    clearPendingFocusAnchor();
+  }, [pendingFocusAnchor, file.id, slideCount, clearPendingFocusAnchor]);
 
   /** 同步浏览器全屏状态（Esc 退出全屏同样走 fullscreenchange） */
   useEffect(() => {

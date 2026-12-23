@@ -229,6 +229,18 @@ export type OfficeContextRefSource = "current-file" | "selection" | "file-picker
 /** 单条用户消息最多附带文件上下文引用数 */
 export const OFFICE_CONTEXT_MAX_REFS = 5;
 
+/** AI 回答定位标记解析出的目标位置（不含运行时工作表下标） */
+export type OfficeFocusTarget =
+  | { kind: "xlsx"; sheetName: string; range?: string; activeCell?: string }
+  | { kind: "pptx"; slideIndex: number }
+  | { kind: "docx"; page?: number; paragraphIndex?: number };
+
+/** 待当前文件渲染器消费的一次性定位请求 */
+export interface OfficePendingFocus {
+  fileId: string;
+  target: OfficeFocusTarget;
+}
+
 /** 用户消息附带的文件上下文引用 */
 export interface OfficeContextRef {
   id: string;

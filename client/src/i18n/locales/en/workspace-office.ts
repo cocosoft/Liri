@@ -147,6 +147,7 @@ export const enWorkspaceOffice = {
   pptxAskAiSlidePrompt: "Please summarize slide {{page}}:",
   docxQuoteSelection: "Quote to AI",
   docxQuoteSelectionPrompt: "Please explain the selected text:",
+  fileUpdatedView: "Updated {{name}} (click to view)",
   chatInput: "Enter message",
   send: "Send",
   clearChat: "Clear Chat",

@@ -87,6 +87,7 @@ export interface SessionAppendFailure {
     | "SESSION_READ_ONLY"
     | "SESSION_INVARIANT_VIOLATION"
     | "SESSION_WRITE_FAILED"
+    | "SESSION_OWNERSHIP_LOST"
     | "IO_ERROR";
   message: string;
 }

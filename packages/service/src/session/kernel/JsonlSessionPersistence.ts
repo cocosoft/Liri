@@ -143,8 +143,110 @@ interface WriterLockPayload {
   startedAt: number;
   /** 当前进程启动时间，用于识别同 pid 复用的崩溃残留锁 */
   processStartedAt: number;
-  /** 每次加锁唯一令牌，释放时校验所有权，避免误删他人的新锁 */
+  /** 每次加锁唯一令牌，释放/写入前校验所有权，避免误删他人新锁或双写 */
   nonce: string;
+  /** 单调租约代次（fencing）：新锁接管旧锁时递增 */
+  leaseEpoch: number;
+}
+
+const KERNEL_COORDINATION_LOCK_DIR = ".writer-coordination";
+const COORDINATION_WAIT_TIMEOUT_MS = 30_000;
+
+async function sleepMs(ms: number): Promise<void> {
+  await new Promise<void>((resolve) => setTimeout(resolve, ms));
+}
+
+interface CoordinationOwner {
+  pid: number;
+  processStartedAt: number;
+  nonce: string;
+}
+
+async function withCoordinationLock<T>(
+  dir: string,
+  fsImpl: typeof fs,
+  fn: () => Promise<T>,
+): Promise<T> {
+  const lockDir = path.join(dir, KERNEL_COORDINATION_LOCK_DIR);
+  const ownerPath = path.join(lockDir, "owner.json");
+  const owner: CoordinationOwner = {
+    pid: process.pid,
+    processStartedAt: currentProcessStartedAt(),
+    nonce: randomUUID(),
+  };
+  const ownerRaw = JSON.stringify(owner);
+  const deadline = Date.now() + COORDINATION_WAIT_TIMEOUT_MS;
+  for (;;) {
+    try {
+      await fsImpl.mkdir(lockDir);
+      await fsImpl.writeFile(ownerPath, ownerRaw, "utf-8");
+      break;
+    } catch (err) {
+      // @ignore-catch — 协调锁获取失败：非 EEXIST 显式重抛，EEXIST 进入等待/回收
+      if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+      let stale = false;
+      try {
+        const raw = await fsImpl.readFile(ownerPath, "utf-8");
+        try {
+          const parsed = JSON.parse(raw) as Partial<WriterLockPayload>;
+          stale = !isLockPayloadAlive(parsed);
+        } catch {
+          // @ignore-catch — 协调锁 owner 损坏时按仍被占有处理
+          stale = false;
+        }
+      } catch (readErr) {
+        // @ignore-catch — 协调锁 owner 暂不可读时继续等待/过期回收
+        if ((readErr as NodeJS.ErrnoException).code === "ENOENT") {
+          try {
+            const st = await fsImpl.stat(lockDir);
+            stale = Date.now() - st.mtimeMs > COORDINATION_WAIT_TIMEOUT_MS;
+          } catch {
+            // @ignore-catch — stat 失败按仍被占有处理
+            stale = false;
+          }
+        }
+      }
+      if (stale) {
+        const stalePath = `${lockDir}.stale.${randomUUID()}`;
+        try {
+          await fsImpl.rename(lockDir, stalePath);
+          await fsImpl.rm(stalePath, { recursive: true, force: true });
+          continue;
+        } catch (renameErr) {
+          // @ignore-catch — 回收竞争失败继续等待，已记录 debug
+          logger.debug("kernel: 回收陈旧协调锁失败，继续等待", {
+            dir,
+            error:
+              renameErr instanceof Error
+                ? renameErr.message
+                : String(renameErr),
+          });
+        }
+      }
+      if (Date.now() > deadline) {
+        throw new SessionAlreadyOwnedError(path.basename(dir));
+      }
+      await sleepMs(20);
+    }
+  }
+  try {
+    return await fn();
+  } finally {
+    try {
+      const current = await fsImpl.readFile(ownerPath, "utf-8");
+      if (current === ownerRaw) {
+        await fsImpl.rm(lockDir, { recursive: true, force: true });
+      }
+    } catch (err) {
+      // @ignore-catch — 协调锁释放失败不掩盖业务结果，已记录 warn
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
+        logger.warn("kernel: 释放协调锁失败", {
+          dir,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+  }
 }
 
 const LOCK_PROCESS_START_TOLERANCE_MS = 2000;
@@ -325,96 +427,124 @@ async function readFormatGeneration(
 
 interface LockHandle {
   lockPath: string;
+  /** 当前句柄仍持有该锁（token 未被替换） */
+  verify: () => Promise<boolean>;
   release: () => Promise<void>;
 }
 
-async function acquireWriterLock(dir: string): Promise<LockHandle> {
-  const lockPath = path.join(dir, KERNEL_WRITER_LOCK_FILE);
-  const payload: WriterLockPayload = {
-    pid: process.pid,
-    startedAt: Date.now(),
-    processStartedAt: currentProcessStartedAt(),
-    nonce: randomUUID(),
-  };
-  const payloadRaw = JSON.stringify(payload);
-  const tryCreate = async (): Promise<boolean> => {
+async function acquireWriterLock(
+  dir: string,
+  fsImpl: typeof fs,
+): Promise<LockHandle> {
+  return withCoordinationLock(dir, fsImpl, async () => {
+    const lockPath = path.join(dir, KERNEL_WRITER_LOCK_FILE);
+    let previousEpoch = 0;
     try {
-      const fh = await fs.open(lockPath, "wx");
-      try {
-        await fh.writeFile(payloadRaw, "utf-8");
-        await fh.sync();
-      } finally {
-        await fh.close();
+      const previousRaw = await fsImpl.readFile(lockPath, "utf-8");
+      const previous = JSON.parse(previousRaw) as Partial<WriterLockPayload>;
+      if (
+        typeof previous.leaseEpoch === "number" &&
+        Number.isFinite(previous.leaseEpoch)
+      ) {
+        previousEpoch = previous.leaseEpoch;
       }
-      return true;
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === "EEXIST") return false;
-      throw err;
+    } catch {
+      // @ignore-catch — 锁不存在或损坏：损坏锁会在下方按仍被占有 fail-closed
     }
-  };
-  let created = await tryCreate();
-  if (!created) {
-    // 跨进程锁：仅当锁记录确认属于已死亡/旧代次写者时才回收陈旧锁
-    let staleRaw: string | null = null;
-    try {
-      const raw = await fs.readFile(lockPath, "utf-8");
-      const info = JSON.parse(raw) as Partial<WriterLockPayload>;
-      if (!isLockPayloadAlive(info)) staleRaw = raw;
-    } catch (err) {
-      logger.warn("kernel: 锁文件内容无法解析，按仍被占有处理", {
-        lockPath,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    }
-    if (staleRaw !== null) {
-      // 二次核对仍为同一份陈旧内容，降低并发回收时误删新锁的窗口
-      let currentRaw: string | null = null;
+    const payload: WriterLockPayload = {
+      pid: process.pid,
+      startedAt: Date.now(),
+      processStartedAt: currentProcessStartedAt(),
+      nonce: randomUUID(),
+      leaseEpoch: Math.max(Date.now(), previousEpoch + 1),
+    };
+    const payloadRaw = JSON.stringify(payload);
+    const tryCreate = async (): Promise<boolean> => {
       try {
-        currentRaw = await fs.readFile(lockPath, "utf-8");
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
-          logger.warn("kernel: 复核陈旧写锁失败，按仍被占有处理", {
-            lockPath,
-            error: err instanceof Error ? err.message : String(err),
-          });
-        }
-      }
-      if (currentRaw === staleRaw) {
+        const fh = await fsImpl.open(lockPath, "wx");
         try {
-          await fs.unlink(lockPath);
-        } catch (err) {
-          logger.warn("kernel: 清理陈旧写锁失败", {
-            lockPath,
-            error: err instanceof Error ? err.message : String(err),
-          });
+          await fh.writeFile(payloadRaw, "utf-8");
+          await fh.sync();
+        } finally {
+          await fh.close();
         }
-        created = await tryCreate();
-      }
-    }
-  }
-  if (!created) {
-    kernelMetrics.inc(KERNEL_METRIC.leaseConflict);
-    throw new SessionAlreadyOwnedError(path.basename(dir));
-  }
-  return {
-    lockPath,
-    release: async () => {
-      try {
-        const raw = await fs.readFile(lockPath, "utf-8");
-        if (raw !== payloadRaw) {
-          logger.warn("kernel: 写锁已被其他写者替换，跳过释放", { lockPath });
-          return;
-        }
-        await fs.unlink(lockPath);
+        return true;
       } catch (err) {
-        if ((err as NodeJS.ErrnoException).code === "ENOENT") return;
-        logger.warn("kernel: 释放写锁失败", {
+        // @ignore-catch — EEXIST 视为已有锁，其它错误显式重抛
+        if ((err as NodeJS.ErrnoException).code === "EEXIST") return false;
+        throw err;
+      }
+    };
+    let created = await tryCreate();
+    if (!created) {
+      // 协调锁内只有一个锁操作者：仅当锁记录确认属于已死亡/旧代次写者时才回收
+      let staleRaw: string | null = null;
+      try {
+        const raw = await fsImpl.readFile(lockPath, "utf-8");
+        const info = JSON.parse(raw) as Partial<WriterLockPayload>;
+        if (!isLockPayloadAlive(info)) staleRaw = raw;
+      } catch (err) {
+        logger.warn("kernel: 锁文件内容无法解析，按仍被占有处理", {
           lockPath,
           error: err instanceof Error ? err.message : String(err),
         });
       }
-    },
-  };
+      if (staleRaw !== null) {
+        try {
+          const currentRaw = await fsImpl.readFile(lockPath, "utf-8");
+          if (currentRaw === staleRaw) {
+            await fsImpl.unlink(lockPath);
+            created = await tryCreate();
+          }
+        } catch (err) {
+          // @ignore-catch — 陈旧写锁清理失败不吞原始持有事实，已记录 warn
+          if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
+            logger.warn("kernel: 清理陈旧写锁失败", {
+              lockPath,
+              error: err instanceof Error ? err.message : String(err),
+            });
+          }
+        }
+      }
+    }
+    if (!created) {
+      kernelMetrics.inc(KERNEL_METRIC.leaseConflict);
+      throw new SessionAlreadyOwnedError(path.basename(dir));
+    }
+    return {
+      lockPath,
+      verify: async () => {
+        try {
+          return (await fsImpl.readFile(lockPath, "utf-8")) === payloadRaw;
+        } catch (err) {
+          // @ignore-catch — 锁文件消失按所有权丢失返回 false，其它错误显式重抛
+          if ((err as NodeJS.ErrnoException).code === "ENOENT") return false;
+          throw err;
+        }
+      },
+      release: async () => {
+        await withCoordinationLock(dir, fsImpl, async () => {
+          try {
+            const raw = await fsImpl.readFile(lockPath, "utf-8");
+            if (raw !== payloadRaw) {
+              logger.warn("kernel: 写锁已被其他写者替换，跳过释放", {
+                lockPath,
+              });
+              return;
+            }
+            await fsImpl.unlink(lockPath);
+          } catch (err) {
+            // @ignore-catch — 释放失败不掩盖调用方结果，已记录 warn
+            if ((err as NodeJS.ErrnoException).code === "ENOENT") return;
+            logger.warn("kernel: 释放写锁失败", {
+              lockPath,
+              error: err instanceof Error ? err.message : String(err),
+            });
+          }
+        });
+      },
+    };
+  });
 }
 
 class JsonlSessionWriter implements SessionHandle {
@@ -425,6 +555,36 @@ class JsonlSessionWriter implements SessionHandle {
   private fileHandle: Awaited<ReturnType<typeof fs.open>> | null = null;
   /** 写失败/耐久失败后锁存：后续 append 拒绝，需 close 后重新打开校验日志 */
   private writeFailure: Error | null = null;
+  private poisonCode: "SESSION_WRITE_FAILED" | "SESSION_OWNERSHIP_LOST" =
+    "SESSION_WRITE_FAILED";
+
+  private markOwnershipLost(): void {
+    if (this.writeFailure && this.poisonCode === "SESSION_OWNERSHIP_LOST") {
+      return;
+    }
+    const failure = new Error(`session ownership lost: ${this.sessionId}`);
+    this.writeFailure = failure;
+    this.poisonCode = "SESSION_OWNERSHIP_LOST";
+    kernelMetrics.inc(KERNEL_METRIC.writerPoisoned);
+    kernelMetrics.inc(KERNEL_METRIC.ownershipLost);
+    logger.warn("kernel: 写锁已被替换，写句柄 fencing 失败并 poison", {
+      sessionId: this.sessionId,
+    });
+  }
+
+  private async verifyOwnership(): Promise<boolean> {
+    if (!this.lock) return false;
+    try {
+      return await this.lock.verify();
+    } catch (err) {
+      // @ignore-catch — 校验失败按所有权丢失处理，已记录 warn
+      logger.warn("kernel: 校验写锁所有权失败", {
+        sessionId: this.sessionId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return false;
+    }
+  }
 
   constructor(
     readonly sessionId: string,
@@ -495,7 +655,7 @@ class JsonlSessionWriter implements SessionHandle {
 
   async init(): Promise<void> {
     await this.fsImpl.mkdir(this.dir, { recursive: true });
-    this.lock = await acquireWriterLock(this.dir);
+    this.lock = await acquireWriterLock(this.dir, this.fsImpl);
     try {
       const formatPath = path.join(this.dir, KERNEL_FORMAT_FILE);
       let storedGeneration: number | null = null;
@@ -564,7 +724,7 @@ class JsonlSessionWriter implements SessionHandle {
       if (this.writeFailure) {
         return {
           ok: false,
-          code: "SESSION_WRITE_FAILED",
+          code: this.poisonCode,
           message: this.writeFailure.message,
         };
       }
@@ -591,6 +751,15 @@ class JsonlSessionWriter implements SessionHandle {
           message: "event time must be a finite number",
         };
       }
+      if (!(await this.verifyOwnership())) {
+        this.markOwnershipLost();
+        kernelMetrics.inc(KERNEL_METRIC.appendRejected);
+        return {
+          ok: false,
+          code: "SESSION_OWNERSHIP_LOST",
+          message: this.writeFailure!.message,
+        };
+      }
       const seq = this.nextSeq;
       const fullEvent = {
         ...event,
@@ -602,6 +771,7 @@ class JsonlSessionWriter implements SessionHandle {
       } catch (err) {
         const failure = err instanceof Error ? err : new Error(String(err));
         this.writeFailure = failure;
+        this.poisonCode = "SESSION_WRITE_FAILED";
         kernelMetrics.inc(KERNEL_METRIC.appendRejected);
         kernelMetrics.inc(KERNEL_METRIC.writerPoisoned);
         logger.warn("kernel: 事件写失败，写句柄已 poison", {
@@ -634,12 +804,17 @@ class JsonlSessionWriter implements SessionHandle {
     if (this.writeFailure) {
       throw this.writeFailure;
     }
+    if (!(await this.verifyOwnership())) {
+      this.markOwnershipLost();
+      throw this.writeFailure!;
+    }
     if (this.fileHandle) {
       try {
         await this.fileHandle.sync();
       } catch (err) {
         const failure = err instanceof Error ? err : new Error(String(err));
         this.writeFailure = failure;
+        this.poisonCode = "SESSION_WRITE_FAILED";
         kernelMetrics.inc(KERNEL_METRIC.durabilityFlushFailed);
         kernelMetrics.inc(KERNEL_METRIC.writerPoisoned);
         logger.warn("kernel: 事件日志 fsync 失败，写句柄已 poison", {

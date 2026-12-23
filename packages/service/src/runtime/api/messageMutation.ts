@@ -329,10 +329,20 @@ export class MessageMutation {
             ?.slice(idx + 1)
             .find((m) => m.role === "user");
           const nextSeq = nextUser?.lastEventSeq;
-          endSeq =
-            typeof nextSeq === "number" && Number.isFinite(nextSeq)
-              ? Math.max(nextSeq - 1, from)
-              : null;
+          if (typeof nextSeq === "number" && Number.isFinite(nextSeq)) {
+            endSeq = Math.max(nextSeq - 1, from);
+          } else {
+            // 无后续 user：墓碑上界取被删轮次内最大 lastEventSeq（闭区间），
+            // 不能用 null——否则之后新增消息 seq 更大也会被永久过滤隐藏。
+            let maxSeq = from;
+            for (const m of derived?.slice(idx) ?? []) {
+              const s = m.lastEventSeq;
+              if (typeof s === "number" && Number.isFinite(s) && s > maxSeq) {
+                maxSeq = s;
+              }
+            }
+            endSeq = maxSeq;
+          }
         }
       }
     } catch (err) {
@@ -496,6 +506,63 @@ export class MessageMutation {
     const messagesToDelete = messages.slice(targetIndex);
     const deletedMessageIds = messagesToDelete.map((m) => m.id);
 
+    // 事件派生读路径按 seq 墓碑过滤：截断必须记录 [startSeq, endSeq] 墓碑，
+    // 否则投影删除后刷新/回放会把被截断消息重新派生出来。
+    // 上界取被截断派生消息的最大 lastEventSeq（闭区间），不使用 null 避免隐藏后续新消息。
+    try {
+      const derived = (await this.deps.getDeriveSessionMessagesFromEvents()(
+        sessionId,
+      )) as Array<{ id: string; role: string; lastEventSeq?: number }> | null;
+      const idx = derived?.findIndex((m) => m.id === beforeMessageId) ?? -1;
+      const from = idx >= 0 ? derived?.[idx]?.lastEventSeq : undefined;
+      if (idx >= 0 && typeof from === "number" && Number.isFinite(from)) {
+        let maxSeq = from;
+        for (const m of derived?.slice(idx) ?? []) {
+          const s = m.lastEventSeq;
+          if (typeof s === "number" && Number.isFinite(s) && s > maxSeq) {
+            maxSeq = s;
+          }
+        }
+        const ranges = addDeletedRange(
+          session?.metadata?.deletedMessageRanges,
+          {
+            startSeq: from,
+            endSeq: maxSeq,
+          },
+        );
+        if (session?.metadata) {
+          session.metadata.deletedMessageRanges = ranges;
+          this.deps.getSessionManager().updateSession?.(session);
+        }
+        try {
+          const storedSession = (await gateway.getSession(sessionId)) as {
+            metadata: Record<string, unknown>;
+          } | null;
+          if (storedSession) {
+            storedSession.metadata.deletedMessageRanges = ranges;
+            await gateway.updateSession(storedSession);
+          }
+        } catch (err) {
+          await handleError(err, {
+            module: "runtime:api",
+            action: "truncateMessages:persistDeletedRange",
+            context: { sessionId, beforeMessageId, ranges },
+          });
+        }
+      } else {
+        logger.warn(
+          "truncateMessages: 未能定位截断的消息 seq 区间，墓碑未写入（投影侧仍已删除）",
+          { sessionId, beforeMessageId, deletedMessageIds },
+        );
+      }
+    } catch (err) {
+      await handleError(err, {
+        module: "runtime:api",
+        action: "truncateMessages:computeDeletedRange",
+        context: { sessionId, beforeMessageId },
+      });
+    }
+
     // === 文件回滚（核心新增） ===
     let undoResults: Array<{
       roundId: number;
@@ -526,6 +593,7 @@ export class MessageMutation {
 
     // 批量软删除
     await gateway.deleteMessages(sessionId, deletedMessageIds);
+    await this.appendKernelProjectionSnapshot(sessionId);
 
     // 附件清理（引用计数归零时删除文件）
     this.deps

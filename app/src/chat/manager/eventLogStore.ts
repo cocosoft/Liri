@@ -662,6 +662,17 @@ export class ChatEventLogStore {
         // @ignore-catch — 退出路径 flush 失败不阻断其余会话（CS03）
       }
     }
+    for (const [sessionId, buffer] of this._kernelTextBuffers) {
+      if (!buffer.hasPending()) continue;
+      try {
+        flushed += await buffer.flushTextBuffer();
+      } catch (err) {
+        logger.warn('chat:manager 内核正文缓冲退出 flush 失败', {
+          sessionId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
     return flushed;
   }
 
@@ -1090,6 +1101,18 @@ export class ChatEventLogStore {
   ): Promise<LiriEvent[] | null> {
     const hook = this.deps?.getKernelStreamRead?.();
     if (!hook) return null;
+    // 读前 flush 内核正文缓冲：与旧事件日志 read 前自动 flush 同口径（Read-Your-Writes）
+    const pendingBuffer = this._kernelTextBuffers.get(sessionId);
+    if (pendingBuffer?.hasPending()) {
+      try {
+        await pendingBuffer.flushTextBuffer();
+      } catch (err) {
+        logger.warn('chat:manager 读取前 flush 内核正文缓冲失败', {
+          sessionId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
     try {
       return await hook.readSessionEvents(sessionId);
     } catch (err) {

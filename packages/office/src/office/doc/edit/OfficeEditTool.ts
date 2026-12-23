@@ -25,6 +25,7 @@ import { basename, dirname, extname, join, resolve } from 'node:path';
 import { isPathWithin, resolveOutputDir } from '@openliri/infra/environment';
 import { validateOoxmlBuffer } from '@openliri/infra/media/doc/officeOoxmlValidation';
 import { buildDocumentVisualCheckHint } from '@openliri/infra/media/doc/visualCheckHint';
+import { renderGeneratedDocumentVisualCheck } from '@openliri/infra/media/doc/documentVisualCheck';
 import type {
   Tool,
   ToolParam,
@@ -231,6 +232,14 @@ const EDIT_PARAMS: ToolParam[] = [
     description: '另存目标已存在时是否允许覆盖（默认 false，不影响原文件）',
     required: false,
   },
+  {
+    name: 'visual_check',
+    type: 'boolean',
+    description:
+      '变更类操作保存后是否自动渲染第 1 页并附图到工具结果（默认 false；只读操作忽略；需要本机 LibreOffice Kit/soffice/Word COM，缺少引擎时如实说明不伪造图）',
+    required: false,
+    default: false,
+  },
 ];
 
 function failure(
@@ -404,7 +413,7 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
     isDestructive: () => false,
     isConcurrencySafe: () => false,
 
-    async execute(input: Record<string, unknown>, _context?: ToolUseContext) {
+    async execute(input: Record<string, unknown>, context?: ToolUseContext) {
       const startedAt = Date.now();
       const rawPath =
         typeof input['file_path'] === 'string' ? input['file_path'].trim() : '';
@@ -559,9 +568,19 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
           ...(readOnly ? [] : [`原文件未修改：${source}`]),
           ...(runResult.stdout ? [runResult.stdout] : []),
         ].join('\n');
-        const formattedOutput = readOnly
+        let formattedOutput = readOnly
           ? output
           : `${output}${buildDocumentVisualCheckHint(dest)}`;
+        let visualImages: Awaited<
+          ReturnType<typeof renderGeneratedDocumentVisualCheck>
+        >['images'] = [];
+        if (!readOnly && input['visual_check'] === true) {
+          const check = await renderGeneratedDocumentVisualCheck(dest, {
+            sessionId: context?.sessionId,
+          });
+          formattedOutput = `${output}${check.note}`;
+          visualImages = check.images;
+        }
         return {
           status: ToolExecutionStatus.SUCCESS,
           data: {
@@ -572,6 +591,7 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
             result: runResult.stdout ?? '',
           },
           output: formattedOutput,
+          ...(visualImages.length > 0 ? { images: visualImages } : {}),
           errorOutput: '',
           executionTime: Date.now() - startedAt,
           executionId: `office_edit_${Date.now()}`,

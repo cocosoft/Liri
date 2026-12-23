@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createOfficeEditTool } from '@openliri/office/doc/edit/OfficeEditTool';
-import { createNativeDocx } from '@openliri/tool-office';
+import { createNativeDocx, createNativeXlsx } from '@openliri/tool-office';
 
 const CTX = {} as never;
 
@@ -67,6 +67,38 @@ describe('office:edit（T1-3 既有文档局部编辑）', () => {
     expect(String(r.output)).toContain('document_render');
     expect(String(r.output)).toContain('attachToContext=true');
   });
+
+  it('visual_check：编辑后尝试渲染第 1 页并如实提示（缺引擎未执行）', async () => {
+    const xlsxSource = createNativeXlsx(
+      '表格',
+      '| A | B |\n|---|---|\n| 1 | 2 |',
+      dir
+    ).filePath;
+    const tool = createOfficeEditTool({
+      isAvailable: async () => true,
+      resolveOutputDir: () => outDir,
+      runner: async () => ({ ok: true, stdout: '{"ok":true}' }),
+    });
+    const r = await tool.execute(
+      {
+        file_path: xlsxSource,
+        op: 'set',
+        path: '/Sheet1/A1',
+        props: { value: '视觉检查' },
+        output_path: join(outDir, 'visual-edited.xlsx'),
+        visual_check: true,
+      },
+      CTX
+    );
+    expect(r.status).toBe('success');
+    const output = String(r.output ?? '');
+    expect(output).toContain('视觉检查');
+    if (output.includes('已渲染第 1 页')) {
+      expect(Array.isArray(r.images) && r.images.length > 0).toBe(true);
+    } else {
+      expect(output).toContain('视觉检查未执行');
+    }
+  }, 60000);
 
   it('batch：--commands 透传命令数组', async () => {
     const calls: string[][] = [];

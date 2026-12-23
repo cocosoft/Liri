@@ -1022,6 +1022,7 @@ export class SessionGateway {
             hits,
             kernelHits,
             isKernelSession: kernelRead?.isKernelSession,
+            getStoredSession: (id) => store.getSession(id),
           });
         }
       } catch (err) {

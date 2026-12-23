@@ -380,6 +380,32 @@ describe('内核运行时生产提供器（P3）', () => {
     await provider.close();
   });
 
+  test('删除持有打开写句柄的内核会话：先释放 pool 句柄再删内核数据', async () => {
+    const { dataDir, hash, policyPath } = setupPaths();
+    const store = new SessionCanaryPolicyStore(policyPath);
+    await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
+    const provider = createKernelRuntimeProvider({
+      dataDir,
+      worktreeHash: hash,
+    });
+    const append = provider.getKernelStreamAppend();
+    expect(append).not.toBeNull();
+    const appended = await append!(
+      's-open-handle',
+      ev(0, 'turn/start', { turn: 1 }, 's-open-handle'),
+      { isNewSession: true }
+    );
+    expect(appended.ok).toBe(true);
+    // 写句柄仍持有 activeWriters 占用；删除必须先关闭它，否则 JsonlSessionPersistence.delete 失败
+    await expect(
+      provider.deleteKernelSession('s-open-handle')
+    ).resolves.toBeUndefined();
+    await expect(
+      provider.readEventsForFork('s-open-handle')
+    ).resolves.toBeNull();
+    await provider.close();
+  });
+
   test('启动恢复：无策略文件 disabled；旧事实源会话不恢复', async () => {
     const { dataDir, hash, policyPath, kernelRoot, legacyDirFor } =
       setupPaths();

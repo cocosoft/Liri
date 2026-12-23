@@ -432,6 +432,22 @@ export function createKernelRuntimeProvider(
   return new KernelRuntimeProvider(options);
 }
 
+let sharedProvider: KernelRuntimeProvider | null = null;
+
+/**
+ * 生产进程共享的内核运行时提供器（单例）。
+ *
+ * 网关读取/删除/fork/投影钩子与 ChatManager 流式写入必须共用同一 runtime：
+ * 否则会话写句柄持有在 ChatManager 的 pool 中，而网关删除走另一实例的 pool，
+ * `port.delete` 会因进程级 activeWriters 占用而失败，导致删除失败/会话复活。
+ */
+export function getSharedKernelRuntimeProvider(): KernelRuntimeProvider {
+  if (!sharedProvider) {
+    sharedProvider = createKernelRuntimeProvider({ registerShutdown: true });
+  }
+  return sharedProvider;
+}
+
 /**
  * 将运行时提供器适配为 SessionGateway 内核读取钩子；
  * 策略未启用/无内核会话时返回 null（网关继续走旧存储）。

@@ -5,6 +5,7 @@
  * SessionGateway 继续走旧存储，行为零变化。
  */
 import type { UnifiedMessage } from "../types/UnifiedMessage.js";
+import type { LiriEvent } from "../types/events.js";
 import type { UnifiedSession, SessionFilter } from "../types/UnifiedSession.js";
 import type { LiteSessionSummary } from "./LiteSessionLister.js";
 import type { FTSSearchMeta, FTSSearchResult } from "../FTS5SearchEngine.js";
@@ -34,6 +35,8 @@ export interface SessionGatewayKernelRead {
   } | null>;
   /** 删除内核会话数据（幂等；会话删除时调用，失败上抛由网关 fail-closed） */
   deleteSession?: (sessionId: string) => Promise<void>;
+  /** 读取内核承载会话的完整事件日志（null 表示未启用/非内核事实源，回退旧日志） */
+  readSessionEvents?: (sessionId: string) => Promise<LiriEvent[] | null>;
 }
 
 type KernelReadProvider = () => SessionGatewayKernelRead | null;

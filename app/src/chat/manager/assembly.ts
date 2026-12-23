@@ -87,7 +87,9 @@ export function buildChatManagerHelpers(
     requestPrep: new ChatRequestPrep(host, appendEventChecked, (sessionId) =>
       eventLogStore.readKernelSessionEvents(sessionId)
     ),
-    rollback: new ChatRollback(host),
+    rollback: new ChatRollback(host, (sessionId, options) =>
+      eventLogStore.readRecentSessionEvents(sessionId, options)
+    ),
     promptAssembly: new ChatPromptAssembly(host),
     bootstrap: new ChatBootstrap(host),
     streamMessageLifecycle: new ChatStreamMessageLifecycle(host),
@@ -95,6 +97,9 @@ export function buildChatManagerHelpers(
     recovery: new ChatRecovery(host, {
       recoverKernelSessions: () => kernelProvider.recoverKernelSessions(),
       appendEventChecked,
+      readRecentSessionEvents: (sessionId, options) =>
+        eventLogStore.readRecentSessionEvents(sessionId, options),
+      getTurnTail: (sessionId) => eventLogStore.getTurnTail(sessionId),
     }),
   };
 }

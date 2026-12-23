@@ -16,7 +16,7 @@
 import { feature as coreFeature } from '@openliri/kernel';
 import { configureCodeRunner } from '@modules/tools';
 import { getLogger } from '@openliri/infra/monitoring';
-import type { EventLogStorage } from '@modules/session';
+import type { EventLogQuery, EventLogStorage } from '@modules/session';
 import type { LiriEvent } from '@modules/session/types/events';
 
 const logger = getLogger('chat:manager');
@@ -26,6 +26,11 @@ export interface CodeRunnerWiringDeps {
   getCurrentSessionId: () => string | null;
   /** per-session 事件日志实例（复用宿主 LRU 缓存） */
   getOrCreateEventLog: (sessionId: string) => EventLogStorage;
+  /** 统一事件读取（内核 canary 路由）；缺省回退 getOrCreateEventLog(sid).read */
+  readSessionEvents?: (
+    sessionId: string,
+    query?: EventLogQuery
+  ) => Promise<LiriEvent[]>;
   /** 事件写入（seq 由调用方按 tailSeq 分配） */
   appendStreamEvent: (
     sessionId: string,
@@ -44,8 +49,10 @@ export function wireCodeRunnerDeps(deps: CodeRunnerWiringDeps): void {
     readContext: async (opts) => {
       const sid = deps.getCurrentSessionId();
       if (!sid) return { unavailable: true, reason: 'no active session' };
-      const log = deps.getOrCreateEventLog(sid);
-      return log.read({ limit: opts?.limit ?? 100 });
+      const query = { limit: opts?.limit ?? 100 };
+      return deps.readSessionEvents
+        ? deps.readSessionEvents(sid, query)
+        : deps.getOrCreateEventLog(sid).read(query);
     },
     writeEvent: async (type, data) => {
       const sid = deps.getCurrentSessionId();
@@ -65,11 +72,13 @@ export function wireCodeRunnerDeps(deps: CodeRunnerWiringDeps): void {
     loadUsedRounds: async () => {
       const sid = deps.getCurrentSessionId();
       if (!sid) return 0;
-      const log = deps.getOrCreateEventLog(sid);
-      const events = await log.read({
+      const query = {
         types: ['assistant/code_run' as LiriEvent['type']],
         limit: 10000,
-      });
+      };
+      const events = deps.readSessionEvents
+        ? await deps.readSessionEvents(sid, query)
+        : await deps.getOrCreateEventLog(sid).read(query);
       return events.length;
     },
   });

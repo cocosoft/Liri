@@ -258,6 +258,19 @@ export class KernelRuntimeProvider {
     }
   }
 
+  /** 统一内核读取：仅内核事实源会话返回事件；非内核/未启用返回 null 供旧链回退。 */
+  async readSessionEventsForKernel(
+    sessionId: string
+  ): Promise<LiriEvent[] | null> {
+    if (!(await this.isKernelSession(sessionId))) return null;
+    try {
+      return await this.runtime!.readAllEvents(sessionId);
+    } catch (err) {
+      if (err instanceof SessionNotFoundError) return null;
+      throw err;
+    }
+  }
+
   async seedForkSession(
     childId: string,
     events: readonly LiriEvent[]
@@ -512,5 +525,7 @@ export function createGatewayKernelRead(
     searchMessagesFTS: async (query, options) =>
       provider.searchKernelMessages(query, options),
     deleteSession: async (sessionId) => provider.deleteKernelSession(sessionId),
+    readSessionEvents: (sessionId) =>
+      provider.readSessionEventsForKernel(sessionId),
   };
 }

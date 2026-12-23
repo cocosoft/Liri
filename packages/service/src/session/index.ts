@@ -89,7 +89,11 @@ export {
   getSessionGatewayKernelProjectionProvider,
   type SessionGatewayKernelProjection,
 } from "./gateway/kernelProjection.js";
-export type { SessionProjectionOverlay } from "./kernel/SessionMessageProjectionOverlay.js";
+export {
+  applySessionProjectionOverlay,
+  extractSessionProjectionOverlayFromEvents,
+  type SessionProjectionOverlay,
+} from "./kernel/SessionMessageProjectionOverlay.js";
 // 2026-10-31（隔离 P2）：`lite` 列表项类型（含作用域字段）—— CoreAPI / HTTP handler 共用同一份定义
 export type { LiteSessionSummary } from "./gateway/LiteSessionLister.js";
 export {

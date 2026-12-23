@@ -46,9 +46,14 @@ import {
 } from '@openliri/infra/security';
 import type { SessionGateway } from '@modules/session';
 import type { EventLogStorage } from '@modules/session';
+import type { LiriEvent } from '@modules/session/types/events';
 import type { Message } from '@modules/session/types/message.js';
 // L4（2026-12-12）：提问「答复 ⇒ 续跑」—— 持久化定位 + 一次性答案注入
-import { findPendingQuestionToolCallId } from './questionResume';
+import {
+  QUESTION_SCAN_EVENT_WINDOW,
+  findPendingQuestionToolCallId,
+  findPendingQuestionToolCallIdInEvents,
+} from './questionResume';
 import { getQuestionAnswerResumeRegistry } from '../services/questionAnswerResume';
 // S4（2026-10-19）：条目形状收敛到 `@modules/utils/pendingInteractions`（含 `expiresAt`），
 // 避免宿主 / 回滚 / 恢复 / 适配器各写一份同形声明（R02 双源）。
@@ -88,7 +93,13 @@ export interface ChatRollbackDeps {
 }
 
 export class ChatRollback {
-  constructor(private readonly deps: ChatRollbackDeps) {}
+  constructor(
+    private readonly deps: ChatRollbackDeps,
+    private readonly readRecentSessionEvents?: (
+      sessionId: string,
+      options: { types?: Array<LiriEvent['type']>; window: number }
+    ) => Promise<LiriEvent[]>
+  ) {}
 
   /**
    * 解析待处理的用户交互（回答）。
@@ -252,6 +263,33 @@ export class ChatRollback {
     sessionId: string,
     questionId: string
   ): Promise<string | undefined> {
+    if (this.readRecentSessionEvents) {
+      try {
+        const events = await this.readRecentSessionEvents(sessionId, {
+          types: [
+            'turn/start',
+            'turn/end',
+            'assistant/question',
+            'user/message',
+            'assistant/status',
+          ],
+          window: QUESTION_SCAN_EVENT_WINDOW,
+        });
+        return findPendingQuestionToolCallIdInEvents(
+          events,
+          sessionId,
+          questionId
+        );
+      } catch (e) {
+        // @ignore-catch — 定位失败只影响"是否自动续跑"，不得让回答落盘失败（CS03）
+        logger.warn('定位待续跑提问失败', {
+          sessionId,
+          questionId,
+          error: e instanceof Error ? e.message : String(e),
+        });
+        return undefined;
+      }
+    }
     const log = this.deps.getOrCreateEventLog?.(sessionId);
     if (!log) return undefined;
     try {

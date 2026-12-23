@@ -67,6 +67,27 @@ describe("docxPagination 分页打包", () => {
     expect(pages).toEqual(["<p>A</p>", "<p>B</p>"]);
   });
 
+  it("连续手动分页符保留中间空白页（与 Word 一致）", () => {
+    const items: DocxFlowItem[] = [
+      { kind: "block", html: "<p>A</p>", height: 20, gapBefore: 0 },
+      { kind: "pageBreak" },
+      { kind: "pageBreak" },
+      { kind: "block", html: "<p>B</p>", height: 20, gapBefore: 0 },
+    ];
+    const result = packDocxDocument(items, 1000);
+    expect(result.pages).toEqual(["<p>A</p>", "", "<p>B</p>"]);
+    expect(result.pageSections).toEqual([0, 0, 0]);
+  });
+
+  it("文首手动分页符产生空白首页", () => {
+    const items: DocxFlowItem[] = [
+      { kind: "pageBreak" },
+      { kind: "block", html: "<p>A</p>", height: 20, gapBefore: 0 },
+    ];
+    const result = packDocxDocument(items, 1000);
+    expect(result.pages).toEqual(["", "<p>A</p>"]);
+  });
+
   it("分节标记记录每页所属节索引（非连续分节另起一页并切换节归属）", () => {
     const items: DocxFlowItem[] = [
       { kind: "block", html: "<p>封面</p>", height: 20, gapBefore: 0 },

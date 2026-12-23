@@ -164,6 +164,26 @@ describe("DocxRenderer 纸张化预览", () => {
     expect(convertToHtmlMock).not.toHaveBeenCalled();
   });
 
+  it("旧版缓存缺少 cacheVersion 时不命中，回源重解析并写入新版本", async () => {
+    useOfficeStore.setState({
+      previewCache: {
+        [file.id]: {
+          html: "<p>旧内容</p>",
+          timestamp: 1,
+          mtime: file.mtime,
+          data: JSON.stringify({ sections: [] }),
+        },
+      },
+    });
+    render(<DocxRenderer file={file} />);
+    expect(await screen.findByText("标题")).toBeInTheDocument();
+    expect(downloadMock).toHaveBeenCalledTimes(1);
+    const entry = useOfficeStore.getState().previewCache[file.id];
+    expect(JSON.parse(entry?.data ?? "{}")).toMatchObject({
+      cacheVersion: 2,
+    });
+  });
+
   it("下载返回 ok:false 时进入错误态", async () => {
     downloadMock.mockResolvedValue({
       ok: false,

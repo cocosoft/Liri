@@ -72,6 +72,7 @@ function makeDocxVariant(options: {
   documentXml: string;
   headerXml?: string;
   footerXml?: string;
+  stylesXml?: string;
 }): ArrayBuffer {
   const rels =
     dec +
@@ -94,6 +95,9 @@ function makeDocxVariant(options: {
   }
   if (options.footerXml) {
     files["word/footer1.xml"] = strToU8(dec + options.footerXml);
+  }
+  if (options.stylesXml) {
+    files["word/styles.xml"] = strToU8(dec + options.stylesXml);
   }
   const zipped = zipSync(files);
   return zipped.buffer.slice(
@@ -192,6 +196,44 @@ describe("docxChrome 页眉页脚与分页符", () => {
     expect(chrome.headerHtml).toContain("padding-bottom:4px");
     expect(chrome.footerHtml).toContain("{{PAGE:upperRoman}}");
     expect(fillDocxPageTokens(chrome.footerHtml!, 4, 9)).toContain("IV");
+  });
+
+  it("页眉页脚继承 styles.xml 中的段落制表位、字体与 run 样式", () => {
+    const buffer = makeDocxVariant({
+      stylesXml:
+        `<w:styles ${wNs}>` +
+        '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:hAnsi="Arial"/></w:rPr></w:rPrDefault></w:docDefaults>' +
+        '<w:style w:type="paragraph" w:styleId="Normal"><w:rPr><w:sz w:val="20"/></w:rPr></w:style>' +
+        '<w:style w:type="paragraph" w:styleId="Header"><w:basedOn w:val="Normal"/><w:pPr>' +
+        '<w:tabs><w:tab w:val="center" w:pos="4680"/><w:tab w:val="right" w:pos="9360"/></w:tabs>' +
+        "</w:pPr></w:style>" +
+        '<w:style w:type="paragraph" w:styleId="Footer"><w:basedOn w:val="Normal"/><w:rPr>' +
+        "<w:b/><w:color w:val=\"6B7280\"/></w:rPr></w:style>" +
+        "</w:styles>",
+      headerXml:
+        `<w:hdr ${wNs}><w:p><w:pPr><w:pStyle w:val="Header"/></w:pPr>` +
+        "<w:r><w:t>左</w:t></w:r><w:r><w:tab/><w:t>中</w:t></w:r>" +
+        "<w:r><w:tab/><w:t>右</w:t></w:r></w:p></w:hdr>",
+      footerXml:
+        `<w:ftr ${wNs}><w:p><w:pPr><w:pStyle w:val="Footer"/></w:pPr>` +
+        '<w:r><w:t>第 </w:t></w:r><w:fldSimple w:instr=" PAGE "><w:r><w:t>1</w:t></w:r></w:fldSimple>' +
+        "<w:r><w:t> 页</w:t></w:r></w:p></w:ftr>",
+      documentXml:
+        `<w:document ${wNs} ${rNs}><w:body><w:p><w:r><w:t>正文</w:t></w:r></w:p>` +
+        '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>' +
+        '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720"/>' +
+        '<w:headerReference w:type="default" r:id="rId9"/>' +
+        '<w:footerReference w:type="default" r:id="rId10"/></w:sectPr>' +
+        "</w:body></w:document>",
+    });
+    const { chrome } = prepareDocxPreview(buffer);
+    expect(chrome.headerHtml).toContain("display:grid");
+    expect(chrome.headerHtml).toContain("justify-self:center");
+    expect(chrome.headerHtml).toContain("font-family:'Arial'");
+    expect(chrome.headerHtml).toContain("font-size:13.3px");
+    expect(chrome.footerHtml).toContain("font-weight:700");
+    expect(chrome.footerHtml).toContain("color:#6B7280");
+    expect(chrome.footerHtml).toContain("{{PAGE}}");
   });
 
   it("多节文档按节解析页眉页脚与页码起始（封面节无页眉，正文节重新编号）", () => {

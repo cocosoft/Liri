@@ -406,6 +406,8 @@ export const enWorkspaceOffice = {
   pptxExitFullscreen: "Exit fullscreen",
   pptxPageCount: "{{count}} slides",
   pptxPageIndex: "Slide {{index}}",
+  pptxSearch: "Search slides",
+  pptxSearchPlaceholder: "Search in slides",
   mailProviderCustom: "SMTP/IMAP Custom",
   mailSmtpHost: "SMTP Host",
   mailImapHost: "IMAP Host",

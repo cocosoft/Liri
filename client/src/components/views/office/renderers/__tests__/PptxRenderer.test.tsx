@@ -148,6 +148,40 @@ describe("PptxRenderer 幻灯片播放器", () => {
     input.remove();
   });
 
+  it("幻灯片搜索：命中页自动跳转、缩略图角标与上一个/下一个导航", async () => {
+    render(<PptxRenderer file={file} />);
+    await waitFor(() => {
+      expect(screen.getByTestId("pptx-stage")).toHaveTextContent("Slide 1");
+    });
+
+    fireEvent.click(screen.getByTestId("pptx-search-toggle"));
+    const input = screen.getByTestId("pptx-search-input");
+    fireEvent.change(input, { target: { value: "Slide 2" } });
+    await waitFor(() => {
+      expect(screen.getByTestId("pptx-page-indicator")).toHaveTextContent(
+        "第 2 页",
+      );
+    });
+    expect(screen.getByTestId("pptx-search-count")).toHaveTextContent("1 / 1");
+    expect(screen.getByTestId("pptx-thumb-match-1")).toHaveTextContent("1");
+
+    fireEvent.change(input, { target: { value: "Slide" } });
+    await waitFor(() => {
+      expect(screen.getByTestId("pptx-search-count")).toHaveTextContent(
+        "1 / 3",
+      );
+    });
+    expect(screen.getByTestId("pptx-page-indicator")).toHaveTextContent("第 1 页");
+
+    fireEvent.click(screen.getByTestId("pptx-search-next"));
+    expect(screen.getByTestId("pptx-search-count")).toHaveTextContent("2 / 3");
+    expect(screen.getByTestId("pptx-page-indicator")).toHaveTextContent("第 2 页");
+
+    fireEvent.click(screen.getByTestId("pptx-search-prev"));
+    expect(screen.getByTestId("pptx-search-count")).toHaveTextContent("1 / 3");
+    expect(screen.getByTestId("pptx-page-indicator")).toHaveTextContent("第 1 页");
+  });
+
   it("同一 mtime 再次打开命中缓存，不重复下载/解析", async () => {
     const first = render(<PptxRenderer file={file} />);
     await waitFor(() => {

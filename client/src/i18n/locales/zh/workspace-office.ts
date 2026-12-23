@@ -482,6 +482,8 @@ export const zhWorkspaceOffice = {
   pptxExitFullscreen: "退出全屏",
   pptxPageCount: "共 {{count}} 页",
   pptxPageIndex: "第 {{index}} 页",
+  pptxSearch: "搜索幻灯片",
+  pptxSearchPlaceholder: "在幻灯片中搜索",
   mailProviderCustom: "SMTP/IMAP 自定义",
   mailSmtpHost: "SMTP 主机",
   mailImapHost: "IMAP 主机",

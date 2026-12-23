@@ -121,6 +121,25 @@ const PAGE_NUMBER_FORMAT_MAP: Record<string, DocxPageNumberFormat> = {
   ArabicDash: "numberInDash",
 };
 
+const WORD_HIGHLIGHT_COLORS: Record<string, string> = {
+  yellow: "#FFFF00",
+  green: "#00FF00",
+  cyan: "#00FFFF",
+  magenta: "#FF00FF",
+  blue: "#0000FF",
+  red: "#FF0000",
+  darkBlue: "#000080",
+  darkCyan: "#008080",
+  darkGreen: "#008000",
+  darkMagenta: "#800080",
+  darkRed: "#800000",
+  darkYellow: "#808000",
+  darkGray: "#808080",
+  lightGray: "#C0C0C0",
+  black: "#000000",
+  white: "#FFFFFF",
+};
+
 function fieldFormatSwitch(instr: string): DocxPageNumberFormat | undefined {
   const switchMatch = /\\\*\s*([A-Za-z]+)/.exec(instr);
   return switchMatch ? PAGE_NUMBER_FORMAT_MAP[switchMatch[1]!] : undefined;
@@ -680,10 +699,25 @@ function renderParagraph(p: Element, ctx: HeaderFooterContext): string {
     if (isEnabledProp(find("i"))) styles.push("font-style:italic");
     const u = find("u");
     const uVal = u ? attrOf(u, "val") : undefined;
-    if (u && uVal !== "none" && isEnabledProp(u)) {
-      styles.push("text-decoration:underline");
+    const decorations: string[] = [];
+    if (u && uVal !== "none" && isEnabledProp(u)) decorations.push("underline");
+    if (
+      isEnabledProp(find("strike")) ||
+      isEnabledProp(find("dstrike"))
+    ) {
+      decorations.push("line-through");
     }
-    if (isEnabledProp(find("strike"))) styles.push("text-decoration:line-through");
+    if (decorations.length > 0) {
+      styles.push(`text-decoration:${decorations.join(" ")}`);
+    }
+    if (isEnabledProp(find("caps"))) styles.push("text-transform:uppercase");
+    if (isEnabledProp(find("smallCaps"))) {
+      styles.push("font-variant:small-caps");
+    }
+    const vertAlign = find("vertAlign");
+    const vertVal = vertAlign ? attrOf(vertAlign, "val") : undefined;
+    if (vertVal === "superscript") styles.push("vertical-align:super");
+    else if (vertVal === "subscript") styles.push("vertical-align:sub");
     const sz = find("sz");
     const szVal = sz ? Number(attrOf(sz, "val")) : Number.NaN;
     if (Number.isFinite(szVal) && szVal > 0) {
@@ -706,6 +740,20 @@ function renderParagraph(p: Element, ctx: HeaderFooterContext): string {
     const colorVal = color ? attrOf(color, "val") : undefined;
     if (colorVal && /^[0-9a-fA-F]{6}$/.test(colorVal)) {
       styles.push(`color:#${colorVal}`);
+    }
+    const highlight = find("highlight");
+    const highlightVal = highlight ? attrOf(highlight, "val") : undefined;
+    const highlightColor = highlightVal
+      ? WORD_HIGHLIGHT_COLORS[highlightVal]
+      : undefined;
+    if (highlightColor) {
+      styles.push(`background-color:${highlightColor}`);
+    } else {
+      const rShd = find("shd");
+      const fill = rShd ? attrOf(rShd, "fill") : undefined;
+      if (fill && /^[0-9a-fA-F]{6}$/.test(fill)) {
+        styles.push(`background-color:#${fill}`);
+      }
     }
     return styles;
   };

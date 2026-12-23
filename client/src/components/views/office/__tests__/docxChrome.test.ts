@@ -675,4 +675,32 @@ describe("docxChrome 页眉页脚与分页符", () => {
       fillDocxPageTokens(chrome.footerHtml!, 3, 12, "decimalEnclosedCircle"),
     ).toContain("③-12-");
   });
+
+  it("页眉页脚 run 支持上下标、大小写、删除线与高亮/底纹", () => {
+    const buffer = makeDocxVariant({
+      headerXml:
+        `<w:hdr ${wNs}><w:p>` +
+        '<w:r><w:rPr><w:caps/><w:highlight w:val="yellow"/></w:rPr><w:t>acme</w:t></w:r>' +
+        '<w:r><w:rPr><w:vertAlign w:val="superscript"/><w:shd w:fill="00FF00"/></w:rPr><w:t>2</w:t></w:r>' +
+        '<w:r><w:rPr><w:smallCaps/><w:dstrike/><w:u w:val="single"/></w:rPr><w:t>sub</w:t></w:r>' +
+        "</w:p></w:hdr>",
+      documentXml:
+        `<w:document ${wNs} ${rNs}><w:body><w:p><w:r><w:t>正文</w:t></w:r></w:p>` +
+        '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>' +
+        '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720"/>' +
+        '<w:headerReference w:type="default" r:id="rId9"/></w:sectPr>' +
+        "</w:body></w:document>",
+    });
+    const { chrome } = prepareDocxPreview(buffer);
+    const html = chrome.headerHtml!;
+    expect(html).toContain(
+      '<span style="text-transform:uppercase;background-color:#FFFF00">acme</span>',
+    );
+    expect(html).toContain(
+      '<span style="vertical-align:super;background-color:#00FF00">2</span>',
+    );
+    expect(html).toContain(
+      '<span style="text-decoration:underline line-through;font-variant:small-caps">sub</span>',
+    );
+  });
 });

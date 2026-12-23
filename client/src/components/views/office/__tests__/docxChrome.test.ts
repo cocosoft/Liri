@@ -236,6 +236,69 @@ describe("docxChrome 页眉页脚与分页符", () => {
     expect(chrome.footerHtml).toContain("{{PAGE}}");
   });
 
+  it("页眉页脚表格支持列宽/合并单元格/对齐/行高/底纹边框", () => {
+    const buffer = makeDocxVariant({
+      headerXml:
+        `<w:hdr ${wNs}><w:tbl>` +
+        '<w:tblPr><w:tblW w:w="9360" w:type="dxa"/><w:jc w:val="center"/></w:tblPr>' +
+        '<w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="6360"/></w:tblGrid>' +
+        '<w:tr><w:trPr><w:trHeight w:val="600"/></w:trPr>' +
+        '<w:tc><w:tcPr><w:tcW w:w="9360" w:type="dxa"/><w:gridSpan w:val="2"/>' +
+        '<w:vAlign w:val="center"/><w:shd w:fill="D9E2F3"/>' +
+        '<w:tcBorders><w:bottom w:val="single" w:sz="6" w:color="112233"/></w:tcBorders>' +
+        "</w:tcPr><w:p><w:r><w:t>标题格</w:t></w:r></w:p></w:tc></w:tr>" +
+        '<w:tr><w:tc><w:tcPr><w:vMerge w:val="restart"/><w:vAlign w:val="bottom"/></w:tcPr>' +
+        "<w:p><w:r><w:t>左侧纵向</w:t></w:r></w:p></w:tc>" +
+        '<w:tc><w:tcPr><w:vAlign w:val="top"/></w:tcPr><w:p><w:r><w:t>右上</w:t></w:r></w:p></w:tc></w:tr>' +
+        "<w:tr><w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p/></w:tc>" +
+        "<w:tc><w:p><w:r><w:t>右下</w:t></w:r></w:p></w:tc></w:tr>" +
+        "</w:tbl></w:hdr>",
+      documentXml:
+        `<w:document ${wNs} ${rNs}><w:body><w:p><w:r><w:t>正文</w:t></w:r></w:p>` +
+        '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>' +
+        '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720"/>' +
+        '<w:headerReference w:type="default" r:id="rId9"/></w:sectPr>' +
+        "</w:body></w:document>",
+    });
+    const { chrome } = prepareDocxPreview(buffer);
+    expect(chrome.headerHtml).toContain(
+      '<colgroup><col style="width:200px"><col style="width:424px"></colgroup>',
+    );
+    expect(chrome.headerHtml).toContain("width:624px");
+    expect(chrome.headerHtml).toContain("margin-left:auto;margin-right:auto");
+    expect(chrome.headerHtml).toContain('height:40px');
+    expect(chrome.headerHtml).toContain('colspan="2"');
+    expect(chrome.headerHtml).toContain("background-color:#D9E2F3");
+    expect(chrome.headerHtml).toContain("border-bottom:1px solid #112233");
+    expect(chrome.headerHtml).toContain("vertical-align:middle");
+    expect(chrome.headerHtml).toContain("vertical-align:bottom");
+    expect(chrome.headerHtml).toContain("vertical-align:top");
+    expect(chrome.headerHtml).toContain('rowspan="2"');
+    expect(chrome.headerHtml?.match(/左侧纵向/g) ?? []).toHaveLength(1);
+    expect(chrome.headerHtml).toContain("右下");
+  });
+
+  it("页眉页脚渲染 DrawingML 文本框内容", () => {
+    const buffer = makeDocxVariant({
+      headerXml:
+        `<w:hdr ${wNs} xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" ` +
+        'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ' +
+        'xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">' +
+        "<w:p><w:r><w:drawing><wp:inline><a:graphic><a:graphicData><wps:wsp><wps:txbx><w:txbxContent>" +
+        "<w:p><w:r><w:t>文本框页眉</w:t></w:r></w:p>" +
+        "</w:txbxContent></wps:txbx></wps:wsp></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>" +
+        "</w:hdr>",
+      documentXml:
+        `<w:document ${wNs} ${rNs}><w:body><w:p><w:r><w:t>正文</w:t></w:r></w:p>` +
+        '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>' +
+        '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720"/>' +
+        '<w:headerReference w:type="default" r:id="rId9"/></w:sectPr>' +
+        "</w:body></w:document>",
+    });
+    const { chrome } = prepareDocxPreview(buffer);
+    expect(chrome.headerHtml).toContain("文本框页眉");
+  });
+
   it("多节文档按节解析页眉页脚与页码起始（封面节无页眉，正文节重新编号）", () => {
     const buffer = makeDocxVariant({
       headerXml: `<w:hdr ${wNs}><w:p><w:r><w:t>正文页眉</w:t></w:r></w:p></w:hdr>`,

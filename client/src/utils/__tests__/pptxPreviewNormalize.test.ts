@@ -3,6 +3,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import {
   inlinePptxBlobImages,
   normalizePptxForPreview,
+  PPTX_TEXT_WARP_MARKERS,
 } from "../pptxPreviewNormalize";
 
 function buildPptx(files: Record<string, string>): ArrayBuffer {
@@ -105,6 +106,33 @@ describe("normalizePptxForPreview", () => {
     expect(bounds(shapes[0]!)).toEqual(["1400", "2400", "1200", "200"]);
     // 内层分组先缩放 0.5，再经外层变换
     expect(bounds(shapes[1]!)).toEqual(["3400", "3200", "200", "100"]);
+  });
+
+  it("弧形文字（prstTxWarp textArchUp/Down）注入零宽标记供预览层还原", () => {
+    const slideXml =
+      '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" ' +
+      'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">' +
+      "<p:cSld><p:spTree>" +
+      '<p:sp><p:txBody><a:bodyPr><a:prstTxWarp prst="textArchUp"/></a:bodyPr>' +
+      "<a:p><a:r><a:t>企业决策视图</a:t></a:r></a:p></p:txBody></p:sp>" +
+      '<p:sp><p:txBody><a:bodyPr><a:prstTxWarp prst="textArchDown"/></a:bodyPr>' +
+      "<a:p><a:r><a:t>个人操作视图</a:t></a:r></a:p></p:txBody></p:sp>" +
+      "</p:spTree></p:cSld></p:sld>";
+    const output = normalizePptxForPreview(
+      buildPptx({ "ppt/slides/slide1.xml": slideXml }),
+    );
+    const xml = strFromU8(
+      unzipSync(new Uint8Array(output))["ppt/slides/slide1.xml"]!,
+    );
+    const doc = new DOMParser().parseFromString(xml, "application/xml");
+    const contents = Array.from(doc.getElementsByTagNameNS("*", "t")).map(
+      (node) => node.textContent ?? "",
+    );
+    expect(contents[0]?.startsWith(PPTX_TEXT_WARP_MARKERS.archUp)).toBe(true);
+    expect(contents[0]).toContain("企业决策视图");
+    expect(contents[1]?.startsWith(PPTX_TEXT_WARP_MARKERS.archDown)).toBe(
+      true,
+    );
   });
 
   it("竖排文本（bodyPr vert）逐字换行以保留竖排方向", () => {

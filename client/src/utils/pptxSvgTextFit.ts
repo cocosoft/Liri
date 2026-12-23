@@ -11,6 +11,102 @@
  * - 移除源文件中媒体为空导致坏图图标的 image 元素。
  */
 
+import { PPTX_TEXT_WARP_MARKERS } from "./pptxPreviewNormalize";
+
+type PptxArchWarp = "archUp" | "archDown";
+
+function detectPptxArchWarp(text: string): PptxArchWarp | null {
+  if (text.startsWith(PPTX_TEXT_WARP_MARKERS.archUp)) return "archUp";
+  if (text.startsWith(PPTX_TEXT_WARP_MARKERS.archDown)) return "archDown";
+  return null;
+}
+
+/**
+ * 弧形文字（textArchUp/textArchDown）近似：按字符沿二次弧线排布并逐字旋转，
+ * 代替 pptx-viewer 摊平后的直线，避免多枚弧形标签相互叠压。
+ */
+function renderPptxArchText(
+  fo: Element,
+  inner: HTMLElement,
+  warp: PptxArchWarp,
+): boolean {
+  const marker =
+    warp === "archUp"
+      ? PPTX_TEXT_WARP_MARKERS.archUp
+      : PPTX_TEXT_WARP_MARKERS.archDown;
+  const raw = (inner.textContent ?? "")
+    .slice(marker.length)
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!raw) return false;
+  const width = Number(fo.getAttribute("width")) || inner.clientWidth || 200;
+  const height = Number(fo.getAttribute("height")) || inner.clientHeight || 200;
+  const source = inner.querySelector<HTMLElement>("span[style]");
+  const computed = getComputedStyle(source ?? inner);
+  const fontSizeMatch = /font-size:\s*([\d.]+)px/i.exec(
+    source?.getAttribute("style") ?? "",
+  );
+  const fontSize =
+    (fontSizeMatch ? Number(fontSizeMatch[1]) : undefined) ||
+    parseFloat(computed.fontSize) ||
+    16;
+  const chars = Array.from(raw);
+  const advances = chars.map((ch) => {
+    if (/\s/.test(ch)) return fontSize * 0.35;
+    return /[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/.test(ch)
+      ? fontSize
+      : fontSize * 0.58;
+  });
+  const totalAdvance =
+    advances.reduce((sum, value) => sum + value, 0) || fontSize;
+  const padX = Math.max(4, Math.min(width * 0.08, 12));
+  const spanWidth = Math.max(10, width - padX * 2);
+  const archHeight = Math.max(6, Math.min(height * 0.32, spanWidth * 0.24));
+  const centerY = height / 2;
+  const fontStyle = [
+    `font-family: ${computed.fontFamily || "sans-serif"}`,
+    `font-size: ${round2(fontSize)}px`,
+    `font-weight: ${computed.fontWeight || "normal"}`,
+    `font-style: ${computed.fontStyle || "normal"}`,
+    `color: ${computed.color || "inherit"}`,
+  ].join("; ");
+
+  inner.setAttribute(
+    "style",
+    "position: relative; width: 100%; height: 100%; display: block; overflow: visible; margin: 0; padding: 0;",
+  );
+  inner.textContent = "";
+  let cursor = 0;
+  chars.forEach((ch, index) => {
+    const advance = advances[index]!;
+    const center = cursor + advance / 2;
+    cursor += advance;
+    const t = totalAdvance <= 0 ? 0.5 : center / totalAdvance;
+    const x = padX + t * spanWidth;
+    const sinValue = Math.sin(Math.PI * t);
+    const y =
+      warp === "archUp"
+        ? centerY + archHeight / 2 - archHeight * sinValue
+        : centerY - archHeight / 2 + archHeight * sinValue;
+    const slope =
+      (warp === "archUp" ? -1 : 1) *
+      archHeight *
+      Math.PI *
+      Math.cos(Math.PI * t);
+    const angle = round2((Math.atan2(slope, spanWidth) * 180) / Math.PI);
+    const span = (inner.namespaceURI
+      ? inner.ownerDocument.createElementNS(inner.namespaceURI, "span")
+      : inner.ownerDocument.createElement("span")) as HTMLElement;
+    span.setAttribute(
+      "style",
+      `${fontStyle}; position: absolute; margin: 0; padding: 0; white-space: pre; line-height: 1; left: ${round2(x)}px; top: ${round2(y)}px; transform: translate(-50%, -50%) rotate(${angle}deg); transform-origin: center center;`,
+    );
+    span.textContent = ch === " " ? "\u00A0" : ch;
+    inner.appendChild(span);
+  });
+  return true;
+}
+
 const CJK_FALLBACK_FONTS = [
   '"Microsoft YaHei"',
   '"PingFang SC"',
@@ -187,7 +283,13 @@ export function fitPptxSvgTextOverflow(svg: string): string {
       if (!(inner instanceof HTMLElement) || inner.localName !== "div") {
         continue;
       }
-      if (!(inner.textContent ?? "").trim()) continue;
+      const rawText = inner.textContent ?? "";
+      const archWarp = detectPptxArchWarp(rawText);
+      if (archWarp) {
+        if (renderPptxArchText(fo, inner, archWarp)) changed = true;
+        continue;
+      }
+      if (!rawText.trim()) continue;
       if (clampNarrowParagraphMargins(inner)) changed = true;
       const originalHeight = inner.clientHeight;
       if (originalHeight <= 0) continue;

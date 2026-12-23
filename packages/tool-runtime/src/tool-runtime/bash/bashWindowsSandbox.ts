@@ -955,13 +955,14 @@ async function grantOne(
   const low = await setLowIntegrity(dir, run, journalPath, sid);
   if (!low.ok) {
     const actual = await readEffectiveLevel(dir, run);
-    if (actual !== "Low") {
-      updateIntegrityJournal(journalPath, (current) =>
-        removeGrantOwner(current, dir, ownerToken, {
-          removeEntryIfNoOwners: true,
-        }),
-      );
-    }
+    // 无论是否保留了恢复条目，都先移除本进程 owner 租约：
+    // 失败调用不会进入 activeGrants/finally release，若保留存活 owner 会让启动清理
+    // 误以为该 Low 仍被本进程使用而永久跳过。
+    updateIntegrityJournal(journalPath, (current) =>
+      removeGrantOwner(current, dir, ownerToken, {
+        removeEntryIfNoOwners: actual !== "Low" && actual !== null,
+      }),
+    );
     return low.failure;
   }
 
@@ -976,7 +977,8 @@ async function grantOne(
     });
     updateIntegrityJournal(journalPath, (current) =>
       removeGrantOwner(current, dir, ownerToken, {
-        removeEntryIfNoOwners: true,
+        // 回读不可读时保留条目（可能实际已 Low），交给启动清理按 Medium 恢复
+        removeEntryIfNoOwners: grantedLevel !== null,
       }),
     );
     return {

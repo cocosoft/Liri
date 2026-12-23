@@ -25,6 +25,7 @@ import MarkdownFrontmatterView from "../ChatArea/markdown/MarkdownFrontmatterVie
 import OfficePreview from "../ChatArea/OfficePreview";
 import PdfPreview from "../ChatArea/PdfPreview";
 import { parseMarkdownFrontmatter } from "./office/markdownFrontmatter";
+import { ErrorBoundary } from "./office/components/ErrorBoundary";
 import { currentLocale } from "../../utils/format";
 import { formatJsonContent } from "../../utils/jsonPreview";
 import { handleClientError } from "../../utils/handleError";
@@ -952,65 +953,57 @@ function FilePreviewModal({
   /** 是否为直接持有文本内容的类型（可复制） */
   const isTextContent = FILE_EXPLORER_TEXT_PREVIEW_TYPES.includes(preview.type);
 
+  /** 统一弹窗框架：头部 + 渲染错误兜底边界（避免单个渲染器异常击穿整个文件页） */
+  const renderModal = (content: React.ReactNode, showCopy: boolean) => (
+    <ModalOverlay onClose={onClose}>
+      <ModalHeader
+        preview={preview}
+        onClose={onClose}
+        onSendToAI={onSendToAI}
+        onSaveToKnowledge={onSaveToKnowledge}
+        onCopy={handleCopyContent}
+        copySuccess={copySuccess}
+        showCopy={showCopy}
+      />
+      <ErrorBoundary
+        key={preview.path}
+        message={t("chat.previewRenderFailed", "预览渲染失败")}
+      >
+        {content}
+      </ErrorBoundary>
+    </ModalOverlay>
+  );
+
   // 图片渲染
   if (preview.type === "image") {
-    return (
-      <ModalOverlay onClose={onClose}>
-        <ModalHeader
-          preview={preview}
-          onClose={onClose}
-          onSendToAI={onSendToAI}
-          onSaveToKnowledge={onSaveToKnowledge}
-          onCopy={handleCopyContent}
-          copySuccess={copySuccess}
-          showCopy={false}
-        />
-        <div className="relative flex min-h-0 flex-1 flex-col">
-          <ImagePreview file={preview} />
-        </div>
-      </ModalOverlay>
+    return renderModal(
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <ImagePreview file={preview} />
+      </div>,
+      false,
     );
   }
 
   // JSON 渲染（格式化）
   if (preview.type === "json") {
-    return (
-      <ModalOverlay onClose={onClose}>
-        <ModalHeader
-          preview={preview}
-          onClose={onClose}
-          onSendToAI={onSendToAI}
-          onSaveToKnowledge={onSaveToKnowledge}
-          onCopy={handleCopyContent}
-          copySuccess={copySuccess}
-          showCopy={isTextContent}
+    return renderModal(
+      <div className="min-h-0 flex-1">
+        <CodePreview
+          key={preview.path}
+          code={formatJsonContent(preview.content)}
+          filePath={preview.path}
+          language="json"
         />
-        <div className="min-h-0 flex-1">
-          <CodePreview
-            key={preview.path}
-            code={formatJsonContent(preview.content)}
-            filePath={preview.path}
-            language="json"
-          />
-        </div>
-      </ModalOverlay>
+      </div>,
+      isTextContent,
     );
   }
 
   // Markdown 渲染（frontmatter 字段展示 + 预览/源码切换）
   if (preview.type === "markdown") {
     const parsedMarkdown = parseMarkdownFrontmatter(preview.content);
-    return (
-      <ModalOverlay onClose={onClose}>
-        <ModalHeader
-          preview={preview}
-          onClose={onClose}
-          onSendToAI={onSendToAI}
-          onSaveToKnowledge={onSaveToKnowledge}
-          onCopy={handleCopyContent}
-          copySuccess={copySuccess}
-          showCopy={isTextContent}
-        />
+    return renderModal(
+      <>
         <div className="flex shrink-0 items-center justify-end gap-1 border-b border-gray-200 bg-gray-50 px-4 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-900">
           <button
             type="button"
@@ -1052,47 +1045,28 @@ function FilePreviewModal({
             />
           </div>
         )}
-      </ModalOverlay>
+      </>,
+      isTextContent,
     );
   }
 
   // HTML 渲染（静态安全 / 交互沙箱 / 源码）
   if (preview.type === "html") {
-    return (
-      <ModalOverlay onClose={onClose}>
-        <ModalHeader
-          preview={preview}
-          onClose={onClose}
-          onSendToAI={onSendToAI}
-          onSaveToKnowledge={onSaveToKnowledge}
-          onCopy={handleCopyContent}
-          copySuccess={copySuccess}
-          showCopy={false}
-        />
-        <div className="flex-1 min-h-0">
-          <HtmlPreview key={preview.path} file={preview} />
-        </div>
-      </ModalOverlay>
+    return renderModal(
+      <div className="flex-1 min-h-0">
+        <HtmlPreview key={preview.path} file={preview} />
+      </div>,
+      false,
     );
   }
 
   // PDF 渲染（逐页 canvas）
   if (preview.type === "pdf") {
-    return (
-      <ModalOverlay onClose={onClose}>
-        <ModalHeader
-          preview={preview}
-          onClose={onClose}
-          onSendToAI={onSendToAI}
-          onSaveToKnowledge={onSaveToKnowledge}
-          onCopy={handleCopyContent}
-          copySuccess={copySuccess}
-          showCopy={false}
-        />
-        <div className="flex-1 min-h-0">
-          <PdfPreview key={preview.path} file={preview} />
-        </div>
-      </ModalOverlay>
+    return renderModal(
+      <div className="flex-1 min-h-0">
+        <PdfPreview key={preview.path} file={preview} />
+      </div>,
+      false,
     );
   }
 
@@ -1102,21 +1076,11 @@ function FilePreviewModal({
     preview.type === "xlsx" ||
     preview.type === "pptx"
   ) {
-    return (
-      <ModalOverlay onClose={onClose}>
-        <ModalHeader
-          preview={preview}
-          onClose={onClose}
-          onSendToAI={onSendToAI}
-          onSaveToKnowledge={onSaveToKnowledge}
-          onCopy={handleCopyContent}
-          copySuccess={copySuccess}
-          showCopy={false}
-        />
-        <div className="flex min-h-0 flex-1 flex-col">
-          <OfficePreview key={preview.path} file={preview} />
-        </div>
-      </ModalOverlay>
+    return renderModal(
+      <div className="flex min-h-0 flex-1 flex-col">
+        <OfficePreview key={preview.path} file={preview} />
+      </div>,
+      false,
     );
   }
 
@@ -1128,26 +1092,16 @@ function FilePreviewModal({
       : preview.type === "code"
         ? undefined
         : "text");
-  return (
-    <ModalOverlay onClose={onClose}>
-      <ModalHeader
-        preview={preview}
-        onClose={onClose}
-        onSendToAI={onSendToAI}
-        onSaveToKnowledge={onSaveToKnowledge}
-        onCopy={handleCopyContent}
-        copySuccess={copySuccess}
-        showCopy={isTextContent}
+  return renderModal(
+    <div className="min-h-0 flex-1">
+      <CodePreview
+        key={preview.path}
+        code={preview.content}
+        filePath={preview.path}
+        language={language || "text"}
       />
-      <div className="min-h-0 flex-1">
-        <CodePreview
-          key={preview.path}
-          code={preview.content}
-          filePath={preview.path}
-          language={language || "text"}
-        />
-      </div>
-    </ModalOverlay>
+    </div>,
+    isTextContent,
   );
 }
 

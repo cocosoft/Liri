@@ -6,11 +6,14 @@ import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
+import { InvariantSessionPersistence } from '@modules/session/kernel/InvariantSessionPersistence';
 import { deriveSessionSurface } from '@modules/session/kernel/SessionSurfaceProjection';
 import {
+  INTERRUPTED_TOOL_RESULT_TEXT,
   planInterruptedTurnRecovery,
   recoverInterruptedTurns,
 } from '@modules/session/kernel/SessionRecovery';
+import { replaySessionEvents } from '@modules/session/state/sessionInvariant';
 import type { LiriEvent } from '@modules/session/types/events';
 
 const roots: string[] = [];
@@ -114,6 +117,164 @@ describe('只读恢复规划与写句柄应用（P2）', () => {
       }),
     ];
     expect(planInterruptedTurnRecovery(events)).toEqual([]);
+  });
+
+  test('开放 turn 内未终结工具调用 ⇒ 先补错误结果（含审批占位），再关闭 turn', () => {
+    const events: LiriEvent[] = [
+      ev(1, 'turn/start', { turn: 1 }),
+      ev(2, 'assistant/tool_call', {
+        toolCallId: 't-1',
+        name: 'bash',
+        args: { command: 'echo hi' },
+        messageId: 'a1',
+      }),
+      ev(3, 'tool/result', {
+        callSeq: 2,
+        toolCallId: 't-1',
+        toolName: 'bash',
+        result: JSON.stringify({
+          status: 'awaiting_approval',
+          pendingApproval: true,
+        }),
+        messageId: 'a1',
+      }),
+      ev(4, 'assistant/tool_call', {
+        toolCallId: 't-2',
+        name: 'read_file',
+        args: { path: 'x' },
+      }),
+    ];
+    const plan = planInterruptedTurnRecovery(events, { now: 999 });
+
+    expect(plan).toEqual([
+      {
+        type: 'tool/result',
+        time: 999,
+        data: {
+          callSeq: 2,
+          toolCallId: 't-1',
+          toolName: 'bash',
+          result: INTERRUPTED_TOOL_RESULT_TEXT,
+          isError: true,
+          failureKind: 'tool_error',
+          messageId: 'a1',
+        },
+      },
+      {
+        type: 'tool/result',
+        time: 999,
+        data: {
+          callSeq: 4,
+          toolCallId: 't-2',
+          toolName: 'read_file',
+          result: INTERRUPTED_TOOL_RESULT_TEXT,
+          isError: true,
+          failureKind: 'tool_error',
+        },
+      },
+      {
+        type: 'turn/end',
+        time: 999,
+        data: {
+          turn: 1,
+          finishReason: 'canceled',
+          synthetic: true,
+          terminationReason: 'interrupted',
+        },
+      },
+    ]);
+  });
+
+  test('已有终态（真实 tool/result / tool/canceled）的调用不重复补结果', () => {
+    const events: LiriEvent[] = [
+      ev(1, 'turn/start', { turn: 1 }),
+      ev(2, 'assistant/tool_call', {
+        toolCallId: 't-done',
+        name: 'bash',
+        args: {},
+      }),
+      ev(3, 'tool/result', {
+        callSeq: 2,
+        toolCallId: 't-done',
+        toolName: 'bash',
+        result: 'ok',
+      }),
+      ev(4, 'assistant/tool_call', {
+        toolCallId: 't-cancel',
+        name: 'bash',
+        args: {},
+      }),
+      ev(5, 'tool/canceled', {
+        callSeq: 4,
+        toolCallId: 't-cancel',
+      }),
+    ];
+    const plan = planInterruptedTurnRecovery(events, { now: 999 });
+    expect(plan).toEqual([
+      {
+        type: 'turn/end',
+        time: 999,
+        data: {
+          turn: 1,
+          finishReason: 'canceled',
+          synthetic: true,
+          terminationReason: 'interrupted',
+        },
+      },
+    ]);
+  });
+
+  test('未收口 request/start ⇒ 补 request/end（aborted）再关闭 turn，且通过不变量包装', async () => {
+    const root = newRoot();
+    const rawPort = new JsonlSessionPersistence(root);
+    const writer = await rawPort.openForWrite('s-request');
+    await writer.append({
+      type: 'turn/start',
+      time: 1,
+      data: { turn: 1 },
+      schemaVersion: 1,
+    });
+    await writer.append({
+      type: 'request/start',
+      time: 2,
+      data: { turn: 1, model: 'probe' },
+      schemaVersion: 1,
+    });
+    await writer.append({
+      type: 'assistant/tool_call',
+      time: 3,
+      data: { toolCallId: 't-req', name: 'bash', args: {} },
+      schemaVersion: 1,
+    });
+    await writer.close();
+
+    const port = new InvariantSessionPersistence(rawPort);
+    const result = await recoverInterruptedTurns(port, 's-request', {
+      now: 100,
+    });
+    expect(result.planned).toBe(3);
+    expect(result.appended).toBe(3);
+
+    const reader = await rawPort.openReadOnly('s-request');
+    const events: LiriEvent[] = [];
+    for await (const event of reader.readAll()) events.push(event);
+    expect(events.map((e) => e.type)).toEqual([
+      'turn/start',
+      'request/start',
+      'assistant/tool_call',
+      'tool/result',
+      'request/end',
+      'turn/end',
+    ]);
+    const replay = replaySessionEvents(events);
+    expect(replay.violations).toEqual([]);
+    expect(replay.state.openTurnId).toBeNull();
+
+    // 再次恢复：无待补项，幂等
+    const second = await recoverInterruptedTurns(port, 's-request', {
+      now: 200,
+    });
+    expect(second).toEqual({ planned: 0, appended: 0, results: [] });
   });
 
   test('已闭合 turn 不再规划', () => {

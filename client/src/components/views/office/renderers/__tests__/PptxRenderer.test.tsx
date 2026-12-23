@@ -189,10 +189,24 @@ describe("PptxRenderer 幻灯片播放器", () => {
     fireEvent.click(screen.getByTestId("pptx-search-next"));
     expect(screen.getByTestId("pptx-search-count")).toHaveTextContent("2 / 3");
     expect(screen.getByTestId("pptx-page-indicator")).toHaveTextContent("第 2 页");
+    await waitFor(() => {
+      expect(
+        screen
+          .getByTestId("pptx-stage")
+          .querySelector(".pptx-search-mark-active")?.textContent,
+      ).toBe("Slide");
+    });
 
     fireEvent.click(screen.getByTestId("pptx-search-prev"));
     expect(screen.getByTestId("pptx-search-count")).toHaveTextContent("1 / 3");
     expect(screen.getByTestId("pptx-page-indicator")).toHaveTextContent("第 1 页");
+    await waitFor(() => {
+      expect(
+        screen
+          .getByTestId("pptx-stage")
+          .querySelector(".pptx-search-mark-active")?.textContent,
+      ).toBe("Slide");
+    });
   });
 
   it("同一 mtime 再次打开命中缓存，不重复下载/解析", async () => {

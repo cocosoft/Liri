@@ -70,13 +70,19 @@ function createSlideHighlightNode(
   text: string,
   svgNamespace: string | null,
   htmlNamespace: string | null,
+  active: boolean,
 ): Node {
+  const className = active
+    ? "pptx-search-mark pptx-search-mark-active"
+    : "pptx-search-mark";
   if (svgNamespace) {
     const tspan = doc.createElementNS(svgNamespace, "tspan");
-    tspan.setAttribute("class", "pptx-search-mark");
+    tspan.setAttribute("class", className);
     tspan.setAttribute(
       "style",
-      "paint-order:stroke;stroke:#fde047;stroke-width:4px",
+      active
+        ? "paint-order:stroke;stroke:#fb923c;stroke-width:5px"
+        : "paint-order:stroke;stroke:#fde047;stroke-width:4px",
     );
     tspan.textContent = text;
     return tspan;
@@ -84,10 +90,12 @@ function createSlideHighlightNode(
   const mark = htmlNamespace
     ? doc.createElementNS(htmlNamespace, "mark")
     : doc.createElement("mark");
-  mark.setAttribute("class", "pptx-search-mark");
+  mark.setAttribute("class", className);
   mark.setAttribute(
     "style",
-    "background-color:#fde047;color:inherit;border-radius:2px",
+    active
+      ? "background-color:#fb923c;color:inherit;border-radius:2px"
+      : "background-color:#fde047;color:inherit;border-radius:2px",
   );
   mark.textContent = text;
   return mark;
@@ -102,6 +110,7 @@ export function highlightSlideSvg(
   svg: string,
   query: string,
   options?: SearchMatchOptions,
+  activeOccurrence = -1,
 ): string {
   if (!query.trim()) return svg;
   try {
@@ -122,6 +131,7 @@ export function highlightSlideSvg(
       }
       current = walker.nextNode();
     }
+    let occurrence = 0;
     for (const node of targets) {
       const ranges = findMatchRanges(node.data, query, options);
       if (ranges.length === 0) continue;
@@ -144,8 +154,10 @@ export function highlightSlideSvg(
             node.data.slice(range.start, range.end),
             svgNamespace,
             htmlNamespace,
+            occurrence === activeOccurrence,
           ),
         );
+        occurrence += 1;
         cursor = range.end;
       }
       if (cursor < node.data.length) {

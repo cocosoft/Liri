@@ -184,5 +184,15 @@ export function createGatewayKernelRead(
         : messages.slice(offset);
     },
     listSessions: async () => provider.getKernelSessionList(),
+    listLiteSessions: async () => {
+      const sessions = await provider.getKernelSessionList();
+      if (sessions === null) return null;
+      return sessions.map((session) => ({
+        id: session.id,
+        ...(session.title !== undefined ? { title: session.title } : {}),
+        status: String(session.status),
+        updatedAt: new Date(session.updatedAt).toISOString(),
+      }));
+    },
   };
 }

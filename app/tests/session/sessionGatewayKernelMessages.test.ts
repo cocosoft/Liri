@@ -138,6 +138,46 @@ describe('SessionGateway 内核消息读取钩子（P3）', () => {
     void legacy;
   });
 
+  test('listLiteSessions 内核钩子：合并内核轻量摘要、排序与异常回退', async () => {
+    const root = newRoot();
+    const gateway = new SessionGateway({
+      storageConfig: { type: StorageType.FILESYSTEM, basePath: root },
+      kernelRead: {
+        listLiteSessions: async () => [
+          {
+            id: 's-lite-kernel',
+            title: 'Lite Kernel',
+            status: 'idle',
+            updatedAt: '2026-12-22T00:00:02.000Z',
+          },
+        ],
+      },
+    });
+    const lite = await gateway.listLiteSessions();
+    expect(lite.map((s) => s.id)).toContain('s-lite-kernel');
+    expect(lite.find((s) => s.id === 's-lite-kernel')?.title).toBe(
+      'Lite Kernel'
+    );
+
+    const badGateway = new SessionGateway({
+      storageConfig: { type: StorageType.FILESYSTEM, basePath: root },
+      kernelRead: {
+        listLiteSessions: async () => {
+          throw new Error('lite boom');
+        },
+      },
+    });
+    const fallback = await badGateway.listLiteSessions();
+    expect(fallback.some((s) => s.id === 's-lite-kernel')).toBe(false);
+
+    const nullGateway = new SessionGateway({
+      storageConfig: { type: StorageType.FILESYSTEM, basePath: root },
+      kernelRead: { listLiteSessions: async () => null },
+    });
+    const legacyOnly = await nullGateway.listLiteSessions();
+    expect(legacyOnly.some((s) => s.id === 's-lite-kernel')).toBe(false);
+  });
+
   test('钩子返回 null 或抛错 ⇒ 回退旧存储', async () => {
     const root = newRoot();
     const nullGateway = new SessionGateway({

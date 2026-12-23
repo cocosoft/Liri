@@ -9,6 +9,7 @@ import type {
   UnifiedSession,
   SessionFilter,
 } from '../types/UnifiedSession.js';
+import type { LiteSessionSummary } from './LiteSessionLister.js';
 
 export interface SessionGatewayKernelRead {
   getMessages?: (
@@ -19,6 +20,8 @@ export interface SessionGatewayKernelRead {
   listSessions?: (
     filter?: SessionFilter
   ) => Promise<UnifiedSession[] | null>;
+  /** 返回内核轻量会话摘要（null 表示未启用/回退旧存储） */
+  listLiteSessions?: () => Promise<LiteSessionSummary[] | null>;
 }
 
 type KernelReadProvider = () => SessionGatewayKernelRead | null;

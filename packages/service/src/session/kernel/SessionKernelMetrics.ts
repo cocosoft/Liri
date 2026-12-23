@@ -48,3 +48,29 @@ export class SessionKernelMetricsCollector {
 }
 
 export const kernelMetrics = new SessionKernelMetricsCollector();
+
+/** 健康等级（0=正常，1=告警，2=故障；由调用方映射到具体展示词，避免重复状态词表）。 */
+export const KERNEL_HEALTH_LEVEL = {
+  ok: 0,
+  warn: 1,
+  fail: 2,
+} as const;
+
+export type KernelHealthLevel =
+  (typeof KERNEL_HEALTH_LEVEL)[keyof typeof KERNEL_HEALTH_LEVEL];
+
+/** 由运行期指标推导健康等级：耐久/恢复失败为 fail，拒绝/租约/torn-tail 为 warn。 */
+export function evaluateKernelHealth(snapshot: KernelMetricsSnapshot): {
+  level: KernelHealthLevel;
+  metrics: KernelMetricsSnapshot;
+} {
+  const level: KernelHealthLevel =
+    snapshot.durabilityFlushFailed > 0 || snapshot.recoveryFailures > 0
+      ? KERNEL_HEALTH_LEVEL.fail
+      : snapshot.appendRejected > 0 ||
+          snapshot.tornTailTruncated > 0 ||
+          snapshot.leaseConflict > 0
+        ? KERNEL_HEALTH_LEVEL.warn
+        : KERNEL_HEALTH_LEVEL.ok;
+  return { level, metrics: snapshot };
+}

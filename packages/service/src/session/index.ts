@@ -95,9 +95,12 @@ export {
   type SessionProjectionOverlay,
 } from "./kernel/SessionMessageProjectionOverlay.js";
 export {
+  KERNEL_HEALTH_LEVEL,
   KERNEL_METRIC,
   SessionKernelMetricsCollector,
+  evaluateKernelHealth,
   kernelMetrics,
+  type KernelHealthLevel,
   type KernelMetricKey,
   type KernelMetricsSnapshot,
 } from "./kernel/SessionKernelMetrics.js";

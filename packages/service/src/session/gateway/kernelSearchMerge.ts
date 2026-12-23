@@ -71,6 +71,8 @@ export async function mergeKernelMessageSearch(params: {
   kernelResult: { results: FTSSearchResult[]; meta: FTSSearchMeta } | null;
   isKernelSession?: (sessionId: string) => Promise<boolean>;
   limit?: number;
+  /** 允许的会话范围（非本地租户必须传入 scopedIds；内核结果越界直接丢弃） */
+  allowedSessionIds?: Set<string>;
 }): Promise<{ results: FTSSearchResult[]; meta: FTSSearchMeta }> {
   if (params.kernelResult === null) return params.legacyResult;
   const ownership = new Map<string, boolean>();
@@ -89,6 +91,10 @@ export async function mergeKernelMessageSearch(params: {
     byId.set(result.document.id, result);
   }
   for (const result of params.kernelResult.results) {
+    if (params.allowedSessionIds) {
+      const sessionId = sessionIdOfResult(result);
+      if (!sessionId || !params.allowedSessionIds.has(sessionId)) continue;
+    }
     if (!byId.has(result.document.id)) {
       byId.set(result.document.id, result);
     }

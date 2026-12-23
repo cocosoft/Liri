@@ -107,7 +107,17 @@ export function packDocxDocument(
   for (let index = 0; index < items.length; index += 1) {
     const item = items[index]!;
     if (item.kind === "pageBreak") {
-      if (current.length > 0) flush();
+      if (current.length > 0) {
+        flush();
+      } else {
+        // 连续手动分页符（或文首分页符）在 Word 中会产生空白页，保留该页
+        pages.push("");
+        pageSections.push(currentSection);
+        if (pendingSection !== null) {
+          currentSection = pendingSection;
+          pendingSection = null;
+        }
+      }
       continue;
     }
     if (item.kind === "sectionBreak") {

@@ -50,6 +50,9 @@ interface DocxRendererProps {
   zoom?: number;
 }
 
+/** 预览缓存载荷版本（页眉页脚样式继承/空白页修复后旧缓存需回源重解析） */
+const DOCX_PREVIEW_CACHE_VERSION = 2;
+
 /** 标题/引用样式映射（Word 样式名 → 语义 HTML） */
 const DOCX_STYLE_MAP = [
   "p[style-name='Heading 1'] => h1:fresh",
@@ -120,10 +123,17 @@ function parseSectionChrome(raw: unknown): DocxSectionChrome | null {
 function parseCachedChrome(raw: string | undefined): DocxPageChrome | null {
   if (!raw) return null;
   try {
-    const parsed = JSON.parse(raw) as { sections?: unknown };
+    const parsed = JSON.parse(raw) as {
+      sections?: unknown;
+      cacheVersion?: unknown;
+    };
     if (!parsed || typeof parsed !== "object") return null;
-    // 新缓存必须包含分节页眉/页码信息；旧缓存缺少则回源重新解析
-    if (!Array.isArray(parsed.sections) || parsed.sections.length === 0) {
+    // 旧版缓存缺少样式继承/空白页修复，或缺少分节信息时回源重新解析
+    if (
+      parsed.cacheVersion !== DOCX_PREVIEW_CACHE_VERSION ||
+      !Array.isArray(parsed.sections) ||
+      parsed.sections.length === 0
+    ) {
       return null;
     }
     const sections: DocxSectionChrome[] = [];
@@ -273,7 +283,10 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
             file.id,
             outline.html,
             file.mtime,
-            JSON.stringify(prepared.chrome),
+            JSON.stringify({
+              ...prepared.chrome,
+              cacheVersion: DOCX_PREVIEW_CACHE_VERSION,
+            }),
           );
           setPreviewState("success");
         }

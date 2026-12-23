@@ -199,6 +199,96 @@ interface FieldState {
 interface HeaderFooterContext {
   files: Record<string, Uint8Array>;
   rels: Map<string, string>;
+  styles: DocxStyleSheet;
+}
+
+interface DocxStyleDef {
+  basedOn?: string;
+  pPr?: Element;
+  rPr?: Element;
+}
+
+interface DocxStyleSheet {
+  paragraphStyles: Map<string, DocxStyleDef>;
+  characterStyles: Map<string, DocxStyleDef>;
+  defaultPPr?: Element;
+  defaultRPr?: Element;
+}
+
+function childElement(
+  parent: Element | null | undefined,
+  localName: string,
+): Element | undefined {
+  if (!parent) return undefined;
+  return Array.from(parent.children).find(
+    (child) => child.localName === localName,
+  );
+}
+
+function findProperty(
+  sources: Array<Element | null | undefined>,
+  localName: string,
+): Element | undefined {
+  for (const source of sources) {
+    const child = childElement(source, localName);
+    if (child) return child;
+  }
+  return undefined;
+}
+
+function parseDocxStyles(xml: string | undefined): DocxStyleSheet {
+  const sheet: DocxStyleSheet = {
+    paragraphStyles: new Map(),
+    characterStyles: new Map(),
+  };
+  if (!xml) return sheet;
+  try {
+    const doc = new DOMParser().parseFromString(xml, "application/xml");
+    if (doc.getElementsByTagName("parsererror").length > 0) return sheet;
+    const docDefaults = doc.getElementsByTagNameNS("*", "docDefaults")[0];
+    if (docDefaults) {
+      const pPrDefault = docDefaults.getElementsByTagNameNS("*", "pPrDefault")[0];
+      const rPrDefault = docDefaults.getElementsByTagNameNS("*", "rPrDefault")[0];
+      sheet.defaultPPr = pPrDefault ? childElement(pPrDefault, "pPr") : undefined;
+      sheet.defaultRPr = rPrDefault ? childElement(rPrDefault, "rPr") : undefined;
+    }
+    for (const styleEl of Array.from(
+      doc.getElementsByTagNameNS("*", "style"),
+    )) {
+      const type = attrOf(styleEl, "type");
+      if (type !== "paragraph" && type !== "character") continue;
+      const styleId = attrOf(styleEl, "styleId");
+      if (!styleId) continue;
+      const basedOnEl = childElement(styleEl, "basedOn");
+      const def: DocxStyleDef = {
+        basedOn: basedOnEl ? attrOf(basedOnEl, "val") : undefined,
+        pPr: childElement(styleEl, "pPr"),
+        rPr: childElement(styleEl, "rPr"),
+      };
+      if (type === "paragraph") sheet.paragraphStyles.set(styleId, def);
+      else sheet.characterStyles.set(styleId, def);
+    }
+  } catch {
+    // @ignore-catch — styles.xml 损坏时不影响页眉页脚基础渲染
+  }
+  return sheet;
+}
+
+function collectStyleChain(
+  styleId: string | undefined,
+  styles: Map<string, DocxStyleDef>,
+): DocxStyleDef[] {
+  const chain: DocxStyleDef[] = [];
+  const seen = new Set<string>();
+  let current = styleId;
+  while (current && !seen.has(current) && chain.length < 12) {
+    seen.add(current);
+    const def = styles.get(current);
+    if (!def) break;
+    chain.push(def);
+    current = def.basedOn;
+  }
+  return chain;
 }
 
 const IMAGE_MIME_BY_EXT: Record<string, string> = {
@@ -353,11 +443,11 @@ function borderCssStyle(val: string): string {
   return "solid";
 }
 
-function parseParagraphStyleParts(pPr: Element | null): string[] {
-  if (!pPr) return [];
+function parseParagraphStyleParts(
+  sources: Array<Element | null | undefined>,
+): string[] {
   const parts: string[] = [];
-  const children = Array.from(pPr.children);
-  const pBdr = children.find((child) => child.localName === "pBdr");
+  const pBdr = findProperty(sources, "pBdr");
   if (pBdr) {
     for (const side of ["top", "right", "bottom", "left"] as const) {
       const borderEl = Array.from(pBdr.children).find(
@@ -385,7 +475,7 @@ function parseParagraphStyleParts(pPr: Element | null): string[] {
       }
     }
   }
-  const spacing = children.find((child) => child.localName === "spacing");
+  const spacing = findProperty(sources, "spacing");
   if (spacing) {
     const before = Number(attrOf(spacing, "before"));
     const after = Number(attrOf(spacing, "after"));
@@ -396,7 +486,7 @@ function parseParagraphStyleParts(pPr: Element | null): string[] {
       parts.push(`margin-bottom:${Math.round((after / 15) * 10) / 10}px`);
     }
   }
-  const shd = children.find((child) => child.localName === "shd");
+  const shd = findProperty(sources, "shd");
   if (shd) {
     const fill = attrOf(shd, "fill");
     if (fill && /^[0-9a-fA-F]{6}$/.test(fill)) {
@@ -407,10 +497,18 @@ function parseParagraphStyleParts(pPr: Element | null): string[] {
 }
 
 function renderParagraph(p: Element, ctx: HeaderFooterContext): string {
-  const pPr = Array.from(p.children).find((child) => child.localName === "pPr");
-  const pPrChildren = pPr ? Array.from(pPr.children) : [];
-  const findPPr = (name: string) =>
-    pPrChildren.find((child) => child.localName === name);
+  const pPr = childElement(p, "pPr");
+  const pStyleEl = childElement(pPr, "pStyle");
+  const paragraphStyleChain = collectStyleChain(
+    pStyleEl ? attrOf(pStyleEl, "val") : undefined,
+    ctx.styles.paragraphStyles,
+  );
+  const pPrSources: Array<Element | null | undefined> = [
+    pPr,
+    ...paragraphStyleChain.map((style) => style.pPr),
+    ctx.styles.defaultPPr,
+  ];
+  const findPPr = (name: string) => findProperty(pPrSources, name);
   const jc = findPPr("jc");
   const alignRaw = jc ? attrOf(jc, "val") : undefined;
   const align =
@@ -423,7 +521,7 @@ function renderParagraph(p: Element, ctx: HeaderFooterContext): string {
           : undefined;
   const tabStops = parseTabStops(findPPr("tabs"));
   const hasTabStops = tabStops.length > 0;
-  const paragraphStyles = parseParagraphStyleParts(pPr ?? null);
+  const paragraphStyles = parseParagraphStyleParts(pPrSources);
 
   const fields: FieldState[] = [];
   const suppressed = () =>
@@ -489,42 +587,50 @@ function renderParagraph(p: Element, ctx: HeaderFooterContext): string {
       return;
     }
     if (local === "r") {
-      const rPr = Array.from(el.children).find(
-        (child) => child.localName === "rPr",
+      const rPr = childElement(el, "rPr");
+      const rStyleEl = childElement(rPr, "rStyle");
+      const characterStyleChain = collectStyleChain(
+        rStyleEl ? attrOf(rStyleEl, "val") : undefined,
+        ctx.styles.characterStyles,
       );
+      const rPrSources: Array<Element | null | undefined> = [
+        rPr,
+        ...characterStyleChain.map((style) => style.rPr),
+        ...paragraphStyleChain.map((style) => style.rPr),
+        ctx.styles.defaultRPr,
+      ];
       const styles: string[] = [];
-      if (rPr) {
-        const children = Array.from(rPr.children);
-        const find = (name: string) =>
-          children.find((child) => child.localName === name) ?? null;
-        if (isEnabledProp(find("b"))) styles.push("font-weight:700");
-        if (isEnabledProp(find("i"))) styles.push("font-style:italic");
-        const u = find("u");
-        if (u && isEnabledProp(u)) styles.push("text-decoration:underline");
-        if (isEnabledProp(find("strike"))) styles.push("text-decoration:line-through");
-        const sz = find("sz");
-        const szVal = sz ? Number(attrOf(sz, "val")) : Number.NaN;
-        if (Number.isFinite(szVal) && szVal > 0) {
-          styles.push(`font-size:${Math.round(szVal / 2 * (96 / 72) * 10) / 10}px`);
+      const find = (name: string) => findProperty(rPrSources, name) ?? null;
+      if (isEnabledProp(find("b"))) styles.push("font-weight:700");
+      if (isEnabledProp(find("i"))) styles.push("font-style:italic");
+      const u = find("u");
+      const uVal = u ? attrOf(u, "val") : undefined;
+      if (u && uVal !== "none" && isEnabledProp(u)) {
+        styles.push("text-decoration:underline");
+      }
+      if (isEnabledProp(find("strike"))) styles.push("text-decoration:line-through");
+      const sz = find("sz");
+      const szVal = sz ? Number(attrOf(sz, "val")) : Number.NaN;
+      if (Number.isFinite(szVal) && szVal > 0) {
+        styles.push(`font-size:${Math.round(szVal / 2 * (96 / 72) * 10) / 10}px`);
+      }
+      const rFonts = find("rFonts");
+      if (rFonts) {
+        const font =
+          attrOf(rFonts, "eastAsia") ??
+          attrOf(rFonts, "ascii") ??
+          attrOf(rFonts, "hAnsi");
+        if (font) {
+          const safeFont = font.replace(/["'<>;{}]/g, "");
+          styles.push(
+            `font-family:'${safeFont}', 'Microsoft YaHei', sans-serif`,
+          );
         }
-        const rFonts = find("rFonts");
-        if (rFonts) {
-          const font =
-            attrOf(rFonts, "eastAsia") ??
-            attrOf(rFonts, "ascii") ??
-            attrOf(rFonts, "hAnsi");
-          if (font) {
-            const safeFont = font.replace(/["'<>;{}]/g, "");
-            styles.push(
-              `font-family:'${safeFont}', 'Microsoft YaHei', sans-serif`,
-            );
-          }
-        }
-        const color = find("color");
-        const colorVal = color ? attrOf(color, "val") : undefined;
-        if (colorVal && /^[0-9a-fA-F]{6}$/.test(colorVal)) {
-          styles.push(`color:#${colorVal}`);
-        }
+      }
+      const color = find("color");
+      const colorVal = color ? attrOf(color, "val") : undefined;
+      if (colorVal && /^[0-9a-fA-F]{6}$/.test(colorVal)) {
+        styles.push(`color:#${colorVal}`);
       }
       const before = html.length;
       for (const child of Array.from(el.childNodes)) walk(child);
@@ -825,6 +931,7 @@ export function prepareDocxPreview(input: ArrayBuffer): PreparedDocxPreview {
     files[name] ? strFromU8(files[name]!) : undefined;
 
   const documentXml = readText("word/document.xml") ?? "";
+  const styleSheet = parseDocxStyles(readText("word/styles.xml"));
   const rels = parseRelationships(
     readText("word/_rels/document.xml.rels"),
   );
@@ -853,6 +960,7 @@ export function prepareDocxPreview(input: ArrayBuffer): PreparedDocxPreview {
     const html = renderHeaderFooterXml(readText(path), {
       files,
       rels: partRels,
+      styles: styleSheet,
     });
     renderPartCache.set(path, html);
     return html;

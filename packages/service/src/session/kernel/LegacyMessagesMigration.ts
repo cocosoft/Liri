@@ -72,6 +72,39 @@ export function parseLegacyMessagesJsonl(raw: string): LegacyParseResult {
   return { messages, badLines, emptyLines };
 }
 
+/**
+ * v0 messages.jsonl 顶层使用 `timestamp`（毫秒数/ISO 字符串），而 MessageToEventMigrator
+ * 读取 createdAt/updatedAt/startedAt；此处解析旧时间字段作为 baseTime，避免迁移后
+ * 所有事件时间退化为固定基准值（会破坏列表排序/最近活动时间）。
+ */
+function resolveLegacyMessageTimeMs(message: Message): number | null {
+  const raw = message as unknown as {
+    timestamp?: unknown;
+    startedAt?: unknown;
+    createdAt?: unknown;
+    updatedAt?: unknown;
+  };
+  const candidates = [
+    raw.startedAt,
+    raw.createdAt,
+    raw.updatedAt,
+    raw.timestamp,
+  ];
+  for (const value of candidates) {
+    if (value instanceof Date) {
+      const ms = value.getTime();
+      if (Number.isFinite(ms)) return ms;
+      continue;
+    }
+    if (typeof value === 'number' && Number.isFinite(value)) return value;
+    if (typeof value === 'string') {
+      const ms = Date.parse(value);
+      if (Number.isFinite(ms)) return ms;
+    }
+  }
+  return null;
+}
+
 export function convertLegacyMessagesToEvents(
   messages: readonly Message[],
   sessionId: string
@@ -88,10 +121,11 @@ export function convertLegacyMessagesToEvents(
   for (let i = 0; i < messages.length; i++) {
     const message = messages[i];
     try {
+      const baseTime = resolveLegacyMessageTimeMs(message) ?? 1700000000000;
       const converted = migrator.convertMessage(
         message,
         nextSeq,
-        1700000000000
+        baseTime
       );
       for (const event of converted.events) {
         events.push({

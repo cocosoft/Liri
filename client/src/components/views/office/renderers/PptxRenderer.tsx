@@ -42,7 +42,7 @@ import SearchOptionToggles, {
 
 const SLIDE_SEPARATOR = "|||PPTX_SLIDE|||";
 /** 预览缓存载荷版本（懒渲染按页缓存/分组展开/文本溢出/隐藏页标记） */
-const PPTX_PREVIEW_CACHE_VERSION = 7;
+const PPTX_PREVIEW_CACHE_VERSION = 8;
 
 interface PptxCacheMeta {
   notes: string[];
@@ -1225,7 +1225,22 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
             ref={stageRef}
             tabIndex={0}
             data-testid="pptx-stage"
-            onClick={() => {
+            onClick={(event) => {
+              const anchor = (event.target as HTMLElement | null)?.closest?.(
+                "a",
+              );
+              if (anchor) {
+                const href = anchor.getAttribute("href") ?? "";
+                const jump = /^#pptx-slide-(\d+)$/.exec(href);
+                if (jump) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  goToSlide(Number(jump[1]));
+                  return;
+                }
+                // 外部超链接走默认新标签打开，不触发翻页
+                return;
+              }
               // 放映态点击舞台翻到下一页（与幻灯片放映习惯一致）；拖拽平移后不触发翻页
               if (stageDragMovedRef.current) {
                 stageDragMovedRef.current = false;

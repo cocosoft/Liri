@@ -6,6 +6,7 @@ import FileExplorerPage from "../components/views/FileExplorerPage";
 import KnowledgePage from "../components/views/KnowledgePage";
 import AgentPage from "../components/views/AgentPage";
 import { fileService } from "../services/fileService";
+import { http } from "../services/httpClient";
 import { useFileStore } from "../stores/fileStore";
 
 vi.mock("../services/agentService", () => ({
@@ -96,6 +97,39 @@ describe("FileExplorerPage", () => {
       expect(screen.getByTestId("code-preview-search")).toBeInTheDocument(),
     );
     expect(document.body.textContent).toContain("const a = 1;");
+  });
+
+  it("图片预览弹窗带鉴权读取文件流，不直连无鉴权 URL", async () => {
+    vi.spyOn(fileService, "listDir").mockResolvedValue([
+      { name: "photo.png", path: "E:\\output\\photo.png", type: "file", size: 32 },
+    ]);
+    const httpGet = vi.spyOn(http, "get").mockResolvedValue({
+      ok: true,
+      data: new Blob(["png"], { type: "image/png" }),
+    } as never);
+    Object.defineProperty(URL, "createObjectURL", {
+      value: vi.fn(() => "blob:file-explorer-image"),
+      configurable: true,
+      writable: true,
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      value: vi.fn(),
+      configurable: true,
+      writable: true,
+    });
+    render(
+      <MemoryRouter>
+        <FileExplorerPage />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByText("👁️ 预览"));
+    const img = (await screen.findByAltText("photo.png")) as HTMLImageElement;
+    expect(img.src).toBe("blob:file-explorer-image");
+    expect(httpGet).toHaveBeenCalledWith(
+      `/api/file/stream?path=${encodeURIComponent("E:\\output\\photo.png")}`,
+      { responseType: "blob" },
+    );
   });
 });
 

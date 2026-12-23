@@ -7,7 +7,6 @@ import { useToastStore } from "../../stores/toastStore";
 import { SkeletonTable } from "../common/Skeleton";
 import SearchInput from "../common/SearchInput";
 import { fileService } from "../../services/fileService";
-import { buildBackendFileHtmlUrl } from "../../services/backendUrl";
 import type {
   FileEntry,
   FileCategory,
@@ -19,6 +18,7 @@ import FileListView from "./FileListView";
 import DirectoryTree from "./DirectoryTree";
 import DetailedFileList from "./DetailedFileList";
 import CodePreview from "../ChatArea/CodePreview";
+import ImagePreview from "../ChatArea/ImagePreview";
 import MarkdownRenderer from "../ChatArea/MarkdownRenderer";
 import { currentLocale } from "../../utils/format";
 import { formatJsonContent } from "../../utils/jsonPreview";
@@ -297,13 +297,12 @@ function FileExplorerPage() {
         setPreviewLoading(true);
         const fileType = getFilePreviewType(entry.name);
 
-        // 2026-12-03：图片走文件白名单二进制服务，不能经 /v1/files/read 按文本读取
-        //（否则 content 是乱码，<img src={content}> 必裂图）。
+        // 图片不走 /v1/files/read 文本读取，交由 ImagePreview 经 /api/file/stream 带鉴权读取
         if (fileType === "image") {
           setPreviewFile({
             name: entry.name,
             path: entry.path,
-            content: buildBackendFileHtmlUrl(entry.path),
+            content: "",
             type: fileType,
             size: entry.size,
           });
@@ -891,9 +890,7 @@ function FilePreviewModal({
   onSendToAI,
   onSaveToKnowledge,
 }: FilePreviewModalProps) {
-  const { t } = useTranslation();
   const [copySuccess, setCopySuccess] = useState(false);
-  const [imageError, setImageError] = useState(false);
 
   const handleCopyContent = async () => {
     try {
@@ -921,32 +918,8 @@ function FilePreviewModal({
           copySuccess={copySuccess}
           showCopy={false}
         />
-        <div className="flex-1 overflow-auto p-4 bg-gray-50 dark:bg-gray-900 flex items-center justify-center">
-          {imageError ? (
-            <div className="text-center text-gray-400 dark:text-gray-500">
-              <svg
-                className="w-12 h-12 mx-auto mb-2"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z"
-                />
-              </svg>
-              <p className="text-sm">{t("files.imageLoadFailed")}</p>
-            </div>
-          ) : (
-            <img
-              src={preview.content}
-              alt={preview.name}
-              className="max-w-full max-h-full object-contain rounded-lg"
-              onError={() => setImageError(true)}
-            />
-          )}
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <ImagePreview file={preview} />
         </div>
       </ModalOverlay>
     );

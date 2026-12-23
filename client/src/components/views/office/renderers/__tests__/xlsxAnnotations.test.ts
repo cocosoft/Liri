@@ -23,7 +23,9 @@ function makeAnnotatedZip(): ArrayBuffer {
     "xl/workbook.xml": strToU8(
       `${dec}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ` +
         'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
-        '<sheets><sheet name="数据" sheetId="1" r:id="rId1"/></sheets></workbook>',
+        '<sheets><sheet name="数据" sheetId="1" r:id="rId1"/></sheets>' +
+        '<definedNames><definedName name="_xlnm.Print_Area" localSheetId="0">\'数据\'!$A$1:$C$3</definedName></definedNames>' +
+        "</workbook>",
     ),
     "xl/_rels/workbook.xml.rels": strToU8(
       `${dec}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
@@ -32,7 +34,10 @@ function makeAnnotatedZip(): ArrayBuffer {
     ),
     "xl/worksheets/sheet1.xml": strToU8(
       `${dec}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
-        '<sheetViews><sheetView showGridLines="0" workbookViewId="0"/></sheetViews><sheetData/>' +
+        '<sheetViews><sheetView showGridLines="0" workbookViewId="0"/></sheetViews>' +
+        '<cols><col min="2" max="3" outlineLevel="1"/></cols>' +
+        '<sheetData><row r="2" outlineLevel="1"><c r="A2"><v>1</v></c></row></sheetData>' +
+        '<pageSetup orientation="landscape" paperSize="9" scale="80"/>' +
         "<hyperlinks>" +
         '<hyperlink ref="A1" r:id="rIdH" tooltip="官网"/>' +
         '<hyperlink ref="B2" location="其他!A1"/>' +
@@ -83,6 +88,15 @@ describe("xlsxAnnotations 批注/超链接/网格线/文本方向", () => {
         },
       ],
     });
+    expect(sheet?.outline?.rows.get(1)).toBe(1);
+    expect(sheet?.outline?.cols.get(1)).toBe(1);
+    expect(sheet?.outline?.cols.get(2)).toBe(1);
+    expect(sheet?.printSetup).toEqual({
+      printArea: "A1:C3",
+      orientation: "landscape",
+      paperSize: 9,
+      scale: 80,
+    });
   });
 
   it("批注/超链接/网格线写入表格模型（含空白批注单元格）", () => {
@@ -114,6 +128,14 @@ describe("xlsxAnnotations 批注/超链接/网格线/文本方向", () => {
           conditions: [{ operator: "greaterThan", value: "5" }],
         },
       ],
+    });
+    expect(model.rowOutlineLevels).toEqual([0, 1, 0]);
+    expect(model.colOutlineLevels).toEqual([0, 1, 1]);
+    expect(model.printSetup).toMatchObject({
+      printArea: "A1:C3",
+      orientation: "landscape",
+      paperSize: 9,
+      scale: 80,
     });
   });
 

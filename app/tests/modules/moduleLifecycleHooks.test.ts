@@ -56,6 +56,40 @@ describe('A4-0 模块生命周期钩子（ModuleRegistry）', () => {
     expect(order).toEqual(['initialize', 'onReady', 'destroy', 'onDestroy']);
   });
 
+  it('并发初始化共享依赖模块 ⇒ 只初始化/激活一次（单飞去重）', async () => {
+    const registry = new ModuleRegistry();
+    let sharedInitCount = 0;
+    let sharedReadyCount = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    registry.register(
+      makeDef({
+        id: 'shared',
+        initialize: async () => {
+          sharedInitCount += 1;
+          await gate;
+        },
+        onReady: async () => {
+          sharedReadyCount += 1;
+        },
+      })
+    );
+    registry.register(makeDef({ id: 'consumer-a', dependencies: ['shared'] }));
+    registry.register(makeDef({ id: 'consumer-b', dependencies: ['shared'] }));
+
+    const pA = registry.initialize('consumer-a');
+    const pB = registry.initialize('consumer-b');
+    await Promise.resolve();
+    release();
+    await Promise.all([pA, pB]);
+
+    expect(sharedInitCount).toBe(1);
+    expect(sharedReadyCount).toBe(1);
+    expect(registry.getStatistics().initialized).toBe(3);
+  });
+
   it('onReady / onDestroy 抛错被隔离：不阻断初始化与销毁', async () => {
     const registry = new ModuleRegistry();
     let initialized = false;

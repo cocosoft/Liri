@@ -194,8 +194,13 @@ function makeAnnotatedWorkbookBlob(): Blob {
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(
     wb,
-    XLSX.utils.aoa_to_sheet([["官网", ""]]),
+    XLSX.utils.aoa_to_sheet([["官网", "跳转"]]),
     "数据",
+  );
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.aoa_to_sheet([["目标", "值"]]),
+    "其他",
   );
   const buf = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
   const files = unzipSync(new Uint8Array(buf));
@@ -213,7 +218,7 @@ function makeAnnotatedWorkbookBlob(): Blob {
   }
   sheet = sheet.replace(
     "</worksheet>",
-    '<hyperlinks><hyperlink ref="A1" r:id="rIdHl" tooltip="官网"/></hyperlinks></worksheet>',
+    '<hyperlinks><hyperlink ref="A1" r:id="rIdHl" tooltip="官网"/><hyperlink ref="B1" location="其他!A1" tooltip="内部跳转"/></hyperlinks></worksheet>',
   );
   files["xl/worksheets/sheet1.xml"] = strToU8(sheet);
   const relsPath = "xl/worksheets/_rels/sheet1.xml.rels";
@@ -654,6 +659,29 @@ describe("XlsxRenderer 表格预览", () => {
     expect(link).toHaveAttribute("target", "_blank");
     const cell = container.querySelector('td[data-cell="0:0"]');
     expect(cell?.className).toContain("border-transparent");
+  });
+
+  it("内部超链接点击跳转到目标工作表与单元格", async () => {
+    downloadMock.mockResolvedValue({
+      ok: true,
+      data: makeAnnotatedWorkbookBlob(),
+    });
+    render(<XlsxRenderer file={file} />);
+    const internal = await screen.findByRole("link", { name: "跳转" });
+    expect(internal).toHaveAttribute("href", "#其他!A1");
+    fireEvent.click(internal);
+    await waitFor(() => {
+      expect(screen.getByRole("tab", { name: "其他" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("xlsx-formula-value")).toHaveTextContent(
+        "目标",
+      );
+    });
+    expect(screen.getByTestId("xlsx-address")).toHaveTextContent("A1");
   });
 
   it("zoom 由表格自身消费（CSS zoom），不依赖外层 scale", async () => {

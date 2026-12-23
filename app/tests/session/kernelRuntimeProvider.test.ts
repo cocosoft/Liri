@@ -2,7 +2,7 @@
  * 阶段 P3：生产内核运行时懒构造提供器测试。
  */
 import { afterEach, describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
@@ -580,6 +580,35 @@ describe('内核运行时生产提供器（P3）', () => {
         .getKernelStreamRead()!
         .readSessionMessages('s-only-disabled')
     ).toBeNull();
+    await provider.close();
+  });
+
+  test('new-sessions 模式：无旧资产的新会话首次写入即路由内核', async () => {
+    const { dataDir, hash, policyPath, kernelRoot } = setupPaths();
+    const store = new SessionCanaryPolicyStore(policyPath);
+    await store.save({
+      ...DEFAULT_SESSION_CANARY_POLICY,
+      mode: 'new-sessions',
+    });
+    const provider = createKernelRuntimeProvider({
+      dataDir,
+      worktreeHash: hash,
+    });
+    const append = provider.getKernelStreamAppend();
+    expect(append).not.toBeNull();
+    const result = await append!(
+      's-brand-new',
+      ev(0, 'turn/start', { turn: 1 }, 's-brand-new')
+    );
+    expect(result.ok).toBe(true);
+    const policy = await store.load();
+    expect(policy.switched).toContain('s-brand-new');
+    const events = await provider.readEventsForFork('s-brand-new');
+    expect(events?.map((e) => e.type)).toEqual(['turn/start']);
+    expect(
+      existsSync(join(dataDir, 'sessions', hash, 's-brand-new', 'events.jsonl'))
+    ).toBe(false);
+    void kernelRoot;
     await provider.close();
   });
 

@@ -95,6 +95,55 @@ import {
 
 const logger = getLogger("runtime:api:CoreAPIImpl");
 
+export class SessionHistoryCursorError extends Error {
+  readonly code = "invalid_cursor";
+  constructor(reason: string) {
+    super(`invalid_cursor: ${reason}`);
+    this.name = "SessionHistoryCursorError";
+  }
+}
+
+interface SessionHistoryCursorPayload {
+  v: 1;
+  sessionId: string;
+  scope: string;
+  before: number;
+  boundaryId?: string;
+}
+
+function encodeSessionHistoryCursor(
+  payload: SessionHistoryCursorPayload,
+): string {
+  return Buffer.from(JSON.stringify(payload), "utf-8").toString("base64url");
+}
+
+function decodeSessionHistoryCursor(
+  token: string,
+): SessionHistoryCursorPayload {
+  let parsed: Partial<SessionHistoryCursorPayload>;
+  try {
+    parsed = JSON.parse(
+      Buffer.from(token, "base64url").toString("utf-8"),
+    ) as Partial<SessionHistoryCursorPayload>;
+  } catch {
+    // @ignore-catch — 非法 cursor 通过下方类型化错误明确拒绝
+    throw new SessionHistoryCursorError("malformed token");
+  }
+  if (
+    parsed.v !== 1 ||
+    typeof parsed.sessionId !== "string" ||
+    parsed.sessionId.length === 0 ||
+    typeof parsed.scope !== "string" ||
+    typeof parsed.before !== "number" ||
+    !Number.isFinite(parsed.before) ||
+    parsed.before < 0 ||
+    (parsed.boundaryId !== undefined && typeof parsed.boundaryId !== "string")
+  ) {
+    throw new SessionHistoryCursorError("invalid payload");
+  }
+  return parsed as SessionHistoryCursorPayload;
+}
+
 /**
  * N-55（2026-09-20，长会话读性能）：事件派生结果的消息形状（供派生缓存复用）。
  */
@@ -196,6 +245,7 @@ export class SessionMessagesRead {
       limit?: number;
       before?: number;
       maxVisible?: number;
+      cursor?: string;
       /** P0-4：`true` = 审计视图（含 PDCA 步骤消息）；缺省只返回用户面消息 */
       includeTaskMessages?: boolean;
     },
@@ -213,11 +263,15 @@ export class SessionMessagesRead {
       lastEventSeq?: number;
     }>;
     hasMore: boolean;
+    nextCursor?: string;
+    backwardsCursor?: string;
+    projectionRevision?: string;
   }> {
     if (!(await this._canReadSession(sessionId))) {
       logger.warn("拒绝读取他人会话消息（事件派生读取）", { sessionId });
       return { messages: [], hasMore: false };
     }
+    const effectiveQuery = this._resolveHistoryQuery(sessionId, query);
     // P2-1（2026-08-23）：优先 events 统一派生（评审 G7）——事件聚合为基线 +
     // 投影做版本覆盖。事件派生返回 user/assistant 聚合消息（tool 信息嵌入 blocks），
     // 与前端渲染契约一致；投影（messages.jsonl）含独立 tool 消息（1601/1634）且
@@ -236,7 +290,12 @@ export class SessionMessagesRead {
           visible as unknown as UnifiedMessage[],
         );
         const afterApproval = Date.now();
-        const out = this._paginateMessages(visible, query);
+        const out = this._finalizeHistoryPage(
+          sessionId,
+          effectiveQuery,
+          visible,
+          this._paginateMessages(visible, effectiveQuery),
+        );
         // N-55 分段计时：日志级别为 DEBUG（2026-09-20 由 INFO 降级）—— 常规会话读
         // 每次都打计时行属噪音，需要观测时把日志级别调到 DEBUG 即可。
         logger.debug("[perf] getSessionMessages", {
@@ -283,9 +342,12 @@ export class SessionMessagesRead {
             // 分页游标透传（方案 C）
             lastEventSeq: m.lastEventSeq,
           }));
-          return this._paginateMessages(
-            dedupeMessagesToolCallBlocks(mapped),
-            query,
+          const fallbackMapped = dedupeMessagesToolCallBlocks(mapped);
+          return this._finalizeHistoryPage(
+            sessionId,
+            effectiveQuery,
+            fallbackMapped,
+            this._paginateMessages(fallbackMapped, effectiveQuery),
           );
         }
       }
@@ -347,7 +409,102 @@ export class SessionMessagesRead {
         metadata: msg.metadata as Record<string, unknown> | undefined,
       };
     });
-    return this._paginateMessages(dedupeMessagesToolCallBlocks(mapped), query);
+    const memoryMapped = dedupeMessagesToolCallBlocks(mapped);
+    return this._finalizeHistoryPage(
+      sessionId,
+      effectiveQuery,
+      memoryMapped,
+      this._paginateMessages(memoryMapped, effectiveQuery),
+    );
+  }
+
+  private _resolveHistoryQuery(
+    sessionId: string,
+    query?: {
+      limit?: number;
+      before?: number;
+      maxVisible?: number;
+      cursor?: string;
+      includeTaskMessages?: boolean;
+    },
+  ):
+    | {
+        limit?: number;
+        before?: number;
+        maxVisible?: number;
+        includeTaskMessages?: boolean;
+        cursorBoundaryId?: string;
+        cursorExclusive?: boolean;
+      }
+    | undefined {
+    if (!query?.cursor) return query;
+    const parsed = decodeSessionHistoryCursor(query.cursor);
+    if (parsed.sessionId !== sessionId) {
+      throw new SessionHistoryCursorError("session mismatch");
+    }
+    const scope = query.includeTaskMessages ? "all" : "user";
+    if (parsed.scope !== scope) {
+      throw new SessionHistoryCursorError("scope mismatch");
+    }
+    return {
+      ...query,
+      before: parsed.before,
+      cursorBoundaryId: parsed.boundaryId,
+      cursorExclusive: true,
+    };
+  }
+
+  private _finalizeHistoryPage<
+    T extends {
+      id?: string;
+      lastEventSeq?: number;
+      firstEventSeq?: number;
+      timestamp?: number;
+    },
+  >(
+    sessionId: string,
+    query:
+      | {
+          includeTaskMessages?: boolean;
+          cursorExclusive?: boolean;
+        }
+      | undefined,
+    allMessages: T[],
+    page: { messages: T[]; hasMore: boolean },
+  ): {
+    messages: T[];
+    hasMore: boolean;
+    nextCursor?: string;
+    backwardsCursor?: string;
+    projectionRevision?: string;
+  } {
+    const key = (m: T): number =>
+      m.firstEventSeq ?? m.lastEventSeq ?? m.timestamp ?? 0;
+    let maxSeq = 0;
+    for (const m of allMessages) {
+      const seq = m.lastEventSeq ?? m.firstEventSeq ?? m.timestamp ?? 0;
+      if (seq > maxSeq) maxSeq = seq;
+    }
+    const scope = query?.includeTaskMessages ? "all" : "user";
+    const projectionRevision = `${maxSeq}:${allMessages.length}`;
+    const first = page.messages[0];
+    const last = page.messages[page.messages.length - 1];
+    const encodeBoundary = (m: T): string =>
+      encodeSessionHistoryCursor({
+        v: 1,
+        sessionId,
+        scope,
+        before: key(m),
+        ...(m.id !== undefined ? { boundaryId: m.id } : {}),
+      });
+    return {
+      ...page,
+      ...(page.hasMore && first !== undefined
+        ? { nextCursor: encodeBoundary(first) }
+        : {}),
+      ...(last !== undefined ? { backwardsCursor: encodeBoundary(last) } : {}),
+      projectionRevision,
+    };
   }
 
   /**
@@ -391,6 +548,7 @@ export class SessionMessagesRead {
    */
   private _paginateMessages<
     T extends {
+      id?: string;
       lastEventSeq?: number;
       firstEventSeq?: number;
       timestamp?: number;
@@ -404,6 +562,8 @@ export class SessionMessagesRead {
       before?: number;
       maxVisible?: number;
       includeTaskMessages?: boolean;
+      cursorBoundaryId?: string;
+      cursorExclusive?: boolean;
     },
   ): { messages: T[]; hasMore: boolean } {
     // P0-4（2026-11-05）：**任务分区过滤**放在分页之前 —— 分页预算只算用户面消息，
@@ -431,7 +591,23 @@ export class SessionMessagesRead {
       // 实测会话开头有 `1,1 / 2,2 / 3,3`）⇒ 用 `<` 会把与边界同 seq 的消息漏掉
       // （总条数落在 limit+1..limit+5 的会话会丢条）。改用 `<=` 保证不丢，
       // 边界条目会重复返回，由前端 `loadOlderMessagesImpl` 按 id 去重消除。
-      filtered = filtered.filter((m) => key(m) <= (query.before as number));
+      if (query.cursorExclusive) {
+        if (query.cursorBoundaryId) {
+          const boundaryIndex = normalized.findIndex(
+            (m) => m.id === query.cursorBoundaryId,
+          );
+          filtered =
+            boundaryIndex >= 0
+              ? normalized.slice(0, boundaryIndex)
+              : normalized.filter((m) => key(m) < (query.before as number));
+        } else {
+          filtered = normalized.filter(
+            (m) => key(m) < (query.before as number),
+          );
+        }
+      } else {
+        filtered = filtered.filter((m) => key(m) <= (query.before as number));
+      }
     }
 
     // #27（2026-10-30）：**可见条目预算**优先 —— 工具记录会被前端折叠进 assistant 的

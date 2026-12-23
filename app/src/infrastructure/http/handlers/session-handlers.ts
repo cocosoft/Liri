@@ -525,6 +525,7 @@ export async function handleGetSessionMessages(
     const url = new URL(req.url ?? '', LOCAL_REQUEST_BASE_URL);
     const limitParam = url.searchParams.get('limit');
     const beforeParam = url.searchParams.get('before');
+    const cursorParam = url.searchParams.get('cursor');
     // #27（2026-10-30）：可见条目预算（非 tool 消息条数）—— 工具记录不占首屏预算
     const maxVisibleParam = url.searchParams.get('maxVisible');
     // P0-4（2026-11-05）：任务分区（PDCA 步骤消息）默认不返回；审计视图显式 `?includeTask=1`
@@ -532,6 +533,7 @@ export async function handleGetSessionMessages(
     const result = await coreAPI.getSessionMessages(sessionId, {
       limit: limitParam ? parseInt(limitParam, 10) : undefined,
       before: beforeParam ? parseInt(beforeParam, 10) : undefined,
+      ...(cursorParam ? { cursor: cursorParam } : {}),
       maxVisible: maxVisibleParam ? parseInt(maxVisibleParam, 10) : undefined,
       includeTaskMessages:
         includeTaskParam === '1' || includeTaskParam === 'true',
@@ -570,6 +572,13 @@ export async function handleGetSessionMessages(
     });
     res.end(body);
   } catch (err) {
+    if (
+      err instanceof Error &&
+      (err as { code?: string }).code === 'invalid_cursor'
+    ) {
+      if (!res.headersSent) sendBadRequest(res, err.message);
+      return;
+    }
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {
       try {

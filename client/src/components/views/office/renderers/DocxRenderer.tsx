@@ -44,6 +44,10 @@ import {
   type DocxPageChrome,
   type DocxSectionChrome,
 } from "../docxChrome";
+import {
+  extractDocxComments,
+  type DocxComment,
+} from "../../../../utils/docxComments";
 
 interface DocxRendererProps {
   file: FileInfo;
@@ -53,8 +57,8 @@ interface DocxRendererProps {
   zoom?: number;
 }
 
-/** 预览缓存载荷版本（页眉页脚样式继承/空白页修复后旧缓存需回源重解析） */
-const DOCX_PREVIEW_CACHE_VERSION = 21;
+/** 预览缓存载荷版本（页眉页脚样式继承/空白页/批注缓存后旧缓存需回源重解析） */
+const DOCX_PREVIEW_CACHE_VERSION = 22;
 
 /** 标题/引用样式映射（Word 样式名 → 语义 HTML） */
 const DOCX_STYLE_MAP = [
@@ -158,6 +162,25 @@ function parseCachedChrome(raw: string | undefined): DocxPageChrome | null {
   }
 }
 
+function parseCachedDocxComments(raw: string | undefined): DocxComment[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as { comments?: unknown };
+    const rawComments = parsed?.comments;
+    if (!Array.isArray(rawComments)) return [];
+    return rawComments.filter(
+      (item): item is DocxComment =>
+        Boolean(item) &&
+        typeof item === "object" &&
+        typeof (item as { id?: unknown }).id === "string" &&
+        typeof (item as { text?: unknown }).text === "string",
+    );
+  } catch {
+    // @ignore-catch — 缓存批注损坏时忽略批注数据
+    return [];
+  }
+}
+
 interface RenderedDocxPageMeta {
   section: DocxSectionChrome;
   sectionIndex: number;
@@ -226,6 +249,8 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
   const [renderError, setRenderError] = useState<string | null>(null);
   const [headings, setHeadings] = useState<DocxHeading[]>([]);
   const [activeHeadingId, setActiveHeadingId] = useState<string | null>(null);
+  const [comments, setComments] = useState<DocxComment[]>([]);
+  const [commentsOpen, setCommentsOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeOccurrence, setActiveOccurrence] = useState(-1);
@@ -250,6 +275,8 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
     setRenderError(null);
     setHeadings([]);
     setActiveHeadingId(null);
+    setComments([]);
+    setCommentsOpen(false);
     setSearchOpen(false);
     setSearchQuery("");
     setActiveOccurrence(-1);
@@ -269,6 +296,7 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
         setHtml(outline.html);
         setHeadings(outline.headings);
         setChrome(cachedChrome);
+        setComments(parseCachedDocxComments(cached.data));
         setLoading(false);
         setPreviewState("success");
         return;
@@ -283,7 +311,9 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
         if (cancelled) return;
 
         const prepared = prepareDocxPreview(arrayBuffer);
+        const docxComments = extractDocxComments(arrayBuffer);
         setChrome(prepared.chrome);
+        setComments(docxComments);
         const result = await mammoth.convertToHtml(
           { arrayBuffer: prepared.arrayBuffer },
           {
@@ -329,6 +359,7 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
             JSON.stringify({
               ...prepared.chrome,
               cacheVersion: DOCX_PREVIEW_CACHE_VERSION,
+              comments: docxComments,
             }),
           );
           setPreviewState("success");
@@ -654,7 +685,63 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
           })}
         </div>
       </div>
-      <div className="pointer-events-none absolute right-3 top-2 z-20 flex justify-end">
+      {commentsOpen && comments.length > 0 && (
+        <aside
+          data-testid="docx-comments"
+          aria-label={t("office.docxComments", "批注")}
+          className="office-preview-scroll hidden w-64 shrink-0 overflow-auto border-l border-gray-200 bg-sky-50/50 px-3 py-3 text-xs dark:border-neutral-700 dark:bg-neutral-900 md:block"
+        >
+          <p className="mb-2 font-medium text-gray-500 dark:text-gray-400">
+            {t("office.docxComments", "批注")}（{comments.length}）
+          </p>
+          <div className="space-y-2">
+            {comments.map((comment) => (
+              <div
+                key={comment.id}
+                data-testid="docx-comment"
+                className="rounded border border-gray-200 bg-white p-2 dark:border-neutral-700 dark:bg-neutral-950"
+              >
+                {(comment.author || comment.date) && (
+                  <div className="mb-1 flex flex-wrap items-center gap-1.5 text-[11px] text-gray-500 dark:text-gray-400">
+                    {comment.author && (
+                      <span className="font-medium">{comment.author}</span>
+                    )}
+                    {comment.date && <span>{comment.date}</span>}
+                  </div>
+                )}
+                {comment.quote && (
+                  <blockquote className="mb-1 border-l-2 border-sky-300 pl-1.5 text-[11px] text-gray-500 dark:text-gray-400">
+                    {comment.quote}
+                  </blockquote>
+                )}
+                <p className="whitespace-pre-wrap leading-relaxed text-gray-700 dark:text-gray-300">
+                  {comment.text}
+                </p>
+              </div>
+            ))}
+          </div>
+        </aside>
+      )}
+      <div className="pointer-events-none absolute right-3 top-2 z-20 flex items-center justify-end gap-1">
+        {comments.length > 0 && (
+          <button
+            type="button"
+            data-testid="docx-comments-toggle"
+            aria-pressed={commentsOpen}
+            onClick={() => setCommentsOpen((value) => !value)}
+            title={t("office.docxComments", "批注")}
+            className={`pointer-events-auto flex h-7 items-center gap-1 rounded-full border px-2 text-xs shadow-sm transition-colors ${
+              commentsOpen
+                ? "border-sky-500 bg-sky-50 text-sky-600 dark:bg-sky-900/30 dark:text-sky-300"
+                : "border-gray-200 bg-white text-gray-500 hover:bg-gray-100 dark:border-neutral-700 dark:bg-neutral-900 dark:text-gray-300 dark:hover:bg-neutral-800"
+            }`}
+          >
+            {t("office.docxComments", "批注")}
+            <span className="rounded bg-sky-500 px-1 text-[10px] text-white">
+              {comments.length}
+            </span>
+          </button>
+        )}
         {searchOpen ? (
           <div className="pointer-events-auto flex items-center gap-1 rounded border border-gray-200 bg-white px-2 py-1 text-xs shadow-sm dark:border-neutral-700 dark:bg-neutral-900">
             <input

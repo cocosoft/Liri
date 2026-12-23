@@ -500,6 +500,7 @@ export const zhWorkspaceOffice = {
   pptxNoNotes: "本页无备注",
   pptxComments: "批注",
   pptxNoComments: "本页无批注",
+  docxComments: "批注",
   pptxSkipHidden: "跳过隐藏页",
   pptxSkipHiddenHint: "翻页时跳过标记为隐藏的幻灯片",
   pptxHiddenSlide: "隐藏",

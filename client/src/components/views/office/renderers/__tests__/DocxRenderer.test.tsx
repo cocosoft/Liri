@@ -21,6 +21,11 @@ vi.mock("mammoth", () => ({
   },
 }));
 
+const extractCommentsMock = vi.hoisted(() => vi.fn());
+vi.mock("../../../../../utils/docxComments", () => ({
+  extractDocxComments: extractCommentsMock,
+}));
+
 import { useOfficeStore, type FileInfo } from "../../../../../stores/officeStore";
 import { DocxRenderer } from "../DocxRenderer";
 
@@ -85,6 +90,8 @@ describe("DocxRenderer 纸张化预览", () => {
   beforeEach(() => {
     downloadMock.mockReset();
     convertToHtmlMock.mockReset();
+    extractCommentsMock.mockReset();
+    extractCommentsMock.mockReturnValue([]);
     downloadMock.mockResolvedValue({
       ok: true,
       data: new Blob(["docx-bytes"]),
@@ -119,6 +126,37 @@ describe("DocxRenderer 纸张化预览", () => {
     // 容器无 invert/filter 反色
     expect(container.innerHTML).not.toContain("invert");
     expect(useOfficeStore.getState().previewState).toBe("success");
+  });
+
+  it("批注开关展示只读批注侧栏（含引用片段），缓存命中仍恢复批注", async () => {
+    extractCommentsMock.mockReturnValue([
+      {
+        id: "1",
+        author: "张三",
+        date: "2024-06-01",
+        text: "请核对数据",
+        quote: "关键句",
+      },
+    ]);
+    const first = render(<DocxRenderer file={file} />);
+    await screen.findByText("标题");
+    const toggle = screen.getByTestId("docx-comments-toggle");
+    expect(toggle).toHaveTextContent("批注");
+    expect(screen.queryByTestId("docx-comments")).toBeNull();
+    fireEvent.click(toggle);
+    const panel = screen.getByTestId("docx-comments");
+    expect(panel).toHaveTextContent("张三");
+    expect(panel).toHaveTextContent("2024-06-01");
+    expect(panel).toHaveTextContent("关键句");
+    expect(panel).toHaveTextContent("请核对数据");
+    first.unmount();
+
+    extractCommentsMock.mockClear();
+    render(<DocxRenderer file={file} />);
+    await screen.findByText("标题");
+    expect(extractCommentsMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("docx-comments-toggle"));
+    expect(screen.getByTestId("docx-comments")).toHaveTextContent("请核对数据");
   });
 
   it("zoom 由纸张容器自行消费（CSS zoom），不依赖外层 scale", async () => {
@@ -184,7 +222,7 @@ describe("DocxRenderer 纸张化预览", () => {
     expect(downloadMock).toHaveBeenCalledTimes(1);
     const entry = useOfficeStore.getState().previewCache[file.id];
     expect(JSON.parse(entry?.data ?? "{}")).toMatchObject({
-      cacheVersion: 21,
+      cacheVersion: 22,
     });
   });
 

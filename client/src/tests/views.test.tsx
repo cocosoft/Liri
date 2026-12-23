@@ -34,13 +34,16 @@ vi.mock("../services/fileOpenService", () => ({
 }));
 
 vi.mock("../components/ChatArea/HtmlPreview", () => ({
-  default: ({ file }: { file: { path: string; type: string } }) => (
-    <div
-      data-testid="mock-html-preview"
-      data-type={file.type}
-      data-path={file.path}
-    />
-  ),
+  default: ({ file }: { file: { path: string; type: string } }) => {
+    if (file.path === "broken.html") throw new Error("render failed");
+    return (
+      <div
+        data-testid="mock-html-preview"
+        data-type={file.type}
+        data-path={file.path}
+      />
+    );
+  },
 }));
 
 vi.mock("../components/ChatArea/PdfPreview", () => ({
@@ -302,6 +305,22 @@ describe("FileExplorerPage", () => {
     await waitFor(() =>
       expect(openLocalFile).toHaveBeenCalledWith("E:\\output\\note.txt"),
     );
+  });
+
+  it("预览渲染器异常时错误边界兜底且保留弹窗头部", async () => {
+    vi.spyOn(fileService, "listDir").mockResolvedValue([
+      { name: "broken.html", path: "broken.html", type: "file", size: 10 },
+    ]);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    render(
+      <MemoryRouter>
+        <FileExplorerPage />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByText("👁️ 预览"));
+    expect(await screen.findByText("预览渲染失败")).toBeInTheDocument();
+    expect(screen.getByTestId("file-page-download")).toBeInTheDocument();
   });
 });
 

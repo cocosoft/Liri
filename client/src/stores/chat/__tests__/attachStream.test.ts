@@ -117,6 +117,51 @@ describe("attachStreamImpl", () => {
     expect(h.get().mergeRefreshedMessages).toHaveBeenCalledTimes(1);
   });
 
+  it("后台会话 attach 的状态/错误不得污染当前 UI 会话", async () => {
+    mocks.attachStream.mockReturnValue(
+      chunks(
+        { type: "status", content: "后台状态" } as StreamChunk,
+        {
+          type: "execution_phase",
+          executionPhase: {
+            phase: "implementing",
+            progress: 50,
+            description: "后台阶段",
+          },
+        } as StreamChunk,
+        {
+          type: "error",
+          content: "后台错误",
+          errorCode: "ATTACH_NO_ACTIVE_RUN",
+        } as StreamChunk,
+      ),
+    );
+    const h = harness();
+    const currentPhase = {
+      phase: "analyzing",
+      progress: 10,
+      description: "当前会话阶段",
+    };
+    h.set({
+      messages: [
+        { id: "b1", session_id: "s_other", role: "assistant", content: "B" },
+      ],
+      error: "当前会话错误",
+      errorCode: "CURRENT_ERROR",
+      streamingStatus: "当前状态",
+      executionPhase: currentPhase,
+    });
+
+    await attachStreamImpl(h.set as never, h.get as never, SID);
+
+    expect(h.get().error).toBe("当前会话错误");
+    expect(h.get().errorCode).toBe("CURRENT_ERROR");
+    expect(h.get().streamingStatus).toBe("当前状态");
+    expect(h.get().executionPhase).toEqual(currentPhase);
+    expect(h.get().isStreaming).toBe(false);
+    expect(h.get().activeStreamSessionId).toBeNull();
+  });
+
   it("长任务首次 cursor_gap ⇒ 用服务端 nextSeq 从当前最新帧重试一次并成功接入", async () => {
     mocks.attachStream
       .mockReturnValueOnce(
@@ -191,9 +236,7 @@ describe("attachStreamImpl", () => {
     const h = harness();
 
     const running = attachStreamImpl(h.set as never, h.get as never, SID);
-    await vi.waitFor(() =>
-      expect(mocks.getMessages).toHaveBeenCalledTimes(1),
-    );
+    await vi.waitFor(() => expect(mocks.getMessages).toHaveBeenCalledTimes(1));
     bumpClientSessionEpoch(SID);
     resolveMessages([
       { id: "a1", session_id: SID, role: "assistant", content: "旧刷新" },

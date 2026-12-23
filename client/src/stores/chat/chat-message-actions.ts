@@ -10,7 +10,10 @@ import { useFeatureFlagStore } from "@/stores/featureFlags";
 import { handleClientError } from "@/utils/handleError";
 import { createLogger } from "@/utils/logger";
 import i18n from "@/i18n";
-import { removeStreamController } from "./chat-message-shared";
+import {
+  isCurrentUiSession,
+  removeStreamController,
+} from "./chat-message-shared";
 import { setMessagesImpl } from "./chat-message-set-messages";
 import { getHasPendingSave, flushSaveBlocks } from "./chat-history.slice";
 import {
@@ -414,8 +417,7 @@ export function stopMessageImpl(set: MessageSet, get: MessageGet): void {
   // P1-15（2026-12-22）：以当前 UI 会话为唯一目标（messages[0].session_id）；
   // 全局 activeStreamSessionId 可能指向其他后台流，不得据此停错会话。
   const uiSessionId = state.messages[0]?.session_id ?? "";
-  const sessionId =
-    uiSessionId || state.activeStreamSessionId || "";
+  const sessionId = uiSessionId || state.activeStreamSessionId || "";
   if (!sessionId) return;
   // P1-21：挂起流 controller 在 pausedStreams 中，必须先于 streamControllers 判定
   if (state.pausedStreams[sessionId]) {
@@ -452,9 +454,7 @@ export function stopMessageImpl(set: MessageSet, get: MessageGet): void {
       useFeatureFlagStore.getState().flags.message_queue;
     if (
       messageQueueEnabled &&
-      get().messageQueue.some(
-        (q) => !q.sessionId || q.sessionId === sessionId,
-      )
+      get().messageQueue.some((q) => !q.sessionId || q.sessionId === sessionId)
     ) {
       get()
         .dequeueAndSend(sessionId)
@@ -716,10 +716,10 @@ export async function attachStreamImpl(
   }
 
   const controller = new AbortController();
+  const uiAtAttachStart = isCurrentUiSession(get, sid);
   set({
     isStreaming: true,
-    error: null,
-    errorCode: null,
+    ...(uiAtAttachStart ? { error: null, errorCode: null } : {}),
     streamControllers: { ...get().streamControllers, [sid]: controller },
     activeStreamSessionId: sid,
   });
@@ -737,23 +737,26 @@ export async function attachStreamImpl(
         ...(attachFromSeq !== undefined ? { fromSeq: attachFromSeq } : {}),
         ...(attachRunId ? { runId: attachRunId } : {}),
       })) {
+        const uiActive = isCurrentUiSession(get, sid);
         if (chunk.type === "status" && chunk.content) {
-          set({ streamingStatus: chunk.content });
+          if (uiActive) set({ streamingStatus: chunk.content });
         } else if (chunk.type === "execution_phase" && chunk.executionPhase) {
-          const ep = chunk.executionPhase;
-          set({
-            executionPhase: {
-              phase: ep.phase as
-                | "analyzing"
-                | "designing"
-                | "implementing"
-                | "verifying"
-                | "presenting"
-                | null,
-              progress: ep.progress,
-              description: ep.description,
-            },
-          });
+          if (uiActive) {
+            const ep = chunk.executionPhase;
+            set({
+              executionPhase: {
+                phase: ep.phase as
+                  | "analyzing"
+                  | "designing"
+                  | "implementing"
+                  | "verifying"
+                  | "presenting"
+                  | null,
+                progress: ep.progress,
+                description: ep.description,
+              },
+            });
+          }
         } else if (chunk.type === "error") {
           const meta = chunk._meta ?? {};
           const nextSeq = meta.nextSeq;
@@ -775,7 +778,9 @@ export async function attachStreamImpl(
             break;
           }
           failure = errorCode;
-          set({ error: chunk.content, errorCode: chunk.errorCode ?? null });
+          if (uiActive) {
+            set({ error: chunk.content, errorCode: chunk.errorCode ?? null });
+          }
         }
       }
       if (retryAfterCursorGap) {
@@ -798,10 +803,12 @@ export async function attachStreamImpl(
       sid,
       controller,
     );
+    const uiActiveOnFinally = isCurrentUiSession(get, sid);
     set({
       isStreaming: Object.keys(nextControllers).length > 0,
-      streamingStatus: "",
-      executionPhase: null,
+      ...(uiActiveOnFinally
+        ? { streamingStatus: "", executionPhase: null }
+        : {}),
       streamControllers: nextControllers,
       ...(get().activeStreamSessionId === sid &&
       nextControllers[sid] === undefined

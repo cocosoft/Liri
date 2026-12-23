@@ -714,15 +714,14 @@ describe('NotebookToolImpl 导出安全与格式（P0 修复）', () => {
     const tool = new NotebookToolImpl();
     const nb = new NotebookImpl('nb-xss', '<script>alert("name")</script>');
     nb.addCell(
-      new MarkdownCellImpl(
-        'c-md',
-        '<img src=x onerror=alert(1)> **bold**'
-      )
+      new MarkdownCellImpl('c-md', '<img src=x onerror=alert(1)> **bold**')
     );
     const html = (await tool.exportNotebook(nb, 'html')).toString('utf8');
     expect(html).not.toContain('<script>alert("name")</script>');
     expect(html).not.toContain('<img src=x onerror=alert(1)>');
-    expect(html).toContain('&lt;script&gt;alert(&quot;name&quot;)&lt;/script&gt;');
+    expect(html).toContain(
+      '&lt;script&gt;alert(&quot;name&quot;)&lt;/script&gt;'
+    );
     expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
   });
 
@@ -759,8 +758,7 @@ describe('NotebookToolAdapter 参数契约（P1 修复）', () => {
       }).result
     ).toBe(false);
     expect(
-      adapter.validateParams({ action: 'executeCell', notebookId: 'nb' })
-        .result
+      adapter.validateParams({ action: 'executeCell', notebookId: 'nb' }).result
     ).toBe(false);
     expect(
       adapter.validateParams({
@@ -770,8 +768,7 @@ describe('NotebookToolAdapter 参数契约（P1 修复）', () => {
       }).result
     ).toBe(true);
     expect(
-      adapter.validateParams({ action: 'addCodeCell', notebookId: 'nb' })
-        .result
+      adapter.validateParams({ action: 'addCodeCell', notebookId: 'nb' }).result
     ).toBe(false);
     expect(
       adapter.validateParams({

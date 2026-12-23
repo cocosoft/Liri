@@ -1073,8 +1073,7 @@ export async function registerAllSpis(
   // `AgentTool` 过去动态 import app 的 `AgentRoleStore`；改为组合根推送注入，
   // 包内不再反向依赖 app/src。
   {
-    const { registerAgentRoleStorePort } =
-      await import('./agentRoleStorePort');
+    const { registerAgentRoleStorePort } = await import('./agentRoleStorePort');
     await registerAgentRoleStorePort();
   }
 

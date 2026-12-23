@@ -118,6 +118,8 @@ export interface SessionReader {
   readonly sessionId: string;
   readonly generation: SessionFormatGeneration;
   readAll(): AsyncIterable<LiriEvent>;
+  /** 可选：读取已验证连续前缀切片（offset/length 非法时拒绝；绝不返回撕裂尾部） */
+  read?(offset?: number, length?: number): Promise<LiriEvent[]>;
   close(): Promise<void>;
 }
 

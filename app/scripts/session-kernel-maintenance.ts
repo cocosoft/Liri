@@ -11,6 +11,7 @@
  *   migrate    批量迁移（默认 dry-run；--execute 才写入）
  *   shadow     目录级只读影子扫描
  *   rollback   单会话回退（反向导出旧投影 + 写 disableList；需 --session-id 与 --policy）
+ *   status     只读健康/soak 观测快照（内核会话可读性/代数分布/策略状态）
  *
  * 输出：结构化 JSON 到 stdout；失败信息到 stderr 并置退出码 1。
  */
@@ -22,7 +23,7 @@ import {
 } from '@modules/session/kernel/SessionKernelMaintenance';
 
 const HELP = `用法:
-  bun run scripts/session-kernel-maintenance.ts <preflight|migrate|shadow|rollback> \\
+  bun run scripts/session-kernel-maintenance.ts <preflight|migrate|shadow|rollback|status> \\
     --legacy-dir=<旧会话目录> --kernel-dir=<内核会话目录> \\
     [--policy=<策略文件>] [--session-id=<会话ID>] [--execute]
 `;
@@ -66,10 +67,11 @@ function parseArgs(argv: string[]): SessionKernelMaintenanceOptions {
     command !== SESSION_KERNEL_COMMAND.preflight &&
     command !== SESSION_KERNEL_COMMAND.migrate &&
     command !== SESSION_KERNEL_COMMAND.shadow &&
-    command !== SESSION_KERNEL_COMMAND.rollback
+    command !== SESSION_KERNEL_COMMAND.rollback &&
+    command !== SESSION_KERNEL_COMMAND.status
   ) {
     throw new Error(
-      `未知命令: ${command || '(空)'}，可选: preflight|migrate|shadow|rollback`
+      `未知命令: ${command || '(空)'}，可选: preflight|migrate|shadow|rollback|status`
     );
   }
   const legacyDir = values['legacy-dir'];

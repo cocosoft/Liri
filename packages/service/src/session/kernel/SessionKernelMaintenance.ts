@@ -6,35 +6,40 @@
  * - migrate：批量迁移（默认 dry-run，execute=true 才写入）；
  * - shadow：旧会话目录只读影子扫描。
  */
-import fs from 'fs/promises';
-import path from 'path';
-import { JsonlSessionPersistence } from './JsonlSessionPersistence';
+import fs from "fs/promises";
+import path from "path";
+import { JsonlSessionPersistence } from "./JsonlSessionPersistence";
 import {
   DEFAULT_SESSION_CANARY_POLICY,
   SessionCanaryPolicyStore,
-} from './SessionCanaryPolicy';
+} from "./SessionCanaryPolicy";
 import {
   rollbackKernelSessionToLegacy,
   type RollbackKernelSessionResult,
-} from './SessionCanaryRollback';
+} from "./SessionCanaryRollback";
 import {
   buildSessionMigrationPreflight,
   type SessionMigrationPreflightReport,
-} from './SessionMigrationPreflight';
+} from "./SessionMigrationPreflight";
 import {
   migrateLegacySessionsBatch,
   type LegacyMigrationBatchReport,
-} from './LegacyMigrationBatch';
+} from "./LegacyMigrationBatch";
 import {
   scanLegacySessionsDirectoryShadow,
   type ShadowScanBatchResult,
-} from './SessionShadowScanner';
+} from "./SessionShadowScanner";
+import {
+  buildSessionKernelHealthReport,
+  type SessionKernelHealthReport,
+} from "./SessionKernelHealth";
 
 export const SESSION_KERNEL_COMMAND = {
-  preflight: 'preflight',
-  migrate: 'migrate',
-  shadow: 'shadow',
-  rollback: 'rollback',
+  preflight: "preflight",
+  migrate: "migrate",
+  shadow: "shadow",
+  rollback: "rollback",
+  status: "status",
 } as const;
 
 export type SessionKernelCommand =
@@ -67,10 +72,14 @@ export type SessionKernelMaintenanceResult =
   | {
       command: typeof SESSION_KERNEL_COMMAND.rollback;
       rollback: RollbackKernelSessionResult;
+    }
+  | {
+      command: typeof SESSION_KERNEL_COMMAND.status;
+      status: SessionKernelHealthReport;
     };
 
 export async function runSessionKernelMaintenance(
-  options: SessionKernelMaintenanceOptions
+  options: SessionKernelMaintenanceOptions,
 ): Promise<SessionKernelMaintenanceResult> {
   const port = new JsonlSessionPersistence(options.kernelSessionsDir);
   if (options.command === SESSION_KERNEL_COMMAND.migrate) {
@@ -94,15 +103,15 @@ export async function runSessionKernelMaintenance(
   }
   if (options.command === SESSION_KERNEL_COMMAND.rollback) {
     if (!options.sessionId) {
-      throw new Error('rollback requires sessionId');
+      throw new Error("rollback requires sessionId");
     }
     if (!options.policyFilePath) {
-      throw new Error('rollback requires policyFilePath');
+      throw new Error("rollback requires policyFilePath");
     }
     const legacyFilePath = path.join(
       options.legacySessionsDir,
       options.sessionId,
-      'messages.jsonl'
+      "messages.jsonl",
     );
     await fs.mkdir(path.dirname(legacyFilePath), { recursive: true });
     const store = new SessionCanaryPolicyStore(options.policyFilePath);
@@ -117,6 +126,16 @@ export async function runSessionKernelMaintenance(
   const policy = options.policyFilePath
     ? await new SessionCanaryPolicyStore(options.policyFilePath).load()
     : { ...DEFAULT_SESSION_CANARY_POLICY };
+  if (options.command === SESSION_KERNEL_COMMAND.status) {
+    return {
+      command: SESSION_KERNEL_COMMAND.status,
+      status: await buildSessionKernelHealthReport({
+        kernelSessionsDir: options.kernelSessionsDir,
+        port,
+        policy,
+      }),
+    };
+  }
   return {
     command: SESSION_KERNEL_COMMAND.preflight,
     preflight: await buildSessionMigrationPreflight({

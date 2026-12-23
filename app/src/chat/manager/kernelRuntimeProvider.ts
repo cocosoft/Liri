@@ -624,7 +624,20 @@ export function createGatewayKernelRead(
         ? messages.slice(offset, offset + limit)
         : messages.slice(offset);
     },
-    listSessions: async () => provider.getKernelSessionList(),
+    listSessions: async (filter) => {
+      const sessions = await provider.getKernelSessionList();
+      if (!filter || sessions === null) return sessions;
+      // 与旧存储 SessionFilter 口径一致：内核会话合并后也必须遵守筛选条件
+      return sessions.filter((session) => {
+        if (filter.type && session.type !== filter.type) return false;
+        if (filter.status && session.status !== filter.status) return false;
+        if (filter.agentId && session.agentId !== filter.agentId) return false;
+        if (filter.startDate && session.createdAt < filter.startDate)
+          return false;
+        if (filter.endDate && session.createdAt > filter.endDate) return false;
+        return true;
+      });
+    },
     listLiteSessions: async () => {
       const sessions = await provider.getKernelSessionList();
       if (sessions === null) return null;

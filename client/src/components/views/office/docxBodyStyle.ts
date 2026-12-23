@@ -22,6 +22,13 @@ import {
   parseDocxImageElement,
   type DocxBodyImageStyle,
 } from "./docxImageStyle";
+import {
+  createDocxNumberingState,
+  resolveDocxListMarker,
+  type DocxListMarker,
+  type DocxNumberingModel,
+  type DocxNumberingState,
+} from "./docxNumbering";
 
 export interface DocxBodyStyles {
   paragraphs: DocxBodyParagraphStyle[];
@@ -41,6 +48,8 @@ export interface DocxBodyParagraphStyle {
   css: string;
   /** run 级内联 CSS 片段（颜色/字体/字号/上下标/高亮等） */
   runs: DocxBodyRunSegment[];
+  /** 编号列表标记（来自 numbering.xml，仅编号段落存在） */
+  list?: DocxListMarker;
 }
 
 const SKIP_PARAGRAPH_SUBTREES = new Set([
@@ -111,6 +120,8 @@ function collectParagraphRuns(
 function buildParagraphStyle(
   p: Element,
   styles: DocxStyleSheet,
+  numbering?: DocxNumberingModel,
+  listState?: DocxNumberingState,
 ): DocxBodyParagraphStyle {
   const pPr = childElement(p, "pPr");
   const pStyleEl = childElement(pPr, "pStyle");
@@ -124,10 +135,15 @@ function buildParagraphStyle(
   if (align) cssParts.unshift(`text-align:${align}`);
   const runs: DocxBodyRunSegment[] = [];
   collectParagraphRuns(p, { pPr, paragraphStyleChain, styles }, runs);
+  const list =
+    numbering && listState
+      ? resolveDocxListMarker(pPrSources, numbering, listState)
+      : undefined;
   return {
     text: runs.map((run) => run.text).join(""),
     css: cssParts.join(";"),
     runs,
+    ...(list ? { list } : {}),
   };
 }
 
@@ -158,6 +174,7 @@ function collectParagraphImages(
 export function collectDocxBodyStyles(
   documentXml: string,
   styles: DocxStyleSheet,
+  numbering?: DocxNumberingModel,
 ): DocxBodyStyles {
   if (!documentXml) return { paragraphs: [], tables: [], images: [] };
   let doc: Document;
@@ -176,12 +193,15 @@ export function collectDocxBodyStyles(
   const paragraphs: DocxBodyParagraphStyle[] = [];
   const tables: DocxBodyTableStyle[] = [];
   const images: DocxBodyImageStyle[] = [];
+  const listState = createDocxNumberingState();
   const visit = (el: Element): void => {
     for (const child of Array.from(el.children)) {
       const local = child.localName;
       if (SKIP_PARAGRAPH_SUBTREES.has(local)) continue;
       if (local === "p") {
-        paragraphs.push(buildParagraphStyle(child, styles));
+        paragraphs.push(
+          buildParagraphStyle(child, styles, numbering, listState),
+        );
         collectParagraphImages(child, images);
         continue;
       }
@@ -343,6 +363,14 @@ export function applyDocxBodyStyles(
     xmlIndex = match + 1;
     const para = paragraphs[match]!;
     appendStyle(block, para.css);
+    if (block.tagName === "LI" && para.list) {
+      if (para.list.listStyleType) {
+        appendStyle(block, `list-style-type:${para.list.listStyleType}`);
+      }
+      if (para.list.ordered && para.list.ordinal !== undefined) {
+        block.setAttribute("value", String(para.list.ordinal));
+      }
+    }
     if (exact && para.runs.some((run) => run.css)) {
       applyRunStyles(doc, block, para);
     }

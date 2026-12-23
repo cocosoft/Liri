@@ -16,6 +16,8 @@ export interface DocxStyleSheet {
   paragraphStyles: Map<string, DocxStyleDef>;
   characterStyles: Map<string, DocxStyleDef>;
   tableStyles: Map<string, DocxStyleDef>;
+  /** 编号样式（w:type="numbering"）→ 其 pPr/numPr/numId */
+  numberingStyles: Map<string, string>;
   defaultPPr?: Element;
   defaultRPr?: Element;
 }
@@ -68,6 +70,7 @@ export const EMPTY_DOCX_STYLE_SHEET: DocxStyleSheet = {
   paragraphStyles: new Map(),
   characterStyles: new Map(),
   tableStyles: new Map(),
+  numberingStyles: new Map(),
 };
 
 export function parseDocxStyles(xml: string | undefined): DocxStyleSheet {
@@ -75,6 +78,7 @@ export function parseDocxStyles(xml: string | undefined): DocxStyleSheet {
     paragraphStyles: new Map(),
     characterStyles: new Map(),
     tableStyles: new Map(),
+    numberingStyles: new Map(),
   };
   if (!xml) return sheet;
   try {
@@ -91,11 +95,24 @@ export function parseDocxStyles(xml: string | undefined): DocxStyleSheet {
       doc.getElementsByTagNameNS("*", "style"),
     )) {
       const type = attrOf(styleEl, "type");
-      if (type !== "paragraph" && type !== "character" && type !== "table") {
+      if (
+        type !== "paragraph" &&
+        type !== "character" &&
+        type !== "table" &&
+        type !== "numbering"
+      ) {
         continue;
       }
       const styleId = attrOf(styleEl, "styleId");
       if (!styleId) continue;
+      if (type === "numbering") {
+        const pPr = childElement(styleEl, "pPr");
+        const numPr = childElement(pPr, "numPr");
+        const numIdEl = childElement(numPr, "numId");
+        const numId = numIdEl ? attrOf(numIdEl, "val") : undefined;
+        if (numId) sheet.numberingStyles.set(styleId, numId);
+        continue;
+      }
       const basedOnEl = childElement(styleEl, "basedOn");
       const def: DocxStyleDef = {
         basedOn: basedOnEl ? attrOf(basedOnEl, "val") : undefined,

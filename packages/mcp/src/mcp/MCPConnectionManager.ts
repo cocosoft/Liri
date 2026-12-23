@@ -227,6 +227,18 @@ export class MCPConnectionManager {
     connection: MCPServerConnection,
     tools: SerializedTool[] = [],
   ): void {
+    const previous = this.clientCache.get(connection.name);
+    if (previous && previous !== connection && previous.type === "connected") {
+      // 先摘除旧连接的 onclose，避免关闭旧客户端时把同名新连接覆盖成 failed。
+      (previous as unknown as ConnectedMCPServer).client.onclose = undefined;
+      void previous.cleanup().catch((error) =>
+        handleError(error, {
+          module: "services:mcp:connection",
+          action: "cleanup_replaced_connection",
+          context: { serverName: connection.name },
+        }),
+      );
+    }
     this.applyUpdate({ connection, tools });
     this.emitStateChange();
   }

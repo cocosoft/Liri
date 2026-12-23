@@ -28,6 +28,36 @@ vi.mock("../services/knowledgeService", () => ({
   },
 }));
 
+vi.mock("../components/ChatArea/HtmlPreview", () => ({
+  default: ({ file }: { file: { path: string; type: string } }) => (
+    <div
+      data-testid="mock-html-preview"
+      data-type={file.type}
+      data-path={file.path}
+    />
+  ),
+}));
+
+vi.mock("../components/ChatArea/PdfPreview", () => ({
+  default: ({ file }: { file: { path: string; type: string } }) => (
+    <div
+      data-testid="mock-pdf-preview"
+      data-type={file.type}
+      data-path={file.path}
+    />
+  ),
+}));
+
+vi.mock("../components/ChatArea/OfficePreview", () => ({
+  default: ({ file }: { file: { path: string; type: string } }) => (
+    <div
+      data-testid="mock-office-preview"
+      data-type={file.type}
+      data-path={file.path}
+    />
+  ),
+}));
+
 describe("DashboardPage", () => {
   it("renders title and refresh button", () => {
     render(
@@ -131,6 +161,66 @@ describe("FileExplorerPage", () => {
       { responseType: "blob" },
     );
   });
+
+  it("HTML 文件预览复用 HtmlPreview，且不按文本读取", async () => {
+    vi.spyOn(fileService, "listDir").mockResolvedValue([
+      { name: "index.html", path: "index.html", type: "file", size: 10 },
+    ]);
+    const readDetail = vi.spyOn(fileService, "readFileDetail");
+    render(
+      <MemoryRouter>
+        <FileExplorerPage />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByText("👁️ 预览"));
+    const previewNode = await screen.findByTestId("mock-html-preview");
+    expect(previewNode).toHaveAttribute("data-path", "index.html");
+    expect(readDetail).not.toHaveBeenCalled();
+  });
+
+  it("PDF 文件预览复用 PdfPreview，且不按文本读取", async () => {
+    vi.spyOn(fileService, "listDir").mockResolvedValue([
+      { name: "report.pdf", path: "report.pdf", type: "file", size: 10 },
+    ]);
+    const readDetail = vi.spyOn(fileService, "readFileDetail");
+    render(
+      <MemoryRouter>
+        <FileExplorerPage />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByText("👁️ 预览"));
+    const previewNode = await screen.findByTestId("mock-pdf-preview");
+    expect(previewNode).toHaveAttribute("data-path", "report.pdf");
+    expect(readDetail).not.toHaveBeenCalled();
+  });
+
+  it.each(["docx", "xlsx", "pptx"])(
+    "%s 文件预览复用 OfficePreview，且不按文本读取",
+    async (ext) => {
+      vi.spyOn(fileService, "listDir").mockResolvedValue([
+        {
+          name: `report.${ext}`,
+          path: `report.${ext}`,
+          type: "file",
+          size: 10,
+        },
+      ]);
+      const readDetail = vi.spyOn(fileService, "readFileDetail");
+      render(
+        <MemoryRouter>
+          <FileExplorerPage />
+        </MemoryRouter>,
+      );
+
+      fireEvent.click(await screen.findByText("👁️ 预览"));
+      const previewNode = await screen.findByTestId("mock-office-preview");
+      expect(previewNode).toHaveAttribute("data-type", ext);
+      expect(previewNode).toHaveAttribute("data-path", `report.${ext}`);
+      expect(readDetail).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("KnowledgePage", () => {

@@ -18,8 +18,11 @@ import FileListView from "./FileListView";
 import DirectoryTree from "./DirectoryTree";
 import DetailedFileList from "./DetailedFileList";
 import CodePreview from "../ChatArea/CodePreview";
+import HtmlPreview from "../ChatArea/HtmlPreview";
 import ImagePreview from "../ChatArea/ImagePreview";
 import MarkdownRenderer from "../ChatArea/MarkdownRenderer";
+import OfficePreview from "../ChatArea/OfficePreview";
+import PdfPreview from "../ChatArea/PdfPreview";
 import { currentLocale } from "../../utils/format";
 import { formatJsonContent } from "../../utils/jsonPreview";
 
@@ -109,6 +112,25 @@ const CATEGORY_CONFIG: Partial<
 };
 
 /** 目录树根配置（`labelKey` 由渲染处 t() 解析） */
+/** 由预览组件自行从 /api/file/stream 读取内容的文件类型（不走文本读取） */
+const FILE_EXPLORER_SELF_LOADING_TYPES: ReadonlyArray<FilePreview["type"]> = [
+  "image",
+  "html",
+  "pdf",
+  "docx",
+  "xlsx",
+  "pptx",
+];
+
+/** 头部「复制内容」只对直接持有文本内容的类型展示 */
+const FILE_EXPLORER_TEXT_PREVIEW_TYPES: ReadonlyArray<FilePreview["type"]> = [
+  "code",
+  "yaml",
+  "text",
+  "json",
+  "markdown",
+];
+
 const TREE_ROOTS = [
   { key: "all", labelKey: "files.rootAll", path: "", icon: "🗂️" },
   { key: "output", labelKey: "files.catOutput", path: "output", icon: "📤" },
@@ -274,12 +296,14 @@ function FileExplorerPage() {
       const htmlExts = ["html", "htm"];
       const pdfExts = ["pdf"];
       const docxExts = ["docx", "doc"];
+      const xlsxExts = ["xlsx", "xlsm", "xls"];
       const pptxExts = ["pptx", "ppt"];
 
       if (imageExts.includes(ext)) return "image";
       if (htmlExts.includes(ext)) return "html";
       if (pdfExts.includes(ext)) return "pdf";
       if (docxExts.includes(ext)) return "docx";
+      if (xlsxExts.includes(ext)) return "xlsx";
       if (pptxExts.includes(ext)) return "pptx";
       if (codeExts.includes(ext)) return "code";
       if (jsonExts.includes(ext)) return "json";
@@ -297,8 +321,9 @@ function FileExplorerPage() {
         setPreviewLoading(true);
         const fileType = getFilePreviewType(entry.name);
 
-        // 图片不走 /v1/files/read 文本读取，交由 ImagePreview 经 /api/file/stream 带鉴权读取
-        if (fileType === "image") {
+        // 图片/HTML/PDF/Office 二进制预览由对应预览组件经 /api/file/stream 自行读取，
+        // 不经过 /v1/files/read 按文本读取（二进制会被当文本解码而损坏）
+        if (FILE_EXPLORER_SELF_LOADING_TYPES.includes(fileType)) {
           setPreviewFile({
             name: entry.name,
             path: entry.path,
@@ -876,12 +901,14 @@ interface FilePreviewModalProps {
 /**
  * 文件预览弹窗组件
  * 根据文件类型选择不同的渲染方式：
- * - image: 图片直接显示（含错误回退）
+ * - image: 复用 ImagePreview（鉴权读取 + 缩放拖拽）
  * - code: 代码预览（复用 CodePreview，按文件路径识别语法）
  * - markdown: Markdown 渲染（复用 MarkdownRenderer）
  * - json: 格式化 JSON（复用 CodePreview）
  * - yaml: 代码预览（复用 CodePreview）
- * - pdf/docx/pptx: 使用 MarkdownRenderer 渲染后端转换后的文本
+ * - html: 复用 HtmlPreview（静态安全 / 交互沙箱 / 源码）
+ * - pdf: 复用 PdfPreview（带鉴权读取二进制 + 逐页 canvas）
+ * - docx/xlsx/pptx: 复用 OfficePreview（按路径读取二进制并直渲）
  * - text: 纯文本显示
  */
 function FilePreviewModal({
@@ -902,8 +929,8 @@ function FilePreviewModal({
     }
   };
 
-  /** 是否为文本类内容（可复制） */
-  const isTextContent = preview.type !== "image";
+  /** 是否为直接持有文本内容的类型（可复制） */
+  const isTextContent = FILE_EXPLORER_TEXT_PREVIEW_TYPES.includes(preview.type);
 
   // 图片渲染
   if (preview.type === "image") {
@@ -970,10 +997,50 @@ function FilePreviewModal({
     );
   }
 
-  // PDF/DOCX/PPTX — 后端已转换为文本，使用 Markdown 渲染
+  // HTML 渲染（静态安全 / 交互沙箱 / 源码）
+  if (preview.type === "html") {
+    return (
+      <ModalOverlay onClose={onClose}>
+        <ModalHeader
+          preview={preview}
+          onClose={onClose}
+          onSendToAI={onSendToAI}
+          onSaveToKnowledge={onSaveToKnowledge}
+          onCopy={handleCopyContent}
+          copySuccess={copySuccess}
+          showCopy={false}
+        />
+        <div className="flex-1 min-h-0">
+          <HtmlPreview key={preview.path} file={preview} />
+        </div>
+      </ModalOverlay>
+    );
+  }
+
+  // PDF 渲染（逐页 canvas）
+  if (preview.type === "pdf") {
+    return (
+      <ModalOverlay onClose={onClose}>
+        <ModalHeader
+          preview={preview}
+          onClose={onClose}
+          onSendToAI={onSendToAI}
+          onSaveToKnowledge={onSaveToKnowledge}
+          onCopy={handleCopyContent}
+          copySuccess={copySuccess}
+          showCopy={false}
+        />
+        <div className="flex-1 min-h-0">
+          <PdfPreview key={preview.path} file={preview} />
+        </div>
+      </ModalOverlay>
+    );
+  }
+
+  // Word / Excel / PowerPoint 渲染
   if (
-    preview.type === "pdf" ||
     preview.type === "docx" ||
+    preview.type === "xlsx" ||
     preview.type === "pptx"
   ) {
     return (
@@ -985,10 +1052,10 @@ function FilePreviewModal({
           onSaveToKnowledge={onSaveToKnowledge}
           onCopy={handleCopyContent}
           copySuccess={copySuccess}
-          showCopy={isTextContent}
+          showCopy={false}
         />
-        <div className="flex-1 overflow-auto p-4 max-w-none">
-          <MarkdownRenderer content={preview.content} />
+        <div className="flex min-h-0 flex-1 flex-col">
+          <OfficePreview key={preview.path} file={preview} />
         </div>
       </ModalOverlay>
     );

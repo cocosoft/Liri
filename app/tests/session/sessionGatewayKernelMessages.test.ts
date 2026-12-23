@@ -388,6 +388,23 @@ describe('SessionGateway 内核消息读取钩子（P3）', () => {
     expect(capturedAllowed).toBeInstanceOf(Set);
     expect(capturedAllowed?.size).toBe(0);
     expect(results).toEqual([]);
+
+    // 调用方传入 allowedSessionIds 也不能绕过租户可访问集合交集
+    capturedAllowed = undefined;
+    const resultsWithScope = await runWithPrincipal(
+      { tenantId: 'acme', userId: 'bob', roles: ['user'] },
+      () =>
+        gateway.searchMessagesFTS(
+          'secret',
+          undefined,
+          undefined,
+          new Set(['s-caller-scope'])
+        )
+    );
+    const scopedAllowed = capturedAllowed as Set<string> | undefined;
+    expect(scopedAllowed).toBeInstanceOf(Set);
+    expect(scopedAllowed?.size).toBe(0);
+    expect(resultsWithScope).toEqual([]);
   });
 
   test('getSessionStats 内核钩子：单会话优先内核统计，全局避免双计', async () => {

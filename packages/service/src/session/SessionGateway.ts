@@ -1488,8 +1488,8 @@ export class SessionGateway {
       this.config.kernelRead ?? getSessionGatewayKernelReadProvider();
     const kernelFtsHook = kernelRead?.searchMessagesFTS;
     const localPrincipal = isLocalPrincipal(principal);
-    const kernelAllowed =
-      allowedSessionIds ?? (localPrincipal ? undefined : scopedIds);
+    // 非本地租户必须使用可访问集合交集后的 scopedIds，不能直接用调用方传入的 scope
+    const kernelAllowed = localPrincipal ? allowedSessionIds : scopedIds;
     if (kernelFtsHook) {
       try {
         const kernelResult = await kernelFtsHook(query, {

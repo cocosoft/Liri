@@ -1,21 +1,22 @@
-import { handleError } from '@openliri/infra/error';
-import { getLogger } from '@openliri/infra/monitoring';
-import { resolveWorktreeHash } from '@openliri/infra/environment';
-import { promises as fs } from 'fs';
-import { ArchiveStorage } from './ArchiveStorage';
+import { handleError } from "@openliri/infra/error";
+import { getLogger } from "@openliri/infra/monitoring";
+import { resolveWorktreeHash } from "@openliri/infra/environment";
+import { promises as fs } from "fs";
+import { ArchiveStorage } from "./ArchiveStorage";
 import type {
   ArchiveConfig,
   ArchiveResult,
   ArchiveTrigger,
   RestoreResult,
   ArchiveMetadata,
-} from './ArchiveTypes';
-import { DEFAULT_ARCHIVE_CONFIG } from './ArchiveTypes';
-import type { UnifiedSession } from '../types/UnifiedSession';
-import type { UnifiedMessage } from '../types/UnifiedMessage';
-import { EventLogStorage } from '../storage/EventLogStorage';
+} from "./ArchiveTypes";
+import { DEFAULT_ARCHIVE_CONFIG } from "./ArchiveTypes";
+import type { UnifiedSession } from "../types/UnifiedSession";
+import type { UnifiedMessage } from "../types/UnifiedMessage";
+import { EventLogStorage } from "../storage/EventLogStorage";
+import { getSessionGatewayKernelReadProvider } from "../gateway/kernelRead";
 
-const logger = getLogger('session:archiver');
+const logger = getLogger("session:archiver");
 
 export interface ArchivableSession {
   id: string;
@@ -41,14 +42,14 @@ export class SessionArchiver {
 
   async initialize(): Promise<void> {
     await this.storage.initialize();
-    logger.info('SessionArchiver initialized', {
+    logger.info("SessionArchiver initialized", {
       archiveRootDir: this.config.archiveRootDir,
     });
   }
 
   async archiveSession(
     session: ArchivableSession,
-    trigger: ArchiveTrigger = 'manual'
+    trigger: ArchiveTrigger = "manual",
   ): Promise<ArchiveResult> {
     const result: ArchiveResult = {
       sessionId: session.id,
@@ -64,17 +65,31 @@ export class SessionArchiver {
       // 不写摘要事件，恢复后事件流完全一致；与 T-A 区间表 / T-D 对账无冲突）。
       let events: string | undefined;
       try {
-        // N-52 同族修复（2026-09-22）：**必须传 worktreeHash 单一真源**。省略该参会落到
-        // `<sessionsRoot>/default/<sessionId>/`，而真实分区为 `<worktreeHash>`（如 `57971aa3`）
-        // ⇒ `exists()` 恒 false ⇒ **D-2 的"打包完整 events.jsonl"从未生效**（且 `exists()` 为假时
-        // 不进 if 分支、不写任何日志 ⇒ 静默降级为"只归档消息投影"）。
-        const eventLog = new EventLogStorage(session.id, resolveWorktreeHash());
-        if (eventLog.exists()) {
-          events = await fs.readFile(eventLog.getFilePath(), 'utf-8');
+        const kernelEvents =
+          (await getSessionGatewayKernelReadProvider()?.readSessionEvents?.(
+            session.id,
+          )) ?? null;
+        if (kernelEvents !== null) {
+          events =
+            kernelEvents.length > 0
+              ? `${kernelEvents.map((e) => JSON.stringify(e)).join("\n")}\n`
+              : "";
+        } else {
+          // N-52 同族修复（2026-09-22）：**必须传 worktreeHash 单一真源**。省略该参会落到
+          // `<sessionsRoot>/default/<sessionId>/`，而真实分区为 `<worktreeHash>`（如 `57971aa3`）
+          // ⇒ `exists()` 恒 false ⇒ **D-2 的"打包完整 events.jsonl"从未生效**（且 `exists()` 为假时
+          // 不进 if 分支、不写任何日志 ⇒ 静默降级为"只归档消息投影"）。
+          const eventLog = new EventLogStorage(
+            session.id,
+            resolveWorktreeHash(),
+          );
+          if (eventLog.exists()) {
+            events = await fs.readFile(eventLog.getFilePath(), "utf-8");
+          }
         }
       } catch (e) {
         // @ignore-catch — 事件日志缺失/读取失败不影响消息归档
-        logger.warn('归档时读取事件日志失败，仅归档消息投影', {
+        logger.warn("归档时读取事件日志失败，仅归档消息投影", {
           sessionId: session.id,
           error: String(e),
         });
@@ -85,7 +100,7 @@ export class SessionArchiver {
         messages,
         events,
       });
-      const originalSize = Buffer.byteLength(serialized, 'utf-8');
+      const originalSize = Buffer.byteLength(serialized, "utf-8");
 
       const metadata: ArchiveMetadata = {
         sessionId: session.id,
@@ -98,7 +113,7 @@ export class SessionArchiver {
         totalTokens: session.totalTokens,
         ttlDays: this.config.defaultTtlDays,
         eventCount: events
-          ? events.split('\n').filter((l) => l.trim().length > 0).length
+          ? events.split("\n").filter((l) => l.trim().length > 0).length
           : 0,
       };
 
@@ -114,7 +129,7 @@ export class SessionArchiver {
       result.originalSize = originalSize;
       result.compressedSize = originalSize;
 
-      logger.info('Session archived successfully', {
+      logger.info("Session archived successfully", {
         sessionId: session.id,
         trigger,
         messageCount: session.messageCount,
@@ -122,8 +137,8 @@ export class SessionArchiver {
     } catch (e) {
       result.error = String(e);
       handleError(e, {
-        module: 'sessions:archive',
-        action: 'Failed to archive session',
+        module: "sessions:archive",
+        action: "Failed to archive session",
       });
     }
 
@@ -132,7 +147,7 @@ export class SessionArchiver {
 
   async restoreSession(archivePath: string): Promise<RestoreResult> {
     const result: RestoreResult = {
-      sessionId: '',
+      sessionId: "",
       success: false,
       restoredAt: Date.now(),
     };
@@ -142,14 +157,14 @@ export class SessionArchiver {
       result.sessionId = payload.metadata.sessionId;
       result.success = true;
 
-      logger.info('Session restored successfully', {
+      logger.info("Session restored successfully", {
         sessionId: payload.metadata.sessionId,
       });
     } catch (e) {
       result.error = String(e);
       handleError(e, {
-        module: 'sessions:archive',
-        action: 'Failed to restore session',
+        module: "sessions:archive",
+        action: "Failed to restore session",
       });
     }
 
@@ -182,7 +197,7 @@ export class SessionArchiver {
 
     const checkIntervalMs = Math.min(
       this.config.autoArchiveIdleMinutes * 60 * 1000,
-      3600000
+      3600000,
     );
 
     this.archiveInterval = setInterval(async () => {
@@ -200,12 +215,12 @@ export class SessionArchiver {
           const isOld = ageDays >= this.config.autoArchiveMaxAgeDays;
 
           if (isIdle || isOld) {
-            const trigger: ArchiveTrigger = isOld ? 'auto_age' : 'auto_idle';
+            const trigger: ArchiveTrigger = isOld ? "auto_age" : "auto_idle";
             // P1-fix（H6）：去重 —— 已归档会话跳过，避免周期性重复归档
             // （每次覆盖同一文件，纯写放大）。getArchivePathFor 匹配时间戳版本路径。
             const existing = await this.storage.getArchivePathFor(session.id);
             if (existing) {
-              logger.debug('Auto-archive skipped: session already archived', {
+              logger.debug("Auto-archive skipped: session already archived", {
                 sessionId: session.id,
                 archivePath: existing,
               });
@@ -217,21 +232,21 @@ export class SessionArchiver {
         }
 
         if (archived > 0) {
-          logger.info('Auto-archive completed', {
+          logger.info("Auto-archive completed", {
             archived,
             totalChecked: sessions.length,
           });
         }
       } catch (e) {
         handleError(e, {
-          module: 'sessions:archive',
-          action: 'Auto-archive error',
+          module: "sessions:archive",
+          action: "Auto-archive error",
         });
       }
     }, checkIntervalMs);
 
     this.archiveInterval.unref();
-    logger.info('Auto-archive started', {
+    logger.info("Auto-archive started", {
       intervalMs: checkIntervalMs,
       idleThresholdMinutes: this.config.autoArchiveIdleMinutes,
       ageThresholdDays: this.config.autoArchiveMaxAgeDays,
@@ -242,7 +257,7 @@ export class SessionArchiver {
     if (this.archiveInterval) {
       clearInterval(this.archiveInterval);
       this.archiveInterval = null;
-      logger.info('Auto-archive stopped');
+      logger.info("Auto-archive stopped");
     }
   }
 }

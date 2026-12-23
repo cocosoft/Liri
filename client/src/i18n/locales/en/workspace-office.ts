@@ -424,6 +424,7 @@ export const enWorkspaceOffice = {
   pptxNoNotes: "No notes for this slide",
   pptxComments: "Comments",
   pptxNoComments: "No comments for this slide",
+  docxComments: "Comments",
   pptxSkipHidden: "Skip hidden slides",
   pptxSkipHiddenHint: "Skip slides marked as hidden when navigating",
   pptxHiddenSlide: "Hidden",

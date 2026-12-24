@@ -36,7 +36,6 @@ import {
 } from '@modules/session/kernel/SessionMessageProjectionOverlay';
 import {
   projectKernelSessionById,
-  projectKernelSessionList,
   searchKernelSessionList,
 } from '@modules/session/kernel/SessionCatalogProjection';
 import { searchKernelMessages } from '@modules/session/kernel/SessionMessageSearchProjection';
@@ -519,6 +518,7 @@ export class KernelRuntimeProvider {
       const st = await fsStat(metadataPath);
       key = `${st.mtimeMs}:${st.size}`;
     } catch (err) {
+      // @ignore-catch — session.json 缺失/非目录按无 overlay 处理；其他 stat 失败回退直接读取
       const code = (err as NodeJS.ErrnoException).code;
       if (code === 'ENOENT' || code === 'ENOTDIR') key = 'missing';
     }
@@ -558,6 +558,7 @@ export class KernelRuntimeProvider {
       const st = await fsStat(filePath);
       key = `${st.mtimeMs}:${st.size}`;
     } catch (err) {
+      // @ignore-catch — 策略文件 stat 失败时回退 store.load()，由 store 负责损坏告警/fail-closed
       if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
         return store.load();
       }
@@ -581,12 +582,21 @@ export class KernelRuntimeProvider {
 
   async getKernelSessionList(): Promise<UnifiedSession[] | null> {
     if (!this.getKernelStreamAppend() || !this.kernelPort) return null;
+    const listed = await this.kernelPort.list();
     const disabled = await this.getKernelDisabledSessionIds();
-    return projectKernelSessionList(this.kernelPort, {
-      overlayForSession: (sessionId) =>
-        this.readLegacyProjectionOverlay(sessionId),
-      sessionFilter: async (sessionId) => !disabled.has(sessionId),
-    });
+    const sessions: UnifiedSession[] = [];
+    // 复用按会话 ID 的增量缓存：只对变更会话重放事件，避免列表每次全量回放所有会话。
+    for (const item of listed) {
+      if (disabled.has(item.sessionId)) continue;
+      const session = await this.getKernelSessionById(item.sessionId);
+      if (session) sessions.push(session);
+    }
+    sessions.sort(
+      (a, b) =>
+        (b.lastActivityAt ?? 0) - (a.lastActivityAt ?? 0) ||
+        a.id.localeCompare(b.id)
+    );
+    return sessions;
   }
 
   async searchKernelSessions(query: string): Promise<UnifiedSession[] | null> {

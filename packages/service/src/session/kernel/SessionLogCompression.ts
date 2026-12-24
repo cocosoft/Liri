@@ -17,6 +17,7 @@ import {
   JsonlSessionPersistence,
   eventsFileNameForGeneration,
 } from "./JsonlSessionPersistence";
+import { KERNEL_METRIC, kernelMetrics } from "./SessionKernelMetrics";
 
 const logger = getLogger("session:kernel:compression");
 
@@ -142,6 +143,7 @@ export async function compressKernelSessionLog(
       }
       await fs.rm(plainPath, { force: true });
       const gzStat = await fs.stat(gzPath);
+      kernelMetrics.inc(KERNEL_METRIC.compressionCompressed);
       logger.info("kernel 冷日志压缩完成", {
         sessionId: options.sessionId,
         originalBytes: stat.size,
@@ -155,6 +157,7 @@ export async function compressKernelSessionLog(
         compressedBytes: gzStat.size,
       };
     } catch (err) {
+      kernelMetrics.inc(KERNEL_METRIC.compressionFailures);
       logger.warn("kernel 冷日志压缩失败，保留原文件", {
         sessionId: options.sessionId,
         error: err instanceof Error ? err.message : String(err),

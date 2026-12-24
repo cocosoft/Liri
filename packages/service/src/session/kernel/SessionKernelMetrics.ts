@@ -15,6 +15,8 @@ export const KERNEL_METRIC = {
   snapshotRebuild: "snapshotRebuild",
   snapshotWriteFailed: "snapshotWriteFailed",
   snapshotCorruptDiscarded: "snapshotCorruptDiscarded",
+  compressionCompressed: "compressionCompressed",
+  compressionFailures: "compressionFailures",
   tornTailTruncated: "tornTailTruncated",
   leaseConflict: "leaseConflict",
   recoveryClosers: "recoveryClosers",
@@ -39,6 +41,8 @@ function emptyCounters(): KernelMetricsSnapshot {
     snapshotRebuild: 0,
     snapshotWriteFailed: 0,
     snapshotCorruptDiscarded: 0,
+    compressionCompressed: 0,
+    compressionFailures: 0,
     tornTailTruncated: 0,
     leaseConflict: 0,
     recoveryClosers: 0,
@@ -91,6 +95,7 @@ export function evaluateKernelHealth(snapshot: KernelMetricsSnapshot): {
           snapshot.policyDegraded > 0 ||
           snapshot.snapshotWriteFailed > 0 ||
           snapshot.snapshotCorruptDiscarded > 0 ||
+          snapshot.compressionFailures > 0 ||
           snapshot.tornTailTruncated > 0 ||
           snapshot.leaseConflict > 0
         ? KERNEL_HEALTH_LEVEL.warn

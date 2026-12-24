@@ -42,6 +42,7 @@ export const SESSION_KERNEL_COMMAND = {
   status: "status",
   verify: "verify",
   rollbackGeneration: "rollback-generation",
+  doctor: "doctor",
 } as const;
 
 export type SessionKernelCommand =
@@ -90,6 +91,10 @@ export type SessionKernelMaintenanceResult =
       rollbackGeneration: Awaited<
         ReturnType<JsonlSessionPersistence["rollbackGeneration"]>
       >;
+    }
+  | {
+      command: typeof SESSION_KERNEL_COMMAND.doctor;
+      health: SessionKernelHealthReport;
     };
 
 export async function runSessionKernelMaintenance(
@@ -172,6 +177,16 @@ export async function runSessionKernelMaintenance(
     return {
       command: SESSION_KERNEL_COMMAND.status,
       status: await buildSessionKernelHealthReport({
+        kernelSessionsDir: options.kernelSessionsDir,
+        port,
+        policy,
+      }),
+    };
+  }
+  if (options.command === SESSION_KERNEL_COMMAND.doctor) {
+    return {
+      command: SESSION_KERNEL_COMMAND.doctor,
+      health: await buildSessionKernelHealthReport({
         kernelSessionsDir: options.kernelSessionsDir,
         port,
         policy,

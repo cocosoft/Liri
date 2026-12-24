@@ -10,6 +10,10 @@ import { JsonlSessionPersistence } from "./JsonlSessionPersistence";
 import { deriveSessionSurface } from "./SessionSurfaceProjection";
 import type { LiriEvent } from "../types/events";
 import type { SessionCanaryPolicy } from "./SessionCanaryPolicy";
+import {
+  kernelMetrics,
+  type KernelMetricsSnapshot,
+} from "./SessionKernelMetrics";
 
 const logger = getLogger("session:kernel:health");
 
@@ -38,6 +42,7 @@ export interface SessionKernelHealthReport {
   /** 策略 disableList 但内核仍存在数据的会话（回退后残留，供清理/诊断） */
   disabledKernelSessions: string[];
   policy?: SessionCanaryPolicy;
+  metrics: KernelMetricsSnapshot;
   sessions: SessionKernelHealthSession[];
 }
 
@@ -135,6 +140,7 @@ export async function buildSessionKernelHealthReport(options: {
     missingSwitchedSessions,
     disabledKernelSessions,
     ...(options.policy ? { policy: options.policy } : {}),
+    metrics: kernelMetrics.snapshot(),
     sessions,
   };
 }

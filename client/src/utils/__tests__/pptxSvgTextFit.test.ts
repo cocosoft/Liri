@@ -59,6 +59,30 @@ describe("fitPptxSvgTextOverflow", () => {
     expect(out).not.toContain("xMidYMid meet");
   });
 
+  it("Calibri 字体栈优先回退到等线（Office 默认主题的中西文配对）", () => {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">' +
+      '<foreignObject width="200" height="50"><div xmlns="http://www.w3.org/1999/xhtml" ' +
+      'style="width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden">' +
+      '<span style="font-family: Calibri, sans-serif">中文标题</span></div></foreignObject></svg>';
+    const out = fitPptxSvgTextOverflow(svg);
+    expect(out.indexOf("DengXian")).toBeGreaterThan(-1);
+    expect(out.indexOf("DengXian")).toBeLessThan(
+      out.indexOf("Microsoft YaHei"),
+    );
+  });
+
+  it("表格单元格段落补 PowerPoint 单倍行距 line-height: 1.2", () => {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">' +
+      '<foreignObject width="300" height="80"><div xmlns="http://www.w3.org/1999/xhtml" ' +
+      'style="width:100%;height:100%;overflow:hidden">' +
+      '<table style="width:100%;height:100%"><tbody><tr style="height:39px">' +
+      '<td><p style="margin:0">单元格文本</p></td></tr></tbody></table></div></foreignObject></svg>';
+    const out = fitPptxSvgTextOverflow(svg);
+    expect(out).toMatch(/<p style="margin:\s*0px?;?\s*line-height:\s*1\.2/);
+  });
+
   it("未设置行距的段补 PowerPoint 单倍行距 line-height: 1.2", () => {
     const svg =
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">' +

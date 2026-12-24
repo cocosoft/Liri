@@ -80,6 +80,40 @@ describe('Task 21 会话事件广播', () => {
     await runtime.close();
   });
 
+  test('内核 recover 追加 closer 后广播 session:event', async () => {
+    const root = newRoot();
+    const calls: Array<{ event: string; data: Record<string, unknown> }> = [];
+    setBroadcastHandler((event, data) => {
+      calls.push({ event, data: data ?? {} });
+    });
+    const kernelRoot = join(root, 'kernel');
+    const port = new JsonlSessionPersistence(kernelRoot);
+    const writer = await port.openForWrite('s-recover-broadcast');
+    await writer.append({
+      type: 'turn/start',
+      time: 1,
+      data: { turn: 1 },
+      schemaVersion: 1,
+    });
+    await writer.close();
+    const store = new SessionCanaryPolicyStore(join(root, 'canary.json'));
+    await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
+    const runtime = new KernelSessionRuntime({
+      port,
+      store,
+      legacyFilePathForSession: (id) =>
+        join(root, 'legacy', id, 'messages.jsonl'),
+    });
+    const result = await runtime.recover('s-recover-broadcast', { now: 5 });
+    expect(result.appended).toBe(1);
+    expect(calls.some((c) => c.event === 'session:event')).toBe(true);
+    const recovered = calls.find(
+      (c) => (c.data.event as { type?: string } | undefined)?.type === 'turn/end',
+    );
+    expect(recovered).toBeDefined();
+    await runtime.close();
+  });
+
   test('旧 EventLogStorage append 成功广播 session:event', async () => {
     const root = newRoot();
     const calls: Array<{ event: string; data: Record<string, unknown> }> = [];

@@ -491,11 +491,18 @@ const SUPPORTED_PPTX_CHART_TAGS = [
   "scatterChart",
 ];
 
+interface PlaceholderTextStyles {
+  title: Element[];
+  body: Element[];
+  other: Element[];
+}
+
 interface SlideNormalizeContext {
   resolveTarget: (rid: string) => string | undefined;
   getFileText: (path: string) => string | undefined;
   themeColors?: Record<string, string>;
   defaultFontSize?: string;
+  placeholderTextStyles?: PlaceholderTextStyles;
 }
 
 function runText(chunk: string): string {
@@ -1209,7 +1216,8 @@ function normalizeSlideShapeXml(
         if (flattenGroupShapes(spTree)) changed = true;
       }
     }
-    if (hasTextBodies && materializeListStyle(doc)) changed = true;
+    const stylesMaterialized = hasTextBodies && materializeListStyle(doc, context);
+    if (stylesMaterialized) changed = true;
     if (hasTextBodies && dropEmptyParagraphBullets(doc)) changed = true;
     if (hasVerticalText && normalizeVerticalTextBodies(doc)) changed = true;
     if (hasTextWarp && normalizeTextWarpMarkers(doc)) changed = true;
@@ -1253,7 +1261,10 @@ function normalizeSlideShapeXml(
     if (hasPresetGeometryRewrites && normalizePresetGeometries(doc)) {
       changed = true;
     }
-    if ((hasLineSpacing || hasAutofitReduction) && normalizeLineSpacing(doc)) {
+    if (
+      (hasLineSpacing || hasAutofitReduction || stylesMaterialized) &&
+      normalizeLineSpacing(doc)
+    ) {
       changed = true;
     }
     return changed ? new XMLSerializer().serializeToString(doc) : unwrapped;
@@ -1377,17 +1388,128 @@ function findSourceChild(
   return undefined;
 }
 
+const DEFAULT_RUN_FONTS_MINOR =
+  '<a:latin typeface="+mn-lt"/><a:ea typeface="+mn-ea"/><a:cs typeface="+mn-cs"/>';
+const DEFAULT_RUN_FONTS_MAJOR =
+  '<a:latin typeface="+mj-lt"/><a:ea typeface="+mj-ea"/><a:cs typeface="+mj-cs"/>';
+const DEFAULT_TITLE_LEVELS_XML = `<a:lvl1pPr><a:defRPr sz="4400">${DEFAULT_RUN_FONTS_MAJOR}</a:defRPr></a:lvl1pPr>`;
+const DEFAULT_BODY_LEVELS_XML = `
+<a:lvl1pPr marL="228600" indent="-228600"><a:lnSpc><a:spcPct val="120000"/></a:lnSpc><a:buFont typeface="Arial"/><a:buChar char="•"/><a:defRPr sz="2800">${DEFAULT_RUN_FONTS_MINOR}</a:defRPr></a:lvl1pPr>
+<a:lvl2pPr marL="457200" indent="-228600"><a:lnSpc><a:spcPct val="120000"/></a:lnSpc><a:buFont typeface="Arial"/><a:buChar char="–"/><a:defRPr sz="2400">${DEFAULT_RUN_FONTS_MINOR}</a:defRPr></a:lvl2pPr>
+<a:lvl3pPr marL="685800" indent="-228600"><a:lnSpc><a:spcPct val="120000"/></a:lnSpc><a:buFont typeface="Arial"/><a:buChar char="▪"/><a:defRPr sz="2000">${DEFAULT_RUN_FONTS_MINOR}</a:defRPr></a:lvl3pPr>
+<a:lvl4pPr marL="914400" indent="-228600"><a:lnSpc><a:spcPct val="120000"/></a:lnSpc><a:buFont typeface="Arial"/><a:buChar char="•"/><a:defRPr sz="1800">${DEFAULT_RUN_FONTS_MINOR}</a:defRPr></a:lvl4pPr>
+<a:lvl5pPr marL="1143000" indent="-228600"><a:lnSpc><a:spcPct val="120000"/></a:lnSpc><a:buFont typeface="Arial"/><a:buChar char="•"/><a:defRPr sz="1600">${DEFAULT_RUN_FONTS_MINOR}</a:defRPr></a:lvl5pPr>`;
+const DEFAULT_OTHER_LEVELS_XML = `<a:lvl1pPr><a:defRPr sz="1800">${DEFAULT_RUN_FONTS_MINOR}</a:defRPr></a:lvl1pPr>`;
+
+const placeholderDefaultLevelCache = new Map<string, Element[]>();
+
+function parseDrawingMlLevels(markup: string, namespace: string): Element[] {
+  const doc = new DOMParser().parseFromString(
+    `<root xmlns:a="${namespace}">${markup}</root>`,
+    "application/xml",
+  );
+  if (doc.getElementsByTagName("parsererror").length > 0) return [];
+  return Array.from(doc.documentElement.children);
+}
+
+/** PowerPoint 内置的占位符默认文本样式（母版未声明 txStyles 时仍会生效） */
+function placeholderDefaultLevels(
+  group: keyof PlaceholderTextStyles,
+  namespace: string,
+): Element[] {
+  const cacheKey = `${group}\u0000${namespace}`;
+  const cached = placeholderDefaultLevelCache.get(cacheKey);
+  if (cached) return cached;
+  const markup =
+    group === "title"
+      ? DEFAULT_TITLE_LEVELS_XML
+      : group === "body"
+        ? DEFAULT_BODY_LEVELS_XML
+        : DEFAULT_OTHER_LEVELS_XML;
+  const levels = parseDrawingMlLevels(markup, namespace);
+  placeholderDefaultLevelCache.set(cacheKey, levels);
+  return levels;
+}
+
+function parseMasterTextStyles(xml: string): PlaceholderTextStyles | undefined {
+  const doc = new DOMParser().parseFromString(xml, "application/xml");
+  if (doc.getElementsByTagName("parsererror").length > 0) return undefined;
+  const txStyles = doc.getElementsByTagNameNS("*", "txStyles")[0];
+  if (!txStyles) return undefined;
+  const collect = (name: string): Element[] => {
+    const container = xmlLocalChild(txStyles, name);
+    if (!container) return [];
+    return Array.from(container.children).filter((child) =>
+      /^lvl\d+pPr$/.test(child.localName),
+    );
+  };
+  return {
+    title: collect("titleStyle"),
+    body: collect("bodyStyle"),
+    other: collect("otherStyle"),
+  };
+}
+
+function placeholderGroupForTxBody(
+  txBody: Element,
+): keyof PlaceholderTextStyles | null {
+  const shape = txBody.parentElement;
+  if (!shape || shape.localName !== "sp") return null;
+  const nvSpPr = xmlLocalChild(shape, "nvSpPr");
+  const nvPr = nvSpPr ? xmlLocalChild(nvSpPr, "nvPr") : undefined;
+  const ph = nvPr ? xmlLocalChild(nvPr, "ph") : undefined;
+  if (!ph) return null;
+  const type = xmlAttr(ph, "type") ?? "obj";
+  if (type === "title" || type === "ctrTitle") return "title";
+  if (type === "body" || type === "subTitle" || type === "obj") return "body";
+  return "other";
+}
+
+function levelElement(levels: Element[], level: number): Element | undefined {
+  const name = `lvl${level + 1}pPr`;
+  return levels.find((element) => element.localName === name);
+}
+
+function cloneSourceIntoDoc(doc: Document, source: Element): Element {
+  return source.ownerDocument === doc
+    ? source.cloneNode(true) as Element
+    : (doc.importNode(source, true) as Element);
+}
+
 /**
  * pptx-viewer 只解析 run 自身的 `<a:rPr>`，忽略 `<a:lstStyle>` 与段落 `<a:pPr>/<a:defRPr>`：
  * 很多版式把字号/加粗/颜色/字距/对齐/行距/项目符号写在两者上，导致文字样式整体丢失
  * （如编号 02 由 36pt 加粗缩成 24px 常规、徽章字号变大、文本不居中）。
- * 这里按 OOXML 继承优先级把有效属性具体化到段落与 run 上。
+ * 这里按 OOXML 继承优先级把有效属性具体化到段落与 run 上；
+ * 占位符段落还会继承母版 txStyles 与 PowerPoint 内置默认级别样式。
  */
-function materializeListStyle(doc: Document): boolean {
+function materializeListStyle(
+  doc: Document,
+  context?: SlideNormalizeContext,
+): boolean {
   let changed = false;
   for (const txBody of Array.from(
     doc.getElementsByTagNameNS("*", "txBody"),
   )) {
+    const placeholderGroup = placeholderGroupForTxBody(txBody);
+    const drawingNamespace = txBody.getElementsByTagName("*")[0]?.namespaceURI;
+    const inheritedLevelSources = (
+      level: number,
+    ): Element[] => {
+      if (!placeholderGroup) return [];
+      const sources: Element[] = [];
+      const builtin = drawingNamespace
+        ? levelElement(
+            placeholderDefaultLevels(placeholderGroup, drawingNamespace),
+            level,
+          )
+        : undefined;
+      if (builtin) sources.push(builtin);
+      const master = context?.placeholderTextStyles?.[placeholderGroup];
+      const masterLevel = master ? levelElement(master, level) : undefined;
+      if (masterLevel) sources.push(masterLevel);
+      return sources;
+    };
     const lstStyle = xmlLocalChild(txBody, "lstStyle");
     const defPPr = lstStyle ? xmlLocalChild(lstStyle, "defPPr") : undefined;
     for (const paragraph of Array.from(txBody.children)) {
@@ -1400,15 +1522,14 @@ function materializeListStyle(doc: Document): boolean {
       const lvlPPr = lstStyle
         ? xmlLocalChild(lstStyle, `lvl${level + 1}pPr`)
         : undefined;
-      // 低→高优先级：defPPr → lvlNpPr → 段落自身 pPr
-      const paragraphSources = [defPPr, lvlPPr, pPr].filter(
-        (source): source is Element => Boolean(source),
-      );
-      if (
-        !pPr &&
-        (defPPr || lvlPPr) &&
-        paragraphSources.length > 0
-      ) {
+      // 低→高优先级：占位符继承级别 → defPPr → lvlNpPr → 段落自身 pPr
+      const paragraphSources = [
+        ...inheritedLevelSources(level),
+        defPPr,
+        lvlPPr,
+        pPr,
+      ].filter((source): source is Element => Boolean(source));
+      if (!pPr && paragraphSources.length > 0) {
         const created = doc.createElementNS(
           paragraph.namespaceURI ?? "",
           prefixedTagName(paragraph, "pPr"),
@@ -1434,7 +1555,7 @@ function materializeListStyle(doc: Document): boolean {
           const source = findSourceChild(highToLow, group.names);
           if (!source) continue;
           const defRPr = xmlLocalChild(pPr, "defRPr");
-          pPr.insertBefore(source.cloneNode(true), defRPr ?? null);
+          pPr.insertBefore(cloneSourceIntoDoc(doc, source), defRPr ?? null);
           changed = true;
         }
       }
@@ -1479,7 +1600,7 @@ function materializeListStyle(doc: Document): boolean {
           if (hasAnyChild(rPr, group.categories)) continue;
           const source = findSourceChild(runSourcesHighToLow, group.names);
           if (!source) continue;
-          rPr.appendChild(source.cloneNode(true));
+          rPr.appendChild(cloneSourceIntoDoc(doc, source));
           changed = true;
         }
       }
@@ -2015,19 +2136,22 @@ function isPlaceholderShape(shape: Element): boolean {
 }
 
 /**
- * pptx-viewer 只对占位符套用母版文本样式；非占位符文本框里未写 sz 的 run
+ * pptx-viewer 只对占位符套用母版文本样式；非占位符文本框与表格单元格里未写 sz 的 run
  * 会落到浏览器默认 16px，而 PowerPoint 默认取母版 otherStyle / 18pt（视觉偏小）。
- * 这里为缺省 sz 的 run 补上默认字号（占位符保持交给 viewer 继承母版样式）。
+ * 这里为缺省 sz 的 run 补上默认字号（占位符保持交给母版样式继承）。
  */
 function normalizeDefaultRunFontSize(
   doc: Document,
   defaultFontSize: string,
 ): boolean {
   let changed = false;
-  for (const shape of Array.from(doc.getElementsByTagName("*"))) {
-    if (shape.localName !== "sp" && shape.localName !== "cxnSp") continue;
-    const txBody = xmlLocalChild(shape, "txBody");
-    if (!txBody || isPlaceholderShape(shape)) continue;
+  for (const txBody of Array.from(doc.getElementsByTagNameNS("*", "txBody"))) {
+    const parent = txBody.parentElement;
+    if (!parent) continue;
+    const isShape = parent.localName === "sp" || parent.localName === "cxnSp";
+    const isTableCell = parent.localName === "tc";
+    if (!isShape && !isTableCell) continue;
+    if (isShape && isPlaceholderShape(parent)) continue;
     for (const paragraph of Array.from(txBody.children)) {
       if (paragraph.localName !== "p") continue;
       const pPr = xmlLocalChild(paragraph, "pPr");
@@ -2139,6 +2263,31 @@ export function preparePptxForPreview(
   const slideOrder = buildSlideOrderMap(files);
   const themeCache = new Map<string, Record<string, string>>();
   const defaultFontSizeCache = new Map<string, string>();
+  const masterTextStylesCache = new Map<
+    string,
+    PlaceholderTextStyles | undefined
+  >();
+  const resolvePlaceholderTextStylesForPart = (
+    partPath: string,
+  ): PlaceholderTextStyles | undefined => {
+    if (/\/slideMasters\//i.test(partPath)) return undefined;
+    const layout = /\/slideLayouts\//i.test(partPath)
+      ? partPath
+      : findRelatedPart(files, partPath, "/slideLayout");
+    const master = layout
+      ? findRelatedPart(files, layout, "/slideMaster")
+      : undefined;
+    if (!master) return undefined;
+    if (masterTextStylesCache.has(master)) {
+      return masterTextStylesCache.get(master);
+    }
+    const bytes = files[master];
+    const styles = bytes
+      ? parseMasterTextStyles(strFromU8(bytes))
+      : undefined;
+    masterTextStylesCache.set(master, styles);
+    return styles;
+  };
   const partCustomGeometry = new Map<string, PptxCustomGeometryShape[]>();
   for (const name of Object.keys(files)) {
     if (
@@ -2181,6 +2330,7 @@ export function preparePptxForPreview(
           name,
           defaultFontSizeCache,
         ),
+        placeholderTextStyles: resolvePlaceholderTextStylesForPart(name),
       });
       if (updated !== text) {
         files[name] = strToU8(updated);

@@ -79,6 +79,8 @@ import {
   applySessionProjectionOverlay,
   extractSessionProjectionOverlayFromEvents,
   getSessionGatewayKernelReadProvider,
+  ServerLiveTurnProjection,
+  type LiveTurnSnapshot,
   type SessionProjectionOverlay,
 } from "@modules/session";
 // P3-1（2026-11-06）：已处理/已过期审批块也要留痕（否则"有文字没卡片"）
@@ -1201,6 +1203,8 @@ export class SessionMessagesRead {
     /** 更早方向是否还有事件（向前补页用；与 `hasMore` 对称） */
     hasEarlier: boolean;
     hasMore: boolean;
+    /** 当前未结束 turn 的有界 live 投影快照（仅内核承载会话提供） */
+    liveTurnSnapshot?: LiveTurnSnapshot | null;
   }> {
     if (!(await this._canReadSession(sessionId))) {
       logger.warn("拒绝读取他人会话事件", { sessionId });
@@ -1236,7 +1240,26 @@ export class SessionMessagesRead {
       const hasMore =
         selected.length > 0 && selected[selected.length - 1].seq < tailSeq;
       const hasEarlier = selected.length > 0 && selected[0].seq > 1;
-      return { events: selected, tailSeq, hasEarlier, hasMore };
+      let lastTurnStart = -1;
+      for (let i = kernelEvents.length - 1; i >= 0; i -= 1) {
+        if (kernelEvents[i].type === "turn/start") {
+          lastTurnStart = i;
+          break;
+        }
+      }
+      const liveProjection = new ServerLiveTurnProjection();
+      if (lastTurnStart >= 0) {
+        for (let i = lastTurnStart; i < kernelEvents.length; i += 1) {
+          liveProjection.observeEvent(kernelEvents[i]);
+        }
+      }
+      return {
+        events: selected,
+        tailSeq,
+        hasEarlier,
+        hasMore,
+        liveTurnSnapshot: liveProjection.snapshot(),
+      };
     }
     // 复用 ChatManager 的事件日志能力（ChatManager 持有 EventLogStorage 实例缓存）
     const chatManager = this.deps.getChatManager() as unknown as {

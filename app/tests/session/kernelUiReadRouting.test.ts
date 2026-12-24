@@ -56,8 +56,7 @@ function makeReader(
       }) as never,
     getFilterDeletedRanges: () => (sessionId, messages) => {
       const ranges = metadata.deletedMessageRanges as
-        | Array<{ startSeq: number; endSeq: number | null }>
-        | undefined;
+        Array<{ startSeq: number; endSeq: number | null }> | undefined;
       if (!ranges?.length) return messages;
       const list = messages as unknown as Array<{ lastEventSeq?: number }>;
       return list.filter((m) => {
@@ -113,6 +112,43 @@ describe('UI 读取接入内核事件（W4）', () => {
     const out = await reader.getSessionMessages('s-ui');
     expect(out.messages.map((m) => m.id)).toEqual(['u1']);
     expect(out.messages[0]?.content).toBe('hello edited');
+  });
+
+  test('getSessionEvents 内核分支附带当前 turn liveTurnSnapshot', async () => {
+    const openTurnEvents = [
+      ev(1, 'turn/start', { turn: 1 }),
+      ev(2, 'user/message', { content: 'hi', messageId: 'u1' }),
+      ev(3, 'assistant/text', { content: 'partial', messageId: 'a1' }),
+    ];
+    setSessionGatewayKernelReadProvider(() => ({
+      readSessionEvents: async (sessionId) =>
+        sessionId === 's-ui' ? openTurnEvents : null,
+    }));
+    const open = await makeReader().getSessionEvents('s-ui', {
+      recent: true,
+      limit: 10,
+    });
+    expect(open.liveTurnSnapshot?.turnId).toBe(1);
+    expect(
+      open.liveTurnSnapshot?.items.some(
+        (i) => i.id === 'a1' && i.content === 'partial'
+      )
+    ).toBe(true);
+
+    setSessionGatewayKernelReadProvider(() => ({
+      readSessionEvents: async (sessionId) =>
+        sessionId === 's-ui'
+          ? [
+              ...openTurnEvents,
+              ev(4, 'turn/end', { turn: 1, finishReason: 'stop' }),
+            ]
+          : null,
+    }));
+    const closed = await makeReader().getSessionEvents('s-ui', {
+      recent: true,
+      limit: 10,
+    });
+    expect(closed.liveTurnSnapshot).toBeNull();
   });
 
   test('getSessionEvents 内核分支支持 recent 尾部窗口读取', async () => {

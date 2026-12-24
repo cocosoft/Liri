@@ -73,6 +73,31 @@ function parseComments(xml: string): DocxComment[] {
 
 function parseCommentQuotes(documentXml: string): Map<string, string> {
   const quotes = new Map<string, string>();
+  // 优先按 commentRangeStart/End 精确截取被批注片段（跨 run/段落均可）
+  const active = new Map<string, string>();
+  const rangeTokenRe =
+    /<([\w-]+:)?(commentRangeStart|commentRangeEnd)\b[^>]*>|<([\w-]+:)?t\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?t>/g;
+  let token: RegExpExecArray | null;
+  while ((token = rangeTokenRe.exec(documentXml)) !== null) {
+    if (token[2]) {
+      const id = readAttr(token[0], "id");
+      if (id === undefined) continue;
+      if (token[2] === "commentRangeStart") {
+        active.set(id, "");
+      } else {
+        const text = (active.get(id) ?? "").replace(/\s+/g, " ").trim();
+        if (text) quotes.set(id, text);
+        active.delete(id);
+      }
+      continue;
+    }
+    if (active.size === 0) continue;
+    const text = decodeXml(token[4] ?? "");
+    for (const id of active.keys()) {
+      active.set(id, `${active.get(id) ?? ""}${text}`);
+    }
+  }
+  // 无范围标记（仅 commentReference）时退回所在段落文本
   const paragraphRe =
     /<(?:[\w-]+:)?p\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?p>/g;
   let match: RegExpExecArray | null;

@@ -39,7 +39,7 @@ describe("extractDocxComments", () => {
         date: "2024-06-01T08:00:00Z",
         initials: "ZS",
         text: "请核对数据\n第二段说明",
-        quote: "这是被批注的正文关键句",
+        quote: "关键句",
       },
       { id: "2", author: "李四", text: "独立批注" },
     ]);

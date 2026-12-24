@@ -314,9 +314,33 @@ export function buildMessageWithContext(
   refs: readonly OfficeContextRef[] = [],
 ): string {
   if (refs.length === 0) return message;
-  let context = refs.map(formatContextBlock).join("\n");
-  if (context.length > OFFICE_CONTEXT_TOTAL_MAX) {
-    context = `${context.slice(0, OFFICE_CONTEXT_TOTAL_MAX)}${OFFICE_CONTEXT_TRUNCATED_MARK}`;
+  let context = "";
+  let truncated = false;
+  for (const block of refs.map(formatContextBlock)) {
+    const next = context ? `${context}\n${block}` : block;
+    if (next.length <= OFFICE_CONTEXT_TOTAL_MAX) {
+      context = next;
+      continue;
+    }
+    if (!context) {
+      // 单个块异常超长时截断，但仍补全闭合标签避免破坏模型侧上下文结构
+      const openingEnd = block.indexOf("</office_context>");
+      const closing = "</office_context>";
+      const budget = Math.max(
+        0,
+        OFFICE_CONTEXT_TOTAL_MAX - closing.length - OFFICE_CONTEXT_TRUNCATED_MARK.length,
+      );
+      if (openingEnd >= budget) {
+        context = `${block.slice(0, budget)}${OFFICE_CONTEXT_TRUNCATED_MARK}${closing}`;
+      } else {
+        context = block;
+      }
+    }
+    truncated = true;
+    break;
+  }
+  if (truncated && !context.endsWith(OFFICE_CONTEXT_TRUNCATED_MARK)) {
+    context = `${context}\n${OFFICE_CONTEXT_TRUNCATED_MARK}`;
   }
   return (
     `${context}\n` +

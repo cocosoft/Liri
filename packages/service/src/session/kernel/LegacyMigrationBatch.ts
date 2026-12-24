@@ -17,6 +17,7 @@ import {
   migrateLegacyEventsToKernel,
   parseLegacyEventsJsonl,
 } from './LegacyEventsMigration';
+import { listLegacySessionSources } from './LegacySessionLayout';
 
 const logger = getLogger('session:kernel:migrationBatch');
 
@@ -221,43 +222,13 @@ export async function inventoryLegacySessions(
   options: LegacyInventoryOptions
 ): Promise<LegacyInventoryReport> {
   const { legacySessionsDir, port } = options;
-  let entries: string[];
-  try {
-    entries = await fs.readdir(legacySessionsDir);
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
-      return {
-        total: 0,
-        ready: 0,
-        alreadyMigrated: 0,
-        empty: 0,
-        unreadable: 0,
-        lossy: 0,
-        items: [],
-      };
-    }
-    throw err;
-  }
-
+  const sources = await listLegacySessionSources(legacySessionsDir);
   const items: LegacySessionInventory[] = [];
-  for (const entry of entries) {
-    if (entry.startsWith('.') || entry === 'pid') continue;
-    const dir = path.join(legacySessionsDir, entry);
-    let isDir = false;
-    try {
-      isDir = (await fs.stat(dir)).isDirectory();
-    } catch (err) {
-      logger.warn('inventoryLegacySessions: 条目 stat 失败，跳过', {
-        entry,
-        error: err instanceof Error ? err.message : String(err),
-      });
-      continue;
-    }
-    if (!isDir) continue;
+  for (const source of sources) {
     items.push(
       await inventoryLegacySession(
-        entry,
-        path.join(dir, LEGACY_PROJECTION_FILE),
+        source.sessionId,
+        source.messagesFilePath,
         port
       )
     );

@@ -6,6 +6,7 @@
  */
 import fs from "fs/promises";
 import path from "path";
+
 import { getLogger } from "@openliri/infra/monitoring";
 import type { LiriEvent } from "../types/events";
 import type { UnifiedMessage } from "../types/UnifiedMessage";
@@ -23,6 +24,7 @@ import {
   readSessionProjectionOverlayFromMetadataFile,
   type SessionProjectionOverlay,
 } from "./SessionMessageProjectionOverlay";
+import { listLegacySessionSources } from "./LegacySessionLayout";
 
 const logger = getLogger("session:kernel:shadowScanner");
 
@@ -231,46 +233,16 @@ export async function scanLegacySessionsDirectoryShadow(
   options: ShadowDirectoryScanOptions,
 ): Promise<ShadowScanBatchResult> {
   const { legacySessionsDir, port } = options;
-  let entries: string[];
-  try {
-    entries = await fs.readdir(legacySessionsDir);
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
-      return summarizeShadowResults([]);
-    }
-    throw err;
-  }
+  const sources = await listLegacySessionSources(legacySessionsDir);
   const results: ShadowScanResult[] = [];
-  for (const entry of entries) {
-    if (entry.startsWith(".") || entry === "pid") continue;
-    const dir = path.join(legacySessionsDir, entry);
-    let isDir = false;
-    try {
-      isDir = (await fs.stat(dir)).isDirectory();
-    } catch (err) {
-      logger.warn("shadowScanner: 目录条目 stat 失败，跳过", {
-        entry,
-        error: err instanceof Error ? err.message : String(err),
-      });
-      continue;
-    }
-    if (!isDir) continue;
-    // 目录内 v1 事件日志优先于 v0 投影（与 inventory 来源判定口径一致）
-    let legacyFilePath = path.join(dir, "messages.jsonl");
-    try {
-      const files = await fs.readdir(dir);
-      if (files.includes("events.jsonl")) {
-        legacyFilePath = path.join(dir, "events.jsonl");
-      }
-    } catch (err) {
-      logger.warn("shadowScanner: 读取会话目录失败，按缺失旧投影处理", {
-        sessionId: entry,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    }
+  for (const source of sources) {
+    // v1 事件日志优先于 v0 投影（与 inventory 来源判定口径一致）
+    const legacyFilePath = source.hasEvents
+      ? source.eventsFilePath
+      : source.messagesFilePath;
     results.push(
       await scanSessionShadow({
-        sessionId: entry,
+        sessionId: source.sessionId,
         legacyFilePath,
         port,
       }),

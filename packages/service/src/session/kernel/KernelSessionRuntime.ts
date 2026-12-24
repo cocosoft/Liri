@@ -133,6 +133,17 @@ export class KernelSessionRuntime {
   }
 
   async readAllEvents(sessionId: string): Promise<LiriEvent[]> {
+    const cache = this.caches.get(sessionId);
+    if (cache) {
+      try {
+        const stat = await this.readStat(sessionId);
+        if (this.validMemoryCache(sessionId, stat)) {
+          return cache.getEvents();
+        }
+      } catch {
+        // @ignore-catch — stat 不可用时回退只读打开，保持原有读取/错误语义
+      }
+    }
     const cachedEvents = this.eventsCache.get(sessionId);
     if (cachedEvents) {
       try {
@@ -377,6 +388,7 @@ export class KernelSessionRuntime {
     await this.pool.closeSession(sessionId);
     this.caches.delete(sessionId);
     this.cacheGenerations.delete(sessionId);
+    this.eventsCache.delete(sessionId);
     this.searchIndexes.delete(sessionId);
     await this.projectionSnapshots?.remove(sessionId);
     await this.port.delete(sessionId);
@@ -419,10 +431,18 @@ export class KernelSessionRuntime {
         this.caches.delete(sessionId);
         this.cacheGenerations.delete(sessionId);
       }
+      const cachedEvents = this.eventsCache.get(sessionId);
+      if (cachedEvents && cachedEvents.lastSeq === result.seq - 1) {
+        cachedEvents.events.push(writtenEvent);
+        cachedEvents.lastSeq = result.seq;
+      } else {
+        this.eventsCache.delete(sessionId);
+      }
       broadcastSessionEvent(writtenEvent);
     } else {
       this.caches.delete(sessionId);
       this.cacheGenerations.delete(sessionId);
+      this.eventsCache.delete(sessionId);
     }
     this.searchIndexes.delete(sessionId);
     if (result.ok && decision.reason !== CANARY_GATE_REASON.alreadySwitched) {
@@ -440,6 +460,7 @@ export class KernelSessionRuntime {
     if (result.appended > 0) {
       kernelMetrics.inc(KERNEL_METRIC.recoveryClosers, result.appended);
       this.caches.delete(sessionId);
+      this.eventsCache.delete(sessionId);
       this.searchIndexes.delete(sessionId);
     }
     const failures = result.results.filter((item) => !item.ok).length;
@@ -465,6 +486,7 @@ export class KernelSessionRuntime {
     await this.pool.closeAll();
     this.caches.clear();
     this.cacheGenerations.clear();
+    this.eventsCache.clear();
     this.searchIndexes.clear();
   }
 }

@@ -9,8 +9,8 @@ import { handleError } from '@openliri/infra/error';
 import { sendJsonPayload } from './jsonResponse';
 import { sendNotFound } from './session-handlers-utils';
 
-const DEFAULT_LIMIT = 40;
-const MAX_LIMIT = 80;
+const SESSION_MESSAGE_BLOCKS_DEFAULT_PAGE_SIZE = 40;
+const SESSION_MESSAGE_BLOCKS_MAX_PAGE_SIZE = 80;
 
 export async function handleGetSessionMessageBlocks(
   _ctx: HandlerCtx,
@@ -43,8 +43,8 @@ export async function handleGetSessionMessageBlocks(
     const url = new URL(req.url ?? '', 'http://localhost');
     const limitRaw = Number.parseInt(url.searchParams.get('limit') ?? '', 10);
     const limit = Number.isFinite(limitRaw)
-      ? Math.min(Math.max(limitRaw, 1), MAX_LIMIT)
-      : DEFAULT_LIMIT;
+      ? Math.min(Math.max(limitRaw, 1), SESSION_MESSAGE_BLOCKS_MAX_PAGE_SIZE)
+      : SESSION_MESSAGE_BLOCKS_DEFAULT_PAGE_SIZE;
     const offsetRaw = Number.parseInt(url.searchParams.get('offset') ?? '', 10);
     const total = blocks.length;
     const start = Number.isFinite(offsetRaw)

@@ -11,8 +11,12 @@ import { useOfficeStore, type FileInfo } from "../../../../stores/officeStore";
 import { markStart } from "../../../../hooks/usePerformanceMarks";
 import {
   inlinePptxBlobImages,
-  normalizePptxForPreview,
+  preparePptxForPreview,
 } from "../../../../utils/pptxPreviewNormalize";
+import {
+  applyPptxCustomGeometry,
+  type PptxCustomGeometryShape,
+} from "../../../../utils/pptxCustomGeometry";
 import { fitPptxSvgTextOverflow } from "../../../../utils/pptxSvgTextFit";
 import { sanitizePptxSvg } from "./purifyConfig";
 import {
@@ -49,8 +53,8 @@ import SearchOptionToggles, {
 } from "../../../ChatArea/SearchOptionToggles";
 
 const SLIDE_SEPARATOR = "|||PPTX_SLIDE|||";
-/** 预览缓存载荷版本（懒渲染按页缓存/分组展开/文本溢出/隐藏页标记） */
-const PPTX_PREVIEW_CACHE_VERSION = 13;
+/** 预览缓存载荷版本（懒渲染按页缓存/分组展开/文本溢出/隐藏页标记/自定义几何） */
+const PPTX_PREVIEW_CACHE_VERSION = 17;
 
 interface PptxCacheMeta {
   notes: string[];
@@ -214,6 +218,9 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
   const renderSlideRef = useRef<((index: number) => SVGSVGElement | null) | null>(
     null,
   );
+  const customGeometryRef = useRef<Map<number, PptxCustomGeometryShape[]>>(
+    new Map(),
+  );
   const rehydrateRef = useRef<(() => Promise<void>) | null>(null);
   const rehydratePromiseRef = useRef<Promise<void> | null>(null);
   const pagesRef = useRef<Map<number, string>>(new Map());
@@ -292,6 +299,8 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
       if (!renderer) return null;
       const svg = renderer(index);
       if (!svg) return null;
+      // 用 custGeom 真实路径替换 pptx-viewer 的矩形占位（漏斗/图标等自由图形）
+      applyPptxCustomGeometry(svg, customGeometryRef.current.get(index));
       svg.setAttribute("width", "100%");
       // 高度由容器 CSS（h-auto）按 viewBox 比例决定；SVG height="auto" 非法长度会刷控制台错误
       svg.removeAttribute("height");
@@ -380,6 +389,7 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
     rehydratePromiseRef.current = null;
     presentationRef.current = null;
     renderSlideRef.current = null;
+    customGeometryRef.current = new Map();
     rehydrateRef.current = null;
     if (persistTimerRef.current) {
       clearTimeout(persistTimerRef.current);
@@ -448,14 +458,16 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
                     source,
                     t("office.pptxLoadFailed", "演示文稿加载失败"),
                   );
+                  const prepared = preparePptxForPreview(buffer);
                   const pptxViewer = await import("pptx-viewer");
                   const loaded = await pptxViewer.loadPresentation(
-                    normalizePptxForPreview(buffer),
+                    prepared.buffer,
                   );
                   if (cancelled || generationRef.current !== generation) {
                     loaded.cleanup();
                     return;
                   }
+                  customGeometryRef.current = prepared.customGeometry;
                   presentationRef.current = loaded;
                   renderSlideRef.current = createPptxSlideRenderer(
                     pptxViewer,
@@ -493,16 +505,16 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
         commentsRef.current = slideComments;
 
         const doneParse = markStart("doc-purify");
+        const prepared = preparePptxForPreview(arrayBuffer);
         const pptxViewer = await import("pptx-viewer");
-        const loaded = await pptxViewer.loadPresentation(
-          normalizePptxForPreview(arrayBuffer),
-        );
+        const loaded = await pptxViewer.loadPresentation(prepared.buffer);
         doneParse();
 
         if (cancelled || generationRef.current !== generation) {
           loaded.cleanup();
           return;
         }
+        customGeometryRef.current = prepared.customGeometry;
         presentationRef.current = loaded;
         renderSlideRef.current = createPptxSlideRenderer(pptxViewer, loaded);
         const count = loaded.slides.length;

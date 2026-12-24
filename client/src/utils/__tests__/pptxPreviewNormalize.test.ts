@@ -108,7 +108,7 @@ describe("normalizePptxForPreview", () => {
     expect(bounds(shapes[1]!)).toEqual(["3400", "3200", "200", "100"]);
   });
 
-  it("弧形文字（prstTxWarp textArchUp/Down）注入零宽标记供预览层还原", () => {
+  it("弧形/曲线文字（prstTxWarp arch/curve 族）注入零宽标记供预览层还原", () => {
     const slideXml =
       '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" ' +
       'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">' +
@@ -117,6 +117,10 @@ describe("normalizePptxForPreview", () => {
       "<a:p><a:r><a:t>企业决策视图</a:t></a:r></a:p></p:txBody></p:sp>" +
       '<p:sp><p:txBody><a:bodyPr><a:prstTxWarp prst="textArchDown"/></a:bodyPr>' +
       "<a:p><a:r><a:t>个人操作视图</a:t></a:r></a:p></p:txBody></p:sp>" +
+      '<p:sp><p:txBody><a:bodyPr><a:prstTxWarp prst="textCurveUp"/></a:bodyPr>' +
+      "<a:p><a:r><a:t>曲线向上</a:t></a:r></a:p></p:txBody></p:sp>" +
+      '<p:sp><p:txBody><a:bodyPr><a:prstTxWarp prst="textArchDownPour"/></a:bodyPr>' +
+      "<a:p><a:r><a:t>弧形向下填充</a:t></a:r></a:p></p:txBody></p:sp>" +
       "</p:spTree></p:cSld></p:sld>";
     const output = normalizePptxForPreview(
       buildPptx({ "ppt/slides/slide1.xml": slideXml }),
@@ -131,6 +135,10 @@ describe("normalizePptxForPreview", () => {
     expect(contents[0]?.startsWith(PPTX_TEXT_WARP_MARKERS.archUp)).toBe(true);
     expect(contents[0]).toContain("企业决策视图");
     expect(contents[1]?.startsWith(PPTX_TEXT_WARP_MARKERS.archDown)).toBe(
+      true,
+    );
+    expect(contents[2]?.startsWith(PPTX_TEXT_WARP_MARKERS.archUp)).toBe(true);
+    expect(contents[3]?.startsWith(PPTX_TEXT_WARP_MARKERS.archDown)).toBe(
       true,
     );
   });

@@ -1095,6 +1095,14 @@ export function computeXlsxConditionalFormats(
                   color: entry.rule.dataBar.color,
                 };
               }
+            } else if (span > 0 && max <= 0) {
+              // 全负值区间：0 轴在右侧，条自右向左延伸（最负值最长，接近 0 的最短）
+              const width = Math.max(0, Math.min(1, (max - value) / span));
+              result.dataBar = {
+                ratio: width,
+                startRatio: 1 - width,
+                color: entry.rule.dataBar.color,
+              };
             } else {
               const ratio =
                 span > 0 ? Math.max(0, Math.min(1, (value - min) / span)) : 0;

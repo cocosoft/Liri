@@ -99,6 +99,13 @@ export const APP_SHUTDOWN_HOOKS: readonly ShutdownHook[] = [
   { name: 'mcp', run: gracefulMcpShutdown },
   { name: 'proactive', run: gracefulProactiveShutdown },
   {
+    name: 'session-maintenance',
+    run: async () => {
+      const m = await import('./sessionMaintenanceBootstrap.js');
+      m.stopSessionMaintenanceBootstrap();
+    },
+  },
+  {
     // P2：会话侧三步保持顺序（flush → cleanShutdown 标记 → 关闭网关），
     // 避免网关提前关闭与另两个钩子并行竞态。
     name: 'session-shutdown',

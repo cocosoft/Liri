@@ -8,6 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useOfficeStore, type FileInfo } from "../../../../stores/officeStore";
+import { usePendingApprovalsStore } from "../../../../stores/pendingApprovalsStore";
 import { contextRefFromFile } from "../officeContext";
 import { OfficeChatPanel } from "../OfficeChatPanel";
 
@@ -291,6 +292,35 @@ describe("OfficeChatPanel 当前文件上下文（Phase A）", () => {
         activeCell: "B2",
       },
     });
+  });
+
+  it("传入办公会话 ID 时在面板内联展示该会话的待审批停靠栏", () => {
+    usePendingApprovalsStore.setState({
+      items: [
+        {
+          id: "inbox-dock-1",
+          title: "工具审批: officecli__officecli",
+          message: 'view "C:\\test.xlsx" text',
+          sessionId: "sess-dock",
+          createdAt: 1,
+        },
+      ],
+      total: 1,
+      load: vi.fn().mockResolvedValue(undefined),
+      reply: vi.fn().mockResolvedValue({ ok: true }),
+    });
+    try {
+      render(<OfficeChatPanel sessionId="sess-dock" />);
+      expect(screen.getByText(/待你审批/)).toHaveTextContent("待你审批（1 项）");
+      expect(
+        screen.getByText("工具审批: officecli__officecli"),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "仅这次执行" }),
+      ).toBeInTheDocument();
+    } finally {
+      usePendingApprovalsStore.setState({ items: [], total: 0 });
+    }
   });
 
   it("助手消息 updatedFiles 展示「已更新（点击查看）」并打开对应文件", () => {

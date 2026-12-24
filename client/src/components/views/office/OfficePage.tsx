@@ -12,6 +12,9 @@ import { useRootStore } from "../../../stores/root-store";
 import { useChatStore } from "../../../stores/chat";
 import { useSessionStore } from "../../../stores/sessionStore";
 import { officeService } from "../../../services/officeService";
+import { sessionService } from "../../../services/sessionService";
+import { sseService } from "../../../services/sseService";
+import type { Message } from "../../../types";
 import { useOfficeHotkeys } from "../../../hooks/useOfficeHotkeys";
 import { LeftPanel } from "./LeftPanel";
 import { CenterPanel } from "./CenterPanel";
@@ -32,6 +35,31 @@ import {
 } from "./officeContext";
 
 const logger = createLogger("components:office:OfficePage");
+
+/** 从助手消息的交互块/文本块提取可见反馈（非流式空正文兜底） */
+function extractAssistantBlockText(message: Message): string {
+  const parts: string[] = [];
+  for (const block of message.blocks ?? []) {
+    if (block.type === "inbox" && block.inboxData) {
+      const title = block.inboxData.title?.trim();
+      const body = block.inboxData.content?.trim();
+      if (title) parts.push(title);
+      if (body) parts.push(body);
+    } else if (block.type === "question" && block.questionData?.question) {
+      parts.push(block.questionData.question.trim());
+    } else if (block.type === "text" && block.content?.trim()) {
+      parts.push(block.content.trim());
+    }
+  }
+  return parts.join("\n");
+}
+
+/** 助手消息展示正文：优先 content，其次交互/文本块，最后退回占位文案 */
+function resolveAssistantContent(message: Message, placeholder: string): string {
+  const content = message.content?.trim();
+  if (content) return message.content;
+  return extractAssistantBlockText(message) || placeholder;
+}
 
 export default function OfficePage() {
   const { t } = useTranslation();
@@ -59,6 +87,10 @@ export default function OfficePage() {
 
   /** 待恢复的 fileRef：restore 可能早于文件列表加载完成，等 fileList 就绪后补应用 */
   const pendingRestoreFileRef = useRef<string | null>(null);
+  /** 当前办公专用会话 ID（用于内联审批停靠栏与续跑消息同步） */
+  const [officeSessionId, setOfficeSessionId] = useState<string | null>(() =>
+    loadStoredOfficeChatSessionId(),
+  );
 
   /** 模块上下文同步：保存/恢复 OfficeSessionContext */
   // P0-3 修复：解构 scheduleSave，在 selectedFile 变更时显式触发保存
@@ -339,6 +371,7 @@ export default function OfficePage() {
         }
       }
       officeSessionIdRef.current = sessionId;
+      setOfficeSessionId(sessionId);
 
       // 记录文件列表快照（name -> mtime:size，用于生成后对比：新文件或同名覆盖更新）
       const fileSignature = (f: { mtime: number; size: number }) =>
@@ -377,33 +410,13 @@ export default function OfficePage() {
         });
 
         if (lastAssistant) {
-          let content = lastAssistant.content;
-          if (!content) {
-            // 非流式待交互回复正文为空，从交互块/文本块提取可见反馈，避免误显示「文档已生成」
-            const parts: string[] = [];
-            for (const block of lastAssistant.blocks ?? []) {
-              if (block.type === "inbox" && block.inboxData) {
-                const title = block.inboxData.title?.trim();
-                const body = block.inboxData.content?.trim();
-                if (title) parts.push(title);
-                if (body) parts.push(body);
-              } else if (
-                block.type === "question" &&
-                block.questionData?.question
-              ) {
-                parts.push(block.questionData.question.trim());
-              } else if (block.type === "text" && block.content?.trim()) {
-                parts.push(block.content.trim());
-              }
-            }
-            content =
-              parts.join("\n") ||
-              t("office.docGeneratedPlaceholder", "(文档已生成)");
-          }
           const assistantMsg = {
             id: lastAssistant.id,
             role: "assistant" as const,
-            content,
+            content: resolveAssistantContent(
+              lastAssistant,
+              t("office.docGeneratedPlaceholder", "(文档已生成)"),
+            ),
             timestamp: lastAssistant.timestamp,
           };
           officeStore.addChatMessage(assistantMsg);
@@ -491,6 +504,92 @@ export default function OfficePage() {
     },
     [t],
   );
+
+  // --- 审批/系统续跑完成后同步新助手消息到办公面板 ---
+  useEffect(() => {
+    if (!officeSessionId) return;
+    let cancelled = false;
+    const syncContinuedMessages = async () => {
+      try {
+        const messages = await sessionService.getMessages(officeSessionId);
+        if (cancelled) return;
+        const officeStore = useOfficeStore.getState();
+        const existingIds = new Set(
+          officeStore.chatMessages.map((message) => message.id),
+        );
+        const lastTimestamp = officeStore.chatMessages.reduce(
+          (max, message) => Math.max(max, message.timestamp ?? 0),
+          0,
+        );
+        let appendedAssistantId: string | null = null;
+        for (const message of messages) {
+          if (message.role !== "assistant" || existingIds.has(message.id)) {
+            continue;
+          }
+          if (
+            typeof message.timestamp === "number" &&
+            message.timestamp <= lastTimestamp
+          ) {
+            continue;
+          }
+          const content = resolveAssistantContent(message, "");
+          if (!content) continue;
+          officeStore.addChatMessage({
+            id: message.id,
+            role: "assistant",
+            content,
+            timestamp: message.timestamp ?? Date.now(),
+          });
+          existingIds.add(message.id);
+          appendedAssistantId = message.id;
+        }
+        if (!appendedAssistantId) return;
+        const beforeFiles = new Map(
+          useOfficeStore
+            .getState()
+            .fileList.map((file) => [file.name, `${file.mtime}:${file.size}`]),
+        );
+        await officeStore.refreshFileList();
+        if (cancelled) return;
+        const changedFile = useOfficeStore
+          .getState()
+          .fileList.find(
+            (file) =>
+              !beforeFiles.has(file.name) ||
+              beforeFiles.get(file.name) !== `${file.mtime}:${file.size}`,
+          );
+        if (changedFile) {
+          officeStore.invalidatePreviewCache(changedFile.id);
+          officeStore.selectFile(changedFile);
+          officeStore.setPreviewState("loading");
+        }
+      } catch (err) {
+        handleClientError(
+          err,
+          {
+            module: "views:office:OfficePage",
+            action: "syncContinuedMessages",
+          },
+          "warn",
+        );
+      }
+    };
+    const handleSessionContinued = (data: unknown) => {
+      const id = (data as { id?: string }).id;
+      if (id === officeSessionId) void syncContinuedMessages();
+    };
+    const handleMessagesUpdated = (data: unknown) => {
+      const sid = (data as { sessionId?: string }).sessionId;
+      if (sid === officeSessionId) void syncContinuedMessages();
+    };
+    sseService.on("session:continued", handleSessionContinued);
+    sseService.on("messages:updated", handleMessagesUpdated);
+    return () => {
+      cancelled = true;
+      sseService.off("session:continued", handleSessionContinued);
+      sseService.off("messages:updated", handleMessagesUpdated);
+    };
+  }, [officeSessionId]);
 
   // --- 右栏可拖拽宽度 ---
   const RIGHT_PANEL_MIN = 360; // 最小宽度 px
@@ -601,6 +700,7 @@ export default function OfficePage() {
               showBackdrop={false}
               onClose={handleCloseDrawer}
               onSendMessage={handleSendMessage}
+              sessionId={officeSessionId}
             />
           </ErrorBoundary>
         </div>

@@ -28,7 +28,7 @@ import {
 } from '@modules/session/kernel/SessionKernelMaintenance';
 
 const HELP = `用法:
-  bun run scripts/session-kernel-maintenance.ts <preflight|migrate|shadow|rollback|status|verify|rollback-generation|doctor|compress|soak|recover|promote> \\
+  bun run scripts/session-kernel-maintenance.ts <preflight|migrate|shadow|rollback|status|verify|rollback-generation|doctor|compress|soak|recover|promote|cleanup-legacy> \\
     --legacy-dir=<旧会话目录> --kernel-dir=<内核会话目录> \\
     [--policy=<策略文件>] [--session-id=<会话ID>] [--target-generation=<N>] [--runtime-health=<health/report.json>] [--execute]
 `;
@@ -80,10 +80,11 @@ function parseArgs(argv: string[]): SessionKernelMaintenanceOptions {
     command !== SESSION_KERNEL_COMMAND.compress &&
     command !== SESSION_KERNEL_COMMAND.soak &&
     command !== SESSION_KERNEL_COMMAND.recover &&
-    command !== SESSION_KERNEL_COMMAND.promote
+    command !== SESSION_KERNEL_COMMAND.promote &&
+    command !== SESSION_KERNEL_COMMAND.cleanupLegacy
   ) {
     throw new Error(
-      `未知命令: ${command || '(空)'}，可选: preflight|migrate|shadow|rollback|status|verify|rollback-generation|doctor|compress|soak|recover|promote`
+      `未知命令: ${command || '(空)'}，可选: preflight|migrate|shadow|rollback|status|verify|rollback-generation|doctor|compress|soak|recover|promote|cleanup-legacy`
     );
   }
   const legacyDir = values['legacy-dir'];
@@ -102,6 +103,7 @@ function parseArgs(argv: string[]): SessionKernelMaintenanceOptions {
     ...(values['runtime-health']
       ? { runtimeHealthFilePath: values['runtime-health'] }
       : {}),
+    ...(values['backup-dir'] ? { backupDir: values['backup-dir'] } : {}),
     execute,
   };
 }

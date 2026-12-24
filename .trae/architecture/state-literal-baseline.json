@@ -99,7 +99,6 @@
       "client/src/hooks/useVideoTaskPolling.ts",
       "client/src/services/projectService.ts",
       "client/src/services/videoService.ts",
-      "client/src/stores/chat/deriveSessionViewState.ts",
       "client/src/stores/root-store/types.ts",
       "client/src/stores/root-store/workspaceSlice.ts",
       "client/src/stores/voiceStore.ts",
@@ -1187,7 +1186,6 @@
       "packages/service/src/runtime/NotificationPersistence.ts",
       "packages/service/src/session/recovery/turnTail.ts",
       "packages/service/src/session/state/sessionInvariant.ts",
-      "packages/service/src/session/storage/EventLogRepair.ts",
       "packages/service/src/session/types/eventPayloads.ts",
       "packages/tasks/src/tasks/selfwake/SelfWakeService.ts",
       "packages/tasks/src/tasks/selfwake/WakeStore.ts"
@@ -2200,6 +2198,7 @@
       "packages/knowledge/src/knowledge/tools/KnowledgeSearchTool.ts",
       "packages/knowledge/src/knowledge/tools/types.ts",
       "packages/query/src/query/ResumeManager.ts",
+      "packages/service/src/session/kernel/LegacySessionCleanup.ts",
       "packages/service/src/session/recovery/CrashRecoveryManager.ts",
       "packages/service/src/session/recovery/RecoveryOrchestrator.ts",
       "packages/service/src/session/types/eventPayloads.ts",
@@ -2511,8 +2510,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "TurnProgress 依据既有 ToolResultEntry status 枚举过滤失败结果（error），属既有状态词汇的合法消费点",
-  "generatedAt": "2026-12-22T02:15:12.298Z",
+  "reason": "Task 27 LegacySessionCleanup 清理结果状态 moved/would-move/skipped 为新增清理工具接口词汇",
+  "generatedAt": "2026-12-24T14:10:30.067Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

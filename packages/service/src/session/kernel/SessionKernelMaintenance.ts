@@ -51,6 +51,10 @@ import {
   promoteShadowVerifiedSessions,
   type SessionCanaryPromotionReport,
 } from "./SessionCanaryPromotion";
+import {
+  executeLegacyCleanup,
+  type LegacyCleanupExecutionResult,
+} from "./LegacySessionCleanup";
 
 export const SESSION_KERNEL_COMMAND = {
   preflight: "preflight",
@@ -65,6 +69,7 @@ export const SESSION_KERNEL_COMMAND = {
   soak: "soak",
   recover: "recover",
   promote: "promote",
+  cleanupLegacy: "cleanup-legacy",
 } as const;
 
 export type SessionKernelCommand =
@@ -83,6 +88,8 @@ export interface SessionKernelMaintenanceOptions {
   targetGeneration?: number;
   /** soak 专用：运行中服务的 GET /v1/health/report JSON 文件 */
   runtimeHealthFilePath?: string;
+  /** cleanup-legacy 专用：清理前备份目录 */
+  backupDir?: string;
 }
 
 export type SessionKernelMaintenanceResult =
@@ -140,12 +147,33 @@ export type SessionKernelMaintenanceResult =
   | {
       command: typeof SESSION_KERNEL_COMMAND.promote;
       promotion: SessionCanaryPromotionReport;
+    }
+  | {
+      command: typeof SESSION_KERNEL_COMMAND.cleanupLegacy;
+      cleanup: LegacyCleanupExecutionResult;
     };
 
 export async function runSessionKernelMaintenance(
   options: SessionKernelMaintenanceOptions,
 ): Promise<SessionKernelMaintenanceResult> {
   const port = new JsonlSessionPersistence(options.kernelSessionsDir);
+  if (options.command === SESSION_KERNEL_COMMAND.cleanupLegacy) {
+    if (!options.backupDir) {
+      throw new Error("cleanup-legacy requires backupDir");
+    }
+    return {
+      command: SESSION_KERNEL_COMMAND.cleanupLegacy,
+      cleanup: await executeLegacyCleanup({
+        legacySessionsDir: options.legacySessionsDir,
+        kernelSessionsDir: options.kernelSessionsDir,
+        ...(options.policyFilePath
+          ? { policyFilePath: options.policyFilePath }
+          : {}),
+        backupDir: options.backupDir,
+        execute: options.execute === true,
+      }),
+    };
+  }
   if (options.command === SESSION_KERNEL_COMMAND.promote) {
     if (!options.policyFilePath) {
       throw new Error("promote requires policyFilePath");

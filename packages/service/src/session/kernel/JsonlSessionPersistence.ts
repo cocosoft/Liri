@@ -34,6 +34,7 @@ import {
   type SessionSummaryView,
 } from "../contracts/sessionPersistenceContract";
 import { verifyFormatManifest } from "./SessionFormatManifest";
+import { readCompressedLogIndex } from "./SessionCompressedLogIndex";
 import {
   compileSessionFormatChain,
   type SessionFormatChain,
@@ -1011,6 +1012,7 @@ class JsonlSessionWriter implements SessionHandle {
             }
             await this.fsImpl.rename(tmpPlain, this.eventsPath);
             await this.fsImpl.rm(gzPath, { force: true });
+            await this.fsImpl.rm(`${gzPath}.index.json`, { force: true });
             await syncDirectory(this.dir, this.fsImpl);
           } catch (decompressErr) {
             if ((decompressErr as NodeJS.ErrnoException).code !== "ENOENT") {
@@ -1218,6 +1220,8 @@ async function readLastSeqFromTail(
         const gzPath = `${filePath}.gz`;
         try {
           await fsImpl.access(gzPath);
+          const indexed = await readCompressedLogIndex(gzPath, fsImpl);
+          if (indexed) return indexed.lastSeq;
           return readLastSeqFromCompressed(gzPath, sessionId);
         } catch (gzErr) {
           if ((gzErr as NodeJS.ErrnoException).code === "ENOENT") return 0;
@@ -1227,6 +1231,8 @@ async function readLastSeqFromTail(
       throw err;
     }
   } else {
+    const indexed = await readCompressedLogIndex(filePath, fsImpl);
+    if (indexed) return indexed.lastSeq;
     return readLastSeqFromCompressed(filePath, sessionId);
   }
   let st;

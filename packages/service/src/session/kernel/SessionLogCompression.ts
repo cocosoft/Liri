@@ -18,6 +18,7 @@ import {
   eventsFileNameForGeneration,
 } from "./JsonlSessionPersistence";
 import { KERNEL_METRIC, kernelMetrics } from "./SessionKernelMetrics";
+import { writeCompressedLogIndex } from "./SessionCompressedLogIndex";
 
 const logger = getLogger("session:kernel:compression");
 
@@ -210,8 +211,25 @@ export async function compressKernelSessionLog(
           throw dirErr;
         }
       }
-      await fs.rm(plainPath, { force: true });
       const gzStat = await fs.stat(gzPath);
+      try {
+        await writeCompressedLogIndex(gzPath, {
+          version: 1,
+          generation: verified.storedGeneration,
+          lastSeq: verified.lastSeq,
+          eventCount: verified.eventCount,
+          originalBytes: stat.size,
+          compressedBytes: gzStat.size,
+          originalHash,
+        });
+      } catch (indexErr) {
+        // @ignore-catch — 旁路索引是派生缓存，写入失败不影响已校验压缩文件发布
+        logger.warn("kernel 冷日志压缩：旁路索引写入失败，回退流式尾扫", {
+          sessionId: options.sessionId,
+          error: indexErr instanceof Error ? indexErr.message : String(indexErr),
+        });
+      }
+      await fs.rm(plainPath, { force: true });
       kernelMetrics.inc(KERNEL_METRIC.compressionCompressed);
       logger.info("kernel 冷日志压缩完成", {
         sessionId: options.sessionId,

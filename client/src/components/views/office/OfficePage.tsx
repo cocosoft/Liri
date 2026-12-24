@@ -377,12 +377,33 @@ export default function OfficePage() {
         });
 
         if (lastAssistant) {
+          let content = lastAssistant.content;
+          if (!content) {
+            // 非流式待交互回复正文为空，从交互块/文本块提取可见反馈，避免误显示「文档已生成」
+            const parts: string[] = [];
+            for (const block of lastAssistant.blocks ?? []) {
+              if (block.type === "inbox" && block.inboxData) {
+                const title = block.inboxData.title?.trim();
+                const body = block.inboxData.content?.trim();
+                if (title) parts.push(title);
+                if (body) parts.push(body);
+              } else if (
+                block.type === "question" &&
+                block.questionData?.question
+              ) {
+                parts.push(block.questionData.question.trim());
+              } else if (block.type === "text" && block.content?.trim()) {
+                parts.push(block.content.trim());
+              }
+            }
+            content =
+              parts.join("\n") ||
+              t("office.docGeneratedPlaceholder", "(文档已生成)");
+          }
           const assistantMsg = {
             id: lastAssistant.id,
             role: "assistant" as const,
-            content:
-              lastAssistant.content ||
-              t("office.docGeneratedPlaceholder", "(文档已生成)"),
+            content,
             timestamp: lastAssistant.timestamp,
           };
           officeStore.addChatMessage(assistantMsg);

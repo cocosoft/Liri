@@ -237,6 +237,7 @@ export async function runSessionKernelMaintenance(
           }),
         );
       } catch (err) {
+        // @ignore-catch — 单会话压缩失败转为结构化结果，不阻断批处理
         if (err instanceof SessionAlreadyOwnedError) {
           kernelMetrics.inc(KERNEL_METRIC.compressionSkippedBusy);
           results.push({
@@ -247,7 +248,14 @@ export async function runSessionKernelMaintenance(
           });
           continue;
         }
-        throw err;
+        kernelMetrics.inc(KERNEL_METRIC.compressionFailures);
+        results.push({
+          sessionId,
+          compressed: false,
+          dryRun: options.execute !== true,
+          reason: "compress-error",
+          error: err instanceof Error ? err.message : String(err),
+        });
       }
     }
     return {

@@ -34,6 +34,7 @@ export interface CompressKernelSessionLogResult {
   compressed: boolean;
   dryRun: boolean;
   reason?: string;
+  error?: string;
   originalBytes?: number;
   compressedBytes?: number;
 }

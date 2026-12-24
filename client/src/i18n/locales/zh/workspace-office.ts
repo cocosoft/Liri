@@ -127,6 +127,7 @@ export const zhWorkspaceOffice = {
   docxQuoteSelection: "引用给 AI",
   docxQuoteSelectionPrompt: "请帮我解释这段选中内容：",
   fileUpdatedView: "已更新 {{name}}（点击查看）",
+  fileUnavailableDetail: "文件「{{name}}」不可用（可能已删除或重命名）",
   quickSummaryAction: "总结当前文件",
   quickExplainSelectionAction: "解释当前选区",
   quickChartAdviceAction: "生成图表建议",

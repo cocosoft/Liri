@@ -148,6 +148,8 @@ export const enWorkspaceOffice = {
   docxQuoteSelection: "Quote to AI",
   docxQuoteSelectionPrompt: "Please explain the selected text:",
   fileUpdatedView: "Updated {{name}} (click to view)",
+  fileUnavailableDetail:
+    'File "{{name}}" is unavailable (it may have been deleted or renamed)',
   quickSummaryAction: "Summarize current file",
   quickExplainSelectionAction: "Explain selection",
   quickChartAdviceAction: "Suggest a chart",

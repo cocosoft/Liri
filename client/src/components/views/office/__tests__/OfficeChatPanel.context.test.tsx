@@ -319,6 +319,31 @@ describe("OfficeChatPanel 当前文件上下文（Phase A）", () => {
     expect(useOfficeStore.getState().previewState).toBe("loading");
   });
 
+  it("助手消息 updatedFiles 文件不可用时点击提示且不切换预览", () => {
+    const fileB = file("报告.docx");
+    useOfficeStore.setState({
+      fileList: [fileB],
+      selectedFile: fileB,
+      previewState: "success",
+      chatMessages: [
+        {
+          id: "a3",
+          role: "assistant",
+          content: "已更新",
+          timestamp: 3,
+          updatedFiles: ["已删除.xlsx"],
+        },
+      ],
+    });
+    render(<OfficeChatPanel />);
+
+    fireEvent.click(screen.getByTestId("office-updated-file"));
+    expect(useOfficeStore.getState().selectedFile?.id).toBe("报告.docx");
+    expect(screen.getByTestId("office-updated-file-missing")).toHaveTextContent(
+      "文件「已删除.xlsx」不可用（可能已删除或重命名）",
+    );
+  });
+
   it("动态快捷指令按文件类型/选区裁剪：点击设置引用并预填提示词", () => {
     const fileA = file("业务表.xlsx");
     useOfficeStore.setState({

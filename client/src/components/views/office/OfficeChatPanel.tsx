@@ -103,6 +103,10 @@ export function OfficeChatPanel({
   const [pickerFromInput, setPickerFromInput] = useState(false);
   /** 达到引用上限提示 */
   const [limitNotice, setLimitNotice] = useState(false);
+  /** 已更新文件入口点击后文件不可用的提示 */
+  const [missingUpdatedFile, setMissingUpdatedFile] = useState<string | null>(
+    null,
+  );
   const selectedFileId = selectedFile?.id ?? null;
   useEffect(() => {
     setContextDismissed(false);
@@ -559,20 +563,40 @@ export function OfficeChatPanel({
                 {renderMessageContent(msg)}
               </div>
               {msg.role === "assistant" && msg.updatedFiles?.length ? (
-                <div className="mt-1 flex max-w-[85%] flex-wrap gap-1">
-                  {msg.updatedFiles.map((fileName) => (
-                    <button
-                      key={fileName}
-                      type="button"
-                      data-testid="office-updated-file"
-                      onClick={() => requestPreviewFocus(fileName)}
-                      className="rounded border border-green-200 bg-green-50 px-1.5 py-0.5 text-[10px] text-green-700 hover:bg-green-100 dark:border-green-800 dark:bg-green-950/40 dark:text-green-300"
+                <div className="mt-1 max-w-[85%]">
+                  <div className="flex flex-wrap gap-1">
+                    {msg.updatedFiles.map((fileName) => (
+                      <button
+                        key={fileName}
+                        type="button"
+                        data-testid="office-updated-file"
+                        onClick={() => {
+                          const opened = requestPreviewFocus(fileName);
+                          setMissingUpdatedFile(opened ? null : fileName);
+                        }}
+                        className="rounded border border-green-200 bg-green-50 px-1.5 py-0.5 text-[10px] text-green-700 hover:bg-green-100 dark:border-green-800 dark:bg-green-950/40 dark:text-green-300"
+                      >
+                        {t(
+                          "office.fileUpdatedView",
+                          "已更新 {{name}}（点击查看）",
+                          { name: fileName },
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                  {missingUpdatedFile && (
+                    <div
+                      data-testid="office-updated-file-missing"
+                      role="status"
+                      className="mt-1 text-[10px] text-amber-600 dark:text-amber-400"
                     >
-                      {t("office.fileUpdatedView", "已更新 {{name}}（点击查看）", {
-                        name: fileName,
-                      })}
-                    </button>
-                  ))}
+                      {t(
+                        "office.fileUnavailableDetail",
+                        "文件「{{name}}」不可用（可能已删除或重命名）",
+                        { name: missingUpdatedFile },
+                      )}
+                    </div>
+                  )}
                 </div>
               ) : null}
             </div>

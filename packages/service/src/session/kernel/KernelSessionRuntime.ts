@@ -82,6 +82,7 @@ export class KernelSessionRuntime {
   readonly router: SessionCanaryRouter;
   private readonly port: SessionPersistencePort;
   private readonly caches = new Map<string, SessionProjectionCache>();
+  private readonly cacheGenerations = new Map<string, number>();
   private readonly searchIndexes = new Map<string, SessionEventSearchIndex>();
   private readonly projectionSnapshots: SessionProjectionSnapshotStore | null;
 
@@ -151,6 +152,19 @@ export class KernelSessionRuntime {
     return cache;
   }
 
+  private validMemoryCache(
+    sessionId: string,
+    stat: { generation: number; lastSeq: number },
+  ): SessionProjectionCache | null {
+    const cache = this.caches.get(sessionId);
+    if (!cache || cache.lastSeq !== stat.lastSeq) return null;
+    const knownGeneration = this.cacheGenerations.get(sessionId);
+    if (knownGeneration !== undefined && knownGeneration !== stat.generation) {
+      return null;
+    }
+    return cache;
+  }
+
   async observe(sessionId: string): Promise<SessionObservation> {
     if (this.projectionSnapshots) {
       const stat = await this.readStat(sessionId);
@@ -176,7 +190,33 @@ export class KernelSessionRuntime {
           surface: cached.snapshot.surface,
         };
       }
+      const memoryCache = this.validMemoryCache(sessionId, stat);
+      if (memoryCache) {
+        const summary = memoryCache.getSummary();
+        const surface = memoryCache.getSurface();
+        await this.projectionSnapshots.save(
+          sessionId,
+          identity,
+          { summary, surface },
+          memoryCache.eventCount,
+        );
+        kernelMetrics.inc(KERNEL_METRIC.snapshotRebuild);
+        return {
+          sessionId,
+          generation: stat.generation,
+          lastSeq: memoryCache.lastSeq,
+          eventCount: memoryCache.eventCount,
+          eventRevision: makeEventRevision(
+            stat.generation,
+            memoryCache.lastSeq,
+            memoryCache.eventCount,
+          ),
+          summary,
+          surface,
+        };
+      }
       const cache = await this.refreshCache(sessionId);
+      this.cacheGenerations.set(sessionId, stat.generation);
       const summary = cache.getSummary();
       const surface = cache.getSurface();
       await this.projectionSnapshots.save(
@@ -201,7 +241,9 @@ export class KernelSessionRuntime {
       };
     }
     const stat = await this.readStat(sessionId);
-    const cache = await this.refreshCache(sessionId);
+    const memoryCache = this.validMemoryCache(sessionId, stat);
+    const cache = memoryCache ?? (await this.refreshCache(sessionId));
+    if (!memoryCache) this.cacheGenerations.set(sessionId, stat.generation);
     return {
       sessionId,
       generation: stat.generation,
@@ -264,6 +306,7 @@ export class KernelSessionRuntime {
   async delete(sessionId: string): Promise<void> {
     await this.pool.closeSession(sessionId);
     this.caches.delete(sessionId);
+    this.cacheGenerations.delete(sessionId);
     this.searchIndexes.delete(sessionId);
     await this.projectionSnapshots?.remove(sessionId);
     await this.port.delete(sessionId);
@@ -286,11 +329,9 @@ export class KernelSessionRuntime {
     kernelMetrics.inc(
       result.ok ? KERNEL_METRIC.appendOk : KERNEL_METRIC.appendRejected,
     );
-    // 写入后丢弃该会话投影/搜索缓存（下次读从事件重建）
-    this.caches.delete(sessionId);
-    this.searchIndexes.delete(sessionId);
+    // 写入成功后增量推进已有内存投影缓存；缓存不可用时丢弃，下次读从事件重建
     if (result.ok) {
-      broadcastSessionEvent({
+      const writtenEvent = {
         type: event.type,
         schemaVersion: event.schemaVersion ?? 1,
         seq: result.seq,
@@ -300,8 +341,20 @@ export class KernelSessionRuntime {
         ...(event.sourceEventSeqs
           ? { sourceEventSeqs: event.sourceEventSeqs }
           : {}),
-      } as LiriEvent);
+      } as LiriEvent;
+      const cache = this.caches.get(sessionId);
+      if (cache && cache.lastSeq === result.seq - 1) {
+        cache.append(writtenEvent);
+      } else {
+        this.caches.delete(sessionId);
+        this.cacheGenerations.delete(sessionId);
+      }
+      broadcastSessionEvent(writtenEvent);
+    } else {
+      this.caches.delete(sessionId);
+      this.cacheGenerations.delete(sessionId);
     }
+    this.searchIndexes.delete(sessionId);
     if (result.ok && decision.reason !== CANARY_GATE_REASON.alreadySwitched) {
       // 首次成功切到内核后标记为已切换；后续写入/读取不再受影子门禁阻塞
       await this.options.store.markSwitched(sessionId);
@@ -341,6 +394,7 @@ export class KernelSessionRuntime {
   async close(): Promise<void> {
     await this.pool.closeAll();
     this.caches.clear();
+    this.cacheGenerations.clear();
     this.searchIndexes.clear();
   }
 }

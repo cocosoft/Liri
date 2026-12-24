@@ -22,6 +22,13 @@ vi.mock("pptx-viewer", () => ({
 vi.mock("../../../../../utils/pptxPreviewNormalize", () => ({
   normalizePptxForPreview: (input: ArrayBuffer) => input,
   inlinePptxBlobImages: async (raw: string) => raw,
+  PPTX_TEXT_WARP_MARKERS: {
+    archUp: "\u200B\u200C\u200D\u200B",
+    archDown: "\u200D\u200C\u200B\u200D",
+    wave1: "\u200C\u200B\u2060\u200D",
+    wave2: "\u2060\u200D\u200C\u200B",
+    wave4: "\u200B\u2060\u200D\u200C",
+  },
 }));
 
 const extractNotesMock = vi.hoisted(() => vi.fn());
@@ -514,7 +521,7 @@ describe("PptxRenderer 幻灯片播放器", () => {
     expect(extractNotesMock).toHaveBeenCalledTimes(1);
     const entry = useOfficeStore.getState().previewCache[file.id];
     expect(JSON.parse(entry?.data ?? "{}")).toMatchObject({
-      version: 11,
+      version: 12,
       notes: ["第一页备注", "", "第三页备注"],
       hiddenSlides: [false, false, false],
       comments: [[], [], []],

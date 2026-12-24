@@ -304,14 +304,21 @@ const SUPPORTED_TEXT_WARP_PRESETS = new Set([
   "textCurveDown",
   "textCurveUpPour",
   "textCurveDownPour",
+  "textWave1",
+  "textWave2",
+  "textWave4",
+  "textDoubleWave1",
 ]);
 const TEXT_WARP_PATTERN =
-  /<(?:[\w-]+:)?prstTxWarp\b[^>]*\bprst="(?:textArch(?:Up|Down)(?:Pour)?|textCurve(?:Up|Down)(?:Pour)?)"/;
+  /<(?:[\w-]+:)?prstTxWarp\b[^>]*\bprst="(?:textArch(?:Up|Down)(?:Pour)?|textCurve(?:Up|Down)(?:Pour)?|textWave(?:1|2|4)|textDoubleWave1)"/;
 
-/** 弧形文字零宽标记：经 pptx-viewer 传到 SVG 后由文本适配层还原为弧形逐字排布 */
+/** 弧形/波浪文字零宽标记：经 pptx-viewer 传到 SVG 后由文本适配层还原为逐字路径排布 */
 export const PPTX_TEXT_WARP_MARKERS = {
   archUp: "\u200B\u200C\u200D\u200B",
   archDown: "\u200D\u200C\u200B\u200D",
+  wave1: "\u200C\u200B\u2060\u200D",
+  wave2: "\u2060\u200D\u200C\u200B",
+  wave4: "\u200B\u2060\u200D\u200C",
 } as const;
 const NORM_AUTOFIT_REDUCTION_PATTERN =
   /<(?:[\w-]+:)?normAutofit\b[^>]*\blnSpcReduction="[1-9]\d*"/;
@@ -404,9 +411,19 @@ function normalizeTextWarpMarkers(doc: Document): boolean {
     if (!prst || !SUPPORTED_TEXT_WARP_PRESETS.has(prst)) continue;
     const textEl = sp.getElementsByTagNameNS("*", "t")[0];
     if (!textEl) continue;
-    const marker = /Down/.test(prst)
-      ? PPTX_TEXT_WARP_MARKERS.archDown
-      : PPTX_TEXT_WARP_MARKERS.archUp;
+    let marker: string;
+    if (/Wave/.test(prst)) {
+      marker =
+        prst === "textWave2"
+          ? PPTX_TEXT_WARP_MARKERS.wave2
+          : prst === "textWave4"
+            ? PPTX_TEXT_WARP_MARKERS.wave4
+            : PPTX_TEXT_WARP_MARKERS.wave1;
+    } else {
+      marker = /Down/.test(prst)
+        ? PPTX_TEXT_WARP_MARKERS.archDown
+        : PPTX_TEXT_WARP_MARKERS.archUp;
+    }
     textEl.textContent = `${marker}${textEl.textContent ?? ""}`;
     changed = true;
   }

@@ -157,6 +157,19 @@ describe("fitPptxSvgTextOverflow", () => {
     expect(out).toContain("position: absolute");
   });
 
+  it("波浪文字标记转为逐字正弦波排布并移除零宽标记", () => {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">' +
+      '<foreignObject width="220" height="120"><div xmlns="http://www.w3.org/1999/xhtml">' +
+      `<span style="font-size: 20px">${PPTX_TEXT_WARP_MARKERS.wave2}波浪文字</span>` +
+      "</div></foreignObject></svg>";
+    const out = fitPptxSvgTextOverflow(svg);
+    expect(out).not.toContain(PPTX_TEXT_WARP_MARKERS.wave2);
+    expect(out).toContain("rotate(");
+    expect((out.match(/rotate\(/g) ?? []).length).toBe(4);
+    expect(out).toContain("position: absolute");
+  });
+
   it("按内容高度扩展居中文本框并平移 y 保持视觉位置", () => {
     const svg =
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">' +

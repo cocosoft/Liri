@@ -55,6 +55,7 @@ import {
   THINKING_MERGE_MAX_BYTES,
 } from './EventLogThinkingBuffer';
 import { EventLogRepair, trackTurnLifecycle } from './EventLogRepair';
+import { broadcastSessionEvent } from '../kernel/SessionEventBroadcast';
 // P1-3（2026-11-04）：文件级单写者队列（同一 events.jsonl 的多实例串行）
 import { enqueueFileWrite } from './fileWriteQueue';
 import { reportInvalidAppend } from './eventAppendRejection';
@@ -802,6 +803,7 @@ export class EventLogStorage {
             });
             this.idxBatchCount = 0;
           }
+          broadcastSessionEvent(toWrite);
           return {
             ok: true,
             tailSeq: this.tailSeq,

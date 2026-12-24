@@ -132,6 +132,10 @@ export class SessionMessageSnapshotStore {
       return null;
     }
     if (!sameIdentity(parsed as StoredMessageSnapshot, identity)) {
+      kernelMetrics.inc(KERNEL_METRIC.snapshotRebuild);
+      logger.debug("messageSnapshot: identity 不匹配，回退重建", {
+        sessionId,
+      });
       return null;
     }
     kernelMetrics.inc(KERNEL_METRIC.snapshotHit);

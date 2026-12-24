@@ -1843,6 +1843,7 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
     if (!Number.isInteger(targetGeneration) || targetGeneration < 1) {
       throw new SessionFormatUnsupportedError(
         `invalid target generation: ${String(targetGeneration)}`,
+        SESSION_FORMAT_ERROR_KIND.migrationConfig,
       );
     }
     const storedGeneration = await readFormatGeneration(
@@ -1852,6 +1853,7 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
     if (targetGeneration >= storedGeneration) {
       throw new SessionFormatUnsupportedError(
         `target generation v${targetGeneration} must be older than stored v${storedGeneration}`,
+        SESSION_FORMAT_ERROR_KIND.targetConflict,
       );
     }
     const targetPath = path.join(
@@ -1865,6 +1867,7 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
       if ((err as NodeJS.ErrnoException).code === "ENOENT") {
         throw new SessionFormatUnsupportedError(
           `target generation events file missing: v${targetGeneration}`,
+          SESSION_FORMAT_ERROR_KIND.missingFormat,
         );
       }
       throw err;
@@ -1886,6 +1889,7 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
       if (currentGenerationAtApply !== storedGeneration) {
         throw new SessionFormatUnsupportedError(
           `format generation changed during rollback: ${currentGenerationAtApply} != ${storedGeneration}`,
+          SESSION_FORMAT_ERROR_KIND.targetConflict,
         );
       }
       const formatPath = path.join(dir, KERNEL_FORMAT_FILE);

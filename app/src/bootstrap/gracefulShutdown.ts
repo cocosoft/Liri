@@ -102,7 +102,7 @@ export const APP_SHUTDOWN_HOOKS: readonly ShutdownHook[] = [
     name: 'session-maintenance',
     run: async () => {
       const m = await import('./sessionMaintenanceBootstrap.js');
-      m.stopSessionMaintenanceBootstrap();
+      await m.stopSessionMaintenanceBootstrap();
     },
   },
   {

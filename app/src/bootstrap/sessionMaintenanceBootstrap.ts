@@ -23,6 +23,12 @@ export function parseSessionMaintenanceIntervalMs(
   return Math.floor(value);
 }
 
+export function isSessionMaintenanceExecuteEnabled(
+  env: NodeJS.ProcessEnv = process.env
+): boolean {
+  return env.LIRI_SESSION_MAINTENANCE_EXECUTE?.trim() === '1';
+}
+
 function coldAfterMsFromEnv(env: NodeJS.ProcessEnv = process.env): number {
   const raw = env.LIRI_SESSION_MAINTENANCE_COLD_AFTER_MS?.trim();
   if (!raw) return 7 * 24 * 60 * 60 * 1000;
@@ -44,7 +50,8 @@ export function startSessionMaintenanceBootstrap(
     kernelSessionsDir: join(dataDir, 'session-kernel'),
     policyFilePath: join(dataDir, 'session-kernel-canary.json'),
     intervalMs,
-    execute: true,
+    // 默认 dry-run；仅显式 LIRI_SESSION_MAINTENANCE_EXECUTE=1 才执行压缩/恢复写操作
+    execute: isSessionMaintenanceExecuteEnabled(env),
     coldAfterMs: coldAfterMsFromEnv(env),
     runRecovery: true,
   });
@@ -53,7 +60,8 @@ export function startSessionMaintenanceBootstrap(
   return scheduler;
 }
 
-export function stopSessionMaintenanceBootstrap(): void {
-  activeScheduler?.stop();
+export async function stopSessionMaintenanceBootstrap(): Promise<void> {
+  const scheduler = activeScheduler;
   activeScheduler = null;
+  if (scheduler) await scheduler.stopAndWait();
 }

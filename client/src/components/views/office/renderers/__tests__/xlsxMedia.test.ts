@@ -391,4 +391,25 @@ describe("xlsxMedia 内嵌图片与图表", () => {
     const percentSvg = buildXlsxChartSvg(percent, 360, 220);
     expect(percentSvg).toContain("100%");
   });
+
+  it("折线图支持堆积与百分比堆积（百分比刻度与累计折线）", () => {
+    const chart: XlsxSheetChart = {
+      fromRow: 0,
+      fromCol: 0,
+      fromRowOffsetPx: 0,
+      fromColOffsetPx: 0,
+      width: 300,
+      height: 200,
+      kind: "line",
+      stacking: "percentStacked",
+      showLegend: true,
+      series: [
+        { name: "A", categories: ["一", "二"], values: [1, 2] },
+        { name: "B", categories: ["一", "二"], values: [3, 2] },
+      ],
+    };
+    const svg = buildXlsxChartSvg(chart, 360, 220);
+    expect(svg).toContain("100%");
+    expect((svg.match(/<polyline/g) ?? []).length).toBe(2);
+  });
 });

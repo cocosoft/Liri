@@ -126,6 +126,17 @@ export class KernelSessionRuntime {
   }
 
   async readAllEvents(sessionId: string): Promise<LiriEvent[]> {
+    const cache = this.caches.get(sessionId);
+    if (cache) {
+      try {
+        const stat = await this.readStat(sessionId);
+        if (this.validMemoryCache(sessionId, stat)) {
+          return cache.getEvents();
+        }
+      } catch {
+        // @ignore-catch — stat 不可用时回退只读打开，保持原有读取/错误语义
+      }
+    }
     const reader = await this.port.openReadOnly(sessionId);
     const events: LiriEvent[] = [];
     try {

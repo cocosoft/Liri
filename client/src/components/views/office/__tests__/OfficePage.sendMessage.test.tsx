@@ -317,6 +317,49 @@ describe("OfficePage 发送消息前的会话创建", () => {
     expect(assistantMsg?.updatedFiles).toEqual(["周报.docx"]);
   });
 
+  it("助手回复正文为空但含待审批交互块时：展示审批信息而非「(文档已生成)」占位", async () => {
+    createSessionMock.mockResolvedValue({ id: "sess-inbox" });
+    sendMessageMock.mockImplementation(async () => {
+      chatMessagesMock.current = [
+        {
+          id: "a-inbox",
+          role: "assistant",
+          content: "",
+          timestamp: 88,
+          session_id: "sess-inbox",
+          blocks: [
+            {
+              id: "b-inbox",
+              type: "inbox",
+              content: "",
+              inboxData: {
+                inboxId: "inbox-1",
+                type: "approval",
+                title: "工具审批: doc_generate",
+                content: "等待你的审批",
+                status: "pending",
+                actions: [],
+              },
+            },
+          ],
+        },
+      ];
+    });
+    render(<OfficePage />);
+    await flushAsync();
+
+    fireEvent.click(screen.getByRole("button", { name: "发送消息" }));
+
+    await waitFor(() => {
+      expect(useOfficeStore.getState().chatMessages.length).toBe(1);
+    });
+    const msg = useOfficeStore.getState().chatMessages[0]!;
+    expect(msg.role).toBe("assistant");
+    expect(msg.content).toContain("工具审批: doc_generate");
+    expect(msg.content).toContain("等待你的审批");
+    expect(msg.content).not.toContain("文档已生成");
+  });
+
   it("AI 请求失败（chatStore.error 非空且无助手消息）时在办公面板展示可见错误反馈", async () => {
     createSessionMock.mockResolvedValue({ id: "sess-err" });
     sendMessageMock.mockImplementation(async () => {

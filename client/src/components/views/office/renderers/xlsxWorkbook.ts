@@ -9,6 +9,7 @@ import {
   extractXlsxFreezePanes,
   extractXlsxSheetLayoutDefaults,
   extractXlsxSheetStyles,
+  resolveXlsxNumFmtColor,
   type XlsxBorderSides,
   type XlsxCellStyle,
   type XlsxFreezePane,
@@ -286,6 +287,18 @@ export function buildSheetModel(
 
   const cells: Record<string, XlsxCellData> = {};
   let formulaWithoutResultCount = 0;
+  /** 合并样式并剥离内部 numFmt；数字格式颜色段（[Red] 等）按值正负解析为文本色 */
+  const applyCellStyle = (
+    target: XlsxCellData,
+    cellStyle: XlsxCellStyle | undefined,
+    rawValue: number | string | undefined,
+  ): void => {
+    if (!cellStyle) return;
+    const { numFmt, ...visual } = cellStyle;
+    Object.assign(target, visual);
+    const formatColor = resolveXlsxNumFmtColor(numFmt, rawValue);
+    if (formatColor) target.color = formatColor;
+  };
   for (let r = 0; r < rowCount; r++) {
     for (let c = 0; c < colCount; c++) {
       const addr = XLSX.utils.encode_cell({ r: startRow + r, c: startCol + c });
@@ -300,7 +313,7 @@ export function buildSheetModel(
         if (!style && !fill) continue;
         const data: XlsxCellData = { text: "" };
         if (fill) data.fill = fill;
-        if (style) Object.assign(data, style);
+        applyCellStyle(data, style, undefined);
         cells[`${r}:${c}`] = data;
         continue;
       }
@@ -338,7 +351,13 @@ export function buildSheetModel(
         }
       }
       if (fill) data.fill = fill;
-      if (style) Object.assign(data, style);
+      applyCellStyle(
+        data,
+        style,
+        typeof cell.v === "number" || typeof cell.v === "string"
+          ? cell.v
+          : undefined,
+      );
       cells[`${r}:${c}`] = data;
     }
   }

@@ -84,6 +84,22 @@ describe("xlsxWorkbook 表格模型", () => {
     expect(model.colWidths).toEqual([75, 75]);
   });
 
+  it("数字格式 [Red] 颜色段按负数着色且不把 numFmt 写入单元格模型", () => {
+    const ws = XLSX.utils.aoa_to_sheet([[-1234.5], [88.8]]);
+    const fmt = "#,##0.00;[Red]-#,##0.00";
+    const styles = new Map<string, XlsxCellStyle>([
+      ["A1", { numFmt: fmt }],
+      ["A2", { numFmt: fmt }],
+    ]);
+    const model = buildSheetModel("格式", ws, styles);
+    expect(model.cells["0:0"]).toMatchObject({
+      text: "-1234.5",
+      color: "#FF0000",
+    });
+    expect(model.cells["0:0"]).not.toHaveProperty("numFmt");
+    expect(model.cells["1:0"]?.color).toBeUndefined();
+  });
+
   it("行高以 hpt（磅）换算像素，忽略与 hpt 相等的 SheetJS hpx", () => {
     const ws = XLSX.utils.aoa_to_sheet([["A"], ["B"], ["C"]]);
     ws["!rows"] = [

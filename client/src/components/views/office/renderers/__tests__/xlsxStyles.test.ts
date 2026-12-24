@@ -3,6 +3,7 @@ import { strToU8, zipSync } from "fflate";
 import {
   extractXlsxCellStyles,
   extractXlsxSheetStyles,
+  resolveXlsxNumFmtColor,
 } from "../xlsxStyles";
 
 function buildThemedXlsx(): ArrayBuffer {
@@ -122,5 +123,49 @@ describe("xlsxStyles 主题色与填充", () => {
     expect(extractXlsxCellStyles(bytes).get("S")?.get("A1")).toMatchObject({
       bold: true,
     });
+  });
+
+  it("解析数字格式颜色段：命名颜色与 [ColorN] 按值正负取段", () => {
+    // 两段：正数默认色、负数红色
+    const redNeg = "#,##0.00;[Red]-#,##0.00";
+    expect(resolveXlsxNumFmtColor(redNeg, -1234.5)).toBe("#FF0000");
+    expect(resolveXlsxNumFmtColor(redNeg, 88.8)).toBeUndefined();
+    // 三段：正/负/零分别取段
+    const three = "[Blue]0.00;[Color10]0.00;[Green]0.00";
+    expect(resolveXlsxNumFmtColor(three, 1)).toBe("#0000FF");
+    expect(resolveXlsxNumFmtColor(three, -1)).toBe("#FF0000");
+    expect(resolveXlsxNumFmtColor(three, 0)).toBe("#00FF00");
+    // 引号内分号不拆段，且无颜色段返回 undefined
+    expect(resolveXlsxNumFmtColor('"a;b"[Red]0.00', -1)).toBe("#FF0000");
+    expect(resolveXlsxNumFmtColor("0.00", -1)).toBeUndefined();
+  });
+
+  it("样式上下文保留含颜色段的 numFmt 供构建模型时解析", () => {
+    const styles =
+      "<styleSheet>" +
+      '<numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.00;[Red]-#,##0.00"/></numFmts>' +
+      '<fonts count="1"><font><sz val="11"/></font></fonts>' +
+      '<fills count="1"><fill><patternFill patternType="none"/></fill></fills>' +
+      '<borders count="1"><border/></borders>' +
+      '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>' +
+      '<xf numFmtId="164" fontId="0" fillId="0" borderId="0"/></cellXfs></styleSheet>';
+    const zip = zipSync({
+      "xl/workbook.xml": strToU8(
+        '<workbook xmlns:r="r"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>',
+      ),
+      "xl/_rels/workbook.xml.rels": strToU8(
+        '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>',
+      ),
+      "xl/styles.xml": strToU8(styles),
+      "xl/worksheets/sheet1.xml": strToU8(
+        '<worksheet><sheetData><row r="1"><c r="A1" s="1"><v>-12</v></c></row></sheetData></worksheet>',
+      ),
+    });
+    const bytes = zip.buffer.slice(
+      zip.byteOffset,
+      zip.byteOffset + zip.byteLength,
+    ) as ArrayBuffer;
+    const ctx = extractXlsxSheetStyles(bytes).get("S")!;
+    expect(ctx.cells.get("A1")?.numFmt).toBe("#,##0.00;[Red]-#,##0.00");
   });
 });

@@ -33,6 +33,8 @@ export interface XlsxCellStyle {
   border?: XlsxBorderSides;
   /** 纯色背景填充（解析 theme/indexed/tint 后结果） */
   fill?: string;
+  /** 内部用：含方括号段（颜色/条件）的数字格式代码，解析为单元格颜色后不写入表格模型 */
+  numFmt?: string;
 }
 
 interface FontDef {
@@ -59,6 +61,7 @@ interface XfDef {
   fontId: number;
   fillId: number;
   borderId: number;
+  numFmtId?: number;
   alignment?: AlignmentDef;
 }
 
@@ -360,6 +363,8 @@ function parseCellXfs(stylesXml: string): XfDef[] {
     const fontId = Number(readXmlAttr(openTag, "fontId") ?? 0) || 0;
     const fillId = Number(readXmlAttr(openTag, "fillId") ?? 0) || 0;
     const borderId = Number(readXmlAttr(openTag, "borderId") ?? 0) || 0;
+    const numFmtIdRaw = readXmlAttr(openTag, "numFmtId");
+    const numFmtId = numFmtIdRaw !== undefined ? Number(numFmtIdRaw) : NaN;
     const alignmentTag = findTag(inner, "alignment");
     const rotationRaw = alignmentTag
       ? Number(readXmlAttr(alignmentTag, "textRotation"))
@@ -382,9 +387,116 @@ function parseCellXfs(stylesXml: string): XfDef[] {
             : {}),
         }
       : undefined;
-    defs.push({ fontId, fillId, borderId, alignment });
+    defs.push({
+      fontId,
+      fillId,
+      borderId,
+      ...(Number.isInteger(numFmtId) ? { numFmtId } : {}),
+      alignment,
+    });
   }
   return defs;
+}
+
+/** 解析自定义数字格式（numFmts：numFmtId → formatCode），解码 XML 实体 */
+function parseNumFmts(stylesXml: string): Map<number, string> {
+  const formats = new Map<number, string>();
+  const block =
+    /<numFmts\b[^>]*>([\s\S]*?)<\/numFmts>/.exec(stylesXml)?.[1] ?? "";
+  for (const match of block.matchAll(/<numFmt\b[^>]*?\/?>/g)) {
+    const id = Number(readXmlAttr(match[0], "numFmtId"));
+    const code = readXmlAttr(match[0], "formatCode");
+    if (!Number.isInteger(id) || !code) continue;
+    formats.set(
+      id,
+      code
+        .replace(/&quot;/g, '"')
+        .replace(/&apos;/g, "'")
+        .replace(/&lt;/g, "<")
+        .replace(/&gt;/g, ">")
+        .replace(/&amp;/g, "&"),
+    );
+  }
+  return formats;
+}
+
+/** 数字格式中的命名颜色与 [ColorN] 索引调色板（Excel 默认 64 色，N 为 0-based 索引） */
+const NUM_FMT_NAMED_COLORS: Record<string, string> = {
+  black: "#000000",
+  blue: "#0000FF",
+  cyan: "#00FFFF",
+  green: "#00FF00",
+  magenta: "#FF00FF",
+  red: "#FF0000",
+  white: "#FFFFFF",
+  yellow: "#FFFF00",
+};
+
+/** 按分号拆分格式段（忽略引号内与转义字符），并按值正负/类型选取对应段 */
+function pickNumFmtSection(
+  format: string,
+  value: number | string | undefined,
+): string {
+  const sections: string[] = [];
+  let current = "";
+  let inQuotes = false;
+  for (let i = 0; i < format.length; i += 1) {
+    const ch = format[i]!;
+    if (ch === "\\") {
+      current += ch;
+      if (i + 1 < format.length) {
+        current += format[i + 1]!;
+        i += 1;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inQuotes = !inQuotes;
+      current += ch;
+      continue;
+    }
+    if (ch === ";" && !inQuotes) {
+      sections.push(current);
+      current = "";
+      continue;
+    }
+    current += ch;
+  }
+  sections.push(current);
+  if (sections.length === 1) return sections[0]!;
+  if (typeof value === "number") {
+    if (value < 0 && sections.length >= 2) return sections[1]!;
+    if (value === 0 && sections.length >= 3) return sections[2]!;
+    return sections[0]!;
+  }
+  if (typeof value === "string" && sections.length >= 4) return sections[3]!;
+  return sections[0]!;
+}
+
+/**
+ * 解析数字格式颜色段（如 `#,##0.00;[Red]-#,##0.00` / `[Blue]...`）对应单元格文本色；
+ * SheetJS CE 只输出格式化文本，不保留颜色段，需在构建表格模型时按值正负补回。
+ */
+export function resolveXlsxNumFmtColor(
+  numFmt: string | undefined,
+  value: number | string | undefined,
+): string | undefined {
+  if (!numFmt) return undefined;
+  const section = pickNumFmtSection(numFmt, value);
+  const token = /\[([^\]]+)\]/.exec(section)?.[1]?.trim();
+  if (!token) return undefined;
+  const named = NUM_FMT_NAMED_COLORS[token.toLowerCase()];
+  if (named) return named;
+  const indexed = /^color\s*(\d+)$/i.exec(token);
+  if (indexed) {
+    const idx = Number(indexed[1]);
+    const hex =
+      Number.isInteger(idx) && idx >= 0 && idx < DEFAULT_INDEXED_COLORS.length
+        ? DEFAULT_INDEXED_COLORS[idx]
+        : undefined;
+    return hex ? `#${hex}` : undefined;
+  }
+  return undefined;
 }
 
 function normalizeAlign(value: string | undefined): XlsxCellStyle["align"] {
@@ -413,9 +525,14 @@ function resolveCellStyle(
   fonts: FontDef[],
   borders: BorderDef[],
   fills: Array<string | undefined>,
+  numFmts: Map<number, string>,
 ): XlsxCellStyle | null {
   if (!xf) return null;
   const style: XlsxCellStyle = {};
+  if (xf.numFmtId !== undefined) {
+    const format = numFmts.get(xf.numFmtId);
+    if (format && format.includes("[")) style.numFmt = format;
+  }
   const font = fonts[xf.fontId];
   if (xf.fontId > 0 && font) {
     if (font.bold) style.bold = true;
@@ -650,6 +767,7 @@ export function extractXlsxSheetStyles(
     const borders = parseBorders(stylesXml, resolver);
     const fills = parseFills(stylesXml, resolver);
     const xfs = parseCellXfs(stylesXml);
+    const numFmts = parseNumFmts(stylesXml);
     const targets = parseSheetTargets(getFile);
 
     const styleCache = new Map<number, XlsxCellStyle | null>();
@@ -658,7 +776,7 @@ export function extractXlsxSheetStyles(
       if (!styleCache.has(styleIndex)) {
         styleCache.set(
           styleIndex,
-          resolveCellStyle(xfs[styleIndex], fonts, borders, fills),
+          resolveCellStyle(xfs[styleIndex], fonts, borders, fills, numFmts),
         );
       }
       return styleCache.get(styleIndex) ?? null;

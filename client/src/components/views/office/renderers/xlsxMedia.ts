@@ -7,7 +7,13 @@ import { parseSheetTargets } from "./xlsxStyles";
 
 const EMU_PER_PX = 9525;
 
-export type XlsxChartKind = "bar" | "column" | "line" | "pie" | "scatter";
+export type XlsxChartKind =
+  | "bar"
+  | "column"
+  | "line"
+  | "pie"
+  | "doughnut"
+  | "scatter";
 
 export interface XlsxFloatingAnchor {
   /** 起始锚点单元格（工作表 0-based 绝对行列）与单元格内偏移（px） */
@@ -125,7 +131,7 @@ const SUPPORTED_CHART_TYPES: Record<string, XlsxChartKind> = {
   barChart: "column",
   lineChart: "line",
   pieChart: "pie",
-  doughnutChart: "pie",
+  doughnutChart: "doughnut",
   scatterChart: "scatter",
 };
 
@@ -1405,6 +1411,8 @@ function buildPieSvg(
   const cx = plotLeft + plotW / 2;
   const cy = plotTop + plotH / 2;
   const radius = Math.max(8, Math.min(plotW, plotH) / 2 * 0.95);
+  const doughnut = chart.kind === "doughnut";
+  const labelRadius = doughnut ? radius * 0.78 : radius * 0.62;
   let angle = -Math.PI / 2;
   slices.forEach((slice, index) => {
     const fraction = slice.value / total;
@@ -1426,8 +1434,8 @@ function buildPieSvg(
       );
       if (fraction >= 0.08) {
         const mid = angle + sweep / 2;
-        const lx = cx + radius * 0.62 * Math.cos(mid);
-        const ly = cy + radius * 0.62 * Math.sin(mid);
+        const lx = cx + labelRadius * Math.cos(mid);
+        const ly = cy + labelRadius * Math.sin(mid);
         parts.push(
           `<text x="${formatNumber(lx)}" y="${formatNumber(ly + 3)}" text-anchor="middle" font-size="10" fill="#ffffff" font-weight="600" font-family="sans-serif">${Math.round(fraction * 100)}%</text>`,
         );
@@ -1435,6 +1443,11 @@ function buildPieSvg(
     }
     angle += sweep;
   });
+  if (doughnut) {
+    parts.push(
+      `<circle cx="${formatNumber(cx)}" cy="${formatNumber(cy)}" r="${formatNumber(radius * 0.55)}" fill="#ffffff"/>`,
+    );
+  }
 }
 
 function buildScatterSvg(
@@ -1537,7 +1550,7 @@ export function buildXlsxChartSvg(
     top += 24;
   }
   const legendItems: Array<{ label: string; color: string }> = [];
-  if (chart.kind === "pie") {
+  if (chart.kind === "pie" || chart.kind === "doughnut") {
     const first = chart.series[0];
     first?.categories.forEach((label, index) => {
       legendItems.push({
@@ -1592,7 +1605,7 @@ export function buildXlsxChartSvg(
     buildBarSvg(parts, chart, plotLeft, plotTop, plotW, plotH, w, h);
   } else if (chart.kind === "line") {
     buildLineSvg(parts, chart, plotLeft, plotTop, plotW, plotH, w, h);
-  } else if (chart.kind === "pie") {
+  } else if (chart.kind === "pie" || chart.kind === "doughnut") {
     buildPieSvg(parts, chart, plotLeft, plotTop, plotW, plotH, w, h);
   } else {
     buildScatterSvg(parts, chart, plotLeft, plotTop, plotW, plotH, w, h);

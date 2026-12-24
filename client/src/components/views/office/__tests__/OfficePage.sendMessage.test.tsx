@@ -196,6 +196,7 @@ describe("OfficePage 发送消息前的会话创建", () => {
       pendingFocusAnchor: null,
       previewZoom: 100,
       chatMessages: [],
+      pendingMessage: null,
       generationStatus: { active: false },
     });
   });
@@ -405,6 +406,41 @@ describe("OfficePage 发送消息前的会话创建", () => {
     expect(msg.content).toContain("AI 请求失败");
     expect(msg.content).toContain("模型不可用");
     expect(useOfficeStore.getState().generationStatus.active).toBe(false);
+  });
+
+  it("生成中再次发送：串行排队，待首条完成后才发送第二条", async () => {
+    createSessionMock.mockResolvedValue({ id: "sess-queue" });
+    let resolveFirst!: () => void;
+    sendMessageMock
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(undefined);
+    render(<OfficePage />);
+    await flushAsync();
+
+    fireEvent.click(screen.getByRole("button", { name: "发送消息" }));
+    await waitFor(() => expect(sendMessageMock).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "发送带上下文" }));
+    await flushAsync();
+
+    expect(sendMessageMock).toHaveBeenCalledTimes(1);
+    expect(useOfficeStore.getState().pendingMessage).toBe("解释选区");
+
+    await act(async () => {
+      resolveFirst();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await waitFor(() => expect(sendMessageMock).toHaveBeenCalledTimes(2));
+    const [secondOutgoing, secondSessionId] = sendMessageMock.mock.calls[1]!;
+    expect(secondSessionId).toBe("sess-queue");
+    expect(secondOutgoing).toContain("解释选区");
+    await waitFor(() =>
+      expect(useOfficeStore.getState().pendingMessage).toBeNull(),
+    );
   });
 
   it("助手响应已由续跑同步追加到办公消息时不重复追加", async () => {

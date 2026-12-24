@@ -25,4 +25,14 @@ describe("sanitizePptxSvg", () => {
     expect(out).toContain('d="M 100 50 L 180 120 A 80 80 0 0 1 20 50 Z"');
     expect(out).not.toContain("<script");
   });
+
+  it("保留 http(s)/mailto 超链接 href，同时过滤 javascript: 链接", () => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg"><foreignObject width="200" height="50"><a href="https://example.com/a">外链</a><a href="mailto:a@example.com">邮件</a><a href="javascript:alert(1)">bad</a></foreignObject></svg>`;
+
+    const out = sanitizePptxSvg(svg);
+
+    expect(out).toContain('href="https://example.com/a"');
+    expect(out).toContain('href="mailto:a@example.com"');
+    expect(out).not.toContain("javascript:");
+  });
 });

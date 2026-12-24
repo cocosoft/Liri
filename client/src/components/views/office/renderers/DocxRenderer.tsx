@@ -6,7 +6,13 @@
  * - 标题达到 2 个及以上时展示文档大纲侧栏，点击跳转到对应标题
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
 import { useTranslation } from "react-i18next";
 import mammoth from "mammoth";
 import { useOfficeStore, type FileInfo } from "../../../../stores/officeStore";
@@ -584,6 +590,28 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
     node?.scrollIntoView({ block: "start", behavior: "smooth" });
   };
 
+  /** 正文超链接：内链（脚注/书签）滚动到目标，外链新标签打开，避免整页跳离预览 */
+  const handleDocxContentClick = (event: ReactMouseEvent<HTMLDivElement>) => {
+    const anchor = (event.target as HTMLElement | null)?.closest?.("a");
+    if (!anchor) return;
+    const href = anchor.getAttribute("href") ?? "";
+    if (!href) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (href.startsWith("#")) {
+      const id = decodeURIComponent(href.slice(1));
+      if (!id) return;
+      const target = document.getElementById(id);
+      if (target && scrollRef.current?.contains(target)) {
+        target.scrollIntoView({ block: "start", behavior: "smooth" });
+      }
+      return;
+    }
+    if (/^(?:https?:|mailto:|tel:)/i.test(href)) {
+      window.open(href, "_blank", "noopener,noreferrer");
+    }
+  };
+
   const stepSearchMatch = (delta: number) => {
     if (matchCount === 0) return;
     setActiveOccurrence((prev) => {
@@ -718,6 +746,7 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
         ref={scrollRef}
         className="h-full min-w-0 flex-1 overflow-auto office-preview-scroll bg-gray-100 dark:bg-neutral-900"
         data-testid="docx-preview-scroll"
+        onClick={handleDocxContentClick}
         onMouseUp={captureDocxSelection}
       >
         <div

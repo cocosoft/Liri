@@ -265,7 +265,20 @@ describe('T11 故障指标与 doctor', () => {
     await writer.close();
     const snapPath = snapshotPathForSession(kernelDir, 's-doctor');
     mkdirSync(join(kernelDir, 's_s-doctor'), { recursive: true });
-    writeFileSync(snapPath, '{broken-snapshot', 'utf-8');
+    writeFileSync(
+      snapPath,
+      JSON.stringify({
+        version: 1,
+        sessionId: 's-doctor',
+        formatGeneration: 1,
+        lastSeq: 1,
+        sizeBytes: 0,
+        eventCount: 1,
+        checksum: 'deadbeef',
+        snapshot: { summary: {}, surface: {} },
+      }),
+      'utf-8'
+    );
     const result = await runSessionKernelMaintenance({
       command: SESSION_KERNEL_COMMAND.doctor,
       legacySessionsDir: join(root, 'legacy'),

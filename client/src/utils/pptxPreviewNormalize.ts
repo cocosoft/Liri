@@ -1304,6 +1304,9 @@ function normalizeSlideShapeXml(
   const hasLineSpacing = /<(?:[\w-]+:)?lnSpc\b/.test(unwrapped);
   const hasPresetDashes =
     /<(?:[\w-]+:)?prstDash\b[^>]*\bval="(?:sys|lg)/.test(unwrapped);
+  const hasNoWrapText = /<(?:[\w-]+:)?bodyPr\b[^>]*\bwrap="none"/.test(
+    unwrapped,
+  );
   if (
     !hasGroups &&
     !hasVerticalText &&
@@ -1318,6 +1321,7 @@ function normalizeSlideShapeXml(
     !hasGradientStroke &&
     !hasPresetGeometryRewrites &&
     !hasPresetDashes &&
+    !hasNoWrapText &&
     !hasLineSpacing &&
     (!context || !hasGraphicFrames)
   ) {
@@ -1389,6 +1393,7 @@ function normalizeSlideShapeXml(
     if (hasTextBodies && normalizeTextGradientFill(doc)) changed = true;
     if (hasTextBodies && preserveTextEdgeSpaces(doc)) changed = true;
     if (hasTextBodies && markJustifiedParagraphs(doc)) changed = true;
+    if (hasNoWrapText && markNoWrapTextBodies(doc)) changed = true;
     if (hasPresetDashes && normalizePresetDashes(doc)) {
       changed = true;
     }
@@ -2285,6 +2290,28 @@ function preserveTextEdgeSpaces(doc: Document): boolean {
  * `text-align: justify` 并把标记剥离。
  */
 export const PPTX_JUSTIFY_MARKER = "\u2060";
+
+/** wrap="none" 文本体零宽标记：pptx-viewer 忽略 bodyPr@wrap，由文本适配层据此禁用折行 */
+export const PPTX_NO_WRAP_MARKER = "\u2063";
+
+function markNoWrapTextBodies(doc: Document): boolean {
+  let changed = false;
+  for (const bodyPr of Array.from(
+    doc.getElementsByTagNameNS("*", "bodyPr"),
+  )) {
+    if (xmlAttr(bodyPr, "wrap") !== "none") continue;
+    const txBody = bodyPr.parentNode as Element | null;
+    if (!txBody?.getElementsByTagNameNS) continue;
+    for (const t of Array.from(txBody.getElementsByTagNameNS("*", "t"))) {
+      const value = t.textContent ?? "";
+      if (!value || value.startsWith(PPTX_NO_WRAP_MARKER)) continue;
+      t.textContent = PPTX_NO_WRAP_MARKER + value;
+      changed = true;
+      break;
+    }
+  }
+  return changed;
+}
 
 function markJustifiedParagraphs(doc: Document): boolean {
   let changed = false;

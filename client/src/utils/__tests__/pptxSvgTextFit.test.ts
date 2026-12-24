@@ -453,4 +453,126 @@ describe("fitPptxSvgTextOverflow", () => {
       }
     }
   });
+
+  it("wrap=none 标记禁用折行并按居中回移", () => {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">' +
+      '<foreignObject width="120" height="50"><div xmlns="http://www.w3.org/1999/xhtml" ' +
+      'style="width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden">' +
+      '<p style="margin: 0px; display: flex; justify-content: center; line-height: 1.2">' +
+      '<span style="flex: 1 1 0%; min-width: 0px;">' +
+      '<span style="font-size: 20px">\u2063综合管理体系</span></span></p>' +
+      "</div></foreignObject></svg>";
+    const originalClientWidth = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      "clientWidth",
+    );
+    const originalRangeRect = Object.getOwnPropertyDescriptor(
+      Range.prototype,
+      "getBoundingClientRect",
+    );
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+      configurable: true,
+      get() {
+        return this.localName === "span" &&
+          (this.textContent ?? "").includes("综合管理体系") &&
+          this.style.flex
+          ? 100
+          : 0;
+      },
+    });
+    Object.defineProperty(Range.prototype, "getBoundingClientRect", {
+      configurable: true,
+      value() {
+        return {
+          width: 110,
+          height: 20,
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          x: 0,
+          y: 0,
+          toJSON() {},
+        };
+      },
+    });
+    try {
+      const out = fitPptxSvgTextOverflow(svg);
+      expect(out).not.toContain("\u2063");
+      expect(out).toContain("white-space: nowrap");
+      expect(out).toContain("left: -5px");
+    } finally {
+      if (originalClientWidth) {
+        Object.defineProperty(HTMLElement.prototype, "clientWidth", originalClientWidth);
+      } else {
+        delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientWidth;
+      }
+      if (originalRangeRect) {
+        Object.defineProperty(Range.prototype, "getBoundingClientRect", originalRangeRect);
+      } else {
+        delete (Range.prototype as unknown as Record<string, unknown>).getBoundingClientRect;
+      }
+    }
+  });
+
+  it("段末闭合标点可悬挂时保持单行并按居中回移", () => {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">' +
+      '<foreignObject width="120" height="50"><div xmlns="http://www.w3.org/1999/xhtml" ' +
+      'style="width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden">' +
+      '<p style="margin: 0px; display: flex; line-height: 1.2">' +
+      '<span style="flex: 1 1 0%; min-width: 0px; text-align: center;">' +
+      '<span style="font-size: 20px">标题“好”</span></span></p>' +
+      "</div></foreignObject></svg>";
+    const originalClientWidth = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      "clientWidth",
+    );
+    const originalRangeRect = Object.getOwnPropertyDescriptor(
+      Range.prototype,
+      "getBoundingClientRect",
+    );
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+      configurable: true,
+      get() {
+        return this.localName === "span" && (this.textContent ?? "").includes("标题“好”") && this.style.flex
+          ? 100
+          : 0;
+      },
+    });
+    Object.defineProperty(Range.prototype, "getBoundingClientRect", {
+      configurable: true,
+      value() {
+        const length = this.toString().length;
+        return {
+          width: length >= 5 ? 110 : 90,
+          height: 20,
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          x: 0,
+          y: 0,
+          toJSON() {},
+        };
+      },
+    });
+    try {
+      const out = fitPptxSvgTextOverflow(svg);
+      expect(out).toContain("white-space: nowrap");
+      expect(out).toContain("left: -5px");
+    } finally {
+      if (originalClientWidth) {
+        Object.defineProperty(HTMLElement.prototype, "clientWidth", originalClientWidth);
+      } else {
+        delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientWidth;
+      }
+      if (originalRangeRect) {
+        Object.defineProperty(Range.prototype, "getBoundingClientRect", originalRangeRect);
+      } else {
+        delete (Range.prototype as unknown as Record<string, unknown>).getBoundingClientRect;
+      }
+    }
+  });
 });

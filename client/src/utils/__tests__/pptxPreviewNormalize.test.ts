@@ -296,6 +296,27 @@ describe("normalizePptxForPreview", () => {
     expect(xml).toContain('val="dashDot"');
   });
 
+  it("bodyPr wrap=none 的文本体加零宽不折行标记", () => {
+    const slideXml =
+      '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" ' +
+      'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree>' +
+      "<p:sp><p:txBody><a:bodyPr wrap=\"none\" anchor=\"ctr\"/>" +
+      "<a:p><a:r><a:rPr sz=\"800\"/><a:t>综合管理体系</a:t></a:r></a:p>" +
+      "</p:txBody></p:sp>" +
+      "<p:sp><p:txBody><a:bodyPr wrap=\"square\"/>" +
+      "<a:p><a:r><a:rPr sz=\"800\"/><a:t>正常换行</a:t></a:r></a:p>" +
+      "</p:txBody></p:sp>" +
+      "</p:spTree></p:cSld></p:sld>";
+    const output = normalizePptxForPreview(
+      buildPptx({ "ppt/slides/slide1.xml": slideXml }),
+    );
+    const xml = strFromU8(
+      unzipSync(new Uint8Array(output))["ppt/slides/slide1.xml"]!,
+    );
+    expect(xml).toContain("\u2063综合管理体系");
+    expect(xml).not.toContain("\u2063正常换行");
+  });
+
   it("非占位符缺省字号补 18pt，无母版样式的标题占位符按 PowerPoint 默认 44pt", () => {
     const runXml = "<a:r><a:rPr lang=\"zh-CN\"/><a:t>标题</a:t></a:r>";
     const slideXml =

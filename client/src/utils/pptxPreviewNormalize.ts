@@ -9,6 +9,10 @@
  *    预览前把 AlternateContent 替换为其 Fallback 内容（可读公式文本）。
  */
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import {
+  extractPptxCustomGeometryShapes,
+  type PptxCustomGeometryShape,
+} from "./pptxCustomGeometry";
 
 function toRelativePackageTarget(
   relsName: string,
@@ -251,16 +255,59 @@ function applyAffineToLeaf(leaf: Element, transform: Affine): void {
   else if (xmlAttr(xfrm, "flipV") !== undefined) xfrm.removeAttribute("flipV");
 }
 
+const GROUP_FILL_TAGS = new Set([
+  "noFill",
+  "solidFill",
+  "gradFill",
+  "pattFill",
+  "blipFill",
+]);
+
+function groupOwnFill(group: Element): Element | undefined {
+  const grpSpPr = xmlLocalChild(group, "grpSpPr");
+  if (!grpSpPr) return undefined;
+  for (const child of Array.from(grpSpPr.children)) {
+    if (GROUP_FILL_TAGS.has(child.localName)) return child;
+  }
+  return undefined;
+}
+
+/**
+ * 展开分组后叶子上的 `<a:grpFill/>`（继承分组填充）会失去来源：
+ * pptx-viewer 不解析 grpFill，分组本身又被展开，图形会变成无填充。
+ * 这里用最近祖先分组的填充替换 grpFill（无分组填充时显式 noFill）。
+ */
+function applyGroupFillToLeaf(
+  leaf: Element,
+  groupFill: Element | undefined,
+): void {
+  const spPr = xmlLocalChild(leaf, "spPr");
+  if (!spPr) return;
+  const grpFill = xmlLocalChild(spPr, "grpFill");
+  if (!grpFill || !grpFill.parentNode) return;
+  if (groupFill) {
+    grpFill.parentNode.replaceChild(groupFill.cloneNode(true), grpFill);
+    return;
+  }
+  const noFill = leaf.ownerDocument.createElementNS(
+    grpFill.namespaceURI ?? "",
+    grpFill.nodeName.replace(/grpFill$/, "noFill"),
+  );
+  grpFill.parentNode.replaceChild(noFill, grpFill);
+}
+
 function collectFlattenedGroupLeaves(
   group: Element,
   parentTransform: Affine,
   out: Element[],
+  parentGroupFill?: Element,
 ): void {
   const transform = multiplyAffine(parentTransform, groupAffine(group));
+  const groupFill = groupOwnFill(group) ?? parentGroupFill;
   for (const child of Array.from(group.children)) {
     const local = child.localName;
     if (local === "grpSp") {
-      collectFlattenedGroupLeaves(child, transform, out);
+      collectFlattenedGroupLeaves(child, transform, out, groupFill);
     } else if (
       local === "sp" ||
       local === "pic" ||
@@ -269,6 +316,7 @@ function collectFlattenedGroupLeaves(
     ) {
       const clone = child.cloneNode(true) as Element;
       applyAffineToLeaf(clone, transform);
+      applyGroupFillToLeaf(clone, groupFill);
       out.push(clone);
     }
   }
@@ -446,6 +494,8 @@ const SUPPORTED_PPTX_CHART_TAGS = [
 interface SlideNormalizeContext {
   resolveTarget: (rid: string) => string | undefined;
   getFileText: (path: string) => string | undefined;
+  themeColors?: Record<string, string>;
+  defaultFontSize?: string;
 }
 
 function runText(chunk: string): string {
@@ -843,6 +893,234 @@ function rewriteSlideJumpTargets(
   });
 }
 
+/** DrawingML 颜色算子（pptx-viewer 只取基色，忽略这些明暗变换） */
+const COLOR_NORMALIZE_PATTERN =
+  /<(?:[\w-]+:)?(?:lumMod|lumOff|satMod|satOff|tint|shade|sysClr)\b/;
+const COLOR_NODE_NAMES = new Set(["srgbClr", "schemeClr", "sysClr"]);
+const SUPPORTED_COLOR_TRANSFORMS = new Set([
+  "lumMod",
+  "lumOff",
+  "satMod",
+  "satOff",
+  "tint",
+  "shade",
+]);
+const WINDOW_SYS_COLORS: Record<string, string> = {
+  window: "#FFFFFF",
+  windowText: "#000000",
+  buttonFace: "#F0F0F0",
+  buttonText: "#000000",
+  grayText: "#808080",
+  highlight: "#0066CC",
+  highlightText: "#FFFFFF",
+};
+const SCHEME_COLOR_ALIASES: Record<string, string> = {
+  tx1: "dk1",
+  bg1: "lt1",
+  tx2: "dk2",
+  bg2: "lt2",
+  dark1: "dk1",
+  light1: "lt1",
+  dark2: "dk2",
+  light2: "lt2",
+};
+
+type RgbColor = [number, number, number];
+
+function parseHexColor(hex: string): RgbColor | null {
+  const match = /^#?([0-9a-fA-F]{6})$/.exec(hex.trim());
+  if (!match) return null;
+  const value = Number.parseInt(match[1]!, 16);
+  return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+}
+
+function clampChannel(value: number): number {
+  return Math.max(0, Math.min(255, Math.round(value)));
+}
+
+function clampUnit(value: number): number {
+  return Math.max(0, Math.min(1, value));
+}
+
+function rgbToHsl(rgb: RgbColor): RgbColor {
+  const r = rgb[0] / 255;
+  const g = rgb[1] / 255;
+  const b = rgb[2] / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  let h = 0;
+  let s = 0;
+  if (max !== min) {
+    const d = max - min;
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h /= 6;
+  }
+  return [h, s, l];
+}
+
+function hueToChannel(p: number, q: number, t: number): number {
+  let tt = t;
+  if (tt < 0) tt += 1;
+  if (tt > 1) tt -= 1;
+  if (tt < 1 / 6) return p + (q - p) * 6 * tt;
+  if (tt < 1 / 2) return q;
+  if (tt < 2 / 3) return p + (q - p) * (2 / 3 - tt) * 6;
+  return p;
+}
+
+function hslToRgb(hsl: RgbColor): RgbColor {
+  const [h, s, l] = hsl;
+  if (s === 0) {
+    const gray = clampChannel(l * 255);
+    return [gray, gray, gray];
+  }
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+  const p = 2 * l - q;
+  return [
+    clampChannel(hueToChannel(p, q, h + 1 / 3) * 255),
+    clampChannel(hueToChannel(p, q, h) * 255),
+    clampChannel(hueToChannel(p, q, h - 1 / 3) * 255),
+  ];
+}
+
+function applyColorTransform(
+  rgb: RgbColor,
+  tag: string,
+  ratio: number,
+): RgbColor {
+  if (tag === "tint") {
+    const k = clampUnit(ratio);
+    return [
+      clampChannel(rgb[0] * k + 255 * (1 - k)),
+      clampChannel(rgb[1] * k + 255 * (1 - k)),
+      clampChannel(rgb[2] * k + 255 * (1 - k)),
+    ];
+  }
+  if (tag === "shade") {
+    const k = clampUnit(ratio);
+    return [
+      clampChannel(rgb[0] * k),
+      clampChannel(rgb[1] * k),
+      clampChannel(rgb[2] * k),
+    ];
+  }
+  const [h, s, l] = rgbToHsl(rgb);
+  if (tag === "lumMod") return hslToRgb([h, s, clampUnit(l * ratio)]);
+  if (tag === "lumOff") return hslToRgb([h, s, clampUnit(l + ratio)]);
+  if (tag === "satMod") return hslToRgb([h, clampUnit(s * ratio), l]);
+  if (tag === "satOff") return hslToRgb([h, clampUnit(s + ratio), l]);
+  return rgb;
+}
+
+function rgbToHex(rgb: RgbColor): string {
+  return rgb
+    .map((channel) => clampChannel(channel).toString(16).padStart(2, "0"))
+    .join("")
+    .toUpperCase();
+}
+
+/**
+ * 把颜色元素（srgbClr/schemeClr/sysClr）上的 lumMod/lumOff/tint/shade 等
+ * 算子烘焙为具体 srgbClr，并解析 pptx-viewer 不支持的 sysClr。
+ * 保留 alpha 子节点；含不支持的算子时原样保留。
+ */
+function normalizeColorTransforms(
+  doc: Document,
+  themeColors: Record<string, string>,
+): boolean {
+  let changed = false;
+  const elements = Array.from(doc.getElementsByTagName("*")).filter((el) =>
+    COLOR_NODE_NAMES.has(el.localName),
+  );
+  for (const el of elements) {
+    const children = Array.from(el.children);
+    const transforms = children.filter((child) => child.localName !== "alpha");
+    const isSysColor = el.localName === "sysClr";
+    if (transforms.length === 0 && !isSysColor) continue;
+    if (
+      transforms.some((child) => !SUPPORTED_COLOR_TRANSFORMS.has(child.localName))
+    ) {
+      continue;
+    }
+    let baseHex: string | undefined;
+    if (el.localName === "srgbClr") {
+      const val = xmlAttr(el, "val");
+      baseHex = val ? `#${val}` : undefined;
+    } else if (el.localName === "schemeClr") {
+      const val = xmlAttr(el, "val") ?? "";
+      baseHex = themeColors[val] ?? themeColors[SCHEME_COLOR_ALIASES[val] ?? ""];
+    } else {
+      const lastClr = xmlAttr(el, "lastClr");
+      baseHex = lastClr
+        ? `#${lastClr}`
+        : WINDOW_SYS_COLORS[xmlAttr(el, "val") ?? ""];
+    }
+    if (!baseHex) continue;
+    const initial = parseHexColor(baseHex);
+    if (!initial) continue;
+    const resolvedTransforms: Array<readonly [string, number]> = [];
+    let valid = true;
+    for (const child of transforms) {
+      const val = Number(xmlAttr(child, "val"));
+      if (!Number.isFinite(val)) {
+        valid = false;
+        break;
+      }
+      resolvedTransforms.push([child.localName, val / 100000]);
+    }
+    if (!valid) continue;
+    let color = initial;
+    for (const [tag, ratio] of resolvedTransforms) {
+      color = applyColorTransform(color, tag, ratio);
+    }
+    if (!el.parentNode) continue;
+    const replacement = doc.createElementNS(
+      el.namespaceURI ?? "",
+      el.nodeName.replace(/[^:]+$/, "srgbClr"),
+    );
+    replacement.setAttribute("val", rgbToHex(color));
+    for (const child of children) {
+      if (child.localName === "alpha") {
+        replacement.appendChild(child.cloneNode(true));
+      }
+    }
+    el.parentNode.replaceChild(replacement, el);
+    changed = true;
+  }
+  return changed;
+}
+
+function parseThemeColorScheme(xml: string): Record<string, string> {
+  const colors: Record<string, string> = {};
+  const doc = new DOMParser().parseFromString(xml, "application/xml");
+  if (doc.getElementsByTagName("parsererror").length > 0) return colors;
+  const scheme = doc.getElementsByTagNameNS("*", "clrScheme")[0];
+  if (!scheme) return colors;
+  for (const entry of Array.from(scheme.children)) {
+    const srgb = xmlLocalChild(entry, "srgbClr");
+    const sys = xmlLocalChild(entry, "sysClr");
+    let hex: string | undefined;
+    if (srgb) {
+      const val = xmlAttr(srgb, "val");
+      if (val) hex = `#${val}`;
+    } else if (sys) {
+      const lastClr = xmlAttr(sys, "lastClr");
+      hex = lastClr
+        ? `#${lastClr}`
+        : WINDOW_SYS_COLORS[xmlAttr(sys, "val") ?? ""];
+    }
+    if (hex && parseHexColor(hex)) colors[entry.localName] = hex;
+  }
+  for (const [alias, target] of Object.entries(SCHEME_COLOR_ALIASES)) {
+    if (!colors[alias] && colors[target]) colors[alias] = colors[target];
+  }
+  return colors;
+}
+
 /** 展开分组/烘焙坐标、规范化竖排与 autofit，并为不可渲染图形补占位文本 */
 function normalizeSlideShapeXml(
   xml: string,
@@ -855,12 +1133,19 @@ function normalizeSlideShapeXml(
   const hasAutofitReduction = NORM_AUTOFIT_REDUCTION_PATTERN.test(unwrapped);
   const hasGraphicFrames = /<(?:[\w-]+:)?graphicFrame\b/.test(unwrapped);
   const hasMedia = /<(?:[\w-]+:)?(?:videoFile|audioFile|media)\b/.test(unwrapped);
+  const hasColorTransforms = COLOR_NORMALIZE_PATTERN.test(unwrapped);
+  const hasTextBodies = TEXT_BODY_PATTERN.test(unwrapped);
+  const hasWingdingsBullets =
+    /<(?:[\w-]+:)?buFont\b[^>]*typeface="Wingdings"/i.test(unwrapped);
   if (
     !hasGroups &&
     !hasVerticalText &&
     !hasTextWarp &&
     !hasAutofitReduction &&
     !hasMedia &&
+    !hasColorTransforms &&
+    !hasTextBodies &&
+    !hasWingdingsBullets &&
     (!context || !hasGraphicFrames)
   ) {
     return unwrapped;
@@ -892,6 +1177,23 @@ function normalizeSlideShapeXml(
       changed = true;
     }
     if (hasMedia && normalizeMediaFallbacks(doc)) changed = true;
+    if (
+      hasColorTransforms &&
+      normalizeColorTransforms(doc, context?.themeColors ?? {})
+    ) {
+      changed = true;
+    }
+    if (
+      hasTextBodies &&
+      normalizeDefaultRunFontSize(
+        doc,
+        context?.defaultFontSize ?? DEFAULT_RUN_FONT_SIZE,
+      )
+    ) {
+      changed = true;
+    }
+    if (hasWingdingsBullets && normalizeWingdingsBullets(doc)) changed = true;
+    if (hasTextBodies && normalizeTextGradientFill(doc)) changed = true;
     return changed ? new XMLSerializer().serializeToString(doc) : unwrapped;
   } catch {
     // @ignore-catch — XML 结构异常时保留原始幻灯片 XML，交由 pptx-viewer 自行处理
@@ -899,17 +1201,243 @@ function normalizeSlideShapeXml(
   }
 }
 
-/** 将 PPTX 二进制转为对 pptx-viewer 友好的预览副本（失败时原样返回）。 */
-export function normalizePptxForPreview(input: ArrayBuffer): ArrayBuffer {
+function resolveThemeColorsForPart(
+  files: Record<string, Uint8Array>,
+  partPath: string,
+  cache: Map<string, Record<string, string>>,
+): Record<string, string> {
+  let themePath: string | undefined;
+  if (/\/slideMasters\//i.test(partPath)) {
+    themePath = findRelatedPart(files, partPath, "/theme");
+  } else if (/\/slideLayouts\//i.test(partPath)) {
+    const master = findRelatedPart(files, partPath, "/slideMaster");
+    themePath = master ? findRelatedPart(files, master, "/theme") : undefined;
+  } else {
+    const layout = findRelatedPart(files, partPath, "/slideLayout");
+    const master = layout
+      ? findRelatedPart(files, layout, "/slideMaster")
+      : undefined;
+    themePath = master ? findRelatedPart(files, master, "/theme") : undefined;
+  }
+  if (!themePath) return {};
+  const cached = cache.get(themePath);
+  if (cached) return cached;
+  const bytes = files[themePath];
+  const colors = bytes ? parseThemeColorScheme(strFromU8(bytes)) : {};
+  cache.set(themePath, colors);
+  return colors;
+}
+
+const TEXT_BODY_PATTERN = /<(?:[\w-]+:)?txBody\b/;
+/** DrawingML 未指定字号时的默认值（18pt），与 PowerPoint 母版 otherStyle 一致 */
+const DEFAULT_RUN_FONT_SIZE = "1800";
+/**
+ * Wingdings 项目符号字符 → Unicode：浏览器按 Unicode 码位渲染，
+ * 不认识 PowerPoint 把 ASCII 字节塞进符号字体的写法（会回退成普通字母/Ø）。
+ */
+const WINGDINGS_BULLET_GLYPHS: Record<string, string> = {
+  l: "●",
+  n: "■",
+  o: "□",
+  p: "❑",
+  q: "❒",
+  "Ø": "➢",
+  "ü": "✓",
+  "§": "▪",
+};
+
+function normalizeWingdingsBullets(doc: Document): boolean {
+  let changed = false;
+  for (const buFont of Array.from(doc.getElementsByTagNameNS("*", "buFont"))) {
+    const typeface = xmlAttr(buFont, "typeface") ?? "";
+    if (!/^wingdings$/i.test(typeface.trim())) continue;
+    const pPr = buFont.parentElement;
+    if (!pPr) continue;
+    const buChar = xmlLocalChild(pPr, "buChar");
+    if (!buChar) continue;
+    const char = xmlAttr(buChar, "char");
+    if (char === undefined) continue;
+    const mapped = WINGDINGS_BULLET_GLYPHS[char];
+    if (!mapped) continue;
+    buChar.setAttribute("char", mapped);
+    // 浏览器按 Unicode 渲染，保留 Wingdings 字体会把符号回退成普通字母；换成符号字体
+    buFont.setAttribute("typeface", "Segoe UI Symbol");
+    changed = true;
+  }
+  return changed;
+}
+
+const TEXT_FILL_COLOR_NODES = new Set([
+  "srgbClr",
+  "schemeClr",
+  "sysClr",
+  "prstClr",
+  "scrgbClr",
+  "hslClr",
+]);
+
+/**
+ * pptx-viewer 解析 run 颜色时只看 solidFill，文字渐变填充（rPr/gradFill）会被忽略、
+ * 退化成默认黑色（蓝色渐变标题变黑字）。这里取渐变首个色标近似为纯色填充。
+ */
+function normalizeTextGradientFill(doc: Document): boolean {
+  let changed = false;
+  for (const rPr of Array.from(doc.getElementsByTagNameNS("*", "rPr"))) {
+    const gradFill = xmlLocalChild(rPr, "gradFill");
+    if (!gradFill) continue;
+    const gsLst = xmlLocalChild(gradFill, "gsLst");
+    const firstStop = gsLst ? xmlLocalChild(gsLst, "gs") : undefined;
+    if (!firstStop) continue;
+    const colorNode = Array.from(firstStop.children).find((child) =>
+      TEXT_FILL_COLOR_NODES.has(child.localName),
+    );
+    if (!colorNode) continue;
+    const solidFill = doc.createElementNS(
+      gradFill.namespaceURI ?? "",
+      gradFill.nodeName.replace(/[^:]+$/, "solidFill"),
+    );
+    solidFill.appendChild(colorNode.cloneNode(true));
+    rPr.replaceChild(solidFill, gradFill);
+    changed = true;
+  }
+  return changed;
+}
+
+function isPlaceholderShape(shape: Element): boolean {
+  for (const child of Array.from(shape.children)) {
+    if (child.localName !== "nvSpPr" && child.localName !== "nvCxnSpPr") continue;
+    const nvPr = xmlLocalChild(child, "nvPr");
+    if (nvPr && xmlLocalChild(nvPr, "ph")) return true;
+  }
+  return false;
+}
+
+/**
+ * pptx-viewer 只对占位符套用母版文本样式；非占位符文本框里未写 sz 的 run
+ * 会落到浏览器默认 16px，而 PowerPoint 默认取母版 otherStyle / 18pt（视觉偏小）。
+ * 这里为缺省 sz 的 run 补上默认字号（占位符保持交给 viewer 继承母版样式）。
+ */
+function normalizeDefaultRunFontSize(
+  doc: Document,
+  defaultFontSize: string,
+): boolean {
+  let changed = false;
+  for (const shape of Array.from(doc.getElementsByTagName("*"))) {
+    if (shape.localName !== "sp" && shape.localName !== "cxnSp") continue;
+    const txBody = xmlLocalChild(shape, "txBody");
+    if (!txBody || isPlaceholderShape(shape)) continue;
+    for (const paragraph of Array.from(txBody.children)) {
+      if (paragraph.localName !== "p") continue;
+      const pPr = xmlLocalChild(paragraph, "pPr");
+      const pDefRPr = pPr ? xmlLocalChild(pPr, "defRPr") : undefined;
+      const fallbackSz =
+        (pDefRPr ? xmlAttr(pDefRPr, "sz") : undefined) ?? defaultFontSize;
+      if (!fallbackSz) continue;
+      for (const child of Array.from(paragraph.children)) {
+        if (child.localName !== "r" && child.localName !== "fld") continue;
+        let rPr = xmlLocalChild(child, "rPr");
+        if (rPr && xmlAttr(rPr, "sz")) continue;
+        if (!rPr) {
+          const prefix = child.nodeName.includes(":")
+            ? `${child.nodeName.split(":")[0]}:`
+            : "";
+          rPr = child.ownerDocument.createElementNS(
+            child.namespaceURI ?? "",
+            `${prefix}rPr`,
+          );
+          child.insertBefore(rPr, child.firstChild);
+        }
+        rPr.setAttribute("sz", fallbackSz);
+        changed = true;
+      }
+    }
+  }
+  return changed;
+}
+
+function resolveDefaultFontSizeForPart(
+  files: Record<string, Uint8Array>,
+  partPath: string,
+  cache: Map<string, string>,
+): string {
+  let masterPath: string | undefined;
+  if (/\/slideMasters\//i.test(partPath)) {
+    masterPath = partPath;
+  } else if (/\/slideLayouts\//i.test(partPath)) {
+    masterPath = findRelatedPart(files, partPath, "/slideMaster");
+  } else {
+    const layout = findRelatedPart(files, partPath, "/slideLayout");
+    masterPath = layout
+      ? findRelatedPart(files, layout, "/slideMaster")
+      : undefined;
+  }
+  if (!masterPath) return DEFAULT_RUN_FONT_SIZE;
+  const cached = cache.get(masterPath);
+  if (cached) return cached;
+  const bytes = files[masterPath];
+  let size = DEFAULT_RUN_FONT_SIZE;
+  if (bytes) {
+    const doc = new DOMParser().parseFromString(strFromU8(bytes), "application/xml");
+    if (doc.getElementsByTagName("parsererror").length === 0) {
+      const txStyles = doc.getElementsByTagNameNS("*", "txStyles")[0];
+      const otherStyle = txStyles
+        ? xmlLocalChild(txStyles, "otherStyle")
+        : undefined;
+      const lvl1 = otherStyle
+        ? xmlLocalChild(otherStyle, "lvl1pPr")
+        : undefined;
+      const defRPr = lvl1 ? xmlLocalChild(lvl1, "defRPr") : undefined;
+      const sz = defRPr ? xmlAttr(defRPr, "sz") : undefined;
+      if (sz && Number(sz) > 0) size = sz;
+    }
+  }
+  cache.set(masterPath, size);
+  return size;
+}
+
+function findRelatedPart(
+  files: Record<string, Uint8Array>,
+  partPath: string,
+  typeSuffix: string,
+): string | undefined {
+  const relsBytes = files[relsPathForPart(partPath)];
+  if (!relsBytes) return undefined;
+  const relsXml = strFromU8(relsBytes);
+  for (const match of relsXml.matchAll(/<Relationship\b[^>]*>/g)) {
+    const tag = match[0];
+    const type = /\bType="([^"]*)"/.exec(tag)?.[1] ?? "";
+    if (!type.endsWith(typeSuffix)) continue;
+    const target = /\bTarget="([^"]*)"/.exec(tag)?.[1];
+    if (target) return resolvePartTarget(partPath, target);
+  }
+  return undefined;
+}
+
+export interface PreparedPptxPreview {
+  buffer: ArrayBuffer;
+  /** 按幻灯片展示顺序下标归集的自定义几何（含母版/版式继承的 custGeom） */
+  customGeometry: Map<number, PptxCustomGeometryShape[]>;
+}
+
+/**
+ * 将 PPTX 二进制转为对 pptx-viewer 友好的预览副本（失败时原样返回），
+ * 并附带从规范化后的 XML 提取的 custGeom 路径（供渲染后替换占位矩形）。
+ */
+export function preparePptxForPreview(
+  input: ArrayBuffer,
+): PreparedPptxPreview {
   let files: Record<string, Uint8Array>;
   try {
     files = unzipSync(new Uint8Array(input));
   } catch {
     // @ignore-catch — 非 zip/损坏文件交由 pptx-viewer 自行报错
-    return input;
+    return { buffer: input, customGeometry: new Map() };
   }
   let changed = false;
   const slideOrder = buildSlideOrderMap(files);
+  const themeCache = new Map<string, Record<string, string>>();
+  const defaultFontSizeCache = new Map<string, string>();
+  const partCustomGeometry = new Map<string, PptxCustomGeometryShape[]>();
   for (const name of Object.keys(files)) {
     if (
       name === "_rels/.rels" ||
@@ -945,20 +1473,49 @@ export function normalizePptxForPreview(input: ArrayBuffer): ArrayBuffer {
           const bytes = files[path];
           return bytes ? strFromU8(bytes) : undefined;
         },
+        themeColors: resolveThemeColorsForPart(files, name, themeCache),
+        defaultFontSize: resolveDefaultFontSizeForPart(
+          files,
+          name,
+          defaultFontSizeCache,
+        ),
       });
       if (updated !== text) {
         files[name] = strToU8(updated);
         changed = true;
       }
+      const shapes = extractPptxCustomGeometryShapes(updated);
+      if (shapes.length > 0) partCustomGeometry.set(name, shapes);
     }
   }
-  if (!changed) return input;
+  const customGeometry = new Map<number, PptxCustomGeometryShape[]>();
+  if (partCustomGeometry.size > 0) {
+    for (const [slidePath, index] of slideOrder) {
+      const layoutPath = findRelatedPart(files, slidePath, "/slideLayout");
+      const masterPath = layoutPath
+        ? findRelatedPart(files, layoutPath, "/slideMaster")
+        : undefined;
+      const shapes: PptxCustomGeometryShape[] = [
+        ...(masterPath ? partCustomGeometry.get(masterPath) ?? [] : []),
+        ...(layoutPath ? partCustomGeometry.get(layoutPath) ?? [] : []),
+        ...(partCustomGeometry.get(slidePath) ?? []),
+      ];
+      if (shapes.length > 0) customGeometry.set(index, shapes);
+    }
+  }
+  if (!changed) return { buffer: input, customGeometry };
   // 仅内存预览副本：优先速度用 store 模式重打包，避免对几十 MB 图片再次 deflate 压缩
   const zipped = zipSync(files, { level: 0 });
-  return zipped.buffer.slice(
+  const buffer = zipped.buffer.slice(
     zipped.byteOffset,
     zipped.byteOffset + zipped.byteLength,
   ) as ArrayBuffer;
+  return { buffer, customGeometry };
+}
+
+/** 将 PPTX 二进制转为对 pptx-viewer 友好的预览副本（失败时原样返回）。 */
+export function normalizePptxForPreview(input: ArrayBuffer): ArrayBuffer {
+  return preparePptxForPreview(input).buffer;
 }
 
 /**

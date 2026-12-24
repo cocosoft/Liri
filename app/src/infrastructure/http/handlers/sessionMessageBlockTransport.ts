@@ -31,6 +31,7 @@ function truncateMessageBlocks<T extends TransportMessageLike>(message: T): T {
     try {
       blockBytes = JSON.stringify(block)?.length ?? 0;
     } catch {
+      // @ignore-catch — 单个块无法序列化（如循环引用）时按 0 字节计，不中断分页切片
       blockBytes = 0;
     }
     if (
@@ -54,9 +55,9 @@ function truncateMessageBlocks<T extends TransportMessageLike>(message: T): T {
   };
 }
 
-export function truncateMessageBlocksForTransport<T extends TransportMessageLike>(
-  message: T,
-): T {
+export function truncateMessageBlocksForTransport<
+  T extends TransportMessageLike,
+>(message: T): T {
   return truncateMessageBlocks(message);
 }
 

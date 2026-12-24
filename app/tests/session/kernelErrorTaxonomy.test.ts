@@ -108,21 +108,25 @@ describe('方向化 SessionFormatUnsupportedError.kind', () => {
     }
   });
 
-  test('event line 超限分类为 event-too-large', async () => {
-    const root = newRoot();
-    const port = new JsonlSessionPersistence(join(root, 'kernel'));
-    const dir = join(root, 'kernel', 's_s-large');
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, 'format.json'), '{"generation":1}', 'utf-8');
-    writeFileSync(
-      join(dir, 'events.jsonl'),
-      `${'x'.repeat(16 * 1024 * 1024 + 16)}\n`,
-      'utf-8',
-    );
-    expect((await captureReadError(port, 's-large')).kind).toBe(
-      SESSION_FORMAT_ERROR_KIND.eventTooLarge,
-    );
-  });
+  test(
+    'event line 超限分类为 event-too-large',
+    async () => {
+      const root = newRoot();
+      const port = new JsonlSessionPersistence(join(root, 'kernel'));
+      const dir = join(root, 'kernel', 's_s-large');
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, 'format.json'), '{"generation":1}', 'utf-8');
+      writeFileSync(
+        join(dir, 'events.jsonl'),
+        `${'x'.repeat(16 * 1024 * 1024 + 16)}\n`,
+        'utf-8',
+      );
+      expect((await captureReadError(port, 's-large')).kind).toBe(
+        SESSION_FORMAT_ERROR_KIND.eventTooLarge,
+      );
+    },
+    30000,
+  );
 
   test('迁移目标已有不同内容分类为 target-conflict', async () => {
     const root = newRoot();

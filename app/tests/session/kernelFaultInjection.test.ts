@@ -2,7 +2,7 @@
  * T11：故障指标聚合健康门禁与维护 doctor 只读入口。
  */
 import { afterEach, describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import {
@@ -155,6 +155,54 @@ describe('T11 故障指标与 doctor', () => {
     if (soak.command === 'soak') {
       expect(soak.soak.ok).toBe(false);
       expect(soak.soak.failures).toContain('unreadableSessions');
+    }
+  });
+
+  test('delete journal：删除成功清理 journal；遗留 journal 可见并被 soak 阻断', async () => {
+    const root = newRoot();
+    const kernelDir = join(root, 'kernel');
+    const port = new JsonlSessionPersistence(kernelDir);
+    const writer = await port.openForWrite('s-del');
+    await writer.close();
+    const {
+      MAINTENANCE_JOURNAL_KIND,
+      MAINTENANCE_JOURNAL_PHASE,
+      deleteMaintenanceJournalPath,
+      writeMaintenanceJournal,
+    } = await import('@modules/session/kernel/SessionMaintenanceJournal');
+    const journalPath = deleteMaintenanceJournalPath('s-del', kernelDir);
+    await port.delete('s-del');
+    expect(existsSync(journalPath)).toBe(false);
+
+    await writeMaintenanceJournal(journalPath, {
+      version: 1,
+      kind: MAINTENANCE_JOURNAL_KIND.delete,
+      phase: MAINTENANCE_JOURNAL_PHASE.prepared,
+      sessionId: 's-del',
+      startedAt: 1,
+    });
+    const doctor = await runSessionKernelMaintenance({
+      command: SESSION_KERNEL_COMMAND.doctor,
+      legacySessionsDir: join(root, 'legacy'),
+      kernelSessionsDir: kernelDir,
+    });
+    expect(doctor.command).toBe('doctor');
+    if (doctor.command === 'doctor') {
+      expect(
+        doctor.health.pendingMaintenance.pending.some(
+          (entry) => entry.sessionId === 's-del'
+        )
+      ).toBe(true);
+    }
+    const soak = await runSessionKernelMaintenance({
+      command: SESSION_KERNEL_COMMAND.soak,
+      legacySessionsDir: join(root, 'legacy'),
+      kernelSessionsDir: kernelDir,
+    });
+    expect(soak.command).toBe('soak');
+    if (soak.command === 'soak') {
+      expect(soak.soak.ok).toBe(false);
+      expect(soak.soak.failures).toContain('pendingMaintenance');
     }
   });
 

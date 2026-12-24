@@ -39,6 +39,13 @@ import {
   type SessionFormatMigration,
 } from "./SessionFormatChain";
 import { KERNEL_METRIC, kernelMetrics } from "./SessionKernelMetrics";
+import {
+  MAINTENANCE_JOURNAL_KIND,
+  MAINTENANCE_JOURNAL_PHASE,
+  clearMaintenanceJournal,
+  deleteMaintenanceJournalPath,
+  writeMaintenanceJournal,
+} from "./SessionMaintenanceJournal";
 
 const logger = getLogger("session:kernel:jsonl");
 
@@ -1677,7 +1684,25 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
       throw err;
     }
     await this.withSessionWriteLease(sessionId, async () => {
-      await this.fsImpl.rm(dir, { recursive: true, force: true });
+      const journalPath = deleteMaintenanceJournalPath(sessionId, this.rootDir);
+      await writeMaintenanceJournal(journalPath, {
+        version: 1,
+        kind: MAINTENANCE_JOURNAL_KIND.delete,
+        phase: MAINTENANCE_JOURNAL_PHASE.prepared,
+        sessionId,
+        startedAt: Date.now(),
+        outputPath: dir,
+      });
+      try {
+        await this.fsImpl.rm(dir, { recursive: true, force: true });
+        await clearMaintenanceJournal(journalPath);
+      } catch (err) {
+        logger.warn("kernel: 删除会话失败，保留 delete journal 供诊断", {
+          sessionId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+        throw err;
+      }
     });
   }
 

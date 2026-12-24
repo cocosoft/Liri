@@ -128,6 +128,16 @@ async function writeJsonDurable(
   }
 }
 
+export function deleteMaintenanceJournalPath(
+  sessionId: string,
+  kernelRoot: string,
+): string {
+  return path.join(
+    kernelRoot,
+    `.kernel-delete-${encodeURIComponent(sessionId)}.journal.json`,
+  );
+}
+
 export async function writeMaintenanceJournal(
   journalPath: string,
   entry: MaintenanceJournalEntry,
@@ -140,6 +150,56 @@ export async function clearMaintenanceJournal(
   journalPath: string,
 ): Promise<void> {
   await fs.rm(journalPath, { force: true });
+}
+
+export async function scanPendingKernelMaintenanceJournals(
+  kernelSessionsDir: string,
+): Promise<{
+  pending: MaintenanceJournalEntry[];
+  corrupt: string[];
+}> {
+  const pending: MaintenanceJournalEntry[] = [];
+  const corrupt: string[] = [];
+  let entries: string[];
+  try {
+    entries = await fs.readdir(kernelSessionsDir);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+      return { pending, corrupt };
+    }
+    throw err;
+  }
+  for (const name of entries) {
+    if (
+      !name.startsWith(".kernel-delete-") ||
+      !name.endsWith(".journal.json")
+    ) {
+      continue;
+    }
+    const journalPath = path.join(kernelSessionsDir, name);
+    try {
+      const raw = await fs.readFile(journalPath, "utf-8");
+      const parsed = JSON.parse(raw) as Partial<MaintenanceJournalEntry>;
+      if (
+        parsed.version !== 1 ||
+        typeof parsed.kind !== "number" ||
+        typeof parsed.phase !== "number" ||
+        typeof parsed.sessionId !== "string"
+      ) {
+        corrupt.push(journalPath);
+        continue;
+      }
+      pending.push(parsed as MaintenanceJournalEntry);
+    } catch (err) {
+      // @ignore-catch — 损坏 journal 记录为待诊断项，不阻断 doctor/soak
+      logger.warn("maintenanceJournal: 读取待恢复 delete journal 失败", {
+        journalPath,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      corrupt.push(journalPath);
+    }
+  }
+  return { pending, corrupt };
 }
 
 export async function scanPendingMaintenanceJournals(

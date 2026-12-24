@@ -1052,6 +1052,176 @@ function patchPageBreakBefore(xml: string): { xml: string; changed: boolean } {
   return { xml: patched, changed };
 }
 
+interface DocxListStyleMeta {
+  family: "bullet" | "ordered";
+  level: number;
+  numId: string;
+}
+
+/**
+ * 规范化样式驱动的多级列表（List Bullet 2 / List Number 3 等）：
+ * mammoth 只识别段落级 `numPr/ilvl`，且要求 abstractNum 定义了对应层级；
+ * 这里在转换前把样式层级补丁为同一 numId 的显式 numPr，并补齐 abstractNum 缺失层级。
+ */
+export function normalizeDocxStyleListHierarchy(
+  documentXml: string,
+  stylesXml: string | undefined,
+  numberingXml: string | undefined,
+): { documentXml: string; numberingXml?: string; changed: boolean } {
+  if (!documentXml || !stylesXml || !numberingXml) {
+    return { documentXml, numberingXml, changed: false };
+  }
+  const metas = new Map<string, DocxListStyleMeta>();
+  for (const match of stylesXml.matchAll(
+    /<w:style\b[^>]*>[\s\S]*?<\/w:style>/g,
+  )) {
+    const block = match[0];
+    const openTag = /^<w:style\b[^>]*>/.exec(block)?.[0] ?? "";
+    const styleId = readXmlTagAttr(openTag, "styleId");
+    if (!styleId) continue;
+    const nameTag = /<w:name\b[^>]*>/.exec(block)?.[0];
+    const name = nameTag ? readXmlTagAttr(nameTag, "val") ?? "" : "";
+    const bulletName = /^List\s+Bullet(?:\s+(\d+))?$/i.exec(name);
+    const numberName = /^List\s+Number(?:\s+(\d+))?$/i.exec(name);
+    const idMatch = /^List(Bullet|Number)(\d+)?$/i.exec(styleId);
+    const family: "bullet" | "ordered" | undefined =
+      bulletName || idMatch?.[1]?.toLowerCase() === "bullet"
+        ? "bullet"
+        : numberName || idMatch
+          ? "ordered"
+          : undefined;
+    if (!family) continue;
+    const numPr =
+      /<w:numPr\b[^>]*>([\s\S]*?)<\/w:numPr>/.exec(block)?.[1] ?? "";
+    const numIdTag = /<w:numId\b[^>]*>/.exec(numPr)?.[0];
+    const numId = numIdTag ? readXmlTagAttr(numIdTag, "val") : undefined;
+    if (!numId) continue;
+    const ilvlTag = /<w:ilvl\b[^>]*>/.exec(numPr)?.[0];
+    const explicitIlvl = ilvlTag
+      ? Number(readXmlTagAttr(ilvlTag, "val"))
+      : Number.NaN;
+    const suffix = bulletName?.[1] ?? numberName?.[1] ?? idMatch?.[2];
+    const level =
+      Number.isFinite(explicitIlvl) && explicitIlvl >= 0
+        ? Math.trunc(explicitIlvl)
+        : suffix
+          ? Math.max(0, Number(suffix) - 1)
+          : 0;
+    metas.set(styleId, { family, level, numId });
+  }
+  if (metas.size === 0) {
+    return { documentXml, numberingXml, changed: false };
+  }
+
+  const maxLevels = new Map<"bullet" | "ordered", number>();
+  const baseNumIds = new Map<"bullet" | "ordered", string>();
+  for (const meta of metas.values()) {
+    maxLevels.set(
+      meta.family,
+      Math.max(maxLevels.get(meta.family) ?? 0, meta.level),
+    );
+    if (meta.level === 0 && !baseNumIds.has(meta.family)) {
+      baseNumIds.set(meta.family, meta.numId);
+    }
+  }
+  for (const meta of metas.values()) {
+    if (!baseNumIds.has(meta.family)) {
+      baseNumIds.set(meta.family, meta.numId);
+    }
+  }
+
+  const numToAbstract = new Map<string, string>();
+  for (const match of numberingXml.matchAll(
+    /<w:num\b[^>]*>[\s\S]*?<\/w:num>/g,
+  )) {
+    const openTag = /^<w:num\b[^>]*>/.exec(match[0])?.[0] ?? "";
+    const numId = readXmlTagAttr(openTag, "numId");
+    const absTag = /<w:abstractNumId\b[^>]*>/.exec(match[0])?.[0];
+    const abstractId = absTag ? readXmlTagAttr(absTag, "val") : undefined;
+    if (numId && abstractId) numToAbstract.set(numId, abstractId);
+  }
+  const abstractMaxLevels = new Map<string, number>();
+  for (const [family, numId] of baseNumIds) {
+    const abstractId = numToAbstract.get(numId);
+    if (!abstractId) continue;
+    abstractMaxLevels.set(
+      abstractId,
+      Math.max(
+        abstractMaxLevels.get(abstractId) ?? 0,
+        maxLevels.get(family) ?? 0,
+      ),
+    );
+  }
+
+  let numberingChanged = false;
+  let patchedNumbering = numberingXml;
+  if (abstractMaxLevels.size > 0) {
+    patchedNumbering = numberingXml.replace(
+      /<w:abstractNum\b[^>]*>[\s\S]*?<\/w:abstractNum>/g,
+      (block) => {
+        const openTag = /^<w:abstractNum\b[^>]*>/.exec(block)?.[0] ?? "";
+        const abstractId = readXmlTagAttr(openTag, "abstractNumId");
+        const maxLevel = abstractId
+          ? abstractMaxLevels.get(abstractId)
+          : undefined;
+        if (maxLevel === undefined) return block;
+        const existing = new Set<number>();
+        for (const m of block.matchAll(/<w:lvl\b[^>]*>/g)) {
+          const raw = readXmlTagAttr(m[0], "ilvl");
+          if (raw !== undefined && Number.isFinite(Number(raw))) {
+            existing.add(Number(raw));
+          }
+        }
+        const template =
+          /<w:lvl\b[^>]*\bilvl="0"[^>]*>[\s\S]*?<\/w:lvl>/.exec(block)?.[0] ??
+          /<w:lvl\b[^>]*>[\s\S]*?<\/w:lvl>/.exec(block)?.[0];
+        if (!template) return block;
+        let appended = "";
+        for (let lv = 0; lv <= maxLevel; lv += 1) {
+          if (existing.has(lv)) continue;
+          appended += template.replace(
+            /(<w:lvl\b[^>]*\bilvl=")\d+(")/,
+            `$1${lv}$2`,
+          );
+          numberingChanged = true;
+        }
+        if (!appended) return block;
+        return block.replace(/<\/w:abstractNum>/, `${appended}</w:abstractNum>`);
+      },
+    );
+  }
+
+  let documentChanged = false;
+  const patchedDocument = documentXml.replace(
+    /<w:p\b[^>]*>[\s\S]*?<\/w:p>/g,
+    (block) => {
+      const pStyleTag = /<w:pStyle\b[^>]*>/.exec(block)?.[0];
+      if (!pStyleTag) return block;
+      const styleId = readXmlTagAttr(pStyleTag, "val");
+      const meta = styleId ? metas.get(styleId) : undefined;
+      if (!meta) return block;
+      const baseNumId = baseNumIds.get(meta.family) ?? meta.numId;
+      let out = block.replace(/<w:pStyle\b[^>]*\/>/, "");
+      out = out.replace(/<w:numPr\b[^>]*>[\s\S]*?<\/w:numPr>/g, "");
+      const numPr = `<w:numPr><w:ilvl w:val="${meta.level}"/><w:numId w:val="${baseNumId}"/></w:numPr>`;
+      if (/<w:pPr\b[^>]*\/>/.test(out)) {
+        out = out.replace(/<w:pPr\b[^>]*\/>/, `<w:pPr>${numPr}</w:pPr>`);
+      } else if (/<w:pPr\b[^>]*>/.test(out)) {
+        out = out.replace(/<\/w:pPr>/, `${numPr}</w:pPr>`);
+      } else {
+        out = out.replace(/^(<w:p\b[^>]*>)/, `$1<w:pPr>${numPr}</w:pPr>`);
+      }
+      documentChanged = true;
+      return out;
+    },
+  );
+  return {
+    documentXml: patchedDocument,
+    numberingXml: patchedNumbering,
+    changed: documentChanged || numberingChanged,
+  };
+}
+
 function twipsToPx(raw: string | undefined, fallback: number): number {
   const value = Number(raw);
   return Number.isFinite(value) && value > 0
@@ -1276,9 +1446,17 @@ export function prepareDocxPreview(input: ArrayBuffer): PreparedDocxPreview {
   const chrome: DocxPageChrome = { ...lastSection, sections };
 
   let arrayBuffer = input;
-  const patched = patchPageBreakBefore(documentXml);
-  if (patched.changed) {
+  const lists = normalizeDocxStyleListHierarchy(
+    documentXml,
+    readText("word/styles.xml"),
+    readText("word/numbering.xml"),
+  );
+  const patched = patchPageBreakBefore(lists.documentXml);
+  if (patched.changed || lists.changed) {
     files["word/document.xml"] = strToU8(patched.xml);
+    if (lists.changed && lists.numberingXml !== undefined) {
+      files["word/numbering.xml"] = strToU8(lists.numberingXml);
+    }
     const zipped = zipSync(files);
     arrayBuffer = zipped.buffer.slice(
       zipped.byteOffset,

@@ -30,7 +30,7 @@ import {
 const HELP = `用法:
   bun run scripts/session-kernel-maintenance.ts <preflight|migrate|shadow|rollback|status|verify|rollback-generation|doctor|compress|soak|recover|promote|cleanup-legacy> \\
     --legacy-dir=<旧会话目录> --kernel-dir=<内核会话目录> \\
-    [--policy=<策略文件>] [--session-id=<会话ID>] [--target-generation=<N>] [--runtime-health=<health/report.json>] [--execute]
+    [--policy=<策略文件>] [--session-id=<会话ID>] [--target-generation=<N>] [--runtime-health=<health/report.json>] [--backup-dir=<目录>] [--execute]
 `;
 
 function parseArgs(argv: string[]): SessionKernelMaintenanceOptions {

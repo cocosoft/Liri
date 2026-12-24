@@ -92,9 +92,9 @@ export class SessionMessageSnapshotStore {
       });
       return null;
     }
-    let parsed: Partial<StoredMessageSnapshot>;
+    let parsedUnknown: unknown;
     try {
-      parsed = JSON.parse(raw) as Partial<StoredMessageSnapshot>;
+      parsedUnknown = JSON.parse(raw);
     } catch (err) {
       // @ignore-catch — 快照损坏按缓存不可用丢弃，回退事件派生
       kernelMetrics.inc(KERNEL_METRIC.snapshotCorruptDiscarded);
@@ -104,6 +104,18 @@ export class SessionMessageSnapshotStore {
       });
       return null;
     }
+    if (
+      !parsedUnknown ||
+      typeof parsedUnknown !== "object" ||
+      Array.isArray(parsedUnknown)
+    ) {
+      kernelMetrics.inc(KERNEL_METRIC.snapshotCorruptDiscarded);
+      logger.warn("messageSnapshot: 快照不是对象，丢弃并回退事件派生", {
+        sessionId,
+      });
+      return null;
+    }
+    const parsed = parsedUnknown as Partial<StoredMessageSnapshot>;
     const validMessages =
       Array.isArray(parsed.messages) &&
       typeof parsed.checksum === "string" &&

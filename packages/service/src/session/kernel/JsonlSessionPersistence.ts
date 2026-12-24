@@ -961,6 +961,7 @@ class JsonlSessionWriter implements SessionHandle {
       } else if (storedGeneration > this.currentGeneration) {
         throw new SessionFormatUnsupportedError(
           `future format generation: ${storedGeneration}`,
+          SESSION_FORMAT_ERROR_KIND.futureFormat,
         );
       }
 

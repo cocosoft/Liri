@@ -5,6 +5,7 @@
  * 清理清单与 manifest 落盘到 backupDir，支持审计与人工回滚。
  */
 import fs from "fs/promises";
+import { createReadStream } from "fs";
 import path from "path";
 import { createHash, randomUUID } from "crypto";
 import { getLogger } from "@openliri/infra/monitoring";
@@ -20,6 +21,7 @@ import {
 import { JsonlSessionPersistence } from "./JsonlSessionPersistence";
 import { buildSessionMigrationPreflight } from "./SessionMigrationPreflight";
 import { syncDirectoryBestEffort } from "./DurableDirectory";
+import { SessionAlreadyOwnedError } from "../contracts/sessionPersistenceContract";
 
 const logger = getLogger("session:kernel:legacyCleanup");
 
@@ -72,7 +74,9 @@ interface ManifestEntry {
   backupPath: string;
   sizeBytes: number;
   files: FileDigest[];
-  movedAt: string;
+  status: "prepared" | "moved";
+  preparedAt: string;
+  movedAt?: string;
 }
 
 async function pathExists(target: string): Promise<boolean> {
@@ -125,13 +129,19 @@ async function collectFilesWithHashes(
       files.push(...nested.files);
       totalBytes += nested.totalBytes;
     } else if (entry.isFile()) {
-      const data = await fs.readFile(abs);
+      const hash = createHash("sha256");
+      let size = 0;
+      for await (const chunk of createReadStream(abs)) {
+        const buffer = chunk as Buffer;
+        size += buffer.length;
+        hash.update(buffer);
+      }
       files.push({
         path: rel,
-        size: data.length,
-        sha256: createHash("sha256").update(data).digest("hex"),
+        size,
+        sha256: hash.digest("hex"),
       });
-      totalBytes += data.length;
+      totalBytes += size;
     }
   }
   files.sort((a, b) => a.path.localeCompare(b.path));
@@ -190,15 +200,40 @@ async function classifySource(
     sizeBytes: legacyBytes,
   };
 
+  // disableList 会话的事实源正是 legacy，绝不能移动其旧目录。
+  if (policy.disableList.includes(source.sessionId)) {
+    return {
+      skipped: { sessionId: source.sessionId, reason: "disabled-session" },
+    };
+  }
   if (kernelSessionExists && policy.switched.includes(source.sessionId)) {
+    // 已 switched 会话的 legacy 投影可已冻结/失配；只保护仍被内核读取路径
+    // 依赖的 session.json overlay 与可能存在的旧写者锁。
+    if (hasSessionJson) {
+      return {
+        skipped: {
+          sessionId: source.sessionId,
+          reason: "legacy-overlay-present",
+        },
+      };
+    }
+    const hasLegacyWriterLock =
+      (await pathExists(path.join(source.sessionDir, ".writer.lock"))) ||
+      (await pathExists(path.join(source.sessionDir, ".writer")));
+    if (hasLegacyWriterLock) {
+      return {
+        skipped: {
+          sessionId: source.sessionId,
+          reason: "legacy-writer-lock",
+        },
+      };
+    }
     return { candidate: { ...base, reason: "migrated-switched" } };
   }
-  if (
-    kernelSessionExists &&
-    policy.disableList.includes(source.sessionId) &&
-    shadowMismatch
-  ) {
-    return { candidate: { ...base, reason: "disabled-mismatch" } };
+  if (shadowMismatch) {
+    return {
+      skipped: { sessionId: source.sessionId, reason: "shadow-mismatch" },
+    };
   }
   if (!kernelSessionExists && legacyBytes === 0) {
     return {
@@ -219,18 +254,8 @@ async function classifySource(
       },
     };
   }
-  if (shadowMismatch) {
-    return {
-      skipped: { sessionId: source.sessionId, reason: "shadow-mismatch" },
-    };
-  }
-  if (!policy.switched.includes(source.sessionId)) {
-    return {
-      skipped: { sessionId: source.sessionId, reason: "not-switched" },
-    };
-  }
   return {
-    skipped: { sessionId: source.sessionId, reason: "unclassified" },
+    skipped: { sessionId: source.sessionId, reason: "not-switched" },
   };
 }
 
@@ -290,10 +315,7 @@ function backupTargetFor(
     : path.join(backupDir, candidate.sessionId);
 }
 
-async function writeManifestAtomic(
-  backupDir: string,
-  payload: unknown,
-): Promise<string> {
+async function allocateManifestPath(backupDir: string): Promise<string> {
   const base = path.join(backupDir, `cleanup-manifest-${Date.now()}.json`);
   let manifestPath = base;
   let suffix = 0;
@@ -304,6 +326,14 @@ async function writeManifestAtomic(
       `cleanup-manifest-${Date.now()}-${suffix}.json`,
     );
   }
+  return manifestPath;
+}
+
+async function writeManifestContent(
+  manifestPath: string,
+  backupDir: string,
+  payload: unknown,
+): Promise<void> {
   const tmp = `${manifestPath}.tmp.${randomUUID()}`;
   let handle: Awaited<ReturnType<typeof fs.open>> | null = null;
   try {
@@ -318,7 +348,6 @@ async function writeManifestAtomic(
       label: "legacyCleanupManifest",
       logDebug: (message, meta) => logger.debug(message, meta),
     });
-    return manifestPath;
   } catch (err) {
     if (handle) {
       try {
@@ -342,6 +371,27 @@ async function writeManifestAtomic(
   }
 }
 
+async function syncCopiedTree(dir: string): Promise<void> {
+  const entries = await fs.readdir(dir, { withFileTypes: true });
+  for (const entry of entries) {
+    const abs = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      await syncCopiedTree(abs);
+    } else if (entry.isFile()) {
+      const handle = await fs.open(abs, "r+");
+      try {
+        await handle.sync();
+      } finally {
+        await handle.close();
+      }
+    }
+  }
+  await syncDirectoryBestEffort(dir, {
+    label: "legacyCleanupBackup",
+    logDebug: (message, meta) => logger.debug(message, meta),
+  });
+}
+
 export async function executeLegacyCleanup(options: {
   legacySessionsDir: string;
   kernelSessionsDir: string;
@@ -355,6 +405,23 @@ export async function executeLegacyCleanup(options: {
   let moved = 0;
   let skipped = plan.skipped.length;
   const manifestEntries: ManifestEntry[] = [];
+  const manifestBase = {
+    version: 1,
+    createdAt: new Date().toISOString(),
+    environment: {
+      user: process.env.USERNAME ?? process.env.USER ?? "",
+      platform: process.platform,
+      cwd: process.cwd(),
+    },
+  };
+  let manifestPath: string | undefined;
+  const persistManifest = async (): Promise<void> => {
+    if (!manifestPath) manifestPath = await allocateManifestPath(options.backupDir);
+    await writeManifestContent(manifestPath, options.backupDir, {
+      ...manifestBase,
+      entries: manifestEntries,
+    });
+  };
 
   for (const candidate of plan.candidates) {
     const targetDir = backupTargetFor(options.backupDir, candidate);
@@ -378,49 +445,95 @@ export async function executeLegacyCleanup(options: {
       continue;
     }
     const tmpDir = `${targetDir}.tmp.${randomUUID()}`;
-    try {
-      const digest = await collectFilesWithHashes(source.sessionDir);
-      await fs.mkdir(path.dirname(targetDir), { recursive: true });
-      await fs.cp(source.sessionDir, tmpDir, {
-        recursive: true,
-        force: false,
-        errorOnExist: true,
-      });
-      await fs.rename(tmpDir, targetDir);
-      await fs.rm(source.sessionDir, { recursive: true, force: true });
-      moved += 1;
-      manifestEntries.push({
-        sessionId: candidate.sessionId,
-        hashDir: candidate.hashDir,
-        reason: candidate.reason,
-        originalPath: source.sessionDir,
-        backupPath: targetDir,
-        sizeBytes: digest.totalBytes,
-        files: digest.files,
-        movedAt: new Date().toISOString(),
-      });
-      items.push({
-        sessionId: candidate.sessionId,
-        status: "moved",
-        targetDir,
-      });
-    } catch (err) {
-      logger.warn("legacyCleanup: 移动旧会话失败，已保留原目录", {
-        sessionId: candidate.sessionId,
-        sourceDir: source.sessionDir,
-        targetDir,
-        error: err instanceof Error ? err.message : String(err),
-      });
+    let entry: ManifestEntry | null = null;
+    const moveOne = async (): Promise<void> => {
       try {
-        await fs.rm(tmpDir, { recursive: true, force: true });
-      } catch (cleanupErr) {
-        // @ignore-catch — 临时目录清理失败不掩盖主错误
-        logger.debug("legacyCleanup: 清理临时备份目录失败", {
-          tmpDir,
-          error:
-            cleanupErr instanceof Error
-              ? cleanupErr.message
-              : String(cleanupErr),
+        const digest = await collectFilesWithHashes(source.sessionDir);
+        entry = {
+          sessionId: candidate.sessionId,
+          hashDir: candidate.hashDir,
+          reason: candidate.reason,
+          originalPath: source.sessionDir,
+          backupPath: targetDir,
+          sizeBytes: digest.totalBytes,
+          files: digest.files,
+          status: "prepared",
+          preparedAt: new Date().toISOString(),
+        };
+        manifestEntries.push(entry);
+        // 先持久化 intent manifest（含原路径/备份路径/哈希），再复制与删除。
+        await persistManifest();
+        await fs.mkdir(path.dirname(targetDir), { recursive: true });
+        await fs.cp(source.sessionDir, tmpDir, {
+          recursive: true,
+          force: false,
+          errorOnExist: true,
+        });
+        await syncCopiedTree(tmpDir);
+        await fs.rename(tmpDir, targetDir);
+        await syncDirectoryBestEffort(path.dirname(targetDir), {
+          label: "legacyCleanupBackupTarget",
+          logDebug: (message, meta) => logger.debug(message, meta),
+        });
+        await fs.rm(source.sessionDir, { recursive: true, force: true });
+        await syncDirectoryBestEffort(path.dirname(source.sessionDir), {
+          label: "legacyCleanupSourceParent",
+          logDebug: (message, meta) => logger.debug(message, meta),
+        });
+        entry.status = "moved";
+        entry.movedAt = new Date().toISOString();
+        await persistManifest();
+        moved += 1;
+        items.push({
+          sessionId: candidate.sessionId,
+          status: "moved",
+          targetDir,
+        });
+      } catch (err) {
+        logger.warn("legacyCleanup: 移动旧会话失败，保留原目录与 intent manifest", {
+          sessionId: candidate.sessionId,
+          sourceDir: source.sessionDir,
+          targetDir,
+          error: err instanceof Error ? err.message : String(err),
+        });
+        try {
+          await fs.rm(tmpDir, { recursive: true, force: true });
+        } catch (cleanupErr) {
+          // @ignore-catch — 临时目录清理失败不掩盖主错误
+          logger.debug("legacyCleanup: 清理临时备份目录失败", {
+            tmpDir,
+            error:
+              cleanupErr instanceof Error
+                ? cleanupErr.message
+                : String(cleanupErr),
+          });
+        }
+        items.push({
+          sessionId: candidate.sessionId,
+          status: "skipped",
+          targetDir,
+        });
+        skipped += 1;
+      }
+    };
+
+    try {
+      if (candidate.kernelSessionExists) {
+        const port = new JsonlSessionPersistence(options.kernelSessionsDir);
+        await port.withSessionWriteLease(candidate.sessionId, moveOne);
+      } else {
+        await moveOne();
+      }
+    } catch (err) {
+      if (err instanceof SessionAlreadyOwnedError) {
+        logger.info("legacyCleanup:skip", {
+          sessionId: candidate.sessionId,
+          reason: "active-writer-lease",
+        });
+      } else {
+        logger.warn("legacyCleanup: 获取会话写租约失败，保留原目录", {
+          sessionId: candidate.sessionId,
+          error: err instanceof Error ? err.message : String(err),
         });
       }
       items.push({
@@ -432,19 +545,6 @@ export async function executeLegacyCleanup(options: {
     }
   }
 
-  let manifestPath: string | undefined;
-  if (execute && manifestEntries.length > 0) {
-    manifestPath = await writeManifestAtomic(options.backupDir, {
-      version: 1,
-      createdAt: new Date().toISOString(),
-      environment: {
-        user: process.env.USERNAME ?? process.env.USER ?? "",
-        platform: process.platform,
-        cwd: process.cwd(),
-      },
-      entries: manifestEntries,
-    });
-  }
   return {
     execute,
     moved,

@@ -9,6 +9,7 @@ import { resolveScopedDataDir } from '@openliri/infra/environment';
 import { SessionMaintenanceScheduler } from '@modules/session/kernel/SessionMaintenanceScheduler';
 
 let activeScheduler: SessionMaintenanceScheduler | null = null;
+const MAX_MAINTENANCE_INTERVAL_MS = 2_147_483_647;
 
 export function parseSessionMaintenanceIntervalMs(
   env: NodeJS.ProcessEnv = process.env,
@@ -17,6 +18,7 @@ export function parseSessionMaintenanceIntervalMs(
   if (!raw) return 0;
   const value = Number(raw);
   if (!Number.isFinite(value) || value <= 0) return 0;
+  if (value > MAX_MAINTENANCE_INTERVAL_MS) return 0;
   return Math.floor(value);
 }
 

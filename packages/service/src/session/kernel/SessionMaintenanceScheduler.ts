@@ -20,6 +20,7 @@ import { getLogger } from "@openliri/infra/monitoring";
 
 const logger = getLogger("session:kernel:maintenanceScheduler");
 const DEFAULT_COLD_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
+const MAX_INTERVAL_MS = 2_147_483_647;
 
 export interface SessionMaintenanceSchedulerOptions {
   legacySessionsDir: string;
@@ -62,7 +63,13 @@ export class SessionMaintenanceScheduler {
   }
 
   start(): void {
-    if (this.options.intervalMs <= 0 || this.timer !== null) return;
+    if (
+      this.options.intervalMs <= 0 ||
+      this.options.intervalMs > MAX_INTERVAL_MS ||
+      this.timer !== null
+    ) {
+      return;
+    }
     this.stopped = false;
     const timer = setInterval(() => {
       void this.tick();

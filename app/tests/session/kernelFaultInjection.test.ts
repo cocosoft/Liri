@@ -16,6 +16,7 @@ import {
   runSessionKernelMaintenance,
 } from '@modules/session/kernel/SessionKernelMaintenance';
 import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
+import { SessionHandlePool } from '@modules/session/kernel/SessionHandlePool';
 import { snapshotPathForSession } from '@modules/session/kernel/SessionProjectionSnapshot';
 
 const roots: string[] = [];
@@ -98,6 +99,44 @@ describe('T11 故障指标与 doctor', () => {
       expect(badResult.soak.ok).toBe(false);
       expect(badResult.soak.failures).toContain(KERNEL_METRIC.writerPoisoned);
     }
+  });
+
+  test('句柄池 releaseIdleHandles：首个 close 失败后仍继续释放其它空闲句柄', async () => {
+    const closedIds: string[] = [];
+    const fakePort = {
+      openForWrite: async (sessionId: string) => ({
+        sessionId,
+        generation: 1,
+        append: async () => ({ ok: true as const, seq: 1 }),
+        flush: async () => {},
+        close: async () => {
+          closedIds.push(sessionId);
+          if (sessionId === 's-a') throw new Error('close-a-failed');
+        },
+      }),
+      openReadOnly: async () => {
+        throw new Error('not used');
+      },
+      delete: async () => {},
+      list: async () => [],
+    };
+    const pool = new SessionHandlePool(fakePort as never);
+    await pool.append('s-a', {
+      type: 'turn/start',
+      time: 1,
+      data: { turn: 1 },
+      schemaVersion: 1,
+    });
+    await pool.append('s-b', {
+      type: 'turn/start',
+      time: 1,
+      data: { turn: 1 },
+      schemaVersion: 1,
+    });
+    await expect(pool.releaseIdleHandles(0)).rejects.toThrow('close-a-failed');
+    expect(closedIds).toContain('s-a');
+    expect(closedIds).toContain('s-b');
+    expect(pool.openSessionCount).toBe(0);
   });
 
   test('soak 可合并运行中服务的 health/report 指标快照', async () => {

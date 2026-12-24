@@ -1247,6 +1247,7 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
   /** 表头行高 28px / 未自定义行高时的默认行高 */
   const headerHeight = 28;
   const defaultRowHeight = sheet.defaultRowHeight ?? XLSX_FALLBACK_ROW_HEIGHT;
+  const defaultColWidth = sheet.defaultColWidth ?? 96;
   const customRowHeights = sheet.customRowHeights ?? [];
   const freezeRows = Math.min(sheet.freezeRows ?? 0, sheet.rowCount);
   const freezeCols = Math.min(sheet.freezeCols ?? 0, sheet.colCount);
@@ -1302,14 +1303,24 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
   const resolveColX = (absCol: number, offsetPx: number): number => {
     const rel = absCol - sheet.startCol;
     if (rel <= 0) return rowHeaderWidth + offsetPx;
-    if (rel >= sheet.colCount) return colEdges[sheet.colCount]! + offsetPx;
-    return colEdges[rel]! + offsetPx;
+    if (rel <= sheet.colCount) return colEdges[rel]! + offsetPx;
+    // 锚点列超出已用数据区域（图表/图片放在数据右侧）时按默认列宽外推；
+    // 夹到表格右缘会让起止列重合、宽高为 0 而被丢弃
+    return (
+      colEdges[sheet.colCount]! +
+      (rel - sheet.colCount) * defaultColWidth +
+      offsetPx
+    );
   };
   const resolveRowY = (absRow: number, offsetPx: number): number => {
     const rel = absRow - sheet.startRow;
     if (rel <= 0) return headerHeight + offsetPx;
-    if (rel >= sheet.rowCount) return rowEdges[sheet.rowCount]! + offsetPx;
-    return rowEdges[rel]! + offsetPx;
+    if (rel <= sheet.rowCount) return rowEdges[rel]! + offsetPx;
+    return (
+      rowEdges[sheet.rowCount]! +
+      (rel - sheet.rowCount) * defaultRowHeight +
+      offsetPx
+    );
   };
   const resolveAnchorBox = (anchor: XlsxFloatingAnchor) => {
     const left =

@@ -30,6 +30,7 @@ const GROUPS: ReadonlyArray<readonly string[]> = [
     'handleSearchMessagesFTS',
     'handleGetSessionTimeline',
     'handleGetSessionMessages',
+    'handleGetSessionMessageBlocks',
     'handleGetSessionRoundSummaries',
     'handleAddSessionMessage',
     'handleDeleteMessage',

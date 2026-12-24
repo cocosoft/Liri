@@ -48,6 +48,10 @@ export interface Message {
   session_id: string;
   tool_calls?: ToolCall[];
   blocks?: MessageBlock[];
+  /** 消息完整 blocks 总数（仅传输层裁剪时为窗口信息） */
+  blocksTotal?: number;
+  /** 当前返回 blocks 的起始下标（>0 表示还有更早过程块可按需加载） */
+  blocksOffset?: number;
   toolCallId?: string;
   error?: string;
   replyToId?: string;

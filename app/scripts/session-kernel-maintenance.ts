@@ -78,7 +78,8 @@ function parseArgs(argv: string[]): SessionKernelMaintenanceOptions {
     command !== SESSION_KERNEL_COMMAND.rollbackGeneration &&
     command !== SESSION_KERNEL_COMMAND.doctor &&
     command !== SESSION_KERNEL_COMMAND.compress &&
-    command !== SESSION_KERNEL_COMMAND.soak
+    command !== SESSION_KERNEL_COMMAND.soak &&
+    command !== SESSION_KERNEL_COMMAND.recover
   ) {
     throw new Error(
       `未知命令: ${command || '(空)'}，可选: preflight|migrate|shadow|rollback|status|verify|rollback-generation|doctor|compress|soak|recover`

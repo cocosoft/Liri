@@ -1124,6 +1124,35 @@ function parseThemeColorScheme(xml: string): Record<string, string> {
   return colors;
 }
 
+/**
+ * PowerPoint 2016+ 常把矢量图标存为 SVG 并提供位图回退：
+ * `<a:blip r:embed="rIdPNG"><a:extLst>…<asvg:svgBlip r:embed="rIdSVG"/>…</a:extLst></a:blip>`。
+ * pptx-viewer 只读 `r:embed`，而导出包里的位图回退可能是 0 字节（空图被移除、图标消失）；
+ * 预览里优先改用 svgBlip 的 SVG 源。
+ */
+function preferSvgBlipSources(
+  doc: Document,
+  context?: SlideNormalizeContext,
+): boolean {
+  let changed = false;
+  for (const blip of Array.from(doc.getElementsByTagNameNS("*", "blip"))) {
+    const svgBlip = Array.from(
+      blip.getElementsByTagNameNS("*", "svgBlip"),
+    ).find((node) => node.localName === "svgBlip");
+    if (!svgBlip) continue;
+    const embed = xmlAttr(svgBlip, "embed");
+    if (!embed) continue;
+    if (context?.resolveTarget && !context.resolveTarget(embed)) continue;
+    const embedAttr = Array.from(blip.attributes).find(
+      (attr) => attr.localName === "embed",
+    );
+    if (!embedAttr || embedAttr.value === embed) continue;
+    blip.setAttribute(embedAttr.name, embed);
+    changed = true;
+  }
+  return changed;
+}
+
 /** 展开分组/烘焙坐标、规范化竖排与 autofit，并为不可渲染图形补占位文本 */
 function normalizeSlideShapeXml(
   xml: string,
@@ -1140,6 +1169,7 @@ function normalizeSlideShapeXml(
   const hasTextBodies = TEXT_BODY_PATTERN.test(unwrapped);
   const hasWingdingsBullets =
     /<(?:[\w-]+:)?buFont\b[^>]*typeface="Wingdings"/i.test(unwrapped);
+  const hasSvgBlips = /<(?:[\w-]+:)?svgBlip\b/.test(unwrapped);
   const hasPresetStyles = /<(?:[\w-]+:)?(?:lnRef|fillRef)\b/.test(unwrapped);
   const hasGradientStroke =
     /<(?:[\w-]+:)?ln\b[^>]*>[\s\S]{0,200}?<(?:[\w-]+:)?gradFill\b/.test(
@@ -1159,6 +1189,7 @@ function normalizeSlideShapeXml(
     !hasColorTransforms &&
     !hasTextBodies &&
     !hasWingdingsBullets &&
+    !hasSvgBlips &&
     !hasPresetStyles &&
     !hasGradientStroke &&
     !hasPresetGeometryRewrites &&
@@ -1179,6 +1210,7 @@ function normalizeSlideShapeXml(
       }
     }
     if (hasTextBodies && materializeListStyle(doc)) changed = true;
+    if (hasTextBodies && dropEmptyParagraphBullets(doc)) changed = true;
     if (hasVerticalText && normalizeVerticalTextBodies(doc)) changed = true;
     if (hasTextWarp && normalizeTextWarpMarkers(doc)) changed = true;
     if (
@@ -1195,6 +1227,7 @@ function normalizeSlideShapeXml(
       changed = true;
     }
     if (hasMedia && normalizeMediaFallbacks(doc)) changed = true;
+    if (hasSvgBlips && preferSvgBlipSources(doc, context)) changed = true;
     // 先展开 style 引用（fillRef/lnRef/fontRef、渐变描边）再做颜色烘焙，
     // 使引用里带 lumMod/lumOff/shade 的颜色也能按所属主题正确换算
     if (resolvePresetStylePaint(doc)) changed = true;
@@ -1216,6 +1249,7 @@ function normalizeSlideShapeXml(
     if (hasWingdingsBullets && normalizeWingdingsBullets(doc)) changed = true;
     if (hasTextBodies && normalizeTextGradientFill(doc)) changed = true;
     if (hasTextBodies && preserveTextEdgeSpaces(doc)) changed = true;
+    if (hasTextBodies && markJustifiedParagraphs(doc)) changed = true;
     if (hasPresetGeometryRewrites && normalizePresetGeometries(doc)) {
       changed = true;
     }
@@ -1516,6 +1550,38 @@ function normalizeWingdingsBullets(doc: Document): boolean {
     // 浏览器按 Unicode 渲染，保留 Wingdings 字体会把符号回退成普通字母；换成符号字体
     buFont.setAttribute("typeface", "Segoe UI Symbol");
     changed = true;
+  }
+  return changed;
+}
+
+/**
+ * PowerPoint 不为空段落渲染项目符号（符号只是编辑态标记）；
+ * pptx-viewer 仍会按 buChar/buAutoNum 输出符号 span，空文本框里会凭空多出圆点/方块。
+ */
+function dropEmptyParagraphBullets(doc: Document): boolean {
+  let changed = false;
+  for (const txBody of Array.from(doc.getElementsByTagNameNS("*", "txBody"))) {
+    for (const paragraph of Array.from(txBody.children)) {
+      if (paragraph.localName !== "p") continue;
+      const text = Array.from(paragraph.getElementsByTagNameNS("*", "t"))
+        .map((node) => node.textContent ?? "")
+        .join("")
+        .trim();
+      if (text.length > 0) continue;
+      const pPr = xmlLocalChild(paragraph, "pPr");
+      if (!pPr) continue;
+      const bullet = Array.from(pPr.children).find(
+        (child) =>
+          child.localName === "buChar" || child.localName === "buAutoNum",
+      );
+      if (!bullet) continue;
+      const buNone = doc.createElementNS(
+        bullet.namespaceURI ?? "",
+        prefixedTagName(bullet, "buNone"),
+      );
+      pPr.replaceChild(buNone, bullet);
+      changed = true;
+    }
   }
   return changed;
 }
@@ -1877,6 +1943,35 @@ function preserveTextEdgeSpaces(doc: Document): boolean {
       .replace(/ +$/, (spaces) => PPTX_EDGE_SPACE_MARKER.repeat(spaces.length));
     if (replaced !== text) {
       textEl.textContent = replaced;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+/**
+ * pptx-viewer 能解析 algn="just" 为 justify，但生成段落 DOM 时只处理 center/right，
+ * 两端对齐在 DOM 里丢失。在首段文字前插入零宽标记，SVG 后处理阶段还原为
+ * `text-align: justify` 并把标记剥离。
+ */
+export const PPTX_JUSTIFY_MARKER = "\u2060";
+
+function markJustifiedParagraphs(doc: Document): boolean {
+  let changed = false;
+  for (const txBody of Array.from(doc.getElementsByTagNameNS("*", "txBody"))) {
+    const bodyPr = xmlLocalChild(txBody, "bodyPr");
+    if (bodyPr && xmlLocalChild(bodyPr, "prstTxWarp")) continue;
+    for (const paragraph of Array.from(txBody.children)) {
+      if (paragraph.localName !== "p") continue;
+      const pPr = xmlLocalChild(paragraph, "pPr");
+      if (!pPr || xmlAttr(pPr, "algn") !== "just") continue;
+      const firstText = Array.from(
+        paragraph.getElementsByTagNameNS("*", "t"),
+      )[0];
+      if (!firstText) continue;
+      const text = firstText.textContent ?? "";
+      if (!text.trim() || text.startsWith(PPTX_JUSTIFY_MARKER)) continue;
+      firstText.textContent = PPTX_JUSTIFY_MARKER + text;
       changed = true;
     }
   }

@@ -42,15 +42,18 @@ export interface ServerLiveTurnProjectionOptions {
   retention?: LiveItemRetention;
   maxItems?: number;
   maxToolOutputChars?: number;
+  maxTextChars?: number;
 }
 
 const DEFAULT_MAX_ITEMS = 200;
 const DEFAULT_MAX_TOOL_OUTPUT_CHARS = 20_000;
+const DEFAULT_MAX_TEXT_CHARS = 20_000;
 
 export class ServerLiveTurnProjection {
   private readonly retention: LiveItemRetention;
   private readonly maxItems: number;
   private readonly maxToolOutputChars: number;
+  private readonly maxTextChars: number;
   private currentTurnId: number | null = null;
   private status: LiveTurnStatus = LIVE_TURN_STATUS.running;
   private items = new Map<string, LiveProjectionItem>();
@@ -62,6 +65,10 @@ export class ServerLiveTurnProjection {
     this.maxToolOutputChars = Math.max(
       1,
       options.maxToolOutputChars ?? DEFAULT_MAX_TOOL_OUTPUT_CHARS,
+    );
+    this.maxTextChars = Math.max(
+      1,
+      options.maxTextChars ?? DEFAULT_MAX_TEXT_CHARS,
     );
   }
 
@@ -131,7 +138,9 @@ export class ServerLiveTurnProjection {
       if (!messageId) return;
       this.upsertItem(messageId, "user", (item) => {
         item.content =
-          typeof data.content === "string" ? data.content : item.content;
+          typeof data.content === "string"
+            ? data.content.slice(0, this.maxTextChars)
+            : item.content;
         item.completed = true;
       });
       return;
@@ -143,9 +152,27 @@ export class ServerLiveTurnProjection {
       const messageId =
         typeof data.messageId === "string" ? data.messageId : undefined;
       if (!messageId) return;
+      const replace = data.replace === true;
       this.upsertItem(messageId, "assistant", (item) => {
-        if (typeof data.content === "string") item.content += data.content;
+        if (replace) item.content = "";
+        if (typeof data.content === "string") {
+          item.content = (item.content + data.content).slice(
+            0,
+            this.maxTextChars,
+          );
+        }
       });
+      return;
+    }
+    if ((event.type as string) === "tool/canceled") {
+      const toolCallId =
+        typeof data.toolCallId === "string" ? data.toolCallId : undefined;
+      if (!toolCallId) return;
+      const item = this.items.get(`tool:${toolCallId}`);
+      if (item) {
+        item.completed = true;
+        this.trim();
+      }
       return;
     }
     if (event.type === "assistant/tool_call") {

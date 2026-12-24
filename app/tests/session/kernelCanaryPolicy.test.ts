@@ -163,6 +163,28 @@ describe('canary 事实源路由（P3）', () => {
     await expect(corruptStore.load()).rejects.toBeInstanceOf(
       SessionCanaryPolicyCorruptionError
     );
+    const semanticCorruptPath = join(root, 'semantic-corrupt.json');
+    writeFileSync(semanticCorruptPath, '{}', 'utf-8');
+    await expect(
+      new SessionCanaryPolicyStore(semanticCorruptPath).load()
+    ).rejects.toBeInstanceOf(SessionCanaryPolicyCorruptionError);
+    writeFileSync(
+      semanticCorruptPath,
+      JSON.stringify({ mode: 'all', disableList: 'not-array' }),
+      'utf-8'
+    );
+    await expect(
+      new SessionCanaryPolicyStore(semanticCorruptPath).load()
+    ).rejects.toBeInstanceOf(SessionCanaryPolicyCorruptionError);
+    writeFileSync(
+      semanticCorruptPath,
+      JSON.stringify({ mode: 'all' }),
+      'utf-8'
+    );
+    const validLegacy = await new SessionCanaryPolicyStore(
+      semanticCorruptPath
+    ).load();
+    expect(validLegacy.mode).toBe('all');
   });
 
   test('策略损坏：备份恢复并标记 degraded；主备都坏 fail-closed 且不静默 off', async () => {

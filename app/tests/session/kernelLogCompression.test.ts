@@ -180,6 +180,62 @@ describe('内核冷日志压缩（T9）', () => {
     expect(dry.toGeneration).toBe(1);
   });
 
+  test('plain/gz 转换期间已打开 reader 不返回空历史', async () => {
+    const root = newRoot();
+    const { kernelRoot, port, sessionDir } = await writeSession(root);
+    const eventsPath = join(sessionDir, 'events.jsonl');
+    const plainReader = await port.openReadOnly('s-compress');
+    const old = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
+    utimesSync(eventsPath, old, old);
+    await compressKernelSessionLog({ kernelRoot, sessionId: 's-compress' });
+    const plainSeq: number[] = [];
+    for await (const e of plainReader.readAll()) plainSeq.push(e.seq);
+    await plainReader.close();
+    expect(plainSeq).toEqual([1, 2, 3]);
+
+    const gzReader = await port.openReadOnly('s-compress');
+    const active = await port.openForWrite('s-compress');
+    const gzSeq: number[] = [];
+    for await (const e of gzReader.readAll()) gzSeq.push(e.seq);
+    await gzReader.close();
+    await active.close();
+    expect(gzSeq).toEqual([1, 2, 3]);
+  });
+
+  test('维护 compress：dry-run 不受活跃写者阻断；execute 跳过 busy 会话', async () => {
+    const root = newRoot();
+    const { kernelRoot, port, sessionDir } = await writeSession(root);
+    const eventsPath = join(sessionDir, 'events.jsonl');
+    const old = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
+    utimesSync(eventsPath, old, old);
+    const active = await port.openForWrite('s-compress');
+    const { runSessionKernelMaintenance, SESSION_KERNEL_COMMAND } =
+      await import('@modules/session/kernel/SessionKernelMaintenance');
+    const dry = await runSessionKernelMaintenance({
+      command: SESSION_KERNEL_COMMAND.compress,
+      legacySessionsDir: join(root, 'legacy'),
+      kernelSessionsDir: kernelRoot,
+      sessionId: 's-compress',
+      execute: false,
+    });
+    expect(dry.command).toBe('compress');
+    if (dry.command === 'compress') {
+      expect(dry.compression.results[0]?.dryRun).toBe(true);
+    }
+    const busy = await runSessionKernelMaintenance({
+      command: SESSION_KERNEL_COMMAND.compress,
+      legacySessionsDir: join(root, 'legacy'),
+      kernelSessionsDir: kernelRoot,
+      execute: true,
+    });
+    expect(busy.command).toBe('compress');
+    if (busy.command === 'compress') {
+      expect(busy.compression.results[0]?.compressed).toBe(false);
+      expect(busy.compression.results[0]?.reason).toBe('skipped-conflict');
+    }
+    await active.close();
+  });
+
   test('活跃写者占用时压缩拒绝；损坏 gzip 读取明确失败', async () => {
     const root = newRoot();
     const { kernelRoot, port, sessionDir } = await writeSession(root);

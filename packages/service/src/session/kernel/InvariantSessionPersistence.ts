@@ -29,7 +29,27 @@ import {
 import { KERNEL_METRIC, kernelMetrics } from "./SessionKernelMetrics";
 
 export class InvariantSessionPersistence implements SessionPersistencePort {
-  constructor(private readonly delegate: SessionPersistencePort) {}
+  readonly stat?: NonNullable<SessionPersistencePort["stat"]>;
+
+  constructor(private readonly delegate: SessionPersistencePort) {
+    const statImpl = delegate.stat;
+    if (statImpl) {
+      this.stat = (sessionId) => statImpl.call(delegate, sessionId);
+    }
+  }
+
+  withSessionWriteLease<T>(
+    sessionId: string,
+    fn: () => Promise<T>,
+  ): Promise<T> {
+    const impl = this.delegate.withSessionWriteLease;
+    if (!impl) {
+      return Promise.reject(
+        new Error(`session port does not support write lease: ${sessionId}`),
+      );
+    }
+    return impl.call(this.delegate, sessionId, fn) as Promise<T>;
+  }
 
   private async loadReplayState(
     sessionId: string,

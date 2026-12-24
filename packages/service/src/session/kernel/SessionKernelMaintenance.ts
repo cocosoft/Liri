@@ -37,7 +37,12 @@ import {
   compressKernelSessionLog,
   type CompressKernelSessionLogResult,
 } from "./SessionLogCompression";
-import { KERNEL_METRIC, type KernelMetricKey } from "./SessionKernelMetrics";
+import {
+  KERNEL_METRIC,
+  kernelMetrics,
+  type KernelMetricKey,
+} from "./SessionKernelMetrics";
+import { SessionAlreadyOwnedError } from "../contracts/sessionPersistenceContract";
 
 export const SESSION_KERNEL_COMMAND = {
   preflight: "preflight",
@@ -219,13 +224,27 @@ export async function runSessionKernelMaintenance(
       : (await port.list()).map((item) => item.sessionId);
     const results: CompressKernelSessionLogResult[] = [];
     for (const sessionId of sessionIds) {
-      results.push(
-        await compressKernelSessionLog({
-          kernelRoot: options.kernelSessionsDir,
-          sessionId,
-          dryRun: options.execute !== true,
-        }),
-      );
+      try {
+        results.push(
+          await compressKernelSessionLog({
+            kernelRoot: options.kernelSessionsDir,
+            sessionId,
+            dryRun: options.execute !== true,
+          }),
+        );
+      } catch (err) {
+        if (err instanceof SessionAlreadyOwnedError) {
+          kernelMetrics.inc(KERNEL_METRIC.compressionSkippedBusy);
+          results.push({
+            sessionId,
+            compressed: false,
+            dryRun: options.execute !== true,
+            reason: "skipped-conflict",
+          });
+          continue;
+        }
+        throw err;
+      }
     }
     return {
       command: SESSION_KERNEL_COMMAND.compress,

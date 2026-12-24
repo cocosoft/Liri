@@ -144,6 +144,25 @@ describe('内核格式代际迁移与回退（T8）', () => {
     ).rejects.toThrow();
   });
 
+  test('seq 不连续：只读、写打开与 verifyFormat 均 fail-closed', async () => {
+    const root = newRoot();
+    const { sessionDir } = await writeV1(root);
+    const eventsPath = join(sessionDir, 'events.jsonl');
+    const lines = readFileSync(eventsPath, 'utf-8')
+      .split('\n')
+      .filter((l) => l.trim().length > 0);
+    writeFileSync(eventsPath, `${lines[0]}\n${lines[2]}\n`, 'utf-8');
+    const port = new JsonlSessionPersistence(join(root, 'kernel'));
+    await expect(port.verifyFormat('s-fmt')).rejects.toThrow();
+    await expect(port.openForWrite('s-fmt')).rejects.toThrow();
+    const reader = await port.openReadOnly('s-fmt');
+    await expect(
+      (async () => {
+        for await (const _e of reader.readAll()) void _e;
+      })()
+    ).rejects.toThrow();
+  });
+
   test('迁移目标已存在：不同内容 fail-closed 不覆盖；相同内容可幂等恢复发布', async () => {
     const root = newRoot();
     const { sessionDir } = await writeV1(root);

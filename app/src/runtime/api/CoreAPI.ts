@@ -41,7 +41,7 @@ import type { PermissionMode } from '@openliri/infra/permission';
 // P0-1（2026-11-05）：会话工作区状态（详情接口读时派生）
 import type { WorkspaceStatus } from '@openliri/infra/utils/toolContract/workspaceRoots';
 // P2-7 / G4（2026-09-25）：派生一致性校验结果
-import type { DerivationDiff } from '@modules/session';
+import type { DerivationDiff, LiveTurnSnapshot } from '@modules/session';
 // C1 站点 7（2026-09-30 D-90）：第三方技能适配器**服务层端口**（见同目录 thirdPartySkillPorts.ts）
 import type { ThirdPartySkillAdapterPort } from '@openliri/service/runtime/api/thirdPartySkillPorts';
 // C1（2026-09-30 D-92）：插件管理**服务层端口**（见同目录 pluginAdminPorts.ts）
@@ -697,6 +697,8 @@ export interface CoreAPI {
       limit?: number;
       before?: number;
       maxVisible?: number;
+      /** 稳定历史分页游标（不透明 token；绑定 sessionId/scope） */
+      cursor?: string;
       /** P0-4：`true` = 审计视图（含 PDCA 步骤消息）；缺省只返回用户面消息 */
       includeTaskMessages?: boolean;
     }
@@ -708,8 +710,13 @@ export interface CoreAPI {
       timestamp: number;
       tool_calls?: Array<Record<string, unknown>>;
       blocks?: Array<Record<string, unknown>>;
+      firstEventSeq?: number;
+      lastEventSeq?: number;
     }>;
     hasMore: boolean;
+    nextCursor?: string;
+    backwardsCursor?: string;
+    projectionRevision?: string;
   }>;
 
   /**
@@ -734,6 +741,7 @@ export interface CoreAPI {
     query?: {
       fromSeq?: number;
       toSeq?: number;
+      beforeSeq?: number;
       types?: Array<string>;
       limit?: number;
       /**
@@ -745,7 +753,9 @@ export interface CoreAPI {
   ): Promise<{
     events: Array<LiriEvent>;
     tailSeq: number;
+    hasEarlier: boolean;
     hasMore: boolean;
+    liveTurnSnapshot?: LiveTurnSnapshot | null;
   }>;
 
   /** 立即复位「启动期崩溃恢复判 failed_stale」的会话（清标记 + ERROR→ACTIVE） */

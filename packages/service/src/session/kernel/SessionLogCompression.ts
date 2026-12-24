@@ -61,6 +61,46 @@ export async function compressKernelSessionLog(
   const minAgeMs = options.minAgeMs ?? 7 * 24 * 60 * 60 * 1000;
   const now = options.now ?? Date.now();
   const port = new JsonlSessionPersistence(options.kernelRoot);
+  // dry-run 预检不取得独占写租约，活跃写者存在时也可只读评估
+  const preflight = await port.verifyFormat(options.sessionId);
+  const preflightDir = path.join(
+    options.kernelRoot,
+    `s_${encodeURIComponent(options.sessionId)}`,
+  );
+  const preflightPlain = path.join(
+    preflightDir,
+    eventsFileNameForGeneration(preflight.storedGeneration),
+  );
+  try {
+    const preflightStat = await fs.stat(preflightPlain);
+    if (now - preflightStat.mtimeMs < minAgeMs) {
+      return {
+        sessionId: options.sessionId,
+        compressed: false,
+        dryRun: options.dryRun === true,
+        reason: "not-cold",
+      };
+    }
+    if (options.dryRun === true) {
+      return {
+        sessionId: options.sessionId,
+        compressed: false,
+        dryRun: true,
+        reason: "dry-run",
+        originalBytes: preflightStat.size,
+      };
+    }
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+      return {
+        sessionId: options.sessionId,
+        compressed: false,
+        dryRun: options.dryRun === true,
+        reason: "already-compressed-or-missing",
+      };
+    }
+    throw err;
+  }
   return port.withSessionWriteLease(options.sessionId, async () => {
     const verified = await port.verifyFormat(options.sessionId);
     const sessionDir = path.join(

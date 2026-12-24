@@ -112,9 +112,25 @@ export async function buildSessionKernelHealthReport(options: {
   const port =
     options.port ?? new JsonlSessionPersistence(options.kernelSessionsDir);
   const listed = await port.list();
+  const discovered = new Set(listed.map((item) => item.sessionId));
+  try {
+    const entries = await fs.readdir(options.kernelSessionsDir, {
+      withFileTypes: true,
+    });
+    for (const entry of entries) {
+      if (!entry.isDirectory() || !entry.name.startsWith("s_")) continue;
+      try {
+        discovered.add(decodeURIComponent(entry.name.slice(2)));
+      } catch {
+        // @ignore-catch — 非法编码目录名无法反解，跳过该非会话目录
+      }
+    }
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+  }
   const sessions: SessionKernelHealthSession[] = [];
-  for (const item of listed) {
-    sessions.push(await inspectSession(port, item.sessionId));
+  for (const sessionId of [...discovered].sort()) {
+    sessions.push(await inspectSession(port, sessionId));
   }
   sessions.sort((a, b) => a.sessionId.localeCompare(b.sessionId));
 

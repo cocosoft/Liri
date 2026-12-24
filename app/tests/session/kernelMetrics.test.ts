@@ -96,12 +96,12 @@ describe('会话内核运行期指标（W5）', () => {
       eventsPath,
       `${JSON.stringify({
         type: 'system/info',
-        seq: 3,
+        seq: 1,
         time: 4,
         sessionId: 's-metric',
         data: { message: 'x' },
         schemaVersion: 1,
-      })}\n{"type":"user/message","seq":4`,
+      })}\n{"type":"user/message","seq":2`,
       'utf-8'
     );
     const repair = await port.openForWrite('s-metric');

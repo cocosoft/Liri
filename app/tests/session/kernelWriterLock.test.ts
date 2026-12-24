@@ -124,7 +124,7 @@ describe('新内核写锁所有权（W1-2）', () => {
     );
   });
 
-  test('锁被其他写者替换后，旧句柄 close 不误删对方锁', async () => {
+  test('锁被其他写者替换后，旧句柄 close 显式失败且不误删对方锁', async () => {
     const root = newRoot();
     const port = new JsonlSessionPersistence(root);
     const writer = await port.openForWrite('s-foreign');
@@ -136,7 +136,7 @@ describe('新内核写锁所有权（W1-2）', () => {
     });
     writeFileSync(lockPath(root, 's-foreign'), foreignRaw, 'utf-8');
 
-    await writer.close();
+    await expect(writer.close()).rejects.toThrow(/ownership lost/);
 
     expect(readFileSync(lockPath(root, 's-foreign'), 'utf-8')).toBe(foreignRaw);
   });

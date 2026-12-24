@@ -34,6 +34,7 @@ import {
   type SessionProjectionOverlay,
 } from '@modules/session/kernel/SessionMessageProjectionOverlay';
 import {
+  projectKernelSessionById,
   projectKernelSessionList,
   searchKernelSessionList,
 } from '@modules/session/kernel/SessionCatalogProjection';
@@ -85,6 +86,10 @@ export class KernelRuntimeProvider {
   private runtime: KernelSessionRuntime | null = null;
   private policyStore: SessionCanaryPolicyStore | null = null;
   private shutdownRegistered = false;
+  private sessionByIdCache = new Map<
+    string,
+    { key: string; session: UnifiedSession }
+  >();
 
   constructor(private readonly options: KernelRuntimeProviderOptions = {}) {}
 
@@ -541,11 +546,44 @@ export class KernelRuntimeProvider {
     if (!this.getKernelStreamAppend() || !this.kernelPort) return null;
     const disabled = await this.getKernelDisabledSessionIds();
     if (disabled.has(sessionId)) return null;
-    const list = await projectKernelSessionList(this.kernelPort, {
-      overlayForSession: (id) => this.readLegacyProjectionOverlay(id),
-      sessionFilter: async (id) => id === sessionId,
+    const port = this.kernelPort;
+    const overlay = await this.readLegacyProjectionOverlay(sessionId);
+    let stat: Awaited<ReturnType<JsonlSessionPersistence['stat']>>;
+    try {
+      stat = await port.stat(sessionId);
+    } catch (err) {
+      if (err instanceof SessionNotFoundError) {
+        this.sessionByIdCache.delete(sessionId);
+        return null;
+      }
+      throw err;
+    }
+    const cacheKey = `${stat.generation}:${stat.lastSeq}:${stat.sizeBytes ?? 0}:${overlay ? JSON.stringify(overlay) : ''}`;
+    const cached = this.sessionByIdCache.get(sessionId);
+    if (cached && cached.key === cacheKey) {
+      return {
+        ...cached.session,
+        metadata: { ...cached.session.metadata },
+      };
+    }
+    const session = await projectKernelSessionById(port, sessionId, {
+      overlayForSession: async () => overlay,
     });
-    return list[0] ?? null;
+    if (!session) {
+      this.sessionByIdCache.delete(sessionId);
+      return null;
+    }
+    this.sessionByIdCache.delete(sessionId);
+    this.sessionByIdCache.set(sessionId, { key: cacheKey, session });
+    while (this.sessionByIdCache.size > 64) {
+      const oldest = this.sessionByIdCache.keys().next().value;
+      if (oldest === undefined) break;
+      this.sessionByIdCache.delete(oldest);
+    }
+    return {
+      ...session,
+      metadata: { ...session.metadata },
+    };
   }
 
   async getKernelSessionStats(

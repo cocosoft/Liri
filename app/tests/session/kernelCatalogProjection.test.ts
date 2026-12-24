@@ -6,7 +6,10 @@ import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
-import { projectKernelSessionCatalog } from '@modules/session/kernel/SessionCatalogProjection';
+import {
+  projectKernelSessionById,
+  projectKernelSessionCatalog,
+} from '@modules/session/kernel/SessionCatalogProjection';
 import type { SessionEventInput } from '@modules/session/contracts/sessionPersistenceContract';
 
 const roots: string[] = [];
@@ -109,6 +112,26 @@ describe('事件派生内核会话目录（P2）', () => {
       keyword: 'S-OLD',
     });
     expect(byId.entries.map((e) => e.sessionId)).toEqual(['s-old']);
+  });
+
+  test('单会话投影不调用 list 全量枚举，不存在返回 null', async () => {
+    const root = newRoot();
+    const port = new JsonlSessionPersistence(join(root, 'kernel'));
+    await seed(port, 's-one', 3000, 'One Title', '/ws/one');
+    let listCalls = 0;
+    const originalList = port.list.bind(port);
+    port.list = async () => {
+      listCalls += 1;
+      return originalList();
+    };
+
+    const session = await projectKernelSessionById(port, 's-one');
+    expect(session?.id).toBe('s-one');
+    expect(session?.title).toBe('One Title');
+    expect(listCalls).toBe(0);
+
+    expect(await projectKernelSessionById(port, 's-missing')).toBeNull();
+    expect(listCalls).toBe(0);
   });
 
   test('空会话默认隐藏，includeEmpty=true 时返回', async () => {

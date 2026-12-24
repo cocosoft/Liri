@@ -1389,6 +1389,7 @@ export class SessionMessagesRead {
     // 更早方向是否还有：首条 seq > 1 即说明该侧存在更早事件（seq 自 1 起单调）
     const hasEarlier = events.length > 0 && events[0].seq > 1;
 
+    // legacy 事实源明确标记 source=legacy，且不伪造 eventRevision/liveTurnSnapshot
     return {
       events,
       tailSeq,

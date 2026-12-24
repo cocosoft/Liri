@@ -5,7 +5,10 @@
  * - 未来代/缺失迁移 fail-closed（SessionFormatUnsupportedError）；
  * - 写打开迁移时由持久化层发布新代文件，旧代文件保持不可变。
  */
-import { SessionFormatUnsupportedError } from "../contracts/sessionPersistenceContract";
+import {
+  SESSION_FORMAT_ERROR_KIND,
+  SessionFormatUnsupportedError,
+} from "../contracts/sessionPersistenceContract";
 import type { LiriEvent } from "../types/events";
 
 export const SESSION_KERNEL_BASE_GENERATION = 1;
@@ -22,6 +25,7 @@ function assertGeneration(value: number, label: string): void {
   if (!Number.isInteger(value) || value < SESSION_KERNEL_BASE_GENERATION) {
     throw new SessionFormatUnsupportedError(
       `${label} must be an integer >= ${SESSION_KERNEL_BASE_GENERATION}: ${String(value)}`,
+      SESSION_FORMAT_ERROR_KIND.migrationConfig,
     );
   }
 }
@@ -32,6 +36,7 @@ export function defineSessionFormatMigration(
   if (typeof migration.name !== "string" || migration.name.length === 0) {
     throw new SessionFormatUnsupportedError(
       "Session format migration name must be a non-empty string",
+      SESSION_FORMAT_ERROR_KIND.migrationConfig,
     );
   }
   assertGeneration(
@@ -42,6 +47,7 @@ export function defineSessionFormatMigration(
   if (migration.toGeneration !== migration.fromGeneration + 1) {
     throw new SessionFormatUnsupportedError(
       `${migration.name} must declare adjacent v${migration.fromGeneration}->v${migration.fromGeneration + 1}`,
+      SESSION_FORMAT_ERROR_KIND.migrationConfig,
     );
   }
   return Object.freeze({ ...migration });
@@ -64,11 +70,13 @@ export class SessionFormatChain {
       if (byFrom.has(migration.fromGeneration)) {
         throw new SessionFormatUnsupportedError(
           `Session migration v${migration.fromGeneration}->v${migration.toGeneration} is duplicated`,
+          SESSION_FORMAT_ERROR_KIND.migrationConfig,
         );
       }
       if (names.has(migration.name)) {
         throw new SessionFormatUnsupportedError(
           `Session migration name ${JSON.stringify(migration.name)} is duplicated`,
+          SESSION_FORMAT_ERROR_KIND.migrationConfig,
         );
       }
       byFrom.set(migration.fromGeneration, migration);
@@ -84,6 +92,7 @@ export class SessionFormatChain {
       if (!migration) {
         throw new SessionFormatUnsupportedError(
           `Session migration v${generation}->v${generation + 1} is missing`,
+          SESSION_FORMAT_ERROR_KIND.migrationConfig,
         );
       }
       ordered.push(migration);
@@ -94,6 +103,7 @@ export class SessionFormatChain {
       );
       throw new SessionFormatUnsupportedError(
         `Session migration from v${String(invalid)} does not lead to current v${currentGeneration}`,
+        SESSION_FORMAT_ERROR_KIND.migrationConfig,
       );
     }
     this.migrations = Object.freeze(ordered);
@@ -104,6 +114,7 @@ export class SessionFormatChain {
     if (fromGeneration > this.currentGeneration) {
       throw new SessionFormatUnsupportedError(
         `future format generation: ${fromGeneration}`,
+        SESSION_FORMAT_ERROR_KIND.futureFormat,
       );
     }
     return this.migrations.slice(
@@ -122,6 +133,7 @@ export class SessionFormatChain {
         if (!migrated || typeof migrated !== "object") {
           throw new SessionFormatUnsupportedError(
             `${migration.name} returned invalid event at seq ${event.seq}`,
+            SESSION_FORMAT_ERROR_KIND.migrationConfig,
           );
         }
         if (
@@ -130,6 +142,7 @@ export class SessionFormatChain {
         ) {
           throw new SessionFormatUnsupportedError(
             `${migration.name} changed event identity at seq ${event.seq}`,
+            SESSION_FORMAT_ERROR_KIND.migrationConfig,
           );
         }
         return migrated;

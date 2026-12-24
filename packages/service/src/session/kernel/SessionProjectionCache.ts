@@ -5,7 +5,10 @@
  * 全量重放完全一致（正确处理正确性口径，缓存优化不是权威来源）。
  */
 import type { LiriEvent } from '../types/events';
-import { SessionFormatUnsupportedError } from '../contracts/sessionPersistenceContract';
+import {
+  SESSION_FORMAT_ERROR_KIND,
+  SessionFormatUnsupportedError,
+} from '../contracts/sessionPersistenceContract';
 import {
   deriveSessionSurface,
   type SessionSurfaceProjection,
@@ -41,7 +44,8 @@ export class SessionProjectionCache {
     for (const event of events) {
       if (event.seq <= lastSeq) {
         throw new SessionFormatUnsupportedError(
-          `non-monotonic event seq during cache load: ${event.seq} <= ${lastSeq}`
+          `non-monotonic event seq during cache load: ${event.seq} <= ${lastSeq}`,
+          SESSION_FORMAT_ERROR_KIND.seqGap
         );
       }
       lastSeq = event.seq;
@@ -55,7 +59,8 @@ export class SessionProjectionCache {
       this.events.length > 0 ? this.events[this.events.length - 1].seq : 0;
     if (event.seq <= lastSeq) {
       throw new SessionFormatUnsupportedError(
-        `non-monotonic event seq during cache append: ${event.seq} <= ${lastSeq}`
+        `non-monotonic event seq during cache append: ${event.seq} <= ${lastSeq}`,
+        SESSION_FORMAT_ERROR_KIND.seqGap
       );
     }
     this.events.push(event);

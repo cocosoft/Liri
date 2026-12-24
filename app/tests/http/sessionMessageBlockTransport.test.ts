@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
   MESSAGE_BLOCKS_TRANSPORT_MAX_COUNT,
+  compactToolCallBlockForTransport,
   truncateMessageBlocksForTransport,
   truncateMessagesPayloadForTransport,
 } from '../../src/infrastructure/http/handlers/sessionMessageBlockTransport';
@@ -52,5 +53,67 @@ describe('会话消息块传输层收敛', () => {
     };
     expect(truncated.hasMore).toBe(true);
     expect(truncated.messages[0]?.blocksOffset).toBeGreaterThan(0);
+  });
+
+  test('compactToolCallBlockForTransport 移除与 toolCall.arguments 重复的 args', () => {
+    const block = {
+      id: 'blk_1',
+      type: 'tool_call',
+      content: '',
+      toolCallId: 'call_1',
+      toolName: 'bash',
+      args: { command: 'git status', cwd: '/repo' },
+      toolCall: {
+        id: 'call_1',
+        name: 'bash',
+        arguments: { command: 'git status', cwd: '/repo' },
+      },
+    };
+    const compacted = compactToolCallBlockForTransport(block) as Record<
+      string,
+      unknown
+    >;
+    expect(compacted).not.toBe(block);
+    expect(compacted).not.toHaveProperty('args');
+    expect(compacted.toolCall).toEqual(block.toolCall);
+    expect(compacted.toolCallId).toBe('call_1');
+    expect(compacted.toolName).toBe('bash');
+    expect(compacted.content).toBe('');
+    expect(compacted.type).toBe('tool_call');
+  });
+
+  test('compactToolCallBlockForTransport 保留不一致 args 与非工具块引用', () => {
+    const differing = {
+      type: 'tool_call',
+      args: { command: 'old' },
+      toolCall: { id: 'call_1', name: 'bash', arguments: { command: 'new' } },
+    };
+    expect(compactToolCallBlockForTransport(differing)).toBe(differing);
+    const text = { id: 'b1', type: 'text', content: 'hi' };
+    expect(compactToolCallBlockForTransport(text)).toBe(text);
+  });
+
+  test('消息块窗口会顺带收敛重复 tool_call args', () => {
+    const message = {
+      id: 'm1',
+      blocks: [
+        {
+          id: 'tc_1',
+          type: 'tool_call',
+          args: { command: 'ls' },
+          toolCall: { id: 'call_1', name: 'bash', arguments: { command: 'ls' } },
+        },
+      ],
+    };
+    const truncated = truncateMessageBlocksForTransport(message) as {
+      blocks: Array<Record<string, unknown>>;
+    };
+    expect(truncated).not.toBe(message);
+    expect(truncated.blocks[0]).not.toHaveProperty('args');
+    expect(truncated.blocks[0]?.toolCall).toEqual({
+      id: 'call_1',
+      name: 'bash',
+      arguments: { command: 'ls' },
+    });
   });
 });

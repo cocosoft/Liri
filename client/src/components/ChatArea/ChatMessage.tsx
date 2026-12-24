@@ -1472,32 +1472,29 @@ function AssistantMessage({
     [sessionFiles],
   );
 
-  // 首屏传输层可能只带尾部过程块；用户点击后按 offset 向前回补，不修改事件事实源。
-  const serverBlocksOffset = message.blocksOffset ?? 0;
-  const [earlierBlocks, setEarlierBlocks] = useState<MessageBlock[]>([]);
-  const [loadedBlocksOffset, setLoadedBlocksOffset] =
-    useState(serverBlocksOffset);
+  // 首屏传输层可能只带尾部过程块；用户点击后按 offset 向前回补并由 store 持久化，
+  // 不修改事件事实源，也不因虚拟列表回收/组件卸载丢失已加载块。
+  const remainingBlocks = message.blocksOffset ?? 0;
   const [loadingEarlierBlocks, setLoadingEarlierBlocks] = useState(false);
   useEffect(() => {
-    setEarlierBlocks([]);
-    setLoadedBlocksOffset(serverBlocksOffset);
     setLoadingEarlierBlocks(false);
-  }, [message.id, serverBlocksOffset]);
+  }, [message.id, remainingBlocks]);
   const loadEarlierBlocks = async (): Promise<void> => {
-    if (loadedBlocksOffset <= 0 || loadingEarlierBlocks) return;
+    if (remainingBlocks <= 0 || loadingEarlierBlocks) return;
     setLoadingEarlierBlocks(true);
     try {
       const limit = 32;
-      const offset = Math.max(0, loadedBlocksOffset - limit);
+      const offset = Math.max(0, remainingBlocks - limit);
       const page = await sessionService.loadMessageBlocks(
         message.session_id,
         message.id,
         offset,
-        loadedBlocksOffset - offset,
+        remainingBlocks - offset,
       );
       if (page) {
-        setEarlierBlocks((prev) => [...page.blocks, ...prev]);
-        setLoadedBlocksOffset(page.offset);
+        useChatStore
+          .getState()
+          .mergeEarlierMessageBlocks(message.id, page.blocks, page.offset);
       }
     } catch (e) {
       handleClientError(e, {
@@ -1508,10 +1505,6 @@ function AssistantMessage({
       setLoadingEarlierBlocks(false);
     }
   };
-  const sourceBlocks =
-    earlierBlocks.length > 0 && message.blocks
-      ? [...earlierBlocks, ...message.blocks]
-      : message.blocks;
 
   // 优先使用 blocks 渲染。
   // H-FIX：blocks 存在但仅含 status/progress 临时块时，仍走兜底从 content 重建，
@@ -1524,11 +1517,11 @@ function AssistantMessage({
   // 修复：无论走哪个分支，最后统一调用 ensureTextBlockFromContent 补 text 块兜底。
   let blocks: MessageBlock[];
   if (
-    sourceBlocks &&
-    sourceBlocks.length > 0 &&
-    hasMeaningfulContentBlocks(sourceBlocks)
+    message.blocks &&
+    message.blocks.length > 0 &&
+    hasMeaningfulContentBlocks(message.blocks)
   ) {
-    blocks = sourceBlocks.map((b) => ({ ...b }));
+    blocks = message.blocks.map((b) => ({ ...b }));
   } else {
     blocks = buildFallbackBlocks(message);
   }
@@ -1721,7 +1714,7 @@ function AssistantMessage({
       {import.meta.env.VITE_SHOW_DEBUG === "true" && (
         <DebugBlockInfo blocks={blocks} messageId={message.id} />
       )}
-      {loadedBlocksOffset > 0 && (
+      {remainingBlocks > 0 && (
         <div className="mb-1">
           <button
             type="button"
@@ -1733,7 +1726,7 @@ function AssistantMessage({
               ? t("chat.loadingEarlierBlocks", "正在加载更早过程…")
               : t(
                   "chat.loadEarlierBlocks",
-                  `加载更早过程（剩余 ${loadedBlocksOffset} 块）`,
+                  `加载更早过程（剩余 ${remainingBlocks} 块）`,
                 )}
           </button>
         </div>

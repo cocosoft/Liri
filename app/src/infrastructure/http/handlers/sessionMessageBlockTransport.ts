@@ -15,18 +15,55 @@ interface TransportMessageLike {
   blocksOffset?: number;
 }
 
+function sameJsonValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  try {
+    return JSON.stringify(a) === JSON.stringify(b);
+  } catch {
+    // @ignore-catch — 非 JSON 值视为不相等，保留原始字段
+    return false;
+  }
+}
+
+/** 收敛 tool_call 块中与 toolCall.arguments 完全重复的 args 字段。 */
+export function compactToolCallBlockForTransport(block: unknown): unknown {
+  if (!block || typeof block !== 'object' || Array.isArray(block)) {
+    return block;
+  }
+  const record = block as Record<string, unknown>;
+  if (record.type !== 'tool_call') return block;
+  const toolCall = record.toolCall;
+  if (!toolCall || typeof toolCall !== 'object' || Array.isArray(toolCall)) {
+    return block;
+  }
+  const toolCallRecord = toolCall as Record<string, unknown>;
+  if (
+    !('arguments' in toolCallRecord) ||
+    !('args' in record) ||
+    !sameJsonValue(record.args, toolCallRecord.arguments)
+  ) {
+    return block;
+  }
+  const { args: _args, ...rest } = record;
+  return rest;
+}
+
 function truncateMessageBlocks<T extends TransportMessageLike>(message: T): T {
   if (!Array.isArray(message.blocks) || message.blocks.length === 0) {
     return message;
   }
   const blocks = message.blocks;
+  const compactedBlocks = blocks.map(compactToolCallBlockForTransport);
+  const blocksChanged = compactedBlocks.some(
+    (block, index) => block !== blocks[index]
+  );
   if (blocks.length <= MESSAGE_BLOCKS_TRANSPORT_MAX_COUNT) {
-    return message;
+    return blocksChanged ? { ...message, blocks: compactedBlocks } : message;
   }
   const selected: unknown[] = [];
   let bytes = 0;
-  for (let i = blocks.length - 1; i >= 0; i -= 1) {
-    const block = blocks[i];
+  for (let i = compactedBlocks.length - 1; i >= 0; i -= 1) {
+    const block = compactedBlocks[i];
     let blockBytes = 0;
     try {
       blockBytes = JSON.stringify(block)?.length ?? 0;
@@ -44,14 +81,18 @@ function truncateMessageBlocks<T extends TransportMessageLike>(message: T): T {
     selected.unshift(block);
     bytes += blockBytes;
   }
-  if (selected.length === blocks.length) {
+  if (selected.length === blocks.length && !blocksChanged) {
     return message;
   }
   return {
     ...message,
     blocks: selected,
-    blocksTotal: blocks.length,
-    blocksOffset: blocks.length - selected.length,
+    ...(selected.length < blocks.length
+      ? {
+          blocksTotal: blocks.length,
+          blocksOffset: blocks.length - selected.length,
+        }
+      : {}),
   };
 }
 

@@ -109,6 +109,43 @@ describe('内核冷日志压缩（T9）', () => {
     expect(original.length).toBeGreaterThan(0);
   });
 
+  test('维护命令 compress：默认 dry-run，execute 后压缩冷会话', async () => {
+    const root = newRoot();
+    const { kernelRoot, sessionDir } = await writeSession(root);
+    const eventsPath = join(sessionDir, 'events.jsonl');
+    const old = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
+    utimesSync(eventsPath, old, old);
+    const { runSessionKernelMaintenance, SESSION_KERNEL_COMMAND } =
+      await import('@modules/session/kernel/SessionKernelMaintenance');
+    const dry = await runSessionKernelMaintenance({
+      command: SESSION_KERNEL_COMMAND.compress,
+      legacySessionsDir: join(root, 'legacy'),
+      kernelSessionsDir: kernelRoot,
+      sessionId: 's-compress',
+      execute: false,
+    });
+    expect(dry.command).toBe('compress');
+    if (dry.command === 'compress') {
+      expect(dry.compression.results.length).toBe(1);
+      expect(dry.compression.results[0]?.compressed).toBe(false);
+    }
+    expect(existsSync(eventsPath)).toBe(true);
+
+    const applied = await runSessionKernelMaintenance({
+      command: SESSION_KERNEL_COMMAND.compress,
+      legacySessionsDir: join(root, 'legacy'),
+      kernelSessionsDir: kernelRoot,
+      sessionId: 's-compress',
+      execute: true,
+    });
+    expect(applied.command).toBe('compress');
+    if (applied.command === 'compress') {
+      expect(applied.compression.results[0]?.compressed).toBe(true);
+    }
+    expect(existsSync(eventsPath)).toBe(false);
+    expect(existsSync(`${eventsPath}.gz`)).toBe(true);
+  });
+
   test('活跃写者占用时压缩拒绝；损坏 gzip 读取明确失败', async () => {
     const root = newRoot();
     const { kernelRoot, port, sessionDir } = await writeSession(root);

@@ -78,8 +78,11 @@ export function validateGeneratedOoxmlFile(
   format: 'docx' | 'xlsx' | 'pptx'
 ): GeneratedOoxmlCheck {
   const result = validateOoxmlBuffer(readFileSync(filePath), { format });
-  const formatIssue = (issue: { code: string; message: string; part?: string }) =>
-    `${issue.code}${issue.part ? `@${issue.part}` : ''}：${issue.message}`;
+  const formatIssue = (issue: {
+    code: string;
+    message: string;
+    part?: string;
+  }) => `${issue.code}${issue.part ? `@${issue.part}` : ''}：${issue.message}`;
   return {
     valid: result.valid,
     blocking: result.issues
@@ -600,9 +603,7 @@ export class DocGenerateTool extends BaseTool {
               : '\n\n⚠️ officecli 未安装，已使用内置原生生成器生成 .docx/.xlsx/.pptx。安装 officecli 可获得更丰富的格式支持。';
       let visualCheckImages: ToolResultImage[] = [];
       let visualCheckNote =
-        docType === 'html'
-          ? ''
-          : buildDocumentVisualCheckHint(result.filePath);
+        docType === 'html' ? '' : buildDocumentVisualCheckHint(result.filePath);
       if (docType !== 'html' && params.visual_check === true) {
         const check = await renderGeneratedDocumentVisualCheck(
           result.filePath,

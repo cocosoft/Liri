@@ -14,6 +14,8 @@
  *   status     只读健康/soak 观测快照（内核会话可读性/代数分布/策略状态）
  *   verify     单会话格式/代际只读校验（--session-id）
  *   rollback-generation 代际回退（--session-id --target-generation；默认 dry-run，--execute 才落盘）
+ *   doctor     只读健康/故障指标快照（不修改磁盘）
+ *   compress   冷日志压缩（默认 dry-run；--session-id 可选；--execute 才落盘）
  *
  * 输出：结构化 JSON 到 stdout；失败信息到 stderr 并置退出码 1。
  */
@@ -25,7 +27,7 @@ import {
 } from '@modules/session/kernel/SessionKernelMaintenance';
 
 const HELP = `用法:
-  bun run scripts/session-kernel-maintenance.ts <preflight|migrate|shadow|rollback|status|verify|rollback-generation> \\
+  bun run scripts/session-kernel-maintenance.ts <preflight|migrate|shadow|rollback|status|verify|rollback-generation|doctor|compress> \\
     --legacy-dir=<旧会话目录> --kernel-dir=<内核会话目录> \\
     [--policy=<策略文件>] [--session-id=<会话ID>] [--target-generation=<N>] [--execute]
 `;
@@ -77,7 +79,7 @@ function parseArgs(argv: string[]): SessionKernelMaintenanceOptions {
     command !== SESSION_KERNEL_COMMAND.compress
   ) {
     throw new Error(
-      `未知命令: ${command || '(空)'}，可选: preflight|migrate|shadow|rollback|status|verify|rollback-generation`
+      `未知命令: ${command || '(空)'}，可选: preflight|migrate|shadow|rollback|status|verify|rollback-generation|doctor|compress`
     );
   }
   const legacyDir = values['legacy-dir'];

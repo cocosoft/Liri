@@ -9,6 +9,11 @@
  */
 import type { Message } from "@/types";
 import type { ChatState } from "./index";
+import {
+  startChatSessionFollow,
+  type ChatSessionFollowBridgeHandle,
+} from "./chat-session-follow";
+import { createClientScope, isScopeCurrent } from "./sessionScope";
 
 // ─── 懒加载 chat store ─────────────────────────────────
 // 不能直接从 ./index 静态 import useChatStore，因为会导致模块循环：
@@ -25,6 +30,61 @@ async function _ensureChatStore(): Promise<() => ChatState> {
 }
 
 // ─── 公开 API ──────────────────────────────────────────
+
+let activeChatFollow: ChatSessionFollowBridgeHandle | null = null;
+
+function stopActiveChatFollow(): void {
+  activeChatFollow?.stop();
+  activeChatFollow = null;
+}
+
+function maxKnownSeq(messages: Message[]): number {
+  let maxSeq = 0;
+  for (const message of messages) {
+    const seq = message.lastEventSeq ?? message.firstEventSeq ?? 0;
+    if (Number.isFinite(seq) && seq > maxSeq) maxSeq = seq;
+  }
+  return maxSeq;
+}
+
+/**
+ * Follow 触发时重载当前会话最新一页；复用 chat store setMessages 的整表归一化，
+ * 在 await 前后用 sessionScope 守卫，禁止旧会话结果写入新会话。
+ */
+async function refreshCurrentSessionMessages(sessionId: string): Promise<void> {
+  const getChat = await _ensureChatStore();
+  const chat = getChat();
+  if (chat.messages[0]?.session_id !== sessionId || chat.isStreaming) return;
+  const scope = createClientScope(sessionId);
+  const { sessionService } = await import("@/services/sessionService");
+  const { MESSAGE_PAGE_LIMIT, MESSAGE_PAGE_VISIBLE } =
+    await import("./chat-message-actions");
+  const loaded = await sessionService.loadConversation(sessionId, {
+    limit: MESSAGE_PAGE_LIMIT,
+    maxVisible: MESSAGE_PAGE_VISIBLE,
+  });
+  const current = getChat();
+  if (
+    !isScopeCurrent(scope, current) ||
+    current.messages[0]?.session_id !== sessionId ||
+    current.isStreaming
+  ) {
+    return;
+  }
+  current.setMessages(loaded.messages);
+  current.setHasOlder(loaded.hasMore);
+  current.setOldestSeq(
+    loaded.hasMore
+      ? (loaded.messages[0]?.firstEventSeq ??
+          loaded.messages[0]?.lastEventSeq ??
+          null)
+      : null,
+  );
+  current.setHistoryPaging(
+    loaded.nextCursor ?? null,
+    loaded.projectionRevision ?? null,
+  );
+}
 
 export const chatCoordinator = {
   /** 停止当前流式响应 */
@@ -62,8 +122,17 @@ export const chatCoordinator = {
 
   /** 加载新会话消息到 chat store */
   async loadMessages(messages: Message[]): Promise<void> {
+    stopActiveChatFollow();
     const getChat = await _ensureChatStore();
     getChat().setMessages(messages);
+    const sessionId = messages[0]?.session_id;
+    if (!sessionId) return;
+    activeChatFollow = startChatSessionFollow({
+      sessionId,
+      initialCursorSeq: maxKnownSeq(messages),
+      isStreaming: () => getChat().isStreaming,
+      refreshMessages: () => refreshCurrentSessionMessages(sessionId),
+    });
   },
 
   /**
@@ -77,6 +146,7 @@ export const chatCoordinator = {
 
   /** 清空当前消息 */
   async clearMessages(): Promise<void> {
+    stopActiveChatFollow();
     const getChat = await _ensureChatStore();
     getChat().clearMessages();
   },

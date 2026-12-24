@@ -25,6 +25,7 @@ import {
   clearMaintenanceJournal,
   rollbackMaintenanceJournalPath,
   writeMaintenanceJournal,
+  type MaintenanceJournalEntry,
 } from "./SessionMaintenanceJournal";
 
 const logger = getLogger("session:kernel:rollback");
@@ -101,6 +102,16 @@ async function syncParentDir(dir: string): Promise<void> {
       }
     }
   }
+}
+
+async function syncExistingFile(filePath: string): Promise<void> {
+  const handle = await fs.open(filePath, "r+");
+  try {
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+  await syncParentDir(path.dirname(filePath));
 }
 
 async function stageFileDurable(
@@ -191,6 +202,7 @@ export async function rollbackKernelSessionToLegacy(
     ) {
       backupPath = uniqueBackupPath(legacyFilePath);
       await fs.copyFile(legacyFilePath, backupPath);
+      await syncExistingFile(backupPath);
     }
 
     // 3) 旧事件路径与 staging：全部先写唯一临时文件 + fsync
@@ -207,6 +219,7 @@ export async function rollbackKernelSessionToLegacy(
       ) {
         eventsBackupPath = uniqueBackupPath(legacyEventsPath);
         await fs.copyFile(legacyEventsPath, eventsBackupPath);
+        await syncExistingFile(eventsBackupPath);
       }
     }
     const eventsJsonl =
@@ -224,7 +237,7 @@ export async function rollbackKernelSessionToLegacy(
       legacyFilePath,
     );
     try {
-      await writeMaintenanceJournal(journalPath, {
+      const journalEntry: MaintenanceJournalEntry = {
         version: 1,
         kind: MAINTENANCE_JOURNAL_KIND.rollback,
         phase: MAINTENANCE_JOURNAL_PHASE.prepared,
@@ -236,7 +249,8 @@ export async function rollbackKernelSessionToLegacy(
           : {}),
         ...(backupPath !== undefined ? { backupPath } : {}),
         ...(eventsBackupPath !== undefined ? { eventsBackupPath } : {}),
-      });
+      };
+      await writeMaintenanceJournal(journalPath, journalEntry);
 
       // 4) 原子发布旧投影与旧事件（staging 已持久化）
       await fs.rename(messagesTmpPath, legacyFilePath);
@@ -250,7 +264,11 @@ export async function rollbackKernelSessionToLegacy(
         }
       }
 
-      // 5) 数据已回退成功后才禁用会话的内核路由
+      // 5) 数据发布完成后再推进 journal 阶段，最后才禁用内核路由
+      await writeMaintenanceJournal(journalPath, {
+        ...journalEntry,
+        phase: MAINTENANCE_JOURNAL_PHASE.policyPending,
+      });
       const policy = await store.disableSession(sessionId);
       await clearMaintenanceJournal(journalPath);
       return {

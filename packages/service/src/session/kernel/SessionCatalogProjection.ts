@@ -179,6 +179,52 @@ export async function projectKernelSessionList(
 }
 
 /**
+ * 单会话目录投影：直接按 sessionId 只读回放该会话，不调用 `port.list()` 全量枚举，
+ * 避免每次按 ID 读取都遍历/回放全部内核会话。
+ */
+export async function projectKernelSessionById(
+  port: SessionPersistencePort,
+  sessionId: string,
+  options: Pick<ProjectKernelCatalogOptions, "overlayForSession"> = {},
+): Promise<UnifiedSession | null> {
+  let events: LiriEvent[];
+  try {
+    events = await readAllEvents(port, sessionId);
+  } catch (err) {
+    if (err instanceof SessionNotFoundError) return null;
+    throw err;
+  }
+  if (events.length === 0) return null;
+  const overlay = (await options.overlayForSession?.(sessionId)) ?? null;
+  const summary = projectSessionSummary(events, overlay);
+  let generation: SessionFormatGeneration = 1;
+  if (typeof port.stat === "function") {
+    try {
+      generation = (await port.stat(sessionId)).generation;
+    } catch (err) {
+      if (err instanceof SessionNotFoundError) return null;
+      throw err;
+    }
+  }
+  return catalogEntryToUnifiedSession({
+    sessionId,
+    generation,
+    lastSeq: summary.lastSeq,
+    createdAt: events[0]?.time ?? summary.lastActivityAt,
+    lastActivityAt: summary.lastActivityAt,
+    messageCount: summary.messageCount,
+    roundCount: summary.roundCount,
+    sessionStatus: summary.sessionStatus,
+    openTurnId: summary.openTurnId,
+    suspendedTurnId: summary.suspendedTurnId,
+    ...(summary.title !== undefined ? { title: summary.title } : {}),
+    ...(summary.workspacePath != null
+      ? { workspacePath: summary.workspacePath }
+      : {}),
+  });
+}
+
+/**
  * 内核会话搜索：匹配会话 ID/标题/工作目录或派生消息正文（大小写不敏感子串）。
  * 纯只读，按最近活动倒序返回 UnifiedSession 列表。
  */

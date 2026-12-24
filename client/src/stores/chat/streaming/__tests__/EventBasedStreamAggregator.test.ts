@@ -362,6 +362,45 @@ describe("EventBasedStreamAggregator — M3-1", () => {
     agg.reset();
     expect(agg.getEvents()).toEqual([]);
     expect(agg.getTailSeq()).toBe(0);
+    expect(agg.getLiveTurnSnapshot()).toBeNull();
+  });
+
+  it("init 可接收服务端 liveTurnSnapshot；同 turn 文本合并，turn/end 与新 turn 清空", async () => {
+    const snapshot = {
+      turnId: 1,
+      status: 0,
+      items: [
+        {
+          id: "a-old",
+          role: "assistant",
+          content: "old",
+          completed: false,
+        },
+      ],
+    };
+    await agg.init(
+      [
+        {
+          type: "turn/start",
+          schemaVersion: 1,
+          seq: 1,
+          time: 1,
+          sessionId: SID,
+          data: { turn: 1 },
+        } as never,
+      ],
+      SID,
+      { liveTurnSnapshot: snapshot as never },
+    );
+    expect(agg.getLiveTurnSnapshot()).toEqual(snapshot);
+    agg.appendChunk(chunk("text", " more", { messageId: "a1" }));
+    const merged = agg.getLiveTurnSnapshot();
+    expect(merged?.items.some(
+      (i) => i.id === "a1" && i.content === " more",
+    )).toBe(true);
+
+    agg.appendChunk(chunk("done", "", { finishReason: "stop" }));
+    expect(agg.getLiveTurnSnapshot()).toBeNull();
   });
 
   it("seq 单调递增", () => {

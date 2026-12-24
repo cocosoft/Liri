@@ -22,6 +22,7 @@ import ToolResultMessage from "./ToolResultMessage";
 import ToolResultGroup from "./ToolResultGroup";
 import { readGroupedToolResults } from "../../utils/groupedToolResults";
 import BlockRenderer from "./BlockRenderer";
+import EarlierBlocksControl from "./EarlierBlocksControl";
 import { isMediaDisplayToolName } from "../../utils/toolHumanSummary";
 // 2026-12-07：协议边界消息的展示分类外移（守 lint:size 的 2000 行上限）
 import {
@@ -61,14 +62,12 @@ import { exportMessageAsFormat } from "../../utils/exportMessage";
 import { currentLocale } from "../../utils/format";
 
 const SaveKnowledgeModal = React.lazy(() => import("./SaveKnowledgeModal"));
-
 // 2026-08-24 中断提示链路：中断提示文案常量（3.4）
 // P2-1（2026-09-27）：改为 i18n 键的**中文兜底默认值**，渲染处经 t() 取当前语言
 const INTERRUPTED_HINT_INTERRUPTED =
   "⚠️ **该回复已中断（任务被中止），未继续完成。** 下方为中断前已生成的内容。";
 const INTERRUPTED_HINT_GENERATION =
   "⚠️ **该回复生成中断，未完成最终输出。** 下方「💭 思考过程」标签中保留了模型当时的推理草稿，可点击展开查看。";
-
 // P0-5（2026-11-05）：主循环终止原因 → 提示文案抽到 `utils/terminationNotice`
 // （原为文件内 Record：缺键即静默无提示，后端新增原因时用户只听到"结束提示音"）。
 // 现由该模块统一兜底未知原因，并被测试锁住覆盖面。
@@ -1472,40 +1471,6 @@ function AssistantMessage({
     [sessionFiles],
   );
 
-  // 首屏传输层可能只带尾部过程块；用户点击后按 offset 向前回补并由 store 持久化，
-  // 不修改事件事实源，也不因虚拟列表回收/组件卸载丢失已加载块。
-  const remainingBlocks = message.blocksOffset ?? 0;
-  const [loadingEarlierBlocks, setLoadingEarlierBlocks] = useState(false);
-  useEffect(() => {
-    setLoadingEarlierBlocks(false);
-  }, [message.id, remainingBlocks]);
-  const loadEarlierBlocks = async (): Promise<void> => {
-    if (remainingBlocks <= 0 || loadingEarlierBlocks) return;
-    setLoadingEarlierBlocks(true);
-    try {
-      const limit = 32;
-      const offset = Math.max(0, remainingBlocks - limit);
-      const page = await sessionService.loadMessageBlocks(
-        message.session_id,
-        message.id,
-        offset,
-        remainingBlocks - offset,
-      );
-      if (page) {
-        useChatStore
-          .getState()
-          .mergeEarlierMessageBlocks(message.id, page.blocks, page.offset);
-      }
-    } catch (e) {
-      handleClientError(e, {
-        module: "components:ChatMessage",
-        action: "loadEarlierBlocks",
-      });
-    } finally {
-      setLoadingEarlierBlocks(false);
-    }
-  };
-
   // 优先使用 blocks 渲染。
   // H-FIX：blocks 存在但仅含 status/progress 临时块时，仍走兜底从 content 重建，
   // 避免流式过程中状态块被落盘而正文 text 块缺失时前端无正文。
@@ -1714,23 +1679,7 @@ function AssistantMessage({
       {import.meta.env.VITE_SHOW_DEBUG === "true" && (
         <DebugBlockInfo blocks={blocks} messageId={message.id} />
       )}
-      {remainingBlocks > 0 && (
-        <div className="mb-1">
-          <button
-            type="button"
-            onClick={() => void loadEarlierBlocks()}
-            disabled={loadingEarlierBlocks || isStreaming}
-            className="rounded border border-gray-300/70 px-2 py-0.5 text-[11px] text-gray-600 hover:bg-gray-100 disabled:opacity-50 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-800"
-          >
-            {loadingEarlierBlocks
-              ? t("chat.loadingEarlierBlocks", "正在加载更早过程…")
-              : t(
-                  "chat.loadEarlierBlocks",
-                  `加载更早过程（剩余 ${remainingBlocks} 块）`,
-                )}
-          </button>
-        </div>
-      )}
+      <EarlierBlocksControl message={message} isStreaming={isStreaming} />
       {renderedContent}
       {/* 2026-11-03 P1：本轮终止原因徽标（`turn/end.terminationReason`）——
           "长程任务为什么停下"从只能翻日志变为消息内可见；原值为结构化状态码，

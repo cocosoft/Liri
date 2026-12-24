@@ -96,6 +96,10 @@ export {
 } from "./kernel/SessionMessageProjectionOverlay.js";
 export type { SessionObservation } from "./kernel/SessionObservation.js";
 export {
+  buildLegacySessionUsageReport,
+  type LegacySessionUsageReport,
+} from "./storage/LegacySessionUsageReport.js";
+export {
   runMaintenanceRecovery,
   type MaintenanceRecoveryEntryReport,
   type MaintenanceRecoveryReport,

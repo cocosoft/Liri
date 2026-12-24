@@ -33,6 +33,7 @@ import {
   type SessionReader,
   type SessionSummaryView,
 } from "../contracts/sessionPersistenceContract";
+import { verifyFormatManifest } from "./SessionFormatManifest";
 import {
   compileSessionFormatChain,
   type SessionFormatChain,
@@ -1427,6 +1428,14 @@ class JsonlSessionReader implements SessionReader {
 export class JsonlSessionPersistence implements SessionPersistencePort {
   private readonly currentGeneration: number;
   private readonly chain: SessionFormatChain;
+  private readonly preparedReadMigrations = new Map<
+    string,
+    { signature: string; migrated: LiriEvent[] }
+  >();
+  private readonly pendingReadMigrations = new Map<
+    string,
+    Promise<{ signature: string; migrated: LiriEvent[] }>
+  >();
   private readonly fsImpl: typeof fs;
 
   constructor(
@@ -1510,25 +1519,68 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
         this.fsImpl,
       );
     }
-    // 只读迁移：在内存中按相邻链转换旧代事件，不修改旧文件/不发布新代
+    // 只读迁移：在内存中按相邻链转换旧代事件，不修改旧文件/不发布新代。
+    // 以源文件 stat 签名做单飞/缓存；源文件变化后签名失效并重新准备。
     const oldEventsPath = path.join(
       dir,
       eventsFileNameForGeneration(storedGeneration),
     );
-    let oldBuffer: Buffer;
+    let sourcePath = oldEventsPath;
+    let sourceStat;
     try {
-      oldBuffer = await readMaybeCompressedBuffer(this.fsImpl, oldEventsPath);
+      sourceStat = await this.fsImpl.stat(oldEventsPath);
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-      oldBuffer = Buffer.alloc(0);
+      sourcePath = `${oldEventsPath}.gz`;
+      try {
+        sourceStat = await this.fsImpl.stat(sourcePath);
+      } catch (gzErr) {
+        if ((gzErr as NodeJS.ErrnoException).code !== "ENOENT") throw gzErr;
+        sourceStat = null;
+      }
     }
-    const parsed = parseLogBuffer(oldBuffer, sessionId);
-    const migrated = this.chain.migrateEvents(parsed.events, storedGeneration);
+    const signature = sourceStat
+      ? `${sourcePath}:${sourceStat.size}:${sourceStat.mtimeMs}`
+      : `${sourcePath}:empty`;
+    const cacheKey = `${sessionId}:${storedGeneration}`;
+    let prepared = this.preparedReadMigrations.get(cacheKey);
+    if (!prepared || prepared.signature !== signature) {
+      let pending = this.pendingReadMigrations.get(cacheKey);
+      if (!pending) {
+        pending = (async () => {
+          let oldBuffer: Buffer;
+          try {
+            oldBuffer = await readMaybeCompressedBuffer(
+              this.fsImpl,
+              oldEventsPath,
+            );
+          } catch (err) {
+            if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+            oldBuffer = Buffer.alloc(0);
+          }
+          const parsed = parseLogBuffer(oldBuffer, sessionId);
+          const migrated = this.chain.migrateEvents(
+            parsed.events,
+            storedGeneration,
+          );
+          const entry = { signature, migrated };
+          this.preparedReadMigrations.set(cacheKey, entry);
+          return entry;
+        })();
+        this.pendingReadMigrations.set(cacheKey, pending);
+        void pending.finally(() => {
+          if (this.pendingReadMigrations.get(cacheKey) === pending) {
+            this.pendingReadMigrations.delete(cacheKey);
+          }
+        });
+      }
+      prepared = await pending;
+    }
     return new JsonlSessionReader(
       sessionId,
       this.currentGeneration,
       currentEventsPath,
-      migrated,
+      prepared.migrated,
       false,
       this.fsImpl,
     );
@@ -1676,6 +1728,30 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
       );
       eventCount = migrated.length;
       lastSeq = migrated.length > 0 ? migrated[migrated.length - 1].seq : 0;
+    }
+    try {
+      const formatRaw = await this.fsImpl.readFile(
+        path.join(dir, KERNEL_FORMAT_FILE),
+        "utf-8",
+      );
+      const manifest = verifyFormatManifest({
+        generation: storedGeneration,
+        eventCount,
+        lastSeq,
+        formatRaw,
+      });
+      if (!manifest.valid) {
+        throw new SessionFormatUnsupportedError(
+          `format manifest mismatch: ${manifest.reason}`,
+        );
+      }
+    } catch (err) {
+      if (
+        err instanceof SessionFormatUnsupportedError ||
+        (err as NodeJS.ErrnoException).code !== "ENOENT"
+      ) {
+        throw err;
+      }
     }
     let currentFileExists = storedGeneration === this.currentGeneration;
     if (!currentFileExists) {

@@ -1986,7 +1986,6 @@ export const createSessionSlice: StateCreator<
 });
 
 // ─── 辅助 ──────────────────────────────────────────────
-
 function getNameByModuleType(type: string): string {
   const map: Record<string, string> = {
     chat: "对话",

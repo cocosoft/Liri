@@ -318,6 +318,29 @@ describe('D4 撕裂修复链（EventLogStorage）', () => {
     expect((await storage.interruptedTurnClosers()).closers).toEqual([]);
   });
 
+  it('③d 挂起轮中的 open request 不被崩溃修复提前关闭', async () => {
+    const { storage, dir } = makeStorage('suspended-request-repair');
+    writeRaw(
+      dir,
+      'suspended-request-repair',
+      lineOf(ev(1, 'turn/start', { turn: 1 })) +
+        lineOf(ev(2, 'request/start', { callSeq: 2, reason: 'chat' })) +
+        lineOf(
+          ev(3, 'session/suspension', {
+            phase: 'suspended',
+            turn: 1,
+            terminationReason: 'awaiting_approval',
+          })
+        )
+    );
+    const before = await storage.interruptedTurnClosers();
+    expect(before.closers).toEqual([]);
+    expect(before.openTurns).toEqual([]);
+    expect(before.openRequests).toEqual([]);
+    expect(await storage.commitInterruptedRepair()).toBe(0);
+    expect(readLines(dir, 'suspended-request-repair').length).toBe(3);
+  });
+
   it('④ KB-TORN-PRESERVE：可解析但无换行的尾行不被误截', async () => {
     const { storage, dir } = makeStorage('torn-preserve');
     const e3 = ev(3, 'user/message', { content: 'c', messageId: 'm3' });

@@ -13,29 +13,44 @@
 
 import { PPTX_TEXT_WARP_MARKERS } from "./pptxPreviewNormalize";
 
-type PptxArchWarp = "archUp" | "archDown";
+interface PptxTextWarpMatch {
+  marker: string;
+  mode: "archUp" | "archDown" | "wave";
+  waves?: number;
+}
 
-function detectPptxArchWarp(text: string): PptxArchWarp | null {
-  if (text.startsWith(PPTX_TEXT_WARP_MARKERS.archUp)) return "archUp";
-  if (text.startsWith(PPTX_TEXT_WARP_MARKERS.archDown)) return "archDown";
+const PPTX_WAVE_MARKERS: Array<{ marker: string; waves: number }> = [
+  { marker: PPTX_TEXT_WARP_MARKERS.wave4, waves: 4 },
+  { marker: PPTX_TEXT_WARP_MARKERS.wave2, waves: 2 },
+  { marker: PPTX_TEXT_WARP_MARKERS.wave1, waves: 1 },
+];
+
+function detectPptxTextWarp(text: string): PptxTextWarpMatch | null {
+  if (text.startsWith(PPTX_TEXT_WARP_MARKERS.archUp)) {
+    return { marker: PPTX_TEXT_WARP_MARKERS.archUp, mode: "archUp" };
+  }
+  if (text.startsWith(PPTX_TEXT_WARP_MARKERS.archDown)) {
+    return { marker: PPTX_TEXT_WARP_MARKERS.archDown, mode: "archDown" };
+  }
+  for (const entry of PPTX_WAVE_MARKERS) {
+    if (text.startsWith(entry.marker)) {
+      return { marker: entry.marker, mode: "wave", waves: entry.waves };
+    }
+  }
   return null;
 }
 
 /**
- * 弧形文字（textArchUp/textArchDown）近似：按字符沿二次弧线排布并逐字旋转，
- * 代替 pptx-viewer 摊平后的直线，避免多枚弧形标签相互叠压。
+ * 弧形/波浪文字近似：按字符沿二次弧线或正弦波排布并逐字切线旋转，
+ * 代替 pptx-viewer 摊平后的直线，避免多枚弧形/波浪标签相互叠压。
  */
 function renderPptxArchText(
   fo: Element,
   inner: HTMLElement,
-  warp: PptxArchWarp,
+  warp: PptxTextWarpMatch,
 ): boolean {
-  const marker =
-    warp === "archUp"
-      ? PPTX_TEXT_WARP_MARKERS.archUp
-      : PPTX_TEXT_WARP_MARKERS.archDown;
   const raw = (inner.textContent ?? "")
-    .slice(marker.length)
+    .slice(warp.marker.length)
     .replace(/\s+/g, " ")
     .trim();
   if (!raw) return false;
@@ -83,16 +98,26 @@ function renderPptxArchText(
     cursor += advance;
     const t = totalAdvance <= 0 ? 0.5 : center / totalAdvance;
     const x = padX + t * spanWidth;
-    const sinValue = Math.sin(Math.PI * t);
-    const y =
-      warp === "archUp"
-        ? centerY + archHeight / 2 - archHeight * sinValue
-        : centerY - archHeight / 2 + archHeight * sinValue;
-    const slope =
-      (warp === "archUp" ? -1 : 1) *
-      archHeight *
-      Math.PI *
-      Math.cos(Math.PI * t);
+    let y: number;
+    let slope: number;
+    if (warp.mode === "wave") {
+      const waves = warp.waves ?? 1;
+      const amplitude = archHeight * 0.75;
+      const phase = Math.PI * 2 * waves * t;
+      y = centerY + amplitude * Math.sin(phase);
+      slope = amplitude * Math.PI * 2 * waves * Math.cos(phase);
+    } else {
+      const sinValue = Math.sin(Math.PI * t);
+      y =
+        warp.mode === "archUp"
+          ? centerY + archHeight / 2 - archHeight * sinValue
+          : centerY - archHeight / 2 + archHeight * sinValue;
+      slope =
+        (warp.mode === "archUp" ? -1 : 1) *
+        archHeight *
+        Math.PI *
+        Math.cos(Math.PI * t);
+    }
     const angle = round2((Math.atan2(slope, spanWidth) * 180) / Math.PI);
     const span = (inner.namespaceURI
       ? inner.ownerDocument.createElementNS(inner.namespaceURI, "span")
@@ -284,9 +309,9 @@ export function fitPptxSvgTextOverflow(svg: string): string {
         continue;
       }
       const rawText = inner.textContent ?? "";
-      const archWarp = detectPptxArchWarp(rawText);
-      if (archWarp) {
-        if (renderPptxArchText(fo, inner, archWarp)) changed = true;
+      const textWarp = detectPptxTextWarp(rawText);
+      if (textWarp) {
+        if (renderPptxArchText(fo, inner, textWarp)) changed = true;
         continue;
       }
       if (!rawText.trim()) continue;

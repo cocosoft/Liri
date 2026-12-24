@@ -121,6 +121,10 @@ describe("normalizePptxForPreview", () => {
       "<a:p><a:r><a:t>曲线向上</a:t></a:r></a:p></p:txBody></p:sp>" +
       '<p:sp><p:txBody><a:bodyPr><a:prstTxWarp prst="textArchDownPour"/></a:bodyPr>' +
       "<a:p><a:r><a:t>弧形向下填充</a:t></a:r></a:p></p:txBody></p:sp>" +
+      '<p:sp><p:txBody><a:bodyPr><a:prstTxWarp prst="textWave2"/></a:bodyPr>' +
+      "<a:p><a:r><a:t>双波文字</a:t></a:r></a:p></p:txBody></p:sp>" +
+      '<p:sp><p:txBody><a:bodyPr><a:prstTxWarp prst="textDoubleWave1"/></a:bodyPr>' +
+      "<a:p><a:r><a:t>双波纹</a:t></a:r></a:p></p:txBody></p:sp>" +
       "</p:spTree></p:cSld></p:sld>";
     const output = normalizePptxForPreview(
       buildPptx({ "ppt/slides/slide1.xml": slideXml }),
@@ -141,6 +145,8 @@ describe("normalizePptxForPreview", () => {
     expect(contents[3]?.startsWith(PPTX_TEXT_WARP_MARKERS.archDown)).toBe(
       true,
     );
+    expect(contents[4]?.startsWith(PPTX_TEXT_WARP_MARKERS.wave2)).toBe(true);
+    expect(contents[5]?.startsWith(PPTX_TEXT_WARP_MARKERS.wave1)).toBe(true);
   });
 
   it("竖排文本（bodyPr vert）逐字换行以保留竖排方向", () => {

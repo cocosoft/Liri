@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fitPptxSvgTextOverflow } from "../pptxSvgTextFit";
 import {
+  encodePptxTextWarpAdj,
   PPTX_JUSTIFY_MARKER,
   PPTX_TEXT_WARP_MARKERS,
 } from "../pptxPreviewNormalize";
@@ -260,6 +261,23 @@ describe("fitPptxSvgTextOverflow", () => {
     expect(out).toContain("rotate(");
     expect((out.match(/rotate\(/g) ?? []).length).toBe(6);
     expect(out).toContain("position: absolute");
+  });
+
+  it("弧形文字按椭圆弧排布并消费零宽 adj 位串", () => {
+    const marker =
+      PPTX_TEXT_WARP_MARKERS.archDown + encodePptxTextWarpAdj(941061);
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">' +
+      '<foreignObject width="200" height="100"><div xmlns="http://www.w3.org/1999/xhtml">' +
+      '<p style="justify-content: center"><span style="font-size: 20px">' +
+      `${marker}个人操作视图</span></p>` +
+      "</div></foreignObject></svg>";
+    const out = fitPptxSvgTextOverflow(svg);
+    expect(out).not.toContain(PPTX_TEXT_WARP_MARKERS.archDown);
+    expect(out).not.toContain(encodePptxTextWarpAdj(941061));
+    expect(out).toContain('overflow="visible"');
+    expect((out.match(/rotate\(/g) ?? []).length).toBe(6);
+    expect((out.match(/font-size: 20px/g) ?? []).length).toBe(6);
   });
 
   it("波浪文字标记转为逐字正弦波排布并移除零宽标记", () => {

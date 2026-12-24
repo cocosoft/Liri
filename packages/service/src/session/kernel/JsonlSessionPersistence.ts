@@ -688,12 +688,28 @@ class JsonlSessionWriter implements SessionHandle {
     const migratedJsonl = migrated.map(toEventLine).join("");
     // 发布新代前先校验迁移结果数量/seq/类型与格式合法
     parseLogBuffer(Buffer.from(migratedJsonl, "utf-8"), this.sessionId);
-    await writeFileDurable(
-      this.fsImpl,
-      this.eventsPath,
-      migratedJsonl,
-      this.dir,
-    );
+    // 目标代发布不可覆盖未知内容：相同内容视为上次崩溃后的幂等恢复；
+    // 不同内容 fail-closed，保留旧代与 format 指针不变。
+    let existingTarget: Buffer | null = null;
+    try {
+      existingTarget = await this.fsImpl.readFile(this.eventsPath);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+    }
+    if (existingTarget !== null) {
+      if (existingTarget.toString("utf-8") !== migratedJsonl) {
+        throw new SessionFormatUnsupportedError(
+          `migration target already exists with different content: v${this.currentGeneration}`,
+        );
+      }
+    } else {
+      await writeFileDurable(
+        this.fsImpl,
+        this.eventsPath,
+        migratedJsonl,
+        this.dir,
+      );
+    }
     await this.writeCurrentFormat();
     logger.info("kernel: 会话日志格式已迁移并发布新代", {
       sessionId: this.sessionId,

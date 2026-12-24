@@ -1090,28 +1090,45 @@ export class SessionMessagesRead {
       // `hasPendingApproval` 的末条兜底命中，状态栏/任务卡永久显示「等待审批」。
       // 读时把该标记与提示文案一并清掉（只认结构化字段，CS02）。
       if (pendingItems.length === 0) {
-        const cleared = clearAwaitingApprovalTurnMarkers(
-          lastAssistant as unknown as {
-            content?: unknown;
-            blocks?: unknown;
-            finishReason?: unknown;
-            terminationReason?: unknown;
-            metadata?: Record<string, unknown>;
-          },
-        );
-        if (cleared.changed) {
-          const target = lastAssistant as unknown as Record<string, unknown>;
+        // 2026-12-25（真机 session_my00p24cd8447b8152）：审批通过并续跑后，挂起时的
+        // 「等待审批」占位保留在上一段 assistant 消息上（末条是续跑的最终回答），
+        // 只清末条会让历史占位永久留在气泡与摘要里。会话已无 pending 审批时，
+        // 清理所有 assistant 消息上的陈旧收尾标记与提示文案。
+        for (const assistant of messages.filter(
+          (m) => m.role === "assistant",
+        )) {
+          const cleared = clearAwaitingApprovalTurnMarkers(
+            assistant as unknown as {
+              content?: unknown;
+              blocks?: unknown;
+              finishReason?: unknown;
+              terminationReason?: unknown;
+              metadata?: Record<string, unknown>;
+            },
+          );
+          if (!cleared.changed) continue;
+          const target = assistant as unknown as Record<string, unknown>;
           delete target.finishReason;
           delete target.terminationReason;
           if (cleared.message.metadata === undefined) delete target.metadata;
           else target.metadata = cleared.message.metadata;
           target.content = cleared.message.content;
-          target.blocks = cleared.message.blocks;
+          const blocks = cleared.message.blocks;
+          target.blocks = Array.isArray(blocks)
+            ? blocks.filter((block) => {
+                const b = block as { type?: unknown; content?: unknown };
+                return !(
+                  b?.type === "text" &&
+                  typeof b.content === "string" &&
+                  b.content.length === 0
+                );
+              })
+            : blocks;
           logger.info(
             "attachPendingApprovalBlocks: 清理陈旧的 awaiting_approval 收尾标记",
             {
               sessionId,
-              messageId: (lastAssistant as { id?: string }).id,
+              messageId: (assistant as { id?: string }).id,
             },
           );
         }

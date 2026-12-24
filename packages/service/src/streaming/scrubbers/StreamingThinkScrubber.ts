@@ -43,6 +43,20 @@ interface ScrubState {
   openTagBuffer: string;
   closeTagBuffer: string;
   depth: number;
+  /**
+   * Markdown 代码上下文（2026-12-23 修复「正文被吞」）：
+   * 模型在正文里讨论协议标签时会写 `` `<think>` `` 这类反引号内联代码，
+   * 或把标签示例放进 ``` 围栏代码块。这些位置的标签是**举例文本**，不是
+   * 协议结构。此前一律当结构处理 → 进入 scrub 模式 → 后续正文被吞到流结束
+   * （真机 trace req_f8ec85610941：2092 字正文只剩 1572 字，尾部 520 字永久丢失，
+   * 用户侧表现为「回复突然中断」）。
+   */
+  lineStart: boolean; // 仍处于行首（只见过空白）
+  fenceLen: number; // >0 表示在围栏代码块内（围栏符号个数）
+  tickRun: number; // >0 表示在行内代码内（开合反引号个数）
+  pendingTicks: number; // 本轮连续围栏符号计数（可能跨 chunk）
+  pendingTickChar: '`' | '~' | ''; // 该 run 的符号（围栏支持 ` 与 ~）
+  pendingTicksLineStart: boolean; // 该 run 是否始于行首
 }
 
 /**
@@ -132,12 +146,53 @@ export class StreamingThinkScrubber {
     this.thinkClosePattern = patterns.thinkClosePattern;
     this.responseOpenPattern = patterns.responseOpenPattern;
     this.responseClosePattern = patterns.responseClosePattern;
-    this.state = {
-      mode: 'normal',
-      openTagBuffer: '',
-      closeTagBuffer: '',
-      depth: 0,
-    };
+    this.state = this.initialState();
+  }
+
+  /**
+   * 结算一段连续反引号（开合围栏代码块 / 行内代码）
+   * 只影响「标签是否被当作字面文本」的判定，不影响字符输出。
+   */
+  private settlePendingTicks(): void {
+    const n = this.state.pendingTicks;
+    const atLineStart = this.state.pendingTicksLineStart;
+    const tickChar = this.state.pendingTickChar;
+    this.state.pendingTicks = 0;
+    this.state.pendingTicksLineStart = false;
+    this.state.pendingTickChar = '';
+    if (n === 0) return;
+
+    // 行首 3 个以上围栏符号（``` 或 ~~~）= 围栏代码块开合
+    if (atLineStart && n >= 3) {
+      if (this.state.fenceLen === 0) {
+        this.state.fenceLen = n;
+      } else if (n >= this.state.fenceLen) {
+        this.state.fenceLen = 0;
+      }
+      this.state.tickRun = 0;
+      return;
+    }
+
+    // 只有反引号表示行内代码；~ 只在行首构成围栏
+    if (tickChar !== '`') return;
+
+    // 围栏内不追踪行内代码
+    if (this.state.fenceLen > 0) return;
+
+    // 行内代码：同长度反引号配对开合
+    if (this.state.tickRun === 0) {
+      this.state.tickRun = n;
+    } else if (this.state.tickRun === n) {
+      this.state.tickRun = 0;
+    }
+  }
+
+  /**
+   * 当前是否处于 Markdown 代码上下文（围栏代码块 / 行内代码）
+   * 此处的标签是**举例文本**，必须原样输出，不能当协议结构处理。
+   */
+  private inCodeContext(): boolean {
+    return this.state.fenceLen > 0 || this.state.tickRun > 0;
   }
 
   /**
@@ -162,6 +217,50 @@ export class StreamingThinkScrubber {
       const remaining = content.slice(i);
 
       if (this.state.mode === 'normal') {
+        const ch = content[i];
+
+        // 反引号 / 波浪号：先累积 run，等 run 结束再结算「代码上下文」
+        // （`` ` `` 行内代码 与 ``` 围栏 两种语义要看到完整 run 才能判定，且 run 可能跨 chunk）
+        if (ch === '`' || ch === '~') {
+          if (this.state.pendingTicks > 0 && this.state.pendingTickChar !== ch) {
+            this.settlePendingTicks();
+          }
+          this.state.pendingTicks++;
+          this.state.pendingTickChar = ch;
+          if (this.state.pendingTicks === 1) {
+            this.state.pendingTicksLineStart = this.state.lineStart;
+          }
+          this.state.lineStart = false;
+          result += ch;
+          continue;
+        }
+
+        if (this.state.pendingTicks > 0) {
+          this.settlePendingTicks();
+        }
+
+        if (ch === '\n') {
+          // 行内代码不跨行：未闭合的反引号不拖到下一行，避免一个残留反引号
+          // 关掉整条消息后续所有标签识别（那会把真 think 块原样泄露给用户）。
+          if (this.state.fenceLen === 0) this.state.tickRun = 0;
+          this.state.lineStart = true;
+          result += ch;
+          continue;
+        }
+
+        if (ch === ' ' || ch === '\t' || ch === '\r') {
+          result += ch; // 行首空白不破坏 lineStart（围栏允许前置空格）
+          continue;
+        }
+
+        this.state.lineStart = false;
+
+        // 代码上下文内的标签是「举例文本」，原样输出，不做协议处理（见 ScrubState 注释）
+        if (this.inCodeContext()) {
+          result += ch;
+          continue;
+        }
+
         // 检查思考标签开始（擦除模式）
         const thinkOpenMatch = remaining.match(this.thinkOpenPattern);
         if (thinkOpenMatch && thinkOpenMatch.index === 0) {
@@ -310,25 +409,33 @@ export class StreamingThinkScrubber {
       result = this.state.openTagBuffer;
     }
 
-    this.state = {
+    this.state = this.initialState();
+
+    return result;
+  }
+
+  /**
+   * 初始状态（含 Markdown 代码上下文追踪字段）
+   */
+  private initialState(): ScrubState {
+    return {
       mode: 'normal',
       openTagBuffer: '',
       closeTagBuffer: '',
       depth: 0,
+      lineStart: true,
+      fenceLen: 0,
+      tickRun: 0,
+      pendingTicks: 0,
+      pendingTicksLineStart: false,
+      pendingTickChar: '',
     };
-
-    return result;
   }
 
   /**
    * 重置擦洗器状态
    */
   reset(): void {
-    this.state = {
-      mode: 'normal',
-      openTagBuffer: '',
-      closeTagBuffer: '',
-      depth: 0,
-    };
+    this.state = this.initialState();
   }
 }

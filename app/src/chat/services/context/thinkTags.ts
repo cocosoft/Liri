@@ -8,6 +8,49 @@
 // 对外符号与实现逐字搬迁，行为不变。
 
 /**
+ * Markdown 代码上下文遮蔽（2026-12-23 修复「正文被吞」）
+ *
+ * 模型在正文里解释协议时，会写 `` `<think>` `` 这类反引号内联代码，或把标签示例
+ * 放进 ``` 围栏代码块。这些标签是**举例文本**，不是协议结构。
+ * 此前 `stripThinkResponseTags` 的「未闭合 think 块」规则（`<think>` 无配对 `</think>`
+ * → 删到文末）会把这类举例当成未闭合 think 块，把其后整段正文删掉
+ * （真机 trace req_f8ec85610941：正文 2092 字 → 仅剩 1572 字，尾部 520 字丢失，
+ * 用户侧表现就是「回复突然中断」）。
+ *
+ * 做法：先把代码区域替换成不可被标签正则匹配的占位符，跑完标签规则再还原。
+ */
+const CODE_MASK_PREFIX = '\u0000code';
+const CODE_MASK_SUFFIX = '\u0000';
+
+/** 遮蔽代码区域，返回「遮蔽后的文本 + 原样片段表」 */
+function maskCodeRegions(content: string): { text: string; parts: string[] } {
+  const parts: string[] = [];
+  const stash = (m: string): string => {
+    parts.push(m);
+    return `${CODE_MASK_PREFIX}${parts.length - 1}${CODE_MASK_SUFFIX}`;
+  };
+
+  // 1) 围栏代码块：``` 或 ~~~ 开头，至同长度围栏或文末
+  let masked = content.replace(
+    /(^|\n)([ \t]{0,3})(`{3,}|~{3,})[^\n]*\n[\s\S]*?(\n[ \t]{0,3}\3[ \t]*(?=\n|$)|$)/g,
+    (m) => stash(m)
+  );
+  // 2) 行内代码：同长度反引号成对（不跨行）
+  masked = masked.replace(/(`+)(?!`)([^\n]*?[^`])\1(?!`)/g, (m) => stash(m));
+
+  return { text: masked, parts };
+}
+
+/** 还原被遮蔽的代码区域 */
+function unmaskCodeRegions(content: string, parts: string[]): string {
+  if (parts.length === 0) return content;
+  return content.replace(
+    /\u0000code(\d+)\u0000/g,
+    (m, idx: string) => parts[Number(idx)] ?? m
+  );
+}
+
+/**
  * 内容标签兜底处理：当模型未按要求使用 <think>/<response> 标签时，
  * 补全标签结构，保证下游 `stripThinkResponseTags` 能找到并剥离标签。
  *
@@ -43,7 +86,9 @@ export function ensureThinkResponseTags(content: string): string {
 export function stripThinkResponseTags(content: string): string {
   if (!content?.trim()) return content;
 
-  let result = content;
+  // 代码上下文内的标签是举例文本，先遮蔽再跑标签规则（见 maskCodeRegions 注释）
+  const masked = maskCodeRegions(content);
+  let result = masked.text;
 
   // 移除 <think>...</think> 及变体标签（连同内容一起删除）
   // \1 反向引用匹配对应的结束标签名
@@ -62,6 +107,9 @@ export function stripThinkResponseTags(content: string): string {
   // 移除 <response>...</response> 标签（仅移除标签，保留内容）
   result = result.replace(/<response\b[^>]*>/gi, '');
   result = result.replace(/<\/response\s*>/gi, '');
+
+  // 还原被遮蔽的代码区域（举例标签原样交回用户）
+  result = unmaskCodeRegions(result, masked.parts);
 
   return result.trim();
 }

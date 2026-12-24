@@ -141,3 +141,64 @@ export async function clearMaintenanceJournal(
 ): Promise<void> {
   await fs.rm(journalPath, { force: true });
 }
+
+export async function scanPendingMaintenanceJournals(
+  legacySessionsDir: string,
+): Promise<{
+  pending: MaintenanceJournalEntry[];
+  corrupt: string[];
+}> {
+  const pending: MaintenanceJournalEntry[] = [];
+  const corrupt: string[] = [];
+  let entries: Array<{ isDirectory(): boolean; name: string }>;
+  try {
+    entries = await fs.readdir(legacySessionsDir, { withFileTypes: true });
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+      return { pending, corrupt };
+    }
+    throw err;
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const dir = path.join(legacySessionsDir, entry.name);
+    let files: string[];
+    try {
+      files = await fs.readdir(dir);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") continue;
+      throw err;
+    }
+    for (const name of files) {
+      if (
+        !name.startsWith(".kernel-rollback-") ||
+        !name.endsWith(".journal.json")
+      ) {
+        continue;
+      }
+      const journalPath = path.join(dir, name);
+      try {
+        const raw = await fs.readFile(journalPath, "utf-8");
+        const parsed = JSON.parse(raw) as Partial<MaintenanceJournalEntry>;
+        if (
+          parsed.version !== 1 ||
+          typeof parsed.kind !== "number" ||
+          typeof parsed.phase !== "number" ||
+          typeof parsed.sessionId !== "string"
+        ) {
+          corrupt.push(journalPath);
+          continue;
+        }
+        pending.push(parsed as MaintenanceJournalEntry);
+      } catch (err) {
+        // @ignore-catch — 损坏 journal 记录为待诊断项，不阻断 doctor/soak
+        logger.warn("maintenanceJournal: 读取待恢复 journal 失败", {
+          journalPath,
+          error: err instanceof Error ? err.message : String(err),
+        });
+        corrupt.push(journalPath);
+      }
+    }
+  }
+  return { pending, corrupt };
+}

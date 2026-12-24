@@ -128,6 +128,51 @@ describe('T11 故障指标与 doctor', () => {
     }
   });
 
+  test('doctor/soak 能发现遗留的维护 journal（半成品回退不可见问题）', async () => {
+    const root = newRoot();
+    const legacyDir = join(root, 'legacy');
+    const legacyFilePath = join(legacyDir, 's-half', 'messages.jsonl');
+    mkdirSync(join(legacyDir, 's-half'), { recursive: true });
+    const {
+      MAINTENANCE_JOURNAL_KIND,
+      MAINTENANCE_JOURNAL_PHASE,
+      rollbackMaintenanceJournalPath,
+      writeMaintenanceJournal,
+    } = await import('@modules/session/kernel/SessionMaintenanceJournal');
+    await writeMaintenanceJournal(
+      rollbackMaintenanceJournalPath('s-half', legacyFilePath),
+      {
+        version: 1,
+        kind: MAINTENANCE_JOURNAL_KIND.rollback,
+        phase: MAINTENANCE_JOURNAL_PHASE.prepared,
+        sessionId: 's-half',
+        startedAt: 1,
+      }
+    );
+    const doctor = await runSessionKernelMaintenance({
+      command: SESSION_KERNEL_COMMAND.doctor,
+      legacySessionsDir: legacyDir,
+      kernelSessionsDir: join(root, 'kernel'),
+    });
+    expect(doctor.command).toBe('doctor');
+    if (doctor.command === 'doctor') {
+      expect(doctor.health.pendingMaintenance.pending.length).toBe(1);
+      expect(doctor.health.pendingMaintenance.pending[0]?.sessionId).toBe(
+        's-half'
+      );
+    }
+    const soak = await runSessionKernelMaintenance({
+      command: SESSION_KERNEL_COMMAND.soak,
+      legacySessionsDir: legacyDir,
+      kernelSessionsDir: join(root, 'kernel'),
+    });
+    expect(soak.command).toBe('soak');
+    if (soak.command === 'soak') {
+      expect(soak.soak.ok).toBe(false);
+      expect(soak.soak.failures).toContain('pendingMaintenance');
+    }
+  });
+
   test('doctor 区分事实源与派生缓存：损坏投影快照单独统计，不影响会话可读性', async () => {
     const root = newRoot();
     const kernelDir = join(root, 'kernel');

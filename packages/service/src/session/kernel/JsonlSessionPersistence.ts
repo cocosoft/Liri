@@ -432,6 +432,120 @@ function parseLogBuffer(buffer: Buffer, sessionId: string): ParsedLog {
   return { events, lastSeq, validBytes, hadTornTail };
 }
 
+interface StreamScanResult {
+  lastSeq: number;
+  eventCount: number;
+  validBytes: number;
+  totalBytes: number;
+  hadTornTail: boolean;
+}
+
+const STREAM_MAX_LINE_BYTES = 16 * 1024 * 1024;
+const STREAM_CHUNK_BYTES = 64 * 1024;
+
+async function* readHandleChunks(
+  fsImpl: typeof fs,
+  filePath: string,
+): AsyncIterable<Buffer> {
+  const handle = await fsImpl.open(filePath, "r");
+  try {
+    const buffer = Buffer.alloc(STREAM_CHUNK_BYTES);
+    let position = 0;
+    while (true) {
+      const { bytesRead } = await handle.read(
+        buffer,
+        0,
+        buffer.length,
+        position,
+      );
+      if (bytesRead <= 0) break;
+      position += bytesRead;
+      yield Buffer.from(buffer.subarray(0, bytesRead));
+    }
+  } finally {
+    await handle.close();
+  }
+}
+
+async function* readCompressedChunks(gzPath: string): AsyncIterable<Buffer> {
+  for await (const chunk of createReadStream(gzPath).pipe(createGunzip())) {
+    yield Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+  }
+}
+
+async function scanEventChunks(
+  chunks: AsyncIterable<Buffer>,
+  sessionId: string,
+): Promise<StreamScanResult> {
+  let carry: Buffer<ArrayBufferLike> = Buffer.alloc(0);
+  let absoluteBase = 0;
+  let lastSeq = 0;
+  let eventCount = 0;
+  let validBytes = 0;
+  let totalBytes = 0;
+  for await (const chunk of chunks) {
+    const chunkStart = absoluteBase;
+    absoluteBase += chunk.length;
+    totalBytes += chunk.length;
+    const data = carry.length > 0 ? Buffer.concat([carry, chunk]) : chunk;
+    const carryOffset = chunkStart - carry.length;
+    let start = 0;
+    let newline = data.indexOf(0x0a, start);
+    while (newline !== -1) {
+      const lineBuf = data.subarray(start, newline);
+      if (lineBuf.length > STREAM_MAX_LINE_BYTES) {
+        throw new SessionFormatUnsupportedError("event line too large");
+      }
+      const line = lineBuf.toString("utf-8").trim();
+      if (line) {
+        const event = parseEventLine(line, sessionId);
+        if (event.seq !== lastSeq + 1) {
+          throw new SessionFormatUnsupportedError(
+            `non-contiguous event seq: expected ${lastSeq + 1}, got ${event.seq}`,
+          );
+        }
+        lastSeq = event.seq;
+        eventCount += 1;
+      }
+      validBytes = carryOffset + newline + 1;
+      start = newline + 1;
+      newline = data.indexOf(0x0a, start);
+    }
+    carry = data.subarray(start);
+    if (carry.length > STREAM_MAX_LINE_BYTES) {
+      throw new SessionFormatUnsupportedError("event line too large");
+    }
+  }
+  return {
+    lastSeq,
+    eventCount,
+    validBytes,
+    totalBytes,
+    hadTornTail: carry.length > 0,
+  };
+}
+
+async function scanEventsPathStreaming(
+  fsImpl: typeof fs,
+  filePath: string,
+  sessionId: string,
+): Promise<StreamScanResult | null> {
+  try {
+    await fsImpl.access(filePath);
+    return await scanEventChunks(readHandleChunks(fsImpl, filePath), sessionId);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+  }
+  const gzPath = `${filePath}.gz`;
+  try {
+    await fsImpl.access(gzPath);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw err;
+  }
+  return scanEventChunks(readCompressedChunks(gzPath), sessionId);
+}
+
 async function readFormatGeneration(
   dir: string,
   currentGeneration: number,
@@ -783,25 +897,30 @@ class JsonlSessionWriter implements SessionHandle {
           throw err;
         }
       }
-      let logBuffer: Buffer;
-      let logExisted = true;
-      try {
-        logBuffer = await this.fsImpl.readFile(this.eventsPath);
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-        logBuffer = Buffer.alloc(0);
-        logExisted = false;
+      let parsed = await scanEventsPathStreaming(
+        this.fsImpl,
+        this.eventsPath,
+        this.sessionId,
+      );
+      const logExisted = parsed !== null;
+      if (parsed === null) {
+        parsed = {
+          lastSeq: 0,
+          eventCount: 0,
+          validBytes: 0,
+          totalBytes: 0,
+          hadTornTail: false,
+        };
       }
-      const parsed = parseLogBuffer(logBuffer, this.sessionId);
       this.nextSeq = parsed.lastSeq + 1;
       if (parsed.hadTornTail) {
-        // 只截断物理尾半行；中部损坏已由 parseLogBuffer 抛错 fail-closed
+        // 只截断物理尾半行；中部损坏已由流式解析抛错 fail-closed
         await this.fsImpl.truncate(this.eventsPath, parsed.validBytes);
         kernelMetrics.inc(KERNEL_METRIC.tornTailTruncated);
         logger.warn("kernel: 已截断物理尾半行（torn-tail）", {
           sessionId: this.sessionId,
           validBytes: parsed.validBytes,
-          hadBytes: logBuffer.length,
+          hadBytes: parsed.totalBytes,
         });
       }
       this.fileHandle = await this.fsImpl.open(this.eventsPath, "a");
@@ -1407,18 +1526,34 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
       dir,
       eventsFileNameForGeneration(storedGeneration),
     );
-    let buffer: Buffer;
-    try {
-      buffer = await readMaybeCompressedBuffer(this.fsImpl, storedEventsPath);
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-      buffer = Buffer.alloc(0);
+    let eventCount = 0;
+    let lastSeq = 0;
+    if (storedGeneration === this.currentGeneration) {
+      const scanned = await scanEventsPathStreaming(
+        this.fsImpl,
+        storedEventsPath,
+        sessionId,
+      );
+      if (scanned !== null) {
+        eventCount = scanned.eventCount;
+        lastSeq = scanned.lastSeq;
+      }
+    } else {
+      let buffer: Buffer;
+      try {
+        buffer = await readMaybeCompressedBuffer(this.fsImpl, storedEventsPath);
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+        buffer = Buffer.alloc(0);
+      }
+      const parsed = parseLogBuffer(buffer, sessionId);
+      const migrated = this.chain.migrateEvents(
+        parsed.events,
+        storedGeneration,
+      );
+      eventCount = migrated.length;
+      lastSeq = migrated.length > 0 ? migrated[migrated.length - 1].seq : 0;
     }
-    const parsed = parseLogBuffer(buffer, sessionId);
-    const events =
-      storedGeneration === this.currentGeneration
-        ? parsed.events
-        : this.chain.migrateEvents(parsed.events, storedGeneration);
     let currentFileExists = storedGeneration === this.currentGeneration;
     if (!currentFileExists) {
       try {
@@ -1435,8 +1570,8 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
       storedGeneration,
       targetGeneration: this.currentGeneration,
       currentFileExists,
-      eventCount: events.length,
-      lastSeq: events.length > 0 ? events[events.length - 1].seq : 0,
+      eventCount,
+      lastSeq,
     };
   }
 

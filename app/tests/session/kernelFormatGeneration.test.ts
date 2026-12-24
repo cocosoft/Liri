@@ -2,7 +2,13 @@
  * T8：格式代际只读迁移准备、校验与代际回退。
  */
 import { afterEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
@@ -136,6 +142,28 @@ describe('内核格式代际迁移与回退（T8）', () => {
     await expect(
       portV2.rollbackGeneration('s-fmt', 5, { apply: false })
     ).rejects.toThrow();
+  });
+
+  test('迁移目标已存在：不同内容 fail-closed 不覆盖；相同内容可幂等恢复发布', async () => {
+    const root = newRoot();
+    const { sessionDir } = await writeV1(root);
+    const formatPath = join(sessionDir, 'format.json');
+    const oldEventsPath = join(sessionDir, 'events.jsonl');
+    const v2Path = join(sessionDir, 'events.v2.jsonl');
+    const oldRaw = readFileSync(oldEventsPath, 'utf-8');
+    writeFileSync(v2Path, '{"corrupt":"foreign-target"}\n', 'utf-8');
+    const portV2 = new JsonlSessionPersistence(join(root, 'kernel'), {
+      currentGeneration: 2,
+      migrations: [v1ToV2],
+    });
+    await expect(portV2.openForWrite('s-fmt')).rejects.toThrow();
+    expect(JSON.parse(readFileSync(formatPath, 'utf-8')).generation).toBe(1);
+    expect(readFileSync(oldEventsPath, 'utf-8')).toBe(oldRaw);
+
+    writeFileSync(v2Path, oldRaw, 'utf-8');
+    const writer = await portV2.openForWrite('s-fmt');
+    await writer.close();
+    expect(JSON.parse(readFileSync(formatPath, 'utf-8')).generation).toBe(2);
   });
 
   test('维护命令 verify/rollback-generation：只读校验与参数校验', async () => {

@@ -37,6 +37,7 @@
 
 import type { LiriEvent, Message } from "@/types";
 import type { StreamChunk } from "@/services/chatService";
+import type { LiveTurnSnapshot } from "@/services/trajectoryService";
 import { createLogger } from "@/utils/logger";
 import { IncrementalDeriver } from "../deriveConversationBlocks";
 // 2026-11-12：审批等待收尾提示不进流式正文（改由审批卡片承载）
@@ -68,6 +69,8 @@ export class EventBasedStreamAggregator {
    * 使当轮流式视图与刷新后的事件回放**同一口径**（不必等重载才看到"为什么停下"）。
    */
   private pendingTerminationReason: string | undefined;
+  /** 服务端提供的当前 turn live 投影快照；仅在当前流生命周期内维护 */
+  private liveTurnSnapshot: LiveTurnSnapshot | null = null;
 
   /**
    * 初始化：从后端拉取已有 events 作为基线
@@ -76,11 +79,21 @@ export class EventBasedStreamAggregator {
   async init(
     events: LiriEvent[],
     sessionId: string,
-    options?: { assistantMessageId?: string },
+    options?: {
+      assistantMessageId?: string;
+      liveTurnSnapshot?: LiveTurnSnapshot | null;
+    },
   ): Promise<void> {
     this.events = [...events];
     this.sessionId = sessionId;
     this.assistantMessageId = options?.assistantMessageId;
+    this.liveTurnSnapshot = options?.liveTurnSnapshot
+      ? {
+          turnId: options.liveTurnSnapshot.turnId,
+          status: options.liveTurnSnapshot.status,
+          items: options.liveTurnSnapshot.items.map((item) => ({ ...item })),
+        }
+      : null;
     this.tailSeq = events.length > 0 ? events[events.length - 1].seq : 0;
     this.toolCallSeqMap.clear();
     // P2-1：基线 events 更换，丢弃增量派生器（下次 deriveMessages 重建）
@@ -125,7 +138,141 @@ export class EventBasedStreamAggregator {
 
     this.events.push(fullEvent);
     this.tailSeq = fullEvent.seq;
+    this.applyEventToLiveSnapshot(fullEvent);
     return fullEvent;
+  }
+
+  private trimLiveSnapshotItems(): void {
+    if (!this.liveTurnSnapshot) return;
+    while (this.liveTurnSnapshot.items.length > 200) {
+      this.liveTurnSnapshot.items.shift();
+    }
+  }
+
+  private applyEventToLiveSnapshot(event: LiriEvent): void {
+    if (!this.liveTurnSnapshot) return;
+    const maxTextChars = 20_000;
+    const maxToolOutputChars = 20_000;
+    const data = (event.data ?? {}) as Record<string, unknown>;
+    if (event.type === "turn/start") {
+      this.liveTurnSnapshot = null;
+      return;
+    }
+    if (event.type === "turn/end") {
+      this.liveTurnSnapshot = null;
+      return;
+    }
+    if (event.type === "assistant/text" || event.type === "assistant/text-batch") {
+      const messageId =
+        typeof data.messageId === "string" ? data.messageId : undefined;
+      if (!messageId) return;
+      let item = this.liveTurnSnapshot.items.find((i) => i.id === messageId);
+      if (!item) {
+        item = {
+          id: messageId,
+          role: "assistant",
+          content: "",
+          completed: false,
+        };
+        this.liveTurnSnapshot.items.push(item);
+      }
+      if (data.replace === true) item.content = "";
+      if (typeof data.content === "string") {
+        item.content = (item.content + data.content).slice(0, maxTextChars);
+      }
+      this.trimLiveSnapshotItems();
+      return;
+    }
+    if (event.type === "assistant/tool_call") {
+      const toolCallId =
+        typeof data.toolCallId === "string" ? data.toolCallId : undefined;
+      if (!toolCallId) return;
+      const itemId = `tool:${toolCallId}`;
+      let item = this.liveTurnSnapshot.items.find((i) => i.id === itemId);
+      if (!item) {
+        item = {
+          id: itemId,
+          role: "assistant",
+          content: "",
+          toolCallId,
+          completed: false,
+        };
+        this.liveTurnSnapshot.items.push(item);
+      }
+      if (typeof data.name === "string") item.toolName = data.name;
+      this.trimLiveSnapshotItems();
+      return;
+    }
+    if (event.type === "tool/result") {
+      const toolCallId =
+        typeof data.toolCallId === "string" ? data.toolCallId : undefined;
+      if (!toolCallId) return;
+      const itemId = `tool:${toolCallId}`;
+      let item = this.liveTurnSnapshot.items.find((i) => i.id === itemId);
+      if (!item) {
+        item = {
+          id: itemId,
+          role: "tool",
+          content: "",
+          toolCallId,
+          completed: false,
+        };
+        this.liveTurnSnapshot.items.push(item);
+      }
+      let resultText = "";
+      if (typeof data.result === "string") resultText = data.result;
+      else if (data.result !== undefined) {
+        try {
+          resultText = JSON.stringify(data.result) ?? String(data.result);
+        } catch {
+          // @ignore-catch — 循环引用等不可序列化结果降级为 String，与 server 投影一致
+          resultText = String(data.result);
+        }
+      }
+      item.result = resultText.slice(0, maxToolOutputChars);
+      item.completed = true;
+      this.trimLiveSnapshotItems();
+      return;
+    }
+    if (event.type === "tool/canceled") {
+      const toolCallId =
+        typeof data.toolCallId === "string" ? data.toolCallId : undefined;
+      if (!toolCallId) return;
+      const item = this.liveTurnSnapshot.items.find(
+        (i) => i.id === `tool:${toolCallId}` || i.toolCallId === toolCallId,
+      );
+      if (item) item.completed = true;
+      return;
+    }
+    if (event.type === "user/message") {
+      const messageId =
+        typeof data.messageId === "string" ? data.messageId : undefined;
+      if (!messageId) return;
+      let item = this.liveTurnSnapshot.items.find((i) => i.id === messageId);
+      if (!item) {
+        item = {
+          id: messageId,
+          role: "user",
+          content: "",
+          completed: true,
+        };
+        this.liveTurnSnapshot.items.push(item);
+      }
+      if (typeof data.content === "string") {
+        item.content = data.content.slice(0, maxTextChars);
+      }
+      item.completed = true;
+      this.trimLiveSnapshotItems();
+    }
+  }
+
+  getLiveTurnSnapshot(): LiveTurnSnapshot | null {
+    if (!this.liveTurnSnapshot) return null;
+    return {
+      turnId: this.liveTurnSnapshot.turnId,
+      status: this.liveTurnSnapshot.status,
+      items: this.liveTurnSnapshot.items.map((item) => ({ ...item })),
+    };
   }
 
   /**
@@ -619,5 +766,6 @@ export class EventBasedStreamAggregator {
     this.toolCallSeqMap.clear();
     this.sessionId = "";
     this.assistantMessageId = undefined;
+    this.liveTurnSnapshot = null;
   }
 }

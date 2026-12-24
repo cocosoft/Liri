@@ -94,6 +94,21 @@ export {
   extractSessionProjectionOverlayFromEvents,
   type SessionProjectionOverlay,
 } from "./kernel/SessionMessageProjectionOverlay.js";
+export type { SessionObservation } from "./kernel/SessionObservation.js";
+export {
+  buildLegacySessionUsageReport,
+  type LegacySessionUsageReport,
+} from "./storage/LegacySessionUsageReport.js";
+export {
+  runMaintenanceRecovery,
+  type MaintenanceRecoveryEntryReport,
+  type MaintenanceRecoveryReport,
+} from "./kernel/SessionMaintenanceRecovery.js";
+export {
+  SessionFollowBuffer,
+  type SessionFollowOpening,
+  type SessionFollowAcceptResult,
+} from "./kernel/SessionFollow.js";
 export {
   KERNEL_HEALTH_LEVEL,
   KERNEL_METRIC,

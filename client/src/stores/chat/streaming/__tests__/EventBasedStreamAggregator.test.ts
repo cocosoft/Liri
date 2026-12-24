@@ -362,6 +362,121 @@ describe("EventBasedStreamAggregator — M3-1", () => {
     agg.reset();
     expect(agg.getEvents()).toEqual([]);
     expect(agg.getTailSeq()).toBe(0);
+    expect(agg.getLiveTurnSnapshot()).toBeNull();
+  });
+
+  it("init 可接收服务端 liveTurnSnapshot；同 turn 文本合并，turn/end 与新 turn 清空", async () => {
+    const snapshot = {
+      turnId: 1,
+      status: 0,
+      items: [
+        {
+          id: "a-old",
+          role: "assistant",
+          content: "old",
+          completed: false,
+        },
+      ],
+    };
+    await agg.init(
+      [
+        {
+          type: "turn/start",
+          schemaVersion: 1,
+          seq: 1,
+          time: 1,
+          sessionId: SID,
+          data: { turn: 1 },
+        } as never,
+      ],
+      SID,
+      { liveTurnSnapshot: snapshot as never },
+    );
+    expect(agg.getLiveTurnSnapshot()).toEqual(snapshot);
+    agg.appendChunk(chunk("text", " more", { messageId: "a1" }));
+    const merged = agg.getLiveTurnSnapshot();
+    expect(merged?.items.some(
+      (i) => i.id === "a1" && i.content === " more",
+    )).toBe(true);
+
+    agg.appendChunk(chunk("done", "", { finishReason: "stop" }));
+    expect(agg.getLiveTurnSnapshot()).toBeNull();
+  });
+
+  it("liveTurnSnapshot 与 server 对齐：同 id 追加、replace 覆盖、tool 角色/结果与上限", async () => {
+    const snapshot = {
+      turnId: 1,
+      status: 0,
+      items: [
+        { id: "a1", role: "assistant", content: "old", completed: false },
+      ],
+    };
+    await agg.init(
+      [
+        {
+          type: "turn/start",
+          schemaVersion: 1,
+          seq: 1,
+          time: 1,
+          sessionId: SID,
+          data: { turn: 1 },
+        } as never,
+      ],
+      SID,
+      { liveTurnSnapshot: snapshot as never },
+    );
+    agg.appendChunk(chunk("text", " added", { messageId: "a1" }));
+    expect(
+      agg.getLiveTurnSnapshot()?.items.find((i) => i.id === "a1")?.content,
+    ).toBe("old added");
+    agg.appendChunk(
+      chunk("text", "reset", { messageId: "a1", replace: true } as never),
+    );
+    expect(
+      agg.getLiveTurnSnapshot()?.items.find((i) => i.id === "a1")?.content,
+    ).toBe("reset");
+    agg.appendChunk(
+      chunk("tool_call", "", {
+        toolCall: { id: "tc1", name: "bash", arguments: {} },
+      }),
+    );
+    expect(
+      agg.getLiveTurnSnapshot()?.items.find((i) => i.id === "tool:tc1")?.role,
+    ).toBe("assistant");
+    agg.appendChunk(
+      chunk("tool_call", "", {
+        toolCall: {
+          id: "tc1",
+          name: "bash",
+          arguments: {},
+          status: "completed",
+          result: { ok: true },
+        },
+      }),
+    );
+    const toolItem = agg
+      .getLiveTurnSnapshot()
+      ?.items.find((i) => i.id === "tool:tc1");
+    expect(toolItem?.result).toBe('{"ok":true}');
+    expect(toolItem?.completed).toBe(true);
+    const huge = "x".repeat(25_000);
+    agg.appendChunk(chunk("text", huge, { messageId: "a-long" }));
+    expect(
+      agg.getLiveTurnSnapshot()?.items.find((i) => i.id === "a-long")
+        ?.content.length,
+    ).toBe(20_000);
+  });
+
+  it("新 turn/start 清空服务端 liveTurnSnapshot", async () => {
+    await agg.init([], SID, {
+      liveTurnSnapshot: {
+        turnId: 1,
+        status: 0,
+        items: [],
+      } as never,
+    });
+    agg.appendChunk(chunk("text", "new turn"));
+    expect(agg.getLiveTurnSnapshot()).toBeNull();
   });
 
   it("seq 单调递增", () => {

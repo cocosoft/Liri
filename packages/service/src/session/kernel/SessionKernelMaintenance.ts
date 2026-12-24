@@ -43,6 +43,10 @@ import {
   type KernelMetricKey,
 } from "./SessionKernelMetrics";
 import { SessionAlreadyOwnedError } from "../contracts/sessionPersistenceContract";
+import {
+  runMaintenanceRecovery,
+  type MaintenanceRecoveryReport,
+} from "./SessionMaintenanceRecovery";
 
 export const SESSION_KERNEL_COMMAND = {
   preflight: "preflight",
@@ -55,6 +59,7 @@ export const SESSION_KERNEL_COMMAND = {
   doctor: "doctor",
   compress: "compress",
   soak: "soak",
+  recover: "recover",
 } as const;
 
 export type SessionKernelCommand =
@@ -122,6 +127,10 @@ export type SessionKernelMaintenanceResult =
         warnings: string[];
         health: SessionKernelHealthReport;
       };
+    }
+  | {
+      command: typeof SESSION_KERNEL_COMMAND.recover;
+      recovery: MaintenanceRecoveryReport;
     };
 
 export async function runSessionKernelMaintenance(
@@ -196,6 +205,19 @@ export async function runSessionKernelMaintenance(
       legacyFilePath,
     });
     return { command: SESSION_KERNEL_COMMAND.rollback, rollback };
+  }
+  if (options.command === SESSION_KERNEL_COMMAND.recover) {
+    return {
+      command: SESSION_KERNEL_COMMAND.recover,
+      recovery: await runMaintenanceRecovery({
+        legacySessionsDir: options.legacySessionsDir,
+        kernelSessionsDir: options.kernelSessionsDir,
+        ...(options.policyFilePath
+          ? { policyFilePath: options.policyFilePath }
+          : {}),
+        execute: options.execute === true,
+      }),
+    };
   }
   const policy = options.policyFilePath
     ? await new SessionCanaryPolicyStore(options.policyFilePath).load()

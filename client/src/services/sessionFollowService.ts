@@ -39,7 +39,7 @@ export function followSessionEvents(
     if (resyncing) return;
     resyncing = true;
     void trajectoryService
-      .getEvents(sessionId, { recent: true, limit: 10000 })
+      .getEvents(sessionId, { fromSeq: cursorSeq + 1, limit: 10000 })
       .then((response) => {
         const fresh = response.events
           .filter((e) => Number.isInteger(e.seq) && e.seq > cursorSeq)
@@ -49,9 +49,7 @@ export function followSessionEvents(
           cursorSeq = e.seq;
           handlers.onEvent(e);
         }
-        if (!fresh.length && response.tailSeq > cursorSeq) {
-          // 服务端窗口缺口无法用当前页补齐，下一批连续到达事件仍会触发重试
-        }
+        // fromSeq=cursor+1 精确定位缺口起始；若仍有更多缺口，后续事件到达会再次触发重试
         handlers.onResync?.(fresh.length);
       })
       .catch((err: unknown) => {

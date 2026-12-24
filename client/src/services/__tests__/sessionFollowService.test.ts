@@ -67,6 +67,7 @@ describe("sessionFollowService", () => {
   it("seq 缺口触发重拉切口补齐并继续", async () => {
     mocks.getEvents.mockResolvedValueOnce({
       events: [
+        { seq: 2, sessionId: "sid-1", type: "user/message", data: {} },
         { seq: 3, sessionId: "sid-1", type: "assistant/text", data: {} },
         { seq: 4, sessionId: "sid-1", type: "turn/end", data: {} },
       ],
@@ -92,11 +93,11 @@ describe("sessionFollowService", () => {
     });
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(mocks.getEvents).toHaveBeenCalledWith("sid-1", {
-      recent: true,
+      fromSeq: 2,
       limit: 10000,
     });
-    expect(events).toEqual([1, 3, 4]);
-    expect(resyncCount).toBe(2);
+    expect(events).toEqual([1, 2, 3, 4]);
+    expect(resyncCount).toBe(3);
     expect(handle.getCursorSeq()).toBe(4);
   });
 });

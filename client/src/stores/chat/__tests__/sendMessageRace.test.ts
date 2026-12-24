@@ -152,4 +152,55 @@ describe("sendMessageImpl 异步竞态", () => {
     expect(h.read().messages.map((m) => m.id)).toEqual(["b1"]);
     expect(h.read().isSending).toBe(false);
   });
+
+  it("消息区为空时显式指定会话（办公助手）：不被作用域检查误弃，正常发送并写入响应", async () => {
+    mocks.sendMessage.mockResolvedValue({
+      id: "office-reply",
+      role: "assistant",
+      content: "收到",
+      timestamp: 2,
+      session_id: "sess-office",
+    } as Message);
+    const h = makeHarness({ messages: [] });
+
+    await sendMessageImpl(
+      h.set as never,
+      h.get as never,
+      "你好",
+      "sess-office",
+    );
+
+    expect(mocks.sendMessage).toHaveBeenCalledTimes(1);
+    const messages = h.read().messages;
+    expect(messages.map((m) => [m.role, m.session_id])).toEqual([
+      ["user", "sess-office"],
+      ["assistant", "sess-office"],
+    ]);
+    expect(messages[1]?.content).toBe("收到");
+    expect(h.read().isSending).toBe(false);
+  });
+
+  it("消息区为其他会话时显式指定会话（办公助手）：照常发送并追加响应", async () => {
+    mocks.sendMessage.mockResolvedValue({
+      id: "office-reply-2",
+      role: "assistant",
+      content: "办公回复",
+      timestamp: 3,
+      session_id: "sess-office",
+    } as Message);
+    const h = makeHarness({
+      messages: [msg("b1", "sess-B")],
+    });
+
+    await sendMessageImpl(
+      h.set as never,
+      h.get as never,
+      "帮我总结文档",
+      "sess-office",
+    );
+
+    expect(mocks.sendMessage).toHaveBeenCalledTimes(1);
+    expect(h.read().messages.map((m) => m.id)).toContain("office-reply-2");
+    expect(h.read().isSending).toBe(false);
+  });
 });

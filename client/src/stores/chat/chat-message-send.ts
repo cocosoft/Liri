@@ -63,7 +63,12 @@ export async function sendMessageImpl(
   // P2-6: 检查是否有可恢复的中止检查点
   const state = get();
   const currentSid = sessionId ?? state.messages[0]?.session_id ?? "";
-  const scope = currentSid ? createClientScope(currentSid) : null;
+  // 显式指定与会话不同的目标会话（如办公助手独立会话）或消息区为空时，
+  // 该请求不绑定当前消息区作用域，避免恢复检查与响应写入被误判为“已切换会话”
+  const displayedSid = state.messages[0]?.session_id ?? null;
+  const detachedSession = Boolean(sessionId) && displayedSid !== sessionId;
+  const scope =
+    currentSid && !detachedSession ? createClientScope(currentSid) : null;
   const releaseSendingIfIdle = () => {
     if (!get().isStreaming) {
       set({ isSending: false, isInputBlocked: false });

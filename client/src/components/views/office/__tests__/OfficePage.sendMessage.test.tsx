@@ -28,11 +28,13 @@ vi.mock("../../../../stores/root-store", () => ({
 const sendMessageMock = vi.hoisted(() => vi.fn());
 const chatMessagesMock = vi.hoisted(() => ({
   current: [] as Array<Record<string, unknown>>,
+  error: null as string | null,
 }));
 vi.mock("../../../../stores/chat", () => {
   const state = () => ({
     sendMessage: sendMessageMock,
     messages: chatMessagesMock.current,
+    error: chatMessagesMock.error,
   });
   return {
     useChatStore: Object.assign(() => state(), { getState: state }),
@@ -156,6 +158,7 @@ describe("OfficePage 发送消息前的会话创建", () => {
     createSessionMock.mockReset();
     sendMessageMock.mockReset();
     chatMessagesMock.current = [];
+    chatMessagesMock.error = null;
     localStorage.removeItem(SESSION_KEY);
     useOfficeStore.setState({
       userCollapsed: false,
@@ -312,5 +315,25 @@ describe("OfficePage 发送消息前的会话创建", () => {
     expect(oldFile.name in state.previewCache).toBe(false);
     const assistantMsg = state.chatMessages.find((msg) => msg.id === "a-upd");
     expect(assistantMsg?.updatedFiles).toEqual(["周报.docx"]);
+  });
+
+  it("AI 请求失败（chatStore.error 非空且无助手消息）时在办公面板展示可见错误反馈", async () => {
+    createSessionMock.mockResolvedValue({ id: "sess-err" });
+    sendMessageMock.mockImplementation(async () => {
+      chatMessagesMock.error = "模型不可用";
+    });
+    render(<OfficePage />);
+    await flushAsync();
+
+    fireEvent.click(screen.getByRole("button", { name: "发送消息" }));
+
+    await waitFor(() => {
+      expect(useOfficeStore.getState().chatMessages.length).toBe(1);
+    });
+    const msg = useOfficeStore.getState().chatMessages[0]!;
+    expect(msg.role).toBe("assistant");
+    expect(msg.content).toContain("AI 请求失败");
+    expect(msg.content).toContain("模型不可用");
+    expect(useOfficeStore.getState().generationStatus.active).toBe(false);
   });
 });

@@ -386,6 +386,21 @@ export default function OfficePage() {
             timestamp: lastAssistant.timestamp,
           };
           officeStore.addChatMessage(assistantMsg);
+        } else {
+          const chatError = useChatStore.getState().error;
+          if (chatError) {
+            // 非流式发送把失败写入 chatStore.error（不抛异常），这里同步为可见反馈
+            officeStore.addChatMessage({
+              id: `err-${Date.now()}`,
+              role: "assistant",
+              content: t(
+                "office.chatRequestError",
+                "抱歉，AI 请求失败：{{error}}",
+                { error: chatError },
+              ),
+              timestamp: Date.now(),
+            });
+          }
         }
 
         // 刷新文件列表，检测新生成的文件

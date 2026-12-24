@@ -47,6 +47,7 @@ import { InvariantSessionPersistence } from "./InvariantSessionPersistence";
 import { exportKernelEventsToLegacyMessages } from "./KernelLegacyExport";
 import { KERNEL_METRIC, kernelMetrics } from "./SessionKernelMetrics";
 import { SessionProjectionSnapshotStore } from "./SessionProjectionSnapshot";
+import { broadcastSessionEvent } from "./SessionEventBroadcast";
 import {
   makeProjectionRevision,
   type SessionObservation,
@@ -288,6 +289,19 @@ export class KernelSessionRuntime {
     // 写入后丢弃该会话投影/搜索缓存（下次读从事件重建）
     this.caches.delete(sessionId);
     this.searchIndexes.delete(sessionId);
+    if (result.ok) {
+      broadcastSessionEvent({
+        type: event.type,
+        schemaVersion: event.schemaVersion ?? 1,
+        seq: result.seq,
+        time: event.time,
+        sessionId,
+        data: event.data,
+        ...(event.sourceEventSeqs
+          ? { sourceEventSeqs: event.sourceEventSeqs }
+          : {}),
+      } as LiriEvent);
+    }
     if (result.ok && decision.reason !== CANARY_GATE_REASON.alreadySwitched) {
       // 首次成功切到内核后标记为已切换；后续写入/读取不再受影子门禁阻塞
       await this.options.store.markSwitched(sessionId);

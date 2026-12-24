@@ -14,10 +14,7 @@ import { getLogger } from "@openliri/infra/monitoring";
 import type { SessionPersistencePort } from "../contracts/sessionPersistenceContract";
 import type { SessionCanaryPolicyStore } from "./SessionCanaryPolicy";
 import type { LiriEvent } from "../types/events";
-import {
-  exportKernelEventsToLegacyMessages,
-  serializeLegacyMessagesJsonl,
-} from "./KernelLegacyExport";
+import { exportKernelEventsToLegacyMessages } from "./KernelLegacyExport";
 import { readSessionProjectionOverlayFromMetadataFile } from "./SessionMessageProjectionOverlay";
 import { syncDirectoryBestEffort } from "./DurableDirectory";
 import {
@@ -87,56 +84,18 @@ async function syncExistingFile(filePath: string): Promise<void> {
   await syncParentDir(path.dirname(filePath));
 }
 
-async function stageFileDurable(
+async function stageJsonlDurable(
   finalPath: string,
-  data: string,
-): Promise<string> {
-  const tmpPath = `${finalPath}.kernel-export.${randomUUID()}.tmp`;
-  let handle: Awaited<ReturnType<typeof fs.open>> | null = null;
-  try {
-    handle = await fs.open(tmpPath, "w");
-    await handle.writeFile(data, "utf-8");
-    await handle.sync();
-    await handle.close();
-    handle = null;
-    return tmpPath;
-  } catch (err) {
-    if (handle) {
-      try {
-        await handle.close();
-      } catch (closeErr) {
-        // @ignore-catch — 清理失败不掩盖原始错误
-        logger.debug("rollback: 关闭 staging 句柄失败", {
-          tmpPath,
-          error:
-            closeErr instanceof Error ? closeErr.message : String(closeErr),
-        });
-      }
-    }
-    try {
-      await fs.rm(tmpPath, { force: true });
-    } catch (rmErr) {
-      // @ignore-catch — 清理失败不掩盖原始错误
-      logger.debug("rollback: 清理 staging 文件失败", {
-        tmpPath,
-        error: rmErr instanceof Error ? rmErr.message : String(rmErr),
-      });
-    }
-    throw err;
-  }
-}
-
-async function stageEventsJsonlDurable(
-  finalPath: string,
-  events: readonly LiriEvent[],
+  records: readonly unknown[],
+  label: string,
 ): Promise<string> {
   const tmpPath = `${finalPath}.kernel-export.${randomUUID()}.tmp`;
   let handle: Awaited<ReturnType<typeof fs.open>> | null = null;
   try {
     handle = await fs.open(tmpPath, "w");
     let chunk = "";
-    for (const event of events) {
-      chunk += `${JSON.stringify(event)}\n`;
+    for (const record of records) {
+      chunk += `${JSON.stringify(record)}\n`;
       if (chunk.length >= 64 * 1024) {
         await handle.write(chunk, undefined, "utf-8");
         chunk = "";
@@ -153,8 +112,9 @@ async function stageEventsJsonlDurable(
         await handle.close();
       } catch (closeErr) {
         // @ignore-catch — 清理失败不掩盖原始错误
-        logger.debug("rollback: 关闭事件 staging 句柄失败", {
+        logger.debug("rollback: 关闭 staging 句柄失败", {
           tmpPath,
+          label,
           error:
             closeErr instanceof Error ? closeErr.message : String(closeErr),
         });
@@ -164,8 +124,9 @@ async function stageEventsJsonlDurable(
       await fs.rm(tmpPath, { force: true });
     } catch (rmErr) {
       // @ignore-catch — 清理失败不掩盖原始错误
-      logger.debug("rollback: 清理事件 staging 文件失败", {
+      logger.debug("rollback: 清理 staging 文件失败", {
         tmpPath,
+        label,
         error: rmErr instanceof Error ? rmErr.message : String(rmErr),
       });
     }
@@ -212,7 +173,6 @@ export async function rollbackKernelSessionToLegacy(
         path.join(path.dirname(legacyFilePath), "session.json"),
     );
     const messages = exportKernelEventsToLegacyMessages(events, overlay);
-    const jsonl = serializeLegacyMessagesJsonl(messages);
 
     // 2) 可选备份现有旧投影：唯一命名，不覆盖历史 .bak
     let backupPath: string | undefined;
@@ -242,10 +202,14 @@ export async function rollbackKernelSessionToLegacy(
         await syncExistingFile(eventsBackupPath);
       }
     }
-    const messagesTmpPath = await stageFileDurable(legacyFilePath, jsonl);
+    const messagesTmpPath = await stageJsonlDurable(
+      legacyFilePath,
+      messages,
+      "messages",
+    );
     const eventsTmpPath =
       legacyEventsPath !== undefined
-        ? await stageEventsJsonlDurable(legacyEventsPath, events)
+        ? await stageJsonlDurable(legacyEventsPath, events, "events")
         : undefined;
 
     const journalPath = rollbackMaintenanceJournalPath(

@@ -2,11 +2,11 @@
   "version": 3,
   "kernelRoot": "packages/kernel/src/core",
   "fileCount": 87,
-  "symbolCount": 637,
+  "symbolCount": 638,
   "levelCounts": {
     "stable": 197,
     "experimental": 126,
-    "internal": 314
+    "internal": 315
   },
   "entries": [
     {
@@ -917,6 +917,7 @@
         "ISandboxPort",
         "SANDBOX_SERVICE_ID",
         "SandboxIntegrityHealReport",
+        "SandboxIntegrityRepairOptions",
         "SandboxIntegrityReport",
         "SandboxRuntimeStatus",
         "registerSandboxSpi",
@@ -1509,6 +1510,7 @@
     "spi/SandboxService.ts#ISandboxPort": "internal",
     "spi/SandboxService.ts#SANDBOX_SERVICE_ID": "internal",
     "spi/SandboxService.ts#SandboxIntegrityHealReport": "internal",
+    "spi/SandboxService.ts#SandboxIntegrityRepairOptions": "internal",
     "spi/SandboxService.ts#SandboxIntegrityReport": "internal",
     "spi/SandboxService.ts#SandboxRuntimeStatus": "internal",
     "spi/SandboxService.ts#registerSandboxSpi": "experimental",

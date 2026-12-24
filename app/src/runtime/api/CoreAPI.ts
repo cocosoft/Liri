@@ -651,8 +651,11 @@ export interface CoreAPI {
     error?: string;
   }>;
 
-  /** 获取会话信息 */
-  getSession(sessionId: string): Promise<SessionInfo | undefined>;
+  /** 获取会话信息；存在性检查可跳过持久层消息派生计数 */
+  getSession(
+    sessionId: string,
+    options?: { skipMessageCounts?: boolean }
+  ): Promise<SessionInfo | undefined>;
 
   /**
    * 2026-12-05：会话工作目录**生效快照**（只读）。

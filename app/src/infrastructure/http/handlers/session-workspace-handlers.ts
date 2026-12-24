@@ -24,7 +24,7 @@ export async function handleGetSessionWorkspace(
     const coreAPI = getCoreAPI();
     // 与会话详情同口径：先确保会话已载入（注册宿主可解析）+ 持久层仍存在/归属当前身份
     await coreAPI.ensureSessionsLoaded();
-    if (!(await coreAPI.getSession(sessionId))) {
+    if (!(await coreAPI.getSession(sessionId, { skipMessageCounts: true }))) {
       sendNotFound(res, 'Session not found');
       return;
     }

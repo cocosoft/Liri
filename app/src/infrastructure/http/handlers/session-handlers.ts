@@ -518,7 +518,7 @@ export async function handleGetSessionMessages(
     await coreAPI.ensureSessionsLoaded();
     // TB-14（2026-09-24）：会话已被外部进程软删除 ⇒ 统一 404。否则下面的内存分支会
     // 返回**陈旧投影消息**（实测：删除后仍返回被删会话的消息），与详情接口 404 自相矛盾。
-    if (!(await coreAPI.getSession(sessionId))) {
+    if (!(await coreAPI.getSession(sessionId, { skipMessageCounts: true }))) {
       sendNotFound(res, 'Session not found');
       return;
     }
@@ -600,7 +600,7 @@ export async function handleGetSessionRoundSummaries(
   try {
     const coreAPI = getCoreAPI();
     await coreAPI.ensureSessionsLoaded();
-    if (!(await coreAPI.getSession(sessionId))) {
+    if (!(await coreAPI.getSession(sessionId, { skipMessageCounts: true }))) {
       sendNotFound(res, 'Session not found');
       return;
     }
@@ -661,7 +661,7 @@ export async function handleGetSessionTimeline(
 
     const coreAPI = getCoreAPI();
     await coreAPI.ensureSessionsLoaded();
-    if (!(await coreAPI.getSession(sessionId))) {
+    if (!(await coreAPI.getSession(sessionId, { skipMessageCounts: true }))) {
       sendNotFound(res, 'Session not found');
       return;
     }
@@ -746,7 +746,7 @@ export async function handleAddSessionMessage(
     await coreAPI.ensureSessionsLoaded();
     // TB-14（2026-09-24）：会话已被外部进程软删除 ⇒ 404（否则写盘会 mkdir 重建目录＝
     // 幽灵复活；亦避免对"注定被丢弃的写入"回 success:true 误导调用方）
-    if (!(await coreAPI.getSession(sessionId))) {
+    if (!(await coreAPI.getSession(sessionId, { skipMessageCounts: true }))) {
       sendNotFound(res, 'Session not found');
       return;
     }
@@ -1238,7 +1238,7 @@ export async function handleRecoverStaleSession(
 ): Promise<void> {
   try {
     const coreAPI = getCoreAPI();
-    if (!(await coreAPI.getSession(sessionId))) {
+    if (!(await coreAPI.getSession(sessionId, { skipMessageCounts: true }))) {
       sendNotFound(res, 'Session not found');
       return;
     }
@@ -1501,7 +1501,9 @@ export async function handleCompactSession(
 ): Promise<void> {
   try {
     const coreAPI = getCoreAPI();
-    const existing = await coreAPI.getSession(sessionId);
+    const existing = await coreAPI.getSession(sessionId, {
+      skipMessageCounts: true,
+    });
     if (!existing) {
       res.writeHead(404, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: { message: 'Session not found' } }));
@@ -1581,7 +1583,7 @@ export async function handleGetSessionMemory(
     await coreAPI.ensureSessionsLoaded();
     // TB-14（2026-09-24）：会话已被外部进程软删除 ⇒ 404（与详情接口同口径，
     // 否则会返回 200 空记忆，掩盖"会话已不存在"）
-    if (!(await coreAPI.getSession(sessionId))) {
+    if (!(await coreAPI.getSession(sessionId, { skipMessageCounts: true }))) {
       sendNotFound(res, 'Session not found');
       return;
     }
@@ -1740,7 +1742,7 @@ export async function handleGetSessionStats(
     await coreAPI.ensureSessionsLoaded();
     // TB-14（2026-09-24）：会话已被外部进程软删除 ⇒ 404（事件已随目录移走，
     // 否则会返回 200 全零统计，掩盖"会话已不存在"）
-    if (!(await coreAPI.getSession(sessionId))) {
+    if (!(await coreAPI.getSession(sessionId, { skipMessageCounts: true }))) {
       sendNotFound(res, 'Session not found');
       return;
     }

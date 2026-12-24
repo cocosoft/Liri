@@ -56,7 +56,7 @@ import {
 import { LRUCache } from "@openliri/infra/utils/cache";
 // 2026-11-24：读消息时清理陈旧的 `awaiting_approval` 收尾标记（会话已无待审批项）
 import { clearAwaitingApprovalTurnMarkers } from "@shared/types";
-import { makeEventRevision } from "@modules/session/kernel/SessionObservation";
+
 import type { LiriEvent } from "@modules/session/types/events";
 import type { SessionManager } from "@modules/session/types/session";
 import type {
@@ -80,6 +80,7 @@ import {
   applySessionProjectionOverlay,
   extractSessionProjectionOverlayFromEvents,
   getSessionGatewayKernelReadProvider,
+  makeEventRevision,
   ServerLiveTurnProjection,
   type LiveTurnSnapshot,
   type SessionProjectionOverlay,

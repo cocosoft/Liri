@@ -184,6 +184,44 @@ describe("xlsxConditionalFormat 条件格式解析与求值", () => {
     expect(at("J4")?.icon).toBe("▲");
   });
 
+  it("红绿灯图标集按阈值升序映射符号（高值实心、低值空心）", () => {
+    const blocks = [
+      {
+        sqref: "A1:A3",
+        rules: [
+          {
+            type: "iconSet",
+            priority: 1,
+            formulas: [],
+            iconSet: {
+              iconSet: "3TrafficLights1",
+              showValue: true,
+              cfvo: [
+                { type: "percent", value: "0" },
+                { type: "percent", value: "33" },
+                { type: "percent", value: "67" },
+              ],
+            },
+          },
+        ],
+      },
+    ];
+    const data = new Map<string, number>([
+      ["A1", 0],
+      ["A2", 50],
+      ["A3", 100],
+    ]);
+    const results = computeXlsxConditionalFormats(
+      blocks,
+      (r, c) => String(data.get(XLSX.utils.encode_cell({ r, c })) ?? ""),
+      (r, c) => data.get(XLSX.utils.encode_cell({ r, c })),
+      { startRow: 0, startCol: 0, rowCount: 3, colCount: 1 },
+    );
+    expect(results.get("0:0")?.icon).toBe("○");
+    expect(results.get("1:0")?.icon).toBe("◐");
+    expect(results.get("2:0")?.icon).toBe("●");
+  });
+
   it("条件格式覆盖样式写入表格模型（含空白条件单元格）", () => {
     const formats = extractXlsxConditionalFormats(makeConditionalWorkbook());
     const blocks = formats.get("数据")!;

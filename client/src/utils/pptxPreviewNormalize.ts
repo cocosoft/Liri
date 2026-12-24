@@ -895,7 +895,7 @@ function rewriteSlideJumpTargets(
 
 /** DrawingML 颜色算子（pptx-viewer 只取基色，忽略这些明暗变换） */
 const COLOR_NORMALIZE_PATTERN =
-  /<(?:[\w-]+:)?(?:lumMod|lumOff|satMod|satOff|tint|shade|sysClr)\b/;
+  /<(?:[\w-]+:)?(?:lumMod|lumOff|satMod|satOff|tint|shade|sysClr|schemeClr)\b/;
 const COLOR_NODE_NAMES = new Set(["srgbClr", "schemeClr", "sysClr"]);
 const SUPPORTED_COLOR_TRANSFORMS = new Set([
   "lumMod",
@@ -1025,7 +1025,9 @@ function rgbToHex(rgb: RgbColor): string {
 
 /**
  * 把颜色元素（srgbClr/schemeClr/sysClr）上的 lumMod/lumOff/tint/shade 等
- * 算子烘焙为具体 srgbClr，并解析 pptx-viewer 不支持的 sysClr。
+ * 算子烘焙为具体 srgbClr，并解析 pptx-viewer 不支持的 sysClr；
+ * 同时按部件所属母版链主题把 schemeClr 固化为 srgbClr（pptx-viewer 全局只用单一主题，
+ * 多母版/多主题演示文稿会取错主题色，如 deck1 第13页紫色圆柱被画成蓝色）。
  * 保留 alpha 子节点；含不支持的算子时原样保留。
  */
 function normalizeColorTransforms(
@@ -1040,7 +1042,8 @@ function normalizeColorTransforms(
     const children = Array.from(el.children);
     const transforms = children.filter((child) => child.localName !== "alpha");
     const isSysColor = el.localName === "sysClr";
-    if (transforms.length === 0 && !isSysColor) continue;
+    const isSchemeColor = el.localName === "schemeClr";
+    if (transforms.length === 0 && !isSysColor && !isSchemeColor) continue;
     if (
       transforms.some((child) => !SUPPORTED_COLOR_TRANSFORMS.has(child.localName))
     ) {
@@ -1142,8 +1145,10 @@ function normalizeSlideShapeXml(
     /<(?:[\w-]+:)?ln\b[^>]*>[\s\S]{0,200}?<(?:[\w-]+:)?gradFill\b/.test(
       unwrapped,
     );
-  const hasBentArrow =
-    /<(?:[\w-]+:)?prstGeom\b[^>]*\bprst="bentArrow"/.test(unwrapped);
+  const hasPresetGeometryRewrites =
+    /<(?:[\w-]+:)?prstGeom\b[^>]*\bprst="(?:bentArrow|flowChartOffpageConnector|arc)"/.test(
+      unwrapped,
+    );
   const hasLineSpacing = /<(?:[\w-]+:)?lnSpc\b/.test(unwrapped);
   if (
     !hasGroups &&
@@ -1156,7 +1161,7 @@ function normalizeSlideShapeXml(
     !hasWingdingsBullets &&
     !hasPresetStyles &&
     !hasGradientStroke &&
-    !hasBentArrow &&
+    !hasPresetGeometryRewrites &&
     !hasLineSpacing &&
     (!context || !hasGraphicFrames)
   ) {
@@ -1190,6 +1195,9 @@ function normalizeSlideShapeXml(
       changed = true;
     }
     if (hasMedia && normalizeMediaFallbacks(doc)) changed = true;
+    // 先展开 style 引用（fillRef/lnRef/fontRef、渐变描边）再做颜色烘焙，
+    // 使引用里带 lumMod/lumOff/shade 的颜色也能按所属主题正确换算
+    if (resolvePresetStylePaint(doc)) changed = true;
     if (
       hasColorTransforms &&
       normalizeColorTransforms(doc, context?.themeColors ?? {})
@@ -1208,11 +1216,12 @@ function normalizeSlideShapeXml(
     if (hasWingdingsBullets && normalizeWingdingsBullets(doc)) changed = true;
     if (hasTextBodies && normalizeTextGradientFill(doc)) changed = true;
     if (hasTextBodies && preserveTextEdgeSpaces(doc)) changed = true;
-    if (hasBentArrow && normalizePresetGeometries(doc)) changed = true;
+    if (hasPresetGeometryRewrites && normalizePresetGeometries(doc)) {
+      changed = true;
+    }
     if ((hasLineSpacing || hasAutofitReduction) && normalizeLineSpacing(doc)) {
       changed = true;
     }
-    if (resolvePresetStylePaint(doc)) changed = true;
     return changed ? new XMLSerializer().serializeToString(doc) : unwrapped;
   } catch {
     // @ignore-catch — XML 结构异常时保留原始幻灯片 XML，交由 pptx-viewer 自行处理
@@ -1673,7 +1682,7 @@ function buildBentArrowCommands(
   return cmds;
 }
 
-/** 把 pptx-viewer 无法正确绘制的预设形状（bentArrow）改写为等效 custGeom 路径 */
+/** 把 pptx-viewer 无法正确绘制的预设形状改写为等效 custGeom 路径 */
 function normalizePresetGeometries(doc: Document): boolean {
   let changed = false;
   for (const shape of Array.from(doc.getElementsByTagName("*"))) {
@@ -1681,20 +1690,57 @@ function normalizePresetGeometries(doc: Document): boolean {
     const spPr = xmlLocalChild(shape, "spPr");
     if (!spPr) continue;
     const prstGeom = xmlLocalChild(spPr, "prstGeom");
-    if (!prstGeom || xmlAttr(prstGeom, "prst") !== "bentArrow") continue;
+    if (!prstGeom) continue;
+    const prst = xmlAttr(prstGeom, "prst");
+    if (
+      prst !== "bentArrow" &&
+      prst !== "flowChartOffpageConnector" &&
+      prst !== "arc"
+    ) {
+      continue;
+    }
     const xfrm = xmlLocalChild(spPr, "xfrm");
     const ext = xfrm ? xmlLocalChild(xfrm, "ext") : undefined;
     if (!ext) continue;
     const w = Number(xmlAttr(ext, "cx"));
     const h = Number(xmlAttr(ext, "cy"));
     if (!(w > 0) || !(h > 0)) continue;
-    const geometry = resolveBentArrowGeometry(
-      w,
-      h,
-      readPresetAdjustments(prstGeom),
-    );
-    if (!geometry) continue;
-    const commands = buildBentArrowCommands(w, h, geometry);
+    let commands: string[] | null = null;
+    if (prst === "bentArrow") {
+      const geometry = resolveBentArrowGeometry(
+        w,
+        h,
+        readPresetAdjustments(prstGeom),
+      );
+      if (geometry) commands = buildBentArrowCommands(w, h, geometry);
+    } else if (prst === "arc") {
+      // 弧形（圆弧/椭圆弧）：pptx-viewer 映射到内部 arc 但绘制分支缺失，退化为矩形；
+      // 这里按起止角生成等效 custGeom 圆弧路径（adj1/adj2 为 1/60000 度）
+      const adj = readPresetAdjustments(prstGeom);
+      const start = Number.isFinite(adj.adj1) ? adj.adj1 : 16200000;
+      const end = Number.isFinite(adj.adj2) ? adj.adj2 : 0;
+      const fullTurn = 21600000;
+      let sweep = (((end - start) % fullTurn) + fullTurn) % fullTurn;
+      if (sweep === 0) sweep = fullTurn;
+      const startRad = (start / 60000) * (Math.PI / 180);
+      const startX = Math.round(50000 + 50000 * Math.cos(startRad));
+      const startY = Math.round(50000 + 50000 * Math.sin(startRad));
+      commands = [
+        `<a:moveTo><a:pt x="${startX}" y="${startY}"/></a:moveTo>`,
+        `<a:arcTo wR="50000" hR="50000" stAng="${Math.round(start)}" swAng="${Math.round(sweep)}"/>`,
+      ];
+    } else {
+      // 文档离页连接符：矩形主体 + 下方三角尖
+      commands = [
+        '<a:moveTo><a:pt x="0" y="0"/></a:moveTo>',
+        '<a:lnTo><a:pt x="100000" y="0"/></a:lnTo>',
+        '<a:lnTo><a:pt x="100000" y="80000"/></a:lnTo>',
+        '<a:lnTo><a:pt x="50000" y="100000"/></a:lnTo>',
+        '<a:lnTo><a:pt x="0" y="80000"/></a:lnTo>',
+        "<a:close/>",
+      ];
+    }
+    if (!commands) continue;
     const markup =
       `<a:custGeom xmlns:a="${prstGeom.namespaceURI ?? ""}">` +
       "<a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l=\"0\" t=\"0\" r=\"r\" b=\"b\"/>" +
@@ -1771,6 +1817,42 @@ function resolvePresetStylePaint(doc: Document): boolean {
           if (ln) spPr.insertBefore(solid, ln);
           else spPr.appendChild(solid);
           changed = true;
+        }
+      }
+      // fontRef 是形状文本的默认颜色（如白字蓝底横幅）；pptx-viewer 忽略 style，
+      // 未显式指定颜色的 run 会退化为默认黑字，这里补成 fontRef 颜色。
+      const fontRef = xmlLocalChild(style, "fontRef");
+      const fontColor = fontRef ? firstPaintColor(fontRef) : undefined;
+      const txBody = xmlLocalChild(shape, "txBody");
+      if (fontColor && txBody) {
+        for (const paragraph of Array.from(txBody.children)) {
+          if (paragraph.localName !== "p") continue;
+          for (const run of Array.from(paragraph.children)) {
+            if (run.localName !== "r" && run.localName !== "fld") continue;
+            let rPr = xmlLocalChild(run, "rPr");
+            if (
+              rPr &&
+              Array.from(rPr.children).some((child) =>
+                RUN_FILL_CATEGORIES.includes(child.localName),
+              )
+            ) {
+              continue;
+            }
+            if (!rPr) {
+              rPr = doc.createElementNS(
+                run.namespaceURI ?? "",
+                prefixedTagName(run, "rPr"),
+              );
+              run.insertBefore(rPr, run.firstChild);
+            }
+            const solid = doc.createElementNS(
+              rPr.namespaceURI ?? "",
+              prefixedTagName(rPr, "solidFill"),
+            );
+            solid.appendChild(fontColor.cloneNode(true));
+            rPr.appendChild(solid);
+            changed = true;
+          }
         }
       }
     }

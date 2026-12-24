@@ -81,6 +81,9 @@ describe("officeContext 文件上下文（Phase A）", () => {
     expect(formatAnchorLabel({ kind: "docx", paragraphIndex: 2 })).toBe(
       "第 3 段",
     );
+    expect(
+      formatAnchorLabel({ kind: "docx", page: 5, paragraphIndex: 2 }),
+    ).toBe("第 5 页 · 第 3 段");
     expect(formatAnchorLabel({ kind: "docx" })).toBe("");
     expect(formatAnchorLabel(null)).toBe("");
   });

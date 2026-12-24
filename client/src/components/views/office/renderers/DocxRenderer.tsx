@@ -280,6 +280,7 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
   /** 正文选中文字后的「引用给 AI」浮层锚点 */
   const [selectionQuote, setSelectionQuote] = useState<{
     text: string;
+    page?: number;
     paragraphIndex?: number;
     x: number;
     y: number;
@@ -629,9 +630,12 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
     const anchorEl = element.closest(DOCX_QUOTE_BLOCK_SELECTOR);
     const blocks = Array.from(root.querySelectorAll(DOCX_QUOTE_BLOCK_SELECTOR));
     const paragraphIndex = anchorEl ? blocks.indexOf(anchorEl) : -1;
+    const paperEl = element.closest<HTMLElement>('[data-testid="docx-paper"]');
+    const page = paperEl?.dataset.page ? Number(paperEl.dataset.page) : undefined;
     const rect = range.getBoundingClientRect();
     setSelectionQuote({
       text,
+      ...(page !== undefined && Number.isFinite(page) ? { page } : {}),
       ...(paragraphIndex >= 0 ? { paragraphIndex } : {}),
       x: Math.min(
         Math.max(8, rect.left + rect.width / 2 - 44),
@@ -650,8 +654,14 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
     if (composerRefs.length >= OFFICE_CONTEXT_MAX_REFS) return;
     const ref = contextRefFromFile(
       file,
-      quote.paragraphIndex !== undefined
-        ? { kind: "docx", paragraphIndex: quote.paragraphIndex }
+      quote.page !== undefined || quote.paragraphIndex !== undefined
+        ? {
+            kind: "docx",
+            ...(quote.page !== undefined ? { page: quote.page } : {}),
+            ...(quote.paragraphIndex !== undefined
+              ? { paragraphIndex: quote.paragraphIndex }
+              : {}),
+          }
         : null,
       { source: "selection", excerpt: quote.text },
     );

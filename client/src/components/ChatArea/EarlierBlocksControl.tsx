@@ -59,10 +59,10 @@ export default function EarlierBlocksControl({
       >
         {loadingEarlierBlocks
           ? t("chat.loadingEarlierBlocks", "正在加载更早过程…")
-          : t(
-              "chat.loadEarlierBlocks",
-              `加载更早过程（剩余 ${remainingBlocks} 块）`,
-            )}
+          : t("chat.loadEarlierBlocks", {
+              remaining: remainingBlocks,
+              defaultValue: `加载更早过程（剩余 ${remainingBlocks} 块）`,
+            })}
       </button>
     </div>
   );

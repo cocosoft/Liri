@@ -996,6 +996,8 @@ const enBase = {
     // P1-6b (2026-09-27): visible feedback when the pagination cursor is missing
     loadOlder: "↑ Load earlier messages",
     loadingOlder: "Loading…",
+    loadEarlierBlocks: "Load earlier process ({{remaining}} blocks remaining)",
+    loadingEarlierBlocks: "Loading earlier process…",
     loadOlderUnavailableLabel: "↑ Earlier messages unavailable",
     loadOlderUnavailable:
       "Earlier messages can't be loaded right now (issue logged; use Export session to see the full history)",

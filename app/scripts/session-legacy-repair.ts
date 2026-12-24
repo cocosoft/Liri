@@ -4,27 +4,31 @@
  * 用法（在 app/ 下运行）：
  *   bun run scripts/session-legacy-repair.ts --sessions-root=<sessions目录> [--session-id=<会话ID>] [--execute]
  *   bun run scripts/session-legacy-repair.ts --sessions-root=<sessions目录> --report
+ *   bun run scripts/session-legacy-repair.ts --sessions-root=<sessions目录> --audit
  *
  * 默认只读预检；加 --execute 才追加 request/end / turn/end 修复事件；
- * --report 只输出旧会话收口统计，不执行修复。
+ * --report 只输出旧会话收口统计；--audit 只输出历史不变量违规审计，不执行修复。
  */
 import {
   runLegacySessionRepair,
   type LegacySessionRepairOptions,
 } from '@modules/session/storage/LegacySessionRepair';
 import { buildLegacySessionUsageReport } from '@modules/session/storage/LegacySessionUsageReport';
+import { auditLegacySessionInvariants } from '@modules/session/storage/LegacySessionInvariantAudit';
 
 const HELP = `用法:
   bun run scripts/session-legacy-repair.ts --sessions-root=<sessions目录> [--session-id=<会话ID>] [--execute]
   bun run scripts/session-legacy-repair.ts --sessions-root=<sessions目录> --report
+  bun run scripts/session-legacy-repair.ts --sessions-root=<sessions目录> [--session-id=<会话ID>] --audit
 `;
 
 function parseArgs(
   argv: string[]
-): LegacySessionRepairOptions & { report?: boolean } {
+): LegacySessionRepairOptions & { report?: boolean; audit?: boolean } {
   const values: Record<string, string> = {};
   let execute = false;
   let report = false;
+  let audit = false;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--help' || arg === '-h') {
@@ -37,6 +41,10 @@ function parseArgs(
     }
     if (arg === '--report') {
       report = true;
+      continue;
+    }
+    if (arg === '--audit') {
+      audit = true;
       continue;
     }
     if (arg.startsWith('--')) {
@@ -64,6 +72,7 @@ function parseArgs(
     ...(values['session-id'] ? { sessionId: values['session-id'] } : {}),
     execute,
     ...(report ? { report: true } : {}),
+    ...(audit ? { audit: true } : {}),
   };
 }
 
@@ -72,6 +81,14 @@ async function main(): Promise<void> {
   if (options.report) {
     const report = await buildLegacySessionUsageReport(options.sessionsRoot);
     process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+    return;
+  }
+  if (options.audit) {
+    const audit = await auditLegacySessionInvariants({
+      sessionsRoot: options.sessionsRoot,
+      ...(options.sessionId ? { sessionId: options.sessionId } : {}),
+    });
+    process.stdout.write(`${JSON.stringify(audit, null, 2)}\n`);
     return;
   }
   const result = await runLegacySessionRepair(options);

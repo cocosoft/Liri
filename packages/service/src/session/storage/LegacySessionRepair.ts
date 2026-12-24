@@ -31,7 +31,7 @@ export interface LegacySessionRepairResult {
   entries: LegacySessionRepairEntry[];
 }
 
-async function listTargetSessions(
+export async function listLegacySessionEventTargets(
   sessionsRoot: string,
   sessionId?: string,
 ): Promise<Array<{ sessionId: string; hashDir: string }>> {
@@ -82,7 +82,7 @@ async function listTargetSessions(
 export async function runLegacySessionRepair(
   options: LegacySessionRepairOptions,
 ): Promise<LegacySessionRepairResult> {
-  const targets = await listTargetSessions(
+  const targets = await listLegacySessionEventTargets(
     options.sessionsRoot,
     options.sessionId,
   );

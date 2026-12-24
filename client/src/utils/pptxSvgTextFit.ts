@@ -14,6 +14,7 @@
 import {
   PPTX_EDGE_SPACE_MARKER,
   PPTX_JUSTIFY_MARKER,
+  PPTX_NO_WRAP_MARKER,
   PPTX_TEXT_WARP_MARKERS,
   takePptxTextWarpAdj,
 } from "./pptxPreviewNormalize";
@@ -343,6 +344,125 @@ function clampNarrowParagraphMargins(inner: HTMLElement): boolean {
   return changed;
 }
 
+const HANGING_CLOSING_PUNCTUATION = /[、。，．；：？！）】》」』”’]$/;
+
+/**
+ * PowerPoint 的 hangingPunct 允许段末闭合标点悬挂在文本框右内边距外：
+ * 若去掉末标点后整段可单行放下，PowerPoint 不会折行，而浏览器会把末标点连同前一字折到下一行。
+ * 这里识别这类段落并取消折行，居中/右对齐时按实际多出的宽度回移以保持视觉居中。
+ */
+/**
+ * bodyPr@wrap="none" 的文本框不折行（可横向溢出并在框内按对齐方式摆放）；
+ * pptx-viewer 忽略该属性，这里按零宽标记还原 nowrap 与超宽时的居中/右对齐回移。
+ */
+function applyNoWrapMarkedText(inner: HTMLElement): boolean {
+  let found = false;
+  const walker = inner.ownerDocument.createTreeWalker(
+    inner,
+    NodeFilter.SHOW_TEXT,
+  );
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const value = node.nodeValue ?? "";
+    if (!value.includes(PPTX_NO_WRAP_MARKER)) continue;
+    node.nodeValue = value.split(PPTX_NO_WRAP_MARKER).join("");
+    found = true;
+  }
+  if (!found) return false;
+  inner.style.whiteSpace = "nowrap";
+  for (const child of Array.from(inner.children)) {
+    if (child.localName !== "p" && child.localName !== "P") continue;
+    const paragraph = child as HTMLElement;
+    const spans = Array.from(paragraph.children).filter(
+      (el): el is HTMLElement => el.localName === "span",
+    );
+    const content =
+      spans.find((span) => span.style.display !== "inline-block") ?? paragraph;
+    const available = content.clientWidth;
+    if (available <= 0) continue;
+    const range = inner.ownerDocument.createRange();
+    range.selectNodeContents(content);
+    const width = range.getBoundingClientRect().width;
+    if (!(width > available + 0.5)) continue;
+    const justify =
+      paragraph.style.justifyContent ||
+      getComputedStyle(paragraph).justifyContent ||
+      "";
+    const align =
+      content.style.textAlign ||
+      (justify === "center"
+        ? "center"
+        : justify === "flex-end"
+          ? "right"
+          : getComputedStyle(content).textAlign || "");
+    if (align === "center" || align === "right") {
+      const overflow = width - available;
+      const shift = align === "center" ? overflow / 2 : overflow;
+      content.style.position = "relative";
+      content.style.left = `${round2(-shift)}px`;
+    }
+  }
+  return true;
+}
+
+function applyHangingTrailingPunctuation(inner: HTMLElement): boolean {
+  if (inner.style.whiteSpace === "nowrap") return false;
+  let changed = false;
+  for (const child of Array.from(inner.children)) {
+    if (child.localName !== "p" && child.localName !== "P") continue;
+    const paragraph = child as HTMLElement;
+    if (paragraph.querySelector("br")) continue;
+    const spans = Array.from(paragraph.children).filter(
+      (el): el is HTMLElement => el.localName === "span",
+    );
+    if (spans.some((span) => span.style.display === "inline-block")) continue;
+    const text = (paragraph.textContent ?? "").trimEnd();
+    if (!text || !HANGING_CLOSING_PUNCTUATION.test(text)) continue;
+    const content =
+      spans.find((span) => span.style.display !== "inline-block") ?? paragraph;
+    const available = content.clientWidth;
+    if (available <= 0) continue;
+    const previousWhiteSpace = paragraph.style.whiteSpace;
+    paragraph.style.whiteSpace = "nowrap";
+    const measureWidth = (trimLastChar: boolean): number => {
+      const range = paragraph.ownerDocument.createRange();
+      range.selectNodeContents(content);
+      if (trimLastChar) {
+        const walker = paragraph.ownerDocument.createTreeWalker(
+          content,
+          NodeFilter.SHOW_TEXT,
+        );
+        let last: Text | null = null;
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          if ((node.nodeValue ?? "").trim().length > 0) last = node as Text;
+        }
+        if (!last) return 0;
+        const offset = (last.nodeValue ?? "").replace(/\s+$/, "").length;
+        range.setEnd(last, Math.max(0, offset - 1));
+      }
+      return range.getBoundingClientRect().width;
+    };
+    const fullWidth = measureWidth(false);
+    const trimmedWidth = measureWidth(true);
+    if (
+      trimmedWidth <= available + 0.5 &&
+      fullWidth > available + 0.5
+    ) {
+      const overflow = fullWidth - available;
+      const align =
+        content.style.textAlign || getComputedStyle(content).textAlign || "";
+      if (align === "center" || align === "right") {
+        const shift = align === "center" ? overflow / 2 : overflow;
+        content.style.position = "relative";
+        content.style.left = `${round2(-shift)}px`;
+      }
+      changed = true;
+    } else {
+      paragraph.style.whiteSpace = previousWhiteSpace;
+    }
+  }
+  return changed;
+}
+
 function scaleTextStyles(inner: HTMLElement, factor: number): boolean {
   let changed = false;
   const elements: HTMLElement[] = [inner];
@@ -548,6 +668,7 @@ export function fitPptxSvgTextOverflow(svg: string): string {
       if (!(inner instanceof HTMLElement) || inner.localName !== "div") {
         continue;
       }
+      if (applyNoWrapMarkedText(inner)) changed = true;
       const rawText = inner.textContent ?? "";
       const textWarp = detectPptxTextWarp(rawText);
       if (textWarp) {
@@ -559,6 +680,7 @@ export function fitPptxSvgTextOverflow(svg: string): string {
       if (applyDefaultParagraphLineHeight(inner)) changed = true;
       if (syncBulletStyles(inner)) changed = true;
       if (clampNarrowParagraphMargins(inner)) changed = true;
+      if (applyHangingTrailingPunctuation(inner)) changed = true;
       const originalHeight = inner.clientHeight;
       if (originalHeight <= 0) continue;
       // 浏览器整数像素取整会带来 ≤1px 的假溢出；对该量级缩字会改变折行位置、偏离真值
@@ -566,6 +688,7 @@ export function fitPptxSvgTextOverflow(svg: string): string {
       // 横向溢出：按宽度比例缩小字号/行距（迭代直至适配），而不是只扩展高度
       let narrowGuard = 0;
       while (
+        inner.style.whiteSpace !== "nowrap" &&
         inner.clientWidth > 0 &&
         inner.scrollWidth > inner.clientWidth + overflowTolerance &&
         narrowGuard < 6

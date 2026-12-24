@@ -39,6 +39,7 @@ import {
   type SessionFormatMigration,
 } from "./SessionFormatChain";
 import { KERNEL_METRIC, kernelMetrics } from "./SessionKernelMetrics";
+import { syncDirectoryBestEffort } from "./DurableDirectory";
 import {
   MAINTENANCE_JOURNAL_KIND,
   MAINTENANCE_JOURNAL_PHASE,
@@ -62,41 +63,11 @@ export interface JsonlSessionPersistenceOptions {
 }
 
 async function syncDirectory(dir: string, fsImpl: typeof fs): Promise<void> {
-  let handle: Awaited<ReturnType<typeof fsImpl.open>> | null = null;
-  try {
-    handle = await fsImpl.open(dir, "r");
-    await handle.sync();
-  } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code;
-    // Windows/部分文件系统不支持目录 fsync：显式降级记录，不静默假定成功
-    if (
-      code === "EISDIR" ||
-      code === "EPERM" ||
-      code === "EACCES" ||
-      code === "ENOTSUP" ||
-      code === "EINVAL"
-    ) {
-      // @ignore-catch — 平台不支持目录 fsync 的显式降级，已记录 debug
-      logger.debug("kernel: 当前平台不支持目录 fsync，已记录降级", {
-        dir,
-        code,
-      });
-      return;
-    }
-    throw err;
-  } finally {
-    if (handle) {
-      try {
-        await handle.close();
-      } catch (err) {
-        // @ignore-catch — 清理失败不影响主流程，已记录 debug
-        logger.debug("kernel: 关闭目录 fsync 句柄失败", {
-          dir,
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-    }
-  }
+  await syncDirectoryBestEffort(dir, {
+    fsImpl,
+    label: "kernel",
+    logDebug: (message, meta) => logger.debug(message, meta),
+  });
 }
 
 async function writeFileDurable(

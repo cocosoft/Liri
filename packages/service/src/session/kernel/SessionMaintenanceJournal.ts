@@ -8,6 +8,7 @@ import fs from "fs/promises";
 import path from "path";
 import { randomUUID } from "crypto";
 import { getLogger } from "@openliri/infra/monitoring";
+import { syncDirectoryBestEffort } from "./DurableDirectory";
 
 const logger = getLogger("session:kernel:maintenance");
 
@@ -52,40 +53,10 @@ export function rollbackMaintenanceJournalPath(
 }
 
 async function syncParentDir(dir: string): Promise<void> {
-  let handle: Awaited<ReturnType<typeof fs.open>> | null = null;
-  try {
-    handle = await fs.open(dir, "r");
-    await handle.sync();
-  } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code;
-    if (
-      code === "EISDIR" ||
-      code === "EPERM" ||
-      code === "EACCES" ||
-      code === "ENOTSUP" ||
-      code === "EINVAL"
-    ) {
-      // @ignore-catch — 平台不支持目录 fsync 的显式降级，已记录 debug
-      logger.debug("maintenanceJournal: 当前平台不支持目录 fsync", {
-        dir,
-        code,
-      });
-      return;
-    }
-    throw err;
-  } finally {
-    if (handle) {
-      try {
-        await handle.close();
-      } catch (err) {
-        // @ignore-catch — 清理失败不影响主流程，已记录 debug
-        logger.debug("maintenanceJournal: 关闭目录句柄失败", {
-          dir,
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-    }
-  }
+  await syncDirectoryBestEffort(dir, {
+    label: "maintenanceJournal",
+    logDebug: (message, meta) => logger.debug(message, meta),
+  });
 }
 
 async function writeJsonDurable(

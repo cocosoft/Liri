@@ -122,11 +122,12 @@ async function restoreMessagesToCurrentSession(
         // hasMore=true 时前端显示"加载更早消息"（阈值：超过 MESSAGE_PAGE_LIMIT 才分页）
         const { MESSAGE_PAGE_LIMIT, MESSAGE_PAGE_VISIBLE } =
           await import("@/stores/chat/chat-message-actions");
-        const { messages, hasMore } = await sessionService.loadConversation(
-          curId,
-          // #27：按可见条目预算取首屏（工具记录不占预算）
-          { limit: MESSAGE_PAGE_LIMIT, maxVisible: MESSAGE_PAGE_VISIBLE },
-        );
+        const { messages, hasMore, nextCursor, projectionRevision } =
+          await sessionService.loadConversation(
+            curId,
+            // #27：按可见条目预算取首屏（工具记录不占预算）
+            { limit: MESSAGE_PAGE_LIMIT, maxVisible: MESSAGE_PAGE_VISIBLE },
+          );
         if (!stillCurrent()) return; // ④ 网络 await 后校验（关键窗口）
         await chatCoordinator.loadMessages(messages);
         const { useChatStore } = await import("@/stores/chat");
@@ -140,6 +141,12 @@ async function restoreMessagesToCurrentSession(
                   messages[0]?.lastEventSeq ??
                   null)
               : null,
+          );
+        useChatStore
+          .getState()
+          .setHistoryPaging(
+            nextCursor ?? null,
+            projectionRevision ?? null,
           );
       }
     } else {
@@ -846,6 +853,8 @@ export const createSessionSlice: StateCreator<
             let messages: Message[];
             let hasMore = false;
             let cursor: number | null = null;
+            let nextCursor: string | null = null;
+            let projectionRevision: string | null = null;
             if (cached) {
               // 缓存仅存完整会话（N-56）⇒ 无更早历史
               messages = cached as Message[];
@@ -862,6 +871,8 @@ export const createSessionSlice: StateCreator<
                   page.messages[0]?.lastEventSeq ??
                   null)
                 : null;
+              nextCursor = page.nextCursor ?? null;
+              projectionRevision = page.projectionRevision ?? null;
             }
             // F-04 守卫：await 返回后仍是本次快照、且当前会话未变时才落消息，
             // 否则放弃（补拉已过期，避免跨会话覆盖）
@@ -872,6 +883,9 @@ export const createSessionSlice: StateCreator<
               // 顺序要求（N-56）：hasOlder 必须在 loadMessages 之前写入
               useChatStore.getState().setHasOlder(hasMore);
               useChatStore.getState().setOldestSeq(cursor);
+              useChatStore
+                .getState()
+                .setHistoryPaging(nextCursor, projectionRevision);
               await chatCoordinator.loadMessages(messages);
               logger.debug("loadChatSessions:补拉当前会话消息", {
                 sessionId: currentId,
@@ -1287,6 +1301,8 @@ export const createSessionSlice: StateCreator<
       // 在最终提交点一起写入 —— 原实现在这里就写 store，当前会话仍是 A ⇒ 污染 A 的分页态。
       let loadedHasOlder = false;
       let loadedOldestSeq: number | null = null;
+      let loadedNextCursor: string | null = null;
+      let loadedProjectionRevision: string | null = null;
       if (fromCache) {
         messages = cached as Message[];
         // N-56：缓存仅存完整会话（分页结果不写缓存），命中即代表没有更早历史
@@ -1310,6 +1326,8 @@ export const createSessionSlice: StateCreator<
             loaded.messages[0]?.lastEventSeq ??
             null)
           : null;
+        loadedNextCursor = loaded.nextCursor ?? null;
+        loadedProjectionRevision = loaded.projectionRevision ?? null;
       }
       logger.info("switchChatSession:③消息已加载", {
         seq,
@@ -1462,6 +1480,9 @@ export const createSessionSlice: StateCreator<
       const { useChatStore } = await import("@/stores/chat");
       useChatStore.getState().setHasOlder(loadedHasOlder);
       useChatStore.getState().setOldestSeq(loadedOldestSeq);
+      useChatStore
+        .getState()
+        .setHistoryPaging(loadedNextCursor, loadedProjectionRevision);
       // P1-20：切换会话清空仅属于上一会话的临时 UI 状态（回复/编辑/恢复/回滚）
       useChatStore.setState?.({
         error: null,

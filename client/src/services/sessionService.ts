@@ -1098,11 +1098,18 @@ export const sessionService = {
    */
   loadConversation: (
     sessionId: string,
-    options?: { limit?: number; before?: number; maxVisible?: number },
+    options?: {
+      limit?: number;
+      before?: number;
+      maxVisible?: number;
+      cursor?: string;
+    },
   ): Promise<{
     messages: Message[];
     source: "events" | "legacy";
     hasMore: boolean;
+    nextCursor?: string;
+    projectionRevision?: string;
   }> => {
     return getOTelTracing().asyncWrap(
       "services:session:loadConversation",
@@ -1116,13 +1123,20 @@ export const sessionService = {
           const qs = new URLSearchParams();
           if (options?.limit != null) qs.set("limit", String(options.limit));
           if (options?.before != null) qs.set("before", String(options.before));
+          if (options?.cursor != null) qs.set("cursor", options.cursor);
           // #27（2026-10-30）：可见条目预算 —— 后端按"非 tool 消息条数"切页，
           // 工具记录不再占首屏预算（真机 limit=30 里 27 条是 tool 记录）。
           if (options?.maxVisible != null)
             qs.set("maxVisible", String(options.maxVisible));
           const queryStr = qs.toString();
           const res = await apiHttp.get<
-            Message[] | { messages: Message[]; hasMore: boolean }
+            | Message[]
+            | {
+                messages: Message[];
+                hasMore: boolean;
+                nextCursor?: string;
+                projectionRevision?: string;
+              }
           >(
             `${ENDPOINTS.session.messages(sessionId)}${queryStr ? `?${queryStr}` : ""}`,
           );
@@ -1135,6 +1149,15 @@ export const sessionService = {
             const hasMore = !Array.isArray(data)
               ? data.hasMore === true
               : false;
+            const nextCursor =
+              !Array.isArray(data) && typeof data.nextCursor === "string"
+                ? data.nextCursor
+                : undefined;
+            const projectionRevision =
+              !Array.isArray(data) &&
+              typeof data.projectionRevision === "string"
+                ? data.projectionRevision
+                : undefined;
             // N-56：仅完整会话结果入缓存。分页结果（limit 非空）只有最近一页，
             // 写入缓存会让"切走再切回"命中残缺列表且丢失"加载更早"入口。
             if (messages.length > 0 && options?.limit == null) {
@@ -1147,7 +1170,15 @@ export const sessionService = {
               limit: options?.limit ?? null,
               before: options?.before ?? null,
             });
-            return { messages, source: "events", hasMore };
+            return {
+              messages,
+              source: "events",
+              hasMore,
+              ...(nextCursor !== undefined ? { nextCursor } : {}),
+              ...(projectionRevision !== undefined
+                ? { projectionRevision }
+                : {}),
+            };
           }
           logger.warn("loadConversation 获取会话消息失败", {
             sessionId,

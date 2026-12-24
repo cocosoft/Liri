@@ -871,14 +871,16 @@ export async function loadOlderMessagesImpl(
   // 首条已不是后端第一页的首条（实测游标偏后 ⇒ 请求回来的"更早一页"与当前页重叠
   // 且 hasMore 恒为 true，更早历史永远取不到）。
   const before = state.oldestSeq;
+  const cursor = state.nextCursor ?? undefined;
   // P1-6b（2026-09-27 真机取证）：游标缺失时原实现**静默 return** ⇒ 用户点"加载更早消息"
   // 毫无反应（无日志、无提示），是"按钮点了没反应"的直接成因。此处补 warn 日志，
   // 并由 UI 依据 `oldestSeq == null` 显示不可用态与原因（见 ChatMessageList）。
-  if (!sessionId || before == null) {
+  if (!sessionId || (before == null && !cursor)) {
     logger.warn("[loadOlderMessages] 分页游标缺失，跳过加载", {
       sessionId: sessionId ?? null,
       hasOlder: state.hasOlder,
       oldestSeq: state.oldestSeq,
+      nextCursor: state.nextCursor,
       loadedCount: state.messages.length,
     });
     return;
@@ -887,15 +889,30 @@ export async function loadOlderMessagesImpl(
   set({ loadingOlder: true });
   const scope = createClientScope(sessionId);
   try {
-    const { messages: older, hasMore } = await sessionService.loadConversation(
-      sessionId,
-      {
-        limit: MESSAGE_PAGE_LIMIT,
-        before,
-        // #27：翻页同样按可见条目预算（工具记录不占预算）
-        maxVisible: MESSAGE_PAGE_VISIBLE,
-      },
-    );
+    const {
+      messages: older,
+      hasMore,
+      nextCursor,
+      projectionRevision,
+    } = await sessionService.loadConversation(sessionId, {
+      limit: MESSAGE_PAGE_LIMIT,
+      ...(cursor !== undefined ? { cursor } : { before: before as number }),
+      // #27：翻页同样按可见条目预算（工具记录不占预算）
+      maxVisible: MESSAGE_PAGE_VISIBLE,
+    });
+    if (
+      state.projectionRevision != null &&
+      projectionRevision != null &&
+      projectionRevision !== state.projectionRevision
+    ) {
+      logger.warn("[loadOlderMessages] projectionRevision 变化，丢弃旧分页页", {
+        sessionId,
+        expected: state.projectionRevision,
+        got: projectionRevision,
+      });
+      set({ loadingOlder: false });
+      return;
+    }
     // P0-5（SESS-05，2026-12-20）/ P3-1：请求在途期间切换了会话或同会话 epoch 推进
     // ⇒ 丢弃旧会话的「更早一页」，不得拼进当前消息区/覆盖游标或清理新请求的 loading 态。
     const committed = guardedCommit(scope, get, () => {
@@ -913,10 +930,18 @@ export async function loadOlderMessagesImpl(
             older[0]?.firstEventSeq ??
             older[0]?.lastEventSeq ??
             state.oldestSeq,
+          nextCursor: nextCursor ?? null,
+          projectionRevision:
+            projectionRevision ?? state.projectionRevision ?? null,
           loadingOlder: false,
         });
       } else {
-        set({ hasOlder: false, oldestSeq: null, loadingOlder: false });
+        set({
+          hasOlder: false,
+          oldestSeq: null,
+          nextCursor: null,
+          loadingOlder: false,
+        });
       }
     });
     if (!committed) {

@@ -222,7 +222,7 @@ describe("DocxRenderer 纸张化预览", () => {
     expect(downloadMock).toHaveBeenCalledTimes(1);
     const entry = useOfficeStore.getState().previewCache[file.id];
     expect(JSON.parse(entry?.data ?? "{}")).toMatchObject({
-      cacheVersion: 24,
+      cacheVersion: 25,
     });
   });
 

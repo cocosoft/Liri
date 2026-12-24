@@ -1209,13 +1209,34 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
     hiddenCols[c] === true || collapsedColMask[c] === true;
   const isRowHidden = (r: number) =>
     hiddenRows[r] === true || collapsedRowMask[r] === true;
+  /** 分组折叠按钮挂在分组外侧相邻行列的表头；该行列被隐藏时顺延到最近可见行列 */
+  const pickOutlineAnchor = (
+    primaryStart: number,
+    primaryStep: 1 | -1,
+    fallbackStart: number,
+    total: number,
+    isHiddenAt: (index: number) => boolean,
+  ): number => {
+    for (let i = primaryStart; i >= 0 && i < total; i += primaryStep) {
+      if (!isHiddenAt(i)) return i;
+    }
+    for (let i = fallbackStart; i >= 0 && i < total; i -= primaryStep) {
+      if (!isHiddenAt(i)) return i;
+    }
+    return -1;
+  };
   const rowOutlineAnchors = new Map<number, OutlineToggleState[]>();
   for (const group of rowOutlineGroups) {
     const key = outlineGroupKey("row", group);
-    const anchor =
-      group.end + 1 < sheet.rowCount
-        ? group.end + 1
-        : Math.max(0, group.start - 1);
+    const below = group.end + 1 < sheet.rowCount;
+    const anchor = pickOutlineAnchor(
+      below ? group.end + 1 : group.start - 1,
+      below ? 1 : -1,
+      below ? group.start - 1 : group.start,
+      sheet.rowCount,
+      isRowHidden,
+    );
+    if (anchor < 0) continue;
     const list = rowOutlineAnchors.get(anchor) ?? [];
     list.push({ key, collapsed: collapsedRowGroups.has(key) });
     rowOutlineAnchors.set(anchor, list);
@@ -1223,10 +1244,15 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
   const colOutlineAnchors = new Map<number, OutlineToggleState[]>();
   for (const group of colOutlineGroups) {
     const key = outlineGroupKey("col", group);
-    const anchor =
-      group.end + 1 < sheet.colCount
-        ? group.end + 1
-        : Math.max(0, group.start - 1);
+    const right = group.end + 1 < sheet.colCount;
+    const anchor = pickOutlineAnchor(
+      right ? group.end + 1 : group.start - 1,
+      right ? 1 : -1,
+      right ? group.start - 1 : group.start,
+      sheet.colCount,
+      isColHidden,
+    );
+    if (anchor < 0) continue;
     const list = colOutlineAnchors.get(anchor) ?? [];
     list.push({ key, collapsed: collapsedColGroups.has(key) });
     colOutlineAnchors.set(anchor, list);

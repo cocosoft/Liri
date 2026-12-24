@@ -606,6 +606,18 @@ export function OfficeChatPanel({
             </div>
           ))
         )}
+        {isGenerating && (
+          <div
+            data-testid="office-ai-thinking"
+            role="status"
+            className="flex justify-start"
+          >
+            <div className="max-w-[85%] rounded-xl bg-gray-100 px-3 py-1.5 text-sm text-gray-500 animate-pulse dark:bg-gray-800 dark:text-gray-400">
+              {generationStatus.progress ||
+                t("office.generatingProgress", "AI 正在处理您的请求...")}
+            </div>
+          </div>
+        )}
         <div ref={messagesEndRef} />
       </div>
 

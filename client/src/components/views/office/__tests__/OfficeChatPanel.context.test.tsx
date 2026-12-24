@@ -455,6 +455,7 @@ describe("OfficeChatPanel 当前文件上下文（Phase A）", () => {
     expect(quick).toBeDisabled();
     expect(add).toBeDisabled();
     expect(remove).toBeDisabled();
+    expect(screen.getByTestId("office-ai-thinking")).toBeInTheDocument();
 
     fireEvent.click(quick);
     expect(useOfficeStore.getState().composerRefs).toHaveLength(1);
@@ -471,6 +472,7 @@ describe("OfficeChatPanel 当前文件上下文（Phase A）", () => {
     expect(quick).not.toBeDisabled();
     expect(add).not.toBeDisabled();
     expect(remove).not.toBeDisabled();
+    expect(screen.queryByTestId("office-ai-thinking")).toBeNull();
   });
 
   it("单条消息最多 5 个引用：超出展示提示，移除后恢复可添加", () => {

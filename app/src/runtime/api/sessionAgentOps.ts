@@ -676,7 +676,10 @@ export class SessionAgentOps {
     };
   }
 
-  async getSession(sessionId: string): Promise<SessionInfo | undefined> {
+  async getSession(
+    sessionId: string,
+    options?: { skipMessageCounts?: boolean }
+  ): Promise<SessionInfo | undefined> {
     const session = this.deps.getSessionManager().getSession(sessionId);
     if (!session) {
       return undefined;
@@ -696,52 +699,58 @@ export class SessionAgentOps {
       return undefined;
     }
 
-    // P1-5（2026-11-05）：计数以**持久层消息**为准 —— 内存 `chatSessions[].messages`
-    // 对未加载/已卸载的会话只持有切片（实测 messageCount=7 vs /messages=698）。
-    let persistedMessages: Array<{ role: string }> | undefined;
-    try {
-      const read = await this.deps
-        .getSessionMessagesRead()
-        .getSessionMessages(sessionId);
-      persistedMessages = read.messages;
-    } catch (err) {
-      // @ignore-catch — 读持久层失败不应影响会话详情本身；计数回退内存并留痕
-      logger.warn('getSession:读取持久层消息失败，计数回退内存', {
-        sessionId,
-        error: String(err),
-      });
-    }
-    const counts = resolveSessionCounts({
-      persistedMessages,
-      // P0-4：内存回退同样排除任务分区消息（与读接口/UI 口径一致）
-      memoryMessages: filterTaskPartitionMessages(session.messages),
-      metadataRoundCount: session.metadata.roundCount,
-    });
-
-    // P1-5（2026-11-05）：把**事件派生**计数回写持久层。
-    // 投影（`messages.jsonl`）可能落后事件日志 1–2 条（真机 35 个会话中 7 个），而详情以事件
-    // 派生为准 ⇒ 打开会话即校正 `metadata.messageCount/roundCount`，列表（读持久层）随之一致。
-    // 不计入 `updatedAt`：「打开会话」不是内容更新。
-    if (
-      persisted.metadata.messageCount !== counts.messageCount ||
-      persisted.metadata.roundCount !== counts.roundCount
-    ) {
-      persisted.metadata = {
-        ...persisted.metadata,
-        messageCount: counts.messageCount,
-        roundCount: counts.roundCount,
-      };
+    let counts = {
+      messageCount: persisted.metadata.messageCount ?? 0,
+      roundCount: persisted.metadata.roundCount ?? 0,
+    };
+    if (options?.skipMessageCounts !== true) {
+      // P1-5（2026-11-05）：计数以**持久层消息**为准 —— 内存 `chatSessions[].messages`
+      // 对未加载/已卸载的会话只持有切片（实测 messageCount=7 vs /messages=698）。
+      let persistedMessages: Array<{ role: string }> | undefined;
       try {
-        await this.deps
-          .getChatManager()
-          .getSessionGateway()
-          .updateSession(persisted);
+        const read = await this.deps
+          .getSessionMessagesRead()
+          .getSessionMessages(sessionId);
+        persistedMessages = read.messages;
       } catch (err) {
-        /* @ignore-catch — 校正失败不影响详情返回（下次打开会再校正） */
-        logger.warn('会话计数回写持久层失败（非致命）', {
+        // @ignore-catch — 读持久层失败不应影响会话详情本身；计数回退内存并留痕
+        logger.warn('getSession:读取持久层消息失败，计数回退内存', {
           sessionId,
-          error: err instanceof Error ? err.message : String(err),
+          error: String(err),
         });
+      }
+      counts = resolveSessionCounts({
+        persistedMessages,
+        // P0-4：内存回退同样排除任务分区消息（与读接口/UI 口径一致）
+        memoryMessages: filterTaskPartitionMessages(session.messages),
+        metadataRoundCount: session.metadata.roundCount,
+      });
+
+      // P1-5（2026-11-05）：把**事件派生**计数回写持久层。
+      // 投影（`messages.jsonl`）可能落后事件日志 1–2 条（真机 35 个会话中 7 个），而详情以事件
+      // 派生为准 ⇒ 打开会话即校正 `metadata.messageCount/roundCount`，列表（读持久层）随之一致。
+      // 不计入 `updatedAt`：「打开会话」不是内容更新。
+      if (
+        persisted.metadata.messageCount !== counts.messageCount ||
+        persisted.metadata.roundCount !== counts.roundCount
+      ) {
+        persisted.metadata = {
+          ...persisted.metadata,
+          messageCount: counts.messageCount,
+          roundCount: counts.roundCount,
+        };
+        try {
+          await this.deps
+            .getChatManager()
+            .getSessionGateway()
+            .updateSession(persisted);
+        } catch (err) {
+          /* @ignore-catch — 校正失败不影响详情返回（下次打开会再校正） */
+          logger.warn('会话计数回写持久层失败（非致命）', {
+            sessionId,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
       }
     }
 

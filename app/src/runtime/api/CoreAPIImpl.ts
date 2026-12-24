@@ -873,8 +873,11 @@ export class CoreAPIImpl implements CoreAPI {
     return this.sessionAgentOps.forkSession(sourceId, options);
   }
 
-  async getSession(sessionId: string): Promise<SessionInfo | undefined> {
-    return this.sessionAgentOps.getSession(sessionId);
+  async getSession(
+    sessionId: string,
+    options?: { skipMessageCounts?: boolean }
+  ): Promise<SessionInfo | undefined> {
+    return this.sessionAgentOps.getSession(sessionId, options);
   }
 
   /**

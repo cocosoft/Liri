@@ -21,7 +21,7 @@ export async function handleGetSessionMessageBlocks(
 ): Promise<void> {
   try {
     const coreAPI = getCoreAPI();
-    if (!(await coreAPI.getSession(sessionId))) {
+    if (!(await coreAPI.getSession(sessionId, { skipMessageCounts: true }))) {
       sendNotFound(res, 'Session not found');
       return;
     }

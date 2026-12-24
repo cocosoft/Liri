@@ -37,6 +37,7 @@ import {
   compressKernelSessionLog,
   type CompressKernelSessionLogResult,
 } from "./SessionLogCompression";
+import { KERNEL_METRIC, type KernelMetricKey } from "./SessionKernelMetrics";
 
 export const SESSION_KERNEL_COMMAND = {
   preflight: "preflight",
@@ -48,6 +49,7 @@ export const SESSION_KERNEL_COMMAND = {
   rollbackGeneration: "rollback-generation",
   doctor: "doctor",
   compress: "compress",
+  soak: "soak",
 } as const;
 
 export type SessionKernelCommand =
@@ -104,6 +106,15 @@ export type SessionKernelMaintenanceResult =
   | {
       command: typeof SESSION_KERNEL_COMMAND.compress;
       compression: { results: CompressKernelSessionLogResult[] };
+    }
+  | {
+      command: typeof SESSION_KERNEL_COMMAND.soak;
+      soak: {
+        ok: boolean;
+        failures: string[];
+        warnings: string[];
+        health: SessionKernelHealthReport;
+      };
     };
 
 export async function runSessionKernelMaintenance(
@@ -219,6 +230,55 @@ export async function runSessionKernelMaintenance(
     return {
       command: SESSION_KERNEL_COMMAND.compress,
       compression: { results },
+    };
+  }
+  if (options.command === SESSION_KERNEL_COMMAND.soak) {
+    const health = await buildSessionKernelHealthReport({
+      kernelSessionsDir: options.kernelSessionsDir,
+      port,
+      policy,
+    });
+    const failures: string[] = [];
+    const warnings: string[] = [];
+    const fatalKeys: KernelMetricKey[] = [
+      KERNEL_METRIC.durabilityFlushFailed,
+      KERNEL_METRIC.recoveryFailures,
+      KERNEL_METRIC.writerPoisoned,
+      KERNEL_METRIC.ownershipLost,
+      KERNEL_METRIC.policyCorrupt,
+      KERNEL_METRIC.compressionFailures,
+    ];
+    for (const key of fatalKeys) {
+      if (health.metrics[key] > 0) failures.push(key);
+    }
+    if (health.unreadableSessions > 0) {
+      failures.push("unreadableSessions");
+    }
+    for (const session of health.sessions) {
+      if (!session.seqContiguous) {
+        failures.push(`sequenceGap:${session.sessionId}`);
+      }
+    }
+    if (health.metrics.policyDegraded > 0) {
+      warnings.push(KERNEL_METRIC.policyDegraded);
+    }
+    if (health.metrics.snapshotWriteFailed > 0) {
+      warnings.push(KERNEL_METRIC.snapshotWriteFailed);
+    }
+    if (health.metrics.snapshotCorruptDiscarded > 0) {
+      warnings.push(KERNEL_METRIC.snapshotCorruptDiscarded);
+    }
+    for (const sessionId of health.derivedCache.corruptedSnapshotSessions) {
+      warnings.push(`corruptedSnapshot:${sessionId}`);
+    }
+    return {
+      command: SESSION_KERNEL_COMMAND.soak,
+      soak: {
+        ok: failures.length === 0,
+        failures,
+        warnings,
+        health,
+      },
     };
   }
   return {

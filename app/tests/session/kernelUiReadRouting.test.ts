@@ -131,6 +131,7 @@ describe('UI 读取接入内核事件（W4）', () => {
       limit: 10,
     });
     expect(open.eventRevision).toBe('2:3:3');
+    expect(open.source).toBe('kernel');
     expect(open.liveTurnSnapshot?.turnId).toBe(1);
     expect(
       open.liveTurnSnapshot?.items.some(

@@ -31,6 +31,46 @@ describe("fitPptxSvgTextOverflow", () => {
     );
   });
 
+  it("项目符号 span 补齐同段首个 run 的字号与颜色", () => {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">' +
+      '<foreignObject width="400" height="50"><div xmlns="http://www.w3.org/1999/xhtml" ' +
+      'style="width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden">' +
+      '<p style="display:flex;justify-content:flex-start">' +
+      '<span style="flex-shrink:0;display:inline-block;width:30px;margin-left:-30px;font-family:&quot;Segoe UI Symbol&quot;">➢</span>' +
+      '<span style="flex:1;min-width:0"><span style="font-family:微软雅黑;font-size:26.6667px;color:rgb(2, 103, 194);font-weight:bold">管理从经验型向现代型转变</span></span>' +
+      "</p></div></foreignObject></svg>";
+    const out = fitPptxSvgTextOverflow(svg);
+    expect(out).toMatch(
+      /display:\s*inline-block[^"]*font-size:\s*26\.6667px[^"]*color:\s*rgb\(2,\s*103,\s*194\)/,
+    );
+  });
+
+  it("图片改按形状外框拉伸（preserveAspectRatio none），避免比例不符时内缩", () => {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">' +
+      '<image href="data:image/png;base64,AAAA" width="545" height="57" preserveAspectRatio="xMidYMid meet"/>' +
+      '<foreignObject width="10" height="10"><div xmlns="http://www.w3.org/1999/xhtml"></div></foreignObject></svg>';
+    const out = fitPptxSvgTextOverflow(svg);
+    expect(out).toContain('preserveAspectRatio="none"');
+    expect(out).not.toContain("xMidYMid meet");
+  });
+
+  it("居中/右对齐段落折算为内容 span 的 text-align", () => {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">' +
+      '<foreignObject width="300" height="50"><div xmlns="http://www.w3.org/1999/xhtml" ' +
+      'style="width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden">' +
+      '<p style="display:flex;justify-content:center"><span style="flex:1;min-width:0">居中标题</span></p>' +
+      '<p style="display:flex;justify-content:flex-end"><span style="flex:1;min-width:0">右对齐说明</span></p>' +
+      '<p style="display:flex;justify-content:flex-start"><span style="flex:1;min-width:0">左对齐正文</span></p>' +
+      "</div></foreignObject></svg>";
+    const out = fitPptxSvgTextOverflow(svg);
+    expect(out).toMatch(/text-align:\s*center/);
+    expect(out).toMatch(/text-align:\s*right/);
+    expect(out).not.toMatch(/text-align:\s*left/);
+  });
+
   it("横向溢出时按宽度比例缩小字号与行距", () => {
     const svg =
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">' +

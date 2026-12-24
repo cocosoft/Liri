@@ -263,6 +263,63 @@ function scaleTextStyles(inner: HTMLElement, factor: number): boolean {
   return changed;
 }
 
+/**
+ * pptx-viewer 把段落对齐写成 `<p>` 的 flex justify-content，但内容 span 设了 flex:1
+ * 且自身没有 text-align：整行文字始终从左侧开始，居中/右对齐失效。
+ * 这里把 justify-content 折算为内容 span 的 text-align。
+ */
+function applyParagraphTextAlign(inner: HTMLElement): boolean {
+  let changed = false;
+  for (const child of Array.from(inner.children)) {
+    if (child.localName !== "p" && child.localName !== "P") continue;
+    const paragraph = child as HTMLElement;
+    const justify =
+      paragraph.style.justifyContent ||
+      getComputedStyle(paragraph).justifyContent;
+    const textAlign =
+      justify === "center" ? "center" : justify === "flex-end" ? "right" : null;
+    if (!textAlign) continue;
+    for (const span of Array.from(paragraph.children)) {
+      if (span.localName !== "span") continue;
+      const content = span as HTMLElement;
+      if (content.style.display === "inline-block") continue;
+      if (content.style.textAlign === textAlign) continue;
+      content.style.textAlign = textAlign;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+/**
+ * pptx-viewer 的项目符号 span 既不继承字号也不继承文字颜色（未设置 buSzPct/buClr 时），
+ * 大字号标题的箭头/圆点符号会变成默认黑色小字。这里按同段首个 run 补上字号与颜色。
+ */
+function syncBulletStyles(inner: HTMLElement): boolean {
+  let changed = false;
+  for (const child of Array.from(inner.children)) {
+    if (child.localName !== "p" && child.localName !== "P") continue;
+    const paragraph = child as HTMLElement;
+    const spans = Array.from(paragraph.children).filter(
+      (el): el is HTMLElement => el.localName === "span",
+    );
+    const bullet = spans.find((span) => span.style.display === "inline-block");
+    const content = spans.find((span) => span.style.display !== "inline-block");
+    if (!bullet || !content) continue;
+    const run = content.querySelector<HTMLElement>("span[style]") ?? content;
+    const computed = getComputedStyle(run);
+    if (!bullet.style.fontSize && computed.fontSize) {
+      bullet.style.fontSize = computed.fontSize;
+      changed = true;
+    }
+    if (!bullet.style.color && computed.color) {
+      bullet.style.color = computed.color;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
 /** 按内容实际尺寸修复 SVG 中的文本溢出、补 CJK 字体回退；无需修复时原样返回 */
 export function fitPptxSvgTextOverflow(svg: string): string {
   if (
@@ -292,6 +349,12 @@ export function fitPptxSvgTextOverflow(svg: string): string {
     if (!rootSvg) return svg;
     // 源 PPTX 中媒体文件为空（如 0 字节 jpeg）时内联得到空 data URI，移除该 image 避免显示破图图标
     for (const image of Array.from(rootSvg.querySelectorAll("image"))) {
+      // PowerPoint 把图片拉伸到形状外框；pptx-viewer 用 xMidYMid meet 按原图比例内缩居中，
+      // 图片固有比例与形状外框不符时（如横幅箭头图）会明显变窄、文字露出底色。
+      if (image.getAttribute("preserveAspectRatio") === "xMidYMid meet") {
+        image.setAttribute("preserveAspectRatio", "none");
+        changed = true;
+      }
       const href =
         Array.from(image.attributes).find((attr) => attr.localName === "href")
           ?.value ?? "";
@@ -315,6 +378,8 @@ export function fitPptxSvgTextOverflow(svg: string): string {
         continue;
       }
       if (!rawText.trim()) continue;
+      if (applyParagraphTextAlign(inner)) changed = true;
+      if (syncBulletStyles(inner)) changed = true;
       if (clampNarrowParagraphMargins(inner)) changed = true;
       const originalHeight = inner.clientHeight;
       if (originalHeight <= 0) continue;

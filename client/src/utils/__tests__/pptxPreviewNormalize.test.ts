@@ -108,6 +108,154 @@ describe("normalizePptxForPreview", () => {
     expect(bounds(shapes[1]!)).toEqual(["3400", "3200", "200", "100"]);
   });
 
+  it("展开分组时把子形状的 grpFill 解析为最近分组的填充", () => {
+    const slideXml =
+      '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" ' +
+      'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">' +
+      "<p:cSld><p:spTree>" +
+      '<p:grpSp><p:nvGrpSpPr><p:cNvPr id="2" name="grp"/></p:nvGrpSpPr>' +
+      '<p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1000" cy="1000"/></a:xfrm>' +
+      '<a:solidFill><a:srgbClr val="619FD7"/></a:solidFill></p:grpSpPr>' +
+      '<p:sp><p:nvSpPr><p:cNvPr id="3" name="inner"/></p:nvSpPr><p:spPr>' +
+      '<a:xfrm><a:off x="0" y="0"/><a:ext cx="100" cy="100"/></a:xfrm>' +
+      '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:grpFill/>' +
+      "</p:spPr></p:sp></p:grpSp>" +
+      "</p:spTree></p:cSld></p:sld>";
+    const output = normalizePptxForPreview(
+      buildPptx({ "ppt/slides/slide1.xml": slideXml }),
+    );
+    const xml = strFromU8(
+      unzipSync(new Uint8Array(output))["ppt/slides/slide1.xml"]!,
+    );
+    expect(xml).not.toContain("grpFill");
+    const doc = new DOMParser().parseFromString(xml, "application/xml");
+    const fill = doc
+      .getElementsByTagNameNS("*", "sp")[0]!
+      .getElementsByTagNameNS("*", "solidFill")[0];
+    expect(fill).toBeDefined();
+    expect(fill!.getElementsByTagNameNS("*", "srgbClr")[0]!.getAttribute("val")).toBe(
+      "619FD7",
+    );
+  });
+
+  it("烘焙颜色算子（lumMod/tint）并解析 sysClr，主题色取自母版链", () => {
+    const files = {
+      "ppt/slides/slide1.xml":
+        '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" ' +
+        'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree>' +
+        "<p:sp><p:spPr><a:solidFill>" +
+        '<a:schemeClr val="accent5"><a:lumMod val="75000"/></a:schemeClr>' +
+        "</a:solidFill><a:ln><a:solidFill>" +
+        '<a:srgbClr val="112233"><a:tint val="50000"/></a:srgbClr>' +
+        "</a:solidFill></a:ln></p:spPr></p:sp>" +
+        "<p:sp><p:spPr><a:solidFill><a:sysClr val=\"window\" lastClr=\"FFFFFF\"/></a:solidFill></p:spPr></p:sp>" +
+        "</p:spTree></p:cSld></p:sld>",
+      "ppt/slides/_rels/slide1.xml.rels":
+        '<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/></Relationships>',
+      "ppt/slideLayouts/slideLayout1.xml":
+        '<p:sldLayout xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree/></p:cSld></p:sldLayout>',
+      "ppt/slideLayouts/_rels/slideLayout1.xml.rels":
+        '<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="../slideMasters/slideMaster1.xml"/></Relationships>',
+      "ppt/slideMasters/slideMaster1.xml":
+        '<p:sldMaster xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree/></p:cSld></p:sldMaster>',
+      "ppt/slideMasters/_rels/slideMaster1.xml.rels":
+        '<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="../theme/theme1.xml"/></Relationships>',
+      "ppt/theme/theme1.xml":
+        '<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:themeElements><a:clrScheme name="t">' +
+        '<a:accent5><a:srgbClr val="4472C4"/></a:accent5>' +
+        "</a:clrScheme></a:themeElements></a:theme>",
+    };
+    const output = normalizePptxForPreview(buildPptx(files));
+    const xml = strFromU8(
+      unzipSync(new Uint8Array(output))["ppt/slides/slide1.xml"]!,
+    );
+    expect(xml).not.toContain("lumMod");
+    expect(xml).not.toContain("tint");
+    expect(xml).not.toContain("sysClr");
+    expect(xml).toContain('val="2F5597"');
+    // tint 50%：112233 → 889199（向白色混合一半）
+    expect(xml).toContain('val="889199"');
+    expect(xml).toContain('val="FFFFFF"');
+  });
+
+  it("非占位符缺省字号补 18pt，占位符保持留给母版样式继承", () => {
+    const runXml = "<a:r><a:rPr lang=\"zh-CN\"/><a:t>标题</a:t></a:r>";
+    const slideXml =
+      '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" ' +
+      'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree>' +
+      "<p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"textbox\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>" +
+      "<p:txBody><a:bodyPr/><a:p>" +
+      runXml +
+      '</a:p><a:p><a:r><a:rPr lang="zh-CN" sz="1400"/><a:t>指定字号</a:t></a:r></a:p></p:txBody></p:sp>' +
+      "<p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"placeholder\"/><p:cNvSpPr/><p:nvPr><p:ph type=\"title\"/></p:nvPr></p:nvSpPr>" +
+      "<p:txBody><a:bodyPr/><a:p>" +
+      runXml +
+      "</a:p></p:txBody></p:sp>" +
+      "</p:spTree></p:cSld></p:sld>";
+    const output = normalizePptxForPreview(
+      buildPptx({ "ppt/slides/slide1.xml": slideXml }),
+    );
+    const xml = strFromU8(
+      unzipSync(new Uint8Array(output))["ppt/slides/slide1.xml"]!,
+    );
+    const doc = new DOMParser().parseFromString(xml, "application/xml");
+    const shapes = Array.from(doc.getElementsByTagNameNS("*", "sp"));
+    const runSz = (shape: Element, index: number) => {
+      const run = shape.getElementsByTagNameNS("*", "r")[index]!;
+      return run.getElementsByTagNameNS("*", "rPr")[0]!.getAttribute("sz");
+    };
+    expect(runSz(shapes[0]!, 0)).toBe("1800");
+    expect(runSz(shapes[0]!, 1)).toBe("1400");
+    expect(runSz(shapes[1]!, 0)).toBeNull();
+  });
+
+  it("Wingdings 项目符号字符换算为 Unicode 字形，普通字体项目符号保持不变", () => {
+    const slideXml =
+      '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" ' +
+      'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree>' +
+      "<p:sp><p:txBody><a:bodyPr/><a:p><a:pPr><a:buFont typeface=\"Wingdings\"/><a:buChar char=\"Ø\"/></a:pPr>" +
+      "<a:r><a:t>箭头条目</a:t></a:r></a:p><a:p><a:pPr><a:buFont typeface=\"Arial\"/><a:buChar char=\"•\"/></a:pPr>" +
+      "<a:r><a:t>圆点条目</a:t></a:r></a:p></p:txBody></p:sp>" +
+      "</p:spTree></p:cSld></p:sld>";
+    const output = normalizePptxForPreview(
+      buildPptx({ "ppt/slides/slide1.xml": slideXml }),
+    );
+    const xml = strFromU8(
+      unzipSync(new Uint8Array(output))["ppt/slides/slide1.xml"]!,
+    );
+    const doc = new DOMParser().parseFromString(xml, "application/xml");
+    const chars = Array.from(doc.getElementsByTagNameNS("*", "buChar"));
+    expect(chars[0]!.getAttribute("char")).toBe("➢");
+    expect(chars[1]!.getAttribute("char")).toBe("•");
+    const fonts = Array.from(doc.getElementsByTagNameNS("*", "buFont"));
+    expect(fonts[0]!.getAttribute("typeface")).toBe("Segoe UI Symbol");
+    expect(fonts[1]!.getAttribute("typeface")).toBe("Arial");
+  });
+
+  it("文字渐变填充取首个色标近似为 solidFill（pptx-viewer 忽略渐变文字会变黑）", () => {
+    const slideXml =
+      '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" ' +
+      'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree>' +
+      "<p:sp><p:txBody><a:bodyPr/><a:p><a:r><a:rPr lang=\"zh-CN\" sz=\"2000\">" +
+      '<a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="0072C4"/></a:gs>' +
+      '<a:gs pos="100000"><a:srgbClr val="0055AA"/></a:gs></a:gsLst><a:lin ang="5400000"/></a:gradFill>' +
+      "</a:rPr><a:t>蓝色标题</a:t></a:r></a:p></p:txBody></p:sp>" +
+      "</p:spTree></p:cSld></p:sld>";
+    const output = normalizePptxForPreview(
+      buildPptx({ "ppt/slides/slide1.xml": slideXml }),
+    );
+    const xml = strFromU8(
+      unzipSync(new Uint8Array(output))["ppt/slides/slide1.xml"]!,
+    );
+    const doc = new DOMParser().parseFromString(xml, "application/xml");
+    const rPr = doc.getElementsByTagNameNS("*", "rPr")[0]!;
+    expect(rPr.getElementsByTagNameNS("*", "gradFill")).toHaveLength(0);
+    const fill = rPr.getElementsByTagNameNS("*", "solidFill")[0]!;
+    expect(
+      fill.getElementsByTagNameNS("*", "srgbClr")[0]!.getAttribute("val"),
+    ).toBe("0072C4");
+  });
+
   it("弧形/曲线文字（prstTxWarp arch/curve 族）注入零宽标记供预览层还原", () => {
     const slideXml =
       '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" ' +

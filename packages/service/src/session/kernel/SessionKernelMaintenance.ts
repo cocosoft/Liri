@@ -33,6 +33,10 @@ import {
   buildSessionKernelHealthReport,
   type SessionKernelHealthReport,
 } from "./SessionKernelHealth";
+import {
+  compressKernelSessionLog,
+  type CompressKernelSessionLogResult,
+} from "./SessionLogCompression";
 
 export const SESSION_KERNEL_COMMAND = {
   preflight: "preflight",
@@ -43,6 +47,7 @@ export const SESSION_KERNEL_COMMAND = {
   verify: "verify",
   rollbackGeneration: "rollback-generation",
   doctor: "doctor",
+  compress: "compress",
 } as const;
 
 export type SessionKernelCommand =
@@ -95,6 +100,10 @@ export type SessionKernelMaintenanceResult =
   | {
       command: typeof SESSION_KERNEL_COMMAND.doctor;
       health: SessionKernelHealthReport;
+    }
+  | {
+      command: typeof SESSION_KERNEL_COMMAND.compress;
+      compression: { results: CompressKernelSessionLogResult[] };
     };
 
 export async function runSessionKernelMaintenance(
@@ -191,6 +200,25 @@ export async function runSessionKernelMaintenance(
         port,
         policy,
       }),
+    };
+  }
+  if (options.command === SESSION_KERNEL_COMMAND.compress) {
+    const sessionIds = options.sessionId
+      ? [options.sessionId]
+      : (await port.list()).map((item) => item.sessionId);
+    const results: CompressKernelSessionLogResult[] = [];
+    for (const sessionId of sessionIds) {
+      results.push(
+        await compressKernelSessionLog({
+          kernelRoot: options.kernelSessionsDir,
+          sessionId,
+          dryRun: options.execute !== true,
+        }),
+      );
+    }
+    return {
+      command: SESSION_KERNEL_COMMAND.compress,
+      compression: { results },
     };
   }
   return {

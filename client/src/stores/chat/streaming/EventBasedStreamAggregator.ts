@@ -745,7 +745,74 @@ export class EventBasedStreamAggregator {
         }
       }
     }
-    return result;
+    return this.applyLiveTurnSnapshotFallback(result);
+  }
+
+  /**
+   * 稀疏基线（骨架 + 最近 N 条）可能省略当前 turn 较早的消息；
+   * 服务端 liveTurnSnapshot 提供当前 turn 的有界完整投影，用于补全缺失/可安全扩展的消息。
+   */
+  private applyLiveTurnSnapshotFallback(messages: Message[]): Message[] {
+    const snapshot = this.liveTurnSnapshot;
+    if (!snapshot) return messages;
+    let changed = false;
+    const result = [...messages];
+    for (const item of snapshot.items) {
+      if (item.role !== "assistant" && item.role !== "user") continue;
+      if (!item.content) continue;
+      const existingIndex = result.findIndex((m) => m.id === item.id);
+      if (existingIndex >= 0) {
+        const existing = result[existingIndex];
+        const canExpandBlocks =
+          existing.blocks === undefined ||
+          (existing.blocks.length === 1 && existing.blocks[0]?.type === "text");
+        if (
+          existing.content.length < item.content.length &&
+          item.content.endsWith(existing.content) &&
+          canExpandBlocks
+        ) {
+          const nextBlocks =
+            existing.blocks && existing.blocks.length === 1
+              ? [{ ...existing.blocks[0], content: item.content }]
+              : [
+                  {
+                    id: `snapshot-${item.id}`,
+                    type: "text" as const,
+                    content: item.content,
+                  },
+                ];
+          result[existingIndex] = {
+            ...existing,
+            content: item.content,
+            blocks: nextBlocks,
+          };
+          changed = true;
+        }
+        continue;
+      }
+      const role = item.role === "user" ? "user" : "assistant";
+      const timestamp =
+        this.events.length > 0
+          ? this.events[this.events.length - 1].time
+          : Date.now();
+      const synthetic: Message = {
+        id: item.id,
+        role,
+        content: item.content,
+        timestamp,
+        session_id: this.sessionId,
+        blocks: [
+          {
+            id: `snapshot-${item.id}`,
+            type: "text",
+            content: item.content,
+          },
+        ],
+      };
+      result.push(synthetic);
+      changed = true;
+    }
+    return changed ? result : messages;
   }
 
   /**

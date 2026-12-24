@@ -194,7 +194,7 @@ function parsePxValue(value: string): number | null {
 function appendCjkFallback(fontFamily: string): string {
   if (!fontFamily) return fontFamily;
   if (
-    /Microsoft YaHei|PingFang|Hiragino Sans GB|Noto Sans CJK|Source Han Sans|WenQuanYi|DengXian|SimSun|SimHei|Songti|STHeiti/i.test(
+    /Microsoft YaHei|DengXian|PingFang|Hiragino Sans GB|Noto Sans CJK|Source Han Sans|WenQuanYi|SimSun|SimHei|Songti|STHeiti/i.test(
       fontFamily,
     )
   ) {
@@ -212,7 +212,11 @@ function appendCjkFallback(fontFamily: string): string {
     if (!GENERIC_FONT_FAMILIES.has(normalized)) break;
     tail.unshift(parts.pop()!);
   }
-  return [...parts, ...CJK_FALLBACK_FONTS, ...(tail.length > 0 ? tail : ["sans-serif"])].join(
+  // Office 默认主题里 Calibri / Calibri Light 与中文「等线」配对使用
+  const fallbacks = /Calibri/i.test(fontFamily)
+    ? ['"DengXian"', ...CJK_FALLBACK_FONTS]
+    : CJK_FALLBACK_FONTS;
+  return [...parts, ...fallbacks, ...(tail.length > 0 ? tail : ["sans-serif"])].join(
     ", ",
   );
 }
@@ -301,9 +305,20 @@ function scaleTextStyles(inner: HTMLElement, factor: number): boolean {
  */
 function applyDefaultParagraphLineHeight(inner: HTMLElement): boolean {
   let changed = false;
+  const paragraphs: HTMLElement[] = [];
   for (const child of Array.from(inner.children)) {
-    if (child.localName !== "p" && child.localName !== "P") continue;
-    const paragraph = child as HTMLElement;
+    if (child.localName === "p" || child.localName === "P") {
+      paragraphs.push(child as HTMLElement);
+    }
+  }
+  // 表格渲染为一个整体 <table>，单元格段落同样需要 PowerPoint 单倍行距（1.2em），
+  // 否则浏览器 normal（约 1.4em）会把表格行撑高、与 PowerPoint 行高不符
+  for (const paragraph of Array.from(
+    inner.querySelectorAll<HTMLElement>("td p, th p"),
+  )) {
+    paragraphs.push(paragraph);
+  }
+  for (const paragraph of paragraphs) {
     if (paragraph.style.lineHeight) continue;
     paragraph.style.lineHeight = "1.2";
     changed = true;

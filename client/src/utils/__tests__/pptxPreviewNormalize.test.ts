@@ -198,7 +198,7 @@ describe("normalizePptxForPreview", () => {
     ).toBe("FFFFFF");
   });
 
-  it("非占位符缺省字号补 18pt，占位符保持留给母版样式继承", () => {
+  it("非占位符缺省字号补 18pt，无母版样式的标题占位符按 PowerPoint 默认 44pt", () => {
     const runXml = "<a:r><a:rPr lang=\"zh-CN\"/><a:t>标题</a:t></a:r>";
     const slideXml =
       '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" ' +
@@ -226,7 +226,51 @@ describe("normalizePptxForPreview", () => {
     };
     expect(runSz(shapes[0]!, 0)).toBe("1800");
     expect(runSz(shapes[0]!, 1)).toBe("1400");
-    expect(runSz(shapes[1]!, 0)).toBeNull();
+    expect(runSz(shapes[1]!, 0)).toBe("4400");
+  });
+
+  it("正文占位符套用 PowerPoint 默认级别样式（28pt、项目符号、行距与缩进）", () => {
+    const slideXml =
+      '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" ' +
+      'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree>' +
+      "<p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"body\"/><p:cNvSpPr/><p:nvPr><p:ph type=\"body\" idx=\"1\"/></p:nvPr></p:nvSpPr>" +
+      "<p:txBody><a:bodyPr/><a:p><a:r><a:rPr lang=\"zh-CN\"/><a:t>正文段落</a:t></a:r></a:p></p:txBody></p:sp>" +
+      "</p:spTree></p:cSld></p:sld>";
+    const output = normalizePptxForPreview(
+      buildPptx({ "ppt/slides/slide1.xml": slideXml }),
+    );
+    const xml = strFromU8(
+      unzipSync(new Uint8Array(output))["ppt/slides/slide1.xml"]!,
+    );
+    const doc = new DOMParser().parseFromString(xml, "application/xml");
+    const rPr = doc.getElementsByTagNameNS("*", "r")[0]!.getElementsByTagNameNS("*", "rPr")[0]!;
+    expect(rPr.getAttribute("sz")).toBe("2800");
+    const pPr = doc.getElementsByTagNameNS("*", "pPr")[0]!;
+    expect(pPr.getAttribute("marL")).toBe("228600");
+    expect(pPr.getAttribute("indent")).toBe("-228600");
+    expect(pPr.getElementsByTagNameNS("*", "buChar")[0]!.getAttribute("char")).toBe("•");
+    expect(
+      pPr.getElementsByTagNameNS("*", "spcPct")[0]!.getAttribute("val"),
+    ).toBe("144000");
+  });
+
+  it("表格单元格缺省字号补 18pt（避免落到浏览器默认 16px）", () => {
+    const slideXml =
+      '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" ' +
+      'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree>' +
+      "<p:graphicFrame><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\"><a:tbl>" +
+      "<a:tr h=\"370840\"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"zh-CN\"/><a:t>单元格</a:t></a:r></a:p></a:txBody></a:tc></a:tr>" +
+      "</a:tbl></a:graphicData></a:graphic></p:graphicFrame>" +
+      "</p:spTree></p:cSld></p:sld>";
+    const output = normalizePptxForPreview(
+      buildPptx({ "ppt/slides/slide1.xml": slideXml }),
+    );
+    const xml = strFromU8(
+      unzipSync(new Uint8Array(output))["ppt/slides/slide1.xml"]!,
+    );
+    const doc = new DOMParser().parseFromString(xml, "application/xml");
+    const rPr = doc.getElementsByTagNameNS("*", "r")[0]!.getElementsByTagNameNS("*", "rPr")[0]!;
+    expect(rPr.getAttribute("sz")).toBe("1800");
   });
 
   it("Wingdings 项目符号字符换算为 Unicode 字形，普通字体项目符号保持不变", () => {

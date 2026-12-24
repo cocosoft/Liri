@@ -16,6 +16,7 @@ import {
   type OfficeRendererSource,
 } from "./officeRendererSource";
 import { handleClientError } from "../../../../utils/handleError";
+import { formatCommentTime } from "../../../../utils/format";
 import {
   buildDocxOutline,
   pickActiveDocxHeading,
@@ -851,7 +852,9 @@ export function DocxRenderer({ file, source, zoom = 100 }: DocxRendererProps) {
                     {comment.author && (
                       <span className="font-medium">{comment.author}</span>
                     )}
-                    {comment.date && <span>{comment.date}</span>}
+                    {comment.date && (
+                      <span>{formatCommentTime(comment.date)}</span>
+                    )}
                   </div>
                 )}
                 {comment.quote && (

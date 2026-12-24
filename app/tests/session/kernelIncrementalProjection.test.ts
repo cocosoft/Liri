@@ -77,6 +77,18 @@ describe('增量投影缓存', () => {
     expect(second.eventCount).toBe(3);
     expect(second.surface.messages.map((m) => m.id)).toEqual(['u1', 'a1']);
     expect(openReadOnlyCalls).toBe(callsBeforeObserve);
+
+    // search / checkpoint / readMessages 复用同一内存投影缓存，不再重复打开只读句柄
+    const search = await runtime.search('s-inc', 'two');
+    expect(search.some((h) => h.id === 'a1')).toBe(true);
+    const cp = await runtime.checkpoint('s-inc', {
+      checkpointId: 'cp-inc',
+      createdAt: 1,
+    });
+    expect(cp.messages.some((m) => m.id === 'a1')).toBe(true);
+    const messages = await runtime.readMessages('s-inc');
+    expect(messages.length).toBe(2);
+    expect(openReadOnlyCalls).toBe(callsBeforeObserve);
     await runtime.close();
   });
 });

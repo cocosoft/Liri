@@ -78,6 +78,8 @@ export interface SessionEventsResponse {
   liveTurnSnapshot?: LiveTurnSnapshot | null;
   /** 事件日志切面 revision（与 SessionObservation.eventRevision 同口径） */
   eventRevision?: string;
+  /** 事实源标识：kernel / legacy */
+  source?: "kernel" | "legacy";
 }
 
 /** 事件投影统计（D7，2026-08-24）——后端 EventMessageDeriver.deriveSessionStats 镜像 */

@@ -77,6 +77,7 @@ import { filterTaskPartitionMessages } from "./messagePartition";
 // 2026-11-11：历史消息的读时覆盖（派生主源 + 投影改写不可见的修复）
 import { applyMessageOverrides } from "./messageOverrides";
 import {
+  SESSION_FACT_SOURCE,
   applySessionProjectionOverlay,
   extractSessionProjectionOverlayFromEvents,
   getSessionGatewayKernelReadProvider,
@@ -98,6 +99,9 @@ import {
 } from "./approvalBlockSelection";
 
 const logger = getLogger("runtime:api:CoreAPIImpl");
+
+/** 可见条目分页的绝对行数上限，防止工具密集单轮把响应体无界放大 */
+const MAX_VISIBLE_PAGE_ROWS = 80;
 
 export class SessionHistoryCursorError extends Error {
   readonly code = "invalid_cursor";
@@ -624,13 +628,13 @@ export class SessionMessagesRead {
         hardCap,
       });
       // C1（2026-10-30）：不切半轮 + 首屏至少覆盖最近 2 轮。
-      //  - 补齐当前轮的上界放宽到 8×hardCap：自主执行会话一轮常达 200+ 条工具记录，
-      //    只有整轮返回，首屏才有"提问 + 回复"（退到 2× 时真机仍只见 AI 文本）；
-      //  - 多补一轮的上界维持 2×hardCap：不让响应体无界膨胀。
+      //  - 补齐当前轮与补轮都设绝对行数上界（MAX_VISIBLE_PAGE_ROWS），
+      //    避免工具密集单轮把 limit=10/maxVisible=5 放大到数百条/700KB 响应体。
+      const expandCap = Math.min(hardCap * 2, MAX_VISIBLE_PAGE_ROWS);
       const start = extendPageStartToWholeRounds(filtered, visibleStart, {
         minRounds: 2,
-        maxRows: hardCap * 2,
-        completeRoundMaxRows: hardCap * 8,
+        maxRows: expandCap,
+        completeRoundMaxRows: expandCap,
       });
       return { messages: filtered.slice(start), hasMore: start > 0 };
     }
@@ -1209,6 +1213,8 @@ export class SessionMessagesRead {
     liveTurnSnapshot?: LiveTurnSnapshot | null;
     /** 事件日志切面 revision（与 SessionObservation.eventRevision 同口径） */
     eventRevision?: string;
+    /** 事实源标识：明确 kernel / legacy，避免客户端把字段缺失误判为异常 */
+    source?: "kernel" | "legacy";
   }> {
     if (!(await this._canReadSession(sessionId))) {
       logger.warn("拒绝读取他人会话事件", { sessionId });
@@ -1270,6 +1276,7 @@ export class SessionMessagesRead {
         hasMore,
         liveTurnSnapshot: liveProjection.snapshot(),
         eventRevision: makeEventRevision(generation, tailSeq, kernelEvents.length),
+        source: SESSION_FACT_SOURCE.kernel,
       };
     }
     // 复用 ChatManager 的事件日志能力（ChatManager 持有 EventLogStorage 实例缓存）
@@ -1331,6 +1338,12 @@ export class SessionMessagesRead {
     // 更早方向是否还有：首条 seq > 1 即说明该侧存在更早事件（seq 自 1 起单调）
     const hasEarlier = events.length > 0 && events[0].seq > 1;
 
-    return { events, tailSeq, hasEarlier, hasMore };
+    return {
+      events,
+      tailSeq,
+      hasEarlier,
+      hasMore,
+      source: SESSION_FACT_SOURCE.legacy,
+    };
   }
 }

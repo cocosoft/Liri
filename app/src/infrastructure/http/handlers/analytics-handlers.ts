@@ -24,16 +24,22 @@
  */
 
 import type http from 'http';
+import { existsSync, readdirSync } from 'fs';
+import { join } from 'path';
 import type { HandlerCtx } from './handler-utils';
 import { getLogger } from '@openliri/infra/monitoring';
 import { getMonitoringService } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
+import { resolveScopedDataDir } from '@openliri/infra/environment';
 // C1（2026-09-30 D-108，`ai` 域 P2）：改经服务层端口
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import {
   KERNEL_HEALTH_LEVEL,
+  SESSION_CANARY_MODE,
+  SessionCanaryPolicyStore,
   evaluateKernelHealth,
   kernelMetrics,
+  type SessionCanaryMode,
 } from '@modules/session';
 // ⚠️ **类型位** app 类型（原文由 ai 域提供）已替换为服务层端口类型。
 // 此处**故意不写完整导入路径** —— 门禁不剥离注释，写了会让「对」复活（见台账 D-77）
@@ -215,6 +221,43 @@ export async function handleHealthReport(
         : kernelHealth.level >= KERNEL_HEALTH_LEVEL.warn
           ? 'warning'
           : 'ok';
+    // 区分“内核未启用/legacy 模式”与“内核健康”：策略缺失默认 off。
+    const dataDir = resolveScopedDataDir();
+    const policyPath = join(dataDir, 'session-kernel-canary.json');
+    const kernelDir = join(dataDir, 'session-kernel');
+    let policyMode: SessionCanaryMode = SESSION_CANARY_MODE.off;
+    let policyLoaded = false;
+    let policyDegraded = false;
+    if (existsSync(policyPath)) {
+      try {
+        const policy = await new SessionCanaryPolicyStore(policyPath).load();
+        policyMode = policy.mode;
+        policyLoaded = true;
+      } catch (policyErr) {
+        policyDegraded = true;
+        logger.warn('healthReport: 内核策略读取失败，按 off 展示', {
+          policyPath,
+          error:
+            policyErr instanceof Error ? policyErr.message : String(policyErr),
+        });
+      }
+    }
+    const kernelEnabled = policyMode !== SESSION_CANARY_MODE.off;
+    let kernelSessionCount = 0;
+    try {
+      if (existsSync(kernelDir)) {
+        kernelSessionCount = readdirSync(kernelDir, {
+          withFileTypes: true,
+        }).filter((entry) => entry.isDirectory() && entry.name.startsWith('s_'))
+          .length;
+      }
+    } catch (dirErr) {
+      // @ignore-catch — 健康报告对目录读取失败降级为 0，不阻断系统状态返回
+      logger.warn('healthReport: 内核会话目录读取失败', {
+        kernelDir,
+        error: dirErr instanceof Error ? dirErr.message : String(dirErr),
+      });
+    }
     const components = [
       {
         name: 'system',
@@ -243,6 +286,11 @@ export async function handleHealthReport(
         components,
         sessionKernel: {
           status: kernelStatus,
+          enabled: kernelEnabled,
+          policyMode,
+          policyLoaded,
+          policyDegraded,
+          kernelSessionCount,
           metrics: kernelHealth.metrics,
         },
         timestamp: Date.now(),

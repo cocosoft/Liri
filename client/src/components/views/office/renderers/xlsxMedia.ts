@@ -51,6 +51,8 @@ export interface XlsxSheetChart extends XlsxFloatingAnchor {
   kind?: XlsxChartKind;
   /** 不支持的复杂图表类型（radarChart / combo 等），渲染为占位卡片 */
   unsupportedKind?: string;
+  /** 柱形/条形图堆积方式（standard 缺省为簇状） */
+  stacking?: "stacked" | "percentStacked";
   title?: string;
   series: XlsxChartSeries[];
   showLegend?: boolean;
@@ -486,6 +488,13 @@ function parseChartXml(xml: string): ParsedChart {
     const barDir = barDirTag ? readXmlAttr(barDirTag, "val") : undefined;
     kind = barDir === "bar" ? "bar" : "column";
   }
+  let stacking: "stacked" | "percentStacked" | undefined;
+  if (primary === "barChart") {
+    const groupingTag = /<(?:[\w-]+:)?grouping\b[^>]*>/.exec(block)?.[0];
+    const grouping = groupingTag ? readXmlAttr(groupingTag, "val") : undefined;
+    if (grouping === "stacked") stacking = "stacked";
+    else if (grouping === "percentStacked") stacking = "percentStacked";
+  }
   const series: XlsxChartSeries[] = [];
   const serRe =
     /<(?:[\w-]+:)?ser\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?ser>/g;
@@ -573,6 +582,7 @@ function parseChartXml(xml: string): ParsedChart {
   }
   return {
     kind,
+    ...(stacking ? { stacking } : {}),
     ...(title ? { title } : {}),
     series,
     showLegend,
@@ -1028,6 +1038,60 @@ function pushCategoryLabels(
   }
 }
 
+interface XlsxStackRange {
+  low: number;
+  high: number;
+}
+
+/** 堆积柱/条形图各分段的数值区间（percentStacked 归一化为 0–100） */
+function computeStackRanges(
+  chart: XlsxSheetChart,
+  count: number,
+): Array<Array<XlsxStackRange | null>> | null {
+  if (!chart.stacking) return null;
+  const percent = chart.stacking === "percentStacked";
+  const totals = new Array<number>(count).fill(0);
+  if (percent) {
+    for (const series of chart.series) {
+      for (let ci = 0; ci < count; ci += 1) {
+        const value = series.values[ci];
+        if (typeof value === "number" && Number.isFinite(value)) {
+          totals[ci]! += Math.abs(value);
+        }
+      }
+    }
+  }
+  const posAcc = new Array<number>(count).fill(0);
+  const negAcc = new Array<number>(count).fill(0);
+  return chart.series.map((series) => {
+    const ranges: Array<XlsxStackRange | null> = [];
+    for (let ci = 0; ci < count; ci += 1) {
+      const raw = series.values[ci];
+      if (raw === null || raw === undefined || !Number.isFinite(raw)) {
+        ranges.push(null);
+        continue;
+      }
+      const value = percent
+        ? totals[ci]! > 0
+          ? (Math.abs(raw) / totals[ci]!) * 100 * (raw < 0 ? -1 : 1)
+          : 0
+        : raw;
+      if (value >= 0) {
+        const low = posAcc[ci]!;
+        const high = low + value;
+        posAcc[ci] = high;
+        ranges.push({ low, high });
+      } else {
+        const high = negAcc[ci]!;
+        const low = high + value;
+        negAcc[ci] = low;
+        ranges.push({ low, high });
+      }
+    }
+    return ranges;
+  });
+}
+
 function buildColumnSvg(
   parts: string[],
   chart: XlsxSheetChart,
@@ -1039,16 +1103,31 @@ function buildColumnSvg(
   h: number,
 ): void {
   const count = categoryCount(chart);
+  const stackedRanges = computeStackRanges(chart, count);
   const values = collectValues(chart);
   if (count === 0 || values.length === 0) {
     pushNoData(parts, w, h);
     return;
   }
-  const { min, max, ticks } = buildTicks(
-    Math.min(...values),
-    Math.max(...values),
-    true,
-  );
+  const percentStacked = chart.stacking === "percentStacked";
+  const extent: number[] = [];
+  if (stackedRanges) {
+    for (const seriesRanges of stackedRanges) {
+      for (const segment of seriesRanges) {
+        if (segment) extent.push(segment.low, segment.high);
+      }
+    }
+  } else {
+    extent.push(...values);
+  }
+  if (extent.length === 0) {
+    pushNoData(parts, w, h);
+    return;
+  }
+  const { min, max, ticks } = percentStacked
+    ? buildTicks(0, 100, true)
+    : buildTicks(Math.min(...extent), Math.max(...extent), true);
+  const tickSuffix = percentStacked ? "%" : "";
   const range = max - min || 1;
   const yOf = (value: number) =>
     plotTop + plotH - ((value - min) / range) * plotH;
@@ -1058,7 +1137,7 @@ function buildColumnSvg(
       `<line x1="${formatNumber(plotLeft)}" y1="${formatNumber(y)}" x2="${formatNumber(plotLeft + plotW)}" y2="${formatNumber(y)}" stroke="#e5e7eb" stroke-width="1"/>`,
     );
     parts.push(
-      `<text x="${formatNumber(plotLeft - 6)}" y="${formatNumber(y + 3)}" text-anchor="end" font-size="10" fill="#6b7280" font-family="sans-serif">${escapeXml(formatNumber(tick))}</text>`,
+      `<text x="${formatNumber(plotLeft - 6)}" y="${formatNumber(y + 3)}" text-anchor="end" font-size="10" fill="#6b7280" font-family="sans-serif">${escapeXml(formatNumber(tick) + tickSuffix)}</text>`,
     );
   }
   parts.push(
@@ -1070,10 +1149,24 @@ function buildColumnSvg(
   const bandW = plotW / count;
   const seriesCount = Math.max(1, chart.series.length);
   const groupW = Math.max(2, Math.min(bandW * 0.7, 48));
-  const barW = Math.max(0.5, groupW / seriesCount);
+  const barW = stackedRanges ? groupW : Math.max(0.5, groupW / seriesCount);
   const zeroY = yOf(Math.max(min, Math.min(max, 0)));
   chart.series.forEach((series, si) => {
     const color = seriesColor(chart, si);
+    if (stackedRanges) {
+      const ranges = stackedRanges[si] ?? [];
+      for (let ci = 0; ci < count; ci += 1) {
+        const segment = ranges[ci];
+        if (!segment) continue;
+        const yTop = yOf(segment.high);
+        const yBottom = yOf(segment.low);
+        const x = plotLeft + bandW * ci + (bandW - groupW) / 2;
+        parts.push(
+          `<rect x="${formatNumber(x)}" y="${formatNumber(Math.min(yTop, yBottom))}" width="${formatNumber(Math.max(0.5, barW - 1))}" height="${formatNumber(Math.max(0.5, Math.abs(yBottom - yTop)))}" fill="${color}"/>`,
+        );
+      }
+      return;
+    }
     series.values.forEach((value, ci) => {
       if (value === null || !Number.isFinite(value)) return;
       const yValue = yOf(value);
@@ -1099,16 +1192,31 @@ function buildBarSvg(
   h: number,
 ): void {
   const count = categoryCount(chart);
+  const stackedRanges = computeStackRanges(chart, count);
   const values = collectValues(chart);
   if (count === 0 || values.length === 0) {
     pushNoData(parts, w, h);
     return;
   }
-  const { min, max, ticks } = buildTicks(
-    Math.min(...values),
-    Math.max(...values),
-    true,
-  );
+  const percentStacked = chart.stacking === "percentStacked";
+  const extent: number[] = [];
+  if (stackedRanges) {
+    for (const seriesRanges of stackedRanges) {
+      for (const segment of seriesRanges) {
+        if (segment) extent.push(segment.low, segment.high);
+      }
+    }
+  } else {
+    extent.push(...values);
+  }
+  if (extent.length === 0) {
+    pushNoData(parts, w, h);
+    return;
+  }
+  const { min, max, ticks } = percentStacked
+    ? buildTicks(0, 100, true)
+    : buildTicks(Math.min(...extent), Math.max(...extent), true);
+  const tickSuffix = percentStacked ? "%" : "";
   const range = max - min || 1;
   const xOf = (value: number) =>
     plotLeft + ((value - min) / range) * plotW;
@@ -1118,7 +1226,7 @@ function buildBarSvg(
       `<line x1="${formatNumber(x)}" y1="${formatNumber(plotTop)}" x2="${formatNumber(x)}" y2="${formatNumber(plotTop + plotH)}" stroke="#e5e7eb" stroke-width="1"/>`,
     );
     parts.push(
-      `<text x="${formatNumber(x)}" y="${formatNumber(plotTop + plotH + 14)}" text-anchor="middle" font-size="10" fill="#6b7280" font-family="sans-serif">${escapeXml(formatNumber(tick))}</text>`,
+      `<text x="${formatNumber(x)}" y="${formatNumber(plotTop + plotH + 14)}" text-anchor="middle" font-size="10" fill="#6b7280" font-family="sans-serif">${escapeXml(formatNumber(tick) + tickSuffix)}</text>`,
     );
   }
   parts.push(
@@ -1130,10 +1238,24 @@ function buildBarSvg(
   const bandH = plotH / count;
   const seriesCount = Math.max(1, chart.series.length);
   const groupH = Math.max(2, Math.min(bandH * 0.7, 36));
-  const barH = Math.max(0.5, groupH / seriesCount);
+  const barH = stackedRanges ? groupH : Math.max(0.5, groupH / seriesCount);
   const zeroX = xOf(Math.max(min, Math.min(max, 0)));
   chart.series.forEach((series, si) => {
     const color = seriesColor(chart, si);
+    if (stackedRanges) {
+      const ranges = stackedRanges[si] ?? [];
+      for (let ci = 0; ci < count; ci += 1) {
+        const segment = ranges[ci];
+        if (!segment) continue;
+        const xLeft = xOf(segment.low);
+        const xRight = xOf(segment.high);
+        const y = plotTop + bandH * ci + (bandH - groupH) / 2;
+        parts.push(
+          `<rect x="${formatNumber(Math.min(xLeft, xRight))}" y="${formatNumber(y)}" width="${formatNumber(Math.max(0.5, Math.abs(xRight - xLeft)))}" height="${formatNumber(Math.max(0.5, groupH - 1))}" fill="${color}"/>`,
+        );
+      }
+      return;
+    }
     series.values.forEach((value, ci) => {
       if (value === null || !Number.isFinite(value)) return;
       const xValue = xOf(value);

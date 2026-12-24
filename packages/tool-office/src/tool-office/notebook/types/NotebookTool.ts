@@ -41,7 +41,10 @@ export interface NotebookTool {
    * 执行单元格
    * @param notebookId 所属 notebook id（用于隔离 REPL kernel；省略时使用默认归属）
    */
-  executeCell(cell: CodeCell, notebookId?: string): Promise<CellExecutionResult>;
+  executeCell(
+    cell: CodeCell,
+    notebookId?: string
+  ): Promise<CellExecutionResult>;
 
   /**
    * 执行所有单元格

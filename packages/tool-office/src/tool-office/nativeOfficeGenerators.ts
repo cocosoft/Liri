@@ -767,7 +767,9 @@ function pptxTableHeight(rows: string[][]): number {
 function pptxPictureHeight(asset: EmbeddedImage): number {
   const cx = 7_000_000;
   const ratio =
-    asset.widthPx > 0 && asset.heightPx > 0 ? asset.heightPx / asset.widthPx : 0.75;
+    asset.widthPx > 0 && asset.heightPx > 0
+      ? asset.heightPx / asset.widthPx
+      : 0.75;
   return Math.max(800_000, Math.min(3_000_000, Math.round(cx * ratio)));
 }
 
@@ -777,7 +779,7 @@ interface PptxBodyItem {
 }
 
 interface PptxVisualItem {
-  kind: "table" | "image";
+  kind: 'table' | 'image';
   height: number;
   y: number;
   table?: string[][];
@@ -792,7 +794,7 @@ interface PptxLayoutPage {
 function renderPptxSlideXml(
   titleText: string,
   page: PptxLayoutPage,
-  langTag: string,
+  langTag: string
 ): string {
   const bodyHeight = page.bodyItems.reduce((sum, item) => sum + item.height, 0);
   const bodyParagraphs =
@@ -913,7 +915,7 @@ function buildPptxSlideLayouts(
     bodyUsed += item.height;
   }
 
-  const visuals: Array<Omit<PptxVisualItem, "y">> = [];
+  const visuals: Array<Omit<PptxVisualItem, 'y'>> = [];
   for (const table of slide.tables) {
     visuals.push({ kind: 'table', height: pptxTableHeight(table), table });
   }
@@ -949,8 +951,8 @@ function buildPptxSlideLayouts(
     renderPptxSlideXml(
       pageIndex === 0 ? baseTitle : `${baseTitle}（续）`,
       page,
-      langTag,
-    ),
+      langTag
+    )
   );
 }
 
@@ -1000,7 +1002,11 @@ export function createNativePptx(
     for (const image of slide.images) {
       imageCounter++;
       const relId = `rId${imageCounter + 1}`;
-      const embedded = loadImageAsset(image, relId, `${sourceIndex}_${imageCounter}`);
+      const embedded = loadImageAsset(
+        image,
+        relId,
+        `${sourceIndex}_${imageCounter}`
+      );
       if (!embedded) continue;
       mediaEntries.push({
         name: `ppt/media/${embedded.mediaName}`,

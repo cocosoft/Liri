@@ -89,7 +89,10 @@ export interface NotebookTool {
     language: string
   ): Promise<CodeCell>;
   addMarkdownCell(notebook: Notebook, content: string): Promise<MarkdownCell>;
-  executeCell(cell: CodeCell, notebookId?: string): Promise<CellExecutionResult>;
+  executeCell(
+    cell: CodeCell,
+    notebookId?: string
+  ): Promise<CellExecutionResult>;
   executeAllCells(notebook: Notebook): Promise<CellExecutionResult[]>;
   exportNotebook(
     notebook: Notebook,

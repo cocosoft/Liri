@@ -9,10 +9,7 @@ import { NotebookImpl } from './types/Notebook.js';
 // C1（2026-10-09）：notebook/cell id 熵源改用 crypto
 import { randomIdSuffix } from '@openliri/infra/utils/common';
 import { CodeCellImpl, MarkdownCellImpl } from './types/Cell.js';
-import {
-  CELL_OUTPUT_TYPES,
-  CellExecutionState,
-} from './types/NotebookTool.js';
+import { CELL_OUTPUT_TYPES, CellExecutionState } from './types/NotebookTool.js';
 import type {
   Notebook,
   Cell,
@@ -72,7 +69,10 @@ function parseJupyterOutputs(raw: unknown): CellOutput[] {
         content: evalue ? `${ename}: ${evalue}` : ename,
         metadata,
       });
-    } else if (outputType === 'execute_result' || outputType === 'display_data') {
+    } else if (
+      outputType === 'execute_result' ||
+      outputType === 'display_data'
+    ) {
       const data =
         obj.data && typeof obj.data === 'object'
           ? (obj.data as Record<string, unknown>)

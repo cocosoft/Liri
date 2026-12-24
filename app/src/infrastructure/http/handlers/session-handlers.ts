@@ -56,6 +56,8 @@ import {
   validateWorkspacePathInput,
 } from './session-handlers-utils';
 import { paginateSessions } from './sessionPagination';
+import { truncateMessagesPayloadForTransport } from './sessionMessageBlockTransport';
+import { sendJsonPayload } from './jsonResponse';
 // 2026-11-11：`AppError` 用于把自主度 × 权限档冲突映射成 400（见下方 catch）
 import {
   AppError,
@@ -559,18 +561,8 @@ export async function handleGetSessionMessages(
         ),
       };
     }
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    // N-55 分段计时（2026-09-20）：响应序列化（映射/派生在 CoreAPI 内，这里测 stringify + 写入）
-    // 日志级别为 DEBUG（2026-09-20 由 INFO 降级）：常规会话读每次产生 2 行计时噪音，
-    // 需要观测时把日志级别调到 DEBUG 即可。
-    const serStart = Date.now();
-    const body = JSON.stringify(payload);
-    logger.debug('[perf] getSessionMessages.serialize', {
-      sessionId,
-      serializeMs: Date.now() - serStart,
-      bytes: body.length,
-    });
-    res.end(body);
+    payload = truncateMessagesPayloadForTransport(payload);
+    sendJsonPayload(req, res, payload);
   } catch (err) {
     if (
       err instanceof Error &&

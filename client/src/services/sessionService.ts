@@ -2,6 +2,7 @@ import type {
   ApprovalMode,
   LiriEvent,
   Message,
+  MessageBlock,
   Session,
   SecurityTier,
   SecurityTierPreset,
@@ -1053,6 +1054,57 @@ export const sessionService = {
         return [];
       },
     );
+  },
+
+  /**
+   * 按需回补单条消息更早的过程块（首屏只带尾部窗口，避免单页数百 KB）。
+   */
+  loadMessageBlocks: async (
+    sessionId: string,
+    messageId: string,
+    offset: number,
+    limit = 40,
+  ): Promise<{
+    blocks: MessageBlock[];
+    offset: number;
+    total: number;
+    hasEarlier: boolean;
+    hasLater: boolean;
+  } | null> => {
+    try {
+      const qs = new URLSearchParams({
+        offset: String(Math.max(0, Math.floor(offset))),
+        limit: String(Math.max(1, Math.floor(limit))),
+      });
+      const res = await apiHttp.get<{
+        blocks?: MessageBlock[];
+        offset?: number;
+        total?: number;
+        hasEarlier?: boolean;
+        hasLater?: boolean;
+      }>(`${ENDPOINTS.session.messageBlocks(sessionId, messageId)}?${qs}`);
+      if (res.ok && res.data && Array.isArray(res.data.blocks)) {
+        return {
+          blocks: res.data.blocks,
+          offset:
+            typeof res.data.offset === "number" ? res.data.offset : 0,
+          total: typeof res.data.total === "number" ? res.data.total : 0,
+          hasEarlier: res.data.hasEarlier === true,
+          hasLater: res.data.hasLater === true,
+        };
+      }
+      logger.warn("加载更早消息块失败", {
+        sessionId,
+        messageId,
+        error: res.error,
+      });
+    } catch (e) {
+      handleClientError(e, {
+        module: "services:session",
+        action: "loadMessageBlocks",
+      });
+    }
+    return null;
   },
 
   /**

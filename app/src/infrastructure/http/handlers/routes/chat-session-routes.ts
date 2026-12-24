@@ -70,6 +70,7 @@ import {
   handleDeleteMessage,
   handleTruncateMessages,
 } from '../message-handlers';
+import { handleGetSessionMessageBlocks } from '../session-message-blocks-handler';
 // 2026-12-05（会话工作目录显示与修改）：生效工作目录只读快照
 import { handleGetSessionWorkspace } from '../session-workspace-handlers';
 import { handleSteerSession } from '../steer-handlers';
@@ -209,6 +210,22 @@ async function dispatchSessionMessageRoutes(
     const sid = requireSessionId(url, /^\/v1\/sessions\/(.+)\/messages$/, res);
     if (sid === null) return true;
     await handleGetSessionMessages(handlerCtx, req, res, sid);
+    return true;
+  }
+  if (
+    method === 'GET' &&
+    url.match(/^\/v1\/sessions\/(.+)\/messages\/(.+)\/blocks$/)
+  ) {
+    const match = url.match(
+      /^\/v1\/sessions\/(.+)\/messages\/(.+)\/blocks$/
+    );
+    const sid = requireSessionId(
+      url,
+      /^\/v1\/sessions\/(.+)\/messages\/(.+)\/blocks$/,
+      res
+    );
+    if (sid === null) return true;
+    await handleGetSessionMessageBlocks(handlerCtx, req, res, sid, match![2]);
     return true;
   }
   // B2（2026-10-30）：按轮摘要（绝对轮号）—— 轮次导航一次请求补齐未加载轮次

@@ -1472,6 +1472,47 @@ function AssistantMessage({
     [sessionFiles],
   );
 
+  // 首屏传输层可能只带尾部过程块；用户点击后按 offset 向前回补，不修改事件事实源。
+  const serverBlocksOffset = message.blocksOffset ?? 0;
+  const [earlierBlocks, setEarlierBlocks] = useState<MessageBlock[]>([]);
+  const [loadedBlocksOffset, setLoadedBlocksOffset] =
+    useState(serverBlocksOffset);
+  const [loadingEarlierBlocks, setLoadingEarlierBlocks] = useState(false);
+  useEffect(() => {
+    setEarlierBlocks([]);
+    setLoadedBlocksOffset(serverBlocksOffset);
+    setLoadingEarlierBlocks(false);
+  }, [message.id, serverBlocksOffset]);
+  const loadEarlierBlocks = async (): Promise<void> => {
+    if (loadedBlocksOffset <= 0 || loadingEarlierBlocks) return;
+    setLoadingEarlierBlocks(true);
+    try {
+      const limit = 32;
+      const offset = Math.max(0, loadedBlocksOffset - limit);
+      const page = await sessionService.loadMessageBlocks(
+        message.session_id,
+        message.id,
+        offset,
+        loadedBlocksOffset - offset,
+      );
+      if (page) {
+        setEarlierBlocks((prev) => [...page.blocks, ...prev]);
+        setLoadedBlocksOffset(page.offset);
+      }
+    } catch (e) {
+      handleClientError(e, {
+        module: "components:ChatMessage",
+        action: "loadEarlierBlocks",
+      });
+    } finally {
+      setLoadingEarlierBlocks(false);
+    }
+  };
+  const sourceBlocks =
+    earlierBlocks.length > 0 && message.blocks
+      ? [...earlierBlocks, ...message.blocks]
+      : message.blocks;
+
   // 优先使用 blocks 渲染。
   // H-FIX：blocks 存在但仅含 status/progress 临时块时，仍走兜底从 content 重建，
   // 避免流式过程中状态块被落盘而正文 text 块缺失时前端无正文。
@@ -1483,11 +1524,11 @@ function AssistantMessage({
   // 修复：无论走哪个分支，最后统一调用 ensureTextBlockFromContent 补 text 块兜底。
   let blocks: MessageBlock[];
   if (
-    message.blocks &&
-    message.blocks.length > 0 &&
-    hasMeaningfulContentBlocks(message.blocks)
+    sourceBlocks &&
+    sourceBlocks.length > 0 &&
+    hasMeaningfulContentBlocks(sourceBlocks)
   ) {
-    blocks = message.blocks.map((b) => ({ ...b }));
+    blocks = sourceBlocks.map((b) => ({ ...b }));
   } else {
     blocks = buildFallbackBlocks(message);
   }
@@ -1679,6 +1720,23 @@ function AssistantMessage({
           改为显式开关（能力保留，默认整洁）。 */}
       {import.meta.env.VITE_SHOW_DEBUG === "true" && (
         <DebugBlockInfo blocks={blocks} messageId={message.id} />
+      )}
+      {loadedBlocksOffset > 0 && (
+        <div className="mb-1">
+          <button
+            type="button"
+            onClick={() => void loadEarlierBlocks()}
+            disabled={loadingEarlierBlocks || isStreaming}
+            className="rounded border border-gray-300/70 px-2 py-0.5 text-[11px] text-gray-600 hover:bg-gray-100 disabled:opacity-50 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-800"
+          >
+            {loadingEarlierBlocks
+              ? t("chat.loadingEarlierBlocks", "正在加载更早过程…")
+              : t(
+                  "chat.loadEarlierBlocks",
+                  `加载更早过程（剩余 ${loadedBlocksOffset} 块）`,
+                )}
+          </button>
+        </div>
       )}
       {renderedContent}
       {/* 2026-11-03 P1：本轮终止原因徽标（`turn/end.terminationReason`）——

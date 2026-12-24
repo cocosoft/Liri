@@ -590,15 +590,17 @@ export function fitPptxSvgTextOverflow(svg: string): string {
       };
       let contentHeight = measureContentHeight();
       if (contentHeight <= originalHeight + overflowTolerance) continue;
-      // 仅轻微超出（不足半行）多来自行距取整或 PowerPoint 允许的少量溢出：
-      // 缩字会让每行放下更多字、改变折行位置（反而偏离真值），直接扩高更接近真值。
+      // PowerPoint 对 noAutofit 文本框允许行框略微溢出（常见约半行）：
+      // 不足一行 80% 的超出不缩字，缩字会让每行放下更多字、改变折行位置（反而偏离真值），
+      // 直接扩高更接近真值。
       const firstBlock = inner.firstElementChild as HTMLElement | null;
       const firstLineHeight = firstBlock
         ? parseFloat(getComputedStyle(firstBlock).lineHeight)
         : 0;
       const looksLikeExtraLine =
-        !(firstLineHeight > 0) ||
-        contentHeight - originalHeight > firstLineHeight * 0.5;
+        (justify === "center" || justify === "flex-end") &&
+        (!(firstLineHeight > 0) ||
+          contentHeight - originalHeight > firstLineHeight * 0.8);
       // 浏览器缺少 PowerPoint 的 CJK 标点压缩/悬挂，可能多折一行把文字撑出带底色的形状。
       // 先最多轻微缩字 ~9% 尝试在原框内放下（远比把白字溢出到形状外更接近真值）。
       if (looksLikeExtraLine) {

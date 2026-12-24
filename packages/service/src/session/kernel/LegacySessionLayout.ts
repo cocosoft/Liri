@@ -18,6 +18,11 @@ export interface LegacySessionSource {
   hasEvents: boolean;
 }
 
+export interface LegacySessionListOptions {
+  /** 是否把空会话目录（无 messages/events 文件）也纳入结果（清理/盘点用） */
+  includeEmpty?: boolean;
+}
+
 async function isFile(filePath: string): Promise<boolean> {
   try {
     const st = await fs.stat(filePath);
@@ -53,6 +58,7 @@ async function describeSessionDir(
 
 export async function listLegacySessionSources(
   legacySessionsDir: string,
+  options: LegacySessionListOptions = {},
 ): Promise<LegacySessionSource[]> {
   let entries: Array<{ isDirectory(): boolean; name: string }>;
   try {
@@ -87,12 +93,25 @@ export async function listLegacySessionSources(
       /^[0-9a-f]{8}$/.test(entry.name);
     if (isBucket) {
       for (const child of sessionChildren) {
+        const childDir = path.join(dir, child.name);
         const described = await describeSessionDir(
           child.name,
           entry.name,
-          path.join(dir, child.name),
+          childDir,
         );
-        if (described) sources.push(described);
+        if (described) {
+          sources.push(described);
+        } else if (options.includeEmpty === true) {
+          sources.push({
+            sessionId: child.name,
+            hashDir: entry.name,
+            sessionDir: childDir,
+            messagesFilePath: path.join(childDir, "messages.jsonl"),
+            eventsFilePath: path.join(childDir, "events.jsonl"),
+            hasMessages: false,
+            hasEvents: false,
+          });
+        }
       }
       continue;
     }

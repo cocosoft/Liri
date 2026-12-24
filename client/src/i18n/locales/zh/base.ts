@@ -949,6 +949,8 @@ const zhBase = {
     // P1-6b（2026-09-27）：分页游标缺失时的可见反馈（避免"按钮点了没反应"）
     loadOlder: "↑ 加载更早消息",
     loadingOlder: "加载中…",
+    loadEarlierBlocks: "加载更早过程（剩余 {{remaining}} 块）",
+    loadingEarlierBlocks: "正在加载更早过程…",
     loadOlderUnavailableLabel: "↑ 更早消息暂不可加载",
     loadOlderUnavailable:
       "更早消息暂时无法加载（已记录该问题；可先用「导出会话」查看完整历史）",

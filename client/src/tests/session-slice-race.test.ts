@@ -39,6 +39,7 @@ vi.mock("../stores/chat", () => ({
       messages: [],
       setHasOlder: vi.fn(),
       setOldestSeq: vi.fn(),
+      setHistoryPaging: vi.fn(),
     }),
     setState: vi.fn(),
   },
@@ -51,6 +52,8 @@ vi.mock("../stores/chat/chatCoordinator", () => ({
     abortPausedStream: vi.fn().mockResolvedValue(undefined),
     loadMessages: vi.fn().mockResolvedValue(undefined),
     clearMessages: vi.fn().mockResolvedValue(undefined),
+    clearSessionQueue: vi.fn().mockResolvedValue(undefined),
+    mergeRefreshedMessages: vi.fn().mockResolvedValue(undefined),
   },
 }));
 vi.mock("../utils/handleError", () => ({
@@ -256,9 +259,10 @@ describe("sessionSlice 竞态守卫（P0-1）", () => {
 
     expect(useTestStore.getState().currentSessionId).toBe("sess-A");
     expect(mockCoordinator.loadMessages).toHaveBeenCalledTimes(1);
-    expect(mockCoordinator.loadMessages).toHaveBeenCalledWith([
-      expect.objectContaining({ id: "m1" }),
-    ]);
+    expect(mockCoordinator.loadMessages).toHaveBeenCalledWith(
+      [expect.objectContaining({ id: "m1" })],
+      "sess-A",
+    );
     // P1-20：切换会话清空仅属于上一会话的临时 UI 状态
     expect(useChatStore.setState).toHaveBeenCalledWith(
       expect.objectContaining({

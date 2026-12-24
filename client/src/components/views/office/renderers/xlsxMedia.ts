@@ -1552,10 +1552,21 @@ export function buildXlsxChartSvg(
   const legendItems: Array<{ label: string; color: string }> = [];
   if (chart.kind === "pie" || chart.kind === "doughnut") {
     const first = chart.series[0];
-    first?.categories.forEach((label, index) => {
+    // 与 buildPieSvg 一致：仅正值参与扇区/环形绘制，图例按过滤后的顺序分配颜色，
+    // 否则存在 0/负值时图例颜色会与实际扇区错位
+    (first?.values ?? []).forEach((value, index) => {
+      if (
+        value === null ||
+        value === undefined ||
+        !Number.isFinite(value) ||
+        value <= 0
+      ) {
+        return;
+      }
       legendItems.push({
-        label: label || `#${index + 1}`,
-        color: CHART_PALETTE[index % CHART_PALETTE.length]!,
+        label: first?.categories[index] || `#${index + 1}`,
+        color:
+          CHART_PALETTE[legendItems.length % CHART_PALETTE.length]!,
       });
     });
   } else {

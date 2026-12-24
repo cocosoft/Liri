@@ -434,4 +434,33 @@ describe("xlsxMedia 内嵌图片与图表", () => {
     expect(svg).toContain("甲");
     expect(svg).toContain("乙");
   });
+
+  it("饼图/环形图含 0 或负值时图例与有效扇区颜色顺序一致", () => {
+    const chart: XlsxSheetChart = {
+      fromRow: 0,
+      fromCol: 0,
+      fromRowOffsetPx: 0,
+      fromColOffsetPx: 0,
+      width: 300,
+      height: 200,
+      kind: "pie",
+      showLegend: true,
+      series: [
+        {
+          name: "占比",
+          categories: ["甲", "乙(零值)", "丙(负值)", "丁"],
+          values: [10, 0, -5, 30],
+        },
+      ],
+    };
+    const svg = buildXlsxChartSvg(chart, 360, 220);
+    const legend = /<g data-chart-legend="true">([\s\S]*?)<\/g>/.exec(svg)?.[1] ?? "";
+    expect(legend).toContain(">甲<");
+    expect(legend).not.toContain("乙(零值)");
+    expect(legend).not.toContain("丙(负值)");
+    expect(legend).toContain(">丁<");
+    // 有效扇区为「甲」「丁」，颜色依次为调色板第 1/2 色
+    expect(legend).toContain('fill="#4472C4"');
+    expect(legend).toContain('fill="#ED7D31"');
+  });
 });

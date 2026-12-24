@@ -18,6 +18,7 @@ import {
 import { getLogger } from '@openliri/infra/monitoring';
 import {
   KernelSessionRuntime,
+  SessionMessageSnapshotStore,
   SessionNotFoundError,
   SessionStatus,
   type SessionGatewayKernelRead,
@@ -387,6 +388,9 @@ export class KernelRuntimeProvider {
       );
       await port.delete(sessionId);
     }
+    await new SessionMessageSnapshotStore(
+      join(dataDir, KERNEL_SESSIONS_DIR_NAME)
+    ).remove(sessionId);
     if (this.policyStore) {
       try {
         const policy = await this.policyStore.load();

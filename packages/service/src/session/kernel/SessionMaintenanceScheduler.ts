@@ -20,7 +20,8 @@ import { getLogger } from "@openliri/infra/monitoring";
 
 const logger = getLogger("session:kernel:maintenanceScheduler");
 const DEFAULT_COLD_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
-const MAX_INTERVAL_MS = 2_147_483_647;
+// 与 2^31-1（32 位定时器上限）等价
+const MAX_INTERVAL_MS = Math.pow(2, 31) - 1;
 
 export interface SessionMaintenanceSchedulerOptions {
   legacySessionsDir: string;
@@ -84,6 +85,21 @@ export class SessionMaintenanceScheduler {
     if (this.timer !== null) {
       clearInterval(this.timer);
       this.timer = null;
+    }
+  }
+
+  /** 停止调度并等待正在执行的 tick 结束（关闭链使用）。 */
+  async stopAndWait(): Promise<void> {
+    this.stop();
+    const inFlight = this.inFlight;
+    if (!inFlight) return;
+    try {
+      await inFlight;
+    } catch (err) {
+      // @ignore-catch — tick 内部已聚合 failures；关闭链等待完成即可
+      logger.debug("maintenanceScheduler: stopAndWait 忽略 tick 异常", {
+        error: err instanceof Error ? err.message : String(err),
+      });
     }
   }
 

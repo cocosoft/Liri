@@ -8,6 +8,7 @@ import {
   type SessionMaintenanceSchedulerOptions,
 } from '@modules/session/kernel/SessionMaintenanceScheduler';
 import {
+  isSessionMaintenanceExecuteEnabled,
   parseSessionMaintenanceIntervalMs,
   startSessionMaintenanceBootstrap,
 } from '../../src/bootstrap/sessionMaintenanceBootstrap';
@@ -167,6 +168,35 @@ describe('SessionMaintenanceScheduler', () => {
     expect(report.compressed).toBe(0);
   });
 
+  test('stopAndWait 等待在飞 tick 完成后再返回', async () => {
+    const root = newRoot();
+    const opts = schedulerOptions(root);
+    await seedSession(opts.kernelSessionsDir, 's-cold');
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const scheduler = new SessionMaintenanceScheduler({
+      ...opts,
+      compressLog: async ({ sessionId }) => {
+        await gate;
+        return { sessionId, compressed: true, dryRun: false };
+      },
+    });
+    const tick = scheduler.tick();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    let stopped = false;
+    const stopping = scheduler.stopAndWait().then(() => {
+      stopped = true;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(stopped).toBe(false);
+    release();
+    await stopping;
+    expect(stopped).toBe(true);
+    await tick;
+  });
+
   test('tick 重叠时串行化，同一时间只执行一次维护', async () => {
     const root = newRoot();
     const opts = schedulerOptions(root);
@@ -220,6 +250,22 @@ describe('sessionMaintenanceBootstrap', () => {
         LIRI_SESSION_MAINTENANCE_INTERVAL_MS: '2592000000',
       } as NodeJS.ProcessEnv),
     ).toBe(0);
+  });
+
+  test('后台执行开关默认关闭，仅显式 EXECUTE=1 开启', () => {
+    expect(isSessionMaintenanceExecuteEnabled({} as NodeJS.ProcessEnv)).toBe(
+      false,
+    );
+    expect(
+      isSessionMaintenanceExecuteEnabled({
+        LIRI_SESSION_MAINTENANCE_EXECUTE: '0',
+      } as NodeJS.ProcessEnv),
+    ).toBe(false);
+    expect(
+      isSessionMaintenanceExecuteEnabled({
+        LIRI_SESSION_MAINTENANCE_EXECUTE: '1',
+      } as NodeJS.ProcessEnv),
+    ).toBe(true);
   });
 
   test('无显式间隔环境变量时 bootstrap 返回 null', () => {

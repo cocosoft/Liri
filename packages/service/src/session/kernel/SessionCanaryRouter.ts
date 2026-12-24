@@ -55,7 +55,14 @@ export class SessionCanaryRouter {
     });
 
     let shadow;
-    if (desired === SESSION_FACT_SOURCE.kernel && !isNewSession) {
+    // 已切换会话由 gate 直接返回 already-switched；旧投影在内核写入后已冻结，
+    // 每次读取都重扫全量 legacy/kernel 事件只会造成数百毫秒读延迟，必须跳过。
+    const alreadySwitched = policy.switched.includes(sessionId);
+    if (
+      desired === SESSION_FACT_SOURCE.kernel &&
+      !isNewSession &&
+      !alreadySwitched
+    ) {
       shadow = await scanSessionShadow({
         sessionId,
         legacyFilePath: this.options.legacyFilePathForSession(sessionId),

@@ -132,4 +132,28 @@ describe('canary 路由编排（P3）', () => {
     expect(d.source).toBe(SESSION_FACT_SOURCE.legacy);
     expect(d.reason).toBe(CANARY_GATE_REASON.shadowMissing);
   });
+
+  test('已切换会话免影子重扫，直接内核且不读取旧投影', async () => {
+    const root = newRoot();
+    const port = new JsonlSessionPersistence(join(root, 'kernel'));
+    const store = new SessionCanaryPolicyStore(join(root, 'canary.json'));
+    let legacyReadCalls = 0;
+    const router = new SessionCanaryRouter({
+      store,
+      port,
+      legacyFilePathForSession: () => {
+        legacyReadCalls += 1;
+        throw new Error('switched session must not scan legacy projection');
+      },
+    });
+    await store.save({
+      ...DEFAULT_SESSION_CANARY_POLICY,
+      mode: 'all',
+      switched: ['s-switched'],
+    });
+    const d = await router.decide('s-switched');
+    expect(d.source).toBe(SESSION_FACT_SOURCE.kernel);
+    expect(d.reason).toBe(CANARY_GATE_REASON.alreadySwitched);
+    expect(legacyReadCalls).toBe(0);
+  });
 });

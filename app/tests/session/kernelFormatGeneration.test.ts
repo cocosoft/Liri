@@ -144,6 +144,35 @@ describe('内核格式代际迁移与回退（T8）', () => {
     ).rejects.toThrow();
   });
 
+  test('旧代流式迁移：忽略物理尾半行、发布新代且旧代字节不变', async () => {
+    const root = newRoot();
+    const { sessionDir } = await writeV1(root);
+    const oldEventsPath = join(sessionDir, 'events.jsonl');
+    const raw = readFileSync(oldEventsPath, 'utf-8');
+    writeFileSync(
+      oldEventsPath,
+      `${raw}{"type":"user/message","seq":4`,
+      'utf-8'
+    );
+    const oldRaw = readFileSync(oldEventsPath, 'utf-8');
+    const portV2 = new JsonlSessionPersistence(join(root, 'kernel'), {
+      currentGeneration: 2,
+      migrations: [v1ToV2],
+    });
+    const writer = await portV2.openForWrite('s-fmt');
+    await writer.close();
+    expect(
+      JSON.parse(readFileSync(join(sessionDir, 'format.json'), 'utf-8'))
+        .generation
+    ).toBe(2);
+    expect(readFileSync(oldEventsPath, 'utf-8')).toBe(oldRaw);
+    const reader = await portV2.openReadOnly('s-fmt');
+    const seqs = [];
+    for await (const e of reader.readAll()) seqs.push(e.seq);
+    await reader.close();
+    expect(seqs).toEqual([1, 2, 3]);
+  });
+
   test('seq 不连续：只读、写打开与 verifyFormat 均 fail-closed', async () => {
     const root = newRoot();
     const { sessionDir } = await writeV1(root);

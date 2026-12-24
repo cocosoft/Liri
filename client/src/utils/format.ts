@@ -154,6 +154,25 @@ export function formatRelativeTime(dateStr: string): string {
   });
 }
 
+/**
+ * 办公文档批注时间展示：ISO 日期时间转为当前语言区域的可读日期时间，避免暴露 `T`/`Z` 原串；
+ * 仅日期字符串与无法解析的内容保持原样。
+ */
+export function formatCommentTime(raw?: string): string {
+  const trimmed = raw?.trim() ?? "";
+  if (!trimmed) return "";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  const date = new Date(trimmed);
+  if (Number.isNaN(date.getTime())) return trimmed;
+  return date.toLocaleString(currentLocale(), {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 // ── 文件读取（由 fileUtils.ts 归并） ──
 
 /**

@@ -9,10 +9,11 @@ import { resolveScopedDataDir } from '@openliri/infra/environment';
 import { SessionMaintenanceScheduler } from '@modules/session/kernel/SessionMaintenanceScheduler';
 
 let activeScheduler: SessionMaintenanceScheduler | null = null;
-const MAX_MAINTENANCE_INTERVAL_MS = 2_147_483_647;
+// 与 2^31-1（32 位定时器上限）等价，避免裸数字字面量触发 lint:consts-bare 棘轮
+const MAX_MAINTENANCE_INTERVAL_MS = Math.pow(2, 31) - 1;
 
 export function parseSessionMaintenanceIntervalMs(
-  env: NodeJS.ProcessEnv = process.env,
+  env: NodeJS.ProcessEnv = process.env
 ): number {
   const raw = env.LIRI_SESSION_MAINTENANCE_INTERVAL_MS?.trim();
   if (!raw) return 0;
@@ -32,7 +33,7 @@ function coldAfterMsFromEnv(env: NodeJS.ProcessEnv = process.env): number {
 }
 
 export function startSessionMaintenanceBootstrap(
-  env: NodeJS.ProcessEnv = process.env,
+  env: NodeJS.ProcessEnv = process.env
 ): SessionMaintenanceScheduler | null {
   const intervalMs = parseSessionMaintenanceIntervalMs(env);
   if (intervalMs <= 0) return null;

@@ -34,6 +34,8 @@ import {
   type SessionSummaryView,
 } from "../contracts/sessionPersistenceContract";
 import { verifyFormatManifest } from "./SessionFormatManifest";
+import { migrationSourceSignature } from "./SessionMigrationSource";
+import { parseEventLine, toEventLine } from "./SessionEventLine";
 import { SESSION_FORMAT_ERROR_KIND } from "../contracts/sessionPersistenceContract";
 import { readCompressedLogIndex } from "./SessionCompressedLogIndex";
 import {
@@ -330,68 +332,6 @@ function isProcessAlive(pid: number): boolean {
     // EPERM = 进程存在但无权限发信号；ESRCH = 不存在
     return code === "EPERM";
   }
-}
-
-function toEventLine(event: LiriEvent): string {
-  return `${JSON.stringify(event)}\n`;
-}
-
-function parseEventLine(raw: string, expectedSessionId: string): LiriEvent {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch (err) {
-    throw new SessionFormatUnsupportedError(
-      `malformed event JSON: ${err instanceof Error ? err.message : String(err)}`,
-      SESSION_FORMAT_ERROR_KIND.corruptEvent,
-    );
-  }
-  if (!parsed || typeof parsed !== "object") {
-    throw new SessionFormatUnsupportedError(
-      "event line is not an object",
-      SESSION_FORMAT_ERROR_KIND.corruptEvent,
-    );
-  }
-  const event = parsed as Partial<LiriEvent>;
-  if (
-    typeof event.type !== "string" ||
-    !KNOWN_SESSION_EVENT_TYPES.has(event.type)
-  ) {
-    throw new SessionFormatUnsupportedError(
-      `unknown event type: ${String(event.type)}`,
-      SESSION_FORMAT_ERROR_KIND.unknownEvent,
-    );
-  }
-  const refusal = eventFormatVersionRefusal(event.schemaVersion);
-  if (refusal) {
-    throw new SessionFormatUnsupportedError(
-      refusal,
-      SESSION_FORMAT_ERROR_KIND.unsupportedSchema,
-    );
-  }
-  if (
-    typeof event.seq !== "number" ||
-    !Number.isFinite(event.seq) ||
-    event.seq <= 0
-  ) {
-    throw new SessionFormatUnsupportedError(
-      "invalid event seq",
-      SESSION_FORMAT_ERROR_KIND.corruptEvent,
-    );
-  }
-  if (typeof event.sessionId !== "string" || event.sessionId.length === 0) {
-    throw new SessionFormatUnsupportedError(
-      "invalid event sessionId",
-      SESSION_FORMAT_ERROR_KIND.corruptEvent,
-    );
-  }
-  if (event.sessionId !== expectedSessionId) {
-    throw new SessionFormatUnsupportedError(
-      `event sessionId mismatch: ${event.sessionId} != ${expectedSessionId}`,
-      SESSION_FORMAT_ERROR_KIND.corruptEvent,
-    );
-  }
-  return event as LiriEvent;
 }
 
 interface ParsedLog {
@@ -846,6 +786,14 @@ class JsonlSessionWriter implements SessionHandle {
   private async migrateFromGeneration(fromGeneration: number): Promise<void> {
     if (fromGeneration === this.currentGeneration) return;
     const plan = this.chain.plan(fromGeneration);
+    const oldEventsPath = path.join(
+      this.dir,
+      eventsFileNameForGeneration(fromGeneration),
+    );
+    const sourceBefore = await migrationSourceSignature(
+      this.fsImpl,
+      oldEventsPath,
+    );
     const sourceChunks = await this.openMigrationSourceChunks(fromGeneration);
     const tmpPath = `${this.eventsPath}.migrate.${randomUUID()}.tmp`;
     let outHandle: Awaited<ReturnType<typeof fs.open>> | null = null;
@@ -925,6 +873,16 @@ class JsonlSessionWriter implements SessionHandle {
       await outHandle.sync();
       await outHandle.close();
       outHandle = null;
+      const sourceAfter = await migrationSourceSignature(
+        this.fsImpl,
+        oldEventsPath,
+      );
+      if (sourceAfter !== sourceBefore) {
+        throw new SessionFormatUnsupportedError(
+          `migration source changed during migration: v${fromGeneration}`,
+          SESSION_FORMAT_ERROR_KIND.sourceDrift,
+        );
+      }
       let targetExists = false;
       try {
         await this.fsImpl.access(this.eventsPath);

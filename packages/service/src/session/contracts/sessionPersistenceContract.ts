@@ -30,6 +30,7 @@ export const SESSION_FORMAT_ERROR_KIND = {
   unsupportedSchema: "unsupported-schema",
   seqGap: "seq-gap",
   manifestMismatch: "manifest-mismatch",
+  sourceDrift: "source-drift",
 } as const;
 
 export type SessionFormatErrorKind =

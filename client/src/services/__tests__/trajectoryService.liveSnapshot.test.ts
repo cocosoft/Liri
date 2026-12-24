@@ -35,6 +35,7 @@ describe("trajectoryService liveTurnSnapshot", () => {
     });
     const res = await trajectoryService.getEvents("s-live");
     expect(res.liveTurnSnapshot).toEqual(snapshot);
+    expect(res.eventRevision).toBeUndefined();
 
     mocks.get.mockResolvedValueOnce({
       ok: true,

@@ -30,7 +30,7 @@ import {
 const HELP = `用法:
   bun run scripts/session-kernel-maintenance.ts <preflight|migrate|shadow|rollback|status|verify|rollback-generation|doctor|compress> \\
     --legacy-dir=<旧会话目录> --kernel-dir=<内核会话目录> \\
-    [--policy=<策略文件>] [--session-id=<会话ID>] [--target-generation=<N>] [--execute]
+    [--policy=<策略文件>] [--session-id=<会话ID>] [--target-generation=<N>] [--runtime-health=<health/report.json>] [--execute]
 `;
 
 function parseArgs(argv: string[]): SessionKernelMaintenanceOptions {
@@ -96,6 +96,9 @@ function parseArgs(argv: string[]): SessionKernelMaintenanceOptions {
     ...(values['session-id'] ? { sessionId: values['session-id'] } : {}),
     ...(values['target-generation']
       ? { targetGeneration: Number.parseInt(values['target-generation'], 10) }
+      : {}),
+    ...(values['runtime-health']
+      ? { runtimeHealthFilePath: values['runtime-health'] }
       : {}),
     execute,
   };

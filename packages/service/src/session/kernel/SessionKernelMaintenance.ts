@@ -71,6 +71,8 @@ export interface SessionKernelMaintenanceOptions {
   execute?: boolean;
   /** rollback-generation 专用：目标旧代际 */
   targetGeneration?: number;
+  /** soak 专用：运行中服务的 GET /v1/health/report JSON 文件 */
+  runtimeHealthFilePath?: string;
 }
 
 export type SessionKernelMaintenanceResult =
@@ -260,6 +262,24 @@ export async function runSessionKernelMaintenance(
       port,
       policy,
     });
+    if (options.runtimeHealthFilePath) {
+      const raw = await fs.readFile(options.runtimeHealthFilePath, "utf-8");
+      const parsed = JSON.parse(raw) as {
+        sessionKernel?: { metrics?: Record<string, unknown> };
+      };
+      const remoteMetrics = parsed.sessionKernel?.metrics;
+      if (!remoteMetrics || typeof remoteMetrics !== "object") {
+        throw new Error("runtime health report missing sessionKernel.metrics");
+      }
+      const merged = { ...health.metrics };
+      for (const key of Object.keys(merged) as Array<keyof typeof merged>) {
+        const value = remoteMetrics[key];
+        if (typeof value === "number" && Number.isFinite(value)) {
+          merged[key] = value;
+        }
+      }
+      health.metrics = merged;
+    }
     const failures: string[] = [];
     const warnings: string[] = [];
     const fatalKeys: KernelMetricKey[] = [

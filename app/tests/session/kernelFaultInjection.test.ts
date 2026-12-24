@@ -100,6 +100,36 @@ describe('T11 故障指标与 doctor', () => {
     }
   });
 
+  test('soak 可合并运行中服务的 health/report 指标快照', async () => {
+    const root = newRoot();
+    const healthPath = join(root, 'health-report.json');
+    writeFileSync(
+      healthPath,
+      JSON.stringify({
+        sessionKernel: {
+          status: 'error',
+          metrics: { writerPoisoned: 1 },
+        },
+      }),
+      'utf-8'
+    );
+    kernelMetrics.reset();
+    const result = await runSessionKernelMaintenance({
+      command: SESSION_KERNEL_COMMAND.soak,
+      legacySessionsDir: join(root, 'legacy'),
+      kernelSessionsDir: join(root, 'kernel'),
+      runtimeHealthFilePath: healthPath,
+    });
+    expect(result.command).toBe('soak');
+    if (result.command === 'soak') {
+      expect(result.soak.ok).toBe(false);
+      expect(result.soak.failures).toContain(KERNEL_METRIC.writerPoisoned);
+      expect(result.soak.health.metrics.writerPoisoned).toBeGreaterThanOrEqual(
+        1
+      );
+    }
+  });
+
   test('doctor/soak 能发现 list 跳过的损坏 format 会话', async () => {
     const root = newRoot();
     const kernelDir = join(root, 'kernel');

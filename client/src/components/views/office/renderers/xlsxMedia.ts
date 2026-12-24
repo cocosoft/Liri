@@ -489,7 +489,7 @@ function parseChartXml(xml: string): ParsedChart {
     kind = barDir === "bar" ? "bar" : "column";
   }
   let stacking: "stacked" | "percentStacked" | undefined;
-  if (primary === "barChart") {
+  if (primary === "barChart" || primary === "lineChart") {
     const groupingTag = /<(?:[\w-]+:)?grouping\b[^>]*>/.exec(block)?.[0];
     const grouping = groupingTag ? readXmlAttr(groupingTag, "val") : undefined;
     if (grouping === "stacked") stacking = "stacked";
@@ -1291,16 +1291,31 @@ function buildLineSvg(
   h: number,
 ): void {
   const count = categoryCount(chart);
+  const stackedRanges = computeStackRanges(chart, count);
   const values = collectValues(chart);
   if (count === 0 || values.length === 0) {
     pushNoData(parts, w, h);
     return;
   }
-  const { min, max, ticks } = buildTicks(
-    Math.min(...values),
-    Math.max(...values),
-    true,
-  );
+  const percentStacked = chart.stacking === "percentStacked";
+  const extent: number[] = [];
+  if (stackedRanges) {
+    for (const seriesRanges of stackedRanges) {
+      for (const segment of seriesRanges) {
+        if (segment) extent.push(segment.low, segment.high);
+      }
+    }
+  } else {
+    extent.push(...values);
+  }
+  if (extent.length === 0) {
+    pushNoData(parts, w, h);
+    return;
+  }
+  const { min, max, ticks } = percentStacked
+    ? buildTicks(0, 100, true)
+    : buildTicks(Math.min(...extent), Math.max(...extent), true);
+  const tickSuffix = percentStacked ? "%" : "";
   const range = max - min || 1;
   const yOf = (value: number) =>
     plotTop + plotH - ((value - min) / range) * plotH;
@@ -1310,7 +1325,7 @@ function buildLineSvg(
       `<line x1="${formatNumber(plotLeft)}" y1="${formatNumber(y)}" x2="${formatNumber(plotLeft + plotW)}" y2="${formatNumber(y)}" stroke="#e5e7eb" stroke-width="1"/>`,
     );
     parts.push(
-      `<text x="${formatNumber(plotLeft - 6)}" y="${formatNumber(y + 3)}" text-anchor="end" font-size="10" fill="#6b7280" font-family="sans-serif">${escapeXml(formatNumber(tick))}</text>`,
+      `<text x="${formatNumber(plotLeft - 6)}" y="${formatNumber(y + 3)}" text-anchor="end" font-size="10" fill="#6b7280" font-family="sans-serif">${escapeXml(formatNumber(tick) + tickSuffix)}</text>`,
     );
   }
   parts.push(
@@ -1322,6 +1337,7 @@ function buildLineSvg(
   const bandW = plotW / count;
   chart.series.forEach((series, si) => {
     const color = seriesColor(chart, si);
+    const ranges = stackedRanges?.[si];
     const linePoints: string[] = [];
     const circles: string[] = [];
     const flush = () => {
@@ -1333,12 +1349,26 @@ function buildLineSvg(
       linePoints.length = 0;
     };
     series.values.forEach((value, ci) => {
-      if (value === null || !Number.isFinite(value)) {
+      let plotValue: number | null = value;
+      if (stackedRanges) {
+        const segment = ranges?.[ci] ?? null;
+        if (
+          segment === null ||
+          value === null ||
+          value === undefined ||
+          !Number.isFinite(value)
+        ) {
+          plotValue = null;
+        } else {
+          plotValue = value >= 0 ? segment.high : segment.low;
+        }
+      }
+      if (plotValue === null || !Number.isFinite(plotValue)) {
         flush();
         return;
       }
       const x = plotLeft + bandW * (ci + 0.5);
-      const y = yOf(value);
+      const y = yOf(plotValue);
       linePoints.push(`${formatNumber(x)},${formatNumber(y)}`);
       circles.push(
         `<circle cx="${formatNumber(x)}" cy="${formatNumber(y)}" r="2.2" fill="${color}"/>`,

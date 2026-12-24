@@ -412,4 +412,26 @@ describe("xlsxMedia 内嵌图片与图表", () => {
     expect(svg).toContain("100%");
     expect((svg.match(/<polyline/g) ?? []).length).toBe(2);
   });
+
+  it("环形图渲染中心白色圆孔并保留占比标签与分类图例", () => {
+    const chart: XlsxSheetChart = {
+      fromRow: 0,
+      fromCol: 0,
+      fromRowOffsetPx: 0,
+      fromColOffsetPx: 0,
+      width: 300,
+      height: 200,
+      kind: "doughnut",
+      showLegend: true,
+      series: [
+        { name: "占比", categories: ["甲", "乙"], values: [40, 60] },
+      ],
+    };
+    const svg = buildXlsxChartSvg(chart, 360, 220);
+    expect(svg).toContain("40%");
+    expect(svg).toContain("60%");
+    expect(svg).toMatch(/<circle[^>]*fill="#ffffff"\/>/);
+    expect(svg).toContain("甲");
+    expect(svg).toContain("乙");
+  });
 });

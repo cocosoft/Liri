@@ -514,7 +514,7 @@ describe("PptxRenderer 幻灯片播放器", () => {
     expect(extractNotesMock).toHaveBeenCalledTimes(1);
     const entry = useOfficeStore.getState().previewCache[file.id];
     expect(JSON.parse(entry?.data ?? "{}")).toMatchObject({
-      version: 10,
+      version: 11,
       notes: ["第一页备注", "", "第三页备注"],
       hiddenSlides: [false, false, false],
       comments: [[], [], []],

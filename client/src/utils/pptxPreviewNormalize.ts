@@ -295,8 +295,18 @@ function flattenGroupShapes(spTree: Element): boolean {
 
 const VERTICAL_BODY_PATTERN =
   /<(?:[\w-]+:)?bodyPr\b[^>]*\bvert="(?:vert|eaVert|vert270|mongolianVert|wordArtVert|wordArtVertRtl)"/;
+const SUPPORTED_TEXT_WARP_PRESETS = new Set([
+  "textArchUp",
+  "textArchDown",
+  "textArchUpPour",
+  "textArchDownPour",
+  "textCurveUp",
+  "textCurveDown",
+  "textCurveUpPour",
+  "textCurveDownPour",
+]);
 const TEXT_WARP_PATTERN =
-  /<(?:[\w-]+:)?prstTxWarp\b[^>]*\bprst="(textArchUp|textArchDown)"/;
+  /<(?:[\w-]+:)?prstTxWarp\b[^>]*\bprst="(?:textArch(?:Up|Down)(?:Pour)?|textCurve(?:Up|Down)(?:Pour)?)"/;
 
 /** 弧形文字零宽标记：经 pptx-viewer 传到 SVG 后由文本适配层还原为弧形逐字排布 */
 export const PPTX_TEXT_WARP_MARKERS = {
@@ -391,13 +401,12 @@ function normalizeTextWarpMarkers(doc: Document): boolean {
     const prst = Array.from(warp.attributes).find(
       (attr) => attr.localName === "prst",
     )?.value;
-    if (prst !== "textArchUp" && prst !== "textArchDown") continue;
+    if (!prst || !SUPPORTED_TEXT_WARP_PRESETS.has(prst)) continue;
     const textEl = sp.getElementsByTagNameNS("*", "t")[0];
     if (!textEl) continue;
-    const marker =
-      prst === "textArchUp"
-        ? PPTX_TEXT_WARP_MARKERS.archUp
-        : PPTX_TEXT_WARP_MARKERS.archDown;
+    const marker = /Down/.test(prst)
+      ? PPTX_TEXT_WARP_MARKERS.archDown
+      : PPTX_TEXT_WARP_MARKERS.archUp;
     textEl.textContent = `${marker}${textEl.textContent ?? ""}`;
     changed = true;
   }

@@ -35,6 +35,7 @@ import { promises as fs } from 'fs';
 import { handleError } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring/logs/Logger';
 import type { LiriEvent } from '@modules/session/types/events';
+import { REQUEST_END_OUTCOME } from '@modules/session/types/eventPayloads';
 import { splitJsonLine } from './eventLineParse';
 
 const logger = getLogger('session:event-log');
@@ -273,11 +274,14 @@ export class EventLogRepair {
   async interruptedTurnClosers(): Promise<{
     closers: LiriEvent[];
     openTurns: number[];
+    openRequests: number[];
   }> {
     // 直接流式扫描文件（不调 read()）——read() 会触发 ensureRepairChecked（D4-4），
     // 首次调用即抢先合成 closers 落盘，导致本方法二次扫描时 turn 已闭合返回空。
     // 本方法作为"原始状态查询"应只看文件真实内容（repair 闭环由 ensureRepairChecked 驱动）。
     const openTurns = new Set<number>();
+    const openRequests = new Map<number, number | null>();
+    let activeTurn: number | null = null;
     // L5（2026-12-12）：挂起中的轮**故意不写 turn/end**（跨挂起回合）⇒ 不得当成"崩溃留下的残缺轮次"。
     // 标记 = `session/suspension{phase:'suspended', turn}`；续跑写 `resumed` 后恢复常规判定
     //（真正跑完那一轮会写真实 `turn/end`，届时两条集合都清掉）。
@@ -295,6 +299,7 @@ export class EventLogRepair {
             if (event.type === 'turn/start') {
               const startedTurn = (event.data as { turn: number }).turn;
               openTurns.add(startedTurn);
+              activeTurn = startedTurn;
               // L5：出现**更新的 turn** ⇒ 更早的挂起轮已被用户绕过（发了新消息却没批准）
               // ⇒ 不再是"挂起中"，按既有的"未闭合轮"口径补 canceled（避免永久悬挂）。
               for (const turn of suspendedTurns) {
@@ -304,6 +309,14 @@ export class EventLogRepair {
               const turn = (event.data as { turn: number }).turn;
               openTurns.delete(turn);
               suspendedTurns.delete(turn);
+              if (activeTurn === turn) activeTurn = null;
+            } else if (event.type === 'request/start') {
+              openRequests.set(event.seq, activeTurn);
+            } else if (event.type === 'request/end') {
+              const requestId = Number(
+                (event.data as { requestId?: unknown }).requestId
+              );
+              if (Number.isFinite(requestId)) openRequests.delete(requestId);
             } else if (event.type === 'session/suspension') {
               const data = event.data as { phase?: unknown; turn?: unknown };
               const turn =
@@ -331,18 +344,45 @@ export class EventLogRepair {
     const sorted = [...openTurns]
       .filter((turn) => !suspendedTurns.has(turn))
       .sort((a, b) => a - b);
+    const sortedRequests = [...openRequests.entries()]
+      .filter(
+        ([, requestTurn]) =>
+          requestTurn === null || !suspendedTurns.has(requestTurn)
+      )
+      .map(([requestSeq]) => requestSeq)
+      .sort((a, b) => a - b);
     const tailSeq = await this.deps.getTailSeq();
     const time = Date.now();
-    const closers: LiriEvent[] = sorted.map((turn, i) => ({
+    const requestClosers: LiriEvent[] = sortedRequests.map(
+      (requestSeq, i) => {
+        const requestTurn = openRequests.get(requestSeq) ?? null;
+        return {
+          type: 'request/end',
+          seq: tailSeq + i + 1,
+          time,
+          sessionId: this.deps.sessionId,
+          data: {
+            outcome: REQUEST_END_OUTCOME.aborted,
+            requestId: requestSeq,
+            ...(requestTurn !== null ? { turn: requestTurn } : {}),
+          },
+        } as LiriEvent;
+      }
+    );
+    const turnClosers: LiriEvent[] = sorted.map((turn, i) => ({
       type: 'turn/end',
-      seq: tailSeq + i + 1,
+      seq: tailSeq + requestClosers.length + i + 1,
       time,
       sessionId: this.deps.sessionId,
       // P1-3（2026-11-04）：标记为**合成** closer —— 只表示"日志到此为止"，
       // 不代表用户中断过；前端/投影据此静默（见 `turn/end.synthetic` 类型注释）
       data: { turn, finishReason: 'canceled' as const, synthetic: true },
     }));
-    return { closers, openTurns: sorted };
+    return {
+      closers: [...requestClosers, ...turnClosers],
+      openTurns: sorted,
+      openRequests: sortedRequests,
+    };
   }
 
   /**
@@ -373,7 +413,12 @@ export class EventLogRepair {
       // 2026-09-23：修复告警加独立节流（与撕裂告警共用窗口，冷却窗内降级 debug）
       this.emitRepairAlert('event-log: 崩溃恢复合成 turn/end closers', {
         sessionId: this.deps.sessionId,
-        openTurns: closers.map((c) => (c.data as { turn: number }).turn),
+        openTurns: closers
+          .filter((c) => c.type === 'turn/end')
+          .map((c) => (c.data as { turn: number }).turn),
+        openRequests: closers
+          .filter((c) => c.type === 'request/end')
+          .map((c) => (c.data as { requestId: number }).requestId),
         written,
       });
     }

@@ -239,6 +239,85 @@ describe('D4 撕裂修复链（EventLogStorage）', () => {
     expect((await storage.interruptedTurnClosers()).openTurns).toEqual([]);
   });
 
+  it('③b 未闭合 request 在崩溃修复中补 request/end，再关闭未闭合 turn', async () => {
+    const { storage, dir } = makeStorage('request-turn-repair');
+    writeRaw(
+      dir,
+      'request-turn-repair',
+      lineOf(ev(1, 'turn/start', { turn: 1 })) +
+        lineOf(ev(2, 'request/start', { callSeq: 2, reason: 'chat' })) +
+        lineOf(
+          ev(3, 'assistant/thinking', {
+            content: 'partial',
+            messageId: 'm1',
+          })
+        )
+    );
+
+    const { closers, openTurns, openRequests } =
+      await storage.interruptedTurnClosers();
+    expect(openTurns).toEqual([1]);
+    expect(openRequests).toEqual([2]);
+    expect(closers.map((c) => c.type)).toEqual(['request/end', 'turn/end']);
+    expect(closers[0].seq).toBe(4);
+    expect(closers[0].data).toMatchObject({
+      outcome: 'aborted',
+      requestId: 2,
+      turn: 1,
+    });
+    expect(closers[1].seq).toBe(5);
+    expect(closers[1].data).toMatchObject({ turn: 1 });
+
+    const written = await storage.commitInterruptedRepair();
+    expect(written).toBe(2);
+    const lines = readLines(dir, 'request-turn-repair');
+    expect(lines.length).toBe(5);
+    const types = lines.map((l) => (JSON.parse(l) as LiriEvent).type);
+    expect(types).toEqual([
+      'turn/start',
+      'request/start',
+      'assistant/thinking',
+      'request/end',
+      'turn/end',
+    ]);
+    const after = await storage.interruptedTurnClosers();
+    expect(after.closers).toEqual([]);
+    expect(after.openRequests).toEqual([]);
+    expect(await storage.commitInterruptedRepair()).toBe(0);
+  });
+
+  it('③c 仅遗留未闭合 request（turn 已合成关闭）也会补 request/end', async () => {
+    const { storage, dir } = makeStorage('request-only-repair');
+    writeRaw(
+      dir,
+      'request-only-repair',
+      lineOf(ev(1, 'turn/start', { turn: 1 })) +
+        lineOf(ev(2, 'request/start', { callSeq: 2, reason: 'chat' })) +
+        lineOf(
+          ev(3, 'turn/end', {
+            turn: 1,
+            finishReason: 'canceled',
+            synthetic: true,
+          })
+        )
+    );
+
+    const { closers, openTurns, openRequests } =
+      await storage.interruptedTurnClosers();
+    expect(openTurns).toEqual([]);
+    expect(openRequests).toEqual([2]);
+    expect(closers.map((c) => c.type)).toEqual(['request/end']);
+    expect(closers[0].seq).toBe(4);
+    expect(closers[0].data).toMatchObject({
+      outcome: 'aborted',
+      requestId: 2,
+      turn: 1,
+    });
+
+    expect(await storage.commitInterruptedRepair()).toBe(1);
+    expect((await storage.interruptedTurnClosers()).closers).toEqual([]);
+  });
+
   it('④ KB-TORN-PRESERVE：可解析但无换行的尾行不被误截', async () => {
     const { storage, dir } = makeStorage('torn-preserve');
     const e3 = ev(3, 'user/message', { content: 'c', messageId: 'm3' });

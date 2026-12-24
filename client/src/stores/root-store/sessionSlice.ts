@@ -116,6 +116,7 @@ async function restoreMessagesToCurrentSession(
         const { useChatStore } = await import("@/stores/chat");
         useChatStore.getState().setHasOlder(false);
         useChatStore.getState().setOldestSeq(null);
+        useChatStore.getState().setHistoryPaging(null, null);
       } else {
         // M2-3：优先从 events 派生，回退到 legacy messages
         // KB-LONG-SESSION（2026-08-29）：长会话分页——传 limit 触发后端分页，
@@ -154,6 +155,7 @@ async function restoreMessagesToCurrentSession(
       const { useChatStore } = await import("@/stores/chat");
       useChatStore.getState().setHasOlder(false);
       useChatStore.getState().setOldestSeq(null);
+      useChatStore.getState().setHistoryPaging(null, null);
     }
   } catch {
     // P1-17：加载失败也只清理"仍未切换"的当前会话；期间已切走则不得清空新会话
@@ -163,6 +165,7 @@ async function restoreMessagesToCurrentSession(
     const { useChatStore } = await import("@/stores/chat");
     useChatStore.getState().setHasOlder(false);
     useChatStore.getState().setOldestSeq(null);
+    useChatStore.getState().setHistoryPaging(null, null);
   }
 }
 
@@ -193,6 +196,7 @@ async function applyLoadedConversation(
             null)
         : null,
     );
+  useChatStore.getState().setHistoryPaging(null, null);
   void sessionId;
 }
 
@@ -202,6 +206,7 @@ async function clearConversationState(): Promise<void> {
   const { useChatStore } = await import("@/stores/chat");
   useChatStore.getState().setHasOlder(false);
   useChatStore.getState().setOldestSeq(null);
+  useChatStore.getState().setHistoryPaging(null, null);
 }
 
 // ─── Slice 接口 ────────────────────────────────────────
@@ -514,6 +519,10 @@ export const createSessionSlice: StateCreator<
             // R2：期间发生新切换/新建/删除（都会 _switchSeq++）→ 放弃本次加载
             if (_switchSeq !== switchSeqSnapshot) return;
             await chatCoordinator.loadMessages(messages);
+            const { useChatStore } = await import("@/stores/chat");
+            useChatStore.getState().setHasOlder(false);
+            useChatStore.getState().setOldestSeq(null);
+            useChatStore.getState().setHistoryPaging(null, null);
           } catch (e) {
             logger.warn("getOrCreateSession:回退加载消息失败", {
               sessionId: latest.id,

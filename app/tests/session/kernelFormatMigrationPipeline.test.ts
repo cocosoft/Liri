@@ -108,6 +108,32 @@ describe('Task 19 迁移管线与 manifest', () => {
     expect(migratedEventCalls).toBe(7);
   });
 
+  test('迁移失败 rejection 被处理且下次可重新尝试', async () => {
+    const root = newRoot();
+    const sessionDir = await writeV1(root);
+    const eventsPath = join(sessionDir, 'events.jsonl');
+    const goodRaw = readFileSync(eventsPath, 'utf-8');
+    writeFileSync(eventsPath, 'not-json\n', 'utf-8');
+    const portV2 = new JsonlSessionPersistence(join(root, 'kernel'), {
+      currentGeneration: 2,
+      migrations: [
+        defineSessionFormatMigration({
+          name: 'v1-to-v2-fail',
+          fromGeneration: 1,
+          toGeneration: 2,
+          migrateEvent: (event) => ({ ...event }),
+        }),
+      ],
+    });
+    await expect(portV2.openReadOnly('s-fmt')).rejects.toBeDefined();
+    writeFileSync(eventsPath, goodRaw, 'utf-8');
+    const reader = await portV2.openReadOnly('s-fmt');
+    const seqs: number[] = [];
+    for await (const e of reader.readAll()) seqs.push(e.seq);
+    await reader.close();
+    expect(seqs).toEqual([1, 2, 3]);
+  });
+
   test('manifest：无 manifest 兼容，有效通过，篡改校验失败', async () => {
     const root = newRoot();
     const sessionDir = await writeV1(root);

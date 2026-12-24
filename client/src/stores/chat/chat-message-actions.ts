@@ -905,13 +905,13 @@ export async function loadOlderMessagesImpl(
       projectionRevision != null &&
       projectionRevision !== state.projectionRevision
     ) {
-      logger.warn("[loadOlderMessages] projectionRevision 变化，丢弃旧分页页", {
+      // 追加新 turn 会改变服务端 revision，但稳定 cursor 已绑定历史边界；
+      // 只要 cursor 请求成功，本页仍然有效，接受并推进 revision，不能永久阻塞"加载更早"。
+      logger.debug("[loadOlderMessages] projectionRevision 已推进，接受 cursor 有效页", {
         sessionId,
-        expected: state.projectionRevision,
-        got: projectionRevision,
+        previous: state.projectionRevision,
+        current: projectionRevision,
       });
-      set({ loadingOlder: false });
-      return;
     }
     // P0-5（SESS-05，2026-12-20）/ P3-1：请求在途期间切换了会话或同会话 epoch 推进
     // ⇒ 丢弃旧会话的「更早一页」，不得拼进当前消息区/覆盖游标或清理新请求的 loading 态。

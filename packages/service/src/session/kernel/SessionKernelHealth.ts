@@ -168,11 +168,7 @@ async function inspectSession(
     }
     let messageCount: number;
     let messageCountFromSnapshot = false;
-    if (
-      snapshot &&
-      snapshot.lastSeq === lastSeq &&
-      snapshot.generation === reader.generation
-    ) {
+    if (snapshot && snapshot.lastSeq === lastSeq) {
       messageCount = snapshot.messageCount;
       messageCountFromSnapshot = true;
     } else if (events) {

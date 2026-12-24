@@ -37,15 +37,13 @@ import { getLogger } from '@openliri/infra/monitoring/logs/Logger';
 import type { LiriEvent } from '@modules/session/types/events';
 import { splitJsonLine } from './eventLineParse';
 import {
-  planRecoveryClosers,
-  RecoveryEventTracker,
-} from '../recovery/RecoveryCloserSemantics';
-import {
   INTERRUPTED_TOOL_FAILURE_KIND,
   INTERRUPTED_TOOL_RESULT_TEXT,
   RECOVERY_TERMINATION_REASON,
   RECOVERY_TURN_FINISH_REASON,
-} from '../kernel/SessionRecovery';
+  planRecoveryClosers,
+  RecoveryEventTracker,
+} from '../recovery/RecoveryCloserSemantics';
 
 const logger = getLogger('session:event-log');
 

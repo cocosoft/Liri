@@ -7,6 +7,7 @@
  */
 import fs from "fs/promises";
 import path from "path";
+import { getLogger } from "@openliri/infra/monitoring";
 import { SessionCanaryPolicyStore } from "./SessionCanaryPolicy";
 import {
   MAINTENANCE_JOURNAL_KIND,
@@ -18,6 +19,8 @@ import {
   scanPendingMaintenanceJournals,
   type MaintenanceJournalEntry,
 } from "./SessionMaintenanceJournal";
+
+const logger = getLogger("session:kernel:maintenance-recovery");
 
 export type MaintenanceRecoveryAction =
   | "verify-rollback-output"
@@ -91,6 +94,7 @@ async function reportRollbackEntry(
   journalPath: string,
   options: RunMaintenanceRecoveryOptions,
   policyStore: SessionCanaryPolicyStore | null,
+  policyIssue?: string,
 ): Promise<MaintenanceRecoveryEntryReport> {
   if (entry.phase !== MAINTENANCE_JOURNAL_PHASE.policyPending) {
     return {
@@ -142,7 +146,7 @@ async function reportRollbackEntry(
       sessionId: entry.sessionId,
       action: "report-only",
       applied: false,
-      reason: "policy-file-missing",
+      reason: policyIssue ?? "policy-file-missing",
     };
   }
   if (options.execute !== true) {
@@ -206,9 +210,28 @@ export async function runMaintenanceRecovery(
   const kernelScan = await scanPendingKernelMaintenanceJournals(
     options.kernelSessionsDir,
   );
-  const policyStore = options.policyFilePath
-    ? new SessionCanaryPolicyStore(options.policyFilePath)
-    : null;
+  let policyStore: SessionCanaryPolicyStore | null = null;
+  let policyIssue: string | undefined;
+  if (options.policyFilePath) {
+    if (!(await pathExists(options.policyFilePath))) {
+      policyIssue = "policy-file-missing";
+    } else {
+      const candidate = new SessionCanaryPolicyStore(options.policyFilePath);
+      try {
+        await candidate.load();
+        policyStore = candidate;
+      } catch (err) {
+        // @ignore-catch — 损坏策略文件转为 report-only 结果，不中断其它 journal 报告
+        logger.warn("维护恢复：策略文件损坏，跳过执行", {
+          policyFilePath: options.policyFilePath,
+          error: err instanceof Error ? err.message : String(err),
+        });
+        policyIssue = "policy-file-corrupt";
+      }
+    }
+  } else {
+    policyIssue = "policy-file-missing";
+  }
   const entries: MaintenanceRecoveryEntryReport[] = [];
 
   for (const corruptPath of [...legacyScan.corrupt, ...kernelScan.corrupt]) {
@@ -229,7 +252,13 @@ export async function runMaintenanceRecovery(
     );
     if (entry.kind === MAINTENANCE_JOURNAL_KIND.rollback) {
       entries.push(
-        await reportRollbackEntry(entry, journalPath, options, policyStore),
+        await reportRollbackEntry(
+          entry,
+          journalPath,
+          options,
+          policyStore,
+          policyIssue,
+        ),
       );
       continue;
     }

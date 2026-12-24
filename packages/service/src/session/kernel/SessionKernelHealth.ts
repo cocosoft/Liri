@@ -16,7 +16,10 @@ import {
   kernelMetrics,
   type KernelMetricsSnapshot,
 } from "./SessionKernelMetrics";
-import { snapshotPathForSession } from "./SessionProjectionSnapshot";
+import {
+  snapshotPathForSession,
+  validateStoredProjectionSnapshot,
+} from "./SessionProjectionSnapshot";
 import {
   scanPendingKernelMaintenanceJournals,
   scanPendingMaintenanceJournals,
@@ -176,10 +179,7 @@ export async function buildSessionKernelHealthReport(options: {
     try {
       const raw = await fs.readFile(snapPath, "utf-8");
       snapshotFiles += 1;
-      try {
-        JSON.parse(raw);
-      } catch {
-        // @ignore-catch — 损坏快照仅记录到派生层诊断，不阻断 doctor
+      if (!validateStoredProjectionSnapshot(raw, session.sessionId)) {
         corruptedSnapshotSessions.push(session.sessionId);
       }
     } catch (err) {

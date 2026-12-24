@@ -30,6 +30,26 @@ interface StoredProjectionSnapshot extends ProjectionSnapshotIdentity {
   snapshot: SessionProjectionSnapshot;
 }
 
+export function validateStoredProjectionSnapshot(
+  raw: string,
+  sessionId: string,
+): boolean {
+  try {
+    const parsed = JSON.parse(raw) as Partial<StoredProjectionSnapshot>;
+    return (
+      parsed.version === 1 &&
+      parsed.sessionId === sessionId &&
+      parsed.snapshot !== undefined &&
+      parsed.snapshot !== null &&
+      typeof parsed.checksum === "string" &&
+      parsed.checksum === snapshotChecksum(parsed.snapshot)
+    );
+  } catch {
+    // @ignore-catch — 校验函数以 false 表达损坏，不向调用方抛解析异常
+    return false;
+  }
+}
+
 export function snapshotPathForSession(
   rootDir: string,
   sessionId: string,
@@ -84,7 +104,22 @@ async function syncDir(dir: string): Promise<void> {
 }
 
 export class SessionProjectionSnapshotStore {
+  private readonly writeChains = new Map<string, Promise<void>>();
+
   constructor(private readonly rootDir: string) {}
+
+  private enqueue(sessionId: string, task: () => Promise<void>): Promise<void> {
+    const previous = this.writeChains.get(sessionId) ?? Promise.resolve();
+    const next = previous.then(task, task);
+    this.writeChains.set(sessionId, next);
+    const cleanup = (): void => {
+      if (this.writeChains.get(sessionId) === next) {
+        this.writeChains.delete(sessionId);
+      }
+    };
+    next.then(cleanup, cleanup);
+    return next;
+  }
 
   async load(
     sessionId: string,
@@ -144,6 +179,17 @@ export class SessionProjectionSnapshotStore {
     snapshot: SessionProjectionSnapshot,
     eventCount: number,
   ): Promise<void> {
+    return this.enqueue(sessionId, () =>
+      this.saveUnlocked(sessionId, identity, snapshot, eventCount),
+    );
+  }
+
+  private async saveUnlocked(
+    sessionId: string,
+    identity: ProjectionSnapshotIdentity,
+    snapshot: SessionProjectionSnapshot,
+    eventCount: number,
+  ): Promise<void> {
     const filePath = snapshotPathForSession(this.rootDir, sessionId);
     const record: StoredProjectionSnapshot = {
       version: 1,
@@ -198,14 +244,16 @@ export class SessionProjectionSnapshotStore {
   }
 
   async remove(sessionId: string): Promise<void> {
-    const filePath = snapshotPathForSession(this.rootDir, sessionId);
-    try {
-      await fs.rm(filePath, { force: true });
-    } catch (err) {
-      logger.warn("projectionSnapshot: 删除快照失败", {
-        sessionId,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    }
+    return this.enqueue(sessionId, async () => {
+      const filePath = snapshotPathForSession(this.rootDir, sessionId);
+      try {
+        await fs.rm(filePath, { force: true });
+      } catch (err) {
+        logger.warn("projectionSnapshot: 删除快照失败", {
+          sessionId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    });
   }
 }

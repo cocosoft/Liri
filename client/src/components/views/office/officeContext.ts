@@ -60,11 +60,12 @@ export function formatAnchorLabel(
     return `第 ${anchor.slideIndex + 1} 页`;
   }
   if (anchor.kind === "docx") {
-    if (anchor.page !== undefined) return `第 ${anchor.page} 页`;
+    const parts: string[] = [];
+    if (anchor.page !== undefined) parts.push(`第 ${anchor.page} 页`);
     if (anchor.paragraphIndex !== undefined) {
-      return `第 ${anchor.paragraphIndex + 1} 段`;
+      parts.push(`第 ${anchor.paragraphIndex + 1} 段`);
     }
-    return "";
+    return parts.join(" · ");
   }
   return "";
 }

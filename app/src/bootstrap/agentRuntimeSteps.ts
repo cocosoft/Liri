@@ -175,9 +175,18 @@ export async function initializeAgentRuntime(
       .getSessionGateway()
       .listSessions({ includeTemporary: true });
     const current = await coreAPI.getCurrentSession();
+    // P1-14：current 指针已持久化（ChatManager 写入）；启动期内存未载入临时会话时，
+    // 直接从持久化指针兜底保护用户上次停留的临时会话。
+    const { getRequestPrincipalKey } =
+      await import('@openliri/kernel/identity/requestScope.js');
+    const { readCurrentSessionPointer } =
+      await import('@modules/chat/manager/currentSessionPointer');
+    const persistedCurrentId = readCurrentSessionPointer(
+      getRequestPrincipalKey()
+    );
     await sweepStaleTemporarySessions({
       listSessions: async () => persisted,
-      getCurrentSessionId: () => current?.id,
+      getCurrentSessionId: () => current?.id ?? persistedCurrentId,
       deleteSession: (sessionId) => coreAPI.deleteSession(sessionId),
     });
   });

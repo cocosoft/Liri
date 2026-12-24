@@ -1,0 +1,112 @@
+/**
+ * 阶段 P2（2026-12-22）：会话投影缓存（可丢弃可重建）。
+ *
+ * 缓存只保存事件副本与惰性投影快照；`invalidate()`/丢弃缓存后重新投影必须与
+ * 全量重放完全一致（正确处理正确性口径，缓存优化不是权威来源）。
+ */
+import type { LiriEvent } from '../types/events';
+import { SessionFormatUnsupportedError } from '../contracts/sessionPersistenceContract';
+import {
+  deriveSessionSurface,
+  type SessionSurfaceProjection,
+} from './SessionSurfaceProjection';
+import {
+  projectSessionSummary,
+  searchProjectedMessages,
+  type ProjectedMessageMatch,
+  type SearchProjectedOptions,
+  type SessionSummaryProjection,
+} from './SessionQueryProjection';
+import {
+  deriveKernelCheckpointFromEvents,
+  type DeriveKernelCheckpointParams,
+} from './SessionCheckpointProjection';
+import type { SessionCheckpoint } from '../types/checkpoint';
+
+export interface SessionProjectionSnapshot {
+  summary: SessionSummaryProjection;
+  surface: SessionSurfaceProjection;
+}
+
+export class SessionProjectionCache {
+  private events: LiriEvent[] = [];
+  private snapshot: SessionProjectionSnapshot | null = null;
+
+  constructor(initialEvents: readonly LiriEvent[] = []) {
+    this.load(initialEvents);
+  }
+
+  load(events: readonly LiriEvent[]): void {
+    let lastSeq = 0;
+    for (const event of events) {
+      if (event.seq <= lastSeq) {
+        throw new SessionFormatUnsupportedError(
+          `non-monotonic event seq during cache load: ${event.seq} <= ${lastSeq}`
+        );
+      }
+      lastSeq = event.seq;
+    }
+    this.events = [...events];
+    this.snapshot = null;
+  }
+
+  append(event: LiriEvent): void {
+    const lastSeq =
+      this.events.length > 0 ? this.events[this.events.length - 1].seq : 0;
+    if (event.seq <= lastSeq) {
+      throw new SessionFormatUnsupportedError(
+        `non-monotonic event seq during cache append: ${event.seq} <= ${lastSeq}`
+      );
+    }
+    this.events.push(event);
+    this.snapshot = null;
+  }
+
+  invalidate(): void {
+    this.snapshot = null;
+  }
+
+  get eventCount(): number {
+    return this.events.length;
+  }
+
+  get lastSeq(): number {
+    return this.events.length > 0
+      ? this.events[this.events.length - 1].seq
+      : 0;
+  }
+
+  getEvents(): LiriEvent[] {
+    return [...this.events];
+  }
+
+  getSnapshot(): SessionProjectionSnapshot {
+    if (!this.snapshot) {
+      this.snapshot = {
+        summary: projectSessionSummary(this.events),
+        surface: deriveSessionSurface(this.events),
+      };
+    }
+    return this.snapshot;
+  }
+
+  getSummary(): SessionSummaryProjection {
+    return this.getSnapshot().summary;
+  }
+
+  getSurface(): SessionSurfaceProjection {
+    return this.getSnapshot().surface;
+  }
+
+  search(
+    query: string,
+    options: SearchProjectedOptions = {}
+  ): ProjectedMessageMatch[] {
+    // 搜索按查询动态计算；事件列表是唯一输入（缓存丢弃后结果等价）
+    return searchProjectedMessages(this.events, query, options);
+  }
+
+  checkpoint(params: DeriveKernelCheckpointParams): SessionCheckpoint {
+    return deriveKernelCheckpointFromEvents(this.events, params);
+  }
+}

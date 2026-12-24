@@ -10,7 +10,10 @@
  */
 
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
+import { getLogger } from '@openliri/infra/monitoring';
 import type { LiriEvent } from '@modules/session/types/events';
+
+const logger = getLogger('chat:executionScope');
 
 export interface SessionExecutionScope {
   sessionId: string;
@@ -27,6 +30,8 @@ export interface ScopedStreamAppendResult {
 
 export interface ScopedStreamAppendOptions {
   executionScope?: SessionExecutionScope;
+  /** 显式新会话信号（供 canary new-sessions 模式安全切换新会话，不用于存量猜测） */
+  isNewSession?: boolean;
   [key: string]: unknown;
 }
 
@@ -104,9 +109,16 @@ function touchSessionEpoch(sessionId: string, epoch: number): number {
   sessionEpochs.set(sessionId, epoch);
   if (epoch > nextEpochSeed) nextEpochSeed = epoch;
   while (sessionEpochs.size > MAX_SESSION_EPOCH_ENTRIES) {
-    const oldest = sessionEpochs.keys().next().value as string | undefined;
-    if (oldest === undefined || oldest === sessionId) break;
-    sessionEpochs.delete(oldest);
+    let evictable: string | undefined;
+    for (const key of sessionEpochs.keys()) {
+      // P2：不得淘汰仍有活跃执行作用域的会话（否则活跃流写入立刻 STALE）
+      if (key !== sessionId && !activeExecutionScopes.has(key)) {
+        evictable = key;
+        break;
+      }
+    }
+    if (evictable === undefined) break;
+    sessionEpochs.delete(evictable);
   }
   return epoch;
 }
@@ -173,12 +185,15 @@ export function getStaleExecutionCommitCount(): number {
 export function activateExecutionScope(scope: SessionExecutionScope): void {
   activeExecutionScopes.delete(scope.sessionId);
   activeExecutionScopes.set(scope.sessionId, scope);
-  while (activeExecutionScopes.size > MAX_ACTIVE_SCOPE_ENTRIES) {
-    const oldest = activeExecutionScopes.keys().next().value as
-      | string
-      | undefined;
-    if (oldest === undefined || oldest === scope.sessionId) break;
-    activeExecutionScopes.delete(oldest);
+  // P2：活跃作用域由 deactivate（identity 校验）释放；不在激活路径淘汰活跃项，
+  // 否则被淘汰会话的收尾写入会丢失兜底 scope / 误判旧代次。仅超阈值留告警。
+  if (
+    activeExecutionScopes.size > MAX_ACTIVE_SCOPE_ENTRIES &&
+    activeExecutionScopes.size % MAX_ACTIVE_SCOPE_ENTRIES === 1
+  ) {
+    logger.warn('sessionExecutionScope:活跃执行作用域超过上限', {
+      count: activeExecutionScopes.size,
+    });
   }
 }
 

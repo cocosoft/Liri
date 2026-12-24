@@ -1,6 +1,14 @@
 import { getBackendBaseUrl } from "./backendUrl";
+import { ENDPOINTS } from "./endpoints";
 // BUG-4 修复：心跳 HEAD 复用统一鉴权头（配置 LIRI_API_SECRET 时缺头恒 401 → 保活失效）
 import { buildAuthHeaders } from "./chatService";
+// P0-B（2026-12-22）：Tauri 下密钥只在 Rust 侧，SSE/心跳必须走统一代理通道
+import {
+  createStreamReader,
+  proxyFetch,
+  isTauri,
+  type StreamReader,
+} from "./tauriProxy";
 import { getOTelTracing } from "../monitoring/otel/OTelTracing";
 import { createLogger } from "../utils/logger";
 
@@ -133,7 +141,8 @@ class SSEService {
     try {
       // P1-2.16: 注入 traceparent 查询参数，实现跨进程 TraceContext 传递
       const tp = buildTraceparentParam();
-      const sseUrl = `${getBackendBaseUrl()}/v1/events${tp ? `?${tp}` : ""}`;
+      const ssePath = `${ENDPOINTS.sse.events}${tp ? `?${tp}` : ""}`;
+      const sseUrl = `${getBackendBaseUrl()}${ssePath}`;
       const controller = new AbortController();
       this.streamController = controller;
       const headers = buildAuthHeaders();
@@ -141,22 +150,24 @@ class SSEService {
       if (this.lastEventId > 0) {
         headers["Last-Event-ID"] = String(this.lastEventId);
       }
-      logger.debug("[connect] 发起 SSE fetch", {
+      logger.debug("[connect] 发起 SSE 连接", {
         url: sseUrl,
         hasAuth: !!headers["X-API-Key"],
         lastEventId: this.lastEventId,
       });
 
-      fetch(sseUrl, { headers, signal: controller.signal })
-        .then(async (res) => {
-          if (this.streamController !== controller) return; // 已被断开
-          if (!res.ok || !res.body) {
-            logger.warn(`[fetch] SSE 响应异常 status=${res.status}`);
-            this.handleConnectionError();
-            return;
+      createStreamReader(ssePath, {
+        method: "GET",
+        headers,
+        signal: controller.signal,
+      })
+        .then(async (reader) => {
+          if (this.streamController !== controller) {
+            await reader.cancel().catch(() => {});
+            return; // 已被断开
           }
           this.handleConnected();
-          await this.readStream(controller, res.body);
+          await this.readStream(controller, reader);
         })
         .catch((err: unknown) => {
           if (controller.signal.aborted) return; // 主动断开
@@ -256,9 +267,8 @@ class SSEService {
    */
   private async readStream(
     controller: AbortController,
-    body: ReadableStream<Uint8Array>,
+    reader: StreamReader,
   ): Promise<void> {
-    const reader = body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
     let currentEvent = "message";
@@ -505,24 +515,30 @@ class SSEService {
       const startedAt = Date.now();
       // 构建一次鉴权头：同时供请求与日志 hasAuth 判断复用（不打印 secret 明文）
       const headers = buildAuthHeaders();
-      const url = `${getBackendBaseUrl()}/v1/events`;
+      const url = `${getBackendBaseUrl()}${ENDPOINTS.sse.events}`;
       logger.debug("[heartbeat] 心跳发起", {
         url,
         method: "HEAD",
         hasAuth: !!headers["X-API-Key"],
       });
 
-      fetch(url, {
-        method: "HEAD",
-        // BUG-4 修复：与主连接鉴权一致，配置 LIRI_API_SECRET 时心跳不再 401
-        headers,
-      })
+      // Tauri 下走 Rust 代理（Rust 注入 X-API-Key）；浏览器直连 fetch
+      const probe = isTauri
+        ? proxyFetch<unknown>("HEAD", url, headers, undefined, 10000, "json")
+        : fetch(url, {
+            method: "HEAD",
+            headers,
+          }).then((res) => ({ ok: res.ok, error: { code: res.status } }));
+      probe
         .then((res) => {
+          if (!res.ok) {
+            throw new Error(`HTTP ${res.error?.code ?? "error"}`);
+          }
           // U-04：HEAD 成功 ⇒ 网络/后端可达，清零失败计数
           this.heartbeatFailures = 0;
           logger.debug("[heartbeat] 心跳完成", {
             url,
-            status: res.status,
+            status: res.error?.code ?? 200,
             ok: res.ok,
             durationMs: Date.now() - startedAt,
           });

@@ -12,61 +12,21 @@ import type { StateCreator } from "zustand";
 // `vi.mock("react-i18next")` 工厂形成循环等待（TR-15 实测挂起 >105s）。
 import i18n from "i18next";
 import type { SessionRecord, SessionContext } from "./types";
+import { isModuleScopeWorkspaceId } from "./moduleContextSlice";
 import type { RootState } from "./index";
-import {
-  isModuleScopeWorkspaceId,
-  isProjectWorkspace,
-  type ModuleType,
-} from "./moduleContextSlice";
 import type { Message, Session } from "@/types";
 import { createLogger } from "@/utils/logger";
 import { useModelSwitchStore } from "../modelSwitchStore";
 import { chatCoordinator } from "@/stores/chat/chatCoordinator";
 import { isProjectEntityId } from "@/stores/selectors";
 import { bumpClientSessionEpoch } from "../chat/sessionScope";
+import {
+  buildHubSyncRecords,
+  resolveSessionModuleType,
+  resolveSessionProjectId,
+} from "./sessionSliceHelpers";
 
 const logger = createLogger("root-store:sessionSlice");
-
-/**
- * 阶段一 4.2.1：project 会话 moduleType 判定收敛（单一换算入口）。
- * 与后端 handleListSessions（4.2.3 兼容期双读）口径一致：
- * 事实面 = metadata.moduleType；legacy workspaceId `project-` 前缀兜底（兼容期双读）。
- */
-function resolveSessionModuleType(
-  md: Record<string, unknown> | undefined,
-  existing: SessionRecord | undefined,
-  workspaceId: string,
-): ModuleType {
-  const mt = md?.moduleType;
-  if (typeof mt === "string") return mt as ModuleType;
-  // legacy：无 moduleType 但 workspaceId 为 project 工作空间 → project（镜像后端 legacyProjectModuleType）
-  if (workspaceId && isProjectWorkspace(workspaceId)) return "project";
-  return (existing?.moduleType ?? "chat") as ModuleType;
-}
-
-/**
- * 阶段一 4.2.1：会话 projectId 判定收敛（单一换算入口）。
- * metadata.projectId 优先；legacy workspaceId `project-{id}` 兜底（workspaceId 本身即项目归属，
- * 与 v3→v4 迁移口径一致）；再回退已有 Hub 记录。
- */
-function resolveSessionProjectId(
-  md: Record<string, unknown> | undefined,
-  existing: SessionRecord | undefined,
-  workspaceId: string,
-): string | undefined {
-  const pid = md?.projectId;
-  if (typeof pid === "string" && pid) return pid;
-  // 2026-12-05：模块作用域标识（如 "projects"）不是项目 id —— 不得据此给会话
-  // 打上 projectId（否则对话模块的会话会被归到项目里）。
-  if (
-    workspaceId &&
-    isProjectWorkspace(workspaceId) &&
-    !isModuleScopeWorkspaceId(workspaceId)
-  ) {
-    return workspaceId;
-  }
-  return existing?.projectId;
-}
 
 // P1-2 修复：会话切换序号。快速连点不同会话时，两次 switchChatSession 并行执行，
 // 慢的请求后完成却无条件 set currentSessionId 覆盖最新目标（乱序覆盖竞态）。
@@ -105,34 +65,6 @@ function sortSessionsForList(sessions: Session[]): Session[] {
  * 「加载更多」只在真正偏大的历史（>100）出现；后续可随数据量再调。
  */
 const SESSION_LIST_PAGE_SIZE = 100;
-
-/** 会话 → Hub 记录（loadChatSessions / loadMoreChatSessions 共用，避免双实现） */
-function buildHubSyncRecords(
-  sessions: Session[],
-  existingRecords: Record<string, SessionRecord>,
-): Record<string, SessionRecord> {
-  const hubSync: Record<string, SessionRecord> = {};
-  for (const s of sessions) {
-    const existing = existingRecords[s.id];
-    const md = s.metadata as Record<string, unknown> | undefined;
-    const workspaceId = s.workspaceId ?? "";
-    hubSync[s.id] = {
-      id: s.id,
-      moduleType: resolveSessionModuleType(md, existing, workspaceId),
-      projectId: resolveSessionProjectId(md, existing, workspaceId),
-      workspaceId,
-      title: s.title,
-      createdAt: new Date(s.createdAt).getTime(),
-      updatedAt: new Date(s.updatedAt).getTime(),
-      context: {
-        moduleType: "chat" as const,
-        modelId: s.modelId,
-        agentId: s.agentId,
-      },
-    };
-  }
-  return hubSync;
-}
 
 // BUG-6 修复：loadChatSessions 的 isLoading 超时兜底——
 // fetchWithRetry 最坏 3 次重试约 90s+，期间 isLoading 恒 true，SSE 触发的列表刷新
@@ -217,7 +149,13 @@ async function restoreMessagesToCurrentSession(
       useChatStore.getState().setOldestSeq(null);
     }
   } catch {
+    // P1-17：加载失败也只清理"仍未切换"的当前会话；期间已切走则不得清空新会话
+    if (!stillCurrent()) return;
     await chatCoordinator.clearMessages().catch(() => {});
+    if (!stillCurrent()) return;
+    const { useChatStore } = await import("@/stores/chat");
+    useChatStore.getState().setHasOlder(false);
+    useChatStore.getState().setOldestSeq(null);
   }
 }
 
@@ -733,6 +671,8 @@ export const createSessionSlice: StateCreator<
     }
     set({ isLoading: true, error: null });
     loadStartedAt = Date.now();
+    // P1-16：列表加载期间若发生切换/新建/删除，完成时按 switching 语义保留最新 UI 状态
+    const listSeqAtStart = _switchSeq;
     try {
       const { sessionService } = await import("@/services/sessionService");
       // P2-4（2026-12-07）：首屏只取一页；SSE/操作触发的刷新按**已加载条数**重取，
@@ -755,7 +695,7 @@ export const createSessionSlice: StateCreator<
       // SSE 回环（autoGenerateTitle 等广播 session:renamed → 本端 SSE → loadChatSessions）
       // 可穿透 switchChatSession（它只设 switching、不设 isLoading）。若 getCurrent()
       // 响应乱序（返回旧会话 A）会覆盖切换目标 B → 用户点了 B 却停在 A。
-      const switching = get().switching;
+      const switching = get().switching || _switchSeq !== listSeqAtStart;
       // L7 修复（会话系统排查 2026-08-13）：后端 current 返回的会话 id 可能不在
       // 列表中（跨端删除场景），直接采用会指向幽灵会话——消息区空白且列表无高亮
       // （switchChatSession 已有 G5 存在性校验，但首次加载/SSE 刷新路径此前无校验）。
@@ -1162,6 +1102,8 @@ export const createSessionSlice: StateCreator<
         // 找 controller）也定位不到旧流，变成"无法停止"。
         try {
           await chatCoordinator.stopAndFlush();
+          // P1-16：await 期间若发生新切换/新建，后续不得清空/覆盖新会话
+          if (seq !== _switchSeq) return sessionWithTasks;
           logger.info("createChatSession:④旧流已停止并落盘", {
             seq,
             newSessionId: session.id,
@@ -1188,6 +1130,7 @@ export const createSessionSlice: StateCreator<
         // 清空 chatStore 消息
         try {
           await chatCoordinator.clearMessages();
+          if (seq !== _switchSeq) return sessionWithTasks;
         } catch (e) {
           const { handleClientError } = await import("@/utils/handleError");
           handleClientError(
@@ -1212,6 +1155,8 @@ export const createSessionSlice: StateCreator<
           });
           sessions = get().chatSessions;
         }
+        // P1-16：列表 await 期间发生新切换/新建 ⇒ 丢弃本次 UI 提交
+        if (seq !== _switchSeq) return sessionWithTasks;
 
         set({
           chatSessions: sessions,
@@ -1517,6 +1462,16 @@ export const createSessionSlice: StateCreator<
       const { useChatStore } = await import("@/stores/chat");
       useChatStore.getState().setHasOlder(loadedHasOlder);
       useChatStore.getState().setOldestSeq(loadedOldestSeq);
+      // P1-20：切换会话清空仅属于上一会话的临时 UI 状态（回复/编辑/恢复/回滚）
+      useChatStore.setState?.({
+        error: null,
+        errorCode: null,
+        pendingReplyToId: null,
+        replyMessage: null,
+        editTarget: null,
+        recoverySessionId: null,
+        rollbackSnapshot: null,
+      } as never);
       // P3-1：切换成功推进前端执行代次，旧会话异步回调提交即失效
       bumpClientSessionEpoch(id);
       set({ currentSessionId: id, currentTempSession: null });
@@ -1719,6 +1674,17 @@ export const createSessionSlice: StateCreator<
     // 阶段2：删除会话时放弃其挂起流（中止控制器 + 解除挂起等待 + 清理暂停状态，
     // 防止等待者 / ghostCheck 定时器 / 控制器永久泄漏）。幂等：未挂起则无操作。
     await chatCoordinator.abortPausedStream(id).catch(() => {});
+    const deleteSeq = _switchSeq;
+    // P1-16：删除 await 期间若发生新切换/新建，只移除被删条目，不覆盖新会话 UI
+    const bailIfStale = (): boolean => {
+      if (_switchSeq === deleteSeq) return false;
+      set({
+        chatSessions: get().chatSessions.filter((s) => s.id !== id),
+        isLoading: false,
+      });
+      get().deleteSession(id);
+      return true;
+    };
 
     set({ isLoading: true, error: null });
     try {
@@ -1727,12 +1693,15 @@ export const createSessionSlice: StateCreator<
       logger.info("deleteChatSession:删除成功", { sessionId: id });
       // P3-1：删除会话推进代次，旧会话迟到异步回调不得再提交
       bumpClientSessionEpoch(id);
+      // 删除会话时同步清理其排队消息，避免用户切走/删除后旧队列残留或误发
+      await chatCoordinator.clearSessionQueue(id).catch(() => {});
 
       // R-K 修复：删除会话后清除其消息缓存，防止残留（切回时拉到幽灵数据）
       const { staleSessionCache } =
         await import("@/stores/chat/chat-history.slice");
       staleSessionCache(id);
 
+      if (bailIfStale()) return;
       const sessions = get().chatSessions.filter((s) => s.id !== id);
 
       if (get().currentSessionId === id) {
@@ -1760,7 +1729,9 @@ export const createSessionSlice: StateCreator<
           try {
             // ⚠ 统一走 loadConversation（events 优先 + legacy 合并），确保完整消息加载
             const loaded = await sessionService.loadConversation(nextTarget.id);
+            if (bailIfStale()) return;
             await applyLoadedConversation(nextTarget.id, loaded);
+            if (bailIfStale()) return;
           } catch (e) {
             // #10 修复：getMessages 失败不再静默——仍切走目标会话但清空消息，
             // 避免 UI 错位显示已删除会话的内容，并记录错误便于排查
@@ -1788,7 +1759,9 @@ export const createSessionSlice: StateCreator<
           if (activeId && activeId !== nextTarget.id) {
             try {
               const loaded = await sessionService.loadConversation(activeId);
+              if (bailIfStale()) return;
               await applyLoadedConversation(activeId, loaded);
+              if (bailIfStale()) return;
             } catch {
               await clearConversationState();
             }
@@ -1876,7 +1849,25 @@ export const createSessionSlice: StateCreator<
     // 方案 A（服务端按 `DELETE /v1/sessions?moduleType=chat` 过滤）真机失败：后端过滤键是
     // `metadata.moduleType`，而存量会话普遍缺失该字段，前端却是自行推导模块类型 ⇒ 两侧口径
     // 不一致（实测 734 条只删掉 2 条）。A′ 由前端**显式传 id 列表**，后端不做模块推断。
-    const targets = get().chatSessions.map((s) => s.id);
+    //
+    // P0-F（2026-12-22）：`chatSessions` 实际来自 /v1/sessions 全量列表（含 project/office 等
+    // 模块会话）且只加载了分页首屏。原实现直接 map 全部 id ⇒ ① 误删项目/模块会话；
+    // ② 分页外的 chat 会话永远删不掉（刷新后复活）。修复：
+    //   ① 先加载剩余页（分页游标由后端 total 驱动）；
+    //   ② 只取按统一换算入口判定为 chat 的会话作为批删目标；
+    //   ③ 本地只移除目标，保留非 chat 会话。
+    await get().loadAllChatSessions();
+    const snapshot = get();
+    const targetSessions = snapshot.chatSessions.filter(
+      (s) =>
+        resolveSessionModuleType(
+          s.metadata as Record<string, unknown> | undefined,
+          snapshot.sessions[s.id],
+          s.workspaceId ?? "",
+        ) === "chat",
+    );
+    const targetIdSet = new Set(targetSessions.map((s) => s.id));
+    const targets = targetSessions.map((s) => s.id);
     if (targets.length === 0) {
       // 无目标会话：只复位本地状态，不发请求、不置进行中计数
       logger.info("clearAllChatSessions:无 chat 会话，跳过批删请求", {
@@ -1893,6 +1884,12 @@ export const createSessionSlice: StateCreator<
         chatCoordinator.abortPausedStream(id).catch(() => {}),
       ),
     );
+    // 清空历史时同步清理被删 chat 会话的排队消息
+    await Promise.all(
+      targets.map((id) =>
+        chatCoordinator.clearSessionQueue(id).catch(() => {}),
+      ),
+    );
 
     // ① 立即清空本地状态：列表 + SessionHub 的 chat 记录（保留其他模块）+ 消息区。
     // 同时复位 switching（被过期的 switch 的 finally 不再重置 switching）。
@@ -1900,7 +1897,7 @@ export const createSessionSlice: StateCreator<
       Object.entries(get().sessions).filter(([, v]) => v.moduleType !== "chat"),
     );
     set({
-      chatSessions: [],
+      chatSessions: get().chatSessions.filter((s) => !targetIdSet.has(s.id)),
       currentSessionId: null,
       // F7（SESS-27，2026-12-20）：清空历史必须同时清掉临时会话引用，否则下次
       // loadChatSessions 会把 currentTempSession 重新恢复为当前会话并显示旧消息。

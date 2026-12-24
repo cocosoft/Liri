@@ -71,6 +71,49 @@ describe('switchSession epoch 语义', () => {
     __resetSessionExecutionScopeForTests();
   });
 
+  test('P1-8：离开有活跃流的当前会话 ⇒ 先中止流并等待作用域释放再推进 epoch', async () => {
+    __resetSessionExecutionScopeForTests();
+    const sessions = new Map<string, ChatSession>([
+      ['s-a', makeSession('s-a')],
+      ['s-b', makeSession('s-b')],
+    ]);
+    let current: string | null = 's-a';
+    const abortController = new AbortController();
+    const abortControllers = new Map<string, AbortController>([
+      ['s-a', abortController],
+    ]);
+    const lifecycle = new SessionLifecycleManager({
+      chatSessions: sessions,
+      currentSessionIdRef: {
+        get: () => current,
+        set: (id) => {
+          current = id;
+        },
+      },
+      sessionLeaveTimes: new Map(),
+      sessionMutexes: new Map(),
+      sessionAbortControllers: abortControllers,
+      sessionGateway: {} as unknown as SessionGateway,
+      sessionAccess: {} as unknown as SessionAccessFacade,
+      hookChainManager: {} as unknown as HookChainManager,
+      messageService: {} as unknown as MessageService,
+    });
+    const leavingScope = createExecutionScope('s-a', 1);
+    activateExecutionScope(leavingScope);
+    // 模拟流在 abort 后需短暂时间才退出 active scope
+    const deactivate = (
+      await import('../../src/chat/manager/sessionExecutionScope')
+    ).deactivateExecutionScope;
+    setTimeout(() => deactivate(leavingScope), 20);
+
+    await lifecycle.switchSession('s-b');
+
+    expect(abortController.signal.aborted).toBe(true);
+    expect(isScopeCurrent(leavingScope)).toBe(false);
+    expect(current).toBe('s-b');
+    __resetSessionExecutionScopeForTests();
+  });
+
   test('目标会话加载失败 ⇒ 当前会话不变且其 epoch 不被提前推进', async () => {
     __resetSessionExecutionScopeForTests();
     let current: string | null = 's-a';

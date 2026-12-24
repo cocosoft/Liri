@@ -65,6 +65,10 @@ describe("streamMessageWithReconnect：续跑成功收尾（P0-3）", () => {
         choices: [{ delta: { content: "恢复后的正文" } }],
       })}\n\n` + "data: [DONE]\n\n";
 
+    mocks.createStreamReader.mockResolvedValueOnce(
+      fakeReader([new TextEncoder().encode(resumePayload)]),
+    );
+
     vi.spyOn(globalThis, "fetch").mockImplementation((async (
       input: RequestInfo | URL,
     ) => {
@@ -78,19 +82,6 @@ describe("streamMessageWithReconnect：续跑成功收尾（P0-3）", () => {
             checkpointId: "cp-p03",
             stepIndex: 0,
           }),
-        } as unknown as Response;
-      }
-      if (url.includes("/resume")) {
-        const body = new ReadableStream<Uint8Array>({
-          start(controller) {
-            controller.enqueue(new TextEncoder().encode(resumePayload));
-            controller.close();
-          },
-        });
-        return {
-          ok: true,
-          status: 200,
-          body,
         } as unknown as Response;
       }
       throw new Error(`unexpected fetch: ${url}`);

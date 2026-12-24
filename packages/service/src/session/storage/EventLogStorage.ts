@@ -403,12 +403,15 @@ export class EventLogStorage {
    *
    * 强制读盘：调用方需要校准时可传 force=true
    */
-  async getTailSeq(force: boolean = false): Promise<number> {
+  // 写队列内用 flushBuffers=false：flush 会重入同一文件写队列导致自锁（P1-1）
+  async getTailSeq(force: boolean = false, flushBuffers: boolean = true): Promise<number> {
     // A-2①：先 flush 缓冲正文（其 seq 在落盘时分配），返回的逻辑尾部才含缓冲内容
-    if (this.textBuffer.hasPending()) {
-      await this.flushTextBuffer();
+    if (flushBuffers) {
+      if (this.textBuffer.hasPending()) {
+        await this.flushTextBuffer();
+      }
+      await this.thinkingBuffer.flush(); // B1：在途 thinking 同 text 缓冲
     }
-    await this.thinkingBuffer.flush(); // B1：在途 thinking 同 text 缓冲
     if (this.tailSeqInitialized && !force) {
       return this.tailSeq;
     }
@@ -595,7 +598,7 @@ export class EventLogStorage {
             sanitized.reason ?? '未能给出原因',
             'EVENT_APPEND_INVALID_PAYLOAD'
           );
-          const tailSeq = await this.getTailSeq();
+          const tailSeq = await this.getTailSeq(false, false);
           return { ok: false, reason: 'invalid-event', tailSeq };
         }
         const frozen = sanitized.event!;
@@ -610,7 +613,7 @@ export class EventLogStorage {
             writable.reason,
             'EVENT_APPEND_UNKNOWN_TYPE'
           );
-          const tailSeq = await this.getTailSeq();
+          const tailSeq = await this.getTailSeq(false, false);
           return { ok: false, reason: 'invalid-event', tailSeq };
         }
 
@@ -622,7 +625,7 @@ export class EventLogStorage {
         // meta 写失败、meta 被清理）append 不自我初始化——tailSeq=0 会绕过 seq
         // 守卫写入与盘上重复的 seq。文件存在时先扫描真实最大 seq 再走守卫。
         if (!this.tailSeqInitialized && this.exists()) {
-          await this.getTailSeq();
+          await this.getTailSeq(false, false);
         }
         const persisted = await this.readPersistedTailSeq();
         if (persisted > this.tailSeq) {
@@ -838,7 +841,7 @@ export class EventLogStorage {
       if (existsSync(this.filePath)) {
         const st = await fs.stat(this.filePath);
         this.idxBytesTotal = st.size;
-        this.idxTailSeq = await this.getTailSeq().catch(() => 0);
+        this.idxTailSeq = await this.getTailSeq(false, false).catch(() => 0);
       }
       await this.loadIdxEntries();
       if (this.idxEntries.length > 0) {

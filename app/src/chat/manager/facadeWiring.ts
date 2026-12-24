@@ -622,6 +622,8 @@ export function wireChatFacades(host: FacadeWiringHost): void {
   wireCodeRunnerDeps({
     getCurrentSessionId: () => host._currentSessionId,
     getOrCreateEventLog: (sid) => host._eventLogStore.getOrCreateEventLog(sid),
+    readSessionEvents: (sid, query) =>
+      host._eventLogStore.readSessionEvents(sid, query),
     appendStreamEvent: (sid, event) => host.appendStreamEvent(sid, event),
   });
 
@@ -765,6 +767,51 @@ export function wireChatFacades(host: FacadeWiringHost): void {
     chatSessions: host._chatSessions,
     createSession: (p) => host.createSession(p),
     loadSession: (sid) => host.sessionLifecycle.getOrLoadSession(sid),
+    replaceMessages: async (sid, messages) => {
+      const { toUnifiedMessageForProjection } =
+        await import('./orchestratorHost.js');
+      await host.sessionGateway.replaceMessages(
+        sid,
+        messages.map((m) => toUnifiedMessageForProjection(sid, m as never))
+      );
+    },
+    persistSession: async (session) => {
+      const stored = await host.sessionGateway.getSession(session.id);
+      if (!stored) return;
+      const nextMeta = {
+        ...(session.metadata as Record<string, unknown>),
+      };
+      // I8：回滚 metadata 应忠实还原检查点；仅保留检查点缺省时的归属字段防止丢失
+      if (
+        nextMeta.owner === undefined &&
+        (stored.metadata as Record<string, unknown> | undefined)?.owner !==
+          undefined
+      ) {
+        nextMeta.owner = (stored.metadata as Record<string, unknown>).owner;
+      }
+      stored.title =
+        typeof nextMeta.title === 'string' && nextMeta.title.length > 0
+          ? nextMeta.title
+          : (session.title ?? stored.title);
+      stored.metadata = nextMeta as typeof stored.metadata;
+      stored.status = session.state as never;
+      await host.sessionGateway.updateSession(stored);
+    },
+    computeDeletedRange: async (sid, checkpointMessages) => {
+      const [deriverModule, tombstoneModule] = await Promise.all([
+        import('@modules/session/storage/EventMessageDeriver'),
+        import('../services/rollbackTombstone'),
+      ]);
+      const events = await host._eventLogStore.readAllSessionEvents(sid);
+      const derived = deriverModule.deriveMessagesFromEvents(
+        events,
+        []
+      ) as unknown as Array<{ id?: unknown; lastEventSeq?: unknown }>;
+      return tombstoneModule.computeRollbackDeletedRange(
+        derived,
+        checkpointMessages
+      );
+    },
   });
 
   // 上下文压缩门面：注入 compactService + 共享会话 Map + currentSessionId 端口
@@ -864,6 +911,9 @@ export function wireChatFacades(host: FacadeWiringHost): void {
     getOrCreateEventLog: (sid) => host._eventLogStore.getOrCreateEventLog(sid),
     appendEventChecked: (sid, event) =>
       host._eventLogStore.appendEventChecked(sid, event),
+    hasStreamedTextForMessage: (sid, messageId) =>
+      host._eventLogStore.hasStreamedTextForMessage(sid, messageId),
+    isKernelSession: (sid) => host._eventLogStore.isKernelSession(sid),
     rebuildToolCallSeqMap: (sid) =>
       host._eventLogStore.rebuildToolCallSeqMap(sid),
     toolCallSeqMap: host._toolCallSeqMap,
@@ -958,9 +1008,7 @@ export function wireChatFacades(host: FacadeWiringHost): void {
     findSuspendedTurn: async (sid) => {
       const inMemory = host._eventLogStore.findSuspendedTurn(sid);
       if (inMemory) return inMemory;
-      const tail = await readTurnTailFromLog(
-        host._eventLogStore.getOrCreateEventLog(sid)
-      );
+      const tail = await host._eventLogStore.getTurnTail(sid);
       return tail.open && tail.suspended && tail.turn ? tail.turn : null;
     },
     getOrLoadSession: (sid) => host.sessionLifecycle.getOrLoadSession(sid),
@@ -990,7 +1038,7 @@ export function wireChatFacades(host: FacadeWiringHost): void {
       host.appendStreamEvent(sid, event, options),
     // P0-1 / B15：续跑新开轮前共用回合所有权守卫（读事件日志收口旧未闭合轮）
     readSessionEvents: (sid, query) =>
-      host._eventLogStore.getOrCreateEventLog(sid).read(query),
+      host._eventLogStore.readSessionEvents(sid, query),
     // 2026-11-12：续跑轮 turn 编号取自事件日志最大 turn（与流式主路径同源，避免编号回退）。
     // 走已登记的 `_eventLogStore` 端口，不新增宿主成员（避免装配契约守卫的键表扩散）。
     getStreamMaxTurn: (sid) => host._eventLogStore.getStreamMaxTurn(sid),

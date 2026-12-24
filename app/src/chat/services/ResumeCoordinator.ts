@@ -27,6 +27,11 @@
  */
 
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
+import { getLogger } from '@openliri/infra/monitoring';
+import {
+  getSessionGatewayKernelProjectionProvider,
+  type SessionProjectionOverlay,
+} from '@modules/session';
 import { createCheckpointService } from './SessionCheckpointService.js';
 import { getLocalSession } from './ChatHelper';
 import type {
@@ -34,6 +39,8 @@ import type {
   CreateSessionParams,
 } from '@modules/session/types/session.js';
 import { DataSessionStatus } from '@openliri/kernel';
+
+const logger = getLogger('chat:services:ResumeCoordinator');
 
 /**
  * ResumeCoordinator 门面依赖
@@ -49,6 +56,18 @@ export interface ResumeCoordinatorDeps {
    * 不得新建无关的 `Rollback Session`。缺省时回退旧行为（测试替身兼容）。
    */
   loadSession?: (sessionId: string) => Promise<ChatSession | undefined>;
+  /** P1-6：回滚结果写回消息投影（事件/存储）；缺省时仍更新内存会话 */
+  replaceMessages?: (
+    sessionId: string,
+    messages: ChatSession['messages']
+  ) => Promise<void>;
+  /** P1-6：回滚结果持久化会话元数据/标题/状态 */
+  persistSession?: (session: ChatSession) => Promise<void>;
+  /** C3：回滚时计算事件派生消息的删除墓碑区间（隐藏检查点之后的派生消息） */
+  computeDeletedRange?: (
+    sessionId: string,
+    checkpointMessages: ChatSession['messages']
+  ) => Promise<{ startSeq: number; endSeq: number | null } | null>;
 }
 
 /**
@@ -65,12 +84,23 @@ export class ResumeCoordinator {
   private readonly loadSessionDelegate?: (
     sessionId: string
   ) => Promise<ChatSession | undefined>;
+  private readonly replaceMessagesDelegate?: (
+    sessionId: string,
+    messages: ChatSession['messages']
+  ) => Promise<void>;
+  private readonly persistSessionDelegate?: (
+    session: ChatSession
+  ) => Promise<void>;
+  private readonly computeDeletedRangeDelegate?: ResumeCoordinatorDeps['computeDeletedRange'];
 
   constructor(deps: ResumeCoordinatorDeps) {
     this.checkpointService = deps.checkpointService;
     this.chatSessions = deps.chatSessions;
     this.createSessionDelegate = deps.createSession;
     this.loadSessionDelegate = deps.loadSession;
+    this.replaceMessagesDelegate = deps.replaceMessages;
+    this.persistSessionDelegate = deps.persistSession;
+    this.computeDeletedRangeDelegate = deps.computeDeletedRange;
   }
 
   /**
@@ -130,12 +160,6 @@ export class ResumeCoordinator {
       );
     }
 
-    await this.checkpointService.rollbackToCheckpoint(checkpointId, {
-      messages: checkpoint.messages || [],
-      metadata: checkpoint.metadata || { title: '' },
-      state: DataSessionStatus.ACTIVE,
-    });
-
     // F9（SESS-29）：先查内存，再按 checkpoint.sessionId 加载冷会话；仅当两者都无
     // 才兜底创建（且沿用 checkpoint.sessionId，不再新建无关的 Rollback Session 并切走当前会话）。
     let session = this._getLocalSession(checkpoint.sessionId);
@@ -149,15 +173,92 @@ export class ResumeCoordinator {
       });
     }
 
+    const rollback = await this.checkpointService.rollbackToCheckpoint(
+      checkpointId,
+      {
+        messages: session.messages,
+        metadata: session.metadata,
+        state: session.state,
+      }
+    );
+
+    // P1-6（2026-12-22）：把回滚结果真正应用到会话并落盘（此前只算 diff 后丢弃，
+    // HTTP 返回成功但消息/metadata/state 全部未变）。
+    // C3：事件派生读路径为主源，回滚必须在 metadata 写入删除墓碑隐藏检查点之后的派生消息，
+    // 否则刷新后事件会重新派生出已回滚消息。
+    const nextMetadata = { ...rollback.metadata } as Record<string, unknown>;
+    const deletedRange =
+      (await this.computeDeletedRangeDelegate?.(
+        session.id,
+        rollback.messages
+      )) ?? null;
+    if (deletedRange) {
+      const { addDeletedRange } =
+        await import('@modules/session/storage/deletedRanges');
+      nextMetadata.deletedMessageRanges = addDeletedRange(
+        nextMetadata.deletedMessageRanges as
+          | Array<{ startSeq: number; endSeq: number | null }>
+          | undefined,
+        deletedRange
+      );
+    }
+    const checkpointTitle =
+      typeof nextMetadata.title === 'string' && nextMetadata.title.length > 0
+        ? nextMetadata.title
+        : session.title;
+    const updated: ChatSession = {
+      ...session,
+      title: checkpointTitle,
+      messages: rollback.messages,
+      metadata: nextMetadata as ChatSession['metadata'],
+      state: rollback.state,
+      updatedAt: new Date(),
+    };
+    if (this.replaceMessagesDelegate) {
+      await this.replaceMessagesDelegate(updated.id, updated.messages);
+    }
+    if (this.persistSessionDelegate) {
+      await this.persistSessionDelegate(updated);
+    }
+    // 内核承载会话：回滚墓碑同步追加投影事件快照（仅日志事实源生效；旧链返回 skipped）
+    const projectionProvider = getSessionGatewayKernelProjectionProvider();
+    if (projectionProvider) {
+      const deletedMessageRanges = Array.isArray(
+        nextMetadata.deletedMessageRanges
+      )
+        ? (nextMetadata.deletedMessageRanges as SessionProjectionOverlay['deletedMessageRanges'])
+        : [];
+      const messageOverrides =
+        nextMetadata.messageOverrides &&
+        typeof nextMetadata.messageOverrides === 'object'
+          ? (nextMetadata.messageOverrides as SessionProjectionOverlay['messageOverrides'])
+          : {};
+      try {
+        const appended = await projectionProvider.appendProjection(updated.id, {
+          deletedMessageRanges,
+          messageOverrides,
+        });
+        if (!appended.ok && !appended.skipped) {
+          logger.warn(
+            '检查点回滚：内核投影事件追加失败（metadata 墓碑仍生效）',
+            {
+              sessionId: updated.id,
+              reason: appended.reason,
+            }
+          );
+        }
+      } catch (err) {
+        logger.warn('检查点回滚：内核投影事件追加异常（metadata 墓碑仍生效）', {
+          sessionId: updated.id,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+    this.chatSessions.set(updated.id, updated);
+
     return {
-      session,
-      diff: {
-        addedMessages: 0,
-        removedMessages: checkpoint.messages?.length || 0,
-        stateChanged: true,
-        metadataChanged: true,
-        summary: `Rolled back to checkpoint: ${checkpointId}`,
-      },
+      session: updated,
+      diff: rollback.diff,
     };
   }
 

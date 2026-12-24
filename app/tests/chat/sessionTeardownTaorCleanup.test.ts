@@ -154,6 +154,77 @@ describe('Task Ghost：deleteSession 同步清理 taor 链检查点', () => {
  *
  * 修复前 ① 必然红（删除后 `isSuspended` 仍为 `true`）。
  */
+describe('P1-5：clearAllSessions 复用完整单删级联清理', () => {
+  it('按模块只对目标会话执行完整级联（缓存/轮次/审批/检查点/TAOR）', async () => {
+    const calls = {
+      pdca: [] as string[],
+      inbox: [] as string[],
+      dropLog: [] as string[],
+      clearRound: [] as string[],
+      checkpoints: [] as string[],
+      approved: [] as string[],
+      toolScope: [] as string[],
+      images: [] as string[],
+    };
+    const clearStored = spyOn(
+      ResumeManager.prototype,
+      'clearSession'
+    ).mockResolvedValue(0);
+    restoreFns.push(() => clearStored.mockRestore());
+    const teardown = new ChatSessionTeardown({
+      getSessionLifecycle: () => ({
+        deleteSession: async () => {},
+        clearAllSessions: async () => {},
+      }),
+      getSessionGateway: () => ({
+        listSessions: async () => [
+          { id: 'chat-1', metadata: { moduleType: 'chat' } },
+          { id: 'proj-1', metadata: { moduleType: 'project' } },
+        ],
+      }),
+      getCheckpointService: () => ({
+        listCheckpoints: async () => [{ id: 'cp-1' } as never],
+        deleteSessionCheckpoints: async (id: string) => {
+          calls.checkpoints.push(id);
+        },
+      }),
+      dropEventLogSession: (id: string) => calls.dropLog.push(id),
+      clearToolRound: (id: string) => calls.clearRound.push(id),
+    } as unknown as ChatSessionTeardownDeps);
+    const internals = teardown as unknown as {
+      closeSessionPdca: (id: string) => void;
+      dismissSessionInboxItems: (id: string) => Promise<void>;
+      clearApprovedCommands: (id: string) => void;
+      disposeToolSessionScope: (id: string) => Promise<void>;
+      cleanupToolResultImages: (id: string) => void;
+    };
+    internals.closeSessionPdca = (id) => calls.pdca.push(id);
+    internals.dismissSessionInboxItems = async (id) => {
+      calls.inbox.push(id);
+    };
+    internals.clearApprovedCommands = (id) => calls.approved.push(id);
+    internals.disposeToolSessionScope = async (id) => {
+      calls.toolScope.push(id);
+    };
+    internals.cleanupToolResultImages = (id) => calls.images.push(id);
+
+    await teardown.clearAllSessions('chat');
+    await waitFor(
+      () =>
+        calls.inbox.includes('chat-1') &&
+        calls.checkpoints.includes('chat-1') &&
+        clearStored.mock.calls.length > 0
+    );
+
+    for (const list of Object.values(calls)) {
+      expect(list).toEqual(['chat-1']);
+    }
+    expect(clearStored).toHaveBeenCalledWith('chat-1');
+    expect(calls.dropLog).toEqual(['chat-1']);
+    expect(calls.clearRound).toEqual(['chat-1']);
+  });
+});
+
 describe('Task Ghost-2：deleteSession / clearAllSessions 释放预算挂起登记', () => {
   it('① 删除**挂起中**的会话 ⇒ 协调器登记被释放（先红后绿）', async () => {
     resetBudgetSuspendForTest();

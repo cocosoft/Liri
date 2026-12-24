@@ -14,6 +14,7 @@
  */
 
 import type { EventLogStorage } from '@modules/session';
+import type { LiriEvent } from '@modules/session/types/events';
 import { findPendingSuspension } from '../services/pendingSuspensions';
 
 /**
@@ -29,6 +30,15 @@ export const QUESTION_SCAN_EVENT_WINDOW = 2000;
  *
  * @returns 未挂起 / 已解析 / 已收口 / 旧事件无 `toolCallId` ⇒ `undefined`
  */
+export function findPendingQuestionToolCallIdInEvents(
+  events: readonly LiriEvent[],
+  sessionId: string,
+  questionId: string
+): string | undefined {
+  const pending = findPendingSuspension(events, questionId, { sessionId });
+  return pending?.toolCallId;
+}
+
 export async function findPendingQuestionToolCallId(
   log: EventLogStorage,
   sessionId: string,
@@ -45,6 +55,5 @@ export async function findPendingQuestionToolCallId(
       'assistant/status',
     ],
   });
-  const pending = findPendingSuspension(events, questionId, { sessionId });
-  return pending?.toolCallId;
+  return findPendingQuestionToolCallIdInEvents(events, sessionId, questionId);
 }

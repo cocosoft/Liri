@@ -1,0 +1,290 @@
+/**
+ * 阶段 P2/P3（2026-12-22）：新内核会话运行时门面。
+ *
+ * 把 canary 路由、写句柄池、投影缓存、搜索索引、检查点与恢复整合为单入口，
+ * 供生产读写路径按会话接入；所有读投影/搜索/检查点均由事件重建（可丢弃重建）。
+ */
+import type { LiriEvent } from "../types/events";
+import type {
+  SessionAppendResult,
+  SessionEventInput,
+  SessionPersistencePort,
+} from "../contracts/sessionPersistenceContract";
+import { SessionCanaryPolicyStore } from "./SessionCanaryPolicy";
+import {
+  SessionCanaryRouter,
+  type RouteSessionOptions,
+} from "./SessionCanaryRouter";
+import {
+  SESSION_FACT_SOURCE,
+  type SessionCanaryPolicy,
+} from "./SessionCanaryPolicy";
+import {
+  CANARY_GATE_REASON,
+  type SessionCanaryGateDecision,
+} from "./SessionCanaryGate";
+import { SessionHandlePool } from "./SessionHandlePool";
+import { SessionProjectionCache } from "./SessionProjectionCache";
+import {
+  SessionEventSearchIndex,
+  type SessionSearchHit,
+  type SessionSearchIndexOptions,
+} from "./SessionEventSearchIndex";
+import {
+  deriveKernelCheckpointFromEvents,
+  type DeriveKernelCheckpointParams,
+} from "./SessionCheckpointProjection";
+import {
+  recoverInterruptedTurns,
+  type RecoveryExecutionResult,
+  type RecoveryPlanOptions,
+} from "./SessionRecovery";
+import type { SessionCheckpoint } from "../types/checkpoint";
+import type { UnifiedMessage } from "../types/UnifiedMessage";
+import type { SessionSummaryProjection } from "./SessionQueryProjection";
+import type { SessionSurfaceProjection } from "./SessionSurfaceProjection";
+import { InvariantSessionPersistence } from "./InvariantSessionPersistence";
+import { exportKernelEventsToLegacyMessages } from "./KernelLegacyExport";
+import { KERNEL_METRIC, kernelMetrics } from "./SessionKernelMetrics";
+import { SessionProjectionSnapshotStore } from "./SessionProjectionSnapshot";
+
+export const KERNEL_RUNTIME_REASON = {
+  factSourceLegacy: "FACT_SOURCE_LEGACY",
+} as const;
+
+export type KernelRuntimeAppendResult =
+  | SessionAppendResult
+  | {
+      ok: false;
+      code: typeof KERNEL_RUNTIME_REASON.factSourceLegacy;
+      message: string;
+    };
+
+export interface KernelSessionRuntimeOptions {
+  port: SessionPersistencePort;
+  store: SessionCanaryPolicyStore;
+  legacyFilePathForSession: (sessionId: string) => string;
+  autoRollbackOnMismatch?: boolean;
+  requireShadowForExisting?: boolean;
+  /** 默认 true：写入前执行会话不变量校验并 fail-closed */
+  enforceInvariants?: boolean;
+  /** 可选的投影快照根目录（通常为内核会话根；缺省只用内存缓存） */
+  projectionSnapshotRoot?: string;
+}
+
+export class KernelSessionRuntime {
+  readonly pool: SessionHandlePool;
+  readonly router: SessionCanaryRouter;
+  private readonly port: SessionPersistencePort;
+  private readonly caches = new Map<string, SessionProjectionCache>();
+  private readonly searchIndexes = new Map<string, SessionEventSearchIndex>();
+  private readonly projectionSnapshots: SessionProjectionSnapshotStore | null;
+
+  constructor(private readonly options: KernelSessionRuntimeOptions) {
+    this.port =
+      options.enforceInvariants === false
+        ? options.port
+        : new InvariantSessionPersistence(options.port);
+    this.pool = new SessionHandlePool(this.port);
+    this.projectionSnapshots = options.projectionSnapshotRoot
+      ? new SessionProjectionSnapshotStore(options.projectionSnapshotRoot)
+      : null;
+    this.router = new SessionCanaryRouter({
+      store: options.store,
+      port: this.port,
+      legacyFilePathForSession: options.legacyFilePathForSession,
+      autoRollbackOnMismatch: options.autoRollbackOnMismatch,
+      requireShadowForExisting: options.requireShadowForExisting,
+    });
+  }
+
+  private async readStat(sessionId: string) {
+    if (typeof this.port.stat === "function") {
+      return this.port.stat(sessionId);
+    }
+    const summaries = await this.port.list();
+    const found = summaries.find((item) => item.sessionId === sessionId);
+    if (!found) {
+      const { SessionNotFoundError } =
+        await import("../contracts/sessionPersistenceContract");
+      throw new SessionNotFoundError(sessionId);
+    }
+    return { ...found, sizeBytes: undefined };
+  }
+
+  decide(
+    sessionId: string,
+    routeOptions: RouteSessionOptions = {},
+  ): Promise<SessionCanaryGateDecision> {
+    return this.router.decide(sessionId, routeOptions);
+  }
+
+  async readAllEvents(sessionId: string): Promise<LiriEvent[]> {
+    const reader = await this.port.openReadOnly(sessionId);
+    const events: LiriEvent[] = [];
+    try {
+      for await (const event of reader.readAll()) {
+        events.push(event);
+      }
+    } finally {
+      await reader.close();
+    }
+    return events;
+  }
+
+  private async refreshCache(
+    sessionId: string,
+  ): Promise<SessionProjectionCache> {
+    const events = await this.readAllEvents(sessionId);
+    let cache = this.caches.get(sessionId);
+    if (!cache) {
+      cache = new SessionProjectionCache(events);
+      this.caches.set(sessionId, cache);
+    } else {
+      cache.load(events);
+    }
+    return cache;
+  }
+
+  async project(sessionId: string): Promise<{
+    summary: SessionSummaryProjection;
+    surface: SessionSurfaceProjection;
+    lastSeq: number;
+  }> {
+    if (this.projectionSnapshots) {
+      const stat = await this.readStat(sessionId);
+      const identity = {
+        formatGeneration: stat.generation,
+        lastSeq: stat.lastSeq,
+        sizeBytes: stat.sizeBytes ?? 0,
+      };
+      const cached = await this.projectionSnapshots.load(sessionId, identity);
+      if (cached) {
+        kernelMetrics.inc(KERNEL_METRIC.snapshotHit);
+        return {
+          summary: cached.summary,
+          surface: cached.surface,
+          lastSeq: stat.lastSeq,
+        };
+      }
+      const cache = await this.refreshCache(sessionId);
+      const summary = cache.getSummary();
+      const surface = cache.getSurface();
+      await this.projectionSnapshots.save(
+        sessionId,
+        identity,
+        { summary, surface },
+        cache.eventCount,
+      );
+      kernelMetrics.inc(KERNEL_METRIC.snapshotRebuild);
+      return { summary, surface, lastSeq: cache.lastSeq };
+    }
+    const cache = await this.refreshCache(sessionId);
+    return {
+      summary: cache.getSummary(),
+      surface: cache.getSurface(),
+      lastSeq: cache.lastSeq,
+    };
+  }
+
+  async search(
+    sessionId: string,
+    query: string,
+    options: SessionSearchIndexOptions = {},
+  ): Promise<SessionSearchHit[]> {
+    const events = await this.readAllEvents(sessionId);
+    let index = this.searchIndexes.get(sessionId);
+    if (!index) {
+      index = new SessionEventSearchIndex(events);
+      this.searchIndexes.set(sessionId, index);
+    } else {
+      index.load(events);
+    }
+    return index.search(query, options);
+  }
+
+  async checkpoint(
+    sessionId: string,
+    params: DeriveKernelCheckpointParams,
+  ): Promise<SessionCheckpoint> {
+    const events = await this.readAllEvents(sessionId);
+    return deriveKernelCheckpointFromEvents(events, params);
+  }
+
+  /** 从事件派生旧消息模型（供读路径/导出复用；log-only 事件不导出） */
+  async readMessages(sessionId: string): Promise<UnifiedMessage[]> {
+    const events = await this.readAllEvents(sessionId);
+    return exportKernelEventsToLegacyMessages(events);
+  }
+
+  /** 安全删除会话：先释放句柄与缓存，再删除内核端口数据（幂等） */
+  async delete(sessionId: string): Promise<void> {
+    await this.pool.closeSession(sessionId);
+    this.caches.delete(sessionId);
+    this.searchIndexes.delete(sessionId);
+    await this.projectionSnapshots?.remove(sessionId);
+    await this.port.delete(sessionId);
+  }
+
+  async append(
+    sessionId: string,
+    event: SessionEventInput,
+    routeOptions: RouteSessionOptions = {},
+  ): Promise<KernelRuntimeAppendResult> {
+    const decision = await this.decide(sessionId, routeOptions);
+    if (decision.source !== SESSION_FACT_SOURCE.kernel) {
+      return {
+        ok: false,
+        code: KERNEL_RUNTIME_REASON.factSourceLegacy,
+        message: `session fact source is legacy (${decision.reason})`,
+      };
+    }
+    const result = await this.pool.append(sessionId, event);
+    kernelMetrics.inc(
+      result.ok ? KERNEL_METRIC.appendOk : KERNEL_METRIC.appendRejected,
+    );
+    // 写入后丢弃该会话投影/搜索缓存（下次读从事件重建）
+    this.caches.delete(sessionId);
+    this.searchIndexes.delete(sessionId);
+    if (result.ok && decision.reason !== CANARY_GATE_REASON.alreadySwitched) {
+      // 首次成功切到内核后标记为已切换；后续写入/读取不再受影子门禁阻塞
+      await this.options.store.markSwitched(sessionId);
+    }
+    return result;
+  }
+
+  async recover(
+    sessionId: string,
+    options: RecoveryPlanOptions = {},
+  ): Promise<RecoveryExecutionResult> {
+    const result = await recoverInterruptedTurns(this.port, sessionId, options);
+    if (result.appended > 0) {
+      kernelMetrics.inc(KERNEL_METRIC.recoveryClosers, result.appended);
+      this.caches.delete(sessionId);
+      this.searchIndexes.delete(sessionId);
+    }
+    const failures = result.results.filter((item) => !item.ok).length;
+    if (failures > 0) {
+      kernelMetrics.inc(KERNEL_METRIC.recoveryFailures, failures);
+    }
+    return result;
+  }
+
+  async readPolicy(): Promise<SessionCanaryPolicy> {
+    return this.options.store.load();
+  }
+
+  async flush(sessionId: string): Promise<void> {
+    await this.pool.flush(sessionId);
+  }
+
+  async flushAll(): Promise<void> {
+    await this.pool.flushAll();
+  }
+
+  async close(): Promise<void> {
+    await this.pool.closeAll();
+    this.caches.clear();
+    this.searchIndexes.clear();
+  }
+}

@@ -30,6 +30,11 @@ import { getMonitoringService } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 // C1（2026-09-30 D-108，`ai` 域 P2）：改经服务层端口
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
+import {
+  KERNEL_HEALTH_LEVEL,
+  evaluateKernelHealth,
+  kernelMetrics,
+} from '@modules/session';
 // ⚠️ **类型位** app 类型（原文由 ai 域提供）已替换为服务层端口类型。
 // 此处**故意不写完整导入路径** —— 门禁不剥离注释，写了会让「对」复活（见台账 D-77）
 import type { LatencyStatsDto } from '@openliri/service/ports/aiOpsPorts';
@@ -203,6 +208,13 @@ export async function handleHealthReport(
   try {
     const service = getMonitoringService();
     const status = service.getSystemStatus();
+    const kernelHealth = evaluateKernelHealth(kernelMetrics.snapshot());
+    const kernelStatus: 'ok' | 'warning' | 'error' =
+      kernelHealth.level >= KERNEL_HEALTH_LEVEL.fail
+        ? 'error'
+        : kernelHealth.level >= KERNEL_HEALTH_LEVEL.warn
+          ? 'warning'
+          : 'ok';
     const components = [
       {
         name: 'system',
@@ -217,6 +229,10 @@ export async function handleHealthReport(
           ? 'ok'
           : 'warning') as 'ok' | 'warning' | 'error',
       },
+      {
+        name: 'session-kernel',
+        status: kernelStatus,
+      },
     ];
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(
@@ -225,6 +241,10 @@ export async function handleHealthReport(
           ? 'healthy'
           : 'degraded',
         components,
+        sessionKernel: {
+          status: kernelStatus,
+          metrics: kernelHealth.metrics,
+        },
         timestamp: Date.now(),
       })
     );

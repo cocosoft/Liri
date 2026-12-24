@@ -50,6 +50,8 @@ export async function forgetScopedStoragesForTenant(
 
 export class ScopedStorageRegistry {
   private readonly scoped = new Map<string, UnifiedSessionStorage>();
+  /** P1-13：per-principal 初始化单飞（并发首访复用同一 Promise，避免建出两个实例） */
+  private readonly pending = new Map<string, Promise<UnifiedSessionStorage>>();
 
   /** @param shared 构造时的共享存储实例（本地身份与"无作用域"路径） */
   constructor(private readonly shared: UnifiedSessionStorage) {
@@ -89,18 +91,26 @@ export class ScopedStorageRegistry {
     const key = principalKeyOf(principal);
     const cached = this.scoped.get(key);
     if (cached) return cached;
+    const inFlight = this.pending.get(key);
+    if (inFlight) return inFlight;
 
-    const store = StorageFactory.createStorage({
-      type: StorageType.FILESYSTEM,
-      basePath: resolveScopedSessionsDir(principal),
-      discoverLegacyRoots: false,
+    const promise = (async () => {
+      const store = StorageFactory.createStorage({
+        type: StorageType.FILESYSTEM,
+        basePath: resolveScopedSessionsDir(principal),
+        discoverLegacyRoots: false,
+      });
+      await store.initialize();
+      this.scoped.set(key, store);
+      logger.info('SessionGateway:已建立租户分区存储实例', {
+        principalKey: key,
+        basePath: resolveScopedSessionsDir(principal),
+      });
+      return store;
+    })().finally(() => {
+      if (this.pending.get(key) === promise) this.pending.delete(key);
     });
-    await store.initialize();
-    this.scoped.set(key, store);
-    logger.info('SessionGateway:已建立租户分区存储实例', {
-      principalKey: key,
-      basePath: resolveScopedSessionsDir(principal),
-    });
-    return store;
+    this.pending.set(key, promise);
+    return promise;
   }
 }

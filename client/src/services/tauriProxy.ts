@@ -146,16 +146,24 @@ export async function proxyFetch<T>(
     });
 
     // 超时保护：invoke 挂起时按超时失败返回（Rust 侧 reqwest 另有 60s 兜底）
-    const resp = await Promise.race([
-      invokePromise,
-      new Promise<never>((_, reject) =>
-        setTimeout(
-          () =>
-            reject(new Error(i18n.t("backend.requestTimeout", { timeout }))),
-          timeout,
-        ),
-      ),
-    ]);
+    let timeoutTimer: ReturnType<typeof setTimeout> | undefined;
+    let resp: ProxyResponse;
+    try {
+      resp = await Promise.race([
+        invokePromise,
+        new Promise<never>((_, reject) => {
+          timeoutTimer = setTimeout(
+            () =>
+              reject(
+                new Error(i18n.t("backend.requestTimeout", { timeout })),
+              ),
+            timeout,
+          );
+        }),
+      ]);
+    } finally {
+      if (timeoutTimer !== undefined) clearTimeout(timeoutTimer);
+    }
 
     if (resp.status >= 200 && resp.status < 300) {
       // N-1：blob 响应——Rust 侧返回 base64，前端解码为 Blob
@@ -230,7 +238,7 @@ export async function createStreamReader(
   if (isTauri) {
     const core = await getTauriCore();
     if (core) {
-      return createTauriStreamReader(
+      return await createTauriStreamReader(
         core,
         url,
         method,
@@ -265,14 +273,14 @@ function streamStatusError(status: number, body?: string): Error {
 }
 
 /** Tauri：Channel 队列模拟 reader（Start/Chunk/End/Error 事件 → read() 拉取） */
-function createTauriStreamReader(
+async function createTauriStreamReader(
   core: NonNullable<Awaited<ReturnType<typeof getTauriCore>>>,
   url: string,
   method: string,
   headers: Record<string, string>,
   body: string | undefined,
   signal?: AbortSignal,
-): StreamReader {
+): Promise<StreamReader> {
   const { Channel } = core;
   const channel = new Channel<ProxyStreamEvent>();
   const queue: Uint8Array[] = [];
@@ -287,6 +295,31 @@ function createTauriStreamReader(
     resolve: (r: { done: boolean; value: Uint8Array }) => void;
     reject: (e: Error) => void;
   }> = [];
+
+  const abortError = (): Error => {
+    const err = new Error("The operation was aborted");
+    err.name = "AbortError";
+    return err;
+  };
+  // I6：等待首个 Start 事件后再 resolve createStreamReader，使 2xx 判定与 fetch 分支一致
+  // （否则 SSE 401/5xx 会被 sseService 误当成已连接）。
+  let resolveStart!: () => void;
+  let rejectStart!: (err: Error) => void;
+  let startSettled = false;
+  const startPromise = new Promise<void>((resolve, reject) => {
+    resolveStart = resolve;
+    rejectStart = reject;
+  });
+  const settleStartOk = (): void => {
+    if (startSettled) return;
+    startSettled = true;
+    resolveStart();
+  };
+  const settleStartError = (err: Error): void => {
+    if (startSettled) return;
+    startSettled = true;
+    rejectStart(err);
+  };
 
   const settle = (): void => {
     while (waiters.length > 0) {
@@ -303,6 +336,8 @@ function createTauriStreamReader(
         // HTTP 非 2xx 视为错误（对齐 fetch 分支 response.ok 检查）
         if (evt.status < 200 || evt.status >= 300) {
           httpErrorStatus = evt.status;
+        } else {
+          settleStartOk();
         }
         break;
       }
@@ -320,6 +355,9 @@ function createTauriStreamReader(
       case "end":
         if (httpErrorStatus !== null) {
           streamError = streamStatusError(httpErrorStatus, errorBody);
+          settleStartError(streamError);
+        } else {
+          settleStartOk();
         }
         done = true;
         settle();
@@ -329,6 +367,7 @@ function createTauriStreamReader(
           httpErrorStatus !== null
             ? streamStatusError(httpErrorStatus, errorBody)
             : new Error(evt.message);
+        settleStartError(streamError);
         settle();
         break;
       default:
@@ -336,32 +375,54 @@ function createTauriStreamReader(
     }
   };
 
+  // P1-22：流取消标识 + 远端取消（abort/cancel 时通知 Rust 中止上游请求）
+  const streamId = `s_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+  let cancelSent = false;
+  const cancelRemote = (): void => {
+    if (cancelSent) return;
+    cancelSent = true;
+    void core
+      .invoke("http_proxy_cancel", { streamId })
+      .catch(() => {
+        // 取消通知失败不影响本地读取终止
+      });
+  };
+
   // 发起请求（不阻塞 read；错误经 streamError 在下次 read 时抛出）
   core
     .invoke("http_proxy_stream", {
-      request: { method, url, headers, body },
+      request: { method, url, headers, body, stream_id: streamId },
       onEvent: channel,
     })
     .catch((err: unknown) => {
       if (cancelled) return;
       streamError = err instanceof Error ? err : new Error(String(err));
+      settleStartError(streamError);
       settle();
     });
 
   if (signal) {
     if (signal.aborted) {
       cancelled = true;
+      cancelRemote();
+      settleStartError(abortError());
     } else {
       signal.addEventListener("abort", () => {
         cancelled = true;
+        cancelRemote();
+        const err = abortError();
+        settleStartError(err);
+        if (!streamError) streamError = err;
         settle();
       });
     }
   }
 
+  await startPromise;
+
   return {
     async read(): Promise<{ done: boolean; value: Uint8Array }> {
-      if (cancelled) return { done: true, value: new Uint8Array() };
+      if (cancelled) throw abortError();
       if (streamError) throw streamError;
       if (queue.length > 0) return { done: false, value: queue.shift()! };
       if (done) return { done: true, value: new Uint8Array() };
@@ -371,6 +432,9 @@ function createTauriStreamReader(
     },
     async cancel(): Promise<void> {
       cancelled = true;
+      cancelRemote();
+      const err = abortError();
+      if (!streamError) streamError = err;
       settle();
     },
     releaseLock(): void {

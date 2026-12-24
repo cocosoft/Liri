@@ -98,6 +98,42 @@ describe('turnRuntime', () => {
     expect(hasTurnSuspended('s1', 5)).toBe(true);
   });
 
+  it('P1-9：endTurn 的 turn/end 写入失败 ⇒ 抛错（不静默吞掉）', async () => {
+    const host: TurnRuntimeHost = {
+      appendStreamEvent: async () => ({
+        ok: false,
+        reason: 'STALE_EXECUTION_COMMIT',
+        tailSeq: 0,
+      }),
+      getStreamMaxTurn: async () => 4,
+    };
+
+    await expect(
+      endTurn(host, 's1', { turn: 5, started: true }, { finishReason: 'stop' })
+    ).rejects.toThrow('关键会话事件写入失败');
+  });
+
+  it('P1-9：挂起事件写入失败 ⇒ 抛错且不提前登记挂起', async () => {
+    const host: TurnRuntimeHost = {
+      appendStreamEvent: async () => ({
+        ok: false,
+        reason: 'write-error',
+        tailSeq: 0,
+      }),
+      getStreamMaxTurn: async () => 4,
+    };
+
+    await expect(
+      endTurn(
+        host,
+        's1',
+        { turn: 5, started: true },
+        { finishReason: 'tool_use', terminationReason: 'awaiting_approval' }
+      )
+    ).rejects.toThrow('关键会话事件写入失败');
+    expect(hasTurnSuspended('s1', 5)).toBe(false);
+  });
+
   it('append 失败 ⇒ started=false（不阻断主流程）', async () => {
     const host: TurnRuntimeHost = {
       appendStreamEvent: async () => ({ ok: false, tailSeq: 0 }),

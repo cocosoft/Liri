@@ -29,6 +29,7 @@ import type {
 import { SessionStatus } from '../types/UnifiedSession.js';
 import type { UnifiedMessage } from '../types/UnifiedMessage.js';
 import { AtomicWriter } from '../persistence/AtomicWriter.js';
+import { diffDiskVsMemory } from './messageConsistency.js';
 // M8（2026-10-30）：消息投影分片（唯一实现在 `./messageSegments`）
 import {
   MESSAGE_SEGMENT_MAX_BYTES,
@@ -164,6 +165,8 @@ const DEFAULT_DUPLICATE_APPEND_BUDGET_BYTES = 1024 * 1024;
 export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
   private sessions: Map<string, UnifiedSession> = new Map();
   private messages: Map<string, UnifiedMessage[]> = new Map();
+  /** P1-7：消息按需加载单飞（并发首访共用同一 Promise，防旧快照覆盖新写入） */
+  private messageLoads: Map<string, Promise<void>> = new Map();
   /**
    * H6 修复：per-session 消息数缓存。写路径增量更新、loadMessages 校准，
    * getSessionStats/getSessionMessageCount 读此 Map 零 IO，消除"统计遍历触发热加载
@@ -256,6 +259,7 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
     this.appendBytes.clear();
     this.duplicateAppendBytes.clear();
     this.partitionRootCache.clear();
+    this.messageLoads.clear();
     this.initialized = false;
   }
 
@@ -603,7 +607,15 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
       this.touchMessageAccess(sessionId);
       return;
     }
-    await this.loadMessages(sessionId);
+    let pending = this.messageLoads.get(sessionId);
+    if (!pending) {
+      pending = this.loadMessages(sessionId);
+      this.messageLoads.set(sessionId, pending);
+      void pending.finally(() => {
+        if (this.messageLoads.get(sessionId) === pending) this.messageLoads.delete(sessionId);
+      });
+    }
+    await pending;
     this.touchMessageAccess(sessionId);
     this.evictMessageCacheIfNeeded();
   }
@@ -615,12 +627,19 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
   }
 
   private evictMessageCacheIfNeeded(): void {
+    let guard = this.messageAccessOrder.length;
     while (
       this.messageAccessOrder.length >
-      FileSystemUnifiedStorage.MESSAGE_CACHE_MAX
+        FileSystemUnifiedStorage.MESSAGE_CACHE_MAX &&
+      guard-- > 0
     ) {
       const oldest = this.messageAccessOrder.shift();
       if (!oldest) break;
+      // P1-7：排队写或加载中的会话不得淘汰（淘汰后从空数组起步会丢历史/更新）
+      if (this.writeQueues.has(oldest) || this.messageLoads.has(oldest)) {
+        this.messageAccessOrder.push(oldest);
+        continue;
+      }
       this.messages.delete(oldest);
       this.appendCounts.delete(oldest);
       this.appendBytes.delete(oldest);
@@ -734,49 +753,6 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
         }
       }
     }
-  }
-
-  /**
-   * compact 后一致性校验定位（2026-08-14）：
-   * 磁盘行数 != 内存消息数时，按消息 id 对比两侧，定位三类差异：
-   * - duplicatedIds：磁盘中同 id 出现多次（增量追加旧行未被回收，或并发写入竞争）
-   * - missingIds：内存有但磁盘无（compact 重写时丢失）
-   * - orphanIds：磁盘有但内存无（孤儿行，如其他进程/旧格式残留）
-   * @returns 差异明细；两侧完全一致时返回空数组
-   */
-  private diffDiskVsMemory(
-    _sessionId: string,
-    diskLines: string[],
-    memoryMsgs: UnifiedMessage[]
-  ): {
-    duplicatedIds: Array<{ id: string; count: number }>;
-    missingIds: string[];
-    orphanIds: string[];
-  } {
-    const diskCount = new Map<string, number>();
-    for (const line of diskLines) {
-      try {
-        const msg = JSON.parse(line) as UnifiedMessage;
-        diskCount.set(msg.id, (diskCount.get(msg.id) ?? 0) + 1);
-      } catch (badLineErr) {
-        // KB-FS-BADLINE（2026-08-29）：坏行静默不计入 → 消息去重统计失真且不可感知
-        logger.warn('消息行解析失败，坏行不计入去重统计', {
-          sessionId: _sessionId,
-          error:
-            badLineErr instanceof Error
-              ? badLineErr.message
-              : String(badLineErr),
-        });
-      }
-    }
-    const memoryIds = new Set(memoryMsgs.map((m) => m.id));
-    return {
-      duplicatedIds: [...diskCount.entries()]
-        .filter(([, count]) => count > 1)
-        .map(([id, count]) => ({ id, count })),
-      missingIds: [...memoryIds].filter((id) => !diskCount.has(id)),
-      orphanIds: [...diskCount.keys()].filter((id) => !memoryIds.has(id)),
-    };
   }
 
   /**
@@ -980,7 +956,8 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
    */
   private enqueueWrite(
     sessionId: string,
-    op: () => Promise<void>
+    op: () => Promise<void>,
+    skipDeletedGuard = false
   ): Promise<void> {
     // H5 修复（K-6 幽灵消息）：闭包执行前重新检查 deletedSessionIds。
     // deleteSession 软删除（清空内存 Map + rename 目录）后，若 addMessage/updateMessage
@@ -988,7 +965,7 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
     // 造成「内存有、磁盘无」的幽灵消息。与 persistMessageAppend/persistMessagesRewrite
     // 的 BUG-I 拦截对齐，保证「内存不写入 + 磁盘不写入」同时成立。
     const run = (): Promise<void> => {
-      if (this.deletedSessionIds.has(sessionId)) {
+      if (!skipDeletedGuard && this.deletedSessionIds.has(sessionId)) {
         logger.warn('enqueueWrite:已删除会话的队列写操作被拦截', { sessionId });
         return Promise.resolve();
       }
@@ -1154,7 +1131,7 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
           .filter((l) => l.trim().length > 0);
         diskLineCount = diskLines.length;
         if (diskLineCount !== msgs.length) {
-          consistencyDiff = this.diffDiskVsMemory(sessionId, diskLines, msgs);
+          consistencyDiff = diffDiskVsMemory(sessionId, diskLines, msgs);
         }
       } catch {
         // 读取失败不影响主流程（-1 表示校验未执行）
@@ -1182,23 +1159,28 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
   }
 
   async createSession(session: UnifiedSession): Promise<string> {
-    // TB-14（2026-09-24）：**先落盘、后入内存** —— 建立"内存 Map ⊆ 磁盘目录"不变式，
-    // 使 getSession/listSessions 新增的磁盘回查不会与创建过程竞争（§1.6 写前持久化）。
-    await this.persistSession(session);
-    // KB-SESSION-INIT（2026-08-29）：创建即建空 messages.jsonl——原懒创建（首条消息
-    // append 才建文件）使"新建未发消息"的合法空会话无消息文件，被 K-6 误判为僵尸会话
-    // 软删除（重启后用户新建的空会话消失）。与 Write-Ahead 一致：元数据与消息文件同时
-    // 落盘；真正的僵尸（文件确实丢失）仍由 K-6 防护保留。
-    const root = this.rootFor(session.id); // A：与 persistSession 同分区
-    const msgPath = messagesFilePath(root, session.id);
-    if (!existsSync(msgPath)) {
-      await fs.mkdir(sessionDir(root, session.id), {
-        recursive: true,
-      });
-      await fs.writeFile(msgPath, '', 'utf-8');
-    }
-    this.sessions.set(session.id, { ...session });
-    this.messages.set(session.id, []);
+    await this.enqueueWrite(session.id, async () => {
+      // TB-14（2026-09-24）：**先落盘、后入内存** —— 建立"内存 Map ⊆ 磁盘目录"不变式，
+      // 使 getSession/listSessions 新增的磁盘回查不会与创建过程竞争（§1.6 写前持久化）。
+      await this.persistSession(session);
+      // KB-SESSION-INIT（2026-08-29）：创建即建空 messages.jsonl——原懒创建（首条消息
+      // append 才建文件）使"新建未发消息"的合法空会话无消息文件，被 K-6 误判为僵尸会话
+      // 软删除（重启后用户新建的空会话消失）。与 Write-Ahead 一致：元数据与消息文件同时
+      // 落盘；真正的僵尸（文件确实丢失）仍由 K-6 防护保留。
+      const root = this.rootFor(session.id); // A：与 persistSession 同分区
+      const msgPath = messagesFilePath(root, session.id);
+      if (!existsSync(msgPath)) {
+        await fs.mkdir(sessionDir(root, session.id), {
+          recursive: true,
+        });
+        await fs.writeFile(msgPath, '', 'utf-8');
+      }
+      this.sessions.set(session.id, { ...session });
+      this.messages.set(session.id, []);
+      // P1-4（2026-12-22）：同 id 重建（渠道确定性 id / 恢复重建）必须清除删除墓碑，
+      // 否则该会话在本进程内永久无法写入（updateSession/addMessage/enqueueWrite 被拦）。
+      this.deletedSessionIds.delete(session.id);
+    }, true);
     return session.id;
   }
 
@@ -1372,78 +1354,112 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
    * 会话不在内存 Map 时返回 false，由调用方回退原路径。
    */
   async touchSession(sessionId: string): Promise<boolean> {
-    if (this.deletedSessionIds.has(sessionId)) return false;
-    const session = this.sessions.get(sessionId);
-    if (!session) return false;
-    // TB-14（2026-09-24）：外部进程已删除 ⇒ 摘除内存条目并按"未命中"返回（调用方回退原路径）
-    if (this.isExternallyDeleted(sessionId)) {
-      logger.warn('touchSession:会话已被外部进程删除,摘除内存条目', {
-        sessionId,
-      });
-      this.forgetSession(sessionId);
-      return false;
-    }
-    const now = Date.now();
-    session.lastActivityAt = now;
-    session.updatedAt = now;
-    this.sessions.set(sessionId, session);
-    await this.persistSession(session);
-    return true;
+    let touched = false;
+    await this.enqueueWrite(sessionId, async () => {
+      if (this.deletedSessionIds.has(sessionId)) return;
+      const session = this.sessions.get(sessionId);
+      if (!session) return;
+      // TB-14（2026-09-24）：外部进程已删除 ⇒ 摘除内存条目并按"未命中"返回（调用方回退原路径）
+      if (this.isExternallyDeleted(sessionId)) {
+        logger.warn('touchSession:会话已被外部进程删除,摘除内存条目', {
+          sessionId,
+        });
+        this.forgetSession(sessionId);
+        return;
+      }
+      const now = Date.now();
+      session.lastActivityAt = now;
+      session.updatedAt = now;
+      this.sessions.set(sessionId, session);
+      await this.persistSession(session);
+      touched = true;
+    });
+    return touched;
   }
 
   async updateSession(session: UnifiedSession): Promise<void> {
     // KB-SESSION-UPDATE-INTERCEPT（2026-08-29 专项审查）：与 persistMessageAppend 的
     // BUG-I 拦截对齐——已软删除会话的元数据更新若落盘，persistSession 的 mkdir
     // recursive 会在 .trash 外重建目录导致"幽灵复活"
-    if (this.deletedSessionIds.has(session.id)) {
-      logger.warn('deleteSession:已删除会话的元数据更新被拦截', {
-        sessionId: session.id,
-      });
-      return;
-    }
-    this.sessions.set(session.id, { ...session });
-    await this.persistSession(session);
+    await this.enqueueWrite(session.id, async () => {
+      if (this.deletedSessionIds.has(session.id)) {
+        logger.warn('deleteSession:已删除会话的元数据更新被拦截', {
+          sessionId: session.id,
+        });
+        return;
+      }
+      this.sessions.set(session.id, { ...session });
+      await this.persistSession(session);
+    });
   }
 
   async deleteSession(sessionId: string): Promise<void> {
     logger.debug('deleteSession:新链 FileSystemUnifiedStorage 软删除', {
       sessionId,
     });
-    this.sessions.delete(sessionId);
-    this.messages.delete(sessionId);
-    // H6：软删除同步清理消息计数
-    this.messageCounts.delete(sessionId);
-    this.partitionRootCache.delete(sessionId);
 
-    // P2-3 修复（2026-09-26）：拦写标记**必须在 rename 之前**置位。
-    // 原实现放在 rename 成功之后 ⇒ rename 失败（Windows EPERM：在飞流仍持句柄）时拦写同时失效，
-    // 活跃流继续写回"已删"目录（`mkdir recursive`）⇒ 产出"只留 memory.md / messages.jsonl"的
-    // 第二类孤儿。会话此刻在内存与列表中均已删除，无论物理目录能否移入 `.trash`，
-    // 都不得让后续落盘把它重建出来。
-    this.deletedSessionIds.add(sessionId);
-
-    // A（2026-09-26）：从**实体所在分区**移入该分区自己的 `.trash`（读/写/删同分区）
-    const root = this.rootFor(sessionId);
-    await this.moveSessionDirToTrash(root, sessionId);
-
-    // A2（2026-11-25，真机 `session_mwpj4amge75a67ec4f`）：同一 id 在其它分区还留有副本
-    // （分区漂移时代写出的"只有 session.json"半份目录）⇒ 一并软删。否则用户删除后，
-    // 重启期 `loadAllSessions` 会把残留副本当会话列出 ⇒ 出现"点开无消息"的幽灵会话。
-    for (const partition of new Set([this.basePath, ...this.legacyRoots])) {
-      if (partition === root) continue;
-      let present = false;
+    // P1-3（2026-12-22）：删除与同会话写入共用写队列（排空在途写），且**先完成磁盘
+    // 软删、再清内存**；磁盘失败如实上抛并回滚拦写标记，内存态保持原样可重试。
+    // 拦写标记在 rename 之前置位（P2-3）：删除期间及成功后，滞后落盘不得重建目录。
+    await this.enqueueWrite(sessionId, async () => {
+      this.deletedSessionIds.add(sessionId);
+      const moved: Array<{ root: string; trashDir: string }> = [];
       try {
-        present = existsSync(sessionDir(partition, sessionId));
-      } catch {
-        // sessionDir 对路径越界 id 抛错 ⇒ 该分区无合法副本
+        // A（2026-09-26）：从**实体所在分区**移入该分区自己的 `.trash`（读/写/删同分区）
+        const root = this.rootFor(sessionId);
+        const movedRoot = await this.moveSessionDirToTrash(root, sessionId);
+        if (movedRoot) moved.push({ root, trashDir: movedRoot });
+
+        // A2（2026-11-25，真机 `session_mwpj4amge75a67ec4f`）：同一 id 在其它分区还留有副本
+        // （分区漂移时代写出的"只有 session.json"半份目录）⇒ 一并软删。否则用户删除后，
+        // 重启期 `loadAllSessions` 会把残留副本当会话列出 ⇒ 出现"点开无消息"的幽灵会话。
+        for (const partition of new Set([this.basePath, ...this.legacyRoots])) {
+          if (partition === root) continue;
+          let present = false;
+          try {
+            present = existsSync(sessionDir(partition, sessionId));
+          } catch {
+            // sessionDir 对路径越界 id 抛错 ⇒ 该分区无合法副本
+          }
+          if (!present) continue;
+          logger.info(
+            'deleteSession:清理同一会话在其它分区的残留副本（分区漂移产物）',
+            { sessionId, partition }
+          );
+          const movedPartition = await this.moveSessionDirToTrash(
+            partition,
+            sessionId
+          );
+          if (movedPartition) {
+            moved.push({ root: partition, trashDir: movedPartition });
+          }
+        }
+      } catch (err) {
+        // I3：多分区部分已移走时必须还原，否则内存态仍声称会话在原分区但磁盘实体已进 .trash
+        for (const item of moved.reverse()) {
+          try {
+            await fs.rename(
+              item.trashDir,
+              sessionDir(item.root, sessionId)
+            );
+          } catch (restoreErr) {
+            void handleError(restoreErr, {
+              module: 'session:storage',
+              action: 'deleteSession:restoreAfterPartialMove',
+            });
+          }
+        }
+        // 失败回滚：内存态与后续写入保持可用（可重试删除）
+        this.deletedSessionIds.delete(sessionId);
+        throw err;
       }
-      if (!present) continue;
-      logger.info(
-        'deleteSession:清理同一会话在其它分区的残留副本（分区漂移产物）',
-        { sessionId, partition }
-      );
-      await this.moveSessionDirToTrash(partition, sessionId);
-    }
+
+      this.sessions.delete(sessionId);
+      this.messages.delete(sessionId);
+      // H6：软删除同步清理消息计数
+      this.messageCounts.delete(sessionId);
+      this.partitionRootCache.delete(sessionId);
+    });
   }
 
   /**
@@ -1453,18 +1469,25 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
   private async moveSessionDirToTrash(
     root: string,
     sessionId: string
-  ): Promise<void> {
+  ): Promise<string | null> {
     const dir = sessionDir(root, sessionId);
     try {
       const trashDir = path.join(root, '.trash', `${sessionId}_${Date.now()}`);
       await fs.mkdir(path.dirname(trashDir), { recursive: true });
       await renameToTrashWithRetry(dir, trashDir);
+      return trashDir;
     } catch (err) {
-      // 目标不存在（会话目录可能已物理删除/损坏隔离）时忽略
-      handleError(err, {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code === 'ENOENT') {
+        // 目标不存在（会话目录可能已物理删除/损坏隔离）⇒ 幂等忽略
+        return null;
+      }
+      // P1-3：磁盘软删失败不得吞错（否则上层返回成功、重启后会话复活）
+      void handleError(err, {
         module: 'session:storage',
         action: 'deleteSession',
       });
+      throw err;
     }
   }
 

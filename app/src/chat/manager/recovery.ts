@@ -83,7 +83,10 @@ import {
 import type { LiriEvent } from '@modules/session/types/events.js';
 import { handleError } from '@openliri/infra/error';
 // 2026-11-21：陈旧崩溃徽标对账（事实源 = 事件日志；见模块注释）
-import { reconcileInterruptedSessionStatuses } from './sessionStatusReconcile';
+import {
+  classifyTurnTail,
+  reconcileInterruptedSessionStatuses,
+} from './sessionStatusReconcile';
 import {
   listNegotiationSessionIds,
   loadNegotiationState,
@@ -114,6 +117,7 @@ import {
   inspectNarrationStall,
 } from './narrationStallGuard';
 import type { StreamingAutoCheckpoint } from '../services/StreamingAutoCheckpoint.js';
+import type { KernelSessionRecoveryReport } from './kernelRuntimeProvider';
 import type { SessionLifecycleManager } from '../services/SessionLifecycleManager.js';
 import type { MessageService } from '../services/MessageService.js';
 import type { UnifiedTokenTracker } from '@modules/tokenBudget';
@@ -144,6 +148,16 @@ export interface ChatRecoveryDeps {
   ) => AsyncGenerator<string | ChatStreamChunk, Message, unknown>;
   /** 取（或创建）会话事件日志（`rebuildTrailingTurnFromEvents` 读尾部事件） */
   getOrCreateEventLog: (sessionId: string) => EventLogStorage;
+  /** 统一事件追加入口（内核 canary 路由 + 不变量校验）；缺省回退旧 EventLogStorage.append */
+  appendEventChecked?: (
+    sessionId: string,
+    event: LiriEvent
+  ) => Promise<{
+    ok: boolean;
+    reason?: string;
+    tailSeq: number;
+    correctedSeq?: number;
+  }>;
   /** 会话生命周期门面（取或加载会话） */
   getSessionLifecycle: () => SessionLifecycleManager;
   /** 消息服务（重建 assistant 消息） */
@@ -164,7 +178,31 @@ export interface ChatRecoveryDeps {
 }
 
 export class ChatRecovery {
-  constructor(private readonly deps: ChatRecoveryDeps) {}
+  constructor(
+    private readonly deps: ChatRecoveryDeps,
+    private readonly kernelRecovery?: {
+      recoverKernelSessions: () => Promise<KernelSessionRecoveryReport>;
+      appendEventChecked?: (
+        sessionId: string,
+        event: LiriEvent
+      ) => Promise<{
+        ok: boolean;
+        reason?: string;
+        tailSeq: number;
+        correctedSeq?: number;
+      }>;
+      readRecentSessionEvents?: (
+        sessionId: string,
+        options: {
+          types?: Array<LiriEvent['type']>;
+          window: number;
+        }
+      ) => Promise<LiriEvent[]>;
+      getTurnTail?: (
+        sessionId: string
+      ) => Promise<Awaited<ReturnType<typeof classifyTurnTail>>>;
+    }
+  ) {}
 
   /**
    * B1-3 / B1-4（P0-2 / P0-4）：**启动期恢复装配** —— 不依赖任何用户活动。
@@ -234,19 +272,28 @@ export class ChatRecovery {
         const state = loadNegotiationState(sessionId);
         // 索引粗筛：只处理"曾声称有挂起"的会话（权威判定仍由事件投影给出）
         if (!hasPendingRestoration(state)) continue;
-        const log = this.deps.getOrCreateEventLog(sessionId);
-        const tailSeq = await log.getTailSeq();
-        // 只读尾部窗口：挂起态必在**未完结轮尾部**（投影按尾轮判定）
-        const events = await log.read({
-          fromSeq: Math.max(1, tailSeq - PENDING_SCAN_WINDOW),
-          types: [
-            'turn/start',
-            'turn/end',
-            'assistant/question',
-            'user/message',
-            'assistant/status',
-          ],
-        });
+        const pendingTypes: Array<LiriEvent['type']> = [
+          'turn/start',
+          'turn/end',
+          'assistant/question',
+          'user/message',
+          'assistant/status',
+        ];
+        let events: LiriEvent[];
+        if (this.kernelRecovery?.readRecentSessionEvents) {
+          events = await this.kernelRecovery.readRecentSessionEvents(
+            sessionId,
+            { types: pendingTypes, window: PENDING_SCAN_WINDOW }
+          );
+        } else {
+          const log = this.deps.getOrCreateEventLog(sessionId);
+          const tailSeq = await log.getTailSeq();
+          // 只读尾部窗口：挂起态必在**未完结轮尾部**（投影按尾轮判定）
+          events = await log.read({
+            fromSeq: Math.max(1, tailSeq - PENDING_SCAN_WINDOW),
+            types: pendingTypes,
+          });
+        }
         const pending = projectPendingSuspensions(events, {
           sessionId,
           timeoutMs: state.timeoutMs,
@@ -293,7 +340,11 @@ export class ChatRecovery {
         questionId: plan.questionId,
       },
     };
-    const result = await this.deps.getOrCreateEventLog(sessionId).append(event);
+    const appendChecked =
+      this.kernelRecovery?.appendEventChecked ?? this.deps.appendEventChecked;
+    const result = appendChecked
+      ? await appendChecked(sessionId, event)
+      : await this.deps.getOrCreateEventLog(sessionId).append(event);
     if (!result.ok) {
       throw new Error(
         `挂起结算事件落盘失败（${result.reason}）：sessionId=${sessionId} questionId=${plan.questionId}`
@@ -321,6 +372,13 @@ export class ChatRecovery {
   async bootstrapRecovery(opts?: {
     rebuildState?: boolean;
   }): Promise<RecoveryReport> {
+    try {
+      await this.kernelRecovery?.recoverKernelSessions();
+    } catch (err) {
+      logger.warn('新内核会话启动恢复失败（不阻断启动）', {
+        error: String(err),
+      });
+    }
     const gateway = this.deps.getSessionGateway();
     // 2026-11-21（真机 52 paused / 4 error）：先对账**历史遗留**的陈旧崩溃徽标 ——
     // 逐条核对 `events.jsonl` 后这些会话的最后一个 turn 均已闭合，徽标是旧口径的产物。
@@ -329,6 +387,7 @@ export class ChatRecovery {
       const stats = await reconcileInterruptedSessionStatuses({
         gateway,
         getOrCreateEventLog: (sid) => this.deps.getOrCreateEventLog(sid),
+        getTurnTail: this.kernelRecovery?.getTurnTail,
       });
       if (stats.kept > 0) {
         logger.debug('会话状态对账：仍有在飞/不适用会话', {
@@ -673,9 +732,11 @@ export class ChatRecovery {
       },
     };
     try {
-      const result = await this.deps
-        .getOrCreateEventLog(sessionId)
-        .append(event);
+      const appendChecked =
+        this.kernelRecovery?.appendEventChecked ?? this.deps.appendEventChecked;
+      const result = appendChecked
+        ? await appendChecked(sessionId, event)
+        : await this.deps.getOrCreateEventLog(sessionId).append(event);
       if (!result.ok) {
         logger.warn('空转暂停提示落盘失败', {
           sessionId,
@@ -757,14 +818,22 @@ export class ChatRecovery {
   async rebuildTrailingTurnFromEvents(
     sessionId: string
   ): Promise<Awaited<ReturnType<StreamingAutoCheckpoint['restore']>>> {
-    const log = this.deps.getOrCreateEventLog(sessionId);
-    const tailSeq = await log.getTailSeq();
-    if (tailSeq <= 0) return null;
-    const events = await log.read({
-      fromSeq: Math.max(1, tailSeq - 3000 + 1),
-      limit: 3000,
-    });
-    if (events.length === 0) return null;
+    let events: LiriEvent[];
+    if (this.kernelRecovery?.readRecentSessionEvents) {
+      events = await this.kernelRecovery.readRecentSessionEvents(sessionId, {
+        window: 3000,
+      });
+      if (events.length === 0) return null;
+    } else {
+      const log = this.deps.getOrCreateEventLog(sessionId);
+      const tailSeq = await log.getTailSeq();
+      if (tailSeq <= 0) return null;
+      events = await log.read({
+        fromSeq: Math.max(1, tailSeq - 3000 + 1),
+        limit: 3000,
+      });
+      if (events.length === 0) return null;
+    }
 
     // answered：已有终态（result/canceled）的工具——已答项不重复执行
     const { pending, answered } = extractPendingToolCallsFromEvents(events);

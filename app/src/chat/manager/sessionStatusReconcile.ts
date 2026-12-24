@@ -81,14 +81,28 @@ async function readTurnTail(
  * 判定失败（读盘异常）由调用方兜底 —— `CrashRecoveryManager` 侧会把异常当作"可能中断"（保守）。
  */
 export function createTurnOpenProbe(
-  getOrCreateEventLog: (sessionId: string) => EventLogStorage
+  getOrCreateEventLog: (sessionId: string) => EventLogStorage,
+  getTurnTail?: (sessionId: string) => Promise<TurnTailInfo>
 ): (sessionId: string) => Promise<boolean> {
   return async (sessionId: string) => {
-    const tail = await readTurnTail(getOrCreateEventLog, sessionId);
+    const tail = getTurnTail
+      ? await getTurnTail(sessionId)
+      : await readTurnTail(getOrCreateEventLog, sessionId);
     // L5（2026-12-12）：挂起中的轮（等用户审批）**故意未闭合** ⇒ 不算"在飞"。
     // 否则重启后会把"待审批"会话按崩溃中断标成 paused/error（与 `fileTurnOpenProbe` 同口径）。
     return tail.open && !tail.suspended;
   };
+}
+
+/** 宿主事件日志存储（内核/旧链统一 turn tail 读取）探针工厂。 */
+export function createTurnOpenProbeFromStore(store: {
+  getOrCreateEventLog: (sessionId: string) => EventLogStorage;
+  getTurnTail: (sessionId: string) => Promise<TurnTailInfo>;
+}): (sessionId: string) => Promise<boolean> {
+  return createTurnOpenProbe(
+    (sid) => store.getOrCreateEventLog(sid),
+    (sid) => store.getTurnTail(sid)
+  );
 }
 
 export interface ReconcileStats {
@@ -131,6 +145,7 @@ function resolveReconciledStatus(
 export async function reconcileInterruptedSessionStatuses(deps: {
   gateway: Pick<SessionGateway, 'listSessions' | 'updateSession'>;
   getOrCreateEventLog: (sessionId: string) => EventLogStorage;
+  getTurnTail?: (sessionId: string) => Promise<TurnTailInfo>;
 }): Promise<ReconcileStats> {
   const stats: ReconcileStats = { reconciled: 0, kept: 0 };
   const sessions = await deps.gateway.listSessions();
@@ -149,7 +164,9 @@ export async function reconcileInterruptedSessionStatuses(deps: {
 
     let tail: TurnTailInfo;
     try {
-      tail = await readTurnTail(deps.getOrCreateEventLog, session.id);
+      tail = deps.getTurnTail
+        ? await deps.getTurnTail(session.id)
+        : await readTurnTail(deps.getOrCreateEventLog, session.id);
     } catch (err) {
       logger.warn('会话状态对账：读事件尾部失败，保持原状', {
         sessionId: session.id,

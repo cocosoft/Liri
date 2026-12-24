@@ -1704,12 +1704,29 @@ export async function handleResumeChat(
     abortSessionOnClose(sessionId);
   });
 
+  let streamHadError = false;
+  let keepalive: ReturnType<typeof setInterval> | undefined;
   try {
     const coreAPI = getCoreAPI();
     const generator = coreAPI.chatManager!.resumeStream(
       sessionId,
       checkpointId
     );
+
+    // P2：resume 长工具等待期间发送保活心跳（与主链路每 15s 一致），
+    // 避免前端把长 TTFB/工具执行误判为空闲超时。
+    keepalive = setInterval(() => {
+      if (detachCtl.isDetached() || res.destroyed || res.writableEnded) return;
+      try {
+        res.write(': heartbeat\n\n');
+        safeFlush(res);
+      } catch {
+        // @ignore-catch — 心跳写失败停止保活，不阻断主流程
+        if (keepalive) clearInterval(keepalive);
+        keepalive = undefined;
+      }
+    }, 15_000);
+    keepalive.unref?.();
 
     let result = await generator.next();
     while (!result.done) {
@@ -1718,17 +1735,23 @@ export async function handleResumeChat(
         if (!detachCtl.tryDetach('loop')) break;
       }
 
+      const value = result.value as string | ChatStreamChunk;
+      if (typeof value !== 'string' && value.type === 'error') {
+        streamHadError = true;
+      }
       // P1 修复：统一 OpenAI 兼容包装（此前对象 chunk 平铺发送，前端解析丢失内容）
-      const data = serializeResumeChunk(
-        result.value as string | ChatStreamChunk
-      );
+      const data = serializeResumeChunk(value);
       if (data !== null) {
         writeFrame(`data: ${data}\n\n`);
       }
       result = await generator.next();
     }
 
-    if (detachCtl.isDetached() || (!res.destroyed && !res.writableEnded)) {
+    // P2：异常收尾（已发出 error 帧）不得无条件补 [DONE] 伪装正常完成
+    if (
+      !streamHadError &&
+      (detachCtl.isDetached() || (!res.destroyed && !res.writableEnded))
+    ) {
       writeFrame('data: [DONE]\n\n');
     }
   } catch (err) {
@@ -1740,6 +1763,10 @@ export async function handleResumeChat(
     }
   } finally {
     // 三条出口（正常 / 异常 / 客户端断开）统一收口本轮
+    if (keepalive) {
+      clearInterval(keepalive);
+      keepalive = undefined;
+    }
     detachCtl.finish();
     attachRun.end();
     if (!detachCtl.isDetached() && !res.destroyed && !res.writableEnded) {

@@ -1,6 +1,10 @@
 import { useState, useMemo, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useChatStore } from "../../stores/chat";
+import {
+  selectIsSessionSending,
+  selectIsSessionStreaming,
+} from "../../stores/chat/sessionScopedState";
 import { usePlanTaskStore } from "../../stores/planTaskStore";
 // UI 期 UI-1（2026-09-23 修复计划 §十）：深度思考等待期的共享判定（原 DeepThinkingHint 组件）
 import {
@@ -194,8 +198,10 @@ export default function StatusFloatBar({
   // UI-1（2026-09-23）：深度思考等待期 —— 与"正在生成/阶段"在**同一处**呈现，
   // 不再单独占输入框上方一行（用户诉求：零碎信息统一到浮动栏）
   const { phase: thinkingPhase, seconds: thinkingSeconds } = useThinkingPhase();
-  const isSending = useChatStore((s) => s.isSending);
-  const isStreaming = useChatStore((s) => s.isStreaming);
+  const isSending = useChatStore((s) => selectIsSessionSending(s, sessionId));
+  const isStreaming = useChatStore((s) =>
+    selectIsSessionStreaming(s, sessionId),
+  );
   const isUploading = useChatStore((s) => s.isUploading);
   const streamingStatus = useChatStore((s) => s.streamingStatus);
   const executionPhase = useChatStore((s) => s.executionPhase);

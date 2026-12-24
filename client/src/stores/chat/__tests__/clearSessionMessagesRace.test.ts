@@ -101,6 +101,20 @@ describe("clearSessionMessages 异步竞态", () => {
     ).toBe(false);
   });
 
+  it("P1-18：后端 truncate 失败 ⇒ 不得清空本地消息（否则切回复活）", async () => {
+    mocks.truncateMessages.mockRejectedValue(new Error("truncate boom"));
+    useTestChatStore.setState({
+      messages: [msg("a1", "sess-A")],
+      activeStreamSessionId: "sess-A",
+      streamControllers: {},
+    });
+
+    await useTestChatStore.getState().clearSessionMessages();
+
+    const state = useTestChatStore.getState();
+    expect(state.messages.map((m) => m.id)).toEqual(["a1"]);
+  });
+
   it("清空当前会话后推进 epoch ⇒ 旧回调不得写入重建后的同会话消息区", async () => {
     mocks.truncateMessages.mockResolvedValue(undefined);
     useTestChatStore.setState({

@@ -66,6 +66,10 @@ export interface MessagePersistenceDeps {
     sessionId: string,
     event: LiriEvent
   ) => Promise<{ ok: boolean; reason?: string; tailSeq: number }>;
+  /** 流式正文是否已进入事件通道（内核文本缓冲或旧事件日志）；缺省回退旧 eventLog 判定 */
+  hasStreamedTextForMessage?: (sessionId: string, messageId: string) => boolean;
+  /** 会话是否由内核承载（缺省按旧链处理）；内核会话跳过旧 messages→events 迁移 */
+  isKernelSession?: (sessionId: string) => Promise<boolean>;
   /** 重启后从事件日志懒重建 `toolCallId → seq`（宿主实现） */
   rebuildToolCallSeqMap: (sessionId: string) => Promise<void>;
   /** 与宿主共享的 `toolCallId → seq` 映射 */
@@ -614,10 +618,13 @@ export class ChatMessagePersistence {
     message: Message
   ): Promise<void> {
     const deps = this.deps;
+    const kernelSession = deps.isKernelSession
+      ? await deps.isKernelSession(sessionId)
+      : false;
     const eventLog = deps.getOrCreateEventLog(sessionId);
 
-    // 首次使用时检测是否需要迁移旧数据
-    if (!eventLog.exists()) {
+    // 首次使用时检测是否需要迁移旧数据（内核承载会话不得反向写旧 events.jsonl）
+    if (!kernelSession && !eventLog.exists()) {
       const migrator = new MessageToEventMigrator(
         eventLog,
         sessionId,
@@ -672,7 +679,9 @@ export class ChatMessagePersistence {
     // 按 CS02 改问**事件层事实**：该 messageId 是否已写过正文。
     const streamedTextWritten =
       message.role === 'assistant' &&
-      eventLog.hasStreamedTextForMessage(message.id);
+      (deps.hasStreamedTextForMessage
+        ? deps.hasStreamedTextForMessage(sessionId, message.id)
+        : eventLog.hasStreamedTextForMessage(message.id));
     // N-6（2026-11-06）：续跑路径**只**实时写了 tool_call 事件（没有流式正文事件）——
     // 此时只过滤 tool_call，正文/思考事件仍要照常写（否则续跑轮的可见正文丢失）。
     const toolCallsWritten = Boolean(

@@ -57,7 +57,7 @@ function extractAssistantBlockText(message: Message): string {
 /** 助手消息展示正文：优先 content，其次交互/文本块，最后退回占位文案 */
 function resolveAssistantContent(message: Message, placeholder: string): string {
   const content = message.content?.trim();
-  if (content) return message.content;
+  if (content) return content;
   return extractAssistantBlockText(message) || placeholder;
 }
 
@@ -410,16 +410,22 @@ export default function OfficePage() {
         });
 
         if (lastAssistant) {
-          const assistantMsg = {
-            id: lastAssistant.id,
-            role: "assistant" as const,
-            content: resolveAssistantContent(
-              lastAssistant,
-              t("office.docGeneratedPlaceholder", "(文档已生成)"),
-            ),
-            timestamp: lastAssistant.timestamp,
-          };
-          officeStore.addChatMessage(assistantMsg);
+          // 续跑同步可能已先追加同一条消息，避免重复
+          if (
+            !useOfficeStore
+              .getState()
+              .chatMessages.some((message) => message.id === lastAssistant.id)
+          ) {
+            officeStore.addChatMessage({
+              id: lastAssistant.id,
+              role: "assistant",
+              content: resolveAssistantContent(
+                lastAssistant,
+                t("office.docGeneratedPlaceholder", "(文档已生成)"),
+              ),
+              timestamp: lastAssistant.timestamp,
+            });
+          }
         } else {
           const chatError = useChatStore.getState().error;
           if (chatError) {
@@ -509,7 +515,10 @@ export default function OfficePage() {
   useEffect(() => {
     if (!officeSessionId) return;
     let cancelled = false;
+    let syncing = false;
     const syncContinuedMessages = async () => {
+      if (syncing) return;
+      syncing = true;
       try {
         const messages = await sessionService.getMessages(officeSessionId);
         if (cancelled) return;
@@ -572,6 +581,8 @@ export default function OfficePage() {
           },
           "warn",
         );
+      } finally {
+        syncing = false;
       }
     };
     const handleSessionContinued = (data: unknown) => {

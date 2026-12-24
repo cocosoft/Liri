@@ -13,6 +13,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useOfficeStore, type ChatMessage } from "../../../stores/officeStore";
+import ApprovalDock from "../../ChatArea/ApprovalDock";
 import {
   contextRefFromFile,
   formatAnchorLabel,
@@ -62,6 +63,8 @@ interface OfficeChatPanelProps {
   drawerMode?: boolean;
   /** 用户发送消息回调（接入 AI；附带当前文件上下文引用） */
   onSendMessage?: (message: string, contextRefs: OfficeContextRef[]) => void;
+  /** 办公专用会话 ID（用于内联展示该会话的待审批停靠栏） */
+  sessionId?: string | null;
 }
 
 export function OfficeChatPanel({
@@ -69,6 +72,7 @@ export function OfficeChatPanel({
   onClose,
   drawerMode = false,
   onSendMessage,
+  sessionId,
 }: OfficeChatPanelProps) {
   const { t } = useTranslation();
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -611,6 +615,9 @@ export function OfficeChatPanel({
           {t("office.generationQueued", "正在生成中，您的消息已排队...")}
         </div>
       )}
+
+      {/* 办公会话待审批停靠栏（工具调用需审批时直接在面板内处理） */}
+      {sessionId && <ApprovalDock sessionId={sessionId} fluid />}
 
       {/* 与当前文件相关的动态快捷指令 */}
       {selectedFile && fileQuickActions.length > 0 && (

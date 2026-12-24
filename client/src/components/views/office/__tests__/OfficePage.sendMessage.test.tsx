@@ -48,6 +48,31 @@ vi.mock("../../../../stores/sessionStore", () => ({
   useSessionStore: { getState: () => ({ createSession: createSessionMock }) },
 }));
 
+const sseMock = vi.hoisted(() => {
+  const handlers = new Map<string, Set<(data: unknown) => void>>();
+  return {
+    reset: () => handlers.clear(),
+    on: (event: string, handler: (data: unknown) => void) => {
+      if (!handlers.has(event)) handlers.set(event, new Set());
+      handlers.get(event)!.add(handler);
+    },
+    off: (event: string, handler: (data: unknown) => void) => {
+      handlers.get(event)?.delete(handler);
+    },
+    emit: (event: string, data: unknown) => {
+      handlers.get(event)?.forEach((handler) => handler(data));
+    },
+  };
+});
+vi.mock("../../../../services/sseService", () => ({
+  sseService: { on: sseMock.on, off: sseMock.off },
+}));
+
+const getMessagesMock = vi.hoisted(() => vi.fn());
+vi.mock("../../../../services/sessionService", () => ({
+  sessionService: { getMessages: getMessagesMock },
+}));
+
 vi.mock("../../../../services/officeApi", () => ({
   officeApi: {
     listFiles: vi.fn().mockResolvedValue([]),
@@ -159,6 +184,8 @@ describe("OfficePage 发送消息前的会话创建", () => {
     sendMessageMock.mockReset();
     chatMessagesMock.current = [];
     chatMessagesMock.error = null;
+    getMessagesMock.mockReset();
+    sseMock.reset();
     localStorage.removeItem(SESSION_KEY);
     useOfficeStore.setState({
       userCollapsed: false,
@@ -378,5 +405,52 @@ describe("OfficePage 发送消息前的会话创建", () => {
     expect(msg.content).toContain("AI 请求失败");
     expect(msg.content).toContain("模型不可用");
     expect(useOfficeStore.getState().generationStatus.active).toBe(false);
+  });
+
+  it("审批/系统续跑完成：收到 session:continued 后同步新助手消息到办公面板", async () => {
+    localStorage.setItem(SESSION_KEY, "sess-cont");
+    useOfficeStore.setState({
+      chatMessages: [
+        {
+          id: "wait-approval",
+          role: "assistant",
+          content: "等待审批",
+          timestamp: 100,
+        },
+      ],
+    });
+    getMessagesMock.mockResolvedValue([
+      {
+        id: "wait-approval",
+        role: "assistant",
+        content: "等待审批",
+        timestamp: 100,
+        session_id: "sess-cont",
+      },
+      {
+        id: "continued-reply",
+        role: "assistant",
+        content: "审批已通过，文件已生成",
+        timestamp: 200,
+        session_id: "sess-cont",
+      },
+    ]);
+
+    render(<OfficePage />);
+    await flushAsync();
+
+    await act(async () => {
+      sseMock.emit("session:continued", { id: "sess-cont" });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    await waitFor(() => {
+      expect(
+        useOfficeStore
+          .getState()
+          .chatMessages.some((msg) => msg.id === "continued-reply"),
+      ).toBe(true);
+    });
+    expect(getMessagesMock).toHaveBeenCalledWith("sess-cont");
   });
 });

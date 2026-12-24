@@ -71,7 +71,7 @@ describe('Task 13 SessionObservation', () => {
     expect(first.eventCount).toBe(2);
     expect(first.summary.messageCount).toBe(1);
     expect(first.surface.messages.map((m) => m.id)).toEqual(['u1']);
-    expect(first.projectionRevision).toBe('1:2:2');
+    expect(first.eventRevision).toBe('1:2:2');
     expect(existsSync(snapshotPathForSession(kernelRoot, 's-obs'))).toBe(true);
 
     const second = await runtime.observe('s-obs');
@@ -87,7 +87,7 @@ describe('Task 13 SessionObservation', () => {
       schemaVersion: 1,
     });
     const changed = await runtime.observe('s-obs');
-    expect(changed.projectionRevision).not.toBe(first.projectionRevision);
+    expect(changed.eventRevision).not.toBe(first.eventRevision);
     expect(changed.eventCount).toBe(3);
     expect(changed.surface.messages.map((m) => m.id)).toEqual(['u1', 'a1']);
     await runtime.close();

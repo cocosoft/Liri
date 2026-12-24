@@ -49,7 +49,7 @@ import { KERNEL_METRIC, kernelMetrics } from "./SessionKernelMetrics";
 import { SessionProjectionSnapshotStore } from "./SessionProjectionSnapshot";
 import { broadcastSessionEvent } from "./SessionEventBroadcast";
 import {
-  makeProjectionRevision,
+  makeEventRevision,
   type SessionObservation,
 } from "./SessionObservation";
 
@@ -167,7 +167,7 @@ export class KernelSessionRuntime {
           generation: stat.generation,
           lastSeq: stat.lastSeq,
           eventCount: cached.eventCount,
-          projectionRevision: makeProjectionRevision(
+          eventRevision: makeEventRevision(
             stat.generation,
             stat.lastSeq,
             cached.eventCount,
@@ -191,7 +191,7 @@ export class KernelSessionRuntime {
         generation: stat.generation,
         lastSeq: cache.lastSeq,
         eventCount: cache.eventCount,
-        projectionRevision: makeProjectionRevision(
+        eventRevision: makeEventRevision(
           stat.generation,
           cache.lastSeq,
           cache.eventCount,
@@ -207,7 +207,7 @@ export class KernelSessionRuntime {
       generation: stat.generation,
       lastSeq: cache.lastSeq,
       eventCount: cache.eventCount,
-      projectionRevision: makeProjectionRevision(
+      eventRevision: makeEventRevision(
         stat.generation,
         cache.lastSeq,
         cache.eventCount,

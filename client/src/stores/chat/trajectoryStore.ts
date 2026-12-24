@@ -31,9 +31,20 @@
 import { create } from "zustand";
 import type { LiriEvent, LiriEventType } from "@/types";
 import { trajectoryService } from "@/services/trajectoryService";
+import {
+  followSessionEvents,
+  type SessionFollowHandle,
+} from "@/services/sessionFollowService";
 import { createLogger } from "@/utils/logger";
 
 const logger = createLogger("trajectoryStore");
+
+let activeFollowHandle: SessionFollowHandle | null = null;
+
+function stopActiveFollow(): void {
+  activeFollowHandle?.unsubscribe();
+  activeFollowHandle = null;
+}
 
 export interface TrajectoryFilterState {
   /** 按 category 过滤（多选，空数组 = 全部） */
@@ -161,6 +172,7 @@ export const useTrajectoryStore = create<TrajectoryState>((set, get) => ({
     // 同会话**重新加载**（刷新/重进同一会话）则保留选择，与 `loadOlder`/`setLiveEvents`
     // 的"选择存活"口径一致（那两处显式不动 `selectedSeq`）。
     const sessionChanged = get().sessionId !== sessionId;
+    stopActiveFollow();
     set({
       loading: true,
       error: null,
@@ -184,6 +196,22 @@ export const useTrajectoryStore = create<TrajectoryState>((set, get) => ({
         hasEarlier: result.hasEarlier,
         loading: false,
       });
+      activeFollowHandle = followSessionEvents(
+        sessionId,
+        {
+          onEvent: (event) => {
+            const state = useTrajectoryStore.getState();
+            if (state.sessionId !== sessionId) return;
+            if (state.events.some((e) => e.seq === event.seq)) return;
+            state.setLiveEvents(
+              sessionId,
+              [...state.events, event],
+              Math.max(state.liveTailSeq, event.seq),
+            );
+          },
+        },
+        result.tailSeq,
+      );
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       logger.warn("loadEvents 失败", { sessionId, error: msg });
@@ -336,7 +364,8 @@ export const useTrajectoryStore = create<TrajectoryState>((set, get) => ({
       return { playbackIndex: next };
     }),
 
-  reset: () =>
+  reset: () => {
+    stopActiveFollow();
     set({
       sessionId: null,
       events: [],
@@ -351,5 +380,6 @@ export const useTrajectoryStore = create<TrajectoryState>((set, get) => ({
       playing: false,
       playbackSpeed: 1,
       playbackIndex: 0,
-    }),
+    });
+  },
 }));

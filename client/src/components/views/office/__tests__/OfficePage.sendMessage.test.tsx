@@ -407,6 +407,38 @@ describe("OfficePage 发送消息前的会话创建", () => {
     expect(useOfficeStore.getState().generationStatus.active).toBe(false);
   });
 
+  it("助手响应已由续跑同步追加到办公消息时不重复追加", async () => {
+    createSessionMock.mockResolvedValue({ id: "sess-dup" });
+    sendMessageMock.mockImplementation(async () => {
+      chatMessagesMock.current = [
+        {
+          id: "a-dup",
+          role: "assistant",
+          content: "已完成",
+          timestamp: 50,
+          session_id: "sess-dup",
+        },
+      ];
+    });
+    useOfficeStore.setState({
+      chatMessages: [
+        { id: "a-dup", role: "assistant", content: "已完成", timestamp: 50 },
+      ],
+    });
+    render(<OfficePage />);
+    await flushAsync();
+
+    fireEvent.click(screen.getByRole("button", { name: "发送消息" }));
+    await waitFor(() => expect(sendMessageMock).toHaveBeenCalledTimes(1));
+    await flushAsync();
+
+    expect(
+      useOfficeStore
+        .getState()
+        .chatMessages.filter((msg) => msg.id === "a-dup"),
+    ).toHaveLength(1);
+  });
+
   it("审批/系统续跑完成：收到 session:continued 后同步新助手消息到办公面板", async () => {
     localStorage.setItem(SESSION_KEY, "sess-cont");
     useOfficeStore.setState({

@@ -158,6 +158,16 @@ describe('内核冷日志压缩（T9）', () => {
     expect(existsSync(`${eventsPath}.gz`)).toBe(true);
   });
 
+  test('写打开清理遗留解压临时文件', async () => {
+    const root = newRoot();
+    const { sessionDir, port } = await writeSession(root);
+    const stale = join(sessionDir, 'events.jsonl.decompress.stale.tmp');
+    writeFileSync(stale, 'partial', 'utf-8');
+    const writer = await port.openForWrite('s-compress');
+    await writer.close();
+    expect(existsSync(stale)).toBe(false);
+  });
+
   test('压缩旧代可作为代际回退目标校验（不强制解压到磁盘）', async () => {
     const root = newRoot();
     const { kernelRoot, sessionDir } = await writeSession(root);

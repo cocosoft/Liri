@@ -1088,7 +1088,7 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
   const formulaWarningHint = formulaWithoutResultCount > 0
     ? t(
         "office.xlsxFormulaWarningHint",
-        "此工作簿有 {{count}} 个公式在文件中没有缓存计算结果；预览只显示已保存的结果、不重新计算公式，相关单元格可能为空。请在本地表格应用中重新计算后查看。",
+        "此工作簿有 {{count}} 个公式在文件中没有缓存计算结果，且无法在预览中自动求值；相关单元格可能为空。请在本地表格应用中重新计算后查看。",
         { count: formulaWithoutResultCount },
       )
     : "";

@@ -451,7 +451,7 @@ export const zhWorkspaceOffice = {
   xlsxParseTimeout: "表格解析超时（{{seconds}} 秒），请重试或下载查看",
   xlsxFormulaWarningBadge: "! {{count}} 个公式无结果",
   xlsxFormulaWarningHint:
-    "此工作簿有 {{count}} 个公式在文件中没有缓存计算结果；预览只显示已保存的结果、不重新计算公式，相关单元格可能为空。请在本地表格应用中重新计算后查看。",
+    "此工作簿有 {{count}} 个公式在文件中没有缓存计算结果，且无法在预览中自动求值；相关单元格可能为空。请在本地表格应用中重新计算后查看。",
   pptxLoadFailed: "演示文稿加载失败",
   pptxRenderFailed: "无法渲染演示文稿",
   pptxThumbs: "幻灯片缩略图",

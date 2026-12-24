@@ -1106,7 +1106,7 @@ describe("XlsxRenderer 表格预览", () => {
 
     fireEvent.click(warning);
     const detail = screen.getByTestId("xlsx-formula-warning-detail");
-    expect(detail).toHaveTextContent("不重新计算公式");
+    expect(detail).toHaveTextContent("无法在预览中自动求值");
   });
 
   it("单元格纯色填充按背景色渲染", async () => {

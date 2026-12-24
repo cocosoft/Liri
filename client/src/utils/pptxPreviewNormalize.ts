@@ -1146,7 +1146,7 @@ function normalizeSlideShapeXml(
       unwrapped,
     );
   const hasPresetGeometryRewrites =
-    /<(?:[\w-]+:)?prstGeom\b[^>]*\bprst="(?:bentArrow|flowChartOffpageConnector)"/.test(
+    /<(?:[\w-]+:)?prstGeom\b[^>]*\bprst="(?:bentArrow|flowChartOffpageConnector|arc)"/.test(
       unwrapped,
     );
   const hasLineSpacing = /<(?:[\w-]+:)?lnSpc\b/.test(unwrapped);
@@ -1694,7 +1694,8 @@ function normalizePresetGeometries(doc: Document): boolean {
     const prst = xmlAttr(prstGeom, "prst");
     if (
       prst !== "bentArrow" &&
-      prst !== "flowChartOffpageConnector"
+      prst !== "flowChartOffpageConnector" &&
+      prst !== "arc"
     ) {
       continue;
     }
@@ -1712,6 +1713,22 @@ function normalizePresetGeometries(doc: Document): boolean {
         readPresetAdjustments(prstGeom),
       );
       if (geometry) commands = buildBentArrowCommands(w, h, geometry);
+    } else if (prst === "arc") {
+      // 弧形（圆弧/椭圆弧）：pptx-viewer 映射到内部 arc 但绘制分支缺失，退化为矩形；
+      // 这里按起止角生成等效 custGeom 圆弧路径（adj1/adj2 为 1/60000 度）
+      const adj = readPresetAdjustments(prstGeom);
+      const start = Number.isFinite(adj.adj1) ? adj.adj1 : 16200000;
+      const end = Number.isFinite(adj.adj2) ? adj.adj2 : 0;
+      const fullTurn = 21600000;
+      let sweep = (((end - start) % fullTurn) + fullTurn) % fullTurn;
+      if (sweep === 0) sweep = fullTurn;
+      const startRad = (start / 60000) * (Math.PI / 180);
+      const startX = Math.round(50000 + 50000 * Math.cos(startRad));
+      const startY = Math.round(50000 + 50000 * Math.sin(startRad));
+      commands = [
+        `<a:moveTo><a:pt x="${startX}" y="${startY}"/></a:moveTo>`,
+        `<a:arcTo wR="50000" hR="50000" stAng="${Math.round(start)}" swAng="${Math.round(sweep)}"/>`,
+      ];
     } else {
       // 文档离页连接符：矩形主体 + 下方三角尖
       commands = [

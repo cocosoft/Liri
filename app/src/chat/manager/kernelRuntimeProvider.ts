@@ -10,6 +10,7 @@
  * - 旧投影：`<dataDir>/sessions/<worktreeHash>/<sessionId>/messages.jsonl`
  */
 import { existsSync, readdirSync } from 'fs';
+import { stat as fsStat } from 'fs/promises';
 import { join } from 'path';
 import {
   resolveScopedDataDir,
@@ -47,6 +48,7 @@ import type {
 import {
   SessionCanaryPolicyStore,
   SESSION_FACT_SOURCE,
+  type SessionCanaryPolicy,
 } from '@modules/session/kernel/SessionCanaryPolicy';
 import { createKernelStreamAppend } from './kernelStreamAppend';
 import { registerCloseHandler } from '../lifecycle/shutdownHooks';
@@ -89,6 +91,15 @@ export class KernelRuntimeProvider {
   private sessionByIdCache = new Map<
     string,
     { key: string; session: UnifiedSession }
+  >();
+  private policyReadCache: {
+    filePath: string;
+    key: string;
+    policy: SessionCanaryPolicy;
+  } | null = null;
+  private projectionOverlayCache = new Map<
+    string,
+    { key: string; overlay: SessionProjectionOverlay | null }
   >();
 
   constructor(private readonly options: KernelRuntimeProviderOptions = {}) {}
@@ -148,8 +159,10 @@ export class KernelRuntimeProvider {
       }
       if (events.length === 0) return null;
       // 显式回退会话：即使没有旧日志产物也必须回退旧事实源，不再暴露内核读取
-      const policy = await store.load();
+      const policy = await this.loadPolicyCached();
       if (policy.disableList.includes(sessionId)) return null;
+      // 已 switched 会话固定走内核（与 canary gate 口径一致），跳过 legacy 产物检查与路由决策
+      if (policy.switched.includes(sessionId)) return events;
       // 无旧日志产物 ⇒ 该会话数据只存在于内核（如新建会话），直接读内核
       if (!this.hasLegacyArtifacts(sessionId, dataDir, hash)) return events;
       const decision = await runtime.decide(sessionId);
@@ -169,9 +182,7 @@ export class KernelRuntimeProvider {
       readSessionMessages: async (sessionId) => {
         const events = await readEventsForSession(sessionId);
         if (events === null) return null;
-        const overlay = await readSessionProjectionOverlayFromMetadataFile(
-          join(dataDir, 'sessions', hash, sessionId, 'session.json')
-        );
+        const overlay = await this.readLegacyProjectionOverlay(sessionId);
         const lastSeq =
           events.length > 0 ? events[events.length - 1].seq : 0;
         const key = `${events.length}:${lastSeq}:${overlay ? JSON.stringify(overlay) : ''}`;
@@ -500,9 +511,34 @@ export class KernelRuntimeProvider {
     sessionId: string
   ): Promise<SessionProjectionOverlay | null> {
     const { dataDir, hash } = this.resolveContext();
-    return readSessionProjectionOverlayFromMetadataFile(
-      join(dataDir, 'sessions', hash, sessionId, 'session.json')
+    const metadataPath = join(
+      dataDir, 'sessions', hash, sessionId, 'session.json'
     );
+    let key: string | null = null;
+    try {
+      const st = await fsStat(metadataPath);
+      key = `${st.mtimeMs}:${st.size}`;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code === 'ENOENT' || code === 'ENOTDIR') key = 'missing';
+    }
+    if (key) {
+      const cached = this.projectionOverlayCache.get(sessionId);
+      if (cached && cached.key === key) return cached.overlay;
+    }
+    const overlay = await readSessionProjectionOverlayFromMetadataFile(
+      metadataPath
+    );
+    if (key) {
+      this.projectionOverlayCache.delete(sessionId);
+      this.projectionOverlayCache.set(sessionId, { key, overlay });
+      while (this.projectionOverlayCache.size > 128) {
+        const oldest = this.projectionOverlayCache.keys().next().value;
+        if (oldest === undefined) break;
+        this.projectionOverlayCache.delete(oldest);
+      }
+    }
+    return overlay;
   }
 
   private async readLegacyProjectionOverlay(
@@ -511,12 +547,35 @@ export class KernelRuntimeProvider {
     return this.readProjectionOverlay(sessionId);
   }
 
-  private async getKernelDisabledSessionIds(): Promise<Set<string>> {
+  private async loadPolicyCached(): Promise<SessionCanaryPolicy> {
     const { dataDir } = this.resolveContext();
+    const filePath = join(dataDir, KERNEL_POLICY_FILE_NAME);
     const store =
       this.policyStore ??
-      new SessionCanaryPolicyStore(join(dataDir, KERNEL_POLICY_FILE_NAME));
+      (this.policyStore = new SessionCanaryPolicyStore(filePath));
+    let key = 'missing';
+    try {
+      const st = await fsStat(filePath);
+      key = `${st.mtimeMs}:${st.size}`;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+        return store.load();
+      }
+    }
+    if (
+      this.policyReadCache &&
+      this.policyReadCache.filePath === filePath &&
+      this.policyReadCache.key === key
+    ) {
+      return this.policyReadCache.policy;
+    }
     const policy = await store.load();
+    this.policyReadCache = { filePath, key, policy };
+    return policy;
+  }
+
+  private async getKernelDisabledSessionIds(): Promise<Set<string>> {
+    const policy = await this.loadPolicyCached();
     return new Set(policy.disableList);
   }
 

@@ -347,6 +347,23 @@ describe('内核运行时生产提供器（P3）', () => {
     expect(deletedSearch?.results ?? []).toEqual([]);
     const editedSearch = await provider.searchKernelMessages('edited text');
     expect(editedSearch?.results.length ?? 0).toBeGreaterThan(0);
+
+    // 旧 metadata overlay 变化必须使 provider 缓存失效并重新派生
+    writeFileSync(
+      join(legacyDirFor('s-overlay'), 'session.json'),
+      JSON.stringify({
+        metadata: {
+          deletedMessageRanges: [{ startSeq: 2, endSeq: 2 }],
+          messageOverrides: { a2: { content: 'edited again' } },
+        },
+      }),
+      'utf-8'
+    );
+    const messagesAfterOverlayChange =
+      await hook!.readSessionMessages('s-overlay');
+    expect(
+      messagesAfterOverlayChange?.find((m) => m.id === 'a2')?.content
+    ).toBe('edited again');
     await provider.close();
   });
 
@@ -499,6 +516,17 @@ describe('内核运行时生产提供器（P3）', () => {
     expect(session?.id).toBe('s-meta-only');
     expect(session?.title).toBe('Kernel Title');
     expect(session?.metadata?.messageCount).toBe(1);
+    // 事件追加后单会话缓存必须失效并返回最新标题
+    const writer2 = await port.openForWrite('s-meta-only');
+    await writer2.append({
+      type: 'session/title',
+      time: 3,
+      data: { title: 'Kernel Title Updated', source: 'manual' },
+      schemaVersion: 1,
+    });
+    await writer2.close();
+    const updated = await gatewayRead!.getSession!('s-meta-only');
+    expect(updated?.title).toBe('Kernel Title Updated');
     await store.disableSession('s-meta-only');
     expect(await gatewayRead!.getSession!('s-meta-only')).toBeNull();
     await provider.close();

@@ -13,6 +13,7 @@
 
 import {
   PPTX_EDGE_SPACE_MARKER,
+  PPTX_JUSTIFY_MARKER,
   PPTX_TEXT_WARP_MARKERS,
 } from "./pptxPreviewNormalize";
 
@@ -313,18 +314,37 @@ function applyDefaultParagraphLineHeight(inner: HTMLElement): boolean {
 /**
  * pptx-viewer 把段落对齐写成 `<p>` 的 flex justify-content，但内容 span 设了 flex:1
  * 且自身没有 text-align：整行文字始终从左侧开始，居中/右对齐失效。
- * 这里把 justify-content 折算为内容 span 的 text-align。
+ * 这里把 justify-content 折算为内容 span 的 text-align；两端对齐由预处理阶段
+ * 写入的零宽标记恢复（标记本身在此剥离）。
  */
 function applyParagraphTextAlign(inner: HTMLElement): boolean {
   let changed = false;
   for (const child of Array.from(inner.children)) {
     if (child.localName !== "p" && child.localName !== "P") continue;
     const paragraph = child as HTMLElement;
+    let justified = false;
+    const walker = inner.ownerDocument.createTreeWalker(
+      paragraph,
+      NodeFilter.SHOW_TEXT,
+    );
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = node.nodeValue ?? "";
+      if (!text.includes(PPTX_JUSTIFY_MARKER)) continue;
+      node.nodeValue = text.split(PPTX_JUSTIFY_MARKER).join("");
+      justified = true;
+      changed = true;
+    }
     const justify =
       paragraph.style.justifyContent ||
       getComputedStyle(paragraph).justifyContent;
     const textAlign =
-      justify === "center" ? "center" : justify === "flex-end" ? "right" : null;
+      justify === "center"
+        ? "center"
+        : justify === "flex-end"
+          ? "right"
+          : justified
+            ? "justify"
+            : null;
     if (!textAlign) continue;
     for (const span of Array.from(paragraph.children)) {
       if (span.localName !== "span") continue;
@@ -452,11 +472,13 @@ export function fitPptxSvgTextOverflow(svg: string): string {
       if (clampNarrowParagraphMargins(inner)) changed = true;
       const originalHeight = inner.clientHeight;
       if (originalHeight <= 0) continue;
+      // 浏览器整数像素取整会带来 ≤1px 的假溢出；对该量级缩字会改变折行位置、偏离真值
+      const overflowTolerance = 1.5;
       // 横向溢出：按宽度比例缩小字号/行距（迭代直至适配），而不是只扩展高度
       let narrowGuard = 0;
       while (
         inner.clientWidth > 0 &&
-        inner.scrollWidth > inner.clientWidth + 0.5 &&
+        inner.scrollWidth > inner.clientWidth + overflowTolerance &&
         narrowGuard < 6
       ) {
         const ratio = inner.clientWidth / inner.scrollWidth;
@@ -478,19 +500,30 @@ export function fitPptxSvgTextOverflow(svg: string): string {
         return height;
       };
       let contentHeight = measureContentHeight();
-      if (contentHeight <= originalHeight) continue;
+      if (contentHeight <= originalHeight + overflowTolerance) continue;
+      // 仅轻微超出（不足半行）多来自行距取整或 PowerPoint 允许的少量溢出：
+      // 缩字会让每行放下更多字、改变折行位置（反而偏离真值），直接扩高更接近真值。
+      const firstBlock = inner.firstElementChild as HTMLElement | null;
+      const firstLineHeight = firstBlock
+        ? parseFloat(getComputedStyle(firstBlock).lineHeight)
+        : 0;
+      const looksLikeExtraLine =
+        !(firstLineHeight > 0) ||
+        contentHeight - originalHeight > firstLineHeight * 0.5;
       // 浏览器缺少 PowerPoint 的 CJK 标点压缩/悬挂，可能多折一行把文字撑出带底色的形状。
       // 先最多轻微缩字 ~9% 尝试在原框内放下（远比把白字溢出到形状外更接近真值）。
-      for (
-        let attempt = 0;
-        attempt < 3 && contentHeight > originalHeight;
-        attempt += 1
-      ) {
-        if (!scaleTextStyles(inner, 0.97)) break;
-        changed = true;
-        contentHeight = measureContentHeight();
+      if (looksLikeExtraLine) {
+        for (
+          let attempt = 0;
+          attempt < 3 && contentHeight > originalHeight + overflowTolerance;
+          attempt += 1
+        ) {
+          if (!scaleTextStyles(inner, 0.97)) break;
+          changed = true;
+          contentHeight = measureContentHeight();
+        }
       }
-      if (contentHeight <= originalHeight) continue;
+      if (contentHeight <= originalHeight + overflowTolerance) continue;
       const heightAttr = Number(fo.getAttribute("height"));
       if (!Number.isFinite(heightAttr) || heightAttr <= 0) continue;
       const delta = contentHeight - originalHeight;

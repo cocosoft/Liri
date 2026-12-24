@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { fitPptxSvgTextOverflow } from "../pptxSvgTextFit";
-import { PPTX_TEXT_WARP_MARKERS } from "../pptxPreviewNormalize";
+import {
+  PPTX_JUSTIFY_MARKER,
+  PPTX_TEXT_WARP_MARKERS,
+} from "../pptxPreviewNormalize";
 
 describe("fitPptxSvgTextOverflow", () => {
   it("无 foreignObject 时原样返回", () => {
@@ -94,6 +97,19 @@ describe("fitPptxSvgTextOverflow", () => {
     expect(out).toMatch(/text-align:\s*center/);
     expect(out).toMatch(/text-align:\s*right/);
     expect(out).not.toMatch(/text-align:\s*left/);
+  });
+
+  it("两端对齐标记还原为 text-align: justify 并从文本中剥离", () => {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">' +
+      '<foreignObject width="300" height="50"><div xmlns="http://www.w3.org/1999/xhtml" ' +
+      'style="width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden">' +
+      `<p style="display:flex;justify-content:flex-start"><span style="flex:1;min-width:0">${PPTX_JUSTIFY_MARKER}Justified body text</span></p>` +
+      "</div></foreignObject></svg>";
+    const out = fitPptxSvgTextOverflow(svg);
+    expect(out).toMatch(/text-align:\s*justify/);
+    expect(out).not.toContain(PPTX_JUSTIFY_MARKER);
+    expect(out).toContain("Justified body text");
   });
 
   it("横向溢出时按宽度比例缩小字号与行距", () => {
@@ -233,6 +249,110 @@ describe("fitPptxSvgTextOverflow", () => {
     expect(out).toContain("rotate(");
     expect((out.match(/rotate\(/g) ?? []).length).toBe(4);
     expect(out).toContain("position: absolute");
+  });
+
+  it("溢出不足半行时直接扩高而不缩字（避免折行位置改变）", () => {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">' +
+      '<foreignObject width="100" height="50"><div xmlns="http://www.w3.org/1999/xhtml" ' +
+      'style="width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden">' +
+      '<p style="line-height: 40px"><span style="font-size: 20px">轻微溢出文本</span></p></div></foreignObject></svg>';
+    const names = ["clientHeight", "scrollHeight", "clientWidth", "scrollWidth"] as const;
+    const saved = Object.fromEntries(
+      names.map((n) => [n, Object.getOwnPropertyDescriptor(HTMLElement.prototype, n)]),
+    );
+    const isTarget = (el: HTMLElement) =>
+      el.localName === "div" && (el.textContent ?? "").includes("轻微溢出文本");
+    Object.defineProperty(HTMLElement.prototype, "clientHeight", {
+      configurable: true,
+      get() {
+        return isTarget(this) ? 50 : 0;
+      },
+    });
+    Object.defineProperty(HTMLElement.prototype, "scrollHeight", {
+      configurable: true,
+      get() {
+        return isTarget(this) ? 55 : 0;
+      },
+    });
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+      configurable: true,
+      get() {
+        return isTarget(this) ? 100 : 0;
+      },
+    });
+    Object.defineProperty(HTMLElement.prototype, "scrollWidth", {
+      configurable: true,
+      get() {
+        return isTarget(this) ? 100 : 0;
+      },
+    });
+    try {
+      const out = fitPptxSvgTextOverflow(svg);
+      expect(out).toContain("font-size: 20px");
+      expect(out).toMatch(/height="55"/);
+    } finally {
+      for (const name of names) {
+        const descriptor = saved[name];
+        if (descriptor) {
+          Object.defineProperty(HTMLElement.prototype, name, descriptor);
+        } else {
+          delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name];
+        }
+      }
+    }
+  });
+
+  it("像素取整造成的 ≤1.5px 溢出视为未溢出（不缩字也不扩高）", () => {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">' +
+      '<foreignObject width="100" height="50"><div xmlns="http://www.w3.org/1999/xhtml" ' +
+      'style="width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden">' +
+      '<p style="line-height: 40px"><span style="font-size: 20px">取整溢出文本</span></p></div></foreignObject></svg>';
+    const names = ["clientHeight", "scrollHeight", "clientWidth", "scrollWidth"] as const;
+    const saved = Object.fromEntries(
+      names.map((n) => [n, Object.getOwnPropertyDescriptor(HTMLElement.prototype, n)]),
+    );
+    const isTarget = (el: HTMLElement) =>
+      el.localName === "div" && (el.textContent ?? "").includes("取整溢出文本");
+    Object.defineProperty(HTMLElement.prototype, "clientHeight", {
+      configurable: true,
+      get() {
+        return isTarget(this) ? 50 : 0;
+      },
+    });
+    Object.defineProperty(HTMLElement.prototype, "scrollHeight", {
+      configurable: true,
+      get() {
+        return isTarget(this) ? 51 : 0;
+      },
+    });
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+      configurable: true,
+      get() {
+        return isTarget(this) ? 100 : 0;
+      },
+    });
+    Object.defineProperty(HTMLElement.prototype, "scrollWidth", {
+      configurable: true,
+      get() {
+        return isTarget(this) ? 100 : 0;
+      },
+    });
+    try {
+      const out = fitPptxSvgTextOverflow(svg);
+      expect(out).toContain("font-size: 20px");
+      expect(out).toMatch(/height="50"/);
+    } finally {
+      for (const name of names) {
+        const descriptor = saved[name];
+        if (descriptor) {
+          Object.defineProperty(HTMLElement.prototype, name, descriptor);
+        } else {
+          delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name];
+        }
+      }
+    }
   });
 
   it("按内容高度扩展居中文本框并平移 y 保持视觉位置", () => {

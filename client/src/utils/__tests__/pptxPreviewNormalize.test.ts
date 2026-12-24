@@ -3,6 +3,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import {
   inlinePptxBlobImages,
   normalizePptxForPreview,
+  PPTX_JUSTIFY_MARKER,
   PPTX_TEXT_WARP_MARKERS,
 } from "../pptxPreviewNormalize";
 
@@ -249,6 +250,82 @@ describe("normalizePptxForPreview", () => {
     const fonts = Array.from(doc.getElementsByTagNameNS("*", "buFont"));
     expect(fonts[0]!.getAttribute("typeface")).toBe("Segoe UI Symbol");
     expect(fonts[1]!.getAttribute("typeface")).toBe("Arial");
+  });
+
+  it("空段落不保留项目符号（PowerPoint 仅对含文字段落渲染符号）", () => {
+    const slideXml =
+      '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" ' +
+      'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree>' +
+      "<p:sp><p:txBody><a:bodyPr/><a:p><a:pPr><a:buFont typeface=\"Wingdings\"/><a:buChar char=\"n\"/></a:pPr>" +
+      "<a:endParaRPr lang=\"zh-CN\"/></a:p>" +
+      "<a:p><a:pPr><a:buFont typeface=\"Wingdings\"/><a:buChar char=\"Ø\"/></a:pPr>" +
+      "<a:r><a:t>有文字的条目</a:t></a:r></a:p></p:txBody></p:sp>" +
+      "</p:spTree></p:cSld></p:sld>";
+    const output = normalizePptxForPreview(
+      buildPptx({ "ppt/slides/slide1.xml": slideXml }),
+    );
+    const xml = strFromU8(
+      unzipSync(new Uint8Array(output))["ppt/slides/slide1.xml"]!,
+    );
+    const doc = new DOMParser().parseFromString(xml, "application/xml");
+    const paragraphs = Array.from(doc.getElementsByTagNameNS("*", "p"));
+    expect(paragraphs[0]!.getElementsByTagNameNS("*", "buChar")).toHaveLength(0);
+    expect(paragraphs[0]!.getElementsByTagNameNS("*", "buNone")).toHaveLength(1);
+    const chars = Array.from(doc.getElementsByTagNameNS("*", "buChar"));
+    expect(chars).toHaveLength(1);
+    expect(chars[0]!.getAttribute("char")).toBe("➢");
+  });
+
+  it("优先使用 svgBlip 的 SVG 源（位图回退可能为空文件）", () => {
+    const slideXml =
+      '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" ' +
+      'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ' +
+      'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ' +
+      'xmlns:asvg="http://schemas.microsoft.com/office/drawing/2016/SVG/main"><p:cSld><p:spTree>' +
+      "<p:pic><p:blipFill><a:blip r:embed=\"rId1\"><a:extLst><a:ext uri=\"{96DAC541-7B7A-43D3-8B79-37D633B846F1}\">" +
+      "<asvg:svgBlip r:embed=\"rId2\"/></a:ext></a:extLst></a:blip></p:blipFill></p:pic>" +
+      "</p:spTree></p:cSld></p:sld>";
+    const output = normalizePptxForPreview(
+      buildPptx({
+        "ppt/presentation.xml":
+          '<p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"/>',
+        "ppt/slides/slide1.xml": slideXml,
+        "ppt/slides/_rels/slide1.xml.rels":
+          '<Relationships>' +
+          '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/blank.png"/>' +
+          '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/icon.svg"/>' +
+          "</Relationships>",
+      }),
+    );
+    const xml = strFromU8(
+      unzipSync(new Uint8Array(output))["ppt/slides/slide1.xml"]!,
+    );
+    const doc = new DOMParser().parseFromString(xml, "application/xml");
+    const blip = doc.getElementsByTagNameNS("*", "blip")[0]!;
+    expect(blip.getAttribute("r:embed")).toBe("rId2");
+  });
+
+  it("两端对齐段落写入零宽标记（pptx-viewer 丢失 algn=just 信息）", () => {
+    const slideXml =
+      '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" ' +
+      'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree>' +
+      "<p:sp><p:txBody><a:bodyPr/><a:p><a:pPr algn=\"just\"/>" +
+      "<a:r><a:t>两端对齐正文</a:t></a:r></a:p>" +
+      "<a:p><a:pPr algn=\"l\"/><a:r><a:t>左对齐正文</a:t></a:r></a:p></p:txBody></p:sp>" +
+      "</p:spTree></p:cSld></p:sld>";
+    const output = normalizePptxForPreview(
+      buildPptx({ "ppt/slides/slide1.xml": slideXml }),
+    );
+    const xml = strFromU8(
+      unzipSync(new Uint8Array(output))["ppt/slides/slide1.xml"]!,
+    );
+    const doc = new DOMParser().parseFromString(xml, "application/xml");
+    const texts = Array.from(doc.getElementsByTagNameNS("*", "t")).map(
+      (node) => node.textContent ?? "",
+    );
+    expect(texts[0]!.startsWith(PPTX_JUSTIFY_MARKER)).toBe(true);
+    expect(texts[0]).toContain("两端对齐正文");
+    expect(texts[1]).toBe("左对齐正文");
   });
 
   it("文字渐变填充取首个色标近似为 solidFill（pptx-viewer 忽略渐变文字会变黑）", () => {

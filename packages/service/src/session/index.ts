@@ -94,6 +94,7 @@ export {
   extractSessionProjectionOverlayFromEvents,
   type SessionProjectionOverlay,
 } from "./kernel/SessionMessageProjectionOverlay.js";
+export type { SessionObservation } from "./kernel/SessionObservation.js";
 export {
   KERNEL_HEALTH_LEVEL,
   KERNEL_METRIC,

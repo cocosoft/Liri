@@ -23,6 +23,11 @@ export interface ProjectionSnapshotIdentity {
   sizeBytes: number;
 }
 
+export interface LoadedProjectionSnapshot {
+  snapshot: SessionProjectionSnapshot;
+  eventCount: number;
+}
+
 interface StoredProjectionSnapshot extends ProjectionSnapshotIdentity {
   version: 1;
   sessionId: string;
@@ -94,7 +99,7 @@ export class SessionProjectionSnapshotStore {
   async load(
     sessionId: string,
     identity: ProjectionSnapshotIdentity,
-  ): Promise<SessionProjectionSnapshot | null> {
+  ): Promise<LoadedProjectionSnapshot | null> {
     const filePath = snapshotPathForSession(this.rootDir, sessionId);
     let raw: string;
     try {
@@ -123,6 +128,8 @@ export class SessionProjectionSnapshotStore {
       parsed.version !== 1 ||
       parsed.sessionId !== sessionId ||
       !parsed.snapshot ||
+      !Number.isInteger(parsed.eventCount) ||
+      (parsed.eventCount as number) < 0 ||
       typeof parsed.checksum !== "string" ||
       parsed.checksum !== snapshotChecksum(parsed.snapshot)
     ) {
@@ -140,7 +147,10 @@ export class SessionProjectionSnapshotStore {
       // 日志已追加/变化：不是损坏，回退重建并覆盖快照
       return null;
     }
-    return parsed.snapshot;
+    return {
+      snapshot: parsed.snapshot,
+      eventCount: parsed.eventCount as number,
+    };
   }
 
   async save(

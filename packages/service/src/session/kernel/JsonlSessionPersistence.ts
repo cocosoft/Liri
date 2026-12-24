@@ -1374,7 +1374,7 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
     );
     let buffer: Buffer;
     try {
-      buffer = await this.fsImpl.readFile(storedEventsPath);
+      buffer = await readMaybeCompressedBuffer(this.fsImpl, storedEventsPath);
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
       buffer = Buffer.alloc(0);

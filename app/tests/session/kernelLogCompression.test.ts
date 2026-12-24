@@ -94,6 +94,9 @@ describe('内核冷日志压缩（T9）', () => {
     expect(events.map((e) => e.seq)).toEqual([1, 2, 3]);
     const stat = await port.stat('s-compress');
     expect(stat.lastSeq).toBe(3);
+    const verified = await port.verifyFormat('s-compress');
+    expect(verified.eventCount).toBe(3);
+    expect(verified.lastSeq).toBe(3);
 
     const active = await port.openForWrite('s-compress');
     const appended = await active.append({

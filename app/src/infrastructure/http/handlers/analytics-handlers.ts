@@ -258,6 +258,11 @@ export async function handleHealthReport(
         error: dirErr instanceof Error ? dirErr.message : String(dirErr),
       });
     }
+    // 与 MonitoringService 内存告警阈值统一（RSS 阈值），避免 heapUsed/heapTotal
+    // 瞬时比例在 Bun 紧堆分配下产生虚假 memory warning。
+    const memoryThreshold = service.getAlertThresholds().memoryUsage;
+    const memoryStatus: 'ok' | 'warning' = 
+      status.memory.rss > memoryThreshold ? 'warning' : 'ok';
     const components = [
       {
         name: 'system',
@@ -268,9 +273,7 @@ export async function handleHealthReport(
       },
       {
         name: 'memory',
-        status: (status.memory.heapUsed < status.memory.heapTotal * 0.9
-          ? 'ok'
-          : 'warning') as 'ok' | 'warning' | 'error',
+        status: memoryStatus,
       },
       {
         name: 'session-kernel',
@@ -284,6 +287,12 @@ export async function handleHealthReport(
           ? 'healthy'
           : 'degraded',
         components,
+        memory: {
+          rssBytes: status.memory.rss,
+          heapUsedBytes: status.memory.heapUsed,
+          heapTotalBytes: status.memory.heapTotal,
+          thresholdBytes: memoryThreshold,
+        },
         sessionKernel: {
           status: kernelStatus,
           enabled: kernelEnabled,

@@ -346,4 +346,49 @@ describe("xlsxMedia 内嵌图片与图表", () => {
     expect(line.unsupported).toBeUndefined();
     expect(media!.shapes[1]!.unsupported).toBe(true);
   });
+
+  it("解析并渲染堆积柱形图 / 百分比堆积图（stacking）", () => {
+    const chartXml = (grouping: string) =>
+      '<?xml version="1.0" encoding="UTF-8"?>' +
+      '<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" ' +
+      'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><c:chart><c:plotArea>' +
+      `<c:barChart><c:barDir val="col"/><c:grouping val="${grouping}"/>` +
+      "<c:ser><c:tx><c:v>系列A</c:v></c:tx>" +
+      '<c:cat><c:strRef><c:strCache><c:ptCount val="2"/><c:pt idx="0"><c:v>一</c:v></c:pt><c:pt idx="1"><c:v>二</c:v></c:pt></c:strCache></c:strRef></c:cat>' +
+      '<c:val><c:numRef><c:numCache><c:ptCount val="2"/><c:pt idx="0"><c:v>1</c:v></c:pt><c:pt idx="1"><c:v>2</c:v></c:pt></c:numCache></c:numRef></c:val></c:ser>' +
+      "<c:ser><c:tx><c:v>系列B</c:v></c:tx>" +
+      '<c:cat><c:strRef><c:strCache><c:ptCount val="2"/><c:pt idx="0"><c:v>一</c:v></c:pt><c:pt idx="1"><c:v>二</c:v></c:pt></c:strCache></c:strRef></c:cat>' +
+      '<c:val><c:numRef><c:numCache><c:ptCount val="2"/><c:pt idx="0"><c:v>3</c:v></c:pt><c:pt idx="1"><c:v>2</c:v></c:pt></c:numCache></c:numRef></c:val></c:ser>' +
+      "</c:barChart></c:plotArea></c:chart></c:chartSpace>";
+    const drawing =
+      `<xdr:wsDr ${DRAWING_NS}>` +
+      "<xdr:twoCellAnchor>" +
+      "<xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>" +
+      "<xdr:to><xdr:col>6</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>8</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>" +
+      '<xdr:graphicFrame><xdr:nvGraphicFramePr><xdr:cNvPr id="4" name="Chart 1"/></xdr:nvGraphicFramePr>' +
+      '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart">' +
+      '<c:chart r:id="rIdChart1"/></a:graphicData></a:graphic></xdr:graphicFrame>' +
+      "</xdr:twoCellAnchor></xdr:wsDr>";
+    const drawingRels =
+      `<Relationships ${REL_NS}>` +
+      '<Relationship Id="rIdChart1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart1.xml"/>' +
+      "</Relationships>";
+    const parse = (grouping: string) =>
+      extractXlsxSheetMedia(
+        buildMediaZip({
+          drawing,
+          drawingRels,
+          extras: { "xl/charts/chart1.xml": chartXml(grouping) },
+        }),
+      ).get("数据")!.charts[0]!;
+    const stacked = parse("stacked");
+    expect(stacked.stacking).toBe("stacked");
+    const stackedSvg = buildXlsxChartSvg(stacked, 360, 220);
+    expect((stackedSvg.match(/<rect /g) ?? []).length).toBeGreaterThanOrEqual(4);
+
+    const percent = parse("percentStacked");
+    expect(percent.stacking).toBe("percentStacked");
+    const percentSvg = buildXlsxChartSvg(percent, 360, 220);
+    expect(percentSvg).toContain("100%");
+  });
 });

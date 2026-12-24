@@ -128,6 +128,40 @@ describe("DocxRenderer 纸张化预览", () => {
     expect(useOfficeStore.getState().previewState).toBe("success");
   });
 
+  it("正文超链接：外链新标签打开、内链在当前预览内滚动", async () => {
+    convertToHtmlMock.mockResolvedValue({
+      value:
+        '<p><a href="https://example.com/doc">外链</a></p>' +
+        '<p><a href="#footnote-1">脚注</a></p>' +
+        '<p id="footnote-1">脚注内容</p>',
+    });
+    const openMock = vi.spyOn(window, "open").mockImplementation(() => null);
+    const scrollMock = vi.fn();
+    const originalScroll = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrollMock;
+    try {
+      const { container } = render(<DocxRenderer file={file} />);
+      await screen.findByText("外链");
+      fireEvent.click(
+        container.querySelector('a[href="https://example.com/doc"]')!,
+      );
+      expect(openMock).toHaveBeenCalledWith(
+        "https://example.com/doc",
+        "_blank",
+        "noopener,noreferrer",
+      );
+      expect(scrollMock).not.toHaveBeenCalled();
+      fireEvent.click(container.querySelector('a[href="#footnote-1"]')!);
+      expect(scrollMock).toHaveBeenCalledWith({
+        block: "start",
+        behavior: "smooth",
+      });
+      expect(openMock).toHaveBeenCalledTimes(1);
+    } finally {
+      Element.prototype.scrollIntoView = originalScroll;
+    }
+  });
+
   it("批注开关展示只读批注侧栏（含引用片段），缓存命中仍恢复批注", async () => {
     extractCommentsMock.mockReturnValue([
       {

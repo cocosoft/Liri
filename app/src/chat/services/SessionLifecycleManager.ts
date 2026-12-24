@@ -42,6 +42,7 @@ import {
 import { SimpleMutex } from '@openliri/kernel';
 import { resolveDataDir } from '@openliri/infra/environment';
 import { SessionGateway, clearStaleRecoveryMarkers } from '@modules/session';
+import { resolveSessionModuleType } from '@modules/session/types/sessionModuleType';
 import { HookChainManager } from '@modules/hooks';
 import { SessionAccessFacade } from './SessionAccessFacade';
 import { getSessionSuspensionRegistry } from './SessionSuspensionRegistry';
@@ -59,7 +60,10 @@ import { resetDemandAskBudget } from '../interactionAutoApprove.js';
 import { MessageService } from './MessageService.js';
 import { eventNotificationService } from './EventNotificationService.js';
 import { clearPathCheckCache } from './PathGuardService';
-import { advanceSessionEpoch } from '../manager/sessionExecutionScope';
+import {
+  advanceSessionEpoch,
+  getActiveExecutionScope,
+} from '../manager/sessionExecutionScope';
 import { createSystemAbortReason } from '@modules/query';
 import { getLocalSession, mapSessionStatusToState } from './ChatHelper';
 import type {
@@ -727,6 +731,21 @@ export class SessionLifecycleManager {
       // 目标加载失败时当前会话保持在途操作不受影响
       const currentId = this.currentId.get();
       if (currentId && currentId !== sessionId) {
+        // P1-8（2026-12-22）：离开当前会话前，若其仍有活跃流 ⇒ 先中止并等待执行
+        // 作用域释放（流收尾写 turn/end），再推进 epoch；否则旧流继续消耗 token，
+        // 但其后续所有事件（含 turn/end）都会被 STALE_EXECUTION_COMMIT 拒绝而永不闭合。
+        const pendingAbort = this.sessionAbortControllers.get(currentId);
+        if (pendingAbort && !pendingAbort.signal.aborted) {
+          pendingAbort.abort(createSystemAbortReason());
+        }
+        // I2：客户端 abort 会立即把 controller 从 Map 删除，不能用 controller 是否存在
+        // 作为判断；只要执行作用域仍活跃就必须等待（有界）流收尾写完 turn/end。
+        if (getActiveExecutionScope(currentId)) {
+          const deadline = Date.now() + 2000;
+          while (getActiveExecutionScope(currentId) && Date.now() < deadline) {
+            await new Promise((r) => setTimeout(r, 10));
+          }
+        }
         this.sessionLeaveTimes.set(currentId, Date.now());
         advanceSessionEpoch(currentId);
       }
@@ -827,10 +846,31 @@ export class SessionLifecycleManager {
       })();
     }
 
-    // SESS-09（2026-12-20）：**先删持久化存储，再清内存 / 中止流** —— 磁盘删除失败时
-    // 内存会话、活跃流与互斥锁保持原样（错误上抛由 handler 返回 500，前端据此不清理本地记录）。
-    // BUG-3 修复：失败不再 `.catch()` 吞掉。
-    await this.sessionGateway.deleteSession(sessionId);
+    // SESS-09（2026-12-20）：先删持久化存储，再清内存；失败上抛且保留运行时状态。
+    // P1-3（2026-12-22）：若因 Windows 句柄占用（EPERM/EBUSY）删除失败，则中止活跃流
+    // 释放句柄后重试一次；其它失败（如真实磁盘错误）不触碰流/互斥锁，保持 SESS-09 契约。
+    try {
+      await this.sessionGateway.deleteSession(sessionId);
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException | undefined)?.code;
+      const pendingAbort = this.sessionAbortControllers.get(sessionId);
+      const hasActiveScope = Boolean(getActiveExecutionScope(sessionId));
+      if (
+        (code === 'EPERM' || code === 'EBUSY') &&
+        (pendingAbort || hasActiveScope)
+      ) {
+        if (pendingAbort && !pendingAbort.signal.aborted) {
+          pendingAbort.abort(createSystemAbortReason());
+        }
+        const deadline = Date.now() + 500;
+        while (getActiveExecutionScope(sessionId) && Date.now() < deadline) {
+          await new Promise((r) => setTimeout(r, 10));
+        }
+        await this.sessionGateway.deleteSession(sessionId);
+      } else {
+        throw err;
+      }
+    }
 
     // 触发 ChatSessionEnd Hook
     this.hookChainManager.execute('chat', {
@@ -880,8 +920,11 @@ export class SessionLifecycleManager {
    *   该 API 仍可能被其他调用方误用导致项目会话被删，故提供模块级安全能力。
    */
   async clearAllSessions(moduleType?: string): Promise<void> {
+    // P0-F（2026-12-22）：存量会话普遍缺 metadata.moduleType；必须与列表/前端同口径
+    // （workspaceId project-* / proj_* 兜底为 project，其余为 chat），否则
+    // `?moduleType=chat` 对存量聊天会话一条也删不掉。
     const matchesModule = (metadata?: Record<string, unknown>): boolean => {
-      return !moduleType || metadata?.moduleType === moduleType;
+      return !moduleType || resolveSessionModuleType(metadata) === moduleType;
     };
     // P0-2（2026-12-20）：批量清空必须按当前身份过滤归属（与 deleteSession 同口径），
     // 否则多租户下用户 B 可清空用户 A 的会话。

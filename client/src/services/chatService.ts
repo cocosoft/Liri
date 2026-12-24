@@ -27,6 +27,7 @@ import {
   resetStreamHeartbeat,
 } from "./streamHeartbeat";
 import { getTauriCore, checkHealth, pollHealth } from "./chatServiceRuntime";
+import { isTauri, proxyFetch } from "./tauriProxy";
 import {
   ATTACH_FAILURE_KEYS,
   attachFailureForStatus,
@@ -452,11 +453,85 @@ export class StreamConnectionError extends Error {
 }
 
 async function fetchJSON<T>(url: string, options?: RequestInit): Promise<T> {
+  const headers = buildAuthHeaders(
+    options?.headers as Record<string, string> | undefined,
+  );
+
+  // P0-B（2026-12-22）：Tauri 加固模式下密钥只在 Rust 侧（JS getApiSecret() 恒为空），
+  // 裸 fetch 会 401。非流式 JSON 请求统一走 Rust http_proxy 代理，由 Rust 注入 X-API-Key。
+  if (isTauri) {
+    const method = (options?.method ?? "GET").toUpperCase();
+    let body: unknown;
+    if (options?.body != null) {
+      if (typeof options.body === "string") {
+        try {
+          body = JSON.parse(options.body);
+        } catch {
+          // @ignore-catch — 非 JSON 字符串 body 原样透传（由代理/后端判定）
+          body = options.body;
+        }
+      } else {
+        body = options.body;
+      }
+    }
+    // I5：尊重调用方 signal/timeout（proxyFetch 自身 30s 超时之外，按 signal 立即失败）
+    const proxyPromise = proxyFetch<T>(
+      method,
+      url,
+      headers,
+      body,
+      30000,
+      "json",
+    );
+    void proxyPromise.catch(() => {});
+    let res: Awaited<typeof proxyPromise>;
+    const signal = options?.signal;
+    if (signal) {
+      if (signal.aborted) {
+        const err = new Error("The operation was aborted");
+        err.name = "AbortError";
+        throw err;
+      }
+      let onAbort: (() => void) | undefined;
+      try {
+        res = await Promise.race([
+          proxyPromise,
+          new Promise<never>((_, reject) => {
+            onAbort = () => {
+              const err = new Error("The operation was aborted");
+              err.name = "AbortError";
+              reject(err);
+            };
+            signal.addEventListener("abort", onAbort, { once: true });
+          }),
+        ]);
+      } finally {
+        if (onAbort) signal.removeEventListener("abort", onAbort);
+      }
+    } else {
+      res = await proxyPromise;
+    }
+    if (!res.ok) {
+      const proxyError = res.error ?? { code: 0, message: "请求失败" };
+      const status =
+        typeof proxyError.code === "number" ? proxyError.code : 0;
+      const err = new Error(proxyError.message || `HTTP ${status}`);
+      (err as { statusCode?: number }).statusCode = status;
+      const payload = proxyError.payload as
+        | { message?: string; error?: { code?: string }; code?: string }
+        | undefined;
+      const code = payload?.error?.code ?? payload?.code;
+      if (typeof code === "string" && code) {
+        (err as { errorCode?: string }).errorCode = code;
+      }
+      throw err;
+    }
+    return res.data as T;
+  }
+
   const response = await fetch(url, {
     ...options,
-    headers: buildAuthHeaders(
-      options?.headers as Record<string, string> | undefined,
-    ),
+    headers,
   });
 
   if (!response.ok) {
@@ -1551,27 +1626,26 @@ export const chatService = {
       // 恢复路径：直接 fetch resume 端点
       if (checkpointId) {
         try {
-          const resumeResp = await fetch(
-            `${getBackendBaseUrl()}${ENDPOINTS.session.resume(sessionId)}`,
+          // P0-B（2026-12-22）：resume 与主链路共用统一流式通道（Tauri 走 Rust 代理
+          // 注入密钥；浏览器直连 fetch），禁止裸 fetch 导致加固模式恒 401。
+          const { createStreamReader } = await import("./httpClient");
+          const reader = await createStreamReader(
+            ENDPOINTS.session.resume(sessionId),
             {
               method: "POST",
               headers: buildAuthHeaders(),
-              body: JSON.stringify({
+              body: {
                 session_id: sessionId,
                 checkpoint_id: checkpointId,
-              }),
+              },
               signal,
             },
           );
-          if (!resumeResp.ok)
-            throw new Error(`Resume HTTP ${resumeResp.status}`);
-          if (!resumeResp.body) throw new Error("No resume response body");
 
           // 复用主链路一致的 SSE 事件边界解析（M8 修复）：
           // ① 兼容 `data:` 无空格前缀（主链路已支持，resume 原只认 `data: `）
           // ② 多行 data continuation 按空行事件边界累积（原逐行 JSON.parse，跨行即丢）
           // ③ readWithIdleTimeout 无数据超时兜底，防止恢复路径挂起
-          const reader = resumeResp.body.getReader();
           const decoder = new TextDecoder();
           let buffer = "";
           const pendingData: string[] = [];
@@ -1772,17 +1846,16 @@ export const chatService = {
         continue;
       }
 
-      // 获取最新检查点
+      // 获取最新检查点（经统一 fetchJSON：Tauri 走 Rust 代理，浏览器直连）
       try {
-        const cpResp = await fetch(
-          `${getBackendBaseUrl()}${ENDPOINTS.session.checkpointsLatest(sessionId)}`,
-          { headers: buildAuthHeaders(), signal: AbortSignal.timeout(5000) },
-        );
-        const cpData = (await cpResp.json()) as {
+        const cpData = await fetchJSON<{
           checkpointAvailable?: boolean;
           checkpointId?: string;
           stepIndex?: number;
-        };
+        }>(
+          `${getBackendBaseUrl()}${ENDPOINTS.session.checkpointsLatest(sessionId)}`,
+          { headers: buildAuthHeaders(), signal: AbortSignal.timeout(5000) },
+        );
         if (cpData.checkpointAvailable && cpData.checkpointId) {
           checkpointId = cpData.checkpointId;
           logger.info("[streamMessage-outer] 已获取检查点，将从检查点恢复", {

@@ -6,56 +6,56 @@ import {
   Tool,
   ToolInfo,
   ToolTag,
-} from '@openliri/infra/utils/toolContract/Tool';
+} from "@openliri/infra/utils/toolContract/Tool";
 import {
   ToolResult,
   createToolResult,
-} from '@openliri/infra/utils/toolContract/ToolResult';
+} from "@openliri/infra/utils/toolContract/ToolResult";
 // P2-1（2026-11-22，G5）：出参契约校验（纯函数；与 ToolExecutor / LRO 共用）
-import { validateToolOutputShape } from '@openliri/infra/utils/toolContract/outputSchemaValidation';
-import { guardShieldedToolCall } from './shieldGuard';
-import { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
+import { validateToolOutputShape } from "@openliri/infra/utils/toolContract/outputSchemaValidation";
+import { guardShieldedToolCall } from "./shieldGuard";
+import { ToolUseContext } from "@openliri/infra/utils/toolContract/ToolUseContext";
 import {
   isDeferredTool,
   getDeferredTools,
   getNonDeferredTools,
   calculateDeferredToolDescriptionChars,
-} from './utils/toolSearch';
-import { ToolDefinitionAdapter } from './utils/ToolDefinitionAdapter';
+} from "./utils/toolSearch";
+import { ToolDefinitionAdapter } from "./utils/ToolDefinitionAdapter";
 import {
   applyAliasInputDefaults,
   findMissingRequiredParams,
-} from '@openliri/tool-base/utils/ToolUtils';
+} from "@openliri/tool-base/utils/ToolUtils";
 // 2026-10-27：参数 JSON 解析失败的保留键诊断（适配器写入，缺参分支读取后剥除）
 import {
   ARG_PARSE_ERROR_KEY,
   describeMissingRequiredParams,
   stripArgParseErrorKey,
-} from '@openliri/infra/utils/toolContract/argParseError';
+} from "@openliri/infra/utils/toolContract/argParseError";
 // F5（2026-11-22）：共同执行入口的统一超时 + 取消（派生 controller，避免幽灵执行）
-import { runWithToolDeadline } from '@openliri/tool-base/utils/toolDeadline';
+import { runWithToolDeadline } from "@openliri/tool-base/utils/toolDeadline";
 import type {
   ToolDefinition,
   ToolImplementation,
-} from '@openliri/infra/utils/toolContract/ToolTypes';
+} from "@openliri/infra/utils/toolContract/ToolTypes";
 import {
   isWireSafeToolName,
   toWireToolName,
-} from '@openliri/tool-base/utils/toolNameCodec';
-import { getDefaultToolPolicyPipeline } from './policy/defaultPipeline';
+} from "@openliri/tool-base/utils/toolNameCodec";
+import { getDefaultToolPolicyPipeline } from "./policy/defaultPipeline";
 // S6（2026-11-28）：为权限层注入"工具名 → 声明"解析器（避免 infra 反向依赖工具域）
-import { setPermissionToolResolver } from '@openliri/infra/permission/manager/toolDeclarationResolver';
+import { setPermissionToolResolver } from "@openliri/infra/permission/manager/toolDeclarationResolver";
 
-import { getLogger } from '@openliri/infra/monitoring';
-import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
+import { getLogger } from "@openliri/infra/monitoring";
+import { AppError, ErrorCategory, ErrorSeverity } from "@openliri/infra/error";
 // C-3b：模型侧参数描述走 T2 字段级资源链（用户 → 项目 → 包内 → 母语回退 → 源码兜底）
 import {
   resolveToolParam,
   resolveToolDescription,
-} from '@openliri/service/services/prompt/PromptVersionManager';
-import { getSectionCacheLocale } from '@openliri/infra/constants';
-import { resolveConfiguredLanguage } from '@openliri/infra/system/i18n/languageProfiles';
-const logger = getLogger('tools:ToolRegistry');
+} from "@openliri/service/services/prompt/PromptVersionManager";
+import { getSectionCacheLocale } from "@openliri/infra/constants";
+import { resolveConfiguredLanguage } from "@openliri/infra/system/i18n/languageProfiles";
+const logger = getLogger("tools:ToolRegistry");
 
 /**
  * 未知工具名的**最近候选**（INV-EC-A4：拦截/失败必须可行动）。
@@ -66,16 +66,16 @@ const logger = getLogger('tools:ToolRegistry');
  */
 export function suggestToolName(
   input: string,
-  candidates: readonly string[]
+  candidates: readonly string[],
 ): string | null {
   const normalize = (value: string) =>
     value
       .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '_')
-      .replace(/^_+|_+$/g, '');
+      .replace(/[^a-z0-9]+/g, "_")
+      .replace(/^_+|_+$/g, "");
   const target = normalize(input);
   if (!target) return null;
-  const targetTokens = new Set(target.split('_').filter(Boolean));
+  const targetTokens = new Set(target.split("_").filter(Boolean));
 
   const editDistance = (a: string, b: string): number => {
     let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
@@ -85,7 +85,7 @@ export function suggestToolName(
         next[j] = Math.min(
           (prev[j] ?? 0) + 1,
           (next[j - 1] ?? 0) + 1,
-          (prev[j - 1] ?? 0) + (a[i - 1] === b[j - 1] ? 0 : 1)
+          (prev[j - 1] ?? 0) + (a[i - 1] === b[j - 1] ? 0 : 1),
         );
       }
       prev = next;
@@ -97,14 +97,14 @@ export function suggestToolName(
   for (const raw of new Set(candidates)) {
     const candidate = normalize(raw);
     if (!candidate || candidate === target) continue;
-    const candidateTokens = new Set(candidate.split('_').filter(Boolean));
+    const candidateTokens = new Set(candidate.split("_").filter(Boolean));
     const sameTokens =
       targetTokens.size === candidateTokens.size &&
       [...targetTokens].every((token) => candidateTokens.has(token));
     const distance = editDistance(target, candidate);
     const threshold = Math.max(
       2,
-      Math.floor(Math.max(target.length, candidate.length) * 0.34)
+      Math.floor(Math.max(target.length, candidate.length) * 0.34),
     );
     if (!sameTokens && distance > threshold) continue;
     const score = sameTokens ? 0 : distance;
@@ -117,7 +117,7 @@ export interface ToolSchema {
   name: string;
   description: string;
   input_schema: {
-    type: 'object';
+    type: "object";
     properties: Record<string, unknown>;
     required: string[];
   };
@@ -134,7 +134,7 @@ export interface ToolSchema {
    * - 标量 ⇒ 不带 `properties` / `items`。
    */
   output_schema: {
-    type: 'object' | 'array' | 'string' | 'number' | 'boolean';
+    type: "object" | "array" | "string" | "number" | "boolean";
     properties?: Record<string, unknown>;
     items?: Record<string, unknown>;
     description?: string;
@@ -147,13 +147,13 @@ export interface ToolSchema {
  * 历史占位出参结构（未声明 `outputJsonSchema` 的工具沿用；U-03 2026-10-19 前所有工具都走这里）。
  * 每次返回新对象，避免调用方误改共享引用。
  */
-function genericOutputSchema(): ToolSchema['output_schema'] {
+function genericOutputSchema(): ToolSchema["output_schema"] {
   return {
-    type: 'object',
+    type: "object",
     properties: {
       content: {
-        type: 'string',
-        description: 'Tool execution result content',
+        type: "string",
+        description: "Tool execution result content",
       },
     },
   };
@@ -170,21 +170,21 @@ function genericOutputSchema(): ToolSchema['output_schema'] {
  */
 function resolveToolOutputSchema(
   tool: Tool,
-  info: { outputJsonSchema?: Record<string, unknown> }
-): ToolSchema['output_schema'] {
+  info: { outputJsonSchema?: Record<string, unknown> },
+): ToolSchema["output_schema"] {
   // 优先取 `getInfo()` 快照（懒加载工具未解包也能读到），其次取实例字段
   const declared = info.outputJsonSchema ?? tool.outputJsonSchema;
   const isObjectSchema =
-    declared?.type === 'object' &&
-    typeof declared.properties === 'object' &&
+    declared?.type === "object" &&
+    typeof declared.properties === "object" &&
     declared.properties !== null;
-  const isArraySchema = declared?.type === 'array';
+  const isArraySchema = declared?.type === "array";
   const isScalarSchema =
-    declared?.type === 'string' ||
-    declared?.type === 'number' ||
-    declared?.type === 'boolean';
+    declared?.type === "string" ||
+    declared?.type === "number" ||
+    declared?.type === "boolean";
   if (declared && (isObjectSchema || isArraySchema || isScalarSchema)) {
-    return declared as ToolSchema['output_schema'];
+    return declared as ToolSchema["output_schema"];
   }
   return genericOutputSchema();
 }
@@ -205,11 +205,7 @@ export interface ToolSearchOptions {
    * 搜索字段
    */
   searchFields?: (
-    | 'name'
-    | 'description'
-    | 'aliases'
-    | 'searchHint'
-    | 'params'
+    "name" | "description" | "aliases" | "searchHint" | "params"
   )[];
   /**
    * 最大结果数
@@ -248,7 +244,7 @@ export interface ToolFilterOptions {
   /**
    * 工具类型
    */
-  type?: 'mcp' | 'lsp' | 'local';
+  type?: "mcp" | "lsp" | "local";
 }
 
 /**
@@ -289,14 +285,14 @@ export class ToolRegistry {
    */
   registerTool(
     tool: Tool,
-    options?: { onConflict?: 'error' | 'overwrite' }
+    options?: { onConflict?: "error" | "overwrite" },
   ): void {
-    if (this.tools.has(tool.name) && options?.onConflict === 'error') {
+    if (this.tools.has(tool.name) && options?.onConflict === "error") {
       throw new AppError(
         `Tool already registered: ${tool.name}`,
         ErrorCategory.EXECUTION,
         ErrorSeverity.HIGH,
-        'TOOL_ALREADY_REGISTERED'
+        "TOOL_ALREADY_REGISTERED",
       );
     }
 
@@ -309,7 +305,7 @@ export class ToolRegistry {
         // `tool_search(select:create_task_list)` 指错工具（台账「另案 ③-①」）。
         // 处置口径与下方 wire 名冲突**一致**：**跳过 + warn**，不静默改名。
         if (this.tools.has(alias)) {
-          logger.warn('工具别名守卫：别名与已注册工具的真实名冲突，跳过登记', {
+          logger.warn("工具别名守卫：别名与已注册工具的真实名冲突，跳过登记", {
             toolName: tool.name,
             alias,
             occupiedBy: this.tools.get(alias)?.name,
@@ -322,7 +318,7 @@ export class ToolRegistry {
         // 同一工具重复声明同一别名视为幂等（不误伤）。
         const aliasOwner = this.aliases.get(alias);
         if (aliasOwner !== undefined && aliasOwner !== tool.name) {
-          logger.warn('工具别名守卫：别名已被其他工具占用，跳过登记', {
+          logger.warn("工具别名守卫：别名已被其他工具占用，跳过登记", {
             toolName: tool.name,
             alias,
             occupiedBy: aliasOwner,
@@ -336,7 +332,7 @@ export class ToolRegistry {
     // 反向守卫（同批）：本工具的**真实名**若已被先前注册的工具当作别名占用 ⇒ 摘除该别名
     //（真实名优先，与 `getTool()` / `findToolByName()` 的口径一致）。
     if (this.aliases.has(tool.name)) {
-      logger.warn('工具别名守卫：真实名被先前工具的别名占用，已摘除该别名', {
+      logger.warn("工具别名守卫：真实名被先前工具的别名占用，已摘除该别名", {
         toolName: tool.name,
         previousOwner: this.aliases.get(tool.name),
       });
@@ -410,7 +406,7 @@ export class ToolRegistry {
    */
   registerDefinition(
     definition: ToolDefinition,
-    implementation: ToolImplementation
+    implementation: ToolImplementation,
   ): void {
     const adapter = new ToolDefinitionAdapter(definition, implementation);
     this.registerTool(adapter);
@@ -479,10 +475,10 @@ export class ToolRegistry {
         description: resolveToolDescription(
           info.name,
           info.description,
-          locale
+          locale,
         ),
         input_schema: {
-          type: 'object',
+          type: "object",
           properties: {},
           required: [],
         },
@@ -508,7 +504,7 @@ export class ToolRegistry {
               info.name,
               param.name,
               param.description,
-              locale
+              locale,
             ),
             // 无默认值的参数（如各工具的 `cwd`）此前会留下 `default: undefined` ——
             // 正是实测被 D1 校验拒绝的具体路径（`schemas[0]…cwd.default`）
@@ -518,16 +514,16 @@ export class ToolRegistry {
             ...(Array.isArray(param.enum) && param.enum.length > 0
               ? { enum: param.enum }
               : {}),
-            ...(typeof param.minimum === 'number'
+            ...(typeof param.minimum === "number"
               ? { minimum: param.minimum }
               : {}),
-            ...(typeof param.maximum === 'number'
+            ...(typeof param.maximum === "number"
               ? { maximum: param.maximum }
               : {}),
           };
 
           // 数组类型：透传 items 内部结构和长度约束
-          if (param.type === 'array') {
+          if (param.type === "array") {
             if (param.items) {
               const itemsSchema: Record<string, unknown> = {
                 type: param.items.type,
@@ -537,7 +533,7 @@ export class ToolRegistry {
                   info.name,
                   `${param.name}.items`,
                   param.items.description,
-                  locale
+                  locale,
                 );
               }
               if (
@@ -547,7 +543,7 @@ export class ToolRegistry {
                 const properties: Record<string, unknown> = {};
                 const required: string[] = [];
                 for (const [key, subParam] of Object.entries(
-                  param.items.properties
+                  param.items.properties,
                 )) {
                   properties[key] = {
                     type: subParam.type,
@@ -555,16 +551,16 @@ export class ToolRegistry {
                       info.name,
                       `${param.name}.items.${key}`,
                       subParam.description,
-                      locale
+                      locale,
                     ),
                     // U-03：数组元素同样透传枚举/边界（此前一并丢弃）
                     ...(Array.isArray(subParam.enum) && subParam.enum.length > 0
                       ? { enum: subParam.enum }
                       : {}),
-                    ...(typeof subParam.minimum === 'number'
+                    ...(typeof subParam.minimum === "number"
                       ? { minimum: subParam.minimum }
                       : {}),
-                    ...(typeof subParam.maximum === 'number'
+                    ...(typeof subParam.maximum === "number"
                       ? { maximum: subParam.maximum }
                       : {}),
                   };
@@ -575,10 +571,10 @@ export class ToolRegistry {
               }
               paramSchema.items = itemsSchema;
             }
-            if (typeof param.minLength === 'number') {
+            if (typeof param.minLength === "number") {
               paramSchema.minLength = param.minLength;
             }
-            if (typeof param.maxLength === 'number') {
+            if (typeof param.maxLength === "number") {
               paramSchema.maxLength = param.maxLength;
             }
           }
@@ -604,13 +600,13 @@ export class ToolRegistry {
     onProgress?: (progress: {
       toolUseID: string;
       data: Record<string, unknown>;
-    }) => void
+    }) => void,
   ): Promise<ToolResult> {
     // A7 防泄题（2026-09-26）：**Agent 路径**的路径屏蔽收口（另一处是 `ToolManager.executeTool`，
     // 见 `shieldGuard.ts` 对"两条收口"的说明）。命中 ⇒ fail-closed 拒绝，**工具不被执行**。
     const shieldRejection = guardShieldedToolCall(
       toolCall.toolName,
-      toolCall.input
+      toolCall.input,
     );
     if (shieldRejection) return shieldRejection;
 
@@ -636,10 +632,10 @@ export class ToolRegistry {
         success: false,
         error: notFound,
         // §8.7（2026-12-01）：未知工具名属「目标不存在」⇒ not_found（此前事件层空归因）
-        failureKind: 'not_found',
+        failureKind: "not_found",
         newMessages: [
           {
-            role: 'system',
+            role: "system",
             content: `Error: ${notFound}`,
           },
         ],
@@ -652,8 +648,8 @@ export class ToolRegistry {
       return createToolResult(null, {
         success: false,
         error: disabled,
-        metadata: { reason: 'tool_disabled' },
-        newMessages: [{ role: 'system', content: `Error: ${disabled}` }],
+        metadata: { reason: "tool_disabled" },
+        newMessages: [{ role: "system", content: `Error: ${disabled}` }],
       });
     }
 
@@ -662,14 +658,14 @@ export class ToolRegistry {
     // 仅当调用方显式传入 `policyContext.userRole === 'guest'` 时才收紧为只读。
     const policyContext = context.policyContext ?? {
       sessionId: context.sessionId,
-      userRole: 'owner' as const,
+      userRole: "owner" as const,
     };
     const policyResult = getDefaultToolPolicyPipeline().evaluate(
       tool,
-      policyContext
+      policyContext,
     );
     if (!policyResult.allowed) {
-      logger.warn('工具调用被策略拒绝', {
+      logger.warn("工具调用被策略拒绝", {
         toolName: toolCall.toolName,
         sessionId: policyContext.sessionId,
         userRole: policyContext.userRole,
@@ -678,15 +674,15 @@ export class ToolRegistry {
       });
       // P2-1（2026-11-05）：策略拒绝同样必须落 `error`（否则被判成 empty-success，
       // 模型会把「没权限」读成「执行成功但无输出」并继续走错方向）。
-      const denied = `Tool ${toolCall.toolName} is not allowed by policy: ${policyResult.reason ?? 'unknown'}`;
+      const denied = `Tool ${toolCall.toolName} is not allowed by policy: ${policyResult.reason ?? "unknown"}`;
       return createToolResult(null, {
         success: false,
         error: denied,
         // F6（2026-11-22）：策略拒绝的机器可读码
-        metadata: { reason: 'policy_denied' },
+        metadata: { reason: "policy_denied" },
         newMessages: [
           {
-            role: 'system',
+            role: "system",
             content: `Error: ${denied}`,
           },
         ],
@@ -705,11 +701,11 @@ export class ToolRegistry {
     const normalizedInput = applyAliasInputDefaults(
       tool,
       toolCall.toolName,
-      toolCall.input
+      toolCall.input,
     );
     const missingParams = findMissingRequiredParams(
       tool.params,
-      normalizedInput
+      normalizedInput,
     );
     if (missingParams.length > 0) {
       // BUG-F（2026-10-27 真机，`rawLength=12068`）：参数 JSON 被截断时适配器会以**保留键**
@@ -719,9 +715,9 @@ export class ToolRegistry {
       const detail = describeMissingRequiredParams(
         toolCall.input,
         missingParams,
-        tool.params.map((p) => p.name)
+        tool.params.map((p) => p.name),
       );
-      logger.warn('工具调用缺少必填参数，拒绝执行', {
+      logger.warn("工具调用缺少必填参数，拒绝执行", {
         toolName: toolCall.toolName,
         sessionId: policyContext.sessionId,
         missingParams,
@@ -736,9 +732,9 @@ export class ToolRegistry {
       return createToolResult(null, {
         success: false,
         // 2026-12-02（治理复核）：参数校验失败属 tool_error（INV-EC-O2，勿留空归因）
-        failureKind: 'tool_error',
+        failureKind: "tool_error",
         error: detail.error,
-        newMessages: [{ role: 'system', content: detail.systemContent }],
+        newMessages: [{ role: "system", content: detail.systemContent }],
       });
     }
     // 保留键可能随合法参数一起出现（解析成功时不会写入；此处防御性剥除，避免污染工具入参）
@@ -755,17 +751,17 @@ export class ToolRegistry {
           tool.execute(
             execInput,
             { ...context, abortController: controller },
-            onProgress as Parameters<typeof tool.execute>[2]
+            onProgress as Parameters<typeof tool.execute>[2],
           ),
         {
           parentSignal: context.abortController?.signal,
           onTimeout: (timeoutMs) =>
-            logger.warn('工具执行超时，已取消底层执行', {
+            logger.warn("工具执行超时，已取消底层执行", {
               toolName: tool.name,
               sessionId: policyContext.sessionId,
               timeoutMs,
             }),
-        }
+        },
       );
       this.updateUsageStats(tool.name, true, Date.now() - startTime);
       // 统一统计收口（与 ToolExecutor.recordToolExecution 对齐）——
@@ -775,7 +771,7 @@ export class ToolRegistry {
         tool.name,
         startTime,
         true,
-        context.sessionId
+        context.sessionId,
       );
     } catch (error) {
       this.updateUsageStats(tool.name, false, Date.now() - startTime);
@@ -783,7 +779,7 @@ export class ToolRegistry {
         tool.name,
         startTime,
         false,
-        context.sessionId
+        context.sessionId,
       );
       throw error;
     }
@@ -792,7 +788,7 @@ export class ToolRegistry {
     // 此前只有 `ToolExecutor` 校验 ⇒ 主聊天链（本 Registry）与 LRO 的声明形同虚设。
     const outputSchemaError = validateToolOutputShape(tool, result);
     if (outputSchemaError) {
-      logger.warn('工具出参不符合 outputSchema 声明（不阻断）', {
+      logger.warn("工具出参不符合 outputSchema 声明（不阻断）", {
         toolName: tool.name,
         sessionId: policyContext.sessionId,
         error: outputSchemaError,
@@ -811,13 +807,13 @@ export class ToolRegistry {
     toolName: string,
     startTime: number,
     success: boolean,
-    sessionId?: string
+    sessionId?: string,
   ): Promise<void> {
     const durationMs = Date.now() - startTime;
     try {
       const { analyticsService } =
-        await import('@openliri/infra/analytics/AnalyticsService');
-      analyticsService.logEvent('tool_execute', {
+        await import("@openliri/infra/analytics/AnalyticsService");
+      analyticsService.logEvent("tool_execute", {
         tool_name: toolName,
         success,
         duration_ms: durationMs,
@@ -828,18 +824,18 @@ export class ToolRegistry {
     if (!sessionId) return;
     try {
       const { getQueryLogStore } =
-        await import('@modules/query/QueryLogStore.js');
+        await import("@modules/query/QueryLogStore.js");
       await getQueryLogStore()
         .log({
           sessionId,
-          type: 'tool_call',
+          type: "tool_call",
           toolName,
           promptTokens: 0,
           outputTokens: 0,
           totalTokens: 0,
           durationMs,
           success,
-          error: success ? undefined : 'tool_execution_failed',
+          error: success ? undefined : "tool_execution_failed",
           timestamp: Date.now(),
         })
         .catch((err: unknown) => {
@@ -854,9 +850,9 @@ export class ToolRegistry {
     const {
       query,
       sortByRelevance = true,
-      searchFields = ['name', 'description', 'aliases', 'searchHint'],
+      searchFields = ["name", "description", "aliases", "searchHint"],
       limit,
-    } = typeof options === 'string' ? { query: options } : options;
+    } = typeof options === "string" ? { query: options } : options;
     const queryLower = query.toLowerCase();
     const results: { tool: Tool; relevance: number }[] = [];
 
@@ -865,7 +861,7 @@ export class ToolRegistry {
       let relevance = 0;
 
       if (
-        searchFields.includes('name') &&
+        searchFields.includes("name") &&
         info.name.toLowerCase().includes(queryLower)
       ) {
         relevance += 10;
@@ -873,13 +869,13 @@ export class ToolRegistry {
       }
 
       if (
-        searchFields.includes('description') &&
+        searchFields.includes("description") &&
         info.description.toLowerCase().includes(queryLower)
       ) {
         relevance += 5;
       }
 
-      if (searchFields.includes('aliases') && info.aliases) {
+      if (searchFields.includes("aliases") && info.aliases) {
         for (const alias of info.aliases) {
           if (alias.toLowerCase().includes(queryLower)) {
             relevance += 8;
@@ -890,14 +886,14 @@ export class ToolRegistry {
       }
 
       if (
-        searchFields.includes('searchHint') &&
+        searchFields.includes("searchHint") &&
         info.searchHint &&
         info.searchHint.toLowerCase().includes(queryLower)
       ) {
         relevance += 3;
       }
 
-      if (searchFields.includes('params')) {
+      if (searchFields.includes("params")) {
         for (const param of info.params) {
           if (
             param.name.toLowerCase().includes(queryLower) ||
@@ -923,14 +919,14 @@ export class ToolRegistry {
   }
 
   filterTools(
-    options: ((tool: Tool) => boolean) | ToolFilterOptions
+    options: ((tool: Tool) => boolean) | ToolFilterOptions,
   ): Map<string, Tool> {
     const filteredTools = new Map<string, Tool>();
 
     for (const [name, tool] of this.tools) {
       let include = true;
 
-      if (typeof options === 'function') {
+      if (typeof options === "function") {
         include = options(tool);
       } else {
         const info = tool.getInfo();
@@ -976,13 +972,13 @@ export class ToolRegistry {
 
         if (options.type) {
           switch (options.type) {
-            case 'mcp':
+            case "mcp":
               if (!tool.isMcp) include = false;
               break;
-            case 'lsp':
+            case "lsp":
               if (!tool.isLsp) include = false;
               break;
-            case 'local':
+            case "local":
               if (tool.isMcp || tool.isLsp) include = false;
               break;
           }
@@ -1024,7 +1020,7 @@ export class ToolRegistry {
   updateUsageStats(
     toolName: string,
     success: boolean,
-    executionTime: number
+    executionTime: number,
   ): void {
     const stats = this.usageStats.get(toolName);
     if (stats) {
@@ -1117,7 +1113,7 @@ export class ToolRegistry {
    */
   getDeferredToolDescriptionChars(): number {
     return calculateDeferredToolDescriptionChars(
-      Array.from(this.tools.values())
+      Array.from(this.tools.values()),
     );
   }
 

@@ -1,0 +1,348 @@
+/**
+ * 阶段 P3（2026-12-22）：会话内核维护命令入口（CLI/HTTP 共用编排）。
+ *
+ * 支持：
+ * - preflight：只读预检（inventory + 影子 + canary 门禁）；
+ * - migrate：批量迁移（默认 dry-run，execute=true 才写入）；
+ * - shadow：旧会话目录只读影子扫描。
+ */
+import fs from "fs/promises";
+import path from "path";
+import { JsonlSessionPersistence } from "./JsonlSessionPersistence";
+import {
+  DEFAULT_SESSION_CANARY_POLICY,
+  SessionCanaryPolicyStore,
+} from "./SessionCanaryPolicy";
+import {
+  rollbackKernelSessionToLegacy,
+  type RollbackKernelSessionResult,
+} from "./SessionCanaryRollback";
+import {
+  buildSessionMigrationPreflight,
+  type SessionMigrationPreflightReport,
+} from "./SessionMigrationPreflight";
+import {
+  migrateLegacySessionsBatch,
+  type LegacyMigrationBatchReport,
+} from "./LegacyMigrationBatch";
+import {
+  scanLegacySessionsDirectoryShadow,
+  type ShadowScanBatchResult,
+} from "./SessionShadowScanner";
+import {
+  buildSessionKernelHealthReport,
+  type SessionKernelHealthReport,
+} from "./SessionKernelHealth";
+import {
+  compressKernelSessionLog,
+  type CompressKernelSessionLogResult,
+} from "./SessionLogCompression";
+import {
+  KERNEL_METRIC,
+  kernelMetrics,
+  type KernelMetricKey,
+} from "./SessionKernelMetrics";
+import { SessionAlreadyOwnedError } from "../contracts/sessionPersistenceContract";
+
+export const SESSION_KERNEL_COMMAND = {
+  preflight: "preflight",
+  migrate: "migrate",
+  shadow: "shadow",
+  rollback: "rollback",
+  status: "status",
+  verify: "verify",
+  rollbackGeneration: "rollback-generation",
+  doctor: "doctor",
+  compress: "compress",
+  soak: "soak",
+} as const;
+
+export type SessionKernelCommand =
+  (typeof SESSION_KERNEL_COMMAND)[keyof typeof SESSION_KERNEL_COMMAND];
+
+export interface SessionKernelMaintenanceOptions {
+  command: SessionKernelCommand;
+  legacySessionsDir: string;
+  kernelSessionsDir: string;
+  policyFilePath?: string;
+  /** 会话 ID（rollback 专用） */
+  sessionId?: string;
+  /** migrate 专用：默认 false（dry-run） */
+  execute?: boolean;
+  /** rollback-generation 专用：目标旧代际 */
+  targetGeneration?: number;
+  /** soak 专用：运行中服务的 GET /v1/health/report JSON 文件 */
+  runtimeHealthFilePath?: string;
+}
+
+export type SessionKernelMaintenanceResult =
+  | {
+      command: typeof SESSION_KERNEL_COMMAND.preflight;
+      preflight: SessionMigrationPreflightReport;
+    }
+  | {
+      command: typeof SESSION_KERNEL_COMMAND.migrate;
+      migration: LegacyMigrationBatchReport;
+    }
+  | {
+      command: typeof SESSION_KERNEL_COMMAND.shadow;
+      shadow: ShadowScanBatchResult;
+    }
+  | {
+      command: typeof SESSION_KERNEL_COMMAND.rollback;
+      rollback: RollbackKernelSessionResult;
+    }
+  | {
+      command: typeof SESSION_KERNEL_COMMAND.status;
+      status: SessionKernelHealthReport;
+    }
+  | {
+      command: typeof SESSION_KERNEL_COMMAND.verify;
+      verify: Awaited<ReturnType<JsonlSessionPersistence["verifyFormat"]>>;
+    }
+  | {
+      command: typeof SESSION_KERNEL_COMMAND.rollbackGeneration;
+      rollbackGeneration: Awaited<
+        ReturnType<JsonlSessionPersistence["rollbackGeneration"]>
+      >;
+    }
+  | {
+      command: typeof SESSION_KERNEL_COMMAND.doctor;
+      health: SessionKernelHealthReport;
+    }
+  | {
+      command: typeof SESSION_KERNEL_COMMAND.compress;
+      compression: { results: CompressKernelSessionLogResult[] };
+    }
+  | {
+      command: typeof SESSION_KERNEL_COMMAND.soak;
+      soak: {
+        ok: boolean;
+        failures: string[];
+        warnings: string[];
+        health: SessionKernelHealthReport;
+      };
+    };
+
+export async function runSessionKernelMaintenance(
+  options: SessionKernelMaintenanceOptions,
+): Promise<SessionKernelMaintenanceResult> {
+  const port = new JsonlSessionPersistence(options.kernelSessionsDir);
+  if (options.command === SESSION_KERNEL_COMMAND.migrate) {
+    return {
+      command: SESSION_KERNEL_COMMAND.migrate,
+      migration: await migrateLegacySessionsBatch({
+        legacySessionsDir: options.legacySessionsDir,
+        port,
+        execute: options.execute === true,
+      }),
+    };
+  }
+  if (options.command === SESSION_KERNEL_COMMAND.shadow) {
+    return {
+      command: SESSION_KERNEL_COMMAND.shadow,
+      shadow: await scanLegacySessionsDirectoryShadow({
+        legacySessionsDir: options.legacySessionsDir,
+        port,
+      }),
+    };
+  }
+  if (options.command === SESSION_KERNEL_COMMAND.verify) {
+    if (!options.sessionId) {
+      throw new Error("verify requires sessionId");
+    }
+    return {
+      command: SESSION_KERNEL_COMMAND.verify,
+      verify: await port.verifyFormat(options.sessionId),
+    };
+  }
+  if (options.command === SESSION_KERNEL_COMMAND.rollbackGeneration) {
+    if (!options.sessionId) {
+      throw new Error("rollback-generation requires sessionId");
+    }
+    if (
+      typeof options.targetGeneration !== "number" ||
+      !Number.isFinite(options.targetGeneration)
+    ) {
+      throw new Error("rollback-generation requires targetGeneration");
+    }
+    return {
+      command: SESSION_KERNEL_COMMAND.rollbackGeneration,
+      rollbackGeneration: await port.rollbackGeneration(
+        options.sessionId,
+        options.targetGeneration,
+        { apply: options.execute === true },
+      ),
+    };
+  }
+  if (options.command === SESSION_KERNEL_COMMAND.rollback) {
+    if (!options.sessionId) {
+      throw new Error("rollback requires sessionId");
+    }
+    if (!options.policyFilePath) {
+      throw new Error("rollback requires policyFilePath");
+    }
+    const legacyFilePath = path.join(
+      options.legacySessionsDir,
+      options.sessionId,
+      "messages.jsonl",
+    );
+    await fs.mkdir(path.dirname(legacyFilePath), { recursive: true });
+    const store = new SessionCanaryPolicyStore(options.policyFilePath);
+    const rollback = await rollbackKernelSessionToLegacy({
+      sessionId: options.sessionId,
+      port,
+      store,
+      legacyFilePath,
+    });
+    return { command: SESSION_KERNEL_COMMAND.rollback, rollback };
+  }
+  const policy = options.policyFilePath
+    ? await new SessionCanaryPolicyStore(options.policyFilePath).load()
+    : { ...DEFAULT_SESSION_CANARY_POLICY };
+  if (options.command === SESSION_KERNEL_COMMAND.status) {
+    return {
+      command: SESSION_KERNEL_COMMAND.status,
+      status: await buildSessionKernelHealthReport({
+        kernelSessionsDir: options.kernelSessionsDir,
+        legacySessionsDir: options.legacySessionsDir,
+        port,
+        policy,
+      }),
+    };
+  }
+  if (options.command === SESSION_KERNEL_COMMAND.doctor) {
+    return {
+      command: SESSION_KERNEL_COMMAND.doctor,
+      health: await buildSessionKernelHealthReport({
+        kernelSessionsDir: options.kernelSessionsDir,
+        legacySessionsDir: options.legacySessionsDir,
+        port,
+        policy,
+      }),
+    };
+  }
+  if (options.command === SESSION_KERNEL_COMMAND.compress) {
+    const sessionIds = options.sessionId
+      ? [options.sessionId]
+      : (await port.list()).map((item) => item.sessionId);
+    const results: CompressKernelSessionLogResult[] = [];
+    for (const sessionId of sessionIds) {
+      try {
+        results.push(
+          await compressKernelSessionLog({
+            kernelRoot: options.kernelSessionsDir,
+            sessionId,
+            dryRun: options.execute !== true,
+          }),
+        );
+      } catch (err) {
+        // @ignore-catch — 单会话压缩失败转为结构化结果，不阻断批处理
+        if (err instanceof SessionAlreadyOwnedError) {
+          kernelMetrics.inc(KERNEL_METRIC.compressionSkippedBusy);
+          results.push({
+            sessionId,
+            compressed: false,
+            dryRun: options.execute !== true,
+            reason: "skipped-conflict",
+          });
+          continue;
+        }
+        kernelMetrics.inc(KERNEL_METRIC.compressionFailures);
+        results.push({
+          sessionId,
+          compressed: false,
+          dryRun: options.execute !== true,
+          reason: "compress-error",
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+    return {
+      command: SESSION_KERNEL_COMMAND.compress,
+      compression: { results },
+    };
+  }
+  if (options.command === SESSION_KERNEL_COMMAND.soak) {
+    const health = await buildSessionKernelHealthReport({
+      kernelSessionsDir: options.kernelSessionsDir,
+      legacySessionsDir: options.legacySessionsDir,
+      port,
+      policy,
+    });
+    if (options.runtimeHealthFilePath) {
+      const raw = await fs.readFile(options.runtimeHealthFilePath, "utf-8");
+      const parsed = JSON.parse(raw) as {
+        sessionKernel?: { metrics?: Record<string, unknown> };
+      };
+      const remoteMetrics = parsed.sessionKernel?.metrics;
+      if (!remoteMetrics || typeof remoteMetrics !== "object") {
+        throw new Error("runtime health report missing sessionKernel.metrics");
+      }
+      const merged = { ...health.metrics };
+      for (const key of Object.keys(merged) as Array<keyof typeof merged>) {
+        const value = remoteMetrics[key];
+        if (typeof value === "number" && Number.isFinite(value)) {
+          merged[key] = value;
+        }
+      }
+      health.metrics = merged;
+    }
+    const failures: string[] = [];
+    const warnings: string[] = [];
+    const fatalKeys: KernelMetricKey[] = [
+      KERNEL_METRIC.durabilityFlushFailed,
+      KERNEL_METRIC.recoveryFailures,
+      KERNEL_METRIC.writerPoisoned,
+      KERNEL_METRIC.ownershipLost,
+      KERNEL_METRIC.policyCorrupt,
+      KERNEL_METRIC.compressionFailures,
+    ];
+    for (const key of fatalKeys) {
+      if (health.metrics[key] > 0) failures.push(key);
+    }
+    if (health.unreadableSessions > 0) {
+      failures.push("unreadableSessions");
+    }
+    if (health.pendingMaintenance.pending.length > 0) {
+      failures.push("pendingMaintenance");
+    }
+    if (health.pendingMaintenance.corrupt.length > 0) {
+      failures.push("corruptMaintenanceJournal");
+    }
+    for (const session of health.sessions) {
+      if (!session.seqContiguous) {
+        failures.push(`sequenceGap:${session.sessionId}`);
+      }
+    }
+    if (health.metrics.policyDegraded > 0) {
+      warnings.push(KERNEL_METRIC.policyDegraded);
+    }
+    if (health.metrics.snapshotWriteFailed > 0) {
+      warnings.push(KERNEL_METRIC.snapshotWriteFailed);
+    }
+    if (health.metrics.snapshotCorruptDiscarded > 0) {
+      warnings.push(KERNEL_METRIC.snapshotCorruptDiscarded);
+    }
+    for (const sessionId of health.derivedCache.corruptedSnapshotSessions) {
+      warnings.push(`corruptedSnapshot:${sessionId}`);
+    }
+    return {
+      command: SESSION_KERNEL_COMMAND.soak,
+      soak: {
+        ok: failures.length === 0,
+        failures,
+        warnings,
+        health,
+      },
+    };
+  }
+  return {
+    command: SESSION_KERNEL_COMMAND.preflight,
+    preflight: await buildSessionMigrationPreflight({
+      legacySessionsDir: options.legacySessionsDir,
+      port,
+      policy,
+    }),
+  };
+}

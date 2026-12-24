@@ -27,6 +27,7 @@ import { ChatRequestPrep } from './requestPrep';
 import { ChatRollback } from './rollback';
 import { ChatSessionTeardown } from './sessionTeardown';
 import { ChatStreamMessageLifecycle } from '../pipeline/streamMessageLifecycle';
+import { getSharedKernelRuntimeProvider } from './kernelRuntimeProvider';
 
 /**
  * 装配所需的全部惰性访问器（8 个 helper 的 deps 取交集）。
@@ -71,14 +72,34 @@ export interface ChatManagerHelpers {
 export function buildChatManagerHelpers(
   host: ChatManagerHelpersHost
 ): ChatManagerHelpers {
+  const kernelProvider = getSharedKernelRuntimeProvider();
+  const eventLogStore = new ChatEventLogStore({
+    ...host,
+    getKernelStreamAppend: () => kernelProvider.getKernelStreamAppend(),
+    getKernelStreamRead: () => kernelProvider.getKernelStreamRead(),
+  });
+  const appendEventChecked = (
+    sessionId: string,
+    event: Parameters<ChatEventLogStore['appendEventChecked']>[1]
+  ) => eventLogStore.appendEventChecked(sessionId, event);
   return {
-    eventLogStore: new ChatEventLogStore(host),
-    requestPrep: new ChatRequestPrep(host),
-    rollback: new ChatRollback(host),
+    eventLogStore,
+    requestPrep: new ChatRequestPrep(host, appendEventChecked, (sessionId) =>
+      eventLogStore.readKernelSessionEvents(sessionId)
+    ),
+    rollback: new ChatRollback(host, (sessionId, options) =>
+      eventLogStore.readRecentSessionEvents(sessionId, options)
+    ),
     promptAssembly: new ChatPromptAssembly(host),
     bootstrap: new ChatBootstrap(host),
     streamMessageLifecycle: new ChatStreamMessageLifecycle(host),
     sessionTeardown: new ChatSessionTeardown(host),
-    recovery: new ChatRecovery(host),
+    recovery: new ChatRecovery(host, {
+      recoverKernelSessions: () => kernelProvider.recoverKernelSessions(),
+      appendEventChecked,
+      readRecentSessionEvents: (sessionId, options) =>
+        eventLogStore.readRecentSessionEvents(sessionId, options),
+      getTurnTail: (sessionId) => eventLogStore.getTurnTail(sessionId),
+    }),
   };
 }

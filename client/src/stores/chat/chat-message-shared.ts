@@ -13,6 +13,18 @@ import { stripAwaitingApprovalNotice } from "@shared/types";
  * 会话切换锁：setMessages 期间挂起流式写入，避免 loadSessions 覆盖流式数据。
  * 用可变对象封装，供多个拆分文件读写（避免 no-import-assign）。
  */
+/**
+ * P1-19（2026-12-22）：当前消息区是否属于该会话。
+ * 后台流收尾/错误不得清掉当前 UI 会话（B）的全局运行态与错误状态。
+ */
+export function isCurrentUiSession(
+  get: () => { messages?: Array<{ session_id?: string }> },
+  sid: string,
+): boolean {
+  const uiSid = get().messages?.[0]?.session_id;
+  return !uiSid || uiSid === sid;
+}
+
 export const switchState = {
   lock: false,
   pending: [] as Array<{

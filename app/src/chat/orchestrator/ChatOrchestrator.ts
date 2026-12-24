@@ -737,25 +737,45 @@ export class ChatOrchestrator {
                     .finally(detachAbort);
                 } catch (taorErr) {
                   // 异常也要闭合 turn（否则崩溃恢复会把这段当"未闭合 turn"合成 canceled）
-                  await endTurn(this.host, session.id, turnHandle, {
-                    finishReason: TURN_FINISH_REASONS.error,
-                    errorCode: 'TAOR_THROWN',
-                    error:
-                      taorErr instanceof Error
-                        ? taorErr.message
-                        : String(taorErr),
-                  });
+                  // P1-9：endTurn 自身失败不得覆盖/触发 TAOR 降级重放（工具已执行，重放会重复副作用）
+                  try {
+                    await endTurn(this.host, session.id, turnHandle, {
+                      finishReason: TURN_FINISH_REASONS.error,
+                      errorCode: 'TAOR_THROWN',
+                      error:
+                        taorErr instanceof Error
+                          ? taorErr.message
+                          : String(taorErr),
+                    });
+                  } catch (endErr) {
+                    logger.error('TAOR 异常收尾事件写入失败（保留原始错误）', {
+                      sessionId: session.id,
+                      error:
+                        endErr instanceof Error
+                          ? endErr.message
+                          : String(endErr),
+                    });
+                  }
                   throw taorErr;
                 }
-                await endTurn(this.host, session.id, turnHandle, {
-                  finishReason: resolveTurnFinishReason(
-                    taorResult.stopReason,
-                    taorResult.terminationReason
-                  ),
-                  ...(taorResult.terminationReason
-                    ? { terminationReason: taorResult.terminationReason }
-                    : {}),
-                });
+                try {
+                  await endTurn(this.host, session.id, turnHandle, {
+                    finishReason: resolveTurnFinishReason(
+                      taorResult.stopReason,
+                      taorResult.terminationReason
+                    ),
+                    ...(taorResult.terminationReason
+                      ? { terminationReason: taorResult.terminationReason }
+                      : {}),
+                  });
+                } catch (endErr) {
+                  // P1-9：TAOR 已成功执行，turn/end 写失败只显式告警，不降级重放全部工具
+                  logger.error('TAOR turn/end 写入失败（不触发工具重放）', {
+                    sessionId: session.id,
+                    error:
+                      endErr instanceof Error ? endErr.message : String(endErr),
+                  });
+                }
                 logger.info('sendMessage TAORLoop 完成', {
                   sessionId: session.id,
                   turns: taorResult.turnCount,

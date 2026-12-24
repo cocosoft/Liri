@@ -94,7 +94,21 @@ export class RequestSnapshotService {
 
   constructor(
     /** 复用 ChatManager 的 per-session 事件日志实例（禁止自建，避免 tailSeq 分裂） */
-    private readonly _getEventLog: (sessionId: string) => EventLogStorage
+    private readonly _getEventLog: (sessionId: string) => EventLogStorage,
+    /** 统一事件追加入口（内核 canary 路由）；缺省回退旧 EventLogStorage.append */
+    private readonly _appendEventChecked?: (
+      sessionId: string,
+      event: LiriEvent
+    ) => Promise<{
+      ok: boolean;
+      reason?: string;
+      tailSeq: number;
+      correctedSeq?: number;
+    }>,
+    /** 可选内核事件读取（返回 null = 旧事实源回退旧日志读取） */
+    private readonly _readKernelEvents?: (
+      sessionId: string
+    ) => Promise<LiriEvent[] | null>
   ) {}
 
   /**
@@ -155,7 +169,9 @@ export class RequestSnapshotService {
 
     try {
       const log = this._getEventLog(sessionId);
-      const result = await log.append(event);
+      const result = this._appendEventChecked
+        ? await this._appendEventChecked(sessionId, event)
+        : await log.append(event);
       if (
         !result.ok &&
         // TB-14/E1-a：会话已被外部进程删除 ⇒ 主动放弃落盘，非真实写失败
@@ -203,12 +219,22 @@ export class RequestSnapshotService {
     const map = new Map<string, UnitIndexEntry>();
     this._index.set(sessionId, map);
     try {
-      const log = this._getEventLog(sessionId);
-      if (!log.exists()) return map;
-      const events = await log.read({
-        types: ['context/model-input'],
-        limit: MAX_INDEX_SCAN,
-      });
+      const kernelEvents = this._readKernelEvents
+        ? await this._readKernelEvents(sessionId)
+        : null;
+      let events: LiriEvent[];
+      if (kernelEvents !== null) {
+        events = kernelEvents
+          .filter((ev) => ev.type === 'context/model-input')
+          .slice(0, MAX_INDEX_SCAN);
+      } else {
+        const log = this._getEventLog(sessionId);
+        if (!log.exists()) return map;
+        events = await log.read({
+          types: ['context/model-input'],
+          limit: MAX_INDEX_SCAN,
+        });
+      }
       for (const ev of events) {
         const data = ev.data as ModelInputPayload;
         if (data.tools?.schemas) {

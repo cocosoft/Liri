@@ -1499,9 +1499,17 @@ export class PdcaLauncher {
         /* 隐性 PDCA 启动失败不影响主流程 */
       }
     } finally {
-      // S2：闭合接管轮（begin 失败 ⇒ endTurn 内部 no-op；写入失败不阻断，CS03）
+      // S2：闭合接管轮（begin 失败 ⇒ endTurn 内部 no-op）
+      // P1-9：finally 中 end 失败不得跳过 span 收尾/向调用方泄漏未处理拒绝
       if (turnHandle && this.deps.turnRuntime) {
-        await this.deps.turnRuntime.end(sessionId, turnHandle, turnEndInfo);
+        try {
+          await this.deps.turnRuntime.end(sessionId, turnHandle, turnEndInfo);
+        } catch (endErr) {
+          logger.error('PDCA 接管轮收尾事件写入失败', {
+            sessionId,
+            error: endErr instanceof Error ? endErr.message : String(endErr),
+          });
+        }
       }
       try {
         otel.endSpanSafe(span);

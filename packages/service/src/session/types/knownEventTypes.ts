@@ -12,7 +12,7 @@
  *   - ignorable 是唯一合法跳过通道：未知类型只有显式声明可跳过才放行
  */
 
-import type { LiriEvent, LiriEventType } from './events';
+import type { LiriEvent, LiriEventType } from "./events";
 
 /** 当前事件格式版本。无字段事件视为当前版本（兼容存量）。 */
 export const LIRI_EVENT_FORMAT_VERSION = 1;
@@ -30,104 +30,105 @@ export const LIRI_EVENT_FORMAT_VERSION = 1;
  */
 const ALL_SESSION_EVENT_TYPES = [
   // ─── 对话核心 ───
-  'turn/start',
-  'turn/end',
+  "turn/start",
+  "turn/end",
   // U4（2026-10-06，`.trae/specs/online-quality-evaluation.md`）：每轮在线质量分（离线/梦境消费）
-  'turn/quality',
-  'user/message',
-  'assistant/thinking',
-  'assistant/text',
-  'assistant/text-batch',
-  'assistant/tool_call',
-  'tool/result',
-  'tool/canceled',
+  "turn/quality",
+  "user/message",
+  "assistant/thinking",
+  "assistant/text",
+  "assistant/text-batch",
+  "assistant/tool_call",
+  "tool/result",
+  "tool/canceled",
   // ─── 富块 ───
-  'assistant/status',
-  'assistant/question',
-  'assistant/todo',
-  'assistant/doc_workflow',
-  'assistant/pdca_workflow',
+  "assistant/status",
+  "assistant/question",
+  "assistant/todo",
+  "assistant/doc_workflow",
+  "assistant/pdca_workflow",
   // P0-1 接入点第二刀 ②b（2026-09-24）：工作流 run 记录（run 级 2 + 成员级 2）
-  'assistant/workflow_run_start',
-  'assistant/workflow_step_start',
-  'assistant/workflow_step_end',
-  'assistant/workflow_run_end',
-  'assistant/truncation',
+  "assistant/workflow_run_start",
+  "assistant/workflow_step_start",
+  "assistant/workflow_step_end",
+  "assistant/workflow_run_end",
+  "assistant/truncation",
   // ─── Code Mode（CM-5，2026-08-25） ───
-  'assistant/code_run',
+  "assistant/code_run",
   // ─── 交付物/diff ───
-  'assistant/deliverable',
-  'assistant/diff',
+  "assistant/deliverable",
+  "assistant/diff",
   // ─── 上下文管理 ───
-  'context/compaction',
-  'context/summary',
+  "context/compaction",
+  "context/summary",
   // 2026-10-08（架构治理 P1 · §1.6 红线审计修复）：steering 注入事件化（log-only）
-  'context/steering',
+  "context/steering",
   // TR-12-B（2026-09-22）：模型输入快照（工具清单 + 系统提示词分段，引用式去重）
-  'context/model-input',
+  "context/model-input",
   // 2026-12-19（P1-3）：工具结果图片省略决策事件（log-only）
-  'context/image-offload',
+  "context/image-offload",
   // D-1（2026-09-02）：会话远期摘要事件
-  'session/summary',
+  "session/summary",
   // ─── 系统与日志 ───
-  'system/error',
-  'system/warning',
-  'system/info',
-  'metric/timing',
+  "system/error",
+  "system/warning",
+  "system/info",
+  "metric/timing",
   // ─── 通道 ───
-  'channel/connect',
-  'channel/disconnect',
-  'channel/message',
+  "channel/connect",
+  "channel/disconnect",
+  "channel/message",
   // ─── 请求边界（P2-2，2026-09-23） ───
-  'request/start',
+  "request/start",
   // L3（2026-12-12）：请求**结局**（每条 start 必配一条；INV-EC-O6）
-  'request/end',
+  "request/end",
   // ─── 目标（Goal）生命周期（B2-2，2026-09-23） ───
-  'goal/created',
-  'goal/updated',
-  'goal/status_changed',
-  'goal/injected',
+  "goal/created",
+  "goal/updated",
+  "goal/status_changed",
+  "goal/injected",
   // T-②02（2026-10-03）：目标偏差事件（turn 预算消耗速率越阈值，log-only 不改状态机）
-  'goal/deviation',
+  "goal/deviation",
   // ─── 输出校验回喂（P1-1②，2026-09-28） ───
-  'validation/injected',
+  "validation/injected",
   // P26-2 P4（2026-10-07）：输出护栏改写审计（默认仅元数据；log-only）
-  'validation/output_guard_applied',
+  "validation/output_guard_applied",
   // ─── 子代理恢复通路审计（B4-1，2026-09-23） ───
-  'agent/recovery',
+  "agent/recovery",
   // ─── 生命周期 ───
-  'session/start',
-  'session/end',
+  "session/start",
+  "session/end",
   // ─── 自唤醒续跑审计（T-⑥12，2026-10-03，log-only） ───
-  'session/wake',
+  "session/wake",
   // ─── 经验自动演化落盘审计（T-②06，2026-10-03，log-only） ───
-  'evolution/applied',
+  "evolution/applied",
   // ─── 标题（D5，2026-08-24） ───
-  'session/title',
+  "session/title",
   // 2026-12-05（会话工作目录显示与修改）：工作目录变更审计（log-only）。
   // 工具 cwd 与系统提示（git / AGENTS / 项目信息）都跟它走 ⇒ 模型可见输入的基准变更必须可重建。
-  'session/workspace_changed',
+  "session/workspace_changed",
   // S2-b-1（2026-11-30）：审批调用级挂起快照的生命周期审计（saved / hit / miss；log-only）
-  'session/suspension',
+  "session/suspension",
+  "session/message_projection",
   // 2026-10-07（`.trae/specs/pattern-catalog-reachability-and-persistence.md`）：
   // 编排模式决策轨迹（研究分流点；log-only，不入消息 surface）
-  'pattern/decision',
+  "pattern/decision",
   // ─── Execution 生命周期（PR5-S3，2026-10-09；log-only） ───
-  'execution/status_changed',
-  'execution/recovery',
+  "execution/status_changed",
+  "execution/recovery",
   // T1-13 / `✅-4`（2026-10-13）：PREPARED 快照 durable 落盘（写前持久化，非遥测广播）
-  'execution/prepared',
+  "execution/prepared",
   // P36-b（2026-11-02）：消息归属判定（log-only；谁持有会话 / 本次消息如何处置）
-  'execution/ownership_decision',
+  "execution/ownership_decision",
   // ─── 审批四段（P5-1，2026-10-28；log-only，顺序判据在 permission/approvalStages） ───
-  'approval/requested',
-  'approval/presented',
-  'approval/decided',
-  'approval/recorded',
+  "approval/requested",
+  "approval/presented",
+  "approval/decided",
+  "approval/recorded",
   // ─── 权限自动放行审计（P0 默认安全清单 L52，2026-12-20；log-only） ───
-  'permission/auto_allowed',
+  "permission/auto_allowed",
   // ─── 状态机转移审计（P2-1 / R09-013，2026-11-24；log-only） ───
-  'state/transition',
+  "state/transition",
 ] as const satisfies readonly LiriEventType[];
 
 /**
@@ -139,7 +140,7 @@ const ALL_SESSION_EVENT_TYPES = [
  * 类型安全由清单的 `satisfies` 与文件末**穷尽断言**承担，而非由 Set 的类型参数承担。
  */
 export const KNOWN_SESSION_EVENT_TYPES: ReadonlySet<string> = new Set<string>(
-  ALL_SESSION_EVENT_TYPES
+  ALL_SESSION_EVENT_TYPES,
 );
 
 /**
@@ -149,7 +150,7 @@ export const KNOWN_SESSION_EVENT_TYPES: ReadonlySet<string> = new Set<string>(
  * @returns 拒绝原因（null = 可读）
  */
 export function eventFormatVersionRefusal(
-  version: number | undefined
+  version: number | undefined,
 ): string | null {
   if (version === undefined || version <= LIRI_EVENT_FORMAT_VERSION) {
     return null;
@@ -186,7 +187,7 @@ export function assertEventReadable(event: {
  * TS 层已保证 LiriEvent.type ∈ 联合类型，此处防御运行时动态构造。
  */
 export function assertEventWritable(
-  event: Pick<LiriEvent, 'type' | 'ignorable'>
+  event: Pick<LiriEvent, "type" | "ignorable">,
 ):
   | {
       ok: true;

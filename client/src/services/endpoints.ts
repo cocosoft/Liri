@@ -666,6 +666,9 @@ export const ENDPOINTS = {
     estop: "/v1/system/estop",
     sleepResolve: "/v1/system/sleep/resolve",
   },
+  sse: {
+    events: "/v1/events",
+  },
   // T3（2026-12-14）：诊断包（最小信息导出，只读本地、不上传）
   diagnostics: {
     base: "/v1/diagnostics",

@@ -122,6 +122,8 @@ export interface MessageSlice {
   ) => void;
   /** 消费队列中的下一条消息 */
   dequeueAndSend: (sessionId?: string) => Promise<void>;
+  /** 清理指定会话的排队消息；不传 sessionId 清空全部队列 */
+  clearSessionQueue: (sessionId?: string) => void;
   streamMessage: (
     content: string,
     sessionId?: string,

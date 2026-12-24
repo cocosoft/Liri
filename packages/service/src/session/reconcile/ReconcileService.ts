@@ -36,27 +36,29 @@
  * 上报（`event-missing` + 反向补全候选）。
  */
 
-import { getLogger } from '@openliri/infra/monitoring/logs/Logger';
-import { handleError } from '@openliri/infra/error';
-import { promises as fs } from 'fs';
-import type { LiriEvent } from '@modules/session/types/events';
+import { getLogger } from "@openliri/infra/monitoring/logs/Logger";
+import { handleError } from "@openliri/infra/error";
+import { promises as fs } from "fs";
+import type { LiriEvent } from "@modules/session/types/events";
 import {
   deriveMessagesFromEvents,
   extractCompactionRangesFromEvents,
   resolveCompactionRanges,
   type CompactionRange,
   type DerivedMessage,
-} from '../storage/EventMessageDeriver';
-import type { EventLogStorage } from '../storage/EventLogStorage';
+} from "../storage/EventMessageDeriver";
+import type { EventLogStorage } from "../storage/EventLogStorage";
+import { readAllEventLog } from "../storage/EventLogReadAll";
+import { getSessionGatewayKernelReadProvider } from "../gateway/kernelRead";
 
-const logger = getLogger('session:reconcile');
+const logger = getLogger("session:reconcile");
 
 /** 漂移类型 */
 export type ReconcileDriftKind =
-  | 'event-missing' // 投影有、事件无（反向补全候选）
-  | 'projection-missing' // 事件有、投影无（events 为准）
-  | 'content-mismatch' // 事件 text 拼接 vs 投影 content 不一致
-  | 'compaction-half-state'; // 压缩半状态：投影含压缩区间内消息
+  | "event-missing" // 投影有、事件无（反向补全候选）
+  | "projection-missing" // 事件有、投影无（events 为准）
+  | "content-mismatch" // 事件 text 拼接 vs 投影 content 不一致
+  | "compaction-half-state"; // 压缩半状态：投影含压缩区间内消息
 
 /** 单条漂移记录 */
 export interface ReconcileDrift {
@@ -85,7 +87,7 @@ export interface ReconcileDeps {
   getEventLog: (sessionId: string) => EventLogStorage;
   getProjections: (sessionId: string) => Promise<DerivedMessage[]>;
   getSessionMeta: (
-    sessionId: string
+    sessionId: string,
   ) => Promise<Record<string, unknown> | undefined>;
 }
 
@@ -102,30 +104,41 @@ export class ReconcileService {
    */
   async reconcileSession(
     sessionId: string,
-    opts?: { sinceSeq?: number }
+    opts?: { sinceSeq?: number },
   ): Promise<ReconcileReport> {
     const drifts: ReconcileDrift[] = [];
     const backfillCandidates: BackfillCandidate[] = [];
     const sinceSeq = opts?.sinceSeq;
 
     try {
-      const eventLog = this.deps.getEventLog(sessionId);
-
-      // 坏行检测（规格 D-1 验收：events 损坏 → 以投影为准 + 告警，不反向补全）：
-      // 原始文件非空行数 > 有效事件数 → 存在坏行/损坏行，事件流不可信。
-      // 必须在 eventLog.read() 之前数原始行数——read() 触发 D4 torn repair，
-      // 会抢先截断损坏行（保守视为 torn），repair 之后数不到坏行。
+      // 内核承载会话优先读取当前代事件日志（旧 events.jsonl 可能停留在切换前）
+      const kernelEvents =
+        (await getSessionGatewayKernelReadProvider()?.readSessionEvents?.(
+          sessionId,
+        )) ?? null;
       let rawLineCount = 0;
-      try {
-        const raw = await fs.readFile(eventLog.getFilePath(), 'utf-8');
-        rawLineCount = raw
-          .split('\n')
-          .filter((l) => l.trim().length > 0).length;
-      } catch {
-        // 文件不存在/读取失败 → 视为无坏行（投影兜底）
-      }
+      let events: Awaited<ReturnType<typeof readAllEventLog>>;
+      if (kernelEvents !== null) {
+        events = kernelEvents;
+        rawLineCount = kernelEvents.length;
+      } else {
+        const eventLog = this.deps.getEventLog(sessionId);
 
-      const events = await eventLog.read();
+        // 坏行检测（规格 D-1 验收：events 损坏 → 以投影为准 + 告警，不反向补全）：
+        // 原始文件非空行数 > 有效事件数 → 存在坏行/损坏行，事件流不可信。
+        // 必须在 eventLog.read() 之前数原始行数——read() 触发 D4 torn repair，
+        // 会抢先截断损坏行（保守视为 torn），repair 之后数不到坏行。
+        try {
+          const raw = await fs.readFile(eventLog.getFilePath(), "utf-8");
+          rawLineCount = raw
+            .split("\n")
+            .filter((l) => l.trim().length > 0).length;
+        } catch {
+          // 文件不存在/读取失败 → 视为无坏行（投影兜底）
+        }
+
+        events = await readAllEventLog(eventLog);
+      }
       const projections = await this.deps.getProjections(sessionId);
       const meta = await this.deps.getSessionMeta(sessionId);
 
@@ -133,8 +146,8 @@ export class ReconcileService {
       const eventsDamaged = badLineCount > 0;
       if (eventsDamaged) {
         drifts.push({
-          messageId: '',
-          kind: 'event-missing',
+          messageId: "",
+          kind: "event-missing",
           detail: `事件日志含 ${badLineCount} 条坏行（有效 ${events.length} / 原始 ${events.length + badLineCount}），events 损坏 → 以投影为准 + 告警`,
         });
       }
@@ -143,14 +156,14 @@ export class ReconcileService {
       // metadata.trajectoryCompactions 仅作可重建缓存（冲突 ⇒ 事件胜 + warning）。
       const compactionRanges = resolveCompactionRanges(
         (meta?.trajectoryCompactions as CompactionRange[] | undefined) ?? [],
-        extractCompactionRangesFromEvents(events)
+        extractCompactionRangesFromEvents(events),
       );
 
       // 事件侧消息 id 集合（用于反向补全判定）
       const eventMessageIds = new Set<string>();
       for (const ev of events) {
         const mid = (ev.data as { messageId?: unknown }).messageId;
-        if (typeof mid === 'string') eventMessageIds.add(mid);
+        if (typeof mid === "string") eventMessageIds.add(mid);
       }
 
       // 事件派生消息（压缩区间由事件权威/缓存命中解析，跳过 summary）
@@ -160,7 +173,7 @@ export class ReconcileService {
       const summaryMessageIds = new Set(
         compactionRanges
           .map((r) => r.summaryMessageId)
-          .filter((id): id is string => typeof id === 'string')
+          .filter((id): id is string => typeof id === "string"),
       );
       const derivedById = new Map<string, DerivedMessage>();
       for (const d of derived) {
@@ -181,15 +194,15 @@ export class ReconcileService {
           if (eventsDamaged) {
             drifts.push({
               messageId: p.id,
-              kind: 'event-missing',
+              kind: "event-missing",
               detail: `投影消息 ${p.id} 无对应事件，但事件日志已损坏（${badLineCount} 坏行）→ 以投影为准`,
             });
             continue;
           }
           drifts.push({
             messageId: p.id,
-            kind: 'event-missing',
-            detail: `投影消息 ${p.id} 无对应事件（lastEventSeq=${p.lastEventSeq ?? '?'}），events 半写，需反向补全`,
+            kind: "event-missing",
+            detail: `投影消息 ${p.id} 无对应事件（lastEventSeq=${p.lastEventSeq ?? "?"}），events 半写，需反向补全`,
           });
           backfillCandidates.push({
             messageId: p.id,
@@ -200,10 +213,10 @@ export class ReconcileService {
 
         // content 比对基准（评审 v0.4#3）：事件 text 拼接 vs 投影 content
         const eventMsg = derivedById.get(p.id);
-        if (eventMsg && typeof eventMsg.content === 'string') {
+        if (eventMsg && typeof eventMsg.content === "string") {
           const eventText = eventMsg.content.trim();
           const projText = (
-            typeof p.content === 'string' ? p.content : ''
+            typeof p.content === "string" ? p.content : ""
           ).trim();
           if (
             eventText.length > 0 &&
@@ -212,7 +225,7 @@ export class ReconcileService {
           ) {
             drifts.push({
               messageId: p.id,
-              kind: 'content-mismatch',
+              kind: "content-mismatch",
               detail: `事件 text 拼接与投影 content 不一致（事件=${eventText.length}字符 / 投影=${projText.length}字符）`,
             });
           }
@@ -225,7 +238,7 @@ export class ReconcileService {
         if (!hasProjection) {
           drifts.push({
             messageId: d.id,
-            kind: 'projection-missing',
+            kind: "projection-missing",
             detail: `事件消息 ${d.id} 无投影（lastEventSeq=${d.lastEventSeq}），events 为准待重建投影`,
           });
         }
@@ -236,15 +249,15 @@ export class ReconcileService {
         if (!range.summaryMessageId) continue;
         const inRange = projections.filter(
           (p) =>
-            typeof p.lastEventSeq === 'number' &&
+            typeof p.lastEventSeq === "number" &&
             p.lastEventSeq >= range.startSeq &&
-            p.lastEventSeq <= range.endSeq
+            p.lastEventSeq <= range.endSeq,
         );
         if (inRange.length > 0) {
           drifts.push({
             messageId: range.summaryMessageId,
-            kind: 'compaction-half-state',
-            detail: `压缩区间 [${range.startSeq},${range.endSeq}] 内仍有 ${inRange.length} 条投影消息（${inRange.map((m) => m.id).join(',')}），需用 summary(${range.summaryMessageId}) 替换`,
+            kind: "compaction-half-state",
+            detail: `压缩区间 [${range.startSeq},${range.endSeq}] 内仍有 ${inRange.length} 条投影消息（${inRange.map((m) => m.id).join(",")}），需用 summary(${range.summaryMessageId}) 替换`,
           });
         }
       }
@@ -253,11 +266,11 @@ export class ReconcileService {
       const repairPlan = this.buildRepairPlan(
         backfillCandidates,
         compactionRanges,
-        drifts
+        drifts,
       );
 
       if (drifts.length > 0) {
-        logger.warn('session:reconcile 检测到漂移', {
+        logger.warn("session:reconcile 检测到漂移", {
           sessionId,
           driftCount: drifts.length,
           backfillCount: backfillCandidates.length,
@@ -266,11 +279,11 @@ export class ReconcileService {
               acc[d.kind] = (acc[d.kind] ?? 0) + 1;
               return acc;
             },
-            {} as Record<string, number>
+            {} as Record<string, number>,
           ),
         });
       } else {
-        logger.info('session:reconcile 会话一致，无漂移', { sessionId });
+        logger.info("session:reconcile 会话一致，无漂移", { sessionId });
       }
 
       return {
@@ -282,8 +295,8 @@ export class ReconcileService {
       };
     } catch (e) {
       await handleError(e, {
-        module: 'session:reconcile',
-        action: 'reconcileSession',
+        module: "session:reconcile",
+        action: "reconcileSession",
         context: { sessionId },
       }).catch(() => {});
       return {
@@ -291,8 +304,8 @@ export class ReconcileService {
         ok: false,
         drifts: [
           {
-            messageId: '',
-            kind: 'content-mismatch',
+            messageId: "",
+            kind: "content-mismatch",
             detail: `对账执行失败：${String(e)}`,
           },
         ],
@@ -306,31 +319,31 @@ export class ReconcileService {
   private buildRepairPlan(
     backfillCandidates: BackfillCandidate[],
     compactionRanges: CompactionRange[],
-    drifts: ReconcileDrift[]
+    drifts: ReconcileDrift[],
   ): string[] {
     const plan: string[] = [];
     if (backfillCandidates.length > 0) {
       plan.push(
-        `反向补全：对 ${backfillCandidates.length} 条投影消息用 MessageToEventMigrator.convertMessage 补写事件（复用 lastEventSeq=${backfillCandidates[0]?.lastEventSeq ?? 0}，幂等由 append seq 守卫保证）`
+        `反向补全：对 ${backfillCandidates.length} 条投影消息用 MessageToEventMigrator.convertMessage 补写事件（复用 lastEventSeq=${backfillCandidates[0]?.lastEventSeq ?? 0}，幂等由 append seq 守卫保证）`,
       );
     }
     for (const range of compactionRanges) {
       const halfState = drifts.filter(
         (d) =>
-          d.kind === 'compaction-half-state' &&
-          d.messageId === range.summaryMessageId
+          d.kind === "compaction-half-state" &&
+          d.messageId === range.summaryMessageId,
       );
       if (halfState.length > 0) {
         plan.push(
-          `压缩半状态自愈：用 summary(${range.summaryMessageId}) 替换区间 [${range.startSeq},${range.endSeq}] 内投影消息（替换而非添加）`
+          `压缩半状态自愈：用 summary(${range.summaryMessageId}) 替换区间 [${range.startSeq},${range.endSeq}] 内投影消息（替换而非添加）`,
         );
       }
     }
-    if (drifts.some((d) => d.kind === 'projection-missing')) {
-      plan.push('投影缺失：以 events 为准重建投影（事件派生结果覆盖投影）');
+    if (drifts.some((d) => d.kind === "projection-missing")) {
+      plan.push("投影缺失：以 events 为准重建投影（事件派生结果覆盖投影）");
     }
     if (plan.length === 0 && drifts.length > 0) {
-      plan.push('漂移待人工评估（自动修复默认关闭）');
+      plan.push("漂移待人工评估（自动修复默认关闭）");
     }
     return plan;
   }

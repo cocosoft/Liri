@@ -25,6 +25,10 @@ import {
   MessageToEventMigrator,
   parseSessionSummaries,
   findSummaryByKeyword,
+  KERNEL_RUNTIME_REASON,
+  classifyTurnTail,
+  readTurnTailFromLog,
+  type EventLogQuery,
   type SessionSummaryRecord,
 } from '@modules/session';
 import type { LiriEvent } from '@modules/session/types/events';
@@ -62,12 +66,17 @@ import {
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { isAwaitingApprovalPayload } from '@openliri/infra/utils/toolContract';
+import { readAllEventLog } from '@modules/session/storage/EventLogReadAll';
+import { EventLogTextBuffer } from '@modules/session/storage/EventLogTextBuffer';
 import {
   assertScopeCurrent,
   getActiveExecutionScope,
   isScopeCurrent,
+  type ScopedStreamAppend,
   type SessionExecutionScope,
 } from './sessionExecutionScope';
+import type { KernelSessionReadHook } from './kernelStreamRead';
+import { maxTurnFromKernelEvents } from './kernelStreamRead';
 
 const logger = getLogger('chat:manager');
 
@@ -171,6 +180,13 @@ export interface ChatEventLogStoreDeps {
    * 来源 `assistant/tool_call.name`，供 `tool/result` 事件回填缺失的 `toolName`。
    */
   getToolCallNameMap: () => Map<string, string>;
+  /**
+   * 可选：新内核 canary 写入适配（阶段 P2/P3）。
+   * 返回 `FACT_SOURCE_LEGACY` 时回退旧事件日志链；undefined/null 时保持纯旧链。
+   */
+  getKernelStreamAppend?: () => ScopedStreamAppend | null | undefined;
+  /** 可选：新内核 canary 读取钩子；返回 null 表示该会话继续走旧读取 */
+  getKernelStreamRead?: () => KernelSessionReadHook | null | undefined;
 }
 
 /** `session_lookup` 入参（对外契约，宿主转发共用） */
@@ -193,6 +209,8 @@ export interface SessionLookupResult {
 export interface AppendStreamEventOptions extends TurnEndAppendOptions {
   /** P1-3：本次事件的执行作用域；旧代次提交返回 STALE_EXECUTION_COMMIT */
   executionScope?: SessionExecutionScope;
+  /** 显式新会话信号（canary new-sessions 模式使用） */
+  isNewSession?: boolean;
 }
 
 export interface AppendStreamEventResult {
@@ -206,6 +224,10 @@ export interface AppendStreamEventResult {
 export class ChatEventLogStore {
   /** per-session `EventLogStorage` 实例缓存（key = `${worktreeHash}:${sessionId}`） */
   private _eventLogCache: Map<string, EventLogStorage> = new Map();
+  /** 内核承载会话的流式正文缓冲（flush 走内核 appendStreamEvent，不写旧事件日志） */
+  private _kernelTextBuffers = new Map<string, EventLogTextBuffer>();
+  /** 会话是否内核承载的缓存（避免逐 chunk 重读内核事件） */
+  private _kernelStreamSessionCache = new Map<string, boolean>();
   /** 事件不变量回放态缓存（按 EventLogStorage 实例；实例淘汰后自动重建） */
   private _replayStates: WeakMap<EventLogStorage, SessionReplayState> | null =
     null;
@@ -282,7 +304,7 @@ export class ChatEventLogStore {
         state = createInitialSessionReplayState(sessionId);
       } else {
         try {
-          const existing = await eventLog.read();
+          const existing = await readAllEventLog(eventLog);
           const replayed = replaySessionEvents(existing, sessionId);
           state = replayed.state;
           if (replayed.violations.length > 0) {
@@ -640,6 +662,17 @@ export class ChatEventLogStore {
         // @ignore-catch — 退出路径 flush 失败不阻断其余会话（CS03）
       }
     }
+    for (const [sessionId, buffer] of this._kernelTextBuffers) {
+      if (!buffer.hasPending()) continue;
+      try {
+        flushed += await buffer.flushTextBuffer();
+      } catch (err) {
+        logger.warn('chat:manager 内核正文缓冲退出 flush 失败', {
+          sessionId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
     return flushed;
   }
 
@@ -656,6 +689,60 @@ export class ChatEventLogStore {
     event: LiriEvent,
     options?: AppendStreamEventOptions
   ): Promise<AppendStreamEventResult> {
+    // 阶段 P2/P3：可选新内核 canary 写入；只在新内核事实源接管时短路旧链，
+    // 策略为 legacy 时回退下方旧事件日志路径（含 turn/end 占位/不变量校验）。
+    const kernelAppend = this.deps?.getKernelStreamAppend?.();
+    if (kernelAppend) {
+      // 保持 seq 顺序：非正文事件写内核前先 flush 待落盘正文缓冲（正文事件自身不触发递归）
+      if (
+        event.type !== 'assistant/text-batch' &&
+        event.type !== 'assistant/text'
+      ) {
+        const pendingBuffer = this._kernelTextBuffers.get(sessionId);
+        if (pendingBuffer?.hasPending()) {
+          await pendingBuffer.flushTextBuffer();
+        }
+      }
+      let kernelResult: AppendStreamEventResult;
+      try {
+        kernelResult = await kernelAppend(sessionId, event, {
+          executionScope: options?.executionScope,
+          ...(options?.isNewSession !== undefined
+            ? { isNewSession: options.isNewSession }
+            : {}),
+        });
+      } catch (e) {
+        await handleError(e, {
+          module: 'chat:manager',
+          action: 'appendStreamEvent:kernel',
+          context: { sessionId, eventType: event.type },
+        }).catch(() => {});
+        return { ok: false, reason: 'exception', tailSeq: 0 };
+      }
+      if (kernelResult.ok) {
+        this._kernelStreamSessionCache.set(sessionId, true);
+      } else if (
+        kernelResult.reason === KERNEL_RUNTIME_REASON.factSourceLegacy
+      ) {
+        this._kernelStreamSessionCache.set(sessionId, false);
+      }
+      if (
+        kernelResult.ok ||
+        kernelResult.reason !== KERNEL_RUNTIME_REASON.factSourceLegacy
+      ) {
+        if (
+          !kernelResult.ok &&
+          kernelResult.reason !== 'STALE_EXECUTION_COMMIT'
+        ) {
+          logger.warn('chat:manager 新内核流式事件追加失败', {
+            sessionId,
+            type: event.type,
+            reason: kernelResult.reason,
+          });
+        }
+        return kernelResult;
+      }
+    }
     // 2026-12-06（会话 `session_mxbt7dyl9a56812e89`）：turn/end **原子占位**。
     // 检查与写入之间若被另一写者插入，会出现同一 turn 两条 end（synthetic canceled +
     // no_progress）。占位在同步段完成；写入失败再归还，允许后续补写。
@@ -726,6 +813,13 @@ export class ChatEventLogStore {
     content: string
   ): Promise<{ ok: boolean }> {
     try {
+      if (await this.isKernelStreamSession(sessionId)) {
+        const r = await this.getKernelTextBuffer(sessionId).bufferTextChunk(
+          messageId,
+          content
+        );
+        return { ok: r.ok };
+      }
       const eventLog = await this.ensureEventLogReady(sessionId);
       const r = await eventLog.bufferTextChunk(messageId, content);
       return { ok: r.ok };
@@ -748,6 +842,12 @@ export class ChatEventLogStore {
     sessionId: string
   ): Promise<{ ok: boolean; flushed: number }> {
     try {
+      if (await this.isKernelStreamSession(sessionId)) {
+        const buffer = this._kernelTextBuffers.get(sessionId);
+        if (!buffer) return { ok: true, flushed: 0 };
+        const flushed = await buffer.flushTextBuffer();
+        return { ok: true, flushed };
+      }
       const eventLog = await this.ensureEventLogReady(sessionId);
       const flushed = await eventLog.flushTextBuffer();
       return { ok: true, flushed };
@@ -777,10 +877,6 @@ export class ChatEventLogStore {
             'sessionId 缺失或与当前会话不匹配（session_lookup 仅支持当前会话）',
         };
       }
-      const eventLog = await this.ensureEventLogReady(sessionId);
-      if (!eventLog.exists()) {
-        return { ok: true, content: '（会话暂无事件记录）' };
-      }
       // 代码/文档会话翻倍（D5② 取回增强，2026-09-02）：代码原文按页取回更完整，
       // 仍受 LLM 输出预算与 truncation 约束
       const PAGE_CHARS = this.deps.isCodeContext() ? 16000 : 8000; // ≈2K tokens（4 chars/token 保守口径）
@@ -790,11 +886,27 @@ export class ChatEventLogStore {
         offset,
         limit: args.limit,
       });
-      const events = await eventLog.read({
-        fromSeq: window.from,
-        toSeq: toSeq ?? Number.MAX_SAFE_INTEGER,
-        limit: window.readLimit,
-      });
+      const kernelEvents = await this.readKernelSessionEvents(sessionId);
+      let events: LiriEvent[];
+      if (kernelEvents !== null) {
+        if (kernelEvents.length === 0) {
+          return { ok: true, content: '（会话暂无事件记录）' };
+        }
+        const upper = toSeq ?? Number.MAX_SAFE_INTEGER;
+        events = kernelEvents
+          .filter((e) => e.seq >= window.from && e.seq <= upper)
+          .slice(0, window.readLimit);
+      } else {
+        const eventLog = await this.ensureEventLogReady(sessionId);
+        if (!eventLog.exists()) {
+          return { ok: true, content: '（会话暂无事件记录）' };
+        }
+        events = await eventLog.read({
+          fromSeq: window.from,
+          toSeq: toSeq ?? Number.MAX_SAFE_INTEGER,
+          limit: window.readLimit,
+        });
+      }
       const startIdx = window.startIdx;
       if (startIdx >= events.length) {
         return { ok: true, content: '（无更多记录）' };
@@ -898,6 +1010,13 @@ export class ChatEventLogStore {
     limit: number = 200
   ): Promise<SessionSummaryRecord[]> {
     try {
+      const kernelEvents = await this.readKernelSessionEvents(sessionId);
+      if (kernelEvents !== null) {
+        const summaryEvents = kernelEvents
+          .filter((e) => e.type === 'session/summary')
+          .slice(0, Math.min(limit, 1000));
+        return parseSessionSummaries(summaryEvents);
+      }
       const eventLog = this.getOrCreateEventLog(sessionId);
       if (!eventLog.exists()) return [];
       const events = await eventLog.read({
@@ -931,7 +1050,170 @@ export class ChatEventLogStore {
   /**
    * M1 事件溯源：获取当前会话的 tailSeq（供 streamMessageFlow 分配新 seq）
    */
+  /** 公开判定：该会话是否由内核承载（供消息持久化跳过旧日志迁移等使用）。 */
+  async isKernelSession(sessionId: string): Promise<boolean> {
+    return this.isKernelStreamSession(sessionId);
+  }
+
+  private async isKernelStreamSession(sessionId: string): Promise<boolean> {
+    const cached = this._kernelStreamSessionCache.get(sessionId);
+    if (cached !== undefined) return cached;
+    const hook = this.deps?.getKernelStreamRead?.();
+    if (!hook?.isKernelSession) return false;
+    try {
+      const result = await hook.isKernelSession(sessionId);
+      this._kernelStreamSessionCache.set(sessionId, result);
+      return result;
+    } catch (err) {
+      logger.warn('chat:manager 判断内核承载会话失败，按旧链处理', {
+        sessionId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return false;
+    }
+  }
+
+  private getKernelTextBuffer(sessionId: string): EventLogTextBuffer {
+    let buffer = this._kernelTextBuffers.get(sessionId);
+    if (!buffer) {
+      buffer = new EventLogTextBuffer({
+        sessionId,
+        append: async (event) => {
+          const result = await this.appendStreamEvent(sessionId, event);
+          return { ok: result.ok, reason: result.reason };
+        },
+      });
+      this._kernelTextBuffers.set(sessionId, buffer);
+    }
+    return buffer;
+  }
+
+  /** 该消息的流式正文是否已进入事件通道（内核文本缓冲或旧事件日志）。 */
+  hasStreamedTextForMessage(sessionId: string, messageId: string): boolean {
+    const kernelBuffer = this._kernelTextBuffers.get(sessionId);
+    if (kernelBuffer?.hasStreamedTextForMessage(messageId)) return true;
+    return this.getOrCreateEventLog(sessionId).hasStreamedTextForMessage(
+      messageId
+    );
+  }
+
+  /**
+   * 公开只读内核事件访问（canary 内核承载会话返回事件数组；旧事实源返回 null 表示回退旧日志）。
+   * 供模型输入快照索引重建等直接读取者复用统一口径。
+   */
+  async readKernelSessionEvents(
+    sessionId: string
+  ): Promise<LiriEvent[] | null> {
+    const hook = this.deps?.getKernelStreamRead?.();
+    if (!hook) return null;
+    // 读前 flush 内核正文缓冲：与旧事件日志 read 前自动 flush 同口径（Read-Your-Writes）
+    const pendingBuffer = this._kernelTextBuffers.get(sessionId);
+    if (pendingBuffer?.hasPending()) {
+      try {
+        await pendingBuffer.flushTextBuffer();
+      } catch (err) {
+        logger.warn('chat:manager 读取前 flush 内核正文缓冲失败', {
+          sessionId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+    try {
+      return await hook.readSessionEvents(sessionId);
+    } catch (err) {
+      logger.warn('chat:manager 新内核会话读取失败，回退旧事件日志', {
+        sessionId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return null;
+    }
+  }
+
+  private filterEventsForQuery(
+    events: readonly LiriEvent[],
+    query?: EventLogQuery
+  ): LiriEvent[] {
+    let selected = [...events];
+    if (query?.fromSeq !== undefined) {
+      selected = selected.filter((e) => e.seq >= query.fromSeq!);
+    }
+    if (query?.toSeq !== undefined) {
+      selected = selected.filter((e) => e.seq <= query.toSeq!);
+    }
+    if (query?.types && query.types.length > 0) {
+      const allowed = new Set(query.types);
+      selected = selected.filter((e) => allowed.has(e.type));
+    }
+    if (query?.excludeTypes && query.excludeTypes.length > 0) {
+      const excluded = new Set(query.excludeTypes);
+      selected = selected.filter((e) => !excluded.has(e.type));
+    }
+    const limit = query?.limit ?? 1000;
+    return selected.slice(0, limit);
+  }
+
+  /** 统一事件读取：内核事实源优先，非内核回退旧 EventLogStorage.read。 */
+  async readSessionEvents(
+    sessionId: string,
+    query?: EventLogQuery
+  ): Promise<LiriEvent[]> {
+    const kernelEvents = await this.readKernelSessionEvents(sessionId);
+    if (kernelEvents !== null) {
+      return this.filterEventsForQuery(kernelEvents, query);
+    }
+    return this.getOrCreateEventLog(sessionId).read(query);
+  }
+
+  /** 读取会话全部事件（内核优先；旧链分页拉全）。 */
+  async readAllSessionEvents(sessionId: string): Promise<LiriEvent[]> {
+    const kernelEvents = await this.readKernelSessionEvents(sessionId);
+    if (kernelEvents !== null) return kernelEvents;
+    return readAllEventLog(this.getOrCreateEventLog(sessionId));
+  }
+
+  /** 尾部窗口事件（挂起恢复/续跑定位共用；内核按序列尾部窗口）。 */
+  async readRecentSessionEvents(
+    sessionId: string,
+    options: { types?: EventLogQuery['types']; window: number }
+  ): Promise<LiriEvent[]> {
+    const kernelEvents = await this.readKernelSessionEvents(sessionId);
+    if (kernelEvents !== null) {
+      const tail = kernelEvents.length
+        ? kernelEvents[kernelEvents.length - 1].seq
+        : 0;
+      return this.filterEventsForQuery(kernelEvents, {
+        fromSeq: Math.max(1, tail - options.window + 1),
+        types: options.types,
+        limit: kernelEvents.length || 1,
+      });
+    }
+    const log = this.getOrCreateEventLog(sessionId);
+    const tailSeq = await log.getTailSeq();
+    if (tailSeq <= 0) return [];
+    return log.read({
+      fromSeq: Math.max(1, tailSeq - options.window + 1),
+      types: options.types,
+    });
+  }
+
+  /** turn 尾部判定（内核事件/旧日志统一口径，供续跑/状态对账使用）。 */
+  async getTurnTail(
+    sessionId: string
+  ): Promise<Awaited<ReturnType<typeof readTurnTailFromLog>>> {
+    const kernelEvents = await this.readKernelSessionEvents(sessionId);
+    if (kernelEvents !== null) {
+      return classifyTurnTail(kernelEvents);
+    }
+    return readTurnTailFromLog(this.getOrCreateEventLog(sessionId));
+  }
+
   async getStreamTailSeq(sessionId: string): Promise<number> {
+    const kernelEvents = await this.readKernelSessionEvents(sessionId);
+    if (kernelEvents !== null) {
+      return kernelEvents.length > 0
+        ? kernelEvents[kernelEvents.length - 1].seq
+        : 0;
+    }
     const eventLog = this.getOrCreateEventLog(sessionId);
     return eventLog.getTailSeq();
   }
@@ -950,6 +1232,30 @@ export class ChatEventLogStore {
     const nameMap = this.deps.getToolCallNameMap();
     if (rebuilt.has(sessionId)) return;
     try {
+      const kernelEvents = await this.readKernelSessionEvents(sessionId);
+      if (kernelEvents !== null) {
+        for (const e of kernelEvents) {
+          if (e.type === 'assistant/tool_call') {
+            const d = e.data as { toolCallId?: string; name?: string };
+            if (d.toolCallId) {
+              seqMap.set(d.toolCallId, e.seq);
+              if (d.name) nameMap.set(d.toolCallId, d.name);
+            }
+          } else if (e.type === 'tool/result') {
+            const d = e.data as { toolCallId?: string; result?: unknown };
+            if (d.toolCallId && !isAwaitingApprovalPayload(d.result)) {
+              resultCallIds.add(d.toolCallId);
+            }
+          }
+        }
+        logger.debug('chat:manager 从新内核事件重建 _toolCallSeqMap', {
+          sessionId,
+          entries: seqMap.size,
+          resultCallIds: resultCallIds.size,
+        });
+        rebuilt.add(sessionId);
+        return;
+      }
       const eventLog = this.getOrCreateEventLog(sessionId);
       if (!eventLog.exists()) {
         rebuilt.add(sessionId);
@@ -999,6 +1305,10 @@ export class ChatEventLogStore {
    * 修复：写入 turn/start 前调用本方法取事件日志中的最大 turn，继续递增。
    */
   async getStreamMaxTurn(sessionId: string): Promise<number> {
+    const kernelEvents = await this.readKernelSessionEvents(sessionId);
+    if (kernelEvents !== null) {
+      return maxTurnFromKernelEvents(kernelEvents);
+    }
     const eventLog = this.getOrCreateEventLog(sessionId);
     return eventLog.getMaxTurn();
   }
@@ -1008,5 +1318,7 @@ export class ChatEventLogStore {
     this._eventLogCache.delete(
       eventLogCacheKeyFor(sessionId, resolveWorktreeHash())
     );
+    this._kernelTextBuffers.delete(sessionId);
+    this._kernelStreamSessionCache.delete(sessionId);
   }
 }

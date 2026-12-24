@@ -24,6 +24,7 @@
 import fs from 'fs';
 import path from 'path';
 import type { EventLogStorage } from '@modules/session';
+import type { LiriEvent } from '@modules/session/types/events';
 import type { ChatSession } from '@modules/session/types/session.js';
 import { ContextTracker } from '@modules/query';
 import {
@@ -47,6 +48,16 @@ import { truncateApiMessages } from '../services/context/contextTruncation';
 export interface ChatRequestPrepDeps {
   /** 宿主的事件日志访问器（快照服务必须复用同一 per-session 实例，禁止自建） */
   getOrCreateEventLog: (sessionId: string) => EventLogStorage;
+  /** 统一事件追加入口（内核 canary 路由 + 不变量校验）；缺省回退旧 EventLogStorage.append */
+  appendEventChecked?: (
+    sessionId: string,
+    event: LiriEvent
+  ) => Promise<{
+    ok: boolean;
+    reason?: string;
+    tailSeq: number;
+    correctedSeq?: number;
+  }>;
   /** 宿主会话投影（`truncateApiMessages` 需要） */
   getChatSessions: () => Map<string, ChatSession>;
   /** 压缩统计记录器（宿主持有） */
@@ -63,11 +74,27 @@ export class ChatRequestPrep {
    */
   private _requestSnapshot?: RequestSnapshotService;
 
-  constructor(private readonly deps: ChatRequestPrepDeps) {}
+  constructor(
+    private readonly deps: ChatRequestPrepDeps,
+    private readonly appendEventChecked?: (
+      sessionId: string,
+      event: LiriEvent
+    ) => Promise<{
+      ok: boolean;
+      reason?: string;
+      tailSeq: number;
+      correctedSeq?: number;
+    }>,
+    private readonly readKernelEvents?: (
+      sessionId: string
+    ) => Promise<LiriEvent[] | null>
+  ) {}
 
   private get requestSnapshot(): RequestSnapshotService {
-    this._requestSnapshot ??= new RequestSnapshotService((sid) =>
-      this.deps.getOrCreateEventLog(sid)
+    this._requestSnapshot ??= new RequestSnapshotService(
+      (sid) => this.deps.getOrCreateEventLog(sid),
+      this.appendEventChecked ?? this.deps.appendEventChecked,
+      this.readKernelEvents
     );
     return this._requestSnapshot;
   }

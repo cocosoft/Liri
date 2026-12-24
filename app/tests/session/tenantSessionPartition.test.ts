@@ -8,7 +8,13 @@
  *  ④ 本地身份也读不到分区会话（分区与共享根物理分离，不是仅靠过滤）。
  */
 import { describe, expect, it, beforeEach, afterEach } from 'bun:test';
-import { existsSync, mkdtempSync, rmSync } from 'fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
@@ -103,5 +109,70 @@ describe('会话分区：物理隔离', () => {
 
     const bobList = await runWithPrincipal(BOB, () => gw.listSessions());
     expect(bobList.length).toBe(0);
+  });
+
+  it('P1-12：租户会话 fork 从租户分区读写事件日志（不落到本地共享分区）', async () => {
+    const source = await runWithPrincipal(ALICE, () =>
+      gw.createSession({ title: 'alice-fork-source' })
+    );
+    const tenantDir = join(
+      dataDir,
+      'tenants',
+      'acme',
+      'users',
+      'alice',
+      'sessions',
+      resolveWorktreeHash(),
+      source.id
+    );
+    const rawEvents =
+      [
+        JSON.stringify({
+          type: 'turn/start',
+          schemaVersion: 1,
+          seq: 1,
+          time: 1,
+          sessionId: source.id,
+          data: { turn: 1 },
+        }),
+        JSON.stringify({
+          type: 'turn/end',
+          schemaVersion: 1,
+          seq: 2,
+          time: 2,
+          sessionId: source.id,
+          data: { turn: 1, finishReason: 'stop' },
+        }),
+      ].join('\n') + '\n';
+    writeFileSync(join(tenantDir, 'events.jsonl'), rawEvents, 'utf-8');
+
+    const result = await runWithPrincipal(ALICE, () =>
+      gw.forkSession(source.id, { boundary: 2 })
+    );
+    expect(result.success).toBe(true);
+    expect(result.session?.id).toBeTruthy();
+
+    const childDir = join(
+      dataDir,
+      'tenants',
+      'acme',
+      'users',
+      'alice',
+      'sessions',
+      resolveWorktreeHash(),
+      result.session!.id
+    );
+    const childEvents = readFileSync(join(childDir, 'events.jsonl'), 'utf-8')
+      .split('\n')
+      .filter((l) => l.trim());
+    expect(childEvents.length).toBe(2);
+    // 本地共享分区不得出现租户 fork 的事件日志
+    const sharedDir = join(
+      dataDir,
+      'sessions',
+      resolveWorktreeHash(),
+      result.session!.id
+    );
+    expect(existsSync(join(sharedDir, 'events.jsonl'))).toBe(false);
   });
 });

@@ -37,6 +37,7 @@ import i18n from "@/i18n";
 import {
   removeStreamController,
   hasPendingApprovalCard,
+  isCurrentUiSession,
 } from "./chat-message-shared";
 import { useTrajectoryStore } from "./trajectoryStore";
 import {
@@ -179,7 +180,9 @@ export async function streamMessageImpl(
       scheduleFlushWhenIdle({
         sessionId: sid,
         isBusy: isServerStillStreaming,
-        hasQueued: () => get().messageQueue.length > 0,
+        // P2：只关心本会话（或未标会话）的排队项，避免被其他会话队列卡住
+        hasQueued: () =>
+          get().messageQueue.some((q) => !q.sessionId || q.sessionId === sid),
         onIdle: () => get().dequeueAndSend(sid),
       });
       return;
@@ -275,7 +278,12 @@ export async function streamMessageImpl(
 
   // 消息排队：流结束后自动消费队列
   const tryDequeue = () => {
-    if (messageQueueEnabled && get().messageQueue.length > 0) {
+    if (
+      messageQueueEnabled &&
+      get().messageQueue.some(
+        (q) => !q.sessionId || q.sessionId === sessionId,
+      )
+    ) {
       get()
         .dequeueAndSend(sessionId)
         .catch((e) =>
@@ -472,10 +480,9 @@ export async function streamMessageImpl(
       }
       // 阶段2：挂起中的流不参与幽灵检测——否则 30s 无 chunk 会误判
       // "任务已死"并 abort 挂起流（挂起时后端本来就不在发 chunk）
-      // P2-6（2026-12-20）：挂起期间同时停止定时器，避免挂起流长期占用 10s 心跳轮询。
+      // P1-21：仅跳过本次检测，不销毁定时器——恢复后需继续幽灵检测；
+      // 流真正结束时由 finally 统一 clearInterval。
       if (get().pausedStreams[sid]) {
-        clearInterval(ghostCheckTimer);
-        ghostCheckTimer = undefined;
         return;
       }
       if (Date.now() - lastChunkTimeRef.current < 30000) return;
@@ -727,8 +734,9 @@ export async function streamMessageImpl(
 
       // 正常收尾标志（rawChunk 层与子 chunk 层都检查，覆盖 chatService
       // 解析路径与 extractor 拆分路径）
-      if (rawChunk.type === "done") {
-        receivedDone = true;
+      // P2：finishReason 随 usage 帧下发（有 usage 时无独立 done），必须同样采集
+      if (rawChunk.type === "done" || rawChunk.type === "usage") {
+        if (rawChunk.type === "done") receivedDone = true;
         doneFinishReason =
           (rawChunk as { finishReason?: string }).finishReason ??
           doneFinishReason;
@@ -742,8 +750,8 @@ export async function streamMessageImpl(
       for (const chunk of chunks) {
         chunkCount++;
         // 子 chunk 层标志（extractor 可能拆分出 done/error）
-        if (chunk.type === "done") {
-          receivedDone = true;
+        if (chunk.type === "done" || chunk.type === "usage") {
+          if (chunk.type === "done") receivedDone = true;
           doneFinishReason =
             (chunk as { finishReason?: string }).finishReason ??
             doneFinishReason;
@@ -1007,6 +1015,8 @@ export async function streamMessageImpl(
     // F4（SESS-24，2026-12-20）：本流已被同会话新流替代（新 controller 已注册）⇒
     // 旧流收尾不得清掉新流的全局运行态 / 写入旧错误 / 触发旧队列消费。
     const superseded = nextControllers[sid] !== undefined;
+    // P1-19：后台流收尾不得清掉当前 UI 会话（B）的运行态
+    const uiCurrent = isCurrentUiSession(get, sid);
     const nextIsStreaming = Object.keys(nextControllers).length > 0;
     // 流式结束日志（正常路径）：记录会话/abort/剩余活跃流数/推导结果，
     // 便于排查 ProjectsPage 等订阅 isStreaming 的组件是否在正确时机收到 false。
@@ -1021,7 +1031,7 @@ export async function streamMessageImpl(
       willNotifyStreamingEnd: !nextIsStreaming,
     });
     set({
-      ...(superseded
+      ...(superseded || !uiCurrent
         ? {}
         : {
             isSending: false,
@@ -1317,6 +1327,8 @@ export async function streamMessageImpl(
     );
     // F4（SESS-24）：已被同会话新流替代 ⇒ 不得写旧错误 / 清掉新流运行态 / 触发旧队列消费。
     const supersededOnError = nextControllers[sid] !== undefined;
+    // P1-19：后台流异常收尾不得写/清当前 UI 会话（B）的错误与运行态
+    const uiCurrentOnError = isCurrentUiSession(get, sid);
     const nextIsStreamingOnError = Object.keys(nextControllers).length > 0;
     // 流式结束日志（错误/中止路径）：记录会话/abort/错误信息/剩余活跃流数/推导结果，
     // 与正常路径日志对齐，便于对比两条路径的 isStreaming 切换时机。
@@ -1331,7 +1343,7 @@ export async function streamMessageImpl(
       willNotifyStreamingEnd: !nextIsStreamingOnError,
     });
     set({
-      ...(supersededOnError
+      ...(supersededOnError || !uiCurrentOnError
         ? {}
         : {
             error: !controller.signal.aborted ? String(error) : null,

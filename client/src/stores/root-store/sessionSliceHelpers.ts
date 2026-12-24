@@ -1,0 +1,65 @@
+/**
+ * sessionSlice 纯辅助函数（P1-16 拆分控行）：模块类型/项目归属换算与 Hub 记录构建。
+ */
+import type { SessionRecord } from "./types";
+import type { Session } from "@/types";
+import {
+  isModuleScopeWorkspaceId,
+  isProjectWorkspace,
+  type ModuleType,
+} from "./moduleContextSlice";
+
+export function resolveSessionModuleType(
+  md: Record<string, unknown> | undefined,
+  existing: SessionRecord | undefined,
+  workspaceId: string,
+): ModuleType {
+  const mt = md?.moduleType;
+  if (typeof mt === "string") return mt as ModuleType;
+  if (workspaceId && isProjectWorkspace(workspaceId)) return "project";
+  return (existing?.moduleType ?? "chat") as ModuleType;
+}
+
+export function resolveSessionProjectId(
+  md: Record<string, unknown> | undefined,
+  existing: SessionRecord | undefined,
+  workspaceId: string,
+): string | undefined {
+  const pid = md?.projectId;
+  if (typeof pid === "string" && pid) return pid;
+  if (
+    workspaceId &&
+    isProjectWorkspace(workspaceId) &&
+    !isModuleScopeWorkspaceId(workspaceId)
+  ) {
+    return workspaceId;
+  }
+  return existing?.projectId;
+}
+
+export function buildHubSyncRecords(
+  sessions: Session[],
+  existingRecords: Record<string, SessionRecord>,
+): Record<string, SessionRecord> {
+  const hubSync: Record<string, SessionRecord> = {};
+  for (const s of sessions) {
+    const existing = existingRecords[s.id];
+    const md = s.metadata as Record<string, unknown> | undefined;
+    const workspaceId = s.workspaceId ?? "";
+    hubSync[s.id] = {
+      id: s.id,
+      moduleType: resolveSessionModuleType(md, existing, workspaceId),
+      projectId: resolveSessionProjectId(md, existing, workspaceId),
+      workspaceId,
+      title: s.title,
+      createdAt: new Date(s.createdAt).getTime(),
+      updatedAt: new Date(s.updatedAt).getTime(),
+      context: {
+        moduleType: "chat" as const,
+        modelId: s.modelId,
+        agentId: s.agentId,
+      },
+    };
+  }
+  return hubSync;
+}

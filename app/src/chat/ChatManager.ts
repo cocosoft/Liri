@@ -46,11 +46,13 @@ import { SessionRuntimeState } from './manager/sessionRuntimeState';
 // C 批外移（2026-11-05）：退出前 flush / cleanShutdown 钩子注册表（main 信号链同源）
 import {
   registerCleanShutdownHandler,
+  registerCloseHandler,
   registerEventBufferFlusher,
 } from './lifecycle/shutdownHooks';
 import type { PendingInteractionEntry } from '@openliri/infra/utils/pendingInteractions';
 // S1（2026-10-19）：会话级缓存统一 dispose 契约（会话 → 键集合）
 import { SessionScopedRegistry } from '@openliri/infra/utils/SessionScopedRegistry';
+import { unregisterSessionScopedCaches } from './manager/sessionScopedCleanup.js';
 // U4 历史会话补评（2026-10-06）：磁盘会话的"最近更新优先"排序（纯函数）
 import { rankRecentSessionIds } from './quality/sessionScan';
 import {
@@ -88,16 +90,15 @@ import { ChatOrchestrator } from './orchestrator/ChatOrchestrator.js';
 // issue #8 · Cut C（2026-10-29）：用量记账（R16 日预算结算 / 债四金额台账 / `metric/timing`）
 // 已外移到 `manager/usageAccounting.ts`；本类保留同名 thin delegate。
 import { recordChatResponseUsage as recordChatResponseUsageImpl } from './manager/usageAccounting';
-
 const logger = getLogger('chat:manager');
 
 import { SimpleMutex } from '@openliri/kernel';
 import { resolveWorktreeHash } from '@openliri/infra/environment';
 // 多租户 P0 阶段 2：当前会话 id 按请求身份分桶（无请求作用域 ⇒ 本地身份单桶）
 import { getRequestPrincipalKey } from '@openliri/kernel/identity/requestScope.js';
+import { setCurrentSessionInMap } from './manager/currentSessionPointer.js';
 import { join } from 'path';
 import { getModelPricing } from '@openliri/infra/cost';
-
 import { calculateTotalCost } from '@openliri/infra/cost';
 
 import type { ChatManager } from './ChatManagerInterface.js';
@@ -187,7 +188,7 @@ import { abortSessionStream as abortSessionStreamImpl } from './manager/streamAb
 import { extractMemoryFromChat as extractMemoryFromChatImpl } from './manager/memoryExtract';
 import { getClientForModel as getClientForModelImpl } from './manager/modelClient';
 // 2026-11-21：崩溃恢复的「在飞轮次」探针（事实源 = 事件日志；见模块注释）
-import { createTurnOpenProbe } from './manager/sessionStatusReconcile';
+import { createTurnOpenProbeFromStore } from './manager/sessionStatusReconcile';
 // issue #17 · D4 / D5（2026-10-29）：会话管理器视图、待对账会话消费外移
 import { createSessionManagerFacade } from './manager/sessionManagerFacade';
 import {
@@ -334,10 +335,11 @@ export class ChatManagerImpl implements ChatManager {
   }
 
   private set _currentSessionId(id: string | null) {
-    const map = (this._currentSessionIds ??= new Map<string, string>());
-    const key = getRequestPrincipalKey();
-    if (id === null) map.delete(key);
-    else map.set(key, id);
+    setCurrentSessionInMap(
+      (this._currentSessionIds ??= new Map<string, string>()),
+      getRequestPrincipalKey(),
+      id
+    );
   }
   /** 记录每个会话的离开时间戳，用于回切召回检测 */
   private _sessionLeaveTimes = new Map<string, number>();
@@ -819,7 +821,7 @@ export class ChatManagerImpl implements ChatManager {
     // `active` 的语义是"可继续对话"（一轮正常结束后不改），旧口径每次硬重启都会把所有
     // 用过的会话标成 paused/error ⇒ 这里把「最后一个 turn 是否未闭合」接事件日志。
     this.sessionGateway.setCrashRecoveryTurnProbe(
-      createTurnOpenProbe((sid) => this._eventLogStore.getOrCreateEventLog(sid))
+      createTurnOpenProbeFromStore(this._eventLogStore)
     );
     this.compactService = new CompactServiceImpl();
     this.hookChainManager = HookChainManager.getInstance();
@@ -849,8 +851,10 @@ export class ChatManagerImpl implements ChatManager {
         this._eventLogStore.flushAllPendingEventBuffers(),
       flushAllCheckpoints: () => this.flushAllCheckpoints(),
       markCleanShutdown: () => this.sessionGateway.markCleanShutdown(),
+      closeSessionGateway: () => this.sessionGateway.close(),
       registerEventBufferFlusher,
       registerCleanShutdownHandler,
+      registerCloseHandler,
     });
 
     // issue #8 · Cut C / #16：子门面装配外移（顺序不变）+ 宿主端口单点断言与契约守卫
@@ -947,24 +951,23 @@ export class ChatManagerImpl implements ChatManager {
     this._assertSessionScopedDisposed(sessionId);
   }
 
-  /** I1：注销本实例登记过的**全部**会话并清空会话级缓存（`cleanup()` / `clearAllSessions` 用）。 */
-  private _unregisterAllTaorLoops(): void {
-    for (const sessionId of this._taorLoops.sessions()) {
-      unregisterTAORLoop(sessionId);
-    }
-    this._taorLoops.disposeAll();
-    this._planDrivenLoops.disposeAll();
-    this._pendingInteractions.disposeAll();
-    this._loopDetectors.disposeAll();
+  private _unregisterAllTaorLoops(moduleType?: string): void {
+    unregisterSessionScopedCaches(
+      {
+        taorLoops: this._taorLoops,
+        planDrivenLoops: this._planDrivenLoops,
+        pendingInteractions: this._pendingInteractions,
+        loopDetectors: this._loopDetectors,
+        chatSessions: this._chatSessions,
+        unregister: (sessionId) => unregisterTAORLoop(sessionId),
+      },
+      moduleType
+    );
   }
 
   /**
-   * S2（2026-10-19）：用不变式代替注释 —— 会话拆除后，该 `sessionId` 在**所有**
-   * 会话级注册表中的残留条目数必须为 0。
-   *
-   * 为什么不抛错：拆除链路可能已进入不可回滚的中途（会话数据已删），此时抛错只会把
-   * 「泄漏」升级为「拆除失败」；因此 dev/test 环境**显式 error 日志**（带精确字段），
-   * 由守卫测试与日志监控兜底。
+   * S2：会话拆除后，该 `sessionId` 在所有会话级注册表中的残留条目数必须为 0。
+   * 不抛错（链路可能已进入不可回滚中途）；dev/test 显式 error 日志由守卫测试兜底。
    */
   private _assertSessionScopedDisposed(sessionId: string): void {
     if (process.env.NODE_ENV === 'production') return;
@@ -1129,7 +1132,7 @@ export class ChatManagerImpl implements ChatManager {
     sessionId: string,
     query: EventLogQuery
   ): Promise<LiriEvent[]> {
-    return this._getOrCreateEventLog(sessionId).read(query);
+    return this._eventLogStore.readSessionEvents(sessionId, query);
   }
 
   /**
@@ -1755,10 +1758,7 @@ export class ChatManagerImpl implements ChatManager {
   }
 
   async clearAllSessions(moduleType?: string): Promise<void> {
-    // I1：批量清空 ⇒ 注销本实例登记过的全部会话（按 moduleType 过滤的语义由拆除实现承担；
-    // 此处只回收进程级注册表，避免其无界增长）。
-    this._unregisterAllTaorLoops();
-    // 2026-11-07（方案 §13）：批量清空 ⇒ 已发现工具登记一并清空（不留到已删会话）
+    this._unregisterAllTaorLoops(moduleType);
     clearAllDiscoveredTools();
     await this._sessionTeardown.clearAllSessions(moduleType);
   }

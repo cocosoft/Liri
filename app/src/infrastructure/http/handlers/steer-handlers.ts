@@ -121,6 +121,25 @@ export async function handleSteerSession(
     try {
       const { getCoreAPI } = await import('@modules/runtime/api/CoreAPIImpl');
       const chatManager = getCoreAPI().getChatManager();
+      // P1-23：多租户归属校验——当前身份 scoped store 查不到该会话 ⇒ 404（与读/删/停同口径）
+      const gateway = (
+        chatManager as unknown as {
+          getSessionGateway?: () => {
+            getSession?: (id: string) => Promise<unknown>;
+          };
+        }
+      ).getSessionGateway?.();
+      if (typeof gateway?.getSession === 'function') {
+        const persisted = await gateway.getSession(sessionId);
+        if (!persisted) {
+          sendApiError(res, {
+            status: 404,
+            code: 'session_not_found',
+            message: 'Session not found',
+          });
+          return;
+        }
+      }
       const cm = chatManager as unknown as Record<string, unknown>;
       const taorLoops = cm['_taorLoops'] as
         | Map<string, { injectSteering(msg: string, source?: string): void }>

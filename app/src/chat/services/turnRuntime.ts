@@ -25,6 +25,7 @@ import { DataSessionStatus } from '@modules/session/types/session.js';
 import { markTurnSuspended } from '../turnEndRegistry';
 // P0-1 / B15（2026-12-15）：新回合前收口旧未闭合/挂起轮（与流式入口共用同一守卫）
 import { closeSupersededTurnsBeforeNewTurn } from './turnOwnership';
+import { assertCriticalEventWritten } from './criticalEventBarrier';
 
 /**
  * `turn/end.finishReason` 的运行时常量（值与 `LiriEventMap['turn/end']` 的类型联合同源）。
@@ -130,49 +131,47 @@ export async function endTurn(
   info: TurnEndInfo
 ): Promise<void> {
   if (!handle.started || handle.turn <= 0) return;
-  try {
-    // L5（2026-12-12，INV-EC-C3 字面口径）：**挂起轮不写 `turn/end`** —— 回合跨挂起保持
-    // 未闭合，批准后的续跑接管同一 turn（`streamResume`），真正跑完才写唯一一条 `turn/end`。
-    // 判定读**唯一表**（`resolveTurnDisposition`），不在此处新写原因字面量；
-    // `REQUIRES_ACTION` 只由「等待审批」映射而来（见 `terminationOutput`）。
-    const disposition = resolveTurnDisposition(info.terminationReason);
-    if (disposition?.sessionStatus === DataSessionStatus.REQUIRES_ACTION) {
-      markTurnSuspended(sessionId, handle.turn);
-      await host.appendStreamEvent(sessionId, {
-        type: 'session/suspension',
-        seq: 0,
-        time: Date.now(),
-        sessionId,
-        data: {
-          phase: 'suspended',
-          turn: handle.turn,
-          // L5 补：回合级终态随事件走（刷新/回放的服务端派生据此还原状态）
-          ...(info.terminationReason
-            ? { terminationReason: info.terminationReason }
-            : {}),
-        },
-      });
-      return;
-    }
-    await host.appendStreamEvent(sessionId, {
-      type: 'turn/end',
-      schemaVersion: 1,
+  // L5（2026-12-12，INV-EC-C3 字面口径）：**挂起轮不写 `turn/end`** —— 回合跨挂起保持
+  // 未闭合，批准后的续跑接管同一 turn（`streamResume`），真正跑完才写唯一一条 `turn/end`。
+  // 判定读**唯一表**（`resolveTurnDisposition`），不在此处新写原因字面量；
+  // `REQUIRES_ACTION` 只由「等待审批」映射而来（见 `terminationOutput`）。
+  const disposition = resolveTurnDisposition(info.terminationReason);
+  if (disposition?.sessionStatus === DataSessionStatus.REQUIRES_ACTION) {
+    const appended = await host.appendStreamEvent(sessionId, {
+      type: 'session/suspension',
       seq: 0,
       time: Date.now(),
       sessionId,
       data: {
+        phase: 'suspended',
         turn: handle.turn,
-        finishReason: info.finishReason,
+        // L5 补：回合级终态随事件走（刷新/回放的服务端派生据此还原状态）
         ...(info.terminationReason
           ? { terminationReason: info.terminationReason }
           : {}),
-        ...(info.errorCode ? { errorCode: info.errorCode } : {}),
-        ...(info.error ? { error: info.error } : {}),
       },
     });
-  } catch {
-    // @ignore-catch — 同上
+    assertCriticalEventWritten(appended, sessionId, 'session/suspension');
+    markTurnSuspended(sessionId, handle.turn);
+    return;
   }
+  const appended = await host.appendStreamEvent(sessionId, {
+    type: 'turn/end',
+    schemaVersion: 1,
+    seq: 0,
+    time: Date.now(),
+    sessionId,
+    data: {
+      turn: handle.turn,
+      finishReason: info.finishReason,
+      ...(info.terminationReason
+        ? { terminationReason: info.terminationReason }
+        : {}),
+      ...(info.errorCode ? { errorCode: info.errorCode } : {}),
+      ...(info.error ? { error: info.error } : {}),
+    },
+  });
+  assertCriticalEventWritten(appended, sessionId, 'turn/end');
 }
 
 /**

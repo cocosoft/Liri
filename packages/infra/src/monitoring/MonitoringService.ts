@@ -564,6 +564,11 @@ export class MonitoringService {
     return [...this.alerts];
   }
 
+  /** 暴露告警阈值给健康报告等只读消费者，避免多处维护不同判定口径 */
+  getAlertThresholds(): Readonly<MonitoringConfig['alertThresholds']> {
+    return this.config.alertThresholds;
+  }
+
   /**
    * 清除告警
    */

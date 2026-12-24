@@ -199,6 +199,78 @@ describe("normalizePptxForPreview", () => {
     ).toBe("FFFFFF");
   });
 
+  it("按母版链解析主题字体引用（+mn-lt/+mn-ea 固化为该母版主题字体）", () => {
+    const files = {
+      "ppt/slides/slide1.xml":
+        '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" ' +
+        'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree>' +
+        "<p:sp><p:txBody><a:bodyPr/><a:p><a:r><a:rPr lang=\"en-US\">" +
+        '<a:latin typeface="+mn-lt"/><a:ea typeface="+mn-ea"/>' +
+        "</a:rPr><a:t>Theme font</a:t></a:r></a:p></p:txBody></p:sp>" +
+        "</p:spTree></p:cSld></p:sld>",
+      "ppt/slides/_rels/slide1.xml.rels":
+        '<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/></Relationships>',
+      "ppt/slideLayouts/slideLayout1.xml":
+        '<p:sldLayout xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree/></p:cSld></p:sldLayout>',
+      "ppt/slideLayouts/_rels/slideLayout1.xml.rels":
+        '<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="../slideMasters/slideMaster1.xml"/></Relationships>',
+      "ppt/slideMasters/slideMaster1.xml":
+        '<p:sldMaster xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree/></p:cSld></p:sldMaster>',
+      "ppt/slideMasters/_rels/slideMaster1.xml.rels":
+        '<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="../theme/theme2.xml"/></Relationships>',
+      "ppt/theme/theme2.xml":
+        '<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:themeElements>' +
+        '<a:fontScheme name="t"><a:majorFont><a:latin typeface="等线 Light"/><a:ea typeface=""/>' +
+        '<a:font script="Hans" typeface="等线 Light"/></a:majorFont>' +
+        '<a:minorFont><a:latin typeface="微软雅黑"/><a:ea typeface="微软雅黑"/></a:minorFont>' +
+        "</a:fontScheme></a:themeElements></a:theme>",
+    };
+    const output = normalizePptxForPreview(buildPptx(files));
+    const xml = strFromU8(
+      unzipSync(new Uint8Array(output))["ppt/slides/slide1.xml"]!,
+    );
+    expect(xml).not.toContain("+mn-lt");
+    expect(xml).not.toContain("+mn-ea");
+    const doc = new DOMParser().parseFromString(xml, "application/xml");
+    const latin = doc.getElementsByTagNameNS("*", "latin")[0]!;
+    const ea = doc.getElementsByTagNameNS("*", "ea")[0]!;
+    expect(latin.getAttribute("typeface")).toBe("微软雅黑");
+    expect(ea.getAttribute("typeface")).toBe("微软雅黑");
+  });
+
+  it("页码字段（a:fld slidenum）按页序补成文本 run", () => {
+    const slideXml =
+      '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" ' +
+      'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree>' +
+      "<p:sp><p:txBody><a:bodyPr/><a:p>" +
+      "<a:r><a:t>- </a:t></a:r>" +
+      '<a:fld id="{11111111-1111-1111-1111-111111111111}" type="slidenum">' +
+      '<a:rPr lang="zh-CN" sz="1400"/></a:fld>' +
+      "<a:r><a:t> -</a:t></a:r>" +
+      "</a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>";
+    const output = normalizePptxForPreview(
+      buildPptx({
+        "ppt/presentation.xml":
+          '<p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" ' +
+          'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+          '<p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst></p:presentation>',
+        "ppt/_rels/presentation.xml.rels":
+          '<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide1.xml"/></Relationships>',
+        "ppt/slides/slide1.xml": slideXml,
+      }),
+    );
+    const xml = strFromU8(
+      unzipSync(new Uint8Array(output))["ppt/slides/slide1.xml"]!,
+    );
+    expect(xml).not.toContain("slidenum");
+    const doc = new DOMParser().parseFromString(xml, "application/xml");
+    const texts = Array.from(doc.getElementsByTagNameNS("*", "t")).map(
+      (node) => node.textContent ?? "",
+    );
+    expect(texts).toHaveLength(3);
+    expect(texts[1]).toBe("1");
+  });
+
   it("非占位符缺省字号补 18pt，无母版样式的标题占位符按 PowerPoint 默认 44pt", () => {
     const runXml = "<a:r><a:rPr lang=\"zh-CN\"/><a:t>标题</a:t></a:r>";
     const slideXml =

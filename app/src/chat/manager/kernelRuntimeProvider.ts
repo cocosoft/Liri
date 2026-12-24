@@ -149,6 +149,10 @@ export class KernelRuntimeProvider {
       const decision = await runtime.decide(sessionId);
       return decision.source === SESSION_FACT_SOURCE.kernel ? events : null;
     };
+    const messageCache = new Map<
+      string,
+      { key: string; messages: ReturnType<typeof deriveKernelMessages> }
+    >();
     const read: KernelSessionReadHook = {
       isKernelSession: (sessionId) => this.isKernelSession(sessionId),
       readSessionEvents: readEventsForSession,
@@ -162,7 +166,25 @@ export class KernelRuntimeProvider {
         const overlay = await readSessionProjectionOverlayFromMetadataFile(
           join(dataDir, 'sessions', hash, sessionId, 'session.json')
         );
-        return deriveKernelMessages(events, overlay);
+        const lastSeq =
+          events.length > 0 ? events[events.length - 1].seq : 0;
+        const key = `${events.length}:${lastSeq}:${overlay ? JSON.stringify(overlay) : ''}`;
+        const cached = messageCache.get(sessionId);
+        if (cached && cached.key === key) {
+          return cached.messages.map((message) => ({
+            ...message,
+            ...(Array.isArray(message.blocks)
+              ? { blocks: message.blocks.map((block) => ({ ...block })) }
+              : {}),
+          }));
+        }
+        const derived = deriveKernelMessages(events, overlay);
+        if (messageCache.size >= 32 && !messageCache.has(sessionId)) {
+          const oldest = messageCache.keys().next().value;
+          if (oldest !== undefined) messageCache.delete(oldest);
+        }
+        messageCache.set(sessionId, { key, messages: derived });
+        return derived;
       },
     };
     this.runtime = runtime;

@@ -869,6 +869,23 @@ describe("PptxRenderer 幻灯片播放器", () => {
     }
   });
 
+  it("0 幻灯片文件展示明确空演示提示而非通用渲染失败", async () => {
+    loadPresentationMock.mockResolvedValueOnce({
+      slides: [],
+      slideSize: { width: 720, height: 405 },
+      slideLayouts: new Map(),
+      slideMasters: new Map(),
+      fonts: new Map(),
+      cleanup: vi.fn(),
+    });
+    render(<PptxRenderer file={file} />);
+    expect(
+      await screen.findByText(
+        "该演示文稿不包含幻灯片（文件可能为空或已损坏）",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("消费 pendingFocusAnchor 跳转到目标幻灯片并清空请求", async () => {
     useOfficeStore.setState({
       selectedFile: file,

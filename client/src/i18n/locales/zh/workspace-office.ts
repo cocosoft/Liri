@@ -136,6 +136,7 @@ export const zhWorkspaceOffice = {
   quickChartAdvicePrompt: "请基于当前表格给出图表建议：",
   quickCheckSlidePrompt: "请帮我检查第 {{page}} 页存在的问题：",
   quickCheckSlidePromptPlain: "请帮我检查这一页存在的问题：",
+  pptxNoSlides: "该演示文稿不包含幻灯片（文件可能为空或已损坏）",
   chatInput: "输入消息",
   send: "发送",
   clearChat: "清空对话",

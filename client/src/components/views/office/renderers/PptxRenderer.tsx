@@ -967,7 +967,13 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
   if (error || slideCount === 0) {
     return (
       <div className="flex items-center justify-center h-full text-gray-400 px-4 text-center">
-        {error ?? t("office.pptxRenderFailed", "无法渲染演示文稿")}
+        {error ??
+          (slideCount === 0
+            ? t(
+                "office.pptxNoSlides",
+                "该演示文稿不包含幻灯片（文件可能为空或已损坏）",
+              )
+            : t("office.pptxRenderFailed", "无法渲染演示文稿"))}
       </div>
     );
   }

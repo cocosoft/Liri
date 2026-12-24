@@ -157,6 +157,7 @@ export const enWorkspaceOffice = {
   quickChartAdvicePrompt: "Please suggest charts for this table:",
   quickCheckSlidePrompt: "Please review slide {{page}} for issues:",
   quickCheckSlidePromptPlain: "Please review this slide for issues:",
+  pptxNoSlides: "This presentation contains no slides (the file may be empty or corrupted)",
   chatInput: "Enter message",
   send: "Send",
   clearChat: "Clear Chat",

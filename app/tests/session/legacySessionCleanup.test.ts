@@ -112,7 +112,6 @@ describe('LegacySessionCleanup', () => {
     });
     expect(plan.total).toBe(6);
     expect(plan.candidates.map((c) => c.sessionId).sort()).toEqual([
-      's-disabled',
       's-empty',
       's-meta',
       's-switched',
@@ -120,12 +119,33 @@ describe('LegacySessionCleanup', () => {
     const byId = Object.fromEntries(plan.candidates.map((c) => [c.sessionId, c]));
     expect(byId['s-switched']?.reason).toBe('migrated-switched');
     expect(byId['s-switched']?.kernelSessionExists).toBe(true);
-    expect(byId['s-disabled']?.reason).toBe('disabled-mismatch');
     expect(byId['s-empty']?.reason).toBe('empty');
     expect(byId['s-meta']?.reason).toBe('meta-missing');
     const skipped = Object.fromEntries(plan.skipped.map((s) => [s.sessionId, s.reason]));
+    expect(skipped['s-disabled']).toBe('disabled-session');
     expect(skipped['s-unmigrated']).toBe('unmigrated-session');
     expect(skipped['s-mismatch']).toBe('shadow-mismatch');
+  });
+
+  test('disableList 会话与带 session.json overlay 的 switched 会话绝不进入候选', async () => {
+    const root = newRoot();
+    const { legacyDir, kernelDir, policyPath } = await setup(root);
+    writeFileSync(
+      join(legacyDir, 's-switched', 'session.json'),
+      JSON.stringify({ metadata: { messageOverrides: [{ id: 'u1', content: 'edited' }] } }),
+      'utf-8',
+    );
+    const plan = await planLegacyCleanup({
+      legacySessionsDir: legacyDir,
+      kernelSessionsDir: kernelDir,
+      policyFilePath: policyPath,
+    });
+    const candidates = plan.candidates.map((c) => c.sessionId);
+    expect(candidates).not.toContain('s-disabled');
+    expect(candidates).not.toContain('s-switched');
+    const skipped = Object.fromEntries(plan.skipped.map((s) => [s.sessionId, s.reason]));
+    expect(skipped['s-disabled']).toBe('disabled-session');
+    expect(skipped['s-switched']).toBe('legacy-overlay-present');
   });
 
   test('dry-run 不改任何文件、不产生 manifest', async () => {
@@ -141,7 +161,7 @@ describe('LegacySessionCleanup', () => {
     expect(result.execute).toBe(false);
     expect(result.moved).toBe(0);
     expect(result.manifestPath).toBeUndefined();
-    expect(result.items.filter((i) => i.status === 'would-move')).toHaveLength(4);
+    expect(result.items.filter((i) => i.status === 'would-move')).toHaveLength(3);
     expect(existsSync(join(legacyDir, 's-switched'))).toBe(true);
     expect(existsSync(join(legacyDir, 's-empty'))).toBe(true);
   });
@@ -160,13 +180,14 @@ describe('LegacySessionCleanup', () => {
       execute: true,
     });
     expect(result.execute).toBe(true);
-    expect(result.moved).toBe(4);
+    expect(result.moved).toBe(3);
     expect(result.manifestPath).toBeTruthy();
     expect(existsSync(result.manifestPath!)).toBe(true);
-    for (const id of ['s-switched', 's-disabled', 's-empty', 's-meta']) {
+    for (const id of ['s-switched', 's-empty', 's-meta']) {
       expect(existsSync(join(legacyDir, id))).toBe(false);
       expect(existsSync(join(backupDir, id))).toBe(true);
     }
+    expect(existsSync(join(legacyDir, 's-disabled'))).toBe(true);
     expect(existsSync(join(legacyDir, 's-unmigrated'))).toBe(true);
     expect(existsSync(join(legacyDir, 's-mismatch'))).toBe(true);
     expect(readdirSync(kernelDir).sort()).toEqual(kernelBefore);
@@ -188,7 +209,7 @@ describe('LegacySessionCleanup', () => {
       backupDir,
       execute: true,
     });
-    expect(result.moved).toBe(3);
+    expect(result.moved).toBe(2);
     expect(result.items.find((i) => i.sessionId === 's-switched')?.status).toBe(
       'skipped',
     );

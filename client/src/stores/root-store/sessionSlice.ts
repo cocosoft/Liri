@@ -111,7 +111,7 @@ async function restoreMessagesToCurrentSession(
       const cached = _getCachedMessages(curId);
       if (cached) {
         if (!stillCurrent()) return;
-        await chatCoordinator.loadMessages(cached);
+        await chatCoordinator.loadMessages(cached, curId);
         // 缓存为全量消息，无更早历史
         const { useChatStore } = await import("@/stores/chat");
         useChatStore.getState().setHasOlder(false);
@@ -130,7 +130,7 @@ async function restoreMessagesToCurrentSession(
             { limit: MESSAGE_PAGE_LIMIT, maxVisible: MESSAGE_PAGE_VISIBLE },
           );
         if (!stillCurrent()) return; // ④ 网络 await 后校验（关键窗口）
-        await chatCoordinator.loadMessages(messages);
+        await chatCoordinator.loadMessages(messages, curId);
         const { useChatStore } = await import("@/stores/chat");
         useChatStore.getState().setHasOlder(hasMore);
         // 游标存后端分页边界（分页结果首条），供"加载更早"续拉
@@ -183,7 +183,7 @@ async function applyLoadedConversation(
     hasMore?: boolean;
   },
 ): Promise<void> {
-  await chatCoordinator.loadMessages(loaded.messages as never);
+  await chatCoordinator.loadMessages(loaded.messages as never, sessionId);
   const { useChatStore } = await import("@/stores/chat");
   const hasOlder = loaded.hasMore === true;
   useChatStore.getState().setHasOlder(hasOlder);
@@ -518,7 +518,7 @@ export const createSessionSlice: StateCreator<
               (await sessionService.loadConversation(latest.id)).messages;
             // R2：期间发生新切换/新建/删除（都会 _switchSeq++）→ 放弃本次加载
             if (_switchSeq !== switchSeqSnapshot) return;
-            await chatCoordinator.loadMessages(messages);
+            await chatCoordinator.loadMessages(messages, latest.id);
             const { useChatStore } = await import("@/stores/chat");
             useChatStore.getState().setHasOlder(false);
             useChatStore.getState().setOldestSeq(null);
@@ -895,7 +895,7 @@ export const createSessionSlice: StateCreator<
               useChatStore
                 .getState()
                 .setHistoryPaging(nextCursor, projectionRevision);
-              await chatCoordinator.loadMessages(messages);
+              await chatCoordinator.loadMessages(messages, currentId);
               logger.debug("loadChatSessions:补拉当前会话消息", {
                 sessionId: currentId,
                 fromCache: cached != null,
@@ -1506,7 +1506,7 @@ export const createSessionSlice: StateCreator<
       bumpClientSessionEpoch(id);
       set({ currentSessionId: id, currentTempSession: null });
       const t4 = performance.now();
-      await chatCoordinator.loadMessages(messages);
+      await chatCoordinator.loadMessages(messages, id);
       logger.info("switchChatSession:④setMessages 完成", {
         seq,
         sessionId: id,

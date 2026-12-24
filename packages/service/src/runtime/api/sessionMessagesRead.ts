@@ -857,13 +857,31 @@ export class SessionMessagesRead {
     // N-55（2026-09-20，长会话读性能）：**派生结果缓存**。
     // 实测：3847 事件 / 192 消息的长会话，热读 ~34ms —— 其中"读 events"已被 EventLogStorage 的
     // 事件快照缓存覆盖（P1-2），余下主要是**每次重算派生**（聚合 + 覆盖 + 块合并 + 去重）。
-    // 指纹 = tailSeq + 投影规模/末条 id + 压缩区间数：任一变化即失效重算（无 TTL，正确性靠指纹）。
+    // 指纹同时纳入兼容 overlay、metadata（编辑覆盖/删除墓碑/压缩区间内容）与投影版本，
+    // 任一变化都必须失效，否则热路径会绕过持久化快照返回旧消息。
     const lastProjection = projections[projections.length - 1];
+    const sessionMeta = this.deps.getSessionManager().getSession(sessionId)
+      ?.metadata as { messageOverrides?: unknown } | undefined;
+    const overlayFingerprint = createHash("sha256")
+      .update(
+        JSON.stringify({
+          legacyOverlay: legacyOverlay ?? null,
+          sessionMeta: sessionMeta ?? null,
+          compactionRanges: compactionRanges ?? [],
+          projections: projections.map((projection) => ({
+            id: projection.id,
+            lastEventSeq: projection.lastEventSeq,
+            timestamp: projection.timestamp,
+          })),
+        }),
+      )
+      .digest("hex");
     const fingerprint = [
       tailSeq,
       projections.length,
       lastProjection?.id ?? "",
       compactionRanges?.length ?? 0,
+      overlayFingerprint,
     ].join("|");
     const cached = this._derivedMessagesCache.get(sessionId);
     if (cached && cached.fingerprint === fingerprint) {
@@ -876,45 +894,43 @@ export class SessionMessagesRead {
       projections: projections.length,
       hasCached: Boolean(cached),
     });
-    // 兼容投影/编辑覆盖变化必须让持久化快照失效：把现有派生指纹与两者一起纳入 identity。
-    const sessionMeta = this.deps.getSessionManager().getSession(sessionId)
-      ?.metadata as { messageOverrides?: unknown } | undefined;
-    const snapshotStore =
+    let snapshotStore: SessionMessageSnapshotStore | null =
       head.kernelEvents !== null && head.kernelEvents !== undefined
         ? (this.deps.getMessageSnapshotStore?.() ?? null)
         : null;
     let snapshotIdentity: SessionMessageSnapshotIdentity | null = null;
     if (snapshotStore) {
-      const kernelReadHook = getSessionGatewayKernelReadProvider();
-      const generation = kernelReadHook?.readSessionGeneration
-        ? ((await kernelReadHook.readSessionGeneration(sessionId)) ?? 1)
-        : 1;
-      const sizeBytes = kernelReadHook?.readSessionSizeBytes
-        ? ((await kernelReadHook.readSessionSizeBytes(sessionId)) ?? 0)
-        : 0;
-      const overlayFingerprint = createHash("sha256")
-        .update(
-          JSON.stringify({
+      try {
+        const kernelReadHook = getSessionGatewayKernelReadProvider();
+        const generation = kernelReadHook?.readSessionGeneration
+          ? ((await kernelReadHook.readSessionGeneration(sessionId)) ?? 1)
+          : 1;
+        const sizeBytes = kernelReadHook?.readSessionSizeBytes
+          ? ((await kernelReadHook.readSessionSizeBytes(sessionId)) ?? 0)
+          : 0;
+        snapshotIdentity = {
+          formatGeneration: generation,
+          lastSeq: tailSeq,
+          sizeBytes,
+          overlayFingerprint,
+        };
+        const snapshot = await snapshotStore.load(sessionId, snapshotIdentity);
+        if (snapshot) {
+          const snapshotMessages = snapshot as DerivedSessionMessages;
+          this._derivedMessagesCache.set(sessionId, {
             fingerprint,
-            legacyOverlay: legacyOverlay ?? null,
-            sessionMeta: sessionMeta ?? null,
-          }),
-        )
-        .digest("hex");
-      snapshotIdentity = {
-        formatGeneration: generation,
-        lastSeq: tailSeq,
-        sizeBytes,
-        overlayFingerprint,
-      };
-      const snapshot = await snapshotStore.load(sessionId, snapshotIdentity);
-      if (snapshot) {
-        const snapshotMessages = snapshot as DerivedSessionMessages;
-        this._derivedMessagesCache.set(sessionId, {
-          fingerprint,
-          messages: snapshotMessages,
+            messages: snapshotMessages,
+          });
+          return cloneDerivedMessages(snapshotMessages);
+        }
+      } catch (err) {
+        // @ignore-catch — 快照/stat 属于可重建派生层；任何失败都回退事件派生，不改变读源
+        logger.warn("deriveCache:读取消息读快照失败，回退事件派生", {
+          sessionId,
+          error: err instanceof Error ? err.message : String(err),
         });
-        return cloneDerivedMessages(snapshotMessages);
+        snapshotStore = null;
+        snapshotIdentity = null;
       }
     }
     const deriveStart = Date.now();
@@ -978,11 +994,19 @@ export class SessionMessagesRead {
       messages: result as DerivedSessionMessages,
     });
     if (snapshotStore && snapshotIdentity) {
-      await snapshotStore.save(
-        sessionId,
-        snapshotIdentity,
-        result as unknown[],
-      );
+      try {
+        await snapshotStore.save(
+          sessionId,
+          snapshotIdentity,
+          result as unknown[],
+        );
+      } catch (err) {
+        // @ignore-catch — 快照写入失败不影响已派生消息返回，下次读重新派生
+        logger.warn("deriveCache:写入消息读快照失败", {
+          sessionId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
     }
     return result;
   }

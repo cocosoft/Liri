@@ -140,6 +140,21 @@ describe('canary 自动提升', () => {
     expect(after.switched).toEqual(['s-ok']);
     expect(after.disableList).toEqual(['s-disabled']);
     expect(existsSync(`${policyPath}.last-good.json`)).toBe(true);
+
+    // 二次执行幂等：已 switched 不再被计为本次提升
+    const second = await promoteShadowVerifiedSessions({
+      policyFilePath: policyPath,
+      legacySessionsDir: legacyDir,
+      kernelSessionsDir: kernelDir,
+      execute: true,
+    });
+    expect(second.candidates).toBe(0);
+    expect(second.promoted).toBe(0);
+    expect(
+      second.items.find((i) => i.sessionId === 's-ok')?.action,
+    ).toBe('not-ready');
+    const afterSecond = await new SessionCanaryPolicyStore(policyPath).load();
+    expect(afterSecond.switched).toEqual(['s-ok']);
   });
 
   test('维护命令 promote 返回结构化结果', async () => {

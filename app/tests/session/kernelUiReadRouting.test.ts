@@ -5,9 +5,22 @@
  * - getSessionEvents 支持 recent/limit 窗口读内核事件。
  */
 import { afterEach, describe, expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
 import type { LiriEvent } from '@modules/session/types/events';
-import { setSessionGatewayKernelReadProvider } from '@modules/session';
+import {
+  SessionMessageSnapshotStore,
+  setSessionGatewayKernelReadProvider,
+} from '@modules/session';
 import { SessionMessagesRead } from '@openliri/service/runtime/api/sessionMessagesRead';
+
+const roots: string[] = [];
+function newRoot(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'kernel-ui-read-'));
+  roots.push(dir);
+  return dir;
+}
 
 function ev(
   seq: number,
@@ -36,9 +49,13 @@ const kernelEvents: LiriEvent[] = [
 ];
 
 function makeReader(
-  metadata: Record<string, unknown> = {}
+  metadata: Record<string, unknown> = {},
+  snapshotStore?: SessionMessageSnapshotStore
 ): SessionMessagesRead {
   return new SessionMessagesRead({
+    ...(snapshotStore
+      ? { getMessageSnapshotStore: () => snapshotStore }
+      : {}),
     getChatManager: () =>
       ({
         _getOrCreateEventLog: () => ({
@@ -72,6 +89,14 @@ function makeReader(
 
 afterEach(() => {
   setSessionGatewayKernelReadProvider(null);
+  while (roots.length > 0) {
+    const dir = roots.pop()!;
+    try {
+      rmSync(dir, { recursive: true, force: true });
+    } catch {
+      // @ignore-catch — 临时目录清理失败不影响断言
+    }
+  }
 });
 
 describe('UI 读取接入内核事件（W4）', () => {
@@ -154,6 +179,51 @@ describe('UI 读取接入内核事件（W4）', () => {
     });
     expect(closed.liveTurnSnapshot).toBeNull();
     expect(closed.eventRevision).toBe('1:4:4');
+  });
+
+  test('metadata 编辑变化使内存派生缓存与持久化快照同时失效', async () => {
+    const root = newRoot();
+    const metadata: Record<string, unknown> = {
+      messageOverrides: { u1: { content: 'first' } },
+    };
+    const store = new SessionMessageSnapshotStore(join(root, 'kernel'));
+    setSessionGatewayKernelReadProvider(() => ({
+      readSessionEvents: async (sessionId) =>
+        sessionId === 's-ui' ? kernelEvents.slice(0, 4) : null,
+      readSessionGeneration: async () => 1,
+      readSessionSizeBytes: async () => 100,
+    }));
+    const reader = makeReader(metadata, store);
+    const first = await reader._deriveSessionMessagesFromEvents('s-ui');
+    expect(first?.[0]?.content).toBe('first');
+
+    metadata.messageOverrides = { u1: { content: 'second' } };
+    const second = await reader._deriveSessionMessagesFromEvents('s-ui');
+    expect(second?.[0]?.content).toBe('second');
+  });
+
+  test('快照文件为 null 或内核 stat 失败时回退事件派生而不抛错', async () => {
+    const root = newRoot();
+    const store = new SessionMessageSnapshotStore(join(root, 'kernel'));
+    mkdirSync(join(root, 'kernel', 's_s-ui'), { recursive: true });
+    writeFileSync(
+      join(root, 'kernel', 's_s-ui', '.messages.v1.json'),
+      'null',
+      'utf-8'
+    );
+    setSessionGatewayKernelReadProvider(() => ({
+      readSessionEvents: async (sessionId) =>
+        sessionId === 's-ui' ? kernelEvents.slice(0, 4) : null,
+      readSessionGeneration: async () => {
+        throw new Error('stat failed');
+      },
+      readSessionSizeBytes: async () => {
+        throw new Error('stat failed');
+      },
+    }));
+    const reader = makeReader({}, store);
+    const messages = await reader._deriveSessionMessagesFromEvents('s-ui');
+    expect(messages?.map((m) => m.id)).toEqual(['u1', 'a1']);
   });
 
   test('getSessionEvents 内核分支支持 recent 尾部窗口读取', async () => {

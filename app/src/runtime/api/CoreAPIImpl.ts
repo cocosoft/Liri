@@ -129,6 +129,8 @@ import type { SmartRouter, RouteDecision } from '@modules/ai';
 const logger = getLogger('runtime:api:CoreAPIImpl');
 
 let _coreApiInstance: CoreAPIImpl | null = null;
+let sharedMessageSnapshotStore: SessionMessageSnapshotStore | null = null;
+let sharedMessageSnapshotRoot = '';
 
 // C3-S1（2026-10-09）：`countConversationMessages` / `countUserMessages` 已随会话查询实现
 // 迁至 `sessionAgentOps.ts`（仅在彼处使用）。
@@ -302,9 +304,15 @@ export class CoreAPIImpl implements CoreAPI {
           this.messageMutation.filterDeletedRanges<T>(sessionId, messages),
       getMessageSnapshotStore: () => {
         const kernelDir = join(resolveScopedDataDir(), 'session-kernel');
-        return existsSync(kernelDir)
-          ? new SessionMessageSnapshotStore(kernelDir)
-          : null;
+        if (!existsSync(kernelDir)) return null;
+        if (
+          !sharedMessageSnapshotStore ||
+          sharedMessageSnapshotRoot !== kernelDir
+        ) {
+          sharedMessageSnapshotStore = new SessionMessageSnapshotStore(kernelDir);
+          sharedMessageSnapshotRoot = kernelDir;
+        }
+        return sharedMessageSnapshotStore;
       },
     });
 

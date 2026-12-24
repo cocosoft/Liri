@@ -214,6 +214,12 @@ describe('sessionMaintenanceBootstrap', () => {
         LIRI_SESSION_MAINTENANCE_INTERVAL_MS: '60000',
       } as NodeJS.ProcessEnv),
     ).toBe(60000);
+    // 超过 Node 2^31-1 上限会被 setInterval 降级为 1ms，必须拒绝
+    expect(
+      parseSessionMaintenanceIntervalMs({
+        LIRI_SESSION_MAINTENANCE_INTERVAL_MS: '2592000000',
+      } as NodeJS.ProcessEnv),
+    ).toBe(0);
   });
 
   test('无显式间隔环境变量时 bootstrap 返回 null', () => {

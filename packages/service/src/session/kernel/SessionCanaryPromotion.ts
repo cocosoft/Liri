@@ -57,6 +57,10 @@ export async function promoteShadowVerifiedSessions(
     ) {
       return { sessionId: item.sessionId, action: "skip-disabled", shadowOk };
     }
+    if (policy.switched.includes(item.sessionId)) {
+      // 幂等：已 switched 会话不再计入本次候选/提升
+      return { sessionId: item.sessionId, action: "not-ready", shadowOk };
+    }
     if (
       item.action === PREFLIGHT_ACTION.mismatch ||
       (item.shadowStatus === "compared" && !shadowOk)

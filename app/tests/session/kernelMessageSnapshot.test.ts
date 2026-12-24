@@ -81,6 +81,17 @@ describe('SessionMessageSnapshotStore', () => {
     expect(await store.load('s1', identity)).toBeNull();
   });
 
+  test('合法 JSON 但非对象（null/数组）按损坏处理并返回 null', async () => {
+    const root = newRoot();
+    const store = new SessionMessageSnapshotStore(root);
+    await store.save('s1', identity, [{ id: 'm1' }]);
+    const file = join(root, 's_s1', '.messages.v1.json');
+    writeFileSync(file, 'null', 'utf-8');
+    expect(await store.load('s1', identity)).toBeNull();
+    writeFileSync(file, '[]', 'utf-8');
+    expect(await store.load('s1', identity)).toBeNull();
+  });
+
   test('remove 后 load 返回 null', async () => {
     const store = new SessionMessageSnapshotStore(newRoot());
     await store.save('s1', identity, [{ id: 'm1' }]);

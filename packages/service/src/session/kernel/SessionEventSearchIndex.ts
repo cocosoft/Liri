@@ -5,7 +5,10 @@
  * 匹配，命中分数为各词项出现次数之和，排序稳定：score desc → timestamp asc → id asc。
  */
 import type { LiriEvent } from "../types/events";
-import { SessionFormatUnsupportedError } from "../contracts/sessionPersistenceContract";
+import {
+  SESSION_FORMAT_ERROR_KIND,
+  SessionFormatUnsupportedError,
+} from "../contracts/sessionPersistenceContract";
 import { deriveSessionSurface } from "./SessionSurfaceProjection";
 import type { SessionProjectionOverlay } from "./SessionMessageProjectionOverlay";
 
@@ -64,6 +67,7 @@ export class SessionEventSearchIndex {
       if (event.seq <= lastSeq) {
         throw new SessionFormatUnsupportedError(
           `non-monotonic event seq during search index load: ${event.seq} <= ${lastSeq}`,
+          SESSION_FORMAT_ERROR_KIND.seqGap,
         );
       }
       lastSeq = event.seq;
@@ -78,6 +82,7 @@ export class SessionEventSearchIndex {
     if (event.seq <= lastSeq) {
       throw new SessionFormatUnsupportedError(
         `non-monotonic event seq during search index append: ${event.seq} <= ${lastSeq}`,
+        SESSION_FORMAT_ERROR_KIND.seqGap,
       );
     }
     this.events.push(event);

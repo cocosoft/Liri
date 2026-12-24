@@ -31,6 +31,10 @@ export const SESSION_FORMAT_ERROR_KIND = {
   seqGap: "seq-gap",
   manifestMismatch: "manifest-mismatch",
   sourceDrift: "source-drift",
+  migrationConfig: "migration-config",
+  eventTooLarge: "event-too-large",
+  targetConflict: "target-conflict",
+  invariantViolation: "invariant-violation",
 } as const;
 
 export type SessionFormatErrorKind =
@@ -69,10 +73,18 @@ export class SessionReadOnlyError extends AppError {
 export class SessionFormatUnsupportedError extends AppError {
   readonly reason: string;
   readonly kind: SessionFormatErrorKind;
+  override readonly cause?: unknown;
   constructor(
     reason: string,
-    kind: SessionFormatErrorKind = SESSION_FORMAT_ERROR_KIND.generic,
+    kindOrOptions:
+      | SessionFormatErrorKind
+      | { kind?: SessionFormatErrorKind; cause?: unknown } = SESSION_FORMAT_ERROR_KIND.generic,
   ) {
+    const options =
+      typeof kindOrOptions === "string"
+        ? { kind: kindOrOptions }
+        : kindOrOptions;
+    const kind = options.kind ?? SESSION_FORMAT_ERROR_KIND.generic;
     super(
       `session format unsupported: ${reason}`,
       ErrorCategory.EXECUTION,
@@ -83,6 +95,7 @@ export class SessionFormatUnsupportedError extends AppError {
     this.name = "SessionFormatUnsupportedError";
     this.reason = reason;
     this.kind = kind;
+    this.cause = options.cause;
   }
 }
 

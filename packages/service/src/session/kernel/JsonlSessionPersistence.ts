@@ -433,7 +433,10 @@ async function scanEventChunks(
     while (newline !== -1) {
       const lineBuf = data.subarray(start, newline);
       if (lineBuf.length > STREAM_MAX_LINE_BYTES) {
-        throw new SessionFormatUnsupportedError("event line too large");
+        throw new SessionFormatUnsupportedError(
+          "event line too large",
+          SESSION_FORMAT_ERROR_KIND.eventTooLarge,
+        );
       }
       const line = lineBuf.toString("utf-8").trim();
       if (line) {
@@ -453,7 +456,10 @@ async function scanEventChunks(
     }
     carry = data.subarray(start);
     if (carry.length > STREAM_MAX_LINE_BYTES) {
-      throw new SessionFormatUnsupportedError("event line too large");
+      throw new SessionFormatUnsupportedError(
+          "event line too large",
+          SESSION_FORMAT_ERROR_KIND.eventTooLarge,
+        );
     }
   }
   return {
@@ -817,7 +823,10 @@ class JsonlSessionWriter implements SessionHandle {
           while (newline !== -1) {
             const lineBuf = data.subarray(start, newline);
             if (lineBuf.length > STREAM_MAX_LINE_BYTES) {
-              throw new SessionFormatUnsupportedError("event line too large");
+              throw new SessionFormatUnsupportedError(
+          "event line too large",
+          SESSION_FORMAT_ERROR_KIND.eventTooLarge,
+        );
             }
             const line = lineBuf.toString("utf-8").trim();
             if (line) {
@@ -834,6 +843,7 @@ class JsonlSessionWriter implements SessionHandle {
                 if (!next || typeof next !== "object") {
                   throw new SessionFormatUnsupportedError(
                     `${migration.name} returned invalid event at seq ${event.seq}`,
+                    SESSION_FORMAT_ERROR_KIND.migrationConfig,
                   );
                 }
                 if (
@@ -842,6 +852,7 @@ class JsonlSessionWriter implements SessionHandle {
                 ) {
                   throw new SessionFormatUnsupportedError(
                     `${migration.name} changed event identity at seq ${event.seq}`,
+                    SESSION_FORMAT_ERROR_KIND.migrationConfig,
                   );
                 }
                 migrated = next;
@@ -858,7 +869,10 @@ class JsonlSessionWriter implements SessionHandle {
           }
           carry = data.subarray(start);
           if (carry.length > STREAM_MAX_LINE_BYTES) {
-            throw new SessionFormatUnsupportedError("event line too large");
+            throw new SessionFormatUnsupportedError(
+          "event line too large",
+          SESSION_FORMAT_ERROR_KIND.eventTooLarge,
+        );
           }
         }
       }
@@ -894,6 +908,7 @@ class JsonlSessionWriter implements SessionHandle {
         if (!(await filesContentEqual(this.fsImpl, this.eventsPath, tmpPath))) {
           throw new SessionFormatUnsupportedError(
             `migration target already exists with different content: v${this.currentGeneration}`,
+            SESSION_FORMAT_ERROR_KIND.targetConflict,
           );
         }
         await this.fsImpl.rm(tmpPath, { force: true });
@@ -1069,10 +1084,16 @@ class JsonlSessionWriter implements SessionHandle {
       if (!KNOWN_SESSION_EVENT_TYPES.has(eventType)) {
         throw new SessionFormatUnsupportedError(
           `unknown event type: ${String(event.type)}`,
+          SESSION_FORMAT_ERROR_KIND.unknownEvent,
         );
       }
       const refusal = eventFormatVersionRefusal(event.schemaVersion);
-      if (refusal) throw new SessionFormatUnsupportedError(refusal);
+      if (refusal) {
+        throw new SessionFormatUnsupportedError(
+          refusal,
+          SESSION_FORMAT_ERROR_KIND.unsupportedSchema,
+        );
+      }
       if (typeof event.time !== "number" || !Number.isFinite(event.time)) {
         kernelMetrics.inc(KERNEL_METRIC.appendRejected);
         return {
@@ -1263,7 +1284,10 @@ async function readLastSeqFromTail(
       }
       if (position === 0) return 0;
       if (total >= maxTailBytes) {
-        throw new SessionFormatUnsupportedError("tail event line too large");
+        throw new SessionFormatUnsupportedError(
+          "tail event line too large",
+          SESSION_FORMAT_ERROR_KIND.eventTooLarge,
+        );
       }
     }
     return 0;
@@ -1331,7 +1355,10 @@ class JsonlSessionReader implements SessionReader {
         start = newline + 1;
         if (line) {
           if (Buffer.byteLength(line, "utf-8") > maxLineBytes) {
-            throw new SessionFormatUnsupportedError("event line too large");
+            throw new SessionFormatUnsupportedError(
+          "event line too large",
+          SESSION_FORMAT_ERROR_KIND.eventTooLarge,
+        );
           }
           const event = parseEventLine(line, this.sessionId);
           if (event.seq !== lastSeq + 1) {
@@ -1347,7 +1374,10 @@ class JsonlSessionReader implements SessionReader {
       }
       pending = text.slice(start);
       if (Buffer.byteLength(pending, "utf-8") > maxLineBytes) {
-        throw new SessionFormatUnsupportedError("event line too large");
+        throw new SessionFormatUnsupportedError(
+          "event line too large",
+          SESSION_FORMAT_ERROR_KIND.eventTooLarge,
+        );
       }
     }
     pending += decoder.end();
@@ -1356,7 +1386,10 @@ class JsonlSessionReader implements SessionReader {
       pending.trim().length > 0 &&
       Buffer.byteLength(pending, "utf-8") > maxLineBytes
     ) {
-      throw new SessionFormatUnsupportedError("event line too large");
+      throw new SessionFormatUnsupportedError(
+          "event line too large",
+          SESSION_FORMAT_ERROR_KIND.eventTooLarge,
+        );
     }
   }
 

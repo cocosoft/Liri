@@ -16,6 +16,7 @@ import type {
   SessionSummaryView,
 } from "../contracts/sessionPersistenceContract";
 import {
+  SESSION_FORMAT_ERROR_KIND,
   SessionFormatUnsupportedError,
   SessionNotFoundError,
 } from "../contracts/sessionPersistenceContract";
@@ -77,6 +78,7 @@ export class InvariantSessionPersistence implements SessionPersistencePort {
       if (violation) {
         throw new SessionFormatUnsupportedError(
           `existing event log has invariant violation: ${violation.code}`,
+          SESSION_FORMAT_ERROR_KIND.invariantViolation,
         );
       }
       state = reduceSessionReplayState(state, event);

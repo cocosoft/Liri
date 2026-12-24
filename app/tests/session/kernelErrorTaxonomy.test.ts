@@ -11,6 +11,8 @@ import {
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
+import { SessionFormatChain, defineSessionFormatMigration } from '@modules/session/kernel/SessionFormatChain';
+import { InvariantSessionPersistence } from '@modules/session/kernel/InvariantSessionPersistence';
 import {
   SESSION_FORMAT_ERROR_KIND,
   SessionFormatUnsupportedError,
@@ -81,6 +83,86 @@ describe('方向化 SessionFormatUnsupportedError.kind', () => {
     writeFileSync(join(dir, 'format.json'), '{"generation":9}', 'utf-8');
     const future = await captureError(port.openReadOnly('s-tax'));
     expect(future.kind).toBe(SESSION_FORMAT_ERROR_KIND.futureFormat);
+  });
+
+  test('构造兼容：旧构造无 kind 为 generic，options.kind 生效', () => {
+    const legacy = new SessionFormatUnsupportedError('legacy');
+    expect(legacy.kind).toBe(SESSION_FORMAT_ERROR_KIND.generic);
+    const withKind = new SessionFormatUnsupportedError('migration', {
+      kind: SESSION_FORMAT_ERROR_KIND.migrationConfig,
+      cause: 'cause-detail',
+    });
+    expect(withKind.kind).toBe(SESSION_FORMAT_ERROR_KIND.migrationConfig);
+    expect(withKind.code).toBe('SESSION_FORMAT_UNSUPPORTED');
+  });
+
+  test('SessionFormatChain 配置/链错误分类为 migration-config', () => {
+    try {
+      new SessionFormatChain(2, []);
+      throw new Error('expected chain construction to throw');
+    } catch (err) {
+      expect(err).toBeInstanceOf(SessionFormatUnsupportedError);
+      expect((err as SessionFormatUnsupportedError).kind).toBe(
+        SESSION_FORMAT_ERROR_KIND.migrationConfig,
+      );
+    }
+  });
+
+  test('event line 超限分类为 event-too-large', async () => {
+    const root = newRoot();
+    const port = new JsonlSessionPersistence(join(root, 'kernel'));
+    const dir = join(root, 'kernel', 's_s-large');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'format.json'), '{"generation":1}', 'utf-8');
+    writeFileSync(
+      join(dir, 'events.jsonl'),
+      `${'x'.repeat(16 * 1024 * 1024 + 16)}\n`,
+      'utf-8',
+    );
+    expect((await captureReadError(port, 's-large')).kind).toBe(
+      SESSION_FORMAT_ERROR_KIND.eventTooLarge,
+    );
+  });
+
+  test('迁移目标已有不同内容分类为 target-conflict', async () => {
+    const root = newRoot();
+    const kernelDir = join(root, 'kernel');
+    const portV1 = new JsonlSessionPersistence(kernelDir);
+    const writer = await portV1.openForWrite('s-conflict');
+    await writer.append({ type: 'turn/start', time: 1, data: { turn: 1 } });
+    await writer.close();
+    writeFileSync(
+      join(kernelDir, 's_s-conflict', 'events.v2.jsonl'),
+      '{"different":true}\n',
+      'utf-8',
+    );
+    const portV2 = new JsonlSessionPersistence(kernelDir, {
+      currentGeneration: 2,
+      migrations: [
+        defineSessionFormatMigration({
+          name: 'v1-to-v2',
+          fromGeneration: 1,
+          toGeneration: 2,
+          migrateEvent: (event) => ({ ...event }),
+        }),
+      ],
+    });
+    expect((await captureError(portV2.openForWrite('s-conflict'))).kind).toBe(
+      SESSION_FORMAT_ERROR_KIND.targetConflict,
+    );
+  });
+
+  test('不变量持久化拒绝分类为 invariant-violation', async () => {
+    const root = newRoot();
+    const base = new JsonlSessionPersistence(join(root, 'kernel'));
+    const writer = await base.openForWrite('s-invariant');
+    await writer.append({ type: 'turn/start', time: 1, data: { turn: 1 } });
+    await writer.append({ type: 'turn/start', time: 2, data: { turn: 1 } });
+    await writer.close();
+    const invariant = new InvariantSessionPersistence(base);
+    expect((await captureError(invariant.openForWrite('s-invariant'))).kind).toBe(
+      SESSION_FORMAT_ERROR_KIND.invariantViolation,
+    );
   });
 
   test('未知事件/损坏事件/seq 缺口分类', async () => {

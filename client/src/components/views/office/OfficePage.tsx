@@ -325,7 +325,12 @@ export default function OfficePage() {
   // --- 发送消息回调（接入真实 AI 管线）---
   // 遗留项 3：复用办公专用会话，避免每次生成文档创建新会话无限堆积
   const officeSessionIdRef = useRef<string | null>(null);
-  const handleSendMessage = useCallback(
+  /** 生成中排队待发送的消息（设计 §7.6：串行发送，避免并发请求互相冲突） */
+  const pendingSendsRef = useRef<
+    Array<{ message: string; contextRefs: OfficeContextRef[] }>
+  >([]);
+  const sendingRef = useRef(false);
+  const processSendMessage = useCallback(
     async (message: string, contextRefs: OfficeContextRef[] = []) => {
       const officeStore = useOfficeStore.getState();
       const chatStore = useChatStore.getState();
@@ -509,6 +514,40 @@ export default function OfficePage() {
       }
     },
     [t],
+  );
+
+  const handleSendMessage = useCallback(
+    async (message: string, contextRefs: OfficeContextRef[] = []) => {
+      const officeStore = useOfficeStore.getState();
+      if (sendingRef.current) {
+        // 生成中：入队并展示排队提示，待当前请求结束后按序发送
+        pendingSendsRef.current.push({ message, contextRefs });
+        officeStore.setPendingMessage(message);
+        return;
+      }
+      sendingRef.current = true;
+      let currentMessage = message;
+      let currentContextRefs = contextRefs;
+      try {
+        while (true) {
+          await processSendMessage(currentMessage, currentContextRefs);
+          const next = pendingSendsRef.current.shift();
+          if (!next) {
+            officeStore.setPendingMessage(null);
+            break;
+          }
+          officeStore.setPendingMessage(
+            pendingSendsRef.current[0]?.message ?? null,
+          );
+          currentMessage = next.message;
+          currentContextRefs = next.contextRefs;
+        }
+      } finally {
+        sendingRef.current = false;
+        officeStore.setPendingMessage(null);
+      }
+    },
+    [processSendMessage],
   );
 
   // --- 审批/系统续跑完成后同步新助手消息到办公面板 ---

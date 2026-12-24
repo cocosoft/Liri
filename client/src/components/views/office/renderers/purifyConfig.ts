@@ -82,7 +82,9 @@ const PPTX_SVG_PURIFY_CONFIG = {
   USE_PROFILES: { svg: true, svgFilters: true, html: true },
   ADD_TAGS: ["foreignObject"],
   HTML_INTEGRATION_POINTS: { foreignobject: true },
-  ALLOWED_URI_REGEXP: /^(?:(?:data|blob):|[^a-z]|[a-z+.-]+(?:[^a-z+.-:]|$))/i,
+  // 允许 http(s)/mailto/tel 导航链接与 data/blob 资源；javascript: 等危险协议仍被过滤
+  ALLOWED_URI_REGEXP:
+    /^(?:(?:https?|mailto|tel|data|blob):|[^a-z]|[a-z+.-]+(?:[^a-z+.-:]|$))/i,
   // SVG path 的 `d` 是几何数据而非 URL；URI 正则会把 `M10...` 误判为非法协议导致路径被剥空（饼图/自由形状消失）
   ADD_URI_SAFE_ATTR: ["d"],
 };

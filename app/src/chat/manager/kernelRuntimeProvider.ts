@@ -177,8 +177,7 @@ export class KernelRuntimeProvider {
       readSessionEvents: readEventsForSession,
       readSessionGeneration: (sessionId) =>
         this.readSessionGeneration(sessionId),
-      readSessionSizeBytes: (sessionId) =>
-        this.readSessionSizeBytes(sessionId),
+      readSessionSizeBytes: (sessionId) => this.readSessionSizeBytes(sessionId),
       readSessionMessages: async (sessionId) => {
         const events = await readEventsForSession(sessionId);
         if (events === null) return null;
@@ -519,6 +518,7 @@ export class KernelRuntimeProvider {
       const st = await fsStat(metadataPath);
       key = `${st.mtimeMs}:${st.size}`;
     } catch (err) {
+      // @ignore-catch — 元数据不可读（缺失/非目录）时降级为不缓存投影，由后续读取兜底
       const code = (err as NodeJS.ErrnoException).code;
       if (code === 'ENOENT' || code === 'ENOTDIR') key = 'missing';
     }
@@ -558,6 +558,7 @@ export class KernelRuntimeProvider {
       const st = await fsStat(filePath);
       key = `${st.mtimeMs}:${st.size}`;
     } catch (err) {
+      // @ignore-catch — stat 失败（非 ENOENT）时退回直接加载策略文件，由 store.load 兜底
       if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
         return store.load();
       }

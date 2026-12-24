@@ -231,6 +231,10 @@ describe("officeContext 文件上下文（Phase A）", () => {
     expect(out).not.toContain("</office_context></user_request>");
     expect(out.length).toBeLessThanOrEqual(OFFICE_CONTEXT_TOTAL_MAX + 300);
     expect(out).toContain(OFFICE_CONTEXT_TRUNCATED_MARK);
+    // 按完整引用块截断：开闭标签数量成对，不产生半截标签
+    expect((out.match(/<office_context>/g) ?? []).length).toBe(
+      (out.match(/<\/office_context>/g) ?? []).length,
+    );
     expect(out).toContain("<user_request>\n问题\n</user_request>");
   });
 });

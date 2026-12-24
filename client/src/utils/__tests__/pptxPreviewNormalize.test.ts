@@ -5,6 +5,7 @@ import {
   normalizePptxForPreview,
   PPTX_JUSTIFY_MARKER,
   PPTX_TEXT_WARP_MARKERS,
+  takePptxTextWarpAdj,
 } from "../pptxPreviewNormalize";
 
 function buildPptx(files: Record<string, string>): ArrayBuffer {
@@ -685,6 +686,34 @@ describe("normalizePptxForPreview", () => {
     );
     expect(contents[4]?.startsWith(PPTX_TEXT_WARP_MARKERS.wave2)).toBe(true);
     expect(contents[5]?.startsWith(PPTX_TEXT_WARP_MARKERS.wave1)).toBe(true);
+  });
+
+  it("弧形文字 adj 以零宽位串随标记传递，多级段落显式零缩进不被默认缩进覆盖", () => {
+    const slideXml =
+      '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" ' +
+      'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">' +
+      "<p:cSld><p:spTree>" +
+      '<p:sp><p:txBody><a:bodyPr><a:prstTxWarp prst="textArchDown">' +
+      '<a:avLst><a:gd name="adj" fmla="val 941061"/></a:avLst>' +
+      "</a:prstTxWarp></a:bodyPr>" +
+      '<a:p><a:pPr lvl="1" marL="0"/><a:r><a:t>个人操作视图</a:t></a:r></a:p>' +
+      "</p:txBody></p:sp>" +
+      "</p:spTree></p:cSld></p:sld>";
+    const output = normalizePptxForPreview(
+      buildPptx({ "ppt/slides/slide1.xml": slideXml }),
+    );
+    const xml = strFromU8(
+      unzipSync(new Uint8Array(output))["ppt/slides/slide1.xml"]!,
+    );
+    const doc = new DOMParser().parseFromString(xml, "application/xml");
+    const text = doc.getElementsByTagNameNS("*", "t")[0]?.textContent ?? "";
+    expect(text.startsWith(PPTX_TEXT_WARP_MARKERS.archDown)).toBe(true);
+    const decoded = takePptxTextWarpAdj(
+      text.slice(PPTX_TEXT_WARP_MARKERS.archDown.length),
+    );
+    expect(decoded).toEqual({ adj: 941061, rest: "个人操作视图" });
+    const pPr = doc.getElementsByTagNameNS("*", "pPr")[0];
+    expect(pPr?.getAttribute("marL")).toBe("1");
   });
 
   it("竖排文本（bodyPr vert）逐字换行以保留竖排方向", () => {

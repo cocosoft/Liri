@@ -368,6 +368,38 @@ export const PPTX_TEXT_WARP_MARKERS = {
   wave2: "\u2060\u200D\u200C\u200B",
   wave4: "\u200B\u2060\u200D\u200C",
 } as const;
+const WARP_ADJ_BITS = 25;
+const WARP_ADJ_BIT_ZERO = "\u200B";
+const WARP_ADJ_BIT_ONE = "\u200C";
+
+/** 将 prstTxWarp 的 adj 值（1/60000 度）编码为零宽位串，随标记经 pptx-viewer 传递 */
+export function encodePptxTextWarpAdj(adj: number): string {
+  const value = Math.max(
+    0,
+    Math.min(2 ** WARP_ADJ_BITS - 1, Math.round(adj)),
+  );
+  let out = "";
+  for (let i = WARP_ADJ_BITS - 1; i >= 0; i -= 1) {
+    out += (value >>> i) & 1 ? WARP_ADJ_BIT_ONE : WARP_ADJ_BIT_ZERO;
+  }
+  return out;
+}
+
+/** 解析紧跟弧形标记的零宽 adj 位串；不存在时返回 null */
+export function takePptxTextWarpAdj(
+  text: string,
+): { adj: number; rest: string } | null {
+  if (text.length < WARP_ADJ_BITS) return null;
+  let value = 0;
+  for (let i = 0; i < WARP_ADJ_BITS; i += 1) {
+    const ch = text[i];
+    if (ch === WARP_ADJ_BIT_ZERO) value *= 2;
+    else if (ch === WARP_ADJ_BIT_ONE) value = value * 2 + 1;
+    else return null;
+  }
+  return { adj: value, rest: text.slice(WARP_ADJ_BITS) };
+}
+
 const NORM_AUTOFIT_REDUCTION_PATTERN =
   /<(?:[\w-]+:)?normAutofit\b[^>]*\blnSpcReduction="[1-9]\d*"/;
 
@@ -460,6 +492,7 @@ function normalizeTextWarpMarkers(doc: Document): boolean {
     const textEl = sp.getElementsByTagNameNS("*", "t")[0];
     if (!textEl) continue;
     let marker: string;
+    let adjSuffix = "";
     if (/Wave/.test(prst)) {
       marker =
         prst === "textWave2"
@@ -471,8 +504,20 @@ function normalizeTextWarpMarkers(doc: Document): boolean {
       marker = /Down/.test(prst)
         ? PPTX_TEXT_WARP_MARKERS.archDown
         : PPTX_TEXT_WARP_MARKERS.archUp;
+      const avLst = Array.from(warp.children).find(
+        (child) => child.localName === "avLst",
+      );
+      const adjGd = avLst
+        ? Array.from(avLst.children).find(
+            (child) => child.localName === "gd" && xmlAttr(child, "name") === "adj",
+          )
+        : undefined;
+      const adjMatch = /^\s*val\s+(-?\d+)\s*$/.exec(
+        (adjGd ? xmlAttr(adjGd, "fmla") : undefined) ?? "",
+      );
+      if (adjMatch) adjSuffix = encodePptxTextWarpAdj(Number(adjMatch[1]));
     }
-    textEl.textContent = `${marker}${textEl.textContent ?? ""}`;
+    textEl.textContent = `${marker}${adjSuffix}${textEl.textContent ?? ""}`;
     changed = true;
   }
   return changed;
@@ -1549,6 +1594,12 @@ function materializeListStyle(
             changed = true;
             break;
           }
+        }
+        // pptx-viewer 对 lvl>0 且缺少 marL 的段落默认缩进 lvl*36px，且 marL="0" 会被忽略；
+        // 显式零缩进用极小正值占位，避免无项目符号的多级段落被凭空左缩进。
+        if (level > 0 && xmlAttr(pPr, "marL") === "0") {
+          pPr.setAttribute("marL", "1");
+          changed = true;
         }
         for (const group of PARAGRAPH_LEVEL_CHILD_GROUPS) {
           if (hasAnyChild(pPr, group.categories)) continue;

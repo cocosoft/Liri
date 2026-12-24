@@ -872,6 +872,34 @@ class JsonlSessionWriter implements SessionHandle {
         );
       }
 
+      // 持有写租约：清理崩溃遗留的解压临时文件（仅当前事件文件前缀）
+      try {
+        const entries = await this.fsImpl.readdir(this.dir);
+        for (const name of entries) {
+          if (
+            name.startsWith(`${path.basename(this.eventsPath)}.decompress.`) &&
+            name.endsWith(".tmp")
+          ) {
+            try {
+              await this.fsImpl.rm(path.join(this.dir, name), { force: true });
+              kernelMetrics.inc(KERNEL_METRIC.staleTempCleaned);
+            } catch (rmErr) {
+              // @ignore-catch — 单个陈旧解压临时文件清理失败不阻断写打开
+              logger.debug("kernel: 清理陈旧解压临时文件失败", {
+                sessionId: this.sessionId,
+                name,
+                error: rmErr instanceof Error ? rmErr.message : String(rmErr),
+              });
+            }
+          }
+        }
+      } catch (err) {
+        // @ignore-catch — 目录枚举失败不阻断写打开，保留后续解压/校验主流程
+        logger.debug("kernel: 枚举解压临时文件失败", {
+          sessionId: this.sessionId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
       // 冷压缩会话在首次追加前按需流式解压回正式 events 文件（持有写租约）
       try {
         await this.fsImpl.access(this.eventsPath);

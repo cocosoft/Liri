@@ -15,6 +15,7 @@ import {
   PPTX_EDGE_SPACE_MARKER,
   PPTX_JUSTIFY_MARKER,
   PPTX_TEXT_WARP_MARKERS,
+  takePptxTextWarpAdj,
 } from "./pptxPreviewNormalize";
 
 interface PptxTextWarpMatch {
@@ -45,18 +46,26 @@ function detectPptxTextWarp(text: string): PptxTextWarpMatch | null {
 }
 
 /**
- * 弧形/波浪文字近似：按字符沿二次弧线或正弦波排布并逐字切线旋转，
+ * 弧形/波浪文字近似：按字符沿椭圆弧或正弦波排布并逐字切线旋转，
  * 代替 pptx-viewer 摊平后的直线，避免多枚弧形/波浪标签相互叠压。
+ * 弧形的几何取自 PowerPoint 的预设变形：路径为内接于文本框的 1/2 椭圆弧，
+ * 文字按自然字距沿弧长排布，adj 控制弧两端内缩角度，段落对齐决定起排位置。
  */
 function renderPptxArchText(
   fo: Element,
   inner: HTMLElement,
   warp: PptxTextWarpMatch,
 ): boolean {
-  const raw = (inner.textContent ?? "")
-    .slice(warp.marker.length)
-    .replace(/\s+/g, " ")
-    .trim();
+  let raw = (inner.textContent ?? "").slice(warp.marker.length);
+  let adjDeg = 0;
+  if (warp.mode !== "wave") {
+    const decoded = takePptxTextWarpAdj(raw);
+    if (decoded) {
+      adjDeg = decoded.adj / 60000;
+      raw = decoded.rest;
+    }
+  }
+  raw = raw.replace(/\s+/g, " ").trim();
   if (!raw) return false;
   const width = Number(fo.getAttribute("width")) || inner.clientWidth || 200;
   const height = Number(fo.getAttribute("height")) || inner.clientHeight || 200;
@@ -80,30 +89,12 @@ function renderPptxArchText(
   });
   const naturalAdvance =
     advances.reduce((sum, value) => sum + value, 0) || fontSize;
-  const spanWidth = Math.max(10, width - Math.min(width * 0.08, 12) * 2);
-  // 文本按自然字距居中排在框内；超宽时只压缩字距不放大字形（此前一律拉满框宽，
-  // 短标签在旋转形变框里会被摊开并绕成小圆，如环形视图标签）
-  const spacingScale =
-    naturalAdvance > spanWidth ? spanWidth / naturalAdvance : 1;
-  const totalAdvance = naturalAdvance * spacingScale;
   const paragraph = inner.querySelector<HTMLElement>("p");
   const justify =
     paragraph?.style.justifyContent ||
     (paragraph ? getComputedStyle(paragraph).justifyContent : "") ||
     "flex-start";
   const align = justify === "center" ? "center" : justify === "flex-end" ? "right" : "left";
-  const startX =
-    align === "center"
-      ? (width - totalAdvance) / 2
-      : align === "right"
-        ? Math.max(0, width - totalAdvance)
-        : 0;
-  const archHeight = Math.max(4, Math.min(height * 0.12, spanWidth * 0.12));
-  // pptx-viewer 对变形框按顶端锚定排版：archUp 弧形贴框顶、archDown 贴框底
-  const centerY =
-    warp.mode === "archUp"
-      ? Math.min(height / 2, fontSize * 0.35)
-      : Math.max(height / 2, height - fontSize * 1.3);
   const fontStyle = [
     `font-family: ${computed.fontFamily || "sans-serif"}`,
     `font-size: ${round2(fontSize)}px`,
@@ -116,40 +107,123 @@ function renderPptxArchText(
     "style",
     "position: relative; width: 100%; height: 100%; display: block; overflow: visible; margin: 0; padding: 0;",
   );
+  // 文字沿椭圆弧排布会略超出文本框，放开 foreignObject 裁剪
+  fo.setAttribute("overflow", "visible");
   inner.textContent = "";
   let cursor = 0;
+
+  if (warp.mode === "wave") {
+    const spanWidth = Math.max(10, width - Math.min(width * 0.08, 12) * 2);
+    const spacingScale =
+      naturalAdvance > spanWidth ? spanWidth / naturalAdvance : 1;
+    const totalAdvance = naturalAdvance * spacingScale;
+    const startX =
+      align === "center"
+        ? (width - totalAdvance) / 2
+        : align === "right"
+          ? Math.max(0, width - totalAdvance)
+          : 0;
+    const archHeight = Math.max(4, Math.min(height * 0.12, spanWidth * 0.12));
+    const centerY = Math.max(height / 2, height - fontSize * 1.3);
+    chars.forEach((ch, index) => {
+      const advance = advances[index]! * spacingScale;
+      const center = cursor + advance / 2;
+      cursor += advance;
+      const t = totalAdvance <= 0 ? 0.5 : center / totalAdvance;
+      const waves = warp.waves ?? 1;
+      const amplitude = archHeight * 0.75;
+      const phase = Math.PI * 2 * waves * t;
+      const x = startX + center;
+      const y = centerY + amplitude * Math.sin(phase);
+      const slopePerPx =
+        totalAdvance <= 0
+          ? 0
+          : (amplitude * Math.PI * 2 * waves * Math.cos(phase)) / totalAdvance;
+      const angle = round2((Math.atan(slopePerPx) * 180) / Math.PI);
+      const span = (inner.namespaceURI
+        ? inner.ownerDocument.createElementNS(inner.namespaceURI, "span")
+        : inner.ownerDocument.createElement("span")) as HTMLElement;
+      span.setAttribute(
+        "style",
+        `${fontStyle}; position: absolute; margin: 0; padding: 0; white-space: pre; line-height: 1; left: ${round2(x)}px; top: ${round2(y)}px; transform: translate(-50%, -50%) rotate(${angle}deg); transform-origin: center center;`,
+      );
+      span.textContent = ch === " " ? "\u00A0" : ch;
+      inner.appendChild(span);
+    });
+    return true;
+  }
+
+  const rx = Math.max(1, width / 2);
+  const ry = Math.max(1, height / 2);
+  const inset = Math.min(
+    Math.PI / 2,
+    Math.max(0, (adjDeg * Math.PI) / 180),
+  );
+  // archUp：左→上→右（参数递增），文字顶朝椭圆外侧；archDown：左→下→右（参数递减），文字顶朝内侧
+  const startT = warp.mode === "archUp" ? Math.PI + inset : Math.PI - inset;
+  const endT = warp.mode === "archUp" ? Math.PI * 2 - inset : inset;
+  const pathSteps = 256;
+  const cumulative: number[] = [0];
+  let prevX = rx * Math.cos(startT);
+  let prevY = ry * Math.sin(startT);
+  for (let step = 1; step <= pathSteps; step += 1) {
+    const t = startT + ((endT - startT) * step) / pathSteps;
+    const x = rx * Math.cos(t);
+    const y = ry * Math.sin(t);
+    cumulative.push(
+      cumulative[step - 1]! + Math.hypot(x - prevX, y - prevY),
+    );
+    prevX = x;
+    prevY = y;
+  }
+  const pathLength = cumulative[pathSteps]!;
+  const spacingScale =
+    naturalAdvance > pathLength && naturalAdvance > 0
+      ? pathLength / naturalAdvance
+      : 1;
+  const totalAdvance = naturalAdvance * spacingScale;
+  const startOffset =
+    align === "right"
+      ? pathLength - totalAdvance
+      : align === "center"
+        ? (pathLength - totalAdvance) / 2
+        : 0;
+  const paramAtDistance = (distance: number): number => {
+    const clamped = Math.max(0, Math.min(pathLength, distance));
+    let lo = 0;
+    let hi = pathSteps;
+    while (lo + 1 < hi) {
+      const mid = (lo + hi) >> 1;
+      if (cumulative[mid]! <= clamped) lo = mid;
+      else hi = mid;
+    }
+    const segStart = cumulative[lo]!;
+    const segEnd = cumulative[lo + 1]!;
+    const fraction = segEnd > segStart ? (clamped - segStart) / (segEnd - segStart) : 0;
+    const u = (lo + fraction) / pathSteps;
+    return startT + (endT - startT) * u;
+  };
+  const upSign = warp.mode === "archUp" ? 1 : -1;
+  const dtSign = endT > startT ? 1 : -1;
   chars.forEach((ch, index) => {
     const advance = advances[index]! * spacingScale;
     const center = cursor + advance / 2;
     cursor += advance;
-    const t = totalAdvance <= 0 ? 0.5 : center / totalAdvance;
-    const x = startX + center;
-    let y: number;
-    let slopePerPx: number;
-    if (warp.mode === "wave") {
-      const waves = warp.waves ?? 1;
-      const amplitude = archHeight * 0.75;
-      const phase = Math.PI * 2 * waves * t;
-      y = centerY + amplitude * Math.sin(phase);
-      slopePerPx = totalAdvance <= 0
-        ? 0
-        : (amplitude * Math.PI * 2 * waves * Math.cos(phase)) / totalAdvance;
-    } else {
-      const sinValue = Math.sin(Math.PI * t);
-      y =
-        warp.mode === "archUp"
-          ? centerY + archHeight / 2 - archHeight * sinValue
-          : centerY - archHeight / 2 + archHeight * sinValue;
-      slopePerPx =
-        totalAdvance <= 0
-          ? 0
-          : ((warp.mode === "archUp" ? -1 : 1) *
-              archHeight *
-              Math.PI *
-              Math.cos(Math.PI * t)) /
-            totalAdvance;
-    }
-    const angle = round2((Math.atan(slopePerPx) * 180) / Math.PI);
+    const t = paramAtDistance(startOffset + center);
+    const px = rx * Math.cos(t);
+    const py = ry * Math.sin(t);
+    let nx = Math.cos(t) / rx;
+    let ny = Math.sin(t) / ry;
+    const normalLength = Math.hypot(nx, ny) || 1;
+    nx /= normalLength;
+    ny /= normalLength;
+    // 基线落在椭圆弧上，字形视觉中心略向字顶方向偏移
+    const lift = fontSize * 0.11 * upSign;
+    const x = width / 2 + px + nx * lift;
+    const y = height / 2 + py + ny * lift;
+    const tx = -rx * Math.sin(t) * dtSign;
+    const ty = ry * Math.cos(t) * dtSign;
+    const angle = round2((Math.atan2(ty, tx) * 180) / Math.PI);
     const span = (inner.namespaceURI
       ? inner.ownerDocument.createElementNS(inner.namespaceURI, "span")
       : inner.ownerDocument.createElement("span")) as HTMLElement;

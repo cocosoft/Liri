@@ -114,6 +114,9 @@ describe('Task 18 长日志读路径', () => {
     expect(readFileSync(eventsPath, 'utf-8').trim().split('\n').length).toBe(
       COUNT,
     );
+    expect(
+      readFileSync(legacyFilePath, 'utf-8').trim().split('\n').length,
+    ).toBe(COUNT);
     expect((await store.load()).disableList).toContain(sid);
   });
 });

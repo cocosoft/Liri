@@ -10,6 +10,12 @@ import type { LiriEvent } from "../types/events";
 import { REQUEST_END_OUTCOME } from "../types/eventPayloads";
 import { SUSPENSION_PHASE } from "../state/sessionInvariant";
 
+export const INTERRUPTED_TOOL_RESULT_TEXT =
+  "工具调用在记录开始后中断，未持久化结果。请先确认外部状态；仅对只读或幂等操作可直接重试。";
+export const RECOVERY_TURN_FINISH_REASON = "canceled";
+export const RECOVERY_TERMINATION_REASON = "interrupted";
+export const INTERRUPTED_TOOL_FAILURE_KIND = "tool_error";
+
 export interface OpenToolCallInfo {
   seq: number;
   toolCallId: string;

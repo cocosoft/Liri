@@ -164,6 +164,66 @@ describe('Task 17 维护 journal 恢复执行器', () => {
     expect(existsSync(journalPath)).toBe(false);
   });
 
+  test('策略文件缺失/损坏：report-only，不创建新策略文件、不中断其它报告', async () => {
+    const root = newRoot();
+    const { legacyDir, kernelDir } = setup(root);
+    const sid = 's-policy-guard';
+    const legacySessionDir = join(legacyDir, sid);
+    mkdirSync(legacySessionDir, { recursive: true });
+    const legacyFilePath = join(legacySessionDir, 'messages.jsonl');
+    writeFileSync(legacyFilePath, '{"id":"u1"}\n', 'utf-8');
+    mkdirSync(join(kernelDir, `s_${encodeURIComponent(sid)}`), {
+      recursive: true,
+    });
+    const journalPath = rollbackMaintenanceJournalPath(sid, legacyFilePath);
+    await writeMaintenanceJournal(journalPath, {
+      version: 1,
+      kind: MAINTENANCE_JOURNAL_KIND.rollback,
+      phase: MAINTENANCE_JOURNAL_PHASE.policyPending,
+      sessionId: sid,
+      startedAt: 1,
+      outputPath: legacyFilePath,
+    });
+
+    const missingPolicy = join(root, 'missing-policy.json');
+    const missing = await runSessionKernelMaintenance({
+      command: SESSION_KERNEL_COMMAND.recover,
+      legacySessionsDir: legacyDir,
+      kernelSessionsDir: kernelDir,
+      policyFilePath: missingPolicy,
+      execute: true,
+    });
+    expect(missing.command).toBe('recover');
+    if (missing.command === 'recover') {
+      expect(missing.recovery.entries[0]).toMatchObject({
+        action: 'report-only',
+        applied: false,
+        reason: 'policy-file-missing',
+      });
+      expect(missing.recovery.recovered).toBe(0);
+    }
+    expect(existsSync(missingPolicy)).toBe(false);
+    expect(existsSync(journalPath)).toBe(true);
+
+    const corruptPolicy = join(root, 'corrupt-policy.json');
+    writeFileSync(corruptPolicy, '{broken', 'utf-8');
+    const corrupt = await runSessionKernelMaintenance({
+      command: SESSION_KERNEL_COMMAND.recover,
+      legacySessionsDir: legacyDir,
+      kernelSessionsDir: kernelDir,
+      policyFilePath: corruptPolicy,
+      execute: true,
+    });
+    if (corrupt.command === 'recover') {
+      expect(corrupt.recovery.entries[0]).toMatchObject({
+        action: 'report-only',
+        applied: false,
+        reason: 'policy-file-corrupt',
+      });
+    }
+    expect(existsSync(journalPath)).toBe(true);
+  });
+
   test('缺失输出/未发布 journal/损坏 journal 保持 report-only，不猜测修复', async () => {
     const root = newRoot();
     const { legacyDir, kernelDir, policyPath } = setup(root);

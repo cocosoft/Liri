@@ -193,7 +193,7 @@ describe("loadOlderMessagesImpl — 复用整表归一化（U-05）", () => {
     expect(h.get().projectionRevision).toBe("1:12:3");
   });
 
-  it("projectionRevision 变化 ⇒ 丢弃旧分页结果，不合并到新切面", async () => {
+  it("追加导致 projectionRevision 推进：cursor 有效页仍合并并更新 revision", async () => {
     mocks.loadConversation.mockResolvedValue({
       messages: olderPage(),
       hasMore: true,
@@ -213,7 +213,13 @@ describe("loadOlderMessagesImpl — 复用整表归一化（U-05）", () => {
       projectionRevision: "rev-old",
     });
     await loadOlderMessagesImpl(h.set as never, h.get as never);
-    expect((h.get().messages as Message[]).map((m) => m.id)).toEqual(["a2"]);
+    expect((h.get().messages as Message[]).map((m) => m.id)).toEqual([
+      "u1",
+      "a1",
+    ]);
+    expect(h.get().messages[1]?.content).toContain("B");
+    expect(h.get().projectionRevision).toBe("rev-new");
+    expect(h.get().nextCursor).toBe("cursor-old");
     expect(h.get().loadingOlder).toBe(false);
   });
 

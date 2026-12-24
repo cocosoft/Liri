@@ -142,14 +142,20 @@ export class EventBasedStreamAggregator {
     return fullEvent;
   }
 
+  private trimLiveSnapshotItems(): void {
+    if (!this.liveTurnSnapshot) return;
+    while (this.liveTurnSnapshot.items.length > 200) {
+      this.liveTurnSnapshot.items.shift();
+    }
+  }
+
   private applyEventToLiveSnapshot(event: LiriEvent): void {
     if (!this.liveTurnSnapshot) return;
+    const maxTextChars = 20_000;
+    const maxToolOutputChars = 20_000;
     const data = (event.data ?? {}) as Record<string, unknown>;
     if (event.type === "turn/start") {
-      const turn = typeof data.turn === "number" ? data.turn : -1;
-      if (turn !== this.liveTurnSnapshot.turnId) {
-        this.liveTurnSnapshot = null;
-      }
+      this.liveTurnSnapshot = null;
       return;
     }
     if (event.type === "turn/end") {
@@ -170,12 +176,34 @@ export class EventBasedStreamAggregator {
         };
         this.liveTurnSnapshot.items.push(item);
       }
+      if (data.replace === true) item.content = "";
       if (typeof data.content === "string") {
-        item.content += data.content;
+        item.content = (item.content + data.content).slice(0, maxTextChars);
       }
+      this.trimLiveSnapshotItems();
       return;
     }
     if (event.type === "assistant/tool_call") {
+      const toolCallId =
+        typeof data.toolCallId === "string" ? data.toolCallId : undefined;
+      if (!toolCallId) return;
+      const itemId = `tool:${toolCallId}`;
+      let item = this.liveTurnSnapshot.items.find((i) => i.id === itemId);
+      if (!item) {
+        item = {
+          id: itemId,
+          role: "assistant",
+          content: "",
+          toolCallId,
+          completed: false,
+        };
+        this.liveTurnSnapshot.items.push(item);
+      }
+      if (typeof data.name === "string") item.toolName = data.name;
+      this.trimLiveSnapshotItems();
+      return;
+    }
+    if (event.type === "tool/result") {
       const toolCallId =
         typeof data.toolCallId === "string" ? data.toolCallId : undefined;
       if (!toolCallId) return;
@@ -191,19 +219,29 @@ export class EventBasedStreamAggregator {
         };
         this.liveTurnSnapshot.items.push(item);
       }
-      if (typeof data.name === "string") item.toolName = data.name;
+      let resultText = "";
+      if (typeof data.result === "string") resultText = data.result;
+      else if (data.result !== undefined) {
+        try {
+          resultText = JSON.stringify(data.result) ?? String(data.result);
+        } catch {
+          // @ignore-catch — 循环引用等不可序列化结果降级为 String，与 server 投影一致
+          resultText = String(data.result);
+        }
+      }
+      item.result = resultText.slice(0, maxToolOutputChars);
+      item.completed = true;
+      this.trimLiveSnapshotItems();
       return;
     }
-    if (event.type === "tool/result" || event.type === "tool/canceled") {
+    if (event.type === "tool/canceled") {
       const toolCallId =
         typeof data.toolCallId === "string" ? data.toolCallId : undefined;
       if (!toolCallId) return;
       const item = this.liveTurnSnapshot.items.find(
-        (i) => i.toolCallId === toolCallId,
+        (i) => i.id === `tool:${toolCallId}` || i.toolCallId === toolCallId,
       );
-      if (!item) return;
-      if (typeof data.result === "string") item.result = data.result;
-      item.completed = true;
+      if (item) item.completed = true;
       return;
     }
     if (event.type === "user/message") {
@@ -220,8 +258,11 @@ export class EventBasedStreamAggregator {
         };
         this.liveTurnSnapshot.items.push(item);
       }
-      if (typeof data.content === "string") item.content = data.content;
+      if (typeof data.content === "string") {
+        item.content = data.content.slice(0, maxTextChars);
+      }
       item.completed = true;
+      this.trimLiveSnapshotItems();
     }
   }
 

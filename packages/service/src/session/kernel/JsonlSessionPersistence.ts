@@ -1545,7 +1545,8 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
     const cacheKey = `${sessionId}:${storedGeneration}`;
     let prepared = this.preparedReadMigrations.get(cacheKey);
     if (!prepared || prepared.signature !== signature) {
-      let pending = this.pendingReadMigrations.get(cacheKey);
+      const pendingKey = `${cacheKey}:${signature}`;
+      let pending = this.pendingReadMigrations.get(pendingKey);
       if (!pending) {
         pending = (async () => {
           let oldBuffer: Buffer;
@@ -1564,15 +1565,28 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
             storedGeneration,
           );
           const entry = { signature, migrated };
-          this.preparedReadMigrations.set(cacheKey, entry);
+          const current = this.preparedReadMigrations.get(cacheKey);
+          if (!current || current.signature === signature) {
+            this.preparedReadMigrations.delete(cacheKey);
+            this.preparedReadMigrations.set(cacheKey, entry);
+            const maxPrepared = 16;
+            while (this.preparedReadMigrations.size > maxPrepared) {
+              const oldest = this.preparedReadMigrations.keys().next()
+                .value as string | undefined;
+              if (oldest === undefined) break;
+              this.preparedReadMigrations.delete(oldest);
+            }
+          }
           return entry;
         })();
-        this.pendingReadMigrations.set(cacheKey, pending);
-        void pending.finally(() => {
-          if (this.pendingReadMigrations.get(cacheKey) === pending) {
-            this.pendingReadMigrations.delete(cacheKey);
+        this.pendingReadMigrations.set(pendingKey, pending);
+        const cleanup = () => {
+          if (this.pendingReadMigrations.get(pendingKey) === pending) {
+            this.pendingReadMigrations.delete(pendingKey);
           }
-        });
+        };
+        // 同时注册 fulfilled/rejected 处理，避免 finally 派生 promise 产生 unhandled rejection
+        void pending.then(cleanup, cleanup);
       }
       prepared = await pending;
     }
@@ -1752,6 +1766,7 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
       ) {
         throw err;
       }
+      // @ignore-catch — format.json 缺失已由 readFormatGeneration 前序校验，不重复报错
     }
     let currentFileExists = storedGeneration === this.currentGeneration;
     if (!currentFileExists) {

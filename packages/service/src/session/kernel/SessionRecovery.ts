@@ -17,8 +17,18 @@ import type {
 import { replaySessionEvents } from "../state/sessionInvariant";
 import { SessionFormatUnsupportedError } from "../contracts/sessionPersistenceContract";
 import {
+  INTERRUPTED_TOOL_FAILURE_KIND,
+  INTERRUPTED_TOOL_RESULT_TEXT,
+  RECOVERY_TERMINATION_REASON,
+  RECOVERY_TURN_FINISH_REASON,
   planRecoveryClosers,
   RecoveryEventTracker,
+} from "../recovery/RecoveryCloserSemantics";
+export {
+  INTERRUPTED_TOOL_FAILURE_KIND,
+  INTERRUPTED_TOOL_RESULT_TEXT,
+  RECOVERY_TERMINATION_REASON,
+  RECOVERY_TURN_FINISH_REASON,
 } from "../recovery/RecoveryCloserSemantics";
 
 export interface RecoveryPlanOptions {
@@ -32,12 +42,6 @@ export interface RecoveryPlanOptions {
  * 中断工具调用的合成终态文案（对齐 DSH interruptedTurnClosers 语义）：
  * 结果未知时不得指导模型盲目重试有副作用的操作。
  */
-export const INTERRUPTED_TOOL_RESULT_TEXT =
-  "工具调用在记录开始后中断，未持久化结果。请先确认外部状态；仅对只读或幂等操作可直接重试。";
-export const RECOVERY_TURN_FINISH_REASON = "canceled";
-export const RECOVERY_TERMINATION_REASON = "interrupted";
-export const INTERRUPTED_TOOL_FAILURE_KIND = "tool_error";
-
 export function planInterruptedTurnRecovery(
   events: readonly LiriEvent[],
   options: RecoveryPlanOptions = {},

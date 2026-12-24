@@ -44,6 +44,15 @@ export class SessionFollowBuffer {
     event: LiriEvent,
     generation: number = this.generation,
   ): SessionFollowAcceptResult {
+    if (!Number.isInteger(event.seq) || event.seq <= 0) {
+      return {
+        accepted: false,
+        duplicate: false,
+        stale: false,
+        gap: true,
+        needsResync: true,
+      };
+    }
     if (generation !== this.generation) {
       return {
         accepted: false,
@@ -92,6 +101,20 @@ export class SessionFollowBuffer {
   }
 
   markResync(openingLastSeq: number, generation: number): void {
+    if (
+      !Number.isInteger(openingLastSeq) ||
+      openingLastSeq < 0 ||
+      !Number.isInteger(generation) ||
+      generation <= 0
+    ) {
+      return;
+    }
+    if (
+      generation === this.generation &&
+      openingLastSeq < this.cursorSeq
+    ) {
+      return;
+    }
     this.cursorSeq = openingLastSeq;
     this.generation = generation;
     this.pending = [];

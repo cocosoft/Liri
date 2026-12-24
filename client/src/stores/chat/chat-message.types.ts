@@ -4,7 +4,7 @@
  * 从 chat-message.slice.ts 拆出（R04-001 文件行数限制治理）。
  * 仅含 MessageSlice 接口，实现见 chat-message.slice.ts。
  */
-import type { Message, AttachedImage } from "@/types";
+import type { Message, MessageBlock, AttachedImage } from "@/types";
 import type { FileSlice } from "./chat-file.slice";
 export interface MessageSlice {
   messages: Message[];
@@ -162,6 +162,12 @@ export interface MessageSlice {
    */
   clearSessionMessages: () => Promise<void>;
   setMessages: (messages: Message[]) => void;
+  /** 把按需回补的更早过程块合并进指定消息，并推进 blocksOffset。 */
+  mergeEarlierMessageBlocks: (
+    messageId: string,
+    blocks: MessageBlock[],
+    nextOffset: number,
+  ) => void;
   /** KB-LONG-SESSION（2026-08-29）：设置"是否还有更早历史"标记（会话载入分页后） */
   setHasOlder: (hasOlder: boolean) => void;
   /** 设置分页游标（会话载入 / 加载更早之后更新；无更早历史时为 null） */

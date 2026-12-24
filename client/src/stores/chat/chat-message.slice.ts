@@ -33,6 +33,7 @@ import type {
 import { sendMessageImpl } from "./chat-message-send";
 import { streamMessageImpl } from "./chat-message-stream";
 import { setMessagesImpl } from "./chat-message-set-messages";
+import { mergeEarlierBlocksIntoMessages } from "./chat-message-block.slice";
 import {
   clearToolResultCache,
   markApprovalResolvedInMessages,
@@ -243,6 +244,21 @@ export const createMessageSlice: StateCreator<
 
     addMessage: (message: Message) => {
       set({ messages: [...get().messages, message] });
+    },
+
+    mergeEarlierMessageBlocks: (
+      messageId: string,
+      blocks: import("@/types").MessageBlock[],
+      nextOffset: number,
+    ) => {
+      const current = get().messages;
+      const next = mergeEarlierBlocksIntoMessages(
+        current,
+        messageId,
+        blocks,
+        nextOffset,
+      );
+      if (next !== current) set({ messages: next });
     },
 
     sendMessage: async (

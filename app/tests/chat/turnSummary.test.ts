@@ -11,6 +11,7 @@
 // —— 任务目标与计划全部丢失，下一轮模型只能重新规划。
 
 import { describe, expect, it } from 'bun:test';
+import { AWAITING_APPROVAL_NOTICE } from '@shared/types';
 import { persistTurnSummary } from '../../src/chat/services/context/turnSummary';
 import type { ChatSession } from '@modules/session/types/session.js';
 
@@ -76,6 +77,19 @@ describe('P2-3：跨轮对话摘要', () => {
     persistTurnSummary(session);
     const summary = String(session.metadata?.contextSummary ?? '');
     expect(summary.match(/用户指令: 继续/g)?.length).toBe(1);
+  });
+
+  it('等待审批占位消息不覆盖助手最近结论（真机 session_my00p24cd8447b8152）', () => {
+    const session = sessionWith([
+      msg('user', '这是一个足够长的任务描述，用于触发摘要生成。'),
+      msg('assistant', '上一轮实质结论：已定位根因并完成验证。'),
+      msg('assistant', AWAITING_APPROVAL_NOTICE),
+    ]);
+
+    persistTurnSummary(session);
+    const summary = String(session.metadata?.contextSummary ?? '');
+    expect(summary).toContain('助手最近结论: 上一轮实质结论');
+    expect(summary).not.toContain('等待你的审批');
   });
 
   it('负向：消息不足 3 条 / 无用户消息 ⇒ 不写摘要（零行为变更）', () => {

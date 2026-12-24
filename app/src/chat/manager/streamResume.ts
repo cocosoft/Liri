@@ -54,6 +54,7 @@ import {
 } from './resumeMessageOrder.js';
 // S2-b-1（2026-11-30，口径 B）：挂起快照的命中判定（开关默认关 ⇒ 恒 disabled）
 import { takeSuspensionForResume } from './resumeSuspension.js';
+import { persistTurnSummary } from '../services/context/turnSummary';
 // S2-b-1（3b 修复）：续跑轮的挂起点 seq 回填 + 快照写事件（与 streamFinalize 同口径）
 import { getSessionSuspensionRegistry } from '../services/SessionSuspensionRegistry';
 // L4（2026-12-12）：答复触发续跑的一次性答案注入（取走即消费）
@@ -189,6 +190,8 @@ export interface StreamResumeDeps {
    * 事件层事实（上一轮确实因审批收尾）必须保持不变。
    */
   persistMessage: (sessionId: string, message: Message) => Promise<void>;
+  /** 把内存会话 metadata（含跨轮摘要）合并落盘；缺省跳过（旧测试替身） */
+  persistSessionMetadata?: (session: ChatSession) => Promise<void>;
   /**
    * N-6（2026-11-06 真机）：续跑轮实时写 `assistant/tool_call` 事件。
    *
@@ -386,6 +389,53 @@ function resetStaleApprovalTurn(messages: Message[]): Message | null {
     return cleared.message;
   }
   return null;
+}
+
+/** 审批已落定后清理上一轮挂在消息上的陈旧收尾标记（只回写消息行，不改事件） */
+async function persistClearedApprovalTurn(
+  sessionId: string,
+  session: ChatSession,
+  deps: StreamResumeDeps
+): Promise<void> {
+  const staleApprovalTurn = resetStaleApprovalTurn(session.messages);
+  if (!staleApprovalTurn) return;
+  try {
+    await deps.persistMessage(sessionId, staleApprovalTurn);
+    logger.info('续跑：已清除上一轮「等待审批」收尾标记', {
+      sessionId,
+      messageId: staleApprovalTurn.id,
+    });
+  } catch (e) {
+    // @ignore-catch — 清理失败不阻断续跑（内存已清，下一次落盘会带上）
+    logger.warn('续跑：清理陈旧审批标记落盘失败', {
+      sessionId,
+      error: e instanceof Error ? e.message : String(e),
+    });
+  }
+}
+
+/** 续跑最终消息落盘 → 刷新跨轮摘要 → 合并持久化会话 metadata */
+async function persistResumeFinalMessage(
+  sessionId: string,
+  session: ChatSession,
+  assistantMessage: Message,
+  deps: StreamResumeDeps
+): Promise<void> {
+  await deps.emitMessageProjection({
+    type: 'message/append',
+    sessionId,
+    message: assistantMessage,
+  });
+  persistTurnSummary(session);
+  try {
+    await deps.persistSessionMetadata?.(session);
+  } catch (err) {
+    // @ignore-catch — 摘要持久化失败不阻断续跑收尾（内存已更新）
+    logger.warn('续跑：跨轮摘要持久化失败（继续收尾）', {
+      sessionId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
 }
 
 /**
@@ -598,22 +648,7 @@ export class ChatStreamResume {
       // `requires_action`（侧栏「待审批」）。仍在等审批时保留标记与提示，界面继续如实显示等待。
       // 只回写消息行（不追加事件）：事件层"上一轮确实因审批收尾"是历史事实，不改写。
       if (stillWaitingApproval === 0) {
-        const staleApprovalTurn = resetStaleApprovalTurn(session.messages);
-        if (staleApprovalTurn) {
-          try {
-            await deps.persistMessage(sessionId, staleApprovalTurn);
-            logger.info('续跑：已清除上一轮「等待审批」收尾标记', {
-              sessionId,
-              messageId: staleApprovalTurn.id,
-            });
-          } catch (e) {
-            // @ignore-catch — 清理失败不阻断续跑（内存已清，下一次落盘会带上）
-            logger.warn('续跑：清理陈旧审批标记落盘失败', {
-              sessionId,
-              error: e instanceof Error ? e.message : String(e),
-            });
-          }
-        }
+        await persistClearedApprovalTurn(sessionId, session, deps);
       }
 
       if (remainingToolCalls.length === 0) {
@@ -1177,12 +1212,12 @@ export class ChatStreamResume {
           __toolCallsWritten: true,
         };
       }
-      // S0（2026-12-11）：只 emit 投影事件（写盘细节由订阅者决定）
-      void deps.emitMessageProjection({
-        type: 'message/append',
+      await persistResumeFinalMessage(
         sessionId,
-        message: assistantMessage,
-      });
+        session,
+        assistantMessage,
+        deps
+      );
 
       return assistantMessage;
     } finally {

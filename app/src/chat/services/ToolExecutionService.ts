@@ -947,6 +947,37 @@ export class ToolExecutionService {
     });
     if (preflightResult) return preflightResult;
 
+    // ── 未知工具 fail-fast（2026-12-25，真机 session_my00p24cd8447b8152）──
+    // 模型误调不存在的工具时，ToolRegistry 会返回 not_found；若先走权限链，
+    // 同参数重试触发「非幂等重试」规则会为注定失败的工具发一张审批白卡。
+    // 因此在权限/审批之前先查工具是否存在，未知工具直接如实返回 not_found。
+    const registryProbe = this.deps.getToolRegistry() as {
+      getTool?: (name: string) => unknown;
+    } | null;
+    if (registryProbe && typeof registryProbe.getTool === 'function') {
+      let registeredTool: unknown = true;
+      try {
+        registeredTool = registryProbe.getTool(normalizedToolCall.name);
+      } catch {
+        // @ignore-catch — 探测异常时交回原执行入口，避免把加载失败误报成未知工具
+      }
+      if (!registeredTool) {
+        const notFound = `Tool ${normalizedToolCall.name} not found`;
+        logger.warn('executeTool: 未知工具直接拒绝（不进入权限/审批链）', {
+          toolName: normalizedToolCall.name,
+          toolCallId: toolCall.id,
+          sessionId: toolCall.sessionId,
+        });
+        return {
+          toolCallId: toolCall.id,
+          toolName: normalizedToolCall.name,
+          result: null,
+          error: notFound,
+          failureKind: 'not_found',
+        };
+      }
+    }
+
     // ── 权限检查（T3 stage 3，2026-11-17：实现外移 `./permissionGate`，行为逐字保留）──
     // 四条出口（ask 已批准 / ask 待审批 / ask 审批通道不可用 / DENY）与判上下文透传均不变。
     // P2-6（2026-12-05）：先解析本次执行的 cwd —— 权限层判定相对路径/越界时与实际执行同源，

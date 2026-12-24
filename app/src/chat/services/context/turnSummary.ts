@@ -7,6 +7,7 @@
 // 对外符号与实现逐字搬迁，行为与日志 module 名（`chat:context-pipeline`）均不变。
 
 import { getLogger } from '@openliri/infra/monitoring';
+import { stripAwaitingApprovalNotice } from '@shared/types';
 import type { ChatSession } from '@modules/session/types/session.js';
 import { stripThinkResponseTags } from './thinkTags';
 
@@ -73,7 +74,9 @@ export function persistTurnSummary(session: ChatSession): void {
   const lastAssistantText = [...session.messages]
     .reverse()
     .filter((m) => m.role === 'assistant')
-    .map((m) => stripThinkResponseTags(textOf(m)).trim())
+    .map((m) =>
+      stripAwaitingApprovalNotice(stripThinkResponseTags(textOf(m))).trim()
+    )
     .find((text) => text.length > 0);
   const conclusion = lastAssistantText
     ? `- 助手最近结论: ${firstSummaryLine(lastAssistantText, 200)}`

@@ -149,6 +149,10 @@ describe("normalizePptxForPreview", () => {
         '<a:srgbClr val="112233"><a:tint val="50000"/></a:srgbClr>' +
         "</a:solidFill></a:ln></p:spPr></p:sp>" +
         "<p:sp><p:spPr><a:solidFill><a:sysClr val=\"window\" lastClr=\"FFFFFF\"/></a:solidFill></p:spPr></p:sp>" +
+        "<p:sp><p:spPr><a:solidFill><a:schemeClr val=\"accent5\"/></a:solidFill></p:spPr></p:sp>" +
+        "<p:sp><p:spPr><a:prstGeom prst=\"roundRect\"><a:avLst/></a:prstGeom></p:spPr>" +
+        "<p:style><a:fontRef idx=\"minor\"><a:schemeClr val=\"bg1\"/></a:fontRef></p:style>" +
+        "<p:txBody><a:bodyPr/><a:p><a:r><a:rPr lang=\"zh-CN\"/><a:t>白字</a:t></a:r></a:p></p:txBody></p:sp>" +
         "</p:spTree></p:cSld></p:sld>",
       "ppt/slides/_rels/slide1.xml.rels":
         '<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/></Relationships>',
@@ -162,6 +166,7 @@ describe("normalizePptxForPreview", () => {
         '<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="../theme/theme1.xml"/></Relationships>',
       "ppt/theme/theme1.xml":
         '<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:themeElements><a:clrScheme name="t">' +
+        '<a:lt1><a:sysClr val="window" lastClr="FFFFFF"/></a:lt1>' +
         '<a:accent5><a:srgbClr val="4472C4"/></a:accent5>' +
         "</a:clrScheme></a:themeElements></a:theme>",
     };
@@ -176,6 +181,20 @@ describe("normalizePptxForPreview", () => {
     // tint 50%：112233 → 889199（向白色混合一半）
     expect(xml).toContain('val="889199"');
     expect(xml).toContain('val="FFFFFF"');
+    // 无变换的 schemeClr 也按所属主题固化为 srgbClr（避免多主题取色错误）
+    expect(xml).not.toContain('val="accent5"');
+    expect(xml).toContain('val="4472C4"');
+    // p:style/fontRef 的默认文字颜色落到无颜色 run 上（bg1 解析为白色）
+    const doc = new DOMParser().parseFromString(xml, "application/xml");
+    const textRun = Array.from(
+      doc.getElementsByTagNameNS("*", "r"),
+    ).find((r) => (r.textContent ?? "").includes("白字"))!;
+    expect(
+      textRun
+        .getElementsByTagNameNS("*", "rPr")[0]!
+        .getElementsByTagNameNS("*", "srgbClr")[0]!
+        .getAttribute("val"),
+    ).toBe("FFFFFF");
   });
 
   it("非占位符缺省字号补 18pt，占位符保持留给母版样式继承", () => {
@@ -447,6 +466,35 @@ describe("normalizePptxForPreview", () => {
     expect(
       secondRPr.getElementsByTagNameNS("*", "srgbClr")[0]!.getAttribute("val"),
     ).toBe("0055AA");
+  });
+
+  it("flowChartOffpageConnector 改写为带下尖角的 custGeom 路径", () => {
+    const slideXml =
+      '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" ' +
+      'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree>' +
+      "<p:sp><p:nvSpPr><p:cNvPr id=\"9\" name=\"offpage\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>" +
+      "<p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"914400\" cy=\"914400\"/></a:xfrm>" +
+      "<a:prstGeom prst=\"flowChartOffpageConnector\"><a:avLst/></a:prstGeom>" +
+      "<a:solidFill><a:srgbClr val=\"4472C4\"/></a:solidFill></p:spPr></p:sp>" +
+      "</p:spTree></p:cSld></p:sld>";
+    const output = normalizePptxForPreview(
+      buildPptx({ "ppt/slides/slide1.xml": slideXml }),
+    );
+    const xml = strFromU8(
+      unzipSync(new Uint8Array(output))["ppt/slides/slide1.xml"]!,
+    );
+    expect(xml).not.toContain("flowChartOffpageConnector");
+    const doc = new DOMParser().parseFromString(xml, "application/xml");
+    const points = Array.from(doc.getElementsByTagNameNS("*", "pt")).map(
+      (pt) => [pt.getAttribute("x"), pt.getAttribute("y")],
+    );
+    expect(points).toEqual([
+      ["0", "0"],
+      ["100000", "0"],
+      ["100000", "80000"],
+      ["50000", "100000"],
+      ["0", "80000"],
+    ]);
   });
 
   it("弧形/曲线文字（prstTxWarp arch/curve 族）注入零宽标记供预览层还原", () => {

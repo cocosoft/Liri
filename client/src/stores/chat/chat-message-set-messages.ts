@@ -657,7 +657,11 @@ export function setMessagesImpl(
         lastMsg.role === "assistant" &&
         // N-5：端点态（暂停/失败/空输出/中止）各自成气泡，不与相邻片段合并
         !lastAssistantWasTerminal &&
-        !terminal
+        !terminal &&
+        // 带 blocksOffset 的消息是传输层裁剪过的分页消息：合并会拼接不同消息的
+        // 局部 blocks 并丢失 offset 语义，必须保留独立消息以便按需回补更早过程块。
+        !(typeof lastMsg.blocksOffset === "number" && lastMsg.blocksOffset > 0) &&
+        !(typeof msg.blocksOffset === "number" && msg.blocksOffset > 0)
       ) {
         // 检测：完全相同 content 的重复 assistant → 跳过
         const lastContent = lastMsg.content ?? "";

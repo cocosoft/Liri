@@ -2,7 +2,7 @@
  * T11：故障指标聚合健康门禁与维护 doctor 只读入口。
  */
 import { afterEach, describe, expect, test } from 'bun:test';
-import { mkdtempSync, rmSync } from 'fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import {
@@ -15,6 +15,8 @@ import {
   SESSION_KERNEL_COMMAND,
   runSessionKernelMaintenance,
 } from '@modules/session/kernel/SessionKernelMaintenance';
+import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
+import { snapshotPathForSession } from '@modules/session/kernel/SessionProjectionSnapshot';
 
 const roots: string[] = [];
 function newRoot(): string {
@@ -55,9 +57,7 @@ describe('T11 故障指标与 doctor', () => {
       KERNEL_METRIC.compressionFailures,
     ] as const) {
       const snap = { ...kernelMetrics.snapshot(), [key]: 1 };
-      expect(evaluateKernelHealth(snap).level).toBe(
-        KERNEL_HEALTH_LEVEL.warn
-      );
+      expect(evaluateKernelHealth(snap).level).toBe(KERNEL_HEALTH_LEVEL.warn);
     }
   });
 
@@ -74,6 +74,37 @@ describe('T11 故障指标与 doctor', () => {
     if (result.command === 'doctor') {
       expect(result.health.metrics).toBeDefined();
       expect(Array.isArray(result.health.sessions)).toBe(true);
+      expect(result.health.derivedCache.snapshotFiles).toBe(0);
+    }
+  });
+
+  test('doctor 区分事实源与派生缓存：损坏投影快照单独统计，不影响会话可读性', async () => {
+    const root = newRoot();
+    const kernelDir = join(root, 'kernel');
+    const port = new JsonlSessionPersistence(kernelDir);
+    const writer = await port.openForWrite('s-doctor');
+    await writer.append({
+      type: 'turn/start',
+      time: 1,
+      data: { turn: 1 },
+      schemaVersion: 1,
+    });
+    await writer.close();
+    const snapPath = snapshotPathForSession(kernelDir, 's-doctor');
+    mkdirSync(join(kernelDir, 's_s-doctor'), { recursive: true });
+    writeFileSync(snapPath, '{broken-snapshot', 'utf-8');
+    const result = await runSessionKernelMaintenance({
+      command: SESSION_KERNEL_COMMAND.doctor,
+      legacySessionsDir: join(root, 'legacy'),
+      kernelSessionsDir: kernelDir,
+    });
+    expect(result.command).toBe('doctor');
+    if (result.command === 'doctor') {
+      expect(result.health.readableSessions).toBe(1);
+      expect(result.health.derivedCache.snapshotFiles).toBe(1);
+      expect(result.health.derivedCache.corruptedSnapshotSessions).toEqual([
+        's-doctor',
+      ]);
     }
   });
 });

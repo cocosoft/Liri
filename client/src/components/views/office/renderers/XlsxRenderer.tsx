@@ -2108,7 +2108,17 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
                             ...(isFrozenCol
                               ? { left: rowHeaderWidth + frozenColLefts[c]! }
                               : {}),
-                            zIndex: 5,
+                            // 冻结单元格必须有实色背景，遮挡滚动到其下方的非冻结单元格内容
+                            ...(baseStyle?.backgroundColor
+                              ? {}
+                              : { backgroundColor: "#ffffff" }),
+                            // 冻结行需盖住下方冻结列单元格，行列交叉处最高
+                            zIndex:
+                              isFrozenRow && isFrozenCol
+                                ? 15
+                                : isFrozenRow
+                                  ? 10
+                                  : 5,
                           }
                         : {};
                     const cellStyle = isFrozenRow || isFrozenCol

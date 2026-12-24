@@ -6,8 +6,9 @@
  * ② `createAlwaysOnBridge()` 的四阶段（discovery → workspace → execution → report）；
  * ③ `bootstrapAlwaysOn()` 的开关语义（关 ⇒ 零注册；开 ⇒ 注册 + 启动；路径缺失跳过）。
  */
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, spyOn } from 'bun:test';
 
+import { AlwaysOnManager } from '../../../src/tasks/alwayson/AlwaysOnManager';
 import {
   extractJsonObject,
   parseAlwaysOnPlan,
@@ -18,7 +19,6 @@ import {
   createAlwaysOnBridge,
 } from '../../../src/tasks/alwayson/AlwaysOnBridge';
 import { bootstrapAlwaysOn } from '../../../src/tasks/alwayson/AlwaysOnBootstrap';
-import type { AlwaysOnManager } from '../../../src/tasks/alwayson/AlwaysOnManager';
 import type { DiscoveryPlan } from '../../../src/tasks/alwayson/types';
 
 const PLAN_JSON = JSON.stringify({
@@ -621,13 +621,33 @@ describe('U-02 bootstrapAlwaysOn（开关语义）', () => {
       createBridge: () => bridge,
       pathExists: () => true,
     });
-    // 仍注册（运行期可经 getRuntime(id).start() 恢复），但调度被停掉
+    // 仍注册（运行期可经 getRuntime(id).start() 恢复），但调度从未被启动
     expect(result.registered).toEqual(['p1', 'p2']);
     expect(result.started).toBe(true);
     // 全局 gate 始终开；项目级暂停单独记（门控原因 ⇒ project_disabled）
     expect(calls.gateStates).toEqual([true, true]);
     expect(calls.pausedStates).toEqual([false, true]);
-    expect(calls.runtimeStopped).toEqual(['p2']);
+    // 2026-12-25：暂停项目不再先 start 再 stop（避免启动风暴）
+    expect(calls.runtimeStopped).toEqual([]);
     expect(calls.started).toBe(1);
+  });
+
+  it('AlwaysOnManager.start 跳过项目级暂停的 runtime（不再 start 后 stop）', () => {
+    const manager = new AlwaysOnManager();
+    const active = manager.registerProject('active', process.cwd());
+    const paused = manager.registerProject('paused', process.cwd());
+    paused.gates.setProjectPaused(true);
+    const activeStart = spyOn(active, 'start').mockImplementation(() => {});
+    const pausedStart = spyOn(paused, 'start').mockImplementation(() => {});
+    try {
+      manager.start();
+
+      expect(activeStart).toHaveBeenCalledTimes(1);
+      expect(pausedStart).not.toHaveBeenCalled();
+    } finally {
+      activeStart.mockRestore();
+      pausedStart.mockRestore();
+      manager.stop();
+    }
   });
 });

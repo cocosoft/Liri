@@ -85,7 +85,7 @@ export function bootstrapAlwaysOn(
     timeoutMinutes: DEFAULT_ALWAYSON_CONFIG.execution.timeoutMinutes,
   };
   const registered: string[] = [];
-  /** 显式暂停的项目：仍注册（便于运行期恢复），但 `manager.start()` 后立即停掉调度 */
+  /** 显式暂停的项目：仍注册（便于运行期恢复），manager.start() 会跳过其运行时 */
   const paused: AlwaysOnRuntime[] = [];
 
   /**
@@ -133,9 +133,9 @@ export function bootstrapAlwaysOn(
   }
 
   deps.manager.start();
-  // 2026-11-03：`start()` 会启动全部已注册运行时 ⇒ 显式暂停的项目随后停掉调度
-  // （运行期在设置里恢复时再 `runtime.start()`，见 `alwaysOnEntry` 的 config:changed 订阅）
-  for (const runtime of paused) runtime.stop();
+  // 2026-12-25：manager.start() 已跳过项目级暂停的 runtime（不再先启动再逐个 stop，
+  // 消除启动时 55 个暂停项目的 start/stop 定时器与日志风暴）。运行期在设置里恢复时
+  // 仍由 `alwaysOnEntry` 的 config:changed 订阅调用 `runtime.start()`。
   cg3Log('tasks:alwayson:bootstrap', 'info', 'started', {
     projects: registered.length,
     paused: paused.length,

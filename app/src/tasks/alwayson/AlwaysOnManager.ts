@@ -69,15 +69,19 @@ export class AlwaysOnManager {
     return this.runtimes.get(projectId);
   }
 
-  /** 启动所有项目 */
+  /** 启动所有项目（2026-12-25：跳过项目级暂停的 runtime，避免先 start 再 stop） */
   start(): void {
     if (this.enabled) return;
     this.enabled = true;
-    for (const [id, rt] of this.runtimes) {
+    let started = 0;
+    for (const [, rt] of this.runtimes) {
+      if (rt.gates.snapshot().projectPaused) continue;
       rt.start();
+      started += 1;
     }
     cg3Log('tasks:alwayson:manager', 'info', 'allStarted', {
-      count: this.runtimes.size,
+      count: started,
+      skippedPaused: this.runtimes.size - started,
     });
   }
 

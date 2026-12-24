@@ -143,4 +143,9 @@ export interface SessionPersistencePort {
   list(): Promise<SessionSummaryView[]>;
   /** 可选：只读 stat 快照（generation/lastSeq/可选 sizeBytes），不读取正文 */
   stat?(sessionId: string): Promise<SessionStatView>;
+  /** 可选：在会话独占写租约内执行维护操作（活跃 writer 存在时拒绝） */
+  withSessionWriteLease?<T>(
+    sessionId: string,
+    fn: () => Promise<T>,
+  ): Promise<T>;
 }

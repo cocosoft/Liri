@@ -83,6 +83,45 @@ describe('服务端 live turn 投影（T10）', () => {
     expect(projection.snapshot()).toBeNull();
   });
 
+  test('文本上限、assistant/text replace 与 tool/canceled 终态语义', () => {
+    const projection = new ServerLiveTurnProjection({
+      maxTextChars: 5,
+      retention: LIVE_ITEM_RETENTION.inProgressOnly,
+    });
+    projection.observeEvent(ev(1, 'turn/start', { turn: 1 }));
+    projection.observeEvent(
+      ev(2, 'assistant/text', { messageId: 'a1', content: 'hello' })
+    );
+    projection.observeEvent(
+      ev(3, 'assistant/text', { messageId: 'a1', content: 'world' })
+    );
+    const snap1 = projection.snapshot();
+    expect(
+      snap1?.items.find((i) => i.id === 'a1')?.content.length
+    ).toBeLessThanOrEqual(5);
+    projection.observeEvent(
+      ev(4, 'assistant/text', {
+        messageId: 'a1',
+        content: 'new',
+        replace: true,
+      })
+    );
+    expect(
+      projection.snapshot()?.items.find((i) => i.id === 'a1')?.content
+    ).toBe('new');
+    projection.observeEvent(
+      ev(5, 'assistant/tool_call', {
+        messageId: 'a1',
+        toolCallId: 't1',
+        name: 'x',
+      })
+    );
+    projection.observeEvent(ev(6, 'tool/canceled', { toolCallId: 't1' }));
+    expect(
+      projection.snapshot()?.items.some((i) => i.toolCallId === 't1')
+    ).toBe(false);
+  });
+
   test('inProgressItemsOnly 只保留进行中项；maxItems 有界；新 turn 替换旧状态', () => {
     const projection = new ServerLiveTurnProjection({
       retention: LIVE_ITEM_RETENTION.inProgressOnly,

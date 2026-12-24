@@ -768,6 +768,7 @@ export class SessionAgentOps {
       limit?: number;
       before?: number;
       maxVisible?: number;
+      cursor?: string;
       includeTaskMessages?: boolean;
     }
   ): Promise<{
@@ -784,6 +785,9 @@ export class SessionAgentOps {
       lastEventSeq?: number;
     }>;
     hasMore: boolean;
+    nextCursor?: string;
+    backwardsCursor?: string;
+    projectionRevision?: string;
   }> {
     return this.deps
       .getSessionMessagesRead()
@@ -830,6 +834,7 @@ export class SessionAgentOps {
     /** 更早方向是否还有事件（向前补页用；与 `hasMore` 对称） */
     hasEarlier: boolean;
     hasMore: boolean;
+    liveTurnSnapshot?: import('@modules/session').LiveTurnSnapshot | null;
   }> {
     return this.deps
       .getSessionMessagesRead()
@@ -1002,8 +1007,7 @@ export class SessionAgentOps {
       (s) =>
         (
           persistedById.get(s.id)?.metadata as
-            | { temporary?: unknown }
-            | undefined
+            { temporary?: unknown } | undefined
         )?.temporary !== true
     );
     const persistedStatus = new Map<string, string | undefined>();
@@ -1018,8 +1022,7 @@ export class SessionAgentOps {
       persistedCountsMeta.set(
         s.id,
         (persistedById.get(s.id)?.metadata as
-          | Record<string, unknown>
-          | undefined) ?? {}
+          Record<string, unknown> | undefined) ?? {}
       );
     });
     // 多租户 P1：`getSessions()` 是**进程级内存 Map**（含其他身份的会话）⇒
@@ -1562,8 +1565,7 @@ export class SessionAgentOps {
       maxFileSize: params.options?.maxFileSize as number | undefined,
       includeMetadata: params.options?.includeMetadata as boolean | undefined,
       formatSpecific: params.options?.formatSpecific as
-        | Record<string, unknown>
-        | undefined,
+        Record<string, unknown> | undefined,
     };
 
     return this.deps.getConverterEngine().convertFile(params.filePath, options);

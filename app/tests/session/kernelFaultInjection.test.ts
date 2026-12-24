@@ -100,6 +100,34 @@ describe('T11 故障指标与 doctor', () => {
     }
   });
 
+  test('doctor/soak 能发现 list 跳过的损坏 format 会话', async () => {
+    const root = newRoot();
+    const kernelDir = join(root, 'kernel');
+    const badDir = join(kernelDir, 's_s-bad-format');
+    mkdirSync(badDir, { recursive: true });
+    writeFileSync(join(badDir, 'format.json'), '{broken', 'utf-8');
+    const doctor = await runSessionKernelMaintenance({
+      command: SESSION_KERNEL_COMMAND.doctor,
+      legacySessionsDir: join(root, 'legacy'),
+      kernelSessionsDir: kernelDir,
+    });
+    expect(doctor.command).toBe('doctor');
+    if (doctor.command === 'doctor') {
+      expect(doctor.health.totalSessions).toBe(1);
+      expect(doctor.health.unreadableSessions).toBe(1);
+    }
+    const soak = await runSessionKernelMaintenance({
+      command: SESSION_KERNEL_COMMAND.soak,
+      legacySessionsDir: join(root, 'legacy'),
+      kernelSessionsDir: kernelDir,
+    });
+    expect(soak.command).toBe('soak');
+    if (soak.command === 'soak') {
+      expect(soak.soak.ok).toBe(false);
+      expect(soak.soak.failures).toContain('unreadableSessions');
+    }
+  });
+
   test('doctor 区分事实源与派生缓存：损坏投影快照单独统计，不影响会话可读性', async () => {
     const root = newRoot();
     const kernelDir = join(root, 'kernel');

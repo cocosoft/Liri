@@ -93,6 +93,27 @@ function normalizeStringList(value: unknown): string[] {
   return [...seen].sort();
 }
 
+function parseStoredSessionCanaryPolicy(raw: unknown): SessionCanaryPolicy {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new Error("invalid policy payload: expected object");
+  }
+  const record = raw as Record<string, unknown>;
+  if (typeof record.mode !== "string" || !VALID_MODES.has(record.mode)) {
+    throw new Error(`invalid policy mode: ${String(record.mode)}`);
+  }
+  for (const field of ["allowlist", "disableList", "switched"] as const) {
+    const value = record[field];
+    if (value === undefined) continue;
+    if (
+      !Array.isArray(value) ||
+      value.some((item) => typeof item !== "string")
+    ) {
+      throw new Error(`invalid policy ${field}: expected string array`);
+    }
+  }
+  return normalizeSessionCanaryPolicy(raw);
+}
+
 export function normalizeSessionCanaryPolicy(
   raw: unknown,
 ): SessionCanaryPolicy {
@@ -361,7 +382,7 @@ export class SessionCanaryPolicyStore {
     const backupPath = `${this.filePath}${POLICY_BACKUP_SUFFIX}`;
     try {
       const raw = await fs.readFile(backupPath, "utf-8");
-      return normalizeSessionCanaryPolicy(JSON.parse(raw));
+      return parseStoredSessionCanaryPolicy(JSON.parse(raw));
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
       logger.warn("canaryPolicy: 读取 last-good 备份失败", {
@@ -400,7 +421,7 @@ export class SessionCanaryPolicyStore {
       throw new SessionCanaryPolicyCorruptionError(this.filePath, reason);
     }
     try {
-      const parsed = normalizeSessionCanaryPolicy(JSON.parse(raw));
+      const parsed = parseStoredSessionCanaryPolicy(JSON.parse(raw));
       this.lastLoadStatus = {
         status: POLICY_LOAD_STATUS.ok,
         degraded: false,

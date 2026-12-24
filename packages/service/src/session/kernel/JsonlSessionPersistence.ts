@@ -421,9 +421,9 @@ function parseLogBuffer(buffer: Buffer, sessionId: string): ParsedLog {
     validBytes = offset;
     if (!line) continue;
     const event = parseEventLine(line, sessionId);
-    if (event.seq <= lastSeq) {
+    if (event.seq !== lastSeq + 1) {
       throw new SessionFormatUnsupportedError(
-        `non-monotonic event seq: ${event.seq} <= ${lastSeq}`,
+        `non-contiguous event seq: expected ${lastSeq + 1}, got ${event.seq}`,
       );
     }
     lastSeq = event.seq;
@@ -999,7 +999,7 @@ async function readLastSeqFromTail(
     let position = st.size;
     const chunks: Buffer[] = [];
     let total = 0;
-    const maxTailBytes = 2 * 1024 * 1024;
+    const maxTailBytes = 16 * 1024 * 1024 + 1;
     while (position > 0) {
       const len = Math.min(64 * 1024, position);
       position -= len;
@@ -1071,26 +1071,21 @@ class JsonlSessionReader implements SessionReader {
     private readonly eventsPath: string,
     private readonly preloadedEvents?: readonly LiriEvent[],
     private readonly compressed: boolean = false,
+    private readonly fsImpl: typeof fs = fs,
   ) {}
 
-  async *readAll(): AsyncIterable<LiriEvent> {
-    if (this.preloadedEvents) {
-      for (const event of this.preloadedEvents) yield event;
-      return;
-    }
-    try {
-      await fs.access(this.eventsPath);
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === "ENOENT") return;
-      throw err;
-    }
+  private async *iteratePath(
+    filePath: string,
+    compressed: boolean,
+  ): AsyncIterable<LiriEvent> {
+    await this.fsImpl.access(filePath);
     const decoder = new StringDecoder("utf8");
     let pending = "";
     let lastSeq = 0;
     const maxLineBytes = 16 * 1024 * 1024;
-    const stream = this.compressed
-      ? createReadStream(this.eventsPath).pipe(createGunzip())
-      : createReadStream(this.eventsPath);
+    const stream = compressed
+      ? createReadStream(filePath).pipe(createGunzip())
+      : createReadStream(filePath);
     for await (const chunk of stream) {
       const text = pending + decoder.write(chunk as Buffer);
       let start = 0;
@@ -1103,9 +1098,9 @@ class JsonlSessionReader implements SessionReader {
             throw new SessionFormatUnsupportedError("event line too large");
           }
           const event = parseEventLine(line, this.sessionId);
-          if (event.seq <= lastSeq) {
+          if (event.seq !== lastSeq + 1) {
             throw new SessionFormatUnsupportedError(
-              `non-monotonic event seq: ${event.seq} <= ${lastSeq}`,
+              `non-contiguous event seq: expected ${lastSeq + 1}, got ${event.seq}`,
             );
           }
           lastSeq = event.seq;
@@ -1128,6 +1123,43 @@ class JsonlSessionReader implements SessionReader {
     }
   }
 
+  async *readAll(): AsyncIterable<LiriEvent> {
+    if (this.preloadedEvents) {
+      for (const event of this.preloadedEvents) yield event;
+      return;
+    }
+    const alternate = this.compressed
+      ? { path: this.eventsPath.slice(0, -3), compressed: false }
+      : { path: `${this.eventsPath}.gz`, compressed: true };
+    const candidates = [
+      { path: this.eventsPath, compressed: this.compressed },
+      alternate,
+    ];
+    let yieldedAny = false;
+    for (let i = 0; i < candidates.length; i += 1) {
+      const candidate = candidates[i];
+      let yieldedInAttempt = false;
+      try {
+        for await (const event of this.iteratePath(
+          candidate.path,
+          candidate.compressed,
+        )) {
+          yieldedInAttempt = true;
+          yieldedAny = true;
+          yield event;
+        }
+        return;
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+          if (yieldedInAttempt || yieldedAny) throw err;
+          if (i === candidates.length - 1) return;
+          continue;
+        }
+        throw err;
+      }
+    }
+  }
+
   async read(offset = 0, length?: number): Promise<LiriEvent[]> {
     if (!Number.isInteger(offset) || offset < 0) {
       throw new RangeError(`invalid read offset: ${offset}`);
@@ -1138,9 +1170,9 @@ class JsonlSessionReader implements SessionReader {
     const out: LiriEvent[] = [];
     let index = 0;
     for await (const event of this.readAll()) {
+      if (length !== undefined && out.length >= length) break;
       if (index >= offset) out.push(event);
       index += 1;
-      if (length !== undefined && out.length >= length) break;
     }
     return out;
   }
@@ -1233,6 +1265,7 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
         resolved.path,
         undefined,
         resolved.compressed,
+        this.fsImpl,
       );
     }
     // 只读迁移：在内存中按相邻链转换旧代事件，不修改旧文件/不发布新代
@@ -1254,6 +1287,8 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
       this.currentGeneration,
       currentEventsPath,
       migrated,
+      false,
+      this.fsImpl,
     );
   }
 

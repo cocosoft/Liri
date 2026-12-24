@@ -467,6 +467,31 @@ describe("EventBasedStreamAggregator — M3-1", () => {
     ).toBe(20_000);
   });
 
+  it("稀疏基线缺失当前 turn 消息时用 liveTurnSnapshot 补全渲染消息", async () => {
+    await agg.init([], SID, {
+      liveTurnSnapshot: {
+        turnId: 1,
+        status: 0,
+        items: [
+          { id: "u-snap", role: "user", content: "question", completed: true },
+          {
+            id: "a-snap",
+            role: "assistant",
+            content: "full snapshot answer",
+            completed: false,
+          },
+        ],
+      } as never,
+    });
+    const messages = agg.deriveMessages();
+    const answer = messages.find((m) => m.id === "a-snap");
+    expect(answer?.content).toBe("full snapshot answer");
+    expect(answer?.blocks?.[0]).toMatchObject({
+      type: "text",
+      content: "full snapshot answer",
+    });
+  });
+
   it("新 turn/start 清空服务端 liveTurnSnapshot", async () => {
     await agg.init([], SID, {
       liveTurnSnapshot: {

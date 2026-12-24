@@ -982,6 +982,19 @@ async function launchDaemon(options: LaunchOptions): Promise<void> {
     await import('./entrypoints/channelRuntime');
   await startChannelsForDaemon();
 
+  // 可选后台会话内核维护：默认关闭，仅显式配置 LIRI_SESSION_MAINTENANCE_INTERVAL_MS 时启动。
+  try {
+    const { startSessionMaintenanceBootstrap } = await import(
+      './bootstrap/sessionMaintenanceBootstrap.js'
+    );
+    startSessionMaintenanceBootstrap();
+  } catch (err) {
+    // @ignore-catch — 后台维护启动失败不阻塞 DAEMON 常驻
+    logger.warn('会话内核后台维护调度器启动失败（非关键）', {
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+
   // 启动完成汇总（2026-09-29，台账「另案 ⑦」）：DAEMON 下 `launch()` 尾部**永不执行**
   //（本函数末尾 `await new Promise` 永久挂起）⇒ 若不在此产出，「启动完成 / 阶段耗时 /
   // 就绪兜底 / profileReport」在 DAEMON 下永远不会出现。此点即 DAEMON 的"启动完成"时刻

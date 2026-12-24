@@ -65,8 +65,8 @@ export interface XlsxCellData extends XlsxCellStyle {
   colSpan?: number;
   /** 纯色填充背景（#RRGGBB，来自 SheetJS cell.s；无填充缺省） */
   fill?: string;
-  /** 条件格式数据条（比例 0–1 与颜色） */
-  dataBar?: { ratio: number; color: string };
+  /** 条件格式数据条（宽度比例 0–1、可选左起点 startRatio 与颜色；正负混合时以 0 为轴） */
+  dataBar?: { ratio: number; color: string; startRatio?: number };
   /** 条件格式图标集符号 */
   icon?: string;
   /** 超链接（外部地址或内部位置） */

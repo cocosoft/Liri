@@ -307,7 +307,7 @@ interface OutlineToggleState {
 }
 
 /** 预览缓存载荷版本（新增样式/隐藏表字段后旧缓存需重解析） */
-const XLSX_PREVIEW_CACHE_VERSION = 20;
+const XLSX_PREVIEW_CACHE_VERSION = 21;
 
 /** 合并单元格填充与字体/边框/对齐样式为内联 style（选区/搜索以半透明叠加层覆盖） */
 function buildCellInlineStyle(
@@ -321,12 +321,23 @@ function buildCellInlineStyle(
     backgroundLayers.push(`linear-gradient(${fillOverlay}, ${fillOverlay})`);
   }
   if (cell.dataBar) {
-    const pct = Math.max(
+    const startPct = Math.max(
       0,
-      Math.min(100, Math.round(cell.dataBar.ratio * 1000) / 10),
+      Math.min(100, Math.round((cell.dataBar.startRatio ?? 0) * 1000) / 10),
+    );
+    const endPct = Math.max(
+      startPct,
+      Math.min(
+        100,
+        Math.round(
+          ((cell.dataBar.startRatio ?? 0) + cell.dataBar.ratio) * 1000,
+        ) / 10,
+      ),
     );
     backgroundLayers.push(
-      `linear-gradient(to right, ${cell.dataBar.color} 0, ${cell.dataBar.color} ${pct}%, transparent ${pct}%, transparent 100%)`,
+      startPct > 0
+        ? `linear-gradient(to right, transparent 0, transparent ${startPct}%, ${cell.dataBar.color} ${startPct}%, ${cell.dataBar.color} ${endPct}%, transparent ${endPct}%, transparent 100%)`
+        : `linear-gradient(to right, ${cell.dataBar.color} 0, ${cell.dataBar.color} ${endPct}%, transparent ${endPct}%, transparent 100%)`,
     );
   }
   if (cell.fill) {

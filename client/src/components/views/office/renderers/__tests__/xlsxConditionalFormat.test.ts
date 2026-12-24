@@ -222,6 +222,86 @@ describe("xlsxConditionalFormat 条件格式解析与求值", () => {
     expect(results.get("2:0")?.icon).toBe("●");
   });
 
+  it("三色色阶按 cfvo 阈值（非等距）插值", () => {
+    const blocks = [
+      {
+        sqref: "A1:A4",
+        rules: [
+          {
+            type: "colorScale",
+            priority: 1,
+            formulas: [],
+            colorScale: {
+              cfvo: [
+                { type: "min" },
+                { type: "percent", value: "75" },
+                { type: "max" },
+              ],
+              colors: ["#FF0000", "#FFFF00", "#00FF00"],
+            },
+          },
+        ],
+      },
+    ];
+    const data = new Map<string, number>([
+      ["A1", 0],
+      ["A2", 50],
+      ["A3", 75],
+      ["A4", 100],
+    ]);
+    const results = computeXlsxConditionalFormats(
+      blocks,
+      (r, c) => String(data.get(XLSX.utils.encode_cell({ r, c })) ?? ""),
+      (r, c) => data.get(XLSX.utils.encode_cell({ r, c })),
+      { startRow: 0, startCol: 0, rowCount: 4, colCount: 1 },
+    );
+    expect(results.get("0:0")?.fill).toBe("#FF0000");
+    // 50 位于 min(0) 与中值阈值(75) 之间的 2/3 处
+    expect(results.get("1:0")?.fill).toBe("#FFAA00");
+    expect(results.get("2:0")?.fill).toBe("#FFFF00");
+    expect(results.get("3:0")?.fill).toBe("#00FF00");
+  });
+
+  it("数据条在正负混合区间以 0 为轴区分左右延伸", () => {
+    const blocks = [
+      {
+        sqref: "A1:A3",
+        rules: [
+          {
+            type: "dataBar",
+            priority: 1,
+            formulas: [],
+            dataBar: {
+              cfvo: [{ type: "min" }, { type: "max" }],
+              color: "#638EC6",
+              showValue: true,
+            },
+          },
+        ],
+      },
+    ];
+    const data = new Map<string, number>([
+      ["A1", -10],
+      ["A2", 0],
+      ["A3", 20],
+    ]);
+    const results = computeXlsxConditionalFormats(
+      blocks,
+      (r, c) => String(data.get(XLSX.utils.encode_cell({ r, c })) ?? ""),
+      (r, c) => data.get(XLSX.utils.encode_cell({ r, c })),
+      { startRow: 0, startCol: 0, rowCount: 3, colCount: 1 },
+    );
+    const neg = results.get("0:0")?.dataBar;
+    const zero = results.get("1:0")?.dataBar;
+    const pos = results.get("2:0")?.dataBar;
+    expect(neg?.startRatio).toBeCloseTo(0);
+    expect(neg?.ratio).toBeCloseTo(1 / 3);
+    expect(zero?.startRatio).toBeCloseTo(1 / 3);
+    expect(zero?.ratio).toBe(0);
+    expect(pos?.startRatio).toBeCloseTo(1 / 3);
+    expect(pos?.ratio).toBeCloseTo(2 / 3);
+  });
+
   it("条件格式覆盖样式写入表格模型（含空白条件单元格）", () => {
     const formats = extractXlsxConditionalFormats(makeConditionalWorkbook());
     const blocks = formats.get("数据")!;

@@ -86,6 +86,10 @@ export class KernelSessionRuntime {
   private readonly port: SessionPersistencePort;
   private readonly caches = new Map<string, SessionProjectionCache>();
   private readonly cacheGenerations = new Map<string, number>();
+  private readonly eventsCache = new Map<
+    string,
+    { generation: number; lastSeq: number; events: LiriEvent[] }
+  >();
   private readonly searchIndexes = new Map<string, SessionEventSearchIndex>();
   private readonly projectionSnapshots: SessionProjectionSnapshotStore | null;
 
@@ -129,12 +133,17 @@ export class KernelSessionRuntime {
   }
 
   async readAllEvents(sessionId: string): Promise<LiriEvent[]> {
-    const cache = this.caches.get(sessionId);
-    if (cache) {
+    const cachedEvents = this.eventsCache.get(sessionId);
+    if (cachedEvents) {
       try {
         const stat = await this.readStat(sessionId);
-        if (this.validMemoryCache(sessionId, stat)) {
-          return cache.getEvents();
+        if (
+          stat.generation === cachedEvents.generation &&
+          stat.lastSeq === cachedEvents.lastSeq
+        ) {
+          this.eventsCache.delete(sessionId);
+          this.eventsCache.set(sessionId, cachedEvents);
+          return cachedEvents.events;
         }
       } catch {
         // @ignore-catch — stat 不可用时回退只读打开，保持原有读取/错误语义
@@ -148,6 +157,18 @@ export class KernelSessionRuntime {
       }
     } finally {
       await reader.close();
+    }
+    const lastSeq = events.length > 0 ? events[events.length - 1].seq : 0;
+    this.eventsCache.delete(sessionId);
+    this.eventsCache.set(sessionId, {
+      generation: reader.generation,
+      lastSeq,
+      events,
+    });
+    while (this.eventsCache.size > MAX_SESSION_PROJECTION_CACHES) {
+      const oldest = this.eventsCache.keys().next().value;
+      if (oldest === undefined) break;
+      this.eventsCache.delete(oldest);
     }
     return events;
   }

@@ -17,6 +17,25 @@ import {
 import { MCPConnection } from './MCPConnection';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 
+/** 配置等价比较（键序无关；用于 addServer 幂等与变更判定） */
+function sameServerConfig(a: MCPServerConfig, b: MCPServerConfig): boolean {
+  return canonicalConfig(a) === canonicalConfig(b);
+}
+
+function canonicalConfig(value: unknown): string {
+  if (Array.isArray(value)) {
+    return `[${value.map(canonicalConfig).join(',')}]`;
+  }
+  if (value && typeof value === 'object') {
+    const obj = value as Record<string, unknown>;
+    return `{${Object.keys(obj)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${canonicalConfig(obj[key])}`)
+      .join(',')}}`;
+  }
+  return JSON.stringify(value) ?? 'undefined';
+}
+
 /**
  * 服务器统计信息
  */
@@ -71,8 +90,17 @@ export class MCPServerManager {
 
   /**
    * 添加服务器
+   *
+   * 2026-12-25（真机 session 启动取证）：DocModule 会对同一 officecli 多次调用
+   * addServer；原实现每次新建 MCPConnection 覆盖 map（旧实例未断开）。同名同配置
+   * 必须幂等；配置变更时先断开旧连接再替换，避免旧连接/子进程泄漏。
    */
   addServer(name: string, config: MCPServerConfig): void {
+    const existing = this.servers.get(name);
+    if (existing) {
+      if (sameServerConfig(existing.getConfig(), config)) return;
+      existing.disconnect();
+    }
     const connection = new MCPConnection(name, config);
     this.servers.set(name, connection);
     this.toolCache.set(name, new Map());
@@ -443,7 +471,11 @@ export class MCPServerManager {
   private startAutoReconnect(): void {
     this.autoReconnectInterval = setInterval(async () => {
       const serversToReconnect = Array.from(this.servers.entries()).filter(
-        ([_, connection]) => {
+        ([name, connection]) => {
+          // 2026-12-25（真机取证）：存在 C1 投影的服务器（如 DocModule 直连的 officecli）
+          // 生命周期由 MCPConnectionManager 负责；自研 connection 恒为 DISCONNECTED，
+          // 若参与自动重连会再 spawn 一个 MCP 子进程并泄漏。投影存在 ⇒ 跳过。
+          if (this.projections.has(name)) return false;
           const status = connection.getStatus();
           return (
             status === MCPServerStatus.DISCONNECTED ||

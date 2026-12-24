@@ -33,7 +33,7 @@
  *
  * 本测试用**独立实例**（`new MCPServerManager()`），不污染全局单例。
  */
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, spyOn } from 'bun:test';
 import { MCPServerManager } from '@openliri/mcp/MCPServerManager';
 import { MCPServerStatus } from '@openliri/mcp/types';
 import type { MCPServerConfig } from '@openliri/mcp/types';
@@ -102,5 +102,72 @@ describe('MCPServerManager 连接投影（C-3）', () => {
 
     const info = manager.getServerInfos().find((i) => i.name === 's5');
     expect(info?.status).toBe(MCPServerStatus.DISCONNECTED);
+  });
+
+  it('同名同配置重复 addServer 幂等：不替换连接、不重复注册', () => {
+    const manager = new MCPServerManager();
+    manager.addServer('same-cfg', STDIO_CFG);
+    const first = manager.getServer('same-cfg');
+
+    manager.addServer('same-cfg', STDIO_CFG);
+
+    expect(manager.getServer('same-cfg')).toBe(first);
+    expect(manager.listServers()).toEqual(['same-cfg']);
+  });
+
+  it('同名配置变更 addServer：先断开旧连接再替换实例', () => {
+    const manager = new MCPServerManager();
+    manager.addServer('changed-cfg', STDIO_CFG);
+    const oldConnection = manager.getServer('changed-cfg')!;
+    const disconnectSpy = spyOn(oldConnection, 'disconnect').mockImplementation(
+      () => {}
+    );
+    const nextConfig: MCPServerConfig = { type: 'stdio', command: 'noop2' };
+
+    manager.addServer('changed-cfg', nextConfig);
+
+    expect(disconnectSpy).toHaveBeenCalledTimes(1);
+    expect(manager.getServer('changed-cfg')).not.toBe(oldConnection);
+    expect(manager.getServer('changed-cfg')?.getConfig()).toEqual(nextConfig);
+  });
+
+  it('autoReconnect 跳过有 C1 投影的服务器，仅重连无投影的自研连接', async () => {
+    const intervals: Array<{ fn: () => unknown; ms?: number }> = [];
+    const intervalSpy = spyOn(globalThis, 'setInterval').mockImplementation(
+      ((fn: (...args: unknown[]) => unknown, ms?: number) => {
+        intervals.push({ fn: () => fn(), ms });
+        return 0 as unknown as ReturnType<typeof setInterval>;
+      }) as typeof setInterval
+    );
+    const manager = new MCPServerManager();
+    try {
+      await manager.initialize();
+      const autoReconnect = intervals.find((i) => i.ms === 60000)?.fn;
+      expect(typeof autoReconnect).toBe('function');
+
+      // C1（DocModule SDK 直连）已连接的 officecli 类服务器：投影 CONNECTED
+      manager.addServer('projected', STDIO_CFG);
+      const projected = manager.getServer('projected')!;
+      const projectedConnect = spyOn(projected, 'connect').mockResolvedValue(
+        false
+      );
+      manager.setProjection('projected', {
+        status: MCPServerStatus.CONNECTED,
+        tools: [],
+      });
+
+      // 无投影的自研服务器仍应由 MCPServerManager 自己重连
+      manager.addServer('legacy', STDIO_CFG);
+      const legacy = manager.getServer('legacy')!;
+      const legacyConnect = spyOn(legacy, 'connect').mockResolvedValue(false);
+
+      await autoReconnect!();
+
+      expect(projectedConnect).not.toHaveBeenCalled();
+      expect(legacyConnect).toHaveBeenCalledTimes(1);
+    } finally {
+      intervalSpy.mockRestore();
+      await manager.closeAll();
+    }
   });
 });

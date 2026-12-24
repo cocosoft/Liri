@@ -450,8 +450,8 @@ function makePrintSetupWorkbookBlob(): Blob {
   return new Blob([zipSync(files)]);
 }
 
-/** 手工补丁构造带行分组（第 2–4 行 outlineLevel=1）的工作簿 */
-function makeOutlineWorkbookBlob(): Blob {
+/** 手工补丁构造带行分组（第 2–4 行 outlineLevel=1）的工作簿；anchorHidden 时隐藏分组下方锚点行 */
+function makeOutlineWorkbookBlob(anchorHidden = false): Blob {
   const wb = XLSX.utils.book_new();
   const ws = XLSX.utils.aoa_to_sheet([
     ["表头"],
@@ -468,6 +468,12 @@ function makeOutlineWorkbookBlob(): Blob {
     sheet = sheet.replace(
       new RegExp(`(<row\\b[^>]*?\\br="${rowNo}"[^>]*?)(/?>)`),
       '$1 outlineLevel="1"$2',
+    );
+  }
+  if (anchorHidden) {
+    sheet = sheet.replace(
+      /(<row\b[^>]*?\br="5"[^>]*?)(\/?>)/,
+      '$1 hidden="1"$2',
     );
   }
   files["xl/worksheets/sheet1.xml"] = strToU8(sheet);
@@ -873,6 +879,27 @@ describe("XlsxRenderer 表格预览", () => {
     fireEvent.click(screen.getByTestId("xlsx-row-group-toggle"));
     expect(screen.getByText("一")).toBeInTheDocument();
     expect(screen.getByText("三")).toBeInTheDocument();
+  });
+
+  it("分组下方锚点行被隐藏时折叠按钮顺延到其他可见行", async () => {
+    downloadMock.mockResolvedValue({
+      ok: true,
+      data: makeOutlineWorkbookBlob(true),
+    });
+    render(<XlsxRenderer file={file} />);
+    await screen.findByText("表头");
+    expect(screen.queryByText("合计")).toBeNull();
+
+    const toggle = screen.getByTestId("xlsx-row-group-toggle");
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(toggle);
+    expect(screen.queryByText("一")).toBeNull();
+    expect(screen.queryByText("二")).toBeNull();
+    expect(screen.queryByText("三")).toBeNull();
+    expect(screen.getByTestId("xlsx-row-group-toggle")).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
   });
 
   it("列分组可折叠/展开（折叠后隐藏分组列）", async () => {

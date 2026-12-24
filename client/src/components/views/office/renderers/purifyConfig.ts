@@ -83,6 +83,8 @@ const PPTX_SVG_PURIFY_CONFIG = {
   ADD_TAGS: ["foreignObject"],
   HTML_INTEGRATION_POINTS: { foreignobject: true },
   ALLOWED_URI_REGEXP: /^(?:(?:data|blob):|[^a-z]|[a-z+.-]+(?:[^a-z+.-:]|$))/i,
+  // SVG path 的 `d` 是几何数据而非 URL；URI 正则会把 `M10...` 误判为非法协议导致路径被剥空（饼图/自由形状消失）
+  ADD_URI_SAFE_ATTR: ["d"],
 };
 
 /**

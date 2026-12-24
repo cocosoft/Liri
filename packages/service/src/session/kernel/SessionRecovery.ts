@@ -16,6 +16,7 @@ import type {
 } from "../contracts/sessionPersistenceContract";
 import { replaySessionEvents } from "../state/sessionInvariant";
 import { SessionFormatUnsupportedError } from "../contracts/sessionPersistenceContract";
+import { broadcastSessionEvent } from "./SessionEventBroadcast";
 import {
   INTERRUPTED_TOOL_FAILURE_KIND,
   INTERRUPTED_TOOL_RESULT_TEXT,
@@ -129,6 +130,19 @@ export async function recoverInterruptedTurns(
       throw new SessionFormatUnsupportedError(
         `recovery closer append failed: ${JSON.stringify(results)}`,
       );
+    }
+    for (let i = 0; i < plan.length; i += 1) {
+      const input = plan[i];
+      const result = results[i];
+      if (!input || !result?.ok) continue;
+      broadcastSessionEvent({
+        type: input.type,
+        schemaVersion: input.schemaVersion ?? 1,
+        seq: result.seq,
+        time: input.time,
+        sessionId,
+        data: input.data,
+      } as LiriEvent);
     }
     return { planned: plan.length, appended, results };
   } finally {

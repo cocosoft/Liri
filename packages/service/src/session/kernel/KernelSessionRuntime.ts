@@ -47,6 +47,10 @@ import { InvariantSessionPersistence } from "./InvariantSessionPersistence";
 import { exportKernelEventsToLegacyMessages } from "./KernelLegacyExport";
 import { KERNEL_METRIC, kernelMetrics } from "./SessionKernelMetrics";
 import { SessionProjectionSnapshotStore } from "./SessionProjectionSnapshot";
+import {
+  makeProjectionRevision,
+  type SessionObservation,
+} from "./SessionObservation";
 
 export const KERNEL_RUNTIME_REASON = {
   factSourceLegacy: "FACT_SOURCE_LEGACY",
@@ -146,11 +150,7 @@ export class KernelSessionRuntime {
     return cache;
   }
 
-  async project(sessionId: string): Promise<{
-    summary: SessionSummaryProjection;
-    surface: SessionSurfaceProjection;
-    lastSeq: number;
-  }> {
+  async observe(sessionId: string): Promise<SessionObservation> {
     if (this.projectionSnapshots) {
       const stat = await this.readStat(sessionId);
       const identity = {
@@ -162,9 +162,17 @@ export class KernelSessionRuntime {
       if (cached) {
         kernelMetrics.inc(KERNEL_METRIC.snapshotHit);
         return {
-          summary: cached.summary,
-          surface: cached.surface,
+          sessionId,
+          generation: stat.generation,
           lastSeq: stat.lastSeq,
+          eventCount: cached.eventCount,
+          projectionRevision: makeProjectionRevision(
+            stat.generation,
+            stat.lastSeq,
+            cached.eventCount,
+          ),
+          summary: cached.snapshot.summary,
+          surface: cached.snapshot.surface,
         };
       }
       const cache = await this.refreshCache(sessionId);
@@ -177,13 +185,47 @@ export class KernelSessionRuntime {
         cache.eventCount,
       );
       kernelMetrics.inc(KERNEL_METRIC.snapshotRebuild);
-      return { summary, surface, lastSeq: cache.lastSeq };
+      return {
+        sessionId,
+        generation: stat.generation,
+        lastSeq: cache.lastSeq,
+        eventCount: cache.eventCount,
+        projectionRevision: makeProjectionRevision(
+          stat.generation,
+          cache.lastSeq,
+          cache.eventCount,
+        ),
+        summary,
+        surface,
+      };
     }
+    const stat = await this.readStat(sessionId);
     const cache = await this.refreshCache(sessionId);
     return {
+      sessionId,
+      generation: stat.generation,
+      lastSeq: cache.lastSeq,
+      eventCount: cache.eventCount,
+      projectionRevision: makeProjectionRevision(
+        stat.generation,
+        cache.lastSeq,
+        cache.eventCount,
+      ),
       summary: cache.getSummary(),
       surface: cache.getSurface(),
-      lastSeq: cache.lastSeq,
+    };
+  }
+
+  async project(sessionId: string): Promise<{
+    summary: SessionSummaryProjection;
+    surface: SessionSurfaceProjection;
+    lastSeq: number;
+  }> {
+    const observation = await this.observe(sessionId);
+    return {
+      summary: observation.summary,
+      surface: observation.surface,
+      lastSeq: observation.lastSeq,
     };
   }
 

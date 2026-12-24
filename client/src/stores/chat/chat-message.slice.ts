@@ -219,6 +219,8 @@ export const createMessageSlice: StateCreator<
     messages: [],
     hasOlder: false,
     oldestSeq: null,
+    nextCursor: null,
+    projectionRevision: null,
     loadingOlder: false,
     isSending: false,
     isInputBlocked: false,
@@ -527,6 +529,12 @@ export const createMessageSlice: StateCreator<
 
     setOldestSeq: (seq: number | null) => {
       set({ oldestSeq: seq });
+    },
+    setHistoryPaging: (
+      nextCursor: string | null,
+      projectionRevision: string | null,
+    ) => {
+      set({ nextCursor, projectionRevision });
     },
 
     loadOlderMessages: async () => {

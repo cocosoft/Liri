@@ -162,6 +162,61 @@ describe("loadOlderMessagesImpl — 复用整表归一化（U-05）", () => {
     expect(h.get().loadingOlder).toBe(false);
   });
 
+  it("优先使用服务端 nextCursor，并更新 nextCursor/projectionRevision", async () => {
+    mocks.loadConversation.mockResolvedValue({
+      messages: olderPage(),
+      hasMore: true,
+      nextCursor: "cursor-older",
+      projectionRevision: "1:12:3",
+    });
+    const current = msg({
+      id: "a2",
+      role: "assistant",
+      content: "B",
+      firstEventSeq: 4,
+    });
+    const h = harness({
+      messages: [current],
+      oldestSeq: 4,
+      nextCursor: "cursor-current",
+      projectionRevision: "1:12:3",
+    });
+    await loadOlderMessagesImpl(h.set as never, h.get as never);
+    const call = mocks.loadConversation.mock.calls[0];
+    expect(call?.[0]).toBe(SID);
+    expect(call?.[1]).toMatchObject({
+      limit: 30,
+      cursor: "cursor-current",
+      maxVisible: 10,
+    });
+    expect(h.get().nextCursor).toBe("cursor-older");
+    expect(h.get().projectionRevision).toBe("1:12:3");
+  });
+
+  it("projectionRevision 变化 ⇒ 丢弃旧分页结果，不合并到新切面", async () => {
+    mocks.loadConversation.mockResolvedValue({
+      messages: olderPage(),
+      hasMore: true,
+      nextCursor: "cursor-old",
+      projectionRevision: "rev-new",
+    });
+    const current = msg({
+      id: "a2",
+      role: "assistant",
+      content: "B",
+      firstEventSeq: 4,
+    });
+    const h = harness({
+      messages: [current],
+      oldestSeq: 4,
+      nextCursor: "cursor-current",
+      projectionRevision: "rev-old",
+    });
+    await loadOlderMessagesImpl(h.set as never, h.get as never);
+    expect((h.get().messages as Message[]).map((m) => m.id)).toEqual(["a2"]);
+    expect(h.get().loadingOlder).toBe(false);
+  });
+
   it("SESS-05b：同会话 epoch 已推进 ⇒ 旧分页结果丢弃且不清理新请求 loading 态", async () => {
     const pending = deferred<{ messages: Message[]; hasMore: boolean }>();
     mocks.loadConversation.mockReturnValue(pending.promise);

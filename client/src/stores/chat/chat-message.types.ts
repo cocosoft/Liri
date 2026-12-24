@@ -17,6 +17,10 @@ export interface MessageSlice {
    * 且 `hasMore` 恒为 true，更早历史永远取不到）。
    */
   oldestSeq: number | null;
+  /** Task 16：服务端稳定历史分页 cursor（优先于 oldestSeq/before） */
+  nextCursor: string | null;
+  /** 当前读取切面的 projectionRevision（变化时丢弃过期分页页） */
+  projectionRevision: string | null;
   /** 加载更早历史消息进行中（防重） */
   loadingOlder: boolean;
   isSending: boolean;
@@ -162,6 +166,11 @@ export interface MessageSlice {
   setHasOlder: (hasOlder: boolean) => void;
   /** 设置分页游标（会话载入 / 加载更早之后更新；无更早历史时为 null） */
   setOldestSeq: (seq: number | null) => void;
+  /** 设置服务端稳定 cursor 与 projectionRevision */
+  setHistoryPaging: (
+    nextCursor: string | null,
+    projectionRevision: string | null,
+  ) => void;
   /** KB-LONG-SESSION（2026-08-29）：加载更早历史消息（before=最早消息 lastEventSeq），拼接到头部 */
   loadOlderMessages: () => Promise<void>;
   setReplyMessage: (message: Message | null) => void;

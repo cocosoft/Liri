@@ -36,6 +36,9 @@ function makeHost(): CacheHost {
   // 走 `Object.create(prototype)` 即可在不跑重构造函数的前提下复用真实实现。
   const host = Object.create(ChatEventLogStore.prototype) as CacheHost;
   host._eventLogCache = new Map<string, EventLogStorage>();
+  // dropSession 同时清理内核文本缓冲与流会话缓存；最小 host 需初始化同名字段
+  Reflect.set(host, '_kernelTextBuffers', new Map());
+  Reflect.set(host, '_kernelStreamSessionCache', new Map());
   return host;
 }
 

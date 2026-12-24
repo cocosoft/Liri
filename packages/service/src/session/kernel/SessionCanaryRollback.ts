@@ -126,6 +126,53 @@ async function stageFileDurable(
   }
 }
 
+async function stageEventsJsonlDurable(
+  finalPath: string,
+  events: readonly LiriEvent[],
+): Promise<string> {
+  const tmpPath = `${finalPath}.kernel-export.${randomUUID()}.tmp`;
+  let handle: Awaited<ReturnType<typeof fs.open>> | null = null;
+  try {
+    handle = await fs.open(tmpPath, "w");
+    let chunk = "";
+    for (const event of events) {
+      chunk += `${JSON.stringify(event)}\n`;
+      if (chunk.length >= 64 * 1024) {
+        await handle.write(chunk, undefined, "utf-8");
+        chunk = "";
+      }
+    }
+    if (chunk.length > 0) await handle.write(chunk, undefined, "utf-8");
+    await handle.sync();
+    await handle.close();
+    handle = null;
+    return tmpPath;
+  } catch (err) {
+    if (handle) {
+      try {
+        await handle.close();
+      } catch (closeErr) {
+        // @ignore-catch — 清理失败不掩盖原始错误
+        logger.debug("rollback: 关闭事件 staging 句柄失败", {
+          tmpPath,
+          error:
+            closeErr instanceof Error ? closeErr.message : String(closeErr),
+        });
+      }
+    }
+    try {
+      await fs.rm(tmpPath, { force: true });
+    } catch (rmErr) {
+      // @ignore-catch — 清理失败不掩盖原始错误
+      logger.debug("rollback: 清理事件 staging 文件失败", {
+        tmpPath,
+        error: rmErr instanceof Error ? rmErr.message : String(rmErr),
+      });
+    }
+    throw err;
+  }
+}
+
 type LeaseCapablePort = SessionPersistencePort & {
   withSessionWriteLease?: <T>(
     sessionId: string,
@@ -195,14 +242,10 @@ export async function rollbackKernelSessionToLegacy(
         await syncExistingFile(eventsBackupPath);
       }
     }
-    const eventsJsonl =
-      events.length > 0
-        ? `${events.map((event) => JSON.stringify(event)).join("\n")}\n`
-        : "";
     const messagesTmpPath = await stageFileDurable(legacyFilePath, jsonl);
     const eventsTmpPath =
       legacyEventsPath !== undefined
-        ? await stageFileDurable(legacyEventsPath, eventsJsonl)
+        ? await stageEventsJsonlDurable(legacyEventsPath, events)
         : undefined;
 
     const journalPath = rollbackMaintenanceJournalPath(

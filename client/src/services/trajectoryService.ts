@@ -52,12 +52,30 @@ export interface SessionEventsQuery {
   recent?: boolean;
 }
 
+export interface LiveTurnProjectionItem {
+  id: string;
+  role: string;
+  content: string;
+  toolCallId?: string;
+  toolName?: string;
+  result?: string;
+  completed: boolean;
+}
+
+export interface LiveTurnSnapshot {
+  turnId: number;
+  status: number;
+  items: LiveTurnProjectionItem[];
+}
+
 export interface SessionEventsResponse {
   events: LiriEvent[];
   tailSeq: number;
   /** 更早方向是否还有事件（向前补页用；与 `hasMore` 对称，P1-1） */
   hasEarlier: boolean;
   hasMore: boolean;
+  /** 服务端当前未结束 turn 的有界 live 投影（仅内核承载会话提供） */
+  liveTurnSnapshot?: LiveTurnSnapshot | null;
 }
 
 /** 事件投影统计（D7，2026-08-24）——后端 EventMessageDeriver.deriveSessionStats 镜像 */

@@ -16,7 +16,7 @@
 import { isAwaitingApprovalPayload } from '@openliri/infra/utils/toolContract';
 import type { LiriEvent } from '../types/events';
 
-const SUSPENSION_PHASE = {
+export const SUSPENSION_PHASE = {
   suspended: 'suspended',
   resumed: 'resumed',
   expired: 'expired',

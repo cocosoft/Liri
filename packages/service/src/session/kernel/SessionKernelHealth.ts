@@ -36,6 +36,8 @@ export interface SessionKernelHealthSession {
   lastSeq: number;
   seqContiguous: boolean;
   readable: boolean;
+  /** 消息数是否来自已校验投影快照（true 时无需全量事件数组派生） */
+  messageCountFromSnapshot: boolean;
   error?: string;
 }
 
@@ -67,9 +69,75 @@ export interface SessionKernelHealthReport {
   sessions: SessionKernelHealthSession[];
 }
 
+async function readSnapshotMessageCount(
+  kernelSessionsDir: string,
+  sessionId: string,
+): Promise<{
+  messageCount: number;
+  lastSeq: number;
+  generation: number;
+} | null> {
+  try {
+    const raw = await fs.readFile(
+      snapshotPathForSession(kernelSessionsDir, sessionId),
+      "utf-8",
+    );
+    if (!validateStoredProjectionSnapshot(raw, sessionId)) return null;
+    const parsed = JSON.parse(raw) as {
+      formatGeneration?: unknown;
+      lastSeq?: unknown;
+      snapshot?: { summary?: { messageCount?: unknown } };
+    };
+    const messageCount = parsed.snapshot?.summary?.messageCount;
+    if (
+      typeof messageCount !== "number" ||
+      typeof parsed.lastSeq !== "number" ||
+      typeof parsed.formatGeneration !== "number"
+    ) {
+      return null;
+    }
+    return {
+      messageCount,
+      lastSeq: parsed.lastSeq,
+      generation: parsed.formatGeneration,
+    };
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
+    // @ignore-catch — 派生快照不可用只回退事件派生，不影响事实源健康检查
+    logger.debug("内核健康检查：投影快照不可用，回退事件派生", {
+      sessionId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return null;
+  }
+}
+
+async function readAllEvents(
+  port: SessionPersistencePort,
+  sessionId: string,
+): Promise<{ events: LiriEvent[]; generation: number; lastSeq: number; eventCount: number; seqContiguous: boolean }> {
+  const reader = await port.openReadOnly(sessionId);
+  const events: LiriEvent[] = [];
+  let seqContiguous = true;
+  let lastSeq = 0;
+  let eventCount = 0;
+  try {
+    for await (const event of reader.readAll()) {
+      eventCount += 1;
+      if (event.seq !== eventCount) seqContiguous = false;
+      if (event.seq > lastSeq) lastSeq = event.seq;
+      events.push(event);
+    }
+  } finally {
+    await reader.close();
+  }
+  return { events, generation: reader.generation, lastSeq, eventCount, seqContiguous };
+}
+
 async function inspectSession(
   port: SessionPersistencePort,
   sessionId: string,
+  kernelSessionsDir: string,
 ): Promise<SessionKernelHealthSession> {
   const base: SessionKernelHealthSession = {
     sessionId,
@@ -79,31 +147,46 @@ async function inspectSession(
     lastSeq: 0,
     seqContiguous: true,
     readable: false,
+    messageCountFromSnapshot: false,
   };
   try {
+    const snapshot = await readSnapshotMessageCount(kernelSessionsDir, sessionId);
     const reader = await port.openReadOnly(sessionId);
-    const events: LiriEvent[] = [];
+    let seqContiguous = true;
+    let lastSeq = 0;
+    let eventCount = 0;
+    const events: LiriEvent[] | null = snapshot ? null : [];
     try {
-      for await (const event of reader.readAll()) events.push(event);
+      for await (const event of reader.readAll()) {
+        eventCount += 1;
+        if (event.seq !== eventCount) seqContiguous = false;
+        if (event.seq > lastSeq) lastSeq = event.seq;
+        events?.push(event);
+      }
     } finally {
       await reader.close();
     }
-    let seqContiguous = true;
-    let lastSeq = 0;
-    for (let i = 0; i < events.length; i++) {
-      const expected = i + 1;
-      if (events[i].seq !== expected) seqContiguous = false;
-      if (events[i].seq > lastSeq) lastSeq = events[i].seq;
+    let messageCount: number;
+    let messageCountFromSnapshot = false;
+    if (snapshot && snapshot.lastSeq === lastSeq) {
+      messageCount = snapshot.messageCount;
+      messageCountFromSnapshot = true;
+    } else if (events) {
+      messageCount = deriveSessionSurface(events).messages.length;
+    } else {
+      // 快照身份与流式扫描不一致：单会话回退重放派生，避免返回过期消息数
+      const replay = await readAllEvents(port, sessionId);
+      messageCount = deriveSessionSurface(replay.events).messages.length;
     }
-    const messages = deriveSessionSurface(events).messages;
     return {
       ...base,
       generation: reader.generation,
-      eventCount: events.length,
-      messageCount: messages.length,
+      eventCount,
+      messageCount,
       lastSeq,
       seqContiguous,
       readable: true,
+      messageCountFromSnapshot,
     };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -144,7 +227,9 @@ export async function buildSessionKernelHealthReport(options: {
   }
   const sessions: SessionKernelHealthSession[] = [];
   for (const sessionId of [...discovered].sort()) {
-    sessions.push(await inspectSession(port, sessionId));
+    sessions.push(
+      await inspectSession(port, sessionId, options.kernelSessionsDir),
+    );
   }
   sessions.sort((a, b) => a.sessionId.localeCompare(b.sessionId));
 

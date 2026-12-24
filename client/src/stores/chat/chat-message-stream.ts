@@ -48,7 +48,10 @@ import {
 import type { MessageSet, MessageGet } from "./chat-message.types";
 import { EventBasedStreamAggregator } from "./streaming/EventBasedStreamAggregator";
 import { isServerStillStreaming, scheduleFlushWhenIdle } from "./serverBusy";
-import { trajectoryService } from "@/services/trajectoryService";
+import {
+  trajectoryService,
+  type LiveTurnSnapshot,
+} from "@/services/trajectoryService";
 // 每轮助手回复耗时写入判据（纯函数单一事实源；口径见该模块 JSDoc）
 import { shouldRecordTurnDuration } from "./turnDuration";
 import {
@@ -68,7 +71,10 @@ const SKELETON_TYPES: LiriEventType[] = [
 ];
 const TAIL_COMPLETE_COUNT = 500;
 
-async function loadSparseBaseline(sid: string): Promise<LiriEvent[]> {
+async function loadSparseBaseline(sid: string): Promise<{
+  events: LiriEvent[];
+  liveTurnSnapshot: LiveTurnSnapshot | null;
+}> {
   const skeleton = await trajectoryService.getEvents(sid, {
     types: SKELETON_TYPES,
     limit: 10000,
@@ -81,7 +87,10 @@ async function loadSparseBaseline(sid: string): Promise<LiriEvent[]> {
   // 合并 + 按 seq 去重排序
   const bySeq = new Map<number, LiriEvent>();
   for (const e of [...skeleton.events, ...tail.events]) bySeq.set(e.seq, e);
-  return Array.from(bySeq.values()).sort((a, b) => a.seq - b.seq);
+  return {
+    events: Array.from(bySeq.values()).sort((a, b) => a.seq - b.seq),
+    liveTurnSnapshot: tail.liveTurnSnapshot ?? null,
+  };
 }
 
 const logger = createLogger("stores:chat:message");
@@ -529,9 +538,10 @@ export async function streamMessageImpl(
      */
     let noContentFallbackOnly = false;
     try {
-      const eventsResult = { events: await loadSparseBaseline(sid) };
+      const eventsResult = await loadSparseBaseline(sid);
       await streamAggregator.init(eventsResult.events, sid, {
         assistantMessageId: assistantId,
+        liveTurnSnapshot: eventsResult.liveTurnSnapshot,
       });
       logger.debug("[P0-1:streamMessage] 聚合器初始化成功", {
         sessionId: sid,
@@ -552,6 +562,7 @@ export async function streamMessageImpl(
         });
         await streamAggregator.init(eventsResult.events, sid, {
           assistantMessageId: assistantId,
+          liveTurnSnapshot: eventsResult.liveTurnSnapshot ?? null,
         });
         logger.info("[P0-1:streamMessage] 聚合器初始化重试成功", {
           sessionId: sid,

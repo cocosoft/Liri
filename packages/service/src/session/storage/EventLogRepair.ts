@@ -35,8 +35,15 @@ import { promises as fs } from 'fs';
 import { handleError } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring/logs/Logger';
 import type { LiriEvent } from '@modules/session/types/events';
-import { REQUEST_END_OUTCOME } from '@modules/session/types/eventPayloads';
 import { splitJsonLine } from './eventLineParse';
+import {
+  INTERRUPTED_TOOL_FAILURE_KIND,
+  INTERRUPTED_TOOL_RESULT_TEXT,
+  RECOVERY_TERMINATION_REASON,
+  RECOVERY_TURN_FINISH_REASON,
+  planRecoveryClosers,
+  RecoveryEventTracker,
+} from '../recovery/RecoveryCloserSemantics';
 
 const logger = getLogger('session:event-log');
 
@@ -279,13 +286,7 @@ export class EventLogRepair {
     // 直接流式扫描文件（不调 read()）——read() 会触发 ensureRepairChecked（D4-4），
     // 首次调用即抢先合成 closers 落盘，导致本方法二次扫描时 turn 已闭合返回空。
     // 本方法作为"原始状态查询"应只看文件真实内容（repair 闭环由 ensureRepairChecked 驱动）。
-    const openTurns = new Set<number>();
-    const openRequests = new Map<number, number | null>();
-    let activeTurn: number | null = null;
-    // L5（2026-12-12）：挂起中的轮**故意不写 turn/end**（跨挂起回合）⇒ 不得当成"崩溃留下的残缺轮次"。
-    // 标记 = `session/suspension{phase:'suspended', turn}`；续跑写 `resumed` 后恢复常规判定
-    //（真正跑完那一轮会写真实 `turn/end`，届时两条集合都清掉）。
-    const suspendedTurns = new Set<number>();
+    const tracker = new RecoveryEventTracker();
     if (this.deps.exists()) {
       try {
         const rl = this.deps.createReadlineInterface();
@@ -295,42 +296,7 @@ export class EventLogRepair {
           // 裸 JSON.parse 会跳过拼接行，行内真实的 turn/end 丢失 → turn 误判
           // 未闭合 → 每次启动都重复合成 canceled closers（前端全部回复显示中断）。
           for (const obj of splitJsonLine(line)) {
-            const event = obj as LiriEvent;
-            if (event.type === 'turn/start') {
-              const startedTurn = (event.data as { turn: number }).turn;
-              openTurns.add(startedTurn);
-              activeTurn = startedTurn;
-              // L5：出现**更新的 turn** ⇒ 更早的挂起轮已被用户绕过（发了新消息却没批准）
-              // ⇒ 不再是"挂起中"，按既有的"未闭合轮"口径补 canceled（避免永久悬挂）。
-              for (const turn of suspendedTurns) {
-                if (turn < startedTurn) suspendedTurns.delete(turn);
-              }
-            } else if (event.type === 'turn/end') {
-              const turn = (event.data as { turn: number }).turn;
-              openTurns.delete(turn);
-              suspendedTurns.delete(turn);
-              if (activeTurn === turn) activeTurn = null;
-            } else if (event.type === 'request/start') {
-              openRequests.set(event.seq, activeTurn);
-            } else if (event.type === 'request/end') {
-              const requestId = Number(
-                (event.data as { requestId?: unknown }).requestId
-              );
-              if (Number.isFinite(requestId)) openRequests.delete(requestId);
-            } else if (event.type === 'session/suspension') {
-              const data = event.data as { phase?: unknown; turn?: unknown };
-              const turn =
-                typeof data.turn === 'number' ? (data.turn as number) : 0;
-              if (turn <= 0) continue;
-              if (data.phase === 'suspended') suspendedTurns.add(turn);
-              else if (
-                data.phase === 'resumed' ||
-                data.phase === 'expired' ||
-                data.phase === 'abandoned'
-              ) {
-                suspendedTurns.delete(turn);
-              }
-            }
+            tracker.applyEvent(obj as LiriEvent);
           }
         }
       } catch (e) {
@@ -341,47 +307,39 @@ export class EventLogRepair {
         }).catch(() => {});
       }
     }
-    const sorted = [...openTurns]
-      .filter((turn) => !suspendedTurns.has(turn))
-      .sort((a, b) => a - b);
-    const sortedRequests = [...openRequests.entries()]
+    const suspendedTurns = new Set(tracker.getSuspendedTurns());
+    const sorted = tracker
+      .getOpenTurns()
+      .filter((turn) => !suspendedTurns.has(turn));
+    const sortedRequests = tracker
+      .getAllOpenRequests()
       .filter(
-        ([, requestTurn]) =>
-          requestTurn === null || !suspendedTurns.has(requestTurn)
-      )
-      .map(([requestSeq]) => requestSeq)
-      .sort((a, b) => a - b);
+        (request) =>
+          request.turn === undefined || !suspendedTurns.has(request.turn)
+      );
+    const openToolCalls = sorted.length > 0 ? tracker.getOpenToolCalls() : [];
     const tailSeq = await this.deps.getTailSeq();
     const time = Date.now();
-    const requestClosers: LiriEvent[] = sortedRequests.map(
-      (requestSeq, i) => {
-        const requestTurn = openRequests.get(requestSeq) ?? null;
-        return {
-          type: 'request/end',
-          seq: tailSeq + i + 1,
-          time,
-          sessionId: this.deps.sessionId,
-          data: {
-            outcome: REQUEST_END_OUTCOME.aborted,
-            requestId: requestSeq,
-            ...(requestTurn !== null ? { turn: requestTurn } : {}),
-          },
-        } as LiriEvent;
-      }
-    );
-    const turnClosers: LiriEvent[] = sorted.map((turn, i) => ({
-      type: 'turn/end',
-      seq: tailSeq + requestClosers.length + i + 1,
-      time,
-      sessionId: this.deps.sessionId,
-      // P1-3（2026-11-04）：标记为**合成** closer —— 只表示"日志到此为止"，
-      // 不代表用户中断过；前端/投影据此静默（见 `turn/end.synthetic` 类型注释）
-      data: { turn, finishReason: 'canceled' as const, synthetic: true },
-    }));
-    return {
-      closers: [...requestClosers, ...turnClosers],
+    const specs = planRecoveryClosers({
       openTurns: sorted,
       openRequests: sortedRequests,
+      openToolCalls,
+      toolResultText: INTERRUPTED_TOOL_RESULT_TEXT,
+      turnFinishReason: RECOVERY_TURN_FINISH_REASON,
+      terminationReason: RECOVERY_TERMINATION_REASON,
+      toolFailureKind: INTERRUPTED_TOOL_FAILURE_KIND,
+    });
+    const closers: LiriEvent[] = specs.map((spec, i) => ({
+      type: spec.type,
+      seq: tailSeq + i + 1,
+      time,
+      sessionId: this.deps.sessionId,
+      data: spec.data,
+    })) as LiriEvent[];
+    return {
+      closers,
+      openTurns: sorted,
+      openRequests: sortedRequests.map((request) => request.requestId),
     };
   }
 

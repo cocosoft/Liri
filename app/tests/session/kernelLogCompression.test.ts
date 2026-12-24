@@ -14,6 +14,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
 import { compressKernelSessionLog } from '@modules/session/kernel/SessionLogCompression';
+import { defineSessionFormatMigration } from '@modules/session/kernel/SessionFormatChain';
 import { SessionAlreadyOwnedError } from '@modules/session/contracts/sessionPersistenceContract';
 
 const roots: string[] = [];
@@ -147,6 +148,36 @@ describe('内核冷日志压缩（T9）', () => {
     }
     expect(existsSync(eventsPath)).toBe(false);
     expect(existsSync(`${eventsPath}.gz`)).toBe(true);
+  });
+
+  test('压缩旧代可作为代际回退目标校验（不强制解压到磁盘）', async () => {
+    const root = newRoot();
+    const { kernelRoot, sessionDir } = await writeSession(root);
+    const eventsPath = join(sessionDir, 'events.jsonl');
+    const old = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
+    utimesSync(eventsPath, old, old);
+    await compressKernelSessionLog({
+      kernelRoot,
+      sessionId: 's-compress',
+    });
+    const portV2 = new JsonlSessionPersistence(kernelRoot, {
+      currentGeneration: 2,
+      migrations: [
+        defineSessionFormatMigration({
+          name: 'v1-to-v2-identity',
+          fromGeneration: 1,
+          toGeneration: 2,
+          migrateEvent: (event) => ({ ...event }),
+        }),
+      ],
+    });
+    const writer = await portV2.openForWrite('s-compress');
+    await writer.close();
+    const dry = await portV2.rollbackGeneration('s-compress', 1, {
+      apply: false,
+    });
+    expect(dry.applied).toBe(false);
+    expect(dry.toGeneration).toBe(1);
   });
 
   test('活跃写者占用时压缩拒绝；损坏 gzip 读取明确失败', async () => {

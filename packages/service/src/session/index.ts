@@ -96,6 +96,11 @@ export {
 } from "./kernel/SessionMessageProjectionOverlay.js";
 export type { SessionObservation } from "./kernel/SessionObservation.js";
 export {
+  SessionFollowBuffer,
+  type SessionFollowOpening,
+  type SessionFollowAcceptResult,
+} from "./kernel/SessionFollow.js";
+export {
   KERNEL_HEALTH_LEVEL,
   KERNEL_METRIC,
   SessionKernelMetricsCollector,

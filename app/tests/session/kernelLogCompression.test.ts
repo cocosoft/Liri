@@ -158,6 +158,65 @@ describe('内核冷日志压缩（T9）', () => {
     expect(existsSync(`${eventsPath}.gz`)).toBe(true);
   });
 
+  test('批量 compress：单会话损坏失败不阻断其它冷会话', async () => {
+    const root = newRoot();
+    const { kernelRoot, port, sessionDir } = await writeSession(root);
+    const eventsPath = join(sessionDir, 'events.jsonl');
+    const old = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
+    utimesSync(eventsPath, old, old);
+
+    const badWriter = await port.openForWrite('s-bad-compress');
+    await badWriter.append({
+      type: 'turn/start',
+      time: 1,
+      data: { turn: 1 },
+      schemaVersion: 1,
+    });
+    await badWriter.append({
+      type: 'user/message',
+      time: 2,
+      data: { content: 'x', messageId: 'u1' },
+      schemaVersion: 1,
+    });
+    await badWriter.append({
+      type: 'turn/end',
+      time: 3,
+      data: { turn: 1, finishReason: 'stop' },
+      schemaVersion: 1,
+    });
+    await badWriter.close();
+    const badEventsPath = join(kernelRoot, 's_s-bad-compress', 'events.jsonl');
+    const lines = readFileSync(badEventsPath, 'utf-8')
+      .split('\n')
+      .filter((l) => l.trim().length > 0);
+    writeFileSync(badEventsPath, `${lines[0]}\n${lines[2]}\n`, 'utf-8');
+    utimesSync(badEventsPath, old, old);
+
+    const { runSessionKernelMaintenance, SESSION_KERNEL_COMMAND } =
+      await import('@modules/session/kernel/SessionKernelMaintenance');
+    const result = await runSessionKernelMaintenance({
+      command: SESSION_KERNEL_COMMAND.compress,
+      legacySessionsDir: join(root, 'legacy'),
+      kernelSessionsDir: kernelRoot,
+      execute: true,
+    });
+    expect(result.command).toBe('compress');
+    if (result.command === 'compress') {
+      expect(result.compression.results.length).toBe(2);
+      const good = result.compression.results.find(
+        (r) => r.sessionId === 's-compress'
+      );
+      const bad = result.compression.results.find(
+        (r) => r.sessionId === 's-bad-compress'
+      );
+      expect(good?.compressed).toBe(true);
+      expect(bad?.compressed).toBe(false);
+      expect(bad?.reason).toBe('compress-error');
+      expect(bad?.error).toBeTruthy();
+    }
+    expect(existsSync(`${eventsPath}.gz`)).toBe(true);
+  });
+
   test('写打开清理遗留解压临时文件', async () => {
     const root = newRoot();
     const { sessionDir, port } = await writeSession(root);

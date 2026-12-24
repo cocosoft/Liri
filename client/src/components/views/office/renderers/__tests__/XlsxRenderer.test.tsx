@@ -911,6 +911,31 @@ describe("XlsxRenderer 表格预览", () => {
     });
   });
 
+  it("大表缺省行高估算与渲染一致，滚动到底部仍渲染最后一行", async () => {
+    downloadMock.mockResolvedValue({
+      ok: true,
+      data: new Blob([makeVirtualRowsBuffer()]),
+    });
+    const { container } = render(<XlsxRenderer file={file} />);
+    await screen.findByText("行1");
+
+    const scroller = container.querySelector(
+      ".office-preview-scroll",
+    ) as HTMLElement;
+    // 500 行按 25px 估算：表头 28 + 500×25 - 视口 600
+    scroller.scrollTop = 28 + 500 * 25 - 600;
+    fireEvent.scroll(scroller);
+    await waitFor(() => {
+      const headers = Array.from(
+        container.querySelectorAll("[data-row-header]"),
+      ).map((node) => Number(node.getAttribute("data-row-header")));
+      expect(headers).toContain(499);
+    });
+    expect(screen.getByText("行500")).toBeInTheDocument();
+    const lastRow = container.querySelector('[data-row-header="499"]')!.closest("tr");
+    expect((lastRow as HTMLElement).style.height).toBe("25px");
+  });
+
   it("宽表按视口虚拟滚动仅渲染附近列，横向滚动后更新窗口", async () => {
     downloadMock.mockResolvedValue({
       ok: true,

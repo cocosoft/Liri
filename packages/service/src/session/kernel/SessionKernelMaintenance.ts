@@ -203,6 +203,7 @@ export async function runSessionKernelMaintenance(
       command: SESSION_KERNEL_COMMAND.status,
       status: await buildSessionKernelHealthReport({
         kernelSessionsDir: options.kernelSessionsDir,
+        legacySessionsDir: options.legacySessionsDir,
         port,
         policy,
       }),
@@ -213,6 +214,7 @@ export async function runSessionKernelMaintenance(
       command: SESSION_KERNEL_COMMAND.doctor,
       health: await buildSessionKernelHealthReport({
         kernelSessionsDir: options.kernelSessionsDir,
+        legacySessionsDir: options.legacySessionsDir,
         port,
         policy,
       }),
@@ -254,6 +256,7 @@ export async function runSessionKernelMaintenance(
   if (options.command === SESSION_KERNEL_COMMAND.soak) {
     const health = await buildSessionKernelHealthReport({
       kernelSessionsDir: options.kernelSessionsDir,
+      legacySessionsDir: options.legacySessionsDir,
       port,
       policy,
     });
@@ -272,6 +275,12 @@ export async function runSessionKernelMaintenance(
     }
     if (health.unreadableSessions > 0) {
       failures.push("unreadableSessions");
+    }
+    if (health.pendingMaintenance.pending.length > 0) {
+      failures.push("pendingMaintenance");
+    }
+    if (health.pendingMaintenance.corrupt.length > 0) {
+      failures.push("corruptMaintenanceJournal");
     }
     for (const session of health.sessions) {
       if (!session.seqContiguous) {

@@ -17,6 +17,10 @@ import {
   type KernelMetricsSnapshot,
 } from "./SessionKernelMetrics";
 import { snapshotPathForSession } from "./SessionProjectionSnapshot";
+import {
+  scanPendingMaintenanceJournals,
+  type MaintenanceJournalEntry,
+} from "./SessionMaintenanceJournal";
 
 const logger = getLogger("session:kernel:health");
 
@@ -51,6 +55,10 @@ export interface SessionKernelHealthReport {
     snapshotFiles: number;
     corruptedSnapshotSessions: string[];
     compressedLogs: number;
+  };
+  pendingMaintenance: {
+    pending: MaintenanceJournalEntry[];
+    corrupt: string[];
   };
   sessions: SessionKernelHealthSession[];
 }
@@ -105,6 +113,8 @@ async function inspectSession(
 
 export async function buildSessionKernelHealthReport(options: {
   kernelSessionsDir: string;
+  /** 可选：旧会话目录，用于扫描遗留维护 journal */
+  legacySessionsDir?: string;
   /** 可选：允许注入已构造端口（测试/复用） */
   port?: SessionPersistencePort;
   policy?: SessionCanaryPolicy;
@@ -212,6 +222,9 @@ export async function buildSessionKernelHealthReport(options: {
       corruptedSnapshotSessions,
       compressedLogs,
     },
+    pendingMaintenance: options.legacySessionsDir
+      ? await scanPendingMaintenanceJournals(options.legacySessionsDir)
+      : { pending: [], corrupt: [] },
     sessions,
   };
 }

@@ -546,8 +546,10 @@ interface SlideNormalizeContext {
   resolveTarget: (rid: string) => string | undefined;
   getFileText: (path: string) => string | undefined;
   themeColors?: Record<string, string>;
+  themeFonts?: ThemeFonts;
   defaultFontSize?: string;
   placeholderTextStyles?: PlaceholderTextStyles;
+  slideNumber?: number;
 }
 
 function runText(chunk: string): string {
@@ -1176,6 +1178,74 @@ function parseThemeColorScheme(xml: string): Record<string, string> {
   return colors;
 }
 
+interface ThemeFontSet {
+  latin?: string;
+  ea?: string;
+  cs?: string;
+  hans?: string;
+}
+
+interface ThemeFonts {
+  major: ThemeFontSet;
+  minor: ThemeFontSet;
+}
+
+/** 解析主题字体方案；pptx-viewer 只读全局首个主题的 latin，多主题文稿会取错字体 */
+function parseThemeFontScheme(xml: string): ThemeFonts | undefined {
+  const doc = new DOMParser().parseFromString(xml, "application/xml");
+  if (doc.getElementsByTagName("parsererror").length > 0) return undefined;
+  const scheme = doc.getElementsByTagNameNS("*", "fontScheme")[0];
+  if (!scheme) return undefined;
+  const collect = (groupName: string): ThemeFontSet => {
+    const group = xmlLocalChild(scheme, groupName);
+    if (!group) return {};
+    const pick = (childName: string): string | undefined => {
+      const child = xmlLocalChild(group, childName);
+      const typeface = child ? xmlAttr(child, "typeface") : undefined;
+      return typeface || undefined;
+    };
+    let hans: string | undefined;
+    for (const child of Array.from(group.children)) {
+      if (
+        child.localName === "font" &&
+        xmlAttr(child, "script") === "Hans"
+      ) {
+        hans = xmlAttr(child, "typeface") || undefined;
+      }
+    }
+    return { latin: pick("latin"), ea: pick("ea"), cs: pick("cs"), hans };
+  };
+  return { major: collect("majorFont"), minor: collect("minorFont") };
+}
+
+const THEME_FONT_REF_PATTERN = /^\+(mj|mn)-(lt|ea|cs)$/;
+
+/** 把 run/lstStyle 里的 `+mn-lt/+mj-ea` 等主题字体引用固化为所属母版主题的实际字体名 */
+function normalizeThemeFontReferences(
+  doc: Document,
+  fonts: ThemeFonts,
+): boolean {
+  let changed = false;
+  for (const tag of ["latin", "ea", "cs", "sym"]) {
+    for (const el of Array.from(doc.getElementsByTagNameNS("*", tag))) {
+      const typeface = xmlAttr(el, "typeface");
+      const match = typeface ? THEME_FONT_REF_PATTERN.exec(typeface) : null;
+      if (!match) continue;
+      const group = match[1] === "mj" ? fonts.major : fonts.minor;
+      const target =
+        match[2] === "lt"
+          ? group.latin
+          : match[2] === "ea"
+            ? group.ea || group.hans || group.latin
+            : group.cs;
+      if (!target) continue;
+      el.setAttribute("typeface", target);
+      changed = true;
+    }
+  }
+  return changed;
+}
+
 /**
  * PowerPoint 2016+ 常把矢量图标存为 SVG 并提供位图回退：
  * `<a:blip r:embed="rIdPNG"><a:extLst>…<asvg:svgBlip r:embed="rIdSVG"/>…</a:extLst></a:blip>`。
@@ -1263,6 +1333,19 @@ function normalizeSlideShapeXml(
     }
     const stylesMaterialized = hasTextBodies && materializeListStyle(doc, context);
     if (stylesMaterialized) changed = true;
+    if (
+      context?.themeFonts &&
+      normalizeThemeFontReferences(doc, context.themeFonts)
+    ) {
+      changed = true;
+    }
+    if (
+      context?.slideNumber &&
+      hasTextBodies &&
+      normalizeSlideNumberFields(doc, context.slideNumber)
+    ) {
+      changed = true;
+    }
     if (hasTextBodies && dropEmptyParagraphBullets(doc)) changed = true;
     if (hasVerticalText && normalizeVerticalTextBodies(doc)) changed = true;
     if (hasTextWarp && normalizeTextWarpMarkers(doc)) changed = true;
@@ -1660,24 +1743,28 @@ function materializeListStyle(
   return changed;
 }
 
+function resolveThemePathForPart(
+  files: Record<string, Uint8Array>,
+  partPath: string,
+): string | undefined {
+  if (/\/slideMasters\//i.test(partPath)) {
+    return findRelatedPart(files, partPath, "/theme");
+  }
+  const layout = /\/slideLayouts\//i.test(partPath)
+    ? partPath
+    : findRelatedPart(files, partPath, "/slideLayout");
+  const master = layout
+    ? findRelatedPart(files, layout, "/slideMaster")
+    : undefined;
+  return master ? findRelatedPart(files, master, "/theme") : undefined;
+}
+
 function resolveThemeColorsForPart(
   files: Record<string, Uint8Array>,
   partPath: string,
   cache: Map<string, Record<string, string>>,
 ): Record<string, string> {
-  let themePath: string | undefined;
-  if (/\/slideMasters\//i.test(partPath)) {
-    themePath = findRelatedPart(files, partPath, "/theme");
-  } else if (/\/slideLayouts\//i.test(partPath)) {
-    const master = findRelatedPart(files, partPath, "/slideMaster");
-    themePath = master ? findRelatedPart(files, master, "/theme") : undefined;
-  } else {
-    const layout = findRelatedPart(files, partPath, "/slideLayout");
-    const master = layout
-      ? findRelatedPart(files, layout, "/slideMaster")
-      : undefined;
-    themePath = master ? findRelatedPart(files, master, "/theme") : undefined;
-  }
+  const themePath = resolveThemePathForPart(files, partPath);
   if (!themePath) return {};
   const cached = cache.get(themePath);
   if (cached) return cached;
@@ -1685,6 +1772,45 @@ function resolveThemeColorsForPart(
   const colors = bytes ? parseThemeColorScheme(strFromU8(bytes)) : {};
   cache.set(themePath, colors);
   return colors;
+}
+
+function resolveThemeFontsForPart(
+  files: Record<string, Uint8Array>,
+  partPath: string,
+  cache: Map<string, ThemeFonts | undefined>,
+): ThemeFonts | undefined {
+  const themePath = resolveThemePathForPart(files, partPath);
+  if (!themePath) return undefined;
+  if (cache.has(themePath)) return cache.get(themePath);
+  const bytes = files[themePath];
+  const fonts = bytes ? parseThemeFontScheme(strFromU8(bytes)) : undefined;
+  cache.set(themePath, fonts);
+  return fonts;
+}
+
+/**
+ * pptx-viewer 忽略 `<a:fld type="slidenum">`（无缓存文字），页码只剩两侧装饰符；
+ * 预览时按当前页序号补成普通文本 run。
+ */
+function normalizeSlideNumberFields(doc: Document, slideNumber: number): boolean {
+  let changed = false;
+  for (const fld of Array.from(doc.getElementsByTagNameNS("*", "fld"))) {
+    if (xmlAttr(fld, "type") !== "slidenum") continue;
+    const parent = fld.parentNode;
+    if (!parent) continue;
+    const ns = fld.namespaceURI ?? "";
+    const create = (name: string): Element =>
+      ns ? doc.createElementNS(ns, name) : doc.createElement(name);
+    const run = create("a:r");
+    const rPr = xmlLocalChild(fld, "rPr");
+    if (rPr) run.appendChild(rPr.cloneNode(true));
+    const t = create("a:t");
+    t.textContent = String(slideNumber);
+    run.appendChild(t);
+    parent.replaceChild(run, fld);
+    changed = true;
+  }
+  return changed;
 }
 
 const TEXT_BODY_PATTERN = /<(?:[\w-]+:)?txBody\b/;
@@ -2313,6 +2439,7 @@ export function preparePptxForPreview(
   let changed = false;
   const slideOrder = buildSlideOrderMap(files);
   const themeCache = new Map<string, Record<string, string>>();
+  const themeFontCache = new Map<string, ThemeFonts | undefined>();
   const defaultFontSizeCache = new Map<string, string>();
   const masterTextStylesCache = new Map<
     string,
@@ -2376,6 +2503,10 @@ export function preparePptxForPreview(
           return bytes ? strFromU8(bytes) : undefined;
         },
         themeColors: resolveThemeColorsForPart(files, name, themeCache),
+        themeFonts: resolveThemeFontsForPart(files, name, themeFontCache),
+        slideNumber: /^ppt\/slides\/[^/]+\.xml$/i.test(name)
+          ? (slideOrder.get(name) ?? -1) + 1
+          : undefined,
         defaultFontSize: resolveDefaultFontSizeForPart(
           files,
           name,

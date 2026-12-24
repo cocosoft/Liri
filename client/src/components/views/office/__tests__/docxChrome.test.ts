@@ -6,6 +6,7 @@ import {
   formatDocxPageNumber,
   normalizeDocxPageBreaks,
   normalizeDocxSectionBreaks,
+  normalizeDocxStyleListHierarchy,
   prepareDocxPreview,
 } from "../docxChrome";
 
@@ -849,5 +850,62 @@ describe("docxChrome 页眉页脚与分页符", () => {
     expect(
       fillDocxPageTokens(chrome.headerHtml!, 1, 3, undefined, 3),
     ).toContain("旧标题");
+  });
+
+  it("样式驱动的多级列表归一为显式 numPr 并补齐 abstractNum 层级", () => {
+    const documentXml =
+      dec +
+      `<w:document ${wNs}><w:body>` +
+      '<w:p><w:pPr><w:pStyle w:val="ListBullet"/></w:pPr><w:r><w:t>一级</w:t></w:r></w:p>' +
+      '<w:p><w:pPr><w:pStyle w:val="ListBullet2"/></w:pPr><w:r><w:t>二级</w:t></w:r></w:p>' +
+      '<w:p><w:pPr><w:pStyle w:val="ListBullet3"/></w:pPr><w:r><w:t>三级</w:t></w:r></w:p>' +
+      '<w:p><w:pPr><w:pStyle w:val="ListNumber"/></w:pPr><w:r><w:t>编号一</w:t></w:r></w:p>' +
+      '<w:p><w:pPr><w:pStyle w:val="ListNumber2"/></w:pPr><w:r><w:t>编号二</w:t></w:r></w:p>' +
+      '<w:p><w:r><w:t>正文</w:t></w:r></w:p>' +
+      "</w:body></w:document>";
+    const stylesXml =
+      dec +
+      `<w:styles ${wNs}>` +
+      '<w:style w:type="paragraph" w:styleId="ListBullet"><w:name w:val="List Bullet"/><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr></w:style>' +
+      '<w:style w:type="paragraph" w:styleId="ListBullet2"><w:name w:val="List Bullet 2"/><w:pPr><w:numPr><w:numId w:val="2"/></w:numPr></w:pPr></w:style>' +
+      '<w:style w:type="paragraph" w:styleId="ListBullet3"><w:name w:val="List Bullet 3"/><w:pPr><w:numPr><w:numId w:val="3"/></w:numPr></w:pPr></w:style>' +
+      '<w:style w:type="paragraph" w:styleId="ListNumber"><w:name w:val="List Number"/><w:pPr><w:numPr><w:numId w:val="5"/></w:numPr></w:pPr></w:style>' +
+      '<w:style w:type="paragraph" w:styleId="ListNumber2"><w:name w:val="List Number 2"/><w:pPr><w:numPr><w:numId w:val="6"/></w:numPr></w:pPr></w:style>' +
+      "</w:styles>";
+    const numberingXml =
+      dec +
+      `<w:numbering ${wNs}>` +
+      '<w:abstractNum w:abstractNumId="8"><w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/><w:lvlText w:val="•"/></w:lvl></w:abstractNum>' +
+      '<w:abstractNum w:abstractNumId="7"><w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl></w:abstractNum>' +
+      '<w:num w:numId="1"><w:abstractNumId w:val="8"/></w:num>' +
+      '<w:num w:numId="2"><w:abstractNumId w:val="6"/></w:num>' +
+      '<w:num w:numId="3"><w:abstractNumId w:val="5"/></w:num>' +
+      '<w:num w:numId="5"><w:abstractNumId w:val="7"/></w:num>' +
+      '<w:num w:numId="6"><w:abstractNumId w:val="3"/></w:num>' +
+      "</w:numbering>";
+
+    const result = normalizeDocxStyleListHierarchy(
+      documentXml,
+      stylesXml,
+      numberingXml,
+    );
+
+    expect(result.changed).toBe(true);
+    expect(result.documentXml).not.toContain("ListBullet2");
+    expect(result.documentXml).toContain(
+      '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>',
+    );
+    expect(result.documentXml).toContain(
+      '<w:numPr><w:ilvl w:val="1"/><w:numId w:val="1"/></w:numPr>',
+    );
+    expect(result.documentXml).toContain(
+      '<w:numPr><w:ilvl w:val="2"/><w:numId w:val="1"/></w:numPr>',
+    );
+    expect(result.documentXml).toContain(
+      '<w:numPr><w:ilvl w:val="1"/><w:numId w:val="5"/></w:numPr>',
+    );
+    expect(result.documentXml).toContain("<w:r><w:t>正文</w:t></w:r>");
+    expect(result.numberingXml).toContain('<w:lvl w:ilvl="1">');
+    expect(result.numberingXml).toContain('<w:lvl w:ilvl="2">');
   });
 });

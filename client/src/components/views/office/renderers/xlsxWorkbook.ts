@@ -47,6 +47,8 @@ import { evaluateXlsxMissingFormulas } from "./xlsxFormula";
 /** 单 sheet 最大渲染行列（安全上限；渲染层对大表按视口虚拟滚动） */
 export const XLSX_MAX_ROWS = 2000;
 export const XLSX_MAX_COLS = 120;
+/** 缺少 sheetFormatPr 默认行高时的估算行高（px，与单行单元格实际渲染高度一致） */
+export const XLSX_FALLBACK_ROW_HEIGHT = 25;
 
 export interface XlsxCellData extends XlsxCellStyle {
   /** 格式化后的展示文本（XLSX.utils.format_cell） */
@@ -499,7 +501,7 @@ export function buildSheetModel(
   const rowHeightValues = Array.from({ length: rowCount }, (_, r) =>
     resolveRowHeight(rowsMeta[startRow + r]),
   );
-  const fallbackRowHeight = defaultRowHeightPx ?? 28;
+  const fallbackRowHeight = defaultRowHeightPx ?? XLSX_FALLBACK_ROW_HEIGHT;
   // SheetJS 对带 ht 的自动行高也会给出 hpx；仅 raw XML 显式 customHeight 才视为固定行高，
   // 否则自动行高会按内容撑开（否则真实业务表的换行文本被裁掉）
   const explicitCustomRows = annotations?.customRowHeights;

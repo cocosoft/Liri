@@ -104,7 +104,7 @@ describe("xlsxWorkbook 表格模型", () => {
       hyperlinks: new Map(),
       customRowHeights: new Set([0, 2]),
     });
-    expect(model.rowHeights).toEqual([40, 67, 28]);
+    expect(model.rowHeights).toEqual([40, 67, 25]);
     expect(model.customRowHeights).toEqual([true, false, false]);
   });
 

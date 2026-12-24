@@ -23,6 +23,7 @@ import {
   buildXlsxRangeHtml,
   buildXlsxOutlineGroups,
   columnLabel,
+  XLSX_FALLBACK_ROW_HEIGHT,
   computeSelectionStats,
   findXlsxMatches,
   findXlsxMatchesInOtherSheets,
@@ -259,7 +260,7 @@ function scrollCellIntoView(
   if (!container) return;
   const headerHeight = 28;
   const rowHeaderWidth = 44;
-  const defaultRowHeight = sheet.defaultRowHeight ?? 28;
+  const defaultRowHeight = sheet.defaultRowHeight ?? XLSX_FALLBACK_ROW_HEIGHT;
   const x =
     rowHeaderWidth +
     offsetForIndex(c, sheet.colCount, sheet.hiddenCols, sheet.colWidths, 96);
@@ -1245,7 +1246,7 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
   };
   /** 表头行高 28px / 未自定义行高时的默认行高 */
   const headerHeight = 28;
-  const defaultRowHeight = sheet.defaultRowHeight ?? 28;
+  const defaultRowHeight = sheet.defaultRowHeight ?? XLSX_FALLBACK_ROW_HEIGHT;
   const customRowHeights = sheet.customRowHeights ?? [];
   const freezeRows = Math.min(sheet.freezeRows ?? 0, sheet.rowCount);
   const freezeCols = Math.min(sheet.freezeCols ?? 0, sheet.colCount);
@@ -1995,12 +1996,12 @@ export function XlsxRenderer({ file, source, zoom = 100 }: XlsxRendererProps) {
                 const r = entry.r;
                 if (isRowHidden(r)) return null;
                 const isCustomRowHeight = customRowHeights[r] === true;
+                // 非自定义行高固定为默认行高（table 行高为最小高度，换行内容仍可撑开），
+                // 使虚拟滚动的行高估算与实际渲染一致，避免末行被底部占位替换
                 const rowHeightStyle =
                   isCustomRowHeight || r < freezeRows
                     ? { height: sheet.rowHeights[r] ?? defaultRowHeight }
-                    : sheet.defaultRowHeight !== undefined
-                      ? { height: sheet.defaultRowHeight }
-                      : undefined;
+                    : { height: defaultRowHeight };
                 return (
                 <tr
                   key={r}

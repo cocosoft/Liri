@@ -271,6 +271,31 @@ describe("normalizePptxForPreview", () => {
     expect(texts[1]).toBe("1");
   });
 
+  it("系统预设虚线映射为 pptx-viewer 支持的 dash/dot/dashDot", () => {
+    const slideXml =
+      '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" ' +
+      'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree>' +
+      "<p:sp><p:spPr><a:ln><a:solidFill><a:srgbClr val=\"808080\"/></a:solidFill>" +
+      '<a:prstDash val="sysDash"/></a:ln></p:spPr></p:sp>' +
+      "<p:sp><p:spPr><a:ln><a:solidFill><a:srgbClr val=\"808080\"/></a:solidFill>" +
+      '<a:prstDash val="sysDot"/></a:ln></p:spPr></p:sp>' +
+      "<p:sp><p:spPr><a:ln><a:solidFill><a:srgbClr val=\"808080\"/></a:solidFill>" +
+      '<a:prstDash val="lgDashDot"/></a:ln></p:spPr></p:sp>' +
+      "</p:spTree></p:cSld></p:sld>";
+    const output = normalizePptxForPreview(
+      buildPptx({ "ppt/slides/slide1.xml": slideXml }),
+    );
+    const xml = strFromU8(
+      unzipSync(new Uint8Array(output))["ppt/slides/slide1.xml"]!,
+    );
+    expect(xml).not.toContain("sysDash");
+    expect(xml).not.toContain("sysDot");
+    expect(xml).not.toContain("lgDashDot");
+    expect(xml).toContain('val="dash"');
+    expect(xml).toContain('val="dot"');
+    expect(xml).toContain('val="dashDot"');
+  });
+
   it("非占位符缺省字号补 18pt，无母版样式的标题占位符按 PowerPoint 默认 44pt", () => {
     const runXml = "<a:r><a:rPr lang=\"zh-CN\"/><a:t>标题</a:t></a:r>";
     const slideXml =

@@ -1302,6 +1302,8 @@ function normalizeSlideShapeXml(
       unwrapped,
     );
   const hasLineSpacing = /<(?:[\w-]+:)?lnSpc\b/.test(unwrapped);
+  const hasPresetDashes =
+    /<(?:[\w-]+:)?prstDash\b[^>]*\bval="(?:sys|lg)/.test(unwrapped);
   if (
     !hasGroups &&
     !hasVerticalText &&
@@ -1315,6 +1317,7 @@ function normalizeSlideShapeXml(
     !hasPresetStyles &&
     !hasGradientStroke &&
     !hasPresetGeometryRewrites &&
+    !hasPresetDashes &&
     !hasLineSpacing &&
     (!context || !hasGraphicFrames)
   ) {
@@ -1386,6 +1389,9 @@ function normalizeSlideShapeXml(
     if (hasTextBodies && normalizeTextGradientFill(doc)) changed = true;
     if (hasTextBodies && preserveTextEdgeSpaces(doc)) changed = true;
     if (hasTextBodies && markJustifiedParagraphs(doc)) changed = true;
+    if (hasPresetDashes && normalizePresetDashes(doc)) {
+      changed = true;
+    }
     if (hasPresetGeometryRewrites && normalizePresetGeometries(doc)) {
       changed = true;
     }
@@ -1808,6 +1814,32 @@ function normalizeSlideNumberFields(doc: Document, slideNumber: number): boolean
     t.textContent = String(slideNumber);
     run.appendChild(t);
     parent.replaceChild(run, fld);
+    changed = true;
+  }
+  return changed;
+}
+
+/** pptx-viewer 只识别 dash/dot/dashDot，其余系统预设虚线会退化为实线 */
+const PRESET_DASH_FALLBACKS: Record<string, string> = {
+  sysDash: "dash",
+  sysDot: "dot",
+  lgDash: "dash",
+  lgDashDot: "dashDot",
+  lgDashDotDot: "dashDot",
+  sysDashDot: "dashDot",
+  sysDashDotDot: "dashDot",
+};
+
+function normalizePresetDashes(doc: Document): boolean {
+  let changed = false;
+  for (const element of Array.from(
+    doc.getElementsByTagNameNS("*", "prstDash"),
+  )) {
+    const val = xmlAttr(element, "val");
+    if (!val) continue;
+    const mapped = PRESET_DASH_FALLBACKS[val];
+    if (!mapped) continue;
+    element.setAttribute("val", mapped);
     changed = true;
   }
   return changed;

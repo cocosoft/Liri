@@ -1,0 +1,121 @@
+/**
+ * 方向化格式失败分类：保留统一错误码，同时用 kind 区分主要失败原因。
+ */
+import { afterEach, describe, expect, test } from 'bun:test';
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
+import {
+  SESSION_FORMAT_ERROR_KIND,
+  SessionFormatUnsupportedError,
+} from '@modules/session/contracts/sessionPersistenceContract';
+
+const roots: string[] = [];
+function newRoot(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'kernel-error-taxonomy-'));
+  roots.push(dir);
+  return dir;
+}
+afterEach(() => {
+  while (roots.length > 0) {
+    const dir = roots.pop()!;
+    try {
+      rmSync(dir, { recursive: true, force: true });
+    } catch {
+      // @ignore-catch — 临时目录清理失败不影响断言
+    }
+  }
+});
+
+async function captureError(operation: Promise<unknown>): Promise<SessionFormatUnsupportedError> {
+  try {
+    await operation;
+  } catch (err) {
+    expect(err).toBeInstanceOf(SessionFormatUnsupportedError);
+    return err as SessionFormatUnsupportedError;
+  }
+  throw new Error('expected operation to reject');
+}
+
+async function captureReadError(
+  port: JsonlSessionPersistence,
+  sessionId: string,
+): Promise<SessionFormatUnsupportedError> {
+  let reader: Awaited<ReturnType<JsonlSessionPersistence['openReadOnly']>> | null = null;
+  try {
+    reader = await port.openReadOnly(sessionId);
+    for await (const _event of reader.readAll()) {
+      // consume
+    }
+  } catch (err) {
+    expect(err).toBeInstanceOf(SessionFormatUnsupportedError);
+    return err as SessionFormatUnsupportedError;
+  } finally {
+    await reader?.close();
+  }
+  throw new Error('expected operation to reject');
+}
+
+describe('方向化 SessionFormatUnsupportedError.kind', () => {
+  test('缺失/非法/未来 format.json 分类', async () => {
+    const root = newRoot();
+    const port = new JsonlSessionPersistence(join(root, 'kernel'));
+    const dir = join(root, 'kernel', 's_s-tax');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'events.jsonl'), '', 'utf-8');
+
+    const missing = await captureError(port.openReadOnly('s-tax'));
+    expect(missing.code).toBe('SESSION_FORMAT_UNSUPPORTED');
+    expect(missing.kind).toBe(SESSION_FORMAT_ERROR_KIND.missingFormat);
+
+    writeFileSync(join(dir, 'format.json'), '{broken', 'utf-8');
+    const invalid = await captureError(port.openReadOnly('s-tax'));
+    expect(invalid.kind).toBe(SESSION_FORMAT_ERROR_KIND.invalidFormat);
+
+    writeFileSync(join(dir, 'format.json'), '{"generation":9}', 'utf-8');
+    const future = await captureError(port.openReadOnly('s-tax'));
+    expect(future.kind).toBe(SESSION_FORMAT_ERROR_KIND.futureFormat);
+  });
+
+  test('未知事件/损坏事件/seq 缺口分类', async () => {
+    const root = newRoot();
+    const port = new JsonlSessionPersistence(join(root, 'kernel'));
+    const dir = join(root, 'kernel', 's_s-events');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'format.json'), '{"generation":1}', 'utf-8');
+    const line = (seq: number, type: string) =>
+      JSON.stringify({
+        type,
+        schemaVersion: 1,
+        seq,
+        time: seq,
+        sessionId: 's-events',
+        data: {},
+      });
+
+    writeFileSync(join(dir, 'events.jsonl'), `${line(1, 'no/such')}\n`, 'utf-8');
+    expect((await captureReadError(port, 's-events')).kind).toBe(
+      SESSION_FORMAT_ERROR_KIND.unknownEvent,
+    );
+
+    writeFileSync(join(dir, 'events.jsonl'), 'not-json\n', 'utf-8');
+    expect((await captureReadError(port, 's-events')).kind).toBe(
+      SESSION_FORMAT_ERROR_KIND.corruptEvent,
+    );
+
+    writeFileSync(
+      join(dir, 'events.jsonl'),
+      `${line(1, 'turn/start')}\n${line(3, 'turn/end')}\n`,
+      'utf-8',
+    );
+    expect((await captureReadError(port, 's-events')).kind).toBe(
+      SESSION_FORMAT_ERROR_KIND.seqGap,
+    );
+  });
+});

@@ -16,6 +16,25 @@ export const SESSION_FORMAT_GENERATION = 1 as const;
 
 export type SessionFormatGeneration = number;
 
+/**
+ * 方向化格式失败分类：稳定错误码仍为 SESSION_FORMAT_UNSUPPORTED，
+ * 调用方/运维按 kind 区分未来格式、缺失/损坏、未知事件、seq 缺口、manifest 不一致等。
+ */
+export const SESSION_FORMAT_ERROR_KIND = {
+  generic: "format-unsupported",
+  missingFormat: "missing-format",
+  invalidFormat: "invalid-format",
+  futureFormat: "future-format",
+  corruptEvent: "corrupt-event",
+  unknownEvent: "unknown-event",
+  unsupportedSchema: "unsupported-schema",
+  seqGap: "seq-gap",
+  manifestMismatch: "manifest-mismatch",
+} as const;
+
+export type SessionFormatErrorKind =
+  (typeof SESSION_FORMAT_ERROR_KIND)[keyof typeof SESSION_FORMAT_ERROR_KIND];
+
 export class SessionAlreadyOwnedError extends AppError {
   readonly sessionId: string;
   constructor(sessionId: string) {
@@ -48,16 +67,21 @@ export class SessionReadOnlyError extends AppError {
 
 export class SessionFormatUnsupportedError extends AppError {
   readonly reason: string;
-  constructor(reason: string) {
+  readonly kind: SessionFormatErrorKind;
+  constructor(
+    reason: string,
+    kind: SessionFormatErrorKind = SESSION_FORMAT_ERROR_KIND.generic,
+  ) {
     super(
       `session format unsupported: ${reason}`,
       ErrorCategory.EXECUTION,
       ErrorSeverity.MEDIUM,
       "SESSION_FORMAT_UNSUPPORTED",
-      { reason },
+      { reason, kind },
     );
     this.name = "SessionFormatUnsupportedError";
     this.reason = reason;
+    this.kind = kind;
   }
 }
 

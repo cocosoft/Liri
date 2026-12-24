@@ -144,6 +144,34 @@ export async function compressKernelSessionLog(
     }
     const gzPath = `${plainPath}.gz`;
     const tmpPath = `${gzPath}.tmp.${randomUUID()}`;
+    // 已持有会话独占写租约：清理上次崩溃遗留的临时压缩/解压文件
+    try {
+      const entries = await fs.readdir(sessionDir);
+      for (const name of entries) {
+        if (
+          !name.startsWith(`${path.basename(plainPath)}.`) ||
+          (!name.includes(".tmp.") && !name.endsWith(".tmp"))
+        ) {
+          continue;
+        }
+        try {
+          await fs.rm(path.join(sessionDir, name), { force: true });
+          kernelMetrics.inc(KERNEL_METRIC.staleTempCleaned);
+        } catch (rmErr) {
+          // @ignore-catch — 单个陈旧临时文件清理失败不阻断压缩主流程
+          logger.debug("kernel 清理陈旧临时文件失败", {
+            name,
+            error: rmErr instanceof Error ? rmErr.message : String(rmErr),
+          });
+        }
+      }
+    } catch (err) {
+      // @ignore-catch — 目录枚举失败不阻断压缩主流程，保留原有失败语义
+      logger.debug("kernel 枚举临时文件失败", {
+        sessionId: options.sessionId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
     try {
       await pipeline(
         createReadStream(plainPath),

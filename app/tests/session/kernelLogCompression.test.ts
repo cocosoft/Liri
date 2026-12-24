@@ -78,12 +78,20 @@ describe('内核冷日志压缩（T9）', () => {
     expect(dry.compressed).toBe(false);
     expect(existsSync(eventsPath)).toBe(true);
 
+    const staleTemp = join(sessionDir, 'events.jsonl.gz.tmp.stale');
+    writeFileSync(staleTemp, 'stale-temp', 'utf-8');
     const result = await compressKernelSessionLog({
       kernelRoot,
       sessionId: 's-compress',
       minAgeMs: 1_000,
     });
     expect(result.compressed).toBe(true);
+    expect(existsSync(staleTemp)).toBe(false);
+    const { KERNEL_METRIC, kernelMetrics } =
+      await import('@modules/session/kernel/SessionKernelMetrics');
+    expect(
+      kernelMetrics.snapshot()[KERNEL_METRIC.staleTempCleaned]
+    ).toBeGreaterThanOrEqual(1);
     expect(existsSync(eventsPath)).toBe(false);
     const gzPath = `${eventsPath}.gz`;
     expect(existsSync(gzPath)).toBe(true);

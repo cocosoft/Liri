@@ -123,12 +123,14 @@ describe('UI 读取接入内核事件（W4）', () => {
     setSessionGatewayKernelReadProvider(() => ({
       readSessionEvents: async (sessionId) =>
         sessionId === 's-ui' ? openTurnEvents : null,
+      readSessionGeneration: async (sessionId) =>
+        sessionId === 's-ui' ? 2 : null,
     }));
     const open = await makeReader().getSessionEvents('s-ui', {
       recent: true,
       limit: 10,
     });
-    expect(open.eventRevision).toBe('1:3:3');
+    expect(open.eventRevision).toBe('2:3:3');
     expect(open.liveTurnSnapshot?.turnId).toBe(1);
     expect(
       open.liveTurnSnapshot?.items.some(
@@ -150,6 +152,7 @@ describe('UI 读取接入内核事件（W4）', () => {
       limit: 10,
     });
     expect(closed.liveTurnSnapshot).toBeNull();
+    expect(closed.eventRevision).toBe('1:4:4');
   });
 
   test('getSessionEvents 内核分支支持 recent 尾部窗口读取', async () => {

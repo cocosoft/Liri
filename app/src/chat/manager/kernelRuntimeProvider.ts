@@ -145,6 +145,8 @@ export class KernelRuntimeProvider {
     const read: KernelSessionReadHook = {
       isKernelSession: (sessionId) => this.isKernelSession(sessionId),
       readSessionEvents: readEventsForSession,
+      readSessionGeneration: (sessionId) =>
+        this.readSessionGeneration(sessionId),
       readSessionMessages: async (sessionId) => {
         const events = await readEventsForSession(sessionId);
         if (events === null) return null;
@@ -187,6 +189,18 @@ export class KernelRuntimeProvider {
   getKernelStreamRead(): KernelSessionReadHook | null {
     if (!this.getKernelStreamAppend()) return null;
     return this.cachedRead;
+  }
+
+  /** 读取内核会话存储代际（不存在/未启用返回 null，不抛错） */
+  async readSessionGeneration(sessionId: string): Promise<number | null> {
+    if (!this.kernelPort) return null;
+    try {
+      const stat = await this.kernelPort.stat(sessionId);
+      return stat.generation;
+    } catch (err) {
+      if (err instanceof SessionNotFoundError) return null;
+      throw err;
+    }
   }
 
   /**
@@ -655,6 +669,8 @@ export function createGatewayKernelRead(
     deleteSession: async (sessionId) => provider.deleteKernelSession(sessionId),
     readSessionEvents: (sessionId) =>
       provider.readSessionEventsForKernel(sessionId),
+    readSessionGeneration: (sessionId) =>
+      provider.readSessionGeneration(sessionId),
     isKernelSession: (sessionId) => provider.isKernelSession(sessionId),
     getSession: (sessionId) => provider.getKernelSessionById(sessionId),
     getSessionStats: (sessionId) => provider.getKernelSessionStats(sessionId),

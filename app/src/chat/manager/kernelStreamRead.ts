@@ -13,6 +13,7 @@ export interface KernelSessionReadHook {
   readSessionEvents(sessionId: string): Promise<LiriEvent[] | null>;
   readSessionMessages(sessionId: string): Promise<UnifiedMessage[] | null>;
   isKernelSession?(sessionId: string): Promise<boolean>;
+  readSessionGeneration?(sessionId: string): Promise<number | null>;
 }
 
 export function deriveKernelMessages(

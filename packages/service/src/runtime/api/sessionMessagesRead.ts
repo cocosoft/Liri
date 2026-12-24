@@ -56,7 +56,7 @@ import {
 import { LRUCache } from "@openliri/infra/utils/cache";
 // 2026-11-24：读消息时清理陈旧的 `awaiting_approval` 收尾标记（会话已无待审批项）
 import { clearAwaitingApprovalTurnMarkers } from "@shared/types";
-import { makeEventRevision } from "@modules/session/kernel/SessionObservation";
+import { makeEventRevision } from "@modules/session";
 import type { LiriEvent } from "@modules/session/types/events";
 import type { SessionManager } from "@modules/session/types/session";
 import type {
@@ -1256,13 +1256,19 @@ export class SessionMessagesRead {
           liveProjection.observeEvent(kernelEvents[i]);
         }
       }
+      const kernelReadHook = getSessionGatewayKernelReadProvider();
+      let generation = 1;
+      if (kernelReadHook?.readSessionGeneration) {
+        const actual = await kernelReadHook.readSessionGeneration(sessionId);
+        if (typeof actual === "number") generation = actual;
+      }
       return {
         events: selected,
         tailSeq,
         hasEarlier,
         hasMore,
         liveTurnSnapshot: liveProjection.snapshot(),
-        eventRevision: makeEventRevision(1, tailSeq, kernelEvents.length),
+        eventRevision: makeEventRevision(generation, tailSeq, kernelEvents.length),
       };
     }
     // 复用 ChatManager 的事件日志能力（ChatManager 持有 EventLogStorage 实例缓存）

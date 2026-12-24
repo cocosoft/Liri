@@ -44,6 +44,8 @@ export interface SessionGatewayKernelRead {
   readSessionEvents?: (sessionId: string) => Promise<LiriEvent[] | null>;
   /** 读取内核会话当前格式 generation（null 表示未启用/不存在） */
   readSessionGeneration?: (sessionId: string) => Promise<number | null>;
+  /** 读取内核会话当前事件日志大小（null/缺省表示未知） */
+  readSessionSizeBytes?: (sessionId: string) => Promise<number | null>;
   /** 该会话是否由内核承载（用于搜索结果去重：内核会话不返回陈旧旧索引命中） */
   isKernelSession?: (sessionId: string) => Promise<boolean>;
   /** 旧存储缺失时的内核会话元数据兜底读取（内核-only/迁移无 session.json 场景） */

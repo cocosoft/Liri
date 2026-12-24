@@ -14,6 +14,7 @@ export interface KernelSessionReadHook {
   readSessionMessages(sessionId: string): Promise<UnifiedMessage[] | null>;
   isKernelSession?(sessionId: string): Promise<boolean>;
   readSessionGeneration?(sessionId: string): Promise<number | null>;
+  readSessionSizeBytes?(sessionId: string): Promise<number | null>;
 }
 
 export function deriveKernelMessages(

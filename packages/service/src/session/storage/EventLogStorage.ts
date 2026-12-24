@@ -1979,6 +1979,7 @@ export class EventLogStorage {
   async interruptedTurnClosers(): Promise<{
     closers: LiriEvent[];
     openTurns: number[];
+    openRequests: number[];
   }> {
     return this.repair.interruptedTurnClosers();
   }

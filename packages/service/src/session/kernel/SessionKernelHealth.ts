@@ -18,6 +18,7 @@ import {
 } from "./SessionKernelMetrics";
 import { snapshotPathForSession } from "./SessionProjectionSnapshot";
 import {
+  scanPendingKernelMaintenanceJournals,
   scanPendingMaintenanceJournals,
   type MaintenanceJournalEntry,
 } from "./SessionMaintenanceJournal";
@@ -222,9 +223,18 @@ export async function buildSessionKernelHealthReport(options: {
       corruptedSnapshotSessions,
       compressedLogs,
     },
-    pendingMaintenance: options.legacySessionsDir
-      ? await scanPendingMaintenanceJournals(options.legacySessionsDir)
-      : { pending: [], corrupt: [] },
+    pendingMaintenance: await (async () => {
+      const legacy = options.legacySessionsDir
+        ? await scanPendingMaintenanceJournals(options.legacySessionsDir)
+        : { pending: [], corrupt: [] };
+      const kernel = await scanPendingKernelMaintenanceJournals(
+        options.kernelSessionsDir,
+      );
+      return {
+        pending: [...legacy.pending, ...kernel.pending],
+        corrupt: [...legacy.corrupt, ...kernel.corrupt],
+      };
+    })(),
     sessions,
   };
 }

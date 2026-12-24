@@ -53,6 +53,9 @@ import {
   type SessionObservation,
 } from "./SessionObservation";
 
+const MAX_SESSION_PROJECTION_CACHES = 32;
+const MAX_SESSION_SEARCH_INDEXES = 32;
+
 export const KERNEL_RUNTIME_REASON = {
   factSourceLegacy: "FACT_SOURCE_LEGACY",
 } as const;
@@ -149,6 +152,39 @@ export class KernelSessionRuntime {
     return events;
   }
 
+  private rememberProjectionCache(
+    sessionId: string,
+    cache: SessionProjectionCache,
+    generation?: number,
+  ): void {
+    this.caches.delete(sessionId);
+    this.caches.set(sessionId, cache);
+    if (generation !== undefined) {
+      this.cacheGenerations.set(sessionId, generation);
+    }
+    while (this.caches.size > MAX_SESSION_PROJECTION_CACHES) {
+      const oldest = this.caches.keys().next().value as string | undefined;
+      if (oldest === undefined) break;
+      this.caches.delete(oldest);
+      this.cacheGenerations.delete(oldest);
+    }
+  }
+
+  private rememberSearchIndex(
+    sessionId: string,
+    index: SessionEventSearchIndex,
+  ): void {
+    this.searchIndexes.delete(sessionId);
+    this.searchIndexes.set(sessionId, index);
+    while (this.searchIndexes.size > MAX_SESSION_SEARCH_INDEXES) {
+      const oldest = this.searchIndexes.keys().next().value as
+        | string
+        | undefined;
+      if (oldest === undefined) break;
+      this.searchIndexes.delete(oldest);
+    }
+  }
+
   private async refreshCache(
     sessionId: string,
   ): Promise<SessionProjectionCache> {
@@ -156,10 +192,10 @@ export class KernelSessionRuntime {
     let cache = this.caches.get(sessionId);
     if (!cache) {
       cache = new SessionProjectionCache(events);
-      this.caches.set(sessionId, cache);
     } else {
       cache.load(events);
     }
+    this.rememberProjectionCache(sessionId, cache);
     return cache;
   }
 
@@ -173,6 +209,8 @@ export class KernelSessionRuntime {
     if (knownGeneration !== undefined && knownGeneration !== stat.generation) {
       return null;
     }
+    this.caches.delete(sessionId);
+    this.caches.set(sessionId, cache);
     return cache;
   }
 
@@ -292,10 +330,10 @@ export class KernelSessionRuntime {
     let index = this.searchIndexes.get(sessionId);
     if (!index) {
       index = new SessionEventSearchIndex(events);
-      this.searchIndexes.set(sessionId, index);
     } else {
       index.load(events);
     }
+    this.rememberSearchIndex(sessionId, index);
     return index.search(query, options);
   }
 

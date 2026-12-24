@@ -34,6 +34,7 @@ import {
   type SessionSummaryView,
 } from "../contracts/sessionPersistenceContract";
 import { verifyFormatManifest } from "./SessionFormatManifest";
+import { SESSION_FORMAT_ERROR_KIND } from "../contracts/sessionPersistenceContract";
 import { readCompressedLogIndex } from "./SessionCompressedLogIndex";
 import {
   compileSessionFormatChain,
@@ -342,10 +343,14 @@ function parseEventLine(raw: string, expectedSessionId: string): LiriEvent {
   } catch (err) {
     throw new SessionFormatUnsupportedError(
       `malformed event JSON: ${err instanceof Error ? err.message : String(err)}`,
+      SESSION_FORMAT_ERROR_KIND.corruptEvent,
     );
   }
   if (!parsed || typeof parsed !== "object") {
-    throw new SessionFormatUnsupportedError("event line is not an object");
+    throw new SessionFormatUnsupportedError(
+      "event line is not an object",
+      SESSION_FORMAT_ERROR_KIND.corruptEvent,
+    );
   }
   const event = parsed as Partial<LiriEvent>;
   if (
@@ -354,23 +359,36 @@ function parseEventLine(raw: string, expectedSessionId: string): LiriEvent {
   ) {
     throw new SessionFormatUnsupportedError(
       `unknown event type: ${String(event.type)}`,
+      SESSION_FORMAT_ERROR_KIND.unknownEvent,
     );
   }
   const refusal = eventFormatVersionRefusal(event.schemaVersion);
-  if (refusal) throw new SessionFormatUnsupportedError(refusal);
+  if (refusal) {
+    throw new SessionFormatUnsupportedError(
+      refusal,
+      SESSION_FORMAT_ERROR_KIND.unsupportedSchema,
+    );
+  }
   if (
     typeof event.seq !== "number" ||
     !Number.isFinite(event.seq) ||
     event.seq <= 0
   ) {
-    throw new SessionFormatUnsupportedError("invalid event seq");
+    throw new SessionFormatUnsupportedError(
+      "invalid event seq",
+      SESSION_FORMAT_ERROR_KIND.corruptEvent,
+    );
   }
   if (typeof event.sessionId !== "string" || event.sessionId.length === 0) {
-    throw new SessionFormatUnsupportedError("invalid event sessionId");
+    throw new SessionFormatUnsupportedError(
+      "invalid event sessionId",
+      SESSION_FORMAT_ERROR_KIND.corruptEvent,
+    );
   }
   if (event.sessionId !== expectedSessionId) {
     throw new SessionFormatUnsupportedError(
       `event sessionId mismatch: ${event.sessionId} != ${expectedSessionId}`,
+      SESSION_FORMAT_ERROR_KIND.corruptEvent,
     );
   }
   return event as LiriEvent;
@@ -404,6 +422,7 @@ function parseLogBuffer(buffer: Buffer, sessionId: string): ParsedLog {
     if (event.seq !== lastSeq + 1) {
       throw new SessionFormatUnsupportedError(
         `non-contiguous event seq: expected ${lastSeq + 1}, got ${event.seq}`,
+        SESSION_FORMAT_ERROR_KIND.seqGap,
       );
     }
     lastSeq = event.seq;
@@ -482,6 +501,7 @@ async function scanEventChunks(
         if (event.seq !== lastSeq + 1) {
           throw new SessionFormatUnsupportedError(
             `non-contiguous event seq: expected ${lastSeq + 1}, got ${event.seq}`,
+            SESSION_FORMAT_ERROR_KIND.seqGap,
           );
         }
         lastSeq = event.seq;
@@ -571,7 +591,10 @@ async function readFormatGeneration(
     raw = await fs.readFile(formatPath, "utf-8");
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") {
-      throw new SessionFormatUnsupportedError("missing format.json");
+      throw new SessionFormatUnsupportedError(
+        "missing format.json",
+        SESSION_FORMAT_ERROR_KIND.missingFormat,
+      );
     }
     throw err;
   }
@@ -579,7 +602,10 @@ async function readFormatGeneration(
   try {
     parsed = JSON.parse(raw) as { generation?: unknown };
   } catch {
-    throw new SessionFormatUnsupportedError("invalid format.json");
+    throw new SessionFormatUnsupportedError(
+      "invalid format.json",
+      SESSION_FORMAT_ERROR_KIND.invalidFormat,
+    );
   }
   if (
     typeof parsed.generation !== "number" ||
@@ -588,11 +614,13 @@ async function readFormatGeneration(
   ) {
     throw new SessionFormatUnsupportedError(
       `format.json missing/invalid generation: ${String(parsed.generation)}`,
+      SESSION_FORMAT_ERROR_KIND.invalidFormat,
     );
   }
   if (parsed.generation > currentGeneration) {
     throw new SessionFormatUnsupportedError(
       `future format generation: ${parsed.generation}`,
+      SESSION_FORMAT_ERROR_KIND.futureFormat,
     );
   }
   return parsed.generation;
@@ -849,6 +877,7 @@ class JsonlSessionWriter implements SessionHandle {
               if (event.seq !== lastSeq + 1) {
                 throw new SessionFormatUnsupportedError(
                   `non-contiguous event seq: expected ${lastSeq + 1}, got ${event.seq}`,
+                  SESSION_FORMAT_ERROR_KIND.seqGap,
                 );
               }
               let migrated: LiriEvent = event;
@@ -1350,6 +1379,7 @@ class JsonlSessionReader implements SessionReader {
           if (event.seq !== lastSeq + 1) {
             throw new SessionFormatUnsupportedError(
               `non-contiguous event seq: expected ${lastSeq + 1}, got ${event.seq}`,
+              SESSION_FORMAT_ERROR_KIND.seqGap,
             );
           }
           lastSeq = event.seq;
@@ -1763,6 +1793,7 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
       if (!manifest.valid) {
         throw new SessionFormatUnsupportedError(
           `format manifest mismatch: ${manifest.reason}`,
+          SESSION_FORMAT_ERROR_KIND.manifestMismatch,
         );
       }
     } catch (err) {

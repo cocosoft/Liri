@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import i18n from "../../i18n";
-import { formatRelativeTime } from "../format";
+import { formatCommentTime, formatRelativeTime } from "../format";
 
 /** 明确早于 N 天（+2 小时缓冲，避免"刚好 24h"被 `Math.floor` 判成 0 天） */
 function daysAgo(days: number): string {
@@ -80,5 +80,20 @@ describe("HD-P2-2 · formatRelativeTime 跟随当前语言", () => {
     expect(body).not.toContain('"zh-CN"');
     expect(body).toContain("currentLocale()");
     expect(body).toContain('i18n.t("common.timeYesterday")');
+  });
+});
+
+describe("formatCommentTime · 办公批注时间展示", () => {
+  it("ISO 日期时间去掉 T/Z 并转可读日期时间，仅日期与非法值保持原样", async () => {
+    await i18n.changeLanguage("zh");
+    const local = new Date(2026, 11, 24, 10, 30);
+    const formatted = formatCommentTime(local.toISOString());
+    expect(formatted).toContain("2026");
+    expect(formatted).toContain("10:30");
+    expect(formatted).not.toContain("T");
+    expect(formatted).not.toContain("Z");
+    expect(formatCommentTime("2024-06-01")).toBe("2024-06-01");
+    expect(formatCommentTime("not-a-date")).toBe("not-a-date");
+    expect(formatCommentTime()).toBe("");
   });
 });

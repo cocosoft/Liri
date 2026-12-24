@@ -521,7 +521,7 @@ describe("PptxRenderer 幻灯片播放器", () => {
     expect(extractNotesMock).toHaveBeenCalledTimes(1);
     const entry = useOfficeStore.getState().previewCache[file.id];
     expect(JSON.parse(entry?.data ?? "{}")).toMatchObject({
-      version: 12,
+      version: 13,
       notes: ["第一页备注", "", "第三页备注"],
       hiddenSlides: [false, false, false],
       comments: [[], [], []],
@@ -627,6 +627,21 @@ describe("PptxRenderer 幻灯片播放器", () => {
     await waitFor(() => {
       expect(screen.getByTestId("pptx-stage")).toHaveTextContent("Slide 1");
     });
+    const openMock = vi.spyOn(window, "open").mockImplementation(() => null);
+    const external = container.querySelector(
+      '[data-testid="pptx-stage"] a[href="https://example.com/"]',
+    );
+    expect(external).not.toBeNull();
+    fireEvent.click(external!);
+    expect(openMock).toHaveBeenCalledWith(
+      "https://example.com/",
+      "_blank",
+      "noopener,noreferrer",
+    );
+    expect(screen.getByTestId("pptx-page-indicator")).toHaveTextContent(
+      "第 1 页",
+    );
+
     const jump = container.querySelector(
       '[data-testid="pptx-stage"] a[href="#pptx-slide-2"]',
     );

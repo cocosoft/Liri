@@ -1141,6 +1141,13 @@ describe("XlsxRenderer 表格预览", () => {
     expect(frozenColCell.style.left).toBe("44px");
     expect(frozenColCell.style.top).toBe("");
     expect(normalCell.style.position).toBe("");
+    // 冻结单元格需实色背景遮挡滚动内容，并按行列交叉层级设置 z-index
+    expect(corner.style.backgroundColor).toBe("rgb(255, 255, 255)");
+    expect(frozenRowCell.style.backgroundColor).toBe("rgb(255, 255, 255)");
+    expect(frozenColCell.style.backgroundColor).toBe("rgb(255, 255, 255)");
+    expect(corner.style.zIndex).toBe("15");
+    expect(frozenRowCell.style.zIndex).toBe("10");
+    expect(frozenColCell.style.zIndex).toBe("5");
   });
 
   it("点击公式单元格显示只读公式并可复制", async () => {

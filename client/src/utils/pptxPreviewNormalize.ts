@@ -1137,6 +1137,14 @@ function normalizeSlideShapeXml(
   const hasTextBodies = TEXT_BODY_PATTERN.test(unwrapped);
   const hasWingdingsBullets =
     /<(?:[\w-]+:)?buFont\b[^>]*typeface="Wingdings"/i.test(unwrapped);
+  const hasPresetStyles = /<(?:[\w-]+:)?(?:lnRef|fillRef)\b/.test(unwrapped);
+  const hasGradientStroke =
+    /<(?:[\w-]+:)?ln\b[^>]*>[\s\S]{0,200}?<(?:[\w-]+:)?gradFill\b/.test(
+      unwrapped,
+    );
+  const hasBentArrow =
+    /<(?:[\w-]+:)?prstGeom\b[^>]*\bprst="bentArrow"/.test(unwrapped);
+  const hasLineSpacing = /<(?:[\w-]+:)?lnSpc\b/.test(unwrapped);
   if (
     !hasGroups &&
     !hasVerticalText &&
@@ -1146,6 +1154,10 @@ function normalizeSlideShapeXml(
     !hasColorTransforms &&
     !hasTextBodies &&
     !hasWingdingsBullets &&
+    !hasPresetStyles &&
+    !hasGradientStroke &&
+    !hasBentArrow &&
+    !hasLineSpacing &&
     (!context || !hasGraphicFrames)
   ) {
     return unwrapped;
@@ -1161,6 +1173,7 @@ function normalizeSlideShapeXml(
         if (flattenGroupShapes(spTree)) changed = true;
       }
     }
+    if (hasTextBodies && materializeListStyle(doc)) changed = true;
     if (hasVerticalText && normalizeVerticalTextBodies(doc)) changed = true;
     if (hasTextWarp && normalizeTextWarpMarkers(doc)) changed = true;
     if (
@@ -1194,11 +1207,242 @@ function normalizeSlideShapeXml(
     }
     if (hasWingdingsBullets && normalizeWingdingsBullets(doc)) changed = true;
     if (hasTextBodies && normalizeTextGradientFill(doc)) changed = true;
+    if (hasTextBodies && preserveTextEdgeSpaces(doc)) changed = true;
+    if (hasBentArrow && normalizePresetGeometries(doc)) changed = true;
+    if ((hasLineSpacing || hasAutofitReduction) && normalizeLineSpacing(doc)) {
+      changed = true;
+    }
+    if (resolvePresetStylePaint(doc)) changed = true;
     return changed ? new XMLSerializer().serializeToString(doc) : unwrapped;
   } catch {
     // @ignore-catch — XML 结构异常时保留原始幻灯片 XML，交由 pptx-viewer 自行处理
     return unwrapped;
   }
+}
+
+/**
+ * PowerPoint 的百分比行距以「单倍行距 = 1.2em」为基准（100%=1.2em、150%=1.8em），
+ * pptx-viewer 直接把 spcPct 当 CSS line-height 倍数 ⇒ 所有显式百分比行距偏紧。
+ * 这里把 spcPct 乘以 1.2 预编码为等效 CSS 倍数；spcPts（固定磅值）按段落字号折算成比例。
+ */
+function normalizeLineSpacing(doc: Document): boolean {
+  let changed = false;
+  for (const lnSpc of Array.from(doc.getElementsByTagNameNS("*", "lnSpc"))) {
+    const spcPct = xmlLocalChild(lnSpc, "spcPct");
+    if (spcPct) {
+      const val = Number(xmlAttr(spcPct, "val"));
+      if (Number.isFinite(val) && val > 0) {
+        const scaled = Math.round(val * 1.2);
+        if (String(scaled) !== xmlAttr(spcPct, "val")) {
+          spcPct.setAttribute("val", String(scaled));
+          changed = true;
+        }
+      }
+      continue;
+    }
+    const spcPts = xmlLocalChild(lnSpc, "spcPts");
+    if (!spcPts) continue;
+    const ptsVal = Number(xmlAttr(spcPts, "val"));
+    if (!Number.isFinite(ptsVal) || ptsVal <= 0) continue;
+    // lnSpc 的父级是 pPr，再上一级才是段落 a:p
+    const pPr = lnSpc.parentElement;
+    const paragraph =
+      pPr && pPr.localName !== "p" ? pPr.parentElement : pPr;
+    let maxSz = 0;
+    if (paragraph) {
+      for (const rPr of Array.from(paragraph.getElementsByTagNameNS("*", "rPr"))) {
+        const sz = Number(xmlAttr(rPr, "sz") ?? "0");
+        if (Number.isFinite(sz) && sz > maxSz) maxSz = sz;
+      }
+    }
+    if (maxSz <= 0) maxSz = 1800;
+    const pct = Math.max(1, Math.round((ptsVal / maxSz) * 100000));
+    const replacement = doc.createElementNS(
+      spcPts.namespaceURI ?? "",
+      spcPts.nodeName.replace(/[^:]+$/, "spcPct"),
+    );
+    replacement.setAttribute("val", String(pct));
+    lnSpc.replaceChild(replacement, spcPts);
+    changed = true;
+  }
+  return changed;
+}
+
+const PARAGRAPH_LEVEL_ATTRS = ["algn", "marL", "marR", "indent"];
+const PARAGRAPH_LEVEL_CHILD_GROUPS: Array<{
+  categories: string[];
+  names: string[];
+}> = [
+  { categories: ["lnSpc"], names: ["lnSpc"] },
+  { categories: ["spcBef"], names: ["spcBef"] },
+  { categories: ["spcAft"], names: ["spcAft"] },
+  { categories: ["buClrTx", "buClr"], names: ["buClrTx", "buClr"] },
+  { categories: ["buFontTx", "buFont"], names: ["buFontTx", "buFont"] },
+  {
+    categories: ["buSzTx", "buSzPct", "buSzPts"],
+    names: ["buSzTx", "buSzPct", "buSzPts"],
+  },
+  { categories: ["buNone", "buChar", "buAutoNum"], names: ["buNone", "buChar", "buAutoNum"] },
+];
+const RUN_LEVEL_ATTRS = [
+  "sz",
+  "b",
+  "i",
+  "u",
+  "strike",
+  "baseline",
+  "spc",
+  "cap",
+];
+const RUN_FILL_CATEGORIES = [
+  "solidFill",
+  "gradFill",
+  "noFill",
+  "pattFill",
+  "blipFill",
+];
+const RUN_LEVEL_CHILD_GROUPS: Array<{
+  categories: string[];
+  names: string[];
+}> = [
+  { categories: RUN_FILL_CATEGORIES, names: RUN_FILL_CATEGORIES },
+  { categories: ["latin"], names: ["latin"] },
+  { categories: ["ea"], names: ["ea"] },
+  { categories: ["cs"], names: ["cs"] },
+  { categories: ["sym"], names: ["sym"] },
+  { categories: ["highlight"], names: ["highlight"] },
+  { categories: ["effectLst"], names: ["effectLst"] },
+  { categories: ["ln"], names: ["ln"] },
+];
+
+function hasAnyChild(element: Element, names: string[]): boolean {
+  return Array.from(element.children).some((child) =>
+    names.includes(child.localName),
+  );
+}
+
+function findSourceChild(
+  sourcesFromHighToLow: Element[],
+  names: string[],
+): Element | undefined {
+  for (const source of sourcesFromHighToLow) {
+    const match = Array.from(source.children).find((child) =>
+      names.includes(child.localName),
+    );
+    if (match) return match;
+  }
+  return undefined;
+}
+
+/**
+ * pptx-viewer 只解析 run 自身的 `<a:rPr>`，忽略 `<a:lstStyle>` 与段落 `<a:pPr>/<a:defRPr>`：
+ * 很多版式把字号/加粗/颜色/字距/对齐/行距/项目符号写在两者上，导致文字样式整体丢失
+ * （如编号 02 由 36pt 加粗缩成 24px 常规、徽章字号变大、文本不居中）。
+ * 这里按 OOXML 继承优先级把有效属性具体化到段落与 run 上。
+ */
+function materializeListStyle(doc: Document): boolean {
+  let changed = false;
+  for (const txBody of Array.from(
+    doc.getElementsByTagNameNS("*", "txBody"),
+  )) {
+    const lstStyle = xmlLocalChild(txBody, "lstStyle");
+    const defPPr = lstStyle ? xmlLocalChild(lstStyle, "defPPr") : undefined;
+    for (const paragraph of Array.from(txBody.children)) {
+      if (paragraph.localName !== "p") continue;
+      let pPr = xmlLocalChild(paragraph, "pPr");
+      const levelRaw = Number(
+        (pPr ? xmlAttr(pPr, "lvl") : xmlAttr(paragraph, "lvl")) ?? "0",
+      );
+      const level = Number.isFinite(levelRaw) && levelRaw >= 0 ? levelRaw : 0;
+      const lvlPPr = lstStyle
+        ? xmlLocalChild(lstStyle, `lvl${level + 1}pPr`)
+        : undefined;
+      // 低→高优先级：defPPr → lvlNpPr → 段落自身 pPr
+      const paragraphSources = [defPPr, lvlPPr, pPr].filter(
+        (source): source is Element => Boolean(source),
+      );
+      if (
+        !pPr &&
+        (defPPr || lvlPPr) &&
+        paragraphSources.length > 0
+      ) {
+        const created = doc.createElementNS(
+          paragraph.namespaceURI ?? "",
+          prefixedTagName(paragraph, "pPr"),
+        );
+        paragraph.insertBefore(created, paragraph.firstChild);
+        pPr = created;
+        changed = true;
+      }
+      if (pPr && paragraphSources.length > 0) {
+        const highToLow = [...paragraphSources].reverse();
+        for (const attr of PARAGRAPH_LEVEL_ATTRS) {
+          if (xmlAttr(pPr, attr) !== undefined) continue;
+          for (const source of highToLow) {
+            const value = xmlAttr(source, attr);
+            if (value === undefined) continue;
+            pPr.setAttribute(attr, value);
+            changed = true;
+            break;
+          }
+        }
+        for (const group of PARAGRAPH_LEVEL_CHILD_GROUPS) {
+          if (hasAnyChild(pPr, group.categories)) continue;
+          const source = findSourceChild(highToLow, group.names);
+          if (!source) continue;
+          const defRPr = xmlLocalChild(pPr, "defRPr");
+          pPr.insertBefore(source.cloneNode(true), defRPr ?? null);
+          changed = true;
+        }
+      }
+      const defSources = paragraphSources
+        .map((source) => xmlLocalChild(source, "defRPr"))
+        .filter((source): source is Element => Boolean(source));
+      if (defSources.length === 0) continue;
+      const runSourcesHighToLow = [...defSources].reverse();
+      for (const run of Array.from(paragraph.children)) {
+        if (run.localName !== "r" && run.localName !== "fld") continue;
+        let rPr = xmlLocalChild(run, "rPr");
+        const needsAttrs = RUN_LEVEL_ATTRS.some((attr) => {
+          if (rPr && xmlAttr(rPr, attr) !== undefined) return false;
+          return runSourcesHighToLow.some(
+            (source) => xmlAttr(source, attr) !== undefined,
+          );
+        });
+        const needsChildren = RUN_LEVEL_CHILD_GROUPS.some((group) => {
+          if (rPr && hasAnyChild(rPr, group.categories)) return false;
+          return Boolean(findSourceChild(runSourcesHighToLow, group.names));
+        });
+        if (!needsAttrs && !needsChildren) continue;
+        if (!rPr) {
+          rPr = doc.createElementNS(
+            run.namespaceURI ?? "",
+            prefixedTagName(run, "rPr"),
+          );
+          run.insertBefore(rPr, run.firstChild);
+          changed = true;
+        }
+        for (const attr of RUN_LEVEL_ATTRS) {
+          if (xmlAttr(rPr, attr) !== undefined) continue;
+          for (const source of runSourcesHighToLow) {
+            const value = xmlAttr(source, attr);
+            if (value === undefined) continue;
+            rPr.setAttribute(attr, value);
+            changed = true;
+            break;
+          }
+        }
+        for (const group of RUN_LEVEL_CHILD_GROUPS) {
+          if (hasAnyChild(rPr, group.categories)) continue;
+          const source = findSourceChild(runSourcesHighToLow, group.names);
+          if (!source) continue;
+          rPr.appendChild(source.cloneNode(true));
+          changed = true;
+        }
+      }
+    }
+  }
+  return changed;
 }
 
 function resolveThemeColorsForPart(
@@ -1275,6 +1519,287 @@ const TEXT_FILL_COLOR_NODES = new Set([
   "scrgbClr",
   "hslClr",
 ]);
+const SHAPE_PAINT_TAGS = new Set([
+  "noFill",
+  "solidFill",
+  "gradFill",
+  "pattFill",
+  "blipFill",
+  "grpFill",
+]);
+
+function prefixedTagName(element: Element, localName: string): string {
+  return element.nodeName.includes(":")
+    ? `${element.nodeName.split(":")[0]}:${localName}`
+    : localName;
+}
+
+function firstPaintColor(container: Element): Element | undefined {
+  return Array.from(container.children).find((child) =>
+    TEXT_FILL_COLOR_NODES.has(child.localName),
+  );
+}
+
+/** 取渐变中最不透明的色标（同透明度取位置最接近中点者）作为纯色近似 */
+function representativeGradientStop(gradFill: Element): Element | undefined {
+  const gsLst = xmlLocalChild(gradFill, "gsLst");
+  if (!gsLst) return undefined;
+  let best: Element | undefined;
+  let bestScore = -Infinity;
+  for (const stop of Array.from(gsLst.children)) {
+    if (stop.localName !== "gs") continue;
+    const color = firstPaintColor(stop);
+    if (!color) continue;
+    const alphaNode = xmlLocalChild(color, "alpha");
+    const alpha = alphaNode ? Number(xmlAttr(alphaNode, "val") ?? "100000") : 100000;
+    const pos = Number(xmlAttr(stop, "pos") ?? "50000");
+    const score = alpha - Math.abs(pos - 50000) * 0.001;
+    if (score > bestScore) {
+      bestScore = score;
+      best = color;
+    }
+  }
+  return best;
+}
+
+/**
+ * pptx-viewer 忽略 `<p:style>`（fillRef/lnRef）与渐变描边：
+ * - 连接符 `<a:ln>` 常只写宽度/箭头，颜色来自样式 lnRef ⇒ 线完全不显示；
+ * - 无显式填充的形状依赖 fillRef ⇒ 丢失填充；
+ * - 文本框/标题常见渐变描边 ⇒ 边框/装饰线丢失。
+ * 这里把样式色与渐变描边首色烘焙为显式 solidFill。
+ */
+const BENT_ARROW_DEFAULTS: Record<string, number> = {
+  adj1: 25000,
+  adj2: 50000,
+  adj3: 25000,
+  adj4: 43750,
+};
+
+function readPresetAdjustments(prstGeom: Element): Record<string, number> {
+  const out: Record<string, number> = {};
+  const avLst = xmlLocalChild(prstGeom, "avLst");
+  if (!avLst) return out;
+  for (const gd of Array.from(avLst.children)) {
+    if (gd.localName !== "gd") continue;
+    const name = xmlAttr(gd, "name");
+    const match = /^val\s+(-?\d+(?:\.\d+)?)/.exec(
+      (xmlAttr(gd, "fmla") ?? "").trim(),
+    );
+    if (name && match) out[name] = Number(match[1]);
+  }
+  return out;
+}
+
+interface BentArrowGeometry {
+  t: number;
+  hh: number;
+  hl: number;
+  r: number;
+}
+
+function resolveBentArrowGeometry(
+  w: number,
+  h: number,
+  adj: Record<string, number>,
+): BentArrowGeometry | null {
+  const ss = Math.min(w, h);
+  if (!(ss > 0) || !(w > 0) || !(h > 0)) return null;
+  const value = (key: string): number =>
+    Math.min(Math.max(adj[key] ?? BENT_ARROW_DEFAULTS[key] ?? 0, 0), 100000) /
+    100000;
+  let t = value("adj1") * ss;
+  let hh = value("adj2") * ss;
+  let hl = value("adj3") * ss;
+  let r = value("adj4") * ss;
+  hh = Math.max(Math.min(hh, h / 2), 0);
+  t = Math.min(t, Math.max(hh * 2, 0.01));
+  hl = Math.max(0, Math.min(hl, w));
+  const y1 = hh - t / 2;
+  r = Math.max(0, Math.min(r, w - hl, h - y1));
+  return { t, hh, hl, r };
+}
+
+/**
+ * 生成 PowerPoint「圆角右箭头（bentArrow）」的等效路径：
+ * 局部坐标（未翻转/未旋转）为头部在右、横臂向左经圆角弯折到左侧竖臂向下。
+ * pptx-viewer 把 bentArrow 映射成普通右箭头且忽略 adj 调整值，粗箭头会盖住版面。
+ */
+function buildBentArrowCommands(
+  w: number,
+  h: number,
+  geometry: BentArrowGeometry,
+): string[] {
+  const { t, hh, hl, r } = geometry;
+  const y1 = hh - t / 2;
+  const y2 = hh + t / 2;
+  const ri = Math.max(0, r - t);
+  const k = 0.5522847498;
+  const x = (px: number): string =>
+    String(Math.min(100000, Math.max(0, Math.round((px / w) * 100000))));
+  const y = (py: number): string =>
+    String(Math.min(100000, Math.max(0, Math.round((py / h) * 100000))));
+  const pt = (px: number, py: number): string =>
+    `<a:pt x="${x(px)}" y="${y(py)}"/>`;
+  const move = (px: number, py: number): string =>
+    `<a:moveTo>${pt(px, py)}</a:moveTo>`;
+  const line = (px: number, py: number): string =>
+    `<a:lnTo>${pt(px, py)}</a:lnTo>`;
+  const curve = (
+    x1: number,
+    y1v: number,
+    x2: number,
+    y2v: number,
+    x3: number,
+    y3v: number,
+  ): string =>
+    `<a:cubicBezTo>${pt(x1, y1v)}${pt(x2, y2v)}${pt(x3, y3v)}</a:cubicBezTo>`;
+  const headBase = w - hl;
+  const cmds: string[] = [];
+  cmds.push(move(w, hh));
+  cmds.push(line(headBase, 0));
+  cmds.push(line(headBase, y1));
+  cmds.push(line(r, y1));
+  cmds.push(curve(r - r * k, y1, 0, y1 + r - r * k, 0, y1 + r));
+  cmds.push(line(0, h));
+  cmds.push(line(t, h));
+  cmds.push(line(t, y2 + ri));
+  cmds.push(
+    curve(t, y2 + ri - ri * k, t + ri - ri * k, y2, t + ri, y2),
+  );
+  cmds.push(line(headBase, y2));
+  cmds.push(line(headBase, hh * 2));
+  cmds.push("<a:close/>");
+  return cmds;
+}
+
+/** 把 pptx-viewer 无法正确绘制的预设形状（bentArrow）改写为等效 custGeom 路径 */
+function normalizePresetGeometries(doc: Document): boolean {
+  let changed = false;
+  for (const shape of Array.from(doc.getElementsByTagName("*"))) {
+    if (shape.localName !== "sp" && shape.localName !== "cxnSp") continue;
+    const spPr = xmlLocalChild(shape, "spPr");
+    if (!spPr) continue;
+    const prstGeom = xmlLocalChild(spPr, "prstGeom");
+    if (!prstGeom || xmlAttr(prstGeom, "prst") !== "bentArrow") continue;
+    const xfrm = xmlLocalChild(spPr, "xfrm");
+    const ext = xfrm ? xmlLocalChild(xfrm, "ext") : undefined;
+    if (!ext) continue;
+    const w = Number(xmlAttr(ext, "cx"));
+    const h = Number(xmlAttr(ext, "cy"));
+    if (!(w > 0) || !(h > 0)) continue;
+    const geometry = resolveBentArrowGeometry(
+      w,
+      h,
+      readPresetAdjustments(prstGeom),
+    );
+    if (!geometry) continue;
+    const commands = buildBentArrowCommands(w, h, geometry);
+    const markup =
+      `<a:custGeom xmlns:a="${prstGeom.namespaceURI ?? ""}">` +
+      "<a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l=\"0\" t=\"0\" r=\"r\" b=\"b\"/>" +
+      "<a:pathLst>" +
+      `<a:path w="100000" h="100000">${commands.join("")}</a:path>` +
+      "</a:pathLst></a:custGeom>";
+    const parsed = new DOMParser().parseFromString(markup, "application/xml")
+      .documentElement;
+    if (parsed.localName !== "custGeom") continue;
+    const imported = doc.importNode(parsed, true);
+    spPr.replaceChild(imported, prstGeom);
+    changed = true;
+  }
+  return changed;
+}
+
+function resolvePresetStylePaint(doc: Document): boolean {
+  let changed = false;
+  for (const shape of Array.from(doc.getElementsByTagName("*"))) {
+    if (shape.localName !== "sp" && shape.localName !== "cxnSp") continue;
+    const spPr = xmlLocalChild(shape, "spPr");
+    if (!spPr) continue;
+    const style = xmlLocalChild(shape, "style");
+    const ln = xmlLocalChild(spPr, "ln");
+    if (ln) {
+      const gradFill = xmlLocalChild(ln, "gradFill");
+      if (gradFill) {
+        const color = representativeGradientStop(gradFill);
+        if (color) {
+          const solid = doc.createElementNS(
+            gradFill.namespaceURI ?? "",
+            prefixedTagName(gradFill, "solidFill"),
+          );
+          solid.appendChild(color.cloneNode(true));
+          ln.replaceChild(solid, gradFill);
+          changed = true;
+        }
+      }
+      const hasLinePaint = Array.from(ln.children).some((child) =>
+        SHAPE_PAINT_TAGS.has(child.localName),
+      );
+      if (style && !hasLinePaint) {
+        const lnRef = xmlLocalChild(style, "lnRef");
+        const refIdx = lnRef ? Number(xmlAttr(lnRef, "idx") ?? "0") : 0;
+        const refColor = lnRef ? firstPaintColor(lnRef) : undefined;
+        if (refIdx > 0 && refColor) {
+          const solid = doc.createElementNS(
+            ln.namespaceURI ?? "",
+            prefixedTagName(ln, "solidFill"),
+          );
+          solid.appendChild(refColor.cloneNode(true));
+          ln.insertBefore(solid, ln.firstChild);
+          changed = true;
+        }
+      }
+    }
+    if (style) {
+      const useBgFillRaw = xmlAttr(shape, "useBgFill");
+      const useBgFill = useBgFillRaw === "1" || useBgFillRaw === "true";
+      const hasShapePaint = Array.from(spPr.children).some((child) =>
+        SHAPE_PAINT_TAGS.has(child.localName),
+      );
+      // useBgFill 的形状取幻灯片背景填充，不能套用 fillRef（否则会变成主题色色块）
+      if (!useBgFill && !hasShapePaint) {
+        const fillRef = xmlLocalChild(style, "fillRef");
+        const fillIdx = fillRef ? Number(xmlAttr(fillRef, "idx") ?? "0") : 0;
+        const fillColor = fillRef ? firstPaintColor(fillRef) : undefined;
+        if (fillIdx > 0 && fillColor) {
+          const solid = doc.createElementNS(
+            spPr.namespaceURI ?? "",
+            prefixedTagName(spPr, "solidFill"),
+          );
+          solid.appendChild(fillColor.cloneNode(true));
+          if (ln) spPr.insertBefore(solid, ln);
+          else spPr.appendChild(solid);
+          changed = true;
+        }
+      }
+    }
+  }
+  return changed;
+}
+
+/**
+ * pptx-viewer 读取文本时对每个 `<a:t>` 做 trim：像 "2. "（标题序号后的空格）
+ * 会丢空格显示成 "2.预期成效"。用私有区占位符保护首尾空格（trim 不会去掉），
+ * 在 SVG 后处理阶段再还原为普通空格。
+ */
+export const PPTX_EDGE_SPACE_MARKER = "\uE000";
+
+function preserveTextEdgeSpaces(doc: Document): boolean {
+  let changed = false;
+  for (const textEl of Array.from(doc.getElementsByTagNameNS("*", "t"))) {
+    const text = textEl.textContent ?? "";
+    if (!/^ +| +$/.test(text)) continue;
+    const replaced = text
+      .replace(/^ +/, (spaces) => PPTX_EDGE_SPACE_MARKER.repeat(spaces.length))
+      .replace(/ +$/, (spaces) => PPTX_EDGE_SPACE_MARKER.repeat(spaces.length));
+    if (replaced !== text) {
+      textEl.textContent = replaced;
+      changed = true;
+    }
+  }
+  return changed;
+}
 
 /**
  * pptx-viewer 解析 run 颜色时只看 solidFill，文字渐变填充（rPr/gradFill）会被忽略、

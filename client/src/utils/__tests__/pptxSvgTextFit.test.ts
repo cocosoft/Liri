@@ -56,6 +56,31 @@ describe("fitPptxSvgTextOverflow", () => {
     expect(out).not.toContain("xMidYMid meet");
   });
 
+  it("未设置行距的段补 PowerPoint 单倍行距 line-height: 1.2", () => {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">' +
+      '<foreignObject width="300" height="80"><div xmlns="http://www.w3.org/1999/xhtml" ' +
+      'style="width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden">' +
+      '<p style="display:flex;justify-content:flex-start"><span style="flex:1;min-width:0">默认行距文本</span></p>' +
+      '<p style="display:flex;line-height:1.8"><span style="flex:1;min-width:0">显式行距文本</span></p>' +
+      "</div></foreignObject></svg>";
+    const out = fitPptxSvgTextOverflow(svg);
+    expect(out).toMatch(/display:\s*flex;\s*justify-content:\s*flex-start;\s*line-height:\s*1\.2/);
+    expect(out).toMatch(/line-height:\s*1\.8/);
+  });
+
+  it("首尾空格占位符还原为普通空格", () => {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">' +
+      '<foreignObject width="300" height="40"><div xmlns="http://www.w3.org/1999/xhtml" ' +
+      'style="width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden">' +
+      '<p><span>2.\uE000</span><span>预期成效</span></p>' +
+      "</div></foreignObject></svg>";
+    const out = fitPptxSvgTextOverflow(svg);
+    expect(out).toContain("2. ");
+    expect(out).not.toContain("\uE000");
+  });
+
   it("居中/右对齐段落折算为内容 span 的 text-align", () => {
     const svg =
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">' +

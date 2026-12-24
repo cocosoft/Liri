@@ -256,6 +256,199 @@ describe("normalizePptxForPreview", () => {
     ).toBe("0072C4");
   });
 
+  it("解析 p:style 的 lnRef/fillRef，并把渐变描边近似为纯色", () => {
+    const slideXml =
+      '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" ' +
+      'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree>' +
+      "<p:cxnSp><p:nvCxnSpPr><p:cNvPr id=\"5\" name=\"conn\"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr>" +
+      "<p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"914400\" cy=\"0\"/></a:xfrm>" +
+      "<a:prstGeom prst=\"straightConnector1\"><a:avLst/></a:prstGeom>" +
+      "<a:ln w=\"25400\"><a:tailEnd type=\"triangle\"/></a:ln></p:spPr>" +
+      "<p:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"/></a:lnRef>" +
+      "<a:fillRef idx=\"0\"><a:srgbClr val=\"FFFFFF\"/></a:fillRef>" +
+      "<a:effectRef idx=\"0\"><a:srgbClr val=\"FFFFFF\"/></a:effectRef>" +
+      "<a:fontRef idx=\"minor\"><a:schemeClr val=\"tx1\"/></a:fontRef></p:style></p:cxnSp>" +
+      "<p:sp><p:nvSpPr><p:cNvPr id=\"6\" name=\"styled\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>" +
+      "<p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"914400\" cy=\"914400\"/></a:xfrm>" +
+      "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr>" +
+      "<p:style><a:lnRef idx=\"0\"><a:srgbClr val=\"000000\"/></a:lnRef>" +
+      "<a:fillRef idx=\"1\"><a:srgbClr val=\"00FF00\"/></a:fillRef>" +
+      "<a:effectRef idx=\"0\"><a:srgbClr val=\"FFFFFF\"/></a:effectRef>" +
+      "<a:fontRef idx=\"minor\"><a:schemeClr val=\"tx1\"/></a:fontRef></p:style></p:sp>" +
+      "<p:sp><p:nvSpPr><p:cNvPr id=\"7\" name=\"border\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>" +
+      "<p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"914400\" cy=\"914400\"/></a:xfrm>" +
+      "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom><a:noFill/>" +
+      "<a:ln w=\"12700\"><a:gradFill><a:gsLst>" +
+      "<a:gs pos=\"0\"><a:srgbClr val=\"FFFFFF\"><a:alpha val=\"0\"/></a:srgbClr></a:gs>" +
+      "<a:gs pos=\"100000\"><a:srgbClr val=\"0055AA\"/></a:gs>" +
+      "</a:gsLst></a:gradFill></a:ln></p:spPr></p:sp>" +
+      "<p:sp useBgFill=\"1\"><p:nvSpPr><p:cNvPr id=\"8\" name=\"bgfill\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>" +
+      "<p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"914400\" cy=\"914400\"/></a:xfrm>" +
+      "<a:prstGeom prst=\"roundRect\"><a:avLst/></a:prstGeom><a:ln w=\"12700\"><a:noFill/></a:ln></p:spPr>" +
+      "<p:style><a:lnRef idx=\"0\"><a:srgbClr val=\"000000\"/></a:lnRef>" +
+      "<a:fillRef idx=\"1\"><a:srgbClr val=\"5B9BD5\"/></a:fillRef>" +
+      "<a:effectRef idx=\"0\"><a:srgbClr val=\"FFFFFF\"/></a:effectRef>" +
+      "<a:fontRef idx=\"minor\"><a:schemeClr val=\"tx1\"/></a:fontRef></p:style></p:sp>" +
+      "</p:spTree></p:cSld></p:sld>";
+    const output = normalizePptxForPreview(
+      buildPptx({ "ppt/slides/slide1.xml": slideXml }),
+    );
+    const xml = strFromU8(
+      unzipSync(new Uint8Array(output))["ppt/slides/slide1.xml"]!,
+    );
+    const doc = new DOMParser().parseFromString(xml, "application/xml");
+    const shapes = Array.from(doc.getElementsByTagName("*")).filter(
+      (el) => el.localName === "cxnSp" || el.localName === "sp",
+    );
+    const connectorLn = shapes[0]!.getElementsByTagNameNS("*", "ln")[0]!;
+    expect(
+      connectorLn.getElementsByTagNameNS("*", "solidFill")[0]!
+        .getElementsByTagNameNS("*", "schemeClr")[0]!
+        .getAttribute("val"),
+    ).toBe("accent1");
+    const styledFill = shapes[1]!
+      .getElementsByTagNameNS("*", "spPr")[0]!
+      .getElementsByTagNameNS("*", "solidFill")[0]!;
+    expect(
+      styledFill.getElementsByTagNameNS("*", "srgbClr")[0]!.getAttribute("val"),
+    ).toBe("00FF00");
+    const borderLn = shapes[2]!.getElementsByTagNameNS("*", "ln")[0]!;
+    expect(borderLn.getElementsByTagNameNS("*", "gradFill")).toHaveLength(0);
+    expect(
+      borderLn.getElementsByTagNameNS("*", "srgbClr")[0]!.getAttribute("val"),
+    ).toBe("0055AA");
+    // useBgFill 的形状取幻灯片背景填充，不得套用 fillRef 变成色块
+    const bgFillShape = shapes[3]!;
+    expect(
+      bgFillShape
+        .getElementsByTagNameNS("*", "spPr")[0]!
+        .getElementsByTagNameNS("*", "solidFill"),
+    ).toHaveLength(0);
+  });
+
+  it("保留文本首尾空格的显示间距（「2. 」不丢空格）", () => {
+    const slideXml =
+      '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" ' +
+      'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree>' +
+      "<p:sp><p:txBody><a:bodyPr/><a:p><a:r><a:t>2. </a:t></a:r><a:r><a:t>预期成效 标题</a:t></a:r></a:p></p:txBody></p:sp>" +
+      "</p:spTree></p:cSld></p:sld>";
+    const output = normalizePptxForPreview(
+      buildPptx({ "ppt/slides/slide1.xml": slideXml }),
+    );
+    const xml = strFromU8(
+      unzipSync(new Uint8Array(output))["ppt/slides/slide1.xml"]!,
+    );
+    const doc = new DOMParser().parseFromString(xml, "application/xml");
+    const texts = Array.from(doc.getElementsByTagNameNS("*", "t")).map(
+      (t) => t.textContent,
+    );
+    expect(texts[0]).toBe("2.\uE000");
+    expect(texts[1]).toBe("预期成效 标题");
+  });
+
+  it("bentArrow 改写为等效 custGeom 路径（按调整值生成圆角折弯箭头）", () => {
+    const slideXml =
+      '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" ' +
+      'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree>' +
+      "<p:sp><p:nvSpPr><p:cNvPr id=\"8\" name=\"bent\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>" +
+      "<p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"914400\" cy=\"228600\"/></a:xfrm>" +
+      "<a:prstGeom prst=\"bentArrow\"><a:avLst>" +
+      "<a:gd name=\"adj1\" fmla=\"val 8071\"/><a:gd name=\"adj2\" fmla=\"val 10958\"/>" +
+      "<a:gd name=\"adj3\" fmla=\"val 11410\"/><a:gd name=\"adj4\" fmla=\"val 43719\"/>" +
+      "</a:avLst></a:prstGeom><a:solidFill><a:srgbClr val=\"70AD47\"/></a:solidFill>" +
+      "</p:spPr></p:sp>" +
+      "</p:spTree></p:cSld></p:sld>";
+    const output = normalizePptxForPreview(
+      buildPptx({ "ppt/slides/slide1.xml": slideXml }),
+    );
+    const xml = strFromU8(
+      unzipSync(new Uint8Array(output))["ppt/slides/slide1.xml"]!,
+    );
+    expect(xml).not.toContain('prst="bentArrow"');
+    expect(xml).toContain("custGeom");
+    const doc = new DOMParser().parseFromString(xml, "application/xml");
+    const path = doc.getElementsByTagNameNS("*", "path")[0]!;
+    expect(path.getAttribute("w")).toBe("100000");
+    expect(path.getElementsByTagNameNS("*", "cubicBezTo").length).toBe(2);
+    const tip = path
+      .getElementsByTagNameNS("*", "moveTo")[0]!
+      .getElementsByTagNameNS("*", "pt")[0]!;
+    expect(tip.getAttribute("x")).toBe("100000");
+  });
+
+  it("百分比行距按 1.2em 基准换算，固定磅值行距折算为等效比例", () => {
+    const slideXml =
+      '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" ' +
+      'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree>' +
+      "<p:sp><p:txBody><a:bodyPr/><a:p><a:pPr><a:lnSpc><a:spcPct val=\"150000\"/></a:lnSpc></a:pPr>" +
+      "<a:r><a:rPr sz=\"2000\"/><a:t>百分比行距</a:t></a:r></a:p>" +
+      "<a:p><a:pPr><a:lnSpc><a:spcPts val=\"2400\"/></a:lnSpc></a:pPr>" +
+      "<a:r><a:rPr sz=\"2000\"/><a:t>固定行距</a:t></a:r></a:p></p:txBody></p:sp>" +
+      "</p:spTree></p:cSld></p:sld>";
+    const output = normalizePptxForPreview(
+      buildPptx({ "ppt/slides/slide1.xml": slideXml }),
+    );
+    const xml = strFromU8(
+      unzipSync(new Uint8Array(output))["ppt/slides/slide1.xml"]!,
+    );
+    const doc = new DOMParser().parseFromString(xml, "application/xml");
+    const lnSpcs = Array.from(doc.getElementsByTagNameNS("*", "lnSpc"));
+    expect(
+      lnSpcs[0]!.getElementsByTagNameNS("*", "spcPct")[0]!.getAttribute("val"),
+    ).toBe("180000");
+    // 24pt 固定行距 / 20pt 字号 = 1.2 倍 → 120000
+    expect(
+      lnSpcs[1]!.getElementsByTagNameNS("*", "spcPct")[0]!.getAttribute("val"),
+    ).toBe("120000");
+  });
+
+  it("把 lstStyle 与 pPr/defRPr 的字号/加粗/颜色/对齐/行距具体化到段落与 run", () => {
+    const slideXml =
+      '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" ' +
+      'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree>' +
+      "<p:sp><p:txBody><a:bodyPr/><a:lstStyle><a:lvl1pPr algn=\"ctr\">" +
+      "<a:lnSpc><a:spcPct val=\"100000\"/></a:lnSpc>" +
+      "<a:defRPr sz=\"3600\" b=\"1\"><a:solidFill><a:srgbClr val=\"70AD47\"/></a:solidFill>" +
+      "<a:latin typeface=\"Arial\"/></a:defRPr></a:lvl1pPr></a:lstStyle>" +
+      "<a:p><a:r><a:rPr lang=\"zh-CN\" i=\"1\"/><a:t>02</a:t></a:r></a:p>" +
+      "<a:p><a:pPr><a:defRPr sz=\"1400\"><a:solidFill><a:srgbClr val=\"0055AA\"/></a:solidFill></a:defRPr></a:pPr>" +
+      "<a:r><a:rPr lang=\"zh-CN\" b=\"1\"/><a:t>覆盖字号与颜色</a:t></a:r></a:p>" +
+      "</p:txBody></p:sp>" +
+      "</p:spTree></p:cSld></p:sld>";
+    const output = normalizePptxForPreview(
+      buildPptx({ "ppt/slides/slide1.xml": slideXml }),
+    );
+    const xml = strFromU8(
+      unzipSync(new Uint8Array(output))["ppt/slides/slide1.xml"]!,
+    );
+    const doc = new DOMParser().parseFromString(xml, "application/xml");
+    const paragraphs = Array.from(doc.getElementsByTagNameNS("*", "p"));
+    const firstPPr = paragraphs[0]!.getElementsByTagNameNS("*", "pPr")[0]!;
+    expect(firstPPr.getAttribute("algn")).toBe("ctr");
+    expect(firstPPr.getElementsByTagNameNS("*", "spcPct")[0]!.getAttribute("val")).toBe(
+      "120000",
+    );
+    const firstRPr = paragraphs[0]!.getElementsByTagNameNS("*", "r")[0]!
+      .getElementsByTagNameNS("*", "rPr")[0]!;
+    expect(firstRPr.getAttribute("sz")).toBe("3600");
+    expect(firstRPr.getAttribute("b")).toBe("1");
+    expect(firstRPr.getAttribute("i")).toBe("1");
+    expect(
+      firstRPr.getElementsByTagNameNS("*", "srgbClr")[0]!.getAttribute("val"),
+    ).toBe("70AD47");
+    expect(
+      firstRPr.getElementsByTagNameNS("*", "latin")[0]!.getAttribute("typeface"),
+    ).toBe("Arial");
+    // 段落自身 defRPr 优先于 lstStyle
+    const secondRPr = paragraphs[1]!.getElementsByTagNameNS("*", "r")[0]!
+      .getElementsByTagNameNS("*", "rPr")[0]!;
+    expect(secondRPr.getAttribute("sz")).toBe("1400");
+    expect(secondRPr.getAttribute("b")).toBe("1");
+    expect(
+      secondRPr.getElementsByTagNameNS("*", "srgbClr")[0]!.getAttribute("val"),
+    ).toBe("0055AA");
+  });
+
   it("弧形/曲线文字（prstTxWarp arch/curve 族）注入零宽标记供预览层还原", () => {
     const slideXml =
       '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" ' +
@@ -336,7 +529,8 @@ describe("normalizePptxForPreview", () => {
     const lnSpc = doc.getElementsByTagNameNS("*", "lnSpc")[0];
     expect(lnSpc).toBeDefined();
     const spcPct = lnSpc?.getElementsByTagNameNS("*", "spcPct")[0];
-    expect(spcPct?.getAttribute("val")).toBe("100000");
+    // 100% 单倍行距按 PowerPoint 基准 1.2em 预编码为等效 CSS 倍数
+    expect(spcPct?.getAttribute("val")).toBe("120000");
   });
 
   it("不支持的图表与 SmartArt 图示降级为带文本的可见占位框，表格保持原样", () => {

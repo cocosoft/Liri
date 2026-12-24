@@ -11,7 +11,10 @@
  * - 移除源文件中媒体为空导致坏图图标的 image 元素。
  */
 
-import { PPTX_TEXT_WARP_MARKERS } from "./pptxPreviewNormalize";
+import {
+  PPTX_EDGE_SPACE_MARKER,
+  PPTX_TEXT_WARP_MARKERS,
+} from "./pptxPreviewNormalize";
 
 interface PptxTextWarpMatch {
   marker: string;
@@ -264,6 +267,23 @@ function scaleTextStyles(inner: HTMLElement, factor: number): boolean {
 }
 
 /**
+ * pptx-viewer 仅在段落有显式行距时设置 line-height；缺省时落到浏览器 normal
+ * （中文/英文字体常为 1.5em 左右），比 PowerPoint 单倍行距（1.2em）更松，
+ * 多行文本会撑高换行/溢出。这里为未设置行距的段补 line-height: 1.2。
+ */
+function applyDefaultParagraphLineHeight(inner: HTMLElement): boolean {
+  let changed = false;
+  for (const child of Array.from(inner.children)) {
+    if (child.localName !== "p" && child.localName !== "P") continue;
+    const paragraph = child as HTMLElement;
+    if (paragraph.style.lineHeight) continue;
+    paragraph.style.lineHeight = "1.2";
+    changed = true;
+  }
+  return changed;
+}
+
+/**
  * pptx-viewer 把段落对齐写成 `<p>` 的 flex justify-content，但内容 span 设了 flex:1
  * 且自身没有 text-align：整行文字始终从左侧开始，居中/右对齐失效。
  * 这里把 justify-content 折算为内容 span 的 text-align。
@@ -320,6 +340,26 @@ function syncBulletStyles(inner: HTMLElement): boolean {
   return changed;
 }
 
+/** 把预处理阶段保护文本首尾空格的占位符还原为普通空格 */
+function restoreEdgeSpaceMarkers(rootSvg: Element): boolean {
+  let changed = false;
+  const walker = rootSvg.ownerDocument.createTreeWalker(
+    rootSvg,
+    NodeFilter.SHOW_TEXT,
+  );
+  for (
+    let node = walker.nextNode();
+    node;
+    node = walker.nextNode()
+  ) {
+    const text = node.nodeValue ?? "";
+    if (!text.includes(PPTX_EDGE_SPACE_MARKER)) continue;
+    node.nodeValue = text.split(PPTX_EDGE_SPACE_MARKER).join(" ");
+    changed = true;
+  }
+  return changed;
+}
+
 /** 按内容实际尺寸修复 SVG 中的文本溢出、补 CJK 字体回退；无需修复时原样返回 */
 export function fitPptxSvgTextOverflow(svg: string): string {
   if (
@@ -364,6 +404,7 @@ export function fitPptxSvgTextOverflow(svg: string): string {
       }
     }
     if (applyCjkFontFallback(rootSvg)) changed = true;
+    if (restoreEdgeSpaceMarkers(rootSvg)) changed = true;
     for (const fo of Array.from(
       rootSvg.querySelectorAll("foreignObject"),
     )) {
@@ -379,6 +420,7 @@ export function fitPptxSvgTextOverflow(svg: string): string {
       }
       if (!rawText.trim()) continue;
       if (applyParagraphTextAlign(inner)) changed = true;
+      if (applyDefaultParagraphLineHeight(inner)) changed = true;
       if (syncBulletStyles(inner)) changed = true;
       if (clampNarrowParagraphMargins(inner)) changed = true;
       const originalHeight = inner.clientHeight;

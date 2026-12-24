@@ -532,6 +532,41 @@ async function scanEventChunks(
   };
 }
 
+async function filesContentEqual(
+  fsImpl: typeof fs,
+  pathA: string,
+  pathB: string,
+): Promise<boolean> {
+  const statA = await fsImpl.stat(pathA);
+  const statB = await fsImpl.stat(pathB);
+  if (statA.size !== statB.size) return false;
+  const handleA = await fsImpl.open(pathA, "r");
+  const handleB = await fsImpl.open(pathB, "r");
+  try {
+    const bufA = Buffer.alloc(STREAM_CHUNK_BYTES);
+    const bufB = Buffer.alloc(STREAM_CHUNK_BYTES);
+    let position = 0;
+    while (true) {
+      const readA = await handleA.read(bufA, 0, bufA.length, position);
+      const readB = await handleB.read(bufB, 0, bufB.length, position);
+      if (readA.bytesRead !== readB.bytesRead) return false;
+      if (readA.bytesRead === 0) return true;
+      if (
+        Buffer.compare(
+          bufA.subarray(0, readA.bytesRead),
+          bufB.subarray(0, readB.bytesRead),
+        ) !== 0
+      ) {
+        return false;
+      }
+      position += readA.bytesRead;
+    }
+  } finally {
+    await handleA.close();
+    await handleB.close();
+  }
+}
+
 async function scanEventsPathStreaming(
   fsImpl: typeof fs,
   filePath: string,
@@ -784,60 +819,142 @@ class JsonlSessionWriter implements SessionHandle {
    * 写打开旧代日志：只读旧代文件 → 按相邻链迁移 → 先发布新代事件文件（独占命名），
    * 最后才原子切换 format.json；旧代文件保持不可变，崩溃在任一阶段不会破坏旧代。
    */
-  private async migrateFromGeneration(fromGeneration: number): Promise<void> {
-    if (fromGeneration === this.currentGeneration) return;
+  private async openMigrationSourceChunks(
+    fromGeneration: number,
+  ): Promise<AsyncIterable<Buffer> | null> {
     const oldEventsPath = path.join(
       this.dir,
       eventsFileNameForGeneration(fromGeneration),
     );
-    let oldBuffer: Buffer;
     try {
-      oldBuffer = await readMaybeCompressedBuffer(this.fsImpl, oldEventsPath);
+      await this.fsImpl.access(oldEventsPath);
+      return readHandleChunks(this.fsImpl, oldEventsPath);
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-      oldBuffer = Buffer.alloc(0);
     }
-    const oldParsed = parseLogBuffer(oldBuffer, this.sessionId);
-    if (oldParsed.hadTornTail) {
-      logger.warn("kernel: 旧代日志存在物理尾半行，迁移时丢弃尾部半行", {
+    const gzPath = `${oldEventsPath}.gz`;
+    try {
+      await this.fsImpl.access(gzPath);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
+      throw err;
+    }
+    return readCompressedChunks(gzPath);
+  }
+
+  private async migrateFromGeneration(fromGeneration: number): Promise<void> {
+    if (fromGeneration === this.currentGeneration) return;
+    const plan = this.chain.plan(fromGeneration);
+    const sourceChunks = await this.openMigrationSourceChunks(fromGeneration);
+    const tmpPath = `${this.eventsPath}.migrate.${randomUUID()}.tmp`;
+    let outHandle: Awaited<ReturnType<typeof fs.open>> | null = null;
+    let eventCount = 0;
+    let lastSeq = 0;
+    let validBytes = 0;
+    let totalBytes = 0;
+    let carry: Buffer<ArrayBufferLike> = Buffer.alloc(0);
+    try {
+      outHandle = await this.fsImpl.open(tmpPath, "w");
+      if (sourceChunks) {
+        let absoluteBase = 0;
+        for await (const chunk of sourceChunks) {
+          const chunkStart = absoluteBase;
+          absoluteBase += chunk.length;
+          totalBytes += chunk.length;
+          const data = carry.length > 0 ? Buffer.concat([carry, chunk]) : chunk;
+          const carryOffset = chunkStart - carry.length;
+          let start = 0;
+          let newline = data.indexOf(0x0a, start);
+          while (newline !== -1) {
+            const lineBuf = data.subarray(start, newline);
+            if (lineBuf.length > STREAM_MAX_LINE_BYTES) {
+              throw new SessionFormatUnsupportedError("event line too large");
+            }
+            const line = lineBuf.toString("utf-8").trim();
+            if (line) {
+              const event = parseEventLine(line, this.sessionId);
+              if (event.seq !== lastSeq + 1) {
+                throw new SessionFormatUnsupportedError(
+                  `non-contiguous event seq: expected ${lastSeq + 1}, got ${event.seq}`,
+                );
+              }
+              let migrated: LiriEvent = event;
+              for (const migration of plan) {
+                const next = migration.migrateEvent(migrated);
+                if (!next || typeof next !== "object") {
+                  throw new SessionFormatUnsupportedError(
+                    `${migration.name} returned invalid event at seq ${event.seq}`,
+                  );
+                }
+                if (
+                  next.seq !== event.seq ||
+                  next.sessionId !== event.sessionId
+                ) {
+                  throw new SessionFormatUnsupportedError(
+                    `${migration.name} changed event identity at seq ${event.seq}`,
+                  );
+                }
+                migrated = next;
+              }
+              const outLine = toEventLine(migrated);
+              parseEventLine(outLine, this.sessionId);
+              await outHandle.write(outLine, undefined, "utf-8");
+              eventCount += 1;
+              lastSeq = event.seq;
+            }
+            validBytes = carryOffset + newline + 1;
+            start = newline + 1;
+            newline = data.indexOf(0x0a, start);
+          }
+          carry = data.subarray(start);
+          if (carry.length > STREAM_MAX_LINE_BYTES) {
+            throw new SessionFormatUnsupportedError("event line too large");
+          }
+        }
+      }
+      if (carry.length > 0) {
+        logger.warn("kernel: 旧代日志存在物理尾半行，迁移时丢弃尾部半行", {
+          sessionId: this.sessionId,
+          fromGeneration,
+          validBytes,
+          totalBytes,
+        });
+      }
+      await outHandle.sync();
+      await outHandle.close();
+      outHandle = null;
+      let targetExists = false;
+      try {
+        await this.fsImpl.access(this.eventsPath);
+        targetExists = true;
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+      }
+      if (targetExists) {
+        if (!(await filesContentEqual(this.fsImpl, this.eventsPath, tmpPath))) {
+          throw new SessionFormatUnsupportedError(
+            `migration target already exists with different content: v${this.currentGeneration}`,
+          );
+        }
+        await this.fsImpl.rm(tmpPath, { force: true });
+      } else {
+        await this.fsImpl.rename(tmpPath, this.eventsPath);
+        await syncDirectory(this.dir, this.fsImpl);
+      }
+      await this.writeCurrentFormat();
+      logger.info("kernel: 会话日志格式已迁移并发布新代", {
         sessionId: this.sessionId,
         fromGeneration,
-        validBytes: oldParsed.validBytes,
+        toGeneration: this.currentGeneration,
+        events: eventCount,
       });
-    }
-    const migrated = this.chain.migrateEvents(oldParsed.events, fromGeneration);
-    const migratedJsonl = migrated.map(toEventLine).join("");
-    // 发布新代前先校验迁移结果数量/seq/类型与格式合法
-    parseLogBuffer(Buffer.from(migratedJsonl, "utf-8"), this.sessionId);
-    // 目标代发布不可覆盖未知内容：相同内容视为上次崩溃后的幂等恢复；
-    // 不同内容 fail-closed，保留旧代与 format 指针不变。
-    let existingTarget: Buffer | null = null;
-    try {
-      existingTarget = await this.fsImpl.readFile(this.eventsPath);
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-    }
-    if (existingTarget !== null) {
-      if (existingTarget.toString("utf-8") !== migratedJsonl) {
-        throw new SessionFormatUnsupportedError(
-          `migration target already exists with different content: v${this.currentGeneration}`,
-        );
+      if (outHandle) {
+        await outHandle.close().catch(() => undefined);
       }
-    } else {
-      await writeFileDurable(
-        this.fsImpl,
-        this.eventsPath,
-        migratedJsonl,
-        this.dir,
-      );
+      await this.fsImpl.rm(tmpPath, { force: true }).catch(() => undefined);
+      throw err;
     }
-    await this.writeCurrentFormat();
-    logger.info("kernel: 会话日志格式已迁移并发布新代", {
-      sessionId: this.sessionId,
-      fromGeneration,
-      toGeneration: this.currentGeneration,
-      events: migrated.length,
-    });
   }
 
   async init(): Promise<void> {

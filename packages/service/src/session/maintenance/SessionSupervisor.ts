@@ -54,6 +54,8 @@ export class SessionSupervisor {
   private config: SessionSupervisorConfig;
   private timer: ReturnType<typeof setInterval> | null = null;
   private disposed = false;
+  /** 2026-12-25：已提示过“空闲超限但保留数据”的会话 id（按会话去重，避免每 5min 刷屏） */
+  private readonly warnedIdleSessionIds = new Set<string>();
   private policyDecider: ResetPolicyDecider | null = null;
   /** 按会话清理检查点的回调（联动清理，避免被回收会话留下孤儿检查点） */
   private cleanupSessionCheckpoints?: (sessionId: string) => Promise<void>;
@@ -143,8 +145,10 @@ export class SessionSupervisor {
 
       const now = Date.now();
       const sessions = await this.store.listSessions();
+      const aliveIds = new Set<string>();
 
       for (const session of sessions) {
+        aliveIds.add(session.id);
         const idleTime = now - session.lastActivityAt;
 
         if (session.status === 'idle' || session.status === 'ended') {
@@ -154,20 +158,27 @@ export class SessionSupervisor {
             // 2h 无活动的 idle/ended 会话会被静默物理删除，数据不可恢复。
             // 单机桌面场景回收是纯负收益，改为仅记录日志（会话数据保留，
             // 状态仍为 idle，用户可随时重新打开）。
-            logger.warn(
-              '[SessionSupervisor] 会话空闲超限，跳过物理删除（数据保留）',
-              {
-                sessionId: session.id,
-                status: session.status,
-                idleMinutes: Math.round(idleTime / 60000),
-                thresholdMinutes: Math.round(
-                  this.config.forceRecycleThreshold / 60000
-                ),
-              }
-            );
+            // 2026-12-25：告警按会话去重（原实现每 5min 对每个 idle 会话重复 warn）。
+            if (!this.warnedIdleSessionIds.has(session.id)) {
+              this.warnedIdleSessionIds.add(session.id);
+              logger.warn(
+                '[SessionSupervisor] 会话空闲超限，跳过物理删除（数据保留）',
+                {
+                  sessionId: session.id,
+                  status: session.status,
+                  idleMinutes: Math.round(idleTime / 60000),
+                  thresholdMinutes: Math.round(
+                    this.config.forceRecycleThreshold / 60000
+                  ),
+                }
+              );
+            }
+          } else {
+            this.warnedIdleSessionIds.delete(session.id);
           }
           continue;
         }
+        this.warnedIdleSessionIds.delete(session.id);
 
         if (this.policyDecider && this.config.resetPolicy) {
           const action = this.policyDecider.evaluate(
@@ -195,6 +206,11 @@ export class SessionSupervisor {
             await this.store.markIdle(session.id);
           }
         }
+      }
+
+      // 清理已不存在/已删除会话的告警去重记录，避免集合长期增长
+      for (const id of this.warnedIdleSessionIds) {
+        if (!aliveIds.has(id)) this.warnedIdleSessionIds.delete(id);
       }
 
       otel.endSpanSafe(span);

@@ -26,7 +26,8 @@
  * 会产生孤儿检查点。
  * 修复：SessionSupervisor 构造注入 cleanupSessionCheckpoints 回调，回收会话后联动清理。
  */
-import { describe, it, expect, beforeEach } from 'bun:test';
+import { describe, it, expect, beforeEach, spyOn } from 'bun:test';
+import { getLogger } from '@openliri/infra/monitoring';
 
 import {
   SessionSupervisor,
@@ -71,6 +72,43 @@ describe('SessionSupervisor 联动清理检查点', () => {
     // 会丢失 session.json + messages.jsonl），仅记录日志——数据保留，用户可随时重开。
     expect(deleted).toEqual([]);
     expect(cleanupCalls).toEqual([]);
+  });
+
+  it('空闲保留告警按会话去重：连续检查只告警一次，恢复后再超阈值可再告警', async () => {
+    const logger = getLogger('session:supervisor');
+    const warnSpy = spyOn(logger, 'warn').mockImplementation(() => {});
+    let status: 'idle' | 'running' = 'idle';
+    const store: SessionStore = {
+      listSessions: async () => [
+        {
+          id: 's_idle_dedupe',
+          lastActivityAt: Date.now() - 3 * 60 * 60 * 1000,
+          status,
+          createdAt: Date.now() - 24 * 60 * 60 * 1000,
+        },
+      ],
+      markIdle: async () => {},
+      deleteSession: async () => {},
+    };
+    const supervisor = new SessionSupervisor(
+      store,
+      { forceRecycleThreshold: 2 * 60 * 60 * 1000 },
+      async () => {}
+    );
+    try {
+      await supervisor.check();
+      await supervisor.check();
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+
+      // 会话恢复活动后再次空闲超阈值 ⇒ 可重新提示一次
+      status = 'running';
+      await supervisor.check();
+      status = 'idle';
+      await supervisor.check();
+      expect(warnSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 
   it('活跃会话不被回收、不触发检查点清理', async () => {

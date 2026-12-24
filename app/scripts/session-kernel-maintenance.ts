@@ -16,6 +16,7 @@
  *   rollback-generation 代际回退（--session-id --target-generation；默认 dry-run，--execute 才落盘）
  *   doctor     只读健康/故障指标快照（不修改磁盘）
  *   compress   冷日志压缩（默认 dry-run；--session-id 可选；--execute 才落盘）
+ *   soak       只读 soak 门禁（失败/告警结构化输出，不修改磁盘）
  *
  * 输出：结构化 JSON 到 stdout；失败信息到 stderr 并置退出码 1。
  */
@@ -76,7 +77,8 @@ function parseArgs(argv: string[]): SessionKernelMaintenanceOptions {
     command !== SESSION_KERNEL_COMMAND.verify &&
     command !== SESSION_KERNEL_COMMAND.rollbackGeneration &&
     command !== SESSION_KERNEL_COMMAND.doctor &&
-    command !== SESSION_KERNEL_COMMAND.compress
+    command !== SESSION_KERNEL_COMMAND.compress &&
+    command !== SESSION_KERNEL_COMMAND.soak
   ) {
     throw new Error(
       `未知命令: ${command || '(空)'}，可选: preflight|migrate|shadow|rollback|status|verify|rollback-generation|doctor|compress`

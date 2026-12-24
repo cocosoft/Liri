@@ -78,6 +78,28 @@ describe('T11 故障指标与 doctor', () => {
     }
   });
 
+  test('soak 只读门禁：健康时 ok；事实源失败指标触发阻断', async () => {
+    const root = newRoot();
+    const baseOptions = {
+      command: SESSION_KERNEL_COMMAND.soak,
+      legacySessionsDir: join(root, 'legacy'),
+      kernelSessionsDir: join(root, 'kernel'),
+    };
+    const okResult = await runSessionKernelMaintenance(baseOptions);
+    expect(okResult.command).toBe('soak');
+    if (okResult.command === 'soak') {
+      expect(okResult.soak.ok).toBe(true);
+      expect(okResult.soak.failures).toEqual([]);
+    }
+    kernelMetrics.inc(KERNEL_METRIC.writerPoisoned);
+    const badResult = await runSessionKernelMaintenance(baseOptions);
+    expect(badResult.command).toBe('soak');
+    if (badResult.command === 'soak') {
+      expect(badResult.soak.ok).toBe(false);
+      expect(badResult.soak.failures).toContain(KERNEL_METRIC.writerPoisoned);
+    }
+  });
+
   test('doctor 区分事实源与派生缓存：损坏投影快照单独统计，不影响会话可读性', async () => {
     const root = newRoot();
     const kernelDir = join(root, 'kernel');

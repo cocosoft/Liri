@@ -4,6 +4,8 @@
  * 逐会话只读打开内核事件日志，校验格式可读、seq 连续与事件派生的消息数量，
  * 汇总代际分布与策略状态，供放量前/soak 期间诊断使用；不写任何内核文件。
  */
+import fs from "fs/promises";
+import path from "path";
 import { getLogger } from "@openliri/infra/monitoring";
 import type { SessionPersistencePort } from "../contracts/sessionPersistenceContract";
 import { JsonlSessionPersistence } from "./JsonlSessionPersistence";
@@ -14,6 +16,7 @@ import {
   kernelMetrics,
   type KernelMetricsSnapshot,
 } from "./SessionKernelMetrics";
+import { snapshotPathForSession } from "./SessionProjectionSnapshot";
 
 const logger = getLogger("session:kernel:health");
 
@@ -43,6 +46,12 @@ export interface SessionKernelHealthReport {
   disabledKernelSessions: string[];
   policy?: SessionCanaryPolicy;
   metrics: KernelMetricsSnapshot;
+  /** 派生层诊断（与事件事实源可读性分离） */
+  derivedCache: {
+    snapshotFiles: number;
+    corruptedSnapshotSessions: string[];
+    compressedLogs: number;
+  };
   sessions: SessionKernelHealthSession[];
 }
 
@@ -129,6 +138,47 @@ export async function buildSessionKernelHealthReport(options: {
   const disabledKernelSessions = options.policy
     ? options.policy.disableList.filter((id) => listedIds.has(id))
     : [];
+  let snapshotFiles = 0;
+  let compressedLogs = 0;
+  const corruptedSnapshotSessions: string[] = [];
+  for (const session of sessions) {
+    const snapPath = snapshotPathForSession(
+      options.kernelSessionsDir,
+      session.sessionId,
+    );
+    try {
+      const raw = await fs.readFile(snapPath, "utf-8");
+      snapshotFiles += 1;
+      try {
+        JSON.parse(raw);
+      } catch {
+        // @ignore-catch — 损坏快照仅记录到派生层诊断，不阻断 doctor
+        corruptedSnapshotSessions.push(session.sessionId);
+      }
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+        // 正常：尚无快照
+      } else {
+        // @ignore-catch — 快照读取失败记为派生层损坏，不影响事实源判定
+        corruptedSnapshotSessions.push(session.sessionId);
+      }
+    }
+    const dir = path.join(
+      options.kernelSessionsDir,
+      `s_${encodeURIComponent(session.sessionId)}`,
+    );
+    try {
+      const entries = await fs.readdir(dir);
+      compressedLogs += entries.filter((name) => name.endsWith(".gz")).length;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
+        logger.warn("内核健康检查：读取派生目录失败", {
+          sessionId: session.sessionId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+  }
   return {
     totalSessions: sessions.length,
     readableSessions,
@@ -141,6 +191,11 @@ export async function buildSessionKernelHealthReport(options: {
     disabledKernelSessions,
     ...(options.policy ? { policy: options.policy } : {}),
     metrics: kernelMetrics.snapshot(),
+    derivedCache: {
+      snapshotFiles,
+      corruptedSnapshotSessions,
+      compressedLogs,
+    },
     sessions,
   };
 }

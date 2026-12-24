@@ -95,6 +95,7 @@ export {
   type SessionProjectionOverlay,
 } from "./kernel/SessionMessageProjectionOverlay.js";
 export type { SessionObservation } from "./kernel/SessionObservation.js";
+export { makeEventRevision } from "./kernel/SessionObservation.js";
 export {
   buildLegacySessionUsageReport,
   type LegacySessionUsageReport,

@@ -59,7 +59,9 @@ function renderPptxArchText(
   if (!raw) return false;
   const width = Number(fo.getAttribute("width")) || inner.clientWidth || 200;
   const height = Number(fo.getAttribute("height")) || inner.clientHeight || 200;
-  const source = inner.querySelector<HTMLElement>("span[style]");
+  const source =
+    inner.querySelector<HTMLElement>("span[style*='font-size']") ??
+    inner.querySelector<HTMLElement>("span[style]");
   const computed = getComputedStyle(source ?? inner);
   const fontSizeMatch = /font-size:\s*([\d.]+)px/i.exec(
     source?.getAttribute("style") ?? "",
@@ -75,12 +77,32 @@ function renderPptxArchText(
       ? fontSize
       : fontSize * 0.58;
   });
-  const totalAdvance =
+  const naturalAdvance =
     advances.reduce((sum, value) => sum + value, 0) || fontSize;
-  const padX = Math.max(4, Math.min(width * 0.08, 12));
-  const spanWidth = Math.max(10, width - padX * 2);
-  const archHeight = Math.max(6, Math.min(height * 0.32, spanWidth * 0.24));
-  const centerY = height / 2;
+  const spanWidth = Math.max(10, width - Math.min(width * 0.08, 12) * 2);
+  // 文本按自然字距居中排在框内；超宽时只压缩字距不放大字形（此前一律拉满框宽，
+  // 短标签在旋转形变框里会被摊开并绕成小圆，如环形视图标签）
+  const spacingScale =
+    naturalAdvance > spanWidth ? spanWidth / naturalAdvance : 1;
+  const totalAdvance = naturalAdvance * spacingScale;
+  const paragraph = inner.querySelector<HTMLElement>("p");
+  const justify =
+    paragraph?.style.justifyContent ||
+    (paragraph ? getComputedStyle(paragraph).justifyContent : "") ||
+    "flex-start";
+  const align = justify === "center" ? "center" : justify === "flex-end" ? "right" : "left";
+  const startX =
+    align === "center"
+      ? (width - totalAdvance) / 2
+      : align === "right"
+        ? Math.max(0, width - totalAdvance)
+        : 0;
+  const archHeight = Math.max(4, Math.min(height * 0.12, spanWidth * 0.12));
+  // pptx-viewer 对变形框按顶端锚定排版：archUp 弧形贴框顶、archDown 贴框底
+  const centerY =
+    warp.mode === "archUp"
+      ? Math.min(height / 2, fontSize * 0.35)
+      : Math.max(height / 2, height - fontSize * 1.3);
   const fontStyle = [
     `font-family: ${computed.fontFamily || "sans-serif"}`,
     `font-size: ${round2(fontSize)}px`,
@@ -96,32 +118,37 @@ function renderPptxArchText(
   inner.textContent = "";
   let cursor = 0;
   chars.forEach((ch, index) => {
-    const advance = advances[index]!;
+    const advance = advances[index]! * spacingScale;
     const center = cursor + advance / 2;
     cursor += advance;
     const t = totalAdvance <= 0 ? 0.5 : center / totalAdvance;
-    const x = padX + t * spanWidth;
+    const x = startX + center;
     let y: number;
-    let slope: number;
+    let slopePerPx: number;
     if (warp.mode === "wave") {
       const waves = warp.waves ?? 1;
       const amplitude = archHeight * 0.75;
       const phase = Math.PI * 2 * waves * t;
       y = centerY + amplitude * Math.sin(phase);
-      slope = amplitude * Math.PI * 2 * waves * Math.cos(phase);
+      slopePerPx = totalAdvance <= 0
+        ? 0
+        : (amplitude * Math.PI * 2 * waves * Math.cos(phase)) / totalAdvance;
     } else {
       const sinValue = Math.sin(Math.PI * t);
       y =
         warp.mode === "archUp"
           ? centerY + archHeight / 2 - archHeight * sinValue
           : centerY - archHeight / 2 + archHeight * sinValue;
-      slope =
-        (warp.mode === "archUp" ? -1 : 1) *
-        archHeight *
-        Math.PI *
-        Math.cos(Math.PI * t);
+      slopePerPx =
+        totalAdvance <= 0
+          ? 0
+          : ((warp.mode === "archUp" ? -1 : 1) *
+              archHeight *
+              Math.PI *
+              Math.cos(Math.PI * t)) /
+            totalAdvance;
     }
-    const angle = round2((Math.atan2(slope, spanWidth) * 180) / Math.PI);
+    const angle = round2((Math.atan(slopePerPx) * 180) / Math.PI);
     const span = (inner.namespaceURI
       ? inner.ownerDocument.createElementNS(inner.namespaceURI, "span")
       : inner.ownerDocument.createElement("span")) as HTMLElement;
@@ -444,9 +471,25 @@ export function fitPptxSvgTextOverflow(svg: string): string {
         "flex-start";
       const prevJustify = inner.style.justifyContent;
       // 居中/底部对齐时 scrollHeight 只反映单侧溢出，先临时改为顶对齐测完整内容高度
-      inner.style.justifyContent = "flex-start";
-      const contentHeight = inner.scrollHeight;
-      inner.style.justifyContent = prevJustify;
+      const measureContentHeight = (): number => {
+        inner.style.justifyContent = "flex-start";
+        const height = inner.scrollHeight;
+        inner.style.justifyContent = prevJustify;
+        return height;
+      };
+      let contentHeight = measureContentHeight();
+      if (contentHeight <= originalHeight) continue;
+      // 浏览器缺少 PowerPoint 的 CJK 标点压缩/悬挂，可能多折一行把文字撑出带底色的形状。
+      // 先最多轻微缩字 ~9% 尝试在原框内放下（远比把白字溢出到形状外更接近真值）。
+      for (
+        let attempt = 0;
+        attempt < 3 && contentHeight > originalHeight;
+        attempt += 1
+      ) {
+        if (!scaleTextStyles(inner, 0.97)) break;
+        changed = true;
+        contentHeight = measureContentHeight();
+      }
       if (contentHeight <= originalHeight) continue;
       const heightAttr = Number(fo.getAttribute("height"));
       if (!Number.isFinite(heightAttr) || heightAttr <= 0) continue;

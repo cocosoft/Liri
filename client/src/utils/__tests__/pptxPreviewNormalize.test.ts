@@ -497,6 +497,34 @@ describe("normalizePptxForPreview", () => {
     ]);
   });
 
+  it("arc 弧形按起止角改写为等效 custGeom 圆弧路径", () => {
+    const slideXml =
+      '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" ' +
+      'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree>' +
+      "<p:sp><p:nvSpPr><p:cNvPr id=\"10\" name=\"arc\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>" +
+      "<p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"914400\" cy=\"914400\"/></a:xfrm>" +
+      "<a:prstGeom prst=\"arc\"><a:avLst>" +
+      "<a:gd name=\"adj1\" fmla=\"val 16200000\"/><a:gd name=\"adj2\" fmla=\"val 2528165\"/>" +
+      "</a:avLst></a:prstGeom><a:noFill/></p:spPr></p:sp>" +
+      "</p:spTree></p:cSld></p:sld>";
+    const output = normalizePptxForPreview(
+      buildPptx({ "ppt/slides/slide1.xml": slideXml }),
+    );
+    const xml = strFromU8(
+      unzipSync(new Uint8Array(output))["ppt/slides/slide1.xml"]!,
+    );
+    expect(xml).not.toContain('prst="arc"');
+    const doc = new DOMParser().parseFromString(xml, "application/xml");
+    const arcTo = doc.getElementsByTagNameNS("*", "arcTo")[0]!;
+    expect(arcTo.getAttribute("wR")).toBe("50000");
+    // 270° → 42.14°，顺时针跨 0° 得 132.14° = 7928165
+    expect(arcTo.getAttribute("swAng")).toBe("7928165");
+    const move = doc.getElementsByTagNameNS("*", "moveTo")[0]!;
+    const pt = move.getElementsByTagNameNS("*", "pt")[0]!;
+    expect(pt.getAttribute("x")).toBe("50000");
+    expect(pt.getAttribute("y")).toBe("0");
+  });
+
   it("弧形/曲线文字（prstTxWarp arch/curve 族）注入零宽标记供预览层还原", () => {
     const slideXml =
       '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" ' +

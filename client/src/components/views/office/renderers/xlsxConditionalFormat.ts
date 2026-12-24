@@ -78,7 +78,7 @@ export interface XlsxCfCellResult {
   italic?: boolean;
   underline?: boolean;
   strike?: boolean;
-  dataBar?: { ratio: number; color: string };
+  dataBar?: { ratio: number; color: string; startRatio?: number };
   icon?: string;
 }
 
@@ -766,11 +766,37 @@ function mixColor(a: string, b: string, t: number): string {
   return `#${channel(0)}${channel(1)}${channel(2)}`.toUpperCase();
 }
 
-function colorScaleColor(scale: XlsxCfColorScale, ratio: number): string {
+/** 依 cfvo 阈值（而非等距 0/50/100%）在色阶节点之间插值 */
+function colorScaleColor(
+  scale: XlsxCfColorScale,
+  value: number,
+  min: number,
+  max: number,
+  sortedValues: number[],
+): string {
   const colors = scale.colors;
-  if (colors.length <= 2) return mixColor(colors[0]!, colors[1]!, ratio);
-  if (ratio <= 0.5) return mixColor(colors[0]!, colors[1]!, ratio / 0.5);
-  return mixColor(colors[1]!, colors[2]!, (ratio - 0.5) / 0.5);
+  if (colors.length === 0) return "#FFFFFF";
+  if (colors.length === 1) return colors[0]!;
+  const thresholdAt = (index: number, fallback: number): number => {
+    const stop = scale.cfvo[index];
+    if (!stop) return fallback;
+    return resolveCfvo(stop, min, max, sortedValues) ?? fallback;
+  };
+  if (colors.length === 2) {
+    const t0 = thresholdAt(0, min);
+    const t1 = thresholdAt(1, max);
+    const ratio = t1 > t0 ? (value - t0) / (t1 - t0) : 0;
+    return mixColor(colors[0]!, colors[1]!, ratio);
+  }
+  const t0 = thresholdAt(0, min);
+  const t1 = thresholdAt(1, min + (max - min) / 2);
+  const t2 = thresholdAt(2, max);
+  if (value <= t1) {
+    const ratio = t1 > t0 ? (value - t0) / (t1 - t0) : 0;
+    return mixColor(colors[0]!, colors[1]!, ratio);
+  }
+  const ratio = t2 > t1 ? (value - t1) / (t2 - t1) : 1;
+  return mixColor(colors[1]!, colors[2]!, ratio);
 }
 
 const ICON_SETS: Record<string, string[]> = {
@@ -1027,9 +1053,14 @@ export function computeXlsxConditionalFormats(
         if (type === "colorScale" && entry.rule.colorScale && agg) {
           const value = getCellValue(r, c);
           if (value !== undefined && agg.max > agg.min) {
-            const ratio = (value - agg.min) / (agg.max - agg.min);
             if (!result.fill) {
-              result.fill = colorScaleColor(entry.rule.colorScale, ratio);
+              result.fill = colorScaleColor(
+                entry.rule.colorScale,
+                value,
+                agg.min,
+                agg.max,
+                agg.sorted,
+              );
             }
           }
           if (entry.rule.stopIfTrue) stopped.add(key);
@@ -1046,9 +1077,29 @@ export function computeXlsxConditionalFormats(
             ? resolveCfvo(maxStop, agg.min, agg.max, agg.sorted) ?? agg.max
             : agg.max;
           if (value !== undefined && !result.dataBar) {
-            const ratio =
-              max > min ? Math.max(0, Math.min(1, (value - min) / (max - min))) : 0;
-            result.dataBar = { ratio, color: entry.rule.dataBar.color };
+            const span = max - min;
+            if (span > 0 && min < 0 && max > 0) {
+              // 混合正负值时以 0 为轴：负值条向左、正值条向右，避免负值被当成正长度条
+              const zeroRatio = -min / span;
+              if (value >= 0) {
+                result.dataBar = {
+                  ratio: Math.min(1 - zeroRatio, value / span),
+                  startRatio: zeroRatio,
+                  color: entry.rule.dataBar.color,
+                };
+              } else {
+                const width = Math.min(zeroRatio, -value / span);
+                result.dataBar = {
+                  ratio: width,
+                  startRatio: zeroRatio - width,
+                  color: entry.rule.dataBar.color,
+                };
+              }
+            } else {
+              const ratio =
+                span > 0 ? Math.max(0, Math.min(1, (value - min) / span)) : 0;
+              result.dataBar = { ratio, color: entry.rule.dataBar.color };
+            }
           }
           if (entry.rule.stopIfTrue) stopped.add(key);
           continue;

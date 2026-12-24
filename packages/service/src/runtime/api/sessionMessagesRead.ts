@@ -78,14 +78,17 @@ import { filterTaskPartitionMessages } from "./messagePartition";
 import { applyMessageOverrides } from "./messageOverrides";
 import {
   SESSION_FACT_SOURCE,
+  SessionMessageSnapshotStore,
   applySessionProjectionOverlay,
   extractSessionProjectionOverlayFromEvents,
   getSessionGatewayKernelReadProvider,
   makeEventRevision,
   ServerLiveTurnProjection,
   type LiveTurnSnapshot,
+  type SessionMessageSnapshotIdentity,
   type SessionProjectionOverlay,
 } from "@modules/session";
+import { createHash } from "crypto";
 // P3-1（2026-11-06）：已处理/已过期审批块也要留痕（否则"有文字没卡片"）
 import {
   mergeApprovalBlocks,
@@ -200,6 +203,8 @@ export interface SessionMessagesReadDeps {
    * （宿主 `CoreAPIImpl._filterDeletedRanges`；按 spec §18 归属 C14，待批 B3 迁出前仍留宿主）。
    */
   getFilterDeletedRanges: () => <T>(sessionId: string, messages: T[]) => T[];
+  /** 可重建的持久化消息读快照存储；缺失/未启用时返回 null。 */
+  getMessageSnapshotStore?: () => SessionMessageSnapshotStore | null;
 }
 
 /**
@@ -871,6 +876,47 @@ export class SessionMessagesRead {
       projections: projections.length,
       hasCached: Boolean(cached),
     });
+    // 兼容投影/编辑覆盖变化必须让持久化快照失效：把现有派生指纹与两者一起纳入 identity。
+    const sessionMeta = this.deps.getSessionManager().getSession(sessionId)
+      ?.metadata as { messageOverrides?: unknown } | undefined;
+    const snapshotStore =
+      head.kernelEvents !== null && head.kernelEvents !== undefined
+        ? (this.deps.getMessageSnapshotStore?.() ?? null)
+        : null;
+    let snapshotIdentity: SessionMessageSnapshotIdentity | null = null;
+    if (snapshotStore) {
+      const kernelReadHook = getSessionGatewayKernelReadProvider();
+      const generation = kernelReadHook?.readSessionGeneration
+        ? ((await kernelReadHook.readSessionGeneration(sessionId)) ?? 1)
+        : 1;
+      const sizeBytes = kernelReadHook?.readSessionSizeBytes
+        ? ((await kernelReadHook.readSessionSizeBytes(sessionId)) ?? 0)
+        : 0;
+      const overlayFingerprint = createHash("sha256")
+        .update(
+          JSON.stringify({
+            fingerprint,
+            legacyOverlay: legacyOverlay ?? null,
+            sessionMeta: sessionMeta ?? null,
+          }),
+        )
+        .digest("hex");
+      snapshotIdentity = {
+        formatGeneration: generation,
+        lastSeq: tailSeq,
+        sizeBytes,
+        overlayFingerprint,
+      };
+      const snapshot = await snapshotStore.load(sessionId, snapshotIdentity);
+      if (snapshot) {
+        const snapshotMessages = snapshot as DerivedSessionMessages;
+        this._derivedMessagesCache.set(sessionId, {
+          fingerprint,
+          messages: snapshotMessages,
+        });
+        return cloneDerivedMessages(snapshotMessages);
+      }
+    }
     const deriveStart = Date.now();
 
     const events = await this._loadDerivationEvents(head);
@@ -879,8 +925,6 @@ export class SessionMessagesRead {
       compactionRanges,
     });
     // N-50：metadata 删除墓碑/编辑覆盖作为兼容桥先应用（事件投影快照最后覆盖）
-    const sessionMeta = this.deps.getSessionManager().getSession(sessionId)
-      ?.metadata as { messageOverrides?: unknown } | undefined;
     derived = applyMessageOverrides(
       this.deps.getFilterDeletedRanges()(sessionId, derived),
       sessionMeta?.messageOverrides,
@@ -933,6 +977,13 @@ export class SessionMessagesRead {
       fingerprint,
       messages: result as DerivedSessionMessages,
     });
+    if (snapshotStore && snapshotIdentity) {
+      await snapshotStore.save(
+        sessionId,
+        snapshotIdentity,
+        result as unknown[],
+      );
+    }
     return result;
   }
 

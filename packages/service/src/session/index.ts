@@ -106,6 +106,11 @@ export {
   type SessionObservation,
 } from "./kernel/SessionObservation.js";
 export {
+  SessionMessageSnapshotStore,
+  messageSnapshotPathForSession,
+  type SessionMessageSnapshotIdentity,
+} from "./kernel/SessionMessageSnapshot.js";
+export {
   buildLegacySessionUsageReport,
   type LegacySessionUsageReport,
 } from "./storage/LegacySessionUsageReport.js";

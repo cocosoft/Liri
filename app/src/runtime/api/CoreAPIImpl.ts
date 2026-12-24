@@ -25,6 +25,10 @@
  * 作为应用唯一对外门面，为所有外部入口提供一致的功能入口
  */
 
+import { existsSync } from 'fs';
+import { join } from 'path';
+import { resolveScopedDataDir } from '@openliri/infra/environment';
+import { SessionMessageSnapshotStore } from '@modules/session';
 import { configManager } from '@openliri/infra/config';
 // C1（2026-09-30 D-98/D-101）：任务运维**服务层端口**（用于给 `getTaskOpsPort()` 显式标注返回类型）
 import type { TaskOpsPort } from '@openliri/service/runtime/api/taskOpsPorts';
@@ -296,6 +300,12 @@ export class CoreAPIImpl implements CoreAPI {
         () =>
         <T>(sessionId: string, messages: T[]) =>
           this.messageMutation.filterDeletedRanges<T>(sessionId, messages),
+      getMessageSnapshotStore: () => {
+        const kernelDir = join(resolveScopedDataDir(), 'session-kernel');
+        return existsSync(kernelDir)
+          ? new SessionMessageSnapshotStore(kernelDir)
+          : null;
+      },
     });
 
   /** B3（2026-10-05）：消息编辑 / 回滚实现（外迁 `messageMutation.ts`） */

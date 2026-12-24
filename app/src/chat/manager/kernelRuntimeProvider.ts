@@ -154,6 +154,8 @@ export class KernelRuntimeProvider {
       readSessionEvents: readEventsForSession,
       readSessionGeneration: (sessionId) =>
         this.readSessionGeneration(sessionId),
+      readSessionSizeBytes: (sessionId) =>
+        this.readSessionSizeBytes(sessionId),
       readSessionMessages: async (sessionId) => {
         const events = await readEventsForSession(sessionId);
         if (events === null) return null;
@@ -204,6 +206,17 @@ export class KernelRuntimeProvider {
     try {
       const stat = await this.kernelPort.stat(sessionId);
       return stat.generation;
+    } catch (err) {
+      if (err instanceof SessionNotFoundError) return null;
+      throw err;
+    }
+  }
+
+  async readSessionSizeBytes(sessionId: string): Promise<number | null> {
+    if (!this.kernelPort) return null;
+    try {
+      const stat = await this.kernelPort.stat(sessionId);
+      return stat.sizeBytes ?? null;
     } catch (err) {
       if (err instanceof SessionNotFoundError) return null;
       throw err;
@@ -678,6 +691,8 @@ export function createGatewayKernelRead(
       provider.readSessionEventsForKernel(sessionId),
     readSessionGeneration: (sessionId) =>
       provider.readSessionGeneration(sessionId),
+    readSessionSizeBytes: (sessionId) =>
+      provider.readSessionSizeBytes(sessionId),
     isKernelSession: (sessionId) => provider.isKernelSession(sessionId),
     getSession: (sessionId) => provider.getKernelSessionById(sessionId),
     getSessionStats: (sessionId) => provider.getKernelSessionStats(sessionId),

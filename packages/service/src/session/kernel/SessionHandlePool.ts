@@ -92,16 +92,23 @@ export class SessionHandlePool {
     if (firstError !== undefined) throw firstError;
   }
 
-  /** 关闭空闲会话句柄并释放写锁；返回关闭数量（供维护/轮转调用）。 */
+  /** 关闭空闲会话句柄并释放写锁；返回关闭数量（单个失败不阻断其它句柄释放）。 */
   async releaseIdleHandles(maxIdleMs: number): Promise<number> {
     let closed = 0;
+    let firstError: unknown;
     const now = Date.now();
     for (const sessionId of [...this.handles.keys()]) {
       const last = this.lastUsedAt.get(sessionId) ?? 0;
       if (now - last < maxIdleMs) continue;
-      await this.closeSession(sessionId);
-      closed += 1;
+      try {
+        await this.closeSession(sessionId);
+        closed += 1;
+      } catch (err) {
+        // @ignore-catch — 聚合失败后统一抛出首个错误，确保其它空闲句柄仍被释放
+        if (firstError === undefined) firstError = err;
+      }
     }
+    if (firstError !== undefined) throw firstError;
     return closed;
   }
 

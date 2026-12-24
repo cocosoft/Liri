@@ -9,7 +9,9 @@
  * - append 串行赋 seq；`flush()` 调 fsync 作为持久化屏障；close 后写返回 SESSION_READ_ONLY。
  */
 import fs from "fs/promises";
-import { createReadStream } from "fs";
+import { createReadStream, createWriteStream } from "fs";
+import { pipeline } from "stream/promises";
+import { createGunzip } from "zlib";
 import path from "path";
 import { randomUUID } from "node:crypto";
 import { StringDecoder } from "string_decoder";
@@ -133,8 +135,48 @@ async function writeFileDurable(
 }
 
 /** 代际文件名：v1 保持历史 `events.jsonl`，v2+ 使用 `events.vN.jsonl`（旧代文件不可变） */
-function eventsFileNameForGeneration(generation: number): string {
+export function eventsFileNameForGeneration(generation: number): string {
   return generation === 1 ? "events.jsonl" : `events.v${generation}.jsonl`;
+}
+
+async function resolveEventsReadPath(
+  fsImpl: typeof fs,
+  dir: string,
+  generation: number,
+): Promise<{ path: string; compressed: boolean }> {
+  const plain = path.join(dir, eventsFileNameForGeneration(generation));
+  try {
+    await fsImpl.access(plain);
+    return { path: plain, compressed: false };
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+  }
+  const gz = `${plain}.gz`;
+  try {
+    await fsImpl.access(gz);
+    return { path: gz, compressed: true };
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+  }
+  return { path: plain, compressed: false };
+}
+
+async function readMaybeCompressedBuffer(
+  fsImpl: typeof fs,
+  filePath: string,
+): Promise<Buffer> {
+  const plain = await fsImpl.readFile(filePath).catch((err) => {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw err;
+  });
+  if (plain !== null) return plain;
+  const chunks: Buffer[] = [];
+  for await (const chunk of createReadStream(`${filePath}.gz`).pipe(
+    createGunzip(),
+  )) {
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+  }
+  return Buffer.concat(chunks);
 }
 
 /** 进程内同会话写句柄占用表（跨句柄同进程也不能双写） */
@@ -629,7 +671,7 @@ class JsonlSessionWriter implements SessionHandle {
     );
     let oldBuffer: Buffer;
     try {
-      oldBuffer = await this.fsImpl.readFile(oldEventsPath);
+      oldBuffer = await readMaybeCompressedBuffer(this.fsImpl, oldEventsPath);
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
       oldBuffer = Buffer.alloc(0);
@@ -693,6 +735,38 @@ class JsonlSessionWriter implements SessionHandle {
         );
       }
 
+      // 冷压缩会话在首次追加前按需流式解压回正式 events 文件（持有写租约）
+      try {
+        await this.fsImpl.access(this.eventsPath);
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+          const gzPath = `${this.eventsPath}.gz`;
+          try {
+            await this.fsImpl.access(gzPath);
+            const tmpPlain = `${this.eventsPath}.decompress.${randomUUID()}.tmp`;
+            await pipeline(
+              createReadStream(gzPath),
+              createGunzip(),
+              createWriteStream(tmpPlain),
+            );
+            const h = await this.fsImpl.open(tmpPlain, "r+");
+            try {
+              await h.sync();
+            } finally {
+              await h.close();
+            }
+            await this.fsImpl.rename(tmpPlain, this.eventsPath);
+            await this.fsImpl.rm(gzPath, { force: true });
+            await syncDirectory(this.dir, this.fsImpl);
+          } catch (decompressErr) {
+            if ((decompressErr as NodeJS.ErrnoException).code !== "ENOENT") {
+              throw decompressErr;
+            }
+          }
+        } else {
+          throw err;
+        }
+      }
       let logBuffer: Buffer;
       let logExisted = true;
       try {
@@ -877,6 +951,25 @@ async function readLastSeqFromTail(
   filePath: string,
   sessionId: string,
 ): Promise<number> {
+  if (!filePath.endsWith(".gz")) {
+    try {
+      await fsImpl.access(filePath);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+        const gzPath = `${filePath}.gz`;
+        try {
+          await fsImpl.access(gzPath);
+          return readLastSeqFromCompressed(gzPath, sessionId);
+        } catch (gzErr) {
+          if ((gzErr as NodeJS.ErrnoException).code === "ENOENT") return 0;
+          throw gzErr;
+        }
+      }
+      throw err;
+    }
+  } else {
+    return readLastSeqFromCompressed(filePath, sessionId);
+  }
   let st;
   try {
     st = await fsImpl.stat(filePath);
@@ -927,12 +1020,41 @@ async function readLastSeqFromTail(
   }
 }
 
+async function readLastSeqFromCompressed(
+  gzPath: string,
+  sessionId: string,
+): Promise<number> {
+  const decoder = new StringDecoder("utf8");
+  let pending = "";
+  let lastSeq = 0;
+  let tailLine: string | null = null;
+  for await (const chunk of createReadStream(gzPath).pipe(createGunzip())) {
+    const text = pending + decoder.write(chunk as Buffer);
+    let start = 0;
+    let nl = text.indexOf("\n", start);
+    while (nl !== -1) {
+      const line = text.slice(start, nl).trim();
+      start = nl + 1;
+      if (line) tailLine = line;
+      nl = text.indexOf("\n", start);
+    }
+    pending = text.slice(start);
+  }
+  pending += decoder.end();
+  if (pending.trim()) tailLine = pending.trim();
+  if (tailLine) {
+    lastSeq = parseEventLine(tailLine, sessionId).seq;
+  }
+  return lastSeq;
+}
+
 class JsonlSessionReader implements SessionReader {
   constructor(
     readonly sessionId: string,
     readonly generation: number,
     private readonly eventsPath: string,
     private readonly preloadedEvents?: readonly LiriEvent[],
+    private readonly compressed: boolean = false,
   ) {}
 
   async *readAll(): AsyncIterable<LiriEvent> {
@@ -950,7 +1072,10 @@ class JsonlSessionReader implements SessionReader {
     let pending = "";
     let lastSeq = 0;
     const maxLineBytes = 16 * 1024 * 1024;
-    for await (const chunk of createReadStream(this.eventsPath)) {
+    const stream = this.compressed
+      ? createReadStream(this.eventsPath).pipe(createGunzip())
+      : createReadStream(this.eventsPath);
+    for await (const chunk of stream) {
       const text = pending + decoder.write(chunk as Buffer);
       let start = 0;
       let newline = text.indexOf("\n", start);
@@ -1081,10 +1206,17 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
       eventsFileNameForGeneration(this.currentGeneration),
     );
     if (storedGeneration === this.currentGeneration) {
+      const resolved = await resolveEventsReadPath(
+        this.fsImpl,
+        dir,
+        this.currentGeneration,
+      );
       return new JsonlSessionReader(
         sessionId,
         this.currentGeneration,
-        currentEventsPath,
+        resolved.path,
+        undefined,
+        resolved.compressed,
       );
     }
     // 只读迁移：在内存中按相邻链转换旧代事件，不修改旧文件/不发布新代
@@ -1094,7 +1226,7 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
     );
     let oldBuffer: Buffer;
     try {
-      oldBuffer = await fs.readFile(oldEventsPath);
+      oldBuffer = await readMaybeCompressedBuffer(this.fsImpl, oldEventsPath);
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
       oldBuffer = Buffer.alloc(0);
@@ -1171,6 +1303,19 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
     try {
       const st = await this.fsImpl.stat(eventsPath);
       sizeBytes = st.size;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+        try {
+          const gz = await this.fsImpl.stat(`${eventsPath}.gz`);
+          sizeBytes = gz.size;
+        } catch (gzErr) {
+          if ((gzErr as NodeJS.ErrnoException).code !== "ENOENT") throw gzErr;
+        }
+      } else {
+        throw err;
+      }
+    }
+    try {
       lastSeq = await readLastSeqFromTail(this.fsImpl, eventsPath, sessionId);
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;

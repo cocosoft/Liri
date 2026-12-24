@@ -1,0 +1,137 @@
+/**
+ * T9：冷日志压缩、校验、按需解压读取与活跃写者保护。
+ */
+import { afterEach, describe, expect, test } from 'bun:test';
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
+import { compressKernelSessionLog } from '@modules/session/kernel/SessionLogCompression';
+import { SessionAlreadyOwnedError } from '@modules/session/contracts/sessionPersistenceContract';
+
+const roots: string[] = [];
+function newRoot(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'kernel-log-compression-'));
+  roots.push(dir);
+  return dir;
+}
+afterEach(() => {
+  while (roots.length > 0) {
+    const dir = roots.pop()!;
+    try {
+      rmSync(dir, { recursive: true, force: true });
+    } catch {
+      // @ignore-catch — 临时目录清理失败不影响断言
+    }
+  }
+});
+
+async function writeSession(root: string) {
+  const kernelRoot = join(root, 'kernel');
+  const port = new JsonlSessionPersistence(kernelRoot);
+  const writer = await port.openForWrite('s-compress');
+  await writer.append({
+    type: 'turn/start',
+    time: 1,
+    data: { turn: 1 },
+    schemaVersion: 1,
+  });
+  await writer.append({
+    type: 'user/message',
+    time: 2,
+    data: { content: 'compress me', messageId: 'u1' },
+    schemaVersion: 1,
+  });
+  await writer.append({
+    type: 'turn/end',
+    time: 3,
+    data: { turn: 1, finishReason: 'stop' },
+    schemaVersion: 1,
+  });
+  await writer.close();
+  return { kernelRoot, port, sessionDir: join(kernelRoot, 's_s-compress') };
+}
+
+describe('内核冷日志压缩（T9）', () => {
+  test('压缩前校验保留原文件；成功后生成 .gz 并可流式读取/再写', async () => {
+    const root = newRoot();
+    const { kernelRoot, port, sessionDir } = await writeSession(root);
+    const eventsPath = join(sessionDir, 'events.jsonl');
+    const original = readFileSync(eventsPath);
+    const old = new Date(Date.now() - 60_000);
+    utimesSync(eventsPath, old, old);
+
+    const dry = await compressKernelSessionLog({
+      kernelRoot,
+      sessionId: 's-compress',
+      minAgeMs: 1_000,
+      dryRun: true,
+    });
+    expect(dry.compressed).toBe(false);
+    expect(existsSync(eventsPath)).toBe(true);
+
+    const result = await compressKernelSessionLog({
+      kernelRoot,
+      sessionId: 's-compress',
+      minAgeMs: 1_000,
+    });
+    expect(result.compressed).toBe(true);
+    expect(existsSync(eventsPath)).toBe(false);
+    const gzPath = `${eventsPath}.gz`;
+    expect(existsSync(gzPath)).toBe(true);
+
+    const reader = await port.openReadOnly('s-compress');
+    const events = [];
+    for await (const e of reader.readAll()) events.push(e);
+    await reader.close();
+    expect(events.map((e) => e.seq)).toEqual([1, 2, 3]);
+    const stat = await port.stat('s-compress');
+    expect(stat.lastSeq).toBe(3);
+
+    const active = await port.openForWrite('s-compress');
+    const appended = await active.append({
+      type: 'user/message',
+      time: 4,
+      data: { content: 'after decompress', messageId: 'u2' },
+      schemaVersion: 1,
+    });
+    expect(appended).toEqual({ ok: true, seq: 4 });
+    await active.close();
+    expect(existsSync(eventsPath)).toBe(true);
+    expect(existsSync(gzPath)).toBe(false);
+    expect(original.length).toBeGreaterThan(0);
+  });
+
+  test('活跃写者占用时压缩拒绝；损坏 gzip 读取明确失败', async () => {
+    const root = newRoot();
+    const { kernelRoot, port, sessionDir } = await writeSession(root);
+    const eventsPath = join(sessionDir, 'events.jsonl');
+    const old = new Date(Date.now() - 60_000);
+    utimesSync(eventsPath, old, old);
+    const active = await port.openForWrite('s-compress');
+    await expect(
+      compressKernelSessionLog({
+        kernelRoot,
+        sessionId: 's-compress',
+        minAgeMs: 1_000,
+      })
+    ).rejects.toBeInstanceOf(SessionAlreadyOwnedError);
+    await active.close();
+
+    rmSync(eventsPath, { force: true });
+    writeFileSync(`${eventsPath}.gz`, 'not-a-gzip-stream', 'utf-8');
+    const reader = await port.openReadOnly('s-compress');
+    await expect(
+      (async () => {
+        for await (const _e of reader.readAll()) void _e;
+      })()
+    ).rejects.toThrow();
+  });
+});

@@ -16,4 +16,13 @@ describe("sanitizePptxSvg", () => {
     expect(out).not.toContain("onerror");
     expect(out).not.toContain("<script");
   });
+
+  it("保留 SVG path 的 d 几何数据（饼图/自定义形状不被清洗掉）", () => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg"><path d="M 100 50 L 180 120 A 80 80 0 0 1 20 50 Z" fill="#4472C4"/><script>alert(1)</script></svg>`;
+
+    const out = sanitizePptxSvg(svg);
+
+    expect(out).toContain('d="M 100 50 L 180 120 A 80 80 0 0 1 20 50 Z"');
+    expect(out).not.toContain("<script");
+  });
 });

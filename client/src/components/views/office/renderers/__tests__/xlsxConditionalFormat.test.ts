@@ -302,6 +302,46 @@ describe("xlsxConditionalFormat 条件格式解析与求值", () => {
     expect(pos?.ratio).toBeCloseTo(2 / 3);
   });
 
+  it("数据条在全负值区间自右侧 0 轴向左延伸（最负值最长）", () => {
+    const blocks = [
+      {
+        sqref: "A1:A3",
+        rules: [
+          {
+            type: "dataBar",
+            priority: 1,
+            formulas: [],
+            dataBar: {
+              cfvo: [{ type: "min" }, { type: "max" }],
+              color: "#638EC6",
+              showValue: true,
+            },
+          },
+        ],
+      },
+    ];
+    const data = new Map<string, number>([
+      ["A1", -100],
+      ["A2", -50],
+      ["A3", -10],
+    ]);
+    const results = computeXlsxConditionalFormats(
+      blocks,
+      (r, c) => String(data.get(XLSX.utils.encode_cell({ r, c })) ?? ""),
+      (r, c) => data.get(XLSX.utils.encode_cell({ r, c })),
+      { startRow: 0, startCol: 0, rowCount: 3, colCount: 1 },
+    );
+    const mostNeg = results.get("0:0")?.dataBar;
+    const mid = results.get("1:0")?.dataBar;
+    const leastNeg = results.get("2:0")?.dataBar;
+    expect(mostNeg?.startRatio).toBeCloseTo(0);
+    expect(mostNeg?.ratio).toBeCloseTo(1);
+    expect(mid?.startRatio).toBeCloseTo(50 / 90);
+    expect(mid?.ratio).toBeCloseTo(40 / 90);
+    expect(leastNeg?.startRatio).toBeCloseTo(1);
+    expect(leastNeg?.ratio).toBe(0);
+  });
+
   it("条件格式覆盖样式写入表格模型（含空白条件单元格）", () => {
     const formats = extractXlsxConditionalFormats(makeConditionalWorkbook());
     const blocks = formats.get("数据")!;

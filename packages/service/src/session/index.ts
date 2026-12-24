@@ -107,6 +107,15 @@ export {
 // 2026-10-31（隔离 P2）：`lite` 列表项类型（含作用域字段）—— CoreAPI / HTTP handler 共用同一份定义
 export type { LiteSessionSummary } from "./gateway/LiteSessionLister.js";
 export {
+  ServerLiveTurnProjection,
+  LIVE_TURN_STATUS,
+  LIVE_ITEM_RETENTION,
+  type LiveTurnSnapshot,
+  type LiveProjectionItem,
+  type LiveTurnStatus,
+  type LiveItemRetention,
+} from "./kernel/SessionLiveProjection.js";
+export {
   SessionsWebSocket,
   createSessionsWebSocket,
 } from "./websocket/index.js";

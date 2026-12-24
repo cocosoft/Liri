@@ -228,11 +228,17 @@ export async function handleHealthReport(
     let policyMode: SessionCanaryMode = SESSION_CANARY_MODE.off;
     let policyLoaded = false;
     let policyDegraded = false;
+    let switchedSessionCount = 0;
+    let disabledSessionCount = 0;
+    let allowlistSessionCount = 0;
     if (existsSync(policyPath)) {
       try {
         const policy = await new SessionCanaryPolicyStore(policyPath).load();
         policyMode = policy.mode;
         policyLoaded = true;
+        switchedSessionCount = policy.switched.length;
+        disabledSessionCount = policy.disableList.length;
+        allowlistSessionCount = policy.allowlist.length;
       } catch (policyErr) {
         policyDegraded = true;
         logger.warn('healthReport: 内核策略读取失败，按 off 展示', {
@@ -300,6 +306,9 @@ export async function handleHealthReport(
           policyLoaded,
           policyDegraded,
           kernelSessionCount,
+          switchedSessionCount,
+          disabledSessionCount,
+          allowlistSessionCount,
           metrics: kernelHealth.metrics,
         },
         timestamp: Date.now(),

@@ -47,6 +47,10 @@ import {
   runMaintenanceRecovery,
   type MaintenanceRecoveryReport,
 } from "./SessionMaintenanceRecovery";
+import {
+  promoteShadowVerifiedSessions,
+  type SessionCanaryPromotionReport,
+} from "./SessionCanaryPromotion";
 
 export const SESSION_KERNEL_COMMAND = {
   preflight: "preflight",
@@ -60,6 +64,7 @@ export const SESSION_KERNEL_COMMAND = {
   compress: "compress",
   soak: "soak",
   recover: "recover",
+  promote: "promote",
 } as const;
 
 export type SessionKernelCommand =
@@ -131,12 +136,30 @@ export type SessionKernelMaintenanceResult =
   | {
       command: typeof SESSION_KERNEL_COMMAND.recover;
       recovery: MaintenanceRecoveryReport;
+    }
+  | {
+      command: typeof SESSION_KERNEL_COMMAND.promote;
+      promotion: SessionCanaryPromotionReport;
     };
 
 export async function runSessionKernelMaintenance(
   options: SessionKernelMaintenanceOptions,
 ): Promise<SessionKernelMaintenanceResult> {
   const port = new JsonlSessionPersistence(options.kernelSessionsDir);
+  if (options.command === SESSION_KERNEL_COMMAND.promote) {
+    if (!options.policyFilePath) {
+      throw new Error("promote requires policyFilePath");
+    }
+    return {
+      command: SESSION_KERNEL_COMMAND.promote,
+      promotion: await promoteShadowVerifiedSessions({
+        policyFilePath: options.policyFilePath,
+        legacySessionsDir: options.legacySessionsDir,
+        kernelSessionsDir: options.kernelSessionsDir,
+        execute: options.execute === true,
+      }),
+    };
+  }
   if (options.command === SESSION_KERNEL_COMMAND.migrate) {
     return {
       command: SESSION_KERNEL_COMMAND.migrate,

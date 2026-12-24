@@ -499,4 +499,40 @@ describe("OfficeChatPanel 当前文件上下文（Phase A）", () => {
     expect(useOfficeStore.getState().composerRefs).toHaveLength(4);
     expect(screen.queryByTestId("office-context-limit")).toBeNull();
   });
+
+  it("助手消息按 Markdown 渲染并保留定位 chip 交互", () => {
+    const fileA = file("业务表.xlsx");
+    useOfficeStore.setState({
+      fileList: [fileA],
+      selectedFile: fileA,
+      previewState: "success",
+      chatMessages: [
+        {
+          id: "md1",
+          role: "assistant",
+          content:
+            "## 表格概览\n\n**重点**：共 3 行\n\n- 条目一\n\n[[office:业务表.xlsx#xlsx:汇总!B2]]\n\n[[office:不存在.xlsx#xlsx:汇总!A1]]",
+          timestamp: 1,
+        },
+      ],
+    });
+    render(<OfficeChatPanel />);
+
+    expect(screen.getByText("表格概览")).toBeInTheDocument();
+    expect(screen.queryByText(/## 表格概览/)).toBeNull();
+    expect(screen.queryByText(/\*\*重点\*\*/)).toBeNull();
+    expect(screen.getByText("重点").tagName).toBe("STRONG");
+    expect(screen.getByText("条目一")).toBeInTheDocument();
+
+    const chip = screen.getByTestId("office-locator-chip");
+    expect(chip).toHaveTextContent("业务表.xlsx · 汇总!B2");
+    fireEvent.click(chip);
+    expect(useOfficeStore.getState().pendingFocusAnchor).toEqual({
+      fileId: "业务表.xlsx",
+      target: { kind: "xlsx", sheetName: "汇总", range: "B2", activeCell: "B2" },
+    });
+    expect(document.body).toHaveTextContent(
+      "[[office:不存在.xlsx#xlsx:汇总!A1]]",
+    );
+  });
 });

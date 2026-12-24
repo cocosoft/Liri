@@ -72,6 +72,8 @@ interface MarkdownRendererProps {
   onRenderStatusChange?: (status: MarkdownRenderStatus) => void;
   /** 当前 Markdown 文件路径（用于解析相对图片地址） */
   baseFilePath?: string;
+  /** 自定义链接渲染（返回 null 时回退默认 <a>；供业务方把特定安全链接渲染为交互控件） */
+  renderLink?: (label: string, href: string) => React.ReactNode | null;
 }
 
 /** 渲染安全上限：超过此长度的内容跳过 markdown 解析，直接截断显示 */
@@ -84,6 +86,7 @@ function MarkdownRenderer({
   knownFilePaths,
   onRenderStatusChange,
   baseFilePath,
+  renderLink,
 }: MarkdownRendererProps) {
   const blockIdRef = useRef(0);
   // N6 修复：mermaid 只处理本组件容器内的元素（原全局 querySelectorAll 越权）
@@ -373,6 +376,12 @@ function MarkdownRenderer({
           const localLinkPath = resolveMarkdownAssetPath(match[2], baseFilePath);
           const linkHref = resolveMarkdownAssetSrc(match[2], baseFilePath);
           if (isSafeUrl(linkHref)) {
+            const customLink = renderLink?.(match[1] ?? "", linkHref);
+            if (customLink !== null && customLink !== undefined) {
+              parts.push(
+                <React.Fragment key={key++}>{customLink}</React.Fragment>,
+              );
+            } else {
             parts.push(
               <a
                 key={key++}
@@ -397,6 +406,7 @@ function MarkdownRenderer({
                 {match[1]}
               </a>,
             );
+            }
           } else {
             // #3 修复：危险协议（javascript: 等）降级为纯文本，不渲染可点击链接
             parts.push(

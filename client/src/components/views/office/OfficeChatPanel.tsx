@@ -14,6 +14,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { useOfficeStore, type ChatMessage } from "../../../stores/officeStore";
 import ApprovalDock from "../../ChatArea/ApprovalDock";
+import MarkdownRenderer from "../../ChatArea/MarkdownRenderer";
 import {
   contextRefFromFile,
   formatAnchorLabel,
@@ -22,6 +23,7 @@ import {
   splitOfficeMessageSegments,
   OFFICE_CONTEXT_MAX_REFS,
   type OfficeContextRef,
+  type OfficeFocusTarget,
   type OfficeViewAnchor,
 } from "./officeContext";
 
@@ -383,30 +385,57 @@ export function OfficeChatPanel({
   /** 渲染消息正文：助手回答定位标记转为 chip，非法或文件不存在时降级普通文本 */
   const renderMessageContent = (msg: ChatMessage) => {
     if (msg.role !== "assistant") return msg.content;
-    const segments = splitOfficeMessageSegments(msg.content);
-    return segments.map((segment, index) => {
+    const locators: Array<{
+      fileRef: string;
+      target: OfficeFocusTarget;
+    }> = [];
+    let markdown = "";
+    for (const segment of splitOfficeMessageSegments(msg.content)) {
       if (segment.type === "text") {
-        return <span key={index}>{segment.text}</span>;
+        markdown += segment.text;
+        continue;
       }
       if (!fileIdSet.has(segment.fileRef)) {
-        return <span key={index}>{segment.raw}</span>;
+        markdown += segment.raw;
+        continue;
       }
-      return (
-        <button
-          key={index}
-          type="button"
-          data-testid="office-locator-chip"
-          onClick={() => requestPreviewFocus(segment.fileRef, segment.target)}
-          title={formatFocusTargetLabel(segment.fileRef, segment.target)}
-          className="mx-0.5 inline-flex max-w-full items-center gap-0.5 rounded bg-blue-50 px-1.5 py-0.5 align-baseline text-[11px] text-blue-600 underline decoration-blue-300 underline-offset-2 hover:bg-blue-100 dark:bg-blue-950/40 dark:text-blue-300"
-        >
-          📍{" "}
-          <span className="truncate">
-            {formatFocusTargetLabel(segment.fileRef, segment.target)}
-          </span>
-        </button>
-      );
-    });
+      const index = locators.length;
+      locators.push({ fileRef: segment.fileRef, target: segment.target });
+      // 转成安全锚点链接，经 renderLink 还原为定位 chip，同时保留 Markdown 块结构
+      markdown += `[office-locator-${index}](#office-locator-${index})`;
+    }
+    return (
+      <div className="office-chat-markdown min-w-0 [&_h1]:text-base [&_h2]:text-base [&_h3]:text-sm [&_h4]:text-sm [&_h5]:text-sm [&_h6]:text-sm [&_table]:min-w-[480px] [&_th]:whitespace-nowrap [&_th]:px-2 [&_td]:px-2 [&_td]:align-top">
+        <MarkdownRenderer
+          content={markdown}
+          renderLink={(_label, href) => {
+            const matched = /^#office-locator-(\d+)$/.exec(href);
+            if (!matched) return null;
+            const locator = locators[Number(matched[1])];
+            if (!locator) return null;
+            return (
+              <button
+                type="button"
+                data-testid="office-locator-chip"
+                onClick={() =>
+                  requestPreviewFocus(locator.fileRef, locator.target)
+                }
+                title={formatFocusTargetLabel(
+                  locator.fileRef,
+                  locator.target,
+                )}
+                className="mx-0.5 inline-flex max-w-full items-center gap-0.5 rounded bg-blue-50 px-1.5 py-0.5 align-baseline text-[11px] text-blue-600 underline decoration-blue-300 underline-offset-2 hover:bg-blue-100 dark:bg-blue-950/40 dark:text-blue-300"
+              >
+                📍{" "}
+                <span className="truncate">
+                  {formatFocusTargetLabel(locator.fileRef, locator.target)}
+                </span>
+              </button>
+            );
+          }}
+        />
+      </div>
+    );
   };
 
   /** 快捷指令 */
@@ -556,13 +585,11 @@ export function OfficeChatPanel({
                 </div>
               ) : null}
               <div
-                className={`max-w-[85%] px-3 py-1.5 rounded-xl text-sm whitespace-pre-wrap
-                  ${
-                    msg.role === "user"
-                      ? "bg-blue-600 text-white"
-                      : "bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white"
-                  }
-                `}
+                className={`max-w-[85%] px-3 py-1.5 rounded-xl text-sm ${
+                  msg.role === "user"
+                    ? "whitespace-pre-wrap bg-blue-600 text-white"
+                    : "whitespace-normal break-words bg-gray-100 text-gray-900 dark:bg-gray-800 dark:text-white"
+                }`}
               >
                 {renderMessageContent(msg)}
               </div>

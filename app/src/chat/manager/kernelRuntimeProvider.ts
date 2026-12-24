@@ -114,8 +114,15 @@ export class KernelRuntimeProvider {
     const runtime = new KernelSessionRuntime({
       port,
       store,
-      legacyFilePathForSession: (sessionId) =>
-        join(dataDir, 'sessions', hash, sessionId, 'messages.jsonl'),
+      // 影子门禁必须使用与迁移 inventory 相同的旧源优先级：events.jsonl 优先于 messages.jsonl，
+      // 否则有 v1 事件日志的会话会用陈旧旧投影对比而误判 mismatch 留在 legacy。
+      legacyFilePathForSession: (sessionId) => {
+        const legacyDir = join(dataDir, 'sessions', hash, sessionId);
+        const eventsPath = join(legacyDir, 'events.jsonl');
+        return existsSync(eventsPath)
+          ? eventsPath
+          : join(legacyDir, 'messages.jsonl');
+      },
       projectionSnapshotRoot: join(dataDir, KERNEL_SESSIONS_DIR_NAME),
     });
     const append = createKernelStreamAppend(runtime, {

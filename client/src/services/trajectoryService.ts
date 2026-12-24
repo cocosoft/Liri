@@ -76,6 +76,8 @@ export interface SessionEventsResponse {
   hasMore: boolean;
   /** 服务端当前未结束 turn 的有界 live 投影（仅内核承载会话提供） */
   liveTurnSnapshot?: LiveTurnSnapshot | null;
+  /** 事件日志切面 revision（与 SessionObservation.eventRevision 同口径） */
+  eventRevision?: string;
 }
 
 /** 事件投影统计（D7，2026-08-24）——后端 EventMessageDeriver.deriveSessionStats 镜像 */

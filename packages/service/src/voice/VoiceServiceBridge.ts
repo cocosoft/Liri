@@ -519,7 +519,7 @@ export class VoiceServiceBridge {
 
     // 设置语音集成上下文（P33：端口注入的 SessionManager/TranscriptManager）
     const integration = resolveVoiceSessionIntegration();
-    if (integration?.sessionManager) {
+    if (integration) {
       setVoiceIntegrationContext(
         integration.sessionManager,
         integration.transcriptManager

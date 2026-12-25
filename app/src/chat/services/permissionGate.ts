@@ -96,8 +96,16 @@ export interface ToolPermissionGateParams {
   args: Record<string, unknown>;
   /** P2-6（2026-12-05）：本次执行 cwd（相对路径/越界判定的优先基准） */
   executionCwd?: string;
+  /**
+   * PTC（2026-12-25）：子调用模式 —— 命中 ask 时不提交 Inbox、不建审批卡，
+   * 直接返回 `APPROVAL_REQUIRED`（程序内不挂起等待审批）。
+   */
+  suppressApproval?: boolean;
   deps: ToolPermissionGateDeps;
 }
+
+/** 子调用命中 ask 时的结构化 reason（metadata.reason；避免用文案做状态判断） */
+export const SUBCALL_APPROVAL_REQUIRED_REASON = 'approval_required' as const;
 
 export interface ToolPermissionGateOutcome {
   /** 非 `null` ⇒ 调用方立即返回（拒绝 / 等审批 / 审批通道不可用） */
@@ -303,6 +311,8 @@ export async function applyToolPermissionGate(
           args,
           toolCall.sessionId
         ),
+        // PTC 子调用：命中 ask 时不提交 Inbox（见 toolPermission.ts）
+        ...(params.suppressApproval ? { suppressInboxApproval: true } : {}),
         // 语义护栏「便宜版」：把本轮意图文本带进权限判定（缺失 ⇒ 护栏不判）
         metadata: {
           goalText: deps.resolveIntentText(toolCall.sessionId),
@@ -322,6 +332,36 @@ export async function applyToolPermissionGate(
           resolveApprovalFingerprint(permissionTool ?? toolCall.name, args)
         );
         if (!approvedHit) {
+          if (params.suppressApproval) {
+            logger.info(
+              'executeTool: 子调用命中 ask（不建审批卡，返回 APPROVAL_REQUIRED）',
+              {
+                toolName: toolCall.name,
+                toolCallId: toolCall.id,
+                sessionId: toolCall.sessionId,
+                reason: permissionResult.reason,
+              }
+            );
+            return {
+              result: {
+                toolCallId: toolCall.id,
+                toolName: toolCall.name,
+                result: {
+                  approvalRequired: true,
+                  reason: permissionResult.reason,
+                },
+                error:
+                  `APPROVAL_REQUIRED: 工具 '${toolCall.name}' 需要审批` +
+                  `（${permissionResult.reason || '需要用户确认'}）。` +
+                  '程序内不会挂起等待审批；请改用原生工具调用发起审批，或使用已预批准的操作。',
+                failureKind: 'permission_denied',
+                metadata: {
+                  reason: SUBCALL_APPROVAL_REQUIRED_REASON,
+                  approvalRequired: true,
+                },
+              },
+            };
+          }
           if (permissionResult.submittedToInbox === true) {
             // 企业审批镜像（**默认关**）：把同一条审批投给企业审批流，
             // 由企业侧批准/拒绝后再回灌 Inbox（单一赢家由 CAS 保证）。

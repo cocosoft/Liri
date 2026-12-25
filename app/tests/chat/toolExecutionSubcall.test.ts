@@ -1,0 +1,169 @@
+/**
+ * PTC 子调用执行端口（ToolExecutionService.executeSubToolCall，Phase 0）
+ *
+ * 目标：子调用走完整权限管线；命中 ask 不建审批卡 ⇒ APPROVAL_REQUIRED。
+ */
+import { describe, expect, it } from 'bun:test';
+import { ToolExecutionService } from '../../src/chat/services/ToolExecutionService';
+
+function makeService(options: {
+  toolExists?: boolean;
+  permissionOutcome?: Record<string, unknown>;
+  onExecute?: (params: unknown, ctx: unknown) => Promise<unknown>;
+}) {
+  let approvalSubmissions = 0;
+  let permissionCalls = 0;
+  const service = new ToolExecutionService({
+    getToolRegistry: () => ({
+      getTool: (name: string) =>
+        options.toolExists === false
+          ? undefined
+          : {
+              name,
+              description: 'mock tool',
+              params: [],
+              sandboxLevel: 'file-io',
+              getInfo: () => ({ name, concurrencySafe: true }),
+            },
+      executeTool: async (params: unknown, ctx: unknown) => {
+        if (options.onExecute) return options.onExecute(params, ctx);
+        return { success: true, data: { echoed: true } };
+      },
+    }),
+    getToolIntegration: () => null,
+    getPermissionManager: () => {
+      permissionCalls += 1;
+      return {
+        checkPermissionForTool: async () =>
+          options.permissionOutcome ?? { allowed: true },
+      };
+    },
+    imageContextService: {},
+    rollbackIntegrations: new Map(),
+    sessionGateway: { getSession: async () => null },
+    chatSessions: new Map(),
+    currentSessionId: 'sess-subcall',
+    enableErrorHandler: false,
+    submitToolApproval: async () => {
+      approvalSubmissions += 1;
+      return 'inbox-should-not-exist';
+    },
+    getSessionWorkspacePath: () => null,
+    getSessionWorkspaceId: () => undefined,
+    isCommandApproved: async () => false,
+    getSessionWorkspaceRoots: () => [],
+    getSessionSandboxPermissionLevel: () => undefined,
+    getSessionPermissionMode: () => undefined,
+    getSessionApprovalMode: () => 'ask',
+    getSessionAutonomy: () => 'interactive',
+    getCurrentTurn: () => undefined,
+    resolveNonIdempotentRetryReason: () => undefined,
+    resolveIntentText: () => undefined,
+    workspaceRootsHint: () => '',
+  } as never);
+  return {
+    service,
+    state: () => ({ approvalSubmissions, permissionCalls }),
+  };
+}
+
+const parentContext = {
+  toolUseId: 'parent-1',
+  sessionId: 'sess-subcall',
+  visibleToolNames: ['file_read'],
+  abortController: new AbortController(),
+} as never;
+
+describe('ToolExecutionService.executeSubToolCall（PTC 子调用）', () => {
+  it('未知工具 ⇒ UNKNOWN_TOOL，且不进入权限链', async () => {
+    const { service, state } = makeService({ toolExists: false });
+    const out = await service.executeSubToolCall({
+      parentToolCallId: 'parent-1',
+      parentContext,
+      toolName: 'missing_tool',
+      args: {},
+      sessionId: 'sess-subcall',
+      toolCallId: 'parent-1:ptc:1',
+    });
+    expect(out.ok).toBe(false);
+    expect(out.errorCode).toBe('UNKNOWN_TOOL');
+    expect(state().permissionCalls).toBe(0);
+  });
+
+  it('权限 allow ⇒ 执行并返回 data', async () => {
+    const { service } = makeService({});
+    const out = await service.executeSubToolCall({
+      parentToolCallId: 'parent-1',
+      parentContext,
+      toolName: 'file_read',
+      args: { file_path: '/ws/a.txt' },
+      sessionId: 'sess-subcall',
+      toolCallId: 'parent-1:ptc:1',
+    });
+    expect(out.ok).toBe(true);
+    expect(out.result).toEqual({ echoed: true });
+  });
+
+  it('命中 ask ⇒ APPROVAL_REQUIRED，且不提交审批卡', async () => {
+    const { service, state } = makeService({
+      permissionOutcome: {
+        allowed: false,
+        decision: { behavior: 'ask', reason: 'need approval' },
+        reason: 'need approval',
+        submittedToInbox: false,
+      },
+    });
+    const out = await service.executeSubToolCall({
+      parentToolCallId: 'parent-1',
+      parentContext,
+      toolName: 'file_write',
+      args: { path: '/ws/a.txt', content: 'x' },
+      sessionId: 'sess-subcall',
+      toolCallId: 'parent-1:ptc:2',
+    });
+    expect(out.ok).toBe(false);
+    expect(out.errorCode).toBe('APPROVAL_REQUIRED');
+    expect(String(out.error)).toContain('原生工具');
+    expect(state().approvalSubmissions).toBe(0);
+  });
+
+  it('权限 deny ⇒ PERMISSION_DENIED 原样透出', async () => {
+    const { service } = makeService({
+      permissionOutcome: {
+        allowed: false,
+        decision: { behavior: 'deny', reason: 'denied by rule' },
+        reason: 'denied by rule',
+      },
+    });
+    const out = await service.executeSubToolCall({
+      parentToolCallId: 'parent-1',
+      parentContext,
+      toolName: 'file_write',
+      args: { path: '/ws/a.txt', content: 'x' },
+      sessionId: 'sess-subcall',
+      toolCallId: 'parent-1:ptc:3',
+    });
+    expect(out.ok).toBe(false);
+    expect(out.errorCode).toBe('PERMISSION_DENIED');
+  });
+
+  it('子调用 context 透传 parentContext.visibleToolNames', async () => {
+    let seenContext: Record<string, unknown> | undefined;
+    const { service } = makeService({
+      onExecute: async (_params, ctx) => {
+        seenContext = ctx as Record<string, unknown>;
+        return { success: true, data: { ok: true } };
+      },
+    });
+    await service.executeSubToolCall({
+      parentToolCallId: 'parent-1',
+      parentContext,
+      toolName: 'file_read',
+      args: { file_path: '/ws/a.txt' },
+      sessionId: 'sess-subcall',
+      toolCallId: 'parent-1:ptc:4',
+    });
+    expect(seenContext?.visibleToolNames).toEqual(['file_read']);
+    expect(seenContext?.toolUseId).toBe('parent-1:ptc:4');
+  });
+});

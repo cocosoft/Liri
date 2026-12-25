@@ -708,6 +708,14 @@ export const FEATURE_FLAGS = {
   // ───── Code Mode（模型生成编排代码沙箱执行，默认关闭）─────
   /** code_run 工具总开关（默认关闭，显式开启才暴露；CM-1 三轮评审 P0-2） */
   CODE_MODE: false,
+  /**
+   * PTC（Programmatic Tool Calling）子开关（默认关闭）。
+   *
+   * 开 ⇒ `code_run` 启用 `tools.*` 绑定、`inspect` 输出捕获、本轮可见工具面 pin 与
+   * PTC 配额（需 `CODE_MODE=true` 才暴露工具本身）；关 ⇒ 行为与旧 `code_run` 逐字一致。
+   * 运维覆盖：`FEATURE_CODE_MODE_PTC=true`。
+   */
+  CODE_MODE_PTC: false,
 
   // ───── 研究模式（Teamwork P0-3 竞争编排，默认关闭）─────
   /** 候选生成 + 对抗批评（VerifierAgent）收敛总开关——研究型意图/显式研究模式下启用 */

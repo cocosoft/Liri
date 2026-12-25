@@ -60,6 +60,7 @@ import {
   runRpcChildProcess,
   type CodeRunnerExecOptions,
 } from './CrossPlatformRunner';
+import { resolveBunRuntime, bunRuntimeUnavailableResult } from './bunRuntime';
 import type { CodeRunResult } from './types';
 
 const logger = getLogger('tools:CodeRunner:windows');
@@ -176,6 +177,17 @@ export async function runCodeRunnerWithWindowsSandbox(
     return null;
   }
 
+  let runtimePath = opts.runtimePath;
+  if (!runtimePath) {
+    const runtime = resolveBunRuntime();
+    if (!runtime.available || !runtime.path) {
+      return bunRuntimeUnavailableResult(
+        runtime.reason ?? 'Bun runtime unavailable'
+      );
+    }
+    runtimePath = runtime.path;
+  }
+
   const { runDir, wrapperPath } = await prepareRunDir(opts);
 
   // 打 Low 标签：**证明不了写隔离成立时，不得声称受限**（fail-closed）
@@ -197,7 +209,7 @@ export async function runCodeRunnerWithWindowsSandbox(
   mkdirSync(lowTemp, { recursive: true });
 
   const argv = buildWinSandboxArgv({
-    program: process.execPath,
+    program: runtimePath,
     args: ['run', wrapperPath, 'user.ts'],
     // 缺省超时 ⇒ 0（helper 视为不限；由 RPC 层按 opts.timeoutMs 兜底，与其它 runner 同口径）
     timeoutMs: opts.timeoutMs ?? 0,
@@ -257,6 +269,7 @@ export async function runCodeRunnerWithWindowsSandbox(
   const result = await runRpcChildProcess(child, {
     bridge: opts.bridge,
     timeoutMs: opts.timeoutMs,
+    signal: opts.signal,
   });
 
   const semantics = classifyWinSandboxExit(result.exitCode ?? null);

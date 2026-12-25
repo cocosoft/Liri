@@ -270,7 +270,11 @@ export interface ChatOrchestratorHost {
       arguments: unknown;
       sessionId: string;
     },
-    opts?: { useErrorHandler?: boolean }
+    opts?: {
+      useErrorHandler?: boolean;
+      /** PTC：本轮模型可见工具名（wire-safe） */
+      visibleToolNames?: readonly string[];
+    }
   ): Promise<ToolResult>;
   executeStepPrompt(
     prompt: string,

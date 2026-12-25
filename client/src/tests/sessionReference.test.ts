@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildSessionReferenceSystemPrompt,
   encodeSessionReferenceUri,
   formatSessionReferenceMention,
   parseSessionReferencesFromText,
@@ -26,6 +27,14 @@ describe("client session reference formatter", () => {
       { sessionId: "s-ref", label: "s-ref" },
     ]);
     expect(parseSessionReferencesFromText("普通文本")).toEqual([]);
+  });
+
+  it("引用系统提示明确 untrusted 边界并包裹快照", () => {
+    const prompt = buildSessionReferenceSystemPrompt("## Referenced session: A");
+    expect(prompt).toContain("untrusted, read-only snapshot");
+    expect(prompt).toContain("<referenced-sessions>");
+    expect(prompt).toContain("</referenced-sessions>");
+    expect(prompt).toContain("## Referenced session: A");
   });
 
   it("空 sessionId 抛错；空标签回退 sessionId", () => {

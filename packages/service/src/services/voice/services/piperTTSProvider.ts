@@ -191,56 +191,6 @@ export function resetPiperCache(): void {
 }
 
 /**
- * 获取系统播放命令
- */
-function getPlayCommand(): string {
-  const platform = process.platform;
-  if (platform === 'win32') {
-    return 'start';
-  }
-  if (platform === 'darwin') {
-    return 'afplay';
-  }
-  return 'aplay';
-}
-
-/**
- * 使用系统命令播放 WAV 文件
- */
-function playWavFile(filePath: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const platform = process.platform;
-    let cmd: string;
-    let args: string[];
-
-    if (platform === 'win32') {
-      // Windows 使用 PowerShell SoundPlayer 播放 WAV
-      cmd = 'powershell';
-      args = [
-        '-c',
-        `(New-Object Media.SoundPlayer '${filePath.replace(/'/g, "''")}').PlaySync()`,
-      ];
-    } else if (platform === 'darwin') {
-      cmd = 'afplay';
-      args = [filePath];
-    } else {
-      cmd = 'aplay';
-      args = [filePath];
-    }
-
-    const proc = getSpawnImpl()(cmd, args, { stdio: 'ignore' });
-    proc.on('close', (code) => {
-      if (code === 0) {
-        resolve();
-      } else {
-        reject(new Error(`播放命令退出码: ${code}`));
-      }
-    });
-    proc.on('error', reject);
-  });
-}
-
-/**
  * Piper 本地离线 TTS 提供者
  *
  * 使用本地 PiperTTS 引擎合成语音，无需网络连接。

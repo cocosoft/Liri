@@ -4,7 +4,7 @@
   "generatedBy": "app/scripts/export-tool-params.ts",
   "counts": {
     "tools": 82,
-    "params": 442
+    "params": 444
   },
   "params": {
     "agent.allowedTools": "逗号分隔的工具名，表示子代理允许使用哪些工具。若为空，则所有工具均可用。",
@@ -82,9 +82,11 @@
     "code_analysis.maxFiles": "最大分析文件数",
     "code_analysis.recursive": "是否递归分析",
     "code_analysis.target": "分析目标路径",
-    "code_run.code": "TypeScript 编排代码。不允许任何 import。使用 globalThis.__liriRuntime。",
+    "code_run.code": "TypeScript 编排代码。不允许任何 import。使用 globalThis.__liriRuntime 或 PTC 的 tools.* / inspect。",
+    "code_run.description": "一句话说明程序做什么（PTC；仅日志/摘要，不参与权限）",
     "code_run.language": "语言（默认：ts）",
     "code_run.round": "轮次标记（仅用于日志，无状态）",
+    "code_run.timeoutMs": "超时（毫秒，可选；范围 5000-600000，默认 120000）",
     "computer_use.action": "The action to perform on the desktop",
     "computer_use.analyze": "For screenshot/zoom: also analyze the image with the vision model (default false ⇒ return file path + size only, no base64).",
     "computer_use.button": "Mouse button for click actions (default: left)",

@@ -129,6 +129,22 @@ export function useInitApp() {
             logger.error("[init] 后端启动失败", { error: after.error });
           }
         }
+        // 后端模块启停同源：把 /v1/app/info 的 modules.disabled 同步到前端导航过滤。
+        // 失败按全启用处理，不阻塞启动（与旧行为一致）。
+        try {
+          const { httpLegacy } = await import("../services/httpClient");
+          const info = await httpLegacy.get<{
+            modules?: { enabled?: string[]; disabled?: string[] };
+          }>("/v1/app/info");
+          useRootStore
+            .getState()
+            .applyBackendModuleEnablement(info.modules?.disabled ?? []);
+        } catch (err) {
+          logger.warn("模块启停状态同步失败，按全启用处理", {
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+
         // P0b-4: 后端就绪后执行旧数据迁移（幂等，仅首次执行）
         // W9 修复：失败不再静默吞掉——告警留痕，避免迁移中断无任何提示
         migrateLegacyData().catch((err) => {

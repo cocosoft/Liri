@@ -265,8 +265,10 @@ export class SenseVoiceSTTProvider implements STTProvider {
           // 参数验证
           validateSenseVoiceConfig(this.config.model!);
 
-          // 写入音频临时文件：裸 PCM 先包装为 WAV，未转码压缩容器显式报错
-          writeFileSync(audioPath, ensureWavContainer(audioData));
+          // 写入音频临时文件：裸 PCM 先包装为 WAV，未转码压缩容器显式报错；权限收窄
+          writeFileSync(audioPath, ensureWavContainer(audioData), {
+            mode: 0o600,
+          });
 
           // 确保长驻进程已启动
           await this.ensureWorker();

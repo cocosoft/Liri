@@ -56,4 +56,17 @@ describe('TTSCache byte budget', () => {
 
     expect(calls).toEqual(['budget-a', 'budget-b', 'budget-a']);
   });
+
+  it('clearCache 清空缓存，下一次请求重新合成', async () => {
+    registerProvider();
+    TTSRegistry.clearCache();
+
+    await TTSRegistry.speakInternal({ text: 'clear-a' }, providerName, false);
+    await TTSRegistry.speakInternal({ text: 'clear-a' }, providerName, false);
+    expect(calls).toEqual(['clear-a']);
+
+    TTSRegistry.clearCache();
+    await TTSRegistry.speakInternal({ text: 'clear-a' }, providerName, false);
+    expect(calls).toEqual(['clear-a', 'clear-a']);
+  });
 });

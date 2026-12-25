@@ -801,7 +801,7 @@ export const sessionService = {
         ENDPOINTS.session.observation(sessionId),
       );
       if (!res.ok || !res.data) {
-        throw new Error(typeof res.error === "string" && res.error ? res.error : "获取会话 observation 失败");
+        throw new Error(typeof res.error === "string" && res.error ? res.error : i18n.t("chat.sessionObservationFailed"));
       }
       return res.data;
     });
@@ -845,7 +845,7 @@ export const sessionService = {
         hasMore?: boolean;
       }>(ENDPOINTS.session.turnOutline(sessionId), { params });
       if (!res.ok || !res.data) {
-        throw new Error(typeof res.error === "string" && res.error ? res.error : "获取会话 turn outline 失败");
+        throw new Error(typeof res.error === "string" && res.error ? res.error : i18n.t("chat.sessionTurnOutlineFailed"));
       }
       return res.data;
     });
@@ -898,7 +898,7 @@ export const sessionService = {
         eventRevision: string;
       }>(ENDPOINTS.session.eventsSearch(sessionId), { params });
       if (!res.ok || !res.data) {
-        throw new Error(typeof res.error === "string" && res.error ? res.error : "会话事件搜索失败");
+        throw new Error(typeof res.error === "string" && res.error ? res.error : i18n.t("chat.sessionEventSearchFailed"));
       }
       return res.data;
     });
@@ -1021,7 +1021,7 @@ export const sessionService = {
         hasUnread: boolean;
       }>(ENDPOINTS.session.readState(sessionId));
       if (!res.ok || !res.data) {
-        throw new Error(typeof res.error === "string" && res.error ? res.error : "获取会话读状态失败");
+        throw new Error(typeof res.error === "string" && res.error ? res.error : i18n.t("chat.sessionReadStateGetFailed"));
       }
       return res.data;
     });
@@ -1048,7 +1048,7 @@ export const sessionService = {
         hasUnread: boolean;
       }>(ENDPOINTS.session.readState(sessionId), body);
       if (!res.ok || !res.data) {
-        throw new Error(typeof res.error === "string" && res.error ? res.error : "更新会话读状态失败");
+        throw new Error(typeof res.error === "string" && res.error ? res.error : i18n.t("chat.sessionReadStateUpdateFailed"));
       }
       return res.data;
     });
@@ -1061,7 +1061,7 @@ export const sessionService = {
         ENDPOINTS.session.archive(sessionId),
         {},
       );
-      if (!res.ok) throw new Error(typeof res.error === "string" && res.error ? res.error : "归档会话失败");
+      if (!res.ok) throw new Error(typeof res.error === "string" && res.error ? res.error : i18n.t("chat.sessionArchiveFailed"));
       return res.data ?? { ok: true };
     });
   },
@@ -1072,7 +1072,7 @@ export const sessionService = {
         ENDPOINTS.session.unarchive(sessionId),
         {},
       );
-      if (!res.ok) throw new Error(typeof res.error === "string" && res.error ? res.error : "取消归档失败");
+      if (!res.ok) throw new Error(typeof res.error === "string" && res.error ? res.error : i18n.t("chat.sessionUnarchiveFailed"));
       return res.data ?? { ok: true };
     });
   },
@@ -1095,7 +1095,7 @@ export const sessionService = {
         children: Array<{ id: string; title?: string }>;
       }>(ENDPOINTS.session.lineage(sessionId));
       if (!res.ok || !res.data) {
-        throw new Error(typeof res.error === "string" && res.error ? res.error : "获取会话血缘失败");
+        throw new Error(typeof res.error === "string" && res.error ? res.error : i18n.t("chat.sessionLineageFailed"));
       }
       return res.data;
     });
@@ -1125,7 +1125,7 @@ export const sessionService = {
         eventRevision?: string;
       }>(ENDPOINTS.session.inputQueue(sessionId));
       if (!res.ok || !res.data) {
-        throw new Error(typeof res.error === "string" && res.error ? res.error : "获取输入队列失败");
+        throw new Error(typeof res.error === "string" && res.error ? res.error : i18n.t("chat.sessionInputQueueFailed"));
       }
       return res.data;
     });
@@ -1139,7 +1139,7 @@ export const sessionService = {
       const res = await apiHttp.delete<{ ok: boolean }>(
         ENDPOINTS.session.steerCancel(sessionId, inputId),
       );
-      if (!res.ok) throw new Error(typeof res.error === "string" && res.error ? res.error : "取消排队输入失败");
+      if (!res.ok) throw new Error(typeof res.error === "string" && res.error ? res.error : i18n.t("chat.sessionCancelQueuedInputFailed"));
       return res.data ?? { ok: true };
     });
   },

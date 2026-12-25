@@ -18,6 +18,7 @@ import { handleClientError } from "../../../utils/handleError";
 import { fillOfficeChatInput } from "./officeChatInput";
 import { downloadOfficeDoc } from "./officeDownload";
 import { OfficeExportMenu } from "./OfficeExportMenu";
+import { OfficeUndoHistoryMenu } from "./OfficeUndoHistoryMenu";
 import { officeApi } from "../../../services/officeApi";
 import { openLocalFile } from "../../../services/fileOpenService";
 import { LEGACY_OFFICE_EXTENSIONS } from "./officeLegacy";
@@ -201,34 +202,42 @@ export function CenterPanel() {
     t,
   ]);
 
-  /** 撤销上次 AI 编辑（多级历史回滚），成功后刷新预览 */
-  const handleUndoLastEdit = useCallback(async () => {
-    if (!selectedFile || undoing) return;
-    setUndoing(true);
-    try {
-      const target = selectedFile.path ?? selectedFile.name;
-      const res = (await officeApi.undoDoc(target)) as
-        | {
-            ok?: boolean;
-            success?: boolean;
-            error?: { message?: string };
-            message?: string;
-          }
-        | undefined;
-      if (res?.ok === false || res?.success === false) {
-        throw new Error(res.error?.message ?? res.message ?? "undo failed");
+  /** 按历史版本撤销 AI 编辑（version=0 最近一次），成功后刷新预览 */
+  const handleUndoVersion = useCallback(
+    async (version = 0) => {
+      if (!selectedFile || undoing) return;
+      setUndoing(true);
+      try {
+        const target = selectedFile.path ?? selectedFile.name;
+        const res = (await officeApi.undoDoc(target, version)) as
+          | {
+              ok?: boolean;
+              success?: boolean;
+              error?: { message?: string };
+              message?: string;
+            }
+          | undefined;
+        if (res?.ok === false || res?.success === false) {
+          throw new Error(res.error?.message ?? res.message ?? "undo failed");
+        }
+        await handleRefreshPreview();
+      } catch (err) {
+        handleClientError(err, {
+          module: "views:office:CenterPanel",
+          action: "undoLastEdit",
+        });
+        showActionError(t("office.undoFailed", "撤销失败（无可用历史备份）"));
+      } finally {
+        setUndoing(false);
       }
-      await handleRefreshPreview();
-    } catch (err) {
-      handleClientError(err, {
-        module: "views:office:CenterPanel",
-        action: "undoLastEdit",
-      });
-      showActionError(t("office.undoFailed", "撤销失败（无可用历史备份）"));
-    } finally {
-      setUndoing(false);
-    }
-  }, [selectedFile, undoing, handleRefreshPreview, showActionError, t]);
+    },
+    [selectedFile, undoing, handleRefreshPreview, showActionError, t],
+  );
+
+  const handleUndoLastEdit = useCallback(
+    () => handleUndoVersion(0),
+    [handleUndoVersion],
+  );
 
   /** 外部文件变更检测：窗口聚焦 + 定时轮询刷新列表，mtime 变化时展示变更条 */
   const checkExternalChange = useCallback(async () => {
@@ -487,17 +496,24 @@ export function CenterPanel() {
               ["docx", "xlsx", "pptx"].includes(
                 (selectedFile.name.split(".").pop() ?? "").toLowerCase(),
               ) && (
-                <button
-                  type="button"
-                  data-testid="undo-last-edit"
-                  onClick={() => void handleUndoLastEdit()}
-                  disabled={undoing}
-                  title={t("office.undoLastEdit", "撤销上次编辑")}
-                  aria-label={t("office.undoLastEdit", "撤销上次编辑")}
-                  className="px-2 py-0.5 text-xs rounded hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-400 disabled:opacity-40"
-                >
-                  ↶
-                </button>
+                <>
+                  <button
+                    type="button"
+                    data-testid="undo-last-edit"
+                    onClick={() => void handleUndoLastEdit()}
+                    disabled={undoing}
+                    title={t("office.undoLastEdit", "撤销上次编辑")}
+                    aria-label={t("office.undoLastEdit", "撤销上次编辑")}
+                    className="px-2 py-0.5 text-xs rounded hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-400 disabled:opacity-40"
+                  >
+                    ↶
+                  </button>
+                  <OfficeUndoHistoryMenu
+                    target={selectedFile.path ?? selectedFile.name}
+                    disabled={undoing}
+                    onUndo={handleUndoVersion}
+                  />
+                </>
               )}
             {selectedFile && (
               <OfficeExportMenu

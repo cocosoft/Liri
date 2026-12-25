@@ -90,6 +90,7 @@ export default function OfficeDocPage() {
   const [dragOver, setDragOver] = useState(false);
   const [renamingName, setRenamingName] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
+  const [undoingName, setUndoingName] = useState<string | null>(null);
   const [creatingTemplate, setCreatingTemplate] = useState<string | null>(null);
   const [sendingToChat, setSendingToChat] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -165,6 +166,34 @@ export default function OfficeDocPage() {
         action: "delete",
       });
       setError(t("office.deleteFailed", "删除失败"));
+    }
+  }
+
+  /** 撤销文件最近一次 AI 编辑（阶段 2 边界补齐：文件列表入口） */
+  async function handleUndoDoc(name: string, filePath?: string) {
+    if (undoingName) return;
+    setUndoingName(name);
+    try {
+      const res = (await officeApi.undoDoc(filePath ?? name)) as
+        | {
+            ok?: boolean;
+            success?: boolean;
+            error?: { message?: string };
+            message?: string;
+          }
+        | undefined;
+      if (res?.ok === false || res?.success === false) {
+        throw new Error(res.error?.message ?? res.message ?? "undo failed");
+      }
+      await fetchDocStatus();
+    } catch (err) {
+      handleClientError(err, {
+        module: "views:office:OfficeDocPage",
+        action: "undo",
+      });
+      setError(t("office.undoFailed", "撤销失败（无可用历史备份）"));
+    } finally {
+      setUndoingName(null);
     }
   }
 
@@ -640,6 +669,25 @@ export default function OfficeDocPage() {
                         variant="link"
                         onError={(msg) => setError(msg)}
                       />
+                      {["docx", "xlsx", "pptx"].includes(
+                        (doc.name.split(".").pop() ?? "").toLowerCase(),
+                      ) && (
+                        <button
+                          data-testid={`doc-undo-${doc.name}`}
+                          disabled={undoingName === doc.name}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleUndoDoc(
+                              doc.name,
+                              (doc as { path?: string }).path,
+                            );
+                          }}
+                          title={t("office.undoLastEdit", "撤销上次编辑")}
+                          className="text-xs text-purple-600 dark:text-purple-400 hover:underline shrink-0 ml-2 disabled:opacity-40"
+                        >
+                          {t("office.undo", "撤销")}
+                        </button>
+                      )}
                       <button
                         onClick={(e) => {
                           e.stopPropagation();

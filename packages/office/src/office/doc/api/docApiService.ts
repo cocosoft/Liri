@@ -17,6 +17,10 @@ import {
   detectOfficeCLI,
 } from '../detection/OfficeCLIDetector';
 import { DocumentGraph } from '../document/DocumentGraph';
+import {
+  listHistoryEntriesForTarget,
+  resolveOfficeHistoryRoot,
+} from '../execution/OfficeHistoryStore';
 import type { OfficeCLIInfo } from '../types';
 
 export interface DocApiDeps {
@@ -169,6 +173,45 @@ export async function undoDocEdit(
       ? { timestamp: result.timestamp }
       : {}),
   };
+}
+
+export interface DocHistoryVersionInfo {
+  /** 与 undo 的 version 参数同索引：0=最近一次，1=倒数第二次…… */
+  version: number;
+  id: string;
+  timestamp: number;
+  operation: string;
+  label?: string;
+  fileName: string;
+  beforeBytes: number;
+  afterBytes: number;
+  sessionId: string;
+  /** 该条目有可恢复的备份文件（新建文件首次写入的条目为 false） */
+  restorable: boolean;
+}
+
+/**
+ * 列出目标文件的多级历史版本（阶段 2 边界补齐，2026-12-25）：
+ * 结果按时间倒序，`version` 可直接传给 `undoDocEdit`。
+ */
+export function listDocHistory(
+  target: string,
+  options?: { historyRoot?: string }
+): DocHistoryVersionInfo[] {
+  const root = options?.historyRoot ?? resolveOfficeHistoryRoot();
+  return listHistoryEntriesForTarget(root, target).map((located, index) => ({
+    version: index,
+    id: located.entry.id,
+    timestamp: located.entry.timestamp,
+    operation: located.entry.operation,
+    ...(located.entry.label ? { label: located.entry.label } : {}),
+    fileName: located.entry.fileName,
+    beforeBytes: located.entry.beforeBytes,
+    afterBytes: located.entry.afterBytes,
+    sessionId: located.sessionId,
+    restorable:
+      located.backupAbsPath !== null && fs.existsSync(located.backupAbsPath),
+  }));
 }
 
 /** 查询文档引用图 */

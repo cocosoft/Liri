@@ -55,6 +55,7 @@ function makeCtx(overrides: Record<string, unknown> = {}): {
     pendingFileDiffs: [] as Array<Record<string, unknown>>,
     toolResultCache: new Map<string, unknown>(),
     fileOldContentCache: new Map<string, string>(),
+    roundFileBaseCache: new Map<string, string>(),
     sessionTitling: {
       getExecutionPhaseTracker: () => ({
         getCurrentPhase: () => 'implementing',
@@ -157,6 +158,14 @@ describe('emitToolCallStart', () => {
   });
 });
 
+/** 会话工作区指向指定目录（交付物允许目录校验用） */
+function workspaceChatManager(dir: string) {
+  return {
+    getSessions: () => [{ id: 's1', metadata: { workspacePath: dir } }],
+    persistSessionMetadata: async () => {},
+  };
+}
+
 describe('emitToolCallEnd', () => {
   it('成功且无缓存结果 ⇒ 完成状态 + 完成卡片（result 缺省）', () => {
     const { ctx } = makeCtx();
@@ -189,7 +198,7 @@ describe('emitToolCallEnd', () => {
     expect(ctx.pendingEvents[1].toolCall?.status).toBe('failed');
   });
 
-  it('文件写入成功 ⇒ 提取路径并登记交付物；读取失败也清理缓存', () => {
+  it('文件写入成功 ⇒ 提取路径；非允许目录/不存在不登记交付物；读取失败也清理缓存', () => {
     const { ctx, artifacts } = makeCtx();
     // 路径提取正则只认 Windows 绝对路径（生产实现如此）⇒ 用合成路径，保证跨平台可判
     const winPath = 'C:\\tmp\\coreapi-end\\b.txt';
@@ -205,37 +214,151 @@ describe('emitToolCallEnd', () => {
     expect(ctx.pendingEvents[1].toolCall?.arguments).toEqual({
       file_path: winPath,
     });
-    expect(artifacts).toHaveLength(1);
+    // 合成路径不存在且越界 ⇒ 交付物不登记（阶段 3 边界补齐）
+    expect(artifacts).toHaveLength(0);
     // 该合成路径在磁盘上不存在 ⇒ diff 读取失败（被 catch），但仍必须清理缓存
     expect(ctx.fileOldContentCache.has(winPath)).toBe(false);
     expect(ctx.pendingFileDiffs).toEqual([]);
   });
 
   it.skipIf(process.platform !== 'win32')(
-    '文件写入成功且文件真实存在 ⇒ 产出 unified diff',
+    '文件写入成功且文件真实存在（允许目录内）⇒ 登记交付物 + 产出 unified diff',
     () => {
-      const { ctx } = makeCtx();
       const dir = mkdtempSync(join(tmpdir(), 'coreapi-end-'));
-      const file = join(dir, 'b.txt');
-      writeFileSync(file, 'new', 'utf-8');
-      ctx.fileOldContentCache.set(file, 'old');
+      try {
+        const { ctx, artifacts } = makeCtx({
+          chatManager: workspaceChatManager(dir),
+        });
+        const file = join(dir, 'b.txt');
+        writeFileSync(file, 'new', 'utf-8');
+        ctx.fileOldContentCache.set(file, 'old');
 
-      emitToolCallEnd(
-        'file_write',
-        'tc-3b',
-        { ok: true, result: `已写入 ${file}` },
-        ctx
-      );
+        emitToolCallEnd(
+          'file_write',
+          'tc-3b',
+          { ok: true, result: `已写入 ${file}` },
+          ctx
+        );
 
-      expect(ctx.pendingEvents[1].toolCall?.arguments).toEqual({
-        file_path: file,
-      });
-      expect(ctx.pendingFileDiffs).toEqual([
-        { file, diff: '-a\n+b', additions: 1, deletions: 1 },
-      ]);
-      expect(ctx.fileOldContentCache.has(file)).toBe(false);
+        expect(ctx.pendingEvents[1].toolCall?.arguments).toEqual({
+          file_path: file,
+        });
+        expect(artifacts).toHaveLength(1);
+        expect(ctx.pendingFileDiffs).toEqual([
+          { file, diff: '-a\n+b', additions: 1, deletions: 1 },
+        ]);
+        expect(ctx.fileOldContentCache.has(file)).toBe(false);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
     }
   );
+
+  it.skipIf(process.platform !== 'win32')(
+    '同一文件本轮多次编辑 ⇒ 只保留一条净 diff（基线为首轮旧内容）；改回原样则移除',
+    () => {
+      const dir = mkdtempSync(join(tmpdir(), 'coreapi-net-diff-'));
+      try {
+        const file = join(dir, 'net.txt');
+        writeFileSync(file, 'v0', 'utf-8');
+        const calls: Array<{ oldContent: string; newContent: string }> = [];
+        const { ctx } = makeCtx({
+          chatManager: workspaceChatManager(dir),
+          roundFileBaseCache: new Map<string, string>(),
+          computeUnifiedDiff: (
+            oldContent: string,
+            newContent: string,
+            filePath?: string
+          ) => {
+            calls.push({ oldContent, newContent });
+            return oldContent === newContent
+              ? { diff: '', additions: 0, deletions: 0 }
+              : {
+                  diff: `-${oldContent}\n+${newContent}`,
+                  additions: 1,
+                  deletions: 1,
+                  filePath,
+                };
+          },
+        });
+
+        emitToolCallStart(
+          'file_write',
+          't1',
+          { args: { file_path: file } },
+          ctx
+        );
+        writeFileSync(file, 'v1', 'utf-8');
+        emitToolCallEnd(
+          'file_write',
+          't1',
+          { ok: true, result: `已写入 ${file}` },
+          ctx
+        );
+        expect(ctx.pendingFileDiffs).toHaveLength(1);
+
+        emitToolCallStart(
+          'file_write',
+          't2',
+          { args: { file_path: file } },
+          ctx
+        );
+        writeFileSync(file, 'v2', 'utf-8');
+        emitToolCallEnd(
+          'file_write',
+          't2',
+          { ok: true, result: `已写入 ${file}` },
+          ctx
+        );
+        expect(ctx.pendingFileDiffs).toHaveLength(1);
+        expect(ctx.pendingFileDiffs[0]?.diff).toBe('-v0\n+v2');
+        expect(calls.at(-1)).toEqual({ oldContent: 'v0', newContent: 'v2' });
+
+        emitToolCallStart(
+          'file_write',
+          't3',
+          { args: { file_path: file } },
+          ctx
+        );
+        writeFileSync(file, 'v0', 'utf-8');
+        emitToolCallEnd(
+          'file_write',
+          't3',
+          { ok: true, result: `已写入 ${file}` },
+          ctx
+        );
+        expect(ctx.pendingFileDiffs).toEqual([]);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+  );
+
+  it('office:edit 完成但文件不在允许目录内 ⇒ 不登记交付物', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'coreapi-outside-'));
+    try {
+      const file = join(dir, 'outside.docx');
+      writeFileSync(file, 'hello');
+      const { ctx, artifacts } = makeCtx();
+      emitToolCallEnd(
+        'office:edit',
+        'tc-outside',
+        {
+          ok: true,
+          result: {
+            success: true,
+            file,
+            saveMode: 'overwrite',
+            overwritten: true,
+          },
+        },
+        ctx
+      );
+      expect(artifacts).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 
   it('tool:completed 缓存命中 ⇒ 结果注入完成卡片并出栈', () => {
     const { ctx } = makeCtx();
@@ -320,7 +443,9 @@ describe('emitToolCallEnd', () => {
       const pdfPath = join(dir, 'report.pdf');
       writeFileSync(filePath, 'doc');
       writeFileSync(pdfPath, '%PDF-');
-      const { ctx, artifacts } = makeCtx();
+      const { ctx, artifacts } = makeCtx({
+        chatManager: workspaceChatManager(dir),
+      });
       emitToolCallEnd(
         TOOL_NAME_CONSTANTS.doc_generate,
         'tc-doc-1',
@@ -355,7 +480,9 @@ describe('emitToolCallEnd', () => {
     try {
       const small = join(dir, 'a.docx');
       writeFileSync(small, 'hello');
-      const { ctx, artifacts } = makeCtx();
+      const { ctx, artifacts } = makeCtx({
+        chatManager: workspaceChatManager(dir),
+      });
       emitToolCallEnd(
         'office:edit',
         'tc-edit-1',
@@ -389,7 +516,9 @@ describe('emitToolCallEnd', () => {
 
       const big = join(dir, 'big.docx');
       writeFileSync(big, Buffer.alloc(MAX_WORKSPACE_CHANGE_FILE_BYTES + 1));
-      const second = makeCtx();
+      const second = makeCtx({
+        chatManager: workspaceChatManager(dir),
+      });
       emitToolCallEnd(
         'office:edit',
         'tc-edit-2',

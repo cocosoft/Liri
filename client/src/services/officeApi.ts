@@ -5,7 +5,7 @@
 
 import { http } from "./httpClient";
 import { ENDPOINTS } from "./endpoints";
-import type { DocItem } from "../types/office";
+import type { DocHistoryVersion, DocItem } from "../types/office";
 
 export const officeApi = {
   // ==================== 文档 ====================
@@ -68,6 +68,42 @@ export const officeApi = {
       target,
       ...(version !== undefined ? { version } : {}),
     }),
+
+  /**
+   * 查询文件的多级历史版本列表（阶段 2 边界补齐）
+   * 返回条目按时间倒序，`version` 可直接传给 undoDoc。
+   */
+  listDocHistory: async (
+    target: string,
+  ): Promise<{
+    ok: boolean;
+    entries: DocHistoryVersion[];
+    error?: string;
+  }> => {
+    const res = await http.get<{
+      success?: boolean;
+      entries?: DocHistoryVersion[];
+      error?: { message?: string };
+    }>(`${ENDPOINTS.doc.history}?target=${encodeURIComponent(target)}`);
+    if (!res.ok) {
+      return {
+        ok: false,
+        entries: [],
+        error: res.error?.message ?? "加载历史版本失败",
+      };
+    }
+    if (!res.data || res.data.success === false) {
+      return {
+        ok: false,
+        entries: [],
+        error: res.data?.error?.message ?? "加载历史版本失败",
+      };
+    }
+    return {
+      ok: true,
+      entries: Array.isArray(res.data.entries) ? res.data.entries : [],
+    };
+  },
 
   /**
    * 获取综合状态（含连接状态、文件列表、OfficeCLI 信息）

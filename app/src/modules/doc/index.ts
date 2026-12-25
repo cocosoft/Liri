@@ -23,6 +23,7 @@ export {
   handleDocRemoteTemplateInstall,
   handleDocRemoteTemplateUninstall,
   handleDocUndo,
+  handleDocHistory,
   handleDocGraph,
   handleDocDownload,
   handleDocExport,

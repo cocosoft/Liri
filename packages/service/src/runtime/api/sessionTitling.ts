@@ -415,6 +415,8 @@ export class SessionTitling {
       lastReadSeq?: number;
       lastReadAt?: number;
       archivedAt?: string | null;
+      /** 2026-12-25：会话分区标签；null 清除（不 touch updatedAt） */
+      section?: string | null;
     }
   ): Promise<void> {
     // 2026-11-11：自主度 × 权限档一致性 —— **写入口唯一拦截点**，且必须早于任何
@@ -506,6 +508,9 @@ export class SessionTitling {
       if (meta.archivedAt === null) delete session.metadata.archivedAt;
       else if (meta.archivedAt !== undefined)
         session.metadata.archivedAt = meta.archivedAt;
+      if (meta.section === null) delete session.metadata.section;
+      else if (meta.section !== undefined)
+        session.metadata.section = meta.section;
       if (shouldTouchUpdatedAt) session.updatedAt = new Date();
     }
 
@@ -555,6 +560,9 @@ export class SessionTitling {
             delete storedSession.metadata.archivedAt;
           else if (meta.archivedAt !== undefined)
             storedSession.metadata.archivedAt = meta.archivedAt;
+          if (meta.section === null) delete storedSession.metadata.section;
+          else if (meta.section !== undefined)
+            storedSession.metadata.section = meta.section;
           await gateway.updateSession(storedSession);
         }
       }

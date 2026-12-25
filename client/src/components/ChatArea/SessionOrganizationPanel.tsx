@@ -65,12 +65,19 @@ export default function SessionOrganizationPanel({
   const [readState, setReadState] = useState<ReadState | null>(null);
   const [lineage, setLineage] = useState<Lineage | null>(null);
   const [stats, setStats] = useState<SessionStatsSummary | null>(null);
+  const [sectionInput, setSectionInput] = useState("");
+  const [sectionSaving, setSectionSaving] = useState(false);
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<EventHit[]>([]);
   const [searching, setSearching] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    setSectionInput(
+      useSessionStore
+        .getState()
+        .sessions.find((s) => s.id === sessionId)?.section ?? "",
+    );
     let cancelled = false;
     void (async () => {
       try {
@@ -97,6 +104,24 @@ export default function SessionOrganizationPanel({
       cancelled = true;
     };
   }, [sessionId]);
+
+  const handleSaveSection = async () => {
+    setSectionSaving(true);
+    try {
+      const next = sectionInput.trim() || null;
+      await sessionService.updateSection(sessionId, next);
+      setSectionInput(next ?? "");
+      await useSessionStore.getState().loadSessions();
+    } catch (err) {
+      handleClientError(
+        err,
+        { module: "ui:session-organization", action: "updateSection" },
+        "warn",
+      );
+    } finally {
+      setSectionSaving(false);
+    }
+  };
 
   const handleMarkRead = async () => {
     setBusy(true);
@@ -193,6 +218,32 @@ export default function SessionOrganizationPanel({
         ) : (
           <div className="text-gray-400">加载中…</div>
         )}
+      </div>
+
+      <div>
+        <div className="font-medium text-gray-700 dark:text-gray-300 mb-1">
+          分区
+        </div>
+        <div className="flex gap-1">
+          <input
+            value={sectionInput}
+            maxLength={40}
+            onChange={(e) => setSectionInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") void handleSaveSection();
+            }}
+            placeholder="分区名称（留空清除）"
+            className="flex-1 min-w-0 px-2 py-1 rounded border border-gray-200 dark:border-gray-600 bg-transparent text-gray-700 dark:text-gray-200"
+          />
+          <button
+            type="button"
+            disabled={sectionSaving}
+            onClick={() => void handleSaveSection()}
+            className="px-2 py-1 rounded bg-gray-100 dark:bg-gray-700 disabled:opacity-40"
+          >
+            {sectionSaving ? "保存中" : "保存"}
+          </button>
+        </div>
       </div>
 
       <div>

@@ -180,6 +180,8 @@ export interface Session {
 
   /** M1-T1.3（2026-08-31）：列表置顶标记（源：metadata.pinned 展平） */
   pinned?: boolean;
+  /** 2026-12-25：会话分区标签（源：metadata.section 展平） */
+  section?: string;
 
   /** ===== 会话绑定资源（用于会话级模型和工作空间管理） ===== */
 

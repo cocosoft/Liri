@@ -861,6 +861,20 @@ export const sessionService = {
     llmErrorCount: number;
     llmAbortedCount: number;
     toolErrorCount: number;
+    modelBreakdown?: Record<
+      string,
+      {
+        llmRequests: number;
+        llmWallMs: number;
+        promptTokens: number;
+        completionTokens: number;
+        cacheReadTokens: number;
+        cacheCreationTokens: number;
+        totalTokens: number;
+        llmErrorCount: number;
+        llmAbortedCount: number;
+      }
+    >;
     lastSeq: number;
   }> => {
     return getOTelTracing().asyncWrap(
@@ -891,6 +905,20 @@ export const sessionService = {
           llmErrorCount: number;
           llmAbortedCount: number;
           toolErrorCount: number;
+          modelBreakdown?: Record<
+            string,
+            {
+              llmRequests: number;
+              llmWallMs: number;
+              promptTokens: number;
+              completionTokens: number;
+              cacheReadTokens: number;
+              cacheCreationTokens: number;
+              totalTokens: number;
+              llmErrorCount: number;
+              llmAbortedCount: number;
+            }
+          >;
           lastSeq: number;
         }>(ENDPOINTS.session.stats(sessionId));
         if (!res.ok || !res.data) {

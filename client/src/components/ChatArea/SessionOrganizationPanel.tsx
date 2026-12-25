@@ -45,6 +45,20 @@ interface SessionStatsSummary {
   compactionCount: number;
   eventCount: number;
   lastSeq: number;
+  modelBreakdown?: Record<
+    string,
+    {
+      llmRequests: number;
+      llmWallMs: number;
+      promptTokens: number;
+      completionTokens: number;
+      cacheReadTokens: number;
+      cacheCreationTokens: number;
+      totalTokens: number;
+      llmErrorCount: number;
+      llmAbortedCount: number;
+    }
+  >;
 }
 
 interface EventHit {
@@ -271,6 +285,19 @@ export default function SessionOrganizationPanel({
               错误：LLM {stats.llmErrorCount} / 中止 {stats.llmAbortedCount} /
               工具 {stats.toolErrorCount}
             </div>
+            {stats.modelBreakdown &&
+              Object.keys(stats.modelBreakdown).length > 0 && (
+                <div className="text-[10px] text-gray-400 truncate">
+                  模型：
+                  {Object.entries(stats.modelBreakdown)
+                    .slice(0, 3)
+                    .map(
+                      ([model, entry]) =>
+                        `${model} ${entry.llmRequests}次/${entry.totalTokens}t`,
+                    )
+                    .join(" · ")}
+                </div>
+              )}
             <div className="text-[10px] text-gray-400">
               事件 {stats.eventCount} · 压缩 {stats.compactionCount} · lastSeq{" "}
               {stats.lastSeq}

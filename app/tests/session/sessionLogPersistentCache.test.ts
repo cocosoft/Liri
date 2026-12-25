@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
-import { utimesSync } from 'node:fs';
+import { utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SessionLogPersistentCache } from '../../../packages/service/src/session/kernel/SessionLogPersistentCache';

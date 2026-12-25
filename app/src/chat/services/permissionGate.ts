@@ -101,6 +101,11 @@ export interface ToolPermissionGateParams {
    * 直接返回 `APPROVAL_REQUIRED`（程序内不挂起等待审批）。
    */
   suppressApproval?: boolean;
+  /**
+   * PTC Phase 3（opt-in）：子调用审批等待模式 —— 正常提交 Inbox 审批卡，由调用方轮询
+   * 放行缓存继续；卡片标记 `ptcSubcall`，不触发会话续跑/状态收口。
+   */
+  subcallApprovalWait?: boolean;
   deps: ToolPermissionGateDeps;
 }
 
@@ -316,6 +321,8 @@ export async function applyToolPermissionGate(
         // 语义护栏「便宜版」：把本轮意图文本带进权限判定（缺失 ⇒ 护栏不判）
         metadata: {
           goalText: deps.resolveIntentText(toolCall.sessionId),
+          // PTC 子调用审批等待：卡标记为 ptcSubcall（不触发会话续跑）
+          ...(params.subcallApprovalWait ? { ptcSubcall: true } : {}),
         },
       },
     });
@@ -333,6 +340,7 @@ export async function applyToolPermissionGate(
         );
         if (!approvedHit) {
           if (params.suppressApproval) {
+            // PTC P0：不建卡，直接返回 APPROVAL_REQUIRED
             logger.info(
               'executeTool: 子调用命中 ask（不建审批卡，返回 APPROVAL_REQUIRED）',
               {
@@ -404,6 +412,10 @@ export async function applyToolPermissionGate(
                 toolName: toolCall.name,
                 result: approvalResult,
                 error: undefined,
+                metadata: {
+                  pendingApproval: true,
+                  ...(params.subcallApprovalWait ? { ptcSubcall: true } : {}),
+                },
               },
             };
           }

@@ -3,12 +3,18 @@
  *
  * 目标：子调用走完整权限管线；命中 ask 不建审批卡 ⇒ APPROVAL_REQUIRED。
  */
-import { describe, expect, it } from 'bun:test';
+import { afterEach, describe, expect, it } from 'bun:test';
 import { ToolExecutionService } from '../../src/chat/services/ToolExecutionService';
+import {
+  clearDeniedToolCalls,
+  markToolCallDenied,
+} from '@openliri/infra/permission';
 
 function makeService(options: {
   toolExists?: boolean;
   permissionOutcome?: Record<string, unknown>;
+  onPermissionCheck?: () => void;
+  isCommandApproved?: () => Promise<boolean>;
   onExecute?: (params: unknown, ctx: unknown) => Promise<unknown>;
   workspacePath?: () => string | null;
   workspaceRoots?: () => string[];
@@ -36,8 +42,10 @@ function makeService(options: {
     getPermissionManager: () => {
       permissionCalls += 1;
       return {
-        checkPermissionForTool: async () =>
-          options.permissionOutcome ?? { allowed: true },
+        checkPermissionForTool: async () => {
+          options.onPermissionCheck?.();
+          return options.permissionOutcome ?? { allowed: true };
+        },
       };
     },
     imageContextService: {},
@@ -53,7 +61,7 @@ function makeService(options: {
     getSessionWorkspacePath: () =>
       options.workspacePath ? options.workspacePath() : null,
     getSessionWorkspaceId: () => undefined,
-    isCommandApproved: async () => false,
+    isCommandApproved: options.isCommandApproved ?? (async () => false),
     getSessionWorkspaceRoots: () =>
       options.workspaceRoots ? options.workspaceRoots() : [],
     getSessionSandboxPermissionLevel: () => undefined,
@@ -77,6 +85,16 @@ const parentContext = {
   visibleToolNames: ['file_read'],
   abortController: new AbortController(),
 } as never;
+
+const originalApprovalWait = process.env['FEATURE_CODE_MODE_PTC_APPROVAL_WAIT'];
+afterEach(() => {
+  if (originalApprovalWait === undefined) {
+    delete process.env['FEATURE_CODE_MODE_PTC_APPROVAL_WAIT'];
+  } else {
+    process.env['FEATURE_CODE_MODE_PTC_APPROVAL_WAIT'] = originalApprovalWait;
+  }
+  clearDeniedToolCalls('sess-subcall');
+});
 
 describe('ToolExecutionService.executeSubToolCall（PTC 子调用）', () => {
   it('未知工具 ⇒ UNKNOWN_TOOL，且不进入权限链', async () => {
@@ -196,6 +214,91 @@ describe('ToolExecutionService.executeSubToolCall（PTC 子调用）', () => {
       toolCallId: 'parent-1:ptc:6',
     });
     expect(out.ok).toBe(true);
+  });
+
+  it('CODE_MODE_PTC_APPROVAL_WAIT：ask 建卡后等待批准；缓存命中后继续执行', async () => {
+    process.env['FEATURE_CODE_MODE_PTC_APPROVAL_WAIT'] = 'true';
+    let checks = 0;
+    const { service } = makeService({
+      permissionOutcome: {
+        allowed: false,
+        decision: { behavior: 'ask', reason: 'need approval' },
+        reason: 'need approval',
+        submittedToInbox: true,
+        inboxItemId: 'inbox-ptc-1',
+      },
+      isCommandApproved: async () => {
+        checks += 1;
+        return checks > 1;
+      },
+    });
+    const out = await service.executeSubToolCall({
+      parentToolCallId: 'parent-1',
+      parentContext,
+      toolName: 'file_write',
+      args: { path: '/ws/a.txt', content: 'x' },
+      sessionId: 'sess-subcall',
+      toolCallId: 'parent-1:ptc:7',
+      approvalWaitTimeoutMs: 1000,
+    });
+    expect(out.ok).toBe(true);
+    expect(out.result).toEqual({ echoed: true });
+    expect(checks).toBeGreaterThanOrEqual(2);
+  });
+
+  it('CODE_MODE_PTC_APPROVAL_WAIT：等待期间用户拒绝 ⇒ PERMISSION_DENIED', async () => {
+    process.env['FEATURE_CODE_MODE_PTC_APPROVAL_WAIT'] = 'true';
+    const { service } = makeService({
+      permissionOutcome: {
+        allowed: false,
+        decision: { behavior: 'ask', reason: 'need approval' },
+        reason: 'need approval',
+        submittedToInbox: true,
+        inboxItemId: 'inbox-ptc-2',
+      },
+      onPermissionCheck: () => {
+        markToolCallDenied('sess-subcall', 'parent-1:ptc:8');
+      },
+    });
+    const out = await service.executeSubToolCall({
+      parentToolCallId: 'parent-1',
+      parentContext,
+      toolName: 'file_write',
+      args: { path: '/ws/a.txt', content: 'x' },
+      sessionId: 'sess-subcall',
+      toolCallId: 'parent-1:ptc:8',
+      approvalWaitTimeoutMs: 1000,
+    });
+    expect(out.ok).toBe(false);
+    expect(out.errorCode).toBe('PERMISSION_DENIED');
+    expect(String(out.error)).toContain('用户拒绝');
+  });
+
+  it('CODE_MODE_PTC_APPROVAL_WAIT：等待超时 ⇒ APPROVAL_REQUIRED（不挂死）', async () => {
+    process.env['FEATURE_CODE_MODE_PTC_APPROVAL_WAIT'] = 'true';
+    const { service } = makeService({
+      permissionOutcome: {
+        allowed: false,
+        decision: { behavior: 'ask', reason: 'need approval' },
+        reason: 'need approval',
+        submittedToInbox: true,
+        inboxItemId: 'inbox-ptc-3',
+      },
+    });
+    const startedAt = Date.now();
+    const out = await service.executeSubToolCall({
+      parentToolCallId: 'parent-1',
+      parentContext,
+      toolName: 'file_write',
+      args: { path: '/ws/a.txt', content: 'x' },
+      sessionId: 'sess-subcall',
+      toolCallId: 'parent-1:ptc:9',
+      approvalWaitTimeoutMs: 40,
+    });
+    expect(out.ok).toBe(false);
+    expect(out.errorCode).toBe('APPROVAL_REQUIRED');
+    expect(String(out.error)).toContain('超时');
+    expect(Date.now() - startedAt).toBeLessThan(2000);
   });
 
   it('子调用 context 透传 parentContext.visibleToolNames', async () => {

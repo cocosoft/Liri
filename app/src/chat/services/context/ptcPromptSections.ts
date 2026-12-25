@@ -50,6 +50,8 @@ export interface PtcPromptContent {
 export interface PtcPromptSectionOptions {
   /** 缺省读 `feature('CODE_MODE_PTC')`（测试可显式注入） */
   enabled?: boolean;
+  /** 子调用审批等待模式（缺省读 `feature('CODE_MODE_PTC_APPROVAL_WAIT')`） */
+  approvalWait?: boolean;
 }
 
 /**
@@ -81,7 +83,15 @@ export function buildPtcPromptContent(
   const hasCodeRun = defs.some((d) => d.function?.name === 'code_run');
   if (!hasCodeRun) return { contract: null, sdk: null, droppedSdk: false };
 
-  const contractResult = sanitizePtcPromptText(PTC_CONTRACT_TEXT);
+  const approvalWait =
+    options.approvalWait ?? feature('CODE_MODE_PTC_APPROVAL_WAIT');
+  const contractText = approvalWait
+    ? PTC_CONTRACT_TEXT.replace(
+        '程序内不会挂起等待审批：命中审批返回 `APPROVAL_REQUIRED`，请改用原生工具调用发起审批。',
+        '命中审批会提交 Inbox 审批卡并在超时内等待结果：批准后继续；拒绝或超时返回 `APPROVAL_REQUIRED`（也可改用原生工具调用发起审批）。'
+      )
+    : PTC_CONTRACT_TEXT;
+  const contractResult = sanitizePtcPromptText(contractText);
   if (contractResult.text === null) {
     logger.warn('ptcPrompt:contract_dropped', {
       reason: contractResult.reason ?? 'critical',

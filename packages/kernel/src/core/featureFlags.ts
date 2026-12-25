@@ -724,6 +724,15 @@ export const FEATURE_FLAGS = {
    * 关 ⇒ 保持仅 TypeScript。
    */
   CODE_MODE_PTC_PYTHON: false,
+  /**
+   * PTC 子调用审批等待（默认关闭，实验性）。
+   *
+   * 开 ⇒ 子调用命中 ask 时提交常规 Inbox 审批卡并在本回合内轮询放行缓存
+   * （批准则继续执行、拒绝/超时则返回结构化失败；卡片标记 `ptcSubcall`，
+   * 不触发会话续跑/状态收口，避免与运行中的 `code_run` 冲突）。
+   * 关 ⇒ 保持 P0 语义（`APPROVAL_REQUIRED`，引导改用原生工具）。
+   */
+  CODE_MODE_PTC_APPROVAL_WAIT: false,
 
   // ───── 研究模式（Teamwork P0-3 竞争编排，默认关闭）─────
   /** 候选生成 + 对抗批评（VerifierAgent）收敛总开关——研究型意图/显式研究模式下启用 */

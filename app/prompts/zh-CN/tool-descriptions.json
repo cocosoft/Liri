@@ -55,7 +55,7 @@
     "monitor": "监控系统状态和性能",
     "music": "Edit and manipulate audio/music files. Supports format conversion, metadata info, trimming, and volume adjustment.",
     "notebook": "Notebook工具，支持创建、编辑和执行混合代码和文档",
-    "pdf": "Generate simple PDF documents from text content, or convert a local file directly to PDF. When the source content already exists on disk (e.g. a markdown/html/text file), you MUST pass content_file instead of reciting the full content — avoids output token explosion and long-content JSON truncation.Reading an existing PDF is NOT supported here: use file_read (auto-converted to Markdown) or media_pdf_extract instead.注意：产物落在全局输出目录（~/.pyapp/output/），不属于任何项目、不会登记到「成果」面板；若该 PDF 须归入某项目的交付物，请改用 write_project_file 写入该项目 output/。",
+    "pdf": "Generate simple PDF documents from text content, or convert a local file directly to PDF, or organize existing PDF pages (merge / extract_pages / rotate / reorder / delete_pages) with vector page copy. When the source content already exists on disk (e.g. a markdown/html/text file), you MUST pass content_file instead of reciting the full content — avoids output token explosion and long-content JSON truncation.Reading an existing PDF is NOT supported here: use file_read (auto-converted to Markdown) or media_pdf_extract instead.注意：产物落在全局输出目录（~/.pyapp/output/），不属于任何项目、不会登记到「成果」面板；若该 PDF 须归入某项目的交付物，请改用 write_project_file 写入该项目 output/。",
     "plan": "创建、管理和执行计划",
     "powershell": "Windows 执行 PowerShell。仅支持单条命令或单条管道；控制流（if/foreach/for/while/switch/try）、> 重定向、$()/反引号被拒。判断/循环拆成多条命令或用 Where-Object/Select-Object 管道。",
     "read_project_file": "读取项目文件夹中的文件内容。传入项目 ID 和相对路径，返回文件内容。仅允许读取项目 sandbox 内的文件。",

@@ -19,7 +19,7 @@ import {
   writeFileSync,
 } from 'fs';
 import { tmpdir } from 'os';
-import { join, resolve } from 'path';
+import { basename, extname, join, resolve } from 'path';
 import { deflateSync } from 'zlib';
 
 import { getLogger } from '@openliri/infra/monitoring';
@@ -27,6 +27,16 @@ import { sanitizeFileName as sanitizeFileNameBase } from '@openliri/service/serv
 import { GLOBAL_OUTPUT_RECEIPT_NOTE } from './officeFileNaming';
 import { readFileAsMarkdown } from './officeContentSource';
 import { subsetTrueTypeFont } from './pdfFontSubset';
+import {
+  deletePdfPagesBuffer,
+  getPdfPageCount,
+  mergePdfBuffers,
+  PdfPageOperationError,
+  reorderPdfPagesBuffer,
+  rotatePdfPagesBuffer,
+  slicePdfPagesBuffer,
+} from '@openliri/infra/media/doc/pdfPageOperations';
+import { parsePdfPageSelection } from '@openliri/infra/media/pdf/PdfPageSelection';
 import {
   hasAdvancedMarkdown,
   latexToUnicode,
@@ -54,8 +64,17 @@ function pdfFailure(
   return { success: false, error: message, failureKind };
 }
 
+const PDF_ORGANIZE_ACTIONS = [
+  'merge',
+  'extract_pages',
+  'rotate',
+  'reorder',
+  'delete_pages',
+] as const;
+type PdfOrganizeAction = (typeof PDF_ORGANIZE_ACTIONS)[number];
+
 interface PDFInput {
-  action: 'generate' | 'extract' | 'info';
+  action: 'generate' | 'extract' | 'info' | PdfOrganizeAction;
   title?: string;
   content?: string;
   filename?: string;
@@ -874,6 +893,12 @@ function ensurePdfExt(name: string): string {
 
 export class PDFTool extends BaseTool<Record<string, unknown>> {
   name = TOOL_NAME_CONSTANTS.pdf;
+  private readonly resolveOutputDirOverride?: () => string;
+
+  constructor(resolveOutputDirOverride?: () => string) {
+    super();
+    this.resolveOutputDirOverride = resolveOutputDirOverride;
+  }
 
   /**
    * 条件必填（2026-11-23，按 action）：
@@ -893,12 +918,16 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
    * ⇒ 只读调用每次都要人工批准（实测同一会话 6 次）。
    */
   override riskClassFor(input: Record<string, unknown>): 'read' | 'write' {
-    return input?.action === 'generate' ? 'write' : 'read';
+    const action = input?.action;
+    return action === 'generate' ||
+      PDF_ORGANIZE_ACTIONS.includes(action as PdfOrganizeAction)
+      ? 'write'
+      : 'read';
   }
 
   /** 与 `riskClassFor` 保持一致（供能力派生与 lint:risk-consistency 校验） */
   override isReadOnly(input?: Record<string, unknown>): boolean {
-    return input?.action !== 'generate';
+    return this.riskClassFor(input ?? {}) === 'read';
   }
 
   /**
@@ -925,7 +954,8 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
     ],
   };
   description =
-    'Generate simple PDF documents from text content, or convert a local file directly to PDF. ' +
+    'Generate simple PDF documents from text content, or convert a local file directly to PDF, ' +
+    'or organize existing PDF pages (merge / extract_pages / rotate / reorder / delete_pages) with vector page copy. ' +
     'When the source content already exists on disk (e.g. a markdown/html/text file), ' +
     'you MUST pass content_file instead of reciting the full content — ' +
     'avoids output token explosion and long-content JSON truncation.' +
@@ -941,9 +971,16 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
       name: 'action',
       type: 'string',
       description:
-        'Action: generate (create PDF). Reading an existing PDF is NOT supported here (extract/info are not available in this build) — use media_pdf_extract or file_read instead.',
+        'Action: generate (create PDF from content), or organize existing PDF pages: merge (filepaths), extract_pages/rotate/delete_pages (filepath + pages), reorder (filepath + order). Reading PDF text is NOT supported here — use media_pdf_extract or file_read instead.',
       required: true,
-      enum: ['generate'],
+      enum: [
+        'generate',
+        'merge',
+        'extract_pages',
+        'rotate',
+        'reorder',
+        'delete_pages',
+      ],
     },
     {
       name: 'title',
@@ -978,7 +1015,35 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
       name: 'filepath',
       type: 'string',
       description:
-        'Path to an existing PDF file (legacy extract/info only; those actions are not available in this build — use media_pdf_extract or file_read)',
+        'Path to an existing PDF file (for extract_pages/rotate/reorder/delete_pages; reading PDF text here is unavailable — use media_pdf_extract or file_read)',
+      required: false,
+    },
+    {
+      name: 'filepaths',
+      type: 'array',
+      description:
+        'For action=merge: array of existing PDF file paths to merge in order (at least 2)',
+      required: false,
+    },
+    {
+      name: 'pages',
+      type: 'string',
+      description:
+        'For extract_pages/rotate/delete_pages: 1-based page selection, e.g. "1-3", "1,4,7-9", "3-", "all"',
+      required: false,
+    },
+    {
+      name: 'order',
+      type: 'array',
+      description:
+        'For action=reorder: full 1-based page order permutation, e.g. [3,1,2]',
+      required: false,
+    },
+    {
+      name: 'rotation',
+      type: 'number',
+      description:
+        'For action=rotate: rotation degrees, multiple of 90 (90 / 180 / 270 / -90; default 90)',
       required: false,
     },
   ];
@@ -996,10 +1061,19 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
       // 2026-11-28（11-26 盘点 §7.11）：声明面只保留 `generate`；`extract` / `info`
       // **仅作为旧调用/直调的入口**保留（命中即 fail-closed 并给出替代路径）
       const isDeclaredAction = action === 'generate';
+      const isOrganizeAction = PDF_ORGANIZE_ACTIONS.includes(
+        action as PdfOrganizeAction
+      );
       const isLegacyAction = action === 'extract' || action === 'info';
-      if (!isDeclaredAction && !isLegacyAction) {
+      if (!isDeclaredAction && !isOrganizeAction && !isLegacyAction) {
         return pdfFailure(
-          'action must be one of: generate（extract / info 本构建不可用，读取 PDF 请用 media_pdf_extract 或 file_read）'
+          'action must be one of: generate / merge / extract_pages / rotate / reorder / delete_pages（extract / info 本构建不可用，读取 PDF 请用 media_pdf_extract 或 file_read）'
+        );
+      }
+      if (isOrganizeAction) {
+        return this.executeOrganize(
+          action as PdfOrganizeAction,
+          input as Record<string, unknown>
         );
       }
 
@@ -1157,6 +1231,184 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
     } catch (error) {
       return pdfFailure(
         `PDF tool failed: ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
+  }
+
+  private async parsePagesSpec(
+    buffer: Buffer,
+    spec: unknown,
+    allowDefaultAll: boolean
+  ): Promise<number[] | 'all'> {
+    if (
+      spec === undefined ||
+      spec === null ||
+      (typeof spec === 'string' && spec.trim() === '')
+    ) {
+      if (allowDefaultAll) return 'all';
+      throw new PdfPageOperationError('INVALID_ARGUMENT', 'pages 不能为空');
+    }
+    if (typeof spec !== 'string') {
+      throw new PdfPageOperationError('INVALID_ARGUMENT', 'pages 必须是字符串');
+    }
+    const trimmed = spec.trim();
+    if (trimmed === 'all' || trimmed === '*') return 'all';
+    const total = await getPdfPageCount(buffer);
+    const selection = parsePdfPageSelection(trimmed, total);
+    if (!selection.pages) {
+      throw new PdfPageOperationError(
+        'PAGE_RANGE_INVALID',
+        selection.error ?? `页码范围解析失败: ${trimmed}`
+      );
+    }
+    return selection.pages;
+  }
+
+  private async executeOrganize(
+    action: PdfOrganizeAction,
+    input: Record<string, unknown>
+  ): Promise<ToolResult> {
+    try {
+      const rawPaths =
+        action === 'merge'
+          ? Array.isArray(input.filepaths)
+            ? input.filepaths.filter(
+                (item): item is string => typeof item === 'string'
+              )
+            : []
+          : typeof input.filepath === 'string'
+            ? [input.filepath]
+            : [];
+      if (action === 'merge' && rawPaths.length < 2) {
+        return pdfFailure('merge 需要 filepaths 提供至少 2 个 PDF 路径');
+      }
+      if (action !== 'merge' && rawPaths.length !== 1) {
+        return pdfFailure(`${action} 需要 filepath 指定一个 PDF 文件`);
+      }
+      const sourcePaths = rawPaths.map((p) => resolve(p));
+      const buffers: Buffer[] = [];
+      for (const sourcePath of sourcePaths) {
+        if (!existsSync(sourcePath)) {
+          return pdfFailure(`PDF 文件不存在: ${sourcePath}`, 'not_found');
+        }
+        buffers.push(readFileSync(sourcePath));
+      }
+
+      const sourceBuffer = buffers[0];
+      let resultBuffer: Buffer;
+      switch (action) {
+        case 'merge':
+          resultBuffer = await mergePdfBuffers(buffers);
+          break;
+        case 'extract_pages': {
+          const spec = input.pages;
+          if (typeof spec !== 'string' || spec.trim() === '') {
+            return pdfFailure('extract_pages 需要 pages 指定页码范围');
+          }
+          const sliced = await slicePdfPagesBuffer(sourceBuffer, spec);
+          resultBuffer = sliced.buffer;
+          break;
+        }
+        case 'rotate': {
+          const selected = await this.parsePagesSpec(
+            sourceBuffer,
+            input.pages,
+            true
+          );
+          const rotation =
+            input.rotation === undefined ? 90 : Number(input.rotation);
+          resultBuffer = await rotatePdfPagesBuffer(
+            sourceBuffer,
+            selected,
+            rotation
+          );
+          break;
+        }
+        case 'reorder': {
+          if (!Array.isArray(input.order) || input.order.length === 0) {
+            return pdfFailure('reorder 需要 order 提供完整页序数组');
+          }
+          const order = input.order.map((n) => Number(n));
+          resultBuffer = await reorderPdfPagesBuffer(sourceBuffer, order);
+          break;
+        }
+        case 'delete_pages': {
+          const spec = input.pages;
+          if (typeof spec !== 'string' || spec.trim() === '') {
+            return pdfFailure('delete_pages 需要 pages 指定要删除的页码');
+          }
+          const selected = await this.parsePagesSpec(sourceBuffer, spec, false);
+          if (selected === 'all') {
+            return pdfFailure('delete_pages 不能删除全部页面');
+          }
+          resultBuffer = await deletePdfPagesBuffer(sourceBuffer, selected);
+          break;
+        }
+        default:
+          throw new PdfPageOperationError(
+            'INVALID_ARGUMENT',
+            `不支持的页面操作: ${String(action)}`
+          );
+      }
+
+      const outputDir = this.resolveOutputDirOverride
+        ? this.resolveOutputDirOverride()
+        : (await import('@openliri/infra/environment')).resolveOutputDir();
+      if (!existsSync(outputDir)) mkdirSync(outputDir, { recursive: true });
+      const baseName = sanitizePdfFileName(
+        basename(sourcePaths[0], extname(sourcePaths[0]))
+      );
+      const suffixMap: Record<PdfOrganizeAction, string> = {
+        merge: 'merged',
+        extract_pages: 'pages',
+        rotate: 'rotated',
+        reorder: 'reordered',
+        delete_pages: 'deleted',
+      };
+      const defaultName = `${baseName}-${suffixMap[action]}.pdf`;
+      const safeName = ensurePdfExt(
+        sanitizePdfFileName(
+          typeof input.filename === 'string' && input.filename.trim()
+            ? input.filename
+            : defaultName
+        )
+      );
+      const outFile = join(outputDir, safeName);
+      if (sourcePaths.some((sourcePath) => resolve(outFile) === sourcePath)) {
+        return pdfFailure('输出路径不能覆盖源 PDF 文件，请指定其他 filename');
+      }
+      writeFileSync(outFile, resultBuffer);
+      const pages = await getPdfPageCount(resultBuffer);
+      logger.info('PDF 页面操作成功', {
+        action,
+        outFile,
+        pages,
+        sizeBytes: resultBuffer.length,
+      });
+      return {
+        success: true,
+        data: {
+          filename: safeName,
+          filePath: outFile,
+          sizeBytes: resultBuffer.length,
+          title: safeName.replace(/\.pdf$/i, ''),
+          language: 'und',
+          pages,
+        },
+        output: `PDF ${action}: "${safeName}" (${resultBuffer.length} bytes, ${pages} page${pages > 1 ? 's' : ''})\n\n${GLOBAL_OUTPUT_RECEIPT_NOTE}`,
+      };
+    } catch (error) {
+      logger.warn('PDF 页面操作失败', {
+        action,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      if (error instanceof PdfPageOperationError) {
+        return pdfFailure(
+          `PDF 页面操作失败（${error.code}）：${error.message}`
+        );
+      }
+      return pdfFailure(
+        `PDF 页面操作失败：${error instanceof Error ? error.message : String(error)}`
       );
     }
   }

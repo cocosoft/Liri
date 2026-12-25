@@ -4,7 +4,7 @@
   "generatedBy": "app/scripts/export-tool-params.ts",
   "counts": {
     "tools": 82,
-    "params": 444
+    "params": 448
   },
   "params": {
     "agent.allowedTools": "逗号分隔的工具名，表示子代理允许使用哪些工具。若为空，则所有工具均可用。",
@@ -286,11 +286,15 @@
     "notebook.notebook_path": "Notebook 文件路径（open/save 操作使用，兼容 NotebookEditTool 接口）",
     "notebook.path": "Notebook路径（与 notebook_path 同义）",
     "notebook.query": "搜索关键词（search 操作必填，命中笔记标题/正文）",
-    "pdf.action": "Action: generate (create PDF). Reading an existing PDF is NOT supported here (extract/info are not available in this build) — use media_pdf_extract or file_read instead.",
+    "pdf.action": "Action: generate (create PDF from content), or organize existing PDF pages: merge (filepaths), extract_pages/rotate/delete_pages (filepath + pages), reorder (filepath + order). Reading PDF text is NOT supported here — use media_pdf_extract or file_read instead.",
     "pdf.content": "Text content to include in the PDF. Use only for small bodies. For large/existing documents prefer content_file path instead.",
     "pdf.content_file": "Local file path (md/html/txt/docx etc.) to use as PDF content source. Strongly preferred over the content parameter for any non-trivial document — 0 output tokens, no truncation risk.",
     "pdf.filename": "Output filename (required for generate)",
-    "pdf.filepath": "Path to an existing PDF file (legacy extract/info only; those actions are not available in this build — use media_pdf_extract or file_read)",
+    "pdf.filepath": "Path to an existing PDF file (for extract_pages/rotate/reorder/delete_pages; reading PDF text here is unavailable — use media_pdf_extract or file_read)",
+    "pdf.filepaths": "For action=merge: array of existing PDF file paths to merge in order (at least 2)",
+    "pdf.order": "For action=reorder: full 1-based page order permutation, e.g. [3,1,2]",
+    "pdf.pages": "For extract_pages/rotate/delete_pages: 1-based page selection, e.g. \"1-3\", \"1,4,7-9\", \"3-\", \"all\"",
+    "pdf.rotation": "For action=rotate: rotation degrees, multiple of 90 (90 / 180 / 270 / -90; default 90)",
     "pdf.title": "PDF document title (required for generate)",
     "plan.action": "要执行的操作：create、list、get、update、delete、execute",
     "plan.description": "用于 create 或 update 操作的计划描述",

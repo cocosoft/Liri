@@ -607,7 +607,8 @@ describe('统一导出服务 exportOfficeDocument（注入 runner）', () => {
     expect(sliced.contentType).toBe('application/pdf');
     expect(sliced.pageCount).toBe(1);
     expect(sliced.content.subarray(0, 5).toString()).toBe('%PDF-');
-    expect(sliced.content.includes(Buffer.from('/DCTDecode'))).toBe(true);
+    // 矢量页复制（不再栅格化为 JPEG XObject）
+    expect(sliced.content.includes(Buffer.from('/DCTDecode'))).toBe(false);
 
     // 产物可被真实 PDF 渲染器解析，且仅含 1 页
     const out = join(dir, 'sliced.pdf');

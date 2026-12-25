@@ -286,4 +286,15 @@ describe('视觉能力域边界（R49）', () => {
     );
     expect(registry).toContain('value: ["compare", "similarity"]');
   });
+
+  it('媒体工作台提供视觉能力诊断入口并复用共享结果卡', () => {
+    const modal = read(
+      'client/src/components/views/media/VisionDiagnosticsModal.tsx'
+    );
+    expect(modal).toContain('getVisionDiagnostics');
+    expect(modal).toContain('VisionResultCard');
+    expect(read('client/src/components/views/MediaPage.tsx')).toContain(
+      'VisionDiagnosticsModal'
+    );
+  });
 });

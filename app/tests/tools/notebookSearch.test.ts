@@ -1,0 +1,92 @@
+/**
+ * Task 4：notebook 工具的笔记搜索（Agent 可检索 .ipynb / 允许根 Markdown / 知识库速记）
+ */
+import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setUserDataDirOverride } from '@openliri/infra/environment';
+
+let root: string;
+let toolCode: typeof import('@openliri/tool-code');
+let adapter: InstanceType<typeof toolCode.NotebookToolAdapter>;
+
+beforeAll(async () => {
+  root = mkdtempSync(join(tmpdir(), 'liri-note-search-'));
+  setUserDataDirOverride(root);
+  toolCode = await import('@openliri/tool-code');
+  adapter = new toolCode.NotebookToolAdapter();
+  const nb = toolCode.notebookManager.createNotebook('搜索笔记本');
+  (nb as unknown as { addCell(cell: unknown): void }).addCell(
+    new toolCode.MarkdownCellImpl('c1', '# note\nneedle in notebook')
+  );
+  toolCode.notebookManager.saveNotebook(nb);
+  mkdirSync(join(root, 'data', 'notebooks'), { recursive: true });
+  writeFileSync(
+    join(root, 'data', 'notebooks', 'md-note.md'),
+    '# md\nneedle in md',
+    'utf8'
+  );
+  mkdirSync(join(root, 'knowledge', 'quick-notes'), { recursive: true });
+  writeFileSync(
+    join(root, 'knowledge', 'quick-notes', 'quick.md'),
+    '# quick\nneedle in quick',
+    'utf8'
+  );
+});
+
+afterAll(() => {
+  setUserDataDirOverride(null);
+  if (root) rmSync(root, { recursive: true, force: true });
+});
+
+describe('notebook 工具笔记搜索（Task 4）', () => {
+  it('validateParams 要求 search 提供 query', () => {
+    expect(adapter.validateParams({ action: 'search' }).result).toBe(false);
+    expect(
+      adapter.validateParams({ action: 'search', query: 'needle' }).result
+    ).toBe(true);
+  });
+
+  it('search action 命中 ipynb/md/速记并返回片段与路径', async () => {
+    const result = await adapter.execute(
+      { action: 'search', query: 'NEEDLE' },
+      {} as never
+    );
+    expect(result.success).toBe(true);
+    const data = result.data as {
+      notes: Array<{
+        kind: string;
+        title: string;
+        snippet?: string;
+        path?: string;
+        notebookId?: string;
+      }>;
+      total: number;
+      query?: string;
+    };
+    expect(data.total).toBeGreaterThanOrEqual(3);
+    expect(
+      data.notes.some((n) => n.title === '搜索笔记本' && n.kind === 'notebook')
+    ).toBe(true);
+    expect(
+      data.notes.some((n) => n.title === 'md-note' && n.kind === 'markdown')
+    ).toBe(true);
+    expect(
+      data.notes.some((n) => n.title === 'quick' && n.kind === 'markdown')
+    ).toBe(true);
+    for (const note of data.notes) {
+      expect((note.snippet ?? '').toLowerCase()).toContain('needle');
+    }
+  });
+
+  it('共享片段函数大小写不敏感并首尾截断', () => {
+    const snippet = toolCode.noteSearchSnippet(
+      `${'x'.repeat(100)}Needle${'y'.repeat(100)}`,
+      'needle'
+    );
+    expect(snippet?.toLowerCase()).toContain('needle');
+    expect(snippet?.startsWith('…')).toBe(true);
+    expect(snippet?.endsWith('…')).toBe(true);
+  });
+});

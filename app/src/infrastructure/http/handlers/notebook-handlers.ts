@@ -31,7 +31,7 @@ import {
   resolveOutputDir,
   resolvePyappHome,
 } from '@openliri/infra/environment';
-import { notebookManager } from '@openliri/tool-code';
+import { filterNoteSearch, notebookManager } from '@openliri/tool-code';
 import {
   MarkdownCellImpl,
   type MarkdownCell,
@@ -1006,15 +1006,6 @@ export interface NoteSearchHit extends NotebookSummary {
   snippet?: string;
 }
 
-function noteSearchSnippet(content: string, query: string): string | undefined {
-  const index = content.toLowerCase().indexOf(query.toLowerCase());
-  if (index < 0) return undefined;
-  const start = Math.max(0, index - 40);
-  const end = Math.min(content.length, index + query.length + 60);
-  const text = content.slice(start, end).replace(/\s+/g, ' ').trim();
-  return `${start > 0 ? '…' : ''}${text}${end < content.length ? '…' : ''}`;
-}
-
 /**
  * 服务端笔记搜索：覆盖 `.ipynb` 笔记、允许根内 Markdown 与知识库速记，
  * 命中标题或正文时返回摘要与正文片段。
@@ -1044,14 +1035,17 @@ export async function handleSearchNotebooks(
         // @ignore-catch — 单个不可读文件跳过，不影响其它搜索命中
       }
     }
-    const queryLower = query.toLowerCase();
-    const hits: NoteSearchHit[] = [];
-    for (const entry of entries) {
-      const titleHit = entry.summary.title.toLowerCase().includes(queryLower);
-      const snippet = noteSearchSnippet(entry.content, query);
-      if (!titleHit && !snippet) continue;
-      hits.push({ ...entry.summary, ...(snippet ? { snippet } : {}) });
-    }
+    const candidates = entries.map(({ summary, content }) => ({
+      summary,
+      title: summary.title,
+      content,
+    }));
+    const hits: NoteSearchHit[] = filterNoteSearch(query, candidates).map(
+      ({ summary, snippet }) => ({
+        ...summary,
+        ...(snippet ? { snippet } : {}),
+      })
+    );
     writeJson(res, 200, { notes: hits });
   } catch (err) {
     sendError(res, err, markdownErrorStatus(err));

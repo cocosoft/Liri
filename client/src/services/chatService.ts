@@ -835,6 +835,8 @@ export const chatService = {
       throwOnRecoverable?: boolean;
       /** P0-1（2026-08-26）：流中断续写——携带已生成内容，请求从断点继续而非从头重发 */
       continueFrom?: { content: string; messageId?: string };
+      /** 2026-12-25：本轮会话引用只读上下文（追加到 system_prompt，不改变可见消息） */
+      sessionReferencePrompt?: string;
     },
   ): AsyncGenerator<StreamChunk, void, unknown> {
     const otel = getOTelTracing();
@@ -849,13 +851,22 @@ export const chatService = {
       const chatParams = useConfigStore
         .getState()
         .getEffectiveChatParams(sessionId);
+      const systemPromptParts = [
+        chatParams.systemPrompt,
+        options?.sessionReferencePrompt,
+      ].filter(
+        (part): part is string => typeof part === "string" && part.trim().length > 0,
+      );
       const body: Record<string, unknown> = {
         model: getModelFromConfig(),
         messages: [{ role: "user", content }],
         max_tokens: chatParams.maxTokens,
         temperature: chatParams.temperature,
         top_p: chatParams.topP,
-        system_prompt: chatParams.systemPrompt || undefined,
+        system_prompt:
+          systemPromptParts.length > 0
+            ? systemPromptParts.join("\n\n")
+            : undefined,
         stream: true,
       };
       if (sessionId) body.session_id = sessionId;
@@ -1540,6 +1551,8 @@ export const chatService = {
       messageId?: string;
       /** P0 根治（2026-08-14）：前端流式消息 id（透传给 streamMessage） */
       assistantMessageId?: string;
+      /** 2026-12-25：会话引用上下文（透传 streamMessage→system_prompt） */
+      sessionReferencePrompt?: string;
     },
   ): AsyncGenerator<StreamChunk, void, unknown> {
     let checkpointId: string | null = null;

@@ -44,6 +44,7 @@ import { useDreamSessionIds } from "./useDreamSessionIds";
 // 2026-10-16：折叠状态策略外迁为可测 hook（窄屏自动折叠不写偏好 + 回宽屏恢复）
 import { useSidebarCollapse } from "./useSidebarCollapse";
 import SessionDetailModal from "./SessionDetailModal";
+import RecoveryCandidatesPanel from "./RecoveryCandidatesPanel";
 import type { SessionHistorySidebarProps } from "./sessionHistorySidebarModel";
 import SessionHistoryConfirmDialogs from "./SessionHistoryConfirmDialogs";
 import {
@@ -1483,6 +1484,8 @@ function SessionHistorySidebar({
           className="w-full px-2 py-1 text-xs bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded focus:outline-none focus:ring-1 focus:ring-blue-500 text-gray-700 dark:text-gray-200 placeholder-gray-400"
         />
       </div>
+
+      <RecoveryCandidatesPanel />
 
       {/* 过滤 tabs / chips（2026-12-07 P2-1：新增运行中 / 待审批 / 异常）
           2026-12-21：收窄内边距 + 隐藏滚动条 —— 5 个 tab 在 242px 侧栏内完整显示，

@@ -1147,13 +1147,28 @@ export async function handleTTSHealth(
 
     const providerNames = TTSRegistry.getProviderNames();
     const providerInfos = TTSRegistry.getProvidersInfo();
+    const providerDetails = await Promise.all(
+      providerInfos.map(async (info) => {
+        const provider = TTSRegistry.getProvider(info.name);
+        let available = Boolean(provider);
+        if (provider?.isAvailable) {
+          try {
+            available = await provider.isAvailable();
+          } catch {
+            available = false;
+          }
+        }
+        return { ...info, available };
+      })
+    );
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
       JSON.stringify({
         status: 'ok',
+        available: providerDetails.some((p) => p.available),
         providers: providerNames,
-        providerDetails: providerInfos,
+        providerDetails,
       })
     );
   } catch (err) {

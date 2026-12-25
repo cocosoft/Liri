@@ -1058,10 +1058,11 @@ export class STTRegistry {
         continue;
       }
 
+      let attemptStart = 0;
       try {
         // 请求级超时
         const timeout = resolvedOptions.timeout ?? 0;
-        const attemptStart = Date.now();
+        attemptStart = Date.now();
         if (timeout > 0) {
           result = await this.withTimeout(
             provider.transcribe(sttAudio, resolvedOptions),
@@ -1082,7 +1083,7 @@ export class STTRegistry {
 
         // §4.2 端到端延迟观测：按 Provider 记录转录耗时（混合路由切换阈值数据源）
         const latencyMs = Date.now() - attemptStart;
-        this.observeSttLatency(provider.id, latencyMs);
+        this.observeSttLatency(provider.id, latencyMs, 'success');
 
         // 转录成功 → 记录恢复，写入缓存
         this.recordProviderSuccess(provider.id);
@@ -1095,6 +1096,14 @@ export class STTRegistry {
         });
         return result;
       } catch (error) {
+        // 失败路径同样记录延迟（带 outcome 标签），避免只看成功样本误判耗时
+        if (attemptStart > 0) {
+          this.observeSttLatency(
+            provider.id,
+            Date.now() - attemptStart,
+            'failure'
+          );
+        }
         lastError = error instanceof Error ? error : new Error(String(error));
         handleError(lastError, {
           module: 'services:voice:sttRegistry',
@@ -1130,15 +1139,20 @@ export class STTRegistry {
    * 记录 STT 转录耗时（§4.2 端到端延迟观测）
    * 按 Provider 维度记录直方图，供混合路由切换阈值（本地 > N 秒才切云端）参考。
    */
-  private observeSttLatency(providerId: string, latencyMs: number): void {
-    let histogram = this.sttLatencyHistograms.get(providerId);
+  private observeSttLatency(
+    providerId: string,
+    latencyMs: number,
+    outcome: 'success' | 'failure' = 'success'
+  ): void {
+    const key = `${providerId}:${outcome}`;
+    let histogram = this.sttLatencyHistograms.get(key);
     if (!histogram) {
       histogram = getMetricsService().createHistogram({
         name: 'voice.stt.latency_ms',
-        description: `STT 转录耗时（${providerId}，ms）`,
-        labels: { provider: providerId, module: 'voice:stt' },
+        description: `STT 转录耗时（${providerId}/${outcome}，ms）`,
+        labels: { provider: providerId, module: 'voice:stt', outcome },
       });
-      this.sttLatencyHistograms.set(providerId, histogram);
+      this.sttLatencyHistograms.set(key, histogram);
     }
     histogram.observe(latencyMs);
   }

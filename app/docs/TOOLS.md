@@ -246,81 +246,48 @@ Skill({
 
 ## 任务管理工具
 
-### TaskCreate - 创建任务
+### task_list - 长任务清单（创建/查询/更新）
 
-**描述**: 在任务列表中创建新任务。
+**描述**: 长任务清单统一入口（按 `op` 分派；省略 `op` 时按只读 `get` 处理）。后台任务输出/停止见 `task_output` / `task_stop`。
 
 **输入参数**:
-- `title` (string, 必需): 任务标题
-- `description` (string, 可选): 任务描述
-- `priority` (string, 可选): 优先级 (`high`, `medium`, `low`)
+- `op` (string, 可选): 操作类型：`create`（建清单）| `get`（查询）| `update`（改状态）
+- `tasks` (array, 可选): `op=create` 时的任务项数组（字符串或 `{description}` 对象）
+- `task_id` (string, 可选): `op=update` 时要更新的任务 ID
+- `status` (string, 可选): `op=update` 时的新状态（合法取值以工具校验为准）
 
 **使用示例**:
 ```javascript
-TaskCreate({
-  title: "完成用户认证模块",
-  description: "实现 JWT 认证功能",
-  priority: "high"
-})
+task_list({ op: "create", tasks: ["完成用户认证模块", "补充集成测试"] })
+task_list({ op: "get" })
+task_list({ op: "update", task_id: "task_123", status: "completed" })
 ```
 
 ---
 
-### TaskList - 列出任务
+### task_output - 读取后台任务输出
 
-**描述**: 列出任务列表中的所有任务。
-
-**输入参数**: 无
-
-**使用示例**:
-```javascript
-TaskList({})
-```
-
-**返回**: 包含所有任务详情的列表
-
----
-
-### TaskGet - 获取任务详情
-
-**描述**: 获取特定任务的详细信息。
+**描述**: 读取指定任务的输出内容；可选择阻塞等待任务完成。
 
 **输入参数**:
-- `task_id` (string, 必需): 任务 ID
+- `task_id` (string, 必需): 要获取输出的任务 ID
+- `block` (boolean, 可选): 是否阻塞等待任务完成（默认 `false`）
+- `timeout` (number, 可选): 超时时间（毫秒，默认 30000，最大 300000）
 
 **使用示例**:
 ```javascript
-TaskGet({ task_id: "task_123" })
-```
-
----
-
-### TaskUpdate - 更新任务
-
-**描述**: 更新现有任务的状态或信息。
-
-**输入参数**:
-- `task_id` (string, 必需): 任务 ID
-- `status` (string, 可选): 新状态 (`pending`, `in_progress`, `completed`)
-- `title` (string, 可选): 新标题
-- `description` (string, 可选): 新描述
-
-**使用示例**:
-```javascript
-TaskUpdate({
-  task_id: "task_123",
-  status: "completed"
-})
+task_output({ task_id: "task_123", block: true, timeout: 30000 })
 ```
 
 ---
 
 ### task_stop - 停止任务
 
-**描述**: 通过 ID 停止正在运行的任务。
+**描述**: 通过任务 ID 停止正在运行的后台任务。
 
 **输入参数**:
 - `task_id` (string, 必需): 要停止的任务 ID
+- `force` (boolean, 可选): 是否强制停止（立即杀死）
 
 **使用示例**:
 ```javascript

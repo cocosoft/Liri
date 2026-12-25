@@ -1,0 +1,48 @@
+[
+  {
+    "doc": "README.md",
+    "sources": ["app/package.json", "STATUS.md", "CHANGELOG.md"],
+    "owner": "@maintainers"
+  },
+  {
+    "doc": "README.zh-CN.md",
+    "sources": ["app/package.json", "STATUS.md", "CHANGELOG.md"],
+    "owner": "@maintainers"
+  },
+  {
+    "doc": ".trae/docs/api-spec.md",
+    "sources": [
+      "app/src/infrastructure/http/handlers/routes",
+      "app/src/ai/ModelManagementAPI.ts",
+      "client/src/services/endpoints.ts"
+    ],
+    "owner": "@api-owners"
+  },
+  {
+    "doc": "app/docs/API.md",
+    "sources": [
+      "app/src/infrastructure/http/handlers/routes",
+      "client/src/services/endpoints.ts"
+    ],
+    "owner": "@api-owners"
+  },
+  {
+    "doc": "app/docs/配置与安全/configuration.md",
+    "sources": [
+      "app/.env.example",
+      "app/config/governance.json",
+      "app/config/startup.yaml"
+    ],
+    "owner": "@ops-owners"
+  },
+  {
+    "doc": "app/docs/TOOLS.md",
+    "sources": ["packages/infra/src/constants/toolNames.generated.ts"],
+    "owner": "@tool-owners"
+  },
+  {
+    "doc": "app/docs/工具参考/index.md",
+    "sources": ["packages/infra/src/constants/toolNames.generated.ts"],
+    "owner": "@tool-owners"
+  }
+]

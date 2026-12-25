@@ -1,6 +1,6 @@
 # 前后端接口清单
 
-> **版本**: 2.13.1 | **更新**: 2026-12-25 | **状态**: 持续维护（发版前订正 + 缺口路径补录）
+> **版本**: 2.14.0 | **更新**: 2026-12-25 | **状态**: 持续维护（发版前订正 + 缺口路径补录）
 >
 > 本文档是前后端通信的**唯一事实来源**。涉及前后端通信的开发、测试、调试场景时，**必须先查阅本文档**，确认接口是否存在、参数是否对齐，再进行编码。
 >
@@ -51,6 +51,8 @@
 ## §2 Tauri IPC 命令清单（Rust → 前端）
 
 **定义位置**: [client/src-tauri/src/lib.rs](file:///e:/PY/Documents/CODES/PY_APP/client/src-tauri/src/lib.rs) `invoke_handler`
+
+> 完整、自动生成的 35 个命令清单见 [tauri-commands.md](generated/tauri-commands.md)（来源 `client/src-tauri/src/lib.rs` 的 `generate_handler![...]`，`cd app && bun run docs:check` 校验）。
 
 ### §2.1 已注册命令（实际 35 个；下表保留核心命令，完整清单见下）
 
@@ -196,9 +198,9 @@
 
 #### §3.5.1 SSE 流式事件协议（P2-4 固化）
 
-`POST /v1/chat/completions`（`stream:true`）以 SSE 返回，每行 `data: <JSON>`。前端解析：[parseSseChunk](client/src/services/chatService.ts)、[chat-message.slice.ts streamMessage](client/src/stores/chat/chat-message.slice.ts)。
+`POST /v1/chat/completions`（`stream:true`）以 SSE 返回，每行 `data: <JSON>`。前端解析：[parseSseChunk../../client/src/services/chatService.ts)、[chat-message.slice.ts streamMessage../../client/src/stores/chat/chat-message.slice.ts)。
 
-**`__pyapp_type` 枚举**（后端 [chat-handlers.ts](app/src/infrastructure/http/handlers/chat-handlers.ts) 转发 `ChatStreamChunk.type`）：
+**`__pyapp_type` 枚举**（后端 [chat-handlers.ts../../app/src/infrastructure/http/handlers/chat-handlers.ts) 转发 `ChatStreamChunk.type`）：
 
 | __pyapp_type | 关键字段 | 含义 |
 |--------------|---------|------|
@@ -219,8 +221,8 @@
 - 审批等待态通过 `tool_completed` + `result_data.pendingApproval === true` 传递，非 error 语义
 - 请求体可选字段 `assistant_message_id`（P0 根治，2026-08-14）：前端流式消息 id（`crypto.randomUUID`），后端 `createAssistantMessage` 复用它作消息 id，使 `PUT /v1/sessions/{id}/messages/{mid}/blocks`（updateMessageBlocks）直接命中落盘，刷新后 blocks 与流式一致；缺省时后端自动生成 `msg-{timestamp}-{suffix}`
 - 事件总线 `/v1/events`（`broadcastEvent` → 前端 `sseService.on`）与对话流内转发**并存**：长程任务等无活跃 chatStream 的场景走事件总线
-- `session:paused`（根因 C）：崩溃恢复把会话标记 PAUSED 后主动推送 `{ sessionId, reason: 'crash_recovery', crashedAt }`，前端展示"会话已暂停"提示（[chat store index.ts](client/src/stores/chat/index.ts)）
-- **正文取代（O2-4，2026-09-24）**：`text` 事件可带 `__pyapp_text_replace: true`，表示**该 delta 取代本消息此前已下发的正文**（续接/重试轮的首个 delta）。语义来源：后端每轮把 `assistantMessage.content` **整体替换**为本轮文本（[ReActToolLoop.ts](app/src/chat/ReActToolLoop.ts) `existingMsg.content = repairedContent`），前端派生层此前只 append ⇒ 出现重复段落且流内 ≠ 落盘（违反 `project_rules §1.6`「所见即所存」）。**双端契约（三处必须同批同步）**：① 后端发送 [reactEventsToChunks.ts](app/src/chat/reactEventsToChunks.ts) + resume 序列化 [chat-handlers.ts](app/src/infrastructure/http/handlers/chat-handlers.ts) `serializeResumeChunk`；② 前端**两处**解析 [chatService.ts](client/src/services/chatService.ts)（`parseSseChunk` 与主链路内联解析——历史上漏改一处曾致漂移，见 AB-9）；③ 派生层 [deriveConversationBlocks.ts](client/src/stores/chat/deriveConversationBlocks.ts) `resetTrailingTextBlock()`（清**尾部**正文块 + `content`）。持久化事件 `assistant/text` 同名字段（[eventPayloads.ts](app/src/chat/types/eventPayloads.ts)）保证刷新/轨迹回放与实时流一致。
+- `session:paused`（根因 C）：崩溃恢复把会话标记 PAUSED 后主动推送 `{ sessionId, reason: 'crash_recovery', crashedAt }`，前端展示"会话已暂停"提示（[chat store index.ts../../client/src/stores/chat/index.ts)）
+- **正文取代（O2-4，2026-09-24）**：`text` 事件可带 `__pyapp_text_replace: true`，表示**该 delta 取代本消息此前已下发的正文**（续接/重试轮的首个 delta）。语义来源：后端每轮把 `assistantMessage.content` **整体替换**为本轮文本（[ReActToolLoop.ts../../app/src/chat/ReActToolLoop.ts) `existingMsg.content = repairedContent`），前端派生层此前只 append ⇒ 出现重复段落且流内 ≠ 落盘（违反 `project_rules §1.6`「所见即所存」）。**双端契约（三处必须同批同步）**：① 后端发送 [reactEventsToChunks.ts../../app/src/chat/reactEventsToChunks.ts) + resume 序列化 [chat-handlers.ts../../app/src/infrastructure/http/handlers/chat-handlers.ts) `serializeResumeChunk`；② 前端**两处**解析 [chatService.ts../../client/src/services/chatService.ts)（`parseSseChunk` 与主链路内联解析——历史上漏改一处曾致漂移，见 AB-9）；③ 派生层 [deriveConversationBlocks.ts../../client/src/stores/chat/deriveConversationBlocks.ts) `resetTrailingTextBlock()`（清**尾部**正文块 + `content`）。持久化事件 `assistant/text` 同名字段（[eventPayloads.ts../../app/src/chat/types/eventPayloads.ts)）保证刷新/轨迹回放与实时流一致。
 
 ### §3.6 会话
 
@@ -1278,257 +1280,13 @@ data: {"type":"done","result":{...}}
 
 ---
 
-## §3.35 前端已调用、正文未逐条登记的接口（2026-12-25 自动补录索引）
+## §3.35 端点清单（生成物）
 
-> 共 86 条（来自 `client/src/services/endpoints.ts` 与 `api-spec.md` 路径对拍；已剔除已删除的 `/v1/system/exec`）。方法/参数/响应以对应后端 handler 为准，后续新增接口仍须在正文登记。
+> **历史手写附录（原 §3.35 前端 86 条 / §3.36 后端 152 条）已退役**：全量端点清单由事实源自动生成，避免人工表格再次漂移。
 
-| 领域 | 路径 | 前端 key |
-| --- | --- | --- |
-| auto-reply | `/v1/auto-reply/rules` | `autoReply.rules` |
-| auto-reply | `/v1/auto-reply/rules/:p` | `autoReply.byId` |
-| calendar | `/v1/calendar/events` | `calendar.events` |
-| calendar | `/v1/calendar/events/:p` | `calendar.eventById` |
-| calendar | `/v1/calendar/events/:p/status` | `calendar.eventStatus` |
-| calendar | `/v1/calendar/events/batch-status` | `calendar.eventsBatchStatus` |
-| calendar | `/v1/calendar/export/:p` | `calendar.exportEvent` |
-| calendar | `/v1/calendar/merged` | `calendar.merged` |
-| calendar | `/v1/calendar/overdue-check` | `calendar.overdueCheck` |
-| calendar | `/v1/calendar/status` | `calendar.status` |
-| chat | `/v1/chat/question-answer` | `chat.questionAnswer` |
-| cost | `/v1/cost/daily-budget` | `cost.dailyBudget` |
-| cost | `/v1/cost/daily-budget/kill-switch` | `cost.dailyBudgetKillSwitch` |
-| cost | `/v1/cost/daily-budget/relief` | `cost.dailyBudgetRelief` |
-| cost | `/v1/cost/daily-budget/reset` | `cost.dailyBudgetReset` |
-| cost | `/v1/cost/daily-budget/suspend` | `cost.dailyBudgetSuspend` |
-| cost | `/v1/cost/estimate-turn` | `cost.estimateTurn` |
-| diagnostics | `/v1/diagnostics` | `diagnostics.base` |
-| diagnostics | `/v1/diagnostics/export` | `diagnostics.exportZip` |
-| doc | `/v1/doc/delete` | `doc.delete` |
-| doc | `/v1/doc/download` | `doc.download` |
-| doc | `/v1/doc/rename` | `doc.rename` |
-| doc | `/v1/doc/status` | `doc.status` |
-| doc | `/v1/doc/upload` | `doc.upload` |
-| files | `/v1/files/list` | `files.list` |
-| files | `/v1/files/read` | `files.read` |
-| images | `/v1/images/static` | `images.staticPrefix` |
-| infrastructure | `/v1/infrastructure/status` | `infrastructure.status` |
-| kanban | `/v1/kanban` | `kanban.base` |
-| kanban | `/v1/kanban/:id` | `kanban.byIdEncoded` |
-| kanban | `/v1/kanban/:id/move` | `kanban.move` |
-| llama | `/v1/llama/download` | `llama.download` |
-| llama | `/v1/llama/force-kill` | `llama.forceKill` |
-| llama | `/v1/llama/force-restart` | `llama.forceRestart` |
-| llama | `/v1/llama/hardware` | `llama.hardware` |
-| llama | `/v1/llama/logs` | `llama.logs` |
-| llama | `/v1/llama/logs/stream` | `llama.logsStream` |
-| llama | `/v1/llama/migrate` | `llama.migrate` |
-| llama | `/v1/llama/migrate/cancel` | `llama.migrateCancel` |
-| llama | `/v1/llama/models/:id` | `llama.modelByFilename` |
-| llama | `/v1/llama/recommendations` | `llama.recommendations` |
-| mail | `/v1/mail/:p` | `mail.byId` |
-| mail | `/v1/mail/:p/read` | `mail.read` |
-| mail | `/v1/mail/config` | `mail.config` |
-| mail | `/v1/mail/inbox` | `mail.inbox` |
-| mail | `/v1/mail/search` | `mail.search` |
-| mail | `/v1/mail/send` | `mail.send` |
-| mail | `/v1/mail/sent` | `mail.sent` |
-| mail | `/v1/mail/status` | `mail.status` |
-| monitor | `/v1/monitor/sessions` | `monitor.sessions` |
-| monitor | `/v1/monitor/sessions/:p` | `monitor.sessionDetail` |
-| notebooks | `/v1/notebooks` | `notebooks.base` |
-| notebooks | `/v1/notebooks/:id` | `notebooks.byId` |
-| notifications | `/v1/notifications` | `notifications.base` |
-| notifications | `/v1/notifications/:p` | `notifications.byId` |
-| notifications | `/v1/notifications/:p/dismiss` | `notifications.dismiss` |
-| notifications | `/v1/notifications/:p/read` | `notifications.markRead` |
-| notifications | `/v1/notifications/batch` | `notifications.batch` |
-| notifications | `/v1/notifications/read-all` | `notifications.readAll` |
-| notifications | `/v1/notifications/unread-count` | `notifications.unreadCount` |
-| plans | `/v1/plans` | `plans.base` |
-| plans | `/v1/plans/:id` | `plans.byIdEncoded` |
-| plans | `/v1/plans/:id/abort` | `plans.abort` |
-| plans | `/v1/plans/:id/dag` | `plans.dag` |
-| plans | `/v1/plans/:id/execute` | `plans.execute` |
-| projects | `/v1/projects` | `project.base` |
-| projects | `/v1/projects/:p` | `project.byId` |
-| research | `/v1/research/start` | `research.start` |
-| research | `/v1/research/status?sessionId=:id` | `research.status` |
-| research | `/v1/research/stop` | `research.stop` |
-| sandbox | `/v1/sandbox/config` | `sandbox.config` |
-| sandbox | `/v1/sandbox/status` | `sandbox.status` |
-| semantic | `/v1/semantic/index` | `semantic.index` |
-| semantic | `/v1/semantic/index/status` | `semantic.indexStatus` |
-| semantic | `/v1/semantic/index/task` | `semantic.indexTask` |
-| semantic | `/v1/semantic/search` | `semantic.search` |
-| tasks | `/v1/tasks` | `tasks.base` |
-| tasks | `/v1/tasks/:id` | `tasks.byId` |
-| tasks | `/v1/tasks/:id/children` | `tasks.children` |
-| tts | `/v1/tts/health` | `tts.health` |
-| tts | `/v1/tts/providers` | `tts.providers` |
-| tts | `/v1/tts/providers/:p/config` | `tts.providerConfig` |
-| video | `/v1/video/tasks` | `video.tasks` |
-| video | `/v1/video/tasks/:id` | `video.task` |
-| wechat | `/v1/wechat/cli-status` | `wechat.cliStatus` |
-| workspaces | `/v1/workspaces` | `workspace.base` |
-
-## §3.36 后端已注册、正文未逐条登记的接口（2026-12-25 自动补录索引）
-
-> 共 152 条（来自 `app/src/infrastructure/http/handlers/routes/` 与 `ModelManagementAPI.ts` 路径对拍）。方法/参数/响应以对应 handler 为准。
-
-| 领域 | 路径 | 路由来源 |
-| --- | --- | --- |
-| agent-roles | `/v1/agent-roles` | `routes/auth-access-routes.ts:239` |
-| agent-roles | `/v1/agent-roles/:p` | `routes/auth-access-routes.ts:243` |
-| agents | `/v1/agents/catalog` | `routes/auth-access-routes.ts:264` |
-| agents | `/v1/agents/control` | `routes/auth-access-routes.ts:294` |
-| agents | `/v1/agents/loops` | `routes/auth-access-routes.ts:278` |
-| agents | `/v1/agents/loops/shadow` | `routes/auth-access-routes.ts:287` |
-| agents | `/v1/agents/pause` | `routes/auth-access-routes.ts:308` |
-| agents | `/v1/agents/resume` | `routes/auth-access-routes.ts:313` |
-| agents | `/v1/agents/runs` | `routes/auth-access-routes.ts:302` |
-| agents | `/v1/agents/usage` | `routes/auth-access-routes.ts:270` |
-| app | `/v1/app/info` | `routes/system-routes.ts:39` |
-| audio | `/v1/audio/static` | `routes/tool-media-routes.ts:158` |
-| auto-reply | `/v1/auto-reply/rules` | `routes/config-skills-routes.ts:361` |
-| auto-reply | `/v1/auto-reply/rules/:p` | `routes/config-skills-routes.ts:369` |
-| autonomy | `/v1/autonomy/status` | `routes/cockpit-routes.ts:28` |
-| calendar | `/v1/calendar/events` | `routes/auth-access-routes.ts:552` |
-| calendar | `/v1/calendar/events/:p/status` | `routes/auth-access-routes.ts:575` |
-| calendar | `/v1/calendar/events/batch-status` | `routes/auth-access-routes.ts:563` |
-| calendar | `/v1/calendar/export` | `routes/auth-access-routes.ts:582` |
-| calendar | `/v1/calendar/merged` | `routes/auth-access-routes.ts:597` |
-| calendar | `/v1/calendar/overdue-check` | `routes/auth-access-routes.ts:568` |
-| calendar | `/v1/calendar/status` | `routes/auth-access-routes.ts:547` |
-| chat | `/v1/chat/question-answer` | `routes/chat-session-routes.ts:168` |
-| checkpoints | `/v1/checkpoints` | `routes/memory-files-routes.ts:96` |
-| checkpoints | `/v1/checkpoints/:p` | `routes/memory-files-routes.ts:104` |
-| checkpoints | `/v1/checkpoints/:p/rollback` | `routes/memory-files-routes.ts:113` |
-| cost | `/v1/cost/daily-budget` | `routes/daily-budget-routes.ts:35` |
-| cost | `/v1/cost/daily-budget/kill-switch` | `routes/daily-budget-routes.ts:52` |
-| cost | `/v1/cost/daily-budget/relief` | `routes/daily-budget-routes.ts:57` |
-| cost | `/v1/cost/daily-budget/reset` | `routes/daily-budget-routes.ts:48` |
-| cost | `/v1/cost/daily-budget/suspend` | `routes/daily-budget-routes.ts:40` |
-| cost | `/v1/cost/estimate-turn` | `routes/daily-budget-routes.ts:29` |
-| diagnostics | `/v1/diagnostics` | `routes/system-routes.ts:71` |
-| diagnostics | `/v1/diagnostics/export` | `routes/system-routes.ts:75` |
-| diagnostics | `/v1/diagnostics/resource-governor` | `routes/monitor-command-routes.ts:243` |
-| diagnostics | `/v1/diagnostics/startup-error` | `routes/monitor-command-routes.ts:238` |
-| doc | `/v1/doc/capabilities` | `routes/auth-access-routes.ts:403` |
-| doc | `/v1/doc/create` | `routes/auth-access-routes.ts:433` |
-| doc | `/v1/doc/delete` | `routes/auth-access-routes.ts:443` |
-| doc | `/v1/doc/download` | `routes/auth-access-routes.ts:453` |
-| doc | `/v1/doc/graph` | `routes/auth-access-routes.ts:458` |
-| doc | `/v1/doc/rename` | `routes/auth-access-routes.ts:438` |
-| doc | `/v1/doc/status` | `routes/auth-access-routes.ts:398` |
-| doc | `/v1/doc/undo` | `routes/auth-access-routes.ts:428` |
-| doc | `/v1/doc/upload` | `routes/auth-access-routes.ts:448` |
-| errors | `/v1/errors/report` | `routes/monitor-command-routes.ts:254` |
-| files | `/v1/files/list` | `routes/memory-files-routes.ts:297` |
-| files | `/v1/files/read` | `routes/memory-files-routes.ts:302` |
-| flows | `/v1/flows` | `routes/plan-flow-routes.ts:117` |
-| flows | `/v1/flows/:p` | `routes/plan-flow-routes.ts:131` |
-| gateway | `/v1/gateway/outbound/stream` | `routes/cost-channel-routes.ts:87` |
-| git | `/v1/git/status` | `routes/auth-access-routes.ts:107` |
-| images | `/v1/images/static` | `routes/tool-media-routes.ts:102` |
-| infrastructure | `/v1/infrastructure/status` | `routes/monitor-command-routes.ts:434` |
-| kanban | `/v1/kanban` | `routes/plan-flow-routes.ts:246` |
-| kanban | `/v1/kanban/:p` | `routes/plan-flow-routes.ts:254` |
-| kanban | `/v1/kanban/:p/move` | `routes/plan-flow-routes.ts:262` |
-| llama | `/v1/llama/download` | `routes/llama-routes.ts:97` |
-| llama | `/v1/llama/force-kill` | `routes/llama-routes.ts:71` |
-| llama | `/v1/llama/force-restart` | `routes/llama-routes.ts:75` |
-| llama | `/v1/llama/hardware` | `routes/llama-routes.ts:89` |
-| llama | `/v1/llama/logs` | `routes/llama-routes.ts:79` |
-| llama | `/v1/llama/logs/stream` | `routes/llama-routes.ts:83` |
-| llama | `/v1/llama/migrate` | `routes/llama-routes.ts:103` |
-| llama | `/v1/llama/migrate/cancel` | `routes/llama-routes.ts:107` |
-| llama | `/v1/llama/models/:p` | `routes/llama-routes.ts:113` |
-| llama | `/v1/llama/recommendations` | `routes/llama-routes.ts:93` |
-| mail | `/v1/mail` | `routes/auth-access-routes.ts:515` |
-| mail | `/v1/mail/config` | `routes/auth-access-routes.ts:478` |
-| mail | `/v1/mail/inbox` | `routes/auth-access-routes.ts:498` |
-| mail | `/v1/mail/refresh` | `routes/auth-access-routes.ts:531` |
-| mail | `/v1/mail/search` | `routes/auth-access-routes.ts:503` |
-| mail | `/v1/mail/send` | `routes/auth-access-routes.ts:493` |
-| mail | `/v1/mail/sent` | `routes/auth-access-routes.ts:508` |
-| mail | `/v1/mail/status` | `routes/auth-access-routes.ts:473` |
-| mcp | `/v1/mcp/oauth/callback` | `routes/marketplace-mcp-routes.ts:274` |
-| media | `/v1/media/subtitle` | `routes/auth-access-routes.ts:358` |
-| media | `/v1/media/subtitle/:p/download` | `routes/auth-access-routes.ts:364` |
-| media | `/v1/media/templates` | `routes/tool-media-routes.ts:169` |
-| metrics | `/v1/metrics/path-guard` | `routes/monitor-command-routes.ts:229` |
-| metrics | `/v1/metrics/path-guard/reset` | `routes/monitor-command-routes.ts:233` |
-| monitor | `/v1/monitor/otel/metrics` | `routes/monitor-command-routes.ts:425` |
-| monitor | `/v1/monitor/sessions` | `routes/monitor-command-routes.ts:291` |
-| monitor | `/v1/monitor/sessions/:p` | `routes/monitor-command-routes.ts:295` |
-| monitor | `/v1/monitor/sessions/summary` | `routes/monitor-command-routes.ts:305` |
-| monitoring | `/v1/monitoring/errors` | `routes/monitor-command-routes.ts:259` |
-| notebooks | `/v1/notebooks` | `routes/notebook-routes.ts:20` |
-| notebooks | `/v1/notebooks/:p` | `routes/notebook-routes.ts:32` |
-| notebooks | `/v1/notebooks/open-md` | `routes/notebook-routes.ts:28` |
-| notifications | `/v1/notifications` | `routes/monitor-command-routes.ts:378` |
-| notifications | `/v1/notifications/:p:p` | `routes/monitor-command-routes.ts:387` |
-| notifications | `/v1/notifications/batch` | `routes/monitor-command-routes.ts:374` |
-| notifications | `/v1/notifications/read-all` | `routes/monitor-command-routes.ts:370` |
-| notifications | `/v1/notifications/search` | `routes/monitor-command-routes.ts:366` |
-| notifications | `/v1/notifications/unread-count` | `routes/monitor-command-routes.ts:362` |
-| oauth | `/v1/oauth/providers` | `routes/auth-access-routes.ts:154` |
-| oauth | `/v1/oauth/providers/:p` | `routes/auth-access-routes.ts:159` |
-| plans | `/v1/plans` | `routes/plan-flow-routes.ts:81` |
-| plans | `/v1/plans/:p` | `routes/plan-flow-routes.ts:97` |
-| plans | `/v1/plans/:p/abort` | `routes/plan-flow-routes.ts:109` |
-| plans | `/v1/plans/:p/dag` | `routes/plan-flow-routes.ts:89` |
-| plans | `/v1/plans/:p/execute` | `routes/plan-flow-routes.ts:101` |
-| projects | `/v1/projects` | `routes/project-routes.ts:186` |
-| projects | `/v1/projects/:p` | `routes/project-routes.ts:324` |
-| projects | `/v1/projects/:p/artifacts` | `routes/project-routes.ts:288` |
-| projects | `/v1/projects/:p/artifacts/:p` | `routes/project-routes.ts:302` |
-| projects | `/v1/projects/:p/autonomy` | `routes/project-routes.ts:215` |
-| projects | `/v1/projects/:p/context` | `routes/project-routes.ts:235` |
-| projects | `/v1/projects/:p/engine-hook` | `routes/project-routes.ts:247` |
-| projects | `/v1/projects/:p/files` | `routes/project-routes.ts:265` |
-| projects | `/v1/projects/:p/files/:p` | `routes/project-routes.ts:277` |
-| projects | `/v1/projects/:p/history` | `routes/project-routes.ts:253` |
-| projects | `/v1/projects/:p/relocate` | `routes/project-routes.ts:207` |
-| projects | `/v1/projects/:p/summaries` | `routes/project-routes.ts:259` |
-| projects | `/v1/projects/migrate` | `routes/project-routes.ts:196` |
-| projects | `/v1/projects/migrate-files` | `routes/project-routes.ts:200` |
-| research | `/v1/research/start` | `routes/plan-flow-routes.ts:155` |
-| research | `/v1/research/status` | `routes/plan-flow-routes.ts:165` |
-| research | `/v1/research/stop` | `routes/plan-flow-routes.ts:160` |
-| sandbox | `/v1/sandbox/config` | `routes/config-skills-routes.ts:326` |
-| sandbox | `/v1/sandbox/integrity` | `routes/config-skills-routes.ts:339` |
-| sandbox | `/v1/sandbox/integrity/repair` | `routes/config-skills-routes.ts:343` |
-| sandbox | `/v1/sandbox/status` | `routes/config-skills-routes.ts:334` |
-| security | `/v1/security/audit-logs` | `routes/monitor-command-routes.ts:460` |
-| security | `/v1/security/dashboard` | `routes/monitor-command-routes.ts:456` |
-| semantic | `/v1/semantic/index` | `routes/memory-files-routes.ts:261` |
-| semantic | `/v1/semantic/index/status` | `routes/memory-files-routes.ts:273` |
-| semantic | `/v1/semantic/index/task` | `routes/memory-files-routes.ts:265` |
-| semantic | `/v1/semantic/search` | `routes/memory-files-routes.ts:269` |
-| soul | `/v1/soul` | `app/src/ai/ModelManagementAPI.ts:373` |
-| task-registry | `/v1/task-registry/tasks` | `routes/task-agent-routes.ts:118` |
-| task-registry | `/v1/task-registry/tasks/:p` | `routes/task-agent-routes.ts:133` |
-| task-registry | `/v1/task-registry/tasks/:p/cancel` | `routes/task-agent-routes.ts:124` |
-| tasks | `/v1/tasks` | `routes/workspace-routes.ts:157` |
-| tasks | `/v1/tasks/:p` | `routes/workspace-routes.ts:152` |
-| tasks | `/v1/tasks/:p/children` | `routes/workspace-routes.ts:147` |
-| tts | `/v1/tts/health` | `routes/task-agent-routes.ts:407` |
-| tts | `/v1/tts/personas` | `routes/task-agent-routes.ts:354` |
-| tts | `/v1/tts/personas/:p` | `routes/task-agent-routes.ts:373` |
-| tts | `/v1/tts/personas/:p/bind` | `routes/task-agent-routes.ts:422` |
-| tts | `/v1/tts/personas/:p/default` | `routes/task-agent-routes.ts:413` |
-| tts | `/v1/tts/personas/bindings` | `routes/task-agent-routes.ts:368` |
-| tts | `/v1/tts/personas/default` | `routes/task-agent-routes.ts:364` |
-| tts | `/v1/tts/providers` | `routes/task-agent-routes.ts:337` |
-| tts | `/v1/tts/providers/:p/config` | `routes/task-agent-routes.ts:343` |
-| tts | `/v1/tts/stop` | `routes/task-agent-routes.ts:403` |
-| tts | `/v1/tts/synthesize` | `routes/task-agent-routes.ts:399` |
-| user | `/v1/user` | `app/src/ai/ModelManagementAPI.ts:375` |
-| video | `/v1/video/tasks` | `routes/tool-media-routes.ts:175` |
-| videos | `/v1/videos/static` | `routes/tool-media-routes.ts:139` |
-| wechat | `/v1/wechat/cli-status` | `routes/channel-surface-routes.ts:54` |
-| workspaces | `/v1/workspaces` | `routes/workspace-routes.ts:73` |
+- 生成物：[endpoint-inventory.md](generated/endpoint-inventory.md)（客户端 `client/src/services/endpoints.ts` + 后端 `app/src/infrastructure/http/handlers/routes/` 与 `app/src/ai/ModelManagementAPI.ts` 对拍；含仅前端/仅后端摘要）
+- 重新生成：`cd app && bun run docs:gen`；CI 校验：`cd app && bun run docs:check`
+- 契约解释（鉴权、错误模型、参数/响应/状态码与限制）仍在本文件按域维护；端点是否实现/两侧是否齐备以生成物与 `lint:doc-api` 为准。
 
 ---
 
@@ -1544,6 +1302,7 @@ data: {"type":"done","result":{...}}
 
 | 版本 | 日期 | 变更 |
 |------|------|------|
+| 2.14.0 | 2026-12-25 | 文档漂移治理 Phase 0-2：§2 Tauri 命令与 §3.35 全量端点改为引用自动生成清单（`.trae/docs/generated/`）；退役 §3.35/§3.36 手写附录；新增 docs:gen/docs:check 与 lint:doc-* 门禁 |
 | 2.13.1 | 2026-12-25 | §3.37 明确 `/v1/app/info` 新增 `modules.enabled/disabled` 启停快照字段（前端启动同步隐藏被禁用模块导航） |
 | 2.13.0 | 2026-12-25 | 补录 §3.35 前端在用未展开接口索引（86 条）与 §3.36 后端已注册未展开接口索引（152 条）；正文缺口状态如实标注 |
 | 2.12.0 | 2026-12-25 | 新增 §3.34 会话系统升级接口（observation / turn-outline / events/search / 全日志 stats / read-state / archive / lineage / 持久化输入队列）|

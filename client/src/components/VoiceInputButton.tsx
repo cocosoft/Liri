@@ -638,10 +638,7 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
           setRecordingSeconds(0);
 
           // 流式路径已拿到 final（或仍在处理中）→ 最终转录由 onFinal 处理，不重复文件级转写
-          if (
-            streamingFinalizedRef.current ||
-            streamingActiveRef.current
-          ) {
+          if (streamingFinalizedRef.current || streamingActiveRef.current) {
             if (!streamingFinalizedRef.current) {
               useVoiceStore.setState({ subtitleStatus: "processing" });
             }

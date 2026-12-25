@@ -38,6 +38,9 @@ const fakeSpawn = ((cmd: string, args: string[]) => {
   return makeFakeChild();
 }) as unknown as SpawnFn;
 
+const delay = (ms: number): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, ms));
+
 setSpawnImpl(fakeSpawn);
 
 afterEach(() => {
@@ -66,10 +69,10 @@ describe('PCMAudioPlayer', () => {
       settled = true;
     });
 
-    await Bun.sleep(100);
+    await delay(100);
     expect(spawnCalls).toHaveLength(1);
     const child = children[0]!;
-    await Bun.sleep(1600);
+    await delay(1600);
     expect(settled).toBe(false);
     expect(child.killed).toBe(false);
 
@@ -82,7 +85,7 @@ describe('PCMAudioPlayer', () => {
   it('stop 立即终止当前播放进程', async () => {
     const player = makePlayer();
     const playPromise = player.play(Buffer.alloc(16000 * 2));
-    await Bun.sleep(50);
+    await delay(50);
     const child = children[0]!;
 
     player.stop();

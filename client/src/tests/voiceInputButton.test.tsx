@@ -43,7 +43,10 @@ class FakeAudioContext {
 }
 
 class FakeAudioWorkletNode {
-  port = { onmessage: null as ((e: MessageEvent) => void) | null, close: vi.fn() };
+  port = {
+    onmessage: null as ((e: MessageEvent) => void) | null,
+    close: vi.fn(),
+  };
   connect = vi.fn();
   disconnect = vi.fn();
 }
@@ -63,7 +66,9 @@ class FakeMediaRecorder {
   });
   stop = vi.fn(() => {
     this.state = "inactive";
-    this.ondataavailable?.({ data: new Blob(["audio"], { type: "audio/webm" }) });
+    this.ondataavailable?.({
+      data: new Blob(["audio"], { type: "audio/webm" }),
+    });
     this.onstop?.();
   });
   constructor(_stream: MediaStream, _options?: MediaRecorderOptions) {
@@ -103,7 +108,10 @@ beforeEach(() => {
   vi.stubGlobal("AudioContext", FakeAudioContext);
   vi.stubGlobal("AudioWorkletNode", FakeAudioWorkletNode);
   vi.stubGlobal("MediaRecorder", FakeMediaRecorder);
-  vi.stubGlobal("requestAnimationFrame", vi.fn(() => 1));
+  vi.stubGlobal(
+    "requestAnimationFrame",
+    vi.fn(() => 1),
+  );
   vi.stubGlobal("cancelAnimationFrame", vi.fn());
   Object.defineProperty(URL, "createObjectURL", {
     value: vi.fn(() => "blob:test-worklet"),
@@ -125,7 +133,9 @@ afterEach(() => {
 
 describe("VoiceInputButton · 快速点按", () => {
   it("健康检测期间松手后不再取流/创建 Recorder，麦克风不残留", async () => {
-    const getUserMedia = vi.fn().mockImplementation(async () => makeStream().stream);
+    const getUserMedia = vi
+      .fn()
+      .mockImplementation(async () => makeStream().stream);
     setMediaDevices({ getUserMedia });
     // 旧实现会在录音后调用 store.startRecording() 连接 /voice；测试里不得真连网
     vi.stubGlobal(
@@ -168,7 +178,9 @@ describe("VoiceInputButton · 快速点按", () => {
 describe("VoiceInputButton · 流式终态", () => {
   it("onFinal 先于松手到达时，不重复文件转写/重复提交", async () => {
     resetStore(true);
-    const getUserMedia = vi.fn().mockImplementation(async () => makeStream().stream);
+    const getUserMedia = vi
+      .fn()
+      .mockImplementation(async () => makeStream().stream);
     setMediaDevices({ getUserMedia });
     const transcribeSpy = vi
       .spyOn(voiceService, "transcribe")

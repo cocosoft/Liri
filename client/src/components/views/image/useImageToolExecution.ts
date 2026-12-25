@@ -7,6 +7,7 @@
 import { useState, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { imageService, clearImageCache } from "../../../services/imageService";
+import { fileService } from "../../../services/fileService";
 import {
   analyzeImage,
   getVisionDiagnostics,
@@ -174,6 +175,28 @@ export function useImageToolExecution(gallery: GalleryAPI) {
     [gallery, selectedModel, t],
   );
 
+  /** 分析 PDF（上传到附件目录 → image_analysis(action=pdf) 首页渲染+完整分析） */
+  const handlePdfAnalyze = useCallback(
+    async (file: File) => {
+      setToolLoading(true);
+      setError(null);
+      setAnalysisResult(null);
+      try {
+        const uploaded = await fileService.upload(file);
+        const result = await analyzeImage("pdf", uploaded.path, {});
+        setAnalysisResult(result);
+        setSuccess(t("image.pdfAnalysisComplete"));
+      } catch (err) {
+        setError(
+          err instanceof Error ? err.message : t("image.toolExecutionFailed"),
+        );
+      } finally {
+        setToolLoading(false);
+      }
+    },
+    [t],
+  );
+
   /** 运行视觉能力诊断（本地引擎/worker 模型/云端配置），结果复用分析结果面板 */
   const handleDiagnostics = useCallback(async () => {
     setToolLoading(true);
@@ -229,6 +252,7 @@ export function useImageToolExecution(gallery: GalleryAPI) {
     handleSelectGalleryImage,
     handleDeleteImage,
     handleToolExecute,
+    handlePdfAnalyze,
     handleDiagnostics,
     handleUploaded,
     handleResume,

@@ -23,6 +23,7 @@ import { handleError } from '@openliri/infra/error';
 import { STTRegistry } from '@openliri/service/services/voice/services/sttRegistry';
 import {
   STT_MIN_TRANSCRIBE_BYTES,
+  STT_STREAM_WINDOW_SECONDS,
   trimAudioWindow,
 } from '@openliri/service/services/voice/services/audioWindow';
 import { upgradeToVoiceConnection } from './upgrade';
@@ -47,7 +48,9 @@ interface STTSessionConfig {
  * 累积 PCM → 节流转写（interim）→ finalize 最终转录
  */
 class STTStreamSession {
-  private audioBuffer: Buffer = Buffer.alloc(0);
+  /** 分片缓冲：避免每个二进制块 Buffer.concat 造成 O(n²) 复制 */
+  private audioChunks: Buffer[] = [];
+  private bufferedBytes = 0;
   private config: STTSessionConfig = {};
   private configured = false;
   private finalized = false;
@@ -97,10 +100,31 @@ class STTStreamSession {
     }
 
     if (type === 'abort') {
-      this.audioBuffer = Buffer.alloc(0);
+      this.audioChunks = [];
+      this.bufferedBytes = 0;
       this.conn.close(1000, 'aborted');
       this.remove(this.conn.id);
       return;
+    }
+  }
+
+  /** 追加音频分片并保持最近 STT_STREAM_WINDOW_SECONDS 滑窗 */
+  private appendAudio(data: Buffer): void {
+    this.audioChunks.push(data);
+    this.bufferedBytes += data.length;
+    const maxBytes = STT_STREAM_WINDOW_SECONDS * 16000 * 2;
+    let excess = this.bufferedBytes - maxBytes;
+    while (excess > 0 && this.audioChunks.length > 0) {
+      const first = this.audioChunks[0]!;
+      if (first.length <= excess) {
+        this.audioChunks.shift();
+        this.bufferedBytes -= first.length;
+        excess -= first.length;
+      } else {
+        this.audioChunks[0] = first.subarray(excess);
+        this.bufferedBytes -= excess;
+        excess = 0;
+      }
     }
   }
 
@@ -108,10 +132,8 @@ class STTStreamSession {
     if (!this.configured || this.finalized || data.length === 0) return;
     this.lastActivityAt = Date.now();
     this.receivedBytes += data.length;
-    this.audioBuffer = Buffer.concat([this.audioBuffer, data]);
-    // 内存保护（§6 同类防御）：audioBuffer 只保留最近 STT_MAX_TRANSCRIBE_SECONDS 音频（滑窗），
-    // 防止异常/长时推流导致内存无限增长；转录目标恒为"最近 30s"，与 trimSnapshot 语义一致
-    this.audioBuffer = this.trimSnapshot();
+    // 内存保护（§6 同类防御）：只保留最近 30s 音频；分片累积仅在需要转写时拼接
+    this.appendAudio(data);
 
     // 节流：按自上次 interim 以来的新增字节（或时间）触发，避免滑窗满后每块都整段重转
     const newBytes = this.receivedBytes - this.lastInterimBytes;
@@ -139,7 +161,12 @@ class STTStreamSession {
 
   /** 截取用于转写的音频快照（限长取尾，复用共享滑窗口径） */
   private trimSnapshot(): Buffer {
-    return trimAudioWindow(this.audioBuffer);
+    if (this.audioChunks.length === 0) return Buffer.alloc(0);
+    const merged =
+      this.audioChunks.length === 1
+        ? this.audioChunks[0]!
+        : Buffer.concat(this.audioChunks, this.bufferedBytes);
+    return trimAudioWindow(merged);
   }
 
   /** 执行一次转写并回推结果 */

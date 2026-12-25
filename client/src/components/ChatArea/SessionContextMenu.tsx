@@ -17,6 +17,8 @@ interface SessionContextMenuProps {
   onRename: (sessionId: string) => void;
   onCopyId: (sessionId: string) => void;
   onExport: (sessionId: string, format: "json" | "md") => void;
+  /** 2026-12-25：复制跨会话 canonical mention */
+  onCopyReference?: (sessionId: string) => void;
   /** 2026-12-25：服务端脱敏转录导出（JSON） */
   onExportTranscript?: (sessionId: string) => void;
   onTogglePin: (sessionId: string) => void;
@@ -35,6 +37,7 @@ function SessionContextMenu({
   onRename,
   onCopyId,
   onExport,
+  onCopyReference,
   onExportTranscript,
   onTogglePin,
   onCompact,
@@ -80,6 +83,14 @@ function SessionContextMenu({
       >
         📋 {t("chat.copySessionId", "复制会话 ID")}
       </button>
+      {onCopyReference && (
+        <button
+          onClick={() => onCopyReference(sessionId)}
+          className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+        >
+          🔗 {t("chat.copySessionReference", "复制会话引用")}
+        </button>
+      )}
       {onShowDetail && (
         <button
           onClick={() => onShowDetail(sessionId)}

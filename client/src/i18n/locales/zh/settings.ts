@@ -1491,6 +1491,7 @@ const zhSettings = {
     diagnosticsComplete: "视觉能力诊断完成",
     copyResult: "复制结果",
     copied: "已复制",
+    downloadResult: "下载结果",
     browserVisionAnalysis: "浏览器视觉分析",
     desktopScreenshotAnalysis: "桌面截图分析",
     desktopAnalysisFailed: "视觉分析失败（仅返回截图信息）",

@@ -13,7 +13,7 @@ import AnalysisResultCard from "./analysis/AnalysisResultCard";
 import VideoAnalysisResult from "./analysis/VideoAnalysisResult";
 import BrowserVisionResult from "./analysis/BrowserVisionResult";
 import ComputerScreenshotResult from "./analysis/ComputerScreenshotResult";
-import { visionResultToText } from "./visionResultText";
+import { downloadVisionText, visionResultToText } from "./visionResultText";
 
 interface Props {
   data: Record<string, unknown>;
@@ -60,7 +60,16 @@ export default function VisionResultCard({ data, toolName }: Props) {
 
   return (
     <div className="space-y-1">
-      <div className="flex justify-end">
+      <div className="flex justify-end gap-2">
+        <button
+          type="button"
+          onClick={() =>
+            downloadVisionText("vision-result.txt", visionResultToText(data))
+          }
+          className="text-[10px] text-gray-400 hover:text-gray-200 bg-transparent border-0 cursor-pointer underline-offset-2 hover:underline"
+        >
+          {t("image.downloadResult")}
+        </button>
         <button
           type="button"
           onClick={handleCopy}

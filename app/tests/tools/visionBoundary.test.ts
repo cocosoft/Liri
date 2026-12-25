@@ -357,11 +357,13 @@ describe('视觉能力域边界（R49）', () => {
     expect(modal).toContain('handleCopyAll');
   });
 
-  it('共享视觉结果卡支持复制结果文本', () => {
+  it('共享视觉结果卡支持复制与下载结果文本', () => {
     const card = read('client/src/components/vision/VisionResultCard.tsx');
     expect(card).toContain('visionResultToText');
+    expect(card).toContain('downloadVisionText');
     expect(card).toContain('navigator.clipboard');
     expect(card).toContain('image.copyResult');
+    expect(card).toContain('image.downloadResult');
   });
 
   it('媒体详情可查看已保存的单项批量分析结果', () => {

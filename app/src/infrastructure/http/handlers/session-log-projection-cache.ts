@@ -20,5 +20,8 @@ export function getSessionProjectionPersistentCache<
 export async function clearSessionProjectionCache(
   sessionId: string
 ): Promise<void> {
-  await getSessionProjectionPersistentCache<unknown>().removeSession(sessionId);
+  const cache = getSessionProjectionPersistentCache<unknown>();
+  await cache.removeSession(sessionId);
+  // 全局事件索引快照覆盖多会话；任一会话删除即失效，下次查询重建
+  await cache.removeSession('__global__');
 }

@@ -11,10 +11,7 @@ import type {
 } from "../types";
 import { http as apiHttp } from "./httpClient";
 import { normalizeMessageList } from "./sessionNormalize";
-import {
-  tryTauri,
-  createMemorySessionService,
-} from "./sessionTauriFallback";
+import { tryTauri, createMemorySessionService } from "./sessionTauriFallback";
 import { ENDPOINTS } from "./endpoints";
 import { createLogger } from "../utils/logger";
 import { handleClientError } from "../utils/handleError";
@@ -37,15 +34,23 @@ export function isUsingFallback(): boolean {
   return _isUsingFallback;
 }
 
-export { getSessionRuntimeStatus, stopSessionStream } from "./sessionRuntimeService";
+export {
+  getSessionRuntimeStatus,
+  stopSessionStream,
+} from "./sessionRuntimeService";
 export type { SessionRuntimeStatus } from "./sessionRuntimeService";
 
 export type { SessionRoundSummary } from "./sessionContracts";
 import type { SessionRoundSummary } from "./sessionContracts";
 import { flattenSession } from "./sessionFlatten";
+import { sessionAttachmentService } from "./sessionAttachmentService";
+import { sessionInputQueueService } from "./sessionInputQueueService";
 
 // ─── 消息列表规范化：收敛后端响应包装差异 ───
-export { normalizeMessageList, normalizeEventsForReplay } from "./sessionNormalize";
+export {
+  normalizeMessageList,
+  normalizeEventsForReplay,
+} from "./sessionNormalize";
 
 const markMemoryFallback = () => {
   _isUsingFallback = true;
@@ -57,10 +62,7 @@ const markMemoryFallback = () => {
  * @param options 可选：绑定模型ID、工作空间ID
  */
 export type { MessageSearchHit, MessageSearchMeta } from "./sessionContracts";
-import type {
-  MessageSearchHit,
-  MessageSearchMeta,
-} from "./sessionContracts";
+import type { MessageSearchHit, MessageSearchMeta } from "./sessionContracts";
 
 export const sessionService = {
   /**
@@ -342,15 +344,22 @@ export const sessionService = {
 
   /** 2026-12-25：会话读取切面 opening 快照（observation + liveTurnSnapshot） */
   getObservation: (sessionId: string): Promise<unknown> => {
-    return getOTelTracing().asyncWrap("services:session:observation", async () => {
-      const res = await apiHttp.get<unknown>(
-        ENDPOINTS.session.observation(sessionId),
-      );
-      if (!res.ok || !res.data) {
-        throw new Error(typeof res.error === "string" && res.error ? res.error : i18n.t("chat.sessionObservationFailed"));
-      }
-      return res.data;
-    });
+    return getOTelTracing().asyncWrap(
+      "services:session:observation",
+      async () => {
+        const res = await apiHttp.get<unknown>(
+          ENDPOINTS.session.observation(sessionId),
+        );
+        if (!res.ok || !res.data) {
+          throw new Error(
+            typeof res.error === "string" && res.error
+              ? res.error
+              : i18n.t("chat.sessionObservationFailed"),
+          );
+        }
+        return res.data;
+      },
+    );
   },
 
   /** 2026-12-25：全日志 turn outline */
@@ -372,29 +381,36 @@ export const sessionService = {
     eventRevision: string;
     hasMore?: boolean;
   }> => {
-    return getOTelTracing().asyncWrap("services:session:turnOutline", async () => {
-      const params: Record<string, string> = {};
-      if (limit !== undefined) params.limit = String(limit);
-      const res = await apiHttp.get<{
-        turns: Array<{
-          turnIndex: number;
-          turnId?: string;
-          startSeq: number;
-          endSeq: number | null;
-          status: "open" | "settled";
-          userPreview: string;
-          assistantPreview: string;
-        }>;
-        totalTurns: number;
-        lastSeq: number;
-        eventRevision: string;
-        hasMore?: boolean;
-      }>(ENDPOINTS.session.turnOutline(sessionId), { params });
-      if (!res.ok || !res.data) {
-        throw new Error(typeof res.error === "string" && res.error ? res.error : i18n.t("chat.sessionTurnOutlineFailed"));
-      }
-      return res.data;
-    });
+    return getOTelTracing().asyncWrap(
+      "services:session:turnOutline",
+      async () => {
+        const params: Record<string, string> = {};
+        if (limit !== undefined) params.limit = String(limit);
+        const res = await apiHttp.get<{
+          turns: Array<{
+            turnIndex: number;
+            turnId?: string;
+            startSeq: number;
+            endSeq: number | null;
+            status: "open" | "settled";
+            userPreview: string;
+            assistantPreview: string;
+          }>;
+          totalTurns: number;
+          lastSeq: number;
+          eventRevision: string;
+          hasMore?: boolean;
+        }>(ENDPOINTS.session.turnOutline(sessionId), { params });
+        if (!res.ok || !res.data) {
+          throw new Error(
+            typeof res.error === "string" && res.error
+              ? res.error
+              : i18n.t("chat.sessionTurnOutlineFailed"),
+          );
+        }
+        return res.data;
+      },
+    );
   },
 
   /** 2026-12-25：全日志结构化事件搜索 */
@@ -424,153 +440,44 @@ export const sessionService = {
     nextCursor?: string;
     eventRevision: string;
   }> => {
-    return getOTelTracing().asyncWrap("services:session:searchEvents", async () => {
-      const params: Record<string, string> = { q: opts.q };
-      if (opts.types?.length) params.types = opts.types.join(",");
-      if (opts.kinds?.length) params.kinds = opts.kinds.join(",");
-      if (opts.surfaces?.length) params.surface = opts.surfaces.join(",");
-      if (opts.limit !== undefined) params.limit = String(opts.limit);
-      if (opts.cursor) params.cursor = opts.cursor;
-      const res = await apiHttp.get<{
-        hits: Array<{
-          seq: number;
-          type: string;
-          time: number;
-          role?: string;
-          toolName?: string;
-          messageId?: string;
-          surface: "current" | "shadowed" | "log-only";
-          snippet: string;
-          score: number;
-        }>;
-        total: number;
-        nextCursor?: string;
-        eventRevision: string;
-      }>(ENDPOINTS.session.eventsSearch(sessionId), { params });
-      if (!res.ok || !res.data) {
-        throw new Error(typeof res.error === "string" && res.error ? res.error : i18n.t("chat.sessionEventSearchFailed"));
-      }
-      return res.data;
-    });
-  },
-
-  /** 2026-12-25：线程级附件注册表 API（type + identityKey 幂等） */
-  listSessionAttachments: (
-    sessionId: string,
-    opts?: { type?: string; limit?: number; cursor?: string },
-  ): Promise<{
-    items: Array<{
-      type: string;
-      identityKey: string;
-      payload: Record<string, unknown>;
-      createdAt: number;
-      updatedAt: number;
-    }>;
-    total: number;
-    nextCursor?: string;
-  }> => {
     return getOTelTracing().asyncWrap(
-      "services:session:listSessionAttachments",
+      "services:session:searchEvents",
       async () => {
-        const params: Record<string, string> = {};
-        if (opts?.type) params.type = opts.type;
-        if (opts?.limit !== undefined) params.limit = String(opts.limit);
-        if (opts?.cursor) params.cursor = opts.cursor;
+        const params: Record<string, string> = { q: opts.q };
+        if (opts.types?.length) params.types = opts.types.join(",");
+        if (opts.kinds?.length) params.kinds = opts.kinds.join(",");
+        if (opts.surfaces?.length) params.surface = opts.surfaces.join(",");
+        if (opts.limit !== undefined) params.limit = String(opts.limit);
+        if (opts.cursor) params.cursor = opts.cursor;
         const res = await apiHttp.get<{
-          items: Array<{
+          hits: Array<{
+            seq: number;
             type: string;
-            identityKey: string;
-            payload: Record<string, unknown>;
-            createdAt: number;
-            updatedAt: number;
+            time: number;
+            role?: string;
+            toolName?: string;
+            messageId?: string;
+            surface: "current" | "shadowed" | "log-only";
+            snippet: string;
+            score: number;
           }>;
           total: number;
           nextCursor?: string;
-        }>(ENDPOINTS.session.sessionAttachments(sessionId), { params });
+          eventRevision: string;
+        }>(ENDPOINTS.session.eventsSearch(sessionId), { params });
         if (!res.ok || !res.data) {
-          throw new Error(res.error?.message || "读取会话附件失败");
+          throw new Error(
+            typeof res.error === "string" && res.error
+              ? res.error
+              : i18n.t("chat.sessionEventSearchFailed"),
+          );
         }
         return res.data;
       },
     );
   },
 
-  upsertSessionAttachment: (
-    sessionId: string,
-    input: {
-      type: string;
-      identityKey: string;
-      payload: Record<string, unknown>;
-      expectedMetadataRevision?: number;
-    },
-  ): Promise<{
-    attachment: {
-      type: string;
-      identityKey: string;
-      payload: Record<string, unknown>;
-      createdAt: number;
-      updatedAt: number;
-    };
-    created: boolean;
-  }> => {
-    return getOTelTracing().asyncWrap(
-      "services:session:upsertSessionAttachment",
-      async () => {
-        const res = await apiHttp.put<{
-          attachment: {
-            type: string;
-            identityKey: string;
-            payload: Record<string, unknown>;
-            createdAt: number;
-            updatedAt: number;
-          };
-          created: boolean;
-        }>(ENDPOINTS.session.sessionAttachments(sessionId), input);
-        if (!res.ok || !res.data) {
-          throw new Error(res.error?.message || "写入会话附件失败");
-        }
-        return res.data;
-      },
-    );
-  },
-
-  removeSessionAttachment: (
-    sessionId: string,
-    type: string,
-    identityKey: string,
-  ): Promise<{ removed: boolean }> => {
-    return getOTelTracing().asyncWrap(
-      "services:session:removeSessionAttachment",
-      async () => {
-        const res = await apiHttp.delete<{ removed: boolean }>(
-          ENDPOINTS.session.sessionAttachment(sessionId, type, identityKey),
-        );
-        if (!res.ok || !res.data) {
-          throw new Error(res.error?.message || "删除会话附件失败");
-        }
-        return res.data;
-      },
-    );
-  },
-
-  findSessionAttachmentOwners: (
-    type: string,
-    identityKey: string,
-  ): Promise<{ sessionIds: string[] }> => {
-    return getOTelTracing().asyncWrap(
-      "services:session:findSessionAttachmentOwners",
-      async () => {
-        const res = await apiHttp.get<{ sessionIds: string[] }>(
-          ENDPOINTS.session.sessionAttachmentOwners,
-          { params: { type, identityKey } },
-        );
-        if (!res.ok || !res.data) {
-          throw new Error(res.error?.message || "查询附件所属会话失败");
-        }
-        return res.data;
-      },
-    );
-  },
+  ...sessionAttachmentService,
 
   /** 2026-12-25：turn 级就地回退（append-only 区间替换，旧事件保留） */
   revertSessionToTurn: (
@@ -784,9 +691,7 @@ export const sessionService = {
             : undefined,
         );
       }
-      throw new Error(
-        res.error?.message || "更新会话分区失败",
-      );
+      throw new Error(res.error?.message || "更新会话分区失败");
     }
   },
 
@@ -802,15 +707,10 @@ export const sessionService = {
     return getOTelTracing().asyncWrap(
       "services:session:batchUpdateSection",
       async () => {
-        const { applySectionBatch } = await import(
-          "../utils/sessionSectionBatch"
-        );
+        const { applySectionBatch } =
+          await import("../utils/sessionSectionBatch");
         return applySectionBatch(ids, section, (id, next) =>
-          sessionService.updateSection(
-            id,
-            next,
-            expectedRevisions?.[id],
-          ),
+          sessionService.updateSection(id, next, expectedRevisions?.[id]),
         );
       },
     );
@@ -1054,7 +954,10 @@ export const sessionService = {
           revision?: string;
           staleCursor?: boolean;
           searchedSessions?: number;
-          filteredSessions?: { archivedExcluded: number; moduleExcluded: number };
+          filteredSessions?: {
+            archivedExcluded: number;
+            moduleExcluded: number;
+          };
           truncated?: boolean;
           truncationReasons?: string[];
         }>(ENDPOINTS.session.allEventsSearch, { params });
@@ -1080,19 +983,26 @@ export const sessionService = {
     lastSeq: number;
     hasUnread: boolean;
   }> => {
-    return getOTelTracing().asyncWrap("services:session:readState", async () => {
-      const res = await apiHttp.get<{
-        sessionId: string;
-        lastReadSeq: number;
-        lastReadAt?: number;
-        lastSeq: number;
-        hasUnread: boolean;
-      }>(ENDPOINTS.session.readState(sessionId));
-      if (!res.ok || !res.data) {
-        throw new Error(typeof res.error === "string" && res.error ? res.error : i18n.t("chat.sessionReadStateGetFailed"));
-      }
-      return res.data;
-    });
+    return getOTelTracing().asyncWrap(
+      "services:session:readState",
+      async () => {
+        const res = await apiHttp.get<{
+          sessionId: string;
+          lastReadSeq: number;
+          lastReadAt?: number;
+          lastSeq: number;
+          hasUnread: boolean;
+        }>(ENDPOINTS.session.readState(sessionId));
+        if (!res.ok || !res.data) {
+          throw new Error(
+            typeof res.error === "string" && res.error
+              ? res.error
+              : i18n.t("chat.sessionReadStateGetFailed"),
+          );
+        }
+        return res.data;
+      },
+    );
   },
 
   markRead: (
@@ -1116,7 +1026,11 @@ export const sessionService = {
         hasUnread: boolean;
       }>(ENDPOINTS.session.readState(sessionId), body);
       if (!res.ok || !res.data) {
-        throw new Error(typeof res.error === "string" && res.error ? res.error : i18n.t("chat.sessionReadStateUpdateFailed"));
+        throw new Error(
+          typeof res.error === "string" && res.error
+            ? res.error
+            : i18n.t("chat.sessionReadStateUpdateFailed"),
+        );
       }
       return res.data;
     });
@@ -1129,20 +1043,33 @@ export const sessionService = {
         ENDPOINTS.session.archive(sessionId),
         {},
       );
-      if (!res.ok) throw new Error(typeof res.error === "string" && res.error ? res.error : i18n.t("chat.sessionArchiveFailed"));
+      if (!res.ok)
+        throw new Error(
+          typeof res.error === "string" && res.error
+            ? res.error
+            : i18n.t("chat.sessionArchiveFailed"),
+        );
       return res.data ?? { ok: true };
     });
   },
 
   unarchive: (sessionId: string): Promise<{ ok: boolean }> => {
-    return getOTelTracing().asyncWrap("services:session:unarchive", async () => {
-      const res = await apiHttp.post<{ ok: boolean }>(
-        ENDPOINTS.session.unarchive(sessionId),
-        {},
-      );
-      if (!res.ok) throw new Error(typeof res.error === "string" && res.error ? res.error : i18n.t("chat.sessionUnarchiveFailed"));
-      return res.data ?? { ok: true };
-    });
+    return getOTelTracing().asyncWrap(
+      "services:session:unarchive",
+      async () => {
+        const res = await apiHttp.post<{ ok: boolean }>(
+          ENDPOINTS.session.unarchive(sessionId),
+          {},
+        );
+        if (!res.ok)
+          throw new Error(
+            typeof res.error === "string" && res.error
+              ? res.error
+              : i18n.t("chat.sessionUnarchiveFailed"),
+          );
+        return res.data ?? { ok: true };
+      },
+    );
   },
 
   getLineage: (
@@ -1163,127 +1090,17 @@ export const sessionService = {
         children: Array<{ id: string; title?: string }>;
       }>(ENDPOINTS.session.lineage(sessionId));
       if (!res.ok || !res.data) {
-        throw new Error(typeof res.error === "string" && res.error ? res.error : i18n.t("chat.sessionLineageFailed"));
+        throw new Error(
+          typeof res.error === "string" && res.error
+            ? res.error
+            : i18n.t("chat.sessionLineageFailed"),
+        );
       }
       return res.data;
     });
   },
 
-  getInputQueue: (
-    sessionId: string,
-  ): Promise<{
-    items: Array<{
-      inputId: string;
-      text: string;
-      source: string;
-      status: string;
-      createdAt: number;
-    }>;
-    eventRevision?: string;
-  }> => {
-    return getOTelTracing().asyncWrap("services:session:inputQueue", async () => {
-      const res = await apiHttp.get<{
-        items: Array<{
-          inputId: string;
-          text: string;
-          source: string;
-          status: string;
-          createdAt: number;
-        }>;
-        eventRevision?: string;
-      }>(ENDPOINTS.session.inputQueue(sessionId));
-      if (!res.ok || !res.data) {
-        throw new Error(typeof res.error === "string" && res.error ? res.error : i18n.t("chat.sessionInputQueueFailed"));
-      }
-      return res.data;
-    });
-  },
-
-  /** 2026-12-25：编辑 queued 输入 */
-  updateInputQueueItem: (
-    sessionId: string,
-    inputId: string,
-    text: string,
-  ): Promise<{ ok: boolean; sessionId: string; inputId: string; text: string }> => {
-    return getOTelTracing().asyncWrap(
-      "services:session:inputQueueUpdate",
-      async () => {
-        const res = await apiHttp.patch<{
-          ok: boolean;
-          sessionId: string;
-          inputId: string;
-          text: string;
-        }>(ENDPOINTS.session.inputQueueItem(sessionId, inputId), { text });
-        if (!res.ok || !res.data) {
-          throw new Error(res.error?.message || "编辑队列输入失败");
-        }
-        return res.data;
-      },
-    );
-  },
-
-  /** 2026-12-25：重排 queued 输入 */
-  reorderInputQueue: (
-    sessionId: string,
-    inputIds: string[],
-  ): Promise<{ ok: boolean; sessionId: string; inputIds: string[] }> => {
-    return getOTelTracing().asyncWrap(
-      "services:session:inputQueueReorder",
-      async () => {
-        const res = await apiHttp.post<{
-          ok: boolean;
-          sessionId: string;
-          inputIds: string[];
-        }>(ENDPOINTS.session.inputQueueReorder(sessionId), { inputIds });
-        if (!res.ok || !res.data) {
-          throw new Error(res.error?.message || "重排队列输入失败");
-        }
-        return res.data;
-      },
-    );
-  },
-
-  /** 2026-12-25：提前开始 queued 输入 */
-  startInputQueueItem: (
-    sessionId: string,
-    inputId: string,
-  ): Promise<{
-    ok: boolean;
-    sessionId: string;
-    inputId: string;
-    started: boolean;
-    promoted: boolean;
-  }> => {
-    return getOTelTracing().asyncWrap(
-      "services:session:inputQueueStart",
-      async () => {
-        const res = await apiHttp.post<{
-          ok: boolean;
-          sessionId: string;
-          inputId: string;
-          started: boolean;
-          promoted: boolean;
-        }>(ENDPOINTS.session.inputQueueStart(sessionId, inputId));
-        if (!res.ok || !res.data) {
-          throw new Error(res.error?.message || "开始队列输入失败");
-        }
-        return res.data;
-      },
-    );
-  },
-
-  cancelQueuedInput: (
-    sessionId: string,
-    inputId: string,
-  ): Promise<{ ok: boolean }> => {
-    return getOTelTracing().asyncWrap("services:session:cancelInput", async () => {
-      const res = await apiHttp.delete<{ ok: boolean }>(
-        ENDPOINTS.session.steerCancel(sessionId, inputId),
-      );
-      if (!res.ok) throw new Error(typeof res.error === "string" && res.error ? res.error : i18n.t("chat.sessionCancelQueuedInputFailed"));
-      return res.data ?? { ok: true };
-    });
-  },
+  ...sessionInputQueueService,
 
   switch: (id: string): Promise<Session> => {
     return getOTelTracing().asyncWrap(
@@ -1436,7 +1253,10 @@ export const sessionService = {
           logger.warn("rename:Tauri 不可用，降级内存模式（重启后不生效）", {
             id,
           });
-          return createMemorySessionService(markMemoryFallback).rename(id, title);
+          return createMemorySessionService(markMemoryFallback).rename(
+            id,
+            title,
+          );
         }
       },
     );
@@ -1591,8 +1411,7 @@ export const sessionService = {
       if (res.ok && res.data && Array.isArray(res.data.blocks)) {
         return {
           blocks: res.data.blocks,
-          offset:
-            typeof res.data.offset === "number" ? res.data.offset : 0,
+          offset: typeof res.data.offset === "number" ? res.data.offset : 0,
           total: typeof res.data.total === "number" ? res.data.total : 0,
           hasEarlier: res.data.hasEarlier === true,
           hasLater: res.data.hasLater === true,
@@ -2085,5 +1904,3 @@ export const sessionService = {
     return null;
   },
 };
-
-

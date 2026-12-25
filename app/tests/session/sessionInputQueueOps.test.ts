@@ -38,9 +38,7 @@ const baseEvents: LiriEvent[] = [
 
 describe('输入队列编辑/重排/提前开始', () => {
   it('派生队列支持 update 文本与 order 排序，非法状态转换被忽略', () => {
-    expect(
-      validateQueueTransition('queued', 'queued', 'update')
-    ).toBe(true);
+    expect(validateQueueTransition('queued', 'queued', 'update')).toBe(true);
     expect(validateQueueTransition('queued', 'queued')).toBe(false);
     const updated = [
       ...baseEvents,
@@ -91,7 +89,15 @@ describe('输入队列编辑/重排/提前开始', () => {
     });
     expect(
       planSessionInputUpdate(
-        [...baseEvents, ev(3, { inputId: 'i1', status: 'canceled', message: 'first', source: 'user' })],
+        [
+          ...baseEvents,
+          ev(3, {
+            inputId: 'i1',
+            status: 'canceled',
+            message: 'first',
+            source: 'user',
+          }),
+        ],
         'i1',
         'x'
       )

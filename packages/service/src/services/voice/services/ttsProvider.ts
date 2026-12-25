@@ -47,6 +47,8 @@ interface TTSCacheConfig {
   maxEntries: number;
   /** 缓存 TTL（毫秒），默认 10 分钟 */
   ttlMs: number;
+  /** 缓存音频总字节预算，默认 32MB */
+  maxBytes: number;
 }
 
 /**
@@ -72,8 +74,15 @@ class TTSCache {
     this.config = {
       maxEntries: 100,
       ttlMs: 10 * 60 * 1000,
+      maxBytes: 32 * 1024 * 1024,
       ...config,
     };
+  }
+
+  /** 更新缓存配置并立即按新预算驱逐 */
+  configure(config: Partial<TTSCacheConfig>): void {
+    this.config = { ...this.config, ...config };
+    this.evictIfNeeded();
   }
 
   /**
@@ -133,6 +142,8 @@ class TTSCache {
     providerName?: string
   ): void {
     if (!result.success || !result.audioData) return;
+    // 单条音频超过总预算则不缓存，避免写入后立即被驱逐
+    if (result.audioData.length > this.config.maxBytes) return;
 
     const key = this.buildKey(options, providerName);
 
@@ -149,15 +160,25 @@ class TTSCache {
     this.evictIfNeeded();
   }
 
+  private totalAudioBytes(): number {
+    let total = 0;
+    for (const entry of this.store.values()) {
+      total += entry.result.audioData?.length ?? 0;
+    }
+    return total;
+  }
+
   /**
-   * LRU 驱逐
+   * LRU 驱逐（条目数 + 音频总字节预算）
    */
   private evictIfNeeded(): void {
-    while (this.store.size > this.config.maxEntries) {
+    while (
+      this.store.size > this.config.maxEntries ||
+      this.totalAudioBytes() > this.config.maxBytes
+    ) {
       const oldestKey = this.store.keys().next().value;
-      if (oldestKey !== undefined) {
-        this.store.delete(oldestKey);
-      }
+      if (oldestKey === undefined) break;
+      this.store.delete(oldestKey);
     }
   }
 
@@ -1361,7 +1382,7 @@ export class TTSRegistry {
    * 配置 TTS 缓存
    */
   static configureCache(config: Partial<TTSCacheConfig>): void {
-    // 由于 TTSCache 是不可替换的，直接替换内部 store（运行时安全）
+    ttsCache.configure(config);
   }
 
   /**

@@ -301,7 +301,7 @@ describe('buildArgs（D4 参数组装纯函数）', () => {
     gpuLayers: 8,
     contextWindow: 8192,
     kvCache: 'medium',
-    parallel: 1,
+    idleSleepSeconds: 300,
     threads: 4,
     batchSize: 512,
     temperature: 0.7,
@@ -326,9 +326,9 @@ describe('buildArgs（D4 参数组装纯函数）', () => {
     expect(args[args.indexOf('--n-gpu-layers') + 1]).toBe('8');
     expect(args).toContain('--ctx-size');
     expect(args[args.indexOf('--ctx-size') + 1]).toBe('8192');
-    // 2026-12-25：固定并行槽位数（默认 1）避免 llama-server 默认 4 slots 吃满 KV cache
-    expect(args).toContain('--parallel');
-    expect(args[args.indexOf('--parallel') + 1]).toBe('1');
+    // 2026-12-25：空闲休眠（llama-server 内建能力）释放 8GB 级模型的常驻内存
+    expect(args).toContain('--sleep-idle-seconds');
+    expect(args[args.indexOf('--sleep-idle-seconds') + 1]).toBe('300');
     // D1: KV cache 档位 → --cache-type-k/v
     expect(args[args.indexOf('--cache-type-k') + 1]).toBe('q8_0');
     expect(args[args.indexOf('--cache-type-v') + 1]).toBe('q8_0');
@@ -347,12 +347,11 @@ describe('buildArgs（D4 参数组装纯函数）', () => {
     expect(args[args.indexOf('--flash-attn') + 1]).toBe('on');
   });
 
-  it('并行槽位可配置（默认 1；显式配置 2 时传 --parallel 2）', () => {
-    expect(buildArgs(base)[buildArgs(base).indexOf('--parallel') + 1]).toBe(
-      '1'
-    );
-    const two = buildArgs({ ...base, parallel: 2 });
-    expect(two[two.indexOf('--parallel') + 1]).toBe('2');
+  it('空闲休眠秒数可配置（0 = 不启用该参数）', () => {
+    const custom = buildArgs({ ...base, idleSleepSeconds: 120 });
+    expect(custom[custom.indexOf('--sleep-idle-seconds') + 1]).toBe('120');
+    const disabled = buildArgs({ ...base, idleSleepSeconds: 0 });
+    expect(disabled).not.toContain('--sleep-idle-seconds');
   });
 
   it('条件传参：threads/batchSize=0 与未开启高级开关时不拼参数', () => {
@@ -426,8 +425,8 @@ describe('validateConfig（扩展字段校验）', () => {
     expect(mgr.validateConfig({ contextWindow: 511 }).valid).toBe(false);
     expect(mgr.validateConfig({ threads: 1.5 }).valid).toBe(false);
     expect(mgr.validateConfig({ batchSize: -1 }).valid).toBe(false);
-    expect(mgr.validateConfig({ parallel: 0 }).valid).toBe(false);
-    expect(mgr.validateConfig({ parallel: 1.5 }).valid).toBe(false);
+    expect(mgr.validateConfig({ idleSleepSeconds: -1 }).valid).toBe(false);
+    expect(mgr.validateConfig({ idleSleepSeconds: 1.5 }).valid).toBe(false);
     expect(mgr.validateConfig({ repeatPenalty: -0.1 }).valid).toBe(false);
   });
 

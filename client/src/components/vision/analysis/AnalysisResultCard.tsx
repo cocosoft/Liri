@@ -14,6 +14,7 @@ import SimilarityResult from "./SimilarityResult";
 import SegmentResult from "./SegmentResult";
 import DepthResult from "./DepthResult";
 import DiagnosticsResult from "./DiagnosticsResult";
+import PdfPagesResult from "./PdfPagesResult";
 
 interface Props {
   data: Record<string, unknown>;
@@ -35,6 +36,9 @@ export default function AnalysisResultCard({ data }: Props) {
   // 根据 data 的结构判断分析类型
   if (data.diagnostics !== undefined) {
     return <DiagnosticsResult data={data} />;
+  }
+  if (Array.isArray(data.pdfPages)) {
+    return <PdfPagesResult data={data} />;
   }
   if (
     data.similarity !== undefined ||

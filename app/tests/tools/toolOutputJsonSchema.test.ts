@@ -555,7 +555,9 @@ describe('第七批工具出参结构（U-03）', () => {
       'sizeBytes',
       'title',
     ];
-    expect(Object.keys(declared.properties).sort()).toEqual(expected);
+    expect(Object.keys(declared.properties).sort()).toEqual(
+      [...expected, 'files'].sort()
+    );
     expect([...(declared.required ?? [])].sort()).toEqual(expected);
   });
 
@@ -1062,6 +1064,8 @@ describe('第十三批工具出参结构（U-03）', () => {
         'mode',
         'model',
         'objects',
+        'pdfFailedPages',
+        'pdfPages',
         'scores',
         'similarity',
         'text',

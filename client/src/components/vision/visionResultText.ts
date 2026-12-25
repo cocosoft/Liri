@@ -2,6 +2,15 @@
  * visionResultText — 提取视觉结果的可复制/可下载文本
  */
 export function visionResultToText(data: Record<string, unknown>): string {
+  if (Array.isArray(data.pdfPages)) {
+    return data.pdfPages
+      .map((rawPage, idx) => {
+        const page = (rawPage ?? {}) as Record<string, unknown>;
+        const pageNo = typeof page.page === "number" ? page.page : idx + 1;
+        return `Page ${pageNo}\n${visionResultToText(page)}`;
+      })
+      .join("\n\n");
+  }
   const summary = data.summary;
   if (typeof summary === "string" && summary.trim()) {
     const lines = [summary.trim()];

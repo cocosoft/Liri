@@ -995,6 +995,40 @@ export async function handleUpdateNotebookSettings(
   }
 }
 
+export async function handleGetNotebookDigest(
+  req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  try {
+    const parsedUrl = new URL(req.url ?? '/', REQUEST_URL_PARSE_BASE);
+    const rawLimit = Number.parseInt(
+      parsedUrl.searchParams.get('limit') ?? '50',
+      10
+    );
+    const limit = Number.isFinite(rawLimit)
+      ? Math.min(500, Math.max(1, rawLimit))
+      : 50;
+    const summaries = [
+      ...notebookManager.getNotebooks().map(toSummary),
+      ...(await listMarkdownSummaries()),
+    ].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    const entries = summaries.slice(0, limit).map((summary) => ({
+      id: summary.id,
+      title: summary.title,
+      summary: summary.preview,
+      tags: summary.tags,
+      scope: summary.scope,
+      source: summary.source,
+      updatedAt: summary.updatedAt,
+      path: summary.path,
+      format: summary.format,
+    }));
+    writeJson(res, 200, { entries, total: summaries.length });
+  } catch (err) {
+    sendError(res, err, markdownErrorStatus(err));
+  }
+}
+
 export async function handleListNotebookStats(
   _req: http.IncomingMessage,
   res: http.ServerResponse

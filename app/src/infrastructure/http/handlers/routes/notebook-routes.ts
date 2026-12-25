@@ -7,6 +7,7 @@ import {
   handleCreateNotebook,
   handleDeleteNotebook,
   handleGetNotebook,
+  handleGetNotebookDigest,
   handleGetNotebookSettings,
   handleListNotebooks,
   handleListNoteAudit,
@@ -59,6 +60,10 @@ export async function dispatchNotebookRoutes(
   }
   if (method === 'GET' && url === '/v1/notebooks/stats') {
     await handleListNotebookStats(req, res);
+    return true;
+  }
+  if (method === 'GET' && url.startsWith('/v1/notebooks/digest')) {
+    await handleGetNotebookDigest(req, res);
     return true;
   }
   if (method === 'GET' && url.startsWith('/v1/notebooks/audit')) {

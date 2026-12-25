@@ -315,6 +315,24 @@ const PARAGRAPH_FORMAT_FIELDS: FieldDef[] = [
     labelDefault: "段后（磅）",
     type: "number",
   },
+  {
+    name: "left_indent",
+    labelKey: "office.editFieldLeftIndent",
+    labelDefault: "左缩进（cm）",
+    type: "number",
+  },
+  {
+    name: "right_indent",
+    labelKey: "office.editFieldRightIndent",
+    labelDefault: "右缩进（cm）",
+    type: "number",
+  },
+  {
+    name: "first_line_indent",
+    labelKey: "office.editFieldFirstLineIndent",
+    labelDefault: "首行缩进（cm，负值为悬挂）",
+    type: "number",
+  },
 ];
 
 const PAGE_SETUP_FIELDS: FieldDef[] = [
@@ -585,6 +603,24 @@ const FORMAT_SHAPE_FIELDS: FieldDef[] = [
     labelKey: "office.editFieldColor",
     labelDefault: "文字颜色",
     placeholder: "#RRGGBB",
+  },
+  {
+    name: "fill_color",
+    labelKey: "office.editFieldFillColor",
+    labelDefault: "填充色",
+    placeholder: "#RRGGBB 或 none",
+  },
+  {
+    name: "line_color",
+    labelKey: "office.editFieldLineColor",
+    labelDefault: "轮廓颜色",
+    placeholder: "#RRGGBB 或 none",
+  },
+  {
+    name: "line_width",
+    labelKey: "office.editFieldLineWidth",
+    labelDefault: "轮廓宽度（磅）",
+    type: "number",
   },
 ];
 

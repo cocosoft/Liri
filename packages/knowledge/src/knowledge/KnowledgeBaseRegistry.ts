@@ -6,11 +6,14 @@
  * 支持自动扫描目录发现未注册的知识库。
  */
 
-import { join } from 'path';
+import { join, resolve } from 'path';
 import { readFile, writeFile, mkdir, readdir, rename, cp } from 'fs/promises';
 import { existsSync } from 'fs';
 import { getLogger } from '@openliri/infra/monitoring';
-import { resolvePyappHome } from '@openliri/infra/environment';
+import {
+  isPathWithin,
+  resolveKnowledgeDir,
+} from '@openliri/infra/environment';
 import { SimpleMutex } from '@openliri/kernel';
 
 export interface KnowledgeBaseMeta {
@@ -46,6 +49,30 @@ const TRASH_DIRNAME = '.trash-bases';
 
 const logger = getLogger('knowledge:knowledgeBaseRegistry');
 
+/** 非法知识库名称字符：路径分隔符、控制字符、Windows 保留字符 */
+const INVALID_BASE_NAME_RE = /[\\/\u0000-\u001f<>:"|?*]/;
+
+/**
+ * 校验知识库名称（单段安全名称）并返回 trim 后的值；非法则抛错。
+ * 仅做字符级校验，根内约束由调用方结合 knowledgeRoot 再次确认。
+ */
+export function assertValidKnowledgeBaseName(name: string): string {
+  const trimmed = name.trim();
+  if (!trimmed) {
+    throw new Error('非法知识库名称：不能为空');
+  }
+  if (
+    trimmed === '.' ||
+    trimmed === '..' ||
+    trimmed.startsWith('.') ||
+    /[. ]$/.test(trimmed) ||
+    INVALID_BASE_NAME_RE.test(trimmed)
+  ) {
+    throw new Error(`非法知识库名称: ${name}`);
+  }
+  return trimmed;
+}
+
 export class KnowledgeBaseRegistry {
   private knowledgeRoot: string;
   private registryPath: string;
@@ -53,7 +80,7 @@ export class KnowledgeBaseRegistry {
   private writeMutex = new SimpleMutex();
 
   constructor() {
-    this.knowledgeRoot = join(resolvePyappHome(), 'knowledge');
+    this.knowledgeRoot = resolveKnowledgeDir();
     this.registryPath = join(this.knowledgeRoot, REGISTRY_FILENAME);
   }
 
@@ -179,6 +206,19 @@ export class KnowledgeBaseRegistry {
     return all.find((b) => b.name === name) || null;
   }
 
+  /** 校验名称并确保解析后仍在知识库根目录内 */
+  private assertSafeBaseName(name: string): string {
+    const safeName = assertValidKnowledgeBaseName(name);
+    const target = resolve(this.knowledgeRoot, safeName);
+    if (
+      target === resolve(this.knowledgeRoot) ||
+      !isPathWithin(this.knowledgeRoot, target)
+    ) {
+      throw new Error(`非法知识库名称: ${name}`);
+    }
+    return safeName;
+  }
+
   /**
    * 创建新知识库
    */
@@ -187,16 +227,17 @@ export class KnowledgeBaseRegistry {
     label: string,
     icon?: string
   ): Promise<KnowledgeBase> {
+    const safeName = this.assertSafeBaseName(name);
     const data = await this.load();
 
-    if (data.bases[name]) {
-      throw new Error(`知识库 "${name}" 已存在`);
+    if (data.bases[safeName]) {
+      throw new Error(`知识库 "${safeName}" 已存在`);
     }
 
-    const baseDir = join(this.knowledgeRoot, name);
+    const baseDir = join(this.knowledgeRoot, safeName);
     await mkdir(baseDir, { recursive: true });
 
-    data.bases[name] = {
+    data.bases[safeName] = {
       label,
       enabled: true,
       icon: icon || '📁',
@@ -207,15 +248,15 @@ export class KnowledgeBaseRegistry {
     await this.persist();
     this.data = data;
 
-    const docCount = await this.countDocs(name);
+    const docCount = await this.countDocs(safeName);
 
     return {
-      name,
+      name: safeName,
       label,
       enabled: true,
       docCount,
       icon: icon || '📁',
-      createdAt: data.bases[name].createdAt,
+      createdAt: data.bases[safeName].createdAt,
       source: 'user',
     };
   }
@@ -227,30 +268,31 @@ export class KnowledgeBaseRegistry {
     name: string,
     updates: Partial<Pick<KnowledgeBaseMeta, 'label' | 'enabled' | 'icon'>>
   ): Promise<KnowledgeBase> {
+    const safeName = this.assertSafeBaseName(name);
     const data = await this.load();
 
-    if (!data.bases[name]) {
-      throw new Error(`知识库 "${name}" 不存在`);
+    if (!data.bases[safeName]) {
+      throw new Error(`知识库 "${safeName}" 不存在`);
     }
 
-    if (updates.label !== undefined) data.bases[name].label = updates.label;
+    if (updates.label !== undefined) data.bases[safeName].label = updates.label;
     if (updates.enabled !== undefined)
-      data.bases[name].enabled = updates.enabled;
-    if (updates.icon !== undefined) data.bases[name].icon = updates.icon;
+      data.bases[safeName].enabled = updates.enabled;
+    if (updates.icon !== undefined) data.bases[safeName].icon = updates.icon;
 
     await this.persist();
     this.data = data;
 
-    const docCount = await this.countDocs(name);
+    const docCount = await this.countDocs(safeName);
 
     return {
-      name,
-      label: data.bases[name].label,
-      enabled: data.bases[name].enabled,
+      name: safeName,
+      label: data.bases[safeName].label,
+      enabled: data.bases[safeName].enabled,
       docCount,
-      icon: data.bases[name].icon,
-      createdAt: data.bases[name].createdAt,
-      source: data.bases[name].source,
+      icon: data.bases[safeName].icon,
+      createdAt: data.bases[safeName].createdAt,
+      source: data.bases[safeName].source,
     };
   }
 
@@ -267,20 +309,21 @@ export class KnowledgeBaseRegistry {
    * 顺序：先移目录再删注册表条目。移动失败 ⇒ 抛错且注册表不变（不留"删了一半"的状态）。
    */
   async deleteBase(name: string): Promise<void> {
+    const safeName = this.assertSafeBaseName(name);
     const data = await this.load();
 
-    if (!data.bases[name]) {
-      throw new Error(`知识库 "${name}" 不存在`);
+    if (!data.bases[safeName]) {
+      throw new Error(`知识库 "${safeName}" 不存在`);
     }
 
-    const baseDir = join(this.knowledgeRoot, name);
+    const baseDir = join(this.knowledgeRoot, safeName);
     if (existsSync(baseDir)) {
       const trashDir = join(this.knowledgeRoot, TRASH_DIRNAME);
       await mkdir(trashDir, { recursive: true });
-      await rename(baseDir, join(trashDir, `${name}-${Date.now()}`));
+      await rename(baseDir, join(trashDir, `${safeName}-${Date.now()}`));
     }
 
-    delete data.bases[name];
+    delete data.bases[safeName];
 
     await this.persist();
     this.data = data;
@@ -290,8 +333,14 @@ export class KnowledgeBaseRegistry {
    * 获取知识库下文档数量
    */
   async countDocs(baseName: string): Promise<number> {
-    const baseDir = join(this.knowledgeRoot, baseName);
-    if (!existsSync(baseDir)) return 0;
+    const baseDir = resolve(this.knowledgeRoot, baseName);
+    if (
+      baseDir === resolve(this.knowledgeRoot) ||
+      !isPathWithin(this.knowledgeRoot, baseDir) ||
+      !existsSync(baseDir)
+    ) {
+      return 0;
+    }
 
     try {
       let count = 0;
@@ -302,7 +351,11 @@ export class KnowledgeBaseRegistry {
         }
       }
       return count;
-    } catch {
+    } catch (err) {
+      logger.warning('统计知识库文档数量失败，返回 0', {
+        baseName,
+        error: err instanceof Error ? err.message : String(err),
+      });
       return 0;
     }
   }
@@ -373,17 +426,19 @@ export class KnowledgeBaseRegistry {
     source: string,
     target: string
   ): Promise<KnowledgeBase> {
+    const safeSource = this.assertSafeBaseName(source);
+    const safeTarget = this.assertSafeBaseName(target);
     const data = await this.load();
 
-    if (!data.bases[source]) {
-      throw new Error(`源知识库 "${source}" 不存在`);
+    if (!data.bases[safeSource]) {
+      throw new Error(`源知识库 "${safeSource}" 不存在`);
     }
-    if (data.bases[target]) {
-      throw new Error(`目标知识库 "${target}" 已存在`);
+    if (data.bases[safeTarget]) {
+      throw new Error(`目标知识库 "${safeTarget}" 已存在`);
     }
 
-    const sourceMeta = data.bases[source]!;
-    data.bases[target] = {
+    const sourceMeta = data.bases[safeSource]!;
+    data.bases[safeTarget] = {
       label: `${sourceMeta.label} (副本)`,
       enabled: sourceMeta.enabled,
       icon: sourceMeta.icon,
@@ -393,10 +448,13 @@ export class KnowledgeBaseRegistry {
 
     await this.persist();
     this.data = data;
-    await this.ensureDir(target);
+    await this.ensureDir(safeTarget);
 
-    logger.info('知识库配置复制完成', { source, target });
-    return (await this.getBase(target))!;
+    logger.info('知识库配置复制完成', {
+      source: safeSource,
+      target: safeTarget,
+    });
+    return (await this.getBase(safeTarget))!;
   }
 
   /**
@@ -406,17 +464,19 @@ export class KnowledgeBaseRegistry {
    * @param target 目标知识库名称
    */
   async cloneBase(source: string, target: string): Promise<KnowledgeBase> {
+    const safeSource = this.assertSafeBaseName(source);
+    const safeTarget = this.assertSafeBaseName(target);
     const data = await this.load();
 
-    if (!data.bases[source]) {
-      throw new Error(`源知识库 "${source}" 不存在`);
+    if (!data.bases[safeSource]) {
+      throw new Error(`源知识库 "${safeSource}" 不存在`);
     }
-    if (data.bases[target]) {
-      throw new Error(`目标知识库 "${target}" 已存在`);
+    if (data.bases[safeTarget]) {
+      throw new Error(`目标知识库 "${safeTarget}" 已存在`);
     }
 
-    const sourceDir = join(this.knowledgeRoot, source);
-    const targetDir = join(this.knowledgeRoot, target);
+    const sourceDir = join(this.knowledgeRoot, safeSource);
+    const targetDir = join(this.knowledgeRoot, safeTarget);
 
     if (!existsSync(sourceDir)) {
       throw new Error(`源知识库目录 "${sourceDir}" 不存在`);
@@ -426,8 +486,8 @@ export class KnowledgeBaseRegistry {
     await cp(sourceDir, targetDir, { recursive: true });
 
     // 注册新知识库
-    const sourceMeta = data.bases[source]!;
-    data.bases[target] = {
+    const sourceMeta = data.bases[safeSource]!;
+    data.bases[safeTarget] = {
       label: `${sourceMeta.label} (克隆)`,
       enabled: sourceMeta.enabled,
       icon: sourceMeta.icon,
@@ -438,15 +498,16 @@ export class KnowledgeBaseRegistry {
     await this.persist();
     this.data = data;
 
-    logger.info('知识库克隆完成', { source, target });
-    return (await this.getBase(target))!;
+    logger.info('知识库克隆完成', { source: safeSource, target: safeTarget });
+    return (await this.getBase(safeTarget))!;
   }
 
   /**
    * 确保知识库目录存在
    */
   private async ensureDir(baseName: string): Promise<void> {
-    const dir = join(this.knowledgeRoot, baseName);
+    const safeName = this.assertSafeBaseName(baseName);
+    const dir = join(this.knowledgeRoot, safeName);
     if (!existsSync(dir)) {
       await mkdir(dir, { recursive: true });
     }

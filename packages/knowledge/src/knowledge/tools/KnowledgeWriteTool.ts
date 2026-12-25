@@ -40,11 +40,9 @@ import { knowledgeDocsProvider } from '@openliri/docs/FileDocsProvider';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { globalEventBus } from '@openliri/kernel';
+import { getActiveTaskId, isToolCallApproved } from '@openliri/infra/permission';
 import { writeAuditLog } from '../KnowledgeAuditLogger';
 import { existsSync } from 'fs';
-import { join } from 'path';
-import { resolvePyappHome } from '@openliri/infra/environment';
-import { sanitizeFileName } from '@openliri/service/services/file/fileNaming';
 
 const logger = getLogger('knowledge:tools:knowledgeWriteTool');
 
@@ -112,7 +110,7 @@ export class KnowledgeWriteTool implements Tool {
 
   async execute(
     input: Record<string, unknown>,
-    _context: ToolUseContext
+    context: ToolUseContext
   ): Promise<ToolResult> {
     const startTime = Date.now();
     const title = input.title as string;
@@ -159,12 +157,21 @@ export class KnowledgeWriteTool implements Tool {
         .filter((t) => t.length > 0);
 
       // ── 审批检查：检测是否覆盖已有文档 ──
-      const sanitizedTitle = sanitizeFileName(title.trim());
-      const knowledgeRoot = join(resolvePyappHome(), 'knowledge');
-      const targetPath = join(knowledgeRoot, `${sanitizedTitle}.md`);
+      // 路径必须与 Writer 真实写入路径同源（空格→下划线、截断 100 字符等），
+      // 否则覆盖确认可被绕过。
+      const targetPath = this.writer.resolveEntryPath(title.trim());
       const isOverwrite = existsSync(targetPath);
+      const approved = context.sessionId
+        ? isToolCallApproved(
+            context.sessionId,
+            this.name,
+            input,
+            undefined,
+            getActiveTaskId(context.sessionId)
+          )
+        : false;
 
-      if (isOverwrite) {
+      if (isOverwrite && !approved) {
         const executionTime = Date.now() - startTime;
         return {
           status: ToolExecutionStatus.REQUIRES_APPROVAL,
@@ -195,6 +202,37 @@ export class KnowledgeWriteTool implements Tool {
       });
 
       knowledgeDocsProvider.clearCache();
+
+      if (!result.success) {
+        logger.warn('知识文档写入失败', {
+          title,
+          action: result.action,
+          error: result.error,
+        });
+        await writeAuditLog({
+          timestamp: Date.now(),
+          action: result.action === 'created' ? 'create' : 'update',
+          target: { title: title.trim(), filePath: result.filePath },
+          result: 'failure',
+          reason: result.error,
+        });
+        return {
+          status: ToolExecutionStatus.FAILURE,
+          error: result.error ?? '知识库写入失败',
+          executionTime: Date.now() - startTime,
+          output: JSON.stringify(result),
+          errorOutput: result.error ?? '',
+          metadata: {
+            title: title.trim(),
+            action: result.action,
+            filePath: result.filePath,
+            category,
+          },
+          executionId: `knowledge_write_${Date.now()}`,
+          toolName: this.name,
+          timestamp: Date.now(),
+        };
+      }
 
       logger.info('知识文档写入完成', {
         title,

@@ -92,19 +92,30 @@ export async function persistExtractionSidecar(
   }
 }
 
+export interface ExtractDocumentOptions {
+  /**
+   * 是否在源文件旁写 `{path}.locators.json`（默认 true，供编译/证据回链使用）。
+   * 仅做内容分类等只读场景应传 false，避免向用户源目录写盘。
+   */
+  writeSidecar?: boolean;
+}
+
 /**
  * 抽取任意源文件的统一文本层。返回 null 表示该扩展名既非文档也非文本
  * （调用方应跳过——与现有 ignore 语义一致）。
  */
 export async function extractDocument(
-  path: string
+  path: string,
+  options: ExtractDocumentOptions = {}
 ): Promise<ExtractedDocument | null> {
   const ext = extname(path).toLowerCase();
 
   const extractor = extractors.find((e) => e.extensions.includes(ext));
   if (extractor) {
     const extracted = await extractor.extract(path);
-    await persistExtractionSidecar(path, extracted);
+    if (options.writeSidecar !== false) {
+      await persistExtractionSidecar(path, extracted);
+    }
     return extracted;
   }
 

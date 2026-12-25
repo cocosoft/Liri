@@ -67,13 +67,11 @@ export interface IndexStats {
  * 将结构化实体数据渲染为带 frontmatter 的 Markdown 文件
  */
 export class WikiRenderer {
-  private templateDir: string;
-
   /**
-   * @param templateDir 模板目录路径（可选，当前版本使用内建模板）
+   * @param _templateDir 兼容旧构造签名；当前版本统一使用内建模板
    */
-  constructor(templateDir?: string) {
-    this.templateDir = templateDir || '';
+  constructor(_templateDir?: string) {
+    void _templateDir;
   }
 
   /**

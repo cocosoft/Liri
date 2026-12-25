@@ -16,6 +16,7 @@ import { existsSync, readFileSync } from 'fs';
 import { getLogger } from '@openliri/infra/monitoring';
 import { configManager } from '@openliri/infra/config';
 import { resolvePyappHome } from '@openliri/infra/environment';
+import { writeFileAtomic } from '@openliri/infra/utils/atomicFileWrite';
 
 const logger = getLogger('knowledge:config');
 
@@ -86,17 +87,20 @@ const DEFAULTS: KnowledgeConfigData = {
   ocrEnabled: false,
 };
 
-const CONFIG_PATH = join(resolvePyappHome(), 'config', 'knowledge.json');
+/** 配置文件路径（运行时解析，尊重 LIRI_HOME / setUserDataDirOverride） */
+function getConfigPath(): string {
+  return join(resolvePyappHome(), 'config', 'knowledge.json');
+}
 
 function envNumber(key: string, fallback: number): number {
-  const val = process.env[key];
+  const val = configManager.env(key);
   if (val === undefined) return fallback;
   const n = Number(val);
   return Number.isFinite(n) ? n : fallback;
 }
 
 function envBool(key: string, fallback: boolean): boolean {
-  const val = process.env[key];
+  const val = configManager.env(key);
   if (val === undefined) return fallback;
   return val === '1' || val.toLowerCase() === 'true';
 }
@@ -112,9 +116,10 @@ export function isKnowledgeOcrEnabled(): boolean {
     return env === '1' || env.toLowerCase() === 'true';
   }
   try {
-    if (existsSync(CONFIG_PATH)) {
+    const configPath = getConfigPath();
+    if (existsSync(configPath)) {
       const data = JSON.parse(
-        readFileSync(CONFIG_PATH, 'utf-8')
+        readFileSync(configPath, 'utf-8')
       ) as Partial<KnowledgeConfigData>;
       return data.ocrEnabled === true;
     }
@@ -142,10 +147,11 @@ export class KnowledgeConfig {
   static async load(): Promise<KnowledgeConfig> {
     let fileConfig: Partial<KnowledgeConfigData> | undefined;
     try {
-      if (existsSync(CONFIG_PATH)) {
-        const raw = await readFile(CONFIG_PATH, 'utf-8');
+      const configPath = getConfigPath();
+      if (existsSync(configPath)) {
+        const raw = await readFile(configPath, 'utf-8');
         fileConfig = JSON.parse(raw);
-        logger.info('已加载知识库配置文件', { path: CONFIG_PATH });
+        logger.info('已加载知识库配置文件', { path: configPath });
       }
     } catch (err) {
       logger.debug('知识库配置文件加载失败，使用默认值', {
@@ -258,10 +264,8 @@ export class KnowledgeConfig {
 
   /** 持久化配置到磁盘 */
   async save(): Promise<void> {
-    const { mkdir, writeFile } = await import('fs/promises');
-    const { dirname } = await import('path');
-    await mkdir(dirname(CONFIG_PATH), { recursive: true });
-    await writeFile(CONFIG_PATH, JSON.stringify(this.data, null, 2), 'utf-8');
-    logger.info('知识库配置已保存', { path: CONFIG_PATH });
+    const configPath = getConfigPath();
+    await writeFileAtomic(configPath, JSON.stringify(this.data, null, 2));
+    logger.info('知识库配置已保存', { path: configPath });
   }
 }

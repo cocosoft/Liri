@@ -61,7 +61,7 @@ export async function generateDigestContext(
 
     return lines.join('\n');
   } catch (err) {
-    logger.debug('摘要注入失败，跳过', {
+    logger.warn('摘要注入失败，跳过', {
       error: err instanceof Error ? err.message : String(err),
     });
     return '';

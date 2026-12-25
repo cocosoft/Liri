@@ -40,8 +40,7 @@ import type {
   KnowledgeRouterOptions,
   FileDocsProvider,
 } from '@openliri/docs';
-import { LogLevel } from '@openliri/infra/monitoring';
-import { OTelAwareLogger } from '@openliri/infra/monitoring/logs/OTelAwareLogger';
+import { getLogger } from '@openliri/infra/monitoring';
 import { getOTelTracing } from '@openliri/infra/monitoring/otel/OTelTracing';
 import type { SemanticStore } from './semantic/store';
 import type { IVectorStore } from './semantic/IVectorStore';
@@ -49,18 +48,24 @@ import type { RerankService } from './RerankService';
 import { COMMON_STOP_WORDS } from './stopwords';
 import type { EventBus } from '@openliri/kernel';
 import type { KnowledgeGraph } from './graph/KnowledgeGraph';
-import { resolveDataSubDir } from '@openliri/infra/environment';
+import {
+  isPathWithin,
+  resolveDataSubDir,
+  resolveKnowledgeDir,
+} from '@openliri/infra/environment';
 import { readFile, writeFile, mkdir } from 'fs/promises';
 import { existsSync } from 'fs';
 import { join } from 'path';
 import { KnowledgeConfig } from './KnowledgeConfig';
 import { knowledgeMonitor } from './KnowledgeMonitor';
+import {
+  KNOWLEDGE_SEARCH_CACHE_MAX_SIZE,
+  KNOWLEDGE_SEARCH_CACHE_TTL_MS,
+} from './defaults';
+import { SearchCache } from './search/SearchCache';
 import { reciprocalRankFusion, rrfMaxScore } from '@openliri/infra/utils/rrf';
 
-const logger = new OTelAwareLogger({
-  module: 'knowledge:router',
-  level: LogLevel.INFO,
-});
+const logger = getLogger('knowledge:router');
 
 /** 带权重的文档条目 */
 interface WeightedDoc {
@@ -97,10 +102,7 @@ const INDEX_CONTENT_MAX_LEN = 2000;
 const MAX_DOCS = 5000;
 /** 软告警阈值（百分比） */
 const DOCS_WARNING_RATIO = 0.8;
-/** 搜索缓存 TTL（毫秒） */
-const SEARCH_CACHE_TTL_MS = 60_000;
-/** 搜索缓存最大条目数 */
-const SEARCH_CACHE_MAX_SIZE = 500;
+
 
 interface IndexCacheEntry {
   title: string;
@@ -158,11 +160,11 @@ export class KnowledgeRouter implements IKnowledgeSearch {
   /** 索引缓存路径 */
   private indexCachePath: string;
 
-  /** 搜索缓存：queryKey → { result, expiresAt } */
-  private searchCache: Map<
-    string,
-    { result: KnowledgeRoute[]; expiresAt: number }
-  > = new Map();
+  /** 搜索缓存：queryKey → result（TTL + 容量上限） */
+  private searchCache = new SearchCache<KnowledgeRoute[]>(
+    KNOWLEDGE_SEARCH_CACHE_TTL_MS,
+    KNOWLEDGE_SEARCH_CACHE_MAX_SIZE
+  );
 
   constructor(
     providers: FileDocsProvider | FileDocsProvider[],
@@ -217,6 +219,30 @@ export class KnowledgeRouter implements IKnowledgeSearch {
     });
   }
 
+  /**
+   * 显式依赖注入（替代调用方字符串索引修改 private 字段）。
+   * 注入后清空搜索缓存，避免配置/索引变化返回旧结果。
+   */
+  configure(deps: {
+    providers?: FileDocsProvider[];
+    embeddingManager?: KnowledgeEmbeddingManager;
+    vectorStore?: IVectorStore;
+    knowledgeGraph?: KnowledgeGraph;
+    rerankService?: RerankService;
+  }): void {
+    if (deps.providers) this.providers = deps.providers;
+    if (deps.embeddingManager) this._embeddingManager = deps.embeddingManager;
+    if (deps.vectorStore) this.vectorStore = deps.vectorStore;
+    if (deps.knowledgeGraph) this.knowledgeGraph = deps.knowledgeGraph;
+    if (deps.rerankService) this.rerankService = deps.rerankService;
+    this.searchCache.clear();
+  }
+
+  /** 读取已注入的知识图谱实例（供 app 侧血缘/清理注册使用） */
+  getKnowledgeGraph(): KnowledgeGraph | undefined {
+    return this.knowledgeGraph;
+  }
+
   /** 更新已知用户名 */
   setKnownUsernames(usernames: string[]): void {
     this.knownUsernames = usernames;
@@ -225,20 +251,27 @@ export class KnowledgeRouter implements IKnowledgeSearch {
   /** 构建关键字索引和倒排索引 */
   async buildIndex(): Promise<void> {
     const buildStart = performance.now();
+    this.searchCache.clear();
     this.docs = [];
     this.titleIndex.clear();
     this.tokenIndex.clear();
 
     for (const provider of this.providers) {
       const entries = await provider.buildIndex();
+      const knowledgeDir = resolveKnowledgeDir();
       for (const e of entries) {
-        const isKnowledgeDoc = e.source?.includes('.pyapp') ?? false;
+        // 来源根位于知识库根内 ⇒ 知识库文档；禁止用 '.pyapp' 路径子串判断
+        // （LIRI_HOME / 用户数据目录可被重定向到不含 '.pyapp' 的路径）。
+        const isKnowledgeDoc = e.source
+          ? isPathWithin(knowledgeDir, e.source)
+          : false;
         const domainMatch = e.relativePath.match(/(?:^|\/)domains\/([^/]+)/);
         const doc: WeightedDoc = {
           docPath: e.relativePath,
           title: e.title,
           category: e.category,
-          content: e.content,
+          // 与索引缓存/倒排索引同一正文边界：保证冷启动与缓存恢复后的检索行为一致
+          content: e.content.slice(0, INDEX_CONTENT_MAX_LEN),
           isKnowledgeDoc,
           source: e.source,
           domain: domainMatch ? domainMatch[1] : undefined,
@@ -427,28 +460,47 @@ export class KnowledgeRouter implements IKnowledgeSearch {
   }
 
   /**
-   * 从索引中增量移除文档 — O(k)，k=文档的 token 数
+   * 从索引中移除文档
+   *
+   * 注意：`tokenIndex` 存的是 `docs` 数组下标 ⇒ `splice` 后必须整体重建索引，
+   * 否则后续文档下标全部错位（检索错配/越界）。删除成功后清空搜索缓存。
    */
   removeFromIndex(filePath: string): void {
-    // 从 docs 和 titleIndex 中移除
-    const docIdx = this.docs.findIndex(
-      (d) => d.docPath === filePath || filePath.endsWith(d.docPath)
-    );
+    this.searchCache.clear();
+    const normalizedFilePath = filePath.replace(/\\/g, '/');
+    const docIdx = this.docs.findIndex((d) => {
+      const docPath = d.docPath.replace(/\\/g, '/');
+      return (
+        normalizedFilePath === docPath ||
+        normalizedFilePath.endsWith(`/${docPath}`)
+      );
+    });
     if (docIdx === -1) return;
 
     const doc = this.docs[docIdx]!;
-    this.titleIndex.delete(doc.title.toLowerCase());
+    this.docs.splice(docIdx, 1);
+    this.rebuildLookupIndexes();
+    logger.info('已从索引中移除文档', { filePath, title: doc.title });
+  }
 
-    // 从 tokenIndex 中清理该文档的 token 引用
-    for (const [token, docSet] of this.tokenIndex) {
-      docSet.delete(docIdx);
-      if (docSet.size === 0) {
-        this.tokenIndex.delete(token);
+  /** 按当前 `docs` 重建 title/token 倒排索引（保持下标一致） */
+  private rebuildLookupIndexes(): void {
+    this.titleIndex.clear();
+    this.tokenIndex.clear();
+    for (let i = 0; i < this.docs.length; i++) {
+      const doc = this.docs[i]!;
+      this.titleIndex.set(doc.title.toLowerCase(), doc);
+      const truncatedContent = doc.content.slice(0, INDEX_CONTENT_MAX_LEN);
+      const tokens = this.tokenize(doc.title + ' ' + truncatedContent);
+      for (const token of tokens) {
+        const set = this.tokenIndex.get(token);
+        if (set) {
+          set.add(i);
+        } else {
+          this.tokenIndex.set(token, new Set([i]));
+        }
       }
     }
-
-    this.docs.splice(docIdx, 1);
-    logger.info('已从索引中移除文档', { filePath, title: doc.title });
   }
 
   /** 分词 */
@@ -506,6 +558,44 @@ export class KnowledgeRouter implements IKnowledgeSearch {
     if (!domains || domains.length === 0) return docs;
 
     return docs.filter((d) => d.domain && domains.includes(d.domain));
+  }
+
+  /**
+   * 统一过滤最终路由结果（关键词 + 语义 + 图谱扩展均适用）：
+   * domain/domains、onlyKnowledge、minScore 在合并后生效，避免语义/图谱绕过。
+   */
+  private filterRoutes(
+    routes: KnowledgeRoute[],
+    options?: KnowledgeRouterOptions
+  ): KnowledgeRoute[] {
+    const domains =
+      options?.domains ?? (options?.domain ? [options.domain] : undefined);
+    const onlyKnowledge = options?.onlyKnowledge === true;
+    const minScore = options?.minScore;
+    if (
+      (!domains || domains.length === 0) &&
+      !onlyKnowledge &&
+      (minScore === undefined || minScore <= 0)
+    ) {
+      return routes;
+    }
+    const docByPath = new Map(this.docs.map((d) => [d.docPath, d]));
+    return routes.filter((route) => {
+      const doc = docByPath.get(route.docPath);
+      if (onlyKnowledge) {
+        const isKnowledgeDoc = doc
+          ? doc.isKnowledgeDoc
+          : route.isKnowledgeDoc;
+        if (!isKnowledgeDoc) return false;
+      }
+      if (domains && domains.length > 0) {
+        if (!doc?.domain || !domains.includes(doc.domain)) return false;
+      }
+      if (typeof minScore === 'number' && route.score < minScore) {
+        return false;
+      }
+      return true;
+    });
   }
 
   /**
@@ -698,7 +788,7 @@ export class KnowledgeRouter implements IKnowledgeSearch {
       return [];
     }
 
-    this.embeddingManager.initialize();
+    await this.embeddingManager.initialize();
     const queryVec = await this.embeddingManager.embedOne(query);
     if (queryVec.length === 0) return [];
 
@@ -842,7 +932,7 @@ export class KnowledgeRouter implements IKnowledgeSearch {
       // 查搜索缓存（B4：onlyKnowledge 纳入 key，避免工具/HTTP 两通道结果串缓存）
       const cacheKey = `${query}||${maxResults}||${minScore}||${offset}||${options?.domain ?? ''}||${options?.onlyKnowledge ?? false}`;
       const cached = this.searchCache.get(cacheKey);
-      if (cached && cached.expiresAt > Date.now()) {
+      if (cached) {
         knowledgeMonitor
           .record(
             'knowledge.search.latency_ms',
@@ -855,7 +945,7 @@ export class KnowledgeRouter implements IKnowledgeSearch {
           .catch(() => {});
         span?.setAttribute('knowledge.cache', 'hit');
         otel.endSpanSafe(span);
-        return cached.result;
+        return cached;
       }
 
       const multiplier = this.hybridConfig.keywordFetchMultiplier;
@@ -913,10 +1003,9 @@ export class KnowledgeRouter implements IKnowledgeSearch {
         // @ignore-catch — 监控记录fire-and-forget，非关键路径
         .catch(() => {});
 
-      const merged = this.mergeResults(
-        keywordResults,
-        semanticResults,
-        fetchCount
+      let merged = this.filterRoutes(
+        this.mergeResults(keywordResults, semanticResults, fetchCount),
+        options
       );
 
       // GraphRAG: 图感知扩展
@@ -929,6 +1018,8 @@ export class KnowledgeRouter implements IKnowledgeSearch {
               merged.push(gr);
             }
           }
+          // 图谱扩展同样受 domain/onlyKnowledge/minScore 约束
+          merged = this.filterRoutes(merged, options);
         }
       }
 
@@ -964,15 +1055,8 @@ export class KnowledgeRouter implements IKnowledgeSearch {
 
       const result = enriched.slice(offset, offset + maxResults);
 
-      // 写入搜索缓存（LRU 淘汰）
-      if (this.searchCache.size >= SEARCH_CACHE_MAX_SIZE) {
-        const oldest = this.searchCache.keys().next().value;
-        if (oldest) this.searchCache.delete(oldest);
-      }
-      this.searchCache.set(cacheKey, {
-        result,
-        expiresAt: Date.now() + SEARCH_CACHE_TTL_MS,
-      });
+      // 写入搜索缓存（缓存自身负责 TTL/容量淘汰）
+      this.searchCache.set(cacheKey, result);
 
       span?.setAttribute('knowledge.cache', 'miss');
       span?.setAttribute('knowledge.result.count', result.length);
@@ -1200,9 +1284,9 @@ export const knowledgeRouter = new KnowledgeRouter([]);
 export async function getKnowledgeRouter(): Promise<KnowledgeRouter> {
   const { fileDocsProvider, knowledgeDocsProvider } =
     await import('@openliri/docs/FileDocsProvider');
-  knowledgeRouter['providers'] = [fileDocsProvider, knowledgeDocsProvider];
-  if (!knowledgeRouter['initialized']) {
-    await knowledgeRouter.ensureIndex();
-  }
+  knowledgeRouter.configure({
+    providers: [fileDocsProvider, knowledgeDocsProvider],
+  });
+  await knowledgeRouter.ensureIndex();
   return knowledgeRouter;
 }

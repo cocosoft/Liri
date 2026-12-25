@@ -16,16 +16,12 @@
  *   启动时检测 from 有数据且 to 为空 → 自动提示用户迁移
  */
 
-import { LogLevel } from '@openliri/infra/monitoring';
-import { OTelAwareLogger } from '@openliri/infra/monitoring/logs/OTelAwareLogger';
+import { getLogger } from '@openliri/infra/monitoring';
 import { getOTelTracing } from '@openliri/infra/monitoring/otel/OTelTracing';
 import { handleError } from '@openliri/infra/error';
 import type { IVectorStore, VectorEntry } from './semantic/IVectorStore';
 
-const logger = new OTelAwareLogger({
-  module: 'knowledge:migration',
-  level: LogLevel.INFO,
-});
+const logger = getLogger('knowledge:migration');
 
 const BATCH_SIZE = 100;
 
@@ -146,11 +142,24 @@ export async function migrate(
         offset += BATCH_SIZE;
         hasMore = offset < allEntries.length;
       } else {
-        // 不支持批量读取的实现，尝试通过 search 随机向量获取
-        hasMore = false;
-        if (migratedCount === 0) {
-          logger.warn('源存储不支持批量读取，迁移可能不完整');
-        }
+        // 不支持批量读取的实现：不得假报成功
+        const errMsg =
+          '源存储不支持批量读取（缺少 getAllEntries），无法安全迁移';
+        logger.warn(errMsg);
+        onProgress?.({
+          migrated: migratedCount,
+          total,
+          percent: Math.round((migratedCount / total) * 100),
+          phase: 'failed',
+        });
+        return {
+          success: false,
+          migratedCount,
+          skippedCount,
+          failedCount: total - migratedCount,
+          durationMs: performance.now() - startTime,
+          error: errMsg,
+        };
       }
 
       if (batch.length === 0) {

@@ -2,11 +2,59 @@
 // Copyright (c) 2026 190615273@qq.com
 
 /**
- * frontmatter 解析 —— **转发出口**（2026-12-01，packages 独立化 P2）
+ * frontmatter 解析 —— 知识库统一入口（P2-05）
  *
- * 实现已下沉 `shared/utils/frontmatter.ts`（零依赖纯函数）：
- * `packages/docs` 的 FileDocsProvider 需要 `parseTags`，留在 app 会让 docs 反向依赖 app/src。
- * 本路径仍是 R03-002 登记的规范子入口（`knowledge/frontmatter`），消费者零改动。
+ * 底层零依赖工具仍为 `@shared/utils/frontmatter`；
+ * 知识库场景需要 YAML 类型保真（多行 tags / 数字 / 引号内冒号）与 body 分离，
+ * 统一经 `parseKnowledgeFrontmatter` 输出字符串字段（数组用 ", " 连接）。
  */
 
+import { load } from 'js-yaml';
+import { parseFrontmatter as parseShared } from '@shared/utils/frontmatter';
+
 export * from '@shared/utils/frontmatter';
+
+export interface KnowledgeFrontmatterResult {
+  frontmatter: Record<string, string>;
+  body: string;
+}
+
+export function parseKnowledgeFrontmatter(
+  content: string
+): KnowledgeFrontmatterResult {
+  const normalized = content.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  const match = normalized.match(/^---\n([\s\S]*?)\n---(?:\n|$)([\s\S]*)$/);
+  if (!match) {
+    return { frontmatter: {}, body: normalized };
+  }
+
+  let raw: Record<string, unknown> = {};
+  try {
+    const parsed = load(match[1] ?? '');
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      raw = parsed as Record<string, unknown>;
+    }
+  } catch {
+    // YAML 非法时回退共享逐行解析（保持既有宽容行为）
+    const shared = parseShared(normalized);
+    if (shared) raw = shared as unknown as Record<string, unknown>;
+  }
+
+  const frontmatter: Record<string, string> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (value === undefined || value === null) continue;
+    if (Array.isArray(value)) {
+      frontmatter[key] = value
+        .map((item) =>
+          typeof item === 'string' ? item : JSON.stringify(item)
+        )
+        .join(', ');
+    } else if (typeof value === 'object') {
+      frontmatter[key] = JSON.stringify(value);
+    } else {
+      frontmatter[key] = String(value);
+    }
+  }
+
+  return { frontmatter, body: match[2] ?? '' };
+}

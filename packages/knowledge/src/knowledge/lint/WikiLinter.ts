@@ -28,7 +28,7 @@
  */
 
 import { readdirSync, readFileSync, existsSync, statSync } from 'fs';
-import { join, basename, dirname } from 'path';
+import { join, basename, dirname, relative } from 'path';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import {
@@ -39,6 +39,30 @@ import type { FieldDef } from '../schema/SchemaLoader';
 import { load } from 'js-yaml';
 
 const logger = getLogger('knowledge:lint:wikiLinter');
+
+/**
+ * 递归列出目录下全部 .md 文件（返回相对 wikiDir 的 posix 路径，跳过 . 前缀目录）。
+ * 编译产物按 kind 分目录（summary/entity/concept）⇒ 所有规则必须覆盖子目录。
+ */
+function listMarkdownFiles(wikiDir: string, currentDir = wikiDir): string[] {
+  const files: string[] = [];
+  let entries;
+  try {
+    entries = readdirSync(currentDir, { withFileTypes: true });
+  } catch {
+    return files;
+  }
+  for (const entry of entries) {
+    if (entry.name.startsWith('.')) continue;
+    const full = join(currentDir, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...listMarkdownFiles(wikiDir, full));
+    } else if (entry.isFile() && entry.name.endsWith('.md')) {
+      files.push(relative(wikiDir, full).replace(/\\/g, '/'));
+    }
+  }
+  return files;
+}
 
 // ---------------------------------------------------------------------------
 // 类型定义
@@ -107,15 +131,10 @@ async function checkOrphanFiles(wikiDir: string): Promise<LintResult[]> {
 
   const indexContent = readFileSync(indexFile, 'utf-8');
 
-  // 读取 wiki 目录下所有 .md 文件
-  let files: string[];
-  try {
-    files = readdirSync(wikiDir).filter(
-      (f) => f.endsWith('.md') && f !== 'index.md'
-    );
-  } catch {
-    return results;
-  }
+  // 读取 wiki 目录及子目录下所有 .md 文件
+  const files = listMarkdownFiles(wikiDir).filter(
+    (f) => basename(f) !== 'index.md'
+  );
 
   for (const file of files) {
     const pageName = basename(file, '.md');
@@ -141,12 +160,7 @@ async function checkOrphanFiles(wikiDir: string): Promise<LintResult[]> {
 async function checkBrokenLinks(wikiDir: string): Promise<LintResult[]> {
   const results: LintResult[] = [];
 
-  let files: string[];
-  try {
-    files = readdirSync(wikiDir).filter((f) => f.endsWith('.md'));
-  } catch {
-    return results;
-  }
+  const files = listMarkdownFiles(wikiDir);
 
   // 收集所有现有页面名
   const existingPages = new Set(files.map((f) => basename(f, '.md')));
@@ -184,15 +198,10 @@ async function checkStaleEntities(wikiDir: string): Promise<LintResult[]> {
   const staleDays = 90;
   const now = Date.now();
 
-  let files: string[];
-  try {
-    files = readdirSync(wikiDir).filter((f) => f.endsWith('.md'));
-  } catch {
-    return results;
-  }
+  const files = listMarkdownFiles(wikiDir);
 
   for (const file of files) {
-    if (file === 'index.md') continue;
+    if (basename(file) === 'index.md') continue;
 
     const filePath = join(wikiDir, file);
     const stat = statSync(filePath);
@@ -218,12 +227,7 @@ async function checkStaleEntities(wikiDir: string): Promise<LintResult[]> {
 async function checkMissingFrontmatter(wikiDir: string): Promise<LintResult[]> {
   const results: LintResult[] = [];
 
-  let files: string[];
-  try {
-    files = readdirSync(wikiDir).filter((f) => f.endsWith('.md'));
-  } catch {
-    return results;
-  }
+  const files = listMarkdownFiles(wikiDir);
 
   for (const file of files) {
     const content = readFileSync(join(wikiDir, file), 'utf-8');
@@ -268,23 +272,20 @@ async function checkMissingFrontmatter(wikiDir: string): Promise<LintResult[]> {
 async function checkSchemaFieldMatch(wikiDir: string): Promise<LintResult[]> {
   const results: LintResult[] = [];
 
-  // 解析 domain schema 目录
+  // 解析 schema 目录：兼容“传入实际写入根”（compiler）与“传入 .../wiki”两种调用
   let schemaDir: string;
   try {
-    // wikiDir 可能形如 .../domains/{name}/wiki，取其父目录的父目录
-    const parent = dirname(wikiDir);
-    const grandParent = dirname(parent);
-    const domainSchema = join(grandParent, '.schema');
-    const globalSchema = join(parent, '.schema');
-
-    if (existsSync(domainSchema)) {
-      schemaDir = domainSchema;
-    } else if (existsSync(globalSchema)) {
-      schemaDir = globalSchema;
-    } else {
+    const candidates = [
+      join(wikiDir, '.schema'),
+      join(dirname(wikiDir), '.schema'),
+      join(dirname(dirname(wikiDir)), '.schema'),
+    ];
+    const found = candidates.find((dir) => existsSync(dir));
+    if (!found) {
       // 无 schema 时跳过此规则
       return results;
     }
+    schemaDir = found;
   } catch {
     return results;
   }
@@ -328,16 +329,11 @@ async function checkSchemaFieldMatch(wikiDir: string): Promise<LintResult[]> {
 
   if (schemaMap.size === 0) return results;
 
-  // 扫描 wiki 页面
-  let files: string[];
-  try {
-    files = readdirSync(wikiDir).filter((f) => f.endsWith('.md'));
-  } catch {
-    return results;
-  }
+  // 扫描 wiki 页面（递归含 kind 子目录）
+  const files = listMarkdownFiles(wikiDir);
 
   for (const file of files) {
-    if (file === 'index.md') continue;
+    if (basename(file) === 'index.md') continue;
 
     const content = readFileSync(join(wikiDir, file), 'utf-8');
     const trimmed = content.trim();

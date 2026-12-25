@@ -7,6 +7,8 @@
  */
 
 import { execFile } from 'node:child_process';
+import { existsSync, statSync } from 'node:fs';
+import { isAbsolute, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
@@ -20,6 +22,63 @@ export interface ResolvePythonRuntimeOptions {
   env?: NodeJS.ProcessEnv;
   platform?: NodeJS.Platform;
   probe?: (candidate: string) => Promise<PythonProbeResult>;
+  /** 将裸命令解析为绝对可执行路径（缺省按 PATH/PATHEXT 查找；失败返回原候选） */
+  resolveExecutable?: (candidate: string) => string | null;
+}
+
+function isFile(p: string): boolean {
+  try {
+    return existsSync(p) && statSync(p).isFile();
+  } catch {
+    // @ignore-catch — 不可访问按不存在处理（探测语义）
+    return false;
+  }
+}
+
+/**
+ * 按 PATH 解析可执行文件绝对路径。
+ *
+ * 目的：Linux Landlock 策略用 `dirname(runtimePath)` 放行解释器目录；若 runtimePath
+ * 是裸命令（`python3`），`dirname` 会退化成 `.`（宿主 cwd ⇒ 误放行项目根只读/执行）。
+ * 解析失败保留原候选（由 runner 的 fail-closed/探测兜底）。
+ */
+function resolveExecutableOnPath(
+  candidate: string,
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform
+): string | null {
+  if (
+    candidate.includes('/') ||
+    candidate.includes('\\') ||
+    isAbsolute(candidate)
+  ) {
+    const abs = resolve(candidate);
+    return isFile(abs) ? abs : null;
+  }
+  const pathVar = env.PATH ?? env.Path ?? '';
+  if (!pathVar) return null;
+  const dirs = pathVar
+    .split(platform === 'win32' ? ';' : ':')
+    .map((d) => d.trim().replace(/^"+|"+$/g, ''))
+    .filter((d) => d.length > 0);
+  const pathext = env.PATHEXT ?? '.EXE;.CMD;.BAT;.COM';
+  const rawExts =
+    platform === 'win32'
+      ? pathext.split(';').filter((e) => e.length > 0)
+      : [''];
+  const lower = candidate.toLowerCase();
+  const exts =
+    platform === 'win32' &&
+    rawExts.some((e) => lower.endsWith(e.toLowerCase()))
+      ? ['']
+      : rawExts;
+  for (const dir of dirs) {
+    for (const ext of exts) {
+      const full = join(dir, candidate + ext);
+      if (isFile(full)) return full;
+    }
+  }
+  return null;
 }
 
 export interface PythonRuntimeResolution {
@@ -63,6 +122,10 @@ export async function resolvePythonRuntime(
   const env = options.env ?? process.env;
   const platform = options.platform ?? process.platform;
   const probe = options.probe ?? defaultProbe;
+  const resolveExecutable =
+    options.resolveExecutable ??
+    ((candidate: string) =>
+      resolveExecutableOnPath(candidate, env, platform));
 
   const override = env.LIRI_PYTHON_RUNTIME?.trim();
   if (override) {
@@ -70,7 +133,7 @@ export async function resolvePythonRuntime(
     if (res.available) {
       return {
         available: true,
-        path: override,
+        path: resolveExecutable(override) ?? override,
         source: 'override',
         ...(res.readPaths ? { readPaths: res.readPaths } : {}),
       };
@@ -88,7 +151,7 @@ export async function resolvePythonRuntime(
     if (res.available) {
       return {
         available: true,
-        path: candidate,
+        path: resolveExecutable(candidate) ?? candidate,
         source: 'path',
         ...(res.readPaths ? { readPaths: res.readPaths } : {}),
       };

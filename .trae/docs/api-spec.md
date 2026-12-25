@@ -1,6 +1,6 @@
 # 前后端接口清单
 
-> **版本**: 2.13.0 | **更新**: 2026-12-25 | **状态**: 持续维护（发版前订正 + 缺口路径补录）
+> **版本**: 2.13.1 | **更新**: 2026-12-25 | **状态**: 持续维护（发版前订正 + 缺口路径补录）
 >
 > 本文档是前后端通信的**唯一事实来源**。涉及前后端通信的开发、测试、调试场景时，**必须先查阅本文档**，确认接口是否存在、参数是否对齐，再进行编码。
 >
@@ -1526,10 +1526,19 @@ data: {"type":"done","result":{...}}
 
 ---
 
+## §3.37 `/v1/app/info` 应用信息（2026-12-25 补充）
+
+| 方法 | 路径 | 响应 | 说明 |
+|---|---|---|---|
+| GET | `/v1/app/info` | `{ version, dataDir, pyappHome, modules: { enabled: string[], disabled: string[] } }` | `version` 来自 `app/package.json`；`modules` 为 `ModuleRegistry.getModuleEnablementSnapshot()` 的启停快照（与 `startup.yaml` 的 `modules.enabled/disabled` 解析同源；未配置 ⇒ 全部启用）。前端 `useInitApp` 在启动阶段读取 `modules.disabled` 并同步隐藏对应导航模块。 |
+
+---
+
 ## §7 版本历史
 
 | 版本 | 日期 | 变更 |
 |------|------|------|
+| 2.13.1 | 2026-12-25 | §3.37 明确 `/v1/app/info` 新增 `modules.enabled/disabled` 启停快照字段（前端启动同步隐藏被禁用模块导航） |
 | 2.13.0 | 2026-12-25 | 补录 §3.35 前端在用未展开接口索引（86 条）与 §3.36 后端已注册未展开接口索引（152 条）；正文缺口状态如实标注 |
 | 2.12.0 | 2026-12-25 | 新增 §3.34 会话系统升级接口（observation / turn-outline / events/search / 全日志 stats / read-state / archive / lineage / 持久化输入队列）|
 | 2.12.0 | 2026-12-25 | 发版前止血订正：默认端口 7890→18990；旧 `/v1/balances`、`/v1/balance` 由“假 301”改为已移除（404）；修正 agent logs/channels apply/skills export|import|clone 的 ❌ 误标；Tauri 命令表改为实际 35 个并补记缺失命令；agent 任务 execute/history/update/delete 路由已补齐并同步 §4；`/v1/system/exec` 与 clipboardService 已移除 |

@@ -43,11 +43,13 @@ import type {
 import { getLogger } from '@openliri/infra/monitoring';
 
 import {
+  buildRuntimeShellCommand,
   prepareRunDir,
   runRpcChildProcess,
   type CodeRunnerExecOptions,
 } from './CrossPlatformRunner';
 import { resolveBunRuntime, bunRuntimeUnavailableResult } from './bunRuntime';
+import { resolvePythonRuntime } from './pythonRuntime';
 import type { CodeRunResult } from './types';
 
 const logger = getLogger('tools:CodeRunner:landlock');
@@ -65,10 +67,11 @@ const logger = getLogger('tools:CodeRunner:landlock');
 export function buildBunLandlockPolicy(
   runDir: string,
   abi: number,
-  runtimePath: string = process.execPath
+  runtimePath: string = process.execPath,
+  extraReadPaths: readonly string[] = []
 ): LandlockPolicy {
   const fs: LandlockPolicy['fs'] = [
-    // bun 解释器（只读+执行）—— 真实运行时所在目录（编译产物下不是宿主 exe 目录）
+    // bun/python 解释器（只读+执行）—— 真实运行时所在目录（编译产物下不是宿主 exe 目录）
     { path: dirname(runtimePath), allow: ['read', 'execute'] },
     // 运行目录（wrapper/user.ts/产物）——可写
     {
@@ -88,6 +91,11 @@ export function buildBunLandlockPolicy(
     // /proc：bun 运行时读取
     { path: '/proc', allow: ['read'] },
   ];
+  // Python 额外只读路径（stdlib / prefix / sys.path；缺失路径由 argv 组装过滤）
+  for (const p of extraReadPaths) {
+    if (!p) continue;
+    fs.push({ path: p, allow: ['read', 'execute'] });
+  }
   // 网络**全禁**（见上方注释：未 handle 即不受限 ⇒ 必须显式 handle 全部 net 权限且不授予）
   return { cwd: runDir, fs, net: { denyAll: true }, abi };
 }
@@ -232,25 +240,41 @@ export async function runCodeRunnerWithLandlock(
     );
   }
 
+  const language = opts.language === 'python' ? 'python' : 'ts';
   let runtimePath = opts.runtimePath;
   if (!runtimePath) {
-    const runtime = resolveBunRuntime();
-    if (!runtime.available || !runtime.path) {
-      return bunRuntimeUnavailableResult(
-        runtime.reason ?? 'Bun runtime unavailable'
-      );
+    if (language === 'python') {
+      const py = await resolvePythonRuntime();
+      if (!py.available || !py.path) {
+        return bunRuntimeUnavailableResult(
+          py.reason ?? 'Python runtime unavailable'
+        );
+      }
+      runtimePath = py.path;
+    } else {
+      const runtime = resolveBunRuntime();
+      if (!runtime.available || !runtime.path) {
+        return bunRuntimeUnavailableResult(
+          runtime.reason ?? 'Bun runtime unavailable'
+        );
+      }
+      runtimePath = runtime.path;
     }
-    runtimePath = runtime.path;
   }
 
   const { runDir, wrapperPath } = await prepareRunDir(opts);
-  const policy = buildBunLandlockPolicy(runDir, cap.abi, runtimePath);
+  const policy = buildBunLandlockPolicy(
+    runDir,
+    cap.abi,
+    runtimePath,
+    language === 'python' ? (opts.runtimeReadPaths ?? []) : []
+  );
   const argv = [
     ...buildLandlockArgv(policy),
     '--',
     '/bin/sh',
     '-c',
-    `"${runtimePath}" run "${wrapperPath}" user.ts`,
+    buildRuntimeShellCommand(runtimePath, wrapperPath, language),
   ];
 
   const child = spawn(resolveLandlockHelperPath(), argv, {
@@ -305,18 +329,36 @@ export async function runCodeRunnerWithLandlock(
 export async function runCodeRunnerSafely(
   opts: CodeRunnerExecOptions
 ): Promise<CodeRunResult> {
-  // 先解析真实 Bun 运行时；不可用则 fail-closed（绝不回落宿主 exe / 不进入降级路径）
+  const language = opts.language === 'python' ? 'python' : 'ts';
+  // 先解析真实运行时；不可用则 fail-closed（绝不回落宿主 exe / 不进入降级路径）
   let runtimePath = opts.runtimePath;
+  let runtimeReadPaths = opts.runtimeReadPaths;
   if (!runtimePath) {
-    const runtime = resolveBunRuntime();
-    if (!runtime.available || !runtime.path) {
-      return bunRuntimeUnavailableResult(
-        runtime.reason ?? 'Bun runtime unavailable'
-      );
+    if (language === 'python') {
+      const py = await resolvePythonRuntime();
+      if (!py.available || !py.path) {
+        return bunRuntimeUnavailableResult(
+          py.reason ?? 'Python runtime unavailable'
+        );
+      }
+      runtimePath = py.path;
+      runtimeReadPaths = runtimeReadPaths ?? py.readPaths;
+    } else {
+      const runtime = resolveBunRuntime();
+      if (!runtime.available || !runtime.path) {
+        return bunRuntimeUnavailableResult(
+          runtime.reason ?? 'Bun runtime unavailable'
+        );
+      }
+      runtimePath = runtime.path;
     }
-    runtimePath = runtime.path;
   }
-  const withRuntime: CodeRunnerExecOptions = { ...opts, runtimePath };
+  const withRuntime: CodeRunnerExecOptions = {
+    ...opts,
+    language,
+    runtimePath,
+    ...(runtimeReadPaths ? { runtimeReadPaths } : {}),
+  };
 
   // 2026-10-26：macOS 兜底（sandbox-exec）。放在 landlock 之前 —— landlock 在 darwin 上恒回 null。
   if (process.platform === 'darwin') {

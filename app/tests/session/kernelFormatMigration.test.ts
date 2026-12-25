@@ -212,7 +212,9 @@ describe('会话内核格式代际迁移链（W4）', () => {
     await writer.close();
     // 模拟未来代文件：当前代 2 读取 generation 999 必须拒绝
     const futureRoot = newRoot();
-    const p1 = new JsonlSessionPersistence(futureRoot, { currentGeneration: 1 });
+    const p1 = new JsonlSessionPersistence(futureRoot, {
+      currentGeneration: 1,
+    });
     const w1 = await p1.openForWrite('s-future');
     await w1.close();
     const formatPath = join(futureRoot, 's_s-future', 'format.json');

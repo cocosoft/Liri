@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'bun:test';
-import {
-  deriveSessionLogStats,
-} from '../../../packages/service/src/session/kernel/SessionLogStatsProjection';
-import {
-  deriveSessionTurnOutline,
-} from '../../../packages/service/src/session/kernel/SessionTurnOutlineProjection';
+import { deriveSessionLogStats } from '../../../packages/service/src/session/kernel/SessionLogStatsProjection';
+import { deriveSessionTurnOutline } from '../../../packages/service/src/session/kernel/SessionTurnOutlineProjection';
 import { SessionLogProjectionCache } from '../../../packages/service/src/session/kernel/SessionLogProjectionCache';
 import type { LiriEvent } from '../../../packages/service/src/session/types/events';
 
@@ -24,13 +20,22 @@ describe('全日志 Stats / TurnOutline 投影', () => {
       ev(1, 'turn/start', { turn: 1 }),
       ev(2, 'user/message', { content: 'hello' }),
       ev(3, 'request/start', { turn: 1, model: 'm' }),
-      ev(4, 'assistant/tool_call', { toolCallId: 't1', name: 'read', args: {} }),
+      ev(4, 'assistant/tool_call', {
+        toolCallId: 't1',
+        name: 'read',
+        args: {},
+      }),
       ev(5, 'tool/result', { callSeq: 4, toolCallId: 't1', result: 'ok' }),
-      ev(6, 'request/end', { outcome: 'completed', requestId: 3, durationMs: 120 }),
+      ev(6, 'request/end', {
+        outcome: 'completed',
+        requestId: 3,
+        durationMs: 120,
+      }),
       ev(7, 'assistant/text', { content: 'done' }),
       ev(8, 'turn/end', { turn: 1, finishReason: 'stop' }),
     ];
-    for (let i = 9; i <= 100001; i += 1) events.push(ev(i, 'metric/timing', {}));
+    for (let i = 9; i <= 100001; i += 1)
+      events.push(ev(i, 'metric/timing', {}));
     const stats = deriveSessionLogStats(events);
     expect(stats.eventCount).toBe(100001);
     expect(stats.lastSeq).toBe(100001);
@@ -100,7 +105,11 @@ describe('全日志 Stats / TurnOutline 投影', () => {
       ev(3, 'context/steering', { message: '注入的上下文' }),
       ev(4, 'assistant/thinking', { content: '思考' }),
       ev(5, 'assistant/text', { content: '回复内容' }),
-      ev(6, 'tool/result', { callSeq: 4, toolCallId: 't1', result: '工具输出' }),
+      ev(6, 'tool/result', {
+        callSeq: 4,
+        toolCallId: 't1',
+        result: '工具输出',
+      }),
       ev(7, 'turn/end', { turn: 1, finishReason: 'stop' }),
       ev(8, 'turn/start', { turn: 2 }),
       ev(9, 'user/message', { content: '第二轮' }),

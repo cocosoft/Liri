@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync } from 'fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  utimesSync,
+} from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
@@ -33,7 +40,7 @@ afterEach(() => {
 async function seedSession(
   kernelDir: string,
   sessionId: string,
-  oldMs = Date.now() - 30 * 24 * 60 * 60 * 1000,
+  oldMs = Date.now() - 30 * 24 * 60 * 60 * 1000
 ): Promise<string> {
   const port = new JsonlSessionPersistence(kernelDir);
   const handle = await port.openForWrite(sessionId);
@@ -46,7 +53,7 @@ async function seedSession(
   await handle.close();
   const sessionDir = join(kernelDir, `s_${sessionId}`);
   const eventFile = readdirSync(sessionDir).find(
-    (name) => name.startsWith('events') && name.endsWith('.jsonl'),
+    (name) => name.startsWith('events') && name.endsWith('.jsonl')
   );
   if (!eventFile) throw new Error('event file missing');
   const file = join(sessionDir, eventFile);
@@ -57,7 +64,7 @@ async function seedSession(
 
 function schedulerOptions(
   root: string,
-  overrides: Partial<SessionMaintenanceSchedulerOptions> = {},
+  overrides: Partial<SessionMaintenanceSchedulerOptions> = {}
 ): SessionMaintenanceSchedulerOptions {
   const legacyDir = join(root, 'legacy');
   const kernelDir = join(root, 'kernel');
@@ -78,13 +85,13 @@ describe('SessionMaintenanceScheduler', () => {
   test('intervalMs=0 不启动定时器，显式正数才启动', () => {
     const root = newRoot();
     const disabled = new SessionMaintenanceScheduler(
-      schedulerOptions(root, { intervalMs: 0 }),
+      schedulerOptions(root, { intervalMs: 0 })
     );
     disabled.start();
     expect(disabled.isRunning()).toBe(false);
 
     const enabled = new SessionMaintenanceScheduler(
-      schedulerOptions(root, { intervalMs: 500 }),
+      schedulerOptions(root, { intervalMs: 500 })
     );
     enabled.start();
     expect(enabled.isRunning()).toBe(true);
@@ -103,7 +110,7 @@ describe('SessionMaintenanceScheduler', () => {
     const eventGz = join(
       opts.kernelSessionsDir,
       's_s-cold',
-      `${readdirSync(join(opts.kernelSessionsDir, 's_s-cold')).find((n) => n.includes('events') && n.endsWith('.gz')) ?? 'missing'}`,
+      `${readdirSync(join(opts.kernelSessionsDir, 's_s-cold')).find((n) => n.includes('events') && n.endsWith('.gz')) ?? 'missing'}`
     );
     expect(existsSync(eventGz)).toBe(true);
   });
@@ -232,39 +239,39 @@ describe('sessionMaintenanceBootstrap', () => {
     expect(
       parseSessionMaintenanceIntervalMs({
         LIRI_SESSION_MAINTENANCE_INTERVAL_MS: '0',
-      } as NodeJS.ProcessEnv),
+      } as NodeJS.ProcessEnv)
     ).toBe(0);
     expect(
       parseSessionMaintenanceIntervalMs({
         LIRI_SESSION_MAINTENANCE_INTERVAL_MS: 'oops',
-      } as NodeJS.ProcessEnv),
+      } as NodeJS.ProcessEnv)
     ).toBe(0);
     expect(
       parseSessionMaintenanceIntervalMs({
         LIRI_SESSION_MAINTENANCE_INTERVAL_MS: '60000',
-      } as NodeJS.ProcessEnv),
+      } as NodeJS.ProcessEnv)
     ).toBe(60000);
     // 超过 Node 2^31-1 上限会被 setInterval 降级为 1ms，必须拒绝
     expect(
       parseSessionMaintenanceIntervalMs({
         LIRI_SESSION_MAINTENANCE_INTERVAL_MS: '2592000000',
-      } as NodeJS.ProcessEnv),
+      } as NodeJS.ProcessEnv)
     ).toBe(0);
   });
 
   test('后台执行开关默认关闭，仅显式 EXECUTE=1 开启', () => {
     expect(isSessionMaintenanceExecuteEnabled({} as NodeJS.ProcessEnv)).toBe(
-      false,
+      false
     );
     expect(
       isSessionMaintenanceExecuteEnabled({
         LIRI_SESSION_MAINTENANCE_EXECUTE: '0',
-      } as NodeJS.ProcessEnv),
+      } as NodeJS.ProcessEnv)
     ).toBe(false);
     expect(
       isSessionMaintenanceExecuteEnabled({
         LIRI_SESSION_MAINTENANCE_EXECUTE: '1',
-      } as NodeJS.ProcessEnv),
+      } as NodeJS.ProcessEnv)
     ).toBe(true);
   });
 

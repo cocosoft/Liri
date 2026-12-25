@@ -107,8 +107,8 @@ export interface CodeRunInput {
   code: string;
   /** 一句话说明程序做什么（PTC，仅日志/摘要，不参与权限） */
   description?: string;
-  /** 语言（首版仅 ts） */
-  language?: 'ts';
+  /** 语言（ts；python 需 CODE_MODE_PTC_PYTHON 开启） */
+  language?: 'ts' | 'python';
   /** 超时（ms；PTC，缺省/上限由工具配置决定） */
   timeoutMs?: number;
   /** 轮次标记（仅日志，不做状态） */

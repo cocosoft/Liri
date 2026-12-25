@@ -20,6 +20,8 @@ import {
   initRegistry,
 } from './moduleTypes';
 import type { ModuleEnablementConfig } from './moduleEnablement';
+import { ModuleEnablement } from './moduleEnablement';
+import { MODULE_DEFINITIONS } from './ModuleDefinitions';
 import {
   fromModuleDefinition,
   type UnifiedLifecycleDescriptor,
@@ -413,6 +415,25 @@ export class ModuleRegistry {
     config: ModuleEnablementConfig | undefined
   ): void {
     this.moduleEnablementConfig = config;
+  }
+
+  /**
+   * 导出当前模块启停状态快照（供 HTTP `/v1/app/info` 暴露给前端）。
+   * 未注入配置 ⇒ 全部启用；解析规则与 `bootstrap()` 同源（`ModuleEnablement`）。
+   */
+  public getModuleEnablementSnapshot(): {
+    enabled: string[];
+    disabled: string[];
+  } {
+    const allIds = Object.keys(MODULE_DEFINITIONS);
+    const resolved = ModuleEnablement.resolve(
+      this.moduleEnablementConfig,
+      allIds
+    );
+    return {
+      enabled: resolved.getEnabledModuleIds(),
+      disabled: resolved.getDisabledModuleIds(),
+    };
   }
 
   /**

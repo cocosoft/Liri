@@ -53,9 +53,7 @@ function makeReader(
   snapshotStore?: SessionMessageSnapshotStore
 ): SessionMessagesRead {
   return new SessionMessagesRead({
-    ...(snapshotStore
-      ? { getMessageSnapshotStore: () => snapshotStore }
-      : {}),
+    ...(snapshotStore ? { getMessageSnapshotStore: () => snapshotStore } : {}),
     getChatManager: () =>
       ({
         _getOrCreateEventLog: () => ({
@@ -73,7 +71,8 @@ function makeReader(
       }) as never,
     getFilterDeletedRanges: () => (sessionId, messages) => {
       const ranges = metadata.deletedMessageRanges as
-        Array<{ startSeq: number; endSeq: number | null }> | undefined;
+        | Array<{ startSeq: number; endSeq: number | null }>
+        | undefined;
       if (!ranges?.length) return messages;
       const list = messages as unknown as Array<{ lastEventSeq?: number }>;
       return list.filter((m) => {

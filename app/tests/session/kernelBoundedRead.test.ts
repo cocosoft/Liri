@@ -39,7 +39,9 @@ describe('内核有界读取与尾扫列表（T5）', () => {
   test('流式只读：最终物理尾半行忽略；已提交区域坏行拒绝且不当作 torn-tail', async () => {
     const root = newRoot();
     const kernelRoot = join(root, 'kernel');
-    const port = new JsonlSessionPersistence(kernelRoot, { currentGeneration: 1 });
+    const port = new JsonlSessionPersistence(kernelRoot, {
+      currentGeneration: 1,
+    });
     const writer = await port.openForWrite('s-stream');
     await writer.append(msg('one'));
     await writer.append(msg('two'));
@@ -84,7 +86,9 @@ describe('内核有界读取与尾扫列表（T5）', () => {
   test('list 只读尾行 lastSeq 提示，不因中间坏行全量失败；format 缺失仍跳过', async () => {
     const root = newRoot();
     const kernelRoot = join(root, 'kernel');
-    const port = new JsonlSessionPersistence(kernelRoot, { currentGeneration: 1 });
+    const port = new JsonlSessionPersistence(kernelRoot, {
+      currentGeneration: 1,
+    });
     const writer = await port.openForWrite('s-list-tail');
     await writer.append(msg('one'));
     await writer.close();
@@ -109,7 +113,9 @@ describe('内核有界读取与尾扫列表（T5）', () => {
   test('read(offset,length) 返回已验证连续前缀，拒绝非法范围', async () => {
     const root = newRoot();
     const kernelRoot = join(root, 'kernel');
-    const port = new JsonlSessionPersistence(kernelRoot, { currentGeneration: 1 });
+    const port = new JsonlSessionPersistence(kernelRoot, {
+      currentGeneration: 1,
+    });
     const writer = await port.openForWrite('s-read-prefix');
     await writer.append(msg('one'));
     await writer.append(msg('two'));

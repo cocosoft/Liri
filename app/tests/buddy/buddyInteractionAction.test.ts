@@ -45,4 +45,14 @@ describe('伙伴交互动作边界归一', () => {
     expect(result.action).toBe('talk');
     expect(result.response.length).toBeGreaterThan(0);
   });
+
+  it('非字符串 action 不抛错，按 talk 处理', async () => {
+    const manager = new InteractionManager();
+    const result = await manager.execute(
+      makeCompanion(),
+      null as unknown as string
+    );
+    expect(result.action).toBe('talk');
+    expect(result.response.length).toBeGreaterThan(0);
+  });
 });

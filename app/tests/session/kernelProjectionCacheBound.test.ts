@@ -53,15 +53,15 @@ describe('投影缓存有界 LRU', () => {
           data: { turn: 1 },
           schemaVersion: 1,
         },
-        { isNewSession: true },
+        { isNewSession: true }
       );
       await runtime.observe(sid);
     }
     const caches = Reflect.get(runtime, 'caches') as Map<string, unknown>;
-    const generations = Reflect.get(
-      runtime,
-      'cacheGenerations',
-    ) as Map<string, unknown>;
+    const generations = Reflect.get(runtime, 'cacheGenerations') as Map<
+      string,
+      unknown
+    >;
     expect(caches.size).toBeLessThanOrEqual(32);
     expect(generations.size).toBeLessThanOrEqual(32);
     expect(caches.has('s-39')).toBe(true);

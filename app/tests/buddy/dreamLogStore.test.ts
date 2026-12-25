@@ -7,12 +7,7 @@
  * - 文件只追加不设上限，统计随内存上限截断。
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import {
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-} from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {

@@ -59,6 +59,7 @@ const EXCLUDE_FILES = [
   "components/views/office/renderers/xlsxConditionalFormat.ts",
   "components/views/office/renderers/xlsxMedia.ts",
   "components/views/office/renderers/XlsxRenderer.tsx",
+  "components/views/office/renderers/XlsxRendererView.tsx",
   "components/views/office/renderers/xlsxStyles.ts",
   "utils/pptxPreviewNormalize.ts",
   "utils/pptxPreviewTextNormalize.ts",

@@ -98,10 +98,7 @@ describe('梦境/任务集成生命周期（P1-06/P1-07）', () => {
       taskId: 'p1',
       name: 'daemon-task',
     });
-    await waitFor(
-      () => tracker.getTaskStats().taskCompletionCount >= 2,
-      500
-    );
+    await waitFor(() => tracker.getTaskStats().taskCompletionCount >= 2, 500);
     await delay(60);
 
     expect(tracker.getTaskStats()).toEqual({

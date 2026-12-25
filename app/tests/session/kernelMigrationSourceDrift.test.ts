@@ -39,7 +39,9 @@ afterEach(() => {
 describe('迁移源文件并发漂移', () => {
   test('迁移过程中旧代源文件被改写：抛出 sourceDrift，不发布目标代', async () => {
     const root = newRoot();
-    const v1 = new JsonlSessionPersistence(join(root, 'kernel'), { currentGeneration: 1 });
+    const v1 = new JsonlSessionPersistence(join(root, 'kernel'), {
+      currentGeneration: 1,
+    });
     const writer = await v1.openForWrite('s-drift');
     await writer.append({
       type: 'turn/start',
@@ -84,9 +86,12 @@ describe('迁移源文件并发漂移', () => {
     }
     expect(error).toBeInstanceOf(SessionFormatUnsupportedError);
     expect((error as SessionFormatUnsupportedError).kind).toBe(
-      SESSION_FORMAT_ERROR_KIND.sourceDrift,
+      SESSION_FORMAT_ERROR_KIND.sourceDrift
     );
-    expect(JSON.parse(readFileSync(join(sessionDir, 'format.json'), 'utf-8')).generation).toBe(1);
+    expect(
+      JSON.parse(readFileSync(join(sessionDir, 'format.json'), 'utf-8'))
+        .generation
+    ).toBe(1);
     expect(existsSync(join(sessionDir, 'events.v2.jsonl'))).toBe(false);
     // 原文件保留（包含外部追加内容），不被迁移覆盖
     expect(readFileSync(oldEventsPath, 'utf-8')).toBe(oldRaw + '\n');

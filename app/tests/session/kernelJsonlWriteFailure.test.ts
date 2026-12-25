@@ -77,7 +77,10 @@ function faultFs(root: string, sessionId: string) {
         if (prop === 'sync') {
           return async () => {
             state.syncedPaths.push(path);
-            if (/events(\.v\d+)?\.jsonl$/.test(path) && state.failEventSyncOnce) {
+            if (
+              /events(\.v\d+)?\.jsonl$/.test(path) &&
+              state.failEventSyncOnce
+            ) {
               state.failEventSyncOnce = false;
               throw new Error('injected event sync failure');
             }

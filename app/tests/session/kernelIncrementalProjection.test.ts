@@ -53,7 +53,7 @@ describe('增量投影缓存', () => {
     await runtime.append(
       's-inc',
       { type: 'turn/start', time: 1, data: { turn: 1 }, schemaVersion: 1 },
-      { isNewSession: true },
+      { isNewSession: true }
     );
     await runtime.append('s-inc', {
       type: 'user/message',

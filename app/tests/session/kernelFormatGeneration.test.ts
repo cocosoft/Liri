@@ -43,7 +43,9 @@ async function writeV1(root: string): Promise<{
   port: JsonlSessionPersistence;
   sessionDir: string;
 }> {
-  const port = new JsonlSessionPersistence(join(root, 'kernel'), { currentGeneration: 1 });
+  const port = new JsonlSessionPersistence(join(root, 'kernel'), {
+    currentGeneration: 1,
+  });
   const writer = await port.openForWrite('s-fmt');
   await writer.append({
     type: 'turn/start',
@@ -181,7 +183,9 @@ describe('内核格式代际迁移与回退（T8）', () => {
       .split('\n')
       .filter((l) => l.trim().length > 0);
     writeFileSync(eventsPath, `${lines[0]}\n${lines[2]}\n`, 'utf-8');
-    const port = new JsonlSessionPersistence(join(root, 'kernel'), { currentGeneration: 1 });
+    const port = new JsonlSessionPersistence(join(root, 'kernel'), {
+      currentGeneration: 1,
+    });
     await expect(port.verifyFormat('s-fmt')).rejects.toThrow();
     await expect(port.openForWrite('s-fmt')).rejects.toThrow();
     const reader = await port.openReadOnly('s-fmt');

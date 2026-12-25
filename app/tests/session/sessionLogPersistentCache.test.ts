@@ -55,20 +55,33 @@ describe('SessionLogPersistentCache 持久化投影缓存', () => {
         pruneDir,
         { maxTotalBytes: 1200, compressThresholdBytes: 1024 * 1024 }
       );
-      await cache.set('stats', { ...id, sessionId: 'old' }, {
-        payload: 'a'.repeat(500),
-      });
+      await cache.set(
+        'stats',
+        { ...id, sessionId: 'old' },
+        {
+          payload: 'a'.repeat(500),
+        }
+      );
       await new Promise((r) => setTimeout(r, 20));
-      await cache.set('stats', { ...id, sessionId: 'new' }, {
+      await cache.set(
+        'stats',
+        { ...id, sessionId: 'new' },
+        {
+          payload: 'b'.repeat(500),
+        }
+      );
+      const fresh = new SessionLogPersistentCache<{ payload: string }>(
+        pruneDir,
+        {
+          compressThresholdBytes: 1024 * 1024,
+        }
+      );
+      expect(
+        await fresh.get('stats', { ...id, sessionId: 'old' })
+      ).toBeUndefined();
+      expect(await fresh.get('stats', { ...id, sessionId: 'new' })).toEqual({
         payload: 'b'.repeat(500),
       });
-      const fresh = new SessionLogPersistentCache<{ payload: string }>(pruneDir, {
-        compressThresholdBytes: 1024 * 1024,
-      });
-      expect(await fresh.get('stats', { ...id, sessionId: 'old' })).toBeUndefined();
-      expect(
-        await fresh.get('stats', { ...id, sessionId: 'new' })
-      ).toEqual({ payload: 'b'.repeat(500) });
     } finally {
       await rm(pruneDir, { recursive: true, force: true });
     }
@@ -81,9 +94,7 @@ describe('SessionLogPersistentCache 持久化投影缓存', () => {
         maxAgeMs: 1000,
       });
       await cache.set('stats', { ...id, sessionId: 's-old' }, { v: 1 });
-      const oldFile = (await readdir(dir)).find((f) =>
-        f.startsWith('s-old.')
-      );
+      const oldFile = (await readdir(dir)).find((f) => f.startsWith('s-old.'));
       expect(oldFile).toBeDefined();
       const aged = new Date(Date.now() - 10_000);
       utimesSync(join(dir, oldFile!), aged, aged);

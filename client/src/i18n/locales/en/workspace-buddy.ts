@@ -26,6 +26,8 @@ export const enWorkspaceBuddy = {
     profileSaveFailed:
       "Save failed: check name/personality length or companion type",
     loadRetry: "Retry",
+    levelUpToast: "🎉 Companion reached Lv.{{level}}!",
+    achievementToast: "🏆 Achievement unlocked: {{title}}",
     attributes: "Stats",
     dreamIntegration: "🌙 Dream Integration",
     completedIntegrations: "Integrations Completed",

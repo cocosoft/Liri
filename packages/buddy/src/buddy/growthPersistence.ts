@@ -204,16 +204,6 @@ export async function saveGrowthState(state: GrowthState): Promise<void> {
     logger.error('保存成长状态失败', { error: String(e) });
     throw e;
   }
-  const snapshot = cloneGrowthState(state);
-  try {
-    const fileStat = await stat(file);
-    growthStateCache = {
-      path: file,
-      mtimeMs: fileStat.mtimeMs,
-      size: fileStat.size,
-      state: snapshot,
-    };
-  } catch {
-    growthStateCache = null;
-  }
+  // 写后不直接缓存（避免并发外部写入时 stat 与内容错配），下次读取按 mtime/size 命中或重读
+  growthStateCache = null;
 }

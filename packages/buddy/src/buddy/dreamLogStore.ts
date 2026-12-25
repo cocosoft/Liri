@@ -86,7 +86,9 @@ function persistLogs(): Promise<void> {
     })
     .then(async () => {
       try {
-        const content = dreamLogs.map((entry) => JSON.stringify(entry)).join('\n');
+        const content = dreamLogs
+          .map((entry) => JSON.stringify(entry))
+          .join('\n');
         await writeFileAtomic(
           dreamLogPath(),
           content.length > 0 ? `${content}\n` : ''
@@ -163,10 +165,7 @@ export async function getDreamStats(): Promise<{
     totalCompleted: completed.length,
     totalFailed: failed.length,
     totalSessions: completed.reduce((sum, e) => sum + e.sessionsCount, 0),
-    totalInsights: completed.reduce(
-      (sum, e) => sum + e.insightsGenerated,
-      0
-    ),
+    totalInsights: completed.reduce((sum, e) => sum + e.insightsGenerated, 0),
     lastDreamAt:
       dreamLogs.length > 0
         ? Math.max(...dreamLogs.map((e) => e.timestamp))

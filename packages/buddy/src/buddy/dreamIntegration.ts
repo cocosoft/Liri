@@ -110,11 +110,19 @@ export class DreamGrowthTracker {
   }
 
   /** 广播成长事件（经验/等级变化 ⇒ 前端实时刷新伙伴快照与统计） */
-  private emitGrowth(source: 'dream' | 'task' | 'interaction'): void {
+  private emitGrowth(
+    source: 'dream' | 'task' | 'interaction',
+    unlockedAchievements: AchievementMilestone[] = []
+  ): void {
     broadcastBuddyEvent(BUDDY_GROWTH_EVENT, {
       source,
       totalExperience: this.experience,
       ...resolveBuddyLevel(this.experience),
+      achievements: unlockedAchievements.map(({ id, title, description }) => ({
+        id,
+        title,
+        description,
+      })),
     });
   }
 
@@ -208,7 +216,7 @@ export class DreamGrowthTracker {
 
     const unlocked = this.unlockAchievements();
     await this.persist();
-    this.emitGrowth('dream');
+    this.emitGrowth('dream', unlocked);
     return unlocked;
   }
 
@@ -552,12 +560,7 @@ export function initBuddyDreamIntegration(
     handle,
     disposers
   );
-  subscribeWithDisposer(
-    eventBus,
-    SystemEvents.DREAM_FAILED,
-    handle,
-    disposers
-  );
+  subscribeWithDisposer(eventBus, SystemEvents.DREAM_FAILED, handle, disposers);
   // 2026-11-25 第 3 批：被门槛/节流/锁跳过的周期 —— 只进日志，不计完成次数/经验
   subscribeWithDisposer(
     eventBus,

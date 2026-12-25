@@ -51,8 +51,7 @@ export function selectBuddyMemoryDigests(
   limit: number,
   query?: string
 ): BuddyMemoryDigest[] {
-  const safeLimit =
-    Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 0;
+  const safeLimit = Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 0;
   if (safeLimit === 0) return [];
   const tokens = queryTokens(query ?? '');
   if (tokens.length === 0) return memories.slice(0, safeLimit);

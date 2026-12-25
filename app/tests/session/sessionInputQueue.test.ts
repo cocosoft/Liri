@@ -49,8 +49,16 @@ describe('持久化运行中输入队列', () => {
       }),
     ];
     expect(deriveSessionInputQueue(events)).toEqual([
-      expect.objectContaining({ inputId: 'in-1', status: 'admitted', text: '补充输入 A' }),
-      expect.objectContaining({ inputId: 'in-2', status: 'canceled', text: '补充输入 B' }),
+      expect.objectContaining({
+        inputId: 'in-1',
+        status: 'admitted',
+        text: '补充输入 A',
+      }),
+      expect.objectContaining({
+        inputId: 'in-2',
+        status: 'canceled',
+        text: '补充输入 B',
+      }),
     ]);
     expect(nextQueuedInput(events)).toBeNull();
     expect(

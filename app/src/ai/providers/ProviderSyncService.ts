@@ -114,9 +114,7 @@ function providerConfigFingerprint(
   record: ProviderRecord,
   config: ProviderConfig
 ): string {
-  const headerMap = config.headers as
-    | Record<string, unknown>
-    | undefined;
+  const headerMap = config.headers as Record<string, unknown> | undefined;
   const headers = headerMap
     ? Object.keys(headerMap)
         .sort()

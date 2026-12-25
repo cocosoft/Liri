@@ -984,9 +984,8 @@ async function launchDaemon(options: LaunchOptions): Promise<void> {
 
   // 可选后台会话内核维护：默认关闭，仅显式配置 LIRI_SESSION_MAINTENANCE_INTERVAL_MS 时启动。
   try {
-    const { startSessionMaintenanceBootstrap } = await import(
-      './bootstrap/sessionMaintenanceBootstrap.js'
-    );
+    const { startSessionMaintenanceBootstrap } =
+      await import('./bootstrap/sessionMaintenanceBootstrap.js');
     startSessionMaintenanceBootstrap();
   } catch (err) {
     // @ignore-catch — 后台维护启动失败不阻塞 DAEMON 常驻

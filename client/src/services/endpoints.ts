@@ -344,6 +344,8 @@ export const ENDPOINTS = {
       `/v1/sessions/${sessionId}/checkpoints/latest`,
     steer: (sessionId: string) => `/v1/sessions/${sessionId}/steer`,
     events: (sessionId: string) => `/v1/sessions/${sessionId}/events`,
+  eventTrace: (sessionId: string, seq: number) =>
+    `/v1/sessions/${encodeURIComponent(sessionId)}/events/${seq}/trace`,
     stats: (sessionId: string) => `/v1/sessions/${sessionId}/stats`,
     eventsExport: (sessionId: string) =>
       `/v1/sessions/${encodeURIComponent(sessionId)}/events/export`,

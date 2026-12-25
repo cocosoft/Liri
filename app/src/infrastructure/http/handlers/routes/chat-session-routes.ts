@@ -83,6 +83,7 @@ import {
 } from '../session-projection-handler';
 import { handleGetSessionTurnOutline } from '../session-turn-outline-handler';
 import { handleSearchSessionEvents } from '../session-event-search-handler';
+import { handleGetSessionEventTrace } from '../session-event-relations-handler';
 import { handleSearchAllSessionsEvents } from '../session-global-event-search-handler';
 import {
   handleArchiveSession,
@@ -555,6 +556,27 @@ async function dispatchSessionObservabilityRoutes(
   ) {
     await handleSearchAllSessionsEvents(handlerCtx, req, res);
     return true;
+  }
+  // 2026-12-25：事件关系追踪（须在通用 /events 路由之前精确匹配）
+  {
+    const traceMatch = url.match(
+      /^\/v1\/sessions\/([^/?]+)\/events\/([0-9]+)\/trace(?:\?.*)?$/
+    );
+    if (method === 'GET' && traceMatch) {
+      const sid = decodeURIComponent(traceMatch[1]);
+      if (!isValidSessionIdFormat(sid)) {
+        sendInvalidSessionId(res, sid);
+        return true;
+      }
+      await handleGetSessionEventTrace(
+        handlerCtx,
+        req,
+        res,
+        sid,
+        traceMatch[2]
+      );
+      return true;
+    }
   }
   // 2026-12-25：会话读状态 / 归档 / 血缘
   if (method === 'GET' && url.match(/^\/v1\/sessions\/(.+)\/read-state$/)) {

@@ -105,9 +105,7 @@ describe('跨会话引用 URI 与 mention 解析', () => {
       { maxMessageChars: 10 }
     );
     expect(clippedEntry.references[0].truncated).toBe(true);
-    expect(clippedEntry.references[0].messages[0].content).toBe(
-      'xxxxxxxxxx…'
-    );
+    expect(clippedEntry.references[0].messages[0].content).toBe('xxxxxxxxxx…');
     expect(clippedEntry.truncated).toBe(true);
   });
 

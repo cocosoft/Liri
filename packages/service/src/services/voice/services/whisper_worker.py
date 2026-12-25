@@ -112,6 +112,14 @@ def main():
                 raw = read_exact(audio_len)
                 audio_data = pcm16_to_float32(raw)
                 sample_rate = int(request.get("sample_rate", TARGET_SR))
+                channels = int(request.get("channels", 1))
+                if channels > 1 and len(audio_data) >= channels:
+                    usable = len(audio_data) - (len(audio_data) % channels)
+                    audio_data = (
+                        audio_data[:usable]
+                        .reshape(-1, channels)
+                        .mean(axis=1)
+                    )
             else:
                 # 兼容分支（protocol=1）：旧式 audio_path（worker 与 TS 侧版本不匹配时）
                 audio_path = request["audio_path"]

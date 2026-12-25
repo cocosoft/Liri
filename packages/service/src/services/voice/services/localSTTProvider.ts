@@ -37,6 +37,7 @@ import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { getPlatform } from '@openliri/infra/utils/platform';
 import { resolveModelsDir } from '@openliri/infra/environment';
+import { DEFAULT_LOCALE } from '@openliri/infra/constants';
 // 2026-08-06 接入（3.2/P1-2）：stdin 二进制直传，需嗅探容器以决定如何打包 PCM
 import { detectAudioContainer } from './audioNormalizer';
 import type { STTProvider, STTStreamConnection } from './sttProvider';
@@ -306,7 +307,9 @@ export class LocalSTTProvider implements STTProvider {
     audioData: Buffer,
     options?: STTTranscribeOptions
   ): Promise<STTResult> {
-    const language = options?.language ? options.language.split('-')[0] : 'en';
+    const language = options?.language
+      ? options.language.split('-')[0]
+      : DEFAULT_LOCALE.split('-')[0];
     const model = options?.model || this.config.model!;
 
     const otel = getOTelTracing();
@@ -328,10 +331,7 @@ export class LocalSTTProvider implements STTProvider {
           // §6 风险缓解：stdin 一次性读入上限 25MB，超限抛错交故障转移
           assertAudioInputSize(audioData);
 
-          // 确保长驻进程已启动并就绪
-          await this.ensureWorker();
-
-          // 嗅探容器 → 决定如何打包 PCM 载荷
+          // 嗅探容器 → 决定如何打包 PCM 载荷（先校验，再启动 worker，避免无效拉起 Python）
           const container = detectAudioContainer(audioData);
           let pcm: Buffer;
           let sampleRate: number;
@@ -341,6 +341,11 @@ export class LocalSTTProvider implements STTProvider {
             if (!wav) {
               throw new Error(
                 '本地 STT 无法解析 WAV 头（数据损坏或非 PCM 编码）'
+              );
+            }
+            if (wav.bitsPerSample !== 16) {
+              throw new Error(
+                `本地 STT 仅支持 16-bit PCM WAV（收到 ${wav.bitsPerSample}-bit）`
               );
             }
             pcm = audioData.subarray(wav.dataOffset);
@@ -361,6 +366,9 @@ export class LocalSTTProvider implements STTProvider {
             sampleRate = 16000;
             channels = 1;
           }
+
+          // 确保长驻进程已启动并就绪
+          await this.ensureWorker();
 
           // 发送二进制转录请求并等待结果
           const resultJson = await this.sendBinaryRequest(pcm, {
@@ -834,7 +842,12 @@ function assertSafePythonCmd(cmd: string): void {
  */
 export function parseWavHeader(
   buffer: Buffer
-): { sampleRate: number; channels: number; dataOffset: number } | null {
+): {
+  sampleRate: number;
+  channels: number;
+  bitsPerSample: number;
+  dataOffset: number;
+} | null {
   if (
     buffer.length < 44 ||
     buffer.toString('latin1', 0, 4) !== 'RIFF' ||
@@ -844,7 +857,11 @@ export function parseWavHeader(
   }
 
   let offset = 12;
-  let fmt: { sampleRate: number; channels: number } | null = null;
+  let fmt: {
+    sampleRate: number;
+    channels: number;
+    bitsPerSample: number;
+  } | null = null;
   let dataOffset: number | null = null;
 
   while (offset + 8 <= buffer.length) {
@@ -859,6 +876,7 @@ export function parseWavHeader(
       fmt = {
         channels: buffer.readUInt16LE(offset + 10),
         sampleRate: buffer.readUInt32LE(offset + 12),
+        bitsPerSample: buffer.readUInt16LE(offset + 22),
       };
     } else if (chunkId === 'data') {
       dataOffset = offset + 8;

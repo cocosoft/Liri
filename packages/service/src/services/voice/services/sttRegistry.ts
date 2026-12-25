@@ -43,6 +43,7 @@ import { handleError } from '@openliri/infra/error';
 import { getMetricsService } from '@openliri/infra/monitoring';
 import type { HistogramMetric } from '@openliri/infra/monitoring';
 import { SafeInterval } from '@openliri/infra/utils/SafeInterval';
+import { DEFAULT_LOCALE } from '@openliri/infra/constants';
 
 const logger = getLogger('voice:sttRegistry');
 
@@ -951,9 +952,14 @@ export class STTRegistry {
     options?: STTTranscribeOptions,
     providerId?: string
   ): Promise<STTResult> {
+    // 缺省语言统一走 DEFAULT_LOCALE，避免不同 Provider 各自默认成 en/zh。
+    const resolvedOptions: STTTranscribeOptions = options?.language
+      ? options
+      : { ...options, language: DEFAULT_LOCALE };
+
     // ========== 缓存检查 ==========
-    if (!this.skipCache && !options?.skipCache) {
-      const cached = this.sttCache.get(audioData, options);
+    if (!this.skipCache && !resolvedOptions.skipCache) {
+      const cached = this.sttCache.get(audioData, resolvedOptions);
       if (cached) {
         return cached;
       }
@@ -993,7 +999,7 @@ export class STTRegistry {
       let semAcquired = false;
       const semaphore = this.getOrCreateSemaphore(provider.id);
       try {
-        await semaphore.acquire(options?.timeout);
+        await semaphore.acquire(resolvedOptions.timeout);
         semAcquired = true;
       } catch (semaError) {
         lastError =
@@ -1008,16 +1014,16 @@ export class STTRegistry {
 
       try {
         // 请求级超时
-        const timeout = options?.timeout ?? 0;
+        const timeout = resolvedOptions.timeout ?? 0;
         const attemptStart = Date.now();
         if (timeout > 0) {
           result = await this.withTimeout(
-            provider.transcribe(sttAudio, options),
+            provider.transcribe(sttAudio, resolvedOptions),
             timeout,
             `Provider ${provider.id} 转录超时（${timeout}ms）`
           );
         } else {
-          result = await provider.transcribe(sttAudio, options);
+          result = await provider.transcribe(sttAudio, resolvedOptions);
         }
 
         // 2026-12-16：Provider 内部捕获异常后以 `result.error` 表达失败（Local/SenseVoice 均如此）
@@ -1034,7 +1040,7 @@ export class STTRegistry {
 
         // 转录成功 → 记录恢复，写入缓存
         this.recordProviderSuccess(provider.id);
-        this.sttCache.set(audioData, result, options);
+        this.sttCache.set(audioData, result, resolvedOptions);
 
         logger.info('STT 转录成功', {
           provider: provider.id,

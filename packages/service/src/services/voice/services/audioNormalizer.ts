@@ -12,6 +12,7 @@ import { getSpawnImpl } from '@openliri/infra/utils/spawnPort';
 
 import { getLogger } from '@openliri/infra/monitoring';
 import { isFFmpegAvailable } from './audioFormatConverter.js';
+import { WAV_HEADER_SIZE } from './audioUtils';
 
 const logger = getLogger('services:voice:services:audioNormalizer');
 
@@ -99,6 +100,46 @@ export interface NormalizedAudio {
   container: AudioContainer;
   /** 是否发生了转码 */
   converted: boolean;
+}
+
+/** 将 PCM16 裸数据包装为 WAV（默认 16kHz mono） */
+export function encodePcm16Wav(
+  pcm: Buffer,
+  sampleRate: number = 16000,
+  channels: number = 1
+): Buffer {
+  const header = Buffer.alloc(WAV_HEADER_SIZE);
+  header.write('RIFF', 0, 'ascii');
+  header.writeUInt32LE(36 + pcm.length, 4);
+  header.write('WAVE', 8, 'ascii');
+  header.write('fmt ', 12, 'ascii');
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(channels, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(sampleRate * channels * 2, 28);
+  header.writeUInt16LE(channels * 2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write('data', 36, 'ascii');
+  header.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([header, pcm]);
+}
+
+/**
+ * Provider 需要 WAV 时统一转换：
+ * - WAV 原样透传；
+ * - 裸 PCM（未知容器/已转码 PCM16 16k mono）包装为 WAV；
+ * - 未转码的 webm/ogg/mp4 显式抛错，禁止把压缩字节伪装成 WAV。
+ */
+export function ensureWavContainer(audioData: Buffer): Buffer {
+  const container = detectAudioContainer(audioData);
+  if (container === 'wav') return audioData;
+  if (container === 'webm' || container === 'ogg' || container === 'mp4') {
+    throw new Error(
+      `音频容器 ${container} 尚未转码为 PCM/WAV，无法按 WAV 传给 Provider`
+    );
+  }
+  return encodePcm16Wav(audioData);
 }
 
 /** ffmpeg 管道转换参数 */

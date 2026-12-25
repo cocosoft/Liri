@@ -3,6 +3,7 @@
  * docx 段落格式 format_paragraph —— bold / italic / underline / strike / highlight_color /
  * alignment / color / font_size / font_name / line_spacing / space_before / space_after /
  * left_indent / right_indent / first_line_indent / paragraph_shading /
+ * paragraph_border_style / paragraph_border_color / paragraph_border_size /
  * page_break_before / keep_with_next / keep_lines_together。
  */
 import { ZipArchive } from '@openliri/infra/media/doc/zipArchive';
@@ -40,6 +41,9 @@ interface ParagraphFormatSpec {
   firstLineIndentTwips?: number;
   paragraphShadingHex?: string;
   paragraphShadingRemoved?: boolean;
+  paragraphBorderStyle?: 'single' | 'double' | 'dashed' | 'dotted' | 'none';
+  paragraphBorderColor?: string;
+  paragraphBorderSizeEighthPt?: number;
   pageBreakBefore?: boolean;
   keepWithNext?: boolean;
   keepLinesTogether?: boolean;
@@ -283,6 +287,70 @@ function parseFormatSpec(
       any = true;
     }
   }
+  if (props.paragraph_border_style !== undefined) {
+    if (typeof props.paragraph_border_style !== 'string') {
+      return {
+        ok: false,
+        reason:
+          'paragraph_border_style 必须是 single/double/dashed/dotted/none 字符串',
+      };
+    }
+    const normalized = props.paragraph_border_style.trim().toLowerCase();
+    if (
+      normalized !== 'single' &&
+      normalized !== 'double' &&
+      normalized !== 'dashed' &&
+      normalized !== 'dotted' &&
+      normalized !== 'none'
+    ) {
+      return {
+        ok: false,
+        reason: `paragraph_border_style 非法：${props.paragraph_border_style}（支持 single/double/dashed/dotted/none）`,
+      };
+    }
+    spec.paragraphBorderStyle = normalized;
+    any = true;
+  }
+  if (props.paragraph_border_color !== undefined) {
+    if (spec.paragraphBorderStyle === undefined) {
+      return {
+        ok: false,
+        reason: 'paragraph_border_color 需要同时提供 paragraph_border_style',
+      };
+    }
+    const parsedBorderColor = parseHexColor(props.paragraph_border_color);
+    if (!parsedBorderColor.ok) {
+      return {
+        ok: false,
+        reason: parsedBorderColor.reason.replace(
+          'color',
+          'paragraph_border_color'
+        ),
+      };
+    }
+    spec.paragraphBorderColor = parsedBorderColor.value;
+    any = true;
+  }
+  if (props.paragraph_border_size !== undefined) {
+    if (spec.paragraphBorderStyle === undefined) {
+      return {
+        ok: false,
+        reason: 'paragraph_border_size 需要同时提供 paragraph_border_style',
+      };
+    }
+    const parsedBorderSize = readOptionalNumberRange(
+      props.paragraph_border_size,
+      'paragraph_border_size',
+      0.25,
+      12,
+      '磅'
+    );
+    if (!parsedBorderSize.ok) return parsedBorderSize;
+    if (parsedBorderSize.value !== undefined) {
+      spec.paragraphBorderSizeEighthPt = Math.round(parsedBorderSize.value * 8);
+      any = true;
+    }
+  }
   for (const key of [
     'page_break_before',
     'keep_with_next',
@@ -407,7 +475,7 @@ function parseFormatSpec(
     return {
       ok: false,
       reason:
-        'format_paragraph 至少需要提供 bold / italic / underline / strike / highlight_color / alignment / color / font_size / font_name / line_spacing / space_before / space_after / left_indent / right_indent / first_line_indent / paragraph_shading / page_break_before / keep_with_next / keep_lines_together 之一',
+        'format_paragraph 至少需要提供 bold / italic / underline / strike / highlight_color / alignment / color / font_size / font_name / line_spacing / space_before / space_after / left_indent / right_indent / first_line_indent / paragraph_shading / paragraph_border_style / paragraph_border_color / paragraph_border_size / page_break_before / keep_with_next / keep_lines_together 之一',
     };
   }
   return { ok: true, spec };
@@ -608,6 +676,7 @@ function applyParagraphLayout(
   const hasLayout =
     spec.paragraphShadingRemoved === true ||
     spec.paragraphShadingHex !== undefined ||
+    spec.paragraphBorderStyle !== undefined ||
     booleanTags.some(([, value]) => value !== undefined);
   if (!hasLayout) return paraXml;
   return updateParagraphPPr(paraXml, (pPrInner) => {
@@ -629,6 +698,23 @@ function applyParagraphLayout(
         `<w:shd w:val="clear" w:color="auto" w:fill="${spec.paragraphShadingHex}"/>`,
         PPR_ORDER
       );
+    }
+    if (spec.paragraphBorderStyle !== undefined) {
+      const sides = ['top', 'left', 'bottom', 'right'] as const;
+      const borderXml =
+        spec.paragraphBorderStyle === 'none'
+          ? `<w:pBdr>${sides
+              .map((side) => `<w:${side} w:val="nil"/>`)
+              .join('')}</w:pBdr>`
+          : `<w:pBdr>${sides
+              .map(
+                (side) =>
+                  `<w:${side} w:val="${spec.paragraphBorderStyle}" w:sz="${
+                    spec.paragraphBorderSizeEighthPt ?? 8
+                  }" w:space="1" w:color="${spec.paragraphBorderColor ?? 'auto'}"/>`
+              )
+              .join('')}</w:pBdr>`;
+      next = upsertChildInner(next, 'w:pBdr', borderXml, PPR_ORDER);
     }
     return next;
   });

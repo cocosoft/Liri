@@ -1,7 +1,8 @@
 /**
  * xlsx 单元格样式格式（原生 OOXML，2026-12-25 六批）：
- * - op=format_cells props { range, sheet?, bold?, italic?, underline?, font_size?,
- *   font_name?, font_color?, fill_color?, horizontal?, vertical?, wrap_text?, number_format? }
+ * - op=format_cells props { range, sheet?, bold?, italic?, underline?, strike?, font_size?,
+ *   font_name?, font_color?, fill_color?, horizontal?, vertical?, wrap_text?,
+ *   text_rotation?, number_format?, border_style?, border_color? }
  * - 维护 xl/styles.xml 的 fonts / fills / numFmts / cellXfs，并回写工作表单元格 s 索引。
  */
 import { ZipArchive } from '@openliri/infra/media/doc/zipArchive';
@@ -51,6 +52,7 @@ interface XlsxCellFormatSpec {
   bold?: boolean;
   italic?: boolean;
   underline?: boolean;
+  strike?: boolean;
   fontSize?: number;
   fontName?: string;
   fontColor?: string;
@@ -58,6 +60,7 @@ interface XlsxCellFormatSpec {
   horizontal?: HorizontalAlignment;
   vertical?: VerticalAlignment;
   wrapText?: boolean;
+  textRotation?: number;
   numberFormat?: string;
   borderStyle?: BorderStyle;
   borderColor?: string;
@@ -184,7 +187,13 @@ function parseFormatSpec(
 ): { ok: true; spec: XlsxCellFormatSpec } | { ok: false; reason: string } {
   const spec: XlsxCellFormatSpec = {};
   let any = false;
-  for (const key of ['bold', 'italic', 'underline', 'wrap_text'] as const) {
+  for (const key of [
+    'bold',
+    'italic',
+    'underline',
+    'strike',
+    'wrap_text',
+  ] as const) {
     const value = props[key];
     if (value === undefined) continue;
     if (typeof value !== 'boolean') {
@@ -192,6 +201,23 @@ function parseFormatSpec(
     }
     if (key === 'wrap_text') spec.wrapText = value;
     else spec[key] = value;
+    any = true;
+  }
+  if (props.text_rotation !== undefined) {
+    const raw = props.text_rotation;
+    const value =
+      typeof raw === 'number'
+        ? raw
+        : typeof raw === 'string' && raw.trim() !== ''
+          ? Number(raw.trim())
+          : NaN;
+    if (!Number.isInteger(value) || value < 0 || value > 180) {
+      return {
+        ok: false,
+        reason: 'text_rotation 必须是 0–180 的整数（度）',
+      };
+    }
+    spec.textRotation = value;
     any = true;
   }
   const horizontal = parseAlignment(props.horizontal, 'horizontal', [
@@ -276,7 +302,7 @@ function parseFormatSpec(
     return {
       ok: false,
       reason:
-        'format_cells 至少需要提供 bold / italic / underline / font_size / font_name / font_color / fill_color / horizontal / vertical / wrap_text / number_format / border_style / border_color 之一',
+        'format_cells 至少需要提供 bold / italic / underline / strike / font_size / font_name / font_color / fill_color / horizontal / vertical / wrap_text / text_rotation / number_format / border_style / border_color 之一',
     };
   }
   return { ok: true, spec };
@@ -287,6 +313,7 @@ function hasFontSpec(spec: XlsxCellFormatSpec): boolean {
     spec.bold !== undefined ||
     spec.italic !== undefined ||
     spec.underline !== undefined ||
+    spec.strike !== undefined ||
     spec.fontSize !== undefined ||
     spec.fontName !== undefined ||
     spec.fontColor !== undefined
@@ -360,6 +387,10 @@ function buildFontXml(
   if (spec.underline !== undefined) {
     removeNames.add('u');
     if (spec.underline) replacement.set('u', '<u/>');
+  }
+  if (spec.strike !== undefined) {
+    removeNames.add('strike');
+    if (spec.strike) replacement.set('strike', '<strike/>');
   }
   if (spec.fontSize !== undefined) {
     removeNames.add('sz');
@@ -491,7 +522,8 @@ function buildAlignmentTag(
   if (
     spec.horizontal === undefined &&
     spec.vertical === undefined &&
-    spec.wrapText === undefined
+    spec.wrapText === undefined &&
+    spec.textRotation === undefined
   ) {
     return null;
   }
@@ -507,6 +539,9 @@ function buildAlignmentTag(
     tag = spec.wrapText
       ? setXmlAttr(tag, 'wrapText', '1')
       : removeXmlAttr(tag, 'wrapText');
+  }
+  if (spec.textRotation !== undefined) {
+    tag = setXmlAttr(tag, 'textRotation', String(spec.textRotation));
   }
   return tag;
 }

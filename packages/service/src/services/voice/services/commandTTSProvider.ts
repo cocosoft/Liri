@@ -11,7 +11,7 @@ import { execSync } from 'child_process';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { randomUUID } from 'crypto';
-import { unlinkSync, writeFileSync } from 'fs';
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'fs';
 import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { getPlatform } from '@openliri/infra/utils/platform';
@@ -154,13 +154,20 @@ export class CommandTTSProvider implements TTSProvider {
         attributes: { backend, textLength: options.text.length },
       },
       async () => {
+        const tempFile = join(
+          tmpdir(),
+          `liri-tts-speak-${randomUUID()}.wav`
+        );
         try {
-          await this.playText(
+          // 统一契约：合成到临时 WAV，返回 audioData 交由统一播放器播放
+          await this.saveToFile(
             backend,
             options.text,
+            tempFile,
             options.voice,
             options.speed
           );
+          const audioData = readFileSync(tempFile);
 
           const durationEstimate = this.estimateDuration(
             options.text,
@@ -170,6 +177,8 @@ export class CommandTTSProvider implements TTSProvider {
           return {
             success: true,
             audioDurationSec: durationEstimate,
+            audioData,
+            audioFormat: 'wav',
             voice: {
               id: 'default',
               name: '默认语音',
@@ -189,6 +198,12 @@ export class CommandTTSProvider implements TTSProvider {
             success: false,
             error: `TTS 播放失败: ${errorMsg}`,
           };
+        } finally {
+          try {
+            if (existsSync(tempFile)) unlinkSync(tempFile);
+          } catch {
+            // ignore cleanup error
+          }
         }
       }
     )();

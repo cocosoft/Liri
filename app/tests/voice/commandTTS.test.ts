@@ -4,7 +4,14 @@
 import { describe, it, expect, afterAll } from 'bun:test';
 import { EventEmitter } from 'events';
 import { spawn as realSpawn } from 'child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, unlinkSync } from 'fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  unlinkSync,
+  writeFileSync,
+} from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { setSpawnImpl, type SpawnFn } from '@openliri/infra/utils/spawnPort';
@@ -35,7 +42,12 @@ const fakeSpawn = ((
   }
   calls.push({ cmd, args, env, textFileContent });
   const proc = new EventEmitter();
-  queueMicrotask(() => proc.emit('close', 0));
+  queueMicrotask(() => {
+    if (env.LIRI_TTS_OUTPUT_FILE) {
+      writeFileSync(env.LIRI_TTS_OUTPUT_FILE, Buffer.from('RIFFfake-wav'));
+    }
+    proc.emit('close', 0);
+  });
   return proc;
 }) as unknown as SpawnFn;
 
@@ -86,8 +98,11 @@ if (process.platform === 'win32') {
           speed: 2,
         });
         expect(speakResult.success).toBe(true);
+        expect(speakResult.audioFormat).toBe('wav');
+        expect(speakResult.audioData?.toString()).toBe('RIFFfake-wav');
         expect(calls).toHaveLength(2);
         const speakCall = calls[1]!;
+        expect(speakCall.env.LIRI_TTS_OUTPUT_FILE).toBeDefined();
         const speakScript = speakCall.args.join('\n');
         expect(speakScript).not.toContain('PWNED');
         expect(speakScript).not.toContain('whoami');

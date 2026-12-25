@@ -1002,7 +1002,8 @@ export class CoreAPIImpl implements CoreAPI {
     }
 
     await this.sessionAgentOps.updateSessionMeta(sessionId, { workspacePath });
-    const workspace = (await this.getSessionWorkspaceInfo(sessionId)) ?? targetWorkspace;
+    const workspace =
+      (await this.getSessionWorkspaceInfo(sessionId)) ?? targetWorkspace;
     return { ok: true, workspace };
   }
 

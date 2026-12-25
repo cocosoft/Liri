@@ -44,7 +44,10 @@ export function isArchivedAgentSession(session: AgentSessionLike): boolean {
   return typeof archived === 'string' && archived.length > 0;
 }
 
-function normalizeNonNegativeInt(value: number | undefined, fallback: number): number {
+function normalizeNonNegativeInt(
+  value: number | undefined,
+  fallback: number
+): number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0
     ? Math.floor(value)
     : fallback;
@@ -66,7 +69,10 @@ export function filterAgentSessions<T extends AgentSessionLike>(
     }
     matched.push(session);
   }
-  const limitRaw = normalizeNonNegativeInt(options.limit, AGENT_SESSION_DEFAULT_LIMIT);
+  const limitRaw = normalizeNonNegativeInt(
+    options.limit,
+    AGENT_SESSION_DEFAULT_LIMIT
+  );
   const limit = Math.min(
     AGENT_SESSION_MAX_LIMIT,
     Math.max(1, limitRaw === 0 ? AGENT_SESSION_DEFAULT_LIMIT : limitRaw)

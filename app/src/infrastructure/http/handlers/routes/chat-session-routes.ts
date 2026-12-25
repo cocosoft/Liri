@@ -516,10 +516,7 @@ async function dispatchSessionObservabilityRoutes(
     const attachmentMatch = url.match(
       /^\/v1\/sessions\/([^/?]+)\/attachments(?:\?.*)?$/
     );
-    if (
-      attachmentMatch &&
-      (method === 'GET' || method === 'PUT')
-    ) {
+    if (attachmentMatch && (method === 'GET' || method === 'PUT')) {
       const sid = decodeURIComponent(attachmentMatch[1]);
       if (!isValidSessionIdFormat(sid)) {
         sendInvalidSessionId(res, sid);

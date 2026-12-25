@@ -357,6 +357,14 @@
       "types": "./src/knowledge/lineage/LineageStore.ts",
       "import": "./src/knowledge/lineage/LineageStore.ts"
     },
+    "./lint/llmLintChecks": {
+      "types": "./src/knowledge/lint/llmLintChecks.ts",
+      "import": "./src/knowledge/lint/llmLintChecks.ts"
+    },
+    "./lint/llmLintChecks.js": {
+      "types": "./src/knowledge/lint/llmLintChecks.ts",
+      "import": "./src/knowledge/lint/llmLintChecks.ts"
+    },
     "./lint/WikiLinter": {
       "types": "./src/knowledge/lint/WikiLinter.ts",
       "import": "./src/knowledge/lint/WikiLinter.ts"

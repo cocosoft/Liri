@@ -1,0 +1,159 @@
+import fs from 'fs/promises';
+import { getLogger } from '@openliri/infra/monitoring';
+import { JsonlSessionPersistence } from './JsonlSessionPersistence';
+import {
+  SESSION_FORMAT_V2_GENERATION,
+  SESSION_FORMAT_V2_MIGRATIONS,
+} from './SessionFormatV2Migration';
+
+const logger = getLogger('session:kernel:format-upgrade');
+
+export type UpgradeSessionFormatAction =
+  | 'planned'
+  | 'migrated'
+  | 'already-current'
+  | 'failed';
+
+export interface UpgradeSessionFormatEntry {
+  sessionId: string;
+  fromGeneration: number | null;
+  toGeneration?: number;
+  action: UpgradeSessionFormatAction;
+  eventCount?: number;
+  lastSeq?: number;
+  error?: string;
+}
+
+export interface UpgradeSessionFormatsReport {
+  targetGeneration: number;
+  dryRun: boolean;
+  sessions: UpgradeSessionFormatEntry[];
+  totals: {
+    scanned: number;
+    planned: number;
+    migrated: number;
+    alreadyCurrent: number;
+    failed: number;
+  };
+}
+
+export interface UpgradeSessionFormatsOptions {
+  kernelSessionsDir: string;
+  targetGeneration?: number;
+  sessionId?: string;
+  execute?: boolean;
+}
+
+/**
+ * 2026-12-25：批量升级内核会话格式代际（默认 dry-run；--execute 才触发写打开迁移）。
+ * 只使用生产相邻迁移链；单会话失败不阻断其余会话，报告如实给出失败原因。
+ */
+export async function upgradeKernelSessionFormats(
+  options: UpgradeSessionFormatsOptions
+): Promise<UpgradeSessionFormatsReport> {
+  const target = options.targetGeneration ?? SESSION_FORMAT_V2_GENERATION;
+  if (target !== SESSION_FORMAT_V2_GENERATION) {
+    throw new Error(
+      `upgrade-format 仅支持目标代 v${SESSION_FORMAT_V2_GENERATION}，收到 v${target}`
+    );
+  }
+  const port = new JsonlSessionPersistence(options.kernelSessionsDir, {
+    currentGeneration: target,
+    migrations: [...SESSION_FORMAT_V2_MIGRATIONS],
+  });
+  let sessionIds: string[];
+  if (options.sessionId) {
+    sessionIds = [options.sessionId];
+  } else {
+    let entries: string[] = [];
+    try {
+      entries = await fs.readdir(options.kernelSessionsDir);
+    } catch (err) {
+      // @ignore-catch — 内核会话目录不存在视为没有待升级会话；其他错误继续上抛
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+    }
+    sessionIds = entries
+      .filter((entry) => entry.startsWith('s_'))
+      .map((entry) => decodeURIComponent(entry.slice(2)))
+      .sort((a, b) => a.localeCompare(b));
+  }
+  const sessions: UpgradeSessionFormatEntry[] = [];
+  const totals = {
+    scanned: sessionIds.length,
+    planned: 0,
+    migrated: 0,
+    alreadyCurrent: 0,
+    failed: 0,
+  };
+  for (const sessionId of sessionIds) {
+    try {
+      const before = await port.stat(sessionId);
+      const fromGeneration = before.generation;
+      if (fromGeneration >= target) {
+        totals.alreadyCurrent += 1;
+        sessions.push({
+          sessionId,
+          fromGeneration,
+          toGeneration: fromGeneration,
+          action: 'already-current',
+          lastSeq: before.lastSeq,
+        });
+        continue;
+      }
+      if (!options.execute) {
+        const reader = await port.openReadOnly(sessionId);
+        let eventCount = 0;
+        let lastSeq = 0;
+        try {
+          for await (const event of reader.readAll()) {
+            eventCount += 1;
+            lastSeq = event.seq;
+          }
+        } finally {
+          await reader.close();
+        }
+        totals.planned += 1;
+        sessions.push({
+          sessionId,
+          fromGeneration,
+          toGeneration: target,
+          action: 'planned',
+          eventCount,
+          lastSeq,
+        });
+      } else {
+        const writer = await port.openForWrite(sessionId);
+        await writer.close();
+        const verified = await port.verifyFormat(sessionId);
+        totals.migrated += 1;
+        sessions.push({
+          sessionId,
+          fromGeneration,
+          toGeneration: verified.storedGeneration,
+          action: 'migrated',
+          eventCount: verified.eventCount,
+          lastSeq: verified.lastSeq,
+        });
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      logger.warn('upgrade-format 单会话失败', {
+        sessionId,
+        error: message,
+      });
+      totals.failed += 1;
+      sessions.push({
+        sessionId,
+        fromGeneration: null,
+        action: 'failed',
+        error: message,
+      });
+    }
+  }
+  return {
+    targetGeneration: target,
+    dryRun: options.execute !== true,
+    sessions,
+    totals,
+  };
+}

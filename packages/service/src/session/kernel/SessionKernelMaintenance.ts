@@ -55,6 +55,10 @@ import {
   executeLegacyCleanup,
   type LegacyCleanupExecutionResult,
 } from "./LegacySessionCleanup";
+import {
+  upgradeKernelSessionFormats,
+  type UpgradeSessionFormatsReport,
+} from "./SessionFormatUpgrade";
 
 export const SESSION_KERNEL_COMMAND = {
   preflight: "preflight",
@@ -70,6 +74,7 @@ export const SESSION_KERNEL_COMMAND = {
   recover: "recover",
   promote: "promote",
   cleanupLegacy: "cleanup-legacy",
+  upgradeFormat: "upgrade-format",
 } as const;
 
 export type SessionKernelCommand =
@@ -151,12 +156,29 @@ export type SessionKernelMaintenanceResult =
   | {
       command: typeof SESSION_KERNEL_COMMAND.cleanupLegacy;
       cleanup: LegacyCleanupExecutionResult;
+    }
+  | {
+      command: typeof SESSION_KERNEL_COMMAND.upgradeFormat;
+      upgradeFormat: UpgradeSessionFormatsReport;
     };
 
 export async function runSessionKernelMaintenance(
   options: SessionKernelMaintenanceOptions,
 ): Promise<SessionKernelMaintenanceResult> {
   const port = new JsonlSessionPersistence(options.kernelSessionsDir);
+  if (options.command === SESSION_KERNEL_COMMAND.upgradeFormat) {
+    return {
+      command: SESSION_KERNEL_COMMAND.upgradeFormat,
+      upgradeFormat: await upgradeKernelSessionFormats({
+        kernelSessionsDir: options.kernelSessionsDir,
+        ...(options.targetGeneration !== undefined
+          ? { targetGeneration: options.targetGeneration }
+          : {}),
+        ...(options.sessionId ? { sessionId: options.sessionId } : {}),
+        execute: options.execute === true,
+      }),
+    };
+  }
   if (options.command === SESSION_KERNEL_COMMAND.cleanupLegacy) {
     if (!options.backupDir) {
       throw new Error("cleanup-legacy requires backupDir");

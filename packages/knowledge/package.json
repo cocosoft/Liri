@@ -17,6 +17,14 @@
       "types": "./src/knowledge/AutoRagService.ts",
       "import": "./src/knowledge/AutoRagService.ts"
     },
+    "./compileGraphOrchestrator": {
+      "types": "./src/knowledge/compileGraphOrchestrator.ts",
+      "import": "./src/knowledge/compileGraphOrchestrator.ts"
+    },
+    "./compileGraphOrchestrator.js": {
+      "types": "./src/knowledge/compileGraphOrchestrator.ts",
+      "import": "./src/knowledge/compileGraphOrchestrator.ts"
+    },
     "./compileLock": {
       "types": "./src/knowledge/compileLock.ts",
       "import": "./src/knowledge/compileLock.ts"

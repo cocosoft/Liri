@@ -34,7 +34,7 @@ import {
   isWakeListening,
   loadVoiceWakeConfig,
   stopWakeListening,
-} from '@openliri/service/voice/VoiceWakeManager';
+} from '@openliri/service/voice';
 import type { STTResult } from '@openliri/service/services/voice';
 import { buildRemediation, formatRemediationText } from './sttRemediation';
 import { pcm16ToWav, segmentAudioFile } from './audioSegmenter';

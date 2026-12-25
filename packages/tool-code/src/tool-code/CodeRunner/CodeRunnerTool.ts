@@ -52,6 +52,7 @@ import {
   PTC_MAX_TIMEOUT_MS,
   resolvePtcToolNames,
 } from './ptcProtocol';
+import { resolveCodeRunMaxRssMb } from './memoryGuard';
 import type { CodeRunInput, CodeRunResult } from './types';
 
 const logger = getLogger('tools:CodeRunner:tool');
@@ -658,6 +659,9 @@ export class CodeRunnerTool extends BaseTool<Record<string, unknown>> {
       code,
       bridge,
       timeoutMs,
+      maxRssMb: resolveCodeRunMaxRssMb(
+        configManager.env('CODE_MODE_MAX_RSS_MB')
+      ),
       ...(context.abortController
         ? { signal: context.abortController.signal }
         : {}),

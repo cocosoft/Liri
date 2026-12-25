@@ -154,5 +154,6 @@ export async function runCodeRunnerWithMacOSSandbox(
     bridge: opts.bridge,
     timeoutMs: opts.timeoutMs,
     signal: opts.signal,
+    maxRssMb: opts.maxRssMb,
   });
 }

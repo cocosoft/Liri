@@ -135,4 +135,33 @@ describe('伙伴成长持久化（P0-01）', () => {
       JSON.parse(readFileSync(growthStatePath(), 'utf-8'))
     ).not.toThrow();
   });
+
+  it('loadGrowthState 返回独立副本，并能感知外部文件修改（读缓存正确失效）', async () => {
+    await saveGrowthState({
+      ...createEmptyGrowthState(),
+      experience: 100,
+      unlockedAchievements: ['a'],
+    });
+    const first = await loadGrowthState();
+    expect(first.experience).toBe(100);
+    first.experience = 999;
+    first.unlockedAchievements.push('polluted');
+
+    const second = await loadGrowthState();
+    expect(second.experience).toBe(100);
+    expect(second.unlockedAchievements).toEqual(['a']);
+
+    writeFileSync(
+      growthStatePath(),
+      JSON.stringify({
+        ...createEmptyGrowthState(),
+        experience: 200,
+        unlockedAchievements: ['b', 'c'],
+      }),
+      'utf-8'
+    );
+    const third = await loadGrowthState();
+    expect(third.experience).toBe(200);
+    expect(third.unlockedAchievements).toEqual(['b', 'c']);
+  });
 });

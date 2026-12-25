@@ -12,7 +12,7 @@
  * - 保存失败上抛，由调用方决定是否记录/重试（不再静默成功）。
  */
 
-import { readFile, rename } from 'fs/promises';
+import { readFile, rename, stat } from 'fs/promises';
 import { dirname, join } from 'path';
 import { writeFileAtomic } from '@openliri/infra/utils/atomicFileWrite';
 import { resolveDataDir } from '@openliri/infra/environment';
@@ -38,6 +38,8 @@ export interface GrowthState {
   experience: number;
   /** 伙伴互动次数（/v1/buddy/interact 成功次数，供 /v1/buddy/stats 展示） */
   interactionCount: number;
+  /** 已计入成长的梦境任务 ID（幂等键；仅保留最近 100 条） */
+  processedDreamTaskIds: string[];
 }
 
 export function createEmptyGrowthState(): GrowthState {
@@ -53,6 +55,7 @@ export function createEmptyGrowthState(): GrowthState {
     userSessions: 0,
     experience: 0,
     interactionCount: 0,
+    processedDreamTaskIds: [],
   };
 }
 
@@ -61,6 +64,24 @@ export function growthStatePath(): string {
 }
 
 let corruptBackupCounter = 0;
+
+interface GrowthStateCacheEntry {
+  path: string;
+  mtimeMs: number;
+  size: number;
+  state: GrowthState;
+}
+
+/** 按 path + mtime + size 缓存最近一次解析结果；写入自身时同步刷新 */
+let growthStateCache: GrowthStateCacheEntry | null = null;
+
+function cloneGrowthState(state: GrowthState): GrowthState {
+  return {
+    ...state,
+    unlockedAchievements: [...state.unlockedAchievements],
+    processedDreamTaskIds: [...state.processedDreamTaskIds],
+  };
+}
 
 function normalizeNumber(value: unknown): number {
   const n = Number(value);
@@ -81,6 +102,11 @@ function parseGrowthState(parsed: unknown): GrowthState {
         : '',
     unlockedAchievements: Array.isArray(state.unlockedAchievements)
       ? state.unlockedAchievements.filter(
+          (item): item is string => typeof item === 'string'
+        )
+      : [],
+    processedDreamTaskIds: Array.isArray(state.processedDreamTaskIds)
+      ? state.processedDreamTaskIds.filter(
           (item): item is string => typeof item === 'string'
         )
       : [],
@@ -108,11 +134,33 @@ async function backupCorruptFile(file: string): Promise<string> {
 
 export async function loadGrowthState(): Promise<GrowthState> {
   const file = growthStatePath();
+  let fileStat: { mtimeMs: number; size: number };
+  try {
+    fileStat = await stat(file);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') {
+      growthStateCache = null;
+      return createEmptyGrowthState();
+    }
+    logger.error('读取成长状态失败', { error: String(e) });
+    throw e;
+  }
+
+  if (
+    growthStateCache &&
+    growthStateCache.path === file &&
+    growthStateCache.mtimeMs === fileStat.mtimeMs &&
+    growthStateCache.size === fileStat.size
+  ) {
+    return cloneGrowthState(growthStateCache.state);
+  }
+
   let raw: string;
   try {
     raw = await readFile(file, 'utf-8');
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === 'ENOENT') {
+      growthStateCache = null;
       return createEmptyGrowthState();
     }
     logger.error('读取成长状态失败', { error: String(e) });
@@ -120,7 +168,14 @@ export async function loadGrowthState(): Promise<GrowthState> {
   }
 
   try {
-    return parseGrowthState(JSON.parse(raw));
+    const parsed = parseGrowthState(JSON.parse(raw));
+    growthStateCache = {
+      path: file,
+      mtimeMs: fileStat.mtimeMs,
+      size: fileStat.size,
+      state: parsed,
+    };
+    return cloneGrowthState(parsed);
   } catch (e) {
     let backup: string;
     try {
@@ -132,6 +187,7 @@ export async function loadGrowthState(): Promise<GrowthState> {
       });
       throw e;
     }
+    growthStateCache = null;
     logger.error('成长状态文件损坏，已备份原文件并按空状态启动', {
       backup,
       error: String(e),
@@ -141,10 +197,23 @@ export async function loadGrowthState(): Promise<GrowthState> {
 }
 
 export async function saveGrowthState(state: GrowthState): Promise<void> {
+  const file = growthStatePath();
   try {
-    await writeFileAtomic(growthStatePath(), JSON.stringify(state, null, 2));
+    await writeFileAtomic(file, JSON.stringify(state, null, 2));
   } catch (e) {
     logger.error('保存成长状态失败', { error: String(e) });
     throw e;
+  }
+  const snapshot = cloneGrowthState(state);
+  try {
+    const fileStat = await stat(file);
+    growthStateCache = {
+      path: file,
+      mtimeMs: fileStat.mtimeMs,
+      size: fileStat.size,
+      state: snapshot,
+    };
+  } catch {
+    growthStateCache = null;
   }
 }

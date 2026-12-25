@@ -153,6 +153,9 @@ export function ensureCompanionHatched(): Companion | undefined {
         : undefined;
     }
   } catch (e) {
+    // 并发写入冲突时，若别处已写入伙伴则直接返回既有记录
+    const raced = getCompanion();
+    if (raced) return raced;
     void handleError(e, { module: 'buddy:hatch', action: 'saveCompanion' });
     logger.warn('伙伴孵化失败（配置不可写），本次不孵化', {
       error: e instanceof Error ? e.message : String(e),

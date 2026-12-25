@@ -18,8 +18,8 @@ class FakeChild extends EventEmitter {
   pid: number | undefined = 4242;
   exitCode: number | null = null;
   killed = false;
-  stdout = null;
-  stderr = null;
+  stdout: PassThrough | null = null;
+  stderr: null = null;
   kill(): boolean {
     this.killed = true;
     return true;
@@ -96,7 +96,8 @@ describe('code_run 内存上限解析', () => {
 
   it('子调用返回 WORKSPACE_CHANGED ⇒ 终止程序并带出 errorCode', async () => {
     const raw = new FakeChild();
-    raw.stdout = new PassThrough();
+    const stdout = new PassThrough();
+    raw.stdout = stdout;
     const pending = runRpcChildProcess(raw as unknown as ChildProcess, {
       bridge: makeBridge(async () => ({
         ok: false,
@@ -106,7 +107,7 @@ describe('code_run 内存上限解析', () => {
       timeoutMs: 5_000,
       maxRssMb: null,
     });
-    raw.stdout.write(
+    stdout.write(
       JSON.stringify({
         id: 1,
         method: 'callTool',

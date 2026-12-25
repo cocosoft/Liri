@@ -208,6 +208,9 @@ class STTStreamSession {
 /** 活跃会话映射 */
 const sessions = new Map<string, STTStreamSession>();
 
+/** 最大并发流式 STT 会话数（防资源耗尽） */
+export const MAX_ACTIVE_STT_STREAM_SESSIONS = 32;
+
 /**
  * 处理 `/v1/voice/stt` 端点的 WebSocket 升级请求
  * 由 LocalHTTPService 的 upgrade 事件分发调用。
@@ -218,6 +221,23 @@ export function upgradeSTTStreamConnection(
   req: IncomingMessage,
   res: ServerResponse
 ): VoiceConnection | null {
+  if (sessions.size >= MAX_ACTIVE_STT_STREAM_SESSIONS) {
+    logger.warn('流式 STT 会话数已达上限，拒绝升级', {
+      activeCount: sessions.size,
+      limit: MAX_ACTIVE_STT_STREAM_SESSIONS,
+    });
+    try {
+      res.writeHead(503, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'too_many_stt_stream_sessions' }));
+    } catch (error) {
+      void handleError(error, {
+        module: 'voice:sttStream',
+        action: 'reject_over_capacity',
+      });
+    }
+    return null;
+  }
+
   const conn = upgradeToVoiceConnection(req, res);
   if (!conn) return null;
 

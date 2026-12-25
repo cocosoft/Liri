@@ -6,6 +6,7 @@ import { useFeatureFlagStore } from "../../stores/featureFlags";
 import { useSessionStore } from "../../stores/sessionStore";
 import { useBackendStore } from "../../stores/backendStore";
 import { useVoiceStore } from "../../stores/voiceStore";
+import { useVoiceSettingsBootstrap } from "../../hooks/useVoiceSettingsBootstrap";
 import { useConfigStore } from "../../stores/configStore";
 import { useModelSwitchStore } from "../../stores/modelSwitchStore";
 import { useAutoScroll } from "../../hooks/useAutoScroll";
@@ -362,6 +363,7 @@ function ChatArea({ fluid = false }: { fluid?: boolean }) {
    */
 
   // P0-5 修复：voice store 改精准 selector，audioLevel 30fps 更新不再触发整树重渲染
+  useVoiceSettingsBootstrap();
   const interimText = useVoiceStore((s) => s.interimText);
   const finalText = useVoiceStore((s) => s.finalText);
   const audioLevel = useVoiceStore((s) => s.audioLevel);

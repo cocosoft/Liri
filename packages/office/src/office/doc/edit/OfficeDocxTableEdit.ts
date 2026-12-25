@@ -257,6 +257,19 @@ export function addDocxTableRow(
         reason: 'docx 表格 add 需要 props.values（非空字符串或标量数组）',
       };
     }
+    let insertRowIndex: number | undefined;
+    if (props.index !== undefined) {
+      const rawIndex =
+        typeof props.index === 'number'
+          ? props.index
+          : typeof props.index === 'string' && props.index.trim() !== ''
+            ? Number(props.index.trim())
+            : NaN;
+      if (!Number.isInteger(rawIndex) || rawIndex < 1) {
+        return { ok: false, reason: 'index 必须是 1-based 正整数（行序号）' };
+      }
+      insertRowIndex = rawIndex;
+    }
     const zip = ZipArchive.open(buffer);
     if (!zip.names().includes('word/document.xml')) {
       return { ok: false, reason: 'docx 缺少 word/document.xml' };
@@ -291,17 +304,30 @@ export function addDocxTableRow(
       tableInner = tableXml.slice(openTag.length, tableClose);
     }
     const rows = findDirectChildTagRanges(tableInner, 'w:tr');
+    if (insertRowIndex !== undefined && insertRowIndex > rows.length + 1) {
+      return {
+        ok: false,
+        reason: `插入行位置超出范围：index=${insertRowIndex}（表格共 ${rows.length} 行，可插入 1–${rows.length + 1}）`,
+      };
+    }
     let newRowXml: string;
     if (rows.length > 0) {
-      const lastRow = tableInner.slice(
-        rows[rows.length - 1]!.start,
-        rows[rows.length - 1]!.end
-      );
-      newRowXml = buildRowWithValues(lastRow, values);
+      const refRange =
+        insertRowIndex !== undefined && insertRowIndex <= rows.length
+          ? rows[insertRowIndex - 1]!
+          : rows[rows.length - 1]!;
+      const refRow = tableInner.slice(refRange.start, refRange.end);
+      newRowXml = buildRowWithValues(refRow, values);
     } else {
       newRowXml = buildRowWithValues('<w:tr></w:tr>', values);
     }
-    const newTable = `${tableOpen}${tableInner}${newRowXml}</w:tbl>`;
+    const newTableInner =
+      insertRowIndex !== undefined && insertRowIndex <= rows.length
+        ? tableInner.slice(0, rows[insertRowIndex - 1]!.start) +
+          newRowXml +
+          tableInner.slice(rows[insertRowIndex - 1]!.start)
+        : tableInner + newRowXml;
+    const newTable = `${tableOpen}${newTableInner}</w:tbl>`;
     const newBody =
       body.bodyXml.slice(0, tableRange.start) +
       newTable +
@@ -315,7 +341,10 @@ export function addDocxTableRow(
     return {
       ok: true,
       buffer: out,
-      summary: `docx 表格 /body/tbl[${tableIndex}] 已追加第 ${rows.length + 1} 行（原生回退）`,
+      summary:
+        insertRowIndex !== undefined && insertRowIndex <= rows.length
+          ? `docx 表格 /body/tbl[${tableIndex}] 已在第 ${insertRowIndex} 行前插入新行（现共 ${rows.length + 1} 行，原生回退）`
+          : `docx 表格 /body/tbl[${tableIndex}] 已追加第 ${rows.length + 1} 行（原生回退）`,
     };
   } catch (err) {
     // @ignore-catch — 解析/替换失败以结构化 reason 返回（调用方按 tool_error 上报）
@@ -497,6 +526,19 @@ export function addDocxTableColumn(
           'docx 表格添加列 props.values 必须是标量数组（字符串/数字/布尔）',
       };
     }
+    let insertColIndex: number | undefined;
+    if (props.index !== undefined) {
+      const rawIndex =
+        typeof props.index === 'number'
+          ? props.index
+          : typeof props.index === 'string' && props.index.trim() !== ''
+            ? Number(props.index.trim())
+            : NaN;
+      if (!Number.isInteger(rawIndex) || rawIndex < 1) {
+        return { ok: false, reason: 'index 必须是 1-based 正整数（列序号）' };
+      }
+      insertColIndex = rawIndex;
+    }
     const located = locateDocxTable(buffer, tableIndex);
     if (!located.ok) return located;
     const { tableInner, tableOpen } = located;
@@ -506,6 +548,16 @@ export function addDocxTableColumn(
     }
     const grid = extractGridInfo(tableInner);
     if (!grid.ok) return grid;
+    if (insertColIndex !== undefined && insertColIndex > grid.colCount + 1) {
+      return {
+        ok: false,
+        reason: `插入列位置超出范围：index=${insertColIndex}（表格共 ${grid.colCount} 列，可插入 1–${grid.colCount + 1}）`,
+      };
+    }
+    const insertBeforeCol =
+      insertColIndex !== undefined && insertColIndex <= grid.colCount
+        ? insertColIndex - 1
+        : grid.colCount;
     const newCellWidth = grid.lastWidth;
     let cursor = 0;
     let newTableInner = '';
@@ -517,20 +569,23 @@ export function addDocxTableColumn(
       const rowInner = rowInnerOf(rowXml);
       const cells = findRowCells(rowXml);
       const value = values?.[rowIdx] ?? '';
-      const lastCell =
-        cells.length > 0
-          ? rowInner.slice(
-              cells[cells.length - 1]!.start,
-              cells[cells.length - 1]!.end
-            )
+      const refCellIdx =
+        cells.length > 0 ? Math.min(insertBeforeCol, cells.length - 1) : -1;
+      const refCell =
+        refCellIdx >= 0
+          ? rowInner.slice(cells[refCellIdx]!.start, cells[refCellIdx]!.end)
           : null;
-      const newCell = lastCell
-        ? replaceAllTextInCell(lastCell, value)
+      const newCell = refCell
+        ? replaceAllTextInCell(refCell, value)
         : buildMinimalCellXml(value, newCellWidth);
       let updatedRow: string;
       if (selfClosing) {
         const open = rowXml.trim().replace(/\/\s*>$/, '>');
         updatedRow = `${open}${newCell}</w:tr>`;
+      } else if (insertBeforeCol < cells.length) {
+        const insertAt = rowBodyOffset(rowXml) + cells[insertBeforeCol]!.start;
+        updatedRow =
+          rowXml.slice(0, insertAt) + newCell + rowXml.slice(insertAt);
       } else {
         const closeIndex = rowXml.lastIndexOf(rowClose);
         updatedRow =
@@ -549,12 +604,19 @@ export function addDocxTableColumn(
       const open = gridXml.trim().replace(/\/\s*>$/, '>');
       newGridXml = `${open}${gridCol}</w:tblGrid>`;
     } else {
-      const closeIndex = gridXml.lastIndexOf('</w:tblGrid>');
-      if (closeIndex < 0) {
-        return { ok: false, reason: 'w:tblGrid XML 缺少闭合标签' };
+      const colTags = [...gridXml.matchAll(/<w:gridCol\b[^>]*\/>/g)];
+      if (insertBeforeCol < colTags.length) {
+        const insertAt = colTags[insertBeforeCol]!.index!;
+        newGridXml =
+          gridXml.slice(0, insertAt) + gridCol + gridXml.slice(insertAt);
+      } else {
+        const closeIndex = gridXml.lastIndexOf('</w:tblGrid>');
+        if (closeIndex < 0) {
+          return { ok: false, reason: 'w:tblGrid XML 缺少闭合标签' };
+        }
+        newGridXml =
+          gridXml.slice(0, closeIndex) + gridCol + gridXml.slice(closeIndex);
       }
-      newGridXml =
-        gridXml.slice(0, closeIndex) + gridCol + gridXml.slice(closeIndex);
     }
     newTableInner =
       newTableInner.slice(0, gridAfterRows.gridRange.start) +
@@ -573,7 +635,10 @@ export function addDocxTableColumn(
     return {
       ok: true,
       buffer: out,
-      summary: `docx 表格 /body/tbl[${tableIndex}] 已追加第 ${grid.colCount + 1} 列（原生回退）`,
+      summary:
+        insertColIndex !== undefined && insertColIndex <= grid.colCount
+          ? `docx 表格 /body/tbl[${tableIndex}] 已在第 ${insertColIndex} 列前插入新列（现共 ${grid.colCount + 1} 列，原生回退）`
+          : `docx 表格 /body/tbl[${tableIndex}] 已追加第 ${grid.colCount + 1} 列（原生回退）`,
     };
   } catch (err) {
     // @ignore-catch — 解析/替换失败以结构化 reason 返回（调用方按 tool_error 上报）

@@ -71,6 +71,7 @@ interface NoteAuditEntry {
     | 'create'
     | 'update'
     | 'delete'
+    | 'rename'
     | 'conflict'
     | 'restore-snapshot'
     | 'restore-trash';
@@ -1358,6 +1359,84 @@ export async function handleRestoreSnapshot(
       result: 'success',
     });
     writeJson(res, 200, { notebook: snapshotDetail });
+  } catch (err) {
+    sendError(res, err, markdownErrorStatus(err));
+  }
+}
+
+/** 重命名 Markdown 笔记（同目录内移动文件；不改正文，保留扩展名） */
+export async function handleRenameNotebook(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  id: string
+): Promise<void> {
+  try {
+    if (!id.startsWith(MARKDOWN_ID_PREFIX)) {
+      throw new MarkdownNoteError(
+        'Only markdown notes support rename here; use update for notebooks',
+        400
+      );
+    }
+    const markdownPath = decodeMarkdownId(id);
+    if (!markdownPath) throw invalidMarkdownIdError();
+    const body = JSON.parse(await readRequestBody(req)) as {
+      title?: unknown;
+    };
+    if (typeof body.title !== 'string' || body.title.trim().length === 0) {
+      throw new MarkdownNoteError('title is required', 400);
+    }
+    const safeTitle = body.title
+      .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '')
+      .trim()
+      .slice(0, 80);
+    if (!safeTitle) throw new MarkdownNoteError('Invalid title', 400);
+
+    const canonicalPath = await canonicalizeExistingMarkdown(markdownPath);
+    if (canonicalPath !== markdownPath) {
+      throw new MarkdownNoteError(
+        'Markdown path changed since the note was opened; reopen it',
+        403
+      );
+    }
+    await assertMarkdownAllowed(canonicalPath, true);
+    const current = await readMarkdownDetail(canonicalPath);
+    const ext = path.extname(canonicalPath) || '.md';
+    const targetPath = path.resolve(
+      path.dirname(canonicalPath),
+      `${safeTitle}${ext}`
+    );
+    if (targetPath === canonicalPath) {
+      writeJson(res, 200, { notebook: current });
+      return;
+    }
+    if (existsSync(targetPath)) {
+      throw new MarkdownNoteError('Target note already exists', 409);
+    }
+    await writeSnapshot(noteKeyFor('md', canonicalPath), {
+      title: current.title,
+      content: current.content,
+      format: 'markdown',
+      path: canonicalPath,
+    });
+    await rename(canonicalPath, targetPath);
+    if (!isWithinAllowedMarkdownRoots(targetPath)) {
+      // 外部已授权文件在同目录重命名后延续短期授权
+      grantExternalMarkdownPath(targetPath);
+      externalMarkdownGrants.delete(canonicalPath);
+    }
+    const renamed = await readMarkdownDetail(targetPath);
+    await appendNoteAudit({
+      timestamp: Date.now(),
+      action: 'rename',
+      target: {
+        id: renamed.id,
+        title: renamed.title,
+        path: targetPath,
+        format: 'markdown',
+      },
+      result: 'success',
+    });
+    writeJson(res, 200, { notebook: renamed });
   } catch (err) {
     sendError(res, err, markdownErrorStatus(err));
   }

@@ -460,6 +460,33 @@ export default function NotesPage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [handleSave]);
 
+  const handleRename = async () => {
+    if (!selectedId || editingNew || saving) return;
+    if (activeNote?.format !== "markdown") return;
+    const nextTitle = window.prompt(t("notebookNotes.renamePrompt"), title);
+    if (nextTitle === null) return;
+    const trimmed = nextTitle.trim();
+    if (!trimmed || trimmed === title) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const renamed = await notebookService.renameNote(selectedId, trimmed);
+      clearNoteDraft(selectedId);
+      setDraftRecovered(false);
+      applyDetail(renamed);
+      toastInfo(t("notebookNotes.renamed"));
+      await refreshList();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      handleClientError(e, {
+        module: "views:NotesPage",
+        action: "renameNote",
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleDelete = async () => {
     if (!selectedId || editingNew || saving) return;
     if (!window.confirm(t("notebookNotes.confirmDelete"))) return;
@@ -1021,6 +1048,18 @@ export default function NotesPage() {
               >
                 {t("notebookNotes.exportMd")}
               </button>
+              {selectedId &&
+                !editingNew &&
+                activeNote?.format === "markdown" && (
+                  <button
+                    onClick={() => void handleRename()}
+                    disabled={saving}
+                    data-testid="notes-rename"
+                    className="rounded-lg px-3 py-1.5 text-sm text-gray-600 transition-colors hover:bg-gray-100 disabled:opacity-50 dark:text-gray-300 dark:hover:bg-gray-700"
+                  >
+                    {t("notebookNotes.rename")}
+                  </button>
+                )}
               {selectedId &&
                 !editingNew &&
                 activeNote &&

@@ -521,6 +521,19 @@ const FORMAT_CELLS_FIELDS: FieldDef[] = [
     type: "number",
   },
   {
+    name: "indent",
+    labelKey: "office.editFieldIndent",
+    labelDefault: "缩进级别",
+    type: "number",
+  },
+  {
+    name: "shrink_to_fit",
+    labelKey: "office.editFieldShrinkToFit",
+    labelDefault: "缩小字体填充",
+    type: "boolean",
+    options: BOOL_OPTIONS,
+  },
+  {
     name: "number_format",
     labelKey: "office.editFieldNumberFormat",
     labelDefault: "数字格式",
@@ -992,8 +1005,10 @@ const DOCX_ACTIONS: ActionDef[] = [
         defaultValue: "appendRow",
         options: selectOptions([
           ["appendRow", "追加行"],
+          ["insertRow", "在指定行前插入行"],
           ["removeRow", "删除行"],
           ["addColumn", "添加列"],
+          ["insertColumn", "在指定列前插入列"],
           ["removeColumn", "删除列"],
         ]),
       },
@@ -1023,15 +1038,29 @@ const DOCX_ACTIONS: ActionDef[] = [
       const mode = str(values, "mode") || "appendRow";
       const table = str(values, "table") || "1";
       const index = str(values, "index") || "1";
-      if (mode === "appendRow" || mode === "addColumn") {
+      if (
+        mode === "appendRow" ||
+        mode === "addColumn" ||
+        mode === "insertRow" ||
+        mode === "insertColumn"
+      ) {
         const parsed = parseStringList(values.values ?? "");
         if (!parsed.ok) return { error: parsed.error };
+        const isRow = mode === "appendRow" || mode === "insertRow";
+        const props: Record<string, unknown> = { values: parsed.value };
+        if (mode === "insertRow" || mode === "insertColumn") {
+          const idx = Number(index);
+          if (!Number.isInteger(idx) || idx < 1) {
+            return { error: "行/列序号必须是正整数" };
+          }
+          props.index = idx;
+        }
         return {
           input: {
             op: "add",
             parent: `/body/tbl[${table}]`,
-            type: mode === "appendRow" ? "row" : "column",
-            props: { values: parsed.value },
+            type: isRow ? "row" : "column",
+            props,
           },
         };
       }
@@ -1508,6 +1537,19 @@ const SLIDE_TRANSITION_FIELDS: FieldDef[] = [
       ["slow", "慢"],
       ["med", "中"],
       ["fast", "快"],
+    ]),
+  },
+  {
+    name: "direction",
+    labelKey: "office.editFieldTransitionDirection",
+    labelDefault: "切换方向（push/wipe）",
+    type: "select",
+    options: selectOptions([
+      ["", "默认"],
+      ["left", "向左"],
+      ["right", "向右"],
+      ["up", "向上"],
+      ["down", "向下"],
     ]),
   },
 ];
@@ -2541,6 +2583,8 @@ const PPTX_ACTIONS: ActionDef[] = [
       const props: Record<string, unknown> = { index, type };
       const speed = str(values, "speed");
       if (speed) props.speed = speed;
+      const direction = str(values, "direction");
+      if (direction) props.direction = direction;
       return { input: { op: "slide_transition", props } };
     },
   },

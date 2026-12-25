@@ -140,6 +140,67 @@ describe('轮末自动沉淀笔记（Task 5 MVP）', () => {
     }
   });
 
+  it('同目录并发捕获同一内容只落一条（目录内串行锁 + 去重）', async () => {
+    const dirs = makeDirs();
+    try {
+      const input = {
+        userContent: '记一下：并发捕获内容',
+        assistantContent: 'ok',
+        sessionId: 's-5',
+      };
+      const results = await Promise.all([
+        captureTurnNote(input, {
+          enabled: true,
+          notesDir: dirs.notesDir,
+          quickNotesDir: dirs.quickNotesDir,
+        }),
+        captureTurnNote(input, {
+          enabled: true,
+          notesDir: dirs.notesDir,
+          quickNotesDir: dirs.quickNotesDir,
+        }),
+      ]);
+      expect(results.filter((r) => r.captured)).toHaveLength(1);
+      expect(readdirSync(dirs.notesDir)).toHaveLength(1);
+    } finally {
+      dirs.cleanup();
+    }
+  });
+
+  it('自动笔记超上限淘汰最旧，且永不淘汰手写笔记', async () => {
+    const dirs = makeDirs();
+    try {
+      const manual = join(dirs.notesDir, 'manual.md');
+      writeFileSync(manual, '# 手写\nkeep me', 'utf8');
+      for (let i = 0; i < 3; i++) {
+        const result = await captureTurnNote(
+          {
+            userContent: `记一下：自动笔记-${i}`,
+            assistantContent: 'ok',
+            sessionId: `s-${i}`,
+          },
+          {
+            enabled: true,
+            notesDir: dirs.notesDir,
+            quickNotesDir: dirs.quickNotesDir,
+            maxAutoNotes: 2,
+          }
+        );
+        expect(result.captured).toBe(true);
+        // 保证 savedAt 可排序（毫秒级）
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+      const files = readdirSync(dirs.notesDir);
+      expect(files.length).toBe(3); // 2 自动 + 1 手写
+      expect(files).toContain('manual.md');
+      expect(readFileSync(manual, 'utf8')).toBe('# 手写\nkeep me');
+      expect(files.some((f) => f.includes('自动笔记-0'))).toBe(false);
+      expect(files.some((f) => f.includes('自动笔记-2'))).toBe(true);
+    } finally {
+      dirs.cleanup();
+    }
+  });
+
   it('捕获前脱敏密钥；maybeCaptureTurnNotes 包装不抛错', async () => {
     const dirs = makeDirs();
     try {

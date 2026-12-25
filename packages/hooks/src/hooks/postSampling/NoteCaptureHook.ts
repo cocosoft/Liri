@@ -12,7 +12,14 @@
  */
 import { createHash } from 'crypto';
 import { existsSync } from 'fs';
-import { mkdir, readdir, readFile, rename, writeFile } from 'fs/promises';
+import {
+  mkdir,
+  readdir,
+  readFile,
+  rename,
+  unlink,
+  writeFile,
+} from 'fs/promises';
 import { extname, join, resolve } from 'path';
 import {
   resolveDataSubDir,
@@ -26,6 +33,8 @@ const logger = getLogger('hooks:notes');
 
 const MAX_CAPTURE_CHARS = 4000;
 const CAPTURE_CONFIG_KEY = 'notes.autoCapture.enabled';
+const MAX_NOTES_CONFIG_KEY = 'notes.autoCapture.maxNotes';
+const DEFAULT_MAX_AUTO_NOTES = 50;
 
 const EXPLICIT_CAPTURE_PATTERN =
   /(?:(?:请|帮我)?记[一下录]*|记录一下|保存为笔记|写成笔记|记到笔记|note this|remember this|write this down|save as (?:a )?note)/i;
@@ -60,6 +69,93 @@ export interface NoteCaptureDeps {
   notesDir?: string;
   /** 覆盖速记目录（去重扫描用） */
   quickNotesDir?: string;
+  /** 覆盖自动笔记保留上限（测试用） */
+  maxAutoNotes?: number;
+}
+
+/** 同目录串行锁：避免并发轮末捕获在 去重→写入→淘汰 之间竞争 */
+const dirLocks = new Map<string, Promise<unknown>>();
+
+function withDirLock<T>(dir: string, task: () => Promise<T>): Promise<T> {
+  const previous = dirLocks.get(dir) ?? Promise.resolve();
+  const run = previous.then(task, task);
+  const settled = run.then(
+    () => undefined,
+    () => undefined
+  );
+  dirLocks.set(dir, settled);
+  void settled.then(() => {
+    if (dirLocks.get(dir) === settled) dirLocks.delete(dir);
+  });
+  return run;
+}
+
+/** 读取 Markdown frontmatter 中的单个字符串字段 */
+function parseFrontmatterValue(text: string, key: string): string | undefined {
+  if (!text.startsWith('---')) return undefined;
+  const end = text.indexOf('\n---', 3);
+  if (end < 0) return undefined;
+  for (const line of text.slice(3, end).split(/\r?\n/)) {
+    const match = /^([A-Za-z0-9_-]+):\s*(.*)$/.exec(line.trim());
+    if (!match || match[1] !== key) continue;
+    let value = match[2].trim();
+    if (
+      (value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1);
+    }
+    return value;
+  }
+  return undefined;
+}
+
+/** 仅淘汰超出上限的最旧自动笔记（source=auto-memory）；手写笔记永不触碰 */
+async function pruneAutoNotes(
+  notesDir: string,
+  maxAutoNotes: number
+): Promise<void> {
+  if (!existsSync(notesDir)) return;
+  let names: string[];
+  try {
+    names = await readdir(notesDir);
+  } catch {
+    // @ignore-catch — 目录不可读时跳过淘汰
+    return;
+  }
+  const autoNotes: Array<{ path: string; savedAt: string; name: string }> = [];
+  for (const name of names) {
+    const ext = extname(name).toLowerCase();
+    if (ext !== '.md' && ext !== '.markdown') continue;
+    const fullPath = join(notesDir, name);
+    try {
+      const raw = await readFile(fullPath, 'utf8');
+      if (parseFrontmatterValue(raw, 'source') !== 'auto-memory') continue;
+      autoNotes.push({
+        path: fullPath,
+        savedAt: parseFrontmatterValue(raw, 'savedAt') ?? '',
+        name,
+      });
+    } catch {
+      // @ignore-catch — 单个文件不可读跳过
+    }
+  }
+  if (autoNotes.length <= maxAutoNotes) return;
+  autoNotes.sort(
+    (a, b) => a.savedAt.localeCompare(b.savedAt) || a.name.localeCompare(b.name)
+  );
+  const excess = autoNotes.length - maxAutoNotes;
+  for (let i = 0; i < excess; i++) {
+    try {
+      await unlink(autoNotes[i].path);
+      logger.debug('自动笔记超限淘汰最旧条目', {
+        path: autoNotes[i].path,
+        maxAutoNotes,
+      });
+    } catch {
+      // @ignore-catch — 单个淘汰失败不阻断其它操作
+    }
+  }
 }
 
 function redactSecrets(text: string): string {
@@ -195,63 +291,78 @@ export async function captureTurnNote(
   const notesDir = deps.notesDir ?? resolveDataSubDir('notebooks');
   const quickNotesDir =
     deps.quickNotesDir ?? join(resolveKnowledgeDir(), 'quick-notes');
-  const title = redactSecrets(deriveTitle(input.userContent));
-  const rawBody = [input.userContent.trim(), input.assistantContent.trim()]
-    .filter((part) => part.length > 0)
-    .join('\n\n---\n\n');
-  const body = redactSecrets(rawBody).slice(0, MAX_CAPTURE_CHARS);
-  const contentHash = hashNormalized(body);
+  const configuredMax: number =
+    deps.maxAutoNotes ??
+    configManager.getValue<number>(
+      MAX_NOTES_CONFIG_KEY,
+      DEFAULT_MAX_AUTO_NOTES
+    ) ??
+    DEFAULT_MAX_AUTO_NOTES;
+  const maxAutoNotes =
+    Number.isFinite(configuredMax) && configuredMax >= 1
+      ? Math.floor(configuredMax)
+      : DEFAULT_MAX_AUTO_NOTES;
 
-  const existing = await collectExistingNoteTexts(notesDir, quickNotesDir);
-  const duplicate = existing.find(
-    (entry) => hashNormalized(entry.text) === contentHash
-  );
-  if (duplicate) {
-    logger.debug('自动笔记与现有笔记重复，跳过', {
+  return withDirLock(notesDir, async () => {
+    const title = redactSecrets(deriveTitle(input.userContent));
+    const rawBody = [input.userContent.trim(), input.assistantContent.trim()]
+      .filter((part) => part.length > 0)
+      .join('\n\n---\n\n');
+    const body = redactSecrets(rawBody).slice(0, MAX_CAPTURE_CHARS);
+    const contentHash = hashNormalized(body);
+
+    const existing = await collectExistingNoteTexts(notesDir, quickNotesDir);
+    const duplicate = existing.find(
+      (entry) => hashNormalized(entry.text) === contentHash
+    );
+    if (duplicate) {
+      logger.debug('自动笔记与现有笔记重复，跳过', {
+        title,
+        existingPath: duplicate.path,
+      });
+      return {
+        captured: false,
+        reason: 'duplicate' as const,
+        existingPath: duplicate.path,
+        title,
+      };
+    }
+
+    const fileName = `${slugifyTitle(title)}-${contentHash.slice(0, 8)}.md`;
+    const targetPath = resolve(notesDir, fileName);
+    if (existsSync(targetPath)) {
+      return {
+        captured: false,
+        reason: 'duplicate' as const,
+        existingPath: targetPath,
+        title,
+      };
+    }
+
+    await mkdir(notesDir, { recursive: true });
+    const frontmatter = [
+      '---',
+      `title: "${escapeFrontmatter(title)}"`,
+      'source: "auto-memory"',
+      'scope: "session"',
+      `savedFrom: "${escapeFrontmatter(input.sessionId)}"`,
+      `savedAt: "${new Date().toISOString()}"`,
+      '---',
+      '',
+      body,
+      '',
+    ].join('\n');
+    const tempPath = `${targetPath}.${process.pid}.${Date.now()}.tmp`;
+    await writeFile(tempPath, frontmatter, 'utf8');
+    await rename(tempPath, targetPath);
+    await pruneAutoNotes(notesDir, maxAutoNotes);
+    logger.info('自动笔记已沉淀', {
+      path: targetPath,
       title,
-      existingPath: duplicate.path,
+      sessionId: input.sessionId,
     });
-    return {
-      captured: false,
-      reason: 'duplicate',
-      existingPath: duplicate.path,
-      title,
-    };
-  }
-
-  const fileName = `${slugifyTitle(title)}-${contentHash.slice(0, 8)}.md`;
-  const targetPath = resolve(notesDir, fileName);
-  if (existsSync(targetPath)) {
-    return {
-      captured: false,
-      reason: 'duplicate',
-      existingPath: targetPath,
-      title,
-    };
-  }
-
-  await mkdir(notesDir, { recursive: true });
-  const frontmatter = [
-    '---',
-    `title: "${escapeFrontmatter(title)}"`,
-    'source: "auto-memory"',
-    'scope: "session"',
-    `savedFrom: "${escapeFrontmatter(input.sessionId)}"`,
-    `savedAt: "${new Date().toISOString()}"`,
-    '---',
-    '',
-    body,
-    '',
-  ].join('\n');
-  const tempPath = `${targetPath}.${process.pid}.${Date.now()}.tmp`;
-  await writeFile(tempPath, frontmatter, 'utf8');
-  await rename(tempPath, targetPath);
-  logger.info('自动笔记已沉淀', {
-    path: targetPath,
-    title,
-    sessionId: input.sessionId,
+    return { captured: true, path: targetPath, title };
   });
-  return { captured: true, path: targetPath, title };
 }
 
 /** 失败隔离包装：任何异常只记日志，不阻断对话收尾 */

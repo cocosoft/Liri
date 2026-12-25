@@ -897,6 +897,46 @@ describe('笔记并发/快照/回收站（Task 3）', () => {
     }
   });
 
+  it('统计端点返回总数/格式/来源/作用域/回收站计数', async () => {
+    const create = async (title: string, scope: string, source: string) => {
+      const r = createRes();
+      await handlers.handleCreateNotebook(
+        createReq('POST', '/v1/notebooks', {
+          title,
+          content: `stats-${title}`,
+          scope,
+          source,
+        }),
+        r.res
+      );
+      expect(r.read().status).toBe(200);
+    };
+    await create('统计笔记A', 'workspace', 'chat-save');
+    await create('统计笔记B', 'session', 'auto-memory');
+
+    const statsRes = createRes();
+    await handlers.handleListNotebookStats(
+      createReq('GET', '/v1/notebooks/stats'),
+      statsRes.res
+    );
+    const statsBody = statsRes.read();
+    expect(statsBody.status).toBe(200);
+    const stats = statsBody.body.stats as {
+      total: number;
+      byFormat: Record<string, number>;
+      bySource: Record<string, number>;
+      byScope: Record<string, number>;
+      trashed: number;
+    };
+    expect(stats.total).toBeGreaterThanOrEqual(2);
+    expect(stats.bySource['chat-save']).toBeGreaterThanOrEqual(1);
+    expect(stats.bySource['auto-memory']).toBeGreaterThanOrEqual(1);
+    expect(stats.byScope['workspace']).toBeGreaterThanOrEqual(1);
+    expect(stats.byScope['session']).toBeGreaterThanOrEqual(1);
+    expect(typeof stats.byFormat['notebook']).toBe('number');
+    expect(typeof stats.trashed).toBe('number');
+  });
+
   it('外部修改 .ipynb 后 GET 能读到最新内容与新 revision', async () => {
     const note = await createNote('外部修改', 'initial');
     expect(note.path).toBeTruthy();

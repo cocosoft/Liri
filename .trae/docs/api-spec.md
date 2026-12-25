@@ -458,6 +458,7 @@ body `{ objective?: string（trim 非空）, tokenBudget?: number（正有限数
 | GET | `/v1/notebooks` | ✅ | `notebookService.listNotes`（统一列出 `.ipynb` 笔记、允许根内 `.md`、知识库 `quick-notes`；每项含 `revision` / `source` / `scope`；可选 `?scope=user\|workspace\|session&limit=1..500&offset=`，返回 `{notebooks,total}`） |
 | POST | `/v1/notebooks` | ✅ | `notebookService.createNote`（body 可带 `source`、`scope=user\|workspace\|session`，存 note metadata） |
 | GET | `/v1/notebooks/search?q=` | ✅ **2026-12-25 新增** | `notebookService.searchNotes`（标题/正文搜索返回 `snippet`；可选 `scope`/`limit`；空 `q` 返回 400） |
+| GET | `/v1/notebooks/stats` | ✅ **2026-12-25 新增** | 无前端调用方（返回 `{stats:{total,byFormat,bySource,byScope,trashed}}`） |
 | POST | `/v1/notebooks/open-md` | ✅ | `notebookService.openMarkdown`（允许根外路径须为已存在 `.md`，登记 30 分钟短期授权后签发签名 id） |
 | PUT | `/v1/notebooks/{id}` | ✅ | `notebookService.updateNote`（body 可带 `expectedRevision`；不匹配返回 409 + 当前 `notebook` 副本；覆盖前写快照） |
 | DELETE | `/v1/notebooks/{id}` | ✅ | `notebookService.deleteNote`（note 笔记本与允许根 `.md` 移入回收站返回 `trashId`；非 note 笔记本 400） |

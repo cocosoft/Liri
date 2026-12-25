@@ -204,16 +204,24 @@ def handle_ocr(params):
     OCR 文字识别
     返回：{"text": "...", "confidence": 0.95, "blocks": [...]}
     """
-    ensure_model("easyocr")
-    import easyocr
-
+    # 先校验输入再加载模型：缺文件/参数错误不应先触发重量级依赖加载
     image_path = params.get("image_path")
     if not image_path:
         return _error("MISSING_PARAM", "image_path is required")
     if not os.path.isfile(image_path):
         return _error("FILE_NOT_FOUND", f"Image not found: {image_path}")
 
-    languages = params.get("languages", ["ch_sim", "en"])
+    raw_languages = params.get("languages")
+    languages = (
+        [lang for lang in raw_languages if isinstance(lang, str) and lang.strip()]
+        if isinstance(raw_languages, list)
+        else []
+    )
+    if not languages:
+        languages = ["ch_sim", "en"]
+
+    ensure_model("easyocr")
+    import easyocr
     # EasyOCR Reader 是重量级对象，缓存起来复用
     lang_key = "+".join(sorted(languages))
     reader = _get_cached_easyocr_reader(lang_key, languages)
@@ -258,14 +266,14 @@ def handle_object_detection(params):
     YOLO 目标检测
     返回：{"objects": [{"label": "person", "confidence": 0.92, "bbox": [x,y,w,h]}, ...]}
     """
-    ensure_model("ultralytics")
-    from ultralytics import YOLO
-
     image_path = params.get("image_path")
     if not image_path:
         return _error("MISSING_PARAM", "image_path is required")
     if not os.path.isfile(image_path):
         return _error("FILE_NOT_FOUND", f"Image not found: {image_path}")
+
+    ensure_model("ultralytics")
+    from ultralytics import YOLO
 
     model_name = params.get("model", "yolov8n")
     # YOLO 模型也缓存复用
@@ -318,16 +326,27 @@ def handle_image_similarity(params):
       - image vs text：计算图片与文本描述的匹配度
       - image vs image：计算两张图片的语义相似度
     """
-    ensure_model("open_clip")
-    import open_clip
-    import torch
-    from PIL import Image
-
+    # 先校验输入再加载模型：缺文件/缺参数不应先触发重量级依赖加载
     image_path = params.get("image_path")
     if not image_path:
         return _error("MISSING_PARAM", "image_path is required")
     if not os.path.isfile(image_path):
         return _error("FILE_NOT_FOUND", f"Image not found: {image_path}")
+
+    labels = params.get("labels")
+    compare_path = params.get("compare_path")
+    if not labels and not compare_path and not params.get("text"):
+        return _error(
+            "MISSING_PARAM",
+            "Requires 'labels', 'compare_path', or 'text' parameter",
+        )
+    if compare_path and not os.path.isfile(compare_path):
+        return _error("FILE_NOT_FOUND", f"Compare image not found: {compare_path}")
+
+    ensure_model("open_clip")
+    import open_clip
+    import torch
+    from PIL import Image
 
     # 加载 CLIP 模型（缓存）
     model, preprocess, tokenizer = _get_cached_clip_model()
@@ -340,7 +359,6 @@ def handle_image_similarity(params):
         image_features /= image_features.norm(dim=-1, keepdim=True)
 
     # 模式 1: 图片 vs 文本标签列表
-    labels = params.get("labels")
     if labels:
         text_tokens = tokenizer(labels)
         with torch.no_grad():

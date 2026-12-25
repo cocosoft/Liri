@@ -135,6 +135,8 @@ export interface FullAnalysis {
   metadata: ImageMetadata;
   colors: ColorAnalysis;
   content: ContentAnalysis;
+  /** 带 prompt 时视觉分析结果（失败/未传时不出现） */
+  description?: string;
 }
 
 /**
@@ -425,7 +427,7 @@ const IMAGE_ANALYSIS_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
       properties: {
         sameDimensions: { type: 'boolean', description: '尺寸是否相同' },
         dimensionDiff: { type: 'string', description: '尺寸差异描述' },
-        sizeRatio: { type: 'number', description: '体积比（B/A）' },
+        sizeRatio: { type: 'number', description: '体积比（A/B）' },
         aspectRatioDiff: {
           type: 'number',
           description: '宽高比差异（比例值）',
@@ -1302,6 +1304,7 @@ export class ImageAnalysisTool extends BaseTool {
       `Content Density: ${content.contentDensity}`,
     ].filter(Boolean);
 
+    let visionDescription: string | undefined;
     if (params.prompt) {
       const visionResult = await this.analyzeWithCloudVision(
         params.inputPath,
@@ -1309,6 +1312,7 @@ export class ImageAnalysisTool extends BaseTool {
         'vision'
       );
       if (visionResult.success) {
+        visionDescription = visionResult.description;
         lines.push('', '--- AI Vision Analysis ---', visionResult.description);
       } else {
         // 视觉子步骤失败必须如实写入输出（此前静默省略，调用方会以为 full 已含视觉分析）
@@ -1321,7 +1325,14 @@ export class ImageAnalysisTool extends BaseTool {
     }
     return {
       success: true,
-      data: { metadata, colors, content } satisfies FullAnalysis,
+      data: {
+        metadata,
+        colors,
+        content,
+        ...(visionDescription !== undefined
+          ? { description: visionDescription }
+          : {}),
+      } satisfies FullAnalysis,
       output: lines.join('\n'),
     };
   }

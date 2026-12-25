@@ -32,8 +32,6 @@ import voiceService, {
 import {
   isWakeListening,
   loadVoiceWakeConfig,
-  setVoiceWakeTriggers,
-  startWakeListening,
   stopWakeListening,
 } from '@openliri/service/voice/VoiceWakeManager';
 import type { STTResult } from '@openliri/service/services/voice';
@@ -675,52 +673,29 @@ export class VoiceInputTool implements Tool {
     }
   }
 
-  /** G14：启动唤醒词监听（可选 wakeWords 更新并持久化） */
+  /** G14：启动唤醒词监听（P0 止血：音频源未接入前显式失败，不假报 listening） */
   private async handleWakeStart(
     input: Record<string, unknown>
   ): Promise<ToolResult> {
-    try {
-      let triggers: string[];
-      if (input.wakeWords !== undefined) {
-        if (
-          !Array.isArray(input.wakeWords) ||
-          input.wakeWords.some(
-            (w) => typeof w !== 'string' || w.trim().length === 0
-          )
-        ) {
-          return this.failResult(
-            'wakeWords must be a non-empty array of non-empty strings',
-            'wakeWords 必须是非空字符串数组'
-          );
-        }
-        const saved = await setVoiceWakeTriggers(input.wakeWords as string[]);
-        triggers = saved.triggers;
-      } else {
-        triggers = (await loadVoiceWakeConfig()).triggers;
-      }
-
-      await startWakeListening(triggers);
-      const listening = isWakeListening();
-      return {
-        status: ToolExecutionStatus.SUCCESS,
-        data: { listening, wakeWords: triggers },
-        error: undefined,
-        executionTime: 0,
-        output: `唤醒词监听已${listening ? '启动' : '就绪'}；唤醒词：${triggers.join('、')}`,
-        errorOutput: '',
-        metadata: { listening, wakeWords: triggers },
-        executionId: `voice-input-wake-start-${Date.now()}`,
-        toolName: this.name,
-        timestamp: Date.now(),
-      };
-    } catch (error) {
-      const errorMsg = error instanceof Error ? error.message : String(error);
-      void handleError(error, {
-        module: 'tools:voiceInput',
-        action: '启动唤醒词监听异常',
-      });
-      return this.failResult(errorMsg, `启动唤醒词监听失败: ${errorMsg}`);
+    if (
+      input.wakeWords !== undefined &&
+      (!Array.isArray(input.wakeWords) ||
+        input.wakeWords.some(
+          (w) => typeof w !== 'string' || w.trim().length === 0
+        ))
+    ) {
+      return this.failResult(
+        'wakeWords must be a non-empty array of non-empty strings',
+        'wakeWords 必须是非空字符串数组'
+      );
     }
+    const message =
+      '唤醒音频源尚未接入，暂不可启动监听（后续版本接入持续 PCM 后启用）';
+    return this.failResult(
+      message,
+      '启动唤醒词监听失败：音频源尚未接入',
+      { listening: false }
+    );
   }
 
   /** G14：停止唤醒词监听 */

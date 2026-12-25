@@ -241,21 +241,16 @@ describe('voice_input wake*（G14 唤醒词工具化）', () => {
     expect(VoiceInputOutputSchema.safeParse(r.data).success).toBe(true);
   });
 
-  it('wakeStart 可更新并持久化 wakeWords，wakeStop 停止监听', async () => {
+  it('wakeStart 在音频源未接入时显式失败，不进入 listening；wakeStop 保持停止', async () => {
     const started = await tool.execute({
       action: 'wakeStart',
       wakeWords: ['Hello Liri', '小鸟小鸟'],
     });
-    expect(started.status).toBe('success');
-    expect(started.data).toMatchObject({
-      listening: true,
-      wakeWords: ['hello liri', '小鸟小鸟'],
-    });
-    expect(isWakeListening()).toBe(true);
-    expect(VoiceInputOutputSchema.safeParse(started.data).success).toBe(true);
-
+    expect(started.status).toBe('failure');
+    expect(started.error).toContain('音频源');
+    expect(isWakeListening()).toBe(false);
     const persisted = await loadVoiceWakeConfig();
-    expect(persisted.triggers).toEqual(['hello liri', '小鸟小鸟']);
+    expect(persisted.triggers).not.toEqual(['hello liri', '小鸟小鸟']);
 
     const stopped = await tool.execute({ action: 'wakeStop' });
     expect(stopped.status).toBe('success');

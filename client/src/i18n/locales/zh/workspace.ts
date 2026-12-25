@@ -727,6 +727,10 @@ const zhWorkspace = {
     batchAnalyzing: "分析中…",
     batchTooMany: "一次最多分析 {{max}} 项",
     batchAnalysisDone: "批量分析完成：{{count}} 项成功",
+    batchHistory: "上次批量分析",
+    batchSearchPlaceholder: "搜索分析结果…",
+    batchNoMatches: "没有匹配的结果",
+    batchClear: "清空记录",
     batchStatus: {
       pending: "等待中",
       running: "分析中",

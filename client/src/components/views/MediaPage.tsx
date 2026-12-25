@@ -56,6 +56,7 @@ import ImageUploadDrop from "./image/ImageUploadDrop";
 import type { VideoMeta } from "./media/VideoPlayer";
 import { ActionButton, FilterTab, InfoRow } from "./media/MediaAtoms";
 import BatchAnalysisModal from "./media/BatchAnalysisModal";
+import ContextMenu from "./media/ContextMenu";
 import VideoAnalysisDialog from "./media/VideoAnalysisDialog";
 import type { VideoAnalysisOptions } from "./media/VideoAnalysisDialog";
 import VisionDiagnosticsModal from "./media/VisionDiagnosticsModal";
@@ -1284,6 +1285,19 @@ function MediaPage() {
                 {selectedIds.size > 0 && ` (${selectedIds.size})`}
               </button>
 
+              {batchAnalysis.entries.length > 0 && (
+                <button
+                  onClick={batchAnalysis.reopen}
+                  className={`inline-flex items-center gap-1 rounded px-2 py-1 text-xs transition-colors ${
+                    isDark
+                      ? "text-gray-400 hover:bg-gray-700"
+                      : "text-gray-500 hover:bg-gray-100"
+                  }`}
+                >
+                  🕘 {t("media.batchHistory")} ({batchAnalysis.entries.length})
+                </button>
+              )}
+
               <button
                 onClick={() => setDiagnosticsOpen(true)}
                 className={`inline-flex items-center gap-1 rounded px-2 py-1 text-xs transition-colors ${
@@ -1790,6 +1804,7 @@ function MediaPage() {
         progress={batchAnalysis.progress}
         entries={batchAnalysis.entries}
         onClose={batchAnalysis.close}
+        onClear={batchAnalysis.clear}
       />
       <VisionDiagnosticsModal
         open={diagnosticsOpen}
@@ -1850,91 +1865,6 @@ function MediaPage() {
 }
 
 // ──── 子组件 ────────────────────────────────────────────
-
-/** 右键菜单 */
-const ContextMenu: React.FC<{
-  item: GalleryItem;
-  x: number;
-  y: number;
-  isDark: boolean;
-  onAction: (action: string) => void;
-}> = ({ item, x, y, isDark, onAction }) => {
-  const { t } = useTranslation();
-  const isImage = item.type === "image";
-
-  return (
-    <div
-      className="fixed z-50 rounded-lg border py-1 shadow-xl"
-      style={{ left: x, top: y }}
-      onClick={(e) => e.stopPropagation()}
-    >
-      <div
-        className={
-          isDark
-            ? "border-gray-600 bg-gray-700 text-gray-200"
-            : "border-gray-200 bg-white text-gray-700"
-        }
-      >
-        {isImage && (
-          <>
-            <MenuItem
-              label={t("media.editImageMenu")}
-              icon="✏️"
-              onClick={() => onAction("edit")}
-            />
-            <MenuItem
-              label={t("media.imageToVideo")}
-              icon="🎬"
-              onClick={() => onAction("generate-video")}
-            />
-          </>
-        )}
-        <MenuItem
-          label={t("common.download")}
-          icon="⬇️"
-          onClick={() => onAction("download")}
-        />
-        <MenuItem
-          label={t("media.copyPath")}
-          icon="📋"
-          onClick={() => onAction("copy-path")}
-        />
-        {!isImage && (
-          <MenuItem
-            label={t("media.extractAudio")}
-            icon="🎵"
-            onClick={() => onAction("extract-audio")}
-          />
-        )}
-        <div className="my-1 border-t border-gray-200 dark:border-gray-600" />
-        <MenuItem
-          label={t("common.delete")}
-          icon="🗑️"
-          danger
-          onClick={() => onAction("delete")}
-        />
-      </div>
-    </div>
-  );
-};
-
-/** 右键菜单项 */
-const MenuItem: React.FC<{
-  label: string;
-  icon: string;
-  onClick: () => void;
-  danger?: boolean;
-}> = ({ label, icon, onClick, danger }) => (
-  <button
-    onClick={onClick}
-    className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-blue-50 dark:hover:bg-blue-900/20 ${
-      danger ? "text-red-500" : ""
-    }`}
-  >
-    <span>{icon}</span>
-    <span>{label}</span>
-  </button>
-);
 
 /**
  * MD-9（2026-10-06，`.pyapp/output/媒体页排查报告.md` P2-9）：把指定画廊项滚动到可见区。

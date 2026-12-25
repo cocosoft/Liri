@@ -759,6 +759,10 @@ const enWorkspace = {
     batchAnalyzing: "Analyzing…",
     batchTooMany: "Up to {{max}} items per batch",
     batchAnalysisDone: "Batch analysis complete: {{count}} succeeded",
+    batchHistory: "Last batch analysis",
+    batchSearchPlaceholder: "Search results…",
+    batchNoMatches: "No matching results",
+    batchClear: "Clear history",
     batchStatus: {
       pending: "Pending",
       running: "Analyzing",

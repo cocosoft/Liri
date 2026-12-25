@@ -47,9 +47,9 @@ describe('会话组织：读状态 / 归档 / 血缘', () => {
     expect(filterSessionsBySection(sessions, '工作').map((s) => s.id)).toEqual([
       'a',
     ]);
-    expect(filterSessionsBySection(sessions, ' 学习 ').map((s) => s.id)).toEqual([
-      'b',
-    ]);
+    expect(
+      filterSessionsBySection(sessions, ' 学习 ').map((s) => s.id)
+    ).toEqual(['b']);
   });
 
   it('按 parentSessionId 构建祖先/子会话血缘且隔离其他租户', () => {

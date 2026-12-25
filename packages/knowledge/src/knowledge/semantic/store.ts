@@ -89,7 +89,7 @@ export async function readIndexMeta(
   }
 }
 
-async function writeIndexMeta(
+export async function writeIndexMeta(
   indexDir: string,
   meta: IndexMeta
 ): Promise<void> {

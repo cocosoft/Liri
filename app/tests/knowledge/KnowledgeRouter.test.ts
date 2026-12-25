@@ -4,6 +4,13 @@
  * 覆盖：buildIndex / keywordSearch / findByTitle / 分页 / domain 过滤
  */
 import { describe, it, expect, beforeAll } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  getUserDataDirOverride,
+  setUserDataDirOverride,
+} from '@openliri/infra/environment';
 import { KnowledgeRouter } from '@openliri/knowledge/KnowledgeRouter';
 import type { FileDocsProvider } from '@openliri/docs/FileDocsProvider';
 import type { FileDocEntry } from '@openliri/docs/FileDocsProvider';
@@ -230,6 +237,51 @@ describe('KnowledgeRouter', () => {
       tmpRouter.removeFromIndex('docs/临时文档删除测试.md');
       expect(tmpRouter.findByTitle('临时文档删除测试')).toBeUndefined();
     });
+
+    it('删除中间文档后关键词检索仍命中尾部文档且不抛错', async () => {
+      const tmpProvider = new MockDocsProvider([
+        { title: '文档A', content: 'alpha keyword', path: 'docs/a.md' },
+        { title: '文档B', content: 'middle keyword', path: 'docs/b.md' },
+        { title: '文档C', content: 'uniqueTailKeyword', path: 'docs/c.md' },
+      ]);
+      const tmpRouter = new KnowledgeRouter(
+        tmpProvider as unknown as FileDocsProvider
+      );
+      await tmpRouter.buildIndex();
+
+      tmpRouter.removeFromIndex('docs/b.md');
+      const results = await tmpRouter.search('uniqueTailKeyword', {
+        maxResults: 5,
+      });
+
+      expect(results.map((r) => r.docPath)).toContain('docs/c.md');
+    });
+
+    it('删除文档后旧搜索缓存立即失效', async () => {
+      const tmpProvider = new MockDocsProvider([
+        {
+          title: '缓存文档',
+          content: 'cacheOnlyKeyword',
+          path: 'docs/cache.md',
+        },
+      ]);
+      const tmpRouter = new KnowledgeRouter(
+        tmpProvider as unknown as FileDocsProvider
+      );
+      await tmpRouter.buildIndex();
+
+      const before = await tmpRouter.search('cacheOnlyKeyword', {
+        maxResults: 5,
+      });
+      expect(before.length).toBeGreaterThan(0);
+
+      tmpRouter.removeFromIndex('docs/cache.md');
+      const after = await tmpRouter.search('cacheOnlyKeyword', {
+        maxResults: 5,
+      });
+
+      expect(after).toEqual([]);
+    });
   });
 
   describe('search cache (v1.5)', () => {
@@ -243,6 +295,107 @@ describe('KnowledgeRouter', () => {
       const results = await router.search('学', { maxResults: 10 });
       for (let i = 1; i < results.length; i++) {
         expect(results[i]!.score).toBeLessThanOrEqual(results[i - 1]!.score);
+      }
+    });
+  });
+
+  describe('isKnowledgeDoc source detection', () => {
+    it('自定义 LIRI_HOME 下 source 位于知识库根时仍识别为知识库文档', async () => {
+      const tempHome = mkdtempSync(join(tmpdir(), 'kb-router-home-'));
+      const previous = getUserDataDirOverride();
+      setUserDataDirOverride(tempHome);
+      try {
+        const knowledgeRoot = join(tempHome, 'knowledge');
+        const entries: FileDocEntry[] = [
+          {
+            relativePath: 'custom.md',
+            title: '自定义目录文档',
+            content: 'customHomeKeyword 内容',
+            category: '技术',
+            fileName: 'custom.md',
+            source: knowledgeRoot,
+          },
+        ];
+        const provider = {
+          buildIndex: async () => entries,
+          loadDoc: async () => null,
+          search: async () => entries,
+          getDocsByCategory: async () => entries,
+          getDocsRoots: () => [knowledgeRoot],
+          clearCache: async () => {},
+        };
+        const tmpRouter = new KnowledgeRouter(
+          provider as unknown as FileDocsProvider
+        );
+        await tmpRouter.buildIndex();
+
+        const results = await tmpRouter.search('customHomeKeyword', {
+          maxResults: 5,
+          onlyKnowledge: true,
+        });
+
+        expect(results.map((r) => r.docPath)).toContain('custom.md');
+        expect(results[0]!.isKnowledgeDoc).toBe(true);
+      } finally {
+        setUserDataDirOverride(previous);
+        rmSync(tempHome, { recursive: true, force: true });
+      }
+    });
+  });
+
+  describe('configure', () => {
+    it('显式 configure 注入 providers 后 buildIndex 生效', async () => {
+      const tmpRouter = new KnowledgeRouter([] as never);
+      tmpRouter.configure({
+        providers: [new MockDocsProvider(docs) as unknown as FileDocsProvider],
+      });
+      await tmpRouter.buildIndex();
+
+      expect(tmpRouter.findByTitle('Python基础教程')).toBeDefined();
+    });
+  });
+
+  describe('index cache consistency', () => {
+    it('冷热启动的关键词检索结果一致（含 2000 字符后词元）', async () => {
+      const tempHome = mkdtempSync(join(tmpdir(), 'kb-router-cache-'));
+      const previous = getUserDataDirOverride();
+      setUserDataDirOverride(tempHome);
+      try {
+        const docs = [
+          {
+            title: '长文档',
+            content: `uniqueEarly ${'x'.repeat(2200)} uniqueLateKeyword`,
+            path: 'docs/long.md',
+          },
+        ];
+        const makeProvider = () => {
+          const provider = new MockDocsProvider(docs);
+          (
+            provider as unknown as { scanStats: () => Promise<unknown[]> }
+          ).scanStats = async () =>
+            docs.map((d) => ({
+              relativePath: d.path,
+              mtimeMs: 1000,
+              size: Buffer.byteLength(d.content),
+            }));
+          return provider as unknown as FileDocsProvider;
+        };
+        const coldRouter = new KnowledgeRouter(makeProvider());
+        await coldRouter.buildIndex();
+        const cold = await coldRouter.search('uniqueLateKeyword', {
+          maxResults: 5,
+        });
+
+        const warmRouter = new KnowledgeRouter(makeProvider());
+        expect(await warmRouter.tryLoadFromCache()).toBe(true);
+        const warm = await warmRouter.search('uniqueLateKeyword', {
+          maxResults: 5,
+        });
+
+        expect(warm.map((r) => r.docPath)).toEqual(cold.map((r) => r.docPath));
+      } finally {
+        setUserDataDirOverride(previous);
+        rmSync(tempHome, { recursive: true, force: true });
       }
     });
   });
@@ -394,5 +547,58 @@ describe('KnowledgeRouter.mergeResults — 值域归一化与 hybrid 标记', ()
     for (const hit of results) {
       expect(Number.isFinite(hit.score)).toBe(true);
     }
+  });
+
+  it('语义结果也受 domain 过滤', async () => {
+    const r = await makeRouter([PY_PATH, PLANT_PATH]);
+    const results = await r.search('Python', {
+      maxResults: 10,
+      domain: 'coding',
+    });
+
+    expect(results.find((h) => h.docPath === PLANT_PATH)).toBeUndefined();
+    for (const hit of results) {
+      expect(hit.docPath).toMatch(/domains\/coding\//);
+    }
+  });
+
+  it('语义结果也受 onlyKnowledge 过滤', async () => {
+    const r = await makeRouter([PY_PATH]);
+    const results = await r.search('Python', {
+      maxResults: 5,
+      onlyKnowledge: true,
+    });
+
+    expect(results).toEqual([]);
+  });
+
+  it('语义检索前会 await embedding initialize', async () => {
+    let initialized = false;
+    let calledBeforeInit = false;
+    const delayedEmbedding = {
+      initialize: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        initialized = true;
+      },
+      embedOne: async () => {
+        if (!initialized) calledBeforeInit = true;
+        return [0.1, 0.2];
+      },
+    } as unknown as KnowledgeEmbeddingManager;
+    const r = new KnowledgeRouter(
+      new MockDocsProvider(hybridDocs) as unknown as FileDocsProvider,
+      delayedEmbedding,
+      [],
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      fakeVectorStore([PY_PATH])
+    );
+    await r.buildIndex();
+
+    await r.search('Python', { maxResults: 5 });
+
+    expect(calledBeforeInit).toBe(false);
   });
 });

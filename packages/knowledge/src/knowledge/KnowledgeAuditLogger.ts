@@ -35,7 +35,7 @@ const logger = getLogger('knowledge:auditLogger');
 /** 审计日志条目 */
 export interface AuditLogEntry {
   timestamp: number;
-  action: 'create' | 'update' | 'delete';
+  action: 'create' | 'update' | 'delete' | 'export';
   target: { title: string; filePath: string; domain?: string };
   sessionId?: string;
   toolCallId?: string;
@@ -43,20 +43,23 @@ export interface AuditLogEntry {
   reason?: string;
 }
 
-/** 审计日志文件路径 */
-const AUDIT_LOG_PATH = join(resolveDataSubDir(''), 'knowledge-audit.log');
+/** 审计日志文件路径（运行时解析，尊重数据目录 override） */
+function getAuditLogPath(): string {
+  return join(resolveDataSubDir(''), 'knowledge-audit.log');
+}
 
 /**
  * 写入一条审计日志（JSONL 追加）
  */
 export async function writeAuditLog(entry: AuditLogEntry): Promise<void> {
   try {
-    const dir = dirname(AUDIT_LOG_PATH);
+    const auditPath = getAuditLogPath();
+    const dir = dirname(auditPath);
     if (!existsSync(dir)) {
       await mkdir(dir, { recursive: true });
     }
     const line = JSON.stringify(entry) + '\n';
-    await appendFile(AUDIT_LOG_PATH, line, 'utf-8');
+    await appendFile(auditPath, line, 'utf-8');
   } catch (error) {
     logger.warning('审计日志写入失败', {
       action: entry.action,

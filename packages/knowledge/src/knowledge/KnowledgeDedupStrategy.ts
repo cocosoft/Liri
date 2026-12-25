@@ -5,7 +5,7 @@
  * 知识去重策略 — KnowledgeDedupStrategy
  *
  * 写入前检测重复内容：
- *   1. 精确去重: SHA-256(content) 比对已有文件
+ *   1. 精确去重: SHA-256(normalized content) 比对已有文件
  *   2. 近似去重: title 相似度 > 0.85（可选，默认关闭）
  */
 
@@ -27,6 +27,19 @@ export interface DedupResult {
   existingPath?: string;
   existingTitle?: string;
   similarity: number;
+}
+
+/** 去重比较口径：剥离 frontmatter + 压缩空白，避免格式差异漏判 */
+function normalizeDedupContent(content: string): string {
+  const body = content.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '');
+  return body.replace(/\s+/g, ' ').trim();
+}
+
+function hashDedupContent(content: string): string {
+  return createHash('sha256')
+    .update(normalizeDedupContent(content))
+    .digest('hex')
+    .slice(0, 16);
 }
 
 export class KnowledgeDedupStrategy {
@@ -54,10 +67,7 @@ export class KnowledgeDedupStrategy {
         const fullPath = join(this.baseDir, doc.filePath);
         if (!existsSync(fullPath)) continue;
         const content = await readFile(fullPath, 'utf-8');
-        const hash = createHash('sha256')
-          .update(content)
-          .digest('hex')
-          .slice(0, 16);
+        const hash = hashDedupContent(content);
         this.entries.set(hash, {
           contentHash: hash,
           filePath: doc.filePath,
@@ -73,10 +83,7 @@ export class KnowledgeDedupStrategy {
   /** 检测内容是否与已有文档重复 */
   async check(title: string, content: string): Promise<DedupResult> {
     // 1. 精确去重
-    const contentHash = createHash('sha256')
-      .update(content)
-      .digest('hex')
-      .slice(0, 16);
+    const contentHash = hashDedupContent(content);
     const exactMatch = this.entries.get(contentHash);
     if (exactMatch) {
       return {
@@ -111,10 +118,7 @@ export class KnowledgeDedupStrategy {
 
   /** 将新写入的文档注册到去重索引 */
   register(title: string, filePath: string, content: string): void {
-    const hash = createHash('sha256')
-      .update(content)
-      .digest('hex')
-      .slice(0, 16);
+    const hash = hashDedupContent(content);
     this.entries.set(hash, { contentHash: hash, filePath, title });
   }
 

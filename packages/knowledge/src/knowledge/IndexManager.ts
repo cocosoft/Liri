@@ -30,7 +30,8 @@
  *   ~/.pyapp/knowledge/log.md    — 编译/更新活动日志
  */
 
-import { readdir, readFile, writeFile, mkdir } from 'fs/promises';
+import { readdir, readFile, mkdir } from 'fs/promises';
+import { writeFileAtomic } from '@openliri/infra/utils/atomicFileWrite';
 import { join, dirname, relative } from 'path';
 import { existsSync } from 'fs';
 import { getLogger } from '@openliri/infra/monitoring';
@@ -253,7 +254,7 @@ export class IndexManager {
       await mkdir(dirname(filePath), { recursive: true });
     }
 
-    await writeFile(filePath, content, 'utf-8');
+    await writeFileAtomic(filePath, content);
   }
 
   // -----------------------------------------------------------------------
@@ -315,7 +316,7 @@ export class IndexManager {
       ].join('\n');
     }
 
-    await writeFile(logFile, newLog, 'utf-8');
+    await writeFileAtomic(logFile, newLog);
   }
 
   /**

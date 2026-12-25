@@ -339,26 +339,67 @@ export class KnowledgeGraph {
       updatedAt: now,
     };
 
+    const ownerKey = this.owner();
     await this.dbMutex.run<void>(() => {
       return new Promise((resolve, reject) => {
-        this.db!.run(
-          `INSERT INTO ${KG_EDGES_TABLE} (edge_id, from_id, to_id, edge_type, direction, domain, attributes, created_at, updated_at, owner_key)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        // 去重：同一 (from,to,type,domain,owner) 视为同一事实 ⇒ 更新而非重复插入
+        this.db!.get(
+          `SELECT * FROM ${KG_EDGES_TABLE}
+            WHERE from_id = ? AND to_id = ? AND edge_type = ? AND domain = ? AND owner_key = ?
+            LIMIT 1`,
           [
-            fullEdge.id,
             fullEdge.from,
             fullEdge.to,
             fullEdge.type,
-            fullEdge.direction,
             fullEdge.domain,
-            JSON.stringify(fullEdge.attributes),
-            fullEdge.createdAt,
-            fullEdge.updatedAt,
-            this.owner(),
+            ownerKey,
           ],
-          (err: Error | null) => {
-            if (err) reject(err);
-            else resolve();
+          (selectErr: Error | null, existing: KgEdgeRow | null) => {
+            if (selectErr) {
+              reject(selectErr);
+              return;
+            }
+            if (existing) {
+              // 复用既有边 id/created_at，仅刷新属性与更新时间
+              fullEdge.id = existing.edge_id;
+              fullEdge.createdAt = existing.created_at;
+              this.db!.run(
+                `UPDATE ${KG_EDGES_TABLE}
+                    SET attributes = ?, updated_at = ?
+                  WHERE edge_id = ? AND owner_key = ?`,
+                [
+                  JSON.stringify(fullEdge.attributes),
+                  fullEdge.updatedAt,
+                  fullEdge.id,
+                  ownerKey,
+                ],
+                (updateErr: Error | null) => {
+                  if (updateErr) reject(updateErr);
+                  else resolve();
+                }
+              );
+              return;
+            }
+            this.db!.run(
+              `INSERT INTO ${KG_EDGES_TABLE} (edge_id, from_id, to_id, edge_type, direction, domain, attributes, created_at, updated_at, owner_key)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              [
+                fullEdge.id,
+                fullEdge.from,
+                fullEdge.to,
+                fullEdge.type,
+                fullEdge.direction,
+                fullEdge.domain,
+                JSON.stringify(fullEdge.attributes),
+                fullEdge.createdAt,
+                fullEdge.updatedAt,
+                ownerKey,
+              ],
+              (insertErr: Error | null) => {
+                if (insertErr) reject(insertErr);
+                else resolve();
+              }
+            );
           }
         );
       });

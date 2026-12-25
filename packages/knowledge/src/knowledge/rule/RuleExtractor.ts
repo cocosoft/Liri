@@ -34,18 +34,16 @@
 
 import { readFile } from 'fs/promises';
 import { getKnowledgeRuntime } from '../runtime';
-import { LogLevel } from '@openliri/infra/monitoring';
-import { OTelAwareLogger } from '@openliri/infra/monitoring/logs/OTelAwareLogger';
+import { getLogger } from '@openliri/infra/monitoring';
 import type { AIMessage, AIService } from '@openliri/infra/utils/aiContract';
 import { AIMessageRole } from '@openliri/infra/utils/aiContract';
 import type { RuleSchema } from '../schema/SchemaLoader';
 import type { RuleRecord, RuleKind, ConstraintStrength } from './types';
 import { RuleStore } from './RuleStore';
+import { callKnowledgeLlm } from '../llmCall';
+import { extractJsonObjectText } from '../llmJson';
 
-const logger = new OTelAwareLogger({
-  module: 'knowledge:rule:extract',
-  level: LogLevel.INFO,
-});
+const logger = getLogger('knowledge:rule:extract');
 
 /** 规则抽取批处理页数上限（对齐图谱/记录抽取） */
 const RULE_EXTRACT_MAX_PAGES = 50;
@@ -63,6 +61,8 @@ export interface RuleCandidate {
 
 /** 单页抽取结果汇总 */
 export interface PageRuleResult {
+  /** 本次抽取是否完整成功（失败/空结果时不替换旧规则） */
+  ok: boolean;
   saved: number;
   invalid: number;
   reasons: string[];
@@ -140,9 +140,9 @@ ${lines.join('\n')}
 
 /** 解析 LLM 输出 JSON → 候选规则 */
 function parseRuleCandidates(rawOutput: string): RuleCandidate[] {
-  const jsonMatch = rawOutput.match(/\{[\s\S]*\}/);
-  if (!jsonMatch) return [];
-  const parsed = JSON.parse(jsonMatch[0]) as {
+  const jsonText = extractJsonObjectText(rawOutput);
+  if (!jsonText) return [];
+  const parsed = JSON.parse(jsonText) as {
     rules?: Array<Record<string, unknown>>;
   };
   const rules = parsed.rules ?? [];
@@ -155,15 +155,15 @@ function toStrArray(value: unknown): string[] {
   return value.filter((v): v is string => typeof v === 'string');
 }
 
-/** 候选规则 → 校验后落库（已落库规则追加到 savedSink，供 conflictOf 配对校验） */
-async function persistValidRules(
+/** 候选规则 → 校验后得到待写入规则（不触碰 store，失败时旧数据保持不动） */
+function buildValidRules(
   candidates: RuleCandidate[],
   schemas: Map<string, RuleSchema>,
   sourceFile: string,
-  store: RuleStore,
   result: PageRuleResult,
-  savedSink: RuleRecord[]
-): Promise<void> {
+  domain: string
+): RuleRecord[] {
+  const rules: RuleRecord[] = [];
   for (const candidate of candidates) {
     const schema = schemas.get(candidate.kind);
     const reason = validateRuleCandidate(candidate, schema);
@@ -179,7 +179,7 @@ async function persistValidRules(
     const id = buildRuleId(kind, statement);
     const evidence = toStrMap(candidate.evidence);
 
-    const rule: RuleRecord = {
+    rules.push({
       id,
       kind,
       statement,
@@ -189,24 +189,50 @@ async function persistValidRules(
       conflictOf: toStrArray(candidate.conflictOf),
       evidence,
       sourceFile,
-      domain: 'knowledge',
+      domain,
       createdAt: Date.now(),
       updatedAt: Date.now(),
-    };
-    await store.upsert({
-      id: rule.id,
-      kind: rule.kind,
-      statement: rule.statement,
-      triggers: rule.triggers,
-      constraintStrength: rule.constraintStrength,
-      appliesTo: rule.appliesTo,
-      conflictOf: rule.conflictOf,
-      evidence: rule.evidence,
-      domain: rule.domain,
-      sourceFile: rule.sourceFile,
     });
-    result.saved++;
-    savedSink.push(rule);
+  }
+  return rules;
+}
+
+/** 按来源替换规则：先快照旧行；写入失败时清理新行并恢复旧行 */
+async function replaceRulesBySource(
+  store: RuleStore,
+  sourceFile: string,
+  rules: RuleRecord[]
+): Promise<void> {
+  const oldRules = await store.listBySourceFile(sourceFile);
+  await store.deleteBySource(sourceFile);
+  try {
+    for (const rule of rules) {
+      await store.upsert({
+        id: rule.id,
+        kind: rule.kind,
+        statement: rule.statement,
+        triggers: rule.triggers,
+        constraintStrength: rule.constraintStrength,
+        appliesTo: rule.appliesTo,
+        conflictOf: rule.conflictOf,
+        evidence: rule.evidence,
+        domain: rule.domain,
+        sourceFile: rule.sourceFile,
+      });
+    }
+  } catch (err) {
+    try {
+      await store.deleteBySource(sourceFile);
+      for (const old of oldRules) {
+        await store.upsert(old);
+      }
+    } catch (restoreErr) {
+      logger.error('规则替换失败且补偿恢复旧规则失败', {
+        sourceFile,
+        error: String(restoreErr),
+      });
+    }
+    throw err;
   }
 }
 
@@ -300,14 +326,21 @@ export async function extractRulesFromPage(
   content: string,
   sourceFile: string,
   store: RuleStore,
-  savedSink: RuleRecord[]
+  savedSink: RuleRecord[],
+  domain: string = 'knowledge'
 ): Promise<PageRuleResult> {
-  const result: PageRuleResult = { saved: 0, invalid: 0, reasons: [] };
+  const result: PageRuleResult = {
+    ok: false,
+    saved: 0,
+    invalid: 0,
+    reasons: [],
+  };
   if (schemas.size === 0) return result;
 
   const modelName = getKnowledgeRuntime().resolveModel('quick');
   if (!modelName) {
     logger.warn('规则抽取跳过：未配置 quick 任务模型');
+    result.reasons.push('未配置 quick 任务模型');
     return result;
   }
 
@@ -328,9 +361,13 @@ export async function extractRulesFromPage(
   let parsed = false;
   let maxTokens = 8192;
   for (let attempt = 1; attempt <= 2 && !parsed; attempt++) {
-    const response = await aiService.generate(messages, modelName, {
-      max_tokens: maxTokens,
-    });
+    const response = await callKnowledgeLlm(
+      aiService,
+      messages,
+      modelName,
+      { max_tokens: maxTokens },
+      'knowledge:rules'
+    );
     try {
       candidates = parseRuleCandidates(response.content.trim());
       parsed = true;
@@ -349,19 +386,34 @@ export async function extractRulesFromPage(
         sourceFile,
         error: (err as Error).message,
       });
+      result.reasons.push('LLM 输出无法解析为 JSON');
       return result;
     }
   }
-  if (!parsed) return result;
+  if (!parsed) {
+    result.reasons.push('LLM 输出无法解析为 JSON');
+    return result;
+  }
 
-  await persistValidRules(
-    candidates,
-    schemas,
-    sourceFile,
-    store,
-    result,
-    savedSink
-  );
+  if (candidates.length === 0) {
+    logger.warn('规则抽取结果为空，保留旧规则', { sourceFile });
+    result.reasons.push('LLM 未返回规则');
+    return result;
+  }
+
+  const rules = buildValidRules(candidates, schemas, sourceFile, result, domain);
+  if (rules.length === 0) {
+    logger.warn('规则抽取无合法候选，保留旧规则', {
+      sourceFile,
+      invalid: result.invalid,
+    });
+    return result;
+  }
+
+  await replaceRulesBySource(store, sourceFile, rules);
+  result.ok = true;
+  result.saved = rules.length;
+  savedSink.push(...rules);
 
   logger.info('页面规则抽取完成', {
     sourceFile,
@@ -379,7 +431,8 @@ export async function extractRulesFromCompiledPages(
   aiService: AIService,
   schemas: Map<string, RuleSchema>,
   pages: string[],
-  store: RuleStore
+  store: RuleStore,
+  domain: string = 'knowledge'
 ): Promise<BatchRuleResult> {
   const summary: BatchRuleResult = {
     pagesProcessed: 0,
@@ -402,8 +455,6 @@ export async function extractRulesFromCompiledPages(
 
   for (const pageFile of limited) {
     try {
-      // 先清旧行（重编译字段/强度可能变化）
-      await store.deleteBySource(pageFile);
       const content = await readFile(pageFile, 'utf-8');
       const pageResult = await extractRulesFromPage(
         aiService,
@@ -411,7 +462,8 @@ export async function extractRulesFromCompiledPages(
         content,
         pageFile,
         store,
-        savedRules
+        savedRules,
+        domain
       );
       summary.pagesProcessed++;
       summary.saved += pageResult.saved;

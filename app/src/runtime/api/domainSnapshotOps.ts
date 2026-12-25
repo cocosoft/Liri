@@ -717,10 +717,12 @@ export class DomainSnapshotOps {
       createSemanticStore: async (indexDir: string) => {
         const { SemanticStore } =
           await import('@openliri/knowledge/semantic/store');
-        const store = new SemanticStore(indexDir, {
-          provider: 'local',
-          model: 'nomic-embed-text',
-        });
+        const { globalEmbeddingManager } = await import('@modules/ai');
+        await globalEmbeddingManager.initialize();
+        const store = new SemanticStore(
+          indexDir,
+          globalEmbeddingManager.getIdentity()
+        );
         await store.load();
         return store;
       },

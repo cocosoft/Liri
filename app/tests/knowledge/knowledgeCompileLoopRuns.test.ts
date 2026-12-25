@@ -13,6 +13,7 @@ import {
   type LoopRunInput,
   type LoopRunStore,
 } from '@openliri/infra/system/loopRuns';
+import { getBackgroundTaskLog } from '@openliri/infra/monitoring';
 
 const records: LoopRunInput[] = [];
 
@@ -99,5 +100,37 @@ describe('KnowledgeCompileScheduler → loop_runs', () => {
       failureClass: 'permanent',
       error: 'permission denied',
     });
+  });
+
+  it('编译运行中再次触发 ⇒ 记录 background skip 事件', async () => {
+    installFakeStore();
+    let release!: () => void;
+    const blocker = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const scheduler = makeScheduler(async () => {
+      await blocker;
+      return {
+        compiled: 0,
+        skipped: 0,
+        errors: [],
+        totalFound: 0,
+        pagesCreated: 0,
+        compiledFiles: [],
+        compiledRaws: [],
+      };
+    });
+    scheduler.start();
+    scheduler.notifyFileChanged();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    scheduler.notifyFileChanged();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    const events = getBackgroundTaskLog(100);
+    expect(
+      events.some((e) => e.task === 'knowledge-compile' && e.phase === 'skip')
+    ).toBe(true);
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 10));
   });
 });

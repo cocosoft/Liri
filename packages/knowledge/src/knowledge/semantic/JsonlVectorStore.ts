@@ -12,7 +12,7 @@
 
 import type { IVectorStore, VectorEntry, SearchHit } from './IVectorStore';
 import type { IndexEntry, IndexIdentity, IndexMeta } from './store';
-import { SemanticStore, readIndexMeta } from './store';
+import { SemanticStore, readIndexMeta, writeIndexMeta } from './store';
 
 /** B2：把 store 的 IndexEntry 映射为 VectorEntry（id + 块链/上下文字段全透传） */
 function toVectorEntry(entry: IndexEntry): VectorEntry {
@@ -83,11 +83,14 @@ export class JsonlVectorStore implements IVectorStore {
     return readIndexMeta(this.indexDir);
   }
 
-  async setMeta(_meta: IndexMeta): Promise<void> {
-    // SemanticStore.add 中会自动写 meta，这里不单独实现
-    // store 的 dim 已在首次 add 时设置
-    this.store.clear();
-    // 清空后重新写入以更新 meta（保持现有行为）
+  async setMeta(meta: IndexMeta): Promise<void> {
+    // 只写 meta，不清空已有向量条目
+    await writeIndexMeta(this.indexDir, meta);
+  }
+
+  /** 导出全部条目（供迁移/备份；按当前已加载索引） */
+  async getAllEntries(): Promise<VectorEntry[]> {
+    return this.store.all.map(toVectorEntry);
   }
 
   async getById(id: string): Promise<VectorEntry | null> {

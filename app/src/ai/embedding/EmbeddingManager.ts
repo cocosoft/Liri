@@ -159,6 +159,17 @@ export class EmbeddingManager {
   }
 
   /**
+   * 获取当前嵌入身份（供语义索引 meta/identity 使用，禁止调用方硬编码 provider/model）
+   */
+  getIdentity(): { provider: string; model: string } {
+    const provider = this.providers.get(this.defaultProviderId);
+    return {
+      provider: this.defaultProviderId,
+      model: provider?.modelName ?? 'unknown',
+    };
+  }
+
+  /**
    * 获取指定提供者
    */
   async getProvider(id?: string): Promise<EmbeddingBase> {

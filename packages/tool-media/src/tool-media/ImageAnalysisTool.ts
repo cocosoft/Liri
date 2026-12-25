@@ -31,7 +31,7 @@ import { RouteKey } from '@openliri/infra/utils/aiContract';
 import { getAiRuntimePort } from '@openliri/infra/utils/aiContract/runtimePort';
 import { getAiModelCatalogPort } from '@openliri/infra/utils/aiContract/modelCatalog';
 import { imageSanitizationPolicy } from '@openliri/infra/security';
-import { KnowledgeBaseWriter } from '@openliri/knowledge/KnowledgeBaseWriter';
+import { KnowledgeBaseWriter } from '@openliri/knowledge';
 // 2026-12-10（S5 期 4）：Python 桥簇随媒体侧车迁入工具运行时包
 import { WorkerGuard } from '@openliri/tool-runtime/python/WorkerGuard';
 import { imageDownloader } from './ImageDownloader';

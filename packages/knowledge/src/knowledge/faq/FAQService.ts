@@ -16,8 +16,7 @@
  */
 
 import { createHash, randomUUID } from 'crypto';
-import { LogLevel } from '@openliri/infra/monitoring';
-import { OTelAwareLogger } from '@openliri/infra/monitoring/logs/OTelAwareLogger';
+import { getLogger } from '@openliri/infra/monitoring';
 import { getOTelTracing } from '@openliri/infra/monitoring/otel/OTelTracing';
 import { handleError } from '@openliri/infra/error';
 import { Database } from '@openliri/infra/external';
@@ -32,10 +31,7 @@ import {
 import { registerScopedResource } from '@openliri/kernel/identity/scopedResources.js';
 import type { FAQEntry, FAQSearchParams, FAQImportReport } from './types';
 
-const logger = new OTelAwareLogger({
-  module: 'knowledge:faq',
-  level: LogLevel.INFO,
-});
+const logger = getLogger('knowledge:faq');
 
 /** FAQ 条目表名 */
 export const FAQ_TABLE = 'faq_entries';

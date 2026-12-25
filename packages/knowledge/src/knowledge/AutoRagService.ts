@@ -33,10 +33,10 @@
  *   3. semanticSearch(query) → L3 兜底，语义搜索
  */
 
-import { readFile, readdir } from 'fs/promises';
+import { readFile } from 'fs/promises';
 import { join } from 'path';
-import { LogLevel } from '@openliri/infra/monitoring';
-import { OTelAwareLogger } from '@openliri/infra/monitoring/logs/OTelAwareLogger';
+import { getLogger } from '@openliri/infra/monitoring';
+import { LRUCache } from '@openliri/infra/utils/cache';
 
 import {
   resolveKnowledgeDir,
@@ -47,10 +47,7 @@ import { IndexManager } from './IndexManager';
 import { cosineSimilarity } from './semantic/store';
 import { COMMON_STOP_WORDS } from './stopwords';
 
-const logger = new OTelAwareLogger({
-  module: 'knowledge:rag',
-  level: LogLevel.INFO,
-});
+const logger = getLogger('knowledge:rag');
 
 /** 检索结果条目 */
 export interface RagResult {
@@ -79,6 +76,11 @@ export class AutoRagService {
   private embeddingManager: KnowledgeEmbeddingManager;
   private indexManager: IndexManager;
   private domainName?: string;
+  /** 页面向量缓存（按相对路径 + 正文内容校验，未变更页面不重复嵌入；容量受限） */
+  private pageEmbeddingCache = new LRUCache<{
+    body: string;
+    vector: number[];
+  }>(200);
 
   /**
    * @param knowledgeRoot 知识库根目录
@@ -154,7 +156,11 @@ export class AutoRagService {
 
       try {
         content = await readFile(filePath, 'utf-8');
-      } catch {
+      } catch (err) {
+        logger.warn('AutoRag L2 页面读取失败，跳过', {
+          filePath,
+          error: err instanceof Error ? err.message : String(err),
+        });
         continue;
       }
 
@@ -198,8 +204,8 @@ export class AutoRagService {
     const pages = await this.listMdPages();
     if (pages.length === 0) return [];
 
-    // 确保 EmbeddingManager 已初始化（幂等）
-    this.embeddingManager.initialize();
+    // 确保 EmbeddingManager 已初始化（幂等；必须 await，避免与首次嵌入竞态）
+    await this.embeddingManager.initialize();
 
     const queryVec = await this.embeddingManager.embedOne(query);
     if (!queryVec || queryVec.length === 0) return [];
@@ -218,7 +224,11 @@ export class AutoRagService {
 
       try {
         content = await readFile(filePath, 'utf-8');
-      } catch {
+      } catch (err) {
+        logger.warn('AutoRag L3 页面读取失败，跳过', {
+          filePath,
+          error: err instanceof Error ? err.message : String(err),
+        });
         continue;
       }
 
@@ -226,8 +236,15 @@ export class AutoRagService {
       const body = content.replace(/^---[\s\S]*?---\n*/, '').trim() || content;
       if (!body) continue;
 
-      const pageVec = await this.embeddingManager.embedOne(body);
-      if (!pageVec || pageVec.length === 0) continue;
+      const cached = this.pageEmbeddingCache.get(filename);
+      let pageVec: number[];
+      if (cached && cached.body === body) {
+        pageVec = cached.vector;
+      } else {
+        pageVec = await this.embeddingManager.embedOne(body);
+        if (!pageVec || pageVec.length === 0) continue;
+        this.pageEmbeddingCache.set(filename, { body, vector: pageVec });
+      }
 
       const score = cosineSimilarity(
         new Float32Array(queryVec),
@@ -304,23 +321,10 @@ export class AutoRagService {
   // -----------------------------------------------------------------------
 
   /**
-   * 列出知识库中所有 .md 页面（不含 index.md / log.md）
+   * 列出知识库中所有 .md 页面（递归含 summary/entity/concept 子目录，不含 index.md / log.md）
    */
   private async listMdPages(): Promise<string[]> {
-    try {
-      const entries = await readdir(this.knowledgeRoot);
-      return entries
-        .filter(
-          (e) =>
-            e.endsWith('.md') &&
-            e !== 'index.md' &&
-            e !== 'log.md' &&
-            !e.includes('DIARY')
-        )
-        .sort();
-    } catch {
-      return [];
-    }
+    return this.indexManager.listPages();
   }
 
   /**

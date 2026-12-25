@@ -37,11 +37,24 @@ import {
 import { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
 import { KnowledgeBaseWriter } from '../KnowledgeBaseWriter';
 import { readdir, readFile } from 'fs/promises';
-import { join } from 'path';
+import { join, resolve } from 'path';
 import { existsSync, statSync } from 'fs';
+import {
+  isPathWithin,
+  resolveOutputDir,
+  resolvePyappHome,
+  resolveProjectRoot,
+  resolveTempDir,
+} from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { globalEventBus } from '@openliri/kernel';
+import { getActiveTaskId, isToolCallApproved } from '@openliri/infra/permission';
+import { writeAuditLog } from '../KnowledgeAuditLogger';
+import {
+  parseKnowledgeFrontmatter,
+  parseTags,
+} from '../frontmatter';
 
 const logger = getLogger('knowledge:tools:knowledgeImportTool');
 
@@ -101,7 +114,7 @@ export class KnowledgeImportTool implements Tool {
 
   async execute(
     input: Record<string, unknown>,
-    _context: ToolUseContext
+    context: ToolUseContext
   ): Promise<ToolResult> {
     const startTime = Date.now();
     const source = ((input.source as string) || '').trim();
@@ -122,7 +135,28 @@ export class KnowledgeImportTool implements Tool {
     }
 
     try {
-      if (!existsSync(source)) {
+      const sourcePath = resolve(source);
+      const allowedRoots = [
+        resolvePyappHome(),
+        resolveProjectRoot(),
+        resolveOutputDir(),
+        resolveTempDir(),
+      ];
+      if (!allowedRoots.some((root) => isPathWithin(root, sourcePath))) {
+        return {
+          status: ToolExecutionStatus.FAILURE,
+          error: `source 必须在授权目录内（应用数据/项目/输出/临时目录）：${source}`,
+          executionTime: Date.now() - startTime,
+          output: '',
+          errorOutput: '',
+          metadata: { source },
+          executionId: `knowledge_import_${Date.now()}`,
+          toolName: this.name,
+          timestamp: Date.now(),
+        };
+      }
+
+      if (!existsSync(sourcePath)) {
         return {
           status: ToolExecutionStatus.FAILURE,
           error: `Source path "${source}" does not exist.`,
@@ -138,32 +172,43 @@ export class KnowledgeImportTool implements Tool {
 
       // 自动检测格式
       const detectedFormat =
-        format || (source.endsWith('.json') ? 'json' : 'markdown');
+        format || (sourcePath.endsWith('.json') ? 'json' : 'markdown');
 
       // ── 审批检查：批量导入（目录模式）需要确认 ──
       if (detectedFormat === 'markdown') {
-        const stats = statSync(source);
+        const stats = statSync(sourcePath);
         if (stats.isDirectory()) {
-          return {
-            status: ToolExecutionStatus.REQUIRES_APPROVAL,
-            requireApproval: true,
-            approvalReason: `将从目录「${source}」批量导入知识文档`,
-            executionTime: Date.now() - startTime,
-            output: `⚠ 将从目录「${source}」批量导入文档，需要审批确认。`,
-            errorOutput: '',
-            metadata: { source, format: detectedFormat },
-            executionId: `knowledge_import_${Date.now()}`,
-            toolName: this.name,
-            timestamp: Date.now(),
-            content: `知识批量导入等待审批：${source}`,
-          };
+          const approved = context.sessionId
+            ? isToolCallApproved(
+                context.sessionId,
+                this.name,
+                input,
+                undefined,
+                getActiveTaskId(context.sessionId)
+              )
+            : false;
+          if (!approved) {
+            return {
+              status: ToolExecutionStatus.REQUIRES_APPROVAL,
+              requireApproval: true,
+              approvalReason: `将从目录「${source}」批量导入知识文档`,
+              executionTime: Date.now() - startTime,
+              output: `⚠ 将从目录「${source}」批量导入文档，需要审批确认。`,
+              errorOutput: '',
+              metadata: { source, format: detectedFormat },
+              executionId: `knowledge_import_${Date.now()}`,
+              toolName: this.name,
+              timestamp: Date.now(),
+              content: `知识批量导入等待审批：${source}`,
+            };
+          }
         }
       }
 
       if (detectedFormat === 'json') {
-        return await this.importJson(source, startTime);
+        return await this.importJson(sourcePath, startTime);
       } else {
-        return await this.importMarkdownDir(source, startTime);
+        return await this.importMarkdownDir(sourcePath, startTime);
       }
     } catch (error) {
       await handleError(error, {
@@ -222,14 +267,36 @@ export class KnowledgeImportTool implements Tool {
         skipped++;
         continue;
       }
-      await this.writer.writeEntry({
+      const writeResult = await this.writer.writeEntry({
         title: doc.title,
         content: doc.content,
         category: doc.category || '知识库',
         tags: doc.tags || [],
         source: 'import',
       });
-      imported++;
+      if (writeResult.success && writeResult.action !== 'skipped') {
+        imported++;
+        await writeAuditLog({
+          timestamp: Date.now(),
+          action: writeResult.action === 'updated' ? 'update' : 'create',
+          target: { title: doc.title, filePath: writeResult.filePath },
+          result: 'success',
+        });
+      } else {
+        skipped++;
+        logger.warn('JSON 导入单篇写入失败/跳过', {
+          title: doc.title,
+          action: writeResult.action,
+          error: writeResult.error,
+        });
+        await writeAuditLog({
+          timestamp: Date.now(),
+          action: writeResult.action === 'updated' ? 'update' : 'create',
+          target: { title: doc.title, filePath: writeResult.filePath },
+          result: 'failure',
+          reason: writeResult.error,
+        });
+      }
     }
 
     logger.info('JSON 知识库导入完成', { imported, skipped, source });
@@ -281,37 +348,12 @@ export class KnowledgeImportTool implements Tool {
         const filePath = join(source, entry.name);
         const raw = await readFile(filePath, 'utf-8');
 
-        // 解析 frontmatter（若有）
-        let title = entry.name.replace(/\.md$/i, '');
-        let category = '知识库';
-        const tags: string[] = [];
-        let content = raw;
-
-        const fmMatch = raw.match(/^---\n([\s\S]*?)\n---\n/);
-        if (fmMatch) {
-          const fmText = fmMatch[1];
-          content = raw.slice(fmMatch[0].length).trim();
-          for (const line of fmText.split('\n')) {
-            const colonIdx = line.indexOf(':');
-            if (colonIdx === -1) continue;
-            const key = line.slice(0, colonIdx).trim();
-            const value = line
-              .slice(colonIdx + 1)
-              .trim()
-              .replace(/^"(.*)"$/, '$1');
-            if (key === 'title') title = value;
-            else if (key === 'category') category = value;
-            else if (key === 'tags') {
-              const tagMatch = value.match(/\[(.*)\]/);
-              if (tagMatch) {
-                tagMatch[1].split(',').forEach((t) => {
-                  const clean = t.trim().replace(/^"(.*)"$/, '$1');
-                  if (clean) tags.push(clean);
-                });
-              }
-            }
-          }
-        }
+        // 解析 frontmatter（统一 YAML 解析入口）
+        const { frontmatter, body } = parseKnowledgeFrontmatter(raw);
+        let title = frontmatter.title || entry.name.replace(/\.md$/i, '');
+        const category = frontmatter.category || '知识库';
+        const tags = frontmatter.tags ? parseTags(frontmatter.tags) : [];
+        const content = body.trim();
 
         if (!title || title === entry.name.replace(/\.md$/i, '')) {
           // 无 frontmatter 标题时，用 h1 或文件名
@@ -319,16 +361,43 @@ export class KnowledgeImportTool implements Tool {
           if (h1Match) title = h1Match[1].trim();
         }
 
-        await this.writer.writeEntry({
+        const writeResult = await this.writer.writeEntry({
           title,
           content,
           category,
           tags,
           source: 'import',
         });
-        imported++;
-      } catch {
+        if (writeResult.success && writeResult.action !== 'skipped') {
+          imported++;
+          await writeAuditLog({
+            timestamp: Date.now(),
+            action: writeResult.action === 'updated' ? 'update' : 'create',
+            target: { title, filePath: writeResult.filePath },
+            result: 'success',
+          });
+        } else {
+          skipped++;
+          logger.warn('Markdown 导入单篇写入失败/跳过', {
+            file: entry.name,
+            title,
+            action: writeResult.action,
+            error: writeResult.error,
+          });
+          await writeAuditLog({
+            timestamp: Date.now(),
+            action: writeResult.action === 'updated' ? 'update' : 'create',
+            target: { title, filePath: writeResult.filePath },
+            result: 'failure',
+            reason: writeResult.error,
+          });
+        }
+      } catch (err) {
         skipped++;
+        logger.warn('Markdown 导入单篇读取/解析失败，跳过', {
+          file: entry.name,
+          error: err instanceof Error ? err.message : String(err),
+        });
       }
     }
 

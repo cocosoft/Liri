@@ -45,6 +45,7 @@ import { normalizeRelationType, validateEdgeAgainstSchemas } from './ontology';
 import { KG_EDGES_TABLE, ensureKgEdgesSchema } from './kgSchema';
 export { KG_EDGES_TABLE } from './kgSchema';
 import { generateEntityId, parseEntityId } from './entityId';
+import { edgeRowToEdge, cleanupOrphanEdges } from './kgMaintenance';
 
 const logger = getLogger('knowledge:graph:knowledgeGraph');
 
@@ -348,7 +349,7 @@ export class KnowledgeGraph {
             reject(err);
             return;
           }
-          resolve(row ? this.rowToEdge(row) : null);
+          resolve(row ? edgeRowToEdge(row) : null);
         }
       );
     });
@@ -436,7 +437,7 @@ export class KnowledgeGraph {
           reject(err);
           return;
         }
-        resolve(rows.map((r) => this.rowToEdge(r)));
+        resolve(rows.map((r) => edgeRowToEdge(r)));
       });
     });
   }
@@ -521,29 +522,6 @@ export class KnowledgeGraph {
     });
   }
 
-  /**
-   * 将数据库行转换为 Edge 对象
-   */
-  private rowToEdge(row: KgEdgeRow): Edge {
-    return {
-      id: row.edge_id,
-      from: row.from_id,
-      to: row.to_id,
-      type: row.edge_type,
-      direction: row.direction as 'directed' | 'symmetric',
-      // P2-12（2026-10-06）：统一保留 ''（原为 `row.domain || undefined` —— 导出时该字段消失、
-      // 导入又还原 ''，round-trip 不保真）。与 INSERT 侧 `edge.domain || ''`（:237）及唯一索引
-      // `COALESCE(domain,'')` 口径一致 ⇒ 导出/导入/查询三处同源。
-      domain: row.domain || '',
-      attributes:
-        typeof row.attributes === 'string'
-          ? JSON.parse(row.attributes)
-          : (row.attributes ?? {}),
-      createdAt: row.created_at,
-      updatedAt: row.updated_at,
-    };
-  }
-
   // =======================================================================
   // Domain-First 工具方法
   // =======================================================================
@@ -570,71 +548,18 @@ export class KnowledgeGraph {
 
   /**
    * 清理指定域中的悬挂边（from/to 实体不在该域中的边）
-   * 当实体被删除后，其关联的边变为悬挂状态，此方法可批量清理。
-   *
-   * @param validEntityIds 当前有效的实体 ID 集合
-   * @param domain 可选，限缩到特定域
-   * @returns 删除的悬挂边数量
    */
   async cleanupOrphans(
     validEntityIds: Set<string>,
     domain?: string
   ): Promise<number> {
     if (!this.db) await this.init();
-
-    const conditions: string[] = ['owner_key = ?'];
-    const params: unknown[] = [this.owner()];
-
-    // domain 过滤
-    if (domain) {
-      conditions.push('domain = ?');
-      params.push(domain);
-    }
-
-    const wherePrefix = `WHERE ${conditions.join(' AND ')} AND`;
-
-    const sql = `SELECT edge_id, from_id, to_id FROM ${KG_EDGES_TABLE} ${wherePrefix} (from_id NOT IN (${Array.from(
-      validEntityIds
-    )
-      .map(() => '?')
-      .join(',')}) OR to_id NOT IN (${Array.from(validEntityIds)
-      .map(() => '?')
-      .join(',')}))`;
-
-    const allParams = [
-      ...params,
-      ...Array.from(validEntityIds),
-      ...Array.from(validEntityIds),
-    ];
-
-    const orphans = await new Promise<OrphanEdgeRow[]>((resolve, reject) => {
-      this.db!.all(sql, allParams, (err, rows: OrphanEdgeRow[]) => {
-        if (err) reject(err);
-        else resolve(rows ?? []);
-      });
-    });
-
-    if (orphans.length === 0) return 0;
-
-    const orphanIds = orphans.map((o) => o.edge_id);
-
-    await this.dbMutex.run<void>(() => {
-      return new Promise((resolve, reject) => {
-        this.db!.run(
-          `DELETE FROM ${KG_EDGES_TABLE} WHERE edge_id IN (${orphanIds.map(() => '?').join(',')}) AND owner_key = ?`,
-          [...orphanIds, this.owner()],
-          (err: Error | null) => {
-            if (err) reject(err);
-            else resolve();
-          }
-        );
-      });
-    });
-
-    logger.info('清理悬挂边', {
-      count: orphanIds.length,
-      domain: domain || 'all',
-    });
-    return orphanIds.length;
+    return cleanupOrphanEdges(
+      this.db!,
+      this.dbMutex,
+      this.owner(),
+      validEntityIds,
+      domain
+    );
   }
 }

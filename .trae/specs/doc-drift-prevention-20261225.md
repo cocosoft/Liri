@@ -293,8 +293,8 @@ Phase 0–2 已完成首版落地（后续按实际运行继续收敛存量基�
   - `scripts/doc-drift/check.ts`：`links` / `commands` / `api` / `tauri` / `config` / `tools` / `readme-tree` / `all` / `baseline`
   - `scripts/doc-drift/generate.ts`：生成 `.trae/docs/generated/endpoint-inventory.md` 与 `tauri-commands.md`
   - `scripts/doc-drift/stale.ts`：依据 `.trae/docs/doc-ownership.json` 的 `doc:stale` 过期预警（默认告警，`--release` 阻断）
-- **命令（`app/package.json`）**：`docs:gen`、`docs:check`、`doc:baseline`/`docs:baseline`、`lint:doc-links`、`lint:doc-commands`、`lint:doc-api`、`lint:doc-tauri`、`lint:doc-config`、`lint:doc-tools`、`lint:readme-tree`、`lint:doc-drift`、`doc:stale`、`doc:release-check`。
+- **命令（`app/package.json`）**：`docs:gen`、`docs:check`、`doc:baseline`/`docs:baseline`、`lint:doc-links`、`lint:doc-commands`、`lint:doc-api`、`lint:doc-tauri`、`lint:doc-config`、`lint:doc-tools`、`lint:readme-tree`、`lint:doc-drift`、`doc:stale`、`doc:release-check`（含 `doc:stale --release` 过期阻断）。
 - **CI/本地**：`.github/workflows/doc-gate.yml` 接入 `docs:check` 与各 `lint:doc-*`；`app/package.json#ci` 接入 `docs:check`/`lint:doc-drift`；`app/scripts/setup-git-hooks.ts` 的生成物门禁列表接入 `lint:doc-drift`。
 - **基线/生成物**：`.trae/architecture/doc-drift-baseline.json`（历史归档断链/旧命令存量，只减不增；`--update --reason` 才可收编）；`api-spec.md` 移除 §3.35/§3.36 手写端点附录，改为引用生成物；`TOOLS.md` 任务工具章节改为实际 `task_list`/`task_output`/`task_stop`。
 - **自证测试**：`app/tests/scripts/docDrift.test.ts`（链接/命令/基线差分/Tauri 解析/配置/工具/README 树合成违规夹具）。
-- **当前存量提示**：`doc:stale` 默认告警 README/README.zh-CN/API.md 疑似过期（不阻断日常）；`lint:doc-links`/`lint:doc-commands` 基线为历史 `.trae/specs` 归档文档与旧口径命令示例，需按 owner 逐步清零（生成物不设基线）。
+- **当前存量提示**：README/README.zh-CN/API.md 已随本批同步刷新（`doc:stale` 清零，`doc:release-check` 接入 `--release` 阻断）；`lint:doc-links`/`lint:doc-commands` 基线仍为历史 `.trae/specs` 归档文档与旧口径命令示例，需按 owner 逐步清零（生成物不设基线）。

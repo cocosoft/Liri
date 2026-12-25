@@ -5,7 +5,12 @@
  */
 import { ZipArchive } from '@openliri/infra/media/doc/zipArchive';
 import { resolveXlsxWorksheetPath } from './OfficeLayoutAndStructureEdit';
-import { getXmlAttr, rewriteZipEntries, setXmlAttr } from './ooxmlXml';
+import {
+  getXmlAttr,
+  removeXmlAttr,
+  rewriteZipEntries,
+  setXmlAttr,
+} from './ooxmlXml';
 
 export type OfficeSheetLayoutOutcome =
   | { ok: true; buffer: Buffer; summary: string }
@@ -529,6 +534,455 @@ export function unmergeXlsxCells(
     return {
       ok: false,
       reason: `取消合并单元格失败：${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
+}
+
+// ─── 行高 / 行列隐藏 ──────────────────────────────────────────
+
+const XLSX_WORKSHEET_MAX_ROWS = 1048576;
+const XLSX_MAX_COLUMNS = 16384;
+
+function parseRowNumber(
+  raw: unknown,
+  key: string
+): { ok: true; value: number } | { ok: false; reason: string } {
+  const num =
+    typeof raw === 'number'
+      ? raw
+      : typeof raw === 'string' && raw.trim() !== ''
+        ? Number(raw.trim())
+        : NaN;
+  if (!Number.isInteger(num) || num < 1 || num > XLSX_WORKSHEET_MAX_ROWS) {
+    return {
+      ok: false,
+      reason: `${key} 必须是 1–${XLSX_WORKSHEET_MAX_ROWS} 的整数`,
+    };
+  }
+  return { ok: true, value: num };
+}
+
+function parseHiddenFlag(
+  raw: unknown
+): { ok: true; value: boolean } | { ok: false; reason: string } {
+  if (raw === undefined) return { ok: true, value: true };
+  if (typeof raw === 'boolean') return { ok: true, value: raw };
+  if (typeof raw === 'string') {
+    const lowered = raw.trim().toLowerCase();
+    if (lowered === 'true' || lowered === '1') return { ok: true, value: true };
+    if (lowered === 'false' || lowered === '0') {
+      return { ok: true, value: false };
+    }
+  }
+  return { ok: false, reason: 'hidden 必须是布尔值（默认 true）' };
+}
+
+function rewriteXlsxRows(
+  sheetXml: string,
+  updates: Map<number, (openTag: string) => string>,
+  insertFor: (row: number) => string
+): string {
+  const sheetDataPattern =
+    /<sheetData\b[^>]*\/>|<sheetData\b[^>]*>[\s\S]*?<\/sheetData>/;
+  const block = sheetDataPattern.exec(sheetXml);
+  if (!block) throw new Error('xlsx 工作表缺少 sheetData 节点');
+  let openTag: string;
+  let inner: string;
+  const closeTag = '</sheetData>';
+  if (/^<sheetData\b[^>]*\/\s*>$/.test(block[0])) {
+    openTag = block[0].replace(/\/\s*>$/, '>');
+    inner = '';
+  } else {
+    openTag = /^<sheetData\b[^>]*>/.exec(block[0])![0];
+    inner = block[0].slice(openTag.length, block[0].length - closeTag.length);
+  }
+  const rowRe = /<row\b[^>]*\/>|<row\b[^>]*>[\s\S]*?<\/row>/g;
+  const entries: Array<{
+    r: number;
+    raw: string;
+    start: number;
+    end: number;
+  }> = [];
+  let match: RegExpExecArray | null;
+  while ((match = rowRe.exec(inner))) {
+    const raw = match[0];
+    const rowOpen = /^<row\b[^>]*>/.exec(raw)?.[0] ?? raw;
+    const r = Number(getXmlAttr(rowOpen, 'r'));
+    if (!Number.isInteger(r) || r < 1) continue;
+    entries.push({
+      r,
+      raw,
+      start: match.index,
+      end: match.index + raw.length,
+    });
+  }
+  const existing = new Set(entries.map((entry) => entry.r));
+  const missing = [...updates.keys()]
+    .filter((r) => !existing.has(r))
+    .sort((a, b) => a - b);
+  let missingIndex = 0;
+  let out = '';
+  let cursor = 0;
+  const emitMissingBefore = (limit: number) => {
+    while (missingIndex < missing.length && missing[missingIndex]! < limit) {
+      const r = missing[missingIndex]!;
+      missingIndex += 1;
+      out += insertFor(r);
+    }
+  };
+  for (const entry of entries) {
+    out += inner.slice(cursor, entry.start);
+    emitMissingBefore(entry.r);
+    let raw = entry.raw;
+    const mutate = updates.get(entry.r);
+    if (mutate) {
+      const rowOpen = /^<row\b[^>]*>/.exec(raw)![0];
+      raw = mutate(rowOpen) + raw.slice(rowOpen.length);
+    }
+    out += raw;
+    cursor = entry.end;
+  }
+  out += inner.slice(cursor);
+  emitMissingBefore(Number.POSITIVE_INFINITY);
+  return (
+    sheetXml.slice(0, block.index) +
+    openTag +
+    out +
+    closeTag +
+    sheetXml.slice(block.index + block[0].length)
+  );
+}
+
+export function setXlsxRowHeight(
+  buffer: Buffer,
+  props: Record<string, unknown>
+): OfficeSheetLayoutOutcome {
+  try {
+    const rowResult = parseRowNumber(props.row, 'row');
+    if (!rowResult.ok) return rowResult;
+    const row = rowResult.value;
+    const heightRaw = props.height;
+    const height =
+      typeof heightRaw === 'number'
+        ? heightRaw
+        : typeof heightRaw === 'string' && heightRaw.trim() !== ''
+          ? Number(heightRaw.trim())
+          : NaN;
+    if (!Number.isFinite(height) || height < 0 || height > 409.5) {
+      return { ok: false, reason: 'height 必须是 0–409.5 的数值（磅）' };
+    }
+    const sheetProp = parseSheetNameProp(props);
+    if (!sheetProp.ok) return sheetProp;
+    const zip = ZipArchive.open(buffer);
+    const resolved = resolveXlsxWorksheetPath(zip, sheetProp.sheetName);
+    if (!resolved.ok) return resolved;
+    const sheetXml = zip.readText(resolved.partPath);
+    const heightText = String(Math.round(height * 100) / 100);
+    const nextXml = rewriteXlsxRows(
+      sheetXml,
+      new Map([
+        [
+          row,
+          (openTag: string) =>
+            setXmlAttr(
+              setXmlAttr(openTag, 'ht', heightText),
+              'customHeight',
+              '1'
+            ),
+        ],
+      ]),
+      (r) => `<row r="${r}" ht="${heightText}" customHeight="1"/>`
+    );
+    const out = rewriteZipEntries(
+      buffer,
+      new Map([[resolved.partPath, Buffer.from(nextXml, 'utf8')]])
+    );
+    return {
+      ok: true,
+      buffer: out,
+      summary: `工作表「${resolved.sheetName}」第 ${row} 行行高已设为 ${heightText} 磅（原生回退）`,
+    };
+  } catch (err) {
+    // @ignore-catch — 解析/替换失败以结构化 reason 返回（调用方按 tool_error 上报）
+    return {
+      ok: false,
+      reason: `设置行高失败：${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
+}
+
+function parseRowSelection(
+  raw: unknown
+): { ok: true; rows: number[] } | { ok: false; reason: string } {
+  const result = new Set<number>();
+  const addRow = (value: number): string | null => {
+    if (
+      !Number.isInteger(value) ||
+      value < 1 ||
+      value > XLSX_WORKSHEET_MAX_ROWS
+    ) {
+      return `rows 中的行号非法：${String(value)}`;
+    }
+    result.add(value);
+    if (result.size > 100000) return 'rows 一次最多指定 100000 行';
+    return null;
+  };
+  if (typeof raw === 'number') {
+    const err = addRow(raw);
+    return err ? { ok: false, reason: err } : { ok: true, rows: [...result] };
+  }
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (typeof item !== 'number') {
+        return { ok: false, reason: 'rows 数组元素必须是行号数字' };
+      }
+      const err = addRow(item);
+      if (err) return { ok: false, reason: err };
+    }
+    if (result.size === 0) {
+      return { ok: false, reason: 'rows 不能为空' };
+    }
+    return { ok: true, rows: [...result] };
+  }
+  if (typeof raw === 'string' && raw.trim() !== '') {
+    const segments = raw.split(',');
+    for (const segment of segments) {
+      const trimmed = segment.trim();
+      if (trimmed === '') {
+        return { ok: false, reason: `rows 格式非法：${raw}` };
+      }
+      const match = /^(\d+)(?:\s*-\s*(\d+))?$/.exec(trimmed);
+      if (!match) return { ok: false, reason: `rows 格式非法：${raw}` };
+      const start = Number(match[1]);
+      const end = match[2] ? Number(match[2]) : start;
+      if (start > end) {
+        return { ok: false, reason: `rows 范围起点不能大于终点：${trimmed}` };
+      }
+      for (let r = start; r <= end; r++) {
+        const err = addRow(r);
+        if (err) return { ok: false, reason: err };
+      }
+    }
+    return { ok: true, rows: [...result] };
+  }
+  return {
+    ok: false,
+    reason: 'rows 必须是行号数字、行号数组或范围字符串（如 2-5,8）',
+  };
+}
+
+export function setXlsxHideRows(
+  buffer: Buffer,
+  props: Record<string, unknown>
+): OfficeSheetLayoutOutcome {
+  try {
+    const rowsResult = parseRowSelection(props.rows);
+    if (!rowsResult.ok) return rowsResult;
+    const hiddenFlag = parseHiddenFlag(props.hidden);
+    if (!hiddenFlag.ok) return hiddenFlag;
+    const hidden = hiddenFlag.value;
+    const sheetProp = parseSheetNameProp(props);
+    if (!sheetProp.ok) return sheetProp;
+    const zip = ZipArchive.open(buffer);
+    const resolved = resolveXlsxWorksheetPath(zip, sheetProp.sheetName);
+    if (!resolved.ok) return resolved;
+    const sheetXml = zip.readText(resolved.partPath);
+    const updates = new Map<number, (openTag: string) => string>();
+    for (const row of rowsResult.rows) {
+      updates.set(row, (openTag: string) =>
+        hidden
+          ? setXmlAttr(openTag, 'hidden', '1')
+          : removeXmlAttr(openTag, 'hidden')
+      );
+    }
+    const nextXml = rewriteXlsxRows(sheetXml, updates, (r) =>
+      hidden ? `<row r="${r}" hidden="1"/>` : ''
+    );
+    const out = rewriteZipEntries(
+      buffer,
+      new Map([[resolved.partPath, Buffer.from(nextXml, 'utf8')]])
+    );
+    return {
+      ok: true,
+      buffer: out,
+      summary: `工作表「${resolved.sheetName}」已${hidden ? '隐藏' : '取消隐藏'} ${rowsResult.rows.length} 行（原生回退）`,
+    };
+  } catch (err) {
+    // @ignore-catch — 解析/替换失败以结构化 reason 返回（调用方按 tool_error 上报）
+    return {
+      ok: false,
+      reason: `隐藏行失败：${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
+}
+
+function parseColumnSelection(
+  raw: unknown
+): { ok: true; columns: number[] } | { ok: false; reason: string } {
+  if (
+    !(
+      (typeof raw === 'string' && raw.trim() !== '') ||
+      (Array.isArray(raw) && raw.length > 0)
+    )
+  ) {
+    return {
+      ok: false,
+      reason: 'columns 必须是列字母/范围字符串（如 A:C,E）或非空字符串数组',
+    };
+  }
+  const parts = (Array.isArray(raw) ? raw : [raw]).flatMap((item) => {
+    if (typeof item !== 'string') return [String(item)];
+    return item.split(',');
+  });
+  const columns = new Set<number>();
+  for (const part of parts) {
+    const trimmed = part.trim();
+    const match = /^([A-Za-z]{1,3})(?::([A-Za-z]{1,3}))?$/.exec(trimmed);
+    if (!match) {
+      return { ok: false, reason: `columns 格式非法：${trimmed || '(空)'}` };
+    }
+    const start = columnNameToIndex(match[1]!);
+    const end = match[2] ? columnNameToIndex(match[2]) : start;
+    if (
+      start < 1 ||
+      start > XLSX_MAX_COLUMNS ||
+      end < 1 ||
+      end > XLSX_MAX_COLUMNS
+    ) {
+      return { ok: false, reason: `columns 超出 Excel 有效列范围：${trimmed}` };
+    }
+    if (start > end) {
+      return {
+        ok: false,
+        reason: `columns 范围起点不能大于终点：${trimmed}`,
+      };
+    }
+    for (let c = start; c <= end; c++) columns.add(c);
+  }
+  return { ok: true, columns: [...columns].sort((a, b) => a - b) };
+}
+
+export function setXlsxHideColumns(
+  buffer: Buffer,
+  props: Record<string, unknown>
+): OfficeSheetLayoutOutcome {
+  try {
+    const columnsResult = parseColumnSelection(props.columns);
+    if (!columnsResult.ok) return columnsResult;
+    const hiddenFlag = parseHiddenFlag(props.hidden);
+    if (!hiddenFlag.ok) return hiddenFlag;
+    const hidden = hiddenFlag.value;
+    const sheetProp = parseSheetNameProp(props);
+    if (!sheetProp.ok) return sheetProp;
+    const zip = ZipArchive.open(buffer);
+    const resolved = resolveXlsxWorksheetPath(zip, sheetProp.sheetName);
+    if (!resolved.ok) return resolved;
+    const sheetXml = zip.readText(resolved.partPath);
+    const targetColumns = new Set(columnsResult.columns);
+    const covered = new Set<number>();
+    const segments: Array<{
+      min: number;
+      max: number;
+      base: string;
+    }> = [];
+    const pushSegment = (column: number, base: string) => {
+      const last = segments[segments.length - 1];
+      if (last && last.base === base && last.max === column - 1) {
+        last.max = column;
+        return;
+      }
+      segments.push({ min: column, max: column, base });
+    };
+    const colsPattern = /<cols\b[^>]*\/>|<cols\b[^>]*>[\s\S]*?<\/cols>/;
+    const existingCols = colsPattern.exec(sheetXml);
+    if (existingCols && !/^<cols\b[^>]*\/\s*>$/.test(existingCols[0])) {
+      const colsInner = existingCols[0]
+        .replace(/^<cols\b[^>]*>/, '')
+        .replace(/<\/cols>\s*$/, '');
+      const colRe = /<col\b[^>]*\/>/g;
+      let match: RegExpExecArray | null;
+      while ((match = colRe.exec(colsInner))) {
+        const tag = match[0];
+        const min = Number(getXmlAttr(tag, 'min'));
+        const max = Number(getXmlAttr(tag, 'max'));
+        if (
+          !Number.isInteger(min) ||
+          !Number.isInteger(max) ||
+          min < 1 ||
+          max > XLSX_MAX_COLUMNS ||
+          min > max
+        ) {
+          continue;
+        }
+        let base = removeXmlAttr(removeXmlAttr(tag, 'min'), 'max');
+        for (let c = min; c <= max; c++) {
+          if (targetColumns.has(c)) {
+            covered.add(c);
+            const targetBase = hidden
+              ? setXmlAttr(base, 'hidden', '1')
+              : removeXmlAttr(base, 'hidden');
+            pushSegment(c, targetBase);
+          } else {
+            pushSegment(c, base);
+          }
+        }
+      }
+    }
+    if (hidden) {
+      const uncovered = columnsResult.columns.filter((c) => !covered.has(c));
+      for (const column of uncovered) {
+        pushSegment(column, '<col min="0" max="0" hidden="1"/>');
+      }
+      segments.sort((a, b) => a.min - b.min);
+    }
+    let nextXml: string;
+    if (segments.length === 0) {
+      return {
+        ok: true,
+        buffer,
+        summary: `工作表「${resolved.sheetName}」列已处于${hidden ? '隐藏' : '显示'}状态（原生回退）`,
+      };
+    }
+    const newColsXml = `<cols>${segments
+      .map((segment) => {
+        return setXmlAttr(
+          setXmlAttr(segment.base, 'min', String(segment.min)),
+          'max',
+          String(segment.max)
+        );
+      })
+      .join('')}</cols>`;
+    if (existingCols) {
+      nextXml =
+        sheetXml.slice(0, existingCols.index) +
+        newColsXml +
+        sheetXml.slice(existingCols.index + existingCols[0].length);
+    } else {
+      const sheetDataOpen = /<sheetData\b[^>]*\/>|<sheetData\b[^>]*>/.exec(
+        sheetXml
+      );
+      if (!sheetDataOpen) {
+        return { ok: false, reason: 'xlsx 工作表缺少 sheetData 节点' };
+      }
+      nextXml =
+        sheetXml.slice(0, sheetDataOpen.index) +
+        newColsXml +
+        sheetXml.slice(sheetDataOpen.index);
+    }
+    const out = rewriteZipEntries(
+      buffer,
+      new Map([[resolved.partPath, Buffer.from(nextXml, 'utf8')]])
+    );
+    return {
+      ok: true,
+      buffer: out,
+      summary: `工作表「${resolved.sheetName}」已${hidden ? '隐藏' : '取消隐藏'} ${columnsResult.columns.length} 列（原生回退）`,
+    };
+  } catch (err) {
+    // @ignore-catch — 解析/替换失败以结构化 reason 返回（调用方按 tool_error 上报）
+    return {
+      ok: false,
+      reason: `隐藏列失败：${err instanceof Error ? err.message : String(err)}`,
     };
   }
 }

@@ -33,6 +33,8 @@ vi.mock("../services/sessionService", () => ({
       results: [],
       meta: { skippedShards: 0, timedOut: false },
     }),
+    // 2026-12-25：跨会话事件搜索并行接入（GlobalSearchModal 第四路）
+    searchAllEvents: vi.fn().mockResolvedValue({ hits: [] }),
   },
 }));
 import { fileService } from "../services/fileService";

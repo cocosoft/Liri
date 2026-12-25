@@ -8,11 +8,9 @@
 import { create } from "zustand";
 import {
   voiceService,
-  connectVoiceWebSocket,
   disconnectVoiceWebSocket,
   onVoiceStateChange,
   onVoiceDisconnect,
-  connectWakeWordWebSocket,
   disconnectWakeWordWebSocket,
   onWakeWordDetected,
   onWakeDisconnect,
@@ -203,17 +201,13 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
     },
 
     connectWebSocket: async () => {
-      try {
-        await connectVoiceWebSocket();
-        set({ wsConnected: true, sessionState: "connected" });
-      } catch (e) {
-        handleClientError(
-          e,
-          { module: "stores:voiceStore", action: "connectWebSocket" },
-          "warn",
-        );
-        set({ wsConnected: false });
-      }
+      // Phase 1.5 下线：生产 HTTP 服务未分发 /voice upgrade，不发起无效连接或假报 connected
+      disconnectVoiceWebSocket();
+      set({
+        wsConnected: false,
+        sessionState: "idle",
+        error: "实时语音会话尚未接入（/voice WebSocket 未上线）",
+      });
     },
 
     disconnectWebSocket: () => {
@@ -332,17 +326,13 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
     },
 
     connectWakeWordWebSocket: async () => {
-      try {
-        await connectWakeWordWebSocket();
-        set({ wakeWsConnected: true });
-      } catch (e) {
-        handleClientError(
-          e,
-          { module: "stores:voiceStore", action: "connectWakeWordWebSocket" },
-          "warn",
-        );
-        set({ wakeWsConnected: false });
-      }
+      // Phase 1.5 下线：/wake 音频闭环未接入，不发起无效连接或假报 listening
+      disconnectWakeWordWebSocket(false);
+      set({
+        wakeWsConnected: false,
+        wakeWordListening: false,
+        error: "唤醒词音频源尚未接入（/wake WebSocket 未上线）",
+      });
     },
 
     disconnectWakeWordWebSocket: () => {

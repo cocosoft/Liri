@@ -34,7 +34,12 @@ import {
   resolveOutputDir,
   resolvePyappHome,
 } from '@openliri/infra/environment';
-import { filterNoteSearch, notebookManager } from '@openliri/tool-code';
+import {
+  filterNoteSearch,
+  listMarkdownNoteFiles,
+  noteScopePriority,
+  notebookManager,
+} from '@openliri/tool-code';
 import {
   MarkdownCellImpl,
   type MarkdownCell,
@@ -589,7 +594,7 @@ function toMarkdownSummary(detail: NotebookDetail): NotebookSummary {
   };
 }
 
-/** 扫描允许根内 Markdown 笔记（内容只读取一次，供列表/搜索/统计复用） */
+/** 扫描允许根内 Markdown 笔记（含子文件夹；内容只读取一次，供列表/搜索/统计复用） */
 async function listMarkdownDetails(): Promise<NotebookDetail[]> {
   const dirs = [
     resolveDataSubDir('notebooks'),
@@ -598,25 +603,15 @@ async function listMarkdownDetails(): Promise<NotebookDetail[]> {
   ];
   const seen = new Set<string>();
   const result: NotebookDetail[] = [];
-  for (const dir of dirs) {
-    if (!existsSync(dir)) continue;
-    let entries;
+  for (const filePath of listMarkdownNoteFiles(dirs)) {
     try {
-      entries = await readdir(dir, { withFileTypes: true });
+      const detail = await readMarkdownDetail(filePath);
+      const detailPath = detail.path ?? filePath;
+      if (seen.has(detailPath)) continue;
+      seen.add(detailPath);
+      result.push(detail);
     } catch {
-      // @ignore-catch — 单个笔记目录不可读时跳过，不影响其它目录
-      continue;
-    }
-    for (const entry of entries) {
-      if (!entry.isFile() || !isMarkdownPath(entry.name)) continue;
-      const fullPath = path.resolve(dir, entry.name);
-      if (seen.has(fullPath)) continue;
-      seen.add(fullPath);
-      try {
-        result.push(await readMarkdownDetail(fullPath));
-      } catch {
-        // @ignore-catch — 单个不可读 Markdown 文件不影响其它笔记列表
-      }
+      // @ignore-catch — 单个不可读/越界 Markdown 文件跳过
     }
   }
   return result;
@@ -702,6 +697,35 @@ async function writeSnapshot(
     'utf8'
   );
   await pruneSnapshots(dir);
+}
+
+/** 重命名/移动后迁移快照目录，避免历史版本因路径变化丢失 */
+async function migrateSnapshotKey(
+  oldKey: string,
+  newKey: string
+): Promise<void> {
+  if (oldKey === newKey) return;
+  const oldDir = path.join(snapshotsRoot(), oldKey);
+  if (!existsSync(oldDir)) return;
+  const newDir = path.join(snapshotsRoot(), newKey);
+  try {
+    if (!existsSync(newDir)) {
+      await rename(oldDir, newDir);
+      return;
+    }
+    const files = await readdir(oldDir);
+    await mkdir(newDir, { recursive: true });
+    for (const fileName of files) {
+      if (!fileName.endsWith('.json')) continue;
+      try {
+        await rename(path.join(oldDir, fileName), path.join(newDir, fileName));
+      } catch {
+        // @ignore-catch — 单个快照迁移失败跳过
+      }
+    }
+  } catch {
+    // @ignore-catch — 快照迁移失败不影响主操作
+  }
 }
 
 async function listSnapshotsForKey(key: string): Promise<NoteSnapshotMeta[]> {
@@ -1521,6 +1545,10 @@ export async function handleRenameNotebook(
     await rename(canonicalPath, targetPath);
     invalidateMarkdownDetailCache(canonicalPath);
     invalidateMarkdownDetailCache(targetPath);
+    await migrateSnapshotKey(
+      noteKeyFor('md', canonicalPath),
+      noteKeyFor('md', targetPath)
+    );
     if (!isWithinAllowedMarkdownRoots(targetPath)) {
       // 外部已授权文件在同目录重命名后延续短期授权
       grantExternalMarkdownPath(targetPath);
@@ -1635,6 +1663,10 @@ export async function handleMoveNotebook(
     await rename(canonicalPath, targetPath);
     invalidateMarkdownDetailCache(canonicalPath);
     invalidateMarkdownDetailCache(targetPath);
+    await migrateSnapshotKey(
+      noteKeyFor('md', canonicalPath),
+      noteKeyFor('md', targetPath)
+    );
     const moved = await readMarkdownDetail(targetPath);
     await appendNoteAudit({
       timestamp: Date.now(),
@@ -1802,7 +1834,12 @@ export async function handleSearchNotebooks(
         summary,
         title: summary.title,
         content,
-      }));
+      }))
+      .sort(
+        (a, b) =>
+          noteScopePriority(b.summary.scope) -
+          noteScopePriority(a.summary.scope)
+      );
     const hits: NoteSearchHit[] = filterNoteSearch(
       query,
       candidates,

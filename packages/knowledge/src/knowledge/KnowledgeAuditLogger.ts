@@ -30,6 +30,11 @@ import { existsSync } from 'fs';
 import { join, dirname } from 'path';
 import { resolveDataSubDir } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
+import {
+  KNOWLEDGE_AUDIT_LOG_MAX_BYTES,
+  KNOWLEDGE_AUDIT_LOG_RETENTION_MS,
+} from './defaults';
+import { rotateJsonlFileIfNeeded } from './jsonlRotation';
 const logger = getLogger('knowledge:auditLogger');
 
 /** 审计日志条目 */
@@ -57,6 +62,17 @@ export async function writeAuditLog(entry: AuditLogEntry): Promise<void> {
     const dir = dirname(auditPath);
     if (!existsSync(dir)) {
       await mkdir(dir, { recursive: true });
+    }
+    const reason = await rotateJsonlFileIfNeeded(auditPath, {
+      retentionMs: KNOWLEDGE_AUDIT_LOG_RETENTION_MS,
+      maxBytes: KNOWLEDGE_AUDIT_LOG_MAX_BYTES,
+    });
+    if (reason) {
+      logger.info('知识库审计日志已轮转', {
+        auditPath,
+        rotatedPath: `${auditPath}.1`,
+        reason,
+      });
     }
     const line = JSON.stringify(entry) + '\n';
     await appendFile(auditPath, line, 'utf-8');

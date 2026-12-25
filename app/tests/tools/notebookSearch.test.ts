@@ -37,6 +37,24 @@ beforeAll(async () => {
     '# quick\nneedle in quick',
     'utf8'
   );
+  mkdirSync(join(root, 'data', 'notebooks', 'sub', 'deep'), {
+    recursive: true,
+  });
+  writeFileSync(
+    join(root, 'data', 'notebooks', 'sub', 'deep', 'nested.md'),
+    '# nested\nneedle in nested folder',
+    'utf8'
+  );
+  writeFileSync(
+    join(root, 'data', 'notebooks', 'ws-scope.md'),
+    '---\nscope: workspace\nsource: chat-save\n---\n\nneedle ws scope',
+    'utf8'
+  );
+  writeFileSync(
+    join(root, 'data', 'notebooks', 'session-scope.md'),
+    '---\nscope: session\nsource: auto-memory\n---\n\nneedle session scope',
+    'utf8'
+  );
 });
 
 afterAll(() => {
@@ -70,7 +88,7 @@ describe('notebook 工具笔记搜索（Task 4）', () => {
       total: number;
       query?: string;
     };
-    expect(data.total).toBeGreaterThanOrEqual(3);
+    expect(data.total).toBeGreaterThanOrEqual(4);
     expect(
       data.notes.some((n) => n.title === '搜索笔记本' && n.kind === 'notebook')
     ).toBe(true);
@@ -80,9 +98,25 @@ describe('notebook 工具笔记搜索（Task 4）', () => {
     expect(
       data.notes.some((n) => n.title === 'quick' && n.kind === 'markdown')
     ).toBe(true);
+    expect(
+      data.notes.some((n) => n.title === 'nested' && n.kind === 'markdown')
+    ).toBe(true);
     for (const note of data.notes) {
       expect((note.snippet ?? '').toLowerCase()).toContain('needle');
     }
+  });
+
+  it('作用域优先级：workspace 排在 user/session 前，并返回 scope/source', () => {
+    const hits = toolCode.searchNotesInStore('needle', 20);
+    const ws = hits.find((h) => h.title === 'ws-scope');
+    expect(ws?.scope).toBe('workspace');
+    expect(ws?.source).toBe('chat-save');
+    const session = hits.find((h) => h.title === 'session-scope');
+    expect(session?.scope).toBe('session');
+    expect(session?.source).toBe('auto-memory');
+    const top = toolCode.searchNotesInStore('needle', 1);
+    expect(top).toHaveLength(1);
+    expect(top[0]?.title).toBe('ws-scope');
   });
 
   it('共享片段函数大小写不敏感并首尾截断', () => {

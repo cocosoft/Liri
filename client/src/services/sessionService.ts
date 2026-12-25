@@ -542,6 +542,7 @@ export const sessionService = {
       q: string;
       types?: string[];
       kinds?: Array<"message" | "tool">;
+      surfaces?: Array<"current" | "shadowed" | "log-only">;
       limit?: number;
       cursor?: string;
     },
@@ -553,6 +554,7 @@ export const sessionService = {
       role?: string;
       toolName?: string;
       messageId?: string;
+      surface: "current" | "shadowed" | "log-only";
       snippet: string;
       score: number;
     }>;
@@ -564,6 +566,7 @@ export const sessionService = {
       const params: Record<string, string> = { q: opts.q };
       if (opts.types?.length) params.types = opts.types.join(",");
       if (opts.kinds?.length) params.kinds = opts.kinds.join(",");
+      if (opts.surfaces?.length) params.surface = opts.surfaces.join(",");
       if (opts.limit !== undefined) params.limit = String(opts.limit);
       if (opts.cursor) params.cursor = opts.cursor;
       const res = await apiHttp.get<{
@@ -574,6 +577,7 @@ export const sessionService = {
           role?: string;
           toolName?: string;
           messageId?: string;
+          surface: "current" | "shadowed" | "log-only";
           snippet: string;
           score: number;
         }>;
@@ -979,6 +983,7 @@ export const sessionService = {
     q: string;
     types?: string[];
     kinds?: Array<"message" | "tool">;
+    surfaces?: Array<"current" | "shadowed" | "log-only">;
     moduleType?: string;
     includeArchived?: boolean;
     limit?: number;
@@ -991,6 +996,7 @@ export const sessionService = {
       role?: string;
       toolName?: string;
       messageId?: string;
+      surface: "current" | "shadowed" | "log-only";
       snippet: string;
       score: number;
       sessionId: string;
@@ -1011,6 +1017,7 @@ export const sessionService = {
         const params: Record<string, string> = { q: opts.q };
         if (opts.types?.length) params.types = opts.types.join(",");
         if (opts.kinds?.length) params.kinds = opts.kinds.join(",");
+        if (opts.surfaces?.length) params.surface = opts.surfaces.join(",");
         if (opts.moduleType) params.moduleType = opts.moduleType;
         if (opts.includeArchived) params.includeArchived = "true";
         if (opts.limit !== undefined) params.limit = String(opts.limit);
@@ -1023,6 +1030,7 @@ export const sessionService = {
             role?: string;
             toolName?: string;
             messageId?: string;
+            surface: "current" | "shadowed" | "log-only";
             snippet: string;
             score: number;
             sessionId: string;

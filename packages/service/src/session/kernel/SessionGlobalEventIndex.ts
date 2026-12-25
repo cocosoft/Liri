@@ -6,6 +6,7 @@ import {
 import {
   SessionEventLogSearchIndex,
   type SessionEventLogSearchIndexSnapshot,
+  type SessionEventSearchSurface,
 } from './SessionEventLogSearchIndex';
 
 export interface GlobalIndexIdentity {
@@ -46,6 +47,7 @@ interface Entry {
 export interface GlobalEventIndexSearchOptions {
   kinds?: Array<'message' | 'tool'>;
   types?: readonly string[];
+  surfaces?: readonly SessionEventSearchSurface[];
   includeArchived?: boolean;
   perSessionLimit?: number;
 }
@@ -139,6 +141,9 @@ export class SessionGlobalEventIndex {
           : {}),
         ...(options.kinds && options.kinds.length > 0
           ? { kinds: options.kinds }
+          : {}),
+        ...(options.surfaces && options.surfaces.length > 0
+          ? { surfaces: options.surfaces }
           : {}),
       });
       if (result.total > result.hits.length) perSessionTruncated = true;

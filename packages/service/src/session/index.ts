@@ -345,10 +345,12 @@ export {
 } from "./kernel/SessionLogProjectionCache.js";
 export {
   SessionEventLogSearchIndex,
+  classifyEventSearchSurfaces,
   type SessionEventLogSearchHit,
   type SessionEventLogSearchOptions,
   type SessionEventLogSearchResult,
   type SessionEventLogSearchIndexSnapshot,
+  type SessionEventSearchSurface,
 } from "./kernel/SessionEventLogSearchIndex.js";
 export { SessionLogPersistentCache } from "./kernel/SessionLogPersistentCache.js";
 export {

@@ -15,6 +15,7 @@ import { REQUEST_URL_PARSE_BASE } from '@openliri/kernel';
 
 const logger = getLogger('infra:http:session-event-search');
 const VALID_KINDS = new Set(['message', 'tool']);
+const VALID_SURFACES = new Set(['current', 'shadowed', 'log-only']);
 const searchIndexCache =
   new SessionLogProjectionCache<SessionEventLogSearchIndex>(32);
 
@@ -63,6 +64,17 @@ export async function handleSearchSessionEvents(
           .map((t) => t.trim())
           .filter(Boolean)
       : undefined;
+    const surfacesRaw = url.searchParams.get('surface');
+    const surfaces = surfacesRaw
+      ? surfacesRaw
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : undefined;
+    if (surfaces && surfaces.some((s) => !VALID_SURFACES.has(s))) {
+      sendBadRequest(res, 'surface 仅支持 current/shadowed/log-only');
+      return;
+    }
     const cursor = url.searchParams.get('cursor') ?? undefined;
     const coreAPI = getCoreAPI();
     await coreAPI.ensureSessionsLoaded();
@@ -120,6 +132,11 @@ export async function handleSearchSessionEvents(
       ...(types && types.length > 0 ? { types } : {}),
       ...(kinds && kinds.length > 0
         ? { kinds: kinds as ('message' | 'tool')[] }
+        : {}),
+      ...(surfaces && surfaces.length > 0
+        ? {
+            surfaces: surfaces as ('current' | 'shadowed' | 'log-only')[],
+          }
         : {}),
     });
     sendJsonPayload(req, res, result, 200);

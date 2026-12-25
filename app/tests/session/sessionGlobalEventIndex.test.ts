@@ -62,6 +62,10 @@ describe('SessionGlobalEventIndex 全局事件索引', () => {
     );
     const toolOnly = index.search('package.json', { kinds: ['tool'] });
     expect(toolOnly.hits.map((h) => h.type)).toEqual(['assistant/tool_call']);
+    expect(active.hits.every((h) => h.surface === 'current')).toBe(true);
+    expect(
+      index.search('package.json', { surfaces: ['shadowed'] }).hits
+    ).toEqual([]);
 
     // upsert 相同 identity 不重复/不破坏
     index.upsertSession({
@@ -105,6 +109,11 @@ describe('SessionGlobalEventIndex 全局事件索引', () => {
     expect(restored!.search('package.json').hits.map((h) => h.seq)).toEqual(
       before
     );
+    expect(
+      restored!.search('package.json').hits.every(
+        (h) => h.surface === 'current'
+      )
+    ).toBe(true);
     expect(SessionGlobalEventIndex.fromSnapshot({ version: 2 })).toBeNull();
     expect(
       SessionGlobalEventIndex.fromSnapshot({ version: 1, sessions: [] })

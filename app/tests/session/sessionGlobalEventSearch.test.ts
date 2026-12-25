@@ -18,6 +18,7 @@ function hit(
     seq,
     type: 'assistant/text',
     time,
+    surface: 'current',
     snippet: `hit-${sessionId}-${seq}`,
     score,
   };

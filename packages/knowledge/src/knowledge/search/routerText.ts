@@ -1,0 +1,47 @@
+/**
+ * KnowledgeRouter 文本处理纯函数（分词/片段提取/首个命中行）。
+ */
+import { COMMON_STOP_WORDS } from '../stopwords';
+
+/** 分词（小写、去停用词、过滤单字符 token） */
+export function tokenizeText(text: string): string[] {
+  return text
+    .toLowerCase()
+    .split(/[\s,，。、；：（）()\[\]【】{}""''「」『』《》\/\\\-]+/)
+    .filter((t) => t.length > 1)
+    .filter((t) => !COMMON_STOP_WORDS.has(t));
+}
+
+/** 提取匹配片段：优先命中查询词的第一行，否则首个非空行 */
+export function extractSnippet(
+  content: string,
+  queryTokens: string[],
+  maxLen: number = 120
+): string {
+  const lines = content.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const lower = lines[i]!.toLowerCase();
+    if (queryTokens.some((t) => lower.includes(t))) {
+      let snippet = lines[i]!.trim();
+      if (snippet.length > maxLen) {
+        snippet = snippet.slice(0, maxLen) + '...';
+      }
+      return snippet;
+    }
+  }
+  const firstLine = lines.find((l) => l.trim().length > 0);
+  return firstLine ? firstLine.trim().slice(0, maxLen) : '';
+}
+
+/** 定位正文中首个命中查询词的行号（1 起）；无正文命中返回 undefined */
+export function findFirstMatchLine(
+  content: string,
+  queryTokens: string[]
+): number | undefined {
+  const lines = content.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const lower = lines[i]!.toLowerCase();
+    if (queryTokens.some((t) => lower.includes(t))) return i + 1;
+  }
+  return undefined;
+}

@@ -18,7 +18,7 @@
     "同名常量:DELIVERABLE_EXTENSIONS": 2,
     "同值host:https://github.com": 9,
     "同值host:https://...": 3,
-    "同值host:localhost": 14,
+    "同值host:localhost": 15,
     "同值host:127.0.0.1": 14,
     "同值host:https://platform.deepseek.com": 4,
     "同值host:https://console.x.ai": 2,
@@ -54,7 +54,11 @@
     "同值host:http://localhost:11434": 2,
     "同值host:localhost:11434": 2,
     "同名常量:VALID_KINDS": 2,
-    "同名常量:CACHE_VERSION": 2
+    "同名常量:CACHE_VERSION": 2,
+    "同名常量:SAFE_ID_PATTERN": 2,
+    "同名常量:MAX_LIMIT": 2,
+    "同名常量:DEFAULT_LIMIT": 2,
+    "同值host:http://localhost": 2
   },
   "lint:endpoints": {
     "app/src/ai/providers/FALProvider.ts": 3,
@@ -216,7 +220,8 @@
     "裸字面量:packages/infra/src/utils/MemoryFileEnvelope.ts": 1,
     "裸字面量:packages/infra/src/utils/promptEvolution.ts": 1,
     "裸字面量:packages/infra/src/utils/telemetry.ts": 1,
-    "裸字面量:packages/infra/src/utils/TiktokenEstimator.ts": 1
+    "裸字面量:packages/infra/src/utils/TiktokenEstimator.ts": 1,
+    "裸字面量:app/src/infrastructure/http/handlers/notebook-handlers.ts": 1
   },
   "lint:otel-span": {}
 }

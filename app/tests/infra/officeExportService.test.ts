@@ -18,6 +18,7 @@ import {
   exportOfficeToPdf,
   recalculateXlsxFormulas,
 } from '@openliri/infra/media/doc/officeExportService';
+import { renderDocument } from '@openliri/infra/media/doc/renderService';
 import { DocumentRenderError } from '@openliri/infra/media/doc/renderErrors';
 import type { OfficeKitCli } from '@openliri/infra/media/doc/officeKitAdapter';
 
@@ -593,4 +594,69 @@ describe('统一导出服务 exportOfficeDocument（注入 runner）', () => {
       code: 'RENDER_UNSUPPORTED_FORMAT',
     });
   });
+
+  it('pdf 页范围切片：仅输出所选页，越界如实报错', async () => {
+    const input = join(dir, 'two-pages.pdf');
+    writeFileSync(input, buildMinimalPdf(3));
+
+    const sliced = await exportOfficeDocument(input, 'pdf', {
+      pages: '2',
+      dpi: 72,
+    });
+    expect(sliced.format).toBe('pdf');
+    expect(sliced.contentType).toBe('application/pdf');
+    expect(sliced.pageCount).toBe(1);
+    expect(sliced.content.subarray(0, 5).toString()).toBe('%PDF-');
+    expect(sliced.content.includes(Buffer.from('/DCTDecode'))).toBe(true);
+
+    // 产物可被真实 PDF 渲染器解析，且仅含 1 页
+    const out = join(dir, 'sliced.pdf');
+    writeFileSync(out, sliced.content);
+    const rendered = await renderDocument(out, {
+      pageRange: '1',
+      dpi: 72,
+      format: 'png',
+    });
+    expect(rendered.totalPages).toBe(1);
+
+    // pages=all 保持整份 PDF 原样返回
+    const all = await exportOfficeDocument(input, 'pdf', { pages: 'all' });
+    expect(all.pageCount).toBeUndefined();
+
+    await expect(
+      exportOfficeDocument(input, 'pdf', { pages: '9-10' })
+    ).rejects.toMatchObject({ code: 'RENDER_PAGE_RANGE_INVALID' });
+  });
 });
+
+/** 最小合法多页 PDF（与 documentRender.test 同构），供切片测试验证解析链路 */
+function buildMinimalPdf(pageCount: number): Buffer {
+  const bodies: Record<number, string> = {};
+  const pageIds: number[] = [];
+  const stream = '0 0 1 rg 20 20 100 100 re f';
+  for (let i = 0; i < pageCount; i++) {
+    const pageId = 3 + i * 2;
+    const contentId = pageId + 1;
+    pageIds.push(pageId);
+    bodies[pageId] =
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents ${contentId} 0 R >>`;
+    bodies[contentId] =
+      `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`;
+  }
+  bodies[1] = '<< /Type /Catalog /Pages 2 0 R >>';
+  bodies[2] = `<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(' ')}] /Count ${pageCount} >>`;
+  const totalObjs = 2 + pageCount * 2;
+  let pdf = '%PDF-1.4\n';
+  const offsets = new Array<number>(totalObjs + 1).fill(0);
+  for (let n = 1; n <= totalObjs; n++) {
+    offsets[n] = pdf.length;
+    pdf += `${n} 0 obj\n${bodies[n]}\nendobj\n`;
+  }
+  const xrefStart = pdf.length;
+  pdf += `xref\n0 ${totalObjs + 1}\n0000000000 65535 f \n`;
+  for (let n = 1; n <= totalObjs; n++) {
+    pdf += `${String(offsets[n]).padStart(10, '0')} 00000 n \n`;
+  }
+  pdf += `trailer\n<< /Size ${totalObjs + 1} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF\n`;
+  return Buffer.from(pdf, 'latin1');
+}

@@ -937,6 +937,232 @@ describe('笔记并发/快照/回收站（Task 3）', () => {
     expect(typeof stats.trashed).toBe('number');
   });
 
+  it('标签：笔记与 Markdown frontmatter 可读写并支持 tag 过滤；审计日志可查询', async () => {
+    const createResult = createRes();
+    await handlers.handleCreateNotebook(
+      createReq('POST', '/v1/notebooks', {
+        title: '标签笔记',
+        content: 'tag body',
+        tags: ['工作', ' 重要 ', '工作'],
+      }),
+      createResult.res
+    );
+    const created = createResult.read().body.notebook as {
+      id: string;
+      revision?: string;
+      tags?: string[];
+    };
+    expect(created.tags).toEqual(['工作', '重要']);
+
+    const putRes = createRes();
+    await handlers.handleUpdateNotebook(
+      createReq('PUT', '/v1/notebooks/x', {
+        title: '标签笔记',
+        content: 'tag body2',
+        expectedRevision: created.revision,
+        tags: '新标签, 工作',
+      }),
+      putRes.res,
+      created.id
+    );
+    const updatedBody = putRes.read();
+    expect(updatedBody.status).toBe(200);
+    const updatedNote = updatedBody.body.notebook as {
+      tags?: string[];
+      source?: string;
+    };
+    expect(updatedNote.tags).toEqual(['新标签', '工作']);
+    expect(updatedNote.source).toBe('manual');
+
+    const notesDir = join(root, 'data', 'notebooks');
+    mkdirSync(notesDir, { recursive: true });
+    const mdPath = join(notesDir, 'tags-md.md');
+    writeFileSync(
+      mdPath,
+      '---\ntags: "alpha, beta"\nsource: "manual"\n---\n\nold body',
+      'utf8'
+    );
+    const listRes = createRes();
+    await handlers.handleListNotebooks(
+      createReq('GET', '/v1/notebooks'),
+      listRes.res
+    );
+    const mdSummary = (
+      (listRes.read().body.notebooks ?? []) as Array<{
+        id: string;
+        path?: string;
+        tags?: string[];
+      }>
+    ).find((n) => n.path === mdPath);
+    expect(mdSummary).toBeDefined();
+    expect(mdSummary!.tags).toEqual(['alpha', 'beta']);
+
+    const mdPutRes = createRes();
+    await handlers.handleUpdateNotebook(
+      createReq('PUT', '/v1/notebooks/x', {
+        content: '---\ntags: "alpha, beta"\nsource: "manual"\n---\n\nold body',
+        tags: ['gamma'],
+      }),
+      mdPutRes.res,
+      mdSummary!.id
+    );
+    const mdUpdated = mdPutRes.read();
+    expect(mdUpdated.status).toBe(200);
+    expect((mdUpdated.body.notebook as { tags?: string[] }).tags).toEqual([
+      'gamma',
+    ]);
+    const mdRaw = readFileSync(mdPath, 'utf8');
+    expect(mdRaw).toContain('tags: "gamma"');
+    expect(mdRaw).toContain('old body');
+
+    const filteredRes = createRes();
+    await handlers.handleListNotebooks(
+      createReq('GET', '/v1/notebooks?tag=gamma'),
+      filteredRes.res
+    );
+    const filtered = (filteredRes.read().body.notebooks ?? []) as Array<{
+      path?: string;
+      title?: string;
+    }>;
+    expect(filtered.some((n) => n.path === mdPath)).toBe(true);
+    expect(filtered.some((n) => n.title === '标签笔记')).toBe(false);
+
+    const auditRes = createRes();
+    await handlers.handleListNoteAudit(
+      createReq('GET', '/v1/notebooks/audit?limit=20'),
+      auditRes.res,
+      '/v1/notebooks/audit?limit=20'
+    );
+    const auditBody = auditRes.read();
+    expect(auditBody.status).toBe(200);
+    const entries = (auditBody.body.entries ?? []) as Array<{
+      action: string;
+      target?: { title?: string };
+    }>;
+    expect(
+      entries.some(
+        (entry) =>
+          entry.action === 'create' && entry.target?.title === '标签笔记'
+      )
+    ).toBe(true);
+  });
+
+  it('Markdown 重命名：同目录移动、保留内容/标签，冲突与非法标题被拒绝', async () => {
+    const notesDir = join(root, 'data', 'notebooks');
+    mkdirSync(notesDir, { recursive: true });
+    const oldPath = join(notesDir, 'rename-old.md');
+    writeFileSync(oldPath, '---\ntags: "a"\n---\n\nbody content', 'utf8');
+    const listRes = createRes();
+    await handlers.handleListNotebooks(
+      createReq('GET', '/v1/notebooks'),
+      listRes.res
+    );
+    const summary = (
+      (listRes.read().body.notebooks ?? []) as Array<{
+        id: string;
+        path?: string;
+      }>
+    ).find((n) => n.path === oldPath);
+    expect(summary).toBeDefined();
+
+    const renameRes = createRes();
+    await handlers.handleRenameNotebook(
+      createReq('POST', '/v1/notebooks/x/rename', { title: 'rename-new' }),
+      renameRes.res,
+      summary!.id
+    );
+    const renamedBody = renameRes.read();
+    expect(renamedBody.status).toBe(200);
+    const renamed = renamedBody.body.notebook as {
+      id: string;
+      title: string;
+      path: string;
+      tags?: string[];
+      content: string;
+    };
+    const newPath = join(notesDir, 'rename-new.md');
+    expect(renamed.path).toBe(newPath);
+    expect(renamed.title).toBe('rename-new');
+    expect(renamed.tags).toEqual(['a']);
+    expect(renamed.content).toContain('body content');
+    expect(existsSync(oldPath)).toBe(false);
+    expect(existsSync(newPath)).toBe(true);
+
+    // 目标已存在 ⇒ 409
+    const otherPath = join(notesDir, 'rename-other.md');
+    writeFileSync(otherPath, '# other', 'utf8');
+    const listRes2 = createRes();
+    await handlers.handleListNotebooks(
+      createReq('GET', '/v1/notebooks'),
+      listRes2.res
+    );
+    const other = (
+      (listRes2.read().body.notebooks ?? []) as Array<{
+        id: string;
+        path?: string;
+      }>
+    ).find((n) => n.path === otherPath);
+    expect(other).toBeDefined();
+    const conflictRes = createRes();
+    await handlers.handleRenameNotebook(
+      createReq('POST', '/v1/notebooks/x/rename', { title: 'rename-new' }),
+      conflictRes.res,
+      other!.id
+    );
+    expect(conflictRes.read().status).toBe(409);
+    expect(existsSync(otherPath)).toBe(true);
+
+    // 非法标题 ⇒ 400
+    const badRes = createRes();
+    await handlers.handleRenameNotebook(
+      createReq('POST', '/v1/notebooks/x/rename', { title: '   ' }),
+      badRes.res,
+      renamed.id
+    );
+    expect(badRes.read().status).toBe(400);
+  });
+
+  it('批量删除：成功/失败逐项返回，删除项进入回收站', async () => {
+    const n1 = await createNote('批量删除1', 'b1');
+    const n2 = await createNote('批量删除2', 'b2');
+    const batchRes = createRes();
+    await handlers.handleBatchDeleteNotebooks(
+      createReq('POST', '/v1/notebooks/batch-delete', {
+        ids: [n1.id, n2.id, 'missing-note-id'],
+      }),
+      batchRes.res
+    );
+    const batchBody = batchRes.read();
+    expect(batchBody.status).toBe(200);
+    const result = batchBody.body as {
+      deleted: string[];
+      failed: Array<{ id: string; message: string }>;
+    };
+    expect(result.deleted).toContain(n1.id);
+    expect(result.deleted).toContain(n2.id);
+    expect(result.failed.some((f) => f.id === 'missing-note-id')).toBe(true);
+    expect((await getNote(n1.id)).status).toBe(404);
+    expect((await getNote(n2.id)).status).toBe(404);
+
+    const trashRes = createRes();
+    await handlers.handleListNotebookTrash(
+      createReq('GET', '/v1/notebooks/trash'),
+      trashRes.res
+    );
+    const trashTitles = (
+      (trashRes.read().body.trash ?? []) as Array<{ title: string }>
+    ).map((t) => t.title);
+    expect(trashTitles).toContain('批量删除1');
+    expect(trashTitles).toContain('批量删除2');
+
+    const badRes = createRes();
+    await handlers.handleBatchDeleteNotebooks(
+      createReq('POST', '/v1/notebooks/batch-delete', { ids: [] }),
+      badRes.res
+    );
+    expect(badRes.read().status).toBe(400);
+  });
+
   it('外部修改 .ipynb 后 GET 能读到最新内容与新 revision', async () => {
     const note = await createNote('外部修改', 'initial');
     expect(note.path).toBeTruthy();

@@ -39,9 +39,28 @@ describe("OfficeExportMenu 打印/导出按钮组", () => {
     const onError = vi.fn();
     render(<OfficeExportMenu fileName="report.docx" onError={onError} />);
     fireEvent.click(screen.getByTestId("office-print-btn"));
+    expect(screen.getByTestId("office-print-menu")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("office-print-confirm"));
     await waitFor(() =>
       expect(onError).toHaveBeenCalledWith("未找到 LibreOffice"),
     );
+    expect(printMock).toHaveBeenCalledWith("report.docx", {});
+  });
+
+  it("输入页码范围后按 pages 调用打印并关闭弹层", async () => {
+    printMock.mockResolvedValue({ ok: true });
+    render(<OfficeExportMenu fileName="report.docx" />);
+    fireEvent.click(screen.getByTestId("office-print-btn"));
+    fireEvent.change(screen.getByTestId("office-print-pages-input"), {
+      target: { value: " 1-3 " },
+    });
+    fireEvent.click(screen.getByTestId("office-print-confirm"));
+    await waitFor(() =>
+      expect(printMock).toHaveBeenCalledWith("report.docx", {
+        pages: "1-3",
+      }),
+    );
+    expect(screen.queryByTestId("office-print-menu")).toBeNull();
   });
 
   it("不支持的扩展名不渲染按钮", () => {

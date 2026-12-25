@@ -9,7 +9,7 @@
  * 数据保留: 30 天自动轮转
  */
 
-import { appendFile, mkdir, rename, rm, stat } from 'fs/promises';
+import { appendFile, mkdir } from 'fs/promises';
 import { existsSync } from 'fs';
 import { join } from 'path';
 import { getLogger } from '@openliri/infra/monitoring';
@@ -18,6 +18,7 @@ import {
   KNOWLEDGE_METRICS_MAX_BYTES,
   KNOWLEDGE_METRICS_RETENTION_MS,
 } from './defaults';
+import { rotateJsonlFileIfNeeded } from './jsonlRotation';
 
 const logger = getLogger('knowledge:monitor');
 
@@ -102,27 +103,22 @@ export class KnowledgeMonitor {
   /** 指标文件超过保留期或容量上限时轮转为 .1，避免无界增长 */
   private async rotateIfNeeded(metricsPath: string): Promise<void> {
     try {
-      const info = await stat(metricsPath);
-      const expired =
-        Date.now() - info.mtimeMs > KNOWLEDGE_METRICS_RETENTION_MS;
-      const oversized = info.size >= KNOWLEDGE_METRICS_MAX_BYTES;
-      if (!expired && !oversized) return;
-      const rotatedPath = `${metricsPath}.1`;
-      await rm(rotatedPath, { force: true });
-      await rename(metricsPath, rotatedPath);
-      logger.info('知识库指标文件已轮转', {
-        metricsPath,
-        rotatedPath,
-        reason: expired ? 'expired' : 'oversized',
+      const reason = await rotateJsonlFileIfNeeded(metricsPath, {
+        retentionMs: KNOWLEDGE_METRICS_RETENTION_MS,
+        maxBytes: KNOWLEDGE_METRICS_MAX_BYTES,
       });
-    } catch (err) {
-      const code = (err as NodeJS.ErrnoException).code;
-      if (code !== 'ENOENT') {
-        logger.debug('知识库指标文件轮转失败，继续追加', {
+      if (reason) {
+        logger.info('知识库指标文件已轮转', {
           metricsPath,
-          error: err instanceof Error ? err.message : String(err),
+          rotatedPath: `${metricsPath}.1`,
+          reason,
         });
       }
+    } catch (err) {
+      logger.debug('知识库指标文件轮转失败，继续追加', {
+        metricsPath,
+        error: err instanceof Error ? err.message : String(err),
+      });
     }
   }
 }

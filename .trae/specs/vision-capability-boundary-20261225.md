@@ -109,6 +109,7 @@ app 组合根（app/src）
   工具不直接碰 child_process/sharp、能力包映射存在；
 - 诊断：`app/tests/tools/visionCapabilities.test.ts` 验证汇总形状；
 - worker：`app/tests/tools/visionWorkerProtocol.test.ts` 覆盖 `capabilities` RPC；
+- worker 真机帧提取：`app/tests/tools/visionWorkerFrames.test.ts`（有 python+ffmpeg 时实际生成视频并调用 `extract_frames`，覆盖 FFmpeg 9 `-fps_mode vfr` 兼容）；
 - 回归：视觉相关工具测试全量通过；
 - 可选引擎（ffmpeg/ffprobe/Python 模型）按环境实际安装状态由 `getVisionCapabilities()` 如实报告，
   不在仓库内捆绑二进制/模型权重。

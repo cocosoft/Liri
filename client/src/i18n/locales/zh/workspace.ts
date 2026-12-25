@@ -1453,6 +1453,7 @@ const zhWorkspace = {
     profileSaving: "保存中…",
     profileCancel: "取消",
     profileSaveFailed: "保存失败：请检查名字/性格长度或类型是否有效",
+    loadRetry: "重试",
     attributes: "属性",
     dreamIntegration: "🌙 梦境整合",
     completedIntegrations: "已完成整合",

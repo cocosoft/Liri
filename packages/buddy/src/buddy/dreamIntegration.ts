@@ -40,6 +40,12 @@ import { addDreamLogEntry } from './dreamLogStore';
 /** 单次伙伴互动经验 */
 const INTERACTION_XP = 1;
 
+/** 事件计数收敛：非有限/负数按 0，正数向下取整（避免 NaN 污染累计状态） */
+function sanitizeNonNegativeCount(value: unknown): number {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+
 export class DreamGrowthTracker {
   private totalCompleted = 0;
   private totalSessions = 0;
@@ -59,6 +65,8 @@ export class DreamGrowthTracker {
   private experience = 0;
   /** 伙伴互动次数 */
   private interactionCount = 0;
+  /** 已计入成长的梦境任务 ID（幂等键；最近 100 条） */
+  private processedDreamTaskIds: string[] = [];
 
   private initPromise: Promise<void> | null = null;
   /** 合并写盘：同一时间只跑一个写循环，循环内按最新状态落盘 */
@@ -90,6 +98,7 @@ export class DreamGrowthTracker {
     this.userSessions = state.userSessions;
     this.experience = state.experience;
     this.interactionCount = state.interactionCount;
+    this.processedDreamTaskIds = [...(state.processedDreamTaskIds ?? [])];
     logger.info('成长状态已加载', {
       totalCompleted: this.totalCompleted,
       totalSessions: this.totalSessions,
@@ -123,6 +132,7 @@ export class DreamGrowthTracker {
       userSessions: this.userSessions,
       experience: this.experience,
       interactionCount: this.interactionCount,
+      processedDreamTaskIds: [...this.processedDreamTaskIds],
     };
   }
 
@@ -163,13 +173,30 @@ export class DreamGrowthTracker {
   async recordCompletion(event: DreamEvent): Promise<AchievementMilestone[]> {
     await this.init();
 
+    // 幂等：同一梦境任务完成事件重复投递只计一次（最近 100 个 taskId）
+    if (event.taskId && this.processedDreamTaskIds.includes(event.taskId)) {
+      logger.debug('重复的梦境完成事件已忽略', { taskId: event.taskId });
+      return [];
+    }
+    if (event.taskId) {
+      this.processedDreamTaskIds.push(event.taskId);
+      if (this.processedDreamTaskIds.length > 100) {
+        this.processedDreamTaskIds.splice(
+          0,
+          this.processedDreamTaskIds.length - 100
+        );
+      }
+    }
+
+    const sessions = sanitizeNonNegativeCount(event.sessionsCount);
+    const insights = sanitizeNonNegativeCount(event.insightsGenerated);
     this.totalCompleted++;
-    this.totalSessions += event.sessionsCount;
-    this.totalInsights += event.insightsGenerated;
+    this.totalSessions += sessions;
+    this.totalInsights += insights;
     // 经验 = 会话数 × 10 + 洞察数 × 5（唯一公式：与 SSE 同源）
     this.experience += computeDreamXp({
-      sessions: event.sessionsCount,
-      insights: event.insightsGenerated,
+      sessions,
+      insights,
     });
 
     const streak = advanceDreamStreak(

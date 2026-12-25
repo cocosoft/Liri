@@ -25,6 +25,7 @@ export const enWorkspaceBuddy = {
     profileCancel: "Cancel",
     profileSaveFailed:
       "Save failed: check name/personality length or companion type",
+    loadRetry: "Retry",
     attributes: "Stats",
     dreamIntegration: "🌙 Dream Integration",
     completedIntegrations: "Integrations Completed",

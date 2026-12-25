@@ -442,6 +442,8 @@ const enSettings = {
     sttSenseVoice: "SenseVoice Chinese",
     voiceProviderSystem: "System default",
     voiceProviderSection: "Voice Provider",
+    voiceRealtimeNotAvailable:
+      "Realtime voice sessions are not wired yet; provider selection has no effect",
     voiceSttSection: "STT Engine",
     voiceSttSectionDesc: "Choose the engine used for speech-to-text",
     voiceStreamingStt: "Streaming subtitles",

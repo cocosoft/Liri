@@ -427,6 +427,7 @@ const zhSettings = {
     sttSenseVoice: "SenseVoice 中文",
     voiceProviderSystem: "系统默认",
     voiceProviderSection: "语音提供方",
+    voiceRealtimeNotAvailable: "实时语音会话尚未接入，以下提供方选择暂不生效",
     voiceSttSection: "STT 识别引擎",
     voiceSttSectionDesc: "选择语音转文字使用的引擎",
     voiceStreamingStt: "流式字幕识别",

@@ -31,7 +31,7 @@ import {
 const HELP = `用法:
   bun run scripts/session-kernel-maintenance.ts <preflight|migrate|shadow|rollback|status|verify|rollback-generation|doctor|compress|soak|recover|promote|cleanup-legacy|upgrade-format> \\
     --legacy-dir=<旧会话目录> --kernel-dir=<内核会话目录> \\
-    [--policy=<策略文件>] [--session-id=<会话ID>] [--target-generation=<N>] [--runtime-health=<health/report.json>] [--backup-dir=<目录>] [--execute] [--allow-target-ahead]
+    [--policy=<策略文件>] [--session-id=<会话ID>] [--target-generation=<N>] [--limit=<N>] [--runtime-health=<health/report.json>] [--backup-dir=<目录>] [--execute] [--allow-target-ahead]
 `;
 
 function parseArgs(argv: string[]): SessionKernelMaintenanceOptions {
@@ -98,6 +98,13 @@ function parseArgs(argv: string[]): SessionKernelMaintenanceOptions {
   const kernelDir = values['kernel-dir'];
   if (!legacyDir) throw new Error('缺少必填参数 --legacy-dir');
   if (!kernelDir) throw new Error('缺少必填参数 --kernel-dir');
+  if (
+    values['limit'] !== undefined &&
+    (!Number.isInteger(Number.parseInt(values['limit'], 10)) ||
+      Number.parseInt(values['limit'], 10) < 1)
+  ) {
+    throw new Error('--limit 须为正整数');
+  }
   return {
     command: command as SessionKernelCommand,
     legacySessionsDir: legacyDir,
@@ -107,6 +114,7 @@ function parseArgs(argv: string[]): SessionKernelMaintenanceOptions {
     ...(values['target-generation']
       ? { targetGeneration: Number.parseInt(values['target-generation'], 10) }
       : {}),
+    ...(values['limit'] ? { limit: Number.parseInt(values['limit'], 10) } : {}),
     ...(values['runtime-health']
       ? { runtimeHealthFilePath: values['runtime-health'] }
       : {}),

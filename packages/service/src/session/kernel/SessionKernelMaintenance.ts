@@ -97,6 +97,8 @@ export interface SessionKernelMaintenanceOptions {
   backupDir?: string;
   /** upgrade-format 专用：显式允许目标代高于当前默认代（仅演练/测试） */
   allowTargetAheadOfDefault?: boolean;
+  /** upgrade-format 专用：单批最多处理待升级会话数 */
+  limit?: number;
 }
 
 export type SessionKernelMaintenanceResult =
@@ -181,6 +183,7 @@ export async function runSessionKernelMaintenance(
         ...(options.allowTargetAheadOfDefault
           ? { allowTargetAheadOfDefault: true }
           : {}),
+        ...(options.limit !== undefined ? { limit: options.limit } : {}),
       }),
     };
   }

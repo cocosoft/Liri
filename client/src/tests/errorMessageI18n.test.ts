@@ -45,7 +45,6 @@ const FILES = [
   "src/services/tauriProxy.ts",
   "src/services/videoService.ts",
   "src/services/voiceService.ts",
-  "src/services/translateService.ts",
   "src/stores/councilStore.ts",
   "src/stores/chat/chat-message-actions.ts",
   "src/components/views/SettingsPage.tsx",

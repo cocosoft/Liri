@@ -30,6 +30,8 @@ import {
 } from '@openliri/kernel/identity/requestScope.js';
 import { registerScopedResource } from '@openliri/kernel/identity/scopedResources.js';
 import type { FAQEntry, FAQSearchParams, FAQImportReport } from './types';
+import { ensureFaqSchema } from './faqSchema';
+import { parseFaqRow } from './faqRows';
 
 const logger = getLogger('knowledge:faq');
 
@@ -105,66 +107,7 @@ export class FAQService {
       });
     });
 
-    await this.dbMutex.run<void>(() => {
-      return new Promise((resolve, reject) => {
-        this.db!.run(
-          `CREATE TABLE IF NOT EXISTS ${FAQ_TABLE} (
-            id               TEXT PRIMARY KEY,
-            owner_key        TEXT NOT NULL DEFAULT 'local:local',
-            knowledge_base   TEXT NOT NULL,
-            question         TEXT NOT NULL,
-            similar_questions TEXT DEFAULT '[]',
-            answer           TEXT NOT NULL,
-            tags             TEXT DEFAULT '[]',
-            category         TEXT DEFAULT '',
-            enabled          INTEGER DEFAULT 1,
-            recommended      INTEGER DEFAULT 0,
-            content_hash     TEXT NOT NULL,
-            embedding_status TEXT DEFAULT 'pending',
-            created_at       INTEGER NOT NULL,
-            updated_at       INTEGER NOT NULL
-          )`,
-          (err: Error | null) => {
-            if (err) {
-              reject(err);
-              return;
-            }
-            this.db!.run(
-              `CREATE INDEX IF NOT EXISTS idx_faq_base ON ${FAQ_TABLE}(knowledge_base)`
-            );
-            this.db!.run(
-              `CREATE INDEX IF NOT EXISTS idx_faq_hash ON ${FAQ_TABLE}(content_hash)`
-            );
-            this.db!.run(
-              `CREATE INDEX IF NOT EXISTS idx_faq_category ON ${FAQ_TABLE}(knowledge_base, category)`
-            );
-            this.db!.run(
-              `CREATE INDEX IF NOT EXISTS idx_faq_enabled ON ${FAQ_TABLE}(knowledge_base, enabled)`
-            );
-            // 归属列走索引（2026-10-25）：list / search / count 以 owner_key 起手过滤
-            this.db!.run(
-              `CREATE INDEX IF NOT EXISTS idx_faq_owner ON ${FAQ_TABLE}(owner_key, knowledge_base)`
-            );
-            // 补 owner_key 列（2026-10-25，租户级 DB §6.1）：已建表的库没有该列。
-            // SQLite 的 `ALTER TABLE` 不能改主键 ⇒ 旧库保持单列 PK（id 随机 UUID，
-            // 跨用户碰撞不可能）；旧库只可能是本地库（只含 `local:local` 行）⇒ 无跨用户
-            // 碰撞面（存量行落默认值即本地身份）。
-            // sqlite3 db.run 无回调时静默吞错 ⇒ 必须传回调判成败，`/duplicate column/i` 过滤。
-            this.db!.run(
-              `ALTER TABLE ${FAQ_TABLE} ADD COLUMN owner_key TEXT NOT NULL DEFAULT 'local:local'`,
-              (alterErr: Error | null) => {
-                if (alterErr && !/duplicate column/i.test(alterErr.message)) {
-                  logger.warn('faq_entries 补 owner_key 失败', {
-                    error: alterErr.message,
-                  });
-                }
-                resolve();
-              }
-            );
-          }
-        );
-      });
-    });
+    await ensureFaqSchema(this.db, this.dbMutex, FAQ_TABLE);
 
     logger.info('FAQ 表初始化完成');
   }
@@ -350,7 +293,7 @@ export class FAQService {
       id,
       this.owner()
     );
-    return row ? this.rowToEntry(row) : null;
+    return row ? parseFaqRow(row) : null;
   }
 
   /** 列出条目（分页；只列当前归属者） */
@@ -375,7 +318,7 @@ export class FAQService {
     const limit = params.limit ?? 50;
     sql += ` LIMIT ${limit} OFFSET ${params.offset ?? 0}`;
     const rows = await dbAll<Record<string, unknown>>(this.db!, sql, ...args);
-    return rows.map((r) => this.rowToEntry(r));
+    return rows.map((r) => parseFaqRow(r));
   }
 
   /** 统计数量（只统计当前归属者） */
@@ -453,7 +396,7 @@ export class FAQService {
 
     sql += ` ORDER BY recommended DESC LIMIT ${params.topK ?? 10}`;
     const rows = await dbAll<Record<string, unknown>>(this.db!, sql, ...args);
-    return rows.map((r) => this.rowToEntry(r));
+    return rows.map((r) => parseFaqRow(r));
   }
 
   /** 批量导入 */
@@ -520,25 +463,6 @@ export class FAQService {
       this.owner()
     );
     return rows.map((r) => r.category);
-  }
-
-  private rowToEntry(row: Record<string, unknown>): FAQEntry {
-    return {
-      id: row.id as string,
-      knowledgeBaseName: row.knowledge_base as string,
-      question: row.question as string,
-      similarQuestions: JSON.parse(row.similar_questions as string),
-      answer: row.answer as string,
-      tags: JSON.parse(row.tags as string),
-      category: row.category as string,
-      enabled: row.enabled === 1,
-      recommended: row.recommended === 1,
-      contentHash: row.content_hash as string,
-      embeddingStatus:
-        (row.embedding_status as FAQEntry['embeddingStatus']) ?? 'pending',
-      createdAt: row.created_at as number,
-      updatedAt: row.updated_at as number,
-    };
   }
 
   /** 关闭连接 */

@@ -1447,7 +1447,7 @@ export class TTSRegistry {
    * 配置 TTS 优先级队列
    *
    * 启用队列后，speak() 请求会按优先级排队调度，避免并发合成过多。
-   * 默认关闭（向后兼容），开启后串行处理（concurrency=1）。
+   * 默认启用（enabled=true），默认串行处理（concurrency=1）。
    *
    * @param config 队列配置
    */

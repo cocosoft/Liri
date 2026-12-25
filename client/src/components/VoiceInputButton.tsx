@@ -748,6 +748,11 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
     };
 
     const pulseScale = isRecording ? 1 + (audioLevel / 100) * 0.3 : 1;
+    const buttonLabel = isProcessing
+      ? t("voice.speechRecognizing")
+      : isRecording
+        ? t("voice.releaseToSend")
+        : t("voice.pushToTalk");
 
     return (
       <div className="relative">
@@ -794,9 +799,26 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
           </svg>
         )}
         <button
+          type="button"
           onMouseDown={handleMouseDown}
           onMouseUp={handleMouseUp}
           onMouseLeave={isRecording ? handleMouseUp : undefined}
+          onKeyDown={(event) => {
+            if (event.repeat) return;
+            if (event.key === " " || event.key === "Enter") {
+              event.preventDefault();
+              void handleMouseDown();
+            }
+          }}
+          onKeyUp={(event) => {
+            if (event.key === " " || event.key === "Enter") {
+              event.preventDefault();
+              void handleMouseUp();
+            }
+          }}
+          onBlur={isRecording ? () => void handleMouseUp() : undefined}
+          aria-label={buttonLabel}
+          aria-pressed={isRecording}
           disabled={isProcessing}
           className={`relative flex items-center justify-center w-10 h-10 rounded-full transition-all duration-150 ${
             isProcessing
@@ -810,13 +832,7 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
                   : "bg-gray-200 hover:bg-gray-300 text-gray-600"
           }`}
           style={{ transform: `scale(${pulseScale})` }}
-          title={
-            isProcessing
-              ? t("voice.speechRecognizing")
-              : isRecording
-                ? t("voice.releaseToSend")
-                : t("voice.pushToTalk")
-          }
+          title={buttonLabel}
         >
           {isProcessing ? (
             <svg

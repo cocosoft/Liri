@@ -719,7 +719,7 @@ export class VoiceSession {
 
   /**
    * 解析提供商 API Key
-   * 按优先级：环境变量 → 配置
+   * 仅从环境变量读取（<PROVIDER>_API_KEY / <provider>_API_KEY）
    */
   private resolveApiKey(provider: string): string {
     const envKey = `${provider.toUpperCase()}_API_KEY`;

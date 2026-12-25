@@ -18,14 +18,21 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
-export const RARITIES = [
-  'common',
-  'uncommon',
-  'rare',
-  'epic',
-  'legendary',
-] as const;
-export type Rarity = (typeof RARITIES)[number];
+import {
+  BUDDY_EYES,
+  BUDDY_HATS,
+  BUDDY_RARITIES,
+  BUDDY_SPECIES,
+  BUDDY_STAT_NAMES,
+  type BuddyEye,
+  type BuddyHat,
+  type BuddyRarity,
+  type BuddySpecies,
+  type BuddyStat,
+} from '@shared/types/buddy';
+
+export const RARITIES = BUDDY_RARITIES;
+export type Rarity = BuddyRarity;
 
 export const duck = 'duck' as const;
 export const goose = 'goose' as const;
@@ -46,51 +53,17 @@ export const rabbit = 'rabbit' as const;
 export const mushroom = 'mushroom' as const;
 export const chonk = 'chonk' as const;
 
-export const SPECIES = [
-  duck,
-  goose,
-  blob,
-  cat,
-  dragon,
-  octopus,
-  owl,
-  penguin,
-  turtle,
-  snail,
-  ghost,
-  axolotl,
-  capybara,
-  cactus,
-  robot,
-  rabbit,
-  mushroom,
-  chonk,
-] as const;
-export type Species = (typeof SPECIES)[number];
+export const SPECIES = BUDDY_SPECIES;
+export type Species = BuddySpecies;
 
-export const EYES = ['·', '✦', '×', '◉', '@', '°'] as const;
-export type Eye = (typeof EYES)[number];
+export const EYES = BUDDY_EYES;
+export type Eye = BuddyEye;
 
-export const HATS = [
-  'none',
-  'crown',
-  'tophat',
-  'propeller',
-  'halo',
-  'wizard',
-  'beanie',
-  'tinyduck',
-] as const;
-export type Hat = (typeof HATS)[number];
+export const HATS = BUDDY_HATS;
+export type Hat = BuddyHat;
 
-export const STAT_NAMES = [
-  'DEBUGGING',
-  'PATIENCE',
-  'CHAOS',
-  'WISDOM',
-  'SNARK',
-] as const;
-export type StatName = (typeof STAT_NAMES)[number];
+export const STAT_NAMES = BUDDY_STAT_NAMES;
+export type StatName = BuddyStat;
 
 export type CompanionBones = {
   rarity: Rarity;

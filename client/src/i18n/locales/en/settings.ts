@@ -458,6 +458,8 @@ const enSettings = {
     langKorean: "Korean",
     voiceWakeWord: "Voice wake word",
     voiceWakeWordDesc: "When enabled, activate voice input with a wake word",
+    voiceWakeWordNotAvailable:
+      "Wake-word audio source is not wired yet and is currently unavailable",
     voiceListeningWake: "Listening for wake word...",
     voiceTriggered: "Triggered: {{word}}",
     voiceInputActive: "Voice input active",

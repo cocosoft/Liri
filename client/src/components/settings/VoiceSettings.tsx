@@ -340,12 +340,13 @@ function VoiceSettings({ isDark }: VoiceSettingsProps) {
 
         <ConfigItem
           label={t("settings.voiceWakeWord")}
-          description={t("settings.voiceWakeWordDesc")}
+          description={`${t("settings.voiceWakeWordDesc")} · ${t("settings.voiceWakeWordNotAvailable")}`}
           isDark={isDark}
         >
           <ToggleConfig
             isDark={isDark}
             checked={wakeWordEnabled}
+            disabled
             onChange={() => toggleWakeWord()}
           />
         </ConfigItem>

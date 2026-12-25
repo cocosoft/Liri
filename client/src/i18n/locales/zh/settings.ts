@@ -442,6 +442,7 @@ const zhSettings = {
     langKorean: "韩语",
     voiceWakeWord: "语音唤醒",
     voiceWakeWordDesc: "启用后可通过唤醒词激活语音输入",
+    voiceWakeWordNotAvailable: "唤醒音频源尚未接入，暂不可用",
     voiceListeningWake: "正在监听唤醒词...",
     voiceTriggered: "已触发：{{word}}",
     voiceInputActive: "语音输入已激活",

@@ -30,7 +30,12 @@ function makeBridge(
   executeTool: (
     name: string,
     args: Record<string, unknown>
-  ) => Promise<{ ok: boolean; result?: unknown; error?: string; errorCode?: string }> = async () => ({
+  ) => Promise<{
+    ok: boolean;
+    result?: unknown;
+    error?: string;
+    errorCode?: string;
+  }> = async () => ({
     ok: true,
   })
 ): CodeRunnerBridge {
@@ -45,7 +50,9 @@ function makeBridge(
 
 describe('code_run 内存上限解析', () => {
   it('解析 Linux /proc/<pid>/status VmRSS', () => {
-    expect(parseRssKbFromProcStatus('Name:\tbun\nVmRSS:\t  12345 kB\nThreads: 1')).toBe(12345);
+    expect(
+      parseRssKbFromProcStatus('Name:\tbun\nVmRSS:\t  12345 kB\nThreads: 1')
+    ).toBe(12345);
     expect(parseRssKbFromProcStatus('Name:\tbun\n')).toBeNull();
   });
 

@@ -34,17 +34,16 @@ function createRes(): {
 const ctx = {
   sendError: (res: http.ServerResponse, _err: unknown, status = 500) => {
     res.writeHead(status);
-    res.end(JSON.stringify({ error: { code: 'internal_error', message: 'x' } }));
+    res.end(
+      JSON.stringify({ error: { code: 'internal_error', message: 'x' } })
+    );
   },
   readRequestBody: async () => '{}',
   checkFilePathPermission: () => true,
   broadcastEvent: () => {},
 } as unknown as HandlerCtx;
 
-const queryDreamCyclesSpy = spyOn(
-  CoreAPIImpl.prototype,
-  'queryDreamCycles'
-);
+const queryDreamCyclesSpy = spyOn(CoreAPIImpl.prototype, 'queryDreamCycles');
 const getBuddyOpsPortSpy = spyOn(CoreAPIImpl.prototype, 'getBuddyOpsPort');
 
 afterAll(() => {
@@ -62,31 +61,40 @@ const {
 
 describe('Buddy HTTP Handler 契约', () => {
   it('getBuddyCompanion 抛错时返回 500，而不是 200 null', async () => {
-    getBuddyOpsPortSpy.mockImplementation(async () => ({
-      getBuddyCompanion: async () => {
-        throw new Error('config read failed');
-      },
-    }) as never);
+    getBuddyOpsPortSpy.mockImplementation(
+      async () =>
+        ({
+          getBuddyCompanion: async () => {
+            throw new Error('config read failed');
+          },
+        }) as never
+    );
     const out = createRes();
     await handleGetBuddy(ctx, {} as http.IncomingMessage, out.res);
     expect(out.status()).toBe(500);
   });
 
   it('读取成长状态抛错时返回 500，而不是 200 全 0', async () => {
-    getBuddyOpsPortSpy.mockImplementation(async () => ({
-      loadBuddyGrowthState: async () => {
-        throw new Error('growth file unreadable');
-      },
-    }) as never);
+    getBuddyOpsPortSpy.mockImplementation(
+      async () =>
+        ({
+          loadBuddyGrowthState: async () => {
+            throw new Error('growth file unreadable');
+          },
+        }) as never
+    );
     const out = createRes();
     await handleGetBuddyStats(ctx, {} as http.IncomingMessage, out.res);
     expect(out.status()).toBe(500);
   });
 
   it('queryDreamCycles 抛错时 /dreams 返回 500，而不是 200 空列表', async () => {
-    getBuddyOpsPortSpy.mockImplementation(async () => ({
-      getBuddyDreamLogs: async () => ({ logs: [], total: 0 }),
-    }) as never);
+    getBuddyOpsPortSpy.mockImplementation(
+      async () =>
+        ({
+          getBuddyDreamLogs: async () => ({ logs: [], total: 0 }),
+        }) as never
+    );
     queryDreamCyclesSpy.mockRejectedValue(new Error('db unavailable'));
     const out = createRes();
     await handleGetDreamLogs(
@@ -98,9 +106,12 @@ describe('Buddy HTTP Handler 契约', () => {
   });
 
   it('/v1/buddy/dreams 从 DB 梦境周期映射日志与统计（单一真相源）', async () => {
-    getBuddyOpsPortSpy.mockImplementation(async () => ({
-      getBuddyDreamLogs: async () => ({ logs: [], total: 0 }),
-    }) as never);
+    getBuddyOpsPortSpy.mockImplementation(
+      async () =>
+        ({
+          getBuddyDreamLogs: async () => ({ logs: [], total: 0 }),
+        }) as never
+    );
     queryDreamCyclesSpy.mockResolvedValue({
       cycles: [
         {
@@ -136,9 +147,20 @@ describe('Buddy HTTP Handler 契约', () => {
     );
     expect(out.status()).toBe(200);
     const data = JSON.parse(out.body()) as {
-      logs: Array<{ id: string; type: string; sessionsCount: number; insightsGenerated: number }>;
+      logs: Array<{
+        id: string;
+        type: string;
+        sessionsCount: number;
+        insightsGenerated: number;
+      }>;
       total: number;
-      stats: { totalCompleted: number; totalFailed: number; totalSessions: number; totalInsights: number; lastDreamAt: number | null };
+      stats: {
+        totalCompleted: number;
+        totalFailed: number;
+        totalSessions: number;
+        totalInsights: number;
+        lastDreamAt: number | null;
+      };
     };
     expect(data.logs).toHaveLength(1);
     expect(data.logs[0]!.id).toBe('cycle-2');
@@ -153,13 +175,16 @@ describe('Buddy HTTP Handler 契约', () => {
   });
 
   it('/v1/buddy/stats 的 dreamsCompleted 与 DB 梦境周期口径一致', async () => {
-    getBuddyOpsPortSpy.mockImplementation(async () => ({
-      loadBuddyGrowthState: async () => ({
-        interactionCount: 4,
-        totalCompleted: 2,
-        experience: 123,
-      }),
-    }) as never);
+    getBuddyOpsPortSpy.mockImplementation(
+      async () =>
+        ({
+          loadBuddyGrowthState: async () => ({
+            interactionCount: 4,
+            totalCompleted: 2,
+            experience: 123,
+          }),
+        }) as never
+    );
     queryDreamCyclesSpy.mockResolvedValue({
       cycles: [],
       stats: { completed: 7, failed: 1 },
@@ -180,18 +205,21 @@ describe('Buddy HTTP Handler 契约', () => {
   it('POST /v1/buddy/interact 透传 locale 并返回本地化消息', async () => {
     let seenLocale: string | undefined;
     let seenAction: string | undefined;
-    getBuddyOpsPortSpy.mockImplementation(async () => ({
-      getBuddyCompanion: async () => ({ name: 'Contract' }),
-      executeBuddyInteraction: async (
-        _companion: unknown,
-        action: string,
-        locale?: string
-      ) => {
-        seenAction = action;
-        seenLocale = locale;
-        return { response: '它想起：偏好' };
-      },
-    }) as never);
+    getBuddyOpsPortSpy.mockImplementation(
+      async () =>
+        ({
+          getBuddyCompanion: async () => ({ name: 'Contract' }),
+          executeBuddyInteraction: async (
+            _companion: unknown,
+            action: string,
+            locale?: string
+          ) => {
+            seenAction = action;
+            seenLocale = locale;
+            return { response: '它想起：偏好' };
+          },
+        }) as never
+    );
     const out = createRes();
     await handleBuddyInteract(
       {
@@ -223,12 +251,15 @@ describe('Buddy HTTP Handler 契约', () => {
 
   it('PATCH /v1/buddy/companion 非对象 body 返回 400，不调用端口', async () => {
     let called = false;
-    getBuddyOpsPortSpy.mockImplementation(async () => ({
-      updateBuddyCompanion: async () => {
-        called = true;
-        return { ok: true, companion: {} };
-      },
-    }) as never);
+    getBuddyOpsPortSpy.mockImplementation(
+      async () =>
+        ({
+          updateBuddyCompanion: async () => {
+            called = true;
+            return { ok: true, companion: {} };
+          },
+        }) as never
+    );
     const out = createRes();
     await handleUpdateBuddyCompanion(
       { ...ctx, readRequestBody: async () => 'null' } as HandlerCtx,

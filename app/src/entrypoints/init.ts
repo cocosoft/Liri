@@ -658,10 +658,8 @@ async function startDeferredPrefetches(): Promise<void> {
           // BUG-9（2026-10-19）：把“是否存在活跃流式会话”注入空闲检测 ——
           // 长任务运行中不再被误判为空闲（此前只看 USER_INTERACTION）。
           const { getCoreAPI } = await import('../runtime/api/CoreAPIImpl.js');
-          const {
-            initBuddyDreamIntegration,
-            initBuddyTaskGrowthIntegration,
-          } = await import('@modules/buddy/dreamIntegration');
+          const { initBuddyDreamIntegration, initBuddyTaskGrowthIntegration } =
+            await import('@modules/buddy/dreamIntegration');
           startBackgroundHousekeeping({
             createDreamEngine: () =>
               new DreamEngine(undefined, () => {

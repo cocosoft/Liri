@@ -770,6 +770,61 @@ export const sessionService = {
     );
   },
 
+  /** 2026-12-25：已注册会话投影元信息 */
+  listSessionProjections: (
+    sessionId: string,
+  ): Promise<{
+    projections: Array<{ key: string; stateVersion: number }>;
+  }> => {
+    return getOTelTracing().asyncWrap(
+      "services:session:listSessionProjections",
+      async () => {
+        const res = await apiHttp.get<{
+          projections: Array<{ key: string; stateVersion: number }>;
+        }>(ENDPOINTS.session.sessionProjections(sessionId));
+        if (!res.ok || !res.data) {
+          throw new Error(
+            typeof res.error === "string" && res.error
+              ? res.error
+              : "读取会话投影列表失败",
+          );
+        }
+        return res.data;
+      },
+    );
+  },
+
+  /** 2026-12-25：按事件 revision 派生指定会话投影 */
+  getSessionProjection: <T = unknown>(
+    sessionId: string,
+    key: string,
+  ): Promise<{
+    key: string;
+    stateVersion: number;
+    eventRevision: string;
+    value: T;
+  }> => {
+    return getOTelTracing().asyncWrap(
+      "services:session:getSessionProjection",
+      async () => {
+        const res = await apiHttp.get<{
+          key: string;
+          stateVersion: number;
+          eventRevision: string;
+          value: T;
+        }>(ENDPOINTS.session.sessionProjection(sessionId, key));
+        if (!res.ok || !res.data) {
+          throw new Error(
+            typeof res.error === "string" && res.error
+              ? res.error
+              : "派生会话投影失败",
+          );
+        }
+        return res.data;
+      },
+    );
+  },
+
   /** 2026-12-25：跨会话引用只读上下文（脱敏 + 预算裁剪） */
   getSessionReferenceContext: (
     ids: string[],

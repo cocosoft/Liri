@@ -309,6 +309,10 @@ export const ENDPOINTS = {
       `/v1/sessions/${sessionId}/export`,
     resolveSessionReferences: "/v1/sessions/references/resolve",
     sessionReferenceContext: "/v1/sessions/references/context",
+    sessionProjections: (sessionId: string) =>
+      `/v1/sessions/${sessionId}/projections`,
+    sessionProjection: (sessionId: string, key: string) =>
+      `/v1/sessions/${sessionId}/projections/${encodeURIComponent(key)}`,
     allEventsSearch: "/v1/sessions/search/events",
     readState: (sessionId: string) => `/v1/sessions/${sessionId}/read-state`,
     archive: (sessionId: string) => `/v1/sessions/${sessionId}/archive`,

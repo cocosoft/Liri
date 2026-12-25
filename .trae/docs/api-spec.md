@@ -1255,6 +1255,8 @@ data: {"type":"done","result":{...}}
 |------|------|------|
 | GET | `/v1/sessions/{id}/observation` | 会话读取切面 opening 快照：`{ observation, liveTurnSnapshot }`；返回 `generation/lastSeq/eventCount/eventRevision/summary/surface`；不存在/非内核承载返回 404 |
 | GET | `/v1/sessions/{id}/turn-outline?limit=N` | 全日志轮次轮廓：`{ turns, totalTurns, lastSeq, eventRevision, hasMore }`；`turns[]` 含 `turnIndex/turnId?/startSeq/endSeq/status/userPreview/assistantPreview`（排除注入/tool 内容，未结算轮无 assistant 预览） |
+| GET | `/v1/sessions/{id}/projections` | 已注册会话投影元信息：`{ projections: [{ key, stateVersion }] }`；会话不存在 404 |
+| GET | `/v1/sessions/{id}/projections/{key}` | 派生指定投影：`{ key, stateVersion, eventRevision, value }`；未知 key/会话不存在 404；按事件 revision 持久化缓存 |
 | GET | `/v1/sessions/references/resolve?ids=a,b` | 解析跨会话引用目标（最多 20 个，按请求顺序）：`{ references: [{ sessionId, exists, label, title?, archived, moduleType? }] }` |
 | GET | `/v1/sessions/references/context?ids=a,b&maxMessages=5&maxChars=20000` | 构建跨会话引用只读上下文快照（脱敏、排除 system、消息/字符预算裁剪）：`{ references[], text, truncated, byteLength, redactedCount }` |
 | GET | `/v1/sessions/{id}/export?format=md|json&redact=1` | 只读导出会话转录：默认 Markdown + 脱敏；排除 system/thinking；响应 `Content-Type`、`Content-Disposition`、`X-Export-Redacted-Count`；不存在 404、非法 format 400 |

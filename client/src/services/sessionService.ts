@@ -930,6 +930,62 @@ export const sessionService = {
     );
   },
 
+  /** 2026-12-25：跨会话引用只读上下文（脱敏 + 预算裁剪） */
+  getSessionReferenceContext: (
+    ids: string[],
+    opts?: { maxMessages?: number; maxChars?: number },
+  ): Promise<{
+    references: Array<{
+      sessionId: string;
+      label: string;
+      exists: boolean;
+      archived: boolean;
+      messageCount: number;
+      messages: Array<{ role: string; content: string }>;
+      truncated: boolean;
+    }>;
+    text: string;
+    truncated: boolean;
+    byteLength: number;
+    redactedCount: number;
+  }> => {
+    return getOTelTracing().asyncWrap(
+      "services:session:getSessionReferenceContext",
+      async () => {
+        const params: Record<string, string> = { ids: ids.join(",") };
+        if (opts?.maxMessages !== undefined) {
+          params.maxMessages = String(opts.maxMessages);
+        }
+        if (opts?.maxChars !== undefined) {
+          params.maxChars = String(opts.maxChars);
+        }
+        const res = await apiHttp.get<{
+          references: Array<{
+            sessionId: string;
+            label: string;
+            exists: boolean;
+            archived: boolean;
+            messageCount: number;
+            messages: Array<{ role: string; content: string }>;
+            truncated: boolean;
+          }>;
+          text: string;
+          truncated: boolean;
+          byteLength: number;
+          redactedCount: number;
+        }>(ENDPOINTS.session.sessionReferenceContext, { params });
+        if (!res.ok || !res.data) {
+          throw new Error(
+            typeof res.error === "string" && res.error
+              ? res.error
+              : "构建会话引用上下文失败",
+          );
+        }
+        return res.data;
+      },
+    );
+  },
+
   /** 2026-12-25：解析跨会话引用目标（存在性/标题/归档状态） */
   resolveSessionReferences: (
     ids: string[],

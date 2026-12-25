@@ -367,6 +367,11 @@ export {
   decodeSessionReferenceUri,
   formatSessionReferenceMention,
   parseSessionReferenceText,
+  buildSessionReferenceContext,
+  type SessionReferenceContextSource,
+  type SessionReferenceContextOptions,
+  type SessionReferenceContextEntry,
+  type SessionReferenceContextResult,
   type SessionReferenceInput,
   type ParsedSessionReference,
   type ParsedSessionReferenceText,
@@ -385,6 +390,7 @@ export {
 } from "./kernel/SessionFormatV2Migration.js";
 export {
   exportSessionTranscript,
+  redactTranscriptText,
   type TranscriptMessageInput,
   type TranscriptExportMeta,
   type TranscriptExportOptions,

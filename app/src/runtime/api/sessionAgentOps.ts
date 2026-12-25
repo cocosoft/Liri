@@ -1362,6 +1362,7 @@ export class SessionAgentOps {
       attachments?:
         | import('@modules/session/kernel/SessionAttachments').SessionAttachment[]
         | null;
+      autoResumeMode?: 'resume' | 'ask' | 'off';
     }
   ): Promise<void> {
     return this.deps.getSessionTitling().updateSessionMeta(sessionId, meta);

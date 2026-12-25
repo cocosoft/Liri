@@ -891,6 +891,8 @@ export interface CoreAPI {
       attachments?:
         | import('@modules/session/kernel/SessionAttachments').SessionAttachment[]
         | null;
+      /** 2026-12-25：崩溃恢复策略（resume|ask|off） */
+      autoResumeMode?: 'resume' | 'ask' | 'off';
     }
   ): Promise<void>;
 

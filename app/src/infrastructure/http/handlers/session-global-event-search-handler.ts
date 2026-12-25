@@ -10,6 +10,7 @@ import {
   SessionEventLogSearchIndex,
   SessionGlobalEventIndex,
   type SessionEventLogSearchIndexSnapshot,
+  type SessionGlobalEventIndexSnapshot,
 } from '@modules/session';
 import type { HandlerCtx } from './handler-utils';
 import { sendBadRequest } from './session-handlers-utils';
@@ -77,14 +78,28 @@ export async function handleSearchAllSessionsEvents(
     const targetSessions = filtered.sessions;
     const sessionsTruncated = targetSessions.length > 300;
     let perSessionHitsTruncated = false;
-    const persistentCache =
+    const eventSearchCache =
       getSessionProjectionPersistentCache<SessionEventLogSearchIndexSnapshot>();
-    const globalIndex = new SessionGlobalEventIndex();
-    const identitySignatures: string[] = [];
-    let searchedSessions = 0;
+    const globalIndexCache =
+      getSessionProjectionPersistentCache<SessionGlobalEventIndexSnapshot>();
+    const globalIndexIdentity = {
+      sessionId: '__global__',
+      generation: 1,
+      lastSeq: 0,
+      eventCount: 0,
+    };
     const sessionsToScan = targetSessions.slice(0, 300);
+    const identitySignatures: string[] = [];
+    const sessionStates: Array<{
+      session: (typeof sessionsToScan)[number];
+      observation: {
+        generation: number;
+        lastSeq: number;
+        eventCount: number;
+      };
+    }> = [];
     let nextSessionIndex = 0;
-    const scanOneSession = async (
+    const scanObservation = async (
       session: (typeof sessionsToScan)[number]
     ): Promise<void> => {
       const obsPayload = await coreAPI.getSessionObservation(session.id);
@@ -93,64 +108,23 @@ export async function handleSearchAllSessionsEvents(
       identitySignatures.push(
         `${session.id}:${observation.generation}:${observation.lastSeq}:${observation.eventCount}`
       );
-      if (observation.eventCount === 0) return;
-      const identity = {
-        sessionId: session.id,
-        generation: observation.generation,
-        lastSeq: observation.lastSeq,
-        eventCount: observation.eventCount,
-      };
-      const snapshot = await persistentCache.get('event-search', identity);
-      let index = snapshot
-        ? SessionEventLogSearchIndex.fromSnapshot(
-            snapshot,
-            observation.generation
-          )
-        : null;
-      if (!index) {
-        const { events } = await coreAPI.getSessionEvents(session.id, {
-          limit: 1_000_000_000,
-        });
-        const fullIdentity = {
-          sessionId: session.id,
-          generation: observation.generation,
-          lastSeq: events.length > 0 ? events[events.length - 1].seq : 0,
-          eventCount: events.length,
-        };
-        index = new SessionEventLogSearchIndex(events, observation.generation);
-        await persistentCache.set(
-          'event-search',
-          fullIdentity,
-          index.toSnapshot()
-        );
-      }
-      searchedSessions += 1;
-      const metadata = (session.metadata ?? {}) as Record<string, unknown>;
-      globalIndex.upsertIndex(
-        session.id,
-        {
+      sessionStates.push({
+        session,
+        observation: {
           generation: observation.generation,
           lastSeq: observation.lastSeq,
           eventCount: observation.eventCount,
         },
-        index,
-        {
-          ...(session.title ? { title: session.title } : {}),
-          archived: isArchivedGlobalSearchSession({
-            id: session.id,
-            ...(metadata ? { metadata } : {}),
-          }),
-        }
-      );
+      });
     };
-    const worker = async (): Promise<void> => {
+    const observationWorker = async (): Promise<void> => {
       while (true) {
         const idx = nextSessionIndex;
         nextSessionIndex += 1;
         if (idx >= sessionsToScan.length) return;
         const session = sessionsToScan[idx];
         try {
-          await scanOneSession(session);
+          await scanObservation(session);
         } catch (err) {
           logger.warn('跨会话事件搜索：单会话跳过', {
             sessionId: session.id,
@@ -161,8 +135,124 @@ export async function handleSearchAllSessionsEvents(
     };
     // 2026-12-25：冷启动并发扫描（有限并发 4），避免首次全局查询串行等待 50 次读盘
     await Promise.all(
-      Array.from({ length: Math.min(4, sessionsToScan.length) }, () => worker())
+      Array.from({ length: Math.min(4, sessionsToScan.length) }, () =>
+        observationWorker()
+      )
     );
+    const revision = computeGlobalSearchFingerprint(identitySignatures);
+    // 全局索引快照 key 额外包含标题/归档元数据，避免仅改标题时命中陈旧 title
+    const globalCacheFingerprint = computeGlobalSearchFingerprint(
+      sessionStates.map(({ session, observation }) => {
+        const metadata = (session.metadata ?? {}) as Record<string, unknown>;
+        const archived = isArchivedGlobalSearchSession({
+          id: session.id,
+          ...(metadata ? { metadata } : {}),
+        });
+        return `${session.id}:${observation.generation}:${observation.lastSeq}:${observation.eventCount}:${session.title ?? ''}:${archived ? '1' : '0'}`;
+      })
+    );
+    const globalCacheKind = `global-event-index:${globalCacheFingerprint}`;
+    let globalIndex: SessionGlobalEventIndex | null = null;
+    const cachedGlobal = await globalIndexCache.get(
+      globalCacheKind,
+      globalIndexIdentity
+    );
+    if (cachedGlobal) {
+      globalIndex = SessionGlobalEventIndex.fromSnapshot(cachedGlobal);
+    }
+    let searchedSessions = 0;
+    if (!globalIndex) {
+      globalIndex = new SessionGlobalEventIndex();
+      const indexed = globalIndex;
+      const statesToIndex = sessionStates.filter(
+        (s) => s.observation.eventCount > 0
+      );
+      let nextIndex = 0;
+      const indexWorker = async (): Promise<void> => {
+        while (true) {
+          const idx = nextIndex;
+          nextIndex += 1;
+          if (idx >= statesToIndex.length) return;
+          const { session, observation } = statesToIndex[idx];
+          try {
+            const identity = {
+              sessionId: session.id,
+              generation: observation.generation,
+              lastSeq: observation.lastSeq,
+              eventCount: observation.eventCount,
+            };
+            const snapshot = await eventSearchCache.get(
+              'event-search',
+              identity
+            );
+            let index = snapshot
+              ? SessionEventLogSearchIndex.fromSnapshot(
+                  snapshot,
+                  observation.generation
+                )
+              : null;
+            if (!index) {
+              const { events } = await coreAPI.getSessionEvents(session.id, {
+                limit: 1_000_000_000,
+              });
+              const fullIdentity = {
+                sessionId: session.id,
+                generation: observation.generation,
+                lastSeq: events.length > 0 ? events[events.length - 1].seq : 0,
+                eventCount: events.length,
+              };
+              index = new SessionEventLogSearchIndex(
+                events,
+                observation.generation
+              );
+              await eventSearchCache.set(
+                'event-search',
+                fullIdentity,
+                index.toSnapshot()
+              );
+            }
+            const metadata = (session.metadata ?? {}) as Record<
+              string,
+              unknown
+            >;
+            indexed.upsertIndex(
+              session.id,
+              {
+                generation: observation.generation,
+                lastSeq: observation.lastSeq,
+                eventCount: observation.eventCount,
+              },
+              index,
+              {
+                ...(session.title ? { title: session.title } : {}),
+                archived: isArchivedGlobalSearchSession({
+                  id: session.id,
+                  ...(metadata ? { metadata } : {}),
+                }),
+              }
+            );
+          } catch (err) {
+            logger.warn('跨会话事件搜索：单会话索引跳过', {
+              sessionId: session.id,
+              error: err instanceof Error ? err.message : String(err),
+            });
+          }
+        }
+      };
+      await Promise.all(
+        Array.from({ length: Math.min(4, statesToIndex.length) }, () =>
+          indexWorker()
+        )
+      );
+      await globalIndexCache.set(
+        globalCacheKind,
+        globalIndexIdentity,
+        indexed.toSnapshot()
+      );
+      searchedSessions = indexed.size;
+    } else {
+      searchedSessions = globalIndex.size;
+    }
     const indexResult = globalIndex.search(q, {
       includeArchived,
       perSessionLimit: 100,
@@ -173,7 +263,6 @@ export async function handleSearchAllSessionsEvents(
     });
     perSessionHitsTruncated = indexResult.perSessionTruncated;
     const ranked = indexResult.hits;
-    const revision = computeGlobalSearchFingerprint(identitySignatures);
     const page = paginateGlobalEventHits(ranked, limit, cursor, revision);
     const truncationReasons: string[] = [];
     if (sessionsTruncated) truncationReasons.push('session-limit-300');

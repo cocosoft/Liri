@@ -1520,6 +1520,49 @@ describe('笔记并发/快照/回收站（Task 3）', () => {
     }
   });
 
+  it('笔记摘要索引：返回最近更新的笔记摘要，limit 生效', async () => {
+    const r1 = createRes();
+    await handlers.handleCreateNotebook(
+      createReq('POST', '/v1/notebooks', {
+        title: '摘要笔记A',
+        content: '摘要内容A',
+        scope: 'workspace',
+        source: 'chat-save',
+      }),
+      r1.res
+    );
+    expect(r1.read().status).toBe(200);
+    await createNote('摘要笔记B', '摘要内容B');
+    const digestRes = createRes();
+    await handlers.handleGetNotebookDigest(
+      createReq('GET', '/v1/notebooks/digest?limit=50'),
+      digestRes.res
+    );
+    const got = digestRes.read();
+    expect(got.status).toBe(200);
+    const entries = (got.body.entries ?? []) as Array<{
+      title: string;
+      summary?: string;
+      scope?: string;
+      source?: string;
+      path?: string;
+    }>;
+    expect(got.body.total).toBeGreaterThanOrEqual(entries.length);
+    expect(entries.some((e) => e.title === '摘要笔记A')).toBe(true);
+    const a = entries.find((e) => e.title === '摘要笔记A');
+    expect(a?.scope).toBe('workspace');
+    expect(a?.source).toBe('chat-save');
+    expect(typeof a?.summary).toBe('string');
+    expect(typeof a?.path).toBe('string');
+
+    const limited = createRes();
+    await handlers.handleGetNotebookDigest(
+      createReq('GET', '/v1/notebooks/digest?limit=1'),
+      limited.res
+    );
+    expect(((limited.read().body.entries ?? []) as unknown[]).length).toBe(1);
+  });
+
   it('外部修改 .ipynb 后 GET 能读到最新内容与新 revision', async () => {
     const note = await createNote('外部修改', 'initial');
     expect(note.path).toBeTruthy();

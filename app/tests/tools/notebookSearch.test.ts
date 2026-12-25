@@ -47,7 +47,7 @@ beforeAll(async () => {
   );
   writeFileSync(
     join(root, 'data', 'notebooks', 'ws-scope.md'),
-    '---\nscope: workspace\nsource: chat-save\n---\n\nneedle ws scope',
+    '---\nscope: workspace\nsource: chat-save\ntags: 工作, 重要\n---\n\nneedle ws scope',
     'utf8'
   );
   writeFileSync(
@@ -111,6 +111,7 @@ describe('notebook 工具笔记搜索（Task 4）', () => {
     const ws = hits.find((h) => h.title === 'ws-scope');
     expect(ws?.scope).toBe('workspace');
     expect(ws?.source).toBe('chat-save');
+    expect(ws?.tags).toEqual(['工作', '重要']);
     const session = hits.find((h) => h.title === 'session-scope');
     expect(session?.scope).toBe('session');
     expect(session?.source).toBe('auto-memory');

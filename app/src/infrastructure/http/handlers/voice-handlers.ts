@@ -421,13 +421,12 @@ export async function handleVoiceUpload(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(
-      JSON.stringify({
-        transcript: '',
-        audioUrl: null,
-      })
-    );
+    // 桩接口不再伪造成功；真实上传转写实现前明确 501。
+    sendApiError(res, {
+      status: 501,
+      code: 'not_implemented',
+      message: 'Audio upload not implemented; use /v1/voice/transcribe',
+    });
   } catch (err) {
     void handleError(err, { module: 'http:voice', action: 'upload_audio' });
     sendError(res, err);

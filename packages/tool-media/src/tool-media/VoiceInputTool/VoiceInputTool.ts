@@ -211,6 +211,10 @@ export class VoiceInputTool implements Tool {
         };
       }
 
+      // 先占用状态再 await，避免 onEnd 先回调后又被置回 active（竞态）
+      this.isActive = true;
+      this.audioChunks = [];
+      this.activeLanguage = language;
       const started = await voiceService.startRecording(
         (chunk: Buffer) => {
           this.audioChunks.push(chunk);
@@ -221,6 +225,7 @@ export class VoiceInputTool implements Tool {
       );
 
       if (!started) {
+        this.isActive = false;
         logger.error('VoiceInputTool · 启动录音失败');
         return {
           status: ToolExecutionStatus.FAILURE,
@@ -236,9 +241,6 @@ export class VoiceInputTool implements Tool {
         };
       }
 
-      this.isActive = true;
-      this.audioChunks = [];
-      this.activeLanguage = language;
       logger.info('VoiceInputTool · 录音已启动', { language });
 
       return {
@@ -254,6 +256,8 @@ export class VoiceInputTool implements Tool {
         timestamp: Date.now(),
       };
     } catch (error) {
+      this.isActive = false;
+      this.audioChunks = [];
       const errorMsg = error instanceof Error ? error.message : String(error);
       void handleError(error, {
         module: 'tools:voiceInput',
@@ -305,7 +309,9 @@ export class VoiceInputTool implements Tool {
         this.audioChunks = [];
         return this.sttNotReadyResult(readiness);
       }
-      const result = await voiceService.recognize(audioData);
+      const result = await voiceService.recognize(audioData, {
+        language: this.activeLanguage,
+      });
 
       this.audioChunks = [];
       const provider = providerIdOf(result.provider);
@@ -811,8 +817,9 @@ export class VoiceInputTool implements Tool {
     return false;
   }
 
-  isConcurrencySafe(_input?: Record<string, unknown>): boolean {
-    return true;
+  isConcurrencySafe(input?: Record<string, unknown>): boolean {
+    const action = typeof input?.action === 'string' ? input.action : '';
+    return action !== 'start' && action !== 'stop' && action !== 'partial';
   }
 
   validateInput(input: Record<string, unknown>): ToolValidationResult {

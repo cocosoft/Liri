@@ -369,8 +369,12 @@ export class TTSTool extends BaseTool<Record<string, unknown>> {
                     voice: selectedVoice,
                   });
 
-                  // 通过 voiceService.synthesizeSpeech 获取音频数据
-                  const audioBuffer = await voiceService.synthesizeSpeech(text);
+                  // 通过 voiceService.synthesizeSpeech 获取音频数据（透传音色/语速）
+                  const audioBuffer = await voiceService.synthesizeSpeech(
+                    text,
+                    undefined,
+                    { voice: selectedVoice, speed: spd }
+                  );
 
                   if (!audioBuffer) {
                     return {

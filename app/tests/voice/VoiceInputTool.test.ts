@@ -339,9 +339,12 @@ describe('VoiceInputTool', () => {
   });
 
   describe('isConcurrencySafe()', () => {
-    it('应返回 true', () => {
+    it('录音相关 action 应返回 false，只读/文件转写保持 true', () => {
       expect(tool.isConcurrencySafe()).toBe(true);
-      expect(tool.isConcurrencySafe({ action: 'stop' })).toBe(true);
+      expect(tool.isConcurrencySafe({ action: 'start' })).toBe(false);
+      expect(tool.isConcurrencySafe({ action: 'stop' })).toBe(false);
+      expect(tool.isConcurrencySafe({ action: 'partial' })).toBe(false);
+      expect(tool.isConcurrencySafe({ action: 'transcribeFile' })).toBe(true);
     });
   });
 

@@ -27,17 +27,6 @@ import type {
 } from '@openliri/infra/utils/toolContract';
 import { getLogger } from '@openliri/infra/monitoring';
 import { getToolRegistry } from '@openliri/tool/ToolRegistry';
-import {
-  getEffectivePermissionRole,
-  getEffectivePermissionRoles,
-  PermissionManager,
-} from '@openliri/infra/permission';
-// 多租户 P0（2026-11-03 收敛）：请求级角色必须**显式传入**，不再由进程级角色兜底
-import {
-  authorizeToolCall,
-  type ToolPermissionPort,
-} from '@openliri/infra/permission/authorizeToolCall';
-import { getRequestPrincipal } from '@openliri/kernel/identity/requestScope.js';
 import { configManager } from '@openliri/infra/config';
 import { feature } from '@openliri/kernel';
 import {
@@ -54,6 +43,15 @@ import {
 } from '@modules/sandbox';
 import { CodeRunnerBridge } from './RuntimeBridge';
 import { roundTracker } from './roundTracker';
+import { PtcSubcallScheduler } from './ptcScheduler';
+import {
+  PTC_DEFAULT_TIMEOUT_MS,
+  PTC_DESCRIPTION_MAX_CHARS,
+  PTC_MAX_PARALLEL_SUBCALLS,
+  PTC_MAX_SUBCALLS,
+  PTC_MAX_TIMEOUT_MS,
+  resolvePtcToolNames,
+} from './ptcProtocol';
 import type { CodeRunInput, CodeRunResult } from './types';
 
 const logger = getLogger('tools:CodeRunner:tool');
@@ -176,6 +174,28 @@ export interface CodeRunnerRuntimeDeps {
   loadUsedRounds?: () => Promise<number>;
   /** 工具白名单（默认只读工具） */
   toolWhitelist?: ReadonlySet<string>;
+  /**
+   * PTC（2026-12-25）：**子调用执行端口**（由 app 注入 = ToolExecutionService.executeSubToolCall）。
+   * 复用完整权限/审批/边界/回滚/图像守卫管线；未注入 ⇒ fail-closed。
+   */
+  executeSubTool?: (req: {
+    sessionId: string;
+    parentToolCallId: string;
+    parentContext: ToolUseContext;
+    toolName: string;
+    args: Record<string, unknown>;
+    toolCallId: string;
+    onProgress?: (progress: {
+      toolUseID: string;
+      data: Record<string, unknown>;
+    }) => void;
+  }) => Promise<{
+    ok: boolean;
+    result?: unknown;
+    error?: string;
+    errorCode?: string;
+    failureKind?: string;
+  }>;
 }
 
 let runtimeDeps: CodeRunnerRuntimeDeps = {};
@@ -216,7 +236,17 @@ const CODE_RUN_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
     },
     round: { type: 'number', description: '本轮迭代序号（同一会话内递增）' },
     output: {
-      description: 'done(result) 携带的结构化结果（completed 分支，可为 null）',
+      description:
+        'PTC：inspect 捕获的文本输出；旧模式：done(result) 携带的结构化结果（可为 null）',
+    },
+    outputValue: {
+      description: 'PTC：done(result) 携带的结构化结果（可选）',
+    },
+    ok: { type: 'boolean', description: '是否成功（PTC 结构化成功位）' },
+    truncated: { type: 'boolean', description: 'PTC：inspect 输出是否被截断' },
+    errorCode: {
+      type: 'string',
+      description: '结构化错误码（如 APPROVAL_REQUIRED / UNKNOWN_TOOL）',
     },
     toolCalls: {
       type: 'array',
@@ -228,6 +258,10 @@ const CODE_RUN_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
           argsHash: { type: 'string', description: '入参摘要哈希' },
           truncatedResult: { type: 'string', description: '截断后的结果预览' },
           ok: { type: 'boolean', description: '该次调用是否成功' },
+          errorCode: {
+            type: 'string',
+            description: '该次调用的结构化错误码',
+          },
         },
         required: ['name', 'argsHash', 'ok'],
       },
@@ -311,6 +345,15 @@ export class CodeRunnerTool extends BaseTool<Record<string, unknown>> {
    * 反映**运行期**注册表（含懒加载后新注册的工具）。
    */
   get description(): string {
+    if (feature('CODE_MODE_PTC')) {
+      return (
+        CodeRunnerTool.BASE_DESCRIPTION +
+        '\n\nPTC：程序内可用 `await tools.<工具名>(args)` 调用本轮可见工具（同名 wire 名；' +
+        '可用工具由本轮工具面固定，未暴露/不可用会返回 UNKNOWN_TOOL / APPROVAL_REQUIRED 等结构化错误）；' +
+        '用 `inspect(...values)` 输出摘要（只有 inspect 的内容回传模型）。' +
+        '程序内不能等待审批：需要审批的调用请改用原生工具调用。'
+      );
+    }
     return CodeRunnerTool.BASE_DESCRIPTION + buildCodeRunnerToolManifest();
   }
   params: ToolParam[] = [
@@ -318,8 +361,23 @@ export class CodeRunnerTool extends BaseTool<Record<string, unknown>> {
       name: 'code',
       type: 'string',
       description:
-        'TypeScript 编排代码。不允许任何 import。使用 globalThis.__liriRuntime。',
+        'TypeScript 编排代码。不允许任何 import。使用 globalThis.__liriRuntime 或 PTC 的 tools.* / inspect。',
       required: true,
+    },
+    {
+      name: 'description',
+      type: 'string',
+      description: '一句话说明程序做什么（PTC；仅日志/摘要，不参与权限）',
+      required: false,
+      maxLength: PTC_DESCRIPTION_MAX_CHARS,
+    },
+    {
+      name: 'timeoutMs',
+      type: 'number',
+      description: `超时（毫秒，可选；范围 5000-${PTC_MAX_TIMEOUT_MS}，默认 ${PTC_DEFAULT_TIMEOUT_MS}）`,
+      required: false,
+      minimum: 5_000,
+      maximum: PTC_MAX_TIMEOUT_MS,
     },
     {
       name: 'language',
@@ -365,7 +423,14 @@ export class CodeRunnerTool extends BaseTool<Record<string, unknown>> {
     context: ToolUseContext
   ): Promise<ToolResult> {
     const sessionId = context.sessionId ?? 'unknown';
-    const { code, language, round } = input as unknown as CodeRunInput;
+    const {
+      code,
+      description,
+      language,
+      timeoutMs: requestedTimeoutMs,
+      round,
+    } = input as unknown as CodeRunInput;
+    const ptcEnabled = feature('CODE_MODE_PTC');
 
     // 1. 参数校验
     if (typeof code !== 'string' || code.trim().length === 0) {
@@ -389,6 +454,37 @@ export class CodeRunnerTool extends BaseTool<Record<string, unknown>> {
         error: 'only TypeScript (language=ts) is supported in this version',
       };
     }
+    if (
+      description !== undefined &&
+      (typeof description !== 'string' ||
+        description.length > PTC_DESCRIPTION_MAX_CHARS)
+    ) {
+      return {
+        failureKind: 'tool_error',
+        success: false,
+        data: { status: 'failed', ok: false, errorCode: 'INVALID_ARGS' },
+        error: `description must be a string <= ${PTC_DESCRIPTION_MAX_CHARS} chars`,
+      };
+    }
+    if (
+      requestedTimeoutMs !== undefined &&
+      (typeof requestedTimeoutMs !== 'number' ||
+        !Number.isFinite(requestedTimeoutMs) ||
+        requestedTimeoutMs < 5_000 ||
+        requestedTimeoutMs > PTC_MAX_TIMEOUT_MS)
+    ) {
+      return {
+        failureKind: 'tool_error',
+        success: false,
+        data: { status: 'failed', ok: false, errorCode: 'INVALID_ARGS' },
+        error: `timeoutMs must be a number in [5000, ${PTC_MAX_TIMEOUT_MS}]`,
+      };
+    }
+    const timeoutMs =
+      requestedTimeoutMs ??
+      (ptcEnabled
+        ? PTC_DEFAULT_TIMEOUT_MS
+        : CODE_RUNNER_TOOL_DEFAULT_TIMEOUT_MS);
 
     // 2. 静态校验 → 降级分类
     const validation = validateCodeRunnerCode(code);
@@ -480,11 +576,46 @@ export class CodeRunnerTool extends BaseTool<Record<string, unknown>> {
     }
     const roundNumber = roundTracker.consume(sessionId);
 
-    // 4. 构建桥接
+    // 4. 构建桥接（PTC：冻结本轮可见工具面 pin；排除自身/交互/发现入口）
+    const legacyWhitelist = resolveCodeRunnerToolWhitelist();
+    let toolWhitelist: ReadonlySet<string> = legacyWhitelist;
+    let ptcToolNames: string[] | undefined;
+    if (ptcEnabled) {
+      const rawPinned = resolvePtcToolNames(
+        context.visibleToolNames !== undefined
+          ? context.visibleToolNames
+          : [...legacyWhitelist]
+      );
+      const registry = getToolRegistry();
+      ptcToolNames = rawPinned.filter((name) =>
+        Boolean(registry?.getTool(name))
+      );
+      toolWhitelist = new Set(ptcToolNames);
+    }
+
+    let subcallSeq = 0;
+    let subcallCount = 0;
+    const scheduler = new PtcSubcallScheduler(PTC_MAX_PARALLEL_SUBCALLS);
+    const runSubcall = (name: string, args: Record<string, unknown>) =>
+      executeWhitelistedTool(name, args, sessionId, context, ++subcallSeq);
     const bridge = new CodeRunnerBridge({
       sessionId,
-      executeTool: async (name, args) =>
-        executeWhitelistedTool(name, args, sessionId, context),
+      executeTool: async (name, args) => {
+        if (ptcEnabled) {
+          if (subcallCount >= PTC_MAX_SUBCALLS) {
+            return {
+              ok: false,
+              error: `sub-call limit exceeded (max ${PTC_MAX_SUBCALLS} per program)`,
+              errorCode: 'SUB_CALL_LIMIT_EXCEEDED',
+            };
+          }
+          subcallCount += 1;
+          const tool = getToolRegistry()?.getTool(name);
+          const safe = tool?.isConcurrencySafe?.(args) === true;
+          return scheduler.run(safe, () => runSubcall(name, args));
+        }
+        return runSubcall(name, args);
+      },
       readContext:
         runtimeDeps.readContext ??
         (async () => ({ unavailable: true, reason: 'readContext not wired' })),
@@ -493,7 +624,7 @@ export class CodeRunnerTool extends BaseTool<Record<string, unknown>> {
         (async () => {
           /* 未接线时忽略（CM-5 后接入） */
         }),
-      toolWhitelist: resolveCodeRunnerToolWhitelist(),
+      toolWhitelist,
     });
 
     // 5. 执行（安全选择器：Linux landlock → 跨平台降级）
@@ -501,7 +632,11 @@ export class CodeRunnerTool extends BaseTool<Record<string, unknown>> {
       sessionId,
       code,
       bridge,
-      timeoutMs: CODE_RUNNER_TOOL_DEFAULT_TIMEOUT_MS,
+      timeoutMs,
+      ...(context.abortController
+        ? { signal: context.abortController.signal }
+        : {}),
+      ...(ptcEnabled ? { ptc: { toolNames: ptcToolNames ?? [] } } : {}),
     });
 
     // 5.5 事件落盘（CM-5）：assistant/code_run（内部调用摘要不逐条落 tool_call；
@@ -510,9 +645,12 @@ export class CodeRunnerTool extends BaseTool<Record<string, unknown>> {
       try {
         await runtimeDeps.writeEvent('assistant/code_run', {
           code,
+          ...(description ? { description } : {}),
           round: roundNumber,
           status: result.status,
-          output: result.output,
+          output: result.ptcOutput ?? result.output,
+          ...(result.ptcTruncated ? { truncated: true } : {}),
+          ...(result.errorCode ? { errorCode: result.errorCode } : {}),
           error: result.error,
           structuredError: result.structuredError,
           toolCalls: result.toolCalls,
@@ -532,69 +670,57 @@ export class CodeRunnerTool extends BaseTool<Record<string, unknown>> {
   }
 }
 
-/** 白名单工具执行：工具存在 → 权限校验（ask 拒绝）→ 执行 */
+/**
+ * 白名单工具执行：经宿主注入的完整执行端口（Phase 0）
+ *
+ * 修复前：本函数只调 `authorizeToolCall`（上下文不完整）后直调 `ToolRegistry.executeTool`
+ * ⇒ 绕过 ToolExecutionService 的边界/回滚/图像守卫/审批策略。
+ * 修复后：统一走 `runtimeDeps.executeSubTool`（完整管线）；未注入 ⇒ fail-closed。
+ */
 async function executeWhitelistedTool(
   name: string,
   input: Record<string, unknown>,
   sessionId: string,
-  context: ToolUseContext
-): Promise<{ ok: boolean; result?: unknown; error?: string }> {
-  const registry = getToolRegistry();
-  const tool = registry?.getTool(name);
-  if (!tool) {
-    return { ok: false, error: `tool '${name}' not found` };
-  }
-
-  // 工具级权限校验（context 透传 sessionId + source 标识）
-  try {
-    const pm = PermissionManager.getInstance();
-    // F3（2026-11-22）：走**唯一授权入口** `authorizeToolCall`，并传工具对象 ⇒
-    // 风险按声明式派生、规则按真名匹配（此前只传字符串名 ⇒ 别名绕过 + 名字启发式）。
-    const permission = await authorizeToolCall(
-      pm as unknown as ToolPermissionPort,
-      {
-        toolName: tool.name,
-        args: input,
-        context: {
-          sessionId,
-          tool,
-          metadata: { source: 'code_mode' },
-          // 2026-11-11：身份位与聊天主链同源（本地=admin；用户级 RBAC 依赖 userId）
-          userId: getRequestPrincipal().userId,
-          userRole: getEffectivePermissionRole() ?? undefined,
-          // P2-6（2026-11-11）：RBAC 按角色并集判定
-          userRoles: getEffectivePermissionRoles(),
-        },
-      }
-    );
-    // ask 决策（submittedToInbox 或 isInboxApprovalEnabled 关闭未提交）一律视为拒绝
-    if (!permission.allowed) {
-      return { ok: false, error: permission.reason };
-    }
-  } catch (error) {
-    logger.warn('code_mode permission check failed (fail-closed)', {
-      tool: name,
-      error: error instanceof Error ? error.message : String(error),
-    });
-    return { ok: false, error: 'permission check error, denied' };
-  }
-
-  try {
-    const toolResult = await registry.executeTool(
-      { toolName: name, input },
-      context
-    );
-    const ok = toolResult.success !== false && !toolResult.error;
+  context: ToolUseContext,
+  seq: number
+): Promise<{
+  ok: boolean;
+  result?: unknown;
+  error?: string;
+  errorCode?: string;
+}> {
+  const executeSubTool = runtimeDeps.executeSubTool;
+  if (!executeSubTool) {
     return {
-      ok,
-      result: toolResult.data ?? toolResult.output ?? null,
-      error: ok
-        ? undefined
-        : (toolResult.error ?? toolResult.output ?? 'tool failed'),
+      ok: false,
+      error: 'subcall executor not wired (fail-closed)',
+      errorCode: 'TOOL_REGISTRY_UNAVAILABLE',
+    };
+  }
+  const parentToolCallId = context.toolUseId ?? 'code_run';
+  try {
+    const outcome = await executeSubTool({
+      sessionId,
+      parentToolCallId,
+      parentContext: context,
+      toolName: name,
+      args: input,
+      toolCallId: `${parentToolCallId}:ptc:${seq}`,
+    });
+    return {
+      ok: outcome.ok,
+      ...(outcome.result !== undefined ? { result: outcome.result } : {}),
+      ...(outcome.error !== undefined ? { error: outcome.error } : {}),
+      ...(outcome.errorCode !== undefined
+        ? { errorCode: outcome.errorCode }
+        : {}),
     };
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    return { ok: false, error: message };
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : String(error),
+      errorCode: 'CODE_RUN_FAILED',
+    };
   }
 }
 
@@ -605,32 +731,49 @@ function mapRunResult(
   scanStatus: DeepScanStatus
 ): ToolResult {
   const status = result.status;
+  const hasPtcOutput = result.ptcOutput !== undefined;
   if (status === 'completed') {
     return {
       success: true,
       data: {
         status,
+        ok: true,
         round,
-        output: result.output ?? null,
+        output: hasPtcOutput
+          ? (result.ptcOutput ?? '')
+          : (result.output ?? null),
+        ...(hasPtcOutput || result.output !== undefined
+          ? { outputValue: result.output ?? null }
+          : {}),
+        ...(result.ptcTruncated ? { truncated: true } : {}),
         toolCalls: result.toolCalls,
         durationMs: result.durationMs,
         // P0-3：深扫状态随结果带出（skipped/failed ≠ 扫描通过，供上层/模型识别）
         scanStatus,
       },
-      output:
-        result.output !== undefined
+      output: hasPtcOutput
+        ? (result.ptcOutput ?? '')
+        : result.output !== undefined
           ? `CodeRunner completed in ${result.durationMs}ms`
           : `CodeRunner completed in ${result.durationMs}ms (no output)`,
     };
   }
-  // 失败类统一（error 前缀携带 status，供上层/模型识别）
+  // 失败类统一（error 前缀携带结构化码/status，供上层/模型识别）
+  const errorTag = result.errorCode ?? status;
   return {
-    failureKind: 'tool_error',
+    failureKind:
+      result.errorCode === 'CODE_RUN_UNAVAILABLE'
+        ? 'env_unavailable'
+        : 'tool_error',
     success: false,
-    error: `[${status}] ${result.structuredError?.message ?? result.error ?? 'code runner failed'}`,
+    error: `[${errorTag}] ${result.structuredError?.message ?? result.error ?? 'code runner failed'}`,
     data: {
       status,
+      ok: false,
       round,
+      ...(result.errorCode ? { errorCode: result.errorCode } : {}),
+      ...(hasPtcOutput ? { output: result.ptcOutput } : {}),
+      ...(result.ptcTruncated ? { truncated: true } : {}),
       error: result.error,
       structuredError: result.structuredError,
       logs: result.logs.slice(-50),

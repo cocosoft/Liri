@@ -51,6 +51,7 @@ import {
   runRpcChildProcess,
   type CodeRunnerExecOptions,
 } from './CrossPlatformRunner';
+import { resolveBunRuntime, bunRuntimeUnavailableResult } from './bunRuntime';
 import type { CodeRunResult } from './types';
 
 const logger = getLogger('tools:CodeRunner:macos');
@@ -95,6 +96,17 @@ export async function runCodeRunnerWithMacOSSandbox(
     return null;
   }
 
+  let runtimePath = opts.runtimePath;
+  if (!runtimePath) {
+    const runtime = resolveBunRuntime();
+    if (!runtime.available || !runtime.path) {
+      return bunRuntimeUnavailableResult(
+        runtime.reason ?? 'Bun runtime unavailable'
+      );
+    }
+    runtimePath = runtime.path;
+  }
+
   const { runDir, wrapperPath } = await prepareRunDir(opts);
   const profile = buildMacOSSandboxProfile({
     writablePaths: [
@@ -109,7 +121,7 @@ export async function runCodeRunnerWithMacOSSandbox(
   });
   const argv = buildSandboxExecArgv({
     profile,
-    command: `"${process.execPath}" run "${wrapperPath}" user.ts`,
+    command: `"${runtimePath}" run "${wrapperPath}" user.ts`,
   });
 
   const child = spawn(MACOS_SANDBOX_EXEC_PATH, argv, {
@@ -141,5 +153,6 @@ export async function runCodeRunnerWithMacOSSandbox(
   return await runRpcChildProcess(child, {
     bridge: opts.bridge,
     timeoutMs: opts.timeoutMs,
+    signal: opts.signal,
   });
 }

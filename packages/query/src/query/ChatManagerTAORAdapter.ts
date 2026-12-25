@@ -128,7 +128,11 @@ export interface ChatManagerTAORContext {
   /** 单个工具执行 */
   executeTool: (
     toolCall: ToolCall,
-    opts?: { useErrorHandler?: boolean }
+    opts?: {
+      useErrorHandler?: boolean;
+      /** PTC：本轮模型可见工具名（wire-safe） */
+      visibleToolNames?: readonly string[];
+    }
   ) => Promise<ToolResult>;
 
   /** 消息持久化 */
@@ -642,7 +646,12 @@ export function createChatManagerTAORDeps(
               arguments: tc.arguments,
               sessionId: ctx.sessionId,
             },
-            { useErrorHandler: true }
+            {
+              useErrorHandler: true,
+              visibleToolNames: ctx.toolDefinitions
+                .map((t) => t.function?.name ?? '')
+                .filter((n): n is string => n.length > 0),
+            }
           );
 
           const toolResult = await Promise.race([executePromise, onAbort]);

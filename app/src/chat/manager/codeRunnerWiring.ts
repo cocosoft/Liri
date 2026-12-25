@@ -36,6 +36,25 @@ export interface CodeRunnerWiringDeps {
     sessionId: string,
     event: LiriEvent
   ) => Promise<{ ok: boolean; reason?: string; tailSeq: number }>;
+  /** PTC：子调用执行端口（ToolExecutionService.executeSubToolCall） */
+  executeSubTool?: (req: {
+    sessionId: string;
+    parentToolCallId: string;
+    parentContext: import('@openliri/infra/utils/toolContract').ToolUseContext;
+    toolName: string;
+    args: Record<string, unknown>;
+    toolCallId: string;
+    onProgress?: (progress: {
+      toolUseID: string;
+      data: Record<string, unknown>;
+    }) => void;
+  }) => Promise<{
+    ok: boolean;
+    result?: unknown;
+    error?: string;
+    errorCode?: string;
+    failureKind?: string;
+  }>;
 }
 
 /**
@@ -81,6 +100,24 @@ export function wireCodeRunnerDeps(deps: CodeRunnerWiringDeps): void {
         : await deps.getOrCreateEventLog(sid).read(query);
       return events.length;
     },
+    ...(deps.executeSubTool
+      ? {
+          executeSubTool: (req) =>
+            deps.executeSubTool!(req).then((outcome) => ({
+              ok: outcome.ok,
+              ...(outcome.result !== undefined
+                ? { result: outcome.result }
+                : {}),
+              ...(outcome.error !== undefined ? { error: outcome.error } : {}),
+              ...(outcome.errorCode !== undefined
+                ? { errorCode: outcome.errorCode }
+                : {}),
+              ...(outcome.failureKind !== undefined
+                ? { failureKind: outcome.failureKind }
+                : {}),
+            })),
+        }
+      : {}),
   });
   logger.info('CodeRunner runtime deps wired (CODE_MODE enabled)');
 }

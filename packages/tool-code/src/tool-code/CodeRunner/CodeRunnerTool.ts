@@ -645,18 +645,23 @@ export class CodeRunnerTool extends BaseTool<Record<string, unknown>> {
 
     let subcallSeq = 0;
     let subcallCount = 0;
+    let programStartedAt = 0;
     const parentToolUseId = context.toolUseId ?? 'code_run';
     const scheduler = new PtcSubcallScheduler(PTC_MAX_PARALLEL_SUBCALLS);
     const runSubcall = async (name: string, args: Record<string, unknown>) => {
       const seq = ++subcallSeq;
       const startedAt = Date.now();
+      // 审批等待上界取**程序剩余超时**（不叠加上限：避免等待期超过 runCodeRunner 的 deadline）
+      const elapsed =
+        programStartedAt > 0 ? Math.max(0, startedAt - programStartedAt) : 0;
+      const remainingTimeoutMs = Math.max(0, timeoutMs - elapsed);
       const outcome = await executeWhitelistedTool(
         name,
         args,
         sessionId,
         context,
         seq,
-        timeoutMs
+        remainingTimeoutMs
       );
       logger.debug('code_run:ptc-subcall', {
         sessionId,
@@ -704,6 +709,7 @@ export class CodeRunnerTool extends BaseTool<Record<string, unknown>> {
     });
 
     // 5. 执行（安全选择器：Linux landlock → 跨平台降级）
+    programStartedAt = Date.now();
     const result = await runCodeRunnerSafely({
       sessionId,
       code,

@@ -107,6 +107,34 @@ describe('code_run PTC P0', () => {
     });
   });
 
+  it('审批等待超时取程序剩余时间（不重复叠加完整 timeoutMs）', async () => {
+    process.env.FEATURE_CODE_MODE_PTC = 'true';
+    configManager.setValue('sandbox.landlock.enabled', false);
+    const calls: Array<Record<string, unknown>> = [];
+    configureCodeRunner({
+      executeSubTool: async (req) => {
+        calls.push(req as unknown as Record<string, unknown>);
+        return { ok: true, result: null };
+      },
+    });
+    const tool = new CodeRunnerTool();
+    const result = await tool.execute(
+      {
+        code: `
+          await new Promise((resolve) => setTimeout(resolve, 300));
+          await tools.file_read({ file_path: 'a.txt' });
+          inspect('ok');
+        `,
+        timeoutMs: 5_000,
+      },
+      makeContext(['file_read'], 'ptc-remaining-1')
+    );
+    expect(result.success).toBe(true);
+    const wait = Number(calls[0]?.approvalWaitTimeoutMs);
+    expect(wait).toBeGreaterThan(0);
+    expect(wait).toBeLessThan(4900);
+  });
+
   it('子调用 APPROVAL_REQUIRED 透传到 tools.<name> 的 error.code 与 toolCalls', async () => {
     process.env.FEATURE_CODE_MODE_PTC = 'true';
     configManager.setValue('sandbox.landlock.enabled', false);

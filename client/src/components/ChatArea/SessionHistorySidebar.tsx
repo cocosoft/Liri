@@ -206,6 +206,26 @@ function SessionHistorySidebar({
   );
   /** 2026-12-25：已归档会话视图（后端默认排除归档，仅该 tab 显式拉取） */
   const [archivedSessions, setArchivedSessions] = useState<typeof sessions>([]);
+  /** 2026-12-25：按会话分区（metadata.section）筛选；"all" 为不筛选 */
+  const [sectionFilter, setSectionFilter] = useState("all");
+  const availableSections = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          [...sessions, ...archivedSessions]
+            .map((s) => (s as unknown as { section?: unknown }).section)
+            .filter(
+              (v): v is string => typeof v === "string" && v.length > 0,
+            ),
+        ),
+      ).sort((a, b) => a.localeCompare(b)),
+    [sessions, archivedSessions],
+  );
+  useEffect(() => {
+    if (sectionFilter !== "all" && !availableSections.includes(sectionFilter)) {
+      setSectionFilter("all");
+    }
+  }, [availableSections, sectionFilter]);
   const [archivedRefreshNonce, setArchivedRefreshNonce] = useState(0);
   /** 2026-12-07（P1-1）：默认按时间分组；项目分组保留为可切换视图 */
   const [groupMode, setGroupMode] = useState<SessionGroupMode>(() =>
@@ -712,6 +732,13 @@ function SessionHistorySidebar({
       });
     }
 
+    // 1.5 2026-12-25：按分区筛选（不选分区时不改变原列表）
+    if (sectionFilter !== "all") {
+      result = result.filter(
+        (s) => (s as unknown as { section?: unknown }).section === sectionFilter,
+      );
+    }
+
     // 2. #23：空会话**默认折叠**（0 条消息的壳会话不再混在正常会话里）；
     //    需要查看时用筛选条右侧的「空会话 N」开关展开。
     if (!showEmptySessions && filterTab !== "archived") {
@@ -725,7 +752,13 @@ function SessionHistorySidebar({
       return [...pinnedItems, ...normalItems];
     }
     return result;
-  }, [scopedSessions, filterTab, showEmptySessions, streamControllers]);
+  }, [
+    scopedSessions,
+    filterTab,
+    sectionFilter,
+    showEmptySessions,
+    streamControllers,
+  ]);
 
   /**
    * 会话列表行：时间分组（默认）/ 项目分组（可切换）/ 项目作用域平铺。
@@ -1459,6 +1492,29 @@ function SessionHistorySidebar({
           </button>
         ) : null}
       </div>
+
+      {/* 2026-12-25：会话分区筛选（仅存在分区标签时显示） */}
+      {availableSections.length > 0 && (
+        <div className="flex items-center gap-1 px-2 py-1 border-b border-gray-200 dark:border-gray-700">
+          <span className="text-[10px] text-gray-400 dark:text-gray-500 shrink-0">
+            分区
+          </span>
+          <select
+            value={sectionFilter}
+            onChange={(e) => setSectionFilter(e.target.value)}
+            data-testid="session-section-filter"
+            aria-label="按分区筛选会话"
+            className="flex-1 min-w-0 text-[11px] bg-transparent text-gray-600 dark:text-gray-300 focus:outline-none"
+          >
+            <option value="all">全部分区</option>
+            {availableSections.map((section) => (
+              <option key={section} value={section}>
+                #{section}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
 
       {/* 2026-12-07（P2-3）：批量管理工具栏 */}
       {manageMode && (

@@ -175,6 +175,49 @@ describe("VoiceInputButton · 快速点按", () => {
   });
 });
 
+describe("VoiceInputButton · 可访问性", () => {
+  it("提供 aria 属性，并支持空格键按下/松开触发录音", async () => {
+    const getUserMedia = vi
+      .fn()
+      .mockImplementation(async () => makeStream().stream);
+    setMediaDevices({ getUserMedia });
+    vi.stubGlobal(
+      "WebSocket",
+      class {
+        static OPEN = 1;
+        readyState = 3;
+        onopen: (() => void) | null = null;
+        onmessage: ((e: MessageEvent) => void) | null = null;
+        onclose: (() => void) | null = null;
+        onerror: (() => void) | null = null;
+        constructor() {
+          queueMicrotask(() => {
+            this.onerror?.();
+            this.onclose?.();
+          });
+        }
+        send() {}
+        close() {}
+      },
+    );
+
+    const { container, unmount } = render(
+      <VoiceInputButton isDark={false} onTranscribed={vi.fn()} />,
+    );
+    const button = container.querySelector("button")!;
+
+    expect(button.type).toBe("button");
+    expect(button.getAttribute("aria-label")).toBeTruthy();
+    expect(button.getAttribute("aria-pressed")).toBe("false");
+
+    fireEvent.keyDown(button, { key: " " });
+    await waitFor(() => expect(getUserMedia).toHaveBeenCalled());
+    fireEvent.keyUp(button, { key: " " });
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    unmount();
+  });
+});
+
 describe("VoiceInputButton · 流式终态", () => {
   it("onFinal 先于松手到达时，不重复文件转写/重复提交", async () => {
     resetStore(true);

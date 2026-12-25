@@ -19,10 +19,13 @@ import {
 import { getLogger } from '@openliri/infra/monitoring';
 import {
   KernelSessionRuntime,
+  ServerLiveTurnProjection,
   SessionMessageSnapshotStore,
   SessionNotFoundError,
   SessionStatus,
+  type LiveTurnSnapshot,
   type SessionGatewayKernelRead,
+  type SessionObservation,
   type SessionStats,
   type UnifiedSession,
 } from '@modules/session';
@@ -115,6 +118,35 @@ export class KernelRuntimeProvider {
   async flushKernelDurability(sessionId: string): Promise<void> {
     if (!this.runtime) return;
     await flushKernelRuntimeDurability(this.runtime, sessionId);
+  }
+
+  /** 读取切面（Task 2）：observation + 当前未结束 turn 的有界 live 快照（只读） */
+  async observeSession(sessionId: string): Promise<{
+    observation: SessionObservation;
+    liveTurnSnapshot: LiveTurnSnapshot | null;
+  } | null> {
+    if (!this.getKernelStreamAppend() || !this.runtime) return null;
+    try {
+      const observation = await this.runtime.observe(sessionId);
+      const events = await this.runtime.readAllEvents(sessionId);
+      let lastTurnStart = -1;
+      for (let i = events.length - 1; i >= 0; i -= 1) {
+        if (events[i].type === 'turn/start') {
+          lastTurnStart = i;
+          break;
+        }
+      }
+      const live = new ServerLiveTurnProjection();
+      if (lastTurnStart >= 0) {
+        for (let i = lastTurnStart; i < events.length; i += 1) {
+          live.observeEvent(events[i]);
+        }
+      }
+      return { observation, liveTurnSnapshot: live.snapshot() };
+    } catch (err) {
+      if (err instanceof SessionNotFoundError) return null;
+      throw err;
+    }
   }
 
   getKernelStreamAppend(): ScopedStreamAppend | null {

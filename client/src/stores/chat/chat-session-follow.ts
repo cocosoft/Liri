@@ -11,6 +11,24 @@ import {
   followSessionEvents,
   type SessionFollowHandle,
 } from "@/services/sessionFollowService";
+import type { SessionFollowOpening } from "@/services/trajectoryService";
+
+export const MESSAGE_MUTATING_EVENT_PREFIXES = [
+  "turn/",
+  "assistant/",
+  "tool/",
+  "context/",
+  "session/message_projection",
+  "session/summary",
+] as const;
+
+export function isMessageMutatingEvent(event: LiriEvent): boolean {
+  return (
+    MESSAGE_MUTATING_EVENT_PREFIXES.some((prefix) =>
+      event.type.startsWith(prefix),
+    ) || event.type === "session/summary"
+  );
+}
 
 const logger = createLogger("stores:chat:sessionFollow");
 
@@ -19,6 +37,7 @@ export interface ChatSessionFollowBridgeOptions {
   initialCursorSeq: number;
   isStreaming: () => boolean;
   refreshMessages: () => Promise<void>;
+  onSnapshot?: (opening: SessionFollowOpening) => void;
   debounceMs?: number;
   /** 测试可注入；默认使用真实 sessionFollowService.followSessionEvents */
   subscribe?: typeof followSessionEvents;
@@ -54,9 +73,15 @@ export function startChatSessionFollow(
     }, debounceMs);
   };
 
+  const handleSnapshot = (opening: SessionFollowOpening): void => {
+    options.onSnapshot?.(opening);
+    if (!options.isStreaming()) scheduleRefresh();
+  };
+
   const handleEvent = (event: LiriEvent): void => {
     if (event.seq <= 0) return;
     if (options.isStreaming()) return;
+    if (!isMessageMutatingEvent(event)) return;
     scheduleRefresh();
   };
 
@@ -75,7 +100,7 @@ export function startChatSessionFollow(
   const subscribe = options.subscribe ?? followSessionEvents;
   const followHandle: SessionFollowHandle = subscribe(
     options.sessionId,
-    { onEvent: handleEvent, onResync, onError },
+    { onEvent: handleEvent, onSnapshot: handleSnapshot, onResync, onError },
     options.initialCursorSeq,
   );
 

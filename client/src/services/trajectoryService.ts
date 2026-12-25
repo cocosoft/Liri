@@ -100,7 +100,40 @@ export interface EventSessionStats {
   eventCount: number;
 }
 
+export interface SessionObservation {
+  sessionId: string;
+  generation: number;
+  lastSeq: number;
+  eventCount: number;
+  eventRevision: string;
+  summary?: unknown;
+  surface?: unknown;
+}
+
+export interface SessionFollowOpening {
+  observation: SessionObservation;
+  liveTurnSnapshot: LiveTurnSnapshot | null;
+}
+
 export const trajectoryService = {
+  /** 获取会话读取切面 opening 快照（Observation + liveTurnSnapshot） */
+  getSessionObservation: (sessionId: string): Promise<SessionFollowOpening> => {
+    return getOTelTracing().asyncWrap(
+      "services:trajectory:getSessionObservation",
+      async () => {
+        const res = await apiHttp.get<SessionFollowOpening>(
+          ENDPOINTS.session.observation(sessionId),
+        );
+        if (res.ok && res.data) return res.data;
+        const msg =
+          typeof res.error === "string" && res.error
+            ? res.error
+            : "获取会话 observation 失败";
+        throw new Error(msg);
+      },
+    );
+  },
+
   /**
    * 获取会话事件流。
    * 失败时抛出错误（调用方区分失败与空）；正常时返回事件流。

@@ -1023,6 +1023,24 @@ export class STTRegistry {
         continue;
       }
 
+      // 选路前检查可用性，避免调用已缺失依赖/未配置的 Provider 后才失败
+      let providerAvailable = false;
+      try {
+        providerAvailable = await provider.isAvailable();
+      } catch (availabilityError) {
+        logger.debug('STT Provider 可用性检查异常', {
+          provider: provider.id,
+          error:
+            availabilityError instanceof Error
+              ? availabilityError.message
+              : String(availabilityError),
+        });
+      }
+      if (!providerAvailable) {
+        logger.debug('STT 跳过不可用的 Provider', { provider: provider.id });
+        continue;
+      }
+
       // 并发控制：获取信号量许可
       let semAcquired = false;
       const semaphore = this.getOrCreateSemaphore(provider.id);

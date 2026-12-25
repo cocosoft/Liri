@@ -536,8 +536,9 @@ ${overlay}`;
           const location =
             hit.path ?? (hit.notebookId ? `notebook:${hit.notebookId}` : '');
           const snippet = (hit.snippet ?? '').slice(0, 140);
+          const meta = `${hit.scope ?? 'user'}/${hit.source ?? 'manual'}`;
           lines.push(
-            `- [${hit.title}]${location ? ` (${location})` : ''}: ${snippet}`
+            `- [${hit.title}]${location ? ` (${location})` : ''} [${meta}]: ${snippet}`
           );
         }
         lines.push(

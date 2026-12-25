@@ -37,6 +37,7 @@ import {
 import {
   filterNoteSearch,
   listMarkdownNoteFiles,
+  noteScopePriority,
   notebookManager,
 } from '@openliri/tool-code';
 import {
@@ -1833,7 +1834,12 @@ export async function handleSearchNotebooks(
         summary,
         title: summary.title,
         content,
-      }));
+      }))
+      .sort(
+        (a, b) =>
+          noteScopePriority(b.summary.scope) -
+          noteScopePriority(a.summary.scope)
+      );
     const hits: NoteSearchHit[] = filterNoteSearch(
       query,
       candidates,

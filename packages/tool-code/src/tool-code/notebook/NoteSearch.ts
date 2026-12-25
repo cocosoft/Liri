@@ -20,16 +20,55 @@ export interface NoteSearchEntry {
   content: string;
 }
 
+export type NoteScopeValue = 'user' | 'workspace' | 'session';
+
 export interface NoteSearchHit {
   kind: 'notebook' | 'markdown';
   notebookId?: string;
   path?: string;
   title: string;
   snippet?: string;
+  scope?: NoteScopeValue;
+  source?: string;
 }
 
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 50;
+
+/** 作用域检索优先级：工作区 > 用户 > 会话 */
+export function noteScopePriority(scope?: string): number {
+  if (scope === 'workspace') return 3;
+  if (scope === 'user') return 2;
+  if (scope === 'session') return 1;
+  return 2;
+}
+
+function normalizeScopeValue(raw: unknown): NoteScopeValue {
+  if (raw === 'workspace' || raw === 'session' || raw === 'user') {
+    return raw;
+  }
+  return 'user';
+}
+
+function parseSimpleFrontmatter(content: string): Record<string, string> {
+  if (!content.startsWith('---')) return {};
+  const end = content.indexOf('\n---', 3);
+  if (end < 0) return {};
+  const fields: Record<string, string> = {};
+  for (const line of content.slice(3, end).split(/\r?\n/)) {
+    const match = /^([A-Za-z0-9_-]+):\s*(.*)$/.exec(line.trim());
+    if (!match) continue;
+    let value = match[2].trim();
+    if (
+      (value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1);
+    }
+    if (value) fields[match[1]] = value;
+  }
+  return fields;
+}
 
 /** 从正文中截取命中片段（大小写不敏感；首尾按需加省略号） */
 export function noteSearchSnippet(
@@ -125,6 +164,8 @@ type NoteSearchCandidate = NoteSearchEntry & {
   kind: 'notebook' | 'markdown';
   notebookId?: string;
   path?: string;
+  scope: NoteScopeValue;
+  source: string;
 };
 
 function toSearchHit(
@@ -136,6 +177,8 @@ function toSearchHit(
     ...(hit.notebookId !== undefined ? { notebookId: hit.notebookId } : {}),
     ...(hit.path !== undefined ? { path: hit.path } : {}),
     ...(hit.snippet !== undefined ? { snippet: hit.snippet } : {}),
+    scope: hit.scope,
+    source: hit.source,
   };
 }
 
@@ -153,22 +196,33 @@ export function searchNotesInStore(
       path: notebook.path,
       title: notebook.name,
       content: notebookText(notebook),
+      scope: normalizeScopeValue(notebook.metadata?.liriScope),
+      source:
+        typeof notebook.metadata?.liriSource === 'string'
+          ? notebook.metadata.liriSource
+          : 'manual',
     });
   }
 
   for (const filePath of listMarkdownNoteFiles(markdownNoteDirs())) {
     try {
       const content = readFileSync(filePath, 'utf8');
+      const frontmatter = parseSimpleFrontmatter(content);
       entries.push({
         kind: 'markdown',
         path: filePath,
         title: basename(filePath).replace(/\.(md|markdown)$/i, ''),
         content,
+        scope: normalizeScopeValue(frontmatter.scope),
+        source: frontmatter.source ?? 'manual',
       });
     } catch {
       // @ignore-catch — 单个不可读文件跳过
     }
   }
 
-  return filterNoteSearch(query, entries, limit).map(toSearchHit);
+  const ordered = [...entries].sort(
+    (a, b) => noteScopePriority(b.scope) - noteScopePriority(a.scope)
+  );
+  return filterNoteSearch(query, ordered, limit).map(toSearchHit);
 }

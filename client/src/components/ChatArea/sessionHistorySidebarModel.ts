@@ -1,0 +1,64 @@
+/**
+ * 会话历史侧栏纯模型：来源标签/时间分组/筛选文案常量与 sourceLabelOf（自 SessionHistorySidebar.tsx 拆出）。
+ */
+
+/**
+ * 会话来源渠道 → 显示名称映射
+ * 根据会话的 source 字段显示来源标签，如【QQ】【WeChat】
+ * 品牌名（Web/QQ/WeChat/Slack 等）语言中立，保持字面量；需翻译的来源见下方键映射。
+ */
+export const SESSION_SOURCE_LABELS: Record<string, string> = {
+  web: "Web",
+  qq: "QQ",
+  discord: "Discord",
+  telegram: "Telegram",
+  wechat: "WeChat",
+  slack: "Slack",
+  mcp: "MCP",
+  api: "API",
+  cli: "CLI",
+  irc: "IRC",
+  nostr: "Nostr",
+};
+
+/** 需翻译的来源名 → 文案键（i18n 残留收尾） */
+export const SESSION_SOURCE_LABEL_KEYS: Record<string, string> = {
+  wecom: "chat.sourceWecom",
+  feishu: "chat.sourceFeishu",
+  dingtalk: "chat.sourceDingtalk",
+};
+
+/** 时间分组标题的 i18n 键（key 与 `groupSessionsByTime` 输出一致） */
+export const TIME_GROUP_LABEL_KEYS = {
+  today: "chat.today",
+  yesterday: "chat.yesterday",
+  last7: "chat.last7Days",
+  earlier: "chat.earlier",
+} as const;
+
+/** 置顶会话独立分组（跨时间分组保留置顶优先） */
+export const PINNED_GROUP_KEY = "__pinned__";
+
+/** 2026-12-07（P2-1）：筛选 chip 的文案键（键名避开状态机词汇表，见 lint:state-ratchet） */
+export const FILTER_LABELS = {
+  all: "chat.filterHistory",
+  pinned: "chat.filterPinned",
+  live: "chat.filterRunning",
+  approval: "chat.filterPending",
+  abnormal: "chat.filterAbnormal",
+  archived: "chat.filterArchived",
+} as const;
+
+/**
+ * 根据会话 source 获取来源显示标签
+ * @returns 如 "【QQ】" 格式的标签文字，无 source 时返回空字符串
+ */
+export function sourceLabelOf(
+  source: string | undefined,
+  t: (key: string) => string,
+): string {
+  if (!source) return "";
+  const key = SESSION_SOURCE_LABEL_KEYS[source];
+  const label = key ? t(key) : SESSION_SOURCE_LABELS[source];
+  return label ? `【${label}】` : "";
+}

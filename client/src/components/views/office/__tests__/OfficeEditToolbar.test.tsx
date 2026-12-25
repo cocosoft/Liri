@@ -36,6 +36,28 @@ describe("OfficeEditToolbar 编辑工具栏", () => {
     expect(screen.getByTestId("office-edit-formatParagraph")).toBeTruthy();
   });
 
+  it("图标式分组工具栏面板：按钮以图标呈现并带无障碍标签", () => {
+    render(<OfficeEditToolbar fileName="report.docx" />);
+    expect(screen.getByRole("toolbar", { name: "编辑工具栏" })).toBeTruthy();
+    expect(screen.getByTestId("office-edit-group-text")).toBeTruthy();
+    expect(screen.getByTestId("office-edit-group-table")).toBeTruthy();
+    const button = screen.getByTestId("office-edit-formatParagraph");
+    expect(button.getAttribute("aria-label")).toBeTruthy();
+    expect(button.getAttribute("title")).toBeTruthy();
+    expect(button.querySelector("svg")).toBeTruthy();
+    expect(button.textContent).toBe("");
+  });
+
+  it("xlsx：按单元格/行列/工作表/模板分组展示图标", () => {
+    render(<OfficeEditToolbar fileName="数据.xlsx" />);
+    for (const group of ["cells", "rowsCols", "sheet", "template"]) {
+      expect(screen.getByTestId(`office-edit-group-${group}`)).toBeTruthy();
+    }
+    expect(
+      screen.getByTestId("office-edit-setFormula").querySelector("svg"),
+    ).toBeTruthy();
+  });
+
   it("docx：段落格式按当前锚点预填段号，直接提交调用编辑接口", async () => {
     useOfficeStore.setState({
       previewAnchor: { kind: "docx", page: 1, paragraphIndex: 1 },

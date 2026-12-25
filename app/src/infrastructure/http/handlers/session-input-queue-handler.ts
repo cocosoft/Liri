@@ -200,10 +200,7 @@ export async function handleReorderSessionInputs(
     const { events } = await coreAPI.getSessionEvents(sessionId, {
       limit: 1_000_000_000,
     });
-    const plan = planSessionInputReorder(
-      events,
-      data.inputIds as string[]
-    );
+    const plan = planSessionInputReorder(events, data.inputIds as string[]);
     if (!plan.ok) {
       sendApiError(res, {
         status: 400,
@@ -333,7 +330,12 @@ export async function handleStartSessionInput(
         deliverSessionMessage?: (
           id: string,
           input: Record<string, unknown>
-        ) => Promise<{ ok: boolean; delivery: string; inputId?: string; reason?: string }>;
+        ) => Promise<{
+          ok: boolean;
+          delivery: string;
+          inputId?: string;
+          reason?: string;
+        }>;
       }
     ).deliverSessionMessage;
     let started = false;

@@ -249,6 +249,37 @@ describe('Buddy HTTP Handler 契约', () => {
     expect(out.status()).toBe(400);
   });
 
+  it('POST /v1/buddy/interact 无伙伴时按 locale 返回提示', async () => {
+    getBuddyOpsPortSpy.mockImplementation(async () => ({
+      getBuddyCompanion: async () => null,
+    }) as never);
+    const enOut = createRes();
+    await handleBuddyInteract(
+      {
+        ...ctx,
+        readRequestBody: async () =>
+          JSON.stringify({ action: 'talk', locale: 'en-US' }),
+      } as HandlerCtx,
+      {} as http.IncomingMessage,
+      enOut.res
+    );
+    expect(enOut.status()).toBe(200);
+    expect(JSON.parse(enOut.body()).message).toBe('No companion hatched yet');
+
+    const zhOut = createRes();
+    await handleBuddyInteract(
+      {
+        ...ctx,
+        readRequestBody: async () =>
+          JSON.stringify({ action: 'talk', locale: 'zh-CN' }),
+      } as HandlerCtx,
+      {} as http.IncomingMessage,
+      zhOut.res
+    );
+    expect(zhOut.status()).toBe(200);
+    expect(JSON.parse(zhOut.body()).message).toBe('暂无 Buddy');
+  });
+
   it('POST /v1/buddy/interact 非法 JSON 返回 400', async () => {
     const out = createRes();
     await handleBuddyInteract(
@@ -264,12 +295,15 @@ describe('Buddy HTTP Handler 契约', () => {
 
   it('PATCH /v1/buddy/companion 非法 JSON 返回 400', async () => {
     let called = false;
-    getBuddyOpsPortSpy.mockImplementation(async () => ({
-      updateBuddyCompanion: async () => {
-        called = true;
-        return { ok: true, companion: {} };
-      },
-    }) as never);
+    getBuddyOpsPortSpy.mockImplementation(
+      async () =>
+        ({
+          updateBuddyCompanion: async () => {
+            called = true;
+            return { ok: true, companion: {} };
+          },
+        }) as never
+    );
     const out = createRes();
     await handleUpdateBuddyCompanion(
       {

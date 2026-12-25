@@ -211,6 +211,28 @@ const enSettings = {
     free: "Free",
     frequencyPenalty: "Frequency Penalty",
     generalConfig: "General Config",
+    modules: "Module Management",
+    modulesDesc:
+      "Enable or disable feature modules, pin frequently used modules, and reorder pinned modules. Modules disabled by the backend are hidden automatically.",
+    modulesBackendSyncHint:
+      "Module enablement is synced with backend /v1/app/info: modules disabled by the backend cannot be re-enabled here.",
+    modulesPinned: "Pinned",
+    modulesPinnedDesc:
+      "Pinned modules are shown first; use up/down to adjust their order.",
+    modulesOther: "Other Modules",
+    modulesOtherDesc:
+      "Enabled modules appear in navigation/workbench; pin a module to move it into Pinned.",
+    modulesEnabled: "Enabled",
+    modulesDisabled: "Disabled",
+    modulesBackendDisabled: "Disabled by backend",
+    modulesPin: "Pin",
+    modulesUnpin: "Unpin",
+    modulesMoveUp: "Move up",
+    modulesMoveDown: "Move down",
+    modulesEmptyPinned: "No pinned modules",
+    modulesEmptyOther: "No other modules",
+    modulesToggleAria: "Toggle module {{name}} enabled state",
+    modulesId: "Module ID: {{id}}",
     openFullSettings: "Open full settings",
     importConfig: "Import Config",
     ingest: "File Ingestion",

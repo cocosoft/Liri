@@ -44,6 +44,7 @@ export interface CodeRunnerWiringDeps {
     toolName: string;
     args: Record<string, unknown>;
     toolCallId: string;
+    approvalWaitTimeoutMs?: number;
     onProgress?: (progress: {
       toolUseID: string;
       data: Record<string, unknown>;

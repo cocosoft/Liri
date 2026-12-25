@@ -849,6 +849,11 @@ export class PermissionChecker {
         toolCallId: context.toolCallId,
         // P0-4 / B16（2026-12-15）：记下所属回合，批准后续跑按 (turn, toolCallId) 绑定恢复
         ...(typeof context.turn === 'number' ? { turn: context.turn } : {}),
+        // PTC 子调用审批等待：卡由运行中的 code_run 子调用发起（不触发会话续跑）
+        ...((context.metadata as Record<string, unknown> | undefined)
+          ?.ptcSubcall === true
+          ? { ptcSubcall: true }
+          : {}),
       });
       const commandHash = card.commandHash;
 

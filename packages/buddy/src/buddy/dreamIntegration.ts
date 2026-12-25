@@ -111,7 +111,7 @@ export class DreamGrowthTracker {
 
   /** 广播成长事件（经验/等级变化 ⇒ 前端实时刷新伙伴快照与统计） */
   private emitGrowth(
-    source: 'dream' | 'task' | 'interaction',
+    source: 'dream' | 'task' | 'interaction' | 'session',
     unlockedAchievements: AchievementMilestone[] = []
   ): void {
     broadcastBuddyEvent(BUDDY_GROWTH_EVENT, {
@@ -227,8 +227,12 @@ export class DreamGrowthTracker {
   async recordUserSession(): Promise<void> {
     await this.init();
     this.userSessions++;
-    this.unlockAchievements();
+    const unlocked = this.unlockAchievements();
     await this.persist();
+    // 对话里程碑（如 sessions_100）解锁时推给前端展示（无新成就则不广播，避免无谓刷新）
+    if (unlocked.length > 0) {
+      this.emitGrowth('session', unlocked);
+    }
   }
 
   /**

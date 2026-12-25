@@ -269,6 +269,14 @@
       "types": "./src/knowledge/ingestion/ingestionRules.ts",
       "import": "./src/knowledge/ingestion/ingestionRules.ts"
     },
+    "./jsonlRotation": {
+      "types": "./src/knowledge/jsonlRotation.ts",
+      "import": "./src/knowledge/jsonlRotation.ts"
+    },
+    "./jsonlRotation.js": {
+      "types": "./src/knowledge/jsonlRotation.ts",
+      "import": "./src/knowledge/jsonlRotation.ts"
+    },
     "./KnowledgeAuditLogger": {
       "types": "./src/knowledge/KnowledgeAuditLogger.ts",
       "import": "./src/knowledge/KnowledgeAuditLogger.ts"

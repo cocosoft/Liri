@@ -243,8 +243,9 @@ describe('视觉能力域边界（R49）', () => {
     expect(hook).toContain('MAX_BATCH_ANALYSIS');
     expect(hook).toContain('analyzeImage');
     expect(hook).toContain('analyzeVideo');
-    expect(hook).toContain('/v1/images/metadata');
-    expect(hook).toContain('/v1/videos/metadata');
+    const paths = read('client/src/components/views/media/mediaPaths.ts');
+    expect(paths).toContain('/v1/images/metadata');
+    expect(paths).toContain('/v1/videos/metadata');
     expect(
       read('client/src/components/views/media/BatchAnalysisModal.tsx')
     ).toContain('VisionResultCard');
@@ -366,6 +367,19 @@ describe('视觉能力域边界（R49）', () => {
     expect(card).toContain('navigator.clipboard');
     expect(card).toContain('image.copyResult');
     expect(card).toContain('image.downloadResult');
+  });
+
+  it('媒体对比模式支持 AI 对比/相似度分析', () => {
+    const page = read('client/src/components/views/MediaPage.tsx');
+    expect(page).toContain('handleCompareAnalysis');
+    expect(page).toContain('resolveMediaAbsolutePath');
+    expect(page).toContain('ComparePanel');
+    const panel = read(
+      'client/src/components/views/media/ComparePanel.tsx'
+    );
+    expect(panel).toContain('media.aiCompare');
+    expect(panel).toContain('media.aiSimilarity');
+    expect(panel).toContain('compareAnalysis');
   });
 
   it('媒体详情可查看已保存的单项批量分析结果', () => {

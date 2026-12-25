@@ -7,12 +7,12 @@
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { GalleryItem } from "../../../stores/mediaStore";
-import { http } from "../../../services/httpClient";
 import {
   analyzeImage,
   analyzeVideo,
   type ImageAnalysisAction,
 } from "../../../services/visionService";
+import { resolveMediaAbsolutePath } from "./mediaPaths";
 
 export const MAX_BATCH_ANALYSIS = 12;
 const BATCH_CONCURRENCY = 2;
@@ -98,21 +98,6 @@ function itemLabel(item: GalleryItem): string {
   }
 }
 
-async function resolveAbsolutePath(
-  type: "image" | "video",
-  url: string,
-): Promise<string | undefined> {
-  const prefix =
-    type === "image" ? /^\/v1\/images\/static\// : /^\/v1\/videos\/static\//;
-  const rel = url.replace(prefix, "");
-  const endpoint =
-    type === "image" ? "/v1/images/metadata" : "/v1/videos/metadata";
-  const resp = await http.get<{ path?: string }>(
-    `${endpoint}?path=${encodeURIComponent(rel)}`,
-  );
-  return resp.ok ? resp.data?.path : undefined;
-}
-
 export function useBatchAnalysis(
   addToast: (type: "success" | "error", message: string) => void,
 ) {
@@ -164,7 +149,10 @@ export function useBatchAnalysis(
           try {
             let data: Record<string, unknown>;
             if (item.type === "video") {
-              const fullPath = await resolveAbsolutePath("video", item.url);
+              const fullPath = await resolveMediaAbsolutePath(
+                "video",
+                item.url,
+              );
               if (!fullPath) throw new Error(t("media.cannotGetVideoPath"));
               const result = await analyzeVideo(fullPath, {
                 mode: videoMode,
@@ -173,7 +161,10 @@ export function useBatchAnalysis(
               });
               data = result as unknown as Record<string, unknown>;
             } else {
-              const fullPath = await resolveAbsolutePath("image", item.url);
+              const fullPath = await resolveMediaAbsolutePath(
+                "image",
+                item.url,
+              );
               if (!fullPath) throw new Error(t("media.cannotGetImagePath"));
               const result = await analyzeImage(imageAction, fullPath, {
                 ...(prompt

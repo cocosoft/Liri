@@ -58,6 +58,7 @@ import { ActionButton, FilterTab, InfoRow } from "./media/MediaAtoms";
 import BatchAnalysisModal from "./media/BatchAnalysisModal";
 import BatchAnalysisDialog from "./media/BatchAnalysisDialog";
 import type { BatchAnalysisOptions } from "./media/useBatchAnalysis";
+import ComparePanel from "./media/ComparePanel";
 import ContextMenu from "./media/ContextMenu";
 import ImageAnalysisDialog from "./media/ImageAnalysisDialog";
 import type { ImageAnalysisOptions } from "./media/ImageAnalysisDialog";
@@ -65,6 +66,7 @@ import VideoAnalysisDialog from "./media/VideoAnalysisDialog";
 import type { VideoAnalysisOptions } from "./media/VideoAnalysisDialog";
 import VisionDiagnosticsModal from "./media/VisionDiagnosticsModal";
 import { useBatchAnalysis } from "./media/useBatchAnalysis";
+import { resolveMediaAbsolutePath } from "./media/mediaPaths";
 
 const logger = createLogger("MediaPage");
 const PAGE_SIZE = 30;
@@ -238,6 +240,13 @@ function MediaPage() {
 
   // 图片对比
   const [compareIds, setCompareIds] = useState<[string, string] | null>(null);
+  const [compareAnalysis, setCompareAnalysis] = useState<Record<
+    string,
+    unknown
+  > | null>(null);
+  const [compareAnalyzing, setCompareAnalyzing] = useState<
+    "compare" | "similarity" | null
+  >(null);
 
   // 编辑会话竞态保护：每次打开编辑时 +1
   const editSessionRef = useRef(0);
@@ -1074,6 +1083,45 @@ function MediaPage() {
     t,
   ]);
 
+  // 对比选择变化时清空旧的分析结果
+  useEffect(() => {
+    setCompareAnalysis(null);
+  }, [compareIds]);
+
+  /** 对比模式 AI 分析：compare（元数据对比）/ similarity（语义相似度） */
+  const handleCompareAnalysis = useCallback(
+    async (action: "compare" | "similarity") => {
+      if (!compareIds || !compareIds[1] || compareAnalyzing) return;
+      const itemA = galleryItems.find((i) => i.id === compareIds[0]);
+      const itemB = galleryItems.find((i) => i.id === compareIds[1]);
+      if (!itemA || !itemB) return;
+      setCompareAnalyzing(action);
+      setCompareAnalysis(null);
+      try {
+        const [pathA, pathB] = await Promise.all([
+          resolveMediaAbsolutePath("image", itemA.url),
+          resolveMediaAbsolutePath("image", itemB.url),
+        ]);
+        if (!pathA || !pathB) {
+          addToast("error", t("media.cannotGetImagePath"));
+          return;
+        }
+        const result = await analyzeImage(action, pathA, {
+          comparePath: pathB,
+        });
+        setCompareAnalysis(result as unknown as Record<string, unknown>);
+      } catch (err) {
+        addToast(
+          "error",
+          err instanceof Error ? err.message : t("image.analyzeFailed"),
+        );
+      } finally {
+        setCompareAnalyzing(null);
+      }
+    },
+    [compareIds, compareAnalyzing, galleryItems, addToast, t],
+  );
+
   // ──── 批量视觉分析 ────
   const handleBatchAnalyze = useCallback(
     (options?: BatchAnalysisOptions) => {
@@ -1416,47 +1464,16 @@ function MediaPage() {
         {/* ========== 右侧：预览区 ========== */}
         {!isCompact && (
           <div className="flex flex-1 flex-col overflow-y-auto border-l border-gray-200 dark:border-gray-700">
-            {/* 图片对比模式 */}
-            {compareIds && compareIds[0] && (
-              <div className="p-4">
-                <div className="flex items-center justify-between mb-2">
-                  <h3 className="text-xs font-semibold text-gray-700 dark:text-gray-300">
-                    {t("media.compareTitle")}
-                    {compareIds[1] && t("media.compareSideBySide")}
-                    {!compareIds[1] && t("media.compareSelectSecond")}
-                  </h3>
-                  <button
-                    onClick={() => setCompareIds(null)}
-                    className="text-xs text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
-                  >
-                    {t("media.compareExit")}
-                  </button>
-                </div>
-                {compareIds[1] ? (
-                  <div className="grid grid-cols-2 gap-2">
-                    {(() => {
-                      const imgA = galleryItems.find(
-                        (i) => i.id === compareIds[0],
-                      );
-                      const imgB = galleryItems.find(
-                        (i) => i.id === compareIds[1],
-                      );
-                      return (
-                        <>
-                          <CompareImage item={imgA} isDark={isDark} />
-                          <CompareImage item={imgB} isDark={isDark} />
-                        </>
-                      );
-                    })()}
-                  </div>
-                ) : (
-                  <div className="flex items-center justify-center py-6 text-xs text-gray-400">
-                    {t("media.comparePickHint")}
-                  </div>
-                )}
-              </div>
-            )}
-
+            <ComparePanel
+              compareIds={compareIds}
+              galleryItems={galleryItems}
+              isDark={isDark}
+              analyzing={compareAnalyzing}
+              analysis={compareAnalysis}
+              onAnalyze={(action) => void handleCompareAnalysis(action)}
+              onClose={() => setCompareIds(null)}
+              onClearAnalysis={() => setCompareAnalysis(null)}
+            />
             {(!compareIds || !compareIds[1]) && selectedItem ? (
               <div className="flex flex-1 flex-col p-4 min-h-0">
                 {/* 预览 */}
@@ -1952,46 +1969,3 @@ function scrollMediaItemIntoView(id: string): void {
 }
 
 export default MediaPage;
-
-/** 对比图片面板 */
-const CompareImage: React.FC<{
-  item: GalleryItem | undefined;
-  isDark: boolean;
-}> = ({ item, isDark }) => {
-  const { t } = useTranslation();
-  if (!item) {
-    return (
-      <div
-        className={`flex aspect-square items-center justify-center rounded-lg border ${
-          isDark ? "border-gray-700 bg-gray-800" : "border-gray-200 bg-gray-100"
-        }`}
-      >
-        <span className="text-xs text-gray-400">{t("media.notSelected")}</span>
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex flex-col gap-1">
-      <div className="overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700">
-        <img
-          src={item.url}
-          alt={item.alt || ""}
-          className="w-full object-contain"
-          loading="lazy"
-        />
-      </div>
-      <p
-        className="truncate text-[10px] text-gray-500 dark:text-gray-400"
-        title={extractFileName(item.url)}
-      >
-        {extractFileName(item.url)}
-      </p>
-      {item.width && item.height && (
-        <p className="text-[10px] text-gray-400">
-          {item.width}×{item.height}
-        </p>
-      )}
-    </div>
-  );
-};

@@ -131,6 +131,20 @@ describe('MCPServerManager 连接投影（C-3）', () => {
     expect(manager.getServer('changed-cfg')?.getConfig()).toEqual(nextConfig);
   });
 
+  it('closeAll 幂等：重复调用不重复 disconnect（消除关闭期双份清理日志）', async () => {
+    const manager = new MCPServerManager();
+    manager.addServer('close-idempotent', STDIO_CFG);
+    const connection = manager.getServer('close-idempotent')!;
+    const disconnectSpy = spyOn(connection, 'disconnect').mockImplementation(
+      () => {}
+    );
+
+    await manager.closeAll();
+    await manager.closeAll();
+
+    expect(disconnectSpy).toHaveBeenCalledTimes(1);
+  });
+
   it('autoReconnect 跳过有 C1 投影的服务器，仅重连无投影的自研连接', async () => {
     const intervals: Array<{ fn: () => unknown; ms?: number }> = [];
     const intervalSpy = spyOn(globalThis, 'setInterval').mockImplementation(

@@ -54,6 +54,8 @@ export class MCPServerManager {
   private servers: Map<string, MCPConnection> = new Map();
   private healthCheckInterval: NodeJS.Timeout | null = null;
   private autoReconnectInterval: NodeJS.Timeout | null = null;
+  /** 2026-12-25：closeAll/shutdown 幂等标记（mcpSystem.cleanup 会经两条路径重复关闭） */
+  private closed = false;
   private toolCache: Map<string, Map<string, MCPToolDefinition>> = new Map();
   private serverStats: Map<string, ServerStats> = new Map();
   private connectionPool: Map<string, MCPConnection> = new Map();
@@ -84,6 +86,7 @@ export class MCPServerManager {
    * 初始化服务器管理器
    */
   async initialize(): Promise<void> {
+    this.closed = false;
     this.startHealthChecks();
     this.startAutoReconnect();
   }
@@ -96,6 +99,7 @@ export class MCPServerManager {
    * 必须幂等；配置变更时先断开旧连接再替换，避免旧连接/子进程泄漏。
    */
   addServer(name: string, config: MCPServerConfig): void {
+    this.closed = false;
     const existing = this.servers.get(name);
     if (existing) {
       if (sameServerConfig(existing.getConfig(), config)) return;
@@ -580,6 +584,8 @@ export class MCPServerManager {
    * 关闭所有连接（异步清理）
    */
   async closeAll(): Promise<void> {
+    if (this.closed) return;
+    this.closed = true;
     this.disconnectAll();
     if (this.healthCheckInterval) {
       clearInterval(this.healthCheckInterval);
@@ -597,12 +603,16 @@ export class MCPServerManager {
    * 关闭服务器管理器
    */
   shutdown(): void {
+    if (this.closed) return;
+    this.closed = true;
     this.disconnectAll();
     if (this.healthCheckInterval) {
       clearInterval(this.healthCheckInterval);
+      this.healthCheckInterval = null;
     }
     if (this.autoReconnectInterval) {
       clearInterval(this.autoReconnectInterval);
+      this.autoReconnectInterval = null;
     }
     logger.info('MCP server manager shutdown');
   }

@@ -1,14 +1,14 @@
 /**
- * dreamLogStore.ts — 梦境日志存储模块
+ * dreamLogStore.ts — 梦境审计日志存储模块
  *
- * 记录 AutoDream 每次梦境事件（开始/完成/失败/跳过），
- * 供前端通过 HTTP API 查询历史梦境日志。
+ * 记录 AutoDream 每次梦境事件（开始/完成/失败/跳过）作为本地审计 JSONL；
+ * `/v1/buddy/dreams` 已改读 DB `dream_cycles`，本模块不再承担对外统计/查询真源。
  *
- * 持久化到 ~/.pyapp/data/buddy-dream-log.jsonl（重启不丢失）。
+ * 持久化到 ~/.pyapp/data/buddy-dream-log.jsonl（重启不丢失，保留最近 500 条）。
  *
  * 2026-12-25（P1-03）：
  * - 加载 Promise 去重（并发首载不会用空数组覆盖刚写入的条目）；
- * - 写入串行队列 + 原子重写（保留最近 500 条），避免并发/半截文件；
+ * - 常规事件串行 appendFile，清空/超上限时原子重写；写入串行队列避免并发写乱序；
  * - `clearDreamLogs` 同步清空磁盘文件，重启不复活；
  * - `addDreamLogEntry` 等待落盘完成，调用方可感知顺序。
  */

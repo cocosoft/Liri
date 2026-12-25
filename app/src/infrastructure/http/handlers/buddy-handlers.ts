@@ -81,7 +81,18 @@ export async function handleBuddyInteract(
 ): Promise<void> {
   try {
     const body = await ctx.readRequestBody(req);
-    const { action } = JSON.parse(body);
+    const parsed = JSON.parse(body) as unknown;
+    const payload =
+      parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+        ? (parsed as Record<string, unknown>)
+        : {};
+    const action = payload.action;
+    if (typeof action !== 'string' || action.trim().length === 0) {
+      ctx.sendError(res, new Error('INVALID_ACTION'), 400);
+      return;
+    }
+    const locale =
+      typeof payload.locale === 'string' ? payload.locale : undefined;
     const buddyOps = await getCoreAPI().getBuddyOpsPort();
     const companion = await buddyOps.getBuddyCompanion();
     if (!companion) {
@@ -95,7 +106,11 @@ export async function handleBuddyInteract(
       );
       return;
     }
-    const result = await buddyOps.executeBuddyInteraction(companion, action);
+    const result = await buddyOps.executeBuddyInteraction(
+      companion,
+      action,
+      locale
+    );
     // 2026-11-25 契约收口 A：HTTP 契约 = { companion, message }
     // （此前原样回传 InteractionResult ⇒ 前端 result.companion 为 undefined，交互后伙伴"消失"）
     const updated = await buddyOps.getBuddyCompanion();
@@ -107,10 +122,6 @@ export async function handleBuddyInteract(
         message,
       })
     );
-    ctx.broadcastEvent('buddy:interacted', {
-      action,
-      result: message,
-    });
   } catch (err) {
     ctx.sendError(res, err);
   }

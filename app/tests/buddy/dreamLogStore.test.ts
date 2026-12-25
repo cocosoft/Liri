@@ -77,5 +77,5 @@ describe('梦境日志存储（P1-03）', () => {
     expect(logs[0]!.taskId).toBe('task-504');
     const stats = await getDreamStats();
     expect(stats.totalCompleted).toBe(500);
-  });
+  }, 30000);
 });

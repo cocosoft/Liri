@@ -17,10 +17,9 @@ import { sendBadRequest } from './session-handlers-utils';
 import { sendJsonPayload } from './jsonResponse';
 import { getSessionProjectionPersistentCache } from './session-log-projection-cache';
 import { REQUEST_URL_PARSE_BASE } from '@openliri/kernel';
+import { parseGlobalEventSearchParams } from './session-global-event-search-params';
 
 const logger = getLogger('infra:http:session-global-event-search');
-const VALID_KINDS = new Set(['message', 'tool']);
-const VALID_SURFACES = new Set(['current', 'shadowed', 'log-only']);
 
 /**
  * GET /v1/sessions/search/events?q=&kinds=&types=&limit=&cursor=&moduleType=
@@ -33,53 +32,21 @@ export async function handleSearchAllSessionsEvents(
 ): Promise<void> {
   try {
     const url = new URL(req.url ?? '/', REQUEST_URL_PARSE_BASE);
-    const q = (url.searchParams.get('q') ?? '').trim();
-    if (!q) {
-      sendBadRequest(res, '缺少搜索关键词 q');
+    const parsedParams = parseGlobalEventSearchParams(url);
+    if (!parsedParams.ok) {
+      sendBadRequest(res, parsedParams.message);
       return;
     }
-    const limitRaw = url.searchParams.get('limit');
-    let limit = 20;
-    if (limitRaw !== null) {
-      const parsed = Number.parseInt(limitRaw, 10);
-      if (!Number.isFinite(parsed) || parsed <= 0) {
-        sendBadRequest(res, 'limit must be a positive integer');
-        return;
-      }
-      limit = Math.min(parsed, 100);
-    }
-    const kindsRaw = url.searchParams.get('kinds');
-    const kinds = kindsRaw
-      ? kindsRaw
-          .split(',')
-          .map((k) => k.trim())
-          .filter(Boolean)
-      : undefined;
-    if (kinds && kinds.some((k) => !VALID_KINDS.has(k))) {
-      sendBadRequest(res, 'kinds 仅支持 message/tool');
-      return;
-    }
-    const typesRaw = url.searchParams.get('types');
-    const types = typesRaw
-      ? typesRaw
-          .split(',')
-          .map((t) => t.trim())
-          .filter(Boolean)
-      : undefined;
-    const surfacesRaw = url.searchParams.get('surface');
-    const surfaces = surfacesRaw
-      ? surfacesRaw
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean)
-      : undefined;
-    if (surfaces && surfaces.some((s) => !VALID_SURFACES.has(s))) {
-      sendBadRequest(res, 'surface 仅支持 current/shadowed/log-only');
-      return;
-    }
-    const cursor = url.searchParams.get('cursor') ?? undefined;
-    const moduleType = (url.searchParams.get('moduleType') ?? '').trim();
-    const includeArchived = url.searchParams.get('includeArchived') === 'true';
+    const {
+      q,
+      limit,
+      kinds,
+      types,
+      surfaces,
+      cursor,
+      moduleType,
+      includeArchived,
+    } = parsedParams.params;
     const coreAPI = getCoreAPI();
     await coreAPI.ensureSessionsLoaded();
     const sessions = await coreAPI.listSessions();

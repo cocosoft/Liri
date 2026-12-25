@@ -101,6 +101,7 @@ import {
   handleUpsertSessionAttachment,
 } from '../session-attachments-handler';
 import { handleSearchAllSessionsEvents } from '../session-global-event-search-handler';
+import { handleStreamAllSessionsEvents } from '../session-global-event-search-stream-handler';
 import {
   handleArchiveSession,
   handleGetSessionLineage,
@@ -641,6 +642,13 @@ async function dispatchSessionAuxiliaryObservabilityRoutes(
     url.match(/^\/v1\/sessions\/import-external(\?.*)?$/)
   ) {
     await handleImportExternalSession(handlerCtx, req, res);
+    return true;
+  }
+  if (
+    method === 'GET' &&
+    url.match(/^\/v1\/sessions\/search\/events\/stream(\?.*)?$/)
+  ) {
+    await handleStreamAllSessionsEvents(handlerCtx, req, res);
     return true;
   }
   if (

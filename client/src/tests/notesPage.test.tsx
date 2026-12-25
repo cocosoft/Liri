@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   restoreSnapshot: vi.fn(),
   listTrash: vi.fn(),
   restoreTrash: vi.fn(),
+  purgeTrash: vi.fn(),
   renameNote: vi.fn(),
   moveNote: vi.fn(),
 }));
@@ -149,6 +150,19 @@ describe("NotesPage", () => {
     fireEvent.click(screen.getByTestId("notes-batch-delete"));
     await waitFor(() => {
       expect(mocks.batchDeleteNotes).toHaveBeenCalledWith(["note-1"]);
+    });
+  });
+
+  it("按标签筛选会带 tag 重新拉取列表", async () => {
+    render(<NotesPage />);
+    await waitFor(() => {
+      expect(screen.getByTestId("notebook-note-note-1")).toBeInTheDocument();
+    });
+    fireEvent.change(screen.getByTestId("notes-tag-filter"), {
+      target: { value: "工作" },
+    });
+    await waitFor(() => {
+      expect(mocks.listNotes).toHaveBeenCalledWith({ tag: "工作" });
     });
   });
 

@@ -362,3 +362,10 @@ export {
   SESSION_FORMAT_V2_GENERATION,
   SESSION_FORMAT_V2_MIGRATIONS,
 } from "./kernel/SessionFormatV2Migration.js";
+export {
+  exportSessionTranscript,
+  type TranscriptMessageInput,
+  type TranscriptExportMeta,
+  type TranscriptExportOptions,
+  type TranscriptExportResult,
+} from "./kernel/SessionTranscriptExport.js";

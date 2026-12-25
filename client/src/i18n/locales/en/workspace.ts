@@ -769,6 +769,7 @@ const enWorkspace = {
     batchRetry: "Retry",
     batchHistory: "Analysis history",
     batchSearchPlaceholder: "Search results…",
+    batchStatusFilter: "Filter by status",
     batchNoMatches: "No matching results",
     batchClear: "Clear history",
     batchCopyAll: "Copy all",

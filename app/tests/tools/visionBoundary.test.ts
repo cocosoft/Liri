@@ -294,6 +294,7 @@ describe('视觉能力域边界（R49）', () => {
     );
     expect(modal).toContain('getVisionDiagnostics');
     expect(modal).toContain('VisionResultCard');
+    expect(modal).toContain('common.refresh');
     expect(read('client/src/components/views/MediaPage.tsx')).toContain(
       'VisionDiagnosticsModal'
     );

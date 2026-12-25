@@ -1,0 +1,859 @@
+{
+  "version": 1,
+  "links": [
+    {
+      "file": ".trae/specs/a2a-capability-negotiation.md",
+      "target": "../../app/src/agent/a2a/agentCard.ts"
+    },
+    {
+      "file": ".trae/specs/a2a-capability-negotiation.md",
+      "target": "../../app/src/agent/a2a/agentCard.ts#L103-L109"
+    },
+    {
+      "file": ".trae/specs/a2a-capability-negotiation.md",
+      "target": "../../app/src/agent/a2a/agentCard.ts#L96-L99"
+    },
+    {
+      "file": ".trae/specs/a2a-capability-negotiation.md",
+      "target": "../../app/src/runtime/api/a2aPorts.ts#L22-L35"
+    },
+    {
+      "file": ".trae/specs/a2a-external-exposure.md",
+      "target": "../../app/src/agent/a2a"
+    },
+    {
+      "file": ".trae/specs/a2a-external-exposure.md",
+      "target": "../../app/src/agent/a2a/agentCard.ts#L119"
+    },
+    {
+      "file": ".trae/specs/a2a-external-exposure.md",
+      "target": "../../app/src/agent/a2a/agentCard.ts#L26"
+    },
+    {
+      "file": ".trae/specs/a2a-external-exposure.md",
+      "target": "../../app/src/agent/a2a/agentCard.ts#L26"
+    },
+    {
+      "file": ".trae/specs/a2a-external-exposure.md",
+      "target": "../../app/src/agent/a2a/agentCard.ts#L34"
+    },
+    {
+      "file": ".trae/specs/a2a-external-exposure.md",
+      "target": "../../app/src/agent/a2a/agentCard.ts#L41-L42"
+    },
+    {
+      "file": ".trae/specs/a2a-external-exposure.md",
+      "target": "../../app/src/agent/a2a/agentCard.ts#L80-L100"
+    },
+    {
+      "file": ".trae/specs/a2a-external-exposure.md",
+      "target": "../../app/src/agent/a2a/agentCard.ts#L95-L104"
+    },
+    {
+      "file": ".trae/specs/a2a-external-exposure.md",
+      "target": "../../app/src/agent/a2a/taskStore.ts"
+    },
+    {
+      "file": ".trae/specs/a2a-external-exposure.md",
+      "target": "../../app/src/agent/index.ts#L281-L290"
+    },
+    {
+      "file": ".trae/specs/a2a-external-exposure.md",
+      "target": "../../app/src/agent/services/agentService.ts"
+    },
+    {
+      "file": ".trae/specs/a2a-external-exposure.md",
+      "target": "../../app/src/bridge/ModuleBridgeSetup.ts#L145-L159"
+    },
+    {
+      "file": ".trae/specs/a2a-external-exposure.md",
+      "target": "../../app/src/bridge/ModuleBridgeSetup.ts#L29-L44"
+    },
+    {
+      "file": ".trae/specs/a2a-external-exposure.md",
+      "target": "../../app/src/bridge/ModuleBridgeSetup.ts#L29-L44"
+    },
+    {
+      "file": ".trae/specs/a2a-external-exposure.md",
+      "target": "../../app/src/bridge/ModuleBridgeSetup.ts#L78-L91"
+    },
+    {
+      "file": ".trae/specs/a2a-external-exposure.md",
+      "target": "../../app/src/config/ConfigManager.ts#L1420-L1421"
+    },
+    {
+      "file": ".trae/specs/a2a-external-exposure.md",
+      "target": "../../app/src/core/boot/BootPipelineIntegrator.ts#L246"
+    },
+    {
+      "file": ".trae/specs/a2a-external-exposure.md",
+      "target": "./architecture-benchmark-20260928.md"
+    },
+    {
+      "file": ".trae/specs/a2a-external-exposure.md",
+      "target": "./liri-upgrade-plan-20260928.md"
+    },
+    {
+      "file": ".trae/specs/api-metrics-surface.md",
+      "target": "../dev_docs/20260922/trajectory-benchmark/TR-12-TR-14-决策记录.md"
+    },
+    {
+      "file": ".trae/specs/browser-use-and-computer-use-completion.md",
+      "target": "../../app/src/tools/BrowserTool/PlaywrightDriver.ts"
+    },
+    {
+      "file": ".trae/specs/channel-process-isolation.md",
+      "target": "../../app/src/channels/bootstrap/ChannelBootstrapper.ts#L104"
+    },
+    {
+      "file": ".trae/specs/channel-process-isolation.md",
+      "target": "../../app/src/channels/bootstrap/ChannelBootstrapper.ts#L86-L134"
+    },
+    {
+      "file": ".trae/specs/channel-process-isolation.md",
+      "target": "../../app/src/channels/bridge/ChannelBridgeAdapter.ts#L198"
+    },
+    {
+      "file": ".trae/specs/channel-process-isolation.md",
+      "target": "../../app/src/channels/monitoring/ChannelRealtimeMonitor.ts#L113"
+    },
+    {
+      "file": ".trae/specs/channel-process-isolation.md",
+      "target": "../../app/src/channels/registry/ChannelRegistry.ts#L14-L21"
+    },
+    {
+      "file": ".trae/specs/channel-process-isolation.md",
+      "target": "../../app/src/channels/routing/messageRouter.ts#L278"
+    },
+    {
+      "file": ".trae/specs/channel-process-isolation.md",
+      "target": "../../app/src/channels/setupChannels.ts#L495"
+    },
+    {
+      "file": ".trae/specs/channel-process-isolation.md",
+      "target": "../../app/src/channels/setupChannels.ts#L661"
+    },
+    {
+      "file": ".trae/specs/channel-process-isolation.md",
+      "target": "../../app/src/sandbox/PluginHealthMonitor.ts#L97"
+    },
+    {
+      "file": ".trae/specs/channel-process-isolation.md",
+      "target": "../../app/src/sandbox/WorkerSandbox.ts#L68"
+    },
+    {
+      "file": ".trae/specs/channel-process-isolation.md",
+      "target": "./liri-upgrade-plan-20260928.md"
+    },
+    {
+      "file": ".trae/specs/compaction-duplicate-subsystems.md",
+      "target": "../app/src/compaction/AutoCompactService.ts"
+    },
+    {
+      "file": ".trae/specs/compaction-duplicate-subsystems.md",
+      "target": "../app/src/compaction/CompactOrchestrator.ts"
+    },
+    {
+      "file": ".trae/specs/compaction-duplicate-subsystems.md",
+      "target": "../app/src/compaction/index.ts"
+    },
+    {
+      "file": ".trae/specs/compaction-duplicate-subsystems.md",
+      "target": "../app/src/compaction/index.ts"
+    },
+    {
+      "file": ".trae/specs/compaction-duplicate-subsystems.md",
+      "target": "../app/src/compaction/microCompact.ts"
+    },
+    {
+      "file": ".trae/specs/compaction-duplicate-subsystems.md",
+      "target": "../app/src/compaction/postCompactCleanup.ts"
+    },
+    {
+      "file": ".trae/specs/compaction-duplicate-subsystems.md",
+      "target": "../app/src/compaction/strategies/SnipCompactStrategy.ts"
+    },
+    {
+      "file": ".trae/specs/compaction-duplicate-subsystems.md",
+      "target": "../app/src/context/compaction/CompactionOrchestrator.ts"
+    },
+    {
+      "file": ".trae/specs/compaction-duplicate-subsystems.md",
+      "target": "./liri-optimization-plan-20260926.md"
+    },
+    {
+      "file": ".trae/specs/error-handler-core-sink.md",
+      "target": "../app/src/core/spi/LoggerService.ts"
+    },
+    {
+      "file": ".trae/specs/error-handler-core-sink.md",
+      "target": "../app/src/error/handleError.ts"
+    },
+    {
+      "file": ".trae/specs/error-handler-core-sink.md",
+      "target": "../app/src/error/handleError.ts"
+    },
+    {
+      "file": ".trae/specs/error-handler-core-sink.md",
+      "target": "../app/tests/error/errorLogLevel.test.ts"
+    },
+    {
+      "file": ".trae/specs/eval-framework-a-group.md",
+      "target": "../app/src/chat/pipeline/StreamPipeline.ts#L477-L491"
+    },
+    {
+      "file": ".trae/specs/eval-framework-a-group.md",
+      "target": "../app/src/chat/ReActToolLoop.ts#L1152-L1164"
+    },
+    {
+      "file": ".trae/specs/eval-framework-a-group.md",
+      "target": "../app/src/evals/sandbox.ts"
+    },
+    {
+      "file": ".trae/specs/eval-framework-a-group.md",
+      "target": "../app/src/evals/shieldPlan.ts"
+    },
+    {
+      "file": ".trae/specs/eval-framework-a-group.md",
+      "target": "../app/src/tools/pathShield.ts"
+    },
+    {
+      "file": ".trae/specs/eval-framework-a-group.md",
+      "target": "../app/src/tools/shieldGuard.ts"
+    },
+    {
+      "file": ".trae/specs/eval-framework-a-group.md",
+      "target": "../app/src/tools/ToolRegistry.ts"
+    },
+    {
+      "file": ".trae/specs/eval-task-source-expansion.md",
+      "target": "../../app/src/evals/repoSnapshot.ts"
+    },
+    {
+      "file": ".trae/specs/eval-task-source-expansion.md",
+      "target": "../../app/src/evals/tasks/source-derived.ts"
+    },
+    {
+      "file": ".trae/specs/execution-lifecycle-ownership.md",
+      "target": "../../app/src/execution/errors.ts"
+    },
+    {
+      "file": ".trae/specs/execution-lifecycle-ownership.md",
+      "target": "../../app/src/execution/ExecutionLease.ts"
+    },
+    {
+      "file": ".trae/specs/execution-lifecycle-ownership.md",
+      "target": "../../app/src/execution/ExecutionManager.ts"
+    },
+    {
+      "file": ".trae/specs/execution-lifecycle-ownership.md",
+      "target": "../../app/src/execution/index.ts"
+    },
+    {
+      "file": ".trae/specs/execution-lifecycle-ownership.md",
+      "target": "../../app/src/execution/types.ts"
+    },
+    {
+      "file": ".trae/specs/exploration-discovery-assessment.md",
+      "target": "../../app/src/query/ReActLoop.ts#L60"
+    },
+    {
+      "file": ".trae/specs/governance-g-group.md",
+      "target": "../app/src/components/ui/ToolUIRegistry.ts#L143-L150"
+    },
+    {
+      "file": ".trae/specs/governance-g-group.md",
+      "target": "../app/src/sandbox/landlock/config.ts"
+    },
+    {
+      "file": ".trae/specs/governance-g-group.md",
+      "target": "../app/src/tools/bash/bashLandlockExec.ts"
+    },
+    {
+      "file": ".trae/specs/governance-g-group.md",
+      "target": "../app/src/tools/bash/bashLandlockGap.ts"
+    },
+    {
+      "file": ".trae/specs/governance-g-group.md",
+      "target": "../app/src/tools/bash/BashTool.ts"
+    },
+    {
+      "file": ".trae/specs/governance-g-group.md",
+      "target": "../app/src/tools/bash/BashTool.ts"
+    },
+    {
+      "file": ".trae/specs/governance-g-group.md",
+      "target": "../app/src/tools/bash/BashTool.ts#L658-L661"
+    },
+    {
+      "file": ".trae/specs/governance-g-group.md",
+      "target": "../app/src/tools/bash/UI.tsx"
+    },
+    {
+      "file": ".trae/specs/landlock-net-policy-two-state.md",
+      "target": "../../app/src/sandbox/landlock/index.ts"
+    },
+    {
+      "file": ".trae/specs/landlock-net-policy-two-state.md",
+      "target": "../../app/src/sandbox/landlock/LandlockPolicyBuilder.ts"
+    },
+    {
+      "file": ".trae/specs/landlock-net-policy-two-state.md",
+      "target": "../../app/src/sandbox/landlock/native/main.c"
+    },
+    {
+      "file": ".trae/specs/landlock-net-policy-two-state.md",
+      "target": "../../app/src/sandbox/landlock/native/README.md"
+    },
+    {
+      "file": ".trae/specs/landlock-net-policy-two-state.md",
+      "target": "../../app/src/sandbox/landlock/runWithLandlock.ts"
+    },
+    {
+      "file": ".trae/specs/landlock-net-policy-two-state.md",
+      "target": "../../app/src/sandbox/landlock/types.ts"
+    },
+    {
+      "file": ".trae/specs/landlock-net-policy-two-state.md",
+      "target": "../../app/src/tools/bash/bashLandlockExec.ts"
+    },
+    {
+      "file": ".trae/specs/landlock-net-policy-two-state.md",
+      "target": "../../app/src/tools/CodeRunner/LinuxSandboxRunner.ts"
+    },
+    {
+      "file": ".trae/specs/macos-sandbox-exec.md",
+      "target": "../../app/src/sandbox/landlock/config.ts#L26-L35"
+    },
+    {
+      "file": ".trae/specs/macos-sandbox-exec.md",
+      "target": "../../app/src/sandbox/landlock/config.ts#L48-L75"
+    },
+    {
+      "file": ".trae/specs/macos-sandbox-exec.md",
+      "target": "../../app/src/sandbox/sandboxExecutionSignal.ts#L122-L128"
+    },
+    {
+      "file": ".trae/specs/macos-sandbox-exec.md",
+      "target": "../../app/src/sandbox/sandboxExecutionSignal.ts#L127"
+    },
+    {
+      "file": ".trae/specs/macos-sandbox-exec.md",
+      "target": "../../app/src/tools/bash/bashLandlockExec.ts#L244-L288"
+    },
+    {
+      "file": ".trae/specs/macos-sandbox-exec.md",
+      "target": "../../app/src/tools/bash/bashLandlockExec.ts#L508-L517"
+    },
+    {
+      "file": ".trae/specs/macos-sandbox-exec.md",
+      "target": "../../app/src/tools/bash/bashLandlockExec.ts#L526-L561"
+    },
+    {
+      "file": ".trae/specs/macos-sandbox-exec.md",
+      "target": "../../app/src/tools/CodeRunner/LinuxSandboxRunner.ts#L192"
+    },
+    {
+      "file": ".trae/specs/macos-sandbox-exec.md",
+      "target": "../../app/src/utils/toolContract/Tool.ts#L108-L112"
+    },
+    {
+      "file": ".trae/specs/monitoring-logger-core-spi.md",
+      "target": "../app/src/acp/AcpWsClient.ts"
+    },
+    {
+      "file": ".trae/specs/pathguard-registry-driven-args.md",
+      "target": "../../app/src/query/PathGuard.ts"
+    },
+    {
+      "file": ".trae/specs/pathguard-registry-driven-args.md",
+      "target": "../../app/src/query/PathGuard.ts#L154"
+    },
+    {
+      "file": ".trae/specs/pathguard-registry-driven-args.md",
+      "target": "../../app/src/query/PathGuard.ts#L157-L166"
+    },
+    {
+      "file": ".trae/specs/pathguard-registry-driven-args.md",
+      "target": "../../app/src/query/PathGuard.ts#L169"
+    },
+    {
+      "file": ".trae/specs/pathguard-registry-driven-args.md",
+      "target": "../../app/src/query/PathGuard.ts#L187-L189"
+    },
+    {
+      "file": ".trae/specs/pathguard-registry-driven-args.md",
+      "target": "../../app/src/query/PathGuard.ts#L208-L216"
+    },
+    {
+      "file": ".trae/specs/pathguard-registry-driven-args.md",
+      "target": "../../app/src/query/PathGuard.ts#L212-L233"
+    },
+    {
+      "file": ".trae/specs/pathguard-registry-driven-args.md",
+      "target": "../../app/src/query/PathGuard.ts#L265-L292"
+    },
+    {
+      "file": ".trae/specs/pathguard-registry-driven-args.md",
+      "target": "../../app/src/query/PathGuard.ts#L301-L305"
+    },
+    {
+      "file": ".trae/specs/pathguard-registry-driven-args.md",
+      "target": "../../app/src/query/PathGuard.ts#L305-L307"
+    },
+    {
+      "file": ".trae/specs/pathguard-registry-driven-args.md",
+      "target": "../../app/src/query/PathGuard.ts#L332-L341"
+    },
+    {
+      "file": ".trae/specs/pathguard-registry-driven-args.md",
+      "target": "../../app/src/query/TAORLoop.ts#L498"
+    },
+    {
+      "file": ".trae/specs/pathguard-registry-driven-args.md",
+      "target": "../../app/src/query/TAORLoop.ts#L500-L502"
+    },
+    {
+      "file": ".trae/specs/pathguard-registry-driven-args.md",
+      "target": "../../app/src/query/TAORLoop.ts#L949"
+    },
+    {
+      "file": ".trae/specs/pathguard-registry-driven-args.md",
+      "target": "../../app/src/query/tool-constants.ts"
+    },
+    {
+      "file": ".trae/specs/pathguard-registry-driven-args.md",
+      "target": "../../app/src/query/tool-constants.ts#L40-L41"
+    },
+    {
+      "file": ".trae/specs/pathguard-registry-driven-args.md",
+      "target": "../../app/src/query/tool-constants.ts#L70-L78"
+    },
+    {
+      "file": ".trae/specs/pathguard-registry-driven-args.md",
+      "target": "./architecture-benchmark-20260928.md"
+    },
+    {
+      "file": ".trae/specs/pathguard-registry-driven-args.md",
+      "target": "./liri-optimization-plan-20260926.md"
+    },
+    {
+      "file": ".trae/specs/pathguard-registry-driven-args.md",
+      "target": "./liri-upgrade-plan-20260928.md"
+    },
+    {
+      "file": ".trae/specs/sandbox-b-group.md",
+      "target": "../app/src/sandbox/docker/dockerCli.ts"
+    },
+    {
+      "file": ".trae/specs/sandbox-freeze-reuse.md",
+      "target": "../../app/src/sandbox/SandboxPruner.ts"
+    },
+    {
+      "file": ".trae/specs/sandbox-freeze-reuse.md",
+      "target": "../../app/src/sandbox/SandboxPruner.ts"
+    },
+    {
+      "file": ".trae/specs/session-module-root-cause-remediation-20261221.md",
+      "target": ".trae/specs/session-mxof4d8dda8faa1a8f-root-cause-plan.md"
+    },
+    {
+      "file": ".trae/specs/session-module-root-cause-remediation-20261221.md",
+      "target": "app/src/chat/manager/approvalOrphanReaper.ts"
+    },
+    {
+      "file": ".trae/specs/session-module-root-cause-remediation-20261221.md",
+      "target": "app/src/chat/manager/eventLogStore.ts"
+    },
+    {
+      "file": ".trae/specs/session-module-root-cause-remediation-20261221.md",
+      "target": "app/src/chat/manager/messagePersistence.ts"
+    },
+    {
+      "file": ".trae/specs/session-module-root-cause-remediation-20261221.md",
+      "target": "app/src/chat/manager/narrationStallGuard.ts"
+    },
+    {
+      "file": ".trae/specs/session-module-root-cause-remediation-20261221.md",
+      "target": "app/src/chat/manager/sessionStatusReconcile.ts"
+    },
+    {
+      "file": ".trae/specs/session-module-root-cause-remediation-20261221.md",
+      "target": "app/src/chat/manager/streamResume.ts"
+    },
+    {
+      "file": ".trae/specs/session-module-root-cause-remediation-20261221.md",
+      "target": "app/src/chat/ReActToolLoop.ts"
+    },
+    {
+      "file": ".trae/specs/session-module-root-cause-remediation-20261221.md",
+      "target": "app/src/chat/readReuseCache.ts"
+    },
+    {
+      "file": ".trae/specs/session-module-root-cause-remediation-20261221.md",
+      "target": "app/src/chat/services/ConvergenceDetector.ts"
+    },
+    {
+      "file": ".trae/specs/session-module-root-cause-remediation-20261221.md",
+      "target": "app/src/chat/services/SessionLifecycleManager.ts"
+    },
+    {
+      "file": ".trae/specs/session-module-root-cause-remediation-20261221.md",
+      "target": "app/src/chat/services/sessionMachineGuards.ts"
+    },
+    {
+      "file": ".trae/specs/session-module-root-cause-remediation-20261221.md",
+      "target": "client/src/stores/root-store/sessionSlice.ts"
+    },
+    {
+      "file": ".trae/specs/snapshot-storage-governance.md",
+      "target": "../../app/src/config/ConfigManager.ts#L37"
+    },
+    {
+      "file": ".trae/specs/snapshot-storage-governance.md",
+      "target": "../../app/src/config/ConfigSnapshot.ts#L148-L151"
+    },
+    {
+      "file": ".trae/specs/snapshot-storage-governance.md",
+      "target": "../../app/src/config/ConfigSnapshot.ts#L21"
+    },
+    {
+      "file": ".trae/specs/snapshot-storage-governance.md",
+      "target": "../../app/src/performance/MemorySnapshotService.ts#L84"
+    },
+    {
+      "file": ".trae/specs/snapshot-storage-governance.md",
+      "target": "../../app/src/security/rollback/CleanupManager.ts#L131-L169"
+    },
+    {
+      "file": ".trae/specs/snapshot-storage-governance.md",
+      "target": "../../app/src/security/rollback/CleanupManager.ts#L140-L209"
+    },
+    {
+      "file": ".trae/specs/snapshot-storage-governance.md",
+      "target": "../../app/src/security/rollback/CleanupManager.ts#L145-L147"
+    },
+    {
+      "file": ".trae/specs/snapshot-storage-governance.md",
+      "target": "../../app/src/security/rollback/CleanupManager.ts#L173-L175"
+    },
+    {
+      "file": ".trae/specs/snapshot-storage-governance.md",
+      "target": "../../app/src/security/rollback/CleanupManager.ts#L177"
+    },
+    {
+      "file": ".trae/specs/snapshot-storage-governance.md",
+      "target": "../../app/src/security/rollback/CleanupManager.ts#L187-L196"
+    },
+    {
+      "file": ".trae/specs/snapshot-storage-governance.md",
+      "target": "../../app/src/security/rollback/CleanupManager.ts#L189-L199"
+    },
+    {
+      "file": ".trae/specs/snapshot-storage-governance.md",
+      "target": "../../app/src/security/rollback/CleanupManager.ts#L201-L206"
+    },
+    {
+      "file": ".trae/specs/snapshot-storage-governance.md",
+      "target": "../../app/src/security/rollback/CleanupManager.ts#L215-L219"
+    },
+    {
+      "file": ".trae/specs/snapshot-storage-governance.md",
+      "target": "../../app/src/security/rollback/CleanupManager.ts#L264-L270"
+    },
+    {
+      "file": ".trae/specs/snapshot-storage-governance.md",
+      "target": "../../app/src/security/rollback/CleanupManager.ts#L48-L50"
+    },
+    {
+      "file": ".trae/specs/snapshot-storage-governance.md",
+      "target": "../../app/src/security/rollback/CleanupManager.ts#L49"
+    },
+    {
+      "file": ".trae/specs/snapshot-storage-governance.md",
+      "target": "../../app/src/security/rollback/CleanupManager.ts#L76-L113"
+    },
+    {
+      "file": ".trae/specs/snapshot-storage-governance.md",
+      "target": "../../app/src/security/rollback/RollbackIntegration.ts#L130-L131"
+    },
+    {
+      "file": ".trae/specs/snapshot-storage-governance.md",
+      "target": "../../app/src/security/rollback/SnapshotStorage.ts#L378-L404"
+    },
+    {
+      "file": ".trae/specs/tool-name-compile-time-enum.md",
+      "target": "../../app/src/agent/tool-policy/index.ts"
+    },
+    {
+      "file": ".trae/specs/tool-name-compile-time-enum.md",
+      "target": "../../app/src/constants/toolNames.generated.ts"
+    },
+    {
+      "file": ".trae/specs/tool-name-compile-time-enum.md",
+      "target": "../../app/src/constants/tools.ts"
+    },
+    {
+      "file": ".trae/specs/tool-name-compile-time-enum.md",
+      "target": "../../app/src/constants/tools.ts"
+    },
+    {
+      "file": ".trae/specs/tool-name-compile-time-enum.md",
+      "target": "../../app/src/core/featureFlags.ts#L412"
+    },
+    {
+      "file": ".trae/specs/tool-name-compile-time-enum.md",
+      "target": "../../app/src/query/PathGuard.ts"
+    },
+    {
+      "file": ".trae/specs/tool-name-compile-time-enum.md",
+      "target": "../../app/src/query/PathGuard.ts#L147-L151"
+    },
+    {
+      "file": ".trae/specs/tool-name-compile-time-enum.md",
+      "target": "../../app/src/query/PathGuard.ts#L155-L170"
+    },
+    {
+      "file": ".trae/specs/tool-name-compile-time-enum.md",
+      "target": "../../app/src/query/tool-constants.ts"
+    },
+    {
+      "file": ".trae/specs/tool-name-compile-time-enum.md",
+      "target": "../../app/src/query/tool-constants.ts"
+    },
+    {
+      "file": ".trae/specs/tool-name-compile-time-enum.md",
+      "target": "../../app/src/query/tool-constants.ts"
+    },
+    {
+      "file": ".trae/specs/tool-name-compile-time-enum.md",
+      "target": "../../app/src/sandbox/SandboxPolicy.ts"
+    },
+    {
+      "file": ".trae/specs/tool-name-compile-time-enum.md",
+      "target": "../../app/src/session/SessionGateway.ts"
+    },
+    {
+      "file": ".trae/specs/tool-name-compile-time-enum.md",
+      "target": "../../app/src/tools/FileSearchTool/FileSearchTool.ts#L37"
+    },
+    {
+      "file": ".trae/specs/tool-name-compile-time-enum.md",
+      "target": "../../app/src/tools/orchestration/types.ts"
+    },
+    {
+      "file": ".trae/specs/tool-name-compile-time-enum.md",
+      "target": "../../app/src/tools/SessionsTool/SessionsTool.ts#L56"
+    },
+    {
+      "file": ".trae/specs/tool-name-compile-time-enum.md",
+      "target": "../../app/src/tools/toolNameCodec.ts"
+    },
+    {
+      "file": ".trae/specs/tool-name-compile-time-enum.md",
+      "target": "./liri-upgrade-plan-20260928.md"
+    },
+    {
+      "file": ".trae/specs/tool-name-snake-case-rename.md",
+      "target": "../../app/src/agent/display/index.ts#L85"
+    },
+    {
+      "file": ".trae/specs/tool-name-snake-case-rename.md",
+      "target": "../../app/src/docs/APIDocumentation.ts#L304"
+    },
+    {
+      "file": ".trae/specs/tool-name-snake-case-rename.md",
+      "target": "../../app/src/hooks/postSampling/MemoryExtractionHook.ts#L44"
+    },
+    {
+      "file": ".trae/specs/tool-name-snake-case-rename.md",
+      "target": "../../app/src/mcp/MCPTool.ts#L64"
+    },
+    {
+      "file": ".trae/specs/tool-name-snake-case-rename.md",
+      "target": "../../app/src/query/ReActLoop.ts#L44"
+    },
+    {
+      "file": ".trae/specs/tool-name-snake-case-rename.md",
+      "target": "../../app/src/skills/services/SkillInjectionService.ts#L244"
+    },
+    {
+      "file": ".trae/specs/tool-name-snake-case-rename.md",
+      "target": "../../app/src/tools/AgentTool/agentDisplay.ts#L40"
+    },
+    {
+      "file": ".trae/specs/tool-name-snake-case-rename.md",
+      "target": "../../app/src/tools/AgentTool/AgentToolsetContract.ts"
+    },
+    {
+      "file": ".trae/specs/tool-name-snake-case-rename.md",
+      "target": "../../app/src/tools/AgentTool/constants.ts#L8"
+    },
+    {
+      "file": ".trae/specs/tool-name-snake-case-rename.md",
+      "target": "../../app/src/tools/AgentTool/strategies/VerificationStrategy.ts#L144"
+    },
+    {
+      "file": ".trae/specs/tool-name-snake-case-rename.md",
+      "target": "../../app/src/tools/AgentTool/UI.tsx"
+    },
+    {
+      "file": ".trae/specs/tool-name-snake-case-rename.md",
+      "target": "../../app/src/tools/EnterWorktreeTool/EnterWorktreeTool.ts#L53"
+    },
+    {
+      "file": ".trae/specs/tool-name-snake-case-rename.md",
+      "target": "../../app/src/tools/ExitWorktreeTool/ExitWorktreeTool.ts#L52"
+    },
+    {
+      "file": ".trae/specs/tool-name-snake-case-rename.md",
+      "target": "../../app/src/tools/ListMcpResourcesTool/ListMcpResourcesTool.tsx#L14"
+    },
+    {
+      "file": ".trae/specs/tool-name-snake-case-rename.md",
+      "target": "../../app/src/tools/ListPeersTool/ListPeersTool.ts#L57"
+    },
+    {
+      "file": ".trae/specs/tool-name-snake-case-rename.md",
+      "target": "../../app/src/tools/MonitorTool/MonitorTool.ts#L18"
+    },
+    {
+      "file": ".trae/specs/tool-name-snake-case-rename.md",
+      "target": "../../app/src/tools/ReadMcpResourceTool/ReadMcpResourceTool.tsx#L14"
+    },
+    {
+      "file": ".trae/specs/tool-name-snake-case-rename.md",
+      "target": "../../app/src/tools/SkillTool/constants.ts#L8"
+    },
+    {
+      "file": ".trae/specs/tool-name-snake-case-rename.md",
+      "target": "../../app/src/tools/TraceRecordingTool/TraceRecordingTool.ts#L42"
+    },
+    {
+      "file": ".trae/specs/tool-name-wire-codec.md",
+      "target": "../app/src/services/mcp/normalization.ts"
+    },
+    {
+      "file": ".trae/specs/toolchain-checkpoint-atomic-rollback.md",
+      "target": "../../app/src/chat/types/checkpoint.ts#L4-L15"
+    },
+    {
+      "file": ".trae/specs/toolchain-checkpoint-atomic-rollback.md",
+      "target": "../../app/src/chat/types/checkpoint.ts#L49-L61"
+    },
+    {
+      "file": ".trae/specs/toolchain-checkpoint-atomic-rollback.md",
+      "target": "../../app/src/chat/types/checkpoint.ts#L72"
+    },
+    {
+      "file": ".trae/specs/toolchain-checkpoint-atomic-rollback.md",
+      "target": "../../app/src/chat/types/checkpoint.ts#L73"
+    },
+    {
+      "file": ".trae/specs/toolchain-checkpoint-atomic-rollback.md",
+      "target": "../../app/src/constants/tools.ts#L31-L32"
+    },
+    {
+      "file": ".trae/specs/toolchain-checkpoint-atomic-rollback.md",
+      "target": "../../app/src/constants/tools.ts#L31-L32"
+    },
+    {
+      "file": ".trae/specs/toolchain-checkpoint-atomic-rollback.md",
+      "target": "../../app/src/security/rollback/CleanupManager.ts#L181-L272"
+    },
+    {
+      "file": ".trae/specs/toolchain-checkpoint-atomic-rollback.md",
+      "target": "../../app/src/security/rollback/RollbackIntegration.ts#L28-L39"
+    },
+    {
+      "file": ".trae/specs/toolchain-checkpoint-atomic-rollback.md",
+      "target": "../../app/src/workspaces/apply/WorkspaceSnapshot.ts"
+    },
+    {
+      "file": ".trae/specs/toolchain-checkpoint-atomic-rollback.md",
+      "target": "../../app/src/workspaces/apply/WorkspaceSnapshot.ts#L100-L113"
+    },
+    {
+      "file": ".trae/specs/toolchain-checkpoint-atomic-rollback.md",
+      "target": "../../app/src/workspaces/apply/WorkspaceSnapshot.ts#L11-L12"
+    },
+    {
+      "file": ".trae/specs/toolchain-checkpoint-atomic-rollback.md",
+      "target": "../../app/src/workspaces/apply/WorkspaceSnapshot.ts#L61-L98"
+    },
+    {
+      "file": ".trae/specs/toolchain-checkpoint-atomic-rollback.md",
+      "target": "../../app/src/workspaces/AutonomousRunner.ts#L131"
+    },
+    {
+      "file": ".trae/specs/toolchain-checkpoint-atomic-rollback.md",
+      "target": "../../app/src/workspaces/AutonomousRunner.ts#L71"
+    },
+    {
+      "file": ".trae/specs/toolchain-checkpoint-atomic-rollback.md",
+      "target": "./liri-upgrade-plan-20260928.md"
+    }
+  ],
+  "commands": [
+    {
+      "file": ".trae/rules/architecture-compliance.md",
+      "command": "bun run tsc"
+    },
+    {
+      "file": ".trae/rules/session-budget.md",
+      "command": "bun run lint:x"
+    },
+    {
+      "file": ".trae/specs/knowledge-retrieval-real-corpus-benchmark.md",
+      "command": "bun run src/knowledge/__tests__/benchmark-baseline.ts"
+    },
+    {
+      "file": ".trae/specs/layer-inversion-service-app-app-ui.md",
+      "command": "bun run src/scripts/x.ts"
+    },
+    {
+      "file": ".trae/specs/plan-do-mode.md",
+      "command": "bun run verify:docs"
+    },
+    {
+      "file": "app/docs/安装部署/troubleshooting.md",
+      "command": "bun run clean"
+    },
+    {
+      "file": "app/docs/帮助与支持/faq.md",
+      "command": "bun run clean"
+    },
+    {
+      "file": "app/docs/帮助与支持/troubleshooting.md",
+      "command": "bun run validate-config"
+    },
+    {
+      "file": "app/docs/插件系统/building-plugins.md",
+      "command": "bun run pack"
+    },
+    {
+      "file": "app/docs/快速入门/upgrading.md",
+      "command": "bun run migrate"
+    },
+    {
+      "file": "app/docs/模块开发规范.md",
+      "command": "npm run check-dependencies"
+    },
+    {
+      "file": "app/docs/模块开发规范.md",
+      "command": "npm run lint-modules"
+    },
+    {
+      "file": "app/docs/模块开发规范.md",
+      "command": "npm run migrate-modules"
+    },
+    {
+      "file": "app/docs/模块开发规范.md",
+      "command": "npm run test-coverage"
+    },
+    {
+      "file": "README.md",
+      "command": "bun run directly"
+    }
+  ]
+}

@@ -104,3 +104,24 @@ jobs:
     # README 本地链接可解析（2026-12-19）：防 G-04 断链复发（曾指向不存在的 app/src/daemon/README.md）
     - name: "README local links (check-readme-links)"
       run: bun run scripts/check-readme-links.ts
+
+    # 文档漂移治理（2026-12-25 Phase 0-2）：生成物对拍 + 链接/命令/API/Tauri/配置/工具/README 树
+    - name: "Generated doc inventories (docs:check)"
+      run: bun run docs:check
+
+    - name: "Doc local links (lint:doc-links)"
+      run: bun run lint:doc-links
+    - name: "Doc command refs (lint:doc-commands)"
+      run: bun run lint:doc-commands
+    - name: "Doc API inventory (lint:doc-api)"
+      run: bun run lint:doc-api
+    - name: "Doc Tauri commands (lint:doc-tauri)"
+      run: bun run lint:doc-tauri
+    - name: "Doc config facts (lint:doc-config)"
+      run: bun run lint:doc-config
+    - name: "Doc tools (lint:doc-tools)"
+      run: bun run lint:doc-tools
+    - name: "README structure tree (lint:readme-tree)"
+      run: bun run lint:readme-tree
+    - name: "Doc drift gates (lint:doc-drift)"
+      run: bun run lint:doc-drift

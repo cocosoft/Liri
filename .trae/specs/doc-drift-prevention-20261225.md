@@ -2,7 +2,7 @@
 
 | 项 | 内容 |
 |---|---|
-| 状态 | 方案稿 / 待评审（2026-12-25） |
+| 状态 | ✅ Phase 0–2 已落地（2026-12-25；见文末“实施记录”） |
 | 适用仓库 | Liri（`E:\PY\Documents\CODES\PY_APP`） |
 | 目标 | 建立“事实单一来源 → 自动生成/校验 → 门禁阻断 → 基线收敛 → 发布冻结”的闭环，避免文档再次落后于代码 |
 | 关联审计 | `dev_docs/20261225/Liri发版前全面审计报告-20261225.md`（本机文档面，不入库） |
@@ -281,3 +281,20 @@ release freeze（发版检查清单）
 - [ ] README 结构树同步生成/对拍，中英文结构指纹继续通过。
 - [ ] 新增文档门禁更新 `.trae/rules/coding-standards.md` / `readme-maintenance.md` 引用（如需要，保持规则计数一致）。
 - [ ] 发版前运行 `doc:release-check` 并记录结果到发布记录；基线清零或有到期日例外。
+
+---
+
+## 11. 实施记录（2026-12-25）
+
+Phase 0–2 已完成首版落地（后续按实际运行继续收敛存量基线）：
+
+- **脚本**：
+  - `scripts/doc-drift/core.ts`：扫描/链接/命令/基线公共逻辑（支持 `DOC_DRIFT_REPO_ROOT` 夹具）
+  - `scripts/doc-drift/check.ts`：`links` / `commands` / `api` / `tauri` / `config` / `tools` / `readme-tree` / `all` / `baseline`
+  - `scripts/doc-drift/generate.ts`：生成 `.trae/docs/generated/endpoint-inventory.md` 与 `tauri-commands.md`
+  - `scripts/doc-drift/stale.ts`：依据 `.trae/docs/doc-ownership.json` 的 `doc:stale` 过期预警（默认告警，`--release` 阻断）
+- **命令（`app/package.json`）**：`docs:gen`、`docs:check`、`doc:baseline`/`docs:baseline`、`lint:doc-links`、`lint:doc-commands`、`lint:doc-api`、`lint:doc-tauri`、`lint:doc-config`、`lint:doc-tools`、`lint:readme-tree`、`lint:doc-drift`、`doc:stale`、`doc:release-check`。
+- **CI/本地**：`.github/workflows/doc-gate.yml` 接入 `docs:check` 与各 `lint:doc-*`；`app/package.json#ci` 接入 `docs:check`/`lint:doc-drift`；`app/scripts/setup-git-hooks.ts` 的生成物门禁列表接入 `lint:doc-drift`。
+- **基线/生成物**：`.trae/architecture/doc-drift-baseline.json`（历史归档断链/旧命令存量，只减不增；`--update --reason` 才可收编）；`api-spec.md` 移除 §3.35/§3.36 手写端点附录，改为引用生成物；`TOOLS.md` 任务工具章节改为实际 `task_list`/`task_output`/`task_stop`。
+- **自证测试**：`app/tests/scripts/docDrift.test.ts`（链接/命令/基线差分/Tauri 解析/配置/工具/README 树合成违规夹具）。
+- **当前存量提示**：`doc:stale` 默认告警 README/README.zh-CN/API.md 疑似过期（不阻断日常）；`lint:doc-links`/`lint:doc-commands` 基线为历史 `.trae/specs` 归档文档与旧口径命令示例，需按 owner 逐步清零（生成物不设基线）。

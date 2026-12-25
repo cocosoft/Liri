@@ -1,6 +1,15 @@
 import type { LiriEvent } from '../types/events';
 import { makeEventRevision } from './SessionObservation';
 
+export interface SessionTurnMetadata {
+  files: string[];
+  agents: string[];
+  attachments: string[];
+  mcpTools: string[];
+  webSearches: number;
+  toolCount: number;
+}
+
 export interface SessionTurnOutlineEntry {
   turnIndex: number;
   turnId?: string;
@@ -9,6 +18,8 @@ export interface SessionTurnOutlineEntry {
   status: 'open' | 'settled';
   userPreview: string;
   assistantPreview: string;
+  /** 2026-12-25（对标 Codex turn_metadata_extractors）：从事件/工具调用派生的结构化元数据 */
+  metadata?: SessionTurnMetadata;
 }
 
 export interface SessionTurnOutline {
@@ -25,6 +36,55 @@ function preview(text: string): string {
   return normalized.length > PREVIEW_MAX
     ? `${normalized.slice(0, PREVIEW_MAX)}…`
     : normalized;
+}
+
+function createTurnMetadata(): SessionTurnMetadata {
+  return {
+    files: [],
+    agents: [],
+    attachments: [],
+    mcpTools: [],
+    webSearches: 0,
+    toolCount: 0,
+  };
+}
+
+function pushUnique(list: string[], value: string): void {
+  if (!list.includes(value)) list.push(value);
+}
+
+function collectAttachmentLabels(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const labels: string[] = [];
+  for (const item of value) {
+    if (typeof item === 'string' && item.trim().length > 0) {
+      labels.push(item.trim());
+      continue;
+    }
+    if (!item || typeof item !== 'object') continue;
+    const record = item as Record<string, unknown>;
+    for (const key of ['name', 'filename', 'fileName', 'path', 'url', 'id']) {
+      const candidate = record[key];
+      if (typeof candidate === 'string' && candidate.trim().length > 0) {
+        labels.push(candidate.trim());
+        break;
+      }
+    }
+  }
+  return labels;
+}
+
+function collectToolPaths(args: unknown): string[] {
+  if (!args || typeof args !== 'object' || Array.isArray(args)) return [];
+  const record = args as Record<string, unknown>;
+  const paths: string[] = [];
+  for (const key of ['path', 'file_path']) {
+    const value = record[key];
+    if (typeof value === 'string' && value.trim().length > 0) {
+      paths.push(value.trim());
+    }
+  }
+  return paths;
 }
 
 /**
@@ -61,6 +121,7 @@ export function deriveSessionTurnOutline(
         status: 'open',
         userPreview: '',
         assistantPreview: '',
+        metadata: createTurnMetadata(),
       };
       entries.push(current);
       byTurn.set(turnNo, current);
@@ -74,6 +135,29 @@ export function deriveSessionTurnOutline(
         currentTurnKey,
         (userTextByTurn.get(currentTurnKey) ?? '') + content
       );
+      const meta = current.metadata ?? createTurnMetadata();
+      for (const label of collectAttachmentLabels(data.attachments)) {
+        pushUnique(meta.attachments, label);
+      }
+      current.metadata = meta;
+    } else if (ev.type === 'assistant/tool_call') {
+      if (!current) continue;
+      const meta = current.metadata ?? createTurnMetadata();
+      meta.toolCount += 1;
+      const name = typeof data.name === 'string' ? data.name.trim() : '';
+      if (name.startsWith('mcp__')) pushUnique(meta.mcpTools, name);
+      if (/^(agent|subagent|task)(_|$)/i.test(name)) {
+        pushUnique(meta.agents, name);
+      }
+      if (name === 'web_search' || name === 'web_fetch') {
+        meta.webSearches += 1;
+      }
+      if (name === 'file_edit' || name === 'file_write') {
+        for (const filePath of collectToolPaths(data.args)) {
+          pushUnique(meta.files, filePath);
+        }
+      }
+      current.metadata = meta;
     } else if (ev.type === 'assistant/text') {
       if (!current) continue;
       const content = typeof data.content === 'string' ? data.content : '';

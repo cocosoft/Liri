@@ -136,7 +136,7 @@ describe('SessionLogPersistentCache 持久化投影缓存', () => {
       expect(await cache.get('stats', id)).toBeUndefined();
       await cache.set('stats', id, { n: 2 });
       const files = await readdir(dir);
-      expect(files.some((f) => f.includes('.v3.'))).toBe(true);
+      expect(files.some((f) => f.includes('.v4.'))).toBe(true);
       const fresh = new SessionLogPersistentCache<{ n: number }>(dir);
       expect(await fresh.get('stats', id)).toEqual({ n: 2 });
     } finally {

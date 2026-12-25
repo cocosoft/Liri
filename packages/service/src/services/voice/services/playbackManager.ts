@@ -41,6 +41,49 @@ export type PlaybackEventCallback = (
 // WAV 文件头长度已统一到真源 `./audioUtils`（硬编码治理「同名常量」B2b）。
 
 /**
+ * 线性插值重采样 PCM16（支持多声道交错），保证播放端按配置采样率播放。
+ */
+function resamplePcm16(
+  pcm: Buffer,
+  sourceRate: number,
+  targetRate: number,
+  channels: number
+): Buffer {
+  if (
+    sourceRate === targetRate ||
+    sourceRate <= 0 ||
+    targetRate <= 0 ||
+    channels <= 0
+  ) {
+    return pcm;
+  }
+  const bytesPerFrame = channels * 2;
+  const sourceFrames = Math.floor(pcm.length / bytesPerFrame);
+  if (sourceFrames <= 1) return pcm;
+  const targetFrames = Math.max(
+    1,
+    Math.round((sourceFrames * targetRate) / sourceRate)
+  );
+  const out = Buffer.alloc(targetFrames * bytesPerFrame);
+  for (let i = 0; i < targetFrames; i++) {
+    const srcPos = (i * sourceRate) / targetRate;
+    const i0 = Math.min(Math.floor(srcPos), sourceFrames - 1);
+    const i1 = Math.min(i0 + 1, sourceFrames - 1);
+    const frac = srcPos - i0;
+    for (let c = 0; c < channels; c++) {
+      const s0 = pcm.readInt16LE(i0 * bytesPerFrame + c * 2);
+      const s1 = pcm.readInt16LE(i1 * bytesPerFrame + c * 2);
+      const value = Math.max(
+        -32768,
+        Math.min(32767, Math.round(s0 + (s1 - s0) * frac))
+      );
+      out.writeInt16LE(value, i * bytesPerFrame + c * 2);
+    }
+  }
+  return out;
+}
+
+/**
  * PlaybackManager — 音频播放管理器
  *
  * 封装 PCMAudioPlayer 的完整生命周期，
@@ -123,11 +166,22 @@ export class PlaybackManager {
     audioData: Buffer,
     audioFormat?: string
   ): Promise<Buffer> {
-    if (audioFormat === 'wav' || audioFormat === 'pcm') {
-      // WAV 格式：使用 decodeWav 解析头部并提取 PCM 数据
+    if (audioFormat === 'pcm') {
+      // 裸 PCM 已由调用方按目标格式提供：不剥头、不再转换
+      return audioData;
+    }
+
+    if (audioFormat === 'wav') {
+      // WAV 格式：使用 decodeWav 解析头部并提取 PCM 数据，按源采样率重采样到播放器配置
       const decoded = decodeWav(audioData);
       if (decoded) {
-        return decoded.pcmData;
+        const pcm = decoded.pcmData;
+        return resamplePcm16(
+          pcm,
+          decoded.sampleRate,
+          this.config.sampleRate,
+          decoded.channels
+        );
       }
       // 无法解析 WAV 头部时，回退到直接剥离 44 字节
       logger.warn('PlaybackManager · decodeWav 失败，使用固定偏移剥离 WAV 头');

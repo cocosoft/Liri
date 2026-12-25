@@ -168,6 +168,8 @@ interface ToolExecOpts {
     toolUseID: string;
     data: Record<string, unknown>;
   }) => void;
+  /** PTC：本轮模型可见工具名（wire-safe） */
+  visibleToolNames?: readonly string[];
 }
 
 /**
@@ -625,6 +627,18 @@ export function wireChatFacades(host: FacadeWiringHost): void {
     readSessionEvents: (sid, query) =>
       host._eventLogStore.readSessionEvents(sid, query),
     appendStreamEvent: (sid, event) => host.appendStreamEvent(sid, event),
+    // PTC（2026-12-25）：子调用走 ToolExecutionService 完整管线（延迟读取，服务稍后装配）
+    executeSubTool: (req) => {
+      const service = host._toolExecutionService;
+      if (!service) {
+        return Promise.resolve({
+          ok: false,
+          error: 'tool execution service unavailable (fail-closed)',
+          errorCode: 'TOOL_REGISTRY_UNAVAILABLE',
+        });
+      }
+      return service.executeSubToolCall(req);
+    },
   });
 
   // 第三阶段收敛：初始化工具执行服务

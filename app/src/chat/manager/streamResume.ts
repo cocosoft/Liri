@@ -120,6 +120,8 @@ export interface ResumeExecuteToolOptions {
     toolUseID: string;
     data: Record<string, unknown>;
   }) => void;
+  /** PTC：本轮模型可见工具名（wire-safe） */
+  visibleToolNames?: readonly string[];
 }
 
 /** 续跑需要的状态机最小面（真实类型 `SessionStateMachine`；测试可传替身） */
@@ -1003,7 +1005,12 @@ export class ChatStreamResume {
         executeTool: (tc: ParsedToolCall, opts: unknown) =>
           deps.executeTool(
             { id: tc.id, name: tc.name, arguments: tc.arguments, sessionId },
-            opts as ResumeExecuteToolOptions
+            {
+              ...(opts as ResumeExecuteToolOptions),
+              visibleToolNames: toolDefinitions
+                .map((t) => t.function?.name ?? '')
+                .filter((n): n is string => n.length > 0),
+            }
           ),
         pendingInteractions: deps.pendingInteractions,
         loopDetector: deps.getLoopDetector(sessionId),

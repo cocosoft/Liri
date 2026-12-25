@@ -71,7 +71,12 @@ import { tryHandleLocalQueryTool } from './localQueryTools';
 // T3 stage 2（2026-11-17）：入口预检守卫（渠道来源 Taint / 用户「拒绝」终态）
 import { evaluateToolPreflight } from './toolPreflight';
 // T3 stage 3（2026-11-17）：权限闸门（注入断言 / authorizeToolCall / ask·deny 四出口）
-import { applyToolPermissionGate } from './permissionGate';
+import {
+  applyToolPermissionGate,
+  SUBCALL_APPROVAL_REQUIRED_REASON,
+  type ToolPermissionGateOutcome,
+} from './permissionGate';
+import { ToolExecutionStatus } from '@openliri/infra/utils/toolContract/ToolResult';
 // T3 stage 4（2026-11-17）：图像输入路径守卫（补全 / 最接近修正 / 无参照拒绝）
 import { guardImageInputPath } from './imagePathGuard';
 // T3 stage 5（2026-11-17）：文件操作前回滚追踪（fire-and-forget）
@@ -105,6 +110,7 @@ import type {
   ToolResultImage,
   ToolIntegration,
 } from '@modules/session/types/tool.js';
+import type { ToolUseContext } from '@openliri/infra/utils/toolContract/Tool';
 import type { ChatSession } from '@modules/session/types/session.js';
 import type { ImageContextService } from '../services/ImageContextService.js';
 import type { RollbackIntegration } from '@openliri/infra/security';
@@ -715,6 +721,382 @@ export class ToolExecutionService {
     }
   }
 
+  /**
+   * 权限闸门依赖面（顶层执行与 PTC 子调用**共用同一份**，避免两套判定口径漂移）。
+   */
+  private _applyPermissionGate(params: {
+    toolCall: { id: string; name: string; sessionId?: string };
+    args: Record<string, unknown>;
+    executionCwd: string;
+    suppressApproval?: boolean;
+  }): Promise<ToolPermissionGateOutcome> {
+    const { toolCall, args, executionCwd } = params;
+    return applyToolPermissionGate({
+      toolCall,
+      args,
+      executionCwd,
+      ...(params.suppressApproval ? { suppressApproval: true } : {}),
+      deps: {
+        getPermissionManager: () =>
+          this.deps.getPermissionManager() as
+            | ToolPermissionPort
+            | null
+            | undefined,
+        resolveRegisteredTool: (name) => this._resolveRegisteredTool(name),
+        getSessionApprovalMode: this.deps.getSessionApprovalMode,
+        getSessionPermissionMode: this.deps.getSessionPermissionMode,
+        getSessionSandboxPermissionLevel:
+          this.deps.getSessionSandboxPermissionLevel,
+        getCurrentTurn: this.deps.getCurrentTurn,
+        getSessionWorkspacePath: (sessionId) =>
+          this.deps.getSessionWorkspacePath(sessionId),
+        getSessionWorkspaceRoots: this.deps.getSessionWorkspaceRoots,
+        getSessionAutonomy: this.deps.getSessionAutonomy,
+        isCommandApproved: (name, callArgs, sessionId, fingerprint) =>
+          this.deps.isCommandApproved(name, callArgs, sessionId, fingerprint),
+        workspaceRootsHint: (sessionId, callArgs) =>
+          this._workspaceRootsHint(
+            sessionId,
+            callArgs,
+            toolCall.name,
+            executionCwd
+          ),
+        resolveNonIdempotentRetryReason: (name, callArgs, sessionId) =>
+          this._resolveNonIdempotentRetryReason(name, callArgs, sessionId),
+        resolveIntentText: (sessionId) => this._resolveIntentText(sessionId),
+        awaitingApprovalStatus: TRANSIENT_AWAITING_APPROVAL,
+        // Q1（2026-11-30）：发卡前可执行性预检 —— 批准也执行不了的命令不建卡
+        previewApprovalBlock: (name, callArgs) =>
+          getApprovalPreview(name)?.(callArgs) ?? null,
+      },
+    });
+  }
+
+  /**
+   * PTC（2026-12-25）：**子调用执行端口** —— 复用顶层完整管线
+   * （shield/禁用/策略/权限/审批策略/边界/回滚/图像守卫），但：
+   * - 命中 `ask` 不建审批卡（`suppressApproval`）⇒ 返回 `APPROVAL_REQUIRED`；
+   * - 不写顶层 tool/result 消息、不触发顶层审批/通知事件；
+   * - 供 `code_run` 的 `tools.*` / `__liriRuntime.callTool` 经宿主注入调用。
+   */
+  async executeSubToolCall(req: {
+    parentToolCallId: string;
+    parentContext: ToolUseContext;
+    toolName: string;
+    args: Record<string, unknown>;
+    sessionId?: string;
+    toolCallId: string;
+    onProgress?: (progress: {
+      toolUseID: string;
+      data: Record<string, unknown>;
+    }) => void;
+  }): Promise<{
+    ok: boolean;
+    result?: unknown;
+    error?: string;
+    errorCode?: string;
+    failureKind?: ToolFailureKind;
+  }> {
+    const toolCall: ToolCall = {
+      id: req.toolCallId,
+      name: req.toolName,
+      arguments: req.args ?? {},
+      sessionId: req.sessionId,
+    };
+    let args: Record<string, unknown> = req.args ?? {};
+
+    // 1) 入口预检（不可信来源 / 用户拒绝终态）
+    const preflight = evaluateToolPreflight({
+      toolCall,
+      isUntrustedSession: () => this._isUntrustedSession(req.sessionId),
+    });
+    if (preflight) return this._toSubcallOutcome(preflight);
+
+    // 2) 未知工具 fail-fast（先于权限链）
+    const registeredTool = this._resolveRegisteredTool(req.toolName);
+    if (!registeredTool) {
+      return {
+        ok: false,
+        error: `Tool ${req.toolName} not found`,
+        errorCode: 'UNKNOWN_TOOL',
+        failureKind: 'not_found',
+      };
+    }
+
+    const sessionWorkspacePath = this.deps.getSessionWorkspacePath(
+      req.sessionId
+    );
+    const cwdDecision = resolveToolCwd(sessionWorkspacePath, undefined, {
+      sessionId: req.sessionId,
+    });
+    const permissionManager = this.deps.getPermissionManager() as
+      | ToolPermissionPort
+      | null
+      | undefined;
+    // 3) 严格工作区边界前置预检（与顶层一致）
+    if (permissionManager) {
+      const boundaryPrecheck = await precheckWorkspaceBoundaryBeforePermission({
+        toolCall,
+        args,
+        sessionWorkspacePath: sessionWorkspacePath ?? undefined,
+        permissionMode: resolveEffectiveMode(
+          this.deps.getSessionPermissionMode?.(req.sessionId),
+          permissionManager.getMode?.() ?? PermissionMode.DEFAULT
+        ),
+        deps: this._workspaceBoundaryDeps(),
+      });
+      if (boundaryPrecheck) return this._toSubcallOutcome(boundaryPrecheck);
+    }
+
+    // 4) 完整权限闸门（抑制 Inbox 提交，命中 ask 返回 APPROVAL_REQUIRED）
+    const permissionGate = await this._applyPermissionGate({
+      toolCall,
+      args,
+      executionCwd: cwdDecision.cwd,
+      suppressApproval: true,
+    });
+    if (permissionGate.result) {
+      return this._toSubcallOutcome(permissionGate.result);
+    }
+    const effectivePermissionMode = permissionGate.effectivePermissionMode;
+
+    // 5) 图像输入路径守卫（可能与顶层同样补齐/修正入参）
+    const imageGuard = await guardImageInputPath({
+      toolCall,
+      args,
+      deps: {
+        imageContextService: this.deps.imageContextService,
+        getSession: (sessionId) => this.deps.chatSessions.get(sessionId),
+        getSessionWorkspacePath: (sessionId) =>
+          this.deps.getSessionWorkspacePath(sessionId),
+      },
+    });
+    if (imageGuard.result) return this._toSubcallOutcome(imageGuard.result);
+    if (imageGuard.patchedArgs) {
+      args = imageGuard.patchedArgs;
+      toolCall.arguments = imageGuard.patchedArgs;
+    }
+
+    // 6) 回滚 pre-image 追踪
+    await trackFileOpBeforeExecute({
+      toolCall,
+      args,
+      deps: {
+        rollbackIntegrations: this.deps.rollbackIntegrations,
+        getSession: (sessionId) =>
+          this.deps.sessionGateway.getSession(sessionId),
+        getRunningStep: (sessionId) =>
+          taskOrchestrator.getRunningStepForSession(sessionId),
+        getToolBaseDir: (sessionId) =>
+          this.deps.getSessionWorkspacePath(sessionId) ?? resolveProjectRoot(),
+      },
+    });
+
+    // 7) 工作区严格边界守卫
+    const boundaryBlock = await guardWorkspaceBoundary({
+      toolCall,
+      args,
+      sessionWorkspacePath: sessionWorkspacePath ?? undefined,
+      deps: this._workspaceBoundaryDeps(),
+    });
+    if (boundaryBlock) return this._toSubcallOutcome(boundaryBlock);
+
+    // 8) 执行（context 与顶层同源：cwd/env/readFileState/abort/sandbox）
+    const registry = this.deps.getToolRegistry() as unknown as {
+      executeTool: (
+        params: { toolName: string; input: Record<string, unknown> },
+        context: Record<string, unknown>,
+        onProgress?: (progress: {
+          toolUseID: string;
+          data: Record<string, unknown>;
+        }) => void
+      ) => Promise<{
+        data?: unknown;
+        output?: string;
+        error?: string;
+        success?: boolean;
+        metadata?: Record<string, unknown>;
+        requireApproval?: boolean;
+        approvalReason?: string;
+        failureKind?: ToolFailureKind;
+        status?: string;
+      }>;
+    } | null;
+    if (!registry) {
+      return {
+        ok: false,
+        error: 'TOOL_REGISTRY_UNAVAILABLE',
+        errorCode: 'TOOL_REGISTRY_UNAVAILABLE',
+        failureKind: 'env_unavailable',
+      };
+    }
+    const parentAbort = req.parentContext.abortController;
+    const context: Record<string, unknown> = {
+      toolUseId: req.toolCallId,
+      sessionId: req.sessionId,
+      ...(effectivePermissionMode === PermissionMode.BYPASS
+        ? {
+            policyContext: {
+              permissionAuthorized: true,
+              autoApproved: true,
+              permissionMode: effectivePermissionMode,
+            },
+          }
+        : {}),
+      sandbox: resolveSandboxExecutionSignal({
+        modeHint: resolveFileIoToolModeHint(
+          this._resolveRegisteredTool(toolCall.name)?.sandboxLevel
+        ),
+        ...(this.deps.getSessionSandboxPermissionLevel?.(req.sessionId)
+          ? {
+              permissionLevel: this.deps.getSessionSandboxPermissionLevel(
+                req.sessionId
+              ),
+            }
+          : {}),
+      }),
+      options: {
+        cwd: cwdDecision.cwd,
+        workspaceId: this.deps.getSessionWorkspaceId(req.sessionId),
+        env: configManager.envSnapshot(),
+      },
+      readFileState: this.getReadFileStateCache(req.sessionId),
+      ...(parentAbort ? { abortController: parentAbort } : {}),
+      ...(req.parentContext.visibleToolNames
+        ? { visibleToolNames: req.parentContext.visibleToolNames }
+        : {}),
+    };
+
+    let toolResult: Awaited<ReturnType<typeof registry.executeTool>>;
+    try {
+      toolResult = await registry.executeTool(
+        { toolName: req.toolName, input: args },
+        context,
+        req.onProgress
+      );
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : String(error),
+        errorCode: 'CODE_RUN_FAILED',
+        failureKind: 'tool_error',
+      };
+    }
+
+    // 9) 工具内 requireApproval：bypass 直接复跑一次；其余返回 APPROVAL_REQUIRED
+    const needsApproval =
+      toolResult.requireApproval === true ||
+      toolResult.status === (ToolExecutionStatus.REQUIRES_APPROVAL as string);
+    if (needsApproval) {
+      if (effectivePermissionMode === PermissionMode.BYPASS) {
+        try {
+          toolResult = await registry.executeTool(
+            { toolName: req.toolName, input: args },
+            context,
+            req.onProgress
+          );
+        } catch (error) {
+          return {
+            ok: false,
+            error: error instanceof Error ? error.message : String(error),
+            errorCode: 'CODE_RUN_FAILED',
+            failureKind: 'tool_error',
+          };
+        }
+        const stillNeedsApproval =
+          toolResult.requireApproval === true ||
+          toolResult.status ===
+            (ToolExecutionStatus.REQUIRES_APPROVAL as string);
+        if (stillNeedsApproval) {
+          return {
+            ok: false,
+            error: `APPROVAL_REQUIRED: 工具 '${req.toolName}' 在 bypass 复跑后仍要求审批`,
+            errorCode: 'APPROVAL_REQUIRED',
+            failureKind: 'permission_denied',
+          };
+        }
+      } else {
+        return {
+          ok: false,
+          error:
+            `APPROVAL_REQUIRED: 工具 '${req.toolName}' 需要审批` +
+            `（${toolResult.approvalReason || '需要用户确认'}）。` +
+            '程序内不会挂起等待审批；请改用原生工具调用发起审批。',
+          errorCode: 'APPROVAL_REQUIRED',
+          failureKind: 'permission_denied',
+        };
+      }
+    }
+
+    const error = resolveToolFailureText(toolCall.name, toolResult as never);
+    if (error) {
+      const metadata = toolResult.metadata;
+      const reason =
+        typeof metadata?.reason === 'string' ? metadata.reason : undefined;
+      return {
+        ok: false,
+        error,
+        ...(this._errorCodeForSubcall(reason, metadata, toolResult.failureKind)
+          ? {
+              errorCode: this._errorCodeForSubcall(
+                reason,
+                metadata,
+                toolResult.failureKind
+              ),
+            }
+          : {}),
+        ...(toolResult.failureKind
+          ? { failureKind: toolResult.failureKind }
+          : {}),
+      };
+    }
+    return {
+      ok: true,
+      result: toolResult.data ?? toolResult.output ?? null,
+    };
+  }
+
+  private _errorCodeForSubcall(
+    reason: string | undefined,
+    metadata: Record<string, unknown> | undefined,
+    failureKind: ToolFailureKind | undefined
+  ): string | undefined {
+    if (reason === SUBCALL_APPROVAL_REQUIRED_REASON) return 'APPROVAL_REQUIRED';
+    if (reason === 'tool_disabled') return 'TOOL_DISABLED';
+    if (reason === 'policy_denied') return 'POLICY_DENIED';
+    if (reason === 'permission_denied') return 'PERMISSION_DENIED';
+    if (metadata?.permissionDeny) return 'PERMISSION_DENIED';
+    if (failureKind === 'permission_denied') return 'PERMISSION_DENIED';
+    if (failureKind === 'not_found') return 'UNKNOWN_TOOL';
+    return undefined;
+  }
+
+  private _toSubcallOutcome(result: ToolResult): {
+    ok: boolean;
+    result?: unknown;
+    error?: string;
+    errorCode?: string;
+    failureKind?: ToolFailureKind;
+  } {
+    if (result.error) {
+      const metadata = result.metadata;
+      const reason =
+        typeof metadata?.reason === 'string' ? metadata.reason : undefined;
+      const errorCode = this._errorCodeForSubcall(
+        reason,
+        metadata,
+        result.failureKind
+      );
+      return {
+        ok: false,
+        error: result.error,
+        ...(errorCode ? { errorCode } : {}),
+        ...(result.failureKind ? { failureKind: result.failureKind } : {}),
+      };
+    }
+    return { ok: true, result: result.result ?? null };
+  }
+
   /* ===============================================================
    *  execute() — 工具执行入口（原 ChatManager.executeTool）
    * =============================================================== */
@@ -728,6 +1110,8 @@ export class ToolExecutionService {
         toolUseID: string;
         data: Record<string, unknown>;
       }) => void;
+      /** PTC：本轮模型可见工具名（wire-safe；来自本轮 toolDefinitions / 重放快照） */
+      visibleToolNames?: readonly string[];
     }
   ): Promise<ToolResult> {
     const otel = getOTelTracing();
@@ -762,7 +1146,7 @@ export class ToolExecutionService {
       : undefined;
     const runTool = () =>
       runWithActiveSpan(toolSpan, () =>
-        this._executeInternal(toolCall, progressTap)
+        this._executeInternal(toolCall, progressTap, opts?.visibleToolNames)
       );
     const startedAt = Date.now();
     // #5（2026-09-24）：留存本次结果，供 finally 的耗时构成分解读取（工具自报规模/耗时）
@@ -924,7 +1308,8 @@ export class ToolExecutionService {
     onProgress?: (progress: {
       toolUseID: string;
       data: Record<string, unknown>;
-    }) => void
+    }) => void,
+    visibleToolNames?: readonly string[]
   ): Promise<ToolResult> {
     const normalizedToolCall = {
       id: toolCall.id,
@@ -1008,43 +1393,10 @@ export class ToolExecutionService {
       });
       if (boundaryPrecheck) return boundaryPrecheck;
     }
-    const permissionGate = await applyToolPermissionGate({
+    const permissionGate = await this._applyPermissionGate({
       toolCall,
       args: normalizedToolCall.arguments,
       executionCwd: cwdDecision.cwd,
-      deps: {
-        getPermissionManager: () =>
-          this.deps.getPermissionManager() as
-            | ToolPermissionPort
-            | null
-            | undefined,
-        resolveRegisteredTool: (name) => this._resolveRegisteredTool(name),
-        getSessionApprovalMode: this.deps.getSessionApprovalMode,
-        getSessionPermissionMode: this.deps.getSessionPermissionMode,
-        getSessionSandboxPermissionLevel:
-          this.deps.getSessionSandboxPermissionLevel,
-        getCurrentTurn: this.deps.getCurrentTurn,
-        getSessionWorkspacePath: (sessionId) =>
-          this.deps.getSessionWorkspacePath(sessionId),
-        getSessionWorkspaceRoots: this.deps.getSessionWorkspaceRoots,
-        getSessionAutonomy: this.deps.getSessionAutonomy,
-        isCommandApproved: (name, callArgs, sessionId, fingerprint) =>
-          this.deps.isCommandApproved(name, callArgs, sessionId, fingerprint),
-        workspaceRootsHint: (sessionId, callArgs) =>
-          this._workspaceRootsHint(
-            sessionId,
-            callArgs,
-            toolCall.name,
-            cwdDecision.cwd
-          ),
-        resolveNonIdempotentRetryReason: (name, callArgs, sessionId) =>
-          this._resolveNonIdempotentRetryReason(name, callArgs, sessionId),
-        resolveIntentText: (sessionId) => this._resolveIntentText(sessionId),
-        awaitingApprovalStatus: TRANSIENT_AWAITING_APPROVAL,
-        // Q1（2026-11-30）：发卡前可执行性预检 —— 批准也执行不了的命令不建卡
-        previewApprovalBlock: (name, callArgs) =>
-          getApprovalPreview(name)?.(callArgs) ?? null,
-      },
     });
     if (permissionGate.result) return permissionGate.result;
     // P3（2026-11-07，方案 §2.3-4）：会话权限档自动放行的来源（供下方稳态日志标注）
@@ -1134,6 +1486,8 @@ export class ToolExecutionService {
         const context = {
           toolUseId: normalizedToolCall.id,
           sessionId: toolCall.sessionId,
+          // PTC：本轮模型可见工具面（供 code_run 冻结 pinned 快照）
+          ...(visibleToolNames ? { visibleToolNames } : {}),
           // Q3（2026-11-28）：`bypass` 档把"已自动放行"透传给工具 —— 工具内的 **ask 级**
           // 拦截（requireApproval）随之跳过；deny / 硬拦截一律照跑（工具侧既有实现）。
           // 其余档位不注入（`dontAsk` 不得自动执行需要确认的操作）。

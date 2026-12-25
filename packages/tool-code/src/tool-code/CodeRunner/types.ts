@@ -48,12 +48,18 @@ export interface CodeRpcResponse {
 export interface CodeRpcDone {
   method: 'done';
   result?: unknown;
+  /** PTC：inspect 捕获的文本输出 */
+  ptcOutput?: string;
+  /** PTC：inspect 输出是否截断 */
+  ptcTruncated?: boolean;
 }
 
 /** 顶层异常结构化帧（走 stdout，error 响应） */
 export interface CodeRpcErrorFrame {
   method: 'error';
   error: { type: string; message: string; stack?: string };
+  ptcOutput?: string;
+  ptcTruncated?: boolean;
 }
 
 /** 子进程 → 主进程的全部报文形态 */
@@ -99,8 +105,12 @@ export interface CodeValidationResult {
 export interface CodeRunInput {
   /** 编排代码（TypeScript，零 import） */
   code: string;
+  /** 一句话说明程序做什么（PTC，仅日志/摘要，不参与权限） */
+  description?: string;
   /** 语言（首版仅 ts） */
   language?: 'ts';
+  /** 超时（ms；PTC，缺省/上限由工具配置决定） */
+  timeoutMs?: number;
   /** 轮次标记（仅日志，不做状态） */
   round?: number;
 }
@@ -118,6 +128,12 @@ export interface CodeRunResult {
   status: CodeRunStatus;
   /** 结构化结果（done(result) 携带） */
   output?: unknown;
+  /** PTC：inspect 捕获的文本输出（受 50k 限制，不进 outputValue） */
+  ptcOutput?: string;
+  /** PTC：inspect 输出是否被截断 */
+  ptcTruncated?: boolean;
+  /** 结构化错误码（如 CODE_RUN_UNAVAILABLE / SUB_CALL_LIMIT_EXCEEDED） */
+  errorCode?: string;
   /** 错误信息 */
   error?: string;
   /** 结构化错误（顶层异常帧） */
@@ -130,6 +146,7 @@ export interface CodeRunResult {
     argsHash: string;
     truncatedResult?: string;
     ok: boolean;
+    errorCode?: string;
   }>;
   /** 执行耗时（ms） */
   durationMs: number;

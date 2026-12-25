@@ -21,7 +21,9 @@
  * ```
  */
 
-import { spawn, ChildProcess, execFile } from 'child_process';
+import { execFile } from 'child_process';
+import type { ChildProcess } from 'child_process';
+import { getSpawnImpl } from '@openliri/infra/utils/spawnPort';
 import { promisify } from 'util';
 import { tmpdir } from 'os';
 import { join, isAbsolute, dirname } from 'path';
@@ -208,6 +210,9 @@ export class LocalSTTProvider implements STTProvider {
 
   /** 进程是否已就绪（收到 ready 信号） */
   private _workerReady = false;
+
+  /** 启动/运行失败错误（spawn error 等），用于立即打断就绪等待 */
+  private _workerStartError: Error | null = null;
 
   /** 进程是否正在关闭（阻止自动重启） */
   private _disposing = false;
@@ -480,6 +485,7 @@ export class LocalSTTProvider implements STTProvider {
    */
   private async startWorker(): Promise<void> {
     this._workerReady = false;
+    this._workerStartError = null;
 
     // 写入工作进程脚本（仅首次写入，后续复用）
     this.ensureWorkerScript();
@@ -504,10 +510,14 @@ export class LocalSTTProvider implements STTProvider {
       procEnv['HF_ENDPOINT'] = this.config.hfEndpoint;
     }
 
-    const proc = spawn(this.config.pythonCmd!, [this._workerScriptPath!], {
-      stdio: ['pipe', 'pipe', 'pipe'],
-      env: procEnv,
-    });
+    const proc = getSpawnImpl()(
+      this.config.pythonCmd!,
+      [this._workerScriptPath!],
+      {
+        stdio: ['pipe', 'pipe', 'pipe'],
+        env: procEnv,
+      }
+    ) as unknown as ChildProcess;
 
     this._workerProcess = proc;
     this._lastModelConfig = {
@@ -562,6 +572,14 @@ export class LocalSTTProvider implements STTProvider {
         module: 'services:voice:localSTT',
         action: '工作进程错误',
       });
+      this._workerStartError = err;
+      this._workerReady = false;
+      if (this._workerProcess === proc) {
+        this._workerProcess = null;
+      }
+      this.rejectAllPending(
+        new Error(`工作进程启动/运行失败: ${err.message}`)
+      );
     });
 
     // 发送初始配置
@@ -628,6 +646,11 @@ export class LocalSTTProvider implements STTProvider {
         if (this._workerReady) {
           clearTimeout(timeout);
           resolve();
+          return;
+        }
+        if (this._workerStartError) {
+          clearTimeout(timeout);
+          reject(this._workerStartError);
           return;
         }
         if (this._workerProcess?.exitCode !== null) {
@@ -737,6 +760,7 @@ export class LocalSTTProvider implements STTProvider {
         // 就绪信号
         if (response.status === 'ready') {
           this._workerReady = true;
+          this._workerStartError = null;
           this._restartCount = 0;
           logger.info('Whisper 工作进程已就绪', { pid: response.pid });
           continue;

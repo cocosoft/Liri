@@ -60,6 +60,7 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
   pageBreak: FilePlus2,
   mergeTableCells: Merge,
   tableCell: SquareDashed,
+  tableRowHeight: Rows3,
   pageSetup: PencilRuler,
   metadata: Info,
   fillTemplate: Sparkles,
@@ -79,6 +80,7 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
   columnWidth: MoveHorizontal,
   sheetManage: Sheet,
   sheetTabColor: Palette,
+  sheetVisibility: EyeOff,
   formatShape: Type,
   slideNotes: FileText,
   addTextbox: TextCursorInput,
@@ -89,6 +91,7 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
   slideDuplicate: Copy,
   slideReorder: ListOrdered,
   slideDelete: Trash2,
+  slideHidden: EyeOff,
 };
 
 interface ToolbarGroupDef {
@@ -117,7 +120,13 @@ const GROUP_DEFS: Record<string, ToolbarGroupDef[]> = {
       key: "table",
       labelKey: "office.editGroupTable",
       labelDefault: "表格",
-      actionKeys: ["addTable", "tableRows", "mergeTableCells", "tableCell"],
+      actionKeys: [
+        "addTable",
+        "tableRows",
+        "mergeTableCells",
+        "tableCell",
+        "tableRowHeight",
+      ],
     },
     {
       key: "page",
@@ -166,7 +175,7 @@ const GROUP_DEFS: Record<string, ToolbarGroupDef[]> = {
       key: "sheet",
       labelKey: "office.editGroupSheet",
       labelDefault: "工作表",
-      actionKeys: ["sheetManage", "sheetTabColor"],
+      actionKeys: ["sheetManage", "sheetTabColor", "sheetVisibility"],
     },
     {
       key: "template",
@@ -192,7 +201,13 @@ const GROUP_DEFS: Record<string, ToolbarGroupDef[]> = {
       key: "slides",
       labelKey: "office.editGroupSlides",
       labelDefault: "幻灯片",
-      actionKeys: ["slideAdd", "slideDuplicate", "slideReorder", "slideDelete"],
+      actionKeys: [
+        "slideAdd",
+        "slideDuplicate",
+        "slideReorder",
+        "slideDelete",
+        "slideHidden",
+      ],
     },
     {
       key: "layout",

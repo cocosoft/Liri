@@ -617,6 +617,31 @@ const FORMAT_SHAPE_FIELDS: FieldDef[] = [
     type: "number",
   },
   {
+    name: "line_dash",
+    labelKey: "office.editFieldLineDash",
+    labelDefault: "线条样式",
+    type: "select",
+    options: selectOptions([
+      ["", "保持不变"],
+      ["solid", "实线"],
+      ["dot", "点线"],
+      ["dash", "虚线"],
+      ["lgDash", "长虚线"],
+    ]),
+  },
+  {
+    name: "text_anchor",
+    labelKey: "office.editFieldTextAnchor",
+    labelDefault: "文本垂直锚点",
+    type: "select",
+    options: selectOptions([
+      ["", "保持不变"],
+      ["top", "顶部"],
+      ["middle", "居中"],
+      ["bottom", "底部"],
+    ]),
+  },
+  {
     name: "rotation",
     labelKey: "office.editFieldRotation",
     labelDefault: "旋转角度（度）",
@@ -994,6 +1019,32 @@ const DOCX_ACTIONS: ActionDef[] = [
           ["bottom", "底部"],
         ]),
       },
+      {
+        name: "border_style",
+        labelKey: "office.editFieldBorderStyle",
+        labelDefault: "边框样式",
+        type: "select",
+        options: selectOptions([
+          ["", "保持不变"],
+          ["single", "单线"],
+          ["double", "双线"],
+          ["dashed", "虚线"],
+          ["dotted", "点线"],
+          ["none", "无边框"],
+        ]),
+      },
+      {
+        name: "border_color",
+        labelKey: "office.editFieldBorderColor",
+        labelDefault: "边框颜色",
+        placeholder: "#RRGGBB",
+      },
+      {
+        name: "border_size",
+        labelKey: "office.editFieldBorderSize",
+        labelDefault: "边框粗细（磅）",
+        type: "number",
+      },
     ],
     build: (values) => {
       const props: Record<string, unknown> = {};
@@ -1001,6 +1052,18 @@ const DOCX_ACTIONS: ActionDef[] = [
       if (fillColor) props.fill_color = fillColor;
       const vertical = str(values, "vertical_alignment");
       if (vertical) props.vertical_alignment = vertical;
+      const borderStyle = str(values, "border_style");
+      if (borderStyle) props.border_style = borderStyle;
+      const borderColor = str(values, "border_color");
+      if (borderColor) props.border_color = borderColor;
+      const borderSize = str(values, "border_size");
+      if (borderSize) {
+        const parsed = Number(borderSize);
+        if (!Number.isFinite(parsed)) {
+          return { error: "边框粗细必须是数字" };
+        }
+        props.border_size = parsed;
+      }
       if (Object.keys(props).length === 0) {
         return { error: "请至少填写一项单元格样式" };
       }

@@ -44,6 +44,9 @@ interface CellFormatSpec {
   fillHex?: string;
   fillRemoved?: boolean;
   verticalAlignment?: 'top' | 'center' | 'bottom';
+  borderStyle?: 'single' | 'double' | 'dashed' | 'dotted' | 'none';
+  borderColor?: string;
+  borderSizeEighthPt?: number;
 }
 
 function parseColorOrNone(
@@ -115,11 +118,75 @@ function parseCellFormatSpec(
     spec.verticalAlignment = normalized;
     any = true;
   }
+  if (props.border_style !== undefined) {
+    if (typeof props.border_style !== 'string') {
+      return {
+        ok: false,
+        reason: 'border_style 必须是 single/double/dashed/dotted/none 字符串',
+      };
+    }
+    const normalized = props.border_style.trim().toLowerCase();
+    if (
+      normalized !== 'single' &&
+      normalized !== 'double' &&
+      normalized !== 'dashed' &&
+      normalized !== 'dotted' &&
+      normalized !== 'none'
+    ) {
+      return {
+        ok: false,
+        reason: `border_style 非法：${props.border_style}（支持 single/double/dashed/dotted/none）`,
+      };
+    }
+    spec.borderStyle = normalized;
+    any = true;
+  }
+  if (props.border_color !== undefined) {
+    if (spec.borderStyle === undefined) {
+      return {
+        ok: false,
+        reason: 'border_color 需要同时提供 border_style',
+      };
+    }
+    const parsed = parseColorOrNone(props.border_color);
+    if (!parsed.ok) return parsed;
+    if (parsed.removed) {
+      return {
+        ok: false,
+        reason: 'border_color 不支持 none，请使用 border_style=none 清除边框',
+      };
+    }
+    spec.borderColor = parsed.value;
+    any = true;
+  }
+  if (props.border_size !== undefined) {
+    if (spec.borderStyle === undefined) {
+      return {
+        ok: false,
+        reason: 'border_size 需要同时提供 border_style',
+      };
+    }
+    const raw = props.border_size;
+    const value =
+      typeof raw === 'number'
+        ? raw
+        : typeof raw === 'string' && raw.trim() !== ''
+          ? Number(raw.trim())
+          : NaN;
+    if (!Number.isFinite(value) || value < 0.25 || value > 12) {
+      return {
+        ok: false,
+        reason: 'border_size 必须是 0.25–12 的数值（磅）',
+      };
+    }
+    spec.borderSizeEighthPt = Math.round(value * 8);
+    any = true;
+  }
   if (!any) {
     return {
       ok: false,
       reason:
-        'format_table_cell 至少需要提供 fill_color / vertical_alignment 之一',
+        'format_table_cell 至少需要提供 fill_color / vertical_alignment / border_style 之一',
     };
   }
   return { ok: true, spec };
@@ -144,6 +211,23 @@ function applyTcPrInner(inner: string, spec: CellFormatSpec): string {
       `<w:vAlign w:val="${spec.verticalAlignment}"/>`,
       TCPR_ORDER
     );
+  }
+  if (spec.borderStyle !== undefined) {
+    const sides = ['top', 'left', 'bottom', 'right'] as const;
+    const bordersXml =
+      spec.borderStyle === 'none'
+        ? `<w:tcBorders>${sides
+            .map((side) => `<w:${side} w:val="nil"/>`)
+            .join('')}</w:tcBorders>`
+        : `<w:tcBorders>${sides
+            .map(
+              (side) =>
+                `<w:${side} w:val="${spec.borderStyle}" w:sz="${
+                  spec.borderSizeEighthPt ?? 8
+                }" w:space="0" w:color="${spec.borderColor ?? 'auto'}"/>`
+            )
+            .join('')}</w:tcBorders>`;
+    next = upsertChildInner(next, 'w:tcBorders', bordersXml, TCPR_ORDER);
   }
   return next;
 }

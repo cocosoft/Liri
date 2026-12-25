@@ -67,7 +67,10 @@ export async function handleRevertSessionTurn(
         sid: string,
         event: Record<string, unknown>
       ) => Promise<{ ok?: boolean; reason?: string } | undefined>;
-      ensureDurabilityBarrier?: (sid: string, boundary: string) => Promise<void>;
+      ensureDurabilityBarrier?: (
+        sid: string,
+        boundary: string
+      ) => Promise<void>;
     };
     if (typeof chatManager.appendStreamEvent !== 'function') {
       sendApiError(res, {

@@ -44,6 +44,8 @@ interface PptxShapeFormatSpec {
   rotationDegrees?: number;
   flipH?: boolean;
   flipV?: boolean;
+  lineDash?: 'solid' | 'dot' | 'dash' | 'lgDash';
+  textAnchor?: 'top' | 'middle' | 'bottom';
 }
 
 const A_RPR_ORDER = [
@@ -341,6 +343,49 @@ function parseFormatSpec(
     else spec.flipV = raw;
     any = true;
   }
+  if (props.line_dash !== undefined) {
+    if (typeof props.line_dash !== 'string') {
+      return {
+        ok: false,
+        reason: 'line_dash 必须是 solid/dot/dash/lgDash 字符串',
+      };
+    }
+    const normalized = props.line_dash.trim();
+    if (
+      normalized !== 'solid' &&
+      normalized !== 'dot' &&
+      normalized !== 'dash' &&
+      normalized !== 'lgDash'
+    ) {
+      return {
+        ok: false,
+        reason: `line_dash 非法：${props.line_dash}（支持 solid/dot/dash/lgDash）`,
+      };
+    }
+    spec.lineDash = normalized;
+    any = true;
+  }
+  if (props.text_anchor !== undefined) {
+    if (typeof props.text_anchor !== 'string') {
+      return {
+        ok: false,
+        reason: 'text_anchor 必须是 top/middle/bottom 字符串',
+      };
+    }
+    const normalized = props.text_anchor.trim().toLowerCase();
+    if (
+      normalized !== 'top' &&
+      normalized !== 'middle' &&
+      normalized !== 'bottom'
+    ) {
+      return {
+        ok: false,
+        reason: `text_anchor 非法：${props.text_anchor}（支持 top/middle/bottom）`,
+      };
+    }
+    spec.textAnchor = normalized;
+    any = true;
+  }
   if (!any) {
     return {
       ok: false,
@@ -536,7 +581,8 @@ function applyPptxShapeStyle(
   const hasLine =
     spec.lineColor !== undefined ||
     spec.lineRemoved === true ||
-    spec.lineWidthEmu !== undefined;
+    spec.lineWidthEmu !== undefined ||
+    spec.lineDash !== undefined;
   if (hasLine) {
     const lnRange = findDirectChildTagRanges(inner, 'a:ln')[0];
     if (lnRange) {
@@ -559,17 +605,38 @@ function applyPptxShapeStyle(
           : `<a:solidFill><a:srgbClr val="${spec.lineColor}"/></a:solidFill>`;
         lnInner = lineFill + lnInner;
       }
+      if (spec.lineDash !== undefined) {
+        lnInner = removeDirectChildren(lnInner, ['a:prstDash']);
+        const fillRange = SHAPE_FILL_TAGS.flatMap((tag) =>
+          findDirectChildTagRanges(lnInner, tag)
+        ).sort((a, b) => a.start - b.start)[0];
+        const insertAt = fillRange ? fillRange.end : 0;
+        const dashXml = `<a:prstDash val="${spec.lineDash}"/>`;
+        lnInner =
+          lnInner.slice(0, insertAt) + dashXml + lnInner.slice(insertAt);
+      }
       inner =
         inner.slice(0, lnRange.start) +
         `${lnOpen}${lnInner}</a:ln>` +
         inner.slice(lnRange.end);
-    } else if (spec.lineRemoved || spec.lineColor !== undefined) {
+    } else if (
+      spec.lineRemoved ||
+      spec.lineColor !== undefined ||
+      spec.lineDash !== undefined
+    ) {
       const wAttr =
         spec.lineWidthEmu !== undefined ? ` w="${spec.lineWidthEmu}"` : '';
-      const lineFill = spec.lineRemoved
-        ? '<a:noFill/>'
-        : `<a:solidFill><a:srgbClr val="${spec.lineColor}"/></a:solidFill>`;
-      const lnXml = `<a:ln${wAttr}>${lineFill}</a:ln>`;
+      const lineFill =
+        spec.lineRemoved || spec.lineColor !== undefined
+          ? spec.lineRemoved
+            ? '<a:noFill/>'
+            : `<a:solidFill><a:srgbClr val="${spec.lineColor}"/></a:solidFill>`
+          : '';
+      const dashXml =
+        spec.lineDash !== undefined
+          ? `<a:prstDash val="${spec.lineDash}"/>`
+          : '';
+      const lnXml = `<a:ln${wAttr}>${lineFill}${dashXml}</a:ln>`;
       inner = insertBeforeDirect(inner, lnXml, [
         'a:effectLst',
         'a:effectDag',
@@ -749,6 +816,7 @@ export function formatPptxShape(
       spec.lineColor !== undefined ||
       spec.lineRemoved === true ||
       spec.lineWidthEmu !== undefined ||
+      spec.lineDash !== undefined ||
       spec.offsetXEmu !== undefined ||
       spec.offsetYEmu !== undefined ||
       spec.widthEmu !== undefined ||
@@ -756,7 +824,10 @@ export function formatPptxShape(
       spec.rotationDegrees !== undefined ||
       spec.flipH !== undefined ||
       spec.flipV !== undefined;
-    const needsTextBody = hasTextFormat || spec.alignment !== undefined;
+    const needsTextBody =
+      hasTextFormat ||
+      spec.alignment !== undefined ||
+      spec.textAnchor !== undefined;
     const txBodyRe = /<p:txBody\b[^>]*>[\s\S]*?<\/p:txBody>/;
     const txBodyMatch = txBodyRe.exec(shapeXml);
     if (needsTextBody && !txBodyMatch) {
@@ -784,6 +855,26 @@ export function formatPptxShape(
         nextTxBody = nextTxBody.replace(runRe, (runXml) =>
           applyRunFormatting(runXml, spec)
         );
+      }
+      if (spec.textAnchor !== undefined) {
+        const bodyPrMatch = /<a:bodyPr\b[^>]*\/?>/.exec(nextTxBody);
+        if (!bodyPrMatch) {
+          return {
+            ok: false,
+            reason: `形状 /slide[${slideIndex}]/shape[${shapeIndex}] 缺少 a:bodyPr 节点`,
+          };
+        }
+        const anchorValue =
+          spec.textAnchor === 'top'
+            ? 't'
+            : spec.textAnchor === 'middle'
+              ? 'ctr'
+              : 'b';
+        const updatedBodyPr = setXmlAttr(bodyPrMatch[0], 'anchor', anchorValue);
+        nextTxBody =
+          nextTxBody.slice(0, bodyPrMatch.index) +
+          updatedBodyPr +
+          nextTxBody.slice(bodyPrMatch.index + bodyPrMatch[0].length);
       }
       updatedShape =
         shapeXml.slice(0, txBodyMatch.index) +

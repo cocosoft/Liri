@@ -154,6 +154,8 @@ export function buildToolLoopContext(
       host.ensureDurabilityBarrier
         ? host.ensureDurabilityBarrier(sid, boundary)
         : Promise.resolve(),
+    readSessionEvents: (sid) =>
+      host.readSessionEvents(sid, { limit: 1_000_000_000 }),
     checkpointService: host.checkpointService,
     // 端口装配**收敛在此处**（含必填 `suspend`）：两个调用方（流式主链 / 恢复路径）一律传裸实例。
     streamingCheckpoint: toStreamingCheckpointPort(streamingCheckpoint),

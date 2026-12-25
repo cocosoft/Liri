@@ -23,6 +23,9 @@
  */
 
 import { ReActLoop } from '@modules/query';
+import { getLogger } from '@openliri/infra/monitoring';
+
+const logger = getLogger('chat:reactToolLoop');
 // 二期 F2-1（2026-09-23 修复计划 §六）：终止原因类型（单一来源 = ReActLoop 判别器）
 import type { TerminationReason, SteeringEntry } from '@modules/query';
 // 2026-10-08（§1.6 红线审计修复）：steering 来源联合（单一事实源在 session 载荷契约）
@@ -549,6 +552,65 @@ export class ReActToolLoop extends ReActLoop<
   /** 下沉自 TAORLoop（2026-09-01）：steering 消息注入到工具轮对话上下文，下一轮 reason 生效 */
   protected override async onSteering(entries: SteeringEntry[]): Promise<void> {
     return runSteeringHook(this.hosts().hooks, entries);
+  }
+
+  /**
+   * 2026-12-25：step 边界消费持久化输入队列（queued → admitted）。
+   * 先落 admitted 事件并 flush 耐久屏障，再交给 onSteering 注入模型上下文。
+   */
+  protected override async collectDurableSteering(): Promise<SteeringEntry[]> {
+    const read = this.ctx.readSessionEvents;
+    if (!read) return [];
+    try {
+      const events = await read(this.ctx.session.id);
+      const { deriveSessionInputQueue } = await import(
+        '@modules/session/kernel/SessionInputQueue'
+      );
+      const queued = deriveSessionInputQueue(events).filter(
+        (item) => item.status === 'queued'
+      );
+      if (queued.length === 0) return [];
+      const admitted: SteeringEntry[] = [];
+      for (const item of queued) {
+        const result = await this.ctx.appendStreamEvent?.(
+          this.ctx.session.id,
+          {
+            type: 'context/steering',
+            schemaVersion: 1,
+            seq: 0,
+            time: Date.now(),
+            sessionId: this.ctx.session.id,
+            data: {
+              message: item.text,
+              text: item.text,
+              source: item.source,
+              inputId: item.inputId,
+              status: 'admitted',
+              createdAt: item.createdAt,
+            },
+          } as never
+        );
+        if (result && result.ok === false) continue;
+        admitted.push({ text: item.text, source: item.source as never });
+      }
+      if (admitted.length > 0) {
+        await this.ctx.ensureDurabilityBarrier?.(
+          this.ctx.session.id,
+          'before_next_step'
+        );
+      }
+      logger.info('reactToolLoop:durable_input_admitted', {
+        sessionId: this.ctx.session.id,
+        count: admitted.length,
+      });
+      return admitted;
+    } catch (err) {
+      logger.warn('reactToolLoop:durable_input_consume_failed', {
+        sessionId: this.ctx.session.id,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return [];
+    }
   }
 
   /**

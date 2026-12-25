@@ -117,6 +117,16 @@ const refreshBuddyFromServer = (): void => {
   void state.loadStats();
 };
 
+/** 成就 id → 客户端本地化标题（未知新成就回退服务端 title） */
+const ACHIEVEMENT_TITLE_KEYS: Record<string, string> = {
+  first_dream: "buddy.achievementFirstDream",
+  dreamer_5: "buddy.achievementDreamer5",
+  dreamer_10: "buddy.achievementDreamer10",
+  dreamer_25: "buddy.achievementDreamer25",
+  week_dream: "buddy.achievementWeekDream",
+  sessions_100: "buddy.achievementSessions100",
+};
+
 /** 成长事件：先按快照等级/成就给出可见反馈，再回拉服务端真源 */
 const handleBuddyGrowthEvent = (data?: unknown): void => {
   const payload =
@@ -136,8 +146,10 @@ const handleBuddyGrowthEvent = (data?: unknown): void => {
       if (!item || typeof item !== "object") continue;
       const achievement = item as Record<string, unknown>;
       if (typeof achievement.id !== "string") continue;
-      const title =
-        typeof achievement.title === "string"
+      const titleKey = ACHIEVEMENT_TITLE_KEYS[achievement.id];
+      const title = titleKey
+        ? i18n.t(titleKey)
+        : typeof achievement.title === "string"
           ? achievement.title
           : achievement.id;
       toastSuccess(i18n.t("buddy.achievementToast", { title }));

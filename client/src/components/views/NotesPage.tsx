@@ -15,6 +15,8 @@ import {
   type NotebookDetail,
   type NotebookSearchHit,
   type NotebookSummary,
+  type NoteSnapshotMeta,
+  type TrashNoteMeta,
 } from "../../services/notebookService";
 import { isTauri } from "../../services/tauriProxy";
 import { handleClientError } from "@/utils/handleError";
@@ -84,6 +86,11 @@ export default function NotesPage() {
   const [searchHits, setSearchHits] = useState<NotebookSearchHit[] | null>(
     null,
   );
+  const [historySnapshots, setHistorySnapshots] = useState<
+    NoteSnapshotMeta[] | null
+  >(null);
+  const [trashItems, setTrashItems] = useState<TrashNoteMeta[] | null>(null);
+  const [panelBusy, setPanelBusy] = useState(false);
   const requestSeq = useRef(0);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -454,6 +461,80 @@ export default function NotesPage() {
     }
   };
 
+  const openHistory = async () => {
+    if (!selectedId || editingNew) return;
+    setError(null);
+    try {
+      setHistorySnapshots(await notebookService.listSnapshots(selectedId));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      handleClientError(e, {
+        module: "views:NotesPage",
+        action: "listSnapshots",
+      });
+    }
+  };
+
+  const handleRestoreSnapshot = async (snapshotId: string) => {
+    if (!selectedId || panelBusy) return;
+    setPanelBusy(true);
+    setError(null);
+    try {
+      const restored = await notebookService.restoreSnapshot(
+        selectedId,
+        snapshotId,
+      );
+      applyDetail(restored);
+      clearNoteDraft(restored.id);
+      setDraftRecovered(false);
+      toastInfo(t("notebookNotes.historyRestored"));
+      setHistorySnapshots(await notebookService.listSnapshots(restored.id));
+      await refreshList();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      handleClientError(e, {
+        module: "views:NotesPage",
+        action: "restoreSnapshot",
+      });
+    } finally {
+      setPanelBusy(false);
+    }
+  };
+
+  const openTrash = async () => {
+    setError(null);
+    try {
+      setTrashItems(await notebookService.listTrash());
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      handleClientError(e, {
+        module: "views:NotesPage",
+        action: "listTrash",
+      });
+    }
+  };
+
+  const handleRestoreTrash = async (trashId: string) => {
+    if (panelBusy) return;
+    setPanelBusy(true);
+    setError(null);
+    try {
+      await notebookService.restoreTrash(trashId);
+      toastInfo(t("notebookNotes.trashRestored"));
+      setTrashItems(await notebookService.listTrash());
+      const list = await refreshList();
+      if (list.length > 0) void loadDetail(list[0].id);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      handleClientError(e, {
+        module: "views:NotesPage",
+        action: "restoreTrash",
+      });
+    } finally {
+      setPanelBusy(false);
+    }
+  };
+
   const applyFormat = (action: FormatAction) => {
     if (!editable || saving) return;
     if (mode === "preview") setMode("edit");
@@ -599,6 +680,22 @@ export default function NotesPage() {
             className="rounded-md border border-gray-200 px-2.5 py-1.5 text-xs text-gray-600 transition-colors hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700"
           >
             {t("notebookNotes.openMd")}
+          </button>
+          <button
+            onClick={() => void openHistory()}
+            disabled={!selectedId || editingNew || panelBusy}
+            data-testid="notes-history-open"
+            className="rounded-md border border-gray-200 px-2.5 py-1.5 text-xs text-gray-600 transition-colors hover:bg-gray-100 disabled:opacity-50 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700"
+          >
+            {t("notebookNotes.history")}
+          </button>
+          <button
+            onClick={() => void openTrash()}
+            disabled={panelBusy}
+            data-testid="notes-trash-open"
+            className="rounded-md border border-gray-200 px-2.5 py-1.5 text-xs text-gray-600 transition-colors hover:bg-gray-100 disabled:opacity-50 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700"
+          >
+            {t("notebookNotes.trash")}
           </button>
           <button
             onClick={() => void refreshList()}
@@ -842,15 +939,18 @@ export default function NotesPage() {
               <span>{t("notebookNotes.saveShortcut")}</span>
             </div>
             <div className="flex shrink-0 items-center gap-2">
-              {selectedId && !editingNew && activeNote?.isNote && (
-                <button
-                  onClick={() => void handleDelete()}
-                  disabled={saving}
-                  className="rounded-lg px-3 py-1.5 text-sm text-red-500 transition-colors hover:bg-red-50 disabled:opacity-50 dark:hover:bg-red-900/20"
-                >
-                  {t("notebookNotes.delete")}
-                </button>
-              )}
+              {selectedId &&
+                !editingNew &&
+                activeNote &&
+                (activeNote.isNote || activeNote.format === "markdown") && (
+                  <button
+                    onClick={() => void handleDelete()}
+                    disabled={saving}
+                    className="rounded-lg px-3 py-1.5 text-sm text-red-500 transition-colors hover:bg-red-50 disabled:opacity-50 dark:hover:bg-red-900/20"
+                  >
+                    {t("notebookNotes.delete")}
+                  </button>
+                )}
               <button
                 onClick={() => void handleSave()}
                 disabled={!canSave}
@@ -919,6 +1019,130 @@ export default function NotesPage() {
                 {openingMd
                   ? t("notebookNotes.mdOpening")
                   : t("notebookNotes.openMd")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {historySnapshots !== null && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4"
+          onClick={() => setHistorySnapshots(null)}
+          data-testid="notes-history-dialog"
+        >
+          <div
+            className="flex max-h-[70vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-2xl dark:border-gray-700 dark:bg-gray-800"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="border-b border-gray-200 px-4 py-3 dark:border-gray-700">
+              <h2 className="text-sm font-semibold text-gray-900 dark:text-gray-100">
+                {t("notebookNotes.historyTitle")}
+              </h2>
+            </div>
+            <div className="flex-1 overflow-y-auto p-2">
+              {historySnapshots.length === 0 ? (
+                <div className="px-2 py-3 text-xs text-gray-400">
+                  {t("notebookNotes.historyEmpty")}
+                </div>
+              ) : (
+                historySnapshots.map((snap) => (
+                  <div
+                    key={snap.snapshotId}
+                    className="flex items-center justify-between gap-2 rounded-md border-b border-gray-100 px-2 py-2 last:border-b-0 dark:border-gray-700"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-medium text-gray-800 dark:text-gray-100">
+                        {snap.title}
+                      </div>
+                      <div className="text-[11px] text-gray-400 dark:text-gray-500">
+                        {new Date(snap.savedAt).toLocaleString()} ·{" "}
+                        {t("notebookNotes.historySize", { size: snap.size })}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={panelBusy}
+                      data-testid={`notes-history-restore-${snap.snapshotId}`}
+                      onClick={() =>
+                        void handleRestoreSnapshot(snap.snapshotId)
+                      }
+                      className="shrink-0 rounded-md bg-blue-600 px-2.5 py-1 text-xs text-white hover:bg-blue-700 disabled:opacity-50"
+                    >
+                      {t("notebookNotes.historyRestore")}
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+            <div className="flex justify-end border-t border-gray-200 px-4 py-3 dark:border-gray-700">
+              <button
+                onClick={() => setHistorySnapshots(null)}
+                className="rounded-lg px-3 py-1.5 text-sm text-gray-600 transition-colors hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"
+              >
+                {t("notebookNotes.close")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {trashItems !== null && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4"
+          onClick={() => setTrashItems(null)}
+          data-testid="notes-trash-dialog"
+        >
+          <div
+            className="flex max-h-[70vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-2xl dark:border-gray-700 dark:bg-gray-800"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="border-b border-gray-200 px-4 py-3 dark:border-gray-700">
+              <h2 className="text-sm font-semibold text-gray-900 dark:text-gray-100">
+                {t("notebookNotes.trashTitle")}
+              </h2>
+            </div>
+            <div className="flex-1 overflow-y-auto p-2">
+              {trashItems.length === 0 ? (
+                <div className="px-2 py-3 text-xs text-gray-400">
+                  {t("notebookNotes.trashEmpty")}
+                </div>
+              ) : (
+                trashItems.map((item) => (
+                  <div
+                    key={item.trashId}
+                    className="flex items-center justify-between gap-2 rounded-md border-b border-gray-100 px-2 py-2 last:border-b-0 dark:border-gray-700"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-medium text-gray-800 dark:text-gray-100">
+                        {item.title}
+                      </div>
+                      <div className="text-[11px] text-gray-400 dark:text-gray-500">
+                        {new Date(item.deletedAt).toLocaleString()} ·{" "}
+                        {item.format === "markdown"
+                          ? "MD"
+                          : t("notebookNotes.notebookBadge")}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={panelBusy}
+                      data-testid={`notes-trash-restore-${item.trashId}`}
+                      onClick={() => void handleRestoreTrash(item.trashId)}
+                      className="shrink-0 rounded-md bg-blue-600 px-2.5 py-1 text-xs text-white hover:bg-blue-700 disabled:opacity-50"
+                    >
+                      {t("notebookNotes.trashRestore")}
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+            <div className="flex justify-end border-t border-gray-200 px-4 py-3 dark:border-gray-700">
+              <button
+                onClick={() => setTrashItems(null)}
+                className="rounded-lg px-3 py-1.5 text-sm text-gray-600 transition-colors hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"
+              >
+                {t("notebookNotes.close")}
               </button>
             </div>
           </div>

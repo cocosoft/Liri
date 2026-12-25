@@ -123,6 +123,12 @@ export const ENDPOINTS = {
   notebooks: {
     base: "/v1/notebooks",
     search: "/v1/notebooks/search",
+    trash: "/v1/notebooks/trash",
+    trashRestore: "/v1/notebooks/trash/restore",
+    snapshots: (id: string) =>
+      `/v1/notebooks/${encodeURIComponent(id)}/snapshots`,
+    snapshotRestore: (id: string, snapshotId: string) =>
+      `/v1/notebooks/${encodeURIComponent(id)}/snapshots/${encodeURIComponent(snapshotId)}/restore`,
     byId: (id: string) => `/v1/notebooks/${encodeURIComponent(id)}`,
   },
   knowledge: {

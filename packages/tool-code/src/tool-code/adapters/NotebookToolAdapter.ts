@@ -15,6 +15,7 @@ import { ToolTag } from '@openliri/infra/utils/toolContract/Tool';
 import { NotebookToolImpl } from '../notebook/NotebookToolImpl.js';
 import type { Notebook, CodeCell } from '@openliri/tool-office';
 import { notebookManager } from '../notebook/NotebookManager.js';
+import { searchNotesInStore } from '../notebook/NoteSearch.js';
 // S6（2026-11-28）：执行类 action 的隔离自证（与 REPL / notebook 执行门控同源）
 import { isShellWriteIsolationEffective } from '@modules/sandbox';
 
@@ -125,6 +126,32 @@ const NOTEBOOK_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
         required: ['id', 'name', 'cells'],
       },
     },
+    query: { type: 'string', description: '搜索关键词（search 分支入参回显）' },
+    notes: {
+      type: 'array',
+      description: '笔记搜索命中（search 分支）',
+      items: {
+        type: 'object',
+        properties: {
+          kind: {
+            type: 'string',
+            enum: ['notebook', 'markdown'],
+            description: '笔记来源类型',
+          },
+          notebookId: {
+            type: 'string',
+            description: 'Notebook ID（notebook 分支）',
+          },
+          path: {
+            type: 'string',
+            description: '笔记文件路径（markdown 分支）',
+          },
+          title: { type: 'string', description: '笔记标题' },
+          snippet: { type: 'string', description: '命中正文片段' },
+        },
+        required: ['kind', 'title'],
+      },
+    },
   },
 };
 
@@ -180,7 +207,7 @@ export class NotebookToolAdapter implements Tool {
       name: 'action',
       type: 'string',
       description:
-        '操作类型：create, open, save, addCodeCell, addMarkdownCell, executeCell, executeAllCells, export, list, delete',
+        '操作类型：create, open, save, addCodeCell, addMarkdownCell, executeCell, executeAllCells, export, list, delete, search',
       required: true,
       enum: [
         'create',
@@ -193,8 +220,23 @@ export class NotebookToolAdapter implements Tool {
         'export',
         'list',
         'delete',
+        'search',
       ],
       example: 'create',
+    },
+    {
+      name: 'query',
+      type: 'string',
+      description: '搜索关键词（search 操作必填，命中笔记标题/正文）',
+      required: false,
+      example: '会议记录',
+    },
+    {
+      name: 'limit',
+      type: 'number',
+      description: '搜索返回条数上限（search 操作可选，默认 20，最大 50）',
+      required: false,
+      example: 10,
     },
     {
       name: 'name',
@@ -407,6 +449,13 @@ export class NotebookToolAdapter implements Tool {
         result: false,
         message:
           'Missing required parameter: notebook_path or path for open action',
+      };
+    }
+
+    if (action === 'search' && !hasText('query')) {
+      return {
+        result: false,
+        message: 'Missing required parameter: query for search action',
       };
     }
 
@@ -744,6 +793,21 @@ export class NotebookToolAdapter implements Tool {
             success: true,
             data: { notebookId: notebook.id, name: notebook.name },
             output: `Notebook deleted: ${notebook.name}`,
+          };
+        }
+
+        case 'search': {
+          const query = String(params.query ?? '').trim();
+          const limitValue = Number(params.limit);
+          const limit =
+            Number.isFinite(limitValue) && limitValue > 0
+              ? Math.min(Math.floor(limitValue), 50)
+              : 20;
+          const notes = searchNotesInStore(query, limit);
+          return {
+            success: true,
+            data: { notes, total: notes.length, query },
+            output: `Found ${notes.length} note(s) matching "${query}"`,
           };
         }
 

@@ -27,6 +27,21 @@ export interface NotebookSearchHit extends NotebookSummary {
   snippet?: string;
 }
 
+export interface NoteSnapshotMeta {
+  snapshotId: string;
+  savedAt: string;
+  title: string;
+  size: number;
+}
+
+export interface TrashNoteMeta {
+  trashId: string;
+  format: "markdown" | "notebook";
+  title: string;
+  originalPath: string;
+  deletedAt: string;
+}
+
 /** 笔记接口错误：保留 HTTP 状态与结构化响应体（409 冲突时携带 notebook 当前副本） */
 export class NotebookRequestError extends Error {
   constructor(
@@ -118,5 +133,40 @@ export const notebookService = {
       ENDPOINTS.notebooks.byId(id),
     );
     unwrap(res, "NOTEBOOK_DELETE");
+  },
+
+  listSnapshots: async (id: string): Promise<NoteSnapshotMeta[]> => {
+    const res = await http.get<{ snapshots: NoteSnapshotMeta[] }>(
+      ENDPOINTS.notebooks.snapshots(id),
+    );
+    return unwrap(res, "NOTEBOOK_SNAPSHOTS").snapshots;
+  },
+
+  restoreSnapshot: async (
+    id: string,
+    snapshotId: string,
+  ): Promise<NotebookDetail> => {
+    const res = await http.post<{ notebook: NotebookDetail }>(
+      ENDPOINTS.notebooks.snapshotRestore(id, snapshotId),
+      {},
+    );
+    return unwrap(res, "NOTEBOOK_SNAPSHOT_RESTORE").notebook;
+  },
+
+  listTrash: async (): Promise<TrashNoteMeta[]> => {
+    const res = await http.get<{ trash: TrashNoteMeta[] }>(
+      ENDPOINTS.notebooks.trash,
+    );
+    return unwrap(res, "NOTEBOOK_TRASH_LIST").trash;
+  },
+
+  restoreTrash: async (
+    trashId: string,
+  ): Promise<{ success: boolean; notebook?: NotebookDetail }> => {
+    const res = await http.post<{
+      success: boolean;
+      notebook?: NotebookDetail;
+    }>(ENDPOINTS.notebooks.trashRestore, { trashId });
+    return unwrap(res, "NOTEBOOK_TRASH_RESTORE");
   },
 };

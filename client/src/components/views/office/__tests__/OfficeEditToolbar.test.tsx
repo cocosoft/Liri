@@ -1,0 +1,185 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { useOfficeStore } from "../../../../stores/officeStore";
+
+const editDocMock = vi.hoisted(() => vi.fn());
+vi.mock("../../../../services/officeApi", () => ({
+  officeApi: { editDoc: editDocMock },
+}));
+
+import { OfficeEditToolbar } from "../OfficeEditToolbar";
+
+describe("OfficeEditToolbar 编辑工具栏", () => {
+  beforeEach(() => {
+    editDocMock.mockReset();
+    useOfficeStore.setState({ previewAnchor: null });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it("仅 Office 三件套显示编辑工具栏", () => {
+    const view = render(<OfficeEditToolbar fileName="report.pdf" />);
+    expect(screen.queryByTestId("office-edit-toolbar")).toBeNull();
+    view.unmount();
+
+    render(<OfficeEditToolbar fileName="report.docx" />);
+    expect(screen.getByTestId("office-edit-toolbar")).toBeTruthy();
+    expect(screen.getByTestId("office-edit-formatParagraph")).toBeTruthy();
+  });
+
+  it("docx：段落格式按当前锚点预填段号，直接提交调用编辑接口", async () => {
+    useOfficeStore.setState({
+      previewAnchor: { kind: "docx", page: 1, paragraphIndex: 1 },
+    });
+    const onEdited = vi.fn();
+    editDocMock.mockResolvedValue({
+      ok: true,
+      filePath: "/docs/report.docx",
+      output: "已覆盖原文件执行 format_paragraph：/docs/report.docx",
+    });
+    render(
+      <OfficeEditToolbar
+        fileName="report.docx"
+        filePath="/docs/report.docx"
+        onEdited={onEdited}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId("office-edit-formatParagraph"));
+    expect(screen.getByTestId("office-edit-form")).toBeTruthy();
+    const paragraphInput = screen.getByTestId(
+      "office-edit-field-paragraph",
+    ) as HTMLInputElement;
+    expect(paragraphInput.value).toBe("2");
+    fireEvent.change(screen.getByTestId("office-edit-field-bold"), {
+      target: { value: "true" },
+    });
+    fireEvent.click(screen.getByTestId("office-edit-submit"));
+
+    await waitFor(() => expect(editDocMock).toHaveBeenCalledTimes(1));
+    expect(editDocMock).toHaveBeenCalledWith("/docs/report.docx", {
+      op: "format_paragraph",
+      path: "/body/p[2]",
+      props: { bold: true },
+    });
+    await waitFor(() =>
+      expect(onEdited).toHaveBeenCalledWith("/docs/report.docx"),
+    );
+    expect(screen.queryByTestId("office-edit-form")).toBeNull();
+    expect(screen.getByTestId("office-edit-success")).toBeTruthy();
+  });
+
+  it("xlsx：公式按当前选区预填工作表与单元格", async () => {
+    useOfficeStore.setState({
+      previewAnchor: {
+        kind: "xlsx",
+        sheetIndex: 0,
+        sheetName: "数据",
+        range: "A1:B2",
+        activeCell: "B2",
+      },
+    });
+    editDocMock.mockResolvedValue({ ok: true, filePath: "/docs/数据.xlsx" });
+    render(
+      <OfficeEditToolbar fileName="数据.xlsx" filePath="/docs/数据.xlsx" />,
+    );
+
+    fireEvent.click(screen.getByTestId("office-edit-setFormula"));
+    expect(
+      (screen.getByTestId("office-edit-field-sheet") as HTMLInputElement).value,
+    ).toBe("数据");
+    expect(
+      (screen.getByTestId("office-edit-field-cell") as HTMLInputElement).value,
+    ).toBe("B2");
+    fireEvent.change(screen.getByTestId("office-edit-field-formula"), {
+      target: { value: "=SUM(A1:A2)" },
+    });
+    fireEvent.click(screen.getByTestId("office-edit-submit"));
+
+    await waitFor(() => expect(editDocMock).toHaveBeenCalledTimes(1));
+    expect(editDocMock).toHaveBeenCalledWith("/docs/数据.xlsx", {
+      op: "set_formula",
+      path: "/数据/B2",
+      props: { formula: "=SUM(A1:A2)" },
+    });
+  });
+
+  it("pptx：演讲者备注按当前页码预填并提交", async () => {
+    useOfficeStore.setState({
+      previewAnchor: { kind: "pptx", slideIndex: 1, slideCount: 3 },
+    });
+    editDocMock.mockResolvedValue({ ok: true, filePath: "/docs/演示.pptx" });
+    render(
+      <OfficeEditToolbar fileName="演示.pptx" filePath="/docs/演示.pptx" />,
+    );
+
+    fireEvent.click(screen.getByTestId("office-edit-slideNotes"));
+    expect(
+      (screen.getByTestId("office-edit-field-slide") as HTMLInputElement).value,
+    ).toBe("2");
+    fireEvent.change(screen.getByTestId("office-edit-field-text"), {
+      target: { value: "重点说明" },
+    });
+    fireEvent.click(screen.getByTestId("office-edit-submit"));
+
+    await waitFor(() => expect(editDocMock).toHaveBeenCalledTimes(1));
+    expect(editDocMock).toHaveBeenCalledWith("/docs/演示.pptx", {
+      op: "slide_notes",
+      props: { index: 2, text: "重点说明" },
+    });
+  });
+
+  it("接口失败时展示错误并通知调用方，弹层保持打开", async () => {
+    const onError = vi.fn();
+    editDocMock.mockResolvedValue({
+      ok: false,
+      error: "文件已被外部修改，请刷新后重试",
+    });
+    render(<OfficeEditToolbar fileName="report.docx" onError={onError} />);
+
+    fireEvent.click(screen.getByTestId("office-edit-pageBreak"));
+    fireEvent.click(screen.getByTestId("office-edit-submit"));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("office-edit-error")).toHaveTextContent(
+        "文件已被外部修改，请刷新后重试",
+      ),
+    );
+    expect(onError).toHaveBeenCalledWith("文件已被外部修改，请刷新后重试");
+    expect(screen.getByTestId("office-edit-form")).toBeTruthy();
+  });
+
+  it("本地参数校验失败不发请求（模板数据非法 JSON）", () => {
+    render(<OfficeEditToolbar fileName="report.docx" />);
+    fireEvent.click(screen.getByTestId("office-edit-fillTemplate"));
+    fireEvent.change(screen.getByTestId("office-edit-field-data"), {
+      target: { value: "{bad" },
+    });
+    fireEvent.click(screen.getByTestId("office-edit-submit"));
+    expect(screen.getByTestId("office-edit-error")).toBeTruthy();
+    expect(editDocMock).not.toHaveBeenCalled();
+  });
+
+  it("点击外部或按 Esc 关闭弹层", () => {
+    render(<OfficeEditToolbar fileName="report.docx" />);
+    fireEvent.click(screen.getByTestId("office-edit-pageSetup"));
+    expect(screen.getByTestId("office-edit-form")).toBeTruthy();
+    fireEvent.mouseDown(screen.getByTestId("office-edit-form"));
+    expect(screen.getByTestId("office-edit-form")).toBeTruthy();
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByTestId("office-edit-form")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("office-edit-pageSetup"));
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByTestId("office-edit-form")).toBeNull();
+  });
+});

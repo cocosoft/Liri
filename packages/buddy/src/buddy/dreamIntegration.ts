@@ -40,6 +40,12 @@ import { addDreamLogEntry } from './dreamLogStore';
 /** 单次伙伴互动经验 */
 const INTERACTION_XP = 1;
 
+/** 事件计数收敛：非有限/负数按 0，正数向下取整（避免 NaN 污染累计状态） */
+function sanitizeNonNegativeCount(value: unknown): number {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+
 export class DreamGrowthTracker {
   private totalCompleted = 0;
   private totalSessions = 0;
@@ -163,13 +169,15 @@ export class DreamGrowthTracker {
   async recordCompletion(event: DreamEvent): Promise<AchievementMilestone[]> {
     await this.init();
 
+    const sessions = sanitizeNonNegativeCount(event.sessionsCount);
+    const insights = sanitizeNonNegativeCount(event.insightsGenerated);
     this.totalCompleted++;
-    this.totalSessions += event.sessionsCount;
-    this.totalInsights += event.insightsGenerated;
+    this.totalSessions += sessions;
+    this.totalInsights += insights;
     // 经验 = 会话数 × 10 + 洞察数 × 5（唯一公式：与 SSE 同源）
     this.experience += computeDreamXp({
-      sessions: event.sessionsCount,
-      insights: event.insightsGenerated,
+      sessions,
+      insights,
     });
 
     const streak = advanceDreamStreak(

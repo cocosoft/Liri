@@ -88,4 +88,24 @@ describe('梦境成长逻辑（P1-05）', () => {
     const again = await tracker.recordCompletion(completedEvent('t-2'));
     expect(again).toEqual([]);
   });
+
+  it('异常梦境事件计数被收敛，不污染成长状态（NaN/负数）', async () => {
+    const tracker = new DreamGrowthTracker();
+    await tracker.init();
+    await tracker.recordCompletion({
+      type: 'dream:completed',
+      taskId: 'bad-counts',
+      summary: 'bad',
+      sessionsCount: Number.NaN,
+      insightsGenerated: -3,
+      timestamp: Date.now(),
+    });
+    const stats = tracker.getStats();
+    expect(stats.totalSessions).toBe(0);
+    expect(stats.totalInsights).toBe(0);
+    const persisted = await loadGrowthState();
+    expect(persisted.totalSessions).toBe(0);
+    expect(persisted.totalInsights).toBe(0);
+    expect(persisted.experience).toBe(0);
+  });
 });

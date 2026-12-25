@@ -102,12 +102,24 @@ function rollFrom(rng: () => number): Roll {
 
 // Called from three hot paths (500ms sprite tick, per-keystroke PromptInput,
 // per-turn observer) with the same userId → cache the deterministic result.
-let rollCache: { key: string; value: Roll } | undefined;
+// 2026-12-25：从单条缓存改为容量 16 的 LRU，避免多用户/多上下文交替访问反复重算。
+const MAX_ROLL_CACHE = 16;
+const rollCache = new Map<string, Roll>();
 export function roll(userId: string): Roll {
   const key = userId + SALT;
-  if (rollCache?.key === key) return rollCache.value;
+  const cached = rollCache.get(key);
+  if (cached) {
+    // 触达即刷新 LRU 顺序
+    rollCache.delete(key);
+    rollCache.set(key, cached);
+    return cached;
+  }
   const value = rollFrom(mulberry32(hashString(key)));
-  rollCache = { key, value };
+  rollCache.set(key, value);
+  if (rollCache.size > MAX_ROLL_CACHE) {
+    const oldestKey = rollCache.keys().next().value;
+    if (oldestKey !== undefined) rollCache.delete(oldestKey);
+  }
   return value;
 }
 

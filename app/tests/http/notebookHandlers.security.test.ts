@@ -1345,6 +1345,44 @@ describe('笔记并发/快照/回收站（Task 3）', () => {
     expect(badId.read().status).toBe(400);
   });
 
+  it('Markdown 详情缓存可感知外部修改（mtime/size 变化）', async () => {
+    const notesDir = join(root, 'data', 'notebooks');
+    mkdirSync(notesDir, { recursive: true });
+    const mdPath = join(notesDir, 'cache-md.md');
+    writeFileSync(mdPath, '# v1', 'utf8');
+    const listRes = createRes();
+    await handlers.handleListNotebooks(
+      createReq('GET', '/v1/notebooks'),
+      listRes.res
+    );
+    const id = (
+      (listRes.read().body.notebooks ?? []) as Array<{
+        id: string;
+        path?: string;
+      }>
+    ).find((n) => n.path === mdPath)!.id;
+    const get1 = createRes();
+    await handlers.handleGetNotebook(
+      createReq('GET', '/v1/notebooks/x'),
+      get1.res,
+      id
+    );
+    expect((get1.read().body.notebook as { content: string }).content).toBe(
+      '# v1'
+    );
+
+    writeFileSync(mdPath, '# v2 with longer content', 'utf8');
+    const get2 = createRes();
+    await handlers.handleGetNotebook(
+      createReq('GET', '/v1/notebooks/x'),
+      get2.res,
+      id
+    );
+    expect((get2.read().body.notebook as { content: string }).content).toBe(
+      '# v2 with longer content'
+    );
+  });
+
   it('外部修改 .ipynb 后 GET 能读到最新内容与新 revision', async () => {
     const note = await createNote('外部修改', 'initial');
     expect(note.path).toBeTruthy();

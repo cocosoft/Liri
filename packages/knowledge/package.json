@@ -597,6 +597,14 @@
       "types": "./src/knowledge/semantic/chunker.ts",
       "import": "./src/knowledge/semantic/chunker.ts"
     },
+    "./semantic/chunkStrategies": {
+      "types": "./src/knowledge/semantic/chunkStrategies.ts",
+      "import": "./src/knowledge/semantic/chunkStrategies.ts"
+    },
+    "./semantic/chunkStrategies.js": {
+      "types": "./src/knowledge/semantic/chunkStrategies.ts",
+      "import": "./src/knowledge/semantic/chunkStrategies.ts"
+    },
     "./semantic/IVectorStore": {
       "types": "./src/knowledge/semantic/IVectorStore.ts",
       "import": "./src/knowledge/semantic/IVectorStore.ts"

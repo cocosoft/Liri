@@ -116,7 +116,10 @@ app 组合根（app/src）
   EasyOCR（L2 OCR）、YOLOv8 目标检测、CLIP 相似度、MiDaS 深度估计、颜色/元数据 handler 均跑通；
   其中发现并修复 MiDaS 非交互 hub 嵌套仓库信任问题（`vision_worker.py` 先 `trust_repo=True`
   预取 rwightman 依赖仓库；回归 `app/tests/tools/visionWorkerMidas.test.ts`）。
-  SAM 仍需用户自备 `segment_anything` 与 checkpoint（诊断如实报告缺失）。
+- 模型资产位置（受管目录，不污染工作区）：
+  - SAM checkpoint：`LIRI_SAM_CHECKPOINT` 或 `~/.pyapp/models/sam_vit_b_01ec64.pth` / `sam_vit_b.pth`；
+  - YOLO 权重：`~/.pyapp/models/<model>.pt`（如 `yolov8n.pt`，回归 `app/tests/tools/visionWorkerModels.test.ts`）；
+  - SAM 已在 2026-12-25 真机验证通过；`segment-anything` 与 checkpoint 需用户自备（诊断如实报告缺失）。
 
 ## 7. 非目标
 

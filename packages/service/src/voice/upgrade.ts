@@ -44,7 +44,7 @@ interface InternalConnection {
   messageHandler: ((event: VoiceClientEvent) => void) | null;
   /** 3.4/P1-1：二进制帧处理器（流式 STT 音频推流） */
   binaryHandler: ((data: Buffer) => void) | null;
-  closeHandler: ((code: number, reason: string) => void) | null;
+  closeHandlers: Array<(code: number, reason: string) => void>;
   errorHandler: ((error: Error) => void) | null;
   buffer: Buffer;
 }
@@ -148,6 +148,23 @@ export function buildFrame(opcode: number, payload: Buffer): Buffer {
 /**
  * 处理 WS 数据帧
  */
+function notifyClose(
+  conn: InternalConnection,
+  code: number,
+  reason: string
+): void {
+  for (const handler of conn.closeHandlers) {
+    try {
+      handler(code, reason);
+    } catch (error) {
+      void handleError(error, {
+        module: 'voice:upgrade',
+        action: 'closeHandler',
+      });
+    }
+  }
+}
+
 function handleDataFrame(conn: InternalConnection): void {
   let { buffer } = conn;
 
@@ -185,7 +202,7 @@ function handleDataFrame(conn: InternalConnection): void {
         sendCloseFrame(conn);
         conn.socket.end();
         conn.state = ConnState.CLOSED;
-        conn.closeHandler?.(1000, 'remote close');
+        notifyClose(conn, 1000, 'remote close');
         break;
       }
 
@@ -298,7 +315,7 @@ export function upgradeToVoiceConnection(
     connectedAt: Date.now(),
     messageHandler: null,
     binaryHandler: null,
-    closeHandler: null,
+    closeHandlers: [],
     errorHandler: null,
     buffer: Buffer.alloc(0),
   };
@@ -311,7 +328,7 @@ export function upgradeToVoiceConnection(
   rawSocket.on('close', () => {
     if (conn.state !== ConnState.CLOSED) {
       conn.state = ConnState.CLOSED;
-      conn.closeHandler?.(1006, 'connection closed');
+      notifyClose(conn, 1006, 'connection closed');
     }
   });
 
@@ -339,7 +356,7 @@ export function upgradeToVoiceConnection(
     },
 
     onClose(handler: (code: number, reason: string) => void): void {
-      conn.closeHandler = handler;
+      conn.closeHandlers.push(handler);
     },
 
     onError(handler: (error: Error) => void): void {
@@ -352,7 +369,7 @@ export function upgradeToVoiceConnection(
       sendCloseFrame(conn);
       conn.socket.end();
       conn.state = ConnState.CLOSED;
-      conn.closeHandler?.(code, reason);
+      notifyClose(conn, code, reason);
     },
   };
 

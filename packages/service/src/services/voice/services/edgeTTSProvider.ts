@@ -343,6 +343,15 @@ function buildContext(voice: string): string {
  * 构建 SSML 文本帧（含请求头）
  * 格式与 edge-tts Python 库一致
  */
+/** 将数值语速映射为 Edge SSML rate 百分比字符串 */
+export function speedToEdgeRate(speed?: number): string {
+  if (speed === undefined || !Number.isFinite(speed) || speed <= 0) {
+    return '+0%';
+  }
+  const pct = Math.round((speed - 1) * 100);
+  return `${pct >= 0 ? '+' : ''}${pct}%`;
+}
+
 function buildSsmlPayload(
   text: string,
   voice: string,
@@ -486,7 +495,11 @@ export class EdgeTTSProvider implements TTSProvider {
       },
       async () => {
         try {
-          const audioBuffer = await this.synthesize(options.text, voiceId);
+          const audioBuffer = await this.synthesize(
+            options.text,
+            voiceId,
+            speedToEdgeRate(options.speed)
+          );
 
           const durationEstimate = this.estimateDuration(
             options.text,
@@ -540,7 +553,11 @@ export class EdgeTTSProvider implements TTSProvider {
     }
 
     try {
-      const audioBuffer = await this.synthesize(options.text, voiceId);
+      const audioBuffer = await this.synthesize(
+        options.text,
+        voiceId,
+        speedToEdgeRate(options.speed)
+      );
 
       writeFileSync(options.filename, audioBuffer);
 
@@ -614,7 +631,11 @@ export class EdgeTTSProvider implements TTSProvider {
    * 使用自适应超时（基于历史 P99 延迟），默认 20s，上限 60s。
    * turn.end 后连接不关闭，归还池中供下次同 voice 合成复用；连接失效自动降级新建。
    */
-  private async synthesize(text: string, voice: string): Promise<Buffer> {
+  private async synthesize(
+    text: string,
+    voice: string,
+    rateOverride?: string
+  ): Promise<Buffer> {
     const audioChunks: Buffer[] = [];
     const startTime = Date.now();
     const timeoutMs = this.calculateTimeout();
@@ -748,7 +769,7 @@ export class EdgeTTSProvider implements TTSProvider {
         const ssmlPayload = buildSsmlPayload(
           text,
           voice,
-          this.config.rate,
+          rateOverride ?? this.config.rate,
           this.config.pitch
         );
         sendWsFrame(c, WsOpcode.TEXT, Buffer.from(ssmlPayload, 'utf8'));

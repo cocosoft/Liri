@@ -92,4 +92,47 @@ describe('EdgeTTSProvider · synthesize onClose', () => {
     expect(settled.startsWith('failed:')).toBe(true);
     expect(settled).toContain('关闭');
   });
+
+  it('speak 将 speed 映射为 SSML rate', async () => {
+    const fakeConn = {
+      socket: {
+        writable: true,
+        destroyed: false,
+        write: () => true,
+        destroy: () => {},
+      },
+      onText: () => {},
+      onBinary: () => {},
+      onClose: () => {},
+      onError: () => {},
+    } as unknown as WsConnection;
+    const connectSpy = spyOn(edgeTransport, 'wsConnect').mockResolvedValue(
+      fakeConn
+    );
+    const sent: string[] = [];
+    const sendSpy = spyOn(edgeTransport, 'sendWsFrame').mockImplementation(
+      (_conn, _op, payload) => {
+        sent.push((payload as unknown as Buffer).toString('utf8'));
+      }
+    );
+    restoreSpy = () => {
+      connectSpy.mockRestore();
+      sendSpy.mockRestore();
+    };
+
+    const provider = new EdgeTTSProvider();
+    const pending = provider.speak({
+      text: 'speed test',
+      voice: 'zh-CN-XiaoxiaoNeural',
+      speed: 1.5,
+    });
+    await delay(20);
+    fakeConn.onClose();
+    await pending;
+
+    const ssml = sent.find((payload) => payload.includes('<speak'));
+    expect(ssml).toBeDefined();
+    expect(ssml).toContain("rate='+50%'");
+    provider.stop();
+  });
 });

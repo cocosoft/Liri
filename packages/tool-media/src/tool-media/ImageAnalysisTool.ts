@@ -932,12 +932,12 @@ export class ImageAnalysisTool extends BaseTool {
         });
       }
 
-      // 降级到 L3 云端分析（使用 OCR 独立任务路由）
+      // 降级到 L3 云端分析（使用 OCR 独立任务路由；复用统一入口以获得 SVG 栅格化与空描述守卫）
       logger.warn('ImageAnalysisTool · L2 OCR 失败，降级到 L3');
-      const visionResult = await this.doVisionAnalysis(
+      const visionResult = await this.analyzeWithCloudVision(
         params.inputPath,
         '请识别并提取这张图片中的所有文字。',
-        RouteKey.IMAGE_OCR
+        'ocr'
       );
       if (!visionResult.success) {
         return {
@@ -1303,12 +1303,20 @@ export class ImageAnalysisTool extends BaseTool {
     ].filter(Boolean);
 
     if (params.prompt) {
-      const visionResult = await this.doVisionAnalysis(
+      const visionResult = await this.analyzeWithCloudVision(
         params.inputPath,
-        params.prompt
+        params.prompt,
+        'vision'
       );
       if (visionResult.success) {
         lines.push('', '--- AI Vision Analysis ---', visionResult.description);
+      } else {
+        // 视觉子步骤失败必须如实写入输出（此前静默省略，调用方会以为 full 已含视觉分析）
+        lines.push(
+          '',
+          '--- AI Vision Analysis (failed) ---',
+          visionResult.error || '视觉分析失败'
+        );
       }
     }
     return {
@@ -1319,103 +1327,92 @@ export class ImageAnalysisTool extends BaseTool {
   }
 
   private async handleVision(params: ImageAnalysisInput): Promise<ToolResult> {
-    let actualPath = params.inputPath;
-    let tempPngPath: string | null = null;
-    let svgConversionError = '';
-    const isSvg = actualPath.toLowerCase().endsWith('.svg');
+    const result = await this.analyzeWithCloudVision(
+      params.inputPath,
+      params.prompt || '请详细描述这张图片的内容。',
+      'vision'
+    );
+    if (!result.success) {
+      return {
+        success: false,
+        failureKind: 'tool_error',
+        error: result.error || '视觉分析失败',
+      };
+    }
+    return {
+      success: true,
+      data: { description: result.description, durationMs: result.durationMs },
+      output: result.description,
+    };
+  }
 
+  /**
+   * 准备云端视觉输入：SVG 先栅格化为 PNG（写临时目录，返回 cleanup）。
+   *
+   * 原始 SVG 可能携带脚本/外部实体（安全策略禁止 `image/svg+xml` 外发）⇒ 转换失败时
+   * 不得退回把原始 SVG 字节交给云端视觉模型，必须如实失败。
+   */
+  private async prepareCloudVisionInput(filePath: string): Promise<{
+    ok: boolean;
+    path: string;
+    cleanup?: () => void;
+    error?: string;
+  }> {
+    if (!filePath.toLowerCase().endsWith('.svg')) {
+      return { ok: true, path: filePath };
+    }
     try {
-      // SVG 文件自动转为 PNG 以便 Vision API 识别；
-      // 2026-12-25：转换产物写临时目录并清理，避免覆盖源目录同名 .png（原实现直接写回源目录）。
-      if (isSvg) {
-        try {
-          const pngPath = path.join(
-            resolveTempDir(),
-            `vision-svg-${randomUUID()}.png`
-          );
-          fs.mkdirSync(path.dirname(pngPath), { recursive: true });
-          // 2026-11-21（C5）：原此处重复动态导入 + 自建实例 ⇒ 统一走 infra 单例
-          const convertResult = await imageProcessor.convert(
-            actualPath,
-            pngPath,
-            'png'
-          );
-          if (convertResult.success) {
-            logger.info('SVG → PNG 转换成功，使用 PNG 进行视觉分析', {
-              svg: actualPath,
-              png: pngPath,
-            });
-            actualPath = pngPath;
-            tempPngPath = pngPath;
-          } else {
-            svgConversionError = convertResult.error || '转换失败';
-            logger.warn('SVG → PNG 转换失败，拒绝上传原始 SVG', {
-              svg: actualPath,
-              error: convertResult.error,
-            });
-          }
-        } catch (err) {
-          svgConversionError = err instanceof Error ? err.message : String(err);
-          logger.warn('SVG → PNG 转换异常，拒绝上传原始 SVG', {
-            svg: actualPath,
-            error: String(err),
-          });
-        }
-      }
-
-      // 原始 SVG 可能携带脚本/外部实体（安全策略禁止 image/svg+xml 外发）⇒ 转换失败时不得
-      // 退回直接把 SVG 字节交给云端视觉模型，必须如实失败。
-      if (isSvg && tempPngPath === null) {
-        return {
-          success: false,
-          failureKind: 'tool_error',
-          error:
-            'SVG 转 PNG 失败（不直接上传原始 SVG 进行云端视觉分析）：' +
-            (svgConversionError || '未知原因'),
-        };
-      }
-
-      const result = await this.doVisionAnalysis(
-        actualPath,
-        params.prompt || '请详细描述这张图片的内容。'
+      const pngPath = path.join(
+        resolveTempDir(),
+        `vision-svg-${randomUUID()}.png`
       );
-      if (!result.success) {
-        return {
-          success: false,
-          failureKind: 'tool_error',
-          error: result.error,
-        };
-      }
-      // B2（2026-12-06，INV-EC-O2）：空描述**不得**当成功 —— 真机 vision 通道曾两次返回空，
-      // 模型只拿到 "success" 却无内容，只能盲猜图片质量（与「失败如实」同源）。
-      if (isEmptyVisionDescription(result.description)) {
-        logger.warn('ImageAnalysisTool · 视觉模型返回空结果', {
-          filePath: actualPath,
+      fs.mkdirSync(path.dirname(pngPath), { recursive: true });
+      // 2026-11-21（C5）：复用 infra 单例（不再自建 ImageProcessor）
+      const convertResult = await imageProcessor.convert(
+        filePath,
+        pngPath,
+        'png'
+      );
+      if (convertResult.success) {
+        logger.info('SVG → PNG 转换成功，使用 PNG 进行视觉分析', {
+          svg: filePath,
+          png: pngPath,
         });
         return {
-          success: false,
-          error:
-            '视觉模型返回了空结果（未产生任何描述）。' +
-            '请检查「模型管理→任务分工」中"视觉识别"模型是否支持图片输入并已启用，或稍后重试。',
-          failureKind: 'tool_error',
+          ok: true,
+          path: pngPath,
+          cleanup: () => {
+            try {
+              fs.rmSync(pngPath, { force: true });
+            } catch {
+              /* @ignore-catch — 清理临时转换文件失败不覆盖原始分析结果 */
+            }
+          },
         };
       }
+      logger.warn('SVG → PNG 转换失败，拒绝上传原始 SVG', {
+        svg: filePath,
+        error: convertResult.error,
+      });
       return {
-        success: true,
-        data: {
-          description: result.description,
-          durationMs: result.durationMs,
-        },
-        output: result.description,
+        ok: false,
+        path: filePath,
+        error:
+          'SVG 转 PNG 失败（不直接上传原始 SVG 进行云端视觉分析）：' +
+          (convertResult.error || '转换失败'),
       };
-    } finally {
-      if (tempPngPath) {
-        try {
-          fs.rmSync(tempPngPath, { force: true });
-        } catch {
-          /* @ignore-catch — 清理临时转换文件失败不覆盖原始分析结果 */
-        }
-      }
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      logger.warn('SVG → PNG 转换异常，拒绝上传原始 SVG', {
+        svg: filePath,
+        error: reason,
+      });
+      return {
+        ok: false,
+        path: filePath,
+        error:
+          'SVG 转 PNG 失败（不直接上传原始 SVG 进行云端视觉分析）：' + reason,
+      };
     }
   }
 
@@ -1425,6 +1422,7 @@ export class ImageAnalysisTool extends BaseTool {
    * 复用既有的 UUID 路由链路（任务分工 → 供应商 → `analyzeImage`），**不复制**实现；
    * 与本类 `execute` 的区别：不写知识库、不构造工具结果信封。
    * `purpose='ocr'` 走 OCR 任务路由（未配置 OCR 时链路内已降级到 vision）。
+   * 统一处理 SVG 栅格化（失败不上传原始 SVG）与空描述守卫。
    */
   async analyzeWithCloudVision(
     filePath: string,
@@ -1436,24 +1434,36 @@ export class ImageAnalysisTool extends BaseTool {
     error?: string;
     durationMs?: number;
   }> {
-    const result = await this.doVisionAnalysis(
-      filePath,
-      prompt,
-      purpose === 'ocr' ? RouteKey.IMAGE_OCR : RouteKey.IMAGE_ANALYZE
-    );
-    // B2（跨入口统一）：PDF 抽取/视频分析等复用入口同样不得把空描述当成功
-    if (result.success && isEmptyVisionDescription(result.description)) {
-      logger.warn('ImageAnalysisTool · 视觉模型返回空结果', { filePath });
+    const prepared = await this.prepareCloudVisionInput(filePath);
+    if (!prepared.ok) {
       return {
         success: false,
         description: '',
-        error:
-          '视觉模型返回了空结果（未产生任何描述）。' +
-          '请检查「模型管理→任务分工」中"视觉识别"模型是否支持图片输入并已启用，或稍后重试。',
-        durationMs: result.durationMs,
+        error: prepared.error,
       };
     }
-    return result;
+    try {
+      const result = await this.doVisionAnalysis(
+        prepared.path,
+        prompt,
+        purpose === 'ocr' ? RouteKey.IMAGE_OCR : RouteKey.IMAGE_ANALYZE
+      );
+      // B2（跨入口统一）：PDF 抽取/视频分析/OCR 降级等复用入口同样不得把空描述当成功
+      if (result.success && isEmptyVisionDescription(result.description)) {
+        logger.warn('ImageAnalysisTool · 视觉模型返回空结果', { filePath });
+        return {
+          success: false,
+          description: '',
+          error:
+            '视觉模型返回了空结果（未产生任何描述）。' +
+            '请检查「模型管理→任务分工」中"视觉识别"模型是否支持图片输入并已启用，或稍后重试。',
+          durationMs: result.durationMs,
+        };
+      }
+      return result;
+    } finally {
+      prepared.cleanup?.();
+    }
   }
 
   private async doVisionAnalysis(
@@ -1638,8 +1648,17 @@ export class ImageAnalysisTool extends BaseTool {
       ico: 'ico',
       avif: 'avif',
     };
-    const format = formatMap[ext] || ext;
-    const mimeType = `image/${format === 'jpeg' ? 'jpeg' : format}`;
+    // 2026-12-25：以魔数检测优先（扩展名仅兜底），避免 .jpg 改名的 PNG / 无扩展名文件
+    // 在 metadata/compare/content 中报告错误格式与 MIME。
+    const detected = imageFormatDetector.detectFormatFromFile(filePath);
+    const format = detected?.format || formatMap[ext] || ext;
+    const mimeType =
+      detected?.mimeType ||
+      (format === 'svg'
+        ? 'image/svg+xml'
+        : format
+          ? `image/${format === 'jpeg' ? 'jpeg' : format}`
+          : 'application/octet-stream');
 
     // SVG 文件：由 Sharp 无法读取尺寸，需要从 XML 中提取 viewBox/width/height
     if (!dims && ext === 'svg') {

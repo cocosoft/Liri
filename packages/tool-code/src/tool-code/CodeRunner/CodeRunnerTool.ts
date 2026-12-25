@@ -595,14 +595,39 @@ export class CodeRunnerTool extends BaseTool<Record<string, unknown>> {
 
     let subcallSeq = 0;
     let subcallCount = 0;
+    const parentToolUseId = context.toolUseId ?? 'code_run';
     const scheduler = new PtcSubcallScheduler(PTC_MAX_PARALLEL_SUBCALLS);
-    const runSubcall = (name: string, args: Record<string, unknown>) =>
-      executeWhitelistedTool(name, args, sessionId, context, ++subcallSeq);
+    const runSubcall = async (name: string, args: Record<string, unknown>) => {
+      const seq = ++subcallSeq;
+      const startedAt = Date.now();
+      const outcome = await executeWhitelistedTool(
+        name,
+        args,
+        sessionId,
+        context,
+        seq
+      );
+      logger.debug('code_run:ptc-subcall', {
+        sessionId,
+        parentToolUseId,
+        subcallId: `${parentToolUseId}:ptc:${seq}`,
+        toolName: name,
+        ok: outcome.ok,
+        ...(outcome.errorCode ? { errorCode: outcome.errorCode } : {}),
+        durationMs: Date.now() - startedAt,
+      });
+      return outcome;
+    };
     const bridge = new CodeRunnerBridge({
       sessionId,
       executeTool: async (name, args) => {
         if (ptcEnabled) {
           if (subcallCount >= PTC_MAX_SUBCALLS) {
+            logger.warn('code_run:ptc-subcall-limit', {
+              sessionId,
+              parentToolUseId,
+              limit: PTC_MAX_SUBCALLS,
+            });
             return {
               ok: false,
               error: `sub-call limit exceeded (max ${PTC_MAX_SUBCALLS} per program)`,
@@ -638,6 +663,30 @@ export class CodeRunnerTool extends BaseTool<Record<string, unknown>> {
         : {}),
       ...(ptcEnabled ? { ptc: { toolNames: ptcToolNames ?? [] } } : {}),
     });
+
+    if (ptcEnabled) {
+      const errorCodes: Record<string, number> = {};
+      let failedSubcalls = 0;
+      for (const call of result.toolCalls) {
+        if (!call.ok) failedSubcalls += 1;
+        if (call.errorCode) {
+          errorCodes[call.errorCode] = (errorCodes[call.errorCode] ?? 0) + 1;
+        }
+      }
+      // 只记计数/耗时/错误码（不记 description/schema/参数原文）
+      logger.info('code_run:ptc-summary', {
+        sessionId,
+        status: result.status,
+        ok: result.status === 'completed',
+        subcallCount: result.toolCalls.length,
+        failedSubcalls,
+        errorCodes,
+        durationMs: result.durationMs,
+        outputChars: result.ptcOutput?.length ?? 0,
+        truncated: result.ptcTruncated === true,
+        ...(result.errorCode ? { errorCode: result.errorCode } : {}),
+      });
+    }
 
     // 5.5 事件落盘（CM-5）：assistant/code_run（内部调用摘要不逐条落 tool_call；
     //    round 序号供轮次计数事件流重建）

@@ -10,6 +10,7 @@ import {
   formatTurnMetadataSummary,
   type TurnMetadataSummary,
 } from "../../utils/turnMetadata";
+import { splitOccurrenceSnippet } from "../../utils/occurrenceSnippet";
 
 const logger = createLogger("SessionOrganizationPanel");
 
@@ -96,6 +97,21 @@ export default function SessionOrganizationPanel({
   const [sectionError, setSectionError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<EventHit[]>([]);
+  const [searchMode, setSearchMode] = useState<"events" | "occurrences">(
+    "events",
+  );
+  const [occurrences, setOccurrences] = useState<
+    Array<{
+      seq: number;
+      role: "user" | "assistant";
+      messageId?: string;
+      turnId?: string;
+      occurrenceIndex: number;
+      snippet: string;
+      snippetMatchRange: { start: number; end: number };
+    }>
+  >([]);
+  const [occurrenceTotal, setOccurrenceTotal] = useState(0);
   const [searching, setSearching] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -224,16 +240,31 @@ export default function SessionOrganizationPanel({
     if (!q) return;
     setSearching(true);
     try {
-      const result = await sessionService.searchEvents(sessionId, {
-        q,
-        limit: 10,
-      });
-      setHits(result.hits);
+      if (searchMode === "occurrences") {
+        const result = await sessionService.searchSessionOccurrences(
+          sessionId,
+          { q, limit: 20 },
+        );
+        setOccurrences(result.occurrences);
+        setOccurrenceTotal(result.total);
+      } else {
+        const result = await sessionService.searchEvents(sessionId, {
+          q,
+          limit: 10,
+        });
+        setHits(result.hits);
+      }
     } catch (err) {
       logger.warn("搜索会话事件失败", { sessionId, error: String(err) });
       handleClientError(
         err,
-        { module: "ui:session-organization", action: "searchEvents" },
+        {
+          module: "ui:session-organization",
+          action:
+            searchMode === "occurrences"
+              ? "searchOccurrences"
+              : "searchEvents",
+        },
         "warn",
       );
     } finally {
@@ -439,8 +470,34 @@ export default function SessionOrganizationPanel({
       )}
 
       <div>
-        <div className="font-medium text-gray-700 dark:text-gray-300 mb-1">
-          搜索事件
+        <div className="flex items-center justify-between mb-1">
+          <span className="font-medium text-gray-700 dark:text-gray-300">
+            搜索事件
+          </span>
+          <div className="flex gap-1 text-[10px]">
+            <button
+              type="button"
+              onClick={() => setSearchMode("events")}
+              className={`px-1.5 py-0.5 rounded ${
+                searchMode === "events"
+                  ? "bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300"
+                  : "text-gray-500 dark:text-gray-400"
+              }`}
+            >
+              事件
+            </button>
+            <button
+              type="button"
+              onClick={() => setSearchMode("occurrences")}
+              className={`px-1.5 py-0.5 rounded ${
+                searchMode === "occurrences"
+                  ? "bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300"
+                  : "text-gray-500 dark:text-gray-400"
+              }`}
+            >
+              出现查找
+            </button>
+          </div>
         </div>
         <div className="flex gap-1">
           <input
@@ -449,7 +506,11 @@ export default function SessionOrganizationPanel({
             onKeyDown={(e) => {
               if (e.key === "Enter") void handleSearchEvents();
             }}
-            placeholder="搜索消息/工具调用/结果"
+            placeholder={
+              searchMode === "occurrences"
+                ? "查找所有出现（含匹配高亮）"
+                : "搜索消息/工具调用/结果"
+            }
             className="flex-1 min-w-0 px-2 py-1 rounded border border-gray-200 dark:border-gray-600 bg-transparent text-gray-700 dark:text-gray-200"
           />
           <button
@@ -461,7 +522,7 @@ export default function SessionOrganizationPanel({
             {searching ? "搜索中" : "搜索"}
           </button>
         </div>
-        {hits.length > 0 && (
+        {searchMode === "events" && hits.length > 0 && (
           <div className="mt-2 max-h-40 overflow-auto space-y-1">
             {hits.map((hit) => (
               <button
@@ -483,6 +544,50 @@ export default function SessionOrganizationPanel({
                 </div>
               </button>
             ))}
+          </div>
+        )}
+        {searchMode === "occurrences" && occurrences.length > 0 && (
+          <div className="mt-2 max-h-48 overflow-auto space-y-1">
+            <div className="text-[10px] text-gray-400">
+              共 {occurrenceTotal} 处，显示 {occurrences.length} 处
+            </div>
+            {occurrences.map((occ) => {
+              const parts = splitOccurrenceSnippet(
+                occ.snippet,
+                occ.snippetMatchRange,
+              );
+              return (
+                <button
+                  key={`${occ.seq}-${occ.occurrenceIndex}`}
+                  type="button"
+                  onClick={() =>
+                    void handleJumpToMessage({
+                      seq: occ.seq,
+                      type:
+                        occ.role === "user"
+                          ? "user/message"
+                          : "assistant/text",
+                      messageId: occ.messageId,
+                      snippet: occ.snippet,
+                      score: 0,
+                    })
+                  }
+                  title={occ.messageId ? "点击跳转到对应消息" : "点击定位最近消息"}
+                  className="w-full text-left p-1.5 rounded bg-gray-50 dark:bg-gray-700/40 hover:bg-blue-50 dark:hover:bg-blue-900/30"
+                >
+                  <div className="text-[10px] text-gray-400">
+                    #{occ.seq} · {occ.role} · 第 {occ.occurrenceIndex + 1} 处
+                  </div>
+                  <div className="text-gray-600 dark:text-gray-300 break-words">
+                    {parts.before}
+                    <mark className="bg-yellow-200 text-gray-900 dark:bg-yellow-700 dark:text-gray-100">
+                      {parts.match}
+                    </mark>
+                    {parts.after}
+                  </div>
+                </button>
+              );
+            })}
           </div>
         )}
       </div>

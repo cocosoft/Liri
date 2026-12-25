@@ -41,21 +41,40 @@ function HealthDot({ status }: { status: "ok" | "degraded" | "unknown" }) {
 export function TTSProviderSection() {
   const { t } = useTranslation();
   const [providers, setProviders] = useState<ProviderDetail[]>([]);
+  const [health, setHealth] = useState<Record<string, "ok" | "degraded" | "unknown">>(
+    {},
+  );
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
 
-  /** 加载 Provider 列表 */
+  /** 加载 Provider 列表与真实健康状态 */
   const loadProviders = useCallback(async () => {
     try {
-      const list = await voiceService.getTTSProvidersDetail();
+      const [list, healthInfo] = await Promise.all([
+        voiceService.getTTSProvidersDetail(),
+        voiceService.getTTSHealth().catch(() => null),
+      ]);
       setProviders(list);
+      if (healthInfo?.providerDetails) {
+        const next: Record<string, "ok" | "degraded" | "unknown"> = {};
+        for (const detail of healthInfo.providerDetails) {
+          next[detail.name] =
+            detail.available === false
+              ? "degraded"
+              : detail.available === true
+                ? "ok"
+                : "unknown";
+        }
+        setHealth(next);
+      }
       setError(null);
     } catch {
       // 降级：若 detail 端点不可用，尝试用基础端点
       try {
         const basic = await voiceService.getTTSProviders();
         setProviders(basic.map((name) => ({ name, supportedFormats: [] })));
+        setHealth({});
         setError(null);
       } catch {
         setError(t("tts.loadProvidersFailed"));
@@ -151,7 +170,7 @@ export function TTSProviderSection() {
               className="w-full flex items-center justify-between p-3 hover:bg-gray-100 dark:hover:bg-gray-700/80 transition-colors"
             >
               <div className="flex items-center gap-2">
-                <HealthDot status="unknown" />
+                <HealthDot status={health[provider.name] ?? "unknown"} />
                 <span className="text-sm font-medium text-gray-800 dark:text-gray-200">
                   {provider.name}
                 </span>

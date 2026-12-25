@@ -16,6 +16,10 @@ interface Props {
   loading?: boolean;
   /** 从图库选中的图片路径（由 ImagePage 注入） */
   selectedPath?: string | null;
+  /** 图库选中路径写入字段（inputPath / comparePath） */
+  selectedField?: string;
+  /** 请求从图库为指定字段选图 */
+  onPickField?: (field: string) => void;
 }
 
 export default function ImageToolPanel({
@@ -24,6 +28,8 @@ export default function ImageToolPanel({
   onExecute,
   loading,
   selectedPath,
+  selectedField,
+  onPickField,
 }: Props) {
   const { t } = useTranslation();
 
@@ -107,6 +113,8 @@ export default function ImageToolPanel({
             onSubmit={handleSubmit}
             loading={loading}
             selectedPath={selectedPath}
+            selectedField={selectedField}
+            onPickField={onPickField}
             onCancel={() => onActiveToolChange(null)}
           />
         </div>

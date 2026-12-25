@@ -30,6 +30,7 @@ export function useImageToolExecution(gallery: GalleryAPI) {
   const [toolLoading, setToolLoading] = useState(false);
   const [activeTool, setActiveTool] = useState<string | null>(null);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
+  const [pickField, setPickField] = useState<string>("inputPath");
   const [selectedModel, setSelectedModel] = useState<string>("");
 
   /** 当前活跃工具是否需要 inputPath */
@@ -220,6 +221,8 @@ export function useImageToolExecution(gallery: GalleryAPI) {
     activeTool,
     setActiveTool,
     selectedPath,
+    pickField,
+    setPickField,
     selectedModel,
     setSelectedModel,
     toolNeedsInputPath,

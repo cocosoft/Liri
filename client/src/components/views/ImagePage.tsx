@@ -4,6 +4,7 @@
  *
  * 核心逻辑已提取至 useImageToolExecution / useImageGallery hooks。
  */
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useConfigStore } from "../../stores/configStore";
 import ModelSelector from "../common/ModelSelector";
@@ -28,6 +29,13 @@ function ImagePage() {
   const tool = useImageToolExecution(gallery);
 
   const loading = gallery.loading || tool.toolLoading;
+
+  // 切换工具时重置图库选图目标字段，避免上一种工具的 comparePath 目标残留
+  const activeTool = tool.activeTool;
+  const setPickField = tool.setPickField;
+  useEffect(() => {
+    setPickField("inputPath");
+  }, [activeTool, setPickField]);
 
   const textColor = isDark ? "text-gray-300" : "text-gray-700";
   const subtitleColor = isDark ? "text-gray-500" : "text-gray-400";
@@ -120,6 +128,8 @@ function ImagePage() {
               onExecute={tool.handleToolExecute}
               loading={loading}
               selectedPath={tool.selectedPath}
+              selectedField={tool.pickField}
+              onPickField={tool.setPickField}
             />
             <button
               onClick={tool.handleDiagnostics}

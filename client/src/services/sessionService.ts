@@ -495,6 +495,53 @@ export const sessionService = {
 
   ...sessionAttachmentService,
 
+  /** 2026-12-26：导出会话遥测（JSON；默认脱敏、不含消息正文/工具载荷） */
+  getSessionTelemetry: (
+    sessionId: string,
+    opts?: { redact?: boolean },
+  ): Promise<{
+    version: 1;
+    sessionId: string;
+    title?: string;
+    disclosure: {
+      includesMessageContent: false;
+      includesToolPayloads: false;
+      redacted: boolean;
+      redactionCount: number;
+      recordCount: number;
+      generatedAt: number;
+      formatVersion: 1;
+    };
+    records: Array<Record<string, unknown>>;
+  }> => {
+    return getOTelTracing().asyncWrap(
+      "services:session:telemetry",
+      async () => {
+        const params: Record<string, string> = { format: "json" };
+        if (opts?.redact === false) params.redact = "0";
+        const res = await apiHttp.get<{
+          version: 1;
+          sessionId: string;
+          title?: string;
+          disclosure: {
+            includesMessageContent: false;
+            includesToolPayloads: false;
+            redacted: boolean;
+            redactionCount: number;
+            recordCount: number;
+            generatedAt: number;
+            formatVersion: 1;
+          };
+          records: Array<Record<string, unknown>>;
+        }>(ENDPOINTS.session.sessionTelemetry(sessionId), { params });
+        if (!res.ok || !res.data) {
+          throw new Error(res.error?.message || "读取会话遥测失败");
+        }
+        return res.data;
+      },
+    );
+  },
+
   /** 2026-12-25：导入外部 Agent 会话 JSONL（sourcePath/content 二选一；ledger 幂等） */
   importExternalSession: (input: {
     sourcePath?: string;

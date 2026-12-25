@@ -333,6 +333,8 @@ export const ENDPOINTS = {
   recoveryDecision: (sessionId: string) =>
     `/v1/sessions/${encodeURIComponent(sessionId)}/recovery-decision`,
   importExternalSession: "/v1/sessions/import-external",
+  sessionTelemetry: (sessionId: string) =>
+    `/v1/sessions/${encodeURIComponent(sessionId)}/telemetry`,
     steerCancel: (sessionId: string, inputId: string) =>
       `/v1/sessions/${sessionId}/steer/${encodeURIComponent(inputId)}`,
     messageById: (sessionId: string, messageId: string) =>

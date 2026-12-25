@@ -363,6 +363,14 @@ export {
   type GlobalEventIndexSearchResult,
 } from "./kernel/SessionGlobalEventIndex.js";
 export {
+  buildSessionTelemetryExport,
+  serializeSessionTelemetryExport,
+  type SessionTelemetryTokens,
+  type SessionTelemetryRecord,
+  type SessionTelemetryDisclosure,
+  type SessionTelemetryExport,
+} from "./kernel/SessionTelemetryExport.js";
+export {
   searchSessionOccurrences,
   type SessionSearchOccurrence,
   type SessionSearchOccurrencesOptions,

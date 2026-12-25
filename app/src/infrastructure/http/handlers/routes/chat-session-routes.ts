@@ -87,6 +87,7 @@ import { handleGetSessionEventTrace } from '../session-event-relations-handler';
 import { handleRevertSessionTurn } from '../session-turn-revert-handler';
 import { handleImportExternalSession } from '../session-external-import-handler';
 import { handleSearchSessionOccurrences } from '../session-search-occurrences-handler';
+import { handleGetSessionTelemetry } from '../session-telemetry-handler';
 import {
   handleListRecoveryCandidates,
   handleSetRecoveryDecision,
@@ -677,6 +678,21 @@ async function dispatchSessionObservabilityRoutes(
         sid,
         traceMatch[2]
       );
+      return true;
+    }
+  }
+  // 2026-12-26：会话遥测导出（精确匹配）
+  {
+    const telemetryMatch = url.match(
+      /^\/v1\/sessions\/([^/?]+)\/telemetry(?:\?.*)?$/
+    );
+    if (method === 'GET' && telemetryMatch) {
+      const sid = decodeURIComponent(telemetryMatch[1]);
+      if (!isValidSessionIdFormat(sid)) {
+        sendInvalidSessionId(res, sid);
+        return true;
+      }
+      await handleGetSessionTelemetry(handlerCtx, req, res, sid);
       return true;
     }
   }

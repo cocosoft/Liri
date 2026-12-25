@@ -45,6 +45,7 @@ import {
 } from './audioFormatConverter';
 import { AudioPipeline } from './audioPipeline';
 import type { AudioPreprocessOptions } from './audioPipeline';
+import { normalizeAudioForSTT } from './audioNormalizer';
 import { pcm16BufferToSamples } from './audioUtils';
 import type { AudioFormat } from './audioFormatConverter';
 import { Recorder, type RecordingMethod } from './recorder';
@@ -607,24 +608,42 @@ export class VoiceService {
     audioData: Buffer,
     options?: STTTranscribeOptions
   ): Promise<STTResult | null> {
-    // STT 音频前处理：噪声门控 + 音量归一化 + 静音裁剪
-    let processedAudio = audioData;
-    try {
-      const pipeline = AudioPipeline.fromBuffer(audioData);
-      const sttBuffer = await pipeline.preprocessForSTT();
-      processedAudio = sttBuffer.data;
-      logger.info('STT 音频前处理完成', {
-        inputSize: audioData.length,
-        outputSize: processedAudio.length,
+    // 先归一化容器/PCM，再做声学预处理；禁止把未知容器当 PCM16 预处理。
+    const normalized = await normalizeAudioForSTT(audioData);
+    let processedAudio = normalized.buffer;
+    const isUnconvertedContainer =
+      !normalized.converted &&
+      (normalized.container === 'webm' ||
+        normalized.container === 'ogg' ||
+        normalized.container === 'mp4');
+    if (!isUnconvertedContainer) {
+      try {
+        const pipeline = AudioPipeline.fromBuffer(
+          normalized.buffer,
+          normalized.converted
+            ? { format: 'pcm_s16le', sampleRate: 16000, channels: 1 }
+            : undefined
+        );
+        const sttBuffer = await pipeline.preprocessForSTT();
+        processedAudio = sttBuffer.data;
+        logger.info('STT 音频前处理完成', {
+          inputSize: audioData.length,
+          normalizedSize: normalized.buffer.length,
+          outputSize: processedAudio.length,
+        });
+      } catch (preprocessError) {
+        logger.warn('STT 音频前处理失败，使用归一化后的音频', {
+          error:
+            preprocessError instanceof Error
+              ? preprocessError.message
+              : String(preprocessError),
+        });
+        // 前处理失败不影响主路径 — CS03 回退最小化
+      }
+    } else {
+      logger.warn('STT 音频容器未转码，跳过 PCM 前处理以避免破坏容器字节', {
+        container: normalized.container,
       });
-    } catch (preprocessError) {
-      logger.warn('STT 音频前处理失败，使用原始音频', {
-        error:
-          preprocessError instanceof Error
-            ? preprocessError.message
-            : String(preprocessError),
-      });
-      // 前处理失败不影响主路径 — CS03 回退最小化
     }
 
     const result: STTResult = await STTRegistry.transcribe(processedAudio, {

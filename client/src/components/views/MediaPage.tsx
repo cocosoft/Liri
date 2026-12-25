@@ -56,6 +56,8 @@ import ImageUploadDrop from "./image/ImageUploadDrop";
 import type { VideoMeta } from "./media/VideoPlayer";
 import { ActionButton, FilterTab, InfoRow } from "./media/MediaAtoms";
 import BatchAnalysisModal from "./media/BatchAnalysisModal";
+import VideoAnalysisDialog from "./media/VideoAnalysisDialog";
+import type { VideoAnalysisOptions } from "./media/VideoAnalysisDialog";
 import VisionDiagnosticsModal from "./media/VisionDiagnosticsModal";
 import { useBatchAnalysis } from "./media/useBatchAnalysis";
 
@@ -209,6 +211,7 @@ function MediaPage() {
   const initialLoadDone = useRef(false);
   const [showUpload, setShowUpload] = useState(false);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
+  const [videoDialogOpen, setVideoDialogOpen] = useState(false);
   const [imageMeta, setImageMeta] = useState<ImageMetadata | null>(null);
   const [analyzingImage, setAnalyzingImage] = useState(false);
   const [mediaAnalysis, setMediaAnalysis] = useState<{
@@ -662,42 +665,46 @@ function MediaPage() {
   ]);
 
   /** 视频分析：取视频绝对路径 → video_analysis → 展示摘要/逐帧 */
-  const handleAnalyzeVideo = useCallback(async () => {
-    if (analyzingVideo) return;
-    const item = galleryItems.find((i) => i.id === selectedId);
-    if (!item || item.type !== "video") {
-      addToast("error", t("media.cannotGetVideoPath"));
-      return;
-    }
-    setAnalyzingVideo(true);
-    try {
-      const rel = item.url.replace(/^\/v1\/videos\/static\//, "");
-      const resp = await http.get<{ path?: string }>(
-        `/v1/videos/metadata?path=${encodeURIComponent(rel)}`,
-      );
-      const fullPath = resp.ok ? resp.data?.path : undefined;
-      if (!fullPath) {
+  const handleAnalyzeVideo = useCallback(
+    async (options?: VideoAnalysisOptions) => {
+      if (analyzingVideo) return;
+      const item = galleryItems.find((i) => i.id === selectedId);
+      if (!item || item.type !== "video") {
         addToast("error", t("media.cannotGetVideoPath"));
         return;
       }
-      const result = await analyzeVideo(fullPath, {
-        mode: "summary",
-        maxFrames: 8,
-      });
-      setMediaAnalysis({
-        toolName: "video_analysis",
-        data: result as unknown as Record<string, unknown>,
-      });
-      addToast("success", t("media.videoAnalysisDone"));
-    } catch (err) {
-      addToast(
-        "error",
-        err instanceof Error ? err.message : t("media.videoAnalysisFailed"),
-      );
-    } finally {
-      setAnalyzingVideo(false);
-    }
-  }, [analyzingVideo, galleryItems, selectedId, addToast, t]);
+      setAnalyzingVideo(true);
+      try {
+        const rel = item.url.replace(/^\/v1\/videos\/static\//, "");
+        const resp = await http.get<{ path?: string }>(
+          `/v1/videos/metadata?path=${encodeURIComponent(rel)}`,
+        );
+        const fullPath = resp.ok ? resp.data?.path : undefined;
+        if (!fullPath) {
+          addToast("error", t("media.cannotGetVideoPath"));
+          return;
+        }
+        const result = await analyzeVideo(fullPath, {
+          mode: options?.mode ?? "summary",
+          maxFrames: options?.maxFrames ?? 8,
+          ...(options?.prompt ? { prompt: options.prompt } : {}),
+        });
+        setMediaAnalysis({
+          toolName: "video_analysis",
+          data: result as unknown as Record<string, unknown>,
+        });
+        addToast("success", t("media.videoAnalysisDone"));
+      } catch (err) {
+        addToast(
+          "error",
+          err instanceof Error ? err.message : t("media.videoAnalysisFailed"),
+        );
+      } finally {
+        setAnalyzingVideo(false);
+      }
+    },
+    [analyzingVideo, galleryItems, selectedId, addToast, t],
+  );
 
   // ──── 上传完成回调 ────
   const handleUploaded = useCallback(
@@ -1509,7 +1516,7 @@ function MediaPage() {
                         }
                         icon={analyzingVideo ? "⏳" : "🔎"}
                         isDark={isDark}
-                        onClick={handleAnalyzeVideo}
+                        onClick={() => setVideoDialogOpen(true)}
                       />
                       <ActionButton
                         label={t("common.download")}
@@ -1787,6 +1794,14 @@ function MediaPage() {
       <VisionDiagnosticsModal
         open={diagnosticsOpen}
         onClose={() => setDiagnosticsOpen(false)}
+      />
+      <VideoAnalysisDialog
+        open={videoDialogOpen}
+        onClose={() => setVideoDialogOpen(false)}
+        onSubmit={(options) => {
+          setVideoDialogOpen(false);
+          void handleAnalyzeVideo(options);
+        }}
       />
 
       {/* 删除确认弹窗 — Portal 到 body 避免被卡片容器裁剪 */}

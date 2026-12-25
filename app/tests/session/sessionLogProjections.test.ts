@@ -40,6 +40,46 @@ describe('全日志 Stats / TurnOutline 投影', () => {
     expect(stats.llmWallMs).toBe(120);
   });
 
+  it('deriveSessionLogStats 聚合 token/缓存/错误与中止遥测指标', () => {
+    const events: LiriEvent[] = [
+      ev(1, 'request/start', { turn: 1, model: 'm' }),
+      ev(2, 'metric/timing', {
+        stage: 'request',
+        inputTokens: 100,
+        outputTokens: 20,
+        cacheReadTokens: 30,
+        cacheCreationTokens: 5,
+        tokens: 120,
+        ttft: 12,
+      }),
+      ev(3, 'request/end', { outcome: 'success', durationMs: 200 }),
+      ev(4, 'request/start', { turn: 1, model: 'm' }),
+      ev(5, 'metric/timing', { stage: 'request', tokens: 50 }),
+      ev(6, 'request/end', { outcome: 'error', durationMs: 30 }),
+      ev(7, 'request/start', { turn: 1, model: 'm' }),
+      ev(8, 'request/end', { outcome: 'aborted', durationMs: 10 }),
+      ev(9, 'assistant/tool_call', { toolCallId: 't1', name: 'read', args: {} }),
+      ev(10, 'tool/result', {
+        callSeq: 9,
+        toolCallId: 't1',
+        result: 'boom',
+        isError: true,
+      }),
+    ];
+    const stats = deriveSessionLogStats(events);
+    expect(stats.promptTokens).toBe(100);
+    expect(stats.completionTokens).toBe(20);
+    expect(stats.cacheReadTokens).toBe(30);
+    expect(stats.cacheCreationTokens).toBe(5);
+    expect(stats.totalTokens).toBe(170);
+    expect(stats.llmErrorCount).toBe(1);
+    expect(stats.llmAbortedCount).toBe(1);
+    expect(stats.toolErrorCount).toBe(1);
+    expect(stats.llmRequests).toBe(3);
+    expect(stats.llmWallMs).toBe(240);
+    expect(stats.firstTokenMs).toBe(12);
+  });
+
   it('SessionLogProjectionCache 按事件 revision 身份命中，revision 变化后失效', () => {
     const cache = new SessionLogProjectionCache<number>(8);
     const id1 = { sessionId: 's', generation: 1, lastSeq: 2, eventCount: 2 };

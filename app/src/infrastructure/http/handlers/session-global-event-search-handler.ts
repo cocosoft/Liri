@@ -1,0 +1,159 @@
+import type http from 'http';
+import { getLogger } from '@openliri/infra/monitoring';
+import { handleError } from '@openliri/infra/error';
+import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
+import {
+  paginateGlobalEventHits,
+  rankGlobalEventHits,
+  SessionEventLogSearchIndex,
+  type GlobalSessionEventHit,
+  type SessionEventLogSearchIndexSnapshot,
+} from '@modules/session';
+import type { HandlerCtx } from './handler-utils';
+import { sendBadRequest } from './session-handlers-utils';
+import { sendJsonPayload } from './jsonResponse';
+import { getSessionProjectionPersistentCache } from './session-log-projection-cache';
+
+const logger = getLogger('infra:http:session-global-event-search');
+const VALID_KINDS = new Set(['message', 'tool']);
+
+/**
+ * GET /v1/sessions/search/events?q=&kinds=&types=&limit=&cursor=&moduleType=
+ * 跨会话结构化事件查询（复用逐会话事件索引 + 持久化快照，合并后稳定分页）。
+ */
+export async function handleSearchAllSessionsEvents(
+  _ctx: HandlerCtx,
+  req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  try {
+    const url = new URL(
+      req.url ?? '/',
+      `http://${req.headers.host || 'localhost'}`
+    );
+    const q = (url.searchParams.get('q') ?? '').trim();
+    if (!q) {
+      sendBadRequest(res, '缺少搜索关键词 q');
+      return;
+    }
+    const limitRaw = url.searchParams.get('limit');
+    let limit = 20;
+    if (limitRaw !== null) {
+      const parsed = Number.parseInt(limitRaw, 10);
+      if (!Number.isFinite(parsed) || parsed <= 0) {
+        sendBadRequest(res, 'limit must be a positive integer');
+        return;
+      }
+      limit = Math.min(parsed, 100);
+    }
+    const kindsRaw = url.searchParams.get('kinds');
+    const kinds = kindsRaw
+      ? kindsRaw.split(',').map((k) => k.trim()).filter(Boolean)
+      : undefined;
+    if (kinds && kinds.some((k) => !VALID_KINDS.has(k))) {
+      sendBadRequest(res, 'kinds 仅支持 message/tool');
+      return;
+    }
+    const typesRaw = url.searchParams.get('types');
+    const types = typesRaw
+      ? typesRaw.split(',').map((t) => t.trim()).filter(Boolean)
+      : undefined;
+    const cursor = url.searchParams.get('cursor') ?? undefined;
+    const moduleType = (url.searchParams.get('moduleType') ?? '').trim();
+    const coreAPI = getCoreAPI();
+    await coreAPI.ensureSessionsLoaded();
+    const sessions = await coreAPI.listSessions();
+    const targetSessions = sessions.filter((s) => {
+      if (!moduleType) return true;
+      const md = s.metadata as Record<string, unknown> | undefined;
+      const mt =
+        typeof md?.moduleType === 'string' ? md.moduleType : 'chat';
+      return mt === moduleType;
+    });
+    const persistentCache = getSessionProjectionPersistentCache<
+      SessionEventLogSearchIndexSnapshot
+    >();
+    const allHits: GlobalSessionEventHit[] = [];
+    let searchedSessions = 0;
+    for (const session of targetSessions.slice(0, 300)) {
+      try {
+        const obsPayload = await coreAPI.getSessionObservation(session.id);
+        if (!obsPayload || obsPayload.observation.eventCount === 0) continue;
+        const observation = obsPayload.observation;
+        const identity = {
+          sessionId: session.id,
+          generation: observation.generation,
+          lastSeq: observation.lastSeq,
+          eventCount: observation.eventCount,
+        };
+        let snapshot = await persistentCache.get('event-search', identity);
+        let index = snapshot
+          ? SessionEventLogSearchIndex.fromSnapshot(
+              snapshot,
+              observation.generation
+            )
+          : null;
+        if (!index) {
+          const { events } = await coreAPI.getSessionEvents(session.id, {
+            limit: 1_000_000_000,
+          });
+          const fullIdentity = {
+            sessionId: session.id,
+            generation: observation.generation,
+            lastSeq: events.length > 0 ? events[events.length - 1].seq : 0,
+            eventCount: events.length,
+          };
+          index = new SessionEventLogSearchIndex(
+            events,
+            observation.generation
+          );
+          await persistentCache.set(
+            'event-search',
+            fullIdentity,
+            index.toSnapshot()
+          );
+        }
+        searchedSessions += 1;
+        const result = index.searchEvents(q, {
+          limit: 100,
+          ...(types && types.length > 0 ? { types } : {}),
+          ...(kinds && kinds.length > 0
+            ? { kinds: kinds as ('message' | 'tool')[] }
+            : {}),
+        });
+        for (const hit of result.hits) {
+          allHits.push({
+            ...hit,
+            sessionId: session.id,
+            ...(session.title ? { sessionTitle: session.title } : {}),
+          });
+        }
+      } catch (err) {
+        logger.warn('跨会话事件搜索：单会话跳过', {
+          sessionId: session.id,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+    const ranked = rankGlobalEventHits(allHits);
+    const page = paginateGlobalEventHits(ranked, limit, cursor);
+    sendJsonPayload(
+      req,
+      res,
+      { ...page, searchedSessions },
+      200
+    );
+  } catch (err) {
+    logger.warn('跨会话事件搜索失败', {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    await handleError(err, {
+      module: 'infra:http',
+      action: 'session_global_event_search',
+    });
+    if (!res.headersSent) {
+      res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: '跨会话事件搜索失败' }));
+    }
+  }
+}

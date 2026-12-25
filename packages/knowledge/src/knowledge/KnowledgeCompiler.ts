@@ -1356,7 +1356,6 @@ summary: 概念简介
     }
     return cleaned;
   }
-
 }
 
 /**
@@ -1372,9 +1371,7 @@ summary: 概念简介
  */
 export async function readLintRatchetSnapshot(): Promise<LintRatchetSnapshot> {
   const state = await readCompileState();
-  const report = await new WikiLinter(defaultRules).run(
-    resolveKnowledgeDir()
-  );
+  const report = await new WikiLinter(defaultRules).run(resolveKnowledgeDir());
   return buildLintRatchetSnapshot(
     report.summary.error,
     report.summary.warning,

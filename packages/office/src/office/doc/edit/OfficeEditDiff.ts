@@ -162,7 +162,9 @@ export function buildOfficeChangeSummary(params: {
     }
     const notes: string[] = [];
     if (approximate) {
-      notes.push('差异区间过大，已退回首尾裁剪近似区间（可能包含区间内未变行）');
+      notes.push(
+        '差异区间过大，已退回首尾裁剪近似区间（可能包含区间内未变行）'
+      );
     }
     if (additions.length > MAX_DIFF_LINES || removals.length > MAX_DIFF_LINES) {
       notes.push(`仅展示前 ${MAX_DIFF_LINES} 行`);
@@ -198,7 +200,9 @@ export function buildOfficeChangeSummary(params: {
   };
 }
 
-export function formatOfficeChangeSummary(summary: OfficeChangeSummary): string {
+export function formatOfficeChangeSummary(
+  summary: OfficeChangeSummary
+): string {
   const lines = [`变更摘要：${summary.summary}`];
   if (summary.mode === 'text') {
     for (const line of summary.removals ?? []) lines.push(`- ${line}`);

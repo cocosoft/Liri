@@ -656,9 +656,8 @@ export class DocGenerateTool extends BaseTool {
             const exporter =
               this.deps.exportPdf ??
               (async (inputPath: string) => {
-                const { exportOfficeDocument } = await import(
-                  '@openliri/infra/media/doc/officeExportService'
-                );
+                const { exportOfficeDocument } =
+                  await import('@openliri/infra/media/doc/officeExportService');
                 return exportOfficeDocument(inputPath, 'pdf');
               });
             const exported = await exporter(result.filePath);

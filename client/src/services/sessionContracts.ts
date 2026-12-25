@@ -14,3 +14,21 @@ export interface SessionRoundSummary {
   assistantMsg: string;
   timestamp: number;
 }
+
+/** 消息全文搜索命中（/v1/sessions/messages/search） */
+export interface MessageSearchHit {
+  id: string;
+  sessionId?: string;
+  messageId?: string;
+  title: string;
+  content: string;
+  snippet: string;
+  score: number;
+  timestamp: number;
+}
+
+/** 消息全文搜索元信息（meta=1 时返回） */
+export interface MessageSearchMeta {
+  skippedShards: number;
+  timedOut: boolean;
+}

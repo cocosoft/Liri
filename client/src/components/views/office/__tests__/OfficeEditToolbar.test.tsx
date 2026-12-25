@@ -495,6 +495,55 @@ describe("OfficeEditToolbar 编辑工具栏", () => {
     });
   });
 
+  it("单元格边框与形状线型/文本锚点字段提交", async () => {
+    editDocMock.mockResolvedValue({ ok: true, filePath: "/docs/report.docx" });
+    const docxView = render(
+      <OfficeEditToolbar fileName="report.docx" filePath="/docs/report.docx" />,
+    );
+    fireEvent.click(screen.getByTestId("office-edit-tableCell"));
+    fireEvent.change(screen.getByTestId("office-edit-field-border_style"), {
+      target: { value: "single" },
+    });
+    fireEvent.change(screen.getByTestId("office-edit-field-border_color"), {
+      target: { value: "#FF0000" },
+    });
+    fireEvent.change(screen.getByTestId("office-edit-field-border_size"), {
+      target: { value: "2" },
+    });
+    fireEvent.click(screen.getByTestId("office-edit-submit"));
+    await waitFor(() => expect(editDocMock).toHaveBeenCalledTimes(1));
+    expect(editDocMock).toHaveBeenCalledWith("/docs/report.docx", {
+      op: "format_table_cell",
+      path: "/body/tbl[1]/row[1]/cell[1]",
+      props: {
+        border_style: "single",
+        border_color: "#FF0000",
+        border_size: 2,
+      },
+    });
+    docxView.unmount();
+
+    editDocMock.mockReset();
+    editDocMock.mockResolvedValue({ ok: true, filePath: "/docs/演示.pptx" });
+    render(
+      <OfficeEditToolbar fileName="演示.pptx" filePath="/docs/演示.pptx" />,
+    );
+    fireEvent.click(screen.getByTestId("office-edit-formatShape"));
+    fireEvent.change(screen.getByTestId("office-edit-field-line_dash"), {
+      target: { value: "dash" },
+    });
+    fireEvent.change(screen.getByTestId("office-edit-field-text_anchor"), {
+      target: { value: "middle" },
+    });
+    fireEvent.click(screen.getByTestId("office-edit-submit"));
+    await waitFor(() => expect(editDocMock).toHaveBeenCalledTimes(1));
+    expect(editDocMock).toHaveBeenCalledWith("/docs/演示.pptx", {
+      op: "format_shape",
+      path: "/slide[1]/shape[1]",
+      props: { line_dash: "dash", text_anchor: "middle" },
+    });
+  });
+
   it("接口失败时展示错误并通知调用方，弹层保持打开", async () => {
     const onError = vi.fn();
     editDocMock.mockResolvedValue({

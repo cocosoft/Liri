@@ -125,4 +125,66 @@ describe('视觉能力域边界（R49）', () => {
     const index = read('packages/tool-media/src/tool-media/index.ts');
     expect(index).toContain('getVisionCapabilities');
   });
+
+  it('前端 image_analysis action 枚举与后端对齐，diagnostics 不要求输入路径', () => {
+    const meta = new Set(['name', 'type', 'string', 'action']);
+    const backend = read(
+      'packages/tool-media/src/tool-media/ImageAnalysisTool.ts'
+    );
+    const backendBlock = backend.slice(
+      backend.indexOf("name: 'action'"),
+      backend.indexOf("name: 'inputPath'")
+    );
+    const backendActions = [...backendBlock.matchAll(/'([a-z_]+)'/g)]
+      .map((m) => m[1])
+      .filter((a) => !meta.has(a));
+    const frontend = read('client/src/components/views/image/toolRegistry.ts');
+    const imageAnalysisStart = frontend.indexOf('image_analysis: {');
+    const imageAnalysisEnd = frontend.indexOf('  image: {', imageAnalysisStart);
+    const frontendBlock = frontend.slice(imageAnalysisStart, imageAnalysisEnd);
+    const frontendActions = [
+      ...frontendBlock
+        .slice(
+          frontendBlock.indexOf('name: "action"'),
+          frontendBlock.indexOf('name: "inputPath"')
+        )
+        .matchAll(/"([a-z_]+)"/g),
+    ]
+      .map((m) => m[1])
+      .filter((a) => !meta.has(a));
+
+    expect(frontendActions.sort()).toEqual(backendActions.sort());
+    expect(frontendActions).toEqual(
+      expect.arrayContaining(['segment', 'depth', 'pdf', 'diagnostics'])
+    );
+    expect(frontendBlock).toContain(
+      'hideWhen: { field: "action", value: "diagnostics" }'
+    );
+    const inputPathStart = backend.indexOf("name: 'inputPath'");
+    expect(backend.slice(inputPathStart, inputPathStart + 200)).toContain(
+      'required: false'
+    );
+  });
+
+  it('前端共享视觉模块存在且聊天/图片/媒体入口消费它', () => {
+    const service = read('client/src/services/visionService.ts');
+    expect(service).toContain('export async function analyzeImage');
+    expect(service).toContain('export async function analyzeVideo');
+    expect(service).toContain('export async function getVisionDiagnostics');
+    expect(read('client/src/components/vision/VisionResultCard.tsx')).toContain(
+      'VideoAnalysisResult'
+    );
+    expect(read('client/src/components/views/ImagePage.tsx')).toContain(
+      'VisionResultCard'
+    );
+    expect(read('client/src/components/views/MediaPage.tsx')).toContain(
+      'handleAnalyzeVideo'
+    );
+    expect(
+      read('client/src/components/ChatArea/ImageToolResult/ImageToolResult.tsx')
+    ).toContain('video_analysis');
+    expect(read('client/src/utils/toolHumanSummary.ts')).toContain(
+      'video_analysis: "tool.name.video_analysis"'
+    );
+  });
 });

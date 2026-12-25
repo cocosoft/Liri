@@ -60,6 +60,8 @@ export const DYNAMIC_SECTION_REASONS: Record<string, string> = {
   projectContext: '读取项目文件清单（随工作区变化）',
   knowledgeContext: '知识库检索结果（运行时数据）',
   knowledgeDigest: '知识摘要异步生成（定时更新）',
+  // 2026-12-25：按当前查询异步检索用户笔记（空命中整段省略，运行时数据）
+  notesContext: '按当前查询异步检索用户笔记（运行时数据；空命中整段省略）',
   // S6 / issue #13（2026-10-29）：域清单读 ~/.pyapp/knowledge/domains/ 的 .domain.yaml（随用户建域变化）
   knowledgeDomains: '知识域清单读取磁盘配置（随用户创建域变化）',
 };

@@ -17,6 +17,14 @@
       "types": "./src/knowledge/AutoRagService.ts",
       "import": "./src/knowledge/AutoRagService.ts"
     },
+    "./compileGraphOrchestrator": {
+      "types": "./src/knowledge/compileGraphOrchestrator.ts",
+      "import": "./src/knowledge/compileGraphOrchestrator.ts"
+    },
+    "./compileGraphOrchestrator.js": {
+      "types": "./src/knowledge/compileGraphOrchestrator.ts",
+      "import": "./src/knowledge/compileGraphOrchestrator.ts"
+    },
     "./compileLock": {
       "types": "./src/knowledge/compileLock.ts",
       "import": "./src/knowledge/compileLock.ts"
@@ -101,6 +109,22 @@
       "types": "./src/knowledge/evidence/EvidenceLocator.ts",
       "import": "./src/knowledge/evidence/EvidenceLocator.ts"
     },
+    "./faq/faqRows": {
+      "types": "./src/knowledge/faq/faqRows.ts",
+      "import": "./src/knowledge/faq/faqRows.ts"
+    },
+    "./faq/faqRows.js": {
+      "types": "./src/knowledge/faq/faqRows.ts",
+      "import": "./src/knowledge/faq/faqRows.ts"
+    },
+    "./faq/faqSchema": {
+      "types": "./src/knowledge/faq/faqSchema.ts",
+      "import": "./src/knowledge/faq/faqSchema.ts"
+    },
+    "./faq/faqSchema.js": {
+      "types": "./src/knowledge/faq/faqSchema.ts",
+      "import": "./src/knowledge/faq/faqSchema.ts"
+    },
     "./faq/FAQService": {
       "types": "./src/knowledge/faq/FAQService.ts",
       "import": "./src/knowledge/faq/FAQService.ts"
@@ -133,6 +157,14 @@
       "types": "./src/knowledge/generatedPagePath.ts",
       "import": "./src/knowledge/generatedPagePath.ts"
     },
+    "./graph/entityId": {
+      "types": "./src/knowledge/graph/entityId.ts",
+      "import": "./src/knowledge/graph/entityId.ts"
+    },
+    "./graph/entityId.js": {
+      "types": "./src/knowledge/graph/entityId.ts",
+      "import": "./src/knowledge/graph/entityId.ts"
+    },
     "./graph/GraphExtractor": {
       "types": "./src/knowledge/graph/GraphExtractor.ts",
       "import": "./src/knowledge/graph/GraphExtractor.ts"
@@ -140,6 +172,14 @@
     "./graph/GraphExtractor.js": {
       "types": "./src/knowledge/graph/GraphExtractor.ts",
       "import": "./src/knowledge/graph/GraphExtractor.ts"
+    },
+    "./graph/kgSchema": {
+      "types": "./src/knowledge/graph/kgSchema.ts",
+      "import": "./src/knowledge/graph/kgSchema.ts"
+    },
+    "./graph/kgSchema.js": {
+      "types": "./src/knowledge/graph/kgSchema.ts",
+      "import": "./src/knowledge/graph/kgSchema.ts"
     },
     "./graph/KnowledgeGraph": {
       "types": "./src/knowledge/graph/KnowledgeGraph.ts",

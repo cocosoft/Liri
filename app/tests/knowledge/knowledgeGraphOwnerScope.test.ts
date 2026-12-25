@@ -148,6 +148,13 @@ describe('门禁：KnowledgeGraph 的读写 SQL 不许漏 owner_key', () => {
     expect(
       src.match(/const conditions: string\[\] = \['owner_key = \?'\];/g)?.length
     ).toBe(2);
-    expect(src).toContain('PRIMARY KEY (edge_id, owner_key)');
+    const schemaSrc = readFileSync(
+      new URL(
+        '../../../packages/knowledge/src/knowledge/graph/kgSchema.ts',
+        import.meta.url
+      ),
+      'utf8'
+    );
+    expect(schemaSrc).toContain('PRIMARY KEY (edge_id, owner_key)');
   });
 });

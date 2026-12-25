@@ -462,7 +462,7 @@ body `{ objective?: string（trim 非空）, tokenBudget?: number（正有限数
 | GET | `/v1/notebooks` | ✅ | `notebookService.listNotes`（统一列出 `.ipynb` 笔记、允许根内 `.md`、知识库 `quick-notes`；每项含 `revision` / `source` / `scope` / `tags`；可选 `?scope=user\|workspace\|session&tag=&limit=1..500&offset=`，返回 `{notebooks,total}`） |
 | POST | `/v1/notebooks` | ✅ | `notebookService.createNote`（body 可带 `source`、`scope=user\|workspace\|session`、`tags`（数组或逗号分隔），存 note metadata） |
 | GET | `/v1/notebooks/search?q=` | ✅ **2026-12-25 新增** | `notebookService.searchNotes`（标题/正文搜索返回 `snippet`；可选 `scope`/`limit`；空 `q` 返回 400） |
-| GET | `/v1/notebooks/stats` | ✅ **2026-12-25 新增** | 无前端调用方（返回 `{stats:{total,byFormat,bySource,byScope,trashed,snapshots,autoNotes}}`） |
+| GET | `/v1/notebooks/stats` | ✅ **2026-12-25 新增** | 无前端调用方（返回 `{stats:{total,byFormat,bySource,byScope,trashed,snapshots,autoNotes,cache:{entries,hits,misses}}}`） |
 | GET | `/v1/notebooks/audit?limit=` | ✅ **2026-12-25 新增** | 无前端调用方（返回最近审计日志 `{entries}`，新的在前，`limit` 默认 50、上限 500） |
 | POST | `/v1/notebooks/{id}/rename` | ✅ **2026-12-25 新增** | `notebookService.renameNote`（仅 Markdown 签名 id；同目录重命名并保留正文/标签，目标已存在 409，非法标题 400） |
 | POST | `/v1/notebooks/{id}/move` | ✅ **2026-12-25 新增** | `notebookService.moveNote`（仅 Markdown 签名 id；同允许根内移动到子文件夹，自动创建缺失目录；拒绝 `..`/越界/目标冲突 409） |

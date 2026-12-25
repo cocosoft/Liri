@@ -15,9 +15,9 @@ import { SkillRegistry } from '@modules/skills';
 import { BundledSkillLoader } from '@modules/skills';
 import { getToolManager } from '@modules/tools';
 import { profileReport } from '@openliri/infra/performance';
-// 2026-10-01（子批 B 收口）：`CompanionSprite` / `useBuddyNotification` 的实现已由 `buddy/`(app)
+// 2026-10-01（子批 B 收口）：`CompanionSprite` 的实现已由 `buddy/`(app)
 // 迁入本层 `ui/buddy/` ⇒ 改经 `@modules/ui` 桶出口取用（原为 `@modules/buddy/*` 子路径）。
-import { CompanionSprite, useBuddyNotification } from '@modules/ui';
+import { CompanionSprite } from '@modules/ui';
 import { TaskListV2 } from '@modules/components/TaskListV2';
 import type { TaskGroup, TaskItem } from '@modules/components/TaskListV2';
 
@@ -394,9 +394,6 @@ const App = () => {
   );
   const [tools, setTools] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-
-  // 使用伙伴系统通知
-  useBuddyNotification();
 
   // 初始化服务
   useEffect(() => {

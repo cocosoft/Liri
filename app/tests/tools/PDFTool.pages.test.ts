@@ -82,6 +82,10 @@ describe('PDFTool 页面操作', () => {
       'watermark',
       'page_numbers',
       'set_metadata',
+      'split',
+      'crop',
+      'insert_blank_page',
+      'insert_pages',
     ]) {
       expect(tool.riskClassFor({ action })).toBe('write');
       expect(tool.isReadOnly({ action })).toBe(false);

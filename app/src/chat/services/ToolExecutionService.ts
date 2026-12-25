@@ -947,6 +947,22 @@ export class ToolExecutionService {
           abortController: req.parentContext.abortController,
         });
         if (waitOutcome) return waitOutcome;
+        // 等待审批期间工作区可能被切换 ⇒ 批准后再次校验快照（与子调用前同口径）
+        if (
+          isWorkspaceSnapshotChanged(
+            req.parentContext.workspaceSnapshot,
+            this.deps.getSessionWorkspacePath(req.sessionId),
+            this.deps.getSessionWorkspaceRoots?.(req.sessionId) ?? []
+          )
+        ) {
+          return {
+            ok: false,
+            error:
+              'WORKSPACE_CHANGED: session workspace changed while waiting for approval; aborting program',
+            errorCode: 'WORKSPACE_CHANGED',
+            failureKind: 'permission_denied',
+          };
+        }
       } else {
         return this._toSubcallOutcome(permissionGate.result);
       }
@@ -1125,6 +1141,16 @@ export class ToolExecutionService {
     }
 
     const error = resolveToolFailureText(toolCall.name, toolResult as never);
+    // PTC 子调用：登记图像上下文/受管路径，但不广播顶层媒体交付事件（不回传 base64）
+    registerImageToolResults({
+      toolCall,
+      args,
+      resultData: toolResult.data as Record<string, unknown> | undefined,
+      hasError: Boolean(error),
+      deps: { imageContextService: this.deps.imageContextService },
+      cwd: cwdDecision.cwd,
+      emitMediaEvent: false,
+    });
     if (error) {
       const metadata = toolResult.metadata;
       const reason =

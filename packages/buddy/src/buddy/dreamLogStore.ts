@@ -1,20 +1,21 @@
 /**
- * dreamLogStore.ts — 梦境日志存储模块
+ * dreamLogStore.ts — 梦境审计日志存储模块
  *
- * 记录 AutoDream 每次梦境事件（开始/完成/失败/跳过），
- * 供前端通过 HTTP API 查询历史梦境日志。
+ * 记录 AutoDream 每次梦境事件（开始/完成/失败/跳过）作为本地审计 JSONL；
+ * `/v1/buddy/dreams` 已改读 DB `dream_cycles`，本模块不再承担对外统计/查询真源。
  *
- * 持久化到 ~/.pyapp/data/buddy-dream-log.jsonl（重启不丢失）。
+ * 持久化到 ~/.pyapp/data/buddy-dream-log.jsonl（重启不丢失，保留最近 500 条）。
  *
  * 2026-12-25（P1-03）：
  * - 加载 Promise 去重（并发首载不会用空数组覆盖刚写入的条目）；
- * - 写入串行队列 + 原子重写（保留最近 500 条），避免并发/半截文件；
+ * - 常规事件串行 appendFile，清空/超上限时原子重写；写入串行队列避免并发写乱序；
  * - `clearDreamLogs` 同步清空磁盘文件，重启不复活；
  * - `addDreamLogEntry` 等待落盘完成，调用方可感知顺序。
  */
 
 import type { DreamEvent } from '@openliri/infra/chronos';
-import { readFile } from 'fs/promises';
+import { appendFile, mkdir, readFile } from 'fs/promises';
+import { dirname } from 'path';
 import { writeFileAtomic } from '@openliri/infra/utils/atomicFileWrite';
 import { resolveDataDir } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
@@ -78,21 +79,30 @@ async function loadLogs(): Promise<void> {
   }
 }
 
-/** 将当前日志（最近 500 条）串行原子写入文件；失败记录后不阻塞主流程 */
-function persistLogs(): Promise<void> {
+function serializeDreamLogs(entries: DreamLogEntry[]): string {
+  const content = entries.map((entry) => JSON.stringify(entry)).join('\n');
+  return content.length > 0 ? `${content}\n` : '';
+}
+
+type PersistOperation =
+  | { kind: 'append'; line: string }
+  | { kind: 'rewrite'; content: string };
+
+/** 串行落盘：普通追加走 appendFile，清空/超上限/首次加载截断走原子重写 */
+function queuePersist(operation: PersistOperation): Promise<void> {
   const next = persistChain
     .catch(() => {
       // 上一次落盘失败不阻塞后续写入
     })
     .then(async () => {
       try {
-        const content = dreamLogs
-          .map((entry) => JSON.stringify(entry))
-          .join('\n');
-        await writeFileAtomic(
-          dreamLogPath(),
-          content.length > 0 ? `${content}\n` : ''
-        );
+        const file = dreamLogPath();
+        if (operation.kind === 'append') {
+          await mkdir(dirname(file), { recursive: true });
+          await appendFile(file, operation.line, 'utf-8');
+        } else {
+          await writeFileAtomic(file, operation.content);
+        }
       } catch (e) {
         logger.error('保存梦境日志失败', { error: String(e) });
       }
@@ -116,8 +126,17 @@ export async function addDreamLogEntry(event: DreamEvent): Promise<void> {
   dreamLogs.push(entry);
   if (dreamLogs.length > MAX_LOG_ENTRIES) {
     dreamLogs.splice(0, dreamLogs.length - MAX_LOG_ENTRIES);
+    // 超上限：按当前内存快照原子重写，文件始终只保留最近 500 条
+    await queuePersist({
+      kind: 'rewrite',
+      content: serializeDreamLogs(dreamLogs),
+    });
+    return;
   }
-  await persistLogs();
+  await queuePersist({
+    kind: 'append',
+    line: `${JSON.stringify(entry)}\n`,
+  });
 }
 
 export async function getDreamLogs(
@@ -147,7 +166,7 @@ export async function getDreamLogsByType(
 export async function clearDreamLogs(): Promise<void> {
   await ensureLoaded();
   dreamLogs.length = 0;
-  await persistLogs();
+  await queuePersist({ kind: 'rewrite', content: '' });
 }
 
 export async function getDreamStats(): Promise<{

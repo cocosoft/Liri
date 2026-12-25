@@ -34,6 +34,7 @@ import {
 const logger = createLogger("SessionHistorySidebar");
 import ConfirmDialog from "../common/ConfirmDialog";
 import SessionContextMenu from "./SessionContextMenu";
+import { formatSessionReferenceMention } from "../../utils/sessionReference";
 import SessionOrganizationPanel from "./SessionOrganizationPanel";
 import { isInsidePanel } from "./sidebarPanelHitTest";
 import SessionListItem from "./SessionListItem";
@@ -305,6 +306,44 @@ function SessionHistorySidebar({
   const handleCopyIdFromMenu = (sessionId: string) => {
     navigator.clipboard.writeText(sessionId);
     setContextMenu(null);
+  };
+
+  /** 2026-12-25：服务端脱敏转录 Markdown 下载 */
+  const handleExportTranscriptMarkdown = async (sessionId: string) => {
+    try {
+      const session = sessions.find((s) => s.id === sessionId);
+      const title = sanitizeFilename(session?.title || "session");
+      const blob = await sessionService.exportTranscriptMarkdown(sessionId, {
+        redact: true,
+      });
+      triggerBlobDownload(blob, `${title}.transcript.md`);
+    } catch (e) {
+      handleClientError(e, {
+        module: "ui:session-sidebar",
+        action: "exportTranscriptMarkdown",
+      });
+    } finally {
+      setContextMenu(null);
+    }
+  };
+
+  /** 2026-12-25：复制 canonical 会话引用 mention（可粘贴到输入框/其他会话） */
+  const handleCopyReferenceFromMenu = async (sessionId: string) => {
+    try {
+      const session = sessions.find((s) => s.id === sessionId);
+      const mention = formatSessionReferenceMention({
+        sessionId,
+        label: session?.title || sessionId,
+      });
+      await navigator.clipboard.writeText(mention);
+    } catch (e) {
+      handleClientError(e, {
+        module: "ui:session-sidebar",
+        action: "copySessionReference",
+      });
+    } finally {
+      setContextMenu(null);
+    }
   };
 
   const handleExportSession = async (
@@ -1827,8 +1866,10 @@ function SessionHistorySidebar({
           isPinned={isPinned(contextMenu.sessionId)}
           onRename={handleRenameFromMenu}
           onCopyId={handleCopyIdFromMenu}
+          onCopyReference={handleCopyReferenceFromMenu}
           onExport={handleExportSession}
           onExportTranscript={handleExportTranscript}
+          onExportTranscriptMarkdown={handleExportTranscriptMarkdown}
           onTogglePin={handlePinSession}
           onCompact={handleCompact}
           onShowDetail={handleShowDetail}

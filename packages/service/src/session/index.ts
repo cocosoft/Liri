@@ -362,6 +362,21 @@ export {
   type GlobalSessionEventPage,
 } from "./kernel/SessionGlobalEventSearch.js";
 export {
+  SESSION_REFERENCE_SCHEME,
+  encodeSessionReferenceUri,
+  decodeSessionReferenceUri,
+  formatSessionReferenceMention,
+  parseSessionReferenceText,
+  buildSessionReferenceContext,
+  type SessionReferenceContextSource,
+  type SessionReferenceContextOptions,
+  type SessionReferenceContextEntry,
+  type SessionReferenceContextResult,
+  type SessionReferenceInput,
+  type ParsedSessionReference,
+  type ParsedSessionReferenceText,
+} from "./kernel/SessionReference.js";
+export {
   prewarmSessionEventSearchIndexes,
   type PrewarmCoreApiPort,
   type PrewarmSessionSummary,
@@ -375,6 +390,7 @@ export {
 } from "./kernel/SessionFormatV2Migration.js";
 export {
   exportSessionTranscript,
+  redactTranscriptText,
   type TranscriptMessageInput,
   type TranscriptExportMeta,
   type TranscriptExportOptions,

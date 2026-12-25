@@ -70,6 +70,8 @@ import {
   checkNativeOfficeEditSupported,
 } from './NativeOfficeEdit';
 import { fillOfficeTemplate } from '../template/OfficeTemplateFiller';
+import { setOfficeDocumentMetadata } from './OfficeDocumentProperties';
+import { applyOfficeStructureEdit } from './OfficeLayoutAndStructureEdit';
 import { extractDocument } from '@openliri/infra/media/doc/documentReadService';
 
 const EDIT_FORMATS = new Set(['.docx', '.xlsx', '.pptx']);
@@ -86,6 +88,13 @@ const EDIT_OPS = [
   'batch',
   'find_replace',
   'fill_template',
+  'set_metadata',
+  'page_setup',
+  'add_sheet',
+  'rename_sheet',
+  'delete_sheet',
+  'slide_delete',
+  'slide_reorder',
   'help',
 ] as const;
 
@@ -102,6 +111,36 @@ const MUTATION_OPS: ReadonlySet<EditOp> = new Set<EditOp>([
   'batch',
   'find_replace',
   'fill_template',
+  'set_metadata',
+  'page_setup',
+  'add_sheet',
+  'rename_sheet',
+  'delete_sheet',
+  'slide_delete',
+  'slide_reorder',
+]);
+
+/** 无论 officecli 是否可用统一走原生实现的操作（结构/属性/模板/全文替换） */
+const NATIVE_ONLY_OPS: ReadonlySet<EditOp> = new Set<EditOp>([
+  'find_replace',
+  'fill_template',
+  'set_metadata',
+  'page_setup',
+  'add_sheet',
+  'rename_sheet',
+  'delete_sheet',
+  'slide_delete',
+  'slide_reorder',
+]);
+
+/** 由 OfficeLayoutAndStructureEdit 处理的结构/版式操作 */
+const STRUCTURE_OPS: ReadonlySet<EditOp> = new Set<EditOp>([
+  'page_setup',
+  'add_sheet',
+  'rename_sheet',
+  'delete_sheet',
+  'slide_delete',
+  'slide_reorder',
 ]);
 
 /** 只读操作：直接读源文件，不复制副本（也不会走 save） */
@@ -167,7 +206,7 @@ const EDIT_PARAMS: ToolParam[] = [
     name: 'op',
     type: 'string',
     description:
-      'officecli 操作：get（取节点，只读）/ query（按选择器查，只读）/ set（改属性）/ add / remove / move / swap / validate（结构校验，只读）/ view（概览，只读）/ batch（批量，需 commands）/ find_replace（全文文本替换，props 传 {find, replace}）/ fill_template（模板占位符填充，props 传 {data: {...}, strict?}）/ help（查询元素类型/属性 schema，只读）',
+      'officecli 操作：get（取节点，只读）/ query（按选择器查，只读）/ set（改属性）/ add / remove / move / swap / validate（结构校验，只读）/ view（概览，只读）/ batch（批量，需 commands）/ find_replace（全文文本替换，props 传 {find, replace}）/ fill_template（模板占位符填充，props 传 {data: {...}, strict?}）/ set_metadata（文档属性 title/author/subject/keywords/description/category）/ page_setup（docx 纸张/方向/页边距）/ add_sheet|rename_sheet|delete_sheet（xlsx 工作表管理）/ slide_delete|slide_reorder（pptx 幻灯片管理）/ help（查询元素类型/属性 schema，只读）',
     required: true,
     enum: [...EDIT_OPS],
   },
@@ -208,7 +247,7 @@ const EDIT_PARAMS: ToolParam[] = [
     name: 'props',
     type: 'object',
     description:
-      'set/add 的属性键值（key=value，如 { text: "新内容", bold: true }）；find_replace 传 { find: "旧文本", replace: "新文本" }；fill_template 传 { data: { 占位符名: "值" }, strict?: true }',
+      'set/add 的属性键值（如 { text: "新内容", bold: true }）；find_replace 传 { find, replace }；fill_template 传 { data: { 占位符名: "值" }, strict? }；set_metadata 传 { title?, author?, subject?, keywords?, description?, category? }；page_setup 传 { paper_size?, orientation?, margin_top?, margin_bottom?, margin_left?, margin_right? }（边距单位 cm）；add_sheet 传 { name }；rename_sheet 传 { old_name, new_name }；delete_sheet 传 { name }；slide_delete 传 { index }；slide_reorder 传 { order }',
     required: false,
   },
   {
@@ -526,14 +565,14 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
   return {
     name: 'office:edit',
     description:
-      '局部编辑既有 Office 文档（docx/xlsx/pptx）：基于本机 officecli 的 get/query/set/add/remove/move/swap/validate/view/batch/find_replace/fill_template/help。' +
+      '局部编辑既有 Office 文档（docx/xlsx/pptx）：基于本机 officecli 的 get/query/set/add/remove/move/swap/validate/view/batch/find_replace/fill_template/set_metadata/page_setup/add_sheet/rename_sheet/delete_sheet/slide_delete/slide_reorder/help。' +
       '支持批注、脚注、页眉页脚、样式、图表、演讲者备注等复杂元素（属性用法可用 op=help 查 schema）。' +
       '只读操作（get/query/validate/view/help）直接读源文件，不生成副本；' +
       '变更类操作默认 save_mode=copy：复制到全局输出目录 <name>-edited.<ext> 后仅编辑副本（原文件永不修改）；' +
       'save_mode=overwrite 可覆盖输出目录/工作区内的源文件（需审批，先写多级历史备份再原子写回）；' +
       '执行前记录源文件 (size, mtimeMs, sha256)，保存前复检，被外部修改则失败 file_changed；' +
       '变更后自动 save、OOXML 结构校验并返回变更摘要（文本级或 coarse）与可点击引用。' +
-      '缺 officecli 时：op=set 文本替换（docx /body/p[N]、xlsx /<工作表名>/<A1> 含新建、pptx /slide[N]/shape[M]）、op=add（docx /body + p 追加段落、pptx /slide[N] + textbox 加文本框）、op=remove（删除 docx 段落 / xlsx 单元格 / pptx 形状）、find_replace（props {find,replace}）、fill_template（props {data,strict?} 填充 {{key}} 占位符，支持跨 run）以及混合 set/add/remove 的 op=batch 走原生 OOXML 回退（结果标 fallback=native-ooxml），其余 op/格式仍如实报 env_unavailable；不重建 Markdown 冒充编辑。',
+      '缺 officecli 时：op=set 文本替换（docx /body/p[N]、xlsx /<工作表名>/<A1> 含新建、pptx /slide[N]/shape[M]）、op=add（docx /body + p 追加段落、pptx /slide[N] + textbox 加文本框）、op=remove（删除 docx 段落 / xlsx 单元格 / pptx 形状）、find_replace（props {find,replace}）、fill_template（props {data,strict?} 填充 {{key}} 占位符，支持跨 run）以及混合 set/add/remove 的 op=batch 走原生 OOXML 回退（结果标 fallback=native-ooxml）；set_metadata（文档属性）/ page_setup（docx 版式）/ add_sheet|rename_sheet|delete_sheet（xlsx 工作表）/ slide_delete|slide_reorder（pptx 幻灯片）无论 officecli 是否可用均走原生实现；其余 op/格式仍如实报 env_unavailable。不重建 Markdown 冒充编辑。',
     params: EDIT_PARAMS,
     aliases: ['office_edit', 'doc_edit'],
     searchTips: [
@@ -636,8 +675,7 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
 
       // 阶段 4（2026-12-25）：officecli 不可用时，docx/xlsx/pptx 基础文本编辑与 batch / find_replace 走原生 OOXML 回退；
       // 只读/其他 op/格式仍如实 env_unavailable（不伪造成功）。
-      const nativeOnlyOp =
-        editOp === 'find_replace' || editOp === 'fill_template';
+      const nativeOnlyOp = NATIVE_ONLY_OPS.has(editOp);
       let nativeMode = false;
       if (!readOnly && (!officeCliAvailable || nativeOnlyOp)) {
         if (editOp === 'fill_template') {
@@ -654,6 +692,8 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
               startedAt
             );
           }
+          nativeMode = true;
+        } else if (nativeOnlyOp && editOp !== 'find_replace') {
           nativeMode = true;
         } else {
           const support = checkNativeOfficeEditSupported(
@@ -879,6 +919,19 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
                       summary: filled.summary,
                     }
                   : { ok: false, reason: filled.reason };
+              } else if (editOp === 'set_metadata') {
+                native = setOfficeDocumentMetadata(
+                  readFileSync(source),
+                  ext.slice(1),
+                  nativeProps
+                );
+              } else if (STRUCTURE_OPS.has(editOp)) {
+                native = applyOfficeStructureEdit(
+                  ext.slice(1),
+                  editOp,
+                  readFileSync(source),
+                  nativeProps
+                );
               } else {
                 native = applyNativeOfficeEdit({
                   buffer: readFileSync(source),

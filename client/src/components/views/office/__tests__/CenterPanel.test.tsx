@@ -442,4 +442,69 @@ describe("CenterPanel 渲染/缩放/错误处理", () => {
     expect(state.selectedFile?.id).toBe("note.txt");
     expect(state.previewState).toBe("loading");
   });
+
+  it("Office 三件套可切换「预览 / 打印视图」，打印视图内联服务端 PDF", async () => {
+    const originalCreate = URL.createObjectURL;
+    const originalRevoke = URL.revokeObjectURL;
+    const createSpy = vi.fn(() => "blob:print-view");
+    const revokeSpy = vi.fn();
+    Object.defineProperty(URL, "createObjectURL", {
+      configurable: true,
+      writable: true,
+      value: createSpy,
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      configurable: true,
+      writable: true,
+      value: revokeSpy,
+    });
+    const printSpy = vi
+      .spyOn(officeApi, "printDoc")
+      .mockResolvedValue({ ok: true, data: new Blob(["pdf"]) });
+    try {
+      useOfficeStore.setState({
+        selectedFile: file("note.txt"),
+        previewState: "loading",
+      });
+      render(<CenterPanel />);
+      expect(screen.queryByTestId("view-tab-print")).toBeNull();
+
+      act(() => {
+        useOfficeStore.setState({
+          selectedFile: file("report.docx"),
+          previewState: "loading",
+        });
+      });
+      await waitFor(() =>
+        expect(screen.getByTestId("docx-preview")).toBeTruthy(),
+      );
+      fireEvent.click(screen.getByTestId("view-tab-print"));
+      await waitFor(() =>
+        expect(screen.getByTestId("print-view-frame")).toBeTruthy(),
+      );
+      expect(printSpy).toHaveBeenCalledWith("report.docx");
+      expect(
+        screen.getByTestId("print-view-frame").getAttribute("src"),
+      ).toBe("blob:print-view");
+      expect(screen.queryByRole("button", { name: "缩小" })).toBeNull();
+
+      fireEvent.click(screen.getByTestId("view-tab-preview"));
+      await waitFor(() =>
+        expect(screen.queryByTestId("print-view-frame")).toBeNull(),
+      );
+      expect(screen.getByTestId("docx-preview")).toBeTruthy();
+    } finally {
+      printSpy.mockRestore();
+      Object.defineProperty(URL, "createObjectURL", {
+        configurable: true,
+        writable: true,
+        value: originalCreate,
+      });
+      Object.defineProperty(URL, "revokeObjectURL", {
+        configurable: true,
+        writable: true,
+        value: originalRevoke,
+      });
+    }
+  });
 });

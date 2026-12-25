@@ -59,6 +59,8 @@ import { sessionService } from "../../services/sessionService";
 import { toastError } from "../../stores/toastStore";
 import { saveArtifact } from "../../services/projectArtifactService";
 import { exportMessageAsFormat } from "../../utils/exportMessage";
+import { insertComposerText } from "../../lib/composerBridge";
+import { formatSessionSelectionQuote } from "../../utils/sessionQuote";
 import { currentLocale } from "../../utils/format";
 
 const SaveKnowledgeModal = React.lazy(() => import("./SaveKnowledgeModal"));
@@ -583,6 +585,36 @@ const ChatMessageMemo = memo(
       closeContextMenu();
     };
 
+    // 2026-12-25（对标 DSH message-quotes）：捕获消息气泡内文本选区，供插入 blockquote 引用
+    const [selectedQuote, setSelectedQuote] = useState("");
+    const contentRef = useRef<HTMLDivElement | null>(null);
+    const handleContentMouseUp = () => {
+      const selection = window.getSelection();
+      if (!selection || selection.isCollapsed) {
+        setSelectedQuote("");
+        return;
+      }
+      const text = selection.toString();
+      const anchor = selection.anchorNode;
+      if (
+        text.trim().length > 0 &&
+        anchor &&
+        contentRef.current &&
+        contentRef.current.contains(anchor)
+      ) {
+        setSelectedQuote(text);
+      } else {
+        setSelectedQuote("");
+      }
+    };
+    const handleQuoteSelection = () => {
+      const quote = formatSessionSelectionQuote(selectedQuote);
+      if (!quote) return;
+      insertComposerText(quote);
+      window.getSelection()?.removeAllRanges();
+      setSelectedQuote("");
+    };
+
     return (
       <div
         className={`flex w-full items-start gap-3 px-3 py-2 ${isUser && !isModelInputNotice ? "justify-end" : "justify-start"}`}
@@ -643,6 +675,8 @@ const ChatMessageMemo = memo(
 
           {/* 气泡主体 */}
           <div
+            ref={contentRef}
+            onMouseUp={handleContentMouseUp}
             className={`px-4 py-2.5 ${
               isModelInputNotice
                 ? "bg-white dark:bg-gray-800 border border-dashed border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 rounded-xl"
@@ -769,6 +803,18 @@ const ChatMessageMemo = memo(
             <div
               className={`flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 text-[10px] text-gray-400 dark:text-gray-500 [&>button]:whitespace-nowrap [&>button]:shrink-0 ${isUser ? "justify-end flex-row-reverse" : "justify-start"}`}
             >
+              {selectedQuote && (
+                <button
+                  type="button"
+                  onClick={handleQuoteSelection}
+                  className="hover:text-blue-600 dark:hover:text-blue-300 transition-colors"
+                  aria-label="引用选中文本"
+                  data-testid="quote-selection-button"
+                >
+                  💬 引用选中
+                </button>
+              )}
+
               {/* 时间戳 */}
               {message.timestamp && (
                 <span>{formatTime(message.timestamp)}</span>

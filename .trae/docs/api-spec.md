@@ -464,6 +464,7 @@ body `{ objective?: string（trim 非空）, tokenBudget?: number（正有限数
 | GET | `/v1/notebooks/search?q=` | ✅ **2026-12-25 新增** | `notebookService.searchNotes`（标题/正文搜索返回 `snippet`；可选 `scope`/`limit`；空 `q` 返回 400） |
 | GET | `/v1/notebooks/stats` | ✅ **2026-12-25 新增** | 无前端调用方（返回 `{stats:{total,byFormat,bySource,byScope,trashed,snapshots,autoNotes,cache:{entries,hits,misses},search:{count,avgMs,lastMs}}}`） |
 | GET | `/v1/notebooks/audit?limit=` | ✅ **2026-12-25 新增** | 无前端调用方（返回最近审计日志 `{entries}`，新的在前，`limit` 默认 50、上限 500） |
+| GET | `/v1/notebooks/digest?limit=` | ✅ **2026-12-25 新增** | 无前端调用方（返回最近更新的笔记摘要 `{entries,total}`，供知识检索/AutoRAG 复用） |
 | GET | `/v1/notebooks/settings` | ✅ **2026-12-25 新增** | `notebookService.getSettings`（返回 `{settings:{autoCapture:{enabled,useLlm,maxNotes}}}`） |
 | PUT | `/v1/notebooks/settings` | ✅ **2026-12-25 新增** | `notebookService.updateSettings`（body `{autoCapture:{enabled?,useLlm?,maxNotes?}}`；类型与 1..1000 范围校验，写 `notes.autoCapture.*` 配置） |
 | POST | `/v1/notebooks/{id}/rename` | ✅ **2026-12-25 新增** | `notebookService.renameNote`（仅 Markdown 签名 id；同目录重命名并保留正文/标签，目标已存在 409，非法标题 400） |

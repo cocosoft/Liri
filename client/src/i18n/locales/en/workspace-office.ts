@@ -214,7 +214,8 @@ export const enWorkspaceOffice = {
   editActPageSetup: "Page setup (paper, orientation, margins)",
   editActMetadata:
     "Document properties (title, author, subject, keywords, description)",
-  editActFillTemplate: "Fill template placeholders (specify data)",
+  editActFillTemplate:
+    "Fill template placeholders (specify data; supports #each/#if blocks)",
   editActFormatCells:
     "Format cells (specify range and bold, font, size, color, fill, alignment, number format)",
   editActMergeCells: "Merge cells (specify range)",

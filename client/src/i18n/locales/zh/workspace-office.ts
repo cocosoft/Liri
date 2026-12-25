@@ -189,7 +189,7 @@ export const zhWorkspaceOffice = {
   editActTableRows: "表格行增删（说明表格序号、行号与内容）",
   editActPageSetup: "页面设置（纸张、方向、页边距）",
   editActMetadata: "文档属性（标题、作者、主题、关键词、描述）",
-  editActFillTemplate: "模板占位符填充（说明数据）",
+  editActFillTemplate: "模板占位符填充（说明数据，支持循环/条件块）",
   editActFormatCells:
     "设置单元格格式（说明区域及加粗、字体、字号、颜色、填充、对齐、数字格式）",
   editActMergeCells: "合并单元格（说明区域）",

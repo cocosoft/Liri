@@ -270,6 +270,7 @@ export async function runCodeRunnerWithWindowsSandbox(
     bridge: opts.bridge,
     timeoutMs: opts.timeoutMs,
     signal: opts.signal,
+    maxRssMb: opts.maxRssMb,
   });
 
   const semantics = classifyWinSandboxExit(result.exitCode ?? null);

@@ -82,12 +82,14 @@ export function TTSPersonaEditor({
 
     setError(null);
 
-    // 加载 Provider 列表
+    // 加载 TTS Provider 列表（/v1/voice/providers 是 STT 列表，不能复用）
     (async () => {
       try {
-        const res = await apiHttp.get<string[]>("/v1/voice/providers");
+        const res = await apiHttp.get<Array<{ name: string }>>(
+          "/v1/tts/providers",
+        );
         if (res.ok && Array.isArray(res.data)) {
-          setProviders(res.data);
+          setProviders(res.data.map((p) => p.name));
         }
       } catch {
         // 静默降级

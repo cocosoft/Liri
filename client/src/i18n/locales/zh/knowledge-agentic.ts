@@ -386,6 +386,8 @@ export const zhKnowledgeAgentic = {
     temperatureInline: "温度: {{value}}",
   },
   voice: {
+    settingsLoadFailed: "加载语音设置失败",
+    settingsSaveFailed: "保存语音设置失败",
     streamSttError: "流式 STT 错误",
     streamSttConnectFailed: "流式 STT 连接失败",
     streamSttConnectError: "流式 STT 连接错误",

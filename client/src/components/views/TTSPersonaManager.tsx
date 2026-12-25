@@ -125,7 +125,9 @@ export function TTSPersonaManager() {
   const handleSetDefault = async (id: string) => {
     setSettingDefault(id);
     try {
-      const res = await apiHttp.put(`/v1/tts/personas/${id}/default`, {});
+      const res = await apiHttp.put(`/v1/tts/personas/${id}/default`, {
+        setDefault: true,
+      });
       if (res.ok) {
         setDefaultPersonaId(id);
       }

@@ -358,21 +358,28 @@ const voiceService = {
    * Phase 2.3: 端点从 /v1/voice/settings 迁移到统一设置端点
    *   GET /v1/settings/voice，存储后端为 ConfigManager。
    *   响应格式: { namespace, value: VoiceSettings }
+   *   兼容旧端点 GET /v1/voice/settings 的 VoiceSettings 直出格式。
    */
   async getSettings(): Promise<VoiceSettings> {
-    const response = await http.get<{
-      namespace: string;
-      value: VoiceSettings;
-      success?: boolean;
-    }>(ENDPOINTS.settings.voice);
-    if (response?.value && response.value.config) {
-      return response.value;
+    try {
+      const response = await http.get<{
+        namespace: string;
+        value: VoiceSettings;
+        success?: boolean;
+      }>(ENDPOINTS.settings.voice);
+      const normalized = unwrapVoiceSettings(response);
+      if (normalized) return normalized;
+    } catch {
+      // 统一端点不可用时回退旧端点
     }
-    // 回退：旧端点格式
     const legacyResponse = await http.get<VoiceSettings>(
       ENDPOINTS.voice.settings,
     );
-    return legacyResponse;
+    const normalized = unwrapVoiceSettings(legacyResponse);
+    if (!normalized) {
+      throw new Error(i18n.t("voice.settingsLoadFailed"));
+    }
+    return normalized;
   },
 
   /**
@@ -382,21 +389,28 @@ const voiceService = {
   async updateSettings(
     settings: Partial<VoiceSettings>,
   ): Promise<VoiceSettings> {
-    const response = await http.put<{
-      success: boolean;
-      value: VoiceSettings;
-      namespace: string;
-    }>(ENDPOINTS.settings.voice, settings);
-    // 新 API 返回 { success, namespace, value }，value 中即为 VoiceSettings
-    if (response?.value && response.value.config) {
-      return response.value;
+    try {
+      const response = await http.put<{
+        success: boolean;
+        value: VoiceSettings;
+        namespace: string;
+      }>(ENDPOINTS.settings.voice, settings);
+      // 新 API 返回 { success, namespace, value }，value 中即为 VoiceSettings
+      const normalized = unwrapVoiceSettings(response);
+      if (normalized) return normalized;
+    } catch {
+      // 统一端点不可用时回退旧端点
     }
-    // 回退：旧端点格式
+    // 回退：旧端点（后端现同时返回 value 与 config）
     const legacyResponse = await http.put<VoiceSettings>(
       ENDPOINTS.voice.settings,
       settings,
     );
-    return legacyResponse;
+    const normalized = unwrapVoiceSettings(legacyResponse);
+    if (!normalized) {
+      throw new Error(i18n.t("voice.settingsSaveFailed"));
+    }
+    return normalized;
   },
 
   async startSession(): Promise<VoiceSession> {
@@ -602,11 +616,13 @@ const voiceService = {
 
   /**
    * 获取 TTS 提供商列表
-   * 底层调用 GET /v1/voice/providers，由后端返回已注册的语音提供商 ID 列表。
+   * 底层调用 GET /v1/tts/providers，返回 TTS Provider 名称列表（不要与 STT 的 /v1/voice/providers 混淆）。
    */
   async getTTSProviders(): Promise<string[]> {
-    const response = await http.get<string[]>(ENDPOINTS.voice.providers);
-    return response;
+    const response = await http.get<Array<{ name: string }>>(
+      ENDPOINTS.tts.providers,
+    );
+    return Array.isArray(response) ? response.map((p) => p.name) : [];
   },
 
   /**
@@ -687,6 +703,27 @@ const voiceService = {
     }
   },
 };
+
+/** 从统一设置端点 / 旧语音端点响应中提取 VoiceSettings */
+function unwrapVoiceSettings(raw: unknown): VoiceSettings | null {
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw as Record<string, unknown>;
+  const candidate =
+    obj.value && typeof obj.value === "object"
+      ? (obj.value as Record<string, unknown>)
+      : obj;
+  if (!candidate.config || typeof candidate.config !== "object") return null;
+  return {
+    config: candidate.config as AudioConfig,
+    wakeWords: Array.isArray(candidate.wakeWords)
+      ? (candidate.wakeWords as WakeWord[])
+      : [],
+    hotkeys:
+      candidate.hotkeys && typeof candidate.hotkeys === "object"
+        ? (candidate.hotkeys as Record<string, string>)
+        : {},
+  };
+}
 
 export { voiceService };
 

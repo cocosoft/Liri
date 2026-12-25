@@ -68,8 +68,7 @@ function resolveExecutableOnPath(
       : [''];
   const lower = candidate.toLowerCase();
   const exts =
-    platform === 'win32' &&
-    rawExts.some((e) => lower.endsWith(e.toLowerCase()))
+    platform === 'win32' && rawExts.some((e) => lower.endsWith(e.toLowerCase()))
       ? ['']
       : rawExts;
   for (const dir of dirs) {
@@ -124,8 +123,7 @@ export async function resolvePythonRuntime(
   const probe = options.probe ?? defaultProbe;
   const resolveExecutable =
     options.resolveExecutable ??
-    ((candidate: string) =>
-      resolveExecutableOnPath(candidate, env, platform));
+    ((candidate: string) => resolveExecutableOnPath(candidate, env, platform));
 
   const override = env.LIRI_PYTHON_RUNTIME?.trim();
   if (override) {

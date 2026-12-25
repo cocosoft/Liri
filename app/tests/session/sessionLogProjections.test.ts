@@ -115,7 +115,11 @@ describe('全日志 Stats / TurnOutline 投影', () => {
       ev(7, 'request/end', { outcome: 'aborted', durationMs: 10 }),
       ev(8, 'request/start', { turn: 2 }),
       ev(9, 'metric/timing', { stage: 'request', requestId: 8, tokens: 9 }),
-      ev(10, 'request/end', { requestId: 8, outcome: 'success', durationMs: 0 }),
+      ev(10, 'request/end', {
+        requestId: 8,
+        outcome: 'success',
+        durationMs: 0,
+      }),
     ];
     const stats = deriveSessionLogStats(events);
     expect(stats.modelBreakdown['m-a']).toEqual({

@@ -330,9 +330,7 @@ export async function handleGetDreamLogs(
         offset,
         ...(statusIn ? { statusIn } : {}),
       })) as { cycles?: DreamCycleRow[] };
-      const pageCycles = Array.isArray(pageData.cycles)
-        ? pageData.cycles
-        : [];
+      const pageCycles = Array.isArray(pageData.cycles) ? pageData.cycles : [];
       logs = pageCycles
         .map((cycle) => ({
           id: cycle.cycleId,

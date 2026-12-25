@@ -100,21 +100,17 @@ describe('PTC prompt 段', () => {
       expect(before.sdk).not.toContain('file_read:');
 
       recordDiscoveredTools(sessionId, ['file_read']);
-      const added = expandToolDefinitionsWithDiscovered(
-        target,
-        sessionId,
-        [
-          {
-            name: 'file_read',
-            description: 'read a file',
-            input_schema: {
-              type: 'object',
-              properties: { file_path: { type: 'string' } },
-              required: ['file_path'],
-            },
+      const added = expandToolDefinitionsWithDiscovered(target, sessionId, [
+        {
+          name: 'file_read',
+          description: 'read a file',
+          input_schema: {
+            type: 'object',
+            properties: { file_path: { type: 'string' } },
+            required: ['file_path'],
           },
-        ] as never
-      );
+        },
+      ] as never);
       expect(added).toEqual(['file_read']);
 
       const after = buildPtcPromptContent(target, { enabled: true });

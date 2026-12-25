@@ -2482,6 +2482,7 @@
       "packages/service/src/services/voice/services/piperTTSProvider.ts",
       "packages/service/src/services/voice/services/playbackManager.ts",
       "packages/service/src/services/voice/services/voiceService.ts",
+      "packages/service/src/session/kernel/SessionLogStatsProjection.ts",
       "packages/service/src/session/kernel/SessionTranscriptExport.ts",
       "packages/service/src/session/key/SessionKeyFactory.ts",
       "packages/service/src/session/key/SessionRouter.ts",
@@ -2520,8 +2521,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "发版前收编并发新增模块的状态词汇出现点（buddy/knowledge/hooks/tool-code/session），基线锁定不追溯",
-  "generatedAt": "2026-12-25T09:32:42.661Z",
+  "reason": "发版前收编并发新增状态字面量出现点（基线锁定，不追溯）",
+  "generatedAt": "2026-12-25T11:50:58.622Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

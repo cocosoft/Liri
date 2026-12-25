@@ -914,6 +914,14 @@ describe('笔记并发/快照/回收站（Task 3）', () => {
     await create('统计笔记A', 'workspace', 'chat-save');
     await create('统计笔记B', 'session', 'auto-memory');
 
+    const searchRes = createRes();
+    await handlers.handleSearchNotebooks(
+      createReq('GET', '/v1/notebooks/search?q=stats'),
+      searchRes.res,
+      '/v1/notebooks/search?q=stats'
+    );
+    expect(searchRes.read().status).toBe(200);
+
     const statsRes = createRes();
     await handlers.handleListNotebookStats(
       createReq('GET', '/v1/notebooks/stats'),
@@ -941,6 +949,22 @@ describe('笔记并发/快照/回收站（Task 3）', () => {
     expect(typeof (stats as unknown as { autoNotes?: number }).autoNotes).toBe(
       'number'
     );
+    const cacheStats = (
+      stats as unknown as {
+        cache?: { entries: number; hits: number; misses: number };
+      }
+    ).cache;
+    expect(typeof cacheStats?.entries).toBe('number');
+    expect(typeof cacheStats?.hits).toBe('number');
+    expect(typeof cacheStats?.misses).toBe('number');
+    const searchStats = (
+      stats as unknown as {
+        search?: { count: number; avgMs: number; lastMs: number };
+      }
+    ).search;
+    expect(searchStats?.count).toBeGreaterThanOrEqual(1);
+    expect(searchStats?.avgMs).toBeGreaterThanOrEqual(0);
+    expect(searchStats?.lastMs).toBeGreaterThanOrEqual(0);
   });
 
   it('标签：笔记与 Markdown frontmatter 可读写并支持 tag 过滤；审计日志可查询', async () => {

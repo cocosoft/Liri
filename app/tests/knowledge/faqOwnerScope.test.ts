@@ -182,8 +182,15 @@ describe('门禁：faq_entries 的读写 SQL 不许漏 owner_key；单例按租�
       expect(sql).toContain('owner_key');
     }
 
-    // 表定义带归属列（新库 CREATE + 旧库 ALTER 补列）
-    expect(src).toContain("owner_key TEXT NOT NULL DEFAULT 'local:local'");
+    // 表定义带归属列（新库 CREATE + 旧库 ALTER 补列；DDL 已拆至 faqSchema.ts）
+    const schemaSrc = readFileSync(
+      new URL(
+        '../../../packages/knowledge/src/knowledge/faq/faqSchema.ts',
+        import.meta.url
+      ),
+      'utf8'
+    );
+    expect(schemaSrc).toContain("owner_key TEXT NOT NULL DEFAULT 'local:local'");
 
     // 构造器不默认解析路径（惰性：init 时按当前身份解析租户库）
     expect(src).not.toContain('constructor(dbPath: string = resolveDbPath())');

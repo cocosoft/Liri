@@ -42,6 +42,8 @@ function detailToSummary(detail: NotebookDetail): NotebookSummary {
     isNote: detail.isNote,
     format: detail.format,
     revision: detail.revision,
+    source: detail.source,
+    scope: detail.scope,
   };
 }
 

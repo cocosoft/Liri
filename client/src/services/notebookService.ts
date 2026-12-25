@@ -17,6 +17,10 @@ export interface NotebookSummary {
   format: "notebook" | "markdown";
   /** 内容修订号（乐观并发 / 外部变更检测） */
   revision?: string;
+  /** 来源（manual / quick-note / chat-save / auto-memory / import） */
+  source?: string;
+  /** 作用域（user / workspace / session） */
+  scope?: "user" | "workspace" | "session";
 }
 
 export interface NotebookDetail extends NotebookSummary {

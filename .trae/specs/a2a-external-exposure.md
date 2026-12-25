@@ -1,7 +1,7 @@
 # A2A 对外暴露（`/.well-known/agent.json` + 任务委派）—— 立项
 
 > **状态**：🟢 **已实施（2026-12-16 复核订正）** —— 边界已裁定（2026-09-29，用户）：**`ACP 对内`、`A2A 对外`**（T0–T6 均 ✅，见 §4）；后续 T4 JSON-RPC 标准绑定与多钥轮换均已实施（见 `a2a-jsonrpc-binding.md`、`a2a-multikey-rotation.md`）
-> **来源**：[`liri-upgrade-plan-20260928.md`](./liri-upgrade-plan-20260928.md) §2.F **F2** / §2.G **G2** / §3 **P3-1**；[`architecture-benchmark-20260928.md`](./architecture-benchmark-20260928.md) #15（协议双轨）
+> **来源**：`liri-upgrade-plan-20260928.md` §2.F **F2** / §2.G **G2** / §3 **P3-1**；`architecture-benchmark-20260928.md` #15（协议双轨）
 > **关联规则**：GR01（基础设施复用）/ GR02（实现唯一性）/ GR03（证据驱动）/ CS01 / CS03 / CS05 / §1.6.1（前后端接口清单 `api-spec.md`）/ §1.8（日志）
 > **最后更新**：2026-09-29
 
@@ -11,10 +11,10 @@
 
 | 事实 | 证据 |
 |---|---|
-| **A2A 数据模型已就绪（3 文件）** | [`agent/a2a/`](../../app/src/agent/a2a)：`agentCard.ts` / `taskStore.ts` / `types.ts`（**转出层**；协议类型已由 **2026-10-01 D-204** 下沉 core ⇒ `A2AAgentCard` 定义见 [`types/a2a.ts:167`](../../app/src/types/a2a.ts#L167)） |
-| **卡片构建器已实现** | [`buildAgentCard(definitions, options)`](../../app/src/agent/a2a/agentCard.ts#L80-L100)：`AgentDefinition[]` → `A2AAgentCard`；协议版本常量 `A2A_PROTOCOL_VERSION = '1.0'`（[:34](../../app/src/agent/a2a/agentCard.ts#L34)）；另有 [`computeAgentCardEtag()`](../../app/src/agent/a2a/agentCard.ts#L119)（供 ETag / 条件请求） |
-| **G2 要求"声明 streaming / 长任务 pending" —— builder 内**已按"未支持须声明"处理 | [`agentCard.ts:95-104`](../../app/src/agent/a2a/agentCard.ts#L95-L104)：`capabilities: { streaming: true, pushNotifications: false, stateTransitionHistory: false }` + 就地注释。**注（T4 批次 C，2026-10-07）**：`streaming` 原为 `false`，SSE 实现后**如实翻为 `true`**；`pushNotifications` **仍为 `false`**（未实现） |
-| **纪律已定：卡片不内嵌密钥** | [`agentCard.ts:26`](../../app/src/agent/a2a/agentCard.ts#L26)："卡片**不得内嵌静态密钥** —— 只声明 `securitySchemes`，凭证经 HTTP Header 带外传递" |
+| **A2A 数据模型已就绪（3 文件）** | `agent/a2a/`：`agentCard.ts` / `taskStore.ts` / `types.ts`（**转出层**；协议类型已由 **2026-10-01 D-204** 下沉 core ⇒ `A2AAgentCard` 定义见 [`types/a2a.ts:167`](../../app/src/types/a2a.ts#L167)） |
+| **卡片构建器已实现** | [`buildAgentCard(definitions, options)`](../../packages/agent/src/agent/a2a/agentCard.ts#L80-L100)：`AgentDefinition[]` → `A2AAgentCard`；协议版本常量 `A2A_PROTOCOL_VERSION = '1.0'`（[:34](../../packages/agent/src/agent/a2a/agentCard.ts#L34)）；另有 [`computeAgentCardEtag()`](../../packages/agent/src/agent/a2a/agentCard.ts#L119)（供 ETag / 条件请求） |
+| **G2 要求"声明 streaming / 长任务 pending" —— builder 内**已按"未支持须声明"处理 | [`agentCard.ts:95-104`](../../packages/agent/src/agent/a2a/agentCard.ts#L95-L104)：`capabilities: { streaming: true, pushNotifications: false, stateTransitionHistory: false }` + 就地注释。**注（T4 批次 C，2026-10-07）**：`streaming` 原为 `false`，SSE 实现后**如实翻为 `true`**；`pushNotifications` **仍为 `false`**（未实现） |
+| **纪律已定：卡片不内嵌密钥** | [`agentCard.ts:26`](../../packages/agent/src/agent/a2a/agentCard.ts#L26)："卡片**不得内嵌静态密钥** —— 只声明 `securitySchemes`，凭证经 HTTP Header 带外传递" |
 | **⚠️ 但整体未接线（本项的真实缺口）** | `buildAgentCard` / `A2AAgentCard` / `computeAgentCardEtag` 全仓 grep **仅命中自身文件 + `types.ts`** ⇒ **零消费者** ⇒ **无任何 HTTP 暴露**（与 `liri-upgrade-plan-20260928.md` §5-#5/#10"无端点"的复核结论一致） |
 | **挂载机制（已定位）** | 路由按业务子域分文件：[`infrastructure/http/handlers/routes/`](../../app/src/infrastructure/http/handlers/routes)（**17 个** `*-routes.ts`），由 [`route-table.ts`](../../app/src/infrastructure/http/handlers/route-table.ts#L10-L23) 逐域 `import { dispatch<Domain>Routes }` 统一挂载 ⇒ 新端点＝**新增 1 个 route 模块 + 在 route-table 注册**（不新造机制） |
 | **✅ 协议双轨边界已裁定（2026-09-29，用户）** | `acp/`（**对内**）与 `agent/a2a/`（**对外**）分工明确；⇒ **不下线任何一套**（作用域不同）。"对内"已取证成立：默认仅 loopback（见 §4 T0） |
@@ -35,9 +35,9 @@
 ## 3. 设计要点
 
 1. **挂点（复用既有机制，GR01）**：新增 `infrastructure/http/handlers/routes/a2a-routes.ts`（导出 `dispatchA2ARoutes`）+ 在 [`route-table.ts`](../../app/src/infrastructure/http/handlers/route-table.ts) 注册一行。**不新造路由框架**。
-2. **`baseUrl` 装配**：`AgentCardOptions.baseUrl` 由**调用方按实际监听地址传入**（[`agentCard.ts:41-42`](../../app/src/agent/a2a/agentCard.ts#L41-L42) 已明令"**禁止**硬编码域名/端口"）⇒ 从既有 LocalHTTPService 监听配置读取。
+2. **`baseUrl` 装配**：`AgentCardOptions.baseUrl` 由**调用方按实际监听地址传入**（[`agentCard.ts:41-42`](../../packages/agent/src/agent/a2a/agentCard.ts#L41-L42) 已明令"**禁止**硬编码域名/端口"）⇒ 从既有 LocalHTTPService 监听配置读取。
 3. **ETag / 条件请求**：直接用 `computeAgentCardEtag()`；`version` 取配置或构建时间戳（`AgentCardOptions.version`）。
-4. **鉴权**：只声明 `securitySchemes`（**不内嵌密钥**，[:26](../../app/src/agent/a2a/agentCard.ts#L26)），凭证走 HTTP Header；委派端点沿用**既有权限体系**（`permission/`）而非新造。
+4. **鉴权**：只声明 `securitySchemes`（**不内嵌密钥**，[:26](../../packages/agent/src/agent/a2a/agentCard.ts#L26)），凭证走 HTTP Header；委派端点沿用**既有权限体系**（`permission/`）而非新造。
 5. **默认关闭**：新增配置项（命名遵循 §1.4 前缀规范）控制"是否暴露 A2A 端点"；默认 `false`。
 
 ---
@@ -46,7 +46,7 @@
 
 | 编号 | 任务 | 状态 | 验证方式 |
 |---|---|:--:|---|
-| **T0** | 划 `acp/` 与 `agent/a2a/` 的边界（谁对外、谁对内；是否下线一套） | ✅ **已裁定（2026-09-29，用户）：`ACP 对内` / `A2A 对外`；不下线**（**"对内"已闭环复核**，见下） | ① 取证（静态）：[`AcpWebSocketServer.ts:76`](../../app/src/acp/AcpWebSocketServer.ts#L76) 默认 `host: '127.0.0.1'` · [`ModuleBridgeSetup.ts:29-44`](../../app/src/bridge/ModuleBridgeSetup.ts#L29-L44) `resolveAcpRemoteConfig()` **仅在 `ACP_REMOTE_PORT` 显式设置且 >0 时返回配置**（否则 `null` ⇒ 不启动）⇒ **要对外须同时设 `ACP_REMOTE_PORT` + `ACP_REMOTE_HOST`（双显式 opt-in）**；门控确在**活的启动链**上（[`main.ts:1821`](../../app/src/main.ts#L1821) / [`BootPipelineIntegrator.ts:246`](../../app/src/core/boot/BootPipelineIntegrator.ts#L246)）。② 取证（**运行期**）：本机 `app.log` **5 次启动全部**为 `[Bridge] ACP 远程服务未启用（设置 ACP_REMOTE_PORT 以启用）`、**零**条「已启动」⇒ **ACP 从未对外** |
+| **T0** | 划 `acp/` 与 `agent/a2a/` 的边界（谁对外、谁对内；是否下线一套） | ✅ **已裁定（2026-09-29，用户）：`ACP 对内` / `A2A 对外`；不下线**（**"对内"已闭环复核**，见下） | ① 取证（静态）：[`AcpWebSocketServer.ts:76`](../../app/src/acp/AcpWebSocketServer.ts#L76) 默认 `host: '127.0.0.1'` · [`ModuleBridgeSetup.ts:29-44`](../../app/src/bootstrap/moduleBridge/ModuleBridgeSetup.ts#L29-L44) `resolveAcpRemoteConfig()` **仅在 `ACP_REMOTE_PORT` 显式设置且 >0 时返回配置**（否则 `null` ⇒ 不启动）⇒ **要对外须同时设 `ACP_REMOTE_PORT` + `ACP_REMOTE_HOST`（双显式 opt-in）**；门控确在**活的启动链**上（[`main.ts:1821`](../../app/src/main.ts#L1821) / [`BootPipelineIntegrator.ts:246`](../../app/src/bootstrap/pipeline/BootPipelineIntegrator.ts#L246)）。② 取证（**运行期**）：本机 `app.log` **5 次启动全部**为 `[Bridge] ACP 远程服务未启用（设置 ACP_REMOTE_PORT 以启用）`、**零**条「已启动」⇒ **ACP 从未对外** |
 | T1 | 新增 `a2a-routes.ts`（`dispatchA2ARoutes`）+ `route-table.ts` 注册（**默认关闭**） | ✅ **已完成** | 用例①：未启用 ⇒ **不处理、不写响应**（上层自然 404） |
 | T2 | `baseUrl` 装配（`A2A_PUBLIC_URL` 优先，缺省按请求 `Host`；**不硬编码**） | ✅ **已完成** | 用例②③：Host 推导 / 显式 URL 优先 |
 | T3 | ETag / 条件请求（复用 `computeAgentCardEtag`） | ✅ **已完成** | 用例④：`If-None-Match` 命中 ⇒ **304**（无 body）；另 405 / 非目标路径用例 |
@@ -80,7 +80,7 @@
 |---|---|:--:|
 | 路由模块（**新建**） | [`routes/a2a-routes.ts`](../../app/src/infrastructure/http/handlers/routes/a2a-routes.ts)：`dispatchA2ARoutes` + `isA2AEnabled` + `resolveBaseUrl` | ✅ |
 | 统一注册 | [`route-table.ts`](../../app/src/infrastructure/http/handlers/route-table.ts#L27-L28) 导入 + [派发链末位](../../app/src/infrastructure/http/handlers/route-table.ts#L133-L135) 注册 | ✅ |
-| **barrel 导出（必需）** | [`agent/index.ts:281-290`](../../app/src/agent/index.ts#L281-L290) 导出 `A2A_PROTOCOL_VERSION` / `buildAgentCard` / `computeAgentCardEtag` + 类型 | ✅ |
+| **barrel 导出（必需）** | [`agent/index.ts:281-290`](../../packages/agent/src/agent/index.ts#L281-L290) 导出 `A2A_PROTOCOL_VERSION` / `buildAgentCard` / `computeAgentCardEtag` + 类型 | ✅ |
 | 测试（**新建**） | [`tests/http/a2aRoutes.test.ts`](../../app/tests/http/a2aRoutes.test.ts) **5 例** | ✅ |
 | 接口清单 | `.trae/docs/api-spec.md` **§3.8.2** + 版本 **2.4.0** | ✅ |
 
@@ -88,9 +88,9 @@
 
 ### T4 委派：设计与一处**张力**（如实）
 
-- **既有边界**：[`a2a/taskStore.ts`](../../app/src/agent/a2a/taskStore.ts) 头注释明写"只缓存**同步委派**的结果…**不是**后台任务账本 —— 本实现**不启动任何后台任务循环**、不做跨轮计数"。
+- **既有边界**：[`a2a/taskStore.ts`](../../packages/agent/src/agent/a2a/taskStore.ts) 头注释明写"只缓存**同步委派**的结果…**不是**后台任务账本 —— 本实现**不启动任何后台任务循环**、不做跨轮计数"。
 - **本 spec 的 T4 要求**"超阈值 ⇒ `working` + 任务 id（**非** HTTP 长挂）" ⇒ 二者**有张力**。**落地取法**：**有界等待**（`A2A_DELEGATE_MAX_WAIT_MS`，默认 15 s）——阈值内完成即返回终态（**同步**，与 store 定位一致）；超阈值才标记 `working` 并立即返回，随后由**同一个 Promise**（**非**循环/轮询）收尾 ⇒ **不新增后台任务循环**，与 store 头注释仍相容。
-- **委派后端 = 可注入端口**（`A2ADelegator` + `setA2ADelegator`）：**本模块不替它选后端**。取证结论：`AgentService` **只有 CRUD**（`createAgent`/`getAgent`/`listAgents`/`deleteAgent`/`updateAgent`，见 [`services/agentService.ts`](../../app/src/agent/services/agentService.ts)）⇒ **仓内没有干净的"把消息交给某个 Agent"的 API**；既有 [`handleAgentTaskChat`](../../app/src/infrastructure/http/handlers/agent2-handlers.ts#L259-L279) 依赖**已存在**的 taskId 且 `as any` 密集 ⇒ 未复用。
+- **委派后端 = 可注入端口**（`A2ADelegator` + `setA2ADelegator`）：**本模块不替它选后端**。取证结论：`AgentService` **只有 CRUD**（`createAgent`/`getAgent`/`listAgents`/`deleteAgent`/`updateAgent`，见 [`services/agentService.ts`](../../packages/agent/src/agent/services/agentService.ts)）⇒ **仓内没有干净的"把消息交给某个 Agent"的 API**；既有 [`handleAgentTaskChat`](../../app/src/infrastructure/http/handlers/agent2-handlers.ts#L259-L279) 依赖**已存在**的 taskId 且 `as any` 密集 ⇒ 未复用。
 - ✅ **后端已接入（方案①，2026-09-29 用户裁定）**：新增 [`routes/a2a-delegator.ts`](../../app/src/infrastructure/http/handlers/routes/a2a-delegator.ts) 的 `createCoreApiDelegator()` —— **每次委派新建独立会话**（`mode: 'a2a'`，隔离外部调用者之间的上下文）→ `CoreAPI.chat({ content, sessionId, stream: false, systemPrompt? })` → 返回助手正文；`agentId` 命中注册表时用该 Agent 的 `systemPrompt` 作本轮人格（**未命中 ⇒ WARN + 按默认人格**，**不臆造**）。
   · **装配点**：[`getLocalHTTPService()`](../../app/src/infrastructure/http/LocalHTTPService.ts#L485-L496) 内**同步** `installA2ADelegator()`（静态 import ⇒ 消除"首个请求早于装配"的竞态）；装配异常**不阻断** HTTP 启动。
   · **可测性**：后端只依赖**窄端口** `A2ADelegationCore`（仅 `createSession` + `chat`）⇒ 单测注入假实现，**不触碰真实 `CoreAPI`、不产生对话成本**（**4 例**）。
@@ -110,8 +110,8 @@
 - ✅ **绑定声明已按 v1.0 如实恢复（T4 批次 D，2026-10-07）**：R11-3 D3 曾因"未实现任何标准绑定"**撤销** `supportedInterfaces`；**T4 批次 B/C 实现 JSON-RPC + SSE 后**，本批按 v1.0 形状如实声明 `supportedInterfaces[0] = { url: <base>/v1/a2a/rpc, protocolBinding: 'JSONRPC', protocolVersion: '1.0' }`，并**移除顶层 `url`/`protocolVersion`**（v1.0 已移除）⇒ **预存 A2A-1 关闭**。见 [`a2a-jsonrpc-binding.md`](./a2a-jsonrpc-binding.md)。
 - ❌ **不引入** A2A SDK 依赖（当前为自建类型 + 手写端点）。
 - ❌ **不改** `acp/`（其去留由 **T0** 结论决定）。
-- ✅ **已核并闭环（2026-09-29）**：`acp/` **确为对内** —— 远程 WS 服务**默认不启动**（`ACP_REMOTE_PORT` 未设 ⇒ `resolveAcpRemoteConfig()` 返回 `null`，[`ModuleBridgeSetup.ts:29-44`](../../app/src/bridge/ModuleBridgeSetup.ts#L29-L44)），且门控**在活的启动链上**（`main.ts:1821` / `BootPipelineIntegrator.ts:246`）；**运行期实证**：本机 5 次启动**全部**输出「ACP 远程服务未启用」、**零**「服务已启动」。⇒ 所谓"协议双轨"实为 **「A2A 对外（新接线）+ ACP 对内（默认关、双显式 opt-in 才能开）」**，边界清晰，**无需下线任何一套**。
-- ✅ **ACP 侧暴露加固（2026-10-06，台账 N-81，用户裁定 = fail-closed）**：**ACP 的"对内"不再只是约定** —— [`resolveAcpRemoteRefusalReason`](../../app/src/bridge/ModuleBridgeSetup.ts#L78-L91)（纯函数）+ [`startAcpRemoteServer` 门控](../../app/src/bridge/ModuleBridgeSetup.ts#L145-L159)：**`ACP_REMOTE_HOST` 非回环（非 `localhost`/`127.0.0.0/8`/`::1`）且未配 `ACP_REMOTE_AUTH_TOKEN` ⇒ 拒绝启动**（不建服务器、不绑端口）。同时修掉同族根因：`AcpWebSocketServer` 构造函数原用 `...config` ⇒ `host: undefined/''` **可覆盖回环默认**（`listen(port, undefined)` 绑所有网卡，潜在 fail-open），现显式兜底回环。**回环下行为零变化**（默认 `127.0.0.1` + 可选 token 的"本机信任基线"保留）。
+- ✅ **已核并闭环（2026-09-29）**：`acp/` **确为对内** —— 远程 WS 服务**默认不启动**（`ACP_REMOTE_PORT` 未设 ⇒ `resolveAcpRemoteConfig()` 返回 `null`，[`ModuleBridgeSetup.ts:29-44`](../../app/src/bootstrap/moduleBridge/ModuleBridgeSetup.ts#L29-L44)），且门控**在活的启动链上**（`main.ts:1821` / `BootPipelineIntegrator.ts:246`）；**运行期实证**：本机 5 次启动**全部**输出「ACP 远程服务未启用」、**零**「服务已启动」。⇒ 所谓"协议双轨"实为 **「A2A 对外（新接线）+ ACP 对内（默认关、双显式 opt-in 才能开）」**，边界清晰，**无需下线任何一套**。
+- ✅ **ACP 侧暴露加固（2026-10-06，台账 N-81，用户裁定 = fail-closed）**：**ACP 的"对内"不再只是约定** —— [`resolveAcpRemoteRefusalReason`](../../app/src/bootstrap/moduleBridge/ModuleBridgeSetup.ts#L78-L91)（纯函数）+ [`startAcpRemoteServer` 门控](../../app/src/bootstrap/moduleBridge/ModuleBridgeSetup.ts#L145-L159)：**`ACP_REMOTE_HOST` 非回环（非 `localhost`/`127.0.0.0/8`/`::1`）且未配 `ACP_REMOTE_AUTH_TOKEN` ⇒ 拒绝启动**（不建服务器、不绑端口）。同时修掉同族根因：`AcpWebSocketServer` 构造函数原用 `...config` ⇒ `host: undefined/''` **可覆盖回环默认**（`listen(port, undefined)` 绑所有网卡，潜在 fail-open），现显式兜底回环。**回环下行为零变化**（默认 `127.0.0.1` + 可选 token 的"本机信任基线"保留）。
 - ✅ **鉴权强度已定（2026-09-29，用户裁定「专用密钥 + fail-closed」）**：新增环境变量 **`A2A_API_KEYS`**（2026-10-07 起为**清单**，兼容单钥写法）—— **无有效钥 ⇒ 一律 401**（**刻意不**沿用本机 API 的"未配密钥即放行（本地信任基线）"回退，因为 A2A 是**对外**面）；配置了则复用 [`verifyRequestAuth`](../../app/src/infrastructure/http/LocalHTTPServiceHelpers.ts#L36) 的**同一头部语义**（`x-api-key` / `Bearer`）。⇒ 与 `A2A_ENABLED` 构成**双闸**（启用 + 有密钥）。
 - ✅ **分发与轮换（2026-09-29 首定；2026-10-07 升级为多钥）**：**分发 = OS 环境变量**（`A2A_API_KEYS`）；**轮换 = 单钥文档化流程**（§8.3，含回滚点 + "旧钥必须 401"必验项）**或 多钥零中断流程**（§8.4 ⇒ `a2a-multikey-rotation.md`，新旧钥并存 + **可选过期**）。`A2A_ENABLED` 仍**默认关闭**。
 - **未做（属新需求，另立 spec）**：密钥使用审计 / 轮换脚本 —— 见 §8.4 与 `a2a-multikey-rotation.md` §7。
@@ -133,7 +133,7 @@
 | `A2A_PUBLIC_URL` | 否 | 按请求 `Host` 推导 | 卡片中写出的对外基址（**不硬编码**） |
 | `A2A_DELEGATE_MAX_WAIT_MS` | 否 | `15000` | 委派**有界等待**上限（超时转 `working`，不做 HTTP 长挂） |
 
-⚠️ **生效方式**：读取走 `configManager.env()` = **`process.env`**（[`ConfigManager.ts:1420-1421`](../../app/src/config/ConfigManager.ts#L1420-L1421)）⇒ **改任意一项都必须重启进程**（**无热加载**）；`~/.pyapp/config.json` **不参与** env 解析（勿把密钥写在那里并期待生效）。
+⚠️ **生效方式**：读取走 `configManager.env()` = **`process.env`**（[`ConfigManager.ts:1420-1421`](../../packages/infra/src/config/ConfigManager.ts#L1420-L1421)）⇒ **改任意一项都必须重启进程**（**无热加载**）；`~/.pyapp/config.json` **不参与** env 解析（勿把密钥写在那里并期待生效）。
 
 ### 8.2 首次启用（三步）
 

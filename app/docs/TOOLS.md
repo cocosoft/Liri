@@ -516,3 +516,257 @@ bash({
 
 **文档版本**: v1.0
 **最后更新**: 2026-05-04
+
+---
+
+## 其余内置工具速查
+
+> 以下为当前工具注册表中尚未展开到上文详细章节的内置工具，摘要来自 `app/prompts/zh-CN/tool-descriptions.json`（`bun run lint:doc-tools` 要求新增工具必须在此登记标题）；完整参数定义以 `app/prompts/zh-CN/tool-params.json` 为准。
+
+### agents_list - 列出当前活跃的子代理（运行态投影）与 spawn 暂停状态。可按类型/状态过滤并分页；只读，不启动也不停止代理。
+
+列出当前活跃的子代理（运行态投影）与 spawn 暂停状态。可按类型/状态过滤并分页；只读，不启动也不停止代理。
+
+### audio_play - Play audio files directly in the chat conversation.
+
+Play audio files directly in the chat conversation.
+
+### broadcast - 向一个或全部通道发送消息。支持单通道发送、向所有已启用通道广播、主页通道消息，以及话题回复。
+
+向一个或全部通道发送消息。支持单通道发送、向所有已启用通道广播、主页通道消息，以及话题回复。
+
+### browser - 自动化 Chrome 浏览器与网页交互
+
+自动化 Chrome 浏览器与网页交互
+
+### browser_vision - 对当前浏览器页面截图，并使用视觉 AI 分析。返回 AI 分析结果和可选的截图路径。
+
+对当前浏览器页面截图，并使用视觉 AI 分析。返回 AI 分析结果和可选的截图路径。
+
+### camera - 摄像头采集工具：枚举摄像头设备、拍照或限时录像（输出到本地文件，调用前会请求授权）
+
+摄像头采集工具：枚举摄像头设备、拍照或限时录像（输出到本地文件，调用前会请求授权）
+
+### canvas - Create and manipulate visual canvases.
+
+Create and manipulate visual canvases.
+
+### channel - Unified channel management tool.
+
+Unified channel management tool.
+
+### clipboard - Read or write system clipboard content.
+
+Read or write system clipboard content.
+
+### code_analysis - 分析代码结构、质量和依赖关系
+
+分析代码结构、质量和依赖关系
+
+### code_run - 在受限沙箱中执行 TypeScript 编排代码。代码不得包含任何 import/require 语句；能力通过全局 liriRuntime API（callTool/readContext/writeOutput/emitEvent/done）提供。进程 cwd 是临时沙箱目录，访问项目文件请用 liriRun…
+
+在受限沙箱中执行 TypeScript 编排代码。代码不得包含任何 import/require 语句；能力通过全局 liriRuntime API（callTool/readContext/writeOutput/emitEvent/done）提供。进程 cwd 是临时沙箱目录，访问项目文件请用 liriRun…
+
+### config - Manage application configuration
+
+Manage application configuration
+
+### create_project - 创建一个新项目，用于跟踪复杂任务。当用户明确表达"创建项目/管理任务/追踪进度"意图时调用。
+
+创建一个新项目，用于跟踪复杂任务。当用户明确表达"创建项目/管理任务/追踪进度"意图时调用。
+
+### cron - 定时任务统一入口（op 分派）：op="create" 新建 cron/interval/at 任务；op="list" 列出任务；op="stop" 暂停或恢复（需 action=pauseresume）；op="delete" 删除任务。省略 op 时按只读的 list 处理。
+
+定时任务统一入口（op 分派）：op="create" 新建 cron/interval/at 任务；op="list" 列出任务；op="stop" 暂停或恢复（需 action=pauseresume）；op="delete" 删除任务。省略 op 时按只读的 list 处理。
+
+### doc_generate - 创建并填充 Office 文档（.docx/.xlsx/.pptx）或 HTML 页面（.html）。当用户要求"创建文档"、"生成周报"、"写一份会议纪要"、"导出为 docx"、"导出为 html"时必须调用此工具。传入 Markdown 格式的内容（标题 、列表 -、段落、表格 ），自动生成格式化的文档。内…
+
+创建并填充 Office 文档（.docx/.xlsx/.pptx）或 HTML 页面（.html）。当用户要求"创建文档"、"生成周报"、"写一份会议纪要"、"导出为 docx"、"导出为 html"时必须调用此工具。传入 Markdown 格式的内容（标题 、列表 -、段落、表格 ），自动生成格式化的文档。内…
+
+### file_convert - Convert file to Markdown format, convert locally to .docx/.pdf/.pptx, convert PDF to Office (.docx/.xlsx/.pptx), or recalculate .xlsx formulas (no LLM involv…
+
+Convert file to Markdown format, convert locally to .docx/.pdf/.pptx, convert PDF to Office (.docx/.xlsx/.pptx), or recalculate .xlsx formulas (no LLM involv…
+
+### http_probe - 探测本机/显式允许的开发 HTTP 服务（默认仅回环）。返回状态码、响应头与截断后的响应体；用于自测本地后端 API，替代被安全门拦截的 curl。
+
+探测本机/显式允许的开发 HTTP 服务（默认仅回环）。返回状态码、响应头与截断后的响应体；用于自测本地后端 API，替代被安全门拦截的 curl。
+
+### image - Edit images with operations: resize, crop, rotate, flip, add watermark, adjust brightness/contrast/saturation, convert format, or grayscale.
+
+Edit images with operations: resize, crop, rotate, flip, add watermark, adjust brightness/contrast/saturation, convert format, or grayscale.
+
+### image_analysis - Analyze image content including metadata, colors, OCR text recognition, object detection, visual description (vision), and image similarity.
+
+Analyze image content including metadata, colors, OCR text recognition, object detection, visual description (vision), and image similarity.
+
+### image_display - Display/preview images directly in the chat conversation.
+
+Display/preview images directly in the chat conversation.
+
+### image_generate - Generate AI images from text descriptions (prompts).
+
+Generate AI images from text descriptions (prompts).
+
+### image_svg_generate - Generate SVG vector graphics using LLM.
+
+Generate SVG vector graphics using LLM.
+
+### kanban - Manage Kanban cards (persisted in the local SQLite kanbancards table, shared with the Kanban UI).
+
+Manage Kanban cards (persisted in the local SQLite kanbancards table, shared with the Kanban UI).
+
+### knowledge_delete - Delete a knowledge base document by title or path.
+
+Delete a knowledge base document by title or path.
+
+### knowledge_export - Export all knowledge base documents to a directory.
+
+Export all knowledge base documents to a directory.
+
+### knowledge_import - Import knowledge base documents from a directory (Markdown files) or a JSON export file.
+
+Import knowledge base documents from a directory (Markdown files) or a JSON export file.
+
+### knowledge_restore - Restore a knowledge document to a previous version from its snapshot history.
+
+Restore a knowledge document to a previous version from its snapshot history.
+
+### knowledge_save - 将内容保存到用户知识库。用户要求保存文章/网页资料/知识/归档内容/记住某资料时使用。参数：title（标题）+ content（内容）。保存成功或内容已存在时任务即完成，直接向用户确认结果，不要重复调用本工具。
+
+将内容保存到用户知识库。用户要求保存文章/网页资料/知识/归档内容/记住某资料时使用。参数：title（标题）+ content（内容）。保存成功或内容已存在时任务即完成，直接向用户确认结果，不要重复调用本工具。
+
+### knowledge_search - Search and retrieve documents from the knowledge base.
+
+Search and retrieve documents from the knowledge base.
+
+### knowledge_snapshots - List all saved snapshot versions of a knowledge document.
+
+List all saved snapshot versions of a knowledge document.
+
+### knowledge_write - Create or update a knowledge base document.
+
+Create or update a knowledge base document.
+
+### list_peers - 发现本地peer（UDS socket）或远程会话（bridge）。用于查找可连接的Agent进程。
+
+发现本地peer（UDS socket）或远程会话（bridge）。用于查找可连接的Agent进程。
+
+### lsp - Language Server Protocol 工具，提供代码智能提示/定义跳转/引用/诊断/格式化/重命名等能力。当目标文件在磁盘上时（绝大多数情况），必须优先使用 filepath 而非 document —— 避免模型背诵数千行源码导致 output token 爆炸、JSON 截断与上下文溢出。
+
+Language Server Protocol 工具，提供代码智能提示/定义跳转/引用/诊断/格式化/重命名等能力。当目标文件在磁盘上时（绝大多数情况），必须优先使用 filepath 而非 document —— 避免模型背诵数千行源码导致 output token 爆炸、JSON 截断与上下文溢出。
+
+### mcp_auth - Manage OAuth authentication for registered MCP servers.
+
+Manage OAuth authentication for registered MCP servers.
+
+### mcp_resource - 列出并读取已连接 MCP（Model Context Protocol）服务器的资源和提示词
+
+列出并读取已连接 MCP（Model Context Protocol）服务器的资源和提示词
+
+### mcp_tool - Connect to MCP (Model Context Protocol) servers and use external tools.
+
+Connect to MCP (Model Context Protocol) servers and use external tools.
+
+### music - Edit and manipulate audio/music files.
+
+Edit and manipulate audio/music files.
+
+### notebook - Notebook工具，支持创建、编辑和执行混合代码和文档
+
+Notebook工具，支持创建、编辑和执行混合代码和文档
+
+### pdf - Generate simple PDF documents from text content, or convert a local file directly to PDF, or edit/organize existing PDFs (merge / split / extractpages / rota…
+
+Generate simple PDF documents from text content, or convert a local file directly to PDF, or edit/organize existing PDFs (merge / split / extractpages / rota…
+
+### plan - 创建、管理和执行计划
+
+创建、管理和执行计划
+
+### powershell - Windows 执行 PowerShell。仅支持单条命令或单条管道；控制流（if/foreach/for/while/switch/try）、 重定向、$()/反引号被拒。判断/循环拆成多条命令或用 Where-Object/Select-Object 管道。
+
+Windows 执行 PowerShell。仅支持单条命令或单条管道；控制流（if/foreach/for/while/switch/try）、 重定向、$()/反引号被拒。判断/循环拆成多条命令或用 Where-Object/Select-Object 管道。
+
+### read_project_file - 读取项目文件夹中的文件内容。传入项目 ID 和相对路径，返回文件内容。仅允许读取项目 sandbox 内的文件。
+
+读取项目文件夹中的文件内容。传入项目 ID 和相对路径，返回文件内容。仅允许读取项目 sandbox 内的文件。
+
+### recall_memory - 查询记忆。默认（auto）有会话上下文时查当前会话、否则查全局长期记忆；可用 scope 显式选择 session/team/global/all（global 含梦境沉淀、PDCA 复盘等跨会话结论；team 为团队记忆）。需要回顾用户偏好/历史结论/项目沉淀时使用。
+
+查询记忆。默认（auto）有会话上下文时查当前会话、否则查全局长期记忆；可用 scope 显式选择 session/team/global/all（global 含梦境沉淀、PDCA 复盘等跨会话结论；team 为团队记忆）。需要回顾用户偏好/历史结论/项目沉淀时使用。
+
+### repl - 交互式编程环境，支持多种编程语言
+
+交互式编程环境，支持多种编程语言
+
+### save_conversation - 将对话摘要保存到文件。当用户希望保存或记录当前对话时使用。
+
+将对话摘要保存到文件。当用户希望保存或记录当前对话时使用。
+
+### send_message - 向另一个代理发送消息
+
+向另一个代理发送消息
+
+### sessions - 统一的会话管理工具。可列出会话、查询状态、查看历史、派生会话、发送消息以及删除会话。
+
+统一的会话管理工具。可列出会话、查询状态、查看历史、派生会话、发送消息以及删除会话。
+
+### sessions_yield - 在委派的子代理完成期间，将当前轮次交还给会话，以便等待它们的结果；之后该轮次会带着这些结果继续。这是唯一能交还轮次的工具 —— sessions 工具负责管理会话，不能交还轮次。
+
+在委派的子代理完成期间，将当前轮次交还给会话，以便等待它们的结果；之后该轮次会带着这些结果继续。这是唯一能交还轮次的工具 —— sessions 工具负责管理会话，不能交还轮次。
+
+### skill_run - 在平台沙箱内执行已登记的可执行技能包（~/.pyapp/skills-executable/<name/skill.json）。默认关闭（EXECUTABLESKILLS=false）；启用后每次调用仍需审批。
+
+在平台沙箱内执行已登记的可执行技能包（~/.pyapp/skills-executable/<name/skill.json）。默认关闭（EXECUTABLESKILLS=false）；启用后每次调用仍需审批。
+
+### team_create - 创建一个新的多Agent swarm团队，用于协调多个Agent协作完成任务。
+
+创建一个新的多Agent swarm团队，用于协调多个Agent协作完成任务。
+
+### team_delete - 解散一个swarm团队并清理相关资源。
+
+解散一个swarm团队并清理相关资源。
+
+### tool_search - 搜索工具。当需要使用的工具未出现在当前工具列表中（延迟加载，或因本轮任务裁剪而不可见）时，用此工具按关键词或 "select:<toolname" 查找。命中项附描述与必填参数；未命中时给出原因（notregistered / declaredunregistered / archived / capabilit…
+
+搜索工具。当需要使用的工具未出现在当前工具列表中（延迟加载，或因本轮任务裁剪而不可见）时，用此工具按关键词或 "select:<toolname" 查找。命中项附描述与必填参数；未命中时给出原因（notregistered / declaredunregistered / archived / capabilit…
+
+### trace_recording - 查询 AI API 调用追踪记录和统计信息。可获取录制状态、统计数据、最近调用记录，以及导出追踪数据。
+
+查询 AI API 调用追踪记录和统计信息。可获取录制状态、统计数据、最近调用记录，以及导出追踪数据。
+
+### tts - Convert text to speech using neural voices.
+
+Convert text to speech using neural voices.
+
+### tungsten - Manage terminal sessions (Tungsten).
+
+Manage terminal sessions (Tungsten).
+
+### vfs - AI-VFS 统一命名空间入口（op 分派）：路径形如 <scheme://<authority[/<path]（如 devdocs://配置与安全/sandbox.md）。op="read" 读文件内容（可按行分片）；op="list" 列举目录（<scheme:// 形式列举该 scheme 的挂载点）；op…
+
+AI-VFS 统一命名空间入口（op 分派）：路径形如 <scheme://<authority[/<path]（如 devdocs://配置与安全/sandbox.md）。op="read" 读文件内容（可按行分片）；op="list" 列举目录（<scheme:// 形式列举该 scheme 的挂载点）；op…
+
+### video - Edit and manipulate videos.
+
+Edit and manipulate videos.
+
+### video_analysis - Analyze video content by extracting key frames and performing multi-level analysis (metadata → object detection → AI vision description).
+
+Analyze video content by extracting key frames and performing multi-level analysis (metadata → object detection → AI vision description).
+
+### video_display - Display/preview videos directly in the chat conversation.
+
+Display/preview videos directly in the chat conversation.
+
+### video_generate - Generate videos using AI.
+
+Generate videos using AI.
+
+### worktree - 工作树（git worktree）进出统一入口（op 分派）：op="enter" 以 slug 创建并进入隔离工作树（可指定基线 branch）；op="exit" 移除指定工作树（默认仅干净时可移除；remove=true 强制移除，含未提交/ignored 文件）。
+
+工作树（git worktree）进出统一入口（op 分派）：op="enter" 以 slug 创建并进入隔离工作树（可指定基线 branch）；op="exit" 移除指定工作树（默认仅干净时可移除；remove=true 强制移除，含未提交/ignored 文件）。
+
+### write_project_file - 向项目文件夹写入文件。传入项目 ID、相对路径和文件内容。AI 产出物自动保存到项目文件夹。仅允许写入项目 sandbox 内的文件。当内容已存在于本地文件（如 AI 刚生成的 md/html/docx/方案文档），必须优先传 sourcefile 路径而非复述长内容——0 输出 token，无截断与内存爆炸风险。
+
+向项目文件夹写入文件。传入项目 ID、相对路径和文件内容。AI 产出物自动保存到项目文件夹。仅允许写入项目 sandbox 内的文件。当内容已存在于本地文件（如 AI 刚生成的 md/html/docx/方案文档），必须优先传 sourcefile 路径而非复述长内容——0 输出 token，无截断与内存爆炸风险。

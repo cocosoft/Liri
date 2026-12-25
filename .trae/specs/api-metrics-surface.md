@@ -1,7 +1,7 @@
 # Spec：API 指标展示（原 `pushApiMetricsEntry` 立项）
 
 > 版本: 1.0 ｜ 创建: 2026-09-23 ｜ 状态: **已实施（2026-09-23）**（三项裁决见 §6；实施偏离见 §8.2）
-> 关联：TR-20 / TR-14 / [`TR-12-TR-14-决策记录.md`](../dev_docs/20260922/trajectory-benchmark/TR-12-TR-14-决策记录.md) §8.2｜`.trae/specs/llm-request-otel-span.md`（D7 记录该通道"未启用"）
+> 关联：TR-20 / TR-14 / [`TR-12-TR-14-决策记录.md`](../../dev_docs/20260922/trajectory-benchmark/TR-12-TR-14-决策记录.md) §8.2｜`.trae/specs/llm-request-otel-span.md`（D7 记录该通道"未启用"）
 > 立项缘由：决策记录 §8.2 判定 `pushApiMetricsEntry` **"不是接线缺口，而是缺失接收端"** ⇒ 应单独立项。
 
 ---

@@ -1,7 +1,7 @@
 # PathGuard 路径入参解析改由「运行时注册表」驱动（MCP 动态工具覆盖）
 
 > **状态**：✅ **已实施（2026-09-29，用户批准；含 8 例离线守卫）** —— 实现记录与验收见 **§7**
-> **来源**：[`liri-optimization-plan-20260926.md`](./liri-optimization-plan-20260926.md) **P2-2**（对照其 §1-#4 引申）/ [`liri-upgrade-plan-20260928.md`](./liri-upgrade-plan-20260928.md) **C2** / [`architecture-benchmark-20260928.md`](./architecture-benchmark-20260928.md) §四 根因类 ④
+> **来源**：`liri-optimization-plan-20260926.md` **P2-2**（对照其 §1-#4 引申）/ `liri-upgrade-plan-20260928.md` **C2** / `architecture-benchmark-20260928.md` §四 根因类 ④
 > **关联规则**：GR01（基础设施复用）/ GR02（实现唯一性）/ GR03（证据驱动）/ CS01（新增前先查已有）/ CS03（回退最小化）/ CS05（根因优先）/ R03（模块边界）/ §1.8（日志）
 > **最后更新**：2026-09-29
 
@@ -11,17 +11,17 @@
 
 ### 1.1 现状：`PathGuard` 靠**静态工具名清单**决定"哪个入参是路径"
 
-[`query/PathGuard.ts`](../../app/src/query/PathGuard.ts) 的路径提取是**按工具名分支**的：
+[`query/PathGuard.ts`](../../packages/query/src/query/PathGuard.ts) 的路径提取是**按工具名分支**的：
 
-- 三份静态名单：`READ_FILE_TOOL_NAMES`（[:154](../../app/src/query/PathGuard.ts#L154)）、`SEARCH_TOOL_NAMES`（[:157-166](../../app/src/query/PathGuard.ts#L157-L166)）、`WRITE_TOOL_NAMES`（[:169](../../app/src/query/PathGuard.ts#L169)）；真实名取自单一事实源 [`query/tool-constants.ts`](../../app/src/query/tool-constants.ts)（`FILE_READ_TOOLS`/`SEARCH_TOOLS`/`WRITE_TOOLS`），其余为**别名硬编码**。
-- `_extractPath()`（[:265-292](../../app/src/query/PathGuard.ts#L265-L292)）：**不在三份名单里 ⇒ 返回 `null`**。
-- `checkToolCall()`（[:212-233](../../app/src/query/PathGuard.ts#L212-L233)）：`if (!path) return { allowed: true }` ⇒ **直接放行（fail-open）**。
+- 三份静态名单：`READ_FILE_TOOL_NAMES`（[:154](../../packages/query/src/query/PathGuard.ts#L154)）、`SEARCH_TOOL_NAMES`（[:157-166](../../packages/query/src/query/PathGuard.ts#L157-L166)）、`WRITE_TOOL_NAMES`（[:169](../../packages/query/src/query/PathGuard.ts#L169)）；真实名取自单一事实源 [`query/tool-constants.ts`](../../packages/query/src/query/tool-constants.ts)（`FILE_READ_TOOLS`/`SEARCH_TOOLS`/`WRITE_TOOLS`），其余为**别名硬编码**。
+- `_extractPath()`（[:265-292](../../packages/query/src/query/PathGuard.ts#L265-L292)）：**不在三份名单里 ⇒ 返回 `null`**。
+- `checkToolCall()`（[:212-233](../../packages/query/src/query/PathGuard.ts#L212-L233)）：`if (!path) return { allowed: true }` ⇒ **直接放行（fail-open）**。
 
 ### 1.2 缺口：名单之外的工具，其路径入参**完全不受拒绝列表约束**
 
 - 名单只覆盖 7 个内置名（`file_read` / `glob` / `grep` / `file_search` / `file_write` / `file_edit` / `notebook`）+ 若干别名。
 - **运行时动态注册的工具**（外部 MCP，`mcp__<server>__<tool>` 形态，见 `services/mcp/normalization.ts`）**不在名单内** ⇒ 若其入参含 `path` / `file_path`，`_extractPath()` 返回 `null` ⇒ **拒绝列表（`**/.env`、`**/secrets/**`、`**/*.pem` …）对它不生效**。
-- `PathGuard` 是**活的**：构造与调用在 [`chat/ReActToolLoop.ts:313`](../../app/src/chat/ReActToolLoop.ts#L313) / [`:1301`](../../app/src/chat/ReActToolLoop.ts#L1301) 与 [`query/TAORLoop.ts:498`](../../app/src/query/TAORLoop.ts#L498) / [`:949`](../../app/src/query/TAORLoop.ts#L949)。
+- `PathGuard` 是**活的**：构造与调用在 [`chat/ReActToolLoop.ts:313`](../../app/src/chat/ReActToolLoop.ts#L313) / [`:1301`](../../app/src/chat/ReActToolLoop.ts#L1301) 与 [`query/TAORLoop.ts:498`](../../packages/query/src/query/TAORLoop.ts#L498) / [`:949`](../../packages/query/src/query/TAORLoop.ts#L949)。
 
 ### 1.3 ⚠️ 对原方案表述的**两处纠正**（取证后如实更正，避免照错的要求开工）
 
@@ -51,7 +51,7 @@
 
 - **根因**：`PathGuard` 属 `query` 层，而注册表在 `tools`（`getToolRegistry()`）；直接 import 会引入一条**新的跨层依赖**（R03 关注点），且会让 `PathGuard`（纯判定逻辑）耦合全局单例 ⇒ **不可测**。
 - **做法（GR01：不新造框架，端口即契约）**：`PathGuard` 增加**可选注入**的解析器（形如 `resolvePathArgKeys(toolName) => string[] | null`），默认 `null` ⇒ 走 §3.3 的既有静态名单（G3）。**调用方**（`chat/ReActToolLoop`、`query/TAORLoop`）注入一个**由 `getToolRegistry()` 派生**的实现。
-  - 与既有先例一致：`createPathGuard()` 已是工厂函数（[:305-307](../../app/src/query/PathGuard.ts#L305-L307)），扩展其**可选参数**即可，**不新增第二套工厂**。
+  - 与既有先例一致：`createPathGuard()` 已是工厂函数（[:305-307](../../packages/query/src/query/PathGuard.ts#L305-L307)），扩展其**可选参数**即可，**不新增第二套工厂**。
 
 ### 3.2 保守提取规则（G2 的落点）
 
@@ -113,7 +113,7 @@ ReActToolLoop / TAORLoop
 - ❌ **不改** `pathShield`（§1.3：它已覆盖 MCP；且仅在 `PERMISSION_SHIELDED_PATHS` 设置时生效，属评测专线）。
 - ❌ **不改** `PathGuard` 的 **fail-open 策略本身**（"名单外工具无路径参数就放行"是既有语义）；本 spec 只让"名单外工具**若有路径参数则被检查**"。
 - ❌ **不做**"所有字符串入参都当路径"（会引入误拦，见 §3.2）。
-- ❌ **不覆盖** `bash` / `powershell` 的命令内路径（`command` 是字符串，按 [tool-constants.ts:40-41](../../app/src/query/tool-constants.ts#L40-L41) 的既有裁定**本就不入名单**）。
+- ❌ **不覆盖** `bash` / `powershell` 的命令内路径（`command` 是字符串，按 [tool-constants.ts:40-41](../../packages/query/src/query/tool-constants.ts#L40-L41) 的既有裁定**本就不入名单**）。
 - ⚠️ **未验（待实施期补）**：① MCP 工具的 `ToolInfo.params` 是否**确实**填入了其远端 schema（需起一个真实 MCP server 观察；本轮仅静态确认 `ToolInfo.params` 字段存在）；② 运行时 `/v1/tools` 的 **60 vs 建议 81** 口径差异（属 `liri-upgrade-plan-20260928.md` §5-#9，与本 spec 同域，**未查**）。
 
 ---
@@ -122,11 +122,11 @@ ReActToolLoop / TAORLoop
 
 | 编号 | 落点 | 状态 |
 |---|---|:--:|
-| T1 | [`PathGuardOptions.resolvePathArgKeys`](../../app/src/query/PathGuard.ts#L187-L189) + 构造函数注入（[:208-216](../../app/src/query/PathGuard.ts#L208-L216)） | ✅ |
-| T2 | `PATH_ARG_KEYS` 单一事实源置于 [`query/tool-constants.ts:70-78`](../../app/src/query/tool-constants.ts#L70-L78)；PathGuard 侧派生 `PATH_ARG_KEY_SET` 并用于**求交** | ✅ |
-| T3 | 注册表派生解析器 [`ToolRegistry.resolveToolParamNames()`](../../app/src/tools/ToolRegistry.ts#L817-L821)（经 [`tools/index.ts`](../../app/src/tools/index.ts#L50-L55) 导出）；两个调用方注入：[`ReActToolLoop.ts:319-321`](../../app/src/chat/ReActToolLoop.ts#L319-L321) / [`TAORLoop.ts:500-502`](../../app/src/query/TAORLoop.ts#L500-L502) | ✅ |
+| T1 | [`PathGuardOptions.resolvePathArgKeys`](../../packages/query/src/query/PathGuard.ts#L187-L189) + 构造函数注入（[:208-216](../../packages/query/src/query/PathGuard.ts#L208-L216)） | ✅ |
+| T2 | `PATH_ARG_KEYS` 单一事实源置于 [`query/tool-constants.ts:70-78`](../../packages/query/src/query/tool-constants.ts#L70-L78)；PathGuard 侧派生 `PATH_ARG_KEY_SET` 并用于**求交** | ✅ |
+| T3 | 注册表派生解析器 [`ToolRegistry.resolveToolParamNames()`](../../app/src/tools/ToolRegistry.ts#L817-L821)（经 [`tools/index.ts`](../../app/src/tools/index.ts#L50-L55) 导出）；两个调用方注入：[`ReActToolLoop.ts:319-321`](../../app/src/chat/ReActToolLoop.ts#L319-L321) / [`TAORLoop.ts:500-502`](../../packages/query/src/query/TAORLoop.ts#L500-L502) | ✅ |
 | T4 | G2 反例守卫写入 [`tests/query/PathGuard.test.ts`](../../app/tests/query/PathGuard.test.ts)（"非路径键 / 混合键 ⇒ 放行"） | ✅ |
-| T5 | 注册表未命中 ⇒ `logger.debug` 留痕 + 回退静态名单（[`PathGuard.ts:301-305`](../../app/src/query/PathGuard.ts#L301-L305)） | ✅ |
+| T5 | 注册表未命中 ⇒ `logger.debug` 留痕 + 回退静态名单（[`PathGuard.ts:301-305`](../../packages/query/src/query/PathGuard.ts#L301-L305)） | ✅ |
 
 **改动面（7 文件）**：`query/PathGuard.ts`（契约 + 分支）、`query/tool-constants.ts`（键集合）、`tools/ToolRegistry.ts`（解析器）、`tools/index.ts`（导出）、`chat/ReActToolLoop.ts` + `query/TAORLoop.ts`（注入）、`tests/query/PathGuard.test.ts`（**新建**，8 例）。
 
@@ -139,6 +139,6 @@ ReActToolLoop / TAORLoop
 
 **实施期两处如实记录**：
 1. **踩坑并修正**：首版把 `**/.env` 字面写进 `tool-constants.ts` 的**块注释** ⇒ 其中的 `*/` **提前终止注释**，后续文字被当代码解析 ⇒ `bun test` 当场报 `Unexpected .`。已改写为"`.env` 通配模式"。**教训**：块注释内禁用 glob 星号写法。
-2. **已知边界（保留）**：写判定仍用静态名单 ⇒ 名单外工具（含 MCP）按**读**处理（只套 `denyRead`）。这是**保守**选择（修复前对它们**完全不检查**）；若要覆盖 `denyWrite`，需注册表额外声明读写语义（本 spec 未涉及）。已就地注释于 [`_isWriteTool`](../../app/src/query/PathGuard.ts#L332-L341)。
+2. **已知边界（保留）**：写判定仍用静态名单 ⇒ 名单外工具（含 MCP）按**读**处理（只套 `denyRead`）。这是**保守**选择（修复前对它们**完全不检查**）；若要覆盖 `denyWrite`，需注册表额外声明读写语义（本 spec 未涉及）。已就地注释于 [`_isWriteTool`](../../packages/query/src/query/PathGuard.ts#L332-L341)。
 
 **未验（如实）**：① 真实 MCP server 的 `ToolInfo.params` 是否确实填入远端 schema（需起服务观察）；② 真实会话中经 MCP 工具触发拦截的端到端观测。

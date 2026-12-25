@@ -28,8 +28,8 @@
 > **口径**：门禁统计单元 = **(源文件 × 目标模块) 对**；上表 27 个文件对 `error` **各仅 1 条语句** ⇒ 逐对可清零。
 
 4. **为什么不能像 AppError 那样直接下沉**：`handleError` 依赖两个 **infra** 能力 ——
-   - [`error/handleError.ts:25`](../app/src/error/handleError.ts) `createLogger, LogLevel` ← `@modules/monitoring/logs/Logger.js`（infra）
-   - [`error/handleError.ts:26`](../app/src/error/handleError.ts) `getOTelTracing` ← `../monitoring/otel/OTelTracing.js`（infra）
+   - [`error/handleError.ts:25`](../../packages/infra/src/error/handleError.ts) `createLogger, LogLevel` ← `@modules/monitoring/logs/Logger.js`（infra）
+   - [`error/handleError.ts:26`](../../packages/infra/src/error/handleError.ts) `getOTelTracing` ← `../monitoring/otel/OTelTracing.js`（infra）
    ⇒ 把实现整体搬进 core 会**把倒挂搬家**（core → monitoring），净收益 0。**必须先去掉这两个 infra 依赖**。
 
 ---
@@ -54,7 +54,7 @@
 
 ### 3.1 关键决策：复用既有 SPI 基础设施（CS01），不新造抽象
 
-`core/spi/` **已有**一条成熟的 **Logger SPI**（[`core/spi/LoggerService.ts`](../app/src/core/spi/LoggerService.ts)）：
+`core/spi/` **已有**一条成熟的 **Logger SPI**（[`core/spi/LoggerService.ts`](../../packages/kernel/src/core/spi/LoggerService.ts)）：
 
 | 既有要素 | 作用 |
 |---|---|
@@ -126,7 +126,7 @@ try {
 
 ### 3.6 测试守卫同步（1 文件）
 
-[`app/tests/error/errorLogLevel.test.ts:129-133`](../app/tests/error/errorLogLevel.test.ts) 是**文本级守卫**：读 `src/error/handleError.ts` 并断言含 `resolveErrorLogLevel(`。实现搬迁后该断言会红 ⇒ **把读取路径改为 `src/core/errorHandler.ts`**（守卫意图不变：防"映射被内联回写、`resolveErrorLogLevel` 沦为死代码"）。
+[`app/tests/error/errorLogLevel.test.ts:129-133`](../../app/tests/error/errorLogLevel.test.ts) 是**文本级守卫**：读 `src/error/handleError.ts` 并断言含 `resolveErrorLogLevel(`。实现搬迁后该断言会红 ⇒ **把读取路径改为 `src/core/errorHandler.ts`**（守卫意图不变：防"映射被内联回写、`resolveErrorLogLevel` 沦为死代码"）。
 - 其余用例（映射表 / 逐码一致 / 反向下调 / 全表穷尽）**不动** —— 它们经 `error/handleError` 转出取符号，仍成立。
 
 ---

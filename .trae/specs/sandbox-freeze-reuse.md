@@ -12,8 +12,8 @@
 
 **现状（复核，2026-09-25）**：全仓**无** checkpoint / snapshot / restore / freeze 语义（`ResourceLimitManager` 的用量快照与 `DockerNetworkPolicy` 的配置快照语义不同，不算）。超时回收只做一件事：
 
-- [`SandboxPruner.ts:26-31`](../../app/src/sandbox/SandboxPruner.ts)**`PruneResult`** = `{ removedCount, removedIds, remainingCount, durationMs }` —— **只有"移除"一种终态**；
-- [`SandboxPruner.ts:195-198`](../../app/src/sandbox/SandboxPruner.ts)：判定超时后 `this.instances.delete(id)` + `removedIds.push(id)` ⇒ **沙箱状态直接丢弃**，下次同类任务只能**重建**（重新构建/装配）。
+- `SandboxPruner.ts:26-31`**`PruneResult`** = `{ removedCount, removedIds, remainingCount, durationMs }` —— **只有"移除"一种终态**；
+- `SandboxPruner.ts:195-198`：判定超时后 `this.instances.delete(id)` + `removedIds.push(id)` ⇒ **沙箱状态直接丢弃**，下次同类任务只能**重建**（重新构建/装配）。
 
 **缺口**：论文（DSec）指出的"会话状态值得 checkpoint"在 Liri 完全缺失 ⇒ 高频短任务场景下**重复付构建成本**。
 

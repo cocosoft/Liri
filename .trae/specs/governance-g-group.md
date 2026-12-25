@@ -19,15 +19,15 @@
 
 ### 1.2 已执行（本轮的"可执行部分"，按方案"先迁移引用、再删副本"）
 
-1. **合并**：把大写 `UI.tsx` 的内容并入活跃目录 [`tools/bash/UI.tsx`](../app/src/tools/bash/UI.tsx)（补齐 3 个缺失导出；补上 `import React from 'react'`，原副本靠全局命名空间）；
-2. **改引用**：[ToolUIRegistry.ts:144](../app/src/components/ui/ToolUIRegistry.ts#L143-L150) 改指 `../../tools/bash/UI`；
+1. **合并**：把大写 `UI.tsx` 的内容并入活跃目录 [`tools/bash/UI.tsx`](../../app/src/components/ui/toolUIs/bash/UI.tsx)（补齐 3 个缺失导出；补上 `import React from 'react'`，原副本靠全局命名空间）；
+2. **改引用**：[ToolUIRegistry.ts:144](../../app/src/components/ui/ToolUIRegistry.ts#L143-L150) 改指 `../../tools/bash/UI`；
 3. **删副本**：`tools/BashTool/{BashTool.ts,schemas.ts,prompt.ts,UI.tsx}` 4 个文件已删除；
 4. **验证**：`typecheck` **0** · `lint` **0**；残留 `tools/BashTool` 命中**仅注释**（对 CC 上游 `cc_code/backend/tools/BashTool/...` 的出处标注）与新写的 G1 说明，**无任何代码引用**。
 
 ### 1.3 Landlock 归属（方案 §1 #13 的收窄结论，本轮复核成立）
 
 - `code_run` 路径 ✅ **已生效**：`tools/CodeRunner/LinuxSandboxRunner.ts`（`LandlockDetector` 探测 → `buildLandlockArgv` → `runCodeRunnerSafely`）；
-- `bash` 路径 ❌ **未生效**：活跃 [`tools/bash/BashTool.ts`](../app/src/tools/bash/BashTool.ts) 的 `landlock` **0 命中**；其"沙箱"仅是 **`SandboxSecurityChecker.checkDangerousCommands()`** 的**事前静态检查**（`:624-638`），不是内核级强制；执行方式是 `child_process.exec(command, { maxBuffer: 16MB })`（`:30,:45-47`）；
+- `bash` 路径 ❌ **未生效**：活跃 [`tools/bash/BashTool.ts`](../../packages/tool-runtime/src/tool-runtime/bash/BashTool.ts) 的 `landlock` **0 命中**；其"沙箱"仅是 **`SandboxSecurityChecker.checkDangerousCommands()`** 的**事前静态检查**（`:624-638`），不是内核级强制；执行方式是 `child_process.exec(command, { maxBuffer: 16MB })`（`:30,:45-47`）；
 - 随本次删除，**旧副本里那份 bash+Landlock 集成代码（原 `:549-591`）一并移除** ⇒ "bash 无内核级约束"从此**显式化**，不再有"看起来有"的误导。
 
 ### 1.4 bash 是否应接入 Landlock —— **评估结论（安全决策，待用户裁定；本轮不实施）**
@@ -46,7 +46,7 @@
 
 ### 1.5 选项 C 已实施：能力探测 + 告警（**不改执行路径**）
 
-交付物：新增 [`tools/bash/bashLandlockGap.ts`](../app/src/tools/bash/bashLandlockGap.ts) + 在活跃 [`tools/bash/BashTool.ts`](../app/src/tools/bash/BashTool.ts#L658-L661) 的 `execute` 内、**即将真正执行**处调用一次。
+交付物：新增 [`tools/bash/bashLandlockGap.ts`](../../packages/tool-runtime/src/tool-runtime/bash/bashLandlockGap.ts) + 在活跃 [`tools/bash/BashTool.ts`](../../packages/tool-runtime/src/tool-runtime/bash/BashTool.ts#L658-L661) 的 `execute` 内、**即将真正执行**处调用一次。
 
 | 维度 | 落地 |
 |---|---|
@@ -71,10 +71,10 @@
 
 > §1.5 的选项 C 只"提示"；本节按用户指令**真正接入**（A 与 C 并存：**未开启接入时**仍会提示）。
 
-**交付物**：新增 [`tools/bash/bashLandlockExec.ts`](../app/src/tools/bash/bashLandlockExec.ts)
+**交付物**：新增 [`tools/bash/bashLandlockExec.ts`](../../packages/tool-runtime/src/tool-runtime/bash/bashLandlockExec.ts)
 （`buildBashLandlockPolicy()` / `decideBashLandlockGate()` / `execBashCommand()` + 可注入的 `LandlockHelperRunner`）；
-[`BashTool.execute`](../app/src/tools/bash/BashTool.ts) 的执行步收敛到 `execBashCommand()`；
-配置面**复用**既有 [`sandbox/landlock/config.ts`](../app/src/sandbox/landlock/config.ts)（**新增** `sandbox.landlock.bashEnabled`，默认 **false**）；
+[`BashTool.execute`](../../packages/tool-runtime/src/tool-runtime/bash/BashTool.ts) 的执行步收敛到 `execBashCommand()`；
+配置面**复用**既有 [`sandbox/landlock/config.ts`](../../packages/sandbox/src/sandbox/landlock/config.ts)（**新增** `sandbox.landlock.bashEnabled`，默认 **false**）；
 另把 `appendWithinLimit` / `readLandlockConfig` 等经 `@modules/sandbox` 桶导出（**不深路径 import、不另造**）。
 
 | 维度 | 落地 |

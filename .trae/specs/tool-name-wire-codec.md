@@ -112,7 +112,7 @@ OpenAI stream error (400): {"error":{"message":
 
 代码在 `_buildToolDefinitions` 中把内部标识**原样**写入 wire 字段，故冒号工具一律 400。
 
-**既有同类问题的先例（可复用）**：MCP 工具名同样不能满足该规范（含 `/`、`.`），已由 [`services/mcp/normalization.ts`](../app/src/services/mcp/normalization.ts) 归一化为 `mcp__server__tool`，并在 `MCPToolBridge` 侧映射回真实工具。**内建工具的冒号命名空间从未获得同等处理**。
+**既有同类问题的先例（可复用）**：MCP 工具名同样不能满足该规范（含 `/`、`.`），已由 [`services/mcp/normalization.ts`](../../packages/mcp/src/mcp/normalization.ts) 归一化为 `mcp__server__tool`，并在 `MCPToolBridge` 侧映射回真实工具。**内建工具的冒号命名空间从未获得同等处理**。
 
 ---
 

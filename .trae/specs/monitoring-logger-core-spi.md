@@ -21,7 +21,7 @@
 ### 🔴 两个必须解决的语义问题（否则机械替换会制造新缺陷）
 
 **(a) 顶层绑定 → 永久 noop**：96 个文件几乎都是顶层取 logger（`const logger = getLogger('x')`，模块求值即执行）。而 `resolveLogger()` 在 SPI 注册前返回 **noop** ⇒ 注册前求值的模块会把 noop **永久绑进顶层常量**（不是"早期丢日志"，而是**这些模块此后全部日志静默消失**）。
-> 仓内先例印证：[`acp/AcpWsClient.ts:39-43`](../app/src/acp/AcpWsClient.ts) 正是为规避此坑而改用惰性取值。
+> 仓内先例印证：[`acp/AcpWsClient.ts:39-43`](../../app/src/acp/AcpWsClient.ts) 正是为规避此坑而改用惰性取值。
 
 **(b) 注册前窗口**：SPI 注册发生在 `DIContainer.start()`（`DIContainer.ts:310-319`）；此前 core 侧日志会丢。
 

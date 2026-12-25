@@ -19,16 +19,16 @@
 
 | # | 现名（PascalCase） | 新名（snake_case） | 声明位置 |
 |---|---|---|---|
-| 1 | `Agent` | `agent` | [`AgentTool/constants.ts:8`](../../app/src/tools/AgentTool/constants.ts#L8) `AGENT_TOOL_NAME` |
-| 2 | `Skill` | `skill` | [`SkillTool/constants.ts:8`](../../app/src/tools/SkillTool/constants.ts#L8) `SKILL_TOOL_NAME` |
-| 3 | `MCPTool` | `mcp_tool` | [`mcp/MCPTool.ts:64`](../../app/src/mcp/MCPTool.ts#L64) |
-| 4 | `MonitorTool` | `monitor` | [`MonitorTool/MonitorTool.ts:18`](../../app/src/tools/MonitorTool/MonitorTool.ts#L18) |
-| 5 | `TraceRecordingTool` | `trace_recording` | [`TraceRecordingTool/TraceRecordingTool.ts:42`](../../app/src/tools/TraceRecordingTool/TraceRecordingTool.ts#L42) |
-| 6 | `ListMcpResources` | `list_mcp_resources` | [`ListMcpResourcesTool.tsx:14`](../../app/src/tools/ListMcpResourcesTool/ListMcpResourcesTool.tsx#L14) |
-| 7 | `ReadMcpResource` | `read_mcp_resource` | [`ReadMcpResourceTool.tsx:14`](../../app/src/tools/ReadMcpResourceTool/ReadMcpResourceTool.tsx#L14) |
-| 8 | `ListPeers` | `list_peers` | [`ListPeersTool.ts:57`](../../app/src/tools/ListPeersTool/ListPeersTool.ts#L57) |
-| 9 | `EnterWorktree` | `enter_worktree` | [`EnterWorktreeTool.ts:53`](../../app/src/tools/EnterWorktreeTool/EnterWorktreeTool.ts#L53) |
-| 10 | `ExitWorktree` | `exit_worktree` | [`ExitWorktreeTool.ts:52`](../../app/src/tools/ExitWorktreeTool/ExitWorktreeTool.ts#L52) |
+| 1 | `Agent` | `agent` | [`AgentTool/constants.ts:8`](../../packages/tool-agent/src/tool-agent/AgentTool/constants.ts#L8) `AGENT_TOOL_NAME` |
+| 2 | `Skill` | `skill` | [`SkillTool/constants.ts:8`](../../packages/tool-agent/src/tool-agent/SkillTool/constants.ts#L8) `SKILL_TOOL_NAME` |
+| 3 | `MCPTool` | `mcp_tool` | [`mcp/MCPTool.ts:64`](../../packages/service/src/mcp/MCPTool.ts#L64) |
+| 4 | `MonitorTool` | `monitor` | [`MonitorTool/MonitorTool.ts:18`](../../packages/tool-task/src/tool-task/MonitorTool/MonitorTool.ts#L18) |
+| 5 | `TraceRecordingTool` | `trace_recording` | [`TraceRecordingTool/TraceRecordingTool.ts:42`](../../packages/tool-task/src/tool-task/TraceRecordingTool/TraceRecordingTool.ts#L42) |
+| 6 | `ListMcpResources` | `list_mcp_resources` | `ListMcpResourcesTool.tsx:14` |
+| 7 | `ReadMcpResource` | `read_mcp_resource` | `ReadMcpResourceTool.tsx:14` |
+| 8 | `ListPeers` | `list_peers` | [`ListPeersTool.ts:57`](../../packages/tool-session/src/tool-session/ListPeersTool/ListPeersTool.ts#L57) |
+| 9 | `EnterWorktree` | `enter_worktree` | [`EnterWorktreeTool.ts:53`](../../packages/tool-workspace/src/tool-workspace/EnterWorktreeTool/EnterWorktreeTool.ts#L53) |
+| 10 | `ExitWorktree` | `exit_worktree` | [`ExitWorktreeTool.ts:52`](../../packages/tool-workspace/src/tool-workspace/ExitWorktreeTool/ExitWorktreeTool.ts#L52) |
 
 > ⚠️ **计数更正（D-36-②）**：`tool-name-compile-time-enum.md` §7.3 的 T1 附注原记 **9 个**（`Agent`/`Skill`/`MCPTool`/`MonitorTool`/`TraceRecordingTool`/`ListMcpResources`/`ReadMcpResource`/`EnterWorktree`/`ExitWorktree`）—— **漏 `ListPeers`**。本表以**生成物**为判据重数得 **10**。
 
@@ -41,7 +41,7 @@
 | **名字声明（10）** | 见 §2 表 |
 | **类别映射（10）** | [`toolCategories.ts`](../../app/src/tools/toolCategories.ts) 的 `TOOL_CATEGORIES`：`Skill`(70) / `Agent`(129) / `MonitorTool`(134) / `TraceRecordingTool`(135) / `EnterWorktree`(145) / `ExitWorktree`(146) / `ListPeers`(164) / `MCPTool`(188) / `ListMcpResources`(190) / `ReadMcpResource`(191) |
 | **强制保留集（1）** | `toolCategories.ts:345` `MANDATORY_TOOLS` 的 `'Agent'` ⇒ `'agent'`（**最关键**：漏改 ⇒ Agent 在普通对话被裁剪） |
-| **真名清单（5）** | [`AgentToolsetContract.ts`](../../app/src/tools/AgentTool/AgentToolsetContract.ts) `DELEGATE_BLOCKED_TOOLS` 的 `'Agent'` · [`VerificationStrategy.ts:144`](../../app/src/tools/AgentTool/strategies/VerificationStrategy.ts#L144) `disallowedTools` 的 `'Agent'` · [`TaskComplexityClassifier.ts:63`](../../app/src/ai/router/TaskComplexityClassifier.ts#L63) `writeTools` 的 `'Agent'` · [`ReActLoop.ts:44`](../../app/src/query/ReActLoop.ts#L44) `EXTERNAL_FETCH_TOOLS` 的 `'Skill'` · [`MemoryExtractionHook.ts:44`](../../app/src/hooks/postSampling/MemoryExtractionHook.ts#L44) `MEMORABLE_TOOLS` 的 `'Agent'` |
+| **真名清单（5）** | [`AgentToolsetContract.ts`](../../packages/tool-agent/src/tool-agent/AgentTool/AgentToolsetContract.ts) `DELEGATE_BLOCKED_TOOLS` 的 `'Agent'` · [`VerificationStrategy.ts:144`](../../packages/tool-agent/src/tool-agent/AgentTool/strategies/VerificationStrategy.ts#L144) `disallowedTools` 的 `'Agent'` · [`TaskComplexityClassifier.ts:63`](../../app/src/ai/router/TaskComplexityClassifier.ts#L63) `writeTools` 的 `'Agent'` · [`ReActLoop.ts:44`](../../packages/query/src/query/ReActLoop.ts#L44) `EXTERNAL_FETCH_TOOLS` 的 `'Skill'` · [`MemoryExtractionHook.ts:44`](../../packages/hooks/src/hooks/postSampling/MemoryExtractionHook.ts#L44) `MEMORABLE_TOOLS` 的 `'Agent'` |
 | **按名解析/执行（2）** | [`resolveAgentToolInstance.ts:50`](../../app/src/tools/utils/resolveAgentToolInstance.ts#L50) `resolve('Agent')` · [`commands/tools/ai/agent.ts:577`](../../app/src/commands/tools/ai/agent.ts#L577) `executeTool('Agent', …)` |
 | **测试（6 文件）** | `toolCategories.test.ts` · `SkillToolRegistry.test.ts` · `resolveAgentToolInstance.test.ts` · `agentToolsetContract.test.ts` · `agentDelegationGrant.test.ts` · `toolNameCodec.test.ts`（样例名换真实名） |
 
@@ -50,8 +50,8 @@
 | 落点 | 为什么不改 |
 |---|---|
 | [`Uninstall.ts:233`](../../app/src/commands/builtin/uninstall/Uninstall.ts#L233) `agent: 'Agent'` | 是**类型显示标签**（`getTypeLabel`），不是工具名 |
-| [`agent/display/index.ts:85`](../../app/src/agent/display/index.ts#L85) `AgentTool: { name: 'Agent' }` | 是**按类名索引的显示映射**，`name` 是 UI 文案 |
-| [`AgentTool/UI.tsx`](../../app/src/tools/AgentTool/UI.tsx) 3 处 · [`agentDisplay.ts:40`](../../app/src/tools/AgentTool/agentDisplay.ts#L40) | `?? 'Agent'` 是**默认显示兜底文案** |
+| [`agent/display/index.ts:85`](../../packages/agent/src/agent/display/index.ts#L85) `AgentTool: { name: 'Agent' }` | 是**按类名索引的显示映射**，`name` 是 UI 文案 |
+| [`AgentTool/UI.tsx`](../../app/src/components/ui/toolUIs/AgentTool/UI.tsx) 3 处 · [`agentDisplay.ts:40`](../../packages/tool-agent/src/tool-agent/AgentTool/agentDisplay.ts#L40) | `?? 'Agent'` 是**默认显示兜底文案** |
 | [`tools/index.ts`](../../app/src/tools/index.ts) `getTools()`（`'MonitorTool'` 等） | 推入的是**类名**（同列的 `'CronListTool'`/`'VoiceTool'` 全都不是注册名）|
 | 注释（`agents.ts:60` / `agent.ts:92` / `agent-control-handlers.ts:27` / `ToolLazyWrapper.ts:161` / `resolveAgentToolInstance.ts:4` / `AgentToolsetContract.ts:53`） | 叙述性文字；**但引用了旧名的注释须同步**，避免留下过期描述（实施时逐处判断） |
 
@@ -104,12 +104,12 @@
 
 **范围外补充处置（本 spec 之外、但属 D-36-② 引用点）**：
 - [`docs/USAGE.md`](../../app/docs/USAGE.md#L394-L395) 的"AI 工具"两条（`Agent`/`Skill` 是真工具名）⇒ 改为 `agent`/`skill`；同列 `SleepTool`/`MonitorTool` 是**类名**，**未动**（该列表混用两套命名，属既有文档不精确 ⇒ 登记台账）。
-- [`src/docs/APIDocumentation.ts:304`](../../app/src/docs/APIDocumentation.ts#L304) 的工具调用 JSON 示例 `"name": "Skill"` ⇒ 改为 `"skill"`（示例必须是合法工具名）。
+- [`src/docs/APIDocumentation.ts:304`](../../packages/docs/src/docs/APIDocumentation.ts#L304) 的工具调用 JSON 示例 `"name": "Skill"` ⇒ 改为 `"skill"`（示例必须是合法工具名）。
 
 **过程如实记录（1 处返工）**：首轮对 `docs/USAGE.md` 跑了 `prettier --write`，prettier 顺带重排该 markdown（84/72 行，表格对齐与空行）⇒ 与"只动必须动的"相悖，已把该文件**还原到 HEAD 后仅重放 2 行改名**，此后**不对 markdown 跑 prettier**（`prettier --check` 对 `.md` 的既有不通过属**预存**状态）。
 
 **⚠️ 事后补正（2026-09-29，台账 D-42）——上面第 5 行的「零残留」曾是**过度声明**（如实更正）**：
-- 当时的核查只覆盖**带引号**的名字（`'…'` / `"…"` / 反引号），**漏了两类**：(a) **提示词里的裸词** —— [`SkillInjectionService.ts:244`](../../app/src/skills/services/SkillInjectionService.ts#L244) 的**模型可见**注入文本"用 `Skill` 工具执行技能"；(b) **注释里的反引号** —— `AgentToolsetContract.ts` ×2 与 `AgentTool.ts` ×5 的 `` `Agent` ``。
+- 当时的核查只覆盖**带引号**的名字（`'…'` / `"…"` / 反引号），**漏了两类**：(a) **提示词里的裸词** —— [`SkillInjectionService.ts:244`](../../packages/skills/src/skills/services/SkillInjectionService.ts#L244) 的**模型可见**注入文本"用 `Skill` 工具执行技能"；(b) **注释里的反引号** —— `AgentToolsetContract.ts` ×2 与 `AgentTool.ts` ×5 的 `` `Agent` ``。
 - **均已修正**（提示词 → `skill`；7 处注释 → `agent`）。
 - **修正后的准确口径**：代码中**按名字引用**旧名之处 = **0**；剩余 **14 处**全为**描述性中文用语**（"Agent 工具"/"Skill 工具"），分布在注释、CLI 显示、HTTP 错误文案、插件类别描述 ⇒ 按 §3.2 既定口径（**显示/描述性文案不改**）**保留**（台账已逐一计量）。
 

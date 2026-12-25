@@ -311,7 +311,7 @@ D5 A（两者默认关）· D6 A（`browser_vision` 本轮不动）。
 
 **P2：browser 真实现**
 - 依赖 `playwright-core@1.65.1`（系统 Chrome / Edge，回退内置 Chromium；缺失时给可执行安装命令）。
-- [`PlaywrightDriver.ts`](../../app/src/tools/BrowserTool/PlaywrightDriver.ts) 重写：
+- [`PlaywrightDriver.ts`](../../packages/tool-browser/src/tool-browser/PlaywrightDriver.ts) 重写：
   进程级共享 browser + **会话级 context**（cookie 隔离）、空闲自动关闭（执行期间暂停计时）、
   动作 = open_tab / navigate / click / fill / screenshot / get_content / get_tabs / back / reload / close；
   **不开放 `evaluate`**；`acceptDownloads:false`；headless 默认 false。

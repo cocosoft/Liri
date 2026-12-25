@@ -16,7 +16,7 @@
 
 | # | 事实 | 证据 |
 |:-:|---|---|
-| 1 | **探索预算（方案 A）**：累计探索调用达 `EXPLORE_BUDGET = 14` ⇒ 软提示"立即停止搜索、整合输出"（只提示 1 次） | [`query/ReActLoop.ts:60`](../../app/src/query/ReActLoop.ts#L60)（常量）· `:1105-1120`（判定 + `steeringQueue.push` 强制整合） |
+| 1 | **探索预算（方案 A）**：累计探索调用达 `EXPLORE_BUDGET = 14` ⇒ 软提示"立即停止搜索、整合输出"（只提示 1 次） | [`query/ReActLoop.ts:60`](../../packages/query/src/query/ReActLoop.ts#L60)（常量）· `:1105-1120`（判定 + `steeringQueue.push` 强制整合） |
 | 2 | **探索-利用权衡（方案 B）**：窗口 `EXPLORE_FATIGUE_WINDOW = 12` / 疲劳阈值 `EXPLORE_FATIGUE_RATIO = 8` / 且**本轮无产出型工具** ⇒ ① 先**软提示**（steering：停止搜索、先给阶段结论）→ ② 提示后**复核窗口 `EXPLORE_FATIGUE_RECHECK_ROUNDS = 4` 轮**内仍全是探索且无产出/结论 ⇒ **强制收敛**（见 2026-12-11 订正） | `packages/query/src/query/explorationGuard.ts`（常量）· `ReActLoop.ts`（软提示 → `requestForceConverge`） |
 
 > **2026-12-10 订正（文档与代码对齐）**：2026-12-07 起「提示后仍疲劳」**不再**直接置

@@ -11,10 +11,10 @@
 
 | # | 事实 | 证据 |
 |:-:|---|---|
-| 1 | **卡片 `capabilities` 缺 A2A 规范字段** `stateTransitionHistory` | 类型 [`A2AAgentCapabilities = { streaming, pushNotifications, extensions? }`](../../app/src/types/a2a.ts#L139-L143)（**无** `stateTransitionHistory`）；卡片只写两项 [`agentCard.ts:96-99`](../../app/src/agent/a2a/agentCard.ts#L96-L99)。规范字段集见 A2A 官方（v0.2.1 §5.5.2 / v0.3.0 §5.5.2）：`streaming` / `pushNotifications` / **`stateTransitionHistory`** / `extensions` |
-| 2 | **⚠️ 卡片声明 `protocolBinding: 'JSONRPC'`，但服务端无 JSON-RPC 绑定** | 卡片 [`agentCard.ts:103-109`](../../app/src/agent/a2a/agentCard.ts#L103-L109) + 类型 [`A2AAgentInterface.protocolBinding: 'JSONRPC'`](../../app/src/types/a2a.ts#L146-L152)（**唯一取值**）；而 `A2A_METHODS`（`SendMessage`/`GetTask`/`CancelTask`）[`types/a2a.ts:213-236`](../../app/src/types/a2a.ts#L213-L236) **0 生产消费者** —— JSON-RPC 派发属 **T4「待裁定」**（`a2a-v1-naming-alignment.md:89`、其 D2=(b)）。实际端点只有 **自定义 REST**：`POST/GET /v1/a2a/tasks[...]`（[`a2a-routes.ts:6-7`](../../app/src/infrastructure/http/handlers/routes/a2a-routes.ts#L6-L7)）。⇒ **与 G2「不得虚报」同性质的不一致**（换了个字段） |
+| 1 | **卡片 `capabilities` 缺 A2A 规范字段** `stateTransitionHistory` | 类型 [`A2AAgentCapabilities = { streaming, pushNotifications, extensions? }`](../../app/src/types/a2a.ts#L139-L143)（**无** `stateTransitionHistory`）；卡片只写两项 [`agentCard.ts:96-99`](../../packages/agent/src/agent/a2a/agentCard.ts#L96-L99)。规范字段集见 A2A 官方（v0.2.1 §5.5.2 / v0.3.0 §5.5.2）：`streaming` / `pushNotifications` / **`stateTransitionHistory`** / `extensions` |
+| 2 | **⚠️ 卡片声明 `protocolBinding: 'JSONRPC'`，但服务端无 JSON-RPC 绑定** | 卡片 [`agentCard.ts:103-109`](../../packages/agent/src/agent/a2a/agentCard.ts#L103-L109) + 类型 [`A2AAgentInterface.protocolBinding: 'JSONRPC'`](../../app/src/types/a2a.ts#L146-L152)（**唯一取值**）；而 `A2A_METHODS`（`SendMessage`/`GetTask`/`CancelTask`）[`types/a2a.ts:213-236`](../../app/src/types/a2a.ts#L213-L236) **0 生产消费者** —— JSON-RPC 派发属 **T4「待裁定」**（`a2a-v1-naming-alignment.md:89`、其 D2=(b)）。实际端点只有 **自定义 REST**：`POST/GET /v1/a2a/tasks[...]`（[`a2a-routes.ts:6-7`](../../app/src/infrastructure/http/handlers/routes/a2a-routes.ts#L6-L7)）。⇒ **与 G2「不得虚报」同性质的不一致**（换了个字段） |
 | 3 | **无 A2A 专用健康/就绪端点** | `grep 'a2a.*health\|health.*a2a\|/v1/a2a'` ⇒ 仅 `tasks` 相关 7 处，**0** health；外部调用方当前只能靠 **POST 后收 503**（[`a2a-routes.ts:305-313`](../../app/src/infrastructure/http/handlers/routes/a2a-routes.ts#L305-L313)）间接推断"委派后端未就绪" |
-| 4 | 分层：路由（service）不得静态引 app | `a2a-routes.ts` 经 **`getCoreAPI().getA2APort()`** 取卡（D-204，[`runtime/api/a2aPorts.ts:22-35`](../../app/src/runtime/api/a2aPorts.ts#L22-L35)）—— 新增端点须沿用该缝，**不得** import `@modules/agent` |
+| 4 | 分层：路由（service）不得静态引 app | `a2a-routes.ts` 经 **`getCoreAPI().getA2APort()`** 取卡（D-204，[`runtime/api/a2aPorts.ts:22-35`](../../packages/service/src/runtime/api/a2aPorts.ts#L22-L35)）—— 新增端点须沿用该缝，**不得** import `@modules/agent` |
 
 ## 2. 目标 / 非目标
 
@@ -61,7 +61,7 @@
 | # | 文件 | 改动 |
 |:-:|---|---|
 | 1 | [`app/src/types/a2a.ts`](../../app/src/types/a2a.ts) | `A2AAgentCapabilities` 增 `stateTransitionHistory: boolean`；`supportedInterfaces` / `A2AAgentInterface` 加注释说明**当前不填充**（D3） |
-| 2 | [`app/src/agent/a2a/agentCard.ts`](../../app/src/agent/a2a/agentCard.ts) | 卡片 `capabilities` 增 `stateTransitionHistory: false`；**移除** `supportedInterfaces` 声明（D3）+ 就地注释 |
+| 2 | [`app/src/agent/a2a/agentCard.ts`](../../packages/agent/src/agent/a2a/agentCard.ts) | 卡片 `capabilities` 增 `stateTransitionHistory: false`；**移除** `supportedInterfaces` 声明（D3）+ 就地注释 |
 | 3 | [`app/src/infrastructure/http/handlers/routes/a2a-routes.ts`](../../app/src/infrastructure/http/handlers/routes/a2a-routes.ts) | 新增 `HEALTH_PATH` + `isA2APath` 纳入 + `handleHealth()`（D2） |
 | 4 | [`app/tests/http/a2aRoutes.test.ts`](../../app/tests/http/a2aRoutes.test.ts) | ③ 改断言三字段 **+ 断言 `supportedInterfaces` 缺省**（D3 回归锁）；新增健康探针用例（就绪/未就绪/非 GET/未授权/未启用） |
 | 5 | `.trae/docs/api-spec.md` §3.8.2（**2.8.0**） | 补 `GET /v1/a2a/health` 契约 + **绑定声明口径**（不声明 `supportedInterfaces`）+ 订正过时路径 `agent.json`→`agent-card.json` |

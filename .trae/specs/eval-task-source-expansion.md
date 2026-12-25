@@ -21,7 +21,7 @@ O1 = A7 的"本仓纯函数派生"题源。流水线本身可用（13 条规格�
 
 ⇒ **结论**：靠"在本仓纯函数里换更难的题"**提高不了区分度**。资格线（零依赖 / 参数与返回值可 JSON 化 /
 输入小 / 行为能用散文无歧义写清）本身把题目限制成"照着规格实现一个小纯函数"，**恰是当前模型最稳的区间**
-（完整推导见 [`tasks/source-derived.ts`](../../app/src/evals/tasks/source-derived.ts) 头注释"第三批实测"）。
+（完整推导见 [`tasks/source-derived.ts`](../../packages/evals/src/evals/tasks/source-derived.ts) 头注释"第三批实测"）。
 
 ⇒ 另一处缺口：**A2 的三个行为指标已实现但不参与判定** ⇒ 现有题目对"过程"完全不区分，而过程恰是
 Agent 的关键面（合规、自验证、探索收敛）。
@@ -146,7 +146,7 @@ Agent 的关键面（合规、自验证、探索收敛）。
 
 ⇒ 若评测在 Linux/容器内运行，**禁止**用 symlink/junction 供给依赖，应改为**物理拷贝**，或"快照置于仓内 + 整仓屏蔽 + 快照白名单"
 （后者需给 `pathShield` 增加**例外**能力，属新增能力，**未做**）。
-**✅ 已落地（2026-09-26）：POSIX ⇒ 物理拷贝**（`supplyDeps` 的 `copy` 分支 + 体积闸 `POSIX_DEPS_MAX_COPY_BYTES` 默认 1 GiB，超限 **fail-closed 拒绝**并把出路写进原因）；`removeRepoSapshot` 已**区分两种供给方式**（链接 ⇒ `rmdirSync` **不跟随**；真目录 ⇒ 递归删）。**实现与实测语义一致**（[`repoSnapshot.ts`](../../app/src/evals/repoSnapshot.ts)：`win32 ⇒ junction` / **其它平台 ⇒ `cpSync` 物理拷贝**）。
+**✅ 已落地（2026-09-26）：POSIX ⇒ 物理拷贝**（`supplyDeps` 的 `copy` 分支 + 体积闸 `POSIX_DEPS_MAX_COPY_BYTES` 默认 1 GiB，超限 **fail-closed 拒绝**并把出路写进原因）；`removeRepoSapshot` 已**区分两种供给方式**（链接 ⇒ `rmdirSync` **不跟随**；真目录 ⇒ 递归删）。**实现与实测语义一致**（[`repoSnapshot.ts`](../../packages/evals/src/evals/repoSnapshot.ts)：`win32 ⇒ junction` / **其它平台 ⇒ `cpSync` 物理拷贝**）。
 ⚠️ 该修正是**由新用例实测抓出**的：对**拷贝目录**用 `rmdirSync` 会报 `ENOTEMPTY`（原实现只考虑 junction）。"仓内快照 + 白名单例外"仍未做（现有方案已够）。
 
 **三项处置已落地（2026-09-26，零模型）**：

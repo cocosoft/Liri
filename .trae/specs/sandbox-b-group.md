@@ -141,7 +141,7 @@
 
 **改前**：`DockerSandbox.execute` 在 **try 分支写死** `success: true, exitCode: 0`，真实退出码只在 catch 兜底 ⇒ "命令返回非 0 但宿主没抛异常"会被判成**成功**。
 
-**改后**：执行器抽到共享模块 [`dockerCli.ts`](../app/src/sandbox/docker/dockerCli.ts)（**携带真实 `code`**），`success = code === 0` / `exitCode = code`；`code === null`（未取到码）保持"执行异常"语义。
+**改后**：执行器抽到共享模块 [`dockerCli.ts`](../../packages/sandbox/src/sandbox/docker/dockerCli.ts)（**携带真实 `code`**），`success = code === 0` / `exitCode = code`；`code === null`（未取到码）保持"执行异常"语义。
 
 **同批修掉三处**同源**问题（CS05 根因优先，不是"顺手改无关代码"）**：
 1. 本文件**残留的 `execSync`**（`docker create` / `start` / `rm -f` / `info`）—— 与 B3-a **同一缺陷类**（daemon 内同步阻塞事件循环）⇒ 全部改异步执行器；

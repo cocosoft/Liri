@@ -53,14 +53,14 @@
 
 | 层 | 落点 | 处置 |
 |---|---|---|
-| C | [`native/main.c`](../../app/src/sandbox/landlock/native/main.c) | 删 `--net-connect <tcp\|udp>`；加 `--net-deny`（无参）；`struct cli.net_connect:uint64_t` → `net_deny:bool`（新增 `#include <stdbool.h>`）；`requested_net = cli->net_deny ? net_mask_for_abi(use_abi) : 0`（删除 NET 的越 ABI 硬失败）；订正头注释（含"为何没有 `--net-allow`"） |
-| TS 类型 | [`types.ts`](../../app/src/sandbox/landlock/types.ts) | `LandlockNetRule`：`{allow:string[]; denyBind?:boolean}` → **`{ denyAll: true }`**（附权威依据与沿革） |
-| TS 桥 | [`runWithLandlock.ts`](../../app/src/sandbox/landlock/runWithLandlock.ts) | `buildLandlockArgv`：`net.denyAll ⇒ --net-deny`；订正 CLI 注释（3 处） |
-| TS 构造 | [`LandlockPolicyBuilder.ts`](../../app/src/sandbox/landlock/LandlockPolicyBuilder.ts) | 按 `permissions.network` 映射两态；**删除 `NET_TCP_ABI`**（随旧设计失效、无消费者） |
-| TS 导出 | [`landlock/index.ts`](../../app/src/sandbox/landlock/index.ts) | 去掉 `NET_TCP_ABI` 再导出 |
-| 调用方 | [`bashLandlockExec.ts`](../../app/src/tools/bash/bashLandlockExec.ts) | 移除 `net` 字段（真放行）+ 头注释订正 |
-| 调用方 | [`LinuxSandboxRunner.ts`](../../app/src/tools/CodeRunner/LinuxSandboxRunner.ts) | `net: { denyAll: true }`（真全禁）+ 注释订正 + **导出 `buildBunLandlockPolicy`**（仅供离线断言） |
-| 文档 | [`native/README.md`](../../app/src/sandbox/landlock/native/README.md) | CLI 契约与 ABI 表订正 |
+| C | [`native/main.c`](../../packages/sandbox/src/sandbox/landlock/native/main.c) | 删 `--net-connect <tcp\|udp>`；加 `--net-deny`（无参）；`struct cli.net_connect:uint64_t` → `net_deny:bool`（新增 `#include <stdbool.h>`）；`requested_net = cli->net_deny ? net_mask_for_abi(use_abi) : 0`（删除 NET 的越 ABI 硬失败）；订正头注释（含"为何没有 `--net-allow`"） |
+| TS 类型 | [`types.ts`](../../packages/sandbox/src/sandbox/landlock/types.ts) | `LandlockNetRule`：`{allow:string[]; denyBind?:boolean}` → **`{ denyAll: true }`**（附权威依据与沿革） |
+| TS 桥 | [`runWithLandlock.ts`](../../packages/sandbox/src/sandbox/landlock/runWithLandlock.ts) | `buildLandlockArgv`：`net.denyAll ⇒ --net-deny`；订正 CLI 注释（3 处） |
+| TS 构造 | [`LandlockPolicyBuilder.ts`](../../packages/sandbox/src/sandbox/landlock/LandlockPolicyBuilder.ts) | 按 `permissions.network` 映射两态；**删除 `NET_TCP_ABI`**（随旧设计失效、无消费者） |
+| TS 导出 | [`landlock/index.ts`](../../packages/sandbox/src/sandbox/landlock/index.ts) | 去掉 `NET_TCP_ABI` 再导出 |
+| 调用方 | [`bashLandlockExec.ts`](../../packages/tool-runtime/src/tool-runtime/bash/bashLandlockExec.ts) | 移除 `net` 字段（真放行）+ 头注释订正 |
+| 调用方 | [`LinuxSandboxRunner.ts`](../../packages/tool-code/src/tool-code/CodeRunner/LinuxSandboxRunner.ts) | `net: { denyAll: true }`（真全禁）+ 注释订正 + **导出 `buildBunLandlockPolicy`**（仅供离线断言） |
+| 文档 | [`native/README.md`](../../packages/sandbox/src/sandbox/landlock/native/README.md) | CLI 契约与 ABI 表订正 |
 | 测试 | [`tests/sandbox/landlockNetPolicy.test.ts`](../../app/tests/sandbox/landlockNetPolicy.test.ts) | **新建 8 例**（argv 两态 / 防回退 / 三个生产者的意图 / 与 ABI 无关） |
 | 测试 | [`tests/tools/bashLandlockExec.test.ts`](../../app/tests/tools/bashLandlockExec.test.ts) | 原"`net.allow === ['connect_tcp','connect_udp']`"断言 → **`net` 未定义** |
 

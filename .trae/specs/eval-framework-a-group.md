@@ -99,9 +99,9 @@ drafting ratio 会被**系统性低估**（静默失真）。
 
 **实测（2026-09-26）**：
 - 该函数共 **4 个调用点**，**全部在"消息终态 / 落盘"路径**：
-  - 逐行读：[`StreamPipeline.repairContent()`](../app/src/chat/pipeline/StreamPipeline.ts#L477-L491)
+  - 逐行读：[`StreamPipeline.repairContent()`](../../app/src/chat/pipeline/StreamPipeline.ts#L477-L491)
     作用于 `ctx.accumulatedContent` 且 `isComplete: true`；
-    [`ReActToolLoop.ts:1152-1164`](../app/src/chat/ReActToolLoop.ts#L1152-L1164) 写 `assistantMessage.content`。
+    [`ReActToolLoop.ts:1152-1164`](../../app/src/chat/ReActToolLoop.ts#L1152-L1164) 写 `assistantMessage.content`。
   - 经 grep 定位为同族落盘点（**未逐行读**）：`ChatManager.ts:5414`、`sendMessageFlow.ts:584`。
 - 评测侧累加的是 **SSE 增量 delta**（`runner.ts:155-158` `text += delta.content`）⇒
   **不落在被剥离的产物上** ⇒ **不构成"系统性低估"**。
@@ -226,25 +226,25 @@ A/B 实测证实**两个判据都必要**：把 `sameSeq` 改成恒真后，"某
 
 **D. ✅ 实测缺口（A7 最大发现）与处置：本仓任务源天然泄题 —— 已落地路径屏蔽**
 
-评测沙箱把 `LIRI_PROJECT_DIR` 指向**真实仓库**（[`sandbox.ts`](../app/src/evals/sandbox.ts) 的 `cwd`
+评测沙箱把 `LIRI_PROJECT_DIR` 指向**真实仓库**（[`sandbox.ts`](../../packages/evals/src/evals/sandbox.ts) 的 `cwd`
 与 `LIRI_PROJECT_DIR`）⇒ 被测 Agent 只要 `file_read` 原实现文件**就能抄到答案**。
 
 **处置（2026-09-26 落地，用户裁定"先处理 A7 沙箱屏蔽题源路径"）**：
 
-- **机制**：新增 [`tools/pathShield.ts`](../app/src/tools/pathShield.ts) —— 清单来自环境变量
+- **机制**：新增 [`tools/pathShield.ts`](../../app/src/tools/pathShield.ts) —— 清单来自环境变量
   `PERMISSION_SHIELDED_PATHS`（JSON 字符串数组；复用 §1.4 既有 `PERMISSION_*` 前缀，**不新增前缀**），
-  由 [`ToolRegistry.executeTool`](../app/src/tools/ToolRegistry.ts) 在**分派前**判定：命中即
+  由 [`ToolRegistry.executeTool`](../../app/src/tools/ToolRegistry.ts) 在**分派前**判定：命中即
   **fail-closed 拒绝**（工具**不被执行**，返回明确拒绝原因）。
   - 收口在**工具执行层**的理由：读文件的路径不止一条（`file_read` / `grep` / `glob` / `bash` 的 `cat`/`sed`…），
     逐工具加检查必漏。**实测收口有两条且互不调用**（2026-09-26 更正了我最初"唯一收口"的判断）：
     Agent 路径（`ToolExecutionService → ToolRegistry.executeTool`）与 HTTP/CoreAPI 路径
     （`CoreAPIImpl.executeTool → ToolManager.executeTool`）；两处各调一次**共用守卫**
-    （[`tools/shieldGuard.ts`](../app/src/tools/shieldGuard.ts)），判定与拒绝文案只有一份。
+    （[`tools/shieldGuard.ts`](../../app/src/tools/shieldGuard.ts)），判定与拒绝文案只有一份。
   - **比较针**覆盖同一文件的四种写法：绝对路径 / 相对仓库根 / 相对 `<repoRoot>/app` / **直接父目录**
     （最后一条挡 `grep`/`glob` 按目录批量读；代价是同目录其它文件也一并被挡——**有意为之**）。
   - 入参无法序列化 ⇒ 哨兵 ⇒ 拒绝（不放行"读不懂的调用"）；清单值非法（非 JSON 数组）⇒ **抛错**。
 - **接线**：`EvalTask.shieldedPaths` → 运行器取并集 → `createSandbox({shieldedPaths})` 注入 daemon 环境变量；
-  **fail-closed 校验**（[`evals/shieldPlan.ts`](../app/src/evals/shieldPlan.ts) 的 `verifyShieldApplied`）：
+  **fail-closed 校验**（[`evals/shieldPlan.ts`](../../packages/evals/src/evals/shieldPlan.ts) 的 `verifyShieldApplied`）：
   声明了却没被沙箱接受 ⇒ **拒绝本次运行**（防"静默变成泄题"）。
 - **防漏传**：`materialize()` 产出的 `EvalTask` **自带** `shieldedPaths`（源文件绝对路径）⇒ 注册时不会漏。
 - **同根第二泄漏面（评测报告落在仓库内、失败原因含期望值，`k>1` 可读）**：复用同一机制挡住**整个报告目录**

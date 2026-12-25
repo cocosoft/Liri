@@ -301,6 +301,7 @@ describe('buildArgs（D4 参数组装纯函数）', () => {
     gpuLayers: 8,
     contextWindow: 8192,
     kvCache: 'medium',
+    parallel: 1,
     threads: 4,
     batchSize: 512,
     temperature: 0.7,
@@ -325,6 +326,9 @@ describe('buildArgs（D4 参数组装纯函数）', () => {
     expect(args[args.indexOf('--n-gpu-layers') + 1]).toBe('8');
     expect(args).toContain('--ctx-size');
     expect(args[args.indexOf('--ctx-size') + 1]).toBe('8192');
+    // 2026-12-25：固定并行槽位数（默认 1）避免 llama-server 默认 4 slots 吃满 KV cache
+    expect(args).toContain('--parallel');
+    expect(args[args.indexOf('--parallel') + 1]).toBe('1');
     // D1: KV cache 档位 → --cache-type-k/v
     expect(args[args.indexOf('--cache-type-k') + 1]).toBe('q8_0');
     expect(args[args.indexOf('--cache-type-v') + 1]).toBe('q8_0');
@@ -341,6 +345,14 @@ describe('buildArgs（D4 参数组装纯函数）', () => {
     expect(args).toContain('--no-mmap');
     expect(args).toContain('--mlock');
     expect(args[args.indexOf('--flash-attn') + 1]).toBe('on');
+  });
+
+  it('并行槽位可配置（默认 1；显式配置 2 时传 --parallel 2）', () => {
+    expect(buildArgs(base)[buildArgs(base).indexOf('--parallel') + 1]).toBe(
+      '1'
+    );
+    const two = buildArgs({ ...base, parallel: 2 });
+    expect(two[two.indexOf('--parallel') + 1]).toBe('2');
   });
 
   it('条件传参：threads/batchSize=0 与未开启高级开关时不拼参数', () => {
@@ -414,6 +426,8 @@ describe('validateConfig（扩展字段校验）', () => {
     expect(mgr.validateConfig({ contextWindow: 511 }).valid).toBe(false);
     expect(mgr.validateConfig({ threads: 1.5 }).valid).toBe(false);
     expect(mgr.validateConfig({ batchSize: -1 }).valid).toBe(false);
+    expect(mgr.validateConfig({ parallel: 0 }).valid).toBe(false);
+    expect(mgr.validateConfig({ parallel: 1.5 }).valid).toBe(false);
     expect(mgr.validateConfig({ repeatPenalty: -0.1 }).valid).toBe(false);
   });
 
@@ -513,6 +527,42 @@ describe('start（拉起子进程）', () => {
     // 清理：stop 避免悬挂
     await mgr.stop();
     restore();
+  });
+
+  it('spawn 后 /health 未就绪时不会提前判 ready（必须等待 reachable）', async () => {
+    const restore = disableSha256();
+    const zipBuf = makeZip();
+    const modelPath = touchValidGguf('slow-ready.gguf');
+    let healthCalls = 0;
+    globalThis.fetch = mock((url: string | URL) => {
+      const u = String(url);
+      if (u.includes('/health')) {
+        healthCalls += 1;
+        // 第 1 次（spawn 前）不可达；spawn 后第 1 次仍不可达，第 2 次才就绪
+        return Promise.resolve(healthRes(healthCalls >= 3));
+      }
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        arrayBuffer: async () => zipBuf,
+      });
+    }) as unknown as typeof fetch;
+
+    const mgr = new LlamaCppServerManager(() => ({
+      port: 29711,
+      model: modelPath,
+    }));
+    try {
+      await mgr.start();
+
+      // 修复前：isServerRunning() 返回对象恒 truthy ⇒ spawn 后第一次探测就误判就绪
+      expect(healthCalls).toBeGreaterThanOrEqual(3);
+      const status = await mgr.getStatus();
+      expect(status.running).toBe(true);
+    } finally {
+      await mgr.stop();
+      restore();
+    }
   });
 
   it('端口已有 llama-server 时直接接管，不重复拉起', async () => {

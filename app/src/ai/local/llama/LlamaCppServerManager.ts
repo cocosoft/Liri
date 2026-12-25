@@ -110,6 +110,13 @@ export interface LlamaServerConfig {
   contextWindow: number;
   /** KV cache 量化档位（--cache-type-k/v） */
   kvCache: LlamaKvCacheTier;
+  /**
+   * 并行槽位数（--parallel；2026-12-25）。
+   *
+   * llama.cpp 默认 n_slots=4，桌面单用户场景会按 4 份上下文分配 KV cache
+   * （真机 8.4GB 模型 RSS ≈ 15GB）；固定为 1 可显著降低常驻内存。
+   */
+  parallel: number;
   /** 计算线程（--threads；0 = 不传，llama-server 自动，D3） */
   threads: number;
   /** 批大小（--batch-size；0 = 不传，llama-server 默认 2048，D3） */
@@ -142,6 +149,7 @@ const DEFAULT_CONFIG: LlamaServerConfig = {
   gpuLayers: 0,
   contextWindow: 4096,
   kvCache: 'high',
+  parallel: 1,
   threads: 0,
   batchSize: 0,
   temperature: 0.8,
@@ -179,6 +187,8 @@ export function buildArgs(config: LlamaServerConfig): string[] {
     String(config.gpuLayers),
     '--ctx-size',
     String(config.contextWindow),
+    '--parallel',
+    String(config.parallel),
   ];
 
   const kvType = KV_CACHE_TYPE[config.kvCache];
@@ -649,6 +659,11 @@ export class LlamaCppServerManager {
       errors.push(`批大小无效: ${batchSize}（应为 >= 0 的整数，0=自动）`);
     }
 
+    const parallel = partial.parallel ?? this.config.parallel;
+    if (!Number.isInteger(parallel) || parallel < 1) {
+      errors.push(`并行槽位数无效: ${parallel}（应为 >= 1 的整数）`);
+    }
+
     return errors;
   }
 
@@ -723,6 +738,10 @@ export class LlamaCppServerManager {
           ? user.autoStart
           : DEFAULT_CONFIG.autoStart,
       kvCache: user.kvCache ?? DEFAULT_CONFIG.kvCache,
+      parallel:
+        user.parallel !== undefined
+          ? user.parallel
+          : DEFAULT_CONFIG.parallel,
       threads:
         user.threads !== undefined ? user.threads : DEFAULT_CONFIG.threads,
       batchSize:
@@ -1197,10 +1216,14 @@ export class LlamaCppServerManager {
       void handleError(err, { module: 'ai:llama', action: 'spawn' });
     });
 
-    // 就绪探测（最多 15s，500ms 间隔）
-    const deadline = Date.now() + 15_000;
+    // 就绪探测（最多 60s，500ms 间隔）
+    // 2026-12-25 修复：isServerRunning() 返回 { reachable, port } 对象，旧代码
+    // `if (await this.isServerRunning())` 恒 truthy ⇒ spawn 后第一次探测就误报就绪；
+    // 必须判定 `.reachable`，并给 8GB 级 CPU 模型留足加载时间（真机 ~12s）。
+    const deadline = Date.now() + 60_000;
     while (Date.now() < deadline) {
-      if (await this.isServerRunning()) {
+      const probe = await this.isServerRunning();
+      if (probe.reachable) {
         this.status = 'running';
         logger.info('llama-server 就绪');
         return;
@@ -1210,7 +1233,7 @@ export class LlamaCppServerManager {
     this.status = 'error';
     this.lastError = this.lastStderr
       ? `llama-server 启动失败: ${this.lastStderr.trim()}`
-      : 'llama-server 启动超时（15s 内未就绪）';
+      : 'llama-server 启动超时（60s 内未就绪）';
     logger.warning(this.lastError);
   }
 

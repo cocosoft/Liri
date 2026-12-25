@@ -14,6 +14,9 @@ import type {
   TTSSpeakResult,
 } from '@openliri/service/services/voice/services/ttsTypes';
 
+const delay = (ms: number): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, ms));
+
 const registered: string[] = [];
 const receivedTexts: string[] = [];
 
@@ -71,7 +74,7 @@ describe('TTSRegistry.chunkedSpeak · 分片正确性', () => {
     const name = `mock-order-${Date.now()}`;
     const provider = makeProvider(name, async (_options, callIndex) => {
       // 第一片最慢、最后一片最快，强制完成顺序与文本顺序相反
-      await Bun.sleep(Math.max(0, 60 - callIndex * 20));
+      await delay(Math.max(0, 60 - callIndex * 20));
       return {
         success: true,
         audioData: wavWithConstant(callIndex + 1),

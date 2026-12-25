@@ -7,6 +7,9 @@ import { buildHandshakeRequest } from '@openliri/service/services/voice/services
 import { EdgeTTSProvider } from '@openliri/service/services/voice/services/edgeTTSProvider';
 import type { WsConnection } from '@openliri/service/services/voice/services/edgeTTSTransport';
 
+const delay = (ms: number): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, ms));
+
 let restoreSpy: (() => void) | null = null;
 
 afterEach(() => {
@@ -68,7 +71,7 @@ describe('EdgeTTSProvider · synthesize onClose', () => {
       text: 'test',
       voice: 'zh-CN-XiaoxiaoNeural',
     });
-    await Bun.sleep(20);
+    await delay(20);
     expect(connectSpy).toHaveBeenCalledTimes(1);
 
     // onConnectionReady 已挂载 onClose 处理器
@@ -82,11 +85,11 @@ describe('EdgeTTSProvider · synthesize onClose', () => {
         (err: unknown) =>
           `rejected:${err instanceof Error ? err.message : String(err)}`
       ),
-      Bun.sleep(200).then(() => 'timeout'),
+      delay(200).then(() => 'timeout'),
     ]);
     provider.stop();
 
-    expect(settled).toStartWith('failed:');
+    expect(settled.startsWith('failed:')).toBe(true);
     expect(settled).toContain('关闭');
   });
 });

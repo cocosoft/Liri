@@ -12,6 +12,7 @@ import {
   handleListNotebookStats,
   handleListNotebookTrash,
   handleListSnapshots,
+  handleMoveNotebook,
   handleOpenMarkdown,
   handleRenameNotebook,
   handleRestoreNotebookTrash,
@@ -85,6 +86,11 @@ export async function dispatchNotebookRoutes(
   const renameMatch = url.match(/^\/v1\/notebooks\/([^/]+)\/rename$/);
   if (method === 'POST' && renameMatch) {
     await handleRenameNotebook(req, res, decodeURIComponent(renameMatch[1]));
+    return true;
+  }
+  const moveMatch = url.match(/^\/v1\/notebooks\/([^/]+)\/move$/);
+  if (method === 'POST' && moveMatch) {
+    await handleMoveNotebook(req, res, decodeURIComponent(moveMatch[1]));
     return true;
   }
   const match = url.match(/^\/v1\/notebooks\/([^/]+)$/);

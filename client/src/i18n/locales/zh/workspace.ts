@@ -1138,6 +1138,10 @@ const zhWorkspace = {
     rename: "重命名",
     renamePrompt: "输入新的笔记标题（将重命名 Markdown 文件）",
     renamed: "笔记已重命名",
+    move: "移动",
+    movePrompt:
+      "输入目标文件夹（相对笔记根目录，如：工作/项目；留空表示根目录）",
+    moved: "笔记已移动",
     selectNote: "选择笔记",
     selectedCount: "已选 {{count}} 篇",
     batchDelete: "删除所选",

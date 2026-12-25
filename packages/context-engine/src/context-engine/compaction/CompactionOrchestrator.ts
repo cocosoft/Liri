@@ -158,24 +158,31 @@ const COMPACTION_BG_CAS_MAX_RETRIES = 1;
 export function pickCompactionSummaryModel(params: {
   configured?: string;
   routed: string;
+  /** 2026-12-25 answered-route：最近 assistant 消息记录的实际应答模型 */
+  answered?: string;
   fallback: string;
 }): string {
-  if (!params.configured) return params.fallback;
+  if (!params.configured) return params.answered || params.fallback;
   return params.routed || params.fallback;
 }
 
-/** 解析压缩摘要模型（DB/任务分工 → 模型名）；失败不阻断压缩，回退主模型 */
+/**
+ * 解析压缩摘要模型（DB/任务分工 → 模型名）；失败不阻断压缩。
+ * 未配置独立 summary 路由时优先 answered-route，再回退主模型。
+ */
 async function resolveCompactionSummaryModel(
-  fallbackModel: string
+  fallbackModel: string,
+  answeredModel?: string
 ): Promise<string> {
   try {
     const modelRouter = await getCompactionRuntimePort().getModelRouter();
     const configured = modelRouter.getTasks().summary;
-    if (!configured) return fallbackModel;
+    if (!configured) return answeredModel || fallbackModel;
     const routed = await modelRouter.resolveAsync('summary');
     return pickCompactionSummaryModel({
       configured,
       routed,
+      ...(answeredModel ? { answered: answeredModel } : {}),
       fallback: fallbackModel,
     });
   } catch (err) {
@@ -1427,8 +1434,24 @@ export class CompactionOrchestrator {
       // 降 token（批内降易达标），保证渐进真实下降。
       // R1：AI 服务优先用注入实例（端到端测试），缺省动态 import 生产 @modules/ai 的 default 导出
       const aiService = this.aiService ?? (await getAiService()).default;
-      // 2026-12-06（R1-4）：摘要模型独立路由（未配置 summary ⇒ 回退主模型）
-      const summaryModel = await resolveCompactionSummaryModel(ctx.model || '');
+      // 2026-12-25 answered-route：从最近 assistant 消息 metadata.model 取实际应答模型
+      let answeredModel: string | undefined;
+      for (let i = messages.length - 1; i >= 0; i -= 1) {
+        const msg = messages[i] as ChatMessage & {
+          metadata?: Record<string, unknown>;
+        };
+        if (msg.role !== 'assistant') continue;
+        const model = msg.metadata?.model;
+        if (typeof model === 'string' && model.trim().length > 0) {
+          answeredModel = model.trim();
+          break;
+        }
+      }
+      // 2026-12-06（R1-4）：摘要模型独立路由；未配置 summary ⇒ answered-route → 主模型
+      const summaryModel = await resolveCompactionSummaryModel(
+        ctx.model || '',
+        answeredModel
+      );
       if (summaryModel && summaryModel !== ctx.model) {
         logger.info('compaction:using_summary_model', {
           sessionId: ctx.sessionId,

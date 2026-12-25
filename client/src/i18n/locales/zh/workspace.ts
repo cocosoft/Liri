@@ -720,6 +720,8 @@ const zhWorkspace = {
     generateSimilar: "生成类似",
     analyzeVideo: "分析视频",
     analyzingVideo: "分析中…",
+    analyzingImage: "分析中…",
+    imageAnalysisDone: "图片分析完成",
     videoAnalysis: "视频分析",
     videoAnalysisDone: "视频分析完成",
     videoAnalysisFailed: "视频分析失败",

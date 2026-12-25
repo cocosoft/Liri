@@ -43,8 +43,7 @@ import { BottomInputBar } from "./media/BottomInputBar";
 import { EditLayer } from "./media/EditLayer";
 import { videoService } from "../../services/videoService";
 import { imageService } from "../../services/imageService";
-import { analyzeVideo } from "../../services/visionService";
-import type { VideoAnalysisResult } from "../../services/visionService";
+import { analyzeImage, analyzeVideo } from "../../services/visionService";
 import VisionResultCard from "../vision/VisionResultCard";
 import { modelService } from "../../services/modelService";
 import { http } from "../../services/httpClient";
@@ -206,9 +205,12 @@ function MediaPage() {
   const [showUpload, setShowUpload] = useState(false);
   const [imageMeta, setImageMeta] = useState<ImageMetadata | null>(null);
   const [analyzingImage, setAnalyzingImage] = useState(false);
-  const [videoAnalysis, setVideoAnalysis] =
-    useState<VideoAnalysisResult | null>(null);
+  const [mediaAnalysis, setMediaAnalysis] = useState<{
+    toolName: "image_analysis" | "video_analysis";
+    data: Record<string, unknown>;
+  } | null>(null);
   const [analyzingVideo, setAnalyzingVideo] = useState(false);
+  const [analyzingImageAnalysis, setAnalyzingImageAnalysis] = useState(false);
   // 删除确认：暂存待删除项
   const [deleteConfirming, setDeleteConfirming] = useState<GalleryItem | null>(
     null,
@@ -613,10 +615,45 @@ function MediaPage() {
     // analyzingImage 仅作并发守卫，非依赖数据
   }, [selectedId, galleryItems, imageMeta, addToast, t]);
 
-  // 切换选中项时清空上一个视频的分析结果
+  // 切换选中项时清空上一个媒体项的分析结果
   useEffect(() => {
-    setVideoAnalysis(null);
+    setMediaAnalysis(null);
   }, [selectedId]);
+
+  /** 图片分析：取图片绝对路径 → image_analysis(vision) → 共享结果卡片 */
+  const handleAnalyzeImage = useCallback(async () => {
+    if (analyzingImageAnalysis) return;
+    const item = galleryItems.find((i) => i.id === selectedId);
+    if (!item || item.type !== "image" || !imageMeta?.path) {
+      addToast("error", t("media.cannotGetImagePath"));
+      return;
+    }
+    setAnalyzingImageAnalysis(true);
+    try {
+      const result = await analyzeImage("vision", imageMeta.path, {
+        prompt: t("media.visionAnalyzePrompt"),
+      });
+      setMediaAnalysis({
+        toolName: "image_analysis",
+        data: result as unknown as Record<string, unknown>,
+      });
+      addToast("success", t("media.imageAnalysisDone"));
+    } catch (err) {
+      addToast(
+        "error",
+        err instanceof Error ? err.message : t("image.analyzeFailed"),
+      );
+    } finally {
+      setAnalyzingImageAnalysis(false);
+    }
+  }, [
+    analyzingImageAnalysis,
+    galleryItems,
+    selectedId,
+    imageMeta,
+    addToast,
+    t,
+  ]);
 
   /** 视频分析：取视频绝对路径 → video_analysis → 展示摘要/逐帧 */
   const handleAnalyzeVideo = useCallback(async () => {
@@ -641,7 +678,10 @@ function MediaPage() {
         mode: "summary",
         maxFrames: 8,
       });
-      setVideoAnalysis(result);
+      setMediaAnalysis({
+        toolName: "video_analysis",
+        data: result as unknown as Record<string, unknown>,
+      });
       addToast("success", t("media.videoAnalysisDone"));
     } catch (err) {
       addToast(
@@ -1360,6 +1400,16 @@ function MediaPage() {
                         onClick={() => handleCompareToggle(selectedItem.id)}
                       />
                       <ActionButton
+                        label={
+                          analyzingImageAnalysis
+                            ? t("media.analyzingImage")
+                            : t("image.analyzeImage")
+                        }
+                        icon={analyzingImageAnalysis ? "⏳" : "🔎"}
+                        isDark={isDark}
+                        onClick={handleAnalyzeImage}
+                      />
+                      <ActionButton
                         label={t("media.imageToVideo")}
                         icon="🎬"
                         isDark={isDark}
@@ -1514,23 +1564,25 @@ function MediaPage() {
                   </div>
                 </div>
 
-                {/* 视频分析结果（2026-12-25：video_analysis 前端入口） */}
-                {videoAnalysis && selectedItem.type === "video" && (
+                {/* 媒体分析结果（2026-12-25：image_analysis / video_analysis 前端入口） */}
+                {mediaAnalysis && (
                   <div className="mt-3 rounded-lg border border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-gray-800">
                     <div className="mb-2 flex items-center justify-between">
                       <h3 className="text-xs font-semibold text-gray-700 dark:text-gray-300">
-                        {t("media.videoAnalysis")}
+                        {mediaAnalysis.toolName === "video_analysis"
+                          ? t("media.videoAnalysis")
+                          : t("image.imageAnalysis")}
                       </h3>
                       <button
-                        onClick={() => setVideoAnalysis(null)}
+                        onClick={() => setMediaAnalysis(null)}
                         className="text-xs text-gray-500 hover:text-gray-300 bg-transparent border-0 cursor-pointer"
                       >
                         ✕
                       </button>
                     </div>
                     <VisionResultCard
-                      data={videoAnalysis as unknown as Record<string, unknown>}
-                      toolName="video_analysis"
+                      data={mediaAnalysis.data}
+                      toolName={mediaAnalysis.toolName}
                     />
                   </div>
                 )}

@@ -121,6 +121,13 @@ function ImagePage() {
               loading={loading}
               selectedPath={tool.selectedPath}
             />
+            <button
+              onClick={tool.handleDiagnostics}
+              disabled={tool.toolLoading}
+              className="w-full px-2.5 py-1.5 rounded text-xs border border-gray-600/30 bg-gray-700/40 text-gray-300 hover:bg-gray-600/50 disabled:opacity-40 cursor-pointer"
+            >
+              🩺 {t("image.diagnosticsRun")}
+            </button>
             <ImageUploadDrop onUploaded={tool.handleUploaded} />
             <TaskHistoryPanel onResume={tool.handleResume} />
           </div>

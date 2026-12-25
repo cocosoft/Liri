@@ -17,6 +17,7 @@ import {
   FilePlus2,
   FileText,
   Filter,
+  Grid3x3,
   Info,
   ListOrdered,
   Maximize2,
@@ -25,6 +26,7 @@ import {
   Palette,
   PanelTop,
   PencilRuler,
+  Play,
   Plus,
   Replace,
   Rows3,
@@ -81,6 +83,7 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
   sheetManage: Sheet,
   sheetTabColor: Palette,
   sheetVisibility: EyeOff,
+  sheetView: Grid3x3,
   formatShape: Type,
   slideNotes: FileText,
   addTextbox: TextCursorInput,
@@ -92,6 +95,7 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
   slideReorder: ListOrdered,
   slideDelete: Trash2,
   slideHidden: EyeOff,
+  slideTransition: Play,
 };
 
 interface ToolbarGroupDef {
@@ -175,7 +179,12 @@ const GROUP_DEFS: Record<string, ToolbarGroupDef[]> = {
       key: "sheet",
       labelKey: "office.editGroupSheet",
       labelDefault: "工作表",
-      actionKeys: ["sheetManage", "sheetTabColor", "sheetVisibility"],
+      actionKeys: [
+        "sheetManage",
+        "sheetTabColor",
+        "sheetVisibility",
+        "sheetView",
+      ],
     },
     {
       key: "template",
@@ -207,6 +216,7 @@ const GROUP_DEFS: Record<string, ToolbarGroupDef[]> = {
         "slideReorder",
         "slideDelete",
         "slideHidden",
+        "slideTransition",
       ],
     },
     {

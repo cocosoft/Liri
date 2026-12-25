@@ -260,4 +260,3 @@ export async function chunkDirectory(
   await walk(normalizedRoot);
   return chunks;
 }
-

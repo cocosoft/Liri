@@ -14,10 +14,22 @@ import { describe, expect, it } from 'bun:test';
 import {
   applyMicroCompaction,
   PROTECTED_SMALL_RESULT_CHARS,
+  pruneToolResultText,
+  TOOL_RESULT_PRUNE_HEAD_CHARS,
+  TOOL_RESULT_PRUNE_MARKER,
+  TOOL_RESULT_PRUNE_TAIL_CHARS,
+  TOOL_RESULT_PRUNE_THRESHOLD_CHARS,
 } from '../../src/context/compaction/MicroCompactionEngine.js';
 
-const CLEARED = '[Old tool result content cleared]';
-const BIG = 'x'.repeat(PROTECTED_SMALL_RESULT_CHARS + 100);
+const CLEARED = TOOL_RESULT_PRUNE_MARKER;
+const BIG = 'x'.repeat(TOOL_RESULT_PRUNE_THRESHOLD_CHARS + 100);
+
+function expectPrunedContent(content: string): void {
+  expect(content).toContain(TOOL_RESULT_PRUNE_MARKER);
+  expect(Array.from(content).length).toBeLessThanOrEqual(
+    TOOL_RESULT_PRUNE_THRESHOLD_CHARS
+  );
+}
 
 function buildMessages(
   toolNames: string[],
@@ -55,8 +67,8 @@ describe('微压缩：保留最近 N 条工作集', () => {
 
     // 第 0 条不可压缩（ask_user_question）⇒ 即使很旧也保留
     expect(contents[0]).toBe(`${BIG}-0`);
-    // 第 1~3 条超出最近 8 条窗口 ⇒ 清除
-    for (let i = 1; i <= 3; i++) expect(contents[i]).toBe(CLEARED);
+    // 第 1~3 条超出最近 8 条窗口 ⇒ 保头尾裁剪
+    for (let i = 1; i <= 3; i++) expectPrunedContent(contents[i]);
     // 最近 8 条（4~11）原样保留
     for (let i = 4; i <= 11; i++) expect(contents[i]).toBe(`${BIG}-${i}`);
     expect(out.rewritten).toBe(3);
@@ -71,7 +83,7 @@ describe('微压缩：保留最近 N 条工作集', () => {
       keepLatest: 3,
     });
     const contents = contentsOf(out);
-    for (let i = 0; i < 4; i++) expect(contents[i]).toBe(CLEARED);
+    for (let i = 0; i < 4; i++) expectPrunedContent(contents[i]);
     for (let i = 4; i < 7; i++) expect(contents[i]).toBe(`${BIG}-${i}`);
   });
 
@@ -99,9 +111,9 @@ describe('微压缩：保护小型高信息密度结果（含早期探针）', (
     // 探针在窗口外但属于小结果 ⇒ 保留
     expect(contents[0]).toBe(probe);
     expect(out.protectedCount).toBe(1);
-    // 其它大结果仍按工作集窗口正常清除
-    expect(contents[1]).toBe(CLEARED);
-    expect(contents[2]).toBe(CLEARED);
+    // 其它大结果仍按工作集窗口正常保头尾裁剪
+    expectPrunedContent(contents[1]);
+    expectPrunedContent(contents[2]);
     expect(out.rewritten).toBe(2);
     expect(out.applied).toBe(true);
   });
@@ -119,7 +131,7 @@ describe('微压缩：保护小型高信息密度结果（含早期探针）', (
     expect(contentsOf(out).slice(0, 2)).toEqual(['probe-0', 'probe-1']);
   });
 
-  it('keepSmallChars=0 可显式关闭小结果保护（极端压缩兜底）', () => {
+  it('keepSmallChars=0 关闭小结果保护，但未超裁剪阈值的 probe 仍保留（不丢事实）', () => {
     const names = ['bash', ...Array(10).fill('file_read')];
     const out = applyMicroCompaction({
       messages: buildMessages(names, (_name, i) =>
@@ -127,7 +139,61 @@ describe('微压缩：保护小型高信息密度结果（含早期探针）', (
       ) as never,
       keepSmallChars: 0,
     });
-    expect(contentsOf(out)[0]).toBe(CLEARED);
-    expect(out.protectedCount).toBe(0);
+    expect(contentsOf(out)[0]).toBe('probe');
+    expect(out.protectedCount).toBe(1);
+  });
+});
+
+describe('工具结果保头尾裁剪（DSH compaction-tool-result-pruner 对齐）', () => {
+  it('超过阈值裁剪为 head + marker + tail，按 code point 截断 emoji 不拆代理对', () => {
+    const content = 'H'.repeat(5000) + 'M'.repeat(2000) + 'T'.repeat(2000);
+    const result = pruneToolResultText(content);
+    expect(result.pruned).toBe(true);
+    expect(result.content).toBe(
+      'H'.repeat(TOOL_RESULT_PRUNE_HEAD_CHARS) +
+        TOOL_RESULT_PRUNE_MARKER +
+        'T'.repeat(TOOL_RESULT_PRUNE_TAIL_CHARS)
+    );
+    expect(Array.from(result.content).length).toBeLessThanOrEqual(
+      TOOL_RESULT_PRUNE_THRESHOLD_CHARS
+    );
+
+    const emoji = '😀'.repeat(9000);
+    const emojiResult = pruneToolResultText(emoji);
+    expect(emojiResult.pruned).toBe(true);
+    expect(emojiResult.content).toBe(
+      '😀'.repeat(TOOL_RESULT_PRUNE_HEAD_CHARS) +
+        TOOL_RESULT_PRUNE_MARKER +
+        '😀'.repeat(TOOL_RESULT_PRUNE_TAIL_CHARS)
+    );
+    // 不应出现被拆开的 UTF-16 代理项
+    expect(emojiResult.content.includes('\uFFFD')).toBe(false);
+  });
+
+  it('未超阈值不改写；已裁剪结果幂等；非法预算抛错', () => {
+    const short = 'y'.repeat(TOOL_RESULT_PRUNE_THRESHOLD_CHARS);
+    expect(pruneToolResultText(short)).toEqual({
+      content: short,
+      pruned: false,
+    });
+    const first = pruneToolResultText(
+      'z'.repeat(TOOL_RESULT_PRUNE_THRESHOLD_CHARS + 500)
+    );
+    expect(first.pruned).toBe(true);
+    const again = pruneToolResultText(first.content);
+    expect(again).toEqual({ content: first.content, pruned: false });
+
+    expect(() =>
+      pruneToolResultText('x'.repeat(100), {
+        thresholdChars: 100,
+        headChars: 90,
+        tailChars: 20,
+      })
+    ).toThrow();
+    expect(() =>
+      pruneToolResultText('x'.repeat(100), {
+        headChars: -1,
+      })
+    ).toThrow();
   });
 });

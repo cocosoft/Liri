@@ -36,7 +36,71 @@ export const COMPACTABLE_TOOL_NAMES = new Set<string>(
   COMPACTABLE_TOOL_NAME_LIST
 );
 
-const MICROCOMPACT_CLEARED = '[Old tool result content cleared]';
+/** 2026-12-25（对标 DSH compaction-tool-result-pruner）：超大工具结果裁剪阈值/头/尾（Unicode code point） */
+export const TOOL_RESULT_PRUNE_THRESHOLD_CHARS = 8192;
+export const TOOL_RESULT_PRUNE_HEAD_CHARS = 4096;
+export const TOOL_RESULT_PRUNE_TAIL_CHARS = 1024;
+export const TOOL_RESULT_PRUNE_MARKER =
+  '\n\n[... tool result middle pruned ...]\n\n';
+
+const MICROCOMPACT_CLEARED = TOOL_RESULT_PRUNE_MARKER;
+
+export interface ToolResultPruneOptions {
+  thresholdChars?: number;
+  headChars?: number;
+  tailChars?: number;
+}
+
+function resolveToolResultPruneBudget(options: ToolResultPruneOptions = {}): {
+  thresholdChars: number;
+  headChars: number;
+  tailChars: number;
+} {
+  const thresholdChars =
+    options.thresholdChars ?? TOOL_RESULT_PRUNE_THRESHOLD_CHARS;
+  const headChars = options.headChars ?? TOOL_RESULT_PRUNE_HEAD_CHARS;
+  const tailChars = options.tailChars ?? TOOL_RESULT_PRUNE_TAIL_CHARS;
+  if (
+    !Number.isInteger(thresholdChars) ||
+    thresholdChars <= 0 ||
+    !Number.isInteger(headChars) ||
+    headChars < 0 ||
+    !Number.isInteger(tailChars) ||
+    tailChars < 0
+  ) {
+    throw new Error('invalid tool result prune budget: expect positive integers');
+  }
+  const markerChars = Array.from(TOOL_RESULT_PRUNE_MARKER).length;
+  if (headChars + tailChars + markerChars > thresholdChars) {
+    throw new Error(
+      'invalid tool result prune budget: head + marker + tail exceeds threshold'
+    );
+  }
+  return { thresholdChars, headChars, tailChars };
+}
+
+/**
+ * 2026-12-25：将超阈值工具结果裁剪为 head + marker + tail（按 Unicode code point，
+ * 不拆 UTF-16 代理对）；未超阈值原样返回，保证严格收敛、幂等。
+ */
+export function pruneToolResultText(
+  content: string,
+  options: ToolResultPruneOptions = {}
+): { content: string; pruned: boolean } {
+  const { thresholdChars, headChars, tailChars } =
+    resolveToolResultPruneBudget(options);
+  const chars = Array.from(content);
+  if (chars.length <= thresholdChars) {
+    return { content, pruned: false };
+  }
+  const head = chars.slice(0, headChars).join('');
+  const tail =
+    tailChars > 0 ? chars.slice(chars.length - tailChars).join('') : '';
+  return {
+    content: `${head}${TOOL_RESULT_PRUNE_MARKER}${tail}`,
+    pruned: true,
+  };
+}
 
 /**
  * 2026-12-19（会话 `session_mxu061med045fd3b45`）：**小型高信息密度结果永不清除**。
@@ -61,6 +125,10 @@ export interface MicroCompactionInput {
   keepLatest?: number;
   /** 小结果保护阈值（字符数，默认 {@link PROTECTED_SMALL_RESULT_CHARS}；<=0 关闭）。 */
   keepSmallChars?: number;
+  /** 超阈值裁剪配置（默认 8192/4096/1024 code points） */
+  thresholdChars?: number;
+  headChars?: number;
+  tailChars?: number;
 }
 
 export interface MicroCompactionResult {
@@ -85,7 +153,11 @@ export function applyMicroCompaction(
     messages,
     keepLatest = 8,
     keepSmallChars = PROTECTED_SMALL_RESULT_CHARS,
+    thresholdChars = TOOL_RESULT_PRUNE_THRESHOLD_CHARS,
+    headChars = TOOL_RESULT_PRUNE_HEAD_CHARS,
+    tailChars = TOOL_RESULT_PRUNE_TAIL_CHARS,
   } = input;
+  resolveToolResultPruneBudget({ thresholdChars, headChars, tailChars });
 
   const result: ChatMessage[] = [];
   const rewrittenToolCallIds: string[] = [];
@@ -152,27 +224,39 @@ export function applyMicroCompaction(
     // 仅压缩可压缩工具的结果
     if (toolCallId && toolName && COMPACTABLE_TOOL_NAMES.has(toolName)) {
       const rawContent = msg.content;
-      const alreadyCleared =
-        typeof rawContent === 'string' && rawContent === MICROCOMPACT_CLEARED;
-      if (alreadyCleared) {
+      const alreadyPruned =
+        typeof rawContent === 'string' &&
+        (rawContent === MICROCOMPACT_CLEARED ||
+          rawContent.includes(TOOL_RESULT_PRUNE_MARKER));
+      if (alreadyPruned) {
         result.push(msg);
         continue;
       }
-      const contentLength =
+      const contentText =
         typeof rawContent === 'string'
-          ? rawContent.length
-          : JSON.stringify(rawContent ?? '').length;
+          ? rawContent
+          : JSON.stringify(rawContent ?? '');
+      const contentLength = Array.from(contentText).length;
       // 2026-12-19：小结果（探针/错误回执/写确认）保留，避免低收益微压缩清掉关键事实
       if (keepSmallChars > 0 && contentLength <= keepSmallChars) {
         protectedCount++;
         result.push(msg);
         continue;
       }
-      // BUG-γ fix: ChatMessage has no timestamp field, skip age check.
-      // keepLatest mechanism (recentResultIndices) already handles recency.
+      // 2026-12-25（对标 DSH）：未超裁剪阈值的候选保留，不整段清空事实
+      if (contentLength <= thresholdChars) {
+        protectedCount++;
+        result.push(msg);
+        continue;
+      }
+      const pruned = pruneToolResultText(contentText, {
+        thresholdChars,
+        headChars,
+        tailChars,
+      });
       result.push({
         ...msg,
-        content: MICROCOMPACT_CLEARED,
+        content: pruned.content,
       } as unknown as ChatMessage);
       rewrittenCount++;
       rewrittenToolCallIds.push(toolCallId);

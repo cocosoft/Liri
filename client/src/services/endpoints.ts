@@ -329,6 +329,9 @@ export const ENDPOINTS = {
     `/v1/sessions/${encodeURIComponent(sessionId)}/revert-turn`,
   searchOccurrences: (sessionId: string) =>
     `/v1/sessions/${encodeURIComponent(sessionId)}/search/occurrences`,
+  recoveryCandidates: "/v1/sessions/recovery/candidates",
+  recoveryDecision: (sessionId: string) =>
+    `/v1/sessions/${encodeURIComponent(sessionId)}/recovery-decision`,
     steerCancel: (sessionId: string, inputId: string) =>
       `/v1/sessions/${sessionId}/steer/${encodeURIComponent(inputId)}`,
     messageById: (sessionId: string, messageId: string) =>

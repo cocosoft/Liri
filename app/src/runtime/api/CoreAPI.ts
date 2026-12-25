@@ -893,6 +893,10 @@ export interface CoreAPI {
         | null;
       /** 2026-12-25：崩溃恢复策略（resume|ask|off） */
       autoResumeMode?: 'resume' | 'ask' | 'off';
+      /** 2026-12-25：崩溃恢复尝试计数/时间/settled（人工恢复决策 API 使用） */
+      autoResumeAttempts?: number;
+      autoResumeLastAttemptAt?: number;
+      autoResumeSettled?: boolean;
     }
   ): Promise<void>;
 

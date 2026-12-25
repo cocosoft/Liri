@@ -125,7 +125,6 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
     const streamingActiveRef = useRef(false);
     /** 停止请求标记：async 采集器启动期间（worklet 加载等）用户已松手 → 避免 AudioContext 泄漏 */
     const stopRequestedRef = useRef(false);
-    const finalTextRef = useRef("");
     /** 录音启动中/已占用标记：防止重复按下启动多套录制 */
     const startingRef = useRef(false);
     /** 启动完成前用户已松手：启动流程看到后立即回收，避免麦克风常开 */
@@ -445,7 +444,6 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
           // 正常路径（stopStreamingSTT 已 stop）下重复调用幂等无害。
           pcmCollectorRef.current?.stop();
           pcmCollectorRef.current = null;
-          finalTextRef.current = text;
           useVoiceStore.setState({
             interimText: "",
             finalText: text,

@@ -91,6 +91,22 @@ describe('跨会话引用 URI 与 mention 解析', () => {
     );
     expect(tiny.text.length).toBeLessThanOrEqual(20);
     expect(tiny.truncated).toBe(true);
+
+    const clippedEntry = buildSessionReferenceContext(
+      [
+        {
+          sessionId: 's-long',
+          exists: true,
+          messages: [{ role: 'user', content: 'x'.repeat(50) }],
+        },
+      ],
+      { maxMessageChars: 10 }
+    );
+    expect(clippedEntry.references[0].truncated).toBe(true);
+    expect(clippedEntry.references[0].messages[0].content).toBe(
+      'xxxxxxxxxx…'
+    );
+    expect(clippedEntry.truncated).toBe(true);
   });
 
   it('非法 mention URI 抛错', () => {

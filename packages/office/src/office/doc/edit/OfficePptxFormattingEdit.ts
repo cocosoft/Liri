@@ -3,7 +3,7 @@
  * - op=format_shape path=/slide[N]/shape[M]
  * - 文本：bold / italic / underline / font_size / color / font_name / alignment；
  * - 外观：fill_color（#RGB/#RRGGBB 或 none）/ line_color（同）/ line_width（磅，需配合 line_color）/
- *   line_dash / text_anchor / text_wrap / line_head_arrow / line_tail_arrow /
+ *   line_dash / text_anchor / text_wrap / text_direction / line_head_arrow / line_tail_arrow /
  *   shadow（布尔）/ shadow_color（#RGB/#RRGGBB）/
  *   fill_transparency / line_transparency（0–100 百分比）；
  * - 变换：x / y / width / height（位置尺寸）、rotation（度）/ flip_h / flip_v。
@@ -55,6 +55,7 @@ interface PptxShapeFormatSpec {
   fillTransparencyPercent?: number;
   lineTransparencyPercent?: number;
   textWrap?: 'square' | 'none';
+  textDirection?: 'horizontal' | 'vertical' | 'vertical270';
   lineHeadArrow?: LineArrowType;
   lineTailArrow?: LineArrowType;
 }
@@ -505,6 +506,27 @@ function parseFormatSpec(
     spec.textWrap = normalized;
     any = true;
   }
+  if (props.text_direction !== undefined) {
+    if (typeof props.text_direction !== 'string') {
+      return {
+        ok: false,
+        reason: 'text_direction 必须是 horizontal/vertical/vertical270 字符串',
+      };
+    }
+    const normalized = props.text_direction.trim().toLowerCase();
+    if (
+      normalized !== 'horizontal' &&
+      normalized !== 'vertical' &&
+      normalized !== 'vertical270'
+    ) {
+      return {
+        ok: false,
+        reason: `text_direction 非法：${props.text_direction}（支持 horizontal/vertical/vertical270）`,
+      };
+    }
+    spec.textDirection = normalized;
+    any = true;
+  }
   for (const key of ['line_head_arrow', 'line_tail_arrow'] as const) {
     if (props[key] === undefined) continue;
     if (typeof props[key] !== 'string') {
@@ -556,7 +578,7 @@ function parseFormatSpec(
     return {
       ok: false,
       reason:
-        'format_shape 至少需要提供 bold / italic / underline / font_size / color / font_name / alignment / fill_color / line_color / line_width / line_dash / text_anchor / text_wrap / line_head_arrow / line_tail_arrow / fill_transparency / line_transparency / x / y / width / height / rotation / flip_h / flip_v / shadow / shadow_color 之一',
+        'format_shape 至少需要提供 bold / italic / underline / font_size / color / font_name / alignment / fill_color / line_color / line_width / line_dash / text_anchor / text_wrap / text_direction / line_head_arrow / line_tail_arrow / fill_transparency / line_transparency / x / y / width / height / rotation / flip_h / flip_v / shadow / shadow_color 之一',
     };
   }
   return { ok: true, spec };
@@ -1103,7 +1125,8 @@ export function formatPptxShape(
       hasTextFormat ||
       spec.alignment !== undefined ||
       spec.textAnchor !== undefined ||
-      spec.textWrap !== undefined;
+      spec.textWrap !== undefined ||
+      spec.textDirection !== undefined;
     const txBodyRe = /<p:txBody\b[^>]*>[\s\S]*?<\/p:txBody>/;
     const txBodyMatch = txBodyRe.exec(shapeXml);
     if (needsTextBody && !txBodyMatch) {
@@ -1132,7 +1155,11 @@ export function formatPptxShape(
           applyRunFormatting(runXml, spec)
         );
       }
-      if (spec.textAnchor !== undefined || spec.textWrap !== undefined) {
+      if (
+        spec.textAnchor !== undefined ||
+        spec.textWrap !== undefined ||
+        spec.textDirection !== undefined
+      ) {
         const bodyPrMatch = /<a:bodyPr\b[^>]*\/?>/.exec(nextTxBody);
         if (!bodyPrMatch) {
           return {
@@ -1152,6 +1179,16 @@ export function formatPptxShape(
         }
         if (spec.textWrap !== undefined) {
           updatedBodyPr = setXmlAttr(updatedBodyPr, 'wrap', spec.textWrap);
+        }
+        if (spec.textDirection !== undefined) {
+          updatedBodyPr =
+            spec.textDirection === 'horizontal'
+              ? removeXmlAttr(updatedBodyPr, 'vert')
+              : setXmlAttr(
+                  updatedBodyPr,
+                  'vert',
+                  spec.textDirection === 'vertical' ? 'vert' : 'vert270'
+                );
         }
         nextTxBody =
           nextTxBody.slice(0, bodyPrMatch.index) +

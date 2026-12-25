@@ -1,7 +1,7 @@
 /**
  * VisionDiagnosticsModal — 媒体工作台视觉能力诊断弹窗（复用共享诊断结果卡）
  */
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   getVisionDiagnostics,
@@ -19,28 +19,37 @@ export default function VisionDiagnosticsModal({ open, onClose }: Props) {
   const [caps, setCaps] = useState<VisionDiagnostics | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const requestSeq = useRef(0);
 
-  useEffect(() => {
-    if (!open) return;
-    let cancelled = false;
+  const load = useCallback(() => {
+    const seq = ++requestSeq.current;
     setLoading(true);
     setError(null);
     getVisionDiagnostics()
       .then((result) => {
-        if (!cancelled) setCaps(result);
+        if (requestSeq.current === seq) setCaps(result);
       })
       .catch((err) => {
-        if (!cancelled) {
+        if (requestSeq.current === seq) {
           setError(err instanceof Error ? err.message : String(err));
         }
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (requestSeq.current === seq) setLoading(false);
       });
+  }, []);
+
+  useEffect(() => {
+    if (!open) {
+      requestSeq.current += 1;
+      return;
+    }
+    setCaps(null);
+    load();
     return () => {
-      cancelled = true;
+      requestSeq.current += 1;
     };
-  }, [open]);
+  }, [open, load]);
 
   if (!open) return null;
 
@@ -51,12 +60,21 @@ export default function VisionDiagnosticsModal({ open, onClose }: Props) {
           <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-200">
             {t("image.diagnosticsResult")}
           </h3>
-          <button
-            onClick={onClose}
-            className="text-xs text-gray-400 hover:text-gray-600 bg-transparent border-0 cursor-pointer"
-          >
-            ✕
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={load}
+              disabled={loading}
+              className="text-xs text-gray-400 hover:text-blue-500 bg-transparent border-0 cursor-pointer disabled:opacity-40"
+            >
+              {t("common.refresh")}
+            </button>
+            <button
+              onClick={onClose}
+              className="text-xs text-gray-400 hover:text-gray-600 bg-transparent border-0 cursor-pointer"
+            >
+              ✕
+            </button>
+          </div>
         </div>
         {loading && (
           <div className="text-xs text-gray-400">

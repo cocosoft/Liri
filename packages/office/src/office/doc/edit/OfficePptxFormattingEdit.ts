@@ -1,7 +1,8 @@
 /**
- * pptx 形状文本格式（原生 OOXML，2026-12-25 六批）：
+ * pptx 形状文本与外观格式（原生 OOXML，2026-12-25 六批 / 十六批扩展）：
  * - op=format_shape path=/slide[N]/shape[M]
- * - 支持 bold / italic / underline / font_size / color / font_name / alignment。
+ * - 文本：bold / italic / underline / font_size / color / font_name / alignment；
+ * - 外观：fill_color（#RGB/#RRGGBB 或 none）/ line_color（同）/ line_width（磅，需配合 line_color）。
  */
 import { ZipArchive } from '@openliri/infra/media/doc/zipArchive';
 import {
@@ -30,6 +31,11 @@ interface PptxShapeFormatSpec {
   color?: string;
   fontName?: string;
   alignment?: PptxAlignment;
+  fillColor?: string;
+  fillRemoved?: boolean;
+  lineColor?: string;
+  lineRemoved?: boolean;
+  lineWidthEmu?: number;
 }
 
 const A_RPR_ORDER = [
@@ -167,11 +173,69 @@ function parseFormatSpec(
     spec.fontName = fontName;
     any = true;
   }
+  const parseShapeColor = (
+    raw: unknown,
+    key: 'fill_color' | 'line_color'
+  ):
+    | { ok: true; removed: boolean; value?: string }
+    | { ok: false; reason: string } => {
+    if (raw === undefined) return { ok: true, removed: false };
+    if (typeof raw !== 'string') {
+      return { ok: false, reason: `${key} 必须是 #RGB/#RRGGBB 或 none 字符串` };
+    }
+    if (raw.trim().toLowerCase() === 'none') {
+      return { ok: true, removed: true };
+    }
+    const parsed = parseHexColor(raw);
+    if (!parsed.ok) return parsed;
+    return { ok: true, removed: false, value: parsed.value };
+  };
+  const fill = parseShapeColor(props.fill_color, 'fill_color');
+  if (!fill.ok) return fill;
+  if (fill.removed) {
+    spec.fillRemoved = true;
+    any = true;
+  } else if (fill.value !== undefined) {
+    spec.fillColor = fill.value;
+    any = true;
+  }
+  const line = parseShapeColor(props.line_color, 'line_color');
+  if (!line.ok) return line;
+  if (line.removed) {
+    spec.lineRemoved = true;
+    any = true;
+  } else if (line.value !== undefined) {
+    spec.lineColor = line.value;
+    any = true;
+  }
+  if (props.line_width !== undefined) {
+    const raw = props.line_width;
+    const value =
+      typeof raw === 'number'
+        ? raw
+        : typeof raw === 'string' && raw.trim() !== ''
+          ? Number(raw.trim())
+          : NaN;
+    if (!Number.isFinite(value) || value < 0.25 || value > 20) {
+      return {
+        ok: false,
+        reason: 'line_width 必须是 0.25–20 的数值（磅）',
+      };
+    }
+    if (spec.lineColor === undefined && spec.lineRemoved !== true) {
+      return {
+        ok: false,
+        reason: 'line_width 需要同时提供 line_color（或 line_color=none）',
+      };
+    }
+    spec.lineWidthEmu = Math.round(value * 12700);
+    any = true;
+  }
   if (!any) {
     return {
       ok: false,
       reason:
-        'format_shape 至少需要提供 bold / italic / underline / font_size / color / font_name / alignment 之一',
+        'format_shape 至少需要提供 bold / italic / underline / font_size / color / font_name / alignment / fill_color / line_color / line_width 之一',
     };
   }
   return { ok: true, spec };
@@ -292,6 +356,131 @@ function applyRunFormatting(runXml: string, spec: PptxShapeFormatSpec): string {
   return open + newInner + runXml.slice(close);
 }
 
+const SHAPE_FILL_TAGS = [
+  'a:noFill',
+  'a:solidFill',
+  'a:gradFill',
+  'a:blipFill',
+  'a:pattFill',
+  'a:grpFill',
+] as const;
+
+function removeDirectChildren(inner: string, tags: readonly string[]): string {
+  let result = inner;
+  for (const tag of tags) {
+    const ranges = findDirectChildTagRanges(result, tag);
+    for (let i = ranges.length - 1; i >= 0; i -= 1) {
+      const range = ranges[i]!;
+      result = result.slice(0, range.start) + result.slice(range.end);
+    }
+  }
+  return result;
+}
+
+function insertBeforeDirect(
+  inner: string,
+  xml: string,
+  tags: readonly string[]
+): string {
+  let insertAt = inner.length;
+  for (const tag of tags) {
+    const ranges = findDirectChildTagRanges(inner, tag);
+    if (ranges.length > 0 && ranges[0]!.start < insertAt) {
+      insertAt = ranges[0]!.start;
+    }
+  }
+  return inner.slice(0, insertAt) + xml + inner.slice(insertAt);
+}
+
+function applyPptxShapeStyle(
+  shapeXml: string,
+  spec: PptxShapeFormatSpec
+): { ok: true; xml: string } | { ok: false; reason: string } {
+  const spPrPattern = /<p:spPr\b[^>]*\/>|<p:spPr\b[^>]*>[\s\S]*?<\/p:spPr>/;
+  const match = spPrPattern.exec(shapeXml);
+  if (!match) {
+    return { ok: false, reason: '形状缺少 p:spPr 节点' };
+  }
+  const full = match[0];
+  const open = /^<p:spPr\b[^>]*>/.exec(full)?.[0] ?? '<p:spPr>';
+  const selfClosing = /\/\s*>$/.test(open);
+  let inner = selfClosing
+    ? ''
+    : full.slice(open.length, full.lastIndexOf('</p:spPr>'));
+
+  if (spec.fillColor !== undefined || spec.fillRemoved === true) {
+    inner = removeDirectChildren(inner, SHAPE_FILL_TAGS);
+    const fillXml = spec.fillRemoved
+      ? '<a:noFill/>'
+      : `<a:solidFill><a:srgbClr val="${spec.fillColor}"/></a:solidFill>`;
+    inner = insertBeforeDirect(inner, fillXml, [
+      'a:ln',
+      'a:effectLst',
+      'a:effectDag',
+      'a:scene3d',
+      'a:sp3d',
+      'a:extLst',
+    ]);
+  }
+
+  const hasLine =
+    spec.lineColor !== undefined ||
+    spec.lineRemoved === true ||
+    spec.lineWidthEmu !== undefined;
+  if (hasLine) {
+    const lnRange = findDirectChildTagRanges(inner, 'a:ln')[0];
+    if (lnRange) {
+      const lnFull = inner.slice(lnRange.start, lnRange.end);
+      const lnOpenRaw = /^<a:ln\b[^>]*>/.exec(lnFull)?.[0] ?? '<a:ln>';
+      const lnSelfClosing = /\/\s*>$/.test(lnOpenRaw);
+      let lnInner = lnSelfClosing
+        ? ''
+        : lnFull.slice(lnOpenRaw.length, lnFull.lastIndexOf('</a:ln>'));
+      let lnOpen = lnSelfClosing
+        ? lnOpenRaw.replace(/\/\s*>$/, '>')
+        : lnOpenRaw;
+      if (spec.lineWidthEmu !== undefined) {
+        lnOpen = setXmlAttr(lnOpen, 'w', String(spec.lineWidthEmu));
+      }
+      if (spec.lineRemoved || spec.lineColor !== undefined) {
+        lnInner = removeDirectChildren(lnInner, SHAPE_FILL_TAGS);
+        const lineFill = spec.lineRemoved
+          ? '<a:noFill/>'
+          : `<a:solidFill><a:srgbClr val="${spec.lineColor}"/></a:solidFill>`;
+        lnInner = lineFill + lnInner;
+      }
+      inner =
+        inner.slice(0, lnRange.start) +
+        `${lnOpen}${lnInner}</a:ln>` +
+        inner.slice(lnRange.end);
+    } else if (spec.lineRemoved || spec.lineColor !== undefined) {
+      const wAttr =
+        spec.lineWidthEmu !== undefined ? ` w="${spec.lineWidthEmu}"` : '';
+      const lineFill = spec.lineRemoved
+        ? '<a:noFill/>'
+        : `<a:solidFill><a:srgbClr val="${spec.lineColor}"/></a:solidFill>`;
+      const lnXml = `<a:ln${wAttr}>${lineFill}</a:ln>`;
+      inner = insertBeforeDirect(inner, lnXml, [
+        'a:effectLst',
+        'a:effectDag',
+        'a:scene3d',
+        'a:sp3d',
+        'a:extLst',
+      ]);
+    }
+  }
+
+  const newOpen = selfClosing ? open.replace(/\/\s*>$/, '>') : open;
+  const rebuilt = `${newOpen}${inner}</p:spPr>`;
+  return {
+    ok: true,
+    xml:
+      shapeXml.slice(0, match.index) +
+      rebuilt +
+      shapeXml.slice(match.index + full.length),
+  };
+}
+
 export function formatPptxShape(
   buffer: Buffer,
   props: Record<string, unknown>,
@@ -344,15 +533,6 @@ export function formatPptxShape(
     }
     const range = ranges[shapeIndex - 1]!;
     const shapeXml = treeXml.slice(range.start, range.end);
-    const txBodyRe = /<p:txBody\b[^>]*>[\s\S]*?<\/p:txBody>/;
-    const txBodyMatch = txBodyRe.exec(shapeXml);
-    if (!txBodyMatch) {
-      return {
-        ok: false,
-        reason: `形状 /slide[${slideIndex}]/shape[${shapeIndex}] 缺少可编辑文本主体 p:txBody`,
-      };
-    }
-    const originalTxBody = txBodyMatch[0];
     const hasTextFormat =
       spec.bold !== undefined ||
       spec.italic !== undefined ||
@@ -360,27 +540,51 @@ export function formatPptxShape(
       spec.fontSizeHundredths !== undefined ||
       spec.color !== undefined ||
       spec.fontName !== undefined;
-    const runRe = /<a:r\b[^>]*>[\s\S]*?<\/a:r>/g;
-    const runCount = originalTxBody.match(runRe)?.length ?? 0;
-    if (hasTextFormat && runCount === 0) {
+    const hasShapeStyle =
+      spec.fillColor !== undefined ||
+      spec.fillRemoved === true ||
+      spec.lineColor !== undefined ||
+      spec.lineRemoved === true ||
+      spec.lineWidthEmu !== undefined;
+    const needsTextBody = hasTextFormat || spec.alignment !== undefined;
+    const txBodyRe = /<p:txBody\b[^>]*>[\s\S]*?<\/p:txBody>/;
+    const txBodyMatch = txBodyRe.exec(shapeXml);
+    if (needsTextBody && !txBodyMatch) {
       return {
         ok: false,
-        reason: `形状 /slide[${slideIndex}]/shape[${shapeIndex}] 不包含可设置的文本 run（a:r）`,
+        reason: `形状 /slide[${slideIndex}]/shape[${shapeIndex}] 缺少可编辑文本主体 p:txBody`,
       };
     }
-    let nextTxBody = originalTxBody;
-    if (spec.alignment !== undefined) {
-      nextTxBody = applyAlignmentToParagraphs(nextTxBody, spec.alignment);
+    let updatedShape = shapeXml;
+    if (txBodyMatch) {
+      const originalTxBody = txBodyMatch[0];
+      const runRe = /<a:r\b[^>]*>[\s\S]*?<\/a:r>/g;
+      const runCount = originalTxBody.match(runRe)?.length ?? 0;
+      if (hasTextFormat && runCount === 0) {
+        return {
+          ok: false,
+          reason: `形状 /slide[${slideIndex}]/shape[${shapeIndex}] 不包含可设置的文本 run（a:r）`,
+        };
+      }
+      let nextTxBody = originalTxBody;
+      if (spec.alignment !== undefined) {
+        nextTxBody = applyAlignmentToParagraphs(nextTxBody, spec.alignment);
+      }
+      if (hasTextFormat) {
+        nextTxBody = nextTxBody.replace(runRe, (runXml) =>
+          applyRunFormatting(runXml, spec)
+        );
+      }
+      updatedShape =
+        shapeXml.slice(0, txBodyMatch.index) +
+        nextTxBody +
+        shapeXml.slice(txBodyMatch.index + originalTxBody.length);
     }
-    if (hasTextFormat) {
-      nextTxBody = nextTxBody.replace(runRe, (runXml) =>
-        applyRunFormatting(runXml, spec)
-      );
+    if (hasShapeStyle) {
+      const styled = applyPptxShapeStyle(updatedShape, spec);
+      if (!styled.ok) return styled;
+      updatedShape = styled.xml;
     }
-    const updatedShape =
-      shapeXml.slice(0, txBodyMatch.index) +
-      nextTxBody +
-      shapeXml.slice(txBodyMatch.index + originalTxBody.length);
     const newTree =
       treeXml.slice(0, range.start) + updatedShape + treeXml.slice(range.end);
     const newSlide =
@@ -394,7 +598,7 @@ export function formatPptxShape(
     return {
       ok: true,
       buffer: out,
-      summary: `pptx 形状 /slide[${slideIndex}]/shape[${shapeIndex}] 文本格式已更新（${fields.join(', ')}，原生回退）`,
+      summary: `pptx 形状 /slide[${slideIndex}]/shape[${shapeIndex}] 格式已更新（${fields.join(', ')}，原生回退）`,
     };
   } catch (err) {
     // @ignore-catch — 解析/替换失败以结构化 reason 返回（调用方按 tool_error 上报）

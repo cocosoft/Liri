@@ -346,6 +346,11 @@ export const ENDPOINTS = {
     events: (sessionId: string) => `/v1/sessions/${sessionId}/events`,
   eventTrace: (sessionId: string, seq: number) =>
     `/v1/sessions/${encodeURIComponent(sessionId)}/events/${seq}/trace`,
+  sessionAttachments: (sessionId: string) =>
+    `/v1/sessions/${encodeURIComponent(sessionId)}/attachments`,
+  sessionAttachment: (sessionId: string, type: string, identityKey: string) =>
+    `/v1/sessions/${encodeURIComponent(sessionId)}/attachments/${encodeURIComponent(type)}/${encodeURIComponent(identityKey)}`,
+  sessionAttachmentOwners: "/v1/sessions/attachments/owners",
     stats: (sessionId: string) => `/v1/sessions/${sessionId}/stats`,
     eventsExport: (sessionId: string) =>
       `/v1/sessions/${encodeURIComponent(sessionId)}/events/export`,

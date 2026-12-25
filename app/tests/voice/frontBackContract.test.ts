@@ -73,6 +73,26 @@ describe('前后端语音契约（静态守门）', () => {
     expect(whitelistLine).toContain('pitch');
   });
 
+  it('OpenAI 配置表单字段与后端白名单一致（apiKey/model/format）', () => {
+    const ui = read('client/src/components/views/TTSProviderConfig.tsx');
+    const openaiBlock = ui.slice(
+      ui.indexOf('case "openai":'),
+      ui.indexOf('case "edgetts":')
+    );
+    expect(openaiBlock).toContain('apiKey');
+    expect(openaiBlock).toContain('model');
+    expect(openaiBlock).toContain('format');
+    const handler = read(
+      'app/src/infrastructure/http/handlers/voice-handlers.ts'
+    );
+    const whitelistLine = handler.split('\n').find((line) =>
+      line.includes('openai: [')
+    );
+    expect(whitelistLine).toContain('apiKey');
+    expect(whitelistLine).toContain('model');
+    expect(whitelistLine).toContain('format');
+  });
+
   it('聊天自动 TTS 透传设置中的 voiceId', () => {
     const src = read('client/src/components/ChatArea/ChatArea.tsx');
     expect(src).toMatch(

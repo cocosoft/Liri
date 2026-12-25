@@ -5,6 +5,7 @@ import { useSessionStore } from "../../stores/sessionStore";
 import { useRootStore } from "../../stores/root-store";
 import { useNavigationStore } from "../../stores/navigationStore";
 import { useChatInspectorStore } from "../../stores/chatInspectorStore";
+import { useChatStore } from "../../stores/chat";
 import { useKnowledgeStore } from "../../stores/knowledgeStore";
 import type { AppPage } from "../../stores/navigationStore";
 import { getModuleMeta } from "../../stores/root-store/moduleRegistry";
@@ -34,12 +35,26 @@ type MessageSearchResult = {
   timestamp: number;
 };
 
+/** 2026-12-25：跨会话结构化事件搜索命中 */
+type EventSearchResult = {
+  sessionId: string;
+  sessionTitle?: string;
+  seq: number;
+  type: string;
+  time: number;
+  messageId?: string;
+  toolName?: string;
+  snippet: string;
+  score: number;
+};
+
 /** M4 修复：扁平化搜索结果项（键盘导航用，判别联合类型） */
 type SearchItem =
   | { kind: "session"; session: SearchResultSession }
   | { kind: "file"; file: FileRegistryRecord }
   | { kind: "knowledge"; item: KnowledgeItem }
-  | { kind: "message"; message: MessageSearchResult };
+  | { kind: "message"; message: MessageSearchResult }
+  | { kind: "event"; event: EventSearchResult };
 import type { FileRegistryRecord } from "../../types/file";
 import type { KnowledgeItem } from "../../types/knowledge";
 
@@ -92,6 +107,7 @@ export default function GlobalSearchModal({
   const [messageResults, setMessageResults] = useState<MessageSearchResult[]>(
     [],
   );
+  const [eventResults, setEventResults] = useState<EventSearchResult[]>([]);
   const [messageSearchMeta, setMessageSearchMeta] = useState<{
     skippedShards: number;
     timedOut: boolean;
@@ -145,6 +161,7 @@ export default function GlobalSearchModal({
       setFileResults([]);
       setKnowledgeResults([]);
       setMessageResults([]);
+      setEventResults([]);
       setMessageSearchMeta(null);
       setTimeout(() => inputRef.current?.focus(), 50);
     }
@@ -158,6 +175,7 @@ export default function GlobalSearchModal({
       setFileResults([]);
       setKnowledgeResults([]);
       setMessageResults([]);
+      setEventResults([]);
       setMessageSearchMeta(null);
       return;
     }
@@ -172,11 +190,12 @@ export default function GlobalSearchModal({
 
       // 2026-12-07：三路远程搜索**并行**（此前串行 await，总延迟 = 三段之和）。
       // 会话标题命中已改为纯客户端 useMemo，不再参与本次防抖。
-      const [fileOutcome, knowledgeOutcome, messageOutcome] =
+      const [fileOutcome, knowledgeOutcome, messageOutcome, eventOutcome] =
         await Promise.allSettled([
           fileService.searchFiles({ query: q, limit: 5 }),
           knowledgeService.search(q),
           sessionService.searchMessagesWithMeta(q, 20),
+          sessionService.searchAllEvents({ q, limit: 5 }),
         ]);
 
       if (seq !== searchSeqRef.current) {
@@ -222,6 +241,16 @@ export default function GlobalSearchModal({
         setMessageSearchMeta(null);
       }
 
+      if (eventOutcome.status === "fulfilled") {
+        setEventResults(eventOutcome.value.hits ?? []);
+      } else {
+        handleClientError(eventOutcome.reason, {
+          module: "components:chat:GlobalSearch",
+          action: "searchAllEvents",
+        });
+        setEventResults([]);
+      }
+
       // 竞态排查：请求完成（未被新请求取代）——与 search:start 成对出现；
       // 若只有 start 无 complete 也无 staleDrop，说明请求卡在 await（排查服务超时）
       logger.info("search:complete", {
@@ -259,8 +288,12 @@ export default function GlobalSearchModal({
         kind: "message" as const,
         message,
       })),
+      ...eventResults.map((event) => ({
+        kind: "event" as const,
+        event,
+      })),
     ],
-    [sessionResults, fileResults, knowledgeResults, messageResults],
+    [sessionResults, fileResults, knowledgeResults, messageResults, eventResults],
   );
 
   // M4 修复：查询/结果变化时重置选中项
@@ -388,6 +421,38 @@ export default function GlobalSearchModal({
     [handleFileClick, handleSessionClick],
   );
 
+  /** 2026-12-25：点击跨会话事件命中，切换会话后按 messageId 或最近消息锚点定位 */
+  const handleEventClick = useCallback(
+    async (event: EventSearchResult) => {
+      await handleSessionClick({
+        id: event.sessionId,
+        title: event.sessionTitle ?? event.sessionId,
+        createdAt: new Date(event.time).toISOString(),
+        updatedAt: new Date(event.time).toISOString(),
+        messageCount: 0,
+        roundCount: 0,
+      } as SearchResultSession);
+      let targetId = event.messageId;
+      if (!targetId) {
+        const messages = useChatStore.getState().messages as Array<{
+          id: string;
+          lastEventSeq?: number;
+        }>;
+        let best: { id: string; delta: number } | null = null;
+        for (const m of messages) {
+          if (typeof m.lastEventSeq !== "number") continue;
+          const delta = Math.abs(m.lastEventSeq - event.seq);
+          if (!best || delta < best.delta) best = { id: m.id, delta };
+        }
+        targetId = best?.id;
+      }
+      if (targetId) {
+        useChatInspectorStore.getState().setHighlightedRoundId(targetId);
+      }
+    },
+    [handleSessionClick],
+  );
+
   /** M4 修复：Escape 关闭 + ↑↓ 导航 + Enter 打开（此前提示存在但未实现） */
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") {
@@ -409,6 +474,8 @@ export default function GlobalSearchModal({
       else if (item.kind === "file") handleFileClick();
       else if (item.kind === "message") {
         void handleMessageClick(item.message);
+      } else if (item.kind === "event") {
+        void handleEventClick(item.event);
       } else handleKnowledgeClick();
     }
   };
@@ -419,7 +486,8 @@ export default function GlobalSearchModal({
     sessionResults.length > 0 ||
     fileResults.length > 0 ||
     knowledgeResults.length > 0 ||
-    messageResults.length > 0;
+    messageResults.length > 0 ||
+    eventResults.length > 0;
   const partialMessageSearch =
     !!messageSearchMeta?.timedOut ||
     (messageSearchMeta?.skippedShards ?? 0) > 0;
@@ -639,6 +707,48 @@ export default function GlobalSearchModal({
                         </div>
                         <div className="text-xs text-gray-400 dark:text-gray-500 line-clamp-2">
                           {msg.snippet || msg.content.slice(0, 120)}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* 事件结果（跨会话结构化事件搜索，2026-12-25 新增） */}
+            {eventResults.length > 0 && (
+              <div>
+                <div className="px-4 py-2 text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider border-t border-gray-100 dark:border-gray-700">
+                  {t("chat.events", "事件")}
+                </div>
+                {eventResults.map((event, i) => {
+                  const globalIdx =
+                    sessionResults.length +
+                    fileResults.length +
+                    knowledgeResults.length +
+                    messageResults.length +
+                    i;
+                  const isActive = activeIndex === globalIdx;
+                  return (
+                    <button
+                      key={`${event.sessionId}-${event.seq}-${event.type}`}
+                      onClick={() => {
+                        void handleEventClick(event);
+                      }}
+                      onMouseEnter={() => setActiveIndex(globalIdx)}
+                      className={`w-full flex items-start gap-3 px-4 py-2.5 text-left transition-colors ${
+                        isActive
+                          ? "bg-blue-50 dark:bg-blue-900/30"
+                          : "hover:bg-gray-50 dark:hover:bg-gray-700/50"
+                      }`}
+                    >
+                      <span className="text-base shrink-0">🧩</span>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm text-gray-800 dark:text-gray-200 truncate">
+                          {event.sessionTitle || event.sessionId}
+                        </div>
+                        <div className="text-xs text-gray-400 dark:text-gray-500 line-clamp-2">
+                          #{event.seq} · {event.type} · {event.snippet}
                         </div>
                       </div>
                     </button>

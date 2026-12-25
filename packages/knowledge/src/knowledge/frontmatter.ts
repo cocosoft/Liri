@@ -35,7 +35,7 @@ export function parseKnowledgeFrontmatter(
       raw = parsed as Record<string, unknown>;
     }
   } catch {
-    // YAML 非法时回退共享逐行解析（保持既有宽容行为）
+    // @ignore-catch — YAML 非法时回退共享逐行解析（保持既有宽容行为）
     const shared = parseShared(normalized);
     if (shared) raw = shared as unknown as Record<string, unknown>;
   }

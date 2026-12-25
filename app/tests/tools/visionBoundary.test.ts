@@ -375,6 +375,30 @@ describe('视觉能力域边界（R49）', () => {
     );
   });
 
+  it('PDF 支持多页/页码范围分析（前后端）', () => {
+    const backend = read(
+      'packages/tool-media/src/tool-media/ImageAnalysisTool.ts'
+    );
+    expect(backend).toContain('normalizePdfPages');
+    expect(backend).toContain('pdfPages');
+    expect(backend).toContain('pdfFailedPages');
+    expect(backend).toContain("name: 'pages'");
+    const button = read(
+      'client/src/components/views/image/PdfAnalyzeButton.tsx'
+    );
+    expect(button).toContain('parsePdfPageInput');
+    expect(button).toContain('MAX_PDF_PAGES');
+    expect(
+      read('client/src/components/views/image/pdfPageInput.ts')
+    ).toContain('export function parsePdfPageInput');
+    expect(
+      read('client/src/components/vision/analysis/PdfPagesResult.tsx')
+    ).toContain('pdfPages');
+    expect(
+      read('client/src/components/views/image/useImageToolExecution.ts')
+    ).toContain('pages: requestedPages');
+  });
+
   it('PDF 分析支持指定页码（后端 page 参数 + 前端入口）', () => {
     const backend = read(
       'packages/tool-media/src/tool-media/ImageAnalysisTool.ts'

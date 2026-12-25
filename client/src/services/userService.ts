@@ -8,6 +8,7 @@
 import { httpLegacy as http } from "./httpClient";
 import type { BuddyCompanion, BuddyInteractionResult } from "../types";
 import { ENDPOINTS } from "./endpoints";
+import i18n from "@/i18n";
 
 /** 新统一设置 API 响应结构 */
 interface SettingsResponse {
@@ -60,6 +61,7 @@ export const buddyService = {
     return http.post<BuddyInteractionResult>(ENDPOINTS.buddy.interact, {
       action,
       name,
+      locale: i18n.language,
     });
   },
 

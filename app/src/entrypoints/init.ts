@@ -682,16 +682,23 @@ async function startDeferredPrefetches(): Promise<void> {
           // P2-1（2026-11-25 `.trae/specs/dream-buddy-wiring.md`）：伙伴读记忆端口。
           // 显式注入（未注入 ⇒ 伙伴不引用记忆）；数据源 = 长期记忆索引头部
           // （`MEMORY.md`，与系统提示注入同源），不做隐式全局单例、不伪造记忆。
-          const { setBuddyMemoryPort } =
+          const { setBuddyMemoryPort, selectBuddyMemoryDigests } =
             await import('@modules/buddy/memoryPort');
           const { readMemoryIndexEntries } =
             await import('@openliri/infra/memory');
           setBuddyMemoryPort({
-            getRecentMemories: async (limit) =>
-              readMemoryIndexEntries({ limit }).map((entry) => ({
+            getRecentMemories: async (limit, query) => {
+              const fetchLimit = query?.trim()
+                ? Math.max(limit * 4, 20)
+                : limit;
+              const entries = readMemoryIndexEntries({
+                limit: fetchLimit,
+              }).map((entry) => ({
                 name: entry.name,
                 description: entry.hook,
-              })),
+              }));
+              return selectBuddyMemoryDigests(entries, limit, query);
+            },
           });
 
           logger.info('Chronos 后台维护已启动（梦境定时任务 + 周期性清理）');

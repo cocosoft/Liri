@@ -129,7 +129,11 @@ export function createBuddyOpsFacade(): () => BuddyOpsPort {
       // level/experience/experienceToNext）⇒ 前端不再出现 undefined/NaN
       getBuddyCompanion: async () =>
         (await buddyModule()).getCompanionSnapshot(),
-      executeBuddyInteraction: async (companion: unknown, action: string) => {
+      executeBuddyInteraction: async (
+        companion: unknown,
+        action: string,
+        locale?: string
+      ) => {
         const { InteractionManager, recordBuddyInteraction } =
           await buddyModule();
         const manager = new InteractionManager();
@@ -138,7 +142,8 @@ export function createBuddyOpsFacade(): () => BuddyOpsPort {
         // 返回值以 Record 暴露（调用方需展开/JSON）⇒ 同上（app interface 无隐式索引签名）
         const result = (await manager.execute(
           companion as never,
-          action as never
+          action as never,
+          { locale }
         )) as never;
         // 服务端记账（互动次数 + 经验）——与梦境/任务同一真源（buddy-growth.json）
         await recordBuddyInteraction();

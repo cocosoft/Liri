@@ -56,6 +56,7 @@ const {
   handleGetBuddy,
   handleGetBuddyStats,
   handleGetDreamLogs,
+  handleBuddyInteract,
   handleUpdateBuddyCompanion,
 } = await import('../../src/infrastructure/http/handlers/buddy-handlers');
 
@@ -174,6 +175,50 @@ describe('Buddy HTTP Handler 契约', () => {
     expect(data.interactions).toBe(4);
     expect(data.dreamsCompleted).toBe(7);
     expect(data.totalXp).toBe(123);
+  });
+
+  it('POST /v1/buddy/interact 透传 locale 并返回本地化消息', async () => {
+    let seenLocale: string | undefined;
+    let seenAction: string | undefined;
+    getBuddyOpsPortSpy.mockImplementation(async () => ({
+      getBuddyCompanion: async () => ({ name: 'Contract' }),
+      executeBuddyInteraction: async (
+        _companion: unknown,
+        action: string,
+        locale?: string
+      ) => {
+        seenAction = action;
+        seenLocale = locale;
+        return { response: '它想起：偏好' };
+      },
+    }) as never);
+    const out = createRes();
+    await handleBuddyInteract(
+      {
+        ...ctx,
+        readRequestBody: async () =>
+          JSON.stringify({ action: 'talk', locale: 'zh-CN' }),
+      } as HandlerCtx,
+      {} as http.IncomingMessage,
+      out.res
+    );
+    expect(out.status()).toBe(200);
+    expect(seenAction).toBe('talk');
+    expect(seenLocale).toBe('zh-CN');
+    expect(JSON.parse(out.body()).message).toBe('它想起：偏好');
+  });
+
+  it('POST /v1/buddy/interact 缺少 action 返回 400', async () => {
+    const out = createRes();
+    await handleBuddyInteract(
+      {
+        ...ctx,
+        readRequestBody: async () => JSON.stringify({ locale: 'zh' }),
+      } as HandlerCtx,
+      {} as http.IncomingMessage,
+      out.res
+    );
+    expect(out.status()).toBe(400);
   });
 
   it('PATCH /v1/buddy/companion 非对象 body 返回 400，不调用端口', async () => {

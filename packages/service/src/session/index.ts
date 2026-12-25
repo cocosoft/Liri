@@ -363,6 +363,15 @@ export {
   type GlobalEventIndexSearchResult,
 } from "./kernel/SessionGlobalEventIndex.js";
 export {
+  readAutoResumeState,
+  decideSessionAutoResume,
+  buildAutoResumeAttemptMetadata,
+  type SessionAutoResumeMode,
+  type SessionAutoResumeState,
+  type SessionAutoResumeDecisionInput,
+  type SessionAutoResumeDecision,
+} from "./kernel/SessionAutoResumePolicy.js";
+export {
   buildSessionEventTrace,
   type SessionEventTrace,
 } from "./kernel/SessionEventRelations.js";

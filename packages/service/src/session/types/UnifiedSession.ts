@@ -80,6 +80,13 @@ export interface SessionMetadata {
   metadataRevision?: number;
   /** 2026-12-25：线程级持久附件成员（type + identityKey 幂等） */
   attachments?: import('../kernel/SessionAttachments').SessionAttachment[];
+  /** 2026-12-25：崩溃恢复自动续跑策略（resume|ask|off；缺省 resume） */
+  autoResumeMode?: import('../kernel/SessionAutoResumePolicy').SessionAutoResumeMode;
+  /** 最近自动恢复连续尝试次数（用于崩溃循环保护） */
+  autoResumeAttempts?: number;
+  autoResumeLastAttemptAt?: number;
+  /** 会话已人工/正常收尾，不再自动恢复 */
+  autoResumeSettled?: boolean;
   sessionType?: SessionType;
   crashRecovery?: string;
   /**

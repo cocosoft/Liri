@@ -1336,6 +1336,18 @@ export async function handleUpdateSessionMeta(
       sendBadRequest(res, 'pinned must be a boolean');
       return;
     }
+    let autoResumeMode: 'resume' | 'ask' | 'off' | undefined;
+    if (data.auto_resume_mode !== undefined) {
+      if (
+        data.auto_resume_mode !== 'resume' &&
+        data.auto_resume_mode !== 'ask' &&
+        data.auto_resume_mode !== 'off'
+      ) {
+        sendBadRequest(res, 'auto_resume_mode must be "resume" | "ask" | "off"');
+        return;
+      }
+      autoResumeMode = data.auto_resume_mode;
+    }
     let expectedMetadataRevision: number | undefined;
     if (data.expectedMetadataRevision !== undefined) {
       if (
@@ -1550,6 +1562,7 @@ export async function handleUpdateSessionMeta(
       ...(expectedMetadataRevision !== undefined
         ? { expectedMetadataRevision }
         : {}),
+      ...(autoResumeMode !== undefined ? { autoResumeMode } : {}),
       approvalMode: tierPreset
         ? tierPreset.approvalMode
         : (data.approval_mode as 'ask' | 'auto-local' | undefined),

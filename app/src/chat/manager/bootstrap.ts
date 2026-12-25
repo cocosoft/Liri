@@ -34,6 +34,11 @@ import { handleError } from '@openliri/infra/error';
 import { unwrapNestedToolResultText } from '@openliri/infra/utils/toolContract';
 import { RollbackIntegration } from '@openliri/infra/security';
 import type { SessionGateway } from '@modules/session';
+import {
+  buildAutoResumeAttemptMetadata,
+  decideSessionAutoResume,
+  readAutoResumeState,
+} from '@modules/session';
 import type { Message } from '@modules/session/types/message.js';
 import type { UnifiedMessage } from '@modules/session/types/UnifiedMessage';
 import type { SessionCheckpoint } from '@modules/session/types/checkpoint';
@@ -597,6 +602,62 @@ export class ChatBootstrap {
         const pendingApprovals = await this.countLivePendingApprovals(
           cp.sessionId
         );
+        // 2026-12-25（对标 DSH session-auto-resume）：读取会话策略/连续尝试计数，
+        // ask/off/crash-loop 不自动恢复，交由用户决定。
+        const resumeSession = await this.deps
+          .getSessionGateway()
+          .getSession(cp.sessionId);
+        const resumeMeta = resumeSession?.metadata as
+          | Record<string, unknown>
+          | undefined;
+        const autoResume = readAutoResumeState(resumeMeta);
+        const decision = decideSessionAutoResume({
+          mode: autoResume.mode,
+          consecutiveAttempts: autoResume.attempts,
+          ...(autoResume.lastAttemptAt !== undefined
+            ? { lastAttemptAt: autoResume.lastAttemptAt }
+            : {}),
+          hasPendingApproval: pendingApprovals > 0,
+          settled: autoResume.settled,
+        });
+        if (decision.action !== 'resume') {
+          logger.info('Durable Resume: 跳过（策略/崩溃循环保护）', {
+            scope: scopeLabel,
+            sessionId: cp.sessionId,
+            checkpointId: cp.id,
+            action: decision.action,
+            reason: decision.reason,
+            attempts: autoResume.attempts,
+          });
+          manager.emitProgress({
+            phase: 'skipped',
+            sessionId: cp.sessionId,
+            detail:
+              decision.reason === 'pending-approval'
+                ? `检查点仍有 ${pendingApprovals} 张待审批卡片，跳过自动恢复`
+                : `自动恢复策略跳过（${decision.reason}）`,
+          });
+          continue;
+        }
+        if (resumeSession) {
+          try {
+            await this.deps.getSessionGateway().updateSession({
+              ...resumeSession,
+              metadata: buildAutoResumeAttemptMetadata(
+                resumeMeta,
+                decision.nextAttempts
+              ) as typeof resumeSession.metadata,
+            });
+          } catch (attemptErr) {
+            logger.warn('Durable Resume: 记录恢复尝试计数失败（继续恢复）', {
+              sessionId: cp.sessionId,
+              error:
+                attemptErr instanceof Error
+                  ? attemptErr.message
+                  : String(attemptErr),
+            });
+          }
+        }
         if (pendingApprovals > 0) {
           logger.info('Durable Resume: 跳过（检查点仍有待审批，等人工处理）', {
             scope: scopeLabel,

@@ -20,8 +20,10 @@ export interface NotebookSummary {
   /** 来源（manual / quick-note / chat-save / auto-memory / import） */
   source?: string;
   /** 作用域（user / workspace / session） */
-  scope?: "user" | "workspace" | "session";
+  scope?: NoteScope;
 }
+
+export type NoteScope = "user" | "workspace" | "session";
 
 export interface NotebookDetail extends NotebookSummary {
   content: string;
@@ -77,16 +79,25 @@ function unwrap<T>(
 }
 
 export const notebookService = {
-  listNotes: async (): Promise<NotebookSummary[]> => {
+  listNotes: async (params?: {
+    scope?: NoteScope;
+  }): Promise<NotebookSummary[]> => {
+    const query = params?.scope
+      ? `?scope=${encodeURIComponent(params.scope)}`
+      : "";
     const res = await http.get<{ notebooks: NotebookSummary[] }>(
-      ENDPOINTS.notebooks.base,
+      `${ENDPOINTS.notebooks.base}${query}`,
     );
     return unwrap(res, "NOTEBOOK_LIST").notebooks;
   },
 
-  searchNotes: async (query: string): Promise<NotebookSearchHit[]> => {
+  searchNotes: async (
+    query: string,
+    scope?: NoteScope,
+  ): Promise<NotebookSearchHit[]> => {
+    const scopeQuery = scope ? `&scope=${encodeURIComponent(scope)}` : "";
     const res = await http.get<{ notes: NotebookSearchHit[] }>(
-      `${ENDPOINTS.notebooks.search}?q=${encodeURIComponent(query)}`,
+      `${ENDPOINTS.notebooks.search}?q=${encodeURIComponent(query)}${scopeQuery}`,
     );
     return unwrap(res, "NOTEBOOK_SEARCH").notes;
   },

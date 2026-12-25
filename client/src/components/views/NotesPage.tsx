@@ -15,6 +15,7 @@ import {
   type NotebookDetail,
   type NotebookSearchHit,
   type NotebookSummary,
+  type NoteScope,
   type NoteSnapshotMeta,
   type TrashNoteMeta,
 } from "../../services/notebookService";
@@ -93,6 +94,7 @@ export default function NotesPage() {
   >(null);
   const [trashItems, setTrashItems] = useState<TrashNoteMeta[] | null>(null);
   const [panelBusy, setPanelBusy] = useState(false);
+  const [scopeFilter, setScopeFilter] = useState<NoteScope | "">("");
   const requestSeq = useRef(0);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -168,7 +170,9 @@ export default function NotesPage() {
     setLoading(true);
     setError(null);
     try {
-      const list = await notebookService.listNotes();
+      const list = await notebookService.listNotes(
+        scopeFilter ? { scope: scopeFilter } : undefined,
+      );
       let merged = list;
       try {
         const stored = JSON.parse(
@@ -204,7 +208,7 @@ export default function NotesPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [scopeFilter]);
 
   const openMarkdownPath = useCallback(
     async (rawPath: string) => {
@@ -306,7 +310,7 @@ export default function NotesPage() {
     let cancelled = false;
     const timer = setTimeout(() => {
       void notebookService
-        .searchNotes(q)
+        .searchNotes(q, scopeFilter || undefined)
         .then((hits) => {
           if (!cancelled) setSearchHits(hits);
         })
@@ -323,7 +327,7 @@ export default function NotesPage() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [search]);
+  }, [search, scopeFilter]);
 
   const filteredNotes = useMemo<NotebookSearchHit[]>(() => {
     const rawQuery = search.trim();
@@ -537,6 +541,21 @@ export default function NotesPage() {
     }
   };
 
+  const handleExportMarkdown = () => {
+    const safeTitle = (title.trim() || activeNote?.title || "note")
+      .replace(/[\\/:*?"<>|]+/g, "_")
+      .slice(0, 60);
+    const blob = new Blob([content], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `${safeTitle || "note"}.md`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+  };
+
   const applyFormat = (action: FormatAction) => {
     if (!editable || saving) return;
     if (mode === "preview") setMode("edit");
@@ -721,13 +740,27 @@ export default function NotesPage() {
           <div className="border-b border-gray-200 px-3 py-2 text-xs font-medium text-gray-500 dark:border-gray-700 dark:text-gray-400">
             {t("notebookNotes.listTitle")}
           </div>
-          <div className="border-b border-gray-200 p-2 dark:border-gray-700">
+          <div className="space-y-2 border-b border-gray-200 p-2 dark:border-gray-700">
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t("notebookNotes.searchPlaceholder")}
               className="w-full rounded-md border border-gray-200 bg-gray-50 px-2.5 py-1.5 text-xs text-gray-700 outline-none focus:border-blue-400 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-200"
             />
+            <select
+              value={scopeFilter}
+              onChange={(e) => setScopeFilter(e.target.value as NoteScope | "")}
+              data-testid="notes-scope-filter"
+              aria-label={t("notebookNotes.scopeAll")}
+              className="w-full rounded-md border border-gray-200 bg-gray-50 px-2.5 py-1.5 text-xs text-gray-700 outline-none focus:border-blue-400 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-200"
+            >
+              <option value="">{t("notebookNotes.scopeAll")}</option>
+              <option value="user">{t("notebookNotes.scopeUser")}</option>
+              <option value="workspace">
+                {t("notebookNotes.scopeWorkspace")}
+              </option>
+              <option value="session">{t("notebookNotes.scopeSession")}</option>
+            </select>
           </div>
           <div className="flex-1 space-y-1 overflow-y-auto p-2">
             {loading && notes.length === 0 ? (
@@ -941,6 +974,14 @@ export default function NotesPage() {
               <span>{t("notebookNotes.saveShortcut")}</span>
             </div>
             <div className="flex shrink-0 items-center gap-2">
+              <button
+                onClick={handleExportMarkdown}
+                disabled={!content.trim()}
+                data-testid="notes-export-md"
+                className="rounded-lg px-3 py-1.5 text-sm text-gray-600 transition-colors hover:bg-gray-100 disabled:opacity-50 dark:text-gray-300 dark:hover:bg-gray-700"
+              >
+                {t("notebookNotes.exportMd")}
+              </button>
               {selectedId &&
                 !editingNew &&
                 activeNote &&

@@ -569,14 +569,6 @@ export function CenterPanel() {
                 </>
               )}
             {selectedFile && (
-              <OfficeEditToolbar
-                fileName={selectedFile.name}
-                filePath={selectedFile.path ?? selectedFile.name}
-                onError={showActionError}
-                onEdited={handleRefreshPreview}
-              />
-            )}
-            {selectedFile && (
               <OfficeExportMenu
                 fileName={selectedFile.name}
                 onError={showActionError}
@@ -599,6 +591,15 @@ export function CenterPanel() {
             </button>
           </div>
         </div>
+      )}
+
+      {selectedFile && (
+        <OfficeEditToolbar
+          fileName={selectedFile.name}
+          filePath={selectedFile.path ?? selectedFile.name}
+          onError={showActionError}
+          onEdited={handleRefreshPreview}
+        />
       )}
 
       {staleChange && selectedFile && (

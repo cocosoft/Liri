@@ -1875,6 +1875,7 @@ function MediaPage() {
         entries={batchAnalysis.entries}
         onClose={batchAnalysis.close}
         onClear={batchAnalysis.clear}
+        onCancel={batchAnalysis.cancel}
       />
       <VisionDiagnosticsModal
         open={diagnosticsOpen}

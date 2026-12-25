@@ -1,9 +1,12 @@
 import fs from 'fs/promises';
+import { getLogger } from '@openliri/infra/monitoring';
 import { JsonlSessionPersistence } from './JsonlSessionPersistence';
 import {
   SESSION_FORMAT_V2_GENERATION,
   SESSION_FORMAT_V2_MIGRATIONS,
 } from './SessionFormatV2Migration';
+
+const logger = getLogger('session:kernel:format-upgrade');
 
 export type UpgradeSessionFormatAction =
   | 'planned'
@@ -66,6 +69,7 @@ export async function upgradeKernelSessionFormats(
     try {
       entries = await fs.readdir(options.kernelSessionsDir);
     } catch (err) {
+      // @ignore-catch — 内核会话目录不存在视为没有待升级会话；其他错误继续上抛
       if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
     }
     sessionIds = entries
@@ -132,12 +136,17 @@ export async function upgradeKernelSessionFormats(
         });
       }
     } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      logger.warn('upgrade-format 单会话失败', {
+        sessionId,
+        error: message,
+      });
       totals.failed += 1;
       sessions.push({
         sessionId,
         fromGeneration: null,
         action: 'failed',
-        error: err instanceof Error ? err.message : String(err),
+        error: message,
       });
     }
   }

@@ -435,6 +435,11 @@ async function dispatchOfficeDocRoutes(
     await handleDocUndo(req, res);
     return true;
   }
+  if (method === 'POST' && url === '/v1/doc/edit') {
+    const { handleDocEdit } = await import('@modules/doc');
+    await handleDocEdit(req, res);
+    return true;
+  }
   if (method === 'POST' && url === '/v1/doc/create') {
     const { handleDocCreate } = await import('@modules/doc');
     await handleDocCreate(req, res);

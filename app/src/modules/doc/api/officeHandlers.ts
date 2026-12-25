@@ -6,6 +6,7 @@
 import type http from 'http';
 import { isAbsolute as pathIsAbsolute } from 'node:path';
 import { getLogger } from '@openliri/kernel/loggerFacade.js';
+import type { ToolUseContext } from '@openliri/infra/utils/toolContract/Tool';
 import { handleError } from '@openliri/infra/error/handleError';
 import { LOCAL_SERVICE_HOST } from '@openliri/kernel';
 import { resolveTenantDbPath } from '@openliri/infra/environment';
@@ -682,6 +683,116 @@ export async function handleDocUndo(
       status: 500,
       code: 'internal_error',
       message: '撤销失败',
+    });
+  }
+}
+
+/**
+ * 处理 POST /v1/doc/edit
+ * 预览工具栏直连 office:edit：显式用户动作，覆盖当前文件前写入多级历史备份。
+ */
+export async function handleDocEdit(
+  req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  try {
+    const raw = await readBody(req);
+    let body: Record<string, unknown>;
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        sendApiError(res, {
+          status: 400,
+          code: 'invalid_body',
+          message: '请求体必须是 JSON 对象',
+        });
+        return;
+      }
+      body = parsed as Record<string, unknown>;
+    } catch {
+      // @ignore-catch — 非法 JSON 属于客户端输入错误，由下方统一返回 400
+      sendApiError(res, {
+        status: 400,
+        code: 'invalid_json',
+        message: '请求体不是合法 JSON',
+      });
+      return;
+    }
+    const rawTarget = typeof body.target === 'string' ? body.target.trim() : '';
+    if (!rawTarget) {
+      sendApiError(res, {
+        status: 400,
+        code: 'invalid_argument',
+        message: 'target 必填：待编辑的文件路径或文件名',
+      });
+      return;
+    }
+    const target = await resolveHistoryTarget(rawTarget);
+    if (!target) {
+      sendApiError(res, {
+        status: 400,
+        code: 'invalid_argument',
+        message: 'target 路径非法',
+      });
+      return;
+    }
+
+    const input: Record<string, unknown> = {
+      ...body,
+      file_path: target,
+      save_mode: 'overwrite',
+    };
+    delete input.target;
+    delete input.output_path;
+
+    const { createOfficeEditTool } =
+      await import('@openliri/office/doc/edit/OfficeEditTool');
+    const { getEmptyToolUseContext } =
+      await import('@openliri/infra/utils/toolContract/ToolUseContext');
+    const context = getEmptyToolUseContext() as ToolUseContext;
+    context.sessionId = 'office-toolbar';
+    context.policyContext = { autoApproved: true };
+
+    const result = await createOfficeEditTool().execute(input, context);
+    const data = (result.data ?? {}) as Record<string, unknown>;
+    if (result.status !== 'success') {
+      const failureKind =
+        typeof data.failureKind === 'string' ? data.failureKind : 'tool_error';
+      const message =
+        result.errorOutput ||
+        (typeof data.error === 'string' ? data.error : '') ||
+        '编辑失败';
+      sendApiError(res, {
+        status:
+          failureKind === 'permission_denied'
+            ? 403
+            : failureKind === 'not_found'
+              ? 404
+              : 400,
+        code: failureKind,
+        message,
+      });
+      return;
+    }
+
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(
+      JSON.stringify({
+        success: true,
+        filePath: typeof data.filePath === 'string' ? data.filePath : target,
+        op: typeof data.op === 'string' ? data.op : '',
+        output: result.output ?? '',
+        ...(data.changeSummary ? { changeSummary: data.changeSummary } : {}),
+        ...(data.fallback ? { fallback: data.fallback } : {}),
+        ...(data.diffRef ? { diffRef: data.diffRef } : {}),
+      })
+    );
+  } catch (err) {
+    await handleError(err, { module: 'doc:api', action: 'doc_edit' });
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '编辑失败',
     });
   }
 }

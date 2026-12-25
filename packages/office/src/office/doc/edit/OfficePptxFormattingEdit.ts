@@ -3,7 +3,8 @@
  * - op=format_shape path=/slide[N]/shape[M]
  * - 文本：bold / italic / underline / font_size / color / font_name / alignment；
  * - 外观：fill_color（#RGB/#RRGGBB 或 none）/ line_color（同）/ line_width（磅，需配合 line_color）/
- *   line_dash / text_anchor / text_wrap / text_direction / line_head_arrow / line_tail_arrow /
+ *   line_dash / text_anchor / text_wrap / text_direction / shape_name / alt_text /
+ *   line_head_arrow / line_tail_arrow /
  *   shadow（布尔）/ shadow_color（#RGB/#RRGGBB）/
  *   fill_transparency / line_transparency（0–100 百分比）；
  * - 变换：x / y / width / height（位置尺寸）、rotation（度）/ flip_h / flip_v。
@@ -56,6 +57,8 @@ interface PptxShapeFormatSpec {
   lineTransparencyPercent?: number;
   textWrap?: 'square' | 'none';
   textDirection?: 'horizontal' | 'vertical' | 'vertical270';
+  shapeName?: string;
+  altText?: string;
   lineHeadArrow?: LineArrowType;
   lineTailArrow?: LineArrowType;
 }
@@ -506,6 +509,30 @@ function parseFormatSpec(
     spec.textWrap = normalized;
     any = true;
   }
+  if (props.shape_name !== undefined) {
+    if (typeof props.shape_name !== 'string') {
+      return { ok: false, reason: 'shape_name 必须是字符串' };
+    }
+    const name = props.shape_name.trim();
+    if (name === '' || name.length > 200) {
+      return {
+        ok: false,
+        reason: 'shape_name 必须是非空字符串（不超过 200 字符）',
+      };
+    }
+    spec.shapeName = name;
+    any = true;
+  }
+  if (props.alt_text !== undefined) {
+    if (typeof props.alt_text !== 'string') {
+      return { ok: false, reason: 'alt_text 必须是字符串' };
+    }
+    if (props.alt_text.length > 500) {
+      return { ok: false, reason: 'alt_text 长度不能超过 500 字符' };
+    }
+    spec.altText = props.alt_text;
+    any = true;
+  }
   if (props.text_direction !== undefined) {
     if (typeof props.text_direction !== 'string') {
       return {
@@ -578,7 +605,7 @@ function parseFormatSpec(
     return {
       ok: false,
       reason:
-        'format_shape 至少需要提供 bold / italic / underline / font_size / color / font_name / alignment / fill_color / line_color / line_width / line_dash / text_anchor / text_wrap / text_direction / line_head_arrow / line_tail_arrow / fill_transparency / line_transparency / x / y / width / height / rotation / flip_h / flip_v / shadow / shadow_color 之一',
+        'format_shape 至少需要提供 bold / italic / underline / font_size / color / font_name / alignment / fill_color / line_color / line_width / line_dash / text_anchor / text_wrap / text_direction / shape_name / alt_text / line_head_arrow / line_tail_arrow / fill_transparency / line_transparency / x / y / width / height / rotation / flip_h / flip_v / shadow / shadow_color 之一',
     };
   }
   return { ok: true, spec };
@@ -1042,6 +1069,36 @@ function applyPptxShapeStyle(
   };
 }
 
+function applyPptxShapeMeta(
+  shapeXml: string,
+  spec: PptxShapeFormatSpec
+): { ok: true; xml: string } | { ok: false; reason: string } {
+  const match = /<p:cNvPr\b[^>]*>/.exec(shapeXml);
+  if (!match) {
+    return {
+      ok: false,
+      reason: '形状缺少 p:cNvPr 节点，无法设置名称/替代文字',
+    };
+  }
+  let tag = match[0];
+  if (spec.shapeName !== undefined) {
+    tag = setXmlAttr(tag, 'name', spec.shapeName);
+  }
+  if (spec.altText !== undefined) {
+    tag =
+      spec.altText === ''
+        ? removeXmlAttr(tag, 'descr')
+        : setXmlAttr(tag, 'descr', spec.altText);
+  }
+  return {
+    ok: true,
+    xml:
+      shapeXml.slice(0, match.index) +
+      tag +
+      shapeXml.slice(match.index + match[0].length),
+  };
+}
+
 export function formatPptxShape(
   buffer: Buffer,
   props: Record<string, unknown>,
@@ -1204,6 +1261,11 @@ export function formatPptxShape(
       const styled = applyPptxShapeStyle(updatedShape, spec);
       if (!styled.ok) return styled;
       updatedShape = styled.xml;
+    }
+    if (spec.shapeName !== undefined || spec.altText !== undefined) {
+      const metaApplied = applyPptxShapeMeta(updatedShape, spec);
+      if (!metaApplied.ok) return metaApplied;
+      updatedShape = metaApplied.xml;
     }
     const newTree =
       treeXml.slice(0, range.start) + updatedShape + treeXml.slice(range.end);

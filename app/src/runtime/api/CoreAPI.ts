@@ -887,6 +887,10 @@ export interface CoreAPI {
       section?: string | null;
       /** 2026-12-25：乐观并发期望 metadataRevision；不匹配抛 SessionMetadataConflictError */
       expectedMetadataRevision?: number;
+      /** 2026-12-25：会话级附件成员；null 清除 */
+      attachments?:
+        | import('@modules/session/kernel/SessionAttachments').SessionAttachment[]
+        | null;
     }
   ): Promise<void>;
 

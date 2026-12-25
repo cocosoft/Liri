@@ -78,6 +78,8 @@ export interface SessionMetadata {
   section?: string;
   /** 2026-12-25：元数据乐观并发版本（每次 metadata 更新自增；缺失视为 0） */
   metadataRevision?: number;
+  /** 2026-12-25：线程级持久附件成员（type + identityKey 幂等） */
+  attachments?: import('../kernel/SessionAttachments').SessionAttachment[];
   sessionType?: SessionType;
   crashRecovery?: string;
   /**

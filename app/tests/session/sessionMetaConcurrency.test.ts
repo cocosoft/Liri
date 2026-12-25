@@ -66,6 +66,34 @@ describe('会话元数据乐观并发一致性', () => {
     expect(stored.metadata.metadataRevision).toBe(2);
   });
 
+  it('附件写入同样通过 metadataRevision 乐观并发自增', async () => {
+    const { titling, memory, stored } = createTitlingHarness();
+    const attachments = [
+      {
+        type: 'file',
+        identityKey: 'k1',
+        payload: { path: 'a.txt' },
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ];
+    await titling.updateSessionMeta('s-meta', {
+      attachments,
+      expectedMetadataRevision: 1,
+    });
+    expect(memory.metadata.attachments).toEqual(attachments);
+    expect(stored.metadata.attachments).toEqual(attachments);
+    expect(memory.metadata.metadataRevision).toBe(2);
+    expect(stored.metadata.metadataRevision).toBe(2);
+    await expect(
+      titling.updateSessionMeta('s-meta', {
+        attachments: null,
+        expectedMetadataRevision: 1,
+      })
+    ).rejects.toBeInstanceOf(SessionMetadataConflictError);
+    expect(stored.metadata.attachments).toEqual(attachments);
+  });
+
   it('过期 expectedRevision 409 且不写内存/持久层；清除字段同样走 revision', async () => {
     const { titling, memory, stored } = createTitlingHarness();
     await expect(

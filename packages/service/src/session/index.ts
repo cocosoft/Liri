@@ -367,6 +367,23 @@ export {
   type SessionEventTrace,
 } from "./kernel/SessionEventRelations.js";
 export {
+  SESSION_ATTACHMENT_PAYLOAD_MAX_BYTES,
+  SESSION_ATTACHMENTS_MAX_COUNT,
+  normalizeAttachmentType,
+  normalizeAttachmentIdentityKey,
+  validateAttachmentPayload,
+  readSessionAttachments,
+  listSessionAttachments,
+  upsertSessionAttachment,
+  removeSessionAttachment,
+  findAttachmentOwnerIds,
+  type SessionAttachment,
+  type SessionAttachmentInput,
+  type ListSessionAttachmentsOptions,
+  type ListSessionAttachmentsResult,
+  type UpsertSessionAttachmentResult,
+} from "./kernel/SessionAttachments.js";
+export {
   rankGlobalEventHits,
   paginateGlobalEventHits,
   filterGlobalSearchSessions,

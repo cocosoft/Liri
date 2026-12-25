@@ -8,11 +8,28 @@ import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { GalleryItem } from "../../../stores/mediaStore";
 import { http } from "../../../services/httpClient";
-import { analyzeImage, analyzeVideo } from "../../../services/visionService";
+import {
+  analyzeImage,
+  analyzeVideo,
+  type ImageAnalysisAction,
+} from "../../../services/visionService";
 
 export const MAX_BATCH_ANALYSIS = 12;
 const BATCH_CONCURRENCY = 2;
 const STORAGE_KEY = "liri.vision.batchAnalysis.v1";
+
+export type BatchImageAction = Extract<
+  ImageAnalysisAction,
+  "vision" | "ocr" | "full" | "objects" | "metadata" | "colors" | "content"
+>;
+export type BatchVideoMode = "auto" | "summary" | "frames";
+
+export interface BatchAnalysisOptions {
+  imageAction?: BatchImageAction;
+  videoMode?: BatchVideoMode;
+  videoMaxFrames?: number;
+  prompt?: string;
+}
 
 export type BatchAnalysisStatus = "pending" | "running" | "ok" | "error";
 
@@ -110,8 +127,15 @@ export function useBatchAnalysis(
   });
 
   const run = useCallback(
-    async (items: GalleryItem[]) => {
+    async (items: GalleryItem[], options?: BatchAnalysisOptions) => {
       if (running || items.length === 0) return;
+      const imageAction = options?.imageAction ?? "vision";
+      const videoMode = options?.videoMode ?? "summary";
+      const videoMaxFrames = Math.max(
+        1,
+        Math.min(20, Math.floor(options?.videoMaxFrames ?? 8) || 8),
+      );
+      const prompt = options?.prompt?.trim();
       const selected = items.slice(0, MAX_BATCH_ANALYSIS);
       if (items.length > MAX_BATCH_ANALYSIS) {
         addToast("error", t("media.batchTooMany", { max: MAX_BATCH_ANALYSIS }));
@@ -143,15 +167,20 @@ export function useBatchAnalysis(
               const fullPath = await resolveAbsolutePath("video", item.url);
               if (!fullPath) throw new Error(t("media.cannotGetVideoPath"));
               const result = await analyzeVideo(fullPath, {
-                mode: "summary",
-                maxFrames: 8,
+                mode: videoMode,
+                maxFrames: videoMaxFrames,
+                ...(prompt ? { prompt } : {}),
               });
               data = result as unknown as Record<string, unknown>;
             } else {
               const fullPath = await resolveAbsolutePath("image", item.url);
               if (!fullPath) throw new Error(t("media.cannotGetImagePath"));
-              const result = await analyzeImage("vision", fullPath, {
-                prompt: t("media.visionAnalyzePrompt"),
+              const result = await analyzeImage(imageAction, fullPath, {
+                ...(prompt
+                  ? { prompt }
+                  : imageAction === "vision"
+                    ? { prompt: t("media.visionAnalyzePrompt") }
+                    : {}),
               });
               data = result as unknown as Record<string, unknown>;
             }

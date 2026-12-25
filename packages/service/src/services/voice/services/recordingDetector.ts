@@ -298,7 +298,7 @@ export async function checkRecordingAvailability(): Promise<VoiceDependencies> {
     available: true,
     missing: [],
     installCommand: null,
-    method: null,
+    method: dependencies.method,
     reason: null,
   };
 }

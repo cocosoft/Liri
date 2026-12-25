@@ -63,7 +63,17 @@ AI 视觉理解能力由 AI 提供商模型原生提供，不依赖独立的理�
 
 ## 视频分析（`video_analysis`）
 
-`VideoAnalysisTool` 通过 `VideoProcessor.extractFrames` 提取关键帧（场景检测优先，静态视频回退均匀采样，时间戳来自 ffmpeg `showinfo`），再逐帧调用 `ImageAnalysisTool.analyzeWithCloudVision` 走既有视觉模型路由，输出视频级 `summary` 与逐帧 `frames`。`ffmpeg` 不可用时如实归为 `env_unavailable`。
+`VideoAnalysisTool` 通过 `VideoProcessor.extractFrames` 提取关键帧（场景检测优先，静态视频回退均匀采样，时间戳来自 ffmpeg `showinfo`），再逐帧调用共享云端视觉服务（`analyzeImageFileWithCloudVision`）走既有视觉模型路由，输出视频级 `summary` 与逐帧 `frames`。`ffmpeg` 不可用时如实归为 `env_unavailable`。
+
+## 架构定位与边界（R49）
+
+视觉是**第一方可插拔能力域（bundled capability pack）**，不是 Skill，也不下沉 kernel/core。设计见 `.trae/specs/vision-capability-boundary-20261225.md`，规则见 `.trae/rules/architecture-compliance.md` R49：
+
+- 云端视觉模型路由/provider 映射/SVG 栅格化/图片规范化/空描述守卫的唯一实现点：`packages/infra/src/media/vision/cloudVisionService.ts`；
+- 工具（`ImageAnalysisTool` / `VideoAnalysisTool` / `PdfExtractTool` / `DocInspectTool` / `BrowserVisionTool`）不得互相 import 工具类；本地 L2 共享端口在 `packages/tool-media/src/tool-media/mediaL2.ts`；
+- sharp/ffmpeg/ffprobe/Python 模型是可选外部引擎依赖，经 infra/tool-runtime 适配器访问；缺失时业务归 `env_unavailable`，不拖垮启动；
+- 能力包开关：`image_analysis` → `TOOL_PACK_MEDIA_IMAGE`，`video_analysis` → `TOOL_PACK_MEDIA_VIDEO`，`browser_vision` → `TOOL_PACK_DESKTOP`；
+- 统一诊断：`getVisionCapabilities()`（`@openliri/tool-media` 导出）汇总 sharp/ffmpeg/ffprobe、Python worker 可选模型安装状态与云端视觉配置；worker 侧对应 `capabilities` RPC（`importlib.util.find_spec` 轻量探测）。
 
 ## 输入格式
 

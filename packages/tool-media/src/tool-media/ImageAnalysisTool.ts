@@ -25,29 +25,24 @@ import type {
 // 2026-11-21（C5 媒体实现统一）：与 `media_image_*` 共用 infra 单例（不再自建实例）
 import { imageProcessor } from '@openliri/infra/media/image/ImageProcessor';
 import { imageFormatDetector } from '@openliri/infra/media/image/ImageFormatDetector';
-import { normalizeVisionImage } from '@openliri/infra/media/image/visionImageNormalizer';
-import type { AIProvider } from '@openliri/infra/utils/aiContract';
-import { RouteKey } from '@openliri/infra/utils/aiContract';
-import { getAiRuntimePort } from '@openliri/infra/utils/aiContract/runtimePort';
-import { getAiModelCatalogPort } from '@openliri/infra/utils/aiContract/modelCatalog';
 import { imageSanitizationPolicy } from '@openliri/infra/security';
 import { analyzeImageColors } from '@openliri/infra/media/image/imageColorAnalysis';
 import type { ImageColorAnalysis } from '@openliri/infra/media/image/imageColorAnalysis';
-import { resolveTempDir } from '@openliri/infra/environment';
-import { randomUUID } from 'crypto';
+import { analyzeImageFileWithCloudVision } from '@openliri/infra/media/vision/cloudVisionService';
 import { KnowledgeBaseWriter } from '@openliri/knowledge';
 import { resolveReadablePath } from './MediaPathGuard';
-// 2026-12-10（S5 期 4）：Python 桥簇随媒体侧车迁入工具运行时包
-import { WorkerGuard } from '@openliri/tool-runtime/python/WorkerGuard';
 import { imageDownloader } from './ImageDownloader';
-import { isMediaSidecarEnabled } from '@openliri/tool-runtime/sidecar/mediaSidecarLifecycle';
-import {
-  createL2WorkerJobPort,
-  createL2WorkerPort,
-  isMediaSidecarJobEnabled,
-  type L2WorkerJobPort,
-  type L2WorkerPort,
-} from '@openliri/tool-runtime/sidecar/SidecarMediaAnalyzer';
+import { envFailureKindOf, l2Analyze, type OcrResult } from './mediaL2';
+
+// 兼容既有导入路径（工具/测试仍可从 ImageAnalysisTool 取这些共享符号）
+export {
+  envFailureKindOf,
+  isLocalOcrAvailable,
+  l2Analyze,
+  L2_DEFAULT_TIMEOUT_MS,
+} from './mediaL2';
+export type { OcrResult } from './mediaL2';
+export { isEmptyVisionDescription } from '@openliri/infra/media/vision/cloudVisionService';
 
 /**
  * 分析操作类型
@@ -140,20 +135,6 @@ export interface FullAnalysis {
 }
 
 /**
- * OCR 结果
- */
-export interface OcrResult {
-  text: string;
-  confidence: number;
-  blocks: Array<{
-    text: string;
-    confidence: number;
-    bbox: number[][];
-  }>;
-  language: string;
-}
-
-/**
  * 目标检测结果
  */
 export interface ObjectDetectionResult {
@@ -205,131 +186,6 @@ export function normalizeSimilarityResult(
 }
 
 const logger = getLogger('tools:imageAnalysis');
-
-/** L2 分析 WorkerGuard（懒加载单例） */
-let l2WorkerGuard: WorkerGuard | null = null;
-
-/** 媒体侧车 L2 分析端口（`TOOL_SIDECAR_MEDIA` 开时使用；懒加载单例） */
-let l2SidecarWorker: L2WorkerPort | null = null;
-
-/** 媒体侧车 L2 **作业模式**端口（`TOOL_SIDECAR_MEDIA && TOOL_JOB_SUSPEND` 双开时使用；懒加载单例） */
-let l2SidecarJobWorker: L2WorkerJobPort | null = null;
-
-/**
- * L2 模型调用的**默认超时**（2026-12-13 真机实证）。
- *
- * 30s 对**首次调用**不够：easyocr 首跑要下载并加载检测/识别模型 —— 真机日志里
- * worker 刚打印 `Downloading detection model, please wait…`，请求就被 30s 超时打断，
- * 上层只能判 `env_unavailable`（把「模型还没下载完」误报成「本机不可用」）。
- * knowledge 侧扫描件 OCR 早已用 5min（`PdfOcrExtractor.OCR_REQUEST_TIMEOUT_MS`），这里同源。
- *
- * 正常调用仍是毫秒级返回；这段预算只对「首跑加载 / 大图推理」有意义。
- */
-export const L2_DEFAULT_TIMEOUT_MS = 300_000;
-
-/**
- * L2 分析**单一收口**（T1-2② C₂，2026-10-13）：
- *  - `TOOL_SIDECAR_MEDIA && TOOL_JOB_SUSPEND` **双开** ⇒ **作业模式**（提交 → 挂起 → 完成 → 续跑）；
- *  - 否则 ⇒ **既有路径**（`WorkerGuard` / 同步侧车端口），与本改动前**逐字等价**（零行为变更）。
- *
- * @param timeoutMs 同步路径的请求超时（作业模式自带挂起等待，不用超时）；缺省 {@link L2_DEFAULT_TIMEOUT_MS}
- * @returns `null` = L2 不可用（内置 Python worker 熔断）⇒ 调用方按**既有语义**降级 L3；
- *          侧车（同步 / 作业）不可用或未覆盖 ⇒ **抛错**（fail-closed，**不**回落 `WorkerGuard`）。
- */
-export async function l2Analyze<T>(
-  method: string,
-  params: Record<string, unknown>,
-  sessionId: string | undefined,
-  timeoutMs: number = L2_DEFAULT_TIMEOUT_MS
-): Promise<T | null> {
-  if (isMediaSidecarJobEnabled()) {
-    // 作业模式**必须**能定位会话（否则无法登记作业挂起）⇒ 缺失时 **fail-closed 抛错**
-    // （**不**静默退回同步路径：那会造成"同一工具两条隐性轨道"，正是 spec §2 反目标）
-    if (!sessionId) {
-      throw new Error(
-        '媒体侧车作业模式需要 sessionId（当前 ToolUseContext 未提供）⇒ 无法登记作业挂起'
-      );
-    }
-    l2SidecarJobWorker ??= createL2WorkerJobPort();
-    return l2SidecarJobWorker.requestJobResult<T>(method, params, {
-      sessionId,
-    });
-  }
-  const guard = getL2WorkerGuard();
-  if (!guard) return null;
-  return guard.requestResult<T>(method, params, timeoutMs);
-}
-
-/**
- * Python worker 的**环境层**失败码（2026-11-28，真机 `session_mwz477wj251057474e`）。
- *
- * 现场：`analyze.l2.ocr` 因本机没装 `easyocr` 抛错（worker 侧 `code=MODEL_NOT_INSTALLED`），
- * 降级 L3 也失败后按通用失败返回 ⇒ 计入 `consecutiveInvalidTurns`（模型没错，是本机缺依赖）。
- * 这里只认**结构化 code**（CS02：不解析错误文案），由 `WorkerGuard.PythonWorkerRpcError` 携带。
- */
-const ENV_RPC_FAILURE_CODES: ReadonlySet<string> = new Set([
-  'MODEL_NOT_INSTALLED',
-  // worker 进程不可用 / 未就绪（同属环境事实；本次未观测到，纳入以防同类误判）
-  'PYTHON_UNAVAILABLE',
-  'WORKER_NOT_READY',
-]);
-
-/** 从（鸭子类型的）RPC 错误取 env 失败分型；非环境类 ⇒ `undefined`（导出供同类工具/单测复用） */
-export function envFailureKindOf(
-  error: unknown
-): 'env_unavailable' | undefined {
-  const code = (error as { code?: unknown } | null | undefined)?.code;
-  return typeof code === 'string' && ENV_RPC_FAILURE_CODES.has(code)
-    ? 'env_unavailable'
-    : undefined;
-}
-
-/**
- * 本机 L2 媒体识别通道是否**可达**（2026-12-13，供 `doc_inspect` 的 `engines.localOcr`）。
- *
- * 语义边界（如实）：返回 `true` 只说明「worker 通道存在」，**不代表** easyocr 已安装 ——
- * 是否真的能识别只有发起请求时才知道，失败会由调用方按 `env_unavailable` 如实归因。
- * 不发起推理、不阻塞（`WorkerGuard` 构造是懒加载，python 进程在首次请求时才拉起）。
- */
-export function isLocalOcrAvailable(): boolean {
-  if (isMediaSidecarEnabled() || isMediaSidecarJobEnabled()) return true;
-  return getL2WorkerGuard() !== null;
-}
-
-/**
- * B2（2026-12-06）：视觉分析结果是否**空**（非字符串 / 空白串）。
- * 导出供单测锁定「空描述不得当成功」的判据。
- */
-export function isEmptyVisionDescription(description: unknown): boolean {
-  return typeof description !== 'string' || description.trim().length === 0;
-}
-
-/**
- * 获取 L2 分析端口
- *
- * · `TOOL_SIDECAR_MEDIA` 关（默认）⇒ 既有 `WorkerGuard` 路径（与本改动前**逐字等价**，零行为变更）；
- * · 开 ⇒ 经**受管媒体侧车**（`media.analyze`）；侧车不可用/未覆盖 ⇒ fail-closed 抛错（不回落 WorkerGuard）。
- *
- * Python 进程不可用时返回 null，调用方应降级到 L3（开关关路径维持既有语义）。
- */
-function getL2WorkerGuard(): L2WorkerPort | null {
-  if (isMediaSidecarEnabled()) {
-    l2SidecarWorker ??= createL2WorkerPort();
-    return l2SidecarWorker;
-  }
-  if (l2WorkerGuard?.isCircuitOpen()) {
-    return null;
-  }
-  if (!l2WorkerGuard) {
-    l2WorkerGuard = new WorkerGuard({
-      maxRestarts: 5,
-      restartDelayBaseMs: 1000,
-      circuitBreaker: true,
-      healthCheckIntervalMs: 30000,
-    });
-  }
-  return l2WorkerGuard;
-}
 
 /**
  * U-03（2026-10-19）：`image_analysis` 的**模型可见出参结构**（JSON Schema）。
@@ -1358,82 +1214,11 @@ export class ImageAnalysisTool extends BaseTool {
   }
 
   /**
-   * 准备云端视觉输入：SVG 先栅格化为 PNG（写临时目录，返回 cleanup）。
-   *
-   * 原始 SVG 可能携带脚本/外部实体（安全策略禁止 `image/svg+xml` 外发）⇒ 转换失败时
-   * 不得退回把原始 SVG 字节交给云端视觉模型，必须如实失败。
-   */
-  private async prepareCloudVisionInput(filePath: string): Promise<{
-    ok: boolean;
-    path: string;
-    cleanup?: () => void;
-    error?: string;
-  }> {
-    if (!filePath.toLowerCase().endsWith('.svg')) {
-      return { ok: true, path: filePath };
-    }
-    try {
-      const pngPath = path.join(
-        resolveTempDir(),
-        `vision-svg-${randomUUID()}.png`
-      );
-      fs.mkdirSync(path.dirname(pngPath), { recursive: true });
-      // 2026-11-21（C5）：复用 infra 单例（不再自建 ImageProcessor）
-      const convertResult = await imageProcessor.convert(
-        filePath,
-        pngPath,
-        'png'
-      );
-      if (convertResult.success) {
-        logger.info('SVG → PNG 转换成功，使用 PNG 进行视觉分析', {
-          svg: filePath,
-          png: pngPath,
-        });
-        return {
-          ok: true,
-          path: pngPath,
-          cleanup: () => {
-            try {
-              fs.rmSync(pngPath, { force: true });
-            } catch {
-              /* @ignore-catch — 清理临时转换文件失败不覆盖原始分析结果 */
-            }
-          },
-        };
-      }
-      logger.warn('SVG → PNG 转换失败，拒绝上传原始 SVG', {
-        svg: filePath,
-        error: convertResult.error,
-      });
-      return {
-        ok: false,
-        path: filePath,
-        error:
-          'SVG 转 PNG 失败（不直接上传原始 SVG 进行云端视觉分析）：' +
-          (convertResult.error || '转换失败'),
-      };
-    } catch (err) {
-      const reason = err instanceof Error ? err.message : String(err);
-      logger.warn('SVG → PNG 转换异常，拒绝上传原始 SVG', {
-        svg: filePath,
-        error: reason,
-      });
-      return {
-        ok: false,
-        path: filePath,
-        error:
-          'SVG 转 PNG 失败（不直接上传原始 SVG 进行云端视觉分析）：' + reason,
-      };
-    }
-  }
-
-  /**
    * 云端视觉识别入口（供同包其他工具复用，如 `media_pdf_extract` 的 `mode=vision`）。
    *
-   * 复用既有的 UUID 路由链路（任务分工 → 供应商 → `analyzeImage`），**不复制**实现；
-   * 与本类 `execute` 的区别：不写知识库、不构造工具结果信封。
+   * 实现已下沉到 `@openliri/infra/media/vision/cloudVisionService`（视觉域唯一模型路由/
+   * provider 映射/SVG 栅格化/规范化/空描述守卫实现点，R49）。本方法仅保留既有公共 API。
    * `purpose='ocr'` 走 OCR 任务路由（未配置 OCR 时链路内已降级到 vision）。
-   * 统一处理 SVG 栅格化（失败不上传原始 SVG）与空描述守卫。
    */
   async analyzeWithCloudVision(
     filePath: string,
@@ -1445,201 +1230,8 @@ export class ImageAnalysisTool extends BaseTool {
     error?: string;
     durationMs?: number;
   }> {
-    const prepared = await this.prepareCloudVisionInput(filePath);
-    if (!prepared.ok) {
-      return {
-        success: false,
-        description: '',
-        error: prepared.error,
-      };
-    }
-    try {
-      const result = await this.doVisionAnalysis(
-        prepared.path,
-        prompt,
-        purpose === 'ocr' ? RouteKey.IMAGE_OCR : RouteKey.IMAGE_ANALYZE
-      );
-      // B2（跨入口统一）：PDF 抽取/视频分析/OCR 降级等复用入口同样不得把空描述当成功
-      if (result.success && isEmptyVisionDescription(result.description)) {
-        logger.warn('ImageAnalysisTool · 视觉模型返回空结果', { filePath });
-        return {
-          success: false,
-          description: '',
-          error:
-            '视觉模型返回了空结果（未产生任何描述）。' +
-            '请检查「模型管理→任务分工」中"视觉识别"模型是否支持图片输入并已启用，或稍后重试。',
-          durationMs: result.durationMs,
-        };
-      }
-      return result;
-    } finally {
-      prepared.cleanup?.();
-    }
+    return analyzeImageFileWithCloudVision({ filePath, prompt, purpose });
   }
-
-  private async doVisionAnalysis(
-    filePath: string,
-    prompt: string,
-    route:
-      | typeof RouteKey.IMAGE_ANALYZE
-      | typeof RouteKey.IMAGE_OCR = RouteKey.IMAGE_ANALYZE
-  ): Promise<{
-    success: boolean;
-    description: string;
-    error?: string;
-    durationMs?: number;
-  }> {
-    // 任务分工 → 模型唯一标识 → DB查模型记录 → 供应商ID → 供应商实例
-    // 全程通过 UUID 查找，避免模型名/供应商名重复歧义
-    // route 参数区分 vision 和 ocr 的任务路由
-    let modelIdForError = '';
-    const taskType = route === RouteKey.IMAGE_OCR ? 'ocr' : 'vision';
-    // OCR 降级时 actualTaskType 会变为 'vision'，影响后续路由解析
-    let actualTaskType: string = taskType;
-    let provider: AIProvider | undefined = undefined;
-
-    try {
-      const tasks = getAiModelCatalogPort().getTaskModelMap();
-
-      // OCR 降级策略：OCR 未配置时回退到识图(vision)模型
-      let modelUuid: string | undefined;
-      if (taskType === 'ocr') {
-        modelUuid = tasks['ocr'] || tasks['vision'];
-        if (modelUuid && !tasks['ocr']) {
-          actualTaskType = 'vision';
-          logger.info('ImageAnalysisTool · OCR 任务未配置，降级使用识图模型');
-        }
-      } else {
-        modelUuid = tasks['vision'];
-      }
-
-      if (!modelUuid) {
-        const taskLabel = taskType === 'ocr' ? 'OCR/识图' : '视觉识别';
-        // @tool-failure-exempt 中间结果（{success,description,error}）；ToolResult 信封在 handleVision 归因
-        return {
-          success: false,
-          description: '',
-          error: `任务分工中未配置"${taskLabel}"模型。请在「模型管理→任务分工」中为"${taskLabel}"任务指定一个支持图片分析的模型。`,
-        };
-      }
-      modelIdForError = modelUuid;
-
-      // 通过模型 UUID 从 DB 获取完整记录（含 providerId）；modelId 兜底解析
-      // 2026-11-07 真机：`PUT /v1/models/tasks` 的校验**兼容存 modelId**（`deepseek-v4-flash`），
-      // 但本工具此前只按 UUID 查 ⇒ 存 modelId 时运行期报「在数据库中不存在」，配置"可保存但不可用"。
-      const record = await getAiModelCatalogPort().getModelRecord(modelUuid);
-      if (!record) {
-        // @tool-failure-exempt 中间结果（{success,description,error}）；ToolResult 信封在 handleVision 归因
-        return {
-          success: false,
-          description: '',
-          error: `任务分工中指定的模型「${modelUuid}」在数据库中不存在。请检查模型是否已被删除，或重新配置「模型管理→任务分工」。`,
-        };
-      }
-
-      // 通过 providerId（供应商 UUID）从 ProviderRegistry 获取供应商实例
-      // DB 中的 providerId 是原始 UUID，Registry 中的 key 是 "db:${uuid}" 格式
-      const providerId = record.providerId;
-      if (!providerId) {
-        // @tool-failure-exempt 中间结果（{success,description,error}）；ToolResult 信封在 handleVision 归因
-        return {
-          success: false,
-          description: '',
-          error: `模型「${modelUuid}」未关联供应商。请在「模型管理」中为该模型设置正确的供应商。`,
-        };
-      }
-
-      try {
-        const registryId =
-          getAiModelCatalogPort().resolveProviderRegistryId(providerId) ||
-          `db:${providerId}`;
-        provider = getAiRuntimePort().providerRegistry.get(registryId);
-      } catch (err) {
-        // @tool-failure-exempt 中间结果（{success,description,error}）；ToolResult 信封在 handleVision 归因
-        return {
-          success: false,
-          description: '',
-          error: `模型「${modelUuid}」关联的供应商「${providerId}」未注册到运行时。请检查该供应商是否已正确配置 API Key 并启用。`,
-        };
-      }
-    } catch (err) {
-      // UUID 链路失败，记录详细错误后直接返回，不绕行其他供应商
-      await handleError(err, {
-        module: 'tools:imageAnalysis',
-        action: 'UUID链路查找失败',
-      });
-      // @tool-failure-exempt 中间结果（{success,description,error}）；ToolResult 信封在 handleVision 归因
-      return {
-        success: false,
-        description: '',
-        error:
-          `任务分工查询失败：${err instanceof Error ? err.message : String(err)}。` +
-          '请检查「模型管理→任务分工」中的配置是否正确，并确保对应的供应商已启用。',
-      };
-    }
-
-    if (!provider?.analyzeImage) {
-      // @tool-failure-exempt 中间结果（{success,description,error}）；ToolResult 信封在 handleVision 归因
-      return {
-        success: false,
-        description: '',
-        error:
-          `任务分工中"视觉识别"指定的模型「${modelIdForError}」对应的供应商不支持图片分析。` +
-          '请在「模型管理→任务分工」中将"视觉识别"任务重新配置为支持视觉能力的模型（如 OpenAI GPT-4V 或 Google Gemini），' +
-          '并确保该供应商已正确配置 API Key 且已启用。',
-      };
-    }
-
-    // DB 同步的 provider.id 形如 `db:<uuid>`，不是 providerType（如 'deepseek'）；
-    // 直接拿它查映射表必然落空 ⇒ 经注册表反查真实类型，反查不可用时保留旧回退。
-    const providerType =
-      getAiRuntimePort().providerRegistry.getProviderTypeById?.(provider.id) ??
-      (provider.id.startsWith('db:') ? provider.id.slice(3) : provider.id);
-
-    const imageStat = fs.statSync(filePath);
-    const imageBuffer = fs.readFileSync(filePath);
-    const ext = path.extname(filePath).slice(1).toLowerCase();
-    const formatResult = imageFormatDetector.detectFormat(imageBuffer);
-    const mimeType =
-      formatResult?.mimeType || (ext ? `image/${ext}` : 'image/png');
-
-    // P1-3（参考 DSH attachment 规范化）：视觉请求前按 provider 视觉 token 网格/统一预算
-    // 确定性降采样（DeepSeek 走公开 1024 token 网格；其它供应商走长边/像素上限），
-    // 同文件重复调用命中变体缓存（path+mtime+size）。
-    const normalized = await normalizeVisionImage(imageBuffer, mimeType, {
-      providerType,
-      cacheKey: `${filePath}|${imageStat.mtimeMs}|${imageStat.size}|${providerType}`,
-    });
-    const finalBuffer = normalized.buffer;
-    const finalMimeType = normalized.mimeType;
-
-    // 通过 record.providerMappings 获取供应商专用的 API 模型名
-    // OCR 降级到 vision 时，使用 vision 路由而非 ocr 路由
-    let apiModel = modelIdForError;
-    {
-      const resolveRoute =
-        actualTaskType === 'vision' && route === RouteKey.IMAGE_OCR
-          ? ('vision' as const)
-          : (taskType as 'vision' | 'ocr');
-      try {
-        const mapped = getAiModelCatalogPort().resolveMappedModel(
-          resolveRoute,
-          providerType
-        );
-        if (mapped) apiModel = mapped;
-      } catch (err) {
-        // 映射失败，使用 modelIdForError 兜底
-      }
-    }
-
-    return provider.analyzeImage({
-      imageBuffer: finalBuffer,
-      mimeType: finalMimeType,
-      prompt,
-      model: apiModel,
-    });
-  }
-
   // ---- 底层分析器 ----
 
   private extractMetadata(filePath: string): ImageMetadata {

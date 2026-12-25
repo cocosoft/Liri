@@ -22,7 +22,9 @@ export const DEFAULT_VIDEO_FRAMES = 10;
 export type VideoFfmpegPort = Pick<
   FFmpegWrapper,
   'run' | 'probe' | 'isAvailable'
->;
+> & {
+  supportsFpsMode?: () => Promise<boolean>;
+};
 
 export interface ExtractedVideoFrame {
   path: string;
@@ -304,18 +306,16 @@ export class VideoProcessor {
         }
       }
     };
+    // FFmpeg 9 移除了 `-vsync`（真机 2026-12-25 验证），改为按能力选择
+    // `-fps_mode vfr`（>=5.1）或旧版 `-vsync vfr`，保持真正的变帧率抽取（避免重复帧）。
+    const syncArgs = (await (this.ffmpeg.supportsFpsMode?.() ?? true))
+      ? ['-fps_mode', 'vfr']
+      : ['-vsync', 'vfr'];
     const runPass = (videoFilter: string) =>
       this.ffmpeg.run({
         input: inputPath,
         output: outputPattern,
-        args: [
-          '-vf',
-          videoFilter,
-          '-vsync',
-          'vfr',
-          '-frames:v',
-          String(maxFrames),
-        ],
+        args: ['-vf', videoFilter, ...syncArgs, '-frames:v', String(maxFrames)],
         timeout: timeoutMs,
       });
 

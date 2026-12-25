@@ -51,7 +51,7 @@ import {
   type FrameExtractionResult,
   type VideoInfo,
 } from '@openliri/infra/media/video/VideoProcessor';
-import { ImageAnalysisTool } from './ImageAnalysisTool';
+import { analyzeImageFileWithCloudVision } from '@openliri/infra/media/vision/cloudVisionService';
 
 const logger = getLogger('tools:video-analysis');
 
@@ -184,7 +184,6 @@ export class VideoAnalysisTool extends BaseTool {
   ];
 
   private readonly deps: Required<VideoAnalysisDeps>;
-  private imageTool: ImageAnalysisTool | null = null;
 
   constructor(deps: VideoAnalysisDeps = {}) {
     super();
@@ -195,16 +194,15 @@ export class VideoAnalysisTool extends BaseTool {
         deps.extractFrames ??
         ((videoPath, outputDir, options) =>
           videoProcessor.extractFrames(videoPath, outputDir, options)),
+      // 视觉域共享服务（不再直接依赖 ImageAnalysisTool 工具类，R49）
       analyzeFrame:
         deps.analyzeFrame ??
-        (async (framePath, prompt) => {
-          this.imageTool ??= new ImageAnalysisTool();
-          return this.imageTool.analyzeWithCloudVision(
-            framePath,
+        ((framePath, prompt) =>
+          analyzeImageFileWithCloudVision({
+            filePath: framePath,
             prompt,
-            'vision'
-          );
-        }),
+            purpose: 'vision',
+          })),
     };
   }
 

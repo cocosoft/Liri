@@ -1255,6 +1255,7 @@ data: {"type":"done","result":{...}}
 |------|------|------|
 | GET | `/v1/sessions/{id}/observation` | 会话读取切面 opening 快照：`{ observation, liveTurnSnapshot }`；返回 `generation/lastSeq/eventCount/eventRevision/summary/surface`；不存在/非内核承载返回 404 |
 | GET | `/v1/sessions/{id}/turn-outline?limit=N` | 全日志轮次轮廓：`{ turns, totalTurns, lastSeq, eventRevision, hasMore }`；`turns[]` 含 `turnIndex/turnId?/startSeq/endSeq/status/userPreview/assistantPreview`（排除注入/tool 内容，未结算轮无 assistant 预览） |
+| GET | `/v1/sessions/references/resolve?ids=a,b` | 解析跨会话引用目标（最多 20 个，按请求顺序）：`{ references: [{ sessionId, exists, label, title?, archived, moduleType? }] }` |
 | GET | `/v1/sessions/{id}/export?format=md|json&redact=1` | 只读导出会话转录：默认 Markdown + 脱敏；排除 system/thinking；响应 `Content-Type`、`Content-Disposition`、`X-Export-Redacted-Count`；不存在 404、非法 format 400 |
 | GET | `/v1/sessions/search/events?q=&types=&kinds=&limit=&cursor=&moduleType=&includeArchived=` | 跨会话结构化事件搜索：默认排除归档会话（`includeArchived=true` 纳入）；响应 `{ hits[], total, nextCursor?, revision, staleCursor?, searchedSessions, filteredSessions, truncated, truncationReasons }`；cursor 绑定语料 revision，revision 变化时重置首页并返回 `staleCursor=true`；命中项额外带 `sessionId/sessionTitle?`；复用逐会话持久化索引快照 |
 | GET | `/v1/sessions/{id}/events/search?q=&types=&kinds=&limit=&cursor=` | 全日志结构化事件搜索：`{ hits[], total, nextCursor?, eventRevision }`；`q` 必填、`limit` 1–100（默认 20）、`kinds` 支持 `message/tool`；每条命中含精确 `seq/type/time/snippet/score` |

@@ -904,6 +904,46 @@ export const sessionService = {
     });
   },
 
+  /** 2026-12-25：解析跨会话引用目标（存在性/标题/归档状态） */
+  resolveSessionReferences: (
+    ids: string[],
+  ): Promise<{
+    references: Array<{
+      sessionId: string;
+      exists: boolean;
+      label: string;
+      title?: string;
+      archived: boolean;
+      moduleType?: string;
+    }>;
+  }> => {
+    return getOTelTracing().asyncWrap(
+      "services:session:resolveSessionReferences",
+      async () => {
+        const res = await apiHttp.get<{
+          references: Array<{
+            sessionId: string;
+            exists: boolean;
+            label: string;
+            title?: string;
+            archived: boolean;
+            moduleType?: string;
+          }>;
+        }>(ENDPOINTS.session.resolveSessionReferences, {
+          params: { ids: ids.join(",") },
+        });
+        if (!res.ok || !res.data) {
+          throw new Error(
+            typeof res.error === "string" && res.error
+              ? res.error
+              : "解析会话引用失败",
+          );
+        }
+        return res.data;
+      },
+    );
+  },
+
   /** 2026-12-25：会话全日志遥测统计（token/缓存/错误/耗时） */
   getSessionStats: (
     sessionId: string,

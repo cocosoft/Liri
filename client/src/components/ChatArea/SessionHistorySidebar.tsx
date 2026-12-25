@@ -33,6 +33,7 @@ import {
 const logger = createLogger("SessionHistorySidebar");
 import ConfirmDialog from "../common/ConfirmDialog";
 import SessionContextMenu from "./SessionContextMenu";
+import SessionOrganizationPanel from "./SessionOrganizationPanel";
 import { isInsidePanel } from "./sidebarPanelHitTest";
 import SessionListItem from "./SessionListItem";
 import SessionTitle from "./SessionTitle";
@@ -1816,6 +1817,7 @@ function SessionHistorySidebar({
                 </div>
               )}
             </div>
+            <SessionOrganizationPanel sessionId={detailSession.id} />
             <button
               onClick={() => setDetailSessionId(null)}
               className="mt-3 w-full px-3 py-1.5 text-xs font-medium text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 rounded transition-colors"

@@ -1,0 +1,214 @@
+import { useEffect, useState } from "react";
+import { sessionService } from "../../services/sessionService";
+import { handleClientError } from "../../utils/handleError";
+import { createLogger } from "../../utils/logger";
+
+const logger = createLogger("SessionOrganizationPanel");
+
+interface SessionOrganizationPanelProps {
+  sessionId: string;
+}
+
+interface ReadState {
+  lastReadSeq: number;
+  lastReadAt?: number;
+  lastSeq: number;
+  hasUnread: boolean;
+}
+
+interface Lineage {
+  parentSessionId?: string;
+  seedLength?: number;
+  ancestors: Array<{ id: string; title?: string }>;
+  children: Array<{ id: string; title?: string }>;
+}
+
+interface EventHit {
+  seq: number;
+  type: string;
+  snippet: string;
+  score: number;
+}
+
+/**
+ * 2026-12-25：会话详情内嵌的读状态 / 血缘 / 全日志事件搜索面板。
+ * 仅消费服务端 API，不复制本地事实源。
+ */
+export default function SessionOrganizationPanel({
+  sessionId,
+}: SessionOrganizationPanelProps) {
+  const [readState, setReadState] = useState<ReadState | null>(null);
+  const [lineage, setLineage] = useState<Lineage | null>(null);
+  const [query, setQuery] = useState("");
+  const [hits, setHits] = useState<EventHit[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const [read, lin] = await Promise.all([
+          sessionService.getReadState(sessionId),
+          sessionService.getLineage(sessionId),
+        ]);
+        if (cancelled) return;
+        setReadState(read);
+        setLineage(lin);
+      } catch (err) {
+        if (!cancelled) {
+          handleClientError(
+            err,
+            { module: "ui:session-organization", action: "load" },
+            "warn",
+          );
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionId]);
+
+  const handleMarkRead = async () => {
+    setBusy(true);
+    try {
+      const next = await sessionService.markRead(sessionId);
+      setReadState(next);
+    } catch (err) {
+      handleClientError(
+        err,
+        { module: "ui:session-organization", action: "markRead" },
+        "warn",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSearchEvents = async () => {
+    const q = query.trim();
+    if (!q) return;
+    setSearching(true);
+    try {
+      const result = await sessionService.searchEvents(sessionId, {
+        q,
+        limit: 10,
+      });
+      setHits(result.hits);
+    } catch (err) {
+      logger.warn("搜索会话事件失败", { sessionId, error: String(err) });
+      handleClientError(
+        err,
+        { module: "ui:session-organization", action: "searchEvents" },
+        "warn",
+      );
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  return (
+    <div className="mt-3 space-y-3 border-t border-gray-100 dark:border-gray-700 pt-3 text-xs">
+      <div>
+        <div className="flex items-center justify-between mb-1">
+          <span className="font-medium text-gray-700 dark:text-gray-300">
+            读状态
+          </span>
+          {readState && (
+            <button
+              type="button"
+              disabled={busy || !readState.hasUnread}
+              onClick={() => void handleMarkRead()}
+              className="px-2 py-0.5 rounded bg-blue-50 text-blue-600 disabled:opacity-40 dark:bg-blue-900/30 dark:text-blue-300"
+            >
+              {readState.hasUnread ? "标记已读" : "已读"}
+            </button>
+          )}
+        </div>
+        {readState ? (
+          <div className="text-gray-500 dark:text-gray-400">
+            已读至 {readState.lastReadSeq} / {readState.lastSeq}
+            {readState.hasUnread ? "（有未读）" : "（无未读）"}
+          </div>
+        ) : (
+          <div className="text-gray-400">加载中…</div>
+        )}
+      </div>
+
+      <div>
+        <div className="font-medium text-gray-700 dark:text-gray-300 mb-1">
+          血缘
+        </div>
+        {lineage ? (
+          <div className="space-y-1 text-gray-500 dark:text-gray-400">
+            {lineage.parentSessionId && (
+              <div>
+                父会话：
+                {lineage.parentSessionId}
+                {lineage.seedLength !== undefined
+                  ? `（继承 ${lineage.seedLength} 事件）`
+                  : ""}
+              </div>
+            )}
+            <div>祖先 {lineage.ancestors.length} 个 / 子会话 {lineage.children.length} 个</div>
+            {lineage.ancestors.map((item) => (
+              <div key={`a-${item.id}`} className="truncate">
+                ↑ {item.title || item.id}
+              </div>
+            ))}
+            {lineage.children.map((item) => (
+              <div key={`c-${item.id}`} className="truncate">
+                ↓ {item.title || item.id}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="text-gray-400">加载中…</div>
+        )}
+      </div>
+
+      <div>
+        <div className="font-medium text-gray-700 dark:text-gray-300 mb-1">
+          搜索事件
+        </div>
+        <div className="flex gap-1">
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") void handleSearchEvents();
+            }}
+            placeholder="搜索消息/工具调用/结果"
+            className="flex-1 min-w-0 px-2 py-1 rounded border border-gray-200 dark:border-gray-600 bg-transparent text-gray-700 dark:text-gray-200"
+          />
+          <button
+            type="button"
+            disabled={searching || !query.trim()}
+            onClick={() => void handleSearchEvents()}
+            className="px-2 py-1 rounded bg-gray-100 dark:bg-gray-700 disabled:opacity-40"
+          >
+            {searching ? "搜索中" : "搜索"}
+          </button>
+        </div>
+        {hits.length > 0 && (
+          <div className="mt-2 max-h-40 overflow-auto space-y-1">
+            {hits.map((hit) => (
+              <div
+                key={`${hit.seq}-${hit.type}`}
+                className="p-1.5 rounded bg-gray-50 dark:bg-gray-700/40"
+              >
+                <div className="text-[10px] text-gray-400">
+                  #{hit.seq} · {hit.type}
+                </div>
+                <div className="text-gray-600 dark:text-gray-300 break-words">
+                  {hit.snippet}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

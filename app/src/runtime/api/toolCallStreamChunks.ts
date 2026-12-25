@@ -8,6 +8,7 @@
 // 判定、文案、日志与副作用顺序**逐字保留**；`this.*` 改为经 ctx 显式传入。
 
 import * as fs from 'fs';
+import { isPathWithin, resolveOutputDir } from '@openliri/infra/environment';
 import { TOOL_NAME_CONSTANTS } from '@openliri/infra/constants';
 import { handleError } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
@@ -55,6 +56,41 @@ function statFileSize(filePath: string): number | undefined {
   }
 }
 
+/**
+ * 阶段 3 边界补齐（2026-12-25）：交付物文件必须位于“允许目录”内的普通文件。
+ * 允许根 = 全局输出目录 + 当前会话工作区（metadata.workspacePath，若存在）。
+ */
+function resolveAllowedDeliverableRoots(ctx: ToolCallStreamContext): string[] {
+  const roots = new Set<string>();
+  try {
+    roots.add(resolveOutputDir());
+  } catch {
+    // @ignore-catch — 输出目录解析失败时不加入该根，继续尝试会话工作区
+  }
+  try {
+    const sessions = ctx.chatManager?.getSessions?.() ?? [];
+    const session = sessions.find((item) => item.id === ctx.sessionId) as
+      | { metadata?: Record<string, unknown> }
+      | undefined;
+    const workspacePath = session?.metadata?.['workspacePath'];
+    if (typeof workspacePath === 'string' && workspacePath) {
+      roots.add(workspacePath);
+    }
+  } catch {
+    // @ignore-catch — 会话列表读取失败仍由输出目录兜底
+  }
+  return [...roots];
+}
+
+function isAllowedDeliverableFile(
+  filePath: string,
+  ctx: ToolCallStreamContext
+): boolean {
+  if (statFileSize(filePath) === undefined) return false;
+  const roots = resolveAllowedDeliverableRoots(ctx);
+  return roots.some((root) => isPathWithin(root, filePath));
+}
+
 function asRecord(value: unknown): Record<string, unknown> | null {
   if (typeof value === 'string') {
     try {
@@ -95,11 +131,12 @@ function registerOfficeArtifacts(
   if (isDocGenerate) {
     const filePath = typeof data.filePath === 'string' ? data.filePath : '';
     if (!filePath) return;
+    if (!isAllowedDeliverableFile(filePath, ctx)) return;
     const primarySize = statFileSize(filePath);
     if (primarySize === undefined) return;
     const pdfPath = typeof data.pdfPath === 'string' ? data.pdfPath : '';
     const files = [filePath];
-    if (pdfPath && statFileSize(pdfPath) !== undefined) files.push(pdfPath);
+    if (pdfPath && isAllowedDeliverableFile(pdfPath, ctx)) files.push(pdfPath);
     const oversized = primarySize > MAX_WORKSPACE_CHANGE_FILE_BYTES;
     const displayName =
       typeof data.fileName === 'string' && data.fileName
@@ -128,6 +165,7 @@ function registerOfficeArtifacts(
         ? data.filePath
         : '';
   if (!filePath) return;
+  if (!isAllowedDeliverableFile(filePath, ctx)) return;
   const destSize = statFileSize(filePath);
   if (destSize === undefined) return;
   const summaryObj = asRecord(data.changeSummary);
@@ -176,6 +214,8 @@ export type ToolCallStreamContext = {
   fileOldContentCache: Map<string, string>;
   /** 阶段 3：文件写入工具 start 时缓存的旧字节数（用于净变化/oversized 判定） */
   fileOldSizeCache?: Map<string, number>;
+  /** 阶段 3 边界补齐：本轮首次触碰文件的旧内容（同轮多次编辑聚合成一条净 diff） */
+  roundFileBaseCache?: Map<string, string>;
   sessionTitling: SessionTitling;
   chatManager: ChatManager;
   /** 由 chatStream 传入（D-227：app 层符号只在该方法内动态导入，禁止上提到模块顶层） */
@@ -195,7 +235,11 @@ export function emitToolCallStart(
   detail: ToolCallEventDetail | undefined,
   ctx: Pick<
     ToolCallStreamContext,
-    'sessionId' | 'pendingEvents' | 'fileOldContentCache' | 'fileOldSizeCache'
+    | 'sessionId'
+    | 'pendingEvents'
+    | 'fileOldContentCache'
+    | 'fileOldSizeCache'
+    | 'roundFileBaseCache'
   >
 ): void {
   // detail 为结构化对象，直接取完整参数（不再截断字符串 JSON.parse）
@@ -231,10 +275,15 @@ export function emitToolCallStart(
           ctx.fileOldSizeCache?.set(filePathArg, oldSize);
           // 阶段 3：超大文件不读取正文（避免内存峰值），标 oversized 不阻塞
           if (oldSize <= MAX_WORKSPACE_CHANGE_FILE_BYTES) {
-            ctx.fileOldContentCache.set(
-              filePathArg,
-              fs.readFileSync(filePathArg, 'utf-8')
-            );
+            const oldContent = fs.readFileSync(filePathArg, 'utf-8');
+            ctx.fileOldContentCache.set(filePathArg, oldContent);
+            // 同轮多次编辑：保留首次触碰时的旧内容作为净 diff 基线
+            if (
+              ctx.roundFileBaseCache &&
+              !ctx.roundFileBaseCache.has(filePathArg)
+            ) {
+              ctx.roundFileBaseCache.set(filePathArg, oldContent);
+            }
           }
         }
       } catch {
@@ -348,7 +397,8 @@ export function emitToolCallEnd(
     }
     // E-1 接入（2026-08-23）：文件写入工具完成 → 记录交付物到 ExecutionPhaseTracker
     // 阶段 3（2026-12-25）：补净变化元数据（change/beforeBytes/afterBytes/oversized）
-    if (winPathMatch) {
+    // 阶段 3 边界补齐：仅登记允许目录内的普通文件（防止越界/幽灵交付物）
+    if (winPathMatch && isAllowedDeliverableFile(winPathMatch[1], ctx)) {
       const tracker =
         ctx.sessionTitling.getExecutionPhaseTracker(finalSessionId);
       if (!tracker.getCurrentPhase()) {
@@ -379,26 +429,34 @@ export function emitToolCallEnd(
     }
     // E-1 diff（2026-08-23）：文件变更前后 → unified diff（start 时已缓存旧内容）
     // 阶段 3：超大文件不读正文/不算 diff（已标 oversized，不阻塞）
+    // 阶段 3 边界补齐：同一文件本轮多次编辑 → 以首轮旧内容为基线重算并替换，
+    // 只保留一条净 diff（改回原样则移除该条）。
     if (
       winPathMatch &&
-      ctx.fileOldContentCache.has(winPathMatch[1]) &&
+      (ctx.fileOldContentCache.has(winPathMatch[1]) ||
+        ctx.roundFileBaseCache?.has(winPathMatch[1])) &&
       (statFileSize(winPathMatch[1]) ?? 0) <= MAX_WORKSPACE_CHANGE_FILE_BYTES
     ) {
       try {
-        const oldContent = ctx.fileOldContentCache.get(winPathMatch[1])!;
-        const newContent = fs.readFileSync(winPathMatch[1], 'utf-8');
+        const filePath = winPathMatch[1];
+        const baseline =
+          ctx.roundFileBaseCache?.get(filePath) ??
+          ctx.fileOldContentCache.get(filePath)!;
+        const newContent = fs.readFileSync(filePath, 'utf-8');
         const { diff, additions, deletions } = ctx.computeUnifiedDiff(
-          oldContent,
+          baseline,
           newContent,
-          winPathMatch[1]
+          filePath
+        );
+        const existingIndex = ctx.pendingFileDiffs.findIndex(
+          (item) => item.file === filePath
         );
         if (diff) {
-          ctx.pendingFileDiffs.push({
-            file: winPathMatch[1],
-            diff,
-            additions,
-            deletions,
-          });
+          const entry = { file: filePath, diff, additions, deletions };
+          if (existingIndex >= 0) ctx.pendingFileDiffs[existingIndex] = entry;
+          else ctx.pendingFileDiffs.push(entry);
+        } else if (existingIndex >= 0) {
+          ctx.pendingFileDiffs.splice(existingIndex, 1);
         }
       } catch {
         // diff 计算失败不影响工具执行

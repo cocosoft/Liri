@@ -265,6 +265,20 @@ export interface OfficeContextFileLike {
   size?: number;
 }
 
+/** 多级历史版本条目（GET /v1/doc/history；version 与 undo 参数同索引） */
+export interface DocHistoryVersion {
+  version: number;
+  id: string;
+  timestamp: number;
+  operation: string;
+  label?: string;
+  fileName: string;
+  beforeBytes: number;
+  afterBytes: number;
+  sessionId: string;
+  restorable: boolean;
+}
+
 /** AI 编辑变更摘要（office:edit 工具结果 changeSummary 的前端投影） */
 export interface OfficeEditChangeSummary {
   /** text = 文本级差异；coarse = 仅文件元数据摘要（视图不可用） */

@@ -189,9 +189,28 @@ export async function handleSTTTranscribe(
     const elapsed = Date.now() - startTime;
 
     const providers = STTRegistry.getAllProviders();
-    const activeProvider = providerId
-      ? providers.find((p: { id: string }) => p.id === providerId)
-      : STTRegistry.getDefaultProvider();
+    const actualProviderId =
+      typeof result.provider === 'string'
+        ? result.provider
+        : result.provider?.id;
+    const activeProvider =
+      (actualProviderId
+        ? providers.find((p: { id: string }) => p.id === actualProviderId)
+        : undefined) ??
+      (providerId
+        ? providers.find((p: { id: string }) => p.id === providerId)
+        : STTRegistry.getDefaultProvider());
+    let activeProviderAvailable = false;
+    if (activeProvider) {
+      try {
+        activeProviderAvailable =
+          typeof activeProvider.isAvailable === 'function'
+            ? await activeProvider.isAvailable()
+            : true;
+      } catch {
+        activeProviderAvailable = false;
+      }
+    }
 
     // 构建详细状态信息
     const status: string[] = [];
@@ -236,7 +255,7 @@ export async function handleSTTTranscribe(
               id: activeProvider.id,
               name: activeProvider.name,
               type: activeProvider.type,
-              available: await activeProvider.isAvailable(),
+              available: activeProviderAvailable,
             }
           : null,
         status: status.length > 0 ? status.join('；') : undefined,

@@ -746,9 +746,10 @@ export class VoiceInputTool implements Tool {
     }
   }
 
-  private resolveProviderMode(): 'local' | 'cloud' {
+  private async resolveProviderMode(): Promise<'local' | 'cloud'> {
     try {
-      const providers = STTRegistry.getAllProviders();
+      // 按真实可用性判定模式，而不是仅看是否注册了云端 Provider
+      const providers = await STTRegistry.getAvailableProviders();
       return providers.some((p) => p.type === 'cloud') ? 'cloud' : 'local';
     } catch (error) {
       logger.warn('读取 STT provider 失败，回落本地模式', {
@@ -772,7 +773,7 @@ export class VoiceInputTool implements Tool {
       ]),
     ];
     const remediation = buildRemediation(missing);
-    const providerMode = this.resolveProviderMode();
+    const providerMode = await this.resolveProviderMode();
     const modeText = providerMode === 'cloud' ? '云端' : '本地';
     const remediationText = formatRemediationText(remediation);
     const ready = availability.available && readiness.ready;

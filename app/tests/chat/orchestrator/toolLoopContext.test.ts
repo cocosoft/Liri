@@ -145,7 +145,7 @@ describe('P2-1j S3 工具轮上下文装配', () => {
           arguments: { cmd: 'ls' },
           sessionId: 's1',
         },
-        opts: { useErrorHandler: true },
+        opts: { useErrorHandler: true, visibleToolNames: ['bash'] },
       },
     ]);
   });

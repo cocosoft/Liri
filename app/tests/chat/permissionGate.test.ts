@@ -335,4 +335,57 @@ describe('applyToolPermissionGate：权限闸门四条出口（特征化）', ()
     });
     expect(outcome.effectivePermissionMode).toBeUndefined();
   });
+
+  // PTC（2026-12-25）：子调用命中 ask 不建审批卡、不广播，直接返回 APPROVAL_REQUIRED
+  it('⑦ PTC 子调用：suppressApproval ⇒ 透传 suppressInboxApproval 且不建卡/不广播', async () => {
+    const authorize = stubAuthorize({
+      allowed: false,
+      kind: 'ask',
+      reason: 'need approval',
+      submittedToInbox: false,
+    });
+    const emit = spyOn(
+      notificationModule.eventNotificationService,
+      'emitCustomEvent'
+    ).mockImplementation((() => {}) as never) as unknown as {
+      mock: { calls: unknown[][] };
+      mockRestore: () => void;
+    };
+    spies.push(emit);
+
+    const outcome = await applyToolPermissionGate({
+      toolCall,
+      args,
+      suppressApproval: true,
+      deps: makeDeps(),
+    });
+
+    const call = authorize.mock.calls[0]![1] as {
+      context: Record<string, unknown>;
+    };
+    expect(call.context.suppressInboxApproval).toBe(true);
+    expect(outcome.result).toMatchObject({
+      failureKind: 'permission_denied',
+      metadata: { reason: 'approval_required', approvalRequired: true },
+    });
+    expect(String(outcome.result?.error)).toContain('APPROVAL_REQUIRED');
+    expect(String(outcome.result?.error)).toContain('原生工具');
+    expect(emit.mock.calls.length).toBe(0);
+  });
+
+  it('⑦ PTC 子调用：已预批准（approval cache 命中）仍放行', async () => {
+    stubAuthorize({
+      allowed: false,
+      kind: 'ask',
+      reason: 'need approval',
+      submittedToInbox: false,
+    });
+    const outcome = await applyToolPermissionGate({
+      toolCall,
+      args,
+      suppressApproval: true,
+      deps: makeDeps({ isCommandApproved: async () => true }),
+    });
+    expect(outcome.result).toBeNull();
+  });
 });

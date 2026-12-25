@@ -16,6 +16,7 @@
  */
 
 import { getKnowledgeRuntime } from './runtime';
+import { recordBackgroundTask } from '@openliri/infra/monitoring';
 
 export type TaskStatus =
   | 'pending'
@@ -158,6 +159,17 @@ export class TaskQueue {
   /** 启动执行 */
   async run(): Promise<QueueState> {
     this.cancelled = false;
+    const startedAt = Date.now();
+    const taskName = this.queueId ? `task-queue:${this.queueId}` : 'task-queue';
+    recordBackgroundTask({
+      task: taskName,
+      phase: 'start',
+      startedAt,
+      metadata: {
+        total: this.tasks.length,
+        concurrency: this.concurrency,
+      },
+    });
 
     // 按顺序取任务，支持并发
     const pending = () => this.tasks.filter((t) => t.status === 'pending');
@@ -190,14 +202,66 @@ export class TaskQueue {
       }
     };
 
-    // 启动 concurrency 个并发 runner
-    const runners = [];
-    for (let i = 0; i < this.concurrency; i++) {
-      runners.push(runNext());
-    }
-    await Promise.all(runners);
+    try {
+      // 启动 concurrency 个并发 runner
+      const runners = [];
+      for (let i = 0; i < this.concurrency; i++) {
+        runners.push(runNext());
+      }
+      await Promise.all(runners);
 
-    return this.getState();
+      const state = this.getState();
+      const endedAt = Date.now();
+      const metadata = {
+        total: state.total,
+        done: state.done,
+        failed: state.failed,
+        cancelled: state.cancelled,
+      };
+      if (this.cancelled) {
+        recordBackgroundTask({
+          task: taskName,
+          phase: 'skip',
+          startedAt,
+          endedAt,
+          durationMs: endedAt - startedAt,
+          status: 'cancelled',
+          metadata,
+        });
+      } else if (state.failed > 0) {
+        recordBackgroundTask({
+          task: taskName,
+          phase: 'fail',
+          startedAt,
+          endedAt,
+          durationMs: endedAt - startedAt,
+          status: `failed:${state.failed}`,
+          metadata,
+        });
+      } else {
+        recordBackgroundTask({
+          task: taskName,
+          phase: 'complete',
+          startedAt,
+          endedAt,
+          durationMs: endedAt - startedAt,
+          status: `done:${state.done}`,
+          metadata,
+        });
+      }
+      return state;
+    } catch (err) {
+      const endedAt = Date.now();
+      recordBackgroundTask({
+        task: taskName,
+        phase: 'fail',
+        startedAt,
+        endedAt,
+        durationMs: endedAt - startedAt,
+        status: err instanceof Error ? err.message : String(err),
+      });
+      throw err;
+    }
   }
 
   private notifyProgress(): void {

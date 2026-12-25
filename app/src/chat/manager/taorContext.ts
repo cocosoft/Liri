@@ -106,6 +106,8 @@ export interface TaorContextDeps {
         toolUseID: string;
         data: Record<string, unknown>;
       }) => void;
+      /** PTC：本轮模型可见工具名（wire-safe） */
+      visibleToolNames?: readonly string[];
     }
   ) => Promise<ToolResult>;
   createToolResultMessage: (

@@ -7,6 +7,8 @@ import {
   handleCreateNotebook,
   handleDeleteNotebook,
   handleGetNotebook,
+  handleGetNotebookDigest,
+  handleGetNotebookSettings,
   handleListNotebooks,
   handleListNoteAudit,
   handleListNotebookStats,
@@ -20,14 +22,15 @@ import {
   handleRestoreSnapshot,
   handleSearchNotebooks,
   handleUpdateNotebook,
+  handleUpdateNotebookSettings,
 } from '../notebook-handlers';
 
-export async function dispatchNotebookRoutes(
+async function dispatchNotebookStaticRoutes(
   req: http.IncomingMessage,
   res: http.ServerResponse,
+  method: string,
   url: string
 ): Promise<boolean> {
-  const method = req.method || 'GET';
   if (
     method === 'GET' &&
     (url === '/v1/notebooks' || url.startsWith('/v1/notebooks?'))
@@ -47,8 +50,20 @@ export async function dispatchNotebookRoutes(
     await handleBatchDeleteNotebooks(req, res);
     return true;
   }
+  if (method === 'GET' && url === '/v1/notebooks/settings') {
+    await handleGetNotebookSettings(req, res);
+    return true;
+  }
+  if (method === 'PUT' && url === '/v1/notebooks/settings') {
+    await handleUpdateNotebookSettings(req, res);
+    return true;
+  }
   if (method === 'GET' && url === '/v1/notebooks/stats') {
     await handleListNotebookStats(req, res);
+    return true;
+  }
+  if (method === 'GET' && url.startsWith('/v1/notebooks/digest')) {
+    await handleGetNotebookDigest(req, res);
     return true;
   }
   if (method === 'GET' && url.startsWith('/v1/notebooks/audit')) {
@@ -80,6 +95,15 @@ export async function dispatchNotebookRoutes(
     );
     return true;
   }
+  return false;
+}
+
+async function dispatchNotebookActionRoutes(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  method: string,
+  url: string
+): Promise<boolean> {
   const snapshotsMatch = url.match(/^\/v1\/notebooks\/([^/]+)\/snapshots$/);
   if (method === 'GET' && snapshotsMatch) {
     await handleListSnapshots(req, res, decodeURIComponent(snapshotsMatch[1]));
@@ -105,6 +129,21 @@ export async function dispatchNotebookRoutes(
   const moveMatch = url.match(/^\/v1\/notebooks\/([^/]+)\/move$/);
   if (method === 'POST' && moveMatch) {
     await handleMoveNotebook(req, res, decodeURIComponent(moveMatch[1]));
+    return true;
+  }
+  return false;
+}
+
+export async function dispatchNotebookRoutes(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  url: string
+): Promise<boolean> {
+  const method = req.method || 'GET';
+  if (await dispatchNotebookStaticRoutes(req, res, method, url)) {
+    return true;
+  }
+  if (await dispatchNotebookActionRoutes(req, res, method, url)) {
     return true;
   }
   const match = url.match(/^\/v1\/notebooks\/([^/]+)$/);

@@ -2,12 +2,7 @@
  * 快照/恢复/删除工具直接回归（二次评估补测试）
  */
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
-import {
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-} from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -47,9 +42,9 @@ describe('knowledge_snapshots / restore / delete 工具', () => {
       tags: [],
       source: 'manual',
     };
-    expect((await writer.writeEntry({ ...entry, content: '版本1' })).action).toBe(
-      'created'
-    );
+    expect(
+      (await writer.writeEntry({ ...entry, content: '版本1' })).action
+    ).toBe('created');
     expect(
       (await writer.writeEntry({ ...entry, content: '版本2' })).action
     ).toBe('updated');
@@ -96,10 +91,7 @@ describe('knowledge_snapshots / restore / delete 工具', () => {
       source: 'manual',
     });
     const deleteTool = new KnowledgeDeleteTool();
-    const result = await deleteTool.execute(
-      { title: '待删文档' },
-      {} as never
-    );
+    const result = await deleteTool.execute({ title: '待删文档' }, {} as never);
     expect(result.status).toBe(ToolExecutionStatus.FAILURE);
     expect(existsSync(join(tempHome, 'knowledge', '待删文档.md'))).toBe(true);
   });

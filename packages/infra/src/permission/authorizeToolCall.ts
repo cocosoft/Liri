@@ -63,6 +63,11 @@ export interface ToolAuthorizeContext {
   forceAskReason?: string;
   /** 已注册工具对象（风险按声明式派生；缺省 ⇒ 权限层回退旧启发式） */
   tool?: unknown;
+  /**
+   * PTC（2026-12-25）：子调用模式 —— 命中 `ask` 时**不提交 Inbox 审批卡**
+   * （程序内无法挂起等待；由调用方返回 `APPROVAL_REQUIRED` 引导改用原生工具）。
+   */
+  suppressInboxApproval?: boolean;
 }
 
 /** 权限管理器的最小端口（只依赖主链实际调用的一个方法） */

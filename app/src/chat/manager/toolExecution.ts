@@ -40,6 +40,8 @@ export interface ExecuteToolOptions {
     toolUseID: string;
     data: Record<string, unknown>;
   }) => void;
+  /** PTC：本轮模型可见工具名（wire-safe；供 code_run 冻结 pinned 快照） */
+  visibleToolNames?: readonly string[];
 }
 
 /**

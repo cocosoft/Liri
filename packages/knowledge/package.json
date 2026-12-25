@@ -285,6 +285,14 @@
       "types": "./src/knowledge/KnowledgeAuditLogger.ts",
       "import": "./src/knowledge/KnowledgeAuditLogger.ts"
     },
+    "./knowledgeBaseNames": {
+      "types": "./src/knowledge/knowledgeBaseNames.ts",
+      "import": "./src/knowledge/knowledgeBaseNames.ts"
+    },
+    "./knowledgeBaseNames.js": {
+      "types": "./src/knowledge/knowledgeBaseNames.ts",
+      "import": "./src/knowledge/knowledgeBaseNames.ts"
+    },
     "./KnowledgeBaseRegistry": {
       "types": "./src/knowledge/KnowledgeBaseRegistry.ts",
       "import": "./src/knowledge/KnowledgeBaseRegistry.ts"
@@ -437,6 +445,14 @@
       "types": "./src/knowledge/lint/WikiLinter.ts",
       "import": "./src/knowledge/lint/WikiLinter.ts"
     },
+    "./lint/wikiSchemaRule": {
+      "types": "./src/knowledge/lint/wikiSchemaRule.ts",
+      "import": "./src/knowledge/lint/wikiSchemaRule.ts"
+    },
+    "./lint/wikiSchemaRule.js": {
+      "types": "./src/knowledge/lint/wikiSchemaRule.ts",
+      "import": "./src/knowledge/lint/wikiSchemaRule.ts"
+    },
     "./llmCall": {
       "types": "./src/knowledge/llmCall.ts",
       "import": "./src/knowledge/llmCall.ts"
@@ -588,6 +604,14 @@
     "./semantic/chunker.js": {
       "types": "./src/knowledge/semantic/chunker.ts",
       "import": "./src/knowledge/semantic/chunker.ts"
+    },
+    "./semantic/chunkStrategies": {
+      "types": "./src/knowledge/semantic/chunkStrategies.ts",
+      "import": "./src/knowledge/semantic/chunkStrategies.ts"
+    },
+    "./semantic/chunkStrategies.js": {
+      "types": "./src/knowledge/semantic/chunkStrategies.ts",
+      "import": "./src/knowledge/semantic/chunkStrategies.ts"
     },
     "./semantic/IVectorStore": {
       "types": "./src/knowledge/semantic/IVectorStore.ts",

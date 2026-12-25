@@ -763,6 +763,7 @@ const enBase = {
     exportEmptyHint: "No messages to export in this session",
     archiveSession: "Archive session",
     unarchiveSession: "Unarchive session",
+    exportTranscriptRedacted: "Export redacted transcript (JSON)",
     archiveDone: "Session archived",
     unarchiveDone: "Session unarchived",
     archiveFailed: "Archive operation failed",

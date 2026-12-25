@@ -144,7 +144,7 @@ export async function checkQualityWithLlm(
         }
       }
     } catch (_err) {
-      // 忽略 LLM 调用失败
+      // @ignore-catch — LLM 调用失败时跳过该文件，不中断批量检查
     }
   }
 

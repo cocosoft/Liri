@@ -6,7 +6,7 @@
  * 自动检测系统 ffmpeg 可用性，并提供降级策略。
  */
 
-import { exec } from 'child_process';
+import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { existsSync } from 'fs';
 import { dirname, basename, extname, join } from 'path';
@@ -14,8 +14,8 @@ import { dirname, basename, extname, join } from 'path';
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('services:voice:services:audioFormatConverter');
 
-/** 异步执行（阻塞源收敛 2026-10-04，台账 V-2）：`convert` 的 ffmpeg 超时 60s，原 `execSync` 会同步阻塞 */
-const execAsync = promisify(exec);
+/** 异步执行（参数数组，避免 shell 拼接注入）：convert 的 ffmpeg 超时 60s */
+const execFileAsync = promisify(execFile);
 
 /**
  * 支持的音频格式
@@ -120,9 +120,7 @@ export async function isFFmpegAvailable(customPath?: string): Promise<boolean> {
 
   try {
     const cmd = customPath || 'ffmpeg';
-    await execAsync(`"${cmd}" -version 2>nul || ${cmd} -version 2>/dev/null`, {
-      timeout: 5000,
-    });
+    await execFileAsync(cmd, ['-version'], { timeout: 5000 });
 
     ffmpegAvailableCache = true;
     return true;
@@ -187,7 +185,7 @@ export class AudioFormatConverter {
       const args: string[] = [
         '-y',
         '-i',
-        `"${options.inputPath}"`,
+        options.inputPath,
         '-ar',
         String(sampleRate),
         '-ac',
@@ -203,10 +201,9 @@ export class AudioFormatConverter {
         args.push('-f', 's16le');
       }
 
-      args.push(`"${outputPath}"`);
+      args.push(outputPath);
 
-      const cmd = `ffmpeg ${args.join(' ')}`;
-      await execAsync(cmd, { timeout: 60000 });
+      await execFileAsync('ffmpeg', args, { timeout: 60000 });
 
       return {
         success: true,

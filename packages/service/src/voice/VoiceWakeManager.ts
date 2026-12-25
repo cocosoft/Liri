@@ -222,7 +222,8 @@ export async function startWakeListening(triggers?: string[]): Promise<void> {
       if (detection.detected) {
         logger.info('VoiceWakeManager · 唤醒成功（音频+文本二次确认）', {
           trigger: detection.matchedTrigger,
-          transcript: wakeResult.transcript,
+          // 日志不记录完整敏感转写，仅保留截断预览
+          transcriptPreview: wakeResult.transcript.slice(0, 80),
         });
 
         // 广播到所有连接的唤醒 WS 客户端

@@ -91,12 +91,44 @@ describe('新内核 fork（W4 对齐 DSH）', () => {
     ).toMatchObject({ ok: false });
   });
 
-  test('planKernelFork：边界落在未闭合 turn 内拒绝', () => {
+  test('planKernelFork：边界落在未闭合 turn 内成功并生成 closer', () => {
     const events = closedTurnEvents.slice(0, 5);
     const plan = planKernelFork(events, { boundary: 5 });
     expect(plan).toMatchObject({
-      ok: false,
-      error: expect.stringContaining('open turn'),
+      ok: true,
+      boundary: 5,
+      tailSeq: 5,
+    });
+    if (!plan.ok) throw new Error('expected ok');
+    expect(plan.prefixEvents).toHaveLength(5);
+    expect(plan.syntheticClosers).toEqual([
+      { type: 'turn/end', data: { turn: 2, finishReason: 'canceled' } },
+    ]);
+  });
+
+  test('seedKernelFork：带 syntheticClosers 写入子会话并闭合未完成 turn', async () => {
+    const root = newRoot();
+    const port = new JsonlSessionPersistence(root);
+    const plan = planKernelFork(closedTurnEvents.slice(0, 5), {
+      boundary: 5,
+    });
+    if (!plan.ok) throw new Error('expected ok');
+    const seed = await seedKernelFork(
+      port,
+      's-open-child',
+      plan.prefixEvents,
+      plan.syntheticClosers
+    );
+    expect(seed).toEqual({ ok: true, copied: 5 });
+    const reader = await port.openReadOnly('s-open-child');
+    const events: LiriEvent[] = [];
+    for await (const event of reader.readAll()) events.push(event);
+    await reader.close();
+    expect(events.map((e) => e.seq)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(events[5]).toMatchObject({
+      type: 'turn/end',
+      sessionId: 's-open-child',
+      data: { turn: 2, finishReason: 'canceled' },
     });
   });
 
@@ -164,16 +196,33 @@ describe('新内核 fork（W4 对齐 DSH）', () => {
         seedFork: async ({
           childId,
           events,
+          syntheticClosers,
         }: {
           sourceId: string;
           childId: string;
           events: readonly LiriEvent[];
+          syntheticClosers?: readonly {
+            type: 'turn/end';
+            data: { turn: number; finishReason: 'canceled' };
+          }[];
         }) => {
-          childEvents = events.map((event, index) => ({
-            ...event,
-            seq: index + 1,
-            sessionId: childId,
-          }));
+          let seq = 0;
+          const copiedEvents = events.map((event) => {
+            seq += 1;
+            return { ...event, seq, sessionId: childId };
+          });
+          for (const closer of syntheticClosers ?? []) {
+            seq += 1;
+            copiedEvents.push({
+              type: closer.type,
+              seq,
+              time: 1700000000000 + seq,
+              sessionId: childId,
+              schemaVersion: 1,
+              data: closer.data,
+            } as LiriEvent);
+          }
+          childEvents = copiedEvents;
           return { ok: true, copied: events.length };
         },
         deleteFork: async () => {
@@ -201,9 +250,9 @@ describe('新内核 fork（W4 对齐 DSH）', () => {
     expect(getSessionParent('s-child')).toBe('s-src');
     expect(deleted).toBe(0);
 
-    // 边界落在未闭合 turn 内：不建子会话、不登记血缘
+    // 边界落在未闭合 turn 内：成功 fork，子会话补 turn/end closer
     const openEvents = closedTurnEvents.slice(0, 5);
-    const invalidDeps = {
+    const openDeps = {
       ...deps,
       kernelFork: {
         ...deps.kernelFork,
@@ -212,13 +261,21 @@ describe('新内核 fork（W4 对齐 DSH）', () => {
       },
     };
     childSession = null;
-    const invalid = await forkSessionFrom(
+    const open = await forkSessionFrom(
       's-src',
-      { childId: 's-bad', boundary: 5 },
-      invalidDeps
+      { childId: 's-open', boundary: 5 },
+      openDeps
     );
-    expect(invalid.success).toBe(false);
-    expect(childSession).toBeNull();
-    expect(getSessionParent('s-bad')).toBeNull();
+    expect(open.success).toBe(true);
+    expect(open.boundary).toBe(5);
+    expect(open.copied).toBe(5);
+    expect(childSession).not.toBeNull();
+    expect(getSessionParent('s-open')).toBe('s-src');
+    expect(childEvents.map((e) => e.seq)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(childEvents[5]).toMatchObject({
+      type: 'turn/end',
+      sessionId: 's-open',
+      data: { turn: 2, finishReason: 'canceled' },
+    });
   });
 });

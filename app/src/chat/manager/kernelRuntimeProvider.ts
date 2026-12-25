@@ -404,12 +404,18 @@ export class KernelRuntimeProvider {
 
   async seedForkSession(
     childId: string,
-    events: readonly LiriEvent[]
+    events: readonly LiriEvent[],
+    syntheticClosers: readonly import('@modules/session/kernel/SessionFork').KernelForkSyntheticCloser[] = []
   ): Promise<{ ok: boolean; copied: number; error?: string }> {
     if (!this.getKernelStreamAppend() || !this.kernelPort) {
       return { ok: false, copied: 0, error: 'kernel runtime not enabled' };
     }
-    const result = await seedKernelFork(this.kernelPort, childId, events);
+    const result = await seedKernelFork(
+      this.kernelPort,
+      childId,
+      events,
+      syntheticClosers
+    );
     if (!result.ok) return result;
     if (this.policyStore) {
       try {
@@ -795,8 +801,12 @@ export function createGatewayKernelFork(
   return {
     isKernelSession: (sessionId) => provider.isKernelSession(sessionId),
     readEvents: (sessionId) => provider.readEventsForFork(sessionId),
-    seedFork: async ({ childId, events }) => {
-      const result = await provider.seedForkSession(childId, events);
+    seedFork: async ({ childId, events, syntheticClosers }) => {
+      const result = await provider.seedForkSession(
+        childId,
+        events,
+        syntheticClosers
+      );
       return {
         ok: result.ok,
         copied: result.copied,

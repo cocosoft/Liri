@@ -774,6 +774,14 @@ export async function handleListTTSProviders(
   }
 }
 
+/** Provider 可经 HTTP 更新的配置字段白名单（禁止 URL/可执行路径等越权字段） */
+const TTS_PROVIDER_CONFIG_WHITELIST: Record<string, readonly string[]> = {
+  edge: ['voice', 'rate', 'pitch'],
+  openai: ['apiKey', 'model', 'format'],
+  piper: ['defaultVoice', 'defaultSpeed', 'timeoutMs'],
+  command: [],
+};
+
 /**
  * 处理保存 TTS 提供者配置 POST /v1/tts/providers/:name/config
  */
@@ -784,7 +792,7 @@ export async function handleSaveProviderConfig(
 ): Promise<void> {
   try {
     const body = await readRequestBody(req);
-    const config = JSON.parse(body);
+    const rawConfig = JSON.parse(body);
 
     const { TTSRegistry } =
       await import('@openliri/service/services/voice/services/ttsProvider');
@@ -798,6 +806,44 @@ export async function handleSaveProviderConfig(
         })
       );
       return;
+    }
+
+    if (
+      !rawConfig ||
+      typeof rawConfig !== 'object' ||
+      Array.isArray(rawConfig)
+    ) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({ error: { message: '配置必须是 JSON 对象' } })
+      );
+      return;
+    }
+
+    const normalizedName = providerName.toLowerCase().replace(/tts$/, '');
+    const allowedFields = TTS_PROVIDER_CONFIG_WHITELIST[normalizedName] ?? [];
+    const disallowedFields = Object.keys(rawConfig).filter(
+      (key) => !allowedFields.includes(key)
+    );
+    if (disallowedFields.length > 0) {
+      logger.warn('拒绝更新 TTS Provider 非白名单配置字段', {
+        provider: providerName,
+        disallowedFields,
+      });
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          error: {
+            message: `不支持的配置字段: ${disallowedFields.join(', ')}`,
+          },
+        })
+      );
+      return;
+    }
+
+    const config: Record<string, unknown> = {};
+    for (const key of allowedFields) {
+      if (key in rawConfig) config[key] = rawConfig[key];
     }
 
     // 如果 provider 有 updateConfig 方法，调用之

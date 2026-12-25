@@ -11,11 +11,22 @@ import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
 import MarkdownRenderer from "../ChatArea/MarkdownRenderer";
 import {
   notebookService,
+  NotebookRequestError,
   type NotebookDetail,
+  type NotebookSearchHit,
   type NotebookSummary,
+  type NoteScope,
+  type NoteSnapshotMeta,
+  type TrashNoteMeta,
 } from "../../services/notebookService";
 import { isTauri } from "../../services/tauriProxy";
 import { handleClientError } from "@/utils/handleError";
+import {
+  clearNoteDraft,
+  draftDiffersFromBaseline,
+  readNoteDraft,
+  writeNoteDraft,
+} from "@/utils/notesDraft";
 import { toastInfo } from "../../stores/toastStore";
 
 const MD_RECENT_KEY = "liri-notes-open-md-paths";
@@ -31,6 +42,9 @@ function detailToSummary(detail: NotebookDetail): NotebookSummary {
     editable: detail.editable,
     isNote: detail.isNote,
     format: detail.format,
+    revision: detail.revision,
+    source: detail.source,
+    scope: detail.scope,
   };
 }
 
@@ -68,49 +82,97 @@ export default function NotesPage() {
   const [mdPath, setMdPath] = useState("");
   const [mdError, setMdError] = useState<string | null>(null);
   const [openingMd, setOpeningMd] = useState(false);
+  const [revision, setRevision] = useState<string | null>(null);
+  const [conflictServerNote, setConflictServerNote] =
+    useState<NotebookDetail | null>(null);
+  const [draftRecovered, setDraftRecovered] = useState(false);
+  const [searchHits, setSearchHits] = useState<NotebookSearchHit[] | null>(
+    null,
+  );
+  const [historySnapshots, setHistorySnapshots] = useState<
+    NoteSnapshotMeta[] | null
+  >(null);
+  const [trashItems, setTrashItems] = useState<TrashNoteMeta[] | null>(null);
+  const [panelBusy, setPanelBusy] = useState(false);
+  const [scopeFilter, setScopeFilter] = useState<NoteScope | "">("");
   const requestSeq = useRef(0);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const applyDetail = useCallback((detail: NotebookDetail) => {
+    setSelectedId(detail.id);
+    setEditingNew(false);
+    setTitle(detail.title);
+    setContent(detail.content);
+    setBaselineTitle(detail.title);
+    setBaselineContent(detail.content);
+    setEditable(detail.editable);
+    setRevision(detail.revision ?? null);
+    setConflictServerNote(null);
+  }, []);
+
+  const applyDraftIfAny = useCallback((detail: NotebookDetail): boolean => {
+    const draft = readNoteDraft(detail.id);
+    if (!draftDiffersFromBaseline(draft, detail.title, detail.content)) {
+      clearNoteDraft(detail.id);
+      setDraftRecovered(false);
+      return false;
+    }
+    setTitle(draft!.title);
+    setContent(draft!.content);
+    setDraftRecovered(true);
+    return true;
+  }, []);
 
   const startNewNote = useCallback(() => {
     requestSeq.current += 1;
     setSelectedId(null);
     setEditingNew(true);
-    setTitle("");
-    setContent("");
     setBaselineTitle("");
     setBaselineContent("");
     setEditable(true);
     setError(null);
-  }, []);
-
-  const loadDetail = useCallback(async (id: string) => {
-    const seq = ++requestSeq.current;
-    setError(null);
-    try {
-      const detail: NotebookDetail = await notebookService.getNote(id);
-      if (seq !== requestSeq.current) return;
-      setSelectedId(detail.id);
-      setEditingNew(false);
-      setTitle(detail.title);
-      setContent(detail.content);
-      setBaselineTitle(detail.title);
-      setBaselineContent(detail.content);
-      setEditable(detail.editable);
-    } catch (e) {
-      if (seq !== requestSeq.current) return;
-      setError(e instanceof Error ? e.message : String(e));
-      handleClientError(e, {
-        module: "views:NotesPage",
-        action: "loadDetail",
-      });
+    setRevision(null);
+    setConflictServerNote(null);
+    const draft = readNoteDraft(null);
+    if (draft) {
+      setTitle(draft.title);
+      setContent(draft.content);
+      setDraftRecovered(true);
+    } else {
+      setTitle("");
+      setContent("");
+      setDraftRecovered(false);
     }
   }, []);
+
+  const loadDetail = useCallback(
+    async (id: string) => {
+      const seq = ++requestSeq.current;
+      setError(null);
+      try {
+        const detail: NotebookDetail = await notebookService.getNote(id);
+        if (seq !== requestSeq.current) return;
+        applyDetail(detail);
+        applyDraftIfAny(detail);
+      } catch (e) {
+        if (seq !== requestSeq.current) return;
+        setError(e instanceof Error ? e.message : String(e));
+        handleClientError(e, {
+          module: "views:NotesPage",
+          action: "loadDetail",
+        });
+      }
+    },
+    [applyDetail, applyDraftIfAny],
+  );
 
   const refreshList = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const list = await notebookService.listNotes();
+      const list = await notebookService.listNotes(
+        scopeFilter ? { scope: scopeFilter } : undefined,
+      );
       let merged = list;
       try {
         const stored = JSON.parse(
@@ -146,54 +208,55 @@ export default function NotesPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [scopeFilter]);
 
-  const openMarkdownPath = useCallback(async (rawPath: string) => {
-    const trimmed = rawPath.trim();
-    if (!trimmed) return;
-    setOpeningMd(true);
-    setMdError(null);
-    setError(null);
-    try {
-      const detail = await notebookService.openMarkdown(trimmed);
-      const summary = detailToSummary(detail);
-      setNotes((prev) => [summary, ...prev.filter((n) => n.id !== detail.id)]);
-      requestSeq.current += 1;
-      setSelectedId(detail.id);
-      setEditingNew(false);
-      setTitle(detail.title);
-      setContent(detail.content);
-      setBaselineTitle(detail.title);
-      setBaselineContent(detail.content);
-      setEditable(detail.editable);
-      setMdDialogOpen(false);
-      setMdPath("");
+  const openMarkdownPath = useCallback(
+    async (rawPath: string) => {
+      const trimmed = rawPath.trim();
+      if (!trimmed) return;
+      setOpeningMd(true);
+      setMdError(null);
+      setError(null);
       try {
-        const stored = JSON.parse(
-          localStorage.getItem(MD_RECENT_KEY) ?? "[]",
-        ) as unknown;
-        const prev = Array.isArray(stored)
-          ? stored.filter((p): p is string => typeof p === "string")
-          : [];
-        const next = [
-          ...(summary.path ? [summary.path] : []),
-          ...prev.filter((p) => p !== summary.path),
-        ].slice(0, 20);
-        localStorage.setItem(MD_RECENT_KEY, JSON.stringify(next));
-      } catch {
-        // @ignore-catch — localStorage 不可用时仅在当前会话保留
+        const detail = await notebookService.openMarkdown(trimmed);
+        const summary = detailToSummary(detail);
+        setNotes((prev) => [
+          summary,
+          ...prev.filter((n) => n.id !== detail.id),
+        ]);
+        requestSeq.current += 1;
+        applyDetail(detail);
+        applyDraftIfAny(detail);
+        setMdDialogOpen(false);
+        setMdPath("");
+        try {
+          const stored = JSON.parse(
+            localStorage.getItem(MD_RECENT_KEY) ?? "[]",
+          ) as unknown;
+          const prev = Array.isArray(stored)
+            ? stored.filter((p): p is string => typeof p === "string")
+            : [];
+          const next = [
+            ...(summary.path ? [summary.path] : []),
+            ...prev.filter((p) => p !== summary.path),
+          ].slice(0, 20);
+          localStorage.setItem(MD_RECENT_KEY, JSON.stringify(next));
+        } catch {
+          // @ignore-catch — localStorage 不可用时仅在当前会话保留
+        }
+      } catch (e) {
+        const message = e instanceof Error ? e.message : String(e);
+        setMdError(message);
+        handleClientError(e, {
+          module: "views:NotesPage",
+          action: "openMarkdown",
+        });
+      } finally {
+        setOpeningMd(false);
       }
-    } catch (e) {
-      const message = e instanceof Error ? e.message : String(e);
-      setMdError(message);
-      handleClientError(e, {
-        module: "views:NotesPage",
-        action: "openMarkdown",
-      });
-    } finally {
-      setOpeningMd(false);
-    }
-  }, []);
+    },
+    [applyDetail, applyDraftIfAny],
+  );
 
   const handleOpenMdClick = async () => {
     if (isTauri) {
@@ -236,15 +299,47 @@ export default function NotesPage() {
 
   const activeNote = notes.find((n) => n.id === selectedId);
   const activeIsMarkdown = activeNote?.format === "markdown";
-  const filteredNotes = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return notes;
+
+  useEffect(() => {
+    const q = search.trim();
+    if (!q) {
+      setSearchHits(null);
+      return;
+    }
+    setSearchHits(null);
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      void notebookService
+        .searchNotes(q, scopeFilter || undefined)
+        .then((hits) => {
+          if (!cancelled) setSearchHits(hits);
+        })
+        .catch((e) => {
+          if (cancelled) return;
+          // 服务端搜索失败时退回本地标题/预览过滤
+          handleClientError(e, {
+            module: "views:NotesPage",
+            action: "search",
+          });
+        });
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [search, scopeFilter]);
+
+  const filteredNotes = useMemo<NotebookSearchHit[]>(() => {
+    const rawQuery = search.trim();
+    if (!rawQuery) return notes;
+    if (searchHits) return searchHits;
+    const q = rawQuery.toLowerCase();
     return notes.filter(
       (n) =>
         n.title.toLowerCase().includes(q) ||
         n.preview.toLowerCase().includes(q),
     );
-  }, [notes, search]);
+  }, [notes, search, searchHits]);
 
   const isDirty = editingNew
     ? title.trim().length > 0 || content.trim().length > 0
@@ -255,62 +350,85 @@ export default function NotesPage() {
     (isDirty || editingNew) &&
     (title.trim().length > 0 || content.trim().length > 0);
 
-  const handleSave = useCallback(async () => {
-    if (saving || !editable) return;
-    const trimmedContent = content;
-    const firstLine =
-      trimmedContent
-        .split("\n")
-        .map((line) => line.trim())
-        .find((line) => line.length > 0) ?? "";
-    const derivedTitle = firstLine
-      .replace(/^#+\s*/, "")
-      .replace(/[*_`>~-]/g, "")
-      .trim()
-      .slice(0, 30);
-    const trimmedTitle = title.trim() || derivedTitle;
-    if (!trimmedTitle && trimmedContent.trim().length === 0) return;
-    setSaving(true);
-    setError(null);
-    try {
-      const saved =
-        editingNew || !selectedId
-          ? await notebookService.createNote({
-              title: trimmedTitle,
-              content: trimmedContent,
-            })
-          : await notebookService.updateNote(selectedId, {
-              title: trimmedTitle,
-              content: trimmedContent,
-            });
-      setSelectedId(saved.id);
-      setEditingNew(false);
-      setTitle(saved.title);
-      setContent(saved.content);
-      setBaselineTitle(saved.title);
-      setBaselineContent(saved.content);
-      setEditable(saved.editable);
-      toastInfo(t("notebookNotes.saved"));
-      await refreshList();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-      handleClientError(e, {
-        module: "views:NotesPage",
-        action: "save",
-      });
-    } finally {
-      setSaving(false);
+  // 未保存草稿按笔记 id 持久化：切页/断线后重新打开可恢复
+  useEffect(() => {
+    if (selectedId === null && !editingNew) return;
+    if (isDirty) {
+      writeNoteDraft(selectedId, { title, content });
+    } else {
+      clearNoteDraft(selectedId);
     }
-  }, [
-    saving,
-    editable,
-    title,
-    content,
-    editingNew,
-    selectedId,
-    refreshList,
-    t,
-  ]);
+  }, [selectedId, editingNew, isDirty, title, content]);
+
+  const handleSave = useCallback(
+    async (forceRevision?: string) => {
+      if (saving || !editable) return;
+      const trimmedContent = content;
+      const firstLine =
+        trimmedContent
+          .split("\n")
+          .map((line) => line.trim())
+          .find((line) => line.length > 0) ?? "";
+      const derivedTitle = firstLine
+        .replace(/^#+\s*/, "")
+        .replace(/[*_`>~-]/g, "")
+        .trim()
+        .slice(0, 30);
+      const trimmedTitle = title.trim() || derivedTitle;
+      if (!trimmedTitle && trimmedContent.trim().length === 0) return;
+      setSaving(true);
+      setError(null);
+      try {
+        const previousKey = editingNew || !selectedId ? null : selectedId;
+        const expectedRevision = forceRevision ?? revision ?? undefined;
+        const saved =
+          editingNew || !selectedId
+            ? await notebookService.createNote({
+                title: trimmedTitle,
+                content: trimmedContent,
+              })
+            : await notebookService.updateNote(selectedId, {
+                title: trimmedTitle,
+                content: trimmedContent,
+                expectedRevision,
+              });
+        clearNoteDraft(previousKey);
+        clearNoteDraft(saved.id);
+        setDraftRecovered(false);
+        applyDetail(saved);
+        toastInfo(t("notebookNotes.saved"));
+        await refreshList();
+      } catch (e) {
+        if (e instanceof NotebookRequestError && e.status === 409) {
+          const payload = e.payload as
+            { notebook?: NotebookDetail } | undefined;
+          if (payload?.notebook) {
+            setConflictServerNote(payload.notebook);
+            return;
+          }
+        }
+        setError(e instanceof Error ? e.message : String(e));
+        handleClientError(e, {
+          module: "views:NotesPage",
+          action: "save",
+        });
+      } finally {
+        setSaving(false);
+      }
+    },
+    [
+      saving,
+      editable,
+      title,
+      content,
+      editingNew,
+      selectedId,
+      revision,
+      applyDetail,
+      refreshList,
+      t,
+    ],
+  );
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -330,6 +448,7 @@ export default function NotesPage() {
     setError(null);
     try {
       await notebookService.deleteNote(selectedId);
+      clearNoteDraft(selectedId);
       toastInfo(t("notebookNotes.deleted"));
       const list = await refreshList();
       if (list.length > 0) {
@@ -346,6 +465,95 @@ export default function NotesPage() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const openHistory = async () => {
+    if (!selectedId || editingNew) return;
+    setError(null);
+    try {
+      setHistorySnapshots(await notebookService.listSnapshots(selectedId));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      handleClientError(e, {
+        module: "views:NotesPage",
+        action: "listSnapshots",
+      });
+    }
+  };
+
+  const handleRestoreSnapshot = async (snapshotId: string) => {
+    if (!selectedId || panelBusy) return;
+    setPanelBusy(true);
+    setError(null);
+    try {
+      const restored = await notebookService.restoreSnapshot(
+        selectedId,
+        snapshotId,
+      );
+      applyDetail(restored);
+      clearNoteDraft(restored.id);
+      setDraftRecovered(false);
+      toastInfo(t("notebookNotes.historyRestored"));
+      setHistorySnapshots(await notebookService.listSnapshots(restored.id));
+      await refreshList();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      handleClientError(e, {
+        module: "views:NotesPage",
+        action: "restoreSnapshot",
+      });
+    } finally {
+      setPanelBusy(false);
+    }
+  };
+
+  const openTrash = async () => {
+    setError(null);
+    try {
+      setTrashItems(await notebookService.listTrash());
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      handleClientError(e, {
+        module: "views:NotesPage",
+        action: "listTrash",
+      });
+    }
+  };
+
+  const handleRestoreTrash = async (trashId: string) => {
+    if (panelBusy) return;
+    setPanelBusy(true);
+    setError(null);
+    try {
+      await notebookService.restoreTrash(trashId);
+      toastInfo(t("notebookNotes.trashRestored"));
+      setTrashItems(await notebookService.listTrash());
+      const list = await refreshList();
+      if (list.length > 0) void loadDetail(list[0].id);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      handleClientError(e, {
+        module: "views:NotesPage",
+        action: "restoreTrash",
+      });
+    } finally {
+      setPanelBusy(false);
+    }
+  };
+
+  const handleExportMarkdown = () => {
+    const safeTitle = (title.trim() || activeNote?.title || "note")
+      .replace(/[\\/:*?"<>|]+/g, "_")
+      .slice(0, 60);
+    const blob = new Blob([content], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `${safeTitle || "note"}.md`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
   };
 
   const applyFormat = (action: FormatAction) => {
@@ -495,6 +703,22 @@ export default function NotesPage() {
             {t("notebookNotes.openMd")}
           </button>
           <button
+            onClick={() => void openHistory()}
+            disabled={!selectedId || editingNew || panelBusy}
+            data-testid="notes-history-open"
+            className="rounded-md border border-gray-200 px-2.5 py-1.5 text-xs text-gray-600 transition-colors hover:bg-gray-100 disabled:opacity-50 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700"
+          >
+            {t("notebookNotes.history")}
+          </button>
+          <button
+            onClick={() => void openTrash()}
+            disabled={panelBusy}
+            data-testid="notes-trash-open"
+            className="rounded-md border border-gray-200 px-2.5 py-1.5 text-xs text-gray-600 transition-colors hover:bg-gray-100 disabled:opacity-50 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700"
+          >
+            {t("notebookNotes.trash")}
+          </button>
+          <button
             onClick={() => void refreshList()}
             disabled={loading}
             className="rounded-md px-2.5 py-1.5 text-xs text-gray-500 transition-colors hover:bg-gray-100 disabled:opacity-50 dark:text-gray-400 dark:hover:bg-gray-700"
@@ -516,13 +740,27 @@ export default function NotesPage() {
           <div className="border-b border-gray-200 px-3 py-2 text-xs font-medium text-gray-500 dark:border-gray-700 dark:text-gray-400">
             {t("notebookNotes.listTitle")}
           </div>
-          <div className="border-b border-gray-200 p-2 dark:border-gray-700">
+          <div className="space-y-2 border-b border-gray-200 p-2 dark:border-gray-700">
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t("notebookNotes.searchPlaceholder")}
               className="w-full rounded-md border border-gray-200 bg-gray-50 px-2.5 py-1.5 text-xs text-gray-700 outline-none focus:border-blue-400 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-200"
             />
+            <select
+              value={scopeFilter}
+              onChange={(e) => setScopeFilter(e.target.value as NoteScope | "")}
+              data-testid="notes-scope-filter"
+              aria-label={t("notebookNotes.scopeAll")}
+              className="w-full rounded-md border border-gray-200 bg-gray-50 px-2.5 py-1.5 text-xs text-gray-700 outline-none focus:border-blue-400 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-200"
+            >
+              <option value="">{t("notebookNotes.scopeAll")}</option>
+              <option value="user">{t("notebookNotes.scopeUser")}</option>
+              <option value="workspace">
+                {t("notebookNotes.scopeWorkspace")}
+              </option>
+              <option value="session">{t("notebookNotes.scopeSession")}</option>
+            </select>
           </div>
           <div className="flex-1 space-y-1 overflow-y-auto p-2">
             {loading && notes.length === 0 ? (
@@ -571,7 +809,9 @@ export default function NotesPage() {
                     )}
                   </div>
                   <div className="mt-0.5 truncate text-[11px] text-gray-400 dark:text-gray-500">
-                    {note.preview || t("notebookNotes.previewEmpty")}
+                    {note.snippet ||
+                      note.preview ||
+                      t("notebookNotes.previewEmpty")}
                   </div>
                 </button>
               ))
@@ -618,6 +858,63 @@ export default function NotesPage() {
             {error && (
               <div className="rounded bg-red-50 px-2 py-1.5 text-xs text-red-600 dark:bg-red-900/30 dark:text-red-300">
                 {error}
+              </div>
+            )}
+            {conflictServerNote && (
+              <div
+                data-testid="notes-conflict-banner"
+                className="flex flex-wrap items-center gap-2 rounded bg-amber-50 px-2 py-1.5 text-xs text-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
+              >
+                <span className="flex-1">
+                  {t("notebookNotes.conflictTitle")}
+                </span>
+                <button
+                  type="button"
+                  data-testid="notes-conflict-reload"
+                  onClick={() => {
+                    applyDetail(conflictServerNote);
+                    clearNoteDraft(conflictServerNote.id);
+                    setDraftRecovered(false);
+                  }}
+                  className="rounded border border-amber-300 px-2 py-1 hover:bg-amber-100 dark:border-amber-700 dark:hover:bg-amber-900/50"
+                >
+                  {t("notebookNotes.conflictReload")}
+                </button>
+                <button
+                  type="button"
+                  data-testid="notes-conflict-overwrite"
+                  onClick={() => {
+                    const serverRevision = conflictServerNote.revision;
+                    setConflictServerNote(null);
+                    void handleSave(serverRevision);
+                  }}
+                  className="rounded bg-amber-600 px-2 py-1 text-white hover:bg-amber-700"
+                >
+                  {t("notebookNotes.conflictOverwrite")}
+                </button>
+              </div>
+            )}
+            {draftRecovered && (
+              <div
+                data-testid="notes-draft-banner"
+                className="flex flex-wrap items-center gap-2 rounded bg-blue-50 px-2 py-1.5 text-xs text-blue-700 dark:bg-blue-900/30 dark:text-blue-300"
+              >
+                <span className="flex-1">
+                  {t("notebookNotes.draftRecovered")}
+                </span>
+                <button
+                  type="button"
+                  data-testid="notes-draft-discard"
+                  onClick={() => {
+                    setTitle(baselineTitle);
+                    setContent(baselineContent);
+                    setDraftRecovered(false);
+                    clearNoteDraft(selectedId);
+                  }}
+                  className="rounded border border-blue-300 px-2 py-1 hover:bg-blue-100 dark:border-blue-700 dark:hover:bg-blue-900/50"
+                >
+                  {t("notebookNotes.draftDiscard")}
+                </button>
               </div>
             )}
             <input
@@ -677,15 +974,26 @@ export default function NotesPage() {
               <span>{t("notebookNotes.saveShortcut")}</span>
             </div>
             <div className="flex shrink-0 items-center gap-2">
-              {selectedId && !editingNew && activeNote?.isNote && (
-                <button
-                  onClick={() => void handleDelete()}
-                  disabled={saving}
-                  className="rounded-lg px-3 py-1.5 text-sm text-red-500 transition-colors hover:bg-red-50 disabled:opacity-50 dark:hover:bg-red-900/20"
-                >
-                  {t("notebookNotes.delete")}
-                </button>
-              )}
+              <button
+                onClick={handleExportMarkdown}
+                disabled={!content.trim()}
+                data-testid="notes-export-md"
+                className="rounded-lg px-3 py-1.5 text-sm text-gray-600 transition-colors hover:bg-gray-100 disabled:opacity-50 dark:text-gray-300 dark:hover:bg-gray-700"
+              >
+                {t("notebookNotes.exportMd")}
+              </button>
+              {selectedId &&
+                !editingNew &&
+                activeNote &&
+                (activeNote.isNote || activeNote.format === "markdown") && (
+                  <button
+                    onClick={() => void handleDelete()}
+                    disabled={saving}
+                    className="rounded-lg px-3 py-1.5 text-sm text-red-500 transition-colors hover:bg-red-50 disabled:opacity-50 dark:hover:bg-red-900/20"
+                  >
+                    {t("notebookNotes.delete")}
+                  </button>
+                )}
               <button
                 onClick={() => void handleSave()}
                 disabled={!canSave}
@@ -754,6 +1062,130 @@ export default function NotesPage() {
                 {openingMd
                   ? t("notebookNotes.mdOpening")
                   : t("notebookNotes.openMd")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {historySnapshots !== null && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4"
+          onClick={() => setHistorySnapshots(null)}
+          data-testid="notes-history-dialog"
+        >
+          <div
+            className="flex max-h-[70vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-2xl dark:border-gray-700 dark:bg-gray-800"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="border-b border-gray-200 px-4 py-3 dark:border-gray-700">
+              <h2 className="text-sm font-semibold text-gray-900 dark:text-gray-100">
+                {t("notebookNotes.historyTitle")}
+              </h2>
+            </div>
+            <div className="flex-1 overflow-y-auto p-2">
+              {historySnapshots.length === 0 ? (
+                <div className="px-2 py-3 text-xs text-gray-400">
+                  {t("notebookNotes.historyEmpty")}
+                </div>
+              ) : (
+                historySnapshots.map((snap) => (
+                  <div
+                    key={snap.snapshotId}
+                    className="flex items-center justify-between gap-2 rounded-md border-b border-gray-100 px-2 py-2 last:border-b-0 dark:border-gray-700"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-medium text-gray-800 dark:text-gray-100">
+                        {snap.title}
+                      </div>
+                      <div className="text-[11px] text-gray-400 dark:text-gray-500">
+                        {new Date(snap.savedAt).toLocaleString()} ·{" "}
+                        {t("notebookNotes.historySize", { size: snap.size })}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={panelBusy}
+                      data-testid={`notes-history-restore-${snap.snapshotId}`}
+                      onClick={() =>
+                        void handleRestoreSnapshot(snap.snapshotId)
+                      }
+                      className="shrink-0 rounded-md bg-blue-600 px-2.5 py-1 text-xs text-white hover:bg-blue-700 disabled:opacity-50"
+                    >
+                      {t("notebookNotes.historyRestore")}
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+            <div className="flex justify-end border-t border-gray-200 px-4 py-3 dark:border-gray-700">
+              <button
+                onClick={() => setHistorySnapshots(null)}
+                className="rounded-lg px-3 py-1.5 text-sm text-gray-600 transition-colors hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"
+              >
+                {t("notebookNotes.close")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {trashItems !== null && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4"
+          onClick={() => setTrashItems(null)}
+          data-testid="notes-trash-dialog"
+        >
+          <div
+            className="flex max-h-[70vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-2xl dark:border-gray-700 dark:bg-gray-800"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="border-b border-gray-200 px-4 py-3 dark:border-gray-700">
+              <h2 className="text-sm font-semibold text-gray-900 dark:text-gray-100">
+                {t("notebookNotes.trashTitle")}
+              </h2>
+            </div>
+            <div className="flex-1 overflow-y-auto p-2">
+              {trashItems.length === 0 ? (
+                <div className="px-2 py-3 text-xs text-gray-400">
+                  {t("notebookNotes.trashEmpty")}
+                </div>
+              ) : (
+                trashItems.map((item) => (
+                  <div
+                    key={item.trashId}
+                    className="flex items-center justify-between gap-2 rounded-md border-b border-gray-100 px-2 py-2 last:border-b-0 dark:border-gray-700"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-medium text-gray-800 dark:text-gray-100">
+                        {item.title}
+                      </div>
+                      <div className="text-[11px] text-gray-400 dark:text-gray-500">
+                        {new Date(item.deletedAt).toLocaleString()} ·{" "}
+                        {item.format === "markdown"
+                          ? "MD"
+                          : t("notebookNotes.notebookBadge")}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={panelBusy}
+                      data-testid={`notes-trash-restore-${item.trashId}`}
+                      onClick={() => void handleRestoreTrash(item.trashId)}
+                      className="shrink-0 rounded-md bg-blue-600 px-2.5 py-1 text-xs text-white hover:bg-blue-700 disabled:opacity-50"
+                    >
+                      {t("notebookNotes.trashRestore")}
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+            <div className="flex justify-end border-t border-gray-200 px-4 py-3 dark:border-gray-700">
+              <button
+                onClick={() => setTrashItems(null)}
+                className="rounded-lg px-3 py-1.5 text-sm text-gray-600 transition-colors hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"
+              >
+                {t("notebookNotes.close")}
               </button>
             </div>
           </div>

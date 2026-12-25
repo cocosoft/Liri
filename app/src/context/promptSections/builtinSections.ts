@@ -520,6 +520,42 @@ ${overlay}`;
     'Knowledge digest updated periodically, cache 5min'
   ),
 
+  // 2026-12-25（Task 4）：按当前查询检索笔记并注入摘要；空查询/无命中整段省略。
+  // 动态导入 tool-code，避免把代码工具包静态拉进启动面（注意：可在首轮后缓存模块）。
+  notesContext: DANGEROUS_uncachedSystemPromptSection(
+    'notesContext',
+    async () => {
+      const query = getCurrentKnowledgeQuery();
+      if (!query?.trim()) return null;
+      try {
+        const { searchNotesInStore } = await import('@openliri/tool-code');
+        const hits = searchNotesInStore(query, 3);
+        if (hits.length === 0) return null;
+        const lines: string[] = ['## 相关笔记'];
+        for (const hit of hits) {
+          const location =
+            hit.path ?? (hit.notebookId ? `notebook:${hit.notebookId}` : '');
+          const snippet = (hit.snippet ?? '').slice(0, 140);
+          lines.push(
+            `- [${hit.title}]${location ? ` (${location})` : ''}: ${snippet}`
+          );
+        }
+        lines.push(
+          '> 需要更多内容时可调用 notebook 工具的 search 动作检索笔记。'
+        );
+        const text = lines.join('\n');
+        const MAX_CHARS = 1200;
+        return text.length > MAX_CHARS
+          ? `${text.slice(0, MAX_CHARS)}\n...(已截断)`
+          : text;
+      } catch {
+        // @ignore-catch — 笔记检索失败时省略该段，不阻断 prompt 组装
+        return null;
+      }
+    },
+    'Notes relevance depends on current conversation context'
+  ),
+
   // S6 / issue #13（2026-10-29）：知识域清单 —— 让模型知道「有哪些域」，
   // 但**只列元数据**（name/label/description），不灌任何域内正文（wikis 由检索侧按需取）。
   // 零域 ⇒ 整段省略（返回 null，不产生空标题）。不缓存：域的 create 无失效钩子。

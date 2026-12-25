@@ -92,6 +92,21 @@ describe('vision_worker.py JSON-RPC 协议', () => {
         params: { image_path: missingImage },
       }),
       JSON.stringify({
+        id: 'o',
+        method: 'ocr',
+        params: { image_path: missingImage },
+      }),
+      JSON.stringify({
+        id: 'obj',
+        method: 'object_detection',
+        params: { image_path: missingImage },
+      }),
+      JSON.stringify({
+        id: 'sim',
+        method: 'image_similarity',
+        params: { image_path: missingImage, labels: ['cat', 'dog'] },
+      }),
+      JSON.stringify({
         id: 'f',
         method: 'extract_frames',
         params: { video_path: missingVideo },
@@ -123,6 +138,19 @@ describe('vision_worker.py JSON-RPC 协议', () => {
       error: { code: 'FILE_NOT_FOUND' },
     });
     expect(byId.get('d')).toMatchObject({
+      success: false,
+      error: { code: 'FILE_NOT_FOUND' },
+    });
+    // 缺文件必须先归 FILE_NOT_FOUND，不得先报 MODEL_NOT_INSTALLED
+    expect(byId.get('o')).toMatchObject({
+      success: false,
+      error: { code: 'FILE_NOT_FOUND' },
+    });
+    expect(byId.get('obj')).toMatchObject({
+      success: false,
+      error: { code: 'FILE_NOT_FOUND' },
+    });
+    expect(byId.get('sim')).toMatchObject({
       success: false,
       error: { code: 'FILE_NOT_FOUND' },
     });

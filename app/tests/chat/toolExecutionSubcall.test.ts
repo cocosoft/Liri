@@ -10,6 +10,8 @@ function makeService(options: {
   toolExists?: boolean;
   permissionOutcome?: Record<string, unknown>;
   onExecute?: (params: unknown, ctx: unknown) => Promise<unknown>;
+  workspacePath?: () => string | null;
+  workspaceRoots?: () => string[];
 }) {
   let approvalSubmissions = 0;
   let permissionCalls = 0;
@@ -48,10 +50,11 @@ function makeService(options: {
       approvalSubmissions += 1;
       return 'inbox-should-not-exist';
     },
-    getSessionWorkspacePath: () => null,
+    getSessionWorkspacePath: () => (options.workspacePath ? options.workspacePath() : null),
     getSessionWorkspaceId: () => undefined,
     isCommandApproved: async () => false,
-    getSessionWorkspaceRoots: () => [],
+    getSessionWorkspaceRoots: () =>
+      options.workspaceRoots ? options.workspaceRoots() : [],
     getSessionSandboxPermissionLevel: () => undefined,
     getSessionPermissionMode: () => undefined,
     getSessionApprovalMode: () => 'ask',
@@ -145,6 +148,47 @@ describe('ToolExecutionService.executeSubToolCall（PTC 子调用）', () => {
     });
     expect(out.ok).toBe(false);
     expect(out.errorCode).toBe('PERMISSION_DENIED');
+  });
+
+  it('工作区切换（workspaceSnapshot 与当前会话根不一致）⇒ WORKSPACE_CHANGED，且不进入权限链', async () => {
+    const { service, state } = makeService({
+      workspacePath: () => '/ws-new',
+      workspaceRoots: () => ['/ws-new'],
+    });
+    const out = await service.executeSubToolCall({
+      parentToolCallId: 'parent-1',
+      parentContext: {
+        ...(parentContext as Record<string, unknown>),
+        workspaceSnapshot: { workspacePath: '/ws-old', workspaceRoots: ['/ws-old'] },
+      } as never,
+      toolName: 'file_read',
+      args: { file_path: '/ws-new/a.txt' },
+      sessionId: 'sess-subcall',
+      toolCallId: 'parent-1:ptc:5',
+    });
+    expect(out.ok).toBe(false);
+    expect(out.errorCode).toBe('WORKSPACE_CHANGED');
+    expect(String(out.error)).toContain('WORKSPACE_CHANGED');
+    expect(state().permissionCalls).toBe(0);
+  });
+
+  it('工作区未切换（path/roots 一致）⇒ 正常执行', async () => {
+    const { service } = makeService({
+      workspacePath: () => '/ws-same',
+      workspaceRoots: () => ['/ws-same'],
+    });
+    const out = await service.executeSubToolCall({
+      parentToolCallId: 'parent-1',
+      parentContext: {
+        ...(parentContext as Record<string, unknown>),
+        workspaceSnapshot: { workspacePath: '/ws-same', workspaceRoots: ['/ws-same'] },
+      } as never,
+      toolName: 'file_read',
+      args: { file_path: '/ws-same/a.txt' },
+      sessionId: 'sess-subcall',
+      toolCallId: 'parent-1:ptc:6',
+    });
+    expect(out.ok).toBe(true);
   });
 
   it('子调用 context 透传 parentContext.visibleToolNames', async () => {

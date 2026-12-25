@@ -45,6 +45,10 @@ import {
   buildLessonSection,
   buildPromptSnippetSection,
 } from '@modules/context';
+import {
+  createPtcPromptSections,
+  type PtcToolDefinitionLike,
+} from './ptcPromptSections';
 
 const logger = getLogger('chat:context-pipeline');
 
@@ -259,7 +263,13 @@ export async function assembleContextualSystemPrompt(
    * 越界守卫按策略走确认（真机 demand：2 次 ask 全来自写到 `E:\…\PY_APP\index.html`）。
    * 只在解析出**显式工作区**时注入；裸会话的 cwd 由运行形态决定，不给出不实基准。
    */
-  getSessionWorkspacePath?: (sessionId: string) => string | undefined
+  getSessionWorkspacePath?: (sessionId: string) => string | undefined,
+  /**
+   * PTC（Phase 2）：本轮最终模型工具定义（`toolDefinitions`，重放为快照）。
+   * 仅当 `CODE_MODE_PTC` 开启且 `code_run` 本轮可见时注入 `ptcContract`/`ptcSdk` 动态段；
+   * 缺省 / 开关关 ⇒ 零注入（逐字等价）。
+   */
+  ptcToolDefinitions?: readonly PtcToolDefinitionLike[]
 ): Promise<string> {
   const providerId = llmClient?.getProviderId() || '';
   // 本地模型判定：baseUrl 指向 localhost/127.0.0.1 → 启用精简 system prompt
@@ -455,6 +465,12 @@ export async function assembleContextualSystemPrompt(
   });
   if (lessonSection) {
     extraDynamicSections.push(lessonSection);
+  }
+
+  // PTC（Phase 2）：SDK/契约段走 extraDynamicSections 旁路（段名不在 manifest ⇒ 不进
+  // 六级覆盖链；已做与最终 buildSystemPrompt 同源的清洗/注入预检，critical 时丢 SDK 段）。
+  for (const section of createPtcPromptSections(ptcToolDefinitions)) {
+    extraDynamicSections.push(section);
   }
 
   // A3：可改写链首个消费方 —— 片段注入（无监听器 ⇒ 直通，零行为变化；失败降级为不注入）

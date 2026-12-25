@@ -284,6 +284,7 @@ export async function runCodeRunnerWithLandlock(
     bridge: opts.bridge,
     timeoutMs: opts.timeoutMs,
     signal: opts.signal,
+    maxRssMb: opts.maxRssMb,
   });
 
   const initFailure = resolveSandboxInitFailure({ config, result });

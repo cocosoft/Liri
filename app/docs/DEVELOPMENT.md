@@ -10,7 +10,7 @@ Liri/app/
 │   ├── analytics/        # 分析系统
 │   ├── bootstrap/        # 启动引导
 │   ├── bridge/           # 桥接层（CLI/REPL）
-│   ├── buddy/            # 伙伴系统
+│   ├── ui/buddy/         # 伙伴 UI 组件（伙伴领域逻辑在 packages/buddy）
 │   ├── cache/            # 缓存系统
 │   ├── channels/         # 消息渠道
 │   ├── chat/             # 聊天功能

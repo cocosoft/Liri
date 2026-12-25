@@ -125,8 +125,16 @@ describe('门禁：KnowledgeGraph 的读写 SQL 不许漏 owner_key', () => {
       ),
       'utf8'
     );
+    const maintenanceSrc = readFileSync(
+      new URL(
+        '../../../packages/knowledge/src/knowledge/graph/kgMaintenance.ts',
+        import.meta.url
+      ),
+      'utf8'
+    );
+    const sqlSource = `${src}\n${maintenanceSrc}`;
     const templates = [
-      ...src.matchAll(/`[^`]*\$\{KG_EDGES_TABLE\}[^`]*`/g),
+      ...sqlSource.matchAll(/`[^`]*\$\{KG_EDGES_TABLE\}[^`]*`/g),
     ].map((m) => m[0]);
     const rowSql = templates.filter((sql) =>
       /\b(SELECT|INSERT|UPDATE|DELETE)\b/.test(sql)
@@ -146,7 +154,8 @@ describe('门禁：KnowledgeGraph 的读写 SQL 不许漏 owner_key', () => {
 
     // 动态 WHERE 的归属条件必须是起手条件（两处：queryEdges / cleanupOrphans）
     expect(
-      src.match(/const conditions: string\[\] = \['owner_key = \?'\];/g)?.length
+      sqlSource.match(/const conditions: string\[\] = \['owner_key = \?'\];/g)
+        ?.length
     ).toBe(2);
     const schemaSrc = readFileSync(
       new URL(

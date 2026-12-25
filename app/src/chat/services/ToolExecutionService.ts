@@ -308,6 +308,48 @@ export function resolveToolReportedMs(data: unknown): number | undefined {
  *  ToolExecutionDeps — 服务依赖接口
  * =================================================================== */
 
+/**
+ * PTC（Phase 3）：工作区快照是否已变化（path 或 roots 任一不同即 true）。
+ * path 归一化：null/undefined 等价；roots 按排序后逐项比较（顺序无关）。
+ */
+export function isWorkspaceSnapshotChanged(
+  snapshot: ToolUseContext['workspaceSnapshot'] | undefined,
+  currentPath: string | null | undefined,
+  currentRoots: readonly string[] | undefined
+): boolean {
+  if (!snapshot) return false;
+  const prevPath = snapshot.workspacePath ?? null;
+  const nextPath = currentPath ?? null;
+  if (prevPath !== nextPath) return true;
+  const prevRoots = [...(snapshot.workspaceRoots ?? [])].sort();
+  const next = [...(currentRoots ?? [])].sort();
+  if (prevRoots.length !== next.length) return true;
+  return prevRoots.some((root, i) => root !== next[i]);
+}
+
+/** PTC 子调用执行请求（供 `code_run` 经宿主端口注入） */
+export interface ToolSubcallRequest {
+  parentToolCallId: string;
+  parentContext: ToolUseContext;
+  toolName: string;
+  args: Record<string, unknown>;
+  sessionId?: string;
+  toolCallId: string;
+  onProgress?: (progress: {
+    toolUseID: string;
+    data: Record<string, unknown>;
+  }) => void;
+}
+
+/** PTC 子调用结构化结果（与 `CodeRunnerBridge` 约定对齐） */
+export interface ToolSubcallOutcome {
+  ok: boolean;
+  result?: unknown;
+  error?: string;
+  errorCode?: string;
+  failureKind?: ToolFailureKind;
+}
+
 export interface ToolExecutionDeps {
   getToolRegistry: () => unknown;
   getToolIntegration: () => ToolIntegration | null;
@@ -778,25 +820,50 @@ export class ToolExecutionService {
    * - 命中 `ask` 不建审批卡（`suppressApproval`）⇒ 返回 `APPROVAL_REQUIRED`；
    * - 不写顶层 tool/result 消息、不触发顶层审批/通知事件；
    * - 供 `code_run` 的 `tools.*` / `__liriRuntime.callTool` 经宿主注入调用。
+   *
+   * Phase 2：外层统一记录子调用指标（次数/耗时/成败/入参字节，不落参数原文）。
    */
-  async executeSubToolCall(req: {
-    parentToolCallId: string;
-    parentContext: ToolUseContext;
-    toolName: string;
-    args: Record<string, unknown>;
-    sessionId?: string;
-    toolCallId: string;
-    onProgress?: (progress: {
-      toolUseID: string;
-      data: Record<string, unknown>;
-    }) => void;
-  }): Promise<{
-    ok: boolean;
-    result?: unknown;
-    error?: string;
-    errorCode?: string;
-    failureKind?: ToolFailureKind;
-  }> {
+  async executeSubToolCall(
+    req: ToolSubcallRequest
+  ): Promise<ToolSubcallOutcome> {
+    const startedAt = Date.now();
+    const inputJson = JSON.stringify(req.args ?? {});
+    let ok = false;
+    try {
+      const outcome = await this._executeSubToolCallInner(req);
+      ok = outcome.ok;
+      return outcome;
+    } finally {
+      recordToolInvocation({
+        toolName: req.toolName,
+        durationMs: Date.now() - startedAt,
+        success: ok,
+        inputBytes: inputJson.length,
+        estimatedTokens: estimateTokens(inputJson),
+      });
+    }
+  }
+
+  private async _executeSubToolCallInner(
+    req: ToolSubcallRequest
+  ): Promise<ToolSubcallOutcome> {
+    // PTC Phase 3：子调用前校验会话工作区未切换（切换即中止，不执行子调用）
+    if (
+      isWorkspaceSnapshotChanged(
+        req.parentContext.workspaceSnapshot,
+        this.deps.getSessionWorkspacePath(req.sessionId),
+        this.deps.getSessionWorkspaceRoots?.(req.sessionId) ?? []
+      )
+    ) {
+      return {
+        ok: false,
+        error:
+          'WORKSPACE_CHANGED: session workspace changed during code_run; aborting program',
+        errorCode: 'WORKSPACE_CHANGED',
+        failureKind: 'permission_denied',
+      };
+    }
+
     const toolCall: ToolCall = {
       id: req.toolCallId,
       name: req.toolName,
@@ -964,6 +1031,9 @@ export class ToolExecutionService {
       ...(parentAbort ? { abortController: parentAbort } : {}),
       ...(req.parentContext.visibleToolNames
         ? { visibleToolNames: req.parentContext.visibleToolNames }
+        : {}),
+      ...(req.parentContext.workspaceSnapshot
+        ? { workspaceSnapshot: req.parentContext.workspaceSnapshot }
         : {}),
     };
 
@@ -1488,6 +1558,14 @@ export class ToolExecutionService {
           sessionId: toolCall.sessionId,
           // PTC：本轮模型可见工具面（供 code_run 冻结 pinned 快照）
           ...(visibleToolNames ? { visibleToolNames } : {}),
+          // PTC Phase 3：工作区快照（子调用前比对，切换即中止程序）
+          workspaceSnapshot: {
+            ...(sessionWorkspacePath
+              ? { workspacePath: sessionWorkspacePath }
+              : {}),
+            workspaceRoots:
+              this.deps.getSessionWorkspaceRoots?.(toolCall.sessionId) ?? [],
+          },
           // Q3（2026-11-28）：`bypass` 档把"已自动放行"透传给工具 —— 工具内的 **ask 级**
           // 拦截（requireApproval）随之跳过；deny / 硬拦截一律照跑（工具侧既有实现）。
           // 其余档位不注入（`dontAsk` 不得自动执行需要确认的操作）。

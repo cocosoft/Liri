@@ -10,14 +10,8 @@
 export const DEFAULT_BADGE_COLOR =
   "bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300";
 
-/** 伙伴互动动作清单（顺序即 UI 展示顺序） */
-export const BUDDY_INTERACTIONS = [
-  "pet",
-  "feed",
-  "play",
-  "praise",
-  "scold",
-] as const;
+/** 伙伴互动动作清单（与后端共享契约单一事实源，顺序即 UI 展示顺序） */
+export { BUDDY_INTERACTIONS } from "@shared/types/buddy";
 
 /** 追踪（trace）视图重设计开关 —— 日志页与仪表盘共用 */
 export const ENABLE_TRACE_REDESIGN = true;

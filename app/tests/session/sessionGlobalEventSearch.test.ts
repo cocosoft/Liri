@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import {
+  filterGlobalSearchSessions,
   paginateGlobalEventHits,
   rankGlobalEventHits,
   type GlobalSessionEventHit,
@@ -35,6 +36,31 @@ describe('跨会话结构化事件搜索纯逻辑', () => {
       's-a:2',
       's-b:1',
     ]);
+  });
+
+  it('默认排除归档会话，includeArchived=true 时纳入；moduleType 过滤生效', () => {
+    const sessions = [
+      { id: 's-active', title: 'A', metadata: { moduleType: 'chat' } },
+      {
+        id: 's-archived',
+        title: 'B',
+        metadata: { moduleType: 'chat', archivedAt: '2026-12-01T00:00:00Z' },
+      },
+      { id: 's-office', title: 'C', metadata: { moduleType: 'office' } },
+    ];
+    const active = filterGlobalSearchSessions(sessions, {});
+    expect(active.sessions.map((s) => s.id)).toEqual(['s-active', 's-office']);
+    expect(active.archivedFiltered).toBe(1);
+    const withArchived = filterGlobalSearchSessions(sessions, {
+      includeArchived: true,
+      moduleType: 'chat',
+    });
+    expect(withArchived.sessions.map((s) => s.id)).toEqual([
+      's-active',
+      's-archived',
+    ]);
+    expect(withArchived.archivedFiltered).toBe(0);
+    expect(withArchived.moduleFiltered).toBe(1);
   });
 
   it('cursor 分页不重复不遗漏，越界/非法 cursor 安全处理', () => {

@@ -11,6 +11,54 @@ export interface GlobalSessionEventPage {
   nextCursor?: string;
 }
 
+export interface GlobalSearchSessionLike {
+  id: string;
+  title?: string;
+  archivedAt?: unknown;
+  metadata?: Record<string, unknown> | null;
+}
+
+/** 归档判定与列表接口同口径：顶层 archivedAt 或 metadata.archivedAt 非空字符串 */
+export function isArchivedGlobalSearchSession(
+  session: GlobalSearchSessionLike
+): boolean {
+  const metadata = session.metadata ?? {};
+  const archived =
+    typeof session.archivedAt === 'string'
+      ? session.archivedAt
+      : metadata.archivedAt;
+  return typeof archived === 'string' && archived.length > 0;
+}
+
+/** 2026-12-25：跨会话搜索候选过滤（默认排除归档；可按 moduleType 收口） */
+export function filterGlobalSearchSessions<T extends GlobalSearchSessionLike>(
+  sessions: readonly T[],
+  options: { includeArchived?: boolean; moduleType?: string }
+): { sessions: T[]; archivedFiltered: number; moduleFiltered: number } {
+  let archivedFiltered = 0;
+  let moduleFiltered = 0;
+  const result: T[] = [];
+  for (const session of sessions) {
+    if (!options.includeArchived && isArchivedGlobalSearchSession(session)) {
+      archivedFiltered += 1;
+      continue;
+    }
+    if (options.moduleType) {
+      const metadata = session.metadata ?? {};
+      const moduleType =
+        typeof metadata.moduleType === 'string'
+          ? metadata.moduleType
+          : 'chat';
+      if (moduleType !== options.moduleType) {
+        moduleFiltered += 1;
+        continue;
+      }
+    }
+    result.push(session);
+  }
+  return { sessions: result, archivedFiltered, moduleFiltered };
+}
+
 /** 跨会话命中合并排序：score desc → time desc → sessionId → seq asc（确定性） */
 export function rankGlobalEventHits(
   hits: readonly GlobalSessionEventHit[]

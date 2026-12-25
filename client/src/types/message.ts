@@ -187,6 +187,8 @@ export interface DiagnosticBlockData {
 export interface CodeRunBlockData {
   /** 本轮编排代码 */
   code: string;
+  /** 程序说明（PTC，可选） */
+  description?: string;
   /** 轮次序号 */
   round: number;
   /** 执行结果分类 */
@@ -197,8 +199,12 @@ export interface CodeRunBlockData {
     | "security-rejected"
     | "timeout"
     | "canceled";
-  /** 结构化结果（done(result) 携带） */
+  /** 结构化结果（done(result) 携带）/ PTC inspect 文本 */
   output?: unknown;
+  /** PTC：inspect 输出是否被截断 */
+  truncated?: boolean;
+  /** 结构化错误码（如 APPROVAL_REQUIRED / UNKNOWN_TOOL） */
+  errorCode?: string;
   /** 错误信息 */
   error?: string;
   /** 结构化错误（顶层异常帧） */
@@ -209,6 +215,7 @@ export interface CodeRunBlockData {
     argsHash: string;
     truncatedResult?: string;
     ok: boolean;
+    errorCode?: string;
   }>;
   /** 用户脚本日志（截断） */
   logs?: string[];

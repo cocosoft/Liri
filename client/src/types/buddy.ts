@@ -1,38 +1,18 @@
-export type BuddySpecies =
-  | "duck"
-  | "goose"
-  | "blob"
-  | "cat"
-  | "dragon"
-  | "octopus"
-  | "owl"
-  | "penguin"
-  | "turtle"
-  | "snail"
-  | "ghost"
-  | "axolotl"
-  | "capybara"
-  | "cactus"
-  | "robot"
-  | "rabbit"
-  | "mushroom"
-  | "chonk";
+import type { BuddyStat } from "@shared/types/buddy";
+import type {
+  BuddyEye,
+  BuddyHat,
+  BuddyRarity,
+  BuddySpecies,
+} from "@shared/types/buddy";
 
-export type BuddyRarity = "common" | "uncommon" | "rare" | "epic" | "legendary";
-
-export type BuddyStat = "DEBUGGING" | "PATIENCE" | "CHAOS" | "WISDOM" | "SNARK";
-
-export type BuddyEye = "·" | "✦" | "×" | "◉" | "@" | "°";
-
-export type BuddyHat =
-  | "none"
-  | "crown"
-  | "tophat"
-  | "propeller"
-  | "halo"
-  | "wizard"
-  | "beanie"
-  | "tinyduck";
+export type {
+  BuddyEye,
+  BuddyHat,
+  BuddyRarity,
+  BuddySpecies,
+  BuddyStat,
+} from "@shared/types/buddy";
 
 export interface BuddyCompanion {
   name: string;
@@ -50,7 +30,6 @@ export interface BuddyCompanion {
 }
 
 export interface BuddyInteractionResult {
-  companion: BuddyCompanion;
+  companion: BuddyCompanion | null;
   message: string;
-  statChanges: Partial<Record<BuddyStat, number>>;
 }

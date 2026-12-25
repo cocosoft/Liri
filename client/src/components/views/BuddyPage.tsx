@@ -21,7 +21,8 @@ const INTERACTION_LABEL_KEYS: Record<string, string> = {
   pet: "buddy.interactPet",
   feed: "buddy.interactFeed",
   play: "buddy.interactPlay",
-  praise: "buddy.interactPraise",
+  talk: "buddy.interactTalk",
+  compliment: "buddy.interactCompliment",
   scold: "buddy.interactScold",
 };
 
@@ -293,26 +294,6 @@ function BuddyPage() {
               {lastInteraction && (
                 <div className="mt-3 p-3 bg-purple-50 dark:bg-purple-900/20 rounded text-sm text-purple-700 dark:text-purple-300">
                   {lastInteraction.message}
-                  {lastInteraction.statChanges &&
-                    Object.keys(lastInteraction.statChanges).length > 0 && (
-                      <div className="mt-1 flex gap-2 text-xs text-purple-500">
-                        {Object.entries(lastInteraction.statChanges).map(
-                          ([stat, change]) =>
-                            change ? (
-                              <span
-                                key={stat}
-                                className={
-                                  change > 0 ? "text-green-500" : "text-red-500"
-                                }
-                              >
-                                {STAT_LABELS[stat as BuddyStat]?.label}{" "}
-                                {change > 0 ? "+" : ""}
-                                {change}
-                              </span>
-                            ) : null,
-                        )}
-                      </div>
-                    )}
                 </div>
               )}
             </div>

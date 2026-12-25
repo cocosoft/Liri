@@ -9,9 +9,21 @@
       "types": "./src/buddy/index.ts",
       "import": "./src/buddy/index.ts"
     },
-    "./*": {
-      "types": "./src/buddy/*.ts",
-      "import": "./src/buddy/*.ts"
+    "./dreamIntegration": {
+      "types": "./src/buddy/dreamIntegration.ts",
+      "import": "./src/buddy/dreamIntegration.ts"
+    },
+    "./dreamLogStore": {
+      "types": "./src/buddy/dreamLogStore.ts",
+      "import": "./src/buddy/dreamLogStore.ts"
+    },
+    "./growthPersistence": {
+      "types": "./src/buddy/growthPersistence.ts",
+      "import": "./src/buddy/growthPersistence.ts"
+    },
+    "./memoryPort": {
+      "types": "./src/buddy/memoryPort.ts",
+      "import": "./src/buddy/memoryPort.ts"
     }
   },
   "dependencies": {

@@ -21,6 +21,25 @@ import { LOCAL_REQUEST_BASE_URL } from '@openliri/kernel';
 
 const logger = getLogger('http:voice');
 
+function isVoiceDisabled(): boolean {
+  try {
+    return configManager.getGlobalConfig().voiceEnabled === false;
+  } catch {
+    return false;
+  }
+}
+
+/** 显式禁用语音时统一 403，未配置/undefined 保持兼容放行 */
+function rejectIfVoiceDisabled(res: http.ServerResponse): boolean {
+  if (!isVoiceDisabled()) return false;
+  sendApiError(res, {
+    status: 403,
+    code: 'voice_disabled',
+    message: '语音模式已禁用，请先执行 /voice enable',
+  });
+  return true;
+}
+
 // ========== 语音会话内存存储 ==========
 
 /** 语音会话信息 */
@@ -65,6 +84,7 @@ export async function handleSTTTranscribe(
   res: http.ServerResponse
 ): Promise<void> {
   try {
+    if (rejectIfVoiceDisabled(res)) return;
     const contentType = req.headers['content-type'] || '';
     const isMultipart = contentType.startsWith('multipart/form-data');
 
@@ -498,6 +518,7 @@ export async function handleTTSSynthesize(
   res: http.ServerResponse
 ): Promise<void> {
   try {
+    if (rejectIfVoiceDisabled(res)) return;
     const body = await readRequestBody(req);
     const { text, voiceId, provider, format } = JSON.parse(body);
 
@@ -546,6 +567,7 @@ export async function handleListVoiceProviders(
   res: http.ServerResponse
 ): Promise<void> {
   try {
+    if (rejectIfVoiceDisabled(res)) return;
     const { STTRegistry } =
       await import('@openliri/service/services/voice/services/sttRegistry');
     const { isCloudSttExplicitlyEnabled } =
@@ -629,6 +651,7 @@ export async function handleListVoices(
   res: http.ServerResponse
 ): Promise<void> {
   try {
+    if (rejectIfVoiceDisabled(res)) return;
     const { TTSRegistry, EdgeTTSProvider } =
       await import('@openliri/service/services/voice/services/ttsProvider');
 

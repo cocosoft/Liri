@@ -7,6 +7,7 @@ import { readFile } from 'fs/promises';
 import { isAbsolute } from 'path';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
+import { configManager } from '@openliri/infra/config';
 import {
   Tool,
   ToolInfo,
@@ -152,6 +153,19 @@ export class VoiceInputTool implements Tool {
     input: Record<string, unknown>,
     _context?: ToolUseContext
   ): Promise<ToolResult> {
+    let voiceDisabled = false;
+    try {
+      voiceDisabled = configManager.getGlobalConfig().voiceEnabled === false;
+    } catch {
+      voiceDisabled = false;
+    }
+    if (voiceDisabled) {
+      return this.failResult(
+        '语音模式已禁用，请先执行 /voice enable',
+        '语音模式已禁用'
+      );
+    }
+
     const action = input.action as string;
 
     logger.info('VoiceInputTool · 执行', { action, language: input.language });

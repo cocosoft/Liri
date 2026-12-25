@@ -48,7 +48,11 @@ describe('SessionsTool 跨会话消息投递/唤醒', () => {
     const sent: string[] = [];
     const tool = new SessionsTool(makeGateway(sent) as never);
     const res = await tool.execute(
-      { action: 'send', sessionId: 's-target', message: 'hello target' } as never,
+      {
+        action: 'send',
+        sessionId: 's-target',
+        message: 'hello target',
+      } as never,
       { sessionId: 's-sender' } as never
     );
     expect(res.success).toBe(true);
@@ -97,7 +101,11 @@ describe('SessionsTool 跨会话消息投递/唤醒', () => {
 
     registerRuntimeCoreApiProvider(undefined);
     const fallback = await tool.execute(
-      { action: 'send', sessionId: 's-target', message: 'persist only' } as never,
+      {
+        action: 'send',
+        sessionId: 's-target',
+        message: 'persist only',
+      } as never,
       {} as never
     );
     expect((fallback.data as { delivery: string }).delivery).toBe('persisted');

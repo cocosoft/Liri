@@ -60,6 +60,8 @@ export interface NoteCaptureResult {
   path?: string;
   existingPath?: string;
   title?: string;
+  /** 本次内容被整合进该会话既有自动笔记 */
+  consolidated?: boolean;
 }
 
 export interface NoteCaptureDeps {
@@ -108,6 +110,67 @@ function parseFrontmatterValue(text: string, key: string): string | undefined {
     return value;
   }
   return undefined;
+}
+
+function updateFrontmatterField(
+  raw: string,
+  key: string,
+  value: string
+): string {
+  if (!raw.startsWith('---')) return raw;
+  const end = raw.indexOf('\n---', 3);
+  if (end < 0) return raw;
+  const escaped = value.replace(/"/g, '\\"');
+  const lines = raw
+    .slice(3, end)
+    .split(/\r?\n/)
+    .filter((line) => line.trim().length > 0);
+  const matcher = new RegExp(`^${key}\\s*:`);
+  let found = false;
+  const next = lines.map((line) => {
+    if (matcher.test(line.trim())) {
+      found = true;
+      return `${key}: "${escaped}"`;
+    }
+    return line;
+  });
+  if (!found) next.push(`${key}: "${escaped}"`);
+  return `---\n${next.join('\n')}\n---${raw.slice(end + 4)}`;
+}
+
+async function findSessionAutoNote(
+  notesDir: string,
+  sessionId: string
+): Promise<{ path: string; title: string; raw: string } | null> {
+  if (!existsSync(notesDir)) return null;
+  let names: string[];
+  try {
+    names = await readdir(notesDir);
+  } catch {
+    // @ignore-catch — 目录不可读时视为无既有会话笔记
+    return null;
+  }
+  names.sort();
+  for (const name of names) {
+    const ext = extname(name).toLowerCase();
+    if (ext !== '.md' && ext !== '.markdown') continue;
+    const fullPath = join(notesDir, name);
+    try {
+      const raw = await readFile(fullPath, 'utf8');
+      if (parseFrontmatterValue(raw, 'source') !== 'auto-memory') continue;
+      if (parseFrontmatterValue(raw, 'savedFrom') !== sessionId) continue;
+      return {
+        path: fullPath,
+        title:
+          parseFrontmatterValue(raw, 'title') ??
+          name.replace(/\.(md|markdown)$/i, ''),
+        raw,
+      };
+    } catch {
+      // @ignore-catch — 单个文件不可读跳过
+    }
+  }
+  return null;
 }
 
 /** 仅淘汰超出上限的最旧自动笔记（source=auto-memory）；手写笔记永不触碰 */
@@ -325,6 +388,32 @@ export async function captureTurnNote(
         reason: 'duplicate' as const,
         existingPath: duplicate.path,
         title,
+      };
+    }
+
+    // 同一会话已有自动笔记 ⇒ 追加整合（等价于轻量 Phase 2 合并，不新增文件）
+    const sessionNote = await findSessionAutoNote(notesDir, input.sessionId);
+    if (sessionNote) {
+      const updatedRaw = updateFrontmatterField(
+        sessionNote.raw,
+        'savedAt',
+        new Date().toISOString()
+      ).replace(/\s+$/, '');
+      const merged = `${updatedRaw}\n\n---\n\n${body}\n`;
+      const tempPath = `${sessionNote.path}.${process.pid}.${Date.now()}.tmp`;
+      await writeFile(tempPath, merged, 'utf8');
+      await rename(tempPath, sessionNote.path);
+      await pruneAutoNotes(notesDir, maxAutoNotes);
+      logger.info('自动笔记已整合到会话笔记', {
+        path: sessionNote.path,
+        title: sessionNote.title,
+        sessionId: input.sessionId,
+      });
+      return {
+        captured: true,
+        path: sessionNote.path,
+        title: sessionNote.title,
+        consolidated: true,
       };
     }
 

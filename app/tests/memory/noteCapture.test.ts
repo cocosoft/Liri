@@ -201,6 +201,44 @@ describe('轮末自动沉淀笔记（Task 5 MVP）', () => {
     }
   });
 
+  it('同一会话多条内容整合为一条笔记（追加合并，不新增文件）', async () => {
+    const dirs = makeDirs();
+    try {
+      const opts = {
+        enabled: true,
+        notesDir: dirs.notesDir,
+        quickNotesDir: dirs.quickNotesDir,
+      };
+      const first = await captureTurnNote(
+        {
+          userContent: '记一下：会话要点一',
+          assistantContent: 'a',
+          sessionId: 's-cons',
+        },
+        opts
+      );
+      const second = await captureTurnNote(
+        {
+          userContent: '记一下：会话要点二',
+          assistantContent: 'b',
+          sessionId: 's-cons',
+        },
+        opts
+      );
+      expect(first.captured).toBe(true);
+      expect(second.captured).toBe(true);
+      expect(second.path).toBe(first.path);
+      expect(second.consolidated).toBe(true);
+      expect(readdirSync(dirs.notesDir)).toHaveLength(1);
+      const raw = readFileSync(first.path!, 'utf8');
+      expect(raw).toContain('会话要点一');
+      expect(raw).toContain('会话要点二');
+      expect((raw.match(/source: "auto-memory"/g) ?? []).length).toBe(1);
+    } finally {
+      dirs.cleanup();
+    }
+  });
+
   it('捕获前脱敏密钥；maybeCaptureTurnNotes 包装不抛错', async () => {
     const dirs = makeDirs();
     try {

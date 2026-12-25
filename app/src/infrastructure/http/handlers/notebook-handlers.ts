@@ -286,15 +286,36 @@ function upsertMarkdownTags(content: string, tags: string[]): string {
   return `---\n${tagsLine}\n---\n\n${content}`;
 }
 
+const NOTE_AUDIT_MAX_BYTES = 1024 * 1024;
+const NOTE_AUDIT_KEEP_LINES = 4000;
+
+async function rotateNoteAuditIfNeeded(auditPath: string): Promise<void> {
+  try {
+    const info = await stat(auditPath);
+    if (info.size <= NOTE_AUDIT_MAX_BYTES) return;
+    const raw = await readFile(auditPath, 'utf8');
+    const lines = raw
+      .split(/\r?\n/)
+      .filter((line) => line.trim().length > 0);
+    const kept = lines.slice(-NOTE_AUDIT_KEEP_LINES);
+    await writeFile(
+      auditPath,
+      kept.length > 0 ? `${kept.join('\n')}\n` : '',
+      'utf8'
+    );
+  } catch (err) {
+    if ((err as { code?: string } | null)?.code === 'ENOENT') return;
+    throw err;
+  }
+}
+
 async function appendNoteAudit(entry: NoteAuditEntry): Promise<void> {
   try {
     const dir = resolveDataSubDir('');
     await mkdir(dir, { recursive: true });
-    await appendFile(
-      path.join(dir, NOTE_AUDIT_FILE),
-      `${JSON.stringify(entry)}\n`,
-      'utf8'
-    );
+    const auditPath = path.join(dir, NOTE_AUDIT_FILE);
+    await rotateNoteAuditIfNeeded(auditPath);
+    await appendFile(auditPath, `${JSON.stringify(entry)}\n`, 'utf8');
   } catch (error) {
     logger.warning('笔记审计日志写入失败', {
       action: entry.action,

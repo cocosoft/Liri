@@ -353,6 +353,20 @@ describe('视觉能力域边界（R49）', () => {
     );
   });
 
+  it('媒体图库支持仅看已分析素材', () => {
+    const page = read('client/src/components/views/MediaPage.tsx');
+    expect(page).toContain('onlyAnalyzed');
+    expect(page).toContain('analysisSearchIndex.has(item.id)');
+    const search = read(
+      'client/src/components/views/media/GallerySearchBar.tsx'
+    );
+    expect(search).toContain('onToggleOnlyAnalyzed');
+    expect(search).toContain('media.onlyAnalyzed');
+    expect(read('client/src/components/views/media/MediaToolbar.tsx')).toContain(
+      'MediaToolbar'
+    );
+  });
+
   it('批量视觉分析记录支持按状态筛选', () => {
     const modal = read(
       'client/src/components/views/media/BatchAnalysisModal.tsx'

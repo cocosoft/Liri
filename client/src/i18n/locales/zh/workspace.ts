@@ -738,6 +738,7 @@ const zhWorkspace = {
     batchHistory: "分析记录",
     batchSearchPlaceholder: "搜索分析结果…",
     batchStatusFilter: "按状态筛选",
+    onlyAnalyzed: "仅已分析",
     batchNoMatches: "没有匹配的结果",
     batchClear: "清空记录",
     batchCopyAll: "复制全部",

@@ -235,10 +235,9 @@ export async function handleGetVoiceSettings(
       return;
     }
 
-    // 回退到 VoiceService（兼容旧数据）
-    const { createVoiceService } =
-      await import('@openliri/service/services/voice');
-    const voiceService = createVoiceService();
+    // 回退到默认 VoiceService 单例（兼容旧数据，避免临时实例与运行时割裂）
+    const voiceModule = await import('@openliri/service/services/voice');
+    const voiceService = voiceModule.default;
     const config = voiceService.getConfig();
 
     const defaultSettings = {
@@ -283,10 +282,9 @@ export async function handleUpdateVoiceSettings(
     // 主存储: ConfigManager
     configManager.setConfigValue('settings.voice', settings);
 
-    // 同步到 VoiceService（保持运行时兼容）
-    const { createVoiceService } =
-      await import('@openliri/service/services/voice');
-    const voiceService = createVoiceService();
+    // 同步到默认 VoiceService 单例（保持运行时兼容，避免更新一次性实例丢失）
+    const voiceModule = await import('@openliri/service/services/voice');
+    const voiceService = voiceModule.default;
     voiceService.updateConfig({
       language:
         settings.config?.inputLanguage || settings.config?.outputLanguage,

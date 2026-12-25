@@ -45,8 +45,18 @@ function TTSPage() {
         const res = await apiHttp.get<ProviderDetail[]>("/v1/tts/providers");
         if (res.ok && Array.isArray(res.data) && res.data.length > 0) {
           setProviderDetails(res.data);
-          setProviders(res.data.map((p) => p.name));
+          const names = res.data.map((p) => p.name);
+          setProviders(names);
           setHasProviders(true);
+          // 后端未注册默认 edge 时，选中实际存在的第一个 Provider，避免请求未知 Provider
+          setActiveProvider((prev) => {
+            if (names.includes(prev)) return prev;
+            return names[0]!;
+          });
+          const first = res.data.find((p) => p.name === names[0]);
+          if (first && first.supportedFormats.length > 0) {
+            setActiveFormat(first.supportedFormats[0]!);
+          }
         }
       } catch {
         // 后端未就绪，标记无 Provider

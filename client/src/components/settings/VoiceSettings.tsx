@@ -119,11 +119,11 @@ function VoiceSettings({ isDark }: VoiceSettingsProps) {
       });
   }, []);
 
-  /** 加载 TTS 音色列表（聊天自动朗读用，默认 edge） */
+  /** 加载默认 TTS Provider 的音色列表（聊天自动朗读用） */
   useEffect(() => {
     setVoiceLoading(true);
     voiceService
-      .getVoices("edge")
+      .getVoices("")
       .then(setVoices)
       .catch(() => {
         // 音色列表不可用时留空，下拉提供手动输入回退

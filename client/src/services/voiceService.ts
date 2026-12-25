@@ -40,6 +40,14 @@ export interface AudioConfig {
   useStreamingSTT?: boolean;
 }
 
+/** 语音子系统健康状态（GET /v1/voice/health） */
+export interface VoiceHealthStatus {
+  status: string;
+  message?: string;
+  tts?: { available: boolean; providers: string[] };
+  stt?: { available: boolean; providers: string[] };
+}
+
 /** 唤醒词配置 */
 export interface WakeWord {
   id: string;
@@ -691,15 +699,15 @@ const voiceService = {
   },
 
   /**
-   * 检测 TTS 服务健康状态
-   * 后端应返回 { status: "ok" } 或 { status: "error", message: string }。
-   * 后端尚未实现此端点时返回 "unavailable"。
+   * 检测语音子系统健康状态
+   * GET /v1/voice/health 返回 { status, tts: { available, providers }, stt: { available, providers } }。
+   * 请求失败时返回 "unavailable"。
    */
-  async checkTTSHealth(): Promise<{ status: string; message?: string }> {
+  async checkTTSHealth(): Promise<VoiceHealthStatus> {
     try {
-      return await http.get(ENDPOINTS.voice.health);
+      return await http.get<VoiceHealthStatus>(ENDPOINTS.voice.health);
     } catch {
-      return { status: "unavailable", message: "健康检测端点未实现" };
+      return { status: "unavailable", message: "健康检测端点不可用" };
     }
   },
 };

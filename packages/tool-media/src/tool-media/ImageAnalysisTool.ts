@@ -554,60 +554,9 @@ export class ImageAnalysisTool extends BaseTool {
 
       // comparePath 与主图同口径：路径守卫 + 存在性 + 图片安全检查（此前完全绕过）
       if (params.comparePath) {
-        if (/^https?:\/\//i.test(params.comparePath)) {
-          return {
-            failureKind: 'tool_error',
-            success: false,
-            error: 'comparePath 暂不支持 URL，请先下载到本地再比较',
-          };
-        }
-        const safeCompare = resolveReadablePath(params.comparePath);
-        if (!safeCompare.valid) {
-          logger.warn('ImageAnalysisTool · comparePath 路径不安全', {
-            comparePath: params.comparePath,
-            error: safeCompare.error,
-          });
-          return {
-            failureKind: 'tool_error',
-            success: false,
-            error: safeCompare.error,
-          };
-        }
-        if (
-          !fs.existsSync(safeCompare.path!) ||
-          !fs.statSync(safeCompare.path!).isFile()
-        ) {
-          return {
-            failureKind: 'not_found',
-            success: false,
-            error: `Compare file not found: ${params.comparePath}`,
-          };
-        }
-        params.comparePath = safeCompare.path!;
-        const compareBuffer = fs.readFileSync(params.comparePath);
-        const compareExt = path
-          .extname(params.comparePath)
-          .slice(1)
-          .toLowerCase();
-        const compareFormat = imageFormatDetector.detectFormat(compareBuffer);
-        const compareMime =
-          compareFormat?.mimeType ||
-          (compareExt ? `image/${compareExt}` : 'application/octet-stream');
-        const compareSanitize = imageSanitizationPolicy.sanitize(
-          compareBuffer,
-          compareMime
-        );
-        if (!compareSanitize.sanitized) {
-          logger.warn('ImageAnalysisTool · comparePath 安全检查未通过', {
-            comparePath: params.comparePath,
-            warnings: compareSanitize.warnings,
-          });
-          return {
-            failureKind: 'tool_error',
-            success: false,
-            error: `Compare image failed security check: ${compareSanitize.warnings.join(', ')}`,
-          };
-        }
+        const checkedCompare = this.validateComparePath(params.comparePath);
+        if (!checkedCompare.ok) return checkedCompare.result;
+        params.comparePath = checkedCompare.path;
       }
 
       // 安全检查
@@ -1207,6 +1156,75 @@ export class ImageAnalysisTool extends BaseTool {
     };
   }
 
+  /** comparePath 与主图同口径校验（路径守卫 + 存在性 + 图片安全检查） */
+  private validateComparePath(
+    comparePath: string
+  ): { ok: true; path: string } | { ok: false; result: ToolResult } {
+    if (/^https?:\/\//i.test(comparePath)) {
+      return {
+        ok: false,
+        result: {
+          failureKind: 'tool_error',
+          success: false,
+          error: 'comparePath 暂不支持 URL，请先下载到本地再比较',
+        },
+      };
+    }
+    const safeCompare = resolveReadablePath(comparePath);
+    if (!safeCompare.valid) {
+      logger.warn('ImageAnalysisTool · comparePath 路径不安全', {
+        comparePath,
+        error: safeCompare.error,
+      });
+      return {
+        ok: false,
+        result: {
+          failureKind: 'tool_error',
+          success: false,
+          error: safeCompare.error,
+        },
+      };
+    }
+    if (
+      !fs.existsSync(safeCompare.path!) ||
+      !fs.statSync(safeCompare.path!).isFile()
+    ) {
+      return {
+        ok: false,
+        result: {
+          failureKind: 'not_found',
+          success: false,
+          error: `Compare file not found: ${comparePath}`,
+        },
+      };
+    }
+    const compareBuffer = fs.readFileSync(safeCompare.path!);
+    const compareExt = path.extname(safeCompare.path!).slice(1).toLowerCase();
+    const compareFormat = imageFormatDetector.detectFormat(compareBuffer);
+    const compareMime =
+      compareFormat?.mimeType ||
+      (compareExt ? `image/${compareExt}` : 'application/octet-stream');
+    const compareSanitize = imageSanitizationPolicy.sanitize(
+      compareBuffer,
+      compareMime
+    );
+    if (!compareSanitize.sanitized) {
+      logger.warn('ImageAnalysisTool · comparePath 安全检查未通过', {
+        comparePath,
+        warnings: compareSanitize.warnings,
+      });
+      return {
+        ok: false,
+        result: {
+          failureKind: 'tool_error',
+          success: false,
+          error: `Compare image failed security check: ${compareSanitize.warnings.join(', ')}`,
+        },
+      };
+    }
+    return { ok: true, path: safeCompare.path! };
+  }
+
   /** 视觉能力诊断（action=diagnostics；无需输入文件） */
   private async handleDiagnostics(): Promise<ToolResult> {
     const caps = await getVisionCapabilities();
@@ -1347,7 +1365,7 @@ export class ImageAnalysisTool extends BaseTool {
             }
           }
         }
-      } catch (err) {
+      } catch {
         // 解析失败，使用 undefined dims
       }
     }

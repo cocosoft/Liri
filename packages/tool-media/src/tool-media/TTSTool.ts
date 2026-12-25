@@ -14,7 +14,11 @@ import type {
   ToolResult,
   ToolUseContext,
 } from '@openliri/infra/utils/toolContract';
-import voiceService from '@openliri/service/services/voice';
+import voiceService, {
+  TTSRegistry,
+  EdgeTTSProvider,
+  type TTSVoice,
+} from '@openliri/service/services/voice';
 import { configManager } from '@openliri/infra/config';
 import { globalEventBus } from '@openliri/kernel';
 import type { EventSubscription } from '@openliri/kernel';
@@ -104,34 +108,28 @@ interface TTSInput {
   filename?: string;
 }
 
-const AVAILABLE_VOICES = [
-  {
-    id: 'zh-CN-XiaoxiaoNeural',
-    name: 'Xiaoxiao',
-    language: 'zh-CN',
-    gender: 'female',
-  },
-  { id: 'zh-CN-YunxiNeural', name: 'Yunxi', language: 'zh-CN', gender: 'male' },
-  {
-    id: 'en-US-JennyNeural',
-    name: 'Jenny',
-    language: 'en-US',
-    gender: 'female',
-  },
-  { id: 'en-US-GuyNeural', name: 'Guy', language: 'en-US', gender: 'male' },
-  {
-    id: 'ja-JP-NanamiNeural',
-    name: 'Nanami',
-    language: 'ja-JP',
-    gender: 'female',
-  },
-  {
-    id: 'ko-KR-SunHiNeural',
-    name: 'SunHi',
-    language: 'ko-KR',
-    gender: 'female',
-  },
-];
+/** 从 TTSRegistry 动态汇总可用音色；未注册时回退默认 Edge 音色 */
+function getAvailableVoices(): TTSVoice[] {
+  const voices: TTSVoice[] = [];
+  const seen = new Set<string>();
+  for (const name of TTSRegistry.getProviderNames()) {
+    const provider = TTSRegistry.getProvider(name);
+    if (!provider) continue;
+    for (const voice of provider.getVoices()) {
+      if (seen.has(voice.id)) continue;
+      seen.add(voice.id);
+      voices.push(voice);
+    }
+  }
+  if (voices.length === 0) {
+    for (const voice of new EdgeTTSProvider().getVoices()) {
+      if (seen.has(voice.id)) continue;
+      seen.add(voice.id);
+      voices.push(voice);
+    }
+  }
+  return voices;
+}
 
 /**
  * U-03（2026-10-19）：`tts` 的**模型可见出参结构**（JSON Schema）。
@@ -320,15 +318,19 @@ export class TTSTool extends BaseTool<Record<string, unknown>> {
           logger.info('TTSTool · 执行', { action, voice, language, speed });
           switch (action) {
             case 'list-voices': {
+              const voices = getAvailableVoices();
               return {
                 success: true,
                 data: {
-                  voices: AVAILABLE_VOICES,
-                  count: AVAILABLE_VOICES.length,
+                  voices,
+                  count: voices.length,
                 },
-                output: `Available voices (${AVAILABLE_VOICES.length}):\n${AVAILABLE_VOICES.map(
-                  (v) => `  - ${v.id} (${v.name}, ${v.language}, ${v.gender})`
-                ).join('\n')}`,
+                output: `Available voices (${voices.length}):\n${voices
+                  .map(
+                    (v) =>
+                      `  - ${v.id} (${v.name}, ${v.language}, ${v.gender ?? 'unknown'})`
+                  )
+                  .join('\n')}`,
               };
             }
 
@@ -344,7 +346,8 @@ export class TTSTool extends BaseTool<Record<string, unknown>> {
               }
 
               const selectedVoice = voice || 'zh-CN-XiaoxiaoNeural';
-              const validVoiceIds = AVAILABLE_VOICES.map((v) => v.id);
+              const availableVoices = getAvailableVoices();
+              const validVoiceIds = availableVoices.map((v) => v.id);
               if (!validVoiceIds.includes(selectedVoice)) {
                 logger.warn('TTSTool · 无效语音', { selectedVoice });
                 return {

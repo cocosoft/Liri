@@ -781,7 +781,7 @@ const zhWorkspace = {
     pip: "画中画",
     captureFrame: "截图帧",
     fullscreen: "全屏",
-    searchImagePlaceholder: "搜索图片…",
+    searchImagePlaceholder: "搜索文件或分析内容…",
     dateToday: "今天",
     date7Days: "近 7 天",
     date30Days: "近 30 天",

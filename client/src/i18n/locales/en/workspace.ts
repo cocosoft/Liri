@@ -813,7 +813,7 @@ const enWorkspace = {
     pip: "Picture in picture",
     captureFrame: "Capture frame",
     fullscreen: "Fullscreen",
-    searchImagePlaceholder: "Search images…",
+    searchImagePlaceholder: "Search files or analysis…",
     dateToday: "Today",
     date7Days: "Last 7 days",
     date30Days: "Last 30 days",

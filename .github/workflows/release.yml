@@ -28,6 +28,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          # doc:stale 依赖 git 历史比较来源与文档最近提交时间；浅克隆会失真
+          fetch-depth: 0
 
       - uses: oven-sh/setup-bun@v2
         with:
@@ -62,6 +65,10 @@ jobs:
             exit 1
           fi
           echo "✅ tag 与版本一致：v${PKG_VERSION}"
+
+      - name: Documentation drift & staleness gate
+        # Phase 0-2 发版硬闸：生成物/链接/命令/API/Tauri/配置/工具/README 树 + owner 过期阻断
+        run: bun run doc:release-check
 
       - name: Typecheck
         run: bun run typecheck

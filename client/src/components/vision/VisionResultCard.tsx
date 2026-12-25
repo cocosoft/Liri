@@ -7,6 +7,7 @@
  */
 import AnalysisResultCard from "./analysis/AnalysisResultCard";
 import VideoAnalysisResult from "./analysis/VideoAnalysisResult";
+import BrowserVisionResult from "./analysis/BrowserVisionResult";
 
 interface Props {
   data: Record<string, unknown>;
@@ -14,6 +15,9 @@ interface Props {
 }
 
 export default function VisionResultCard({ data, toolName }: Props) {
+  if (toolName === "browser_vision") {
+    return <BrowserVisionResult data={data} />;
+  }
   if (
     toolName === "video_analysis" ||
     (data.summary !== undefined && data.frames !== undefined)

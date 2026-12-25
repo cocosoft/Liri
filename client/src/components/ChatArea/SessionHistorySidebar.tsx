@@ -93,6 +93,7 @@ const FILTER_LABELS = {
   live: "chat.filterRunning",
   approval: "chat.filterPending",
   abnormal: "chat.filterAbnormal",
+  archived: "chat.filterArchived",
 } as const;
 
 /**
@@ -201,6 +202,9 @@ function SessionHistorySidebar({
   const [filterTab, setFilterTab] = useState<SessionFilter>(() =>
     readSessionFilter(window.localStorage),
   );
+  /** 2026-12-25：已归档会话视图（后端默认排除归档，仅该 tab 显式拉取） */
+  const [archivedSessions, setArchivedSessions] = useState<typeof sessions>([]);
+  const [archivedRefreshNonce, setArchivedRefreshNonce] = useState(0);
   /** 2026-12-07（P1-1）：默认按时间分组；项目分组保留为可切换视图 */
   const [groupMode, setGroupMode] = useState<SessionGroupMode>(() =>
     readSessionGroupMode(window.localStorage),
@@ -364,6 +368,7 @@ function SessionHistorySidebar({
       if (archived) await sessionService.unarchive(sessionId);
       else await sessionService.archive(sessionId);
       await loadSessions();
+      setArchivedRefreshNonce((n) => n + 1);
       toastSuccess(
         archived
           ? t("chat.unarchiveDone", "已取消归档")
@@ -515,6 +520,37 @@ function SessionHistorySidebar({
 
   const effectiveModuleType = scopeModuleType ?? moduleContext.moduleType;
   const effectiveProjectId = scopeProjectId ?? moduleContext.projectId;
+
+  useEffect(() => {
+    if (filterTab !== "archived") return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const all = await sessionService.list({
+          moduleType: effectiveModuleType,
+          ...(effectiveProjectId ? { projectId: effectiveProjectId } : {}),
+          includeArchived: true,
+        });
+        if (cancelled) return;
+        const archived = all.filter((s) => {
+          const archivedAt = (s as unknown as { archivedAt?: unknown })
+            .archivedAt;
+          return typeof archivedAt === "string" && archivedAt.length > 0;
+        });
+        setArchivedSessions(archived);
+      } catch (e) {
+        if (!cancelled) {
+          handleClientError(e, {
+            module: "components:chat:SessionHistorySidebar",
+            action: "loadArchivedSessions",
+          });
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [filterTab, effectiveModuleType, effectiveProjectId, archivedRefreshNonce]);
   /** 2026-12-07：没有项目数据时「按项目」只会得到单个「未分组」，隐藏切换以省一行高度 */
   const hasProjectGroups = Object.keys(worktrees).length > 0;
 
@@ -531,7 +567,9 @@ function SessionHistorySidebar({
     //    不再与任何模块级 fallback 混用（列表里绝不出现其它项目的会话）。
     const projectScope =
       effectiveModuleType === "project" && Boolean(effectiveProjectId);
-    let result = sessions.filter((s) =>
+    const sourceSessions =
+      filterTab === "archived" ? archivedSessions : sessions;
+    let result = sourceSessions.filter((s) =>
       projectScope
         ? sessionBelongsToProject(s, effectiveProjectId as string)
         : sessionMatchesModuleScope(
@@ -555,6 +593,8 @@ function SessionHistorySidebar({
     return result;
   }, [
     sessions,
+    archivedSessions,
+    filterTab,
     debouncedQuery,
     contentHitSessionIds,
     rootSessions,
@@ -580,11 +620,17 @@ function SessionHistorySidebar({
       result = result.filter((s) => isRequiresAction(s.status));
     } else if (filterTab === "abnormal") {
       result = result.filter((s) => isAbnormalSession(s));
+    } else if (filterTab === "archived") {
+      result = result.filter((s) => {
+        const archivedAt = (s as unknown as { archivedAt?: unknown })
+          .archivedAt;
+        return typeof archivedAt === "string" && archivedAt.length > 0;
+      });
     }
 
     // 2. #23：空会话**默认折叠**（0 条消息的壳会话不再混在正常会话里）；
     //    需要查看时用筛选条右侧的「空会话 N」开关展开。
-    if (!showEmptySessions) {
+    if (!showEmptySessions && filterTab !== "archived") {
       result = result.filter((s) => !isEmptySession(s));
     }
 

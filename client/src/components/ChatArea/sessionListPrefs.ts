@@ -15,6 +15,7 @@ export const SESSION_FILTERS = [
   "live",
   "approval",
   "abnormal",
+  "archived",
 ] as const;
 
 export type SessionFilter = (typeof SESSION_FILTERS)[number];

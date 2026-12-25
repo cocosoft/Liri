@@ -535,6 +535,7 @@ export const sessionService = {
   list: (opts?: {
     moduleType?: string;
     projectId?: string;
+    includeArchived?: boolean;
   }): Promise<Session[]> => {
     return getOTelTracing().asyncWrap("services:session:list", async () => {
       try {
@@ -544,6 +545,9 @@ export const sessionService = {
         }
         if (opts?.projectId?.trim()) {
           params.set("projectId", opts.projectId.trim());
+        }
+        if (opts?.includeArchived) {
+          params.set("includeArchived", "true");
         }
         const query = params.toString();
         const url = query

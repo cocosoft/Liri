@@ -16,9 +16,18 @@ import type { RetentionResult } from './retentionProbe';
  * 使一次摘要请求可从日志/事件重建（对标 dsh compaction/summary 的
  * provider/model/maxTokens/usage + llmStreamCall 标记）。
  */
+export type CompactionSummaryRouteSource =
+  | 'configured'
+  | 'answered'
+  | 'fallback';
+
 export interface CompactionSummaryEnvelope {
   /** 摘要调用使用的模型名 */
   model: string;
+  /** 2026-12-25：路由来源（configured summary 任务 / answered-route / fallback） */
+  routeSource?: CompactionSummaryRouteSource;
+  /** 路由回退原因（配置路由为空/解析失败时给出） */
+  routeFallbackReason?: string;
   /** 生成上限（max_tokens） */
   maxTokens?: number;
   /** 摘要调用的 token 使用（provider 返回） */

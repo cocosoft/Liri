@@ -45,6 +45,7 @@ export function flattenSession<S extends Session | null>(session: S): S {
       archivedAt?: string | null;
       section?: string;
       metadataRevision?: number;
+      sideChat?: boolean;
     };
   };
   const rawAutonomy =
@@ -141,5 +142,6 @@ export function flattenSession<S extends Session | null>(session: S): S {
     ...(raw.metadata?.archivedAt !== undefined
       ? { archivedAt: raw.metadata.archivedAt }
       : {}),
+    ...(raw.metadata?.sideChat === true ? { sideChat: true } : {}),
   };
 }

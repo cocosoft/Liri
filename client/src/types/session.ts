@@ -184,6 +184,8 @@ export interface Session {
   section?: string;
   /** 2026-12-25：元数据乐观并发版本（源：metadata.metadataRevision 展平） */
   metadataRevision?: number;
+/** 2026-12-26：sidechat 侧会话标记（源：metadata.sideChat 展平） */
+sideChat?: boolean;
 
   /** ===== 会话绑定资源（用于会话级模型和工作空间管理） ===== */
 

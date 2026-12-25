@@ -639,6 +639,7 @@ export class SessionAgentOps {
       childTitle?: string;
       childId?: string;
       truncateBeforeMessageId?: string;
+      sideChat?: boolean;
     } = {}
   ): Promise<{
     success: boolean;

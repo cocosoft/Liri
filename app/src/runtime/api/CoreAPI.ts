@@ -653,6 +653,7 @@ export interface CoreAPI {
       childTitle?: string;
       childId?: string;
       truncateBeforeMessageId?: string;
+      sideChat?: boolean;
     }
   ): Promise<{
     success: boolean;

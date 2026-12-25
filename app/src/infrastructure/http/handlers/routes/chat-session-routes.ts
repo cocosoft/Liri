@@ -92,6 +92,7 @@ import {
   handleListRecoveryCandidates,
   handleSetRecoveryDecision,
 } from '../session-recovery-handler';
+import { handleCreateSideChat } from '../session-sidechat-handler';
 import {
   handleDeleteSessionAttachment,
   handleFindSessionAttachmentOwners,
@@ -514,6 +515,20 @@ async function dispatchSessionAuxiliaryObservabilityRoutes(
   ) {
     await handleListRecoveryCandidates(handlerCtx, req, res);
     return true;
+  }
+  {
+    const sideChatMatch = url.match(
+      /^\/v1\/sessions\/([^/?]+)\/side-chat(?:\?.*)?$/
+    );
+    if (method === 'POST' && sideChatMatch) {
+      const sid = decodeURIComponent(sideChatMatch[1]);
+      if (!isValidSessionIdFormat(sid)) {
+        sendInvalidSessionId(res, sid);
+        return true;
+      }
+      await handleCreateSideChat(handlerCtx, req, res, sid);
+      return true;
+    }
   }
   {
     const decisionMatch = url.match(

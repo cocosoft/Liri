@@ -92,6 +92,18 @@ function TTSProviderConfig({
               className="w-full rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-3 py-1.5 text-sm"
             />
           </div>
+          <div>
+            <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
+              {t("tts.audioFormat")}
+            </label>
+            <input
+              type="text"
+              value={config.format || ""}
+              onChange={(e) => handleChange("format", e.target.value)}
+              placeholder="mp3"
+              className="w-full rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-3 py-1.5 text-sm"
+            />
+          </div>
           <button
             onClick={handleSave}
             disabled={saving}

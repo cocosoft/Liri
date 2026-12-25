@@ -815,10 +815,12 @@ export class LlamaCppServerManager {
     const models = this.scanModels();
     this.maybeResyncModels(models);
 
-    // 运行时健康探测（节流 3s）：接管模式（无进程句柄）或外部进程被杀时，
-    // 实时校正 running 状态，避免前端持续显示「运行中」
+    // 运行时健康探测（节流 3s）：仅接管模式（无进程句柄、外部进程可能被杀）需要；
+    // 2026-12-25：本实例托管子进程时退出事件已收敛状态，且 /health 请求会唤醒
+    // sleeping 的 llama-server（重新加载 15GB 模型），故不再轮询探测。
     if (
       this.status === 'running' &&
+      !this.serverProcess &&
       Date.now() - this.lastHealthProbeAt > 3000
     ) {
       this.lastHealthProbeAt = Date.now();

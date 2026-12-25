@@ -235,4 +235,27 @@ describe('视觉能力域边界（R49）', () => {
       'browser_vision: "tool.name.browser_vision"'
     );
   });
+
+  it('媒体工作台批量视觉分析复用共享服务与结果卡片（不新增一级页面）', () => {
+    const hook = read(
+      'client/src/components/views/media/useBatchAnalysis.ts'
+    );
+    expect(hook).toContain('MAX_BATCH_ANALYSIS');
+    expect(hook).toContain('analyzeImage');
+    expect(hook).toContain('analyzeVideo');
+    expect(hook).toContain('/v1/images/metadata');
+    expect(hook).toContain('/v1/videos/metadata');
+    expect(
+      read('client/src/components/views/media/BatchAnalysisModal.tsx')
+    ).toContain('VisionResultCard');
+    expect(read('client/src/components/views/MediaPage.tsx')).toContain(
+      'handleBatchAnalyze'
+    );
+    expect(read('client/src/i18n/locales/zh/workspace.ts')).toContain(
+      'batchAnalysisDone'
+    );
+    expect(read('client/src/i18n/locales/en/workspace.ts')).toContain(
+      'batchAnalysisDone'
+    );
+  });
 });

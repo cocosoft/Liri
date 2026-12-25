@@ -54,6 +54,9 @@ import ImageViewer from "../ChatArea/ImageViewer/ImageViewer";
 import VideoPlayer from "./media/VideoPlayer";
 import ImageUploadDrop from "./image/ImageUploadDrop";
 import type { VideoMeta } from "./media/VideoPlayer";
+import { ActionButton, InfoRow } from "./media/MediaAtoms";
+import BatchAnalysisModal from "./media/BatchAnalysisModal";
+import { useBatchAnalysis } from "./media/useBatchAnalysis";
 
 const logger = createLogger("MediaPage");
 const PAGE_SIZE = 30;
@@ -188,6 +191,7 @@ function MediaPage() {
   const updateGenerationTask = useMediaStore((s) => s.updateGenerationTask);
   const removeGenerationTask = useMediaStore((s) => s.removeGenerationTask);
   const addToast = useToastStore((s) => s.addToast);
+  const batchAnalysis = useBatchAnalysis(addToast);
 
   // ──── 本地 UI 状态 ────
   const [lightboxOpen, setLightboxOpen] = useState(false);
@@ -1034,6 +1038,12 @@ function MediaPage() {
     t,
   ]);
 
+  // ──── 批量视觉分析 ────
+  const handleBatchAnalyze = useCallback(() => {
+    const items = galleryItems.filter((i) => selectedIds.has(i.id));
+    if (items.length > 0) void batchAnalysis.run(items);
+  }, [galleryItems, selectedIds, batchAnalysis]);
+
   // ──── 批量选择切换 ────
   const toggleSelect = useCallback((id: string) => {
     setSelectedIds((prev) => {
@@ -1266,12 +1276,24 @@ function MediaPage() {
               </button>
 
               {batchMode && selectedIds.size > 0 && (
-                <button
-                  onClick={handleBatchDelete}
-                  className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20"
-                >
-                  🗑️ {t("media.deleteSelected")}
-                </button>
+                <>
+                  <button
+                    onClick={handleBatchAnalyze}
+                    disabled={batchAnalysis.running}
+                    className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 disabled:opacity-40"
+                  >
+                    🔍{" "}
+                    {batchAnalysis.running
+                      ? t("media.batchAnalyzing")
+                      : t("media.batchAnalyze")}
+                  </button>
+                  <button
+                    onClick={handleBatchDelete}
+                    className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20"
+                  >
+                    🗑️ {t("media.deleteSelected")}
+                  </button>
+                </>
               )}
             </div>
 
@@ -1742,6 +1764,14 @@ function MediaPage() {
         />
       )}
 
+      <BatchAnalysisModal
+        open={batchAnalysis.open}
+        running={batchAnalysis.running}
+        progress={batchAnalysis.progress}
+        entries={batchAnalysis.entries}
+        onClose={batchAnalysis.close}
+      />
+
       {/* 删除确认弹窗 — Portal 到 body 避免被卡片容器裁剪 */}
       {deleteConfirming &&
         createPortal(
@@ -1808,48 +1838,6 @@ const FilterTab: React.FC<{
     <span className={`ml-1 ${active ? "text-white/70" : "text-gray-400"}`}>
       {count}
     </span>
-  </button>
-);
-
-/** 信息行 */
-const InfoRow: React.FC<{ label: string; value: string; mono?: boolean }> = ({
-  label,
-  value,
-  mono,
-}) => (
-  <div className="flex items-start gap-2">
-    <span className="min-w-[3em] text-gray-400 dark:text-gray-500">
-      {label}
-    </span>
-    <span
-      className={`truncate ${mono ? "font-mono text-[10px]" : ""}`}
-      title={value}
-    >
-      {value}
-    </span>
-  </div>
-);
-
-/** 操作栏按钮 */
-const ActionButton: React.FC<{
-  label: string;
-  icon: string;
-  isDark: boolean;
-  onClick: () => void;
-  danger?: boolean;
-}> = ({ label, icon, isDark, onClick, danger }) => (
-  <button
-    onClick={onClick}
-    className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-xs transition-colors ${
-      danger
-        ? "text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20"
-        : isDark
-          ? "text-gray-300 hover:bg-gray-700"
-          : "text-gray-600 hover:bg-gray-100"
-    }`}
-  >
-    <span>{icon}</span>
-    <span>{label}</span>
   </button>
 );
 

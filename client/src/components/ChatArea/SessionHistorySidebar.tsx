@@ -930,9 +930,17 @@ function SessionHistorySidebar({
     setBatchBusy(true);
     try {
       const section = batchSectionInput.trim() || null;
+      const expectedRevisions: Record<string, number> = {};
+      for (const id of selectedIds) {
+        const current = sessions.find((s) => s.id === id);
+        if (current?.metadataRevision !== undefined) {
+          expectedRevisions[id] = current.metadataRevision;
+        }
+      }
       const result = await sessionService.batchUpdateSection(
         [...selectedIds],
-        section
+        section,
+        expectedRevisions
       );
       if (result.updated > 0) {
         toastSuccess(

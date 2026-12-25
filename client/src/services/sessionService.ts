@@ -777,6 +777,7 @@ export const sessionService = {
   batchUpdateSection: (
     ids: string[],
     section: string | null,
+    expectedRevisions?: Record<string, number>,
   ): Promise<{
     updated: number;
     failed: Array<{ id: string; error: string }>;
@@ -788,7 +789,11 @@ export const sessionService = {
           "../utils/sessionSectionBatch"
         );
         return applySectionBatch(ids, section, (id, next) =>
-          sessionService.updateSection(id, next),
+          sessionService.updateSection(
+            id,
+            next,
+            expectedRevisions?.[id],
+          ),
         );
       },
     );

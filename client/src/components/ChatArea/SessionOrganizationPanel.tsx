@@ -98,24 +98,39 @@ export default function SessionOrganizationPanel({
     setSectionError(null);
     let cancelled = false;
     void (async () => {
-      try {
-        const [read, lin, st] = await Promise.all([
+      const [readOutcome, lineageOutcome, statsOutcome] =
+        await Promise.allSettled([
           sessionService.getReadState(sessionId),
           sessionService.getLineage(sessionId),
           sessionService.getSessionStats(sessionId),
         ]);
-        if (cancelled) return;
-        setReadState(read);
-        setLineage(lin);
-        setStats(st);
-      } catch (err) {
-        if (!cancelled) {
-          handleClientError(
-            err,
-            { module: "ui:session-organization", action: "load" },
-            "warn",
-          );
-        }
+      if (cancelled) return;
+      if (readOutcome.status === "fulfilled") {
+        setReadState(readOutcome.value);
+      } else {
+        handleClientError(
+          readOutcome.reason,
+          { module: "ui:session-organization", action: "loadReadState" },
+          "warn",
+        );
+      }
+      if (lineageOutcome.status === "fulfilled") {
+        setLineage(lineageOutcome.value);
+      } else {
+        handleClientError(
+          lineageOutcome.reason,
+          { module: "ui:session-organization", action: "loadLineage" },
+          "warn",
+        );
+      }
+      if (statsOutcome.status === "fulfilled") {
+        setStats(statsOutcome.value);
+      } else {
+        handleClientError(
+          statsOutcome.reason,
+          { module: "ui:session-organization", action: "loadStats" },
+          "warn",
+        );
       }
     })();
     return () => {

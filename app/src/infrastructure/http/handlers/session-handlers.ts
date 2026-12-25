@@ -291,6 +291,30 @@ export async function handleListSessions(
         return !(typeof archived === 'string' && archived.length > 0);
       });
     }
+    // 2026-12-25：按 lastReadAt vs updatedAt 计算未读（无需读事件日志；无已读记录按未读=false）
+    if (Array.isArray(sessions)) {
+      sessions = (sessions as Array<Record<string, unknown>>).map((s) => {
+        const metadata = (s.metadata ?? {}) as Record<string, unknown>;
+        const lastReadAt =
+          typeof metadata.lastReadAt === 'number'
+            ? metadata.lastReadAt
+            : typeof (s as { lastReadAt?: unknown }).lastReadAt === 'number'
+              ? ((s as { lastReadAt: number }).lastReadAt)
+              : undefined;
+        const rawUpdatedAt = s.updatedAt;
+        const updatedAtMs =
+          typeof rawUpdatedAt === 'number'
+            ? rawUpdatedAt
+            : typeof rawUpdatedAt === 'string'
+              ? Date.parse(rawUpdatedAt)
+              : NaN;
+        const hasUnread =
+          lastReadAt !== undefined &&
+          Number.isFinite(updatedAtMs) &&
+          updatedAtMs > lastReadAt;
+        return { ...s, hasUnread };
+      });
+    }
 
     // P2-4：分页契约（`paginated=1`）——默认不启用，保持数组响应不变
     if (url.searchParams.get('paginated') === '1') {

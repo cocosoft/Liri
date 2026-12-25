@@ -58,6 +58,7 @@ import SessionStatusBar from "./SessionStatusBar";
 import { usePdcaAutoAppend } from "./usePdcaAutoAppend";
 import ChatPdcaDrawer from "./ChatPdcaDrawer";
 import ChatInput from "./ChatInput";
+import QueuedInputsBar from "./QueuedInputsBar";
 // UI 期 UI-2（2026-09-23 修复计划 §十）：PDCA 入口判据（浮动栏徽标 + 展开面板共用同一来源）
 import { usePdcaEntry } from "./usePdcaEntry";
 // 批次 14（P2-A）：抽屉开合提升为单例 store —— 浮动栏徽标与消息卡「查看详情」共用
@@ -1134,6 +1135,7 @@ function ChatArea({ fluid = false }: { fluid?: boolean }) {
         {/* UI 期 UI-1/UI-3（2026-09-23 修复计划 §十）：原先各自独占一行的
             「深度思考等待提示」与「临时对话开关」已分别并入
             浮动栏（StatusFloatBar）与输入工具栏行（ChatInput 内的 TemporarySessionToggle）。 */}
+        <QueuedInputsBar sessionId={currentSession?.id} />
         <ChatInput fluid={fluid} />
       </div>
     </div>

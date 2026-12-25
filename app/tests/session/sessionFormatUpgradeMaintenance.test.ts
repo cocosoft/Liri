@@ -127,6 +127,70 @@ describe('upgrade-format 维护命令', () => {
     expect(SESSION_KERNEL_COMMAND.upgradeFormat).toBe('upgrade-format');
   });
 
+  test('limit 分批处理：已当前代不占配额，remaining 如实报告', async () => {
+    const root = newRoot();
+    const legacyDir = join(root, 'legacy');
+    const kernelDir = join(root, 'kernel');
+    mkdirSync(legacyDir, { recursive: true });
+    const seedPort = new JsonlSessionPersistence(kernelDir, {
+      currentGeneration: 1,
+    });
+    for (const sid of ['s-1', 's-2', 's-3']) {
+      const writer = await seedPort.openForWrite(sid);
+      await writer.append({
+        type: 'turn/start',
+        time: 1,
+        data: { turn: 1 },
+        schemaVersion: 1,
+      });
+      await writer.append({
+        type: 'turn/end',
+        time: 2,
+        data: { turn: 1, finishReason: 'stop' },
+        schemaVersion: 1,
+      });
+      await writer.close();
+    }
+    const first = await runSessionKernelMaintenance({
+      command: 'upgrade-format',
+      legacySessionsDir: legacyDir,
+      kernelSessionsDir: kernelDir,
+      limit: 1,
+    });
+    if (first.command !== 'upgrade-format') throw new Error('unexpected');
+    expect(first.upgradeFormat.totals).toEqual({
+      scanned: 1,
+      planned: 1,
+      migrated: 0,
+      alreadyCurrent: 0,
+      failed: 0,
+      remaining: 2,
+    });
+
+    const exec = await runSessionKernelMaintenance({
+      command: 'upgrade-format',
+      legacySessionsDir: legacyDir,
+      kernelSessionsDir: kernelDir,
+      limit: 1,
+      execute: true,
+    });
+    if (exec.command !== 'upgrade-format') throw new Error('unexpected');
+    expect(exec.upgradeFormat.totals.migrated).toBe(1);
+    expect(exec.upgradeFormat.totals.remaining).toBe(2);
+
+    const second = await runSessionKernelMaintenance({
+      command: 'upgrade-format',
+      legacySessionsDir: legacyDir,
+      kernelSessionsDir: kernelDir,
+      limit: 1,
+      execute: true,
+    });
+    if (second.command !== 'upgrade-format') throw new Error('unexpected');
+    expect(second.upgradeFormat.totals.alreadyCurrent).toBe(1);
+    expect(second.upgradeFormat.totals.migrated).toBe(1);
+    expect(second.upgradeFormat.totals.remaining).toBe(1);
+  });
+
   test('指定不存在会话在升级报告中如实失败，不抛出', async () => {
     const root = newRoot();
     const { legacyDir, kernelDir } = await seedKernel(root);

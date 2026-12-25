@@ -35,6 +35,8 @@ export interface UpgradeSessionFormatsReport {
     migrated: number;
     alreadyCurrent: number;
     failed: number;
+    /** 因 limit 本批未处理的待升级会话数 */
+    remaining: number;
   };
 }
 
@@ -43,6 +45,8 @@ export interface UpgradeSessionFormatsOptions {
   targetGeneration?: number;
   sessionId?: string;
   execute?: boolean;
+  /** 单批最多处理多少个待升级会话（已当前代会话不占配额）；默认不限 */
+  limit?: number;
   /** 仅演练/测试：允许目标代高于当前生产默认代；生产未切默认时必须显式传入 */
   allowTargetAheadOfDefault?: boolean;
 }
@@ -70,6 +74,12 @@ export async function upgradeKernelSessionFormats(
         '默认读端口会 fail-closed；请先切换生产默认代，或显式传 allowTargetAheadOfDefault（仅演练/测试）'
     );
   }
+  if (
+    options.limit !== undefined &&
+    (!Number.isInteger(options.limit) || options.limit < 1)
+  ) {
+    throw new Error(`upgrade-format limit must be a positive integer`);
+  }
   const port = new JsonlSessionPersistence(options.kernelSessionsDir, {
     currentGeneration: target,
     migrations: [...SESSION_FORMAT_V2_MIGRATIONS],
@@ -92,12 +102,14 @@ export async function upgradeKernelSessionFormats(
   }
   const sessions: UpgradeSessionFormatEntry[] = [];
   const totals = {
-    scanned: sessionIds.length,
+    scanned: 0,
     planned: 0,
     migrated: 0,
     alreadyCurrent: 0,
     failed: 0,
+    remaining: 0,
   };
+  let attemptsThisRun = 0;
   for (const sessionId of sessionIds) {
     try {
       const before = await port.stat(sessionId);
@@ -113,6 +125,14 @@ export async function upgradeKernelSessionFormats(
         });
         continue;
       }
+      if (
+        options.limit !== undefined &&
+        attemptsThisRun >= options.limit
+      ) {
+        totals.remaining += 1;
+        continue;
+      }
+      attemptsThisRun += 1;
       if (!options.execute) {
         const reader = await port.openReadOnly(sessionId);
         let eventCount = 0;
@@ -163,6 +183,7 @@ export async function upgradeKernelSessionFormats(
       });
     }
   }
+  totals.scanned = sessions.length;
   return {
     targetGeneration: target,
     dryRun: options.execute !== true,

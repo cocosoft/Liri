@@ -224,9 +224,13 @@ export async function handleSteerSession(
           .slice(2, 8)}`;
         const appended = await append.call(chatManager, sessionId, {
           type: 'context/steering',
+          schemaVersion: 1,
+          seq: 0,
           time: now,
+          sessionId,
           data: {
             message: rawMessage,
+            text: rawMessage,
             source: 'user',
             inputId,
             status: 'queued',

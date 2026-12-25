@@ -109,9 +109,13 @@ export async function handleCancelSessionInput(
     }
     const appended = await chatManager.appendStreamEvent(sessionId, {
       type: 'context/steering',
+      schemaVersion: 1,
+      seq: 0,
       time: Date.now(),
+      sessionId,
       data: {
         message: item.text,
+        text: item.text,
         source: item.source,
         inputId: item.inputId,
         status: SESSION_INPUT_STATUS.canceled,

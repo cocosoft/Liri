@@ -1522,6 +1522,8 @@ const enSettings = {
     videoFrameCount: "Analyzed frames",
     videoAnalysisFailed: "Video analysis failed",
     diagnosticsComplete: "Vision diagnostics complete",
+    browserVisionAnalysis: "Browser vision analysis",
+    screenshotPath: "Screenshot path",
     batchOperations: "Batch Operations",
     batchCount: "{{count}} operations",
     failedCount: "{{count}} failed",

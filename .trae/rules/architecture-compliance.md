@@ -1137,6 +1137,24 @@ bun run eval --model=<模型名> --k=4 --gate      # 关键任务建议 k≥4（
   关闭对应包后工具不下发给模型。Skill 仅是提示词模板，不得实现视觉执行/引擎调用。
 - **事实源**：`app/src/tools/toolCategories.ts` + `app/tests/tools/visionBoundary.test.ts`。
 
+## R50 语音能力域边界（MUST）
+
+> 背景（2026-12-25）：语音是**第一方可选能力域（bundled capability pack）**，不是 Skill，
+> 也不下沉 kernel/core。工具、HTTP、CLI、配置通过公开门面或组合根使用语音能力。
+
+### R50-001 [MUST] 工具层只依赖语音公开门面
+
+- **判据**：`packages/tool-media/src/tool-media/{TTSTool,VoiceInputTool,audioSegmenter,VoiceOutputTool,CameraTool}` 不得深度 import
+  `@openliri/service/services/voice/services/*` 或 `@openliri/service/voice/*`；仅允许公开门面
+  `@openliri/service/voice` / `@openliri/service/services/voice`。
+- **事实源**：`app/tests/voice/voiceBoundary.test.ts`。
+
+### R50-002 [MUST] 语音实现不得反向依赖应用层
+
+- **判据**：`packages/service/src/services/voice/**` 与 `packages/service/src/voice/**` 不得 import `app/src/**`；
+  路由/命令/组合根负责装配语音能力。
+- **事实源**：`app/tests/voice/voiceBoundary.test.ts`。
+
 ---
 
 ## 规则版本

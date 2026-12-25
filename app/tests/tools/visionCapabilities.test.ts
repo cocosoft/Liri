@@ -9,6 +9,8 @@
 import { describe, expect, it } from 'bun:test';
 
 import { getVisionCapabilities } from '../../../packages/tool-media/src/tool-media/visionDiagnostics';
+import { ImageAnalysisTool } from '../../../packages/tool-media/src/tool-media/ImageAnalysisTool';
+import type { ToolUseContext } from '../../src/tools/types/ToolUseContext';
 
 describe('getVisionCapabilities', () => {
   it('汇总本地引擎 / worker / 云端配置状态且不抛错', async () => {
@@ -35,5 +37,29 @@ describe('getVisionCapabilities', () => {
     }
 
     expect(typeof caps.cloudVision.configured).toBe('boolean');
+  });
+
+  it('image_analysis(action=diagnostics) 无需 inputPath，返回统一诊断', async () => {
+    const tool = new ImageAnalysisTool();
+    const action = tool.params.find((p) => p.name === 'action');
+    expect(action?.enum).toContain('diagnostics');
+    const inputPathParam = tool.params.find((p) => p.name === 'inputPath');
+    expect(inputPathParam?.required).toBe(false);
+
+    const result = await tool.execute({ action: 'diagnostics' }, {
+      sessionId: 'vision-diagnostics-test',
+    } as unknown as ToolUseContext);
+    expect(result.success).toBe(true);
+    const data = result.data as {
+      diagnostics: {
+        engines: { sharp: boolean; ffmpeg: boolean; ffprobe: boolean };
+        worker: { reachable: boolean };
+        cloudVision: { configured: boolean };
+      };
+    };
+    expect(typeof data.diagnostics.engines.sharp).toBe('boolean');
+    expect(typeof data.diagnostics.worker.reachable).toBe('boolean');
+    expect(typeof data.diagnostics.cloudVision.configured).toBe('boolean');
+    expect(String(result.output)).toContain('=== Vision Capabilities ===');
   });
 });

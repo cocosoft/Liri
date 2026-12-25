@@ -76,7 +76,8 @@ app 组合根（app/src）
 ## 4. 统一诊断（capabilities / diagnostics）
 
 `getVisionCapabilities()`（`packages/tool-media/src/tool-media/visionDiagnostics.ts`，经
-`@openliri/tool-media` 导出）只读汇总：
+`@openliri/tool-media` 导出；模型可见入口 `image_analysis(action="diagnostics")`，无需
+`inputPath`）只读汇总：
 
 ```ts
 {

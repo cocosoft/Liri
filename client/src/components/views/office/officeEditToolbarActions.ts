@@ -1310,6 +1310,14 @@ const DOCX_ACTIONS: ActionDef[] = [
         prop: false,
         options: BOOL_OPTIONS,
       },
+      {
+        name: "cant_split_rows",
+        labelKey: "office.editFieldCantSplit",
+        labelDefault: "行不跨页断行",
+        type: "boolean",
+        prop: false,
+        options: BOOL_OPTIONS,
+      },
     ],
     build: (values) => {
       const props: Record<string, unknown> = {};
@@ -1318,8 +1326,11 @@ const DOCX_ACTIONS: ActionDef[] = [
       const repeat = str(values, "repeat_header");
       if (repeat === "true") props.repeat_header = true;
       else if (repeat === "false") props.repeat_header = false;
+      const cantSplit = str(values, "cant_split_rows");
+      if (cantSplit === "true") props.cant_split_rows = true;
+      else if (cantSplit === "false") props.cant_split_rows = false;
       if (Object.keys(props).length === 0) {
-        return { error: "请至少填写表格对齐或首行重复" };
+        return { error: "请至少填写表格对齐、首行重复或行不跨页" };
       }
       const table = str(values, "table") || "1";
       return {
@@ -1440,6 +1451,16 @@ const SHEET_PAGE_SETUP_FIELDS: FieldDef[] = [
     labelKey: "office.editFieldFitToHeight",
     labelDefault: "适配页高（页数）",
     type: "number",
+  },
+  {
+    name: "header",
+    labelKey: "office.editFieldSheetHeader",
+    labelDefault: "页眉（可选）",
+  },
+  {
+    name: "footer",
+    labelKey: "office.editFieldSheetFooter",
+    labelDefault: "页脚（可选）",
   },
 ];
 
@@ -1985,6 +2006,8 @@ const XLSX_ACTIONS: ActionDef[] = [
         "margin_right",
         "fit_to_width",
         "fit_to_height",
+        "header",
+        "footer",
       ].some((key) => collected.props[key] !== undefined);
       if (!hasPageSetting) {
         return { error: "请至少填写一项页面设置" };
@@ -2217,6 +2240,57 @@ const PPTX_ACTIONS: ActionDef[] = [
         input: {
           op: "shape_duplicate",
           props: { slide: slideNum, shape: shapeNum },
+        },
+      };
+    },
+  },
+  {
+    key: "shapeOrder",
+    labelKey: "office.editActShapeOrder",
+    labelDefault: "调整形状叠放顺序",
+    fields: [
+      SLIDE_FIELD,
+      {
+        name: "shape",
+        labelKey: "office.editFieldShape",
+        labelDefault: "形状序号（1-based）",
+        prop: false,
+        defaultValue: "1",
+      },
+      {
+        name: "direction",
+        labelKey: "office.editFieldShapeOrderDirection",
+        labelDefault: "调整方向",
+        type: "select",
+        prop: false,
+        defaultValue: "front",
+        options: selectOptions([
+          ["front", "置于顶层"],
+          ["back", "置于底层"],
+          ["forward", "上移一层"],
+          ["backward", "下移一层"],
+        ]),
+      },
+    ],
+    build: (values) => {
+      const slide = str(values, "slide");
+      if (!slide) return { error: "请填写幻灯片页码" };
+      const shape = str(values, "shape") || "1";
+      const slideNum = Number(slide);
+      const shapeNum = Number(shape);
+      if (
+        !Number.isInteger(slideNum) ||
+        slideNum < 1 ||
+        !Number.isInteger(shapeNum) ||
+        shapeNum < 1
+      ) {
+        return { error: "幻灯片与形状序号必须是正整数" };
+      }
+      const direction = str(values, "direction") || "front";
+      return {
+        input: {
+          op: "shape_order",
+          props: { slide: slideNum, shape: shapeNum, direction },
         },
       };
     },

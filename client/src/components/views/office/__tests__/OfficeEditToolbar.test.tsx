@@ -1027,6 +1027,73 @@ describe("OfficeEditToolbar 编辑工具栏", () => {
     });
   });
 
+  it("表格行不跨页、页眉页脚与形状叠放顺序字段提交", async () => {
+    editDocMock.mockResolvedValue({ ok: true, filePath: "/docs/report.docx" });
+    const docxView = render(
+      <OfficeEditToolbar fileName="report.docx" filePath="/docs/report.docx" />,
+    );
+    fireEvent.click(screen.getByTestId("office-edit-tableFormat"));
+    fireEvent.change(screen.getByTestId("office-edit-field-cant_split_rows"), {
+      target: { value: "true" },
+    });
+    fireEvent.click(screen.getByTestId("office-edit-submit"));
+    await waitFor(() => expect(editDocMock).toHaveBeenCalledTimes(1));
+    expect(editDocMock).toHaveBeenCalledWith("/docs/report.docx", {
+      op: "format_table",
+      path: "/body/tbl[1]",
+      props: { cant_split_rows: true },
+    });
+    docxView.unmount();
+
+    editDocMock.mockReset();
+    editDocMock.mockResolvedValue({ ok: true, filePath: "/docs/数据.xlsx" });
+    useOfficeStore.setState({
+      previewAnchor: {
+        kind: "xlsx",
+        sheetIndex: 0,
+        sheetName: "数据",
+        range: "A1",
+        activeCell: "A1",
+      },
+    });
+    const xlsxView = render(
+      <OfficeEditToolbar fileName="数据.xlsx" filePath="/docs/数据.xlsx" />,
+    );
+    fireEvent.click(screen.getByTestId("office-edit-sheetPageSetup"));
+    fireEvent.change(screen.getByTestId("office-edit-field-header"), {
+      target: { value: "标题" },
+    });
+    fireEvent.change(screen.getByTestId("office-edit-field-footer"), {
+      target: { value: "页脚" },
+    });
+    fireEvent.click(screen.getByTestId("office-edit-submit"));
+    await waitFor(() => expect(editDocMock).toHaveBeenCalledTimes(1));
+    expect(editDocMock).toHaveBeenCalledWith("/docs/数据.xlsx", {
+      op: "set_sheet_page_setup",
+      props: { sheet: "数据", header: "标题", footer: "页脚" },
+    });
+    xlsxView.unmount();
+
+    editDocMock.mockReset();
+    editDocMock.mockResolvedValue({ ok: true, filePath: "/docs/演示.pptx" });
+    useOfficeStore.setState({
+      previewAnchor: { kind: "pptx", slideIndex: 1, slideCount: 3 },
+    });
+    render(
+      <OfficeEditToolbar fileName="演示.pptx" filePath="/docs/演示.pptx" />,
+    );
+    fireEvent.click(screen.getByTestId("office-edit-shapeOrder"));
+    fireEvent.change(screen.getByTestId("office-edit-field-direction"), {
+      target: { value: "forward" },
+    });
+    fireEvent.click(screen.getByTestId("office-edit-submit"));
+    await waitFor(() => expect(editDocMock).toHaveBeenCalledTimes(1));
+    expect(editDocMock).toHaveBeenCalledWith("/docs/演示.pptx", {
+      op: "shape_order",
+      props: { slide: 2, shape: 1, direction: "forward" },
+    });
+  });
+
   it("接口失败时展示错误并通知调用方，弹层保持打开", async () => {
     const onError = vi.fn();
     editDocMock.mockResolvedValue({

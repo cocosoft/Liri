@@ -160,6 +160,110 @@ describe("OfficeEditToolbar 编辑工具栏", () => {
     });
   });
 
+  it("docx：追加段落与删除段落提交 add/remove", async () => {
+    editDocMock.mockResolvedValue({ ok: true, filePath: "/docs/report.docx" });
+    render(
+      <OfficeEditToolbar fileName="report.docx" filePath="/docs/report.docx" />,
+    );
+
+    fireEvent.click(screen.getByTestId("office-edit-appendParagraph"));
+    fireEvent.change(screen.getByTestId("office-edit-field-text"), {
+      target: { value: "新段落内容" },
+    });
+    fireEvent.click(screen.getByTestId("office-edit-submit"));
+    await waitFor(() => expect(editDocMock).toHaveBeenCalledTimes(1));
+    expect(editDocMock).toHaveBeenCalledWith("/docs/report.docx", {
+      op: "add",
+      parent: "/body",
+      type: "p",
+      props: { text: "新段落内容" },
+    });
+
+    fireEvent.click(screen.getByTestId("office-edit-deleteParagraph"));
+    fireEvent.click(screen.getByTestId("office-edit-submit"));
+    await waitFor(() => expect(editDocMock).toHaveBeenCalledTimes(2));
+    expect(editDocMock).toHaveBeenLastCalledWith("/docs/report.docx", {
+      op: "remove",
+      path: "/body/p[1]",
+    });
+  });
+
+  it("xlsx：清空区域与跨格式替换文本", async () => {
+    useOfficeStore.setState({
+      previewAnchor: {
+        kind: "xlsx",
+        sheetIndex: 0,
+        sheetName: "数据",
+        range: "A1:B2",
+        activeCell: "A1",
+      },
+    });
+    editDocMock.mockResolvedValue({ ok: true, filePath: "/docs/数据.xlsx" });
+    render(
+      <OfficeEditToolbar fileName="数据.xlsx" filePath="/docs/数据.xlsx" />,
+    );
+
+    fireEvent.click(screen.getByTestId("office-edit-clearRange"));
+    fireEvent.click(screen.getByTestId("office-edit-submit"));
+    await waitFor(() => expect(editDocMock).toHaveBeenCalledTimes(1));
+    expect(editDocMock).toHaveBeenCalledWith("/docs/数据.xlsx", {
+      op: "clear_range",
+      props: { range: "A1:B2", sheet: "数据" },
+    });
+
+    fireEvent.click(screen.getByTestId("office-edit-replaceText"));
+    fireEvent.change(screen.getByTestId("office-edit-field-find"), {
+      target: { value: "旧值" },
+    });
+    fireEvent.change(screen.getByTestId("office-edit-field-replace"), {
+      target: { value: "新值" },
+    });
+    fireEvent.click(screen.getByTestId("office-edit-submit"));
+    await waitFor(() => expect(editDocMock).toHaveBeenCalledTimes(2));
+    expect(editDocMock).toHaveBeenLastCalledWith("/docs/数据.xlsx", {
+      op: "find_replace",
+      props: { find: "旧值", replace: "新值" },
+    });
+  });
+
+  it("pptx：插入文本框与删除形状", async () => {
+    useOfficeStore.setState({
+      previewAnchor: { kind: "pptx", slideIndex: 1, slideCount: 3 },
+    });
+    editDocMock.mockResolvedValue({ ok: true, filePath: "/docs/演示.pptx" });
+    render(
+      <OfficeEditToolbar fileName="演示.pptx" filePath="/docs/演示.pptx" />,
+    );
+    expect(screen.getByTestId("office-edit-group-shape")).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId("office-edit-addTextbox"));
+    fireEvent.change(screen.getByTestId("office-edit-field-text"), {
+      target: { value: "文本框内容" },
+    });
+    fireEvent.change(screen.getByTestId("office-edit-field-x"), {
+      target: { value: "1" },
+    });
+    fireEvent.change(screen.getByTestId("office-edit-field-width"), {
+      target: { value: "2.5cm" },
+    });
+    fireEvent.click(screen.getByTestId("office-edit-submit"));
+    await waitFor(() => expect(editDocMock).toHaveBeenCalledTimes(1));
+    expect(editDocMock).toHaveBeenCalledWith("/docs/演示.pptx", {
+      op: "add",
+      parent: "/slide[2]",
+      type: "textbox",
+      props: { text: "文本框内容", x: 1, width: "2.5cm" },
+    });
+
+    fireEvent.click(screen.getByTestId("office-edit-deleteShape"));
+    fireEvent.click(screen.getByTestId("office-edit-submit"));
+    await waitFor(() => expect(editDocMock).toHaveBeenCalledTimes(2));
+    expect(editDocMock).toHaveBeenLastCalledWith("/docs/演示.pptx", {
+      op: "remove",
+      path: "/slide[2]/shape[1]",
+    });
+  });
+
   it("接口失败时展示错误并通知调用方，弹层保持打开", async () => {
     const onError = vi.fn();
     editDocMock.mockResolvedValue({

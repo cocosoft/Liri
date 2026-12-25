@@ -963,6 +963,8 @@ export const sessionService = {
     }>;
     total: number;
     nextCursor?: string;
+    revision?: string;
+    staleCursor?: boolean;
     searchedSessions?: number;
     filteredSessions?: { archivedExcluded: number; moduleExcluded: number };
     truncated?: boolean;
@@ -993,6 +995,8 @@ export const sessionService = {
           }>;
           total: number;
           nextCursor?: string;
+          revision?: string;
+          staleCursor?: boolean;
           searchedSessions?: number;
           filteredSessions?: { archivedExcluded: number; moduleExcluded: number };
           truncated?: boolean;

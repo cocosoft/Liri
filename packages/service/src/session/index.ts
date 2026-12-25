@@ -355,6 +355,7 @@ export {
   rankGlobalEventHits,
   paginateGlobalEventHits,
   filterGlobalSearchSessions,
+  computeGlobalSearchFingerprint,
   isArchivedGlobalSearchSession,
   type GlobalSearchSessionLike,
   type GlobalSessionEventHit,

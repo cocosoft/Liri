@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import {
+  computeGlobalSearchFingerprint,
   filterGlobalSearchSessions,
   paginateGlobalEventHits,
   rankGlobalEventHits,
@@ -61,6 +62,25 @@ describe('跨会话结构化事件搜索纯逻辑', () => {
     ]);
     expect(withArchived.archivedFiltered).toBe(0);
     expect(withArchived.moduleFiltered).toBe(1);
+  });
+
+  it('cursor 绑定语料 revision：revision 变化时重置首页并标记 staleCursor', () => {
+    const hits = rankGlobalEventHits([
+      hit('s-a', 1, 3, 1),
+      hit('s-a', 2, 2, 2),
+      hit('s-b', 1, 1, 3),
+    ]);
+    const fp1 = computeGlobalSearchFingerprint(['s-a:2:2:2', 's-b:2:1:1']);
+    const fp2 = computeGlobalSearchFingerprint(['s-a:2:3:3', 's-b:2:1:1']);
+    expect(fp1).not.toBe(fp2);
+    const page1 = paginateGlobalEventHits(hits, 2, undefined, fp1);
+    expect(page1.nextCursor).toBeDefined();
+    const same = paginateGlobalEventHits(hits, 2, page1.nextCursor, fp1);
+    expect(same.hits.map((h) => h.seq)).toEqual([1]);
+    expect(same.staleCursor).toBeUndefined();
+    const stale = paginateGlobalEventHits(hits, 2, page1.nextCursor, fp2);
+    expect(stale.staleCursor).toBe(true);
+    expect(stale.hits.map((h) => h.seq)).toEqual([1, 2]);
   });
 
   it('cursor 分页不重复不遗漏，越界/非法 cursor 安全处理', () => {

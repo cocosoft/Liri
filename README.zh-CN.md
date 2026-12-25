@@ -382,7 +382,7 @@ bun run service:dev       # 开发模式（无需编译，直接 bun run）
 ```
 Liri/                            # 工程根目录
 ├── app/                         # 主应用（TypeScript + Bun）
-│   ├── src/                     # 应用源码（34 个顶层目录；分层以 scripts/modules-to-layers.json 为准）
+│   ├── src/                     # 应用源码（28 个顶层目录；分层以 scripts/modules-to-layers.json 为准）
 │   │   ├── main.ts              # 应用启动入口（launch 统一分发）
 │   │   ├── pyapp.ts             # 编译入口（chdir + 根目录解析）
 │   │   ├── entrypoints/         # 运行模式入口（repl / mcp / http-server / always-on）
@@ -391,17 +391,16 @@ Liri/                            # 工程根目录
 │   │   ├── chat/                # 对话 / 流式 / 工具循环
 │   │   ├── tools/               # 内置工具注册 / 分类 / 装配（实现主要在 packages/tool-*）
 │   │   ├── ai/                  # 模型适配 / 路由 / Provider
-│   │   ├── agent/               # Agent 核心与编排
+│   │   ├── acp/                 # Agent Client Protocol 支持
 │   │   ├── tasks/               # 目标 / 计划 / 编排 / 持久队列
-│   │   ├── knowledge/           # 知识库 / 检索 / 知识图谱
+│   │   ├── evals/               # 评测入口
 │   │   ├── context/             # 上下文管理（context-engine 已迁出）
 │   │   ├── commands/ cli/ ui/ ink/         # 命令与终端交互
 │   │   ├── infrastructure/      # HTTP / A2A / 装配
 │   │   ├── runtime/             # CoreAPI 组合根（service 层）
 │   │   ├── workspace/ plugins/ hooks/      # 工作区 / 插件 / 钩子
-│   │   └── …                    # 其余目录：appState / auto-reply / components / flows /
-│   │                            #   keybindings / lsp / promptSuggestion / remote / scripts /
-│   │                            #   subagents / testing / types / vim / wizard
+│   │   └── …                    # 其余目录：appState / components / flows / keybindings /
+│   │                            #   promptSuggestion / scripts / testing / types / vim
 │   ├── native/                  # Rust 原生模块（FFI）
 │   ├── docs/                    # 完整中文文档
 │   └── package.json

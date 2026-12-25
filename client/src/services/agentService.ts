@@ -5,34 +5,6 @@ import { getOTelTracing } from "../monitoring/otel";
 import { handleClientError } from "../utils/handleError";
 import i18n from "../i18n";
 
-const isTauri =
-  typeof window !== "undefined" &&
-  ("__TAURI__" in window || "__TAURI_INTERNALS__" in window);
-
-async function getTauriCore() {
-  if (!isTauri) return null;
-  try {
-    return await import("@tauri-apps/api/core");
-  } catch (e) {
-    handleClientError(e, { module: "services:agent", action: "getTauriCore" });
-    return null;
-  }
-}
-
-async function tryTauri<T>(
-  method: string,
-  args?: Record<string, unknown>,
-): Promise<T | null> {
-  const core = await getTauriCore();
-  if (!core) return null;
-  try {
-    return await core.invoke<T>(method, args);
-  } catch (e) {
-    handleClientError(e, { module: "services:agent", action: "tryTauri" });
-    return null;
-  }
-}
-
 export interface AgentProgress {
   agentId: string;
   state: string;
@@ -66,8 +38,6 @@ export const agentService = {
         return await http.get<AgentTask[]>(ENDPOINTS.agentTasks.base);
       } catch (e) {
         handleClientError(e, { module: "services:agent", action: "listTasks" });
-        const result = await tryTauri<AgentTask[]>("list_agent_tasks");
-        if (result) return result;
         throw e;
       }
     });
@@ -78,10 +48,6 @@ export const agentService = {
       return await http.get<AgentProgress>(ENDPOINTS.agentTasks.byId(id));
     } catch (e) {
       handleClientError(e, { module: "services:agent", action: "getTask" });
-      const result = await tryTauri<AgentProgress>("get_agent_progress", {
-        id,
-      });
-      if (result) return result;
       return { agentId: id, state: "unknown", progress: 0, message: "" };
     }
   },
@@ -91,8 +57,6 @@ export const agentService = {
       return await http.get<string[]>(ENDPOINTS.agentTasks.logs(id));
     } catch (e) {
       handleClientError(e, { module: "services:agent", action: "getTaskLogs" });
-      const result = await tryTauri<string[]>("get_agent_task_logs", { id });
-      if (result) return result;
       throw e;
     }
   },
@@ -105,11 +69,6 @@ export const agentService = {
       );
     } catch (e) {
       handleClientError(e, { module: "services:agent", action: "createTask" });
-      const result = await tryTauri<AgentTask>(
-        "create_agent_task",
-        params as unknown as Record<string, unknown>,
-      );
-      if (result) return result;
       throw e;
     }
   },
@@ -131,11 +90,6 @@ export const agentService = {
             module: "services:agent",
             action: "executeTask",
           });
-          const result = await tryTauri<AgentTask>("execute_agent_task", {
-            name,
-            params,
-          });
-          if (result) return result;
           throw e;
         }
       },
@@ -150,11 +104,6 @@ export const agentService = {
       return await http.put<AgentTask>(ENDPOINTS.agentTasks.byId(id), params);
     } catch (e) {
       handleClientError(e, { module: "services:agent", action: "updateTask" });
-      const result = await tryTauri<AgentTask>("update_agent_task", {
-        id,
-        ...params,
-      });
-      if (result) return result;
       throw e;
     }
   },
@@ -164,8 +113,6 @@ export const agentService = {
       await http.delete<void>(ENDPOINTS.agentTasks.byId(id));
     } catch (e) {
       handleClientError(e, { module: "services:agent", action: "deleteTask" });
-      const result = await tryTauri<void>("delete_agent_task", { id });
-      if (result !== null) return;
       throw e;
     }
   },
@@ -175,8 +122,6 @@ export const agentService = {
       await http.post<void>(ENDPOINTS.agentTasks.cancel(id));
     } catch (e) {
       handleClientError(e, { module: "services:agent", action: "cancelTask" });
-      const result = await tryTauri<void>("cancel_agent_task", { id });
-      if (result !== null) return;
       throw e;
     }
   },
@@ -189,8 +134,6 @@ export const agentService = {
         module: "services:agent",
         action: "listTaskHistory",
       });
-      const result = await tryTauri<AgentTask[]>("list_agent_task_history");
-      if (result) return result;
       throw e;
     }
   },
@@ -214,15 +157,6 @@ export const agentService = {
         module: "services:agent",
         action: "getTaskAuditLogs",
       });
-      const result = await tryTauri("get_task_audit_logs", { taskId });
-      if (result)
-        return result as unknown as {
-          taskId: string;
-          eventType: string;
-          oldStatus: string | null;
-          newStatus: string;
-          timestamp: number;
-        }[];
       throw e;
     }
   },
@@ -233,10 +167,6 @@ export const agentService = {
       return await http.post(ENDPOINTS.agentTasks.recover(taskId));
     } catch (e) {
       handleClientError(e, { module: "services:agent", action: "recoverTask" });
-      const result = await tryTauri<AgentTask>("recover_agent_task", {
-        taskId,
-      });
-      if (result) return result;
       throw new Error(i18n.t("agent.recoverTaskFailed"));
     }
   },
@@ -263,21 +193,7 @@ export const agentService = {
         module: "services:agent",
         action: "getTaskState",
       });
-      const result = await tryTauri("get_task_state", { taskId });
-      return (
-        (result as unknown as {
-          id: string;
-          type: string;
-          status: string;
-          description: string;
-          startTime: number;
-          endTime?: number;
-          toolUseCount: number;
-          tokenCount: number;
-          outputFile: string;
-          error?: string;
-        } | null) || null
-      );
+      return null;
     }
   },
 
@@ -290,8 +206,6 @@ export const agentService = {
         module: "services:agent",
         action: "getTaskOutput",
       });
-      const result = await tryTauri<string>("get_task_output", { taskId });
-      if (result !== null) return result;
       throw e;
     }
   },
@@ -307,11 +221,7 @@ export const agentService = {
         module: "services:agent",
         action: "sendChatMessage",
       });
-      const result = await tryTauri<string>("agent_task_chat", {
-        taskId,
-        message,
-      });
-      return result || "";
+      return "";
     }
   },
 };

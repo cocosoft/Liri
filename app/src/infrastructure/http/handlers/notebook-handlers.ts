@@ -23,6 +23,7 @@ import {
   unlink,
   writeFile,
 } from 'fs/promises';
+import { REQUEST_URL_PARSE_BASE } from '@openliri/kernel';
 import { randomIdSuffix } from '@openliri/infra/utils/common';
 import { getLogger } from '@openliri/infra/monitoring';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
@@ -294,9 +295,7 @@ async function rotateNoteAuditIfNeeded(auditPath: string): Promise<void> {
     const info = await stat(auditPath);
     if (info.size <= NOTE_AUDIT_MAX_BYTES) return;
     const raw = await readFile(auditPath, 'utf8');
-    const lines = raw
-      .split(/\r?\n/)
-      .filter((line) => line.trim().length > 0);
+    const lines = raw.split(/\r?\n/).filter((line) => line.trim().length > 0);
     const kept = lines.slice(-NOTE_AUDIT_KEEP_LINES);
     await writeFile(
       auditPath,
@@ -815,7 +814,7 @@ interface NoteListOptions {
 }
 
 function parseNoteListOptions(url: string | undefined): NoteListOptions {
-  const parsedUrl = new URL(url ?? '/', 'http://localhost');
+  const parsedUrl = new URL(url ?? '/', REQUEST_URL_PARSE_BASE);
   const scopeRaw = parsedUrl.searchParams.get('scope');
   let scope: NoteScope | undefined;
   if (scopeRaw !== null && scopeRaw !== '') {
@@ -1608,7 +1607,7 @@ export async function handleListNoteAudit(
   url: string
 ): Promise<void> {
   try {
-    const parsedUrl = new URL(url, 'http://localhost');
+    const parsedUrl = new URL(url, REQUEST_URL_PARSE_BASE);
     const limitRaw = Number(parsedUrl.searchParams.get('limit') ?? '50');
     const limit =
       Number.isFinite(limitRaw) && limitRaw > 0
@@ -1680,7 +1679,7 @@ export async function handleSearchNotebooks(
   url: string
 ): Promise<void> {
   try {
-    const parsedUrl = new URL(url, 'http://localhost');
+    const parsedUrl = new URL(url, REQUEST_URL_PARSE_BASE);
     const query = (parsedUrl.searchParams.get('q') ?? '').trim();
     if (!query) throw new MarkdownNoteError('q is required', 400);
     const options = parseNoteListOptions(url);

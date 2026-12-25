@@ -35,6 +35,8 @@ const GROUPS: ReadonlyArray<{
     handlers: [
       'handleListAgentTasks',
       'handleExecuteAgentTask',
+      'handleUpdateAgentTask',
+      'handleDeleteAgentTask',
       'handleGetAgentProgress',
       'handleGetAgentTaskState',
       'handleGetAgentTaskAudit',
@@ -113,6 +115,22 @@ describe('task-agent 路由清单', () => {
         expect(positions[i]).toBeGreaterThan(positions[i - 1]!);
       }
     }
+  });
+
+  it('agent 任务 execute/history/update/delete 有显式路由且 history 先于泛匹配 :id', () => {
+    expect(ROUTES).toContain("'/v1/agents/tasks/execute'");
+    expect(ROUTES).toContain("'/v1/agents/tasks/history'");
+    expect(ROUTES).toContain(
+      "method === 'PUT' && url.match(/^\\/v1\\/agents\\/tasks\\/([^/]+)$/)"
+    );
+    expect(ROUTES).toContain(
+      "method === 'DELETE' && url.match(/^\\/v1\\/agents\\/tasks\\/([^/]+)$/)"
+    );
+    const historyAt = ROUTES.indexOf("'/v1/agents/tasks/history'");
+    const genericAt = ROUTES.indexOf('/^\\/v1\\/agents\\/tasks\\/([^/]+)$/');
+    expect(historyAt).toBeGreaterThan(-1);
+    expect(genericAt).toBeGreaterThan(-1);
+    expect(historyAt).toBeLessThan(genericAt);
   });
 
   it('personas 的精确 GET 先于泛匹配 ([^/]+)', () => {

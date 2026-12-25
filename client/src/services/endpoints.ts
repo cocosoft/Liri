@@ -688,7 +688,6 @@ export const ENDPOINTS = {
     search: "/v1/semantic/search",
   },
   system: {
-    exec: "/v1/system/exec",
     estop: "/v1/system/estop",
     sleepResolve: "/v1/system/sleep/resolve",
   },

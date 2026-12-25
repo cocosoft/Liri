@@ -382,7 +382,7 @@ Full documentation lives in `app/docs/`:
 ```
 Liri/                            # Repository root
 ├── app/                         # Main app (TypeScript + Bun)
-│   ├── src/                     # App source (34 top-level directories; layering per scripts/modules-to-layers.json)
+│   ├── src/                     # App source (28 top-level directories; layering per scripts/modules-to-layers.json)
 │   │   ├── main.ts              # App entry (unified launch dispatch)
 │   │   ├── pyapp.ts             # Compiled entry (chdir + root resolution)
 │   │   ├── entrypoints/         # Run-mode entries (repl / mcp / http-server / always-on)
@@ -391,17 +391,16 @@ Liri/                            # Repository root
 │   │   ├── chat/                # Chat / streaming / tool loop
 │   │   ├── tools/               # Built-in tool registration / categorization / assembly (implementations mostly in packages/tool-*)
 │   │   ├── ai/                  # Model adapters / routing / providers
-│   │   ├── agent/               # Agent core and orchestration
+│   │   ├── acp/                 # Agent Client Protocol support
 │   │   ├── tasks/               # Goals / plans / orchestration / persistent queues
-│   │   ├── knowledge/           # Knowledge base / retrieval / knowledge graph
+│   │   ├── evals/               # Evaluation entrypoints
 │   │   ├── context/             # Context management (context-engine has moved out)
 │   │   ├── commands/ cli/ ui/ ink/         # Commands and terminal interaction
 │   │   ├── infrastructure/      # HTTP / A2A / assembly
 │   │   ├── runtime/             # CoreAPI composition root (service layer)
 │   │   ├── workspace/ plugins/ hooks/      # Workspace / plugins / hooks
-│   │   └── …                    # Other directories: appState / auto-reply / components / flows /
-│   │                            #   keybindings / lsp / promptSuggestion / remote / scripts /
-│   │                            #   subagents / testing / types / vim / wizard
+│   │   └── …                    # Other directories: appState / components / flows / keybindings /
+│   │                            #   promptSuggestion / scripts / testing / types / vim
 │   ├── native/                  # Rust native modules (FFI)
 │   ├── docs/                    # Full Chinese documentation
 │   └── package.json

@@ -4,7 +4,7 @@
   "generatedBy": "manual translation (C-3b, 2026-10-18)",
   "counts": {
     "tools": 82,
-    "params": 440
+    "params": 442
   },
   "params": {
     "agent.allowedTools": "Comma-separated tool names that the subagent is allowed to use. If empty, all tools are available.",
@@ -265,14 +265,16 @@
     "music.outputPath": "Path for the output audio file",
     "music.startTime": "Start time in seconds for trim action",
     "music.volume": "Volume multiplier (e.g., 0.5 halves volume, 2.0 doubles) for volume action",
-    "notebook.action": "Operation type: create, open, save, addCodeCell, addMarkdownCell, executeCell, executeAllCells, export, list, delete",
+    "notebook.action": "Operation type: create, open, save, addCodeCell, addMarkdownCell, executeCell, executeAllCells, export, list, delete, search",
     "notebook.cellId": "Cell ID",
     "notebook.cell_index": "Cell index (compatible with the NotebookEditTool interface)",
     "notebook.code": "Code content",
     "notebook.content": "Markdown content",
     "notebook.format": "Export format: html, pdf, markdown",
     "notebook.language": "Programming language",
+    "notebook.limit": "Maximum number of search results (optional for search, default 20, max 50)",
     "notebook.name": "Notebook name (required for create)",
+    "notebook.query": "Search keyword (required for search; matches note title/content)",
     "notebook.notebookId": "Notebook ID",
     "notebook.notebook_path": "Notebook file path (used by open/save; compatible with the NotebookEditTool interface)",
     "notebook.path": "Notebook path (synonym for notebook_path)",

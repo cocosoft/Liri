@@ -3,40 +3,21 @@
 ## 系统要求
 
 - **操作系统**: Windows 10+ / macOS 12+ / Linux (内核 5.x+)
-- **运行时环境**: Node.js >= 20 或 Bun >= 1.0
+- **运行时环境**: Bun >= 1.0（**必须使用 Bun**；`node`/`npm` 无法启动或构建本项目）
 - **内存**: 最低 512MB（推荐 2GB+）
 - **磁盘空间**: 最低 500MB
 
 ## 安装依赖
 
-### 使用 Bun（推荐）
-
 ```bash
 # 安装 Bun
 curl -fsSL https://bun.sh/install | bash
 
-# 进入项目目录
-cd backend
+# 进入应用目录
+cd app
 
 # 安装依赖
 bun install
-```
-
-### 使用 Node.js
-
-```bash
-# 确保已安装 Node.js >= 20
-node --version
-
-# 进入项目目录
-cd backend
-
-# 安装依赖
-npm install
-# 或
-yarn install
-# 或
-pnpm install
 ```
 
 ## 环境配置
@@ -58,8 +39,8 @@ DEEPSEEK_MODEL=deepseek-chat
 # 日志级别
 LOG_LEVEL=info
 
-# 服务端口
-PORT=3000
+# HTTP 服务端口（默认 18990）
+LIRI_HTTP_PORT=18990
 ```
 
 ## 启动应用
@@ -73,7 +54,7 @@ bun run build
 bun run start
 
 # 直接运行
-bun --bun run src/index.ts
+bun run src/main.ts
 ```
 
 ## 验证安装

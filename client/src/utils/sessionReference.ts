@@ -56,6 +56,20 @@ export function buildSessionReferenceSystemPrompt(contextText: string): string {
   ].join("\n");
 }
 
+/** 从输入文本移除指定会话的全部 canonical 引用，保留其余文本 */
+export function removeSessionReferenceFromText(
+  text: string,
+  sessionId: string
+): string {
+  const pattern =
+    /@\[((?:\\.|[^\\\]])*)\]\((liri-session:[^\s)]*)\)|(liri-session:[A-Za-z0-9_-]+)/gu;
+  return text.replace(pattern, (match, _label: string | undefined, mdUri: string | undefined, bareUri: string | undefined) => {
+    const uri = mdUri ?? bareUri;
+    if (!uri) return match;
+    return decodeSessionReferenceUri(uri) === sessionId ? "" : match;
+  });
+}
+
 /** 从输入文本提取 canonical 会话引用（无效 URI 忽略，不阻断输入） */
 export function parseSessionReferencesFromText(
   text: string

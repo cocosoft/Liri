@@ -266,6 +266,18 @@ const PARAGRAPH_FORMAT_FIELDS: FieldDef[] = [
     options: BOOL_OPTIONS,
   },
   {
+    name: "vertical_align",
+    labelKey: "office.editFieldVerticalScript",
+    labelDefault: "字符上下标",
+    type: "select",
+    options: selectOptions([
+      ["", "保持不变"],
+      ["superscript", "上标"],
+      ["subscript", "下标"],
+      ["baseline", "正常"],
+    ]),
+  },
+  {
     name: "highlight_color",
     labelKey: "office.editFieldHighlightColor",
     labelDefault: "高亮色",
@@ -447,6 +459,13 @@ const FORMAT_CELLS_FIELDS: FieldDef[] = [
     name: "strike",
     labelKey: "office.editFieldStrike",
     labelDefault: "删除线",
+    type: "boolean",
+    options: BOOL_OPTIONS,
+  },
+  {
+    name: "locked",
+    labelKey: "office.editFieldLocked",
+    labelDefault: "锁定单元格",
     type: "boolean",
     options: BOOL_OPTIONS,
   },
@@ -1904,6 +1923,35 @@ const XLSX_ACTIONS: ActionDef[] = [
     },
   },
   {
+    key: "sheetProtection",
+    labelKey: "office.editActSheetProtection",
+    labelDefault: "保护工作表",
+    fields: [
+      SHEET_FIELD,
+      {
+        name: "protected",
+        labelKey: "office.editFieldSheetProtected",
+        labelDefault: "工作表保护",
+        type: "select",
+        prop: false,
+        defaultValue: "true",
+        options: selectOptions([
+          ["true", "保护工作表"],
+          ["false", "取消保护"],
+        ]),
+      },
+    ],
+    build: (values) => ({
+      input: {
+        op: "set_sheet_protection",
+        props: compact({
+          sheet: str(values, "sheet"),
+          protected: str(values, "protected") !== "false",
+        }),
+      },
+    }),
+  },
+  {
     key: "sheetView",
     labelKey: "office.editActSheetView",
     labelDefault: "工作表视图",
@@ -1950,6 +1998,108 @@ const XLSX_ACTIONS: ActionDef[] = [
 
 const PPTX_ACTIONS: ActionDef[] = [
   REPLACE_TEXT_ACTION,
+  {
+    key: "shapeAdd",
+    labelKey: "office.editActShapeAdd",
+    labelDefault: "插入形状",
+    fields: [
+      SLIDE_FIELD,
+      {
+        name: "preset",
+        labelKey: "office.editFieldShapePreset",
+        labelDefault: "形状类型",
+        type: "select",
+        prop: false,
+        defaultValue: "rect",
+        options: selectOptions([
+          ["rect", "矩形"],
+          ["roundRect", "圆角矩形"],
+          ["ellipse", "椭圆"],
+          ["triangle", "三角形"],
+          ["diamond", "菱形"],
+          ["rightArrow", "右箭头"],
+          ["leftArrow", "左箭头"],
+          ["upArrow", "上箭头"],
+          ["downArrow", "下箭头"],
+          ["plus", "加号"],
+          ["star5", "五角星"],
+          ["heart", "心形"],
+          ["cloud", "云朵"],
+        ]),
+      },
+      {
+        name: "text",
+        labelKey: "office.editFieldShapeText",
+        labelDefault: "形状文本（可选）",
+        type: "textarea",
+        prop: false,
+      },
+      {
+        name: "x",
+        labelKey: "office.editFieldX",
+        labelDefault: "X 坐标（如 1in / 2.5cm）",
+        prop: false,
+      },
+      {
+        name: "y",
+        labelKey: "office.editFieldY",
+        labelDefault: "Y 坐标（如 1in / 2.5cm）",
+        prop: false,
+      },
+      {
+        name: "width",
+        labelKey: "office.editFieldWidth",
+        labelDefault: "宽度",
+        prop: false,
+      },
+      {
+        name: "height",
+        labelKey: "office.editFieldHeight",
+        labelDefault: "高度",
+        prop: false,
+      },
+      {
+        name: "fill_color",
+        labelKey: "office.editFieldFillColor",
+        labelDefault: "填充色",
+        prop: false,
+        placeholder: "#RRGGBB 或 none",
+      },
+      {
+        name: "line_color",
+        labelKey: "office.editFieldLineColor",
+        labelDefault: "轮廓颜色",
+        prop: false,
+        placeholder: "#RRGGBB 或 none",
+      },
+    ],
+    build: (values) => {
+      const slide = str(values, "slide");
+      if (!slide) return { error: "请填写幻灯片页码" };
+      const slideNum = Number(slide);
+      if (!Number.isInteger(slideNum) || slideNum < 1) {
+        return { error: "幻灯片页码必须是正整数" };
+      }
+      const preset = str(values, "preset") || "rect";
+      const text = values.text ?? "";
+      return {
+        input: {
+          op: "shape_add",
+          props: compact({
+            slide: slideNum,
+            preset,
+            text: text.trim() ? text : undefined,
+            x: lengthValue(values.x ?? ""),
+            y: lengthValue(values.y ?? ""),
+            width: lengthValue(values.width ?? ""),
+            height: lengthValue(values.height ?? ""),
+            fill_color: str(values, "fill_color") || undefined,
+            line_color: str(values, "line_color") || undefined,
+          }),
+        },
+      };
+    },
+  },
   {
     key: "addTextbox",
     labelKey: "office.editActAddTextbox",

@@ -4,7 +4,7 @@
  * alignment / color / font_size / font_name / line_spacing / space_before / space_after /
  * left_indent / right_indent / first_line_indent / paragraph_shading /
  * paragraph_border_style / paragraph_border_color / paragraph_border_size /
- * page_break_before / keep_with_next / keep_lines_together。
+ * page_break_before / keep_with_next / keep_lines_together / vertical_align。
  */
 import { ZipArchive } from '@openliri/infra/media/doc/zipArchive';
 import {
@@ -47,6 +47,7 @@ interface ParagraphFormatSpec {
   pageBreakBefore?: boolean;
   keepWithNext?: boolean;
   keepLinesTogether?: boolean;
+  verticalAlign?: 'baseline' | 'superscript' | 'subscript';
 }
 
 export const PPR_ORDER = [
@@ -365,6 +366,27 @@ function parseFormatSpec(
       any = true;
     }
   }
+  if (props.vertical_align !== undefined) {
+    if (typeof props.vertical_align !== 'string') {
+      return {
+        ok: false,
+        reason: 'vertical_align 必须是 baseline/superscript/subscript 字符串',
+      };
+    }
+    const normalized = props.vertical_align.trim().toLowerCase();
+    if (
+      normalized !== 'baseline' &&
+      normalized !== 'superscript' &&
+      normalized !== 'subscript'
+    ) {
+      return {
+        ok: false,
+        reason: `vertical_align 非法：${props.vertical_align}（支持 baseline/superscript/subscript）`,
+      };
+    }
+    spec.verticalAlign = normalized;
+    any = true;
+  }
   const alignment = parseAlignment(props.alignment);
   if (!alignment.ok) return alignment;
   if (alignment.value !== undefined) {
@@ -475,7 +497,7 @@ function parseFormatSpec(
     return {
       ok: false,
       reason:
-        'format_paragraph 至少需要提供 bold / italic / underline / strike / highlight_color / alignment / color / font_size / font_name / line_spacing / space_before / space_after / left_indent / right_indent / first_line_indent / paragraph_shading / paragraph_border_style / paragraph_border_color / paragraph_border_size / page_break_before / keep_with_next / keep_lines_together 之一',
+        'format_paragraph 至少需要提供 bold / italic / underline / strike / highlight_color / alignment / color / font_size / font_name / line_spacing / space_before / space_after / left_indent / right_indent / first_line_indent / paragraph_shading / paragraph_border_style / paragraph_border_color / paragraph_border_size / page_break_before / keep_with_next / keep_lines_together / vertical_align 之一',
     };
   }
   return { ok: true, spec };
@@ -760,6 +782,18 @@ function applyRunFormatting(runXml: string, spec: ParagraphFormatSpec): string {
   setOrRemove('w:i', spec.italic, '<w:i/>');
   setOrRemove('w:u', spec.underline, '<w:u w:val="single"/>');
   setOrRemove('w:strike', spec.strike, '<w:strike/>');
+  if (spec.verticalAlign !== undefined) {
+    if (spec.verticalAlign === 'baseline') {
+      rPrInner = removeChildTags(rPrInner, 'w:vertAlign');
+    } else {
+      rPrInner = upsertChildInner(
+        rPrInner,
+        'w:vertAlign',
+        `<w:vertAlign w:val="${spec.verticalAlign}"/>`,
+        RPR_ORDER
+      );
+    }
+  }
   if (spec.highlightRemoved) {
     rPrInner = removeChildTags(rPrInner, 'w:shd');
   } else if (spec.highlightHex !== undefined) {

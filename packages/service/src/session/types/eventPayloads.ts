@@ -971,6 +971,14 @@ export interface LiriEventMap {
     title: string;
     /** 标题来源：占位（preliminary）/ AI 精化（final）/ 用户手动（manual） */
     source: "preliminary" | "final" | "manual";
+    /** 2026-12-25（对标 DSH session-title）：生成该标题所依据的消息事件 seq（未知省略） */
+    messageSeqs?: number[];
+    /** 生成标题时使用的模型名（未知/手动改名为省略，不造值） */
+    model?: string;
+    /** 生成标题时使用的 provider（未知省略） */
+    providerId?: string;
+    /** 路由键（若元数据有记录则透传） */
+    route?: string;
   };
 
   /**

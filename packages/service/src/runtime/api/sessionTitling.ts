@@ -95,6 +95,56 @@ export interface SessionTitlingDeps {
  * B4（2026-10-05）：标题 / 元数据 / 执行阶段追踪（会话标题分级锁 / 占位与精化 / 元数据更新 /
  * per-session 执行阶段追踪器）。
  */
+export interface SessionTitleAttribution {
+  messageSeqs?: number[];
+  model?: string;
+  providerId?: string;
+  route?: string;
+}
+
+/** 2026-12-25：从会话首条 user/assistant 消息与 metadata 提取标题归因（未知不造值） */
+export function collectSessionTitleAttribution(session: unknown): SessionTitleAttribution {
+  if (!session || typeof session !== 'object') return {};
+  const record = session as {
+    metadata?: Record<string, unknown>;
+    messages?: Array<{ role?: string; lastEventSeq?: unknown }>;
+  };
+  const seqs: number[] = [];
+  const messages = Array.isArray(record.messages) ? record.messages : [];
+  const firstUser = messages.find((m) => m.role === 'user');
+  const firstAssistant = messages.find((m) => m.role === 'assistant');
+  for (const message of [firstUser, firstAssistant]) {
+    const seq = message?.lastEventSeq;
+    if (
+      typeof seq === 'number' &&
+      Number.isInteger(seq) &&
+      seq > 0 &&
+      !seqs.includes(seq)
+    ) {
+      seqs.push(seq);
+    }
+  }
+  const metadata = record.metadata ?? {};
+  const model =
+    typeof metadata.model === 'string' && metadata.model.length > 0
+      ? metadata.model
+      : undefined;
+  const providerId =
+    typeof metadata.providerId === 'string' && metadata.providerId.length > 0
+      ? metadata.providerId
+      : undefined;
+  const route =
+    typeof metadata.route === 'string' && metadata.route.length > 0
+      ? metadata.route
+      : undefined;
+  return {
+    ...(seqs.length > 0 ? { messageSeqs: seqs } : {}),
+    ...(model ? { model } : {}),
+    ...(providerId ? { providerId } : {}),
+    ...(route ? { route } : {}),
+  };
+}
+
 export class SessionTitling {
   constructor(private readonly deps: SessionTitlingDeps) {}
 
@@ -118,7 +168,8 @@ export class SessionTitling {
   async renameSession(
     sessionId: string,
     title: string,
-    source: 'user' | 'ai' = 'user'
+    source: 'user' | 'ai' = 'user',
+    attribution?: SessionTitleAttribution
   ): Promise<void> {
     const stage: 'manual' | 'final' = source === 'user' ? 'manual' : 'final';
     // 方案 A（2026-09-15）：终态（manual/final）置单向锁，永不回退；占位绝不置锁。
@@ -205,7 +256,8 @@ export class SessionTitling {
     await this._appendTitleEvent(
       sessionId,
       title,
-      source === 'user' ? 'manual' : 'final'
+      source === 'user' ? 'manual' : 'final',
+      attribution
     );
   }
 
@@ -368,9 +420,17 @@ export class SessionTitling {
   private async _appendTitleEvent(
     sessionId: string,
     title: string,
-    source: 'preliminary' | 'final' | 'manual'
+    source: 'preliminary' | 'final' | 'manual',
+    attribution?: SessionTitleAttribution
   ): Promise<void> {
     try {
+      const data: Record<string, unknown> = { title, source };
+      if (attribution?.messageSeqs && attribution.messageSeqs.length > 0) {
+        data.messageSeqs = attribution.messageSeqs;
+      }
+      if (attribution?.model) data.model = attribution.model;
+      if (attribution?.providerId) data.providerId = attribution.providerId;
+      if (attribution?.route) data.route = attribution.route;
       await this.deps.getChatManager().appendStreamEvent(sessionId, {
         type: 'session/title',
         // seq 0 ⇒ 交 `EventLog.append` 在 mutex 内原子分配（标题写入是后台异步，
@@ -378,7 +438,7 @@ export class SessionTitling {
         seq: 0,
         time: Date.now(),
         sessionId,
-        data: { title, source },
+        data,
       } as LiriEvent);
     } catch (e) {
       logger.debug('session/title 事件写入失败（不影响标题主流程）', {
@@ -730,7 +790,18 @@ export class SessionTitling {
           return;
         }
         // AI 精化完成 → source='ai' → titleStage='final'（不再覆盖）
-        await this.renameSession(sessionId, title, 'ai');
+        // 2026-12-25：写入标题事件来源归因（消息 seq/模型/provider，未知不造值）
+        await this.renameSession(
+          sessionId,
+          title,
+          'ai',
+          collectSessionTitleAttribution(
+            this.deps
+              .getChatManager()
+              .getSessions()
+              .find((s) => s.id === sessionId)
+          )
+        );
         logger.info('Auto-generated session title', { sessionId, title });
       } catch (_error) {
         // 仅 renameSession 等异常走到这里（标题已保证非空），不重复兜底

@@ -151,7 +151,8 @@ export const TOOL_REGISTRY: Record<string, ToolRegistration> = {
           type: "string",
           descriptionKey: "image.comparePath",
           required: false,
-          dependsOn: { field: "action", value: "compare" },
+          // compare（对比）与 similarity（图-图相似度）都需要第二张图
+          dependsOn: { field: "action", value: ["compare", "similarity"] },
         },
         {
           name: "samplePrecision",
@@ -165,7 +166,8 @@ export const TOOL_REGISTRY: Record<string, ToolRegistration> = {
           type: "string",
           descriptionKey: "image.visionPrompt",
           required: false,
-          dependsOn: { field: "action", value: "vision" },
+          // full 也支持附 prompt 做视觉描述（后端 data.description）
+          dependsOn: { field: "action", value: ["vision", "full"] },
         },
         {
           name: "languages",

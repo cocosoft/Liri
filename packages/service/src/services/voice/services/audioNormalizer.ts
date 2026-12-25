@@ -152,6 +152,8 @@ export interface FfmpegPipeOptions {
 }
 
 const FFMPEG_PIPE_DEFAULT_TIMEOUT_MS = 30_000;
+/** 写入 ffmpeg stdin 的分块大小，避免大音频一次性写入触发背压堆积 */
+const FFMPEG_PIPE_CHUNK_BYTES = 64 * 1024;
 
 /**
  * ffmpeg 管道转码（参数数组避免注入，Buffer in / Buffer out）
@@ -207,8 +209,31 @@ export function ffmpegPipeConvert(
       });
     });
     try {
-      proc.stdin.write(input);
-      proc.stdin.end();
+      let offset = 0;
+      const writeNext = (): void => {
+        if (settled) return;
+        while (offset < input.length) {
+          const chunk =
+            offset === 0 && input.length <= FFMPEG_PIPE_CHUNK_BYTES
+              ? input
+              : input.subarray(
+                  offset,
+                  offset + FFMPEG_PIPE_CHUNK_BYTES
+                );
+          offset += chunk.length;
+          const ok = proc.stdin.write(chunk);
+          if (ok === false && typeof proc.stdin.once === 'function') {
+            proc.stdin.once('drain', writeNext);
+            return;
+          }
+        }
+        proc.stdin.end();
+      };
+      if (input.length === 0) {
+        proc.stdin.end();
+      } else {
+        writeNext();
+      }
     } catch (err) {
       finish(() =>
         reject(err instanceof Error ? err : new Error(String(err)))

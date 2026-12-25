@@ -1359,6 +1359,9 @@ export class SessionAgentOps {
       archivedAt?: string | null;
       section?: string | null;
       expectedMetadataRevision?: number;
+      attachments?:
+        | import('@modules/session/kernel/SessionAttachments').SessionAttachment[]
+        | null;
     }
   ): Promise<void> {
     return this.deps.getSessionTitling().updateSessionMeta(sessionId, meta);

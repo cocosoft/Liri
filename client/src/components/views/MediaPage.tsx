@@ -203,6 +203,7 @@ function MediaPage() {
   const addToast = useToastStore((s) => s.addToast);
   const batchAnalysis = useBatchAnalysis(addToast);
   const recordAnalysisResult = batchAnalysis.recordResult;
+  const removeAnalysisResult = batchAnalysis.removeResult;
 
   // ──── 本地 UI 状态 ────
   const [lightboxOpen, setLightboxOpen] = useState(false);
@@ -1031,6 +1032,7 @@ function MediaPage() {
     try {
       await deleteMediaItem(currentItem);
       removeGalleryItem(currentItem.id);
+      removeAnalysisResult(currentItem.id);
       addToast("success", t("media.imageDeleted"));
       // BUG-11（2026-08-26）：删除后选中相邻项，保留查看上下文
       const siblings = galleryItems.filter((i) => i.type === "image");
@@ -1047,6 +1049,7 @@ function MediaPage() {
     galleryItems,
     deleteMediaItem,
     removeGalleryItem,
+    removeAnalysisResult,
     addToast,
     t,
   ]);
@@ -1064,11 +1067,19 @@ function MediaPage() {
     try {
       await deleteMediaItem(item);
       removeGalleryItem(item.id);
+      removeAnalysisResult(item.id);
       addToast("success", t("media.deleted"));
     } catch {
       addToast("error", t("media.deleteFailed"));
     }
-  }, [deleteConfirming, deleteMediaItem, removeGalleryItem, addToast, t]);
+  }, [
+    deleteConfirming,
+    deleteMediaItem,
+    removeGalleryItem,
+    removeAnalysisResult,
+    addToast,
+    t,
+  ]);
 
   // ──── 批量删除 ────
   const handleBatchDelete = useCallback(async () => {
@@ -1080,6 +1091,7 @@ function MediaPage() {
       try {
         await deleteMediaItem(item);
         removeGalleryItem(item.id);
+        removeAnalysisResult(item.id);
         success++;
       } catch {
         // 继续删除其他项
@@ -1093,6 +1105,7 @@ function MediaPage() {
     galleryItems,
     deleteMediaItem,
     removeGalleryItem,
+    removeAnalysisResult,
     addToast,
     t,
   ]);

@@ -15,15 +15,17 @@ describe('会话崩溃恢复策略（DSH session-auto-resume 对齐）', () => {
     expect(
       decideSessionAutoResume({ mode: 'ask', consecutiveAttempts: 0 })
     ).toMatchObject({ action: 'ask', reason: 'ask' });
-    expect(
-      decideSessionAutoResume({ mode: 'off' })
-    ).toMatchObject({ action: 'skip', reason: 'off' });
-    expect(
-      decideSessionAutoResume({ hasPendingApproval: true })
-    ).toMatchObject({ action: 'skip', reason: 'pending-approval' });
-    expect(
-      decideSessionAutoResume({ settled: true })
-    ).toMatchObject({ action: 'skip', reason: 'settled' });
+    expect(decideSessionAutoResume({ mode: 'off' })).toMatchObject({
+      action: 'skip',
+      reason: 'off',
+    });
+    expect(decideSessionAutoResume({ hasPendingApproval: true })).toMatchObject(
+      { action: 'skip', reason: 'pending-approval' }
+    );
+    expect(decideSessionAutoResume({ settled: true })).toMatchObject({
+      action: 'skip',
+      reason: 'settled',
+    });
   });
 
   it('连续尝试达到上限进入 crash-loop ask；超出时间窗重置计数', () => {

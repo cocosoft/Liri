@@ -270,4 +270,20 @@ describe('视觉能力域边界（R49）', () => {
       read('client/src/components/vision/analysis/ComputerScreenshotResult.tsx')
     ).toContain('desktopScreenshotAnalysis');
   });
+
+  it('图片工作台支持从图库为 inputPath / comparePath 选图', () => {
+    const form = read(
+      'client/src/components/views/image/ToolParamForm.tsx'
+    );
+    expect(form).toContain('selectedField');
+    expect(form).toContain('onPickField');
+    expect(form).toContain('pickFromGallery');
+    expect(read('client/src/components/views/ImagePage.tsx')).toContain(
+      'onPickField={tool.setPickField}'
+    );
+    const registry = read(
+      'client/src/components/views/image/toolRegistry.ts'
+    );
+    expect(registry).toContain('value: ["compare", "similarity"]');
+  });
 });

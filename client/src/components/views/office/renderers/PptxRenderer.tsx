@@ -54,7 +54,7 @@ import SearchOptionToggles, {
 
 const SLIDE_SEPARATOR = "|||PPTX_SLIDE|||";
 /** 预览缓存载荷版本（懒渲染按页缓存/分组展开/文本溢出/隐藏页标记/自定义几何） */
-const PPTX_PREVIEW_CACHE_VERSION = 35;
+const PPTX_PREVIEW_CACHE_VERSION = 37;
 
 interface PptxCacheMeta {
   notes: string[];
@@ -1399,11 +1399,12 @@ export function PptxRenderer({ file, source, zoom = 100 }: PptxRendererProps) {
                     ? {
                         transform: stageTransform,
                         transformOrigin: "center center",
+                        fontSynthesis: "weight style",
                         transition: stageDragRef.current
                           ? undefined
                           : "transform 120ms ease-out",
                       }
-                    : { zoom: zoom / 100 }
+                    : { zoom: zoom / 100, fontSynthesis: "weight style" }
                 }
                 data-testid="pptx-slide"
                 data-zoom={presenting ? 100 : zoom}

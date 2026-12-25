@@ -2,7 +2,13 @@
  * 旧会话事件日志批量崩溃修复入口（dry-run / execute）。
  */
 import { afterEach, describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { runLegacySessionRepair } from '@modules/session/storage/LegacySessionRepair';
@@ -24,7 +30,12 @@ afterEach(() => {
   }
 });
 
-function writeSession(root: string, hash: string, sid: string, lines: unknown[]) {
+function writeSession(
+  root: string,
+  hash: string,
+  sid: string,
+  lines: unknown[]
+) {
   const dir = join(root, hash, sid);
   mkdirSync(dir, { recursive: true });
   writeFileSync(
@@ -90,7 +101,9 @@ describe('LegacySessionRepair 批量修复入口', () => {
     )
       .trim()
       .split('\n')
-      .map((l) => JSON.parse(l) as { seq: number; type: string; data: unknown });
+      .map(
+        (l) => JSON.parse(l) as { seq: number; type: string; data: unknown }
+      );
     expect(lines.slice(-2).map((l) => l.type)).toEqual([
       'request/end',
       'turn/end',

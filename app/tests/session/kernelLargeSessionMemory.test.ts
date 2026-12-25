@@ -57,7 +57,7 @@ async function seedLargeSession(root: string) {
         time: 1700000000000 + seq,
         sessionId: sid,
         data: { content: `m${seq}`, messageId: `u${seq}` },
-      }),
+      })
     );
   }
   writeFileSync(join(dir, 'events.jsonl'), `${lines.join('\n')}\n`, 'utf-8');
@@ -112,10 +112,10 @@ describe('Task 18 长日志读路径', () => {
     const eventsPath = join(root, 'legacy', sid, 'events.jsonl');
     expect(existsSync(eventsPath)).toBe(true);
     expect(readFileSync(eventsPath, 'utf-8').trim().split('\n').length).toBe(
-      COUNT,
+      COUNT
     );
     expect(
-      readFileSync(legacyFilePath, 'utf-8').trim().split('\n').length,
+      readFileSync(legacyFilePath, 'utf-8').trim().split('\n').length
     ).toBe(COUNT);
     expect((await store.load()).disableList).toContain(sid);
   });

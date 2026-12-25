@@ -147,12 +147,13 @@ describe('MCPServerManager 连接投影（C-3）', () => {
 
   it('autoReconnect 跳过有 C1 投影的服务器，仅重连无投影的自研连接', async () => {
     const intervals: Array<{ fn: () => unknown; ms?: number }> = [];
-    const intervalSpy = spyOn(globalThis, 'setInterval').mockImplementation(
-      ((fn: (...args: unknown[]) => unknown, ms?: number) => {
-        intervals.push({ fn: () => fn(), ms });
-        return 0 as unknown as ReturnType<typeof setInterval>;
-      }) as typeof setInterval
-    );
+    const intervalSpy = spyOn(globalThis, 'setInterval').mockImplementation(((
+      fn: (...args: unknown[]) => unknown,
+      ms?: number
+    ) => {
+      intervals.push({ fn: () => fn(), ms });
+      return 0 as unknown as ReturnType<typeof setInterval>;
+    }) as typeof setInterval);
     const manager = new MCPServerManager();
     try {
       await manager.initialize();

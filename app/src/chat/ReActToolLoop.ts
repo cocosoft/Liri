@@ -563,33 +563,29 @@ export class ReActToolLoop extends ReActLoop<
     if (!read) return [];
     try {
       const events = await read(this.ctx.session.id);
-      const { deriveSessionInputQueue } = await import(
-        '@modules/session/kernel/SessionInputQueue'
-      );
+      const { deriveSessionInputQueue } =
+        await import('@modules/session/kernel/SessionInputQueue');
       const queued = deriveSessionInputQueue(events).filter(
         (item) => item.status === 'queued'
       );
       if (queued.length === 0) return [];
       const admitted: SteeringEntry[] = [];
       for (const item of queued) {
-        const result = await this.ctx.appendStreamEvent?.(
-          this.ctx.session.id,
-          {
-            type: 'context/steering',
-            schemaVersion: 1,
-            seq: 0,
-            time: Date.now(),
-            sessionId: this.ctx.session.id,
-            data: {
-              message: item.text,
-              text: item.text,
-              source: item.source,
-              inputId: item.inputId,
-              status: 'admitted',
-              createdAt: item.createdAt,
-            },
-          } as never
-        );
+        const result = await this.ctx.appendStreamEvent?.(this.ctx.session.id, {
+          type: 'context/steering',
+          schemaVersion: 1,
+          seq: 0,
+          time: Date.now(),
+          sessionId: this.ctx.session.id,
+          data: {
+            message: item.text,
+            text: item.text,
+            source: item.source,
+            inputId: item.inputId,
+            status: 'admitted',
+            createdAt: item.createdAt,
+          },
+        } as never);
         if (result && result.ok === false) continue;
         admitted.push({ text: item.text, source: item.source as never });
       }

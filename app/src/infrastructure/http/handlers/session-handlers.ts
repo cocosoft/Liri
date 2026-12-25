@@ -288,7 +288,10 @@ export async function handleListSessions(
     }
 
     // 2026-12-25：默认排除已归档会话；显式 includeArchived=true 返回全部
-    if (url.searchParams.get('includeArchived') !== 'true' && Array.isArray(sessions)) {
+    if (
+      url.searchParams.get('includeArchived') !== 'true' &&
+      Array.isArray(sessions)
+    ) {
       sessions = (sessions as Array<Record<string, unknown>>).filter((s) => {
         const metadata = (s.metadata ?? {}) as Record<string, unknown>;
         const archived =
@@ -304,7 +307,7 @@ export async function handleListSessions(
           typeof metadata.lastReadAt === 'number'
             ? metadata.lastReadAt
             : typeof (s as { lastReadAt?: unknown }).lastReadAt === 'number'
-              ? ((s as { lastReadAt: number }).lastReadAt)
+              ? (s as { lastReadAt: number }).lastReadAt
               : undefined;
         const rawUpdatedAt = s.updatedAt;
         const updatedAtMs =
@@ -1802,9 +1805,10 @@ export async function handleGetSessionStats(
       lastSeq: observation?.observation.lastSeq ?? 0,
       eventCount: observation?.observation.eventCount ?? 0,
     };
-    const persistentStatsCache = getSessionProjectionPersistentCache<
-      ReturnType<typeof deriveSessionLogStats>
-    >();
+    const persistentStatsCache =
+      getSessionProjectionPersistentCache<
+        ReturnType<typeof deriveSessionLogStats>
+      >();
     let stats =
       sessionStatsProjectionCache.get('stats', identity) ??
       (await persistentStatsCache.get('stats', identity));

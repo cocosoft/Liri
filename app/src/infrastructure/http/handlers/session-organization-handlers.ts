@@ -37,7 +37,9 @@ export async function handleGetSessionReadState(
   try {
     const coreAPI = getCoreAPI();
     await coreAPI.ensureSessionsLoaded();
-    const session = await coreAPI.getSession(sessionId, { skipMessageCounts: true });
+    const session = await coreAPI.getSession(sessionId, {
+      skipMessageCounts: true,
+    });
     if (!session) {
       sendNotFound(res, 'Session not found');
       return;
@@ -92,7 +94,9 @@ export async function handleUpdateSessionReadState(
     }
     const coreAPI = getCoreAPI();
     await coreAPI.ensureSessionsLoaded();
-    const session = await coreAPI.getSession(sessionId, { skipMessageCounts: true });
+    const session = await coreAPI.getSession(sessionId, {
+      skipMessageCounts: true,
+    });
     if (!session) {
       sendNotFound(res, 'Session not found');
       return;
@@ -108,7 +112,10 @@ export async function handleUpdateSessionReadState(
     let requested = lastSeq;
     if (raw !== undefined) {
       if (typeof raw !== 'number' || !validateReadSeq(raw, lastSeq)) {
-        sendBadRequest(res, `lastReadSeq must be an integer in [0, ${lastSeq}]`);
+        sendBadRequest(
+          res,
+          `lastReadSeq must be an integer in [0, ${lastSeq}]`
+        );
         return;
       }
       if (raw < current) {
@@ -123,12 +130,7 @@ export async function handleUpdateSessionReadState(
       lastReadSeq: state.lastReadSeq,
       lastReadAt: state.lastReadAt,
     });
-    sendJsonPayload(
-      req,
-      res,
-      { sessionId, ...state, lastSeq },
-      200
-    );
+    sendJsonPayload(req, res, { sessionId, ...state, lastSeq }, 200);
   } catch (err) {
     logger.warn('更新会话读状态失败', {
       sessionId,
@@ -195,7 +197,8 @@ export async function handleGetSessionLineage(
       sendNotFound(res, 'Session not found');
       return;
     }
-    const sessions = (await coreAPI.listSessions()) as unknown as LineageSession[];
+    const sessions =
+      (await coreAPI.listSessions()) as unknown as LineageSession[];
     const lineage = buildLineage(sessions, sessionId);
     sendJsonPayload(req, res, lineage, 200);
     await ctx;

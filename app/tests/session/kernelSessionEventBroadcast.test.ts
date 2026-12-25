@@ -68,15 +68,13 @@ describe('Task 21 会话事件广播', () => {
         data: { turn: 1 },
         schemaVersion: 1,
       },
-      { isNewSession: true },
+      { isNewSession: true }
     );
     expect(allowed.ok).toBe(true);
     expect(calls).toHaveLength(1);
     expect(calls[0]?.event).toBe('session:event');
     expect(calls[0]?.data.sessionId).toBe('s-broadcast');
-    expect(
-      (calls[0]?.data.event as { seq?: number } | undefined)?.seq,
-    ).toBe(1);
+    expect((calls[0]?.data.event as { seq?: number } | undefined)?.seq).toBe(1);
     await runtime.close();
   });
 
@@ -108,7 +106,8 @@ describe('Task 21 会话事件广播', () => {
     expect(result.appended).toBe(1);
     expect(calls.some((c) => c.event === 'session:event')).toBe(true);
     const recovered = calls.find(
-      (c) => (c.data.event as { type?: string } | undefined)?.type === 'turn/end',
+      (c) =>
+        (c.data.event as { type?: string } | undefined)?.type === 'turn/end'
     );
     expect(recovered).toBeDefined();
     await runtime.close();
@@ -134,8 +133,8 @@ describe('Task 21 会话事件广播', () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]?.event).toBe('session:event');
     expect(calls[0]?.data.sessionId).toBe('s-legacy-broadcast');
-    expect(
-      (calls[0]?.data.event as { type?: string } | undefined)?.type,
-    ).toBe('turn/start');
+    expect((calls[0]?.data.event as { type?: string } | undefined)?.type).toBe(
+      'turn/start'
+    );
   });
 });

@@ -43,6 +43,9 @@ import { BottomInputBar } from "./media/BottomInputBar";
 import { EditLayer } from "./media/EditLayer";
 import { videoService } from "../../services/videoService";
 import { imageService } from "../../services/imageService";
+import { analyzeVideo } from "../../services/visionService";
+import type { VideoAnalysisResult } from "../../services/visionService";
+import VisionResultCard from "../vision/VisionResultCard";
 import { modelService } from "../../services/modelService";
 import { http } from "../../services/httpClient";
 import { useToastStore } from "../../stores/toastStore";
@@ -203,6 +206,9 @@ function MediaPage() {
   const [showUpload, setShowUpload] = useState(false);
   const [imageMeta, setImageMeta] = useState<ImageMetadata | null>(null);
   const [analyzingImage, setAnalyzingImage] = useState(false);
+  const [videoAnalysis, setVideoAnalysis] =
+    useState<VideoAnalysisResult | null>(null);
+  const [analyzingVideo, setAnalyzingVideo] = useState(false);
   // 删除确认：暂存待删除项
   const [deleteConfirming, setDeleteConfirming] = useState<GalleryItem | null>(
     null,
@@ -606,6 +612,46 @@ function MediaPage() {
     }
     // analyzingImage 仅作并发守卫，非依赖数据
   }, [selectedId, galleryItems, imageMeta, addToast, t]);
+
+  // 切换选中项时清空上一个视频的分析结果
+  useEffect(() => {
+    setVideoAnalysis(null);
+  }, [selectedId]);
+
+  /** 视频分析：取视频绝对路径 → video_analysis → 展示摘要/逐帧 */
+  const handleAnalyzeVideo = useCallback(async () => {
+    if (analyzingVideo) return;
+    const item = galleryItems.find((i) => i.id === selectedId);
+    if (!item || item.type !== "video") {
+      addToast("error", t("media.cannotGetVideoPath"));
+      return;
+    }
+    setAnalyzingVideo(true);
+    try {
+      const rel = item.url.replace(/^\/v1\/videos\/static\//, "");
+      const resp = await http.get<{ path?: string }>(
+        `/v1/videos/metadata?path=${encodeURIComponent(rel)}`,
+      );
+      const fullPath = resp.ok ? resp.data?.path : undefined;
+      if (!fullPath) {
+        addToast("error", t("media.cannotGetVideoPath"));
+        return;
+      }
+      const result = await analyzeVideo(fullPath, {
+        mode: "summary",
+        maxFrames: 8,
+      });
+      setVideoAnalysis(result);
+      addToast("success", t("media.videoAnalysisDone"));
+    } catch (err) {
+      addToast(
+        "error",
+        err instanceof Error ? err.message : t("media.videoAnalysisFailed"),
+      );
+    } finally {
+      setAnalyzingVideo(false);
+    }
+  }, [analyzingVideo, galleryItems, selectedId, addToast, t]);
 
   // ──── 上传完成回调 ────
   const handleUploaded = useCallback(
@@ -1371,6 +1417,16 @@ function MediaPage() {
                   {selectedItem.type === "video" && (
                     <>
                       <ActionButton
+                        label={
+                          analyzingVideo
+                            ? t("media.analyzingVideo")
+                            : t("media.analyzeVideo")
+                        }
+                        icon={analyzingVideo ? "⏳" : "🔎"}
+                        isDark={isDark}
+                        onClick={handleAnalyzeVideo}
+                      />
+                      <ActionButton
                         label={t("common.download")}
                         icon="⬇️"
                         isDark={isDark}
@@ -1457,6 +1513,27 @@ function MediaPage() {
                     />
                   </div>
                 </div>
+
+                {/* 视频分析结果（2026-12-25：video_analysis 前端入口） */}
+                {videoAnalysis && selectedItem.type === "video" && (
+                  <div className="mt-3 rounded-lg border border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-gray-800">
+                    <div className="mb-2 flex items-center justify-between">
+                      <h3 className="text-xs font-semibold text-gray-700 dark:text-gray-300">
+                        {t("media.videoAnalysis")}
+                      </h3>
+                      <button
+                        onClick={() => setVideoAnalysis(null)}
+                        className="text-xs text-gray-500 hover:text-gray-300 bg-transparent border-0 cursor-pointer"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                    <VisionResultCard
+                      data={videoAnalysis as unknown as Record<string, unknown>}
+                      toolName="video_analysis"
+                    />
+                  </div>
+                )}
               </div>
             ) : (
               <div className="flex flex-1 items-center justify-center text-xs text-gray-400">

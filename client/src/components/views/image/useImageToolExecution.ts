@@ -7,6 +7,8 @@
 import { useState, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { imageService, clearImageCache } from "../../../services/imageService";
+import { analyzeImage } from "../../../services/visionService";
+import type { ImageAnalysisResult } from "../../../services/visionService";
 import { addHistory } from "./taskHistoryStore";
 import { createLogger } from "../../../utils/logger";
 import type { useImageGallery } from "./useImageGallery";
@@ -20,6 +22,8 @@ export function useImageToolExecution(gallery: GalleryAPI) {
 
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [analysisResult, setAnalysisResult] =
+    useState<ImageAnalysisResult | null>(null);
   const [toolLoading, setToolLoading] = useState(false);
   const [activeTool, setActiveTool] = useState<string | null>(null);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
@@ -56,6 +60,7 @@ export function useImageToolExecution(gallery: GalleryAPI) {
       const startedAt = Date.now();
       setToolLoading(true);
       setError(null);
+      setAnalysisResult(null);
       try {
         const resolvedModel =
           selectedModel || (args.model as string | undefined);
@@ -82,11 +87,12 @@ export function useImageToolExecution(gallery: GalleryAPI) {
             break;
           }
           case "image_analysis": {
-            await imageService.analyze(
-              args.inputPath as string,
+            const result = await analyzeImage(
               args.action as string,
+              args.inputPath as string | undefined,
               args as Record<string, unknown>,
             );
+            setAnalysisResult(result);
             setSuccess(t("image.analysisComplete", { action: args.action }));
             break;
           }
@@ -187,6 +193,8 @@ export function useImageToolExecution(gallery: GalleryAPI) {
     setError,
     success,
     setSuccess,
+    analysisResult,
+    setAnalysisResult,
     toolLoading,
     activeTool,
     setActiveTool,

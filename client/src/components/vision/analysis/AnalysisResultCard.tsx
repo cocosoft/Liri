@@ -10,6 +10,10 @@ import FullAnalysisResult from "./FullAnalysisResult";
 import VisionAnalysisResult from "./VisionAnalysisResult";
 import OcrResult from "./OcrResult";
 import ObjectDetectionResult from "./ObjectDetectionResult";
+import SimilarityResult from "./SimilarityResult";
+import SegmentResult from "./SegmentResult";
+import DepthResult from "./DepthResult";
+import DiagnosticsResult from "./DiagnosticsResult";
 
 interface Props {
   data: Record<string, unknown>;
@@ -29,6 +33,29 @@ export default function AnalysisResultCard({ data }: Props) {
     (data.comparison as Record<string, unknown> | undefined) ?? data;
 
   // 根据 data 的结构判断分析类型
+  if (data.diagnostics !== undefined) {
+    return <DiagnosticsResult data={data} />;
+  }
+  if (
+    data.similarity !== undefined ||
+    data.allScores !== undefined ||
+    data.mode !== undefined
+  ) {
+    return <SimilarityResult data={data} />;
+  }
+  if (
+    data.masks !== undefined ||
+    (Array.isArray(data.scores) && data.scores.length > 0)
+  ) {
+    return <SegmentResult data={data} />;
+  }
+  if (
+    data.depth_image !== undefined ||
+    data.min_depth !== undefined ||
+    data.max_depth !== undefined
+  ) {
+    return <DepthResult data={data} />;
+  }
   if (data.text !== undefined || data.blocks !== undefined) {
     return <OcrResult data={data} />;
   }

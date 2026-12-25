@@ -10,7 +10,8 @@ vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => {} },
 }));
 
-import AnalysisResultCard from "../ImageToolResult/analysis/AnalysisResultCard";
+import AnalysisResultCard from "../../vision/analysis/AnalysisResultCard";
+import VisionResultCard from "../../vision/VisionResultCard";
 
 describe("AnalysisResultCard — 嵌套分支路由", () => {
   it("metadata 分支 ⇒ MetadataResult", () => {
@@ -75,5 +76,82 @@ describe("AnalysisResultCard — 嵌套分支路由", () => {
       <AnalysisResultCard data={{ description: "一只猫" }} />,
     );
     expect(container.textContent).toContain("image.visionAnalysis");
+  });
+
+  it("similarity 分支 ⇒ SimilarityResult", () => {
+    const { container } = render(
+      <AnalysisResultCard
+        data={{
+          similarity: 0.9,
+          label: "cat",
+          mode: "image_vs_text",
+          allScores: { cat: 0.9, dog: 0.1 },
+        }}
+      />,
+    );
+    expect(container.textContent).toContain("image.similarityResult");
+  });
+
+  it("segment 分支（masks）⇒ SegmentResult", () => {
+    const { container } = render(
+      <AnalysisResultCard data={{ masks: ["abc"], scores: [0.8] }} />,
+    );
+    expect(container.textContent).toContain("image.segmentResult");
+  });
+
+  it("depth 分支（depth_image）⇒ DepthResult", () => {
+    const { container } = render(
+      <AnalysisResultCard
+        data={{ depth_image: "abc", min_depth: 0.1, max_depth: 2 }}
+      />,
+    );
+    expect(container.textContent).toContain("image.depthResult");
+  });
+
+  it("diagnostics 分支 ⇒ DiagnosticsResult", () => {
+    const { container } = render(
+      <AnalysisResultCard
+        data={{
+          diagnostics: {
+            engines: { sharp: true, ffmpeg: true, ffprobe: true },
+            worker: { reachable: false, error: "no python" },
+            cloudVision: { configured: false },
+          },
+        }}
+      />,
+    );
+    expect(container.textContent).toContain("image.diagnosticsResult");
+  });
+
+  it("full + prompt ⇒ 组合结果包含视觉描述", () => {
+    const { container } = render(
+      <AnalysisResultCard
+        data={{
+          metadata: { fileSize: 1, format: "png" },
+          colors: { dominantColors: [], palette: "x" },
+          content: { sizeCategory: "medium" },
+          description: "一只猫",
+        }}
+      />,
+    );
+    expect(container.textContent).toContain("image.visionAnalysis");
+    expect(container.textContent).toContain("一只猫");
+  });
+
+  it("VisionResultCard：video_analysis 走视频结果卡片", () => {
+    const { container } = render(
+      <VisionResultCard
+        toolName="video_analysis"
+        data={{
+          summary: "视频汇总文本",
+          frameCount: 1,
+          durationMs: 1000,
+          frames: [{ index: 1, timestamp: 2.5, analysis: "画面描述" }],
+        }}
+      />,
+    );
+    expect(container.textContent).toContain("image.videoAnalysis");
+    expect(container.textContent).toContain("视频汇总文本");
+    expect(container.textContent).toContain("画面描述");
   });
 });

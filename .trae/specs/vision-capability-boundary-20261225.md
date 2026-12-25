@@ -127,3 +127,23 @@ app 组合根（app/src）
 - 不把视觉下沉到 kernel/core；不把视觉做成 Skill；
 - 不新增第三套 IPC/模型路由；不改变现有工具名/schema/审批风险档；
 - 不在此方案强制把第三方引擎插件化——只保留清晰扩展点（未来经插件 SDK 注入 engine/provider）。
+
+## 8. 前端共享视觉模块边界（2026-12-25 升级）
+
+视觉在前端同样按**能力域**组织，不新增一级产品页面；由共享代码模块 + 既有入口承载：
+
+- 服务层唯一出口：`client/src/services/visionService.ts`（`analyzeImage` / `analyzeVideo` / `getVisionDiagnostics` + 类型契约）；`imageService.analyze` 委托它；
+- 共享 UI 模块：`client/src/components/vision/`（`VisionResultCard` + `analysis/*`）；聊天结果卡片、图片工作台、媒体工作台只消费它，不得各自复制结果渲染/schema；
+- 图片工作台（`views/image`）与媒体工作台（`views/MediaPage.tsx`）与聊天（`ChatArea/ImageToolResult`）是入口，不是新的一级模块；
+- 前端 `image_analysis.action` 枚举/结果类型必须与后端 `ImageAnalysisTool.params`/输出 schema 对齐（`app/tests/tools/visionBoundary.test.ts` 静态对拍）；
+- `diagnostics` 不需要输入文件；诊断面板/入口只读展示 `getVisionCapabilities()` 结果。
+
+## 9. 用户识别（身份能力）边界（未来可选，当前不做）
+
+用户识别（人脸/身份）**不是基础视觉能力**，是未来可选的独立身份能力包：
+
+- 当前不实现、不采集人脸、不建身份表、不自动识别/记录陌生人；
+- 未来默认关闭、本地优先、显式“记住我”录入；1:N 仅限已录入名单；
+- 仅存 embedding/别名（加密），默认不存原始帧；支持删除/导出；不用于登录/支付/门禁认证；
+- 低置信度/多人/遮挡降级，不误叫名字；识别结果作为事件交给 `buddy`/`proactive` 生成问候，身份服务不承载话术；
+- 可依赖视觉引擎适配器，但不得混入 `image_analysis` 基础工具或 R49 视觉核心；需单独能力包/开关与隐私约束（PIPL/GDPR 等由产品/法务确认）。

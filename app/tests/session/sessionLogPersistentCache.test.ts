@@ -119,6 +119,31 @@ describe('SessionLogPersistentCache 持久化投影缓存', () => {
     }
   });
 
+  it('缓存 schema 升级：忽略旧版本文件并写入新版本文件', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'liri-proj-cache-version-'));
+    try {
+      writeFileSync(
+        join(dir, 'sess-1.stats.v1.json'),
+        JSON.stringify({
+          version: 1,
+          identity: id,
+          checksum: 'stale',
+          value: { old: true },
+        }),
+        'utf8'
+      );
+      const cache = new SessionLogPersistentCache<{ n: number }>(dir);
+      expect(await cache.get('stats', id)).toBeUndefined();
+      await cache.set('stats', id, { n: 2 });
+      const files = await readdir(dir);
+      expect(files.some((f) => f.includes('.v2.'))).toBe(true);
+      const fresh = new SessionLogPersistentCache<{ n: number }>(dir);
+      expect(await fresh.get('stats', id)).toEqual({ n: 2 });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it('removeSession 清理指定会话的内存与磁盘缓存，不影响其他会话', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'liri-proj-cache-remove-'));
     try {

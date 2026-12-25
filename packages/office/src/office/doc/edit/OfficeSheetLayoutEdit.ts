@@ -32,7 +32,7 @@ function parseNonNegativeInteger(
   return { ok: true, value: num };
 }
 
-function columnNameToIndex(letters: string): number {
+export function columnNameToIndex(letters: string): number {
   let index = 0;
   for (const ch of letters.toUpperCase()) {
     index = index * 26 + (ch.charCodeAt(0) - 64);
@@ -40,7 +40,7 @@ function columnNameToIndex(letters: string): number {
   return index;
 }
 
-function columnIndexToName(index: number): string {
+export function columnIndexToName(index: number): string {
   let n = index;
   let name = '';
   while (n > 0) {
@@ -80,7 +80,7 @@ function parseColumnRef(
   return { ok: false, reason: 'column 必须是列字母或 1-based 数字' };
 }
 
-function parseSheetNameProp(
+export function parseSheetNameProp(
   props: Record<string, unknown>
 ): { ok: true; sheetName?: string } | { ok: false; reason: string } {
   if (props.sheet === undefined) return { ok: true };
@@ -315,7 +315,7 @@ export function setXlsxColumnWidth(
 
 // ─── 合并单元格 / 自动筛选 ────────────────────────────────────
 
-interface A1Range {
+export interface A1Range {
   r1: number;
   c1: number;
   r2: number;
@@ -323,7 +323,7 @@ interface A1Range {
   normalized: string;
 }
 
-function parseA1Range(
+export function parseA1Range(
   raw: unknown
 ): { ok: true; range: A1Range } | { ok: false; reason: string } {
   if (typeof raw !== 'string') {

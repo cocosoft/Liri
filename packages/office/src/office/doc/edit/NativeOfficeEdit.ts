@@ -673,7 +673,7 @@ function resolveZipRelativePath(
 }
 
 /** 按放映顺序（p:sldIdLst）解析第 N 张幻灯片对应的 ZIP 条目路径 */
-function resolvePptxSlidePath(
+export function resolvePptxSlidePath(
   zip: ZipArchive,
   slideIndex: number
 ): string | null {

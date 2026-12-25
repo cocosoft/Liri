@@ -50,7 +50,8 @@ function makeService(options: {
       approvalSubmissions += 1;
       return 'inbox-should-not-exist';
     },
-    getSessionWorkspacePath: () => (options.workspacePath ? options.workspacePath() : null),
+    getSessionWorkspacePath: () =>
+      options.workspacePath ? options.workspacePath() : null,
     getSessionWorkspaceId: () => undefined,
     isCommandApproved: async () => false,
     getSessionWorkspaceRoots: () =>
@@ -159,7 +160,10 @@ describe('ToolExecutionService.executeSubToolCall（PTC 子调用）', () => {
       parentToolCallId: 'parent-1',
       parentContext: {
         ...(parentContext as Record<string, unknown>),
-        workspaceSnapshot: { workspacePath: '/ws-old', workspaceRoots: ['/ws-old'] },
+        workspaceSnapshot: {
+          workspacePath: '/ws-old',
+          workspaceRoots: ['/ws-old'],
+        },
       } as never,
       toolName: 'file_read',
       args: { file_path: '/ws-new/a.txt' },
@@ -181,7 +185,10 @@ describe('ToolExecutionService.executeSubToolCall（PTC 子调用）', () => {
       parentToolCallId: 'parent-1',
       parentContext: {
         ...(parentContext as Record<string, unknown>),
-        workspaceSnapshot: { workspacePath: '/ws-same', workspaceRoots: ['/ws-same'] },
+        workspaceSnapshot: {
+          workspacePath: '/ws-same',
+          workspaceRoots: ['/ws-same'],
+        },
       } as never,
       toolName: 'file_read',
       args: { file_path: '/ws-same/a.txt' },

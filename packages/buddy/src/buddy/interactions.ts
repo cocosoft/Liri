@@ -1,9 +1,6 @@
 import type { Companion } from './types';
 import type { BuddyInteractionAction } from '@shared/types/buddy';
-import {
-  getBuddyMemoryPort,
-  selectBuddyMemoryDigests,
-} from './memoryPort';
+import { getBuddyMemoryPort, selectBuddyMemoryDigests } from './memoryPort';
 
 export type InteractionAction = BuddyInteractionAction;
 
@@ -60,19 +57,51 @@ const EN_RESPONSES: Record<InteractionAction, string[]> = {
 };
 
 const ZH_RESPONSES: Record<InteractionAction, string[]> = {
-  pet: ['开心地呼噜呼噜', '蹭了蹭你的手', '舒服地眯起眼睛', '发出轻轻满足的声音'],
-  feed: ['大口大口地吃起来', '小心地从你手里啃着', '感激地抬头看你', '细细品味每一口'],
-  play: ['兴奋地蹦来蹦去', '开心地追着玩具', '夸张地扑了上去', '玩到一半滚成一团'],
-  talk: ['认真地歪头听着', '发出鼓励的轻鸣回应你', '说着话往你身边蹭了蹭', '用理解的眼神望着你'],
-  compliment: ['骄傲地挺起胸膛', '开心地转了个圈', '因为你的话暖洋洋的', '害羞地整理了一下自己'],
-  scold: ['垂头丧气地闷闷不乐', '委屈地看了你一眼', '哼了一声转过身去', '蔫蔫地趴了下去'],
+  pet: [
+    '开心地呼噜呼噜',
+    '蹭了蹭你的手',
+    '舒服地眯起眼睛',
+    '发出轻轻满足的声音',
+  ],
+  feed: [
+    '大口大口地吃起来',
+    '小心地从你手里啃着',
+    '感激地抬头看你',
+    '细细品味每一口',
+  ],
+  play: [
+    '兴奋地蹦来蹦去',
+    '开心地追着玩具',
+    '夸张地扑了上去',
+    '玩到一半滚成一团',
+  ],
+  talk: [
+    '认真地歪头听着',
+    '发出鼓励的轻鸣回应你',
+    '说着话往你身边蹭了蹭',
+    '用理解的眼神望着你',
+  ],
+  compliment: [
+    '骄傲地挺起胸膛',
+    '开心地转了个圈',
+    '因为你的话暖洋洋的',
+    '害羞地整理了一下自己',
+  ],
+  scold: [
+    '垂头丧气地闷闷不乐',
+    '委屈地看了你一眼',
+    '哼了一声转过身去',
+    '蔫蔫地趴了下去',
+  ],
 };
 
 function resolveLocale(locale?: string): InteractionLocale {
   return locale?.toLowerCase().startsWith('zh') ? 'zh' : 'en';
 }
 
-function responsesFor(locale: InteractionLocale): Record<InteractionAction, string[]> {
+function responsesFor(
+  locale: InteractionLocale
+): Record<InteractionAction, string[]> {
   return locale === 'zh' ? ZH_RESPONSES : EN_RESPONSES;
 }
 

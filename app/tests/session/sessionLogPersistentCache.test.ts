@@ -94,9 +94,7 @@ describe('SessionLogPersistentCache 持久化投影缓存', () => {
         maxAgeMs: 1000,
       });
       await cache.set('stats', { ...id, sessionId: 's-old' }, { v: 1 });
-      const oldFile = (await readdir(dir)).find((f) =>
-        f.startsWith('s-old.')
-      );
+      const oldFile = (await readdir(dir)).find((f) => f.startsWith('s-old.'));
       expect(oldFile).toBeDefined();
       const aged = new Date(Date.now() - 10_000);
       utimesSync(join(dir, oldFile!), aged, aged);

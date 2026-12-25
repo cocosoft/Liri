@@ -533,12 +533,7 @@ export function initBuddyDreamIntegration(
     handle,
     disposers
   );
-  subscribeWithDisposer(
-    eventBus,
-    SystemEvents.DREAM_FAILED,
-    handle,
-    disposers
-  );
+  subscribeWithDisposer(eventBus, SystemEvents.DREAM_FAILED, handle, disposers);
   // 2026-11-25 第 3 批：被门槛/节流/锁跳过的周期 —— 只进日志，不计完成次数/经验
   subscribeWithDisposer(
     eventBus,

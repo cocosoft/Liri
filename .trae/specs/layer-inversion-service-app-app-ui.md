@@ -170,7 +170,7 @@
 | ③ | `app/src/scripts/batch-test-v3.ts:5` | `init` | `entrypoints/init` (entry) |
 
 **取证（归一化检查，CS01）**：
-- `app/src/scripts/` 共 7 文件（`batch-test{,-v2,-v3,-all}` · `fix-bind` · `plugify` · `security-scan`），**全部**带 `#!/usr/bin/env bun`、经 `bun run src/scripts/x.ts` 直跑（`package.json` 注册 `security-scan`/`plugify`）；
+- `app/src/scripts/` 共 7 文件（`batch-test{,-v2,-v3,-all}` · `fix-bind` · `plugify` · `security-scan`），**全部**带 `#!/usr/bin/env bun`、经 `bun run src/scripts/security-scan.ts` 直跑（`package.json` 注册 `security-scan`/`plugify`）；
 - **零消费者**：全仓 grep `@modules/scripts` 与相对路径 `../scripts/` / `../../scripts/` **皆无命中**；
 - `batch-test-all.ts` 不 import 兄弟文件（用 `spawnSync` 起子进程 + `INDEX_PATH = join(SCRIPT_DIR,'..','index.ts')`）。
 

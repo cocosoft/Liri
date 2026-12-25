@@ -76,6 +76,8 @@ export interface SessionMetadata {
   archivedAt?: string | null;
   /** 2026-12-25：会话分区（用户自定义分组标签，空值表示未分区） */
   section?: string;
+  /** 2026-12-25：元数据乐观并发版本（每次 metadata 更新自增；缺失视为 0） */
+  metadataRevision?: number;
   sessionType?: SessionType;
   crashRecovery?: string;
   /**

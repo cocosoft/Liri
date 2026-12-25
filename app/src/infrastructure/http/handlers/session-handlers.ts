@@ -1328,6 +1328,21 @@ export async function handleUpdateSessionMeta(
       sendBadRequest(res, 'pinned must be a boolean');
       return;
     }
+    let expectedMetadataRevision: number | undefined;
+    if (data.expectedMetadataRevision !== undefined) {
+      if (
+        typeof data.expectedMetadataRevision !== 'number' ||
+        !Number.isInteger(data.expectedMetadataRevision) ||
+        data.expectedMetadataRevision < 0
+      ) {
+        sendBadRequest(
+          res,
+          'expectedMetadataRevision must be a non-negative integer'
+        );
+        return;
+      }
+      expectedMetadataRevision = data.expectedMetadataRevision;
+    }
     // 2026-12-25：session 分区标签校验（string 最长 40；null/空字符串清除）
     let sectionValue: string | null | undefined;
     if (data.section !== undefined) {
@@ -1505,6 +1520,9 @@ export async function handleUpdateSessionMeta(
       autonomy: data.autonomy as 'interactive' | 'demand' | undefined,
       toolProfile: data.tool_profile as string[] | undefined,
       ...(sectionValue !== undefined ? { section: sectionValue } : {}),
+      ...(expectedMetadataRevision !== undefined
+        ? { expectedMetadataRevision }
+        : {}),
       approvalMode: tierPreset
         ? tierPreset.approvalMode
         : (data.approval_mode as 'ask' | 'auto-local' | undefined),
@@ -1533,6 +1551,27 @@ export async function handleUpdateSessionMeta(
     // 是**调用方组合错误**，按 400 回传（带可执行的修复指引），不能伪装成 500。
     if (err instanceof AppError && err.code === AUTONOMY_PERMISSION_CONFLICT) {
       sendBadRequest(res, err.message);
+      return;
+    }
+    if (
+      err instanceof Error &&
+      (err as { code?: string }).code === 'SESSION_METADATA_CONFLICT'
+    ) {
+      const conflict = err as Error & {
+        expectedRevision?: number;
+        currentRevision?: number;
+      };
+      res.writeHead(409, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(
+        JSON.stringify({
+          error: {
+            code: 'SESSION_METADATA_CONFLICT',
+            message: conflict.message,
+            expectedRevision: conflict.expectedRevision,
+            currentRevision: conflict.currentRevision,
+          },
+        })
+      );
       return;
     }
     await handleError(err, { module: 'infra:http', action: 'handler_error' });

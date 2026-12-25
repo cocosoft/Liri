@@ -371,6 +371,13 @@ export {
   type GlobalSessionEventPage,
 } from "./kernel/SessionGlobalEventSearch.js";
 export {
+  SESSION_METADATA_CONFLICT_CODE,
+  SessionMetadataConflictError,
+  readMetadataRevision,
+  assertMetadataRevision,
+  nextMetadataRevision,
+} from "./kernel/SessionMetadataConcurrency.js";
+export {
   SessionProjectionRegistry,
   createDefaultSessionProjectionRegistry,
   type SessionProjectionContext,

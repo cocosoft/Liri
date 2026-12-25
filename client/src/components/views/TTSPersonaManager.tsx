@@ -114,8 +114,11 @@ export function TTSPersonaManager() {
     try {
       const res = await apiHttp.delete(`/v1/tts/personas/${id}`);
       if (!res.ok) throw new Error(t("tts.deletePersonaFailed"));
-      await loadPersonas();
-      await loadDefaultPersona();
+      await Promise.all([
+        loadPersonas(),
+        loadDefaultPersona(),
+        loadBindings(),
+      ]);
     } catch {
       // 静默降级
     }
@@ -252,7 +255,11 @@ export function TTSPersonaManager() {
         open={editorOpen}
         onOpenChange={setEditorOpen}
         persona={editingPersona}
-        onSaved={loadPersonas}
+        onSaved={() => {
+          void loadPersonas();
+          void loadDefaultPersona();
+          void loadBindings();
+        }}
       />
     </>
   );

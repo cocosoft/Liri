@@ -199,6 +199,8 @@ export const zhWorkspaceOffice = {
   editActRowHeight: "设置行高（说明行号与磅值）",
   editActInsertRows: "插入空白行（说明起始行与数量）",
   editActDeleteRows: "删除行（说明起始行与数量）",
+  editActInsertColumns: "插入空白列（说明起始列与数量）",
+  editActDeleteColumns: "删除列（说明起始列与数量）",
   editActHideRowsCols: "隐藏或显示行/列（说明范围）",
   editActFreezePanes: "冻结窗格（说明行数/列数）",
   editActColumnWidth: "设置列宽（说明列与宽度）",

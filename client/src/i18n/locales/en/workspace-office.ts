@@ -225,6 +225,8 @@ export const enWorkspaceOffice = {
   editActRowHeight: "Set row height (specify row and points)",
   editActInsertRows: "Insert blank rows (specify start row and count)",
   editActDeleteRows: "Delete rows (specify start row and count)",
+  editActInsertColumns: "Insert blank columns (specify start column and count)",
+  editActDeleteColumns: "Delete columns (specify start column and count)",
   editActHideRowsCols: "Hide or show rows/columns (specify range)",
   editActFreezePanes: "Freeze panes (specify rows/columns)",
   editActColumnWidth: "Set column width (specify column and width)",

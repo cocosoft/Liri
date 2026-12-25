@@ -187,6 +187,7 @@ export const zhWorkspaceOffice = {
   editActHeaderFooter: "设置页眉页脚文本",
   editActAddTable: "新建表格（说明行列与内容）",
   editActTableRows: "表格行/列增删（说明表格序号、行/列号与内容）",
+  editActPageBreak: "插入分页符（正文末尾）",
   editActPageSetup: "页面设置（纸张、方向、页边距）",
   editActMetadata: "文档属性（标题、作者、主题、关键词、描述）",
   editActFillTemplate: "模板占位符填充（说明数据，支持循环/条件块）",
@@ -208,6 +209,9 @@ export const zhWorkspaceOffice = {
   editActFormatShape:
     "设置文本格式（说明页码、形状及加粗、斜体、下划线、字体、字号、颜色、对齐）",
   editActSlideNotes: "设置演讲者备注（说明页码与内容）",
+  editActSlideBackground:
+    "设置幻灯片背景色（说明页码与颜色，none 清除）",
+  editActSlideSize: "设置幻灯片尺寸（16:9 / 4:3 或宽高）",
   editActSlideAdd: "新增空白幻灯片（说明插入位置）",
   editActSlideDuplicate: "复制幻灯片（说明页码）",
   editActSlideReorder: "重排幻灯片（说明顺序）",

@@ -46,6 +46,11 @@ const DOCX_ACTIONS: EditActionDef[] = [
     labelDefault: "表格行/列增删（说明表格序号、行/列号与内容）",
   },
   {
+    key: "pageBreak",
+    labelKey: "office.editActPageBreak",
+    labelDefault: "插入分页符（正文末尾）",
+  },
+  {
     key: "pageSetup",
     labelKey: "office.editActPageSetup",
     labelDefault: "页面设置（纸张、方向、页边距）",
@@ -159,6 +164,17 @@ const PPTX_ACTIONS: EditActionDef[] = [
     labelKey: "office.editActSlideNotes",
     labelDefault: "设置演讲者备注（说明页码与内容）",
     context: "slide",
+  },
+  {
+    key: "slideBackground",
+    labelKey: "office.editActSlideBackground",
+    labelDefault: "设置幻灯片背景色（说明页码与颜色，none 清除）",
+    context: "slide",
+  },
+  {
+    key: "slideSize",
+    labelKey: "office.editActSlideSize",
+    labelDefault: "设置幻灯片尺寸（16:9 / 4:3 或宽高）",
   },
   {
     key: "slideAdd",

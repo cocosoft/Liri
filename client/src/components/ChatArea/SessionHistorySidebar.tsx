@@ -43,6 +43,7 @@ import { useDreamSessionIds } from "./useDreamSessionIds";
 // 2026-10-16：折叠状态策略外迁为可测 hook（窄屏自动折叠不写偏好 + 回宽屏恢复）
 import { useSidebarCollapse } from "./useSidebarCollapse";
 import SessionDetailModal from "./SessionDetailModal";
+import type { SessionHistorySidebarProps } from "./sessionHistorySidebarModel";
 import SessionHistoryConfirmDialogs from "./SessionHistoryConfirmDialogs";
 import {
   FILTER_LABELS,
@@ -57,15 +58,6 @@ import {
   sanitizeFilename,
   triggerBlobDownload,
 } from "../../utils/exportMessage";
-
-interface SessionHistorySidebarProps {
-  /** 模块类型覆盖（缺省从 moduleContext 读取） */
-  scopeModuleType?: import("@/stores/root-store/moduleContextSlice").ModuleType;
-  /** 项目 ID 覆盖（仅 scopeModuleType === "project" 时有效） */
-  scopeProjectId?: string;
-  /** 点击会话/新建会话后的导航基础路径 */
-  basePath?: string;
-}
 
 /**
  * 会话历史侧栏组件

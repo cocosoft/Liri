@@ -80,6 +80,7 @@ function MissingDataFallback({
  */
 function DeliverableBlock({ data }: { data: DeliverableData }) {
   const navigate = useNavigate();
+  const readFileToPreview = useChatStore((s) => s.readFileToPreview);
   const isProjectWorkspace = useRootStore(
     (s) => s.worktrees[s.currentWorkspaceId ?? ""]?.workspaceSource === "user",
   );
@@ -120,6 +121,7 @@ function DeliverableBlock({ data }: { data: DeliverableData }) {
   return (
     <DeliverableCard
       data={data}
+      onFileOpen={readFileToPreview}
       onEnterWorkMode={handleEnterWorkMode}
       workModeReady={isProjectWorkspace}
     />

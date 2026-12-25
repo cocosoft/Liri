@@ -1157,6 +1157,9 @@ const enBase = {
     fileNotExist: "(file not found)",
     fileNotExistCannotOpen: "File does not exist, cannot open",
     openInExplorer: "Open in system file explorer",
+    // DeliverableCard (stage 3: deliverable card)
+    deliverableOversized: "Oversized file",
+    deliverableOversizedDetail: "File too large; only metadata recorded (content/diff skipped)",
     // FileAttachmentBar
     fileTooLargeSkipped: 'File "{{name}}" exceeds the {{max}} limit, skipped',
     dropFileHere: "Drop files here",

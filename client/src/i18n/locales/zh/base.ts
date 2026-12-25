@@ -1105,6 +1105,9 @@ const zhBase = {
     fileNotExist: "(文件不存在)",
     fileNotExistCannotOpen: "文件不存在，无法打开",
     openInExplorer: "在系统资源管理器中打开",
+    // DeliverableCard（阶段 3：交付物卡片）
+    deliverableOversized: "超大文件",
+    deliverableOversizedDetail: "文件过大，仅登记元数据（未读取正文/未计算差异）",
     // FileAttachmentBar（附件栏）
     fileTooLargeSkipped: '文件 "{{name}}" 超过 {{max}} 限制，已跳过',
     dropFileHere: "拖放文件到此处",

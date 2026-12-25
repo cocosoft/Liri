@@ -507,4 +507,23 @@ describe("CenterPanel 渲染/缩放/错误处理", () => {
       });
     }
   });
+
+  it("Office 三件套工具栏显示编辑菜单，非 Office 不显示", () => {
+    useOfficeStore.setState({
+      selectedFile: file("report.docx"),
+      previewState: "success",
+    });
+    render(<CenterPanel />);
+    fireEvent.click(screen.getByTestId("office-edit-menu-btn"));
+    expect(screen.getByTestId("office-edit-menu-list")).toBeTruthy();
+    expect(screen.getByTestId("office-edit-formatParagraph")).toBeTruthy();
+
+    act(() => {
+      useOfficeStore.setState({
+        selectedFile: file("note.txt"),
+        previewState: "success",
+      });
+    });
+    expect(screen.queryByTestId("office-edit-menu")).toBeNull();
+  });
 });

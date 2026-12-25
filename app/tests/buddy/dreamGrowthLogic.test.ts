@@ -89,6 +89,24 @@ describe('梦境成长逻辑（P1-05）', () => {
     expect(again).toEqual([]);
   });
 
+  it('同一梦境任务完成事件重复投递不重复计数/加经验', async () => {
+    const tracker = new DreamGrowthTracker();
+    await tracker.init();
+    const event = completedEvent('dup-task');
+
+    const first = await tracker.recordCompletion(event);
+    expect(first.map((item) => item.id)).toContain('first_dream');
+
+    const second = await tracker.recordCompletion(event);
+    expect(second).toEqual([]);
+
+    const stats = tracker.getStats();
+    expect(stats.totalCompleted).toBe(1);
+    expect(stats.totalSessions).toBe(1);
+    const persisted = await loadGrowthState();
+    expect(persisted.experience).toBe(10);
+  });
+
   it('异常梦境事件计数被收敛，不污染成长状态（NaN/负数）', async () => {
     const tracker = new DreamGrowthTracker();
     await tracker.init();

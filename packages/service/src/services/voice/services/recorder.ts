@@ -26,7 +26,7 @@ import {
   RECORDING_BITS_PER_SAMPLE,
 } from './recordingDetector';
 import type { RecordingOptions, RecordingStateHandler } from '../models/types';
-import { parseDshowDevices } from './dshowDevices';
+import { parseDshowDevices } from '@openliri/infra/media/dshowDevices';
 
 const logger = getLogger('voice:recorder');
 

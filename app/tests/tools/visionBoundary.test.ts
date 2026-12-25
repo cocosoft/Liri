@@ -321,6 +321,35 @@ describe('视觉能力域边界（R49）', () => {
     expect(dialog).toContain('"depth"');
   });
 
+  it('图片工作台所有 action 选项均有中英文文案', () => {
+    const registry = read(
+      'client/src/components/views/image/toolRegistry.ts'
+    );
+    const zh = read('client/src/i18n/locales/zh/settings.ts');
+    const en = read('client/src/i18n/locales/en/settings.ts');
+    for (const action of [
+      'resize',
+      'crop',
+      'rotate',
+      'flip',
+      'watermark',
+      'adjust',
+      'convert',
+      'grayscale',
+      'batch',
+      'create',
+      'draw',
+      'text',
+      'clear',
+      'export',
+      'import',
+    ]) {
+      expect(registry).toContain(`"${action}"`);
+      expect(zh).toMatch(new RegExp(`\\b${action}:`));
+      expect(en).toMatch(new RegExp(`\\b${action}:`));
+    }
+  });
+
   it('图片工作台 PDF 分析与诊断写入任务历史', () => {
     const hook = read(
       'client/src/components/views/image/useImageToolExecution.ts'

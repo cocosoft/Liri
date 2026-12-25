@@ -6,7 +6,7 @@
 
 ```bash
 # 清理缓存后重试
-bun run clean
+bun pm cache rm
 bun install
 ```
 

@@ -74,11 +74,11 @@ bun run plugin:sign sign --plugin ./my-plugin --key ./keys/plugin-signing.key
 ## 构建与发布
 
 ```bash
-# 构建插件
+# 构建插件（在插件项目目录执行其 package.json 构建脚本）
 bun run build
 
-# 打包
-bun run pack
+# 打包为 zip（示例：将清单与构建产物打包；按插件模板结构裁剪）
+zip -r my-plugin-1.0.0.zip plugin.json dist
 
 # 本地测试
 /plugin install ./my-plugin-1.0.0.zip

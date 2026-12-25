@@ -227,7 +227,7 @@ Health / 健康检查
 
 所有通道代码修改后，必须验证以下内容：
 
-1. **编译验证**：`bun run tsc --noEmit` 通过
+1. **编译验证**：`bun run typecheck` 通过
 2. **凭据完整性验证**：确认 DB 中持久化的凭据不会被修改覆盖或意外清空
 3. **启动流程验证**：确认修改不影响 `main.ts` → `setupChannelsFromConfig()` → `lazyConnectChannels()` 的启动时序
 4. **重连循环验证**：确认重连逻辑不会陷入无限循环，不会因网关 API 限流而永久失败

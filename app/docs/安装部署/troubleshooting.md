@@ -32,7 +32,7 @@ wget -qO- https://bun.sh/install | bash
 
 ```bash
 # 清理缓存
-bun run clean
+bun pm cache rm
 
 # 重新安装
 rm -rf node_modules

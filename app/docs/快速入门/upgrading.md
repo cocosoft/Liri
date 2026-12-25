@@ -21,8 +21,8 @@ git pull origin main
 # 更新依赖
 bun install
 
-# 运行迁移（如有需要）
-bun run migrate
+# 运行模块结构迁移（如有需要）
+bun run modules:migrate
 ```
 
 ### 手动升级

@@ -331,6 +331,20 @@ describe('视觉能力域边界（R49）', () => {
     );
   });
 
+  it('批量视觉分析支持取消进行中的任务', () => {
+    const hook = read(
+      'client/src/components/views/media/useBatchAnalysis.ts'
+    );
+    expect(hook).toContain('cancelRef');
+    expect(hook).toContain('const cancel = useCallback');
+    expect(hook).toContain('batchCanceled');
+    const modal = read(
+      'client/src/components/views/media/BatchAnalysisModal.tsx'
+    );
+    expect(modal).toContain('onCancel');
+    expect(modal).toContain('batchCanceledItem');
+  });
+
   it('批量视觉分析支持配置图片 action / 视频 mode / prompt', () => {
     const hook = read(
       'client/src/components/views/media/useBatchAnalysis.ts'

@@ -1050,6 +1050,7 @@ describe('第十三批工具出参结构（U-03）', () => {
         'count',
         'depth_image',
         'description',
+        'diagnostics',
         'durationMs',
         'imageA',
         'imageB',

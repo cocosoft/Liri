@@ -13,6 +13,8 @@ interface GallerySearchBarProps {
   params: GallerySearchParams;
   onChange: (params: Partial<GallerySearchParams>) => void;
   onRefresh?: () => void;
+  onlyAnalyzed?: boolean;
+  onToggleOnlyAnalyzed?: () => void;
 }
 
 const DATE_RANGE_OPTIONS: {
@@ -29,6 +31,8 @@ export const GallerySearchBar: React.FC<GallerySearchBarProps> = ({
   params,
   onChange,
   onRefresh,
+  onlyAnalyzed,
+  onToggleOnlyAnalyzed,
 }) => {
   const { t } = useTranslation();
   // P0-1（2026-08-26）：关键词 300ms 防抖，避免每键触发 store 更新 + 画廊重新加载
@@ -100,6 +104,18 @@ export const GallerySearchBar: React.FC<GallerySearchBarProps> = ({
           </option>
         ))}
       </select>
+
+      {onToggleOnlyAnalyzed && (
+        <label className="flex shrink-0 cursor-pointer items-center gap-1 text-xs text-gray-500 dark:text-gray-400">
+          <input
+            type="checkbox"
+            checked={onlyAnalyzed === true}
+            onChange={onToggleOnlyAnalyzed}
+            className="h-3 w-3 accent-blue-500"
+          />
+          {t("media.onlyAnalyzed")}
+        </label>
+      )}
 
       {/* 刷新按钮 */}
       {onRefresh && (

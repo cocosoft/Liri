@@ -1454,6 +1454,8 @@ const zhWorkspace = {
     profileCancel: "取消",
     profileSaveFailed: "保存失败：请检查名字/性格长度或类型是否有效",
     loadRetry: "重试",
+    levelUpToast: "🎉 伙伴升到 Lv.{{level}} 啦！",
+    achievementToast: "🏆 解锁成就：{{title}}",
     attributes: "属性",
     dreamIntegration: "🌙 梦境整合",
     completedIntegrations: "已完成整合",

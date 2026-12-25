@@ -65,10 +65,9 @@ export function registerImageToolResults(params: ToolImageResultParams): void {
   }
 
   if (
-    params.emitMediaEvent !== false &&
-    (// A-4（2026-10-18）：媒体交付类工具改走角色集合；`create_project` 是该工具**自身契约**
+    params.emitMediaEvent !== false && // A-4（2026-10-18）：媒体交付类工具改走角色集合；`create_project` 是该工具**自身契约**
     // （导航建议 + 会话关联），不属角色判定，保留显式比较。
-    isMediaOutputToolName(toolCall.name) || toolCall.name === 'create_project')
+    (isMediaOutputToolName(toolCall.name) || toolCall.name === 'create_project')
   ) {
     eventNotificationService.emitCustomEvent('tool:completed', {
       toolName: toolCall.name,

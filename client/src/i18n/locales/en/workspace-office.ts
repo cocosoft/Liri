@@ -212,6 +212,8 @@ export const enWorkspaceOffice = {
   editActTableRows:
     "Add/remove table rows/columns (specify table, row/column number and content)",
   editActPageBreak: "Insert page break (end of body)",
+  editActMergeTableCells:
+    "Merge/unmerge table cells (specify table, row, column and span)",
   editActPageSetup: "Page setup (paper, orientation, margins)",
   editActMetadata:
     "Document properties (title, author, subject, keywords, description)",

@@ -188,6 +188,8 @@ export const zhWorkspaceOffice = {
   editActAddTable: "新建表格（说明行列与内容）",
   editActTableRows: "表格行/列增删（说明表格序号、行/列号与内容）",
   editActPageBreak: "插入分页符（正文末尾）",
+  editActMergeTableCells:
+    "合并/取消合并表格单元格（说明表格序号、行、列与范围）",
   editActPageSetup: "页面设置（纸张、方向、页边距）",
   editActMetadata: "文档属性（标题、作者、主题、关键词、描述）",
   editActFillTemplate: "模板占位符填充（说明数据，支持循环/条件块）",

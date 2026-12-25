@@ -50,7 +50,6 @@ import {
   DOCUMENT_EXTRACT_EXTS,
 } from './ingestion/extractors/TextExtractor';
 // 内存水位（2026-09-02）：非关键后台任务在压力下暂停（OS kswapd 式分级回收）
-import { isMemoryUnderPressure } from '@openliri/infra/monitoring';
 import {
   startCompileProgress,
   updateCompileProgress,
@@ -68,6 +67,7 @@ import {
 } from './compilePolicy';
 import type { LintRatchetSnapshot } from './compilePolicy';
 import { withCompileLock } from './compileLock';
+import { orchestrateAutoGraphExtract } from './compileGraphOrchestrator';
 import {
   readCompileState,
   saveCompileState,
@@ -182,10 +182,6 @@ export class KnowledgeCompiler {
    * 与内存（证据：agentic 运行期与图谱提取并发时 RSS 尖峰 2-4.4GB、GC STW 最长 13.9s）。
    */
   private graphExtractRunning = false;
-  /** 单次编译后图谱提取的页数上限（initial-build 全量重建防止无限排空） */
-  private static readonly GRAPH_EXTRACT_MAX_PAGES = 50;
-  /** 单页内容上限：超过则跳过提取（提取 prompt 仅用前 8000 字符，读入超大页纯属浪费内存） */
-  private static readonly GRAPH_EXTRACT_MAX_FILE_BYTES = 1024 * 1024;
   /** 编译 max_tokens 预算缓存（key=模型名，避免逐文件查 DB；P0 长文截断修复）
    *  R01-004（2026-09-24）：改用共享缓存设施 `utils/cache` 的 LRUCache（原为自建
    *  `new Map`，无上限）；键空间=模型名（有限），故不设 TTL，仅以 maxSize 约束内存。 */
@@ -691,143 +687,24 @@ export class KnowledgeCompiler {
   }
 
   /**
-   * T3（2026-11-17）：编译后图谱自动提取（原样搬出）。
-   * @returns true 表示原实现此处的 `return result;`（跳过本轮末尾的完成日志）
+   * 编译后图谱自动提取（实现位于 compileGraphOrchestrator）。
    */
   private async maybeAutoExtractGraph(
     rawFiles: string[],
     result: CompileResult
   ): Promise<boolean> {
-    if (!(this.graphExtractor && result.totalFound > 0)) return false;
-
-    const incremental = result.pagesCreated > 0;
-    try {
-      const hasKnowledgeEdges =
-        await this.graphExtractor.hasDomainEdges(this.currentDomain);
-      if (!(incremental || !hasKnowledgeEdges)) return false;
-
-      const pagesToExtract = incremental
-        ? (result.compiledFiles ?? [])
-        : await this.collectExistingPages(rawFiles);
-      if (pagesToExtract.length === 0) return false;
-
-      if (this.graphExtractRunning) {
-        logger.warn('图谱自动提取跳过：上一次提取仍在进行', {
-          pages: pagesToExtract.length,
-        });
-        return true;
-      }
-      // 内存压力（L1+）下暂停非关键后台提取（OS kswapd 式：压力期让位主任务）
-      if (isMemoryUnderPressure()) {
-        logger.warn('图谱自动提取跳过：内存水位压力中（后台任务让位）', {
-          pages: pagesToExtract.length,
-        });
-        return true;
-      }
-
-      this.graphExtractRunning = true;
-      logger.info('开始图谱自动提取', {
-        pages: pagesToExtract.length,
-        mode: incremental ? 'incremental' : 'initial-build',
-        maxPages: KnowledgeCompiler.GRAPH_EXTRACT_MAX_PAGES,
-      });
-      try {
-        // 节流：上限页数（initial-build 全量重建防无限排空）
-        const limited = pagesToExtract.slice(
-          0,
-          KnowledgeCompiler.GRAPH_EXTRACT_MAX_PAGES
-        );
-        if (limited.length < pagesToExtract.length) {
-          logger.warn('图谱自动提取页数超上限，截断', {
-            total: pagesToExtract.length,
-            kept: limited.length,
-          });
-        }
-        // 对页面进行图谱提取
-        for (const [pageIndex, compiledFile] of limited.entries()) {
-          const stop = await this.extractGraphForPage(
-            compiledFile,
-            limited.length - pageIndex - 1
-          );
-          if (stop) break;
-        }
-      } finally {
-        this.graphExtractRunning = false;
-      }
-      return false;
-    } catch (err) {
-      void handleError(err, {
-        module: 'knowledge:compiler',
-        action: 'graph_extract',
-      });
-      return false;
-    }
+    return orchestrateAutoGraphExtract(rawFiles, result, {
+      graphExtractor: this.graphExtractor,
+      currentDomain: this.currentDomain,
+      lineage: this.lineage,
+      compileVersion: this.compileVersion,
+      collectExistingPages: (files) => this.collectExistingPages(files),
+      isRunning: () => this.graphExtractRunning,
+      setRunning: (value) => {
+        this.graphExtractRunning = value;
+      },
+    });
   }
-
-  /**
-   * T3（2026-11-17）：单页图谱提取 + node 级血缘（原样搬出循环体）。
-   * @param remaining 剩余待提取页数（余额不足日志用）
-   * @returns true 表示应中止本轮（供应商余额/配额不足，批次级故障）
-   */
-  private async extractGraphForPage(
-    compiledFile: string,
-    remaining: number
-  ): Promise<boolean> {
-    try {
-      // 节流：超大页跳过（提取 prompt 仅用前 8000 字符，
-      // 全量读入巨页只会造成内存尖峰，与用户 agentic 任务竞争）
-      const { size } = await stat(compiledFile);
-      if (size > KnowledgeCompiler.GRAPH_EXTRACT_MAX_FILE_BYTES) {
-        logger.warn('图谱提取跳过超大页面', {
-          file: compiledFile,
-          bytes: size,
-        });
-        return false;
-      }
-      const content = await readFile(compiledFile, 'utf-8');
-      const extracted = await this.graphExtractor!.extract(
-        content,
-        this.currentDomain
-      );
-      // R6：图谱 node 级血缘（doc=编译页；from/to 节点挂血缘）
-      if (this.lineage && extracted && (extracted.edges?.length ?? 0) > 0) {
-        try {
-          const nodeIds = [
-            ...new Set(extracted.edges.flatMap((e) => [e.from, e.to])),
-          ];
-          await this.lineage.purgeByDoc(compiledFile);
-          await this.lineage.addLinks(
-            compiledFile,
-            nodeIds.map((id) => ({
-              artifactType: 'node',
-              artifactId: id,
-            })),
-            this.compileVersion
-          );
-        } catch (lineageErr) {
-          logger.warning('node 血缘写入失败', {
-            file: compiledFile,
-            error: String(lineageErr),
-          });
-        }
-      }
-      return false;
-    } catch (err) {
-      // 单个文件提取失败不阻塞；但「余额/配额不足」是**批次级**故障：
-      // 剩余页全部注定失败 ⇒ 立即中止本轮（只记一条），充值/换供应商后
-      // 下次编译由 `!hasKnowledgeEdges` 自动补建。
-      if (getKnowledgeRuntime().isInsufficientBalanceError(err)) {
-        logger.warn('图谱自动提取中止：供应商余额/配额不足', {
-          failedFile: compiledFile,
-          remaining,
-          error: (err as Error).message,
-        });
-        return true;
-      }
-      return false;
-    }
-  }
-
   /**
    * K11（2026-11-26）：整轮开始前并发 stat 全部 raw，得到本轮统一的 stat 快照。
    *

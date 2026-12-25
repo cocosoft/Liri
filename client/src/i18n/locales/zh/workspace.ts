@@ -731,7 +731,7 @@ const zhWorkspace = {
     batchAnalysisDone: "批量分析完成：{{count}} 项成功",
     batchCanceled: "已取消批量分析：{{count}} 项成功",
     batchCanceledItem: "已取消",
-    batchHistory: "上次批量分析",
+    batchHistory: "分析记录",
     batchSearchPlaceholder: "搜索分析结果…",
     batchNoMatches: "没有匹配的结果",
     batchClear: "清空记录",

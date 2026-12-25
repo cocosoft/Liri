@@ -348,12 +348,14 @@ describe('视觉能力域边界（R49）', () => {
     );
   });
 
-  it('批量视觉分析弹窗支持复制全部结果', () => {
+  it('批量视觉分析弹窗支持复制全部与导出结果', () => {
     const modal = read(
       'client/src/components/views/media/BatchAnalysisModal.tsx'
     );
-    expect(modal).toContain('visionResultToText');
+    expect(modal).toContain('buildBatchAnalysisText');
+    expect(modal).toContain('downloadVisionText');
     expect(modal).toContain('batchCopyAll');
+    expect(modal).toContain('batchExport');
     expect(modal).toContain('handleCopyAll');
   });
 

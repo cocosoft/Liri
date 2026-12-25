@@ -182,6 +182,8 @@ export interface Session {
   pinned?: boolean;
   /** 2026-12-25：会话分区标签（源：metadata.section 展平） */
   section?: string;
+  /** 2026-12-25：元数据乐观并发版本（源：metadata.metadataRevision 展平） */
+  metadataRevision?: number;
 
   /** ===== 会话绑定资源（用于会话级模型和工作空间管理） ===== */
 

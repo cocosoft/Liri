@@ -37,6 +37,14 @@ beforeAll(async () => {
     '# quick\nneedle in quick',
     'utf8'
   );
+  mkdirSync(join(root, 'data', 'notebooks', 'sub', 'deep'), {
+    recursive: true,
+  });
+  writeFileSync(
+    join(root, 'data', 'notebooks', 'sub', 'deep', 'nested.md'),
+    '# nested\nneedle in nested folder',
+    'utf8'
+  );
 });
 
 afterAll(() => {
@@ -70,7 +78,7 @@ describe('notebook 工具笔记搜索（Task 4）', () => {
       total: number;
       query?: string;
     };
-    expect(data.total).toBeGreaterThanOrEqual(3);
+    expect(data.total).toBeGreaterThanOrEqual(4);
     expect(
       data.notes.some((n) => n.title === '搜索笔记本' && n.kind === 'notebook')
     ).toBe(true);
@@ -79,6 +87,9 @@ describe('notebook 工具笔记搜索（Task 4）', () => {
     ).toBe(true);
     expect(
       data.notes.some((n) => n.title === 'quick' && n.kind === 'markdown')
+    ).toBe(true);
+    expect(
+      data.notes.some((n) => n.title === 'nested' && n.kind === 'markdown')
     ).toBe(true);
     for (const note of data.notes) {
       expect((note.snippet ?? '').toLowerCase()).toContain('needle');

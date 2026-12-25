@@ -1117,6 +1117,15 @@ describe('笔记并发/快照/回收站（Task 3）', () => {
     expect(renamed.content).toContain('body content');
     expect(existsSync(oldPath)).toBe(false);
     expect(existsSync(newPath)).toBe(true);
+    const snapshotsAfterRename = createRes();
+    await handlers.handleListSnapshots(
+      createReq('GET', '/v1/notebooks/x/snapshots'),
+      snapshotsAfterRename.res,
+      renamed.id
+    );
+    expect(
+      ((snapshotsAfterRename.read().body.snapshots ?? []) as unknown[]).length
+    ).toBeGreaterThanOrEqual(1);
 
     // 目标已存在 ⇒ 409
     const otherPath = join(notesDir, 'rename-other.md');
@@ -1229,6 +1238,41 @@ describe('笔记并发/快照/回收站（Task 3）', () => {
     expect(moved.content).toContain('# move me');
     expect(existsSync(targetPath)).toBe(true);
     expect(existsSync(srcPath)).toBe(false);
+    // 子文件夹内笔记仍可被统一列表/搜索发现，且快照随路径迁移保留
+    const listAfterMove = createRes();
+    await handlers.handleListNotebooks(
+      createReq('GET', '/v1/notebooks'),
+      listAfterMove.res
+    );
+    expect(
+      (
+        (listAfterMove.read().body.notebooks ?? []) as Array<{
+          path?: string;
+        }>
+      ).some((n) => n.path === targetPath)
+    ).toBe(true);
+    const searchAfterMove = createRes();
+    await handlers.handleSearchNotebooks(
+      createReq('GET', '/v1/notebooks/search?q=move%20me'),
+      searchAfterMove.res,
+      '/v1/notebooks/search?q=move%20me'
+    );
+    expect(
+      (
+        (searchAfterMove.read().body.notes ?? []) as Array<{
+          path?: string;
+        }>
+      ).some((n) => n.path === targetPath)
+    ).toBe(true);
+    const snapshotsAfterMove = createRes();
+    await handlers.handleListSnapshots(
+      createReq('GET', '/v1/notebooks/x/snapshots'),
+      snapshotsAfterMove.res,
+      moved.id
+    );
+    expect(
+      ((snapshotsAfterMove.read().body.snapshots ?? []) as unknown[]).length
+    ).toBeGreaterThanOrEqual(1);
 
     const badRes = createRes();
     await handlers.handleMoveNotebook(

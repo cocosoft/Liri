@@ -243,7 +243,8 @@ export interface LiriEventMap {
       | "budget"
       | "validation"
       | "loop-guard"
-      | "other";
+      | "other"
+      | "workspace";
   };
   "session/summary": {
     content: string;

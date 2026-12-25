@@ -165,8 +165,53 @@ describe('updateSessionWorkspace', () => {
     });
     const result = await api.updateSessionWorkspace('sess-1', next);
     expect(result.ok).toBe(true);
-    expect(order).toEqual(['event', 'metadata']);
+    expect(order).toEqual(['event', 'metadata', 'event']);
     expect(metadata?.workspacePath).toBe(next);
+    const calls = appendStreamEvent.mock.calls as Array<
+      [string, { type: string; data: Record<string, unknown> }]
+    >;
+    expect(calls[0][1].type).toBe('session/workspace_changed');
+    expect(calls[1][1].type).toBe('context/steering');
+    expect(calls[1][1].data).toMatchObject({
+      source: 'workspace',
+      status: 'queued',
+    });
+    expect(String(calls[1][1].data.inputId)).toMatch(/^workspace_notice_/);
+    expect(String(calls[1][1].data.message)).toContain(next);
+  });
+
+  it('清除目录（null）也追加工作目录模型通知', async () => {
+    const { api, appendStreamEvent } = setup({
+      metadata: { workspacePath: live },
+    });
+    const result = await api.updateSessionWorkspace('sess-1', null);
+    expect(result.ok).toBe(true);
+    const calls = appendStreamEvent.mock.calls as Array<
+      [string, { type: string; data: Record<string, unknown> }]
+    >;
+    expect(calls).toHaveLength(2);
+    expect(calls[1][1].data).toMatchObject({
+      source: 'workspace',
+      status: 'queued',
+    });
+    expect(String(calls[1][1].data.message)).toContain('清除');
+  });
+
+  it('模型通知写入失败不回滚成功目录变更，但记录告警', async () => {
+    const { api, metadata, appendStreamEvent, updateSession } = setup({
+      metadata: { workspacePath: live },
+    });
+    let call = 0;
+    appendStreamEvent.mockImplementation(async () => {
+      call += 1;
+      if (call === 2) throw new Error('notice write failed');
+      return undefined;
+    });
+    const result = await api.updateSessionWorkspace('sess-1', next);
+    expect(result.ok).toBe(true);
+    expect(metadata?.workspacePath).toBe(next);
+    expect(updateSession).toHaveBeenCalled();
+    expect(appendStreamEvent).toHaveBeenCalledTimes(2);
   });
 
   it('事件写入失败 ⇒ event_write_failed，不更新 metadata', async () => {

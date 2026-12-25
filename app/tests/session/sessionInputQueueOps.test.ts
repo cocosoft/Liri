@@ -77,6 +77,25 @@ describe('输入队列编辑/重排/提前开始', () => {
     expect(nextQueuedInput(updated)?.inputId).toBe('i2');
   });
 
+  it('工作目录模型通知不进入用户输入队列', () => {
+    const withNotice = [
+      ...baseEvents,
+      ev(3, {
+        message: '[工作目录] 已切换为：/next',
+        text: '[工作目录] 已切换为：/next',
+        source: 'workspace',
+        inputId: 'workspace_notice_1',
+        status: 'queued',
+        createdAt: 30,
+      }),
+    ];
+    expect(deriveSessionInputQueue(withNotice).map((i) => i.inputId)).toEqual([
+      'i1',
+      'i2',
+    ]);
+    expect(nextQueuedInput(withNotice)?.inputId).toBe('i1');
+  });
+
   it('planUpdate/planReorder/planStart 校验并给出明确失败原因', () => {
     const update = planSessionInputUpdate(baseEvents, 'i1', ' edited ');
     expect(update).toMatchObject({

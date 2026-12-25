@@ -23,9 +23,16 @@ interface Props {
   className?: string;
   /** 元数据加载完成回调 */
   onMetaLoaded?: (meta: VideoMeta) => void;
+  /** 外部请求跳转到指定时间点（时间戳结果卡点击） */
+  seekRequest?: { time: number; seq: number } | null;
 }
 
-export default function VideoPlayer({ src, className, onMetaLoaded }: Props) {
+export default function VideoPlayer({
+  src,
+  className,
+  onMetaLoaded,
+  seekRequest,
+}: Props) {
   const { t } = useTranslation();
   const videoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -47,6 +54,23 @@ export default function VideoPlayer({ src, className, onMetaLoaded }: Props) {
       duration: video.duration,
     });
   }, [onMetaLoaded]);
+
+  // 外部时间戳结果点击跳转
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !seekRequest) return;
+    const target = Math.max(0, seekRequest.time);
+    const apply = () => {
+      const max = Number.isFinite(video.duration) ? video.duration : target;
+      video.currentTime = Math.min(target, max);
+      setCurrentTime(video.currentTime);
+    };
+    if (video.readyState >= 1) apply();
+    else video.addEventListener("loadedmetadata", apply, { once: true });
+    return () => {
+      video.removeEventListener("loadedmetadata", apply);
+    };
+  }, [seekRequest]);
 
   // 时间更新
   const handleTimeUpdate = useCallback(() => {

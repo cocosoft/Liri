@@ -3,7 +3,7 @@
  * 此前 AnalysisResultCard 只看顶层字段，四个分支都落到裸 JSON 兜底。
  */
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@testing-library/react";
+import { fireEvent, render } from "@testing-library/react";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -191,6 +191,23 @@ describe("AnalysisResultCard — 嵌套分支路由", () => {
     expect(container.textContent).toContain("image.desktopScreenshotAnalysis");
     expect(container.textContent).toContain("桌面分析文本");
     expect(container.textContent).toContain("/tmp/desktop.jpg");
+  });
+
+  it("视频逐帧结果时间戳可点击跳转", () => {
+    const onSeek = vi.fn();
+    const { getByText } = render(
+      <VisionResultCard
+        toolName="video_analysis"
+        onSeekTimestamp={onSeek}
+        data={{
+          summary: "汇总",
+          frameCount: 1,
+          frames: [{ index: 1, timestamp: 65, analysis: "画面" }],
+        }}
+      />,
+    );
+    fireEvent.click(getByText("[1] 1:05"));
+    expect(onSeek).toHaveBeenCalledWith(65);
   });
 
   it("pdfPages 分支 ⇒ PdfPagesResult 并支持多页复制文本", () => {

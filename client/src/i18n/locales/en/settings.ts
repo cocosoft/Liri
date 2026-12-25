@@ -1555,6 +1555,7 @@ const enSettings = {
     workerUnreachable: "unreachable",
     videoAnalysis: "Video Analysis",
     videoFrames: "Frame analysis",
+    videoSeekTo: "Seek to this time",
     videoFrameCount: "Analyzed frames",
     videoAnalysisFailed: "Video analysis failed",
     diagnosticsComplete: "Vision diagnostics complete",

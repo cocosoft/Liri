@@ -3,6 +3,7 @@ import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import {
+  filterGlobalSearchSessions,
   paginateGlobalEventHits,
   rankGlobalEventHits,
   SessionEventLogSearchIndex,
@@ -64,15 +65,18 @@ export async function handleSearchAllSessionsEvents(
       : undefined;
     const cursor = url.searchParams.get('cursor') ?? undefined;
     const moduleType = (url.searchParams.get('moduleType') ?? '').trim();
+    const includeArchived =
+      url.searchParams.get('includeArchived') === 'true';
     const coreAPI = getCoreAPI();
     await coreAPI.ensureSessionsLoaded();
     const sessions = await coreAPI.listSessions();
-    const targetSessions = sessions.filter((s) => {
-      if (!moduleType) return true;
-      const md = s.metadata as Record<string, unknown> | undefined;
-      const mt = typeof md?.moduleType === 'string' ? md.moduleType : 'chat';
-      return mt === moduleType;
+    const filtered = filterGlobalSearchSessions(sessions, {
+      includeArchived,
+      ...(moduleType ? { moduleType } : {}),
     });
+    const targetSessions = filtered.sessions;
+    const sessionsTruncated = targetSessions.length > 300;
+    let perSessionHitsTruncated = false;
     const persistentCache =
       getSessionProjectionPersistentCache<SessionEventLogSearchIndexSnapshot>();
     const allHits: GlobalSessionEventHit[] = [];
@@ -123,6 +127,7 @@ export async function handleSearchAllSessionsEvents(
           ? { kinds: kinds as ('message' | 'tool')[] }
           : {}),
       });
+      if (result.total > result.hits.length) perSessionHitsTruncated = true;
       return result.hits.map((hit) => ({
         ...hit,
         sessionId: session.id,
@@ -152,7 +157,24 @@ export async function handleSearchAllSessionsEvents(
     );
     const ranked = rankGlobalEventHits(allHits);
     const page = paginateGlobalEventHits(ranked, limit, cursor);
-    sendJsonPayload(req, res, { ...page, searchedSessions }, 200);
+    const truncationReasons: string[] = [];
+    if (sessionsTruncated) truncationReasons.push('session-limit-300');
+    if (perSessionHitsTruncated) truncationReasons.push('per-session-hits-100');
+    sendJsonPayload(
+      req,
+      res,
+      {
+        ...page,
+        searchedSessions,
+        filteredSessions: {
+          archivedExcluded: filtered.archivedFiltered,
+          moduleExcluded: filtered.moduleFiltered,
+        },
+        truncated: truncationReasons.length > 0,
+        truncationReasons,
+      },
+      200
+    );
   } catch (err) {
     logger.warn('跨会话事件搜索失败', {
       error: err instanceof Error ? err.message : String(err),

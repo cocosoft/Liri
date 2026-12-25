@@ -5,6 +5,7 @@ import { createLogger } from "../../utils/logger";
 import { useSessionStore } from "../../stores/sessionStore";
 import { useChatStore } from "../../stores/chat";
 import { useChatInspectorStore } from "../../stores/chatInspectorStore";
+import { isSessionMetadataConflictError } from "../../utils/sessionMetadataConflict";
 
 const logger = createLogger("SessionOrganizationPanel");
 
@@ -81,17 +82,20 @@ export default function SessionOrganizationPanel({
   const [stats, setStats] = useState<SessionStatsSummary | null>(null);
   const [sectionInput, setSectionInput] = useState("");
   const [sectionSaving, setSectionSaving] = useState(false);
+  const [sectionRevision, setSectionRevision] = useState(0);
+  const [sectionError, setSectionError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<EventHit[]>([]);
   const [searching, setSearching] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    setSectionInput(
-      useSessionStore
-        .getState()
-        .sessions.find((s) => s.id === sessionId)?.section ?? "",
-    );
+    const currentSession = useSessionStore
+      .getState()
+      .sessions.find((s) => s.id === sessionId);
+    setSectionInput(currentSession?.section ?? "");
+    setSectionRevision(currentSession?.metadataRevision ?? 0);
+    setSectionError(null);
     let cancelled = false;
     void (async () => {
       try {
@@ -121,17 +125,44 @@ export default function SessionOrganizationPanel({
 
   const handleSaveSection = async () => {
     setSectionSaving(true);
+    setSectionError(null);
     try {
       const next = sectionInput.trim() || null;
-      await sessionService.updateSection(sessionId, next);
+      await sessionService.updateSection(
+        sessionId,
+        next,
+        sectionRevision,
+      );
       setSectionInput(next ?? "");
       await useSessionStore.getState().loadSessions();
+      const refreshed = useSessionStore
+        .getState()
+        .sessions.find((s) => s.id === sessionId);
+      if (refreshed?.metadataRevision !== undefined) {
+        setSectionRevision(refreshed.metadataRevision);
+      } else {
+        setSectionRevision((prev) => prev + 1);
+      }
     } catch (err) {
-      handleClientError(
-        err,
-        { module: "ui:session-organization", action: "updateSection" },
-        "warn",
-      );
+      if (isSessionMetadataConflictError(err)) {
+        await useSessionStore.getState().loadSessions();
+        const refreshed = useSessionStore
+          .getState()
+          .sessions.find((s) => s.id === sessionId);
+        if (refreshed?.metadataRevision !== undefined) {
+          setSectionRevision(refreshed.metadataRevision);
+        }
+        if (refreshed?.section !== undefined) {
+          setSectionInput(refreshed.section);
+        }
+        setSectionError("会话元数据已被其他窗口修改，已刷新，请重试");
+      } else {
+        handleClientError(
+          err,
+          { module: "ui:session-organization", action: "updateSection" },
+          "warn",
+        );
+      }
     } finally {
       setSectionSaving(false);
     }
@@ -242,7 +273,10 @@ export default function SessionOrganizationPanel({
           <input
             value={sectionInput}
             maxLength={40}
-            onChange={(e) => setSectionInput(e.target.value)}
+            onChange={(e) => {
+              setSectionInput(e.target.value);
+              setSectionError(null);
+            }}
             onKeyDown={(e) => {
               if (e.key === "Enter") void handleSaveSection();
             }}
@@ -258,6 +292,11 @@ export default function SessionOrganizationPanel({
             {sectionSaving ? "保存中" : "保存"}
           </button>
         </div>
+        {sectionError && (
+          <div className="mt-1 text-[10px] text-amber-600 dark:text-amber-400">
+            {sectionError}
+          </div>
+        )}
       </div>
 
       <div>

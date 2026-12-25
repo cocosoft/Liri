@@ -19,6 +19,10 @@ import { getOTelTracing } from "../monitoring/otel";
 import { setSessionCache } from "../stores/chat/chat-history.slice";
 import { importLegacyMessages } from "../stores/chat/legacyMessageImporter";
 import i18n from "../i18n";
+import {
+  SESSION_METADATA_CONFLICT_CODE,
+  SessionMetadataConflictError,
+} from "../utils/sessionMetadataConflict";
 
 const logger = createLogger("sessionService");
 
@@ -103,6 +107,7 @@ function flattenSession<S extends Session | null>(session: S): S {
       lastReadAt?: number;
       archivedAt?: string | null;
       section?: string;
+      metadataRevision?: number;
     };
   };
   const rawAutonomy =
@@ -132,6 +137,11 @@ function flattenSession<S extends Session | null>(session: S): S {
     pinned: raw.metadata?.pinned || (session as { pinned?: boolean }).pinned,
     ...(typeof raw.metadata?.section === "string" && raw.metadata.section.length > 0
       ? { section: raw.metadata.section }
+      : {}),
+    ...(typeof raw.metadata?.metadataRevision === "number" &&
+    Number.isInteger(raw.metadata.metadataRevision) &&
+    raw.metadata.metadataRevision >= 0
+      ? { metadataRevision: raw.metadata.metadataRevision }
       : {}),
     workMode:
       raw.metadata?.workMode ||
@@ -752,16 +762,43 @@ export const sessionService = {
     );
   },
 
-  /** 2026-12-25：设置/清除会话分区（section；空值清除） */
-  updateSection: async (sessionId: string, section: string | null): Promise<void> => {
+  /** 2026-12-25：设置/清除会话分区（section；空值清除；支持乐观并发） */
+  updateSection: async (
+    sessionId: string,
+    section: string | null,
+    expectedMetadataRevision?: number,
+  ): Promise<void> => {
     const res = await apiHttp.patch(ENDPOINTS.session.meta(sessionId), {
       section,
+      ...(expectedMetadataRevision !== undefined
+        ? { expectedMetadataRevision }
+        : {}),
     });
     if (!res.ok) {
+      const payload = res.error?.payload as
+        | {
+            error?: {
+              code?: unknown;
+              message?: unknown;
+              currentRevision?: unknown;
+            };
+          }
+        | undefined;
+      if (
+        res.error?.code === 409 &&
+        payload?.error?.code === SESSION_METADATA_CONFLICT_CODE
+      ) {
+        throw new SessionMetadataConflictError(
+          typeof payload.error.message === "string"
+            ? payload.error.message
+            : "会话元数据已被其他写入修改",
+          typeof payload.error.currentRevision === "number"
+            ? payload.error.currentRevision
+            : undefined,
+        );
+      }
       throw new Error(
-        typeof res.error === "string" && res.error
-          ? res.error
-          : "更新会话分区失败",
+        res.error?.message || "更新会话分区失败",
       );
     }
   },

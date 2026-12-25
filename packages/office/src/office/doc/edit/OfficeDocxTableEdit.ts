@@ -94,6 +94,138 @@ function buildRowWithValues(rowXml: string, values: readonly string[]): string {
   return prefix + updatedCells.join('') + suffix;
 }
 
+function normalizeTableRows(raw: unknown): string[][] | null {
+  if (!Array.isArray(raw) || raw.length === 0) return null;
+  const rows: string[][] = [];
+  let columnCount = 0;
+  for (const row of raw) {
+    if (!Array.isArray(row) || row.length === 0) return null;
+    if (
+      row.some(
+        (cell) =>
+          typeof cell !== 'string' &&
+          typeof cell !== 'number' &&
+          typeof cell !== 'boolean'
+      )
+    ) {
+      return null;
+    }
+    columnCount = Math.max(columnCount, row.length);
+    rows.push(row.map((cell) => String(cell)));
+  }
+  if (columnCount === 0) return null;
+  return rows.map((row) => {
+    const padded = [...row];
+    while (padded.length < columnCount) padded.push('');
+    return padded;
+  });
+}
+
+function buildDocxParagraphsForCell(value: string): string {
+  const lines = value.replace(/\r\n?/g, '\n').split('\n');
+  return lines
+    .map((line) => {
+      if (line === '') return '<w:p/>';
+      const space = /^\s|\s$/.test(line) ? ' xml:space="preserve"' : '';
+      return `<w:p><w:r><w:t${space}>${xmlEscape(line)}</w:t></w:r></w:p>`;
+    })
+    .join('');
+}
+
+function buildDocxTableXml(rows: readonly string[][]): string {
+  const columnCount = rows[0]!.length;
+  const baseWidth = Math.floor(9000 / columnCount);
+  const colWidths = rows[0]!.map((_, index) =>
+    index === columnCount - 1 ? 9000 - baseWidth * (columnCount - 1) : baseWidth
+  );
+  const grid = colWidths.map((width) => `<w:gridCol w:w="${width}"/>`).join('');
+  const trs = rows
+    .map((row) => {
+      const cells = row
+        .map(
+          (cell, index) =>
+            `<w:tc><w:tcPr><w:tcW w:w="${colWidths[index] ?? baseWidth}" w:type="dxa"/></w:tcPr>${buildDocxParagraphsForCell(cell)}</w:tc>`
+        )
+        .join('');
+      return `<w:tr>${cells}</w:tr>`;
+    })
+    .join('');
+  return (
+    '<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders>' +
+    '<w:top w:val="single" w:sz="4" w:space="0" w:color="auto"/>' +
+    '<w:left w:val="single" w:sz="4" w:space="0" w:color="auto"/>' +
+    '<w:bottom w:val="single" w:sz="4" w:space="0" w:color="auto"/>' +
+    '<w:right w:val="single" w:sz="4" w:space="0" w:color="auto"/>' +
+    '<w:insideH w:val="single" w:sz="4" w:space="0" w:color="auto"/>' +
+    '<w:insideV w:val="single" w:sz="4" w:space="0" w:color="auto"/>' +
+    '</w:tblBorders><w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" ' +
+    'w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr>' +
+    `<w:tblGrid>${grid}</w:tblGrid>${trs}</w:tbl>`
+  );
+}
+
+export function insertDocxTable(
+  buffer: Buffer,
+  parent: string,
+  type: string,
+  props: Record<string, unknown>
+): OfficeDocxTableOutcome {
+  try {
+    if (type !== 'table') {
+      return {
+        ok: false,
+        reason: `docx 新建表格仅支持 type=table（收到 type=${type || '(空)'}）`,
+      };
+    }
+    if (parent !== '' && parent !== '/body') {
+      return {
+        ok: false,
+        reason: `docx 新建表格仅支持 parent=/body（收到 parent=${parent}）`,
+      };
+    }
+    const rows = normalizeTableRows(props.rows);
+    if (!rows) {
+      return {
+        ok: false,
+        reason:
+          'docx 新建表格需要 props.rows（非空二维数组，单元格为字符串/数字/布尔）',
+      };
+    }
+    const zip = ZipArchive.open(buffer);
+    if (!zip.names().includes('word/document.xml')) {
+      return { ok: false, reason: 'docx 缺少 word/document.xml' };
+    }
+    const docXml = zip.readText('word/document.xml');
+    const body = readDocxBody(docXml);
+    if (!body) return { ok: false, reason: 'docx 缺少 w:body 节点' };
+    const tableXml = buildDocxTableXml(rows);
+    const sectPrs = findDirectChildTagRanges(body.bodyXml, 'w:sectPr');
+    const insertAt =
+      sectPrs.length > 0
+        ? sectPrs[sectPrs.length - 1]!.start
+        : body.bodyXml.length;
+    const newBody =
+      body.bodyXml.slice(0, insertAt) + tableXml + body.bodyXml.slice(insertAt);
+    const newDoc =
+      docXml.slice(0, body.bodyStart) + newBody + docXml.slice(body.bodyClose);
+    const out = rewriteZipEntries(
+      buffer,
+      new Map([['word/document.xml', Buffer.from(newDoc, 'utf8')]])
+    );
+    return {
+      ok: true,
+      buffer: out,
+      summary: `docx 正文末尾已新增表格（${rows.length} 行 ${rows[0]!.length} 列，原生回退）`,
+    };
+  } catch (err) {
+    // @ignore-catch — 解析/替换失败以结构化 reason 返回（调用方按 tool_error 上报）
+    return {
+      ok: false,
+      reason: `docx 新建表格失败：${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
+}
+
 export function addDocxTableRow(
   buffer: Buffer,
   parent: string,

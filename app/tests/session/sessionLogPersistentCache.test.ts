@@ -151,15 +151,27 @@ describe('SessionLogPersistentCache 持久化投影缓存', () => {
       await cache.set('stats', { ...id, sessionId: 's-del' }, { v: 1 });
       await cache.set('stats', { ...id, sessionId: 's-keep' }, { v: 2 });
       await cache.set('outline', { ...id, sessionId: 's-del' }, { v: 3 });
+      await cache.set(
+        'global-event-index:rev',
+        { ...id, sessionId: '__global__' },
+        { v: 9 }
+      );
       expect(await cache.get('stats', { ...id, sessionId: 's-del' })).toEqual({
         v: 1,
       });
       await cache.removeSession('s-del');
+      await cache.removeSession('__global__');
       expect(
         await cache.get('stats', { ...id, sessionId: 's-del' })
       ).toBeUndefined();
       expect(
         await cache.get('outline', { ...id, sessionId: 's-del' })
+      ).toBeUndefined();
+      expect(
+        await cache.get('global-event-index:rev', {
+          ...id,
+          sessionId: '__global__',
+        })
       ).toBeUndefined();
       const fresh = new SessionLogPersistentCache<{ v: number }>(dir);
       expect(

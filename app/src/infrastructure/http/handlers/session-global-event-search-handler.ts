@@ -20,6 +20,7 @@ import { REQUEST_URL_PARSE_BASE } from '@openliri/kernel';
 
 const logger = getLogger('infra:http:session-global-event-search');
 const VALID_KINDS = new Set(['message', 'tool']);
+const VALID_SURFACES = new Set(['current', 'shadowed', 'log-only']);
 
 /**
  * GET /v1/sessions/search/events?q=&kinds=&types=&limit=&cursor=&moduleType=
@@ -65,6 +66,17 @@ export async function handleSearchAllSessionsEvents(
           .map((t) => t.trim())
           .filter(Boolean)
       : undefined;
+    const surfacesRaw = url.searchParams.get('surface');
+    const surfaces = surfacesRaw
+      ? surfacesRaw
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : undefined;
+    if (surfaces && surfaces.some((s) => !VALID_SURFACES.has(s))) {
+      sendBadRequest(res, 'surface 仅支持 current/shadowed/log-only');
+      return;
+    }
     const cursor = url.searchParams.get('cursor') ?? undefined;
     const moduleType = (url.searchParams.get('moduleType') ?? '').trim();
     const includeArchived = url.searchParams.get('includeArchived') === 'true';
@@ -142,7 +154,9 @@ export async function handleSearchAllSessionsEvents(
     const revision = computeGlobalSearchFingerprint(identitySignatures);
     // 全局索引快照 key 额外包含标题/归档元数据，避免仅改标题时命中陈旧 title
     const globalCacheFingerprint = computeGlobalSearchFingerprint(
-      sessionStates.map(({ session, observation }) => {
+      [
+        'surface-v2',
+        ...sessionStates.map(({ session, observation }) => {
         const metadata = (session.metadata ?? {}) as Record<string, unknown>;
         const archived = isArchivedGlobalSearchSession({
           id: session.id,
@@ -151,8 +165,9 @@ export async function handleSearchAllSessionsEvents(
             : {}),
           ...(metadata ? { metadata } : {}),
         });
-        return `${session.id}:${observation.generation}:${observation.lastSeq}:${observation.eventCount}:${session.title ?? ''}:${archived ? '1' : '0'}`;
-      })
+          return `${session.id}:${observation.generation}:${observation.lastSeq}:${observation.eventCount}:${session.title ?? ''}:${archived ? '1' : '0'}`;
+        }),
+      ]
     );
     const globalCacheKind = `global-event-index:${globalCacheFingerprint}`;
     let globalIndex: SessionGlobalEventIndex | null = null;
@@ -269,6 +284,11 @@ export async function handleSearchAllSessionsEvents(
       ...(types && types.length > 0 ? { types } : {}),
       ...(kinds && kinds.length > 0
         ? { kinds: kinds as ('message' | 'tool')[] }
+        : {}),
+      ...(surfaces && surfaces.length > 0
+        ? {
+            surfaces: surfaces as ('current' | 'shadowed' | 'log-only')[],
+          }
         : {}),
     });
     perSessionHitsTruncated = indexResult.perSessionTruncated;

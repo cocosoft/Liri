@@ -1,6 +1,9 @@
 import type { LiriEvent } from '../types/events';
+import { SESSION_EVENT_SURFACE } from '../contracts/eventSurface';
 import { tokenizeSessionText } from './SessionEventSearchIndex';
 import { makeEventRevision } from './SessionObservation';
+
+export type SessionEventSearchSurface = 'current' | 'shadowed' | 'log-only';
 
 export interface SessionEventLogSearchHit {
   seq: number;
@@ -10,6 +13,8 @@ export interface SessionEventLogSearchHit {
   toolName?: string;
   /** 命中事件归属消息 id（若载荷带 messageId；供客户端定位跳转） */
   messageId?: string;
+  /** 2026-12-25：搜索面三态（未压缩消息/tool=current；被压缩区间覆盖=shadowed；log-only 审计事件） */
+  surface: SessionEventSearchSurface;
   snippet: string;
   score: number;
 }
@@ -17,6 +22,8 @@ export interface SessionEventLogSearchHit {
 export interface SessionEventLogSearchOptions {
   types?: readonly string[];
   kinds?: readonly ('message' | 'tool')[];
+  /** 显式按 surface 过滤；不传时默认只检索 current+shadowed（保留旧语义，排除 log-only） */
+  surfaces?: readonly SessionEventSearchSurface[];
   limit?: number;
   cursor?: string;
 }
@@ -29,7 +36,7 @@ export interface SessionEventLogSearchResult {
 }
 
 export interface SessionEventLogSearchIndexSnapshot {
-  version: 1;
+  version: 1 | 2;
   eventRevision: string;
   documents: Array<{
     seq: number;
@@ -38,6 +45,7 @@ export interface SessionEventLogSearchIndexSnapshot {
     role?: string;
     toolName?: string;
     messageId?: string;
+    surface?: SessionEventSearchSurface;
     content: string;
     snippet: string;
     tokens: Record<string, number>;
@@ -51,9 +59,106 @@ interface IndexedEventDoc {
   role?: string;
   toolName?: string;
   messageId?: string;
+  surface: SessionEventSearchSurface;
   content: string;
   snippet: string;
   tokens: Map<string, number>;
+}
+
+interface CompactedRange {
+  startSeq: number;
+  endSeq: number;
+}
+
+function isSearchSurface(value: unknown): value is SessionEventSearchSurface {
+  return value === 'current' || value === 'shadowed' || value === 'log-only';
+}
+
+function defaultSurfaceForType(type: string): SessionEventSearchSurface {
+  const cls = (SESSION_EVENT_SURFACE as Record<string, string>)[type];
+  return cls === 'surface' ? 'current' : 'log-only';
+}
+
+/**
+ * 2026-12-25（对标 DSH session-query surface 三态）：
+ * - log-only：不进入消息派生的审计/遥测/控制事件；
+ * - shadowed：消息面事件 seq 被任一 context/compaction.compactedRange 覆盖（含端点）；
+ * - current：其余消息面事件。
+ */
+export function classifyEventSearchSurfaces(
+  events: readonly LiriEvent[]
+): Map<number, SessionEventSearchSurface> {
+  const ranges: CompactedRange[] = [];
+  for (const event of events) {
+    if (event.type !== 'context/compaction') continue;
+    const range = (event.data as { compactedRange?: unknown } | undefined)
+      ?.compactedRange as Partial<CompactedRange> | undefined;
+    if (
+      range &&
+      typeof range.startSeq === 'number' &&
+      typeof range.endSeq === 'number' &&
+      Number.isInteger(range.startSeq) &&
+      Number.isInteger(range.endSeq) &&
+      range.startSeq > 0 &&
+      range.endSeq >= range.startSeq
+    ) {
+      ranges.push({ startSeq: range.startSeq, endSeq: range.endSeq });
+    }
+  }
+  const result = new Map<number, SessionEventSearchSurface>();
+  for (const event of events) {
+    const base = defaultSurfaceForType(event.type);
+    if (base === 'log-only') {
+      result.set(event.seq, 'log-only');
+      continue;
+    }
+    const shadowed = ranges.some(
+      (r) => event.seq >= r.startSeq && event.seq <= r.endSeq
+    );
+    result.set(event.seq, shadowed ? 'shadowed' : 'current');
+  }
+  return result;
+}
+
+function extractLogOnlyText(data: Record<string, unknown>): string {
+  const keys = [
+    'title',
+    'message',
+    'summary',
+    'reason',
+    'phase',
+    'module',
+    'action',
+    'error',
+    'failureMessage',
+    'status',
+    'name',
+    'command',
+    'path',
+    'url',
+    'query',
+    'model',
+    'route',
+    'outcome',
+    'finishReason',
+  ];
+  const parts: string[] = [];
+  for (const key of keys) {
+    const value = data[key];
+    if (typeof value === 'string' && value.length > 0) parts.push(value);
+    else if (typeof value === 'number') parts.push(String(value));
+  }
+  if (parts.length === 0) {
+    try {
+      const serialized = JSON.stringify(data);
+      return serialized.length > 2000 ? serialized.slice(0, 2000) : serialized;
+    } catch {
+      // @ignore-catch — 不可序列化事件按空内容建索引
+      return '';
+    }
+  }
+  const text = parts.join(' ');
+  return text.length > 2000 ? text.slice(0, 2000) : text;
 }
 
 function clip(text: string, max = 160): string {
@@ -147,7 +252,15 @@ function extractDoc(
       content: typeof data.result === 'string' ? data.result : '',
     };
   }
-  // 注入上下文/系统事件不进入默认检索面
+  // 2026-12-25：log-only 事件建索引但默认不返回；显式 surfaces 过滤可检索
+  if (defaultSurfaceForType(event.type) === 'log-only') {
+    return {
+      kind: 'message',
+      ...(messageId ? { messageId } : {}),
+      content: extractLogOnlyText(data),
+    };
+  }
+  // 其余非消息面事件（如 thinking 等）保持不索引
   return null;
 }
 
@@ -171,7 +284,7 @@ export class SessionEventLogSearchIndex {
   /** 持久化快照（仅派生索引数据，可校验/可重建） */
   toSnapshot(): SessionEventLogSearchIndexSnapshot {
     return {
-      version: 1,
+      version: 2,
       eventRevision: this.eventRevision,
       documents: this.documents.map((doc) => ({
         seq: doc.seq,
@@ -180,6 +293,7 @@ export class SessionEventLogSearchIndex {
         ...(doc.role ? { role: doc.role } : {}),
         ...(doc.toolName ? { toolName: doc.toolName } : {}),
         ...(doc.messageId ? { messageId: doc.messageId } : {}),
+        surface: doc.surface,
         content: doc.content,
         snippet: doc.snippet,
         tokens: Object.fromEntries(doc.tokens),
@@ -193,7 +307,12 @@ export class SessionEventLogSearchIndex {
   ): SessionEventLogSearchIndex | null {
     if (!snapshot || typeof snapshot !== 'object') return null;
     const raw = snapshot as Partial<SessionEventLogSearchIndexSnapshot>;
-    if (raw.version !== 1 || !Array.isArray(raw.documents)) return null;
+    if (
+      (raw.version !== 1 && raw.version !== 2) ||
+      !Array.isArray(raw.documents)
+    ) {
+      return null;
+    }
     if (typeof raw.eventRevision !== 'string') return null;
     const docs: IndexedEventDoc[] = [];
     for (const item of raw.documents) {
@@ -209,6 +328,14 @@ export class SessionEventLogSearchIndex {
         typeof item.tokens !== 'object'
       ) {
         return null;
+      }
+      let surface: SessionEventSearchSurface;
+      if (raw.version === 2) {
+        if (!isSearchSurface(item.surface)) return null;
+        surface = item.surface;
+      } else {
+        // v1 无 surface 字段：按事件类型降级为 current/log-only
+        surface = defaultSurfaceForType(item.type);
       }
       const tokens = new Map<string, number>();
       for (const [token, count] of Object.entries(item.tokens)) {
@@ -226,6 +353,7 @@ export class SessionEventLogSearchIndex {
         ...(typeof item.messageId === 'string'
           ? { messageId: item.messageId }
           : {}),
+        surface,
         content: item.content,
         snippet: item.snippet,
         tokens,
@@ -239,7 +367,9 @@ export class SessionEventLogSearchIndex {
 
   private build(): void {
     const docs: IndexedEventDoc[] = [];
+    const surfaces = classifyEventSearchSurfaces(this.events);
     for (const event of this.events) {
+      const surface = surfaces.get(event.seq) ?? defaultSurfaceForType(event.type);
       const extracted = extractDoc(event);
       if (!extracted) continue;
       const tokens = new Map<string, number>();
@@ -253,6 +383,7 @@ export class SessionEventLogSearchIndex {
         role: extracted.role,
         toolName: extracted.toolName,
         ...(extracted.messageId ? { messageId: extracted.messageId } : {}),
+        surface,
         content: extracted.content,
         snippet: clip(extracted.content),
         tokens,
@@ -271,10 +402,19 @@ export class SessionEventLogSearchIndex {
     }
     const allowedTypes = options.types ? new Set(options.types) : null;
     const allowedKinds = options.kinds ? new Set(options.kinds) : null;
+    const allowedSurfaces = options.surfaces
+      ? new Set(options.surfaces)
+      : null;
     const matched: SessionEventLogSearchHit[] = [];
     for (const doc of this.documents) {
       if (allowedTypes && !allowedTypes.has(doc.type)) continue;
       if (allowedKinds && !allowedKinds.has(doc.type.startsWith('tool/') || doc.type === 'assistant/tool_call' ? 'tool' : 'message')) {
+        continue;
+      }
+      if (allowedSurfaces) {
+        if (!allowedSurfaces.has(doc.surface)) continue;
+      } else if (doc.surface === 'log-only') {
+        // 保持旧语义：默认只检索消息面事件（current + shadowed）
         continue;
       }
       let score = 0;
@@ -295,6 +435,7 @@ export class SessionEventLogSearchIndex {
         ...(doc.role ? { role: doc.role } : {}),
         ...(doc.toolName ? { toolName: doc.toolName } : {}),
         ...(doc.messageId ? { messageId: doc.messageId } : {}),
+        surface: doc.surface,
         snippet: doc.snippet,
         score,
       });

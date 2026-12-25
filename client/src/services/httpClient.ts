@@ -100,6 +100,7 @@ async function request<T>(
         fetchOptions,
         timeout,
         responseType,
+        config?.signal,
       )) as ApiResponse<T>;
     },
     { "http.method": method, "http.url": path },
@@ -129,6 +130,7 @@ async function fetchWithRetry(
   options: RequestInit,
   timeout: number,
   responseType: "json" | "blob" = "json",
+  externalSignal?: AbortSignal,
 ): Promise<ApiResponse<unknown>> {
   const RETRYABLE_STATUSES = new Set([429, 503, 504]);
   const HTTP_MAX_RETRIES = 3;
@@ -147,6 +149,15 @@ async function fetchWithRetry(
   for (let attempt = 0; attempt <= effectiveMaxRetries; attempt++) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeout);
+    const onExternalAbort = (): void => controller.abort();
+    if (externalSignal) {
+      if (externalSignal.aborted) controller.abort();
+      else {
+        externalSignal.addEventListener("abort", onExternalAbort, {
+          once: true,
+        });
+      }
+    }
 
     try {
       const res = await fetch(url, {
@@ -154,6 +165,7 @@ async function fetchWithRetry(
         signal: controller.signal,
       });
       clearTimeout(timer);
+      externalSignal?.removeEventListener("abort", onExternalAbort);
 
       // 可重试的 HTTP 错误状态码
       if (
@@ -192,10 +204,17 @@ async function fetchWithRetry(
       return { ok: true, data: data as unknown };
     } catch (err) {
       clearTimeout(timer);
+      externalSignal?.removeEventListener("abort", onExternalAbort);
       lastError = err;
 
-      // AbortError（超时）不重试
+      // AbortError（超时/外部取消）不重试
       if (err instanceof DOMException && err.name === "AbortError") {
+        if (externalSignal?.aborted) {
+          return {
+            ok: false,
+            error: { code: 499, message: "请求已取消" },
+          };
+        }
         return {
           ok: false,
           error: { code: 408, message: `请求超时 (${timeout}ms)` },
@@ -320,11 +339,16 @@ export const http = {
   async post<T>(
     path: string,
     body?: unknown,
-    options?: { responseType?: "json" | "blob"; timeout?: number },
+    options?: {
+      responseType?: "json" | "blob";
+      timeout?: number;
+      signal?: AbortSignal;
+    },
   ): Promise<ApiResponse<T>> {
     return request<T>("POST", path, body, {
       timeout: options?.timeout,
       responseType: options?.responseType,
+      signal: options?.signal,
     });
   },
 

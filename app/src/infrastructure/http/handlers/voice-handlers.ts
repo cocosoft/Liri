@@ -520,7 +520,7 @@ export async function handleTTSSynthesize(
   try {
     if (rejectIfVoiceDisabled(res)) return;
     const body = await readRequestBody(req);
-    const { text, voiceId, provider, format } = JSON.parse(body);
+    const { text, voiceId, provider, format, speed } = JSON.parse(body);
 
     const { TTSRegistry, EdgeTTSProvider } =
       await import('@openliri/service/services/voice/services/ttsProvider');
@@ -534,6 +534,9 @@ export async function handleTTSSynthesize(
         text,
         voice: voiceId || 'zh-CN-XiaoxiaoNeural',
         format,
+        ...(typeof speed === 'number' && Number.isFinite(speed)
+          ? { speed }
+          : {}),
       },
       provider
     );

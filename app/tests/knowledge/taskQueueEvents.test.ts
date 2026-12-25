@@ -21,9 +21,11 @@ describe('TaskQueue 后台任务事件', () => {
     );
     expect(events.some((e) => e.phase === 'start')).toBe(true);
     expect(events.some((e) => e.phase === 'complete')).toBe(true);
-    expect(
-      events.find((e) => e.phase === 'complete')?.metadata
-    ).toMatchObject({ total: 2, done: 2, failed: 0 });
+    expect(events.find((e) => e.phase === 'complete')?.metadata).toMatchObject({
+      total: 2,
+      done: 2,
+      failed: 0,
+    });
   });
 
   it('运行中取消后记录 skip 事件', async () => {

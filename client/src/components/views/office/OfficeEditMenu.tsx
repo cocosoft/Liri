@@ -110,6 +110,16 @@ const XLSX_ACTIONS: EditActionDef[] = [
     labelDefault: "删除行（说明起始行与数量）",
   },
   {
+    key: "insertColumns",
+    labelKey: "office.editActInsertColumns",
+    labelDefault: "插入空白列（说明起始列与数量）",
+  },
+  {
+    key: "deleteColumns",
+    labelKey: "office.editActDeleteColumns",
+    labelDefault: "删除列（说明起始列与数量）",
+  },
+  {
     key: "hideRowsCols",
     labelKey: "office.editActHideRowsCols",
     labelDefault: "隐藏或显示行/列（说明范围）",

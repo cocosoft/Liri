@@ -77,6 +77,8 @@ describe("OfficeEditMenu 工具栏编辑菜单", () => {
     expect(screen.getByTestId("office-edit-setFormula")).toBeTruthy();
     expect(screen.getByTestId("office-edit-insertRows")).toBeTruthy();
     expect(screen.getByTestId("office-edit-deleteRows")).toBeTruthy();
+    expect(screen.getByTestId("office-edit-insertColumns")).toBeTruthy();
+    expect(screen.getByTestId("office-edit-deleteColumns")).toBeTruthy();
     expect(screen.getByTestId("office-edit-hideRowsCols")).toBeTruthy();
     expect(screen.getByTestId("office-edit-sheetManage")).toBeTruthy();
     fireEvent.click(screen.getByTestId("office-edit-formatCells"));

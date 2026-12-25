@@ -73,7 +73,12 @@ function parseRowOpProps(
   };
 }
 
-function rangeRef(r1: number, c1: number, r2: number, c2: number): string {
+export function rangeRef(
+  r1: number,
+  c1: number,
+  r2: number,
+  c2: number
+): string {
   const start = `${columnIndexToName(c1)}${r1}`;
   const end = `${columnIndexToName(c2)}${r2}`;
   return c1 === c2 && r1 === r2 ? start : `${start}:${end}`;
@@ -284,7 +289,7 @@ function updatePaneTopLeftCell(
   });
 }
 
-function recomputeDimension(sheetXml: string): string {
+export function recomputeDimension(sheetXml: string): string {
   const block = /<dimension\b[^>]*\/>/.exec(sheetXml);
   if (!block) return sheetXml;
   let minRow = Infinity;
@@ -317,32 +322,33 @@ function recomputeDimension(sheetXml: string): string {
   );
 }
 
-function checkSheetEditable(
+export function checkSheetEditable(
   sheetXml: string,
-  sheetName: string
+  sheetName: string,
+  operation = '行插入/删除'
 ): { ok: true } | { ok: false; reason: string } {
   if (/<f\b/.test(sheetXml)) {
     return {
       ok: false,
-      reason: `工作表「${sheetName}」包含公式；原生行插入/删除暂不更新公式引用，已拒绝执行`,
+      reason: `工作表「${sheetName}」包含公式；原生${operation}暂不更新公式引用，已拒绝执行`,
     };
   }
   if (/<conditionalFormatting\b/.test(sheetXml)) {
     return {
       ok: false,
-      reason: `工作表「${sheetName}」包含条件格式；原生行插入/删除暂不更新条件格式范围，已拒绝执行`,
+      reason: `工作表「${sheetName}」包含条件格式；原生${operation}暂不更新条件格式范围，已拒绝执行`,
     };
   }
   if (/<dataValidations\b/.test(sheetXml)) {
     return {
       ok: false,
-      reason: `工作表「${sheetName}」包含数据验证；原生行插入/删除暂不更新验证范围，已拒绝执行`,
+      reason: `工作表「${sheetName}」包含数据验证；原生${operation}暂不更新验证范围，已拒绝执行`,
     };
   }
   if (/<tableParts\b/.test(sheetXml)) {
     return {
       ok: false,
-      reason: `工作表「${sheetName}」包含表格对象；原生行插入/删除暂不更新表格范围，已拒绝执行`,
+      reason: `工作表「${sheetName}」包含表格对象；原生${operation}暂不更新表格范围，已拒绝执行`,
     };
   }
   return { ok: true };

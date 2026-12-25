@@ -766,7 +766,7 @@ const enWorkspace = {
     batchAnalysisDone: "Batch analysis complete: {{count}} succeeded",
     batchCanceled: "Batch analysis canceled: {{count}} succeeded",
     batchCanceledItem: "Canceled",
-    batchHistory: "Last batch analysis",
+    batchHistory: "Analysis history",
     batchSearchPlaceholder: "Search results…",
     batchNoMatches: "No matching results",
     batchClear: "Clear history",

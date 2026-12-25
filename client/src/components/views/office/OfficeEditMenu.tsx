@@ -43,7 +43,7 @@ const DOCX_ACTIONS: EditActionDef[] = [
   {
     key: "tableRows",
     labelKey: "office.editActTableRows",
-    labelDefault: "表格行增删（说明表格序号、行号与内容）",
+    labelDefault: "表格行/列增删（说明表格序号、行/列号与内容）",
   },
   {
     key: "pageSetup",
@@ -67,7 +67,13 @@ const XLSX_ACTIONS: EditActionDef[] = [
     key: "formatCells",
     labelKey: "office.editActFormatCells",
     labelDefault:
-      "设置单元格格式（说明区域及加粗、字体、字号、颜色、填充、对齐、数字格式）",
+      "设置单元格格式（说明区域及加粗、字体、字号、颜色、填充、对齐、数字格式、边框）",
+    context: "range",
+  },
+  {
+    key: "setFormula",
+    labelKey: "office.editActSetFormula",
+    labelDefault: "写入公式（说明目标单元格与公式）",
     context: "range",
   },
   {

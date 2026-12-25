@@ -45,6 +45,7 @@ const FONT_CHILD_ORDER = [
 
 type HorizontalAlignment = 'left' | 'center' | 'right' | 'justify' | 'general';
 type VerticalAlignment = 'top' | 'center' | 'bottom';
+type BorderStyle = 'thin' | 'medium' | 'thick' | 'dashed' | 'dotted' | 'none';
 
 interface XlsxCellFormatSpec {
   bold?: boolean;
@@ -58,6 +59,8 @@ interface XlsxCellFormatSpec {
   vertical?: VerticalAlignment;
   wrapText?: boolean;
   numberFormat?: string;
+  borderStyle?: BorderStyle;
+  borderColor?: string;
 }
 
 interface XmlBlock {
@@ -74,10 +77,12 @@ interface StylesState {
   fills: string[];
   xfs: string[];
   numFmts: string[];
+  borders: string[];
   fontsChanged: boolean;
   fillsChanged: boolean;
   xfsChanged: boolean;
   numFmtsChanged: boolean;
+  bordersChanged: boolean;
   derivedByOld: Map<number, number>;
   spec: XlsxCellFormatSpec;
 }
@@ -130,6 +135,48 @@ function parseAlignment<T extends string>(
     };
   }
   return { ok: true, value: hit };
+}
+
+function parseBorderSpec(
+  props: Record<string, unknown>,
+  spec: XlsxCellFormatSpec
+): { ok: true; any: boolean } | { ok: false; reason: string } {
+  let any = false;
+  if (props.border_style !== undefined) {
+    if (typeof props.border_style !== 'string') {
+      return {
+        ok: false,
+        reason:
+          'border_style 必须是 thin/medium/thick/dashed/dotted/none 字符串',
+      };
+    }
+    const normalized = props.border_style.trim().toLowerCase();
+    if (
+      normalized !== 'thin' &&
+      normalized !== 'medium' &&
+      normalized !== 'thick' &&
+      normalized !== 'dashed' &&
+      normalized !== 'dotted' &&
+      normalized !== 'none'
+    ) {
+      return {
+        ok: false,
+        reason: `border_style 非法：${props.border_style}（支持 thin/medium/thick/dashed/dotted/none）`,
+      };
+    }
+    spec.borderStyle = normalized as BorderStyle;
+    any = true;
+  }
+  if (props.border_color !== undefined) {
+    const parsed = parseHexColor(props.border_color, 'border_color');
+    if (!parsed.ok) return parsed;
+    spec.borderColor = parsed.value;
+    any = true;
+  }
+  if (spec.borderColor !== undefined && spec.borderStyle === undefined) {
+    return { ok: false, reason: 'border_color 需要同时提供 border_style' };
+  }
+  return { ok: true, any };
 }
 
 function parseFormatSpec(
@@ -222,11 +269,14 @@ function parseFormatSpec(
     spec.numberFormat = props.number_format;
     any = true;
   }
+  const border = parseBorderSpec(props, spec);
+  if (!border.ok) return border;
+  if (border.any) any = true;
   if (!any) {
     return {
       ok: false,
       reason:
-        'format_cells 至少需要提供 bold / italic / underline / font_size / font_name / font_color / fill_color / horizontal / vertical / wrap_text / number_format 之一',
+        'format_cells 至少需要提供 bold / italic / underline / font_size / font_name / font_color / fill_color / horizontal / vertical / wrap_text / number_format / border_style / border_color 之一',
     };
   }
   return { ok: true, spec };
@@ -352,6 +402,23 @@ function buildSolidFillXml(hex: string): string {
   return `<fill><patternFill patternType="solid"><fgColor rgb="FF${hex}"/><bgColor indexed="64"/></patternFill></fill>`;
 }
 
+function buildBorderXml(
+  style: Exclude<BorderStyle, 'none'>,
+  color: string
+): string {
+  const edge = (side: string) =>
+    `<${side} style="${style}"><color rgb="FF${color}"/></${side}>`;
+  return `<border>${edge('left')}${edge('right')}${edge('top')}${edge('bottom')}<diagonal/></border>`;
+}
+
+function ensureBorder(state: StylesState, borderXml: string): number {
+  const existing = state.borders.indexOf(borderXml);
+  if (existing >= 0) return existing;
+  state.borders.push(borderXml);
+  state.bordersChanged = true;
+  return state.borders.length - 1;
+}
+
 function initStylesState(
   stylesXml: string,
   spec: XlsxCellFormatSpec
@@ -362,6 +429,8 @@ function initStylesState(
   if (!fillsBlock) throw new Error('xl/styles.xml 缺少 fills 节点');
   const xfsBlock = findBlock(stylesXml, 'cellXfs');
   if (!xfsBlock) throw new Error('xl/styles.xml 缺少 cellXfs 节点');
+  const bordersBlock = findBlock(stylesXml, 'borders');
+  if (!bordersBlock) throw new Error('xl/styles.xml 缺少 borders 节点');
   const numFmtsBlock = findBlock(stylesXml, 'numFmts');
   return {
     xml: stylesXml,
@@ -371,10 +440,12 @@ function initStylesState(
     numFmts: numFmtsBlock
       ? parseChildElements(numFmtsBlock.inner, 'numFmt')
       : [],
+    borders: parseChildElements(bordersBlock.inner, 'border'),
     fontsChanged: false,
     fillsChanged: false,
     xfsChanged: false,
     numFmtsChanged: false,
+    bordersChanged: false,
     derivedByOld: new Map(),
     spec,
   };
@@ -479,6 +550,15 @@ function deriveXf(state: StylesState, oldStyleIndex: number): number {
     openTag = setXmlAttr(openTag, 'numFmtId', String(numFmtId));
     openTag = setXmlAttr(openTag, 'applyNumberFormat', '1');
   }
+  if (spec.borderStyle !== undefined) {
+    const borderXml =
+      spec.borderStyle === 'none'
+        ? '<border><left/><right/><top/><bottom/><diagonal/></border>'
+        : buildBorderXml(spec.borderStyle, spec.borderColor ?? '000000');
+    const borderId = ensureBorder(state, borderXml);
+    openTag = setXmlAttr(openTag, 'borderId', String(borderId));
+    openTag = setXmlAttr(openTag, 'applyBorder', '1');
+  }
   const alignmentTag = buildAlignmentTag(inner, spec);
   if (alignmentTag) {
     inner = inner.replace(
@@ -541,6 +621,7 @@ function finalizeStylesXml(state: StylesState): string {
   applyBlock('numFmts', state.numFmts, state.numFmtsChanged, 'fonts');
   applyBlock('fonts', state.fonts, state.fontsChanged);
   applyBlock('fills', state.fills, state.fillsChanged);
+  applyBlock('borders', state.borders, state.bordersChanged);
   applyBlock('cellXfs', state.xfs, state.xfsChanged);
   return xml;
 }

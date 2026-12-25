@@ -74,6 +74,7 @@ describe("OfficeEditMenu 工具栏编辑菜单", () => {
     render(<OfficeEditMenu fileName="数据.xlsx" />);
     fireEvent.click(screen.getByTestId("office-edit-menu-btn"));
     expect(screen.getByTestId("office-edit-mergeCells")).toBeTruthy();
+    expect(screen.getByTestId("office-edit-setFormula")).toBeTruthy();
     expect(screen.getByTestId("office-edit-hideRowsCols")).toBeTruthy();
     expect(screen.getByTestId("office-edit-sheetManage")).toBeTruthy();
     fireEvent.click(screen.getByTestId("office-edit-formatCells"));

@@ -210,6 +210,24 @@ describe("AnalysisResultCard — 嵌套分支路由", () => {
     expect(onSeek).toHaveBeenCalledWith(65);
   });
 
+  it("视频逐帧结果可按时间点生成缩略图 URL", () => {
+    const { container } = render(
+      <VisionResultCard
+        toolName="video_analysis"
+        videoUrl="/v1/videos/static/2026-12-25/demo.mp4"
+        data={{
+          summary: "汇总",
+          frameCount: 1,
+          frames: [{ index: 1, timestamp: 65, analysis: "画面" }],
+        }}
+      />,
+    );
+    const img = container.querySelector("img");
+    expect(img).not.toBeNull();
+    expect(img?.getAttribute("src")).toContain("/v1/videos/thumbnail?path=");
+    expect(img?.getAttribute("src")).toContain("&t=65");
+  });
+
   it("pdfPages 分支 ⇒ PdfPagesResult 并支持多页复制文本", () => {
     const { container } = render(
       <AnalysisResultCard

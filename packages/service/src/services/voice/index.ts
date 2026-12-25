@@ -78,6 +78,7 @@ export {
   ensureSTTProvidersReady,
   isCloudSttExplicitlyEnabled,
 } from './services/sttBootstrap';
+export { isCloudTtsExplicitlyEnabled } from './services/ttsPrivacy';
 export type { STTReadiness } from './services/sttBootstrap';
 export type { STTProvider, STTStreamConnection } from './services/sttProvider';
 

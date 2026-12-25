@@ -153,10 +153,9 @@ export async function handleSearchAllSessionsEvents(
     );
     const revision = computeGlobalSearchFingerprint(identitySignatures);
     // 全局索引快照 key 额外包含标题/归档元数据，避免仅改标题时命中陈旧 title
-    const globalCacheFingerprint = computeGlobalSearchFingerprint(
-      [
-        'surface-v2',
-        ...sessionStates.map(({ session, observation }) => {
+    const globalCacheFingerprint = computeGlobalSearchFingerprint([
+      'surface-v2',
+      ...sessionStates.map(({ session, observation }) => {
         const metadata = (session.metadata ?? {}) as Record<string, unknown>;
         const archived = isArchivedGlobalSearchSession({
           id: session.id,
@@ -165,10 +164,9 @@ export async function handleSearchAllSessionsEvents(
             : {}),
           ...(metadata ? { metadata } : {}),
         });
-          return `${session.id}:${observation.generation}:${observation.lastSeq}:${observation.eventCount}:${session.title ?? ''}:${archived ? '1' : '0'}`;
-        }),
-      ]
-    );
+        return `${session.id}:${observation.generation}:${observation.lastSeq}:${observation.eventCount}:${session.title ?? ''}:${archived ? '1' : '0'}`;
+      }),
+    ]);
     const globalCacheKind = `global-event-index:${globalCacheFingerprint}`;
     let globalIndex: SessionGlobalEventIndex | null = null;
     const cachedGlobal = await globalIndexCache.get(

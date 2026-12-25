@@ -809,6 +809,7 @@
       "client/src/components/views/MemoryPage.tsx",
       "client/src/components/views/office/CenterPanel.tsx",
       "client/src/components/views/office/OfficeCalendarPage.tsx",
+      "client/src/components/views/office/OfficeEditToolbar.tsx",
       "client/src/components/views/office/renderers/DocxRenderer.tsx",
       "client/src/components/views/office/renderers/PptxRenderer.tsx",
       "client/src/components/views/office/renderers/XlsxRenderer.tsx",
@@ -1090,6 +1091,7 @@
       "packages/service/src/services/voice/services/recordingDetector.ts",
       "packages/service/src/services/voice/services/senseVoiceSTTProvider.ts",
       "packages/service/src/services/voice/services/streamSTTProvider.ts",
+      "packages/service/src/session/kernel/SessionEventLogSearchIndex.ts",
       "packages/service/src/session/storage/EventMessageDeriver.ts",
       "packages/service/src/session/storage/UnifiedStorageAdapter.ts",
       "packages/service/src/session/storage/workflowRunProjection.ts",
@@ -2521,8 +2523,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "发版前收编并发新增状态字面量出现点（基线锁定，不追溯）",
-  "generatedAt": "2026-12-25T11:50:58.622Z",
+  "reason": "并发新增 surface 类型与 OfficeEditToolbar 状态字面量，登记基线",
+  "generatedAt": "2026-12-25T14:53:11.268Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

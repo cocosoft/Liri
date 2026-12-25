@@ -110,9 +110,9 @@ describe('SessionGlobalEventIndex 全局事件索引', () => {
       before
     );
     expect(
-      restored!.search('package.json').hits.every(
-        (h) => h.surface === 'current'
-      )
+      restored!
+        .search('package.json')
+        .hits.every((h) => h.surface === 'current')
     ).toBe(true);
     expect(SessionGlobalEventIndex.fromSnapshot({ version: 2 })).toBeNull();
     expect(

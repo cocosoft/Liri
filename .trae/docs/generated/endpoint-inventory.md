@@ -3,10 +3,10 @@
 > **GENERATED FILE — DO NOT EDIT**
 > 来源：客户端 `client/src/services/endpoints.ts` + 后端 `app/src/infrastructure/http/handlers/routes/` 与 `app/src/ai/ModelManagementAPI.ts`
 > 重新生成：`cd app && bun run docs:gen` ｜ 校验：`cd app && bun run docs:check`
-> 客户端端点：**448** ｜ 后端路径：**566**
+> 客户端端点：**450** ｜ 后端路径：**567**
 > 注意：路径参数统一归一为 `:p`；方法提取为静态启发式（缺失标记为 —），契约细节仍以 `api-spec.md` 人工契约为准。
 
-## 客户端端点（448）
+## 客户端端点（450）
 
 | key | 路径 |
 |---|---|
@@ -89,6 +89,7 @@
 | `sandbox.probe` | `/v1/diagnostics/sandbox/probe` |
 | `doc.delete` | `/v1/doc/delete` |
 | `doc.download` | `/v1/doc/download` |
+| `doc.edit` | `/v1/doc/edit` |
 | `doc.export` | `/v1/doc/export` |
 | `doc.history` | `/v1/doc/history` |
 | `doc.print` | `/v1/doc/print` |
@@ -331,6 +332,7 @@
 | `session.unarchive` | `/v1/sessions/:p/unarchive` |
 | `session.workspace` | `/v1/sessions/:p/workspace` |
 | `session.eventsExport` | `/v1/sessions/%3Ap/events/export` |
+| `session.eventTrace` | `/v1/sessions/%3Ap/events/undefined/trace` |
 | `session.messagesEncoded` | `/v1/sessions/%3Ap/messages` |
 | `session.messagesTruncateEncoded` | `/v1/sessions/%3Ap/messages/truncate` |
 | `session.messageBlocks` | `/v1/sessions/%3Ap/messages/undefined/blocks` |
@@ -459,7 +461,7 @@
 | `workspace.teamMemberById` | `/v1/workspaces/:p/teams/undefined/members/undefined` |
 | `workspace.teamMemberRole` | `/v1/workspaces/:p/teams/undefined/members/undefined/role` |
 
-## 后端路由（566）
+## 后端路由（567）
 
 | 路径 | 方法 | 路由来源 |
 |---|---|---|
@@ -565,6 +567,7 @@
 | `/v1/doc/delete` | `DELETE` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
 | `/v1/doc/detect` | `POST` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
 | `/v1/doc/download` | `GET` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
+| `/v1/doc/edit` | `POST` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
 | `/v1/doc/export` | `GET` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
 | `/v1/doc/graph` | `GET` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
 | `/v1/doc/history` | `GET` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |

@@ -15,6 +15,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as XLSX from 'xlsx';
 import { createOfficeEditTool } from '@openliri/office/doc/edit/OfficeEditTool';
+import { ExecutionGuardian } from '@openliri/office/doc/execution/ExecutionGuardian';
+import {
+  readHistoryManifest,
+  resolveOfficeHistoryRoot,
+} from '@openliri/office/doc/execution/OfficeHistoryStore';
 import {
   createNativeDocx,
   createNativePptx,
@@ -528,4 +533,64 @@ describe('office:edit 真实 officecli 集成（T1-3）', () => {
     // 只读 + close 不得回写源文件
     expect(readFileSync(source).equals(before)).toBe(true);
   }, 30000);
+
+  it('overwrite（真实 officecli）：原子覆盖原文件、记录历史并可撤销恢复', async () => {
+    if (!HAS_OFFICECLI) return;
+    const outputDir = join(dir, 'output');
+    const source = createNativeDocx(
+      'overwrite-docx',
+      '# 原标题\n\n正文段落',
+      dir
+    ).filePath;
+    const before = readFileSync(source);
+    const tool = createOfficeEditTool({
+      resolveOutputDir: () => outputDir,
+    });
+    const ctx = {
+      sessionId: 'real-overwrite',
+      toolUseId: 'tu-real-overwrite',
+      options: { cwd: dir },
+      policyContext: { autoApproved: true },
+    } as never;
+    const r = await tool.execute(
+      {
+        file_path: source,
+        op: 'set',
+        path: '/body/p[2]',
+        props: { text: '覆盖后的段落' },
+        save_mode: 'overwrite',
+      },
+      ctx
+    );
+    expect(r.status).toBe('success');
+    const data = r.data as {
+      saveMode: string;
+      overwritten: boolean;
+      file: string;
+      changeSummary?: { mode: string };
+      diffRef?: string;
+    };
+    expect(data.saveMode).toBe('overwrite');
+    expect(data.overwritten).toBe(true);
+    expect(data.file).toBe(source);
+    expect(data.changeSummary?.mode).toBe('text');
+    expect(data.diffRef).toBeTruthy();
+    expect(readFileSync(source).equals(before)).toBe(false);
+
+    const extracted = await extractDocument(source);
+    expect(extracted.markdown ?? extracted.text).toContain('覆盖后的段落');
+
+    const historyRoot = resolveOfficeHistoryRoot(outputDir);
+    const manifest = readHistoryManifest(historyRoot, 'real-overwrite');
+    expect(manifest.entries).toHaveLength(1);
+    expect(manifest.entries[0]!.beforeSha256).toBeTruthy();
+    expect(manifest.entries[0]!.afterSha256).toBeTruthy();
+
+    const undo = await new ExecutionGuardian().undo(source, { historyRoot });
+    expect(undo.historyEntryId).toBe(manifest.entries[0]!.id);
+    expect(readFileSync(source).equals(before)).toBe(true);
+    expect(
+      readHistoryManifest(historyRoot, 'real-overwrite').entries
+    ).toHaveLength(0);
+  }, 60000);
 });

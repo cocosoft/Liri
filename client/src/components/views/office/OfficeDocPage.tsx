@@ -12,6 +12,7 @@ import { officeApi } from "../../../services/officeApi";
 import { handleClientError } from "../../../utils/handleError";
 import { formatFileSize } from "../../../utils/format";
 import { downloadOfficeDoc } from "./officeDownload";
+import { OfficeExportMenu } from "./OfficeExportMenu";
 import { useOfficeStore } from "../../../stores/officeStore";
 import {
   useChatStore,
@@ -634,6 +635,11 @@ export default function OfficeDocPage() {
                       >
                         {t("office.download", "下载")}
                       </button>
+                      <OfficeExportMenu
+                        fileName={doc.name}
+                        variant="link"
+                        onError={(msg) => setError(msg)}
+                      />
                       <button
                         onClick={(e) => {
                           e.stopPropagation();

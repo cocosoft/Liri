@@ -327,6 +327,7 @@ describe("OfficePage 发送消息前的会话创建", () => {
       previewState: "success",
       chatMessages: [],
       pendingFocusAnchor: null,
+      previewAnchor: { kind: "docx", page: 2 },
     });
 
     render(<OfficePage />);
@@ -340,9 +341,82 @@ describe("OfficePage 发送消息前的会话创建", () => {
     });
     const state = useOfficeStore.getState();
     expect(state.previewZoom).toBe(150);
+    // 同名覆盖（AI 编辑/保存回同一文件）保留用户当前预览锚点
+    expect(state.previewAnchor).toEqual({ kind: "docx", page: 2 });
     expect(oldFile.name in state.previewCache).toBe(false);
     const assistantMsg = state.chatMessages.find((msg) => msg.id === "a-upd");
     expect(assistantMsg?.updatedFiles).toEqual(["周报.docx"]);
+  });
+
+  it("AI 编辑（office:edit）结果：助手消息附带可展开改动卡片", async () => {
+    createSessionMock.mockResolvedValue({ id: "sess-edit" });
+    sendMessageMock.mockImplementation(async () => {
+      chatMessagesMock.current = [
+        {
+          id: "a-edit",
+          role: "assistant",
+          content: "已按你的要求修改标题",
+          timestamp: 120,
+          session_id: "sess-edit",
+          blocks: [
+            {
+              id: "b-edit",
+              type: "tool_call",
+              content: "",
+              toolCall: {
+                id: "call-edit-1",
+                name: "office:edit",
+                arguments: { op: "set" },
+                status: "completed",
+                result: JSON.stringify({
+                  success: true,
+                  file: "C:\\docs\\周报.docx",
+                  filePath: "C:\\docs\\周报.docx",
+                  op: "set",
+                  saveMode: "overwrite",
+                  overwritten: true,
+                  changeSummary: {
+                    mode: "text",
+                    changed: true,
+                    summary: "文本级变更：+1 行 / -1 行",
+                    additions: ["新标题"],
+                    removals: ["旧标题"],
+                  },
+                  diffRef: "h-1",
+                  reference: "[[office:周报.docx#docx:paragraph=1]]",
+                }),
+              },
+            },
+          ],
+        },
+      ];
+    });
+    render(<OfficePage />);
+    await flushAsync();
+    fireEvent.click(screen.getByRole("button", { name: "发送消息" }));
+
+    await waitFor(() => {
+      expect(
+        useOfficeStore
+          .getState()
+          .chatMessages.some((msg) => msg.id === "a-edit"),
+      ).toBe(true);
+    });
+    const msg = useOfficeStore
+      .getState()
+      .chatMessages.find((item) => item.id === "a-edit");
+    expect(msg?.editCards).toHaveLength(1);
+    expect(msg?.editCards?.[0]).toMatchObject({
+      id: "call-edit-1",
+      fileName: "周报.docx",
+      saveMode: "overwrite",
+      overwritten: true,
+      changeSummary: {
+        mode: "text",
+        additions: ["新标题"],
+        removals: ["旧标题"],
+      },
+    });
   });
 
   it("助手回复正文为空但含待审批交互块时：展示审批信息而非「(文档已生成)」占位", async () => {

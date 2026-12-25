@@ -471,6 +471,9 @@ const ASK_SITE_EXEMPTIONS: Record<string, string> = {
     '纯本地批量删除：同上',
   'packages/knowledge/src/knowledge/tools/KnowledgeWriteTool.ts':
     '纯本地知识库写：批准后无第二道硬拦截',
+  // 阶段 2（2026-12-25）：office:edit save_mode=overwrite 覆盖原文件。
+  'packages/office/src/office/doc/edit/OfficeEditTool.ts':
+    '纯本地文件覆盖写：发卡前已做路径边界（输出目录/会话工作区）校验；批准后仅在版本复检失败时拒绝（并发保护，非常态硬拦截）',
   'packages/knowledge/src/knowledge/tools/KnowledgeImportTool.ts':
     '纯本地知识库导入：批准后无第二道硬拦截',
 };

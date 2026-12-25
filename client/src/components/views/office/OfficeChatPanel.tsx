@@ -15,6 +15,7 @@ import { useTranslation } from "react-i18next";
 import { useOfficeStore, type ChatMessage } from "../../../stores/officeStore";
 import ApprovalDock from "../../ChatArea/ApprovalDock";
 import MarkdownRenderer from "../../ChatArea/MarkdownRenderer";
+import { OfficeEditCard } from "./OfficeEditCard";
 import {
   contextRefFromFile,
   formatAnchorLabel,
@@ -628,6 +629,20 @@ export function OfficeChatPanel({
                       )}
                     </div>
                   )}
+                </div>
+              ) : null}
+              {msg.role === "assistant" && msg.editCards?.length ? (
+                <div className="flex w-full max-w-[85%] flex-col">
+                  {msg.editCards.map((card) => (
+                    <OfficeEditCard
+                      key={card.id}
+                      card={card}
+                      onFocus={(fileName, target) => {
+                        const opened = requestPreviewFocus(fileName, target);
+                        setMissingUpdatedFile(opened ? null : fileName);
+                      }}
+                    />
+                  ))}
                 </div>
               ) : null}
             </div>

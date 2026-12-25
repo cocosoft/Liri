@@ -87,6 +87,13 @@ export const TOOL_FAILURE_KINDS = [
    */
   "sandbox_write_denied",
   /**
+   * 阶段 2（2026-12-25）：文件在编辑期间被其他程序/轮次修改（版本复检失败）。
+   *
+   * 与 `tool_error` 区分：源文件已被外部更新，本次编辑**未覆盖、未半写**；
+   * 模型重新读取文件后即可重试（不是工具故障）。
+   */
+  "file_changed",
+  /**
    * Q5（2026-11-30，真机 `session_mx1oo7p87e3cdfc741`）：**外部/用户中止**（abort signal）。
    *
    * 为什么独立成类：中止此前被当成 `tool_error` 回填 ⇒ 熔断分型计 `invalid`、

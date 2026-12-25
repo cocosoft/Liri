@@ -463,6 +463,19 @@ body `{ objective?: string（trim 非空）, tokenBudget?: number（正有限数
 | POST | `/v1/doc/templates/remote/install` | ✅ **2026-12-20 新增** | `officeService.installRemoteTemplate`（admin 权限；body `{name}`；从远程注册表下载校验并安装/更新到 `~/.pyapp/doc-templates`，模板立即可用于 `doc_generate` 与 MCP Resource） |
 | POST | `/v1/doc/templates/remote/uninstall` | ✅ **2026-12-20 新增** | `officeService.uninstallRemoteTemplate`（admin 权限；body `{name}`；删除受管目录源码与索引并从模板引擎取消注册；内置模板不可卸载 `DOC_TEMPLATE_NAME_CONFLICT`，未安装 404 `DOC_TEMPLATE_NOT_INSTALLED`） |
 
+### §3.11c Office 文档导出 / 打印（2026-12-25 新增）
+
+| 方法 | 路径 | 后端状态 | 前端调用方 |
+|------|------|----------|-----------|
+| GET | `/v1/doc/export` | ✅ **2026-12-25 新增** | `officeApi.exportDoc`（`officeDownload.exportOfficeDoc`，CenterPanel/OfficeDocPage「导出」菜单）；query: `file`、`format=pdf\|png\|docx\|xlsx\|pptx\|csv\|txt`（默认 pdf）、`page`、`dpi`、`sheet`、`range`；返回二进制流，响应头 `X-Office-Bytes` / `X-Office-Page-Count` / `X-Office-Missing-Fonts`；错误码 `engine_unavailable(503)` / `timeout(504)` / `unsupported_format(400)` / `invalid_argument(400)` / `not_found(404)` / `forbidden(403)` / `file_too_large(413)` / `password_protected(422)` / `export_failed(500)` |
+| GET | `/v1/doc/print` | ✅ **2026-12-25 新增** | `officeApi.printDoc`（`officeDownload.printOfficeDoc`，CenterPanel/OfficeDocPage「打印」按钮）；等价 `export?format=pdf`，`Content-Disposition: inline` 供隐藏 iframe 唤起打印（与导出 PDF 同源） |
+
+### §3.11d Office 文档撤销 / 多级历史（2026-12-25 增强）
+
+| 方法 | 路径 | 后端状态 | 前端调用方 |
+|------|------|----------|-----------|
+| POST | `/v1/doc/undo` | ✅ **2026-12-25 增强** | `officeApi.undoDoc`（CenterPanel 工具栏「撤销上次编辑」↶）；body `{ target: string, version?: number }`：`target` 为文件绝对路径；`version` 非负整数（0=最近一次，默认；1=倒数第二次……）按 `<output>/.office-history/<sessionId>/manifest.json` 回滚，回滚到对应版本前状态并清理该版本及其后的历史条目；无历史时回落单级 `.backup`。成功 `{ success: true, target, restored: true, historyEntryId?, operation?, label?, timestamp? }`；无可用备份/无更早版本 `404 DOC_NO_BACKUP`；参数非法 `400 invalid_argument` |
+
 ### §3.12 Buddy 电子宠物
 
 | 方法 | 路径 | 后端状态 | 前端调用方 |

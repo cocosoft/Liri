@@ -95,3 +95,128 @@ export async function downloadCalendarIcs(
     };
   }
 }
+
+// ==================== Office 导出 / 打印（Phase 1） ====================
+
+export type OfficeExportFormat =
+  | "pdf"
+  | "png"
+  | "docx"
+  | "xlsx"
+  | "pptx"
+  | "csv"
+  | "txt";
+
+const EXPORT_FORMATS_BY_EXT: Record<string, OfficeExportFormat[]> = {
+  ".docx": ["pdf", "png", "docx", "txt"],
+  ".doc": ["pdf", "png", "docx", "txt"],
+  ".odt": ["pdf", "png", "docx", "txt"],
+  ".xlsx": ["pdf", "png", "xlsx", "csv"],
+  ".xls": ["pdf", "png", "xlsx"],
+  ".ods": ["pdf", "png", "xlsx"],
+  ".pptx": ["pdf", "png", "pptx"],
+  ".ppt": ["pdf", "png", "pptx"],
+  ".odp": ["pdf", "png", "pptx"],
+  ".pdf": ["pdf", "png"],
+  ".csv": ["csv"],
+  ".txt": ["txt"],
+};
+
+/** 按文件扩展名返回可用导出格式（与后端导出能力矩阵一致） */
+export function getOfficeExportFormats(
+  fileName: string,
+): OfficeExportFormat[] {
+  const match = /\.[^.]+$/.exec(fileName);
+  if (!match) return [];
+  return EXPORT_FORMATS_BY_EXT[match[0].toLowerCase()] ?? [];
+}
+
+/** 导出指定格式并触发浏览器保存 */
+export async function exportOfficeDoc(
+  name: string,
+  format: OfficeExportFormat,
+  options: { page?: number; dpi?: number; sheet?: string; range?: string } = {},
+): Promise<OfficeDownloadResult> {
+  try {
+    const res = await officeApi.exportDoc(name, { ...options, format });
+    const base = name.replace(/\.[^.]+$/, "");
+    return handleBlobResponse(res, `${base}.${format}`, {
+      action: "export",
+    });
+  } catch (err) {
+    handleClientError(err, {
+      module: "views:office:officeDownload",
+      action: "export",
+    });
+    return {
+      ok: false,
+      message: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
+/** 通过隐藏 iframe 打印服务端生成的 PDF（打印与导出 PDF 同源） */
+function printPdfBlob(blob: Blob): void {
+  const url = URL.createObjectURL(blob);
+  const iframe = document.createElement("iframe");
+  iframe.style.cssText =
+    "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
+  iframe.src = url;
+  iframe.onload = () => {
+    try {
+      const win = iframe.contentWindow;
+      if (!win) return;
+      win.focus();
+      win.print();
+    } catch (err) {
+      handleClientError(err, {
+        module: "views:office:officeDownload",
+        action: "print",
+      });
+    }
+  };
+  document.body.appendChild(iframe);
+  setTimeout(() => {
+    iframe.remove();
+    URL.revokeObjectURL(url);
+  }, 60000);
+}
+
+/** 请求服务端生成打印用 PDF 并唤起打印 */
+export async function printOfficeDoc(
+  name: string,
+): Promise<OfficeDownloadResult> {
+  try {
+    const res = await officeApi.printDoc(name);
+    const wrapped = res as
+      | { ok?: boolean; error?: { message?: string }; data?: unknown }
+      | undefined;
+    if (wrapped?.ok === false) {
+      const message = wrapped.error?.message;
+      handleClientError(
+        new Error(message ?? "office print failed"),
+        { module: "views:office:officeDownload", action: "print" },
+      );
+      return { ok: false, message };
+    }
+    const blob = wrapped?.data;
+    if (!(blob instanceof Blob) || blob.size === 0) {
+      handleClientError(new Error("office print empty blob"), {
+        module: "views:office:officeDownload",
+        action: "print",
+      });
+      return { ok: false };
+    }
+    printPdfBlob(blob);
+    return { ok: true };
+  } catch (err) {
+    handleClientError(err, {
+      module: "views:office:officeDownload",
+      action: "print",
+    });
+    return {
+      ok: false,
+      message: err instanceof Error ? err.message : String(err),
+    };
+  }
+}

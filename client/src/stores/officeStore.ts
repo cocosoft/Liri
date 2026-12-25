@@ -14,6 +14,7 @@ import { officeApi } from "../services/officeApi";
 import {
   OFFICE_CONTEXT_MAX_REFS,
   type OfficeContextRef,
+  type OfficeEditCard,
   type OfficeFocusTarget,
   type OfficePendingFocus,
   type OfficeViewAnchor,
@@ -49,6 +50,8 @@ export interface ChatMessage {
   contextRefs?: OfficeContextRef[];
   /** 本轮生成覆盖/更新的引用文件名（助手消息下展示「已更新」入口） */
   updatedFiles?: string[];
+  /** 本轮 office:edit 结构化改动卡片（阶段 2：可展开差异、点击定位） */
+  editCards?: OfficeEditCard[];
 }
 
 export interface OfficeState {

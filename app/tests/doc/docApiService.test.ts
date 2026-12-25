@@ -15,6 +15,7 @@ import {
   getOfficeCliStatus,
   installOfficeCli,
   prepareDocDownload,
+  prepareDocExport,
   renameDocument,
   undoDocEdit,
   uploadDocumentFile,
@@ -119,6 +120,33 @@ describe('A6-1-2c docApiService', () => {
       'a.docx'
     );
     expect(targets).toEqual(['a.docx']);
+
+    // 阶段 2：按历史版本回滚参数透传 + 结果字段透出
+    const versions: Array<number | undefined> = [];
+    const undoResult = await undoDocEdit(
+      {
+        async undo(_target: string, options?: { version?: number }) {
+          versions.push(options?.version);
+          return {
+            historyEntryId: 'h-1',
+            operation: 'edit',
+            label: 'set /body/p[1]',
+            timestamp: 123,
+          };
+        },
+      },
+      'a.docx',
+      { version: 1 }
+    );
+    expect(versions).toEqual([1]);
+    expect(undoResult).toEqual({
+      target: 'a.docx',
+      restored: true,
+      historyEntryId: 'h-1',
+      operation: 'edit',
+      label: 'set /body/p[1]',
+      timestamp: 123,
+    });
 
     const graph = await getDocumentGraphData('a.docx', {
       loadDocumentGraph: async () => ({
@@ -229,6 +257,58 @@ describe('A6-1-2c docApiService', () => {
       });
       expect(await deleteDocumentFile('b.docx', deps)).toEqual({ ok: true });
       expect(fs.existsSync(path.join(dir, 'b.docx'))).toBe(false);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('prepareDocExport：路径校验、同格式导出与不支持格式错误码', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'doc-export-api-'));
+    try {
+      fs.writeFileSync(
+        path.join(dir, 'report.docx'),
+        Buffer.from('docx-bytes')
+      );
+      const deps = { resolveOutputDir: () => dir, isPathWithin };
+      expect(await prepareDocExport('', { format: 'pdf' }, deps)).toEqual({
+        ok: false,
+        reason: 'missing-file',
+        message: '缺少 file 参数',
+      });
+      const forbidden = await prepareDocExport(
+        '../evil.docx',
+        { format: 'pdf' },
+        deps
+      );
+      expect(forbidden.ok).toBe(false);
+      if (!forbidden.ok) expect(forbidden.reason).toBe('forbidden');
+      expect(
+        await prepareDocExport('nope.docx', { format: 'pdf' }, deps)
+      ).toEqual({
+        ok: false,
+        reason: 'not-found',
+        message: '文件不存在',
+      });
+      const same = await prepareDocExport(
+        'report.docx',
+        { format: 'docx' },
+        deps
+      );
+      expect(same.ok).toBe(true);
+      if (same.ok) {
+        expect(same.fileName).toBe('report.docx');
+        expect(same.content.toString()).toBe('docx-bytes');
+        expect(same.contentType).toContain('wordprocessingml');
+      }
+      const bad = await prepareDocExport(
+        'report.docx',
+        { format: 'csv' },
+        deps
+      );
+      expect(bad.ok).toBe(false);
+      if (!bad.ok && bad.reason === 'export-failed') {
+        expect(bad.code).toBe('RENDER_UNSUPPORTED_FORMAT');
+      }
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

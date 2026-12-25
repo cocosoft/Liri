@@ -420,6 +420,9 @@ export const ENDPOINTS = {
   doc: {
     status: "/v1/doc/status",
     download: "/v1/doc/download",
+    export: "/v1/doc/export",
+    print: "/v1/doc/print",
+    undo: "/v1/doc/undo",
     rename: "/v1/doc/rename",
     delete: "/v1/doc/delete",
     upload: "/v1/doc/upload",

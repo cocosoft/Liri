@@ -550,7 +550,7 @@ export async function handleDocRemoteTemplateUninstall(
 
 /**
  * 处理 POST /v1/doc/undo
- * 撤销最近一次文档编辑
+ * 撤销最近一次文档编辑（阶段 2：可选 `version` 按多级历史回滚）
  */
 export async function handleDocUndo(
   req: http.IncomingMessage,
@@ -558,19 +558,57 @@ export async function handleDocUndo(
 ): Promise<void> {
   try {
     const raw = await readBody(req);
-    const { target } = JSON.parse(raw) as { target: string };
+    const body = JSON.parse(raw) as { target?: unknown; version?: unknown };
+    const target = typeof body.target === 'string' ? body.target.trim() : '';
+    if (!target) {
+      sendApiError(res, {
+        status: 400,
+        code: 'invalid_argument',
+        message: 'target 必填：待撤销的文件路径',
+      });
+      return;
+    }
+    let version: number | undefined;
+    if (body.version !== undefined && body.version !== null) {
+      if (
+        typeof body.version !== 'number' ||
+        !Number.isInteger(body.version) ||
+        body.version < 0
+      ) {
+        sendApiError(res, {
+          status: 400,
+          code: 'invalid_argument',
+          message: 'version 必须是非负整数（0=最近一次）',
+        });
+        return;
+      }
+      version = body.version;
+    }
 
     const { DocModule } = await import('../DocModule');
     const doc = DocModule.getInstance();
 
     const { undoDocEdit } =
       await import('@openliri/office/doc/api/docApiService');
-    await undoDocEdit(doc.executionGuardian, target);
+    const result = await undoDocEdit(
+      doc.executionGuardian,
+      target,
+      version === undefined ? undefined : { version }
+    );
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ success: true, target }));
+    res.end(JSON.stringify({ success: true, ...result }));
   } catch (err) {
     await handleError(err, { module: 'doc:api', action: 'doc_undo' });
+    const errorCode = (err as { errorCode?: string })?.errorCode;
+    if (errorCode === 'DOC_NO_BACKUP') {
+      sendApiError(res, {
+        status: 404,
+        code: 'DOC_NO_BACKUP',
+        message: err instanceof Error ? err.message : '无可用备份，无法撤销',
+      });
+      return;
+    }
     sendApiError(res, {
       status: 500,
       code: 'internal_error',
@@ -1370,6 +1408,124 @@ export async function handleDocDownload(
       message: '文件下载失败',
     });
   }
+}
+
+/**
+ * 处理 GET /v1/doc/export 与 /v1/doc/print（打印 = 内联 PDF，与导出同源）
+ * 查询参数：file、format（默认 pdf）、page、dpi、sheet、range
+ */
+async function handleDocExportOrPrint(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  inline: boolean
+): Promise<void> {
+  try {
+    const url = new URL(
+      req.url!,
+      `http://${req.headers.host ?? LOCAL_SERVICE_HOST}`
+    );
+    const file = url.searchParams.get('file') || '';
+    const format = inline ? 'pdf' : url.searchParams.get('format') || 'pdf';
+    const { prepareDocExport } =
+      await import('@openliri/office/doc/api/docApiService');
+    const outcome = await prepareDocExport(file, {
+      format,
+      ...(url.searchParams.get('page')
+        ? { page: url.searchParams.get('page')! }
+        : {}),
+      ...(url.searchParams.get('dpi')
+        ? { dpi: url.searchParams.get('dpi')! }
+        : {}),
+      ...(url.searchParams.get('sheet')
+        ? { sheet: url.searchParams.get('sheet')! }
+        : {}),
+      ...(url.searchParams.get('range')
+        ? { range: url.searchParams.get('range')! }
+        : {}),
+    });
+    if (!outcome.ok) {
+      if (outcome.reason !== 'export-failed') {
+        const status =
+          outcome.reason === 'missing-file'
+            ? 400
+            : outcome.reason === 'forbidden'
+              ? 403
+              : 404;
+        sendApiError(res, {
+          status,
+          code:
+            outcome.reason === 'missing-file'
+              ? 'invalid_request'
+              : outcome.reason === 'forbidden'
+                ? 'forbidden'
+                : 'not_found',
+          message: outcome.message,
+        });
+        return;
+      }
+      const passwordProtected = /password|encrypt|密码|加密/i.test(
+        outcome.message
+      );
+      const mapping: Record<string, { status: number; code: string }> = {
+        RENDER_BACKEND_UNAVAILABLE: { status: 503, code: 'engine_unavailable' },
+        RENDER_TIMEOUT: { status: 504, code: 'timeout' },
+        RENDER_UNSUPPORTED_FORMAT: { status: 400, code: 'unsupported_format' },
+        RENDER_INVALID_ARGUMENT: { status: 400, code: 'invalid_argument' },
+        RENDER_FILE_NOT_FOUND: { status: 404, code: 'not_found' },
+        RENDER_INPUT_TOO_LARGE: { status: 413, code: 'file_too_large' },
+        RENDER_CORRUPT: { status: 422, code: 'corrupt_file' },
+      };
+      const mapped = passwordProtected
+        ? { status: 422, code: 'password_protected' }
+        : (mapping[outcome.code] ?? { status: 500, code: 'export_failed' });
+      sendApiError(res, {
+        status: mapped.status,
+        code: mapped.code,
+        message: outcome.message,
+      });
+      return;
+    }
+    const safeName = outcome.fileName.replace(/["\\\r\n]/g, '_');
+    const headers: Record<string, string> = {
+      'Content-Type': outcome.contentType,
+      'Content-Disposition': `${inline ? 'inline' : 'attachment'}; filename="${safeName}"; filename*=UTF-8''${encodeURIComponent(outcome.fileName)}`,
+      'X-Office-Bytes': String(outcome.content.length),
+      'Cache-Control': 'no-store',
+    };
+    if (outcome.pageCount !== undefined) {
+      headers['X-Office-Page-Count'] = String(outcome.pageCount);
+    }
+    if (outcome.missingFonts && outcome.missingFonts.length > 0) {
+      headers['X-Office-Missing-Fonts'] = encodeURIComponent(
+        outcome.missingFonts.join(', ')
+      );
+    }
+    res.writeHead(200, headers);
+    res.end(outcome.content);
+  } catch (err) {
+    await handleError(err, { module: 'doc:api', action: 'doc_export' });
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '导出失败',
+    });
+  }
+}
+
+/** 处理 GET /v1/doc/export?file=&format=pdf|png|docx|xlsx|pptx|csv|txt */
+export async function handleDocExport(
+  req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  await handleDocExportOrPrint(req, res, false);
+}
+
+/** 处理 GET /v1/doc/print?file= ，内联返回 PDF 供前端预览/打印 */
+export async function handleDocPrint(
+  req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  await handleDocExportOrPrint(req, res, true);
 }
 
 /**

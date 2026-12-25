@@ -864,6 +864,7 @@ export const sessionService = {
       time: number;
       role?: string;
       toolName?: string;
+      messageId?: string;
       snippet: string;
       score: number;
     }>;
@@ -884,6 +885,7 @@ export const sessionService = {
           time: number;
           role?: string;
           toolName?: string;
+          messageId?: string;
           snippet: string;
           score: number;
         }>;

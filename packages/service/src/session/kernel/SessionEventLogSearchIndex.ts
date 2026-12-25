@@ -8,6 +8,8 @@ export interface SessionEventLogSearchHit {
   time: number;
   role?: string;
   toolName?: string;
+  /** 命中事件归属消息 id（若载荷带 messageId；供客户端定位跳转） */
+  messageId?: string;
   snippet: string;
   score: number;
 }
@@ -32,6 +34,7 @@ interface IndexedEventDoc {
   time: number;
   role?: string;
   toolName?: string;
+  messageId?: string;
   content: string;
   snippet: string;
   tokens: Map<string, number>;
@@ -70,12 +73,23 @@ function decodeCursor(raw: string): { score: number; seq: number } | null {
 
 function extractDoc(
   event: LiriEvent
-): { kind: 'message' | 'tool'; content: string; role?: string; toolName?: string } | null {
+): {
+  kind: 'message' | 'tool';
+  content: string;
+  role?: string;
+  toolName?: string;
+  messageId?: string;
+} | null {
   const data = (event.data ?? {}) as Record<string, unknown>;
+  const messageId =
+    typeof data.messageId === 'string' && data.messageId.length > 0
+      ? data.messageId
+      : undefined;
   if (event.type === 'user/message') {
     return {
       kind: 'message',
       role: 'user',
+      ...(messageId ? { messageId } : {}),
       content: typeof data.content === 'string' ? data.content : '',
     };
   }
@@ -86,6 +100,7 @@ function extractDoc(
     return {
       kind: 'message',
       role: 'assistant',
+      ...(messageId ? { messageId } : {}),
       content: typeof data.content === 'string' ? data.content : '',
     };
   }
@@ -102,6 +117,7 @@ function extractDoc(
       kind: 'tool',
       role: 'assistant',
       toolName: name,
+      ...(messageId ? { messageId } : {}),
       content: `${name} ${argsText}`,
     };
   }
@@ -111,6 +127,7 @@ function extractDoc(
       kind: 'tool',
       role: 'tool',
       ...(name ? { toolName: name } : {}),
+      ...(messageId ? { messageId } : {}),
       content: typeof data.result === 'string' ? data.result : '',
     };
   }
@@ -150,6 +167,7 @@ export class SessionEventLogSearchIndex {
         time: event.time,
         role: extracted.role,
         toolName: extracted.toolName,
+        ...(extracted.messageId ? { messageId: extracted.messageId } : {}),
         content: extracted.content,
         snippet: clip(extracted.content),
         tokens,
@@ -191,6 +209,7 @@ export class SessionEventLogSearchIndex {
         time: doc.time,
         ...(doc.role ? { role: doc.role } : {}),
         ...(doc.toolName ? { toolName: doc.toolName } : {}),
+        ...(doc.messageId ? { messageId: doc.messageId } : {}),
         snippet: doc.snippet,
         score,
       });

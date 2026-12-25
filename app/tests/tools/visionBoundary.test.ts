@@ -352,6 +352,15 @@ describe('视觉能力域边界（R49）', () => {
     );
   });
 
+  it('批量视觉分析记录支持按状态筛选', () => {
+    const modal = read(
+      'client/src/components/views/media/BatchAnalysisModal.tsx'
+    );
+    expect(modal).toContain('STATUS_FILTERS');
+    expect(modal).toContain('statusFilter');
+    expect(modal).toContain('batchStatusFilter');
+  });
+
   it('批量视觉分析支持失败项单条重试', () => {
     const hook = read(
       'client/src/components/views/media/useBatchAnalysis.ts'

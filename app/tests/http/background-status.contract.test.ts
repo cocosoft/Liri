@@ -57,7 +57,12 @@ const dreamCyclesSpy = spyOn(
           insights: ['记忆回写已完成'],
         },
       ],
-      stats: { completed: 3, failed: 0 },
+      stats: {
+        completed: 3,
+        failed: 0,
+        totalSessions: 9,
+        totalInsights: 7,
+      },
     }) as never
 );
 const growthSpy = spyOn(
@@ -180,8 +185,8 @@ describe('GET /v1/background/status 契约', () => {
     const stats = dream.stats as Record<string, unknown>;
     expect(stats.totalCompleted).toBe(3);
     expect(stats.totalFailed).toBe(0);
-    expect(stats.totalSessions).toBe(2);
-    expect(stats.totalInsights).toBe(1);
+    expect(stats.totalSessions).toBe(9);
+    expect(stats.totalInsights).toBe(7);
     expect(stats.lastDreamAt).toBe(1786370001000);
     expect(Array.isArray(dream.recentLogs)).toBe(true);
     const recentLogs = dream.recentLogs as Array<Record<string, unknown>>;

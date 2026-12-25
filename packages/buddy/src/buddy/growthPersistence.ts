@@ -40,6 +40,8 @@ export interface GrowthState {
   interactionCount: number;
   /** 已计入成长的梦境任务 ID（幂等键；仅保留最近 100 条） */
   processedDreamTaskIds: string[];
+  /** 已计入成长的任务 ID（幂等键；仅保留最近 100 条） */
+  processedTaskIds: string[];
 }
 
 export function createEmptyGrowthState(): GrowthState {
@@ -56,6 +58,7 @@ export function createEmptyGrowthState(): GrowthState {
     experience: 0,
     interactionCount: 0,
     processedDreamTaskIds: [],
+    processedTaskIds: [],
   };
 }
 
@@ -80,6 +83,7 @@ function cloneGrowthState(state: GrowthState): GrowthState {
     ...state,
     unlockedAchievements: [...state.unlockedAchievements],
     processedDreamTaskIds: [...state.processedDreamTaskIds],
+    processedTaskIds: [...state.processedTaskIds],
   };
 }
 
@@ -107,6 +111,11 @@ function parseGrowthState(parsed: unknown): GrowthState {
       : [],
     processedDreamTaskIds: Array.isArray(state.processedDreamTaskIds)
       ? state.processedDreamTaskIds.filter(
+          (item): item is string => typeof item === 'string'
+        )
+      : [],
+    processedTaskIds: Array.isArray(state.processedTaskIds)
+      ? state.processedTaskIds.filter(
           (item): item is string => typeof item === 'string'
         )
       : [],

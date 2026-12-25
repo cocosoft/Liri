@@ -514,12 +514,14 @@ describe('视觉能力域边界（R49）', () => {
     expect(card).toContain('image.downloadResult');
   });
 
-  it('视频分析逐帧时间戳可在媒体工作台跳转播放', () => {
+  it('视频分析逐帧时间戳可在媒体工作台跳转播放并展示缩略图', () => {
     const result = read(
       'client/src/components/vision/analysis/VideoAnalysisResult.tsx'
     );
     expect(result).toContain('onSeekTimestamp');
     expect(result).toContain('image.videoSeekTo');
+    expect(result).toContain('frameThumbnailUrl');
+    expect(result).toContain('/v1/videos/thumbnail');
     expect(
       read('client/src/components/views/media/VideoPlayer.tsx')
     ).toContain('seekRequest');
@@ -527,6 +529,10 @@ describe('视觉能力域边界（R49）', () => {
     expect(page).toContain('videoSeek');
     expect(page).toContain('onSeekTimestamp');
     expect(page).toContain('seekRequest={videoSeek}');
+    expect(page).toContain('videoUrl={');
+    expect(
+      read('app/src/infrastructure/http/handlers/video-handlers.ts')
+    ).toContain('seekTime');
   });
 
   it('媒体对比模式支持 AI 对比/相似度分析', () => {

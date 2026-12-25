@@ -327,6 +327,18 @@ function MediaPage() {
   const favoriteIds = useMediaStore((s) => s.favoriteIds);
   const toggleFavorite = useMediaStore((s) => s.toggleFavorite);
 
+  // 批量分析结果内容索引（2026-12-25：关键词可检索已分析素材的视觉描述/OCR/摘要）
+  const analysisSearchIndex = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const entry of batchAnalysis.entries) {
+      map.set(
+        entry.id,
+        `${entry.label} ${entry.error ?? ""} ${JSON.stringify(entry.data ?? {})}`.toLowerCase(),
+      );
+    }
+    return map;
+  }, [batchAnalysis.entries]);
+
   const filteredItems = useMemo(() => {
     let items = galleryItems;
     if (filterType === "favorites") {
@@ -341,7 +353,12 @@ function MediaPage() {
       items = items.filter((item) => {
         const name = extractFileName(item.url).toLowerCase();
         const alt = (item.alt || "").toLowerCase();
-        return name.includes(keyword) || alt.includes(keyword);
+        const analysis = analysisSearchIndex.get(item.id) ?? "";
+        return (
+          name.includes(keyword) ||
+          alt.includes(keyword) ||
+          analysis.includes(keyword)
+        );
       });
     }
     if (searchParams.dateRange !== "all") {
@@ -381,6 +398,7 @@ function MediaPage() {
     favoriteIds,
     searchParams.keyword,
     searchParams.dateRange,
+    analysisSearchIndex,
   ]);
 
   // ──── 类型计数 ────

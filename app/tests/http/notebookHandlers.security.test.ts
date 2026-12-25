@@ -937,6 +937,116 @@ describe('笔记并发/快照/回收站（Task 3）', () => {
     expect(typeof stats.trashed).toBe('number');
   });
 
+  it('标签：笔记与 Markdown frontmatter 可读写并支持 tag 过滤；审计日志可查询', async () => {
+    const createResult = createRes();
+    await handlers.handleCreateNotebook(
+      createReq('POST', '/v1/notebooks', {
+        title: '标签笔记',
+        content: 'tag body',
+        tags: ['工作', ' 重要 ', '工作'],
+      }),
+      createResult.res
+    );
+    const created = createResult.read().body.notebook as {
+      id: string;
+      revision?: string;
+      tags?: string[];
+    };
+    expect(created.tags).toEqual(['工作', '重要']);
+
+    const putRes = createRes();
+    await handlers.handleUpdateNotebook(
+      createReq('PUT', '/v1/notebooks/x', {
+        title: '标签笔记',
+        content: 'tag body2',
+        expectedRevision: created.revision,
+        tags: '新标签, 工作',
+      }),
+      putRes.res,
+      created.id
+    );
+    const updatedBody = putRes.read();
+    expect(updatedBody.status).toBe(200);
+    const updatedNote = updatedBody.body.notebook as {
+      tags?: string[];
+      source?: string;
+    };
+    expect(updatedNote.tags).toEqual(['新标签', '工作']);
+    expect(updatedNote.source).toBe('manual');
+
+    const notesDir = join(root, 'data', 'notebooks');
+    mkdirSync(notesDir, { recursive: true });
+    const mdPath = join(notesDir, 'tags-md.md');
+    writeFileSync(
+      mdPath,
+      '---\ntags: "alpha, beta"\nsource: "manual"\n---\n\nold body',
+      'utf8'
+    );
+    const listRes = createRes();
+    await handlers.handleListNotebooks(
+      createReq('GET', '/v1/notebooks'),
+      listRes.res
+    );
+    const mdSummary = (
+      (listRes.read().body.notebooks ?? []) as Array<{
+        id: string;
+        path?: string;
+        tags?: string[];
+      }>
+    ).find((n) => n.path === mdPath);
+    expect(mdSummary).toBeDefined();
+    expect(mdSummary!.tags).toEqual(['alpha', 'beta']);
+
+    const mdPutRes = createRes();
+    await handlers.handleUpdateNotebook(
+      createReq('PUT', '/v1/notebooks/x', {
+        content: '---\ntags: "alpha, beta"\nsource: "manual"\n---\n\nold body',
+        tags: ['gamma'],
+      }),
+      mdPutRes.res,
+      mdSummary!.id
+    );
+    const mdUpdated = mdPutRes.read();
+    expect(mdUpdated.status).toBe(200);
+    expect((mdUpdated.body.notebook as { tags?: string[] }).tags).toEqual([
+      'gamma',
+    ]);
+    const mdRaw = readFileSync(mdPath, 'utf8');
+    expect(mdRaw).toContain('tags: "gamma"');
+    expect(mdRaw).toContain('old body');
+
+    const filteredRes = createRes();
+    await handlers.handleListNotebooks(
+      createReq('GET', '/v1/notebooks?tag=gamma'),
+      filteredRes.res
+    );
+    const filtered = (filteredRes.read().body.notebooks ?? []) as Array<{
+      path?: string;
+      title?: string;
+    }>;
+    expect(filtered.some((n) => n.path === mdPath)).toBe(true);
+    expect(filtered.some((n) => n.title === '标签笔记')).toBe(false);
+
+    const auditRes = createRes();
+    await handlers.handleListNoteAudit(
+      createReq('GET', '/v1/notebooks/audit?limit=20'),
+      auditRes.res,
+      '/v1/notebooks/audit?limit=20'
+    );
+    const auditBody = auditRes.read();
+    expect(auditBody.status).toBe(200);
+    const entries = (auditBody.body.entries ?? []) as Array<{
+      action: string;
+      target?: { title?: string };
+    }>;
+    expect(
+      entries.some(
+        (entry) =>
+          entry.action === 'create' && entry.target?.title === '标签笔记'
+      )
+    ).toBe(true);
+  });
+
   it('外部修改 .ipynb 后 GET 能读到最新内容与新 revision', async () => {
     const note = await createNote('外部修改', 'initial');
     expect(note.path).toBeTruthy();

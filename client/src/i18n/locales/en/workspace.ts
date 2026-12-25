@@ -1173,6 +1173,7 @@ const enWorkspace = {
     scopeWorkspace: "Workspace",
     scopeSession: "Session",
     exportMd: "Export Markdown",
+    tagsPlaceholder: "Tags (comma separated, e.g. work, important)",
     newNote: "New Note",
     openMd: "Open MD",
     openMdTitle: "Open Markdown File",

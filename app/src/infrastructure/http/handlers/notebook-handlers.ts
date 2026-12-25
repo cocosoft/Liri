@@ -135,6 +135,8 @@ interface NotebookSummary {
   source: string;
   /** 作用域（user / workspace / session） */
   scope: NoteScope;
+  /** 标签（去重、截断后） */
+  tags: string[];
 }
 
 interface NotebookDetail extends NotebookSummary {
@@ -219,6 +221,69 @@ function parseFrontmatterFields(content: string): Record<string, string> {
   return fields;
 }
 
+const MAX_NOTE_TAGS = 20;
+const MAX_TAG_LENGTH = 32;
+
+function normalizeNoteTags(raw: unknown): string[] {
+  let parts: unknown[];
+  if (Array.isArray(raw)) {
+    parts = raw;
+  } else if (typeof raw === 'string') {
+    parts = raw.split(/[,，;；]/);
+  } else {
+    return [];
+  }
+  const tags: string[] = [];
+  const seen = new Set<string>();
+  for (const part of parts) {
+    if (typeof part !== 'string') continue;
+    const tag = part
+      .replace(/[\u0000-\u001f\u007f]/g, '')
+      .trim()
+      .slice(0, MAX_TAG_LENGTH);
+    if (!tag) continue;
+    const key = tag.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    tags.push(tag);
+    if (tags.length >= MAX_NOTE_TAGS) break;
+  }
+  return tags;
+}
+
+function parseMarkdownTags(frontmatterValue: string | undefined): string[] {
+  if (!frontmatterValue) return [];
+  const stripped = frontmatterValue.replace(/^\[|\]$/g, '');
+  return normalizeNoteTags(stripped);
+}
+
+function formatTagsLine(tags: string[]): string | null {
+  if (tags.length === 0) return null;
+  return `tags: "${tags.join(',').replace(/"/g, '\\"')}"`;
+}
+
+/** 在 Markdown frontmatter 中写入/更新 tags 行（保留其它字段与正文） */
+function upsertMarkdownTags(content: string, tags: string[]): string {
+  const tagsLine = formatTagsLine(tags);
+  if (content.startsWith('---')) {
+    const end = content.indexOf('\n---', 3);
+    if (end >= 0) {
+      const lines = content
+        .slice(3, end)
+        .split(/\r?\n/)
+        .filter((line) => !/^tags\s*:/.test(line.trim()));
+      if (tagsLine) lines.push(tagsLine);
+      const nonEmpty = lines.filter((line) => line.trim().length > 0);
+      const afterIndex = content.indexOf('\n', end + 4);
+      const body = afterIndex < 0 ? '' : content.slice(afterIndex + 1);
+      if (nonEmpty.length === 0) return body.replace(/^\n+/, '');
+      return `---\n${nonEmpty.join('\n')}\n---\n${body}`;
+    }
+  }
+  if (!tagsLine) return content;
+  return `---\n${tagsLine}\n---\n\n${content}`;
+}
+
 async function appendNoteAudit(entry: NoteAuditEntry): Promise<void> {
   try {
     const dir = resolveDataSubDir('');
@@ -251,6 +316,7 @@ function toSummary(notebook: Notebook): NotebookSummary {
     revision: contentRevision(notebook.name, content),
     source: normalizeNoteSource(notebook.metadata?.liriSource),
     scope: normalizeNoteScope(notebook.metadata?.liriScope),
+    tags: normalizeNoteTags(notebook.metadata?.liriTags),
   };
 }
 
@@ -421,6 +487,7 @@ async function readMarkdownDetail(filePath: string): Promise<NotebookDetail> {
     ? 'quick-note'
     : normalizeNoteSource(frontmatter.source);
   const scope = normalizeNoteScope(frontmatter.scope);
+  const tags = parseMarkdownTags(frontmatter.tags);
   return {
     id: markdownId(canonicalPath),
     title,
@@ -438,6 +505,7 @@ async function readMarkdownDetail(filePath: string): Promise<NotebookDetail> {
     revision: contentRevision(title, content),
     source,
     scope,
+    tags,
     content,
   };
 }
@@ -479,6 +547,7 @@ async function listMarkdownSummaries(): Promise<NotebookSummary[]> {
           revision: detail.revision,
           source: detail.source,
           scope: detail.scope,
+          tags: detail.tags,
         });
       } catch {
         // @ignore-catch — 单个不可读 Markdown 文件不影响其它笔记列表
@@ -719,6 +788,7 @@ interface NoteListOptions {
   limit?: number;
   offset: number;
   scope?: NoteScope;
+  tag?: string;
 }
 
 function parseNoteListOptions(url: string | undefined): NoteListOptions {
@@ -749,10 +819,13 @@ function parseNoteListOptions(url: string | undefined): NoteListOptions {
     }
     offset = Math.floor(value);
   }
+  const tagRaw = parsedUrl.searchParams.get('tag');
+  const tag = tagRaw?.trim() ? tagRaw.trim().toLowerCase() : undefined;
   return {
     ...(limit !== undefined ? { limit } : {}),
     offset,
     ...(scope ? { scope } : {}),
+    ...(tag ? { tag } : {}),
   };
 }
 
@@ -766,6 +839,11 @@ export async function handleListNotebooks(
     const markdownSummaries = await listMarkdownSummaries();
     const scoped = [...notebookSummaries, ...markdownSummaries]
       .filter((note) => !options.scope || note.scope === options.scope)
+      .filter(
+        (note) =>
+          !options.tag ||
+          note.tags.some((tag) => tag.toLowerCase() === options.tag)
+      )
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     const total = scoped.length;
     const notebooks =
@@ -847,6 +925,7 @@ export async function handleCreateNotebook(
       content?: unknown;
       source?: unknown;
       scope?: unknown;
+      tags?: unknown;
     };
     const content = typeof body.content === 'string' ? body.content : '';
     const trimmedTitle =
@@ -858,6 +937,7 @@ export async function handleCreateNotebook(
       [NOTE_METADATA_KEY]: true,
       liriSource: normalizeNoteSource(body.source),
       liriScope: normalizeNoteScope(body.scope),
+      liriTags: normalizeNoteTags(body.tags),
     };
     notebook.addCell(
       new MarkdownCellImpl(`cell-${Date.now()}-${randomIdSuffix(9)}`, content)
@@ -895,6 +975,7 @@ export async function handleUpdateNotebook(
       const body = JSON.parse(await readRequestBody(req)) as {
         content?: unknown;
         expectedRevision?: unknown;
+        tags?: unknown;
       };
       if (typeof body.content !== 'string') {
         throw new MarkdownNoteError('content is required', 400);
@@ -934,7 +1015,11 @@ export async function handleUpdateNotebook(
         format: 'markdown',
         path: canonicalPath,
       });
-      await writeMarkdownFile(canonicalPath, body.content);
+      const nextContent =
+        body.tags !== undefined
+          ? upsertMarkdownTags(body.content, normalizeNoteTags(body.tags))
+          : body.content;
+      await writeMarkdownFile(canonicalPath, nextContent);
       const updatedDetail = await readMarkdownDetail(canonicalPath);
       await appendNoteAudit({
         timestamp: Date.now(),
@@ -969,6 +1054,7 @@ export async function handleUpdateNotebook(
       expectedRevision?: unknown;
       source?: unknown;
       scope?: unknown;
+      tags?: unknown;
     };
     const expectedRevision = assertExpectedRevision(body.expectedRevision);
     const current = toDetail(notebook);
@@ -1005,7 +1091,11 @@ export async function handleUpdateNotebook(
       format: 'notebook',
       path: notebook.path,
     });
-    if (body.source !== undefined || body.scope !== undefined) {
+    if (
+      body.source !== undefined ||
+      body.scope !== undefined ||
+      body.tags !== undefined
+    ) {
       notebook.metadata = {
         ...notebook.metadata,
         ...(body.source !== undefined
@@ -1013,6 +1103,9 @@ export async function handleUpdateNotebook(
           : {}),
         ...(body.scope !== undefined
           ? { liriScope: normalizeNoteScope(body.scope) }
+          : {}),
+        ...(body.tags !== undefined
+          ? { liriTags: normalizeNoteTags(body.tags) }
           : {}),
       };
     }
@@ -1270,6 +1363,40 @@ export async function handleRestoreSnapshot(
   }
 }
 
+/** 读取最近笔记审计日志（新的在前；损坏行跳过） */
+export async function handleListNoteAudit(
+  _req: http.IncomingMessage,
+  res: http.ServerResponse,
+  url: string
+): Promise<void> {
+  try {
+    const parsedUrl = new URL(url, 'http://localhost');
+    const limitRaw = Number(parsedUrl.searchParams.get('limit') ?? '50');
+    const limit =
+      Number.isFinite(limitRaw) && limitRaw > 0
+        ? Math.min(Math.floor(limitRaw), 500)
+        : 50;
+    const auditPath = path.join(resolveDataSubDir(''), NOTE_AUDIT_FILE);
+    if (!existsSync(auditPath)) {
+      writeJson(res, 200, { entries: [] });
+      return;
+    }
+    const raw = await readFile(auditPath, 'utf8');
+    const entries: unknown[] = [];
+    const lines = raw.split(/\r?\n/).filter((line) => line.trim().length > 0);
+    for (let i = lines.length - 1; i >= 0 && entries.length < limit; i--) {
+      try {
+        entries.push(JSON.parse(lines[i]));
+      } catch {
+        // @ignore-catch — 损坏的审计行跳过
+      }
+    }
+    writeJson(res, 200, { entries });
+  } catch (err) {
+    sendError(res, err, markdownErrorStatus(err));
+  }
+}
+
 export async function handleListNotebookStats(
   _req: http.IncomingMessage,
   res: http.ServerResponse
@@ -1338,6 +1465,11 @@ export async function handleSearchNotebooks(
     const candidates = entries
       .filter(
         ({ summary }) => !options.scope || summary.scope === options.scope
+      )
+      .filter(
+        ({ summary }) =>
+          !options.tag ||
+          summary.tags.some((tag) => tag.toLowerCase() === options.tag)
       )
       .map(({ summary, content }) => ({
         summary,

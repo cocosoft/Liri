@@ -21,6 +21,8 @@ export interface NotebookSummary {
   source?: string;
   /** 作用域（user / workspace / session） */
   scope?: NoteScope;
+  /** 标签 */
+  tags?: string[];
 }
 
 export type NoteScope = "user" | "workspace" | "session";
@@ -112,6 +114,7 @@ export const notebookService = {
   createNote: async (params: {
     title: string;
     content: string;
+    tags?: string[];
   }): Promise<NotebookDetail> => {
     const res = await http.post<{ notebook: NotebookDetail }>(
       ENDPOINTS.notebooks.base,
@@ -126,6 +129,7 @@ export const notebookService = {
       title?: string;
       content?: string;
       expectedRevision?: string;
+      tags?: string[];
     },
   ): Promise<NotebookDetail> => {
     const res = await http.put<{ notebook: NotebookDetail }>(

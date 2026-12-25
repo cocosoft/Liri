@@ -17,6 +17,7 @@
  *   doctor     只读健康/故障指标快照（不修改磁盘）
  *   compress   冷日志压缩（默认 dry-run；--session-id 可选；--execute 才落盘）
  *   soak       只读 soak 门禁（失败/告警结构化输出，不修改磁盘）
+ *   upgrade-format 批量升级会话日志格式（默认 dry-run；--execute 才落盘）
  *
  * 输出：结构化 JSON 到 stdout；失败信息到 stderr 并置退出码 1。
  */
@@ -28,7 +29,7 @@ import {
 } from '@modules/session/kernel/SessionKernelMaintenance';
 
 const HELP = `用法:
-  bun run scripts/session-kernel-maintenance.ts <preflight|migrate|shadow|rollback|status|verify|rollback-generation|doctor|compress|soak|recover|promote|cleanup-legacy> \\
+  bun run scripts/session-kernel-maintenance.ts <preflight|migrate|shadow|rollback|status|verify|rollback-generation|doctor|compress|soak|recover|promote|cleanup-legacy|upgrade-format> \\
     --legacy-dir=<旧会话目录> --kernel-dir=<内核会话目录> \\
     [--policy=<策略文件>] [--session-id=<会话ID>] [--target-generation=<N>] [--runtime-health=<health/report.json>] [--backup-dir=<目录>] [--execute]
 `;
@@ -81,10 +82,11 @@ function parseArgs(argv: string[]): SessionKernelMaintenanceOptions {
     command !== SESSION_KERNEL_COMMAND.soak &&
     command !== SESSION_KERNEL_COMMAND.recover &&
     command !== SESSION_KERNEL_COMMAND.promote &&
-    command !== SESSION_KERNEL_COMMAND.cleanupLegacy
+    command !== SESSION_KERNEL_COMMAND.cleanupLegacy &&
+    command !== SESSION_KERNEL_COMMAND.upgradeFormat
   ) {
     throw new Error(
-      `未知命令: ${command || '(空)'}，可选: preflight|migrate|shadow|rollback|status|verify|rollback-generation|doctor|compress|soak|recover|promote|cleanup-legacy`
+      `未知命令: ${command || '(空)'}，可选: preflight|migrate|shadow|rollback|status|verify|rollback-generation|doctor|compress|soak|recover|promote|cleanup-legacy|upgrade-format`
     );
   }
   const legacyDir = values['legacy-dir'];

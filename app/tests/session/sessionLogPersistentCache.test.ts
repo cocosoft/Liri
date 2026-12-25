@@ -31,6 +31,48 @@ describe('SessionLogPersistentCache 持久化投影缓存', () => {
     }
   });
 
+  it('大值自动 gzip 压缩；超过容量上限清理最旧缓存文件', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'liri-proj-cache-'));
+    try {
+      const cache = new SessionLogPersistentCache<{ payload: string }>(dir, {
+        compressThresholdBytes: 1024,
+      });
+      const big = 'x'.repeat(80_000);
+      await cache.set('big', id, { payload: big });
+      const files = await readdir(dir);
+      expect(files.length).toBe(1);
+      expect(files[0].endsWith('.json.gz')).toBe(true);
+      const fresh = new SessionLogPersistentCache<{ payload: string }>(dir);
+      expect(await fresh.get('big', id)).toEqual({ payload: big });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+
+    const pruneDir = await mkdtemp(join(tmpdir(), 'liri-proj-cache-prune-'));
+    try {
+      const cache = new SessionLogPersistentCache<{ payload: string }>(
+        pruneDir,
+        { maxTotalBytes: 1200, compressThresholdBytes: 1024 * 1024 }
+      );
+      await cache.set('stats', { ...id, sessionId: 'old' }, {
+        payload: 'a'.repeat(500),
+      });
+      await new Promise((r) => setTimeout(r, 20));
+      await cache.set('stats', { ...id, sessionId: 'new' }, {
+        payload: 'b'.repeat(500),
+      });
+      const fresh = new SessionLogPersistentCache<{ payload: string }>(pruneDir, {
+        compressThresholdBytes: 1024 * 1024,
+      });
+      expect(await fresh.get('stats', { ...id, sessionId: 'old' })).toBeUndefined();
+      expect(
+        await fresh.get('stats', { ...id, sessionId: 'new' })
+      ).toEqual({ payload: 'b'.repeat(500) });
+    } finally {
+      await rm(pruneDir, { recursive: true, force: true });
+    }
+  });
+
   it('缓存文件损坏/校验失败时返回未命中并清理/重建', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'liri-proj-cache-'));
     try {

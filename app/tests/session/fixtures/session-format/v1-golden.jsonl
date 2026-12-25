@@ -1,0 +1,8 @@
+{"type":"turn/start","seq":1,"time":1700000000000,"sessionId":"s-golden","data":{"turn":1}}
+{"type":"user/message","schemaVersion":1,"seq":2,"time":1700000000001,"sessionId":"s-golden","data":{"content":"golden question","messageId":"u-1"}}
+{"type":"assistant/tool_call","seq":3,"time":1700000000002,"sessionId":"s-golden","data":{"toolCallId":"call-1","name":"read_file","args":{"path":"package.json"},"messageId":"a-1"}}
+{"type":"tool/result","schemaVersion":1,"seq":4,"time":1700000000003,"sessionId":"s-golden","data":{"callSeq":3,"toolCallId":"call-1","toolName":"read_file","result":"golden tool result","messageId":"t-1"}}
+{"type":"context/steering","seq":5,"time":1700000000004,"sessionId":"s-golden","data":{"message":"golden steer","text":"golden steer","source":"user","inputId":"in-1","status":"admitted","createdAt":1700000000004}}
+{"type":"assistant/text","schemaVersion":1,"seq":6,"time":1700000000005,"sessionId":"s-golden","data":{"content":"golden answer","messageId":"a-1","legacyExt":{"keep":true}}}
+{"type":"metric/timing","seq":7,"time":1700000000006,"sessionId":"s-golden","data":{"ttft":120,"duration":300,"stage":"request"}}
+{"type":"turn/end","schemaVersion":1,"seq":8,"time":1700000000007,"sessionId":"s-golden","data":{"turn":1,"finishReason":"stop"}}

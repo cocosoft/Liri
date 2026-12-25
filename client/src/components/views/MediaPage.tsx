@@ -1124,6 +1124,15 @@ function MediaPage() {
     ? extractFormat(selectedFileName, t("media.unknown"))
     : "";
   const selectedDate = selectedItem ? extractDate(selectedItem.url) : "";
+  const selectedBatchEntry = selectedItem
+    ? batchAnalysis.entries.find(
+        (entry) =>
+          entry.id === selectedItem.id &&
+          entry.status === "ok" &&
+          Boolean(entry.data),
+      )
+    : undefined;
+  const selectedBatchData = selectedBatchEntry?.data;
 
   return (
     <div
@@ -1647,6 +1656,21 @@ function MediaPage() {
                       mono
                     />
                   </div>
+                  {selectedBatchEntry && selectedBatchData && (
+                    <div className="mt-2 border-t border-gray-200 pt-2 dark:border-gray-700">
+                      <button
+                        onClick={() =>
+                          setMediaAnalysis({
+                            toolName: selectedBatchEntry.toolName,
+                            data: selectedBatchData,
+                          })
+                        }
+                        className="text-xs text-blue-500 hover:underline bg-transparent border-0 cursor-pointer"
+                      >
+                        {t("media.lastAnalysisView")}
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 {/* 媒体分析结果（2026-12-25：image_analysis / video_analysis 前端入口） */}

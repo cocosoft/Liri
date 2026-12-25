@@ -670,8 +670,11 @@ export class VoiceService {
    *
    * @param audioData 音频数据
    */
-  async recognize(audioData: Buffer): Promise<STTResult> {
-    const result = await this.recognizeSpeech(audioData);
+  async recognize(
+    audioData: Buffer,
+    options?: STTTranscribeOptions
+  ): Promise<STTResult> {
+    const result = await this.recognizeSpeech(audioData, options);
     if (!result) {
       return { text: '', confidence: 0, isFinal: true, duration: 0 };
     }
@@ -697,7 +700,8 @@ export class VoiceService {
    */
   async synthesizeSpeech(
     text: string,
-    targetFormat?: AudioFormat
+    targetFormat?: AudioFormat,
+    speakOptions?: { voice?: string; speed?: number }
   ): Promise<Buffer | null> {
     const otel = getOTelTracing();
     return otel.wrap(
@@ -709,7 +713,13 @@ export class VoiceService {
         },
       },
       async () => {
-        const result = await TTSRegistry.speak({ text });
+        const result = await TTSRegistry.speak({
+          text,
+          ...(speakOptions?.voice ? { voice: speakOptions.voice } : {}),
+          ...(speakOptions?.speed !== undefined
+            ? { speed: speakOptions.speed }
+            : {}),
+        });
 
         if (!result.success || !result.audioData) {
           return null;

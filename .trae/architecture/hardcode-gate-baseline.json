@@ -52,7 +52,9 @@
     "同值host:https://modelscope.cn": 3,
     "同值host:http://www.w3.org": 3,
     "同值host:http://localhost:11434": 2,
-    "同值host:localhost:11434": 2
+    "同值host:localhost:11434": 2,
+    "同名常量:VALID_KINDS": 2,
+    "同名常量:CACHE_VERSION": 2
   },
   "lint:endpoints": {
     "app/src/ai/providers/FALProvider.ts": 3,

@@ -1,0 +1,271 @@
+/**
+ * 轮末自动沉淀笔记（Task 5 MVP，默认关闭）
+ *
+ * 设计目标（对标 Codex memories 的“自动抽取 + 去重 + 不覆盖用户内容”，先做保守版）：
+ * - 门禁：`notes.autoCapture.enabled` 默认 false，关闭时直接返回、零写入；
+ * - 抽取：仅在用户消息出现显式“记一下/保存为笔记/note this”或“结论/笔记/TODO”行时捕获；
+ * - 脱敏：写入前对常见密钥/口令赋值做 [REDACTED] 替换；
+ * - 幂等：对候选正文与已有笔记（`.md` / `.ipynb` / 知识库速记）做规范化哈希去重；
+ * - 不覆盖：目标文件名带内容哈希，且写入前若已存在则跳过；绝不触碰手写笔记；
+ * - 溯源：Markdown frontmatter 写入 source=auto-memory / scope=session / savedFrom；
+ * - 失败隔离：`maybeCaptureTurnNotes` 捕获异常并转 handleError，不阻断对话收尾。
+ */
+import { createHash } from 'crypto';
+import { existsSync } from 'fs';
+import { mkdir, readdir, readFile, rename, writeFile } from 'fs/promises';
+import { extname, join, resolve } from 'path';
+import {
+  resolveDataSubDir,
+  resolveKnowledgeDir,
+} from '@openliri/infra/environment';
+import { configManager } from '@openliri/infra/config';
+import { getLogger } from '@openliri/infra/monitoring';
+import { handleError } from '@openliri/infra/error';
+
+const logger = getLogger('hooks:notes');
+
+const MAX_CAPTURE_CHARS = 4000;
+const CAPTURE_CONFIG_KEY = 'notes.autoCapture.enabled';
+
+const EXPLICIT_CAPTURE_PATTERN =
+  /(?:(?:请|帮我)?记[一下录]*|记录一下|保存为笔记|写成笔记|记到笔记|note this|remember this|write this down|save as (?:a )?note)/i;
+const LABELLED_LINE_PATTERN = /^\s*(?:结论|笔记|备忘|Note|TODO)\s*[:：]/im;
+const CAPTURE_PREFIX_PATTERN =
+  /^(?:(?:请|帮我)?记[一下录]*[:：\s]*|记录一下[:：\s]*|保存为笔记[:：\s]*|写成笔记[:：\s]*|note this[:：\s]*|remember this[:：\s]*)/i;
+
+export interface NoteCaptureInput {
+  userContent: string;
+  assistantContent: string;
+  sessionId: string;
+}
+
+export type NoteCaptureReason =
+  | 'disabled'
+  | 'no-signal'
+  | 'duplicate'
+  | 'write-failed';
+
+export interface NoteCaptureResult {
+  captured: boolean;
+  reason?: NoteCaptureReason;
+  path?: string;
+  existingPath?: string;
+  title?: string;
+}
+
+export interface NoteCaptureDeps {
+  /** 覆盖配置门禁（测试用） */
+  enabled?: boolean;
+  /** 覆盖笔记目录（测试隔离用） */
+  notesDir?: string;
+  /** 覆盖速记目录（去重扫描用） */
+  quickNotesDir?: string;
+}
+
+function redactSecrets(text: string): string {
+  return text
+    .replace(
+      /\b(?:sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16})\b/g,
+      '[REDACTED]'
+    )
+    .replace(
+      /\b((?:password|passwd|secret|token|api[_-]?key|authorization)\s*[:=]\s*)[^\s,;]+/gi,
+      '$1[REDACTED]'
+    );
+}
+
+function stripFrontmatter(text: string): string {
+  if (!text.startsWith('---')) return text;
+  const end = text.indexOf('\n---', 3);
+  if (end < 0) return text;
+  const after = text.indexOf('\n', end + 4);
+  return after < 0 ? '' : text.slice(after + 1);
+}
+
+function hasCaptureSignal(
+  userContent: string,
+  assistantContent: string
+): boolean {
+  if (EXPLICIT_CAPTURE_PATTERN.test(userContent)) return true;
+  return LABELLED_LINE_PATTERN.test(`${userContent}\n${assistantContent}`);
+}
+
+function deriveTitle(userContent: string): string {
+  const firstLine =
+    userContent
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .find((line) => line.length > 0) ?? '';
+  const cleaned = firstLine
+    .replace(CAPTURE_PREFIX_PATTERN, '')
+    .replace(/^#+\s*/, '')
+    .replace(/[*_`>]/g, '')
+    .trim()
+    .slice(0, 60);
+  return cleaned || '自动笔记';
+}
+
+function slugifyTitle(title: string): string {
+  const slug = title
+    .replace(/[\\/:*?"<>|]+/g, '-')
+    .replace(/\s+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48);
+  return slug || 'note';
+}
+
+function normalizeForKey(text: string): string {
+  return stripFrontmatter(text).replace(/\s+/g, ' ').trim();
+}
+
+function hashNormalized(text: string): string {
+  return createHash('sha256').update(normalizeForKey(text)).digest('hex');
+}
+
+function escapeFrontmatter(value: string): string {
+  return value.replace(/\r?\n/g, ' ').replace(/"/g, '\\"');
+}
+
+async function collectExistingNoteTexts(
+  notesDir: string,
+  quickNotesDir: string
+): Promise<Array<{ path: string; text: string }>> {
+  const result: Array<{ path: string; text: string }> = [];
+  const scan = async (dir: string): Promise<void> => {
+    if (!existsSync(dir)) return;
+    let names: string[];
+    try {
+      names = await readdir(dir);
+    } catch {
+      // @ignore-catch — 单个笔记目录不可读时跳过
+      return;
+    }
+    for (const name of names) {
+      const ext = extname(name).toLowerCase();
+      if (ext !== '.md' && ext !== '.markdown' && ext !== '.ipynb') continue;
+      const fullPath = join(dir, name);
+      try {
+        const raw = await readFile(fullPath, 'utf8');
+        if (ext === '.ipynb') {
+          const parsed = JSON.parse(raw) as {
+            cells?: Array<{
+              cell_type?: string;
+              source?: string[] | string;
+            }>;
+          };
+          const text = (parsed.cells ?? [])
+            .filter((cell) => cell.cell_type === 'markdown')
+            .map((cell) =>
+              Array.isArray(cell.source)
+                ? cell.source.join('')
+                : (cell.source ?? '')
+            )
+            .join('\n\n');
+          result.push({ path: fullPath, text });
+        } else {
+          result.push({ path: fullPath, text: raw });
+        }
+      } catch {
+        // @ignore-catch — 单个不可读笔记跳过
+      }
+    }
+  };
+  await scan(notesDir);
+  await scan(quickNotesDir);
+  return result;
+}
+
+/**
+ * 尝试将本轮对话沉淀为一条笔记（默认关闭；显式信号才捕获）。
+ */
+export async function captureTurnNote(
+  input: NoteCaptureInput,
+  deps: NoteCaptureDeps = {}
+): Promise<NoteCaptureResult> {
+  const enabled =
+    deps.enabled ??
+    configManager.getValue<boolean>(CAPTURE_CONFIG_KEY, false) === true;
+  if (!enabled) {
+    return { captured: false, reason: 'disabled' };
+  }
+  if (!hasCaptureSignal(input.userContent, input.assistantContent)) {
+    return { captured: false, reason: 'no-signal' };
+  }
+
+  const notesDir = deps.notesDir ?? resolveDataSubDir('notebooks');
+  const quickNotesDir =
+    deps.quickNotesDir ?? join(resolveKnowledgeDir(), 'quick-notes');
+  const title = redactSecrets(deriveTitle(input.userContent));
+  const rawBody = [input.userContent.trim(), input.assistantContent.trim()]
+    .filter((part) => part.length > 0)
+    .join('\n\n---\n\n');
+  const body = redactSecrets(rawBody).slice(0, MAX_CAPTURE_CHARS);
+  const contentHash = hashNormalized(body);
+
+  const existing = await collectExistingNoteTexts(notesDir, quickNotesDir);
+  const duplicate = existing.find(
+    (entry) => hashNormalized(entry.text) === contentHash
+  );
+  if (duplicate) {
+    logger.debug('自动笔记与现有笔记重复，跳过', {
+      title,
+      existingPath: duplicate.path,
+    });
+    return {
+      captured: false,
+      reason: 'duplicate',
+      existingPath: duplicate.path,
+      title,
+    };
+  }
+
+  const fileName = `${slugifyTitle(title)}-${contentHash.slice(0, 8)}.md`;
+  const targetPath = resolve(notesDir, fileName);
+  if (existsSync(targetPath)) {
+    return {
+      captured: false,
+      reason: 'duplicate',
+      existingPath: targetPath,
+      title,
+    };
+  }
+
+  await mkdir(notesDir, { recursive: true });
+  const frontmatter = [
+    '---',
+    `title: "${escapeFrontmatter(title)}"`,
+    'source: "auto-memory"',
+    'scope: "session"',
+    `savedFrom: "${escapeFrontmatter(input.sessionId)}"`,
+    `savedAt: "${new Date().toISOString()}"`,
+    '---',
+    '',
+    body,
+    '',
+  ].join('\n');
+  const tempPath = `${targetPath}.${process.pid}.${Date.now()}.tmp`;
+  await writeFile(tempPath, frontmatter, 'utf8');
+  await rename(tempPath, targetPath);
+  logger.info('自动笔记已沉淀', {
+    path: targetPath,
+    title,
+    sessionId: input.sessionId,
+  });
+  return { captured: true, path: targetPath, title };
+}
+
+/** 失败隔离包装：任何异常只记日志，不阻断对话收尾 */
+export async function maybeCaptureTurnNotes(
+  input: NoteCaptureInput,
+  deps: NoteCaptureDeps = {}
+): Promise<NoteCaptureResult> {
+  try {
+    return await captureTurnNote(input, deps);
+  } catch (error) {
+    await handleError(error, {
+      module: 'hooks:notes',
+      action: 'maybeCaptureTurnNotes',
+    });
+    return { captured: false, reason: 'write-failed' };
+  }
+}

@@ -51,6 +51,24 @@ export async function extractMemoryFromChat(
     }
   })();
 
+  // 2026-12-25（Task 5 MVP）：轮末自动沉淀笔记（默认关闭，`notes.autoCapture.enabled` 开启）。
+  // 独立 fire-and-forget，与记忆提取互不影响；门禁关闭时仅一次配置读取。
+  void (async () => {
+    try {
+      const { maybeCaptureTurnNotes } = await import('@modules/hooks');
+      await maybeCaptureTurnNotes({
+        userContent,
+        assistantContent,
+        sessionId,
+      });
+    } catch (err) {
+      await handleError(err, {
+        module: 'chat:manager',
+        action: 'maybeCaptureTurnNotes',
+      });
+    }
+  })();
+
   try {
     const { getMemoryManager } = await import('@openliri/infra/memory');
     const mm = getMemoryManager();

@@ -2,6 +2,7 @@ import React, {
   useState,
   useRef,
   useEffect,
+  useMemo,
   Suspense,
   useCallback,
 } from "react";
@@ -37,6 +38,7 @@ import type { FileAttachmentBarHandle } from "./FileAttachmentBar";
 import SlashCommandMenu, { SLASH_COMMANDS } from "./SlashCommandMenu";
 import MentionMenu, { type MentionItem } from "./MentionMenu";
 import { useChatDraft } from "./useChatDraft";
+import { parseSessionReferencesFromText } from "../../utils/sessionReference";
 // 2026-11-05（前端控制面简化 A′ v2）：输入框底栏只留「回答模式 + 权限胶囊 + ＋」，
 // 语音/发送在右；计划/执行、自动执行、详略、临时对话的入口已收敛。
 // 2026-11-10（A′ v3）：权限 × 自主度两个正交旋钮合并为**一个**「协作方式」三档胶囊。
@@ -267,6 +269,62 @@ function ChatInput({ fluid = false }: { fluid?: boolean }) {
 
   // 回复/编辑状态同步
   const [replyMessage, setReplyMessage] = useState<Message | null>(null);
+  /** 2026-12-25：输入框内会话引用解析结果（只做展示提示，不修改发送内容） */
+  const parsedSessionRefs = useMemo(
+    () => parseSessionReferencesFromText(input),
+    [input],
+  );
+  const sessionRefKey = parsedSessionRefs
+    .map((ref) => ref.sessionId)
+    .join(",");
+  const [sessionRefInfo, setSessionRefInfo] = useState<
+    Record<
+      string,
+      {
+        exists: boolean;
+        label: string;
+        archived: boolean;
+      }
+    >
+  >({});
+  useEffect(() => {
+    const ids = Array.from(new Set(parsedSessionRefs.map((r) => r.sessionId)));
+    if (ids.length === 0) {
+      setSessionRefInfo({});
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const result = await sessionService.resolveSessionReferences(ids);
+        if (cancelled) return;
+        const map: Record<
+          string,
+          { exists: boolean; label: string; archived: boolean }
+        > = {};
+        for (const ref of result.references) {
+          map[ref.sessionId] = {
+            exists: ref.exists,
+            label: ref.label,
+            archived: ref.archived,
+          };
+        }
+        setSessionRefInfo(map);
+      } catch (err) {
+        if (!cancelled) {
+          handleClientError(
+            err,
+            { module: "ui:chat-input", action: "resolveSessionReferences" },
+            "warn",
+          );
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionRefKey]);
   const [editTarget, setEditTarget] = useState<Message | null>(null);
   /** 编辑模式下是否"另存为分支"发送 */
   const [branchOnEdit, setBranchOnEdit] = useState(false);
@@ -1355,6 +1413,32 @@ function ChatInput({ fluid = false }: { fluid?: boolean }) {
               </Suspense>
             )}
 
+            {/* 2026-12-25：会话引用提示 Chip（来源输入文本 canonical mention） */}
+            {parsedSessionRefs.length > 0 && (
+              <div className="mb-2 flex flex-wrap items-center gap-1">
+                <span className="text-[10px] text-gray-400">
+                  {t("chat.sessionReferences", "引用会话")}
+                </span>
+                {Array.from(
+                  new Map(
+                    parsedSessionRefs.map((ref) => [ref.sessionId, ref])
+                  ).values()
+                ).map((ref) => {
+                  const info = sessionRefInfo[ref.sessionId];
+                  return (
+                    <span
+                      key={ref.sessionId}
+                      title={ref.sessionId}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300"
+                    >
+                      🔗 {info?.label ?? ref.label}
+                      {info && !info.exists ? "（不存在）" : ""}
+                      {info?.archived ? "（已归档）" : ""}
+                    </span>
+                  );
+                })}
+              </div>
+            )}
             {/* 回复消息预览 */}
             {replyMessage && (
               <div className="mb-2 flex items-center gap-2 p-2 bg-blue-50 dark:bg-blue-900/20 rounded-lg border border-blue-200 dark:border-blue-800">

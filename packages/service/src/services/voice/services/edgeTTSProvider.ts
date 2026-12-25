@@ -683,6 +683,7 @@ export class EdgeTTSProvider implements TTSProvider {
           }
           // 连接已关闭，若仍在池中则移除
           this.idlePool.delete(voice);
+          reject(new Error('Edge TTS 连接在合成完成前关闭'));
         };
 
         c.onError = (error) => {

@@ -1,0 +1,92 @@
+/**
+ * Edge TTS transport 握手与连接关闭回归（P0-04 / P1-05）
+ */
+import { describe, it, expect, afterEach, spyOn } from 'bun:test';
+import * as edgeTransport from '@openliri/service/services/voice/services/edgeTTSTransport';
+import { buildHandshakeRequest } from '@openliri/service/services/voice/services/edgeTTSTransport';
+import { EdgeTTSProvider } from '@openliri/service/services/voice/services/edgeTTSProvider';
+import type { WsConnection } from '@openliri/service/services/voice/services/edgeTTSTransport';
+
+let restoreSpy: (() => void) | null = null;
+
+afterEach(() => {
+  restoreSpy?.();
+  restoreSpy = null;
+});
+
+describe('edgeTTSTransport · buildHandshakeRequest', () => {
+  it('生成带字段名的合法 User-Agent / Origin 请求头', () => {
+    const request = buildHandshakeRequest({
+      host: 'speech.example.com',
+      path: '/tts?x=1',
+      port: 443,
+      userAgent: 'Mozilla/5.0 Test',
+      origin: 'https://example.com',
+      cookie: 'muid=ABC;',
+    });
+    const lines = request.split('\r\n');
+
+    expect(lines[0]).toBe('GET /tts?x=1 HTTP/1.1');
+    expect(lines).toContain('User-Agent: Mozilla/5.0 Test');
+    expect(lines).toContain('Origin: https://example.com');
+    expect(lines).toContain('Cookie: muid=ABC;');
+    expect(lines.some((line) => line === 'Mozilla/5.0 Test')).toBe(false);
+    expect(lines.some((line) => line === 'https://example.com')).toBe(false);
+  });
+
+  it('使用调用方传入的 Sec-WebSocket-Key，保证 accept 校验一致', () => {
+    const request = buildHandshakeRequest(
+      { host: 'speech.example.com', path: '/tts', port: 443 },
+      'fixed-test-key'
+    );
+    expect(request).toContain('Sec-WebSocket-Key: fixed-test-key');
+  });
+});
+
+describe('EdgeTTSProvider · synthesize onClose', () => {
+  it('连接中途关闭时立即结束为失败，不等待自适应超时', async () => {
+    const fakeConn = {
+      socket: {
+        writable: true,
+        destroyed: false,
+        write: () => true,
+        destroy: () => {},
+      },
+      onText: () => {},
+      onBinary: () => {},
+      onClose: () => {},
+      onError: () => {},
+    } as unknown as WsConnection;
+
+    const connectSpy = spyOn(edgeTransport, 'wsConnect').mockResolvedValue(
+      fakeConn
+    );
+    restoreSpy = () => connectSpy.mockRestore();
+
+    const provider = new EdgeTTSProvider();
+    const pending = provider.speak({
+      text: 'test',
+      voice: 'zh-CN-XiaoxiaoNeural',
+    });
+    await Bun.sleep(20);
+    expect(connectSpy).toHaveBeenCalledTimes(1);
+
+    // onConnectionReady 已挂载 onClose 处理器
+    fakeConn.onClose();
+    const settled = await Promise.race([
+      pending.then(
+        (result) =>
+          result.success
+            ? 'success'
+            : `failed:${result.error ?? ''}`,
+        (err: unknown) =>
+          `rejected:${err instanceof Error ? err.message : String(err)}`
+      ),
+      Bun.sleep(200).then(() => 'timeout'),
+    ]);
+    provider.stop();
+
+    expect(settled).toStartWith('failed:');
+    expect(settled).toContain('关闭');
+  });
+});

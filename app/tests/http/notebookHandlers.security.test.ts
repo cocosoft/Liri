@@ -1122,6 +1122,47 @@ describe('笔记并发/快照/回收站（Task 3）', () => {
     expect(badRes.read().status).toBe(400);
   });
 
+  it('批量删除：成功/失败逐项返回，删除项进入回收站', async () => {
+    const n1 = await createNote('批量删除1', 'b1');
+    const n2 = await createNote('批量删除2', 'b2');
+    const batchRes = createRes();
+    await handlers.handleBatchDeleteNotebooks(
+      createReq('POST', '/v1/notebooks/batch-delete', {
+        ids: [n1.id, n2.id, 'missing-note-id'],
+      }),
+      batchRes.res
+    );
+    const batchBody = batchRes.read();
+    expect(batchBody.status).toBe(200);
+    const result = batchBody.body as {
+      deleted: string[];
+      failed: Array<{ id: string; message: string }>;
+    };
+    expect(result.deleted).toContain(n1.id);
+    expect(result.deleted).toContain(n2.id);
+    expect(result.failed.some((f) => f.id === 'missing-note-id')).toBe(true);
+    expect((await getNote(n1.id)).status).toBe(404);
+    expect((await getNote(n2.id)).status).toBe(404);
+
+    const trashRes = createRes();
+    await handlers.handleListNotebookTrash(
+      createReq('GET', '/v1/notebooks/trash'),
+      trashRes.res
+    );
+    const trashTitles = (
+      (trashRes.read().body.trash ?? []) as Array<{ title: string }>
+    ).map((t) => t.title);
+    expect(trashTitles).toContain('批量删除1');
+    expect(trashTitles).toContain('批量删除2');
+
+    const badRes = createRes();
+    await handlers.handleBatchDeleteNotebooks(
+      createReq('POST', '/v1/notebooks/batch-delete', { ids: [] }),
+      badRes.res
+    );
+    expect(badRes.read().status).toBe(400);
+  });
+
   it('外部修改 .ipynb 后 GET 能读到最新内容与新 revision', async () => {
     const note = await createNote('外部修改', 'initial');
     expect(note.path).toBeTruthy();

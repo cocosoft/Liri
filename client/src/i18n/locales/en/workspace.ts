@@ -1177,6 +1177,13 @@ const enWorkspace = {
     rename: "Rename",
     renamePrompt: "Enter a new note title (renames the Markdown file)",
     renamed: "Note renamed",
+    selectNote: "Select note",
+    selectedCount: "{{count}} selected",
+    batchDelete: "Delete selected",
+    confirmBatchDelete:
+      "Delete {{count}} selected note(s)? They will be moved to the recycle bin.",
+    batchDeleted: "Deleted {{count}} note(s)",
+    batchPartialFailed: "Some deletions failed",
     newNote: "New Note",
     openMd: "Open MD",
     openMdTitle: "Open Markdown File",

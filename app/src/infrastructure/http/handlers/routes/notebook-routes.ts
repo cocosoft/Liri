@@ -3,6 +3,7 @@
  */
 import type http from 'http';
 import {
+  handleBatchDeleteNotebooks,
   handleCreateNotebook,
   handleDeleteNotebook,
   handleGetNotebook,
@@ -38,6 +39,10 @@ export async function dispatchNotebookRoutes(
   }
   if (method === 'POST' && url === '/v1/notebooks/open-md') {
     await handleOpenMarkdown(req, res);
+    return true;
+  }
+  if (method === 'POST' && url === '/v1/notebooks/batch-delete') {
+    await handleBatchDeleteNotebooks(req, res);
     return true;
   }
   if (method === 'GET' && url === '/v1/notebooks/stats') {

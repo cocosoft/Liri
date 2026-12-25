@@ -98,6 +98,7 @@ export default function NotesPage() {
   const [scopeFilter, setScopeFilter] = useState<NoteScope | "">("");
   const [tagsText, setTagsText] = useState("");
   const [baselineTagsText, setBaselineTagsText] = useState("");
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const requestSeq = useRef(0);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -487,6 +488,57 @@ export default function NotesPage() {
     }
   };
 
+  const toggleSelected = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+    );
+  };
+
+  const handleBatchDelete = async () => {
+    if (selectedIds.length === 0 || panelBusy) return;
+    if (
+      !window.confirm(
+        t("notebookNotes.confirmBatchDelete", { count: selectedIds.length }),
+      )
+    ) {
+      return;
+    }
+    setPanelBusy(true);
+    setError(null);
+    try {
+      const result = await notebookService.batchDeleteNotes(selectedIds);
+      for (const id of result.deleted) clearNoteDraft(id);
+      setSelectedIds([]);
+      toastInfo(
+        t("notebookNotes.batchDeleted", { count: result.deleted.length }),
+      );
+      if (result.failed.length > 0) {
+        setError(
+          `${t("notebookNotes.batchPartialFailed")}: ${result.failed
+            .map((item) => item.message)
+            .join("; ")}`,
+        );
+      }
+      const list = await refreshList();
+      const currentDeleted =
+        selectedId !== null && result.deleted.includes(selectedId);
+      if (currentDeleted) {
+        if (list.length > 0) void loadDetail(list[0].id);
+        else startNewNote();
+      } else if (list.length === 0) {
+        startNewNote();
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      handleClientError(e, {
+        module: "views:NotesPage",
+        action: "batchDelete",
+      });
+    } finally {
+      setPanelBusy(false);
+    }
+  };
+
   const handleDelete = async () => {
     if (!selectedId || editingNew || saving) return;
     if (!window.confirm(t("notebookNotes.confirmDelete"))) return;
@@ -808,6 +860,24 @@ export default function NotesPage() {
               <option value="session">{t("notebookNotes.scopeSession")}</option>
             </select>
           </div>
+          {selectedIds.length > 0 && (
+            <div className="flex items-center justify-between gap-2 border-b border-gray-200 px-2 py-1.5 text-[11px] dark:border-gray-700">
+              <span className="text-gray-500 dark:text-gray-400">
+                {t("notebookNotes.selectedCount", {
+                  count: selectedIds.length,
+                })}
+              </span>
+              <button
+                type="button"
+                onClick={() => void handleBatchDelete()}
+                disabled={panelBusy}
+                data-testid="notes-batch-delete"
+                className="rounded bg-red-600 px-2 py-1 text-[11px] text-white hover:bg-red-700 disabled:opacity-50"
+              >
+                {t("notebookNotes.batchDelete")}
+              </button>
+            </div>
+          )}
           <div className="flex-1 space-y-1 overflow-y-auto p-2">
             {loading && notes.length === 0 ? (
               <div className="px-2 py-3 text-xs text-gray-400">
@@ -823,55 +893,64 @@ export default function NotesPage() {
               </div>
             ) : (
               filteredNotes.map((note) => (
-                <button
-                  key={note.id}
-                  onClick={() => void loadDetail(note.id)}
-                  className={`w-full rounded-md px-2.5 py-2 text-left transition-colors ${
-                    selectedId === note.id
-                      ? "bg-blue-50 text-blue-900 dark:bg-blue-900/30 dark:text-blue-100"
-                      : "hover:bg-gray-100 dark:hover:bg-gray-700"
-                  }`}
-                  data-testid={`notebook-note-${note.id}`}
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="truncate text-xs font-medium text-gray-800 dark:text-gray-100">
-                      {note.title}
-                    </span>
-                    {note.format === "markdown" ? (
-                      <span className="shrink-0 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] text-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-300">
-                        MD
+                <div key={note.id} className="flex items-start gap-1">
+                  <input
+                    type="checkbox"
+                    checked={selectedIds.includes(note.id)}
+                    onChange={() => toggleSelected(note.id)}
+                    aria-label={t("notebookNotes.selectNote")}
+                    data-testid={`notebook-select-${note.id}`}
+                    className="mt-2 h-3.5 w-3.5 shrink-0"
+                  />
+                  <button
+                    onClick={() => void loadDetail(note.id)}
+                    className={`min-w-0 flex-1 rounded-md px-2.5 py-2 text-left transition-colors ${
+                      selectedId === note.id
+                        ? "bg-blue-50 text-blue-900 dark:bg-blue-900/30 dark:text-blue-100"
+                        : "hover:bg-gray-100 dark:hover:bg-gray-700"
+                    }`}
+                    data-testid={`notebook-note-${note.id}`}
+                  >
+                    <div className="flex items-center gap-2">
+                      <span className="truncate text-xs font-medium text-gray-800 dark:text-gray-100">
+                        {note.title}
                       </span>
-                    ) : (
-                      <span className="shrink-0 rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] text-indigo-600 dark:bg-indigo-900/40 dark:text-indigo-300">
-                        {note.isNote
-                          ? t("notebookNotes.noteBadge")
-                          : t("notebookNotes.notebookBadge")}
-                      </span>
-                    )}
-                    {!note.editable && (
-                      <span className="shrink-0 text-[10px] text-amber-600 dark:text-amber-400">
-                        {t("notebookNotes.readOnlyShort")}
-                      </span>
-                    )}
-                  </div>
-                  <div className="mt-0.5 truncate text-[11px] text-gray-400 dark:text-gray-500">
-                    {note.snippet ||
-                      note.preview ||
-                      t("notebookNotes.previewEmpty")}
-                  </div>
-                  {note.tags && note.tags.length > 0 && (
-                    <div className="mt-1 flex flex-wrap gap-1">
-                      {note.tags.slice(0, 4).map((tag) => (
-                        <span
-                          key={tag}
-                          className="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] text-gray-500 dark:bg-gray-700 dark:text-gray-300"
-                        >
-                          #{tag}
+                      {note.format === "markdown" ? (
+                        <span className="shrink-0 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] text-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-300">
+                          MD
                         </span>
-                      ))}
+                      ) : (
+                        <span className="shrink-0 rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] text-indigo-600 dark:bg-indigo-900/40 dark:text-indigo-300">
+                          {note.isNote
+                            ? t("notebookNotes.noteBadge")
+                            : t("notebookNotes.notebookBadge")}
+                        </span>
+                      )}
+                      {!note.editable && (
+                        <span className="shrink-0 text-[10px] text-amber-600 dark:text-amber-400">
+                          {t("notebookNotes.readOnlyShort")}
+                        </span>
+                      )}
                     </div>
-                  )}
-                </button>
+                    <div className="mt-0.5 truncate text-[11px] text-gray-400 dark:text-gray-500">
+                      {note.snippet ||
+                        note.preview ||
+                        t("notebookNotes.previewEmpty")}
+                    </div>
+                    {note.tags && note.tags.length > 0 && (
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {note.tags.slice(0, 4).map((tag) => (
+                          <span
+                            key={tag}
+                            className="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] text-gray-500 dark:bg-gray-700 dark:text-gray-300"
+                          >
+                            #{tag}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </button>
+                </div>
               ))
             )}
           </div>

@@ -26,14 +26,21 @@ export interface BuddyLevelView {
  * 非法/负数经验按 0 处理（不抛错、不产生 NaN）。
  */
 export function resolveBuddyLevel(totalExperience: number): BuddyLevelView {
+  // 上限仅用于防御异常/损坏数据导致超大数值计算；正常玩法远达不到
   const total =
     Number.isFinite(totalExperience) && totalExperience > 0
-      ? Math.floor(totalExperience)
+      ? Math.min(Math.floor(totalExperience), 1_000_000_000_000)
       : 0;
 
-  let level = 1;
-  let consumed = 0;
-  let step = XP_PER_LEVEL_STEP;
+  // 闭式求初始等级：累计到 L 级所需 = 100 * (L-1) * L / 2
+  const unit = total / XP_PER_LEVEL_STEP;
+  let level = Math.floor((Math.sqrt(1 + 8 * unit) - 1) / 2) + 1;
+  let consumed = (XP_PER_LEVEL_STEP * (level - 1) * level) / 2;
+  while (level > 1 && total < consumed) {
+    level--;
+    consumed = (XP_PER_LEVEL_STEP * (level - 1) * level) / 2;
+  }
+  let step = XP_PER_LEVEL_STEP * level;
   while (total >= consumed + step) {
     consumed += step;
     level++;

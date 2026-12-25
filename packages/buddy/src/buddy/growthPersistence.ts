@@ -4,10 +4,17 @@
  * DreamGrowthTracker 的成长统计（梦境/任务/里程碑）曾为纯内存，
  * 后端重启即清零，导致"会话超过轮数却不触发成长"。
  * 现统一落盘到 ~/.pyapp/data/buddy-growth.json，重启后恢复。
+ *
+ * 2026-12-25（P0-01）：
+ * - 落盘改走共享原子写原语 `writeFileAtomic`（唯一临时名 + rename），避免读到半截 JSON；
+ * - 读取失败与"文件不存在"区分：非 ENOENT 读取错误上抛，不伪装为空状态；
+ * - 损坏文件先备份为 `buddy-growth.corrupt-*.json` 再按空状态启动，保留原始字节；
+ * - 保存失败上抛，由调用方决定是否记录/重试（不再静默成功）。
  */
 
-import { readFile, writeFile, mkdir } from 'fs/promises';
-import { dirname } from 'path';
+import { readFile, rename } from 'fs/promises';
+import { dirname, join } from 'path';
+import { writeFileAtomic } from '@openliri/infra/utils/atomicFileWrite';
 import { resolveDataDir } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('buddy:growthPersistence');
@@ -53,43 +60,91 @@ export function growthStatePath(): string {
   return `${resolveDataDir()}/buddy-growth.json`;
 }
 
+let corruptBackupCounter = 0;
+
+function normalizeNumber(value: unknown): number {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+function parseGrowthState(parsed: unknown): GrowthState {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new SyntaxError('buddy-growth.json root must be an object');
+  }
+  const state = parsed as Partial<GrowthState>;
+  return {
+    ...createEmptyGrowthState(),
+    ...state,
+    lastCompletedDate:
+      typeof state.lastCompletedDate === 'string'
+        ? state.lastCompletedDate
+        : '',
+    unlockedAchievements: Array.isArray(state.unlockedAchievements)
+      ? state.unlockedAchievements.filter(
+          (item): item is string => typeof item === 'string'
+        )
+      : [],
+    totalCompleted: normalizeNumber(state.totalCompleted),
+    totalSessions: normalizeNumber(state.totalSessions),
+    totalInsights: normalizeNumber(state.totalInsights),
+    consecutiveDays: normalizeNumber(state.consecutiveDays),
+    taskCompletionCount: normalizeNumber(state.taskCompletionCount),
+    totalTaskExp: normalizeNumber(state.totalTaskExp),
+    userSessions: normalizeNumber(state.userSessions),
+    experience: normalizeNumber(state.experience),
+    interactionCount: normalizeNumber(state.interactionCount),
+  };
+}
+
+async function backupCorruptFile(file: string): Promise<string> {
+  corruptBackupCounter += 1;
+  const backup = join(
+    dirname(file),
+    `buddy-growth.corrupt-${Date.now()}-${corruptBackupCounter}.json`
+  );
+  await rename(file, backup);
+  return backup;
+}
+
 export async function loadGrowthState(): Promise<GrowthState> {
+  const file = growthStatePath();
+  let raw: string;
   try {
-    const raw = await readFile(growthStatePath(), 'utf-8');
-    const parsed = JSON.parse(raw) as Partial<GrowthState>;
-    return {
-      ...createEmptyGrowthState(),
-      ...parsed,
-      // 防御性：旧数据可能缺数组/数字
-      unlockedAchievements: Array.isArray(parsed.unlockedAchievements)
-        ? parsed.unlockedAchievements
-        : [],
-      totalCompleted: Number(parsed.totalCompleted) || 0,
-      totalSessions: Number(parsed.totalSessions) || 0,
-      totalInsights: Number(parsed.totalInsights) || 0,
-      consecutiveDays: Number(parsed.consecutiveDays) || 0,
-      taskCompletionCount: Number(parsed.taskCompletionCount) || 0,
-      totalTaskExp: Number(parsed.totalTaskExp) || 0,
-      userSessions: Number(parsed.userSessions) || 0,
-      experience: Number(parsed.experience) || 0,
-      interactionCount: Number(parsed.interactionCount) || 0,
-    };
+    raw = await readFile(file, 'utf-8');
   } catch (e) {
-    // 文件不存在或损坏 → 从空状态开始
-    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') {
-      logger.warn('读取成长状态失败，使用空状态', { error: String(e) });
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') {
+      return createEmptyGrowthState();
     }
+    logger.error('读取成长状态失败', { error: String(e) });
+    throw e;
+  }
+
+  try {
+    return parseGrowthState(JSON.parse(raw));
+  } catch (e) {
+    let backup: string;
+    try {
+      backup = await backupCorruptFile(file);
+    } catch (backupError) {
+      logger.error('成长状态损坏且备份失败，拒绝按空状态继续', {
+        error: String(e),
+        backupError: String(backupError),
+      });
+      throw e;
+    }
+    logger.error('成长状态文件损坏，已备份原文件并按空状态启动', {
+      backup,
+      error: String(e),
+    });
     return createEmptyGrowthState();
   }
 }
 
 export async function saveGrowthState(state: GrowthState): Promise<void> {
   try {
-    const file = growthStatePath();
-    await mkdir(dirname(file), { recursive: true });
-    await writeFile(file, JSON.stringify(state, null, 2), 'utf-8');
+    await writeFileAtomic(growthStatePath(), JSON.stringify(state, null, 2));
   } catch (e) {
-    // 落盘失败不影响运行，但记录以便排查
-    logger.warn('保存成长状态失败', { error: String(e) });
+    logger.error('保存成长状态失败', { error: String(e) });
+    throw e;
   }
 }

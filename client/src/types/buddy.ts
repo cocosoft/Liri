@@ -50,7 +50,6 @@ export interface BuddyCompanion {
 }
 
 export interface BuddyInteractionResult {
-  companion: BuddyCompanion;
+  companion: BuddyCompanion | null;
   message: string;
-  statChanges: Partial<Record<BuddyStat, number>>;
 }

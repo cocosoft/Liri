@@ -18,16 +18,8 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
-export { EnhancedCompanionSystem } from './enhanced';
 export { InteractionManager, normalizeInteractionAction } from './interactions';
-export type {
-  InteractionAction,
-  InteractionResult,
-  InteractionEntry,
-  InteractionHistory,
-} from './interactions';
-export { AttributeSystem, RARITY_FLOOR } from './attributes';
-export type { AttributeDistribution } from './attributes';
+export type { InteractionAction, InteractionResult } from './interactions';
 // 2026-10-01（子批 B 收口）：**UI 面已迁出本模块** → `ui/buddy/`（ui 层）——
 // 含 `CompanionSprite` · `useBuddyNotification` · `isBuddyTeaserWindow` · `isBuddyLive` · `findBuddyTriggerPositions`。
 // ⇒ **不再从本桶转出**（app 桶转发 ui 会造出 `app -> ui` 倒挂）。实测本桶**零跨模块消费方**
@@ -47,49 +39,14 @@ export type {
 // 2026-11-25 契约收口 A：等级视图由累计经验派生（唯一真源 = buddy-growth.json）
 export { resolveBuddyLevel, XP_PER_LEVEL_STEP } from './level';
 export type { BuddyLevelView } from './level';
-export { companionIntroText, getCompanionIntroAttachment } from './prompt';
-export { renderSprite, renderFace, spriteFrameCount } from './sprites';
-export {
-  BUDDY_FLAGS,
-  isBuddyEnabled,
-  areBuddyNotificationsEnabled,
-  areBuddyInteractionsEnabled,
-  areBuddyStatsEnabled,
-  isBuddyRarityEnabled,
-  areBuddySpritesEnabled,
-  isBuddyEnhancedEnabled,
-  ifBuddyEnabled,
-  ifNotificationsEnabled,
-  ifInteractionsEnabled,
-  getCompileFlagsJson,
-  isBuddyFullyDisabled,
-  hasAnyBuddyFeature,
-  compileTimeAssert,
-  validateBuddyDependencies,
-} from './conditional';
-export type { BuddyCompileFlags } from './conditional';
-export {
-  getNotificationManager,
-  createHatchedNotification,
-  createLevelUpNotification,
-  createInteractionNotification,
-  createAchievementNotification,
-  createDailyCheckinNotification,
-  createCelebrationNotification,
-  createWarningNotification,
-  createInfoNotification,
-} from './notifications';
-export type {
-  NotificationType,
-  NotificationPriority,
-  BuddyNotification,
-} from './notifications';
+export { renderSprite, spriteFrameCount } from './sprites';
 export {
   RARITIES,
   SPECIES,
   EYES,
   HATS,
   STAT_NAMES,
+  RARITY_FLOOR,
   RARITY_WEIGHTS,
   RARITY_STARS,
   RARITY_COLORS,
@@ -117,13 +74,13 @@ export {
   stopDreamIntegration,
   initBuddyDreamIntegration,
   initBuddyTaskGrowthIntegration,
-  initBuddyCronFeedbackIntegration,
   formatDreamMessage,
   formatGrowthDialogue,
   DreamGrowthTracker,
-  DREAM_EVENT,
   recordUserSession,
   recordBuddyInteraction,
+  advanceDreamStreak,
+  localDateKey,
 } from './dreamIntegration';
 export type {
   DreamEvent,

@@ -46,4 +46,28 @@ describe('normalizeCompanionProfilePatch', () => {
       error: 'INVALID_SPECIES',
     });
   });
+
+  it('非字符串 name/personality 不得被 String() 强转接受', () => {
+    expect(
+      normalizeCompanionProfilePatch({ name: 123 as unknown as string })
+    ).toEqual({ ok: false, error: 'INVALID_NAME' });
+    expect(
+      normalizeCompanionProfilePatch({ name: {} as unknown as string })
+    ).toEqual({ ok: false, error: 'INVALID_NAME' });
+    expect(
+      normalizeCompanionProfilePatch({
+        personality: ['x'] as unknown as string,
+      })
+    ).toEqual({ ok: false, error: 'INVALID_PERSONALITY' });
+  });
+
+  it('名字不得包含控制字符；非对象补丁 ⇒ INVALID_PATCH', () => {
+    expect(normalizeCompanionProfilePatch({ name: 'a\nb' })).toEqual({
+      ok: false,
+      error: 'INVALID_NAME',
+    });
+    expect(
+      normalizeCompanionProfilePatch(null as unknown as Record<string, never>)
+    ).toEqual({ ok: false, error: 'INVALID_PATCH' });
+  });
 });

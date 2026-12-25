@@ -6,7 +6,9 @@
  *   文本 run 的格式，其余 run 文本清空，非文本节点如批注/绘图保留）；
  * - xlsx：`op=set` + `path=/<工作表名>/<A1>` + `props.value|text`：替换**已存在**单元格
  *   内容（保留样式索引 `s`；字符串写为 inlineStr，数字/布尔按对应类型）；
- * - pptx 与其余 op/路径一律不支持（由调用方如实返回 env_unavailable，不伪造成功）。
+ * - pptx：`op=set` + `path=/slide[N]/shape[M]` + `props.text`：替换顶层形状文本（首个 `a:t`
+ *   写入新文本，其余文本 run 清空；分组/图片/表格等非 `p:sp` 形状不支持）；
+ * - 其余 op/路径一律不支持（由调用方如实返回 env_unavailable，不伪造成功）。
  *
  * 不变式：输出只改目标 XML 条目，其余 ZIP 条目原样保留；调用方仍执行
  * `validateOoxmlBuffer`、版本复检与原子重命名。
@@ -143,35 +145,35 @@ function findMatchingClose(xml: string, tagName: string, from: number): number {
   return -1;
 }
 
-/** 找出 body 下直接子级 `w:p` 的范围（跳过 tables 等嵌套容器内的段落） */
-function findDirectBodyParagraphRanges(bodyXml: string): TagRange[] {
+/** 找出 XML 片段中直接子级 `targetTag` 的范围（跳过嵌套容器内的同名元素） */
+function findDirectChildTagRanges(xml: string, targetTag: string): TagRange[] {
   const ranges: TagRange[] = [];
   let index = 0;
-  const len = bodyXml.length;
+  const len = xml.length;
   while (index < len) {
-    const lt = bodyXml.indexOf('<', index);
+    const lt = xml.indexOf('<', index);
     if (lt < 0) break;
-    if (bodyXml.startsWith('<!--', lt)) {
-      const end = bodyXml.indexOf('-->', lt + 4);
+    if (xml.startsWith('<!--', lt)) {
+      const end = xml.indexOf('-->', lt + 4);
       if (end < 0) break;
       index = end + 3;
       continue;
     }
-    if (bodyXml.startsWith('<?', lt)) {
-      const end = bodyXml.indexOf('?>', lt + 2);
+    if (xml.startsWith('<?', lt)) {
+      const end = xml.indexOf('?>', lt + 2);
       if (end < 0) break;
       index = end + 2;
       continue;
     }
-    if (bodyXml.startsWith('</', lt)) {
-      const end = bodyXml.indexOf('>', lt);
+    if (xml.startsWith('</', lt)) {
+      const end = xml.indexOf('>', lt);
       if (end < 0) break;
       index = end + 1;
       continue;
     }
-    const gt = bodyXml.indexOf('>', lt);
+    const gt = xml.indexOf('>', lt);
     if (gt < 0) break;
-    const tagText = bodyXml.slice(lt + 1, gt).trim();
+    const tagText = xml.slice(lt + 1, gt).trim();
     const selfClosing = tagText.endsWith('/');
     const nameMatch = /^([A-Za-z0-9_:-]+)/.exec(tagText);
     if (!nameMatch) {
@@ -180,16 +182,21 @@ function findDirectBodyParagraphRanges(bodyXml: string): TagRange[] {
     }
     const tagName = nameMatch[1]!;
     if (selfClosing) {
-      if (tagName === 'w:p') ranges.push({ start: lt, end: gt + 1 });
+      if (tagName === targetTag) ranges.push({ start: lt, end: gt + 1 });
       index = gt + 1;
       continue;
     }
-    const close = findMatchingClose(bodyXml, tagName, gt + 1);
+    const close = findMatchingClose(xml, tagName, gt + 1);
     if (close === -1) break;
-    if (tagName === 'w:p') ranges.push({ start: lt, end: close });
+    if (tagName === targetTag) ranges.push({ start: lt, end: close });
     index = close;
   }
   return ranges;
+}
+
+/** 找出 body 下直接子级 `w:p` 的范围（跳过 tables 等嵌套容器内的段落） */
+function findDirectBodyParagraphRanges(bodyXml: string): TagRange[] {
+  return findDirectChildTagRanges(bodyXml, 'w:p');
 }
 
 function replaceParagraphText(paraXml: string, newText: string): string {
@@ -411,6 +418,151 @@ function editXlsxSetCell(
   };
 }
 
+// ─── pptx 形状文本替换 ────────────────────────────────────────
+
+/** 解析 ZIP 内相对路径（baseDir 为源文件所在目录，如 `ppt`） */
+function resolveZipRelativePath(baseDir: string, target: string): string | null {
+  const cleaned = target.replace(/\\/g, '/');
+  const combined = cleaned.startsWith('/')
+    ? cleaned.slice(1)
+    : `${baseDir}/${cleaned}`;
+  const parts: string[] = [];
+  for (const part of combined.split('/')) {
+    if (!part || part === '.') continue;
+    if (part === '..') parts.pop();
+    else parts.push(part);
+  }
+  return parts.length > 0 ? parts.join('/') : null;
+}
+
+/** 按放映顺序（p:sldIdLst）解析第 N 张幻灯片对应的 ZIP 条目路径 */
+function resolvePptxSlidePath(
+  zip: ZipArchive,
+  slideIndex: number
+): string | null {
+  const names = zip.names();
+  if (!names.includes('ppt/presentation.xml')) return null;
+  const presentation = zip.readText('ppt/presentation.xml');
+  const listMatch = /<p:sldIdLst\b[^>]*>([\s\S]*?)<\/p:sldIdLst>/.exec(
+    presentation
+  );
+  const rids: string[] = [];
+  const idRe = /<p:sldId\b[^>]*>/g;
+  let match: RegExpExecArray | null;
+  while ((match = idRe.exec(listMatch?.[1] ?? ''))) {
+    const rid = attrOf(match[0], 'r:id') ?? attrOf(match[0], 'id');
+    if (rid) rids.push(rid);
+  }
+  const rid = rids[slideIndex - 1];
+  if (!rid) return null;
+  const relsPath = 'ppt/_rels/presentation.xml.rels';
+  if (!names.includes(relsPath)) return null;
+  const rels = zip.readText(relsPath);
+  const relRe = /<Relationship\b[^>]*>/g;
+  while ((match = relRe.exec(rels))) {
+    if (attrOf(match[0], 'Id') !== rid) continue;
+    const target = attrOf(match[0], 'Target');
+    return target ? resolveZipRelativePath('ppt', target) : null;
+  }
+  return null;
+}
+
+function replacePptxShapeText(shapeXml: string, newText: string): string {
+  const escaped = xmlEscape(newText);
+  const preserve = /^\s|\s$/.test(newText);
+  let replaced = false;
+  const updated = shapeXml.replace(
+    /<a:t\b([^>]*?)(?:\/>|>([\s\S]*?)<\/a:t>)/g,
+    (_full, rawAttrs: string) => {
+      const attrs = rawAttrs.replace(/\/\s*$/, '');
+      if (!replaced) {
+        replaced = true;
+        const withPreserve =
+          preserve && !/xml:space\s*=/.test(attrs)
+            ? `${attrs} xml:space="preserve"`
+            : attrs;
+        return `<a:t${withPreserve}>${escaped}</a:t>`;
+      }
+      return `<a:t${attrs}></a:t>`;
+    }
+  );
+  if (!replaced) {
+    throw new Error('shape 缺少文本节点 a:t（仅支持含文本的形状）');
+  }
+  return updated;
+}
+
+function editPptxSetShape(
+  buffer: Buffer,
+  path: string,
+  props: Record<string, unknown>
+): NativeOfficeEditOutcome {
+  const match = /^\/slide\[(\d+)\]\/shape\[(\d+)\]$/.exec(path);
+  if (!match) {
+    return {
+      ok: false,
+      reason: `原生回退仅支持 pptx 路径 /slide[N]/shape[M]（收到：${path || '(空)'}）`,
+    };
+  }
+  const slideIndex = Number(match[1]);
+  const shapeIndex = Number(match[2]);
+  if (
+    !Number.isInteger(slideIndex) ||
+    slideIndex < 1 ||
+    !Number.isInteger(shapeIndex) ||
+    shapeIndex < 1
+  ) {
+    return { ok: false, reason: `幻灯片/形状序号非法：${path}` };
+  }
+  const textValue = props.text;
+  if (typeof textValue !== 'string' && typeof textValue !== 'number') {
+    return {
+      ok: false,
+      reason: 'pptx 原生回退需要 props.text（字符串或数字）',
+    };
+  }
+  const newText = String(textValue);
+  const zip = ZipArchive.open(buffer);
+  const slidePath = resolvePptxSlidePath(zip, slideIndex);
+  if (!slidePath || !zip.names().includes(slidePath)) {
+    return {
+      ok: false,
+      reason: `找不到幻灯片 /slide[${slideIndex}]（${slidePath ?? '无对应条目'}）`,
+    };
+  }
+  const slideXml = zip.readText(slidePath);
+  const treeOpen = /<p:spTree\b[^>]*>/.exec(slideXml);
+  if (!treeOpen) return { ok: false, reason: 'pptx 幻灯片缺少 p:spTree 节点' };
+  const treeStart = treeOpen.index + treeOpen[0].length;
+  const treeClose = slideXml.indexOf('</p:spTree>', treeStart);
+  if (treeClose < 0) return { ok: false, reason: 'pptx p:spTree 未闭合' };
+  const treeXml = slideXml.slice(treeStart, treeClose);
+  const ranges = findDirectChildTagRanges(treeXml, 'p:sp');
+  if (shapeIndex > ranges.length) {
+    return {
+      ok: false,
+      reason: `找不到形状 /slide[${slideIndex}]/shape[${shapeIndex}]（该页共 ${ranges.length} 个文本形状）`,
+    };
+  }
+  const range = ranges[shapeIndex - 1]!;
+  const shapeXml = treeXml.slice(range.start, range.end);
+  const updatedShape = replacePptxShapeText(shapeXml, newText);
+  const newTree =
+    treeXml.slice(0, range.start) + updatedShape + treeXml.slice(range.end);
+  const newSlide =
+    slideXml.slice(0, treeStart) + newTree + slideXml.slice(treeClose);
+  const out = rewriteZipEntry(
+    buffer,
+    slidePath,
+    Buffer.from(newSlide, 'utf8')
+  );
+  return {
+    ok: true,
+    buffer: out,
+    summary: `pptx 形状 /slide[${slideIndex}]/shape[${shapeIndex}] 文本已替换（原生回退）`,
+  };
+}
+
 // ─── 公共入口 ─────────────────────────────────────────────────
 
 /** 预检：该 op/格式/路径/属性是否由原生回退支持（null = 支持，否则返回不支持原因） */
@@ -457,6 +609,21 @@ export function checkNativeOfficeEditSupported(
     }
     return { supported: true };
   }
+  if (format === 'pptx') {
+    if (!/^\/slide\[\d+\]\/shape\[\d+\]$/.test(path)) {
+      return {
+        supported: false,
+        reason: `pptx 原生回退仅支持 /slide[N]/shape[M] 文本（收到：${path || '(空)'}）`,
+      };
+    }
+    if (
+      !props ||
+      (typeof props.text !== 'string' && typeof props.text !== 'number')
+    ) {
+      return { supported: false, reason: 'pptx 原生回退需要 props.text' };
+    }
+    return { supported: true };
+  }
   return { supported: false, reason: `原生回退暂不支持 ${format} 格式` };
 }
 
@@ -476,6 +643,12 @@ export function applyNativeOfficeEdit(
         return { ok: false, reason: `不支持的原生操作：${input.op}` };
       }
       return editXlsxSetCell(input.buffer, input.path, input.props);
+    }
+    if (input.format === 'pptx') {
+      if (input.op !== 'set') {
+        return { ok: false, reason: `不支持的原生操作：${input.op}` };
+      }
+      return editPptxSetShape(input.buffer, input.path, input.props);
     }
     return { ok: false, reason: `原生回退暂不支持 ${input.format} 格式` };
   } catch (err) {

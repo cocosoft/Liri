@@ -3,12 +3,17 @@
  *
  * 聊天结果卡、图片工作台、媒体工作台共用；按 toolName / 数据形状分发：
  * - video_analysis（summary + frames）→ VideoAnalysisResult
+ * - browser_vision → BrowserVisionResult
+ * - computer_use → ComputerScreenshotResult
  * - 其余 image_analysis 分支 → AnalysisResultCard
  */
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import AnalysisResultCard from "./analysis/AnalysisResultCard";
 import VideoAnalysisResult from "./analysis/VideoAnalysisResult";
 import BrowserVisionResult from "./analysis/BrowserVisionResult";
 import ComputerScreenshotResult from "./analysis/ComputerScreenshotResult";
+import { visionResultToText } from "./visionResultText";
 
 interface Props {
   data: Record<string, unknown>;
@@ -16,17 +21,55 @@ interface Props {
 }
 
 export default function VisionResultCard({ data, toolName }: Props) {
+  const { t } = useTranslation();
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = async () => {
+    try {
+      const text = visionResultToText(data);
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const textarea = document.createElement("textarea");
+        textarea.value = text;
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand("copy");
+        textarea.remove();
+      }
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // 剪贴板不可用时不阻塞结果展示
+    }
+  };
+
+  let content;
   if (toolName === "browser_vision") {
-    return <BrowserVisionResult data={data} />;
-  }
-  if (toolName === "computer_use") {
-    return <ComputerScreenshotResult data={data} />;
-  }
-  if (
+    content = <BrowserVisionResult data={data} />;
+  } else if (toolName === "computer_use") {
+    content = <ComputerScreenshotResult data={data} />;
+  } else if (
     toolName === "video_analysis" ||
     (data.summary !== undefined && data.frames !== undefined)
   ) {
-    return <VideoAnalysisResult data={data} />;
+    content = <VideoAnalysisResult data={data} />;
+  } else {
+    content = <AnalysisResultCard data={data} />;
   }
-  return <AnalysisResultCard data={data} />;
+
+  return (
+    <div className="space-y-1">
+      <div className="flex justify-end">
+        <button
+          type="button"
+          onClick={handleCopy}
+          className="text-[10px] text-gray-400 hover:text-gray-200 bg-transparent border-0 cursor-pointer underline-offset-2 hover:underline"
+        >
+          {copied ? t("image.copied") : t("image.copyResult")}
+        </button>
+      </div>
+      {content}
+    </div>
+  );
 }

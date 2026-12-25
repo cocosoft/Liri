@@ -55,6 +55,26 @@ afterAll(() => {
   setSpawnImpl(realSpawn);
 });
 
+describe('CommandTTSProvider · 取消信号', () => {
+  it('已 abort 的 signal 立即返回取消且不启动子进程', async () => {
+    let spawned = 0;
+    setSpawnImpl((() => {
+      spawned++;
+      return new EventEmitter();
+    }) as unknown as SpawnFn);
+    const controller = new AbortController();
+    controller.abort();
+    const provider = new CommandTTSProvider();
+    const result = await provider.speak({
+      text: 'cancel me',
+      signal: controller.signal,
+    });
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('取消');
+    expect(spawned).toBe(0);
+  });
+});
+
 if (process.platform === 'win32') {
   describe('CommandTTSProvider · PowerShell 安全传参', () => {
     it('用户文本/voice/输出路径不进入脚本，只经环境变量/临时文件传递', async () => {

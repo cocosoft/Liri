@@ -140,6 +140,27 @@ describe('EdgeTTSProvider · synthesize onClose', () => {
     provider.stop();
   });
 
+  it('已 abort 的 signal 立即返回取消且不建立连接', async () => {
+    const connectSpy = spyOn(edgeTransport, 'wsConnect').mockResolvedValue(
+      {} as WsConnection
+    );
+    restoreSpy = () => connectSpy.mockRestore();
+    const provider = new EdgeTTSProvider();
+    const controller = new AbortController();
+    controller.abort();
+
+    const result = await provider.speak({
+      text: 'cancel me',
+      voice: 'zh-CN-XiaoxiaoNeural',
+      signal: controller.signal,
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('取消');
+    expect(connectSpy).not.toHaveBeenCalled();
+    provider.stop();
+  });
+
   it('空闲连接池按容量上限淘汰旧连接，并按 TTL 丢弃过期连接', () => {
     const provider = new EdgeTTSProvider();
     const internal = provider as unknown as {

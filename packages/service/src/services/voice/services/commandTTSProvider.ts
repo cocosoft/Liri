@@ -141,6 +141,9 @@ export class CommandTTSProvider implements TTSProvider {
    * 合成语音（播放到扬声器）
    */
   async speak(options: TTSSpeakOptions): Promise<TTSSpeakResult> {
+    if (options.signal?.aborted) {
+      return { success: false, error: 'TTS 合成已取消' };
+    }
     const backend = detectCommandBackend();
 
     if (backend === 'none') {
@@ -169,7 +172,8 @@ export class CommandTTSProvider implements TTSProvider {
             options.text,
             tempFile,
             options.voice,
-            options.speed
+            options.speed,
+            options.signal
           );
           const audioData = readFileSync(tempFile);
 
@@ -219,6 +223,9 @@ export class CommandTTSProvider implements TTSProvider {
   async save(
     options: TTSSpeakOptions & { filename: string }
   ): Promise<TTSSpeakResult> {
+    if (options.signal?.aborted) {
+      return { success: false, error: 'TTS 合成已取消' };
+    }
     const backend = detectCommandBackend();
 
     if (backend === 'none') {
@@ -234,7 +241,8 @@ export class CommandTTSProvider implements TTSProvider {
         options.text,
         options.filename,
         options.voice,
-        options.speed
+        options.speed,
+        options.signal
       );
 
       const durationEstimate = this.estimateDuration(
@@ -269,9 +277,11 @@ export class CommandTTSProvider implements TTSProvider {
     text: string,
     filename: string,
     voice?: string,
-    speed?: number
+    speed?: number,
+    signal?: AbortSignal
   ): Promise<void> {
     return new Promise((resolve, reject) => {
+      const spawnOptions = signal ? { signal } : undefined;
       switch (backend) {
         case 'powershell':
           this.saveWithPowerShell(
@@ -280,7 +290,8 @@ export class CommandTTSProvider implements TTSProvider {
             resolve,
             reject,
             voice,
-            speed
+            speed,
+            signal
           );
           break;
 
@@ -289,7 +300,7 @@ export class CommandTTSProvider implements TTSProvider {
           if (voice) args.push('-v', voice);
           if (speed && speed !== 1.0)
             args.push('-r', String(Math.round(speed * 100)));
-          const proc = getSpawnImpl()('say', args);
+          const proc = getSpawnImpl()('say', args, spawnOptions);
           proc.on('close', (code) => {
             if (code === 0) resolve();
             else reject(new Error(`say 保存退出码: ${code}`));
@@ -302,7 +313,7 @@ export class CommandTTSProvider implements TTSProvider {
           const args = ['-w', filename, text];
           if (voice && voice !== 'default') args.unshift('-v', voice);
           if (speed) args.unshift('-s', String(Math.round(speed * 175)));
-          const proc = getSpawnImpl()('espeak', args);
+          const proc = getSpawnImpl()('espeak', args, spawnOptions);
           proc.on('close', (code) => {
             if (code === 0) resolve();
             else reject(new Error(`espeak 保存退出码: ${code}`));
@@ -316,7 +327,7 @@ export class CommandTTSProvider implements TTSProvider {
           const festivalScript = `(tts_text "${escaped}" nil '${filename}')`;
           const tmpFile = join(tmpdir(), `festival-${randomUUID()}.scm`);
           writeFileSync(tmpFile, festivalScript);
-          const proc = getSpawnImpl()('festival', ['-b', tmpFile]);
+          const proc = getSpawnImpl()('festival', ['-b', tmpFile], spawnOptions);
           proc.on('close', (code) => {
             try {
               unlinkSync(tmpFile);
@@ -352,7 +363,8 @@ export class CommandTTSProvider implements TTSProvider {
     resolve: () => void,
     reject: (error: Error) => void,
     voice?: string,
-    speed?: number
+    speed?: number,
+    signal?: AbortSignal
   ): void {
     const textFile = join(tmpdir(), `liri-tts-save-${randomUUID()}.txt`);
     try {
@@ -391,6 +403,7 @@ export class CommandTTSProvider implements TTSProvider {
                 ? String(Math.round((speed - 1) * 10))
                 : '',
           },
+          ...(signal ? { signal } : {}),
         }
       );
       const cleanup = (): void => {

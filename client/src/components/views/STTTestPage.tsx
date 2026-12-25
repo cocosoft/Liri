@@ -477,7 +477,7 @@ function STTTestPage() {
     voiceService
       .getProviders()
       .then((list) => setProviders(list.map((p) => p)))
-      .catch(() => setProviders(["local", "cloud", "stream"]));
+      .catch(() => setProviders(["local", "sensevoice", "cloud", "stream"]));
   }, []);
 
   // S3.4: 同步播放速度到 audio 元素

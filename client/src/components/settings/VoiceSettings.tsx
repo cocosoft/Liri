@@ -115,7 +115,7 @@ function VoiceSettings({ isDark }: VoiceSettingsProps) {
       .then(setSttProviders)
       .catch(() => {
         // 加载失败时使用默认列表
-        setSttProviders(["local", "cloud", "stream"]);
+        setSttProviders(["local", "sensevoice", "cloud", "stream"]);
       });
   }, []);
 

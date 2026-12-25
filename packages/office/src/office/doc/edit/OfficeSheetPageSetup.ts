@@ -2,7 +2,8 @@
  * xlsx 工作表页面设置（原生 OOXML，2026-12-25 二十二批）：
  * - op=set_sheet_page_setup props { sheet?, orientation?, paper_size?,
  *   margin_top?, margin_bottom?, margin_left?, margin_right?（cm）,
- *   fit_to_width?, fit_to_height?, header?, footer? }
+ *   fit_to_width?, fit_to_height?, header?, footer?,
+ *   print_gridlines?, center_horizontally?, center_vertically? }
  * - 更新/创建 worksheet 的 pageMargins（英寸）、pageSetup（orientation/paperSize/
  *   fitToWidth/fitToHeight）与 headerFooter（oddHeader/oddFooter），保留既有其他属性
  *   并按 OOXML 顺序插入；fit_* 同时确保 sheetPr/pageSetUpPr@fitToPage="1"。
@@ -45,6 +46,10 @@ const HEADER_FOOTER_PATTERN =
   /<headerFooter\b[^>]*\/>|<headerFooter\b[^>]*>[\s\S]*?<\/headerFooter>/;
 const AFTER_HEADER_FOOTER_TAG =
   /<(?:rowBreaks|colBreaks|customProperties|cellWatches|ignoredErrors|smartTags|drawing|legacyDrawing|drawingHF|picture|oleObjects|controls|webPublishItems|tableParts|extLst)\b/;
+const PRINT_OPTIONS_PATTERN =
+  /<printOptions\b[^>]*\/>|<printOptions\b[^>]*>[\s\S]*?<\/printOptions>/;
+const AFTER_PRINT_OPTIONS_TAG =
+  /<(?:pageMargins|pageSetup|headerFooter|rowBreaks|colBreaks|customProperties|cellWatches|ignoredErrors|smartTags|drawing|legacyDrawing|drawingHF|picture|oleObjects|controls|webPublishItems|tableParts|extLst)\b/;
 const HEADER_FOOTER_ORDER = [
   'oddHeader',
   'oddFooter',
@@ -273,6 +278,27 @@ export function setXlsxSheetPageSetup(
       }
       footer = props.footer;
     }
+    let printGridlines: boolean | undefined;
+    let centerHorizontally: boolean | undefined;
+    let centerVertically: boolean | undefined;
+    for (const key of [
+      'print_gridlines',
+      'center_horizontally',
+      'center_vertically',
+    ] as const) {
+      if (props[key] === undefined) continue;
+      if (typeof props[key] !== 'boolean') {
+        return { ok: false, reason: `${key} 必须是布尔值` };
+      }
+      const value = props[key] as boolean;
+      if (key === 'print_gridlines') printGridlines = value;
+      else if (key === 'center_horizontally') centerHorizontally = value;
+      else centerVertically = value;
+    }
+    const hasPrintOptions =
+      printGridlines !== undefined ||
+      centerHorizontally !== undefined ||
+      centerVertically !== undefined;
     const hasHeaderFooter = header !== undefined || footer !== undefined;
     const hasMargins = Object.keys(margins).length > 0;
     const hasSetup =
@@ -280,11 +306,11 @@ export function setXlsxSheetPageSetup(
       paperCode !== undefined ||
       fitToWidth !== undefined ||
       fitToHeight !== undefined;
-    if (!hasMargins && !hasSetup && !hasHeaderFooter) {
+    if (!hasMargins && !hasSetup && !hasHeaderFooter && !hasPrintOptions) {
       return {
         ok: false,
         reason:
-          'set_sheet_page_setup 至少需要提供 orientation / paper_size / margin_* / fit_to_width / fit_to_height / header / footer 之一',
+          'set_sheet_page_setup 至少需要提供 orientation / paper_size / margin_* / fit_to_width / fit_to_height / header / footer / print_gridlines / center_horizontally / center_vertically 之一',
       };
     }
     const sheetProp = parseSheetNameProp(props);
@@ -420,6 +446,37 @@ export function setXlsxSheetPageSetup(
       }
     }
 
+    if (hasPrintOptions) {
+      const existing = PRINT_OPTIONS_PATTERN.exec(sheetXml);
+      let tag = existing
+        ? (/^<printOptions\b[^>]*>/.exec(existing[0])?.[0] ?? '<printOptions/>')
+        : '<printOptions/>';
+      if (!/\/\s*>$/.test(tag)) tag = tag.replace(/>$/, '/>');
+      if (printGridlines !== undefined) {
+        tag = setXmlAttr(tag, 'gridLines', printGridlines ? '1' : '0');
+      }
+      if (centerHorizontally !== undefined) {
+        tag = setXmlAttr(
+          tag,
+          'horizontalCentered',
+          centerHorizontally ? '1' : '0'
+        );
+      }
+      if (centerVertically !== undefined) {
+        tag = setXmlAttr(tag, 'verticalCentered', centerVertically ? '1' : '0');
+      }
+      if (existing) {
+        sheetXml =
+          sheetXml.slice(0, existing.index) +
+          tag +
+          sheetXml.slice(existing.index + existing[0].length);
+      } else {
+        const inserted = insertAtAnchor(sheetXml, AFTER_PRINT_OPTIONS_TAG, tag);
+        if (!inserted.ok) return inserted;
+        sheetXml = inserted.xml;
+      }
+    }
+
     const out = rewriteZipEntries(
       buffer,
       new Map([[resolved.partPath, Buffer.from(sheetXml, 'utf8')]])
@@ -433,6 +490,9 @@ export function setXlsxSheetPageSetup(
     if (fitToHeight !== undefined) changes.push(`适配高 ${fitToHeight} 页`);
     if (header !== undefined) changes.push(header ? '页眉' : '清除页眉');
     if (footer !== undefined) changes.push(footer ? '页脚' : '清除页脚');
+    if (printGridlines === true) changes.push('打印网格线');
+    if (centerHorizontally === true) changes.push('水平居中');
+    if (centerVertically === true) changes.push('垂直居中');
     for (const [side, key] of marginKeys) {
       const cm = margins[side];
       if (cm !== undefined) changes.push(`${key} ${cm}cm`);

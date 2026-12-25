@@ -4,7 +4,7 @@
  * alignment / color / font_size / font_name / line_spacing / space_before / space_after /
  * left_indent / right_indent / first_line_indent / paragraph_shading /
  * paragraph_border_style / paragraph_border_color / paragraph_border_size /
- * page_break_before / keep_with_next / keep_lines_together / vertical_align。
+ * page_break_before / keep_with_next / keep_lines_together / vertical_align / all_caps / small_caps。
  */
 import { ZipArchive } from '@openliri/infra/media/doc/zipArchive';
 import {
@@ -48,6 +48,8 @@ interface ParagraphFormatSpec {
   keepWithNext?: boolean;
   keepLinesTogether?: boolean;
   verticalAlign?: 'baseline' | 'superscript' | 'subscript';
+  allCaps?: boolean;
+  smallCaps?: boolean;
 }
 
 export const PPR_ORDER = [
@@ -352,6 +354,15 @@ function parseFormatSpec(
       any = true;
     }
   }
+  for (const key of ['all_caps', 'small_caps'] as const) {
+    const parsed = readBooleanProp(props, key);
+    if (!parsed.ok) return parsed;
+    if (parsed.value !== undefined) {
+      if (key === 'all_caps') spec.allCaps = parsed.value;
+      else spec.smallCaps = parsed.value;
+      any = true;
+    }
+  }
   for (const key of [
     'page_break_before',
     'keep_with_next',
@@ -497,7 +508,7 @@ function parseFormatSpec(
     return {
       ok: false,
       reason:
-        'format_paragraph 至少需要提供 bold / italic / underline / strike / highlight_color / alignment / color / font_size / font_name / line_spacing / space_before / space_after / left_indent / right_indent / first_line_indent / paragraph_shading / paragraph_border_style / paragraph_border_color / paragraph_border_size / page_break_before / keep_with_next / keep_lines_together / vertical_align 之一',
+        'format_paragraph 至少需要提供 bold / italic / underline / strike / highlight_color / alignment / color / font_size / font_name / line_spacing / space_before / space_after / left_indent / right_indent / first_line_indent / paragraph_shading / paragraph_border_style / paragraph_border_color / paragraph_border_size / page_break_before / keep_with_next / keep_lines_together / vertical_align / all_caps / small_caps 之一',
     };
   }
   return { ok: true, spec };
@@ -767,7 +778,7 @@ function applyRunFormatting(runXml: string, spec: ParagraphFormatSpec): string {
     rPrEnd = existing.index + full.length;
   }
   const setOrRemove = (
-    tagName: 'w:b' | 'w:i' | 'w:u' | 'w:strike',
+    tagName: 'w:b' | 'w:i' | 'w:u' | 'w:strike' | 'w:caps' | 'w:smallCaps',
     value: boolean | undefined,
     enabledXml: string
   ): void => {
@@ -782,6 +793,8 @@ function applyRunFormatting(runXml: string, spec: ParagraphFormatSpec): string {
   setOrRemove('w:i', spec.italic, '<w:i/>');
   setOrRemove('w:u', spec.underline, '<w:u w:val="single"/>');
   setOrRemove('w:strike', spec.strike, '<w:strike/>');
+  setOrRemove('w:caps', spec.allCaps, '<w:caps/>');
+  setOrRemove('w:smallCaps', spec.smallCaps, '<w:smallCaps/>');
   if (spec.verticalAlign !== undefined) {
     if (spec.verticalAlign === 'baseline') {
       rPrInner = removeChildTags(rPrInner, 'w:vertAlign');

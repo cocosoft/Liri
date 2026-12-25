@@ -48,6 +48,16 @@ export interface NoteCaptureInput {
   sessionId: string;
 }
 
+export interface NoteExtractorCandidate {
+  title?: string;
+  content: string;
+}
+
+/** 可替换的结构化抽取器（如 LLM）；返回空数组表示本轮无可沉淀内容 */
+export type NoteExtractor = (
+  input: NoteCaptureInput
+) => Promise<NoteExtractorCandidate[] | null>;
+
 export type NoteCaptureReason =
   | 'disabled'
   | 'no-signal'
@@ -73,6 +83,8 @@ export interface NoteCaptureDeps {
   quickNotesDir?: string;
   /** 覆盖自动笔记保留上限（测试用） */
   maxAutoNotes?: number;
+  /** 可选结构化抽取器（LLM）；缺省使用显式信号规则抽取 */
+  extract?: NoteExtractor;
 }
 
 /** 同目录串行锁：避免并发轮末捕获在 去重→写入→淘汰 之间竞争 */
@@ -347,8 +359,31 @@ export async function captureTurnNote(
   if (!enabled) {
     return { captured: false, reason: 'disabled' };
   }
-  if (!hasCaptureSignal(input.userContent, input.assistantContent)) {
-    return { captured: false, reason: 'no-signal' };
+  let title: string;
+  let body: string;
+  if (deps.extract) {
+    const candidates = await deps.extract(input);
+    const first = (candidates ?? []).find(
+      (candidate) =>
+        candidate &&
+        typeof candidate.content === 'string' &&
+        candidate.content.trim().length > 0
+    );
+    if (!first) {
+      return { captured: false, reason: 'no-signal' };
+    }
+    const rawTitle = first.title?.trim() || deriveTitle(input.userContent);
+    title = redactSecrets(rawTitle.slice(0, 80)) || '自动笔记';
+    body = redactSecrets(first.content.trim()).slice(0, MAX_CAPTURE_CHARS);
+  } else {
+    if (!hasCaptureSignal(input.userContent, input.assistantContent)) {
+      return { captured: false, reason: 'no-signal' };
+    }
+    title = redactSecrets(deriveTitle(input.userContent));
+    const rawBody = [input.userContent.trim(), input.assistantContent.trim()]
+      .filter((part) => part.length > 0)
+      .join('\n\n---\n\n');
+    body = redactSecrets(rawBody).slice(0, MAX_CAPTURE_CHARS);
   }
 
   const notesDir = deps.notesDir ?? resolveDataSubDir('notebooks');
@@ -367,11 +402,6 @@ export async function captureTurnNote(
       : DEFAULT_MAX_AUTO_NOTES;
 
   return withDirLock(notesDir, async () => {
-    const title = redactSecrets(deriveTitle(input.userContent));
-    const rawBody = [input.userContent.trim(), input.assistantContent.trim()]
-      .filter((part) => part.length > 0)
-      .join('\n\n---\n\n');
-    const body = redactSecrets(rawBody).slice(0, MAX_CAPTURE_CHARS);
     const contentHash = hashNormalized(body);
 
     const existing = await collectExistingNoteTexts(notesDir, quickNotesDir);

@@ -33,7 +33,7 @@
  *   └── xref.yaml        双向链接契约
  */
 
-import { readFileSync, existsSync, mkdirSync, writeFileSync } from 'fs';
+import { readFileSync, existsSync } from 'fs';
 import { join } from 'path';
 import { load } from 'js-yaml';
 import { getLogger } from '@openliri/infra/monitoring';
@@ -44,6 +44,11 @@ import {
 } from '@openliri/infra/environment';
 import type { ValidationResult } from '@openliri/infra/common/types';
 import type { ConstraintStrength } from '../rule/types';
+import { ensureDefaultSchemas } from './defaultSchemas';
+import {
+  validateRecordSchema,
+  validateEntitySchema,
+} from './schemaValidator';
 
 const logger = getLogger('knowledge:schema:schemaLoader');
 
@@ -219,7 +224,7 @@ export class SchemaLoader {
    * @returns SchemaContainer（entities / edges / xref）
    */
   async loadAll(): Promise<SchemaContainer> {
-    this.ensureDefaults();
+    ensureDefaultSchemas(this.schemaDir);
 
     const entities = await this.loadEntities();
     const edges = await this.loadEdges();
@@ -449,253 +454,25 @@ export class SchemaLoader {
    * @param schema 记录类型 schema（loadRecords 获得）
    * @param data 待校验的数据
    */
+  /**
+   * 校验数据是否符合某记录类型 schema（K2）
+   * 必填 + 类型 + 值域（enum/regex/range）+ 主键非空
+   */
   validateRecord(
     schema: RecordSchema,
     data: Record<string, unknown>
   ): ValidationResult {
-    const errors: string[] = [];
-    const pkDef = schema.fields[schema.primaryKey];
-
-    if (!pkDef) {
-      return {
-        valid: false,
-        errors: [
-          `${schema.type}: primaryKey "${schema.primaryKey}" 未在 fields 中定义`,
-        ],
-      };
-    }
-
-    for (const [fieldName, fieldDef] of Object.entries(schema.fields)) {
-      const value = data[fieldName];
-
-      // 必填字段检查（主键必填在字段级由 required 表达，此处再兜底主键）
-      const required = fieldDef.required || fieldName === schema.primaryKey;
-      if (required && (value === undefined || value === null || value === '')) {
-        errors.push(`${schema.type}.${fieldName}: 必填字段缺失`);
-        continue;
-      }
-
-      // 类型 + 值域检查（有值时）
-      if (value !== undefined && value !== null) {
-        if (!this.checkType(value, fieldDef.type)) {
-          errors.push(
-            `${schema.type}.${fieldName}: 类型不匹配，期望 ${fieldDef.type}`
-          );
-          continue;
-        }
-        const domainError = this.checkValueDomain(value, fieldDef);
-        if (domainError) {
-          errors.push(`${schema.type}.${fieldName}: ${domainError}`);
-        }
-      }
-    }
-
-    return { valid: errors.length === 0, errors };
-  }
-
-  /**
-   * 值域校验（enum / regex / range），通过返回 null，失败返回描述
-   */
-  private checkValueDomain(value: unknown, def: FieldDef): string | null {
-    if (def.enum && def.enum.length > 0) {
-      if (!def.enum.includes(String(value))) {
-        return `值域校验失败，必须属于: ${def.enum.join(' | ')}`;
-      }
-    }
-    if (def.regex && typeof value === 'string') {
-      try {
-        if (!new RegExp(def.regex).test(value)) {
-          return `正则校验失败，格式需匹配: ${def.regex}（实际值: ${value.slice(0, 40)}）`;
-        }
-      } catch {
-        return `schema 定义的正则无效: ${def.regex}`;
-      }
-    }
-    if (def.range && typeof value === 'number') {
-      if (def.range.min !== undefined && value < def.range.min) {
-        return `超出范围下限，最小 ${def.range.min}`;
-      }
-      if (def.range.max !== undefined && value > def.range.max) {
-        return `超出范围上限，最大 ${def.range.max}`;
-      }
-    }
-    return null;
+    return validateRecordSchema(schema, data);
   }
 
   /**
    * 校验数据是否符合某实体类型的 schema
-   * @param kind 实体类型标识
-   * @param data 待校验的数据
-   * @param entityMap 实体类型映射（从 loadAll/loadEntities 获得）
-   * @returns 校验结果
    */
   validateEntity(
     kind: string,
     data: Record<string, unknown>,
     entityMap: Map<string, EntitySchema>
   ): ValidationResult {
-    const schema = entityMap.get(kind);
-    if (!schema) {
-      return { valid: false, errors: [`未知实体类型: ${kind}`] };
-    }
-
-    const errors: string[] = [];
-
-    for (const [fieldName, fieldDef] of Object.entries(schema.fields)) {
-      const value = data[fieldName];
-
-      // 必填字段检查
-      if (
-        fieldDef.required &&
-        (value === undefined || value === null || value === '')
-      ) {
-        errors.push(`${kind}.${fieldName}: 必填字段缺失`);
-        continue;
-      }
-
-      // 类型 + 值域检查（有值时）
-      if (value !== undefined && value !== null) {
-        if (!this.checkType(value, fieldDef.type)) {
-          errors.push(
-            `${kind}.${fieldName}: 类型不匹配，期望 ${fieldDef.type}`
-          );
-          continue;
-        }
-        const domainError = this.checkValueDomain(value, fieldDef);
-        if (domainError) {
-          errors.push(`${kind}.${fieldName}: ${domainError}`);
-        }
-      }
-    }
-
-    return { valid: errors.length === 0, errors };
-  }
-
-  /**
-   * 校验值的类型
-   */
-  private checkType(value: unknown, expected: string): boolean {
-    switch (expected) {
-      case 'string':
-        return typeof value === 'string';
-      case 'number':
-        return typeof value === 'number';
-      case 'boolean':
-        return typeof value === 'boolean';
-      case 'array':
-        return Array.isArray(value);
-      case 'object':
-        return (
-          typeof value === 'object' && value !== null && !Array.isArray(value)
-        );
-      case 'date':
-        return value instanceof Date || !isNaN(Date.parse(String(value)));
-      default:
-        return true;
-    }
-  }
-
-  /**
-   * 确保默认 schema 文件存在
-   * 首次调用时在 schema 目录下创建开箱即用的 YAML 定义
-   */
-  private ensureDefaults(): void {
-    if (existsSync(this.schemaDir)) return;
-
-    mkdirSync(this.schemaDir, { recursive: true });
-
-    // entities.yaml
-    const entitiesYaml = `# 实体类型定义 — 开箱即用
-entities:
-  - kind: note
-    displayName: 笔记
-    description: 笔记/文档
-    fields:
-      title:        { type: string,  required: true,  description: 标题 }
-      content:      { type: string,  required: true,  description: 正文 }
-      tags:         { type: array,   required: false, description: 标签列表 }
-      created_at:   { type: date,    required: false, description: 创建时间 }
-      updated_at:   { type: date,    required: false, description: 更新时间 }
-
-  - kind: person
-    displayName: 人物
-    description: 人物/角色
-    fields:
-      name:         { type: string,  required: true,  description: 姓名 }
-      alias:        { type: string,  required: false, description: 别名 }
-      role:         { type: string,  required: false, description: 角色/身份 }
-      tags:         { type: array,   required: false, description: 标签列表 }
-
-  - kind: project
-    displayName: 项目
-    description: 项目/任务
-    fields:
-      name:         { type: string,  required: true,  description: 项目名称 }
-      status:       { type: string,  required: false, description: 状态 }
-      priority:     { type: string,  required: false, description: 优先级 }
-      tags:         { type: array,   required: false, description: 标签列表 }
-
-  - kind: topic
-    displayName: 话题
-    description: 话题/主题
-    fields:
-      name:         { type: string,  required: true,  description: 话题名称 }
-      summary:      { type: string,  required: false, description: 摘要 }
-      tags:         { type: array,   required: false, description: 标签列表 }
-`;
-    writeFileSync(join(this.schemaDir, 'entities.yaml'), entitiesYaml, 'utf-8');
-
-    // edges.yaml
-    const edgesYaml = `# 关系类型定义 — 开箱即用
-edges:
-  - type: relates_to
-    displayName: 关联到
-    endpoints: { from: note, to: note }
-    direction: symmetric
-    attributes:
-      weight: { type: number, required: false, description: 关联强度 }
-
-  - type: mentions
-    displayName: 提及
-    endpoints: { from: note, to: person }
-    direction: directed
-    attributes:
-      context: { type: string, required: false, description: 上下文 }
-
-  - type: created_by
-    displayName: 创建者
-    endpoints: { from: note, to: person }
-    direction: directed
-
-  - type: part_of
-    displayName: 属于
-    endpoints: { from: note, to: project }
-    direction: directed
-
-  - type: wiki_link
-    displayName: Wiki 链接
-    description: 知识库页面间的 [[link]] 双向链接
-    endpoints: { from: note, to: note }
-    direction: symmetric
-    attributes:
-      source: { type: string, required: false, description: 来源标识 }
-`;
-    writeFileSync(join(this.schemaDir, 'edges.yaml'), edgesYaml, 'utf-8');
-
-    // xref.yaml
-    const xrefYaml = `# 双向链接契约 — 开箱即用
-xref:
-  - from: mentions
-    to: created_by
-    auto: true
-    bidirectional: true
-  - from: relates_to
-    to: relates_to
-    auto: true
-    bidirectional: true
-`;
-    writeFileSync(join(this.schemaDir, 'xref.yaml'), xrefYaml, 'utf-8');
-
-    logger.info('默认 schema 文件已创建', { path: this.schemaDir });
+    return validateEntitySchema(kind, data, entityMap);
   }
 }

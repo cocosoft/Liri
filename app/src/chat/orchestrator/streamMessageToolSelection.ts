@@ -81,6 +81,8 @@ export interface ToolSelectionInput {
    * 使「可见 == 可执行」。缺省 / `false` ⇒ 零行为变更。
    */
   untrustedOrigin?: boolean;
+  /** 2026-12-26（DSH sidechat）：侧会话只读工具面 */
+  sideChat?: boolean;
   /**
    * C2（2026-11-21，治理方案 v3 §14.1）：**运行时工具面档位**（`settings.toolSurface`）。
    *
@@ -231,7 +233,9 @@ export function selectToolsForTurn(
   // T25-07 可见面收敛（2026-11-10）：执行层会拒绝渠道会话的副作用工具 ⇒ 可见面同口径收敛，
   // 避免模型反复尝试被拒工具（连续失败 ⇒ 断路器 ⇒ 整轮判失败）。判据复用 `tools/toolEffects.ts`
   // 的**唯一事实源**，与 `ToolExecutionService` 逐条一致；不受 `tool_search` 补回影响（后置过滤）。
-  const visibleTools = input.untrustedOrigin
+  const restrictSideEffects =
+    input.untrustedOrigin === true || input.sideChat === true;
+  const visibleTools = restrictSideEffects
     ? filteredTools.filter(
         (t) => !isBlockedForUntrustedOrigin(t.function?.name ?? '')
       )

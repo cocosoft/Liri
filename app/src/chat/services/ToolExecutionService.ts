@@ -882,6 +882,7 @@ export class ToolExecutionService {
     const preflight = evaluateToolPreflight({
       toolCall,
       isUntrustedSession: () => this._isUntrustedSession(req.sessionId),
+      isSideChatSession: () => this._isSideChatSession(req.sessionId),
     });
     if (preflight) return this._toSubcallOutcome(preflight);
 
@@ -1511,6 +1512,13 @@ export class ToolExecutionService {
     return session?.metadata?.['origin'] === 'channel';
   }
 
+  /** 2026-12-26（DSH sidechat）：该会话是否为只读侧会话 */
+  private _isSideChatSession(sessionId?: string): boolean {
+    if (!sessionId) return false;
+    const session = this.deps.chatSessions.get(sessionId);
+    return session?.metadata?.['sideChat'] === true;
+  }
+
   private async _executeInternal(
     toolCall: ToolCall,
     // 2026-08-24 进度链路打通：透传 onProgress 到 registry.executeTool → tool.execute
@@ -1538,6 +1546,7 @@ export class ToolExecutionService {
     const preflightResult = evaluateToolPreflight({
       toolCall,
       isUntrustedSession: () => this._isUntrustedSession(toolCall.sessionId),
+      isSideChatSession: () => this._isSideChatSession(toolCall.sessionId),
     });
     if (preflightResult) return preflightResult;
 

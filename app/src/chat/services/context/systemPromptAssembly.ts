@@ -408,6 +408,17 @@ export async function assembleContextualSystemPrompt(
       )
     );
   }
+  // 2026-12-26（DSH sidechat）：侧会话只读约束（不修改工作区/不调用副作用工具）
+  if ((session.metadata as Record<string, unknown> | undefined)?.sideChat === true) {
+    extraDynamicSections.push(
+      DANGEROUS_uncachedSystemPromptSection(
+        'sideChatPolicy',
+        () =>
+          '## 侧会话只读约束\n这是一个侧会话（side chat），仅用于临时讨论与只读查询。不要修改工作区文件，也不要调用任何有副作用的工具；如需实施变更，请告知用户回到主会话继续。',
+        '侧会话标记随会话变化'
+      )
+    );
+  }
   if (imageContextText) {
     extraDynamicSections.push(
       DANGEROUS_uncachedSystemPromptSection(

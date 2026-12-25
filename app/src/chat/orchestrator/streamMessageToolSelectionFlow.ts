@@ -104,6 +104,7 @@ export function selectAndObserveToolDefinitions(
       options?.metadata?.untrustedOrigin === true);
   // C2（2026-11-21，治理方案 v3 §14.1）：运行时工具面档位 —— **仅在非重放分支读**
   //（重放工具面必须恒等于落盘快照；`settings.toolSurface` 改动不得影响历史回放）。
+  const sideChat = sessionMeta?.sideChat === true;
   const surface =
     options?.forcedVisibleTools === undefined
       ? readToolSurfaceProfile()
@@ -119,6 +120,7 @@ export function selectAndObserveToolDefinitions(
     hasImages,
     profile,
     ...(untrustedOrigin ? { untrustedOrigin } : {}),
+    ...(sideChat ? { sideChat: true } : {}),
     // P2（2026-10-16，方案 §3.3/§3.4）：用户可见性覆写（`settings.tools`，三态）——
     // **仅在非重放分支读**：重放工具面必须恒等于落盘快照（`✅-4`，方案 R6）；
     // 空表 / 未配置 ⇒ `applyToolVisibilityOverrides` 恒等 ⇒ 零行为变更。

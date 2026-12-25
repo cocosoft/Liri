@@ -60,6 +60,7 @@ import BatchAnalysisDialog from "./media/BatchAnalysisDialog";
 import type { BatchAnalysisOptions } from "./media/useBatchAnalysis";
 import ComparePanel from "./media/ComparePanel";
 import ContextMenu from "./media/ContextMenu";
+import MediaToolbar from "./media/MediaToolbar";
 import ImageAnalysisDialog from "./media/ImageAnalysisDialog";
 import type { ImageAnalysisOptions } from "./media/ImageAnalysisDialog";
 import VideoAnalysisDialog from "./media/VideoAnalysisDialog";
@@ -209,6 +210,7 @@ function MediaPage() {
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState(0);
   const [filterType, setFilterType] = useState<FilterType>("all");
+  const [onlyAnalyzed, setOnlyAnalyzed] = useState(false);
   const [sortBy, setSortBy] = useState<SortBy>("date_desc");
   const [viewMode, setViewMode] = useState<"masonry" | "grid">("masonry");
   const [videoMeta, setVideoMeta] = useState<VideoMeta | null>(null);
@@ -357,6 +359,9 @@ function MediaPage() {
     } else if (filterType !== "all") {
       items = items.filter((item) => item.type === filterType);
     }
+    if (onlyAnalyzed) {
+      items = items.filter((item) => analysisSearchIndex.has(item.id));
+    }
 
     // P0-1（2026-08-26）：关键词 + 日期范围过滤（前端）
     const keyword = searchParams.keyword.trim().toLowerCase();
@@ -410,6 +415,7 @@ function MediaPage() {
     searchParams.keyword,
     searchParams.dateRange,
     analysisSearchIndex,
+    onlyAnalyzed,
   ]);
 
   // ──── 类型计数 ────
@@ -1281,6 +1287,8 @@ function MediaPage() {
               params={searchParams}
               onChange={setSearchParams}
               onRefresh={loadGallery}
+              onlyAnalyzed={onlyAnalyzed}
+              onToggleOnlyAnalyzed={() => setOnlyAnalyzed((prev) => !prev)}
             />
 
             {/* 类型筛选 + 排序 + 视图切换 */}
@@ -1367,83 +1375,23 @@ function MediaPage() {
             </div>
 
             {/* 上传 + 批量操作栏 */}
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => setShowUpload(!showUpload)}
-                className={`inline-flex items-center gap-1 rounded px-2 py-1 text-xs transition-colors ${
-                  showUpload
-                    ? "bg-blue-500 text-white"
-                    : isDark
-                      ? "text-gray-400 hover:bg-gray-700"
-                      : "text-gray-500 hover:bg-gray-100"
-                }`}
-              >
-                ⬆️ {t("media.uploadLabel")}
-              </button>
-
-              <button
-                onClick={() => {
-                  setBatchMode(!batchMode);
-                  setSelectedIds(new Set());
-                }}
-                className={`inline-flex items-center gap-1 rounded px-2 py-1 text-xs transition-colors ${
-                  batchMode
-                    ? "bg-blue-500 text-white"
-                    : isDark
-                      ? "text-gray-400 hover:bg-gray-700"
-                      : "text-gray-500 hover:bg-gray-100"
-                }`}
-              >
-                ☑️ {t("media.batchLabel")}
-                {selectedIds.size > 0 && ` (${selectedIds.size})`}
-              </button>
-
-              {batchAnalysis.entries.length > 0 && (
-                <button
-                  onClick={batchAnalysis.reopen}
-                  className={`inline-flex items-center gap-1 rounded px-2 py-1 text-xs transition-colors ${
-                    isDark
-                      ? "text-gray-400 hover:bg-gray-700"
-                      : "text-gray-500 hover:bg-gray-100"
-                  }`}
-                >
-                  🕘 {t("media.batchHistory")} ({batchAnalysis.entries.length})
-                </button>
-              )}
-
-              <button
-                onClick={() => setDiagnosticsOpen(true)}
-                className={`inline-flex items-center gap-1 rounded px-2 py-1 text-xs transition-colors ${
-                  isDark
-                    ? "text-gray-400 hover:bg-gray-700"
-                    : "text-gray-500 hover:bg-gray-100"
-                }`}
-              >
-                🩺 {t("image.diagnosticsResult")}
-              </button>
-
-              {batchMode && selectedIds.size > 0 && (
-                <>
-                  <button
-                    onClick={() => setBatchDialogOpen(true)}
-                    disabled={batchAnalysis.running}
-                    className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 disabled:opacity-40"
-                  >
-                    🔍{" "}
-                    {batchAnalysis.running
-                      ? t("media.batchAnalyzing")
-                      : t("media.batchAnalyze")}
-                  </button>
-                  <button
-                    onClick={handleBatchDelete}
-                    className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20"
-                  >
-                    🗑️ {t("media.deleteSelected")}
-                  </button>
-                </>
-              )}
-            </div>
-
+            <MediaToolbar
+              isDark={isDark}
+              showUpload={showUpload}
+              onToggleUpload={() => setShowUpload(!showUpload)}
+              batchMode={batchMode}
+              selectedCount={selectedIds.size}
+              onToggleBatchMode={() => {
+                setBatchMode(!batchMode);
+                setSelectedIds(new Set());
+              }}
+              historyCount={batchAnalysis.entries.length}
+              onReopenHistory={batchAnalysis.reopen}
+              onOpenDiagnostics={() => setDiagnosticsOpen(true)}
+              batchRunning={batchAnalysis.running}
+              onOpenBatchDialog={() => setBatchDialogOpen(true)}
+              onBatchDelete={handleBatchDelete}
+            />
             {/* 上传区域 */}
             {showUpload && <ImageUploadDrop onUploaded={handleUploaded} />}
           </div>

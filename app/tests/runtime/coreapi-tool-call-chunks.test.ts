@@ -8,7 +8,7 @@
 // 判错只表现为「工具卡片缺参数 / 状态文案错 / diff 不产出 / 结果不注入」（不报错）
 // ⇒ 用最小上下文直接驱动两阶段，逐条钉住 pendingEvents 与缓存副作用。
 import { describe, expect, it } from 'bun:test';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { STATUS_TYPE } from '@shared/types';
@@ -16,6 +16,7 @@ import { TOOL_NAME_CONSTANTS } from '@openliri/infra/constants';
 import {
   emitToolCallEnd,
   emitToolCallStart,
+  MAX_WORKSPACE_CHANGE_FILE_BYTES,
   type ToolCallStreamContext,
 } from '../../src/runtime/api/toolCallStreamChunks.js';
 
@@ -310,5 +311,129 @@ describe('emitToolCallEnd', () => {
     );
     expect(session.metadata['projectId']).toBe('existing');
     expect(persisted).toEqual([]);
+  });
+
+  it('doc_generate 成功 ⇒ 登记交付物（主文件 + PDF，added）', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'coreapi-docgen-'));
+    try {
+      const filePath = join(dir, 'report.docx');
+      const pdfPath = join(dir, 'report.pdf');
+      writeFileSync(filePath, 'doc');
+      writeFileSync(pdfPath, '%PDF-');
+      const { ctx, artifacts } = makeCtx();
+      emitToolCallEnd(
+        TOOL_NAME_CONSTANTS.doc_generate,
+        'tc-doc-1',
+        {
+          ok: true,
+          result: {
+            success: true,
+            fileName: 'report.docx',
+            filePath,
+            type: 'docx',
+            size: 3,
+            pdfPath,
+          },
+        },
+        ctx
+      );
+      expect(artifacts).toHaveLength(1);
+      expect(artifacts[0]!.payload).toMatchObject({
+        type: 'report',
+        summary: '生成 report.docx 与 PDF',
+        files: [filePath, pdfPath],
+        change: 'added',
+        afterBytes: 3,
+      });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('office:edit 成功 ⇒ 登记净变化（modified / 字节 / 摘要）；超大文件标 oversized 且不算 diff', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'coreapi-office-edit-'));
+    try {
+      const small = join(dir, 'a.docx');
+      writeFileSync(small, 'hello');
+      const { ctx, artifacts } = makeCtx();
+      emitToolCallEnd(
+        'office:edit',
+        'tc-edit-1',
+        {
+          ok: true,
+          result: {
+            success: true,
+            file: small,
+            saveMode: 'overwrite',
+            overwritten: true,
+            changeSummary: {
+              mode: 'text',
+              summary: '文本级变更：+1 行 / -1 行',
+              beforeBytes: 3,
+              afterBytes: 5,
+            },
+          },
+        },
+        ctx
+      );
+      expect(artifacts).toHaveLength(1);
+      expect(artifacts[0]!.payload).toMatchObject({
+        type: 'report',
+        summary: '编辑 a.docx：文本级变更：+1 行 / -1 行',
+        files: [small],
+        change: 'modified',
+        beforeBytes: 3,
+        afterBytes: 5,
+      });
+      expect(ctx.pendingFileDiffs).toEqual([]);
+
+      const big = join(dir, 'big.docx');
+      writeFileSync(big, Buffer.alloc(MAX_WORKSPACE_CHANGE_FILE_BYTES + 1));
+      const second = makeCtx();
+      emitToolCallEnd(
+        'office:edit',
+        'tc-edit-2',
+        {
+          ok: true,
+          result: {
+            success: true,
+            file: big,
+            saveMode: 'copy',
+            overwritten: false,
+            changeSummary: {
+              mode: 'text',
+              summary: 'x',
+              beforeBytes: 0,
+              afterBytes: MAX_WORKSPACE_CHANGE_FILE_BYTES + 1,
+            },
+          },
+        },
+        second.ctx
+      );
+      expect(second.artifacts).toHaveLength(1);
+      expect(second.artifacts[0]!.payload).toMatchObject({
+        files: [big],
+        change: 'added',
+        oversized: true,
+      });
+      expect(second.ctx.pendingFileDiffs).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('office:edit 失败 ⇒ 不登记交付物', () => {
+    const { ctx, artifacts } = makeCtx();
+    emitToolCallEnd(
+      'office:edit',
+      'tc-edit-fail',
+      {
+        ok: false,
+        message: '失败: OOXML 结构校验失败',
+        result: { success: false, file: '/tmp/never.docx' },
+      },
+      ctx
+    );
+    expect(artifacts).toEqual([]);
   });
 });

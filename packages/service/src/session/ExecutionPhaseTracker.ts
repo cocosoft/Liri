@@ -37,6 +37,16 @@ export interface Artifact {
   summary: string;
   detail?: string;
   files?: string[];
+  /** 阶段 3（2026-12-25）：该产出物对文件的净变更类型（缺省 modified） */
+  change?: 'added' | 'modified' | 'deleted';
+  /** 文件超过变更摘要上限（不读取正文/不算文本 diff，不阻塞交付） */
+  oversized?: boolean;
+  /** 文件变更前字节数（首轮快照；新建文件缺省） */
+  beforeBytes?: number;
+  /** 文件变更后字节数 */
+  afterBytes?: number;
+  /** 附加说明（如 oversized 原因 / 差异摘要） */
+  note?: string;
 }
 
 /** 阶段记录 */
@@ -78,9 +88,17 @@ export interface DeliverableData {
     path: string;
     change: 'added' | 'modified' | 'deleted';
     status: 'pending' | 'verified' | 'failed';
+    /** 阶段 3：超过变更摘要上限（仅登记元数据，不读取正文/不算 diff） */
+    oversized?: boolean;
+    beforeBytes?: number;
+    afterBytes?: number;
+    note?: string;
   }[];
   summary: string;
 }
+
+/** 每轮交付物文件上限（设计 §4.2.4：≤8 条，超出截断并在摘要注明） */
+export const DELIVERABLE_MAX_FILES = 8;
 
 /** 更新回调签名 */
 export type PhaseUpdateCallback = (event: PhaseEvent) => void;
@@ -177,30 +195,63 @@ export class ExecutionPhaseTracker {
     return this.history[this.history.length - 1].progress;
   }
 
-  /** 构建交付物数据（从当前阶段的产出物） */
+  /**
+   * 构建交付物数据（从当前阶段的产出物）
+   *
+   * 阶段 3（2026-12-25）：同一文件在一轮内多次编辑只计一条净变化
+   * （保留首次 change/beforeBytes，合并最新 afterBytes/oversized/note）；
+   * 文件数上限 `DELIVERABLE_MAX_FILES`（≤8），超出截断并在摘要如实注明。
+   */
   buildDeliverableData(): DeliverableData | null {
     const currentRecord = this.history[this.history.length - 1];
     if (!currentRecord || currentRecord.artifacts.length === 0) return null;
 
-    const files: DeliverableData['files'] = [];
+    const fileMap = new Map<string, DeliverableData['files'][number]>();
     const summaryParts: string[] = [];
 
     for (const artifact of currentRecord.artifacts) {
       if (artifact.files) {
         for (const filePath of artifact.files) {
-          files.push({
-            path: filePath,
-            change: 'modified',
-            status: 'pending',
-          });
+          const existing = fileMap.get(filePath);
+          if (!existing) {
+            fileMap.set(filePath, {
+              path: filePath,
+              change: artifact.change ?? 'modified',
+              status: 'pending',
+              ...(artifact.oversized ? { oversized: true } : {}),
+              ...(typeof artifact.beforeBytes === 'number'
+                ? { beforeBytes: artifact.beforeBytes }
+                : {}),
+              ...(typeof artifact.afterBytes === 'number'
+                ? { afterBytes: artifact.afterBytes }
+                : {}),
+              ...(artifact.note ? { note: artifact.note } : {}),
+            });
+          } else {
+            // 净变化合并：change/beforeBytes 取首次触碰，afterBytes/oversized/note 取最新
+            if (artifact.oversized) existing.oversized = true;
+            if (typeof artifact.afterBytes === 'number') {
+              existing.afterBytes = artifact.afterBytes;
+            }
+            if (artifact.note) existing.note = artifact.note;
+          }
         }
       }
-      summaryParts.push(artifact.summary);
+      if (artifact.summary && !summaryParts.includes(artifact.summary)) {
+        summaryParts.push(artifact.summary);
+      }
+    }
+
+    const allFiles = [...fileMap.values()];
+    const files = allFiles.slice(0, DELIVERABLE_MAX_FILES);
+    let summary = summaryParts.join('; ');
+    if (allFiles.length > DELIVERABLE_MAX_FILES) {
+      summary += `（另有 ${allFiles.length - DELIVERABLE_MAX_FILES} 个文件未列出）`;
     }
 
     return {
       files,
-      summary: summaryParts.join('; '),
+      summary,
     };
   }
 

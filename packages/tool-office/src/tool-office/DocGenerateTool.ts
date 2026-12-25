@@ -110,6 +110,8 @@ interface DocGenerateInput {
   fontSize?: number;
   /** 生成后自动渲染第 1 页并附图（仅 docx/xlsx/pptx；默认 false） */
   visual_check?: boolean;
+  /** 生成后自动导出 PDF（仅 docx/xlsx/pptx；默认 false；缺引擎时如实说明未执行） */
+  export_pdf?: boolean;
 }
 
 /** 工具输出 */
@@ -118,6 +120,17 @@ interface DocGenerateOutput {
   filePath: string;
   type: DocType;
   size: number;
+  /** `export_pdf=true` 且导出成功时的 PDF 绝对路径（阶段 3） */
+  pdfPath?: string;
+  /** `export_pdf=true` 但未导出时的原因（如缺少 LibreOffice/Word COM 引擎） */
+  pdfSkippedReason?: string;
+}
+
+/** 测试注入依赖（默认走真实实现） */
+export interface DocGenerateToolDeps {
+  exportPdf?: (
+    filePath: string
+  ) => Promise<{ content: Buffer; bytes: number; missingFonts?: string[] }>;
 }
 
 /**
@@ -135,6 +148,15 @@ const DOC_GENERATE_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
       description: '文档格式：docx / xlsx / pptx / html',
     },
     size: { type: 'number', description: '文件大小（字节）' },
+    pdfPath: {
+      type: 'string',
+      description: '导出 PDF 的路径（export_pdf=true 且导出成功时存在）',
+    },
+    pdfSkippedReason: {
+      type: 'string',
+      description:
+        'export_pdf=true 但未导出 PDF 时的原因（如缺少 LibreOffice/Word COM 引擎）',
+    },
   },
   required: ['fileName', 'filePath', 'type', 'size'],
 };
@@ -240,7 +262,7 @@ export class DocGenerateTool extends BaseTool {
   /** 条件必填（2026-11-23）：content 与 content_file 至少给一个（二者皆空 ⇒ 空文档） */
   override requiredAnyOf = [['content'], ['content_file']] as const;
 
-  constructor() {
+  constructor(private readonly deps: DocGenerateToolDeps = {}) {
     super();
     logger.info('DocGenerateTool 已实例化（将在 AI 工具列表中可见）');
   }
@@ -330,6 +352,14 @@ export class DocGenerateTool extends BaseTool {
       type: 'boolean',
       description:
         '生成后是否自动渲染第 1 页并把页面图附到工具结果，便于直接检查版式（默认 false；仅 docx/xlsx/pptx 生效；需要本机 LibreOffice Kit/soffice/Word COM，缺少引擎时如实说明不伪造图）',
+      required: false,
+      default: false,
+    },
+    {
+      name: 'export_pdf',
+      type: 'boolean',
+      description:
+        '生成后是否自动导出 PDF（默认 false；仅 docx/xlsx/pptx 生效；复用统一导出能力，缺少 LibreOffice/Word COM 等引擎时如实说明未执行，不伪造）',
       required: false,
       default: false,
     },
@@ -613,10 +643,54 @@ export class DocGenerateTool extends BaseTool {
         visualCheckNote = check.note;
       }
 
+      // 阶段 3（2026-12-25）：可选自动导出 PDF（同一导出能力层；缺引擎如实说明未执行）
+      let pdfPath: string | undefined;
+      let pdfSkippedReason: string | undefined;
+      let pdfNote = '';
+      if (params.export_pdf === true) {
+        if (docType === 'html') {
+          pdfSkippedReason = 'html 格式不支持自动导出 PDF';
+          pdfNote = `\n\nPDF 导出未执行：${pdfSkippedReason}`;
+        } else {
+          try {
+            const exporter =
+              this.deps.exportPdf ??
+              (async (inputPath: string) => {
+                const { exportOfficeDocument } = await import(
+                  '@openliri/infra/media/doc/officeExportService'
+                );
+                return exportOfficeDocument(inputPath, 'pdf');
+              });
+            const exported = await exporter(result.filePath);
+            const pdfDest = join(
+              outputDir,
+              `${result.fileName.replace(/\.[^.]+$/, '')}.pdf`
+            );
+            writeFileSync(pdfDest, exported.content);
+            pdfPath = pdfDest;
+            pdfNote = `\n\nPDF 已导出：${pdfDest}（${(exported.bytes / 1024).toFixed(1)} KB）`;
+          } catch (pdfError) {
+            pdfSkippedReason =
+              pdfError instanceof Error ? pdfError.message : String(pdfError);
+            pdfNote = `\n\nPDF 导出未执行：${pdfSkippedReason}`;
+            logger.warn('DocGenerateTool: PDF 导出未执行', {
+              filePath: result.filePath,
+              error: pdfSkippedReason,
+            });
+          }
+        }
+      }
+
+      const finalData: DocGenerateOutput = {
+        ...data,
+        ...(pdfPath ? { pdfPath } : {}),
+        ...(pdfSkippedReason ? { pdfSkippedReason } : {}),
+      };
+
       return {
         success: true,
-        data,
-        output: `文档已生成：${result.fileName}（${(size / 1024).toFixed(1)} KB，格式：${docType}）${cliNote}${ooxmlAdvisoryNote}${visualCheckNote}\n\n${GLOBAL_OUTPUT_RECEIPT_NOTE}`,
+        data: finalData,
+        output: `文档已生成：${result.fileName}（${(size / 1024).toFixed(1)} KB，格式：${docType}）${cliNote}${ooxmlAdvisoryNote}${pdfNote}${visualCheckNote}\n\n${GLOBAL_OUTPUT_RECEIPT_NOTE}`,
         ...(visualCheckImages.length > 0 ? { images: visualCheckImages } : {}),
       };
     } catch (error) {
@@ -636,6 +710,8 @@ export class DocGenerateTool extends BaseTool {
 /**
  * 创建 DocGenerateTool 实例
  */
-export function createDocGenerateTool(): DocGenerateTool {
-  return new DocGenerateTool();
+export function createDocGenerateTool(
+  deps: DocGenerateToolDeps = {}
+): DocGenerateTool {
+  return new DocGenerateTool(deps);
 }

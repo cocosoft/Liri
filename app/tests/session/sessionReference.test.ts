@@ -3,6 +3,7 @@ import {
   buildSessionReferenceContext,
   decodeSessionReferenceUri,
   encodeSessionReferenceUri,
+  estimateReferenceTokens,
   formatSessionReferenceMention,
   parseSessionReferenceText,
   SESSION_REFERENCE_SCHEME,
@@ -107,6 +108,41 @@ describe('跨会话引用 URI 与 mention 解析', () => {
     expect(clippedEntry.references[0].truncated).toBe(true);
     expect(clippedEntry.references[0].messages[0].content).toBe('xxxxxxxxxx…');
     expect(clippedEntry.truncated).toBe(true);
+  });
+
+  it('保守 token 估算与 maxTokens 预算裁剪（与 maxChars 取更严）', () => {
+    expect(estimateReferenceTokens('')).toBe(0);
+    expect(estimateReferenceTokens('abcd')).toBeGreaterThan(0);
+    expect(estimateReferenceTokens('中文测试')).toBeGreaterThanOrEqual(4);
+    const context = buildSessionReferenceContext(
+      [
+        {
+          sessionId: 's-token',
+          exists: true,
+          messages: [
+            { role: 'user', content: '你'.repeat(200) },
+            { role: 'assistant', content: '好'.repeat(200) },
+          ],
+        },
+      ],
+      { maxChars: 100_000, maxTokens: 20 }
+    );
+    expect(context.tokenTruncated).toBe(true);
+    expect(context.truncated).toBe(true);
+    expect(context.estimatedTokens).toBeLessThanOrEqual(20);
+    expect(context.text.length).toBeGreaterThan(0);
+    const normal = buildSessionReferenceContext(
+      [
+        {
+          sessionId: 's-ok',
+          exists: true,
+          messages: [{ role: 'user', content: 'short' }],
+        },
+      ],
+      { maxChars: 5000, maxTokens: 1000 }
+    );
+    expect(normal.tokenTruncated).toBe(false);
+    expect(normal.estimatedTokens).toBeLessThanOrEqual(1000);
   });
 
   it('非法 mention URI 抛错', () => {

@@ -67,6 +67,14 @@ export async function handleGetSessionReferenceContext(
         100_000
       )
     );
+    const maxTokens = Math.max(
+      1,
+      Math.min(
+        Number.parseInt(url.searchParams.get('maxTokens') ?? '8000', 10) ||
+          8000,
+        50_000
+      )
+    );
     const coreAPI = getCoreAPI();
     await coreAPI.ensureSessionsLoaded();
     const sessions = await coreAPI.listSessions();
@@ -107,6 +115,7 @@ export async function handleGetSessionReferenceContext(
     const context = buildSessionReferenceContext(sources, {
       maxMessagesPerSession: maxMessages,
       maxChars,
+      maxTokens,
     });
     sendJsonPayload(req, res, context, 200);
   } catch (err) {

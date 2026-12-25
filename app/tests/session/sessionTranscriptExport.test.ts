@@ -24,6 +24,11 @@ const messages = [
     ],
   },
   { id: 't1', role: 'tool', content: 'password=123456' },
+  {
+    id: 't2',
+    role: 'tool',
+    content: 'postgres://user:pass@db.example.com/app',
+  },
 ];
 
 describe('服务端会话转录导出', () => {
@@ -37,10 +42,12 @@ describe('服务端会话转录导出', () => {
     expect(result.content).not.toContain('sk-secret123456789');
     expect(result.content).not.toContain('abc.defghi');
     expect(result.content).not.toContain('123456');
+    expect(result.content).not.toContain('user:pass@');
+    expect(result.content).toContain('postgres://[REDACTED]@');
     expect(result.content).not.toContain('internal system prompt');
     expect(result.content).not.toContain('hidden thinking');
-    expect(result.redactedCount).toBeGreaterThanOrEqual(3);
-    expect(result.messageCount).toBe(3);
+    expect(result.redactedCount).toBeGreaterThanOrEqual(4);
+    expect(result.messageCount).toBe(4);
   });
 
   it('JSON 输出合法、结构完整；redact=false 保留原文', () => {
@@ -59,7 +66,7 @@ describe('服务端会话转录导出', () => {
     expect(parsed.sessionId).toBe('s-export');
     expect(parsed.title).toBe('导出测试');
     expect(parsed.exportedAt).toBe(1700000000000);
-    expect(parsed.messageCount).toBe(3);
+    expect(parsed.messageCount).toBe(4);
     expect(parsed.messages.some((m) => m.role === 'system')).toBe(false);
     expect(
       parsed.messages.some((m) => m.content.includes('hidden thinking'))

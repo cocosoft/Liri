@@ -4,6 +4,11 @@
 
 import { existsSync, statSync } from 'fs';
 import { readFile } from 'fs/promises';
+
+/** 单次录音最大 PCM16 字节数（5 分钟 @16kHz mono 16bit） */
+export const MAX_RECORDING_BYTES = 5 * 60 * 16000 * 2;
+/** 单文件转写最大字节数（100MB） */
+export const MAX_TRANSCRIBE_FILE_BYTES = 100 * 1024 * 1024;
 import { isAbsolute } from 'path';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
@@ -146,6 +151,10 @@ export class VoiceInputTool implements Tool {
   params = VOICE_INPUT_PARAMS;
   private isActive: boolean = false;
   private audioChunks: Buffer[] = [];
+  /** 已缓存录音字节数（用于录音大小上限） */
+  private recordedBytes: number = 0;
+  /** 录音是否因超过大小上限被截断 */
+  private recordingTruncated: boolean = false;
   /** 当前录音使用的识别语言（partial 沿用，避免与 start 口径不一致） */
   private activeLanguage: string = 'zh-CN';
 
@@ -228,10 +237,23 @@ export class VoiceInputTool implements Tool {
       // 先占用状态再 await，避免 onEnd 先回调后又被置回 active（竞态）
       this.isActive = true;
       this.audioChunks = [];
+      this.recordedBytes = 0;
+      this.recordingTruncated = false;
       this.activeLanguage = language;
       const started = await voiceService.startRecording(
         (chunk: Buffer) => {
-          this.audioChunks.push(chunk);
+          const remaining = MAX_RECORDING_BYTES - this.recordedBytes;
+          if (remaining <= 0) {
+            this.recordingTruncated = true;
+            return;
+          }
+          const slice =
+            chunk.length > remaining ? chunk.subarray(0, remaining) : chunk;
+          this.audioChunks.push(slice);
+          this.recordedBytes += slice.length;
+          if (slice.length < chunk.length) {
+            this.recordingTruncated = true;
+          }
         },
         () => {
           this.isActive = false;
@@ -350,7 +372,10 @@ export class VoiceInputTool implements Tool {
 
       return {
         status: ToolExecutionStatus.SUCCESS,
-        data: pickRecognitionData(result, 'zh-CN'),
+        data: {
+          ...pickRecognitionData(result, 'zh-CN'),
+          ...(this.recordingTruncated ? { truncated: true } : {}),
+        },
         error: undefined,
         executionTime: 0,
         output: `识别结果: ${result.text}`,
@@ -447,6 +472,12 @@ export class VoiceInputTool implements Tool {
         return this.failResult(
           `输入路径不是文件: ${inputPath}`,
           `不是音频文件: ${inputPath}`
+        );
+      }
+      if (statSync(inputPath).size > MAX_TRANSCRIBE_FILE_BYTES) {
+        return this.failResult(
+          `音频文件过大（上限 ${MAX_TRANSCRIBE_FILE_BYTES} 字节）: ${inputPath}`,
+          `音频文件过大（上限 100MB）: ${inputPath}`
         );
       }
 

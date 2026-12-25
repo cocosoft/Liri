@@ -92,6 +92,10 @@ export const VoiceInputOutputSchema = z.object({
     .describe('实时字幕是否尚未产生可用文本（结果为空时为 true）'),
   listening: z.boolean().optional().describe('唤醒词监听是否运行中'),
   wakeWords: z.array(z.string()).optional().describe('当前生效的唤醒词列表'),
+  truncated: z
+    .boolean()
+    .optional()
+    .describe('录音是否因超过大小上限而被截断'),
 });
 
 export type VoiceInputInput = z.infer<typeof VoiceInputInputSchema>;
@@ -165,6 +169,10 @@ export const VOICE_INPUT_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
       type: 'array',
       description: '当前生效的唤醒词列表',
       items: { type: 'string' },
+    },
+    truncated: {
+      type: 'boolean',
+      description: '录音是否因超过大小上限而被截断',
     },
   },
 };

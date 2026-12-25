@@ -68,6 +68,7 @@ export async function handleListSessionAttachments(
       try {
         type = normalizeAttachmentType(typeRaw);
       } catch (err) {
+        // @ignore-catch — 非法 type 参数已通过 sendBadRequest 返回 400
         sendBadRequest(res, err instanceof Error ? err.message : 'invalid type');
         return;
       }
@@ -145,6 +146,7 @@ export async function handleUpsertSessionAttachment(
       identityKey = normalizeAttachmentIdentityKey(data.identityKey);
       payload = validateAttachmentPayload(data.payload);
     } catch (err) {
+      // @ignore-catch — 非法附件输入已通过 sendBadRequest 返回 400
       sendBadRequest(res, err instanceof Error ? err.message : 'invalid attachment');
       return;
     }
@@ -206,6 +208,7 @@ export async function handleDeleteSessionAttachment(
       type = normalizeAttachmentType(typeRaw);
       identityKey = normalizeAttachmentIdentityKey(identityKeyRaw);
     } catch (err) {
+      // @ignore-catch — 非法附件标识已通过 sendBadRequest 返回 400
       sendBadRequest(res, err instanceof Error ? err.message : 'invalid attachment');
       return;
     }
@@ -262,6 +265,7 @@ export async function handleFindSessionAttachmentOwners(
         url.searchParams.get('identityKey')
       );
     } catch (err) {
+      // @ignore-catch — 非法查询参数已通过 sendBadRequest 返回 400
       sendBadRequest(res, err instanceof Error ? err.message : 'invalid attachment');
       return;
     }

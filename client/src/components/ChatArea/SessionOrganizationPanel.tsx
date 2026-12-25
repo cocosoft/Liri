@@ -26,6 +26,27 @@ interface Lineage {
   children: Array<{ id: string; title?: string }>;
 }
 
+interface SessionStatsSummary {
+  turns: number;
+  steps: number;
+  llmRequests: number;
+  toolCalls: number;
+  toolErrorCount: number;
+  llmErrorCount: number;
+  llmAbortedCount: number;
+  llmWallMs: number;
+  toolWallMs: number;
+  firstTokenMs?: number;
+  totalTokens: number;
+  promptTokens: number;
+  completionTokens: number;
+  cacheReadTokens: number;
+  cacheCreationTokens: number;
+  compactionCount: number;
+  eventCount: number;
+  lastSeq: number;
+}
+
 interface EventHit {
   seq: number;
   type: string;
@@ -43,6 +64,7 @@ export default function SessionOrganizationPanel({
 }: SessionOrganizationPanelProps) {
   const [readState, setReadState] = useState<ReadState | null>(null);
   const [lineage, setLineage] = useState<Lineage | null>(null);
+  const [stats, setStats] = useState<SessionStatsSummary | null>(null);
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<EventHit[]>([]);
   const [searching, setSearching] = useState(false);
@@ -52,13 +74,15 @@ export default function SessionOrganizationPanel({
     let cancelled = false;
     void (async () => {
       try {
-        const [read, lin] = await Promise.all([
+        const [read, lin, st] = await Promise.all([
           sessionService.getReadState(sessionId),
           sessionService.getLineage(sessionId),
+          sessionService.getSessionStats(sessionId),
         ]);
         if (cancelled) return;
         setReadState(read);
         setLineage(lin);
+        setStats(st);
       } catch (err) {
         if (!cancelled) {
           handleClientError(
@@ -165,6 +189,41 @@ export default function SessionOrganizationPanel({
           <div className="text-gray-500 dark:text-gray-400">
             已读至 {readState.lastReadSeq} / {readState.lastSeq}
             {readState.hasUnread ? "（有未读）" : "（无未读）"}
+          </div>
+        ) : (
+          <div className="text-gray-400">加载中…</div>
+        )}
+      </div>
+
+      <div>
+        <div className="font-medium text-gray-700 dark:text-gray-300 mb-1">
+          遥测统计
+        </div>
+        {stats ? (
+          <div className="space-y-0.5 text-gray-500 dark:text-gray-400">
+            <div>
+              轮次 {stats.turns} · 步骤 {stats.steps} · 工具 {stats.toolCalls} ·
+              请求 {stats.llmRequests}
+            </div>
+            <div>
+              Tokens {stats.totalTokens}（入 {stats.promptTokens} / 出{" "}
+              {stats.completionTokens}）· 缓存读 {stats.cacheReadTokens} / 写{" "}
+              {stats.cacheCreationTokens}
+            </div>
+            <div>
+              LLM {stats.llmWallMs}ms · 工具 {stats.toolWallMs}ms
+              {typeof stats.firstTokenMs === "number"
+                ? ` · 首 token ${stats.firstTokenMs}ms`
+                : ""}
+            </div>
+            <div>
+              错误：LLM {stats.llmErrorCount} / 中止 {stats.llmAbortedCount} /
+              工具 {stats.toolErrorCount}
+            </div>
+            <div className="text-[10px] text-gray-400">
+              事件 {stats.eventCount} · 压缩 {stats.compactionCount} · lastSeq{" "}
+              {stats.lastSeq}
+            </div>
           </div>
         ) : (
           <div className="text-gray-400">加载中…</div>

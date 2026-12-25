@@ -904,6 +904,78 @@ export const sessionService = {
     });
   },
 
+  /** 2026-12-25：会话全日志遥测统计（token/缓存/错误/耗时） */
+  getSessionStats: (
+    sessionId: string,
+  ): Promise<{
+    messageCount: number;
+    userMessageCount: number;
+    assistantMessageCount: number;
+    turnCount: number;
+    toolCallCount: number;
+    toolResultCount: number;
+    compactionCount: number;
+    eventCount: number;
+    turns: number;
+    steps: number;
+    toolCalls: number;
+    llmRequests: number;
+    llmWallMs: number;
+    toolWallMs: number;
+    firstTokenMs?: number;
+    decodeMs?: number;
+    promptTokens: number;
+    completionTokens: number;
+    cacheReadTokens: number;
+    cacheCreationTokens: number;
+    totalTokens: number;
+    llmErrorCount: number;
+    llmAbortedCount: number;
+    toolErrorCount: number;
+    lastSeq: number;
+  }> => {
+    return getOTelTracing().asyncWrap(
+      "services:session:getSessionStats",
+      async () => {
+        const res = await apiHttp.get<{
+          messageCount: number;
+          userMessageCount: number;
+          assistantMessageCount: number;
+          turnCount: number;
+          toolCallCount: number;
+          toolResultCount: number;
+          compactionCount: number;
+          eventCount: number;
+          turns: number;
+          steps: number;
+          toolCalls: number;
+          llmRequests: number;
+          llmWallMs: number;
+          toolWallMs: number;
+          firstTokenMs?: number;
+          decodeMs?: number;
+          promptTokens: number;
+          completionTokens: number;
+          cacheReadTokens: number;
+          cacheCreationTokens: number;
+          totalTokens: number;
+          llmErrorCount: number;
+          llmAbortedCount: number;
+          toolErrorCount: number;
+          lastSeq: number;
+        }>(ENDPOINTS.session.stats(sessionId));
+        if (!res.ok || !res.data) {
+          throw new Error(
+            typeof res.error === "string" && res.error
+              ? res.error
+              : "获取会话统计失败",
+          );
+        }
+        return res.data;
+      },
+    );
+  },
+
   /** 2026-12-25：服务端转录导出（json 便于客户端直接消费；md 由服务端文本接口提供） */
   exportTranscriptJson: (
     sessionId: string,

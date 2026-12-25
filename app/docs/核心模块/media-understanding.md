@@ -75,7 +75,7 @@ AI 视觉理解能力由 AI 提供商模型原生提供，不依赖独立的理�
 - sharp/ffmpeg/ffprobe/Python 模型是可选外部引擎依赖，经 infra/tool-runtime 适配器访问；缺失时业务归 `env_unavailable`，不拖垮启动；
 - 能力包开关：`image_analysis` → `TOOL_PACK_MEDIA_IMAGE`，`video_analysis` → `TOOL_PACK_MEDIA_VIDEO`，`browser_vision` → `TOOL_PACK_DESKTOP`；
 - 统一诊断：`getVisionCapabilities()`（`@openliri/tool-media` 导出；模型可见入口 `image_analysis(action="diagnostics")`）汇总 sharp/ffmpeg/ffprobe、Python worker 可选模型安装状态与云端视觉配置；worker 侧对应 `capabilities` RPC（`importlib.util.find_spec` 轻量探测）。
-- 前端共享视觉模块（不新增一级页面）：服务层 `client/src/services/visionService.ts`（`analyzeImage` / `analyzeVideo` / `getVisionDiagnostics`）；结果渲染 `client/src/components/vision/`（`VisionResultCard` + `analysis/*`，聊天结果卡/图片工作台/媒体工作台共用；含 `browser_vision` 浏览器截图分析结果卡）；桌面截图分析结果（`computer_use` 的 `screenshot + analyze=true`）同样走共享视觉卡片；入口仍是图片工作台、媒体工作台与聊天工具结果卡；图片工作台与媒体工作台均提供视觉能力诊断入口（复用共享诊断结果卡），媒体工作台另支持批量分析（上限 12、并发 2）。
+- 前端共享视觉模块（不新增一级页面）：服务层 `client/src/services/visionService.ts`（`analyzeImage` / `analyzeVideo` / `getVisionDiagnostics`）；结果渲染 `client/src/components/vision/`（`VisionResultCard` + `analysis/*`，聊天结果卡/图片工作台/媒体工作台共用；含 `browser_vision` 浏览器截图分析结果卡）；桌面截图分析结果（`computer_use` 的 `screenshot + analyze=true`）同样走共享视觉卡片；入口仍是图片工作台、媒体工作台与聊天工具结果卡；图片工作台与媒体工作台均提供视觉能力诊断入口（复用共享诊断结果卡），媒体工作台另支持批量分析（上限 12、并发 2）；图片工作台提供 PDF 首页分析入口（上传附件 → `image_analysis(action="pdf")`，10MB 上限）。
 
 ### 本地引擎与可选模型依赖
 

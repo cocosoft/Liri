@@ -1051,7 +1051,12 @@ export class CoreAPIImpl implements CoreAPI {
               : {}),
           },
         } as LiriEvent);
-        if (appended && typeof appended === 'object' && 'ok' in appended && appended.ok === false) {
+        if (
+          appended &&
+          typeof appended === 'object' &&
+          'ok' in appended &&
+          appended.ok === false
+        ) {
           return {
             ok: false,
             delivery: 'queued',

@@ -65,6 +65,8 @@ export class DreamGrowthTracker {
   private experience = 0;
   /** 伙伴互动次数 */
   private interactionCount = 0;
+  /** 已计入成长的梦境任务 ID（幂等键；最近 100 条） */
+  private processedDreamTaskIds: string[] = [];
 
   private initPromise: Promise<void> | null = null;
   /** 合并写盘：同一时间只跑一个写循环，循环内按最新状态落盘 */
@@ -96,6 +98,7 @@ export class DreamGrowthTracker {
     this.userSessions = state.userSessions;
     this.experience = state.experience;
     this.interactionCount = state.interactionCount;
+    this.processedDreamTaskIds = [...(state.processedDreamTaskIds ?? [])];
     logger.info('成长状态已加载', {
       totalCompleted: this.totalCompleted,
       totalSessions: this.totalSessions,
@@ -129,6 +132,7 @@ export class DreamGrowthTracker {
       userSessions: this.userSessions,
       experience: this.experience,
       interactionCount: this.interactionCount,
+      processedDreamTaskIds: [...this.processedDreamTaskIds],
     };
   }
 
@@ -168,6 +172,21 @@ export class DreamGrowthTracker {
    */
   async recordCompletion(event: DreamEvent): Promise<AchievementMilestone[]> {
     await this.init();
+
+    // 幂等：同一梦境任务完成事件重复投递只计一次（最近 100 个 taskId）
+    if (event.taskId && this.processedDreamTaskIds.includes(event.taskId)) {
+      logger.debug('重复的梦境完成事件已忽略', { taskId: event.taskId });
+      return [];
+    }
+    if (event.taskId) {
+      this.processedDreamTaskIds.push(event.taskId);
+      if (this.processedDreamTaskIds.length > 100) {
+        this.processedDreamTaskIds.splice(
+          0,
+          this.processedDreamTaskIds.length - 100
+        );
+      }
+    }
 
     const sessions = sanitizeNonNegativeCount(event.sessionsCount);
     const insights = sanitizeNonNegativeCount(event.insightsGenerated);

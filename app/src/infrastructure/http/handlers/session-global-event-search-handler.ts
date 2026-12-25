@@ -3,6 +3,7 @@ import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import {
+  computeGlobalSearchFingerprint,
   filterGlobalSearchSessions,
   paginateGlobalEventHits,
   rankGlobalEventHits,
@@ -79,6 +80,7 @@ export async function handleSearchAllSessionsEvents(
     const persistentCache =
       getSessionProjectionPersistentCache<SessionEventLogSearchIndexSnapshot>();
     const allHits: GlobalSessionEventHit[] = [];
+    const identitySignatures: string[] = [];
     let searchedSessions = 0;
     const sessionsToScan = targetSessions.slice(0, 300);
     let nextSessionIndex = 0;
@@ -86,8 +88,12 @@ export async function handleSearchAllSessionsEvents(
       session: (typeof sessionsToScan)[number]
     ): Promise<GlobalSessionEventHit[]> => {
       const obsPayload = await coreAPI.getSessionObservation(session.id);
-      if (!obsPayload || obsPayload.observation.eventCount === 0) return [];
+      if (!obsPayload) return [];
       const observation = obsPayload.observation;
+      identitySignatures.push(
+        `${session.id}:${observation.generation}:${observation.lastSeq}:${observation.eventCount}`
+      );
+      if (observation.eventCount === 0) return [];
       const identity = {
         sessionId: session.id,
         generation: observation.generation,
@@ -155,7 +161,8 @@ export async function handleSearchAllSessionsEvents(
       Array.from({ length: Math.min(4, sessionsToScan.length) }, () => worker())
     );
     const ranked = rankGlobalEventHits(allHits);
-    const page = paginateGlobalEventHits(ranked, limit, cursor);
+    const revision = computeGlobalSearchFingerprint(identitySignatures);
+    const page = paginateGlobalEventHits(ranked, limit, cursor, revision);
     const truncationReasons: string[] = [];
     if (sessionsTruncated) truncationReasons.push('session-limit-300');
     if (perSessionHitsTruncated) truncationReasons.push('per-session-hits-100');

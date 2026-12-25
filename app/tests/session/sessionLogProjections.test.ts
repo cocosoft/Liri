@@ -63,7 +63,11 @@ describe('全日志 Stats / TurnOutline 投影', () => {
       ev(6, 'request/end', { outcome: 'error', durationMs: 30 }),
       ev(7, 'request/start', { turn: 1, model: 'm' }),
       ev(8, 'request/end', { outcome: 'aborted', durationMs: 10 }),
-      ev(9, 'assistant/tool_call', { toolCallId: 't1', name: 'read', args: {} }),
+      ev(9, 'assistant/tool_call', {
+        toolCallId: 't1',
+        name: 'read',
+        args: {},
+      }),
       ev(10, 'tool/result', {
         callSeq: 9,
         toolCallId: 't1',

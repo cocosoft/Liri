@@ -78,6 +78,42 @@ function markdownNoteDirs(): string[] {
   ];
 }
 
+const MAX_NOTE_SCAN_DEPTH = 6;
+
+/**
+ * 递归收集 Markdown 笔记文件（含文件夹内笔记）：
+ * - 跳过以 `.` 开头的隐藏目录/文件（`.trash` / `.snapshots` 等内部目录）；
+ * - 跳过符号链接（不跟随，防止越界/循环）；
+ * - 深度上限 6 层。
+ */
+export function listMarkdownNoteFiles(roots: string[]): string[] {
+  const files: string[] = [];
+  const walk = (dir: string, depth: number): void => {
+    if (depth > MAX_NOTE_SCAN_DEPTH) return;
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      // @ignore-catch — 单个目录不可读跳过
+      return;
+    }
+    for (const entry of entries) {
+      if (entry.name.startsWith('.')) continue;
+      const fullPath = resolve(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(fullPath, depth + 1);
+        continue;
+      }
+      if (!entry.isFile() || !isMarkdownName(entry.name)) continue;
+      files.push(fullPath);
+    }
+  };
+  for (const root of roots) {
+    if (existsSync(root)) walk(resolve(root), 0);
+  }
+  return files;
+}
+
 function notebookText(nb: Notebook): string {
   return nb.cells
     .filter((cell) => cell.type === 'markdown')
@@ -120,28 +156,17 @@ export function searchNotesInStore(
     });
   }
 
-  for (const dir of markdownNoteDirs()) {
-    if (!existsSync(dir)) continue;
-    let names: string[];
+  for (const filePath of listMarkdownNoteFiles(markdownNoteDirs())) {
     try {
-      names = readdirSync(dir).filter(isMarkdownName);
+      const content = readFileSync(filePath, 'utf8');
+      entries.push({
+        kind: 'markdown',
+        path: filePath,
+        title: basename(filePath).replace(/\.(md|markdown)$/i, ''),
+        content,
+      });
     } catch {
-      // @ignore-catch — 单个笔记目录不可读时跳过
-      continue;
-    }
-    for (const name of names) {
-      const filePath = resolve(dir, name);
-      try {
-        const content = readFileSync(filePath, 'utf8');
-        entries.push({
-          kind: 'markdown',
-          path: filePath,
-          title: basename(filePath).replace(/\.(md|markdown)$/i, ''),
-          content,
-        });
-      } catch {
-        // @ignore-catch — 单个不可读文件跳过
-      }
+      // @ignore-catch — 单个不可读文件跳过
     }
   }
 

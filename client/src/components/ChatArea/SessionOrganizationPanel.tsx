@@ -3,6 +3,7 @@ import { sessionService } from "../../services/sessionService";
 import { handleClientError } from "../../utils/handleError";
 import { createLogger } from "../../utils/logger";
 import { useSessionStore } from "../../stores/sessionStore";
+import { useChatStore } from "../../stores/chat";
 import { useChatInspectorStore } from "../../stores/chatInspectorStore";
 
 const logger = createLogger("SessionOrganizationPanel");
@@ -112,12 +113,27 @@ export default function SessionOrganizationPanel({
   };
 
   const handleJumpToMessage = async (hit: EventHit) => {
-    if (!hit.messageId) return;
     try {
       if (useSessionStore.getState().currentSession?.id !== sessionId) {
         await useSessionStore.getState().switchSession(sessionId);
       }
-      useChatInspectorStore.getState().setHighlightedRoundId(hit.messageId);
+      let targetId = hit.messageId;
+      if (!targetId) {
+        // 旧事件无 messageId：按消息 lastEventSeq 找最近锚点（回退定位）
+        const messages = useChatStore.getState().messages as Array<{
+          id: string;
+          lastEventSeq?: number;
+        }>;
+        let best: { id: string; delta: number } | null = null;
+        for (const m of messages) {
+          if (typeof m.lastEventSeq !== "number") continue;
+          const delta = Math.abs(m.lastEventSeq - hit.seq);
+          if (!best || delta < best.delta) best = { id: m.id, delta };
+        }
+        targetId = best?.id;
+      }
+      if (!targetId) return;
+      useChatInspectorStore.getState().setHighlightedRoundId(targetId);
     } catch (err) {
       handleClientError(
         err,
@@ -216,14 +232,13 @@ export default function SessionOrganizationPanel({
               <button
                 key={`${hit.seq}-${hit.type}`}
                 type="button"
-                disabled={!hit.messageId}
                 onClick={() => void handleJumpToMessage(hit)}
                 title={
                   hit.messageId
                     ? "点击跳转到对应消息"
-                    : "该事件无归属消息，无法跳转"
+                    : "旧事件无 messageId，点击按最近消息定位"
                 }
-                className="w-full text-left p-1.5 rounded bg-gray-50 dark:bg-gray-700/40 enabled:hover:bg-blue-50 dark:enabled:hover:bg-blue-900/30 disabled:cursor-default"
+                className="w-full text-left p-1.5 rounded bg-gray-50 dark:bg-gray-700/40 hover:bg-blue-50 dark:hover:bg-blue-900/30"
               >
                 <div className="text-[10px] text-gray-400">
                   #{hit.seq} · {hit.type}

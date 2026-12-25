@@ -4393,7 +4393,6 @@
         "client/src/components/views/DAGView.tsx",
         "client/src/components/views/HomePage.tsx",
         "client/src/components/views/MediaPage.tsx",
-        "client/src/components/views/ViewRouter.tsx",
         "client/src/components/views/image/ImageGallery.tsx",
         "client/src/components/views/media/MasonryGallery.tsx",
         "client/src/components/views/media/TemplateCarousel.tsx",
@@ -4469,7 +4468,6 @@
         "client/src/services/tauriProxy.ts",
         "client/src/services/videoService.ts",
         "client/src/services/voiceService.ts",
-        "client/src/services/translateService.ts",
         "client/src/stores/councilStore.ts",
         "client/src/stores/chat/chat-message-actions.ts",
         "client/src/components/views/SettingsPage.tsx",
@@ -4735,7 +4733,6 @@
       "code": [
         "client/src/index.css",
         "client/src/components/Knowledge/Graph/GraphCanvas.tsx",
-        "client/src/components/views/TranslatePage.tsx",
         "client/src/components/Knowledge/StatsPanel.tsx",
         "client/src/tests/fixtures/themeTokenBaseline.json"
       ],
@@ -4912,7 +4909,6 @@
       "code": [
         "client/src/services/endpoints.ts",
         "client/src/services/chatService.ts",
-        "client/src/services/clipboardService.ts",
         "client/src/services/configService.ts",
         "client/src/services/datasourceService.ts",
         "client/src/services/faqService.ts",
@@ -4932,11 +4928,9 @@
         "client/src/services/sandboxService.ts",
         "client/src/services/semanticService.ts",
         "client/src/services/systemService.ts",
-        "client/src/services/taskService.ts",
         "client/src/services/toolService.ts",
         "client/src/services/traceService.ts",
         "client/src/services/trajectoryService.ts",
-        "client/src/services/translateService.ts",
         "client/src/services/userService.ts",
         "client/src/services/vfsService.ts",
         "client/src/services/videoService.ts",

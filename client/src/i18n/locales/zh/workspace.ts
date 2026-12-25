@@ -1465,6 +1465,8 @@ const zhWorkspace = {
     interactPet: "抚摸",
     interactFeed: "喂食",
     interactPlay: "玩耍",
+    interactTalk: "交谈",
+    interactCompliment: "夸奖",
     interactPraise: "表扬",
     interactScold: "批评",
     waitingFirstBuddy: "等待你的第一个伙伴",

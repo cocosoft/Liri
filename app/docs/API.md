@@ -27,6 +27,7 @@
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/v1/health/report` | 健康检查/运行状态报告（无需认证） |
+| GET | `/v1/app/info` | 应用信息：`version` / `dataDir` / `pyappHome` / `modules.enabled[]` / `modules.disabled[]`（后端模块启停同源） |
 | GET | `/v1/sessions` | 会话列表；`?includeArchived=true` 包含已归档会话 |
 | GET | `/v1/sessions/{id}/observation` | 会话读取切面 opening 快照 |
 | GET | `/v1/sessions/{id}/turn-outline` | 全日志轮次轮廓 |

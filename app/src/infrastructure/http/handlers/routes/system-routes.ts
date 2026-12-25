@@ -157,10 +157,13 @@ async function handleAppInfo(
   _req: http.IncomingMessage,
   res: http.ServerResponse
 ): Promise<void> {
+  const { moduleRegistry } = await import('../../../../modules/ModuleRegistry');
+  const modules = moduleRegistry.getModuleEnablementSnapshot();
   json(res, 200, {
     version: APP_VERSION,
     dataDir: resolveDataDir(),
     pyappHome: resolvePyappHome(),
+    modules,
   });
 }
 

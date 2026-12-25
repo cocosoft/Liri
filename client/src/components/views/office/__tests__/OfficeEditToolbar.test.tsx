@@ -264,6 +264,59 @@ describe("OfficeEditToolbar 编辑工具栏", () => {
     });
   });
 
+  it("docx 段落缩进与 pptx 形状填充/轮廓字段提交", async () => {
+    useOfficeStore.setState({
+      previewAnchor: { kind: "docx", page: 1, paragraphIndex: 0 },
+    });
+    editDocMock.mockResolvedValue({ ok: true, filePath: "/docs/report.docx" });
+    const docxView = render(
+      <OfficeEditToolbar fileName="report.docx" filePath="/docs/report.docx" />,
+    );
+    fireEvent.click(screen.getByTestId("office-edit-formatParagraph"));
+    fireEvent.change(screen.getByTestId("office-edit-field-left_indent"), {
+      target: { value: "1" },
+    });
+    fireEvent.change(
+      screen.getByTestId("office-edit-field-first_line_indent"),
+      { target: { value: "-0.5" } },
+    );
+    fireEvent.click(screen.getByTestId("office-edit-submit"));
+    await waitFor(() => expect(editDocMock).toHaveBeenCalledTimes(1));
+    expect(editDocMock).toHaveBeenCalledWith("/docs/report.docx", {
+      op: "format_paragraph",
+      path: "/body/p[1]",
+      props: { left_indent: 1, first_line_indent: -0.5 },
+    });
+    docxView.unmount();
+
+    editDocMock.mockReset();
+    editDocMock.mockResolvedValue({ ok: true, filePath: "/docs/演示.pptx" });
+    render(
+      <OfficeEditToolbar fileName="演示.pptx" filePath="/docs/演示.pptx" />,
+    );
+    fireEvent.click(screen.getByTestId("office-edit-formatShape"));
+    fireEvent.change(screen.getByTestId("office-edit-field-fill_color"), {
+      target: { value: "#FFE699" },
+    });
+    fireEvent.change(screen.getByTestId("office-edit-field-line_color"), {
+      target: { value: "#FF0000" },
+    });
+    fireEvent.change(screen.getByTestId("office-edit-field-line_width"), {
+      target: { value: "2" },
+    });
+    fireEvent.click(screen.getByTestId("office-edit-submit"));
+    await waitFor(() => expect(editDocMock).toHaveBeenCalledTimes(1));
+    expect(editDocMock).toHaveBeenCalledWith("/docs/演示.pptx", {
+      op: "format_shape",
+      path: "/slide[1]/shape[1]",
+      props: {
+        fill_color: "#FFE699",
+        line_color: "#FF0000",
+        line_width: 2,
+      },
+    });
+  });
+
   it("接口失败时展示错误并通知调用方，弹层保持打开", async () => {
     const onError = vi.fn();
     editDocMock.mockResolvedValue({

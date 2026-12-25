@@ -49,7 +49,10 @@ import {
   SESSION_FACT_SOURCE,
   type SessionCanaryPolicy,
 } from '@modules/session/kernel/SessionCanaryPolicy';
-import { createKernelStreamAppend } from './kernelStreamAppend';
+import {
+  createKernelStreamAppend,
+  flushKernelDurability as flushKernelRuntimeDurability,
+} from './kernelStreamAppend';
 import { registerCloseHandler } from '../lifecycle/shutdownHooks';
 import type { ScopedStreamAppend } from './sessionExecutionScope';
 import {
@@ -107,6 +110,11 @@ export class KernelRuntimeProvider {
     const dataDir = this.options.dataDir ?? resolveScopedDataDir();
     const hash = this.options.worktreeHash ?? resolveWorktreeHash();
     return { dataDir, hash, key: `${dataDir}|${hash}` };
+  }
+
+  async flushKernelDurability(sessionId: string): Promise<void> {
+    if (!this.runtime) return;
+    await flushKernelRuntimeDurability(this.runtime, sessionId);
   }
 
   getKernelStreamAppend(): ScopedStreamAppend | null {

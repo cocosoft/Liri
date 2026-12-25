@@ -185,6 +185,8 @@ export interface ChatEventLogStoreDeps {
    * 返回 `FACT_SOURCE_LEGACY` 时回退旧事件日志链；undefined/null 时保持纯旧链。
    */
   getKernelStreamAppend?: () => ScopedStreamAppend | null | undefined;
+  /** 语义耐久屏障：flush 内核写句柄（失败向上抛，由耐久屏障 fail-closed） */
+  flushKernelDurability?: (sessionId: string) => Promise<void>;
   /** 可选：新内核 canary 读取钩子；返回 null 表示该会话继续走旧读取 */
   getKernelStreamRead?: () => KernelSessionReadHook | null | undefined;
 }
@@ -838,6 +840,23 @@ export class ChatEventLogStore {
    * （F-2 schema），批量失败回退逐 chunk（A-1）。存储层 read/getTailSeq/append
    * 前同样自动 flush（所有权闭环）。
    */
+  /**
+   * 语义耐久屏障（2026-12-25）：flush 正文缓冲 + 内核写句柄。
+   * 与 flushStreamEventBuffer 的“失败不阻断流式”不同，本方法失败必须抛错。
+   */
+  async flushKernelDurability(sessionId: string): Promise<void> {
+    if (await this.isKernelStreamSession(sessionId)) {
+      const buffer = this._kernelTextBuffers.get(sessionId);
+      if (buffer) await buffer.flushTextBuffer();
+      if (this.deps?.flushKernelDurability) {
+        await this.deps.flushKernelDurability(sessionId);
+      }
+      return;
+    }
+    const eventLog = await this.ensureEventLogReady(sessionId);
+    await eventLog.flushTextBuffer();
+  }
+
   async flushStreamEventBuffer(
     sessionId: string
   ): Promise<{ ok: boolean; flushed: number }> {

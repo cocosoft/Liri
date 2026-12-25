@@ -1095,6 +1095,28 @@ export class ChatManagerImpl implements ChatManager {
     return this._eventLogStore.flushStreamEventBuffer(sessionId);
   }
 
+  /** 语义耐久屏障：等待消息投影 + flush 内核写句柄；失败 fail-closed 向上抛 */
+  async ensureDurabilityBarrier(
+    sessionId: string,
+    boundary:
+      | 'before_model_request'
+      | 'before_tool_execution'
+      | 'before_next_step'
+  ): Promise<void> {
+    const { ensureSessionDurabilityBarrier } = await import(
+      './manager/sessionDurabilityCheckpoint'
+    );
+    await ensureSessionDurabilityBarrier({
+      sessionId,
+      boundary,
+      flush: (sid) => this._eventLogStore.flushKernelDurability(sid),
+      flushStreamBuffer: async (sid) => {
+        await this.flushPendingPersists();
+        await this._eventLogStore.flushStreamEventBuffer(sid);
+      },
+    });
+  }
+
   /**
    * A6（2026-09-04）：退出兜底——flush 各会话 TAORLoop 未落盘 checkpoint。
    * 库代码不注册全局信号；由 main 信号链经 flushAllEventBuffers 到达本方法。

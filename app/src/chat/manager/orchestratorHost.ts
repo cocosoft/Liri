@@ -150,6 +150,10 @@ export interface OrchestratorWiringHost {
   flushStreamEventBuffer(
     sessionId: string
   ): Promise<{ ok: boolean; flushed: number }>;
+  ensureDurabilityBarrier?(
+    sessionId: string,
+    boundary: import('./sessionDurabilityCheckpoint').SessionDurabilityBoundary
+  ): Promise<void>;
   getStreamTailSeq(sessionId: string): Promise<number>;
   getSessionMachine(sessionId: string): SessionStateMachine;
   getOrAssembleSystemPrompt(
@@ -262,6 +266,7 @@ const ORCHESTRATOR_HOST_REQUIRED_KEYS = [
   'updateMessageBlocks',
   'bufferStreamTextChunk',
   'flushStreamEventBuffer',
+  'ensureDurabilityBarrier',
   'getStreamTailSeq',
   'getSessionMachine',
   'getOrAssembleSystemPrompt',
@@ -460,6 +465,10 @@ export function createOrchestratorHost(
     bufferStreamTextChunk: (sid, mid, content) =>
       host.bufferStreamTextChunk(sid, mid, content),
     flushStreamEventBuffer: (sid) => host.flushStreamEventBuffer(sid),
+    ensureDurabilityBarrier: (sid, boundary) =>
+      host.ensureDurabilityBarrier
+        ? host.ensureDurabilityBarrier(sid, boundary)
+        : Promise.resolve(),
     getStreamTailSeq: (sid) => host.getStreamTailSeq(sid),
     getStreamMaxTurn: (sid) => host._eventLogStore.getStreamMaxTurn(sid),
     getSessionMachine: (sid) => host.getSessionMachine(sid),

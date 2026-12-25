@@ -77,6 +77,8 @@ export function buildChatManagerHelpers(
     ...host,
     getKernelStreamAppend: () => kernelProvider.getKernelStreamAppend(),
     getKernelStreamRead: () => kernelProvider.getKernelStreamRead(),
+    flushKernelDurability: (sessionId) =>
+      kernelProvider.flushKernelDurability(sessionId),
   });
   const appendEventChecked = (
     sessionId: string,

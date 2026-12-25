@@ -148,6 +148,14 @@ export interface ChatOrchestratorHost {
   flushStreamEventBuffer(
     sessionId: string
   ): Promise<{ ok: boolean; flushed: number }>;
+  /**
+   * 语义耐久屏障（2026-12-25）：模型请求/顶层工具执行前 flush 已写入事件；
+   * 失败抛出 SessionDurabilityError，调用方必须中止后续副作用。
+   */
+  ensureDurabilityBarrier?(
+    sessionId: string,
+    boundary: import('../manager/sessionDurabilityCheckpoint').SessionDurabilityBoundary
+  ): Promise<void>;
   /** C 阶段（2026-09-02，P1）：提供 session_lookup 取回工具 schema（null = 不提供/分层关闭） */
   getSessionLookupTool?(): ToolDefinition | null;
   /** C 阶段（2026-09-02，P1）：最近一次流式请求构建是否发生分页切窗（供工具注入判定） */

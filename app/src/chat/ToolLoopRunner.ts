@@ -137,6 +137,14 @@ export interface ToolLoopContext {
    * 需借此**显式等待**归属 assistant 先落盘。
    */
   flushPendingPersists?: () => Promise<void>;
+  /** 语义耐久屏障（模型请求/工具执行前）；失败必须中止副作用 */
+  ensureDurabilityBarrier?: (
+    sessionId: string,
+    boundary:
+      | 'before_model_request'
+      | 'before_tool_execution'
+      | 'before_next_step'
+  ) => Promise<void>;
 
   // 检查点
   checkpointService: {

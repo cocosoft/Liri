@@ -14,7 +14,6 @@ import {
   onVoiceDisconnect,
   disconnectWakeWordWebSocket,
   onWakeWordDetected,
-  onWakeDisconnect,
   type VoiceSettings,
   type VoiceSession,
 } from "../services/voiceService";
@@ -121,10 +120,6 @@ function ensureVoiceCallbacksRegistered(
       wakeWordListening: false,
     });
     // P0 止血：唤醒音频闭环/自动录音尚未接入；此处不再调用只建会话的 startRecording。
-  });
-
-  onWakeDisconnect(() => {
-    set({ wakeWsConnected: false });
   });
 }
 

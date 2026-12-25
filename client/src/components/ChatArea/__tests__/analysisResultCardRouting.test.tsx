@@ -206,10 +206,11 @@ describe("AnalysisResultCard — 嵌套分支路由", () => {
     expect(visionResultToText({ arbitrary: 1 })).toContain('"arbitrary": 1');
   });
 
-  it("VisionResultCard 提供复制结果按钮", () => {
+  it("VisionResultCard 提供复制/下载结果按钮", () => {
     const { container } = render(
       <VisionResultCard data={{ description: "可复制结果" }} />,
     );
     expect(container.textContent).toContain("image.copyResult");
+    expect(container.textContent).toContain("image.downloadResult");
   });
 });

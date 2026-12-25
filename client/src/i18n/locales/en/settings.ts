@@ -1530,6 +1530,7 @@ const enSettings = {
     diagnosticsComplete: "Vision diagnostics complete",
     copyResult: "Copy result",
     copied: "Copied",
+    downloadResult: "Download result",
     browserVisionAnalysis: "Browser vision analysis",
     desktopScreenshotAnalysis: "Desktop screenshot analysis",
     desktopAnalysisFailed: "Vision analysis failed (screenshot info only)",

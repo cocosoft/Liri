@@ -5,13 +5,16 @@
 // C1（2026-10-09）：notebook id 熵源改用 crypto
 import { randomIdSuffix } from '@openliri/infra/utils/common';
 import {
-  writeFileSync,
-  readFileSync,
+  closeSync,
   existsSync,
-  unlinkSync,
+  fsyncSync,
   mkdirSync,
+  openSync,
+  readFileSync,
   readdirSync,
   renameSync,
+  unlinkSync,
+  writeFileSync,
 } from 'fs';
 import { dirname, extname, join, resolve } from 'path';
 import { createHash } from 'crypto';
@@ -102,10 +105,22 @@ export class NotebookManager {
       mkdirSync(dir, { recursive: true });
     }
     const tempPath = `${path}.${process.pid}.${Date.now()}.tmp`;
+    let fd: number | undefined;
     try {
-      writeFileSync(tempPath, data, 'utf8');
+      fd = openSync(tempPath, 'w');
+      writeFileSync(fd, data, 'utf8');
+      fsyncSync(fd);
+      closeSync(fd);
+      fd = undefined;
       renameSync(tempPath, path);
     } catch (e) {
+      if (fd !== undefined) {
+        try {
+          closeSync(fd);
+        } catch {
+          // @ignore-catch — 关闭失败不覆盖原始写入错误
+        }
+      }
       try {
         if (existsSync(tempPath)) unlinkSync(tempPath);
       } catch {
@@ -265,6 +280,42 @@ export class NotebookManager {
   getNotebook(id: string): Notebook | undefined {
     this.ensureLoaded();
     return this.notebooks.get(id);
+  }
+
+  /**
+   * 从磁盘重新读取 Notebook 并刷新缓存（外部修改感知 / 乐观并发前的现状读取）。
+   * 读取失败时保留缓存旧值，由调用方决定是否报错。
+   */
+  refreshNotebook(id: string): Notebook | undefined {
+    this.ensureLoaded();
+    const existing = this.notebooks.get(id);
+    if (!existing || !existing.path || !existsSync(existing.path)) {
+      return existing;
+    }
+    try {
+      const data = readFileSync(existing.path, 'utf8');
+      const notebookData = JSON.parse(data);
+      const isJupyter = JupyterNotebookConverter.isJupyterFormat(notebookData);
+      const notebook = isJupyter
+        ? JupyterNotebookConverter.fromJupyter(notebookData)
+        : NotebookImpl.fromJSON(notebookData);
+      notebook.id = existing.id;
+      notebook.path = existing.path;
+      this.notebooks.set(id, notebook);
+      return notebook;
+    } catch (error) {
+      void handleError(error, {
+        module: 'tools:notebookMgr',
+        action: 'refreshNotebook',
+      });
+      return existing;
+    }
+  }
+
+  /** 仅移除内存缓存条目（不删除磁盘文件；供回收站删除在移动文件后使用） */
+  forgetNotebook(id: string): void {
+    this.ensureLoaded();
+    this.notebooks.delete(id);
   }
 
   /** 按规范化路径查找已加载 notebook（供 Adapter/调用方复用，避免路径与 id 双缓存） */

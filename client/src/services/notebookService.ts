@@ -15,19 +15,39 @@ export interface NotebookSummary {
   editable: boolean;
   isNote: boolean;
   format: "notebook" | "markdown";
+  /** 内容修订号（乐观并发 / 外部变更检测） */
+  revision?: string;
 }
 
 export interface NotebookDetail extends NotebookSummary {
   content: string;
 }
 
+/** 笔记接口错误：保留 HTTP 状态与结构化响应体（409 冲突时携带 notebook 当前副本） */
+export class NotebookRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly payload?: unknown,
+  ) {
+    super(message);
+    this.name = "NotebookRequestError";
+  }
+}
+
 function unwrap<T>(
-  res: { ok: boolean; data?: T; error?: { code: number; message: string } },
+  res: {
+    ok: boolean;
+    data?: T;
+    error?: { code: number; message: string; payload?: unknown };
+  },
   action: string,
 ): T {
   if (!res.ok) {
-    throw new Error(
+    throw new NotebookRequestError(
       `[${action}] ${res.error?.message ?? i18n.t("errors.unknown")}`,
+      typeof res.error?.code === "number" ? res.error.code : 0,
+      res.error?.payload,
     );
   }
   return res.data as T;
@@ -61,7 +81,11 @@ export const notebookService = {
 
   updateNote: async (
     id: string,
-    params: { title?: string; content?: string },
+    params: {
+      title?: string;
+      content?: string;
+      expectedRevision?: string;
+    },
   ): Promise<NotebookDetail> => {
     const res = await http.put<{ notebook: NotebookDetail }>(
       ENDPOINTS.notebooks.byId(id),

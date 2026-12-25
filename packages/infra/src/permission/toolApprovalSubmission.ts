@@ -97,6 +97,11 @@ export interface ToolApprovalCardInput {
    * 不改变任何审批判定。
    */
   lessonHint?: string;
+  /**
+   * PTC 子调用审批等待（Phase 3，opt-in）：审批卡由 `code_run` 运行中子调用发起，
+   * 批准后由子调用轮询放行缓存继续，**不触发会话续跑/状态收口**。
+   */
+  ptcSubcall?: boolean;
 }
 
 /** 审批卡的「工作区内外」标记（仅路径类入参有值；不编造未知状态） */
@@ -276,6 +281,7 @@ export function buildToolApprovalCard(
     inputPreview: previewText,
     ...(workspaceMarker ? { workspaceMarker } : {}),
     ...(lessonHint ? { lessonHint } : {}),
+    ...(params.ptcSubcall === true ? { ptcSubcall: true } : {}),
   };
 
   return {

@@ -188,6 +188,7 @@ export interface CodeRunnerRuntimeDeps {
     toolName: string;
     args: Record<string, unknown>;
     toolCallId: string;
+    approvalWaitTimeoutMs?: number;
     onProgress?: (progress: {
       toolUseID: string;
       data: Record<string, unknown>;
@@ -651,7 +652,8 @@ export class CodeRunnerTool extends BaseTool<Record<string, unknown>> {
         args,
         sessionId,
         context,
-        seq
+        seq,
+        timeoutMs
       );
       logger.debug('code_run:ptc-subcall', {
         sessionId,
@@ -783,7 +785,8 @@ async function executeWhitelistedTool(
   input: Record<string, unknown>,
   sessionId: string,
   context: ToolUseContext,
-  seq: number
+  seq: number,
+  approvalWaitTimeoutMs: number
 ): Promise<{
   ok: boolean;
   result?: unknown;
@@ -807,6 +810,7 @@ async function executeWhitelistedTool(
       toolName: name,
       args: input,
       toolCallId: `${parentToolCallId}:ptc:${seq}`,
+      approvalWaitTimeoutMs,
     });
     return {
       ok: outcome.ok,

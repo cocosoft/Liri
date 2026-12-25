@@ -352,6 +352,15 @@ export {
 } from "./kernel/SessionEventLogSearchIndex.js";
 export { SessionLogPersistentCache } from "./kernel/SessionLogPersistentCache.js";
 export {
+  SessionGlobalEventIndex,
+  type GlobalIndexIdentity,
+  type UpsertGlobalSessionInput,
+  type SessionGlobalEventIndexSnapshot,
+  type GlobalEventIndexSnapshotSession,
+  type GlobalEventIndexSearchOptions,
+  type GlobalEventIndexSearchResult,
+} from "./kernel/SessionGlobalEventIndex.js";
+export {
   rankGlobalEventHits,
   paginateGlobalEventHits,
   filterGlobalSearchSessions,

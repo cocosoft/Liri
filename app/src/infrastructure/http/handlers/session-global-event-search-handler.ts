@@ -5,10 +5,10 @@ import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import {
   computeGlobalSearchFingerprint,
   filterGlobalSearchSessions,
+  isArchivedGlobalSearchSession,
   paginateGlobalEventHits,
-  rankGlobalEventHits,
   SessionEventLogSearchIndex,
-  type GlobalSessionEventHit,
+  SessionGlobalEventIndex,
   type SessionEventLogSearchIndexSnapshot,
 } from '@modules/session';
 import type { HandlerCtx } from './handler-utils';
@@ -79,21 +79,21 @@ export async function handleSearchAllSessionsEvents(
     let perSessionHitsTruncated = false;
     const persistentCache =
       getSessionProjectionPersistentCache<SessionEventLogSearchIndexSnapshot>();
-    const allHits: GlobalSessionEventHit[] = [];
+    const globalIndex = new SessionGlobalEventIndex();
     const identitySignatures: string[] = [];
     let searchedSessions = 0;
     const sessionsToScan = targetSessions.slice(0, 300);
     let nextSessionIndex = 0;
     const scanOneSession = async (
       session: (typeof sessionsToScan)[number]
-    ): Promise<GlobalSessionEventHit[]> => {
+    ): Promise<void> => {
       const obsPayload = await coreAPI.getSessionObservation(session.id);
-      if (!obsPayload) return [];
+      if (!obsPayload) return;
       const observation = obsPayload.observation;
       identitySignatures.push(
         `${session.id}:${observation.generation}:${observation.lastSeq}:${observation.eventCount}`
       );
-      if (observation.eventCount === 0) return [];
+      if (observation.eventCount === 0) return;
       const identity = {
         sessionId: session.id,
         generation: observation.generation,
@@ -125,19 +125,23 @@ export async function handleSearchAllSessionsEvents(
         );
       }
       searchedSessions += 1;
-      const result = index.searchEvents(q, {
-        limit: 100,
-        ...(types && types.length > 0 ? { types } : {}),
-        ...(kinds && kinds.length > 0
-          ? { kinds: kinds as ('message' | 'tool')[] }
-          : {}),
-      });
-      if (result.total > result.hits.length) perSessionHitsTruncated = true;
-      return result.hits.map((hit) => ({
-        ...hit,
-        sessionId: session.id,
-        ...(session.title ? { sessionTitle: session.title } : {}),
-      }));
+      const metadata = (session.metadata ?? {}) as Record<string, unknown>;
+      globalIndex.upsertIndex(
+        session.id,
+        {
+          generation: observation.generation,
+          lastSeq: observation.lastSeq,
+          eventCount: observation.eventCount,
+        },
+        index,
+        {
+          ...(session.title ? { title: session.title } : {}),
+          archived: isArchivedGlobalSearchSession({
+            id: session.id,
+            ...(metadata ? { metadata } : {}),
+          }),
+        }
+      );
     };
     const worker = async (): Promise<void> => {
       while (true) {
@@ -146,8 +150,7 @@ export async function handleSearchAllSessionsEvents(
         if (idx >= sessionsToScan.length) return;
         const session = sessionsToScan[idx];
         try {
-          const hits = await scanOneSession(session);
-          allHits.push(...hits);
+          await scanOneSession(session);
         } catch (err) {
           logger.warn('跨会话事件搜索：单会话跳过', {
             sessionId: session.id,
@@ -160,7 +163,16 @@ export async function handleSearchAllSessionsEvents(
     await Promise.all(
       Array.from({ length: Math.min(4, sessionsToScan.length) }, () => worker())
     );
-    const ranked = rankGlobalEventHits(allHits);
+    const indexResult = globalIndex.search(q, {
+      includeArchived,
+      perSessionLimit: 100,
+      ...(types && types.length > 0 ? { types } : {}),
+      ...(kinds && kinds.length > 0
+        ? { kinds: kinds as ('message' | 'tool')[] }
+        : {}),
+    });
+    perSessionHitsTruncated = indexResult.perSessionTruncated;
+    const ranked = indexResult.hits;
     const revision = computeGlobalSearchFingerprint(identitySignatures);
     const page = paginateGlobalEventHits(ranked, limit, cursor, revision);
     const truncationReasons: string[] = [];

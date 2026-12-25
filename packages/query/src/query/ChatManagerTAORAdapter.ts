@@ -353,6 +353,12 @@ export function createChatManagerTAORDeps(
           });
         }
 
+        // 2026-12-25：非流式模型请求前同样执行语义耐久屏障（fail-closed）
+        await ctx.ensureDurabilityBarrier?.(
+          ctx.sessionId,
+          'before_model_request'
+        );
+
         const response = await ctx.sendModelRequest(projected.messages, {
           tools:
             ctx.toolDefinitions.length > 0 ? ctx.toolDefinitions : undefined,
@@ -621,6 +627,12 @@ export function createChatManagerTAORDeps(
           onToolCallRegistered: !!ctx.onToolCall,
         });
         ctx.onToolCall?.('start', tc.name, tc.id, { args: tc.arguments });
+
+        // 2026-12-25：顶层工具执行前语义耐久屏障（放在 try 外，失败向上抛阻断工具）
+        await ctx.ensureDurabilityBarrier?.(
+          ctx.sessionId,
+          'before_tool_execution'
+        );
 
         try {
           // P1-5: Promise.race 使工具执行可被 AbortSignal 中断

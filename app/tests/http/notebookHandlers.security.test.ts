@@ -935,6 +935,12 @@ describe('笔记并发/快照/回收站（Task 3）', () => {
     expect(stats.byScope['session']).toBeGreaterThanOrEqual(1);
     expect(typeof stats.byFormat['notebook']).toBe('number');
     expect(typeof stats.trashed).toBe('number');
+    expect(typeof (stats as unknown as { snapshots?: number }).snapshots).toBe(
+      'number'
+    );
+    expect(typeof (stats as unknown as { autoNotes?: number }).autoNotes).toBe(
+      'number'
+    );
   });
 
   it('标签：笔记与 Markdown frontmatter 可读写并支持 tag 过滤；审计日志可查询', async () => {
@@ -1265,6 +1271,78 @@ describe('笔记并发/快照/回收站（Task 3）', () => {
     expect(afterLines.some((line) => line.includes('轮转测试笔记'))).toBe(true);
     expect(afterLines.some((line) => line.includes('old-0"'))).toBe(false);
     expect(afterLines.some((line) => line.includes('old-14999'))).toBe(true);
+  });
+
+  it('回收站永久删除：支持单条清除与清空回收站', async () => {
+    const n1 = await createNote('清空笔记1', 'x');
+    const n2 = await createNote('清空笔记2', 'y');
+    for (const note of [n1, n2]) {
+      const del = createRes();
+      await handlers.handleDeleteNotebook(
+        createReq('DELETE', '/v1/notebooks/x'),
+        del.res,
+        note.id
+      );
+      expect(del.read().status).toBe(200);
+    }
+    const list1 = createRes();
+    await handlers.handleListNotebookTrash(
+      createReq('GET', '/v1/notebooks/trash'),
+      list1.res
+    );
+    const items = (list1.read().body.trash ?? []) as Array<{
+      trashId: string;
+      title: string;
+    }>;
+    const item1 = items.find((i) => i.title === '清空笔记1');
+    const item2 = items.find((i) => i.title === '清空笔记2');
+    expect(item1).toBeDefined();
+    expect(item2).toBeDefined();
+
+    const purgeOne = createRes();
+    await handlers.handlePurgeNotebookTrash(
+      createReq('DELETE', `/v1/notebooks/trash/${item1!.trashId}`),
+      purgeOne.res,
+      item1!.trashId
+    );
+    expect(purgeOne.read().status).toBe(200);
+    expect(
+      existsSync(
+        join(root, 'data', 'notebooks', '.trash', `${item1!.trashId}.json`)
+      )
+    ).toBe(false);
+    const list2 = createRes();
+    await handlers.handleListNotebookTrash(
+      createReq('GET', '/v1/notebooks/trash'),
+      list2.res
+    );
+    const titles2 = (
+      (list2.read().body.trash ?? []) as Array<{ title: string }>
+    ).map((i) => i.title);
+    expect(titles2).not.toContain('清空笔记1');
+    expect(titles2).toContain('清空笔记2');
+
+    // 清空回收站
+    const purgeAll = createRes();
+    await handlers.handlePurgeNotebookTrash(
+      createReq('DELETE', '/v1/notebooks/trash'),
+      purgeAll.res
+    );
+    expect(purgeAll.read().status).toBe(200);
+    const list3 = createRes();
+    await handlers.handleListNotebookTrash(
+      createReq('GET', '/v1/notebooks/trash'),
+      list3.res
+    );
+    expect((list3.read().body.trash ?? []) as unknown[]).toHaveLength(0);
+
+    const badId = createRes();
+    await handlers.handlePurgeNotebookTrash(
+      createReq('DELETE', '/v1/notebooks/trash/..bad'),
+      badId.res,
+      '../bad'
+    );
+    expect(badId.read().status).toBe(400);
   });
 
   it('外部修改 .ipynb 后 GET 能读到最新内容与新 revision', async () => {

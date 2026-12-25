@@ -73,6 +73,7 @@ interface NoteAuditEntry {
     | 'delete'
     | 'rename'
     | 'move'
+    | 'purge-trash'
     | 'conflict'
     | 'restore-snapshot'
     | 'restore-trash';
@@ -294,9 +295,7 @@ async function rotateNoteAuditIfNeeded(auditPath: string): Promise<void> {
     const info = await stat(auditPath);
     if (info.size <= NOTE_AUDIT_MAX_BYTES) return;
     const raw = await readFile(auditPath, 'utf8');
-    const lines = raw
-      .split(/\r?\n/)
-      .filter((line) => line.trim().length > 0);
+    const lines = raw.split(/\r?\n/).filter((line) => line.trim().length > 0);
     const kept = lines.slice(-NOTE_AUDIT_KEEP_LINES);
     await writeFile(
       auditPath,
@@ -1635,6 +1634,26 @@ export async function handleListNoteAudit(
   }
 }
 
+async function countStoredSnapshots(): Promise<number> {
+  if (!existsSync(snapshotsRoot())) return 0;
+  let total = 0;
+  try {
+    const dirs = await readdir(snapshotsRoot(), { withFileTypes: true });
+    for (const dir of dirs) {
+      if (!dir.isDirectory()) continue;
+      try {
+        const files = await readdir(path.join(snapshotsRoot(), dir.name));
+        total += files.filter((name) => name.endsWith('.json')).length;
+      } catch {
+        // @ignore-catch — 单个笔记的快照目录不可读跳过
+      }
+    }
+  } catch {
+    // @ignore-catch — 快照根目录不可读按 0 计
+  }
+  return total;
+}
+
 export async function handleListNotebookStats(
   _req: http.IncomingMessage,
   res: http.ServerResponse
@@ -1652,6 +1671,7 @@ export async function handleListNotebookStats(
       byScope[note.scope] = (byScope[note.scope] ?? 0) + 1;
     }
     const trash = await listTrashItems();
+    const snapshots = await countStoredSnapshots();
     writeJson(res, 200, {
       stats: {
         total: all.length,
@@ -1659,6 +1679,8 @@ export async function handleListNotebookStats(
         bySource,
         byScope,
         trashed: trash.length,
+        snapshots,
+        autoNotes: bySource['auto-memory'] ?? 0,
       },
     });
   } catch (err) {
@@ -1736,6 +1758,53 @@ export async function handleListNotebookTrash(
     writeJson(res, 200, { trash: await listTrashItems() });
   } catch (err) {
     sendError(res, err);
+  }
+}
+
+/** 永久删除回收站条目（指定 trashId 或清空回收站） */
+export async function handlePurgeNotebookTrash(
+  _req: http.IncomingMessage,
+  res: http.ServerResponse,
+  trashId?: string
+): Promise<void> {
+  try {
+    if (trashId !== undefined) {
+      if (!SAFE_ID_PATTERN.test(trashId)) {
+        throw new MarkdownNoteError('Invalid trashId', 400);
+      }
+      const meta = await readTrashItem(trashId);
+      if (existsSync(meta.trashFilePath)) await unlink(meta.trashFilePath);
+      if (existsSync(trashMetaPath(trashId))) {
+        await unlink(trashMetaPath(trashId));
+      }
+      await appendNoteAudit({
+        timestamp: Date.now(),
+        action: 'purge-trash',
+        target: {
+          id: meta.notebookId,
+          title: meta.title,
+          path: meta.originalPath,
+          format: meta.format,
+        },
+        result: 'success',
+      });
+      writeJson(res, 200, { success: true });
+      return;
+    }
+    const items = await listTrashItems();
+    for (const meta of items) {
+      try {
+        if (existsSync(meta.trashFilePath)) await unlink(meta.trashFilePath);
+        if (existsSync(trashMetaPath(meta.trashId))) {
+          await unlink(trashMetaPath(meta.trashId));
+        }
+      } catch {
+        // @ignore-catch — 单条清理失败不阻断其余条目
+      }
+    }
+    writeJson(res, 200, { success: true, purged: items.length });
+  } catch (err) {
+    sendError(res, err, markdownErrorStatus(err));
   }
 }
 

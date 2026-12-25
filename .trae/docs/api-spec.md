@@ -458,7 +458,7 @@ body `{ objective?: string（trim 非空）, tokenBudget?: number（正有限数
 | GET | `/v1/notebooks` | ✅ | `notebookService.listNotes`（统一列出 `.ipynb` 笔记、允许根内 `.md`、知识库 `quick-notes`；每项含 `revision` / `source` / `scope` / `tags`；可选 `?scope=user\|workspace\|session&tag=&limit=1..500&offset=`，返回 `{notebooks,total}`） |
 | POST | `/v1/notebooks` | ✅ | `notebookService.createNote`（body 可带 `source`、`scope=user\|workspace\|session`、`tags`（数组或逗号分隔），存 note metadata） |
 | GET | `/v1/notebooks/search?q=` | ✅ **2026-12-25 新增** | `notebookService.searchNotes`（标题/正文搜索返回 `snippet`；可选 `scope`/`limit`；空 `q` 返回 400） |
-| GET | `/v1/notebooks/stats` | ✅ **2026-12-25 新增** | 无前端调用方（返回 `{stats:{total,byFormat,bySource,byScope,trashed}}`） |
+| GET | `/v1/notebooks/stats` | ✅ **2026-12-25 新增** | 无前端调用方（返回 `{stats:{total,byFormat,bySource,byScope,trashed,snapshots,autoNotes}}`） |
 | GET | `/v1/notebooks/audit?limit=` | ✅ **2026-12-25 新增** | 无前端调用方（返回最近审计日志 `{entries}`，新的在前，`limit` 默认 50、上限 500） |
 | POST | `/v1/notebooks/{id}/rename` | ✅ **2026-12-25 新增** | `notebookService.renameNote`（仅 Markdown 签名 id；同目录重命名并保留正文/标签，目标已存在 409，非法标题 400） |
 | POST | `/v1/notebooks/{id}/move` | ✅ **2026-12-25 新增** | `notebookService.moveNote`（仅 Markdown 签名 id；同允许根内移动到子文件夹，自动创建缺失目录；拒绝 `..`/越界/目标冲突 409） |
@@ -470,6 +470,8 @@ body `{ objective?: string（trim 非空）, tokenBudget?: number（正有限数
 | POST | `/v1/notebooks/{id}/snapshots/{snapshotId}/restore` | ✅ **2026-12-25 新增** | 无前端调用方（恢复前先为当前版本写快照） |
 | GET | `/v1/notebooks/trash` | ✅ **2026-12-25 新增** | 无前端调用方（返回 `{trash:[{trashId,format,title,originalPath,deletedAt}]}`） |
 | POST | `/v1/notebooks/trash/restore` | ✅ **2026-12-25 新增** | 无前端调用方（body `{trashId}`；原路径已存在返回 409） |
+| DELETE | `/v1/notebooks/trash` | ✅ **2026-12-25 新增** | `notebookService.purgeTrash`（清空回收站，返回 `{success,purged}`） |
+| DELETE | `/v1/notebooks/trash/{trashId}` | ✅ **2026-12-25 新增** | `notebookService.purgeTrash(id)`（永久删除单条回收站条目） |
 
 > 安全边界（2026-12-25）：Markdown 笔记 id 为 `md:<base64url(realpath)>.<hmac>`（进程级密钥签名，不可伪造）；仅允许数据目录 `notebooks`、输出目录 `notebooks`、知识库根及 `open-md` 登记的短期外部授权；路径经 `realpath` 包含校验，拒绝符号链接逃逸；错误状态由结构化错误类映射（400/403/404/409），不再匹配错误文案。
 >

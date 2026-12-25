@@ -73,6 +73,7 @@ import {
 import { handleGetSessionMessageBlocks } from '../session-message-blocks-handler';
 import { handleGetSessionObservation } from '../session-observation-handlers';
 import { handleExportSessionTranscript } from '../session-export-handler';
+import { handleResolveSessionReferences } from '../session-reference-handler';
 import { handleGetSessionTurnOutline } from '../session-turn-outline-handler';
 import { handleSearchSessionEvents } from '../session-event-search-handler';
 import { handleSearchAllSessionsEvents } from '../session-global-event-search-handler';
@@ -487,6 +488,14 @@ async function dispatchSessionObservabilityRoutes(
     const sid = requireSessionId(url, /^\/v1\/sessions\/(.+)\/memory$/, res);
     if (sid === null) return true;
     await handleGetSessionMemory(handlerCtx, req, res, sid);
+    return true;
+  }
+  // 2026-12-25：跨会话引用解析（精确匹配，须在带参路由之前）
+  if (
+    method === 'GET' &&
+    url.match(/^\/v1\/sessions\/references\/resolve(\?.*)?$/)
+  ) {
+    await handleResolveSessionReferences(handlerCtx, req, res);
     return true;
   }
   // 2026-12-25：会话转录导出（精确匹配，避免吞掉 /events/export）

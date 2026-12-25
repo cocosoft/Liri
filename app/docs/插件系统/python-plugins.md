@@ -1,6 +1,6 @@
 # Python 插件开发指南
 
-> 基于 [Python SDK 设计方案](../20260825/PythonSDK设计方案-20260825.md) 的实现，Python 插件经 `PythonPluginAdapter` 接入插件体系。
+> 基于 Python SDK 设计方案（历史设计文档位于本机 `dev_docs/`，不随仓库发布）的实现，Python 插件经 `PythonPluginAdapter` 接入插件体系。
 
 ## 快速开始
 

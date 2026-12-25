@@ -11,6 +11,10 @@ import {
   type TurnMetadataSummary,
 } from "../../utils/turnMetadata";
 import { splitOccurrenceSnippet } from "../../utils/occurrenceSnippet";
+import {
+  sanitizeFilename,
+  triggerBlobDownload,
+} from "../../utils/exportMessage";
 
 const logger = createLogger("SessionOrganizationPanel");
 
@@ -114,6 +118,13 @@ export default function SessionOrganizationPanel({
   const [occurrenceTotal, setOccurrenceTotal] = useState(0);
   const [searching, setSearching] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [sideChatCreating, setSideChatCreating] = useState(false);
+  const [sideChatError, setSideChatError] = useState<string | null>(null);
+  const [exportingTelemetry, setExportingTelemetry] = useState(false);
+  const currentSession = useSessionStore
+    .getState()
+    .sessions.find((s) => s.id === sessionId);
+  const isSideChat = currentSession?.sideChat === true;
 
   useEffect(() => {
     const currentSession = useSessionStore
@@ -235,6 +246,49 @@ export default function SessionOrganizationPanel({
     }
   };
 
+  const handleCreateSideChat = async () => {
+    setSideChatCreating(true);
+    setSideChatError(null);
+    try {
+      const result = await sessionService.createSideChatSession(sessionId);
+      await useSessionStore.getState().loadSessions();
+      await useSessionStore.getState().switchSession(result.sessionId);
+    } catch (err) {
+      setSideChatError("创建侧会话失败");
+      handleClientError(
+        err,
+        { module: "ui:session-organization", action: "createSideChat" },
+        "warn",
+      );
+    } finally {
+      setSideChatCreating(false);
+    }
+  };
+
+  const handleExportTelemetry = async () => {
+    setExportingTelemetry(true);
+    try {
+      const telemetry = await sessionService.getSessionTelemetry(sessionId);
+      const name = sanitizeFilename(
+        `${currentSession?.title || sessionId}-telemetry.json`,
+      );
+      triggerBlobDownload(
+        new Blob([JSON.stringify(telemetry, null, 2)], {
+          type: "application/json",
+        }),
+        name,
+      );
+    } catch (err) {
+      handleClientError(
+        err,
+        { module: "ui:session-organization", action: "exportTelemetry" },
+        "warn",
+      );
+    } finally {
+      setExportingTelemetry(false);
+    }
+  };
+
   const handleSearchEvents = async () => {
     const q = query.trim();
     if (!q) return;
@@ -308,7 +362,7 @@ export default function SessionOrganizationPanel({
       <div>
         <div className="flex items-center justify-between mb-1">
           <span className="font-medium text-gray-700 dark:text-gray-300">
-            读状态
+            读状态{isSideChat ? " · 侧会话（只读）" : ""}
           </span>
           {readState && (
             <button
@@ -368,6 +422,20 @@ export default function SessionOrganizationPanel({
       <div>
         <div className="font-medium text-gray-700 dark:text-gray-300 mb-1">
           遥测统计
+        </div>
+        <div className="mb-1 flex items-center gap-1">
+          <button
+            type="button"
+            disabled={exportingTelemetry}
+            onClick={() => void handleExportTelemetry()}
+            className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-[10px] disabled:opacity-40"
+            data-testid="export-telemetry-button"
+          >
+            {exportingTelemetry ? "导出中…" : "导出遥测"}
+          </button>
+          <span className="text-[10px] text-gray-400">
+            默认脱敏 · 不含正文
+          </span>
         </div>
         {stats ? (
           <div className="space-y-0.5 text-gray-500 dark:text-gray-400">
@@ -435,10 +503,33 @@ export default function SessionOrganizationPanel({
               </div>
             ))}
             {lineage.children.map((item) => (
-              <div key={`c-${item.id}`} className="truncate">
+              <button
+                key={`c-${item.id}`}
+                type="button"
+                onClick={() =>
+                  void useSessionStore.getState().switchSession(item.id)
+                }
+                className="block w-full text-left truncate hover:text-blue-600 dark:hover:text-blue-300"
+              >
                 ↓ {item.title || item.id}
-              </div>
+              </button>
             ))}
+            <div className="pt-1">
+              <button
+                type="button"
+                disabled={sideChatCreating}
+                onClick={() => void handleCreateSideChat()}
+                className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-[10px] disabled:opacity-40"
+                data-testid="create-sidechat-button"
+              >
+                {sideChatCreating ? "创建中…" : "新建侧会话"}
+              </button>
+              {sideChatError && (
+                <span className="ml-1 text-[10px] text-red-500">
+                  {sideChatError}
+                </span>
+              )}
+            </div>
           </div>
         ) : (
           <div className="text-gray-400">加载中…</div>

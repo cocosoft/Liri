@@ -59,6 +59,36 @@
       "plan": "预存超限（并行会话合入后超过 2000 行，非本批 office 改动触及）；由会话域拆分职责后移除本例外",
       "expiresAt": "2026-12-31",
       "owner": "@arch-lead"
+    },
+    {
+      "id": "FSZ-007",
+      "ruleId": "R04-001",
+      "file": "client/src/components/views/office/renderers/XlsxRenderer.tsx",
+      "lines": 2909,
+      "targetLines": 2000,
+      "plan": "发版前止血：Office 渲染器并行能力合入后超限，冻结窗口后拆分为样式/布局/图表子模块并从本清单移除",
+      "expiresAt": "2027-01-31",
+      "owner": "@arch-lead"
+    },
+    {
+      "id": "FSZ-008",
+      "ruleId": "R04-001",
+      "file": "client/src/utils/pptxPreviewNormalize.ts",
+      "lines": 2907,
+      "targetLines": 2000,
+      "plan": "发版前止血：PPTX 预览规范化并行修复合入后超限，冻结窗口后按图表/文本/关系规范化拆分并从本清单移除",
+      "expiresAt": "2027-01-31",
+      "owner": "@arch-lead"
+    },
+    {
+      "id": "FSZ-009",
+      "ruleId": "R04-001",
+      "file": "client/src/i18n/locales/en/workspace.ts",
+      "lines": 2013,
+      "targetLines": 2000,
+      "plan": "发版前止血：英文工作区语言包并入 notes/office 文案后刚超限；后续按域拆分分片后从本清单移除",
+      "expiresAt": "2027-01-31",
+      "owner": "@arch-lead"
     }
   ],
   "barrelExceptions": [],

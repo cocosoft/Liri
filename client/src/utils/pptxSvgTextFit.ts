@@ -825,7 +825,8 @@ export function fitPptxSvgTextOverflow(svg: string): string {
   }
   const host = document.createElement("div");
   host.style.cssText =
-    "position:absolute;left:-99999px;top:0;visibility:hidden;pointer-events:none;width:1280px;";
+    "position:absolute;left:-99999px;top:0;visibility:hidden;pointer-events:none;";
+  host.style.width = "1280px";
   host.innerHTML = svg;
   const initialSvg = host.querySelector("svg");
   if (!initialSvg) return svg;

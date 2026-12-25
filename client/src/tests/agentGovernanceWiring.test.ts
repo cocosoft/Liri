@@ -44,4 +44,13 @@ describe("Agent 治理接线守卫", () => {
     expect(service.includes("createMemoryAgentService")).toBe(false);
     expect(service.includes("Agent execution unavailable")).toBe(false);
   });
+
+  it("agentService 不调用未注册的 Tauri fallback 命令", () => {
+    const service = readFileSync(
+      join(SRC, "services/agentService.ts"),
+      "utf-8",
+    );
+    expect(service.includes("tryTauri(")).toBe(false);
+    expect(service.includes("execute_agent_task")).toBe(false);
+  });
 });

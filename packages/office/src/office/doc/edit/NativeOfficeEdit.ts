@@ -8,6 +8,7 @@
  *   内容（保留样式索引 `s`；字符串写为 inlineStr，数字/布尔按对应类型）；
  * - pptx：`op=set` + `path=/slide[N]/shape[M]` + `props.text`：替换顶层形状文本（首个 `a:t`
  *   写入新文本，其余文本 run 清空；分组/图片/表格等非 `p:sp` 形状不支持）；
+ * - `op=batch`：`commands` 中全部为 `set` 时逐条应用上述替换（任一不支持/失败则整体失败）。
  * - 其余 op/路径一律不支持（由调用方如实返回 env_unavailable，不伪造成功）。
  *
  * 不变式：输出只改目标 XML 条目，其余 ZIP 条目原样保留；调用方仍执行
@@ -25,6 +26,8 @@ export interface NativeOfficeEditInput {
   op: string;
   path: string;
   props: Record<string, unknown>;
+  /** op=batch 时的命令数组（每项 {command|op:'set', path, props}） */
+  commands?: unknown;
 }
 
 export type NativeOfficeEditOutcome =
@@ -565,66 +568,127 @@ function editPptxSetShape(
 
 // ─── 公共入口 ─────────────────────────────────────────────────
 
-/** 预检：该 op/格式/路径/属性是否由原生回退支持（null = 支持，否则返回不支持原因） */
+interface NativeSetCommand {
+  path: string;
+  props: Record<string, unknown>;
+}
+
+/** 解析 op=batch 的命令数组（仅接受 command/op=set 且含 path/props） */
+function parseNativeBatchCommands(
+  raw: unknown
+): { ok: true; commands: NativeSetCommand[] } | { ok: false; reason: string } {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return { ok: false, reason: 'batch 需要非空 commands 数组' };
+  }
+  const commands: NativeSetCommand[] = [];
+  for (let i = 0; i < raw.length; i++) {
+    const item = raw[i];
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      return { ok: false, reason: `batch 第 ${i + 1} 条命令不是对象` };
+    }
+    const rec = item as Record<string, unknown>;
+    const cmd = rec['command'] ?? rec['op'];
+    if (cmd !== 'set') {
+      return {
+        ok: false,
+        reason: `原生批量回退仅支持 command=set（第 ${i + 1} 条为 ${String(cmd ?? '(空)')}）`,
+      };
+    }
+    const path = typeof rec['path'] === 'string' ? rec['path'] : '';
+    const props = asProps(rec['props']);
+    if (!props) {
+      return { ok: false, reason: `batch 第 ${i + 1} 条缺少 props 对象` };
+    }
+    commands.push({ path, props });
+  }
+  return { ok: true, commands };
+}
+
+/** 校验单条 set 命令是否由原生回退支持（null = 支持，否则返回原因） */
+function checkNativeSetSupported(
+  format: string,
+  path: string,
+  props: Record<string, unknown> | null
+): string | null {
+  if (format === 'docx') {
+    if (!/^\/body\/p\[\d+\]$/.test(path)) {
+      return `docx 原生回退仅支持 /body/p[N] 段落文本（收到：${path || '(空)'}）`;
+    }
+    if (
+      !props ||
+      (typeof props.text !== 'string' && typeof props.text !== 'number')
+    ) {
+      return 'docx 原生回退需要 props.text';
+    }
+    return null;
+  }
+  if (format === 'xlsx') {
+    if (!/^\/[^/]+\/[A-Za-z]{1,3}[1-9]\d*$/.test(path)) {
+      return `xlsx 原生回退仅支持 /<工作表名>/<单元格>（收到：${path || '(空)'}）`;
+    }
+    if (!props || (props.value === undefined && props.text === undefined)) {
+      return 'xlsx 原生回退需要 props.value 或 props.text';
+    }
+    return null;
+  }
+  if (format === 'pptx') {
+    if (!/^\/slide\[\d+\]\/shape\[\d+\]$/.test(path)) {
+      return `pptx 原生回退仅支持 /slide[N]/shape[M] 文本（收到：${path || '(空)'}）`;
+    }
+    if (
+      !props ||
+      (typeof props.text !== 'string' && typeof props.text !== 'number')
+    ) {
+      return 'pptx 原生回退需要 props.text';
+    }
+    return null;
+  }
+  return `原生回退暂不支持 ${format} 格式`;
+}
+
+/** 预检：该 op/格式/路径/属性是否由原生回退支持（supported=false 时返回原因） */
 export function checkNativeOfficeEditSupported(
   format: string,
   op: string,
   input: Record<string, unknown>
 ): { supported: true } | { supported: false; reason: string } {
+  if (op === 'batch') {
+    if (format !== 'docx' && format !== 'xlsx' && format !== 'pptx') {
+      return { supported: false, reason: `原生回退暂不支持 ${format} 格式` };
+    }
+    const parsed = parseNativeBatchCommands(input['commands']);
+    if (!parsed.ok) return { supported: false, reason: parsed.reason };
+    for (let i = 0; i < parsed.commands.length; i++) {
+      const cmd = parsed.commands[i]!;
+      const reason = checkNativeSetSupported(format, cmd.path, cmd.props);
+      if (reason) {
+        return { supported: false, reason: `batch 第 ${i + 1} 条：${reason}` };
+      }
+    }
+    return { supported: true };
+  }
   if (op !== 'set') {
     return {
       supported: false,
-      reason: `原生回退仅支持 op=set 文本替换（收到 op=${op}）`,
+      reason: `原生回退仅支持 op=set / batch(set) 文本替换（收到 op=${op}）`,
     };
   }
   const path = typeof input['path'] === 'string' ? input['path'] : '';
   const props = asProps(input['props']);
-  if (format === 'docx') {
-    if (!/^\/body\/p\[\d+\]$/.test(path)) {
-      return {
-        supported: false,
-        reason: `docx 原生回退仅支持 /body/p[N] 段落文本（收到：${path || '(空)'}）`,
-      };
-    }
-    if (
-      !props ||
-      (typeof props.text !== 'string' && typeof props.text !== 'number')
-    ) {
-      return { supported: false, reason: 'docx 原生回退需要 props.text' };
-    }
-    return { supported: true };
-  }
-  if (format === 'xlsx') {
-    if (!/^\/[^/]+\/[A-Za-z]{1,3}[1-9]\d*$/.test(path)) {
-      return {
-        supported: false,
-        reason: `xlsx 原生回退仅支持 /<工作表名>/<单元格>（收到：${path || '(空)'}）`,
-      };
-    }
-    if (!props || (props.value === undefined && props.text === undefined)) {
-      return {
-        supported: false,
-        reason: 'xlsx 原生回退需要 props.value 或 props.text',
-      };
-    }
-    return { supported: true };
-  }
-  if (format === 'pptx') {
-    if (!/^\/slide\[\d+\]\/shape\[\d+\]$/.test(path)) {
-      return {
-        supported: false,
-        reason: `pptx 原生回退仅支持 /slide[N]/shape[M] 文本（收到：${path || '(空)'}）`,
-      };
-    }
-    if (
-      !props ||
-      (typeof props.text !== 'string' && typeof props.text !== 'number')
-    ) {
-      return { supported: false, reason: 'pptx 原生回退需要 props.text' };
-    }
-    return { supported: true };
-  }
-  return { supported: false, reason: `原生回退暂不支持 ${format} 格式` };
+  const reason = checkNativeSetSupported(format, path, props);
+  return reason ? { supported: false, reason } : { supported: true };
+}
+
+function applyNativeSetCommand(
+  buffer: Buffer,
+  format: string,
+  path: string,
+  props: Record<string, unknown>
+): NativeOfficeEditOutcome {
+  if (format === 'docx') return editDocxSetParagraph(buffer, path, props);
+  if (format === 'xlsx') return editXlsxSetCell(buffer, path, props);
+  if (format === 'pptx') return editPptxSetShape(buffer, path, props);
+  return { ok: false, reason: `原生回退暂不支持 ${format} 格式` };
 }
 
 /** 执行原生局部编辑（失败返回 reason，调用方按 tool_error 上报；不抛异常） */
@@ -632,25 +696,40 @@ export function applyNativeOfficeEdit(
   input: NativeOfficeEditInput
 ): NativeOfficeEditOutcome {
   try {
-    if (input.format === 'docx') {
-      if (input.op !== 'set') {
-        return { ok: false, reason: `不支持的原生操作：${input.op}` };
+    if (input.op === 'batch') {
+      const parsed = parseNativeBatchCommands(input.commands);
+      if (!parsed.ok) return { ok: false, reason: parsed.reason };
+      let current = input.buffer;
+      const summaries: string[] = [];
+      for (let i = 0; i < parsed.commands.length; i++) {
+        const cmd = parsed.commands[i]!;
+        const step = applyNativeSetCommand(
+          current,
+          input.format,
+          cmd.path,
+          cmd.props
+        );
+        if (!step.ok) {
+          return { ok: false, reason: `batch 第 ${i + 1} 条失败：${step.reason}` };
+        }
+        current = step.buffer;
+        summaries.push(step.summary);
       }
-      return editDocxSetParagraph(input.buffer, input.path, input.props);
+      return {
+        ok: true,
+        buffer: current,
+        summary: `批量 ${parsed.commands.length} 项已应用（原生回退）：${summaries.join('；')}`,
+      };
     }
-    if (input.format === 'xlsx') {
-      if (input.op !== 'set') {
-        return { ok: false, reason: `不支持的原生操作：${input.op}` };
-      }
-      return editXlsxSetCell(input.buffer, input.path, input.props);
+    if (input.op !== 'set') {
+      return { ok: false, reason: `不支持的原生操作：${input.op}` };
     }
-    if (input.format === 'pptx') {
-      if (input.op !== 'set') {
-        return { ok: false, reason: `不支持的原生操作：${input.op}` };
-      }
-      return editPptxSetShape(input.buffer, input.path, input.props);
-    }
-    return { ok: false, reason: `原生回退暂不支持 ${input.format} 格式` };
+    return applyNativeSetCommand(
+      input.buffer,
+      input.format,
+      input.path,
+      input.props
+    );
   } catch (err) {
     // @ignore-catch — 回退解析/替换失败以结构化 reason 返回（调用方按 tool_error 上报）
     return {

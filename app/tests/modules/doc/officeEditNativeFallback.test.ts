@@ -234,6 +234,73 @@ describe('office:edit 原生 OOXML 回退（officecli 不可用）', () => {
     expect(existsSync(join(outDir, 'missing-shape.pptx'))).toBe(false);
   }, 30000);
 
+  it('batch：全部为 set 时逐条原生应用；含非 set 命令如实 env_unavailable', async () => {
+    const source = createNativeDocx('批量', '# 标题\n\n原始正文', dir).filePath;
+    const before = readFileSync(source);
+    const tool = createOfficeEditTool({
+      isAvailable: async () => false,
+      resolveOutputDir: () => outDir,
+    });
+    const r = await tool.execute(
+      {
+        file_path: source,
+        op: 'batch',
+        commands: [
+          { command: 'set', path: '/body/p[1]', props: { text: '批量标题' } },
+          { command: 'set', path: '/body/p[2]', props: { text: '批量正文' } },
+        ],
+      },
+      { sessionId: 'sess-native-batch' } as never
+    );
+    expect(r.status).toBe('success');
+    const data = r.data as { fallback?: string; file: string };
+    expect(data.fallback).toBe('native-ooxml');
+    expect(data.file).toBe(join(outDir, '批量-edited.docx'));
+    expect(readFileSync(source).equals(before)).toBe(true);
+    const extracted = await extractDocument(data.file);
+    expect(extracted.markdown ?? extracted.text).toContain('批量标题');
+    expect(extracted.markdown ?? extracted.text).toContain('批量正文');
+    expect(String(r.output)).toContain('原生 OOXML 回退');
+
+    const unsupported = await tool.execute(
+      {
+        file_path: source,
+        op: 'batch',
+        commands: [
+          { command: 'set', path: '/body/p[1]', props: { text: 'x' } },
+          { command: 'add', parent: '/body', type: 'p' },
+        ],
+      },
+      { sessionId: 'sess-native-batch-bad' } as never
+    );
+    expect(unsupported.status).toBe('failure');
+    expect((unsupported.data as { failureKind: string }).failureKind).toBe(
+      'env_unavailable'
+    );
+    expect(String(unsupported.errorOutput)).toContain(
+      '原生批量回退仅支持 command=set'
+    );
+
+    const partialFail = await tool.execute(
+      {
+        file_path: source,
+        op: 'batch',
+        commands: [
+          { command: 'set', path: '/body/p[1]', props: { text: '半成功' } },
+          { command: 'set', path: '/body/p[99]', props: { text: '越界' } },
+        ],
+        output_path: join(outDir, 'batch-fail.docx'),
+      },
+      { sessionId: 'sess-native-batch-fail' } as never
+    );
+    expect(partialFail.status).toBe('failure');
+    expect((partialFail.data as { failureKind: string }).failureKind).toBe(
+      'tool_error'
+    );
+    expect(String(partialFail.errorOutput)).toContain('batch 第 2 条失败');
+    expect(existsSync(join(outDir, 'batch-fail.docx'))).toBe(false);
+  }, 30000);
+
   it('不支持的操作/格式/路径：仍如实返回 env_unavailable 或 tool_error', async () => {
     const pptxSource = createNativePptx(
       'deck',

@@ -13,6 +13,7 @@ import type { HandlerCtx } from './handler-utils';
 import { sendBadRequest } from './session-handlers-utils';
 import { sendJsonPayload } from './jsonResponse';
 import { getSessionProjectionPersistentCache } from './session-log-projection-cache';
+import { REQUEST_URL_PARSE_BASE } from '@openliri/kernel';
 
 const logger = getLogger('infra:http:session-global-event-search');
 const VALID_KINDS = new Set(['message', 'tool']);
@@ -27,10 +28,7 @@ export async function handleSearchAllSessionsEvents(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const url = new URL(
-      req.url ?? '/',
-      `http://${req.headers.host || 'localhost'}`
-    );
+    const url = new URL(req.url ?? '/', REQUEST_URL_PARSE_BASE);
     const q = (url.searchParams.get('q') ?? '').trim();
     if (!q) {
       sendBadRequest(res, '缺少搜索关键词 q');
@@ -48,7 +46,10 @@ export async function handleSearchAllSessionsEvents(
     }
     const kindsRaw = url.searchParams.get('kinds');
     const kinds = kindsRaw
-      ? kindsRaw.split(',').map((k) => k.trim()).filter(Boolean)
+      ? kindsRaw
+          .split(',')
+          .map((k) => k.trim())
+          .filter(Boolean)
       : undefined;
     if (kinds && kinds.some((k) => !VALID_KINDS.has(k))) {
       sendBadRequest(res, 'kinds 仅支持 message/tool');
@@ -56,7 +57,10 @@ export async function handleSearchAllSessionsEvents(
     }
     const typesRaw = url.searchParams.get('types');
     const types = typesRaw
-      ? typesRaw.split(',').map((t) => t.trim()).filter(Boolean)
+      ? typesRaw
+          .split(',')
+          .map((t) => t.trim())
+          .filter(Boolean)
       : undefined;
     const cursor = url.searchParams.get('cursor') ?? undefined;
     const moduleType = (url.searchParams.get('moduleType') ?? '').trim();
@@ -66,13 +70,11 @@ export async function handleSearchAllSessionsEvents(
     const targetSessions = sessions.filter((s) => {
       if (!moduleType) return true;
       const md = s.metadata as Record<string, unknown> | undefined;
-      const mt =
-        typeof md?.moduleType === 'string' ? md.moduleType : 'chat';
+      const mt = typeof md?.moduleType === 'string' ? md.moduleType : 'chat';
       return mt === moduleType;
     });
-    const persistentCache = getSessionProjectionPersistentCache<
-      SessionEventLogSearchIndexSnapshot
-    >();
+    const persistentCache =
+      getSessionProjectionPersistentCache<SessionEventLogSearchIndexSnapshot>();
     const allHits: GlobalSessionEventHit[] = [];
     let searchedSessions = 0;
     const sessionsToScan = targetSessions.slice(0, 300);
@@ -91,7 +93,10 @@ export async function handleSearchAllSessionsEvents(
       };
       const snapshot = await persistentCache.get('event-search', identity);
       let index = snapshot
-        ? SessionEventLogSearchIndex.fromSnapshot(snapshot, observation.generation)
+        ? SessionEventLogSearchIndex.fromSnapshot(
+            snapshot,
+            observation.generation
+          )
         : null;
       if (!index) {
         const { events } = await coreAPI.getSessionEvents(session.id, {
@@ -143,19 +148,11 @@ export async function handleSearchAllSessionsEvents(
     };
     // 2026-12-25：冷启动并发扫描（有限并发 4），避免首次全局查询串行等待 50 次读盘
     await Promise.all(
-      Array.from(
-        { length: Math.min(4, sessionsToScan.length) },
-        () => worker()
-      )
+      Array.from({ length: Math.min(4, sessionsToScan.length) }, () => worker())
     );
     const ranked = rankGlobalEventHits(allHits);
     const page = paginateGlobalEventHits(ranked, limit, cursor);
-    sendJsonPayload(
-      req,
-      res,
-      { ...page, searchedSessions },
-      200
-    );
+    sendJsonPayload(req, res, { ...page, searchedSessions }, 200);
   } catch (err) {
     logger.warn('跨会话事件搜索失败', {
       error: err instanceof Error ? err.message : String(err),

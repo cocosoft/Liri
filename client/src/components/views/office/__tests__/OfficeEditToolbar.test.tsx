@@ -790,6 +790,89 @@ describe("OfficeEditToolbar 编辑工具栏", () => {
     });
   });
 
+  it("单元格内边距、数据验证与形状换行/箭头字段提交", async () => {
+    editDocMock.mockResolvedValue({ ok: true, filePath: "/docs/report.docx" });
+    const docxView = render(
+      <OfficeEditToolbar fileName="report.docx" filePath="/docs/report.docx" />,
+    );
+    fireEvent.click(screen.getByTestId("office-edit-tableCell"));
+    fireEvent.change(screen.getByTestId("office-edit-field-margin_top"), {
+      target: { value: "0.2" },
+    });
+    fireEvent.change(screen.getByTestId("office-edit-field-margin_left"), {
+      target: { value: "0.1" },
+    });
+    fireEvent.click(screen.getByTestId("office-edit-submit"));
+    await waitFor(() => expect(editDocMock).toHaveBeenCalledTimes(1));
+    expect(editDocMock).toHaveBeenCalledWith("/docs/report.docx", {
+      op: "format_table_cell",
+      path: "/body/tbl[1]/row[1]/cell[1]",
+      props: { margin_top: 0.2, margin_left: 0.1 },
+    });
+    docxView.unmount();
+
+    editDocMock.mockReset();
+    editDocMock.mockResolvedValue({ ok: true, filePath: "/docs/数据.xlsx" });
+    useOfficeStore.setState({
+      previewAnchor: {
+        kind: "xlsx",
+        sheetIndex: 0,
+        sheetName: "数据",
+        range: "A1:A5",
+        activeCell: "A1",
+      },
+    });
+    const xlsxView = render(
+      <OfficeEditToolbar fileName="数据.xlsx" filePath="/docs/数据.xlsx" />,
+    );
+    fireEvent.click(screen.getByTestId("office-edit-dataValidation"));
+    fireEvent.change(screen.getByTestId("office-edit-field-values"), {
+      target: { value: "是,否" },
+    });
+    fireEvent.change(screen.getByTestId("office-edit-field-allow_blank"), {
+      target: { value: "false" },
+    });
+    fireEvent.click(screen.getByTestId("office-edit-submit"));
+    await waitFor(() => expect(editDocMock).toHaveBeenCalledTimes(1));
+    expect(editDocMock).toHaveBeenCalledWith("/docs/数据.xlsx", {
+      op: "set_data_validation",
+      props: {
+        sheet: "数据",
+        range: "A1:A5",
+        values: ["是", "否"],
+        allow_blank: false,
+      },
+    });
+    xlsxView.unmount();
+
+    editDocMock.mockReset();
+    editDocMock.mockResolvedValue({ ok: true, filePath: "/docs/演示.pptx" });
+    render(
+      <OfficeEditToolbar fileName="演示.pptx" filePath="/docs/演示.pptx" />,
+    );
+    fireEvent.click(screen.getByTestId("office-edit-formatShape"));
+    fireEvent.change(screen.getByTestId("office-edit-field-line_head_arrow"), {
+      target: { value: "triangle" },
+    });
+    fireEvent.change(screen.getByTestId("office-edit-field-line_tail_arrow"), {
+      target: { value: "arrow" },
+    });
+    fireEvent.change(screen.getByTestId("office-edit-field-text_wrap"), {
+      target: { value: "none" },
+    });
+    fireEvent.click(screen.getByTestId("office-edit-submit"));
+    await waitFor(() => expect(editDocMock).toHaveBeenCalledTimes(1));
+    expect(editDocMock).toHaveBeenCalledWith("/docs/演示.pptx", {
+      op: "format_shape",
+      path: "/slide[1]/shape[1]",
+      props: {
+        line_head_arrow: "triangle",
+        line_tail_arrow: "arrow",
+        text_wrap: "none",
+      },
+    });
+  });
+
   it("接口失败时展示错误并通知调用方，弹层保持打开", async () => {
     const onError = vi.fn();
     editDocMock.mockResolvedValue({

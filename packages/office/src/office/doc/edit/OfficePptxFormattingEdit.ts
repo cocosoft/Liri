@@ -3,7 +3,8 @@
  * - op=format_shape path=/slide[N]/shape[M]
  * - 文本：bold / italic / underline / font_size / color / font_name / alignment；
  * - 外观：fill_color（#RGB/#RRGGBB 或 none）/ line_color（同）/ line_width（磅，需配合 line_color）/
- *   line_dash / text_anchor / shadow（布尔）/ shadow_color（#RGB/#RRGGBB）/
+ *   line_dash / text_anchor / text_wrap / line_head_arrow / line_tail_arrow /
+ *   shadow（布尔）/ shadow_color（#RGB/#RRGGBB）/
  *   fill_transparency / line_transparency（0–100 百分比）；
  * - 变换：x / y / width / height（位置尺寸）、rotation（度）/ flip_h / flip_v。
  */
@@ -53,7 +54,18 @@ interface PptxShapeFormatSpec {
   shadowColor?: string;
   fillTransparencyPercent?: number;
   lineTransparencyPercent?: number;
+  textWrap?: 'square' | 'none';
+  lineHeadArrow?: LineArrowType;
+  lineTailArrow?: LineArrowType;
 }
+
+type LineArrowType =
+  | 'none'
+  | 'triangle'
+  | 'stealth'
+  | 'diamond'
+  | 'oval'
+  | 'arrow';
 
 const A_RPR_ORDER = [
   'a:ln',
@@ -479,6 +491,46 @@ function parseFormatSpec(
     spec.lineDash = normalized;
     any = true;
   }
+  if (props.text_wrap !== undefined) {
+    if (typeof props.text_wrap !== 'string') {
+      return { ok: false, reason: 'text_wrap 必须是 square/none 字符串' };
+    }
+    const normalized = props.text_wrap.trim().toLowerCase();
+    if (normalized !== 'square' && normalized !== 'none') {
+      return {
+        ok: false,
+        reason: `text_wrap 非法：${props.text_wrap}（支持 square/none）`,
+      };
+    }
+    spec.textWrap = normalized;
+    any = true;
+  }
+  for (const key of ['line_head_arrow', 'line_tail_arrow'] as const) {
+    if (props[key] === undefined) continue;
+    if (typeof props[key] !== 'string') {
+      return {
+        ok: false,
+        reason: `${key} 必须是 none/triangle/stealth/diamond/oval/arrow 字符串`,
+      };
+    }
+    const normalized = (props[key] as string).trim().toLowerCase();
+    if (
+      normalized !== 'none' &&
+      normalized !== 'triangle' &&
+      normalized !== 'stealth' &&
+      normalized !== 'diamond' &&
+      normalized !== 'oval' &&
+      normalized !== 'arrow'
+    ) {
+      return {
+        ok: false,
+        reason: `${key} 非法：${props[key]}（支持 none/triangle/stealth/diamond/oval/arrow）`,
+      };
+    }
+    if (key === 'line_head_arrow') spec.lineHeadArrow = normalized;
+    else spec.lineTailArrow = normalized;
+    any = true;
+  }
   if (props.text_anchor !== undefined) {
     if (typeof props.text_anchor !== 'string') {
       return {
@@ -504,7 +556,7 @@ function parseFormatSpec(
     return {
       ok: false,
       reason:
-        'format_shape 至少需要提供 bold / italic / underline / font_size / color / font_name / alignment / fill_color / line_color / line_width / line_dash / text_anchor / fill_transparency / line_transparency / x / y / width / height / rotation / flip_h / flip_v / shadow / shadow_color 之一',
+        'format_shape 至少需要提供 bold / italic / underline / font_size / color / font_name / alignment / fill_color / line_color / line_width / line_dash / text_anchor / text_wrap / line_head_arrow / line_tail_arrow / fill_transparency / line_transparency / x / y / width / height / rotation / flip_h / flip_v / shadow / shadow_color 之一',
     };
   }
   return { ok: true, spec };
@@ -634,6 +686,28 @@ const SHAPE_FILL_TAGS = [
   'a:grpFill',
 ] as const;
 
+function lineEndXml(tag: 'a:headEnd' | 'a:tailEnd', value: string): string {
+  return value === 'none' ? '' : `<${tag} type="${value}" w="med" len="med"/>`;
+}
+
+function updateLineEnd(
+  lnInner: string,
+  tag: 'a:headEnd' | 'a:tailEnd',
+  value: LineArrowType
+): string {
+  let next = removeDirectChildren(lnInner, [tag]);
+  if (value === 'none') return next;
+  const endXml = lineEndXml(tag, value);
+  const extRange = findDirectChildTagRanges(next, 'a:extLst')[0];
+  let insertAt = extRange ? extRange.start : next.length;
+  if (tag === 'a:headEnd') {
+    const tailRange = findDirectChildTagRanges(next, 'a:tailEnd')[0];
+    if (tailRange && tailRange.start < insertAt) insertAt = tailRange.start;
+  }
+  next = next.slice(0, insertAt) + endXml + next.slice(insertAt);
+  return next;
+}
+
 function removeDirectChildren(inner: string, tags: readonly string[]): string {
   let result = inner;
   for (const tag of tags) {
@@ -716,7 +790,9 @@ function applyPptxShapeStyle(
     spec.lineRemoved === true ||
     spec.lineWidthEmu !== undefined ||
     spec.lineDash !== undefined ||
-    spec.lineTransparencyPercent !== undefined;
+    spec.lineTransparencyPercent !== undefined ||
+    spec.lineHeadArrow !== undefined ||
+    spec.lineTailArrow !== undefined;
   if (hasLine) {
     const lnRange = findDirectChildTagRanges(inner, 'a:ln')[0];
     if (lnRange) {
@@ -762,6 +838,12 @@ function applyPptxShapeStyle(
         lnInner =
           lnInner.slice(0, insertAt) + dashXml + lnInner.slice(insertAt);
       }
+      if (spec.lineHeadArrow !== undefined) {
+        lnInner = updateLineEnd(lnInner, 'a:headEnd', spec.lineHeadArrow);
+      }
+      if (spec.lineTailArrow !== undefined) {
+        lnInner = updateLineEnd(lnInner, 'a:tailEnd', spec.lineTailArrow);
+      }
       inner =
         inner.slice(0, lnRange.start) +
         `${lnOpen}${lnInner}</a:ln>` +
@@ -778,7 +860,9 @@ function applyPptxShapeStyle(
     } else if (
       spec.lineRemoved ||
       spec.lineColor !== undefined ||
-      spec.lineDash !== undefined
+      spec.lineDash !== undefined ||
+      spec.lineHeadArrow !== undefined ||
+      spec.lineTailArrow !== undefined
     ) {
       const wAttr =
         spec.lineWidthEmu !== undefined ? ` w="${spec.lineWidthEmu}"` : '';
@@ -792,14 +876,27 @@ function applyPptxShapeStyle(
         spec.lineDash !== undefined
           ? `<a:prstDash val="${spec.lineDash}"/>`
           : '';
-      const lnXml = `<a:ln${wAttr}>${lineFill}${dashXml}</a:ln>`;
-      inner = insertBeforeDirect(inner, lnXml, [
-        'a:effectLst',
-        'a:effectDag',
-        'a:scene3d',
-        'a:sp3d',
-        'a:extLst',
-      ]);
+      const headXml = spec.lineHeadArrow
+        ? lineEndXml('a:headEnd', spec.lineHeadArrow)
+        : '';
+      const tailXml = spec.lineTailArrow
+        ? lineEndXml('a:tailEnd', spec.lineTailArrow)
+        : '';
+      if (
+        lineFill !== '' ||
+        dashXml !== '' ||
+        headXml !== '' ||
+        tailXml !== ''
+      ) {
+        const lnXml = `<a:ln${wAttr}>${lineFill}${dashXml}${headXml}${tailXml}</a:ln>`;
+        inner = insertBeforeDirect(inner, lnXml, [
+          'a:effectLst',
+          'a:effectDag',
+          'a:scene3d',
+          'a:sp3d',
+          'a:extLst',
+        ]);
+      }
     }
   }
 
@@ -999,11 +1096,14 @@ export function formatPptxShape(
       spec.shadow !== undefined ||
       spec.shadowColor !== undefined ||
       spec.fillTransparencyPercent !== undefined ||
-      spec.lineTransparencyPercent !== undefined;
+      spec.lineTransparencyPercent !== undefined ||
+      spec.lineHeadArrow !== undefined ||
+      spec.lineTailArrow !== undefined;
     const needsTextBody =
       hasTextFormat ||
       spec.alignment !== undefined ||
-      spec.textAnchor !== undefined;
+      spec.textAnchor !== undefined ||
+      spec.textWrap !== undefined;
     const txBodyRe = /<p:txBody\b[^>]*>[\s\S]*?<\/p:txBody>/;
     const txBodyMatch = txBodyRe.exec(shapeXml);
     if (needsTextBody && !txBodyMatch) {
@@ -1032,7 +1132,7 @@ export function formatPptxShape(
           applyRunFormatting(runXml, spec)
         );
       }
-      if (spec.textAnchor !== undefined) {
+      if (spec.textAnchor !== undefined || spec.textWrap !== undefined) {
         const bodyPrMatch = /<a:bodyPr\b[^>]*\/?>/.exec(nextTxBody);
         if (!bodyPrMatch) {
           return {
@@ -1040,13 +1140,19 @@ export function formatPptxShape(
             reason: `形状 /slide[${slideIndex}]/shape[${shapeIndex}] 缺少 a:bodyPr 节点`,
           };
         }
-        const anchorValue =
-          spec.textAnchor === 'top'
-            ? 't'
-            : spec.textAnchor === 'middle'
-              ? 'ctr'
-              : 'b';
-        const updatedBodyPr = setXmlAttr(bodyPrMatch[0], 'anchor', anchorValue);
+        let updatedBodyPr = bodyPrMatch[0];
+        if (spec.textAnchor !== undefined) {
+          const anchorValue =
+            spec.textAnchor === 'top'
+              ? 't'
+              : spec.textAnchor === 'middle'
+                ? 'ctr'
+                : 'b';
+          updatedBodyPr = setXmlAttr(updatedBodyPr, 'anchor', anchorValue);
+        }
+        if (spec.textWrap !== undefined) {
+          updatedBodyPr = setXmlAttr(updatedBodyPr, 'wrap', spec.textWrap);
+        }
         nextTxBody =
           nextTxBody.slice(0, bodyPrMatch.index) +
           updatedBodyPr +

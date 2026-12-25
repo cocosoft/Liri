@@ -19,6 +19,7 @@ import {
   Filter,
   Grid3x3,
   Info,
+  ListChecks,
   ListOrdered,
   Maximize2,
   Merge,
@@ -69,6 +70,7 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
   fillTemplate: Sparkles,
   formatCells: Palette,
   clearRange: Eraser,
+  dataValidation: ListChecks,
   setFormula: Sigma,
   mergeCells: Merge,
   unmergeCells: SplitSquareHorizontal,
@@ -155,6 +157,7 @@ const GROUP_DEFS: Record<string, ToolbarGroupDef[]> = {
       actionKeys: [
         "formatCells",
         "clearRange",
+        "dataValidation",
         "setFormula",
         "mergeCells",
         "unmergeCells",

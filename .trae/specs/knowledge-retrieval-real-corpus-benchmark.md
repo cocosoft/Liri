@@ -102,7 +102,7 @@ sizes  = [50,100,500] ∩ (< corpus.length) ∪ {corpus.length}          // 去�
 
 1. `bun run typecheck` → **0**（脚本在 `tsconfig.scripts.json` 覆盖内 ⇒ 强约束）；
 2. `bunx eslint` 该文件 → **0**；
-3. **实跑**：`bun run src/knowledge/__tests__/benchmark-baseline.ts` → 打印**真实篇数**（非 50/100/500 造假）· 报告写入 `dev_docs/evals/benchmark-baseline.json`；
+3. **实跑**：`bun run tests/knowledge/benchmark-baseline.ts` → 打印**真实篇数**（非 50/100/500 造假）· 报告写入 `dev_docs/evals/benchmark-baseline.json`；
 4. **无模拟残留**：`grep -n "generateDocs\|StaticDocsProvider"` → 仅剩 **2 处均为注释**（说明"已删除什么"），**无调用/定义**；
 5. **对照表齐备**：报告 `retrievalModes` 含 `exact-title` / `keyword`（`status:'ok'` + 数值）与 `hybrid` / `vector` / `graph`（`status:'unavailable'` + `reason`）；
 6. `bun test` → **0 fail**（该脚本**不被** `bun test` 收集 ⇒ 计数应与基线**逐数一致**：4644 pass / 21 skip / 0 fail / 4665 tests / 492 files）。

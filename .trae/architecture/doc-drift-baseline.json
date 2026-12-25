@@ -794,20 +794,7 @@
       "target": "./liri-upgrade-plan-20260928.md"
     }
   ],
-  "commands": [
-    {
-      "file": ".trae/specs/knowledge-retrieval-real-corpus-benchmark.md",
-      "command": "bun run src/knowledge/__tests__/benchmark-baseline.ts"
-    },
-    {
-      "file": ".trae/specs/layer-inversion-service-app-app-ui.md",
-      "command": "bun run src/scripts/x.ts"
-    },
-    {
-      "file": ".trae/specs/plan-do-mode.md",
-      "command": "bun run verify:docs"
-    }
-  ],
+  "commands": [],
   "toolsUndocumented": [
     "agents_list",
     "audio_play",

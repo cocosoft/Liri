@@ -298,7 +298,7 @@ Phase 0–2 已完成首版落地（后续按实际运行继续收敛存量基�
 - **基线/生成物**：`.trae/architecture/doc-drift-baseline.json`（历史归档断链/旧命令存量，只减不增；`--update --reason` 才可收编）；`api-spec.md` 移除 §3.35/§3.36 手写端点附录，改为引用生成物；`TOOLS.md` 任务工具章节改为实际 `task_list`/`task_output`/`task_stop`。
 - **自证测试**：`app/tests/scripts/docDrift.test.ts`（链接/命令/基线差分/Tauri 解析/配置/工具/README 树合成违规夹具；含工具覆盖度棘轮负向用例）。
 - **Phase 2 收敛**：
-  - 修复活跃文档中的过时脚本名（清理缓存/配置校验/迁移/打包/依赖检查等）为现行 `bun pm cache rm`、`modules:migrate`/`modules:validate`、`test:coverage`、`lint:arch`、`typecheck` 等；`lint:doc-commands` 基线从 15 降至 3（仅剩 `.trae/specs` 历史归档命令示例）。
+  - 修复活跃文档中的过时脚本名（清理缓存/配置校验/迁移/打包/依赖检查等）为现行 `bun pm cache rm`、`modules:migrate`/`modules:validate`、`test:coverage`、`lint:arch`、`typecheck` 等；并修复最后 3 条历史 spec 中的失效命令（benchmark 脚本迁至 `app/tests/knowledge/`、`security-scan` 实际脚本、旧 `verify:docs` → `lint:doc-alias`）；`lint:doc-commands` 基线从 15 清零为 0。
   - `lint:doc-tools` 增加工具文档覆盖度棘轮：存量 62 个未在 `TOOLS.md` 建标题的工具登记基线，新增工具未写文档直接阻断（当前覆盖 20/82）。
   - `lint:doc-links` 基线仍为 `.trae/specs` 历史归档断链 198 条（活跃文档 0 断链），需按 owner 逐步清零；生成物不设基线。
   - README/README.zh-CN/API.md 已刷新（`doc:stale` 清零，`doc:release-check` 含 `doc:stale --release`）。

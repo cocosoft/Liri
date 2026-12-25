@@ -45,15 +45,21 @@ let originalCatalog: AiModelCatalogPort;
 
 const ctx = { sessionId: 'vision-fix-session' } as unknown as ToolUseContext;
 
-function registerCloudVision(description: string): void {
+function registerCloudVision(
+  description: string,
+  onAnalyze?: () => void
+): void {
   const fakeProvider = {
     id: REGISTRY_ID,
     displayName: 'DeepSeek',
-    analyzeImage: async () => ({
-      success: true,
-      description,
-      durationMs: 1,
-    }),
+    analyzeImage: async () => {
+      onAnalyze?.();
+      return {
+        success: true,
+        description,
+        durationMs: 1,
+      };
+    },
   } as unknown as AIProvider;
   registerAiRuntimePort({
     ...originalRuntime,
@@ -275,5 +281,26 @@ describe('ImageAnalysisTool · 修复项', () => {
     );
     expect(result.success).toBe(false);
     expect(String(result.error)).toContain('禁止');
+  });
+
+  it('SVG 转 PNG 失败 ⇒ 如实失败，不把原始 SVG 交给云端模型', async () => {
+    const svgPath = path.join(tmpDir, 'broken.svg');
+    fs.writeFileSync(
+      svgPath,
+      '<svg xmlns="http://www.w3.org/2000/svg"><rect width="10"'
+    );
+    let providerCalled = false;
+    registerCloudVision('不应被调用', () => {
+      providerCalled = true;
+    });
+
+    const result = await new ImageAnalysisTool().execute(
+      { action: 'vision', inputPath: svgPath },
+      ctx
+    );
+    expect(result.success).toBe(false);
+    expect(result.failureKind).toBe('tool_error');
+    expect(String(result.error)).toContain('SVG 转 PNG 失败');
+    expect(providerCalled).toBe(false);
   });
 });

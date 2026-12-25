@@ -883,7 +883,11 @@ export class ImageAnalysisTool extends BaseTool {
         'ocr',
         {
           image_path: params.inputPath,
-          languages: params.languages ?? ['ch_sim', 'en'],
+          // 空数组也回默认语言（模型可能传 languages: []；EasyOCR 空语言列表会异常）
+          languages:
+            params.languages && params.languages.length > 0
+              ? params.languages
+              : ['ch_sim', 'en'],
         },
         sessionId
       );
@@ -1317,11 +1321,13 @@ export class ImageAnalysisTool extends BaseTool {
   private async handleVision(params: ImageAnalysisInput): Promise<ToolResult> {
     let actualPath = params.inputPath;
     let tempPngPath: string | null = null;
+    let svgConversionError = '';
+    const isSvg = actualPath.toLowerCase().endsWith('.svg');
 
     try {
       // SVG 文件自动转为 PNG 以便 Vision API 识别；
       // 2026-12-25：转换产物写临时目录并清理，避免覆盖源目录同名 .png（原实现直接写回源目录）。
-      if (actualPath.toLowerCase().endsWith('.svg')) {
+      if (isSvg) {
         try {
           const pngPath = path.join(
             resolveTempDir(),
@@ -1342,17 +1348,31 @@ export class ImageAnalysisTool extends BaseTool {
             actualPath = pngPath;
             tempPngPath = pngPath;
           } else {
-            logger.warn('SVG → PNG 转换失败，尝试提取 SVG 文本信息', {
+            svgConversionError = convertResult.error || '转换失败';
+            logger.warn('SVG → PNG 转换失败，拒绝上传原始 SVG', {
               svg: actualPath,
               error: convertResult.error,
             });
           }
         } catch (err) {
-          logger.warn('SVG → PNG 转换异常，尝试提取 SVG 文本信息', {
+          svgConversionError = err instanceof Error ? err.message : String(err);
+          logger.warn('SVG → PNG 转换异常，拒绝上传原始 SVG', {
             svg: actualPath,
             error: String(err),
           });
         }
+      }
+
+      // 原始 SVG 可能携带脚本/外部实体（安全策略禁止 image/svg+xml 外发）⇒ 转换失败时不得
+      // 退回直接把 SVG 字节交给云端视觉模型，必须如实失败。
+      if (isSvg && tempPngPath === null) {
+        return {
+          success: false,
+          failureKind: 'tool_error',
+          error:
+            'SVG 转 PNG 失败（不直接上传原始 SVG 进行云端视觉分析）：' +
+            (svgConversionError || '未知原因'),
+        };
       }
 
       const result = await this.doVisionAnalysis(

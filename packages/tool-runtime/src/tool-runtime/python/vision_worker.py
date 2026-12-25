@@ -149,16 +149,21 @@ def handle_analyze_colors(params):
     提取图片主色调
     返回：{"palette": [{"r":255,"g":0,"b":0}, ...], "dominant": {"r":255,"g":0,"b":0}}
     """
-    ensure_model("colorthief")
-    from colorthief import ColorThief
-
+    # 先校验输入再加载模型（与其它 handler 同口径）
     image_path = params.get("image_path")
     if not image_path:
         return _error("MISSING_PARAM", "image_path is required")
     if not os.path.isfile(image_path):
         return _error("FILE_NOT_FOUND", f"Image not found: {image_path}")
 
-    count = params.get("count", 5)
+    ensure_model("colorthief")
+    from colorthief import ColorThief
+
+    try:
+        count = int(params.get("count", 5))
+    except (TypeError, ValueError):
+        count = 5
+    count = max(2, min(20, count))
     ct = ColorThief(image_path)
 
     # 主色调

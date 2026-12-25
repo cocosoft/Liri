@@ -58,6 +58,9 @@ export function shouldTriggerChatResumeAfterResolution(
   }
   if (!current.sessionId) return false;
   if (typeof current.metadata?.pdcaTaskId === 'string') return false;
+  // PTC 子调用审批等待（opt-in）：由 code_run 运行中的子调用轮询放行缓存继续，
+  // 不触发会话续跑（避免与原回合在飞互斥/状态收口冲突）。
+  if (current.metadata?.ptcSubcall === true) return false;
   if (current.metadata?.kind === 'workspace-scope') {
     return isApprovalReply(reply, selectedOption);
   }

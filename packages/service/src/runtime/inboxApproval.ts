@@ -516,6 +516,8 @@ export async function resolveInboxApprovalsBatch(params: {
     // PDCA 步骤卡由 `resumePdcaIfApplicable` 各自续跑 ⇒ 不再叠加聊天续跑
     if (typeof item.metadata?.pdcaTaskId === 'string') {
       hasPdcaResumeTarget = true;
+    } else if (item.metadata?.ptcSubcall === true) {
+      // PTC 子调用卡由子调用轮询继续，不触发聊天续跑
     } else {
       hasChatResumeTarget = true;
       const binding = bindingFromInboxItem(item);
@@ -642,6 +644,8 @@ async function applyRejectionSideEffects(
   }
   const { markToolCallDenied } = await import('@openliri/infra/permission');
   markToolCallDenied(sessionId, toolCallId);
+  // PTC 子调用审批：拒绝由子调用轮询读取 markToolCallDenied；不触发会话续跑
+  if (current.metadata?.ptcSubcall === true) return;
   if (options?.deferResume) return;
   void triggerResumeWithBinding(
     sessionId,
@@ -797,6 +801,13 @@ async function applyApprovalSideEffects(
   if (typeof current.metadata?.pdcaTaskId === 'string') {
     logger.info('PDCA 步骤审批已批准，续跑交由 PDCA 恢复处理', {
       taskId: current.metadata.pdcaTaskId,
+      sessionId: current.sessionId,
+    });
+    return;
+  }
+  // PTC 子调用审批：批准由运行中的子调用轮询放行缓存继续；不触发会话续跑
+  if (current.metadata?.ptcSubcall === true) {
+    logger.info('PTC 子调用审批已批准，由子调用继续（不触发会话续跑）', {
       sessionId: current.sessionId,
     });
     return;
@@ -1180,6 +1191,8 @@ export async function releaseSessionAfterApproval(
   if (item.source === 'pdca' || typeof item.metadata?.pdcaTaskId === 'string') {
     return;
   }
+  // PTC 子调用审批：回合仍在运行（由子调用轮询继续）⇒ 不改会话状态
+  if (item.metadata?.ptcSubcall === true) return;
 
   try {
     const remaining = await inboxManager.list({
@@ -1233,6 +1246,8 @@ export async function convergeSessionAfterApprovalExpiry(
   if (item.source === 'pdca' || typeof metadata.pdcaTaskId === 'string') return;
   // 工作区访问申请没有 toolCallId，且语义是"能力授予"，不按单次调用收口
   if (metadata.kind === 'workspace-scope') return;
+  // PTC 子调用审批：回合仍在运行（由子调用轮询收尾）⇒ 不做会话级过期收口
+  if (metadata.ptcSubcall === true) return;
 
   // 2026-12-21：超时按既有 fail-closed 口径记「拒绝」（审批四段 ③ decided, by:'timeout'）。
   await emitApprovalExpiryDenyAudit(item);

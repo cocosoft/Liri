@@ -22,7 +22,7 @@ import {
   ErrorSeverity,
   handleError,
 } from '@openliri/infra/error';
-import { ErrorHandler } from '@openliri/kernel';
+import { ErrorHandler, feature } from '@openliri/kernel';
 import { convergenceDetector } from '../services/ConvergenceDetector.js';
 import { toolResultRegistry } from '@modules/tool/ToolResultRegistry.js';
 import { resolveToolCwd } from './toolCwdScope';
@@ -122,7 +122,9 @@ import type {
 } from '@openliri/infra/permission';
 // B1（2026-12-06）：前置边界预检需要与权限闸门**同一**权限档解析（会话档 > 实例档）
 import {
+  isToolCallDenied,
   PermissionMode,
+  resolveApprovalFingerprint,
   resolveEffectiveMode,
 } from '@openliri/infra/permission';
 // D2（2026-10-11）：权限管理器注入断言（生产 fail-fast，G9）
@@ -335,6 +337,8 @@ export interface ToolSubcallRequest {
   args: Record<string, unknown>;
   sessionId?: string;
   toolCallId: string;
+  /** PTC 审批等待模式下最长等待（ms；通常 = 本次 code_run timeoutMs） */
+  approvalWaitTimeoutMs?: number;
   onProgress?: (progress: {
     toolUseID: string;
     data: Record<string, unknown>;
@@ -771,6 +775,7 @@ export class ToolExecutionService {
     args: Record<string, unknown>;
     executionCwd: string;
     suppressApproval?: boolean;
+    subcallApprovalWait?: boolean;
   }): Promise<ToolPermissionGateOutcome> {
     const { toolCall, args, executionCwd } = params;
     return applyToolPermissionGate({
@@ -778,6 +783,7 @@ export class ToolExecutionService {
       args,
       executionCwd,
       ...(params.suppressApproval ? { suppressApproval: true } : {}),
+      ...(params.subcallApprovalWait ? { subcallApprovalWait: true } : {}),
       deps: {
         getPermissionManager: () =>
           this.deps.getPermissionManager() as
@@ -915,15 +921,35 @@ export class ToolExecutionService {
       if (boundaryPrecheck) return this._toSubcallOutcome(boundaryPrecheck);
     }
 
-    // 4) 完整权限闸门（抑制 Inbox 提交，命中 ask 返回 APPROVAL_REQUIRED）
+    // 4) 完整权限闸门（P0：抑制 Inbox 提交 ⇒ APPROVAL_REQUIRED；opt-in 等待模式：提交卡并轮询）
+    const approvalWaitEnabled =
+      feature('CODE_MODE_PTC_APPROVAL_WAIT') &&
+      (req.approvalWaitTimeoutMs ?? 0) > 0;
     const permissionGate = await this._applyPermissionGate({
       toolCall,
       args,
       executionCwd: cwdDecision.cwd,
-      suppressApproval: true,
+      ...(approvalWaitEnabled
+        ? { subcallApprovalWait: true }
+        : { suppressApproval: true }),
     });
     if (permissionGate.result) {
-      return this._toSubcallOutcome(permissionGate.result);
+      if (
+        approvalWaitEnabled &&
+        permissionGate.result.metadata?.pendingApproval === true
+      ) {
+        const waitOutcome = await this._waitForSubcallApproval({
+          toolCall,
+          args,
+          registeredTool,
+          permissionResult: permissionGate.result,
+          timeoutMs: req.approvalWaitTimeoutMs ?? 0,
+          abortController: req.parentContext.abortController,
+        });
+        if (waitOutcome) return waitOutcome;
+      } else {
+        return this._toSubcallOutcome(permissionGate.result);
+      }
     }
     const effectivePermissionMode = permissionGate.effectivePermissionMode;
 
@@ -1165,6 +1191,84 @@ export class ToolExecutionService {
       };
     }
     return { ok: true, result: result.result ?? null };
+  }
+
+  /**
+   * PTC 子调用审批等待（opt-in）：轮询放行缓存 / 用户拒绝 / 取消 / 超时。
+   * 返回 `null` ⇒ 已批准，可继续执行；返回 outcome ⇒ 失败终态。
+   */
+  private async _waitForSubcallApproval(params: {
+    toolCall: ToolCall;
+    args: Record<string, unknown>;
+    registeredTool: unknown;
+    permissionResult: ToolResult;
+    timeoutMs: number;
+    abortController?: AbortController;
+  }): Promise<ToolSubcallOutcome | null> {
+    const fingerprint = resolveApprovalFingerprint(
+      params.registeredTool as never,
+      params.args
+    );
+    const deadline = Date.now() + Math.max(1, params.timeoutMs);
+    const inboxIdRaw = (
+      params.permissionResult.result as { inboxId?: unknown } | undefined
+    )?.inboxId;
+    const inboxId = typeof inboxIdRaw === 'string' ? inboxIdRaw : undefined;
+    while (true) {
+      if (isToolCallDenied(params.toolCall.sessionId, params.toolCall.id)) {
+        return {
+          ok: false,
+          error: `用户拒绝执行该工具调用（${params.toolCall.name}）。`,
+          errorCode: 'PERMISSION_DENIED',
+          failureKind: 'permission_denied',
+        };
+      }
+      if (
+        await this.deps.isCommandApproved(
+          params.toolCall.name,
+          params.args,
+          params.toolCall.sessionId,
+          fingerprint
+        )
+      ) {
+        return null;
+      }
+      if (params.abortController?.signal.aborted) {
+        await this._expirePendingApprovalCard(inboxId);
+        return {
+          ok: false,
+          error: 'ABORTED: 等待子调用审批期间程序被取消。',
+          errorCode: 'ABORTED',
+        };
+      }
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) {
+        await this._expirePendingApprovalCard(inboxId);
+        return {
+          ok: false,
+          error:
+            `APPROVAL_REQUIRED: 等待工具 '${params.toolCall.name}' 审批超时` +
+            `（${params.timeoutMs}ms）；请改用原生工具调用发起审批。`,
+          errorCode: 'APPROVAL_REQUIRED',
+          failureKind: 'permission_denied',
+        };
+      }
+      await new Promise<void>((resolve) =>
+        setTimeout(resolve, Math.min(100, remaining))
+      );
+    }
+  }
+
+  /** 等待超时/取消时把本次审批卡置过期（避免遗留待审批卡；失败仅留痕） */
+  private async _expirePendingApprovalCard(inboxId?: string): Promise<void> {
+    if (!inboxId) return;
+    try {
+      const { inboxManager } =
+        await import('@openliri/service/runtime/InboxManager');
+      await inboxManager.expireByIds([inboxId]);
+    } catch {
+      // @ignore-catch — 过期清理失败不影响主流程（卡片随后按 TTL 过期）
+    }
   }
 
   /* ===============================================================

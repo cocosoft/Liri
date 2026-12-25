@@ -340,6 +340,30 @@ function SessionHistorySidebar({
     }
   };
 
+  /** 2026-12-25：服务端脱敏转录导出（默认脱敏，排除 system/thinking） */
+  const handleExportTranscript = async (sessionId: string) => {
+    try {
+      const session = sessions.find((s) => s.id === sessionId);
+      const title = sanitizeFilename(session?.title || "session");
+      const transcript = await sessionService.exportTranscriptJson(sessionId, {
+        redact: true,
+      });
+      triggerBlobDownload(
+        new Blob([JSON.stringify(transcript, null, 2)], {
+          type: "application/json;charset=utf-8",
+        }),
+        `${title}.transcript.json`,
+      );
+    } catch (e) {
+      handleClientError(e, {
+        module: "ui:session-sidebar",
+        action: "exportTranscript",
+      });
+    } finally {
+      setContextMenu(null);
+    }
+  };
+
   // M1-T1.3：togglePin 已持久化（PATCH metadata.pinned），失败需向用户报告
   const handlePinSession = async (sessionId: string) => {
     setContextMenu(null);
@@ -1804,6 +1828,7 @@ function SessionHistorySidebar({
           onRename={handleRenameFromMenu}
           onCopyId={handleCopyIdFromMenu}
           onExport={handleExportSession}
+          onExportTranscript={handleExportTranscript}
           onTogglePin={handlePinSession}
           onCompact={handleCompact}
           onShowDetail={handleShowDetail}

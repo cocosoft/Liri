@@ -17,6 +17,8 @@ interface SessionContextMenuProps {
   onRename: (sessionId: string) => void;
   onCopyId: (sessionId: string) => void;
   onExport: (sessionId: string, format: "json" | "md") => void;
+  /** 2026-12-25：服务端脱敏转录导出（JSON） */
+  onExportTranscript?: (sessionId: string) => void;
   onTogglePin: (sessionId: string) => void;
   onCompact?: (sessionId: string) => void;
   onShowDetail?: (sessionId: string) => void;
@@ -33,6 +35,7 @@ function SessionContextMenu({
   onRename,
   onCopyId,
   onExport,
+  onExportTranscript,
   onTogglePin,
   onCompact,
   onShowDetail,
@@ -98,6 +101,14 @@ function SessionContextMenu({
       >
         📝 {t("chat.exportMetaAsMarkdown", "导出元数据（Markdown）")}
       </button>
+      {onExportTranscript && (
+        <button
+          onClick={() => onExportTranscript(sessionId)}
+          className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+        >
+          🧾 {t("chat.exportTranscriptRedacted", "导出脱敏转录（JSON）")}
+        </button>
+      )}
       <div className="border-t border-gray-100 dark:border-gray-700 my-1" />
       {onCompact && (
         <button

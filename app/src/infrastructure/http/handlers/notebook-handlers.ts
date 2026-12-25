@@ -493,12 +493,29 @@ function invalidMarkdownIdError(): MarkdownNoteError {
   return new MarkdownNoteError('Invalid markdown note id', 400);
 }
 
+interface MarkdownDetailCacheEntry {
+  mtimeMs: number;
+  size: number;
+  detail: NotebookDetail;
+}
+
+/** Markdown 详情缓存：以 mtime+size 失效；写入/移动/删除路径显式清缓存 */
+const markdownDetailCache = new Map<string, MarkdownDetailCacheEntry>();
+
+function invalidateMarkdownDetailCache(filePath: string): void {
+  markdownDetailCache.delete(path.resolve(filePath));
+}
+
 async function readMarkdownDetail(filePath: string): Promise<NotebookDetail> {
   const canonicalPath = await canonicalizeExistingMarkdown(filePath);
   await assertMarkdownAllowed(canonicalPath);
   const info = await stat(canonicalPath);
   if (!info.isFile()) {
     throw new MarkdownNoteError('Markdown path is not a file', 400);
+  }
+  const cached = markdownDetailCache.get(canonicalPath);
+  if (cached && cached.mtimeMs === info.mtimeMs && cached.size === info.size) {
+    return cached.detail;
   }
   const content = await readFile(canonicalPath, 'utf8');
   const title = path.basename(canonicalPath).replace(/\.(md|markdown)$/i, '');
@@ -510,7 +527,7 @@ async function readMarkdownDetail(filePath: string): Promise<NotebookDetail> {
     : normalizeNoteSource(frontmatter.source);
   const scope = normalizeNoteScope(frontmatter.scope);
   const tags = parseMarkdownTags(frontmatter.tags);
-  return {
+  const detail: NotebookDetail = {
     id: markdownId(canonicalPath),
     title,
     preview: content
@@ -530,6 +547,12 @@ async function readMarkdownDetail(filePath: string): Promise<NotebookDetail> {
     tags,
     content,
   };
+  markdownDetailCache.set(canonicalPath, {
+    mtimeMs: info.mtimeMs,
+    size: info.size,
+    detail,
+  });
+  return detail;
 }
 
 function toMarkdownSummary(detail: NotebookDetail): NotebookSummary {
@@ -600,6 +623,7 @@ async function writeMarkdownFile(
     await handle.close();
   }
   await rename(tempPath, filePath);
+  invalidateMarkdownDetailCache(filePath);
 }
 
 // ── 快照与回收站（Task 3：覆盖前留版本、删除可恢复）─────────────────
@@ -1206,6 +1230,7 @@ async function deleteNoteInternal(id: string): Promise<string | undefined> {
       },
       canonicalPath
     );
+    invalidateMarkdownDetailCache(canonicalPath);
     await appendNoteAudit({
       timestamp: Date.now(),
       action: 'delete',
@@ -1478,6 +1503,8 @@ export async function handleRenameNotebook(
       path: canonicalPath,
     });
     await rename(canonicalPath, targetPath);
+    invalidateMarkdownDetailCache(canonicalPath);
+    invalidateMarkdownDetailCache(targetPath);
     if (!isWithinAllowedMarkdownRoots(targetPath)) {
       // 外部已授权文件在同目录重命名后延续短期授权
       grantExternalMarkdownPath(targetPath);
@@ -1590,6 +1617,8 @@ export async function handleMoveNotebook(
       path: canonicalPath,
     });
     await rename(canonicalPath, targetPath);
+    invalidateMarkdownDetailCache(canonicalPath);
+    invalidateMarkdownDetailCache(targetPath);
     const moved = await readMarkdownDetail(targetPath);
     await appendNoteAudit({
       timestamp: Date.now(),
@@ -1832,6 +1861,7 @@ export async function handleRestoreNotebookTrash(
       await assertMarkdownAllowed(meta.originalPath, true);
       await moveFile(meta.trashFilePath, meta.originalPath);
       await unlink(trashMetaPath(meta.trashId));
+      invalidateMarkdownDetailCache(meta.originalPath);
       const restoredDetail = await readMarkdownDetail(meta.originalPath);
       await appendNoteAudit({
         timestamp: Date.now(),

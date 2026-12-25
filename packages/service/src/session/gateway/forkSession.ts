@@ -209,12 +209,14 @@ export async function forkSessionFrom(
       typeof options.childTitle === "string" && options.childTitle.trim() !== ""
         ? options.childTitle
         : undefined;
+    const forkedAttachments = copySessionAttachmentsForFork(source.metadata);
     const child = await deps.createSession({
       id: options.childId,
       title: options.childTitle,
       metadata: {
         parentSessionId: sourceId,
         seedLength: boundary,
+        ...(forkedAttachments ? { attachments: forkedAttachments } : {}),
         ...(branchTitle
           ? {
               titleStage: "manual",

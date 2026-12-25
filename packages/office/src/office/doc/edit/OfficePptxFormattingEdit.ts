@@ -2,7 +2,8 @@
  * pptx 形状文本与外观格式（原生 OOXML，2026-12-25 六批 / 十六批扩展）：
  * - op=format_shape path=/slide[N]/shape[M]
  * - 文本：bold / italic / underline / font_size / color / font_name / alignment；
- * - 外观：fill_color（#RGB/#RRGGBB 或 none）/ line_color（同）/ line_width（磅，需配合 line_color）。
+ * - 外观：fill_color（#RGB/#RRGGBB 或 none）/ line_color（同）/ line_width（磅，需配合 line_color）；
+ * - 变换：x / y / width / height（位置尺寸）、rotation（度）/ flip_h / flip_v。
  */
 import { ZipArchive } from '@openliri/infra/media/doc/zipArchive';
 import {
@@ -40,6 +41,9 @@ interface PptxShapeFormatSpec {
   offsetYEmu?: number;
   widthEmu?: number;
   heightEmu?: number;
+  rotationDegrees?: number;
+  flipH?: boolean;
+  flipV?: boolean;
 }
 
 const A_RPR_ORDER = [
@@ -310,11 +314,38 @@ function parseFormatSpec(
     spec.heightEmu = height.value;
     any = true;
   }
+  if (props.rotation !== undefined) {
+    const raw = props.rotation;
+    const value =
+      typeof raw === 'number'
+        ? raw
+        : typeof raw === 'string' && raw.trim() !== ''
+          ? Number(raw.trim())
+          : NaN;
+    if (!Number.isFinite(value) || value < -360 || value > 360) {
+      return {
+        ok: false,
+        reason: 'rotation 必须是 -360–360 的数值（度）',
+      };
+    }
+    spec.rotationDegrees = value;
+    any = true;
+  }
+  for (const key of ['flip_h', 'flip_v'] as const) {
+    const raw = props[key];
+    if (raw === undefined) continue;
+    if (typeof raw !== 'boolean') {
+      return { ok: false, reason: `${key} 必须是布尔值` };
+    }
+    if (key === 'flip_h') spec.flipH = raw;
+    else spec.flipV = raw;
+    any = true;
+  }
   if (!any) {
     return {
       ok: false,
       reason:
-        'format_shape 至少需要提供 bold / italic / underline / font_size / color / font_name / alignment / fill_color / line_color / line_width / x / y / width / height 之一',
+        'format_shape 至少需要提供 bold / italic / underline / font_size / color / font_name / alignment / fill_color / line_color / line_width / x / y / width / height / rotation / flip_h / flip_v 之一',
     };
   }
   return { ok: true, spec };
@@ -553,7 +584,10 @@ function applyPptxShapeStyle(
     spec.offsetXEmu !== undefined ||
     spec.offsetYEmu !== undefined ||
     spec.widthEmu !== undefined ||
-    spec.heightEmu !== undefined;
+    spec.heightEmu !== undefined ||
+    spec.rotationDegrees !== undefined ||
+    spec.flipH !== undefined ||
+    spec.flipV !== undefined;
   if (hasTransform) {
     const xfrmRange = findDirectChildTagRanges(inner, 'a:xfrm')[0];
     if (!xfrmRange) {
@@ -565,9 +599,26 @@ function applyPptxShapeStyle(
     let xfrmInner = xfrmSelfClosing
       ? ''
       : xfrmFull.slice(xfrmOpenRaw.length, xfrmFull.lastIndexOf('</a:xfrm>'));
-    const xfrmOpen = xfrmSelfClosing
+    let xfrmOpen = xfrmSelfClosing
       ? xfrmOpenRaw.replace(/\/\s*>$/, '>')
       : xfrmOpenRaw;
+    if (spec.rotationDegrees !== undefined) {
+      xfrmOpen = setXmlAttr(
+        xfrmOpen,
+        'rot',
+        String(Math.round(spec.rotationDegrees * 60000))
+      );
+    }
+    if (spec.flipH !== undefined) {
+      xfrmOpen = spec.flipH
+        ? setXmlAttr(xfrmOpen, 'flipH', '1')
+        : removeXmlAttr(xfrmOpen, 'flipH');
+    }
+    if (spec.flipV !== undefined) {
+      xfrmOpen = spec.flipV
+        ? setXmlAttr(xfrmOpen, 'flipV', '1')
+        : removeXmlAttr(xfrmOpen, 'flipV');
+    }
 
     if (spec.offsetXEmu !== undefined || spec.offsetYEmu !== undefined) {
       const offRange = findDirectChildTagRanges(xfrmInner, 'a:off')[0];
@@ -701,7 +752,10 @@ export function formatPptxShape(
       spec.offsetXEmu !== undefined ||
       spec.offsetYEmu !== undefined ||
       spec.widthEmu !== undefined ||
-      spec.heightEmu !== undefined;
+      spec.heightEmu !== undefined ||
+      spec.rotationDegrees !== undefined ||
+      spec.flipH !== undefined ||
+      spec.flipV !== undefined;
     const needsTextBody = hasTextFormat || spec.alignment !== undefined;
     const txBodyRe = /<p:txBody\b[^>]*>[\s\S]*?<\/p:txBody>/;
     const txBodyMatch = txBodyRe.exec(shapeXml);

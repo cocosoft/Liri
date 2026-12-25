@@ -25,8 +25,10 @@ import { useSidebarWidth } from "./useSidebarWidth";
 import {
   readSessionFilter,
   readSessionGroupMode,
+  readSessionSectionFilter,
   writeSessionFilter,
   writeSessionGroupMode,
+  writeSessionSectionFilter,
   type SessionFilter,
   type SessionGroupMode,
 } from "./sessionListPrefs";
@@ -207,7 +209,9 @@ function SessionHistorySidebar({
   /** 2026-12-25：已归档会话视图（后端默认排除归档，仅该 tab 显式拉取） */
   const [archivedSessions, setArchivedSessions] = useState<typeof sessions>([]);
   /** 2026-12-25：按会话分区（metadata.section）筛选；"all" 为不筛选 */
-  const [sectionFilter, setSectionFilter] = useState("all");
+  const [sectionFilter, setSectionFilter] = useState(() =>
+    readSessionSectionFilter(window.localStorage),
+  );
   const availableSections = useMemo(
     () =>
       Array.from(
@@ -224,19 +228,20 @@ function SessionHistorySidebar({
   useEffect(() => {
     if (sectionFilter !== "all" && !availableSections.includes(sectionFilter)) {
       setSectionFilter("all");
+      writeSessionSectionFilter(window.localStorage, "all");
     }
   }, [availableSections, sectionFilter]);
+  const [archivedRefreshNonce, setArchivedRefreshNonce] = useState(0);
+  /** 2026-12-07（P1-1）：默认按时间分组；项目分组保留为可切换视图 */
+  const [groupMode, setGroupMode] = useState<SessionGroupMode>(() =>
+    readSessionGroupMode(window.localStorage),
+  );
   useEffect(() => {
     if (groupMode === "section" && availableSections.length === 0) {
       setGroupMode("time");
       writeSessionGroupMode(window.localStorage, "time");
     }
   }, [groupMode, availableSections.length]);
-  const [archivedRefreshNonce, setArchivedRefreshNonce] = useState(0);
-  /** 2026-12-07（P1-1）：默认按时间分组；项目分组保留为可切换视图 */
-  const [groupMode, setGroupMode] = useState<SessionGroupMode>(() =>
-    readSessionGroupMode(window.localStorage),
-  );
   /** 2026-12-07（P1-4）：键盘上下键选中的搜索结果 */
   const [activeResultId, setActiveResultId] = useState<string | null>(null);
   /** 2026-12-07（P2-2）：可拖拽侧栏宽度（持久化） */
@@ -1548,7 +1553,10 @@ function SessionHistorySidebar({
           </span>
           <select
             value={sectionFilter}
-            onChange={(e) => setSectionFilter(e.target.value)}
+            onChange={(e) => {
+              setSectionFilter(e.target.value);
+              writeSessionSectionFilter(window.localStorage, e.target.value);
+            }}
             data-testid="session-section-filter"
             aria-label="按分区筛选会话"
             className="flex-1 min-w-0 text-[11px] bg-transparent text-gray-600 dark:text-gray-300 focus:outline-none"

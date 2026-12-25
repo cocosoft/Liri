@@ -8,6 +8,7 @@
 import { create } from "zustand";
 import {
   voiceService,
+  type VoiceHealthStatus,
   disconnectVoiceWebSocket,
   onVoiceStateChange,
   onVoiceDisconnect,
@@ -58,7 +59,7 @@ interface VoiceState {
   // ---- TTS ----
   ttsProviders: string[];
   ttsVoices: { id: string; name: string; language: string }[];
-  ttsHealth: { status: string; message?: string };
+  ttsHealth: VoiceHealthStatus;
 
   // ---- Actions ----
   loadSettings: () => Promise<void>;

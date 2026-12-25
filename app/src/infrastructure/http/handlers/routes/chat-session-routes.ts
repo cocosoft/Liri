@@ -77,6 +77,10 @@ import {
   handleGetSessionReferenceContext,
   handleResolveSessionReferences,
 } from '../session-reference-handler';
+import {
+  handleGetSessionProjection,
+  handleListSessionProjections,
+} from '../session-projection-handler';
 import { handleGetSessionTurnOutline } from '../session-turn-outline-handler';
 import { handleSearchSessionEvents } from '../session-event-search-handler';
 import { handleSearchAllSessionsEvents } from '../session-global-event-search-handler';
@@ -492,6 +496,26 @@ async function dispatchSessionObservabilityRoutes(
     if (sid === null) return true;
     await handleGetSessionMemory(handlerCtx, req, res, sid);
     return true;
+  }
+  // 2026-12-25：会话投影 API（精确匹配，须在带参路由之前）
+  {
+    const projectionListMatch = url.match(
+      /^\/v1\/sessions\/([^/?]+)\/projections(\?.*)?$/
+    );
+    if (method === 'GET' && projectionListMatch) {
+      const sid = decodeURIComponent(projectionListMatch[1]);
+      await handleListSessionProjections(handlerCtx, req, res, sid);
+      return true;
+    }
+    const projectionKeyMatch = url.match(
+      /^\/v1\/sessions\/([^/?]+)\/projections\/([^/?]+)(\?.*)?$/
+    );
+    if (method === 'GET' && projectionKeyMatch) {
+      const sid = decodeURIComponent(projectionKeyMatch[1]);
+      const key = decodeURIComponent(projectionKeyMatch[2]);
+      await handleGetSessionProjection(handlerCtx, req, res, sid, key);
+      return true;
+    }
   }
   // 2026-12-25：跨会话引用上下文快照（精确匹配，须在带参路由之前）
   if (

@@ -21,6 +21,8 @@ export interface NotebookSummary {
   source?: string;
   /** 作用域（user / workspace / session） */
   scope?: NoteScope;
+  /** 标签 */
+  tags?: string[];
 }
 
 export type NoteScope = "user" | "workspace" | "session";
@@ -112,6 +114,7 @@ export const notebookService = {
   createNote: async (params: {
     title: string;
     content: string;
+    tags?: string[];
   }): Promise<NotebookDetail> => {
     const res = await http.post<{ notebook: NotebookDetail }>(
       ENDPOINTS.notebooks.base,
@@ -126,6 +129,7 @@ export const notebookService = {
       title?: string;
       content?: string;
       expectedRevision?: string;
+      tags?: string[];
     },
   ): Promise<NotebookDetail> => {
     const res = await http.put<{ notebook: NotebookDetail }>(
@@ -141,6 +145,27 @@ export const notebookService = {
       { path: filePath },
     );
     return unwrap(res, "NOTEBOOK_OPEN_MD").notebook;
+  },
+
+  renameNote: async (id: string, title: string): Promise<NotebookDetail> => {
+    const res = await http.post<{ notebook: NotebookDetail }>(
+      `${ENDPOINTS.notebooks.byId(id)}/rename`,
+      { title },
+    );
+    return unwrap(res, "NOTEBOOK_RENAME").notebook;
+  },
+
+  batchDeleteNotes: async (
+    ids: string[],
+  ): Promise<{
+    deleted: string[];
+    failed: Array<{ id: string; message: string }>;
+  }> => {
+    const res = await http.post<{
+      deleted: string[];
+      failed: Array<{ id: string; message: string }>;
+    }>(`${ENDPOINTS.notebooks.base}/batch-delete`, { ids });
+    return unwrap(res, "NOTEBOOK_BATCH_DELETE");
   },
 
   deleteNote: async (id: string): Promise<void> => {

@@ -12,6 +12,7 @@ import {
   handleListNotebookTrash,
   handleListSnapshots,
   handleOpenMarkdown,
+  handleRenameNotebook,
   handleRestoreNotebookTrash,
   handleRestoreSnapshot,
   handleSearchNotebooks,
@@ -74,6 +75,11 @@ export async function dispatchNotebookRoutes(
       decodeURIComponent(restoreSnapshotMatch[1]),
       decodeURIComponent(restoreSnapshotMatch[2])
     );
+    return true;
+  }
+  const renameMatch = url.match(/^\/v1\/notebooks\/([^/]+)\/rename$/);
+  if (method === 'POST' && renameMatch) {
+    await handleRenameNotebook(req, res, decodeURIComponent(renameMatch[1]));
     return true;
   }
   const match = url.match(/^\/v1\/notebooks\/([^/]+)$/);

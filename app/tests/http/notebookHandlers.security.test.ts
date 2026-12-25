@@ -1047,6 +1047,81 @@ describe('笔记并发/快照/回收站（Task 3）', () => {
     ).toBe(true);
   });
 
+  it('Markdown 重命名：同目录移动、保留内容/标签，冲突与非法标题被拒绝', async () => {
+    const notesDir = join(root, 'data', 'notebooks');
+    mkdirSync(notesDir, { recursive: true });
+    const oldPath = join(notesDir, 'rename-old.md');
+    writeFileSync(oldPath, '---\ntags: "a"\n---\n\nbody content', 'utf8');
+    const listRes = createRes();
+    await handlers.handleListNotebooks(
+      createReq('GET', '/v1/notebooks'),
+      listRes.res
+    );
+    const summary = (
+      (listRes.read().body.notebooks ?? []) as Array<{
+        id: string;
+        path?: string;
+      }>
+    ).find((n) => n.path === oldPath);
+    expect(summary).toBeDefined();
+
+    const renameRes = createRes();
+    await handlers.handleRenameNotebook(
+      createReq('POST', '/v1/notebooks/x/rename', { title: 'rename-new' }),
+      renameRes.res,
+      summary!.id
+    );
+    const renamedBody = renameRes.read();
+    expect(renamedBody.status).toBe(200);
+    const renamed = renamedBody.body.notebook as {
+      id: string;
+      title: string;
+      path: string;
+      tags?: string[];
+      content: string;
+    };
+    const newPath = join(notesDir, 'rename-new.md');
+    expect(renamed.path).toBe(newPath);
+    expect(renamed.title).toBe('rename-new');
+    expect(renamed.tags).toEqual(['a']);
+    expect(renamed.content).toContain('body content');
+    expect(existsSync(oldPath)).toBe(false);
+    expect(existsSync(newPath)).toBe(true);
+
+    // 目标已存在 ⇒ 409
+    const otherPath = join(notesDir, 'rename-other.md');
+    writeFileSync(otherPath, '# other', 'utf8');
+    const listRes2 = createRes();
+    await handlers.handleListNotebooks(
+      createReq('GET', '/v1/notebooks'),
+      listRes2.res
+    );
+    const other = (
+      (listRes2.read().body.notebooks ?? []) as Array<{
+        id: string;
+        path?: string;
+      }>
+    ).find((n) => n.path === otherPath);
+    expect(other).toBeDefined();
+    const conflictRes = createRes();
+    await handlers.handleRenameNotebook(
+      createReq('POST', '/v1/notebooks/x/rename', { title: 'rename-new' }),
+      conflictRes.res,
+      other!.id
+    );
+    expect(conflictRes.read().status).toBe(409);
+    expect(existsSync(otherPath)).toBe(true);
+
+    // 非法标题 ⇒ 400
+    const badRes = createRes();
+    await handlers.handleRenameNotebook(
+      createReq('POST', '/v1/notebooks/x/rename', { title: '   ' }),
+      badRes.res,
+      renamed.id
+    );
+    expect(badRes.read().status).toBe(400);
+  });
+
   it('外部修改 .ipynb 后 GET 能读到最新内容与新 revision', async () => {
     const note = await createNote('外部修改', 'initial');
     expect(note.path).toBeTruthy();

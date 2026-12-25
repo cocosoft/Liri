@@ -147,6 +147,14 @@ export const notebookService = {
     return unwrap(res, "NOTEBOOK_OPEN_MD").notebook;
   },
 
+  renameNote: async (id: string, title: string): Promise<NotebookDetail> => {
+    const res = await http.post<{ notebook: NotebookDetail }>(
+      `${ENDPOINTS.notebooks.byId(id)}/rename`,
+      { title },
+    );
+    return unwrap(res, "NOTEBOOK_RENAME").notebook;
+  },
+
   deleteNote: async (id: string): Promise<void> => {
     const res = await http.delete<{ success: boolean }>(
       ENDPOINTS.notebooks.byId(id),

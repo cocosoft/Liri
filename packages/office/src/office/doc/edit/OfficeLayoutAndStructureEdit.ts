@@ -350,6 +350,61 @@ const XLSX_WORKSHEET_CONTENT_TYPE =
 const XLSX_WORKSHEET_REL_TYPE =
   'http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet';
 
+export type XlsxWorksheetResolution =
+  | { ok: true; sheetName: string; partPath: string }
+  | { ok: false; reason: string };
+
+/** 解析 xlsx 目标工作表对应的 worksheet part 路径（缺省第一张）。 */
+export function resolveXlsxWorksheetPath(
+  zip: ZipArchive,
+  sheetName?: string
+): XlsxWorksheetResolution {
+  const names = zip.names();
+  if (!names.includes('xl/workbook.xml')) {
+    return { ok: false, reason: 'xlsx 缺少条目：xl/workbook.xml' };
+  }
+  if (!names.includes('xl/_rels/workbook.xml.rels')) {
+    return { ok: false, reason: 'xlsx 缺少条目：xl/_rels/workbook.xml.rels' };
+  }
+  const workbookXml = zip.readText('xl/workbook.xml');
+  const sheets = listWorkbookSheets(workbookXml);
+  if (sheets.length === 0) {
+    return { ok: false, reason: 'xlsx 工作簿不包含任何工作表' };
+  }
+  let target: XlsxSheetEntry | undefined;
+  if (sheetName !== undefined && sheetName !== '') {
+    target = sheets.find((sheet) => sheet.name === sheetName);
+    if (!target) return { ok: false, reason: `找不到工作表：${sheetName}` };
+  } else {
+    target = sheets[0];
+  }
+  if (!target?.rid) {
+    return { ok: false, reason: '目标工作表缺少关系 id' };
+  }
+  const relsXml = zip.readText('xl/_rels/workbook.xml.rels');
+  const relRange = findTagByAttr(relsXml, 'Relationship', 'Id', target.rid);
+  if (!relRange) {
+    return { ok: false, reason: `缺少工作表关系：${target.rid}` };
+  }
+  const openTag = /^<[^>]+>/.exec(relRange.full)?.[0] ?? relRange.full;
+  const relTarget = getXmlAttr(openTag, 'Target') ?? '';
+  if (!relTarget) {
+    return { ok: false, reason: `工作表关系缺少 Target：${target.rid}` };
+  }
+  const partPath = relTarget.startsWith('/')
+    ? relTarget.slice(1)
+    : relTarget.startsWith('xl/')
+      ? relTarget
+      : `xl/${relTarget.replace(/^\.\//, '')}`;
+  if (!/^xl\/worksheets\/[^/]+\.xml$/.test(partPath)) {
+    return { ok: false, reason: `无法解析工作表路径：${relTarget}` };
+  }
+  if (!names.includes(partPath)) {
+    return { ok: false, reason: `xlsx 缺少工作表条目：${partPath}` };
+  }
+  return { ok: true, sheetName: target.name, partPath };
+}
+
 function insertBeforeLastClose(
   xml: string,
   closeTag: string,
@@ -678,14 +733,14 @@ export function deleteXlsxSheet(
 
 // ─── pptx 幻灯片管理 ──────────────────────────────────────────
 
-interface PptxSlideIdEntry {
+export interface PptxSlideIdEntry {
   start: number;
   end: number;
   full: string;
   rid: string;
 }
 
-function parsePptxSlideList(presentationXml: string): {
+export function parsePptxSlideList(presentationXml: string): {
   innerStart: number;
   innerEnd: number;
   entries: PptxSlideIdEntry[];

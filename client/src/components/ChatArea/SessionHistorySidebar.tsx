@@ -37,14 +37,19 @@ const logger = createLogger("SessionHistorySidebar");
 import ConfirmDialog from "../common/ConfirmDialog";
 import SessionContextMenu from "./SessionContextMenu";
 import { formatSessionReferenceMention } from "../../utils/sessionReference";
-import SessionOrganizationPanel from "./SessionOrganizationPanel";
 import { isInsidePanel } from "./sidebarPanelHitTest";
 import SessionListItem from "./SessionListItem";
-import SessionTitle from "./SessionTitle";
 import TemporarySessionToggle from "./TemporarySessionToggle";
 import { useDreamSessionIds } from "./useDreamSessionIds";
 // 2026-10-16：折叠状态策略外迁为可测 hook（窄屏自动折叠不写偏好 + 回宽屏恢复）
 import { useSidebarCollapse } from "./useSidebarCollapse";
+import SessionDetailModal from "./SessionDetailModal";
+import {
+  FILTER_LABELS,
+  PINNED_GROUP_KEY,
+  TIME_GROUP_LABEL_KEYS,
+  sourceLabelOf,
+} from "./sessionHistorySidebarModel";
 
 // P2-6（2026-09-27 审计）：本文件的 `sanitizeFilename` / `triggerBlobDownload` 与
 // `utils/exportMessage.ts` 重复实现 ⇒ 收敛为唯一来源（改一处即全域生效）。
@@ -52,67 +57,6 @@ import {
   sanitizeFilename,
   triggerBlobDownload,
 } from "../../utils/exportMessage";
-
-/**
- * 会话来源渠道 → 显示名称映射
- * 根据会话的 source 字段显示来源标签，如【QQ】【WeChat】
- * 品牌名（Web/QQ/WeChat/Slack 等）语言中立，保持字面量；需翻译的来源见下方键映射。
- */
-const SESSION_SOURCE_LABELS: Record<string, string> = {
-  web: "Web",
-  qq: "QQ",
-  discord: "Discord",
-  telegram: "Telegram",
-  wechat: "WeChat",
-  slack: "Slack",
-  mcp: "MCP",
-  api: "API",
-  cli: "CLI",
-  irc: "IRC",
-  nostr: "Nostr",
-};
-
-/** 需翻译的来源名 → 文案键（i18n 残留收尾） */
-const SESSION_SOURCE_LABEL_KEYS: Record<string, string> = {
-  wecom: "chat.sourceWecom",
-  feishu: "chat.sourceFeishu",
-  dingtalk: "chat.sourceDingtalk",
-};
-
-/** 时间分组标题的 i18n 键（key 与 `groupSessionsByTime` 输出一致） */
-const TIME_GROUP_LABEL_KEYS = {
-  today: "chat.today",
-  yesterday: "chat.yesterday",
-  last7: "chat.last7Days",
-  earlier: "chat.earlier",
-} as const;
-
-/** 置顶会话独立分组（跨时间分组保留置顶优先） */
-const PINNED_GROUP_KEY = "__pinned__";
-
-/** 2026-12-07（P2-1）：筛选 chip 的文案键（键名避开状态机词汇表，见 lint:state-ratchet） */
-const FILTER_LABELS = {
-  all: "chat.filterHistory",
-  pinned: "chat.filterPinned",
-  live: "chat.filterRunning",
-  approval: "chat.filterPending",
-  abnormal: "chat.filterAbnormal",
-  archived: "chat.filterArchived",
-} as const;
-
-/**
- * 根据会话 source 获取来源显示标签
- * @returns 如 "【QQ】" 格式的标签文字，无 source 时返回空字符串
- */
-function sourceLabelOf(
-  source: string | undefined,
-  t: (key: string) => string,
-): string {
-  if (!source) return "";
-  const key = SESSION_SOURCE_LABEL_KEYS[source];
-  const label = key ? t(key) : SESSION_SOURCE_LABELS[source];
-  return label ? `【${label}】` : "";
-}
 
 interface SessionHistorySidebarProps {
   /** 模块类型覆盖（缺省从 moduleContext 读取） */
@@ -1999,96 +1943,10 @@ function SessionHistorySidebar({
 
       {/* 会话详情弹窗 */}
       {detailSession && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/30"
-          onClick={() => setDetailSessionId(null)}
-        >
-          <div
-            className="bg-white dark:bg-gray-800 rounded-lg shadow-xl p-4 w-80 max-w-[90vw]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* 方案 C #5：详情弹窗新增可换行完整标题行 */}
-            {detailSession.title && (
-              <SessionTitle
-                text={detailSession.title}
-                fallback=""
-                as="div"
-                truncate={false}
-                className="mb-3 text-sm font-medium text-gray-800 dark:text-gray-200"
-              />
-            )}
-            <h3 className="text-sm font-medium text-gray-800 dark:text-gray-200 mb-3">
-              {t("chat.sessionDetail")}
-            </h3>
-            <div className="space-y-2 text-xs text-gray-600 dark:text-gray-400">
-              <div className="flex justify-between">
-                <span>{t("chat.sessionId")}</span>
-                <span
-                  className="font-mono text-gray-800 dark:text-gray-200 max-w-[180px] truncate"
-                  title={detailSession.id}
-                >
-                  {detailSession.id.slice(0, 8)}...
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span>{t("chat.messageCount")}</span>
-                <span className="text-gray-800 dark:text-gray-200">
-                  {detailSession.messageCount}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span>{t("chat.roundCount")}</span>
-                <span className="text-gray-800 dark:text-gray-200">
-                  {detailSession.roundCount}
-                </span>
-              </div>
-              {detailSession.tokenUsage && (
-                <div className="flex justify-between">
-                  <span>{t("chat.tokenUsage")}</span>
-                  <span className="text-gray-800 dark:text-gray-200">
-                    {detailSession.tokenUsage.totalInput +
-                      detailSession.tokenUsage.totalOutput}
-                  </span>
-                </div>
-              )}
-              <div className="flex justify-between">
-                <span>{t("chat.createdAt")}</span>
-                <span className="text-gray-800 dark:text-gray-200">
-                  {new Date(detailSession.createdAt).toLocaleString()}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span>{t("chat.updatedAt")}</span>
-                <span className="text-gray-800 dark:text-gray-200">
-                  {new Date(detailSession.updatedAt).toLocaleString()}
-                </span>
-              </div>
-              {detailSession.modelId && (
-                <div className="flex justify-between">
-                  <span>{t("chat.modelId")}</span>
-                  <span className="text-gray-800 dark:text-gray-200">
-                    {detailSession.modelId}
-                  </span>
-                </div>
-              )}
-              {detailSession.source && (
-                <div className="flex justify-between">
-                  <span>{t("chat.source")}</span>
-                  <span className="text-gray-800 dark:text-gray-200">
-                    {getSourceLabel(detailSession.source)}
-                  </span>
-                </div>
-              )}
-            </div>
-            <SessionOrganizationPanel sessionId={detailSession.id} />
-            <button
-              onClick={() => setDetailSessionId(null)}
-              className="mt-3 w-full px-3 py-1.5 text-xs font-medium text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 rounded transition-colors"
-            >
-              {t("common.close")}
-            </button>
-          </div>
-        </div>
+        <SessionDetailModal
+          session={detailSession}
+          onClose={() => setDetailSessionId(null)}
+        />
       )}
       {/* 2026-12-07（P2-2）：拖拽调整宽度（220–320px，偏好持久化） */}
       <div

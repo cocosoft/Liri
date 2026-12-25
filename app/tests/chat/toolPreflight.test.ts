@@ -76,6 +76,26 @@ describe('evaluateToolPreflight：入口拒绝守卫（特征化）', () => {
     expect(result).toBeNull();
   });
 
+  it('③-2 侧会话（sidechat）⇒ 副作用工具拒绝 SIDE_CHAT_READ_ONLY，只读工具放行', () => {
+    const blocked = evaluateToolPreflight({
+      toolCall: { id: 'call-side-1', name: 'file_write', sessionId: 'side-1' },
+      isUntrustedSession: () => false,
+      isSideChatSession: () => true,
+    });
+    expect(blocked).toMatchObject({
+      result: { blocked: true, reason: 'SIDE_CHAT_READ_ONLY' },
+      failureKind: 'permission_denied',
+      metadata: { sideChat: true },
+    });
+    expect(String(blocked?.error)).toContain('只读侧会话');
+    const allowed = evaluateToolPreflight({
+      toolCall: { id: 'call-side-2', name: 'file_read', sessionId: 'side-1' },
+      isUntrustedSession: () => false,
+      isSideChatSession: () => true,
+    });
+    expect(allowed).toBeNull();
+  });
+
   it('④ 用户已拒绝 ⇒ USER_DENIED 终态（结构化失败类别 + 标记）', () => {
     const denied = denyAll();
 

@@ -211,6 +211,15 @@ describe('T25-07 可见面收敛 · 不可信来源会话', () => {
     expect(explicitFalse.removedNames).toEqual(base.removedNames);
   });
 
+  it('sideChat ⇒ 同样裁掉副作用工具（只读面）', () => {
+    const side = run({ tools: batch, sideChat: true });
+    expect(side.tools.map((t) => t.function?.name)).toEqual([
+      'file_read',
+      'grep',
+    ]);
+    expect(side.removedNames).toEqual(['bash', 'agent']);
+  });
+
   it('`tool_search` 补回也不得让被禁工具重回披露面', () => {
     const r = run({
       tools: batch,

@@ -27,12 +27,14 @@ export interface ToolPreflightParams {
   toolCall: { id: string; name: string; sessionId?: string };
   /** 惰性：仅开关命中时才调用（同搬出前 `&&` 短路） */
   isUntrustedSession: () => boolean;
+  /** 2026-12-26（DSH sidechat）：侧会话只读守卫（惰性 getter） */
+  isSideChatSession?: () => boolean;
 }
 
 export function evaluateToolPreflight(
   params: ToolPreflightParams
 ): ToolResult | null {
-  const { toolCall, isUntrustedSession } = params;
+  const { toolCall, isUntrustedSession, isSideChatSession } = params;
 
   // ── T25-07（2026-10-25 用户裁定）：渠道来源 Taint（不可信输入）──
   // 会话由外部通道入站驱动 ⇒ `sideEffect !== 'none'` 的工具一律拒绝（external + local）。
@@ -58,6 +60,26 @@ export function evaluateToolPreflight(
       // failureKind 缺失，误调用率/失败分型把「不可信来源拦下」算成无分类失败）。
       failureKind: 'permission_denied',
       metadata: { untrustedOrigin: true },
+    };
+  }
+
+  // ── 2026-12-26（DSH sidechat）：侧会话只读守卫 ──
+  // 侧会话用于临时讨论，不修改工作区；与不可信来源同一副作用判据（唯一事实源）。
+  if (isSideChatSession?.() && isBlockedForUntrustedOrigin(toolCall.name)) {
+    logger.warn('chat:sidechat_readonly_blocked — 侧会话拒绝副作用工具', {
+      toolName: toolCall.name,
+      toolCallId: toolCall.id,
+      sessionId: toolCall.sessionId,
+    });
+    return {
+      toolCallId: toolCall.id,
+      toolName: toolCall.name,
+      result: { blocked: true, reason: 'SIDE_CHAT_READ_ONLY' },
+      error:
+        `这是一个只读侧会话（sidechat），已拒绝执行有副作用的工具「${toolCall.name}」。` +
+        '如需修改工作区，请回到主会话继续。',
+      failureKind: 'permission_denied',
+      metadata: { sideChat: true },
     };
   }
 

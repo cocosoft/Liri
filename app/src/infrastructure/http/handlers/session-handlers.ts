@@ -1496,6 +1496,25 @@ export async function handleUpdateSessionMeta(
           sendNotFound(res, 'Session not found');
           return;
         }
+        if (result.reason === 'invalid_path') {
+          sendBadRequest(res, '工作目录不存在或不是目录');
+          return;
+        }
+        if (result.reason === 'event_write_failed') {
+          res.writeHead(500, {
+            'Content-Type': 'application/json; charset=utf-8',
+          });
+          res.end(
+            JSON.stringify({
+              error: {
+                message: '工作目录变更审计写入失败，未修改目录',
+                type: 'internal_error',
+                code: 'WORKSPACE_EVENT_WRITE_FAILED',
+              },
+            })
+          );
+          return;
+        }
         const message =
           result.reason === 'turn_in_progress'
             ? '会话正在输出中，结束后才能修改工作目录'

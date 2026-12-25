@@ -474,7 +474,8 @@ body `{ objective?: string（trim 非空）, tokenBudget?: number（正有限数
 
 | 方法 | 路径 | 后端状态 | 前端调用方 |
 |------|------|----------|-----------|
-| POST | `/v1/doc/undo` | ✅ **2026-12-25 增强** | `officeApi.undoDoc`（CenterPanel 工具栏「撤销上次编辑」↶）；body `{ target: string, version?: number }`：`target` 为文件绝对路径；`version` 非负整数（0=最近一次，默认；1=倒数第二次……）按 `<output>/.office-history/<sessionId>/manifest.json` 回滚，回滚到对应版本前状态并清理该版本及其后的历史条目；无历史时回落单级 `.backup`。成功 `{ success: true, target, restored: true, historyEntryId?, operation?, label?, timestamp? }`；无可用备份/无更早版本 `404 DOC_NO_BACKUP`；参数非法 `400 invalid_argument` |
+| GET | `/v1/doc/history` | ✅ **2026-12-25 新增** | `officeApi.listDocHistory`（CenterPanel 撤销历史菜单 `OfficeUndoHistoryMenu`）；query `?target=<绝对路径或 output 内文件名>`：按 `<output>/.office-history/<sessionId>/manifest.json` 跨会话扫描目标文件历史，按时间倒序；返回 `{ success: true, target, entries: [{ version, id, timestamp, operation, label?, fileName, beforeBytes, afterBytes, sessionId, restorable }] }`（`version` 与 `undo` 同索引；新建文件无备份条目 `restorable=false`）；`target` 缺失/非法 `400 invalid_argument` |
+| POST | `/v1/doc/undo` | ✅ **2026-12-25 增强** | `officeApi.undoDoc`（CenterPanel 工具栏「撤销上次编辑」↶ 与历史菜单、OfficeDocPage 文件列表「撤销」）；body `{ target: string, version?: number }`：`target` 支持文件绝对路径或 output 目录内文件名（相对名按 output 解析防遍历）；`version` 非负整数（0=最近一次，默认；1=倒数第二次……）按 `<output>/.office-history/<sessionId>/manifest.json` 回滚，回滚到对应版本前状态并清理该版本及其后的历史条目；无历史时回落单级 `.backup`。成功 `{ success: true, target, restored: true, historyEntryId?, operation?, label?, timestamp? }`；无可用备份/无更早版本 `404 DOC_NO_BACKUP`；参数非法 `400 invalid_argument` |
 
 ### §3.12 Buddy 电子宠物
 

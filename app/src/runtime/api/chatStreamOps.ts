@@ -97,6 +97,8 @@ export class ChatStreamOps {
   private readonly _fileOldContentCache = new Map<string, string>();
   /** 阶段 3：文件写入工具 start 时缓存的旧字节数（净变化/oversized 判定） */
   private readonly _fileOldSizeCache = new Map<string, number>();
+  /** 阶段 3 边界补齐：本轮首次触碰文件的旧内容（同轮多次编辑聚合成一条净 diff） */
+  private readonly _roundFileBaseCache = new Map<string, string>();
 
   constructor(private readonly deps: ChatStreamOpsDeps) {}
 
@@ -117,6 +119,8 @@ export class ChatStreamOps {
       temperature: request.temperature ?? undefined,
     });
     await this.deps.getLlmChatOps().ensureLLMClientInitialized();
+    // 阶段 3 边界补齐：轮次开始时清理上一轮的净 diff 基线快照
+    this._roundFileBaseCache.clear();
     // D-227（2026-10-02）：app 层符号改为**方法内动态导入**（仅 R00-003 上报）。
     // 同一方法内只取一次；`eventNotificationService` 在 try 内 `.on` 与 finally 内 `.off` 复用。
     const { computeUnifiedDiff, eventNotificationService } =
@@ -254,6 +258,7 @@ export class ChatStreamOps {
               pendingEvents,
               fileOldContentCache: this._fileOldContentCache,
               fileOldSizeCache: this._fileOldSizeCache,
+              roundFileBaseCache: this._roundFileBaseCache,
             });
             return;
           }
@@ -264,6 +269,7 @@ export class ChatStreamOps {
             toolResultCache,
             fileOldContentCache: this._fileOldContentCache,
             fileOldSizeCache: this._fileOldSizeCache,
+            roundFileBaseCache: this._roundFileBaseCache,
             sessionTitling: this.deps.getSessionTitling(),
             chatManager: this.deps.getChatManager(),
             computeUnifiedDiff,
@@ -585,6 +591,8 @@ export class ChatStreamOps {
       deletions: number;
     }>
   ): AsyncGenerator<ChatStreamChunk, void, unknown> {
+    // 轮次边界：无论是否发射/成功，都清理本轮净 diff 基线快照
+    this._roundFileBaseCache.clear();
     if (!sessionId || streamFailed || pendingFileDiffs.length === 0) return;
     for (const item of pendingFileDiffs) {
       try {

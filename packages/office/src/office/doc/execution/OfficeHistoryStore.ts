@@ -293,17 +293,14 @@ function pathKey(filePath: string): string {
 }
 
 /**
- * 按目标文件查找最新历史条目（`version` = 0 最近一次，1 倒数第二次…）。
- * 跨会话目录扫描，按时间戳倒序选择。
+ * 列出目标文件的全部历史条目（按时间戳倒序，index 即 `undo` 的 version）。
+ * 跨会话目录扫描；含新建文件（backupFile=null）条目，以保持 version 索引一致。
  */
-export function findHistoryEntryForUndo(
+export function listHistoryEntriesForTarget(
   root: string,
-  targetPath: string,
-  version: number = 0
-): LocatedHistoryEntry | null {
-  if (!Number.isInteger(version) || version < 0 || !existsSync(root)) {
-    return null;
-  }
+  targetPath: string
+): LocatedHistoryEntry[] {
+  if (!existsSync(root)) return [];
   const key = pathKey(targetPath);
   const matched: LocatedHistoryEntry[] = [];
   for (const dirent of readdirSync(root, { withFileTypes: true })) {
@@ -321,10 +318,22 @@ export function findHistoryEntryForUndo(
       });
     }
   }
-  if (matched.length === 0) return null;
   matched.sort(
     (a, b) =>
       b.entry.timestamp - a.entry.timestamp || b.entry.id.localeCompare(a.entry.id)
   );
-  return matched[version] ?? null;
+  return matched;
+}
+
+/**
+ * 按目标文件查找最新历史条目（`version` = 0 最近一次，1 倒数第二次…）。
+ * 跨会话目录扫描，按时间戳倒序选择。
+ */
+export function findHistoryEntryForUndo(
+  root: string,
+  targetPath: string,
+  version: number = 0
+): LocatedHistoryEntry | null {
+  if (!Number.isInteger(version) || version < 0) return null;
+  return listHistoryEntriesForTarget(root, targetPath)[version] ?? null;
 }

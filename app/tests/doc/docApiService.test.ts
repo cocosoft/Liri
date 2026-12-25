@@ -14,6 +14,7 @@ import {
   getDocumentGraphData,
   getOfficeCliStatus,
   installOfficeCli,
+  listDocHistory,
   prepareDocDownload,
   prepareDocExport,
   renameDocument,
@@ -21,6 +22,7 @@ import {
   uploadDocumentFile,
 } from '@openliri/office/doc/api/docApiService';
 import { isPathWithin } from '@openliri/infra/environment';
+import { ExecutionGuardian } from '@openliri/office/doc/execution/ExecutionGuardian';
 
 describe('A6-1-2c docApiService', () => {
   it('OfficeCLI 状态/安装/取消经注入服务透传', async () => {
@@ -309,6 +311,73 @@ describe('A6-1-2c docApiService', () => {
       if (!bad.ok && bad.reason === 'export-failed') {
         expect(bad.code).toBe('RENDER_UNSUPPORTED_FORMAT');
       }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('listDocHistory：按时间倒序返回多级历史，version 与 undo 索引一致且标 restorable', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'doc-history-list-'));
+    try {
+      const target = path.join(dir, 'a.docx');
+      const historyRoot = path.join(dir, '.office-history');
+      fs.writeFileSync(target, 'v0');
+      const guardian = new ExecutionGuardian();
+      await guardian.guardedWrite(
+        'edit',
+        target,
+        async (tmp) => {
+          fs.writeFileSync(tmp, 'v1');
+        },
+        { history: { root: historyRoot, sessionId: 's1', label: '第一次编辑' } }
+      );
+      await guardian.guardedWrite(
+        'edit',
+        target,
+        async (tmp) => {
+          fs.writeFileSync(tmp, 'v2');
+        },
+        { history: { root: historyRoot, sessionId: 's1', label: '第二次编辑' } }
+      );
+
+      const entries = listDocHistory(target, { historyRoot });
+      expect(entries).toHaveLength(2);
+      expect(entries[0]).toMatchObject({
+        version: 0,
+        label: '第二次编辑',
+        fileName: 'a.docx',
+        sessionId: 's1',
+        restorable: true,
+      });
+      expect(entries[1]).toMatchObject({
+        version: 1,
+        label: '第一次编辑',
+        restorable: true,
+      });
+      expect(entries[0]!.timestamp).toBeGreaterThan(entries[1]!.timestamp);
+
+      // version=1 回滚到 v0，并清理该条目及其后的历史（列表随之为空）
+      await guardian.undo(target, { version: 1, historyRoot });
+      expect(fs.readFileSync(target, 'utf8')).toBe('v0');
+      expect(listDocHistory(target, { historyRoot })).toEqual([]);
+
+      // 新建文件首次写入的历史条目无备份 ⇒ restorable=false
+      const fresh = path.join(dir, 'new.docx');
+      await guardian.guardedWrite(
+        'create',
+        fresh,
+        async (tmp) => {
+          fs.writeFileSync(tmp, 'new');
+        },
+        { history: { root: historyRoot, sessionId: 's2', label: '新建' } }
+      );
+      const freshEntries = listDocHistory(fresh, { historyRoot });
+      expect(freshEntries).toHaveLength(1);
+      expect(freshEntries[0]).toMatchObject({
+        version: 0,
+        label: '新建',
+        restorable: false,
+      });
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

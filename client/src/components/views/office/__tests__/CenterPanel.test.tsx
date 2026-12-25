@@ -344,7 +344,7 @@ describe("CenterPanel 渲染/缩放/错误处理", () => {
       });
       fireEvent.click(screen.getByTestId("undo-last-edit"));
       await waitFor(() =>
-        expect(undoSpy).toHaveBeenCalledWith("/docs/report.docx"),
+        expect(undoSpy).toHaveBeenCalledWith("/docs/report.docx", 0),
       );
       await waitFor(() => expect(refreshSpy).toHaveBeenCalled());
       expect(

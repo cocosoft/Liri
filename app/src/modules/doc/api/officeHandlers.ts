@@ -4,6 +4,7 @@
  */
 
 import type http from 'http';
+import { isAbsolute as pathIsAbsolute } from 'node:path';
 import { getLogger } from '@openliri/kernel/loggerFacade.js';
 import { handleError } from '@openliri/infra/error/handleError';
 import { LOCAL_SERVICE_HOST } from '@openliri/kernel';
@@ -552,6 +553,65 @@ export async function handleDocRemoteTemplateUninstall(
  * 处理 POST /v1/doc/undo
  * 撤销最近一次文档编辑（阶段 2：可选 `version` 按多级历史回滚）
  */
+/**
+ * 历史目标解析：绝对路径直接使用；相对文件名按 output 目录解析（防遍历）。
+ * 返回 null 表示相对路径非法（越界等），由调用方返回 400。
+ */
+async function resolveHistoryTarget(rawTarget: string): Promise<string | null> {
+  if (pathIsAbsolute(rawTarget)) return rawTarget;
+  const { resolveDocPathWithin } =
+    await import('@openliri/office/doc/api/docApiService');
+  try {
+    return await resolveDocPathWithin(rawTarget);
+  } catch {
+    // @ignore-catch — 相对路径越界/非法 ⇒ 由调用方返回 400（不向上抛 500）
+    return null;
+  }
+}
+
+/**
+ * 处理 GET /v1/doc/history?target=...
+ * 查询文件的多级历史版本列表（version 索引与 POST /v1/doc/undo 一致）。
+ */
+export async function handleDocHistory(
+  req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  try {
+    const url = new URL(req.url!, `http://${req.headers.host}`);
+    const rawTarget = (url.searchParams.get('target') ?? '').trim();
+    if (!rawTarget) {
+      sendApiError(res, {
+        status: 400,
+        code: 'invalid_argument',
+        message: 'target 必填：待查询历史版本的文件路径或文件名',
+      });
+      return;
+    }
+    const target = await resolveHistoryTarget(rawTarget);
+    if (!target) {
+      sendApiError(res, {
+        status: 400,
+        code: 'invalid_argument',
+        message: 'target 路径非法',
+      });
+      return;
+    }
+    const { listDocHistory } =
+      await import('@openliri/office/doc/api/docApiService');
+    const entries = listDocHistory(target);
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ success: true, target, entries }));
+  } catch (err) {
+    await handleError(err, { module: 'doc:api', action: 'doc_history' });
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '历史版本查询失败',
+    });
+  }
+}
+
 export async function handleDocUndo(
   req: http.IncomingMessage,
   res: http.ServerResponse
@@ -559,12 +619,21 @@ export async function handleDocUndo(
   try {
     const raw = await readBody(req);
     const body = JSON.parse(raw) as { target?: unknown; version?: unknown };
-    const target = typeof body.target === 'string' ? body.target.trim() : '';
-    if (!target) {
+    const rawTarget = typeof body.target === 'string' ? body.target.trim() : '';
+    if (!rawTarget) {
       sendApiError(res, {
         status: 400,
         code: 'invalid_argument',
         message: 'target 必填：待撤销的文件路径',
+      });
+      return;
+    }
+    const target = await resolveHistoryTarget(rawTarget);
+    if (!target) {
+      sendApiError(res, {
+        status: 400,
+        code: 'invalid_argument',
+        message: 'target 路径非法',
       });
       return;
     }

@@ -60,6 +60,10 @@ import {
   guardedCommit,
   isScopeCurrent,
 } from "./sessionScope";
+import {
+  buildSessionReferenceSystemPrompt,
+  parseSessionReferencesFromText,
+} from "@/utils/sessionReference";
 
 // P8（2026-08-25）：稀疏基线——骨架（turn/tool_call/result 全量，重建 toolCallSeqMap）
 // + 最近 N 条完整事件（尾部正文可见），更早正文按需 loadMore，降低长会话常驻内存。
@@ -447,6 +451,32 @@ export async function streamMessageImpl(
   // P1-5: 幽灵块检测时间戳（processChunk 通过 ref 更新）
   const lastChunkTimeRef = { current: Date.now() };
 
+  // 2026-12-25：用户内容包含 canonical 会话引用时，构建只读上下文块仅追加到本轮
+  // system_prompt；失败降级为无引用上下文，绝不阻断消息发送。
+  let sessionReferencePrompt: string | undefined;
+  const parsedRefs = parseSessionReferencesFromText(content);
+  if (parsedRefs.length > 0) {
+    try {
+      const ids = Array.from(
+        new Set(parsedRefs.map((ref) => ref.sessionId))
+      );
+      const context = await sessionService.getSessionReferenceContext(ids, {
+        maxMessages: 5,
+        maxChars: 8000,
+      });
+      if (context.text.trim()) {
+        sessionReferencePrompt = buildSessionReferenceSystemPrompt(
+          context.text
+        );
+      }
+    } catch (err) {
+      logger.warn("streamMessage:会话引用上下文构建失败，降级无引用发送", {
+        sessionId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
   // P2-2: 有 sessionId 时使用带自动重连的流式发送
   try {
     const generator = sessionId
@@ -458,6 +488,7 @@ export async function streamMessageImpl(
             workMode,
             chatMode,
             images: attachedImages,
+            ...(sessionReferencePrompt ? { sessionReferencePrompt } : {}),
             // AB-14 修复：写前落盘失败（outbox）也传前端消息 id，
             // 后端创建用户消息时沿用该 id（ChatManager 兜底），保证前后端 id 一致
             messageId: userMessage ? userMessage.id : undefined,
@@ -470,6 +501,7 @@ export async function streamMessageImpl(
           workMode,
           chatMode,
           images: attachedImages,
+          ...(sessionReferencePrompt ? { sessionReferencePrompt } : {}),
           // AB-14 修复：写前落盘失败（outbox）也传前端消息 id
           messageId: userMessage ? userMessage.id : undefined,
           // P0 根治（2026-08-14）：透传前端流式消息 id（同上）

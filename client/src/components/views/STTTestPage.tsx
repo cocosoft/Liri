@@ -119,9 +119,10 @@ function STTTestPage() {
       updateLevel();
 
       const mimeType = getSupportedMimeType();
-      const ext = mimeType.includes("mp4")
+      const mime = mimeType ?? "";
+      const ext = mime.includes("mp4")
         ? "mp4"
-        : mimeType.includes("ogg")
+        : mime.includes("ogg")
           ? "ogg"
           : "webm";
       const mediaRecorder = new MediaRecorder(stream, {

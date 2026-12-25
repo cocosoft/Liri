@@ -1259,6 +1259,56 @@ const DOCX_ACTIONS: ActionDef[] = [
     },
   },
   {
+    key: "tableFormat",
+    labelKey: "office.editActTableFormat",
+    labelDefault: "表格对齐与首行重复",
+    fields: [
+      {
+        name: "table",
+        labelKey: "office.editFieldTableIndex",
+        labelDefault: "表格序号（1-based）",
+        prop: false,
+        defaultValue: "1",
+      },
+      {
+        name: "alignment",
+        labelKey: "office.editFieldAlignment",
+        labelDefault: "表格对齐",
+        type: "select",
+        prop: false,
+        options: selectOptions([
+          ["", "保持不变"],
+          ["left", "左对齐"],
+          ["center", "居中"],
+          ["right", "右对齐"],
+        ]),
+      },
+      {
+        name: "repeat_header",
+        labelKey: "office.editFieldRepeatHeader",
+        labelDefault: "首行重复（跨页表头）",
+        type: "boolean",
+        prop: false,
+        options: BOOL_OPTIONS,
+      },
+    ],
+    build: (values) => {
+      const props: Record<string, unknown> = {};
+      const alignment = str(values, "alignment");
+      if (alignment) props.alignment = alignment;
+      const repeat = str(values, "repeat_header");
+      if (repeat === "true") props.repeat_header = true;
+      else if (repeat === "false") props.repeat_header = false;
+      if (Object.keys(props).length === 0) {
+        return { error: "请至少填写表格对齐或首行重复" };
+      }
+      const table = str(values, "table") || "1";
+      return {
+        input: { op: "format_table", path: `/body/tbl[${table}]`, props },
+      };
+    },
+  },
+  {
     key: "tableRowHeight",
     labelKey: "office.editActTableRowHeight",
     labelDefault: "表格行高",
@@ -1357,7 +1407,22 @@ const SHEET_VIEW_FIELDS: FieldDef[] = [
   },
 ];
 
-const SHEET_PAGE_SETUP_FIELDS: FieldDef[] = [SHEET_FIELD, ...PAGE_SETUP_FIELDS];
+const SHEET_PAGE_SETUP_FIELDS: FieldDef[] = [
+  SHEET_FIELD,
+  ...PAGE_SETUP_FIELDS,
+  {
+    name: "fit_to_width",
+    labelKey: "office.editFieldFitToWidth",
+    labelDefault: "适配页宽（页数）",
+    type: "number",
+  },
+  {
+    name: "fit_to_height",
+    labelKey: "office.editFieldFitToHeight",
+    labelDefault: "适配页高（页数）",
+    type: "number",
+  },
+];
 
 const DATA_VALIDATION_FIELDS: FieldDef[] = [
   SHEET_FIELD,
@@ -1870,6 +1935,8 @@ const XLSX_ACTIONS: ActionDef[] = [
         "margin_bottom",
         "margin_left",
         "margin_right",
+        "fit_to_width",
+        "fit_to_height",
       ].some((key) => collected.props[key] !== undefined);
       if (!hasPageSetting) {
         return { error: "请至少填写一项页面设置" };
@@ -1964,6 +2031,42 @@ const PPTX_ACTIONS: ActionDef[] = [
         input: {
           op: "remove",
           path: `/slide[${slide}]/shape[${shape}]`,
+        },
+      };
+    },
+  },
+  {
+    key: "shapeDuplicate",
+    labelKey: "office.editActShapeDuplicate",
+    labelDefault: "复制形状",
+    fields: [
+      SLIDE_FIELD,
+      {
+        name: "shape",
+        labelKey: "office.editFieldShape",
+        labelDefault: "形状序号（1-based）",
+        prop: false,
+        defaultValue: "1",
+      },
+    ],
+    build: (values) => {
+      const slide = str(values, "slide");
+      if (!slide) return { error: "请填写幻灯片页码" };
+      const shape = str(values, "shape") || "1";
+      const slideNum = Number(slide);
+      const shapeNum = Number(shape);
+      if (
+        !Number.isInteger(slideNum) ||
+        slideNum < 1 ||
+        !Number.isInteger(shapeNum) ||
+        shapeNum < 1
+      ) {
+        return { error: "幻灯片与形状序号必须是正整数" };
+      }
+      return {
+        input: {
+          op: "shape_duplicate",
+          props: { slide: slideNum, shape: shapeNum },
         },
       };
     },

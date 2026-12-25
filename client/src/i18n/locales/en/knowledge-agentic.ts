@@ -395,6 +395,8 @@ export const enKnowledgeAgentic = {
     temperatureInline: "Temperature: {{value}}",
   },
   voice: {
+    settingsLoadFailed: "Failed to load voice settings",
+    settingsSaveFailed: "Failed to save voice settings",
     streamSttError: "Streaming STT error",
     streamSttConnectFailed: "Streaming STT connection failed",
     streamSttConnectError: "Streaming STT connection error",

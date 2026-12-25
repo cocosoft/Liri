@@ -326,7 +326,13 @@ export async function handleUpdateVoiceSettings(
     });
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ success: true, config: settings.config }));
+    res.end(
+      JSON.stringify({
+        success: true,
+        value: settings,
+        config: settings.config,
+      })
+    );
   } catch (err) {
     void handleError(err, { module: 'http:voice', action: 'update_settings' });
     sendError(res, err);

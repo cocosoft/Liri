@@ -75,6 +75,10 @@ describe('handleUpdateVoiceSettings', () => {
     await handleUpdateVoiceSettings(req, res);
 
     expect(read().status).toBe(200);
+    const body = JSON.parse(read().body) as {
+      value?: { config?: { inputLanguage?: string } };
+    };
+    expect(body.value?.config?.inputLanguage).toBe('en-US');
     expect(updateSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         language: 'en-US',

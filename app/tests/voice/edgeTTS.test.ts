@@ -140,6 +140,54 @@ describe('EdgeTTSProvider · synthesize onClose', () => {
     provider.stop();
   });
 
+  it('createStream 映射 speed 并在 abort signal 时关闭连接', async () => {
+    let destroyed = 0;
+    const fakeConn = {
+      socket: {
+        writable: true,
+        destroyed: false,
+        write: () => true,
+        destroy: () => {
+          destroyed++;
+        },
+        end: () => {},
+      },
+      onText: () => {},
+      onBinary: () => {},
+      onClose: () => {},
+      onError: () => {},
+    } as unknown as WsConnection;
+    const connectSpy = spyOn(edgeTransport, 'wsConnect').mockResolvedValue(
+      fakeConn
+    );
+    const sent: string[] = [];
+    const sendSpy = spyOn(edgeTransport, 'sendWsFrame').mockImplementation(
+      (_conn, _op, payload) => {
+        sent.push((payload as unknown as Buffer).toString('utf8'));
+      }
+    );
+    restoreSpy = () => {
+      connectSpy.mockRestore();
+      sendSpy.mockRestore();
+    };
+    const provider = new EdgeTTSProvider();
+    const controller = new AbortController();
+    const stream = provider.createStream({
+      text: 'stream speed',
+      voice: 'zh-CN-XiaoxiaoNeural',
+      speed: 1.5,
+      signal: controller.signal,
+    });
+    await delay(20);
+    const ssml = sent.find((payload) => payload.includes('<speak'));
+    expect(ssml).toBeDefined();
+    expect(ssml).toContain("rate='+50%'");
+
+    controller.abort();
+    expect(destroyed).toBeGreaterThanOrEqual(1);
+    stream.cancel();
+  });
+
   it('已 abort 的 signal 立即返回取消且不建立连接', async () => {
     const connectSpy = spyOn(edgeTransport, 'wsConnect').mockResolvedValue(
       {} as WsConnection

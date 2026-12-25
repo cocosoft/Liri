@@ -951,6 +951,13 @@ export class EdgeTTSProvider implements TTSProvider {
 
     const dataCallbacks: Array<(chunk: Buffer, isLast: boolean) => void> = [];
     const errorCallbacks: Array<(error: Error) => void> = [];
+    let onAbort: (() => void) | null = null;
+    const cleanupSignal = (): void => {
+      if (onAbort && options.signal) {
+        options.signal.removeEventListener('abort', onAbort);
+      }
+      onAbort = null;
+    };
 
     const stream: TTSStream = {
       onData(cb) {
@@ -961,6 +968,7 @@ export class EdgeTTSProvider implements TTSProvider {
       },
       cancel() {
         isCancelled = true;
+        cleanupSignal();
         if (pingInterval) clearInterval(pingInterval);
         if (conn) {
           closeConnection(conn);
@@ -968,6 +976,15 @@ export class EdgeTTSProvider implements TTSProvider {
         }
       },
     };
+
+    if (options.signal) {
+      if (options.signal.aborted) {
+        isCancelled = true;
+      } else {
+        onAbort = () => stream.cancel();
+        options.signal.addEventListener('abort', onAbort, { once: true });
+      }
+    }
 
     const connectionId = randomUUID().replace(/-/g, '');
     const secMsGec = generateSecMsGec();
@@ -993,11 +1010,13 @@ export class EdgeTTSProvider implements TTSProvider {
 
         c.onError = (error) => {
           if (pingInterval) clearInterval(pingInterval);
+          cleanupSignal();
           errorCallbacks.forEach((cb) => cb(error));
         };
 
         c.onClose = () => {
           if (pingInterval) clearInterval(pingInterval);
+          cleanupSignal();
         };
 
         // 文本帧：检测 turn.end
@@ -1007,6 +1026,7 @@ export class EdgeTTSProvider implements TTSProvider {
             // 最后一个空块标记完成
             dataCallbacks.forEach((cb) => cb(Buffer.alloc(0), true));
             if (pingInterval) clearInterval(pingInterval);
+            cleanupSignal();
             c.socket.end();
           }
         };
@@ -1028,12 +1048,13 @@ export class EdgeTTSProvider implements TTSProvider {
         const ssmlPayload = buildSsmlPayload(
           options.text,
           voiceId,
-          this.config.rate,
+          speedToEdgeRate(options.speed) ?? this.config.rate,
           this.config.pitch
         );
         sendWsFrame(c, WsOpcode.TEXT, Buffer.from(ssmlPayload, 'utf8'));
       })
       .catch((error) => {
+        cleanupSignal();
         errorCallbacks.forEach((cb) => cb(error));
       });
 

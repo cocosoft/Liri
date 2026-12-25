@@ -160,9 +160,7 @@ export class TaskQueue {
   async run(): Promise<QueueState> {
     this.cancelled = false;
     const startedAt = Date.now();
-    const taskName = this.queueId
-      ? `task-queue:${this.queueId}`
-      : 'task-queue';
+    const taskName = this.queueId ? `task-queue:${this.queueId}` : 'task-queue';
     recordBackgroundTask({
       task: taskName,
       phase: 'start',

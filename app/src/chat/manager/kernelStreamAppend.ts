@@ -38,6 +38,14 @@ const KERNEL_DURABLE_EVENT_TYPES: ReadonlySet<string> = new Set([
 type KernelEventInput = Parameters<KernelSessionRuntime['append']>[1];
 type KernelRouteOptions = Parameters<KernelSessionRuntime['append']>[2];
 
+/** 显式耐久屏障：把内核已 append 的事件 flush 到持久层（失败向上抛，由调用方 fail-closed） */
+export async function flushKernelDurability(
+  runtime: KernelSessionRuntime,
+  sessionId: string
+): Promise<void> {
+  await runtime.flush(sessionId);
+}
+
 export interface CreateKernelStreamAppendOptions {
   routeOptions?:
     | { isNewSession?: boolean }

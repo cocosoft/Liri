@@ -479,6 +479,11 @@ export async function* runStepAttempt(
           }
         );
       }
+      // 2026-12-25：模型请求发出前必须把 request/start 等已写事件 flush 到持久层；
+      // 屏障失败 fail-closed，禁止继续调用 provider（对齐 DSH checkpoint policy）。
+      await (host.ensureDurabilityBarrier
+        ? host.ensureDurabilityBarrier(session.id, 'before_model_request')
+        : Promise.resolve());
       requestStartAt = Date.now();
       // L3（2026-12-12）：本尝试已发出 ⇒ 标记"在飞但未收口"（中止时由收尾补写 request/end）
       attemptStartedAt = requestStartAt;

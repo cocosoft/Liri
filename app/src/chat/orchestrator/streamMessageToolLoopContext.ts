@@ -107,6 +107,8 @@ export function buildToolLoopContext(
     // onToolCall 收集（带参数 tool_call chunk + 完成状态提示，与 TAOR 路径行为一致）
     onToolCall: options?.onToolCall,
     executeTool: async (tc: ParsedToolCall, opts: unknown) => {
+      // 2026-12-25：顶层工具执行前先做语义耐久屏障；失败即抛错、不产生副作用
+      await host.ensureDurabilityBarrier?.(session.id, 'before_tool_execution');
       const result = await host.executeTool(
         {
           id: tc.id,
@@ -148,6 +150,10 @@ export function buildToolLoopContext(
     emitMessageProjection: (event) => host.emitMessageProjection(event),
     // 2026-11-20（残留 1）：工具结果落盘前先等归属 assistant 落盘（行顺序修复的接缝）
     flushPendingPersists: () => host.flushPendingPersists(),
+    ensureDurabilityBarrier: (sid, boundary) =>
+      host.ensureDurabilityBarrier
+        ? host.ensureDurabilityBarrier(sid, boundary)
+        : Promise.resolve(),
     checkpointService: host.checkpointService,
     // 端口装配**收敛在此处**（含必填 `suspend`）：两个调用方（流式主链 / 恢复路径）一律传裸实例。
     streamingCheckpoint: toStreamingCheckpointPort(streamingCheckpoint),

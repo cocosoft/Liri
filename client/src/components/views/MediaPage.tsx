@@ -56,6 +56,8 @@ import ImageUploadDrop from "./image/ImageUploadDrop";
 import type { VideoMeta } from "./media/VideoPlayer";
 import { ActionButton, FilterTab, InfoRow } from "./media/MediaAtoms";
 import BatchAnalysisModal from "./media/BatchAnalysisModal";
+import BatchAnalysisDialog from "./media/BatchAnalysisDialog";
+import type { BatchAnalysisOptions } from "./media/useBatchAnalysis";
 import ContextMenu from "./media/ContextMenu";
 import ImageAnalysisDialog from "./media/ImageAnalysisDialog";
 import type { ImageAnalysisOptions } from "./media/ImageAnalysisDialog";
@@ -216,6 +218,7 @@ function MediaPage() {
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [videoDialogOpen, setVideoDialogOpen] = useState(false);
   const [imageDialogOpen, setImageDialogOpen] = useState(false);
+  const [batchDialogOpen, setBatchDialogOpen] = useState(false);
   const [imageMeta, setImageMeta] = useState<ImageMetadata | null>(null);
   const [analyzingImage, setAnalyzingImage] = useState(false);
   const [mediaAnalysis, setMediaAnalysis] = useState<{
@@ -1054,10 +1057,13 @@ function MediaPage() {
   ]);
 
   // ──── 批量视觉分析 ────
-  const handleBatchAnalyze = useCallback(() => {
-    const items = galleryItems.filter((i) => selectedIds.has(i.id));
-    if (items.length > 0) void batchAnalysis.run(items);
-  }, [galleryItems, selectedIds, batchAnalysis]);
+  const handleBatchAnalyze = useCallback(
+    (options?: BatchAnalysisOptions) => {
+      const items = galleryItems.filter((i) => selectedIds.has(i.id));
+      if (items.length > 0) void batchAnalysis.run(items, options);
+    },
+    [galleryItems, selectedIds, batchAnalysis],
+  );
 
   // ──── 批量选择切换 ────
   const toggleSelect = useCallback((id: string) => {
@@ -1317,7 +1323,7 @@ function MediaPage() {
               {batchMode && selectedIds.size > 0 && (
                 <>
                   <button
-                    onClick={handleBatchAnalyze}
+                    onClick={() => setBatchDialogOpen(true)}
                     disabled={batchAnalysis.running}
                     className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 disabled:opacity-40"
                   >
@@ -1814,6 +1820,14 @@ function MediaPage() {
       <VisionDiagnosticsModal
         open={diagnosticsOpen}
         onClose={() => setDiagnosticsOpen(false)}
+      />
+      <BatchAnalysisDialog
+        open={batchDialogOpen}
+        onClose={() => setBatchDialogOpen(false)}
+        onSubmit={(options) => {
+          setBatchDialogOpen(false);
+          handleBatchAnalyze(options);
+        }}
       />
       <ImageAnalysisDialog
         open={imageDialogOpen}

@@ -330,6 +330,24 @@ describe('视觉能力域边界（R49）', () => {
     );
   });
 
+  it('批量视觉分析支持配置图片 action / 视频 mode / prompt', () => {
+    const hook = read(
+      'client/src/components/views/media/useBatchAnalysis.ts'
+    );
+    expect(hook).toContain('BatchAnalysisOptions');
+    expect(hook).toContain('imageAction');
+    expect(hook).toContain('videoMode');
+    expect(hook).toContain('options?.prompt');
+    const dialog = read(
+      'client/src/components/views/media/BatchAnalysisDialog.tsx'
+    );
+    expect(dialog).toContain('IMAGE_ACTIONS');
+    expect(dialog).toContain('videoMaxFrames');
+    expect(read('client/src/components/views/MediaPage.tsx')).toContain(
+      'BatchAnalysisDialog'
+    );
+  });
+
   it('批量视觉分析结果持久化并支持再次打开/搜索/清空', () => {
     const hook = read(
       'client/src/components/views/media/useBatchAnalysis.ts'

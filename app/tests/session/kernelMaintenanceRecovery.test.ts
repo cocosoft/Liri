@@ -2,13 +2,7 @@
  * Task 17：维护 journal 恢复执行器（dry-run / execute / report-only 边界）。
  */
 import { afterEach, describe, expect, test } from 'bun:test';
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  writeFileSync,
-} from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import {
@@ -258,9 +252,9 @@ describe('Task 17 维护 journal 恢复执行器', () => {
     expect(run.command).toBe('recover');
     if (run.command === 'recover') {
       expect(run.recovery.recovered).toBe(0);
-      expect(run.recovery.entries.every((e) => e.action === 'report-only')).toBe(
-        true
-      );
+      expect(
+        run.recovery.entries.every((e) => e.action === 'report-only')
+      ).toBe(true);
     }
     expect(existsSync(journalPath)).toBe(true);
     expect(

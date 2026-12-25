@@ -32,8 +32,7 @@ function makeOps(options: {
       ({
         getSessionGateway: () => ({
           getSession: async () => persisted,
-          updateSession:
-            options.updateSession ?? (async () => undefined),
+          updateSession: options.updateSession ?? (async () => undefined),
         }),
       }) as never,
     getSessionMessagesRead: () =>

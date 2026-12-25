@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'bun:test';
 import { exportSessionTranscript } from '../../../packages/service/src/session/kernel/SessionTranscriptExport';
 
-const meta = { sessionId: 's-export', title: '导出测试', exportedAt: 1700000000000 };
+const meta = {
+  sessionId: 's-export',
+  title: '导出测试',
+  exportedAt: 1700000000000,
+};
 const messages = [
   { id: 'sys', role: 'system', content: 'internal system prompt' },
   {
@@ -57,9 +61,9 @@ describe('服务端会话转录导出', () => {
     expect(parsed.exportedAt).toBe(1700000000000);
     expect(parsed.messageCount).toBe(3);
     expect(parsed.messages.some((m) => m.role === 'system')).toBe(false);
-    expect(parsed.messages.some((m) => m.content.includes('hidden thinking'))).toBe(
-      false
-    );
+    expect(
+      parsed.messages.some((m) => m.content.includes('hidden thinking'))
+    ).toBe(false);
     expect(result.content).toContain('sk-secret123456789');
     expect(result.redactedCount).toBe(0);
   });

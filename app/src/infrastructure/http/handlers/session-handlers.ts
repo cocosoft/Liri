@@ -1343,7 +1343,10 @@ export async function handleUpdateSessionMeta(
         data.auto_resume_mode !== 'ask' &&
         data.auto_resume_mode !== 'off'
       ) {
-        sendBadRequest(res, 'auto_resume_mode must be "resume" | "ask" | "off"');
+        sendBadRequest(
+          res,
+          'auto_resume_mode must be "resume" | "ask" | "off"'
+        );
         return;
       }
       autoResumeMode = data.auto_resume_mode;

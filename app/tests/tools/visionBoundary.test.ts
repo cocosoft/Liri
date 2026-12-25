@@ -441,20 +441,22 @@ describe('视觉能力域边界（R49）', () => {
     expect(modal).toContain('batchStatusFilter');
   });
 
-  it('批量视觉分析支持失败项单条重试', () => {
+  it('批量视觉分析支持失败项单条重试与全部重试', () => {
     const hook = read(
       'client/src/components/views/media/useBatchAnalysis.ts'
     );
     expect(hook).toContain('retryEntry');
+    expect(hook).toContain('retryFailed');
     expect(hook).toContain('lastOptionsRef');
     expect(hook).toContain('url: item.url');
     const modal = read(
       'client/src/components/views/media/BatchAnalysisModal.tsx'
     );
     expect(modal).toContain('onRetry');
-    expect(modal).toContain('batchRetry');
+    expect(modal).toContain('onRetryAll');
+    expect(modal).toContain('batchRetryAll');
     expect(read('client/src/components/views/MediaPage.tsx')).toContain(
-      'onRetry={batchAnalysis.retryEntry}'
+      'onRetryAll={batchAnalysis.retryFailed}'
     );
   });
 

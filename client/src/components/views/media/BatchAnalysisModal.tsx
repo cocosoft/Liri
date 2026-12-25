@@ -31,6 +31,7 @@ interface Props {
   onClear: () => void;
   onCancel: () => void;
   onRetry: (id: string) => void;
+  onRetryAll: () => void;
 }
 
 export default function BatchAnalysisModal({
@@ -42,6 +43,7 @@ export default function BatchAnalysisModal({
   onClear,
   onCancel,
   onRetry,
+  onRetryAll,
 }: Props) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
@@ -127,6 +129,17 @@ export default function BatchAnalysisModal({
                 {t("common.cancel")}
               </button>
             )}
+            {!running &&
+              entries.some(
+                (entry) => entry.status === "error" && entry.url,
+              ) && (
+                <button
+                  onClick={onRetryAll}
+                  className="text-xs text-blue-500 hover:underline bg-transparent border-0 cursor-pointer"
+                >
+                  {t("media.batchRetryAll")}
+                </button>
+              )}
             {!running && entries.length > 0 && (
               <button
                 onClick={() => {

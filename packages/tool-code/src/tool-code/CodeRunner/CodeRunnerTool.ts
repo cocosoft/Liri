@@ -61,6 +61,8 @@ const logger = getLogger('tools:CodeRunner:tool');
 
 /** code 参数体积上限（字节） */
 const CODE_MAX_BYTES = 64 * 1024;
+/** assistant/code_run 事件 output 截断上限（字符；防事件日志膨胀，模型结果不受影响） */
+export const CODE_RUN_EVENT_OUTPUT_MAX_CHARS = 10_000;
 /** 默认超时（ms） */
 const CODE_RUNNER_TOOL_DEFAULT_TIMEOUT_MS = 60_000;
 
@@ -754,14 +756,23 @@ export class CodeRunnerTool extends BaseTool<Record<string, unknown>> {
     // 5.5 事件落盘（CM-5）：assistant/code_run（内部调用摘要不逐条落 tool_call；
     //    round 序号供轮次计数事件流重建）
     if (runtimeDeps.writeEvent) {
+      const rawEventOutput = result.ptcOutput ?? result.output;
+      const eventOutputTruncated =
+        typeof rawEventOutput === 'string' &&
+        rawEventOutput.length > CODE_RUN_EVENT_OUTPUT_MAX_CHARS;
+      const eventOutput = eventOutputTruncated
+        ? rawEventOutput.slice(0, CODE_RUN_EVENT_OUTPUT_MAX_CHARS)
+        : rawEventOutput;
       try {
         await runtimeDeps.writeEvent('assistant/code_run', {
           code,
           ...(description ? { description } : {}),
           round: roundNumber,
           status: result.status,
-          output: result.ptcOutput ?? result.output,
-          ...(result.ptcTruncated ? { truncated: true } : {}),
+          output: eventOutput,
+          ...(result.ptcTruncated || eventOutputTruncated
+            ? { truncated: true }
+            : {}),
           ...(result.errorCode ? { errorCode: result.errorCode } : {}),
           error: result.error,
           structuredError: result.structuredError,

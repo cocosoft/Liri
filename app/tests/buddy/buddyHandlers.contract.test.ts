@@ -264,12 +264,15 @@ describe('Buddy HTTP Handler 契约', () => {
 
   it('PATCH /v1/buddy/companion 非法 JSON 返回 400', async () => {
     let called = false;
-    getBuddyOpsPortSpy.mockImplementation(async () => ({
-      updateBuddyCompanion: async () => {
-        called = true;
-        return { ok: true, companion: {} };
-      },
-    }) as never);
+    getBuddyOpsPortSpy.mockImplementation(
+      async () =>
+        ({
+          updateBuddyCompanion: async () => {
+            called = true;
+            return { ok: true, companion: {} };
+          },
+        }) as never
+    );
     const out = createRes();
     await handleUpdateBuddyCompanion(
       {

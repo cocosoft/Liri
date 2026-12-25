@@ -60,7 +60,10 @@ describe('Python 运行时解析', () => {
     const ok = await resolvePythonRuntime({
       env: { LIRI_PYTHON_RUNTIME: 'C:\\py\\python.exe' },
       platform: 'win32',
-      probe: async (p) => ({ available: p === 'C:\\py\\python.exe', readPaths: [] }),
+      probe: async (p) => ({
+        available: p === 'C:\\py\\python.exe',
+        readPaths: [],
+      }),
     });
     expect(ok.available).toBe(true);
     expect(ok.path).toBe('C:\\py\\python.exe');
@@ -76,7 +79,10 @@ describe('Python 运行时解析', () => {
     const fallback = await resolvePythonRuntime({
       env: {},
       platform: 'linux',
-      probe: async (p) => ({ available: p === 'python', readPaths: ['/usr/lib/python3'] }),
+      probe: async (p) => ({
+        available: p === 'python',
+        readPaths: ['/usr/lib/python3'],
+      }),
     });
     expect(fallback.available).toBe(true);
     expect(fallback.path).toBe('python');
@@ -114,7 +120,11 @@ except Exception as e:
       executeTool: async (name) =>
         name === 'file_read'
           ? { ok: true, result: { content: 'hello-py' } }
-          : { ok: false, error: 'needs approval', errorCode: 'APPROVAL_REQUIRED' },
+          : {
+              ok: false,
+              error: 'needs approval',
+              errorCode: 'APPROVAL_REQUIRED',
+            },
       readContext: async () => ({ unavailable: true }),
       writeEvent: async () => undefined,
       toolWhitelist: new Set(['file_read', 'file_write']),
@@ -161,7 +171,10 @@ except Exception as e:
     process.env['FEATURE_CODE_MODE_PTC_PYTHON'] = 'true';
     configManager.setValue('sandbox.landlock.enabled', false);
     configureCodeRunner({
-      executeSubTool: async () => ({ ok: true, result: { content: 'hello-tool' } }),
+      executeSubTool: async () => ({
+        ok: true,
+        result: { content: 'hello-tool' },
+      }),
     });
     try {
       const tool = new CodeRunnerTool();
@@ -189,7 +202,8 @@ except Exception as e:
       configureCodeRunner({ executeSubTool: undefined });
       configManager.setValue('sandbox.landlock.enabled', originalSandbox);
       if (added) registry.unregisterTool(name);
-      if (originalPtc === undefined) delete process.env['FEATURE_CODE_MODE_PTC'];
+      if (originalPtc === undefined)
+        delete process.env['FEATURE_CODE_MODE_PTC'];
       else process.env['FEATURE_CODE_MODE_PTC'] = originalPtc;
       if (originalPython === undefined)
         delete process.env['FEATURE_CODE_MODE_PTC_PYTHON'];

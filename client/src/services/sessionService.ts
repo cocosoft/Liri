@@ -479,6 +479,39 @@ export const sessionService = {
 
   ...sessionAttachmentService,
 
+  /** 2026-12-25：turn 级就地回退（append-only 区间替换，旧事件保留） */
+  revertSessionToTurn: (
+    sessionId: string,
+    target: { beforeTurnId?: string; beforeTurnIndex?: number },
+  ): Promise<{
+    ok: boolean;
+    sessionId: string;
+    boundary: number;
+    removedFromSeq: number;
+    removedToSeq: number;
+    removedEventCount: number;
+    eventRevision?: string;
+  }> => {
+    return getOTelTracing().asyncWrap(
+      "services:session:revertTurn",
+      async () => {
+        const res = await apiHttp.post<{
+          ok: boolean;
+          sessionId: string;
+          boundary: number;
+          removedFromSeq: number;
+          removedToSeq: number;
+          removedEventCount: number;
+          eventRevision?: string;
+        }>(ENDPOINTS.session.revertTurn(sessionId), target);
+        if (!res.ok || !res.data) {
+          throw new Error(res.error?.message || "回退会话 turn 失败");
+        }
+        return res.data;
+      },
+    );
+  },
+
   /** 2026-12-25：服务端脱敏转录 Markdown 导出（blob 响应） */
   exportTranscriptMarkdown: (
     sessionId: string,

@@ -1011,6 +1011,57 @@ const DOCX_ACTIONS: ActionDef[] = [
     },
   },
   {
+    key: "tableRowHeight",
+    labelKey: "office.editActTableRowHeight",
+    labelDefault: "表格行高",
+    fields: [
+      {
+        name: "table",
+        labelKey: "office.editFieldTableIndex",
+        labelDefault: "表格序号（1-based）",
+        prop: false,
+        defaultValue: "1",
+      },
+      {
+        name: "row",
+        labelKey: "office.editFieldRowIndex",
+        labelDefault: "起始行（1-based）",
+        prop: false,
+        defaultValue: "1",
+      },
+      {
+        name: "height",
+        labelKey: "office.editFieldRowHeightCm",
+        labelDefault: "行高（cm）",
+        type: "number",
+      },
+      {
+        name: "rule",
+        labelKey: "office.editFieldHeightRule",
+        labelDefault: "高度规则",
+        type: "select",
+        defaultValue: "atLeast",
+        options: selectOptions([
+          ["atLeast", "最小值"],
+          ["exact", "固定值"],
+        ]),
+      },
+    ],
+    build: (values) => {
+      const height = Number(str(values, "height"));
+      if (!str(values, "height") || !Number.isFinite(height)) {
+        return { error: "请填写表格行高（cm）" };
+      }
+      const rule = str(values, "rule") || "atLeast";
+      const path = `/body/tbl[${str(values, "table") || "1"}]/row[${
+        str(values, "row") || "1"
+      }]`;
+      return {
+        input: { op: "set_table_row_height", path, props: { height, rule } },
+      };
+    },
+  },
+  {
     key: "pageSetup",
     labelKey: "office.editActPageSetup",
     labelDefault: "页面设置",
@@ -1411,6 +1462,44 @@ const XLSX_ACTIONS: ActionDef[] = [
       };
     },
   },
+  {
+    key: "sheetVisibility",
+    labelKey: "office.editActSheetVisibility",
+    labelDefault: "隐藏/显示工作表",
+    fields: [
+      {
+        name: "sheet",
+        labelKey: "office.editFieldSheet",
+        labelDefault: "工作表（留空为当前表）",
+        prop: false,
+        defaultValue: (ctx) => ctx.sheet,
+      },
+      {
+        name: "mode",
+        labelKey: "office.editFieldMode",
+        labelDefault: "操作",
+        type: "select",
+        prop: false,
+        defaultValue: "hide",
+        options: selectOptions([
+          ["hide", "隐藏"],
+          ["show", "显示"],
+        ]),
+      },
+    ],
+    build: (values) => {
+      const mode = str(values, "mode") || "hide";
+      return {
+        input: {
+          op: "set_sheet_visibility",
+          props: compact({
+            sheet: str(values, "sheet"),
+            hidden: mode !== "show",
+          }),
+        },
+      };
+    },
+  },
   REPLACE_TEXT_ACTION,
   FILL_TEMPLATE_ACTION,
 ];
@@ -1698,6 +1787,37 @@ const PPTX_ACTIONS: ActionDef[] = [
       if (!slide) return { error: "请填写幻灯片页码" };
       return {
         input: { op: "slide_delete", props: { index: Number(slide) } },
+      };
+    },
+  },
+  {
+    key: "slideHidden",
+    labelKey: "office.editActSlideHidden",
+    labelDefault: "隐藏/显示幻灯片",
+    fields: [
+      SLIDE_FIELD,
+      {
+        name: "mode",
+        labelKey: "office.editFieldMode",
+        labelDefault: "操作",
+        type: "select",
+        prop: false,
+        defaultValue: "hide",
+        options: selectOptions([
+          ["hide", "隐藏"],
+          ["show", "显示"],
+        ]),
+      },
+    ],
+    build: (values) => {
+      const slide = str(values, "slide");
+      if (!slide) return { error: "请填写幻灯片页码" };
+      const mode = str(values, "mode") || "hide";
+      return {
+        input: {
+          op: "slide_hidden",
+          props: { index: Number(slide), hidden: mode !== "show" },
+        },
       };
     },
   },

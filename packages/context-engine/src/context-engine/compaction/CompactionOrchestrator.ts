@@ -1699,7 +1699,7 @@ export class CompactionOrchestrator {
       // P1-16（2026-10-05）：迭代折叠为多次摘要调用——把各批 usage 累加后写入信封
       // （可重建整体用量）；一批都拿不到 ⇒ 各字段 undefined ⇒ **省略 usage**（不写空壳）。
       const summaryEnvelope: CompactionSummaryEnvelope = {
-        model: ctx.model,
+        model: summaryModel || ctx.model,
         maxTokens: 2560,
         structured: true,
       };

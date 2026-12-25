@@ -56,11 +56,28 @@ export async function extractMemoryFromChat(
   void (async () => {
     try {
       const { maybeCaptureTurnNotes } = await import('@modules/hooks');
-      await maybeCaptureTurnNotes({
-        userContent,
-        assistantContent,
-        sessionId,
-      });
+      const { configManager } = await import('@openliri/infra/config');
+      const useLlm =
+        configManager.getValue<boolean>('notes.autoCapture.useLlm', false) ===
+        true;
+      const extract = useLlm
+        ? async (input: {
+            userContent: string;
+            assistantContent: string;
+            sessionId: string;
+          }) => {
+            const { extractNotesWithLlm } = await import('./noteCaptureLlm');
+            return extractNotesWithLlm(input);
+          }
+        : undefined;
+      await maybeCaptureTurnNotes(
+        {
+          userContent,
+          assistantContent,
+          sessionId,
+        },
+        extract ? { extract } : {}
+      );
     } catch (err) {
       await handleError(err, {
         module: 'chat:manager',

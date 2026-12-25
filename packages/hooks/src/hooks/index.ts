@@ -57,4 +57,6 @@ export type {
   NoteCaptureDeps,
   NoteCaptureInput,
   NoteCaptureResult,
+  NoteExtractor,
+  NoteExtractorCandidate,
 } from './postSampling/NoteCaptureHook.js';

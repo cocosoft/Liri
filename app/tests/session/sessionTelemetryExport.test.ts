@@ -85,7 +85,7 @@ describe('会话遥测导出（DSH session-telemetry 对齐）', () => {
     });
     expect(exported.records.find((r) => r.kind === 'error')).toMatchObject({
       reason: 'http:test',
-      message: 'password=[REDACTED] sk-[REDACTED]',
+      message: '[REDACTED] [REDACTED]',
     });
   });
 

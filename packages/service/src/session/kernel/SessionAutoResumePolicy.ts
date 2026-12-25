@@ -111,6 +111,35 @@ export function decideSessionAutoResume(
   };
 }
 
+export interface RecoveryCandidateDecision {
+  action: 'resume' | 'ask' | 'skip';
+  reason: SessionAutoResumeDecision['reason'];
+  pendingApprovals: number;
+}
+
+/** 2026-12-26：恢复候选卡片的统一决策（实时待审批优先阻断自动恢复） */
+export function summarizeRecoveryCandidateDecision(
+  state: SessionAutoResumeState,
+  pendingApprovals: number,
+  now?: number
+): RecoveryCandidateDecision {
+  const decision = decideSessionAutoResume({
+    mode: state.mode,
+    consecutiveAttempts: state.attempts,
+    ...(state.lastAttemptAt !== undefined
+      ? { lastAttemptAt: state.lastAttemptAt }
+      : {}),
+    hasPendingApproval: pendingApprovals > 0,
+    settled: state.settled,
+    ...(now !== undefined ? { now } : {}),
+  });
+  return {
+    action: decision.action,
+    reason: decision.reason,
+    pendingApprovals: Math.max(0, Math.floor(pendingApprovals)),
+  };
+}
+
 export function buildAutoResumeAttemptMetadata(
   metadata: unknown,
   attempts: number,

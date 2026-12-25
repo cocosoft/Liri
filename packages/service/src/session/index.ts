@@ -392,6 +392,8 @@ export {
   readAutoResumeState,
   decideSessionAutoResume,
   buildAutoResumeAttemptMetadata,
+  summarizeRecoveryCandidateDecision,
+  type RecoveryCandidateDecision,
   type SessionAutoResumeMode,
   type SessionAutoResumeState,
   type SessionAutoResumeDecisionInput,

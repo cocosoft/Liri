@@ -3,10 +3,10 @@ import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import {
-  decideSessionAutoResume,
   readAutoResumeState,
   readMetadataRevision,
   SessionMetadataConflictError,
+  summarizeRecoveryCandidateDecision,
 } from '@modules/session';
 import type { HandlerCtx } from './handler-utils';
 import {
@@ -34,6 +34,9 @@ export async function handleListRecoveryCandidates(
     const { resumeManager } = await import(
       '@modules/query/ResumeManager.js'
     );
+    const { inboxManager, INBOX_STATUS_PENDING } = await import(
+      '@openliri/service/runtime/InboxManager'
+    );
     const candidates = await resumeManager.scanPending();
     const result = [];
     for (const candidate of candidates) {
@@ -41,14 +44,25 @@ export async function handleListRecoveryCandidates(
         skipMessageCounts: true,
       });
       const state = readAutoResumeState(session?.metadata);
-      const decision = decideSessionAutoResume({
-        mode: state.mode,
-        consecutiveAttempts: state.attempts,
-        ...(state.lastAttemptAt !== undefined
-          ? { lastAttemptAt: state.lastAttemptAt }
-          : {}),
-        settled: state.settled,
-      });
+      let pendingApprovals = 0;
+      try {
+        const pending = await inboxManager.list({
+          sessionId: candidate.sessionId,
+          status: INBOX_STATUS_PENDING,
+          limit: 1,
+        });
+        pendingApprovals = pending.total;
+      } catch (err) {
+        // @ignore-catch — 待审批计数失败不阻断候选列表，按 0 保守展示并记录日志
+        logger.warn('恢复候选：读取待审批计数失败', {
+          sessionId: candidate.sessionId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+      const decision = summarizeRecoveryCandidateDecision(
+        state,
+        pendingApprovals
+      );
       result.push({
         sessionId: candidate.sessionId,
         title: session?.title,
@@ -60,6 +74,7 @@ export async function handleListRecoveryCandidates(
         mode: state.mode,
         attempts: state.attempts,
         settled: state.settled,
+        pendingApprovals,
         decision: {
           action: decision.action,
           reason: decision.reason,

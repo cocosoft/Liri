@@ -332,6 +332,7 @@ export const ENDPOINTS = {
   recoveryCandidates: "/v1/sessions/recovery/candidates",
   recoveryDecision: (sessionId: string) =>
     `/v1/sessions/${encodeURIComponent(sessionId)}/recovery-decision`,
+  importExternalSession: "/v1/sessions/import-external",
     steerCancel: (sessionId: string, inputId: string) =>
       `/v1/sessions/${sessionId}/steer/${encodeURIComponent(inputId)}`,
     messageById: (sessionId: string, messageId: string) =>

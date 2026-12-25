@@ -228,5 +228,11 @@ describe('视觉能力域边界（R49）', () => {
     expect(read('client/src/components/views/MediaPage.tsx')).toContain(
       'handleAnalyzeImage'
     );
+    expect(
+      read('client/src/components/ChatArea/ImageToolResult/ImageToolResult.tsx')
+    ).toContain('browser_vision');
+    expect(read('client/src/utils/toolHumanSummary.ts')).toContain(
+      'browser_vision: "tool.name.browser_vision"'
+    );
   });
 });

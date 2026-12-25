@@ -708,6 +708,36 @@ const FORMAT_SHAPE_FIELDS: FieldDef[] = [
     ]),
   },
   {
+    name: "line_head_arrow",
+    labelKey: "office.editFieldLineHeadArrow",
+    labelDefault: "线条起点箭头",
+    type: "select",
+    options: selectOptions([
+      ["", "保持不变"],
+      ["none", "无"],
+      ["triangle", "三角"],
+      ["stealth", "燕尾"],
+      ["diamond", "菱形"],
+      ["oval", "椭圆"],
+      ["arrow", "箭头"],
+    ]),
+  },
+  {
+    name: "line_tail_arrow",
+    labelKey: "office.editFieldLineTailArrow",
+    labelDefault: "线条终点箭头",
+    type: "select",
+    options: selectOptions([
+      ["", "保持不变"],
+      ["none", "无"],
+      ["triangle", "三角"],
+      ["stealth", "燕尾"],
+      ["diamond", "菱形"],
+      ["oval", "椭圆"],
+      ["arrow", "箭头"],
+    ]),
+  },
+  {
     name: "text_anchor",
     labelKey: "office.editFieldTextAnchor",
     labelDefault: "文本垂直锚点",
@@ -717,6 +747,17 @@ const FORMAT_SHAPE_FIELDS: FieldDef[] = [
       ["top", "顶部"],
       ["middle", "居中"],
       ["bottom", "底部"],
+    ]),
+  },
+  {
+    name: "text_wrap",
+    labelKey: "office.editFieldTextWrap",
+    labelDefault: "文本换行",
+    type: "select",
+    options: selectOptions([
+      ["", "保持不变"],
+      ["square", "方形换行"],
+      ["none", "不换行"],
     ]),
   },
   {
@@ -1148,6 +1189,30 @@ const DOCX_ACTIONS: ActionDef[] = [
         labelDefault: "边框粗细（磅）",
         type: "number",
       },
+      {
+        name: "margin_top",
+        labelKey: "office.editFieldCellMarginTop",
+        labelDefault: "上内边距（cm）",
+        type: "number",
+      },
+      {
+        name: "margin_bottom",
+        labelKey: "office.editFieldCellMarginBottom",
+        labelDefault: "下内边距（cm）",
+        type: "number",
+      },
+      {
+        name: "margin_left",
+        labelKey: "office.editFieldCellMarginLeft",
+        labelDefault: "左内边距（cm）",
+        type: "number",
+      },
+      {
+        name: "margin_right",
+        labelKey: "office.editFieldCellMarginRight",
+        labelDefault: "右内边距（cm）",
+        type: "number",
+      },
     ],
     build: (values) => {
       const props: Record<string, unknown> = {};
@@ -1168,6 +1233,21 @@ const DOCX_ACTIONS: ActionDef[] = [
           return { error: "边框粗细必须是数字" };
         }
         props.border_size = parsed;
+      }
+      const marginFields: Array<[string, string]> = [
+        ["margin_top", "上内边距"],
+        ["margin_bottom", "下内边距"],
+        ["margin_left", "左内边距"],
+        ["margin_right", "右内边距"],
+      ];
+      for (const [key, label] of marginFields) {
+        const raw = str(values, key);
+        if (!raw) continue;
+        const parsed = Number(raw);
+        if (!Number.isFinite(parsed)) {
+          return { error: `${label}必须是数字` };
+        }
+        props[key] = parsed;
       }
       if (Object.keys(props).length === 0) {
         return { error: "请至少填写一项单元格样式" };
@@ -1279,6 +1359,24 @@ const SHEET_VIEW_FIELDS: FieldDef[] = [
 
 const SHEET_PAGE_SETUP_FIELDS: FieldDef[] = [SHEET_FIELD, ...PAGE_SETUP_FIELDS];
 
+const DATA_VALIDATION_FIELDS: FieldDef[] = [
+  SHEET_FIELD,
+  RANGE_FIELD,
+  {
+    name: "values",
+    labelKey: "office.editFieldValidationValues",
+    labelDefault: "选项（逗号分隔，或 =公式引用）",
+    type: "list",
+  },
+  {
+    name: "allow_blank",
+    labelKey: "office.editFieldAllowBlank",
+    labelDefault: "允许空白",
+    type: "boolean",
+    options: BOOL_OPTIONS,
+  },
+];
+
 const SLIDE_TRANSITION_FIELDS: FieldDef[] = [
   SLIDE_FIELD,
   {
@@ -1336,6 +1434,29 @@ const XLSX_ACTIONS: ActionDef[] = [
           props: compact({ range, sheet: str(values, "sheet") }),
         },
       };
+    },
+  },
+  {
+    key: "dataValidation",
+    labelKey: "office.editActDataValidation",
+    labelDefault: "下拉列表数据验证",
+    fields: DATA_VALIDATION_FIELDS,
+    build: (values) => {
+      const collected = collectProps(DATA_VALIDATION_FIELDS, values);
+      if (!collected.ok) return { error: collected.error };
+      if (!str(values, "range")) return { error: "请填写单元格区域" };
+      const rawValues = collected.props.values;
+      if (!Array.isArray(rawValues) || rawValues.length === 0) {
+        return { error: "请填写至少一个选项" };
+      }
+      if (
+        rawValues.length === 1 &&
+        typeof rawValues[0] === "string" &&
+        rawValues[0].startsWith("=")
+      ) {
+        collected.props.values = rawValues[0];
+      }
+      return { input: { op: "set_data_validation", props: collected.props } };
     },
   },
   {

@@ -19,12 +19,14 @@ interface Props {
   data: Record<string, unknown>;
   toolName?: string;
   onSeekTimestamp?: (seconds: number) => void;
+  videoUrl?: string;
 }
 
 export default function VisionResultCard({
   data,
   toolName,
   onSeekTimestamp,
+  videoUrl,
 }: Props) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
@@ -59,7 +61,11 @@ export default function VisionResultCard({
     (data.summary !== undefined && data.frames !== undefined)
   ) {
     content = (
-      <VideoAnalysisResult data={data} onSeekTimestamp={onSeekTimestamp} />
+      <VideoAnalysisResult
+        data={data}
+        onSeekTimestamp={onSeekTimestamp}
+        videoUrl={videoUrl}
+      />
     );
   } else {
     content = <AnalysisResultCard data={data} />;

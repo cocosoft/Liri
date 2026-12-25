@@ -1699,6 +1699,11 @@ function MediaPage() {
                               }))
                           : undefined
                       }
+                      videoUrl={
+                        selectedItem.type === "video"
+                          ? selectedItem.url
+                          : undefined
+                      }
                     />
                   </div>
                 )}

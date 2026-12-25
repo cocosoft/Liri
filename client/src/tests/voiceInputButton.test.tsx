@@ -1,0 +1,249 @@
+/**
+ * VoiceInputButton 录音生命周期回归（P0-09 / P1-10）
+ *
+ * 锁定：快速点按不残留麦克风、流式 final 后松手不重复文件转写/重复提交。
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, waitFor } from "@testing-library/react";
+import VoiceInputButton from "../components/VoiceInputButton";
+import { useVoiceStore } from "../stores/voiceStore";
+import { voiceService } from "../services/voiceService";
+
+function makeStream() {
+  const stop = vi.fn();
+  const stream = {
+    getTracks: () => [{ stop }],
+  } as unknown as MediaStream;
+  return { stream, stop };
+}
+
+const originalMediaDevices = Object.getOwnPropertyDescriptor(
+  navigator,
+  "mediaDevices",
+);
+
+class FakeAudioContext {
+  destination = {};
+  audioWorklet = { addModule: vi.fn().mockResolvedValue(undefined) };
+  createMediaStreamSource() {
+    return { connect: vi.fn(), disconnect: vi.fn() };
+  }
+  createAnalyser() {
+    return {
+      fftSize: 256,
+      frequencyBinCount: 128,
+      connect: vi.fn(),
+      getByteFrequencyData: vi.fn(),
+    };
+  }
+  createScriptProcessor() {
+    return { connect: vi.fn(), disconnect: vi.fn(), onaudioprocess: null };
+  }
+  close = vi.fn().mockResolvedValue(undefined);
+}
+
+class FakeAudioWorkletNode {
+  port = { onmessage: null as ((e: MessageEvent) => void) | null, close: vi.fn() };
+  connect = vi.fn();
+  disconnect = vi.fn();
+}
+
+let recorderInstances: Array<{
+  start: ReturnType<typeof vi.fn>;
+  stop: ReturnType<typeof vi.fn>;
+}> = [];
+
+class FakeMediaRecorder {
+  static isTypeSupported = vi.fn(() => true);
+  state: "inactive" | "recording" = "inactive";
+  ondataavailable: ((event: { data: Blob }) => void) | null = null;
+  onstop: (() => void) | null = null;
+  start = vi.fn(() => {
+    this.state = "recording";
+  });
+  stop = vi.fn(() => {
+    this.state = "inactive";
+    this.ondataavailable?.({ data: new Blob(["audio"], { type: "audio/webm" }) });
+    this.onstop?.();
+  });
+  constructor(_stream: MediaStream, _options?: MediaRecorderOptions) {
+    recorderInstances.push(this);
+  }
+}
+
+function setMediaDevices(value: unknown) {
+  Object.defineProperty(navigator, "mediaDevices", {
+    value,
+    configurable: true,
+  });
+}
+
+function resetStore(useStreamingSTT: boolean) {
+  useVoiceStore.setState({
+    settings: {
+      config: {
+        useStreamingSTT,
+        sttLanguage: "zh",
+        sttProviderId: "local",
+      },
+      wakeWords: [],
+      hotkeys: {},
+    } as never,
+    isRecording: false,
+    isProcessing: false,
+    audioLevel: 0,
+    error: null,
+    subtitleStatus: "idle",
+  });
+}
+
+beforeEach(() => {
+  recorderInstances = [];
+  resetStore(false);
+  vi.stubGlobal("AudioContext", FakeAudioContext);
+  vi.stubGlobal("AudioWorkletNode", FakeAudioWorkletNode);
+  vi.stubGlobal("MediaRecorder", FakeMediaRecorder);
+  vi.stubGlobal("requestAnimationFrame", vi.fn(() => 1));
+  vi.stubGlobal("cancelAnimationFrame", vi.fn());
+  Object.defineProperty(URL, "createObjectURL", {
+    value: vi.fn(() => "blob:test-worklet"),
+    configurable: true,
+    writable: true,
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  if (originalMediaDevices) {
+    Object.defineProperty(navigator, "mediaDevices", originalMediaDevices);
+  } else {
+    setMediaDevices(undefined);
+  }
+  resetStore(false);
+});
+
+describe("VoiceInputButton · 快速点按", () => {
+  it("健康检测期间松手后不再取流/创建 Recorder，麦克风不残留", async () => {
+    const getUserMedia = vi.fn().mockImplementation(async () => makeStream().stream);
+    setMediaDevices({ getUserMedia });
+    // 旧实现会在录音后调用 store.startRecording() 连接 /voice；测试里不得真连网
+    vi.stubGlobal(
+      "WebSocket",
+      class {
+        static OPEN = 1;
+        readyState = 3;
+        onopen: (() => void) | null = null;
+        onmessage: ((e: MessageEvent) => void) | null = null;
+        onclose: (() => void) | null = null;
+        onerror: (() => void) | null = null;
+        constructor() {
+          queueMicrotask(() => {
+            this.onerror?.();
+            this.onclose?.();
+          });
+        }
+        send() {}
+        close() {}
+      },
+    );
+
+    const { container, unmount } = render(
+      <VoiceInputButton isDark={false} onTranscribed={vi.fn()} />,
+    );
+    const button = container.querySelector("button")!;
+
+    fireEvent.mouseDown(button);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    fireEvent.mouseUp(button);
+    await new Promise((resolve) => setTimeout(resolve, 600));
+
+    // 第一次 getUserMedia 是 checkMicHealth（内部会停轨），不应有第二次录音取流
+    expect(getUserMedia).toHaveBeenCalledTimes(1);
+    expect(recorderInstances).toHaveLength(0);
+    unmount();
+  });
+});
+
+describe("VoiceInputButton · 流式终态", () => {
+  it("onFinal 先于松手到达时，不重复文件转写/重复提交", async () => {
+    resetStore(true);
+    const getUserMedia = vi.fn().mockImplementation(async () => makeStream().stream);
+    setMediaDevices({ getUserMedia });
+    const transcribeSpy = vi
+      .spyOn(voiceService, "transcribe")
+      .mockResolvedValue({
+        text: "文件重复转写",
+        confidence: 1,
+        isFinal: true,
+      });
+
+    class StreamingWebSocket {
+      static OPEN = 1;
+      readyState = 0;
+      onopen: (() => void) | null = null;
+      onmessage: ((e: MessageEvent) => void) | null = null;
+      onclose: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(_url: string, _protocols?: string[]) {
+        queueMicrotask(() => {
+          this.readyState = 1;
+          this.onopen?.();
+        });
+      }
+      send(data: unknown) {
+        if (typeof data !== "string") return;
+        try {
+          const parsed = JSON.parse(data) as { type?: string };
+          if (parsed.type === "config") {
+            setTimeout(() => {
+              this.onmessage?.({
+                data: JSON.stringify({
+                  type: "final",
+                  text: "流式识别结果",
+                  segments: [],
+                }),
+              } as MessageEvent);
+            }, 30);
+          }
+        } catch {
+          // ignore non-json
+        }
+      }
+      close() {
+        this.readyState = 3;
+        this.onclose?.();
+      }
+    }
+    vi.stubGlobal("WebSocket", StreamingWebSocket);
+
+    const onTranscribed = vi.fn();
+    const onShouldSubmit = vi.fn();
+    const { container, unmount } = render(
+      <VoiceInputButton
+        isDark={false}
+        onTranscribed={onTranscribed}
+        autoSubmit
+        onShouldSubmit={onShouldSubmit}
+      />,
+    );
+    const button = container.querySelector("button")!;
+
+    fireEvent.mouseDown(button);
+    await waitFor(
+      () => {
+        expect(onTranscribed).toHaveBeenCalledWith("流式识别结果");
+      },
+      { timeout: 1500 },
+    );
+
+    fireEvent.mouseUp(button);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    expect(onTranscribed).toHaveBeenCalledTimes(1);
+    expect(onShouldSubmit).toHaveBeenCalledTimes(1);
+    expect(transcribeSpy).not.toHaveBeenCalled();
+    expect(useVoiceStore.getState().subtitleStatus).toBe("done");
+    unmount();
+  });
+});

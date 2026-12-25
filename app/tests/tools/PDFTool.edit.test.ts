@@ -14,11 +14,12 @@ import { join } from 'node:path';
 import { PDFTool } from '@openliri/tool-office';
 import {
   getPdfMetadata,
+  getPdfPageBoxes,
   getPdfPageCount,
 } from '@openliri/infra/media/doc/pdfPageOperations';
 import { extractDocument } from '@openliri/infra/media/doc/documentReadService';
 
-function buildPdf(pageCount: number): Buffer {
+function buildPdf(pageCount: number, width = 400, height = 600): Buffer {
   const bodies: Record<number, string> = {};
   const pageIds: number[] = [];
   const stream = '0 0 1 rg 20 20 100 100 re f';
@@ -27,7 +28,7 @@ function buildPdf(pageCount: number): Buffer {
     const contentId = pageId + 1;
     pageIds.push(pageId);
     bodies[pageId] =
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 600] /Contents ${contentId} 0 R >>`;
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} ${height}] /Contents ${contentId} 0 R >>`;
     bodies[contentId] =
       `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`;
   }
@@ -174,6 +175,151 @@ describe('PDFTool 常用编辑', () => {
     expect(metadata.keywords).toEqual(['季度', '报告']);
   });
 
+  it('split：逐页拆分并返回 files 列表', async () => {
+    const r = await tool.execute(
+      { action: 'split', filepath: pdfPath, filename: 'chapters.pdf' },
+      CTX
+    );
+    expect(r.success).toBe(true);
+    const data = r.data as {
+      filePath: string;
+      pages: number;
+      files: Array<{
+        filename: string;
+        filePath: string;
+        pages: number;
+        range: string;
+      }>;
+    };
+    expect(data.pages).toBe(2);
+    expect(data.files).toHaveLength(2);
+    expect(data.files.map((file) => file.range)).toEqual(['1', '2']);
+    expect(data.files[0]?.filename).toBe('chapters-part1.pdf');
+    expect(data.filePath).toBe(data.files[0]?.filePath);
+    for (const file of data.files) {
+      expect(existsSync(file.filePath)).toBe(true);
+      expect(file.pages).toBe(1);
+      expect(await getPdfPageCount(readFileSync(file.filePath))).toBe(1);
+    }
+
+    const ranged = await tool.execute(
+      {
+        action: 'split',
+        filepath: pdfPath,
+        split_ranges: ['1', '2'],
+        filename: 'ranged.pdf',
+      },
+      CTX
+    );
+    expect(ranged.success).toBe(true);
+    expect((ranged.data as { files: unknown[] }).files).toHaveLength(2);
+  });
+
+  it('crop：按边距裁剪指定页 CropBox，不影响其他页', async () => {
+    const r = await tool.execute(
+      {
+        action: 'crop',
+        filepath: pdfPath,
+        pages: '1',
+        top: 10,
+        left: 20,
+        filename: 'cropped.pdf',
+      },
+      CTX
+    );
+    expect(r.success).toBe(true);
+    const data = r.data as { filePath: string; pages: number };
+    expect(data.pages).toBe(2);
+    const boxes = await getPdfPageBoxes(readFileSync(data.filePath));
+    expect(boxes[0]?.cropBox).toEqual({
+      x: 20,
+      y: 0,
+      width: 380,
+      height: 590,
+    });
+    expect(boxes[1]?.cropBox).toEqual({
+      x: 0,
+      y: 0,
+      width: 400,
+      height: 600,
+    });
+
+    const tooLarge = await tool.execute(
+      {
+        action: 'crop',
+        filepath: pdfPath,
+        top: 700,
+        filename: 'bad-crop.pdf',
+      },
+      CTX
+    );
+    expect(tooLarge.success).toBe(false);
+    expect(String(tooLarge.error)).toContain('INVALID_ARGUMENT');
+  });
+
+  it('insert_blank_page：在指定页后插入自定义尺寸空白页', async () => {
+    const r = await tool.execute(
+      {
+        action: 'insert_blank_page',
+        filepath: pdfPath,
+        after_page: 1,
+        blank_count: 2,
+        width: 200,
+        height: 100,
+        filename: 'blank-inserted.pdf',
+      },
+      CTX
+    );
+    expect(r.success).toBe(true);
+    const data = r.data as { filePath: string; pages: number };
+    expect(data.pages).toBe(4);
+    const boxes = await getPdfPageBoxes(readFileSync(data.filePath));
+    expect(boxes.map((box) => box.mediaBox.width)).toEqual([
+      400, 200, 200, 400,
+    ]);
+    expect(boxes.map((box) => box.mediaBox.height)).toEqual([
+      600, 100, 100, 600,
+    ]);
+    // 缺省尺寸沿用相邻页
+    const appended = await tool.execute(
+      {
+        action: 'insert_blank_page',
+        filepath: pdfPath,
+        filename: 'blank-appended.pdf',
+      },
+      CTX
+    );
+    expect(appended.success).toBe(true);
+    const appendedBoxes = await getPdfPageBoxes(
+      readFileSync((appended.data as { filePath: string }).filePath)
+    );
+    expect(appendedBoxes).toHaveLength(3);
+    expect(appendedBoxes[2]?.mediaBox.width).toBe(400);
+    expect(appendedBoxes[2]?.mediaBox.height).toBe(600);
+  });
+
+  it('insert_pages：从另一个 PDF 插入指定页到开头', async () => {
+    const sourcePath = join(dir, 'source-small.pdf');
+    writeFileSync(sourcePath, buildPdf(2, 300, 500));
+    const r = await tool.execute(
+      {
+        action: 'insert_pages',
+        filepath: pdfPath,
+        source_filepath: sourcePath,
+        pages: '2',
+        after_page: 0,
+        filename: 'pages-inserted.pdf',
+      },
+      CTX
+    );
+    expect(r.success).toBe(true);
+    const data = r.data as { filePath: string; pages: number };
+    expect(data.pages).toBe(3);
+    const boxes = await getPdfPageBoxes(readFileSync(data.filePath));
+    expect(boxes.map((box) => box.mediaBox.width)).toEqual([300, 400, 400]);
+    expect(boxes.map((box) => box.mediaBox.height)).toEqual([500, 600, 600]);
+  });
+
   it('缺参数 / 非法属性 fail-closed', async () => {
     const noText = await tool.execute(
       { action: 'watermark', filepath: pdfPath },
@@ -213,5 +359,26 @@ describe('PDFTool 常用编辑', () => {
     );
     expect(noMeta.success).toBe(false);
     expect(String(noMeta.error)).toContain('set_metadata');
+
+    const noSource = await tool.execute(
+      { action: 'insert_pages', filepath: pdfPath },
+      CTX
+    );
+    expect(noSource.success).toBe(false);
+    expect(String(noSource.error)).toContain('source_filepath');
+
+    const badSplit = await tool.execute(
+      { action: 'split', filepath: pdfPath, split_ranges: [] },
+      CTX
+    );
+    expect(badSplit.success).toBe(false);
+    expect(String(badSplit.error)).toContain('split_ranges');
+
+    const noCrop = await tool.execute(
+      { action: 'crop', filepath: pdfPath, filename: 'no-crop.pdf' },
+      CTX
+    );
+    expect(noCrop.success).toBe(false);
+    expect(String(noCrop.error)).toContain('裁剪');
   });
 });

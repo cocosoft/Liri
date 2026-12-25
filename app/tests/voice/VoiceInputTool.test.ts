@@ -175,6 +175,16 @@ describe('validateVoiceInputInput', () => {
     }
   });
 
+  it('输出 schema 要求 action 判别字段且校验通过', () => {
+    expect(VoiceInputOutputSchema.safeParse({ recording: true }).success).toBe(
+      false
+    );
+    expect(
+      VoiceInputOutputSchema.safeParse({ action: 'start', recording: true })
+        .success
+    ).toBe(true);
+  });
+
   it('传 null 应该验证失败', () => {
     const result = validateVoiceInputInput(null);
     expect(result.success).toBe(false);
@@ -495,7 +505,11 @@ describe('VoiceInputTool', () => {
     it('返回 data 应包含 recording=true', async () => {
       const result = await tool.execute({ action: 'start', language: 'en' });
 
-      expect(result.data).toEqual({ recording: true, language: 'en' });
+      expect(result.data).toEqual({
+        action: 'start',
+        recording: true,
+        language: 'en',
+      });
     });
 
     it('metadata 应包含 language', async () => {
@@ -507,7 +521,11 @@ describe('VoiceInputTool', () => {
     it('未传 language 时默认使用 zh-CN', async () => {
       const result = await tool.execute({ action: 'start' });
 
-      expect(result.data).toEqual({ recording: true, language: 'zh-CN' });
+      expect(result.data).toEqual({
+        action: 'start',
+        recording: true,
+        language: 'zh-CN',
+      });
     });
 
     it('录音启动失败应返回 FAILURE 状态', async () => {

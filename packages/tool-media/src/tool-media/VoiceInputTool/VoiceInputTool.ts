@@ -281,7 +281,7 @@ export class VoiceInputTool implements Tool {
 
       return {
         status: ToolExecutionStatus.SUCCESS,
-        data: { recording: true, language },
+        data: { action: 'start', recording: true, language },
         error: undefined,
         executionTime: 0,
         output: '语音输入已启动，请开始说话',
@@ -373,6 +373,7 @@ export class VoiceInputTool implements Tool {
       return {
         status: ToolExecutionStatus.SUCCESS,
         data: {
+          action: 'stop',
           ...pickRecognitionData(result, 'zh-CN'),
           ...(this.recordingTruncated ? { truncated: true } : {}),
         },
@@ -529,6 +530,7 @@ export class VoiceInputTool implements Tool {
               return {
                 status: ToolExecutionStatus.SUCCESS,
                 data: {
+                  action: 'transcribeFile',
                   text,
                   language: detectedLanguage,
                   confidence: 0,
@@ -584,7 +586,10 @@ export class VoiceInputTool implements Tool {
         );
       }
 
-      const data = pickRecognitionData(result, language);
+      const data: Record<string, unknown> = {
+        action: 'transcribeFile',
+        ...pickRecognitionData(result, language),
+      };
       return {
         status: ToolExecutionStatus.SUCCESS,
         data,
@@ -640,6 +645,7 @@ export class VoiceInputTool implements Tool {
         return {
           status: ToolExecutionStatus.SUCCESS,
           data: {
+            action: 'partial',
             text: '',
             language,
             recording: true,
@@ -665,6 +671,7 @@ export class VoiceInputTool implements Tool {
       const provider = providerIdOf(result.provider);
       const text = (result.text ?? '').trim();
       const data = {
+        action: 'partial',
         ...pickRecognitionData(result, language),
         recording: true,
         isFinal: false,
@@ -704,7 +711,7 @@ export class VoiceInputTool implements Tool {
       const listening = isWakeListening();
       return {
         status: ToolExecutionStatus.SUCCESS,
-        data: { listening, wakeWords: config.triggers },
+        data: { action: 'wakeStatus', listening, wakeWords: config.triggers },
         error: undefined,
         executionTime: 0,
         output: `唤醒词监听：${listening ? '监听中' : '未监听'}；唤醒词：${config.triggers.join('、')}`,
@@ -757,7 +764,7 @@ export class VoiceInputTool implements Tool {
       const listening = isWakeListening();
       return {
         status: ToolExecutionStatus.SUCCESS,
-        data: { listening, wakeWords: config.triggers },
+        data: { action: 'wakeStop', listening, wakeWords: config.triggers },
         error: undefined,
         executionTime: 0,
         output: `唤醒词监听已停止；唤醒词：${config.triggers.join('、')}`,
@@ -817,6 +824,7 @@ export class VoiceInputTool implements Tool {
     return {
       status: ToolExecutionStatus.SUCCESS,
       data: {
+        action: 'check',
         recording: this.isActive,
         available: ready,
         dependenciesAvailable: dependencies.available && readiness.ready,

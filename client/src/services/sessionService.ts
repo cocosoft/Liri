@@ -904,6 +904,69 @@ export const sessionService = {
     });
   },
 
+  /** 2026-12-25：跨会话结构化事件搜索 */
+  searchAllEvents: (opts: {
+    q: string;
+    types?: string[];
+    kinds?: Array<"message" | "tool">;
+    moduleType?: string;
+    limit?: number;
+    cursor?: string;
+  }): Promise<{
+    hits: Array<{
+      seq: number;
+      type: string;
+      time: number;
+      role?: string;
+      toolName?: string;
+      messageId?: string;
+      snippet: string;
+      score: number;
+      sessionId: string;
+      sessionTitle?: string;
+    }>;
+    total: number;
+    nextCursor?: string;
+    searchedSessions?: number;
+  }> => {
+    return getOTelTracing().asyncWrap(
+      "services:session:searchAllEvents",
+      async () => {
+        const params: Record<string, string> = { q: opts.q };
+        if (opts.types?.length) params.types = opts.types.join(",");
+        if (opts.kinds?.length) params.kinds = opts.kinds.join(",");
+        if (opts.moduleType) params.moduleType = opts.moduleType;
+        if (opts.limit !== undefined) params.limit = String(opts.limit);
+        if (opts.cursor) params.cursor = opts.cursor;
+        const res = await apiHttp.get<{
+          hits: Array<{
+            seq: number;
+            type: string;
+            time: number;
+            role?: string;
+            toolName?: string;
+            messageId?: string;
+            snippet: string;
+            score: number;
+            sessionId: string;
+            sessionTitle?: string;
+          }>;
+          total: number;
+          nextCursor?: string;
+          searchedSessions?: number;
+        }>(ENDPOINTS.session.allEventsSearch, { params });
+        if (!res.ok || !res.data) {
+          throw new Error(
+            typeof res.error === "string" && res.error
+              ? res.error
+              : "跨会话事件搜索失败",
+          );
+        }
+        return res.data;
+      },
+    );
+  },
+
   /** 2026-12-25：会话读状态 */
   getReadState: (
     sessionId: string,

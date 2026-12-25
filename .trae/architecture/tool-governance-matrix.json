@@ -1068,7 +1068,7 @@
         "derived": "write",
         "source": "declared:static"
       },
-      "readOnly": true,
+      "readOnly": false,
       "destructive": false,
       "concurrencySafe": false,
       "maxResultSizeChars": null,

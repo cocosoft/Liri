@@ -1242,6 +1242,7 @@ data: {"type":"done","result":{...}}
 |------|------|------|
 | GET | `/v1/sessions/{id}/observation` | 会话读取切面 opening 快照：`{ observation, liveTurnSnapshot }`；返回 `generation/lastSeq/eventCount/eventRevision/summary/surface`；不存在/非内核承载返回 404 |
 | GET | `/v1/sessions/{id}/turn-outline?limit=N` | 全日志轮次轮廓：`{ turns, totalTurns, lastSeq, eventRevision, hasMore }`；`turns[]` 含 `turnIndex/turnId?/startSeq/endSeq/status/userPreview/assistantPreview`（排除注入/tool 内容，未结算轮无 assistant 预览） |
+| GET | `/v1/sessions/search/events?q=&types=&kinds=&limit=&cursor=&moduleType=` | 跨会话结构化事件搜索：`{ hits[], total, nextCursor?, searchedSessions }`；命中项额外带 `sessionId/sessionTitle?`；复用逐会话持久化索引快照 |
 | GET | `/v1/sessions/{id}/events/search?q=&types=&kinds=&limit=&cursor=` | 全日志结构化事件搜索：`{ hits[], total, nextCursor?, eventRevision }`；`q` 必填、`limit` 1–100（默认 20）、`kinds` 支持 `message/tool`；每条命中含精确 `seq/type/time/snippet/score` |
 | GET | `/v1/sessions/{id}/stats` | 全日志统计（不再 100k 截断）；在既有字段基础上返回 `turns/toolCalls/steps/llmRequests/llmWallMs/toolWallMs/firstTokenMs?/decodeMs?/lastSeq` |
 | GET | `/v1/sessions/{id}/read-state` | `{ sessionId, lastReadSeq, lastReadAt?, lastSeq, hasUnread }` |

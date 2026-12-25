@@ -39,6 +39,16 @@
       "plan": "预存超限（并行会话 8defc5f1e 合入后超过 2000 行，非本批 office 改动触及）；由会话域拆分职责后移除本例外",
       "expiresAt": "2026-12-31",
       "owner": "@arch-lead"
+    },
+    {
+      "id": "FSZ-005",
+      "ruleId": "R04-001",
+      "file": "packages/query/src/query/TAORLoop.ts",
+      "lines": 2084,
+      "targetLines": 2000,
+      "plan": "预存超限（并行会话合入后超过 2000 行，非本批 office 改动触及）；由查询域拆分职责后移除本例外",
+      "expiresAt": "2026-12-31",
+      "owner": "@arch-lead"
     }
   ],
   "barrelExceptions": [],

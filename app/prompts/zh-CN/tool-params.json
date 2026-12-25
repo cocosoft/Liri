@@ -4,7 +4,7 @@
   "generatedBy": "app/scripts/export-tool-params.ts",
   "counts": {
     "tools": 82,
-    "params": 441
+    "params": 440
   },
   "params": {
     "agent.allowedTools": "逗号分隔的工具名，表示子代理允许使用哪些工具。若为空，则所有工具均可用。",
@@ -221,7 +221,7 @@
     "knowledge_delete.docPath": "Exact relative path of the document to delete. Use this when candidates are returned from a previous title-based lookup.",
     "knowledge_delete.title": "Title of the document to delete. If multiple matches, candidates are returned.",
     "knowledge_export.format": "Export format: 'markdown' (one .md per doc) or 'json' (single JSON array)",
-    "knowledge_export.targetDir": "Target directory path for exported files. Defaults to ~/.pyapp/exports/knowledge/.",
+    "knowledge_export.targetDir": "Target directory path for exported files. Must be inside ~/.pyapp/exports/ or the managed output directory. Defaults to ~/.pyapp/exports/knowledge/.",
     "knowledge_import.format": "Import format. Auto-detected if omitted: 'markdown' for directory of .md files, 'json' for JSON array file.",
     "knowledge_import.source": "Source path — a directory containing .md files, or a .json export file.",
     "knowledge_restore.confirm": "Must be set to true to confirm restoration.",
@@ -231,7 +231,6 @@
     "knowledge_save.content": "文档内容（Markdown 格式，整理后的正文）",
     "knowledge_save.tags": "文档标签（可选）",
     "knowledge_save.title": "文档标题（保存到知识库的文件名）",
-    "knowledge_search.autoWrite": "Auto-write new knowledge when search results are insufficient",
     "knowledge_search.domain": "Limit search to a specific knowledge domain. Leave empty to search all domains.",
     "knowledge_search.limit": "Maximum number of results to return",
     "knowledge_search.minScore": "Minimum relevance score (0-1), lower values return more results",

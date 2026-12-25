@@ -2,13 +2,19 @@ import type http from 'http';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
-import { SessionEventLogSearchIndex } from '@modules/session';
+import {
+  SessionEventLogSearchIndex,
+  SessionLogProjectionCache,
+  type SessionEventLogSearchIndexSnapshot,
+} from '@modules/session';
+import { getSessionProjectionPersistentCache } from './session-log-projection-cache';
 import type { HandlerCtx } from './handler-utils';
 import { sendBadRequest, sendNotFound } from './session-handlers-utils';
 import { sendJsonPayload } from './jsonResponse';
 
 const logger = getLogger('infra:http:session-event-search');
 const VALID_KINDS = new Set(['message', 'tool']);
+const searchIndexCache = new SessionLogProjectionCache<SessionEventLogSearchIndex>(32);
 
 /**
  * GET /v1/sessions/:id/events/search?q=&types=&kinds=&limit=&cursor=
@@ -62,12 +68,52 @@ export async function handleSearchSessionEvents(
       sendNotFound(res, 'Session not found');
       return;
     }
-    const { events } = await coreAPI.getSessionEvents(sessionId, {
-      limit: 1_000_000_000,
-    });
     const observation = await coreAPI.getSessionObservation(sessionId);
     const generation = observation?.observation.generation ?? 1;
-    const index = new SessionEventLogSearchIndex(events, generation);
+    const identity = {
+      sessionId,
+      generation,
+      lastSeq: observation?.observation.lastSeq ?? 0,
+      eventCount: observation?.observation.eventCount ?? 0,
+    };
+    const persistentSearchCache = getSessionProjectionPersistentCache<
+      SessionEventLogSearchIndexSnapshot
+    >();
+    let index = searchIndexCache.get('event-search', identity);
+    if (!index) {
+      const snapshot = await persistentSearchCache.get(
+        'event-search',
+        identity
+      );
+      if (snapshot) {
+        index =
+          SessionEventLogSearchIndex.fromSnapshot(snapshot, generation) ??
+          undefined;
+      }
+      if (index) searchIndexCache.set('event-search', identity, index);
+    }
+    if (!index) {
+      const { events } = await coreAPI.getSessionEvents(sessionId, {
+        limit: 1_000_000_000,
+      });
+      const fullIdentity = {
+        sessionId,
+        generation,
+        lastSeq:
+          events.length > 0 ? events[events.length - 1].seq : 0,
+        eventCount: events.length,
+      };
+      index = searchIndexCache.getOrCompute(
+        'event-search',
+        fullIdentity,
+        () => new SessionEventLogSearchIndex(events, generation)
+      );
+      await persistentSearchCache.set(
+        'event-search',
+        fullIdentity,
+        index.toSnapshot()
+      );
+    }
     const result = index.searchEvents(q, {
       limit,
       ...(cursor ? { cursor } : {}),

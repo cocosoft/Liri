@@ -32,7 +32,7 @@
 | 面 | 总数 | core | community | experimental |
 |---|---:|---:|---:|---:|
 | 消息通道 | 27 | 16 | 10 | 1 |
-| 内建工具 | 82 | 56 | 26 | 0 |
+| 内建工具 | 82 | 60 | 22 | 0 |
 
 ## 消息通道
 
@@ -104,19 +104,19 @@
 | `image_svg_generate` | community | —（无专属测试） | write · pass |
 | `kanban` | core | `app/tests/tools/kanbanTool.test.ts`（测试文件名） | write · pass |
 | `knowledge_delete` | community | —（无专属测试） | write · pass |
-| `knowledge_export` | community | —（无专属测试） | write · pass |
-| `knowledge_import` | community | —（无专属测试） | write · pass |
+| `knowledge_export` | core | `app/tests/tools/knowledgeExportBoundary.test.ts`（测试文件名） | write · pass |
+| `knowledge_import` | core | `app/tests/tools/knowledgeToolsApproval.test.ts`（实现类导入） | write · pass |
 | `knowledge_restore` | community | —（无专属测试） | write · pass |
 | `knowledge_save` | core | `app/tests/tools/knowledgeSaveTool.test.ts`（测试文件名） | write · pass |
-| `knowledge_search` | community | —（无专属测试） | read · pass |
+| `knowledge_search` | core | `app/tests/tools/knowledgeSearchReadOnly.test.ts`（测试文件名） | read · pass |
 | `knowledge_snapshots` | community | —（无专属测试） | read · pass |
-| `knowledge_write` | community | —（无专属测试） | write · pass |
+| `knowledge_write` | core | `app/tests/tools/knowledgeToolsApproval.test.ts`（实现类导入） | write · pass |
 | `list_peers` | community | —（无专属测试） | read · pass |
 | `lsp` | core | `app/tests/tools/lspEnvHint.test.ts`（测试文件名） | write · pass |
 | `mcp_auth` | core | `app/tests/tools/mcpAuthTool.test.ts`（测试文件名） | external · pass |
 | `mcp_resource` | core | `app/tests/vfs/mcpResourcesDriver.test.ts`（测试文件名） | read · pass |
 | `mcp_tool` | core | `app/tests/mcp/mcpToolRegistrationPath.test.ts`（测试文件名） | external · pass |
-| `monitor` | core | `app/tests/monitoring/MonitoringModuleTest.test.ts`（测试文件名） | write · pass |
+| `monitor` | core | `app/tests/knowledge/monitorMetricsRotation.test.ts`（测试文件名） | write · pass |
 | `music` | community | —（无专属测试） | write · pass |
 | `notebook` | core | `app/tests/tools/notebook.test.ts`（测试文件名） | write · pass |
 | `pdf` | core | `app/tests/infra/pdfRenderTempCleanup.test.ts`（测试文件名） | read · pass |

@@ -348,4 +348,12 @@ export {
   type SessionEventLogSearchHit,
   type SessionEventLogSearchOptions,
   type SessionEventLogSearchResult,
+  type SessionEventLogSearchIndexSnapshot,
 } from "./kernel/SessionEventLogSearchIndex.js";
+export { SessionLogPersistentCache } from "./kernel/SessionLogPersistentCache.js";
+export {
+  rankGlobalEventHits,
+  paginateGlobalEventHits,
+  type GlobalSessionEventHit,
+  type GlobalSessionEventPage,
+} from "./kernel/SessionGlobalEventSearch.js";

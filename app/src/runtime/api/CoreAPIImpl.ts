@@ -1009,7 +1009,50 @@ export class CoreAPIImpl implements CoreAPI {
       '@modules/chat/manager/kernelRuntimeProvider'
     );
     await this.ensureSessionsLoaded();
-    return getSharedKernelRuntimeProvider().observeSession(sessionId);
+    const kernelObservation =
+      await getSharedKernelRuntimeProvider().observeSession(sessionId);
+    if (kernelObservation) return kernelObservation;
+    // 2026-12-25：legacy/未切内核会话回退——由同一事件读取面派生 observation，
+    // 保持 /observation 对全部会话可用（不再对旧会话返回 404）。
+    const session = await this.getSession(sessionId, {
+      skipMessageCounts: true,
+    });
+    if (!session) return null;
+    const eventResult = (await this.getSessionEvents(sessionId, {
+      limit: 1_000_000_000,
+    })) as unknown as {
+      events: import('@modules/session/types/events').LiriEvent[];
+      tailSeq: number;
+      eventRevision?: string;
+      liveTurnSnapshot?: import('@modules/session').LiveTurnSnapshot | null;
+    };
+    const events = eventResult.events;
+    const tailSeq = eventResult.tailSeq ?? 0;
+    const [{ projectSessionSummary }, { deriveSessionSurface }] =
+      await Promise.all([
+        import('@modules/session/kernel/SessionQueryProjection'),
+        import('@modules/session/kernel/SessionSurfaceProjection'),
+      ]);
+    const summary = projectSessionSummary(events);
+    const surface = deriveSessionSurface(events);
+    const fallbackRevision = `1:${tailSeq}:${events.length}`;
+    const eventRevision = eventResult.eventRevision ?? fallbackRevision;
+    const [generationRaw, lastSeqRaw, countRaw] = eventRevision.split(':');
+    const generation = Number.parseInt(generationRaw ?? '1', 10) || 1;
+    const lastSeq = Number.parseInt(lastSeqRaw ?? String(tailSeq), 10);
+    const eventCount = Number.parseInt(countRaw ?? String(events.length), 10);
+    return {
+      observation: {
+        sessionId,
+        generation,
+        lastSeq: Number.isFinite(lastSeq) ? lastSeq : tailSeq,
+        eventCount: Number.isFinite(eventCount) ? eventCount : events.length,
+        eventRevision,
+        summary,
+        surface,
+      },
+      liveTurnSnapshot: eventResult.liveTurnSnapshot ?? null,
+    };
   }
 
   async getSessionEvents(

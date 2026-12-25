@@ -1739,6 +1739,97 @@ async function countStoredSnapshots(): Promise<number> {
   return total;
 }
 
+interface NoteAutoCaptureSettings {
+  enabled: boolean;
+  useLlm: boolean;
+  maxNotes: number;
+}
+
+async function readAutoCaptureSettings(): Promise<NoteAutoCaptureSettings> {
+  const { configManager } = await import('@openliri/infra/config');
+  const maxRaw = configManager.getValue<number>(
+    'notes.autoCapture.maxNotes',
+    50
+  );
+  return {
+    enabled:
+      configManager.getValue<boolean>('notes.autoCapture.enabled', false) ===
+      true,
+    useLlm:
+      configManager.getValue<boolean>('notes.autoCapture.useLlm', false) ===
+      true,
+    maxNotes:
+      typeof maxRaw === 'number' && Number.isFinite(maxRaw) && maxRaw >= 1
+        ? Math.min(1000, Math.floor(maxRaw))
+        : 50,
+  };
+}
+
+export async function handleGetNotebookSettings(
+  _req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  try {
+    writeJson(res, 200, {
+      settings: { autoCapture: await readAutoCaptureSettings() },
+    });
+  } catch (err) {
+    sendError(res, err, markdownErrorStatus(err));
+  }
+}
+
+export async function handleUpdateNotebookSettings(
+  req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  try {
+    const body = JSON.parse(await readRequestBody(req)) as {
+      autoCapture?: unknown;
+    };
+    if (
+      !body.autoCapture ||
+      typeof body.autoCapture !== 'object' ||
+      Array.isArray(body.autoCapture)
+    ) {
+      throw new MarkdownNoteError('autoCapture settings are required', 400);
+    }
+    const raw = body.autoCapture as Record<string, unknown>;
+    const { configManager } = await import('@openliri/infra/config');
+    if (raw.enabled !== undefined) {
+      if (typeof raw.enabled !== 'boolean') {
+        throw new MarkdownNoteError('autoCapture.enabled must be boolean', 400);
+      }
+      configManager.setConfigValue('notes.autoCapture.enabled', raw.enabled);
+    }
+    if (raw.useLlm !== undefined) {
+      if (typeof raw.useLlm !== 'boolean') {
+        throw new MarkdownNoteError('autoCapture.useLlm must be boolean', 400);
+      }
+      configManager.setConfigValue('notes.autoCapture.useLlm', raw.useLlm);
+    }
+    if (raw.maxNotes !== undefined) {
+      if (
+        typeof raw.maxNotes !== 'number' ||
+        !Number.isFinite(raw.maxNotes) ||
+        !Number.isInteger(raw.maxNotes) ||
+        raw.maxNotes < 1 ||
+        raw.maxNotes > 1000
+      ) {
+        throw new MarkdownNoteError(
+          'autoCapture.maxNotes must be an integer between 1 and 1000',
+          400
+        );
+      }
+      configManager.setConfigValue('notes.autoCapture.maxNotes', raw.maxNotes);
+    }
+    writeJson(res, 200, {
+      settings: { autoCapture: await readAutoCaptureSettings() },
+    });
+  } catch (err) {
+    sendError(res, err, markdownErrorStatus(err));
+  }
+}
+
 export async function handleListNotebookStats(
   _req: http.IncomingMessage,
   res: http.ServerResponse

@@ -50,6 +50,16 @@ export interface TrashNoteMeta {
   deletedAt: string;
 }
 
+export interface NoteCaptureSettings {
+  enabled: boolean;
+  useLlm: boolean;
+  maxNotes: number;
+}
+
+export interface NotebookSettings {
+  autoCapture: NoteCaptureSettings;
+}
+
 /** 笔记接口错误：保留 HTTP 状态与结构化响应体（409 冲突时携带 notebook 当前副本） */
 export class NotebookRequestError extends Error {
   constructor(
@@ -179,6 +189,23 @@ export const notebookService = {
       failed: Array<{ id: string; message: string }>;
     }>(`${ENDPOINTS.notebooks.base}/batch-delete`, { ids });
     return unwrap(res, "NOTEBOOK_BATCH_DELETE");
+  },
+
+  getSettings: async (): Promise<NotebookSettings> => {
+    const res = await http.get<{ settings: NotebookSettings }>(
+      `${ENDPOINTS.notebooks.base}/settings`,
+    );
+    return unwrap(res, "NOTEBOOK_SETTINGS_GET").settings;
+  },
+
+  updateSettings: async (
+    params: Partial<NoteCaptureSettings>,
+  ): Promise<NotebookSettings> => {
+    const res = await http.put<{ settings: NotebookSettings }>(
+      `${ENDPOINTS.notebooks.base}/settings`,
+      { autoCapture: params },
+    );
+    return unwrap(res, "NOTEBOOK_SETTINGS_UPDATE").settings;
   },
 
   deleteNote: async (id: string): Promise<void> => {

@@ -1180,6 +1180,13 @@ const enWorkspace = {
     tagsPlaceholder: "Tags (comma separated, e.g. work, important)",
     tagAll: "All tags",
     folderAll: "All folders",
+    autoCapture: "Auto Capture",
+    autoCaptureTitle: "Auto Capture Settings",
+    autoCaptureEnabled: "Enable turn-end automatic note capture",
+    autoCaptureUseLlm:
+      "Use LLM structured extraction (requires a configured generator role model)",
+    autoCaptureMaxNotes: "Max auto notes to keep",
+    settingsSaved: "Settings saved",
     rename: "Rename",
     renamePrompt: "Enter a new note title (renames the Markdown file)",
     renamed: "Note renamed",

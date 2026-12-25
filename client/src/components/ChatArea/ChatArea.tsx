@@ -601,7 +601,10 @@ function ChatArea({ fluid = false }: { fluid?: boolean }) {
         voiceService
           .synthesizeSpeech(content)
           .then((audioUrl) => playResponse(audioUrl))
-          .catch((err) => logger.warn("自动 TTS 播放失败:", err));
+          .catch((err) => {
+            logger.warn("自动 TTS 播放失败:", err);
+            useVoiceStore.setState({ error: "自动语音播放失败" });
+          });
       }
     }
     // #13 修复：依赖补 messages——原只依赖 messages.length，消息被整体替换

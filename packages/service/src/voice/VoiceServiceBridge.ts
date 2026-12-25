@@ -40,6 +40,7 @@ import { SenseVoiceSTTProvider } from '@openliri/service/services/voice/services
 import { CloudSTTProvider } from '@openliri/service/services/voice/services/cloudSTTProvider';
 import { StreamSTTProvider } from '@openliri/service/services/voice/services/streamSTTProvider';
 import { isCloudSttExplicitlyEnabled } from '@openliri/service/services/voice/services/sttBootstrap';
+import { isCloudTtsExplicitlyEnabled } from '@openliri/service/services/voice/services/ttsPrivacy';
 import { VadDetector } from '@openliri/service/services/voice/services/vadDetector';
 import { EnvironmentDetector } from '@openliri/service/services/voice/services/environmentDetector';
 import {
@@ -385,15 +386,17 @@ export class VoiceServiceBridge {
         TTSRegistry.register(new CommandTTSProvider());
       }
 
-      // 条件注册 OpenAI TTS 提供者（需要 API 密钥）
+      // 条件注册 OpenAI TTS 提供者（需要 API 密钥 + 显式云端 TTS 开关）
       const apiKey = this.config.service?.openAIApiKey;
-      if (apiKey) {
+      if (apiKey && isCloudTtsExplicitlyEnabled()) {
         TTSRegistry.register(
           new OpenAITTSProvider({
             apiKey,
             model: this.config.service?.openAITTSCModel ?? 'tts-1',
           })
         );
+      } else if (apiKey) {
+        logger.info('OpenAI TTS 未注册：未显式开启 LIRI_ALLOW_CLOUD_TTS');
       }
 
       // 条件注册 Piper 本地 TTS（需要模型目录配置）

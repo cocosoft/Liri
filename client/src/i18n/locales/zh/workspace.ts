@@ -1134,6 +1134,7 @@ const zhWorkspace = {
     scopeWorkspace: "工作区",
     scopeSession: "会话",
     exportMd: "导出 Markdown",
+    tagsPlaceholder: "标签（逗号分隔，如：工作, 重要）",
     newNote: "新建笔记",
     openMd: "打开 MD 文件",
     openMdTitle: "打开 Markdown 文件",

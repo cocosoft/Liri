@@ -45,6 +45,7 @@ function detailToSummary(detail: NotebookDetail): NotebookSummary {
     revision: detail.revision,
     source: detail.source,
     scope: detail.scope,
+    tags: detail.tags,
   };
 }
 
@@ -95,6 +96,8 @@ export default function NotesPage() {
   const [trashItems, setTrashItems] = useState<TrashNoteMeta[] | null>(null);
   const [panelBusy, setPanelBusy] = useState(false);
   const [scopeFilter, setScopeFilter] = useState<NoteScope | "">("");
+  const [tagsText, setTagsText] = useState("");
+  const [baselineTagsText, setBaselineTagsText] = useState("");
   const requestSeq = useRef(0);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -107,6 +110,9 @@ export default function NotesPage() {
     setBaselineContent(detail.content);
     setEditable(detail.editable);
     setRevision(detail.revision ?? null);
+    const tagsValue = (detail.tags ?? []).join(", ");
+    setTagsText(tagsValue);
+    setBaselineTagsText(tagsValue);
     setConflictServerNote(null);
   }, []);
 
@@ -129,6 +135,8 @@ export default function NotesPage() {
     setEditingNew(true);
     setBaselineTitle("");
     setBaselineContent("");
+    setTagsText("");
+    setBaselineTagsText("");
     setEditable(true);
     setError(null);
     setRevision(null);
@@ -342,8 +350,12 @@ export default function NotesPage() {
   }, [notes, search, searchHits]);
 
   const isDirty = editingNew
-    ? title.trim().length > 0 || content.trim().length > 0
-    : title !== baselineTitle || content !== baselineContent;
+    ? title.trim().length > 0 ||
+      content.trim().length > 0 ||
+      tagsText.trim().length > 0
+    : title !== baselineTitle ||
+      content !== baselineContent ||
+      tagsText !== baselineTagsText;
   const canSave =
     !saving &&
     editable &&
@@ -381,16 +393,22 @@ export default function NotesPage() {
       try {
         const previousKey = editingNew || !selectedId ? null : selectedId;
         const expectedRevision = forceRevision ?? revision ?? undefined;
+        const tags = tagsText
+          .split(/[,，;；]/)
+          .map((tag) => tag.trim())
+          .filter((tag) => tag.length > 0);
         const saved =
           editingNew || !selectedId
             ? await notebookService.createNote({
                 title: trimmedTitle,
                 content: trimmedContent,
+                tags,
               })
             : await notebookService.updateNote(selectedId, {
                 title: trimmedTitle,
                 content: trimmedContent,
                 expectedRevision,
+                tags,
               });
         clearNoteDraft(previousKey);
         clearNoteDraft(saved.id);
@@ -424,6 +442,7 @@ export default function NotesPage() {
       editingNew,
       selectedId,
       revision,
+      tagsText,
       applyDetail,
       refreshList,
       t,
@@ -813,6 +832,18 @@ export default function NotesPage() {
                       note.preview ||
                       t("notebookNotes.previewEmpty")}
                   </div>
+                  {note.tags && note.tags.length > 0 && (
+                    <div className="mt-1 flex flex-wrap gap-1">
+                      {note.tags.slice(0, 4).map((tag) => (
+                        <span
+                          key={tag}
+                          className="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] text-gray-500 dark:bg-gray-700 dark:text-gray-300"
+                        >
+                          #{tag}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </button>
               ))
             )}
@@ -928,6 +959,14 @@ export default function NotesPage() {
               }
               placeholder={t("notebookNotes.titlePlaceholder")}
               className="rounded-md border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 outline-none focus:border-blue-400 disabled:cursor-not-allowed disabled:opacity-60 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
+            />
+            <input
+              value={tagsText}
+              onChange={(e) => setTagsText(e.target.value)}
+              disabled={!editable || saving}
+              placeholder={t("notebookNotes.tagsPlaceholder")}
+              data-testid="notes-tags-input"
+              className="rounded-md border border-gray-200 bg-white px-3 py-1.5 text-xs text-gray-700 outline-none focus:border-blue-400 disabled:cursor-not-allowed disabled:opacity-60 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200"
             />
             {showEditor && (
               <div className="flex flex-wrap items-center gap-1 rounded-md border border-gray-200 bg-gray-50 p-1 dark:border-gray-600 dark:bg-gray-900">

@@ -54,6 +54,10 @@ class STTStreamSession {
   private transcribing: Promise<void> | null = null;
   /** 上一次 interim 转写的起始时间戳 */
   private lastInterimAt = 0;
+  /** 累计接收字节数 */
+  private receivedBytes = 0;
+  /** 上一次 interim 触发时的累计接收字节数（用于按新增音频节流） */
+  private lastInterimBytes = 0;
 
   constructor(
     private conn: VoiceConnection,
@@ -99,15 +103,17 @@ class STTStreamSession {
 
   private handleBinary(data: Buffer): void {
     if (!this.configured || this.finalized || data.length === 0) return;
+    this.receivedBytes += data.length;
     this.audioBuffer = Buffer.concat([this.audioBuffer, data]);
     // 内存保护（§6 同类防御）：audioBuffer 只保留最近 STT_MAX_TRANSCRIBE_SECONDS 音频（滑窗），
     // 防止异常/长时推流导致内存无限增长；转录目标恒为"最近 30s"，与 trimSnapshot 语义一致
     this.audioBuffer = this.trimSnapshot();
 
-    // 节流：达到时长/字节阈值且当前无转写进行中 → 触发 interim
+    // 节流：按自上次 interim 以来的新增字节（或时间）触发，避免滑窗满后每块都整段重转
+    const newBytes = this.receivedBytes - this.lastInterimBytes;
     if (
       !this.transcribing &&
-      (this.audioBuffer.length >= INTERIM_MIN_BYTES ||
+      (newBytes >= INTERIM_MIN_BYTES ||
         (this.lastInterimAt > 0 &&
           Date.now() - this.lastInterimAt >= INTERIM_MIN_SECONDS * 1000))
     ) {
@@ -121,6 +127,7 @@ class STTStreamSession {
     if (snapshot.length < STT_MIN_TRANSCRIBE_BYTES) return; // 过短音频跳过（与缓存阈值同源）
 
     this.lastInterimAt = Date.now();
+    this.lastInterimBytes = this.receivedBytes;
     this.transcribing = this.runTranscribe(snapshot, 'interim').finally(() => {
       this.transcribing = null;
     });

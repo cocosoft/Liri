@@ -33,6 +33,7 @@ import { KnowledgeBaseWriter } from '@openliri/knowledge';
 import { resolveReadablePath } from './MediaPathGuard';
 import { imageDownloader } from './ImageDownloader';
 import { envFailureKindOf, l2Analyze, type OcrResult } from './mediaL2';
+import { getVisionCapabilities } from './visionDiagnostics';
 
 // 兼容既有导入路径（工具/测试仍可从 ImageAnalysisTool 取这些共享符号）
 export {
@@ -59,7 +60,8 @@ export type AnalysisAction =
   | 'similarity'
   | 'segment'
   | 'depth'
-  | 'pdf';
+  | 'pdf'
+  | 'diagnostics';
 
 /**
  * 图片分析输入
@@ -296,6 +298,11 @@ const IMAGE_ANALYSIS_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
       type: 'string',
       description: '视觉模型描述（vision 分支）',
     },
+    diagnostics: {
+      type: 'object',
+      description:
+        '视觉能力诊断（diagnostics 分支：本地引擎 / Python worker 模型 / 云端视觉配置）',
+    },
     durationMs: { type: 'number', description: '视觉分析耗时（毫秒）' },
     text: { type: 'string', description: 'OCR 识别文本（ocr 分支）' },
     confidence: { type: 'number', description: 'OCR 置信度（ocr 分支）' },
@@ -409,6 +416,7 @@ export class ImageAnalysisTool extends BaseTool {
         'segment',
         'depth',
         'pdf',
+        'diagnostics',
       ],
       description: 'Analysis action to perform',
       required: true,
@@ -417,7 +425,8 @@ export class ImageAnalysisTool extends BaseTool {
       name: 'inputPath',
       type: 'string',
       description: 'Path to the input image file',
-      required: true,
+      // diagnostics 不需要输入文件；其余 action 由 execute 强制校验
+      required: false,
     },
     {
       name: 'comparePath',
@@ -457,6 +466,11 @@ export class ImageAnalysisTool extends BaseTool {
   async execute(input: unknown, context: ToolUseContext): Promise<ToolResult> {
     try {
       const params: ImageAnalysisInput = { ...(input as ImageAnalysisInput) };
+
+      // 能力诊断无需输入文件（也不写知识库），直接返回本地引擎/worker/云端配置探测结果
+      if (params.action === 'diagnostics') {
+        return this.handleDiagnostics();
+      }
 
       if (!params.inputPath) {
         logger.warn('ImageAnalysisTool · 缺少 inputPath');
@@ -1189,6 +1203,44 @@ export class ImageAnalysisTool extends BaseTool {
           ? { description: visionDescription }
           : {}),
       } satisfies FullAnalysis,
+      output: lines.join('\n'),
+    };
+  }
+
+  /** 视觉能力诊断（action=diagnostics；无需输入文件） */
+  private async handleDiagnostics(): Promise<ToolResult> {
+    const caps = await getVisionCapabilities();
+    const lines = [
+      '=== Vision Capabilities ===',
+      `Engines: sharp=${caps.engines.sharp}, ffmpeg=${caps.engines.ffmpeg}, ffprobe=${caps.engines.ffprobe}`,
+      caps.worker.reachable
+        ? `Worker: reachable, python=${caps.worker.pythonVersion?.split(' ')[0] ?? '?'}, ffmpeg=${Boolean(caps.worker.ffmpeg)}, ffprobe=${Boolean(caps.worker.ffprobe)}, samCheckpoint=${caps.worker.samCheckpoint ?? 'none'}`
+        : `Worker: unreachable（${caps.worker.error ?? 'unknown'}）`,
+      ...(caps.worker.reachable
+        ? [
+            'Models:',
+            ...Object.entries(caps.worker.models ?? {}).map(
+              ([name, model]) =>
+                `  ${name}: ${
+                  model.installed
+                    ? 'installed'
+                    : `missing (${model.installHint ?? 'install'})`
+                }`
+            ),
+          ]
+        : []),
+      `Cloud vision: configured=${caps.cloudVision.configured}` +
+        (caps.cloudVision.visionModel
+          ? `, vision=${caps.cloudVision.visionModel}`
+          : '') +
+        (caps.cloudVision.ocrModel
+          ? `, ocr=${caps.cloudVision.ocrModel}`
+          : '') +
+        (caps.cloudVision.error ? ` (${caps.cloudVision.error})` : ''),
+    ];
+    return {
+      success: true,
+      data: { diagnostics: caps },
       output: lines.join('\n'),
     };
   }

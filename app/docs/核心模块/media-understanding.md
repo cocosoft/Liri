@@ -60,6 +60,7 @@ AI 视觉理解能力由 AI 提供商模型原生提供，不依赖独立的理�
 - L2（本地 Python worker，按需模型）：`ocr`、`objects`、`similarity`、`segment`（SAM，需 checkpoint）、`depth`（MiDaS）
 - L3（云端视觉模型）：`vision`、`full` 带 `prompt`；`ocr`/`objects` 在 L2 不可用时降级到视觉模型
 - `pdf`：提取 PDF 首页后执行 `full` 分析
+- `diagnostics`：无需 `inputPath`，返回本地引擎（sharp/ffmpeg/ffprobe）、Python worker 可选模型状态与云端视觉配置（`getVisionCapabilities()`）
 
 ## 视频分析（`video_analysis`）
 

@@ -42,6 +42,14 @@ const SECRET_PATTERNS: Array<{
   { re: /\/\/[^/\s:@]+:[^/\s@]+@/g, replacement: '//[REDACTED]@' },
 ];
 
+export function redactTranscriptText(text: string): {
+  text: string;
+  redactedCount: number;
+} {
+  const result = redactText(text);
+  return { text: result.text, redactedCount: result.count };
+}
+
 function redactText(text: string): { text: string; count: number } {
   let current = text;
   let count = 0;

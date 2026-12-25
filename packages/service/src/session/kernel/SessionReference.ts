@@ -1,3 +1,5 @@
+import { redactTranscriptText } from './SessionTranscriptExport';
+
 export const SESSION_REFERENCE_SCHEME = 'liri-session:' as const;
 
 export interface SessionReferenceInput {
@@ -64,6 +66,117 @@ export function formatSessionReferenceMention(input: SessionReferenceInput): str
   const label = input.label ?? input.sessionId;
   const uri = encodeSessionReferenceUri(input.sessionId);
   return `@[${escapeLabel(label)}](${uri})`;
+}
+
+export interface SessionReferenceContextSource {
+  sessionId: string;
+  label?: string;
+  exists: boolean;
+  archived?: boolean;
+  messages: ReadonlyArray<{ role: string; content: string }>;
+  messageCount?: number;
+}
+
+export interface SessionReferenceContextOptions {
+  maxMessagesPerSession?: number;
+  maxMessageChars?: number;
+  maxChars?: number;
+}
+
+export interface SessionReferenceContextEntry {
+  sessionId: string;
+  label: string;
+  exists: boolean;
+  archived: boolean;
+  messageCount: number;
+  messages: Array<{ role: string; content: string }>;
+  truncated: boolean;
+}
+
+export interface SessionReferenceContextResult {
+  references: SessionReferenceContextEntry[];
+  text: string;
+  truncated: boolean;
+  byteLength: number;
+  redactedCount: number;
+}
+
+/**
+ * 2026-12-25：跨会话引用上下文快照（只读、脱敏、预算裁剪）。
+ * 缺失会话不造内容；超预算截断并标记 truncated；默认排除 system 角色。
+ */
+export function buildSessionReferenceContext(
+  sources: readonly SessionReferenceContextSource[],
+  options: SessionReferenceContextOptions = {}
+): SessionReferenceContextResult {
+  const maxMessages = Math.max(1, options.maxMessagesPerSession ?? 5);
+  const maxMessageChars = Math.max(1, options.maxMessageChars ?? 2000);
+  const maxChars = Math.max(1, options.maxChars ?? 20_000);
+  let redactedCount = 0;
+  let anyTruncated = false;
+  const entries: SessionReferenceContextEntry[] = [];
+  const blocks: string[] = [];
+  for (const source of sources) {
+    const label = source.label?.trim() || source.sessionId;
+    const visible = source.messages.filter((m) => m.role !== 'system');
+    const picked = visible.slice(-maxMessages);
+    const entryTruncated = visible.length > picked.length;
+    if (entryTruncated) anyTruncated = true;
+    const messages: Array<{ role: string; content: string }> = [];
+    if (!source.exists) {
+      entries.push({
+        sessionId: source.sessionId,
+        label,
+        exists: false,
+        archived: false,
+        messageCount: 0,
+        messages: [],
+        truncated: false,
+      });
+      blocks.push(`## Referenced session: ${label} (${source.sessionId})\n[not found]`);
+      continue;
+    }
+    const lines: string[] = [
+      `## Referenced session: ${label} (${source.sessionId})`,
+    ];
+    if (source.archived) lines.push('[archived]');
+    for (const message of picked) {
+      const clipped =
+        message.content.length > maxMessageChars
+          ? `${message.content.slice(0, maxMessageChars)}…`
+          : message.content;
+      if (clipped.length < message.content.length) {
+        anyTruncated = true;
+      }
+      const redacted = redactTranscriptText(clipped);
+      redactedCount += redacted.redactedCount;
+      messages.push({ role: message.role, content: redacted.text });
+      lines.push('', `### ${message.role}`, '', redacted.text);
+    }
+    entries.push({
+      sessionId: source.sessionId,
+      label,
+      exists: true,
+      archived: source.archived === true,
+      messageCount:
+        source.messageCount !== undefined ? source.messageCount : visible.length,
+      messages,
+      truncated: entryTruncated,
+    });
+    blocks.push(lines.join('\n'));
+  }
+  let text = blocks.join('\n\n');
+  if (text.length > maxChars) {
+    text = `${text.slice(0, Math.max(0, maxChars - 1))}…`;
+    anyTruncated = true;
+  }
+  return {
+    references: entries,
+    text,
+    truncated: anyTruncated,
+    byteLength: Buffer.byteLength(text, 'utf8'),
+    redactedCount,
+  };
 }
 
 /** 解析 Markdown mention 与裸 canonical URI；返回可读文本与按出现顺序的结构化引用 */

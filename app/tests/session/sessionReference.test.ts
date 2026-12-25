@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import {
+  buildSessionReferenceContext,
   decodeSessionReferenceUri,
   encodeSessionReferenceUri,
   formatSessionReferenceMention,
@@ -43,6 +44,53 @@ describe('跨会话引用 URI 与 mention 解析', () => {
       text: '无引用文本 @user',
       references: [],
     });
+  });
+
+  it('构建引用会话上下文：脱敏、缺失会话、消息预算与字符预算裁剪', () => {
+    const context = buildSessionReferenceContext(
+      [
+        {
+          sessionId: 's-a',
+          label: '会话 A',
+          exists: true,
+          messages: [
+            { role: 'system', content: 'internal' },
+            { role: 'user', content: 'old question' },
+            { role: 'assistant', content: 'answer' },
+            { role: 'user', content: 'latest sk-secret123456789' },
+          ],
+        },
+        { sessionId: 's-missing', exists: false, messages: [] },
+      ],
+      { maxMessagesPerSession: 2, maxMessageChars: 200, maxChars: 5000 }
+    );
+    expect(context.redactedCount).toBe(1);
+    expect(context.text).toContain('会话 A');
+    expect(context.text).not.toContain('sk-secret123456789');
+    expect(context.text).not.toContain('internal');
+    expect(context.text).toContain('[REDACTED]');
+    expect(context.text).toContain('s-missing');
+    expect(context.text).toContain('[not found]');
+    expect(context.references[0].messages).toEqual([
+      { role: 'assistant', content: 'answer' },
+      { role: 'user', content: 'latest [REDACTED]' },
+    ]);
+    expect(context.references[0].truncated).toBe(true);
+    expect(context.references[1].exists).toBe(false);
+    expect(context.truncated).toBe(true);
+
+    const tiny = buildSessionReferenceContext(
+      [
+        {
+          sessionId: 's-a',
+          exists: true,
+          messages: [{ role: 'user', content: 'hello world' }],
+        },
+      ],
+      { maxChars: 20 }
+    );
+    expect(tiny.text.length).toBeLessThanOrEqual(20);
+    expect(tiny.truncated).toBe(true);
   });
 
   it('非法 mention URI 抛错', () => {

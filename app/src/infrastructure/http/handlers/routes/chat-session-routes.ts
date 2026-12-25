@@ -100,6 +100,9 @@ import {
 import {
   handleCancelSessionInput,
   handleGetSessionInputQueue,
+  handleReorderSessionInputs,
+  handleStartSessionInput,
+  handleUpdateSessionInput,
 } from '../session-input-queue-handler';
 // 2026-12-05（会话工作目录显示与修改）：生效工作目录只读快照
 import { handleGetSessionWorkspace } from '../session-workspace-handlers';
@@ -668,7 +671,7 @@ async function dispatchSessionObservabilityRoutes(
     await handleGetSessionLineage(handlerCtx, req, res, sid);
     return true;
   }
-  // 2026-12-25：运行中输入队列查询/取消
+  // 2026-12-25：运行中输入队列查询/编辑/重排/提前开始/取消
   if (method === 'GET' && url.match(/^\/v1\/sessions\/(.+)\/input-queue$/)) {
     const sid = requireSessionId(
       url,
@@ -678,6 +681,56 @@ async function dispatchSessionObservabilityRoutes(
     if (sid === null) return true;
     await handleGetSessionInputQueue(handlerCtx, req, res, sid);
     return true;
+  }
+  if (
+    method === 'POST' &&
+    url.match(/^\/v1\/sessions\/(.+)\/input-queue\/reorder$/)
+  ) {
+    const sid = requireSessionId(
+      url,
+      /^\/v1\/sessions\/(.+)\/input-queue\/reorder$/,
+      res
+    );
+    if (sid === null) return true;
+    await handleReorderSessionInputs(handlerCtx, req, res, sid);
+    return true;
+  }
+  {
+    const startMatch = url.match(
+      /^\/v1\/sessions\/([^/?]+)\/input-queue\/([^/?]+)\/start(?:\?.*)?$/
+    );
+    if (method === 'POST' && startMatch) {
+      const sid = decodeURIComponent(startMatch[1]);
+      if (!isValidSessionIdFormat(sid)) {
+        sendInvalidSessionId(res, sid);
+        return true;
+      }
+      await handleStartSessionInput(
+        handlerCtx,
+        req,
+        res,
+        sid,
+        decodeURIComponent(startMatch[2])
+      );
+      return true;
+    }
+    const itemMatch = url.match(
+      /^\/v1\/sessions\/([^/?]+)\/input-queue\/([^/?]+)(?:\?.*)?$/
+    );
+    if (itemMatch && (method === 'PATCH' || method === 'DELETE')) {
+      const sid = decodeURIComponent(itemMatch[1]);
+      if (!isValidSessionIdFormat(sid)) {
+        sendInvalidSessionId(res, sid);
+        return true;
+      }
+      const inputId = decodeURIComponent(itemMatch[2]);
+      if (method === 'PATCH') {
+        await handleUpdateSessionInput(handlerCtx, req, res, sid, inputId);
+      } else {
+        await handleCancelSessionInput(handlerCtx, req, res, sid, inputId);
+      }
+      return true;
+    }
   }
   if (method === 'DELETE' && url.match(/^\/v1\/sessions\/(.+)\/steer\/(.+)$/)) {
     const match = url.match(/^\/v1\/sessions\/(.+)\/steer\/(.+)$/);

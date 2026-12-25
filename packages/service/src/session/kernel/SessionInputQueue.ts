@@ -18,18 +18,31 @@ export interface QueuedSessionInput {
   seq: number;
   admittedSeq?: number;
   idempotencyKey?: string;
+  /** 2026-12-25：队列顺序（缺省按 seq）；reorder/start 可调整 */
+  order?: number;
 }
 
 const VALID_STATUSES: ReadonlySet<string> = new Set(
   Object.values(SESSION_INPUT_STATUS)
 );
+const VALID_QUEUE_OPERATIONS: ReadonlySet<string> = new Set([
+  'update',
+  'reorder',
+  'start',
+]);
 
 export function validateQueueTransition(
   previous: SessionInputStatus | undefined,
-  next: SessionInputStatus
+  next: SessionInputStatus,
+  operation?: string
 ): boolean {
   if (next === SESSION_INPUT_STATUS.queued) {
-    return previous === undefined;
+    if (previous === undefined) return true;
+    return (
+      previous === SESSION_INPUT_STATUS.queued &&
+      operation !== undefined &&
+      VALID_QUEUE_OPERATIONS.has(operation)
+    );
   }
   if (previous !== SESSION_INPUT_STATUS.queued) return false;
   return (
@@ -53,8 +66,13 @@ export function deriveSessionInputQueue(
     const statusRaw = typeof data.status === 'string' ? data.status : '';
     if (!inputId || !VALID_STATUSES.has(statusRaw)) continue;
     const status = statusRaw as SessionInputStatus;
+    const operation =
+      typeof data.operation === 'string' &&
+      VALID_QUEUE_OPERATIONS.has(data.operation)
+        ? data.operation
+        : undefined;
     const existing = byId.get(inputId);
-    if (!validateQueueTransition(existing?.status, status)) continue;
+    if (!validateQueueTransition(existing?.status, status, operation)) continue;
     const text =
       typeof data.message === 'string'
         ? data.message
@@ -67,6 +85,12 @@ export function deriveSessionInputQueue(
       typeof data.createdAt === 'number'
         ? data.createdAt
         : (existing?.createdAt ?? ev.time);
+    const order =
+      typeof data.order === 'number' &&
+      Number.isFinite(data.order) &&
+      Number.isInteger(data.order)
+        ? data.order
+        : existing?.order;
     byId.set(inputId, {
       inputId,
       text,
@@ -84,9 +108,12 @@ export function deriveSessionInputQueue(
         : existing?.idempotencyKey
           ? { idempotencyKey: existing.idempotencyKey }
           : {}),
+      ...(order !== undefined ? { order } : {}),
     });
   }
-  return [...byId.values()];
+  return [...byId.values()].sort(
+    (a, b) => (a.order ?? a.seq) - (b.order ?? b.seq) || a.seq - b.seq
+  );
 }
 
 export function nextQueuedInput(
@@ -108,4 +135,81 @@ export function findQueuedInputByIdempotencyKey(
       (item) => item.idempotencyKey === idempotencyKey
     ) ?? null
   );
+}
+
+export type QueueOperationFailure = 'not_found' | 'not_queued' | 'invalid_order';
+
+export function planSessionInputUpdate(
+  events: readonly LiriEvent[],
+  inputId: string,
+  text: string
+): { ok: true; item: QueuedSessionInput; data: Record<string, unknown> } | { ok: false; reason: QueueOperationFailure } {
+  const trimmed = text.trim();
+  const item = deriveSessionInputQueue(events).find((i) => i.inputId === inputId);
+  if (!item) return { ok: false, reason: 'not_found' };
+  if (item.status !== SESSION_INPUT_STATUS.queued) {
+    return { ok: false, reason: 'not_queued' };
+  }
+  if (trimmed.length === 0) return { ok: false, reason: 'invalid_order' };
+  return {
+    ok: true,
+    item,
+    data: {
+      message: trimmed,
+      text: trimmed,
+      source: item.source,
+      inputId: item.inputId,
+      status: SESSION_INPUT_STATUS.queued,
+      operation: 'update',
+      createdAt: item.createdAt,
+      ...(item.idempotencyKey ? { idempotencyKey: item.idempotencyKey } : {}),
+      ...(item.order !== undefined ? { order: item.order } : {}),
+    },
+  };
+}
+
+export function planSessionInputReorder(
+  events: readonly LiriEvent[],
+  inputIds: readonly string[]
+):
+  | { ok: true; items: QueuedSessionInput[]; updates: Array<{ inputId: string; order: number }> }
+  | { ok: false; reason: QueueOperationFailure } {
+  const queued = deriveSessionInputQueue(events).filter(
+    (item) => item.status === SESSION_INPUT_STATUS.queued
+  );
+  const queuedIds = new Set(queued.map((item) => item.inputId));
+  const unique = new Set(inputIds);
+  if (
+    inputIds.length !== queued.length ||
+    unique.size !== inputIds.length ||
+    inputIds.some((id) => !queuedIds.has(id))
+  ) {
+    return { ok: false, reason: 'invalid_order' };
+  }
+  return {
+    ok: true,
+    items: queued,
+    updates: inputIds.map((inputId, index) => ({ inputId, order: index })),
+  };
+}
+
+export function planSessionInputStart(
+  events: readonly LiriEvent[],
+  inputId: string
+):
+  | { ok: true; item: QueuedSessionInput; queued: QueuedSessionInput[] }
+  | { ok: false; reason: QueueOperationFailure } {
+  const all = deriveSessionInputQueue(events);
+  const item = all.find((i) => i.inputId === inputId);
+  if (!item) return { ok: false, reason: 'not_found' };
+  if (item.status !== SESSION_INPUT_STATUS.queued) {
+    return { ok: false, reason: 'not_queued' };
+  }
+  return {
+    ok: true,
+    item,
+    queued: all.filter(
+      (i) => i.status === SESSION_INPUT_STATUS.queued && i.inputId !== inputId
+    ),
+  };
 }

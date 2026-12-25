@@ -18,9 +18,14 @@ import { downloadVisionText, visionResultToText } from "./visionResultText";
 interface Props {
   data: Record<string, unknown>;
   toolName?: string;
+  onSeekTimestamp?: (seconds: number) => void;
 }
 
-export default function VisionResultCard({ data, toolName }: Props) {
+export default function VisionResultCard({
+  data,
+  toolName,
+  onSeekTimestamp,
+}: Props) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
 
@@ -53,7 +58,9 @@ export default function VisionResultCard({ data, toolName }: Props) {
     toolName === "video_analysis" ||
     (data.summary !== undefined && data.frames !== undefined)
   ) {
-    content = <VideoAnalysisResult data={data} />;
+    content = (
+      <VideoAnalysisResult data={data} onSeekTimestamp={onSeekTimestamp} />
+    );
   } else {
     content = <AnalysisResultCard data={data} />;
   }

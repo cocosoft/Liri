@@ -512,6 +512,21 @@ describe('视觉能力域边界（R49）', () => {
     expect(card).toContain('image.downloadResult');
   });
 
+  it('视频分析逐帧时间戳可在媒体工作台跳转播放', () => {
+    const result = read(
+      'client/src/components/vision/analysis/VideoAnalysisResult.tsx'
+    );
+    expect(result).toContain('onSeekTimestamp');
+    expect(result).toContain('image.videoSeekTo');
+    expect(
+      read('client/src/components/views/media/VideoPlayer.tsx')
+    ).toContain('seekRequest');
+    const page = read('client/src/components/views/MediaPage.tsx');
+    expect(page).toContain('videoSeek');
+    expect(page).toContain('onSeekTimestamp');
+    expect(page).toContain('seekRequest={videoSeek}');
+  });
+
   it('媒体对比模式支持 AI 对比/相似度分析', () => {
     const page = read('client/src/components/views/MediaPage.tsx');
     expect(page).toContain('handleCompareAnalysis');

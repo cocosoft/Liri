@@ -1493,6 +1493,7 @@ const zhSettings = {
     workerUnreachable: "不可达",
     videoAnalysis: "视频分析",
     videoFrames: "逐帧分析",
+    videoSeekTo: "跳转到该时间",
     videoFrameCount: "成功分析帧数",
     videoAnalysisFailed: "视频分析失败",
     diagnosticsComplete: "视觉能力诊断完成",

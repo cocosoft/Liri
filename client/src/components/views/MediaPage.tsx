@@ -224,6 +224,10 @@ function MediaPage() {
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [videoDialogOpen, setVideoDialogOpen] = useState(false);
   const [imageDialogOpen, setImageDialogOpen] = useState(false);
+  const [videoSeek, setVideoSeek] = useState<{
+    time: number;
+    seq: number;
+  } | null>(null);
   const [batchDialogOpen, setBatchDialogOpen] = useState(false);
   const [imageMeta, setImageMeta] = useState<ImageMetadata | null>(null);
   const [analyzingImage, setAnalyzingImage] = useState(false);
@@ -666,9 +670,10 @@ function MediaPage() {
     // analyzingImage 仅作并发守卫，非依赖数据
   }, [selectedId, galleryItems, imageMeta, addToast, t]);
 
-  // 切换选中项时清空上一个媒体项的分析结果
+  // 切换选中项时清空上一个媒体项的分析结果与跳转请求
   useEffect(() => {
     setMediaAnalysis(null);
+    setVideoSeek(null);
   }, [selectedId]);
 
   /** 图片分析：取图片绝对路径 → image_analysis(action) → 共享结果卡片 */
@@ -1457,6 +1462,7 @@ function MediaPage() {
                     <VideoPlayer
                       src={selectedItem.url}
                       onMetaLoaded={(meta) => setVideoMeta(meta)}
+                      seekRequest={videoSeek}
                     />
                   ) : (
                     <img
@@ -1684,6 +1690,15 @@ function MediaPage() {
                     <VisionResultCard
                       data={mediaAnalysis.data}
                       toolName={mediaAnalysis.toolName}
+                      onSeekTimestamp={
+                        selectedItem.type === "video"
+                          ? (seconds) =>
+                              setVideoSeek((prev) => ({
+                                time: seconds,
+                                seq: (prev?.seq ?? 0) + 1,
+                              }))
+                          : undefined
+                      }
                     />
                   </div>
                 )}

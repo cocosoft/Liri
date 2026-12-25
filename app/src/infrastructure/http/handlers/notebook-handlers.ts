@@ -294,9 +294,7 @@ async function rotateNoteAuditIfNeeded(auditPath: string): Promise<void> {
     const info = await stat(auditPath);
     if (info.size <= NOTE_AUDIT_MAX_BYTES) return;
     const raw = await readFile(auditPath, 'utf8');
-    const lines = raw
-      .split(/\r?\n/)
-      .filter((line) => line.trim().length > 0);
+    const lines = raw.split(/\r?\n/).filter((line) => line.trim().length > 0);
     const kept = lines.slice(-NOTE_AUDIT_KEEP_LINES);
     await writeFile(
       auditPath,
@@ -1635,6 +1633,26 @@ export async function handleListNoteAudit(
   }
 }
 
+async function countStoredSnapshots(): Promise<number> {
+  if (!existsSync(snapshotsRoot())) return 0;
+  let total = 0;
+  try {
+    const dirs = await readdir(snapshotsRoot(), { withFileTypes: true });
+    for (const dir of dirs) {
+      if (!dir.isDirectory()) continue;
+      try {
+        const files = await readdir(path.join(snapshotsRoot(), dir.name));
+        total += files.filter((name) => name.endsWith('.json')).length;
+      } catch {
+        // @ignore-catch — 单个笔记的快照目录不可读跳过
+      }
+    }
+  } catch {
+    // @ignore-catch — 快照根目录不可读按 0 计
+  }
+  return total;
+}
+
 export async function handleListNotebookStats(
   _req: http.IncomingMessage,
   res: http.ServerResponse
@@ -1652,6 +1670,7 @@ export async function handleListNotebookStats(
       byScope[note.scope] = (byScope[note.scope] ?? 0) + 1;
     }
     const trash = await listTrashItems();
+    const snapshots = await countStoredSnapshots();
     writeJson(res, 200, {
       stats: {
         total: all.length,
@@ -1659,6 +1678,8 @@ export async function handleListNotebookStats(
         bySource,
         byScope,
         trashed: trash.length,
+        snapshots,
+        autoNotes: bySource['auto-memory'] ?? 0,
       },
     });
   } catch (err) {

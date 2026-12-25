@@ -1174,6 +1174,7 @@ const enWorkspace = {
     scopeSession: "Session",
     exportMd: "Export Markdown",
     tagsPlaceholder: "Tags (comma separated, e.g. work, important)",
+    tagAll: "All tags",
     rename: "Rename",
     renamePrompt: "Enter a new note title (renames the Markdown file)",
     renamed: "Note renamed",

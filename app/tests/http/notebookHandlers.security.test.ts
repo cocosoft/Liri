@@ -935,6 +935,12 @@ describe('笔记并发/快照/回收站（Task 3）', () => {
     expect(stats.byScope['session']).toBeGreaterThanOrEqual(1);
     expect(typeof stats.byFormat['notebook']).toBe('number');
     expect(typeof stats.trashed).toBe('number');
+    expect(typeof (stats as unknown as { snapshots?: number }).snapshots).toBe(
+      'number'
+    );
+    expect(typeof (stats as unknown as { autoNotes?: number }).autoNotes).toBe(
+      'number'
+    );
   });
 
   it('标签：笔记与 Markdown frontmatter 可读写并支持 tag 过滤；审计日志可查询', async () => {

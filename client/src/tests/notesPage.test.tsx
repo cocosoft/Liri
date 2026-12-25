@@ -152,6 +152,19 @@ describe("NotesPage", () => {
     });
   });
 
+  it("按标签筛选会带 tag 重新拉取列表", async () => {
+    render(<NotesPage />);
+    await waitFor(() => {
+      expect(screen.getByTestId("notebook-note-note-1")).toBeInTheDocument();
+    });
+    fireEvent.change(screen.getByTestId("notes-tag-filter"), {
+      target: { value: "工作" },
+    });
+    await waitFor(() => {
+      expect(mocks.listNotes).toHaveBeenCalledWith({ tag: "工作" });
+    });
+  });
+
   it("409 冲突展示横幅，点击加载服务器版本恢复服务端内容", async () => {
     const serverNote = {
       ...baseNote,

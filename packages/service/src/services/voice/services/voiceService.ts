@@ -1168,15 +1168,16 @@ export class VoiceService {
     // 3.8/P1-3：按 Provider 优先级排序（成本低优先），同优先级内按健康评分降序
     const priority = TTSRegistry.getProviderPriority();
     const scored = providers
-      .map((name) => ({ name, health: this.getProviderHealth(name) }))
-      .filter(
-        (
-          entry
-        ): entry is {
-          name: string;
-          health: import('../models/types').ProviderHealth;
-        } => entry.health !== null
-      )
+      .map((name) => {
+        const health = this.getProviderHealth(name) ?? {
+          providerName: name,
+          circuitState: 'closed' as const,
+          failureRate: 0,
+          avgLatency: 0,
+          score: 100,
+        };
+        return { name, health };
+      })
       .sort((a, b) => {
         const rankA = priority.indexOf(a.name);
         const rankB = priority.indexOf(b.name);

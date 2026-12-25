@@ -96,7 +96,73 @@ describe('PCMAudioPlayer', () => {
   });
 });
 
+function wavWithSamples(
+  sampleRate: number,
+  samples: number,
+  channels = 1
+): Buffer {
+  const pcm = Buffer.alloc(samples * channels * 2);
+  for (let i = 0; i < samples * channels; i++) {
+    pcm.writeInt16LE(1000, i * 2);
+  }
+  const header = Buffer.alloc(44);
+  header.write('RIFF', 0, 'ascii');
+  header.writeUInt32LE(36 + pcm.length, 4);
+  header.write('WAVE', 8, 'ascii');
+  header.write('fmt ', 12, 'ascii');
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(channels, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(sampleRate * channels * 2, 28);
+  header.writeUInt16LE(channels * 2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write('data', 36, 'ascii');
+  header.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([header, pcm]);
+}
+
 describe('PlaybackManager', () => {
+  it('24kHz WAV 播放时重采样到配置的 16kHz', async () => {
+    const captured: Buffer[] = [];
+    const playSpy = spyOn(
+      PCMAudioPlayer.prototype,
+      'play'
+    ).mockImplementation(async (pcm: Buffer) => {
+      captured.push(pcm);
+    });
+    const pm = new PlaybackManager({
+      sampleRate: 16000,
+      channels: 1,
+      bitsPerSample: 16,
+    });
+    await pm.play(wavWithSamples(24000, 2400), 'wav');
+    playSpy.mockRestore();
+
+    expect(captured).toHaveLength(1);
+    // 2400 samples @24k → 1600 samples @16k = 3200 bytes
+    expect(captured[0]!.length).toBe(3200);
+  });
+
+  it('pcm 格式不误剥 44 字节头', async () => {
+    const captured: Buffer[] = [];
+    const playSpy = spyOn(
+      PCMAudioPlayer.prototype,
+      'play'
+    ).mockImplementation(async (pcm: Buffer) => {
+      captured.push(pcm);
+    });
+    const pm = new PlaybackManager({
+      sampleRate: 16000,
+      channels: 1,
+      bitsPerSample: 16,
+    });
+    await pm.play(Buffer.alloc(100, 1), 'pcm');
+    playSpy.mockRestore();
+
+    expect(captured[0]!.length).toBe(100);
+  });
+
   it('stop 委托给 PCMAudioPlayer，destroy 关闭播放器', () => {
     const stopSpy = spyOn(PCMAudioPlayer.prototype, 'stop').mockImplementation(
       () => {}

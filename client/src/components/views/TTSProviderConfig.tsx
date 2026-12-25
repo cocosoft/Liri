@@ -6,8 +6,9 @@ import { useTranslation } from "react-i18next";
  *
  * 根据 Provider 类型 switch/case 条件渲染不同配置项：
  *   - OpenAI：apiKey、model
- *   - Piper：executablePath、modelPath
- *   - Edge / Command：零配置提示
+ *   - Edge：voice、rate、pitch
+ *   - Piper：defaultVoice、defaultSpeed、timeoutMs
+ *   - Command：零配置提示
  */
 
 /** Provider 配置字段 */
@@ -102,6 +103,57 @@ function TTSProviderConfig({
       );
     }
 
+    case "edgetts":
+    case "edge": {
+      return (
+        <div className="space-y-3 p-3 bg-gray-50 dark:bg-gray-700/30 rounded">
+          <div>
+            <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
+              {t("tts.voice")}
+            </label>
+            <input
+              type="text"
+              value={config.voice || ""}
+              onChange={(e) => handleChange("voice", e.target.value)}
+              placeholder="zh-CN-XiaoxiaoNeural"
+              className="w-full rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-3 py-1.5 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
+              {t("tts.rate")}
+            </label>
+            <input
+              type="text"
+              value={config.rate || ""}
+              onChange={(e) => handleChange("rate", e.target.value)}
+              placeholder="+0%"
+              className="w-full rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-3 py-1.5 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
+              {t("tts.pitch")}
+            </label>
+            <input
+              type="text"
+              value={config.pitch || ""}
+              onChange={(e) => handleChange("pitch", e.target.value)}
+              placeholder="+0Hz"
+              className="w-full rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-3 py-1.5 text-sm"
+            />
+          </div>
+          <button
+            onClick={handleSave}
+            disabled={saving}
+            className="px-3 py-1.5 bg-blue-600 text-white rounded text-xs hover:bg-blue-700 disabled:opacity-50"
+          >
+            {saving ? t("tts.saving") : t("tts.saveConfig")}
+          </button>
+        </div>
+      );
+    }
+
     case "pipertts":
     case "piper": {
       return (
@@ -156,12 +208,10 @@ function TTSProviderConfig({
       );
     }
 
-    case "edgetts":
-    case "edge":
     case "commandtts":
     case "command":
     default: {
-      // Edge / Command 等零配置 Provider，或未知 Provider
+      // Command 等零配置 Provider，或未知 Provider
       return (
         <div className="p-3 bg-gray-50 dark:bg-gray-700/30 rounded text-sm text-gray-500 dark:text-gray-400">
           {t("tts.noExtraConfig")}

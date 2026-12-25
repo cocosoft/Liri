@@ -33,7 +33,7 @@ describe('前后端语音契约（静态守门）', () => {
     const ui = read('client/src/components/views/TTSProviderConfig.tsx');
     const piperBlock = ui.slice(
       ui.indexOf('case "piper":'),
-      ui.indexOf('case "edgetts"')
+      ui.indexOf('case "commandtts"')
     );
     expect(piperBlock).toContain('defaultVoice');
     expect(piperBlock).toContain('defaultSpeed');
@@ -51,6 +51,26 @@ describe('前后端语音契约（静态守门）', () => {
     expect(whitelistLine).toContain('defaultVoice');
     expect(whitelistLine).toContain('defaultSpeed');
     expect(whitelistLine).toContain('timeoutMs');
+  });
+
+  it('Edge 配置表单字段与后端白名单一致（voice/rate/pitch）', () => {
+    const ui = read('client/src/components/views/TTSProviderConfig.tsx');
+    const edgeBlock = ui.slice(
+      ui.indexOf('case "edge":'),
+      ui.indexOf('case "pipertts"')
+    );
+    expect(edgeBlock).toContain('voice');
+    expect(edgeBlock).toContain('rate');
+    expect(edgeBlock).toContain('pitch');
+    const handler = read(
+      'app/src/infrastructure/http/handlers/voice-handlers.ts'
+    );
+    const whitelistLine = handler.split('\n').find((line) =>
+      line.includes('edge: [')
+    );
+    expect(whitelistLine).toContain('voice');
+    expect(whitelistLine).toContain('rate');
+    expect(whitelistLine).toContain('pitch');
   });
 
   it('聊天自动 TTS 透传设置中的 voiceId', () => {

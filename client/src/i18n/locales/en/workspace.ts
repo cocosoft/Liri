@@ -52,6 +52,7 @@ const enWorkspace = {
     voice: "Voice",
     model: "Model",
     speed: "Speed",
+    rate: "Speech Rate (SSML rate)",
     pitch: "Pitch",
     volume: "Volume",
     play: "Play",
@@ -760,6 +761,7 @@ const enWorkspace = {
     batchSearchPlaceholder: "Search results…",
     batchNoMatches: "No matching results",
     batchClear: "Clear history",
+    batchCopyAll: "Copy all",
     lastAnalysisView: "View last analysis",
     batchStatus: {
       pending: "Pending",

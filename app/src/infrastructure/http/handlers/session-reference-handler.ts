@@ -92,12 +92,14 @@ export async function handleGetSessionReferenceContext(
         continue;
       }
       const metadata = session.metadata as Record<string, unknown> | undefined;
+      const topArchivedAt = (session as { archivedAt?: unknown }).archivedAt;
       const archived = isArchivedGlobalSearchSession({
         id: session.id,
-        archivedAt:
-          typeof metadata?.archivedAt === 'string'
-            ? metadata.archivedAt
-            : undefined,
+        ...(topArchivedAt !== undefined
+          ? { archivedAt: topArchivedAt }
+          : typeof metadata?.archivedAt === 'string'
+            ? { archivedAt: metadata.archivedAt }
+            : {}),
         ...(metadata ? { metadata } : {}),
       });
       const { messages } = await coreAPI.getSessionMessages(sessionId, {
@@ -179,12 +181,14 @@ export async function handleResolveSessionReferences(
         };
       }
       const metadata = session.metadata as Record<string, unknown> | undefined;
+      const topArchivedAt = (session as { archivedAt?: unknown }).archivedAt;
       const archived = isArchivedGlobalSearchSession({
         id: session.id,
-        archivedAt:
-          typeof metadata?.archivedAt === 'string'
-            ? metadata.archivedAt
-            : undefined,
+        ...(topArchivedAt !== undefined
+          ? { archivedAt: topArchivedAt }
+          : typeof metadata?.archivedAt === 'string'
+            ? { archivedAt: metadata.archivedAt }
+            : {}),
         ...(metadata ? { metadata } : {}),
       });
       const moduleType =

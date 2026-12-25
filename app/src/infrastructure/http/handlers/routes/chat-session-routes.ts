@@ -88,6 +88,10 @@ import { handleRevertSessionTurn } from '../session-turn-revert-handler';
 import { handleImportExternalSession } from '../session-external-import-handler';
 import { handleSearchSessionOccurrences } from '../session-search-occurrences-handler';
 import {
+  handleListRecoveryCandidates,
+  handleSetRecoveryDecision,
+} from '../session-recovery-handler';
+import {
   handleDeleteSessionAttachment,
   handleFindSessionAttachmentOwners,
   handleListSessionAttachments,
@@ -503,6 +507,27 @@ async function dispatchSessionAuxiliaryObservabilityRoutes(
   handlerCtx: HandlerCtx
 ): Promise<boolean> {
   const method = req.method || 'GET';
+  if (
+    method === 'GET' &&
+    url.match(/^\/v1\/sessions\/recovery\/candidates(\?.*)?$/)
+  ) {
+    await handleListRecoveryCandidates(handlerCtx, req, res);
+    return true;
+  }
+  {
+    const decisionMatch = url.match(
+      /^\/v1\/sessions\/([^/?]+)\/recovery-decision(?:\?.*)?$/
+    );
+    if (method === 'POST' && decisionMatch) {
+      const sid = decodeURIComponent(decisionMatch[1]);
+      if (!isValidSessionIdFormat(sid)) {
+        sendInvalidSessionId(res, sid);
+        return true;
+      }
+      await handleSetRecoveryDecision(handlerCtx, req, res, sid);
+      return true;
+    }
+  }
   if (
     method === 'GET' &&
     url.match(/^\/v1\/sessions\/attachments\/owners(\?.*)?$/)

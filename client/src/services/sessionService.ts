@@ -479,6 +479,90 @@ export const sessionService = {
 
   ...sessionAttachmentService,
 
+  /** 2026-12-25：崩溃恢复候选列表（含策略决策） */
+  listRecoveryCandidates: (): Promise<{
+    candidates: Array<{
+      sessionId: string;
+      title?: string;
+      checkpointId: string;
+      checkpointCreatedAt: number;
+      phase: string;
+      stopType: string;
+      age: number;
+      mode: "resume" | "ask" | "off";
+      attempts: number;
+      settled: boolean;
+      decision: { action: "resume" | "ask" | "skip"; reason: string };
+    }>;
+  }> => {
+    return getOTelTracing().asyncWrap(
+      "services:session:recoveryCandidates",
+      async () => {
+        const res = await apiHttp.get<{
+          candidates: Array<{
+            sessionId: string;
+            title?: string;
+            checkpointId: string;
+            checkpointCreatedAt: number;
+            phase: string;
+            stopType: string;
+            age: number;
+            mode: "resume" | "ask" | "off";
+            attempts: number;
+            settled: boolean;
+            decision: { action: "resume" | "ask" | "skip"; reason: string };
+          }>;
+        }>(ENDPOINTS.session.recoveryCandidates);
+        if (!res.ok || !res.data) {
+          throw new Error(res.error?.message || "读取恢复候选失败");
+        }
+        return res.data;
+      },
+    );
+  },
+
+  /** 2026-12-25：人工设置恢复策略/重置崩溃循环计数/标记已收尾 */
+  setRecoveryDecision: (
+    sessionId: string,
+    input: {
+      mode?: "resume" | "ask" | "off";
+      resetAttempts?: boolean;
+      settled?: boolean;
+      expectedMetadataRevision?: number;
+    },
+  ): Promise<{
+    ok: boolean;
+    sessionId: string;
+    state: {
+      mode: "resume" | "ask" | "off";
+      attempts: number;
+      lastAttemptAt?: number;
+      settled: boolean;
+    };
+    metadataRevision: number;
+  }> => {
+    return getOTelTracing().asyncWrap(
+      "services:session:recoveryDecision",
+      async () => {
+        const res = await apiHttp.post<{
+          ok: boolean;
+          sessionId: string;
+          state: {
+            mode: "resume" | "ask" | "off";
+            attempts: number;
+            lastAttemptAt?: number;
+            settled: boolean;
+          };
+          metadataRevision: number;
+        }>(ENDPOINTS.session.recoveryDecision(sessionId), input);
+        if (!res.ok || !res.data) {
+          throw new Error(res.error?.message || "设置恢复决策失败");
+        }
+        return res.data;
+      },
+    );
+  },
+
   /** 2026-12-26：会话内 occurrence 级查找（匹配区间 + turn/message 锚点） */
   searchSessionOccurrences: (
     sessionId: string,

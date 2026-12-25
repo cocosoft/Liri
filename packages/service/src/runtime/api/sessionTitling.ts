@@ -491,6 +491,9 @@ export class SessionTitling {
         | null;
       /** 2026-12-25：崩溃恢复策略（resume|ask|off） */
       autoResumeMode?: 'resume' | 'ask' | 'off';
+      autoResumeAttempts?: number;
+      autoResumeLastAttemptAt?: number;
+      autoResumeSettled?: boolean;
     }
   ): Promise<void> {
     // 2026-11-11：自主度 × 权限档一致性 —— **写入口唯一拦截点**，且必须早于任何
@@ -616,6 +619,12 @@ export class SessionTitling {
         session.metadata.attachments = meta.attachments;
       if (meta.autoResumeMode !== undefined)
         session.metadata.autoResumeMode = meta.autoResumeMode;
+      if (meta.autoResumeAttempts !== undefined)
+        session.metadata.autoResumeAttempts = meta.autoResumeAttempts;
+      if (meta.autoResumeLastAttemptAt !== undefined)
+        session.metadata.autoResumeLastAttemptAt = meta.autoResumeLastAttemptAt;
+      if (meta.autoResumeSettled !== undefined)
+        session.metadata.autoResumeSettled = meta.autoResumeSettled;
       if (shouldTouchUpdatedAt) session.updatedAt = new Date();
     }
 
@@ -674,6 +683,13 @@ export class SessionTitling {
             storedSession.metadata.attachments = meta.attachments;
           if (meta.autoResumeMode !== undefined)
             storedSession.metadata.autoResumeMode = meta.autoResumeMode;
+          if (meta.autoResumeAttempts !== undefined)
+            storedSession.metadata.autoResumeAttempts = meta.autoResumeAttempts;
+          if (meta.autoResumeLastAttemptAt !== undefined)
+            storedSession.metadata.autoResumeLastAttemptAt =
+              meta.autoResumeLastAttemptAt;
+          if (meta.autoResumeSettled !== undefined)
+            storedSession.metadata.autoResumeSettled = meta.autoResumeSettled;
           if (meta.expectedMetadataRevision !== undefined && nextRevision === undefined) {
             assertMetadataRevision(
               meta.expectedMetadataRevision,

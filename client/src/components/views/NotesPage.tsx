@@ -96,6 +96,7 @@ export default function NotesPage() {
   const [trashItems, setTrashItems] = useState<TrashNoteMeta[] | null>(null);
   const [panelBusy, setPanelBusy] = useState(false);
   const [scopeFilter, setScopeFilter] = useState<NoteScope | "">("");
+  const [tagFilter, setTagFilter] = useState("");
   const [tagsText, setTagsText] = useState("");
   const [baselineTagsText, setBaselineTagsText] = useState("");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -179,8 +180,11 @@ export default function NotesPage() {
     setLoading(true);
     setError(null);
     try {
+      const params: { scope?: NoteScope; tag?: string } = {};
+      if (scopeFilter) params.scope = scopeFilter;
+      if (tagFilter) params.tag = tagFilter;
       const list = await notebookService.listNotes(
-        scopeFilter ? { scope: scopeFilter } : undefined,
+        Object.keys(params).length > 0 ? params : undefined,
       );
       let merged = list;
       try {
@@ -217,7 +221,7 @@ export default function NotesPage() {
     } finally {
       setLoading(false);
     }
-  }, [scopeFilter]);
+  }, [scopeFilter, tagFilter]);
 
   const openMarkdownPath = useCallback(
     async (rawPath: string) => {
@@ -319,7 +323,7 @@ export default function NotesPage() {
     let cancelled = false;
     const timer = setTimeout(() => {
       void notebookService
-        .searchNotes(q, scopeFilter || undefined)
+        .searchNotes(q, scopeFilter || undefined, tagFilter || undefined)
         .then((hits) => {
           if (!cancelled) setSearchHits(hits);
         })
@@ -336,7 +340,15 @@ export default function NotesPage() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [search, scopeFilter]);
+  }, [search, scopeFilter, tagFilter]);
+
+  const availableTags = useMemo(() => {
+    const tags = new Set<string>();
+    for (const note of notes) {
+      for (const tag of note.tags ?? []) tags.add(tag);
+    }
+    return Array.from(tags).sort((a, b) => a.localeCompare(b));
+  }, [notes]);
 
   const filteredNotes = useMemo<NotebookSearchHit[]>(() => {
     const rawQuery = search.trim();
@@ -648,6 +660,26 @@ export default function NotesPage() {
     }
   };
 
+  const handleClearTrash = async () => {
+    if (panelBusy) return;
+    if (!window.confirm(t("notebookNotes.confirmClearTrash"))) return;
+    setPanelBusy(true);
+    setError(null);
+    try {
+      await notebookService.purgeTrash();
+      setTrashItems([]);
+      toastInfo(t("notebookNotes.trashCleared"));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      handleClientError(e, {
+        module: "views:NotesPage",
+        action: "clearTrash",
+      });
+    } finally {
+      setPanelBusy(false);
+    }
+  };
+
   const handleRestoreTrash = async (trashId: string) => {
     if (panelBusy) return;
     setPanelBusy(true);
@@ -888,6 +920,20 @@ export default function NotesPage() {
                 {t("notebookNotes.scopeWorkspace")}
               </option>
               <option value="session">{t("notebookNotes.scopeSession")}</option>
+            </select>
+            <select
+              value={tagFilter}
+              onChange={(e) => setTagFilter(e.target.value)}
+              data-testid="notes-tag-filter"
+              aria-label={t("notebookNotes.tagAll")}
+              className="w-full rounded-md border border-gray-200 bg-gray-50 px-2.5 py-1.5 text-xs text-gray-700 outline-none focus:border-blue-400 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-200"
+            >
+              <option value="">{t("notebookNotes.tagAll")}</option>
+              {availableTags.map((tag) => (
+                <option key={tag} value={tag}>
+                  #{tag}
+                </option>
+              ))}
             </select>
           </div>
           {selectedIds.length > 0 && (
@@ -1377,7 +1423,17 @@ export default function NotesPage() {
                 ))
               )}
             </div>
-            <div className="flex justify-end border-t border-gray-200 px-4 py-3 dark:border-gray-700">
+            <div className="flex items-center justify-end gap-2 border-t border-gray-200 px-4 py-3 dark:border-gray-700">
+              {trashItems.length > 0 && (
+                <button
+                  onClick={() => void handleClearTrash()}
+                  disabled={panelBusy}
+                  data-testid="notes-trash-clear"
+                  className="rounded-lg px-3 py-1.5 text-sm text-red-600 transition-colors hover:bg-red-50 disabled:opacity-50 dark:text-red-400 dark:hover:bg-red-900/20"
+                >
+                  {t("notebookNotes.clearTrash")}
+                </button>
+              )}
               <button
                 onClick={() => setTrashItems(null)}
                 className="rounded-lg px-3 py-1.5 text-sm text-gray-600 transition-colors hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"

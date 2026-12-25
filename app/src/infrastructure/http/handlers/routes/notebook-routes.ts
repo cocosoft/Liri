@@ -14,6 +14,7 @@ import {
   handleListSnapshots,
   handleMoveNotebook,
   handleOpenMarkdown,
+  handlePurgeNotebookTrash,
   handleRenameNotebook,
   handleRestoreNotebookTrash,
   handleRestoreSnapshot,
@@ -64,6 +65,19 @@ export async function dispatchNotebookRoutes(
   }
   if (method === 'POST' && url === '/v1/notebooks/trash/restore') {
     await handleRestoreNotebookTrash(req, res);
+    return true;
+  }
+  if (method === 'DELETE' && url === '/v1/notebooks/trash') {
+    await handlePurgeNotebookTrash(req, res);
+    return true;
+  }
+  const trashDeleteMatch = url.match(/^\/v1\/notebooks\/trash\/([^/]+)$/);
+  if (method === 'DELETE' && trashDeleteMatch) {
+    await handlePurgeNotebookTrash(
+      req,
+      res,
+      decodeURIComponent(trashDeleteMatch[1])
+    );
     return true;
   }
   const snapshotsMatch = url.match(/^\/v1\/notebooks\/([^/]+)\/snapshots$/);

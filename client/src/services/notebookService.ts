@@ -83,10 +83,12 @@ function unwrap<T>(
 export const notebookService = {
   listNotes: async (params?: {
     scope?: NoteScope;
+    tag?: string;
   }): Promise<NotebookSummary[]> => {
-    const query = params?.scope
-      ? `?scope=${encodeURIComponent(params.scope)}`
-      : "";
+    const search = new URLSearchParams();
+    if (params?.scope) search.set("scope", params.scope);
+    if (params?.tag) search.set("tag", params.tag);
+    const query = search.toString() ? `?${search.toString()}` : "";
     const res = await http.get<{ notebooks: NotebookSummary[] }>(
       `${ENDPOINTS.notebooks.base}${query}`,
     );
@@ -96,10 +98,13 @@ export const notebookService = {
   searchNotes: async (
     query: string,
     scope?: NoteScope,
+    tag?: string,
   ): Promise<NotebookSearchHit[]> => {
-    const scopeQuery = scope ? `&scope=${encodeURIComponent(scope)}` : "";
+    const params = new URLSearchParams({ q: query });
+    if (scope) params.set("scope", scope);
+    if (tag) params.set("tag", tag);
     const res = await http.get<{ notes: NotebookSearchHit[] }>(
-      `${ENDPOINTS.notebooks.search}?q=${encodeURIComponent(query)}${scopeQuery}`,
+      `${ENDPOINTS.notebooks.search}?${params.toString()}`,
     );
     return unwrap(res, "NOTEBOOK_SEARCH").notes;
   },
@@ -206,6 +211,16 @@ export const notebookService = {
       ENDPOINTS.notebooks.trash,
     );
     return unwrap(res, "NOTEBOOK_TRASH_LIST").trash;
+  },
+
+  purgeTrash: async (
+    trashId?: string,
+  ): Promise<{ success: boolean; purged?: number }> => {
+    const url = trashId
+      ? `${ENDPOINTS.notebooks.trash}/${encodeURIComponent(trashId)}`
+      : ENDPOINTS.notebooks.trash;
+    const res = await http.delete<{ success: boolean; purged?: number }>(url);
+    return unwrap(res, "NOTEBOOK_TRASH_PURGE");
   },
 
   restoreTrash: async (

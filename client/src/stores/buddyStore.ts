@@ -24,8 +24,8 @@ interface BuddyStore {
   } | null;
   isLoading: boolean;
   error: string | null;
-  loadBuddy: (name?: string) => Promise<void>;
-  interact: (action: string, name?: string) => Promise<void>;
+  loadBuddy: () => Promise<void>;
+  interact: (action: string) => Promise<void>;
   loadStats: () => Promise<void>;
   /** 更新伙伴资料（类型 / 名字 / 性格）；返回是否成功 */
   updateCompanion: (patch: {
@@ -48,10 +48,10 @@ export const useBuddyStore = create<BuddyStore>((set) => ({
   isLoading: false,
   error: null,
 
-  loadBuddy: async (name?: string) => {
+  loadBuddy: async () => {
     set({ isLoading: true, error: null });
     try {
-      const companion = await buddyService.getBuddy(name);
+      const companion = await buddyService.getBuddy();
       set({ companion, isLoading: false });
     } catch (e) {
       handleClientError(
@@ -63,10 +63,10 @@ export const useBuddyStore = create<BuddyStore>((set) => ({
     }
   },
 
-  interact: async (action: string, name?: string) => {
+  interact: async (action: string) => {
     set({ error: null });
     try {
-      const result = await buddyService.interact(action, name);
+      const result = await buddyService.interact(action);
       set({ companion: result.companion, lastInteraction: result });
     } catch (e) {
       handleClientError(
@@ -117,6 +117,16 @@ const refreshBuddyFromServer = (): void => {
   void state.loadStats();
 };
 
+/** 成就 id → 客户端本地化标题（未知新成就回退服务端 title） */
+const ACHIEVEMENT_TITLE_KEYS: Record<string, string> = {
+  first_dream: "buddy.achievementFirstDream",
+  dreamer_5: "buddy.achievementDreamer5",
+  dreamer_10: "buddy.achievementDreamer10",
+  dreamer_25: "buddy.achievementDreamer25",
+  week_dream: "buddy.achievementWeekDream",
+  sessions_100: "buddy.achievementSessions100",
+};
+
 /** 成长事件：先按快照等级/成就给出可见反馈，再回拉服务端真源 */
 const handleBuddyGrowthEvent = (data?: unknown): void => {
   const payload =
@@ -136,8 +146,10 @@ const handleBuddyGrowthEvent = (data?: unknown): void => {
       if (!item || typeof item !== "object") continue;
       const achievement = item as Record<string, unknown>;
       if (typeof achievement.id !== "string") continue;
-      const title =
-        typeof achievement.title === "string"
+      const titleKey = ACHIEVEMENT_TITLE_KEYS[achievement.id];
+      const title = titleKey
+        ? i18n.t(titleKey)
+        : typeof achievement.title === "string"
           ? achievement.title
           : achievement.id;
       toastSuccess(i18n.t("buddy.achievementToast", { title }));

@@ -3,8 +3,9 @@
  *
  * 目标：子调用走完整权限管线；命中 ask 不建审批卡 ⇒ APPROVAL_REQUIRED。
  */
-import { afterEach, describe, expect, it } from 'bun:test';
+import { afterEach, describe, expect, it, spyOn } from 'bun:test';
 import { ToolExecutionService } from '../../src/chat/services/ToolExecutionService';
+import * as notificationModule from '../../src/chat/services/EventNotificationService';
 import {
   clearDeniedToolCalls,
   markToolCallDenied,
@@ -18,6 +19,7 @@ function makeService(options: {
   onExecute?: (params: unknown, ctx: unknown) => Promise<unknown>;
   workspacePath?: () => string | null;
   workspaceRoots?: () => string[];
+  imageContextService?: unknown;
 }) {
   let approvalSubmissions = 0;
   let permissionCalls = 0;
@@ -48,7 +50,11 @@ function makeService(options: {
         },
       };
     },
-    imageContextService: {},
+    imageContextService: options.imageContextService ?? {
+      extractImagePathsFromResult: () => [],
+      updateImageContext: () => undefined,
+      confirmedPaths: { addDirectoryListing: () => undefined },
+    },
     rollbackIntegrations: new Map(),
     sessionGateway: { getSession: async () => null },
     chatSessions: new Map(),
@@ -124,6 +130,48 @@ describe('ToolExecutionService.executeSubToolCall（PTC 子调用）', () => {
     });
     expect(out.ok).toBe(true);
     expect(out.result).toEqual({ echoed: true });
+  });
+
+  it('子调用图像结果：只登记上下文/受管路径，不广播顶层媒体事件', async () => {
+    let extracted = 0;
+    let updated = 0;
+    const { service } = makeService({
+      imageContextService: {
+        extractImagePathsFromResult: () => {
+          extracted += 1;
+          return ['/tmp/generated.png'];
+        },
+        registerImagePaths: () => undefined,
+        updateImageContext: () => {
+          updated += 1;
+        },
+        confirmedPaths: { addDirectoryListing: () => undefined },
+      },
+      onExecute: async () => ({
+        success: true,
+        data: { images: [{ path: '/tmp/generated.png' }] },
+      }),
+    });
+    const emit = spyOn(
+      notificationModule.eventNotificationService,
+      'emitCustomEvent'
+    ).mockImplementation((() => {}) as never);
+    try {
+      const out = await service.executeSubToolCall({
+        parentToolCallId: 'parent-1',
+        parentContext,
+        toolName: 'image_generate',
+        args: { prompt: 'cat' },
+        sessionId: 'sess-subcall',
+        toolCallId: 'parent-1:ptc:3',
+      });
+      expect(out.ok).toBe(true);
+      expect(extracted).toBe(1);
+      expect(updated).toBe(1);
+      expect(emit.mock.calls.length).toBe(0);
+    } finally {
+      emit.mockRestore();
+    }
   });
 
   it('命中 ask ⇒ APPROVAL_REQUIRED，且不提交审批卡', async () => {
@@ -303,6 +351,47 @@ describe('ToolExecutionService.executeSubToolCall（PTC 子调用）', () => {
     expect(out.ok).toBe(false);
     expect(out.errorCode).toBe('ABORTED');
     expect(Date.now() - startedAt).toBeLessThan(2000);
+  });
+
+  it('CODE_MODE_PTC_APPROVAL_WAIT：等待期间工作区切换 ⇒ 批准后仍 WORKSPACE_CHANGED', async () => {
+    process.env['FEATURE_CODE_MODE_PTC_APPROVAL_WAIT'] = 'true';
+    let currentPath = '/ws-a';
+    let checks = 0;
+    const { service } = makeService({
+      permissionOutcome: {
+        allowed: false,
+        decision: { behavior: 'ask', reason: 'need approval' },
+        reason: 'need approval',
+        submittedToInbox: true,
+        inboxItemId: 'inbox-ptc-ws',
+      },
+      isCommandApproved: async () => {
+        checks += 1;
+        if (checks > 1) {
+          currentPath = '/ws-b';
+          return true;
+        }
+        return false;
+      },
+      workspacePath: () => currentPath,
+    });
+    const out = await service.executeSubToolCall({
+      parentToolCallId: 'parent-1',
+      parentContext: {
+        ...(parentContext as Record<string, unknown>),
+        workspaceSnapshot: {
+          workspacePath: '/ws-a',
+          workspaceRoots: [],
+        },
+      } as never,
+      toolName: 'file_write',
+      args: { path: '/ws-a.txt', content: 'x' },
+      sessionId: 'sess-subcall',
+      toolCallId: 'parent-1:ptc:11',
+      approvalWaitTimeoutMs: 1000,
+    });
+    expect(out.ok).toBe(false);
+    expect(out.errorCode).toBe('WORKSPACE_CHANGED');
   });
 
   it('CODE_MODE_PTC_APPROVAL_WAIT：等待超时 ⇒ APPROVAL_REQUIRED（不挂死）', async () => {

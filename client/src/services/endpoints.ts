@@ -307,6 +307,8 @@ export const ENDPOINTS = {
       `/v1/sessions/${sessionId}/events/search`,
     exportTranscript: (sessionId: string) =>
       `/v1/sessions/${sessionId}/export`,
+    resolveSessionReferences: "/v1/sessions/references/resolve",
+    sessionReferenceContext: "/v1/sessions/references/context",
     allEventsSearch: "/v1/sessions/search/events",
     readState: (sessionId: string) => `/v1/sessions/${sessionId}/read-state`,
     archive: (sessionId: string) => `/v1/sessions/${sessionId}/archive`,

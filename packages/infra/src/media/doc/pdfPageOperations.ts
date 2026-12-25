@@ -571,3 +571,241 @@ export async function updatePdfMetadataBuffer(
   }
   return savePdf(doc);
 }
+
+// ─── 常用编辑：裁剪 / 插入页面 / 拆分 ─────────────────────────
+
+export interface PdfBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface PdfPageBoxGeometry {
+  pageNumber: number;
+  mediaBox: PdfBox;
+  cropBox: PdfBox;
+}
+
+function plainBox(box: {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}): PdfBox {
+  return { x: box.x, y: box.y, width: box.width, height: box.height };
+}
+
+/** 读取每页 MediaBox / CropBox（只读；供裁剪校验与外部展示）。 */
+export async function getPdfPageBoxes(
+  buffer: Buffer
+): Promise<PdfPageBoxGeometry[]> {
+  const doc = await loadPdf(buffer);
+  return doc.getPages().map((page, index) => ({
+    pageNumber: index + 1,
+    mediaBox: plainBox(page.getMediaBox()),
+    cropBox: plainBox(page.getCropBox()),
+  }));
+}
+
+export interface PdfCropOptions {
+  pages?: number[] | 'all';
+  top?: number;
+  bottom?: number;
+  left?: number;
+  right?: number;
+}
+
+/** 按边距裁剪指定页（修改 CropBox；MediaBox 与页面内容保持不变）。 */
+export async function cropPdfPagesBuffer(
+  buffer: Buffer,
+  options: PdfCropOptions = {}
+): Promise<Buffer> {
+  const top = options.top ?? 0;
+  const bottom = options.bottom ?? 0;
+  const left = options.left ?? 0;
+  const right = options.right ?? 0;
+  for (const [name, value] of [
+    ['top', top],
+    ['bottom', bottom],
+    ['left', left],
+    ['right', right],
+  ] as const) {
+    if (!Number.isFinite(value) || value < 0) {
+      throw new PdfPageOperationError(
+        'INVALID_ARGUMENT',
+        `${name} 必须是非负数值（收到 ${String(value)}）`
+      );
+    }
+  }
+  if (top + bottom + left + right === 0) {
+    throw new PdfPageOperationError(
+      'INVALID_ARGUMENT',
+      '裁剪至少需要一个大于 0 的边距（top / bottom / left / right）'
+    );
+  }
+  const doc = await loadPdf(buffer);
+  const targets = resolveTargetPages(doc, options.pages);
+  for (const pageNumber of targets) {
+    const page = doc.getPage(pageNumber - 1);
+    const crop = page.getCropBox();
+    const width = crop.width - left - right;
+    const height = crop.height - top - bottom;
+    if (width <= 0 || height <= 0) {
+      throw new PdfPageOperationError(
+        'INVALID_ARGUMENT',
+        `裁剪后页面尺寸无效（第 ${pageNumber} 页：${width} x ${height} pt）`
+      );
+    }
+    page.setCropBox(crop.x + left, crop.y + bottom, width, height);
+  }
+  return savePdf(doc);
+}
+
+export interface PdfInsertBlankPagesOptions {
+  /** 插入位置：在此页之后插入（1-based）；0 表示插入到开头；默认追加到末尾 */
+  afterPage?: number;
+  count?: number;
+  width?: number;
+  height?: number;
+}
+
+/** 在指定页后插入空白页（尺寸缺省沿用相邻页）。 */
+export async function insertBlankPagesBuffer(
+  buffer: Buffer,
+  options: PdfInsertBlankPagesOptions = {}
+): Promise<Buffer> {
+  const doc = await loadPdf(buffer);
+  const total = doc.getPageCount();
+  const afterPage = options.afterPage ?? total;
+  if (!Number.isInteger(afterPage) || afterPage < 0 || afterPage > total) {
+    throw new PdfPageOperationError(
+      'INVALID_ARGUMENT',
+      `after_page 必须在 0–${total} 之间（收到 ${String(options.afterPage)}）`
+    );
+  }
+  const count = options.count ?? 1;
+  if (!Number.isInteger(count) || count < 1 || count > 100) {
+    throw new PdfPageOperationError(
+      'INVALID_ARGUMENT',
+      `blank_count 必须是 1–100 的整数（收到 ${String(options.count)}）`
+    );
+  }
+  if (
+    (options.width === undefined) !== (options.height === undefined)
+  ) {
+    throw new PdfPageOperationError(
+      'INVALID_ARGUMENT',
+      'width 与 height 需要同时提供或同时省略'
+    );
+  }
+  let width = options.width;
+  let height = options.height;
+  if (width !== undefined && height !== undefined) {
+    if (
+      !Number.isFinite(width) ||
+      !Number.isFinite(height) ||
+      width <= 0 ||
+      height <= 0
+    ) {
+      throw new PdfPageOperationError(
+        'INVALID_ARGUMENT',
+        `空白页尺寸无效（${String(width)} x ${String(height)}）`
+      );
+    }
+  } else {
+    const reference =
+      afterPage > 0
+        ? doc.getPage(afterPage - 1)
+        : total > 0
+          ? doc.getPage(0)
+          : null;
+    if (reference) {
+      const size = reference.getSize();
+      width = size.width;
+      height = size.height;
+    } else {
+      width = 595;
+      height = 842;
+    }
+  }
+  for (let i = 0; i < count; i++) {
+    doc.insertPage(afterPage + i, [width, height]);
+  }
+  return savePdf(doc);
+}
+
+export interface PdfInsertPagesOptions {
+  /** 源 PDF 页码选择；默认全部 */
+  pages?: number[] | 'all';
+  /** 插入位置：在此页之后插入（1-based）；0 表示插入到开头；默认追加到末尾 */
+  afterPage?: number;
+}
+
+/** 从另一个 PDF 复制页面并插入到指定位置（矢量页复制，保留原页面内容）。 */
+export async function insertPdfPagesBuffer(
+  buffer: Buffer,
+  sourceBuffer: Buffer,
+  options: PdfInsertPagesOptions = {}
+): Promise<Buffer> {
+  const doc = await loadPdf(buffer);
+  const total = doc.getPageCount();
+  const afterPage = options.afterPage ?? total;
+  if (!Number.isInteger(afterPage) || afterPage < 0 || afterPage > total) {
+    throw new PdfPageOperationError(
+      'INVALID_ARGUMENT',
+      `after_page 必须在 0–${total} 之间（收到 ${String(options.afterPage)}）`
+    );
+  }
+  const sourceDoc = await loadPdf(sourceBuffer);
+  const sourcePages = resolveTargetPages(sourceDoc, options.pages);
+  const copied = await doc.copyPages(
+    sourceDoc,
+    sourcePages.map((pageNumber) => pageNumber - 1)
+  );
+  copied.forEach((page, index) => {
+    doc.insertPage(afterPage + index, page);
+  });
+  return savePdf(doc);
+}
+
+export interface PdfSplitPart {
+  range: string;
+  buffer: Buffer;
+  pageCount: number;
+}
+
+/** 按给定范围列表拆分 PDF；未提供范围时逐页拆分。 */
+export async function splitPdfPagesBuffer(
+  buffer: Buffer,
+  rangeSpecs?: string[]
+): Promise<PdfSplitPart[]> {
+  const total = await getPdfPageCount(buffer);
+  if (total === 0) {
+    throw new PdfPageOperationError('INVALID_ARGUMENT', 'PDF 没有任何页面');
+  }
+  let specs: string[];
+  if (rangeSpecs !== undefined) {
+    if (!Array.isArray(rangeSpecs)) {
+      throw new PdfPageOperationError(
+        'INVALID_ARGUMENT',
+        'split_ranges 必须是页码范围字符串数组'
+      );
+    }
+    specs = rangeSpecs.map((spec) => String(spec).trim()).filter(Boolean);
+    if (specs.length === 0) {
+      throw new PdfPageOperationError(
+        'INVALID_ARGUMENT',
+        'split_ranges 不能为空数组'
+      );
+    }
+  } else {
+    specs = Array.from({ length: total }, (_, index) => String(index + 1));
+  }
+  const parts: PdfSplitPart[] = [];
+  for (const spec of specs) {
+    const sliced = await slicePdfPagesBuffer(buffer, spec);
+    parts.push({ range: spec, buffer: sliced.buffer, pageCount: sliced.pageCount });
+  }
+  return parts;
+}

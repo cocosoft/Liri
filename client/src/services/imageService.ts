@@ -11,6 +11,18 @@ import { httpLegacy as http } from "./httpClient";
 import i18n from "../i18n";
 import { ENDPOINTS } from "./endpoints";
 import { buildBackendFileHtmlUrl } from "./backendUrl";
+import { analyzeImage } from "./visionService";
+import type {
+  ImageAnalysisResult,
+  VisionImageMetadata,
+  VisionDominantColor,
+  VisionColorAnalysis,
+  VisionContentAnalysis,
+  VisionOcrResult,
+  VisionDetectedObject,
+  VisionObjectDetectionResult,
+  VisionSimilarityResult,
+} from "./visionService";
 
 // ============================================================
 // 类型定义
@@ -37,80 +49,17 @@ export interface GenerateResult {
   totalCostUsd: number;
 }
 
-export interface ImageMetadata {
-  filePath: string;
-  fileSize: number;
-  format: string;
-  width?: number;
-  height?: number;
-  aspectRatio?: number;
-}
-
-export interface DominantColor {
-  hex: string;
-  rgb: [number, number, number];
-  percentage: number;
-}
-
-export interface ColorAnalysis {
-  dominantColors: DominantColor[];
-  palette: string;
-  brightness: number;
-  colorfulness: number;
-}
-
-export interface ContentAnalysis {
-  sizeCategory: string;
-  isSquare: boolean;
-  isLandscape: boolean;
-  isPortrait: boolean;
-  contentDensity: string;
-  sharpness: number;
-}
-
-export interface OcrResult {
-  text: string;
-  confidence: number;
-  blocks: Array<{ text: string; confidence: number; bbox: number[][] }>;
-  language: string;
-}
-
-export interface DetectedObject {
-  label: string;
-  confidence: number;
-  bbox: { x: number; y: number; width: number; height: number };
-}
-
-export interface ObjectDetectionResult {
-  objects: DetectedObject[];
-  count: number;
-  model: string;
-}
-
-export interface SimilarityResult {
-  similarity: number;
-  label?: string;
-  mode: string;
-  allScores?: Record<string, number>;
-}
-
-export interface AnalysisResult {
-  action: string;
-  metadata?: ImageMetadata;
-  colors?: ColorAnalysis;
-  content?: ContentAnalysis;
-  description?: string;
-  // L2 results
-  text?: string;
-  confidence?: number;
-  blocks?: Array<{ text: string; confidence: number; bbox: number[][] }>;
-  objects?: DetectedObject[];
-  count?: number;
-  similarity?: number;
-  label?: string;
-  mode?: string;
-  allScores?: Record<string, number>;
-}
+// 视觉分析类型统一由 visionService 维护（R49 前端共享视觉模块）；
+// 这里保留旧导出名作为别名，避免破坏已有 import。
+export type ImageMetadata = VisionImageMetadata;
+export type DominantColor = VisionDominantColor;
+export type ColorAnalysis = VisionColorAnalysis;
+export type ContentAnalysis = VisionContentAnalysis;
+export type OcrResult = VisionOcrResult;
+export type DetectedObject = VisionDetectedObject;
+export type ObjectDetectionResult = VisionObjectDetectionResult;
+export type SimilarityResult = VisionSimilarityResult;
+export type AnalysisResult = ImageAnalysisResult;
 
 export interface CanvasResult {
   canvasId: string;
@@ -189,20 +138,11 @@ export const imageService = {
    * 图片分析
    */
   async analyze(
-    imagePath: string,
+    imagePath: string | undefined,
     action: string,
     options?: Record<string, unknown>,
   ): Promise<AnalysisResult> {
-    const raw = (await toolService.execute("image_analysis", {
-      action,
-      inputPath: imagePath,
-      ...options,
-    })) as { success: boolean; data: AnalysisResult; error?: string | null };
-
-    if (!raw?.success || !raw?.data) {
-      throw new Error(raw?.error || i18n.t("image.analyzeFailed"));
-    }
-    return raw.data;
+    return analyzeImage(action, imagePath, options);
   },
 
   /**

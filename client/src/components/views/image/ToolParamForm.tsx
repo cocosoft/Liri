@@ -15,6 +15,8 @@ export interface ToolParam {
   default?: unknown;
   /** 条件显示：仅当指定字段匹配指定值时显示此参数 */
   dependsOn?: { field: string; value: string };
+  /** 条件隐藏：当指定字段匹配指定值时隐藏且不参与必填校验（如 diagnostics 不需要 inputPath） */
+  hideWhen?: { field: string; value: string };
 }
 
 interface Props {
@@ -77,6 +79,9 @@ export default function ToolParamForm({
     const newErrors: Record<string, string> = {};
     if (schema) {
       for (const p of schema.params) {
+        const hidden =
+          p.hideWhen && values[p.hideWhen.field] === p.hideWhen.value;
+        if (hidden) continue;
         const val = values[p.name];
         if (p.required && (val === undefined || val === "" || val === null)) {
           newErrors[p.name] = t("image.validationRequired");
@@ -136,6 +141,13 @@ export default function ToolParamForm({
       </h3>
 
       {schema.params.map((param) => {
+        // 条件隐藏：命中即不渲染（同时不参与必填校验）
+        if (
+          param.hideWhen &&
+          values[param.hideWhen.field] === param.hideWhen.value
+        ) {
+          return null;
+        }
         // 条件显示：检查 dependsOn
         if (param.dependsOn) {
           const { field, value } = param.dependsOn;

@@ -130,6 +130,10 @@ export const TOOL_REGISTRY: Record<string, ToolRegistration> = {
             "ocr",
             "objects",
             "similarity",
+            "segment",
+            "depth",
+            "pdf",
+            "diagnostics",
           ],
           descriptionKey: "image.action",
           required: true,
@@ -139,6 +143,8 @@ export const TOOL_REGISTRY: Record<string, ToolRegistration> = {
           type: "string",
           descriptionKey: "image.inputPath",
           required: true,
+          // diagnostics 不需要输入文件（与后端 inputPath 可选对齐）
+          hideWhen: { field: "action", value: "diagnostics" },
         },
         {
           name: "comparePath",

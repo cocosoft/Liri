@@ -75,6 +75,7 @@ AI 视觉理解能力由 AI 提供商模型原生提供，不依赖独立的理�
 - sharp/ffmpeg/ffprobe/Python 模型是可选外部引擎依赖，经 infra/tool-runtime 适配器访问；缺失时业务归 `env_unavailable`，不拖垮启动；
 - 能力包开关：`image_analysis` → `TOOL_PACK_MEDIA_IMAGE`，`video_analysis` → `TOOL_PACK_MEDIA_VIDEO`，`browser_vision` → `TOOL_PACK_DESKTOP`；
 - 统一诊断：`getVisionCapabilities()`（`@openliri/tool-media` 导出；模型可见入口 `image_analysis(action="diagnostics")`）汇总 sharp/ffmpeg/ffprobe、Python worker 可选模型安装状态与云端视觉配置；worker 侧对应 `capabilities` RPC（`importlib.util.find_spec` 轻量探测）。
+- 前端共享视觉模块（不新增一级页面）：服务层 `client/src/services/visionService.ts`（`analyzeImage` / `analyzeVideo` / `getVisionDiagnostics`）；结果渲染 `client/src/components/vision/`（`VisionResultCard` + `analysis/*`，聊天结果卡/图片工作台/媒体工作台共用）；入口仍是图片工作台、媒体工作台与聊天工具结果卡。
 
 ### 本地引擎与可选模型依赖
 

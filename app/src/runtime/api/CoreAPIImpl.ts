@@ -628,7 +628,9 @@ export class CoreAPIImpl implements CoreAPI {
     to?: number;
     triggerSource?: string;
     status?: string;
+    statusIn?: string[];
     limit?: number;
+    offset?: number;
   }): Promise<{ cycles: unknown; stats: unknown }> {
     return this.appDeps.dreamOps.queryCycles(filter);
   }

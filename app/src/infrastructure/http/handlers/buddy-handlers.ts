@@ -274,29 +274,98 @@ export async function handleGetDreamLogs(
     }
 
     // 2026-12-25（P1-04）：梦境事实唯一真相源 = DB dream_cycles（与 /background/status 同源）
-    const dreamData = (await getCoreAPI().queryDreamCycles({
-      limit: MAX_DREAM_LOG_LIMIT,
+    // 2026-12-25：分页/类型过滤下推到 DB（不再固定截断最近 500 条）；stats 走全量聚合。
+    const typeStatuses: Record<string, string[] | undefined> = {
+      'dream:completed': ['completed', 'partial'],
+      'dream:failed': ['failed'],
+      'dream:skipped': ['skipped'],
+      'dream:started': [],
+    };
+    const statusIn = typeFilter ? typeStatuses[typeFilter] : undefined;
+    const globalData = (await getCoreAPI().queryDreamCycles({
+      limit: 1,
     })) as {
       cycles?: DreamCycleRow[];
-      stats?: { completed?: number; failed?: number };
+      stats?: {
+        total?: number;
+        completed?: number;
+        partial?: number;
+        failed?: number;
+        skipped?: number;
+        totalSessions?: number;
+        totalInsights?: number;
+      };
     };
-    const cycles = Array.isArray(dreamData.cycles) ? dreamData.cycles : [];
-    const allLogs = cycles
-      .map((cycle) => ({
-        id: cycle.cycleId,
-        type: dreamTypeForCycleStatus(cycle.status ?? ''),
-        taskId: cycle.cycleId,
-        summary: summarizeDreamCycle(cycle),
-        sessionsCount: cycle.sessionsProcessed ?? 0,
-        insightsGenerated: cycle.insights?.length ?? 0,
-        timestamp: cycle.completedAt ?? cycle.startedAt,
-      }))
-      .sort((a, b) => b.timestamp - a.timestamp);
-    const filtered = typeFilter
-      ? allLogs.filter((entry) => entry.type === typeFilter)
-      : allLogs;
-    const total = filtered.length;
-    const logs = filtered.slice(offset, offset + limit);
+    const globalCycles = Array.isArray(globalData.cycles)
+      ? globalData.cycles
+      : [];
+    const globalStats = globalData.stats ?? {};
+    const completed = Number(globalStats.completed) || 0;
+    const partial = Number(globalStats.partial) || 0;
+    const failed = Number(globalStats.failed) || 0;
+    const skipped = Number(globalStats.skipped) || 0;
+    const allTotal = Number(globalStats.total) || 0;
+    const total = typeFilter
+      ? typeFilter === 'dream:completed'
+        ? completed + partial
+        : typeFilter === 'dream:failed'
+          ? failed
+          : typeFilter === 'dream:skipped'
+            ? skipped
+            : Math.max(0, allTotal - completed - partial - failed - skipped)
+      : allTotal;
+
+    let logs: Array<{
+      id: string;
+      type: ReturnType<typeof dreamTypeForCycleStatus>;
+      taskId: string;
+      summary: string;
+      sessionsCount: number;
+      insightsGenerated: number;
+      timestamp: number;
+    }> = [];
+    if (typeFilter !== 'dream:started') {
+      const pageData = (await getCoreAPI().queryDreamCycles({
+        limit,
+        offset,
+        ...(statusIn ? { statusIn } : {}),
+      })) as { cycles?: DreamCycleRow[] };
+      const pageCycles = Array.isArray(pageData.cycles)
+        ? pageData.cycles
+        : [];
+      logs = pageCycles
+        .map((cycle) => ({
+          id: cycle.cycleId,
+          type: dreamTypeForCycleStatus(cycle.status ?? ''),
+          taskId: cycle.cycleId,
+          summary: summarizeDreamCycle(cycle),
+          sessionsCount: cycle.sessionsProcessed ?? 0,
+          insightsGenerated: cycle.insights?.length ?? 0,
+          timestamp: cycle.completedAt ?? cycle.startedAt,
+        }))
+        .filter((entry) => !typeFilter || entry.type === typeFilter);
+    }
+
+    const statNumber = (value: unknown): number | undefined =>
+      typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+    const totalSessions =
+      statNumber(globalStats.totalSessions) ??
+      globalCycles.reduce(
+        (sum, cycle) => sum + (cycle.sessionsProcessed ?? 0),
+        0
+      );
+    const totalInsights =
+      statNumber(globalStats.totalInsights) ??
+      globalCycles.reduce(
+        (sum, cycle) => sum + (cycle.insights?.length ?? 0),
+        0
+      );
+    const lastDreamAt =
+      globalCycles.length > 0
+        ? Math.max(
+            ...globalCycles.map((cycle) => cycle.completedAt ?? cycle.startedAt)
+          )
+        : null;
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
@@ -304,20 +373,11 @@ export async function handleGetDreamLogs(
         logs,
         total,
         stats: {
-          totalCompleted: Number(dreamData.stats?.completed) || 0,
-          totalFailed: Number(dreamData.stats?.failed) || 0,
-          totalSessions: allLogs.reduce(
-            (sum, entry) => sum + entry.sessionsCount,
-            0
-          ),
-          totalInsights: allLogs.reduce(
-            (sum, entry) => sum + entry.insightsGenerated,
-            0
-          ),
-          lastDreamAt:
-            allLogs.length > 0
-              ? Math.max(...allLogs.map((entry) => entry.timestamp))
-              : null,
+          totalCompleted: completed,
+          totalFailed: failed,
+          totalSessions,
+          totalInsights,
+          lastDreamAt,
         },
       })
     );

@@ -37,6 +37,20 @@ interface VoiceSessionInfo {
 /** 语音会话内存存储（进程级，服务重启后重置） */
 const voiceSessions = new Map<string, VoiceSessionInfo>();
 
+/** 最大语音会话数（防止内存无限增长） */
+export const MAX_VOICE_SESSIONS = 100;
+/** 已结束/超时会话保留 TTL */
+const VOICE_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+
+function pruneExpiredVoiceSessions(now: number = Date.now()): void {
+  for (const [id, session] of voiceSessions) {
+    const lastAt = session.endedAt ?? session.startedAt;
+    if (now - lastAt > VOICE_SESSION_TTL_MS) {
+      voiceSessions.delete(id);
+    }
+  }
+}
+
 // ========== STT / Voice Handlers ==========
 
 /**
@@ -307,6 +321,21 @@ export async function handleStartVoiceSession(
   res: http.ServerResponse
 ): Promise<void> {
   try {
+    pruneExpiredVoiceSessions();
+    if (voiceSessions.size >= MAX_VOICE_SESSIONS) {
+      logger.warn('语音会话数量已达上限，拒绝新建', {
+        activeCount: voiceSessions.size,
+        limit: MAX_VOICE_SESSIONS,
+      });
+      res.writeHead(429, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          error: { message: '语音会话数量已达上限，请稍后重试' },
+        })
+      );
+      return;
+    }
+
     const session: VoiceSessionInfo = {
       id: `voice-${Date.now()}-${randomUUID()}`,
       startedAt: Date.now(),
@@ -369,6 +398,7 @@ export async function handleListVoiceSessions(
   res: http.ServerResponse
 ): Promise<void> {
   try {
+    pruneExpiredVoiceSessions();
     const sessions = Array.from(voiceSessions.values()).sort(
       (a, b) => b.startedAt - a.startedAt
     );
@@ -390,6 +420,7 @@ export async function handleGetVoiceSession(
   sessionId: string
 ): Promise<void> {
   try {
+    pruneExpiredVoiceSessions();
     const session = voiceSessions.get(sessionId);
     if (!session) {
       res.writeHead(404, { 'Content-Type': 'application/json' });

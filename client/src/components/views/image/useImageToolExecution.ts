@@ -7,7 +7,10 @@
 import { useState, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { imageService, clearImageCache } from "../../../services/imageService";
-import { analyzeImage } from "../../../services/visionService";
+import {
+  analyzeImage,
+  getVisionDiagnostics,
+} from "../../../services/visionService";
 import type { ImageAnalysisResult } from "../../../services/visionService";
 import { addHistory } from "./taskHistoryStore";
 import { createLogger } from "../../../utils/logger";
@@ -170,6 +173,24 @@ export function useImageToolExecution(gallery: GalleryAPI) {
     [gallery, selectedModel, t],
   );
 
+  /** 运行视觉能力诊断（本地引擎/worker 模型/云端配置），结果复用分析结果面板 */
+  const handleDiagnostics = useCallback(async () => {
+    setToolLoading(true);
+    setError(null);
+    setAnalysisResult(null);
+    try {
+      const diagnostics = await getVisionDiagnostics();
+      setAnalysisResult({ diagnostics });
+      setSuccess(t("image.diagnosticsComplete"));
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : t("image.toolExecutionFailed"),
+      );
+    } finally {
+      setToolLoading(false);
+    }
+  }, [t]);
+
   /** 上传成功回调 */
   const handleUploaded = useCallback(
     (result: { path: string; url: string }) => {
@@ -205,6 +226,7 @@ export function useImageToolExecution(gallery: GalleryAPI) {
     handleSelectGalleryImage,
     handleDeleteImage,
     handleToolExecute,
+    handleDiagnostics,
     handleUploaded,
     handleResume,
   } as const;

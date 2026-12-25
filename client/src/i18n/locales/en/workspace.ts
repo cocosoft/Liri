@@ -749,6 +749,8 @@ const enWorkspace = {
     generateSimilar: "Generate Similar",
     analyzeVideo: "Analyze Video",
     analyzingVideo: "Analyzing…",
+    analyzingImage: "Analyzing…",
+    imageAnalysisDone: "Image analysis complete",
     videoAnalysis: "Video Analysis",
     videoAnalysisDone: "Video analysis complete",
     videoAnalysisFailed: "Video analysis failed",

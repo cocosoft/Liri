@@ -57,6 +57,16 @@ import type { CodeRunResult } from './types';
 const logger = getLogger('tools:CodeRunner:macos');
 
 /**
+ * code_run 的 macOS Seatbelt profile：写隔离白名单 + **关闭网络**（与 Linux `--net-deny` 对齐）。
+ * 纯函数（只依赖传入路径），供单测断言无 `(allow network*)`。
+ */
+export function buildCodeRunMacOSSandboxProfile(
+  writablePaths: string[]
+): string {
+  return buildMacOSSandboxProfile({ writablePaths, allowNetwork: false });
+}
+
+/**
  * 在 macOS Seatbelt 域中执行编排代码。
  *
  * @returns 执行结果；应改走跨平台执行器时返回 `null`（调用方降级）
@@ -108,17 +118,15 @@ export async function runCodeRunnerWithMacOSSandbox(
   }
 
   const { runDir, wrapperPath } = await prepareRunDir(opts);
-  const profile = buildMacOSSandboxProfile({
-    writablePaths: [
-      runDir,
-      // bun 缓存（首次运行会写 ~/.bun）
-      join(homedir(), '.bun'),
-      // 运行时临时文件
-      '/tmp',
-      '/private/tmp',
-      '/private/var/folders',
-    ],
-  });
+  const profile = buildCodeRunMacOSSandboxProfile([
+    runDir,
+    // bun 缓存（首次运行会写 ~/.bun）
+    join(homedir(), '.bun'),
+    // 运行时临时文件
+    '/tmp',
+    '/private/tmp',
+    '/private/var/folders',
+  ]);
   const argv = buildSandboxExecArgv({
     profile,
     command: `"${runtimePath}" run "${wrapperPath}" user.ts`,

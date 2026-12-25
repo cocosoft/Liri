@@ -111,12 +111,13 @@ export interface LlamaServerConfig {
   /** KV cache 量化档位（--cache-type-k/v） */
   kvCache: LlamaKvCacheTier;
   /**
-   * 并行槽位数（--parallel；2026-12-25）。
+   * 空闲休眠秒数（--sleep-idle-seconds；0 = 不启用）。
    *
-   * llama.cpp 默认 n_slots=4，桌面单用户场景会按 4 份上下文分配 KV cache
-   * （真机 8.4GB 模型 RSS ≈ 15GB）；固定为 1 可显著降低常驻内存。
+   * 2026-12-25：真机 8.4GB GGUF 的 llama-server 常驻 RSS ≈ 15GB；开启后
+   * 空闲超时自动进入 sleeping 并释放模型内存（实测 15GB → ~21MB），
+   * 收到新请求自动唤醒并按需重载模型。
    */
-  parallel: number;
+  idleSleepSeconds: number;
   /** 计算线程（--threads；0 = 不传，llama-server 自动，D3） */
   threads: number;
   /** 批大小（--batch-size；0 = 不传，llama-server 默认 2048，D3） */
@@ -149,7 +150,7 @@ const DEFAULT_CONFIG: LlamaServerConfig = {
   gpuLayers: 0,
   contextWindow: 4096,
   kvCache: 'high',
-  parallel: 1,
+  idleSleepSeconds: 300,
   threads: 0,
   batchSize: 0,
   temperature: 0.8,
@@ -187,8 +188,6 @@ export function buildArgs(config: LlamaServerConfig): string[] {
     String(config.gpuLayers),
     '--ctx-size',
     String(config.contextWindow),
-    '--parallel',
-    String(config.parallel),
   ];
 
   const kvType = KV_CACHE_TYPE[config.kvCache];
@@ -197,6 +196,9 @@ export function buildArgs(config: LlamaServerConfig): string[] {
   if (config.threads > 0) args.push('--threads', String(config.threads));
   if (config.batchSize > 0) {
     args.push('--batch-size', String(config.batchSize));
+  }
+  if (config.idleSleepSeconds > 0) {
+    args.push('--sleep-idle-seconds', String(config.idleSleepSeconds));
   }
 
   args.push(
@@ -659,9 +661,12 @@ export class LlamaCppServerManager {
       errors.push(`批大小无效: ${batchSize}（应为 >= 0 的整数，0=自动）`);
     }
 
-    const parallel = partial.parallel ?? this.config.parallel;
-    if (!Number.isInteger(parallel) || parallel < 1) {
-      errors.push(`并行槽位数无效: ${parallel}（应为 >= 1 的整数）`);
+    const idleSleepSeconds =
+      partial.idleSleepSeconds ?? this.config.idleSleepSeconds;
+    if (!Number.isInteger(idleSleepSeconds) || idleSleepSeconds < 0) {
+      errors.push(
+        `空闲休眠秒数无效: ${idleSleepSeconds}（应为 >= 0 的整数，0=关闭）`
+      );
     }
 
     return errors;
@@ -738,10 +743,10 @@ export class LlamaCppServerManager {
           ? user.autoStart
           : DEFAULT_CONFIG.autoStart,
       kvCache: user.kvCache ?? DEFAULT_CONFIG.kvCache,
-      parallel:
-        user.parallel !== undefined
-          ? user.parallel
-          : DEFAULT_CONFIG.parallel,
+      idleSleepSeconds:
+        user.idleSleepSeconds !== undefined
+          ? user.idleSleepSeconds
+          : DEFAULT_CONFIG.idleSleepSeconds,
       threads:
         user.threads !== undefined ? user.threads : DEFAULT_CONFIG.threads,
       batchSize:

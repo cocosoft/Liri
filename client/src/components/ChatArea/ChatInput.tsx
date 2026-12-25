@@ -38,7 +38,10 @@ import type { FileAttachmentBarHandle } from "./FileAttachmentBar";
 import SlashCommandMenu, { SLASH_COMMANDS } from "./SlashCommandMenu";
 import MentionMenu, { type MentionItem } from "./MentionMenu";
 import { useChatDraft } from "./useChatDraft";
-import { parseSessionReferencesFromText } from "../../utils/sessionReference";
+import {
+  parseSessionReferencesFromText,
+  removeSessionReferenceFromText,
+} from "../../utils/sessionReference";
 // 2026-11-05（前端控制面简化 A′ v2）：输入框底栏只留「回答模式 + 权限胶囊 + ＋」，
 // 语音/发送在右；计划/执行、自动执行、详略、临时对话的入口已收敛。
 // 2026-11-10（A′ v3）：权限 × 自主度两个正交旋钮合并为**一个**「协作方式」三档胶囊。
@@ -1425,15 +1428,49 @@ function ChatInput({ fluid = false }: { fluid?: boolean }) {
                   ).values()
                 ).map((ref) => {
                   const info = sessionRefInfo[ref.sessionId];
+                  const canOpen = Boolean(info?.exists && !info.archived);
                   return (
                     <span
                       key={ref.sessionId}
-                      title={ref.sessionId}
+                      title={
+                        !info
+                          ? ref.sessionId
+                          : !info.exists
+                            ? `目标会话不存在：${ref.sessionId}`
+                            : info.archived
+                              ? `目标会话已归档：${ref.sessionId}`
+                              : `打开会话：${info.label}`
+                      }
                       className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300"
                     >
-                      🔗 {info?.label ?? ref.label}
-                      {info && !info.exists ? "（不存在）" : ""}
-                      {info?.archived ? "（已归档）" : ""}
+                      <button
+                        type="button"
+                        disabled={!canOpen}
+                        onClick={() => {
+                          if (!canOpen) return;
+                          void useSessionStore
+                            .getState()
+                            .switchSession(ref.sessionId);
+                        }}
+                        className="inline-flex items-center gap-1 disabled:cursor-not-allowed disabled:opacity-70"
+                      >
+                        🔗 {info?.label ?? ref.label}
+                        {info && !info.exists ? "（不存在）" : ""}
+                        {info?.archived ? "（已归档）" : ""}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`移除会话引用 ${ref.label}`}
+                        title="移除该引用"
+                        onClick={() => {
+                          setInput(
+                            removeSessionReferenceFromText(input, ref.sessionId),
+                          );
+                        }}
+                        className="ml-0.5 opacity-70 hover:opacity-100"
+                      >
+                        ×
+                      </button>
                     </span>
                   );
                 })}

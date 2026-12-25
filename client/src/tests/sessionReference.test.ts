@@ -4,6 +4,7 @@ import {
   encodeSessionReferenceUri,
   formatSessionReferenceMention,
   parseSessionReferencesFromText,
+  removeSessionReferenceFromText,
   SESSION_REFERENCE_SCHEME,
 } from "../utils/sessionReference";
 
@@ -35,6 +36,19 @@ describe("client session reference formatter", () => {
     expect(prompt).toContain("<referenced-sessions>");
     expect(prompt).toContain("</referenced-sessions>");
     expect(prompt).toContain("## Referenced session: A");
+  });
+
+  it("移除指定会话引用，保留其他引用与文本", () => {
+    const a = formatSessionReferenceMention({ sessionId: "s-a", label: "A" });
+    const b = formatSessionReferenceMention({ sessionId: "s-b", label: "B" });
+    const text = `看 ${a} 再参考 ${b} 和 ${a}`;
+    const removed = removeSessionReferenceFromText(text, "s-a");
+    expect(removed).not.toContain("s-a");
+    expect(removed).toContain(b);
+    expect(removed).toContain("再参考");
+    expect(parseSessionReferencesFromText(removed)).toEqual([
+      { sessionId: "s-b", label: "B" },
+    ]);
   });
 
   it("空 sessionId 抛错；空标签回退 sessionId", () => {

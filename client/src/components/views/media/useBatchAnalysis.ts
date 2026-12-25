@@ -281,6 +281,70 @@ export function useBatchAnalysis(
     setEntries((prev) => prev.filter((e) => e.id !== id));
   }, []);
 
+  const retryFailed = useCallback(async () => {
+    if (running) return;
+    const failed = entries.filter(
+      (entry) => entry.status === "error" && entry.url,
+    );
+    if (failed.length === 0) return;
+    setRunning(true);
+    const failedIds = new Set(failed.map((entry) => entry.id));
+    setEntries((prev) =>
+      prev.map((entry) =>
+        failedIds.has(entry.id)
+          ? { ...entry, status: "running", error: undefined }
+          : entry,
+      ),
+    );
+    let cursor = 0;
+    let succeeded = 0;
+    const worker = async () => {
+      while (cursor < failed.length) {
+        const entry = failed[cursor];
+        cursor += 1;
+        try {
+          const data = await analyzeItem(
+            {
+              id: entry.id,
+              type: entry.type,
+              url: entry.url!,
+              alt: entry.label,
+            },
+            lastOptionsRef.current,
+          );
+          setEntries((prev) =>
+            prev.map((e) =>
+              e.id === entry.id
+                ? { ...e, status: "ok", data, error: undefined }
+                : e,
+            ),
+          );
+          succeeded += 1;
+        } catch (err) {
+          setEntries((prev) =>
+            prev.map((e) =>
+              e.id === entry.id
+                ? {
+                    ...e,
+                    status: "error",
+                    error: err instanceof Error ? err.message : String(err),
+                  }
+                : e,
+            ),
+          );
+        }
+      }
+    };
+    try {
+      await Promise.all(
+        Array.from({ length: Math.min(2, failed.length) }, () => worker()),
+      );
+      addToast("success", t("media.batchAnalysisDone", { count: succeeded }));
+    } finally {
+      setRunning(false);
+    }
+  }, [running, entries, analyzeItem, addToast, t]);
+
   const retryEntry = useCallback(
     async (id: string) => {
       if (running) return;
@@ -364,5 +428,6 @@ export function useBatchAnalysis(
     recordResult,
     removeResult,
     retryEntry,
+    retryFailed,
   };
 }

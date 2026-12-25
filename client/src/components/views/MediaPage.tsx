@@ -1867,6 +1867,7 @@ function MediaPage() {
         onClear={batchAnalysis.clear}
         onCancel={batchAnalysis.cancel}
         onRetry={batchAnalysis.retryEntry}
+        onRetryAll={batchAnalysis.retryFailed}
       />
       <VisionDiagnosticsModal
         open={diagnosticsOpen}

@@ -790,6 +790,243 @@ describe("OfficeEditToolbar 编辑工具栏", () => {
     });
   });
 
+  it("单元格内边距、数据验证与形状换行/箭头字段提交", async () => {
+    editDocMock.mockResolvedValue({ ok: true, filePath: "/docs/report.docx" });
+    const docxView = render(
+      <OfficeEditToolbar fileName="report.docx" filePath="/docs/report.docx" />,
+    );
+    fireEvent.click(screen.getByTestId("office-edit-tableCell"));
+    fireEvent.change(screen.getByTestId("office-edit-field-margin_top"), {
+      target: { value: "0.2" },
+    });
+    fireEvent.change(screen.getByTestId("office-edit-field-margin_left"), {
+      target: { value: "0.1" },
+    });
+    fireEvent.click(screen.getByTestId("office-edit-submit"));
+    await waitFor(() => expect(editDocMock).toHaveBeenCalledTimes(1));
+    expect(editDocMock).toHaveBeenCalledWith("/docs/report.docx", {
+      op: "format_table_cell",
+      path: "/body/tbl[1]/row[1]/cell[1]",
+      props: { margin_top: 0.2, margin_left: 0.1 },
+    });
+    docxView.unmount();
+
+    editDocMock.mockReset();
+    editDocMock.mockResolvedValue({ ok: true, filePath: "/docs/数据.xlsx" });
+    useOfficeStore.setState({
+      previewAnchor: {
+        kind: "xlsx",
+        sheetIndex: 0,
+        sheetName: "数据",
+        range: "A1:A5",
+        activeCell: "A1",
+      },
+    });
+    const xlsxView = render(
+      <OfficeEditToolbar fileName="数据.xlsx" filePath="/docs/数据.xlsx" />,
+    );
+    fireEvent.click(screen.getByTestId("office-edit-dataValidation"));
+    fireEvent.change(screen.getByTestId("office-edit-field-values"), {
+      target: { value: "是,否" },
+    });
+    fireEvent.change(screen.getByTestId("office-edit-field-allow_blank"), {
+      target: { value: "false" },
+    });
+    fireEvent.click(screen.getByTestId("office-edit-submit"));
+    await waitFor(() => expect(editDocMock).toHaveBeenCalledTimes(1));
+    expect(editDocMock).toHaveBeenCalledWith("/docs/数据.xlsx", {
+      op: "set_data_validation",
+      props: {
+        sheet: "数据",
+        range: "A1:A5",
+        values: ["是", "否"],
+        allow_blank: false,
+      },
+    });
+    xlsxView.unmount();
+
+    editDocMock.mockReset();
+    editDocMock.mockResolvedValue({ ok: true, filePath: "/docs/演示.pptx" });
+    render(
+      <OfficeEditToolbar fileName="演示.pptx" filePath="/docs/演示.pptx" />,
+    );
+    fireEvent.click(screen.getByTestId("office-edit-formatShape"));
+    fireEvent.change(screen.getByTestId("office-edit-field-line_head_arrow"), {
+      target: { value: "triangle" },
+    });
+    fireEvent.change(screen.getByTestId("office-edit-field-line_tail_arrow"), {
+      target: { value: "arrow" },
+    });
+    fireEvent.change(screen.getByTestId("office-edit-field-text_wrap"), {
+      target: { value: "none" },
+    });
+    fireEvent.click(screen.getByTestId("office-edit-submit"));
+    await waitFor(() => expect(editDocMock).toHaveBeenCalledTimes(1));
+    expect(editDocMock).toHaveBeenCalledWith("/docs/演示.pptx", {
+      op: "format_shape",
+      path: "/slide[1]/shape[1]",
+      props: {
+        line_head_arrow: "triangle",
+        line_tail_arrow: "arrow",
+        text_wrap: "none",
+      },
+    });
+  });
+
+  it("表格对齐/首行重复、适配缩放与复制形状字段提交", async () => {
+    editDocMock.mockResolvedValue({ ok: true, filePath: "/docs/report.docx" });
+    const docxView = render(
+      <OfficeEditToolbar fileName="report.docx" filePath="/docs/report.docx" />,
+    );
+    fireEvent.click(screen.getByTestId("office-edit-tableFormat"));
+    fireEvent.change(screen.getByTestId("office-edit-field-alignment"), {
+      target: { value: "center" },
+    });
+    fireEvent.change(screen.getByTestId("office-edit-field-repeat_header"), {
+      target: { value: "true" },
+    });
+    fireEvent.click(screen.getByTestId("office-edit-submit"));
+    await waitFor(() => expect(editDocMock).toHaveBeenCalledTimes(1));
+    expect(editDocMock).toHaveBeenCalledWith("/docs/report.docx", {
+      op: "format_table",
+      path: "/body/tbl[1]",
+      props: { alignment: "center", repeat_header: true },
+    });
+    docxView.unmount();
+
+    editDocMock.mockReset();
+    editDocMock.mockResolvedValue({ ok: true, filePath: "/docs/数据.xlsx" });
+    useOfficeStore.setState({
+      previewAnchor: {
+        kind: "xlsx",
+        sheetIndex: 0,
+        sheetName: "数据",
+        range: "A1",
+        activeCell: "A1",
+      },
+    });
+    const xlsxView = render(
+      <OfficeEditToolbar fileName="数据.xlsx" filePath="/docs/数据.xlsx" />,
+    );
+    fireEvent.click(screen.getByTestId("office-edit-sheetPageSetup"));
+    fireEvent.change(screen.getByTestId("office-edit-field-fit_to_width"), {
+      target: { value: "1" },
+    });
+    fireEvent.change(screen.getByTestId("office-edit-field-fit_to_height"), {
+      target: { value: "2" },
+    });
+    fireEvent.click(screen.getByTestId("office-edit-submit"));
+    await waitFor(() => expect(editDocMock).toHaveBeenCalledTimes(1));
+    expect(editDocMock).toHaveBeenCalledWith("/docs/数据.xlsx", {
+      op: "set_sheet_page_setup",
+      props: { sheet: "数据", fit_to_width: 1, fit_to_height: 2 },
+    });
+    xlsxView.unmount();
+
+    editDocMock.mockReset();
+    editDocMock.mockResolvedValue({ ok: true, filePath: "/docs/演示.pptx" });
+    useOfficeStore.setState({
+      previewAnchor: { kind: "pptx", slideIndex: 1, slideCount: 3 },
+    });
+    render(
+      <OfficeEditToolbar fileName="演示.pptx" filePath="/docs/演示.pptx" />,
+    );
+    fireEvent.click(screen.getByTestId("office-edit-shapeDuplicate"));
+    fireEvent.click(screen.getByTestId("office-edit-submit"));
+    await waitFor(() => expect(editDocMock).toHaveBeenCalledTimes(1));
+    expect(editDocMock).toHaveBeenCalledWith("/docs/演示.pptx", {
+      op: "shape_duplicate",
+      props: { slide: 2, shape: 1 },
+    });
+  });
+
+  it("字符上下标、单元格锁定/工作表保护与插入形状字段提交", async () => {
+    editDocMock.mockResolvedValue({ ok: true, filePath: "/docs/report.docx" });
+    const docxView = render(
+      <OfficeEditToolbar fileName="report.docx" filePath="/docs/report.docx" />,
+    );
+    fireEvent.click(screen.getByTestId("office-edit-formatParagraph"));
+    fireEvent.change(screen.getByTestId("office-edit-field-vertical_align"), {
+      target: { value: "superscript" },
+    });
+    fireEvent.click(screen.getByTestId("office-edit-submit"));
+    await waitFor(() => expect(editDocMock).toHaveBeenCalledTimes(1));
+    expect(editDocMock).toHaveBeenCalledWith("/docs/report.docx", {
+      op: "format_paragraph",
+      path: "/body/p[1]",
+      props: { vertical_align: "superscript" },
+    });
+    docxView.unmount();
+
+    editDocMock.mockReset();
+    editDocMock.mockResolvedValue({ ok: true, filePath: "/docs/数据.xlsx" });
+    useOfficeStore.setState({
+      previewAnchor: {
+        kind: "xlsx",
+        sheetIndex: 0,
+        sheetName: "数据",
+        range: "A1",
+        activeCell: "A1",
+      },
+    });
+    const xlsxView = render(
+      <OfficeEditToolbar fileName="数据.xlsx" filePath="/docs/数据.xlsx" />,
+    );
+    fireEvent.click(screen.getByTestId("office-edit-formatCells"));
+    fireEvent.change(screen.getByTestId("office-edit-field-locked"), {
+      target: { value: "false" },
+    });
+    fireEvent.click(screen.getByTestId("office-edit-submit"));
+    await waitFor(() => expect(editDocMock).toHaveBeenCalledTimes(1));
+    expect(editDocMock).toHaveBeenCalledWith("/docs/数据.xlsx", {
+      op: "format_cells",
+      props: { range: "A1", sheet: "数据", locked: false },
+    });
+
+    fireEvent.click(screen.getByTestId("office-edit-sheetProtection"));
+    fireEvent.click(screen.getByTestId("office-edit-submit"));
+    await waitFor(() => expect(editDocMock).toHaveBeenCalledTimes(2));
+    expect(editDocMock).toHaveBeenLastCalledWith("/docs/数据.xlsx", {
+      op: "set_sheet_protection",
+      props: { sheet: "数据", protected: true },
+    });
+    xlsxView.unmount();
+
+    editDocMock.mockReset();
+    editDocMock.mockResolvedValue({ ok: true, filePath: "/docs/演示.pptx" });
+    useOfficeStore.setState({
+      previewAnchor: { kind: "pptx", slideIndex: 1, slideCount: 3 },
+    });
+    render(
+      <OfficeEditToolbar fileName="演示.pptx" filePath="/docs/演示.pptx" />,
+    );
+    fireEvent.click(screen.getByTestId("office-edit-shapeAdd"));
+    fireEvent.change(screen.getByTestId("office-edit-field-preset"), {
+      target: { value: "ellipse" },
+    });
+    fireEvent.change(screen.getByTestId("office-edit-field-text"), {
+      target: { value: "说明" },
+    });
+    fireEvent.change(screen.getByTestId("office-edit-field-width"), {
+      target: { value: "2in" },
+    });
+    fireEvent.change(screen.getByTestId("office-edit-field-fill_color"), {
+      target: { value: "#FF0000" },
+    });
+    fireEvent.click(screen.getByTestId("office-edit-submit"));
+    await waitFor(() => expect(editDocMock).toHaveBeenCalledTimes(1));
+    expect(editDocMock).toHaveBeenCalledWith("/docs/演示.pptx", {
+      op: "shape_add",
+      props: {
+        slide: 2,
+        preset: "ellipse",
+        text: "说明",
+        width: "2in",
+        fill_color: "#FF0000",
+      },
+    });
+  });
+
   it("接口失败时展示错误并通知调用方，弹层保持打开", async () => {
     const onError = vi.fn();
     editDocMock.mockResolvedValue({

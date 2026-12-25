@@ -266,6 +266,18 @@ const PARAGRAPH_FORMAT_FIELDS: FieldDef[] = [
     options: BOOL_OPTIONS,
   },
   {
+    name: "vertical_align",
+    labelKey: "office.editFieldVerticalScript",
+    labelDefault: "字符上下标",
+    type: "select",
+    options: selectOptions([
+      ["", "保持不变"],
+      ["superscript", "上标"],
+      ["subscript", "下标"],
+      ["baseline", "正常"],
+    ]),
+  },
+  {
     name: "highlight_color",
     labelKey: "office.editFieldHighlightColor",
     labelDefault: "高亮色",
@@ -447,6 +459,13 @@ const FORMAT_CELLS_FIELDS: FieldDef[] = [
     name: "strike",
     labelKey: "office.editFieldStrike",
     labelDefault: "删除线",
+    type: "boolean",
+    options: BOOL_OPTIONS,
+  },
+  {
+    name: "locked",
+    labelKey: "office.editFieldLocked",
+    labelDefault: "锁定单元格",
     type: "boolean",
     options: BOOL_OPTIONS,
   },
@@ -708,6 +727,36 @@ const FORMAT_SHAPE_FIELDS: FieldDef[] = [
     ]),
   },
   {
+    name: "line_head_arrow",
+    labelKey: "office.editFieldLineHeadArrow",
+    labelDefault: "线条起点箭头",
+    type: "select",
+    options: selectOptions([
+      ["", "保持不变"],
+      ["none", "无"],
+      ["triangle", "三角"],
+      ["stealth", "燕尾"],
+      ["diamond", "菱形"],
+      ["oval", "椭圆"],
+      ["arrow", "箭头"],
+    ]),
+  },
+  {
+    name: "line_tail_arrow",
+    labelKey: "office.editFieldLineTailArrow",
+    labelDefault: "线条终点箭头",
+    type: "select",
+    options: selectOptions([
+      ["", "保持不变"],
+      ["none", "无"],
+      ["triangle", "三角"],
+      ["stealth", "燕尾"],
+      ["diamond", "菱形"],
+      ["oval", "椭圆"],
+      ["arrow", "箭头"],
+    ]),
+  },
+  {
     name: "text_anchor",
     labelKey: "office.editFieldTextAnchor",
     labelDefault: "文本垂直锚点",
@@ -717,6 +766,17 @@ const FORMAT_SHAPE_FIELDS: FieldDef[] = [
       ["top", "顶部"],
       ["middle", "居中"],
       ["bottom", "底部"],
+    ]),
+  },
+  {
+    name: "text_wrap",
+    labelKey: "office.editFieldTextWrap",
+    labelDefault: "文本换行",
+    type: "select",
+    options: selectOptions([
+      ["", "保持不变"],
+      ["square", "方形换行"],
+      ["none", "不换行"],
     ]),
   },
   {
@@ -1148,6 +1208,30 @@ const DOCX_ACTIONS: ActionDef[] = [
         labelDefault: "边框粗细（磅）",
         type: "number",
       },
+      {
+        name: "margin_top",
+        labelKey: "office.editFieldCellMarginTop",
+        labelDefault: "上内边距（cm）",
+        type: "number",
+      },
+      {
+        name: "margin_bottom",
+        labelKey: "office.editFieldCellMarginBottom",
+        labelDefault: "下内边距（cm）",
+        type: "number",
+      },
+      {
+        name: "margin_left",
+        labelKey: "office.editFieldCellMarginLeft",
+        labelDefault: "左内边距（cm）",
+        type: "number",
+      },
+      {
+        name: "margin_right",
+        labelKey: "office.editFieldCellMarginRight",
+        labelDefault: "右内边距（cm）",
+        type: "number",
+      },
     ],
     build: (values) => {
       const props: Record<string, unknown> = {};
@@ -1169,6 +1253,21 @@ const DOCX_ACTIONS: ActionDef[] = [
         }
         props.border_size = parsed;
       }
+      const marginFields: Array<[string, string]> = [
+        ["margin_top", "上内边距"],
+        ["margin_bottom", "下内边距"],
+        ["margin_left", "左内边距"],
+        ["margin_right", "右内边距"],
+      ];
+      for (const [key, label] of marginFields) {
+        const raw = str(values, key);
+        if (!raw) continue;
+        const parsed = Number(raw);
+        if (!Number.isFinite(parsed)) {
+          return { error: `${label}必须是数字` };
+        }
+        props[key] = parsed;
+      }
       if (Object.keys(props).length === 0) {
         return { error: "请至少填写一项单元格样式" };
       }
@@ -1176,6 +1275,56 @@ const DOCX_ACTIONS: ActionDef[] = [
         str(values, "row") || "1"
       }]/cell[${str(values, "cell") || "1"}]`;
       return { input: { op: "format_table_cell", path, props } };
+    },
+  },
+  {
+    key: "tableFormat",
+    labelKey: "office.editActTableFormat",
+    labelDefault: "表格对齐与首行重复",
+    fields: [
+      {
+        name: "table",
+        labelKey: "office.editFieldTableIndex",
+        labelDefault: "表格序号（1-based）",
+        prop: false,
+        defaultValue: "1",
+      },
+      {
+        name: "alignment",
+        labelKey: "office.editFieldAlignment",
+        labelDefault: "表格对齐",
+        type: "select",
+        prop: false,
+        options: selectOptions([
+          ["", "保持不变"],
+          ["left", "左对齐"],
+          ["center", "居中"],
+          ["right", "右对齐"],
+        ]),
+      },
+      {
+        name: "repeat_header",
+        labelKey: "office.editFieldRepeatHeader",
+        labelDefault: "首行重复（跨页表头）",
+        type: "boolean",
+        prop: false,
+        options: BOOL_OPTIONS,
+      },
+    ],
+    build: (values) => {
+      const props: Record<string, unknown> = {};
+      const alignment = str(values, "alignment");
+      if (alignment) props.alignment = alignment;
+      const repeat = str(values, "repeat_header");
+      if (repeat === "true") props.repeat_header = true;
+      else if (repeat === "false") props.repeat_header = false;
+      if (Object.keys(props).length === 0) {
+        return { error: "请至少填写表格对齐或首行重复" };
+      }
+      const table = str(values, "table") || "1";
+      return {
+        input: { op: "format_table", path: `/body/tbl[${table}]`, props },
+      };
     },
   },
   {
@@ -1277,7 +1426,40 @@ const SHEET_VIEW_FIELDS: FieldDef[] = [
   },
 ];
 
-const SHEET_PAGE_SETUP_FIELDS: FieldDef[] = [SHEET_FIELD, ...PAGE_SETUP_FIELDS];
+const SHEET_PAGE_SETUP_FIELDS: FieldDef[] = [
+  SHEET_FIELD,
+  ...PAGE_SETUP_FIELDS,
+  {
+    name: "fit_to_width",
+    labelKey: "office.editFieldFitToWidth",
+    labelDefault: "适配页宽（页数）",
+    type: "number",
+  },
+  {
+    name: "fit_to_height",
+    labelKey: "office.editFieldFitToHeight",
+    labelDefault: "适配页高（页数）",
+    type: "number",
+  },
+];
+
+const DATA_VALIDATION_FIELDS: FieldDef[] = [
+  SHEET_FIELD,
+  RANGE_FIELD,
+  {
+    name: "values",
+    labelKey: "office.editFieldValidationValues",
+    labelDefault: "选项（逗号分隔，或 =公式引用）",
+    type: "list",
+  },
+  {
+    name: "allow_blank",
+    labelKey: "office.editFieldAllowBlank",
+    labelDefault: "允许空白",
+    type: "boolean",
+    options: BOOL_OPTIONS,
+  },
+];
 
 const SLIDE_TRANSITION_FIELDS: FieldDef[] = [
   SLIDE_FIELD,
@@ -1336,6 +1518,29 @@ const XLSX_ACTIONS: ActionDef[] = [
           props: compact({ range, sheet: str(values, "sheet") }),
         },
       };
+    },
+  },
+  {
+    key: "dataValidation",
+    labelKey: "office.editActDataValidation",
+    labelDefault: "下拉列表数据验证",
+    fields: DATA_VALIDATION_FIELDS,
+    build: (values) => {
+      const collected = collectProps(DATA_VALIDATION_FIELDS, values);
+      if (!collected.ok) return { error: collected.error };
+      if (!str(values, "range")) return { error: "请填写单元格区域" };
+      const rawValues = collected.props.values;
+      if (!Array.isArray(rawValues) || rawValues.length === 0) {
+        return { error: "请填写至少一个选项" };
+      }
+      if (
+        rawValues.length === 1 &&
+        typeof rawValues[0] === "string" &&
+        rawValues[0].startsWith("=")
+      ) {
+        collected.props.values = rawValues[0];
+      }
+      return { input: { op: "set_data_validation", props: collected.props } };
     },
   },
   {
@@ -1718,6 +1923,35 @@ const XLSX_ACTIONS: ActionDef[] = [
     },
   },
   {
+    key: "sheetProtection",
+    labelKey: "office.editActSheetProtection",
+    labelDefault: "保护工作表",
+    fields: [
+      SHEET_FIELD,
+      {
+        name: "protected",
+        labelKey: "office.editFieldSheetProtected",
+        labelDefault: "工作表保护",
+        type: "select",
+        prop: false,
+        defaultValue: "true",
+        options: selectOptions([
+          ["true", "保护工作表"],
+          ["false", "取消保护"],
+        ]),
+      },
+    ],
+    build: (values) => ({
+      input: {
+        op: "set_sheet_protection",
+        props: compact({
+          sheet: str(values, "sheet"),
+          protected: str(values, "protected") !== "false",
+        }),
+      },
+    }),
+  },
+  {
     key: "sheetView",
     labelKey: "office.editActSheetView",
     labelDefault: "工作表视图",
@@ -1749,6 +1983,8 @@ const XLSX_ACTIONS: ActionDef[] = [
         "margin_bottom",
         "margin_left",
         "margin_right",
+        "fit_to_width",
+        "fit_to_height",
       ].some((key) => collected.props[key] !== undefined);
       if (!hasPageSetting) {
         return { error: "请至少填写一项页面设置" };
@@ -1762,6 +1998,108 @@ const XLSX_ACTIONS: ActionDef[] = [
 
 const PPTX_ACTIONS: ActionDef[] = [
   REPLACE_TEXT_ACTION,
+  {
+    key: "shapeAdd",
+    labelKey: "office.editActShapeAdd",
+    labelDefault: "插入形状",
+    fields: [
+      SLIDE_FIELD,
+      {
+        name: "preset",
+        labelKey: "office.editFieldShapePreset",
+        labelDefault: "形状类型",
+        type: "select",
+        prop: false,
+        defaultValue: "rect",
+        options: selectOptions([
+          ["rect", "矩形"],
+          ["roundRect", "圆角矩形"],
+          ["ellipse", "椭圆"],
+          ["triangle", "三角形"],
+          ["diamond", "菱形"],
+          ["rightArrow", "右箭头"],
+          ["leftArrow", "左箭头"],
+          ["upArrow", "上箭头"],
+          ["downArrow", "下箭头"],
+          ["plus", "加号"],
+          ["star5", "五角星"],
+          ["heart", "心形"],
+          ["cloud", "云朵"],
+        ]),
+      },
+      {
+        name: "text",
+        labelKey: "office.editFieldShapeText",
+        labelDefault: "形状文本（可选）",
+        type: "textarea",
+        prop: false,
+      },
+      {
+        name: "x",
+        labelKey: "office.editFieldX",
+        labelDefault: "X 坐标（如 1in / 2.5cm）",
+        prop: false,
+      },
+      {
+        name: "y",
+        labelKey: "office.editFieldY",
+        labelDefault: "Y 坐标（如 1in / 2.5cm）",
+        prop: false,
+      },
+      {
+        name: "width",
+        labelKey: "office.editFieldWidth",
+        labelDefault: "宽度",
+        prop: false,
+      },
+      {
+        name: "height",
+        labelKey: "office.editFieldHeight",
+        labelDefault: "高度",
+        prop: false,
+      },
+      {
+        name: "fill_color",
+        labelKey: "office.editFieldFillColor",
+        labelDefault: "填充色",
+        prop: false,
+        placeholder: "#RRGGBB 或 none",
+      },
+      {
+        name: "line_color",
+        labelKey: "office.editFieldLineColor",
+        labelDefault: "轮廓颜色",
+        prop: false,
+        placeholder: "#RRGGBB 或 none",
+      },
+    ],
+    build: (values) => {
+      const slide = str(values, "slide");
+      if (!slide) return { error: "请填写幻灯片页码" };
+      const slideNum = Number(slide);
+      if (!Number.isInteger(slideNum) || slideNum < 1) {
+        return { error: "幻灯片页码必须是正整数" };
+      }
+      const preset = str(values, "preset") || "rect";
+      const text = values.text ?? "";
+      return {
+        input: {
+          op: "shape_add",
+          props: compact({
+            slide: slideNum,
+            preset,
+            text: text.trim() ? text : undefined,
+            x: lengthValue(values.x ?? ""),
+            y: lengthValue(values.y ?? ""),
+            width: lengthValue(values.width ?? ""),
+            height: lengthValue(values.height ?? ""),
+            fill_color: str(values, "fill_color") || undefined,
+            line_color: str(values, "line_color") || undefined,
+          }),
+        },
+      };
+    },
+  },
   {
     key: "addTextbox",
     labelKey: "office.editActAddTextbox",
@@ -1843,6 +2181,42 @@ const PPTX_ACTIONS: ActionDef[] = [
         input: {
           op: "remove",
           path: `/slide[${slide}]/shape[${shape}]`,
+        },
+      };
+    },
+  },
+  {
+    key: "shapeDuplicate",
+    labelKey: "office.editActShapeDuplicate",
+    labelDefault: "复制形状",
+    fields: [
+      SLIDE_FIELD,
+      {
+        name: "shape",
+        labelKey: "office.editFieldShape",
+        labelDefault: "形状序号（1-based）",
+        prop: false,
+        defaultValue: "1",
+      },
+    ],
+    build: (values) => {
+      const slide = str(values, "slide");
+      if (!slide) return { error: "请填写幻灯片页码" };
+      const shape = str(values, "shape") || "1";
+      const slideNum = Number(slide);
+      const shapeNum = Number(shape);
+      if (
+        !Number.isInteger(slideNum) ||
+        slideNum < 1 ||
+        !Number.isInteger(shapeNum) ||
+        shapeNum < 1
+      ) {
+        return { error: "幻灯片与形状序号必须是正整数" };
+      }
+      return {
+        input: {
+          op: "shape_duplicate",
+          props: { slide: slideNum, shape: shapeNum },
         },
       };
     },

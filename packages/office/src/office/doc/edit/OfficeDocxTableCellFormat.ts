@@ -2,8 +2,9 @@
  * docx 表格单元格样式（原生 OOXML，2026-12-25 十七批）：
  * - op=format_table_cell path=/body/tbl[N]/row[R]/cell[C]
  * - props { fill_color?: #RGB/#RRGGBB|none, vertical_alignment?: top|center|bottom,
- *   horizontal_alignment?: left|center|right, border_style?, border_color?, border_size? }
- * - 维护 w:tcPr 的 w:shd / w:vAlign / w:tcBorders，水平对齐写入单元格直接段落的 w:jc，
+ *   horizontal_alignment?: left|center|right, border_style?, border_color?, border_size?,
+ *   margin_top?, margin_bottom?, margin_left?, margin_right?（cm） }
+ * - 维护 w:tcPr 的 w:shd / w:vAlign / w:tcBorders / w:tcMar，水平对齐写入单元格直接段落的 w:jc，
  *   按 OOXML 子元素顺序插入，保留其它属性。
  */
 import { ZipArchive } from '@openliri/infra/media/doc/zipArchive';
@@ -55,6 +56,23 @@ interface CellFormatSpec {
   borderStyle?: 'single' | 'double' | 'dashed' | 'dotted' | 'none';
   borderColor?: string;
   borderSizeEighthPt?: number;
+  cellMargins: Partial<Record<'top' | 'bottom' | 'left' | 'right', number>>;
+}
+
+function parseCellMarginCm(
+  raw: unknown,
+  key: string
+): { ok: true; value: number } | { ok: false; reason: string } {
+  const value =
+    typeof raw === 'number'
+      ? raw
+      : typeof raw === 'string' && raw.trim() !== ''
+        ? Number(raw.trim())
+        : NaN;
+  if (!Number.isFinite(value) || value < 0 || value > 10) {
+    return { ok: false, reason: `${key} 必须是 0–10 的数值（cm）` };
+  }
+  return { ok: true, value: Math.round((value * 1440) / 2.54) };
 }
 
 function parseColorOrNone(
@@ -96,7 +114,7 @@ function parseColorOrNone(
 function parseCellFormatSpec(
   props: Record<string, unknown>
 ): { ok: true; spec: CellFormatSpec } | { ok: false; reason: string } {
-  const spec: CellFormatSpec = {};
+  const spec: CellFormatSpec = { cellMargins: {} };
   let any = false;
   if (props.fill_color !== undefined) {
     const parsed = parseColorOrNone(props.fill_color);
@@ -211,11 +229,24 @@ function parseCellFormatSpec(
     spec.borderSizeEighthPt = Math.round(value * 8);
     any = true;
   }
+  const marginKeys: Array<[keyof CellFormatSpec['cellMargins'], string]> = [
+    ['top', 'margin_top'],
+    ['bottom', 'margin_bottom'],
+    ['left', 'margin_left'],
+    ['right', 'margin_right'],
+  ];
+  for (const [side, key] of marginKeys) {
+    if (props[key] === undefined) continue;
+    const parsedMargin = parseCellMarginCm(props[key], key);
+    if (!parsedMargin.ok) return parsedMargin;
+    spec.cellMargins[side] = parsedMargin.value;
+    any = true;
+  }
   if (!any) {
     return {
       ok: false,
       reason:
-        'format_table_cell 至少需要提供 fill_color / vertical_alignment / horizontal_alignment / border_style 之一',
+        'format_table_cell 至少需要提供 fill_color / vertical_alignment / horizontal_alignment / border_style / margin_top / margin_bottom / margin_left / margin_right 之一',
     };
   }
   return { ok: true, spec };
@@ -257,6 +288,34 @@ function applyTcPrInner(inner: string, spec: CellFormatSpec): string {
             )
             .join('')}</w:tcBorders>`;
     next = upsertChildInner(next, 'w:tcBorders', bordersXml, TCPR_ORDER);
+  }
+  const marginSides = ['top', 'left', 'bottom', 'right'] as const;
+  if (marginSides.some((side) => spec.cellMargins[side] !== undefined)) {
+    const existingRange = findDirectChildTagRanges(next, 'w:tcMar')[0];
+    let tcMarInner = '';
+    if (existingRange) {
+      const full = next.slice(existingRange.start, existingRange.end);
+      const open = /^<w:tcMar\b[^>]*>/.exec(full)?.[0] ?? '<w:tcMar>';
+      if (!/\/\s*>$/.test(open)) {
+        tcMarInner = full.slice(open.length, full.lastIndexOf('</w:tcMar>'));
+      }
+    }
+    for (const side of marginSides) {
+      const twips = spec.cellMargins[side];
+      if (twips === undefined) continue;
+      tcMarInner = upsertChildInner(
+        tcMarInner,
+        `w:${side}`,
+        `<w:${side} w:w="${twips}" w:type="dxa"/>`,
+        ['w:top', 'w:left', 'w:bottom', 'w:right']
+      );
+    }
+    next = upsertChildInner(
+      next,
+      'w:tcMar',
+      `<w:tcMar>${tcMarInner}</w:tcMar>`,
+      TCPR_ORDER
+    );
   }
   return next;
 }

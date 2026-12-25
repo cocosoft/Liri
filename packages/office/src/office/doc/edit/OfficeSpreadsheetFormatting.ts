@@ -1,6 +1,6 @@
 /**
  * xlsx 单元格样式格式（原生 OOXML，2026-12-25 六批）：
- * - op=format_cells props { range, sheet?, bold?, italic?, underline?, strike?, font_size?,
+ * - op=format_cells props { range, sheet?, bold?, italic?, underline?, strike?, locked?, font_size?,
  *   font_name?, font_color?, fill_color?, horizontal?, vertical?, wrap_text?,
  *   text_rotation?, number_format?, border_style?, border_color? }
  * - 维护 xl/styles.xml 的 fonts / fills / numFmts / cellXfs，并回写工作表单元格 s 索引。
@@ -53,6 +53,7 @@ interface XlsxCellFormatSpec {
   italic?: boolean;
   underline?: boolean;
   strike?: boolean;
+  locked?: boolean;
   fontSize?: number;
   fontName?: string;
   fontColor?: string;
@@ -192,6 +193,7 @@ function parseFormatSpec(
     'italic',
     'underline',
     'strike',
+    'locked',
     'wrap_text',
   ] as const) {
     const value = props[key];
@@ -302,7 +304,7 @@ function parseFormatSpec(
     return {
       ok: false,
       reason:
-        'format_cells 至少需要提供 bold / italic / underline / strike / font_size / font_name / font_color / fill_color / horizontal / vertical / wrap_text / text_rotation / number_format / border_style / border_color 之一',
+        'format_cells 至少需要提供 bold / italic / underline / strike / locked / font_size / font_name / font_color / fill_color / horizontal / vertical / wrap_text / text_rotation / number_format / border_style / border_color 之一',
     };
   }
   return { ok: true, spec };
@@ -595,13 +597,27 @@ function deriveXf(state: StylesState, oldStyleIndex: number): number {
     openTag = setXmlAttr(openTag, 'applyBorder', '1');
   }
   const alignmentTag = buildAlignmentTag(inner, spec);
-  if (alignmentTag) {
-    inner = inner.replace(
-      /<alignment\b[^>]*>[\s\S]*?<\/alignment>|<alignment\b[^>]*\/>/,
-      ''
-    );
-    inner = alignmentTag + inner;
-    openTag = setXmlAttr(openTag, 'applyAlignment', '1');
+  const protectionTag =
+    spec.locked !== undefined
+      ? `<protection locked="${spec.locked ? '1' : '0'}"/>`
+      : null;
+  if (alignmentTag || protectionTag) {
+    let rest = inner;
+    if (alignmentTag) {
+      rest = rest.replace(
+        /<alignment\b[^>]*>[\s\S]*?<\/alignment>|<alignment\b[^>]*\/>/,
+        ''
+      );
+    }
+    if (protectionTag) {
+      rest = rest.replace(
+        /<protection\b[^>]*\/>|<protection\b[^>]*>[\s\S]*?<\/protection>/,
+        ''
+      );
+    }
+    inner = (alignmentTag ?? '') + (protectionTag ?? '') + rest;
+    if (alignmentTag) openTag = setXmlAttr(openTag, 'applyAlignment', '1');
+    if (protectionTag) openTag = setXmlAttr(openTag, 'applyProtection', '1');
   }
   let newXf: string;
   if (inner.trim() === '') {

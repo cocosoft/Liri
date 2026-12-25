@@ -85,16 +85,21 @@ import {
   unmergeXlsxCells,
 } from './OfficeSheetLayoutEdit';
 import { addPptxSlide, duplicatePptxSlide } from './OfficePptxDuplicate';
+import { duplicatePptxShape } from './OfficePptxShapeDuplicate';
 import { setPptxSlideNotes } from './OfficePptxNotes';
 import { formatPptxShape } from './OfficePptxFormattingEdit';
 import { formatXlsxCells } from './OfficeSpreadsheetFormatting';
 import { clearXlsxRange } from './OfficeSheetClearRange';
 import { formatDocxTableCell } from './OfficeDocxTableCellFormat';
+import { formatDocxTable } from './OfficeDocxTableFormat';
 import { setXlsxSheetTabColor } from './OfficeSheetTabColor';
 import { setDocxTableRowHeight } from './OfficeDocxTableRowHeight';
 import { setXlsxSheetVisibility } from './OfficeSheetVisibility';
 import { setXlsxSheetView } from './OfficeSheetViewEdit';
 import { setXlsxSheetPageSetup } from './OfficeSheetPageSetup';
+import { setXlsxDataValidation } from './OfficeSheetDataValidation';
+import { setXlsxSheetProtection } from './OfficeSheetProtection';
+import { addPptxShape } from './OfficePptxShapeAdd';
 import { setPptxSlideHidden } from './OfficePptxSlideVisibility';
 import { setPptxSlideTransition } from './OfficePptxSlideTransition';
 import { deleteXlsxRows, insertXlsxRows } from './OfficeSheetRowStructureEdit';
@@ -162,13 +167,18 @@ const EDIT_OPS = [
   'merge_table_cells',
   'unmerge_table_cells',
   'format_table_cell',
+  'format_table',
   'set_sheet_tab_color',
   'set_table_row_height',
   'set_sheet_visibility',
   'set_sheet_view',
   'set_sheet_page_setup',
+  'set_data_validation',
+  'set_sheet_protection',
   'slide_hidden',
   'slide_transition',
+  'shape_duplicate',
+  'shape_add',
   'auto_filter',
   'header_footer',
   'slide_notes',
@@ -218,13 +228,18 @@ const MUTATION_OPS: ReadonlySet<EditOp> = new Set<EditOp>([
   'merge_table_cells',
   'unmerge_table_cells',
   'format_table_cell',
+  'format_table',
   'set_sheet_tab_color',
   'set_table_row_height',
   'set_sheet_visibility',
   'set_sheet_view',
   'set_sheet_page_setup',
+  'set_data_validation',
+  'set_sheet_protection',
   'slide_hidden',
   'slide_transition',
+  'shape_duplicate',
+  'shape_add',
   'auto_filter',
   'header_footer',
   'slide_notes',
@@ -264,13 +279,18 @@ const NATIVE_ONLY_OPS: ReadonlySet<EditOp> = new Set<EditOp>([
   'merge_table_cells',
   'unmerge_table_cells',
   'format_table_cell',
+  'format_table',
   'set_sheet_tab_color',
   'set_table_row_height',
   'set_sheet_visibility',
   'set_sheet_view',
   'set_sheet_page_setup',
+  'set_data_validation',
+  'set_sheet_protection',
   'slide_hidden',
   'slide_transition',
+  'shape_duplicate',
+  'shape_add',
   'auto_filter',
   'header_footer',
   'slide_notes',
@@ -352,7 +372,7 @@ const EDIT_PARAMS: ToolParam[] = [
     name: 'op',
     type: 'string',
     description:
-      'officecli 操作：get（取节点，只读）/ query（按选择器查，只读）/ set（改属性）/ add / remove / move / swap / validate（结构校验，只读）/ view（概览，只读）/ batch（批量，需 commands）/ find_replace（全文文本替换，props 传 {find, replace}）/ fill_template（模板占位符填充，props 传 {data: {...}, strict?}，支持 {{key}} 与 docx/pptx 的 {{#each}}/{{#if}} 块）/ set_metadata（文档属性 title/author/subject/keywords/description/category）/ page_setup（docx 纸张/方向/页边距）/ add_sheet|rename_sheet|delete_sheet（xlsx 工作表管理）/ freeze_panes（xlsx 冻结窗格）/ column_width（xlsx 列宽）/ row_height（xlsx 行高）/ hide_rows|hide_columns（xlsx 隐藏/显示行或列）/ merge_cells|unmerge_cells（xlsx 合并单元格）/ merge_table_cells|unmerge_table_cells（docx 表格单元格合并/取消合并）/ format_table_cell（docx 表格单元格底纹 fill_color/垂直对齐 vertical_alignment/水平对齐 horizontal_alignment/边框 border_style/border_color/border_size）/ set_sheet_tab_color（xlsx 工作表标签颜色 color/sheet?）/ set_table_row_height（docx 表格行高 height/rule?）/ set_sheet_visibility（xlsx 工作表隐藏/显示 hidden/sheet?）/ set_sheet_view（xlsx 工作表视图 show_gridlines/zoom/sheet?）/ set_sheet_page_setup（xlsx 工作表页面设置 orientation/paper_size/margin_*/sheet?）/ slide_hidden（pptx 幻灯片隐藏/显示 index/hidden）/ slide_transition（pptx 幻灯片切换 index/type/speed?）/ auto_filter（xlsx 自动筛选）/ slide_delete|slide_reorder|slide_duplicate|slide_add（pptx 幻灯片管理）/ slide_background（pptx 幻灯片纯色背景/清除）/ slide_size（pptx 幻灯片尺寸 16:9/4:3/自定义）/ slide_notes（pptx 演讲者备注）/ format_paragraph（docx 段落格式 bold/italic/underline/strike/highlight_color/alignment/color/font_size/font_name/line_spacing/space_before/space_after/left_indent/right_indent/first_line_indent/paragraph_shading/paragraph_border_style/paragraph_border_color/paragraph_border_size/page_break_before/keep_with_next/keep_lines_together）/ format_shape（pptx 形状文本/外观/位置尺寸变换 bold/italic/underline/font_size/color/font_name/alignment/fill_color/line_color/line_width/line_dash/text_anchor/fill_transparency/line_transparency/shadow/shadow_color/x/y/width/height/rotation/flip_h/flip_v）/ format_cells（xlsx 单元格样式 bold/italic/underline/strike/font_size/font_name/font_color/fill_color/horizontal/vertical/wrap_text/text_rotation/number_format/border_style/border_color）/ clear_range（xlsx 清空区域内容 props {range, sheet?}，保留样式并移除公式计算链缓存）/ set_formula（xlsx 写入公式 props {formula}）/ insert_rows|delete_rows（xlsx 插入/删除行 props {row, count?, sheet?}）/ insert_columns|delete_columns（xlsx 插入/删除列 props {column, count?, sheet?}）/ header_footer（docx 页眉页脚文本）/ help（查询元素类型/属性 schema，只读）',
+      'officecli 操作：get（取节点，只读）/ query（按选择器查，只读）/ set（改属性）/ add / remove / move / swap / validate（结构校验，只读）/ view（概览，只读）/ batch（批量，需 commands）/ find_replace（全文文本替换，props 传 {find, replace}）/ fill_template（模板占位符填充，props 传 {data: {...}, strict?}，支持 {{key}} 与 docx/pptx 的 {{#each}}/{{#if}} 块）/ set_metadata（文档属性 title/author/subject/keywords/description/category）/ page_setup（docx 纸张/方向/页边距）/ add_sheet|rename_sheet|delete_sheet（xlsx 工作表管理）/ freeze_panes（xlsx 冻结窗格）/ column_width（xlsx 列宽）/ row_height（xlsx 行高）/ hide_rows|hide_columns（xlsx 隐藏/显示行或列）/ merge_cells|unmerge_cells（xlsx 合并单元格）/ merge_table_cells|unmerge_table_cells（docx 表格单元格合并/取消合并）/ format_table_cell（docx 表格单元格底纹 fill_color/垂直对齐 vertical_alignment/水平对齐 horizontal_alignment/边框 border_style/border_color/border_size/内边距 margin_top/margin_bottom/margin_left/margin_right）/ format_table（docx 表格对齐 alignment/首行重复 repeat_header）/ set_sheet_tab_color（xlsx 工作表标签颜色 color/sheet?）/ set_table_row_height（docx 表格行高 height/rule?）/ set_sheet_visibility（xlsx 工作表隐藏/显示 hidden/sheet?）/ set_sheet_view（xlsx 工作表视图 show_gridlines/zoom/sheet?）/ set_sheet_page_setup（xlsx 工作表页面设置 orientation/paper_size/margin_*/fit_to_width/fit_to_height/sheet?）/ set_data_validation（xlsx 下拉列表数据验证 range/values/sheet?/allow_blank?）/ set_sheet_protection（xlsx 工作表保护 protected/sheet?）/ slide_hidden（pptx 幻灯片隐藏/显示 index/hidden）/ slide_transition（pptx 幻灯片切换 index/type/speed?）/ shape_duplicate（pptx 复制形状 slide/shape）/ shape_add（pptx 插入预设形状 slide/preset/x?/y?/width?/height?/text?/fill_color?/line_color?）/ auto_filter（xlsx 自动筛选）/ slide_delete|slide_reorder|slide_duplicate|slide_add（pptx 幻灯片管理）/ slide_background（pptx 幻灯片纯色背景/清除）/ slide_size（pptx 幻灯片尺寸 16:9/4:3/自定义）/ slide_notes（pptx 演讲者备注）/ format_paragraph（docx 段落格式 bold/italic/underline/strike/highlight_color/alignment/color/font_size/font_name/line_spacing/space_before/space_after/left_indent/right_indent/first_line_indent/paragraph_shading/paragraph_border_style/paragraph_border_color/paragraph_border_size/page_break_before/keep_with_next/keep_lines_together）/ format_shape（pptx 形状文本/外观/位置尺寸变换 bold/italic/underline/font_size/color/font_name/alignment/fill_color/line_color/line_width/line_dash/text_anchor/text_wrap/line_head_arrow/line_tail_arrow/fill_transparency/line_transparency/shadow/shadow_color/x/y/width/height/rotation/flip_h/flip_v）/ format_cells（xlsx 单元格样式 bold/italic/underline/strike/font_size/font_name/font_color/fill_color/horizontal/vertical/wrap_text/text_rotation/number_format/border_style/border_color）/ clear_range（xlsx 清空区域内容 props {range, sheet?}，保留样式并移除公式计算链缓存）/ set_formula（xlsx 写入公式 props {formula}）/ insert_rows|delete_rows（xlsx 插入/删除行 props {row, count?, sheet?}）/ insert_columns|delete_columns（xlsx 插入/删除列 props {column, count?, sheet?}）/ header_footer（docx 页眉页脚文本）/ help（查询元素类型/属性 schema，只读）',
     required: true,
     enum: [...EDIT_OPS],
   },
@@ -393,7 +413,7 @@ const EDIT_PARAMS: ToolParam[] = [
     name: 'props',
     type: 'object',
     description:
-      'set/add 的属性键值（如 { text: "新内容", bold: true }）；add type=table 传 { rows: [[...]] }；find_replace 传 { find, replace }；fill_template 传 { data: { 占位符名: "值" }, strict? }（支持占位符与 docx/pptx 的 {{#each items}}...{{/each}}、{{#if key}}...{{else}}...{{/if}} 块）；set_metadata 传 { title?, author?, subject?, keywords?, description?, category? }；page_setup 传 { paper_size?, orientation?, margin_top?, margin_bottom?, margin_left?, margin_right? }（边距单位 cm）；header_footer 传 { header?, footer? }；add_sheet 传 { name }；rename_sheet 传 { old_name, new_name }；delete_sheet 传 { name }；freeze_panes 传 { row?, column?, sheet? }；column_width 传 { column, width, sheet? }；row_height 传 { row, height, sheet? }（height 单位磅）；hide_rows|hide_columns 传 { rows|columns, hidden?, sheet? }；merge_cells|unmerge_cells 传 { range, sheet? }；merge_table_cells 传 { rows?, cols? }（沿 path 指定 /body/tbl[N]/row[R]/cell[C]）；unmerge_table_cells 沿 path 取消该单元格所在合并区域；auto_filter 传 { range?, sheet? }（range 留空清除）；slide_delete 传 { index }；slide_reorder 传 { order }；slide_duplicate 传 { index }；slide_add 传 { after? }；slide_background 传 { index, color }（color 支持 #RGB/#RRGGBB 或 none 清除）；slide_size 传 { preset?: 16:9|4:3, width?, height? }（数字按英寸，字符串支持 cm/in）；slide_notes 传 { index, text }；format_table_cell 传 { fill_color?, vertical_alignment?, horizontal_alignment?, border_style?, border_color?, border_size? }；set_sheet_view 传 { show_gridlines?, zoom?, sheet? }（zoom 10–400 整数）；set_sheet_page_setup 传 { orientation?, paper_size?, margin_top?, margin_bottom?, margin_left?, margin_right?（cm）, sheet? }；slide_transition 传 { index, type: fade|push|wipe|none, speed?: slow|med|fast }；format_paragraph 传 { bold?, italic?, underline?, strike?, highlight_color?, paragraph_shading?, paragraph_border_style?, paragraph_border_color?, paragraph_border_size?, page_break_before?, keep_with_next?, keep_lines_together?, alignment?, color?, font_size?, font_name?, line_spacing?, space_before?, space_after?, left_indent?, right_indent?, first_line_indent? }（沿 path 指定段落，省略 path 格式化全部正文段落）；format_shape 传 { bold?, italic?, underline?, font_size?, color?, font_name?, alignment?, fill_color?, line_color?, line_width?, line_dash?, text_anchor?, fill_transparency?, line_transparency?, shadow?, shadow_color?, x?, y?, width?, height?, rotation?, flip_h?, flip_v? }（沿 path 指定 /slide[N]/shape[M]）；format_cells 传 { range, sheet?, bold?, italic?, underline?, strike?, font_size?, font_name?, font_color?, fill_color?, horizontal?, vertical?, wrap_text?, text_rotation?, number_format?, border_style?, border_color? }；set_formula 传 { formula }（沿 path 指定 /<工作表名>/<A1>）；insert_rows|delete_rows 传 { row, count?, sheet? }（row 为 1-based 起始行，count 1–1000 默认 1）；insert_columns|delete_columns 传 { column, count?, sheet? }（column 为 A–XFD 或 1-based 列号）',
+      'set/add 的属性键值（如 { text: "新内容", bold: true }）；add type=table 传 { rows: [[...]] }；find_replace 传 { find, replace }；fill_template 传 { data: { 占位符名: "值" }, strict? }（支持占位符与 docx/pptx 的 {{#each items}}...{{/each}}、{{#if key}}...{{else}}...{{/if}} 块）；set_metadata 传 { title?, author?, subject?, keywords?, description?, category? }；page_setup 传 { paper_size?, orientation?, margin_top?, margin_bottom?, margin_left?, margin_right? }（边距单位 cm）；header_footer 传 { header?, footer? }；add_sheet 传 { name }；rename_sheet 传 { old_name, new_name }；delete_sheet 传 { name }；freeze_panes 传 { row?, column?, sheet? }；column_width 传 { column, width, sheet? }；row_height 传 { row, height, sheet? }（height 单位磅）；hide_rows|hide_columns 传 { rows|columns, hidden?, sheet? }；merge_cells|unmerge_cells 传 { range, sheet? }；merge_table_cells 传 { rows?, cols? }（沿 path 指定 /body/tbl[N]/row[R]/cell[C]）；unmerge_table_cells 沿 path 取消该单元格所在合并区域；auto_filter 传 { range?, sheet? }（range 留空清除）；slide_delete 传 { index }；slide_reorder 传 { order }；slide_duplicate 传 { index }；slide_add 传 { after? }；slide_background 传 { index, color }（color 支持 #RGB/#RRGGBB 或 none 清除）；slide_size 传 { preset?: 16:9|4:3, width?, height? }（数字按英寸，字符串支持 cm/in）；slide_notes 传 { index, text }；format_table_cell 传 { fill_color?, vertical_alignment?, horizontal_alignment?, border_style?, border_color?, border_size?, margin_top?, margin_bottom?, margin_left?, margin_right?（cm） }；format_table 传 { alignment?, repeat_header? }（沿 path 指定 /body/tbl[N]）；set_sheet_view 传 { show_gridlines?, zoom?, sheet? }（zoom 10–400 整数）；set_sheet_page_setup 传 { orientation?, paper_size?, margin_top?, margin_bottom?, margin_left?, margin_right?（cm）, fit_to_width?, fit_to_height?, sheet? }；set_data_validation 传 { range, values: string[] | 逗号分隔字符串 | "=公式引用", sheet?, allow_blank? }；set_sheet_protection 传 { protected, sheet? }；slide_transition 传 { index, type: fade|push|wipe|none, speed?: slow|med|fast }；shape_duplicate 传 { slide, shape }（均 1-based）；shape_add 传 { slide, preset, x?, y?, width?, height?, text?, fill_color?, line_color? }；format_paragraph 传 { bold?, italic?, underline?, strike?, highlight_color?, paragraph_shading?, paragraph_border_style?, paragraph_border_color?, paragraph_border_size?, page_break_before?, keep_with_next?, keep_lines_together?, alignment?, color?, font_size?, font_name?, line_spacing?, space_before?, space_after?, left_indent?, right_indent?, first_line_indent? }（沿 path 指定段落，省略 path 格式化全部正文段落）；format_shape 传 { bold?, italic?, underline?, font_size?, color?, font_name?, alignment?, fill_color?, line_color?, line_width?, line_dash?, text_anchor?, text_wrap?, line_head_arrow?, line_tail_arrow?, fill_transparency?, line_transparency?, shadow?, shadow_color?, x?, y?, width?, height?, rotation?, flip_h?, flip_v? }（沿 path 指定 /slide[N]/shape[M]）；format_cells 传 { range, sheet?, bold?, italic?, underline?, strike?, font_size?, font_name?, font_color?, fill_color?, horizontal?, vertical?, wrap_text?, text_rotation?, number_format?, border_style?, border_color? }；set_formula 传 { formula }（沿 path 指定 /<工作表名>/<A1>）；insert_rows|delete_rows 传 { row, count?, sheet? }（row 为 1-based 起始行，count 1–1000 默认 1）；insert_columns|delete_columns 传 { column, count?, sheet? }（column 为 A–XFD 或 1-based 列号）',
     required: false,
   },
   {
@@ -718,7 +738,7 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
       'save_mode=overwrite 可覆盖输出目录/工作区内的源文件（需审批，先写多级历史备份再原子写回）；' +
       '执行前记录源文件 (size, mtimeMs, sha256)，保存前复检，被外部修改则失败 file_changed；' +
       '变更后自动 save、OOXML 结构校验并返回变更摘要（文本级或 coarse）与可点击引用。' +
-      '缺 officecli 时：op=set 文本替换（docx /body/p[N]、xlsx /<工作表名>/<A1> 含新建、pptx /slide[N]/shape[M]）、op=add（docx /body + p 追加段落、docx /body/tbl[N] + row/column 追加表格行或列、docx /body + table 新建表格、docx /body + page_break 插入分页符、pptx /slide[N] + textbox 加文本框）、op=remove（删除 docx 段落 / docx 表格行与列 / xlsx 单元格 / pptx 形状）、find_replace（props {find,replace}）、fill_template（props {data,strict?} 填充 {{key}} 占位符，支持跨 run 与 docx/pptx 的 {{#each}}/{{#if}} 块）以及混合 set/add/remove 的 op=batch 走原生 OOXML 回退（结果标 fallback=native-ooxml）；set_metadata（文档属性）/ page_setup（docx 版式）/ header_footer（docx 页眉页脚文本）/ add_sheet|rename_sheet|delete_sheet（xlsx 工作表）/ freeze_panes|column_width|row_height|hide_rows|hide_columns|merge_cells|unmerge_cells|merge_table_cells|unmerge_table_cells|auto_filter（xlsx 表格/docx 表格单元格合并）/ slide_delete|slide_reorder|slide_duplicate|slide_add|slide_background|slide_size|slide_notes（pptx 幻灯片/背景尺寸/备注）/ format_paragraph|format_shape|format_cells|clear_range|format_table_cell|set_sheet_tab_color|set_table_row_height|set_sheet_visibility|set_sheet_view|set_sheet_page_setup|slide_hidden|slide_transition|set_formula|insert_rows|delete_rows|insert_columns|delete_columns（三格式文本/单元格格式/区域清空/表格单元格/工作表标签色/表格行高/工作表视图与可见性/幻灯片可见性与切换/公式/行列结构）无论 officecli 是否可用均走原生实现；其余 op/格式仍如实报 env_unavailable。不重建 Markdown 冒充编辑。',
+      '缺 officecli 时：op=set 文本替换（docx /body/p[N]、xlsx /<工作表名>/<A1> 含新建、pptx /slide[N]/shape[M]）、op=add（docx /body + p 追加段落、docx /body/tbl[N] + row/column 追加表格行或列、docx /body + table 新建表格、docx /body + page_break 插入分页符、pptx /slide[N] + textbox 加文本框）、op=remove（删除 docx 段落 / docx 表格行与列 / xlsx 单元格 / pptx 形状）、find_replace（props {find,replace}）、fill_template（props {data,strict?} 填充 {{key}} 占位符，支持跨 run 与 docx/pptx 的 {{#each}}/{{#if}} 块）以及混合 set/add/remove 的 op=batch 走原生 OOXML 回退（结果标 fallback=native-ooxml）；set_metadata（文档属性）/ page_setup（docx 版式）/ header_footer（docx 页眉页脚文本）/ add_sheet|rename_sheet|delete_sheet（xlsx 工作表）/ freeze_panes|column_width|row_height|hide_rows|hide_columns|merge_cells|unmerge_cells|merge_table_cells|unmerge_table_cells|auto_filter（xlsx 表格/docx 表格单元格合并）/ slide_delete|slide_reorder|slide_duplicate|slide_add|slide_background|slide_size|slide_notes（pptx 幻灯片/背景尺寸/备注）/ format_paragraph|format_shape|format_cells|clear_range|format_table_cell|format_table|set_sheet_tab_color|set_table_row_height|set_sheet_visibility|set_sheet_view|set_sheet_page_setup|set_data_validation|set_sheet_protection|slide_hidden|slide_transition|shape_duplicate|shape_add|set_formula|insert_rows|delete_rows|insert_columns|delete_columns（三格式文本/单元格格式/区域清空/表格单元格/工作表标签色/表格行高/工作表视图与可见性/幻灯片可见性与切换/公式/行列结构）无论 officecli 是否可用均走原生实现；其余 op/格式仍如实报 env_unavailable。不重建 Markdown 冒充编辑。',
     params: EDIT_PARAMS,
     aliases: ['office_edit', 'doc_edit'],
     searchTips: [
@@ -1179,6 +1199,20 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
                         ok: false,
                         reason: 'format_table_cell 仅支持 docx 格式',
                       };
+              } else if (editOp === 'format_table') {
+                native =
+                  ext === '.docx'
+                    ? formatDocxTable(
+                        readFileSync(source),
+                        typeof input['path'] === 'string'
+                          ? input['path']
+                          : locatorPath,
+                        nativeProps
+                      )
+                    : {
+                        ok: false,
+                        reason: 'format_table 仅支持 docx 格式',
+                      };
               } else if (editOp === 'set_sheet_tab_color') {
                 native =
                   ext === '.xlsx'
@@ -1225,6 +1259,22 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
                         ok: false,
                         reason: 'set_sheet_page_setup 仅支持 xlsx 格式',
                       };
+              } else if (editOp === 'set_data_validation') {
+                native =
+                  ext === '.xlsx'
+                    ? setXlsxDataValidation(readFileSync(source), nativeProps)
+                    : {
+                        ok: false,
+                        reason: 'set_data_validation 仅支持 xlsx 格式',
+                      };
+              } else if (editOp === 'set_sheet_protection') {
+                native =
+                  ext === '.xlsx'
+                    ? setXlsxSheetProtection(readFileSync(source), nativeProps)
+                    : {
+                        ok: false,
+                        reason: 'set_sheet_protection 仅支持 xlsx 格式',
+                      };
               } else if (editOp === 'slide_hidden') {
                 native =
                   ext === '.pptx'
@@ -1241,6 +1291,19 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
                         ok: false,
                         reason: 'slide_transition 仅支持 pptx 格式',
                       };
+              } else if (editOp === 'shape_duplicate') {
+                native =
+                  ext === '.pptx'
+                    ? duplicatePptxShape(readFileSync(source), nativeProps)
+                    : {
+                        ok: false,
+                        reason: 'shape_duplicate 仅支持 pptx 格式',
+                      };
+              } else if (editOp === 'shape_add') {
+                native =
+                  ext === '.pptx'
+                    ? addPptxShape(readFileSync(source), nativeProps)
+                    : { ok: false, reason: 'shape_add 仅支持 pptx 格式' };
               } else if (editOp === 'auto_filter') {
                 native =
                   ext === '.xlsx'

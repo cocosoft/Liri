@@ -210,14 +210,15 @@ export const enWorkspaceOffice = {
   editActHeaderFooter: "Set header/footer text",
   editActAddTable: "New table (specify rows, columns and content)",
   editActTableRows:
-    "Add/remove table rows (specify table, row number and content)",
+    "Add/remove table rows/columns (specify table, row/column number and content)",
   editActPageSetup: "Page setup (paper, orientation, margins)",
   editActMetadata:
     "Document properties (title, author, subject, keywords, description)",
   editActFillTemplate:
     "Fill template placeholders (specify data; supports #each/#if blocks)",
   editActFormatCells:
-    "Format cells (specify range and bold, font, size, color, fill, alignment, number format)",
+    "Format cells (specify range and bold, font, size, color, fill, alignment, number format, border)",
+  editActSetFormula: "Set formula (specify target cell and formula)",
   editActMergeCells: "Merge cells (specify range)",
   editActUnmergeCells: "Unmerge cells (specify range)",
   editActAutoFilter: "Set auto filter (specify range)",

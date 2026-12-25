@@ -19,6 +19,7 @@ import {
   decodeXmlEntities,
   rewriteZipEntries,
   rewriteZipEntry,
+  setXmlAttr,
   xmlEscape,
 } from './ooxmlXml';
 
@@ -468,16 +469,15 @@ function findXlsxCellRange(
   return null;
 }
 
-function insertXlsxCell(
+function insertXlsxCellWithXml(
   xml: string,
   cellRef: string,
-  value: string | number | boolean
+  newCell: string
 ): string | null {
   const refMatch = /^([A-Z]+)(\d+)$/.exec(cellRef);
   if (!refMatch) return null;
   const rowNum = Number(refMatch[2]);
   const targetCol = cellColumnIndex(cellRef);
-  const newCell = makeXlsxCellXml(cellRef, value);
   const sheetDataOpen = /<sheetData\b[^>]*>/.exec(xml);
   if (!sheetDataOpen) return null;
   if (/\/\s*>$/.test(sheetDataOpen[0])) {
@@ -554,6 +554,14 @@ function insertXlsxCell(
   const rowXml = `<row r="${rowNum}">${newCell}</row>`;
   const newInner = inner.slice(0, insertAt) + rowXml + inner.slice(insertAt);
   return xml.slice(0, innerStart) + newInner + xml.slice(sheetDataClose);
+}
+
+function insertXlsxCell(
+  xml: string,
+  cellRef: string,
+  value: string | number | boolean
+): string | null {
+  return insertXlsxCellWithXml(xml, cellRef, makeXlsxCellXml(cellRef, value));
 }
 
 function editXlsxSetCell(
@@ -650,6 +658,120 @@ function editXlsxRemoveCell(
     buffer: out,
     summary: `xlsx 单元格 ${sheetName}!${cellRef} 已删除（原生回退）`,
   };
+}
+
+/** xlsx 单元格公式写入（set_formula，原生 OOXML，2026-12-25 八批）。 */
+export function setXlsxCellFormula(
+  buffer: Buffer,
+  path: string,
+  props: Record<string, unknown>
+): NativeOfficeEditOutcome {
+  try {
+    const match = /^\/([^/]+)\/([A-Za-z]{1,3}[1-9]\d*)$/.exec(path);
+    if (!match) {
+      return {
+        ok: false,
+        reason: `set_formula 仅支持 xlsx 路径 /<工作表名>/<A1>（收到：${path || '(空)'}）`,
+      };
+    }
+    const rawSheet = match[1]!;
+    const sheetName = rawSheet.replace(/^'(.*)'$/, '$1').replace(/''/g, "'");
+    const cellRef = match[2]!.toUpperCase();
+    const rawFormula = props.formula;
+    if (typeof rawFormula !== 'string' || rawFormula.trim() === '') {
+      return {
+        ok: false,
+        reason: 'set_formula 需要 props.formula（非空公式字符串）',
+      };
+    }
+    let formula = rawFormula.trim();
+    if (formula.startsWith('=')) formula = formula.slice(1).trim();
+    if (formula === '' || formula.length > 8192) {
+      return {
+        ok: false,
+        reason: 'props.formula 非法（公式不能为空且不超过 8192 字符）',
+      };
+    }
+    const zip = ZipArchive.open(buffer);
+    const names = zip.names();
+    const sheetPath = resolveXlsxSheetPath(zip, sheetName);
+    if (!sheetPath) return { ok: false, reason: `未找到工作表：${sheetName}` };
+    if (!names.includes(sheetPath)) {
+      return { ok: false, reason: `xlsx 缺少工作表条目：${sheetPath}` };
+    }
+    const sheetXml = zip.readText(sheetPath);
+    let nextSheetXml: string;
+    let created = false;
+    const existing = findXlsxCellRange(sheetXml, cellRef);
+    if (existing) {
+      const style = attrOf(existing.openTag, 's');
+      const styleAttr = style !== undefined ? ` s="${xmlEscape(style)}"` : '';
+      const newCell = `<c r="${cellRef}"${styleAttr} t="str"><f>${xmlEscape(formula)}</f><v></v></c>`;
+      nextSheetXml =
+        sheetXml.slice(0, existing.start) +
+        newCell +
+        sheetXml.slice(existing.end);
+    } else {
+      const newCell = `<c r="${cellRef}" t="str"><f>${xmlEscape(formula)}</f><v></v></c>`;
+      const inserted = insertXlsxCellWithXml(sheetXml, cellRef, newCell);
+      if (!inserted) {
+        return {
+          ok: false,
+          reason: `无法写入单元格：${sheetName}!${cellRef}（工作表缺少 sheetData）`,
+        };
+      }
+      nextSheetXml = inserted;
+      created = true;
+    }
+    const replacements = new Map<string, Buffer>([
+      [sheetPath, Buffer.from(nextSheetXml, 'utf8')],
+    ]);
+    if (names.includes('xl/workbook.xml')) {
+      const workbookXml = zip.readText('xl/workbook.xml');
+      const calcRe = /<calcPr\b[^>]*\/>|<calcPr\b[^>]*>[\s\S]*?<\/calcPr>/;
+      const calcMatch = calcRe.exec(workbookXml);
+      let updatedWorkbook: string;
+      if (calcMatch) {
+        const openTag =
+          /^<calcPr\b[^>]*>/.exec(calcMatch[0])?.[0] ?? calcMatch[0];
+        const updatedOpen = setXmlAttr(openTag, 'fullCalcOnLoad', '1');
+        const replaced = /\/\s*>$/.test(openTag)
+          ? updatedOpen
+          : updatedOpen + calcMatch[0].slice(openTag.length);
+        updatedWorkbook =
+          workbookXml.slice(0, calcMatch.index) +
+          replaced +
+          workbookXml.slice(calcMatch.index + calcMatch[0].length);
+      } else {
+        const closeIndex = workbookXml.lastIndexOf('</workbook>');
+        if (closeIndex < 0) {
+          return { ok: false, reason: 'xlsx 缺少 workbook 闭合标签' };
+        }
+        updatedWorkbook =
+          workbookXml.slice(0, closeIndex) +
+          '<calcPr fullCalcOnLoad="1"/>' +
+          workbookXml.slice(closeIndex);
+      }
+      if (updatedWorkbook !== workbookXml) {
+        replacements.set(
+          'xl/workbook.xml',
+          Buffer.from(updatedWorkbook, 'utf8')
+        );
+      }
+    }
+    const out = rewriteZipEntries(buffer, replacements);
+    return {
+      ok: true,
+      buffer: out,
+      summary: `xlsx 单元格 ${sheetName}!${cellRef} 公式已${created ? '新建' : '设置'}（原生回退）`,
+    };
+  } catch (err) {
+    // @ignore-catch — 解析/替换失败以结构化 reason 返回（调用方按 tool_error 上报）
+    return {
+      ok: false,
+      reason: `设置公式失败：${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
 }
 
 // ─── pptx 形状文本替换 ────────────────────────────────────────

@@ -330,6 +330,362 @@ export function removeDocxTableRow(
   buffer: Buffer,
   path: string
 ): OfficeDocxTableOutcome {
+  return removeDocxTableRowImpl(buffer, path);
+}
+
+function locateDocxTable(
+  buffer: Buffer,
+  tableIndex: number
+):
+  | {
+      ok: true;
+      docXml: string;
+      body: {
+        bodyStart: number;
+        bodyClose: number;
+        bodyXml: string;
+      };
+      tableRange: { start: number; end: number };
+      tableOpen: string;
+      tableInner: string;
+    }
+  | { ok: false; reason: string } {
+  const zip = ZipArchive.open(buffer);
+  if (!zip.names().includes('word/document.xml')) {
+    return { ok: false, reason: 'docx 缺少 word/document.xml' };
+  }
+  const docXml = zip.readText('word/document.xml');
+  const body = readDocxBody(docXml);
+  if (!body) return { ok: false, reason: 'docx 缺少 w:body 节点' };
+  const tables = findDirectChildTagRanges(body.bodyXml, 'w:tbl');
+  if (tableIndex > tables.length) {
+    return {
+      ok: false,
+      reason: `找不到表格 /body/tbl[${tableIndex}]（共 ${tables.length} 个表格）`,
+    };
+  }
+  const tableRange = tables[tableIndex - 1]!;
+  const tableXml = body.bodyXml.slice(tableRange.start, tableRange.end);
+  const tableOpen = /^<w:tbl\b[^>]*>/.exec(tableXml)?.[0];
+  const tableClose = tableXml.lastIndexOf('</w:tbl>');
+  if (!tableOpen || tableClose < 0) {
+    return { ok: false, reason: '表格 XML 缺少 w:tbl 闭合标签' };
+  }
+  return {
+    ok: true,
+    docXml,
+    body,
+    tableRange,
+    tableOpen,
+    tableInner: tableXml.slice(tableOpen.length, tableClose),
+  };
+}
+
+function normalizeColumnValues(raw: unknown): string[] | undefined | null {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw)) return null;
+  if (
+    raw.some(
+      (item) =>
+        typeof item !== 'string' &&
+        typeof item !== 'number' &&
+        typeof item !== 'boolean'
+    )
+  ) {
+    return null;
+  }
+  return raw.map((item) => String(item));
+}
+
+function rebuildDocxWithTable(
+  docXml: string,
+  body: { bodyStart: number; bodyClose: number; bodyXml: string },
+  tableRange: { start: number; end: number },
+  newTableXml: string
+): string {
+  const newBody =
+    body.bodyXml.slice(0, tableRange.start) +
+    newTableXml +
+    body.bodyXml.slice(tableRange.end);
+  return (
+    docXml.slice(0, body.bodyStart) + newBody + docXml.slice(body.bodyClose)
+  );
+}
+
+function extractGridInfo(tableInner: string):
+  | {
+      ok: true;
+      gridRange: { start: number; end: number };
+      gridXml: string;
+      colCount: number;
+      lastWidth: number;
+    }
+  | { ok: false; reason: string } {
+  const grids = findDirectChildTagRanges(tableInner, 'w:tblGrid');
+  if (grids.length === 0) {
+    return { ok: false, reason: 'docx 表格缺少 w:tblGrid 节点' };
+  }
+  const gridRange = grids[0]!;
+  const gridXml = tableInner.slice(gridRange.start, gridRange.end);
+  const cols = gridXml.match(/<w:gridCol\b[^>]*\/>/g) ?? [];
+  const lastCol = cols[cols.length - 1];
+  const widthMatch = lastCol ? /\bw:w="(\d+)"/.exec(lastCol) : null;
+  return {
+    ok: true,
+    gridRange,
+    gridXml,
+    colCount: cols.length,
+    lastWidth: widthMatch ? Number(widthMatch[1]) : 900,
+  };
+}
+
+function rowInnerOf(rowXml: string): string {
+  if (/^<w:tr\b[^>]*\/\s*>$/.test(rowXml.trim())) return '';
+  const open = /^<w:tr\b[^>]*>/.exec(rowXml)?.[0];
+  const close = rowXml.lastIndexOf('</w:tr>');
+  if (!open || close < open.length) return '';
+  return rowXml.slice(open.length, close);
+}
+
+function findRowCells(rowXml: string): Array<{ start: number; end: number }> {
+  const inner = rowInnerOf(rowXml);
+  if (inner === '') return [];
+  return findDirectChildTagRanges(inner, 'w:tc');
+}
+
+function rowBodyOffset(rowXml: string): number {
+  return /^<w:tr\b[^>]*>/.exec(rowXml)?.[0]?.length ?? 0;
+}
+
+function buildMinimalCellXml(value: string, width: number): string {
+  const escaped = xmlEscape(value);
+  const space = /^\s|\s$/.test(value) ? ' xml:space="preserve"' : '';
+  return `<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/></w:tcPr><w:p><w:r><w:t${space}>${escaped}</w:t></w:r></w:p></w:tc>`;
+}
+
+export function addDocxTableColumn(
+  buffer: Buffer,
+  parent: string,
+  type: string,
+  props: Record<string, unknown>
+): OfficeDocxTableOutcome {
+  try {
+    if (type !== 'column') {
+      return {
+        ok: false,
+        reason: `docx 表格添加列仅支持 type=column（收到 type=${type || '(空)'}）`,
+      };
+    }
+    const tableMatch = /^\/body\/tbl\[(\d+)\]$/.exec(parent);
+    if (!tableMatch) {
+      return {
+        ok: false,
+        reason: `docx 表格添加列仅支持 parent=/body/tbl[N]（收到 parent=${parent || '(空)'}）`,
+      };
+    }
+    const tableIndex = Number(tableMatch[1]);
+    if (!Number.isInteger(tableIndex) || tableIndex < 1) {
+      return { ok: false, reason: `表格序号非法：${tableMatch[1]}` };
+    }
+    const values = normalizeColumnValues(props.values);
+    if (values === null) {
+      return {
+        ok: false,
+        reason:
+          'docx 表格添加列 props.values 必须是标量数组（字符串/数字/布尔）',
+      };
+    }
+    const located = locateDocxTable(buffer, tableIndex);
+    if (!located.ok) return located;
+    const { tableInner, tableOpen } = located;
+    const rows = findDirectChildTagRanges(tableInner, 'w:tr');
+    if (rows.length === 0) {
+      return { ok: false, reason: 'docx 表格没有任何行，无法追加列' };
+    }
+    const grid = extractGridInfo(tableInner);
+    if (!grid.ok) return grid;
+    const newCellWidth = grid.lastWidth;
+    let cursor = 0;
+    let newTableInner = '';
+    rows.forEach((rowRange, rowIdx) => {
+      newTableInner += tableInner.slice(cursor, rowRange.start);
+      const rowXml = tableInner.slice(rowRange.start, rowRange.end);
+      const selfClosing = /^<w:tr\b[^>]*\/\s*>$/.test(rowXml.trim());
+      const rowClose = '</w:tr>';
+      const rowInner = rowInnerOf(rowXml);
+      const cells = findRowCells(rowXml);
+      const value = values?.[rowIdx] ?? '';
+      const lastCell =
+        cells.length > 0
+          ? rowInner.slice(
+              cells[cells.length - 1]!.start,
+              cells[cells.length - 1]!.end
+            )
+          : null;
+      const newCell = lastCell
+        ? replaceAllTextInCell(lastCell, value)
+        : buildMinimalCellXml(value, newCellWidth);
+      let updatedRow: string;
+      if (selfClosing) {
+        const open = rowXml.trim().replace(/\/\s*>$/, '>');
+        updatedRow = `${open}${newCell}</w:tr>`;
+      } else {
+        const closeIndex = rowXml.lastIndexOf(rowClose);
+        updatedRow =
+          rowXml.slice(0, closeIndex) + newCell + rowXml.slice(closeIndex);
+      }
+      newTableInner += updatedRow;
+      cursor = rowRange.end;
+    });
+    newTableInner += tableInner.slice(cursor);
+    const gridAfterRows = extractGridInfo(newTableInner);
+    if (!gridAfterRows.ok) return gridAfterRows;
+    const gridXml = gridAfterRows.gridXml;
+    const gridCol = `<w:gridCol w:w="${newCellWidth}"/>`;
+    let newGridXml: string;
+    if (/^<w:tblGrid\b[^>]*\/\s*>$/.test(gridXml.trim())) {
+      const open = gridXml.trim().replace(/\/\s*>$/, '>');
+      newGridXml = `${open}${gridCol}</w:tblGrid>`;
+    } else {
+      const closeIndex = gridXml.lastIndexOf('</w:tblGrid>');
+      if (closeIndex < 0) {
+        return { ok: false, reason: 'w:tblGrid XML 缺少闭合标签' };
+      }
+      newGridXml =
+        gridXml.slice(0, closeIndex) + gridCol + gridXml.slice(closeIndex);
+    }
+    newTableInner =
+      newTableInner.slice(0, gridAfterRows.gridRange.start) +
+      newGridXml +
+      newTableInner.slice(gridAfterRows.gridRange.end);
+    const newDoc = rebuildDocxWithTable(
+      located.docXml,
+      located.body,
+      located.tableRange,
+      `${tableOpen}${newTableInner}</w:tbl>`
+    );
+    const out = rewriteZipEntries(
+      buffer,
+      new Map([['word/document.xml', Buffer.from(newDoc, 'utf8')]])
+    );
+    return {
+      ok: true,
+      buffer: out,
+      summary: `docx 表格 /body/tbl[${tableIndex}] 已追加第 ${grid.colCount + 1} 列（原生回退）`,
+    };
+  } catch (err) {
+    // @ignore-catch — 解析/替换失败以结构化 reason 返回（调用方按 tool_error 上报）
+    return {
+      ok: false,
+      reason: `docx 表格追加列失败：${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
+}
+
+export function removeDocxTableColumn(
+  buffer: Buffer,
+  path: string
+): OfficeDocxTableOutcome {
+  try {
+    const match = /^\/body\/tbl\[(\d+)\]\/col\[(\d+)\]$/.exec(path);
+    if (!match) {
+      return {
+        ok: false,
+        reason: `docx 表格列 remove 仅支持 /body/tbl[N]/col[M]（收到：${path || '(空)'}）`,
+      };
+    }
+    const tableIndex = Number(match[1]);
+    const colIndex = Number(match[2]);
+    if (
+      !Number.isInteger(tableIndex) ||
+      tableIndex < 1 ||
+      !Number.isInteger(colIndex) ||
+      colIndex < 1
+    ) {
+      return { ok: false, reason: `表格/列序号非法：${path}` };
+    }
+    const located = locateDocxTable(buffer, tableIndex);
+    if (!located.ok) return located;
+    const { tableInner, tableOpen } = located;
+    const rows = findDirectChildTagRanges(tableInner, 'w:tr');
+    if (rows.length === 0) {
+      return { ok: false, reason: 'docx 表格没有任何行' };
+    }
+    const grid = extractGridInfo(tableInner);
+    if (!grid.ok) return grid;
+    const maxCells = rows.reduce((max, rowRange) => {
+      const rowXml = tableInner.slice(rowRange.start, rowRange.end);
+      return Math.max(max, findRowCells(rowXml).length);
+    }, 0);
+    const columnCount = Math.max(grid.colCount, maxCells);
+    if (colIndex > columnCount) {
+      return {
+        ok: false,
+        reason: `找不到表格列 /body/tbl[${tableIndex}]/col[${colIndex}]（共 ${columnCount} 列）`,
+      };
+    }
+    if (columnCount <= 1) {
+      return { ok: false, reason: '不能删除表格最后一列' };
+    }
+    let cursor = 0;
+    let newTableInner = '';
+    for (const rowRange of rows) {
+      newTableInner += tableInner.slice(cursor, rowRange.start);
+      const rowXml = tableInner.slice(rowRange.start, rowRange.end);
+      const cells = findRowCells(rowXml);
+      if (colIndex > cells.length) {
+        newTableInner += rowXml;
+      } else {
+        const cellRange = cells[colIndex - 1]!;
+        const offset = rowBodyOffset(rowXml);
+        newTableInner +=
+          rowXml.slice(0, offset + cellRange.start) +
+          rowXml.slice(offset + cellRange.end);
+      }
+      cursor = rowRange.end;
+    }
+    newTableInner += tableInner.slice(cursor);
+    const gridAfterRows = extractGridInfo(newTableInner);
+    if (!gridAfterRows.ok) return gridAfterRows;
+    const gridCols = gridAfterRows.gridXml.match(/<w:gridCol\b[^>]*\/>/g) ?? [];
+    if (colIndex <= gridCols.length) {
+      const newCols = gridCols.filter((_, idx) => idx !== colIndex - 1);
+      const gridOpen =
+        /^<w:tblGrid\b[^>]*>/.exec(gridAfterRows.gridXml)?.[0] ?? '<w:tblGrid>';
+      const newGridXml = `${gridOpen}${newCols.join('')}</w:tblGrid>`;
+      newTableInner =
+        newTableInner.slice(0, gridAfterRows.gridRange.start) +
+        newGridXml +
+        newTableInner.slice(gridAfterRows.gridRange.end);
+    }
+    const newDoc = rebuildDocxWithTable(
+      located.docXml,
+      located.body,
+      located.tableRange,
+      `${tableOpen}${newTableInner}</w:tbl>`
+    );
+    const out = rewriteZipEntries(
+      buffer,
+      new Map([['word/document.xml', Buffer.from(newDoc, 'utf8')]])
+    );
+    return {
+      ok: true,
+      buffer: out,
+      summary: `docx 表格 /body/tbl[${tableIndex}]/col[${colIndex}] 已删除（原生回退）`,
+    };
+  } catch (err) {
+    // @ignore-catch — 解析/替换失败以结构化 reason 返回（调用方按 tool_error 上报）
+    return {
+      ok: false,
+      reason: `docx 表格删除列失败：${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
+}
+
+function removeDocxTableRowImpl(
+  buffer: Buffer,
+  path: string
+): OfficeDocxTableOutcome {
   try {
     const match = /^\/body\/tbl\[(\d+)\]\/row\[(\d+)\]$/.exec(path);
     if (!match) {

@@ -16,6 +16,7 @@ import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('tools:CodeRunner:bridge');
 
 import type { CodeRpcRequest, CodeRpcResponse } from './types';
+import { PTC_EXCLUDED_TOOL_NAMES } from './ptcProtocol';
 
 /** 工具执行器（由调用方注入，兼容 ToolRegistry.executeTool 形态） */
 export interface CodeToolExecutor {
@@ -26,6 +27,7 @@ export interface CodeToolExecutor {
     ok: boolean;
     result?: unknown;
     error?: string;
+    errorCode?: string;
   }>;
 }
 
@@ -128,10 +130,26 @@ export class CodeRunnerBridge {
   private async handleCallTool(
     name: string,
     input: Record<string, unknown>
-  ): Promise<{ ok: boolean; result?: unknown; error?: string }> {
+  ): Promise<{
+    ok: boolean;
+    result?: unknown;
+    error?: string;
+    errorCode?: string;
+  }> {
     // 1. 显式白名单最前置（六轮方案 P2-8）：白名单外直接拒绝，不产生 ask 流程
+    if (PTC_EXCLUDED_TOOL_NAMES.has(name)) {
+      return {
+        ok: false,
+        error: `tool '${name}' is not callable inside code_run`,
+        errorCode: 'TOOL_NOT_CALLABLE_IN_PTC',
+      };
+    }
     if (!this.deps.toolWhitelist.has(name)) {
-      return { ok: false, error: `tool '${name}' not in Code Mode whitelist` };
+      return {
+        ok: false,
+        error: `tool '${name}' not in Code Mode whitelist`,
+        errorCode: 'UNKNOWN_TOOL',
+      };
     }
 
     // 2. 工具级权限校验（executeTool 内部先 checkPermissionForTool，

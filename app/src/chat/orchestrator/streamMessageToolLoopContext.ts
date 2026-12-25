@@ -109,6 +109,10 @@ export function buildToolLoopContext(
     executeTool: async (tc: ParsedToolCall, opts: unknown) => {
       // 2026-12-25：顶层工具执行前先做语义耐久屏障；失败即抛错、不产生副作用
       await host.ensureDurabilityBarrier?.(session.id, 'before_tool_execution');
+      // 工具轮每次 LLM 请求都现读 `ctx.toolDefinitions` ⇒ 执行时取当前可见面快照
+      const visibleToolNames = toolDefinitions
+        .map((t) => t.function?.name ?? '')
+        .filter((n): n is string => n.length > 0);
       const result = await host.executeTool(
         {
           id: tc.id,
@@ -116,12 +120,15 @@ export function buildToolLoopContext(
           arguments: tc.arguments,
           sessionId: session.id,
         },
-        opts as {
-          useErrorHandler?: boolean;
-          onProgress?: (progress: {
-            toolUseID: string;
-            data: Record<string, unknown>;
-          }) => void;
+        {
+          ...(opts as {
+            useErrorHandler?: boolean;
+            onProgress?: (progress: {
+              toolUseID: string;
+              data: Record<string, unknown>;
+            }) => void;
+          }),
+          visibleToolNames,
         }
       );
       // 2026-11-07（方案 §13）：`tool_search` 命中后把工具 schema 补进**本轮**工具定义 ——

@@ -47,6 +47,7 @@ import {
   runRpcChildProcess,
   type CodeRunnerExecOptions,
 } from './CrossPlatformRunner';
+import { resolveBunRuntime, bunRuntimeUnavailableResult } from './bunRuntime';
 import type { CodeRunResult } from './types';
 
 const logger = getLogger('tools:CodeRunner:landlock');
@@ -63,11 +64,12 @@ const logger = getLogger('tools:CodeRunner:landlock');
  */
 export function buildBunLandlockPolicy(
   runDir: string,
-  abi: number
+  abi: number,
+  runtimePath: string = process.execPath
 ): LandlockPolicy {
   const fs: LandlockPolicy['fs'] = [
-    // bun 解释器（只读+执行）
-    { path: dirname(process.execPath), allow: ['read', 'execute'] },
+    // bun 解释器（只读+执行）—— 真实运行时所在目录（编译产物下不是宿主 exe 目录）
+    { path: dirname(runtimePath), allow: ['read', 'execute'] },
     // 运行目录（wrapper/user.ts/产物）——可写
     {
       path: runDir,
@@ -230,14 +232,25 @@ export async function runCodeRunnerWithLandlock(
     );
   }
 
+  let runtimePath = opts.runtimePath;
+  if (!runtimePath) {
+    const runtime = resolveBunRuntime();
+    if (!runtime.available || !runtime.path) {
+      return bunRuntimeUnavailableResult(
+        runtime.reason ?? 'Bun runtime unavailable'
+      );
+    }
+    runtimePath = runtime.path;
+  }
+
   const { runDir, wrapperPath } = await prepareRunDir(opts);
-  const policy = buildBunLandlockPolicy(runDir, cap.abi);
+  const policy = buildBunLandlockPolicy(runDir, cap.abi, runtimePath);
   const argv = [
     ...buildLandlockArgv(policy),
     '--',
     '/bin/sh',
     '-c',
-    `"${process.execPath}" run "${wrapperPath}" user.ts`,
+    `"${runtimePath}" run "${wrapperPath}" user.ts`,
   ];
 
   const child = spawn(resolveLandlockHelperPath(), argv, {
@@ -270,6 +283,7 @@ export async function runCodeRunnerWithLandlock(
   const result = await runRpcChildProcess(child, {
     bridge: opts.bridge,
     timeoutMs: opts.timeoutMs,
+    signal: opts.signal,
   });
 
   const initFailure = resolveSandboxInitFailure({ config, result });
@@ -290,22 +304,35 @@ export async function runCodeRunnerWithLandlock(
 export async function runCodeRunnerSafely(
   opts: CodeRunnerExecOptions
 ): Promise<CodeRunResult> {
+  // 先解析真实 Bun 运行时；不可用则 fail-closed（绝不回落宿主 exe / 不进入降级路径）
+  let runtimePath = opts.runtimePath;
+  if (!runtimePath) {
+    const runtime = resolveBunRuntime();
+    if (!runtime.available || !runtime.path) {
+      return bunRuntimeUnavailableResult(
+        runtime.reason ?? 'Bun runtime unavailable'
+      );
+    }
+    runtimePath = runtime.path;
+  }
+  const withRuntime: CodeRunnerExecOptions = { ...opts, runtimePath };
+
   // 2026-10-26：macOS 兜底（sandbox-exec）。放在 landlock 之前 —— landlock 在 darwin 上恒回 null。
   if (process.platform === 'darwin') {
     const { runCodeRunnerWithMacOSSandbox } =
       await import('./MacOSSandboxRunner');
-    const macResult = await runCodeRunnerWithMacOSSandbox(opts);
+    const macResult = await runCodeRunnerWithMacOSSandbox(withRuntime);
     if (macResult) return macResult;
   }
   // 2026-10-26：Windows 兜底（Low IL + Job Object），同上。
   if (process.platform === 'win32') {
     const { runCodeRunnerWithWindowsSandbox } =
       await import('./WindowsSandboxRunner');
-    const winResult = await runCodeRunnerWithWindowsSandbox(opts);
+    const winResult = await runCodeRunnerWithWindowsSandbox(withRuntime);
     if (winResult) return winResult;
   }
-  const landlockResult = await runCodeRunnerWithLandlock(opts);
+  const landlockResult = await runCodeRunnerWithLandlock(withRuntime);
   if (landlockResult) return landlockResult;
   const { runCodeRunner } = await import('./CrossPlatformRunner');
-  return runCodeRunner(opts);
+  return runCodeRunner(withRuntime);
 }

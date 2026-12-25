@@ -22,6 +22,7 @@ import sys
 import json
 import traceback
 import os
+import importlib
 
 # 确保 stdout 使用 UTF-8 编码（Windows 兼容）
 if sys.platform == "win32":
@@ -96,6 +97,45 @@ def _check_clip():
 
 
 register_model("open_clip", _check_clip, "pip install open-clip-torch")
+
+
+# ---- 可选依赖检查（环境层：缺失 ⇒ MODEL_NOT_INSTALLED） ----
+def _check_module(module_name, install_hint):
+    """导入可选依赖；缺失 ⇒ ModelNotInstalledError（TS 侧归 env_unavailable）。"""
+    try:
+        return importlib.import_module(module_name)
+    except ImportError as e:
+        raise ModelNotInstalledError(
+            f"Model '{module_name}' is not installed. Install it: {install_hint}"
+        ) from e
+
+
+def _check_cv2():
+    import cv2  # noqa: F401
+
+
+register_model("cv2", _check_cv2, "pip install opencv-python")
+
+
+def _check_torch():
+    import torch  # noqa: F401
+
+
+register_model("torch", _check_torch, "pip install torch")
+
+
+def _check_sam():
+    _check_module("segment_anything", "pip install segment-anything")
+
+
+register_model("sam", _check_sam, "pip install segment-anything")
+
+
+def _check_timm():
+    _check_module("timm", "pip install timm")
+
+
+register_model("timm", _check_timm, "pip install timm")
 
 
 # ---------------------------------------------------------------------------
@@ -313,7 +353,8 @@ def handle_image_similarity(params):
         return {
             "similarity": round(float(similarity.max().item()), 4),
             "label": labels[best_idx],
-            "all_scores": {label: round(float(score.item()), 4) for label, score in zip(labels, similarity)},
+            "allScores": {label: round(float(score.item()), 4) for label, score in zip(labels, similarity)},
+            "mode": "image_vs_text",
         }
 
     # 模式 2: 图片 vs 图片
@@ -386,17 +427,39 @@ def handle_health(_params):
 _sam_predictor = None
 
 
+def _resolve_sam_checkpoint():
+    """定位 SAM ViT-B 权重：LIRI_SAM_CHECKPOINT 或 ~/.pyapp/models/ 下默认文件名。"""
+    env_path = os.environ.get("LIRI_SAM_CHECKPOINT")
+    candidates = [env_path] if env_path else []
+    models_dir = os.path.join(os.path.expanduser("~"), ".pyapp", "models")
+    candidates.extend([
+        os.path.join(models_dir, "sam_vit_b_01ec64.pth"),
+        os.path.join(models_dir, "sam_vit_b.pth"),
+    ])
+    for path in candidates:
+        if path and os.path.isfile(path):
+            return path
+    return None
+
+
 def _get_sam_predictor():
     """懒加载 SAM (Segment Anything Model) 预测器"""
     global _sam_predictor
     if _sam_predictor is None:
-        _check_module("segment_anything", "segment-anything")
+        ensure_model("sam")
+        ensure_model("torch")
         from segment_anything import sam_model_registry, SamPredictor
         import torch
 
+        checkpoint = _resolve_sam_checkpoint()
+        if not checkpoint:
+            raise ModelNotInstalledError(
+                "SAM checkpoint not found. Set LIRI_SAM_CHECKPOINT or place "
+                "sam_vit_b_01ec64.pth under ~/.pyapp/models/"
+            )
         device = "cuda" if torch.cuda.is_available() else "cpu"
         # 使用轻量级 ViT-B 模型
-        model = sam_model_registry["vit_b"]()
+        model = sam_model_registry["vit_b"](checkpoint=checkpoint)
         model.to(device)
         _sam_predictor = SamPredictor(model)
     return _sam_predictor
@@ -413,8 +476,12 @@ def handle_sam_segment(params):
         return _error("INVALID_PARAMS", "image_path is required")
 
     try:
+        ensure_model("cv2")
+        ensure_model("sam")
+        ensure_model("torch")
         import cv2
         import base64
+        import numpy as np
 
         image = cv2.imread(image_path)
         if image is None:
@@ -424,25 +491,21 @@ def handle_sam_segment(params):
         predictor = _get_sam_predictor()
         predictor.set_image(image)
 
-        # 如果有用户提供的点，使用点提示；否则全图分割
+        # 如果有用户提供的点，使用点提示；否则以图像中心点作为前景提示
+        # （SAM 必须有 point/box/mask 之一作为 prompt，不能无提示调用）
         points = params.get("points")
         if points:
-            import numpy as np
             input_points = np.array(points)
             input_labels = np.array(params.get("labels", [1] * len(points)))
-            masks, scores, _ = predictor.predict(
-                point_coords=input_points,
-                point_labels=input_labels,
-                multimask_output=False,
-            )
         else:
-            # 自动全图分割（简化版：取中心点做提示）
             h, w = image.shape[:2]
-            predictor.point_coords = None
-            masks, scores, _ = predictor.predict(
-                box=None,
-                multimask_output=True,
-            )
+            input_points = np.array([[w / 2.0, h / 2.0]])
+            input_labels = np.array([1])
+        masks, scores, _ = predictor.predict(
+            point_coords=input_points,
+            point_labels=input_labels,
+            multimask_output=True,
+        )
 
         if masks is None or len(masks) == 0:
             return _error("SEGMENT_FAILED", "No masks generated")
@@ -457,6 +520,8 @@ def handle_sam_segment(params):
             "masks": [mask_b64],
             "scores": scores.tolist() if len(scores) > 0 else [1.0],
         }
+    except ModelNotInstalledError:
+        raise
     except Exception as e:
         return _error("SAM_ERROR", str(e))
 
@@ -476,7 +541,7 @@ def _get_midas():
             _midas_model = torch.hub.load("intel-isl/MiDaS", "MiDaS_small")
             _midas_transform = torch.hub.load("intel-isl/MiDaS", "transforms").small_transform
         except Exception:
-            _check_module("timm", "timm")
+            ensure_model("timm")
             _midas_model = torch.hub.load("intel-isl/MiDaS", "MiDaS_small", trust_repo=True)
             _midas_transform = torch.hub.load("intel-isl/MiDaS", "transforms", trust_repo=True).small_transform
 
@@ -498,25 +563,29 @@ def handle_depth_estimate(params):
         return _error("INVALID_PARAMS", "image_path is required")
 
     try:
+        ensure_model("cv2")
+        ensure_model("torch")
         import cv2
         import torch
         import numpy as np
         import base64
 
-        img = cv2.imread(image_path)
-        if img is None:
+        img_bgr = cv2.imread(image_path)
+        if img_bgr is None:
             return _error("IMAGE_ERROR", f"Cannot read image: {image_path}")
+        # MiDaS transforms 期望 RGB；cv2.imread 返回 BGR
+        img_rgb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
 
         model, transform = _get_midas()
         device = next(model.parameters()).device
 
-        input_batch = transform(img).to(device)
+        input_batch = transform(img_rgb).to(device)
 
         with torch.no_grad():
             prediction = model(input_batch)
             prediction = torch.nn.functional.interpolate(
                 prediction.unsqueeze(1),
-                size=img.shape[:2],
+                size=img_bgr.shape[:2],
                 mode="bicubic",
                 align_corners=False,
             ).squeeze()
@@ -540,6 +609,8 @@ def handle_depth_estimate(params):
             "min_depth": float(depth_min),
             "max_depth": float(depth_max),
         }
+    except ModelNotInstalledError:
+        raise
     except Exception as e:
         return _error("DEPTH_ERROR", str(e))
 
@@ -573,9 +644,17 @@ def handle_extract_frames(params):
             "-frames:v", str(max_frames),
             output_pattern,
         ]
+        def _collect_frames():
+            return sorted([
+                os.path.join(output_dir, f)
+                for f in os.listdir(output_dir)
+                if f.startswith("frame-") and f.endswith(".jpg")
+            ])
+
         result = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
 
-        if result.returncode != 0:
+        # 退出码 0 但 0 帧（静态画面无场景切换）同样需要回退均匀采样
+        if result.returncode != 0 or len(_collect_frames()) == 0:
             # 回退: 均匀间隔抽取
             fps_cmd = ["ffprobe", "-v", "quiet", "-print_format", "json",
                        "-show_format", video_path]
@@ -596,11 +675,7 @@ def handle_extract_frames(params):
             subprocess.run(cmd2, capture_output=True, text=True, timeout=180)
 
         # 收集输出帧
-        frames = sorted([
-            os.path.join(output_dir, f)
-            for f in os.listdir(output_dir)
-            if f.startswith("frame-") and f.endswith(".jpg")
-        ])
+        frames = _collect_frames()
 
         return {
             "frames": frames,

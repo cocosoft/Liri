@@ -32,7 +32,7 @@
 | 面 | 总数 | core | community | experimental |
 |---|---:|---:|---:|---:|
 | 消息通道 | 27 | 16 | 10 | 1 |
-| 内建工具 | 82 | 63 | 19 | 0 |
+| 内建工具 | 82 | 64 | 18 | 0 |
 
 ## 消息通道
 
@@ -144,7 +144,7 @@
 | `tungsten` | community | —（无专属测试） | write · pass |
 | `vfs` | core | `app/tests/http/vfs-mounts.test.ts`（测试文件名） | write · pass |
 | `video` | core | `app/tests/http/videoMetadataDuration.test.ts`（测试文件名） | write · pass |
-| `video_analysis` | community | —（无专属测试） | read · pass |
+| `video_analysis` | core | `app/tests/tools/videoAnalysisTool.test.ts`（测试文件名） | read · pass |
 | `video_display` | community | —（无专属测试） | read · pass |
 | `video_generate` | core | `app/tests/tools/VideoGenerateTool.test.ts`（测试文件名） | write · pass |
 | `voice_input` | core | `app/tests/voice/VoiceInputTool.test.ts`（测试文件名） | write · pass |
@@ -152,3 +152,4 @@
 | `web_search` | core | `app/tests/tools/webSearchRouting.test.ts`（测试文件名） | read · pass |
 | `worktree` | core | `app/tests/tools/worktreeContextCwd.test.ts`（测试文件名） | write · pass |
 | `write_project_file` | core | `app/tests/tools/writeProjectFile-failure.test.ts`（测试文件名） | write · pass |
+

@@ -186,13 +186,21 @@ function inspect(...values) {
   ptcInspectChars += piece.length;
 }
 
+// 仅 undefined/null 归一为 {}；falsy 非对象（0/false/''）交由宿主校验为 INVALID_ARGS
+function normalizeCallToolArgs(args) {
+  return args === undefined || args === null ? {} : args;
+}
+
 function buildTools() {
   const tools = Object.create(null);
   if (!ptcMode) return tools;
   for (const name of ptcToolNames) {
     if (typeof name !== 'string' || !name) continue;
     tools[name] = async (args) => {
-      const res = await rpc('callTool', { name, args: args || {} });
+      const res = await rpc('callTool', {
+        name,
+        args: normalizeCallToolArgs(args),
+      });
       if (res && res.ok) return res.result;
       const message = (res && res.error) || ('tool ' + name + ' failed');
       const err = new Error(message);
@@ -206,7 +214,11 @@ function buildTools() {
 
 // ⑤ 读取用户脚本 → 转译 TS → JS（Bun.Transpiler 需在 delete Bun 之前使用）
 const runtime = {
-  callTool: (name, args) => rpc('callTool', { name: String(name), args: args || {} }),
+  callTool: (name, args) =>
+    rpc('callTool', {
+      name: String(name),
+      args: normalizeCallToolArgs(args),
+    }),
   readContext: (opts) => rpc('readContext', { opts: opts || {} }),
   writeOutput: (data) => { rpc('writeOutput', { data: data ?? null }); },
   emitEvent: (type, data) => { rpc('emitEvent', { type: String(type), data: data ?? null }); },

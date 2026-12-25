@@ -181,6 +181,26 @@ describe('PTC wrapper 协议', () => {
     });
     expect(viaTools.status).toBe('completed');
     expect(viaTools.ptcOutput).toBe('INVALID_ARGS');
+
+    const falsyTools = await runWrapper({
+      code: `
+        try {
+          await tools.file_read(0);
+        } catch (e) {
+          inspect(e.code);
+        }
+      `,
+      toolNames: ['file_read'],
+    });
+    expect(falsyTools.status).toBe('completed');
+    expect(falsyTools.ptcOutput).toBe('INVALID_ARGS');
+
+    const falsyRuntime = await runWrapper({
+      code: `const r = await __liriRuntime.callTool('file_read', false); inspect(r.errorCode);`,
+      toolNames: ['file_read'],
+    });
+    expect(falsyRuntime.status).toBe('completed');
+    expect(falsyRuntime.ptcOutput).toBe('INVALID_ARGS');
   });
 
   it('排除工具经 __liriRuntime.callTool 也返回 TOOL_NOT_CALLABLE_IN_PTC', async () => {

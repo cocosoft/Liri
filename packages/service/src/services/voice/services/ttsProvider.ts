@@ -182,6 +182,11 @@ class TTSCache {
     }
   }
 
+  /** 清空缓存 */
+  clear(): void {
+    this.store.clear();
+  }
+
   /** 缓存大小 */
   get size(): number {
     return this.store.size;
@@ -1383,6 +1388,11 @@ export class TTSRegistry {
    */
   static configureCache(config: Partial<TTSCacheConfig>): void {
     ttsCache.configure(config);
+  }
+
+  /** 清空 TTS 音频缓存 */
+  static clearCache(): void {
+    ttsCache.clear();
   }
 
   /**

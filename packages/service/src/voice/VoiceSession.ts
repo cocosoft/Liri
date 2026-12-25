@@ -314,20 +314,30 @@ export class VoiceSession {
               }
             },
             getToolDeclarations: () => {
-              return toolManager.getAllTools().map((t) => ({
-                name: t.name,
-                description: t.description,
-                parameters: {
-                  type: 'object',
-                  properties: t.params.reduce(
-                    (acc, p) => {
-                      acc[p.name] = { type: p.type, description: p.description };
-                      return acc;
-                    },
-                    {} as Record<string, unknown>
-                  ),
-                },
-              }));
+              return toolManager.getAllTools().map((t) => {
+                const required = t.params
+                  .filter((p) => p.required)
+                  .map((p) => p.name);
+                return {
+                  name: t.name,
+                  description: t.description,
+                  parameters: {
+                    type: 'object',
+                    properties: t.params.reduce(
+                      (acc, p) => {
+                        acc[p.name] = {
+                          type: p.type,
+                          description: p.description,
+                          ...(p.enum ? { enum: p.enum } : {}),
+                        };
+                        return acc;
+                      },
+                      {} as Record<string, unknown>
+                    ),
+                    ...(required.length > 0 ? { required } : {}),
+                  },
+                };
+              });
             },
           }
         : null;

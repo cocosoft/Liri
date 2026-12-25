@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'bun:test';
 import {
+  existsSync,
   mkdtempSync,
   mkdirSync,
   readFileSync,
@@ -234,6 +235,70 @@ describe('轮末自动沉淀笔记（Task 5 MVP）', () => {
       expect(raw).toContain('会话要点一');
       expect(raw).toContain('会话要点二');
       expect((raw.match(/source: "auto-memory"/g) ?? []).length).toBe(1);
+    } finally {
+      dirs.cleanup();
+    }
+  });
+
+  it('跨进程锁被占用时跳过（busy），释放后可正常捕获且不残留锁', async () => {
+    const dirs = makeDirs();
+    try {
+      const lockPath = join(dirs.notesDir, '.capture.lock');
+      writeFileSync(lockPath, '{}', 'utf8');
+      const input = {
+        userContent: '记一下：锁测试',
+        assistantContent: 'ok',
+        sessionId: 's-lock',
+      };
+      const busy = await captureTurnNote(input, {
+        enabled: true,
+        notesDir: dirs.notesDir,
+        quickNotesDir: dirs.quickNotesDir,
+        lockWaitMs: 30,
+        lockRetryMs: 5,
+      });
+      expect(busy.captured).toBe(false);
+      expect(busy.reason).toBe('busy');
+      expect(readdirSync(dirs.notesDir)).toEqual(['.capture.lock']);
+
+      rmSync(lockPath);
+      const ok = await captureTurnNote(input, {
+        enabled: true,
+        notesDir: dirs.notesDir,
+        quickNotesDir: dirs.quickNotesDir,
+        lockWaitMs: 50,
+        lockRetryMs: 5,
+      });
+      expect(ok.captured).toBe(true);
+      expect(existsSync(lockPath)).toBe(false);
+    } finally {
+      dirs.cleanup();
+    }
+  });
+
+  it('陈旧跨进程锁可被回收并继续捕获', async () => {
+    const dirs = makeDirs();
+    try {
+      const lockPath = join(dirs.notesDir, '.capture.lock');
+      writeFileSync(lockPath, '{}', 'utf8');
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      const ok = await captureTurnNote(
+        {
+          userContent: '记一下：陈旧锁',
+          assistantContent: 'ok',
+          sessionId: 's-stale-lock',
+        },
+        {
+          enabled: true,
+          notesDir: dirs.notesDir,
+          quickNotesDir: dirs.quickNotesDir,
+          lockStaleMs: 1,
+          lockWaitMs: 100,
+          lockRetryMs: 5,
+        }
+      );
+      expect(ok.captured).toBe(true);
+      expect(existsSync(lockPath)).toBe(false);
     } finally {
       dirs.cleanup();
     }

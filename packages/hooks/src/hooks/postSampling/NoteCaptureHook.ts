@@ -14,9 +14,11 @@ import { createHash } from 'crypto';
 import { existsSync } from 'fs';
 import {
   mkdir,
+  open,
   readdir,
   readFile,
   rename,
+  stat,
   unlink,
   writeFile,
 } from 'fs/promises';
@@ -35,6 +37,10 @@ const MAX_CAPTURE_CHARS = 4000;
 const CAPTURE_CONFIG_KEY = 'notes.autoCapture.enabled';
 const MAX_NOTES_CONFIG_KEY = 'notes.autoCapture.maxNotes';
 const DEFAULT_MAX_AUTO_NOTES = 50;
+const CAPTURE_LOCK_FILE = '.capture.lock';
+const DEFAULT_LOCK_STALE_MS = 30_000;
+const DEFAULT_LOCK_WAIT_MS = 1000;
+const DEFAULT_LOCK_RETRY_MS = 50;
 
 const EXPLICIT_CAPTURE_PATTERN =
   /(?:(?:请|帮我)?记[一下录]*|记录一下|保存为笔记|写成笔记|记到笔记|note this|remember this|write this down|save as (?:a )?note)/i;
@@ -62,6 +68,7 @@ export type NoteCaptureReason =
   | 'disabled'
   | 'no-signal'
   | 'duplicate'
+  | 'busy'
   | 'write-failed';
 
 export interface NoteCaptureResult {
@@ -85,6 +92,57 @@ export interface NoteCaptureDeps {
   maxAutoNotes?: number;
   /** 可选结构化抽取器（LLM）；缺省使用显式信号规则抽取 */
   extract?: NoteExtractor;
+  /** 跨进程锁参数（测试可缩短等待/陈旧时间） */
+  lockStaleMs?: number;
+  lockWaitMs?: number;
+  lockRetryMs?: number;
+}
+
+/** 跨进程文件锁：`<notesDir>/.capture.lock`（wx 创建；陈旧锁自动回收） */
+async function acquireCaptureLock(
+  notesDir: string,
+  options: { staleMs?: number; waitMs?: number; retryMs?: number }
+): Promise<(() => Promise<void>) | null> {
+  await mkdir(notesDir, { recursive: true });
+  const lockPath = join(notesDir, CAPTURE_LOCK_FILE);
+  const staleMs = options.staleMs ?? DEFAULT_LOCK_STALE_MS;
+  const waitMs = options.waitMs ?? DEFAULT_LOCK_WAIT_MS;
+  const retryMs = options.retryMs ?? DEFAULT_LOCK_RETRY_MS;
+  const deadline = Date.now() + waitMs;
+  for (;;) {
+    try {
+      const handle = await open(lockPath, 'wx');
+      try {
+        await handle.writeFile(
+          JSON.stringify({ pid: process.pid, at: Date.now() }),
+          'utf8'
+        );
+      } finally {
+        await handle.close();
+      }
+      return async () => {
+        try {
+          await unlink(lockPath);
+        } catch {
+          // @ignore-catch — 锁文件已被清理时不阻断
+        }
+      };
+    } catch (err) {
+      const code = (err as { code?: string } | null)?.code;
+      if (code !== 'EEXIST') throw err;
+      try {
+        const info = await stat(lockPath);
+        if (Date.now() - info.mtimeMs > staleMs) {
+          await unlink(lockPath);
+          continue;
+        }
+      } catch {
+        // @ignore-catch — 锁文件刚被释放，立即重试
+      }
+      if (Date.now() >= deadline) return null;
+      await new Promise((resolve) => setTimeout(resolve, retryMs));
+    }
+  }
 }
 
 /** 同目录串行锁：避免并发轮末捕获在 去重→写入→淘汰 之间竞争 */
@@ -402,85 +460,101 @@ export async function captureTurnNote(
       : DEFAULT_MAX_AUTO_NOTES;
 
   return withDirLock(notesDir, async () => {
-    const contentHash = hashNormalized(body);
-
-    const existing = await collectExistingNoteTexts(notesDir, quickNotesDir);
-    const duplicate = existing.find(
-      (entry) => hashNormalized(entry.text) === contentHash
-    );
-    if (duplicate) {
-      logger.debug('自动笔记与现有笔记重复，跳过', {
-        title,
-        existingPath: duplicate.path,
-      });
-      return {
-        captured: false,
-        reason: 'duplicate' as const,
-        existingPath: duplicate.path,
-        title,
-      };
-    }
-
-    // 同一会话已有自动笔记 ⇒ 追加整合（等价于轻量 Phase 2 合并，不新增文件）
-    const sessionNote = await findSessionAutoNote(notesDir, input.sessionId);
-    if (sessionNote) {
-      const updatedRaw = updateFrontmatterField(
-        sessionNote.raw,
-        'savedAt',
-        new Date().toISOString()
-      ).replace(/\s+$/, '');
-      const merged = `${updatedRaw}\n\n---\n\n${body}\n`;
-      const tempPath = `${sessionNote.path}.${process.pid}.${Date.now()}.tmp`;
-      await writeFile(tempPath, merged, 'utf8');
-      await rename(tempPath, sessionNote.path);
-      await pruneAutoNotes(notesDir, maxAutoNotes);
-      logger.info('自动笔记已整合到会话笔记', {
-        path: sessionNote.path,
-        title: sessionNote.title,
+    const releaseLock = await acquireCaptureLock(notesDir, {
+      staleMs: deps.lockStaleMs,
+      waitMs: deps.lockWaitMs,
+      retryMs: deps.lockRetryMs,
+    });
+    if (!releaseLock) {
+      logger.debug('自动笔记捕获被其它进程占用，跳过', {
+        notesDir,
         sessionId: input.sessionId,
       });
-      return {
-        captured: true,
-        path: sessionNote.path,
-        title: sessionNote.title,
-        consolidated: true,
-      };
+      return { captured: false, reason: 'busy' as const };
     }
+    try {
+      const contentHash = hashNormalized(body);
 
-    const fileName = `${slugifyTitle(title)}-${contentHash.slice(0, 8)}.md`;
-    const targetPath = resolve(notesDir, fileName);
-    if (existsSync(targetPath)) {
-      return {
-        captured: false,
-        reason: 'duplicate' as const,
-        existingPath: targetPath,
+      const existing = await collectExistingNoteTexts(notesDir, quickNotesDir);
+      const duplicate = existing.find(
+        (entry) => hashNormalized(entry.text) === contentHash
+      );
+      if (duplicate) {
+        logger.debug('自动笔记与现有笔记重复，跳过', {
+          title,
+          existingPath: duplicate.path,
+        });
+        return {
+          captured: false,
+          reason: 'duplicate' as const,
+          existingPath: duplicate.path,
+          title,
+        };
+      }
+
+      // 同一会话已有自动笔记 ⇒ 追加整合（等价于轻量 Phase 2 合并，不新增文件）
+      const sessionNote = await findSessionAutoNote(notesDir, input.sessionId);
+      if (sessionNote) {
+        const updatedRaw = updateFrontmatterField(
+          sessionNote.raw,
+          'savedAt',
+          new Date().toISOString()
+        ).replace(/\s+$/, '');
+        const merged = `${updatedRaw}\n\n---\n\n${body}\n`;
+        const tempPath = `${sessionNote.path}.${process.pid}.${Date.now()}.tmp`;
+        await writeFile(tempPath, merged, 'utf8');
+        await rename(tempPath, sessionNote.path);
+        await pruneAutoNotes(notesDir, maxAutoNotes);
+        logger.info('自动笔记已整合到会话笔记', {
+          path: sessionNote.path,
+          title: sessionNote.title,
+          sessionId: input.sessionId,
+        });
+        return {
+          captured: true,
+          path: sessionNote.path,
+          title: sessionNote.title,
+          consolidated: true,
+        };
+      }
+
+      const fileName = `${slugifyTitle(title)}-${contentHash.slice(0, 8)}.md`;
+      const targetPath = resolve(notesDir, fileName);
+      if (existsSync(targetPath)) {
+        return {
+          captured: false,
+          reason: 'duplicate' as const,
+          existingPath: targetPath,
+          title,
+        };
+      }
+
+      await mkdir(notesDir, { recursive: true });
+      const frontmatter = [
+        '---',
+        `title: "${escapeFrontmatter(title)}"`,
+        'source: "auto-memory"',
+        'scope: "session"',
+        `savedFrom: "${escapeFrontmatter(input.sessionId)}"`,
+        `savedAt: "${new Date().toISOString()}"`,
+        '---',
+        '',
+        body,
+        '',
+      ].join('\n');
+      const tempPath = `${targetPath}.${process.pid}.${Date.now()}.tmp`;
+      await writeFile(tempPath, frontmatter, 'utf8');
+      await rename(tempPath, targetPath);
+      await pruneAutoNotes(notesDir, maxAutoNotes);
+      logger.info('自动笔记已沉淀', {
+        path: targetPath,
         title,
-      };
+        sessionId: input.sessionId,
+      });
+      return { captured: true, path: targetPath, title };
+    } finally {
+      await releaseLock();
     }
-
-    await mkdir(notesDir, { recursive: true });
-    const frontmatter = [
-      '---',
-      `title: "${escapeFrontmatter(title)}"`,
-      'source: "auto-memory"',
-      'scope: "session"',
-      `savedFrom: "${escapeFrontmatter(input.sessionId)}"`,
-      `savedAt: "${new Date().toISOString()}"`,
-      '---',
-      '',
-      body,
-      '',
-    ].join('\n');
-    const tempPath = `${targetPath}.${process.pid}.${Date.now()}.tmp`;
-    await writeFile(tempPath, frontmatter, 'utf8');
-    await rename(tempPath, targetPath);
-    await pruneAutoNotes(notesDir, maxAutoNotes);
-    logger.info('自动笔记已沉淀', {
-      path: targetPath,
-      title,
-      sessionId: input.sessionId,
-    });
-    return { captured: true, path: targetPath, title };
   });
 }
 

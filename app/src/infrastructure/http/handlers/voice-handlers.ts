@@ -608,6 +608,26 @@ export async function handleVoiceHealth(
 
     const ttsProviders = TTSRegistry.getProviderNames();
     const sttProviders = STTRegistry.getProviderIds();
+    // TTS 真实探测：Provider 如果实现 isAvailable 则询问，否则视为已配置可用
+    let ttsAvailable = false;
+    for (const name of ttsProviders) {
+      const provider = TTSRegistry.getProvider(name);
+      try {
+        const ok = provider?.isAvailable
+          ? await provider.isAvailable()
+          : Boolean(provider);
+        if (ok) {
+          ttsAvailable = true;
+          break;
+        }
+      } catch (probeErr) {
+        void handleError(probeErr, {
+          module: 'http:voice',
+          action: 'health_tts_probe',
+          context: { provider: name },
+        });
+      }
+    }
     // 2026-12-16：STT 可用性必须探测 Provider 真实可用性（不能只数注册数量，
     // 否则 local/sensevoice 已注册但依赖未安装时健康检查误报 available:true）。
     let sttAvailable = false;
@@ -625,7 +645,7 @@ export async function handleVoiceHealth(
       JSON.stringify({
         status: 'ok',
         tts: {
-          available: ttsProviders.length > 0,
+          available: ttsAvailable,
           providers: ttsProviders,
         },
         stt: {

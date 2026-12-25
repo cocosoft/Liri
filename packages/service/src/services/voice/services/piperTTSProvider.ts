@@ -324,6 +324,10 @@ export class PiperTTSProvider implements TTSProvider {
     return isPiperAvailable(binaryPath);
   }
 
+  isAvailable(): boolean {
+    return PiperTTSProvider.isAvailable(this.config.binaryPath);
+  }
+
   /**
    * 获取可用模型目录路径
    */

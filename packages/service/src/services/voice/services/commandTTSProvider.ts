@@ -126,6 +126,10 @@ export class CommandTTSProvider implements TTSProvider {
     return detectCommandBackend() !== 'none';
   }
 
+  isAvailable(): boolean {
+    return CommandTTSProvider.isAvailable();
+  }
+
   /**
    * 获取支持的语音列表
    */

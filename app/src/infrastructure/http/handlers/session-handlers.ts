@@ -41,6 +41,7 @@ import { isKnownToolProfileTag } from '@openliri/infra/utils/contracts/toolProfi
 import type { LiriEventType } from '@modules/session/types/events';
 import type { SessionWorkspaceInfo } from '@modules/runtime/api/CoreAPI';
 import {
+  deriveSessionLogStats,
   deriveSessionStats,
   getYieldRegistry,
   replayTimelineUntil,
@@ -1747,12 +1748,12 @@ export async function handleGetSessionStats(
       return;
     }
 
-    // 读全量事件（无分页参数；首次访问自动触发迁移）
+    // 全日志统计：不再用 100000 上限截断（2026-12-25）
     const { events } = await coreAPI.getSessionEvents(sessionId, {
-      limit: 100000,
+      limit: 1_000_000_000,
     });
 
-    const stats = deriveSessionStats(events);
+    const stats = deriveSessionLogStats(events);
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(stats));

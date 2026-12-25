@@ -25,8 +25,10 @@ export interface NativeOfficeEditInput {
   format: string;
   op: string;
   path: string;
+  parent?: string;
+  type?: string;
   props: Record<string, unknown>;
-  /** op=batch 时的命令数组（每项 {command|op:'set', path, props}） */
+  /** op=batch 时的命令数组（set / add / remove） */
   commands?: unknown;
 }
 
@@ -86,21 +88,30 @@ function asProps(value: unknown): Record<string, unknown> | null {
   return value as Record<string, unknown>;
 }
 
+function rewriteZipEntries(
+  buffer: Buffer,
+  replacements: ReadonlyMap<string, Buffer>
+): Buffer {
+  const zip = ZipArchive.open(buffer);
+  const names = zip.names();
+  for (const targetName of replacements.keys()) {
+    if (!names.includes(targetName)) {
+      throw new Error(`OOXML 缺少条目：${targetName}`);
+    }
+  }
+  const entries: ZipWriteEntry[] = names.map((name) => ({
+    name,
+    data: replacements.get(name) ?? zip.read(name),
+  }));
+  return buildZipArchive(entries);
+}
+
 function rewriteZipEntry(
   buffer: Buffer,
   targetName: string,
   replacement: Buffer
 ): Buffer {
-  const zip = ZipArchive.open(buffer);
-  const names = zip.names();
-  if (!names.includes(targetName)) {
-    throw new Error(`OOXML 缺少条目：${targetName}`);
-  }
-  const entries: ZipWriteEntry[] = names.map((name) => ({
-    name,
-    data: name === targetName ? replacement : zip.read(name),
-  }));
-  return buildZipArchive(entries);
+  return rewriteZipEntries(buffer, new Map([[targetName, replacement]]));
 }
 
 // ─── docx 段落文本替换 ────────────────────────────────────────
@@ -292,6 +303,106 @@ function editDocxSetParagraph(
   };
 }
 
+function readDocxBody(docXml: string): {
+  bodyStart: number;
+  bodyClose: number;
+  bodyXml: string;
+} | null {
+  const bodyOpen = /<w:body(?:\s[^>]*)?>/.exec(docXml);
+  if (!bodyOpen) return null;
+  const bodyStart = bodyOpen.index + bodyOpen[0].length;
+  const bodyClose = docXml.indexOf('</w:body>', bodyStart);
+  if (bodyClose < 0) return null;
+  return { bodyStart, bodyClose, bodyXml: docXml.slice(bodyStart, bodyClose) };
+}
+
+function editDocxAddParagraph(
+  buffer: Buffer,
+  parent: string,
+  type: string,
+  props: Record<string, unknown>
+): NativeOfficeEditOutcome {
+  if (parent !== '/body' || type !== 'p') {
+    return {
+      ok: false,
+      reason: `docx 原生回退 add 仅支持 parent=/body 且 type=p（收到 parent=${parent || '(空)'}, type=${type || '(空)'}）`,
+    };
+  }
+  const textValue = props.text;
+  if (typeof textValue !== 'string' && typeof textValue !== 'number') {
+    return {
+      ok: false,
+      reason: 'docx 原生回退 add 需要 props.text（字符串或数字）',
+    };
+  }
+  const text = String(textValue);
+  const preserve = /^\s|\s$/.test(text) ? ' xml:space="preserve"' : '';
+  const paraXml = `<w:p><w:r><w:t${preserve}>${xmlEscape(text)}</w:t></w:r></w:p>`;
+  const zip = ZipArchive.open(buffer);
+  const docXml = zip.readText('word/document.xml');
+  const body = readDocxBody(docXml);
+  if (!body) return { ok: false, reason: 'docx 缺少 w:body 节点' };
+  const sectPrIndex = body.bodyXml.lastIndexOf('<w:sectPr');
+  const insertAt = sectPrIndex >= 0 ? sectPrIndex : body.bodyXml.length;
+  const newBody =
+    body.bodyXml.slice(0, insertAt) + paraXml + body.bodyXml.slice(insertAt);
+  const newDoc =
+    docXml.slice(0, body.bodyStart) + newBody + docXml.slice(body.bodyClose);
+  const out = rewriteZipEntry(
+    buffer,
+    'word/document.xml',
+    Buffer.from(newDoc, 'utf8')
+  );
+  return {
+    ok: true,
+    buffer: out,
+    summary: `docx 已追加段落 /body/p[${findDirectBodyParagraphRanges(newBody).length}]（原生回退）`,
+  };
+}
+
+function editDocxRemoveParagraph(
+  buffer: Buffer,
+  path: string
+): NativeOfficeEditOutcome {
+  const match = /^\/body\/p\[(\d+)\]$/.exec(path);
+  if (!match) {
+    return {
+      ok: false,
+      reason: `docx 原生回退 remove 仅支持 /body/p[N]（收到：${path || '(空)'}）`,
+    };
+  }
+  const index = Number(match[1]);
+  if (!Number.isInteger(index) || index < 1) {
+    return { ok: false, reason: `段落序号非法：${match[1]}` };
+  }
+  const zip = ZipArchive.open(buffer);
+  const docXml = zip.readText('word/document.xml');
+  const body = readDocxBody(docXml);
+  if (!body) return { ok: false, reason: 'docx 缺少 w:body 节点' };
+  const ranges = findDirectBodyParagraphRanges(body.bodyXml);
+  if (index > ranges.length) {
+    return {
+      ok: false,
+      reason: `找不到段落 /body/p[${index}]（文档共 ${ranges.length} 段）`,
+    };
+  }
+  const range = ranges[index - 1]!;
+  const newBody =
+    body.bodyXml.slice(0, range.start) + body.bodyXml.slice(range.end);
+  const newDoc =
+    docXml.slice(0, body.bodyStart) + newBody + docXml.slice(body.bodyClose);
+  const out = rewriteZipEntry(
+    buffer,
+    'word/document.xml',
+    Buffer.from(newDoc, 'utf8')
+  );
+  return {
+    ok: true,
+    buffer: out,
+    summary: `docx 段落 /body/p[${index}] 已删除（原生回退）`,
+  };
+}
+
 // ─── xlsx 单元格替换 ──────────────────────────────────────────
 
 function normalizeZipPath(target: string): string {
@@ -372,6 +483,140 @@ function replaceXlsxCell(
   return { xml, found: false };
 }
 
+function cellColumnIndex(cellRef: string): number {
+  const letters = /^([A-Z]+)/.exec(cellRef)?.[1] ?? 'A';
+  let index = 0;
+  for (const ch of letters) {
+    index = index * 26 + (ch.charCodeAt(0) - 64);
+  }
+  return index;
+}
+
+function makeXlsxCellXml(
+  cellRef: string,
+  value: string | number | boolean,
+  style?: string
+): string {
+  const styleAttr = style !== undefined ? ` s="${xmlEscape(style)}"` : '';
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return `<c r="${cellRef}"${styleAttr}><v>${value}</v></c>`;
+  }
+  if (typeof value === 'boolean') {
+    return `<c r="${cellRef}"${styleAttr} t="b"><v>${value ? 1 : 0}</v></c>`;
+  }
+  const text = String(value);
+  const preserve = /^\s|\s$/.test(text) ? ' xml:space="preserve"' : '';
+  return `<c r="${cellRef}"${styleAttr} t="inlineStr"><is><t${preserve}>${xmlEscape(text)}</t></is></c>`;
+}
+
+function findXlsxCellRange(
+  xml: string,
+  cellRef: string
+): { start: number; end: number; openTag: string } | null {
+  const tagRe = /<c\b[^>]*>/g;
+  let match: RegExpExecArray | null;
+  while ((match = tagRe.exec(xml))) {
+    const openTag = match[0];
+    if (attrOf(openTag, 'r') !== cellRef) continue;
+    const start = match.index;
+    if (/\/\s*>$/.test(openTag)) {
+      return { start, end: start + openTag.length, openTag };
+    }
+    const close = xml.indexOf('</c>', start + openTag.length);
+    if (close < 0) return null;
+    return { start, end: close + 4, openTag };
+  }
+  return null;
+}
+
+function insertXlsxCell(
+  xml: string,
+  cellRef: string,
+  value: string | number | boolean
+): string | null {
+  const refMatch = /^([A-Z]+)(\d+)$/.exec(cellRef);
+  if (!refMatch) return null;
+  const rowNum = Number(refMatch[2]);
+  const targetCol = cellColumnIndex(cellRef);
+  const newCell = makeXlsxCellXml(cellRef, value);
+  const sheetDataOpen = /<sheetData\b[^>]*>/.exec(xml);
+  if (!sheetDataOpen) return null;
+  if (/\/\s*>$/.test(sheetDataOpen[0])) {
+    const openTag = sheetDataOpen[0].replace(/\/\s*>$/, '>');
+    const at = sheetDataOpen.index;
+    return (
+      xml.slice(0, at) +
+      `${openTag}<row r="${rowNum}">${newCell}</row></sheetData>` +
+      xml.slice(at + sheetDataOpen[0].length)
+    );
+  }
+  const innerStart = sheetDataOpen.index + sheetDataOpen[0].length;
+  const sheetDataClose = xml.indexOf('</sheetData>', innerStart);
+  if (sheetDataClose < 0) return null;
+  const inner = xml.slice(innerStart, sheetDataClose);
+  const rows: Array<{
+    start: number;
+    end: number;
+    rowNum: number;
+    openTag: string;
+    selfClosing: boolean;
+  }> = [];
+  const rowRe = /<row\b[^>]*>/g;
+  let rowMatch: RegExpExecArray | null;
+  while ((rowMatch = rowRe.exec(inner))) {
+    const openTag = rowMatch[0];
+    const start = rowMatch.index;
+    const selfClosing = /\/\s*>$/.test(openTag);
+    let end: number;
+    if (selfClosing) {
+      end = start + openTag.length;
+    } else {
+      const close = inner.indexOf('</row>', start + openTag.length);
+      if (close < 0) break;
+      end = close + 6;
+    }
+    const rowNumber = Number(attrOf(openTag, 'r'));
+    if (Number.isFinite(rowNumber)) {
+      rows.push({ start, end, rowNum: rowNumber, openTag, selfClosing });
+    }
+    rowRe.lastIndex = end;
+  }
+  const targetRow = rows.find((row) => row.rowNum === rowNum);
+  if (targetRow) {
+    if (targetRow.selfClosing) {
+      const expanded = `<row${targetRow.openTag
+        .replace(/^<row\b/, '')
+        .replace(/\/\s*>$/, '>')}${newCell}</row>`;
+      const newInner =
+        inner.slice(0, targetRow.start) + expanded + inner.slice(targetRow.end);
+      return xml.slice(0, innerStart) + newInner + xml.slice(sheetDataClose);
+    }
+    const rowInnerStart = targetRow.start + targetRow.openTag.length;
+    const rowInnerEnd = targetRow.end - 6;
+    const rowInner = inner.slice(rowInnerStart, rowInnerEnd);
+    const cellRe = /<c\b[^>]*>/g;
+    let cellMatch: RegExpExecArray | null;
+    let insertAt = rowInner.length;
+    while ((cellMatch = cellRe.exec(rowInner))) {
+      const ref = attrOf(cellMatch[0], 'r');
+      if (ref && cellColumnIndex(ref) > targetCol) {
+        insertAt = cellMatch.index;
+        break;
+      }
+    }
+    const newRowInner =
+      rowInner.slice(0, insertAt) + newCell + rowInner.slice(insertAt);
+    const newInner =
+      inner.slice(0, rowInnerStart) + newRowInner + inner.slice(rowInnerEnd);
+    return xml.slice(0, innerStart) + newInner + xml.slice(sheetDataClose);
+  }
+  const nextRow = rows.find((row) => row.rowNum > rowNum);
+  const insertAt = nextRow ? nextRow.start : inner.length;
+  const rowXml = `<row r="${rowNum}">${newCell}</row>`;
+  const newInner = inner.slice(0, insertAt) + rowXml + inner.slice(insertAt);
+  return xml.slice(0, innerStart) + newInner + xml.slice(sheetDataClose);
+}
+
 function editXlsxSetCell(
   buffer: Buffer,
   path: string,
@@ -409,21 +654,62 @@ function editXlsxSetCell(
   }
   const sheetXml = zip.readText(sheetPath);
   const updated = replaceXlsxCell(sheetXml, cellRef, rawValue);
-  if (!updated.found) {
-    return {
-      ok: false,
-      reason: `原生回退仅支持替换已存在单元格：${sheetName}!${cellRef}`,
-    };
+  let nextXml: string;
+  let created = false;
+  if (updated.found) {
+    nextXml = updated.xml;
+  } else {
+    const inserted = insertXlsxCell(sheetXml, cellRef, rawValue);
+    if (!inserted) {
+      return {
+        ok: false,
+        reason: `无法写入单元格：${sheetName}!${cellRef}（工作表缺少 sheetData）`,
+      };
+    }
+    nextXml = inserted;
+    created = true;
   }
-  const out = rewriteZipEntry(
-    buffer,
-    sheetPath,
-    Buffer.from(updated.xml, 'utf8')
-  );
+  const out = rewriteZipEntry(buffer, sheetPath, Buffer.from(nextXml, 'utf8'));
   return {
     ok: true,
     buffer: out,
-    summary: `xlsx 单元格 ${sheetName}!${cellRef} 已更新（原生回退）`,
+    summary: `xlsx 单元格 ${sheetName}!${cellRef} ${created ? '已新建' : '已更新'}（原生回退）`,
+  };
+}
+
+function editXlsxRemoveCell(
+  buffer: Buffer,
+  path: string
+): NativeOfficeEditOutcome {
+  const match = /^\/([^/]+)\/([A-Za-z]{1,3}[1-9]\d*)$/.exec(path);
+  if (!match) {
+    return {
+      ok: false,
+      reason: `xlsx 原生回退 remove 仅支持 /<工作表名>/<单元格>（收到：${path || '(空)'}）`,
+    };
+  }
+  const sheetName = match[1]!.replace(/^'(.*)'$/, '$1').replace(/''/g, "'");
+  const cellRef = match[2]!.toUpperCase();
+  const zip = ZipArchive.open(buffer);
+  const sheetPath = resolveXlsxSheetPath(zip, sheetName);
+  if (!sheetPath) return { ok: false, reason: `未找到工作表：${sheetName}` };
+  if (!zip.names().includes(sheetPath)) {
+    return { ok: false, reason: `xlsx 缺少工作表条目：${sheetPath}` };
+  }
+  const sheetXml = zip.readText(sheetPath);
+  const range = findXlsxCellRange(sheetXml, cellRef);
+  if (!range) {
+    return {
+      ok: false,
+      reason: `找不到单元格：${sheetName}!${cellRef}`,
+    };
+  }
+  const nextXml = sheetXml.slice(0, range.start) + sheetXml.slice(range.end);
+  const out = rewriteZipEntry(buffer, sheetPath, Buffer.from(nextXml, 'utf8'));
+  return {
+    ok: true,
+    buffer: out,
+    summary: `xlsx 单元格 ${sheetName}!${cellRef} 已删除（原生回退）`,
   };
 }
 
@@ -571,21 +857,277 @@ function editPptxSetShape(
   };
 }
 
-// ─── 公共入口 ─────────────────────────────────────────────────
-
-interface NativeSetCommand {
-  path: string;
-  props: Record<string, unknown>;
+function pptxTextboxXml(
+  id: number,
+  text: string,
+  x: number,
+  y: number,
+  cx: number,
+  cy: number
+): string {
+  const preserve = /^\s|\s$/.test(text) ? ' xml:space="preserve"' : '';
+  return (
+    `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="TextBox ${id}"/>` +
+    '<p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr>' +
+    `<a:xfrm><a:off x="${x}" y="${y}"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm>` +
+    '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>' +
+    '<p:txBody><a:bodyPr wrap="square"/><a:lstStyle/>' +
+    `<a:p><a:r><a:rPr lang="zh-CN" sz="1800"/><a:t${preserve}>${xmlEscape(text)}</a:t></a:r></a:p>` +
+    '</p:txBody></p:sp>'
+  );
 }
 
-/** 解析 op=batch 的命令数组（仅接受 command/op=set 且含 path/props） */
+function toEmuValue(value: unknown, fallback: number): number {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return Math.round(value * 914400);
+  }
+  if (typeof value === 'string') {
+    const cm = /^([0-9.]+)\s*cm$/i.exec(value.trim());
+    if (cm) return Math.round(Number(cm[1]) * 360000);
+    const inches = /^([0-9.]+)\s*in(?:ch(?:es)?)?$/i.exec(value.trim());
+    if (inches) return Math.round(Number(inches[1]) * 914400);
+  }
+  return fallback;
+}
+
+function editPptxAddTextbox(
+  buffer: Buffer,
+  parent: string,
+  type: string,
+  props: Record<string, unknown>
+): NativeOfficeEditOutcome {
+  if (type !== 'textbox') {
+    return {
+      ok: false,
+      reason: `pptx 原生回退 add 仅支持 type=textbox（收到 type=${type || '(空)'}）`,
+    };
+  }
+  const parentMatch = /^\/slide\[(\d+)\]$/.exec(parent);
+  if (!parentMatch) {
+    return {
+      ok: false,
+      reason: `pptx 原生回退 add 仅支持 parent=/slide[N]（收到 parent=${parent || '(空)'}）`,
+    };
+  }
+  const slideIndex = Number(parentMatch[1]);
+  if (!Number.isInteger(slideIndex) || slideIndex < 1) {
+    return { ok: false, reason: `幻灯片序号非法：${parent}` };
+  }
+  const textValue = props.text;
+  if (typeof textValue !== 'string' && typeof textValue !== 'number') {
+    return {
+      ok: false,
+      reason: 'pptx 原生回退 add textbox 需要 props.text（字符串或数字）',
+    };
+  }
+  const zip = ZipArchive.open(buffer);
+  const slidePath = resolvePptxSlidePath(zip, slideIndex);
+  if (!slidePath || !zip.names().includes(slidePath)) {
+    return {
+      ok: false,
+      reason: `找不到幻灯片 /slide[${slideIndex}]（${slidePath ?? '无对应条目'}）`,
+    };
+  }
+  const slideXml = zip.readText(slidePath);
+  const treeOpen = /<p:spTree\b[^>]*>/.exec(slideXml);
+  if (!treeOpen) return { ok: false, reason: 'pptx 幻灯片缺少 p:spTree 节点' };
+  const treeStart = treeOpen.index + treeOpen[0].length;
+  const treeClose = slideXml.indexOf('</p:spTree>', treeStart);
+  if (treeClose < 0) return { ok: false, reason: 'pptx p:spTree 未闭合' };
+  const treeXml = slideXml.slice(treeStart, treeClose);
+  const existingShapes = findDirectChildTagRanges(treeXml, 'p:sp').length;
+  let maxId = 1;
+  const idRe = /\bid="(\d+)"/g;
+  let idMatch: RegExpExecArray | null;
+  while ((idMatch = idRe.exec(slideXml))) {
+    const id = Number(idMatch[1]);
+    if (Number.isFinite(id) && id > maxId) maxId = id;
+  }
+  const x = toEmuValue(props.x, 914400);
+  const y = toEmuValue(props.y, 1_500_000 + existingShapes * 600_000);
+  const cx = toEmuValue(props.width, 7_000_000);
+  const cy = toEmuValue(props.height, 1_000_000);
+  const shapeXml = pptxTextboxXml(maxId + 1, String(textValue), x, y, cx, cy);
+  const newTree = treeXml + shapeXml;
+  const newSlide =
+    slideXml.slice(0, treeStart) + newTree + slideXml.slice(treeClose);
+  const out = rewriteZipEntry(buffer, slidePath, Buffer.from(newSlide, 'utf8'));
+  return {
+    ok: true,
+    buffer: out,
+    summary: `pptx 已向 /slide[${slideIndex}] 添加文本框 shape[${existingShapes + 1}]（原生回退）`,
+  };
+}
+
+function editPptxRemoveShape(
+  buffer: Buffer,
+  path: string
+): NativeOfficeEditOutcome {
+  const match = /^\/slide\[(\d+)\]\/shape\[(\d+)\]$/.exec(path);
+  if (!match) {
+    return {
+      ok: false,
+      reason: `pptx 原生回退 remove 仅支持 /slide[N]/shape[M]（收到：${path || '(空)'}）`,
+    };
+  }
+  const slideIndex = Number(match[1]);
+  const shapeIndex = Number(match[2]);
+  if (
+    !Number.isInteger(slideIndex) ||
+    slideIndex < 1 ||
+    !Number.isInteger(shapeIndex) ||
+    shapeIndex < 1
+  ) {
+    return { ok: false, reason: `幻灯片/形状序号非法：${path}` };
+  }
+  const zip = ZipArchive.open(buffer);
+  const slidePath = resolvePptxSlidePath(zip, slideIndex);
+  if (!slidePath || !zip.names().includes(slidePath)) {
+    return {
+      ok: false,
+      reason: `找不到幻灯片 /slide[${slideIndex}]（${slidePath ?? '无对应条目'}）`,
+    };
+  }
+  const slideXml = zip.readText(slidePath);
+  const treeOpen = /<p:spTree\b[^>]*>/.exec(slideXml);
+  if (!treeOpen) return { ok: false, reason: 'pptx 幻灯片缺少 p:spTree 节点' };
+  const treeStart = treeOpen.index + treeOpen[0].length;
+  const treeClose = slideXml.indexOf('</p:spTree>', treeStart);
+  if (treeClose < 0) return { ok: false, reason: 'pptx p:spTree 未闭合' };
+  const treeXml = slideXml.slice(treeStart, treeClose);
+  const ranges = findDirectChildTagRanges(treeXml, 'p:sp');
+  if (shapeIndex > ranges.length) {
+    return {
+      ok: false,
+      reason: `找不到形状 /slide[${slideIndex}]/shape[${shapeIndex}]（该页共 ${ranges.length} 个文本形状）`,
+    };
+  }
+  const range = ranges[shapeIndex - 1]!;
+  const newTree = treeXml.slice(0, range.start) + treeXml.slice(range.end);
+  const newSlide =
+    slideXml.slice(0, treeStart) + newTree + slideXml.slice(treeClose);
+  const out = rewriteZipEntry(buffer, slidePath, Buffer.from(newSlide, 'utf8'));
+  return {
+    ok: true,
+    buffer: out,
+    summary: `pptx 形状 /slide[${slideIndex}]/shape[${shapeIndex}] 已删除（原生回退）`,
+  };
+}
+
+// ─── find_replace（原生文本节点替换） ─────────────────────────
+
+function replaceTextNodeContent(
+  xml: string,
+  tagName: string,
+  find: string,
+  replacement: string
+): { xml: string; count: number } {
+  let count = 0;
+  const re = new RegExp(
+    `<${tagName}\\b([^>]*)>([\\s\\S]*?)<\\/${tagName}>`,
+    'g'
+  );
+  const nextXml = xml.replace(
+    re,
+    (full: string, rawAttrs: string, inner: string) => {
+      const decoded = decodeXmlEntities(inner);
+      if (!decoded.includes(find)) return full;
+      const occurrences = decoded.split(find).length - 1;
+      count += occurrences;
+      const replaced = decoded.split(find).join(replacement);
+      const preserve =
+        /^\s|\s$/.test(replaced) && !/xml:space\s*=/.test(rawAttrs)
+          ? ' xml:space="preserve"'
+          : '';
+      return `<${tagName}${rawAttrs}${preserve}>${xmlEscape(replaced)}</${tagName}>`;
+    }
+  );
+  return { xml: nextXml, count };
+}
+
+function editFindReplace(
+  buffer: Buffer,
+  format: string,
+  props: Record<string, unknown>
+): NativeOfficeEditOutcome {
+  const find = typeof props.find === 'string' ? props.find : '';
+  if (!find) {
+    return { ok: false, reason: 'find_replace 需要 props.find（非空字符串）' };
+  }
+  const rawReplace = props.replace;
+  if (typeof rawReplace !== 'string' && typeof rawReplace !== 'number') {
+    return {
+      ok: false,
+      reason: 'find_replace 需要 props.replace（字符串或数字，可为空字符串）',
+    };
+  }
+  const replacement = String(rawReplace);
+  const zip = ZipArchive.open(buffer);
+  const names = zip.names();
+  let entryPredicate: (name: string) => boolean;
+  let tagName: string;
+  if (format === 'docx') {
+    entryPredicate = (name) =>
+      /^word\/(document|header\d+|footer\d+|footnotes|endnotes)\.xml$/.test(
+        name
+      );
+    tagName = 'w:t';
+  } else if (format === 'xlsx') {
+    entryPredicate = (name) =>
+      name === 'xl/sharedStrings.xml' ||
+      /^xl\/worksheets\/sheet\d+\.xml$/.test(name);
+    tagName = 't';
+  } else if (format === 'pptx') {
+    entryPredicate = (name) =>
+      /^ppt\/(slides|notesSlides)\/(slide|notesSlide)\d+\.xml$/.test(name);
+    tagName = 'a:t';
+  } else {
+    return { ok: false, reason: `原生回退暂不支持 ${format} 格式` };
+  }
+  const replacements = new Map<string, Buffer>();
+  let total = 0;
+  for (const name of names) {
+    if (!entryPredicate(name)) continue;
+    const xml = zip.readText(name);
+    const result = replaceTextNodeContent(xml, tagName, find, replacement);
+    if (result.count > 0) {
+      total += result.count;
+      replacements.set(name, Buffer.from(result.xml, 'utf8'));
+    }
+  }
+  if (total === 0) {
+    return { ok: false, reason: `未找到要替换的文本：${find}` };
+  }
+  const out = rewriteZipEntries(buffer, replacements);
+  return {
+    ok: true,
+    buffer: out,
+    summary: `已替换 ${total} 处文本（原生回退）`,
+  };
+}
+
+// ─── 公共入口 ─────────────────────────────────────────────────
+
+type NativeBatchCommand =
+  | { command: 'set'; path: string; props: Record<string, unknown> }
+  | { command: 'remove'; path: string }
+  | {
+      command: 'add';
+      parent: string;
+      type: string;
+      props: Record<string, unknown>;
+    };
+
+/** 解析 op=batch 的命令数组（支持 command/op = set / add / remove） */
 function parseNativeBatchCommands(
   raw: unknown
-): { ok: true; commands: NativeSetCommand[] } | { ok: false; reason: string } {
+):
+  | { ok: true; commands: NativeBatchCommand[] }
+  | { ok: false; reason: string } {
   if (!Array.isArray(raw) || raw.length === 0) {
     return { ok: false, reason: 'batch 需要非空 commands 数组' };
   }
-  const commands: NativeSetCommand[] = [];
+  const commands: NativeBatchCommand[] = [];
   for (let i = 0; i < raw.length; i++) {
     const item = raw[i];
     if (!item || typeof item !== 'object' || Array.isArray(item)) {
@@ -593,18 +1135,31 @@ function parseNativeBatchCommands(
     }
     const rec = item as Record<string, unknown>;
     const cmd = rec['command'] ?? rec['op'];
-    if (cmd !== 'set') {
-      return {
-        ok: false,
-        reason: `原生批量回退仅支持 command=set（第 ${i + 1} 条为 ${String(cmd ?? '(空)')}）`,
-      };
+    if (cmd === 'set') {
+      const path = typeof rec['path'] === 'string' ? rec['path'] : '';
+      const props = asProps(rec['props']);
+      if (!props) {
+        return { ok: false, reason: `batch 第 ${i + 1} 条缺少 props 对象` };
+      }
+      commands.push({ command: 'set', path, props });
+      continue;
     }
-    const path = typeof rec['path'] === 'string' ? rec['path'] : '';
-    const props = asProps(rec['props']);
-    if (!props) {
-      return { ok: false, reason: `batch 第 ${i + 1} 条缺少 props 对象` };
+    if (cmd === 'add') {
+      const parent = typeof rec['parent'] === 'string' ? rec['parent'] : '';
+      const type = typeof rec['type'] === 'string' ? rec['type'] : '';
+      const props = asProps(rec['props']) ?? {};
+      commands.push({ command: 'add', parent, type, props });
+      continue;
     }
-    commands.push({ path, props });
+    if (cmd === 'remove') {
+      const path = typeof rec['path'] === 'string' ? rec['path'] : '';
+      commands.push({ command: 'remove', path });
+      continue;
+    }
+    return {
+      ok: false,
+      reason: `原生批量回退仅支持 command=set/add/remove（第 ${i + 1} 条为 ${String(cmd ?? '(空)')}）`,
+    };
   }
   return { ok: true, commands };
 }
@@ -651,48 +1206,185 @@ function checkNativeSetSupported(
   return `原生回退暂不支持 ${format} 格式`;
 }
 
+function checkNativeAddSupported(
+  format: string,
+  parent: string,
+  type: string,
+  props: Record<string, unknown>
+): string | null {
+  if (format === 'docx') {
+    if (parent !== '/body' || type !== 'p') {
+      return `docx 原生回退 add 仅支持 parent=/body + type=p（收到 parent=${parent || '(空)'}, type=${type || '(空)'}）`;
+    }
+    if (typeof props.text !== 'string' && typeof props.text !== 'number') {
+      return 'docx 原生回退 add 需要 props.text';
+    }
+    return null;
+  }
+  if (format === 'pptx') {
+    if (!/^\/slide\[\d+\]$/.test(parent) || type !== 'textbox') {
+      return `pptx 原生回退 add 仅支持 parent=/slide[N] + type=textbox（收到 parent=${parent || '(空)'}, type=${type || '(空)'}）`;
+    }
+    if (typeof props.text !== 'string' && typeof props.text !== 'number') {
+      return 'pptx 原生回退 add textbox 需要 props.text';
+    }
+    return null;
+  }
+  if (format === 'xlsx') {
+    return 'xlsx 原生回退暂不支持 add（可用 op=set 新建单元格）';
+  }
+  return `原生回退暂不支持 ${format} 格式`;
+}
+
+function checkNativeRemoveSupported(
+  format: string,
+  path: string
+): string | null {
+  if (format === 'docx') {
+    if (!/^\/body\/p\[\d+\]$/.test(path)) {
+      return `docx 原生回退 remove 仅支持 /body/p[N]（收到：${path || '(空)'}）`;
+    }
+    return null;
+  }
+  if (format === 'xlsx') {
+    if (!/^\/[^/]+\/[A-Za-z]{1,3}[1-9]\d*$/.test(path)) {
+      return `xlsx 原生回退 remove 仅支持 /<工作表名>/<单元格>（收到：${path || '(空)'}）`;
+    }
+    return null;
+  }
+  if (format === 'pptx') {
+    if (!/^\/slide\[\d+\]\/shape\[\d+\]$/.test(path)) {
+      return `pptx 原生回退 remove 仅支持 /slide[N]/shape[M]（收到：${path || '(空)'}）`;
+    }
+    return null;
+  }
+  return `原生回退暂不支持 ${format} 格式`;
+}
+
+function checkNativeCommandSupported(
+  format: string,
+  command: NativeBatchCommand
+): string | null {
+  if (command.command === 'set') {
+    return checkNativeSetSupported(format, command.path, command.props);
+  }
+  if (command.command === 'add') {
+    return checkNativeAddSupported(
+      format,
+      command.parent,
+      command.type,
+      command.props
+    );
+  }
+  return checkNativeRemoveSupported(format, command.path);
+}
+
 /** 预检：该 op/格式/路径/属性是否由原生回退支持（supported=false 时返回原因） */
 export function checkNativeOfficeEditSupported(
   format: string,
   op: string,
   input: Record<string, unknown>
 ): { supported: true } | { supported: false; reason: string } {
+  if (format !== 'docx' && format !== 'xlsx' && format !== 'pptx') {
+    return { supported: false, reason: `原生回退暂不支持 ${format} 格式` };
+  }
   if (op === 'batch') {
-    if (format !== 'docx' && format !== 'xlsx' && format !== 'pptx') {
-      return { supported: false, reason: `原生回退暂不支持 ${format} 格式` };
-    }
     const parsed = parseNativeBatchCommands(input['commands']);
     if (!parsed.ok) return { supported: false, reason: parsed.reason };
     for (let i = 0; i < parsed.commands.length; i++) {
-      const cmd = parsed.commands[i]!;
-      const reason = checkNativeSetSupported(format, cmd.path, cmd.props);
+      const reason = checkNativeCommandSupported(format, parsed.commands[i]!);
       if (reason) {
         return { supported: false, reason: `batch 第 ${i + 1} 条：${reason}` };
       }
     }
     return { supported: true };
   }
-  if (op !== 'set') {
-    return {
-      supported: false,
-      reason: `原生回退仅支持 op=set / batch(set) 文本替换（收到 op=${op}）`,
-    };
+  if (op === 'find_replace') {
+    const props = asProps(input['props']);
+    if (!props || typeof props.find !== 'string' || !props.find) {
+      return {
+        supported: false,
+        reason: 'find_replace 需要 props.find（非空字符串）',
+      };
+    }
+    if (
+      typeof props.replace !== 'string' &&
+      typeof props.replace !== 'number'
+    ) {
+      return {
+        supported: false,
+        reason: 'find_replace 需要 props.replace（字符串或数字，可为空字符串）',
+      };
+    }
+    return { supported: true };
   }
-  const path = typeof input['path'] === 'string' ? input['path'] : '';
-  const props = asProps(input['props']);
-  const reason = checkNativeSetSupported(format, path, props);
-  return reason ? { supported: false, reason } : { supported: true };
+  if (op === 'set') {
+    const path = typeof input['path'] === 'string' ? input['path'] : '';
+    const props = asProps(input['props']);
+    const reason = checkNativeSetSupported(format, path, props);
+    return reason ? { supported: false, reason } : { supported: true };
+  }
+  if (op === 'add') {
+    const parent = typeof input['parent'] === 'string' ? input['parent'] : '';
+    const type = typeof input['type'] === 'string' ? input['type'] : '';
+    const reason = checkNativeAddSupported(
+      format,
+      parent,
+      type,
+      asProps(input['props']) ?? {}
+    );
+    return reason ? { supported: false, reason } : { supported: true };
+  }
+  if (op === 'remove') {
+    const path = typeof input['path'] === 'string' ? input['path'] : '';
+    const reason = checkNativeRemoveSupported(format, path);
+    return reason ? { supported: false, reason } : { supported: true };
+  }
+  return {
+    supported: false,
+    reason: `原生回退仅支持 op=set / add / remove / batch / find_replace（收到 op=${op}）`,
+  };
 }
 
-function applyNativeSetCommand(
+function applyNativeCommand(
   buffer: Buffer,
   format: string,
-  path: string,
-  props: Record<string, unknown>
+  command: NativeBatchCommand
 ): NativeOfficeEditOutcome {
-  if (format === 'docx') return editDocxSetParagraph(buffer, path, props);
-  if (format === 'xlsx') return editXlsxSetCell(buffer, path, props);
-  if (format === 'pptx') return editPptxSetShape(buffer, path, props);
+  if (command.command === 'set') {
+    if (format === 'docx') {
+      return editDocxSetParagraph(buffer, command.path, command.props);
+    }
+    if (format === 'xlsx') {
+      return editXlsxSetCell(buffer, command.path, command.props);
+    }
+    if (format === 'pptx') {
+      return editPptxSetShape(buffer, command.path, command.props);
+    }
+    return { ok: false, reason: `原生回退暂不支持 ${format} 格式` };
+  }
+  if (command.command === 'add') {
+    if (format === 'docx') {
+      return editDocxAddParagraph(
+        buffer,
+        command.parent,
+        command.type,
+        command.props
+      );
+    }
+    if (format === 'pptx') {
+      return editPptxAddTextbox(
+        buffer,
+        command.parent,
+        command.type,
+        command.props
+      );
+    }
+    return { ok: false, reason: `xlsx 原生回退暂不支持 add` };
+  }
+  if (format === 'docx') return editDocxRemoveParagraph(buffer, command.path);
+  if (format === 'xlsx') return editXlsxRemoveCell(buffer, command.path);
+  if (format === 'pptx') return editPptxRemoveShape(buffer, command.path);
   return { ok: false, reason: `原生回退暂不支持 ${format} 格式` };
 }
 
@@ -707,12 +1399,10 @@ export function applyNativeOfficeEdit(
       let current = input.buffer;
       const summaries: string[] = [];
       for (let i = 0; i < parsed.commands.length; i++) {
-        const cmd = parsed.commands[i]!;
-        const step = applyNativeSetCommand(
+        const step = applyNativeCommand(
           current,
           input.format,
-          cmd.path,
-          cmd.props
+          parsed.commands[i]!
         );
         if (!step.ok) {
           return {
@@ -729,15 +1419,31 @@ export function applyNativeOfficeEdit(
         summary: `批量 ${parsed.commands.length} 项已应用（原生回退）：${summaries.join('；')}`,
       };
     }
-    if (input.op !== 'set') {
-      return { ok: false, reason: `不支持的原生操作：${input.op}` };
+    if (input.op === 'find_replace') {
+      return editFindReplace(input.buffer, input.format, input.props);
     }
-    return applyNativeSetCommand(
-      input.buffer,
-      input.format,
-      input.path,
-      input.props
-    );
+    if (input.op === 'set') {
+      return applyNativeCommand(input.buffer, input.format, {
+        command: 'set',
+        path: input.path,
+        props: input.props,
+      });
+    }
+    if (input.op === 'add') {
+      return applyNativeCommand(input.buffer, input.format, {
+        command: 'add',
+        parent: input.parent ?? '',
+        type: input.type ?? '',
+        props: input.props,
+      });
+    }
+    if (input.op === 'remove') {
+      return applyNativeCommand(input.buffer, input.format, {
+        command: 'remove',
+        path: input.path,
+      });
+    }
+    return { ok: false, reason: `不支持的原生操作：${input.op}` };
   } catch (err) {
     // @ignore-catch — 回退解析/替换失败以结构化 reason 返回（调用方按 tool_error 上报）
     return {

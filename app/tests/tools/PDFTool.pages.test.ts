@@ -79,6 +79,9 @@ describe('PDFTool 页面操作', () => {
       'rotate',
       'reorder',
       'delete_pages',
+      'watermark',
+      'page_numbers',
+      'set_metadata',
     ]) {
       expect(tool.riskClassFor({ action })).toBe('write');
       expect(tool.isReadOnly({ action })).toBe(false);

@@ -28,6 +28,8 @@ import { GLOBAL_OUTPUT_RECEIPT_NOTE } from './officeFileNaming';
 import { readFileAsMarkdown } from './officeContentSource';
 import { subsetTrueTypeFont } from './pdfFontSubset';
 import {
+  addPdfPageNumbersBuffer,
+  addPdfWatermarkBuffer,
   deletePdfPagesBuffer,
   getPdfPageCount,
   mergePdfBuffers,
@@ -35,6 +37,9 @@ import {
   reorderPdfPagesBuffer,
   rotatePdfPagesBuffer,
   slicePdfPagesBuffer,
+  updatePdfMetadataBuffer,
+  type PdfMetadataPatch,
+  type PdfPageNumberPosition,
 } from '@openliri/infra/media/doc/pdfPageOperations';
 import { parsePdfPageSelection } from '@openliri/infra/media/pdf/PdfPageSelection';
 import {
@@ -70,6 +75,9 @@ const PDF_ORGANIZE_ACTIONS = [
   'rotate',
   'reorder',
   'delete_pages',
+  'watermark',
+  'page_numbers',
+  'set_metadata',
 ] as const;
 type PdfOrganizeAction = (typeof PDF_ORGANIZE_ACTIONS)[number];
 
@@ -955,7 +963,7 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
   };
   description =
     'Generate simple PDF documents from text content, or convert a local file directly to PDF, ' +
-    'or organize existing PDF pages (merge / extract_pages / rotate / reorder / delete_pages) with vector page copy. ' +
+    'or edit/organize existing PDFs (merge / extract_pages / rotate / reorder / delete_pages / watermark / page_numbers / set_metadata) with vector page copy. ' +
     'When the source content already exists on disk (e.g. a markdown/html/text file), ' +
     'you MUST pass content_file instead of reciting the full content — ' +
     'avoids output token explosion and long-content JSON truncation.' +
@@ -971,7 +979,7 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
       name: 'action',
       type: 'string',
       description:
-        'Action: generate (create PDF from content), or organize existing PDF pages: merge (filepaths), extract_pages/rotate/delete_pages (filepath + pages), reorder (filepath + order). Reading PDF text is NOT supported here — use media_pdf_extract or file_read instead.',
+        'Action: generate (create PDF from content), or edit/organize existing PDFs: merge (filepaths), extract_pages/rotate/delete_pages/watermark/page_numbers (filepath [+ pages]), reorder (filepath + order), set_metadata (filepath + title/author/subject/keywords). Reading PDF text is NOT supported here — use media_pdf_extract or file_read instead.',
       required: true,
       enum: [
         'generate',
@@ -980,6 +988,9 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
         'rotate',
         'reorder',
         'delete_pages',
+        'watermark',
+        'page_numbers',
+        'set_metadata',
       ],
     },
     {
@@ -1015,7 +1026,7 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
       name: 'filepath',
       type: 'string',
       description:
-        'Path to an existing PDF file (for extract_pages/rotate/reorder/delete_pages; reading PDF text here is unavailable — use media_pdf_extract or file_read)',
+        'Path to an existing PDF file (for extract_pages/rotate/reorder/delete_pages/watermark/page_numbers/set_metadata; reading PDF text here is unavailable — use media_pdf_extract or file_read)',
       required: false,
     },
     {
@@ -1029,7 +1040,7 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
       name: 'pages',
       type: 'string',
       description:
-        'For extract_pages/rotate/delete_pages: 1-based page selection, e.g. "1-3", "1,4,7-9", "3-", "all"',
+        'For extract_pages/rotate/delete_pages/watermark/page_numbers: 1-based page selection, e.g. "1-3", "1,4,7-9", "3-", "all" (default all for watermark/page_numbers)',
       required: false,
     },
     {
@@ -1043,7 +1054,80 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
       name: 'rotation',
       type: 'number',
       description:
-        'For action=rotate: rotation degrees, multiple of 90 (90 / 180 / 270 / -90; default 90)',
+        'For action=rotate: rotation degrees, multiple of 90 (90 / 180 / 270 / -90; default 90); for watermark: overlay rotation in degrees (default 45)',
+      required: false,
+    },
+    {
+      name: 'text',
+      type: 'string',
+      description: 'For action=watermark: watermark text (required)',
+      required: false,
+    },
+    {
+      name: 'font_size',
+      type: 'number',
+      description:
+        'For watermark/page_numbers: font size in pt (watermark default 48, page_numbers default 10)',
+      required: false,
+    },
+    {
+      name: 'opacity',
+      type: 'number',
+      description:
+        'For watermark/page_numbers: opacity 0–1 (watermark default 0.15, page_numbers default 1)',
+      required: false,
+    },
+    {
+      name: 'color',
+      type: 'string',
+      description:
+        'For watermark/page_numbers: text color #RRGGBB or #RGB (watermark default #808080, page_numbers default #333333)',
+      required: false,
+    },
+    {
+      name: 'page_number_format',
+      type: 'string',
+      description:
+        'For action=page_numbers: format template with {page} (or {n}) and {total} (or {N}), default "{page} / {total}"',
+      required: false,
+    },
+    {
+      name: 'position',
+      type: 'string',
+      description:
+        'For action=page_numbers: placement bottom-center / bottom-right / bottom-left / top-center / top-right / top-left (default bottom-center)',
+      required: false,
+    },
+    {
+      name: 'margin',
+      type: 'number',
+      description: 'For action=page_numbers: page margin in pt (default 24)',
+      required: false,
+    },
+    {
+      name: 'start_number',
+      type: 'number',
+      description:
+        'For action=page_numbers: starting number for selected pages (default 1)',
+      required: false,
+    },
+    {
+      name: 'author',
+      type: 'string',
+      description: 'For action=set_metadata: PDF author',
+      required: false,
+    },
+    {
+      name: 'subject',
+      type: 'string',
+      description: 'For action=set_metadata: PDF subject',
+      required: false,
+    },
+    {
+      name: 'keywords',
+      type: 'array',
+      description:
+        'For action=set_metadata: PDF keywords array (or comma-separated string)',
       required: false,
     },
   ];
@@ -1067,7 +1151,7 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
       const isLegacyAction = action === 'extract' || action === 'info';
       if (!isDeclaredAction && !isOrganizeAction && !isLegacyAction) {
         return pdfFailure(
-          'action must be one of: generate / merge / extract_pages / rotate / reorder / delete_pages（extract / info 本构建不可用，读取 PDF 请用 media_pdf_extract 或 file_read）'
+          'action must be one of: generate / merge / extract_pages / rotate / reorder / delete_pages / watermark / page_numbers / set_metadata（extract / info 本构建不可用，读取 PDF 请用 media_pdf_extract 或 file_read）'
         );
       }
       if (isOrganizeAction) {
@@ -1344,6 +1428,85 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
           resultBuffer = await deletePdfPagesBuffer(sourceBuffer, selected);
           break;
         }
+        case 'watermark': {
+          const text = typeof input.text === 'string' ? input.text : '';
+          if (!text.trim()) {
+            return pdfFailure('watermark 需要 text 指定水印文本');
+          }
+          const selected = await this.parsePagesSpec(
+            sourceBuffer,
+            input.pages,
+            true
+          );
+          resultBuffer = await addPdfWatermarkBuffer(sourceBuffer, {
+            text,
+            pages: selected,
+            fontSize:
+              typeof input.font_size === 'number' ? input.font_size : undefined,
+            opacity:
+              typeof input.opacity === 'number' ? input.opacity : undefined,
+            rotation:
+              typeof input.rotation === 'number' ? input.rotation : undefined,
+            color: typeof input.color === 'string' ? input.color : undefined,
+          });
+          break;
+        }
+        case 'page_numbers': {
+          const selected = await this.parsePagesSpec(
+            sourceBuffer,
+            input.pages,
+            true
+          );
+          const position =
+            typeof input.position === 'string' && input.position.trim()
+              ? (input.position.trim() as PdfPageNumberPosition)
+              : undefined;
+          resultBuffer = await addPdfPageNumbersBuffer(sourceBuffer, {
+            pages: selected,
+            format:
+              typeof input.page_number_format === 'string'
+                ? input.page_number_format
+                : undefined,
+            fontSize:
+              typeof input.font_size === 'number' ? input.font_size : undefined,
+            opacity:
+              typeof input.opacity === 'number' ? input.opacity : undefined,
+            color: typeof input.color === 'string' ? input.color : undefined,
+            margin: typeof input.margin === 'number' ? input.margin : undefined,
+            startNumber:
+              typeof input.start_number === 'number'
+                ? input.start_number
+                : undefined,
+            position,
+          });
+          break;
+        }
+        case 'set_metadata': {
+          const patch: PdfMetadataPatch = {};
+          if (typeof input.title === 'string') patch.title = input.title;
+          if (typeof input.author === 'string') patch.author = input.author;
+          if (typeof input.subject === 'string') patch.subject = input.subject;
+          if (Array.isArray(input.keywords)) {
+            patch.keywords = input.keywords
+              .filter((item): item is string => typeof item === 'string')
+              .map((item) => item.trim())
+              .filter(Boolean);
+          } else if (typeof input.keywords === 'string') {
+            patch.keywords = input.keywords
+              .split(/[,，]/)
+              .map((item) => item.trim())
+              .filter(Boolean);
+          } else if (input.keywords !== undefined) {
+            return pdfFailure('keywords 必须是字符串数组或逗号分隔字符串');
+          }
+          if (Object.keys(patch).length === 0) {
+            return pdfFailure(
+              'set_metadata 至少需要 title / author / subject / keywords 之一'
+            );
+          }
+          resultBuffer = await updatePdfMetadataBuffer(sourceBuffer, patch);
+          break;
+        }
         default:
           throw new PdfPageOperationError(
             'INVALID_ARGUMENT',
@@ -1364,6 +1527,9 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
         rotate: 'rotated',
         reorder: 'reordered',
         delete_pages: 'deleted',
+        watermark: 'watermarked',
+        page_numbers: 'numbered',
+        set_metadata: 'metadata',
       };
       const defaultName = `${baseName}-${suffixMap[action]}.pdf`;
       const safeName = ensurePdfExt(

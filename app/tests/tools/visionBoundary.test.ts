@@ -265,7 +265,7 @@ describe('视觉能力域边界（R49）', () => {
     ).toContain('isComputerScreenshot');
     expect(
       read('client/src/components/ChatArea/ImageToolResult/ImageToolResult.tsx')
-    ).toContain('ComputerScreenshotResult');
+    ).toContain('VisionResultCard');
     expect(
       read('client/src/components/vision/analysis/ComputerScreenshotResult.tsx')
     ).toContain('desktopScreenshotAnalysis');

@@ -67,6 +67,7 @@ export async function readCompileState(): Promise<CompileState | null> {
     const raw = await readFile(statePath, 'utf-8');
     return JSON.parse(raw) as CompileState;
   } catch {
+    // @ignore-catch — 状态快照缺失/损坏时按无状态处理（调用方回退默认值）
     return null;
   }
 }

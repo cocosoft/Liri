@@ -506,6 +506,9 @@ const markdownDetailCache = new Map<string, MarkdownDetailCacheEntry>();
 let markdownDetailCacheHits = 0;
 let markdownDetailCacheMisses = 0;
 
+/** 搜索耗时指标（进程内累计；供 stats 观测） */
+const noteSearchMetrics = { count: 0, totalMs: 0, lastMs: 0 };
+
 function invalidateMarkdownDetailCache(filePath: string): void {
   markdownDetailCache.delete(path.resolve(filePath));
 }
@@ -1722,6 +1725,12 @@ export async function handleListNotebookStats(
     }
     const trash = await listTrashItems();
     const snapshots = await countStoredSnapshots();
+    const avgSearchMs =
+      noteSearchMetrics.count > 0
+        ? Math.round(
+            (noteSearchMetrics.totalMs / noteSearchMetrics.count) * 100
+          ) / 100
+        : 0;
     writeJson(res, 200, {
       stats: {
         total: all.length,
@@ -1735,6 +1744,11 @@ export async function handleListNotebookStats(
           entries: markdownDetailCache.size,
           hits: markdownDetailCacheHits,
           misses: markdownDetailCacheMisses,
+        },
+        search: {
+          count: noteSearchMetrics.count,
+          avgMs: avgSearchMs,
+          lastMs: noteSearchMetrics.lastMs,
         },
       },
     });
@@ -1756,6 +1770,7 @@ export async function handleSearchNotebooks(
   res: http.ServerResponse,
   url: string
 ): Promise<void> {
+  const startedAt = Date.now();
   try {
     const parsedUrl = new URL(url, REQUEST_URL_PARSE_BASE);
     const query = (parsedUrl.searchParams.get('q') ?? '').trim();
@@ -1796,6 +1811,10 @@ export async function handleSearchNotebooks(
       ...summary,
       ...(snippet ? { snippet } : {}),
     }));
+    const elapsed = Math.max(0, Date.now() - startedAt);
+    noteSearchMetrics.count += 1;
+    noteSearchMetrics.totalMs += elapsed;
+    noteSearchMetrics.lastMs = elapsed;
     writeJson(res, 200, { notes: hits });
   } catch (err) {
     sendError(res, err, markdownErrorStatus(err));

@@ -48,8 +48,8 @@ describe('PTC 子调用审批等待 hooks', () => {
         'deny'
       )
     ).toBe(false);
-    expect(shouldTriggerChatResumeAfterResolution(cardItem({}), 'approve')).toBe(
-      true
-    );
+    expect(
+      shouldTriggerChatResumeAfterResolution(cardItem({}), 'approve')
+    ).toBe(true);
   });
 });

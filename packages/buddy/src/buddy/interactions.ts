@@ -191,14 +191,17 @@ export class InteractionManager {
     options?: InteractionOptions
   ): Promise<InteractionResult> {
     const locale = resolveLocale(options?.locale);
+    const rawAction = typeof action === 'string' ? action : '';
     // 边界归一：HTTP 入参可能是用户输入框原文（非动作词汇）⇒ 按 talk 处理
-    const resolved = normalizeInteractionAction(action);
+    const resolved = normalizeInteractionAction(rawAction);
     const timestamp = Date.now();
     const baseResponse = pickRandom(responsesFor(locale)[resolved]);
     // P2-1：talk 时引用一条真实记忆（端口未注入 ⇒ 不追加）
     const query =
-      resolved === 'talk' && action.trim().length > 0 && action !== 'talk'
-        ? action
+      resolved === 'talk' &&
+      rawAction.trim().length > 0 &&
+      rawAction !== 'talk'
+        ? rawAction
         : undefined;
     const memoryEcho =
       resolved === 'talk' ? await buildMemoryEcho(locale, query) : null;

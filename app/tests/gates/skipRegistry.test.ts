@@ -223,6 +223,14 @@ const SKIP_REGISTRY: SkipEntry[] = [
     severity: 'platform',
   },
   {
+    file: 'app/tests/runtime/coreapi-tool-call-chunks.test.ts',
+    match: '同一文件本轮多次编辑 ⇒ 只保留一条净 diff',
+    reason:
+      '同一文件多次编辑的净 diff 断言同样依赖 Windows 绝对路径的旧内容缓存提取（生产实现如此）；Windows CI 常态执行',
+    module: 'runtime',
+    severity: 'platform',
+  },
+  {
     file: 'app/tests/sandbox/winSandbox.test.ts',
     match: 'definitely-missing-helper.exe',
     reason:

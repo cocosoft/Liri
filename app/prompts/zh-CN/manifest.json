@@ -3,9 +3,9 @@
   "locale": "zh-CN",
   "generatedBy": "app/scripts/export-prompts.ts",
   "counts": {
-    "sections": 23,
+    "sections": 24,
     "sectionsStatic": 9,
-    "sectionsDynamic": 14,
+    "sectionsDynamic": 15,
     "toolModules": 3,
     "toolPrompts": 3
   },
@@ -167,6 +167,14 @@
       "locale": "zh-CN",
       "source": "app/src/context/promptSections/builtinSections.ts",
       "reason": "知识摘要异步生成（定时更新）"
+    },
+    {
+      "id": "section:notesContext",
+      "layer": "system",
+      "kind": "dynamic",
+      "locale": "zh-CN",
+      "source": "app/src/context/promptSections/builtinSections.ts",
+      "reason": "按当前查询异步检索用户笔记（运行时数据；空命中整段省略）"
     },
     {
       "id": "section:knowledgeDomains",

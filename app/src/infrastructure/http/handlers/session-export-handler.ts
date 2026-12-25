@@ -5,6 +5,7 @@ import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import { exportSessionTranscript } from '@modules/session';
 import type { HandlerCtx } from './handler-utils';
 import { sendBadRequest, sendNotFound } from './session-handlers-utils';
+import { REQUEST_URL_PARSE_BASE } from '@openliri/kernel';
 
 const logger = getLogger('infra:http:session-export');
 
@@ -19,10 +20,7 @@ export async function handleExportSessionTranscript(
   sessionId: string
 ): Promise<void> {
   try {
-    const url = new URL(
-      req.url ?? '/',
-      `http://${req.headers.host || 'localhost'}`
-    );
+    const url = new URL(req.url ?? '/', REQUEST_URL_PARSE_BASE);
     const formatRaw = (url.searchParams.get('format') ?? 'md').toLowerCase();
     let format: 'md' | 'json';
     if (formatRaw === 'md' || formatRaw === 'markdown') format = 'md';

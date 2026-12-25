@@ -13,6 +13,7 @@ import ImageGallery from "./image/ImageGallery";
 import { useImageGallery } from "./image/useImageGallery";
 import { useImageToolExecution } from "./image/useImageToolExecution";
 import ImageUploadDrop from "./image/ImageUploadDrop";
+import PdfAnalyzeButton from "./image/PdfAnalyzeButton";
 import TaskHistoryPanel from "./image/TaskHistory";
 import VisionResultCard from "../vision/VisionResultCard";
 import ErrorBoundary from "./image/ErrorBoundary";
@@ -138,6 +139,10 @@ function ImagePage() {
             >
               🩺 {t("image.diagnosticsRun")}
             </button>
+            <PdfAnalyzeButton
+              onFile={tool.handlePdfAnalyze}
+              disabled={tool.toolLoading}
+            />
             <ImageUploadDrop onUploaded={tool.handleUploaded} />
             <TaskHistoryPanel onResume={tool.handleResume} />
           </div>

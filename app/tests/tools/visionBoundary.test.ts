@@ -297,4 +297,17 @@ describe('视觉能力域边界（R49）', () => {
       'VisionDiagnosticsModal'
     );
   });
+
+  it('图片工作台提供 PDF 首页分析入口（上传附件 → image_analysis pdf）', () => {
+    const page = read('client/src/components/views/ImagePage.tsx');
+    expect(page).toContain('PdfAnalyzeButton');
+    const hook = read(
+      'client/src/components/views/image/useImageToolExecution.ts'
+    );
+    expect(hook).toContain('fileService.upload');
+    expect(hook).toContain('analyzeImage("pdf"');
+    expect(
+      read('client/src/components/views/image/PdfAnalyzeButton.tsx')
+    ).toContain('application/pdf');
+  });
 });

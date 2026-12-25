@@ -33,6 +33,7 @@ function BuddyPage() {
     lastInteraction,
     stats,
     isLoading,
+    error,
     loadBuddy,
     interact,
     loadStats,
@@ -59,6 +60,30 @@ function BuddyPage() {
         <div className="max-w-4xl mx-auto p-6">
           <div className="flex items-center justify-center h-64 text-gray-400">
             {t("common.loading")}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!companion && error) {
+    return (
+      <div className="flex-1 overflow-y-auto bg-gray-50 dark:bg-gray-900">
+        <div className="max-w-4xl mx-auto p-6">
+          <div className="text-center py-12">
+            <p className="text-red-500 text-sm mb-3">
+              {t("buddy.loadFailed")}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                loadBuddy();
+                loadStats();
+              }}
+              className="px-3 py-1.5 text-sm bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300 rounded transition-colors"
+            >
+              {t("buddy.loadRetry")}
+            </button>
           </div>
         </div>
       </div>

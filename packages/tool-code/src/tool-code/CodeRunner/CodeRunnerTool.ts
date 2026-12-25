@@ -188,6 +188,7 @@ export interface CodeRunnerRuntimeDeps {
     toolName: string;
     args: Record<string, unknown>;
     toolCallId: string;
+    approvalWaitTimeoutMs?: number;
     onProgress?: (progress: {
       toolUseID: string;
       data: Record<string, unknown>;
@@ -349,13 +350,16 @@ export class CodeRunnerTool extends BaseTool<Record<string, unknown>> {
    */
   get description(): string {
     if (feature('CODE_MODE_PTC')) {
+      const approvalText = feature('CODE_MODE_PTC_APPROVAL_WAIT')
+        ? '命中审批会提交 Inbox 审批卡并在超时内等待结果：批准后继续，拒绝/超时返回 APPROVAL_REQUIRED（也可改用原生工具调用发起审批）。'
+        : '程序内不能等待审批：需要审批的调用请改用原生工具调用。';
       return (
         CodeRunnerTool.BASE_DESCRIPTION +
         '\n\nPTC：程序内可用 `await tools.<工具名>(args)` 调用本轮可见工具（同名 wire 名；' +
         '可用工具由本轮工具面固定，未暴露/不可用会返回 UNKNOWN_TOOL / APPROVAL_REQUIRED 等结构化错误）；' +
         '用 `inspect(...values)` 输出摘要（只有 inspect 的内容回传模型）。' +
         '`language=python`（需 CODE_MODE_PTC_PYTHON）时 `tools.<name>(args)` 为同步调用（不加 await）。' +
-        '程序内不能等待审批：需要审批的调用请改用原生工具调用。'
+        approvalText
       );
     }
     return CodeRunnerTool.BASE_DESCRIPTION + buildCodeRunnerToolManifest();
@@ -651,7 +655,8 @@ export class CodeRunnerTool extends BaseTool<Record<string, unknown>> {
         args,
         sessionId,
         context,
-        seq
+        seq,
+        timeoutMs
       );
       logger.debug('code_run:ptc-subcall', {
         sessionId,
@@ -783,7 +788,8 @@ async function executeWhitelistedTool(
   input: Record<string, unknown>,
   sessionId: string,
   context: ToolUseContext,
-  seq: number
+  seq: number,
+  approvalWaitTimeoutMs: number
 ): Promise<{
   ok: boolean;
   result?: unknown;
@@ -807,6 +813,7 @@ async function executeWhitelistedTool(
       toolName: name,
       args: input,
       toolCallId: `${parentToolCallId}:ptc:${seq}`,
+      approvalWaitTimeoutMs,
     });
     return {
       ok: outcome.ok,

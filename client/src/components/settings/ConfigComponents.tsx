@@ -85,6 +85,7 @@ interface ToggleConfigProps {
   checked: boolean;
   onChange: (checked: boolean) => void;
   disabled?: boolean;
+  ariaLabel?: string;
 }
 
 function ToggleConfig({
@@ -92,11 +93,13 @@ function ToggleConfig({
   checked,
   onChange,
   disabled,
+  ariaLabel,
 }: ToggleConfigProps) {
   return (
     <button
       onClick={() => !disabled && onChange(!checked)}
       disabled={disabled}
+      aria-label={ariaLabel}
       className={`relative w-11 h-6 rounded-full transition-colors ${
         checked ? "bg-blue-500" : isDark ? "bg-gray-600" : "bg-gray-300"
       } ${disabled ? "opacity-50 cursor-not-allowed" : ""}`}

@@ -312,12 +312,31 @@ def handle_object_detection(params):
 
 _yolo_models = {}
 
+
+def _media_models_dir():
+    """受管模型目录（与 SAM checkpoint 默认位置同源：~/.pyapp/models）。"""
+    return os.path.join(os.path.expanduser("~"), ".pyapp", "models")
+
+
 def _get_cached_yolo_model(model_name):
-    """获取或创建 YOLO 模型（带缓存）"""
+    """获取或创建 YOLO 模型（带缓存；权重落受管模型目录，不污染当前工作目录）"""
     from ultralytics import YOLO
-    if model_name not in _yolo_models:
-        _yolo_models[model_name] = YOLO(f"{model_name}.pt")
-    return _yolo_models[model_name]
+    raw_name = str(model_name or "").strip()
+    name = raw_name[:-3] if raw_name.endswith(".pt") else raw_name
+    if (
+        not name
+        or "/" in name
+        or "\\" in name
+        or ".." in name
+        or any(ch.isspace() for ch in name)
+    ):
+        raise RuntimeError(f"Invalid YOLO model name: {raw_name!r}")
+    if name not in _yolo_models:
+        models_dir = _media_models_dir()
+        os.makedirs(models_dir, exist_ok=True)
+        # 传完整路径：ultralytics 将权重下载/缓存到受管模型目录（而非 cwd）
+        _yolo_models[name] = YOLO(os.path.join(models_dir, f"{name}.pt"))
+    return _yolo_models[name]
 
 
 def handle_image_similarity(params):
@@ -489,7 +508,7 @@ def _resolve_sam_checkpoint():
     """定位 SAM ViT-B 权重：LIRI_SAM_CHECKPOINT 或 ~/.pyapp/models/ 下默认文件名。"""
     env_path = os.environ.get("LIRI_SAM_CHECKPOINT")
     candidates = [env_path] if env_path else []
-    models_dir = os.path.join(os.path.expanduser("~"), ".pyapp", "models")
+    models_dir = _media_models_dir()
     candidates.extend([
         os.path.join(models_dir, "sam_vit_b_01ec64.pth"),
         os.path.join(models_dir, "sam_vit_b.pth"),
@@ -570,15 +589,18 @@ def handle_sam_segment(params):
         if masks is None or len(masks) == 0:
             return _error("SEGMENT_FAILED", "No masks generated")
 
-        # 取最高置信度的 mask，编码为 PNG base64
-        best_mask = masks[scores.argmax()] if len(scores) > 0 else masks[0]
+        # 取最高置信度的 mask，编码为 PNG base64；scores 与 masks 同长度（只返回选中的那个）
+        has_scores = scores is not None and len(scores) > 0
+        best_idx = int(scores.argmax()) if has_scores else 0
+        best_mask = masks[best_idx]
+        best_score = float(scores[best_idx]) if has_scores else 1.0
         mask_image = (best_mask * 255).astype("uint8")
         _, buffer = cv2.imencode(".png", mask_image)
         mask_b64 = base64.b64encode(buffer).decode("utf-8")
 
         return {
             "masks": [mask_b64],
-            "scores": scores.tolist() if len(scores) > 0 else [1.0],
+            "scores": [round(best_score, 4)],
         }
     except ModelNotInstalledError:
         raise

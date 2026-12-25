@@ -388,4 +388,39 @@ describe('applyToolPermissionGate：权限闸门四条出口（特征化）', ()
     });
     expect(outcome.result).toBeNull();
   });
+
+  it('⑧ PTC 子调用审批等待：建卡/透传 ptcSubcall，但不广播顶层 tool:completed', async () => {
+    const authorize = stubAuthorize({
+      allowed: false,
+      kind: 'ask',
+      reason: 'need approval',
+      submittedToInbox: true,
+      inboxItemId: 'inbox-ptc-8',
+    });
+    const emit = spyOn(
+      notificationModule.eventNotificationService,
+      'emitCustomEvent'
+    ).mockImplementation((() => {}) as never) as unknown as {
+      mock: { calls: unknown[][] };
+      mockRestore: () => void;
+    };
+    spies.push(emit);
+
+    const outcome = await applyToolPermissionGate({
+      toolCall,
+      args,
+      subcallApprovalWait: true,
+      deps: makeDeps(),
+    });
+
+    const call = authorize.mock.calls[0]![1] as {
+      context: { metadata?: Record<string, unknown> };
+    };
+    expect(call.context.metadata?.ptcSubcall).toBe(true);
+    expect(outcome.result).toMatchObject({
+      result: { pendingApproval: true, inboxId: 'inbox-ptc-8' },
+      metadata: { pendingApproval: true, ptcSubcall: true },
+    });
+    expect(emit.mock.calls.length).toBe(0);
+  });
 });

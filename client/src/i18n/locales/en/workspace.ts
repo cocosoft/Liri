@@ -763,6 +763,7 @@ const enWorkspace = {
     batchSearchPlaceholder: "Search results…",
     batchNoMatches: "No matching results",
     batchClear: "Clear history",
+    lastAnalysisView: "View last analysis",
     batchStatus: {
       pending: "Pending",
       running: "Analyzing",

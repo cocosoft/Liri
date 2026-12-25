@@ -9,7 +9,7 @@ import {
 } from "react";
 import { createLogger } from "@/utils/logger";
 import { getSupportedMimeType, getRecordedBlobType } from "../utils/audioMime";
-import { getPcmWorkletUrl, PCM_WORKLET_PROCESSOR } from "../utils/pcmWorklet";
+import { startPcmCollector } from "../utils/pcmCollector";
 
 const logger = createLogger("components:voiceInput");
 import { useVoiceStore } from "../stores/voiceStore";
@@ -305,76 +305,6 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
       }
     }, []);
 
-    /**
-     * 3.4/P1-1 + 3.1 推荐项：PCM16 采集（AudioWorklet 优先，ScriptProcessorNode 降级）
-     * 将麦克风流降采样为 16kHz mono PCM16 原始字节，逐块推给流式 STT。
-     * AudioWorklet 独立线程处理减少主线程压力；运行环境不支持（addModule 失败）
-     * 或模块加载失败时回退 ScriptProcessorNode（兼容 WKWebView/Firefox）。
-     */
-    const startPcmCollector = async (
-      stream: MediaStream,
-    ): Promise<{ stop: () => void }> => {
-      const audioContext = new AudioContext({ sampleRate: 16000 });
-      const source = audioContext.createMediaStreamSource(stream);
-
-      // AudioWorklet 优先
-      const workletUrl = getPcmWorkletUrl();
-      if (workletUrl) {
-        try {
-          await audioContext.audioWorklet.addModule(workletUrl);
-          const node = new AudioWorkletNode(
-            audioContext,
-            PCM_WORKLET_PROCESSOR,
-          );
-          node.port.onmessage = (e: MessageEvent) => {
-            sttStreamRef.current?.sendPcm(new Uint8Array(e.data));
-          };
-          source.connect(node);
-          logger.debug("PCM 采集使用 AudioWorklet");
-          return {
-            stop: () => {
-              try {
-                node.port.close();
-                node.disconnect();
-                source.disconnect();
-                audioContext.close();
-              } catch {
-                // 停止采集失败不影响主流程
-              }
-            },
-          };
-        } catch (err) {
-          logger.warn("AudioWorklet 初始化失败，降级 ScriptProcessorNode", err);
-        }
-      }
-
-      const processor = audioContext.createScriptProcessor(4096, 1, 1);
-      source.connect(processor);
-      processor.connect(audioContext.destination);
-
-      processor.onaudioprocess = (e) => {
-        const input = e.inputBuffer.getChannelData(0);
-        const pcm = new Int16Array(input.length);
-        for (let i = 0; i < input.length; i++) {
-          const s = Math.max(-1, Math.min(1, input[i]));
-          pcm[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
-        }
-        sttStreamRef.current?.sendPcm(new Uint8Array(pcm.buffer));
-      };
-
-      return {
-        stop: () => {
-          try {
-            processor.disconnect();
-            source.disconnect();
-            audioContext.close();
-          } catch {
-            // 停止采集失败不影响主流程
-          }
-        },
-      };
-    };
-
     /** 3.4/P1-1：结束流式 STT（发 finalize，结果由 onFinal 回调处理） */
     const stopStreamingSTT = () => {
       stopRequestedRef.current = true;
@@ -401,8 +331,12 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
 
       try {
         const settings = useVoiceStore.getState().settings?.config;
+        const configuredLanguage =
+          settings?.inputLanguage && settings.inputLanguage !== "auto"
+            ? settings.inputLanguage
+            : settings?.sttLanguage;
         const sttStream = await createSTTStream({
-          language: settings?.sttLanguage || subtitleLang.split("-")[0],
+          language: configuredLanguage || subtitleLang.split("-")[0],
           providerId: settings?.sttProviderId || undefined,
         });
         if (
@@ -481,7 +415,9 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
         });
 
         streamingActiveRef.current = true;
-        pcmCollectorRef.current = await startPcmCollector(stream);
+        pcmCollectorRef.current = await startPcmCollector(stream, {
+          onPcm: (pcm) => sttStreamRef.current?.sendPcm(pcm),
+        });
         // 竞态保护：await worklet 加载期间用户已松手（stopRequestedRef 已置位）
         // → 立即回收采集器，避免 AudioContext / worklet 节点泄漏。
         // 不重置 streamingActiveRef：stopStreamingSTT 已发 finalize，

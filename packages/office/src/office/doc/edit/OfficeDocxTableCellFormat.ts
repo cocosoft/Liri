@@ -1,8 +1,10 @@
 /**
  * docx 表格单元格样式（原生 OOXML，2026-12-25 十七批）：
  * - op=format_table_cell path=/body/tbl[N]/row[R]/cell[C]
- * - props { fill_color?: #RGB/#RRGGBB|none, vertical_alignment?: top|center|bottom }
- * - 维护 w:tcPr 的 w:shd 与 w:vAlign（按 OOXML 子元素顺序插入），保留其它属性。
+ * - props { fill_color?: #RGB/#RRGGBB|none, vertical_alignment?: top|center|bottom,
+ *   horizontal_alignment?: left|center|right, border_style?, border_color?, border_size? }
+ * - 维护 w:tcPr 的 w:shd / w:vAlign / w:tcBorders，水平对齐写入单元格直接段落的 w:jc，
+ *   按 OOXML 子元素顺序插入，保留其它属性。
  */
 import { ZipArchive } from '@openliri/infra/media/doc/zipArchive';
 import { findDirectChildTagRanges } from './NativeOfficeEdit';
@@ -12,7 +14,12 @@ import {
   rebuildDocxWithTable,
   rowInnerOf,
 } from './OfficeDocxTableEdit';
-import { removeChildTags, upsertChildInner } from './OfficeTextFormattingEdit';
+import {
+  PPR_ORDER,
+  removeChildTags,
+  updateParagraphPPr,
+  upsertChildInner,
+} from './OfficeTextFormattingEdit';
 import { rewriteZipEntries } from './ooxmlXml';
 
 export type OfficeDocxTableCellFormatOutcome =
@@ -44,6 +51,7 @@ interface CellFormatSpec {
   fillHex?: string;
   fillRemoved?: boolean;
   verticalAlignment?: 'top' | 'center' | 'bottom';
+  horizontalAlignment?: 'left' | 'center' | 'right';
   borderStyle?: 'single' | 'double' | 'dashed' | 'dotted' | 'none';
   borderColor?: string;
   borderSizeEighthPt?: number;
@@ -118,6 +126,27 @@ function parseCellFormatSpec(
     spec.verticalAlignment = normalized;
     any = true;
   }
+  if (props.horizontal_alignment !== undefined) {
+    if (typeof props.horizontal_alignment !== 'string') {
+      return {
+        ok: false,
+        reason: 'horizontal_alignment 必须是 left/center/right 字符串',
+      };
+    }
+    const normalized = props.horizontal_alignment.trim().toLowerCase();
+    if (
+      normalized !== 'left' &&
+      normalized !== 'center' &&
+      normalized !== 'right'
+    ) {
+      return {
+        ok: false,
+        reason: `horizontal_alignment 非法：${props.horizontal_alignment}（支持 left/center/right）`,
+      };
+    }
+    spec.horizontalAlignment = normalized;
+    any = true;
+  }
   if (props.border_style !== undefined) {
     if (typeof props.border_style !== 'string') {
       return {
@@ -186,7 +215,7 @@ function parseCellFormatSpec(
     return {
       ok: false,
       reason:
-        'format_table_cell 至少需要提供 fill_color / vertical_alignment / border_style 之一',
+        'format_table_cell 至少需要提供 fill_color / vertical_alignment / horizontal_alignment / border_style 之一',
     };
   }
   return { ok: true, spec };
@@ -232,6 +261,28 @@ function applyTcPrInner(inner: string, spec: CellFormatSpec): string {
   return next;
 }
 
+function applyCellParagraphAlignment(
+  cellInner: string,
+  alignment: 'left' | 'center' | 'right'
+): string {
+  const ranges = findDirectChildTagRanges(cellInner, 'w:p');
+  let next = cellInner;
+  for (let i = ranges.length - 1; i >= 0; i -= 1) {
+    const range = ranges[i]!;
+    const paraXml = next.slice(range.start, range.end);
+    const updated = updateParagraphPPr(paraXml, (pPrInner) =>
+      upsertChildInner(
+        pPrInner,
+        'w:jc',
+        `<w:jc w:val="${alignment}"/>`,
+        PPR_ORDER
+      )
+    );
+    next = next.slice(0, range.start) + updated + next.slice(range.end);
+  }
+  return next;
+}
+
 function formatCellXml(cellXml: string, spec: CellFormatSpec): string {
   const open = /^<w:tc\b[^>]*>/.exec(cellXml)?.[0];
   if (!open) return cellXml;
@@ -260,6 +311,9 @@ function formatCellXml(cellXml: string, spec: CellFormatSpec): string {
   } else {
     const updated = applyTcPrInner('', spec);
     newInner = `<w:tcPr>${updated}</w:tcPr>${inner}`;
+  }
+  if (spec.horizontalAlignment !== undefined) {
+    newInner = applyCellParagraphAlignment(newInner, spec.horizontalAlignment);
   }
   const newOpen = selfClosing ? open.replace(/\/\s*>$/, '>') : open;
   return `${newOpen}${newInner}</w:tc>`;

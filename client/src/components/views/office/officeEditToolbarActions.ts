@@ -1020,6 +1020,18 @@ const DOCX_ACTIONS: ActionDef[] = [
         ]),
       },
       {
+        name: "horizontal_alignment",
+        labelKey: "office.editFieldHorizontal",
+        labelDefault: "水平对齐",
+        type: "select",
+        options: selectOptions([
+          ["", "保持不变"],
+          ["left", "左对齐"],
+          ["center", "居中"],
+          ["right", "右对齐"],
+        ]),
+      },
+      {
         name: "border_style",
         labelKey: "office.editFieldBorderStyle",
         labelDefault: "边框样式",
@@ -1052,6 +1064,8 @@ const DOCX_ACTIONS: ActionDef[] = [
       if (fillColor) props.fill_color = fillColor;
       const vertical = str(values, "vertical_alignment");
       if (vertical) props.vertical_alignment = vertical;
+      const horizontal = str(values, "horizontal_alignment");
+      if (horizontal) props.horizontal_alignment = horizontal;
       const borderStyle = str(values, "border_style");
       if (borderStyle) props.border_style = borderStyle;
       const borderColor = str(values, "border_color");
@@ -1153,6 +1167,53 @@ const DOCX_ACTIONS: ActionDef[] = [
     },
   },
   FILL_TEMPLATE_ACTION,
+];
+
+const SHEET_VIEW_FIELDS: FieldDef[] = [
+  SHEET_FIELD,
+  {
+    name: "show_gridlines",
+    labelKey: "office.editFieldShowGridlines",
+    labelDefault: "显示网格线",
+    type: "boolean",
+    options: BOOL_OPTIONS,
+  },
+  {
+    name: "zoom",
+    labelKey: "office.editFieldZoom",
+    labelDefault: "缩放比例（10–400%）",
+    type: "number",
+  },
+];
+
+const SLIDE_TRANSITION_FIELDS: FieldDef[] = [
+  SLIDE_FIELD,
+  {
+    name: "type",
+    labelKey: "office.editFieldTransitionType",
+    labelDefault: "切换效果",
+    type: "select",
+    prop: false,
+    defaultValue: "fade",
+    options: selectOptions([
+      ["fade", "淡出"],
+      ["push", "推入"],
+      ["wipe", "擦除"],
+      ["none", "无（清除）"],
+    ]),
+  },
+  {
+    name: "speed",
+    labelKey: "office.editFieldTransitionSpeed",
+    labelDefault: "切换速度",
+    type: "select",
+    options: selectOptions([
+      ["", "默认"],
+      ["slow", "慢"],
+      ["med", "中"],
+      ["fast", "快"],
+    ]),
+  },
 ];
 
 const XLSX_ACTIONS: ActionDef[] = [
@@ -1563,6 +1624,23 @@ const XLSX_ACTIONS: ActionDef[] = [
       };
     },
   },
+  {
+    key: "sheetView",
+    labelKey: "office.editActSheetView",
+    labelDefault: "工作表视图",
+    fields: SHEET_VIEW_FIELDS,
+    build: (values) => {
+      const collected = collectProps(SHEET_VIEW_FIELDS, values);
+      if (!collected.ok) return { error: collected.error };
+      if (
+        collected.props.show_gridlines === undefined &&
+        collected.props.zoom === undefined
+      ) {
+        return { error: "请至少填写显示网格线或缩放比例" };
+      }
+      return { input: { op: "set_sheet_view", props: collected.props } };
+    },
+  },
   REPLACE_TEXT_ACTION,
   FILL_TEMPLATE_ACTION,
 ];
@@ -1882,6 +1960,25 @@ const PPTX_ACTIONS: ActionDef[] = [
           props: { index: Number(slide), hidden: mode !== "show" },
         },
       };
+    },
+  },
+  {
+    key: "slideTransition",
+    labelKey: "office.editActSlideTransition",
+    labelDefault: "幻灯片切换",
+    fields: SLIDE_TRANSITION_FIELDS,
+    build: (values) => {
+      const slide = str(values, "slide");
+      if (!slide) return { error: "请填写幻灯片页码" };
+      const index = Number(slide);
+      if (!Number.isInteger(index) || index < 1) {
+        return { error: "幻灯片页码必须是正整数" };
+      }
+      const type = str(values, "type") || "fade";
+      const props: Record<string, unknown> = { index, type };
+      const speed = str(values, "speed");
+      if (speed) props.speed = speed;
+      return { input: { op: "slide_transition", props } };
     },
   },
   FILL_TEMPLATE_ACTION,

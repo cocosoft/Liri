@@ -686,11 +686,14 @@ export async function handleWakeStart(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const { startWakeListening } =
-      await import('@openliri/service/voice/VoiceWakeManager');
-    await startWakeListening();
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ success: true, status: 'listening' }));
+    // P0 止血：唤醒音频源尚未接入（前端 feedWakeAudio / /wake upgrade 未闭环），
+    // 不得返回 listening 造成假可用；Phase 1 接入后再恢复。
+    sendApiError(res, {
+      status: 501,
+      code: 'not_implemented',
+      message:
+        '唤醒音频源尚未接入，暂不可启动监听。当前仅支持查看唤醒状态（wakeStatus）。',
+    });
   } catch (err) {
     void handleError(err, { module: 'http:voice', action: 'wake_start' });
     sendError(res, err);

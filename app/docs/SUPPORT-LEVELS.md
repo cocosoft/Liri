@@ -32,7 +32,7 @@
 | 面 | 总数 | core | community | experimental |
 |---|---:|---:|---:|---:|
 | 消息通道 | 27 | 16 | 10 | 1 |
-| 内建工具 | 82 | 60 | 22 | 0 |
+| 内建工具 | 82 | 63 | 19 | 0 |
 
 ## 消息通道
 
@@ -84,7 +84,7 @@
 | `channel` | core | `app/tests/channels/ChannelContract.test.ts`（测试文件名） | external · pass |
 | `clipboard` | community | —（无专属测试） | write · pass |
 | `code_analysis` | community | —（无专属测试） | read · pass |
-| `code_run` | core | `app/tests/tools/codeRunnerRpcExit.test.ts`（测试文件名） | shell · pass |
+| `code_run` | core | `app/tests/tools/codeRunnerBunRuntime.test.ts`（测试文件名） | shell · pass |
 | `computer_use` | core | `app/tests/tools/computerUseGovernance.test.ts`（测试文件名） | external · pass |
 | `config` | core | `app/tests/config/ConfigLayers.test.ts`（测试文件名） | write · pass |
 | `create_project` | core | `app/tests/tools/createProjectIdentity.test.ts`（测试文件名） | write · pass |
@@ -103,13 +103,13 @@
 | `image_generate` | community | —（无专属测试） | write · pass |
 | `image_svg_generate` | community | —（无专属测试） | write · pass |
 | `kanban` | core | `app/tests/tools/kanbanTool.test.ts`（测试文件名） | write · pass |
-| `knowledge_delete` | community | —（无专属测试） | write · pass |
+| `knowledge_delete` | core | `app/tests/knowledge/knowledgeLifecycleTools.test.ts`（实现类导入） | write · pass |
 | `knowledge_export` | core | `app/tests/tools/knowledgeExportBoundary.test.ts`（测试文件名） | write · pass |
 | `knowledge_import` | core | `app/tests/tools/knowledgeToolsApproval.test.ts`（实现类导入） | write · pass |
-| `knowledge_restore` | community | —（无专属测试） | write · pass |
+| `knowledge_restore` | core | `app/tests/knowledge/knowledgeLifecycleTools.test.ts`（实现类导入） | write · pass |
 | `knowledge_save` | core | `app/tests/tools/knowledgeSaveTool.test.ts`（测试文件名） | write · pass |
 | `knowledge_search` | core | `app/tests/tools/knowledgeSearchReadOnly.test.ts`（测试文件名） | read · pass |
-| `knowledge_snapshots` | community | —（无专属测试） | read · pass |
+| `knowledge_snapshots` | core | `app/tests/knowledge/knowledgeLifecycleTools.test.ts`（实现类导入） | read · pass |
 | `knowledge_write` | core | `app/tests/tools/knowledgeToolsApproval.test.ts`（实现类导入） | write · pass |
 | `list_peers` | community | —（无专属测试） | read · pass |
 | `lsp` | core | `app/tests/tools/lspEnvHint.test.ts`（测试文件名） | write · pass |

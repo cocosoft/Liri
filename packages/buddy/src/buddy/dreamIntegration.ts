@@ -10,15 +10,10 @@
  */
 
 import type { DreamEvent } from '@openliri/infra/chronos';
-import { computeDreamXp, offDreamEvent } from '@openliri/infra/chronos';
-import type { EventBus } from '@openliri/kernel';
+import { computeDreamXp } from '@openliri/infra/chronos';
+import type { EventBus, EventSubscription } from '@openliri/kernel';
 import { globalEventBus, SystemEvents } from '@openliri/kernel';
 import { handleError } from '@openliri/infra/error';
-import {
-  createInfoNotification,
-  createAchievementNotification,
-  createLevelUpNotification,
-} from './notifications';
 import { getLogger } from '@openliri/infra/monitoring';
 import {
   type GrowthState,
@@ -27,16 +22,10 @@ import {
 } from './growthPersistence';
 
 const logger = getLogger('BuddyDream');
-import { ifNotificationsEnabled } from './conditional';
-import { getCompanion } from './companion';
 import { ensureCompanionHatched } from './hatch';
 import { broadcastBuddyEvent, BUDDY_GROWTH_EVENT } from './events';
 import { resolveBuddyLevel } from './level';
-import type { Companion } from './types';
 import { addDreamLogEntry } from './dreamLogStore';
-
-/** EventBus 事件名称 */
-export const DREAM_EVENT = 'buddy:dream';
 
 // ==================== 梦境成长跟踪器 ====================
 
@@ -72,11 +61,18 @@ export class DreamGrowthTracker {
   private interactionCount = 0;
 
   private initPromise: Promise<void> | null = null;
+  /** 合并写盘：同一时间只跑一个写循环，循环内按最新状态落盘 */
+  private persistDirty = false;
+  private persistRunning: Promise<void> | null = null;
 
   /** 从持久层加载状态（幂等，启动时调用一次；并发调用共享同一 Promise） */
   async init(): Promise<void> {
     if (!this.initPromise) {
-      this.initPromise = this.load();
+      this.initPromise = this.load().catch((error) => {
+        // 加载失败后允许下次重试（损坏文件已在 loadGrowthState 内备份）
+        this.initPromise = null;
+        throw error;
+      });
     }
     return this.initPromise;
   }
@@ -113,9 +109,9 @@ export class DreamGrowthTracker {
     });
   }
 
-  /** 将当前状态落盘（fire-and-forget，失败仅记录） */
-  private async persist(): Promise<void> {
-    const state: GrowthState = {
+  /** 当前内存状态快照（落盘按执行时最新状态写，避免队列中旧快照覆盖新状态） */
+  private snapshotState(): GrowthState {
+    return {
       totalCompleted: this.totalCompleted,
       totalSessions: this.totalSessions,
       totalInsights: this.totalInsights,
@@ -128,18 +124,43 @@ export class DreamGrowthTracker {
       experience: this.experience,
       interactionCount: this.interactionCount,
     };
-    await saveGrowthState(state);
   }
 
   /**
-   * 记录一次梦境完成，更新统计数据并检测里程碑
+   * 将当前状态合并落盘；失败向上抛出，由调用方记录/处理
+   *
+   * 并发调用共享同一写循环：若写入期间状态又变化，循环会再写一次最新状态，
+   * 所有等待者都在最新状态落盘后才 resolve。
+   */
+  private persist(): Promise<void> {
+    this.persistDirty = true;
+    if (!this.persistRunning) {
+      const run = (async () => {
+        try {
+          while (this.persistDirty) {
+            this.persistDirty = false;
+            await saveGrowthState(this.snapshotState());
+          }
+        } finally {
+          // 同一时间只有一个写循环；它结束时下一次 persist() 才能启动新循环
+          this.persistRunning = null;
+        }
+      })();
+      this.persistRunning = run;
+    }
+    return this.persistRunning;
+  }
+
+  /**
+   * 记录一次梦境完成，更新统计数据并解锁里程碑
    *
    * 2026-11-25 第 3 批：
    * - 先 `await init()`：避免"状态尚未加载就落盘"把既有成长清零（init 幂等且并发共享）；
    * - 先 `await persist()` 再广播：原实现 `void this.persist()` 后立刻 emitGrowth，
    *   前端收到事件后回拉 `/stats` 可能读到**落盘前**的旧值。
+   * 2026-12-25（P1-05）：成就与统计同一次落盘；返回本次新解锁的全部成就。
    */
-  async recordCompletion(event: DreamEvent): Promise<void> {
+  async recordCompletion(event: DreamEvent): Promise<AchievementMilestone[]> {
     await this.init();
 
     this.totalCompleted++;
@@ -151,32 +172,28 @@ export class DreamGrowthTracker {
       insights: event.insightsGenerated,
     });
 
-    const today = new Date().toISOString().slice(0, 10);
-    if (this.lastCompletedDate) {
-      const lastDate = new Date(this.lastCompletedDate);
-      const diffDays = Math.floor(
-        (Date.now() - lastDate.getTime()) / 86_400_000
-      );
-      if (diffDays === 1) {
-        this.consecutiveDays++;
-      } else if (diffDays > 1) {
-        this.consecutiveDays = 1;
-      }
-    } else {
-      this.consecutiveDays = 1;
-    }
-    this.lastCompletedDate = today;
+    const streak = advanceDreamStreak(
+      this.lastCompletedDate,
+      this.consecutiveDays
+    );
+    this.lastCompletedDate = streak.lastCompletedDate;
+    this.consecutiveDays = streak.consecutiveDays;
+
+    const unlocked = this.unlockAchievements();
     await this.persist();
     this.emitGrowth('dream');
+    return unlocked;
   }
 
   /**
    * 记录一轮用户对话（Buddy 成长"对话轮数"计数，双计数并存）
    * 与 totalSessions（梦境整理会话数）相互独立；sessions_100 里程碑基于此值
    */
-  recordUserSession(): void {
+  async recordUserSession(): Promise<void> {
+    await this.init();
     this.userSessions++;
-    void this.persist();
+    this.unlockAchievements();
+    await this.persist();
   }
 
   /**
@@ -198,11 +215,13 @@ export class DreamGrowthTracker {
    * @param source 任务来源模块（cron / daemon / local_bash 等）
    * @param exp    本次任务获得的经验值
    */
-  recordTaskCompletion(source: string, exp: number): void {
+  async recordTaskCompletion(source: string, exp: number): Promise<void> {
+    void source;
+    await this.init();
     this.taskCompletionCount++;
     this.totalTaskExp += exp;
     this.experience += exp;
-    void this.persist();
+    await this.persist();
     this.emitGrowth('task');
   }
 
@@ -214,6 +233,7 @@ export class DreamGrowthTracker {
    * fire-and-forget 会让返回的 `experience/level` 慢一次互动（2026-11-25 实测）。
    */
   async recordInteraction(): Promise<void> {
+    await this.init();
     this.interactionCount++;
     this.experience += INTERACTION_XP;
     await this.persist();
@@ -231,92 +251,94 @@ export class DreamGrowthTracker {
   }
 
   /**
-   * 检查是否达成新的里程碑
+   * 检查并一次性解锁所有已满足的里程碑（幂等）
+   *
+   * 使用 `>=` 阈值 + 已解锁集合，兼容历史数据跳变；返回本次新解锁项。
    */
-  checkAchievements(): AchievementMilestone | null {
-    const companion = getCompanion();
-    if (!companion) return null;
+  private unlockAchievements(): AchievementMilestone[] {
+    const unlocked: AchievementMilestone[] = [];
+    const unlock = (id: string, title: string, description: string): void => {
+      if (this.unlockedAchievements.has(id)) return;
+      this.unlockedAchievements.add(id);
+      unlocked.push({ id, title, description });
+    };
 
-    if (
-      this.totalCompleted === 1 &&
-      !this.unlockedAchievements.has('first_dream')
-    ) {
-      this.unlockedAchievements.add('first_dream');
-      return {
-        id: 'first_dream',
-        title: '🌙 初次入梦',
-        description: 'Buddy 完成了第一次记忆整合',
-        companion,
-      };
+    if (this.totalCompleted >= 1) {
+      unlock('first_dream', '🌙 初次入梦', 'Buddy 完成了第一次记忆整合');
     }
-
-    if (
-      this.totalCompleted === 5 &&
-      !this.unlockedAchievements.has('dreamer_5')
-    ) {
-      this.unlockedAchievements.add('dreamer_5');
-      return {
-        id: 'dreamer_5',
-        title: '🌙 梦境探索者',
-        description: '累计完成 5 次梦境整合',
-        companion,
-      };
+    if (this.totalCompleted >= 5) {
+      unlock('dreamer_5', '🌙 梦境探索者', '累计完成 5 次梦境整合');
     }
-
-    if (
-      this.totalCompleted === 10 &&
-      !this.unlockedAchievements.has('dreamer_10')
-    ) {
-      this.unlockedAchievements.add('dreamer_10');
-      return {
-        id: 'dreamer_10',
-        title: '🌙 梦境大师',
-        description: '累计完成 10 次梦境整合',
-        companion,
-      };
+    if (this.totalCompleted >= 10) {
+      unlock('dreamer_10', '🌙 梦境大师', '累计完成 10 次梦境整合');
     }
-
-    if (
-      this.totalCompleted === 25 &&
-      !this.unlockedAchievements.has('dreamer_25')
-    ) {
-      this.unlockedAchievements.add('dreamer_25');
-      return {
-        id: 'dreamer_25',
-        title: '🌙 梦境传说',
-        description: '累计完成 25 次梦境整合',
-        companion,
-      };
+    if (this.totalCompleted >= 25) {
+      unlock('dreamer_25', '🌙 梦境传说', '累计完成 25 次梦境整合');
     }
-
-    if (
-      this.consecutiveDays >= 7 &&
-      !this.unlockedAchievements.has('week_dream')
-    ) {
-      this.unlockedAchievements.add('week_dream');
-      return {
-        id: 'week_dream',
-        title: '📅 一周好梦',
-        description: '连续 7 天都有梦境整合',
-        companion,
-      };
+    if (this.consecutiveDays >= 7) {
+      unlock('week_dream', '📅 一周好梦', '连续 7 天都有梦境整合');
     }
-
-    if (
-      this.userSessions >= 100 &&
-      !this.unlockedAchievements.has('sessions_100')
-    ) {
-      this.unlockedAchievements.add('sessions_100');
-      return {
-        id: 'sessions_100',
-        title: '📚 记忆宝库',
-        description: '累计完成了 100 轮对话',
-        companion,
-      };
+    if (this.userSessions >= 100) {
+      unlock('sessions_100', '📚 记忆宝库', '累计完成了 100 轮对话');
     }
+    return unlocked;
+  }
+}
 
+/** 本地日历日 key（YYYY-MM-DD，按运行环境本地时区） */
+export function localDateKey(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(
+    2,
+    '0'
+  )}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function parseLocalDateKey(key: string): number | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(key);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const utc = Date.UTC(year, month - 1, day);
+  const check = new Date(utc);
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() !== month - 1 ||
+    check.getUTCDate() !== day
+  ) {
     return null;
   }
+  return utc;
+}
+
+/**
+ * 按本地日历日推进连续梦境天数（2026-12-25，P1-05）
+ *
+ * 同日保持；相邻日 +1；断档/非法日期重置为 1。用 UTC 日期分量求差避免 DST 影响。
+ */
+export function advanceDreamStreak(
+  lastCompletedDate: string,
+  consecutiveDays: number,
+  now: Date = new Date()
+): { lastCompletedDate: string; consecutiveDays: number } {
+  const today = localDateKey(now);
+  const previous =
+    Number.isFinite(consecutiveDays) && consecutiveDays > 0
+      ? Math.floor(consecutiveDays)
+      : 0;
+  const lastMs = parseLocalDateKey(lastCompletedDate);
+  if (lastMs === null) {
+    return { lastCompletedDate: today, consecutiveDays: 1 };
+  }
+  const todayMs = parseLocalDateKey(today)!;
+  const diffDays = Math.round((todayMs - lastMs) / 86_400_000);
+  if (diffDays === 0) {
+    return { lastCompletedDate: today, consecutiveDays: previous };
+  }
+  if (diffDays === 1) {
+    return { lastCompletedDate: today, consecutiveDays: previous + 1 };
+  }
+  return { lastCompletedDate: today, consecutiveDays: 1 };
 }
 
 interface DreamGrowthStats {
@@ -331,7 +353,6 @@ interface AchievementMilestone {
   id: string;
   title: string;
   description: string;
-  companion: Companion;
 }
 
 const growthTracker = new DreamGrowthTracker();
@@ -408,9 +429,12 @@ export function formatGrowthDialogue(
  * 2026-11-25 第 3 批：改为 async —— 完成路径需 `await recordCompletion()`
  * （内部先落盘再广播）。异常在此收口，避免事件总线回调产生未处理 rejection。
  */
-async function handleDreamEvent(event: DreamEvent): Promise<void> {
+async function handleDreamEvent(
+  event: DreamEvent,
+  tracker: DreamGrowthTracker
+): Promise<void> {
   try {
-    await handleDreamEventInner(event);
+    await handleDreamEventInner(event, tracker);
   } catch (e) {
     await handleError(e, {
       module: 'buddy:dreamIntegration',
@@ -419,53 +443,34 @@ async function handleDreamEvent(event: DreamEvent): Promise<void> {
   }
 }
 
-async function handleDreamEventInner(event: DreamEvent): Promise<void> {
-  addDreamLogEntry(event);
+async function handleDreamEventInner(
+  event: DreamEvent,
+  tracker: DreamGrowthTracker
+): Promise<void> {
+  await addDreamLogEntry(event);
   const baseMessage = formatDreamMessage(event);
 
   if (event.type === 'dream:completed') {
-    await growthTracker.recordCompletion(event);
-    const stats = growthTracker.getStats();
+    const achievements = await tracker.recordCompletion(event);
+    const stats = tracker.getStats();
     const growthMessage = formatGrowthDialogue(event, stats);
     const fullMessage = growthMessage
       ? `${baseMessage}\n\n${growthMessage}`
       : baseMessage;
 
-    ifNotificationsEnabled(() => {
-      createInfoNotification('🌙 梦境消息', fullMessage);
+    logger.info('梦境事件', {
+      type: event.type,
+      message: fullMessage,
+      unlockedAchievements: achievements.map((achievement) => achievement.id),
     });
-
-    const achievement = growthTracker.checkAchievements();
-    if (achievement) {
-      ifNotificationsEnabled(() => {
-        createAchievementNotification(
-          achievement.companion,
-          achievement.title,
-          achievement.description
-        );
-        createLevelUpNotification(
-          achievement.companion,
-          'WISDOM',
-          0,
-          stats.totalCompleted
-        );
-      });
-    }
-
-    logger.info('梦境事件', { type: event.type, message: fullMessage });
     if (event.insightsGenerated >= 10) {
       logger.info('大型梦境', {
         insights: event.insightsGenerated,
         totalDreams: stats.totalCompleted,
       });
     }
-  } else if (event.type === 'dream:failed') {
-    ifNotificationsEnabled(() => {
-      createInfoNotification('🌙 梦境消息', baseMessage);
-    });
-    logger.info('梦境事件', { type: event.type, message: baseMessage });
   } else if (event.type === 'dream:skipped') {
-    // 跳过 ≠ 完成：只进梦境日志（可追溯），不计完成次数/经验、不发桌面通知
+    // 跳过 ≠ 完成：只进梦境日志（可追溯），不计完成次数/经验
     logger.info('梦境事件', { type: event.type, message: baseMessage });
   } else {
     logger.info('梦境事件', { type: event.type, message: baseMessage });
@@ -474,90 +479,160 @@ async function handleDreamEventInner(event: DreamEvent): Promise<void> {
 
 // ==================== 集成入口 ====================
 
-/**
- * 初始化 Buddy 梦境集成
- * 通过标准 EventBus 事件接收 AutoDream 的生命周期通知，
- * 同时保留对旧 DREAM_EVENT 通道的向后兼容。
- *
- * @param bus 可选的 EventBus 实例，默认使用 globalEventBus
- */
-export function initBuddyDreamIntegration(bus?: EventBus): void {
-  const eventBus = bus || globalEventBus;
-  void growthTracker.init();
+let dreamIntegrationDispose: (() => void) | null = null;
+let taskGrowthDispose: (() => void) | null = null;
 
-  /** 已处理的事件 ID 集合（用于新旧通道去重） */
-  const recentDreamIds = new Set<string>();
-
-  function markProcessed(taskId: string): void {
-    recentDreamIds.add(taskId);
-    setTimeout(() => recentDreamIds.delete(taskId), 3000);
-  }
-
-  function isAlreadyProcessed(taskId: string): boolean {
-    return recentDreamIds.has(taskId);
-  }
-
-  // 主路径：订阅标准 EventBus 事件
-  eventBus.subscribe(SystemEvents.DREAM_STARTED, (event: unknown) => {
-    const de = event as DreamEvent;
-    markProcessed(de.taskId);
-    void handleDreamEvent(de);
-  });
-  eventBus.subscribe(SystemEvents.DREAM_COMPLETED, (event: unknown) => {
-    const de = event as DreamEvent;
-    markProcessed(de.taskId);
-    void handleDreamEvent(de);
-  });
-  eventBus.subscribe(SystemEvents.DREAM_FAILED, (event: unknown) => {
-    const de = event as DreamEvent;
-    markProcessed(de.taskId);
-    void handleDreamEvent(de);
-  });
-  // 2026-11-25 第 3 批：被门槛/节流/锁跳过的周期 —— 只进日志，不计完成次数/经验
-  eventBus.subscribe(SystemEvents.DREAM_SKIPPED, (event: unknown) => {
-    const de = event as DreamEvent;
-    markProcessed(de.taskId);
-    void handleDreamEvent(de);
-  });
-
-  // 兼容路径：旧 DREAM_EVENT 通道（用于尚未迁移的发布者）
-  eventBus.subscribe(DREAM_EVENT, (event: unknown) => {
-    const de = event as DreamEvent;
-    if (isAlreadyProcessed(de.taskId)) return;
-    markProcessed(de.taskId);
-    void handleDreamEvent(de);
-  });
-
-  logger.info('梦境集成已初始化');
+function subscribeWithDisposer(
+  eventBus: EventBus,
+  event: string,
+  handler: (payload: unknown) => void,
+  disposers: Array<() => void>
+): void {
+  const subscription: EventSubscription = eventBus.subscribe(event, handler);
+  disposers.push(() => subscription.unsubscribe());
 }
 
 /**
- * 初始化 Buddy 与 Tasks 的成长联动
- * 订阅 task:completed 事件，根据任务完成情况驱动伙伴成长统计。
- * 梦境任务已在 dreamIntegration 中处理，此处跳过避免重复。
+ * 初始化 Buddy 梦境集成（幂等：重复调用会先释放旧订阅）
+ *
+ * 通过标准 EventBus 事件接收 AutoDream 的生命周期通知；
+ * 返回 dispose 函数，调用后停止接收事件。
+ *
+ * @param bus 可选的 EventBus 实例，默认使用 globalEventBus
+ * @param tracker 可选的成长追踪器（默认全局单例；测试可注入独立实例）
  */
-export function initBuddyTaskGrowthIntegration(): void {
-  globalEventBus.subscribe(SystemEvents.TASK_COMPLETED, (event: unknown) => {
-    const payload = event as Record<string, unknown>;
-    if (payload.type === 'dream') {
-      return;
-    }
+export function initBuddyDreamIntegration(
+  bus?: EventBus,
+  tracker: DreamGrowthTracker = growthTracker
+): () => void {
+  dreamIntegrationDispose?.();
+  const eventBus = bus || globalEventBus;
+  void tracker.init();
 
-    const expMap: Record<string, number> = {
-      cron: 5,
-      daemon: 10,
-      local_bash: 15,
-      local_agent: 25,
-    };
-    const source = String(payload.type || 'unknown');
-    const exp = expMap[source] || 10;
+  const disposers: Array<() => void> = [];
+  const handle = (event: unknown): void => {
+    void handleDreamEvent(event as DreamEvent, tracker);
+  };
+  subscribeWithDisposer(
+    eventBus,
+    SystemEvents.DREAM_STARTED,
+    handle,
+    disposers
+  );
+  subscribeWithDisposer(
+    eventBus,
+    SystemEvents.DREAM_COMPLETED,
+    handle,
+    disposers
+  );
+  subscribeWithDisposer(
+    eventBus,
+    SystemEvents.DREAM_FAILED,
+    handle,
+    disposers
+  );
+  // 2026-11-25 第 3 批：被门槛/节流/锁跳过的周期 —— 只进日志，不计完成次数/经验
+  subscribeWithDisposer(
+    eventBus,
+    SystemEvents.DREAM_SKIPPED,
+    handle,
+    disposers
+  );
 
-    growthTracker.recordTaskCompletion(source, exp);
+  const dispose = (): void => {
+    for (const unsubscribe of disposers) unsubscribe();
+    disposers.length = 0;
+    if (dreamIntegrationDispose === dispose) dreamIntegrationDispose = null;
+  };
+  dreamIntegrationDispose = dispose;
+  logger.info('梦境集成已初始化');
+  return dispose;
+}
 
-    logger.info('任务完成', { taskId: payload.taskId, exp, source });
-  });
+/** 任务来源 → 伙伴成长 XP（未登记的来源不计，不默认补贴） */
+const TASK_XP: Record<string, number> = {
+  cron: 5,
+  daemon: 10,
+  local_bash: 15,
+  local_agent: 25,
+  video_generation: 10,
+};
 
+/**
+ * 从 TASK_COMPLETED payload 解析成长来源与经验（2026-12-25，P1-07）
+ *
+ * 现有发布方：ProcessManager `{taskId,name}`（视为 daemon）、
+ * VideoGenerateTool `{taskId,taskType:'video_generation'}`。
+ */
+function resolveTaskGrowth(
+  payload: Record<string, unknown>
+): { source: string; exp: number } | null {
+  const explicitType =
+    typeof payload.type === 'string' ? payload.type.trim() : '';
+  if (explicitType === 'dream') return null;
+  const taskType =
+    typeof payload.taskType === 'string' ? payload.taskType.trim() : '';
+  const source =
+    explicitType ||
+    taskType ||
+    (typeof payload.name === 'string' && payload.name.trim() ? 'daemon' : '');
+  if (!source) return null;
+  const exp = TASK_XP[source];
+  return exp === undefined ? null : { source, exp };
+}
+
+/**
+ * 初始化 Buddy 与 Tasks 的成长联动（幂等：重复调用会先释放旧订阅）
+ * 返回 dispose 函数；未知来源任务不计成长。
+ */
+export function initBuddyTaskGrowthIntegration(
+  bus?: EventBus,
+  tracker: DreamGrowthTracker = growthTracker
+): () => void {
+  taskGrowthDispose?.();
+  const eventBus = bus || globalEventBus;
+  const disposers: Array<() => void> = [];
+  subscribeWithDisposer(
+    eventBus,
+    SystemEvents.TASK_COMPLETED,
+    (event: unknown) => {
+      const payload = event as Record<string, unknown>;
+      const resolved = resolveTaskGrowth(payload);
+      if (!resolved) {
+        logger.debug('任务完成未计入伙伴成长（未知来源或梦境任务）', {
+          taskId: payload.taskId,
+          type: payload.type,
+          taskType: payload.taskType,
+        });
+        return;
+      }
+
+      void tracker
+        .recordTaskCompletion(resolved.source, resolved.exp)
+        .catch((error) => {
+          logger.error('记录任务成长失败', {
+            error: String(error),
+            source: resolved.source,
+          });
+        });
+
+      logger.info('任务完成', {
+        taskId: payload.taskId,
+        exp: resolved.exp,
+        source: resolved.source,
+      });
+    },
+    disposers
+  );
+
+  const dispose = (): void => {
+    for (const unsubscribe of disposers) unsubscribe();
+    disposers.length = 0;
+    if (taskGrowthDispose === dispose) taskGrowthDispose = null;
+  };
+  taskGrowthDispose = dispose;
   logger.info('成长联动已初始化');
+  return dispose;
 }
 
 /**
@@ -568,12 +643,11 @@ export function startDreamIntegration(): void {
 }
 
 /**
- * 停止 Buddy 梦境集成
+ * 停止 Buddy 梦境集成（释放 initBuddyDreamIntegration 注册的全部订阅）
  */
 export function stopDreamIntegration(): void {
-  offDreamEvent((event: DreamEvent) => {
-    globalEventBus.publish(DREAM_EVENT, event);
-  });
+  dreamIntegrationDispose?.();
+  dreamIntegrationDispose = null;
 }
 
 /**
@@ -581,42 +655,10 @@ export function stopDreamIntegration(): void {
  * 双计数并存：不修改梦境整理会话数 totalSessions
  */
 export function recordUserSession(): void {
-  growthTracker.recordUserSession();
+  void growthTracker.recordUserSession().catch((error) => {
+    logger.error('记录用户对话轮次失败', { error: String(error) });
+  });
   // 2026-11-25（用户拍板）：首条用户消息即自动孵化（与 UI 文案「对话即孵化」一致）；
   // 已孵化时 `ensureCompanionHatched()` 直接返回既有伙伴（幂等、零写入）。
   ensureCompanionHatched();
-}
-
-/**
- * 初始化 Buddy 对 Cron 定时任务的反馈
- * 订阅 BUDDY_GROWTH 事件，将 Cron 任务执行结果转化为 Buddy 通知。
- */
-export function initBuddyCronFeedbackIntegration(): void {
-  globalEventBus.subscribe(SystemEvents.BUDDY_GROWTH, (event: unknown) => {
-    const payload = event as Record<string, unknown>;
-    if (payload.source !== 'cron') return;
-
-    const taskId = String(payload.taskId || '');
-    const prompt = String(payload.prompt || '');
-    const success = payload.success === true;
-
-    let message: string;
-    if (success) {
-      message = prompt
-        ? `⏰ 定时任务「${prompt.slice(0, 60)}」已完成`
-        : `⏰ 定时任务 ${taskId} 已完成`;
-    } else {
-      message = prompt
-        ? `⏰ 定时任务「${prompt.slice(0, 60)}」执行失败`
-        : `⏰ 定时任务 ${taskId} 执行失败`;
-    }
-
-    ifNotificationsEnabled(() => {
-      createInfoNotification('⏰ 定时任务', message);
-    });
-
-    logger.info('定时任务反馈', { message });
-  });
-
-  logger.info('定时任务反馈集成已初始化');
 }

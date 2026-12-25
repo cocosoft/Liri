@@ -661,7 +661,6 @@ async function startDeferredPrefetches(): Promise<void> {
           const {
             initBuddyDreamIntegration,
             initBuddyTaskGrowthIntegration,
-            initBuddyCronFeedbackIntegration,
           } = await import('@modules/buddy/dreamIntegration');
           startBackgroundHousekeeping({
             createDreamEngine: () =>
@@ -676,7 +675,6 @@ async function startDeferredPrefetches(): Promise<void> {
             initBuddyDomainIntegrations: () => {
               initBuddyDreamIntegration();
               initBuddyTaskGrowthIntegration();
-              initBuddyCronFeedbackIntegration();
             },
           });
           registerShutdownHandler(() => stopBackgroundHousekeeping());

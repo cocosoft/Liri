@@ -331,10 +331,12 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
 
       try {
         const settings = useVoiceStore.getState().settings?.config;
-        const configuredLanguage =
+        const rawLanguage =
           settings?.inputLanguage && settings.inputLanguage !== "auto"
             ? settings.inputLanguage
             : settings?.sttLanguage;
+        const configuredLanguage =
+          rawLanguage && rawLanguage !== "auto" ? rawLanguage : undefined;
         const sttStream = await createSTTStream({
           language: configuredLanguage || subtitleLang.split("-")[0],
           providerId: settings?.sttProviderId || undefined,

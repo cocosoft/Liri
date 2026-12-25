@@ -26,6 +26,8 @@ export interface OfficeChangeSummary {
 
 const MAX_DIFF_LINES = 20;
 const MAX_DIFF_LINE_CHARS = 200;
+/** LCS 动态规划最大单元数（超出后退回首尾裁剪近似区间，避免长文档内存/耗时失控） */
+const LCS_MAX_CELLS = 250_000;
 
 function clipLine(line: string): string {
   return line.length > MAX_DIFF_LINE_CHARS
@@ -34,8 +36,8 @@ function clipLine(line: string): string {
 }
 
 /**
- * 行级差异：裁剪首尾公共行后，把中间区间记为删除/新增。
- * 单点局部编辑精确；多处分散编辑可能包含中间未变行（已在 note 如实标注）。
+ * 行级差异：先裁剪首尾公共行；中间区间用 LCS（最长公共子序列）求最小删除/新增。
+ * 中间区间过大（超过 LCS_MAX_CELLS）时退化回「整段删除/新增」并标 approximate。
  */
 export function diffTextLines(
   beforeText: string,
@@ -61,20 +63,65 @@ export function diffTextLines(
     endBefore -= 1;
     endAfter -= 1;
   }
-  const removals = before
-    .slice(start, endBefore + 1)
-    .filter((line) => line.trim() !== '');
-  const additions = after
-    .slice(start, endAfter + 1)
-    .filter((line) => line.trim() !== '');
-  // 中间区间同时含相同行 ⇒ 差异是近似区间（非最小编辑脚本）
-  const beforeSlice = new Set(
-    before.slice(start, endBefore + 1).filter((l) => l.trim() !== '')
-  );
-  const approximate = after
-    .slice(start, endAfter + 1)
-    .some((line) => line.trim() !== '' && beforeSlice.has(line));
-  return { removals, additions, approximate };
+  const beforeMid = before.slice(start, endBefore + 1);
+  const afterMid = after.slice(start, endAfter + 1);
+  if (beforeMid.length === 0 || afterMid.length === 0) {
+    return {
+      removals: beforeMid.filter((line) => line.trim() !== ''),
+      additions: afterMid.filter((line) => line.trim() !== ''),
+      approximate: false,
+    };
+  }
+
+  const n = beforeMid.length;
+  const m = afterMid.length;
+  if (n * m > LCS_MAX_CELLS) {
+    const beforeSet = new Set(beforeMid.filter((l) => l.trim() !== ''));
+    return {
+      removals: beforeMid.filter((line) => line.trim() !== ''),
+      additions: afterMid.filter((line) => line.trim() !== ''),
+      approximate: afterMid.some(
+        (line) => line.trim() !== '' && beforeSet.has(line)
+      ),
+    };
+  }
+
+  // dp[i][j] = beforeMid[i..] 与 afterMid[j..] 的 LCS 长度
+  const width = m + 1;
+  const dp = new Int32Array((n + 1) * width);
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      dp[i * width + j] =
+        beforeMid[i] === afterMid[j]
+          ? dp[(i + 1) * width + (j + 1)] + 1
+          : Math.max(dp[(i + 1) * width + j], dp[i * width + (j + 1)]);
+    }
+  }
+  const removals: string[] = [];
+  const additions: string[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < n && j < m) {
+    if (beforeMid[i] === afterMid[j]) {
+      i += 1;
+      j += 1;
+    } else if (dp[(i + 1) * width + j] >= dp[i * width + (j + 1)]) {
+      if (beforeMid[i].trim() !== '') removals.push(beforeMid[i]);
+      i += 1;
+    } else {
+      if (afterMid[j].trim() !== '') additions.push(afterMid[j]);
+      j += 1;
+    }
+  }
+  while (i < n) {
+    if (beforeMid[i].trim() !== '') removals.push(beforeMid[i]);
+    i += 1;
+  }
+  while (j < m) {
+    if (afterMid[j].trim() !== '') additions.push(afterMid[j]);
+    j += 1;
+  }
+  return { removals, additions, approximate: false };
 }
 
 export function buildOfficeChangeSummary(params: {
@@ -115,7 +162,7 @@ export function buildOfficeChangeSummary(params: {
     }
     const notes: string[] = [];
     if (approximate) {
-      notes.push('差异区间按首尾公共行裁剪，可能包含区间内未变行');
+      notes.push('差异区间过大，已退回首尾裁剪近似区间（可能包含区间内未变行）');
     }
     if (additions.length > MAX_DIFF_LINES || removals.length > MAX_DIFF_LINES) {
       notes.push(`仅展示前 ${MAX_DIFF_LINES} 行`);

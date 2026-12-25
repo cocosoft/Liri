@@ -54,8 +54,9 @@ import ImageViewer from "../ChatArea/ImageViewer/ImageViewer";
 import VideoPlayer from "./media/VideoPlayer";
 import ImageUploadDrop from "./image/ImageUploadDrop";
 import type { VideoMeta } from "./media/VideoPlayer";
-import { ActionButton, InfoRow } from "./media/MediaAtoms";
+import { ActionButton, FilterTab, InfoRow } from "./media/MediaAtoms";
 import BatchAnalysisModal from "./media/BatchAnalysisModal";
+import VisionDiagnosticsModal from "./media/VisionDiagnosticsModal";
 import { useBatchAnalysis } from "./media/useBatchAnalysis";
 
 const logger = createLogger("MediaPage");
@@ -207,6 +208,7 @@ function MediaPage() {
   const vidPageRef = useRef(1);
   const initialLoadDone = useRef(false);
   const [showUpload, setShowUpload] = useState(false);
+  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [imageMeta, setImageMeta] = useState<ImageMetadata | null>(null);
   const [analyzingImage, setAnalyzingImage] = useState(false);
   const [mediaAnalysis, setMediaAnalysis] = useState<{
@@ -1275,6 +1277,17 @@ function MediaPage() {
                 {selectedIds.size > 0 && ` (${selectedIds.size})`}
               </button>
 
+              <button
+                onClick={() => setDiagnosticsOpen(true)}
+                className={`inline-flex items-center gap-1 rounded px-2 py-1 text-xs transition-colors ${
+                  isDark
+                    ? "text-gray-400 hover:bg-gray-700"
+                    : "text-gray-500 hover:bg-gray-100"
+                }`}
+              >
+                🩺 {t("image.diagnosticsResult")}
+              </button>
+
               {batchMode && selectedIds.size > 0 && (
                 <>
                   <button
@@ -1771,6 +1784,10 @@ function MediaPage() {
         entries={batchAnalysis.entries}
         onClose={batchAnalysis.close}
       />
+      <VisionDiagnosticsModal
+        open={diagnosticsOpen}
+        onClose={() => setDiagnosticsOpen(false)}
+      />
 
       {/* 删除确认弹窗 — Portal 到 body 避免被卡片容器裁剪 */}
       {deleteConfirming &&
@@ -1818,28 +1835,6 @@ function MediaPage() {
 }
 
 // ──── 子组件 ────────────────────────────────────────────
-
-/** 筛选 Tab */
-const FilterTab: React.FC<{
-  label: string;
-  count: number;
-  active: boolean;
-  onClick: () => void;
-}> = ({ label, count, active, onClick }) => (
-  <button
-    onClick={onClick}
-    className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
-      active
-        ? "bg-blue-500 text-white"
-        : "bg-gray-100 text-gray-500 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-400 dark:hover:bg-gray-600"
-    }`}
-  >
-    {label}
-    <span className={`ml-1 ${active ? "text-white/70" : "text-gray-400"}`}>
-      {count}
-    </span>
-  </button>
-);
 
 /** 右键菜单 */
 const ContextMenu: React.FC<{

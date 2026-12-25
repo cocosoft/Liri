@@ -62,7 +62,7 @@ function faultFs(root: string, sessionId: string) {
       get(target, prop) {
         if (prop === 'write') {
           return async (...args: unknown[]) => {
-            if (path.endsWith('events.jsonl')) {
+            if (/events(\.v\d+)?\.jsonl$/.test(path)) {
               state.eventWrites += 1;
               if (
                 state.failWriteOn > 0 &&
@@ -77,7 +77,7 @@ function faultFs(root: string, sessionId: string) {
         if (prop === 'sync') {
           return async () => {
             state.syncedPaths.push(path);
-            if (path.endsWith('events.jsonl') && state.failEventSyncOnce) {
+            if (/events(\.v\d+)?\.jsonl$/.test(path) && state.failEventSyncOnce) {
               state.failEventSyncOnce = false;
               throw new Error('injected event sync failure');
             }
@@ -198,8 +198,8 @@ describe('内核 JSONL 写失败与耐久屏障（T1）', () => {
       true
     );
     expect(state.dirSyncs).toBeGreaterThanOrEqual(1);
-    expect(state.syncedPaths.some((p) => p.endsWith('events.jsonl'))).toBe(
-      true
-    );
+    expect(
+      state.syncedPaths.some((p) => /events(\.v\d+)?\.jsonl$/.test(p))
+    ).toBe(true);
   });
 });

@@ -67,7 +67,7 @@ async function captureReadError(
 describe('方向化 SessionFormatUnsupportedError.kind', () => {
   test('缺失/非法/未来 format.json 分类', async () => {
     const root = newRoot();
-    const port = new JsonlSessionPersistence(join(root, 'kernel'));
+    const port = new JsonlSessionPersistence(join(root, 'kernel'), { currentGeneration: 1 });
     const dir = join(root, 'kernel', 's_s-tax');
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'events.jsonl'), '', 'utf-8');
@@ -112,7 +112,7 @@ describe('方向化 SessionFormatUnsupportedError.kind', () => {
     'event line 超限分类为 event-too-large',
     async () => {
       const root = newRoot();
-      const port = new JsonlSessionPersistence(join(root, 'kernel'));
+      const port = new JsonlSessionPersistence(join(root, 'kernel'), { currentGeneration: 1 });
       const dir = join(root, 'kernel', 's_s-large');
       mkdirSync(dir, { recursive: true });
       writeFileSync(join(dir, 'format.json'), '{"generation":1}', 'utf-8');
@@ -131,7 +131,7 @@ describe('方向化 SessionFormatUnsupportedError.kind', () => {
   test('迁移目标已有不同内容分类为 target-conflict', async () => {
     const root = newRoot();
     const kernelDir = join(root, 'kernel');
-    const portV1 = new JsonlSessionPersistence(kernelDir);
+    const portV1 = new JsonlSessionPersistence(kernelDir, { currentGeneration: 1 });
     const writer = await portV1.openForWrite('s-conflict');
     await writer.append({ type: 'turn/start', time: 1, data: { turn: 1 } });
     await writer.close();
@@ -158,7 +158,7 @@ describe('方向化 SessionFormatUnsupportedError.kind', () => {
 
   test('不变量持久化拒绝分类为 invariant-violation', async () => {
     const root = newRoot();
-    const base = new JsonlSessionPersistence(join(root, 'kernel'));
+    const base = new JsonlSessionPersistence(join(root, 'kernel'), { currentGeneration: 1 });
     const writer = await base.openForWrite('s-invariant');
     await writer.append({ type: 'turn/start', time: 1, data: { turn: 1 } });
     await writer.append({ type: 'turn/start', time: 2, data: { turn: 1 } });
@@ -171,7 +171,7 @@ describe('方向化 SessionFormatUnsupportedError.kind', () => {
 
   test('未知事件/损坏事件/seq 缺口分类', async () => {
     const root = newRoot();
-    const port = new JsonlSessionPersistence(join(root, 'kernel'));
+    const port = new JsonlSessionPersistence(join(root, 'kernel'), { currentGeneration: 1 });
     const dir = join(root, 'kernel', 's_s-events');
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'format.json'), '{"generation":1}', 'utf-8');

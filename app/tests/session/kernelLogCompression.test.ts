@@ -36,7 +36,7 @@ afterEach(() => {
 
 async function writeSession(root: string) {
   const kernelRoot = join(root, 'kernel');
-  const port = new JsonlSessionPersistence(kernelRoot);
+  const port = new JsonlSessionPersistence(kernelRoot, { currentGeneration: 1 });
   const writer = await port.openForWrite('s-compress');
   await writer.append({
     type: 'turn/start',

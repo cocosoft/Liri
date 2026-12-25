@@ -38,6 +38,7 @@ import { migrationSourceSignature } from "./SessionMigrationSource";
 import { parseEventLine, toEventLine } from "./SessionEventLine";
 import { SESSION_FORMAT_ERROR_KIND } from "../contracts/sessionPersistenceContract";
 import { readCompressedLogIndex } from "./SessionCompressedLogIndex";
+import { SESSION_FORMAT_V2_MIGRATIONS } from "./SessionFormatV2Migration";
 import {
   compileSessionFormatChain,
   type SessionFormatChain,
@@ -1496,7 +1497,10 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
       options.currentGeneration ?? SESSION_FORMAT_GENERATION;
     this.chain = compileSessionFormatChain(
       this.currentGeneration,
-      options.migrations ?? [],
+      options.migrations ??
+        (this.currentGeneration >= 2
+          ? [...SESSION_FORMAT_V2_MIGRATIONS]
+          : []),
     );
     this.fsImpl = options.fs ?? fs;
   }

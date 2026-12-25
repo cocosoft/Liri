@@ -48,7 +48,7 @@ const v1ToV2 = defineSessionFormatMigration({
 });
 
 async function seedV1(root: string): Promise<void> {
-  const port = new JsonlSessionPersistence(root);
+  const port = new JsonlSessionPersistence(root, { currentGeneration: 1 });
   const writer = await port.openForWrite('s-mig');
   await writer.append({
     type: 'turn/start',
@@ -162,7 +162,7 @@ describe('会话内核格式代际迁移链（W4）', () => {
     const events = await readAll(port2, 's-mig');
     expect(events.map((e) => e.seq)).toEqual([1, 2, 3, 4, 5]);
     // 旧代读取器拒绝未来代
-    const port1 = new JsonlSessionPersistence(root);
+    const port1 = new JsonlSessionPersistence(root, { currentGeneration: 1 });
     await expect(port1.openReadOnly('s-mig')).rejects.toBeInstanceOf(
       SessionFormatUnsupportedError
     );
@@ -175,6 +175,7 @@ describe('会话内核格式代际迁移链（W4）', () => {
       () =>
         new JsonlSessionPersistence(root, {
           currentGeneration: 2,
+          migrations: [],
         })
     ).toThrow(SessionFormatUnsupportedError);
 
@@ -211,7 +212,7 @@ describe('会话内核格式代际迁移链（W4）', () => {
     await writer.close();
     // 模拟未来代文件：当前代 2 读取 generation 999 必须拒绝
     const futureRoot = newRoot();
-    const p1 = new JsonlSessionPersistence(futureRoot);
+    const p1 = new JsonlSessionPersistence(futureRoot, { currentGeneration: 1 });
     const w1 = await p1.openForWrite('s-future');
     await w1.close();
     const formatPath = join(futureRoot, 's_s-future', 'format.json');

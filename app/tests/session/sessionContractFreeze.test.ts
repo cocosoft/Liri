@@ -66,7 +66,7 @@ describe('会话事件 surface/log-only 分类（P1 冻结）', () => {
 
 describe('会话持久化端口契约（P1 冻结）', () => {
   test('格式代次常量与错误码稳定', () => {
-    expect(SESSION_FORMAT_GENERATION).toBe(1);
+    expect(SESSION_FORMAT_GENERATION).toBe(2);
     const a = new SessionAlreadyOwnedError('s1');
     expect(a.code).toBe('SESSION_ALREADY_OWNED');
     expect(a.sessionId).toBe('s1');

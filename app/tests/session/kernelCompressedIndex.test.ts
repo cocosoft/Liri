@@ -28,7 +28,7 @@ afterEach(() => {
 
 async function seed(root: string) {
   const kernelRoot = join(root, 'kernel');
-  const port = new JsonlSessionPersistence(kernelRoot);
+  const port = new JsonlSessionPersistence(kernelRoot, { currentGeneration: 1 });
   const writer = await port.openForWrite('s-index');
   await writer.append({
     type: 'turn/start',

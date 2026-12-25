@@ -125,7 +125,7 @@ function toRawItems(items: readonly unknown[]): RawTextItem[] {
       height?: unknown;
       transform?: unknown;
     };
-    if (typeof raw.str !== 'string' || raw.str.length === 0) continue;
+    if (typeof raw.str !== 'string' || raw.str.trim().length === 0) continue;
     if (!Array.isArray(raw.transform) || raw.transform.length < 6) continue;
     const transform = raw.transform as number[];
     const x = Number(transform[4]);

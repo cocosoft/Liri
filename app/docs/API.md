@@ -1,6 +1,6 @@
 # API 参考
 
-> 更新：2026-12-25（发版前文档订正）
+> 更新：2026-12-25（发版前文档订正 + 文档漂移治理接入）
 
 本文件是面向开发者的 API 入口说明。**前后端接口的权威清单**以
 `.trae/docs/api-spec.md` 为准；**实现**以以下目录/文件为准：
@@ -38,8 +38,10 @@
 | PUT/DELETE | `/v1/agents/tasks/{id}` | 更新/删除 Agent 任务 |
 | GET | `/v1/notebooks` | Notebook 列表（支持 `?action=search&query=&limit=`） |
 
-完整端点、请求方法、参数与状态码请查 `.trae/docs/api-spec.md`；本文档不重复维护
-大表，避免再次漂移。
+完整端点、请求方法、参数与状态码请查 `.trae/docs/api-spec.md`；全量端点清单（自动生成、
+与客户端/后端事实源对拍）见 [endpoint-inventory.md](../../.trae/docs/generated/endpoint-inventory.md)
+（`cd app && bun run docs:gen` 生成，`bun run docs:check` / `bun run lint:doc-api` 校验）。
+本文档不重复维护大表，避免再次漂移。
 
 ## 相关文档
 

@@ -77,7 +77,7 @@
 "lint:readme-tree": "bun run ../scripts/doc-drift/check.ts readme-tree",
 "lint:doc-drift": "bun run ../scripts/doc-drift/check.ts all",
 "doc:stale": "bun run ../scripts/doc-drift/stale.ts",
-"doc:release-check": "bun run lint:doc-drift && bun run docs:check",
+"doc:release-check": "bun run lint:doc-drift && bun run docs:check && bun run doc:stale --release",
     "gen:support-levels": "bun run scripts/gen-support-levels.ts",
     "gen:tool-governance": "bun run scripts/gen-tool-governance.ts",
     "gen:learning-eval-cases": "bun run scripts/gen-learning-eval-cases.ts",

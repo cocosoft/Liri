@@ -51,7 +51,7 @@ export function columnIndexToName(index: number): string {
   return name || 'A';
 }
 
-function parseColumnRef(
+export function parseColumnRef(
   raw: unknown
 ): { ok: true; index: number; letter: string } | { ok: false; reason: string } {
   if (typeof raw === 'number') {

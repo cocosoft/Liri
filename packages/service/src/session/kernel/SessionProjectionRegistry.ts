@@ -91,7 +91,7 @@ export function createDefaultSessionProjectionRegistry(): SessionProjectionRegis
   });
   registry.register<SessionTurnOutline>({
     key: 'turnOutline',
-    stateVersion: 1,
+    stateVersion: 2,
     derive: (events, context) =>
       deriveSessionTurnOutline(events, context?.generation ?? 1),
   });

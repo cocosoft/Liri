@@ -207,4 +207,73 @@ describe('全日志 Stats / TurnOutline 投影', () => {
       assistantPreview: '',
     });
   });
+
+  it('deriveSessionTurnOutline 投影逐 turn 结构化元数据（文件/子代理/MCP/web/附件）', () => {
+    const events: LiriEvent[] = [
+      ev(1, 'turn/start', { turn: 1 }),
+      ev(2, 'user/message', {
+        content: '处理附件',
+        attachments: [{ name: 'report.pdf' }, 'inline.txt'],
+      }),
+      ev(3, 'assistant/tool_call', {
+        toolCallId: 't1',
+        name: 'file_edit',
+        args: { path: 'src/a.ts' },
+      }),
+      ev(4, 'assistant/tool_call', {
+        toolCallId: 't2',
+        name: 'file_write',
+        args: { file_path: 'src/b.ts' },
+      }),
+      ev(5, 'assistant/tool_call', {
+        toolCallId: 't3',
+        name: 'file_edit',
+        args: { path: 'src/a.ts' },
+      }),
+      ev(6, 'assistant/tool_call', {
+        toolCallId: 't4',
+        name: 'agent_task',
+        args: {},
+      }),
+      ev(7, 'assistant/tool_call', {
+        toolCallId: 't5',
+        name: 'mcp__weather__forecast',
+        args: {},
+      }),
+      ev(8, 'assistant/tool_call', {
+        toolCallId: 't6',
+        name: 'web_search',
+        args: {},
+      }),
+      ev(9, 'assistant/tool_call', {
+        toolCallId: 't7',
+        name: 'web_fetch',
+        args: {},
+      }),
+      ev(10, 'turn/end', { turn: 1, finishReason: 'stop' }),
+      ev(11, 'turn/start', { turn: 2 }),
+      ev(12, 'assistant/tool_call', {
+        toolCallId: 't8',
+        name: 'mcp__fs__read',
+        args: {},
+      }),
+    ];
+    const outline = deriveSessionTurnOutline(events);
+    expect(outline.turns[0].metadata).toEqual({
+      files: ['src/a.ts', 'src/b.ts'],
+      agents: ['agent_task'],
+      attachments: ['report.pdf', 'inline.txt'],
+      mcpTools: ['mcp__weather__forecast'],
+      webSearches: 2,
+      toolCount: 7,
+    });
+    expect(outline.turns[1].metadata).toEqual({
+      files: [],
+      agents: [],
+      attachments: [],
+      mcpTools: ['mcp__fs__read'],
+      webSearches: 0,
+      toolCount: 1,
+    });
+  });
 });

@@ -14,6 +14,24 @@ export interface LockOptions {
   timeout?: number;
   retryInterval?: number;
   staleThreshold?: number;
+  /** 2026-12-25：租约 TTL（ms），持有期间自动续租；默认等于 staleThreshold */
+  leaseTtlMs?: number;
+  /** 自动续租间隔（ms）；默认 TTL / 3 */
+  renewIntervalMs?: number;
+}
+
+interface LockFileData {
+  holder: string;
+  acquiredAt: number;
+  /** 2026-12-25：租约到期时间戳；旧文件缺省按 acquiredAt + staleThreshold 推导 */
+  expiresAt?: number;
+}
+
+interface HeldLock {
+  holder: string;
+  acquiredAt: number;
+  expiresAt: number;
+  renewTimer?: ReturnType<typeof setInterval>;
 }
 
 export interface LockAcquireResult {
@@ -31,8 +49,9 @@ export class SessionLock {
   private timeout: number;
   private retryInterval: number;
   private staleThreshold: number;
-  private heldLocks: Map<string, { holder: string; acquiredAt: number }> =
-    new Map();
+  private leaseTtlMs: number;
+  private renewIntervalMs: number;
+  private heldLocks: Map<string, HeldLock> = new Map();
   private readonly instanceId: string;
 
   constructor(options: LockOptions = {}) {
@@ -40,12 +59,17 @@ export class SessionLock {
     this.timeout = options.timeout ?? SESSION_LOCK_ACQUIRE_TIMEOUT_MS;
     this.retryInterval = options.retryInterval ?? DEFAULT_RETRY_INTERVAL;
     this.staleThreshold = options.staleThreshold ?? DEFAULT_STALE_THRESHOLD;
+    this.leaseTtlMs = options.leaseTtlMs ?? this.staleThreshold;
+    this.renewIntervalMs =
+      options.renewIntervalMs ??
+      Math.max(1, Math.floor(this.leaseTtlMs / 3));
     this.instanceId = `${process.pid}-${Date.now()}-${randomIdSuffix(6)}`;
   }
 
   async acquire(
     sessionId: string,
-    customTimeout?: number
+    customTimeout?: number,
+    options?: { leaseTtlMs?: number }
   ): Promise<LockAcquireResult> {
     const otel = getOTelTracing();
     const span = otel.startSpanSafe('SessionLock.acquire', {
@@ -63,7 +87,7 @@ export class SessionLock {
         try {
           const existing = await this.readLockFile(lockFile);
           if (existing) {
-            if (this.isStale(existing.acquiredAt)) {
+            if (this.isStale(existing)) {
               logger.warning(
                 `Stale lock detected for session ${sessionId}, attempting to break`
               );
@@ -78,9 +102,12 @@ export class SessionLock {
           // Lock file doesn't exist or can't be read, proceed to acquire
         }
 
-        const lockData = {
+        const acquiredAt = Date.now();
+        const leaseTtlMs = options?.leaseTtlMs ?? this.leaseTtlMs;
+        const lockData: LockFileData = {
           holder: this.instanceId,
-          acquiredAt: Date.now(),
+          acquiredAt,
+          expiresAt: acquiredAt + leaseTtlMs,
         };
 
         try {
@@ -88,10 +115,21 @@ export class SessionLock {
           await fileHandle.writeFile(JSON.stringify(lockData), 'utf-8');
           await fileHandle.close();
 
-          this.heldLocks.set(sessionId, {
+          const held: HeldLock = {
             holder: this.instanceId,
             acquiredAt: lockData.acquiredAt,
-          });
+            expiresAt: lockData.expiresAt ?? acquiredAt + this.staleThreshold,
+          };
+          if (leaseTtlMs > 0) {
+            const timer = setInterval(() => {
+              void this.renew(sessionId, leaseTtlMs).then((ok) => {
+                if (!ok) this.stopRenewTimer(sessionId);
+              });
+            }, Math.max(1, Math.min(this.renewIntervalMs, Math.floor(leaseTtlMs / 3))));
+            timer.unref?.();
+            held.renewTimer = timer;
+          }
+          this.heldLocks.set(sessionId, held);
 
           otel.endSpanSafe(span);
           return {
@@ -147,6 +185,7 @@ export class SessionLock {
       }
 
       const lockFile = this.getLockFilePath(sessionId);
+      this.stopRenewTimer(sessionId);
       try {
         // P1-fix（H5）：compare-and-delete —— 删除前校验锁文件仍属于本实例。
         // 若锁已被其他进程判 stale 强拆（releaseStale）并重建（新持有者），
@@ -210,14 +249,19 @@ export class SessionLock {
    * @param sessionId 会话 ID
    * @returns 续约是否成功（非持有者/未持有返回 false）
    */
-  async renew(sessionId: string): Promise<boolean> {
+  async renew(sessionId: string, leaseTtlMs?: number): Promise<boolean> {
     const held = this.heldLocks.get(sessionId);
     if (!held || held.holder !== this.instanceId) {
       return false;
     }
 
     const now = Date.now();
-    const lockData = { holder: this.instanceId, acquiredAt: now };
+    const ttl = leaseTtlMs ?? this.leaseTtlMs;
+    const lockData: LockFileData = {
+      holder: this.instanceId,
+      acquiredAt: now,
+      expiresAt: now + ttl,
+    };
     const lockFile = this.getLockFilePath(sessionId);
     try {
       // P1-fix（H5）：续约前校验锁文件仍属于本实例，防止过期持有者覆盖
@@ -231,11 +275,13 @@ export class SessionLock {
             fileHolder: current?.holder,
           }
         );
+        this.stopRenewTimer(sessionId);
         this.heldLocks.delete(sessionId);
         return false;
       }
       await fs.writeFile(lockFile, JSON.stringify(lockData), 'utf-8');
       held.acquiredAt = now;
+      held.expiresAt = now + ttl;
       this.heldLocks.set(sessionId, held);
       logger.debug('Session lock renewed', { sessionId });
       return true;
@@ -245,8 +291,17 @@ export class SessionLock {
         sessionId,
         error: String(err),
       });
+      this.stopRenewTimer(sessionId);
       this.heldLocks.delete(sessionId);
       return false;
+    }
+  }
+
+  private stopRenewTimer(sessionId: string): void {
+    const held = this.heldLocks.get(sessionId);
+    if (held?.renewTimer) {
+      clearInterval(held.renewTimer);
+      held.renewTimer = undefined;
     }
   }
 
@@ -269,17 +324,37 @@ export class SessionLock {
 
   private async readLockFile(
     lockFile: string
-  ): Promise<{ holder: string; acquiredAt: number } | null> {
+  ): Promise<LockFileData | null> {
     try {
       const content = await fs.readFile(lockFile, 'utf-8');
-      return JSON.parse(content);
+      const parsed = JSON.parse(content) as Partial<LockFileData>;
+      if (
+        !parsed ||
+        typeof parsed.holder !== 'string' ||
+        typeof parsed.acquiredAt !== 'number' ||
+        !Number.isFinite(parsed.acquiredAt)
+      ) {
+        return null;
+      }
+      return {
+        holder: parsed.holder,
+        acquiredAt: parsed.acquiredAt,
+        ...(typeof parsed.expiresAt === 'number' &&
+        Number.isFinite(parsed.expiresAt)
+          ? { expiresAt: parsed.expiresAt }
+          : {}),
+      };
     } catch (err) {
       return null;
     }
   }
 
-  private isStale(acquiredAt: number): boolean {
-    return Date.now() - acquiredAt > this.staleThreshold;
+  private isStale(data: LockFileData): boolean {
+    const expiresAt =
+      typeof data.expiresAt === 'number'
+        ? data.expiresAt
+        : data.acquiredAt + this.staleThreshold;
+    return Date.now() >= expiresAt;
   }
 
   /**
@@ -290,16 +365,17 @@ export class SessionLock {
    */
   private async releaseStale(
     sessionId: string,
-    expected: { holder: string; acquiredAt: number }
+    expected: LockFileData
   ): Promise<void> {
     const lockFile = this.getLockFilePath(sessionId);
     try {
       const current = await this.readLockFile(lockFile);
-      if (
+      const sameLease =
         current &&
         current.holder === expected.holder &&
-        current.acquiredAt === expected.acquiredAt
-      ) {
+        current.acquiredAt === expected.acquiredAt &&
+        (current.expiresAt ?? expected.expiresAt) === expected.expiresAt;
+      if (sameLease) {
         await fs.unlink(lockFile);
         logger.warning(
           `Released stale lock for session ${sessionId} held by ${expected.holder}`
@@ -315,6 +391,7 @@ export class SessionLock {
     }
 
     if (this.heldLocks.get(sessionId)?.holder === expected.holder) {
+      this.stopRenewTimer(sessionId);
       this.heldLocks.delete(sessionId);
     }
   }

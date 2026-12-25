@@ -532,14 +532,33 @@ async function readMarkdownDetail(filePath: string): Promise<NotebookDetail> {
   };
 }
 
-async function listMarkdownSummaries(): Promise<NotebookSummary[]> {
+function toMarkdownSummary(detail: NotebookDetail): NotebookSummary {
+  return {
+    id: detail.id,
+    title: detail.title,
+    preview: detail.preview,
+    updatedAt: detail.updatedAt,
+    path: detail.path,
+    cellCount: detail.cellCount,
+    editable: detail.editable,
+    isNote: detail.isNote,
+    format: detail.format,
+    revision: detail.revision,
+    source: detail.source,
+    scope: detail.scope,
+    tags: detail.tags,
+  };
+}
+
+/** 扫描允许根内 Markdown 笔记（内容只读取一次，供列表/搜索/统计复用） */
+async function listMarkdownDetails(): Promise<NotebookDetail[]> {
   const dirs = [
     resolveDataSubDir('notebooks'),
     path.join(resolveOutputDir(), 'notebooks'),
     path.join(resolveKnowledgeDir(), 'quick-notes'),
   ];
   const seen = new Set<string>();
-  const result: NotebookSummary[] = [];
+  const result: NotebookDetail[] = [];
   for (const dir of dirs) {
     if (!existsSync(dir)) continue;
     let entries;
@@ -555,28 +574,17 @@ async function listMarkdownSummaries(): Promise<NotebookSummary[]> {
       if (seen.has(fullPath)) continue;
       seen.add(fullPath);
       try {
-        const detail = await readMarkdownDetail(fullPath);
-        result.push({
-          id: detail.id,
-          title: detail.title,
-          preview: detail.preview,
-          updatedAt: detail.updatedAt,
-          path: detail.path,
-          cellCount: detail.cellCount,
-          editable: detail.editable,
-          isNote: detail.isNote,
-          format: detail.format,
-          revision: detail.revision,
-          source: detail.source,
-          scope: detail.scope,
-          tags: detail.tags,
-        });
+        result.push(await readMarkdownDetail(fullPath));
       } catch {
         // @ignore-catch — 单个不可读 Markdown 文件不影响其它笔记列表
       }
     }
   }
   return result;
+}
+
+async function listMarkdownSummaries(): Promise<NotebookSummary[]> {
+  return (await listMarkdownDetails()).map(toMarkdownSummary);
 }
 
 async function writeMarkdownFile(
@@ -1713,14 +1721,11 @@ export async function handleSearchNotebooks(
         content: noteContent(notebook),
       });
     }
-    for (const summary of await listMarkdownSummaries()) {
-      if (!summary.path) continue;
-      try {
-        const detail = await readMarkdownDetail(summary.path);
-        entries.push({ summary, content: detail.content });
-      } catch {
-        // @ignore-catch — 单个不可读文件跳过，不影响其它搜索命中
-      }
+    for (const detail of await listMarkdownDetails()) {
+      entries.push({
+        summary: toMarkdownSummary(detail),
+        content: detail.content,
+      });
     }
     const candidates = entries
       .filter(

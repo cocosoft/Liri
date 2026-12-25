@@ -6,6 +6,7 @@ import { useChatStore } from "../../stores/chat";
 import { toastError, toastSuccess } from "../../stores/toastStore";
 import { useRootStore } from "../../stores/root-store";
 import { sessionService } from "../../services/sessionService";
+import { sseService } from "../../services/sseService";
 import { getOTelTracing } from "../../monitoring/otel/OTelTracing";
 import { handleClientError } from "../../utils/handleError";
 import {
@@ -428,6 +429,26 @@ function SessionHistorySidebar({
       setScrollTop(listContainerRef.current.scrollTop);
     }
   }, []);
+
+  // 2026-12-25：非当前会话收到新事件时，防抖刷新列表以更新未读徽标
+  useEffect(() => {
+    let timer: number | null = null;
+    const handler = (data: Record<string, unknown>) => {
+      const eventSessionId =
+        typeof data.sessionId === "string" ? data.sessionId : "";
+      if (!eventSessionId || eventSessionId === currentSession?.id) return;
+      if (timer !== null) return;
+      timer = window.setTimeout(() => {
+        timer = null;
+        void loadSessions();
+      }, 800);
+    };
+    sseService.on("session:event", handler);
+    return () => {
+      sseService.off("session:event", handler);
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  }, [currentSession?.id, loadSessions]);
 
   // 搜索防抖：300ms 去抖
   const [debouncedQuery, setDebouncedQuery] = useState("");

@@ -222,6 +222,18 @@ export function removeSessionAttachment(
   };
 }
 
+/** 2026-12-25（对标 Codex thread_attachments copy-on-fork）：fork 时复制附件成员（深拷贝 payload） */
+export function copySessionAttachmentsForFork(
+  metadata: unknown
+): SessionAttachment[] | undefined {
+  const attachments = readSessionAttachments(metadata);
+  if (attachments.length === 0) return undefined;
+  return attachments.map((item) => ({
+    ...item,
+    payload: JSON.parse(JSON.stringify(item.payload)) as Record<string, unknown>,
+  }));
+}
+
 export function findAttachmentOwnerIds(
   sessions: readonly { id: string; metadata?: unknown }[],
   typeInput: unknown,

@@ -324,8 +324,17 @@ export type UpdateSessionWorkspaceResult =
   | { ok: true; workspace: SessionWorkspaceInfo }
   | {
       ok: false;
-      /** `turn_in_progress` = 会话正在输出（流式中禁止修改） */
-      reason: 'not_found' | 'turn_in_progress' | 'strict';
+      /**
+       * `turn_in_progress` = 会话正在输出（流式中禁止修改）；
+       * `invalid_path` = 目标不存在/不是目录；
+       * `event_write_failed` = 审计事件写入失败，未修改 metadata（fail-closed）
+       */
+      reason:
+        | 'not_found'
+        | 'turn_in_progress'
+        | 'strict'
+        | 'invalid_path'
+        | 'event_write_failed';
     };
 
 /** Agent 任务参数 */

@@ -37,6 +37,8 @@ export function OfficeExportMenu({
   const { t } = useTranslation();
   const [busy, setBusy] = useState<"print" | "export" | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [printMenuOpen, setPrintMenuOpen] = useState(false);
+  const [printPages, setPrintPages] = useState("");
   const formats = getOfficeExportFormats(fileName);
   if (formats.length === 0) return null;
 
@@ -45,11 +47,16 @@ export function OfficeExportMenu({
       ? "text-xs text-blue-600 dark:text-blue-400 hover:underline shrink-0 ml-2 disabled:opacity-50"
       : "px-2 py-0.5 text-xs rounded hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-400 disabled:opacity-40";
 
-  async function handlePrint() {
+  async function handlePrint(pagesInput?: string) {
     if (busy) return;
+    const pages = pagesInput?.trim();
+    setPrintMenuOpen(false);
     setBusy("print");
     try {
-      const result = await printOfficeDoc(fileName);
+      const result = await printOfficeDoc(
+        fileName,
+        pages ? { pages } : {},
+      );
       if (!result.ok) {
         onError?.(
           result.message ||
@@ -84,18 +91,54 @@ export function OfficeExportMenu({
       onClick={(event) => event.stopPropagation()}
       data-testid="office-export-menu"
     >
-      <button
-        type="button"
-        disabled={busy !== null}
-        data-testid="office-print-btn"
-        title={t("office.print", "打印")}
-        className={buttonClass}
-        onClick={() => void handlePrint()}
-      >
-        {busy === "print"
-          ? t("office.printing", "生成打印件…")
-          : t("office.print", "打印")}
-      </button>
+      <div className="relative">
+        <button
+          type="button"
+          disabled={busy !== null}
+          data-testid="office-print-btn"
+          aria-haspopup="dialog"
+          aria-expanded={printMenuOpen}
+          title={t("office.print", "打印")}
+          className={buttonClass}
+          onClick={() => {
+            setMenuOpen(false);
+            setPrintMenuOpen((open) => !open);
+          }}
+        >
+          {busy === "print"
+            ? t("office.printing", "生成打印件…")
+            : t("office.print", "打印")}
+        </button>
+        {printMenuOpen && (
+          <div
+            role="dialog"
+            aria-label={t("office.printOptions", "打印选项")}
+            data-testid="office-print-menu"
+            className="absolute left-0 top-full z-50 mt-1 flex min-w-[230px] flex-col gap-1.5 rounded border border-gray-200 bg-white p-2 shadow-lg dark:border-gray-700 dark:bg-gray-800"
+          >
+            <label className="text-xs text-gray-500 dark:text-gray-400">
+              {t("office.printPagesLabel", "页码范围（如 1-3，留空打印全部）")}
+              <input
+                type="text"
+                data-testid="office-print-pages-input"
+                value={printPages}
+                onChange={(event) => setPrintPages(event.target.value)}
+                placeholder={t("office.printPagesPlaceholder", "1-3 或 1,4,7-9")}
+                className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-xs text-gray-800 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
+              />
+            </label>
+            <button
+              type="button"
+              disabled={busy !== null}
+              data-testid="office-print-confirm"
+              onClick={() => void handlePrint(printPages)}
+              className="rounded bg-blue-600 px-2 py-1 text-xs text-white hover:bg-blue-700 disabled:opacity-50"
+            >
+              {t("office.print", "打印")}
+            </button>
+          </div>
+        )}
+      </div>
       <button
         type="button"
         disabled={busy !== null}

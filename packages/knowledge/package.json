@@ -445,6 +445,14 @@
       "types": "./src/knowledge/runtime.ts",
       "import": "./src/knowledge/runtime.ts"
     },
+    "./schema/defaultSchemas": {
+      "types": "./src/knowledge/schema/defaultSchemas.ts",
+      "import": "./src/knowledge/schema/defaultSchemas.ts"
+    },
+    "./schema/defaultSchemas.js": {
+      "types": "./src/knowledge/schema/defaultSchemas.ts",
+      "import": "./src/knowledge/schema/defaultSchemas.ts"
+    },
     "./schema/SchemaLoader": {
       "types": "./src/knowledge/schema/SchemaLoader.ts",
       "import": "./src/knowledge/schema/SchemaLoader.ts"
@@ -452,6 +460,14 @@
     "./schema/SchemaLoader.js": {
       "types": "./src/knowledge/schema/SchemaLoader.ts",
       "import": "./src/knowledge/schema/SchemaLoader.ts"
+    },
+    "./schema/schemaValidator": {
+      "types": "./src/knowledge/schema/schemaValidator.ts",
+      "import": "./src/knowledge/schema/schemaValidator.ts"
+    },
+    "./schema/schemaValidator.js": {
+      "types": "./src/knowledge/schema/schemaValidator.ts",
+      "import": "./src/knowledge/schema/schemaValidator.ts"
     },
     "./search/SearchCache": {
       "types": "./src/knowledge/search/SearchCache.ts",

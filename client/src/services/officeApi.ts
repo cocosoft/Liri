@@ -33,6 +33,7 @@ export const officeApi = {
       dpi?: number;
       sheet?: string;
       range?: string;
+      pages?: string;
     } = {},
   ) => {
     const q = new URLSearchParams();
@@ -42,16 +43,19 @@ export const officeApi = {
     if (params.dpi !== undefined) q.set("dpi", String(params.dpi));
     if (params.sheet) q.set("sheet", params.sheet);
     if (params.range) q.set("range", params.range);
+    if (params.pages) q.set("pages", params.pages);
     return http.get<Blob>(`${ENDPOINTS.doc.export}?${q.toString()}`, {
       timeout: 120000,
       responseType: "blob",
     });
   },
 
-  /** 打印：内联返回 PDF Blob（与导出 PDF 同源） */
-  printDoc: (file: string) =>
+  /** 打印：内联返回 PDF Blob（与导出 PDF 同源；可传 pages 页范围切片） */
+  printDoc: (file: string, options: { pages?: string } = {}) =>
     http.get<Blob>(
-      `${ENDPOINTS.doc.print}?file=${encodeURIComponent(file)}`,
+      `${ENDPOINTS.doc.print}?file=${encodeURIComponent(file)}${
+        options.pages ? `&pages=${encodeURIComponent(options.pages)}` : ""
+      }`,
       {
         timeout: 120000,
         responseType: "blob",

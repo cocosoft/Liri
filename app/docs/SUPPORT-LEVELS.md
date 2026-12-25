@@ -118,7 +118,7 @@
 | `mcp_tool` | core | `app/tests/mcp/mcpToolRegistrationPath.test.ts`（测试文件名） | external · pass |
 | `monitor` | core | `app/tests/knowledge/monitorMetricsRotation.test.ts`（测试文件名） | write · pass |
 | `music` | community | —（无专属测试） | write · pass |
-| `notebook` | core | `app/tests/tools/notebook.test.ts`（测试文件名） | write · pass |
+| `notebook` | core | `app/tests/http/notebookHandlers.security.test.ts`（测试文件名） | write · pass |
 | `pdf` | core | `app/tests/infra/pdfRenderTempCleanup.test.ts`（测试文件名） | read · pass |
 | `plan` | core | `app/tests/core/planDrivenLoop.test.ts`（测试文件名） | write · pass |
 | `powershell` | core | `app/tests/tools/powerShellGateRegistry.test.ts`（测试文件名） | shell · pass |

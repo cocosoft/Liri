@@ -46,6 +46,7 @@ import {
   renderDocument,
 } from './renderService';
 import { DocumentRenderError } from './renderErrors';
+import { buildPdfFromJpegPages } from './pdfRasterSlicer';
 import {
   convertWordToPdfWithCom,
   isWordComSupportedFormat,
@@ -569,6 +570,11 @@ export interface ExportOfficeDocumentOptions extends OfficeExportOptions {
   sheet?: string;
   /** xlsx/png 指定 A1 区域（与 sheet 同时使用） */
   range?: string;
+  /**
+   * 仅 PDF 导出/打印：页范围（如 "1-3" / "1,4,7-9" / "all"）。
+   * 指定后仅输出所选页；切片按页栅格化为 JPEG 后组装 PDF（见 pdfRasterSlicer）。
+   */
+  pages?: string;
 }
 
 export interface OfficeDocumentExportResult {
@@ -753,6 +759,47 @@ function exportWorkbookSheetAsCsv(
   );
 }
 
+/** 按页范围切片的单次页数上限（栅格化产物内存/耗时上限） */
+const MAX_PRINT_SLICE_PAGES = 100;
+
+function isSliceAllPages(spec: string | undefined): boolean {
+  const raw = spec?.trim().toLowerCase() ?? '';
+  return raw === '' || raw === 'all' || raw === '*';
+}
+
+/**
+ * 按页范围切片 PDF：逐页渲染为 JPEG 后组装为新的 PDF。
+ * 仅包含所选页；输出为栅格化页面（文字不可选中），版面与打印件一致。
+ */
+async function slicePdfByPageRange(
+  pdfPath: string,
+  pagesSpec: string,
+  options: ExportOfficeDocumentOptions
+): Promise<{ content: Buffer; pageCount: number }> {
+  const dpi = options.dpi ?? DEFAULT_DOCUMENT_RENDER_DPI;
+  const rendered = await renderDocument(pdfPath, {
+    pageRange: pagesSpec,
+    dpi,
+    format: 'jpeg',
+    maxPages: MAX_PRINT_SLICE_PAGES,
+    ...(options.timeoutMs !== undefined
+      ? { timeoutMs: options.timeoutMs }
+      : {}),
+    ...(options.sofficePath !== undefined
+      ? { sofficePath: options.sofficePath }
+      : {}),
+    ...(options.runner ? { runner: options.runner } : {}),
+    ...(options.kit !== undefined ? { kit: options.kit } : {}),
+    ...(options.kitRunner ? { kitRunner: options.kitRunner } : {}),
+    ...(options.wordComRunner ? { wordComRunner: options.wordComRunner } : {}),
+  });
+  const pages = rendered.pages.map((page) => ({
+    jpeg: readFileSync(page.imagePath),
+    dpi,
+  }));
+  return { content: buildPdfFromJpegPages(pages), pageCount: pages.length };
+}
+
 /**
  * 统一 Office 导出入口（打印/预览/导出共用）。
  * - pdf：Office → PDF（Kit → soffice → Word COM）；PDF 输入原样返回；
@@ -786,9 +833,25 @@ export async function exportOfficeDocument(
   const contentType = EXPORT_CONTENT_TYPES[format];
 
   if (format === 'pdf') {
+    const pagesSpec = options.pages?.trim();
     if (ext === '.pdf') {
-      const content = readFileSync(inputPath);
-      return { format, fileName, contentType, content, bytes: content.length };
+      if (isSliceAllPages(pagesSpec)) {
+        const content = readFileSync(inputPath);
+        return { format, fileName, contentType, content, bytes: content.length };
+      }
+      const sliced = await slicePdfByPageRange(
+        inputPath,
+        pagesSpec!,
+        options
+      );
+      return {
+        format,
+        fileName,
+        contentType,
+        content: sliced.content,
+        bytes: sliced.content.length,
+        pageCount: sliced.pageCount,
+      };
     }
     if (!OFFICE_FORMATS.has(ext)) {
       throw new DocumentRenderError(
@@ -808,6 +871,22 @@ export async function exportOfficeDocument(
         );
       }
       const missingFonts = source.missingFonts ?? [];
+      if (!isSliceAllPages(pagesSpec)) {
+        const sliced = await slicePdfByPageRange(
+          source.pdfPath,
+          pagesSpec!,
+          options
+        );
+        return {
+          format,
+          fileName,
+          contentType,
+          content: sliced.content,
+          bytes: sliced.content.length,
+          pageCount: sliced.pageCount,
+          ...(missingFonts.length > 0 ? { missingFonts } : {}),
+        };
+      }
       return {
         format,
         fileName,

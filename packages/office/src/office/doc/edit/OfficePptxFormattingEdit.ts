@@ -3,7 +3,8 @@
  * - op=format_shape path=/slide[N]/shape[M]
  * - 文本：bold / italic / underline / font_size / color / font_name / alignment；
  * - 外观：fill_color（#RGB/#RRGGBB 或 none）/ line_color（同）/ line_width（磅，需配合 line_color）/
- *   line_dash / text_anchor / shadow（布尔）/ shadow_color（#RGB/#RRGGBB）；
+ *   line_dash / text_anchor / shadow（布尔）/ shadow_color（#RGB/#RRGGBB）/
+ *   fill_transparency / line_transparency（0–100 百分比）；
  * - 变换：x / y / width / height（位置尺寸）、rotation（度）/ flip_h / flip_v。
  */
 import { ZipArchive } from '@openliri/infra/media/doc/zipArchive';
@@ -13,6 +14,7 @@ import {
 } from './NativeOfficeEdit';
 import { removeChildTags, upsertChildInner } from './OfficeTextFormattingEdit';
 import {
+  getXmlAttr,
   removeXmlAttr,
   rewriteZipEntry,
   setXmlAttr,
@@ -49,6 +51,8 @@ interface PptxShapeFormatSpec {
   textAnchor?: 'top' | 'middle' | 'bottom';
   shadow?: boolean;
   shadowColor?: string;
+  fillTransparencyPercent?: number;
+  lineTransparencyPercent?: number;
 }
 
 const A_RPR_ORDER = [
@@ -183,6 +187,52 @@ function parsePptxLengthEmu(
   };
 }
 
+function parseTransparencyPercent(
+  raw: unknown,
+  key: string
+): { ok: true; value: number | undefined } | { ok: false; reason: string } {
+  if (raw === undefined) return { ok: true, value: undefined };
+  const value =
+    typeof raw === 'number'
+      ? raw
+      : typeof raw === 'string' && raw.trim() !== ''
+        ? Number(raw.trim())
+        : NaN;
+  if (!Number.isFinite(value) || value < 0 || value > 100) {
+    return { ok: false, reason: `${key} 必须是 0–100 的数值（百分比）` };
+  }
+  return { ok: true, value };
+}
+
+function buildSolidFillXml(hex: string, transparencyPercent?: number): string {
+  if (transparencyPercent === undefined || transparencyPercent === 0) {
+    return `<a:solidFill><a:srgbClr val="${hex}"/></a:solidFill>`;
+  }
+  const alpha = String(Math.round((100 - transparencyPercent) * 1000));
+  return `<a:solidFill><a:srgbClr val="${hex}"><a:alpha val="${alpha}"/></a:srgbClr></a:solidFill>`;
+}
+
+function replaceSolidFillTransparency(
+  container: string,
+  transparencyPercent: number
+): { ok: true; xml: string } | { ok: false; reason: string } {
+  const range = findDirectChildTagRanges(container, 'a:solidFill')[0];
+  if (!range) return { ok: false, reason: '缺少 solidFill' };
+  const full = container.slice(range.start, range.end);
+  const srgbOpen = /<a:srgbClr\b[^>]*>/.exec(full)?.[0];
+  const hex = srgbOpen ? getXmlAttr(srgbOpen, 'val') : undefined;
+  if (!hex || !/^[0-9A-Fa-f]{6}$/.test(hex)) {
+    return { ok: false, reason: '缺少 srgbClr' };
+  }
+  return {
+    ok: true,
+    xml:
+      container.slice(0, range.start) +
+      buildSolidFillXml(hex.toUpperCase(), transparencyPercent) +
+      container.slice(range.end),
+  };
+}
+
 function parseFormatSpec(
   props: Record<string, unknown>
 ): { ok: true; spec: PptxShapeFormatSpec } | { ok: false; reason: string } {
@@ -293,6 +343,36 @@ function parseFormatSpec(
       };
     }
     spec.lineWidthEmu = Math.round(value * 12700);
+    any = true;
+  }
+  const fillTransparency = parseTransparencyPercent(
+    props.fill_transparency,
+    'fill_transparency'
+  );
+  if (!fillTransparency.ok) return fillTransparency;
+  if (fillTransparency.value !== undefined) {
+    if (spec.fillRemoved === true) {
+      return {
+        ok: false,
+        reason: 'fill_transparency 不能与 fill_color=none 同时使用',
+      };
+    }
+    spec.fillTransparencyPercent = fillTransparency.value;
+    any = true;
+  }
+  const lineTransparency = parseTransparencyPercent(
+    props.line_transparency,
+    'line_transparency'
+  );
+  if (!lineTransparency.ok) return lineTransparency;
+  if (lineTransparency.value !== undefined) {
+    if (spec.lineRemoved === true) {
+      return {
+        ok: false,
+        reason: 'line_transparency 不能与 line_color=none 同时使用',
+      };
+    }
+    spec.lineTransparencyPercent = lineTransparency.value;
     any = true;
   }
   if (props.x !== undefined) {
@@ -424,7 +504,7 @@ function parseFormatSpec(
     return {
       ok: false,
       reason:
-        'format_shape 至少需要提供 bold / italic / underline / font_size / color / font_name / alignment / fill_color / line_color / line_width / line_dash / text_anchor / x / y / width / height / rotation / flip_h / flip_v / shadow / shadow_color 之一',
+        'format_shape 至少需要提供 bold / italic / underline / font_size / color / font_name / alignment / fill_color / line_color / line_width / line_dash / text_anchor / fill_transparency / line_transparency / x / y / width / height / rotation / flip_h / flip_v / shadow / shadow_color 之一',
     };
   }
   return { ok: true, spec };
@@ -597,26 +677,46 @@ function applyPptxShapeStyle(
     ? ''
     : full.slice(open.length, full.lastIndexOf('</p:spPr>'));
 
-  if (spec.fillColor !== undefined || spec.fillRemoved === true) {
-    inner = removeDirectChildren(inner, SHAPE_FILL_TAGS);
-    const fillXml = spec.fillRemoved
-      ? '<a:noFill/>'
-      : `<a:solidFill><a:srgbClr val="${spec.fillColor}"/></a:solidFill>`;
-    inner = insertBeforeDirect(inner, fillXml, [
-      'a:ln',
-      'a:effectLst',
-      'a:effectDag',
-      'a:scene3d',
-      'a:sp3d',
-      'a:extLst',
-    ]);
+  if (
+    spec.fillColor !== undefined ||
+    spec.fillRemoved === true ||
+    spec.fillTransparencyPercent !== undefined
+  ) {
+    if (spec.fillColor === undefined && spec.fillRemoved !== true) {
+      const updatedFill = replaceSolidFillTransparency(
+        inner,
+        spec.fillTransparencyPercent!
+      );
+      if (!updatedFill.ok) {
+        return {
+          ok: false,
+          reason:
+            '设置 fill_transparency 需要已有纯色填充或同时提供 fill_color',
+        };
+      }
+      inner = updatedFill.xml;
+    } else {
+      inner = removeDirectChildren(inner, SHAPE_FILL_TAGS);
+      const fillXml = spec.fillRemoved
+        ? '<a:noFill/>'
+        : buildSolidFillXml(spec.fillColor!, spec.fillTransparencyPercent);
+      inner = insertBeforeDirect(inner, fillXml, [
+        'a:ln',
+        'a:effectLst',
+        'a:effectDag',
+        'a:scene3d',
+        'a:sp3d',
+        'a:extLst',
+      ]);
+    }
   }
 
   const hasLine =
     spec.lineColor !== undefined ||
     spec.lineRemoved === true ||
     spec.lineWidthEmu !== undefined ||
-    spec.lineDash !== undefined;
+    spec.lineDash !== undefined ||
+    spec.lineTransparencyPercent !== undefined;
   if (hasLine) {
     const lnRange = findDirectChildTagRanges(inner, 'a:ln')[0];
     if (lnRange) {
@@ -636,8 +736,21 @@ function applyPptxShapeStyle(
         lnInner = removeDirectChildren(lnInner, SHAPE_FILL_TAGS);
         const lineFill = spec.lineRemoved
           ? '<a:noFill/>'
-          : `<a:solidFill><a:srgbClr val="${spec.lineColor}"/></a:solidFill>`;
+          : buildSolidFillXml(spec.lineColor!, spec.lineTransparencyPercent);
         lnInner = lineFill + lnInner;
+      } else if (spec.lineTransparencyPercent !== undefined) {
+        const updatedLineFill = replaceSolidFillTransparency(
+          lnInner,
+          spec.lineTransparencyPercent
+        );
+        if (!updatedLineFill.ok) {
+          return {
+            ok: false,
+            reason:
+              '设置 line_transparency 需要已有纯色轮廓或同时提供 line_color',
+          };
+        }
+        lnInner = updatedLineFill.xml;
       }
       if (spec.lineDash !== undefined) {
         lnInner = removeDirectChildren(lnInner, ['a:prstDash']);
@@ -654,6 +767,15 @@ function applyPptxShapeStyle(
         `${lnOpen}${lnInner}</a:ln>` +
         inner.slice(lnRange.end);
     } else if (
+      spec.lineTransparencyPercent !== undefined &&
+      spec.lineColor === undefined &&
+      spec.lineRemoved !== true
+    ) {
+      return {
+        ok: false,
+        reason: '设置 line_transparency 需要已有纯色轮廓或同时提供 line_color',
+      };
+    } else if (
       spec.lineRemoved ||
       spec.lineColor !== undefined ||
       spec.lineDash !== undefined
@@ -664,7 +786,7 @@ function applyPptxShapeStyle(
         spec.lineRemoved || spec.lineColor !== undefined
           ? spec.lineRemoved
             ? '<a:noFill/>'
-            : `<a:solidFill><a:srgbClr val="${spec.lineColor}"/></a:solidFill>`
+            : buildSolidFillXml(spec.lineColor!, spec.lineTransparencyPercent)
           : '';
       const dashXml =
         spec.lineDash !== undefined
@@ -875,7 +997,9 @@ export function formatPptxShape(
       spec.flipH !== undefined ||
       spec.flipV !== undefined ||
       spec.shadow !== undefined ||
-      spec.shadowColor !== undefined;
+      spec.shadowColor !== undefined ||
+      spec.fillTransparencyPercent !== undefined ||
+      spec.lineTransparencyPercent !== undefined;
     const needsTextBody =
       hasTextFormat ||
       spec.alignment !== undefined ||

@@ -314,6 +314,32 @@ const PARAGRAPH_FORMAT_FIELDS: FieldDef[] = [
     placeholder: "#RRGGBB 或 none",
   },
   {
+    name: "paragraph_border_style",
+    labelKey: "office.editFieldBorderStyle",
+    labelDefault: "边框样式",
+    type: "select",
+    options: selectOptions([
+      ["", "保持不变"],
+      ["single", "单线"],
+      ["double", "双线"],
+      ["dashed", "虚线"],
+      ["dotted", "点线"],
+      ["none", "无边框"],
+    ]),
+  },
+  {
+    name: "paragraph_border_color",
+    labelKey: "office.editFieldBorderColor",
+    labelDefault: "边框颜色",
+    placeholder: "#RRGGBB",
+  },
+  {
+    name: "paragraph_border_size",
+    labelKey: "office.editFieldBorderSize",
+    labelDefault: "边框粗细（磅）",
+    type: "number",
+  },
+  {
     name: "page_break_before",
     labelKey: "office.editFieldPageBreakBefore",
     labelDefault: "段前分页",
@@ -418,6 +444,13 @@ const FORMAT_CELLS_FIELDS: FieldDef[] = [
   RANGE_FIELD,
   ...FONT_FIELDS,
   {
+    name: "strike",
+    labelKey: "office.editFieldStrike",
+    labelDefault: "删除线",
+    type: "boolean",
+    options: BOOL_OPTIONS,
+  },
+  {
     name: "font_color",
     labelKey: "office.editFieldFontColor",
     labelDefault: "文字颜色",
@@ -461,6 +494,12 @@ const FORMAT_CELLS_FIELDS: FieldDef[] = [
     labelDefault: "自动换行",
     type: "boolean",
     options: BOOL_OPTIONS,
+  },
+  {
+    name: "text_rotation",
+    labelKey: "office.editFieldTextRotation",
+    labelDefault: "文字旋转（0–180°）",
+    type: "number",
   },
   {
     name: "number_format",
@@ -641,6 +680,18 @@ const FORMAT_SHAPE_FIELDS: FieldDef[] = [
     name: "line_width",
     labelKey: "office.editFieldLineWidth",
     labelDefault: "轮廓宽度（磅）",
+    type: "number",
+  },
+  {
+    name: "fill_transparency",
+    labelKey: "office.editFieldFillTransparency",
+    labelDefault: "填充透明度（0–100%）",
+    type: "number",
+  },
+  {
+    name: "line_transparency",
+    labelKey: "office.editFieldLineTransparency",
+    labelDefault: "轮廓透明度（0–100%）",
     type: "number",
   },
   {

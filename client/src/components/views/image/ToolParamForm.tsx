@@ -13,8 +13,8 @@ export interface ToolParam {
   descriptionKey: string;
   required: boolean;
   default?: unknown;
-  /** 条件显示：仅当指定字段匹配指定值时显示此参数 */
-  dependsOn?: { field: string; value: string };
+  /** 条件显示：仅当指定字段匹配指定值（或其中之一）时显示此参数 */
+  dependsOn?: { field: string; value: string | string[] };
   /** 条件隐藏：当指定字段匹配指定值时隐藏且不参与必填校验（如 diagnostics 不需要 inputPath） */
   hideWhen?: { field: string; value: string };
 }
@@ -148,11 +148,12 @@ export default function ToolParamForm({
         ) {
           return null;
         }
-        // 条件显示：检查 dependsOn
+        // 条件显示：检查 dependsOn（支持单值/多值）
         if (param.dependsOn) {
           const { field, value } = param.dependsOn;
           const fieldValue = values[field];
-          if (fieldValue !== value) return null;
+          const allowed = Array.isArray(value) ? value : [value];
+          if (!allowed.includes(String(fieldValue ?? ""))) return null;
         }
 
         const value = values[param.name];
@@ -206,7 +207,9 @@ export default function ToolParamForm({
                 <option value="">-- {t("image.selectOption")} --</option>
                 {param.enum.map((opt) => (
                   <option key={opt} value={opt}>
-                    {opt}
+                    {param.name === "action"
+                      ? t(`image.actionValues.${opt}`, { defaultValue: opt })
+                      : opt}
                   </option>
                 ))}
               </select>

@@ -187,4 +187,46 @@ describe('视觉能力域边界（R49）', () => {
       'video_analysis: "tool.name.video_analysis"'
     );
   });
+
+  it('基础能力补齐：依赖条件/诊断入口/媒体图片分析/动作文案', () => {
+    const registry = read(
+      'client/src/components/views/image/toolRegistry.ts'
+    );
+    expect(registry).toContain('value: ["compare", "similarity"]');
+    expect(registry).toContain('value: ["vision", "full"]');
+    expect(registry).toContain('hideWhen: { field: "action", value: "diagnostics" }');
+
+    const zh = read('client/src/i18n/locales/zh/settings.ts');
+    const en = read('client/src/i18n/locales/en/settings.ts');
+    for (const action of [
+      'metadata',
+      'colors',
+      'content',
+      'compare',
+      'full',
+      'vision',
+      'ocr',
+      'objects',
+      'similarity',
+      'segment',
+      'depth',
+      'pdf',
+      'diagnostics',
+    ]) {
+      expect(zh).toMatch(new RegExp(`\\b${action}:`));
+      expect(en).toMatch(new RegExp(`\\b${action}:`));
+    }
+    expect(zh).toContain('diagnosticsRun:');
+    expect(en).toContain('diagnosticsRun:');
+
+    expect(read('client/src/components/views/ImagePage.tsx')).toContain(
+      'handleDiagnostics'
+    );
+    expect(
+      read('client/src/components/views/image/useImageToolExecution.ts')
+    ).toContain('getVisionDiagnostics');
+    expect(read('client/src/components/views/MediaPage.tsx')).toContain(
+      'handleAnalyzeImage'
+    );
+  });
 });

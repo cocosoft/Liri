@@ -1267,6 +1267,10 @@ data: {"type":"done","result":{...}}
 | GET | `/v1/sessions/search/events?q=&types=&kinds=&surface=&limit=&cursor=&moduleType=&includeArchived=` | 跨会话结构化事件搜索：默认排除归档会话（`includeArchived=true` 纳入）；响应 `{ hits[], total, nextCursor?, revision, staleCursor?, searchedSessions, filteredSessions, truncated, truncationReasons }`；cursor 绑定语料 revision，revision 变化时重置首页并返回 `staleCursor=true`；命中项额外带 `sessionId/sessionTitle?/surface`；`surface` 可传 `current,shadowed,log-only` 过滤（不传默认 current+shadowed）；复用逐会话持久化索引快照 |
 | GET | `/v1/sessions/{id}/events/search?q=&types=&kinds=&surface=&limit=&cursor=` | 全日志结构化事件搜索：`{ hits[], total, nextCursor?, eventRevision }`；`q` 必填、`limit` 1–100（默认 20）、`kinds` 支持 `message/tool`；`surface` 支持 `current/shadowed/log-only` 过滤（不传默认 current+shadowed，log-only 需显式指定）；每条命中含精确 `seq/type/time/surface/snippet/score` |
 | GET | `/v1/sessions/{id}/events/{seq}/trace` | 事件关系追踪：`{ seq, type, sourceEventSeqs[], derivedEventSeqs[], shadowedBy[], replacedEventSeqs[], replacedBy?, replacementChain[] }`；seq 非法 400、会话/事件不存在 404；只读派生，不写事件 |
+| PATCH | `/v1/sessions/{id}/input-queue/{inputId}` | 编辑 queued 输入 `{text}`（仅 queued 可编辑；404/409；落盘 `context/steering operation=update`） |
+| POST | `/v1/sessions/{id}/input-queue/reorder` | 重排 queued 输入 `{inputIds[]}`（必须覆盖全部 queued 且不重复；落盘 operation=reorder + order） |
+| POST | `/v1/sessions/{id}/input-queue/{inputId}/start` | 提前开始 queued 输入（运行中提升到队首；空闲时唤醒会话并标记 admitted） |
+| DELETE | `/v1/sessions/{id}/input-queue/{inputId}` | 取消 queued 输入（同 `/steer/{inputId}` 取消语义） |
 | GET | `/v1/sessions/{id}/attachments?type=&limit=&cursor=` | 线程级附件列表：`{ items[], total, nextCursor? }`；按 type/identityKey 排序稳定分页；损坏 metadata 条目安全忽略 |
 | PUT | `/v1/sessions/{id}/attachments` | upsert 附件（body `{type, identityKey, payload, expectedMetadataRevision?}`；payload JSON 对象 ≤16KB；type ≤64、identityKey ≤128 字符；返回 `{attachment, created}`）；乐观并发冲突 409 `SESSION_METADATA_CONFLICT` |
 | DELETE | `/v1/sessions/{id}/attachments/{type}/{identityKey}` | 删除附件（幂等；返回 `{removed}`）；乐观并发冲突 409 |

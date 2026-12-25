@@ -67,6 +67,8 @@ export class DreamGrowthTracker {
   private interactionCount = 0;
   /** 已计入成长的梦境任务 ID（幂等键；最近 100 条） */
   private processedDreamTaskIds: string[] = [];
+  /** 已计入成长的任务 ID（幂等键；最近 100 条） */
+  private processedTaskIds: string[] = [];
 
   private initPromise: Promise<void> | null = null;
   /** 合并写盘：同一时间只跑一个写循环，循环内按最新状态落盘 */
@@ -99,6 +101,7 @@ export class DreamGrowthTracker {
     this.experience = state.experience;
     this.interactionCount = state.interactionCount;
     this.processedDreamTaskIds = [...(state.processedDreamTaskIds ?? [])];
+    this.processedTaskIds = [...(state.processedTaskIds ?? [])];
     logger.info('成长状态已加载', {
       totalCompleted: this.totalCompleted,
       totalSessions: this.totalSessions,
@@ -141,6 +144,7 @@ export class DreamGrowthTracker {
       experience: this.experience,
       interactionCount: this.interactionCount,
       processedDreamTaskIds: [...this.processedDreamTaskIds],
+      processedTaskIds: [...this.processedTaskIds],
     };
   }
 
@@ -254,14 +258,33 @@ export class DreamGrowthTracker {
    * @param source 任务来源模块（cron / daemon / local_bash 等）
    * @param exp    本次任务获得的经验值
    */
-  async recordTaskCompletion(source: string, exp: number): Promise<void> {
+  async recordTaskCompletion(
+    source: string,
+    exp: number,
+    taskId?: string
+  ): Promise<boolean> {
     void source;
     await this.init();
+    // 幂等：同一任务完成事件重复投递只计一次（最近 100 个 taskId）
+    if (taskId && this.processedTaskIds.includes(taskId)) {
+      logger.debug('重复的任务完成事件已忽略', { taskId });
+      return false;
+    }
+    if (taskId) {
+      this.processedTaskIds.push(taskId);
+      if (this.processedTaskIds.length > 100) {
+        this.processedTaskIds.splice(
+          0,
+          this.processedTaskIds.length - 100
+        );
+      }
+    }
     this.taskCompletionCount++;
     this.totalTaskExp += exp;
     this.experience += exp;
     await this.persist();
     this.emitGrowth('task');
+    return true;
   }
 
   /**
@@ -641,8 +664,12 @@ export function initBuddyTaskGrowthIntegration(
         return;
       }
 
+      const taskId =
+        typeof payload.taskId === 'string' && payload.taskId.length > 0
+          ? payload.taskId
+          : undefined;
       void tracker
-        .recordTaskCompletion(resolved.source, resolved.exp)
+        .recordTaskCompletion(resolved.source, resolved.exp, taskId)
         .catch((error) => {
           logger.error('记录任务成长失败', {
             error: String(error),

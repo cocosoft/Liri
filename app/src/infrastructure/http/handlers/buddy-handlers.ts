@@ -423,18 +423,29 @@ export async function handleGetBackgroundStatus(
     // 改为读梦境周期（数据库真相源，与 /v1/memory/dream/cycles 同源）。
     const dreamData = (await getCoreAPI().queryDreamCycles({ limit: 500 })) as {
       cycles?: DreamCycleRow[];
-      stats?: { completed?: number; failed?: number };
+      stats?: {
+        completed?: number;
+        failed?: number;
+        totalSessions?: number;
+        totalInsights?: number;
+      };
     };
     const cycles = dreamData.cycles ?? [];
     const lastDreamAt = cycles.reduce<number | null>((max, c) => {
       const t = c.completedAt ?? c.startedAt;
       return max === null || t > max ? t : max;
     }, null);
+    const statNumber = (value: unknown): number | undefined =>
+      typeof value === 'number' && Number.isFinite(value) ? value : undefined;
     const dreamStats = {
       totalCompleted: dreamData.stats?.completed ?? 0,
       totalFailed: dreamData.stats?.failed ?? 0,
-      totalSessions: cycles.reduce((n, c) => n + (c.sessionsProcessed ?? 0), 0),
-      totalInsights: cycles.reduce((n, c) => n + (c.insights?.length ?? 0), 0),
+      totalSessions:
+        statNumber(dreamData.stats?.totalSessions) ??
+        cycles.reduce((n, c) => n + (c.sessionsProcessed ?? 0), 0),
+      totalInsights:
+        statNumber(dreamData.stats?.totalInsights) ??
+        cycles.reduce((n, c) => n + (c.insights?.length ?? 0), 0),
       lastDreamAt,
     };
     // 最近执行（UI 只消费 id / summary / timestamp）

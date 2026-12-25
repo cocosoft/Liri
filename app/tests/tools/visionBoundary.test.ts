@@ -193,7 +193,7 @@ describe('视觉能力域边界（R49）', () => {
       'client/src/components/views/image/toolRegistry.ts'
     );
     expect(registry).toContain('value: ["compare", "similarity"]');
-    expect(registry).toContain('value: ["vision", "full"]');
+    expect(registry).toContain('"vision", "full", "pdf"');
     expect(registry).toContain('hideWhen: { field: "action", value: "diagnostics" }');
 
     const zh = read('client/src/i18n/locales/zh/settings.ts');

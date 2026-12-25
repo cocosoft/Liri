@@ -166,8 +166,11 @@ export const TOOL_REGISTRY: Record<string, ToolRegistration> = {
           type: "string",
           descriptionKey: "image.visionPrompt",
           required: false,
-          // full 也支持附 prompt 做视觉描述（后端 data.description）
-          dependsOn: { field: "action", value: ["vision", "full"] },
+          // full / pdf 也支持附 prompt 做视觉描述/文字提取
+          dependsOn: {
+            field: "action",
+            value: ["vision", "full", "pdf"],
+          },
         },
         {
           name: "languages",

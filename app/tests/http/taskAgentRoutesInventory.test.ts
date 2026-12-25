@@ -16,10 +16,21 @@ const ROUTES = readFileSync(
   ),
   'utf8'
 );
+const VOICE_ROUTES = readFileSync(
+  new URL(
+    '../../src/infrastructure/http/handlers/routes/voice-routes.ts',
+    import.meta.url
+  ),
+  'utf8'
+);
 
-const at = (needle: string) => ROUTES.indexOf(needle);
-const countCalls = (handler: string) =>
-  ROUTES.split(`await ${handler}(`).length - 1;
+const at = (needle: string, src: string = ROUTES) => src.indexOf(needle);
+const countCalls = (handler: string, src: string = ROUTES) =>
+  src.split(`await ${handler}(`).length - 1;
+const sourceFor = (section: string): string =>
+  section === 'dispatchVoiceRoutes' || section === 'dispatchTtsRoutes'
+    ? VOICE_ROUTES
+    : ROUTES;
 
 /** 各段 handler（与匹配顺序一致） */
 const GROUPS: ReadonlyArray<{
@@ -93,9 +104,9 @@ const GROUPS: ReadonlyArray<{
 
 describe('task-agent 路由清单', () => {
   it('每个 handler 各调用一次（无遗漏、无重复注册）', () => {
-    for (const { handlers } of GROUPS) {
+    for (const { section, handlers } of GROUPS) {
       for (const handler of handlers) {
-        expect(countCalls(handler)).toBe(1);
+        expect(countCalls(handler, sourceFor(section))).toBe(1);
       }
     }
   });
@@ -109,8 +120,9 @@ describe('task-agent 路由清单', () => {
   });
 
   it('段内 handler 顺序与匹配顺序一致', () => {
-    for (const { handlers } of GROUPS) {
-      const positions = handlers.map((h) => at(`await ${h}(`));
+    for (const { section, handlers } of GROUPS) {
+      const src = sourceFor(section);
+      const positions = handlers.map((h) => at(`await ${h}(`, src));
       for (let i = 1; i < positions.length; i++) {
         expect(positions[i]).toBeGreaterThan(positions[i - 1]!);
       }
@@ -134,9 +146,15 @@ describe('task-agent 路由清单', () => {
   });
 
   it('personas 的精确 GET 先于泛匹配 ([^/]+)', () => {
-    const specificDefault = at("url === '/v1/tts/personas/default'");
-    const specificBindings = at("url === '/v1/tts/personas/bindings'");
-    const generic = at('/^\\/v1\\/tts\\/personas\\/([^/]+)$/');
+    const specificDefault = at(
+      "url === '/v1/tts/personas/default'",
+      VOICE_ROUTES
+    );
+    const specificBindings = at(
+      "url === '/v1/tts/personas/bindings'",
+      VOICE_ROUTES
+    );
+    const generic = at('/^\\/v1\\/tts\\/personas\\/([^/]+)$/', VOICE_ROUTES);
     expect(specificDefault).toBeGreaterThan(-1);
     expect(specificBindings).toBeGreaterThan(-1);
     expect(generic).toBeGreaterThan(-1);
@@ -145,8 +163,13 @@ describe('task-agent 路由清单', () => {
   });
 
   it('每段与主函数都以 return false 兜底（未匹配不得吞请求）', () => {
-    // 四个分段函数体 + 主函数体各一处兜底
-    expect(ROUTES.split('  return false;\n}').length - 1).toBe(5);
+    // 四段分发（任务/Agent 在 task-agent-routes，Voice/TTS 在 voice-routes）+ 主函数各一处兜底
+    expect(
+      ROUTES.split('  return false;\n}').length -
+        1 +
+        (VOICE_ROUTES.split('  return false;\n}').length - 1)
+    ).toBe(5);
     expect(ROUTES.trimEnd().endsWith('return false;\n}')).toBe(true);
+    expect(VOICE_ROUTES.trimEnd().endsWith('return false;\n}')).toBe(true);
   });
 });

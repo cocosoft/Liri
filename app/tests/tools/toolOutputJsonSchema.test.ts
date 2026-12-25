@@ -1178,7 +1178,15 @@ describe('第十四批工具出参结构（U-03）', () => {
     {
       name: 'sessions',
       tool: new SessionsTool(),
-      keys: ['action', 'filtered', 'history', 'sessionId', 'sessions', 'total'],
+      keys: [
+        'action',
+        'filtered',
+        'history',
+        'sessionId',
+        'sessions',
+        'total',
+        'truncated',
+      ],
     },
     {
       name: 'sessions_yield',

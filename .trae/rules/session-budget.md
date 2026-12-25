@@ -90,7 +90,7 @@
    (Get-Content "$env:TEMP\commit.log" -Raw).Length    # 计量：落盘字符数
    ```
 
-   门禁/测试同法：`bun run lint:x *> "$env:TEMP\gate.log"` + `-Tail 3`。
+   门禁/测试同法：`bun run lint *> "$env:TEMP\gate.log"` + `-Tail 3`。
    **禁止**把钩子全文（pre-commit 的 eslint warning + 架构合规报告）带进对话。
 2. 台账与长行文件**只用短行锚点编辑**（`old_string` 取 1 行、`new_string` ≤300 字符）。
 3. 事实收集**一次聚合**（单条命令输出多指标），禁止 N 条分散 grep。

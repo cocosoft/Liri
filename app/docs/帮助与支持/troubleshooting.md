@@ -29,8 +29,8 @@ bun install --force
 
 **解决方案**:
 ```bash
-# 验证 JSON 配置
-bun run validate-config
+# 验证 JSON 配置（将 config.json 替换为实际路径）
+node -e "JSON.parse(require('fs').readFileSync('config.json','utf8'))"
 
 # 检查必需的配置项
 /config show

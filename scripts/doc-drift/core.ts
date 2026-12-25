@@ -284,12 +284,14 @@ export interface DocDriftBaseline {
   version: 1;
   links: LinkViolation[];
   commands: CommandViolation[];
+  /** 工具文档覆盖度棘轮：存量未文档化工具名；新增工具必须先写 TOOLS.md 标题。 */
+  toolsUndocumented: string[];
 }
 
 export function loadBaseline(root: string = REPO_ROOT): DocDriftBaseline {
   const path = join(root, '.trae', 'architecture', 'doc-drift-baseline.json');
   if (!isFile(path)) {
-    return { version: 1, links: [], commands: [] };
+    return { version: 1, links: [], commands: [], toolsUndocumented: [] };
   }
   try {
     const parsed = JSON.parse(
@@ -299,6 +301,9 @@ export function loadBaseline(root: string = REPO_ROOT): DocDriftBaseline {
       version: 1,
       links: Array.isArray(parsed.links) ? parsed.links : [],
       commands: Array.isArray(parsed.commands) ? parsed.commands : [],
+      toolsUndocumented: Array.isArray(parsed.toolsUndocumented)
+        ? parsed.toolsUndocumented
+        : [],
     };
   } catch (err) {
     throw new Error(`doc-drift baseline 解析失败: ${String(err)}`);
@@ -317,6 +322,7 @@ export function writeBaseline(root: string, baseline: DocDriftBaseline): void {
       (a, b) =>
         a.file.localeCompare(b.file) || a.command.localeCompare(b.command)
     ),
+    toolsUndocumented: [...new Set(baseline.toolsUndocumented)].sort(),
   };
   writeFileSync(path, `${JSON.stringify(sorted, null, 2)}\n`, 'utf8');
 }

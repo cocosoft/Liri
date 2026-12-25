@@ -352,7 +352,7 @@ bun run service:stop      # Stop the service
 bun run service:restart   # Restart the service
 bun run service:status    # Show status
 bun run service:uninstall # Uninstall the service
-bun run service:dev       # Dev mode (runs bun run directly, no build)
+bun run service:dev       # Dev mode (runs source directly, no build)
 ```
 
 > After deployment as a service, Liri keeps running in the background and interacts with you through configured messaging channels (Telegram, Discord, WeChat, etc.).

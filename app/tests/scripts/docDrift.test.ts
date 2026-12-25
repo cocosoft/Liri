@@ -167,7 +167,16 @@ describe('doc-drift：配置文档检查', () => {
 });
 
 describe('doc-drift：工具文档检查', () => {
-  it('文档标题引用不存在的工具时失败', () => {
+  it('文档标题引用不存在的工具时失败；覆盖度棘轮只拦新增未文档化工具', () => {
+    write(
+      '.trae/architecture/doc-drift-baseline.json',
+      JSON.stringify({
+        version: 1,
+        links: [],
+        commands: [],
+        toolsUndocumented: ['bash', 'task_list'],
+      })
+    );
     write(
       'packages/infra/src/constants/toolNames.generated.ts',
       "export const TOOL_NAMES = ['file_read', 'bash', 'task_list'] as const;\n"
@@ -182,6 +191,12 @@ describe('doc-drift：工具文档检查', () => {
       "export const TOOL_NAMES = ['file_read', 'bash', 'task_list', 'file_edit'] as const;\n"
     );
     expect(runTools(root)).toBe(0);
+
+    write(
+      'packages/infra/src/constants/toolNames.generated.ts',
+      "export const TOOL_NAMES = ['file_read', 'bash', 'task_list', 'file_edit', 'new_tool'] as const;\n"
+    );
+    expect(runTools(root)).toBe(1);
 
     write('app/docs/TOOLS.md', '### file_read - 读\n### GhostTool - 不存在\n');
     expect(runTools(root)).toBe(1);

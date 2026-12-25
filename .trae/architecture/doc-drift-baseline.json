@@ -796,14 +796,6 @@
   ],
   "commands": [
     {
-      "file": ".trae/rules/architecture-compliance.md",
-      "command": "bun run tsc"
-    },
-    {
-      "file": ".trae/rules/session-budget.md",
-      "command": "bun run lint:x"
-    },
-    {
       "file": ".trae/specs/knowledge-retrieval-real-corpus-benchmark.md",
       "command": "bun run src/knowledge/__tests__/benchmark-baseline.ts"
     },
@@ -814,46 +806,70 @@
     {
       "file": ".trae/specs/plan-do-mode.md",
       "command": "bun run verify:docs"
-    },
-    {
-      "file": "app/docs/安装部署/troubleshooting.md",
-      "command": "bun run clean"
-    },
-    {
-      "file": "app/docs/帮助与支持/faq.md",
-      "command": "bun run clean"
-    },
-    {
-      "file": "app/docs/帮助与支持/troubleshooting.md",
-      "command": "bun run validate-config"
-    },
-    {
-      "file": "app/docs/插件系统/building-plugins.md",
-      "command": "bun run pack"
-    },
-    {
-      "file": "app/docs/快速入门/upgrading.md",
-      "command": "bun run migrate"
-    },
-    {
-      "file": "app/docs/模块开发规范.md",
-      "command": "npm run check-dependencies"
-    },
-    {
-      "file": "app/docs/模块开发规范.md",
-      "command": "npm run lint-modules"
-    },
-    {
-      "file": "app/docs/模块开发规范.md",
-      "command": "npm run migrate-modules"
-    },
-    {
-      "file": "app/docs/模块开发规范.md",
-      "command": "npm run test-coverage"
-    },
-    {
-      "file": "README.md",
-      "command": "bun run directly"
     }
+  ],
+  "toolsUndocumented": [
+    "agents_list",
+    "audio_play",
+    "broadcast",
+    "browser",
+    "browser_vision",
+    "camera",
+    "canvas",
+    "channel",
+    "clipboard",
+    "code_analysis",
+    "code_run",
+    "config",
+    "create_project",
+    "cron",
+    "doc_generate",
+    "file_convert",
+    "http_probe",
+    "image",
+    "image_analysis",
+    "image_display",
+    "image_generate",
+    "image_svg_generate",
+    "kanban",
+    "knowledge_delete",
+    "knowledge_export",
+    "knowledge_import",
+    "knowledge_restore",
+    "knowledge_save",
+    "knowledge_search",
+    "knowledge_snapshots",
+    "knowledge_write",
+    "list_peers",
+    "lsp",
+    "mcp_auth",
+    "mcp_resource",
+    "mcp_tool",
+    "music",
+    "notebook",
+    "pdf",
+    "plan",
+    "powershell",
+    "read_project_file",
+    "recall_memory",
+    "repl",
+    "save_conversation",
+    "send_message",
+    "sessions",
+    "sessions_yield",
+    "skill_run",
+    "team_create",
+    "team_delete",
+    "tool_search",
+    "trace_recording",
+    "tts",
+    "tungsten",
+    "vfs",
+    "video",
+    "video_analysis",
+    "video_display",
+    "video_generate",
+    "worktree",
+    "write_project_file"
   ]
 }

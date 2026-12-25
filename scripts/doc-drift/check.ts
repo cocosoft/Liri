@@ -237,6 +237,37 @@ export function runConfig(root: string): number {
   return 0;
 }
 
+interface ToolCoverage {
+  names: Set<string>;
+  documented: Set<string>;
+  undocumented: string[];
+}
+
+function collectToolCoverage(root: string): ToolCoverage {
+  const namesPath = join(
+    root,
+    'packages/infra/src/constants/toolNames.generated.ts'
+  );
+  const docsPath = join(root, TOOLS_DOC);
+  const namesText = existsSync(namesPath)
+    ? readFileSync(namesPath, 'utf8')
+    : '';
+  const names = new Set(
+    [...namesText.matchAll(/'([a-z0-9_]+)'/g)].map((m) => m[1]!)
+  );
+  const docs = existsSync(docsPath) ? readFileSync(docsPath, 'utf8') : '';
+  const headings = [
+    ...docs.matchAll(/^###\s+([A-Za-z_][A-Za-z0-9_-]*)\b/gm),
+  ].map((m) => m[1]!);
+  const documented = new Set<string>();
+  for (const heading of headings) {
+    const mapped = TOOL_HEADING_ALIASES[heading] ?? heading;
+    if (names.has(heading) || names.has(mapped)) documented.add(mapped);
+  }
+  const undocumented = [...names].filter((n) => !documented.has(n)).sort();
+  return { names, documented, undocumented };
+}
+
 export function runTools(root: string): number {
   const errors: string[] = [];
   const namesPath = join(
@@ -251,23 +282,17 @@ export function runTools(root: string): number {
     errors.push(`缺少 ${TOOLS_DOC}`);
   }
   if (errors.length === 0) {
-    const namesText = readFileSync(namesPath, 'utf8');
-    const names = new Set(
-      [...namesText.matchAll(/'([a-z0-9_]+)'/g)].map((m) => m[1]!)
-    );
+    const { names, documented, undocumented } = collectToolCoverage(root);
     const docs = readFileSync(docsPath, 'utf8');
     const headings = [
       ...docs.matchAll(/^###\s+([A-Za-z_][A-Za-z0-9_-]*)\b/gm),
     ].map((m) => m[1]!);
-    const documented = new Set<string>();
     for (const heading of headings) {
       const mapped = TOOL_HEADING_ALIASES[heading] ?? heading;
       if (!names.has(heading) && !names.has(mapped)) {
         errors.push(
           `${TOOLS_DOC} 标题中的工具 \`${heading}\` 不在工具注册表（toolNames.generated.ts）`
         );
-      } else {
-        documented.add(mapped);
       }
     }
     for (const [alias, target] of Object.entries(TOOL_HEADING_ALIASES)) {
@@ -290,15 +315,24 @@ export function runTools(root: string): number {
         errors.push(`缺少 ${rel}`);
       }
     }
+    const baseline = loadBaseline(root);
+    const fresh = undocumented.filter(
+      (n) => !baseline.toolsUndocumented.includes(n)
+    );
+    if (fresh.length > 0) {
+      errors.push(
+        `新增工具未在 ${TOOLS_DOC} 编写标题（覆盖度棘轮）：${fresh.map((n) => `\`${n}\``).join(', ')}`
+      );
+    }
     console.log(
-      `ℹ️ 工具文档覆盖：${documented.size}/${names.size} 个工具在 ${TOOLS_DOC} 有标题（覆盖度仅报告，不阻断）`
+      `ℹ️ 工具文档覆盖：${documented.size}/${names.size} 个工具在 ${TOOLS_DOC} 有标题（未文档化 ${undocumented.length} 个，基线 ${baseline.toolsUndocumented.length} 个；新增工具须先写文档）`
     );
   }
   if (errors.length > 0) {
     printList('doc-tools 校验失败', errors);
     return 1;
   }
-  console.log('✅ 工具文档引用的工具名/链接有效');
+  console.log('✅ 工具文档引用的工具名/链接有效，覆盖度棘轮维持');
   return 0;
 }
 
@@ -397,9 +431,10 @@ function runBaseline(root: string, argv: string[]): number {
   const baseline = loadBaseline(root);
   baseline.links = collectBrokenLinks(root);
   baseline.commands = collectInvalidCommands(root);
+  baseline.toolsUndocumented = collectToolCoverage(root).undocumented;
   writeBaseline(root, baseline);
   console.log(
-    `✓ 已重生成 doc-drift 基线（links ${baseline.links.length} / commands ${baseline.commands.length}，理由：${reason}）`
+    `✓ 已重生成 doc-drift 基线（links ${baseline.links.length} / commands ${baseline.commands.length} / toolsUndocumented ${baseline.toolsUndocumented.length}，理由：${reason}）`
   );
   return 0;
 }

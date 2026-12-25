@@ -25,6 +25,11 @@ export interface ToolImageResultParams {
   deps: { imageContextService: ImageContextService };
   /** P2-5（2026-12-05）：本次工具执行 cwd（glob/FileSearch 未给 path 时的目录基准） */
   cwd?: string;
+  /**
+   * PTC 子调用（Phase 3）：只登记图像上下文/受管路径，不广播顶层媒体交付事件
+   * （避免子调用 id 生成幽灵工具卡）。缺省 true，顶层行为不变。
+   */
+  emitMediaEvent?: boolean;
 }
 
 export function registerImageToolResults(params: ToolImageResultParams): void {
@@ -60,10 +65,10 @@ export function registerImageToolResults(params: ToolImageResultParams): void {
   }
 
   if (
-    // A-4（2026-10-18）：媒体交付类工具改走角色集合；`create_project` 是该工具**自身契约**
+    params.emitMediaEvent !== false &&
+    (// A-4（2026-10-18）：媒体交付类工具改走角色集合；`create_project` 是该工具**自身契约**
     // （导航建议 + 会话关联），不属角色判定，保留显式比较。
-    isMediaOutputToolName(toolCall.name) ||
-    toolCall.name === 'create_project'
+    isMediaOutputToolName(toolCall.name) || toolCall.name === 'create_project')
   ) {
     eventNotificationService.emitCustomEvent('tool:completed', {
       toolName: toolCall.name,

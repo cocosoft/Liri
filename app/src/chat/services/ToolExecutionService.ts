@@ -1141,6 +1141,16 @@ export class ToolExecutionService {
     }
 
     const error = resolveToolFailureText(toolCall.name, toolResult as never);
+    // PTC 子调用：登记图像上下文/受管路径，但不广播顶层媒体交付事件（不回传 base64）
+    registerImageToolResults({
+      toolCall,
+      args,
+      resultData: toolResult.data as Record<string, unknown> | undefined,
+      hasError: Boolean(error),
+      deps: { imageContextService: this.deps.imageContextService },
+      cwd: cwdDecision.cwd,
+      emitMediaEvent: false,
+    });
     if (error) {
       const metadata = toolResult.metadata;
       const reason =

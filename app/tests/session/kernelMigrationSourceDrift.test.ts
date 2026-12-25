@@ -84,9 +84,12 @@ describe('迁移源文件并发漂移', () => {
     }
     expect(error).toBeInstanceOf(SessionFormatUnsupportedError);
     expect((error as SessionFormatUnsupportedError).kind).toBe(
-      SESSION_FORMAT_ERROR_KIND.sourceDrift,
+      SESSION_FORMAT_ERROR_KIND.sourceDrift
     );
-    expect(JSON.parse(readFileSync(join(sessionDir, 'format.json'), 'utf-8')).generation).toBe(1);
+    expect(
+      JSON.parse(readFileSync(join(sessionDir, 'format.json'), 'utf-8'))
+        .generation
+    ).toBe(1);
     expect(existsSync(join(sessionDir, 'events.v2.jsonl'))).toBe(false);
     // 原文件保留（包含外部追加内容），不被迁移覆盖
     expect(readFileSync(oldEventsPath, 'utf-8')).toBe(oldRaw + '\n');

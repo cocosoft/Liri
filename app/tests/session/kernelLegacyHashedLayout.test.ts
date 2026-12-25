@@ -31,7 +31,7 @@ function eventLine(
   seq: number,
   type: string,
   sessionId: string,
-  data: Record<string, unknown>,
+  data: Record<string, unknown>
 ) {
   return JSON.stringify({
     type,
@@ -69,12 +69,12 @@ describe('旧会话 hash 分桶布局兼容', () => {
           finishReason: 'stop',
         }),
       ].join('\n') + '\n',
-      'utf-8',
+      'utf-8'
     );
     writeFileSync(
       join(bDir, 'messages.jsonl'),
       `${JSON.stringify({ id: 'm1', role: 'user', content: 'hi', timestamp: 1 })}\n`,
-      'utf-8',
+      'utf-8'
     );
     const port = new JsonlSessionPersistence(join(root, 'kernel'));
     const inv = await inventoryLegacySessions({

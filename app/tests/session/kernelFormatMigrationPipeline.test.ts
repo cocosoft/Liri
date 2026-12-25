@@ -102,7 +102,7 @@ describe('Task 19 迁移管线与 manifest', () => {
         sessionId: 's-fmt',
         data: { content: 'more', messageId: 'u2' },
       })}\n`,
-      'utf-8',
+      'utf-8'
     );
     expect(await readAll()).toEqual([1, 2, 3, 4]);
     expect(migratedEventCalls).toBe(7);
@@ -152,7 +152,7 @@ describe('Task 19 迁移管线与 manifest', () => {
         eventCount: 3,
         checksum: sessionFormatManifestChecksum(generation, 3, 3),
       }),
-      'utf-8',
+      'utf-8'
     );
     await expect(port.verifyFormat('s-fmt')).resolves.toMatchObject({
       eventCount: 3,
@@ -167,10 +167,10 @@ describe('Task 19 迁移管线与 manifest', () => {
         eventCount: 3,
         checksum: 'tampered',
       }),
-      'utf-8',
+      'utf-8'
     );
     await expect(port.verifyFormat('s-fmt')).rejects.toBeInstanceOf(
-      SessionFormatUnsupportedError,
+      SessionFormatUnsupportedError
     );
   });
 
@@ -182,17 +182,17 @@ describe('Task 19 迁移管线与 manifest', () => {
     writeFileSync(
       join(sessionsRoot, 'hashA', 'session_a', 'events.jsonl'),
       '{}\n',
-      'utf-8',
+      'utf-8'
     );
     writeFileSync(
       join(sessionsRoot, 'hashA', 'session_a', 'messages.jsonl'),
       '{}\n',
-      'utf-8',
+      'utf-8'
     );
     writeFileSync(
       join(sessionsRoot, 'hashA', 'session_b', 'messages.jsonl'),
       '{}\n',
-      'utf-8',
+      'utf-8'
     );
     const report = await buildLegacySessionUsageReport(sessionsRoot);
     expect(report.totalLegacySessions).toBe(2);

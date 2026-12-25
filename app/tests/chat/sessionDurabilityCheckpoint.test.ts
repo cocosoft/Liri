@@ -10,7 +10,6 @@ import {
 import { buildToolLoopContext } from '../../src/chat/orchestrator/streamMessageToolLoopContext';
 import type { ChatOrchestratorHost } from '../../src/chat/orchestrator/ChatOrchestratorHost';
 
-
 describe('sessionDurabilityCheckpoint', () => {
   it('先 flush 正文缓冲，再 flush 内核句柄', async () => {
     const calls: string[] = [];

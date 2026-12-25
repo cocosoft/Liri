@@ -1422,6 +1422,7 @@ const zhSettings = {
       diagnostics: "视觉能力诊断",
     },
     diagnosticsRun: "运行视觉能力诊断",
+    pickFromGallery: "从图库选择",
     inputPath: "图片路径",
     samplePrecision: "色彩采样精度 (1-10)",
     visionPrompt: "视觉分析提示词",

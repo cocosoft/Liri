@@ -71,6 +71,9 @@ import {
   handleTruncateMessages,
 } from '../message-handlers';
 import { handleGetSessionMessageBlocks } from '../session-message-blocks-handler';
+import { handleGetSessionObservation } from '../session-observation-handlers';
+import { handleGetSessionTurnOutline } from '../session-turn-outline-handler';
+import { handleSearchSessionEvents } from '../session-event-search-handler';
 // 2026-12-05（会话工作目录显示与修改）：生效工作目录只读快照
 import { handleGetSessionWorkspace } from '../session-workspace-handlers';
 import { handleSteerSession } from '../steer-handlers';
@@ -474,6 +477,42 @@ async function dispatchSessionObservabilityRoutes(
     const sid = requireSessionId(url, /^\/v1\/sessions\/(.+)\/memory$/, res);
     if (sid === null) return true;
     await handleGetSessionMemory(handlerCtx, req, res, sid);
+    return true;
+  }
+  // 2026-12-25：全日志 turn outline（事件 seq 锚点 + settled 回复预览）
+  if (method === 'GET' && url.match(/^\/v1\/sessions\/(.+)\/turn-outline$/)) {
+    const sid = requireSessionId(
+      url,
+      /^\/v1\/sessions\/(.+)\/turn-outline$/,
+      res
+    );
+    if (sid === null) return true;
+    await handleGetSessionTurnOutline(handlerCtx, req, res, sid);
+    return true;
+  }
+  // 2026-12-25：全日志结构化事件搜索
+  if (
+    method === 'GET' &&
+    url.match(/^\/v1\/sessions\/(.+)\/events\/search(\?.*)?$/)
+  ) {
+    const sid = requireSessionId(
+      url.replace(/\?.*$/, ''),
+      /^\/v1\/sessions\/(.+)\/events\/search$/,
+      res
+    );
+    if (sid === null) return true;
+    await handleSearchSessionEvents(handlerCtx, req, res, sid);
+    return true;
+  }
+  // 2026-12-25：会话读取切面 opening 快照（Observation + liveTurnSnapshot）
+  if (method === 'GET' && url.match(/^\/v1\/sessions\/(.+)\/observation$/)) {
+    const sid = requireSessionId(
+      url,
+      /^\/v1\/sessions\/(.+)\/observation$/,
+      res
+    );
+    if (sid === null) return true;
+    await handleGetSessionObservation(handlerCtx, req, res, sid);
     return true;
   }
   // P7（2026-08-25）：事件导出（jsonl/json，fromSeq/toSeq）

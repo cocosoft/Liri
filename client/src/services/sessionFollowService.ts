@@ -7,10 +7,14 @@
  */
 import type { LiriEvent } from "../types";
 import { sseService } from "./sseService";
-import { trajectoryService } from "./trajectoryService";
+import {
+  trajectoryService,
+  type SessionFollowOpening,
+} from "./trajectoryService";
 
 export interface SessionFollowHandlers {
   onEvent: (event: LiriEvent) => void;
+  onSnapshot?: (opening: SessionFollowOpening) => void;
   onResync?: (count: number) => void;
   onError?: (err: unknown) => void;
 }
@@ -27,9 +31,40 @@ export function followSessionEvents(
 ): SessionFollowHandle {
   let cursorSeq = initialCursorSeq;
   let resyncing = false;
+  let generation: number | undefined;
+
+  const applyObservation = async (resync: boolean): Promise<void> => {
+    if (resyncing && !resync) return;
+    resyncing = true;
+    try {
+      const opening = await trajectoryService.getSessionObservation(sessionId);
+      const openingSeq = opening.observation.lastSeq;
+      if (!resync && openingSeq < cursorSeq) return;
+      if (opening.observation.generation !== undefined) {
+        generation = opening.observation.generation;
+      }
+      cursorSeq = Math.max(cursorSeq, openingSeq);
+      handlers.onSnapshot?.(opening);
+      handlers.onResync?.(0);
+    } catch (err: unknown) {
+      handlers.onError?.(err);
+    } finally {
+      resyncing = false;
+    }
+  };
 
   const acceptEvent = (event: LiriEvent): void => {
     if (!Number.isInteger(event.seq) || event.seq <= 0) return;
+    const eventGeneration = (event as LiriEvent & { generation?: number })
+      .generation;
+    if (
+      generation !== undefined &&
+      eventGeneration !== undefined &&
+      eventGeneration !== generation
+    ) {
+      void applyObservation(true);
+      return;
+    }
     if (event.seq <= cursorSeq) return;
     if (event.seq === cursorSeq + 1) {
       cursorSeq = event.seq;
@@ -68,6 +103,9 @@ export function followSessionEvents(
   };
 
   sseService.on("session:event", listener);
+  if (handlers.onSnapshot) {
+    void applyObservation(false);
+  }
   return {
     unsubscribe: () => {
       sseService.off("session:event", listener);

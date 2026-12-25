@@ -48,6 +48,19 @@ describe('语音能力域边界（R50）', () => {
     expect(camera).not.toMatch(/@openliri\/service\/(?:services\/voice|voice)/);
   });
 
+  it('通用任务路由表不再静态导入语音 handler，改由 voice-routes 模块承接', () => {
+    const taskRoutes = read(
+      'app/src/infrastructure/http/handlers/routes/task-agent-routes.ts'
+    );
+    expect(taskRoutes).not.toContain("from '../voice-handlers'");
+    expect(taskRoutes).toContain("from './voice-routes'");
+    const voiceRoutes = read(
+      'app/src/infrastructure/http/handlers/routes/voice-routes.ts'
+    );
+    expect(voiceRoutes).toContain('export async function dispatchVoiceRoutes');
+    expect(voiceRoutes).toContain('export async function dispatchTtsRoutes');
+  });
+
   it('语音实现不反向依赖应用层/HTTP 层', () => {
     const files = [
       'packages/service/src/services/voice/services/voiceService.ts',

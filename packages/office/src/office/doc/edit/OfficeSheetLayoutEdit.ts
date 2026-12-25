@@ -307,3 +307,298 @@ export function setXlsxColumnWidth(
     };
   }
 }
+
+// ─── 合并单元格 / 自动筛选 ────────────────────────────────────
+
+interface A1Range {
+  r1: number;
+  c1: number;
+  r2: number;
+  c2: number;
+  normalized: string;
+}
+
+function parseA1Range(
+  raw: unknown
+): { ok: true; range: A1Range } | { ok: false; reason: string } {
+  if (typeof raw !== 'string') {
+    return { ok: false, reason: 'range 必须是 A1 区域字符串（如 A1:D10）' };
+  }
+  const match =
+    /^([A-Za-z]{1,3})([1-9]\d*)(?::([A-Za-z]{1,3})([1-9]\d*))?$/.exec(
+      raw.trim()
+    );
+  if (!match) {
+    return { ok: false, reason: `range 格式非法：${raw}（需如 A1:D10）` };
+  }
+  const c1 = columnNameToIndex(match[1]!);
+  const r1 = Number(match[2]);
+  const c2 = match[3] ? columnNameToIndex(match[3]) : c1;
+  const r2 = match[4] ? Number(match[4]) : r1;
+  if (
+    c1 < 1 ||
+    c1 > 16384 ||
+    c2 < 1 ||
+    c2 > 16384 ||
+    r1 < 1 ||
+    r1 > 1048576 ||
+    r2 < 1 ||
+    r2 > 1048576
+  ) {
+    return { ok: false, reason: `range 超出 Excel 有效范围：${raw}` };
+  }
+  if (c1 > c2 || r1 > r2) {
+    return { ok: false, reason: `range 起点不能大于终点：${raw}` };
+  }
+  const start = `${columnIndexToName(c1)}${r1}`;
+  const end = `${columnIndexToName(c2)}${r2}`;
+  return {
+    ok: true,
+    range: {
+      r1,
+      c1,
+      r2,
+      c2,
+      normalized: c1 === c2 && r1 === r2 ? start : `${start}:${end}`,
+    },
+  };
+}
+
+function rangesOverlap(a: A1Range, b: A1Range): boolean {
+  return !(a.c2 < b.c1 || b.c2 < a.c1 || a.r2 < b.r1 || b.r2 < a.r1);
+}
+
+function insertAfterSheetData(xml: string, elementXml: string): string {
+  const sheetData =
+    /<sheetData\b[^>]*>[\s\S]*?<\/sheetData>|<sheetData\b[^>]*\/>/.exec(xml);
+  if (sheetData) {
+    const at = sheetData.index + sheetData[0].length;
+    return xml.slice(0, at) + elementXml + xml.slice(at);
+  }
+  const close = xml.lastIndexOf('</worksheet>');
+  const at = close >= 0 ? close : xml.length;
+  return xml.slice(0, at) + elementXml + xml.slice(at);
+}
+
+function insertMergeCellsElement(xml: string, elementXml: string): string {
+  const sheetData =
+    /<sheetData\b[^>]*>[\s\S]*?<\/sheetData>|<sheetData\b[^>]*\/>/.exec(xml);
+  let insertAt = sheetData ? sheetData.index + sheetData[0].length : -1;
+  const autoFilter =
+    /<autoFilter\b[^>]*\/>|<autoFilter\b[^>]*>[\s\S]*?<\/autoFilter>/.exec(xml);
+  if (autoFilter && (insertAt < 0 || autoFilter.index >= insertAt)) {
+    insertAt = autoFilter.index + autoFilter[0].length;
+  }
+  if (insertAt < 0) {
+    const close = xml.lastIndexOf('</worksheet>');
+    insertAt = close >= 0 ? close : xml.length;
+  }
+  return xml.slice(0, insertAt) + elementXml + xml.slice(insertAt);
+}
+
+function readMergeRefs(sheetXml: string): string[] {
+  const block =
+    /<mergeCells\b[^>]*\/>|<mergeCells\b[^>]*>[\s\S]*?<\/mergeCells>/.exec(
+      sheetXml
+    );
+  if (!block || /^<mergeCells\b[^>]*\/\s*>$/.test(block[0])) return [];
+  const refs: string[] = [];
+  const re = /<mergeCell\b[^>]*\/>/g;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(block[0]))) {
+    const ref = getXmlAttr(match[0], 'ref');
+    if (ref) refs.push(ref.toUpperCase());
+  }
+  return refs;
+}
+
+function buildMergeCellsXml(refs: readonly string[]): string {
+  return `<mergeCells count="${refs.length}">${refs
+    .map((ref) => `<mergeCell ref="${ref}"/>`)
+    .join('')}</mergeCells>`;
+}
+
+export function mergeXlsxCells(
+  buffer: Buffer,
+  props: Record<string, unknown>
+): OfficeSheetLayoutOutcome {
+  try {
+    const rangeResult = parseA1Range(props.range);
+    if (!rangeResult.ok) return rangeResult;
+    const range = rangeResult.range;
+    if (range.c1 === range.c2 && range.r1 === range.r2) {
+      return { ok: false, reason: '合并单元格区域至少需要包含两个单元格' };
+    }
+    const sheetProp = parseSheetNameProp(props);
+    if (!sheetProp.ok) return sheetProp;
+    const zip = ZipArchive.open(buffer);
+    const resolved = resolveXlsxWorksheetPath(zip, sheetProp.sheetName);
+    if (!resolved.ok) return resolved;
+    const sheetXml = zip.readText(resolved.partPath);
+    const existingRefs = readMergeRefs(sheetXml);
+    if (existingRefs.includes(range.normalized)) {
+      return {
+        ok: true,
+        buffer,
+        summary: `工作表「${resolved.sheetName}」已存在合并区域 ${range.normalized}（原生回退）`,
+      };
+    }
+    for (const existingRef of existingRefs) {
+      const parsedExisting = parseA1Range(existingRef);
+      if (parsedExisting.ok && rangesOverlap(range, parsedExisting.range)) {
+        return {
+          ok: false,
+          reason: `合并区域 ${range.normalized} 与已有合并区域 ${existingRef} 重叠`,
+        };
+      }
+    }
+    const newRefs = [...existingRefs, range.normalized];
+    const mergeXml = buildMergeCellsXml(newRefs);
+    const block =
+      /<mergeCells\b[^>]*\/>|<mergeCells\b[^>]*>[\s\S]*?<\/mergeCells>/.exec(
+        sheetXml
+      );
+    const nextXml = block
+      ? sheetXml.slice(0, block.index) +
+        mergeXml +
+        sheetXml.slice(block.index + block[0].length)
+      : insertMergeCellsElement(sheetXml, mergeXml);
+    const out = rewriteZipEntries(
+      buffer,
+      new Map([[resolved.partPath, Buffer.from(nextXml, 'utf8')]])
+    );
+    return {
+      ok: true,
+      buffer: out,
+      summary: `工作表「${resolved.sheetName}」已合并单元格 ${range.normalized}（原生回退）`,
+    };
+  } catch (err) {
+    // @ignore-catch — 解析/替换失败以结构化 reason 返回（调用方按 tool_error 上报）
+    return {
+      ok: false,
+      reason: `合并单元格失败：${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
+}
+
+export function unmergeXlsxCells(
+  buffer: Buffer,
+  props: Record<string, unknown>
+): OfficeSheetLayoutOutcome {
+  try {
+    const rangeResult = parseA1Range(props.range);
+    if (!rangeResult.ok) return rangeResult;
+    const range = rangeResult.range;
+    const sheetProp = parseSheetNameProp(props);
+    if (!sheetProp.ok) return sheetProp;
+    const zip = ZipArchive.open(buffer);
+    const resolved = resolveXlsxWorksheetPath(zip, sheetProp.sheetName);
+    if (!resolved.ok) return resolved;
+    const sheetXml = zip.readText(resolved.partPath);
+    const existingRefs = readMergeRefs(sheetXml);
+    if (!existingRefs.includes(range.normalized)) {
+      return {
+        ok: false,
+        reason: `找不到合并区域：${range.normalized}`,
+      };
+    }
+    const newRefs = existingRefs.filter((ref) => ref !== range.normalized);
+    const block =
+      /<mergeCells\b[^>]*\/>|<mergeCells\b[^>]*>[\s\S]*?<\/mergeCells>/.exec(
+        sheetXml
+      );
+    if (!block) {
+      return { ok: false, reason: `工作表缺少 mergeCells 节点` };
+    }
+    const replacement = newRefs.length > 0 ? buildMergeCellsXml(newRefs) : '';
+    const nextXml =
+      sheetXml.slice(0, block.index) +
+      replacement +
+      sheetXml.slice(block.index + block[0].length);
+    const out = rewriteZipEntries(
+      buffer,
+      new Map([[resolved.partPath, Buffer.from(nextXml, 'utf8')]])
+    );
+    return {
+      ok: true,
+      buffer: out,
+      summary: `工作表「${resolved.sheetName}」已取消合并 ${range.normalized}（原生回退）`,
+    };
+  } catch (err) {
+    // @ignore-catch — 解析/替换失败以结构化 reason 返回（调用方按 tool_error 上报）
+    return {
+      ok: false,
+      reason: `取消合并单元格失败：${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
+}
+
+export function setXlsxAutoFilter(
+  buffer: Buffer,
+  props: Record<string, unknown>
+): OfficeSheetLayoutOutcome {
+  try {
+    const rawRange = props.range;
+    const clear =
+      rawRange === undefined ||
+      (typeof rawRange === 'string' && rawRange.trim() === '');
+    let rangeNormalized: string | undefined;
+    if (!clear) {
+      const rangeResult = parseA1Range(rawRange);
+      if (!rangeResult.ok) return rangeResult;
+      rangeNormalized = rangeResult.range.normalized;
+    }
+    const sheetProp = parseSheetNameProp(props);
+    if (!sheetProp.ok) return sheetProp;
+    const zip = ZipArchive.open(buffer);
+    const resolved = resolveXlsxWorksheetPath(zip, sheetProp.sheetName);
+    if (!resolved.ok) return resolved;
+    const sheetXml = zip.readText(resolved.partPath);
+    const block =
+      /<autoFilter\b[^>]*\/>|<autoFilter\b[^>]*>[\s\S]*?<\/autoFilter>/.exec(
+        sheetXml
+      );
+    if (clear) {
+      if (!block) {
+        return {
+          ok: true,
+          buffer,
+          summary: `工作表「${resolved.sheetName}」未设置自动筛选（原生回退）`,
+        };
+      }
+      const nextXml =
+        sheetXml.slice(0, block.index) +
+        sheetXml.slice(block.index + block[0].length);
+      const out = rewriteZipEntries(
+        buffer,
+        new Map([[resolved.partPath, Buffer.from(nextXml, 'utf8')]])
+      );
+      return {
+        ok: true,
+        buffer: out,
+        summary: `工作表「${resolved.sheetName}」已清除自动筛选（原生回退）`,
+      };
+    }
+    const filterXml = `<autoFilter ref="${rangeNormalized}"/>`;
+    const nextXml = block
+      ? sheetXml.slice(0, block.index) +
+        filterXml +
+        sheetXml.slice(block.index + block[0].length)
+      : insertAfterSheetData(sheetXml, filterXml);
+    const out = rewriteZipEntries(
+      buffer,
+      new Map([[resolved.partPath, Buffer.from(nextXml, 'utf8')]])
+    );
+    return {
+      ok: true,
+      buffer: out,
+      summary: `工作表「${resolved.sheetName}」自动筛选区域已设为 ${rangeNormalized}（原生回退）`,
+    };
+  } catch (err) {
+    // @ignore-catch — 解析/替换失败以结构化 reason 返回（调用方按 tool_error 上报）
+    return {
+      ok: false,
+      reason: `设置自动筛选失败：${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
+}

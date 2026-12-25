@@ -96,7 +96,10 @@ function findMatchingClose(xml: string, tagName: string, from: number): number {
 }
 
 /** 找出 XML 片段中直接子级 `targetTag` 的范围（跳过嵌套容器内的同名元素） */
-function findDirectChildTagRanges(xml: string, targetTag: string): TagRange[] {
+export function findDirectChildTagRanges(
+  xml: string,
+  targetTag: string
+): TagRange[] {
   const ranges: TagRange[] = [];
   let index = 0;
   const len = xml.length;

@@ -49,18 +49,15 @@ export async function saveUser(content: string): Promise<boolean> {
 }
 
 export const buddyService = {
-  getBuddy: async (name?: string): Promise<BuddyCompanion> => {
-    const params = name ? `?name=${encodeURIComponent(name)}` : "";
-    return http.get<BuddyCompanion>(`${ENDPOINTS.buddy.companion}${params}`);
+  getBuddy: async (): Promise<BuddyCompanion> => {
+    return http.get<BuddyCompanion>(ENDPOINTS.buddy.companion);
   },
 
   interact: async (
     action: string,
-    name?: string,
   ): Promise<BuddyInteractionResult> => {
     return http.post<BuddyInteractionResult>(ENDPOINTS.buddy.interact, {
       action,
-      name,
       locale: i18n.language,
     });
   },

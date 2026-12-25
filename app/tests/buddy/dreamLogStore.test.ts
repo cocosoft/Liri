@@ -73,4 +73,19 @@ describe('梦境日志存储（P1-03）', () => {
     const stats = await getDreamStats();
     expect(stats.totalCompleted).toBe(500);
   }, 30000);
+
+  it('并发追加不丢条目且全部落到 JSONL', async () => {
+    await clearDreamLogs();
+    await Promise.all(
+      Array.from({ length: 20 }, (_, i) =>
+        addDreamLogEntry(makeEvent(1000 + i))
+      )
+    );
+    const lines = readFileSync(dreamLogPath(), 'utf-8')
+      .trim()
+      .split('\n')
+      .filter(Boolean);
+    expect(lines.length).toBe(20);
+    expect((await getDreamLogs(50, 0)).total).toBe(20);
+  });
 });

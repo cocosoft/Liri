@@ -400,12 +400,16 @@ export async function applyToolPermissionGate(
               // U-06-5：Inbox 项 id —— 前端工具卡片就地审批（无则退回卡片/收件箱入口）
               inboxId: permissionResult.inboxItemId,
             } as const;
-            eventNotificationService.emitCustomEvent('tool:completed', {
-              toolName: toolCall.name,
-              sessionId: toolCall.sessionId,
-              toolCallId: toolCall.id,
-              resultData: approvalResult,
-            });
+            // PTC 子调用审批等待：子调用 id 不是顶层工具调用，不广播顶层 tool:completed
+            // （卡片本身经 Inbox 提交流程可见；避免前端生成幽灵工具卡）。
+            if (!params.subcallApprovalWait) {
+              eventNotificationService.emitCustomEvent('tool:completed', {
+                toolName: toolCall.name,
+                sessionId: toolCall.sessionId,
+                toolCallId: toolCall.id,
+                resultData: approvalResult,
+              });
+            }
             return {
               result: {
                 toolCallId: toolCall.id,

@@ -74,6 +74,7 @@ import { handleGetSessionMessageBlocks } from '../session-message-blocks-handler
 import { handleGetSessionObservation } from '../session-observation-handlers';
 import { handleGetSessionTurnOutline } from '../session-turn-outline-handler';
 import { handleSearchSessionEvents } from '../session-event-search-handler';
+import { handleSearchAllSessionsEvents } from '../session-global-event-search-handler';
 import {
   handleArchiveSession,
   handleGetSessionLineage,
@@ -487,6 +488,14 @@ async function dispatchSessionObservabilityRoutes(
     const sid = requireSessionId(url, /^\/v1\/sessions\/(.+)\/memory$/, res);
     if (sid === null) return true;
     await handleGetSessionMemory(handlerCtx, req, res, sid);
+    return true;
+  }
+  // 2026-12-25：跨会话结构化事件搜索（须在带参路由之前精确匹配）
+  if (
+    method === 'GET' &&
+    url.match(/^\/v1\/sessions\/search\/events(\?.*)?$/)
+  ) {
+    await handleSearchAllSessionsEvents(handlerCtx, req, res);
     return true;
   }
   // 2026-12-25：会话读状态 / 归档 / 血缘

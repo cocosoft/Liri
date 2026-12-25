@@ -86,6 +86,7 @@ import { handleSearchSessionEvents } from '../session-event-search-handler';
 import { handleGetSessionEventTrace } from '../session-event-relations-handler';
 import { handleRevertSessionTurn } from '../session-turn-revert-handler';
 import { handleImportExternalSession } from '../session-external-import-handler';
+import { handleSearchSessionOccurrences } from '../session-search-occurrences-handler';
 import {
   handleDeleteSessionAttachment,
   handleFindSessionAttachmentOwners,
@@ -639,6 +640,21 @@ async function dispatchSessionObservabilityRoutes(
         sid,
         traceMatch[2]
       );
+      return true;
+    }
+  }
+  // 2026-12-26：会话内 occurrence 搜索（精确匹配，须在带参事件路由之前）
+  {
+    const occMatch = url.match(
+      /^\/v1\/sessions\/([^/?]+)\/search\/occurrences(?:\?.*)?$/
+    );
+    if (method === 'GET' && occMatch) {
+      const sid = decodeURIComponent(occMatch[1]);
+      if (!isValidSessionIdFormat(sid)) {
+        sendInvalidSessionId(res, sid);
+        return true;
+      }
+      await handleSearchSessionOccurrences(handlerCtx, req, res, sid);
       return true;
     }
   }

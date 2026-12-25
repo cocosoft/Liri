@@ -363,6 +363,12 @@ export {
   type GlobalEventIndexSearchResult,
 } from "./kernel/SessionGlobalEventIndex.js";
 export {
+  searchSessionOccurrences,
+  type SessionSearchOccurrence,
+  type SessionSearchOccurrencesOptions,
+  type SessionSearchOccurrencesResult,
+} from "./kernel/SessionSearchOccurrences.js";
+export {
   parseExternalSessionJsonl,
   externalImportSourceHash,
   createEmptyExternalImportLedger,

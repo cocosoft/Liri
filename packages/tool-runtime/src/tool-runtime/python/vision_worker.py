@@ -474,6 +474,8 @@ def handle_sam_segment(params):
     image_path = params.get("image_path")
     if not image_path:
         return _error("INVALID_PARAMS", "image_path is required")
+    if not os.path.isfile(image_path):
+        return _error("FILE_NOT_FOUND", f"Image not found: {image_path}")
 
     try:
         ensure_model("cv2")
@@ -561,6 +563,8 @@ def handle_depth_estimate(params):
     image_path = params.get("image_path")
     if not image_path:
         return _error("INVALID_PARAMS", "image_path is required")
+    if not os.path.isfile(image_path):
+        return _error("FILE_NOT_FOUND", f"Image not found: {image_path}")
 
     try:
         ensure_model("cv2")
@@ -629,7 +633,11 @@ def handle_extract_frames(params):
     if not video_path or not os.path.isfile(video_path):
         return _error("INVALID_PARAMS", "video_path is required and must exist")
 
-    max_frames = params.get("max_frames", 10)
+    try:
+        max_frames = int(params.get("max_frames", 10))
+    except (TypeError, ValueError):
+        max_frames = 10
+    max_frames = max(1, min(20, max_frames))
     output_dir = params.get("output_dir") or tempfile.mkdtemp(prefix="video_frames_")
     os.makedirs(output_dir, exist_ok=True)
 

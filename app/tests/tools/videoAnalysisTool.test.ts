@@ -219,6 +219,53 @@ describe('VideoAnalysisTool', () => {
     expect(String(result.error)).toContain('ffmpeg 不可用');
   });
 
+  it('逐帧分析有界并发（≤2）且结果按帧序返回', async () => {
+    let active = 0;
+    let maxActive = 0;
+    const delays: Record<string, number> = {
+      'frame-0001.jpg': 30,
+      'frame-0002.jpg': 5,
+      'frame-0003.jpg': 5,
+    };
+    const tool = makeTool({
+      extraction: {
+        success: true,
+        frames: [
+          { path: '/tmp/frame-0001.jpg', timestamp: 1 },
+          { path: '/tmp/frame-0002.jpg', timestamp: 2 },
+          { path: '/tmp/frame-0003.jpg', timestamp: 3 },
+        ],
+      },
+      analyze: async (framePath) => {
+        active++;
+        maxActive = Math.max(maxActive, active);
+        await new Promise((resolve) =>
+          setTimeout(resolve, delays[path.basename(framePath)] ?? 0)
+        );
+        active--;
+        return {
+          success: true,
+          description: `desc:${path.basename(framePath)}`,
+        };
+      },
+    });
+
+    const result = await tool.execute({ videoPath, maxFrames: 3 }, ctx);
+    expect(result.success).toBe(true);
+    expect(maxActive).toBeGreaterThan(1);
+    expect(maxActive).toBeLessThanOrEqual(2);
+    const data = result.data as {
+      frames: Array<{ index: number; analysis: string }>;
+    };
+    // 完成顺序（2/3 先于 1）不得打乱结果顺序
+    expect(data.frames.map((f) => f.index)).toEqual([1, 2, 3]);
+    expect(data.frames.map((f) => f.analysis)).toEqual([
+      'desc:frame-0001.jpg',
+      'desc:frame-0002.jpg',
+      'desc:frame-0003.jpg',
+    ]);
+  });
+
   it('输入校验：路径穿越 / 不存在 / 不支持格式 / 缺 videoPath', async () => {
     const tool = makeTool({});
     const traversal = await tool.execute(

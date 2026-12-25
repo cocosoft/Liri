@@ -81,7 +81,13 @@ export async function handleBuddyInteract(
 ): Promise<void> {
   try {
     const body = await ctx.readRequestBody(req);
-    const parsed = JSON.parse(body) as unknown;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(body);
+    } catch {
+      ctx.sendError(res, new Error('INVALID_JSON'), 400);
+      return;
+    }
     const payload =
       parsed && typeof parsed === 'object' && !Array.isArray(parsed)
         ? (parsed as Record<string, unknown>)
@@ -140,7 +146,14 @@ export async function handleUpdateBuddyCompanion(
 ): Promise<void> {
   try {
     const body = await ctx.readRequestBody(req);
-    const parsed = JSON.parse(body) as unknown;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(body);
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ success: false, error: 'INVALID_JSON' }));
+      return;
+    }
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ success: false, error: 'INVALID_PATCH' }));

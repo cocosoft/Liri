@@ -249,6 +249,40 @@ describe('Buddy HTTP Handler 契约', () => {
     expect(out.status()).toBe(400);
   });
 
+  it('POST /v1/buddy/interact 非法 JSON 返回 400', async () => {
+    const out = createRes();
+    await handleBuddyInteract(
+      {
+        ...ctx,
+        readRequestBody: async () => '{bad-json',
+      } as HandlerCtx,
+      {} as http.IncomingMessage,
+      out.res
+    );
+    expect(out.status()).toBe(400);
+  });
+
+  it('PATCH /v1/buddy/companion 非法 JSON 返回 400', async () => {
+    let called = false;
+    getBuddyOpsPortSpy.mockImplementation(async () => ({
+      updateBuddyCompanion: async () => {
+        called = true;
+        return { ok: true, companion: {} };
+      },
+    }) as never);
+    const out = createRes();
+    await handleUpdateBuddyCompanion(
+      {
+        ...ctx,
+        readRequestBody: async () => '{bad-json',
+      } as HandlerCtx,
+      {} as http.IncomingMessage,
+      out.res
+    );
+    expect(out.status()).toBe(400);
+    expect(called).toBe(false);
+  });
+
   it('PATCH /v1/buddy/companion 非对象 body 返回 400，不调用端口', async () => {
     let called = false;
     getBuddyOpsPortSpy.mockImplementation(

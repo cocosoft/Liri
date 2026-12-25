@@ -74,7 +74,22 @@ AI 视觉理解能力由 AI 提供商模型原生提供，不依赖独立的理�
 - 工具（`ImageAnalysisTool` / `VideoAnalysisTool` / `PdfExtractTool` / `DocInspectTool` / `BrowserVisionTool`）不得互相 import 工具类；本地 L2 共享端口在 `packages/tool-media/src/tool-media/mediaL2.ts`；
 - sharp/ffmpeg/ffprobe/Python 模型是可选外部引擎依赖，经 infra/tool-runtime 适配器访问；缺失时业务归 `env_unavailable`，不拖垮启动；
 - 能力包开关：`image_analysis` → `TOOL_PACK_MEDIA_IMAGE`，`video_analysis` → `TOOL_PACK_MEDIA_VIDEO`，`browser_vision` → `TOOL_PACK_DESKTOP`；
-- 统一诊断：`getVisionCapabilities()`（`@openliri/tool-media` 导出）汇总 sharp/ffmpeg/ffprobe、Python worker 可选模型安装状态与云端视觉配置；worker 侧对应 `capabilities` RPC（`importlib.util.find_spec` 轻量探测）。
+- 统一诊断：`getVisionCapabilities()`（`@openliri/tool-media` 导出；模型可见入口 `image_analysis(action="diagnostics")`）汇总 sharp/ffmpeg/ffprobe、Python worker 可选模型安装状态与云端视觉配置；worker 侧对应 `capabilities` RPC（`importlib.util.find_spec` 轻量探测）。
+
+### 本地引擎与可选模型依赖
+
+这些均为可选外部依赖（缺失时对应动作归 `env_unavailable`，不影响启动）：
+
+| 引擎/模型 | 启用方式 | 说明 |
+|---|---|---|
+| sharp | 随依赖安装 | 图片解码/缩放/格式转换/色彩统计 |
+| ffmpeg / ffprobe | 安装并加入 PATH（如 `winget install Gyan.FFmpeg`） | 视频元信息与关键帧提取；FFmpeg 9+ 用 `-fps_mode vfr`，旧版回退 `-vsync vfr` |
+| EasyOCR | `pip install easyocr` | L2 OCR（`ocr` 动作；缺 OCR 任务时 L3 降级） |
+| ultralytics | `pip install ultralytics` | YOLOv8 目标检测；权重缓存在 `~/.pyapp/models/<model>.pt` |
+| open-clip-torch | `pip install open-clip-torch` | CLIP 图片语义相似度 |
+| timm + torch（MiDaS） | `pip install timm torch` | 深度估计；MiDaS 权重由 torch.hub 缓存在 `~/.cache/torch/hub` |
+| segment-anything + SAM checkpoint | `pip install segment-anything` + 将 `sam_vit_b_01ec64.pth` 放到 `~/.pyapp/models/` 或设 `LIRI_SAM_CHECKPOINT` | SAM 分割（`segment` 动作）；缺失时诊断给出安装提示 |
+| colorthief / Pillow | `pip install colorthief Pillow` | worker 侧颜色/元数据 handler |
 
 ## 输入格式
 

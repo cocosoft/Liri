@@ -108,6 +108,11 @@ describe('vision_worker.py JSON-RPC 协议', () => {
         params: { image_path: missingImage, labels: ['cat', 'dog'] },
       }),
       JSON.stringify({
+        id: 'ac',
+        method: 'analyze_colors',
+        params: { image_path: missingImage },
+      }),
+      JSON.stringify({
         id: 'f',
         method: 'extract_frames',
         params: { video_path: missingVideo },
@@ -170,6 +175,10 @@ describe('vision_worker.py JSON-RPC 协议', () => {
       error: { code: 'FILE_NOT_FOUND' },
     });
     expect(byId.get('sim')).toMatchObject({
+      success: false,
+      error: { code: 'FILE_NOT_FOUND' },
+    });
+    expect(byId.get('ac')).toMatchObject({
       success: false,
       error: { code: 'FILE_NOT_FOUND' },
     });

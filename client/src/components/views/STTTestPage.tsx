@@ -7,6 +7,7 @@ import {
   type STTStreamClient,
 } from "../../services/voiceService";
 import { getSupportedMimeType } from "../../utils/audioMime";
+import { startPcmCollector } from "../../utils/pcmCollector";
 import { createLogger } from "@/utils/logger";
 import { http as apiHttp } from "../../services/httpClient";
 
@@ -403,34 +404,11 @@ function STTTestPage() {
         stopStreaming();
       });
 
-      // PCM16 16kHz mono 采集（ScriptProcessorNode，测试场景兼容性优先）
-      const audioContext = new AudioContext({ sampleRate: 16000 });
-      const source = audioContext.createMediaStreamSource(stream);
-      const processor = audioContext.createScriptProcessor(4096, 1, 1);
-      source.connect(processor);
-      processor.connect(audioContext.destination);
-      processor.onaudioprocess = (e) => {
-        const input = e.inputBuffer.getChannelData(0);
-        const pcm = new Int16Array(input.length);
-        for (let i = 0; i < input.length; i++) {
-          const s = Math.max(-1, Math.min(1, input[i]));
-          pcm[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
-        }
-        sttStreamRef.current?.sendPcm(new Uint8Array(pcm.buffer));
-      };
-
-      pcmCollectorRef.current = {
-        stop: () => {
-          try {
-            processor.disconnect();
-            source.disconnect();
-            audioContext.close();
-            stream.getTracks().forEach((t) => t.stop());
-          } catch {
-            // 停止采集失败不影响主流程
-          }
-        },
-      };
+      // 复用共享 PCM16 16kHz mono 采集器（AudioWorklet 优先，ScriptProcessorNode 降级）
+      pcmCollectorRef.current = await startPcmCollector(stream, {
+        onPcm: (pcm) => sttStreamRef.current?.sendPcm(pcm),
+        stopTracks: true,
+      });
 
       setStreamingActive(true);
     } catch (err) {

@@ -284,6 +284,7 @@ function VoiceSettings({ isDark }: VoiceSettingsProps) {
                 setLocalConfig({
                   ...localConfig,
                   inputLanguage: e.target.value,
+                  sttLanguage: e.target.value,
                 })
               }
               className={`w-full px-3 py-2 rounded-lg border ${

@@ -775,6 +775,7 @@ const enWorkspace = {
     batchClear: "Clear history",
     batchCopyAll: "Copy all",
     batchExport: "Export",
+    batchExportJson: "Export JSON",
     lastAnalysisView: "View last analysis",
     batchStatus: {
       pending: "Pending",

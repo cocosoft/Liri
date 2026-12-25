@@ -603,7 +603,7 @@ export class SessionsTool extends BaseTool {
     const senderSessionId =
       context &&
       typeof (context as { sessionId?: unknown }).sessionId === 'string'
-        ? ((context as { sessionId: string }).sessionId)
+        ? (context as { sessionId: string }).sessionId
         : undefined;
     const inputId = `in_${Date.now().toString(36)}_${crypto
       .randomUUID()

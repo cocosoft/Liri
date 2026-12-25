@@ -2,7 +2,11 @@ import { describe, expect, it } from 'bun:test';
 import { planSessionTurnRevert } from '../../../packages/service/src/session/kernel/SessionTurnRevert';
 import type { LiriEvent } from '../../../packages/service/src/session/types/events';
 
-function ev(seq: number, type: LiriEvent['type'], data: Record<string, unknown>): LiriEvent {
+function ev(
+  seq: number,
+  type: LiriEvent['type'],
+  data: Record<string, unknown>
+): LiriEvent {
   return { type, seq, time: seq, sessionId: 's', data } as LiriEvent;
 }
 
@@ -42,13 +46,15 @@ describe('turn 级就地 revert 规划（Codex thread/revert 对齐）', () => {
   });
 
   it('首轮回退 boundary=0；非法/缺失/无可回退事件返回明确失败', () => {
-    expect(planSessionTurnRevert(events, { beforeTurnIndex: 1 })).toMatchObject({
-      ok: true,
-      boundary: 0,
-      removedFromSeq: 1,
-      removedToSeq: 8,
-      removedEventCount: 8,
-    });
+    expect(planSessionTurnRevert(events, { beforeTurnIndex: 1 })).toMatchObject(
+      {
+        ok: true,
+        boundary: 0,
+        removedFromSeq: 1,
+        removedToSeq: 8,
+        removedEventCount: 8,
+      }
+    );
     expect(planSessionTurnRevert([], { beforeTurnIndex: 1 })).toMatchObject({
       ok: false,
       reason: 'no_events',
@@ -57,9 +63,9 @@ describe('turn 级就地 revert 规划（Codex thread/revert 对齐）', () => {
       ok: false,
       reason: 'invalid_target',
     });
-    expect(
-      planSessionTurnRevert(events, { beforeTurnIndex: 9 })
-    ).toMatchObject({ ok: false, reason: 'turn_not_found' });
+    expect(planSessionTurnRevert(events, { beforeTurnIndex: 9 })).toMatchObject(
+      { ok: false, reason: 'turn_not_found' }
+    );
     expect(
       planSessionTurnRevert(events, { beforeTurnId: 'missing' })
     ).toMatchObject({ ok: false, reason: 'turn_not_found' });

@@ -226,6 +226,12 @@ function SessionHistorySidebar({
       setSectionFilter("all");
     }
   }, [availableSections, sectionFilter]);
+  useEffect(() => {
+    if (groupMode === "section" && availableSections.length === 0) {
+      setGroupMode("time");
+      writeSessionGroupMode(window.localStorage, "time");
+    }
+  }, [groupMode, availableSections.length]);
   const [archivedRefreshNonce, setArchivedRefreshNonce] = useState(0);
   /** 2026-12-07（P1-1）：默认按时间分组；项目分组保留为可切换视图 */
   const [groupMode, setGroupMode] = useState<SessionGroupMode>(() =>
@@ -821,6 +827,47 @@ function SessionHistorySidebar({
         });
         if (collapsedGroups.has(groupKey)) continue;
         for (const s of bucket.items) {
+          out.push({ kind: "session", key: s.id, session: s });
+        }
+      }
+      return out;
+    }
+
+    if (groupMode === "section") {
+      const sectionGroups = new Map<string, SessionItem[]>();
+      for (const s of filteredSessions) {
+        const rawSection = (s as unknown as { section?: unknown }).section;
+        const key =
+          typeof rawSection === "string" && rawSection.trim().length > 0
+            ? rawSection.trim()
+            : GROUP_UNASSIGNED;
+        const list = sectionGroups.get(key);
+        if (list) list.push(s);
+        else sectionGroups.set(key, [s]);
+      }
+      const ordered = [...sectionGroups.keys()].sort((a, b) => {
+        if (a === GROUP_UNASSIGNED) return 1;
+        if (b === GROUP_UNASSIGNED) return -1;
+        return a.localeCompare(b);
+      });
+      const out: Row[] = [];
+      for (const key of ordered) {
+        const list = sectionGroups.get(key) ?? [];
+        const collapseKey = `section:${key}`;
+        out.push({
+          kind: "group",
+          key: `group:${collapseKey}`,
+          wsId: collapseKey,
+          name:
+            key === GROUP_UNASSIGNED
+              ? t("chat.ungroupedSessions")
+              : `#${key}`,
+          count: list.length,
+        });
+        if (collapsedGroups.has(collapseKey)) continue;
+        const pinned = list.filter((x) => x.pinned);
+        const normal = list.filter((x) => !x.pinned);
+        for (const s of [...pinned, ...normal]) {
           out.push({ kind: "session", key: s.id, session: s });
         }
       }
@@ -1574,9 +1621,15 @@ function SessionHistorySidebar({
       )}
 
       {/* 2026-12-07（P1-1）：分组视图切换（项目作用域 / 无项目数据时不显示） */}
-      {!scopeProjectId && hasProjectGroups && (
+      {!scopeProjectId && (hasProjectGroups || availableSections.length > 0) && (
         <div className="flex items-center gap-1 px-3 py-1 border-b border-gray-200 dark:border-gray-700">
-          {(["time", "project"] as const).map((mode) => (
+          {(
+            [
+              "time",
+              ...(hasProjectGroups ? (["project"] as const) : []),
+              ...(availableSections.length > 0 ? (["section"] as const) : []),
+            ] as SessionGroupMode[]
+          ).map((mode) => (
             <button
               key={mode}
               type="button"
@@ -1591,7 +1644,9 @@ function SessionHistorySidebar({
             >
               {mode === "time"
                 ? t("chat.groupByTime")
-                : t("chat.groupByProject")}
+                : mode === "project"
+                  ? t("chat.groupByProject")
+                  : t("chat.groupBySection", "按分区")}
             </button>
           ))}
         </div>

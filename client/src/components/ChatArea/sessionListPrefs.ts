@@ -19,7 +19,7 @@ export const SESSION_FILTERS = [
 ] as const;
 
 export type SessionFilter = (typeof SESSION_FILTERS)[number];
-export type SessionGroupMode = "time" | "project";
+export type SessionGroupMode = "time" | "project" | "section";
 
 function isSessionFilter(value: unknown): value is SessionFilter {
   return (
@@ -48,7 +48,9 @@ export function readSessionGroupMode(
   storage: Pick<Storage, "getItem">,
   key: string = SESSION_GROUP_MODE_KEY,
 ): SessionGroupMode {
-  return storage.getItem(key) === "project" ? "project" : "time";
+  const raw = storage.getItem(key);
+  if (raw === "project" || raw === "section") return raw;
+  return "time";
 }
 
 export function writeSessionGroupMode(

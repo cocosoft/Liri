@@ -84,4 +84,53 @@ describe('压缩摘要信封记录实际摘要路由模型', () => {
       if (previousPort) registerCompactionRuntimePort(previousPort);
     }
   });
+
+  it('未配置 summary 路由时优先使用 assistant metadata.model（answered-route）', async () => {
+    const previousPort = hasCompactionRuntimePort()
+      ? getCompactionRuntimePort()
+      : null;
+    registerCompactionRuntimePort({
+      getAiService: async () => ({
+        default: {
+          generate: async () => ({ content: MOCK_SUMMARY }),
+        },
+      }),
+      getModelRouter: async () => ({
+        getTasks: () => ({}),
+        resolveAsync: async () => '',
+      }),
+      getUsdState: async () => ({ usedUsd: 0, limitUsd: undefined }),
+      getEscalationSignals: async () => ({
+        entropyPercent: null,
+        thresholdPct: 100,
+      }),
+    });
+    const seenModels: string[] = [];
+    try {
+      const orch = new CompactionOrchestrator({
+        aiService: {
+          generate: async (_msgs: ChatMessage[], model: string) => {
+            seenModels.push(model);
+            return { content: MOCK_SUMMARY };
+          },
+        },
+      });
+      const history = bigHistory();
+      history.push({
+        role: 'assistant',
+        content: '已完成回答',
+        metadata: { model: 'answered-model' },
+      } as ChatMessage);
+      const result = await runFull(orch)(history, {
+        model: 'main-model',
+        sessionId: 's-answered',
+      });
+      expect(result.applied).toBe(true);
+      expect(seenModels.length).toBeGreaterThan(0);
+      expect(seenModels.every((m) => m === 'answered-model')).toBe(true);
+      expect(result.summaryEnvelope?.model).toBe('answered-model');
+    } finally {
+      if (previousPort) registerCompactionRuntimePort(previousPort);
+    }
+  });
 });

@@ -43,6 +43,36 @@ describe('pickCompactionSummaryModel：摘要模型选择', () => {
       })
     ).toBe('main-model');
   });
+
+  it('未配置 summary 且存在最近应答模型 ⇒ 使用 answered 路由', () => {
+    expect(
+      pickCompactionSummaryModel({
+        configured: undefined,
+        routed: '',
+        answered: 'answered-model',
+        fallback: 'main-model',
+      })
+    ).toBe('answered-model');
+  });
+
+  it('已配置 summary 时优先使用 summary 路由，不受 answered 影响', () => {
+    expect(
+      pickCompactionSummaryModel({
+        configured: 'summary-uuid',
+        routed: '',
+        answered: 'answered-model',
+        fallback: 'main-model',
+      })
+    ).toBe('main-model');
+    expect(
+      pickCompactionSummaryModel({
+        configured: 'summary-uuid',
+        routed: 'fast-model',
+        answered: 'answered-model',
+        fallback: 'main-model',
+      })
+    ).toBe('fast-model');
+  });
 });
 
 describe('summary 任务类型已接入任务分工', () => {

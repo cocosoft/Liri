@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SessionLogPersistentCache } from '../../../packages/service/src/session/kernel/SessionLogPersistentCache';
@@ -70,6 +71,40 @@ describe('SessionLogPersistentCache 持久化投影缓存', () => {
       ).toEqual({ payload: 'b'.repeat(500) });
     } finally {
       await rm(pruneDir, { recursive: true, force: true });
+    }
+  });
+
+  it('按 maxAgeMs 清理过期缓存并同步移除内存条目', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'liri-proj-cache-age-'));
+    try {
+      const cache = new SessionLogPersistentCache<{ v: number }>(dir, {
+        maxAgeMs: 1000,
+      });
+      await cache.set('stats', { ...id, sessionId: 's-old' }, { v: 1 });
+      const oldFile = (await readdir(dir)).find((f) =>
+        f.startsWith('s-old.')
+      );
+      expect(oldFile).toBeDefined();
+      const aged = new Date(Date.now() - 10_000);
+      utimesSync(join(dir, oldFile!), aged, aged);
+      expect(await cache.get('stats', { ...id, sessionId: 's-old' })).toEqual({
+        v: 1,
+      });
+      await cache.set('stats', { ...id, sessionId: 's-new' }, { v: 2 });
+      expect(
+        await cache.get('stats', { ...id, sessionId: 's-old' })
+      ).toBeUndefined();
+      const fresh = new SessionLogPersistentCache<{ v: number }>(dir, {
+        maxAgeMs: 1000,
+      });
+      expect(
+        await fresh.get('stats', { ...id, sessionId: 's-old' })
+      ).toBeUndefined();
+      expect(await fresh.get('stats', { ...id, sessionId: 's-new' })).toEqual({
+        v: 2,
+      });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
     }
   });
 

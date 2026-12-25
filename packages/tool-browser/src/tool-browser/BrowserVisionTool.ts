@@ -37,8 +37,7 @@ import type {
   ToolResult,
   ToolParam,
 } from '@openliri/infra/utils/toolContract/Tool';
-import { RouteKey } from '@openliri/infra/utils/aiContract';
-import { getAiRuntimePort } from '@openliri/infra/utils/aiContract/runtimePort';
+import { analyzeImageBuffer } from '@openliri/tool-runtime';
 import { getLogger } from '@openliri/infra/monitoring';
 import { saveScreenshotFile } from '@openliri/infra/utils/computerUse/screenshotStore';
 import * as fs from 'fs';
@@ -156,40 +155,17 @@ export class BrowserVisionTool extends BaseTool {
 
       logger.info('BrowserVisionTool · 截图完成', { path: screenshotPath });
 
-      // Step 2: 读取截图并转为 base64
+      // Step 2: 读取截图
       const buffer = fs.readFileSync(screenshotPath);
-      const base64 = buffer.toString('base64');
 
-      // Step 3: 调用视觉模型分析
-      // 通过 ImageAnalysisTool 的 L3 vision 路径进行分析
-      let analysis = '';
-      try {
-        // 通过统一模型路由获取视觉识别模型
-        const visionModel = await getAiRuntimePort().resolveModelRoute(
-          RouteKey.IMAGE_ANALYZE
-        );
-        const visionProvider =
-          getAiRuntimePort().providerRegistry.getByModel(visionModel);
-
-        if (visionProvider?.analyzeImage) {
-          const result = await visionProvider.analyzeImage({
-            imageBuffer: buffer,
-            mimeType: 'image/jpeg',
-            prompt,
-            maxTokens: 1024,
-            model: visionModel,
-          });
-          if (result.success) {
-            analysis = result.description;
-          } else {
-            analysis = `视觉分析失败: ${result.error}`;
-          }
-        } else {
-          analysis = '未找到可用的视觉分析 Provider';
-        }
-      } catch (err) {
-        analysis = `视觉分析异常: ${(err as Error).message}`;
-      }
+      // Step 3: 调用视觉模型分析（单一入口：路由/映射/规范化/空结果守卫与 BrowserTool 同源）
+      const analysisResult = await analyzeImageBuffer({
+        imageBuffer: buffer,
+        mimeType: 'image/jpeg',
+        prompt,
+        maxTokens: 1024,
+      });
+      const analysis = analysisResult.text;
 
       // Step 4: 清理临时截图
       // 2026-11-21 修正：默认（undefined）应当**保留**截图；原写法 `!input.returnScreenshot`

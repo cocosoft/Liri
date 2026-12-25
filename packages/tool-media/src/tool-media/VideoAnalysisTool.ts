@@ -23,9 +23,11 @@ import { TOOL_NAME_CONSTANTS } from '@openliri/infra/constants';
 /**
  * VideoAnalysisTool — 视频内容分析工具
  *
- * 扩展 vision_worker.py 添加帧提取命令，使用 ffmpeg 提取关键帧，
- * 然后对每帧执行 L1（元数据/色彩）→ L2（OCR/检测）→ L3（AI 视觉）三级分析流水线，
- * 最终汇总为视频级描述。
+ * 2026-12-25：原实现是"伪分析"—— 提取帧后只输出文件大小（`l3Result = l1Info`），
+ * 从不调用视觉模型，`mode` / `prompt` 被忽略，所有帧时间戳恒为 0。现改为：
+ * 1. `VideoProcessor.extractFrames` 提取关键帧（scene 检测 + 均匀回退 + 真实时间戳）；
+ * 2. 逐帧经 `ImageAnalysisTool.analyzeWithCloudVision` 走既有 L3 视觉链路（含规范化/路由）；
+ * 3. `auto|summary` 输出汇总报告，`frames` 输出逐帧结果；部分/全部失败如实归因。
  *
  * 参照 hermes hermes/tools/vision_tools.py video_analyze
  */
@@ -37,17 +39,21 @@ import type {
   ToolParam,
 } from '@openliri/infra/utils/toolContract';
 import { getLogger } from '@openliri/infra/monitoring';
-import { exec } from 'child_process';
-import { promisify } from 'util';
+import { resolveTempDir } from '@openliri/infra/environment';
 import * as path from 'path';
 import * as fs from 'fs';
 import { randomUUID } from 'crypto';
-import { resolveTempDir } from '@openliri/infra/environment';
+import { resolveReadablePath } from './MediaPathGuard';
+import {
+  videoProcessor,
+  clampVideoFrameCount,
+  type ExtractFramesOptions,
+  type FrameExtractionResult,
+  type VideoInfo,
+} from '@openliri/infra/media/video/VideoProcessor';
+import { ImageAnalysisTool } from './ImageAnalysisTool';
 
 const logger = getLogger('tools:video-analysis');
-
-/** 异步执行（阻塞源收敛 2026-10-04，台账 V-2）：ffmpeg/ffprobe 属模型工具路径，原 `execSync` 会同步阻塞 */
-const execAsync = promisify(exec);
 
 /** 支持的视频格式 */
 const SUPPORTED_VIDEO_FORMATS = ['mp4', 'webm', 'mov', 'avi', 'mkv', 'mpeg'];
@@ -55,26 +61,48 @@ const SUPPORTED_VIDEO_FORMATS = ['mp4', 'webm', 'mov', 'avi', 'mkv', 'mpeg'];
 /** 最大视频文件大小：50MB */
 const MAX_VIDEO_SIZE = 50 * 1024 * 1024;
 
-/** 默认超时：180 秒 */
-const DEFAULT_TIMEOUT_S = 180;
+/** 默认视觉分析提示词（调用方未传 prompt 时使用） */
+const DEFAULT_FRAME_VISION_PROMPT =
+  '请详细描述这一视频帧中的画面内容（主体、动作、场景、文字/界面元素等）。';
+
+type VideoAnalysisMode = 'summary' | 'frames' | 'auto';
 
 interface VideoAnalysisInput {
   videoPath: string;
   /** 分析模式: summary(汇总) | frames(逐帧) | auto(自动) */
-  mode?: 'summary' | 'frames' | 'auto';
-  /** 最多提取的帧数（默认 10） */
+  mode?: VideoAnalysisMode;
+  /** 最多提取的帧数（默认 10，夹取到 1-20） */
   maxFrames?: number;
   /** AI 视觉分析的 prompt */
   prompt?: string;
-  /** 超时秒数 */
-  timeoutMs?: number;
 }
 
-interface FrameInfo {
-  index: number;
-  timestamp: number;
+export interface FrameAnalysisResult {
+  success: boolean;
+  description: string;
+  error?: string;
+  durationMs?: number;
+}
+
+/**
+ * 可注入依赖（默认走 infra/既有实现；单测注入替身以避免依赖本机 ffmpeg/视觉模型）。
+ */
+export interface VideoAnalysisDeps {
+  getVideoInfo?: (videoPath: string) => Promise<VideoInfo | null>;
+  extractFrames?: (
+    videoPath: string,
+    outputDir: string,
+    options: ExtractFramesOptions
+  ) => Promise<FrameExtractionResult>;
+  analyzeFrame?: (
+    framePath: string,
+    prompt: string
+  ) => Promise<FrameAnalysisResult>;
+}
+
+interface ExtractedFrameInfo {
   path: string;
-  size: number;
+  timestamp: number;
 }
 
 /**
@@ -104,12 +132,18 @@ const VIDEO_ANALYSIS_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
   required: ['summary', 'frameCount', 'frames', 'durationMs'],
 };
 
+function normalizeMode(value: unknown): VideoAnalysisMode {
+  return value === 'summary' || value === 'frames' || value === 'auto'
+    ? value
+    : 'auto';
+}
+
 export class VideoAnalysisTool extends BaseTool {
   name = TOOL_NAME_CONSTANTS.video_analysis;
 
   description =
-    'Analyze video content by extracting key frames and performing multi-level analysis ' +
-    '(metadata → object detection → AI vision description). ' +
+    'Analyze video content by extracting key frames and describing each frame ' +
+    'with the configured AI vision model. ' +
     'Supports mp4, webm, mov, avi, mkv, mpeg up to 50MB.';
 
   /** U-03（2026-10-19）：模型可见出参结构（summary/frameCount/frames/durationMs） */
@@ -146,14 +180,57 @@ export class VideoAnalysisTool extends BaseTool {
     },
   ];
 
+  private readonly deps: Required<VideoAnalysisDeps>;
+  private imageTool: ImageAnalysisTool | null = null;
+
+  constructor(deps: VideoAnalysisDeps = {}) {
+    super();
+    this.deps = {
+      getVideoInfo:
+        deps.getVideoInfo ?? ((videoPath) => videoProcessor.getInfo(videoPath)),
+      extractFrames:
+        deps.extractFrames ??
+        ((videoPath, outputDir, options) =>
+          videoProcessor.extractFrames(videoPath, outputDir, options)),
+      analyzeFrame:
+        deps.analyzeFrame ??
+        (async (framePath, prompt) => {
+          this.imageTool ??= new ImageAnalysisTool();
+          return this.imageTool.analyzeWithCloudVision(
+            framePath,
+            prompt,
+            'vision'
+          );
+        }),
+    };
+  }
+
   async execute(
     input: VideoAnalysisInput,
     _context: ToolUseContext
   ): Promise<ToolResult> {
     const startTime = Date.now();
-    const videoPath = input.videoPath;
-    const mode = input.mode || 'auto';
-    const maxFrames = input.maxFrames || 10;
+    const params = (input ?? {}) as Partial<VideoAnalysisInput>;
+    const rawVideoPath = params.videoPath;
+    if (!rawVideoPath || typeof rawVideoPath !== 'string') {
+      return this.failure('videoPath is required', 'tool_error');
+    }
+
+    const safePath = resolveReadablePath(rawVideoPath);
+    if (!safePath.valid) {
+      logger.warn('VideoAnalysisTool · 视频路径不安全', {
+        videoPath: rawVideoPath,
+        error: safePath.error,
+      });
+      return this.failure(safePath.error || '视频路径不安全', 'tool_error');
+    }
+    const videoPath = safePath.path!;
+    const mode = normalizeMode(params.mode);
+    const maxFrames = clampVideoFrameCount(params.maxFrames);
+    const prompt =
+      typeof params.prompt === 'string' && params.prompt.trim().length > 0
+        ? params.prompt.trim()
+        : DEFAULT_FRAME_VISION_PROMPT;
 
     logger.info('VideoAnalysisTool.execute()', {
       videoPath,
@@ -161,217 +238,204 @@ export class VideoAnalysisTool extends BaseTool {
       maxFrames,
     });
 
-    // 验证视频文件
     const validationError = this.validateVideo(videoPath);
     if (validationError) {
-      return {
-        failureKind: 'tool_error',
-        success: false,
-        error: validationError,
-        data: null,
-      };
+      return this.failure(validationError.error, validationError.failureKind);
     }
 
-    // 提取关键帧
-    let frames: FrameInfo[];
+    let videoInfo: VideoInfo | null = null;
     try {
-      frames = await this.extractKeyFrames(videoPath, maxFrames);
+      videoInfo = await this.deps.getVideoInfo(videoPath);
     } catch (err) {
-      return {
-        failureKind: 'tool_error',
-        success: false,
-        error: `帧提取失败: ${(err as Error).message}`,
-        data: null,
-      };
+      logger.warn('VideoAnalysisTool · 视频元信息读取失败', {
+        error: err instanceof Error ? err.message : String(err),
+      });
     }
 
-    if (frames.length === 0) {
-      return {
-        failureKind: 'tool_error',
-        success: false,
-        error: '未能从视频中提取到关键帧',
-        data: null,
-      };
-    }
+    const outputDir = path.join(resolveTempDir(), 'video-frames', randomUUID());
 
-    logger.info('VideoAnalysisTool · 帧提取完成', {
-      frameCount: frames.length,
-    });
-
-    // 逐帧分析
-    const frameResults: Array<{
-      index: number;
-      timestamp: number;
-      analysis: string;
-    }> = [];
-
-    for (const frame of frames) {
-      try {
-        // L1: 本地元数据/色彩分析
-        const frameStat = fs.statSync(frame.path);
-        const l1Info = `帧${frame.index} (${this.formatTimestamp(frame.timestamp)}): ${(frameStat.size / 1024).toFixed(0)}KB`;
-
-        // L2/L3: 如果有 vision worker，可扩展调用
-        // 此处先做基础分析，后续可对接 ImageAnalysisTool
-        let l3Result = '';
-        try {
-          // 尝试通过 ImageAnalysisTool 进行 AI 视觉分析
-          l3Result = l1Info;
-        } catch (err) {
-          l3Result = l1Info;
-        }
-
-        frameResults.push({
-          index: frame.index,
-          timestamp: frame.timestamp,
-          analysis: l3Result,
-        });
-      } catch (err) {
-        logger.warn('VideoAnalysisTool · 帧分析失败', {
-          index: frame.index,
-          error: (err as Error).message,
-        });
+    try {
+      const extraction = await this.deps.extractFrames(videoPath, outputDir, {
+        maxFrames,
+      });
+      if (!extraction.success || extraction.frames.length === 0) {
+        const failureKind =
+          extraction.errorCode === 'FFMPEG_UNAVAILABLE'
+            ? 'env_unavailable'
+            : 'tool_error';
+        return this.failure(
+          extraction.error || '未能从视频中提取到关键帧',
+          failureKind
+        );
       }
-    }
 
-    // 汇总
-    const videoInfo = await this.getVideoInfo(videoPath);
-    const summary = [
-      `=== 视频分析报告 ===`,
-      `文件: ${path.basename(videoPath)}`,
-      `时长: ${this.formatTimestamp(videoInfo?.duration || 0)}`,
-      `分辨率: ${videoInfo?.width || '?'}x${videoInfo?.height || '?'}`,
-      `提取帧数: ${frames.length}`,
-      ``,
-      `帧分析结果:`,
-      ...frameResults.map((fr) => `  [${fr.index}] ${fr.analysis}`),
-      ``,
-      `分析耗时: ${((Date.now() - startTime) / 1000).toFixed(1)}s`,
-    ].join('\n');
+      logger.info('VideoAnalysisTool · 帧提取完成', {
+        frameCount: extraction.frames.length,
+      });
 
-    // 清理临时帧文件
-    const frameDir = path.dirname(frames[0]?.path || '');
-    if (frameDir) {
+      const extracted: ExtractedFrameInfo[] = extraction.frames
+        .slice(0, maxFrames)
+        .map((frame) => ({ path: frame.path, timestamp: frame.timestamp }));
+
+      const frameResults: Array<{
+        index: number;
+        timestamp: number;
+        analysis: string;
+      }> = [];
+      const failures: Array<{
+        index: number;
+        timestamp: number;
+        error: string;
+      }> = [];
+
+      for (let i = 0; i < extracted.length; i++) {
+        const frame = extracted[i];
+        const index = i + 1;
+        try {
+          const analysis = await this.deps.analyzeFrame(frame.path, prompt);
+          if (
+            analysis.success &&
+            typeof analysis.description === 'string' &&
+            analysis.description.trim().length > 0
+          ) {
+            frameResults.push({
+              index,
+              timestamp: frame.timestamp,
+              analysis: analysis.description.trim(),
+            });
+          } else {
+            failures.push({
+              index,
+              timestamp: frame.timestamp,
+              error: analysis.error || '视觉分析返回空结果',
+            });
+          }
+        } catch (err) {
+          failures.push({
+            index,
+            timestamp: frame.timestamp,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+      }
+
+      if (frameResults.length === 0) {
+        return this.failure(
+          `所有关键帧的视觉分析均失败：${failures[0]?.error ?? '未知错误'}`,
+          'tool_error'
+        );
+      }
+
+      logger.info('VideoAnalysisTool · 帧分析完成', {
+        extracted: extracted.length,
+        analyzed: frameResults.length,
+        failed: failures.length,
+      });
+
+      const duration = videoInfo?.duration ?? 0;
+      const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+      const header = [
+        '=== 视频分析报告 ===',
+        `文件: ${path.basename(videoPath)}`,
+        `时长: ${this.formatTimestamp(duration)}`,
+        `分辨率: ${videoInfo?.width || '?'}x${videoInfo?.height || '?'}`,
+        `提取帧数: ${extracted.length}`,
+        `成功分析帧数: ${frameResults.length}`,
+      ];
+      if (failures.length > 0) header.push(`失败帧数: ${failures.length}`);
+
+      const summary =
+        mode === 'frames'
+          ? [
+              ...header,
+              '',
+              `逐帧分析结果见 frames 字段（共 ${frameResults.length} 帧）。`,
+              `分析耗时: ${elapsed}s`,
+            ].join('\n')
+          : [
+              ...header,
+              '',
+              '帧分析汇总:',
+              ...frameResults.map(
+                (fr) =>
+                  `  [${fr.index}] ${this.formatTimestamp(fr.timestamp)} ${fr.analysis}`
+              ),
+              ...(failures.length > 0
+                ? [
+                    '',
+                    '失败帧:',
+                    ...failures.map(
+                      (f) =>
+                        `  [${f.index}] ${this.formatTimestamp(f.timestamp)} ${f.error}`
+                    ),
+                  ]
+                : []),
+              '',
+              `分析耗时: ${elapsed}s`,
+            ].join('\n');
+
+      return {
+        success: true,
+        data: {
+          summary,
+          frameCount: frameResults.length,
+          frames: frameResults,
+          durationMs: Date.now() - startTime,
+        },
+      };
+    } finally {
       try {
-        fs.rmSync(frameDir, { recursive: true, force: true });
-      } catch (err) {
+        fs.rmSync(outputDir, { recursive: true, force: true });
+      } catch {
         /* ignore */
       }
     }
+  }
 
-    return {
-      success: true,
-      data: {
-        summary,
-        frameCount: frames.length,
-        frames: frameResults,
-        durationMs: Date.now() - startTime,
-      },
-    };
+  private failure(
+    error: string,
+    failureKind: ToolResult['failureKind']
+  ): ToolResult {
+    return { failureKind, success: false, error, data: null };
   }
 
   /** 验证视频文件 */
-  private validateVideo(videoPath: string): string | null {
+  private validateVideo(videoPath: string): {
+    error: string;
+    failureKind: ToolResult['failureKind'];
+  } | null {
     if (!fs.existsSync(videoPath)) {
-      return `视频文件不存在: ${videoPath}`;
+      return {
+        error: `视频文件不存在: ${videoPath}`,
+        failureKind: 'not_found',
+      };
+    }
+    const stat = fs.statSync(videoPath);
+    if (!stat.isFile()) {
+      return { error: `不是文件: ${videoPath}`, failureKind: 'not_found' };
     }
 
     const ext = path.extname(videoPath).toLowerCase().replace('.', '');
     if (!SUPPORTED_VIDEO_FORMATS.includes(ext)) {
-      return `不支持的视频格式: .${ext}，支持: ${SUPPORTED_VIDEO_FORMATS.join(', ')}`;
+      return {
+        error: `不支持的视频格式: .${ext}，支持: ${SUPPORTED_VIDEO_FORMATS.join(', ')}`,
+        failureKind: 'tool_error',
+      };
     }
 
-    const stat = fs.statSync(videoPath);
     if (stat.size > MAX_VIDEO_SIZE) {
-      return `视频文件过大: ${(stat.size / 1024 / 1024).toFixed(1)}MB，最大支持 50MB`;
+      return {
+        error: `视频文件过大: ${(stat.size / 1024 / 1024).toFixed(1)}MB，最大支持 50MB`,
+        failureKind: 'tool_error',
+      };
     }
 
     return null;
   }
 
-  /** 使用 ffmpeg 提取关键帧 */
-  private async extractKeyFrames(
-    videoPath: string,
-    maxFrames: number
-  ): Promise<FrameInfo[]> {
-    // 检查 ffmpeg 可用性
-    try {
-      await execAsync('ffmpeg -version', { timeout: 5000 });
-    } catch (err) {
-      throw new Error(
-        'ffmpeg 不可用。请安装 ffmpeg: https://ffmpeg.org/download.html'
-      );
-    }
-
-    const outputDir = path.join(resolveTempDir(), 'video-frames', randomUUID());
-    fs.mkdirSync(outputDir, { recursive: true });
-
-    const outputPattern = path.join(outputDir, 'frame-%04d.jpg');
-
-    // 使用 scene 检测提取关键帧（场景变化检测）
-    // 若 ffmpeg 编译时不支持 scene 滤镜，回退到均匀间隔抽取
-    try {
-      await execAsync(
-        `ffmpeg -i "${videoPath}" -vf "select='gt(scene,0.3)',scale=1024:-1" -vsync vfr -frames:v ${maxFrames} "${outputPattern}"`,
-        { timeout: DEFAULT_TIMEOUT_S * 1000 }
-      );
-    } catch (err) {
-      // 回退：均匀间隔抽取
-      const videoInfo = await this.getVideoInfo(videoPath);
-      const duration = videoInfo?.duration || 60;
-      const interval = Math.max(1, duration / maxFrames);
-
-      await execAsync(
-        `ffmpeg -i "${videoPath}" -vf "fps=1/${interval},scale=1024:-1" -frames:v ${maxFrames} "${outputPattern}"`,
-        { timeout: DEFAULT_TIMEOUT_S * 1000 }
-      );
-    }
-
-    // 收集输出帧
-    const files = fs
-      .readdirSync(outputDir)
-      .filter((f) => f.startsWith('frame-') && f.endsWith('.jpg'))
-      .sort();
-
-    return files.map((f, i) => ({
-      index: i + 1,
-      timestamp: 0, // 后续可用 ffprobe 获取精确时间戳
-      path: path.join(outputDir, f),
-      size: fs.statSync(path.join(outputDir, f)).size,
-    }));
-  }
-
-  /** 获取视频基本信息（使用 ffprobe） */
-  private async getVideoInfo(
-    videoPath: string
-  ): Promise<{ duration: number; width: number; height: number } | null> {
-    try {
-      const { stdout: jsonOut } = await execAsync(
-        `ffprobe -v quiet -print_format json -show_format -show_streams "${videoPath}"`,
-        { timeout: 10000 }
-      );
-      const json = String(jsonOut);
-
-      const info = JSON.parse(json) as {
-        format?: { duration?: string };
-        streams?: Array<{ width?: number; height?: number }>;
-      };
-
-      const duration = parseFloat(info.format?.duration || '0');
-      const videoStream = info.streams?.find((s) => s.width && s.height);
-
-      return {
-        duration,
-        width: videoStream?.width || 0,
-        height: videoStream?.height || 0,
-      };
-    } catch (err) {
-      return null;
-    }
-  }
-
   /** 格式化时间戳 */
   private formatTimestamp(seconds: number): string {
+    if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
     const m = Math.floor(seconds / 60);
     const s = Math.floor(seconds % 60);
     return `${m}:${String(s).padStart(2, '0')}`;

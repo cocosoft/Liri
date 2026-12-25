@@ -45,10 +45,7 @@ import {
 import type { ValidationResult } from '@openliri/infra/common/types';
 import type { ConstraintStrength } from '../rule/types';
 import { ensureDefaultSchemas } from './defaultSchemas';
-import {
-  validateRecordSchema,
-  validateEntitySchema,
-} from './schemaValidator';
+import { validateRecordSchema, validateEntitySchema } from './schemaValidator';
 
 const logger = getLogger('knowledge:schema:schemaLoader');
 

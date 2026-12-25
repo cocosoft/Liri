@@ -13,23 +13,23 @@ import {
   MAX_RECORDED_SANDBOX_VIOLATIONS,
   createDefaultSandboxSettings,
   createDefaultSandboxConstraints,
-} from "./SandboxTypes";
-import { checkDangerousCommand } from "./utils/DangerousCommandChecker";
+} from './SandboxTypes';
+import { checkDangerousCommand } from './utils/DangerousCommandChecker';
 import {
   checkPathAccess,
   checkReadPathAccess,
   checkWritePathAccess,
   validatePathSafety,
-} from "./utils/PathRestrictions";
+} from './utils/PathRestrictions';
 import {
   TimeoutController,
   executeWithTimeout,
   SANDBOX_DEFAULT_TIMEOUT_MS,
-} from "./utils/TimeoutController";
+} from './utils/TimeoutController';
 
-import { getLogger } from "@openliri/infra/monitoring";
-import { handleError } from "@openliri/infra/error/handleError";
-const logger = getLogger("sandbox:SandboxManager");
+import { getLogger } from '@openliri/infra/monitoring';
+import { handleError } from '@openliri/infra/error/handleError';
+const logger = getLogger('sandbox:SandboxManager');
 
 /**
  * 沙箱管理器
@@ -153,14 +153,14 @@ export class SandboxManager {
     if (result.isDangerous) {
       return {
         allowed: false,
-        reason: result.reason ?? "命令不安全",
+        reason: result.reason ?? '命令不安全',
         matchedPattern: result.matchedPattern,
       };
     }
 
     return {
       allowed: true,
-      reason: "命令安全",
+      reason: '命令安全',
     };
   }
 
@@ -169,7 +169,7 @@ export class SandboxManager {
    */
   public checkPath(
     targetPath: string,
-    type: "read" | "write" | "access" = "access",
+    type: 'read' | 'write' | 'access' = 'access'
   ): SandboxCheckResult {
     const filesystemConfig: SandboxFilesystemConfig = {
       allowRead: this.settings.filesystem?.allowRead,
@@ -188,24 +188,24 @@ export class SandboxManager {
     };
 
     switch (type) {
-      case "read":
+      case 'read':
         result = checkReadPathAccess(targetPath, filesystemConfig);
         break;
-      case "write":
+      case 'write':
         result = checkWritePathAccess(targetPath, filesystemConfig);
         break;
       default:
         result = checkPathAccess(
           targetPath,
           this.constraints.allowedPaths,
-          this.constraints.deniedPaths,
+          this.constraints.deniedPaths
         );
         break;
     }
 
     return {
       allowed: result.allowed,
-      reason: result.reason ?? "未知原因",
+      reason: result.reason ?? '未知原因',
       matchedPattern: result.matchedPattern,
     };
   }
@@ -218,7 +218,7 @@ export class SandboxManager {
     const deniedDomains: string[] = [];
 
     for (const denied of deniedDomains) {
-      if (domain.includes(denied) || denied === "*") {
+      if (domain.includes(denied) || denied === '*') {
         return {
           allowed: false,
           reason: `域名匹配拒绝模式: ${denied}`,
@@ -228,7 +228,7 @@ export class SandboxManager {
 
     if (allowedDomains.length > 0) {
       for (const allowed of allowedDomains) {
-        if (domain.includes(allowed) || allowed === "*") {
+        if (domain.includes(allowed) || allowed === '*') {
           return {
             allowed: true,
             reason: `域名匹配允许模式: ${allowed}`,
@@ -237,13 +237,13 @@ export class SandboxManager {
       }
       return {
         allowed: false,
-        reason: "域名不在允许列表中",
+        reason: '域名不在允许列表中',
       };
     }
 
     return {
       allowed: true,
-      reason: "无限制",
+      reason: '无限制',
     };
   }
 
@@ -254,7 +254,7 @@ export class SandboxManager {
    * （超限丢最旧）—— 违规是只增观测面，不设上限会在长跑进程里无界增长。
    */
   public recordViolation(
-    event: Omit<SandboxViolationEvent, "timestamp">,
+    event: Omit<SandboxViolationEvent, 'timestamp'>
   ): void {
     this.violations.push({
       ...event,
@@ -263,7 +263,7 @@ export class SandboxManager {
     if (this.violations.length > MAX_RECORDED_SANDBOX_VIOLATIONS) {
       this.violations.splice(
         0,
-        this.violations.length - MAX_RECORDED_SANDBOX_VIOLATIONS,
+        this.violations.length - MAX_RECORDED_SANDBOX_VIOLATIONS
       );
     }
   }
@@ -302,7 +302,7 @@ export class SandboxManager {
       timeoutMs?: number;
       command?: string;
       baseDirectory?: string;
-    },
+    }
   ): Promise<{
     success: boolean;
     data?: T;
@@ -328,7 +328,7 @@ export class SandboxManager {
   public async execute(
     _sandboxId: string,
     command: string,
-    _options?: any,
+    _options?: any
   ): Promise<SandboxExecuteResult> {
     const startTime = Date.now();
     const checkResult = this.checkCommand(command);
@@ -337,8 +337,8 @@ export class SandboxManager {
       return {
         success: false,
         exitCode: 1,
-        stdout: "",
-        stderr: checkResult.reason || "Command not allowed",
+        stdout: '',
+        stderr: checkResult.reason || 'Command not allowed',
         executionTime: Date.now() - startTime,
         error: checkResult.reason,
       };
@@ -347,32 +347,32 @@ export class SandboxManager {
     try {
       const result = await this.executeWithConstraints(
         async () => {
-          const { exec } = await import("child_process");
-          const { promisify } = await import("util");
+          const { exec } = await import('child_process');
+          const { promisify } = await import('util');
           const execAsync = promisify(exec);
           const { stdout, stderr } = await execAsync(command);
           return { stdout, stderr };
         },
-        { command },
+        { command }
       );
 
       return {
         success: result.success,
         exitCode: result.success ? 0 : 1,
-        stdout: result.data?.stdout || "",
-        stderr: result.data?.stderr || result.error || "",
+        stdout: result.data?.stdout || '',
+        stderr: result.data?.stderr || result.error || '',
         executionTime: result.durationMs,
         error: result.error,
       };
     } catch (error) {
       void handleError(error, {
-        module: "sandbox:manager",
-        action: "execute",
+        module: 'sandbox:manager',
+        action: 'execute',
       });
       return {
         success: false,
         exitCode: 1,
-        stdout: "",
+        stdout: '',
         stderr: error instanceof Error ? error.message : String(error),
         executionTime: Date.now() - startTime,
         error: error instanceof Error ? error.message : String(error),
@@ -385,7 +385,7 @@ export class SandboxManager {
    */
   public validatePath(
     targetPath: string,
-    baseDirectory: string,
+    baseDirectory: string
   ): { safe: boolean; reason?: string } {
     return validatePathSafety(targetPath, baseDirectory);
   }

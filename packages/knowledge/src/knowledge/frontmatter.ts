@@ -45,9 +45,7 @@ export function parseKnowledgeFrontmatter(
     if (value === undefined || value === null) continue;
     if (Array.isArray(value)) {
       frontmatter[key] = value
-        .map((item) =>
-          typeof item === 'string' ? item : JSON.stringify(item)
-        )
+        .map((item) => (typeof item === 'string' ? item : JSON.stringify(item)))
         .join(', ');
     } else if (typeof value === 'object') {
       frontmatter[key] = JSON.stringify(value);

@@ -2,10 +2,7 @@
  * 知识库 LLM 统一调用入口：预算检查 + token 记账 + 超时 AbortSignal。
  */
 import { configManager } from '@openliri/infra/config';
-import type {
-  AIMessage,
-  AIService,
-} from '@openliri/infra/utils/aiContract';
+import type { AIMessage, AIService } from '@openliri/infra/utils/aiContract';
 import { KNOWLEDGE_LLM_CALL_TIMEOUT_MS } from './defaults';
 import {
   getKnowledgeLLMBudget,

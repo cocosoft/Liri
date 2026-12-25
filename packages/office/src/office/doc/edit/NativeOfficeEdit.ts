@@ -253,7 +253,10 @@ function editDocxSetParagraph(
   }
   const textValue = props.text;
   if (typeof textValue !== 'string' && typeof textValue !== 'number') {
-    return { ok: false, reason: 'docx 原生回退需要 props.text（字符串或数字）' };
+    return {
+      ok: false,
+      reason: 'docx 原生回退需要 props.text（字符串或数字）',
+    };
   }
   const newText = String(textValue);
   const zip = ZipArchive.open(buffer);
@@ -274,7 +277,8 @@ function editDocxSetParagraph(
   const range = ranges[index - 1]!;
   const paraXml = bodyXml.slice(range.start, range.end);
   const updatedPara = replaceParagraphText(paraXml, newText);
-  const newBody = bodyXml.slice(0, range.start) + updatedPara + bodyXml.slice(range.end);
+  const newBody =
+    bodyXml.slice(0, range.start) + updatedPara + bodyXml.slice(range.end);
   const newDoc = docXml.slice(0, bodyStart) + newBody + docXml.slice(bodyClose);
   const out = rewriteZipEntry(
     buffer,
@@ -302,7 +306,10 @@ function normalizeZipPath(target: string): string {
   return out.join('/');
 }
 
-function resolveXlsxSheetPath(zip: ZipArchive, sheetName: string): string | null {
+function resolveXlsxSheetPath(
+  zip: ZipArchive,
+  sheetName: string
+): string | null {
   const workbook = zip.readText('xl/workbook.xml');
   const sheetRe = /<sheet\b[^>]*>/g;
   let sheetRid: string | undefined;
@@ -346,8 +353,7 @@ function replaceXlsxCell(
       end = close + 4;
     }
     const style = attrOf(openTag, 's');
-    const styleAttr =
-      style !== undefined ? ` s="${xmlEscape(style)}"` : '';
+    const styleAttr = style !== undefined ? ` s="${xmlEscape(style)}"` : '';
     let newCell: string;
     if (typeof value === 'number' && Number.isFinite(value)) {
       newCell = `<c r="${cellRef}"${styleAttr}><v>${value}</v></c>`;
@@ -424,7 +430,10 @@ function editXlsxSetCell(
 // ─── pptx 形状文本替换 ────────────────────────────────────────
 
 /** 解析 ZIP 内相对路径（baseDir 为源文件所在目录，如 `ppt`） */
-function resolveZipRelativePath(baseDir: string, target: string): string | null {
+function resolveZipRelativePath(
+  baseDir: string,
+  target: string
+): string | null {
   const cleaned = target.replace(/\\/g, '/');
   const combined = cleaned.startsWith('/')
     ? cleaned.slice(1)
@@ -554,11 +563,7 @@ function editPptxSetShape(
     treeXml.slice(0, range.start) + updatedShape + treeXml.slice(range.end);
   const newSlide =
     slideXml.slice(0, treeStart) + newTree + slideXml.slice(treeClose);
-  const out = rewriteZipEntry(
-    buffer,
-    slidePath,
-    Buffer.from(newSlide, 'utf8')
-  );
+  const out = rewriteZipEntry(buffer, slidePath, Buffer.from(newSlide, 'utf8'));
   return {
     ok: true,
     buffer: out,
@@ -710,7 +715,10 @@ export function applyNativeOfficeEdit(
           cmd.props
         );
         if (!step.ok) {
-          return { ok: false, reason: `batch 第 ${i + 1} 条失败：${step.reason}` };
+          return {
+            ok: false,
+            reason: `batch 第 ${i + 1} 条失败：${step.reason}`,
+          };
         }
         current = step.buffer;
         summaries.push(step.summary);

@@ -8,13 +8,7 @@ const MAX_INGEST_FILE_SIZE = 50 * 1024 * 1024;
  * 当文件被读取或上传时，自动将其内容整理到知识库 raw/ 目录，
  * 为后续 KnowledgeCompiler 编译和做梦整理提供原料。
  */
-import {
-  readFile,
-  mkdir,
-  copyFile,
-  stat,
-  readdir,
-} from 'fs/promises';
+import { readFile, mkdir, copyFile, stat, readdir } from 'fs/promises';
 import { writeFileAtomic } from '@openliri/infra/utils/atomicFileWrite';
 import { join, extname, basename, resolve } from 'path';
 import { existsSync } from 'fs';

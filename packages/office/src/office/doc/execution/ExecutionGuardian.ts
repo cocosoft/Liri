@@ -178,17 +178,13 @@ export class ExecutionGuardian {
           backupFile: historyBackupFile,
           operation,
           ...(history.label ? { label: history.label } : {}),
-          ...(typeof history.turn === 'number'
-            ? { turn: history.turn }
-            : {}),
+          ...(typeof history.turn === 'number' ? { turn: history.turn } : {}),
           ...(history.toolUseId ? { toolUseId: history.toolUseId } : {}),
           beforeSha256,
           afterSha256,
           beforeBytes,
           afterBytes,
-          ...(metadata && Object.keys(metadata).length > 0
-            ? { metadata }
-            : {}),
+          ...(metadata && Object.keys(metadata).length > 0 ? { metadata } : {}),
         };
         try {
           const removed = appendHistoryEntry(

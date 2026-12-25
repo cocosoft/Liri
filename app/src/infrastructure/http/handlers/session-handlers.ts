@@ -60,7 +60,10 @@ import {
 import { paginateSessions } from './sessionPagination';
 import { truncateMessagesPayloadForTransport } from './sessionMessageBlockTransport';
 import { sendJsonPayload } from './jsonResponse';
-import { getSessionProjectionPersistentCache } from './session-log-projection-cache';
+import {
+  clearSessionProjectionCache,
+  getSessionProjectionPersistentCache,
+} from './session-log-projection-cache';
 // 2026-11-11：`AppError` 用于把自主度 × 权限档冲突映射成 400（见下方 catch）
 import {
   AppError,
@@ -933,6 +936,7 @@ export async function handleDeleteSession(
   try {
     const coreAPI = getCoreAPI();
     await coreAPI.deleteSession(sessionId);
+    await clearSessionProjectionCache(sessionId);
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ success: true }));
     ctx.broadcastEvent('session:deleted', { id: sessionId });
@@ -1052,6 +1056,7 @@ export async function handleBatchDeleteSessions(
     for (const id of ids as string[]) {
       try {
         await coreAPI.deleteSession(id);
+        await clearSessionProjectionCache(id);
         deleted += 1;
       } catch (e) {
         failed += 1;

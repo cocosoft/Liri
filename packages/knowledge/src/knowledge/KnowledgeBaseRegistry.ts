@@ -10,10 +10,7 @@ import { join, resolve } from 'path';
 import { readFile, writeFile, mkdir, readdir, rename, cp } from 'fs/promises';
 import { existsSync } from 'fs';
 import { getLogger } from '@openliri/infra/monitoring';
-import {
-  isPathWithin,
-  resolveKnowledgeDir,
-} from '@openliri/infra/environment';
+import { isPathWithin, resolveKnowledgeDir } from '@openliri/infra/environment';
 import { SimpleMutex } from '@openliri/kernel';
 
 export interface KnowledgeBaseMeta {

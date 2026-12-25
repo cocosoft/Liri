@@ -7,20 +7,20 @@
  *   - disconnect() 两阶段终止（SIGTERM → 2s 等待 → SIGKILL）
  *   - 通过 ChildProcessTracker 全局追踪活跃/孤儿进程
  */
-import { spawn, type ChildProcess } from "child_process";
-import type { MCPRequest, MCPResponse } from "../types";
-import { MCPTransport } from "./MCPTransport";
-import { getLogger } from "@openliri/infra/monitoring";
-import { handleError } from "@openliri/infra/error/handleError";
-import { AppError, ErrorCategory, ErrorSeverity } from "@openliri/infra/error";
-import { trackProcess, untrackProcess } from "./ChildProcessTracker";
+import { spawn, type ChildProcess } from 'child_process';
+import type { MCPRequest, MCPResponse } from '../types';
+import { MCPTransport } from './MCPTransport';
+import { getLogger } from '@openliri/infra/monitoring';
+import { handleError } from '@openliri/infra/error/handleError';
+import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
+import { trackProcess, untrackProcess } from './ChildProcessTracker';
 import {
   buildSafeEnv,
   stripCredentials,
   auditExplicitEnv,
-} from "../MCPSecurityFilter";
+} from '../MCPSecurityFilter';
 
-const logger = getLogger("services:mcp:stdio");
+const logger = getLogger('services:mcp:stdio');
 
 /** 两阶段清理的优雅等待时间（毫秒） */
 const GRACE_PERIOD_MS = 2000;
@@ -48,7 +48,7 @@ export class StdioTransport extends MCPTransport {
   private readonly cwd?: string;
   private readonly env: Record<string, string>;
   private process: ChildProcess | null = null;
-  private stdoutBuffer: string = "";
+  private stdoutBuffer: string = '';
   private pendingRequests: Map<
     string,
     { resolve: (response: MCPResponse) => void; reject: (error: Error) => void }
@@ -97,25 +97,25 @@ export class StdioTransport extends MCPTransport {
     // Windows 兼容：npx/npm/bun/uvx/pnpm 等是 .cmd 脚本，spawn 无法直接执行，
     // 用 cmd /c 包装（官方 modelcontextprotocol/servers README 同款做法）。
     // 仅对裸命令名（非路径、非 .exe/.cmd 结尾）包装，绝对路径可执行文件不受影响。
-    const isWin = process.platform === "win32";
+    const isWin = process.platform === 'win32';
     const needsWinWrapper =
       isWin &&
-      !this.command.includes("/") &&
-      !this.command.includes("\\") &&
+      !this.command.includes('/') &&
+      !this.command.includes('\\') &&
       !/\.(exe|cmd|bat|com)$/i.test(this.command);
-    const spawnCmd = needsWinWrapper ? "cmd" : this.command;
+    const spawnCmd = needsWinWrapper ? 'cmd' : this.command;
     const spawnArgs = needsWinWrapper
-      ? ["/c", this.command, ...this.args]
+      ? ['/c', this.command, ...this.args]
       : this.args;
 
     this.process = spawn(spawnCmd, spawnArgs, {
-      stdio: ["pipe", "pipe", "pipe"],
+      stdio: ['pipe', 'pipe', 'pipe'],
       cwd: this.cwd,
       env: this.env,
     });
 
     // 注册到全局进程追踪器
-    const serverName = this.command + " " + (this.args || []).join(" ");
+    const serverName = this.command + ' ' + (this.args || []).join(' ');
     trackProcess(this.process, serverName);
 
     /**
@@ -125,36 +125,36 @@ export class StdioTransport extends MCPTransport {
      * EPIPE 属**预期竞态**（请求失败由下方 exit 路径统一 reject），只记 warn；
      * 其余错误仍交 `handleError` 统一处理（不掩盖真实故障）。
      */
-    this.process.stdin?.on("error", (err: NodeJS.ErrnoException) => {
-      if (err.code === "EPIPE") {
-        logger.warn("MCP stdin 写入失败（子进程已退出，EPIPE 已忽略）");
+    this.process.stdin?.on('error', (err: NodeJS.ErrnoException) => {
+      if (err.code === 'EPIPE') {
+        logger.warn('MCP stdin 写入失败（子进程已退出，EPIPE 已忽略）');
         return;
       }
       void handleError(err, {
-        module: "services:mcp:stdio",
-        action: "MCP stdin 流错误",
+        module: 'services:mcp:stdio',
+        action: 'MCP stdin 流错误',
       });
     });
 
     // 处理标准输出
-    this.process.stdout?.on("data", (data) => {
+    this.process.stdout?.on('data', (data) => {
       this.stdoutBuffer += data.toString();
       this.processOutput();
     });
 
     // 处理标准错误
     // P2-4: stderr 输出需脱敏，防止凭据泄露到日志
-    this.process.stderr?.on("data", (data) => {
+    this.process.stderr?.on('data', (data) => {
       const raw = data.toString();
       const { cleaned } = stripCredentials(raw);
       handleError(new Error(`MCP stderr: ${cleaned}`), {
-        module: "services:mcp:stdio",
-        action: "MCP标准错误输出",
+        module: 'services:mcp:stdio',
+        action: 'MCP标准错误输出',
       });
     });
 
     // 处理进程退出
-    this.process.on("exit", (code) => {
+    this.process.on('exit', (code) => {
       logger.info(`MCP process exited with code ${code}`);
       this.connected = false;
       this.process = null;
@@ -200,7 +200,7 @@ export class StdioTransport extends MCPTransport {
       untrackProcess(proc);
     };
     const fallbackTimer = setTimeout(finish, fallbackMs);
-    proc.once("exit", finish);
+    proc.once('exit', finish);
   }
 
   /**
@@ -215,7 +215,7 @@ export class StdioTransport extends MCPTransport {
 
     // 先尝试 SIGTERM
     try {
-      proc.kill("SIGTERM");
+      proc.kill('SIGTERM');
     } catch (err) {
       // SIGTERM 不可用（Windows），直接强制终止
       try {
@@ -233,7 +233,7 @@ export class StdioTransport extends MCPTransport {
         proc.kill(0); // 探测存活
         // 仍存活 → 强制终止
         try {
-          proc.kill("SIGKILL");
+          proc.kill('SIGKILL');
         } catch (err) {
           proc.kill();
         }
@@ -244,7 +244,7 @@ export class StdioTransport extends MCPTransport {
     }, GRACE_PERIOD_MS);
 
     // 进程在等待期内自行退出
-    proc.once("exit", () => {
+    proc.once('exit', () => {
       clearTimeout(sigkillTimer);
       this.untrackAfterExit(proc);
     });
@@ -256,10 +256,10 @@ export class StdioTransport extends MCPTransport {
   async send(request: MCPRequest): Promise<MCPResponse> {
     if (!this.process || !this.connected) {
       throw new AppError(
-        "Not connected to MCP server",
+        'Not connected to MCP server',
         ErrorCategory.EXECUTION,
         ErrorSeverity.HIGH,
-        "1000",
+        '1000'
       );
     }
 
@@ -267,7 +267,7 @@ export class StdioTransport extends MCPTransport {
       this.pendingRequests.set(request.id, { resolve, reject });
 
       // 发送请求
-      const requestString = JSON.stringify(request) + "\n";
+      const requestString = JSON.stringify(request) + '\n';
       this.process?.stdin?.write(requestString);
     });
   }
@@ -276,7 +276,7 @@ export class StdioTransport extends MCPTransport {
    * 处理输出
    */
   private processOutput(): void {
-    const lines = this.stdoutBuffer.split("\n");
+    const lines = this.stdoutBuffer.split('\n');
 
     for (let i = 0; i < lines.length - 1; i++) {
       const line = lines[i].trim();
@@ -293,8 +293,8 @@ export class StdioTransport extends MCPTransport {
         }
       } catch (error) {
         handleError(error, {
-          module: "services:mcp:stdio",
-          action: "解析MCP响应失败",
+          module: 'services:mcp:stdio',
+          action: '解析MCP响应失败',
         });
       }
     }

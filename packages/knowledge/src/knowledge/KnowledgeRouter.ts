@@ -107,7 +107,6 @@ const MAX_DOCS = 5000;
 /** 软告警阈值（百分比） */
 const DOCS_WARNING_RATIO = 0.8;
 
-
 interface IndexCacheEntry {
   title: string;
   category: string;
@@ -544,9 +543,7 @@ export class KnowledgeRouter implements IKnowledgeSearch {
     return routes.filter((route) => {
       const doc = docByPath.get(route.docPath);
       if (onlyKnowledge) {
-        const isKnowledgeDoc = doc
-          ? doc.isKnowledgeDoc
-          : route.isKnowledgeDoc;
+        const isKnowledgeDoc = doc ? doc.isKnowledgeDoc : route.isKnowledgeDoc;
         if (!isKnowledgeDoc) return false;
       }
       if (domains && domains.length > 0) {
@@ -905,7 +902,12 @@ export class KnowledgeRouter implements IKnowledgeSearch {
         .catch(() => {});
 
       let merged = this.filterRoutes(
-        mergeRrfResults(keywordResults, semanticResults, fetchCount, this.hybridConfig),
+        mergeRrfResults(
+          keywordResults,
+          semanticResults,
+          fetchCount,
+          this.hybridConfig
+        ),
         options
       );
 

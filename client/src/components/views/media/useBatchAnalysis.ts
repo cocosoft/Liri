@@ -17,6 +17,8 @@ import { resolveMediaAbsolutePath } from "./mediaPaths";
 export const MAX_BATCH_ANALYSIS = 12;
 const BATCH_CONCURRENCY = 2;
 const STORAGE_KEY = "liri.vision.batchAnalysis.v1";
+/** 单条结果持久化上限（字符数）：避免 segment/depth 等含 base64 的大结果撑爆 localStorage */
+const MAX_PERSISTED_ENTRY_CHARS = 200_000;
 
 export type BatchImageAction = Extract<
   ImageAnalysisAction,
@@ -74,17 +76,35 @@ function loadStoredEntries(): BatchAnalysisEntry[] {
   }
 }
 
+function entrySize(entry: BatchAnalysisEntry): number {
+  try {
+    return JSON.stringify(entry.data ?? {}).length;
+  } catch {
+    return Number.POSITIVE_INFINITY;
+  }
+}
+
 function persistEntries(entries: BatchAnalysisEntry[]): void {
   try {
     if (typeof localStorage === "undefined") return;
     const serializable = entries.filter(
-      (entry) => entry.status === "ok" || entry.status === "error",
+      (entry) =>
+        (entry.status === "ok" || entry.status === "error") &&
+        entrySize(entry) <= MAX_PERSISTED_ENTRY_CHARS,
     );
-    if (serializable.length === 0) {
-      localStorage.removeItem(STORAGE_KEY);
-      return;
+    // 总容量超限时从尾部（较旧记录）逐步收缩，保证已有文本结果尽量保留
+    for (let count = serializable.length; count > 0; count -= 1) {
+      try {
+        localStorage.setItem(
+          STORAGE_KEY,
+          JSON.stringify(serializable.slice(0, count)),
+        );
+        return;
+      } catch {
+        // 继续尝试更少条目
+      }
     }
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(serializable));
+    localStorage.removeItem(STORAGE_KEY);
   } catch {
     // 存储不可用/超限：忽略持久化，不影响本次分析
   }

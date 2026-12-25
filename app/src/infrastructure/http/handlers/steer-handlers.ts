@@ -12,7 +12,10 @@ import {
 } from './handler-utils';
 import { tryParseJson } from './session-handlers-utils';
 import { getLogger } from '@openliri/infra/monitoring';
-import { findQueuedInputByIdempotencyKey } from '@modules/session/kernel/SessionInputQueue';
+import {
+  findQueuedInputByIdempotencyKey,
+  planSessionInputEnqueue,
+} from '@modules/session/kernel/SessionInputQueue';
 
 const logger = getLogger('http:steer');
 
@@ -217,6 +220,27 @@ export async function handleSteerSession(
               error: err instanceof Error ? err.message : String(err),
             });
           }
+        }
+        // 2026-12-26（Codex MAX_QUEUE_ITEMS=100）：待消费输入达到上限时拒绝入队
+        try {
+          const core = await import('@modules/runtime/api/CoreAPIImpl');
+          const { events: queueEvents } = await core
+            .getCoreAPI()
+            .getSessionEvents(sessionId, { limit: 1_000_000_000 });
+          const cap = planSessionInputEnqueue(queueEvents);
+          if (!cap.ok) {
+            sendApiError(res, {
+              status: 429,
+              code: 'queue_full',
+              message: `输入队列已满（上限 ${cap.limit} 条）`,
+            });
+            return;
+          }
+        } catch (capErr) {
+          logger.warn('输入队列容量检查失败，继续按新输入入队', {
+            sessionId,
+            error: capErr instanceof Error ? capErr.message : String(capErr),
+          });
         }
         const now = Date.now();
         const inputId = `in_${now.toString(36)}_${Math.random()

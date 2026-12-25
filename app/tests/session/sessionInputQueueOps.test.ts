@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'bun:test';
 import {
+  countQueuedSessionInputs,
   deriveSessionInputQueue,
+  MAX_SESSION_INPUT_QUEUE_ITEMS,
   nextQueuedInput,
+  planSessionInputEnqueue,
   planSessionInputReorder,
   planSessionInputStart,
   planSessionInputUpdate,
@@ -94,6 +97,44 @@ describe('输入队列编辑/重排/提前开始', () => {
       'i2',
     ]);
     expect(nextQueuedInput(withNotice)?.inputId).toBe('i1');
+  });
+
+  it('待消费输入上限 100：满队列返回 queue_full，忽略 workspace 通知', () => {
+    expect(MAX_SESSION_INPUT_QUEUE_ITEMS).toBe(100);
+    const queued = Array.from({ length: 100 }, (_, i) =>
+      ev(i + 1, {
+        message: `m${i}`,
+        source: 'user',
+        inputId: `in_${i}`,
+        status: 'queued',
+        createdAt: i,
+      }),
+    );
+    expect(countQueuedSessionInputs(queued)).toBe(100);
+    expect(planSessionInputEnqueue(queued)).toEqual({
+      ok: false,
+      reason: 'queue_full',
+      queued: 100,
+      limit: 100,
+    });
+    const withNotice = [
+      ...queued.slice(0, 2),
+      ev(99, {
+        message: 'notice',
+        source: 'workspace',
+        inputId: 'workspace_notice_x',
+        status: 'queued',
+        createdAt: 99,
+      }),
+    ];
+    expect(countQueuedSessionInputs(withNotice)).toBe(2);
+    expect(planSessionInputEnqueue(withNotice, 3)).toMatchObject({ ok: true });
+    expect(planSessionInputEnqueue(queued.slice(0, 2), 2)).toMatchObject({
+      ok: false,
+      reason: 'queue_full',
+      queued: 2,
+      limit: 2,
+    });
   });
 
   it('planUpdate/planReorder/planStart 校验并给出明确失败原因', () => {

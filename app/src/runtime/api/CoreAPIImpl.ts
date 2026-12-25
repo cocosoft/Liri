@@ -28,7 +28,10 @@
 import { existsSync, promises as fsPromises } from 'fs';
 import { join } from 'path';
 import { resolveScopedDataDir } from '@openliri/infra/environment';
-import { SessionMessageSnapshotStore } from '@modules/session';
+import {
+  planSessionInputEnqueue,
+  SessionMessageSnapshotStore,
+} from '@modules/session';
 import { configManager } from '@openliri/infra/config';
 // C1（2026-09-30 D-98/D-101）：任务运维**服务层端口**（用于给 `getTaskOpsPort()` 显式标注返回类型）
 import type { TaskOpsPort } from '@openliri/service/runtime/api/taskOpsPorts';
@@ -1071,6 +1074,19 @@ export class CoreAPIImpl implements CoreAPI {
     const chatManager = this.getChatManager();
     try {
       if (chatManager.isSessionStreaming(sessionId)) {
+        const { events: queueEvents } = await this.getSessionEvents(
+          sessionId,
+          { limit: 1_000_000_000 }
+        );
+        const queueCap = planSessionInputEnqueue(queueEvents);
+        if (!queueCap.ok) {
+          return {
+            ok: false,
+            delivery: 'queued',
+            inputId: input.inputId,
+            reason: 'queue_full',
+          };
+        }
         const now = Date.now();
         const appended = await chatManager.appendStreamEvent(sessionId, {
           type: 'context/steering',

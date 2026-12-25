@@ -7,7 +7,13 @@ import {
   handleDeleteNotebook,
   handleGetNotebook,
   handleListNotebooks,
+  handleListNotebookStats,
+  handleListNotebookTrash,
+  handleListSnapshots,
   handleOpenMarkdown,
+  handleRestoreNotebookTrash,
+  handleRestoreSnapshot,
+  handleSearchNotebooks,
   handleUpdateNotebook,
 } from '../notebook-handlers';
 
@@ -17,7 +23,10 @@ export async function dispatchNotebookRoutes(
   url: string
 ): Promise<boolean> {
   const method = req.method || 'GET';
-  if (method === 'GET' && url === '/v1/notebooks') {
+  if (
+    method === 'GET' &&
+    (url === '/v1/notebooks' || url.startsWith('/v1/notebooks?'))
+  ) {
     await handleListNotebooks(req, res);
     return true;
   }
@@ -27,6 +36,39 @@ export async function dispatchNotebookRoutes(
   }
   if (method === 'POST' && url === '/v1/notebooks/open-md') {
     await handleOpenMarkdown(req, res);
+    return true;
+  }
+  if (method === 'GET' && url === '/v1/notebooks/stats') {
+    await handleListNotebookStats(req, res);
+    return true;
+  }
+  if (method === 'GET' && url === '/v1/notebooks/trash') {
+    await handleListNotebookTrash(req, res);
+    return true;
+  }
+  if (method === 'GET' && url.startsWith('/v1/notebooks/search')) {
+    await handleSearchNotebooks(req, res, url);
+    return true;
+  }
+  if (method === 'POST' && url === '/v1/notebooks/trash/restore') {
+    await handleRestoreNotebookTrash(req, res);
+    return true;
+  }
+  const snapshotsMatch = url.match(/^\/v1\/notebooks\/([^/]+)\/snapshots$/);
+  if (method === 'GET' && snapshotsMatch) {
+    await handleListSnapshots(req, res, decodeURIComponent(snapshotsMatch[1]));
+    return true;
+  }
+  const restoreSnapshotMatch = url.match(
+    /^\/v1\/notebooks\/([^/]+)\/snapshots\/([^/]+)\/restore$/
+  );
+  if (method === 'POST' && restoreSnapshotMatch) {
+    await handleRestoreSnapshot(
+      req,
+      res,
+      decodeURIComponent(restoreSnapshotMatch[1]),
+      decodeURIComponent(restoreSnapshotMatch[2])
+    );
     return true;
   }
   const match = url.match(/^\/v1\/notebooks\/([^/]+)$/);

@@ -1,0 +1,969 @@
+/**
+ * 笔记 HTTP 端点安全边界回归（Task 1 / P0）
+ *
+ * 覆盖：
+ * - 伪造 `md:<base64url(绝对路径)>` id 不得读取/写入任意文件
+ * - 允许根（data/notebooks、output/notebooks、knowledge）内 Markdown 可经签名 id 读写
+ * - open-md 外部路径登记短期授权：授权内可读写，过期后拒绝
+ * - 篡改签名、非 .md、缺失文件、符号链接逃逸均被拒绝
+ */
+import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
+import type http from 'http';
+import {
+  mkdtempSync,
+  mkdirSync,
+  writeFileSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  existsSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  resolveDataSubDir,
+  setUserDataDirOverride,
+} from '@openliri/infra/environment';
+import { notebookManager } from '@openliri/tool-code';
+
+type Handlers =
+  typeof import('../../src/infrastructure/http/handlers/notebook-handlers');
+
+let root: string;
+let externalRoot: string;
+let handlers: Handlers;
+
+function createReq(
+  method: string,
+  url: string,
+  jsonBody?: unknown
+): http.IncomingMessage {
+  const payload = jsonBody === undefined ? '' : JSON.stringify(jsonBody);
+  const listeners: Record<string, Array<(arg?: unknown) => void>> = {};
+  return {
+    method,
+    url,
+    headers: {},
+    on: (event: string, cb: (arg?: unknown) => void) => {
+      (listeners[event] ??= []).push(cb);
+      if (event === 'end') {
+        queueMicrotask(() => {
+          for (const handler of listeners['data'] ?? [])
+            handler(Buffer.from(payload));
+          for (const handler of listeners['end'] ?? []) handler();
+        });
+      }
+    },
+  } as unknown as http.IncomingMessage;
+}
+
+function createRes(): {
+  res: http.ServerResponse;
+  read: () => { status: number; body: Record<string, unknown> };
+} {
+  const out = { status: 0, body: '' };
+  const res = {
+    writeHead: (code: number) => {
+      out.status = code;
+    },
+    end: (chunk?: string) => {
+      out.body = chunk ?? '';
+    },
+  } as unknown as http.ServerResponse;
+  return {
+    read: () => ({
+      status: out.status,
+      body: out.body ? (JSON.parse(out.body) as Record<string, unknown>) : {},
+    }),
+    res,
+  };
+}
+
+const fakePathId = (filePath: string): string =>
+  `md:${Buffer.from(filePath, 'utf8').toString('base64url')}`;
+
+beforeAll(async () => {
+  root = mkdtempSync(join(tmpdir(), 'liri-notes-security-'));
+  externalRoot = mkdtempSync(join(tmpdir(), 'liri-notes-external-'));
+  setUserDataDirOverride(root);
+  // 单例可能在其它测试文件中更早导入（目录已冻结）⇒ 显式切到本测试临时目录
+  notebookManager.setNotebookDir(join(root, 'data', 'notebooks'));
+  handlers =
+    await import('../../src/infrastructure/http/handlers/notebook-handlers');
+});
+
+afterAll(() => {
+  handlers?.__resetMarkdownSecurityForTest?.();
+  setUserDataDirOverride(null);
+  notebookManager.setNotebookDir(resolveDataSubDir('notebooks'));
+  if (root) rmSync(root, { recursive: true, force: true });
+  if (externalRoot) rmSync(externalRoot, { recursive: true, force: true });
+});
+
+describe('笔记 HTTP 安全边界（Task 1）', () => {
+  it('伪造 md:base64url 绝对路径 id 不能读取根外文件', async () => {
+    const secretPath = join(externalRoot, 'secret.md');
+    writeFileSync(secretPath, 'TOP_SECRET_CONTENT', 'utf8');
+    const { res, read } = createRes();
+    await handlers.handleGetNotebook(
+      createReq('GET', `/v1/notebooks/${fakePathId(secretPath)}`),
+      res,
+      fakePathId(secretPath)
+    );
+    const r = read();
+    expect([400, 403]).toContain(r.status);
+    expect(JSON.stringify(r.body)).not.toContain('TOP_SECRET_CONTENT');
+  });
+
+  it('伪造 id 不能写入根外文件', async () => {
+    const target = join(externalRoot, 'victim.md');
+    writeFileSync(target, 'original', 'utf8');
+    const { res, read } = createRes();
+    await handlers.handleUpdateNotebook(
+      createReq('PUT', '/v1/notebooks/fake', { content: 'pwned' }),
+      res,
+      fakePathId(target)
+    );
+    expect([400, 403]).toContain(read().status);
+    expect(readFileSync(target, 'utf8')).toBe('original');
+  });
+
+  it('允许根内 Markdown 经签名 id 读写', async () => {
+    const notesDir = join(root, 'data', 'notebooks');
+    mkdirSync(notesDir, { recursive: true });
+    const allowedPath = join(notesDir, 'allowed.md');
+    writeFileSync(allowedPath, '# Allowed\nbody', 'utf8');
+
+    const listRes = createRes();
+    await handlers.handleListNotebooks(
+      createReq('GET', '/v1/notebooks'),
+      listRes.res
+    );
+    const list = listRes.read();
+    expect(list.status).toBe(200);
+    const notebooks = (list.body.notebooks ?? []) as Array<{
+      id: string;
+      path?: string;
+    }>;
+    const summary = notebooks.find((n) => n.path === allowedPath);
+    expect(summary).toBeDefined();
+    const id = summary!.id;
+    expect(id.startsWith('md:')).toBe(true);
+    expect(id.includes('.')).toBe(true);
+
+    const getRes = createRes();
+    await handlers.handleGetNotebook(
+      createReq('GET', '/v1/notebooks/x'),
+      getRes.res,
+      id
+    );
+    const got = getRes.read();
+    expect(got.status).toBe(200);
+    expect((got.body.notebook as { content: string }).content).toBe(
+      '# Allowed\nbody'
+    );
+
+    const putRes = createRes();
+    await handlers.handleUpdateNotebook(
+      createReq('PUT', '/v1/notebooks/x', { content: '# Updated' }),
+      putRes.res,
+      id
+    );
+    expect(putRes.read().status).toBe(200);
+    expect(readFileSync(allowedPath, 'utf8')).toBe('# Updated');
+  });
+
+  it('open-md 外部路径登记短期授权，过期后拒绝访问', async () => {
+    const externalPath = join(externalRoot, 'outside.md');
+    writeFileSync(externalPath, 'outside-v1', 'utf8');
+
+    const openRes = createRes();
+    await handlers.handleOpenMarkdown(
+      createReq('POST', '/v1/notebooks/open-md', { path: externalPath }),
+      openRes.res
+    );
+    const opened = openRes.read();
+    expect(opened.status).toBe(200);
+    const id = (opened.body.notebook as { id: string }).id;
+    expect(id.includes('.')).toBe(true);
+
+    // 授权期内可读可写
+    const getRes = createRes();
+    await handlers.handleGetNotebook(
+      createReq('GET', '/v1/notebooks/x'),
+      getRes.res,
+      id
+    );
+    expect(getRes.read().status).toBe(200);
+
+    const putRes = createRes();
+    await handlers.handleUpdateNotebook(
+      createReq('PUT', '/v1/notebooks/x', { content: 'outside-v2' }),
+      putRes.res,
+      id
+    );
+    expect(putRes.read().status).toBe(200);
+    expect(readFileSync(externalPath, 'utf8')).toBe('outside-v2');
+
+    // 授权过期后拒绝读写
+    handlers.__expireMarkdownGrantsForTest();
+    const expiredGet = createRes();
+    await handlers.handleGetNotebook(
+      createReq('GET', '/v1/notebooks/x'),
+      expiredGet.res,
+      id
+    );
+    expect([403, 404]).toContain(expiredGet.read().status);
+
+    const expiredPut = createRes();
+    await handlers.handleUpdateNotebook(
+      createReq('PUT', '/v1/notebooks/x', { content: 'pwned-after-expiry' }),
+      expiredPut.res,
+      id
+    );
+    expect(expiredPut.read().status).toBe(403);
+    expect(readFileSync(externalPath, 'utf8')).toBe('outside-v2');
+  });
+
+  it('篡改签名的 id 被拒绝', async () => {
+    const notesDir = join(root, 'data', 'notebooks');
+    mkdirSync(notesDir, { recursive: true });
+    const target = join(notesDir, 'tamper.md');
+    writeFileSync(target, 'tamper-base', 'utf8');
+    const listRes = createRes();
+    await handlers.handleListNotebooks(
+      createReq('GET', '/v1/notebooks'),
+      listRes.res
+    );
+    const notebooks = (listRes.read().body.notebooks ?? []) as Array<{
+      id: string;
+      path?: string;
+    }>;
+    const id = notebooks.find((n) => n.path === target)!.id;
+    const tampered = id.slice(0, -1) + (id.endsWith('A') ? 'B' : 'A');
+    const getRes = createRes();
+    await handlers.handleGetNotebook(
+      createReq('GET', '/v1/notebooks/x'),
+      getRes.res,
+      tampered
+    );
+    expect([400, 403]).toContain(getRes.read().status);
+    const putRes = createRes();
+    await handlers.handleUpdateNotebook(
+      createReq('PUT', '/v1/notebooks/x', { content: 'tampered' }),
+      putRes.res,
+      tampered
+    );
+    expect([400, 403]).toContain(putRes.read().status);
+    expect(readFileSync(target, 'utf8')).toBe('tamper-base');
+  });
+
+  it('open-md 拒绝非 Markdown 文件与不存在的文件', async () => {
+    const txt = join(externalRoot, 'not-md.txt');
+    writeFileSync(txt, 'plain', 'utf8');
+    const badExt = createRes();
+    await handlers.handleOpenMarkdown(
+      createReq('POST', '/v1/notebooks/open-md', { path: txt }),
+      badExt.res
+    );
+    expect(badExt.read().status).toBe(400);
+
+    const missing = join(externalRoot, 'missing.md');
+    const missingRes = createRes();
+    await handlers.handleOpenMarkdown(
+      createReq('POST', '/v1/notebooks/open-md', { path: missing }),
+      missingRes.res
+    );
+    expect(missingRes.read().status).toBe(404);
+  });
+
+  it('笔记 CRUD：创建/读取/更新/删除，非 note 笔记本不可删', async () => {
+    const createResObj = createRes();
+    await handlers.handleCreateNotebook(
+      createReq('POST', '/v1/notebooks', {
+        title: '买菜清单',
+        content: '- 鸡蛋',
+      }),
+      createResObj.res
+    );
+    const created = createResObj.read();
+    expect(created.status).toBe(200);
+    const note = created.body.notebook as {
+      id: string;
+      title: string;
+      content: string;
+      isNote: boolean;
+    };
+    expect(note.isNote).toBe(true);
+    expect(note.content).toBe('- 鸡蛋');
+
+    const getResObj = createRes();
+    await handlers.handleGetNotebook(
+      createReq('GET', `/v1/notebooks/${note.id}`),
+      getResObj.res,
+      note.id
+    );
+    const got = getResObj.read();
+    expect(got.status).toBe(200);
+    expect((got.body.notebook as { title: string }).title).toBe('买菜清单');
+
+    const putResObj = createRes();
+    await handlers.handleUpdateNotebook(
+      createReq('PUT', `/v1/notebooks/${note.id}`, {
+        title: '买菜清单2',
+        content: '- 鸡蛋\n- 牛奶',
+      }),
+      putResObj.res,
+      note.id
+    );
+    const updated = putResObj.read();
+    expect(updated.status).toBe(200);
+    expect((updated.body.notebook as { content: string }).content).toBe(
+      '- 鸡蛋\n- 牛奶'
+    );
+
+    const listResObj = createRes();
+    await handlers.handleListNotebooks(
+      createReq('GET', '/v1/notebooks'),
+      listResObj.res
+    );
+    const notebooks = (listResObj.read().body.notebooks ?? []) as Array<{
+      id: string;
+    }>;
+    expect(notebooks.some((n) => n.id === note.id)).toBe(true);
+
+    const delResObj = createRes();
+    await handlers.handleDeleteNotebook(
+      createReq('DELETE', `/v1/notebooks/${note.id}`),
+      delResObj.res,
+      note.id
+    );
+    expect(delResObj.read().status).toBe(200);
+
+    const goneResObj = createRes();
+    await handlers.handleGetNotebook(
+      createReq('GET', `/v1/notebooks/${note.id}`),
+      goneResObj.res,
+      note.id
+    );
+    expect(goneResObj.read().status).toBe(404);
+
+    // 非笔记笔记本（无 liriNote 标记）不允许经笔记端点删除
+    const toolCode = await import('@openliri/tool-code');
+    const rawNotebook = toolCode.notebookManager.createNotebook('普通笔记本');
+    toolCode.notebookManager.saveNotebook(rawNotebook);
+    const rawDelRes = createRes();
+    await handlers.handleDeleteNotebook(
+      createReq('DELETE', `/v1/notebooks/${rawNotebook.id}`),
+      rawDelRes.res,
+      rawNotebook.id
+    );
+    expect(rawDelRes.read().status).toBe(400);
+
+    // Markdown 更新缺 content 返回 400
+    const notesDir = join(root, 'data', 'notebooks');
+    mkdirSync(notesDir, { recursive: true });
+    const mdPath = join(notesDir, 'no-delete.md');
+    writeFileSync(mdPath, '# keep', 'utf8');
+    const mdListRes = createRes();
+    await handlers.handleListNotebooks(
+      createReq('GET', '/v1/notebooks'),
+      mdListRes.res
+    );
+    const mdSummary = (
+      (mdListRes.read().body.notebooks ?? []) as Array<{
+        id: string;
+        path?: string;
+      }>
+    ).find((n) => n.path === mdPath);
+    expect(mdSummary).toBeDefined();
+    const mdPutRes = createRes();
+    await handlers.handleUpdateNotebook(
+      createReq('PUT', '/v1/notebooks/x', { content: 123 }),
+      mdPutRes.res,
+      mdSummary!.id
+    );
+    expect(mdPutRes.read().status).toBe(400);
+
+    // 未知 id 404
+    const unknownRes = createRes();
+    await handlers.handleGetNotebook(
+      createReq('GET', '/v1/notebooks/unknown'),
+      unknownRes.res,
+      'notebook-does-not-exist'
+    );
+    expect(unknownRes.read().status).toBe(404);
+  });
+
+  it('根内指向根外的符号链接不能经列表或伪造 id 逃逸', async () => {
+    const notesDir = join(root, 'data', 'notebooks');
+    mkdirSync(notesDir, { recursive: true });
+    const outside = join(externalRoot, 'symlink-target.md');
+    writeFileSync(outside, 'SYMLINK_SECRET', 'utf8');
+    const linkPath = join(notesDir, 'escape.md');
+    if (existsSync(linkPath)) rmSync(linkPath);
+    try {
+      symlinkSync(outside, linkPath, 'file');
+    } catch {
+      // Windows 无符号链接权限时跳过该用例（无法构造逃逸样本）
+      return;
+    }
+    const listRes = createRes();
+    await handlers.handleListNotebooks(
+      createReq('GET', '/v1/notebooks'),
+      listRes.res
+    );
+    const notebooks = (listRes.read().body.notebooks ?? []) as Array<{
+      id: string;
+      path?: string;
+    }>;
+    expect(notebooks.some((n) => n.path === linkPath)).toBe(false);
+
+    const getRes = createRes();
+    await handlers.handleGetNotebook(
+      createReq('GET', '/v1/notebooks/x'),
+      getRes.res,
+      fakePathId(linkPath)
+    );
+    expect([400, 403, 404]).toContain(getRes.read().status);
+    expect(JSON.stringify(getRes.read().body)).not.toContain('SYMLINK_SECRET');
+  });
+});
+
+describe('笔记并发/快照/回收站（Task 3）', () => {
+  async function createNote(
+    title: string,
+    content: string
+  ): Promise<{
+    id: string;
+    title: string;
+    content: string;
+    path?: string;
+    revision?: string;
+  }> {
+    const r = createRes();
+    await handlers.handleCreateNotebook(
+      createReq('POST', '/v1/notebooks', { title, content }),
+      r.res
+    );
+    const result = r.read();
+    expect(result.status).toBe(200);
+    return result.body.notebook as {
+      id: string;
+      title: string;
+      content: string;
+      path?: string;
+      revision?: string;
+    };
+  }
+
+  async function getNote(id: string) {
+    const r = createRes();
+    await handlers.handleGetNotebook(
+      createReq('GET', '/v1/notebooks/x'),
+      r.res,
+      id
+    );
+    return r.read();
+  }
+
+  it('GET 返回 revision；过期 expectedRevision 的更新返回 409 且不覆盖', async () => {
+    const note = await createNote('并发笔记', 'v1');
+    expect(note.revision).toBeTruthy();
+
+    const put1 = createRes();
+    await handlers.handleUpdateNotebook(
+      createReq('PUT', '/v1/notebooks/x', {
+        content: 'v2',
+        expectedRevision: note.revision,
+      }),
+      put1.res,
+      note.id
+    );
+    const updated = put1.read();
+    expect(updated.status).toBe(200);
+    const r2 = (updated.body.notebook as { revision?: string }).revision;
+    expect(r2).toBeTruthy();
+    expect(r2).not.toBe(note.revision);
+
+    const stale = createRes();
+    await handlers.handleUpdateNotebook(
+      createReq('PUT', '/v1/notebooks/x', {
+        content: 'v3-stale',
+        expectedRevision: note.revision,
+      }),
+      stale.res,
+      note.id
+    );
+    const conflict = stale.read();
+    expect(conflict.status).toBe(409);
+    expect(
+      (conflict.body.notebook as { content: string } | undefined)?.content
+    ).toBe('v2');
+    expect((await getNote(note.id)).body.notebook).toMatchObject({
+      content: 'v2',
+      revision: r2,
+    });
+  });
+
+  it('覆盖前生成快照，可列出并恢复上一版本', async () => {
+    const note = await createNote('快照笔记', 'base');
+    const putRes = createRes();
+    await handlers.handleUpdateNotebook(
+      createReq('PUT', '/v1/notebooks/x', {
+        content: 'v2',
+        expectedRevision: note.revision,
+      }),
+      putRes.res,
+      note.id
+    );
+    const putBody = putRes.read();
+    expect(putBody.status).toBe(200);
+    const v2Revision = (putBody.body.notebook as { revision?: string })
+      .revision;
+    expect(v2Revision).toBeTruthy();
+
+    const listRes = createRes();
+    await handlers.handleListSnapshots(
+      createReq('GET', `/v1/notebooks/${note.id}/snapshots`),
+      listRes.res,
+      note.id
+    );
+    const listed = listRes.read();
+    expect(listed.status).toBe(200);
+    const snapshots = (listed.body.snapshots ?? []) as Array<{
+      snapshotId: string;
+    }>;
+    expect(snapshots.length).toBeGreaterThanOrEqual(1);
+
+    const restoreRes = createRes();
+    await handlers.handleRestoreSnapshot(
+      createReq('POST', '/v1/notebooks/x/snapshots/y/restore', {}),
+      restoreRes.res,
+      note.id,
+      snapshots[0].snapshotId
+    );
+    const restored = restoreRes.read();
+    expect(restored.status).toBe(200);
+    const restoredNote = restored.body.notebook as {
+      content: string;
+      revision?: string;
+    };
+    expect(restoredNote.content).toBe('base');
+    expect(restoredNote.revision).toBeTruthy();
+    expect(restoredNote.revision).not.toBe(v2Revision);
+  });
+
+  it('删除进入回收站并可恢复（笔记与 Markdown）', async () => {
+    const note = await createNote('回收站笔记', 'keep me');
+    const delRes = createRes();
+    await handlers.handleDeleteNotebook(
+      createReq('DELETE', `/v1/notebooks/${note.id}`),
+      delRes.res,
+      note.id
+    );
+    expect(delRes.read().status).toBe(200);
+    expect((await getNote(note.id)).status).toBe(404);
+
+    const trashListRes = createRes();
+    await handlers.handleListNotebookTrash(
+      createReq('GET', '/v1/notebooks/trash'),
+      trashListRes.res
+    );
+    const trashList = trashListRes.read();
+    expect(trashList.status).toBe(200);
+    const trashItems = (trashList.body.trash ?? []) as Array<{
+      trashId: string;
+      title: string;
+      format: string;
+    }>;
+    const noteTrash = trashItems.find((t) => t.title === '回收站笔记');
+    expect(noteTrash).toBeDefined();
+    expect(noteTrash!.format).toBe('notebook');
+
+    const restoreRes = createRes();
+    await handlers.handleRestoreNotebookTrash(
+      createReq('POST', '/v1/notebooks/trash/restore', {
+        trashId: noteTrash!.trashId,
+      }),
+      restoreRes.res
+    );
+    const restoredBody = restoreRes.read();
+    expect(restoredBody.status).toBe(200);
+    const restoredNote = restoredBody.body.notebook as {
+      id: string;
+      content: string;
+    };
+    expect(restoredNote.content).toBe('keep me');
+    expect((await getNote(restoredNote.id)).body.notebook).toMatchObject({
+      content: 'keep me',
+    });
+
+    // Markdown 同样进回收站并可恢复
+    const notesDir = join(root, 'data', 'notebooks');
+    mkdirSync(notesDir, { recursive: true });
+    const mdPath = join(notesDir, 'trash-md.md');
+    writeFileSync(mdPath, '# md-trash', 'utf8');
+    const mdListRes = createRes();
+    await handlers.handleListNotebooks(
+      createReq('GET', '/v1/notebooks'),
+      mdListRes.res
+    );
+    const mdSummary = (
+      (mdListRes.read().body.notebooks ?? []) as Array<{
+        id: string;
+        path?: string;
+      }>
+    ).find((n) => n.path === mdPath);
+    expect(mdSummary).toBeDefined();
+    const mdDelRes = createRes();
+    await handlers.handleDeleteNotebook(
+      createReq('DELETE', '/v1/notebooks/x'),
+      mdDelRes.res,
+      mdSummary!.id
+    );
+    expect(mdDelRes.read().status).toBe(200);
+    expect(existsSync(mdPath)).toBe(false);
+
+    const mdTrashListRes = createRes();
+    await handlers.handleListNotebookTrash(
+      createReq('GET', '/v1/notebooks/trash'),
+      mdTrashListRes.res
+    );
+    const mdTrash = (
+      (mdTrashListRes.read().body.trash ?? []) as Array<{
+        trashId: string;
+        title: string;
+        format: string;
+      }>
+    ).find((t) => t.title === 'trash-md');
+    expect(mdTrash).toBeDefined();
+    expect(mdTrash!.format).toBe('markdown');
+    const mdRestoreRes = createRes();
+    await handlers.handleRestoreNotebookTrash(
+      createReq('POST', '/v1/notebooks/trash/restore', {
+        trashId: mdTrash!.trashId,
+      }),
+      mdRestoreRes.res
+    );
+    expect(mdRestoreRes.read().status).toBe(200);
+    expect(existsSync(mdPath)).toBe(true);
+    expect(readFileSync(mdPath, 'utf8')).toBe('# md-trash');
+  });
+
+  it('统一列表包含知识库速记，服务端搜索可命中正文（ipynb/md/速记）', async () => {
+    const note = await createNote('搜索命中笔记', 'alpha NEEDLE body');
+    const quickDir = join(root, 'knowledge', 'quick-notes');
+    mkdirSync(quickDir, { recursive: true });
+    const quickPath = join(quickDir, 'quick.md');
+    writeFileSync(quickPath, '# quick\nquick NEEDLE note', 'utf8');
+    const notesDir = join(root, 'data', 'notebooks');
+    mkdirSync(notesDir, { recursive: true });
+    const mdPath = join(notesDir, 'needle-md.md');
+    writeFileSync(mdPath, '# md\nNEEDLE here', 'utf8');
+
+    const listRes = createRes();
+    await handlers.handleListNotebooks(
+      createReq('GET', '/v1/notebooks'),
+      listRes.res
+    );
+    const listed = (listRes.read().body.notebooks ?? []) as Array<{
+      id: string;
+      path?: string;
+    }>;
+    expect(listed.some((n) => n.path === quickPath)).toBe(true);
+
+    const searchRes = createRes();
+    await handlers.handleSearchNotebooks(
+      createReq('GET', '/v1/notebooks/search?q=needle'),
+      searchRes.res,
+      '/v1/notebooks/search?q=needle'
+    );
+    const searchBody = searchRes.read();
+    expect(searchBody.status).toBe(200);
+    const hits = (searchBody.body.notes ?? []) as Array<{
+      id: string;
+      title: string;
+      snippet?: string;
+    }>;
+    const titles = hits.map((h) => h.title);
+    expect(titles).toContain('搜索命中笔记');
+    expect(titles).toContain('quick');
+    expect(titles).toContain('needle-md');
+    expect(hits.some((h) => h.id === note.id)).toBe(true);
+    for (const hit of hits) {
+      expect(hit.snippet?.toLowerCase()).toContain('needle');
+    }
+
+    const emptyRes = createRes();
+    await handlers.handleSearchNotebooks(
+      createReq('GET', '/v1/notebooks/search?q='),
+      emptyRes.res,
+      '/v1/notebooks/search?q='
+    );
+    expect(emptyRes.read().status).toBe(400);
+  });
+
+  it('来源/作用域：笔记 metadata 与速记 frontmatter 可识别，并写入审计日志', async () => {
+    const createResult = createRes();
+    await handlers.handleCreateNotebook(
+      createReq('POST', '/v1/notebooks', {
+        title: '来源作用域笔记',
+        content: 'body',
+        source: 'chat-save',
+        scope: 'workspace',
+      }),
+      createResult.res
+    );
+    const createdBody = createResult.read();
+    expect(createdBody.status).toBe(200);
+    const created = createdBody.body.notebook as {
+      id: string;
+      revision?: string;
+      source?: string;
+      scope?: string;
+    };
+    expect(created.source).toBe('chat-save');
+    expect(created.scope).toBe('workspace');
+
+    const quickDir = join(root, 'knowledge', 'quick-notes');
+    mkdirSync(quickDir, { recursive: true });
+    const quickPath = join(quickDir, 'provenance.md');
+    writeFileSync(
+      quickPath,
+      [
+        '---',
+        'title: "provenance"',
+        'source: "quick-note"',
+        'savedFrom: "sess-1"',
+        '---',
+        '',
+        'quick body',
+      ].join('\n'),
+      'utf8'
+    );
+    const listRes = createRes();
+    await handlers.handleListNotebooks(
+      createReq('GET', '/v1/notebooks'),
+      listRes.res
+    );
+    const summary = (
+      (listRes.read().body.notebooks ?? []) as Array<{
+        path?: string;
+        source?: string;
+        scope?: string;
+      }>
+    ).find((n) => n.path === quickPath);
+    expect(summary).toBeDefined();
+    expect(summary!.source).toBe('quick-note');
+    expect(summary!.scope).toBe('user');
+
+    // 更新 + 删除写入审计日志
+    const putRes = createRes();
+    await handlers.handleUpdateNotebook(
+      createReq('PUT', '/v1/notebooks/x', {
+        title: '来源作用域笔记',
+        content: 'body2',
+        expectedRevision: created.revision,
+        scope: 'session',
+      }),
+      putRes.res,
+      created.id
+    );
+    const updatedBody = putRes.read();
+    expect(updatedBody.status).toBe(200);
+    expect((updatedBody.body.notebook as { scope?: string }).scope).toBe(
+      'session'
+    );
+    const updatedRevision = (updatedBody.body.notebook as { revision?: string })
+      .revision;
+
+    const conflictRes = createRes();
+    await handlers.handleUpdateNotebook(
+      createReq('PUT', '/v1/notebooks/x', {
+        title: '来源作用域笔记',
+        content: 'stale',
+        expectedRevision: created.revision,
+      }),
+      conflictRes.res,
+      created.id
+    );
+    expect(conflictRes.read().status).toBe(409);
+
+    const delRes = createRes();
+    await handlers.handleDeleteNotebook(
+      createReq('DELETE', `/v1/notebooks/${created.id}`),
+      delRes.res,
+      created.id
+    );
+    expect(delRes.read().status).toBe(200);
+
+    const auditPath = join(root, 'data', 'notes-audit.log');
+    expect(existsSync(auditPath)).toBe(true);
+    const entries = readFileSync(auditPath, 'utf8')
+      .split('\n')
+      .filter((line) => line.trim().length > 0)
+      .map(
+        (line) =>
+          JSON.parse(line) as {
+            action: string;
+            target?: { title?: string; id?: string };
+          }
+      )
+      .filter((entry) => entry.target?.title === '来源作用域笔记');
+    const actions = entries.map((entry) => entry.action);
+    expect(actions).toContain('create');
+    expect(actions).toContain('update');
+    expect(actions).toContain('delete');
+    expect(actions).toContain('conflict');
+    expect(updatedRevision).toBeTruthy();
+  });
+
+  it('列表分页/作用域过滤与搜索作用域过滤', async () => {
+    const createScoped = async (title: string, scope: string) => {
+      const r = createRes();
+      await handlers.handleCreateNotebook(
+        createReq('POST', '/v1/notebooks', {
+          title,
+          content: `分页needle-${title}`,
+          scope,
+        }),
+        r.res
+      );
+      const body = r.read();
+      expect(body.status).toBe(200);
+      return (body.body.notebook as { id: string; scope?: string }).id;
+    };
+    const ws1 = await createScoped('分页WS1', 'workspace');
+    const ws2 = await createScoped('分页WS2', 'workspace');
+    const user1 = await createScoped('分页USER1', 'user');
+
+    const page1 = createRes();
+    await handlers.handleListNotebooks(
+      createReq('GET', '/v1/notebooks?scope=workspace&limit=1&offset=0'),
+      page1.res
+    );
+    const p1Body = page1.read();
+    expect(p1Body.status).toBe(200);
+    const p1Notes = (p1Body.body.notebooks ?? []) as Array<{
+      id: string;
+      scope?: string;
+    }>;
+    expect(p1Notes.length).toBe(1);
+    expect(p1Notes[0].scope).toBe('workspace');
+    expect(p1Body.body.total).toBe(2);
+
+    const page2 = createRes();
+    await handlers.handleListNotebooks(
+      createReq('GET', '/v1/notebooks?scope=workspace&limit=1&offset=1'),
+      page2.res
+    );
+    const p2Notes = (page2.read().body.notebooks ?? []) as Array<{
+      id: string;
+    }>;
+    expect(p2Notes.length).toBe(1);
+    expect(p2Notes[0].id).not.toBe(p1Notes[0].id);
+    const wsIds = [ws1, ws2];
+    expect(wsIds).toContain(p1Notes[0].id);
+    expect(wsIds).toContain(p2Notes[0].id);
+
+    const sessionOnly = createRes();
+    await handlers.handleListNotebooks(
+      createReq('GET', '/v1/notebooks?scope=session'),
+      sessionOnly.res
+    );
+    const sessionNotes = (sessionOnly.read().body.notebooks ?? []) as Array<{
+      id: string;
+    }>;
+    expect(sessionNotes.some((n) => n.id === user1)).toBe(false);
+    expect(sessionNotes.some((n) => wsIds.includes(n.id))).toBe(false);
+
+    const searchWs = createRes();
+    await handlers.handleSearchNotebooks(
+      createReq('GET', '/v1/notebooks/search?q=分页needle&scope=workspace'),
+      searchWs.res,
+      '/v1/notebooks/search?q=分页needle&scope=workspace'
+    );
+    const searchBody = searchWs.read();
+    expect(searchBody.status).toBe(200);
+    const hits = (searchBody.body.notes ?? []) as Array<{
+      id: string;
+      scope?: string;
+    }>;
+    expect(hits.length).toBeGreaterThanOrEqual(2);
+    for (const hit of hits) {
+      expect(hit.scope).toBe('workspace');
+      expect(wsIds).toContain(hit.id);
+    }
+  });
+
+  it('统计端点返回总数/格式/来源/作用域/回收站计数', async () => {
+    const create = async (title: string, scope: string, source: string) => {
+      const r = createRes();
+      await handlers.handleCreateNotebook(
+        createReq('POST', '/v1/notebooks', {
+          title,
+          content: `stats-${title}`,
+          scope,
+          source,
+        }),
+        r.res
+      );
+      expect(r.read().status).toBe(200);
+    };
+    await create('统计笔记A', 'workspace', 'chat-save');
+    await create('统计笔记B', 'session', 'auto-memory');
+
+    const statsRes = createRes();
+    await handlers.handleListNotebookStats(
+      createReq('GET', '/v1/notebooks/stats'),
+      statsRes.res
+    );
+    const statsBody = statsRes.read();
+    expect(statsBody.status).toBe(200);
+    const stats = statsBody.body.stats as {
+      total: number;
+      byFormat: Record<string, number>;
+      bySource: Record<string, number>;
+      byScope: Record<string, number>;
+      trashed: number;
+    };
+    expect(stats.total).toBeGreaterThanOrEqual(2);
+    expect(stats.bySource['chat-save']).toBeGreaterThanOrEqual(1);
+    expect(stats.bySource['auto-memory']).toBeGreaterThanOrEqual(1);
+    expect(stats.byScope['workspace']).toBeGreaterThanOrEqual(1);
+    expect(stats.byScope['session']).toBeGreaterThanOrEqual(1);
+    expect(typeof stats.byFormat['notebook']).toBe('number');
+    expect(typeof stats.trashed).toBe('number');
+  });
+
+  it('外部修改 .ipynb 后 GET 能读到最新内容与新 revision', async () => {
+    const note = await createNote('外部修改', 'initial');
+    expect(note.path).toBeTruthy();
+    const raw = JSON.parse(readFileSync(note.path!, 'utf8')) as {
+      cells: Array<{
+        cell_type?: string;
+        type?: string;
+        source?: string[];
+        content?: string;
+      }>;
+    };
+    const cell = raw.cells.find(
+      (c) => c.cell_type === 'markdown' || c.type === 'markdown'
+    );
+    expect(cell).toBeDefined();
+    cell!.source = ['# external-edit'];
+    cell!.content = '# external-edit';
+    writeFileSync(note.path!, JSON.stringify(raw, null, 2), 'utf8');
+
+    const got = await getNote(note.id);
+    expect(got.status).toBe(200);
+    const notebook = got.body.notebook as {
+      content: string;
+      revision?: string;
+    };
+    expect(notebook.content).toBe('# external-edit');
+    expect(notebook.revision).toBeTruthy();
+    expect(notebook.revision).not.toBe(note.revision);
+  });
+});

@@ -15,30 +15,91 @@ export interface NotebookSummary {
   editable: boolean;
   isNote: boolean;
   format: "notebook" | "markdown";
+  /** 内容修订号（乐观并发 / 外部变更检测） */
+  revision?: string;
+  /** 来源（manual / quick-note / chat-save / auto-memory / import） */
+  source?: string;
+  /** 作用域（user / workspace / session） */
+  scope?: NoteScope;
 }
+
+export type NoteScope = "user" | "workspace" | "session";
 
 export interface NotebookDetail extends NotebookSummary {
   content: string;
 }
 
+export interface NotebookSearchHit extends NotebookSummary {
+  snippet?: string;
+}
+
+export interface NoteSnapshotMeta {
+  snapshotId: string;
+  savedAt: string;
+  title: string;
+  size: number;
+}
+
+export interface TrashNoteMeta {
+  trashId: string;
+  format: "markdown" | "notebook";
+  title: string;
+  originalPath: string;
+  deletedAt: string;
+}
+
+/** 笔记接口错误：保留 HTTP 状态与结构化响应体（409 冲突时携带 notebook 当前副本） */
+export class NotebookRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly payload?: unknown,
+  ) {
+    super(message);
+    this.name = "NotebookRequestError";
+  }
+}
+
 function unwrap<T>(
-  res: { ok: boolean; data?: T; error?: { code: number; message: string } },
+  res: {
+    ok: boolean;
+    data?: T;
+    error?: { code: number; message: string; payload?: unknown };
+  },
   action: string,
 ): T {
   if (!res.ok) {
-    throw new Error(
+    throw new NotebookRequestError(
       `[${action}] ${res.error?.message ?? i18n.t("errors.unknown")}`,
+      typeof res.error?.code === "number" ? res.error.code : 0,
+      res.error?.payload,
     );
   }
   return res.data as T;
 }
 
 export const notebookService = {
-  listNotes: async (): Promise<NotebookSummary[]> => {
+  listNotes: async (params?: {
+    scope?: NoteScope;
+  }): Promise<NotebookSummary[]> => {
+    const query = params?.scope
+      ? `?scope=${encodeURIComponent(params.scope)}`
+      : "";
     const res = await http.get<{ notebooks: NotebookSummary[] }>(
-      ENDPOINTS.notebooks.base,
+      `${ENDPOINTS.notebooks.base}${query}`,
     );
     return unwrap(res, "NOTEBOOK_LIST").notebooks;
+  },
+
+  searchNotes: async (
+    query: string,
+    scope?: NoteScope,
+  ): Promise<NotebookSearchHit[]> => {
+    const scopeQuery = scope ? `&scope=${encodeURIComponent(scope)}` : "";
+    const res = await http.get<{ notes: NotebookSearchHit[] }>(
+      `${ENDPOINTS.notebooks.search}?q=${encodeURIComponent(query)}${scopeQuery}`,
+    );
+    return unwrap(res, "NOTEBOOK_SEARCH").notes;
   },
 
   getNote: async (id: string): Promise<NotebookDetail> => {
@@ -61,7 +122,11 @@ export const notebookService = {
 
   updateNote: async (
     id: string,
-    params: { title?: string; content?: string },
+    params: {
+      title?: string;
+      content?: string;
+      expectedRevision?: string;
+    },
   ): Promise<NotebookDetail> => {
     const res = await http.put<{ notebook: NotebookDetail }>(
       ENDPOINTS.notebooks.byId(id),
@@ -83,5 +148,40 @@ export const notebookService = {
       ENDPOINTS.notebooks.byId(id),
     );
     unwrap(res, "NOTEBOOK_DELETE");
+  },
+
+  listSnapshots: async (id: string): Promise<NoteSnapshotMeta[]> => {
+    const res = await http.get<{ snapshots: NoteSnapshotMeta[] }>(
+      ENDPOINTS.notebooks.snapshots(id),
+    );
+    return unwrap(res, "NOTEBOOK_SNAPSHOTS").snapshots;
+  },
+
+  restoreSnapshot: async (
+    id: string,
+    snapshotId: string,
+  ): Promise<NotebookDetail> => {
+    const res = await http.post<{ notebook: NotebookDetail }>(
+      ENDPOINTS.notebooks.snapshotRestore(id, snapshotId),
+      {},
+    );
+    return unwrap(res, "NOTEBOOK_SNAPSHOT_RESTORE").notebook;
+  },
+
+  listTrash: async (): Promise<TrashNoteMeta[]> => {
+    const res = await http.get<{ trash: TrashNoteMeta[] }>(
+      ENDPOINTS.notebooks.trash,
+    );
+    return unwrap(res, "NOTEBOOK_TRASH_LIST").trash;
+  },
+
+  restoreTrash: async (
+    trashId: string,
+  ): Promise<{ success: boolean; notebook?: NotebookDetail }> => {
+    const res = await http.post<{
+      success: boolean;
+      notebook?: NotebookDetail;
+    }>(ENDPOINTS.notebooks.trashRestore, { trashId });
+    return unwrap(res, "NOTEBOOK_TRASH_RESTORE");
   },
 };

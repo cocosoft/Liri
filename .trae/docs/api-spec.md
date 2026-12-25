@@ -451,6 +451,26 @@ body `{ objective?: string（trim 非空）, tokenBudget?: number（正有限数
 | PUT | `/v1/knowledge/{id}` | ✅ | `knowledgeService.update` |
 | DELETE | `/v1/knowledge/{id}` | ✅ | `knowledgeService.delete` |
 
+### §3.11a 笔记 / Notebook（2026-12-25 新增）
+
+| 方法 | 路径 | 后端状态 | 前端调用方 |
+|------|------|----------|-----------|
+| GET | `/v1/notebooks` | ✅ | `notebookService.listNotes`（统一列出 `.ipynb` 笔记、允许根内 `.md`、知识库 `quick-notes`；每项含 `revision` / `source` / `scope`；可选 `?scope=user\|workspace\|session&limit=1..500&offset=`，返回 `{notebooks,total}`） |
+| POST | `/v1/notebooks` | ✅ | `notebookService.createNote`（body 可带 `source`、`scope=user\|workspace\|session`，存 note metadata） |
+| GET | `/v1/notebooks/search?q=` | ✅ **2026-12-25 新增** | `notebookService.searchNotes`（标题/正文搜索返回 `snippet`；可选 `scope`/`limit`；空 `q` 返回 400） |
+| GET | `/v1/notebooks/stats` | ✅ **2026-12-25 新增** | 无前端调用方（返回 `{stats:{total,byFormat,bySource,byScope,trashed}}`） |
+| POST | `/v1/notebooks/open-md` | ✅ | `notebookService.openMarkdown`（允许根外路径须为已存在 `.md`，登记 30 分钟短期授权后签发签名 id） |
+| PUT | `/v1/notebooks/{id}` | ✅ | `notebookService.updateNote`（body 可带 `expectedRevision`；不匹配返回 409 + 当前 `notebook` 副本；覆盖前写快照） |
+| DELETE | `/v1/notebooks/{id}` | ✅ | `notebookService.deleteNote`（note 笔记本与允许根 `.md` 移入回收站返回 `trashId`；非 note 笔记本 400） |
+| GET | `/v1/notebooks/{id}/snapshots` | ✅ **2026-12-25 新增** | 无前端调用方（`id` 可为签名 `md:` id 或 notebook id；返回 `{snapshots:[{snapshotId,savedAt,title,size}]}`） |
+| POST | `/v1/notebooks/{id}/snapshots/{snapshotId}/restore` | ✅ **2026-12-25 新增** | 无前端调用方（恢复前先为当前版本写快照） |
+| GET | `/v1/notebooks/trash` | ✅ **2026-12-25 新增** | 无前端调用方（返回 `{trash:[{trashId,format,title,originalPath,deletedAt}]}`） |
+| POST | `/v1/notebooks/trash/restore` | ✅ **2026-12-25 新增** | 无前端调用方（body `{trashId}`；原路径已存在返回 409） |
+
+> 安全边界（2026-12-25）：Markdown 笔记 id 为 `md:<base64url(realpath)>.<hmac>`（进程级密钥签名，不可伪造）；仅允许数据目录 `notebooks`、输出目录 `notebooks`、知识库根及 `open-md` 登记的短期外部授权；路径经 `realpath` 包含校验，拒绝符号链接逃逸；错误状态由结构化错误类映射（400/403/404/409），不再匹配错误文案。
+>
+> 来源/作用域与审计（2026-12-25）：笔记 `source` 取 `manual / quick-note / chat-save / auto-memory / import`（速记按目录与 frontmatter 识别），`scope` 取 `user / workspace / session`；变更（create/update/delete/conflict/restore-snapshot/restore-trash）追加写入 `data/notes-audit.log`（JSONL，失败只记日志不阻断操作）。
+
 ### §3.11b OfficeCli 安装管理
 
 | 方法 | 路径 | 后端状态 | 前端调用方 |

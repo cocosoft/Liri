@@ -122,6 +122,13 @@ export const ENDPOINTS = {
   },
   notebooks: {
     base: "/v1/notebooks",
+    search: "/v1/notebooks/search",
+    trash: "/v1/notebooks/trash",
+    trashRestore: "/v1/notebooks/trash/restore",
+    snapshots: (id: string) =>
+      `/v1/notebooks/${encodeURIComponent(id)}/snapshots`,
+    snapshotRestore: (id: string, snapshotId: string) =>
+      `/v1/notebooks/${encodeURIComponent(id)}/snapshots/${encodeURIComponent(snapshotId)}/restore`,
     byId: (id: string) => `/v1/notebooks/${encodeURIComponent(id)}`,
   },
   knowledge: {
@@ -294,7 +301,8 @@ export const ENDPOINTS = {
     roundSummaries: (sessionId: string) =>
       `/v1/sessions/${sessionId}/round-summaries`,
     observation: (sessionId: string) => `/v1/sessions/${sessionId}/observation`,
-    turnOutline: (sessionId: string) => `/v1/sessions/${sessionId}/turn-outline`,
+    turnOutline: (sessionId: string) =>
+      `/v1/sessions/${sessionId}/turn-outline`,
     eventsSearch: (sessionId: string) =>
       `/v1/sessions/${sessionId}/events/search`,
     allEventsSearch: "/v1/sessions/search/events",

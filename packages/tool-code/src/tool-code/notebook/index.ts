@@ -26,3 +26,4 @@
 export * from '@openliri/tool-office';
 export * from './NotebookManager.js';
 export * from './NotebookToolImpl.js';
+export * from './NoteSearch.js';

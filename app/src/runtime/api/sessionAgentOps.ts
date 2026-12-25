@@ -1358,6 +1358,7 @@ export class SessionAgentOps {
       lastReadAt?: number;
       archivedAt?: string | null;
       section?: string | null;
+      expectedMetadataRevision?: number;
     }
   ): Promise<void> {
     return this.deps.getSessionTitling().updateSessionMeta(sessionId, meta);

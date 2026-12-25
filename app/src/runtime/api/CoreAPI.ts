@@ -874,6 +874,10 @@ export interface CoreAPI {
       lastReadAt?: number;
       /** 2026-12-25：会话归档时间（ISO 字符串；null 清除归档） */
       archivedAt?: string | null;
+      /** 2026-12-25：会话分区；null 清除 */
+      section?: string | null;
+      /** 2026-12-25：乐观并发期望 metadataRevision；不匹配抛 SessionMetadataConflictError */
+      expectedMetadataRevision?: number;
     }
   ): Promise<void>;
 

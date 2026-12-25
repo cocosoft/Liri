@@ -39,6 +39,12 @@ import { ExecutionPhaseTracker } from '@modules/session/ExecutionPhaseTracker';
 import type { LiriEvent } from '@modules/session/types/events';
 import type { Message } from '@modules/session/types/message';
 import { getLogger } from '@openliri/infra/monitoring';
+import {
+  assertMetadataRevision,
+  nextMetadataRevision,
+  readMetadataRevision,
+  SessionMetadataConflictError,
+} from '@modules/session/kernel/SessionMetadataConcurrency';
 // P1（2026-11-04）：会话级权限模式（UI 第三层写入）的取值域
 // 2026-11-11：自主度 × 权限档一致性校验（写入口唯一拦截点）
 import {
@@ -417,6 +423,8 @@ export class SessionTitling {
       archivedAt?: string | null;
       /** 2026-12-25：会话分区标签；null 清除（不 touch updatedAt） */
       section?: string | null;
+      /** 2026-12-25：乐观并发期望的 metadataRevision；不匹配抛冲突且不落盘 */
+      expectedMetadataRevision?: number;
     }
   ): Promise<void> {
     // 2026-11-11：自主度 × 权限档一致性 —— **写入口唯一拦截点**，且必须早于任何
@@ -442,6 +450,26 @@ export class SessionTitling {
         nextAutonomy: meta.autonomy,
         nextPermissionMode: meta.permissionMode,
       });
+    }
+
+    const memorySessionForRevision = this.deps
+      .getChatManager()
+      .getSessions()
+      .find((s) => s.id === sessionId);
+    let currentRevision: number | undefined = memorySessionForRevision
+      ? readMetadataRevision(memorySessionForRevision.metadata)
+      : undefined;
+    if (meta.expectedMetadataRevision !== undefined && currentRevision === undefined) {
+      const gateway = this.deps.getChatManager().getSessionGateway();
+      const stored = gateway ? await gateway.getSession(sessionId) : null;
+      currentRevision = readMetadataRevision(stored?.metadata);
+    }
+    if (meta.expectedMetadataRevision !== undefined) {
+      assertMetadataRevision(
+        meta.expectedMetadataRevision,
+        currentRevision ?? 0,
+        sessionId
+      );
     }
 
     // M1-T1.3（2026-08-31）：pinned 仅改列表分组标记，**不 touch updatedAt**——
@@ -472,7 +500,11 @@ export class SessionTitling {
       .getChatManager()
       .getSessions()
       .find((s) => s.id === sessionId);
+    let nextRevision: number | undefined;
     if (session) {
+      const base = readMetadataRevision(session.metadata);
+      nextRevision = nextMetadataRevision(base);
+      session.metadata.metadataRevision = nextRevision;
       if (meta.model !== undefined) session.metadata.model = meta.model;
       if (meta.workspaceId !== undefined)
         session.metadata.workspaceId = meta.workspaceId;
@@ -563,10 +595,21 @@ export class SessionTitling {
           if (meta.section === null) delete storedSession.metadata.section;
           else if (meta.section !== undefined)
             storedSession.metadata.section = meta.section;
+          if (meta.expectedMetadataRevision !== undefined && nextRevision === undefined) {
+            assertMetadataRevision(
+              meta.expectedMetadataRevision,
+              readMetadataRevision(storedSession.metadata),
+              sessionId
+            );
+          }
+          storedSession.metadata.metadataRevision =
+            nextRevision ??
+            nextMetadataRevision(readMetadataRevision(storedSession.metadata));
           await gateway.updateSession(storedSession);
         }
       }
     } catch (e) {
+      if (e instanceof SessionMetadataConflictError) throw e;
       await handleError(e, {
         module: 'runtime:api',
         action: 'update_session_meta',

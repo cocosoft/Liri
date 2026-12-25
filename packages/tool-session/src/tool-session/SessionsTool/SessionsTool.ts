@@ -33,6 +33,10 @@ import {
 import { getRuntimeCoreApi } from '@openliri/service/runtime/api/coreApiProvider';
 
 import { getLogger } from '@openliri/infra/monitoring';
+import {
+  filterAgentSessions,
+  validateSessionSendTarget,
+} from './sessionListFilter';
 const logger = getLogger('tools:SessionsTool:SessionsTool');
 
 /**
@@ -74,6 +78,8 @@ export interface SessionsInput {
   until?: number;
   includeResourceUsage?: boolean;
   includeMetadata?: boolean;
+  includeArchived?: boolean;
+  workspaceId?: string;
 }
 
 /**
@@ -93,6 +99,7 @@ export interface SessionsOutput {
   }>;
   total?: number;
   filtered?: number;
+  truncated?: boolean;
 }
 
 const SESSION_TYPE_MAP: Record<string, SessionType> = {
@@ -234,6 +241,7 @@ const SESSIONS_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
     },
     total: { type: 'number', description: '会话/消息总数' },
     filtered: { type: 'number', description: '按条件过滤后的条数' },
+    truncated: { type: 'boolean', description: 'list 结果是否还有更多（分页截断）' },
   },
   required: ['action'],
 };
@@ -309,13 +317,25 @@ export class SessionsTool extends BaseTool {
     {
       name: 'limit',
       type: 'number',
-      description: 'history 查询返回的最大条目数',
+      description: 'list/history 查询返回的最大条目数（list 默认 20，最大 100）',
       required: false,
     },
     {
       name: 'offset',
       type: 'number',
-      description: 'history 查询的分页偏移量',
+      description: 'list/history 查询的分页偏移量',
+      required: false,
+    },
+    {
+      name: 'includeArchived',
+      type: 'boolean',
+      description: 'list 是否包含已归档会话（默认 false）',
+      required: false,
+    },
+    {
+      name: 'workspaceId',
+      type: 'string',
+      description: 'list 按会话工作区过滤（metadata.workspaceId/workspacePath）',
       required: false,
     },
     {
@@ -384,25 +404,35 @@ export class SessionsTool extends BaseTool {
    */
   private async handleList(params: SessionsInput): Promise<ToolResult> {
     const unifiedSessions = await this.gateway.listSessions();
+    const filtered = filterAgentSessions(unifiedSessions, {
+      ...(params.includeArchived !== undefined
+        ? { includeArchived: params.includeArchived }
+        : {}),
+      ...(params.workspaceId ? { workspaceId: params.workspaceId } : {}),
+      ...(params.limit !== undefined ? { limit: params.limit } : {}),
+      ...(params.offset !== undefined ? { offset: params.offset } : {}),
+    });
 
-    const sessions: SessionInfo[] = unifiedSessions.map((s) =>
+    const sessions: SessionInfo[] = filtered.items.map((s) =>
       toSessionInfo(s)
     );
 
-    const output = sessions
-      .map((s) => `  ${s.sessionId}: ${s.name} [${s.status}] (${s.type})`)
-      .join('\n');
+    const output =
+      sessions
+        .map((s) => `  ${s.sessionId}: ${s.name} [${s.status}] (${s.type})`)
+        .join('\n') || '(无匹配会话)';
 
     const data: SessionsOutput = {
       action: 'list',
       sessions,
-      total: sessions.length,
+      total: filtered.total,
+      ...(filtered.truncated ? { truncated: true } : {}),
     };
 
     return {
       success: true,
       data,
-      output: `会话列表 (${sessions.length}):\n${output}`,
+      output: `会话列表 (${sessions.length}/${filtered.total}):\n${output}`,
     };
   }
 
@@ -538,6 +568,15 @@ export class SessionsTool extends BaseTool {
         success: false,
         error: `Session not found: ${params.sessionId}`,
         failureKind: 'not_found',
+      };
+    }
+
+    const targetCheck = validateSessionSendTarget(session);
+    if (!targetCheck.ok) {
+      return {
+        success: false,
+        error: `Session is archived and cannot receive messages: ${params.sessionId}`,
+        failureKind: 'tool_error',
       };
     }
 

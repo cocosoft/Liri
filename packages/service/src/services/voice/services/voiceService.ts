@@ -37,6 +37,7 @@ import { TTSQueuePriority } from './ttsTypes';
 import type { TTSSpeakOptions } from './ttsTypes';
 import { STTRegistry } from './sttRegistry';
 import { TTSPersonaManager } from './ttsPersonaManager';
+import { getDefaultConfigOverlay } from './ttsConfigOverlay';
 import { AudioLevelMeter } from './audioLevelMeter';
 import {
   AudioFormatConverter,
@@ -711,13 +712,31 @@ export class VoiceService {
         },
       },
       async () => {
-        const result = await TTSRegistry.speak({
-          text,
-          ...(speakOptions?.voice ? { voice: speakOptions.voice } : {}),
-          ...(speakOptions?.speed !== undefined
-            ? { speed: speakOptions.speed }
-            : {}),
-        });
+        const defaultPersona = TTSPersonaManager.getDefault();
+        const personaProvider =
+          defaultPersona && TTSRegistry.getProvider(defaultPersona.provider)
+            ? defaultPersona.provider
+            : undefined;
+        const overlay = getDefaultConfigOverlay();
+        const resolved = overlay.resolve(
+          {
+            text,
+            voice: speakOptions?.voice ?? defaultPersona?.voice,
+            speed: speakOptions?.speed ?? defaultPersona?.speed,
+          },
+          personaProvider
+        );
+        const result = await TTSRegistry.speak(
+          {
+            text,
+            ...(resolved.voice ? { voice: resolved.voice } : {}),
+            ...(resolved.speed !== undefined
+              ? { speed: resolved.speed }
+              : {}),
+            language: resolved.language,
+          },
+          personaProvider
+        );
 
         if (!result.success || !result.audioData) {
           return null;
@@ -907,16 +926,30 @@ export class VoiceService {
     let resolvedSpeed = options.speed;
     let resolvedProvider: string | undefined;
 
-    if (options.personaId) {
-      const persona = TTSPersonaManager.get(options.personaId);
-      if (persona) {
-        resolvedVoice = options.voice ?? persona.voice;
-        resolvedSpeed = options.speed ?? persona.speed;
-        resolvedProvider = persona.provider;
-      } else {
-        logger.warn('VoiceService · 人设不存在', {
-          personaId: options.personaId,
+    const explicitPersona = Boolean(options.personaId);
+    const persona = explicitPersona
+      ? TTSPersonaManager.get(options.personaId!)
+      : TTSPersonaManager.getDefault();
+    if (explicitPersona && !persona) {
+      logger.warn('VoiceService · 人设不存在', {
+        personaId: options.personaId,
+      });
+    }
+    if (persona) {
+      resolvedVoice = options.voice ?? persona.voice;
+      resolvedSpeed = options.speed ?? persona.speed;
+      resolvedProvider = persona.provider;
+      // 默认人设指向已卸载 Provider 时不阻断默认 Provider 兜底
+      if (
+        !explicitPersona &&
+        resolvedProvider &&
+        !TTSRegistry.getProvider(resolvedProvider)
+      ) {
+        logger.warn('VoiceService · 默认人设 Provider 未注册，忽略其人设 Provider', {
+          personaId: persona.id,
+          provider: resolvedProvider,
         });
+        resolvedProvider = undefined;
       }
     }
 
@@ -929,6 +962,23 @@ export class VoiceService {
           : 'TTS 没有可用的默认 Provider，请先注册 Provider 或配置人设'
       );
     }
+
+    const overlay = getDefaultConfigOverlay();
+    const applyOverlay = (providerName: string) => {
+      const resolved = overlay.resolve(
+        {
+          text: options.text,
+          voice: resolvedVoice,
+          speed: resolvedSpeed,
+        },
+        providerName
+      );
+      return {
+        providerName,
+        resolvedVoice: resolved.voice,
+        resolvedSpeed: resolved.speed,
+      };
+    };
 
     // 熔断器检查 + 自动故障转移
     const breaker = this.getBreaker(primaryProvider);
@@ -945,11 +995,7 @@ export class VoiceService {
             primary: primaryProvider,
             fallback: fallbackProvider,
           });
-          return {
-            providerName: fallbackProvider,
-            resolvedVoice,
-            resolvedSpeed,
-          };
+          return applyOverlay(fallbackProvider);
         }
       } catch (err) {
         // selectProviderWithFallback 已抛出明确错误
@@ -959,7 +1005,7 @@ export class VoiceService {
       );
     }
 
-    return { providerName: primaryProvider, resolvedVoice, resolvedSpeed };
+    return applyOverlay(primaryProvider);
   }
 
   /**

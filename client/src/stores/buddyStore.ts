@@ -7,6 +7,8 @@ import { create } from "zustand";
 import { buddyService } from "../services/userService";
 import { sseService } from "../services/sseService";
 import { handleClientError } from "@/utils/handleError";
+import { toastSuccess } from "./toastStore";
+import i18n from "@/i18n";
 import type { BuddyCompanion, BuddyInteractionResult } from "../types";
 
 export type { BuddyCompanion, BuddyInteractionResult };
@@ -115,6 +117,35 @@ const refreshBuddyFromServer = (): void => {
   void state.loadStats();
 };
 
+/** 成长事件：先按快照等级/成就给出可见反馈，再回拉服务端真源 */
+const handleBuddyGrowthEvent = (data?: unknown): void => {
+  const payload =
+    data && typeof data === "object"
+      ? (data as Record<string, unknown>)
+      : {};
+  const prevLevel = useBuddyStore.getState().companion?.level;
+  const nextLevel =
+    typeof payload.level === "number" && Number.isFinite(payload.level)
+      ? payload.level
+      : undefined;
+  if (prevLevel !== undefined && nextLevel !== undefined && nextLevel > prevLevel) {
+    toastSuccess(i18n.t("buddy.levelUpToast", { level: nextLevel }));
+  }
+  if (Array.isArray(payload.achievements)) {
+    for (const item of payload.achievements) {
+      if (!item || typeof item !== "object") continue;
+      const achievement = item as Record<string, unknown>;
+      if (typeof achievement.id !== "string") continue;
+      const title =
+        typeof achievement.title === "string"
+          ? achievement.title
+          : achievement.id;
+      toastSuccess(i18n.t("buddy.achievementToast", { title }));
+    }
+  }
+  refreshBuddyFromServer();
+};
+
 sseService.on("buddy:hatched", refreshBuddyFromServer);
-sseService.on("buddy:growth", refreshBuddyFromServer);
+sseService.on("buddy:growth", handleBuddyGrowthEvent);
 sseService.on("buddy:updated", refreshBuddyFromServer);

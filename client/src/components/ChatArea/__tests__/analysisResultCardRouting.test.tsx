@@ -154,4 +154,21 @@ describe("AnalysisResultCard — 嵌套分支路由", () => {
     expect(container.textContent).toContain("视频汇总文本");
     expect(container.textContent).toContain("画面描述");
   });
+
+  it("VisionResultCard：browser_vision 走浏览器视觉结果卡片", () => {
+    const { container } = render(
+      <VisionResultCard
+        toolName="browser_vision"
+        data={{
+          analysis: "页面分析文本",
+          prompt: "Describe the page",
+          screenshotPath: "/tmp/shot.jpg",
+          durationMs: 1200,
+        }}
+      />,
+    );
+    expect(container.textContent).toContain("image.browserVisionAnalysis");
+    expect(container.textContent).toContain("页面分析文本");
+    expect(container.textContent).toContain("/tmp/shot.jpg");
+  });
 });

@@ -493,24 +493,16 @@ async function dispatchSessionLifecycleRoutes(
 }
 
 /**
- * 会话可观测段（记忆 / 事件导出与事件流 / 统计 / fork / 删除会话与清空）
- * （P3-2，2026-11-16：由下方分发函数**原样外移**，匹配顺序不变）。
- * @returns true 表示已匹配并处理
+ * 会话可观测段的辅助精确路由（附件/投影/引用/导出/外部导入/全局搜索）。
+ * 拆分以降低 dispatchSessionObservabilityRoutes 的圈复杂度。
  */
-async function dispatchSessionObservabilityRoutes(
+async function dispatchSessionAuxiliaryObservabilityRoutes(
   req: http.IncomingMessage,
   res: http.ServerResponse,
   url: string,
   handlerCtx: HandlerCtx
 ): Promise<boolean> {
   const method = req.method || 'GET';
-  if (method === 'GET' && url.match(/^\/v1\/sessions\/(.+)\/memory$/)) {
-    const sid = requireSessionId(url, /^\/v1\/sessions\/(.+)\/memory$/, res);
-    if (sid === null) return true;
-    await handleGetSessionMemory(handlerCtx, req, res, sid);
-    return true;
-  }
-  // 2026-12-25：线程级附件注册表（精确匹配 owner 查询须在带参路由之前）
   if (
     method === 'GET' &&
     url.match(/^\/v1\/sessions\/attachments\/owners(\?.*)?$/)
@@ -555,7 +547,6 @@ async function dispatchSessionObservabilityRoutes(
       return true;
     }
   }
-  // 2026-12-25：会话投影 API（精确匹配，须在带参路由之前）
   {
     const projectionListMatch = url.match(
       /^\/v1\/sessions\/([^/?]+)\/projections(\?.*)?$/
@@ -575,7 +566,6 @@ async function dispatchSessionObservabilityRoutes(
       return true;
     }
   }
-  // 2026-12-25：跨会话引用上下文快照（精确匹配，须在带参路由之前）
   if (
     method === 'GET' &&
     url.match(/^\/v1\/sessions\/references\/context(\?.*)?$/)
@@ -583,7 +573,6 @@ async function dispatchSessionObservabilityRoutes(
     await handleGetSessionReferenceContext(handlerCtx, req, res);
     return true;
   }
-  // 2026-12-25：跨会话引用解析（精确匹配，须在带参路由之前）
   if (
     method === 'GET' &&
     url.match(/^\/v1\/sessions\/references\/resolve(\?.*)?$/)
@@ -591,7 +580,6 @@ async function dispatchSessionObservabilityRoutes(
     await handleResolveSessionReferences(handlerCtx, req, res);
     return true;
   }
-  // 2026-12-25：会话转录导出（精确匹配，避免吞掉 /events/export）
   if (method === 'GET') {
     const exportPath = url.replace(/\?.*$/, '');
     if (
@@ -606,7 +594,6 @@ async function dispatchSessionObservabilityRoutes(
       }
     }
   }
-  // 2026-12-25：外部 Agent 会话导入（精确匹配，须在带参路由之前）
   if (
     method === 'POST' &&
     url.match(/^\/v1\/sessions\/import-external(\?.*)?$/)
@@ -614,12 +601,37 @@ async function dispatchSessionObservabilityRoutes(
     await handleImportExternalSession(handlerCtx, req, res);
     return true;
   }
-  // 2026-12-25：跨会话结构化事件搜索（须在带参路由之前精确匹配）
   if (
     method === 'GET' &&
     url.match(/^\/v1\/sessions\/search\/events(\?.*)?$/)
   ) {
     await handleSearchAllSessionsEvents(handlerCtx, req, res);
+    return true;
+  }
+  return false;
+}
+
+/**
+ * 会话可观测段（记忆 / 事件导出与事件流 / 统计 / fork / 删除会话与清空）
+ * （P3-2，2026-11-16：由下方分发函数**原样外移**，匹配顺序不变）。
+ * @returns true 表示已匹配并处理
+ */
+async function dispatchSessionObservabilityRoutes(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  url: string,
+  handlerCtx: HandlerCtx
+): Promise<boolean> {
+  const method = req.method || 'GET';
+  if (method === 'GET' && url.match(/^\/v1\/sessions\/(.+)\/memory$/)) {
+    const sid = requireSessionId(url, /^\/v1\/sessions\/(.+)\/memory$/, res);
+    if (sid === null) return true;
+    await handleGetSessionMemory(handlerCtx, req, res, sid);
+    return true;
+  }
+  if (
+    await dispatchSessionAuxiliaryObservabilityRoutes(req, res, url, handlerCtx)
+  ) {
     return true;
   }
   // 2026-12-25：事件关系追踪（须在通用 /events 路由之前精确匹配）

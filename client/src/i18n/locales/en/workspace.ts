@@ -765,6 +765,7 @@ const enWorkspace = {
     batchNoMatches: "No matching results",
     batchClear: "Clear history",
     batchCopyAll: "Copy all",
+    batchExport: "Export",
     lastAnalysisView: "View last analysis",
     batchStatus: {
       pending: "Pending",

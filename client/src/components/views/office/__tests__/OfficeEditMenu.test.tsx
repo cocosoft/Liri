@@ -48,6 +48,7 @@ describe("OfficeEditMenu 工具栏编辑菜单", () => {
       "addTable",
       "tableRows",
       "pageBreak",
+      "mergeTableCells",
       "pageSetup",
       "metadata",
       "fillTemplate",

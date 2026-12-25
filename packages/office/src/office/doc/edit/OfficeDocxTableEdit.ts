@@ -333,7 +333,7 @@ export function removeDocxTableRow(
   return removeDocxTableRowImpl(buffer, path);
 }
 
-function locateDocxTable(
+export function locateDocxTable(
   buffer: Buffer,
   tableIndex: number
 ):
@@ -397,7 +397,7 @@ function normalizeColumnValues(raw: unknown): string[] | undefined | null {
   return raw.map((item) => String(item));
 }
 
-function rebuildDocxWithTable(
+export function rebuildDocxWithTable(
   docXml: string,
   body: { bodyStart: number; bodyClose: number; bodyXml: string },
   tableRange: { start: number; end: number },
@@ -439,7 +439,7 @@ function extractGridInfo(tableInner: string):
   };
 }
 
-function rowInnerOf(rowXml: string): string {
+export function rowInnerOf(rowXml: string): string {
   if (/^<w:tr\b[^>]*\/\s*>$/.test(rowXml.trim())) return '';
   const open = /^<w:tr\b[^>]*>/.exec(rowXml)?.[0];
   const close = rowXml.lastIndexOf('</w:tr>');
@@ -447,7 +447,9 @@ function rowInnerOf(rowXml: string): string {
   return rowXml.slice(open.length, close);
 }
 
-function findRowCells(rowXml: string): Array<{ start: number; end: number }> {
+export function findRowCells(
+  rowXml: string
+): Array<{ start: number; end: number }> {
   const inner = rowInnerOf(rowXml);
   if (inner === '') return [];
   return findDirectChildTagRanges(inner, 'w:tc');

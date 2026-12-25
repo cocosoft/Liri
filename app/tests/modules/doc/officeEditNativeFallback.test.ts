@@ -15,6 +15,7 @@ import {
   resolveOfficeHistoryRoot,
 } from '@openliri/office/doc/execution/OfficeHistoryStore';
 import { extractDocument } from '@openliri/infra/media/doc/documentReadService';
+import { ZipArchive } from '@openliri/infra/media/doc/zipArchive';
 import {
   createNativeDocx,
   createNativePptx,
@@ -176,6 +177,63 @@ describe('office:edit 原生 OOXML 回退（officecli 不可用）', () => {
     expect(readFileSync(source).equals(before)).toBe(true);
   }, 30000);
 
+  it('pptx：/slide[N]/shape[M] 文本替换（另存副本，保留其余形状）', async () => {
+    const source = createNativePptx('演示', '# 第一页\n- 要点', dir).filePath;
+    const before = readFileSync(source);
+    const tool = createOfficeEditTool({
+      isAvailable: async () => false,
+      resolveOutputDir: () => outDir,
+    });
+    const r = await tool.execute(
+      {
+        file_path: source,
+        op: 'set',
+        path: '/slide[1]/shape[1]',
+        props: { text: '新标题' },
+      },
+      { sessionId: 'sess-native-pptx-set' } as never
+    );
+    expect(r.status).toBe('success');
+    const data = r.data as {
+      fallback?: string;
+      file: string;
+      saveMode: string;
+      changeSummary?: { mode: string; changed: boolean };
+    };
+    expect(data.fallback).toBe('native-ooxml');
+    expect(data.saveMode).toBe('copy');
+    expect(data.file).toBe(join(outDir, '演示-edited.pptx'));
+    expect(readFileSync(source).equals(before)).toBe(true);
+
+    const zip = ZipArchive.open(readFileSync(data.file));
+    const slideXml = zip.readText('ppt/slides/slide1.xml');
+    expect(slideXml).toContain('新标题');
+    expect(slideXml).not.toContain('第一页');
+    expect(slideXml).toContain('• 要点');
+    expect(data.changeSummary?.mode).toBe('text');
+    expect(data.changeSummary?.changed).toBe(true);
+    expect(String(r.output)).toContain('原生 OOXML 回退');
+
+    const missingShape = await tool.execute(
+      {
+        file_path: source,
+        op: 'set',
+        path: '/slide[1]/shape[9]',
+        props: { text: 'x' },
+        output_path: join(outDir, 'missing-shape.pptx'),
+      },
+      { sessionId: 'sess-native-pptx-missing' } as never
+    );
+    expect(missingShape.status).toBe('failure');
+    expect((missingShape.data as { failureKind: string }).failureKind).toBe(
+      'tool_error'
+    );
+    expect(String(missingShape.errorOutput)).toContain(
+      '找不到形状 /slide[1]/shape[9]'
+    );
+    expect(existsSync(join(outDir, 'missing-shape.pptx'))).toBe(false);
+  }, 30000);
+
   it('不支持的操作/格式/路径：仍如实返回 env_unavailable 或 tool_error', async () => {
     const pptxSource = createNativePptx(
       'deck',
@@ -205,7 +263,9 @@ describe('office:edit 原生 OOXML 回退（officecli 不可用）', () => {
     expect((pptx.data as { failureKind: string }).failureKind).toBe(
       'env_unavailable'
     );
-    expect(String(pptx.errorOutput)).toContain('原生回退暂不支持 pptx');
+    expect(String(pptx.errorOutput)).toContain(
+      'pptx 原生回退仅支持 /slide[N]/shape[M]'
+    );
 
     const readonly = await tool.execute(
       { file_path: docxSource, op: 'validate' },

@@ -103,6 +103,7 @@ export class PlaybackManager {
           this.emit('playback:error', {
             error: error instanceof Error ? error.message : String(error),
           });
+          throw error;
         }
       }
     )();
@@ -171,11 +172,19 @@ export class PlaybackManager {
   }
 
   /**
+   * 立即停止当前播放并清空队列
+   */
+  stop(): void {
+    this.player.stop();
+    this.emit('playback:end', { success: false, reason: 'stopped' });
+  }
+
+  /**
    * 销毁播放管理器，释放资源
    */
   destroy(): void {
     logger.debug('PlaybackManager · 销毁');
+    this.player.close();
     this.onEvent = null;
-    // PCMAudioPlayer 无公开 close/destroy 方法，此处保留扩展点
   }
 }

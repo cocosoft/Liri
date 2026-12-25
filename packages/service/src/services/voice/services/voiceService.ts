@@ -931,6 +931,7 @@ export class VoiceService {
       this.speakAbortController = null;
     }
 
+    this.playbackManager.stop();
     TTSRegistry.stopAll();
     this.isSpeaking = false;
     this.emit('stop');

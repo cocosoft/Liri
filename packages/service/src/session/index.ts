@@ -363,6 +363,20 @@ export {
   type GlobalEventIndexSearchResult,
 } from "./kernel/SessionGlobalEventIndex.js";
 export {
+  parseExternalSessionJsonl,
+  externalImportSourceHash,
+  createEmptyExternalImportLedger,
+  readExternalImportLedger,
+  isExternalSessionImported,
+  recordExternalSessionImport,
+  buildExternalImportEvents,
+  type ExternalSessionImportMessage,
+  type ExternalSessionParseResult,
+  type ExternalImportLedger,
+  type ExternalImportLedgerEntry,
+  type ExternalImportEventTemplate,
+} from "./kernel/SessionExternalImport.js";
+export {
   planSessionTurnRevert,
   type SessionTurnRevertTarget,
   type SessionTurnRevertPlan,

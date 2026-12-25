@@ -29,7 +29,11 @@ import {
 import type { AIMessage, AIService } from '@openliri/infra/utils/aiContract';
 import { AIMessageRole } from '@openliri/infra/utils/aiContract';
 import { resolveKnowledgeDir } from '@openliri/infra/environment';
-import { configManager } from '@openliri/infra/config';
+import {
+  isEditableTextFile,
+  shouldSkipFile,
+  isMediaOnlyFile,
+} from './ingestionRules';
 import { callKnowledgeLlm } from '../llmCall';
 
 const logger = getLogger('knowledge:ingestion:fileIngestionService');
@@ -76,166 +80,6 @@ export interface IngestionOptions {
   category?: FileCategory;
   /** 源文件描述 */
   description?: string;
-}
-
-/**
- * 需要彻底跳过的文件扩展名（编译产物、压缩包、动态库等）
- * 这些文件放在知识库中毫无价值，直接跳过
- */
-const BINARY_SKIP_EXTENSIONS = new Set([
-  '.exe',
-  '.dll',
-  '.so',
-  '.dylib',
-  '.o',
-  '.obj',
-  '.lib',
-  '.zip',
-  '.tar',
-  '.gz',
-  '.rar',
-  '.7z',
-  '.pyc',
-  '.pyo',
-  '.class',
-  '.jar',
-  '.wasm',
-]);
-
-/**
- * 仅落库但不进行 AI 分类的媒体文件扩展名
- * 这些文件会被复制到 raw/ 目录并附带元数据，
- * 但不会尝试 AI 分类（AI 无法读取图片/音视频内容）
- */
-const MEDIA_ONLY_EXTENSIONS = new Set([
-  '.jpg',
-  '.jpeg',
-  '.png',
-  '.gif',
-  '.bmp',
-  '.webp',
-  '.ico',
-  '.mp3',
-  '.wav',
-  '.mp4',
-  '.avi',
-  '.mov',
-  '.woff',
-  '.woff2',
-  '.ttf',
-  '.eot',
-]);
-
-/**
- * 需要跳过的目录模式
- */
-const SKIP_DIRECTORIES = [
-  'node_modules',
-  '.git',
-  '.svn',
-  '__pycache__',
-  '.venv',
-  'venv',
-  'env',
-  '.tox',
-  'dist',
-  'build',
-  '.next',
-  '.turbo',
-  'target',
-  'bin',
-  'obj',
-];
-
-function isEditableTextFile(ext: string): boolean {
-  const textExtensions = new Set([
-    '.txt',
-    '.md',
-    '.markdown',
-    '.rst',
-    '.json',
-    '.yaml',
-    '.yml',
-    '.xml',
-    '.html',
-    '.htm',
-    '.css',
-    '.scss',
-    '.less',
-    '.ts',
-    '.tsx',
-    '.js',
-    '.jsx',
-    '.mjs',
-    '.cjs',
-    '.py',
-    '.rs',
-    '.go',
-    '.java',
-    '.cpp',
-    '.c',
-    '.h',
-    '.hpp',
-    '.rb',
-    '.php',
-    '.swift',
-    '.kt',
-    '.scala',
-    '.sh',
-    '.bash',
-    '.zsh',
-    '.ps1',
-    '.bat',
-    '.cmd',
-    '.toml',
-    '.ini',
-    '.cfg',
-    '.conf',
-    '.env',
-    '.sql',
-    '.graphql',
-    '.proto',
-    '.vue',
-    '.svelte',
-    '.astro',
-    '.dockerfile',
-    '.gitignore',
-    '.editorconfig',
-    '.svg',
-  ]);
-  return textExtensions.has(ext);
-}
-
-function shouldSkipFile(filePath: string): boolean {
-  const ext = extname(filePath).toLowerCase();
-
-  // 用户配置白名单模式：仅落库 include 列表中的类型
-  const mergedConfig = configManager.getMergedConfig();
-  const includeExts = mergedConfig['knowledge.ingest.include'] as
-    | string[]
-    | undefined;
-  if (includeExts && Array.isArray(includeExts) && includeExts.length > 0) {
-    return !includeExts.some((e: string) => e.toLowerCase() === ext);
-  }
-
-  // 用户配置黑名单模式：在内置规则基础上额外排除
-  const excludeExts = mergedConfig['knowledge.ingest.exclude'] as
-    | string[]
-    | undefined;
-  if (excludeExts && Array.isArray(excludeExts) && excludeExts.length > 0) {
-    if (excludeExts.some((e: string) => e.toLowerCase() === ext)) return true;
-  }
-
-  // 内置默认规则
-  if (BINARY_SKIP_EXTENSIONS.has(ext)) return true;
-  if (SKIP_DIRECTORIES.some((dir) => filePath.includes(dir))) return true;
-
-  return false;
-}
-
-function isMediaOnlyFile(filePath: string): boolean {
-  const ext = extname(filePath).toLowerCase();
-  return MEDIA_ONLY_EXTENSIONS.has(ext);
 }
 
 /**

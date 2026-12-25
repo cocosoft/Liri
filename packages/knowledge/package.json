@@ -213,6 +213,14 @@
       "types": "./src/knowledge/ingestion/FileIngestionService.ts",
       "import": "./src/knowledge/ingestion/FileIngestionService.ts"
     },
+    "./ingestion/ingestionRules": {
+      "types": "./src/knowledge/ingestion/ingestionRules.ts",
+      "import": "./src/knowledge/ingestion/ingestionRules.ts"
+    },
+    "./ingestion/ingestionRules.js": {
+      "types": "./src/knowledge/ingestion/ingestionRules.ts",
+      "import": "./src/knowledge/ingestion/ingestionRules.ts"
+    },
     "./KnowledgeAuditLogger": {
       "types": "./src/knowledge/KnowledgeAuditLogger.ts",
       "import": "./src/knowledge/KnowledgeAuditLogger.ts"

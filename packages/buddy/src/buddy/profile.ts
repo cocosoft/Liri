@@ -144,9 +144,7 @@ export async function updateCompanionProfile(
       ...stored,
       ...(resolvedName !== undefined ? { name: resolvedName } : {}),
       // soul 与 personality 同步写，避免旧读取方看到旧个性
-      ...(personality !== undefined
-        ? { personality, soul: personality }
-        : {}),
+      ...(personality !== undefined ? { personality, soul: personality } : {}),
       ...(species !== undefined ? { species } : {}),
     };
     changed = true;

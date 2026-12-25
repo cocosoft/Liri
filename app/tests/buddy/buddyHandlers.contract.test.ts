@@ -250,9 +250,12 @@ describe('Buddy HTTP Handler 契约', () => {
   });
 
   it('POST /v1/buddy/interact 无伙伴时按 locale 返回提示', async () => {
-    getBuddyOpsPortSpy.mockImplementation(async () => ({
-      getBuddyCompanion: async () => null,
-    }) as never);
+    getBuddyOpsPortSpy.mockImplementation(
+      async () =>
+        ({
+          getBuddyCompanion: async () => null,
+        }) as never
+    );
     const enOut = createRes();
     await handleBuddyInteract(
       {

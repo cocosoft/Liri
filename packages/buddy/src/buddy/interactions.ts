@@ -198,9 +198,7 @@ export class InteractionManager {
     const baseResponse = pickRandom(responsesFor(locale)[resolved]);
     // P2-1：talk 时引用一条真实记忆（端口未注入 ⇒ 不追加）
     const query =
-      resolved === 'talk' &&
-      rawAction.trim().length > 0 &&
-      rawAction !== 'talk'
+      resolved === 'talk' && rawAction.trim().length > 0 && rawAction !== 'talk'
         ? rawAction
         : undefined;
     const memoryEcho =

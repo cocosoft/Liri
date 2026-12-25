@@ -28,7 +28,9 @@ describe('跨会话搜索索引后台预热', () => {
   it('预热活跃会话快照；跳过归档/空会话；二次调用命中缓存', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'search-prewarm-'));
     roots.push(dir);
-    const cache = new SessionLogPersistentCache<ReturnType<SessionEventLogSearchIndex['toSnapshot']>>(dir);
+    const cache = new SessionLogPersistentCache<
+      ReturnType<SessionEventLogSearchIndex['toSnapshot']>
+    >(dir);
     const eventsBySession: Record<string, LiriEvent[]> = {
       's-active': [ev(1, 's-active'), ev(2, 's-active')],
       's-empty': [],

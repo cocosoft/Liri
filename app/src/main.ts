@@ -1005,9 +1005,8 @@ async function launchDaemon(options: LaunchOptions): Promise<void> {
   // 2026-12-25：非阻塞预热跨会话搜索持久化索引（失败不影响常驻/只读路径）
   void (async () => {
     try {
-      const { prewarmSessionEventSearchCache } = await import(
-        './infrastructure/http/handlers/session-event-search-prewarm.js'
-      );
+      const { prewarmSessionEventSearchCache } =
+        await import('./infrastructure/http/handlers/session-event-search-prewarm.js');
       logger.info('会话事件搜索缓存预热开始');
       const report = await prewarmSessionEventSearchCache();
       logger.info('会话事件搜索缓存预热完成', { ...report });

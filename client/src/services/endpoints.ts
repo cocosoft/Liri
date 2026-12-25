@@ -325,6 +325,8 @@ export const ENDPOINTS = {
     `/v1/sessions/${encodeURIComponent(sessionId)}/input-queue/${encodeURIComponent(inputId)}/start`,
   inputQueueReorder: (sessionId: string) =>
     `/v1/sessions/${encodeURIComponent(sessionId)}/input-queue/reorder`,
+  revertTurn: (sessionId: string) =>
+    `/v1/sessions/${encodeURIComponent(sessionId)}/revert-turn`,
     steerCancel: (sessionId: string, inputId: string) =>
       `/v1/sessions/${sessionId}/steer/${encodeURIComponent(inputId)}`,
     messageById: (sessionId: string, messageId: string) =>

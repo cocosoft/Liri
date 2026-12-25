@@ -363,6 +363,12 @@ export {
   type GlobalEventIndexSearchResult,
 } from "./kernel/SessionGlobalEventIndex.js";
 export {
+  planSessionTurnRevert,
+  type SessionTurnRevertTarget,
+  type SessionTurnRevertPlan,
+  type SessionTurnRevertFailure,
+} from "./kernel/SessionTurnRevert.js";
+export {
   readAutoResumeState,
   decideSessionAutoResume,
   buildAutoResumeAttemptMetadata,

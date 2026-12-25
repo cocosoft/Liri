@@ -84,6 +84,7 @@ import {
 import { handleGetSessionTurnOutline } from '../session-turn-outline-handler';
 import { handleSearchSessionEvents } from '../session-event-search-handler';
 import { handleGetSessionEventTrace } from '../session-event-relations-handler';
+import { handleRevertSessionTurn } from '../session-turn-revert-handler';
 import {
   handleDeleteSessionAttachment,
   handleFindSessionAttachmentOwners,
@@ -629,6 +630,21 @@ async function dispatchSessionObservabilityRoutes(
         sid,
         traceMatch[2]
       );
+      return true;
+    }
+  }
+  // 2026-12-25：turn 级就地 revert（历史前缀区间替换）
+  {
+    const revertMatch = url.match(
+      /^\/v1\/sessions\/([^/?]+)\/revert-turn(?:\?.*)?$/
+    );
+    if (method === 'POST' && revertMatch) {
+      const sid = decodeURIComponent(revertMatch[1]);
+      if (!isValidSessionIdFormat(sid)) {
+        sendInvalidSessionId(res, sid);
+        return true;
+      }
+      await handleRevertSessionTurn(handlerCtx, req, res, sid);
       return true;
     }
   }

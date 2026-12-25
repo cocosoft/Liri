@@ -146,6 +146,9 @@ export async function handleSearchAllSessionsEvents(
         const metadata = (session.metadata ?? {}) as Record<string, unknown>;
         const archived = isArchivedGlobalSearchSession({
           id: session.id,
+          ...((session as { archivedAt?: unknown }).archivedAt !== undefined
+            ? { archivedAt: (session as { archivedAt?: unknown }).archivedAt }
+            : {}),
           ...(metadata ? { metadata } : {}),
         });
         return `${session.id}:${observation.generation}:${observation.lastSeq}:${observation.eventCount}:${session.title ?? ''}:${archived ? '1' : '0'}`;
@@ -227,6 +230,13 @@ export async function handleSearchAllSessionsEvents(
                 ...(session.title ? { title: session.title } : {}),
                 archived: isArchivedGlobalSearchSession({
                   id: session.id,
+                  ...((session as { archivedAt?: unknown }).archivedAt !==
+                  undefined
+                    ? {
+                        archivedAt: (session as { archivedAt?: unknown })
+                          .archivedAt,
+                      }
+                    : {}),
                   ...(metadata ? { metadata } : {}),
                 }),
               }

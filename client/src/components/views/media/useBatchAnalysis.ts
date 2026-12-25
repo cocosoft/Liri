@@ -4,7 +4,7 @@
  * 复用现有图库批量选择：图片走 image_analysis(vision)，视频走 video_analysis(summary)；
  * 并发 2、上限 12 项，逐项更新结果与失败原因，不阻塞其他批量操作。
  */
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { GalleryItem } from "../../../stores/mediaStore";
 import {
@@ -113,6 +113,10 @@ export function useBatchAnalysis(
   });
   const cancelRef = useRef(false);
 
+  useEffect(() => {
+    if (!running) persistEntries(entries);
+  }, [entries, running]);
+
   const run = useCallback(
     async (items: GalleryItem[], options?: BatchAnalysisOptions) => {
       if (running || items.length === 0) return;
@@ -218,10 +222,8 @@ export function useBatchAnalysis(
               done: prev.done + canceled,
             }));
           }
-          persistEntries(results);
           addToast("success", t("media.batchCanceled", { count: succeeded }));
         } else {
-          persistEntries(results);
           addToast(
             "success",
             t("media.batchAnalysisDone", { count: succeeded }),
@@ -249,8 +251,31 @@ export function useBatchAnalysis(
   const clear = useCallback(() => {
     setEntries([]);
     setOpen(false);
-    persistEntries([]);
   }, []);
+
+  const recordResult = useCallback(
+    (
+      item: GalleryItem,
+      toolName: "image_analysis" | "video_analysis",
+      data: Record<string, unknown>,
+    ) => {
+      const entry: BatchAnalysisEntry = {
+        id: item.id,
+        label: itemLabel(item),
+        type: item.type,
+        toolName,
+        status: "ok",
+        data,
+      };
+      setEntries((prev) =>
+        [entry, ...prev.filter((e) => e.id !== item.id)].slice(
+          0,
+          MAX_BATCH_ANALYSIS,
+        ),
+      );
+    },
+    [],
+  );
 
   return {
     open,
@@ -262,5 +287,6 @@ export function useBatchAnalysis(
     cancel,
     reopen,
     clear,
+    recordResult,
   };
 }

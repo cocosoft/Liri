@@ -202,6 +202,7 @@ function MediaPage() {
   const removeGenerationTask = useMediaStore((s) => s.removeGenerationTask);
   const addToast = useToastStore((s) => s.addToast);
   const batchAnalysis = useBatchAnalysis(addToast);
+  const recordAnalysisResult = batchAnalysis.recordResult;
 
   // ──── 本地 UI 状态 ────
   const [lightboxOpen, setLightboxOpen] = useState(false);
@@ -683,10 +684,9 @@ function MediaPage() {
               ? { prompt: t("media.visionAnalyzePrompt") }
               : {}),
         });
-        setMediaAnalysis({
-          toolName: "image_analysis",
-          data: result as unknown as Record<string, unknown>,
-        });
+        const data = result as unknown as Record<string, unknown>;
+        setMediaAnalysis({ toolName: "image_analysis", data });
+        recordAnalysisResult(item, "image_analysis", data);
         addToast("success", t("media.imageAnalysisDone"));
       } catch (err) {
         addToast(
@@ -697,7 +697,15 @@ function MediaPage() {
         setAnalyzingImageAnalysis(false);
       }
     },
-    [analyzingImageAnalysis, galleryItems, selectedId, imageMeta, addToast, t],
+    [
+      analyzingImageAnalysis,
+      galleryItems,
+      selectedId,
+      imageMeta,
+      addToast,
+      t,
+      recordAnalysisResult,
+    ],
   );
 
   /** 视频分析：取视频绝对路径 → video_analysis → 展示摘要/逐帧 */
@@ -725,10 +733,9 @@ function MediaPage() {
           maxFrames: options?.maxFrames ?? 8,
           ...(options?.prompt ? { prompt: options.prompt } : {}),
         });
-        setMediaAnalysis({
-          toolName: "video_analysis",
-          data: result as unknown as Record<string, unknown>,
-        });
+        const data = result as unknown as Record<string, unknown>;
+        setMediaAnalysis({ toolName: "video_analysis", data });
+        recordAnalysisResult(item, "video_analysis", data);
         addToast("success", t("media.videoAnalysisDone"));
       } catch (err) {
         addToast(
@@ -739,7 +746,14 @@ function MediaPage() {
         setAnalyzingVideo(false);
       }
     },
-    [analyzingVideo, galleryItems, selectedId, addToast, t],
+    [
+      analyzingVideo,
+      galleryItems,
+      selectedId,
+      addToast,
+      t,
+      recordAnalysisResult,
+    ],
   );
 
   // ──── 上传完成回调 ────

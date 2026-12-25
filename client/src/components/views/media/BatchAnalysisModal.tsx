@@ -66,7 +66,8 @@ export default function BatchAnalysisModal({
       <div className="flex max-h-[80vh] w-full max-w-2xl flex-col rounded-lg bg-white p-4 shadow-xl dark:bg-gray-800">
         <div className="mb-3 flex items-center justify-between">
           <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-200">
-            {t("media.batchAnalysis")} ({progress.done}/{progress.total})
+            {running ? t("media.batchAnalysis") : t("media.batchHistory")} (
+            {progress.done}/{progress.total})
           </h3>
           <div className="flex items-center gap-2">
             {entries.length > 0 && (

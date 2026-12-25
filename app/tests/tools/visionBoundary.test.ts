@@ -417,6 +417,16 @@ describe('视觉能力域边界（R49）', () => {
     expect(panel).toContain('compareAnalysis');
   });
 
+  it('媒体单项分析结果写入分析记录并可查看', () => {
+    const hook = read(
+      'client/src/components/views/media/useBatchAnalysis.ts'
+    );
+    expect(hook).toContain('recordResult');
+    const page = read('client/src/components/views/MediaPage.tsx');
+    expect(page).toContain('recordAnalysisResult(item, "image_analysis"');
+    expect(page).toContain('recordAnalysisResult(item, "video_analysis"');
+  });
+
   it('媒体详情可查看已保存的单项批量分析结果', () => {
     const page = read('client/src/components/views/MediaPage.tsx');
     expect(page).toContain('selectedBatchEntry');

@@ -1040,9 +1040,12 @@ function handleEvent(
         content: data.code || "Code Run",
         codeRunData: {
           code: data.code,
+          description: data.description,
           round: data.round,
           status: data.status,
           output: data.output,
+          truncated: data.truncated,
+          errorCode: data.errorCode,
           error: data.error,
           structuredError: data.structuredError,
           toolCalls: data.toolCalls,

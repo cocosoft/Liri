@@ -347,7 +347,9 @@ export async function assembleSystemPrompt(
   const hasSystemMessage = ctx.apiMessages.some((m) => m.role === 'system');
   if (hasSystemMessage) return ctx.apiMessages;
 
-  const assembled = await host.getOrAssembleSystemPrompt(session, content);
+  const assembled = await host.getOrAssembleSystemPrompt(session, content, {
+    ptcToolDefinitions: ctx.toolDefinitions,
+  });
   // 2026-10-17：与 `StreamPipeline` 共用同一拼装函数（基础 → 自定义 → 运行时补充）
   const sysPrompt = composeSystemPrompt({
     assembled,

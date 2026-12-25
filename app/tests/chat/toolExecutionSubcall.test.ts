@@ -394,6 +394,41 @@ describe('ToolExecutionService.executeSubToolCall（PTC 子调用）', () => {
     expect(out.errorCode).toBe('WORKSPACE_CHANGED');
   });
 
+  it('CODE_MODE_PTC_APPROVAL_WAIT：取消与批准同时发生 ⇒ 取消优先 ABORTED', async () => {
+    process.env['FEATURE_CODE_MODE_PTC_APPROVAL_WAIT'] = 'true';
+    const controller = new AbortController();
+    let checks = 0;
+    const { service } = makeService({
+      permissionOutcome: {
+        allowed: false,
+        decision: { behavior: 'ask', reason: 'need approval' },
+        reason: 'need approval',
+        submittedToInbox: true,
+        inboxItemId: 'inbox-ptc-abort-racer',
+      },
+      isCommandApproved: async () => {
+        checks += 1;
+        if (checks === 1) return false;
+        controller.abort();
+        return true;
+      },
+    });
+    const out = await service.executeSubToolCall({
+      parentToolCallId: 'parent-1',
+      parentContext: {
+        ...(parentContext as Record<string, unknown>),
+        abortController: controller,
+      } as never,
+      toolName: 'file_write',
+      args: { path: '/ws/a.txt', content: 'x' },
+      sessionId: 'sess-subcall',
+      toolCallId: 'parent-1:ptc:12',
+      approvalWaitTimeoutMs: 1000,
+    });
+    expect(out.ok).toBe(false);
+    expect(out.errorCode).toBe('ABORTED');
+  });
+
   it('CODE_MODE_PTC_APPROVAL_WAIT：等待超时 ⇒ APPROVAL_REQUIRED（不挂死）', async () => {
     process.env['FEATURE_CODE_MODE_PTC_APPROVAL_WAIT'] = 'true';
     const { service } = makeService({

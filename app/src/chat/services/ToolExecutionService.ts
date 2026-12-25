@@ -1249,16 +1249,7 @@ export class ToolExecutionService {
           failureKind: 'permission_denied',
         };
       }
-      if (
-        await this.deps.isCommandApproved(
-          params.toolCall.name,
-          params.args,
-          params.toolCall.sessionId,
-          fingerprint
-        )
-      ) {
-        return null;
-      }
+      // 取消优先于缓存命中：程序已中止时，即使审批恰好落定也不得继续执行
       if (params.abortController?.signal.aborted) {
         await this._expirePendingApprovalCard(inboxId);
         return {
@@ -1266,6 +1257,24 @@ export class ToolExecutionService {
           error: 'ABORTED: 等待子调用审批期间程序被取消。',
           errorCode: 'ABORTED',
         };
+      }
+      const approved = await this.deps.isCommandApproved(
+        params.toolCall.name,
+        params.args,
+        params.toolCall.sessionId,
+        fingerprint
+      );
+      // 查询放行缓存期间也可能被取消（与批准同时发生）⇒ 再查一次取消
+      if (params.abortController?.signal.aborted) {
+        await this._expirePendingApprovalCard(inboxId);
+        return {
+          ok: false,
+          error: 'ABORTED: 等待子调用审批期间程序被取消。',
+          errorCode: 'ABORTED',
+        };
+      }
+      if (approved) {
+        return null;
       }
       const remaining = deadline - Date.now();
       if (remaining <= 0) {

@@ -464,6 +464,7 @@ body `{ objective?: string（trim 非空）, tokenBudget?: number（正有限数
 | POST | `/v1/notebooks/open-md` | ✅ | `notebookService.openMarkdown`（允许根外路径须为已存在 `.md`，登记 30 分钟短期授权后签发签名 id） |
 | PUT | `/v1/notebooks/{id}` | ✅ | `notebookService.updateNote`（body 可带 `expectedRevision` / `tags`；不匹配返回 409 + 当前 `notebook` 副本；覆盖前写快照；Markdown 的 tags 写入 frontmatter） |
 | DELETE | `/v1/notebooks/{id}` | ✅ | `notebookService.deleteNote`（note 笔记本与允许根 `.md` 移入回收站返回 `trashId`；非 note 笔记本 400） |
+| POST | `/v1/notebooks/batch-delete` | ✅ **2026-12-25 新增** | `notebookService.batchDeleteNotes`（body `{ids: string[]}` 最多 100；逐项删除移入回收站，返回 `{deleted,failed}`） |
 | GET | `/v1/notebooks/{id}/snapshots` | ✅ **2026-12-25 新增** | 无前端调用方（`id` 可为签名 `md:` id 或 notebook id；返回 `{snapshots:[{snapshotId,savedAt,title,size}]}`） |
 | POST | `/v1/notebooks/{id}/snapshots/{snapshotId}/restore` | ✅ **2026-12-25 新增** | 无前端调用方（恢复前先为当前版本写快照） |
 | GET | `/v1/notebooks/trash` | ✅ **2026-12-25 新增** | 无前端调用方（返回 `{trash:[{trashId,format,title,originalPath,deletedAt}]}`） |

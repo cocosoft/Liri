@@ -155,6 +155,19 @@ export const notebookService = {
     return unwrap(res, "NOTEBOOK_RENAME").notebook;
   },
 
+  batchDeleteNotes: async (
+    ids: string[],
+  ): Promise<{
+    deleted: string[];
+    failed: Array<{ id: string; message: string }>;
+  }> => {
+    const res = await http.post<{
+      deleted: string[];
+      failed: Array<{ id: string; message: string }>;
+    }>(`${ENDPOINTS.notebooks.base}/batch-delete`, { ids });
+    return unwrap(res, "NOTEBOOK_BATCH_DELETE");
+  },
+
   deleteNote: async (id: string): Promise<void> => {
     const res = await http.delete<{ success: boolean }>(
       ENDPOINTS.notebooks.byId(id),

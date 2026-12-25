@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const mocks = vi.hoisted(() => ({
@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   updateNote: vi.fn(),
   openMarkdown: vi.fn(),
   deleteNote: vi.fn(),
+  batchDeleteNotes: vi.fn(),
   listSnapshots: vi.fn(),
   restoreSnapshot: vi.fn(),
   listTrash: vi.fn(),
@@ -76,6 +77,10 @@ beforeEach(() => {
   mocks.listTrash.mockResolvedValue([]);
 });
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 describe("NotesPage", () => {
   it("加载笔记并展示标签与作用域筛选", async () => {
     render(<NotesPage />);
@@ -122,6 +127,27 @@ describe("NotesPage", () => {
     });
     await waitFor(() => {
       expect(mocks.listNotes).toHaveBeenCalledWith({ scope: "workspace" });
+    });
+  });
+
+  it("勾选笔记后可批量删除并调用 batchDeleteNotes", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    mocks.batchDeleteNotes.mockResolvedValue({
+      deleted: ["note-1"],
+      failed: [],
+    });
+    mocks.listNotes.mockResolvedValueOnce([baseNote]).mockResolvedValue([]);
+    render(<NotesPage />);
+    await waitFor(() => {
+      expect(screen.getByTestId("notebook-select-note-1")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId("notebook-select-note-1"));
+    await waitFor(() => {
+      expect(screen.getByTestId("notes-batch-delete")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId("notes-batch-delete"));
+    await waitFor(() => {
+      expect(mocks.batchDeleteNotes).toHaveBeenCalledWith(["note-1"]);
     });
   });
 

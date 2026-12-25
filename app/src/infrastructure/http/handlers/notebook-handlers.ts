@@ -1149,108 +1149,138 @@ export async function handleUpdateNotebook(
   }
 }
 
+async function deleteNoteInternal(id: string): Promise<string | undefined> {
+  if (id.startsWith(MARKDOWN_ID_PREFIX)) {
+    const markdownPath = decodeMarkdownId(id);
+    if (!markdownPath) throw invalidMarkdownIdError();
+    const canonicalPath = await canonicalizeExistingMarkdown(markdownPath);
+    if (canonicalPath !== markdownPath) {
+      throw new MarkdownNoteError(
+        'Markdown path changed since the note was opened; reopen it',
+        403
+      );
+    }
+    await assertMarkdownAllowed(canonicalPath, true);
+    const current = await readMarkdownDetail(canonicalPath);
+    await writeSnapshot(noteKeyFor('md', canonicalPath), {
+      title: current.title,
+      content: current.content,
+      format: 'markdown',
+      path: canonicalPath,
+    });
+    const trash = await moveToTrash(
+      {
+        format: 'markdown',
+        title: current.title,
+        originalPath: canonicalPath,
+        notebookId: id,
+      },
+      canonicalPath
+    );
+    await appendNoteAudit({
+      timestamp: Date.now(),
+      action: 'delete',
+      target: {
+        id,
+        title: current.title,
+        path: canonicalPath,
+        format: 'markdown',
+      },
+      result: 'success',
+    });
+    return trash.trashId;
+  }
+  const notebook = notebookManager.refreshNotebook(id);
+  if (!notebook) throw new MarkdownNoteError('Notebook not found', 404);
+  if (!isNoteNotebook(notebook)) {
+    throw new MarkdownNoteError(
+      'Only notes created from the Notes page can be deleted here',
+      400
+    );
+  }
+  const current = toDetail(notebook);
+  await writeSnapshot(noteKeyFor('notebook', notebook.id), {
+    title: current.title,
+    content: current.content,
+    format: 'notebook',
+    path: notebook.path,
+  });
+  let trashId: string | undefined;
+  if (notebook.path && existsSync(notebook.path)) {
+    const trash = await moveToTrash(
+      {
+        format: 'notebook',
+        title: current.title,
+        originalPath: notebook.path,
+        notebookId: notebook.id,
+      },
+      notebook.path
+    );
+    trashId = trash.trashId;
+  }
+  notebookManager.forgetNotebook(notebook.id);
+  await appendNoteAudit({
+    timestamp: Date.now(),
+    action: 'delete',
+    target: {
+      id: notebook.id,
+      title: current.title,
+      path: notebook.path,
+      format: 'notebook',
+    },
+    result: 'success',
+  });
+  return trashId;
+}
+
 export async function handleDeleteNotebook(
   _req: http.IncomingMessage,
   res: http.ServerResponse,
   id: string
 ): Promise<void> {
-  if (id.startsWith(MARKDOWN_ID_PREFIX)) {
-    const markdownPath = decodeMarkdownId(id);
-    if (!markdownPath) {
-      sendError(res, invalidMarkdownIdError(), 400);
-      return;
-    }
-    try {
-      const canonicalPath = await canonicalizeExistingMarkdown(markdownPath);
-      if (canonicalPath !== markdownPath) {
-        throw new MarkdownNoteError(
-          'Markdown path changed since the note was opened; reopen it',
-          403
-        );
-      }
-      await assertMarkdownAllowed(canonicalPath, true);
-      const current = await readMarkdownDetail(canonicalPath);
-      await writeSnapshot(noteKeyFor('md', canonicalPath), {
-        title: current.title,
-        content: current.content,
-        format: 'markdown',
-        path: canonicalPath,
-      });
-      const trash = await moveToTrash(
-        {
-          format: 'markdown',
-          title: current.title,
-          originalPath: canonicalPath,
-          notebookId: id,
-        },
-        canonicalPath
-      );
-      await appendNoteAudit({
-        timestamp: Date.now(),
-        action: 'delete',
-        target: {
-          id,
-          title: current.title,
-          path: canonicalPath,
-          format: 'markdown',
-        },
-        result: 'success',
-      });
-      writeJson(res, 200, { success: true, trashId: trash.trashId });
-    } catch (err) {
-      sendError(res, err, markdownErrorStatus(err));
-    }
-    return;
-  }
   try {
-    const notebook = notebookManager.refreshNotebook(id);
-    if (!notebook) {
-      sendError(res, new Error('Notebook not found'), 404);
-      return;
-    }
-    if (!isNoteNotebook(notebook)) {
-      sendError(
-        res,
-        new Error('Only notes created from the Notes page can be deleted here'),
-        400
-      );
-      return;
-    }
-    const current = toDetail(notebook);
-    await writeSnapshot(noteKeyFor('notebook', notebook.id), {
-      title: current.title,
-      content: current.content,
-      format: 'notebook',
-      path: notebook.path,
-    });
-    let trashId: string | undefined;
-    if (notebook.path && existsSync(notebook.path)) {
-      const trash = await moveToTrash(
-        {
-          format: 'notebook',
-          title: current.title,
-          originalPath: notebook.path,
-          notebookId: notebook.id,
-        },
-        notebook.path
-      );
-      trashId = trash.trashId;
-    }
-    notebookManager.forgetNotebook(notebook.id);
-    await appendNoteAudit({
-      timestamp: Date.now(),
-      action: 'delete',
-      target: {
-        id: notebook.id,
-        title: current.title,
-        path: notebook.path,
-        format: 'notebook',
-      },
-      result: 'success',
-    });
+    const trashId = await deleteNoteInternal(id);
     writeJson(res, 200, { success: true, trashId });
   } catch (err) {
-    sendError(res, err);
+    sendError(res, err, markdownErrorStatus(err));
+  }
+}
+
+/** 批量删除笔记（逐项执行，成功/失败分别返回；上限 100 条） */
+export async function handleBatchDeleteNotebooks(
+  req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  try {
+    const body = JSON.parse(await readRequestBody(req)) as {
+      ids?: unknown;
+    };
+    if (
+      !Array.isArray(body.ids) ||
+      body.ids.length === 0 ||
+      body.ids.some((id) => typeof id !== 'string')
+    ) {
+      throw new MarkdownNoteError('ids must be a non-empty string array', 400);
+    }
+    if (body.ids.length > 100) {
+      throw new MarkdownNoteError('Too many ids (max 100)', 400);
+    }
+    const deleted: string[] = [];
+    const failed: Array<{ id: string; message: string }> = [];
+    for (const id of body.ids as string[]) {
+      try {
+        await deleteNoteInternal(id);
+        deleted.push(id);
+      } catch (err) {
+        failed.push({
+          id,
+          message: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+    writeJson(res, 200, { deleted, failed });
+  } catch (err) {
+    sendError(res, err, markdownErrorStatus(err));
   }
 }
 

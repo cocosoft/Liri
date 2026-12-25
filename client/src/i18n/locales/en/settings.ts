@@ -1461,6 +1461,7 @@ const enSettings = {
       diagnostics: "Vision diagnostics",
     },
     diagnosticsRun: "Run vision diagnostics",
+    pickFromGallery: "Pick from gallery",
     inputPath: "Image path",
     samplePrecision: "Color sampling (1-10)",
     visionPrompt: "Vision analysis prompt",

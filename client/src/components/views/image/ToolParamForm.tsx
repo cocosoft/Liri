@@ -25,6 +25,10 @@ interface Props {
   loading?: boolean;
   /** 从图库选中的图片路径（外部注入） */
   selectedPath?: string | null;
+  /** 图库选中路径应写入的字段（inputPath / comparePath） */
+  selectedField?: string;
+  /** 请求从图库为指定字段选图 */
+  onPickField?: (field: string) => void;
   /** 取消/关闭回调 */
   onCancel?: () => void;
 }
@@ -34,6 +38,8 @@ export default function ToolParamForm({
   onSubmit,
   loading,
   selectedPath,
+  selectedField,
+  onPickField,
   onCancel,
 }: Props) {
   const { t } = useTranslation();
@@ -49,16 +55,24 @@ export default function ToolParamForm({
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  // 跟踪是否已经填入过路径（避免重复覆盖用户手动输入的）
-  const lastSelectedPath = useRef<string | null | undefined>(null);
+  // 跟踪已填入的路径 + 目标字段（避免重复覆盖用户手动输入；支持 inputPath / comparePath）
+  const lastPickedRef = useRef<{ path: string | null; field: string }>({
+    path: null,
+    field: "inputPath",
+  });
 
-  // 外部 selectedPath 变化时自动填入 inputPath
+  // 外部 selectedPath / selectedField 变化时自动填入对应字段
   useEffect(() => {
-    if (selectedPath && selectedPath !== lastSelectedPath.current) {
-      lastSelectedPath.current = selectedPath;
-      setValues((prev) => ({ ...prev, inputPath: selectedPath }));
+    const field = selectedField || "inputPath";
+    if (
+      selectedPath &&
+      (selectedPath !== lastPickedRef.current.path ||
+        field !== lastPickedRef.current.field)
+    ) {
+      lastPickedRef.current = { path: selectedPath, field };
+      setValues((prev) => ({ ...prev, [field]: selectedPath }));
     }
-  }, [selectedPath]);
+  }, [selectedPath, selectedField]);
 
   const handleChange = useCallback((name: string, value: unknown) => {
     setValues((prev) => ({ ...prev, [name]: value }));
@@ -286,6 +300,20 @@ export default function ToolParamForm({
                 className={`w-full bg-gray-800 border rounded px-2 py-1 text-xs text-gray-200 ${errors[param.name] ? "border-red-500" : "border-gray-600"}`}
               />
             )}
+            {(param.name === "inputPath" || param.name === "comparePath") &&
+              onPickField && (
+                <button
+                  type="button"
+                  onClick={() => onPickField(param.name)}
+                  className={`text-[10px] underline-offset-2 hover:underline bg-transparent border-0 cursor-pointer ${
+                    selectedField === param.name
+                      ? "text-blue-400"
+                      : "text-gray-400 hover:text-gray-200"
+                  }`}
+                >
+                  {t("image.pickFromGallery")}
+                </button>
+              )}
             {errors[param.name] && (
               <div className="text-[9px] text-red-400">
                 {errors[param.name]}

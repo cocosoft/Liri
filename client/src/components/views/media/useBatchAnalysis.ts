@@ -4,7 +4,7 @@
  * 复用现有图库批量选择：图片走 image_analysis(vision)，视频走 video_analysis(summary)；
  * 并发 2、上限 12 项，逐项更新结果与失败原因，不阻塞其他批量操作。
  */
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { GalleryItem } from "../../../stores/mediaStore";
 import {
@@ -31,7 +31,8 @@ export interface BatchAnalysisOptions {
   prompt?: string;
 }
 
-export type BatchAnalysisStatus = "pending" | "running" | "ok" | "error";
+export type BatchAnalysisStatus =
+  "pending" | "running" | "ok" | "error" | "canceled";
 
 export interface BatchAnalysisEntry {
   id: string;
@@ -110,10 +111,12 @@ export function useBatchAnalysis(
     done: 0,
     total: 0,
   });
+  const cancelRef = useRef(false);
 
   const run = useCallback(
     async (items: GalleryItem[], options?: BatchAnalysisOptions) => {
       if (running || items.length === 0) return;
+      cancelRef.current = false;
       const imageAction = options?.imageAction ?? "vision";
       const videoMode = options?.videoMode ?? "summary";
       const videoMaxFrames = Math.max(
@@ -141,6 +144,7 @@ export function useBatchAnalysis(
       let succeeded = 0;
       const worker = async () => {
         while (cursor < selected.length) {
+          if (cancelRef.current) break;
           const idx = cursor;
           cursor += 1;
           const item = selected[idx];
@@ -196,9 +200,34 @@ export function useBatchAnalysis(
             () => worker(),
           ),
         );
-        addToast("success", t("media.batchAnalysisDone", { count: succeeded }));
+        if (cancelRef.current) {
+          let canceled = 0;
+          for (let i = 0; i < results.length; i += 1) {
+            if (
+              results[i].status === "pending" ||
+              results[i].status === "running"
+            ) {
+              results[i] = { ...results[i], status: "canceled" };
+              canceled += 1;
+            }
+          }
+          if (canceled > 0) {
+            setEntries(results.map((entry) => ({ ...entry })));
+            setProgress((prev) => ({
+              ...prev,
+              done: prev.done + canceled,
+            }));
+          }
+          persistEntries(results);
+          addToast("success", t("media.batchCanceled", { count: succeeded }));
+        } else {
+          persistEntries(results);
+          addToast(
+            "success",
+            t("media.batchAnalysisDone", { count: succeeded }),
+          );
+        }
       } finally {
-        persistEntries(results);
         setRunning(false);
       }
     },
@@ -206,6 +235,10 @@ export function useBatchAnalysis(
   );
 
   const close = useCallback(() => setOpen(false), []);
+
+  const cancel = useCallback(() => {
+    cancelRef.current = true;
+  }, []);
 
   const reopen = useCallback(() => {
     if (entries.length === 0) return;
@@ -219,5 +252,15 @@ export function useBatchAnalysis(
     persistEntries([]);
   }, []);
 
-  return { open, running, entries, progress, run, close, reopen, clear };
+  return {
+    open,
+    running,
+    entries,
+    progress,
+    run,
+    close,
+    cancel,
+    reopen,
+    clear,
+  };
 }

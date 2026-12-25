@@ -15,6 +15,7 @@ interface Props {
   entries: BatchAnalysisEntry[];
   onClose: () => void;
   onClear: () => void;
+  onCancel: () => void;
 }
 
 export default function BatchAnalysisModal({
@@ -24,6 +25,7 @@ export default function BatchAnalysisModal({
   entries,
   onClose,
   onClear,
+  onCancel,
 }: Props) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
@@ -88,6 +90,14 @@ export default function BatchAnalysisModal({
                 </button>
               </>
             )}
+            {running && (
+              <button
+                onClick={onCancel}
+                className="text-xs text-amber-500 hover:text-amber-400 bg-transparent border-0 cursor-pointer"
+              >
+                {t("common.cancel")}
+              </button>
+            )}
             {!running && entries.length > 0 && (
               <button
                 onClick={() => {
@@ -146,6 +156,11 @@ export default function BatchAnalysisModal({
               {(entry.status === "pending" || entry.status === "running") && (
                 <div className="text-xs text-gray-400">
                   {t("media.batchAnalyzing")}
+                </div>
+              )}
+              {entry.status === "canceled" && (
+                <div className="text-xs text-amber-500">
+                  {t("media.batchCanceledItem")}
                 </div>
               )}
             </div>

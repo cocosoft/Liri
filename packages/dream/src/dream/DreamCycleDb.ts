@@ -100,6 +100,10 @@ export interface CycleStats {
   byTriggerSource: Record<string, number>;
   /** 仅 completed/partial 行的均值；空均值集 → null */
   avgMemoriesCreated: number | null;
+  /** 全部周期累计处理会话数（2026-12-25 供 /v1/buddy/dreams 全量统计） */
+  totalSessions: number;
+  /** 全部周期累计洞察数（按 insights_json 数组长度求和） */
+  totalInsights: number;
 }
 
 /** 过滤条件（query/aggregate 共用 where 构造） */
@@ -108,7 +112,11 @@ export interface CycleFilter {
   to?: number;
   triggerSource?: string;
   status?: string;
+  /** 状态白名单（如 completed+partial）；空数组表示不匹配任何行 */
+  statusIn?: string[];
   limit?: number;
+  /** 仅 queryCycles 使用（分页偏移） */
+  offset?: number;
 }
 
 function run(db: Database, sql: string, params: unknown[] = []): Promise<void> {
@@ -165,6 +173,14 @@ function buildWhere(filter?: CycleFilter): {
     conds.push('status = ?');
     params.push(filter.status);
   }
+  if (filter?.statusIn !== undefined) {
+    if (filter.statusIn.length === 0) {
+      conds.push('1 = 0');
+    } else {
+      conds.push(`status IN (${filter.statusIn.map(() => '?').join(',')})`);
+      params.push(...filter.statusIn);
+    }
+  }
   return {
     where: conds.length > 0 ? `WHERE ${conds.join(' AND ')}` : '',
     params,
@@ -176,6 +192,13 @@ function resolveLimit(limit?: number): number {
   if (limit === undefined) return DEFAULT_LIMIT;
   if (!Number.isFinite(limit) || limit < 1) return DEFAULT_LIMIT;
   return Math.min(Math.floor(limit), MAX_LIMIT);
+}
+
+/** offset 语义：非法/负数按 0 */
+function resolveOffset(offset?: number): number {
+  if (offset === undefined) return 0;
+  if (!Number.isFinite(offset) || offset < 0) return 0;
+  return Math.floor(offset);
 }
 
 export class DreamCycleDb {
@@ -261,6 +284,7 @@ export class DreamCycleDb {
     if (!db) return [];
     const { where, params } = buildWhere(filter);
     const limit = resolveLimit(filter?.limit);
+    const offset = resolveOffset(filter?.offset);
     const rows = await all<Record<string, unknown>>(
       db,
       `SELECT cycle_id, started_at, completed_at, trigger_source, status,
@@ -271,8 +295,8 @@ export class DreamCycleDb {
          FROM dream_cycles
         ${where}
         ORDER BY completed_at DESC
-        LIMIT ?`,
-      [...params, limit]
+        LIMIT ? OFFSET ?`,
+      [...params, limit, offset]
     );
     return rows.map((r) => ({
       cycleId: r.cycle_id as string,
@@ -299,7 +323,7 @@ export class DreamCycleDb {
 
   /** 全量统计（过滤后口径）：行维度 + GROUP BY trigger_source，两次并行查询 */
   async aggregateCycles(
-    filter?: Omit<CycleFilter, 'limit'>
+    filter?: Omit<CycleFilter, 'limit' | 'offset'>
   ): Promise<CycleStats> {
     const db = this.db;
     if (!db) {
@@ -311,6 +335,8 @@ export class DreamCycleDb {
         skipped: 0,
         byTriggerSource: {},
         avgMemoriesCreated: null,
+        totalSessions: 0,
+        totalInsights: 0,
       };
     }
     const { where, params } = buildWhere(filter);
@@ -322,6 +348,8 @@ export class DreamCycleDb {
                 SUM(CASE WHEN status = 'partial' THEN 1 ELSE 0 END) AS partial,
                 SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed,
                 SUM(CASE WHEN status = 'skipped' THEN 1 ELSE 0 END) AS skipped,
+                SUM(sessions_processed) AS total_sessions,
+                SUM(COALESCE(json_array_length(insights_json), 0)) AS total_insights,
                 AVG(CASE WHEN status IN ('completed','partial')
                          THEN memories_created END) AS avg_memories
            FROM dream_cycles
@@ -353,6 +381,8 @@ export class DreamCycleDb {
         s.avg_memories === null || s.avg_memories === undefined
           ? null
           : Number(s.avg_memories),
+      totalSessions: Number(s.total_sessions) || 0,
+      totalInsights: Number(s.total_insights) || 0,
     };
   }
 

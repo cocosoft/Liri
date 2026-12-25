@@ -83,10 +83,22 @@ describe('Python 运行时解析', () => {
         available: p === 'python',
         readPaths: ['/usr/lib/python3'],
       }),
+      resolveExecutable: (p) => p,
     });
     expect(fallback.available).toBe(true);
     expect(fallback.path).toBe('python');
     expect(fallback.readPaths).toContain('/usr/lib/python3');
+
+    // 裸命令解析为绝对路径（防 Linux Landlock 用 dirname('.') 误放行宿主 cwd）
+    const absolute = await resolvePythonRuntime({
+      env: {},
+      platform: 'linux',
+      probe: async (p) => ({ available: p === 'python3' }),
+      resolveExecutable: (p) =>
+        p === 'python3' ? '/usr/bin/python3' : null,
+    });
+    expect(absolute.available).toBe(true);
+    expect(absolute.path).toBe('/usr/bin/python3');
   });
 });
 

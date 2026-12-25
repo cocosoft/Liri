@@ -490,7 +490,9 @@ export interface CoreAPI {
     to?: number;
     triggerSource?: string;
     status?: string;
+    statusIn?: string[];
     limit?: number;
+    offset?: number;
   }): Promise<{ cycles: unknown; stats: unknown }>;
 
   /** 读取单个梦境周期（不存在时 null） */

@@ -18,6 +18,7 @@ import { handleClientError } from "../../../utils/handleError";
 import { fillOfficeChatInput } from "./officeChatInput";
 import { downloadOfficeDoc } from "./officeDownload";
 import { OfficeExportMenu } from "./OfficeExportMenu";
+import { OfficePrintView } from "./OfficePrintView";
 import { OfficeUndoHistoryMenu } from "./OfficeUndoHistoryMenu";
 import { officeApi } from "../../../services/officeApi";
 import { openLocalFile } from "../../../services/fileOpenService";
@@ -113,6 +114,8 @@ export function CenterPanel() {
   const [actionError, setActionError] = useState<string | null>(null);
   /** 撤销上次编辑进行中 */
   const [undoing, setUndoing] = useState(false);
+  /** 预览模式：三件套交互预览 / 高保真打印视图（服务端 PDF 内联） */
+  const [viewMode, setViewMode] = useState<"preview" | "print">("preview");
   const actionErrorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
@@ -302,6 +305,15 @@ export function CenterPanel() {
     selectedType === "xlsx" ||
     selectedType === "pptx";
 
+  /** 仅 Office 三件套提供高保真打印视图页签 */
+  const selectedExt =
+    selectedFile?.name.split(".").pop()?.toLowerCase() ?? "";
+  const canPrintView = ["docx", "xlsx", "pptx"].includes(selectedExt);
+  const showPrintView = viewMode === "print" && canPrintView;
+  useEffect(() => {
+    setViewMode("preview");
+  }, [selectedFile?.id]);
+
   /** 拖放接收 → 快速打开预览 */
   const handleDrop = useCallback(
     async (e: React.DragEvent) => {
@@ -417,70 +429,110 @@ export function CenterPanel() {
             )}
           </div>
           <div className="flex items-center gap-1">
-            {/* 缩放控制 */}
-            <button
-              onClick={zoomOut}
-              className="px-1.5 py-0.5 text-xs rounded hover:bg-gray-200 dark:hover:bg-gray-700"
-              title={t("office.zoomOut", "缩小")}
-              aria-label={t("office.zoomOut", "缩小")}
-            >
-              −
-            </button>
-            <button
-              onClick={zoomFit}
-              className="px-1.5 py-0.5 text-xs rounded hover:bg-gray-200 dark:hover:bg-gray-700 min-w-[3rem]"
-              title={t("office.zoomFit", "适应宽度")}
-            >
-              {previewZoom}%
-            </button>
-            <button
-              onClick={zoomIn}
-              className="px-1.5 py-0.5 text-xs rounded hover:bg-gray-200 dark:hover:bg-gray-700"
-              title={t("office.zoomIn", "放大")}
-              aria-label={t("office.zoomIn", "放大")}
-            >
-              +
-            </button>
-            <div className="relative flex items-center">
-              <button
-                type="button"
-                data-testid="zoom-presets-toggle"
-                aria-label={t("office.zoomPresets", "缩放预设")}
-                aria-expanded={zoomMenuOpen}
-                aria-haspopup="menu"
-                title={t("office.zoomPresets", "缩放预设")}
-                onClick={() => setZoomMenuOpen((open) => !open)}
-                className="px-1 py-0.5 text-xs rounded hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-500 dark:text-gray-400"
+            {canPrintView && (
+              <div
+                role="tablist"
+                aria-label={t("office.viewMode", "预览模式")}
+                className="mr-1 flex items-center overflow-hidden rounded border border-gray-200 text-xs dark:border-gray-700"
               >
-                ▾
-              </button>
-              {zoomMenuOpen && (
-                <div
-                  role="menu"
-                  aria-label={t("office.zoomPresets", "缩放预设")}
-                  className="absolute right-0 top-full z-50 mt-1 flex flex-col gap-0.5 rounded border border-gray-200 bg-white p-1 shadow-lg dark:border-gray-700 dark:bg-gray-800"
+                <button
+                  type="button"
+                  role="tab"
+                  data-testid="view-tab-preview"
+                  aria-selected={viewMode === "preview"}
+                  onClick={() => setViewMode("preview")}
+                  className={`px-2 py-0.5 ${
+                    viewMode === "preview"
+                      ? "bg-blue-600 text-white"
+                      : "text-gray-600 hover:bg-gray-200 dark:text-gray-300 dark:hover:bg-gray-700"
+                  }`}
                 >
-                  {[50, 100, 150, 200, 300, 400].map((value) => (
-                    <button
-                      key={value}
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setPreviewZoom(value);
-                        setZoomMenuOpen(false);
-                      }}
-                      className={`rounded px-3 py-1 text-left text-xs hover:bg-gray-100 dark:hover:bg-gray-700 ${
-                        previewZoom === value
-                          ? "text-blue-600 dark:text-blue-300"
-                          : "text-gray-700 dark:text-gray-200"
-                      }`}
+                  {t("office.viewPreview", "预览")}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  data-testid="view-tab-print"
+                  aria-selected={viewMode === "print"}
+                  onClick={() => setViewMode("print")}
+                  className={`px-2 py-0.5 ${
+                    viewMode === "print"
+                      ? "bg-blue-600 text-white"
+                      : "text-gray-600 hover:bg-gray-200 dark:text-gray-300 dark:hover:bg-gray-700"
+                  }`}
+                >
+                  {t("office.printView", "打印视图")}
+                </button>
+              </div>
+            )}
+            {/* 缩放控制（打印视图由 PDF 内联自行缩放） */}
+            {!showPrintView && (
+              <>
+                <button
+                  onClick={zoomOut}
+                  className="px-1.5 py-0.5 text-xs rounded hover:bg-gray-200 dark:hover:bg-gray-700"
+                  title={t("office.zoomOut", "缩小")}
+                  aria-label={t("office.zoomOut", "缩小")}
+                >
+                  −
+                </button>
+                <button
+                  onClick={zoomFit}
+                  className="px-1.5 py-0.5 text-xs rounded hover:bg-gray-200 dark:hover:bg-gray-700 min-w-[3rem]"
+                  title={t("office.zoomFit", "适应宽度")}
+                >
+                  {previewZoom}%
+                </button>
+                <button
+                  onClick={zoomIn}
+                  className="px-1.5 py-0.5 text-xs rounded hover:bg-gray-200 dark:hover:bg-gray-700"
+                  title={t("office.zoomIn", "放大")}
+                  aria-label={t("office.zoomIn", "放大")}
+                >
+                  +
+                </button>
+                <div className="relative flex items-center">
+                  <button
+                    type="button"
+                    data-testid="zoom-presets-toggle"
+                    aria-label={t("office.zoomPresets", "缩放预设")}
+                    aria-expanded={zoomMenuOpen}
+                    aria-haspopup="menu"
+                    title={t("office.zoomPresets", "缩放预设")}
+                    onClick={() => setZoomMenuOpen((open) => !open)}
+                    className="px-1 py-0.5 text-xs rounded hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-500 dark:text-gray-400"
+                  >
+                    ▾
+                  </button>
+                  {zoomMenuOpen && (
+                    <div
+                      role="menu"
+                      aria-label={t("office.zoomPresets", "缩放预设")}
+                      className="absolute right-0 top-full z-50 mt-1 flex flex-col gap-0.5 rounded border border-gray-200 bg-white p-1 shadow-lg dark:border-gray-700 dark:bg-gray-800"
                     >
-                      {value}%
-                    </button>
-                  ))}
+                      {[50, 100, 150, 200, 300, 400].map((value) => (
+                        <button
+                          key={value}
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setPreviewZoom(value);
+                            setZoomMenuOpen(false);
+                          }}
+                          className={`rounded px-3 py-1 text-left text-xs hover:bg-gray-100 dark:hover:bg-gray-700 ${
+                            previewZoom === value
+                              ? "text-blue-600 dark:text-blue-300"
+                              : "text-gray-700 dark:text-gray-200"
+                          }`}
+                        >
+                          {value}%
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
+              </>
+            )}
             <span className="text-gray-300 dark:text-gray-600 mx-1">|</span>
             <button
               type="button"
@@ -563,42 +615,51 @@ export function CenterPanel() {
         className="flex-1 min-h-0 overflow-hidden"
         aria-live="polite"
       >
-        <div
-          className={selectedOwnsZoom ? "h-full" : "origin-top-left"}
-          style={
-            selectedOwnsZoom
-              ? undefined
-              : {
-                  width: `${10000 / previewZoom}%`,
-                  height: `${10000 / previewZoom}%`,
-                  transform: `scale(${previewZoom / 100})`,
-                }
-          }
-        >
-          {/* 加载/成功/失败三态由渲染器自身维护；此处只在选中文件后挂载渲染器，
-              仅 error 态由外层接管展示（避免 loading 态把渲染器挡在门外形成死锁） */}
-          {previewState === "error" ? (
-            <ErrorState
-              message={previewError ?? t("office.previewError", "文档加载失败")}
-              onRetry={() => {
-                if (selectedFile) {
-                  setPreviewState("loading");
-                }
-              }}
-              onDownload={handleDownload}
-            />
+        {selectedFile && showPrintView ? (
+          <OfficePrintView
+            key={`print:${selectedFile.id}:${previewVersion}`}
+            fileName={selectedFile.name}
+          />
         ) : (
-          selectedFile && (
-            <PreviewContent
-              key={`${selectedFile.id}:${previewVersion}`}
-              file={selectedFile}
-              onActionError={showActionError}
-              contentZoom={previewZoom}
-              onZoomChange={setPreviewZoom}
-            />
-          )
+          <div
+            className={selectedOwnsZoom ? "h-full" : "origin-top-left"}
+            style={
+              selectedOwnsZoom
+                ? undefined
+                : {
+                    width: `${10000 / previewZoom}%`,
+                    height: `${10000 / previewZoom}%`,
+                    transform: `scale(${previewZoom / 100})`,
+                  }
+            }
+          >
+            {/* 加载/成功/失败三态由渲染器自身维护；此处只在选中文件后挂载渲染器，
+                仅 error 态由外层接管展示（避免 loading 态把渲染器挡在门外形成死锁） */}
+            {previewState === "error" ? (
+              <ErrorState
+                message={
+                  previewError ?? t("office.previewError", "文档加载失败")
+                }
+                onRetry={() => {
+                  if (selectedFile) {
+                    setPreviewState("loading");
+                  }
+                }}
+                onDownload={handleDownload}
+              />
+            ) : (
+              selectedFile && (
+                <PreviewContent
+                  key={`${selectedFile.id}:${previewVersion}`}
+                  file={selectedFile}
+                  onActionError={showActionError}
+                  contentZoom={previewZoom}
+                  onZoomChange={setPreviewZoom}
+                />
+              )
+            )}
+          </div>
         )}
-        </div>
       </div>
       <ActionErrorToast message={actionError} />
     </div>

@@ -316,6 +316,13 @@ export interface TaskOpsPort {
   getTaskState(taskId: string): Promise<AgentTaskStateDto | null>;
   /** 原 `new SqliteTaskStore()` + `init()` + `queryAuditLogs(taskId)` */
   queryTaskAuditLogs(taskId: string): Promise<unknown>;
+  /** 更新 Agent 任务展示字段（name/description/metadata）；未找到返回 `null` */
+  updateAgentTask?(
+    taskId: string,
+    patch: { description?: string; metadata?: Record<string, unknown> }
+  ): Promise<AgentTaskStateDto | null>;
+  /** 删除 Agent 任务状态；未找到返回 `false` */
+  deleteAgentTask?(taskId: string): Promise<boolean>;
 
   // ---- 看板卡片（P1：同一 `SqliteTaskStore`）----
   /** 原 `new SqliteTaskStore()` + `init()` + `loadKanbanCards()` */

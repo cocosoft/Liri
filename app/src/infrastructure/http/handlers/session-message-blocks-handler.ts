@@ -6,6 +6,7 @@ import type http from 'http';
 import type { HandlerCtx } from './handler-utils';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import { handleError } from '@openliri/infra/error';
+import { REQUEST_URL_PARSE_BASE } from '@openliri/kernel';
 import { sendJsonPayload } from './jsonResponse';
 import { sendNotFound } from './session-handlers-utils';
 
@@ -40,7 +41,7 @@ export async function handleGetSessionMessageBlocks(
       return;
     }
     const blocks = Array.isArray(message.blocks) ? message.blocks : [];
-    const url = new URL(req.url ?? '', 'http://localhost');
+    const url = new URL(req.url ?? '/', REQUEST_URL_PARSE_BASE);
     const limitRaw = Number.parseInt(url.searchParams.get('limit') ?? '', 10);
     const limit = Number.isFinite(limitRaw)
       ? Math.min(Math.max(limitRaw, 1), SESSION_MESSAGE_BLOCKS_MAX_PAGE_SIZE)

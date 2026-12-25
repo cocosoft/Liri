@@ -5,7 +5,7 @@
 ## 启动应用
 
 ```bash
-cd backend
+cd app
 bun run dev
 ```
 
@@ -30,7 +30,7 @@ bun run dev
 ```
 
 ```
-请帮我读取 src/index.ts 文件的内容
+请帮我读取 src/main.ts 文件的内容
 ```
 
 ## 使用工具

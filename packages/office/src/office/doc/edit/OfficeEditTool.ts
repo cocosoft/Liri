@@ -528,7 +528,7 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
       'save_mode=overwrite 可覆盖输出目录/工作区内的源文件（需审批，先写多级历史备份再原子写回）；' +
       '执行前记录源文件 (size, mtimeMs, sha256)，保存前复检，被外部修改则失败 file_changed；' +
       '变更后自动 save、OOXML 结构校验并返回变更摘要（文本级或 coarse）与可点击引用。' +
-      '缺 officecli 时：docx /body/p[N]、xlsx /<工作表名>/<A1> 与 pptx /slide[N]/shape[M] 的 op=set 文本替换走原生 OOXML 回退（结果标 fallback=native-ooxml），其余 op/格式仍如实报 env_unavailable；不重建 Markdown 冒充编辑。',
+      '缺 officecli 时：docx /body/p[N]、xlsx /<工作表名>/<A1> 与 pptx /slide[N]/shape[M] 的 op=set 文本替换，以及 commands 全为 set 的 op=batch，走原生 OOXML 回退（结果标 fallback=native-ooxml），其余 op/格式仍如实报 env_unavailable；不重建 Markdown 冒充编辑。',
     params: EDIT_PARAMS,
     aliases: ['office_edit', 'doc_edit'],
     searchTips: [
@@ -629,7 +629,7 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
       const readOnly = READ_ONLY_OPS.has(editOp);
       const outputDir = getOutputDir();
 
-      // 阶段 4（2026-12-25）：officecli 不可用时，docx/xlsx/pptx 基础文本替换走原生 OOXML 回退；
+      // 阶段 4（2026-12-25）：officecli 不可用时，docx/xlsx/pptx 基础文本替换与 batch(set) 走原生 OOXML 回退；
       // 只读/其他 op/格式仍如实 env_unavailable（不伪造成功）。
       let nativeMode = false;
       if (!readOnly && !officeCliAvailable) {
@@ -842,6 +842,7 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
                 op: editOp,
                 path: locatorPath,
                 props: nativeProps,
+                commands: input['commands'],
               });
               if (!native.ok) throw new Error(native.reason);
               writeFileSync(tmpPath, native.buffer);

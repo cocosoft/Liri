@@ -22,7 +22,7 @@ npm install -g bun
 ## 安装项目依赖
 
 ```bash
-cd backend
+cd app
 bun install
 ```
 

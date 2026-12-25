@@ -2,15 +2,14 @@
 
 ## 环境要求
 
-- **Bun** ≥ 1.1 (JavaScript 运行时，用于 TypeScript 直接执行)
-- **Node.js** ≥ 22（可选，Bun 兼容）
+- **Bun** ≥ 1.0（JavaScript 运行时，用于 TypeScript 直接执行；本项目必须使用 Bun）
 - **VS Code** 推荐编辑器
 
 ## 初始化
 
 ```bash
 git clone https://github.com/cocosoft/Liri.git
-cd Liri/backend
+cd Liri/app
 bun install
 ```
 
@@ -44,7 +43,7 @@ export DEEPSEEK_API_KEY="sk-..."
     "request": "launch",
     "name": "Debug Bun",
     "program": "src/main.ts",
-    "cwd": "${workspaceFolder}/backend"
+    "cwd": "${workspaceFolder}/app"
   }]
 }
 ```

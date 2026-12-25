@@ -48,6 +48,19 @@ const EXCLUDE_FILES = [
   "components/common/ModelRankTable.tsx",
   // **页面插画/品牌渐变**（Liri 落地页的紫系装饰）
   "components/views/LiriPage.tsx",
+  // **代码高亮语法调色板**（CodePreview 的语法着色，属编辑器主题数据而非产品语义色）
+  "components/ChatArea/CodePreview.tsx",
+  // **Office 渲染数据/文档内容色**：OOXML 默认色、条件格式色、系统色槽位与搜索高亮叠色；
+  // 这些 hex 是文档格式数据（会被写回/渲染到 Office 文档），不是 UI 主题令牌
+  "components/views/office/docxChrome.ts",
+  "components/views/office/docxImageStyle.ts",
+  "components/views/office/docxStyleModel.ts",
+  "components/views/office/pptxSearch.ts",
+  "components/views/office/renderers/xlsxConditionalFormat.ts",
+  "components/views/office/renderers/xlsxMedia.ts",
+  "components/views/office/renderers/XlsxRenderer.tsx",
+  "components/views/office/renderers/xlsxStyles.ts",
+  "utils/pptxPreviewNormalize.ts",
 ];
 
 /** 有意**不计入**的目录前缀（画布工具色板：hex 是**数据值**，喂给 `<input type=color>` / Canvas2D） */

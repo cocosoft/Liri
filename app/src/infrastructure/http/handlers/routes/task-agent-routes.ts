@@ -45,11 +45,13 @@ import {
 import {
   handleAgentTaskChat,
   handleCancelAgentTask,
+  handleDeleteAgentTask,
   handleGetAgentTaskAudit,
   handleGetAgentTaskLogs,
   handleGetAgentTaskOutput,
   handleGetAgentTaskState,
   handleRecoverAgentTask,
+  handleUpdateAgentTask,
 } from '../agent2-handlers';
 import {
   handleBindPersona,
@@ -149,12 +151,36 @@ async function dispatchAgentRoutes(
   res: http.ServerResponse,
   handlerCtx: HandlerCtx
 ): Promise<boolean> {
-  if (method === 'GET' && url === '/v1/agents/tasks') {
+  if (
+    method === 'GET' &&
+    (url === '/v1/agents/tasks' || url === '/v1/agents/tasks/history')
+  ) {
     await handleListAgentTasks(handlerCtx, req, res);
     return true;
   }
-  if (method === 'POST' && url === '/v1/agents/tasks') {
+  if (
+    method === 'POST' &&
+    (url === '/v1/agents/tasks' || url === '/v1/agents/tasks/execute')
+  ) {
     await handleExecuteAgentTask(handlerCtx, req, res);
+    return true;
+  }
+  if (method === 'PUT' && url.match(/^\/v1\/agents\/tasks\/([^/]+)$/)) {
+    await handleUpdateAgentTask(
+      handlerCtx,
+      req,
+      res,
+      url.match(/^\/v1\/agents\/tasks\/([^/]+)$/)![1]
+    );
+    return true;
+  }
+  if (method === 'DELETE' && url.match(/^\/v1\/agents\/tasks\/([^/]+)$/)) {
+    await handleDeleteAgentTask(
+      handlerCtx,
+      req,
+      res,
+      url.match(/^\/v1\/agents\/tasks\/([^/]+)$/)![1]
+    );
     return true;
   }
   if (method === 'GET' && url.match(/^\/v1\/agents\/tasks\/([^/]+)$/)) {

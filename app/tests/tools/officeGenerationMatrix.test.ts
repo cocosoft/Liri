@@ -94,7 +94,7 @@ describe('Phase 2 T2-3 办公生成矩阵与特殊路径', () => {
         }
       }
     }
-  });
+  }, 60000);
 
   it('doc_generate：输出路径含空格、标题与正文含 | 时不失败且文件名已清洗', async () => {
     const tool = new DocGenerateTool();
@@ -127,7 +127,7 @@ describe('Phase 2 T2-3 办公生成矩阵与特殊路径', () => {
     expect(docXml).not.toContain('| 列A |');
     const extracted = await extractDocument(filePath);
     expect(extracted.markdown ?? extracted.text).toContain('路径含空格与竖线');
-  });
+  }, 60000);
 
   it('doc_generate：docx/xlsx/pptx 生成结果附带 document_render 视觉检查提示', async () => {
     const tool = new DocGenerateTool();

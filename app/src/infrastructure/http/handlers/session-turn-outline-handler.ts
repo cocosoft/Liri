@@ -10,9 +10,12 @@ import type { HandlerCtx } from './handler-utils';
 import { sendBadRequest, sendNotFound } from './session-handlers-utils';
 import { sendJsonPayload } from './jsonResponse';
 import { getSessionProjectionPersistentCache } from './session-log-projection-cache';
+import { REQUEST_URL_PARSE_BASE } from '@openliri/kernel';
 
 const logger = getLogger('infra:http:session-turn-outline');
-const outlineCache = new SessionLogProjectionCache<ReturnType<typeof deriveSessionTurnOutline>>();
+const outlineCache = new SessionLogProjectionCache<
+  ReturnType<typeof deriveSessionTurnOutline>
+>();
 
 /**
  * GET /v1/sessions/:id/turn-outline?limit=N
@@ -31,10 +34,7 @@ export async function handleGetSessionTurnOutline(
       sendNotFound(res, 'Session not found');
       return;
     }
-    const url = new URL(
-      req.url ?? '/',
-      `http://${req.headers.host || 'localhost'}`
-    );
+    const url = new URL(req.url ?? '/', REQUEST_URL_PARSE_BASE);
     const limitRaw = url.searchParams.get('limit');
     let limit: number | undefined;
     if (limitRaw !== null) {
@@ -53,9 +53,10 @@ export async function handleGetSessionTurnOutline(
       lastSeq: observation?.observation.lastSeq ?? 0,
       eventCount: observation?.observation.eventCount ?? 0,
     };
-    const persistentOutlineCache = getSessionProjectionPersistentCache<
-      ReturnType<typeof deriveSessionTurnOutline>
-    >();
+    const persistentOutlineCache =
+      getSessionProjectionPersistentCache<
+        ReturnType<typeof deriveSessionTurnOutline>
+      >();
     let outline =
       outlineCache.get('turn-outline', identity) ??
       (await persistentOutlineCache.get('turn-outline', identity));
@@ -73,11 +74,7 @@ export async function handleGetSessionTurnOutline(
       outline = outlineCache.getOrCompute('turn-outline', fullIdentity, () =>
         deriveSessionTurnOutline(events, generation)
       );
-      await persistentOutlineCache.set(
-        'turn-outline',
-        fullIdentity,
-        outline
-      );
+      await persistentOutlineCache.set('turn-outline', fullIdentity, outline);
     }
     const turns =
       limit && outline.turns.length > limit

@@ -1,8 +1,10 @@
 # 前后端接口清单
 
-> **版本**: 2.11.0 | **更新**: 2026-10-08 | **状态**: 持续维护
+> **版本**: 2.12.0 | **更新**: 2026-12-25 | **状态**: 持续维护（发版前止血订正）
 >
 > 本文档是前后端通信的**唯一事实来源**。涉及前后端通信的开发、测试、调试场景时，**必须先查阅本文档**，确认接口是否存在、参数是否对齐，再进行编码。
+>
+> ⚠️ **2026-12-25 发版前审计说明**：本文档主体停留在 2026-10，`mail`/`calendar`/`notifications`/`notebooks`/`projects`/`kanban`/`semantic`/`diagnostics` 等新增域尚未逐条登记（完整路由见 `app/src/infrastructure/http/handlers/routes/`、`app/src/ai/ModelManagementAPI.ts` 与客户端 `client/src/services/endpoints.ts`）。本次先订正已知错误事实（端口、旧路径 301、错误 ❌ 状态、Tauri 命令面）；**完整补录仍为后续发版任务**。
 
 ---
 
@@ -31,14 +33,14 @@
 │  ┌──────────────────────┐  ┌────────────────────────────────┐ │
 │  │ Rust 侧车 (Tauri)    │  │ Node.js 后端 (app/src/)          │ │
 │  │ client/src-tauri/    │  │ LocalHTTPService                │ │
-│  │ 命令 → 内存 fallback │  │ :7890 + /v1/* routes           │ │
+│  │ 命令 → 内存 fallback │  │ :18990 + /v1/* routes          │ │
 │  └──────────────────────┘  └────────────────────────────────┘ │
 │                                                               │
 │  前端调用链: HTTP → Tauri IPC → 内存 mock（3级降级）         │
 └──────────────────────────────────────────────────────────────┘
 ```
 
-- **主通道**: HTTP `http://127.0.0.1:{port}`（默认 7890），路径前缀 `/v1/`
+- **主通道**: HTTP `http://127.0.0.1:{port}`（默认 18990），路径前缀 `/v1/`
 - **降级通道**: Tauri IPC `@tauri-apps/api/core.invoke(method, args)`
 - **事件通道**: SSE `/v1/events`、窗口事件 `window.emit('stream-chunk'/'stream-done'/'stream-error')`
 - **认证**: HTTP 请求自动携带 `Authorization: Bearer {shared_secret}`（由 Tauri 侧车随机生成）
@@ -50,14 +52,14 @@
 
 **定义位置**: [client/src-tauri/src/lib.rs](file:///e:/PY/Documents/CODES/PY_APP/client/src-tauri/src/lib.rs) `invoke_handler`
 
-### §2.1 已注册命令（22个）
+### §2.1 已注册命令（实际 35 个；下表保留核心命令，完整清单见下）
 
 | # | 命令名 | 参数 | 返回值 | 前端调用方 |
 |---|--------|------|--------|-----------|
 | 1 | `start_backend` | 无 | `BackendStatus` | `chatService.startBackend` |
 | 2 | `stop_backend` | 无 | `void` | `chatService.stopBackend` |
 | 3 | `get_backend_status` | 无 | `BackendStatus` | `chatService.getBackendStatus` |
-| 4 | `get_backend_secret` | 无 | `string \| null` | `chatService.startBackend` |
+| 4 | ~~`get_backend_secret`~~ | — | 已移除（共享密钥改由 Rust 侧注入） | 无 |
 | 5 | `set_backend_port` | `{ port: u16 }` | `void` | `SettingsPage.tsx` |
 | 6 | `get_app_config` | 无 | `AppConfig` | `appConfigService.get` |
 | 7 | `set_app_config` | `{ config: AppConfig }` | `void` | `appConfigService.set` |
@@ -78,6 +80,8 @@
 | 22 | `list_config` | 无 | `HashMap` | `configService.list` (fallback) |
 
 > ⚠️ `switch_session` Rust 返回 `()`，但前端 `tryTauri<Session>` 期望 `Session`，会触发 catch → fallback 到 memory mock。
+>
+> **2026-12-25 补记（`client/src-tauri/src/lib.rs` 实际 35 个）**：除上表核心命令外还注册了 `http_proxy`、`http_proxy_stream`、`http_proxy_cancel`、`get_session`、`get_session_messages`、`clear_all_sessions`、`browser_open`、`browser_navigate`、`browser_back`、`browser_forward`、`browser_reload`、`browser_close`、`browser_get_url`、`browser_read_page`。前端 `agentService` 已移除未注册的 `*_agent_*` Tauri fallback；`clipboardService`（调用不存在的 `exec_command` 与 `/v1/system/exec`）已删除。
 
 ### §2.2 窗口事件（Rust → 前端 Webview）
 
@@ -174,8 +178,8 @@
 | GET | `/v1/usage/cost/reconcile` | ✅ **v1.2 新增** | `usageService.getCostReconcile` |
 | GET | `/v1/usage/balances` | ✅ **v3 新增** | `usageService.batchCheckBalance` |
 | POST | `/v1/usage/balance` | ✅ **v3 新增** | `usageService.checkBalance` |
-| GET | `/v1/balances` | ⚠️ 301→`/v1/usage/balances` | 旧路径，保留兼容 |
-| POST | `/v1/balance` | ⚠️ 301→`/v1/usage/balance` | 旧路径，保留兼容 |
+| GET | `/v1/balances` | ❌ 已移除（404，无 301 映射）→ 请使用 `/v1/usage/balances` | — |
+| POST | `/v1/balance` | ❌ 已移除（404，无 301 映射）→ 请使用 `/v1/usage/balance` | — |
 | GET | `/v1/pricing` | ✅ | `pricingService.list` |
 | POST | `/v1/pricing` | ✅ | `pricingService.upsert` |
 | DELETE | `/v1/pricing/{modelId}` | ✅ | `pricingService.remove` |
@@ -273,11 +277,11 @@
 | POST | `/v1/agents/tasks` | ✅ | `agentService.createTask` |
 | GET | `/v1/agents/tasks/{id}` | ✅ | `agentService.getTask` |
 | POST | `/v1/agents/tasks/{id}/cancel` | ✅ | `agentService.cancelTask` |
-| POST | `/v1/agents/tasks/execute` | ❌ | `agentService.executeTask` |
-| PUT | `/v1/agents/tasks/{id}` | ❌ | `agentService.updateTask` |
-| DELETE | `/v1/agents/tasks/{id}` | ❌ | `agentService.deleteTask` |
-| GET | `/v1/agents/tasks/{id}/logs` | ❌ | `agentService.getTaskLogs` |
-| GET | `/v1/agents/tasks/history` | ❌ | `agentService.listTaskHistory` |
+| POST | `/v1/agents/tasks/execute` | ✅ | `agentService.executeTask` |
+| PUT | `/v1/agents/tasks/{id}` | ✅ | `agentService.updateTask` |
+| DELETE | `/v1/agents/tasks/{id}` | ✅ | `agentService.deleteTask` |
+| GET | `/v1/agents/tasks/{id}/logs` | ✅ | `agentService.getTaskLogs` |
+| GET | `/v1/agents/tasks/history` | ✅ | `agentService.listTaskHistory` |
 
 ### §3.8.1 长程任务目标（Goal，2026-09-22 新增）
 
@@ -555,7 +559,7 @@ body `{ objective?: string（trim 非空）, tokenBudget?: number（正有限数
 | GET | `/v1/channels/messages/trace` | ✅ | `channelService.getMessageTraces` — 最近消息全链路（内存缓冲，`limit` 1–200、`channel` 过滤；含在飞项） |
 | GET | `/v1/channels/messages/trace/{traceId}` | ✅ | —（后端能力，暂无前端调用方）— 单条链路详情；未命中或已被淘汰返回 404 |
 | GET | `/v1/channels/messages/trace/history` | ✅ | `channelService.getMessageTraceHistory` — 历史消息链路（终态落盘；7 天 / 5000 行保留，`from`/`to` 为 epoch ms，`cursor` 为 `${startedAtMs}:${traceId}`） |
-| POST | `/v1/channels/config/apply` | ❌ | `channelService.applyConfig` |
+| POST | `/v1/channels/config/apply` | ✅ | `channelService.applyConfig` |
 
 ### §3.15 配置
 
@@ -613,9 +617,9 @@ body `{ objective?: string（trim 非空）, tokenBudget?: number（正有限数
 | POST | `/v1/skills/{id}/enable` | ✅ | `skillService.enable` |
 | POST | `/v1/skills/{id}/disable` | ✅ | `skillService.disable` |
 | GET | `/v1/skills/{id}/files` | ❌ | `skillService.getFiles` |
-| GET | `/v1/skills/export` | ❌ | `skillMarketService.exportAll` |
-| POST | `/v1/skills/import` | ❌ | `skillMarketService.importSkills` |
-| POST | `/v1/skills/{id}/clone` | ❌ | `skillMarketService.clone` |
+| GET | `/v1/skills/export` | ✅ | `skillMarketService.exportAll` |
+| POST | `/v1/skills/import` | ✅ | `skillMarketService.importSkills` |
+| POST | `/v1/skills/{id}/clone` | ✅ | `skillMarketService.clone` |
 
 ### §3.18 监控
 
@@ -1102,13 +1106,13 @@ data: {"type":"done","result":{...}}
 | | `getFAQCategories` | `GET /v1/knowledge/{base}/faq/categories` | — | ✅ (v8.0 新增) |
 | **agentService** | `listTasks` | `GET /v1/agents/tasks` ✅ | `list_agent_tasks` | ❌ |
 | | `getTask` | `GET /v1/agents/tasks/{id}` ✅ | `get_agent_progress` | ❌ |
-| | `getTaskLogs` | `GET /v1/agents/tasks/{id}/logs` ❌ | `get_agent_task_logs` | ❌ |
-| | `createTask` | `POST /v1/agents/tasks` ✅ | `create_agent_task` | ❌ |
-| | `executeTask` | `POST /v1/agents/tasks/execute` ❌ | `execute_agent_task` | ❌ |
-| | `updateTask` | `PUT /v1/agents/tasks/{id}` ❌ | `update_agent_task` | ❌ |
-| | `deleteTask` | `DELETE /v1/agents/tasks/{id}` ❌ | `delete_agent_task` | ❌ |
-| | `cancelTask` | `POST /v1/agents/tasks/{id}/cancel` ✅ | `cancel_agent_task` | ❌ |
-| | `listTaskHistory` | `GET /v1/agents/tasks/history` ❌ | `list_agent_task_history` | ❌ |
+| | `getTaskLogs` | `GET /v1/agents/tasks/{id}/logs` ✅ | —（HTTP only） | ✅ |
+| | `createTask` | `POST /v1/agents/tasks` ✅ | —（HTTP only） | ✅ |
+| | `executeTask` | `POST /v1/agents/tasks/execute` ✅ | —（HTTP only） | ✅ |
+| | `updateTask` | `PUT /v1/agents/tasks/{id}` ✅ | —（HTTP only） | ✅ |
+| | `deleteTask` | `DELETE /v1/agents/tasks/{id}` ✅ | —（HTTP only） | ✅ |
+| | `cancelTask` | `POST /v1/agents/tasks/{id}/cancel` ✅ | —（HTTP only） | ✅ |
+| | `listTaskHistory` | `GET /v1/agents/tasks/history` ✅ | —（HTTP only） | ✅ |
 | **fileService** | `listDir` | — | `list_files` | ❌ |
 | | `readFile` | — | `read_file` | ❌ |
 | | `upload` / `uploadBase64` | `POST /v1/files/upload` | — | ✅ (HTTP only) |
@@ -1139,8 +1143,8 @@ data: {"type":"done","result":{...}}
 |  | `getHistory` | `GET /v1/cockpit/:id/history` ✅ | — | ✅ |
 |  | `takeover` | `POST /v1/cockpit/:id/takeover` ✅ | — | ✅ |
 | **pricingService** | 全部 3 个方法 | 全部 ✅ | — | ✅ (HTTP only) |
-| **balanceService** | `check` | `POST /v1/balance` ✅ | — | ✅ (HTTP only) |
-| | `batchCheck` | `GET /v1/balances` ✅ **新增** | — | ✅ (HTTP only) |
+| **balanceService** | `check` | `POST /v1/usage/balance` ✅ | — | ✅ (HTTP only) |
+| | `batchCheck` | `GET /v1/usage/balances` ✅ **新增** | — | ✅ (HTTP only) |
 | **providerService** | 全部 9 个方法 | 全部 ✅ | — | ✅ (HTTP only) |
 | **mcpMarketplaceService** | 全部 11 个方法 | 全部 ✅ | — | ✅ (HTTP only) |
 | **translateService** | `translate` | `POST /v1/translate` ✅ | — | ✅ (HTTP only) |
@@ -1268,6 +1272,7 @@ data: {"type":"done","result":{...}}
 | 版本 | 日期 | 变更 |
 |------|------|------|
 | 2.12.0 | 2026-12-25 | 新增 §3.34 会话系统升级接口（observation / turn-outline / events/search / 全日志 stats / read-state / archive / lineage / 持久化输入队列）|
+| 2.12.0 | 2026-12-25 | 发版前止血订正：默认端口 7890→18990；旧 `/v1/balances`、`/v1/balance` 由“假 301”改为已移除（404）；修正 agent logs/channels apply/skills export|import|clone 的 ❌ 误标；Tauri 命令表改为实际 35 个并补记缺失命令；agent 任务 execute/history/update/delete 路由已补齐并同步 §4；`/v1/system/exec` 与 clipboardService 已移除 |
 | 2.11.0 | 2026-10-08 | 新增 §3.33 **VFS 挂载管理**（`GET`/`PUT /v1/vfs/mounts`，用户可配置挂载面）+ §4 新增 `vfsService` 映射 —— 承接 Spec `ai-vfs-user-mountable.md` §8（前端管理面） |
 | 2.10.0 | 2026-10-07 | §3.29.1 补 **`POST /v1/patterns/export`**（静态目录快照导出 ⇒ `~/.pyapp/data/reports/pattern_catalog.json`，返回 `{path, entryCount}`）；`GET /v1/patterns` 响应增 **`reachable` / `unreachableReason?` / `featureGate?`**（触发可达性，与 `status` 正交）+ 新增 session 事件 **`pattern/decision`**（模式决策轨迹，log-only） |
 | 2.9.0 | 2026-10-07 | §3.8.2 **A2A v1.0 标准绑定（T4 批次 A–D）**：新增 **`POST /v1/a2a/rpc`**（JSON-RPC 2.0 单入口：11 操作 + v0.3 别名 + 能力门控 `-32003`/`-32004` + `A2A-Version` 校验 `-32009` + **SSE 流式** `SendStreamingMessage`/`SubscribeToTask`）；卡片改为 **v1.0 形状**（`supportedInterfaces[]` 承载端点/绑定/版本，**移除顶层 `url`/`protocolVersion`**）、`capabilities.streaming` 翻 **`true`** |

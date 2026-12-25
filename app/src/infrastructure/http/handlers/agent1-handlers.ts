@@ -27,6 +27,41 @@ import { handleError } from '@openliri/infra/error';
 
 // ========== Agent1 Handlers ==========
 
+/** 任务状态 → 前端 AgentTask 形状（列表/更新共用，避免两处漂移） */
+export function mapAgentTaskState(state: {
+  id: string;
+  status: string;
+  description?: string | undefined;
+  type?: string | undefined;
+  startTime?: number | undefined;
+  tokenCount?: number | undefined;
+  outputFile?: string | undefined;
+  error?: string | undefined;
+  metadata?: Record<string, unknown> | undefined;
+}): Record<string, unknown> {
+  return {
+    id: state.id,
+    name: state.description || state.id,
+    status: state.status,
+    priority: (state.metadata?.priority as string) || 'medium',
+    progress:
+      state.status === 'completed' ? 100 : state.status === 'running' ? 50 : 0,
+    result:
+      state.status === 'completed'
+        ? state.outputFile ||
+          (typeof state.metadata?.result === 'string'
+            ? state.metadata.result
+            : undefined)
+        : undefined,
+    error: state.error,
+    created_at: state.startTime,
+    type: state.type,
+    tokenUsed: state.tokenCount,
+    description: state.description,
+    metadata: state.metadata,
+  };
+}
+
 export async function handleListAgentTasks(
   ctx: HandlerCtx,
   _req: http.IncomingMessage,
@@ -43,31 +78,7 @@ export async function handleListAgentTasks(
         (state) =>
           state.metadata?.agentTask === true || state.type === 'local_agent'
       )
-      .map((state) => ({
-        id: state.id,
-        name: state.description || state.id,
-        status: state.status,
-        priority: (state.metadata?.priority as string) || 'medium',
-        progress:
-          state.status === 'completed'
-            ? 100
-            : state.status === 'running'
-              ? 50
-              : 0,
-        result:
-          state.status === 'completed'
-            ? state.outputFile ||
-              (typeof state.metadata?.result === 'string'
-                ? state.metadata.result
-                : undefined)
-            : undefined,
-        error: state.error,
-        created_at: state.startTime,
-        type: state.type,
-        tokenUsed: state.tokenCount,
-        description: state.description,
-        metadata: state.metadata,
-      }));
+      .map(mapAgentTaskState);
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(tasks));

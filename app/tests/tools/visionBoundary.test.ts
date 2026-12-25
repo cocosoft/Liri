@@ -458,6 +458,15 @@ describe('视觉能力域边界（R49）', () => {
     expect(panel).toContain('compareAnalysis');
   });
 
+  it('分析记录持久化限制单条体积并支持容量收缩', () => {
+    const hook = read(
+      'client/src/components/views/media/useBatchAnalysis.ts'
+    );
+    expect(hook).toContain('MAX_PERSISTED_ENTRY_CHARS');
+    expect(hook).toContain('entrySize');
+    expect(hook).toContain('serializable.slice(0, count)');
+  });
+
   it('删除媒体项时同步清理其分析记录', () => {
     const hook = read(
       'client/src/components/views/media/useBatchAnalysis.ts'

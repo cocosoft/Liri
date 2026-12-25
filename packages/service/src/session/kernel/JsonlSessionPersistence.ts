@@ -808,6 +808,7 @@ class JsonlSessionWriter implements SessionHandle {
     let validBytes = 0;
     let totalBytes = 0;
     let carry: Buffer<ArrayBufferLike> = Buffer.alloc(0);
+    let publishedNewTarget = false;
     try {
       outHandle = await this.fsImpl.open(tmpPath, "w");
       if (sourceChunks) {
@@ -915,8 +916,26 @@ class JsonlSessionWriter implements SessionHandle {
       } else {
         await this.fsImpl.rename(tmpPath, this.eventsPath);
         await syncDirectory(this.dir, this.fsImpl);
+        publishedNewTarget = true;
       }
-      await this.writeCurrentFormat();
+      try {
+        await this.writeCurrentFormat();
+      } catch (err) {
+        if (publishedNewTarget) {
+          // 2026-12-25：format.json 切换失败 ⇒ 回收刚发布的新代文件，保持旧代与旧 format 一致
+          await this.fsImpl
+            .rm(this.eventsPath, { force: true })
+            .catch(() => undefined);
+          await syncDirectory(this.dir, this.fsImpl).catch(() => undefined);
+          logger.warn("kernel: format.json 切换失败，已回收新代文件", {
+            sessionId: this.sessionId,
+            fromGeneration,
+            toGeneration: this.currentGeneration,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+        throw err;
+      }
       logger.info("kernel: 会话日志格式已迁移并发布新代", {
         sessionId: this.sessionId,
         fromGeneration,
@@ -1115,6 +1134,9 @@ class JsonlSessionWriter implements SessionHandle {
       const seq = this.nextSeq;
       const fullEvent = {
         ...event,
+        ...(this.generation >= 2
+          ? { schemaVersion: event.schemaVersion ?? 1 }
+          : {}),
         seq,
         sessionId: this.sessionId,
       } as LiriEvent;

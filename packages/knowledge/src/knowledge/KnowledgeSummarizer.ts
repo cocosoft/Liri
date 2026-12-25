@@ -103,7 +103,11 @@ export class KnowledgeSummarizer {
         }));
 
       return { summaries, totalCount: matches.length, source: 'digest' };
-    } catch {
+    } catch (err) {
+      logger.warn('摘要检索失败，回退实时搜索', {
+        query,
+        error: err instanceof Error ? err.message : String(err),
+      });
       return null;
     }
   }

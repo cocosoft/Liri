@@ -174,6 +174,10 @@ export class KnowledgeCompileScheduler implements SchedulerLifecycle {
    */
   notifyFileChanged(): void {
     if (this.state === 'stopped') return;
+    if (this.state === 'running') {
+      this.recordSkipped('already_running');
+      return;
+    }
 
     if (this.delayTimer) {
       clearTimeout(this.delayTimer);
@@ -183,13 +187,30 @@ export class KnowledgeCompileScheduler implements SchedulerLifecycle {
     this.delayTimer = setTimeout(() => {
       this.executeCompile();
     }, this.config.delayMs);
+    (
+      this.delayTimer as unknown as { unref?: () => void }
+    ).unref?.();
+  }
+
+  /** 记录跳过后台任务事件（R08-002：skip 必须带原因） */
+  private recordSkipped(reason: string): void {
+    logger.warn('定时编译跳过', { reason });
+    recordBackgroundTask({
+      task: 'knowledge-compile',
+      phase: 'skip',
+      startedAt: Date.now(),
+      status: reason,
+    });
   }
 
   /**
    * 安排一次编译（忽略当前是否正在运行）
    */
   private scheduleCompile(): void {
-    if (this.state === 'running') return;
+    if (this.state === 'running') {
+      this.recordSkipped('already_running');
+      return;
+    }
     this.executeCompile();
   }
 
@@ -197,7 +218,10 @@ export class KnowledgeCompileScheduler implements SchedulerLifecycle {
    * 执行编译
    */
   private async executeCompile(): Promise<void> {
-    if (this.state === 'running') return;
+    if (this.state === 'running') {
+      this.recordSkipped('already_running');
+      return;
+    }
 
     this.state = 'running';
     const startedAt = Date.now();

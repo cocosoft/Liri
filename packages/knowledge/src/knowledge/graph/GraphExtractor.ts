@@ -14,20 +14,19 @@
  */
 
 import { getKnowledgeRuntime } from '../runtime';
-import { LogLevel } from '@openliri/infra/monitoring';
-import { OTelAwareLogger } from '@openliri/infra/monitoring/logs/OTelAwareLogger';
+import { getLogger } from '@openliri/infra/monitoring';
 import { getOTelTracing } from '@openliri/infra/monitoring/otel/OTelTracing';
 import { KnowledgeGraph } from './KnowledgeGraph';
+import { normalizeRelationType } from './ontology';
+import { callKnowledgeLlm } from '../llmCall';
+import { extractJsonObjectText } from '../llmJson';
 import type { SchemaContainer } from '../schema/SchemaLoader';
 import type { AIMessage, AIService } from '@openliri/infra/utils/aiContract';
 import { AIMessageRole } from '@openliri/infra/utils/aiContract';
 // 内存画像（2026-09-02 排查"会话中断/内存尖峰"用，MEM_PROFILE=1 才采样）
 import { memProfile } from '@openliri/infra/monitoring/memProfile';
 
-const logger = new OTelAwareLogger({
-  module: 'knowledge:graph:extract',
-  level: LogLevel.INFO,
-});
+const logger = getLogger('knowledge:graph:extract');
 
 /** 提取结果 */
 export interface ExtractionResult {
@@ -143,7 +142,13 @@ function applySchemaFilter(
       })
     : extracted.entities;
 
-  const edges = (knownEdgeTypes ? extracted.edges : []).filter((edge) => {
+  // 关系名先规范化（works_at → works_for），再与 schema 白名单匹配；
+  // 仅实体 schema（edges 为空）时保留全部关系，不因缺少关系白名单整批丢弃。
+  const normalizedEdges = extracted.edges.map((edge) => ({
+    ...edge,
+    type: normalizeRelationType(edge.type),
+  }));
+  const edges = normalizedEdges.filter((edge) => {
     if (!knownEdgeTypes) return true;
     if (!knownEdgeTypes.has(edge.type)) {
       droppedEdges++;
@@ -228,12 +233,16 @@ export async function extractGraph(
     let extracted: ExtractionResult | null = null;
     let maxTokens = 8192;
     for (let attempt = 1; attempt <= 2 && !extracted; attempt++) {
-      const response = await aiService.generate(messages, modelName, {
-        max_tokens: maxTokens,
-      });
+      const response = await callKnowledgeLlm(
+        aiService,
+        messages,
+        modelName,
+        { max_tokens: maxTokens },
+        'knowledge:graph'
+      );
       const rawOutput = response.content.trim();
-      const jsonMatch = rawOutput.match(/\{[\s\S]*\}/);
-      if (!jsonMatch) {
+      const jsonText = extractJsonObjectText(rawOutput);
+      if (!jsonText) {
         if (attempt < 2) {
           maxTokens *= 2;
           logger.warn('图谱提取 JSON 不完整，翻倍 max_tokens 重试', {
@@ -248,7 +257,7 @@ export async function extractGraph(
         return null;
       }
       try {
-        extracted = JSON.parse(jsonMatch[0]) as ExtractionResult;
+        extracted = JSON.parse(jsonText) as ExtractionResult;
       } catch (err) {
         if (attempt < 2) {
           maxTokens *= 2;

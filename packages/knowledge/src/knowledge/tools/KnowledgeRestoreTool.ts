@@ -20,6 +20,7 @@ import { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContex
 import { KnowledgeBaseWriter } from '../KnowledgeBaseWriter';
 import { globalEventBus } from '@openliri/kernel';
 import { getLogger } from '@openliri/infra/monitoring';
+import { writeAuditLog } from '../KnowledgeAuditLogger';
 const logger = getLogger('knowledge:tools:knowledgeRestoreTool');
 
 export class KnowledgeRestoreTool implements Tool {
@@ -141,6 +142,16 @@ export class KnowledgeRestoreTool implements Tool {
       }
 
       logger.info('知识文档已从快照恢复', { title, snapshot });
+      await writeAuditLog({
+        timestamp: Date.now(),
+        action: 'update',
+        target: {
+          title,
+          filePath: this.writer.resolveEntryPath(title),
+        },
+        result: 'success',
+        reason: `restore snapshot: ${snapshot}`,
+      });
 
       return {
         status: ToolExecutionStatus.SUCCESS,

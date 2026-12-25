@@ -8,11 +8,14 @@ import { existsSync } from 'fs';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import {
-  resolvePyappHome,
+  resolveKnowledgeDir,
   resolveKnowledgeBaseDir,
 } from '@openliri/infra/environment';
 
 const logger = getLogger('knowledge:knowledgeMigration');
+
+/** 旧知识库迁移完成标记（写在用户知识库根，防重复迁移/覆盖用户改动） */
+const LEGACY_MIGRATION_MARKER = '.legacy-knowledge-migration.json';
 
 export interface MigrationResult {
   migrated: number;
@@ -32,7 +35,7 @@ function getOldKnowledgePath(): string {
  * 获取新知识库路径（用户目录下）
  */
 function getNewKnowledgePath(): string {
-  return join(resolvePyappHome(), 'knowledge');
+  return resolveKnowledgeDir();
 }
 
 /**
@@ -56,6 +59,12 @@ export async function migrateKnowledgeBase(): Promise<MigrationResult> {
   }
 
   await mkdir(newPath, { recursive: true });
+
+  const markerPath = join(newPath, LEGACY_MIGRATION_MARKER);
+  if (existsSync(markerPath)) {
+    logger.info('旧知识库迁移已完成，跳过重复迁移', { markerPath });
+    return result;
+  }
 
   let files: string[];
   try {
@@ -85,6 +94,14 @@ export async function migrateKnowledgeBase(): Promise<MigrationResult> {
           result.skipped++;
           continue;
         }
+
+        // 用户已修改同名文件：不覆盖，只记录冲突跳过（旧版本仅作为历史来源）
+        result.skipped++;
+        logger.warn('迁移跳过：目标知识文件已存在且内容不同，保留用户版本', {
+          from: oldFile,
+          to: newFile,
+        });
+        continue;
       }
 
       const content = await readFile(oldFile, 'utf-8');
@@ -107,6 +124,33 @@ export async function migrateKnowledgeBase(): Promise<MigrationResult> {
     logger.info(
       `知识库迁移完成: ${result.migrated} 个文档已迁移, ${result.skipped} 个跳过, ${result.errors.length} 个错误`
     );
+  }
+
+  try {
+    await writeFile(
+      markerPath,
+      JSON.stringify(
+        {
+          version: 1,
+          completedAt: new Date().toISOString(),
+          migrated: result.migrated,
+          skipped: result.skipped,
+          errors: result.errors.length,
+          source: oldPath,
+          target: newPath,
+        },
+        null,
+        2
+      ),
+      'utf-8'
+    );
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error);
+    logger.warning('写入旧知识库迁移完成标记失败', {
+      markerPath,
+      error: errMsg,
+    });
+    result.errors.push(`迁移完成标记写入失败: ${errMsg}`);
   }
 
   return result;

@@ -32,18 +32,16 @@
 
 import { readFile } from 'fs/promises';
 import { getKnowledgeRuntime } from '../runtime';
-import { LogLevel } from '@openliri/infra/monitoring';
-import { OTelAwareLogger } from '@openliri/infra/monitoring/logs/OTelAwareLogger';
+import { getLogger } from '@openliri/infra/monitoring';
 import type { AIMessage, AIService } from '@openliri/infra/utils/aiContract';
 import { AIMessageRole } from '@openliri/infra/utils/aiContract';
 import { SchemaLoader } from '../schema/SchemaLoader';
 import type { RecordSchema, FieldDef } from '../schema/SchemaLoader';
-import { RecordStore } from './RecordStore';
+import { RecordStore, type UpsertRecordInput } from './RecordStore';
+import { callKnowledgeLlm } from '../llmCall';
+import { extractJsonObjectText } from '../llmJson';
 
-const logger = new OTelAwareLogger({
-  module: 'knowledge:record:extract',
-  level: LogLevel.INFO,
-});
+const logger = getLogger('knowledge:record:extract');
 
 /** LLM 候选记录（未校验） */
 export interface RecordCandidate {
@@ -54,6 +52,8 @@ export interface RecordCandidate {
 
 /** 单页抽取结果汇总 */
 export interface PageRecordResult {
+  /** 本次抽取是否完整成功（失败/空结果时不替换旧记录） */
+  ok: boolean;
   saved: number;
   invalid: number;
   reasons: string[];
@@ -132,9 +132,9 @@ ${lines.join('\n')}
 
 /** 将 LLM 输出的 JSON 文本解析为候选记录列表 */
 function parseCandidates(rawOutput: string): RecordCandidate[] {
-  const jsonMatch = rawOutput.match(/\{[\s\S]*\}/);
-  if (!jsonMatch) return [];
-  const parsed = JSON.parse(jsonMatch[0]) as {
+  const jsonText = extractJsonObjectText(rawOutput);
+  if (!jsonText) return [];
+  const parsed = JSON.parse(jsonText) as {
     records?: Array<{
       type?: unknown;
       fields?: unknown;
@@ -181,14 +181,21 @@ export async function extractRecordsFromPage(
   schemas: Map<string, RecordSchema>,
   content: string,
   sourceFile: string,
-  store?: RecordStore
+  store?: RecordStore,
+  domain: string = 'knowledge'
 ): Promise<PageRecordResult> {
-  const result: PageRecordResult = { saved: 0, invalid: 0, reasons: [] };
+  const result: PageRecordResult = {
+    ok: false,
+    saved: 0,
+    invalid: 0,
+    reasons: [],
+  };
   if (schemas.size === 0) return result;
 
   const modelName = getKnowledgeRuntime().resolveModel('quick');
   if (!modelName) {
     logger.warn('记录抽取跳过：未配置 quick 任务模型');
+    result.reasons.push('未配置 quick 任务模型');
     return result;
   }
 
@@ -211,9 +218,13 @@ export async function extractRecordsFromPage(
   let maxTokens = 8192;
   let parsed = false;
   for (let attempt = 1; attempt <= 2 && !parsed; attempt++) {
-    const response = await aiService.generate(messages, modelName, {
-      max_tokens: maxTokens,
-    });
+    const response = await callKnowledgeLlm(
+      aiService,
+      messages,
+      modelName,
+      { max_tokens: maxTokens },
+      'knowledge:records'
+    );
     try {
       candidates = parseCandidates(response.content.trim());
       parsed = true;
@@ -232,11 +243,22 @@ export async function extractRecordsFromPage(
         sourceFile,
         error: (err as Error).message,
       });
+      result.reasons.push('LLM 输出无法解析为 JSON');
       return result;
     }
   }
-  if (!parsed) return result;
+  if (!parsed) {
+    result.reasons.push('LLM 输出无法解析为 JSON');
+    return result;
+  }
 
+  if (candidates.length === 0) {
+    logger.warn('记录抽取结果为空，保留旧记录', { sourceFile });
+    result.reasons.push('LLM 未返回记录');
+    return result;
+  }
+
+  const inputs: UpsertRecordInput[] = [];
   for (const candidate of candidates) {
     const schema = schemas.get(candidate.type);
     if (!schema) {
@@ -261,18 +283,29 @@ export async function extractRecordsFromPage(
       continue;
     }
 
-    if (store) {
-      await store.upsert({
-        type: schema.type,
-        key,
-        data: candidate.fields,
-        evidence: candidate.evidence,
-        domain: 'knowledge',
-        sourceFile,
-      });
-    }
-    result.saved++;
+    inputs.push({
+      type: schema.type,
+      key,
+      data: candidate.fields,
+      evidence: candidate.evidence,
+      domain,
+      sourceFile,
+    });
   }
+
+  if (inputs.length === 0) {
+    logger.warn('记录抽取无合法候选，保留旧记录', {
+      sourceFile,
+      invalid: result.invalid,
+    });
+    return result;
+  }
+
+  if (store) {
+    await replaceRecordsBySource(store, sourceFile, inputs);
+  }
+  result.ok = true;
+  result.saved = inputs.length;
 
   logger.info('页面记录抽取完成', {
     sourceFile,
@@ -284,6 +317,34 @@ export async function extractRecordsFromPage(
   return result;
 }
 
+/** 按来源替换记录：先快照旧行；写入失败时清理新行并恢复旧行 */
+async function replaceRecordsBySource(
+  store: RecordStore,
+  sourceFile: string,
+  inputs: UpsertRecordInput[]
+): Promise<void> {
+  const oldRows = await store.listBySourceFile(sourceFile);
+  await store.deleteBySource(sourceFile);
+  try {
+    for (const input of inputs) {
+      await store.upsert(input);
+    }
+  } catch (err) {
+    try {
+      await store.deleteBySource(sourceFile);
+      for (const old of oldRows) {
+        await store.upsert(old);
+      }
+    } catch (restoreErr) {
+      logger.error('记录替换失败且补偿恢复旧记录失败', {
+        sourceFile,
+        error: String(restoreErr),
+      });
+    }
+    throw err;
+  }
+}
+
 /**
  * 编译后批量抽取记录（runner 用）：遍历本次编译页面，读文件 → 抽取
  */
@@ -291,7 +352,8 @@ export async function extractRecordsFromCompiledPages(
   aiService: AIService,
   schemas: Map<string, RecordSchema>,
   pages: string[],
-  store?: RecordStore
+  store?: RecordStore,
+  domain: string = 'knowledge'
 ): Promise<BatchRecordResult> {
   const summary: BatchRecordResult = {
     pagesProcessed: 0,
@@ -309,20 +371,6 @@ export async function extractRecordsFromCompiledPages(
     });
   }
 
-  // 先清理旧行：同一页面重编译后字段/主键可能变化，先按 source 删除避免残留
-  if (store) {
-    for (const pageFile of limited) {
-      try {
-        await store.deleteBySource(pageFile);
-      } catch (err) {
-        logger.warn('清理旧记录失败，跳过', {
-          file: pageFile,
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-    }
-  }
-
   for (const pageFile of limited) {
     try {
       const content = await readFile(pageFile, 'utf-8');
@@ -331,7 +379,8 @@ export async function extractRecordsFromCompiledPages(
         schemas,
         content,
         pageFile,
-        store
+        store,
+        domain
       );
       summary.pagesProcessed++;
       summary.saved += pageResult.saved;

@@ -29,8 +29,7 @@
 import { readFile, stat } from 'fs/promises';
 import { relative, resolve } from 'path';
 
-import { LogLevel } from '@openliri/infra/monitoring';
-import { OTelAwareLogger } from '@openliri/infra/monitoring/logs/OTelAwareLogger';
+import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import type { EventBus } from '@openliri/kernel';
 import type { KnowledgeEmbeddingManager } from './runtime';
@@ -41,10 +40,7 @@ import { createVectorStore } from './semantic/VectorStoreFactory';
 import { JsonlVectorStore } from './semantic/JsonlVectorStore';
 import { enterPhase, exitPhase } from '@openliri/infra/diagnostics';
 
-const logger = new OTelAwareLogger({
-  module: 'knowledge:semantic:updater',
-  level: LogLevel.INFO,
-});
+const logger = getLogger('knowledge:semantic:updater');
 
 /** 知识变更事件载荷 */
 export interface KnowledgeChangedEvent {
@@ -199,11 +195,17 @@ export class SemanticIndexUpdater {
           overlap: this.options.overlap,
         });
 
-        if (chunks.length === 0) return;
+        if (chunks.length === 0) {
+          // 空文件/不可分块：必须删除旧索引，避免旧内容继续被检索命中
+          await this.store.deleteByPath(relPath);
+          logger.info('文件无可索引分块，已删除旧语义索引', { filePath });
+          return;
+        }
 
         // 嵌入
         const entries: IndexEntry[] = [];
         const mtimeMs = fileStat.mtimeMs;
+        let failedChunks = 0;
 
         for (const chunk of chunks) {
           try {
@@ -216,8 +218,14 @@ export class SemanticIndexUpdater {
                 embedding: new Float32Array(vec),
                 mtimeMs,
               });
+            } else {
+              failedChunks++;
+              logger.warn('分块嵌入为空，放弃本次更新', {
+                path: chunk.path,
+              });
             }
           } catch (err) {
+            failedChunks++;
             logger.warn('分块嵌入失败，跳过', {
               path: chunk.path,
               error: String(err),
@@ -225,20 +233,29 @@ export class SemanticIndexUpdater {
           }
         }
 
-        if (entries.length > 0) {
-          // 先删除旧索引，再写入新索引
-          await this.store.deleteByPath(relPath);
-          await this.store.upsert(
-            entries.map((e) => ({
-              ...e,
-              id: `${e.path}#L${e.startLine}-L${e.endLine}`,
-            }))
-          );
-          logger.info('语义索引增量更新完成', {
+        // 任一分块失败 ⇒ 保留旧索引，不写残缺新索引（避免检索结果缺块/旧块残留）
+        if (failedChunks > 0 || entries.length !== chunks.length) {
+          logger.warn('语义索引增量更新中止：存在分块嵌入失败，保留旧索引', {
             filePath,
-            entriesAdded: entries.length,
+            failedChunks,
+            chunks: chunks.length,
+            succeeded: entries.length,
           });
+          return;
         }
+
+        // 全部成功后再替换旧索引
+        await this.store.deleteByPath(relPath);
+        await this.store.upsert(
+          entries.map((e) => ({
+            ...e,
+            id: `${e.path}#L${e.startLine}-L${e.endLine}`,
+          }))
+        );
+        logger.info('语义索引增量更新完成', {
+          filePath,
+          entriesAdded: entries.length,
+        });
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error);
         logger.error('语义索引增量更新失败', { filePath, error: msg });

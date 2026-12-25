@@ -7,7 +7,8 @@
  * Domain-First 架构的核心编排入口。
  */
 import { join } from 'path';
-import { readFile, writeFile, mkdir, readdir } from 'fs/promises';
+import { readFile, mkdir, readdir } from 'fs/promises';
+import { writeFileAtomic } from '@openliri/infra/utils/atomicFileWrite';
 import { existsSync } from 'fs';
 import { load, dump } from 'js-yaml';
 import { getLogger } from '@openliri/infra/monitoring';
@@ -208,7 +209,11 @@ export class DomainManager {
     try {
       const files = await readdir(wikiDir);
       return files.filter((f) => f.endsWith('.md')).length;
-    } catch {
+    } catch (err) {
+      logger.warning('统计域内页面数量失败，返回 0', {
+        name,
+        error: err instanceof Error ? err.message : String(err),
+      });
       return 0;
     }
   }
@@ -219,7 +224,7 @@ export class DomainManager {
   private async writeConfig(name: string, config: DomainConfig): Promise<void> {
     const configPath = join(resolveDomainDir(name), DOMAIN_CONFIG_FILENAME);
     const yaml = dump(config, { lineWidth: -1, noRefs: true });
-    await writeFile(configPath, yaml, 'utf-8');
+    await writeFileAtomic(configPath, yaml);
   }
 
   /**

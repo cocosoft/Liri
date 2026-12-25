@@ -240,17 +240,37 @@ export class IndexBuilder {
         embeddedCount++;
       }
 
+      // 任一分块嵌入失败（含少量块全部失败）⇒ 失败返回，保留旧索引，不写残缺索引
+      if (embeddedCount !== toEmbed.length) {
+        const failMsg =
+          `语义索引构建中止：${toEmbed.length - embeddedCount} 个分块嵌入失败，` +
+          '未替换旧索引';
+        logger.error(failMsg);
+        return {
+          ok: false,
+          chunkCount: chunks.length,
+          embeddedCount,
+          skippedCount,
+          durationMs: Date.now() - t0,
+          indexDir,
+          error: failMsg,
+        };
+      }
+
       // Phase 5: 存储
       config.onProgress?.('storing', entries.length, entries.length);
-      if (incremental && entries.length > 0) {
-        // 增量模式：追加新条目
+      if (incremental) {
+        // 增量模式：按 path 替换已更新文件的旧分块（不能只 append，否则旧块累积）
         const store = new SemanticStore(indexDir, {
           provider: embedProvider ?? 'local',
           model: embedModel ?? 'nomic-embed-text',
         });
-        await store.add(entries);
+        await store.load();
+        const updatedPaths = new Set(toEmbed.map((c) => c.path));
+        const kept = store.all.filter((e) => !updatedPaths.has(e.path));
+        await store.replaceAll([...kept, ...entries]);
       } else {
-        // 全量模式：清空后重建
+        // 全量模式：仅在全部嵌入成功后清空重建
         await wipeStoreFiles(indexDir);
         const store = new SemanticStore(indexDir, {
           provider: embedProvider,

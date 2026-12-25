@@ -175,17 +175,20 @@ export function useImageToolExecution(gallery: GalleryAPI) {
     [gallery, selectedModel, t],
   );
 
-  /** 分析 PDF（上传到附件目录 → image_analysis(action=pdf) 首页渲染+完整分析） */
+  /** 分析 PDF（上传到附件目录 → image_analysis(action=pdf) 指定页渲染+完整分析） */
   const handlePdfAnalyze = useCallback(
-    async (file: File) => {
+    async (file: File, page = 1) => {
+      const requestedPage = Math.max(1, Math.floor(page) || 1);
       setToolLoading(true);
       setError(null);
       setAnalysisResult(null);
       try {
         const uploaded = await fileService.upload(file);
-        const result = await analyzeImage("pdf", uploaded.path, {});
+        const result = await analyzeImage("pdf", uploaded.path, {
+          page: requestedPage,
+        });
         setAnalysisResult(result);
-        setSuccess(t("image.pdfAnalysisComplete"));
+        setSuccess(t("image.pdfAnalysisComplete", { page: requestedPage }));
       } catch (err) {
         setError(
           err instanceof Error ? err.message : t("image.toolExecutionFailed"),

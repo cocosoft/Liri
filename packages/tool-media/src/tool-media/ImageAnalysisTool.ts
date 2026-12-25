@@ -81,6 +81,8 @@ export interface ImageAnalysisInput {
   languages?: string[];
   /** 相似度匹配标签列表 */
   labels?: string[];
+  /** PDF 页码（从 1 开始，默认 1；仅 action=pdf 使用） */
+  page?: number;
 }
 
 /**
@@ -460,6 +462,14 @@ export class ImageAnalysisTool extends BaseTool {
       description:
         'Labels for similarity matching (e.g. ["cat", "dog", "car"])',
       required: false,
+    },
+    {
+      name: 'page',
+      type: 'number',
+      description:
+        'PDF page number to analyze (1-based, default 1; used for pdf action)',
+      required: false,
+      default: 1,
     },
   ];
 
@@ -1555,24 +1565,31 @@ export class ImageAnalysisTool extends BaseTool {
 
   /**
    * PDF 输入处理（P1-2）
-   * 提取 PDF 页面为图片后，对首页执行默认分析
+   * 提取指定页（默认第 1 页）为图片后执行默认分析
    */
   private async handlePdfInput(
     params: ImageAnalysisInput
   ): Promise<ToolResult> {
     try {
+      const requestedPage =
+        typeof params.page === 'number' && Number.isFinite(params.page)
+          ? Math.max(1, Math.floor(params.page))
+          : 1;
       const { extractPdfPages } =
         await import('@openliri/infra/media/pdf/PdfPageExtractor');
       const pages = await extractPdfPages(params.inputPath, {
-        startPage: 1,
-        endPage: 1,
+        startPage: requestedPage,
+        endPage: requestedPage,
       });
 
       if (pages.length === 0) {
-        return { success: false, error: '无法从 PDF 提取页面' };
+        return {
+          success: false,
+          error: `无法从 PDF 第 ${requestedPage} 页提取页面`,
+        };
       }
 
-      // 对首页执行分析
+      // 对指定页执行分析
       const pdfParams: ImageAnalysisInput = {
         ...params,
         action: 'full',

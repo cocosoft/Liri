@@ -348,6 +348,13 @@ describe('视觉能力域边界（R49）', () => {
     );
   });
 
+  it('媒体详情可查看已保存的单项批量分析结果', () => {
+    const page = read('client/src/components/views/MediaPage.tsx');
+    expect(page).toContain('selectedBatchEntry');
+    expect(page).toContain('selectedBatchData');
+    expect(page).toContain('media.lastAnalysisView');
+  });
+
   it('媒体图库关键词可检索已保存的批量分析内容', () => {
     const page = read('client/src/components/views/MediaPage.tsx');
     expect(page).toContain('analysisSearchIndex');

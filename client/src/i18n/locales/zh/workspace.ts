@@ -728,6 +728,7 @@ const zhWorkspace = {
     batchSearchPlaceholder: "搜索分析结果…",
     batchNoMatches: "没有匹配的结果",
     batchClear: "清空记录",
+    lastAnalysisView: "查看上次分析",
     batchStatus: {
       pending: "等待中",
       running: "分析中",

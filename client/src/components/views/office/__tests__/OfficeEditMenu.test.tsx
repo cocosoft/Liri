@@ -47,6 +47,7 @@ describe("OfficeEditMenu 工具栏编辑菜单", () => {
       "headerFooter",
       "addTable",
       "tableRows",
+      "pageBreak",
       "pageSetup",
       "metadata",
       "fillTemplate",
@@ -97,6 +98,8 @@ describe("OfficeEditMenu 工具栏编辑菜单", () => {
     expect(screen.getByTestId("office-edit-slideNotes")).toBeTruthy();
     expect(screen.getByTestId("office-edit-formatShape")).toBeTruthy();
     expect(screen.getByTestId("office-edit-slideAdd")).toBeTruthy();
+    expect(screen.getByTestId("office-edit-slideBackground")).toBeTruthy();
+    expect(screen.getByTestId("office-edit-slideSize")).toBeTruthy();
     fireEvent.click(screen.getByTestId("office-edit-slideNotes"));
     const prompt = input?.value ?? "";
     expect(prompt).toContain("演示.pptx");

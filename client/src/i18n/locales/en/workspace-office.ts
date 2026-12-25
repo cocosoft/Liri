@@ -211,6 +211,7 @@ export const enWorkspaceOffice = {
   editActAddTable: "New table (specify rows, columns and content)",
   editActTableRows:
     "Add/remove table rows/columns (specify table, row/column number and content)",
+  editActPageBreak: "Insert page break (end of body)",
   editActPageSetup: "Page setup (paper, orientation, margins)",
   editActMetadata:
     "Document properties (title, author, subject, keywords, description)",
@@ -234,6 +235,9 @@ export const enWorkspaceOffice = {
   editActFormatShape:
     "Format text (specify slide, shape and bold, italic, underline, font, size, color, alignment)",
   editActSlideNotes: "Set speaker notes (specify slide and content)",
+  editActSlideBackground:
+    "Set slide background color (specify slide and color; none clears)",
+  editActSlideSize: "Set slide size (16:9 / 4:3 or width/height)",
   editActSlideAdd: "Add blank slide (specify position)",
   editActSlideDuplicate: "Duplicate slide (specify slide)",
   editActSlideReorder: "Reorder slides (specify order)",

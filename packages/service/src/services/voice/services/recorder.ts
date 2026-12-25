@@ -100,6 +100,28 @@ export class Recorder {
     this.process = null;
   }
 
+  /**
+   * 收尾流式子进程：区分主动 stop 与异常退出，非零退出记录归因
+   */
+  private finalizeStreamClose(
+    tool: string,
+    child: ChildProcess,
+    code: number | null,
+    signal: NodeJS.Signals | null
+  ): void {
+    const unexpected = this.process === child && code !== 0 && code !== null;
+    this.process = null;
+    if (!unexpected) return;
+    const error = new Error(
+      `${tool} 流式录音异常退出 (code ${code}, signal ${signal ?? 'none'})`
+    );
+    logger.warn('流式录音异常退出', { tool, code, signal });
+    void handleError(error, {
+      module: 'services:voice:recorder',
+      action: `${tool} 流式录音异常退出`,
+    });
+  }
+
   // ===========================================================
   // 流式录音（stdout pipe）
   // ===========================================================
@@ -271,8 +293,8 @@ export class Recorder {
       });
       child.stderr?.on('data', () => {});
 
-      child.on('close', () => {
-        this.process = null;
+      child.on('close', (code, signal) => {
+        this.finalizeStreamClose('ffmpeg', child, code, signal);
         onEnd();
       });
 
@@ -356,8 +378,8 @@ export class Recorder {
     });
     child.stderr?.on('data', () => {});
 
-    child.on('close', () => {
-      this.process = null;
+    child.on('close', (code, signal) => {
+      this.finalizeStreamClose('sox', child, code, signal);
       onEnd();
     });
 
@@ -412,8 +434,8 @@ export class Recorder {
     });
     child.stderr?.on('data', () => {});
 
-    child.on('close', () => {
-      this.process = null;
+    child.on('close', (code, signal) => {
+      this.finalizeStreamClose('arecord', child, code, signal);
       onEnd();
     });
 
@@ -548,8 +570,8 @@ $stdout.Close()
       });
       child.stderr?.on('data', () => {});
 
-      child.on('close', () => {
-        this.process = null;
+      child.on('close', (code, signal) => {
+        this.finalizeStreamClose('powershell', child, code, signal);
         if (stdoutChunks.length > 0) {
           onData(Buffer.concat(stdoutChunks));
         }

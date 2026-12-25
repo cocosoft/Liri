@@ -95,6 +95,8 @@ export interface SessionKernelMaintenanceOptions {
   runtimeHealthFilePath?: string;
   /** cleanup-legacy 专用：清理前备份目录 */
   backupDir?: string;
+  /** upgrade-format 专用：显式允许目标代高于当前默认代（仅演练/测试） */
+  allowTargetAheadOfDefault?: boolean;
 }
 
 export type SessionKernelMaintenanceResult =
@@ -176,6 +178,9 @@ export async function runSessionKernelMaintenance(
           : {}),
         ...(options.sessionId ? { sessionId: options.sessionId } : {}),
         execute: options.execute === true,
+        ...(options.allowTargetAheadOfDefault
+          ? { allowTargetAheadOfDefault: true }
+          : {}),
       }),
     };
   }

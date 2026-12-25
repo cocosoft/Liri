@@ -31,13 +31,14 @@ import {
 const HELP = `用法:
   bun run scripts/session-kernel-maintenance.ts <preflight|migrate|shadow|rollback|status|verify|rollback-generation|doctor|compress|soak|recover|promote|cleanup-legacy|upgrade-format> \\
     --legacy-dir=<旧会话目录> --kernel-dir=<内核会话目录> \\
-    [--policy=<策略文件>] [--session-id=<会话ID>] [--target-generation=<N>] [--runtime-health=<health/report.json>] [--backup-dir=<目录>] [--execute]
+    [--policy=<策略文件>] [--session-id=<会话ID>] [--target-generation=<N>] [--runtime-health=<health/report.json>] [--backup-dir=<目录>] [--execute] [--allow-target-ahead]
 `;
 
 function parseArgs(argv: string[]): SessionKernelMaintenanceOptions {
   const values: Record<string, string> = {};
   let command = '';
   let execute = false;
+  let allowTargetAheadOfDefault = false;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--help' || arg === '-h') {
@@ -46,6 +47,10 @@ function parseArgs(argv: string[]): SessionKernelMaintenanceOptions {
     }
     if (arg === '--execute') {
       execute = true;
+      continue;
+    }
+    if (arg === '--allow-target-ahead') {
+      allowTargetAheadOfDefault = true;
       continue;
     }
     if (arg.startsWith('--')) {
@@ -107,6 +112,7 @@ function parseArgs(argv: string[]): SessionKernelMaintenanceOptions {
       : {}),
     ...(values['backup-dir'] ? { backupDir: values['backup-dir'] } : {}),
     execute,
+    ...(allowTargetAheadOfDefault ? { allowTargetAheadOfDefault: true } : {}),
   };
 }
 

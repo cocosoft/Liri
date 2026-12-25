@@ -51,9 +51,12 @@ export default function CodeRunCard({ data }: CodeRunCardProps) {
   const { t } = useTranslation();
   const {
     code,
+    description,
     round,
     status,
     output,
+    truncated,
+    errorCode,
     error,
     structuredError,
     toolCalls,
@@ -87,17 +90,37 @@ export default function CodeRunCard({ data }: CodeRunCardProps) {
       <div className="px-3 py-2 border-b border-gray-100 dark:border-gray-700 flex items-center gap-2">
         <span className="text-sm flex-shrink-0">{metaIcon}</span>
         <span className="text-sm font-semibold text-gray-900 dark:text-gray-100 truncate">
-          {t("chat.codeRunTitle", { round, defaultValue: "代码运行 #{{round}}" })}
+          {t("chat.codeRunTitle", {
+            round,
+            defaultValue: "代码运行 #{{round}}",
+          })}
         </span>
         <span className={`text-xs flex-shrink-0 ${metaColor}`}>
           {metaLabel}
         </span>
+        {truncated && (
+          <span className="text-xs text-amber-600 dark:text-amber-400 flex-shrink-0">
+            {t("chat.codeRunTruncated", "Output truncated")}
+          </span>
+        )}
         {typeof durationMs === "number" && (
           <span className="text-xs text-gray-400 flex-shrink-0 ml-auto">
             {durationMs}ms
           </span>
         )}
       </div>
+
+      {description && (
+        <div className="px-3 py-1 text-xs text-gray-500 dark:text-gray-400 border-b border-gray-100 dark:border-gray-700 truncate">
+          {description}
+        </div>
+      )}
+
+      {errorCode && (
+        <div className="px-3 py-1 text-xs text-red-600 dark:text-red-400 font-mono border-b border-gray-100 dark:border-gray-700">
+          {t("chat.codeRunErrorCode", "Error code")}: {errorCode}
+        </div>
+      )}
 
       {/* 错误信息 */}
       {errorText && (
@@ -145,6 +168,11 @@ export default function CodeRunCard({ data }: CodeRunCardProps) {
               <span className="text-gray-700 dark:text-gray-300 font-mono truncate flex-1">
                 {tc.name}
               </span>
+              {tc.errorCode && (
+                <span className="text-red-500 font-mono flex-shrink-0">
+                  {tc.errorCode}
+                </span>
+              )}
               {tc.truncatedResult && (
                 <span className="text-gray-400 font-mono truncate max-w-[40%]">
                   {tc.truncatedResult}

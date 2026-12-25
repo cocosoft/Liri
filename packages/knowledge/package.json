@@ -181,6 +181,14 @@
       "types": "./src/knowledge/graph/GraphExtractor.ts",
       "import": "./src/knowledge/graph/GraphExtractor.ts"
     },
+    "./graph/kgMaintenance": {
+      "types": "./src/knowledge/graph/kgMaintenance.ts",
+      "import": "./src/knowledge/graph/kgMaintenance.ts"
+    },
+    "./graph/kgMaintenance.js": {
+      "types": "./src/knowledge/graph/kgMaintenance.ts",
+      "import": "./src/knowledge/graph/kgMaintenance.ts"
+    },
     "./graph/kgSchema": {
       "types": "./src/knowledge/graph/kgSchema.ts",
       "import": "./src/knowledge/graph/kgSchema.ts"
@@ -556,6 +564,14 @@
     "./schema/schemaValidator.js": {
       "types": "./src/knowledge/schema/schemaValidator.ts",
       "import": "./src/knowledge/schema/schemaValidator.ts"
+    },
+    "./search/routerKeyword": {
+      "types": "./src/knowledge/search/routerKeyword.ts",
+      "import": "./src/knowledge/search/routerKeyword.ts"
+    },
+    "./search/routerKeyword.js": {
+      "types": "./src/knowledge/search/routerKeyword.ts",
+      "import": "./src/knowledge/search/routerKeyword.ts"
     },
     "./search/routerMerge": {
       "types": "./src/knowledge/search/routerMerge.ts",

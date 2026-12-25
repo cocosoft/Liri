@@ -66,6 +66,34 @@ import type { CodeRunResult } from './types';
 const logger = getLogger('tools:CodeRunner:windows');
 const execFileAsync = promisify(execFile);
 
+export interface CodeRunWinSandboxArgvInput {
+  runtimePath: string;
+  wrapperPath: string;
+  timeoutMs?: number;
+  maxRssMb?: number | null;
+}
+
+/**
+ * code_run 在 Windows helper 下的 argv：
+ * `maxRssMb`（>0）下发 Job Object `--mem-mb`（原生硬内存上限；与 RPC 层 RSS 轮询双保险）。
+ */
+export function buildCodeRunWinSandboxArgv(
+  input: CodeRunWinSandboxArgvInput
+): string[] {
+  const memMb =
+    typeof input.maxRssMb === 'number' && input.maxRssMb > 0
+      ? input.maxRssMb
+      : undefined;
+  return buildWinSandboxArgv({
+    program: input.runtimePath,
+    args: ['run', input.wrapperPath, 'user.ts'],
+    // 缺省超时 ⇒ 0（helper 视为不限；由 RPC 层按 opts.timeoutMs 兜底，与其它 runner 同口径）
+    timeoutMs: input.timeoutMs ?? 0,
+    ...(memMb !== undefined ? { memMb } : {}),
+    maxProcs: 32,
+  });
+}
+
 /** 打标签结果（失败原因回给日志，不吞） */
 export interface LowLabelResult {
   ok: boolean;
@@ -208,12 +236,11 @@ export async function runCodeRunnerWithWindowsSandbox(
   const lowTemp = join(runDir, 'tmp');
   mkdirSync(lowTemp, { recursive: true });
 
-  const argv = buildWinSandboxArgv({
-    program: runtimePath,
-    args: ['run', wrapperPath, 'user.ts'],
-    // 缺省超时 ⇒ 0（helper 视为不限；由 RPC 层按 opts.timeoutMs 兜底，与其它 runner 同口径）
-    timeoutMs: opts.timeoutMs ?? 0,
-    maxProcs: 32,
+  const argv = buildCodeRunWinSandboxArgv({
+    runtimePath,
+    wrapperPath,
+    timeoutMs: opts.timeoutMs,
+    maxRssMb: opts.maxRssMb,
   });
   const helperPath = resolveWinSandboxHelperPath({ platform: 'win32' });
   let child: ChildProcess;
@@ -270,6 +297,7 @@ export async function runCodeRunnerWithWindowsSandbox(
     bridge: opts.bridge,
     timeoutMs: opts.timeoutMs,
     signal: opts.signal,
+    maxRssMb: opts.maxRssMb,
   });
 
   const semantics = classifyWinSandboxExit(result.exitCode ?? null);

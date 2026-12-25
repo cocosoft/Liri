@@ -586,6 +586,7 @@ export interface LiriEventMap {
   // CM-5（2026-08-25）：Code Mode 执行事件
   "assistant/code_run": {
     code: string;
+    description?: string;
     round: number;
     status:
       | "completed"
@@ -595,6 +596,8 @@ export interface LiriEventMap {
       | "timeout"
       | "canceled";
     output?: unknown;
+    truncated?: boolean;
+    errorCode?: string;
     error?: string;
     structuredError?: { type: string; message: string; stack?: string };
     toolCalls?: Array<{
@@ -602,6 +605,7 @@ export interface LiriEventMap {
       argsHash: string;
       truncatedResult?: string;
       ok: boolean;
+      errorCode?: string;
     }>;
     logs?: string[];
     durationMs?: number;

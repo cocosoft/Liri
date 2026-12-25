@@ -18,6 +18,7 @@ const CACHE_VERSION = 1;
 const DEFAULT_MEMORY_LIMIT = 128;
 const DEFAULT_MAX_TOTAL_BYTES = 128 * 1024 * 1024;
 const DEFAULT_COMPRESS_THRESHOLD_BYTES = 64 * 1024;
+const DEFAULT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
 export interface SessionLogPersistentCacheOptions {
   maxMemory?: number;
@@ -25,6 +26,8 @@ export interface SessionLogPersistentCacheOptions {
   maxTotalBytes?: number;
   /** 序列化内容超过阈值时 gzip 落盘 */
   compressThresholdBytes?: number;
+  /** 派生缓存最大存活时间（默认 30 天，超期清理） */
+  maxAgeMs?: number;
 }
 
 interface Envelope<T> {
@@ -54,11 +57,12 @@ function safePart(value: string): string {
 export class SessionLogPersistentCache<T> {
   private readonly memory = new Map<
     string,
-    { version: string; value: T }
+    { version: string; value: T; fileName: string }
   >();
   private readonly maxMemory: number;
   private readonly maxTotalBytes: number;
   private readonly compressThresholdBytes: number;
+  private readonly maxAgeMs: number;
 
   constructor(
     private readonly rootDir: string,
@@ -68,16 +72,21 @@ export class SessionLogPersistentCache<T> {
     this.maxTotalBytes = options.maxTotalBytes ?? DEFAULT_MAX_TOTAL_BYTES;
     this.compressThresholdBytes =
       options.compressThresholdBytes ?? DEFAULT_COMPRESS_THRESHOLD_BYTES;
+    this.maxAgeMs = options.maxAgeMs ?? DEFAULT_MAX_AGE_MS;
+  }
+
+  private fileNameOf(
+    kind: string,
+    identity: SessionLogProjectionIdentity
+  ): string {
+    return `${safePart(identity.sessionId)}.${safePart(kind)}.v${CACHE_VERSION}.json`;
   }
 
   private basePath(
     kind: string,
     identity: SessionLogProjectionIdentity
   ): string {
-    return join(
-      this.rootDir,
-      `${safePart(identity.sessionId)}.${safePart(kind)}.v${CACHE_VERSION}.json`
-    );
+    return join(this.rootDir, this.fileNameOf(kind, identity));
   }
 
   private versionOf(identity: SessionLogProjectionIdentity): string {
@@ -92,6 +101,7 @@ export class SessionLogPersistentCache<T> {
     const version = this.versionOf(identity);
     const mem = this.memory.get(key);
     if (mem && mem.version === version) return mem.value;
+    const fileName = this.fileNameOf(kind, identity);
     const base = this.basePath(kind, identity);
     const candidates: Array<{ path: string; compressed: boolean }> = [
       { path: `${base}.gz`, compressed: true },
@@ -123,7 +133,7 @@ export class SessionLogPersistentCache<T> {
           });
           return undefined;
         }
-        this.remember(key, version, parsed.value as T);
+        this.remember(key, version, parsed.value as T, fileName);
         return parsed.value;
       } catch (err) {
         const code = (err as NodeJS.ErrnoException).code;
@@ -145,7 +155,8 @@ export class SessionLogPersistentCache<T> {
     value: T
   ): Promise<void> {
     const version = this.versionOf(identity);
-    this.remember(`${kind}:${identity.sessionId}`, version, value);
+    const fileName = this.fileNameOf(kind, identity);
+    this.remember(`${kind}:${identity.sessionId}`, version, value, fileName);
     const envelope: Envelope<T> = {
       version: CACHE_VERSION,
       identity,
@@ -219,19 +230,35 @@ export class SessionLogPersistentCache<T> {
     }
   }
 
-  /** 超容量时按 mtime 清理最旧缓存文件（至少保留最新一个） */
-  async prune(): Promise<void> {
+  /** 按存活时间清理过期缓存，并超容量按 mtime 清理最旧文件（至少保留最新一个） */
+  async prune(options: { maxAgeMs?: number } = {}): Promise<void> {
     try {
+      const maxAgeMs = options.maxAgeMs ?? this.maxAgeMs;
       const names = await readdir(this.rootDir);
-      const files: Array<{ path: string; mtimeMs: number; size: number }> = [];
+      const files: Array<{
+        name: string;
+        path: string;
+        mtimeMs: number;
+        size: number;
+      }> = [];
+      const now = Date.now();
       for (const name of names) {
         if (!name.endsWith('.json') && !name.endsWith('.json.gz')) continue;
         const filePath = join(this.rootDir, name);
         try {
           const st = await stat(filePath);
-          if (st.isFile()) {
-            files.push({ path: filePath, mtimeMs: st.mtimeMs, size: st.size });
+          if (!st.isFile()) continue;
+          if (maxAgeMs > 0 && now - st.mtimeMs > maxAgeMs) {
+            await unlink(filePath);
+            this.forgetByFileName(name);
+            continue;
           }
+          files.push({
+            name,
+            path: filePath,
+            mtimeMs: st.mtimeMs,
+            size: st.size,
+          });
         } catch (err) {
           logger.debug('持久化投影缓存 stat 失败，跳过', {
             file: name,
@@ -241,10 +268,13 @@ export class SessionLogPersistentCache<T> {
       }
       let total = files.reduce((sum, f) => sum + f.size, 0);
       if (total <= this.maxTotalBytes) return;
-      files.sort((a, b) => a.mtimeMs - b.mtimeMs || a.path.localeCompare(b.path));
+      files.sort(
+        (a, b) => a.mtimeMs - b.mtimeMs || a.path.localeCompare(b.path)
+      );
       for (const file of files) {
         if (total <= this.maxTotalBytes || files.length <= 1) break;
         await unlink(file.path);
+        this.forgetByFileName(file.name);
         total -= file.size;
       }
     } catch (err) {
@@ -254,9 +284,22 @@ export class SessionLogPersistentCache<T> {
     }
   }
 
-  private remember(key: string, version: string, value: T): void {
+  private forgetByFileName(name: string): void {
+    for (const [key, entry] of this.memory) {
+      if (entry.fileName === name || `${entry.fileName}.gz` === name) {
+        this.memory.delete(key);
+      }
+    }
+  }
+
+  private remember(
+    key: string,
+    version: string,
+    value: T,
+    fileName: string
+  ): void {
     this.memory.delete(key);
-    this.memory.set(key, { version, value });
+    this.memory.set(key, { version, value, fileName });
     while (this.memory.size > this.maxMemory) {
       const oldest = this.memory.keys().next().value;
       if (oldest === undefined) break;

@@ -1224,11 +1224,15 @@ export class ChatManagerImpl implements ChatManager {
    */
   private async getOrAssembleSystemPrompt(
     session: ChatSession,
-    currentMessage?: string
+    currentMessage?: string,
+    options?: {
+      ptcToolDefinitions?: readonly import('./services/context/ptcPromptSections').PtcToolDefinitionLike[];
+    }
   ): Promise<string> {
     return this._promptAssembly.getOrAssembleSystemPrompt(
       session,
-      currentMessage
+      currentMessage,
+      options
     );
   }
 

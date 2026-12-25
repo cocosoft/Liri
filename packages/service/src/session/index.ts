@@ -354,6 +354,9 @@ export { SessionLogPersistentCache } from "./kernel/SessionLogPersistentCache.js
 export {
   rankGlobalEventHits,
   paginateGlobalEventHits,
+  filterGlobalSearchSessions,
+  isArchivedGlobalSearchSession,
+  type GlobalSearchSessionLike,
   type GlobalSessionEventHit,
   type GlobalSessionEventPage,
 } from "./kernel/SessionGlobalEventSearch.js";

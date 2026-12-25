@@ -1048,6 +1048,8 @@ const zhBase = {
     codeRunCompileError: "编译错误",
     codeRunSecurityRejected: "安全拒绝",
     codeRunTimeout: "超时",
+    codeRunTruncated: "输出已截断",
+    codeRunErrorCode: "错误码",
     stackTrace: "堆栈",
     innerToolCalls: "内部工具调用（{{count}}）",
     logsCount: "日志（{{count}}）",

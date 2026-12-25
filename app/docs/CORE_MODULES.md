@@ -507,30 +507,30 @@ export ENABLE_DEBUG_MODE=true
 
 ### 概述
 
-伙伴系统（Buddy System）为终端界面提供了一个可爱的ASCII艺术伙伴。伙伴的物理特征（物种、眼睛、帽子）从用户ID确定性生成，个性特征（名字、稀有度、颜色）存储在配置中。
+伙伴系统（Buddy System）由 `packages/buddy`（app 层领域逻辑）与 Web/终端展示层（`client/src/components/Buddy`、`app/src/ui/buddy`）组成。伙伴的物理特征从 userId 确定性生成，用户可维护名字、性格与物种；成长由累计经验统一派生。
 
 ### 核心概念
 
-- **CompanionBones**：物理特征，从用户ID哈希确定性生成，包括物种、眼睛、帽子
-- **CompanionSoul**：个性特征，存储在配置中，包括名字、稀有度、颜色
-- **稀有度系统**：Common (60%), Uncommon (25%), Rare (10%), Epic (4%), Legendary (1%)
-- **18种物种**：duck, goose, blob, cat, dragon, octopus, owl, penguin, turtle, snail, ghost, axolotl, capybara, cactus, robot, rabbit, mushroom, chonk
+- **CompanionBones**：物理特征（物种、稀有度、眼睛、帽子、属性），不落盘，由 userId 哈希确定性生成；稀有度权重 Common 60% / Uncommon 25% / Rare 10% / Epic 4% / Legendary 1%
+- **CompanionSoul**：名字与性格，落盘于 `config.companion`（`name` / `soul` / `personality` / `species` / `hatchedAt`）
+- **成长真源**：`~/.pyapp/data/buddy-growth.json` 的 `experience`；`level / experience / experienceToNext` 由 `resolveBuddyLevel()` 派生（第 L 级区间长度 = L×100）
+- **梦境日志真源**：DB `dream_cycles`；`/v1/buddy/dreams` 与 `/v1/background/status` 同源映射，`buddy-dream-log.jsonl` 仅作事件审计日志
+- **18 种物种**：duck, goose, blob, cat, dragon, octopus, owl, penguin, turtle, snail, ghost, axolotl, capybara, cactus, robot, rabbit, mushroom, chonk
 
 ### 主要功能
 
-- 确定性伙伴生成（基于用户ID）
-- ASCII艺术精灵渲染（3帧动画）
-- 空闲动画（呼吸、眨眼）
-- 说话气泡
-- 抚摸反应（爱心效果）
-- 稀有度显示（星星）
-- 伙伴介绍提示词
+- 首条用户消息自动孵化（确定性命名/个性）
+- 用户资料编辑（名字 / 性格 / 物种）
+- 互动（抚摸/喂食/玩耍/对话/表扬/批评）与记忆回响
+- 梦境/任务/互动统一经验成长与实时 SSE 推送
+- 终端 ASCII 精灵渲染与 Web 伙伴页
 
 ### 使用场景
 
-- 终端UI个性化
+- 终端/Web UI 个性化
 - 用户陪伴体验
-- AI上下文增强
+- AI 上下文增强
+
 
 ## 查询引擎
 

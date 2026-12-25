@@ -253,6 +253,10 @@ export function useBatchAnalysis(
     setOpen(false);
   }, []);
 
+  const removeResult = useCallback((id: string) => {
+    setEntries((prev) => prev.filter((e) => e.id !== id));
+  }, []);
+
   const recordResult = useCallback(
     (
       item: GalleryItem,
@@ -288,5 +292,6 @@ export function useBatchAnalysis(
     reopen,
     clear,
     recordResult,
+    removeResult,
   };
 }

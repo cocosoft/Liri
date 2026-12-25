@@ -17,7 +17,7 @@ import type {
 import voiceService from '@openliri/service/services/voice';
 import { globalEventBus } from '@openliri/kernel';
 import type { EventSubscription } from '@openliri/kernel';
-import { parse, join } from 'path';
+import { parse, join, resolve, relative, isAbsolute } from 'path';
 import { sanitizeFileName } from '@openliri/service/services/file/fileNaming';
 
 const logger = getLogger('tools:tts');
@@ -254,7 +254,7 @@ export class TTSTool extends BaseTool<Record<string, unknown>> {
 
   async execute(
     input: Record<string, unknown>,
-    _context: ToolUseContext
+    context: ToolUseContext
   ): Promise<ToolResult> {
     const otel = getOTelTracing();
     return otel.wrap(
@@ -361,6 +361,23 @@ export class TTSTool extends BaseTool<Record<string, unknown>> {
                       sanitizeFileName(pathInfo.name) + pathInfo.ext
                     )
                   : sanitizeFileName(pathInfo.name) + pathInfo.ext;
+                // 路径守卫：只允许写入当前工作目录（或上下文 cwd）内
+                const workspaceRoot = resolve(
+                  context?.options?.cwd || process.cwd()
+                );
+                const targetPath = resolve(safeFilename);
+                const rel = relative(workspaceRoot, targetPath);
+                if (rel.startsWith('..') || isAbsolute(rel)) {
+                  logger.warn('TTSTool · 拒绝写入工作区外路径', {
+                    filename,
+                    workspaceRoot,
+                  });
+                  return {
+                    failureKind: 'tool_error',
+                    success: false,
+                    error: `filename must be within the workspace: ${workspaceRoot}`,
+                  };
+                }
 
                 this.isSynthesizing = true;
                 try {
@@ -386,18 +403,18 @@ export class TTSTool extends BaseTool<Record<string, unknown>> {
 
                   // 使用 fs 保存文件
                   const { writeFile } = await import('fs/promises');
-                  await writeFile(safeFilename, audioBuffer);
+                  await writeFile(targetPath, audioBuffer);
 
                   return {
                     success: true,
                     data: {
-                      filename: safeFilename,
+                      filename: targetPath,
                       voice: selectedVoice,
                       language: lang,
                       textLength: text.length,
                       audioDurationSec: Math.round(text.length / 15),
                     },
-                    output: `Speech saved to "${safeFilename}". Voice: ${selectedVoice}.`,
+                    output: `Speech saved to "${targetPath}". Voice: ${selectedVoice}.`,
                   };
                 } catch (error) {
                   const errorMsg =
@@ -405,7 +422,7 @@ export class TTSTool extends BaseTool<Record<string, unknown>> {
                   void handleError(error, {
                     module: 'tools:tts',
                     action: 'save',
-                    context: { filename: safeFilename, voice: selectedVoice },
+                    context: { filename: targetPath, voice: selectedVoice },
                   });
                   return {
                     failureKind: 'tool_error',

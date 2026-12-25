@@ -85,6 +85,7 @@ import { handleGetSessionTurnOutline } from '../session-turn-outline-handler';
 import { handleSearchSessionEvents } from '../session-event-search-handler';
 import { handleGetSessionEventTrace } from '../session-event-relations-handler';
 import { handleRevertSessionTurn } from '../session-turn-revert-handler';
+import { handleImportExternalSession } from '../session-external-import-handler';
 import {
   handleDeleteSessionAttachment,
   handleFindSessionAttachmentOwners,
@@ -603,6 +604,14 @@ async function dispatchSessionObservabilityRoutes(
         return true;
       }
     }
+  }
+  // 2026-12-25：外部 Agent 会话导入（精确匹配，须在带参路由之前）
+  if (
+    method === 'POST' &&
+    url.match(/^\/v1\/sessions\/import-external(\?.*)?$/)
+  ) {
+    await handleImportExternalSession(handlerCtx, req, res);
+    return true;
   }
   // 2026-12-25：跨会话结构化事件搜索（须在带参路由之前精确匹配）
   if (

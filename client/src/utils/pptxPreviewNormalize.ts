@@ -224,8 +224,12 @@ function applyAffineToLeaf(leaf: Element, transform: Affine): void {
   if (axisAligned) {
     const scaleX = transform.a;
     const scaleY = transform.d;
-    newWidth = Math.abs(width * scaleX);
-    newHeight = Math.abs(height * scaleY);
+    // 叶子带 90°/270° 旋转时，其本地宽高在分组坐标里映射到另一根轴：
+    // 非等比缩放必须交换 x/y 比例，否则旋转后的形状宽度/位置会偏移（如 PPT 折弯连接箭头）。
+    const rotDeg = (((leafRot / 60000) % 180) + 180) % 180;
+    const quarterTurned = Math.abs(rotDeg - 90) < 0.01;
+    newWidth = Math.abs(width * (quarterTurned ? scaleY : scaleX));
+    newHeight = Math.abs(height * (quarterTurned ? scaleX : scaleY));
     if (scaleX < 0) flipH = !flipH;
     if (scaleY < 0) flipV = !flipV;
     // 单轴镜像会把旋转方向也镜像（双轴镜像等价于 180° 旋转，不改 rot）
@@ -1340,6 +1344,7 @@ function normalizeSlideShapeXml(
     }
     const stylesMaterialized = hasTextBodies && materializeListStyle(doc, context);
     if (stylesMaterialized) changed = true;
+    if (hasTextBodies && materializeAutoNumberBullets(doc)) changed = true;
     if (
       context?.themeFonts &&
       normalizeThemeFontReferences(doc, context.themeFonts)
@@ -1749,6 +1754,118 @@ function materializeListStyle(
           changed = true;
         }
       }
+    }
+  }
+  return changed;
+}
+
+/** pptx-viewer 原生支持（Or 函数映射）的自动编号类型 */
+const NATIVE_AUTO_NUMBER_TYPES = new Set([
+  "alphaLcParenBoth",
+  "alphaLcParenR",
+  "alphaLcPeriod",
+  "alphaUcParenBoth",
+  "alphaUcParenR",
+  "alphaUcPeriod",
+  "arabicParenBoth",
+  "arabicParenR",
+  "arabicPeriod",
+  "arabic",
+  "arabicPlain",
+  "romanLcParenBoth",
+  "romanLcParenR",
+  "romanLcPeriod",
+  "romanUcParenBoth",
+  "romanUcParenR",
+  "romanUcPeriod",
+]);
+
+function circledNumberText(value: number): string | null {
+  if (value >= 1 && value <= 20) {
+    return String.fromCodePoint(0x2460 + value - 1);
+  }
+  if (value >= 21 && value <= 35) {
+    return String.fromCodePoint(0x3251 + value - 21);
+  }
+  if (value >= 36 && value <= 50) {
+    return String.fromCodePoint(0x32b1 + value - 36);
+  }
+  return null;
+}
+
+/**
+ * pptx-viewer 不支持 `a:buAutoNum` 的圈码等类型（circleNumDbPlain 等）：
+ * 会退化为 "1." 放进按 indent 计算的极窄项目符号槽里，既丢编号又挤乱行高。
+ * 这里把这类自动编号直接具体化为段落首个 run 文本（①②③…），并移除自动编号。
+ */
+function materializeAutoNumberBullets(doc: Document): boolean {
+  let changed = false;
+  for (const txBody of Array.from(
+    doc.getElementsByTagNameNS("*", "txBody"),
+  )) {
+    const counters = new Map<number, { type: string; next: number }>();
+    for (const paragraph of Array.from(txBody.children)) {
+      if (paragraph.localName !== "p") continue;
+      const pPr = xmlLocalChild(paragraph, "pPr");
+      if (!pPr) continue;
+      const levelRaw = Number(xmlAttr(pPr, "lvl") ?? "0");
+      const level = Number.isFinite(levelRaw) && levelRaw >= 0 ? levelRaw : 0;
+      const buAutoNum = xmlLocalChild(pPr, "buAutoNum");
+      if (!buAutoNum) {
+        for (const key of Array.from(counters.keys())) {
+          if (key >= level) counters.delete(key);
+        }
+        continue;
+      }
+      const type = xmlAttr(buAutoNum, "type") ?? "arabicPeriod";
+      if (NATIVE_AUTO_NUMBER_TYPES.has(type)) {
+        counters.delete(level);
+        continue;
+      }
+      if (!/^circleNum/i.test(type)) continue;
+      let counter = counters.get(level);
+      if (!counter || counter.type !== type) {
+        const startAt = Number(xmlAttr(buAutoNum, "startAt") ?? "1");
+        counter = {
+          type,
+          next: Number.isFinite(startAt) && startAt > 0 ? startAt : 1,
+        };
+        counters.set(level, counter);
+      }
+      const value = counter.next++;
+      const prefix = circledNumberText(value);
+      if (!prefix) continue;
+      const firstRun = Array.from(paragraph.children).find(
+        (child) => child.localName === "r" || child.localName === "fld",
+      );
+      const rPrSource =
+        (firstRun ? xmlLocalChild(firstRun, "rPr") : undefined) ??
+        xmlLocalChild(paragraph, "endParaRPr");
+      const run = doc.createElementNS(
+        paragraph.namespaceURI ?? "",
+        prefixedTagName(paragraph, "r"),
+      );
+      if (rPrSource) run.appendChild(cloneSourceIntoDoc(doc, rPrSource));
+      const text = doc.createElementNS(
+        paragraph.namespaceURI ?? "",
+        prefixedTagName(paragraph, "t"),
+      );
+      text.textContent = prefix;
+      run.appendChild(text);
+      const anchor =
+        firstRun ?? xmlLocalChild(paragraph, "endParaRPr") ?? null;
+      paragraph.insertBefore(run, anchor);
+      const buNone = doc.createElementNS(
+        pPr.namespaceURI ?? "",
+        prefixedTagName(pPr, "buNone"),
+      );
+      const buFont = xmlLocalChild(pPr, "buFont");
+      pPr.replaceChild(buNone, buAutoNum);
+      if (buFont) pPr.removeChild(buFont);
+      // 编号已并入正文，去掉悬挂缩进避免 pptx-viewer 计算额外缩进
+      if (xmlAttr(pPr, "indent") !== undefined) pPr.removeAttribute("indent");
+      if (xmlAttr(pPr, "marL") !== undefined) pPr.removeAttribute("marL");
+      changed = true;
     }
   }
   return changed;
@@ -2457,6 +2574,122 @@ function resolveDefaultFontSizeForPart(
   return size;
 }
 
+const SLIDE_NUMBER_TOKEN = "@@LIRI_SLIDE_NUMBER@@";
+
+/**
+ * pptx-viewer 只按页渲染幻灯片自身 XML；页码字段（`a:fld type="slidenum"`）常放在
+ * 版式（layout）里由该版式所有页共用，且无缓存文字时会被忽略。
+ * 这里把版式里的页码形状做成带占位符的模板，逐页注入到幻灯片 spTree 并按页序填数字。
+ */
+function buildLayoutSlideNumberTemplate(
+  files: Record<string, Uint8Array>,
+  layoutPath: string,
+  masterPath: string | undefined,
+  cache: Map<string, string | undefined>,
+): string | undefined {
+  if (cache.has(layoutPath)) return cache.get(layoutPath);
+  const layoutBytes = files[layoutPath];
+  if (!layoutBytes) {
+    cache.set(layoutPath, undefined);
+    return undefined;
+  }
+  const layoutXml = strFromU8(layoutBytes);
+  if (!/type="slidenum"/.test(layoutXml)) {
+    cache.set(layoutPath, undefined);
+    return undefined;
+  }
+  const layoutDoc = new DOMParser().parseFromString(
+    layoutXml,
+    "application/xml",
+  );
+  if (layoutDoc.getElementsByTagName("parsererror").length > 0) {
+    cache.set(layoutPath, undefined);
+    return undefined;
+  }
+  let masterXfrm: Element | undefined;
+  if (masterPath && files[masterPath]) {
+    const masterDoc = new DOMParser().parseFromString(
+      strFromU8(files[masterPath]!),
+      "application/xml",
+    );
+    for (const sp of Array.from(
+      masterDoc.getElementsByTagNameNS("*", "sp"),
+    )) {
+      const ph = Array.from(sp.getElementsByTagNameNS("*", "ph")).find(
+        (el) => xmlAttr(el, "type") === "sldNum",
+      );
+      if (!ph) continue;
+      const spPr = xmlLocalChild(sp, "spPr");
+      const xfrm = spPr ? xmlLocalChild(spPr, "xfrm") : undefined;
+      if (xfrm) masterXfrm = xfrm;
+      break;
+    }
+  }
+  const serialized: string[] = [];
+  const serializer = new XMLSerializer();
+  for (const sp of Array.from(layoutDoc.getElementsByTagNameNS("*", "sp"))) {
+    const fld = Array.from(sp.getElementsByTagNameNS("*", "fld")).find(
+      (el) => xmlAttr(el, "type") === "slidenum",
+    );
+    if (!fld) continue;
+    const clone = sp.cloneNode(true) as Element;
+    const cloneFld = Array.from(
+      clone.getElementsByTagNameNS("*", "fld"),
+    ).find((el) => xmlAttr(el, "type") === "slidenum");
+    if (!cloneFld || !cloneFld.parentNode) continue;
+    const ns = cloneFld.namespaceURI ?? "";
+    const run = ns
+      ? cloneFld.ownerDocument.createElementNS(ns, "a:r")
+      : cloneFld.ownerDocument.createElement("a:r");
+    const rPr = xmlLocalChild(cloneFld, "rPr");
+    if (rPr) run.appendChild(rPr.cloneNode(true));
+    const t = ns
+      ? cloneFld.ownerDocument.createElementNS(ns, "a:t")
+      : cloneFld.ownerDocument.createElement("a:t");
+    t.textContent = SLIDE_NUMBER_TOKEN;
+    run.appendChild(t);
+    cloneFld.parentNode.replaceChild(run, cloneFld);
+    const spPr = xmlLocalChild(clone, "spPr");
+    if (spPr && !xmlLocalChild(spPr, "xfrm") && masterXfrm) {
+      spPr.appendChild(cloneSourceIntoDoc(clone.ownerDocument, masterXfrm));
+    }
+    // 去掉占位符标记，作为普通文本框渲染，避免依赖版式占位符匹配
+    const ph = clone.getElementsByTagNameNS("*", "ph")[0];
+    if (ph?.parentNode) ph.parentNode.removeChild(ph);
+    serialized.push(serializer.serializeToString(clone));
+  }
+  const template = serialized.length > 0 ? serialized.join("") : undefined;
+  cache.set(layoutPath, template);
+  return template;
+}
+
+function injectInheritedSlideNumbers(
+  slideXml: string,
+  files: Record<string, Uint8Array>,
+  slidePart: string,
+  slideNumber: number,
+  cache: Map<string, string | undefined>,
+): string {
+  if (slideNumber <= 0 || /type="slidenum"/.test(slideXml)) return slideXml;
+  const layoutPath = findRelatedPart(files, slidePart, "/slideLayout");
+  if (!layoutPath) return slideXml;
+  const masterPath = findRelatedPart(files, layoutPath, "/slideMaster");
+  const template = buildLayoutSlideNumberTemplate(
+    files,
+    layoutPath,
+    masterPath,
+    cache,
+  );
+  if (!template) return slideXml;
+  const closing = slideXml.search(/<\/(?:[\w-]+:)?spTree>/);
+  if (closing < 0) return slideXml;
+  return (
+    slideXml.slice(0, closing) +
+    template.split(SLIDE_NUMBER_TOKEN).join(String(slideNumber)) +
+    slideXml.slice(closing)
+  );
+}
+
 function findRelatedPart(
   files: Record<string, Uint8Array>,
   partPath: string,
@@ -2504,6 +2737,8 @@ export function preparePptxForPreview(
     string,
     PlaceholderTextStyles | undefined
   >();
+  // 版式级页码模板（含 @@LIRI_SLIDE_NUMBER@@ 占位符），避免逐页重复解析
+  const slideNumberTemplateCache = new Map<string, string | undefined>();
   const resolvePlaceholderTextStylesForPart = (
     partPath: string,
   ): PlaceholderTextStyles | undefined => {
@@ -2555,7 +2790,20 @@ export function preparePptxForPreview(
         relsBytes ? strFromU8(relsBytes) : undefined,
         name,
       );
-      const updated = normalizeSlideShapeXml(text, {
+      const slideNumber = /^ppt\/slides\/[^/]+\.xml$/i.test(name)
+        ? (slideOrder.get(name) ?? -1) + 1
+        : undefined;
+      const withSlideNumbers =
+        slideNumber !== undefined
+          ? injectInheritedSlideNumbers(
+              text,
+              files,
+              name,
+              slideNumber,
+              slideNumberTemplateCache,
+            )
+          : text;
+      const updated = normalizeSlideShapeXml(withSlideNumbers, {
         resolveTarget: (rid) => relationships.get(rid),
         getFileText: (path) => {
           const bytes = files[path];
@@ -2563,9 +2811,7 @@ export function preparePptxForPreview(
         },
         themeColors: resolveThemeColorsForPart(files, name, themeCache),
         themeFonts: resolveThemeFontsForPart(files, name, themeFontCache),
-        slideNumber: /^ppt\/slides\/[^/]+\.xml$/i.test(name)
-          ? (slideOrder.get(name) ?? -1) + 1
-          : undefined,
+        slideNumber,
         defaultFontSize: resolveDefaultFontSizeForPart(
           files,
           name,

@@ -26,6 +26,7 @@ import { generateWrapperScript } from './wrapper';
 import { CodeRunnerBridge } from './RuntimeBridge';
 import { resolveBunRuntime, bunRuntimeUnavailableResult } from './bunRuntime';
 import { PTC_INSPECT_LIMIT_CHARS, PTC_SURFACE_FILE } from './ptcProtocol';
+import { DEFAULT_CODE_RUN_MAX_RSS_MB, readChildRssKb } from './memoryGuard';
 import type { CodeRunResult } from './types';
 
 const logger = getLogger('tools:CodeRunner:runner');
@@ -62,6 +63,8 @@ export interface CodeRunnerExecOptions {
   runtimePath?: string;
   /** PTC：pinned 工具名（存在则 wrapper 暴露 tools.* 并启用 inspect/auto-done） */
   ptc?: { toolNames: string[] };
+  /** 子进程 RSS 上限（MB；null/0 = 关闭；缺省 512） */
+  maxRssMb?: number | null;
   /** 临时目录根（默认 resolveTempDir()/code-mode） */
   tempRoot?: string;
 }
@@ -78,6 +81,12 @@ export interface RpcChildOptions {
   bridge: CodeRunnerBridge;
   timeoutMs?: number;
   signal?: AbortSignal;
+  /** 子进程 RSS 上限（MB；null/0 = 关闭；缺省 512） */
+  maxRssMb?: number | null;
+  /** RSS 轮询间隔（ms；测试注入） */
+  rssPollIntervalMs?: number;
+  /** RSS 读取器（测试注入） */
+  readChildRssMb?: (pid: number) => Promise<number | null>;
 }
 
 /**
@@ -136,6 +145,8 @@ export async function runRpcChildProcess(
     let killTimer: ReturnType<typeof setTimeout> | undefined;
     let exitWatchdog: ReturnType<typeof setInterval> | undefined;
     let forceSettleTimer: ReturnType<typeof setTimeout> | undefined;
+    let rssPollTimer: ReturnType<typeof setInterval> | undefined;
+    let rssPollInFlight = false;
     let abortListener: (() => void) | undefined;
 
     const settle = (status: CodeRunResult['status'], error?: string): void => {
@@ -144,6 +155,7 @@ export async function runRpcChildProcess(
       if (killTimer) clearTimeout(killTimer);
       if (exitWatchdog) clearInterval(exitWatchdog);
       if (forceSettleTimer) clearTimeout(forceSettleTimer);
+      if (rssPollTimer) clearInterval(rssPollTimer);
       if (abortListener)
         opts.signal?.removeEventListener('abort', abortListener);
       twoPhaseKill(child);
@@ -183,6 +195,49 @@ export async function runRpcChildProcess(
       } else {
         opts.signal.addEventListener('abort', abortListener, { once: true });
       }
+    }
+
+    // Phase 3：子进程 RSS 硬上限（超限两阶段 kill；探测失败不误杀）
+    const maxRssMb =
+      opts.maxRssMb === undefined ? DEFAULT_CODE_RUN_MAX_RSS_MB : opts.maxRssMb;
+    if (
+      !settled &&
+      typeof maxRssMb === 'number' &&
+      maxRssMb > 0 &&
+      typeof child.pid === 'number' &&
+      child.pid > 0
+    ) {
+      const pid = child.pid;
+      const reader = opts.readChildRssMb ?? ((p: number) => readChildRssKb(p));
+      const interval = Math.max(10, opts.rssPollIntervalMs ?? 1000);
+      rssPollTimer = setInterval(() => {
+        if (settled || rssPollInFlight) return;
+        rssPollInFlight = true;
+        void reader(pid)
+          .then((rssKb) => {
+            if (settled || rssKb === null || rssKb === undefined) return;
+            const rssMb = rssKb / 1024;
+            if (rssMb > maxRssMb) {
+              errorCode = 'MEMORY_LIMIT_EXCEEDED';
+              structuredError = {
+                type: 'MemoryLimitExceeded',
+                message: `code_run memory ${Math.round(rssMb)}MB exceeded limit ${maxRssMb}MB`,
+              };
+              logger.warn('code_run memory limit exceeded', {
+                rssMb: Math.round(rssMb),
+                limitMb: maxRssMb,
+              });
+              settle(
+                'failed',
+                `[MEMORY_LIMIT_EXCEEDED] ${structuredError.message}`
+              );
+            }
+          })
+          .finally(() => {
+            rssPollInFlight = false;
+          });
+      }, interval);
+      rssPollTimer.unref?.();
     }
 
     /**
@@ -308,6 +363,17 @@ export async function runRpcChildProcess(
               settle('failed', `[SUB_CALL_LIMIT_EXCEEDED] ${message}`);
               return;
             }
+            // 工作区切换 ⇒ 立即中止程序（不再把结果写回脚本）
+            if (subcallOutcome?.errorCode === 'WORKSPACE_CHANGED') {
+              errorCode = 'WORKSPACE_CHANGED';
+              const message =
+                typeof subcallOutcome.error === 'string'
+                  ? subcallOutcome.error
+                  : 'session workspace changed';
+              structuredError = { type: 'WorkspaceChanged', message };
+              settle('canceled', `[WORKSPACE_CHANGED] ${message}`);
+              return;
+            }
           }
 
           child.stdin?.write(JSON.stringify(response) + '\n');
@@ -378,6 +444,7 @@ export async function runCodeRunner(
     bridge: opts.bridge,
     timeoutMs: opts.timeoutMs,
     signal: opts.signal,
+    maxRssMb: opts.maxRssMb,
   });
 }
 

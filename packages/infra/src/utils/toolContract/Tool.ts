@@ -396,6 +396,14 @@ export interface ToolUseContext {
    */
   visibleToolNames?: readonly string[];
   /**
+   * PTC（Phase 3）：顶层执行开始时的会话工作区快照。子调用前与会话当前
+   * path/roots 比对，切换即返回 `WORKSPACE_CHANGED` 并中止程序。
+   */
+  workspaceSnapshot?: {
+    workspacePath?: string;
+    workspaceRoots: readonly string[];
+  };
+  /**
    * A2-a（2026-10-18）：可选的工具策略上下文。
    *
    * 形状与 `tools/policy/ToolPolicy#PolicyContext` 对齐（本层为 infra，不能反向 import app）。

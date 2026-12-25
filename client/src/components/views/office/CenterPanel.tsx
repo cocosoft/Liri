@@ -18,6 +18,7 @@ import { handleClientError } from "../../../utils/handleError";
 import { fillOfficeChatInput } from "./officeChatInput";
 import { downloadOfficeDoc } from "./officeDownload";
 import { OfficeExportMenu } from "./OfficeExportMenu";
+import { OfficeEditMenu } from "./OfficeEditMenu";
 import { OfficePrintView } from "./OfficePrintView";
 import { OfficeUndoHistoryMenu } from "./OfficeUndoHistoryMenu";
 import { officeApi } from "../../../services/officeApi";
@@ -567,6 +568,7 @@ export function CenterPanel() {
                   />
                 </>
               )}
+            {selectedFile && <OfficeEditMenu fileName={selectedFile.name} />}
             {selectedFile && (
               <OfficeExportMenu
                 fileName={selectedFile.name}

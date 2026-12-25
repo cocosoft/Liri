@@ -3,10 +3,10 @@
 > **GENERATED FILE — DO NOT EDIT**
 > 来源：客户端 `client/src/services/endpoints.ts` + 后端 `app/src/infrastructure/http/handlers/routes/` 与 `app/src/ai/ModelManagementAPI.ts`
 > 重新生成：`cd app && bun run docs:gen` ｜ 校验：`cd app && bun run docs:check`
-> 客户端端点：**453** ｜ 后端路径：**568**
+> 客户端端点：**456** ｜ 后端路径：**569**
 > 注意：路径参数统一归一为 `:p`；方法提取为静态启发式（缺失标记为 —），契约细节仍以 `api-spec.md` 人工契约为准。
 
-## 客户端端点（453）
+## 客户端端点（456）
 
 | key | 路径 |
 |---|---|
@@ -335,6 +335,9 @@
 | `session.sessionAttachment` | `/v1/sessions/%3Ap/attachments/undefined/undefined` |
 | `session.eventsExport` | `/v1/sessions/%3Ap/events/export` |
 | `session.eventTrace` | `/v1/sessions/%3Ap/events/undefined/trace` |
+| `session.inputQueueReorder` | `/v1/sessions/%3Ap/input-queue/reorder` |
+| `session.inputQueueItem` | `/v1/sessions/%3Ap/input-queue/undefined` |
+| `session.inputQueueStart` | `/v1/sessions/%3Ap/input-queue/undefined/start` |
 | `session.messagesEncoded` | `/v1/sessions/%3Ap/messages` |
 | `session.messagesTruncateEncoded` | `/v1/sessions/%3Ap/messages/truncate` |
 | `session.messageBlocks` | `/v1/sessions/%3Ap/messages/undefined/blocks` |
@@ -464,7 +467,7 @@
 | `workspace.teamMemberById` | `/v1/workspaces/:p/teams/undefined/members/undefined` |
 | `workspace.teamMemberRole` | `/v1/workspaces/:p/teams/undefined/members/undefined/role` |
 
-## 后端路由（568）
+## 后端路由（569）
 
 | 路径 | 方法 | 路由来源 |
 |---|---|---|
@@ -853,6 +856,7 @@
 | `/v1/sessions/:p/events/search:p` | — | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
 | `/v1/sessions/:p/fork` | `POST` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
 | `/v1/sessions/:p/input-queue` | `GET` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
+| `/v1/sessions/:p/input-queue/reorder` | — | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
 | `/v1/sessions/:p/lineage` | `GET` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
 | `/v1/sessions/:p/memory` | `GET` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
 | `/v1/sessions/:p/messages` | `GET`, `POST` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |

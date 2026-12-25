@@ -109,6 +109,22 @@
       "types": "./src/knowledge/evidence/EvidenceLocator.ts",
       "import": "./src/knowledge/evidence/EvidenceLocator.ts"
     },
+    "./faq/faqRows": {
+      "types": "./src/knowledge/faq/faqRows.ts",
+      "import": "./src/knowledge/faq/faqRows.ts"
+    },
+    "./faq/faqRows.js": {
+      "types": "./src/knowledge/faq/faqRows.ts",
+      "import": "./src/knowledge/faq/faqRows.ts"
+    },
+    "./faq/faqSchema": {
+      "types": "./src/knowledge/faq/faqSchema.ts",
+      "import": "./src/knowledge/faq/faqSchema.ts"
+    },
+    "./faq/faqSchema.js": {
+      "types": "./src/knowledge/faq/faqSchema.ts",
+      "import": "./src/knowledge/faq/faqSchema.ts"
+    },
     "./faq/FAQService": {
       "types": "./src/knowledge/faq/FAQService.ts",
       "import": "./src/knowledge/faq/FAQService.ts"

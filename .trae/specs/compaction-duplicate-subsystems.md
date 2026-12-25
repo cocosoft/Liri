@@ -1,7 +1,7 @@
 # 压缩子系统重复并存 —— 核查立项
 
 > 版本 1.1 ｜ 创建 2026-09-28 ｜ 核查 2026-09-28 ｜ 状态：**已核查 —— 结论：两套是「分工」非双轨（不下线）；后续动作为「重命名 + 边界互指声明」**
-> 来源：[`liri-optimization-plan-20260926.md`](./liri-optimization-plan-20260926.md) 的 **P1-3** 取证时发现（用户裁定"立项核查"）。
+> 来源：`liri-optimization-plan-20260926.md` 的 **P1-3** 取证时发现（用户裁定"立项核查"）。
 > 台账登记：`dev_docs/error_repairs/预存错误与待处理问题.md` **D-6-c**。
 > **路径变更（2026-10-01 D-217）**：B 侧 `services/compact/` 已**改归 app 层**至 `compaction/`（分层倒挂治理，见 [`layer-inversion-service-app-app-ui.md`](./layer-inversion-service-app-app-ui.md) §3.5 D-217）；本文件内路径已同步更新，`services/compact` 仅作历史沿革指代。
 
@@ -84,19 +84,19 @@
 
 **后续动作（2026-09-28 复核后修正）**：
 
-1. ✅ **边界互指声明 —— 已落地**：A 侧 [`context/compaction/CompactionOrchestrator.ts`](../app/src/context/compaction/CompactionOrchestrator.ts) 头注释、B 侧 [`compaction/AutoCompactService.ts`](../app/src/compaction/AutoCompactService.ts) 顶部注释，**各含**"分工 + 互指 + 改动前先读本 §7"（两处均为**活的门面**：前者在主链路、后者在会话级路径）。
+1. ✅ **边界互指声明 —— 已落地**：A 侧 [`context/compaction/CompactionOrchestrator.ts`](../../app/src/context/compaction/CompactionOrchestrator.ts) 头注释、B 侧 [`compaction/AutoCompactService.ts`](../../packages/compaction/src/compaction/AutoCompactService.ts) 顶部注释，**各含**"分工 + 互指 + 改动前先读本 §7"（两处均为**活的门面**：前者在主链路、后者在会话级路径）。
 
 2. ✅ **「重命名」经取证修正为「删除死代码」—— 已执行（2026-09-28，用户裁定方案 A）**：
-   - 已删 [`compaction/CompactOrchestrator.ts`](../app/src/compaction/CompactOrchestrator.ts)（**仅桶导出**）与
-     [`compaction/strategies/SnipCompactStrategy.ts`](../app/src/compaction/strategies/SnipCompactStrategy.ts)（**完全孤立**，连桶导出都没有）；
-   - 同步清理 [`index.ts`](../app/src/compaction/index.ts) 的 **3 项导出**（`CompactOrchestrator` / `CompactRecord` / `CompactOrchestratorOptions`）；
+   - 已删 `compaction/CompactOrchestrator.ts`（**仅桶导出**）与
+     `compaction/strategies/SnipCompactStrategy.ts`（**完全孤立**，连桶导出都没有）；
+   - 同步清理 [`index.ts`](../../packages/compaction/src/compaction/index.ts) 的 **3 项导出**（`CompactOrchestrator` / `CompactRecord` / `CompactOrchestratorOptions`）；
    - **验收**：`typecheck` **0**（⇒ 证实这 3 个导出**确无外部消费者**，删除安全）· `eslint` **0** · `prettier` ✓ · 相关 4 测试 **21 pass / 0 fail** · `lint:arch` **0 错 1 警**（**检查文件 3681 → 3679**、**豁免 396 → 395**，与删除 2 文件一致；**未新增违规**）。
 
-   · ~~保留不动~~：[`microCompact.ts`](../app/src/compaction/microCompact.ts) 当时判为"**部分活**"（`resetMicrocompactState` 经 `postCompactCleanup` 被调）—— 但该调用只是"**重置微压缩自身状态**"，随微压缩整体死亡即失去意义 ⇒ **已在下条一并清理**。
+   · ~~保留不动~~：`microCompact.ts` 当时判为"**部分活**"（`resetMicrocompactState` 经 `postCompactCleanup` 被调）—— 但该调用只是"**重置微压缩自身状态**"，随微压缩整体死亡即失去意义 ⇒ **已在下条一并清理**。
    · ✅ **随之而来的孤儿链已一并清理（2026-09-28，用户指令）**：`microCompact.ts` 的 `microcompactMessages` 只是**入口** —— 其下游 `evaluateTimeBasedTrigger` / `TIME_BASED_MC_CLEARED_MESSAGE` / `MicrocompactResult` / `PendingCacheEdits` 与全部私有工具函数**互链且无外部消费者**；而 `timeBasedMCConfig.ts` 的**唯一消费者**就是 `microCompact.ts` ⇒ 该链条等价于**整模块死亡**。故一并处理：
    - **删** `microCompact.ts` + `timeBasedMCConfig.ts`（**2 个文件**）；
-   - 清理 [`index.ts`](../app/src/compaction/index.ts) 的 **7 项导出**（`microcompactMessages` / `evaluateTimeBasedTrigger` / `TIME_BASED_MC_CLEARED_MESSAGE` / `resetMicrocompactState` / `MicrocompactResult` / `PendingCacheEdits` / `getTimeBasedMCConfig` + `TimeBasedMCConfig`）；
-   - 移除 [`postCompactCleanup.ts`](../app/src/compaction/postCompactCleanup.ts) 对 `resetMicrocompactState()` 的调用（微压缩已不存在 ⇒ **无状态可重置**；理由已写入该文件注释，并更正其原先"不删除现有代码"的措辞）。
+   - 清理 [`index.ts`](../../packages/compaction/src/compaction/index.ts) 的 **7 项导出**（`microcompactMessages` / `evaluateTimeBasedTrigger` / `TIME_BASED_MC_CLEARED_MESSAGE` / `resetMicrocompactState` / `MicrocompactResult` / `PendingCacheEdits` / `getTimeBasedMCConfig` + `TimeBasedMCConfig`）；
+   - 移除 [`postCompactCleanup.ts`](../../packages/compaction/src/compaction/postCompactCleanup.ts) 对 `resetMicrocompactState()` 的调用（微压缩已不存在 ⇒ **无状态可重置**；理由已写入该文件注释，并更正其原先"不删除现有代码"的措辞）。
    - **验收**：`typecheck` **0** · `eslint` **0** · `prettier` ✓ · 相关 4 测试 **21 pass / 0 fail** · `lint:arch` **0 错 1 警**（**检查文件 3679 → 3677**，与再删 2 文件一致）。
 
 3. ✅ **`compaction` 纳入 `BudgetPolicy` 登记面**（P1-3 的 d 项 / D-6-b）—— **已收口（2026-11-18）**：新增

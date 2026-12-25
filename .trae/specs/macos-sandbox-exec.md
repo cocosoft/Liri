@@ -24,12 +24,12 @@
 
 | 环节 | 现状 | 证据 |
 |---|---|---|
-| 配置 | `sandbox.landlock.{enabled,failClosed,bashEnabled,bashExtraWritablePaths}`；`bashEnabled` 默认 `false` | [config.ts:48-75](../../app/src/sandbox/landlock/config.ts#L48-L75) |
-| bash 门禁 | `master-off` → plain；`switch-off` → plain；`platform !== 'linux'` → **refuse**；能力不可用 → **refuse** | [bashLandlockExec.ts:244-288](../../app/src/tools/bash/bashLandlockExec.ts#L244-L288) |
-| bash 能力探测 | 仅 `platform === 'linux'` 才调 `LandlockDetector.detect()`，其余 `capability = null` | [bashLandlockExec.ts:508-517](../../app/src/tools/bash/bashLandlockExec.ts#L508-L517) |
-| bash 执行分支 | `plain` / `refuse` / 默认（Landlock helper）三分支 | [bashLandlockExec.ts:526-561](../../app/src/tools/bash/bashLandlockExec.ts#L526-L561) |
-| code_run | `runCodeRunnerWithLandlock()`，不可用 ⇒ 跨平台执行器（`failClosed=false` 时降级） | [LinuxSandboxRunner.ts:192,293](../../app/src/tools/CodeRunner/LinuxSandboxRunner.ts#L192) |
-| 执行信号 | `mode: 'landlock' \| 'none'`，`platform === 'linux' && available ? 'landlock' : 'none'` | [sandboxExecutionSignal.ts:127](../../app/src/sandbox/sandboxExecutionSignal.ts#L127) |
+| 配置 | `sandbox.landlock.{enabled,failClosed,bashEnabled,bashExtraWritablePaths}`；`bashEnabled` 默认 `false` | [config.ts:48-75](../../packages/sandbox/src/sandbox/landlock/config.ts#L48-L75) |
+| bash 门禁 | `master-off` → plain；`switch-off` → plain；`platform !== 'linux'` → **refuse**；能力不可用 → **refuse** | [bashLandlockExec.ts:244-288](../../packages/tool-runtime/src/tool-runtime/bash/bashLandlockExec.ts#L244-L288) |
+| bash 能力探测 | 仅 `platform === 'linux'` 才调 `LandlockDetector.detect()`，其余 `capability = null` | [bashLandlockExec.ts:508-517](../../packages/tool-runtime/src/tool-runtime/bash/bashLandlockExec.ts#L508-L517) |
+| bash 执行分支 | `plain` / `refuse` / 默认（Landlock helper）三分支 | [bashLandlockExec.ts:526-561](../../packages/tool-runtime/src/tool-runtime/bash/bashLandlockExec.ts#L526-L561) |
+| code_run | `runCodeRunnerWithLandlock()`，不可用 ⇒ 跨平台执行器（`failClosed=false` 时降级） | [LinuxSandboxRunner.ts:192,293](../../packages/tool-code/src/tool-code/CodeRunner/LinuxSandboxRunner.ts#L192) |
+| 执行信号 | `mode: 'landlock' \| 'none'`，`platform === 'linux' && available ? 'landlock' : 'none'` | [sandboxExecutionSignal.ts:127](../../packages/sandbox/src/sandbox/sandboxExecutionSignal.ts#L127) |
 | 进程树回收 / 输出上限 | 已有可复用实现 | `sandbox/utils/killProcessTree.ts` · `sandbox/utils/TimeoutController.ts` |
 
 ---
@@ -75,7 +75,7 @@
 **决策**：复用 `sandbox.landlock.{enabled,bashEnabled,bashExtraWritablePaths}`，**不改键名、不改默认值**。
 
 理由：
-1. 这两个键在文档里的语义是「OS 级沙箱总开关 / 让 bash 也进 OS 沙箱域」，并非"仅 Landlock"（[config.ts:26-35](../../app/src/sandbox/landlock/config.ts#L26-L35)）；
+1. 这两个键在文档里的语义是「OS 级沙箱总开关 / 让 bash 也进 OS 沙箱域」，并非"仅 Landlock"（[config.ts:26-35](../../packages/sandbox/src/sandbox/landlock/config.ts#L26-L35)）；
 2. 新增 `sandbox.macos.*` 会让同一语义出现两套开关（双轨），且用户需要翻两个地方；
 3. 改键名属破坏性配置变更，收益仅"名字好听"。
 
@@ -120,7 +120,7 @@
 
 | 限制 | 事实与影响 | 为什么不现在修 |
 |---|---|---|
-| **执行信号不报 `sandbox-exec`** | `SandboxExecutionMode` 只有 `landlock/container/ssh/pty/none`（[Tool.ts:108-112](../../app/src/utils/toolContract/Tool.ts#L108-L112)）；`resolveSandboxExecutionSignal` 的缺省推导只看 Landlock（[sandboxExecutionSignal.ts:122-128](../../app/src/sandbox/sandboxExecutionSignal.ts#L122-L128)）⇒ macOS 真受限时工具结果里仍是 `mode='none'` | 该信号在**权限判定之前**构造（[ToolExecutionService.ts:783](../../app/src/chat/services/ToolExecutionService.ts#L783)），此时尚未执行、拿不到实际门控结果；要做到"本次真走了 sandbox-exec"需两阶段回填，改动面大于收益。**2026-11-27 部分补足**：新增 `shellWriteIsolation`（`landlock` / `sandbox-exec` / `windows-low-il` / `none`），状态页与启动日志已能如实显示后端；**`mode` 仍不变**（它是豁免 S1 的判据，改它会放宽审批）；能力细节见 `posture.capabilities`（`available` / `reasonCode='sandbox-exec-missing'` 等） |
+| **执行信号不报 `sandbox-exec`** | `SandboxExecutionMode` 只有 `landlock/container/ssh/pty/none`（[Tool.ts:108-112](../../packages/infra/src/utils/toolContract/Tool.ts#L108-L112)）；`resolveSandboxExecutionSignal` 的缺省推导只看 Landlock（[sandboxExecutionSignal.ts:122-128](../../packages/sandbox/src/sandbox/sandboxExecutionSignal.ts#L122-L128)）⇒ macOS 真受限时工具结果里仍是 `mode='none'` | 该信号在**权限判定之前**构造（[ToolExecutionService.ts:783](../../app/src/chat/services/ToolExecutionService.ts#L783)），此时尚未执行、拿不到实际门控结果；要做到"本次真走了 sandbox-exec"需两阶段回填，改动面大于收益。**2026-11-27 部分补足**：新增 `shellWriteIsolation`（`landlock` / `sandbox-exec` / `windows-low-il` / `none`），状态页与启动日志已能如实显示后端；**`mode` 仍不变**（它是豁免 S1 的判据，改它会放宽审批）；能力细节见 `posture.capabilities`（`available` / `reasonCode='sandbox-exec-missing'` 等） |
 | 安全影响：**无** | `resolveSandboxExemption` 对 `RiskClass.SHELL` 一律 `shell-unprovable`；文件类还必须 `fileIoIsolated===true`（只来自 container/ssh 工作区）⇒ 信号不报 macOS **不会**放宽任何审批 | — |
 | **`/v1/sandbox/status` 不含 macOS 能力字段** | 该端点的读取面是 kernel SPI 端口投影（[spiWiring.ts:509-518](../../app/src/entrypoints/spiWiring.ts#L509-L518)），增加字段要动 kernel 端口契约 + `lint:kernel-api` | 属可观测性增强，不影响运行时行为 |
 | 既有的同类不精确（非本次引入） | Landlock 侧同样按**能力**而非**本次调用**推导：`enabled=true` 但 `bashEnabled=false` 时 bash 实际走 plain，信号仍报 `landlock` | 同一根因；修则两侧一起改（两阶段回填） |

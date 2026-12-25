@@ -299,6 +299,6 @@ Phase 0–2 已完成首版落地（后续按实际运行继续收敛存量基�
 - **自证测试**：`app/tests/scripts/docDrift.test.ts`（链接/命令/基线差分/Tauri 解析/配置/工具/README 树合成违规夹具；含工具覆盖度棘轮负向用例）。
 - **Phase 2 收敛**：
   - 修复活跃文档中的过时脚本名（清理缓存/配置校验/迁移/打包/依赖检查等）为现行 `bun pm cache rm`、`modules:migrate`/`modules:validate`、`test:coverage`、`lint:arch`、`typecheck` 等；并修复最后 3 条历史 spec 中的失效命令（benchmark 脚本迁至 `app/tests/knowledge/`、`security-scan` 实际脚本、旧 `verify:docs` → `lint:doc-alias`）；`lint:doc-commands` 基线从 15 清零为 0。
-  - `lint:doc-tools` 增加工具文档覆盖度棘轮：存量 62 个未在 `TOOLS.md` 建标题的工具登记基线，新增工具未写文档直接阻断（当前覆盖 20/82）。
-  - `lint:doc-links` 基线仍为 `.trae/specs` 历史归档断链 198 条（活跃文档 0 断链），需按 owner 逐步清零；生成物不设基线。
+  - `lint:doc-tools` 增加工具文档覆盖度棘轮：按 `app/prompts/zh-CN/tool-descriptions.json` 为其余 62 个内置工具在 `TOOLS.md` 补齐标题/摘要，覆盖度达 82/82，基线清零；新增工具未写文档仍直接阻断。
+  - `lint:doc-links` 历史 `.trae/specs` 断链 198 条清零：140 条按唯一文件名重定向、26 条按路径后缀评分重定向、10 条修复相对前缀（含 dev_docs 本机面）、22 条已删除/归档目标转为纯文本引用；当前活跃文档与归档文档均 0 断链，links/commands/tools 三条基线均为 0。
   - README/README.zh-CN/API.md 已刷新（`doc:stale` 清零，`doc:release-check` 含 `doc:stale --release`）。

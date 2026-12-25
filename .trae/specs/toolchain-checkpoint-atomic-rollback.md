@@ -1,7 +1,7 @@
 # 工具链级 checkpoint + 原子回滚 —— 立项与能力边界核查
 
 > **状态**：⛔ **不实施（前置取证后裁定：能力已具备）** —— 2026-09-29 补做 §3 前置时发现**第三块拼图**：仓内**已有一套「轮粒度 checkpoint + 工具级文件追踪 + undo/redo」系统**（`security/rollback/`，**已接线**，见 §1.3）⇒ 原方案诉求**基本已实现**；剩余只是**运维问题**（快照 4.4GB 无淘汰）与**一处台账旧结论更正**（§2）
-> **来源**：[`liri-upgrade-plan-20260928.md`](./liri-upgrade-plan-20260928.md) §2.F **F4** / §2.G **G4** / §3 **P3-2**
+> **来源**：`liri-upgrade-plan-20260928.md` §2.F **F4** / §2.G **G4** / §3 **P3-2**
 > **关联规则**：GR01（基础设施复用）/ GR02（实现唯一性）/ GR03（证据驱动）/ CS01（新增前先查已有）/ CS03（回退最小化）/ CS05（根因优先）/ §1.6（Write-Ahead Persistence）
 > **最后更新**：2026-09-29
 
@@ -17,18 +17,18 @@
 
 - **活消费者（已核到行）**：[`chat/ChatManager.ts:3980`](../../app/src/chat/ChatManager.ts#L3980) / [`:5244`](../../app/src/chat/ChatManager.ts#L5244)（构造与 `restore()`）、[`chat/orchestrator/streamMessageFlow.ts:42`](../../app/src/chat/orchestrator/streamMessageFlow.ts#L42)、[`chat/orchestrator/ChatOrchestrator.ts:295`](../../app/src/chat/orchestrator/ChatOrchestrator.ts#L295)。
 - **恢复态**含：`newMessagesSinceLastCheckpoint` / `messagesSnapshot` / `currentToolCalls` / `completedToolCallIds` / `generatorState{toolTurnCount, llmCallCount}`（[:27-48](../../app/src/chat/services/StreamingAutoCheckpoint.ts#L27-L48)）。
-- **会话级契约**：[`chat/types/checkpoint.ts:4-15`](../../app/src/chat/types/checkpoint.ts#L4-L15) 的 `SessionCheckpoint` = **`messages` + `metadata` + `state`**（**不含文件系统**）；`CheckpointService.rollbackToCheckpoint()`（[:49-61](../../app/src/chat/types/checkpoint.ts#L49-L61)）；表 `session_checkpoints`（[:73](../../app/src/chat/types/checkpoint.ts#L73)），`CHECKPOINT_MAX_AUTO = 50`（[:72](../../app/src/chat/types/checkpoint.ts#L72)）。
+- **会话级契约**：[`chat/types/checkpoint.ts:4-15`](../../packages/service/src/session/types/checkpoint.ts#L4-L15) 的 `SessionCheckpoint` = **`messages` + `metadata` + `state`**（**不含文件系统**）；`CheckpointService.rollbackToCheckpoint()`（[:49-61](../../packages/service/src/session/types/checkpoint.ts#L49-L61)）；表 `session_checkpoints`（[:73](../../packages/service/src/session/types/checkpoint.ts#L73)），`CHECKPOINT_MAX_AUTO = 50`（[:72](../../packages/service/src/session/types/checkpoint.ts#L72)）。
 - **互补件**：[`chat/services/PlainTextCheckpoint.ts:11`](../../app/src/chat/services/PlainTextCheckpoint.ts#L11)（"与 `StreamingAutoCheckpoint`（工具调用路径）互补，覆盖全部对话场景"）。
 
 ⇒ **结论**：`liri-upgrade-plan-20260928.md` §3 P3-2 里"① 复用既有能力做**工具链级自动 checkpoint**"—— **在"会话状态"这一半上，本仓已经做到，且粒度就是"每个 tool_call 完成后"**。
 
 ### 1.2 ⚠️ **文件系统级** checkpoint —— 存在，但**仅限隔离 worktree**，且是**破坏性**的
 
-[`workspaces/apply/WorkspaceSnapshot.ts`](../../app/src/workspaces/apply/WorkspaceSnapshot.ts)：
+[`workspaces/apply/WorkspaceSnapshot.ts`](../../packages/workspaces/src/workspaces/apply/WorkspaceSnapshot.ts)：
 
-- `createWorkspaceSnapshot()`（[:61-98](../../app/src/workspaces/apply/WorkspaceSnapshot.ts#L61-L98)）= `git add -A` + `git commit -m "snapshot: {label}"`；头注释（[:11-12](../../app/src/workspaces/apply/WorkspaceSnapshot.ts#L11-L12)）明写"快照 commit **落在当前分支（隔离 worktree 分支）**，不污染主分支"。
-- `restoreWorkspaceSnapshot()`（[:100-113](../../app/src/workspaces/apply/WorkspaceSnapshot.ts#L100-L113)）= **`git reset --hard {hash}`**（注释：丢弃快照后的全部改动）。
-- **唯一消费者** = [`workspaces/AutonomousRunner.ts:71`](../../app/src/workspaces/AutonomousRunner.ts#L71) / [`:131`](../../app/src/workspaces/AutonomousRunner.ts#L131)（自主运行 / apply-back 失败时的隔离区回滚）。全仓 grep 仅此一处。
+- `createWorkspaceSnapshot()`（[:61-98](../../packages/workspaces/src/workspaces/apply/WorkspaceSnapshot.ts#L61-L98)）= `git add -A` + `git commit -m "snapshot: {label}"`；头注释（[:11-12](../../packages/workspaces/src/workspaces/apply/WorkspaceSnapshot.ts#L11-L12)）明写"快照 commit **落在当前分支（隔离 worktree 分支）**，不污染主分支"。
+- `restoreWorkspaceSnapshot()`（[:100-113](../../packages/workspaces/src/workspaces/apply/WorkspaceSnapshot.ts#L100-L113)）= **`git reset --hard {hash}`**（注释：丢弃快照后的全部改动）。
+- **唯一消费者** = [`workspaces/AutonomousRunner.ts:71`](../../packages/workspaces/src/workspaces/AutonomousRunner.ts#L71) / [`:131`](../../packages/workspaces/src/workspaces/AutonomousRunner.ts#L131)（自主运行 / apply-back 失败时的隔离区回滚）。全仓 grep 仅此一处。
 
 ⇒ **结论**：文件系统级快照**确实存在**，但它 (a) 语义是"**在隔离 worktree 里**自行提交"；(b) 回滚是 `reset --hard`（**丢改动**）。
 
@@ -38,13 +38,13 @@
 
 | 能力 | 证据 |
 |---|---|
-| **轮粒度快照** | [`RollbackIntegration.ts:28-39`](../../app/src/security/rollback/RollbackIntegration.ts#L28-L39) 的生命周期注释：`onRoundStart()` → `FileOperationTracker.recordRoundStart()`；`onRoundEnd()` → `detectShellSideEffects` + `SnapshotStorage.createRoundSnapshot()` + `updateSessionIndex()` |
+| **轮粒度快照** | [`RollbackIntegration.ts:28-39`](../../packages/infra/src/security/rollback/RollbackIntegration.ts#L28-L39) 的生命周期注释：`onRoundStart()` → `FileOperationTracker.recordRoundStart()`；`onRoundEnd()` → `detectShellSideEffects` + `SnapshotStorage.createRoundSnapshot()` + `updateSessionIndex()` |
 | **工具级文件操作追踪（即"工具链级"）** | `onToolBeforeExecute()`（**每工具调用**）→ `FileOperationTracker.beforeToolOperation()`；调用点 [`ToolExecutionService.ts:602-620`](../../app/src/chat/services/ToolExecutionService.ts#L602-L620)（`file_write` / `file_edit` 执行**前**登记 `{path, type:'modified'}`） |
 | **undo / redo** | `UndoManager.executeUndo` / `previewUndo` / **`findDependentRounds`（依赖轮查找）**；`RedoManager.executeRedo` / `canRedo`（**redo 冲突检测**） |
 | **AI 上下文注入** | `AIContextInjector.generateUndoContext` / `shouldInjectContext` |
 | **启动清理** | `CleanupManager.onApplicationStart`，调用点 [`ChatManager.ts:2786`](../../app/src/chat/ChatManager.ts#L2786) |
 | **接线（每会话一实例）** | [`ChatManager.ts:751`](../../app/src/chat/ChatManager.ts#L751) `rollbackIntegrations: Map<string, RollbackIntegration>`；`_getRollbackIntegration()`（[:5679-5702](../../app/src/chat/ChatManager.ts#L5679-L5702)）；注入 [`ToolExecutionService.ts:188`](../../app/src/chat/services/ToolExecutionService.ts#L188) |
-| **常量口径正确（关键）** | `FILE_WRITE_TOOL_NAME = 'file_write'` / `FILE_EDIT_TOOL_NAME = 'file_edit'`（[`constants/tools.ts:31-32`](../../app/src/constants/tools.ts#L31-L32)）—— **就是真实注册名** ⇒ `ToolExecutionService.ts:604-605` 的等值比较**成立**、追踪**会触发** |
+| **常量口径正确（关键）** | `FILE_WRITE_TOOL_NAME = 'file_write'` / `FILE_EDIT_TOOL_NAME = 'file_edit'`（[`constants/tools.ts:31-32`](../../packages/infra/src/constants/tools.ts#L31-L32)）—— **就是真实注册名** ⇒ `ToolExecutionService.ts:604-605` 的等值比较**成立**、追踪**会触发** |
 
 ⇒ **结论**：F4 / P3-2 所要求的"**工具链级自动 checkpoint + 原子回滚**"，在本仓**已经存在并已接线**，粒度是**轮（round）** + **每工具调用前**。
 
@@ -60,8 +60,8 @@
 
 **剩余真实问题（都不是"缺能力"，而是运维/账目）**：
 
-1. **快照存储治理** —— ⚠️ **原表述需收窄（2026-09-29 取证更正）**：配额淘汰**已存在**（[`enforceSnapshotQuota()`](../../app/src/security/rollback/CleanupManager.ts#L181-L272)：**5 GB + 最旧优先 + 边界保护**，且经 `onApplicationStart()` 在启动时执行；实测 `data/snapshots` = **527 文件 / 5007 MB**、**未超限** ⇒ 属设计内驻留）；真正缺的是 **①"未超限 ⇒ 零输出"（可观测性）**、② `tmp/` 不计入配额口径、③ 同目录多写者（`performance/MemorySnapshotService` 也用 `data/snapshots`）。⇒ ✅ **已另立 spec 并完成 ① 的补强**：[`snapshot-storage-governance.md`](./snapshot-storage-governance.md)（2026-09-29；②/③ 决定"不改/只登记"，理由见该 spec §2）。
-2. **一处台账旧结论与现状不符（需更正）**：台账曾记「[`ToolExecutionService.ts:602-606`] 用这两个常量判定…比较**恒不成立** ⇒ 回滚的文件操作前追踪**从未触发**」—— 实测**不成立**：这两个常量（[`constants/tools.ts:31-32`](../../app/src/constants/tools.ts#L31-L32)）**就是真实名** `file_write` / `file_edit` ⇒ 比较**成立**、追踪**会触发**。已登记为 **D-18**（更正 + 保留原文可追溯）。
+1. **快照存储治理** —— ⚠️ **原表述需收窄（2026-09-29 取证更正）**：配额淘汰**已存在**（[`enforceSnapshotQuota()`](../../packages/infra/src/security/rollback/CleanupManager.ts#L181-L272)：**5 GB + 最旧优先 + 边界保护**，且经 `onApplicationStart()` 在启动时执行；实测 `data/snapshots` = **527 文件 / 5007 MB**、**未超限** ⇒ 属设计内驻留）；真正缺的是 **①"未超限 ⇒ 零输出"（可观测性）**、② `tmp/` 不计入配额口径、③ 同目录多写者（`performance/MemorySnapshotService` 也用 `data/snapshots`）。⇒ ✅ **已另立 spec 并完成 ① 的补强**：[`snapshot-storage-governance.md`](./snapshot-storage-governance.md)（2026-09-29；②/③ 决定"不改/只登记"，理由见该 spec §2）。
+2. **一处台账旧结论与现状不符（需更正）**：台账曾记「[`ToolExecutionService.ts:602-606`] 用这两个常量判定…比较**恒不成立** ⇒ 回滚的文件操作前追踪**从未触发**」—— 实测**不成立**：这两个常量（[`constants/tools.ts:31-32`](../../packages/infra/src/constants/tools.ts#L31-L32)）**就是真实名** `file_write` / `file_edit` ⇒ 比较**成立**、追踪**会触发**。已登记为 **D-18**（更正 + 保留原文可追溯）。
 
 ---
 

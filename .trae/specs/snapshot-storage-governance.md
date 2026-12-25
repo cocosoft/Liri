@@ -11,10 +11,10 @@
 
 | 事实 | 证据 |
 |---|---|
-| **配额淘汰已实现** | [`CleanupManager.enforceSnapshotQuota()`](../../app/src/security/rollback/CleanupManager.ts#L140-L209)：`DEFAULT_QUOTA_BYTES = 5 * 1024^3`（[:49](../../app/src/security/rollback/CleanupManager.ts#L49)）；**最旧优先**（按 `createdAt` 升序，[:173-175](../../app/src/security/rollback/CleanupManager.ts#L173-L175)）；**清理到配额的 80%**（[:177](../../app/src/security/rollback/CleanupManager.ts#L177)）；**边界保护**（"只有 1 轮快照不误删"，[:187-196](../../app/src/security/rollback/CleanupManager.ts#L187-L196)） |
-| **启动钩子已接线（活的）** | `onApplicationStart()`（[:215-219](../../app/src/security/rollback/CleanupManager.ts#L215-L219)）→ `cleanupInterruptedRounds()` + `enforceSnapshotQuota()`；← [`RollbackIntegration.onAppStart():130-131`](../../app/src/security/rollback/RollbackIntegration.ts#L130-L131) ← [`ChatManager.ts:2786`](../../app/src/chat/ChatManager.ts#L2786) |
+| **配额淘汰已实现** | [`CleanupManager.enforceSnapshotQuota()`](../../packages/infra/src/security/rollback/CleanupManager.ts#L140-L209)：`DEFAULT_QUOTA_BYTES = 5 * 1024^3`（[:49](../../packages/infra/src/security/rollback/CleanupManager.ts#L49)）；**最旧优先**（按 `createdAt` 升序，[:173-175](../../packages/infra/src/security/rollback/CleanupManager.ts#L173-L175)）；**清理到配额的 80%**（[:177](../../packages/infra/src/security/rollback/CleanupManager.ts#L177)）；**边界保护**（"只有 1 轮快照不误删"，[:187-196](../../packages/infra/src/security/rollback/CleanupManager.ts#L187-L196)） |
+| **启动钩子已接线（活的）** | `onApplicationStart()`（[:215-219](../../packages/infra/src/security/rollback/CleanupManager.ts#L215-L219)）→ `cleanupInterruptedRounds()` + `enforceSnapshotQuota()`；← [`RollbackIntegration.onAppStart():130-131`](../../packages/infra/src/security/rollback/RollbackIntegration.ts#L130-L131) ← [`ChatManager.ts:2786`](../../app/src/chat/ChatManager.ts#L2786) |
 | **实测占用** | `~/.pyapp/data/snapshots` = **527 文件 / 5007.4 MB**（配额 5120 MB）⇒ **未超限** ⇒ 淘汰尚未触发，属**设计内驻留** |
-| **另一处 `tmp/` 清理** | `cleanupInterruptedRounds()`（[:76-113](../../app/src/security/rollback/CleanupManager.ts#L76-L113)）：清"有临时目录但无 manifest"的中断轮次 |
+| **另一处 `tmp/` 清理** | `cleanupInterruptedRounds()`（[:76-113](../../packages/infra/src/security/rollback/CleanupManager.ts#L76-L113)）：清"有临时目录但无 manifest"的中断轮次 |
 | **⚠️ 台账旧表述需收窄** | 台账曾记"snapshots/ …**无按数量/年龄淘汰**" —— 经本 spec 取证：**存在"按大小"淘汰**（5 GB + 最旧优先）；缺的只是"按年龄/条数"维度（见 §2） |
 
 ---
@@ -23,9 +23,9 @@
 
 | # | 缺口 | 证据 | 决定 |
 |---|---|---|---|
-| **1** | **可观测性缺口（主）**：`totalSize <= maxBytes` 时**直接 return，零日志**（[:145-147](../../app/src/security/rollback/CleanupManager.ts#L145-L147)）⇒ 运维**看不到"占了多少 / 离上限多远 / 有多少条"**，与 PDCA 留存先例（启动打印 `{maxAgeDays, scanned, pruned, keptFresh, keptActive, errors}`）**不一致** | 见左 | ✅ **本轮修**（零风险、纯增量） |
-| **2** | **配额口径不含 `tmp/`**：`getTotalSnapshotSize()`（[:378-404](../../app/src/security/rollback/SnapshotStorage.ts#L378-L404)）只累加**已 finalize 轮次**的 `manifest.totalSize`；`tmp/` 与索引/锁文件不计 | 见左 | ⏸ **不改**（`cleanupInterruptedRounds()` 已在配额**之前**清 tmp ⇒ 实测残留 ≈ 0，改它属"为理论可能性加机制"）；**仅在巡检日志中补"条数"**以提升可见性 |
-| **3** | **同目录多写者（已取证更正：另一写者其实是死的）** | `data/snapshots` 名义上有两个写者：`security/rollback` 与 [`performance/MemorySnapshotService`](../../app/src/performance/MemorySnapshotService.ts#L84)（`resolveDataSubDir('snapshots')`）。**但 2026-09-29 复核：`MemorySnapshotService` 全仓零消费者**（无任何 `import`；`memorySnapshotService` / `captureMemorySnapshot` 仅在本文件内定义）⇒ **它从不写入** ⇒ 该"混放"**不是活问题** | ✅ **已处置（2026-09-29）**：**不做**目录隔离（对方**从未写入**，隔离无意义）；`MemorySnapshotService` 作为死模块**已删除**（台账 **D-20**；`typecheck` 0 + 全量测试与删除前一致） |
+| **1** | **可观测性缺口（主）**：`totalSize <= maxBytes` 时**直接 return，零日志**（[:145-147](../../packages/infra/src/security/rollback/CleanupManager.ts#L145-L147)）⇒ 运维**看不到"占了多少 / 离上限多远 / 有多少条"**，与 PDCA 留存先例（启动打印 `{maxAgeDays, scanned, pruned, keptFresh, keptActive, errors}`）**不一致** | 见左 | ✅ **本轮修**（零风险、纯增量） |
+| **2** | **配额口径不含 `tmp/`**：`getTotalSnapshotSize()`（[:378-404](../../packages/infra/src/security/rollback/SnapshotStorage.ts#L378-L404)）只累加**已 finalize 轮次**的 `manifest.totalSize`；`tmp/` 与索引/锁文件不计 | 见左 | ⏸ **不改**（`cleanupInterruptedRounds()` 已在配额**之前**清 tmp ⇒ 实测残留 ≈ 0，改它属"为理论可能性加机制"）；**仅在巡检日志中补"条数"**以提升可见性 |
+| **3** | **同目录多写者（已取证更正：另一写者其实是死的）** | `data/snapshots` 名义上有两个写者：`security/rollback` 与 `performance/MemorySnapshotService`（`resolveDataSubDir('snapshots')`）。**但 2026-09-29 复核：`MemorySnapshotService` 全仓零消费者**（无任何 `import`；`memorySnapshotService` / `captureMemorySnapshot` 仅在本文件内定义）⇒ **它从不写入** ⇒ 该"混放"**不是活问题** | ✅ **已处置（2026-09-29）**：**不做**目录隔离（对方**从未写入**，隔离无意义）；`MemorySnapshotService` 作为死模块**已删除**（台账 **D-20**；`typecheck` 0 + 全量测试与删除前一致） |
 
 **明确不做（附理由）**：
 - ❌ **不加"按年龄淘汰"**：快照是 **undo/redo 的数据源** ⇒ 按年龄删会**静默削弱 undo 能力**（用户"撤销到上一轮"可能失效）。大小配额（最旧优先）已是"在保留 undo 与限制磁盘之间"的合理折中。
@@ -77,7 +77,7 @@
 - ❌ **不改**配额值、不改 80% 目标、不改排序键、不改边界保护。
 - ❌ **不加**年龄/条数淘汰（§2 已给理由）。
 - ✅ ~~**不改** `MemorySnapshotService` 与 rollback 同用 `data/snapshots` 的现状~~ ⇒ **该问题已不存在**：`MemorySnapshotService` **全仓零消费者**（§2-#3）⇒ 已于 **2026-09-29 删除**（台账 **D-20**），故**无需**做目录隔离。
-- ✅ **已查明（2026-09-29，原写"旁路目录/来源未查明"—— 该表述作废）**：`~/.pyapp/snapshots`（3 个 `snapshot-<ts>.json`）**不是遗留、也不是旁路** —— 它是 **`ConfigSnapshot`（配置快照）** 的正常存储目录：`createDefaultConfigSnapshot(configDir)` 取 `join(configDir, 'snapshots')`（[`ConfigSnapshot.ts:148-151`](../../app/src/config/ConfigSnapshot.ts#L148-L151)），唯一入口 [`ConfigManager.ts:37/372`](../../app/src/config/ConfigManager.ts#L37)；文件内容实为**配置快照**（theme / channels / ai / settings.soul …，非 rollback 的轮快照）；且**已有条数上限** `DEFAULT_MAX_SNAPSHOTS = 3`（[:21](../../app/src/config/ConfigSnapshot.ts#L21)）—— 与实测**恰好 3 个文件**吻合 ⇒ **无需治理，也未删除**。
+- ✅ **已查明（2026-09-29，原写"旁路目录/来源未查明"—— 该表述作废）**：`~/.pyapp/snapshots`（3 个 `snapshot-<ts>.json`）**不是遗留、也不是旁路** —— 它是 **`ConfigSnapshot`（配置快照）** 的正常存储目录：`createDefaultConfigSnapshot(configDir)` 取 `join(configDir, 'snapshots')`（[`ConfigSnapshot.ts:148-151`](../../packages/infra/src/config/ConfigSnapshot.ts#L148-L151)），唯一入口 [`ConfigManager.ts:37/372`](../../packages/infra/src/config/ConfigManager.ts#L37)；文件内容实为**配置快照**（theme / channels / ai / settings.soul …，非 rollback 的轮快照）；且**已有条数上限** `DEFAULT_MAX_SNAPSHOTS = 3`（[:21](../../packages/infra/src/config/ConfigSnapshot.ts#L21)）—— 与实测**恰好 3 个文件**吻合 ⇒ **无需治理，也未删除**。
   ⚠️ 顺带甄别：`config/version/VersionController.ts` 另有一个**同名但不同物**的 `ConfigSnapshot` **interface**（内存版本历史，非落盘配置快照）⇒ 属"同名不同物"，已在台账登记，**本轮不动**。
 
 ---
@@ -86,10 +86,10 @@
 
 | 项 | 落点 | 状态 |
 |---|---|:--:|
-| 轻量计数 `countFinalizedSnapshots()` | [`CleanupManager.ts:131-169`](../../app/src/security/rollback/CleanupManager.ts#L131-L169)（**只列目录 + 探 manifest**，不解析；`tmp/` 不计） | ✅ |
-| **未超限也输出巡检** | [`CleanupManager.ts:189-199`](../../app/src/security/rollback/CleanupManager.ts#L189-L199)：`logger.info('快照存储巡检：未超限', { totalBytes, quotaBytes, usagePercent, snapshotCount })` | ✅ |
-| 超限日志增补同组字段 | `warn`（[:201-206](../../app/src/security/rollback/CleanupManager.ts#L201-L206)）/ `info` 清理完成（[:264-270](../../app/src/security/rollback/CleanupManager.ts#L264-L270)） | ✅ |
-| 常量口径注明 | [`DEFAULT_QUOTA_BYTES`](../../app/src/security/rollback/CleanupManager.ts#L48-L50) 就地写明"常量、单调用方不传参、按 CS03 不引入配置面" | ✅ |
+| 轻量计数 `countFinalizedSnapshots()` | [`CleanupManager.ts:131-169`](../../packages/infra/src/security/rollback/CleanupManager.ts#L131-L169)（**只列目录 + 探 manifest**，不解析；`tmp/` 不计） | ✅ |
+| **未超限也输出巡检** | [`CleanupManager.ts:189-199`](../../packages/infra/src/security/rollback/CleanupManager.ts#L189-L199)：`logger.info('快照存储巡检：未超限', { totalBytes, quotaBytes, usagePercent, snapshotCount })` | ✅ |
+| 超限日志增补同组字段 | `warn`（[:201-206](../../packages/infra/src/security/rollback/CleanupManager.ts#L201-L206)）/ `info` 清理完成（[:264-270](../../packages/infra/src/security/rollback/CleanupManager.ts#L264-L270)） | ✅ |
+| 常量口径注明 | [`DEFAULT_QUOTA_BYTES`](../../packages/infra/src/security/rollback/CleanupManager.ts#L48-L50) 就地写明"常量、单调用方不传参、按 CS03 不引入配置面" | ✅ |
 | **淘汰逻辑零改动** | 配额值 / 80% 目标 / 排序键 / 边界保护**均未动** | ✅ |
 | 测试（**该函数此前零覆盖**） | 新建 [`tests/security/snapshotQuota.test.ts`](../../app/tests/security/snapshotQuota.test.ts) **3 例**：未超限不删（A1）/ 超限删最旧且最新仍在（A2）/ 全场仅 1 条不删（A3） | ✅ |
 

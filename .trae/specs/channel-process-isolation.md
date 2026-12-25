@@ -1,7 +1,7 @@
 # 通道进程隔离（Worker 化 + 守护自愈）—— 立项与可行性核查
 
 > **状态**：🔄 **重新立项评估（2026-10-05，用户裁定）** —— ⚠️ 原「不实施」的**前置前提已被推翻**：原依据为 2026-09-29「**通道运行期历史 = 0 条**」，但 2026-10-05 本机实测 `~/.pyapp/data/logs/app.log` **含 QQ 通道完整运行链路**（见 §0.1）⇒ 收益**已有数据可依**，原裁定须重评。（原裁定**不实施**的前提不再成立；"守护自愈"这半**确已具备** —— `ChannelRealtimeMonitor` 是活的，见 §3。）
-> **来源**：[`liri-upgrade-plan-20260928.md`](./liri-upgrade-plan-20260928.md) §2.E **E1** / §2.G **G1** / §3 **P2-2**（含 v2 增补：守护自愈重启 + IPC 选型）
+> **来源**：`liri-upgrade-plan-20260928.md` §2.E **E1** / §2.G **G1** / §3 **P2-2**（含 v2 增补：守护自愈重启 + IPC 选型）
 > **关联规则**：GR01（基础设施复用）/ GR02（实现唯一性）/ GR03（证据驱动）/ CS01（新增前先查已有）/ CS03（回退最小化）/ CS05（根因优先）/ `project_rules.md §1.14`（通道系统规范）
 > **最后更新**：2026-10-05
 
@@ -33,9 +33,9 @@
 | 事实 | 证据 |
 |---|---|
 | **26 个通道全部与核心同进程** | `app/src/channels/` 下 26 个通道目录（`qq` / `feishu` / `dingtalk` / `discord` / `slack` / `telegram` / `wechat` / `wecom` / `email` / `sms` / `signal` / `irc` / `matrix` / `mattermost` / `msteams` / `line` / `zalo` / `nostr` / `twitter` / `webhook` / `yuanbao` / `googlechat` / `facebookmessenger` / `bluebubbles` / `claude` / `webhook`…） |
-| **注册唯一入口 = `ChannelBootstrapper.bootstrap()`** | [`channels/bootstrap/ChannelBootstrapper.ts:86-134`](../../app/src/channels/bootstrap/ChannelBootstrapper.ts#L86-L134)：遍历配置 → `factory()` 得插件 → [`channelRegistry.register(plugin)`](../../app/src/channels/bootstrap/ChannelBootstrapper.ts#L104)；`ChannelRegistry` 已原生支持 `IChannelPlugin` |
-| **入站单管线 = `routeChannelMessage()`** | 定义 [`channels/routing/messageRouter.ts:278`](../../app/src/channels/routing/messageRouter.ts#L278)；调用点 3 处 —— [`bridge/ChannelBridgeAdapter.ts:198`](../../app/src/channels/bridge/ChannelBridgeAdapter.ts#L198)、[`setupChannels.ts:495`](../../app/src/channels/setupChannels.ts#L495)、[`infrastructure/http/handlers/channel-handlers.ts:718`](../../app/src/infrastructure/http/handlers/channel-handlers.ts#L718) |
-| **`ChannelRegistry` 直接持有进程内资源** | 其 import 面含 `Database`（`@modules/core/external/sqlite3`）、`resolveDbPath`（`@modules/core`）、`channelEventBus`（`../events/ChannelEventBus`）、`dependencyRegistry`（`@modules/context`）—— 见 [`registry/ChannelRegistry.ts:14-21`](../../app/src/channels/registry/ChannelRegistry.ts#L14-L21) |
+| **注册唯一入口 = `ChannelBootstrapper.bootstrap()`** | [`channels/bootstrap/ChannelBootstrapper.ts:86-134`](../../packages/channels/src/channels/bootstrap/ChannelBootstrapper.ts#L86-L134)：遍历配置 → `factory()` 得插件 → [`channelRegistry.register(plugin)`](../../packages/channels/src/channels/bootstrap/ChannelBootstrapper.ts#L104)；`ChannelRegistry` 已原生支持 `IChannelPlugin` |
+| **入站单管线 = `routeChannelMessage()`** | 定义 [`channels/routing/messageRouter.ts:278`](../../packages/channels/src/channels/routing/messageRouter.ts#L278)；调用点 3 处 —— [`bridge/ChannelBridgeAdapter.ts:198`](../../packages/channels/src/channels/bridge/ChannelBridgeAdapter.ts#L198)、[`setupChannels.ts:495`](../../packages/channels/src/channels/setupChannels.ts#L495)、[`infrastructure/http/handlers/channel-handlers.ts:718`](../../app/src/infrastructure/http/handlers/channel-handlers.ts#L718) |
+| **`ChannelRegistry` 直接持有进程内资源** | 其 import 面含 `Database`（`@modules/core/external/sqlite3`）、`resolveDbPath`（`@modules/core`）、`channelEventBus`（`../events/ChannelEventBus`）、`dependencyRegistry`（`@modules/context`）—— 见 [`registry/ChannelRegistry.ts:14-21`](../../packages/channels/src/channels/registry/ChannelRegistry.ts#L14-L21) |
 | **进程隔离能力：目录内无任何 Worker 化** | `app/src/channels/` 全仓 grep `Bun.spawn` / `Worker` / `process.fork` ⇒ **零命中**（2026-09-29 实测） |
 | **架构规则现状基线** | `project_rules.md §1.14` 明写"**唯一真相源**：`src/channels/` 为实现层"，且 `CHANNEL_MAX_COUNT` 默认 **10**（同进程配额），未涉进程模型 |
 
@@ -65,9 +65,9 @@
 
 | 候选 | 位置 | 实测结论 |
 |---|---|---|
-| `WorkerSandbox`（Worker Threads 沙箱） | [`sandbox/WorkerSandbox.ts:68`](../../app/src/sandbox/WorkerSandbox.ts#L68) | ① **零消费者**（全仓仅 `sandbox/index.ts:68-69` 桶导出，无 `new WorkerSandbox()`）；② **语义不符** —— 它是**命令执行器**（`execute({args}) → {exitCode, stdout, stderr}`），**已在 [`workflow-bounded-cancel.md:9`](./workflow-bounded-cancel.md) 裁定**"本仓工作流步骤是**进程内工具调用**（依赖 DB/MCP/会话句柄，无法序列化进 worker）"⇒ **同一理由适用于通道**（见 §2 耦合点） |
-| `PluginHealthMonitor`（心跳 + 崩溃恢复） | [`sandbox/PluginHealthMonitor.ts:97`](../../app/src/sandbox/PluginHealthMonitor.ts#L97) | **零消费者**（全仓仅 `sandbox/index.ts:83` 桶导出）⇒ 属"未接线的死实现"（同族：台账 **D-15/D-16**） |
-| **`ChannelRealtimeMonitor`（探测 + 五态机 + 退避自愈）** | [`channels/monitoring/ChannelRealtimeMonitor.ts:113`](../../app/src/channels/monitoring/ChannelRealtimeMonitor.ts#L113) | ✅ **已接线、确为活的**（消费者：[`setupChannels.ts:661`](../../app/src/channels/setupChannels.ts#L661) / [`main.ts:880`](../../app/src/main.ts#L880) / [`channel-handlers.ts:957`](../../app/src/infrastructure/http/handlers/channel-handlers.ts#L957)）。能力实测（附行）：**5s 探测循环**（`probeIntervalMs:5000`）+ **五态机**（`disconnected/connecting/connected/reconnecting/error`）+ **退避自愈 2s→300s**（`reconnectBaseMs`/`reconnectMaxMs`）+ `forceReconnect()` → `scheduleReconnect()` + `recovered` 事件 + 错误快照（≤2000 字符）+ 自愈边界"**只拉起连接成功过的渠道**" ⇒ **E1/G1 要求的"守护自愈重启"，在进程内已经具备** |
+| `WorkerSandbox`（Worker Threads 沙箱） | `sandbox/WorkerSandbox.ts:68` | ① **零消费者**（全仓仅 `sandbox/index.ts:68-69` 桶导出，无 `new WorkerSandbox()`）；② **语义不符** —— 它是**命令执行器**（`execute({args}) → {exitCode, stdout, stderr}`），**已在 [`workflow-bounded-cancel.md:9`](./workflow-bounded-cancel.md) 裁定**"本仓工作流步骤是**进程内工具调用**（依赖 DB/MCP/会话句柄，无法序列化进 worker）"⇒ **同一理由适用于通道**（见 §2 耦合点） |
+| `PluginHealthMonitor`（心跳 + 崩溃恢复） | `sandbox/PluginHealthMonitor.ts:97` | **零消费者**（全仓仅 `sandbox/index.ts:83` 桶导出）⇒ 属"未接线的死实现"（同族：台账 **D-15/D-16**） |
+| **`ChannelRealtimeMonitor`（探测 + 五态机 + 退避自愈）** | [`channels/monitoring/ChannelRealtimeMonitor.ts:113`](../../packages/channels/src/channels/monitoring/ChannelRealtimeMonitor.ts#L113) | ✅ **已接线、确为活的**（消费者：[`setupChannels.ts:661`](../../packages/channels/src/channels/setupChannels.ts#L661) / [`main.ts:880`](../../app/src/main.ts#L880) / [`channel-handlers.ts:957`](../../app/src/infrastructure/http/handlers/channel-handlers.ts#L957)）。能力实测（附行）：**5s 探测循环**（`probeIntervalMs:5000`）+ **五态机**（`disconnected/connecting/connected/reconnecting/error`）+ **退避自愈 2s→300s**（`reconnectBaseMs`/`reconnectMaxMs`）+ `forceReconnect()` → `scheduleReconnect()` + `recovered` 事件 + 错误快照（≤2000 字符）+ 自愈边界"**只拉起连接成功过的渠道**" ⇒ **E1/G1 要求的"守护自愈重启"，在进程内已经具备** |
 
 ⇒ **更正后的结论（2026-09-29）**：进程隔离（Worker 化）**没有现成基座**（`WorkerSandbox` / `PluginHealthMonitor` 两条候选都未接线，且前者已被裁定为"命令执行器、不适用"）；但 G1 的"**守护自愈重启**"这半 **已有现成且已接线的实现**（`ChannelRealtimeMonitor`）⇒ **该要求不构成缺口**，原 spec 把它当作"待新建能力"是**不准确的**。
 

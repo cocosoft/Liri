@@ -13,6 +13,7 @@ import { useImageGallery } from "./image/useImageGallery";
 import { useImageToolExecution } from "./image/useImageToolExecution";
 import ImageUploadDrop from "./image/ImageUploadDrop";
 import TaskHistoryPanel from "./image/TaskHistory";
+import VisionResultCard from "../vision/VisionResultCard";
 import ErrorBoundary from "./image/ErrorBoundary";
 import ImageModuleErrorFallback from "./image/ImageModuleErrorFallback";
 import { CanvasEditor } from "./image/canvas-editor/components/CanvasEditor";
@@ -74,6 +75,25 @@ function ImagePage() {
           >
             ✕
           </button>
+        </div>
+      )}
+
+      {/* 分析结果（2026-12-25：图片工作台不再丢弃 analyze 返回值） */}
+      {tool.analysisResult && (
+        <div className="mx-4 mt-2 rounded border border-gray-700/30 bg-gray-900/40 p-3 max-h-72 overflow-y-auto">
+          <div className="mb-1 flex items-center justify-between text-[11px] font-medium text-gray-300">
+            <span>{t("image.imageAnalysis")}</span>
+            <button
+              onClick={() => tool.setAnalysisResult(null)}
+              className="ml-2 text-gray-500 hover:text-gray-300 bg-transparent border-0 cursor-pointer"
+            >
+              ✕
+            </button>
+          </div>
+          <VisionResultCard
+            data={tool.analysisResult as unknown as Record<string, unknown>}
+            toolName="image_analysis"
+          />
         </div>
       )}
 

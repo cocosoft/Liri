@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   AlignLeft,
+  ArrowUpDown,
   BetweenHorizontalStart,
   BetweenVerticalStart,
   Columns3,
@@ -95,6 +96,7 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
   formatShape: Type,
   slideNotes: FileText,
   shapeAdd: Shapes,
+  shapeOrder: ArrowUpDown,
   addTextbox: TextCursorInput,
   deleteShape: Trash2,
   shapeDuplicate: Copy,
@@ -218,7 +220,13 @@ const GROUP_DEFS: Record<string, ToolbarGroupDef[]> = {
       key: "shape",
       labelKey: "office.editGroupShape",
       labelDefault: "形状",
-      actionKeys: ["shapeAdd", "addTextbox", "deleteShape", "shapeDuplicate"],
+      actionKeys: [
+        "shapeAdd",
+        "shapeOrder",
+        "addTextbox",
+        "deleteShape",
+        "shapeDuplicate",
+      ],
     },
     {
       key: "slides",

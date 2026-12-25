@@ -84,6 +84,12 @@ import {
 import { handleGetSessionTurnOutline } from '../session-turn-outline-handler';
 import { handleSearchSessionEvents } from '../session-event-search-handler';
 import { handleGetSessionEventTrace } from '../session-event-relations-handler';
+import {
+  handleDeleteSessionAttachment,
+  handleFindSessionAttachmentOwners,
+  handleListSessionAttachments,
+  handleUpsertSessionAttachment,
+} from '../session-attachments-handler';
 import { handleSearchAllSessionsEvents } from '../session-global-event-search-handler';
 import {
   handleArchiveSession,
@@ -497,6 +503,54 @@ async function dispatchSessionObservabilityRoutes(
     if (sid === null) return true;
     await handleGetSessionMemory(handlerCtx, req, res, sid);
     return true;
+  }
+  // 2026-12-25：线程级附件注册表（精确匹配 owner 查询须在带参路由之前）
+  if (
+    method === 'GET' &&
+    url.match(/^\/v1\/sessions\/attachments\/owners(\?.*)?$/)
+  ) {
+    await handleFindSessionAttachmentOwners(handlerCtx, req, res);
+    return true;
+  }
+  {
+    const attachmentMatch = url.match(
+      /^\/v1\/sessions\/([^/?]+)\/attachments(?:\?.*)?$/
+    );
+    if (
+      attachmentMatch &&
+      (method === 'GET' || method === 'PUT')
+    ) {
+      const sid = decodeURIComponent(attachmentMatch[1]);
+      if (!isValidSessionIdFormat(sid)) {
+        sendInvalidSessionId(res, sid);
+        return true;
+      }
+      if (method === 'GET') {
+        await handleListSessionAttachments(handlerCtx, req, res, sid);
+      } else {
+        await handleUpsertSessionAttachment(handlerCtx, req, res, sid);
+      }
+      return true;
+    }
+    const deleteMatch = url.match(
+      /^\/v1\/sessions\/([^/?]+)\/attachments\/([^/?]+)\/([^/?]+)(?:\?.*)?$/
+    );
+    if (method === 'DELETE' && deleteMatch) {
+      const sid = decodeURIComponent(deleteMatch[1]);
+      if (!isValidSessionIdFormat(sid)) {
+        sendInvalidSessionId(res, sid);
+        return true;
+      }
+      await handleDeleteSessionAttachment(
+        handlerCtx,
+        req,
+        res,
+        sid,
+        decodeURIComponent(deleteMatch[2]),
+        decodeURIComponent(deleteMatch[3])
+      );
+      return true;
+    }
   }
   // 2026-12-25：会话投影 API（精确匹配，须在带参路由之前）
   {

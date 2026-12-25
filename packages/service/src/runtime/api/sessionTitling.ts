@@ -425,6 +425,10 @@ export class SessionTitling {
       section?: string | null;
       /** 2026-12-25：乐观并发期望的 metadataRevision；不匹配抛冲突且不落盘 */
       expectedMetadataRevision?: number;
+      /** 2026-12-25：会话级附件成员；null 清除 */
+      attachments?:
+        | import('@modules/session/kernel/SessionAttachments').SessionAttachment[]
+        | null;
     }
   ): Promise<void> {
     // 2026-11-11：自主度 × 权限档一致性 —— **写入口唯一拦截点**，且必须早于任何
@@ -492,7 +496,8 @@ export class SessionTitling {
       // 2026-12-19（P0 默认安全）：会话沙箱权限位同属配置类
       meta.sandboxPermissionLevel !== undefined ||
       // P1（2026-11-04）：权限模式同属配置类（null = 清除覆盖，也算一次配置变更）
-      meta.permissionMode !== undefined;
+      meta.permissionMode !== undefined ||
+      meta.attachments !== undefined;
     const shouldTouchUpdatedAt = hasMetaField;
 
     // 1. 更新内存中的会话 metadata
@@ -543,6 +548,9 @@ export class SessionTitling {
       if (meta.section === null) delete session.metadata.section;
       else if (meta.section !== undefined)
         session.metadata.section = meta.section;
+      if (meta.attachments === null) delete session.metadata.attachments;
+      else if (meta.attachments !== undefined)
+        session.metadata.attachments = meta.attachments;
       if (shouldTouchUpdatedAt) session.updatedAt = new Date();
     }
 
@@ -595,6 +603,10 @@ export class SessionTitling {
           if (meta.section === null) delete storedSession.metadata.section;
           else if (meta.section !== undefined)
             storedSession.metadata.section = meta.section;
+          if (meta.attachments === null)
+            delete storedSession.metadata.attachments;
+          else if (meta.attachments !== undefined)
+            storedSession.metadata.attachments = meta.attachments;
           if (meta.expectedMetadataRevision !== undefined && nextRevision === undefined) {
             assertMetadataRevision(
               meta.expectedMetadataRevision,

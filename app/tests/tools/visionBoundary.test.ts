@@ -311,6 +311,25 @@ describe('视觉能力域边界（R49）', () => {
     ).toContain('application/pdf');
   });
 
+  it('PDF 分析支持指定页码（后端 page 参数 + 前端入口）', () => {
+    const backend = read(
+      'packages/tool-media/src/tool-media/ImageAnalysisTool.ts'
+    );
+    expect(backend).toContain("name: 'page'");
+    expect(backend).toContain('startPage: requestedPage');
+    expect(backend).toContain('endPage: requestedPage');
+    const hook = read(
+      'client/src/components/views/image/useImageToolExecution.ts'
+    );
+    expect(hook).toContain('page: requestedPage');
+    expect(
+      read('client/src/components/views/image/PdfAnalyzeButton.tsx')
+    ).toContain('pdfPage');
+    expect(read('client/src/components/views/image/toolRegistry.ts')).toContain(
+      'name: "page"'
+    );
+  });
+
   it('媒体工作台视频分析支持模式/帧数/自定义提示词', () => {
     const dialog = read(
       'client/src/components/views/media/VideoAnalysisDialog.tsx'

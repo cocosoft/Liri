@@ -1,8 +1,8 @@
 /**
- * PdfAnalyzeButton — 选择 PDF → 上传附件 → image_analysis(action=pdf)
+ * PdfAnalyzeButton — 选择 PDF + 页码 → 上传附件 → image_analysis(action=pdf)
  *
  * 复用通用文件上传（fileService.upload，落盘到附件目录），不改变图片上传通道；
- * 后端 pdf action 会渲染首页并做完整分析（metadata/colors/content）。
+ * 后端 pdf action 会渲染指定页并做完整分析（metadata/colors/content）。
  */
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -10,7 +10,7 @@ import { useTranslation } from "react-i18next";
 const MAX_PDF_BYTES = 10 * 1024 * 1024;
 
 interface Props {
-  onFile: (file: File) => void;
+  onFile: (file: File, page: number) => void;
   disabled?: boolean;
 }
 
@@ -18,6 +18,7 @@ export default function PdfAnalyzeButton({ onFile, disabled }: Props) {
   const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
 
   return (
     <div>
@@ -42,17 +43,28 @@ export default function PdfAnalyzeButton({ onFile, disabled }: Props) {
             return;
           }
           setError(null);
-          onFile(file);
+          onFile(file, Math.max(1, Math.floor(page) || 1));
         }}
       />
-      <button
-        type="button"
-        onClick={() => inputRef.current?.click()}
-        disabled={disabled}
-        className="w-full px-2.5 py-1.5 rounded text-xs border border-gray-600/30 bg-gray-700/40 text-gray-300 hover:bg-gray-600/50 disabled:opacity-40 cursor-pointer"
-      >
-        📄 {t("image.analyzePdf")}
-      </button>
+      <div className="flex items-center gap-1">
+        <input
+          type="number"
+          min={1}
+          value={page}
+          onChange={(e) => setPage(Number(e.target.value) || 1)}
+          title={t("image.pdfPage")}
+          aria-label={t("image.pdfPage")}
+          className="w-14 rounded border border-gray-600/40 bg-gray-800 px-1.5 py-1.5 text-xs text-gray-300"
+        />
+        <button
+          type="button"
+          onClick={() => inputRef.current?.click()}
+          disabled={disabled}
+          className="flex-1 px-2.5 py-1.5 rounded text-xs border border-gray-600/30 bg-gray-700/40 text-gray-300 hover:bg-gray-600/50 disabled:opacity-40 cursor-pointer"
+        >
+          📄 {t("image.analyzePdf")}
+        </button>
+      </div>
       {error && <div className="mt-1 text-[10px] text-red-400">{error}</div>}
     </div>
   );

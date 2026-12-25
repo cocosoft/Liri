@@ -147,7 +147,11 @@ export interface FfmpegPipeOptions {
   outputFormat: string;
   sampleRate: number;
   channels: number;
+  /** 超时（毫秒），默认 30s */
+  timeoutMs?: number;
 }
+
+const FFMPEG_PIPE_DEFAULT_TIMEOUT_MS = 30_000;
 
 /**
  * ffmpeg 管道转码（参数数组避免注入，Buffer in / Buffer out）
@@ -158,6 +162,7 @@ export function ffmpegPipeConvert(
   opts: FfmpegPipeOptions
 ): Promise<Buffer> {
   return new Promise((resolve, reject) => {
+    const timeoutMs = opts.timeoutMs ?? FFMPEG_PIPE_DEFAULT_TIMEOUT_MS;
     const proc = getSpawnImpl()('ffmpeg', [
       '-i',
       'pipe:0',
@@ -169,20 +174,46 @@ export function ffmpegPipeConvert(
       String(opts.channels),
       'pipe:1',
     ]);
+    let settled = false;
+    const finish = (fn: () => void): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      fn();
+    };
+    const timer = setTimeout(() => {
+      try {
+        proc.kill('SIGKILL');
+      } catch {
+        // 进程可能已退出
+      }
+      finish(() =>
+        reject(new Error(`ffmpeg 转码超时（${timeoutMs}ms）`))
+      );
+    }, timeoutMs);
+
     const chunks: Buffer[] = [];
     proc.stdout.on('data', (chunk: Buffer) => chunks.push(chunk));
     // stderr 静默消费，错误以退出码判断
     proc.stderr.on('data', () => {});
-    proc.on('error', reject);
-    proc.on('close', (code) => {
-      if (code === 0) {
-        resolve(Buffer.concat(chunks));
-      } else {
-        reject(new Error(`ffmpeg 转码失败，退出码 ${code}`));
-      }
+    proc.on('error', (err: Error) => finish(() => reject(err)));
+    proc.on('close', (code: number | null) => {
+      finish(() => {
+        if (code === 0) {
+          resolve(Buffer.concat(chunks));
+        } else {
+          reject(new Error(`ffmpeg 转码失败，退出码 ${code}`));
+        }
+      });
     });
-    proc.stdin.write(input);
-    proc.stdin.end();
+    try {
+      proc.stdin.write(input);
+      proc.stdin.end();
+    } catch (err) {
+      finish(() =>
+        reject(err instanceof Error ? err : new Error(String(err)))
+      );
+    }
   });
 }
 

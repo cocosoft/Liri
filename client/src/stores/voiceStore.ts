@@ -46,7 +46,6 @@ interface VoiceState {
   // ---- Subtitle ----
   interimText: string;
   finalText: string;
-  subtitleHistory: SubtitleEntry[];
   subtitleStatus: "idle" | "listening" | "processing" | "done";
 
   // ---- Wake Word ----
@@ -148,7 +147,6 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
     // ---- Subtitle ----
     interimText: "",
     finalText: "",
-    subtitleHistory: [],
     subtitleStatus: "idle",
 
     // ---- Wake Word ----

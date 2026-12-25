@@ -68,6 +68,19 @@ describe('PTC prompt 段', () => {
     expect(resolvePrompt(PTC_SDK_SECTION_NAME, content, 'zh-CN')).toBe(content);
   });
 
+  it('approvalWait 开启 ⇒ 契约段说明建卡等待语义（默认仍为不等待）', () => {
+    const waiting = buildPtcPromptContent(defs, {
+      enabled: true,
+      approvalWait: true,
+    });
+    expect(waiting.contract).toContain('Inbox 审批卡');
+    expect(waiting.contract).toContain('超时');
+
+    const noWait = buildPtcPromptContent(defs, { enabled: true });
+    expect(noWait.contract).toContain('程序内不会挂起等待审批');
+    expect(noWait.contract).not.toContain('Inbox 审批卡');
+  });
+
   it('开关关闭或 code_run 不可见 ⇒ 零注入', () => {
     expect(buildPtcPromptContent(defs, { enabled: false })).toEqual({
       contract: null,

@@ -564,6 +564,45 @@ describe('start（拉起子进程）', () => {
     }
   });
 
+  it('进程由本实例托管时 getStatus 不做 /health 探测（避免唤醒 sleeping 模型）', async () => {
+    const restore = disableSha256();
+    const zipBuf = makeZip();
+    const modelPath = touchValidGguf('managed-status.gguf');
+    let healthCalls = 0;
+    globalThis.fetch = mock((url: string | URL) => {
+      const u = String(url);
+      if (u.includes('/health')) {
+        healthCalls += 1;
+        return Promise.resolve(healthRes(healthCalls > 1));
+      }
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        arrayBuffer: async () => zipBuf,
+      });
+    }) as unknown as typeof fetch;
+
+    const mgr = new LlamaCppServerManager(() => ({
+      port: 29711,
+      model: modelPath,
+    }));
+    try {
+      await mgr.start();
+      const afterStart = healthCalls;
+
+      await mgr.getStatus();
+      await mgr.getStatus();
+
+      // 自己有子进程句柄：退出事件已负责状态收敛；再探 /health 会唤醒 sleeping 的
+      // llama-server 导致 15GB 模型重新加载，空闲休眠失效。
+      expect(healthCalls).toBe(afterStart);
+      expect((await mgr.getStatus()).running).toBe(true);
+    } finally {
+      await mgr.stop();
+      restore();
+    }
+  });
+
   it('端口已有 llama-server 时直接接管，不重复拉起', async () => {
     const restore = disableSha256();
     const zipBuf = makeZip();

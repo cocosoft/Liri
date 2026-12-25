@@ -44,17 +44,26 @@ export async function handleGetSessionTurnOutline(
       }
       limit = parsed;
     }
-    const { events } = await coreAPI.getSessionEvents(sessionId, {
-      limit: 1_000_000_000,
-    });
     const observation = await coreAPI.getSessionObservation(sessionId);
     const generation = observation?.observation.generation ?? 1;
-    const lastSeq = events.length > 0 ? events[events.length - 1].seq : 0;
-    const outline = outlineCache.getOrCompute(
-      'turn-outline',
-      { sessionId, generation, lastSeq, eventCount: events.length },
-      () => deriveSessionTurnOutline(events, generation)
-    );
+    const identity = {
+      sessionId,
+      generation,
+      lastSeq: observation?.observation.lastSeq ?? 0,
+      eventCount: observation?.observation.eventCount ?? 0,
+    };
+    let outline = outlineCache.get('turn-outline', identity);
+    if (!outline) {
+      const { events } = await coreAPI.getSessionEvents(sessionId, {
+        limit: 1_000_000_000,
+      });
+      const lastSeq = events.length > 0 ? events[events.length - 1].seq : 0;
+      outline = outlineCache.getOrCompute(
+        'turn-outline',
+        { sessionId, generation, lastSeq, eventCount: events.length },
+        () => deriveSessionTurnOutline(events, generation)
+      );
+    }
     const turns =
       limit && outline.turns.length > limit
         ? outline.turns.slice(outline.turns.length - limit)

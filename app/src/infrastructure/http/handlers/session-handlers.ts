@@ -43,6 +43,7 @@ import type { SessionWorkspaceInfo } from '@modules/runtime/api/CoreAPI';
 import {
   deriveSessionLogStats,
   deriveSessionStats,
+  SessionLogProjectionCache,
   getYieldRegistry,
   replayTimelineUntil,
   type LiteSessionSummary,
@@ -1766,6 +1767,10 @@ export async function handleGetSessionEvents(
  *   200: EventSessionStats
  *   500: 服务器错误
  */
+const sessionStatsProjectionCache = new SessionLogProjectionCache<
+  ReturnType<typeof deriveSessionLogStats>
+>(64);
+
 export async function handleGetSessionStats(
   ctx: HandlerCtx,
   req: http.IncomingMessage,
@@ -1782,12 +1787,31 @@ export async function handleGetSessionStats(
       return;
     }
 
-    // 全日志统计：不再用 100000 上限截断（2026-12-25）
-    const { events } = await coreAPI.getSessionEvents(sessionId, {
-      limit: 1_000_000_000,
-    });
-
-    const stats = deriveSessionLogStats(events);
+    // 全日志统计：按事件 revision 命中缓存；未命中才读取完整日志
+    const observation = await coreAPI.getSessionObservation(sessionId);
+    const generation = observation?.observation.generation ?? 1;
+    const identity = {
+      sessionId,
+      generation,
+      lastSeq: observation?.observation.lastSeq ?? 0,
+      eventCount: observation?.observation.eventCount ?? 0,
+    };
+    let stats = sessionStatsProjectionCache.get('stats', identity);
+    if (!stats) {
+      const { events } = await coreAPI.getSessionEvents(sessionId, {
+        limit: 1_000_000_000,
+      });
+      stats = sessionStatsProjectionCache.getOrCompute(
+        'stats',
+        {
+          sessionId,
+          generation,
+          lastSeq: events.length > 0 ? events[events.length - 1].seq : 0,
+          eventCount: events.length,
+        },
+        () => deriveSessionLogStats(events)
+      );
+    }
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(stats));

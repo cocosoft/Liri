@@ -2,13 +2,17 @@ import type http from 'http';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
-import { SessionEventLogSearchIndex } from '@modules/session';
+import {
+  SessionEventLogSearchIndex,
+  SessionLogProjectionCache,
+} from '@modules/session';
 import type { HandlerCtx } from './handler-utils';
 import { sendBadRequest, sendNotFound } from './session-handlers-utils';
 import { sendJsonPayload } from './jsonResponse';
 
 const logger = getLogger('infra:http:session-event-search');
 const VALID_KINDS = new Set(['message', 'tool']);
+const searchIndexCache = new SessionLogProjectionCache<SessionEventLogSearchIndex>(32);
 
 /**
  * GET /v1/sessions/:id/events/search?q=&types=&kinds=&limit=&cursor=
@@ -62,12 +66,25 @@ export async function handleSearchSessionEvents(
       sendNotFound(res, 'Session not found');
       return;
     }
-    const { events } = await coreAPI.getSessionEvents(sessionId, {
-      limit: 1_000_000_000,
-    });
     const observation = await coreAPI.getSessionObservation(sessionId);
     const generation = observation?.observation.generation ?? 1;
-    const index = new SessionEventLogSearchIndex(events, generation);
+    const identity = {
+      sessionId,
+      generation,
+      lastSeq: observation?.observation.lastSeq ?? 0,
+      eventCount: observation?.observation.eventCount ?? 0,
+    };
+    let index = searchIndexCache.get('event-search', identity);
+    if (!index) {
+      const { events } = await coreAPI.getSessionEvents(sessionId, {
+        limit: 1_000_000_000,
+      });
+      index = searchIndexCache.getOrCompute(
+        'event-search',
+        { sessionId, generation, lastSeq: events.length > 0 ? events[events.length - 1].seq : 0, eventCount: events.length },
+        () => new SessionEventLogSearchIndex(events, generation)
+      );
+    }
     const result = index.searchEvents(q, {
       limit,
       ...(cursor ? { cursor } : {}),

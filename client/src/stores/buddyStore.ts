@@ -24,8 +24,8 @@ interface BuddyStore {
   } | null;
   isLoading: boolean;
   error: string | null;
-  loadBuddy: (name?: string) => Promise<void>;
-  interact: (action: string, name?: string) => Promise<void>;
+  loadBuddy: () => Promise<void>;
+  interact: (action: string) => Promise<void>;
   loadStats: () => Promise<void>;
   /** 更新伙伴资料（类型 / 名字 / 性格）；返回是否成功 */
   updateCompanion: (patch: {
@@ -48,10 +48,10 @@ export const useBuddyStore = create<BuddyStore>((set) => ({
   isLoading: false,
   error: null,
 
-  loadBuddy: async (name?: string) => {
+  loadBuddy: async () => {
     set({ isLoading: true, error: null });
     try {
-      const companion = await buddyService.getBuddy(name);
+      const companion = await buddyService.getBuddy();
       set({ companion, isLoading: false });
     } catch (e) {
       handleClientError(
@@ -63,10 +63,10 @@ export const useBuddyStore = create<BuddyStore>((set) => ({
     }
   },
 
-  interact: async (action: string, name?: string) => {
+  interact: async (action: string) => {
     set({ error: null });
     try {
-      const result = await buddyService.interact(action, name);
+      const result = await buddyService.interact(action);
       set({ companion: result.companion, lastInteraction: result });
     } catch (e) {
       handleClientError(

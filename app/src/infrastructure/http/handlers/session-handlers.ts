@@ -282,6 +282,16 @@ export async function handleListSessions(
       );
     }
 
+    // 2026-12-25：默认排除已归档会话；显式 includeArchived=true 返回全部
+    if (url.searchParams.get('includeArchived') !== 'true' && Array.isArray(sessions)) {
+      sessions = (sessions as Array<Record<string, unknown>>).filter((s) => {
+        const metadata = (s.metadata ?? {}) as Record<string, unknown>;
+        const archived =
+          typeof s.archivedAt === 'string' ? s.archivedAt : metadata.archivedAt;
+        return !(typeof archived === 'string' && archived.length > 0);
+      });
+    }
+
     // P2-4：分页契约（`paginated=1`）——默认不启用，保持数组响应不变
     if (url.searchParams.get('paginated') === '1') {
       const rawLimit = Number.parseInt(url.searchParams.get('limit') ?? '', 10);

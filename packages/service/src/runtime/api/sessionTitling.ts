@@ -412,6 +412,9 @@ export class SessionTitling {
       permissionMode?: PermissionMode | null;
       /** §九（2026-11-03）：项目重新定位时同步会话工作区（绝对路径）；`null` = 清除会话覆盖 */
       workspacePath?: string | null;
+      lastReadSeq?: number;
+      lastReadAt?: number;
+      archivedAt?: string | null;
     }
   ): Promise<void> {
     // 2026-11-11：自主度 × 权限档一致性 —— **写入口唯一拦截点**，且必须早于任何
@@ -496,6 +499,13 @@ export class SessionTitling {
       if (meta.workspacePath === null) delete session.metadata.workspacePath;
       else if (meta.workspacePath !== undefined)
         session.metadata.workspacePath = meta.workspacePath;
+      if (meta.lastReadSeq !== undefined)
+        session.metadata.lastReadSeq = meta.lastReadSeq;
+      if (meta.lastReadAt !== undefined)
+        session.metadata.lastReadAt = meta.lastReadAt;
+      if (meta.archivedAt === null) delete session.metadata.archivedAt;
+      else if (meta.archivedAt !== undefined)
+        session.metadata.archivedAt = meta.archivedAt;
       if (shouldTouchUpdatedAt) session.updatedAt = new Date();
     }
 
@@ -537,6 +547,14 @@ export class SessionTitling {
             delete storedSession.metadata.workspacePath;
           else if (meta.workspacePath !== undefined)
             storedSession.metadata.workspacePath = meta.workspacePath;
+          if (meta.lastReadSeq !== undefined)
+            storedSession.metadata.lastReadSeq = meta.lastReadSeq;
+          if (meta.lastReadAt !== undefined)
+            storedSession.metadata.lastReadAt = meta.lastReadAt;
+          if (meta.archivedAt === null)
+            delete storedSession.metadata.archivedAt;
+          else if (meta.archivedAt !== undefined)
+            storedSession.metadata.archivedAt = meta.archivedAt;
           await gateway.updateSession(storedSession);
         }
       }

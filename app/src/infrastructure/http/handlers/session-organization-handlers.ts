@@ -1,0 +1,213 @@
+import type http from 'http';
+import { getLogger } from '@openliri/infra/monitoring';
+import { handleError } from '@openliri/infra/error';
+import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
+import {
+  advanceReadState,
+  buildLineage,
+  validateReadSeq,
+  type LineageSession,
+} from '@modules/session/kernel/SessionOrganization';
+import type { HandlerCtx } from './handler-utils';
+import {
+  sendBadRequest,
+  sendNotFound,
+  tryParseJson,
+} from './session-handlers-utils';
+import { sendJsonPayload } from './jsonResponse';
+
+const logger = getLogger('infra:http:session-organization');
+
+async function sessionLastSeq(sessionId: string): Promise<number> {
+  const coreAPI = getCoreAPI();
+  const obs = await coreAPI.getSessionObservation(sessionId);
+  if (obs) return obs.observation.lastSeq;
+  const { events } = await coreAPI.getSessionEvents(sessionId, {
+    limit: 1_000_000_000,
+  });
+  return events.length > 0 ? events[events.length - 1].seq : 0;
+}
+
+export async function handleGetSessionReadState(
+  ctx: HandlerCtx,
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  sessionId: string
+): Promise<void> {
+  try {
+    const coreAPI = getCoreAPI();
+    await coreAPI.ensureSessionsLoaded();
+    const session = await coreAPI.getSession(sessionId, { skipMessageCounts: true });
+    if (!session) {
+      sendNotFound(res, 'Session not found');
+      return;
+    }
+    const lastSeq = await sessionLastSeq(sessionId);
+    const metadata = (session.metadata ?? {}) as Record<string, unknown>;
+    const lastReadSeq =
+      typeof metadata.lastReadSeq === 'number' &&
+      Number.isInteger(metadata.lastReadSeq) &&
+      metadata.lastReadSeq >= 0
+        ? Math.min(metadata.lastReadSeq, lastSeq)
+        : 0;
+    const lastReadAt =
+      typeof metadata.lastReadAt === 'number' ? metadata.lastReadAt : undefined;
+    sendJsonPayload(
+      req,
+      res,
+      {
+        sessionId,
+        lastReadSeq,
+        ...(lastReadAt !== undefined ? { lastReadAt } : {}),
+        lastSeq,
+        hasUnread: lastSeq > lastReadSeq,
+      },
+      200
+    );
+  } catch (err) {
+    await handleError(err, {
+      module: 'infra:http',
+      action: 'session_read_state',
+      context: { sessionId },
+    });
+    if (!res.headersSent) {
+      res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: '读取会话读状态失败' }));
+    }
+  }
+}
+
+export async function handleUpdateSessionReadState(
+  ctx: HandlerCtx,
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  sessionId: string
+): Promise<void> {
+  try {
+    const body = await ctx.readRequestBody(req);
+    const data = body ? tryParseJson(body) : {};
+    if (!data) {
+      sendBadRequest(res, 'invalid JSON body');
+      return;
+    }
+    const coreAPI = getCoreAPI();
+    await coreAPI.ensureSessionsLoaded();
+    const session = await coreAPI.getSession(sessionId, { skipMessageCounts: true });
+    if (!session) {
+      sendNotFound(res, 'Session not found');
+      return;
+    }
+    const lastSeq = await sessionLastSeq(sessionId);
+    const metadata = (session.metadata ?? {}) as Record<string, unknown>;
+    const current =
+      typeof metadata.lastReadSeq === 'number' &&
+      Number.isInteger(metadata.lastReadSeq)
+        ? Math.min(Math.max(0, metadata.lastReadSeq), lastSeq)
+        : 0;
+    const raw = data.lastReadSeq;
+    let requested = lastSeq;
+    if (raw !== undefined) {
+      if (typeof raw !== 'number' || !validateReadSeq(raw, lastSeq)) {
+        sendBadRequest(res, `lastReadSeq must be an integer in [0, ${lastSeq}]`);
+        return;
+      }
+      if (raw < current) {
+        sendBadRequest(res, 'lastReadSeq must not move backwards');
+        return;
+      }
+      requested = raw;
+    }
+    const now = Date.now();
+    const state = advanceReadState(current, requested, lastSeq, now);
+    await coreAPI.updateSessionMeta(sessionId, {
+      lastReadSeq: state.lastReadSeq,
+      lastReadAt: state.lastReadAt,
+    });
+    sendJsonPayload(
+      req,
+      res,
+      { sessionId, ...state, lastSeq },
+      200
+    );
+  } catch (err) {
+    logger.warn('更新会话读状态失败', {
+      sessionId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    await handleError(err, {
+      module: 'infra:http',
+      action: 'session_read_state_update',
+      context: { sessionId },
+    });
+    if (!res.headersSent) {
+      res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: '更新会话读状态失败' }));
+    }
+  }
+}
+
+export async function handleArchiveSession(
+  ctx: HandlerCtx,
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  sessionId: string,
+  archive: boolean
+): Promise<void> {
+  try {
+    const coreAPI = getCoreAPI();
+    await coreAPI.ensureSessionsLoaded();
+    if (!(await coreAPI.getSession(sessionId, { skipMessageCounts: true }))) {
+      sendNotFound(res, 'Session not found');
+      return;
+    }
+    const archivedAt = archive ? new Date().toISOString() : null;
+    await coreAPI.updateSessionMeta(sessionId, { archivedAt });
+    sendJsonPayload(
+      req,
+      res,
+      { ok: true, sessionId, ...(archivedAt ? { archivedAt } : {}) },
+      200
+    );
+    await ctx;
+  } catch (err) {
+    await handleError(err, {
+      module: 'infra:http',
+      action: archive ? 'session_archive' : 'session_unarchive',
+      context: { sessionId },
+    });
+    if (!res.headersSent) {
+      res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: '归档操作失败' }));
+    }
+  }
+}
+
+export async function handleGetSessionLineage(
+  ctx: HandlerCtx,
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  sessionId: string
+): Promise<void> {
+  try {
+    const coreAPI = getCoreAPI();
+    await coreAPI.ensureSessionsLoaded();
+    if (!(await coreAPI.getSession(sessionId, { skipMessageCounts: true }))) {
+      sendNotFound(res, 'Session not found');
+      return;
+    }
+    const sessions = (await coreAPI.listSessions()) as unknown as LineageSession[];
+    const lineage = buildLineage(sessions, sessionId);
+    sendJsonPayload(req, res, lineage, 200);
+    await ctx;
+  } catch (err) {
+    await handleError(err, {
+      module: 'infra:http',
+      action: 'session_lineage',
+      context: { sessionId },
+    });
+    if (!res.headersSent) {
+      res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: '读取会话血缘失败' }));
+    }
+  }
+}

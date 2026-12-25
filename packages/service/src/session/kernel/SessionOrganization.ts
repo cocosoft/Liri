@@ -1,0 +1,109 @@
+export interface ReadState {
+  lastReadSeq: number;
+  lastReadAt?: number;
+  hasUnread: boolean;
+}
+
+export function validateReadSeq(seq: number, lastSeq: number): boolean {
+  return (
+    Number.isInteger(seq) &&
+    Number.isInteger(lastSeq) &&
+    seq >= 0 &&
+    seq <= lastSeq
+  );
+}
+
+export function advanceReadState(
+  currentReadSeq: number,
+  nextReadSeq: number,
+  lastSeq: number,
+  now: number = Date.now()
+): ReadState {
+  const base =
+    Number.isInteger(currentReadSeq) && currentReadSeq >= 0
+      ? Math.min(currentReadSeq, Math.max(0, lastSeq))
+      : 0;
+  const requested = validateReadSeq(nextReadSeq, lastSeq)
+    ? nextReadSeq
+    : base;
+  const lastReadSeq = Math.max(base, requested);
+  return {
+    lastReadSeq,
+    lastReadAt: now,
+    hasUnread: lastSeq > lastReadSeq,
+  };
+}
+
+export interface ArchivableSession {
+  archivedAt?: unknown;
+}
+
+export function filterArchived<T extends ArchivableSession>(
+  sessions: readonly T[],
+  includeArchived = false
+): T[] {
+  if (includeArchived) return [...sessions];
+  return sessions.filter(
+    (s) => typeof s.archivedAt !== 'string' || s.archivedAt.length === 0
+  );
+}
+
+export interface LineageSession {
+  id: string;
+  title?: string;
+  metadata?: Record<string, unknown> | null;
+}
+
+export interface LineageNode {
+  id: string;
+  title?: string;
+}
+
+export interface SessionLineage {
+  sessionId: string;
+  parentSessionId?: string;
+  seedLength?: number;
+  ancestors: LineageNode[];
+  children: LineageNode[];
+}
+
+export function buildLineage(
+  sessions: readonly LineageSession[],
+  sessionId: string
+): SessionLineage {
+  const byId = new Map(sessions.map((s) => [s.id, s]));
+  const self = byId.get(sessionId);
+  const parentOf = (session: LineageSession): string | undefined => {
+    const value = session.metadata?.parentSessionId;
+    return typeof value === 'string' && value.length > 0 ? value : undefined;
+  };
+  const nodeOf = (s: LineageSession): LineageNode => ({
+    id: s.id,
+    ...(typeof s.title === 'string' ? { title: s.title } : {}),
+  });
+  const ancestors: LineageNode[] = [];
+  const seen = new Set<string>([sessionId]);
+  let cursor = self;
+  while (cursor) {
+    const parentId = parentOf(cursor);
+    if (!parentId || seen.has(parentId)) break;
+    seen.add(parentId);
+    const parent = byId.get(parentId);
+    if (!parent) break;
+    ancestors.unshift(nodeOf(parent));
+    cursor = parent;
+  }
+  const children = sessions
+    .filter((s) => parentOf(s) === sessionId)
+    .map(nodeOf);
+  const seedLengthRaw = self?.metadata?.seedLength;
+  return {
+    sessionId,
+    ...(self && parentOf(self) ? { parentSessionId: parentOf(self) } : {}),
+    ...(typeof seedLengthRaw === 'number' && Number.isInteger(seedLengthRaw)
+      ? { seedLength: seedLengthRaw }
+      : {}),
+    ancestors,
+    children,
+  };
+}

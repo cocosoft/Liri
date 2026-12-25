@@ -869,6 +869,11 @@ export interface CoreAPI {
        * 2026-12-05：`null` = 清除会话覆盖（回落到项目目录 / 裸会话兜底）。
        */
       workspacePath?: string | null;
+      /** 2026-12-25：会话级已读游标（事件 seq，单调前进） */
+      lastReadSeq?: number;
+      lastReadAt?: number;
+      /** 2026-12-25：会话归档时间（ISO 字符串；null 清除归档） */
+      archivedAt?: string | null;
     }
   ): Promise<void>;
 

@@ -33,6 +33,7 @@ interface SessionListItemProps {
     /** A6（2026-12-02）：崩溃恢复 / 启动对账标记 ⇒ 徽标悬停补真实原因 */
     crashRecovery?: string;
     statusReconcile?: string;
+    hasUnread?: boolean;
   };
   isActive: boolean;
   isEditing: boolean;
@@ -302,6 +303,14 @@ function SessionListItem({
                   />
                   {t(statusBadge.shortLabelKey ?? statusBadge.labelKey)}
                 </span>
+              )}
+              {session.hasUnread && (
+                <span
+                  data-testid={`session-unread-${session.id}`}
+                  title={t("chat.unreadSession", "有未读")}
+                  aria-label={t("chat.unreadSession", "有未读")}
+                  className="inline-block w-2 h-2 rounded-full bg-blue-500 dark:bg-blue-400 flex-shrink-0"
+                />
               )}
               <SessionTitle
                 text={session.title}

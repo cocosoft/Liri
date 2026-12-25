@@ -407,6 +407,9 @@ function flattenSession<S extends Session | null>(session: S): S {
       /** A6（2026-12-02）：崩溃恢复 / 启动对账标记（给状态徽标补原因摘要） */
       crashRecovery?: string;
       statusReconcile?: string;
+      /** 2026-12-25：会话读状态/归档 */
+      lastReadAt?: number;
+      archivedAt?: string | null;
     };
   };
   const rawAutonomy =
@@ -488,6 +491,13 @@ function flattenSession<S extends Session | null>(session: S): S {
       typeof raw.metadata?.statusReconcile === "string"
         ? raw.metadata.statusReconcile
         : (session as { statusReconcile?: string }).statusReconcile,
+    hasUnread: (session as { hasUnread?: unknown }).hasUnread === true,
+    ...(raw.metadata?.lastReadAt !== undefined
+      ? { lastReadAt: raw.metadata.lastReadAt }
+      : {}),
+    ...(raw.metadata?.archivedAt !== undefined
+      ? { archivedAt: raw.metadata.archivedAt }
+      : {}),
   };
 }
 

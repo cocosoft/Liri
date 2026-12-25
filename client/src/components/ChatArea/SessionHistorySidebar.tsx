@@ -950,6 +950,17 @@ function SessionHistorySidebar({
         });
 
       await switchSession(id);
+      void sessionService.markRead(id).catch((err: unknown) => {
+        handleClientError(
+          err,
+          {
+            module: "ui:session-sidebar",
+            action: "markReadOnSwitch",
+            meta: { sessionId: id },
+          },
+          "warn",
+        );
+      });
 
       if (import.meta.env.DEV)
         logger.info("[SessionSwitch] 会话切换成功", {

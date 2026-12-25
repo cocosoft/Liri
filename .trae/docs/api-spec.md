@@ -487,8 +487,8 @@ body `{ objective?: string（trim 非空）, tokenBudget?: number（正有限数
 
 | 方法 | 路径 | 后端状态 | 前端调用方 |
 |------|------|----------|-----------|
-| GET | `/v1/doc/export` | ✅ **2026-12-25 新增** | `officeApi.exportDoc`（`officeDownload.exportOfficeDoc`，CenterPanel/OfficeDocPage「导出」菜单）；query: `file`、`format=pdf\|png\|docx\|xlsx\|pptx\|csv\|txt`（默认 pdf）、`page`、`dpi`、`sheet`、`range`；返回二进制流，响应头 `X-Office-Bytes` / `X-Office-Page-Count` / `X-Office-Missing-Fonts`；错误码 `engine_unavailable(503)` / `timeout(504)` / `unsupported_format(400)` / `invalid_argument(400)` / `not_found(404)` / `forbidden(403)` / `file_too_large(413)` / `password_protected(422)` / `export_failed(500)` |
-| GET | `/v1/doc/print` | ✅ **2026-12-25 新增** | `officeApi.printDoc`（`officeDownload.printOfficeDoc`，CenterPanel/OfficeDocPage「打印」按钮）；等价 `export?format=pdf`，`Content-Disposition: inline` 供隐藏 iframe 唤起打印（与导出 PDF 同源） |
+| GET | `/v1/doc/export` | ✅ **2026-12-25 新增** | `officeApi.exportDoc`（`officeDownload.exportOfficeDoc`，CenterPanel/OfficeDocPage「导出」菜单）；query: `file`、`format=pdf\|png\|docx\|xlsx\|pptx\|csv\|txt`（默认 pdf）、`page`、`dpi`、`sheet`、`range`、`pages`（PDF 导出/打印页范围，如 `1-3` / `1,4,7-9` / `all`；指定后仅输出所选页，按页栅格化为 JPEG 后组装 PDF）；返回二进制流，响应头 `X-Office-Bytes` / `X-Office-Page-Count`（切片时为所选页数） / `X-Office-Missing-Fonts`；错误码 `engine_unavailable(503)` / `timeout(504)` / `unsupported_format(400)` / `invalid_argument(400)`（含页范围非法）/ `not_found(404)` / `forbidden(403)` / `file_too_large(413)` / `password_protected(422)` / `export_failed(500)` |
+| GET | `/v1/doc/print` | ✅ **2026-12-25 新增** | `officeApi.printDoc`（`officeDownload.printOfficeDoc`，CenterPanel/OfficeDocPage「打印」按钮与打印页范围弹层）；等价 `export?format=pdf`，支持 `pages` 页范围切片，`Content-Disposition: inline` 供隐藏 iframe 唤起打印（与导出 PDF 同源） |
 
 ### §3.11d Office 文档撤销 / 多级历史（2026-12-25 增强）
 

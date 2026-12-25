@@ -1,13 +1,14 @@
 /**
- * Office 文本格式编辑（原生 OOXML，2026-12-25 三批）：
- * docx 段落格式 format_paragraph —— bold / italic / underline / alignment / color / font_size。
+ * Office 文本格式编辑（原生 OOXML，2026-12-25 三批 / 六批扩展）：
+ * docx 段落格式 format_paragraph —— bold / italic / underline / alignment / color / font_size /
+ * font_name / line_spacing / space_before / space_after。
  */
 import { ZipArchive } from '@openliri/infra/media/doc/zipArchive';
 import {
   findDirectBodyParagraphRanges,
   readDocxBody,
 } from './NativeOfficeEdit';
-import { rewriteZipEntries } from './ooxmlXml';
+import { rewriteZipEntries, setXmlAttr, xmlEscape } from './ooxmlXml';
 
 export type OfficeFormattingEditOutcome =
   | { ok: true; buffer: Buffer; summary: string }
@@ -20,6 +21,10 @@ interface ParagraphFormatSpec {
   alignment?: 'left' | 'center' | 'right' | 'both';
   color?: string;
   fontSizeHalfPoints?: number;
+  fontName?: string;
+  lineSpacingHundredths?: number;
+  spaceBeforeTwips?: number;
+  spaceAfterTwips?: number;
 }
 
 const PPR_ORDER = [
@@ -185,6 +190,29 @@ function readFontSizeHalfPoints(
   return { ok: true, value: num * 2 };
 }
 
+function readOptionalNumberRange(
+  raw: unknown,
+  key: string,
+  min: number,
+  max: number,
+  unit: string
+): { ok: true; value: number | undefined } | { ok: false; reason: string } {
+  if (raw === undefined) return { ok: true, value: undefined };
+  const num =
+    typeof raw === 'number'
+      ? raw
+      : typeof raw === 'string' && raw.trim() !== ''
+        ? Number(raw.trim())
+        : NaN;
+  if (!Number.isFinite(num) || num < min || num > max) {
+    return {
+      ok: false,
+      reason: `${key} 必须是 ${min}–${max} 的数值（${unit}）`,
+    };
+  }
+  return { ok: true, value: num };
+}
+
 function parseFormatSpec(
   props: Record<string, unknown>
 ): { ok: true; spec: ParagraphFormatSpec } | { ok: false; reason: string } {
@@ -216,30 +244,80 @@ function parseFormatSpec(
     spec.fontSizeHalfPoints = fontSize.value;
     any = true;
   }
+  if (props.font_name !== undefined) {
+    if (typeof props.font_name !== 'string') {
+      return { ok: false, reason: 'font_name 必须是非空字符串' };
+    }
+    const fontName = props.font_name.trim();
+    if (fontName === '' || fontName.length > 200) {
+      return {
+        ok: false,
+        reason: 'font_name 必须是非空字符串（不超过 200 字符）',
+      };
+    }
+    spec.fontName = fontName;
+    any = true;
+  }
+  const lineSpacing = readOptionalNumberRange(
+    props.line_spacing,
+    'line_spacing',
+    0.5,
+    10,
+    '倍数'
+  );
+  if (!lineSpacing.ok) return lineSpacing;
+  if (lineSpacing.value !== undefined) {
+    spec.lineSpacingHundredths = Math.round(lineSpacing.value * 240);
+    any = true;
+  }
+  const spaceBefore = readOptionalNumberRange(
+    props.space_before,
+    'space_before',
+    0,
+    500,
+    '磅'
+  );
+  if (!spaceBefore.ok) return spaceBefore;
+  if (spaceBefore.value !== undefined) {
+    spec.spaceBeforeTwips = Math.round(spaceBefore.value * 20);
+    any = true;
+  }
+  const spaceAfter = readOptionalNumberRange(
+    props.space_after,
+    'space_after',
+    0,
+    500,
+    '磅'
+  );
+  if (!spaceAfter.ok) return spaceAfter;
+  if (spaceAfter.value !== undefined) {
+    spec.spaceAfterTwips = Math.round(spaceAfter.value * 20);
+    any = true;
+  }
   if (!any) {
     return {
       ok: false,
       reason:
-        'format_paragraph 至少需要提供 bold / italic / underline / alignment / color / font_size 之一',
+        'format_paragraph 至少需要提供 bold / italic / underline / alignment / color / font_size / font_name / line_spacing / space_before / space_after 之一',
     };
   }
   return { ok: true, spec };
 }
 
-function childTagPattern(tagName: string): RegExp {
+export function childTagPattern(tagName: string): RegExp {
   return new RegExp(
     `<${tagName}\\b[^>]*\\/>|<${tagName}\\b[^>]*>[\\s\\S]*?<\\/${tagName}>`
   );
 }
 
-function removeChildTags(container: string, tagName: string): string {
+export function removeChildTags(container: string, tagName: string): string {
   return container.replace(
     new RegExp(childTagPattern(tagName).source, 'g'),
     ''
   );
 }
 
-function insertChildInOrder(
+export function insertChildInOrder(
   innerXml: string,
   newTagName: string,
   newTagXml: string,
@@ -262,7 +340,7 @@ function insertChildInOrder(
   return innerXml + newTagXml;
 }
 
-function upsertChildInner(
+export function upsertChildInner(
   innerXml: string,
   tagName: string,
   newTagXml: string,
@@ -276,40 +354,93 @@ function upsertChildInner(
   return insertChildInOrder(innerXml, tagName, newTagXml, order);
 }
 
-function openTagFromFull(full: string, tagName: string): string {
+export function openTagFromFull(full: string, tagName: string): string {
   const open = new RegExp(`^<${tagName}\\b[^>]*>`).exec(full)?.[0];
   return open ?? `<${tagName}>`;
 }
 
-function applyParagraphAlignment(paraXml: string, alignment: string): string {
-  const newJc = `<w:jc w:val="${alignment}"/>`;
+function updateParagraphPPr(
+  paraXml: string,
+  updater: (pPrInner: string) => string
+): string {
   const selfClosing = /^<w:p\b([^>]*?)\/\s*>$/.exec(paraXml.trim());
+  const initialInner = updater('');
   if (selfClosing) {
     const attrs = selfClosing[1]!.replace(/\/\s*$/, '');
-    return `<w:p${attrs}><w:pPr>${newJc}</w:pPr></w:p>`;
+    return `<w:p${attrs}><w:pPr>${initialInner}</w:pPr></w:p>`;
   }
   const openTag = /^<w:p\b[^>]*>/.exec(paraXml)?.[0];
   if (!openTag) return paraXml;
   const closeIndex = paraXml.lastIndexOf('</w:p>');
   if (closeIndex < 0) return paraXml;
   const inner = paraXml.slice(openTag.length, closeIndex);
-  const pPrPattern = childTagPattern('w:pPr');
-  const existing = pPrPattern.exec(inner);
+  const existing = childTagPattern('w:pPr').exec(inner);
   let newInner: string;
   if (existing) {
     const full = existing[0];
     const pPrOpen = openTagFromFull(full, 'w:pPr');
     const selfClosingPPr = /\/\s*>$/.test(pPrOpen);
-    let pPrInner = selfClosingPPr
+    const pPrInner = selfClosingPPr
       ? ''
       : full.slice(pPrOpen.length, full.lastIndexOf('</w:pPr>'));
-    pPrInner = upsertChildInner(pPrInner, 'w:jc', newJc, PPR_ORDER);
-    const rebuilt = `${pPrOpen.replace(/\/\s*>$/, '>')}${pPrInner}</w:pPr>`;
+    const updatedInner = updater(pPrInner);
+    const rebuilt = `${pPrOpen.replace(/\/\s*>$/, '>')}${updatedInner}</w:pPr>`;
     newInner = inner.replace(full, rebuilt);
   } else {
-    newInner = `<w:pPr>${newJc}</w:pPr>` + inner;
+    newInner = `<w:pPr>${initialInner}</w:pPr>` + inner;
   }
   return openTag + newInner + paraXml.slice(closeIndex);
+}
+
+function applyParagraphAlignment(paraXml: string, alignment: string): string {
+  const newJc = `<w:jc w:val="${alignment}"/>`;
+  return updateParagraphPPr(paraXml, (pPrInner) =>
+    upsertChildInner(pPrInner, 'w:jc', newJc, PPR_ORDER)
+  );
+}
+
+function applyParagraphSpacing(
+  paraXml: string,
+  spec: ParagraphFormatSpec
+): string {
+  if (
+    spec.lineSpacingHundredths === undefined &&
+    spec.spaceBeforeTwips === undefined &&
+    spec.spaceAfterTwips === undefined
+  ) {
+    return paraXml;
+  }
+  return updateParagraphPPr(paraXml, (pPrInner) => {
+    const existing = childTagPattern('w:spacing').exec(pPrInner);
+    let spacingTag = existing
+      ? openTagFromFull(existing[0], 'w:spacing')
+      : '<w:spacing/>';
+    if (!/\/\s*>$/.test(spacingTag))
+      spacingTag = spacingTag.replace(/>$/, '/>');
+    if (spec.lineSpacingHundredths !== undefined) {
+      spacingTag = setXmlAttr(
+        spacingTag,
+        'w:line',
+        String(spec.lineSpacingHundredths)
+      );
+      spacingTag = setXmlAttr(spacingTag, 'w:lineRule', 'auto');
+    }
+    if (spec.spaceBeforeTwips !== undefined) {
+      spacingTag = setXmlAttr(
+        spacingTag,
+        'w:before',
+        String(spec.spaceBeforeTwips)
+      );
+    }
+    if (spec.spaceAfterTwips !== undefined) {
+      spacingTag = setXmlAttr(
+        spacingTag,
+        'w:after',
+        String(spec.spaceAfterTwips)
+      );
+    }
+    return upsertChildInner(pPrInner, 'w:spacing', spacingTag, PPR_ORDER);
+  });
 }
 
 function applyRunFormatting(runXml: string, spec: ParagraphFormatSpec): string {
@@ -351,6 +482,20 @@ function applyRunFormatting(runXml: string, spec: ParagraphFormatSpec): string {
   setOrRemove('w:b', spec.bold, '<w:b/>');
   setOrRemove('w:i', spec.italic, '<w:i/>');
   setOrRemove('w:u', spec.underline, '<w:u w:val="single"/>');
+  if (spec.fontName !== undefined) {
+    const existingFonts = childTagPattern('w:rFonts').exec(rPrInner);
+    let rFontsTag = `<w:rFonts w:ascii="${xmlEscape(spec.fontName)}" w:hAnsi="${xmlEscape(spec.fontName)}" w:eastAsia="${xmlEscape(spec.fontName)}" w:cs="${xmlEscape(spec.fontName)}"/>`;
+    if (existingFonts) {
+      let tag = openTagFromFull(existingFonts[0], 'w:rFonts');
+      if (!/\/\s*>$/.test(tag)) tag = tag.replace(/>$/, '/>');
+      tag = setXmlAttr(tag, 'w:ascii', spec.fontName);
+      tag = setXmlAttr(tag, 'w:hAnsi', spec.fontName);
+      tag = setXmlAttr(tag, 'w:eastAsia', spec.fontName);
+      tag = setXmlAttr(tag, 'w:cs', spec.fontName);
+      rFontsTag = tag;
+    }
+    rPrInner = upsertChildInner(rPrInner, 'w:rFonts', rFontsTag, RPR_ORDER);
+  }
   if (spec.color !== undefined) {
     rPrInner = upsertChildInner(
       rPrInner,
@@ -389,6 +534,7 @@ function applyParagraphFormat(
   let updated = spec.alignment
     ? applyParagraphAlignment(paraXml, spec.alignment)
     : paraXml;
+  updated = applyParagraphSpacing(updated, spec);
   const runRe = /<w:r\b[^>]*\/>|<w:r\b[^>]*>[\s\S]*?<\/w:r>/g;
   updated = updated.replace(runRe, (runXml) =>
     applyRunFormatting(runXml, spec)

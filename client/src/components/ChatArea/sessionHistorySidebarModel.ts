@@ -62,3 +62,12 @@ export function sourceLabelOf(
   const label = key ? t(key) : SESSION_SOURCE_LABELS[source];
   return label ? `【${label}】` : "";
 }
+
+export interface SessionHistorySidebarProps {
+  /** 模块类型覆盖（缺省从 moduleContext 读取） */
+  scopeModuleType?: import("@/stores/root-store/moduleContextSlice").ModuleType;
+  /** 项目 ID 覆盖（仅 scopeModuleType === "project" 时有效） */
+  scopeProjectId?: string;
+  /** 点击会话/新建会话后的导航基础路径 */
+  basePath?: string;
+}

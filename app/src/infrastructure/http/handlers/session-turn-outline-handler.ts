@@ -9,6 +9,7 @@ import {
 import type { HandlerCtx } from './handler-utils';
 import { sendBadRequest, sendNotFound } from './session-handlers-utils';
 import { sendJsonPayload } from './jsonResponse';
+import { getSessionProjectionPersistentCache } from './session-log-projection-cache';
 
 const logger = getLogger('infra:http:session-turn-outline');
 const outlineCache = new SessionLogProjectionCache<ReturnType<typeof deriveSessionTurnOutline>>();
@@ -52,16 +53,30 @@ export async function handleGetSessionTurnOutline(
       lastSeq: observation?.observation.lastSeq ?? 0,
       eventCount: observation?.observation.eventCount ?? 0,
     };
-    let outline = outlineCache.get('turn-outline', identity);
+    const persistentOutlineCache = getSessionProjectionPersistentCache<
+      ReturnType<typeof deriveSessionTurnOutline>
+    >();
+    let outline =
+      outlineCache.get('turn-outline', identity) ??
+      (await persistentOutlineCache.get('turn-outline', identity));
     if (!outline) {
       const { events } = await coreAPI.getSessionEvents(sessionId, {
         limit: 1_000_000_000,
       });
       const lastSeq = events.length > 0 ? events[events.length - 1].seq : 0;
-      outline = outlineCache.getOrCompute(
+      const fullIdentity = {
+        sessionId,
+        generation,
+        lastSeq,
+        eventCount: events.length,
+      };
+      outline = outlineCache.getOrCompute('turn-outline', fullIdentity, () =>
+        deriveSessionTurnOutline(events, generation)
+      );
+      await persistentOutlineCache.set(
         'turn-outline',
-        { sessionId, generation, lastSeq, eventCount: events.length },
-        () => deriveSessionTurnOutline(events, generation)
+        fullIdentity,
+        outline
       );
     }
     const turns =

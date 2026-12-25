@@ -35,5 +35,15 @@ describe('全日志结构化事件搜索', () => {
     const toolOnly = index.searchEvents('package.json', { kinds: ['tool'] });
     expect(toolOnly.hits.map((h) => h.seq)).toEqual([2, 3]);
     expect(all.hits[1].toolName).toBe('read_file');
+
+    // 持久化快照 roundtrip + 非法快照拒绝
+    const restored = SessionEventLogSearchIndex.fromSnapshot(
+      index.toSnapshot()
+    );
+    expect(restored).not.toBeNull();
+    expect(restored!.searchEvents('package.json').hits.map((h) => h.seq)).toEqual([
+      1, 2, 3,
+    ]);
+    expect(SessionEventLogSearchIndex.fromSnapshot({ version: 2 })).toBeNull();
   });
 });

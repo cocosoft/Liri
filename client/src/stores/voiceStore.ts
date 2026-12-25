@@ -85,6 +85,8 @@ interface VoiceState {
 }
 
 let voiceCallbacksRegistered = false;
+/** 当前播放的 TTS 音频（供 stopPlayback / 连播替换真正停止旧音频） */
+let currentAudio: HTMLAudioElement | null = null;
 
 /** 注册一次性的语音状态变更回调（幂等） */
 function ensureVoiceCallbacksRegistered(
@@ -272,10 +274,21 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
 
     playResponse: async (audioUrl) => {
       try {
+        // 新播放替换旧播放：先停止旧 Audio，避免叠加播放
+        if (currentAudio) {
+          currentAudio.pause();
+          currentAudio.src = "";
+          currentAudio = null;
+        }
         set({ isPlaying: true });
         const audio = new Audio(audioUrl);
-        audio.onended = () => set({ isPlaying: false });
+        currentAudio = audio;
+        audio.onended = () => {
+          if (currentAudio === audio) currentAudio = null;
+          set({ isPlaying: false });
+        };
         audio.onerror = () => {
+          if (currentAudio === audio) currentAudio = null;
           set({ isPlaying: false, error: "音频播放失败" });
         };
         await audio.play();
@@ -290,6 +303,11 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
     },
 
     stopPlayback: () => {
+      if (currentAudio) {
+        currentAudio.pause();
+        currentAudio.src = "";
+        currentAudio = null;
+      }
       set({ isPlaying: false });
     },
 

@@ -151,7 +151,7 @@ function parseAlignment(
 const PPTX_POSITION_EMU_PER_INCH = 914400;
 const PPTX_POSITION_EMU_PER_CM = 360000;
 
-function parsePptxLengthEmu(
+export function parsePptxLengthEmu(
   raw: unknown,
   key: string,
   allowNegative: boolean

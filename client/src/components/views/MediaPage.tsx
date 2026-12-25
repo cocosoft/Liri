@@ -57,6 +57,8 @@ import type { VideoMeta } from "./media/VideoPlayer";
 import { ActionButton, FilterTab, InfoRow } from "./media/MediaAtoms";
 import BatchAnalysisModal from "./media/BatchAnalysisModal";
 import ContextMenu from "./media/ContextMenu";
+import ImageAnalysisDialog from "./media/ImageAnalysisDialog";
+import type { ImageAnalysisOptions } from "./media/ImageAnalysisDialog";
 import VideoAnalysisDialog from "./media/VideoAnalysisDialog";
 import type { VideoAnalysisOptions } from "./media/VideoAnalysisDialog";
 import VisionDiagnosticsModal from "./media/VisionDiagnosticsModal";
@@ -213,6 +215,7 @@ function MediaPage() {
   const [showUpload, setShowUpload] = useState(false);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [videoDialogOpen, setVideoDialogOpen] = useState(false);
+  const [imageDialogOpen, setImageDialogOpen] = useState(false);
   const [imageMeta, setImageMeta] = useState<ImageMetadata | null>(null);
   const [analyzingImage, setAnalyzingImage] = useState(false);
   const [mediaAnalysis, setMediaAnalysis] = useState<{
@@ -630,40 +633,42 @@ function MediaPage() {
     setMediaAnalysis(null);
   }, [selectedId]);
 
-  /** 图片分析：取图片绝对路径 → image_analysis(vision) → 共享结果卡片 */
-  const handleAnalyzeImage = useCallback(async () => {
-    if (analyzingImageAnalysis) return;
-    const item = galleryItems.find((i) => i.id === selectedId);
-    if (!item || item.type !== "image" || !imageMeta?.path) {
-      addToast("error", t("media.cannotGetImagePath"));
-      return;
-    }
-    setAnalyzingImageAnalysis(true);
-    try {
-      const result = await analyzeImage("vision", imageMeta.path, {
-        prompt: t("media.visionAnalyzePrompt"),
-      });
-      setMediaAnalysis({
-        toolName: "image_analysis",
-        data: result as unknown as Record<string, unknown>,
-      });
-      addToast("success", t("media.imageAnalysisDone"));
-    } catch (err) {
-      addToast(
-        "error",
-        err instanceof Error ? err.message : t("image.analyzeFailed"),
-      );
-    } finally {
-      setAnalyzingImageAnalysis(false);
-    }
-  }, [
-    analyzingImageAnalysis,
-    galleryItems,
-    selectedId,
-    imageMeta,
-    addToast,
-    t,
-  ]);
+  /** 图片分析：取图片绝对路径 → image_analysis(action) → 共享结果卡片 */
+  const handleAnalyzeImage = useCallback(
+    async (options?: ImageAnalysisOptions) => {
+      if (analyzingImageAnalysis) return;
+      const item = galleryItems.find((i) => i.id === selectedId);
+      if (!item || item.type !== "image" || !imageMeta?.path) {
+        addToast("error", t("media.cannotGetImagePath"));
+        return;
+      }
+      setAnalyzingImageAnalysis(true);
+      try {
+        const action = options?.action ?? "vision";
+        const prompt = options?.prompt?.trim();
+        const result = await analyzeImage(action, imageMeta.path, {
+          ...(prompt
+            ? { prompt }
+            : action === "vision"
+              ? { prompt: t("media.visionAnalyzePrompt") }
+              : {}),
+        });
+        setMediaAnalysis({
+          toolName: "image_analysis",
+          data: result as unknown as Record<string, unknown>,
+        });
+        addToast("success", t("media.imageAnalysisDone"));
+      } catch (err) {
+        addToast(
+          "error",
+          err instanceof Error ? err.message : t("image.analyzeFailed"),
+        );
+      } finally {
+        setAnalyzingImageAnalysis(false);
+      }
+    },
+    [analyzingImageAnalysis, galleryItems, selectedId, imageMeta, addToast, t],
+  );
 
   /** 视频分析：取视频绝对路径 → video_analysis → 展示摘要/逐帧 */
   const handleAnalyzeVideo = useCallback(
@@ -1463,7 +1468,7 @@ function MediaPage() {
                         }
                         icon={analyzingImageAnalysis ? "⏳" : "🔎"}
                         isDark={isDark}
-                        onClick={handleAnalyzeImage}
+                        onClick={() => setImageDialogOpen(true)}
                       />
                       <ActionButton
                         label={t("media.imageToVideo")}
@@ -1809,6 +1814,14 @@ function MediaPage() {
       <VisionDiagnosticsModal
         open={diagnosticsOpen}
         onClose={() => setDiagnosticsOpen(false)}
+      />
+      <ImageAnalysisDialog
+        open={imageDialogOpen}
+        onClose={() => setImageDialogOpen(false)}
+        onSubmit={(options) => {
+          setImageDialogOpen(false);
+          void handleAnalyzeImage(options);
+        }}
       />
       <VideoAnalysisDialog
         open={videoDialogOpen}

@@ -61,6 +61,7 @@ const EXCLUDE_FILES = [
   "components/views/office/renderers/XlsxRenderer.tsx",
   "components/views/office/renderers/xlsxStyles.ts",
   "utils/pptxPreviewNormalize.ts",
+  "utils/pptxPreviewTextNormalize.ts",
 ];
 
 /** 有意**不计入**的目录前缀（画布工具色板：hex 是**数据值**，喂给 `<input type=color>` / Canvas2D） */

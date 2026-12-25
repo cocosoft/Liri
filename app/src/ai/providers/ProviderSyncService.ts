@@ -107,12 +107,42 @@ export function recordToConfig(record: ProviderRecord): ProviderConfig {
   return config;
 }
 
+/** 每个 DB 供应商最近一次成功同步的配置指纹（2026-12-25：读接口轮询时避免重复替换/刷屏） */
+const syncedProviderFingerprints = new Map<string, string>();
+
+function providerConfigFingerprint(
+  record: ProviderRecord,
+  config: ProviderConfig
+): string {
+  const headerMap = config.headers as
+    | Record<string, unknown>
+    | undefined;
+  const headers = headerMap
+    ? Object.keys(headerMap)
+        .sort()
+        .map((k) => `${k}=${String(headerMap[k])}`)
+        .join('&')
+    : '';
+  return JSON.stringify([
+    record.id,
+    record.name,
+    record.providerType,
+    config.baseUrl,
+    config.apiKey,
+    headers,
+  ]);
+}
+
 /**
  * 同步单个 DB 供应商到 ProviderRegistry
  *
- * @returns 是否真的注册成功（凭据缺失 ⇒ `false`，**不注册空凭据实例**）
+ * @returns `{ ok, changed }`：凭据缺失 ⇒ `ok=false`（**不注册空凭据实例**）；
+ *          配置指纹未变且注册表已有同 id 实例 ⇒ `ok=true, changed=false`（跳过重建/替换）
  */
-function syncOneProvider(record: ProviderRecord): boolean {
+function syncOneProvider(record: ProviderRecord): {
+  ok: boolean;
+  changed: boolean;
+} {
   // 用 DB 的 UUID 作为 registry 中的 ID
   const registryId = `db:${record.id}`;
   let config: ProviderConfig;
@@ -125,7 +155,7 @@ function syncOneProvider(record: ProviderRecord): boolean {
       '供应商凭据缺失，已跳过注册（请到 模型管理 → 供应商 重新填写 API Key）',
       { provider: record.name, providerId: record.id, error: String(err) }
     );
-    return false;
+    return { ok: false, changed: false };
   }
   // KB-PROV-FIX（2026-08-28）：在 createProviderByType 之前把 DB 凭据写入
   // ModelRegistry.providerConfigs——OpenAIProvider 构造时 resolveApiKey()/
@@ -135,11 +165,18 @@ function syncOneProvider(record: ProviderRecord): boolean {
     apiKey: config.apiKey,
     baseUrl: config.baseUrl,
   });
+  const fingerprint = providerConfigFingerprint(record, config);
+  if (
+    syncedProviderFingerprints.get(record.id) === fingerprint &&
+    providerRegistry.has(registryId)
+  ) {
+    return { ok: true, changed: false };
+  }
   const provider = createProviderByType(record.providerType, config);
 
   if (!provider) {
     logger.warning(`无法创建供应商: type=${record.providerType}`);
-    return false;
+    return { ok: false, changed: false };
   }
 
   // 覆盖 provider 的 id 和 displayName 为 DB 中的值
@@ -182,8 +219,9 @@ function syncOneProvider(record: ProviderRecord): boolean {
   // 注册类型别名，使 getByModel() 能通过 providerType 精确查找 DB 同步的 Provider
   providerRegistry.setProviderTypeAlias(record.providerType, registryId);
 
+  syncedProviderFingerprints.set(record.id, fingerprint);
   logger.debug(`DB供应商已同步: ${record.name} (${registryId})`);
-  return true;
+  return { ok: true, changed: true };
 }
 
 /** DB provider ID → Registry ID 的双向映射，用于 provide/setModel 回写 */
@@ -210,12 +248,15 @@ export async function syncDBProvidersToRegistry(): Promise<number> {
     const providers = await providerManager.listProviders({ isActive: true });
 
     let count = 0;
+    let changedCount = 0;
 
     for (const record of providers) {
       try {
-        if (!syncOneProvider(record)) continue;
+        const result = syncOneProvider(record);
+        if (!result.ok) continue;
         dbToRegistry.set(record.id, `db:${record.id}`);
         count++;
+        if (result.changed) changedCount++;
       } catch (err) {
         void handleError(err, {
           module: 'ai:provider-sync',
@@ -228,8 +269,10 @@ export async function syncDBProvidersToRegistry(): Promise<number> {
     // 同步模型→Provider 映射（model_registry.model_id → providerType）
     await syncModelToProviderMappings(providers);
 
-    if (count > 0) {
+    if (changedCount > 0) {
       logger.info(`已同步 ${count} 个 DB 供应商到 ProviderRegistry`);
+    } else if (count > 0) {
+      logger.debug(`DB 供应商无变化（${count} 个），跳过重复注册`);
     }
 
     return count;

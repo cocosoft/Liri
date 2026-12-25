@@ -122,6 +122,7 @@ export const ENDPOINTS = {
   },
   notebooks: {
     base: "/v1/notebooks",
+    search: "/v1/notebooks/search",
     byId: (id: string) => `/v1/notebooks/${encodeURIComponent(id)}`,
   },
   knowledge: {
@@ -294,7 +295,8 @@ export const ENDPOINTS = {
     roundSummaries: (sessionId: string) =>
       `/v1/sessions/${sessionId}/round-summaries`,
     observation: (sessionId: string) => `/v1/sessions/${sessionId}/observation`,
-    turnOutline: (sessionId: string) => `/v1/sessions/${sessionId}/turn-outline`,
+    turnOutline: (sessionId: string) =>
+      `/v1/sessions/${sessionId}/turn-outline`,
     eventsSearch: (sessionId: string) =>
       `/v1/sessions/${sessionId}/events/search`,
     readState: (sessionId: string) => `/v1/sessions/${sessionId}/read-state`,

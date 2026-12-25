@@ -12,6 +12,7 @@ import {
   handleOpenMarkdown,
   handleRestoreNotebookTrash,
   handleRestoreSnapshot,
+  handleSearchNotebooks,
   handleUpdateNotebook,
 } from '../notebook-handlers';
 
@@ -35,6 +36,10 @@ export async function dispatchNotebookRoutes(
   }
   if (method === 'GET' && url === '/v1/notebooks/trash') {
     await handleListNotebookTrash(req, res);
+    return true;
+  }
+  if (method === 'GET' && url.startsWith('/v1/notebooks/search')) {
+    await handleSearchNotebooks(req, res, url);
     return true;
   }
   if (method === 'POST' && url === '/v1/notebooks/trash/restore') {

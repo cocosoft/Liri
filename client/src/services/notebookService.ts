@@ -23,6 +23,10 @@ export interface NotebookDetail extends NotebookSummary {
   content: string;
 }
 
+export interface NotebookSearchHit extends NotebookSummary {
+  snippet?: string;
+}
+
 /** 笔记接口错误：保留 HTTP 状态与结构化响应体（409 冲突时携带 notebook 当前副本） */
 export class NotebookRequestError extends Error {
   constructor(
@@ -59,6 +63,13 @@ export const notebookService = {
       ENDPOINTS.notebooks.base,
     );
     return unwrap(res, "NOTEBOOK_LIST").notebooks;
+  },
+
+  searchNotes: async (query: string): Promise<NotebookSearchHit[]> => {
+    const res = await http.get<{ notes: NotebookSearchHit[] }>(
+      `${ENDPOINTS.notebooks.search}?q=${encodeURIComponent(query)}`,
+    );
+    return unwrap(res, "NOTEBOOK_SEARCH").notes;
   },
 
   getNote: async (id: string): Promise<NotebookDetail> => {

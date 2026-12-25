@@ -349,6 +349,7 @@ async function listMarkdownSummaries(): Promise<NotebookSummary[]> {
   const dirs = [
     resolveDataSubDir('notebooks'),
     path.join(resolveOutputDir(), 'notebooks'),
+    path.join(resolveKnowledgeDir(), 'quick-notes'),
   ];
   const seen = new Set<string>();
   const result: NotebookSummary[] = [];
@@ -996,6 +997,62 @@ export async function handleRestoreSnapshot(
     notebook.updatedAt = new Date();
     notebookManager.saveNotebook(notebook);
     writeJson(res, 200, { notebook: toDetail(notebook) });
+  } catch (err) {
+    sendError(res, err, markdownErrorStatus(err));
+  }
+}
+
+export interface NoteSearchHit extends NotebookSummary {
+  snippet?: string;
+}
+
+function noteSearchSnippet(content: string, query: string): string | undefined {
+  const index = content.toLowerCase().indexOf(query.toLowerCase());
+  if (index < 0) return undefined;
+  const start = Math.max(0, index - 40);
+  const end = Math.min(content.length, index + query.length + 60);
+  const text = content.slice(start, end).replace(/\s+/g, ' ').trim();
+  return `${start > 0 ? '…' : ''}${text}${end < content.length ? '…' : ''}`;
+}
+
+/**
+ * 服务端笔记搜索：覆盖 `.ipynb` 笔记、允许根内 Markdown 与知识库速记，
+ * 命中标题或正文时返回摘要与正文片段。
+ */
+export async function handleSearchNotebooks(
+  _req: http.IncomingMessage,
+  res: http.ServerResponse,
+  url: string
+): Promise<void> {
+  try {
+    const parsedUrl = new URL(url, 'http://localhost');
+    const query = (parsedUrl.searchParams.get('q') ?? '').trim();
+    if (!query) throw new MarkdownNoteError('q is required', 400);
+    const entries: Array<{ summary: NotebookSummary; content: string }> = [];
+    for (const notebook of notebookManager.getNotebooks()) {
+      entries.push({
+        summary: toSummary(notebook),
+        content: noteContent(notebook),
+      });
+    }
+    for (const summary of await listMarkdownSummaries()) {
+      if (!summary.path) continue;
+      try {
+        const detail = await readMarkdownDetail(summary.path);
+        entries.push({ summary, content: detail.content });
+      } catch {
+        // @ignore-catch — 单个不可读文件跳过，不影响其它搜索命中
+      }
+    }
+    const queryLower = query.toLowerCase();
+    const hits: NoteSearchHit[] = [];
+    for (const entry of entries) {
+      const titleHit = entry.summary.title.toLowerCase().includes(queryLower);
+      const snippet = noteSearchSnippet(entry.content, query);
+      if (!titleHit && !snippet) continue;
+      hits.push({ ...entry.summary, ...(snippet ? { snippet } : {}) });
+    }
+    writeJson(res, 200, { notes: hits });
   } catch (err) {
     sendError(res, err, markdownErrorStatus(err));
   }

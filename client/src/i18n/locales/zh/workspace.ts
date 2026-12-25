@@ -740,6 +740,7 @@ const zhWorkspace = {
     batchClear: "清空记录",
     batchCopyAll: "复制全部",
     batchExport: "导出",
+    batchExportJson: "导出 JSON",
     lastAnalysisView: "查看上次分析",
     batchStatus: {
       pending: "等待中",

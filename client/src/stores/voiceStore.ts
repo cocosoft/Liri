@@ -9,11 +9,6 @@ import { create } from "zustand";
 import {
   voiceService,
   type VoiceHealthStatus,
-  disconnectVoiceWebSocket,
-  onVoiceStateChange,
-  onVoiceDisconnect,
-  disconnectWakeWordWebSocket,
-  onWakeWordDetected,
   type VoiceSettings,
   type VoiceSession,
 } from "../services/voiceService";
@@ -81,51 +76,10 @@ interface VoiceState {
   checkTTSHealth: () => Promise<void>;
 }
 
-let voiceCallbacksRegistered = false;
 /** 当前播放的 TTS 音频（供 stopPlayback / 连播替换真正停止旧音频） */
 let currentAudio: HTMLAudioElement | null = null;
 
-/** 注册一次性的语音状态变更回调（幂等） */
-function ensureVoiceCallbacksRegistered(
-  set: (partial: Partial<VoiceState>) => void,
-) {
-  if (voiceCallbacksRegistered) return;
-  voiceCallbacksRegistered = true;
-
-  onVoiceStateChange((state, _previous) => {
-    set({ sessionState: state });
-
-    if (state === "disconnected" || state === "error") {
-      set({
-        isRecording: false,
-        isProcessing: false,
-        currentSession: null,
-      });
-    }
-  });
-
-  onVoiceDisconnect(() => {
-    set({
-      wsConnected: false,
-      sessionState: "idle",
-      isRecording: false,
-      isProcessing: false,
-      currentSession: null,
-    });
-  });
-
-  onWakeWordDetected((data) => {
-    set({
-      wakeWordTriggered: data.matchedTrigger,
-      wakeWordListening: false,
-    });
-    // P0 止血：唤醒音频闭环/自动录音尚未接入；此处不再调用只建会话的 startRecording。
-  });
-}
-
 export const useVoiceStore = create<VoiceState>((set, get) => {
-  ensureVoiceCallbacksRegistered(set);
-
   return {
     // ---- Voice ----
     settings: null,
@@ -196,7 +150,6 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
 
     connectWebSocket: async () => {
       // Phase 1.5 下线：生产 HTTP 服务未分发 /voice upgrade，不发起无效连接或假报 connected
-      disconnectVoiceWebSocket();
       set({
         wsConnected: false,
         sessionState: "idle",
@@ -205,7 +158,6 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
     },
 
     disconnectWebSocket: () => {
-      disconnectVoiceWebSocket();
       set({ wsConnected: false, sessionState: "idle" });
     },
 
@@ -321,7 +273,6 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
 
     connectWakeWordWebSocket: async () => {
       // Phase 1.5 下线：/wake 音频闭环未接入，不发起无效连接或假报 listening
-      disconnectWakeWordWebSocket(false);
       set({
         wakeWsConnected: false,
         wakeWordListening: false,
@@ -330,7 +281,6 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
     },
 
     disconnectWakeWordWebSocket: () => {
-      disconnectWakeWordWebSocket(true);
       set({ wakeWsConnected: false });
     },
 

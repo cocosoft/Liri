@@ -41,23 +41,7 @@ export interface BuddyOpsPort {
     companion: unknown,
     action: string
   ): Promise<Record<string, unknown>>;
-  /** 原 `getDreamStats()`（供展开 + 读 `totalCompleted`） */
-  getBuddyDreamStats(): Promise<Record<string, unknown>>;
-  /** 原 `getDreamLogs(limit, offset)`（供展开 + 读 `logs`；⚠️ 原码有**单参**调用 ⇒ `offset` 可选） */
-  getBuddyDreamLogs(
-    limit: number,
-    offset?: number | undefined
-  ): Promise<Record<string, unknown>>;
-  /**
-   * 原 `getDreamLogsByType(type, limit, offset)`。
-   * ⚠️ `type` 原为**字面量联合**（原码 `typeFilter as any`）⇒ 端口收为 `string`，实现侧一处收窄。
-   */
-  getBuddyDreamLogsByType(
-    type: string,
-    limit: number,
-    offset?: number | undefined
-  ): Promise<Record<string, unknown>>;
-  /** 原 `loadGrowthState()`（供读 8 个成长字段） */
+  /** 原 `loadGrowthState()`（供读成长字段） */
   loadBuddyGrowthState(): Promise<Record<string, unknown>>;
   /**
    * 原 `updateCompanionProfile(patch)`（2026-11-25：伙伴类型 / 名字 / 性格由用户维护）

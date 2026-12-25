@@ -1100,6 +1100,8 @@ const enBase = {
     codeRunCompileError: "Compile error",
     codeRunSecurityRejected: "Security rejected",
     codeRunTimeout: "Timed out",
+    codeRunTruncated: "Output truncated",
+    codeRunErrorCode: "Error code",
     stackTrace: "Stack trace",
     innerToolCalls: "Inner tool calls ({{count}})",
     logsCount: "Logs ({{count}})",

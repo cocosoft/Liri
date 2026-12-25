@@ -158,7 +158,10 @@ export interface OrchestratorWiringHost {
   getSessionMachine(sessionId: string): SessionStateMachine;
   getOrAssembleSystemPrompt(
     session: ChatSession,
-    currentMessage?: string
+    currentMessage?: string,
+    options?: {
+      ptcToolDefinitions?: readonly import('../services/context/ptcPromptSections').PtcToolDefinitionLike[];
+    }
   ): Promise<string>;
   extractMemoryFromChat(
     userContent: string,
@@ -474,8 +477,8 @@ export function createOrchestratorHost(
     getStreamTailSeq: (sid) => host.getStreamTailSeq(sid),
     getStreamMaxTurn: (sid) => host._eventLogStore.getStreamMaxTurn(sid),
     getSessionMachine: (sid) => host.getSessionMachine(sid),
-    getOrAssembleSystemPrompt: (session, content) =>
-      host.getOrAssembleSystemPrompt(session, content),
+    getOrAssembleSystemPrompt: (session, content, options) =>
+      host.getOrAssembleSystemPrompt(session, content, options),
     extractFilePathsFromText: (text) =>
       host._requestPrep.extractFilePathsFromText(text),
     extractMemoryFromChat: (u, a, sid) => host.extractMemoryFromChat(u, a, sid),

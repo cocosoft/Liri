@@ -193,7 +193,10 @@ export interface ChatOrchestratorHost {
   };
   getOrAssembleSystemPrompt(
     session: ChatSession,
-    content: string
+    content: string,
+    options?: {
+      ptcToolDefinitions?: readonly import('../services/context/ptcPromptSections').PtcToolDefinitionLike[];
+    }
   ): Promise<string>;
   extractFilePathsFromText(text: string): string[];
   extractMemoryFromChat(

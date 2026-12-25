@@ -308,6 +308,29 @@ export function resolveToolReportedMs(data: unknown): number | undefined {
  *  ToolExecutionDeps — 服务依赖接口
  * =================================================================== */
 
+/** PTC 子调用执行请求（供 `code_run` 经宿主端口注入） */
+export interface ToolSubcallRequest {
+  parentToolCallId: string;
+  parentContext: ToolUseContext;
+  toolName: string;
+  args: Record<string, unknown>;
+  sessionId?: string;
+  toolCallId: string;
+  onProgress?: (progress: {
+    toolUseID: string;
+    data: Record<string, unknown>;
+  }) => void;
+}
+
+/** PTC 子调用结构化结果（与 `CodeRunnerBridge` 约定对齐） */
+export interface ToolSubcallOutcome {
+  ok: boolean;
+  result?: unknown;
+  error?: string;
+  errorCode?: string;
+  failureKind?: ToolFailureKind;
+}
+
 export interface ToolExecutionDeps {
   getToolRegistry: () => unknown;
   getToolIntegration: () => ToolIntegration | null;
@@ -778,25 +801,33 @@ export class ToolExecutionService {
    * - 命中 `ask` 不建审批卡（`suppressApproval`）⇒ 返回 `APPROVAL_REQUIRED`；
    * - 不写顶层 tool/result 消息、不触发顶层审批/通知事件；
    * - 供 `code_run` 的 `tools.*` / `__liriRuntime.callTool` 经宿主注入调用。
+   *
+   * Phase 2：外层统一记录子调用指标（次数/耗时/成败/入参字节，不落参数原文）。
    */
-  async executeSubToolCall(req: {
-    parentToolCallId: string;
-    parentContext: ToolUseContext;
-    toolName: string;
-    args: Record<string, unknown>;
-    sessionId?: string;
-    toolCallId: string;
-    onProgress?: (progress: {
-      toolUseID: string;
-      data: Record<string, unknown>;
-    }) => void;
-  }): Promise<{
-    ok: boolean;
-    result?: unknown;
-    error?: string;
-    errorCode?: string;
-    failureKind?: ToolFailureKind;
-  }> {
+  async executeSubToolCall(
+    req: ToolSubcallRequest
+  ): Promise<ToolSubcallOutcome> {
+    const startedAt = Date.now();
+    const inputJson = JSON.stringify(req.args ?? {});
+    let ok = false;
+    try {
+      const outcome = await this._executeSubToolCallInner(req);
+      ok = outcome.ok;
+      return outcome;
+    } finally {
+      recordToolInvocation({
+        toolName: req.toolName,
+        durationMs: Date.now() - startedAt,
+        success: ok,
+        inputBytes: inputJson.length,
+        estimatedTokens: estimateTokens(inputJson),
+      });
+    }
+  }
+
+  private async _executeSubToolCallInner(
+    req: ToolSubcallRequest
+  ): Promise<ToolSubcallOutcome> {
     const toolCall: ToolCall = {
       id: req.toolCallId,
       name: req.toolName,

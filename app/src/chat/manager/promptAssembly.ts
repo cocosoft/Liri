@@ -31,6 +31,7 @@ import type { ImageContextService } from '../services/ImageContextService';
 import type { SessionAccessFacade } from '../services/SessionAccessFacade';
 import type { ModelInputSnapshot } from '../services/RequestSnapshotService';
 import { resolveRegisteredSessionWorkspace } from './workspacePath';
+import type { PtcToolDefinitionLike } from '../services/context/ptcPromptSections';
 
 /**
  * 系统提示词组装所依据的 `ModelRouter.resolve` **路由键**（T-②04，2026-10-02）——
@@ -68,7 +69,8 @@ export class ChatPromptAssembly {
    */
   async getOrAssembleSystemPrompt(
     session: ChatSession,
-    currentMessage?: string
+    currentMessage?: string,
+    options?: { ptcToolDefinitions?: readonly PtcToolDefinitionLike[] }
   ): Promise<string> {
     // 修复（2026-08-22）：宿主 `llmClient` 可能停留在初始化时的 provider——
     // 用户切换模型后未重建，直接用它组装 system prompt 会导致 isLocal 判定错误：
@@ -103,7 +105,9 @@ export class ChatPromptAssembly {
         });
       },
       // 2026-11-10：会话工作区提示（宿主注入优先；未注入时用装配期注册的同一解析器）
-      this.deps.getSessionWorkspacePath ?? resolveRegisteredSessionWorkspace
+      this.deps.getSessionWorkspacePath ?? resolveRegisteredSessionWorkspace,
+      // PTC（Phase 2）：按本轮最终工具面注入 SDK/契约动态段（开关关/缺省零注入）
+      options?.ptcToolDefinitions
     );
   }
 

@@ -34,6 +34,7 @@ export type CompanionProfileError =
   | 'INVALID_NAME'
   | 'INVALID_PERSONALITY'
   | 'INVALID_SPECIES'
+  | 'INVALID_PATCH'
   | 'NOT_HATCHED';
 
 /** 归一化后的补丁（仅含合法字段） */
@@ -55,19 +56,32 @@ export function normalizeCompanionProfilePatch(
 ):
   | { ok: true; value: NormalizedCompanionProfile }
   | { ok: false; error: Exclude<CompanionProfileError, 'NOT_HATCHED'> } {
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
+    return { ok: false, error: 'INVALID_PATCH' };
+  }
   const value: NormalizedCompanionProfile = {};
 
   if (patch.name !== undefined) {
-    const name = String(patch.name).trim();
-    if (name.length === 0 || name.length > MAX_NAME_LENGTH) {
+    if (typeof patch.name !== 'string') {
+      return { ok: false, error: 'INVALID_NAME' };
+    }
+    const name = patch.name.trim();
+    if (
+      name.length === 0 ||
+      [...name].length > MAX_NAME_LENGTH ||
+      /[\u0000-\u001f\u007f]/.test(name)
+    ) {
       return { ok: false, error: 'INVALID_NAME' };
     }
     value.name = name;
   }
 
   if (patch.personality !== undefined) {
-    const personality = String(patch.personality).trim();
-    if (personality.length > MAX_PERSONALITY_LENGTH) {
+    if (typeof patch.personality !== 'string') {
+      return { ok: false, error: 'INVALID_PERSONALITY' };
+    }
+    const personality = patch.personality.trim();
+    if ([...personality].length > MAX_PERSONALITY_LENGTH) {
       return { ok: false, error: 'INVALID_PERSONALITY' };
     }
     value.personality = personality;

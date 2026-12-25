@@ -281,7 +281,10 @@ export class StreamPipeline {
   async assembleSystemPrompt(
     getOrAssembleSystemPrompt: (
       session: ChatSession,
-      content: string
+      content: string,
+      options?: {
+        ptcToolDefinitions?: readonly import('../services/context/ptcPromptSections').PtcToolDefinitionLike[];
+      }
     ) => Promise<string>
   ): Promise<void> {
     // 阶段标签（2026-09-22）：每轮上下文组装的重段，属"阶段外"阻塞候选
@@ -293,7 +296,10 @@ export class StreamPipeline {
   private async _assembleSystemPromptImpl(
     getOrAssembleSystemPrompt: (
       session: ChatSession,
-      content: string
+      content: string,
+      options?: {
+        ptcToolDefinitions?: readonly import('../services/context/ptcPromptSections').PtcToolDefinitionLike[];
+      }
     ) => Promise<string>
   ): Promise<void> {
     const { options, session, content } = this.ctx;
@@ -302,7 +308,9 @@ export class StreamPipeline {
     );
     if (hasSystemMessage) return;
 
-    const assembled = await getOrAssembleSystemPrompt(session, content);
+    const assembled = await getOrAssembleSystemPrompt(session, content, {
+      ptcToolDefinitions: this.ctx.toolDefinitions,
+    });
     // 2026-10-17：与 `sendMessageFlow` 共用同一拼装函数（基础 → 自定义 → 运行时补充）
     const sysPrompt = composeSystemPrompt({
       assembled,

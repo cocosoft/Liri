@@ -1,0 +1,127 @@
+import { describe, expect, it } from 'bun:test';
+import {
+  deriveSessionInputQueue,
+  nextQueuedInput,
+  planSessionInputReorder,
+  planSessionInputStart,
+  planSessionInputUpdate,
+  validateQueueTransition,
+} from '../../../packages/service/src/session/kernel/SessionInputQueue';
+import type { LiriEvent } from '../../../packages/service/src/session/types/events';
+
+function ev(seq: number, data: Record<string, unknown>): LiriEvent {
+  return {
+    type: 'context/steering',
+    seq,
+    time: seq,
+    sessionId: 's',
+    data,
+  } as LiriEvent;
+}
+
+const baseEvents: LiriEvent[] = [
+  ev(1, {
+    message: 'first',
+    source: 'user',
+    inputId: 'i1',
+    status: 'queued',
+    createdAt: 10,
+  }),
+  ev(2, {
+    message: 'second',
+    source: 'user',
+    inputId: 'i2',
+    status: 'queued',
+    createdAt: 20,
+  }),
+];
+
+describe('输入队列编辑/重排/提前开始', () => {
+  it('派生队列支持 update 文本与 order 排序，非法状态转换被忽略', () => {
+    expect(
+      validateQueueTransition('queued', 'queued', 'update')
+    ).toBe(true);
+    expect(validateQueueTransition('queued', 'queued')).toBe(false);
+    const updated = [
+      ...baseEvents,
+      ev(3, {
+        message: 'first-edited',
+        source: 'user',
+        inputId: 'i1',
+        status: 'queued',
+        operation: 'update',
+        createdAt: 10,
+      }),
+      ev(4, {
+        message: 'second',
+        source: 'user',
+        inputId: 'i2',
+        status: 'queued',
+        operation: 'reorder',
+        createdAt: 20,
+        order: 0,
+      }),
+      ev(5, {
+        message: 'first-edited',
+        source: 'user',
+        inputId: 'i1',
+        status: 'queued',
+        operation: 'reorder',
+        createdAt: 10,
+        order: 1,
+      }),
+    ];
+    const queue = deriveSessionInputQueue(updated);
+    expect(queue.map((i) => [i.inputId, i.text, i.order])).toEqual([
+      ['i2', 'second', 0],
+      ['i1', 'first-edited', 1],
+    ]);
+    expect(nextQueuedInput(updated)?.inputId).toBe('i2');
+  });
+
+  it('planUpdate/planReorder/planStart 校验并给出明确失败原因', () => {
+    const update = planSessionInputUpdate(baseEvents, 'i1', ' edited ');
+    expect(update).toMatchObject({
+      ok: true,
+      data: { message: 'edited', text: 'edited', operation: 'update' },
+    });
+    expect(planSessionInputUpdate(baseEvents, 'missing', 'x')).toEqual({
+      ok: false,
+      reason: 'not_found',
+    });
+    expect(
+      planSessionInputUpdate(
+        [...baseEvents, ev(3, { inputId: 'i1', status: 'canceled', message: 'first', source: 'user' })],
+        'i1',
+        'x'
+      )
+    ).toEqual({ ok: false, reason: 'not_queued' });
+
+    expect(planSessionInputReorder(baseEvents, ['i2', 'i1'])).toEqual({
+      ok: true,
+      items: expect.any(Array),
+      updates: [
+        { inputId: 'i2', order: 0 },
+        { inputId: 'i1', order: 1 },
+      ],
+    });
+    expect(planSessionInputReorder(baseEvents, ['i2'])).toMatchObject({
+      ok: false,
+      reason: 'invalid_order',
+    });
+    expect(planSessionInputReorder(baseEvents, ['i2', 'i2'])).toEqual({
+      ok: false,
+      reason: 'invalid_order',
+    });
+
+    expect(planSessionInputStart(baseEvents, 'i2')).toMatchObject({
+      ok: true,
+      item: { inputId: 'i2' },
+      queued: [{ inputId: 'i1' }],
+    });
+    expect(planSessionInputStart(baseEvents, 'missing')).toEqual({
+      ok: false,
+      reason: 'not_found',
+    });
+  });
+});

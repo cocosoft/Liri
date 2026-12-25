@@ -319,6 +319,12 @@ export const ENDPOINTS = {
     unarchive: (sessionId: string) => `/v1/sessions/${sessionId}/unarchive`,
     lineage: (sessionId: string) => `/v1/sessions/${sessionId}/lineage`,
     inputQueue: (sessionId: string) => `/v1/sessions/${sessionId}/input-queue`,
+  inputQueueItem: (sessionId: string, inputId: string) =>
+    `/v1/sessions/${encodeURIComponent(sessionId)}/input-queue/${encodeURIComponent(inputId)}`,
+  inputQueueStart: (sessionId: string, inputId: string) =>
+    `/v1/sessions/${encodeURIComponent(sessionId)}/input-queue/${encodeURIComponent(inputId)}/start`,
+  inputQueueReorder: (sessionId: string) =>
+    `/v1/sessions/${encodeURIComponent(sessionId)}/input-queue/reorder`,
     steerCancel: (sessionId: string, inputId: string) =>
       `/v1/sessions/${sessionId}/steer/${encodeURIComponent(inputId)}`,
     messageById: (sessionId: string, messageId: string) =>

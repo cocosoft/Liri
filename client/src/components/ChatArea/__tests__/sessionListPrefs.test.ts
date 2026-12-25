@@ -6,10 +6,13 @@ import { describe, expect, it } from "vitest";
 import {
   readSessionFilter,
   readSessionGroupMode,
+  readSessionSectionFilter,
   SESSION_FILTER_KEY,
   SESSION_GROUP_MODE_KEY,
+  SESSION_SECTION_FILTER_KEY,
   writeSessionFilter,
   writeSessionGroupMode,
+  writeSessionSectionFilter,
 } from "../sessionListPrefs";
 
 function fakeStorage(initial: Record<string, string> = {}) {
@@ -51,11 +54,42 @@ describe("会话列表分组偏好", () => {
       readSessionGroupMode(fakeStorage({ [SESSION_GROUP_MODE_KEY]: "bogus" })),
     ).toBe("time");
     expect(readSessionGroupMode(fakeStorage())).toBe("time");
+    expect(
+      readSessionGroupMode(
+        fakeStorage({ [SESSION_GROUP_MODE_KEY]: "section" }),
+      ),
+    ).toBe("section");
   });
 
   it("写入后可读回", () => {
     const storage = fakeStorage();
     writeSessionGroupMode(storage, "project");
     expect(readSessionGroupMode(storage)).toBe("project");
+    writeSessionGroupMode(storage, "section");
+    expect(readSessionGroupMode(storage)).toBe("section");
+  });
+});
+
+describe("会话分区筛选偏好", () => {
+  it("合法分区名读取，空/超长回 all", () => {
+    expect(
+      readSessionSectionFilter(
+        fakeStorage({ [SESSION_SECTION_FILTER_KEY]: " 工作 " }),
+      ),
+    ).toBe("工作");
+    expect(
+      readSessionSectionFilter(
+        fakeStorage({ [SESSION_SECTION_FILTER_KEY]: "x".repeat(41) }),
+      ),
+    ).toBe("all");
+    expect(readSessionSectionFilter(fakeStorage())).toBe("all");
+  });
+
+  it("写入空值归一为 all", () => {
+    const storage = fakeStorage();
+    writeSessionSectionFilter(storage, "学习");
+    expect(readSessionSectionFilter(storage)).toBe("学习");
+    writeSessionSectionFilter(storage, "   ");
+    expect(readSessionSectionFilter(storage)).toBe("all");
   });
 });

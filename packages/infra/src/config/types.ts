@@ -485,8 +485,6 @@ export interface GlobalConfig {
     /** 用户选择的伙伴类型（物种 id；缺省按 userId 确定性派生） */
     species?: string;
   };
-  /** 伙伴是否静音 */
-  companionMuted?: boolean;
 
   // ===== 分组配置 =====
 
@@ -546,7 +544,7 @@ export function createDefaultGlobalConfig(): GlobalConfig {
     editorMode: 'normal',
     diffTool: 'auto',
     env: {},
-    companionMuted: false,
+
     notifications: {
       preferredChannel: 'auto',
       idleThresholdMs: 60000,

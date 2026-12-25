@@ -123,7 +123,6 @@ export function createBuddyOpsFacade(): () => BuddyOpsPort {
   return () => {
     /** `@modules/buddy` barrel 与子模块取用 */
     const buddyModule = async () => import('@modules/buddy');
-    const dreamLogStore = async () => import('@modules/buddy/dreamLogStore');
 
     return {
       // 2026-11-25 契约收口 A：返回「伙伴快照」（骨骼/灵魂 + 由累计经验派生的
@@ -145,22 +144,6 @@ export function createBuddyOpsFacade(): () => BuddyOpsPort {
         await recordBuddyInteraction();
         return result;
       },
-      // 下列 4 处同样以 Record 暴露（调用方展开 / 仅 JSON）⇒ 边界收窄
-      getBuddyDreamStats: async () =>
-        (await dreamLogStore()).getDreamStats() as never,
-      getBuddyDreamLogs: async (limit: number, offset?: number | undefined) =>
-        (await dreamLogStore()).getDreamLogs(limit, offset) as never,
-      getBuddyDreamLogsByType: async (
-        type: string,
-        limit: number,
-        offset?: number | undefined
-      ) =>
-        // type 原为字面量联合（原码 `as any`）⇒ 边界收窄
-        (await dreamLogStore()).getDreamLogsByType(
-          type as never,
-          limit,
-          offset
-        ) as never,
       loadBuddyGrowthState: async () =>
         (
           await import('@modules/buddy/growthPersistence')

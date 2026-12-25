@@ -1059,6 +1059,95 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
 
   /** PRE-FLIGHT（每轮 reason 前；OBSERVE 收尾移至 act/reason 尾部，确保单轮也执行） */
   /** 下沉自骨架（2026-09-01）：steering 注入到 messages（骨架每轮 reason 前调用） */
+  /**
+   * 2026-12-25：step 边界消费持久化输入队列（非流式 TAOR 路径）。
+   * 先落 admitted 事件并 flush，再交给 onSteering 注入。
+   */
+  protected override async collectDurableSteering(): Promise<SteeringEntry[]> {
+    const read = this.deps.readSessionEvents;
+    const readSid = this.taorConfig.sessionId;
+    if (!read || !readSid) return [];
+    try {
+      const events = await read(readSid);
+      const states = new Map<
+        string,
+        { status: string; text: string; source: string; createdAt: number }
+      >();
+      for (const ev of events) {
+        if (ev.type !== 'context/steering') continue;
+        const d = (ev.data ?? {}) as Record<string, unknown>;
+        const inputId = typeof d.inputId === 'string' ? d.inputId : '';
+        const status = typeof d.status === 'string' ? d.status : '';
+        if (!inputId || !status) continue;
+        const existing = states.get(inputId);
+        if (status === 'queued' && !existing) {
+          states.set(inputId, {
+            status,
+            text:
+              typeof d.message === 'string'
+                ? d.message
+                : typeof d.text === 'string'
+                  ? d.text
+                  : '',
+            source: typeof d.source === 'string' ? d.source : 'user',
+            createdAt:
+              typeof d.createdAt === 'number'
+                ? d.createdAt
+                : (ev.time ?? Date.now()),
+          });
+        } else if (
+          existing &&
+          existing.status === 'queued' &&
+          (status === 'admitted' || status === 'canceled')
+        ) {
+          existing.status = status;
+        }
+      }
+      const queued = [...states.entries()].filter(
+        ([, item]) => item.status === 'queued'
+      );
+      if (queued.length === 0) return [];
+      const admitted: SteeringEntry[] = [];
+      for (const [inputId, item] of queued) {
+        const result = await this.deps.appendStreamEvent?.(readSid, {
+          type: 'context/steering',
+          seq: 0,
+          time: Date.now(),
+          sessionId: readSid,
+          data: {
+            message: item.text,
+            text: item.text,
+            source: item.source,
+            inputId,
+            status: 'admitted',
+            createdAt: item.createdAt,
+          },
+        });
+        if (result && result.ok === false) continue;
+        admitted.push({ text: item.text, source: item.source as never });
+      }
+      if (admitted.length > 0) {
+        await this.deps.ensureDurabilityBarrier?.(
+          readSid,
+          'before_next_step'
+        );
+      }
+      if (admitted.length > 0) {
+        logger.info('taorLoop:durable_input_admitted', {
+          sessionId: readSid,
+          count: admitted.length,
+        });
+      }
+      return admitted;
+    } catch (err) {
+      logger.warn('taorLoop:durable_input_consume_failed', {
+        sessionId: readSid,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return [];
+    }
+  }
+
   protected override async onSteering(entries: SteeringEntry[]): Promise<void> {
     // 先落盘、再注入（§1.6）—— 落盘与注入同处 `injectTaorSteering`（外迁 `taor/helpers`）
     await injectTaorSteering(

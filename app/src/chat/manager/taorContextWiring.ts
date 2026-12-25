@@ -57,6 +57,14 @@ export interface TaorContextWiringHost {
     event: LiriEvent
   ): Promise<{ ok: boolean; reason?: string; tailSeq: number }>;
   flushPendingPersists(): Promise<void>;
+  readSessionEvents(
+    sessionId: string,
+    query?: { limit?: number }
+  ): Promise<LiriEvent[]>;
+  ensureDurabilityBarrier(
+    sessionId: string,
+    boundary: string
+  ): Promise<void>;
   /** B20 P2-2：TAOR 工具轮用量走主链记账入口（含会话 totalTokens 回写） */
   recordChatResponseUsage(
     sessionId: string,
@@ -76,6 +84,8 @@ const TAOR_CONTEXT_HOST_KEYS = [
   '_msgPersist',
   'appendStreamEvent',
   'flushPendingPersists',
+  'readSessionEvents',
+  'ensureDurabilityBarrier',
   'recordChatResponseUsage',
 ] as const;
 
@@ -132,6 +142,10 @@ export function buildTAORContextFor(
       host._msgPersist.addAndPersistMessage(sid, message),
     appendStreamEvent: (sid, event) => host.appendStreamEvent(sid, event),
     flushPendingPersists: () => host.flushPendingPersists(),
+    readSessionEvents: (sid) =>
+      host.readSessionEvents(sid, { limit: 1_000_000_000 }),
+    ensureDurabilityBarrier: (sid, boundary) =>
+      host.ensureDurabilityBarrier(sid, boundary),
     // B20 P2-2：TAOR 工具轮用量会话累计与主链同源
     recordChatResponseUsage: (sid, usage, requestId, model) =>
       host.recordChatResponseUsage(sid, usage, requestId, model),

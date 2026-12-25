@@ -89,6 +89,23 @@ export interface TAORLoopDeps {
     }
   ) => Promise<{ ok: boolean }>;
 
+  /** 2026-12-25：读取会话事件（用于 step 边界消费持久化输入队列） */
+  readSessionEvents?: (
+    sessionId: string
+  ) => Promise<
+    Array<{
+      type: string;
+      seq: number;
+      time: number;
+      data?: Record<string, unknown>;
+    }>
+  >;
+  /** 2026-12-25：语义耐久屏障（队列 admitted 事件 flush） */
+  ensureDurabilityBarrier?: (
+    sessionId: string,
+    boundary: string
+  ) => Promise<void>;
+
   /** 当前会话事件尾号（可选）：补发 tool/canceled 时分配 seq 用 */
   getStreamTailSeq?: (sessionId: string) => Promise<number>;
 

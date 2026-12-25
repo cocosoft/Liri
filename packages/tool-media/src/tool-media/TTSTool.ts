@@ -15,6 +15,7 @@ import type {
   ToolUseContext,
 } from '@openliri/infra/utils/toolContract';
 import voiceService from '@openliri/service/services/voice';
+import { configManager } from '@openliri/infra/config';
 import { globalEventBus } from '@openliri/kernel';
 import type { EventSubscription } from '@openliri/kernel';
 import { parse, join, resolve, relative, isAbsolute } from 'path';
@@ -288,6 +289,21 @@ export class TTSTool extends BaseTool<Record<string, unknown>> {
       // 返回类型显式标注：让各分支的 `failureKind` 字面量保持窄类型（否则并集被拓宽成 string）
       async (): Promise<ToolResult> => {
         try {
+          let voiceDisabled = false;
+          try {
+            voiceDisabled =
+              configManager.getGlobalConfig().voiceEnabled === false;
+          } catch {
+            voiceDisabled = false;
+          }
+          if (voiceDisabled) {
+            return {
+              failureKind: 'tool_error',
+              success: false,
+              error: 'Voice mode is disabled. Run /voice enable first.',
+            };
+          }
+
           const { action, text, voice, language, speed, filename } =
             input as unknown as TTSInput;
 

@@ -187,9 +187,7 @@ export class KnowledgeCompileScheduler implements SchedulerLifecycle {
     this.delayTimer = setTimeout(() => {
       this.executeCompile();
     }, this.config.delayMs);
-    (
-      this.delayTimer as unknown as { unref?: () => void }
-    ).unref?.();
+    (this.delayTimer as unknown as { unref?: () => void }).unref?.();
   }
 
   /** 记录跳过后台任务事件（R08-002：skip 必须带原因） */

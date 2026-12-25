@@ -189,6 +189,36 @@ export class SessionLogPersistentCache<T> {
     }
   }
 
+  /** 会话删除时清理该会话的全部派生缓存（内存 + 磁盘），不影响其他会话 */
+  async removeSession(sessionId: string): Promise<void> {
+    const suffix = `:${sessionId}`;
+    for (const key of [...this.memory.keys()]) {
+      if (key.endsWith(suffix)) this.memory.delete(key);
+    }
+    const prefix = `${safePart(sessionId)}.`;
+    try {
+      const names = await readdir(this.rootDir);
+      for (const name of names) {
+        if (!name.startsWith(prefix)) continue;
+        if (!name.endsWith('.json') && !name.endsWith('.json.gz')) continue;
+        await unlink(join(this.rootDir, name)).catch((err) => {
+          logger.warn('持久化投影缓存删除失败', {
+            sessionId,
+            file: name,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        });
+      }
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+        logger.warn('持久化投影缓存清理会话失败', {
+          sessionId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+  }
+
   /** 超容量时按 mtime 清理最旧缓存文件（至少保留最新一个） */
   async prune(): Promise<void> {
     try {

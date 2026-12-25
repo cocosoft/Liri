@@ -73,6 +73,35 @@ describe('SessionLogPersistentCache 持久化投影缓存', () => {
     }
   });
 
+  it('removeSession 清理指定会话的内存与磁盘缓存，不影响其他会话', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'liri-proj-cache-remove-'));
+    try {
+      const cache = new SessionLogPersistentCache<{ v: number }>(dir);
+      await cache.set('stats', { ...id, sessionId: 's-del' }, { v: 1 });
+      await cache.set('stats', { ...id, sessionId: 's-keep' }, { v: 2 });
+      await cache.set('outline', { ...id, sessionId: 's-del' }, { v: 3 });
+      expect(await cache.get('stats', { ...id, sessionId: 's-del' })).toEqual({
+        v: 1,
+      });
+      await cache.removeSession('s-del');
+      expect(
+        await cache.get('stats', { ...id, sessionId: 's-del' })
+      ).toBeUndefined();
+      expect(
+        await cache.get('outline', { ...id, sessionId: 's-del' })
+      ).toBeUndefined();
+      const fresh = new SessionLogPersistentCache<{ v: number }>(dir);
+      expect(
+        await fresh.get('stats', { ...id, sessionId: 's-del' })
+      ).toBeUndefined();
+      expect(await fresh.get('stats', { ...id, sessionId: 's-keep' })).toEqual({
+        v: 2,
+      });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it('缓存文件损坏/校验失败时返回未命中并清理/重建', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'liri-proj-cache-'));
     try {

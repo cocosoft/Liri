@@ -40,7 +40,10 @@ import { knowledgeDocsProvider } from '@openliri/docs/FileDocsProvider';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { globalEventBus } from '@openliri/kernel';
-import { getActiveTaskId, isToolCallApproved } from '@openliri/infra/permission';
+import {
+  getActiveTaskId,
+  isToolCallApproved,
+} from '@openliri/infra/permission';
 import { writeAuditLog } from '../KnowledgeAuditLogger';
 import { existsSync } from 'fs';
 

@@ -805,7 +805,7 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
       } else {
         try {
           const beforeView = await runner(['view', source, 'text']);
-          beforeText = beforeView.ok ? beforeView.stdout ?? null : null;
+          beforeText = beforeView.ok ? (beforeView.stdout ?? null) : null;
           // 释放可能产生的 resident 句柄（Windows 下会阻塞后续重命名/覆盖）
           await runner(['close', source, '--json']);
         } catch {
@@ -901,7 +901,7 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
             let afterText: string | null = null;
             try {
               const afterView = await runner(['view', tmpPath, 'text']);
-              afterText = afterView.ok ? afterView.stdout ?? null : null;
+              afterText = afterView.ok ? (afterView.stdout ?? null) : null;
             } catch {
               // @ignore-catch — 编辑后视图缺失时差异摘要退化为 coarse
               afterText = null;
@@ -927,9 +927,7 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
               root: historyRoot,
               sessionId,
               label,
-              ...(context?.toolUseId
-                ? { toolUseId: context.toolUseId }
-                : {}),
+              ...(context?.toolUseId ? { toolUseId: context.toolUseId } : {}),
               metadata: () => ({
                 ...(changeSummary ? { changeSummary } : {}),
                 sourcePath: source,
@@ -950,9 +948,7 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
             ? ['执行方式：原生 OOXML 回退（officecli 不可用）']
             : []),
           ...(saveMode === 'overwrite' ? [] : [`原文件未修改：${source}`]),
-          ...(changeSummary
-            ? [formatOfficeChangeSummary(changeSummary)]
-            : []),
+          ...(changeSummary ? [formatOfficeChangeSummary(changeSummary)] : []),
           ...(reference ? [`引用：${reference}`] : []),
           ...(runStdout ? [runStdout] : []),
         ].join('\n');

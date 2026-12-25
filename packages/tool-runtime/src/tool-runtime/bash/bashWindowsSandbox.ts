@@ -45,25 +45,25 @@
  * **只做「写」隔离**：读与网络不受限（与 Landlock / Seatbelt 的口径一致，见方案 §7.1）。
  */
 
-import { execFile } from "node:child_process";
-import { existsSync, statSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { promisify } from "node:util";
+import { execFile } from 'node:child_process';
+import { existsSync, statSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { promisify } from 'node:util';
 import {
   resolveDataDir,
   resolveProjectRoot,
-} from "@openliri/infra/environment";
-import { getLogger } from "@openliri/infra/monitoring";
+} from '@openliri/infra/environment';
+import { getLogger } from '@openliri/infra/monitoring';
 import {
   decodeWindowsConsoleOutput,
   detectWindowsSandboxCapability,
   runWithWinSandbox,
-} from "@openliri/sandbox";
+} from '@openliri/sandbox';
 import type {
   WinSandboxRunInput,
   WinSandboxRunResult,
   WindowsSandboxCapability,
-} from "@openliri/sandbox";
+} from '@openliri/sandbox';
 import {
   addGrantOwner,
   getCurrentIntegrityOwnerToken,
@@ -78,7 +78,7 @@ import {
   type IntegrityGrantEntry,
   type IntegrityJournal,
   type IntegrityLevel,
-} from "./windowsIntegrityJournal";
+} from './windowsIntegrityJournal';
 export {
   getCurrentIntegrityOwnerToken,
   getIntegrityJournalOwnerKey,
@@ -88,9 +88,9 @@ export {
   type IntegrityGrantEntry,
   type IntegrityJournal,
   type IntegrityLevel,
-} from "./windowsIntegrityJournal";
+} from './windowsIntegrityJournal';
 
-const logger = getLogger("tools:bash:windows-sandbox");
+const logger = getLogger('tools:bash:windows-sandbox');
 const execFileAsync = promisify(execFile);
 
 export interface IcaclsResult {
@@ -117,22 +117,22 @@ export function describeIcaclsFailure(error: {
   killed?: boolean;
   signal?: string;
 }): string {
-  const stderr = String(error.stderr ?? "").trim();
+  const stderr = String(error.stderr ?? '').trim();
   if (error.killed) {
-    return "icacls 超时（120s；大仓库改 DACL 会触发整树继承传播，属已知耗时）";
+    return 'icacls 超时（120s；大仓库改 DACL 会触发整树继承传播，属已知耗时）';
   }
   if (error.signal) {
     return `icacls 被信号终止（${error.signal}）`;
   }
   if (stderr) return stderr;
-  return error.message ?? "icacls 调用失败（无 stderr）";
+  return error.message ?? 'icacls 调用失败（无 stderr）';
 }
 
 /** 无控制台子进程输出解码：按 UTF-8 严格解码，失败行按系统 OEM 码页（中文 GBK）兜底 */
 function decodeIcaclsOutput(data: string | Buffer | undefined): string {
-  if (data === undefined || data === null) return "";
-  if (typeof data === "string") return data;
-  if (data.length === 0) return "";
+  if (data === undefined || data === null) return '';
+  if (typeof data === 'string') return data;
+  if (data.length === 0) return '';
   return decodeWindowsConsoleOutput(data);
 }
 
@@ -140,7 +140,7 @@ function decodeIcaclsOutput(data: string | Buffer | undefined): string {
 export const defaultIcaclsRunner: IcaclsRunner = async (args) => {
   return await new Promise<IcaclsResult>((resolve) => {
     execFile(
-      "icacls.exe",
+      'icacls.exe',
       args,
       {
         windowsHide: true,
@@ -148,7 +148,7 @@ export const defaultIcaclsRunner: IcaclsRunner = async (args) => {
         timeout: 120_000,
         // 2026-12-21：icacls 在无控制台子进程里按系统 OEM 码页输出（中文 Windows 为 GBK），
         // 直接按 UTF-8 解码会把「拒绝访问」变成乱码 —— 取原始字节后按 UTF-8/GBK 逐行解码。
-        encoding: "buffer",
+        encoding: 'buffer',
         maxBuffer: 8 * 1024 * 1024,
       },
       (error, stdoutRaw, stderrRaw) => {
@@ -174,7 +174,7 @@ export const defaultIcaclsRunner: IcaclsRunner = async (args) => {
             signal: enriched.signal,
           }),
         });
-      },
+      }
     );
   });
 };
@@ -182,7 +182,7 @@ export const defaultIcaclsRunner: IcaclsRunner = async (args) => {
 /** 构造「把目录（含子对象）完整性标签设为 level」的 argv（纯函数） */
 export function buildIntegrityLevelArgs(
   dir: string,
-  level: IntegrityLevel,
+  level: IntegrityLevel
 ): string[] {
   // 2026-12-15（P0-5）：目标可能是**既有文件**（工作区文件删除/移动链路）。
   // 文件不接受 `(OI)(CI)`（实测 icacls 返回 0 但标签未变）⇒ 必须用纯级别；
@@ -193,7 +193,7 @@ export function buildIntegrityLevelArgs(
   } catch {
     // @ignore-catch 探测失败 ⇒ 按目录形态（既有行为）
   }
-  return [dir, "/setintegritylevel", isFile ? level : `(OI)(CI)${level}`];
+  return [dir, '/setintegritylevel', isFile ? level : `(OI)(CI)${level}`];
 }
 
 /**
@@ -219,10 +219,10 @@ export function parseIntegrityLevel(text: string): IntegrityLevel | null {
     // 继承专用（(IO)）⇒ 不作用于该对象本身
     if (/\(IO\)/i.test(line)) continue;
     let level: IntegrityLevel | null = null;
-    if (/\blow\b|低/i.test(line)) level = "Low";
-    else if (/\bmedium\b|中/i.test(line)) level = "Medium";
-    else if (/\bhigh\b|高/i.test(line)) level = "High";
-    else if (/\bsystem\b|系统/i.test(line)) level = "System";
+    if (/\blow\b|低/i.test(line)) level = 'Low';
+    else if (/\bmedium\b|中/i.test(line)) level = 'Medium';
+    else if (/\bhigh\b|高/i.test(line)) level = 'High';
+    else if (/\bsystem\b|系统/i.test(line)) level = 'System';
     if (!level) continue;
     // 2026-12-07（真机 `mkdir app/...`）：`(I)` = 从父目录**继承**的标签。
     // 父目录被临时降 Low 时，子目录的 icacls 输出会同时出现「显式 Medium + 继承 Low」；
@@ -231,32 +231,32 @@ export function parseIntegrityLevel(text: string): IntegrityLevel | null {
     // 继承标签只在无显式标签时兜底。
     const inherited = /\(I\)/i.test(line);
     if (inherited) {
-      if (level === "Low") inheritedLow = true;
+      if (level === 'Low') inheritedLow = true;
       else if (!inheritedFirst) inheritedFirst = level;
     } else {
       // 同一对象可能残留多条**显式**标签 ACE（旧版 `/grant` + 新 `/setintegritylevel`）：
       // 只要还存在显式 Low，就按 Low 判定（安全侧），不依赖输出顺序。
-      if (level === "Low") explicitLow = true;
+      if (level === 'Low') explicitLow = true;
       else if (!explicitFirst) explicitFirst = level;
     }
   }
-  if (explicitLow) return "Low";
-  return explicitFirst ?? (inheritedLow ? "Low" : inheritedFirst);
+  if (explicitLow) return 'Low';
+  return explicitFirst ?? (inheritedLow ? 'Low' : inheritedFirst);
 }
 
 /** 沿父目录向上找**生效**的完整性级别（都没有显式标签 ⇒ NTFS 默认 Medium） */
 async function resolveEffectiveLevel(
   startDir: string,
-  run: IcaclsRunner,
+  run: IcaclsRunner
 ): Promise<IntegrityLevel> {
   let current = resolve(startDir);
   for (;;) {
     const out = await run([current]);
-    if (!out.ok) return "Medium";
+    if (!out.ok) return 'Medium';
     const level = parseIntegrityLevel(out.stdout);
     if (level) return level;
     const parent = dirname(current);
-    if (parent === current) return "Medium";
+    if (parent === current) return 'Medium';
     current = parent;
   }
 }
@@ -280,7 +280,7 @@ interface ResolvedIntegrityLevel {
 async function resolveEffectiveLevelDetailed(
   startDir: string,
   run: IcaclsRunner,
-  memo: Map<string, ResolvedIntegrityLevel>,
+  memo: Map<string, ResolvedIntegrityLevel>
 ): Promise<ResolvedIntegrityLevel> {
   let current = resolve(startDir);
   const visited: string[] = [];
@@ -295,7 +295,7 @@ async function resolveEffectiveLevelDetailed(
     const out = await run([current]);
     if (!out.ok) {
       const result: ResolvedIntegrityLevel = {
-        level: "Medium",
+        level: 'Medium',
         unreadable: current,
       };
       for (const entry of visited) memo.set(entry, result);
@@ -309,7 +309,7 @@ async function resolveEffectiveLevelDetailed(
     }
     const parent = dirname(current);
     if (parent === current) {
-      const result: ResolvedIntegrityLevel = { level: "Medium" };
+      const result: ResolvedIntegrityLevel = { level: 'Medium' };
       for (const entry of visited) memo.set(entry, result);
       return result;
     }
@@ -319,9 +319,9 @@ async function resolveEffectiveLevelDetailed(
 
 /** 路径比较用规范化（Windows 大小写不敏感；统一分隔符，跨平台测试也能比对） */
 function normalizePathForCompare(path: string): string {
-  const normalized = resolve(path).replace(/[\\/]+/g, "\\");
+  const normalized = resolve(path).replace(/[\\/]+/g, '\\');
   const trimmed =
-    normalized.length > 1 ? normalized.replace(/\\+$/, "") : normalized;
+    normalized.length > 1 ? normalized.replace(/\\+$/, '') : normalized;
   return trimmed.toLowerCase();
 }
 
@@ -340,7 +340,7 @@ function isSameOrInside(path: string, root: string): boolean {
  */
 function findCoveringGrantAncestor(
   dir: string,
-  roots: Iterable<string>,
+  roots: Iterable<string>
 ): string | null {
   const target = normalizePathForCompare(dir);
   let best: string | null = null;
@@ -364,25 +364,25 @@ function findCoveringGrantAncestor(
  * - `data`（含 sessions/permissions 等）、`sessions`、`memory` 排除自身及全部子孙。
  */
 function controlPlaneTargets(
-  dataDir: string,
+  dataDir: string
 ): Array<{ path: string; label: string; includeChildren: boolean }> {
   const root = dirname(resolve(dataDir));
   return [
-    { path: root, label: "控制面根（~/.pyapp）", includeChildren: false },
-    { path: dataDir, label: "数据目录（data）", includeChildren: true },
+    { path: root, label: '控制面根（~/.pyapp）', includeChildren: false },
+    { path: dataDir, label: '数据目录（data）', includeChildren: true },
     {
-      path: join(root, "sessions"),
-      label: "会话目录（sessions）",
+      path: join(root, 'sessions'),
+      label: '会话目录（sessions）',
       includeChildren: true,
     },
     {
-      path: join(root, "memory"),
-      label: "长期记忆目录（memory）",
+      path: join(root, 'memory'),
+      label: '长期记忆目录（memory）',
       includeChildren: true,
     },
     {
-      path: join(root, "permissions"),
-      label: "审批规则目录（permissions）",
+      path: join(root, 'permissions'),
+      label: '审批规则目录（permissions）',
       includeChildren: true,
     },
   ];
@@ -398,8 +398,8 @@ function controlPlaneTargets(
  */
 function managedLandingPoints(dataDir: string): string[] {
   const root = dirname(resolve(dataDir));
-  return ["output", "downloads", "temp", "attachments"].map((name) =>
-    join(root, name),
+  return ['output', 'downloads', 'temp', 'attachments'].map((name) =>
+    join(root, name)
   );
 }
 
@@ -410,28 +410,28 @@ function managedLandingPoints(dataDir: string): string[] {
  */
 function describeLowAttribution(params: {
   dir: string;
-  kind: "control-plane" | "target";
+  kind: 'control-plane' | 'target';
   journalPath: string;
   journalEntries: IntegrityGrantEntry[];
 }): string {
   const entry = params.journalEntries.find(
     (item) =>
       grantKey(item.dir) === grantKey(params.dir) ||
-      isSameOrInside(params.dir, item.dir),
+      isSameOrInside(params.dir, item.dir)
   );
   const origin = entry
     ? `本进程授权台账有记录（${entry.dir}，原级别 ${entry.restoreLevel}）⇒ 疑似上次释放失败，重启或重试可自愈`
-    : "本进程授权台账无记录 ⇒ 可能是历史沙箱异常退出遗留，或由外部工具/安装器降级";
+    : '本进程授权台账无记录 ⇒ 可能是历史沙箱异常退出遗留，或由外部工具/安装器降级';
   const scope =
-    params.kind === "control-plane"
-      ? "这是控制面目录，本进程不会为其授权"
-      : "目标目录已为 Low";
+    params.kind === 'control-plane'
+      ? '这是控制面目录，本进程不会为其授权'
+      : '目标目录已为 Low';
   return `［归因：${scope}；${origin}；台账：${params.journalPath}；只读命令不受写隔离限制］`;
 }
 
 function matchControlPlaneTarget(
   dir: string,
-  dataDir: string,
+  dataDir: string
 ): { path: string; label: string } | null {
   for (const target of controlPlaneTargets(dataDir)) {
     const hit = target.includeChildren
@@ -470,7 +470,7 @@ async function preflightGrants(
   run: IcaclsRunner,
   journalPath: string,
   dataDir: string,
-  pathExists: (path: string) => boolean,
+  pathExists: (path: string) => boolean
 ): Promise<GrantPreflight> {
   const failures: WindowsBashGrantFailure[] = [];
   const skipped = new Set<string>();
@@ -489,7 +489,7 @@ async function preflightGrants(
    */
   const ownGrantRoots: string[] = [
     ...journalEntries
-      .filter((entry) => entry.restoreLevel !== "Low")
+      .filter((entry) => entry.restoreLevel !== 'Low')
       .map((entry) => entry.dir),
     ...activeGrants.keys(),
   ];
@@ -502,26 +502,26 @@ async function preflightGrants(
     const resolvedControl = await resolveEffectiveLevelDetailed(
       target.path,
       run,
-      memo,
+      memo
     );
     if (resolvedControl.unreadable) {
       failures.push({
         dir: target.path,
-        kind: "control-plane",
+        kind: 'control-plane',
         error: `无法读取${target.label}的完整性标签（${resolvedControl.unreadable}）⇒ fail-closed 拒绝授权`,
       });
       continue;
     }
-    if (resolvedControl.level === "Low") {
+    if (resolvedControl.level === 'Low') {
       failures.push({
         dir: target.path,
-        kind: "integrity-low",
+        kind: 'integrity-low',
         error:
           `${target.label}处于 Low 完整性（${resolvedControl.source ?? target.path}）⇒ 拒绝任何沙箱写授权。` +
           `请先在 Medium/High 终端执行：icacls "${resolvedControl.source ?? target.path}" /setintegritylevel (OI)(CI)Medium` +
           describeLowAttribution({
             dir: target.path,
-            kind: "control-plane",
+            kind: 'control-plane',
             journalPath,
             journalEntries,
           }),
@@ -537,10 +537,10 @@ async function preflightGrants(
     if (controlPlane) {
       failures.push({
         dir,
-        kind: "control-plane",
+        kind: 'control-plane',
         error:
           `目标属${controlPlane.label}（${controlPlane.path}），禁止授予 Low 写权限；` +
-          "如确需写入，请人工评估后改用受管落点（output/downloads/temp/attachments）。",
+          '如确需写入，请人工评估后改用受管落点（output/downloads/temp/attachments）。',
       });
       continue;
     }
@@ -550,13 +550,13 @@ async function preflightGrants(
     if (resolved.unreadable) {
       failures.push({
         dir,
-        kind: "icacls",
+        kind: 'icacls',
         error: `无法读取完整性标签（${resolved.unreadable}）⇒ fail-closed 拒绝授权`,
       });
       continue;
     }
-    if (resolved.level !== "Low") {
-      if (resolved.level === "High" || resolved.level === "System") {
+    if (resolved.level !== 'Low') {
+      if (resolved.level === 'High' || resolved.level === 'System') {
         skipped.add(grantKey(dir));
       } else {
         restoreLevels.set(grantKey(dir), resolved.level);
@@ -569,7 +569,7 @@ async function preflightGrants(
     const isOwnResidue =
       grantKey(source) === grantKey(dir) &&
       journalLevel !== undefined &&
-      journalLevel !== "Low";
+      journalLevel !== 'Low';
     if (isOwnResidue) {
       restoreLevels.set(grantKey(dir), journalLevel);
       continue;
@@ -577,11 +577,11 @@ async function preflightGrants(
     // 受管落点已为 Low（无台账）⇒ 本就允许写入，直接跳过（消除自愈死锁）。
     if (journalLevel === undefined) {
       const landing = managedLandingPoints(dataDir).find((root) =>
-        isSameOrInside(dir, root),
+        isSameOrInside(dir, root)
       );
       if (landing) {
         skipped.add(grantKey(dir));
-        logger.info("bash: windows-grant-landing-already-low", {
+        logger.info('bash: windows-grant-landing-already-low', {
           dir,
           landing,
         });
@@ -597,7 +597,7 @@ async function preflightGrants(
       const covering = findCoveringGrantAncestor(dir, ownGrantRoots);
       if (covering) {
         coveredByAncestor.add(grantKey(dir));
-        logger.info("bash: windows-grant-covered-by-ancestor", {
+        logger.info('bash: windows-grant-covered-by-ancestor', {
           dir,
           ancestor: covering,
         });
@@ -606,13 +606,13 @@ async function preflightGrants(
     }
     failures.push({
       dir,
-      kind: "integrity-low",
+      kind: 'integrity-low',
       error:
         `完整性标签为 Low（${source}）：低完整性进程可写该目录 ⇒ 拒绝授权。` +
         `请先在 Medium/High 终端执行：icacls "${source}" /setintegritylevel (OI)(CI)Medium` +
         describeLowAttribution({
           dir,
-          kind: "target",
+          kind: 'target',
           journalPath,
           journalEntries,
         }),
@@ -633,12 +633,12 @@ const activeGrants = new Map<string, ActiveGrant>();
 
 /** 构造「临时授 WRITE_OWNER」的 argv（改完整性标签需要它；只作用于目录本身，不继承） */
 export function buildWriteOwnerArgs(dir: string, sid: string): string[] {
-  return [dir, "/grant", `*${sid}:(WO)`];
+  return [dir, '/grant', `*${sid}:(WO)`];
 }
 
 /** 构造「撤销临时 WRITE_OWNER」的 argv（只删显式 ACE，继承 ACE 不受影响） */
 export function buildRemoveWriteOwnerArgs(dir: string, sid: string): string[] {
-  return [dir, "/remove:g", `*${sid}`];
+  return [dir, '/remove:g', `*${sid}`];
 }
 
 /**
@@ -649,11 +649,11 @@ export function buildRemoveWriteOwnerArgs(dir: string, sid: string): string[] {
  * `icacls <dir> /remove:g "*S-1-16-4096"` 可摘掉残留的 Low 标签 ACE（R-03 兜底恢复路径）。
  * **兜底是否生效仍以回读为准**，不假定命令成功即恢复。
  */
-export const LOW_INTEGRITY_SID = "S-1-16-4096";
+export const LOW_INTEGRITY_SID = 'S-1-16-4096';
 
 /** 构造「摘掉显式 Low 强制标签」的 argv（兜底路径，仅目标为 Medium 时使用） */
 export function buildRemoveLowLabelArgs(dir: string): string[] {
-  return [dir, "/remove:g", `*${LOW_INTEGRITY_SID}`];
+  return [dir, '/remove:g', `*${LOW_INTEGRITY_SID}`];
 }
 
 /**
@@ -668,7 +668,7 @@ export type UserSidResolver = () => Promise<string | null>;
 const defaultUserSidResolver: UserSidResolver = async () => {
   if (cachedUserSid !== undefined) return cachedUserSid;
   try {
-    const { stdout } = await execFileAsync("whoami.exe", ["/user"], {
+    const { stdout } = await execFileAsync('whoami.exe', ['/user'], {
       windowsHide: true,
       timeout: 10_000,
     });
@@ -692,7 +692,10 @@ const defaultUserSidResolver: UserSidResolver = async () => {
  * 到 plain（否则等于把已失控的控制面交给无隔离进程）。
  */
 export type GrantFailureKind =
-  "icacls" | "journal" | "control-plane" | "integrity-low";
+  | 'icacls'
+  | 'journal'
+  | 'control-plane'
+  | 'integrity-low';
 
 /** 失败原因（目录 + 可读错误） */
 export interface WindowsBashGrantFailure {
@@ -742,7 +745,7 @@ function pathDepth(dir: string): number {
 /** 去重 + 去不存在（不存在的目录**跳过**，不当作失败：如受管产物目录可能尚未创建） */
 function normalizeDirs(
   dirs: string[],
-  pathExists: (path: string) => boolean,
+  pathExists: (path: string) => boolean
 ): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
@@ -762,7 +765,7 @@ function normalizeDirs(
 function failureOf(
   dir: string,
   out: IcaclsResult,
-  fallback: string,
+  fallback: string
 ): WindowsBashGrantFailure {
   return { dir, error: out.error ?? (out.stderr.trim() || fallback) };
 }
@@ -787,18 +790,18 @@ async function setLowIntegrity(
   dir: string,
   run: IcaclsRunner,
   journalPath: string,
-  sid: string | null,
+  sid: string | null
 ): Promise<
   | { ok: true; addedWriteOwner: boolean }
   | { ok: false; failure: WindowsBashGrantFailure }
 > {
-  const first = await run(buildIntegrityLevelArgs(dir, "Low"));
+  const first = await run(buildIntegrityLevelArgs(dir, 'Low'));
   if (first.ok) return { ok: true, addedWriteOwner: false };
 
   const key = grantKey(dir);
   const journal = readIntegrityJournal(journalPath);
   const recordedAce = journal.writeOwners.some(
-    (entry) => grantKey(entry) === key,
+    (entry) => grantKey(entry) === key
   );
   let addedWriteOwner = false;
 
@@ -815,9 +818,9 @@ async function setLowIntegrity(
     if (!recorded) {
       return {
         ok: false,
-        stdout: "",
-        stderr: "",
-        error: "写入完整性授权台账失败（fail-closed）",
+        stdout: '',
+        stderr: '',
+        error: '写入完整性授权台账失败（fail-closed）',
       };
     }
     const grant = await run(buildWriteOwnerArgs(dir, ownerSid));
@@ -826,14 +829,14 @@ async function setLowIntegrity(
         updateIntegrityJournal(journalPath, (latest) => ({
           ...latest,
           writeOwners: latest.writeOwners.filter(
-            (entry) => grantKey(entry) !== key,
+            (entry) => grantKey(entry) !== key
           ),
         }));
       }
       return grant;
     }
     addedWriteOwner = true;
-    logger.info("bash: windows-grant-write-owner", { dir });
+    logger.info('bash: windows-grant-write-owner', { dir });
     return grant;
   };
 
@@ -841,19 +844,19 @@ async function setLowIntegrity(
     if (!sid) {
       return {
         ok: false,
-        failure: failureOf(dir, first, "icacls 设置完整性标签失败"),
+        failure: failureOf(dir, first, 'icacls 设置完整性标签失败'),
       };
     }
     const grant = await grantWriteOwner(sid);
     if (!grant.ok) {
       return {
         ok: false,
-        failure: failureOf(dir, grant, "无法临时授予 WRITE_OWNER"),
+        failure: failureOf(dir, grant, '无法临时授予 WRITE_OWNER'),
       };
     }
   }
 
-  let retry = await run(buildIntegrityLevelArgs(dir, "Low"));
+  let retry = await run(buildIntegrityLevelArgs(dir, 'Low'));
   if (!retry.ok && recordedAce) {
     // 2026-12-21（真机 session_mxwgk0nxb19b04f959）：台账记有临时 WO ACE，但实际操作被拒
     // （多进程共享台账 / 启动清理已撤销 ACE / 台账漂移）⇒ 不能盲信台账跳过补授，
@@ -861,17 +864,17 @@ async function setLowIntegrity(
     if (!sid) {
       return {
         ok: false,
-        failure: failureOf(dir, retry, "icacls 设置完整性标签失败"),
+        failure: failureOf(dir, retry, 'icacls 设置完整性标签失败'),
       };
     }
     const refreshed = await grantWriteOwner(sid);
     if (!refreshed.ok) {
       return {
         ok: false,
-        failure: failureOf(dir, refreshed, "无法临时授予 WRITE_OWNER"),
+        failure: failureOf(dir, refreshed, '无法临时授予 WRITE_OWNER'),
       };
     }
-    retry = await run(buildIntegrityLevelArgs(dir, "Low"));
+    retry = await run(buildIntegrityLevelArgs(dir, 'Low'));
   }
 
   if (!retry.ok) {
@@ -881,13 +884,13 @@ async function setLowIntegrity(
       updateIntegrityJournal(journalPath, (after) => ({
         ...after,
         writeOwners: after.writeOwners.filter(
-          (entry) => grantKey(entry) !== key,
+          (entry) => grantKey(entry) !== key
         ),
       }));
     }
     return {
       ok: false,
-      failure: failureOf(dir, retry, "icacls 设置完整性标签失败"),
+      failure: failureOf(dir, retry, 'icacls 设置完整性标签失败'),
     };
   }
   return { ok: true, addedWriteOwner };
@@ -899,16 +902,16 @@ async function grantOne(
   run: IcaclsRunner,
   journalPath: string,
   sid: string | null,
-  restoreLevelOverride?: IntegrityLevel,
+  restoreLevelOverride?: IntegrityLevel
 ): Promise<WindowsBashGrantFailure | typeof GRANT_UNRESTORABLE | null> {
   const probe = await run([dir]);
   if (!probe.ok) {
-    return failureOf(dir, probe, "icacls 读取目录失败");
+    return failureOf(dir, probe, 'icacls 读取目录失败');
   }
   // 台账里**已有**该目录 ⇒ 说明上次释放没成功（残余 Low 标签）。
   // 必须沿用最原始的 restoreLevel，否则会把"恢复到 Low"当成目标，永久留下 Low。
   const previous = readGrantJournal(journalPath).find(
-    (entry) => grantKey(entry.dir) === grantKey(dir),
+    (entry) => grantKey(entry.dir) === grantKey(dir)
   );
   const restoreLevel =
     restoreLevelOverride ??
@@ -918,13 +921,13 @@ async function grantOne(
 
   // fail-closed（2026-12-05）：绝不把 Low 当作"恢复目标"（否则释放后永久留在 Low）。
   // 正常情况下 `preflightGrants` 已拦截；这里再兜一层，防止调用方绕过预检。
-  if (restoreLevel === "Low") {
-    logger.warn("bash: windows-grant-refused-restore-low", { dir });
+  if (restoreLevel === 'Low') {
+    logger.warn('bash: windows-grant-refused-restore-low', { dir });
     return {
       dir,
-      kind: "integrity-low",
+      kind: 'integrity-low',
       error:
-        "授权前生效级别为 Low（或台账记录为 Low）⇒ 拒绝把 Low 作为恢复目标；" +
+        '授权前生效级别为 Low（或台账记录为 Low）⇒ 拒绝把 Low 作为恢复目标；' +
         '请先在 Medium/High 终端执行 icacls "<dir>" /setintegritylevel (OI)(CI)Medium',
     };
   }
@@ -933,8 +936,8 @@ async function grantOne(
   // 把标签提升到 High/System 需要 `SeRelabelPrivilege`（普通用户没有）⇒ 一旦降为 Low 就
   // 永久留在 Low（真机事故：`C:\` 的 `(IO)` 继承标签被误当成 attachments 的级别）。
   // 该目录直接跳过：沙箱内不授予写权限（安全方向），并留 WARN 说明原因。
-  if (restoreLevel === "High" || restoreLevel === "System") {
-    logger.warn("bash: windows-grant-skipped-unrestorable", {
+  if (restoreLevel === 'High' || restoreLevel === 'System') {
+    logger.warn('bash: windows-grant-skipped-unrestorable', {
       dir,
       restoreLevel,
     });
@@ -945,13 +948,13 @@ async function grantOne(
   // 崩溃/强杀窗口里只可能出现"有台账可恢复的 Low"，不会出现无主 Low。
   const ownerToken = getCurrentIntegrityOwnerToken();
   const journalReady = updateIntegrityJournal(journalPath, (current) =>
-    addGrantOwner(current, dir, restoreLevel, ownerToken),
+    addGrantOwner(current, dir, restoreLevel, ownerToken)
   );
   if (!journalReady) {
     return {
       dir,
-      kind: "journal",
-      error: "无法写入完整性授权台账 ⇒ 拒绝授权（避免无记录 Low 残留）",
+      kind: 'journal',
+      error: '无法写入完整性授权台账 ⇒ 拒绝授权（避免无记录 Low 残留）',
     };
   }
 
@@ -963,8 +966,8 @@ async function grantOne(
     // 误以为该 Low 仍被本进程使用而永久跳过。
     updateIntegrityJournal(journalPath, (current) =>
       removeGrantOwner(current, dir, ownerToken, {
-        removeEntryIfNoOwners: actual !== "Low" && actual !== null,
-      }),
+        removeEntryIfNoOwners: actual !== 'Low' && actual !== null,
+      })
     );
     return low.failure;
   }
@@ -972,27 +975,27 @@ async function grantOne(
   // R-11（2026-12-06）：`icacls` 返回 0 ≠ 标签真的生效（revoke 侧已踩过"命令成功、标签未变"）。
   // 授权同样回读生效级别；不是 Low ⇒ 判失败并回滚台账（fail-closed，AR-3）。
   const grantedLevel = await readEffectiveLevel(dir, run);
-  if (grantedLevel !== "Low") {
-    logger.warn("bash: windows-grant-readback-failed", {
+  if (grantedLevel !== 'Low') {
+    logger.warn('bash: windows-grant-readback-failed', {
       dir,
-      expected: "Low",
+      expected: 'Low',
       actual: grantedLevel,
     });
     updateIntegrityJournal(journalPath, (current) =>
       removeGrantOwner(current, dir, ownerToken, {
         // 回读不可读时保留条目（可能实际已 Low），交给启动清理按 Medium 恢复
         removeEntryIfNoOwners: grantedLevel !== null,
-      }),
+      })
     );
     return {
       dir,
-      kind: "icacls",
-      error: `icacls 返回成功，但回读级别为 ${grantedLevel ?? "不可读"}（期望 Low）⇒ 拒绝授权`,
+      kind: 'icacls',
+      error: `icacls 返回成功，但回读级别为 ${grantedLevel ?? '不可读'}（期望 Low）⇒ 拒绝授权`,
     };
   }
 
   activeGrants.set(grantKey(dir), { refs: 1, restoreLevel });
-  logger.info("bash: windows-grant", {
+  logger.info('bash: windows-grant', {
     dir,
     restoreLevel,
     grantedLevel,
@@ -1004,12 +1007,12 @@ async function grantOne(
 /** 读取**生效**级别（含继承；读失败 ⇒ null，由调用方按失败处理） */
 async function readEffectiveLevel(
   dir: string,
-  run: IcaclsRunner,
+  run: IcaclsRunner
 ): Promise<IntegrityLevel | null> {
   const resolved = await resolveEffectiveLevelDetailed(
     dir,
     run,
-    new Map<string, ResolvedIntegrityLevel>(),
+    new Map<string, ResolvedIntegrityLevel>()
   );
   if (resolved.unreadable) return null;
   return resolved.level;
@@ -1033,7 +1036,7 @@ async function revokeLabel(
   restoreLevel: IntegrityLevel,
   run: IcaclsRunner,
   journalPath: string,
-  pathExists: (path: string) => boolean = existsSync,
+  pathExists: (path: string) => boolean = existsSync
 ): Promise<boolean> {
   // 2026-12-15（P0-5）：目标在命令执行期间被删除（如清理脚本删文件）⇒ 标签随对象消失，
   // 无需恢复；同时清掉台账条目与对应 WO 记录（否则每次启动都留着幽灵路径）。
@@ -1047,11 +1050,11 @@ async function revokeLabel(
         entries: journal.entries.filter((entry) => grantKey(entry.dir) !== key),
         owners,
         writeOwners: journal.writeOwners.filter(
-          (entry) => grantKey(entry) !== key,
+          (entry) => grantKey(entry) !== key
         ),
       };
     });
-    logger.info("bash: windows-revoke-target-gone", { dir });
+    logger.info('bash: windows-revoke-target-gone', { dir });
     return true;
   }
   const restore = await run(buildIntegrityLevelArgs(dir, restoreLevel));
@@ -1062,7 +1065,7 @@ async function revokeLabel(
   let restored = actual === restoreLevel;
   let usedFallback = false;
 
-  if (!restored && restoreLevel === "Medium") {
+  if (!restored && restoreLevel === 'Medium') {
     // 兜底只在目标为 Medium 时尝试：摘掉 Low 标签后对象的继承级别就是父目录级别，
     // 若父目录不是 Medium，回读会如实判失败（不会把 Low 伪装成已恢复）。
     const fallback = await run(buildRemoveLowLabelArgs(dir));
@@ -1070,17 +1073,17 @@ async function revokeLabel(
     if (afterFallback === restoreLevel) {
       restored = true;
       usedFallback = true;
-      logger.info("bash: windows-revoke-fallback-remove-low", { dir });
+      logger.info('bash: windows-revoke-fallback-remove-low', { dir });
     } else {
-      logger.warn("bash: windows-revoke-failed", {
+      logger.warn('bash: windows-revoke-failed', {
         dir,
         restoreLevel,
-        actual: actual ?? "读取失败",
-        fallbackActual: afterFallback ?? "读取失败",
+        actual: actual ?? '读取失败',
+        fallbackActual: afterFallback ?? '读取失败',
         error:
           restoreError ??
-          `回读标签不是目标级别（目标 ${restoreLevel}，实际 ${actual ?? "读取失败"}；` +
-            `/remove:g 兜底后 ${afterFallback ?? "读取失败"}）`,
+          `回读标签不是目标级别（目标 ${restoreLevel}，实际 ${actual ?? '读取失败'}；` +
+            `/remove:g 兜底后 ${afterFallback ?? '读取失败'}）`,
         fallbackError: fallback.ok
           ? undefined
           : (fallback.error ?? fallback.stderr.trim()),
@@ -1090,13 +1093,13 @@ async function revokeLabel(
   }
 
   if (!restored) {
-    logger.warn("bash: windows-revoke-failed", {
+    logger.warn('bash: windows-revoke-failed', {
       dir,
       restoreLevel,
-      actual: actual ?? "读取失败",
+      actual: actual ?? '读取失败',
       error:
         restoreError ??
-        `回读标签不是目标级别（目标 ${restoreLevel}，实际 ${actual ?? "读取失败"}）`,
+        `回读标签不是目标级别（目标 ${restoreLevel}，实际 ${actual ?? '读取失败'}）`,
     });
     return false;
   }
@@ -1116,10 +1119,10 @@ async function revokeLabel(
       owners,
     };
   });
-  logger.info("bash: windows-revoke", {
+  logger.info('bash: windows-revoke', {
     dir,
     restoreLevel,
-    ...(usedFallback ? { fallback: "remove-low-label" } : {}),
+    ...(usedFallback ? { fallback: 'remove-low-label' } : {}),
   });
   return true;
 }
@@ -1134,7 +1137,7 @@ function pruneVanishedGrantEntries(journalPath: string, dirs: string[]): void {
     return {
       ...journal,
       entries: journal.entries.filter(
-        (entry) => !gone.has(grantKey(entry.dir)),
+        (entry) => !gone.has(grantKey(entry.dir))
       ),
       owners,
     };
@@ -1146,7 +1149,7 @@ async function releaseGrants(
   dirs: string[],
   run: IcaclsRunner,
   journalPath: string,
-  pathExists: (path: string) => boolean = existsSync,
+  pathExists: (path: string) => boolean = existsSync
 ): Promise<void> {
   const ownerToken = getCurrentIntegrityOwnerToken();
   for (const dir of dirs) {
@@ -1160,7 +1163,7 @@ async function releaseGrants(
     let otherLiveOwners = false;
     const updated = updateIntegrityJournal(journalPath, (journal) => {
       const remaining = (journal.owners[key] ?? []).filter(
-        (token) => token !== ownerToken,
+        (token) => token !== ownerToken
       );
       const liveOthers = remaining.filter(isOwnerTokenAlive);
       otherLiveOwners = liveOthers.length > 0;
@@ -1170,7 +1173,7 @@ async function releaseGrants(
       return { ...journal, owners };
     });
     if (!updated) {
-      logger.warn("bash: windows-revoke-owner-release-failed", { dir });
+      logger.warn('bash: windows-revoke-owner-release-failed', { dir });
       // 台账不可写时保留条目交给启动清理，不能误恢复其他进程仍在用的目录
       continue;
     }
@@ -1186,7 +1189,7 @@ async function releaseGrants(
  */
 export async function beginWindowsBashGrants(
   dirs: string[],
-  deps: WindowsBashGrantDeps = {},
+  deps: WindowsBashGrantDeps = {}
 ): Promise<WindowsBashGrantSession> {
   const run = deps.runIcacls ?? defaultIcaclsRunner;
   const journalPath = deps.journalPath ?? resolveGrantJournalPath();
@@ -1214,11 +1217,11 @@ export async function beginWindowsBashGrants(
     run,
     journalPath,
     dataDir,
-    pathExists,
+    pathExists
   );
   const blocked = preflight.failures.some(
     (failure) =>
-      failure.kind === "control-plane" || failure.kind === "integrity-low",
+      failure.kind === 'control-plane' || failure.kind === 'integrity-low'
   );
   if (preflight.failures.length > 0) {
     return {
@@ -1250,7 +1253,7 @@ export async function beginWindowsBashGrants(
     const covering = findCoveringGrantAncestor(dir, activeGrants.keys());
     if (covering && !preflight.restoreLevels.has(grantKey(dir))) {
       skipped.push(dir);
-      logger.info("bash: windows-grant-covered-by-ancestor", {
+      logger.info('bash: windows-grant-covered-by-ancestor', {
         dir,
         ancestor: covering,
       });
@@ -1267,7 +1270,7 @@ export async function beginWindowsBashGrants(
       run,
       journalPath,
       sid,
-      preflight.restoreLevels.get(grantKey(dir)),
+      preflight.restoreLevels.get(grantKey(dir))
     );
     if (outcome === GRANT_UNRESTORABLE) skipped.push(dir);
     else if (outcome) failures.push(outcome);
@@ -1281,7 +1284,7 @@ export async function beginWindowsBashGrants(
     skipped,
     blocked: failures.some(
       (failure) =>
-        failure.kind === "control-plane" || failure.kind === "integrity-low",
+        failure.kind === 'control-plane' || failure.kind === 'integrity-low'
     ),
     release: () => releaseGrants(granted, run, journalPath, pathExists),
   };
@@ -1300,15 +1303,15 @@ export function resetWindowsBashGrantsForTest(): void {
  * `kind` 返回，由调用方按自己的工具名与 `sandbox.landlock.failClosed` 决定「拒绝」还是「降级 plain」。
  */
 export type WindowsWriteIsolationOutcome =
-  | { kind: "ran"; result: WinSandboxRunResult }
-  | { kind: "helper-unavailable"; detail: string }
-  | { kind: "grant-failed"; detail: string }
+  | { kind: 'ran'; result: WinSandboxRunResult }
+  | { kind: 'helper-unavailable'; detail: string }
+  | { kind: 'grant-failed'; detail: string }
   /**
    * 安全姿态拦截（控制面目录 / 目标或祖先已 Low）。
    *
    * 与 `grant-failed` 分开：调用方必须**无条件拒绝**（不受 `failClosed=false` 影响）。
    */
-  | { kind: "integrity-blocked"; detail: string };
+  | { kind: 'integrity-blocked'; detail: string };
 
 export interface WindowsWriteIsolationInput {
   /** 目标程序（`pwsh` / `cmd.exe` …；helper 直接 CreateProcess 它，不经 shell） */
@@ -1332,13 +1335,13 @@ export interface WindowsWriteIsolationDeps extends WindowsBashGrantDeps {
 
 export async function runWithWindowsWriteIsolation(
   input: WindowsWriteIsolationInput,
-  deps: WindowsWriteIsolationDeps = {},
+  deps: WindowsWriteIsolationDeps = {}
 ): Promise<WindowsWriteIsolationOutcome> {
   const capability = (deps.detect ?? detectWindowsSandboxCapability)();
   if (!capability.available) {
     return {
-      kind: "helper-unavailable",
-      detail: capability.reason ?? "未知原因",
+      kind: 'helper-unavailable',
+      detail: capability.reason ?? '未知原因',
     };
   }
 
@@ -1353,9 +1356,9 @@ export async function runWithWindowsWriteIsolation(
           ? failure.error
           : `${failure.dir}: ${failure.error}`;
       })
-      .join("; ");
+      .join('; ');
     return {
-      kind: session.blocked ? "integrity-blocked" : "grant-failed",
+      kind: session.blocked ? 'integrity-blocked' : 'grant-failed',
       detail,
     };
   }
@@ -1370,7 +1373,7 @@ export async function runWithWindowsWriteIsolation(
       maxBufferChars: input.maxBufferChars,
       ...(input.signal ? { signal: input.signal } : {}),
     });
-    return { kind: "ran", result };
+    return { kind: 'ran', result };
   } finally {
     // 关键：无论成功/失败/取消，都必须把完整性标签恢复回去
     await session.release();
@@ -1396,7 +1399,7 @@ export async function inspectWindowsIntegrityPosture(
     dataDir?: string;
     projectRoot?: string;
     pathExists?: (path: string) => boolean;
-  } = {},
+  } = {}
 ): Promise<WindowsIntegrityPosture> {
   const run = deps.runIcacls ?? defaultIcaclsRunner;
   const dataDir = deps.dataDir ?? resolveDataDir();
@@ -1417,7 +1420,7 @@ export async function inspectWindowsIntegrityPosture(
       unreadable.push(resolved.unreadable);
       continue;
     }
-    if (resolved.level === "Low") {
+    if (resolved.level === 'Low') {
       low.push({ path, source: resolved.source ?? path });
     }
   }
@@ -1464,10 +1467,10 @@ export async function healWindowsIntegrityPosture(
     pathExists?: (path: string) => boolean;
     platform?: NodeJS.Platform;
     includeProjectRoot?: boolean;
-  } = {},
+  } = {}
 ): Promise<WindowsIntegrityHealResult> {
   const platform = deps.platform ?? process.platform;
-  if (platform !== "win32") {
+  if (platform !== 'win32') {
     return {
       repaired: [],
       skipped: [],
@@ -1488,7 +1491,7 @@ export async function healWindowsIntegrityPosture(
   });
 
   const controlPaths = controlPlaneTargets(dataDir).map(
-    (target) => target.path,
+    (target) => target.path
   );
   const controlRoot = dirname(resolve(dataDir));
   const repaired: string[] = [];
@@ -1499,7 +1502,7 @@ export async function healWindowsIntegrityPosture(
   for (const low of posture.low) {
     const isControlPlane = controlPaths.some(
       (path) =>
-        normalizePathForCompare(path) === normalizePathForCompare(low.path),
+        normalizePathForCompare(path) === normalizePathForCompare(low.path)
     );
     if (!isControlPlane) {
       const isProjectRoot =
@@ -1523,21 +1526,21 @@ export async function healWindowsIntegrityPosture(
         continue;
       }
       const rootResult = await run(
-        buildIntegrityLevelArgs(projectRoot, "Medium"),
+        buildIntegrityLevelArgs(projectRoot, 'Medium')
       );
       if (!rootResult.ok) {
         failures.push({
           path: projectRoot,
           error:
             rootResult.error ??
-            (rootResult.stderr.trim() || "icacls 恢复完整性标签失败"),
+            (rootResult.stderr.trim() || 'icacls 恢复完整性标签失败'),
         });
         continue;
       }
       repaired.push(projectRoot);
-      logger.info("bash: windows-integrity-heal", {
+      logger.info('bash: windows-integrity-heal', {
         path: projectRoot,
-        scope: "project-root",
+        scope: 'project-root',
       });
       continue;
     }
@@ -1553,17 +1556,17 @@ export async function healWindowsIntegrityPosture(
       });
       continue;
     }
-    const result = await run(buildIntegrityLevelArgs(source, "Medium"));
+    const result = await run(buildIntegrityLevelArgs(source, 'Medium'));
     if (!result.ok) {
       failures.push({
         path: source,
         error:
-          result.error ?? (result.stderr.trim() || "icacls 恢复完整性标签失败"),
+          result.error ?? (result.stderr.trim() || 'icacls 恢复完整性标签失败'),
       });
       continue;
     }
     repaired.push(source);
-    logger.info("bash: windows-integrity-heal", { path: source });
+    logger.info('bash: windows-integrity-heal', { path: source });
   }
 
   const after = await inspectWindowsIntegrityPosture({
@@ -1585,10 +1588,10 @@ export async function healWindowsIntegrityPosture(
  * 每次启动重复读、且"台账归零"巡检恒为假）。
  */
 export async function cleanupStaleWindowsBashGrants(
-  deps: WindowsBashGrantDeps & { platform?: NodeJS.Platform } = {},
+  deps: WindowsBashGrantDeps & { platform?: NodeJS.Platform } = {}
 ): Promise<StaleGrantCleanupResult> {
   const platform = deps.platform ?? process.platform;
-  if (platform !== "win32") return { restored: [], failures: [] };
+  if (platform !== 'win32') return { restored: [], failures: [] };
 
   const run = deps.runIcacls ?? defaultIcaclsRunner;
   const journalPath = deps.journalPath ?? resolveGrantJournalPath();
@@ -1609,7 +1612,7 @@ export async function cleanupStaleWindowsBashGrants(
     if (!pathExists(entry.dir)) {
       // 目录已不存在 ⇒ 没有可恢复的对象（临时工作区被删 / 用户清理）：条目剪除，不再重试
       vanished.push(entry.dir);
-      logger.info("bash: windows-revoke-missing-dir", { dir: entry.dir });
+      logger.info('bash: windows-revoke-missing-dir', { dir: entry.dir });
       continue;
     }
     const owners = journal.owners[key] ?? [];
@@ -1623,7 +1626,7 @@ export async function cleanupStaleWindowsBashGrants(
           owners: { ...current.owners, [key]: liveOwners },
         }));
       }
-      logger.info("bash: windows-revoke-skipped-live-owner", {
+      logger.info('bash: windows-revoke-skipped-live-owner', {
         dir: entry.dir,
         owners: liveOwners.length,
       });
@@ -1639,13 +1642,13 @@ export async function cleanupStaleWindowsBashGrants(
     // 2026-12-05：旧版本还会把 `Low` 写成 restoreLevel（嵌套目录互相污染）——恢复成 Low
     // 等于永远留在 Low。两类都改为恢复到 Medium（用户数据的常态级别；比留在 Low 更安全）。
     const restoreLevel: IntegrityLevel =
-      entry.restoreLevel === "High" ||
-      entry.restoreLevel === "System" ||
-      entry.restoreLevel === "Low"
-        ? "Medium"
+      entry.restoreLevel === 'High' ||
+      entry.restoreLevel === 'System' ||
+      entry.restoreLevel === 'Low'
+        ? 'Medium'
         : entry.restoreLevel;
     if (restoreLevel !== entry.restoreLevel) {
-      logger.warn("bash: windows-revoke-unrestorable-fallback-medium", {
+      logger.warn('bash: windows-revoke-unrestorable-fallback-medium', {
         dir: entry.dir,
         from: entry.restoreLevel,
         to: restoreLevel,
@@ -1656,18 +1659,18 @@ export async function cleanupStaleWindowsBashGrants(
       restoreLevel,
       run,
       journalPath,
-      pathExists,
+      pathExists
     );
     if (ok) {
       restored.push(entry.dir);
-      logger.info("bash: windows-revoke-stale", {
+      logger.info('bash: windows-revoke-stale', {
         dir: entry.dir,
         restoreLevel,
       });
     } else {
       failures.push({
         dir: entry.dir,
-        error: "恢复完整性标签失败（详见日志）",
+        error: '恢复完整性标签失败（详见日志）',
       });
     }
   }
@@ -1688,14 +1691,14 @@ export async function cleanupStaleWindowsBashGrants(
   const processedKeys = new Set<string>();
   const keepKeys = new Set<string>();
   const entryKeys = new Set(
-    currentJournal.entries.map((entry) => grantKey(entry.dir)),
+    currentJournal.entries.map((entry) => grantKey(entry.dir))
   );
   for (const dir of currentJournal.writeOwners) {
     const key = grantKey(dir);
     if (protectedKeys.has(key)) continue;
     if (!pathExists(dir)) {
       // 目录已消失 ⇒ 无从撤销，随本次写回剪除
-      logger.info("bash: windows-revoke-wo-missing-dir", { dir });
+      logger.info('bash: windows-revoke-wo-missing-dir', { dir });
       processedKeys.add(key);
       continue;
     }
@@ -1703,34 +1706,34 @@ export async function cleanupStaleWindowsBashGrants(
     // 必须先恢复 Medium 再撤 WO，否则撤掉 WO 后永远无法自愈。
     if (!entryKeys.has(key)) {
       const level = await readEffectiveLevel(dir, run);
-      if (level === "Low") {
+      if (level === 'Low') {
         const restoredOrphan = await revokeLabel(
           dir,
-          "Medium",
+          'Medium',
           run,
           journalPath,
-          pathExists,
+          pathExists
         );
         if (!restoredOrphan) {
           failures.push({
             dir,
-            error: "旧版无主 Low 恢复失败（保留临时 WRITE_OWNER 以便下次重试）",
+            error: '旧版无主 Low 恢复失败（保留临时 WRITE_OWNER 以便下次重试）',
           });
           keepKeys.add(key);
           processedKeys.add(key);
           continue;
         }
         restored.push(dir);
-        logger.info("bash: windows-revoke-orphan-write-owner-low", { dir });
+        logger.info('bash: windows-revoke-orphan-write-owner-low', { dir });
       }
     }
     const removed = await run(buildRemoveWriteOwnerArgs(dir, sid));
     processedKeys.add(key);
     if (removed.ok) {
-      logger.info("bash: windows-revoke-write-owner", { dir });
+      logger.info('bash: windows-revoke-write-owner', { dir });
       continue;
     }
-    logger.warn("bash: windows-revoke-wo-failed", {
+    logger.warn('bash: windows-revoke-wo-failed', {
       dir,
       error: removed.error ?? removed.stderr.trim(),
     });
@@ -1747,7 +1750,7 @@ export async function cleanupStaleWindowsBashGrants(
 }
 
 /** 命令转交用的环境变量名（见 `buildWindowsBashInvocation` 的引号说明） */
-export const WINDOWS_BASH_CMD_ENV = "LIRI_BASH_CMD";
+export const WINDOWS_BASH_CMD_ENV = 'LIRI_BASH_CMD';
 
 export interface WindowsBashInvocation {
   program: string;
@@ -1766,7 +1769,7 @@ export interface WindowsBashInvocation {
  */
 export function expandWindowsEnvVars(
   command: string,
-  env: Record<string, string | undefined>,
+  env: Record<string, string | undefined>
 ): string {
   const lowered = new Map<string, string | undefined>();
   for (const [key, value] of Object.entries(env)) {
@@ -1803,14 +1806,14 @@ export function buildWindowsBashInvocation(input: {
 }): WindowsBashInvocation {
   const env = input.env ?? {};
   // `ComSpec` 走**传入的 child env**（不直接读 process.env，R05-012）
-  const program = input.comspec?.trim() || env.ComSpec?.trim() || "cmd.exe";
+  const program = input.comspec?.trim() || env.ComSpec?.trim() || 'cmd.exe';
   const command = expandWindowsEnvVars(input.command, env);
   const envVarName = input.envVarName ?? WINDOWS_BASH_CMD_ENV;
   const placeholder = `%${envVarName}%`;
-  const script = command.includes("%") ? `call ${placeholder}` : placeholder;
+  const script = command.includes('%') ? `call ${placeholder}` : placeholder;
   return {
     program,
-    args: ["/d", "/s", "/c", script],
+    args: ['/d', '/s', '/c', script],
     env: { [envVarName]: command },
   };
 }
@@ -1846,7 +1849,7 @@ const WRITE_INTENT_RE =
  */
 export function isWindowsAccessDenied(
   text: string | undefined,
-  command?: string,
+  command?: string
 ): boolean {
   if (!text) return false;
   if (STRONG_ACCESS_DENIED_RE.test(text)) return true;

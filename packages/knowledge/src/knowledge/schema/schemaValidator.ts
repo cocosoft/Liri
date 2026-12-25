@@ -117,9 +117,7 @@ export function validateEntitySchema(
     }
     if (value !== undefined && value !== null) {
       if (!checkType(value, fieldDef.type)) {
-        errors.push(
-          `${kind}.${fieldName}: 类型不匹配，期望 ${fieldDef.type}`
-        );
+        errors.push(`${kind}.${fieldName}: 类型不匹配，期望 ${fieldDef.type}`);
         continue;
       }
       const domainError = checkValueDomain(value, fieldDef);

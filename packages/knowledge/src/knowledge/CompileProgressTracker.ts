@@ -230,9 +230,7 @@ export function finishCompileProgress(result?: {
       persistProgress();
     }
   }, 60000);
-  (
-    resetTimer as unknown as { unref?: () => void }
-  ).unref?.();
+  (resetTimer as unknown as { unref?: () => void }).unref?.();
 }
 
 /** 编译异常中止 */

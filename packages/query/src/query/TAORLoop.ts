@@ -1127,10 +1127,7 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
         admitted.push({ text: item.text, source: item.source as never });
       }
       if (admitted.length > 0) {
-        await this.deps.ensureDurabilityBarrier?.(
-          readSid,
-          'before_next_step'
-        );
+        await this.deps.ensureDurabilityBarrier?.(readSid, 'before_next_step');
       }
       if (admitted.length > 0) {
         logger.info('taorLoop:durable_input_admitted', {

@@ -222,9 +222,7 @@ export interface ChatManagerTAORContext {
   /** 当前会话事件尾号（可选）：补发 tool/canceled 时分配 seq 用 */
   getStreamTailSeq?: (sessionId: string) => Promise<number>;
   /** 2026-12-25：读取会话事件（持久化输入队列消费） */
-  readSessionEvents?: (
-    sessionId: string
-  ) => Promise<
+  readSessionEvents?: (sessionId: string) => Promise<
     Array<{
       type: string;
       seq: number;

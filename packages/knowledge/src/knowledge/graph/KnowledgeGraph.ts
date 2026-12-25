@@ -48,7 +48,6 @@ import { generateEntityId, parseEntityId } from './entityId';
 
 const logger = getLogger('knowledge:graph:knowledgeGraph');
 
-
 /**
  * 边记录接口
  */

@@ -21,7 +21,11 @@ export function sha256OfBuffer(buf: Buffer): string {
 export function captureFileFingerprint(filePath: string): FileFingerprint {
   const stat = statSync(filePath);
   const buf = readFileSync(filePath);
-  return { size: stat.size, mtimeMs: stat.mtimeMs, sha256: sha256OfBuffer(buf) };
+  return {
+    size: stat.size,
+    mtimeMs: stat.mtimeMs,
+    sha256: sha256OfBuffer(buf),
+  };
 }
 
 export function isSameFileFingerprint(

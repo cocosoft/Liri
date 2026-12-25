@@ -1,13 +1,8 @@
 import type { Companion } from './types';
+import type { BuddyInteractionAction } from '@shared/types/buddy';
 import { getBuddyMemoryPort } from './memoryPort';
 
-export type InteractionAction =
-  | 'pet'
-  | 'feed'
-  | 'play'
-  | 'talk'
-  | 'compliment'
-  | 'scold';
+export type InteractionAction = BuddyInteractionAction;
 
 export interface InteractionResult {
   action: InteractionAction;

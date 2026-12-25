@@ -9,6 +9,7 @@ import { randomUUID } from 'crypto';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { VoiceEventBus } from './VoiceEventBus';
+import { buildVoiceToolDeclarations } from './toolDeclarations';
 import { VoiceToolBridge } from './VoiceToolBridge';
 import type {
   VoiceConnection,
@@ -58,6 +59,8 @@ export interface SessionIntegrationOptions {
   sessionManager?: VoiceSessionManagerPort;
   transcriptManager?: VoiceTranscriptManagerPort;
   memoryManager?: MemoryManagerImpl;
+  /** 用户侧转录文本回调（供命令路由等上游消费） */
+  onUserTranscript?: (text: string) => void;
 }
 
 export class VoiceSession {
@@ -123,6 +126,9 @@ export class VoiceSession {
   /** 记忆管理器（集成注入） */
   private memoryManager: MemoryManagerImpl | null = null;
 
+  /** 用户侧转录回调（集成注入，供命令路由消费） */
+  private onUserTranscript: ((text: string) => void) | null = null;
+
   /**
    * 端到端延迟观测（§4.2 混合路由切换阈值数据源）
    * turn.started 记录本轮开始时间，首个 audio.delta 时记录端到端响应延迟。
@@ -145,6 +151,7 @@ export class VoiceSession {
     this.toolBridge = new VoiceToolBridge();
     this.sessionManager = integrationOptions?.sessionManager ?? null;
     this.transcriptManager = integrationOptions?.transcriptManager ?? null;
+    this.onUserTranscript = integrationOptions?.onUserTranscript ?? null;
     this.memoryManager = integrationOptions?.memoryManager ?? null;
     this.setupConnectionHandlers();
     this.setupEventBusHandlers();
@@ -316,32 +323,8 @@ export class VoiceSession {
                 });
               }
             },
-            getToolDeclarations: () => {
-              return toolManager.getAllTools().map((t) => {
-                const required = t.params
-                  .filter((p) => p.required)
-                  .map((p) => p.name);
-                return {
-                  name: t.name,
-                  description: t.description,
-                  parameters: {
-                    type: 'object',
-                    properties: t.params.reduce(
-                      (acc, p) => {
-                        acc[p.name] = {
-                          type: p.type,
-                          description: p.description,
-                          ...(p.enum ? { enum: p.enum } : {}),
-                        };
-                        return acc;
-                      },
-                      {} as Record<string, unknown>
-                    ),
-                    ...(required.length > 0 ? { required } : {}),
-                  },
-                };
-              });
-            },
+            getToolDeclarations: () =>
+              buildVoiceToolDeclarations(toolManager.getAllTools()),
           }
         : null;
       if (toolDelegate) this.toolBridge.setDelegate(toolDelegate);
@@ -548,6 +531,17 @@ export class VoiceSession {
             error: String(err),
           });
         });
+      }
+
+      if (this.onUserTranscript) {
+        try {
+          this.onUserTranscript(event.text);
+        } catch (err) {
+          void handleError(
+            err instanceof Error ? err : new Error(String(err)),
+            { module: 'voice:session', action: 'onUserTranscript' }
+          );
+        }
       }
     }
 

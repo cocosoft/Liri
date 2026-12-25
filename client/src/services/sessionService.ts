@@ -904,6 +904,32 @@ export const sessionService = {
     });
   },
 
+  /** 2026-12-25：服务端脱敏转录 Markdown 导出（blob 响应） */
+  exportTranscriptMarkdown: (
+    sessionId: string,
+    opts?: { redact?: boolean },
+  ): Promise<Blob> => {
+    return getOTelTracing().asyncWrap(
+      "services:session:exportTranscriptMarkdown",
+      async () => {
+        const params: Record<string, string> = { format: "md" };
+        if (opts?.redact === false) params.redact = "0";
+        const res = await apiHttp.get<Blob>(
+          ENDPOINTS.session.exportTranscript(sessionId),
+          { params, responseType: "blob" },
+        );
+        if (!res.ok || !res.data) {
+          throw new Error(
+            typeof res.error === "string" && res.error
+              ? res.error
+              : "导出会话转录失败",
+          );
+        }
+        return res.data;
+      },
+    );
+  },
+
   /** 2026-12-25：解析跨会话引用目标（存在性/标题/归档状态） */
   resolveSessionReferences: (
     ids: string[],

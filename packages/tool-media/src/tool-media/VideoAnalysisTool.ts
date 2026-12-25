@@ -61,6 +61,9 @@ const SUPPORTED_VIDEO_FORMATS = ['mp4', 'webm', 'mov', 'avi', 'mkv', 'mpeg'];
 /** 最大视频文件大小：50MB */
 const MAX_VIDEO_SIZE = 50 * 1024 * 1024;
 
+/** 逐帧视觉分析并发上限（有界并发：压缩长视频耗时，同时避免触发供应商限流） */
+const FRAME_ANALYSIS_CONCURRENCY = 2;
+
 /** 默认视觉分析提示词（调用方未传 prompt 时使用） */
 const DEFAULT_FRAME_VISION_PROMPT =
   '请详细描述这一视频帧中的画面内容（主体、动作、场景、文字/界面元素等）。';
@@ -277,6 +280,53 @@ export class VideoAnalysisTool extends BaseTool {
         .slice(0, maxFrames)
         .map((frame) => ({ path: frame.path, timestamp: frame.timestamp }));
 
+      type FrameOutcome =
+        | { index: number; timestamp: number; analysis: string }
+        | { index: number; timestamp: number; error: string };
+      const outcomes: FrameOutcome[] = new Array(extracted.length);
+      let cursor = 0;
+      const analyzeWorker = async (): Promise<void> => {
+        while (true) {
+          const i = cursor++;
+          if (i >= extracted.length) return;
+          const frame = extracted[i];
+          const index = i + 1;
+          try {
+            const analysis = await this.deps.analyzeFrame(frame.path, prompt);
+            if (
+              analysis.success &&
+              typeof analysis.description === 'string' &&
+              analysis.description.trim().length > 0
+            ) {
+              outcomes[i] = {
+                index,
+                timestamp: frame.timestamp,
+                analysis: analysis.description.trim(),
+              };
+            } else {
+              outcomes[i] = {
+                index,
+                timestamp: frame.timestamp,
+                error: analysis.error || '视觉分析返回空结果',
+              };
+            }
+          } catch (err) {
+            outcomes[i] = {
+              index,
+              timestamp: frame.timestamp,
+              error: err instanceof Error ? err.message : String(err),
+            };
+          }
+        }
+      };
+      // 有界并发 + 按帧序收集（结果顺序不随完成顺序漂移）
+      await Promise.all(
+        Array.from(
+          { length: Math.min(FRAME_ANALYSIS_CONCURRENCY, extracted.length) },
+          () => analyzeWorker()
+        )
+      );
+
       const frameResults: Array<{
         index: number;
         timestamp: number;
@@ -287,36 +337,9 @@ export class VideoAnalysisTool extends BaseTool {
         timestamp: number;
         error: string;
       }> = [];
-
-      for (let i = 0; i < extracted.length; i++) {
-        const frame = extracted[i];
-        const index = i + 1;
-        try {
-          const analysis = await this.deps.analyzeFrame(frame.path, prompt);
-          if (
-            analysis.success &&
-            typeof analysis.description === 'string' &&
-            analysis.description.trim().length > 0
-          ) {
-            frameResults.push({
-              index,
-              timestamp: frame.timestamp,
-              analysis: analysis.description.trim(),
-            });
-          } else {
-            failures.push({
-              index,
-              timestamp: frame.timestamp,
-              error: analysis.error || '视觉分析返回空结果',
-            });
-          }
-        } catch (err) {
-          failures.push({
-            index,
-            timestamp: frame.timestamp,
-            error: err instanceof Error ? err.message : String(err),
-          });
-        }
+      for (const outcome of outcomes) {
+        if ('analysis' in outcome) frameResults.push(outcome);
+        else failures.push(outcome);
       }
 
       if (frameResults.length === 0) {

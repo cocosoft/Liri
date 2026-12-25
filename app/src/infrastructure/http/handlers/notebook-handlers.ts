@@ -1270,6 +1270,37 @@ export async function handleRestoreSnapshot(
   }
 }
 
+export async function handleListNotebookStats(
+  _req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  try {
+    const notebookSummaries = notebookManager.getNotebooks().map(toSummary);
+    const markdownSummaries = await listMarkdownSummaries();
+    const all = [...notebookSummaries, ...markdownSummaries];
+    const byFormat: Record<string, number> = {};
+    const bySource: Record<string, number> = {};
+    const byScope: Record<string, number> = {};
+    for (const note of all) {
+      byFormat[note.format] = (byFormat[note.format] ?? 0) + 1;
+      bySource[note.source] = (bySource[note.source] ?? 0) + 1;
+      byScope[note.scope] = (byScope[note.scope] ?? 0) + 1;
+    }
+    const trash = await listTrashItems();
+    writeJson(res, 200, {
+      stats: {
+        total: all.length,
+        byFormat,
+        bySource,
+        byScope,
+        trashed: trash.length,
+      },
+    });
+  } catch (err) {
+    sendError(res, err, markdownErrorStatus(err));
+  }
+}
+
 export interface NoteSearchHit extends NotebookSummary {
   snippet?: string;
 }

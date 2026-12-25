@@ -47,13 +47,19 @@ const ctx = { sessionId: 'vision-fix-session' } as unknown as ToolUseContext;
 
 function registerCloudVision(
   description: string,
-  onAnalyze?: () => void
+  onAnalyze?: (params: {
+    imageBuffer?: Buffer;
+    mimeType?: string;
+  }) => void
 ): void {
   const fakeProvider = {
     id: REGISTRY_ID,
     displayName: 'DeepSeek',
-    analyzeImage: async () => {
-      onAnalyze?.();
+    analyzeImage: async (params: {
+      imageBuffer?: Buffer;
+      mimeType?: string;
+    }) => {
+      onAnalyze?.(params);
       return {
         success: true,
         description,
@@ -302,5 +308,59 @@ describe('ImageAnalysisTool · 修复项', () => {
     expect(result.failureKind).toBe('tool_error');
     expect(String(result.error)).toContain('SVG 转 PNG 失败');
     expect(providerCalled).toBe(false);
+  });
+
+  it('metadata 以魔数识别格式：PNG 改名为 .jpg 仍报告 png / image/png', async () => {
+    const disguised = path.join(tmpDir, 'disguised.jpg');
+    fs.writeFileSync(disguised, TINY_PNG);
+
+    const result = await new ImageAnalysisTool().execute(
+      { action: 'metadata', inputPath: disguised },
+      ctx
+    );
+    expect(result.success).toBe(true);
+    const data = result.data as {
+      metadata: { format: string; mimeType?: string };
+    };
+    expect(data.metadata.format).toBe('png');
+    expect(data.metadata.mimeType).toBe('image/png');
+  });
+
+  it('full 带 prompt 的 SVG：转 PNG 后送云端（不发送原始 SVG），失败时输出明确标注', async () => {
+    const { default: sharp } = await import('sharp');
+    const svgPath = path.join(tmpDir, 'valid.svg');
+    fs.writeFileSync(
+      svgPath,
+      '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="red"/></svg>'
+    );
+    let captured: { imageBuffer?: Buffer; mimeType?: string } = {};
+    registerCloudVision('红色方块', (params) => {
+      captured = params;
+    });
+
+    const result = await new ImageAnalysisTool().execute(
+      { action: 'full', inputPath: svgPath, prompt: '描述这张图' },
+      ctx
+    );
+    expect(result.success).toBe(true);
+    expect(String(result.output)).toContain('--- AI Vision Analysis ---');
+    expect(String(result.output)).toContain('红色方块');
+    expect(captured.mimeType).toBe('image/png');
+    expect(captured.imageBuffer?.[0]).toBe(0x89);
+    expect(captured.imageBuffer?.toString('utf8')).not.toContain('<svg');
+
+    // 视觉子步骤返回空 ⇒ full 仍成功但输出必须写明失败原因
+    const pngPath = path.join(tmpDir, 'tiny.png');
+    fs.writeFileSync(pngPath, await sharp(TINY_PNG).png().toBuffer());
+    registerCloudVision('   ');
+    const failedVision = await new ImageAnalysisTool().execute(
+      { action: 'full', inputPath: pngPath, prompt: '描述这张图' },
+      ctx
+    );
+    expect(failedVision.success).toBe(true);
+    expect(String(failedVision.output)).toContain(
+      '--- AI Vision Analysis (failed) ---'
+    );
+    expect(String(failedVision.output)).toContain('空结果');
   });
 });

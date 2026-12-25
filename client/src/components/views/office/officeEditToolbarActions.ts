@@ -545,6 +545,26 @@ const FORMAT_SHAPE_FIELDS: FieldDef[] = [
     prop: false,
     defaultValue: "1",
   },
+  {
+    name: "x",
+    labelKey: "office.editFieldX",
+    labelDefault: "X 坐标（如 1in / 2.5cm）",
+  },
+  {
+    name: "y",
+    labelKey: "office.editFieldY",
+    labelDefault: "Y 坐标（如 1in / 2.5cm）",
+  },
+  {
+    name: "width",
+    labelKey: "office.editFieldWidth",
+    labelDefault: "宽度",
+  },
+  {
+    name: "height",
+    labelKey: "office.editFieldHeight",
+    labelDefault: "高度",
+  },
   ...FONT_FIELDS,
   {
     name: "alignment",
@@ -895,6 +915,66 @@ const DOCX_ACTIONS: ActionDef[] = [
       return {
         input: { op: "merge_table_cells", path, props },
       };
+    },
+  },
+  {
+    key: "tableCell",
+    labelKey: "office.editActTableCell",
+    labelDefault: "单元格样式",
+    fields: [
+      {
+        name: "table",
+        labelKey: "office.editFieldTableIndex",
+        labelDefault: "表格序号（1-based）",
+        prop: false,
+        defaultValue: "1",
+      },
+      {
+        name: "row",
+        labelKey: "office.editFieldRowIndex",
+        labelDefault: "起始行（1-based）",
+        prop: false,
+        defaultValue: "1",
+      },
+      {
+        name: "cell",
+        labelKey: "office.editFieldCellIndex",
+        labelDefault: "起始列（1-based）",
+        prop: false,
+        defaultValue: "1",
+      },
+      {
+        name: "fill_color",
+        labelKey: "office.editFieldFillColor",
+        labelDefault: "填充色",
+        placeholder: "#RRGGBB 或 none",
+      },
+      {
+        name: "vertical_alignment",
+        labelKey: "office.editFieldVertical",
+        labelDefault: "垂直对齐",
+        type: "select",
+        options: selectOptions([
+          ["", "保持不变"],
+          ["top", "顶部"],
+          ["center", "居中"],
+          ["bottom", "底部"],
+        ]),
+      },
+    ],
+    build: (values) => {
+      const props: Record<string, unknown> = {};
+      const fillColor = str(values, "fill_color");
+      if (fillColor) props.fill_color = fillColor;
+      const vertical = str(values, "vertical_alignment");
+      if (vertical) props.vertical_alignment = vertical;
+      if (Object.keys(props).length === 0) {
+        return { error: "请至少填写一项单元格样式" };
+      }
+      const path = `/body/tbl[${str(values, "table") || "1"}]/row[${
+        str(values, "row") || "1"
+      }]/cell[${str(values, "cell") || "1"}]`;
+      return { input: { op: "format_table_cell", path, props } };
     },
   },
   {

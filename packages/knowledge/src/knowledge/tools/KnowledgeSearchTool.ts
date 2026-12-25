@@ -22,7 +22,8 @@
 /**
  * KnowledgeSearchTool — AI 会话中搜索知识库文档
  *
- * 使用 KnowledgeRouter 双通道（关键词+语义）检索，支持自动写入新知识。
+ * 使用 KnowledgeRouter 双通道（关键词+语义）检索。
+ * 只读工具：不包含写盘/自动生成知识路径（写能力由独立写工具 + 审批承担）。
  * 迁移自 memory/tools/KnowledgeSearchTool.ts。
  */
 
@@ -40,12 +41,31 @@ import type {
   IKnowledgeSearch,
   KnowledgeRoute,
 } from '@openliri/docs/knowledge-types';
-import type { AIService } from '@openliri/infra/utils/aiContract';
-import { AIMessageRole } from '@openliri/infra/utils/aiContract';
 import { resolveKnowledgeDir } from '@openliri/infra/environment';
-import { KnowledgeBaseWriter } from '../KnowledgeBaseWriter';
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('knowledge:tools:knowledgeSearchTool');
+
+/**
+ * 合并主检索（router）与补齐来源（原文块）结果：
+ * 按 docPath 去重（保留高分）、过滤 minScore、按分数降序后统一应用 offset/limit。
+ */
+export function mergeSearchResults(
+  primary: KnowledgeRoute[],
+  extra: KnowledgeRoute[],
+  options: { limit: number; offset: number; minScore: number }
+): KnowledgeRoute[] {
+  const byPath = new Map<string, KnowledgeRoute>();
+  for (const route of [...primary, ...extra]) {
+    if (route.score < options.minScore) continue;
+    const existing = byPath.get(route.docPath);
+    if (!existing || route.score > existing.score) {
+      byPath.set(route.docPath, route);
+    }
+  }
+  return [...byPath.values()]
+    .sort((a, b) => b.score - a.score)
+    .slice(options.offset, options.offset + options.limit);
+}
 
 export class KnowledgeSearchTool implements Tool {
   public name: string = 'knowledge_search';
@@ -104,14 +124,6 @@ export class KnowledgeSearchTool implements Tool {
       required: false,
     },
     {
-      name: 'autoWrite',
-      type: 'boolean',
-      description:
-        'Auto-write new knowledge when search results are insufficient',
-      required: false,
-      default: false,
-    },
-    {
       name: 'recordType',
       type: 'string',
       description:
@@ -144,17 +156,11 @@ export class KnowledgeSearchTool implements Tool {
   public isConcurrencySafe: () => boolean = () => true;
 
   private router: IKnowledgeSearch;
-  private aiService?: AIService;
-  private writer?: KnowledgeBaseWriter;
   /** K4 证据回链：编译页 → raw 源映射缓存（会话内避免重复全目录扫描） */
   private evidenceIndex = new Map<string, string>();
 
-  constructor(router: IKnowledgeSearch, aiService?: AIService) {
+  constructor(router: IKnowledgeSearch) {
     this.router = router;
-    this.aiService = aiService;
-    if (aiService) {
-      this.writer = new KnowledgeBaseWriter();
-    }
   }
 
   /**
@@ -204,34 +210,49 @@ export class KnowledgeSearchTool implements Tool {
     }
 
     try {
-      const limit = (input.limit as number) ?? 5;
+      const limit = Math.max(1, (input.limit as number) ?? 5);
       const minScore = (input.minScore as number) ?? 0.1;
-      const offset = (input.offset as number) ?? 0;
+      const offset = Math.max(0, (input.offset as number) ?? 0);
       const domain = (input.domain as string) || undefined;
-      const autoWrite = (input.autoWrite as boolean) ?? false;
       const recordType = (input.recordType as string) || undefined;
 
       // K2 记录检索模式：按记录类型查 knowledge_records（主键/字段精确匹配）
       if (recordType) {
-        return this.searchRecords(query.trim(), recordType, limit, domain);
+        return this.searchRecords(
+          query.trim(),
+          recordType,
+          limit,
+          offset,
+          minScore,
+          domain
+        );
       }
 
       // K3 规则检索模式：按规则类别查 kg_rules（陈述/触发场景 + 强度标签）
       const ruleKind = (input.ruleKind as string) || undefined;
       if (ruleKind) {
-        return this.searchRules(query.trim(), ruleKind, limit, domain);
+        return this.searchRules(
+          query.trim(),
+          ruleKind,
+          limit,
+          offset,
+          minScore,
+          domain
+        );
       }
 
-      const results = await this.router.search(query.trim(), {
-        maxResults: limit,
+      const fetchSize = Math.max(limit, offset + limit);
+      const routerResults = await this.router.search(query.trim(), {
+        maxResults: fetchSize,
         minScore,
-        offset,
+        offset: 0,
         domain,
       });
 
       // R4 原文分块页码索引：docs 检索并入"原文块"命中（命中块携带页码，
       // snippet 前缀 (doc.pdf#p.N) 引用，覆盖 LLM 摘要页无原文逐字引用的场景）
       let sourceChunkCount = 0;
+      const extraResults: KnowledgeRoute[] = [];
       try {
         const { getSourceChunkStore, readRawMetaPages } =
           await import('../source/SourceChunkStore');
@@ -240,7 +261,7 @@ export class KnowledgeSearchTool implements Tool {
         const { basename, relative } = await import('path');
         const sourceStore = getSourceChunkStore();
         const hits = await sourceStore.search(query.trim(), {
-          limit: Math.max(1, Math.min(5, limit)),
+          limit: Math.max(1, Math.min(20, fetchSize)),
         });
         const knowledgeRoot = resolveKnowledgeDir();
         for (const hit of hits) {
@@ -259,15 +280,18 @@ export class KnowledgeSearchTool implements Tool {
               docPath = relative(knowledgeRoot, entry).split('\\').join('/');
               title = basename(entry).replace(/\.md$/i, '');
             }
-          } catch {
-            // @ignore-catch 元数据定位失败回退 raw 相对路径
+          } catch (err) {
+            logger.debug('R4 元数据定位失败，回退 raw 相对路径', {
+              rawPath: hit.rawPath,
+              error: err instanceof Error ? err.message : String(err),
+            });
           }
           const loc =
             hit.page !== undefined
               ? { page: hit.page, section: hit.section }
               : null;
           const cite = buildDocCitation(hit.rawPath, loc);
-          results.push({
+          extraResults.push({
             docPath,
             title,
             score: 0.9,
@@ -285,30 +309,17 @@ export class KnowledgeSearchTool implements Tool {
         logger.warning('R4 原文块检索失败（忽略）', { error: String(err) });
       }
 
+      const results = mergeSearchResults(routerResults, extraResults, {
+        limit,
+        offset,
+        minScore,
+      });
+
       const metadata: Record<string, unknown> = {
         count: results.length,
         query: query.trim(),
         ...(sourceChunkCount > 0 ? { sourceChunkCount } : {}),
       };
-
-      // Auto-write: 搜索结果不足时自动生成新知识
-      if (autoWrite && results.length < 3 && this.aiService && this.writer) {
-        try {
-          const writeResult = await this.autoWriteKnowledge(query.trim());
-          metadata.autoWritten = writeResult.success;
-          metadata.autoWriteAction = writeResult.action;
-          metadata.autoWritePath = writeResult.filePath;
-        } catch (writeError) {
-          logger.warning('自动写入知识失败', {
-            query,
-            error:
-              writeError instanceof Error
-                ? writeError.message
-                : String(writeError),
-          });
-          metadata.autoWriteError = String(writeError);
-        }
-      }
 
       return {
         status: ToolExecutionStatus.SUCCESS,
@@ -343,6 +354,8 @@ export class KnowledgeSearchTool implements Tool {
     query: string,
     recordType: string,
     limit: number,
+    offset: number,
+    minScore: number,
     domain?: string
   ): Promise<ToolResult<KnowledgeRoute[]>> {
     const startTime = Date.now();
@@ -352,7 +365,7 @@ export class KnowledgeSearchTool implements Tool {
     const rows = await store.search(query, {
       type: recordType,
       domain,
-      limit,
+      limit: offset + limit,
     });
     const results: KnowledgeRoute[] = [];
     for (const r of rows) {
@@ -372,19 +385,22 @@ export class KnowledgeSearchTool implements Tool {
         isKnowledgeDoc: false,
       });
     }
+    const paged = results
+      .filter((r) => r.score >= minScore)
+      .slice(offset, offset + limit);
     logger.info('记录检索完成', {
       query,
       recordType,
-      count: results.length,
+      count: paged.length,
     });
     return {
       status: ToolExecutionStatus.SUCCESS,
-      data: results,
+      data: paged,
       executionTime: Date.now() - startTime,
-      output: JSON.stringify(results),
+      output: JSON.stringify(paged),
       errorOutput: '',
       metadata: {
-        count: results.length,
+        count: paged.length,
         query,
         recordType,
         mode: 'record',
@@ -402,6 +418,8 @@ export class KnowledgeSearchTool implements Tool {
     query: string,
     ruleKind: string,
     limit: number,
+    offset: number,
+    minScore: number,
     domain?: string
   ): Promise<ToolResult<KnowledgeRoute[]>> {
     const startTime = Date.now();
@@ -411,7 +429,7 @@ export class KnowledgeSearchTool implements Tool {
     const rows = await store.search(query, {
       kind: ruleKind as 'policy' | 'guideline' | 'tip',
       domain,
-      limit,
+      limit: offset + limit,
     });
     const results: KnowledgeRoute[] = [];
     for (const r of rows) {
@@ -430,19 +448,22 @@ export class KnowledgeSearchTool implements Tool {
         isKnowledgeDoc: false,
       });
     }
+    const paged = results
+      .filter((r) => r.score >= minScore)
+      .slice(offset, offset + limit);
     logger.info('规则检索完成', {
       query,
       ruleKind,
-      count: results.length,
+      count: paged.length,
     });
     return {
       status: ToolExecutionStatus.SUCCESS,
-      data: results,
+      data: paged,
       executionTime: Date.now() - startTime,
-      output: JSON.stringify(results),
+      output: JSON.stringify(paged),
       errorOutput: '',
       metadata: {
-        count: results.length,
+        count: paged.length,
         query,
         ruleKind,
         mode: 'rule',
@@ -451,48 +472,6 @@ export class KnowledgeSearchTool implements Tool {
       toolName: this.name,
       timestamp: Date.now(),
     };
-  }
-
-  /**
-   * 当搜索结果不足时，使用 LLM 生成新知识并写入知识库
-   */
-  private async autoWriteKnowledge(query: string) {
-    if (!this.aiService || !this.writer) {
-      return { success: false, action: 'skipped' as const, filePath: '' };
-    }
-
-    const response = await this.aiService.generate([
-      {
-        role: AIMessageRole.SYSTEM,
-        content:
-          '你是一个知识库自动编写助手。根据用户查询，生成一篇结构化的知识文档。' +
-          '请以 Markdown 格式输出，包含概述和详细内容。不要包含 frontmatter。',
-        timestamp: Date.now(),
-      },
-      {
-        role: AIMessageRole.USER,
-        content: `请为 "${query}" 撰写知识库文档`,
-        timestamp: Date.now(),
-      },
-    ]);
-
-    const content = response.content.trim();
-
-    const writeResult = await this.writer.writeEntry({
-      title: query,
-      content,
-      category: '知识库',
-      tags: [query],
-      source: 'auto-write',
-    });
-
-    logger.info('自动写入知识完成', {
-      query,
-      action: writeResult.action,
-      path: writeResult.filePath,
-    });
-
-    return writeResult;
   }
 
   getInfo(): ToolInfo {

@@ -24,15 +24,11 @@ import type {
   RerankRequest,
   RerankResult,
 } from '@openliri/infra/utils/aiContract';
-import { LogLevel } from '@openliri/infra/monitoring';
-import { OTelAwareLogger } from '@openliri/infra/monitoring/logs/OTelAwareLogger';
+import { getLogger } from '@openliri/infra/monitoring';
 import { getOTelTracing } from '@openliri/infra/monitoring/otel/OTelTracing';
 import { getKnowledgeRuntime } from './runtime';
 
-const logger = new OTelAwareLogger({
-  module: 'knowledge:rerank',
-  level: LogLevel.INFO,
-});
+const logger = getLogger('knowledge:rerank');
 
 /** 重排序输入文档 */
 export interface RerankDocument {

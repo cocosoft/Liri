@@ -36,11 +36,16 @@ import {
 import { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
 import { knowledgeDocsProvider } from '@openliri/docs/FileDocsProvider';
 import { writeFile, mkdir } from 'fs/promises';
-import { join } from 'path';
+import { join, resolve } from 'path';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
-import { resolvePyappHome } from '@openliri/infra/environment';
+import {
+  isPathWithin,
+  resolveOutputDir,
+  resolvePyappHome,
+} from '@openliri/infra/environment';
 import { sanitizeFileName } from '@openliri/service/services/file/fileNaming';
+import { writeAuditLog } from '../KnowledgeAuditLogger';
 
 const logger = getLogger('knowledge:tools:knowledgeExportTool');
 
@@ -82,14 +87,14 @@ export class KnowledgeExportTool implements Tool {
       name: 'targetDir',
       type: 'string',
       description:
-        'Target directory path for exported files. Defaults to ~/.pyapp/exports/knowledge/.',
+        'Target directory path for exported files. Must be inside ~/.pyapp/exports/ or the managed output directory. Defaults to ~/.pyapp/exports/knowledge/.',
       required: false,
     },
   ];
   public aliases: string[] = ['knowledge_backup', 'kb_export'];
   public searchTips: string[] = ['knowledge', 'export', 'backup', 'save'];
   public isEnabled: () => boolean = () => true;
-  public isReadOnly: () => boolean = () => true;
+  public isReadOnly: () => boolean = () => false;
   public isDestructive: () => boolean = () => false;
   public isConcurrencySafe: () => boolean = () => false;
 
@@ -99,9 +104,10 @@ export class KnowledgeExportTool implements Tool {
   ): Promise<ToolResult> {
     const startTime = Date.now();
     const format = ((input.format as string) || '').toLowerCase();
-    const targetDir =
+    const rawTargetDir =
       (input.targetDir as string) ||
       join(resolvePyappHome(), 'exports', 'knowledge');
+    const targetDir = resolve(rawTargetDir);
 
     if (format !== 'markdown' && format !== 'json') {
       return {
@@ -117,11 +123,36 @@ export class KnowledgeExportTool implements Tool {
       };
     }
 
+    const allowedRoots = [
+      join(resolvePyappHome(), 'exports'),
+      resolveOutputDir(),
+    ];
+    if (!allowedRoots.some((root) => isPathWithin(root, targetDir))) {
+      return {
+        status: ToolExecutionStatus.FAILURE,
+        error: `targetDir 必须在允许导出目录内（exports/ 或 output/）：${rawTargetDir}`,
+        executionTime: Date.now() - startTime,
+        output: '',
+        errorOutput: '',
+        metadata: { targetDir },
+        executionId: `knowledge_export_${Date.now()}`,
+        toolName: this.name,
+        timestamp: Date.now(),
+      };
+    }
+
     try {
       await mkdir(targetDir, { recursive: true });
       const docs = await knowledgeDocsProvider.buildIndex();
 
       if (docs.length === 0) {
+        await writeAuditLog({
+          timestamp: Date.now(),
+          action: 'export',
+          target: { title: 'knowledge-export', filePath: targetDir },
+          result: 'success',
+          reason: 'exported 0 documents',
+        });
         return {
           status: ToolExecutionStatus.SUCCESS,
           output: 'No documents to export.',
@@ -169,6 +200,14 @@ export class KnowledgeExportTool implements Tool {
           count: docs.length,
         });
       }
+
+      await writeAuditLog({
+        timestamp: Date.now(),
+        action: 'export',
+        target: { title: 'knowledge-export', filePath: targetDir },
+        result: 'success',
+        reason: `format=${format}, count=${docs.length}`,
+      });
 
       return {
         status: ToolExecutionStatus.SUCCESS,

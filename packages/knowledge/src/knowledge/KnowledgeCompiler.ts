@@ -13,19 +13,18 @@
  *   3. 写入知识库目录并更新索引（index.md / log.md）
  *   4. 追踪原始文件来源（通过 companion .meta.json）
  */
-import { readdir, readFile, writeFile, mkdir, stat } from 'fs/promises';
-import { join, dirname } from 'path';
+import { readdir, readFile, mkdir, stat } from 'fs/promises';
+import { join, dirname, basename } from 'path';
 import { existsSync, type Stats } from 'fs';
-import { LogLevel } from '@openliri/infra/monitoring';
-import { OTelAwareLogger } from '@openliri/infra/monitoring/logs/OTelAwareLogger';
+import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { LRUCache } from '@openliri/infra/utils/cache';
+import { writeFileAtomic } from '@openliri/infra/utils/atomicFileWrite';
 import { enterPhase, exitPhase } from '@openliri/infra/diagnostics';
 import type { AIMessage, AIService } from '@openliri/infra/utils/aiContract';
 import { AIMessageRole } from '@openliri/infra/utils/aiContract';
 import {
-  resolvePyappHome,
-  resolveDataSubDir,
+  resolveKnowledgeDir,
   resolveDomainDir,
 } from '@openliri/infra/environment';
 import { globalEventBus } from '@openliri/kernel';
@@ -58,191 +57,37 @@ import {
   finishCompileProgress,
   abortCompileProgress,
 } from './CompileProgressTracker';
-import { DIGEST_REVERIFY_INTERVAL_MS, RAW_STAT_CONCURRENCY } from './defaults';
+import { RAW_STAT_CONCURRENCY } from './defaults';
+import { callKnowledgeLlm } from './llmCall';
+import { resolveGeneratedPagePath } from './generatedPagePath';
+import { writeAuditLog } from './KnowledgeAuditLogger';
+import {
+  decideDigestCheck,
+  decideLintRatchet,
+  buildLintRatchetSnapshot,
+} from './compilePolicy';
+import type { LintRatchetSnapshot } from './compilePolicy';
+import { withCompileLock } from './compileLock';
+import {
+  readCompileState,
+  saveCompileState,
+  type CompileState,
+} from './compileState';
 
-const logger = new OTelAwareLogger({
-  module: 'knowledge:compiler',
-  level: LogLevel.INFO,
-});
+export { resolveGeneratedPagePath } from './generatedPagePath';
 
-/** 编译状态记录文件路径 */
-const COMPILE_STATE_PATH = join(
-  resolveDataSubDir(''),
-  'knowledge-compile-state.json'
-);
+const logger = getLogger('knowledge:compiler');
 
-/** K9（2026-11-26）：mtime 未变时，内容摘要该怎么处理的判定结果 */
-export type DigestCheckVerdict =
-  /** 字节数变了 ⇒ 内容确实变了，直接重编译（**不读内容**） */
-  | 'size-changed'
-  /** 大小未变但复检周期到期 ⇒ 读内容算 sha1 确认 */
-  | 'reverify'
-  /** 大小未变且周期未到 ⇒ 本轮不读内容（原实现每轮都读） */
-  | 'defer';
-
-/**
- * K9（2026-11-26）：决定「mtime 未变」的文件是否需要读内容做摘要复检。
- *
- * 纯函数（便于单测）。真机数据：16 个有 digest 的文件共 38.5 MB，原实现每轮重读
- * 全文做 sha1 耗时 42.6 ms；若 digest 铺满 593 个文件将 ≈233 ms/轮（吞吐 1042 KB/ms）。
- *
- * - 旧快照没有 `size`（迁移期）⇒ `reverify`：读一次内容确认并补上 `size`；
- * - `size` 变了 ⇒ `size-changed`：大小变即内容变，无需读取；
- * - 大小未变且 `digestCheckedAt` 距今未满 `intervalMs` ⇒ `defer`；
- * - 到期 ⇒ `reverify`。
- */
-export function decideDigestCheck(args: {
-  prevSize?: number;
-  currentSize: number;
-  digestCheckedAt?: number;
-  now: number;
-  intervalMs?: number;
-}): DigestCheckVerdict {
-  if (args.prevSize === undefined) return 'reverify';
-  if (args.prevSize !== args.currentSize) return 'size-changed';
-  const interval = args.intervalMs ?? DIGEST_REVERIFY_INTERVAL_MS;
-  const last = args.digestCheckedAt ?? 0;
-  return args.now - last >= interval ? 'reverify' : 'defer';
-}
-
-/** 编译状态快照 */
-interface CompileState {
-  lastCompileAt: number;
-  /** 编译轮次版本（K5.3：血缘/快照绑定，每次编译运行 +1） */
-  lastVersion?: number;
-  /**
-   * C4（2026-11-05）：lint 错误数**棘轮基线**（只减不增）。
-   *
-   * 首轮编译以当时的错误数为基线（不因存量历史错误阻断）；此后一旦本次错误数
-   * 高于基线即判本次编译失败，只有下降时才把基线下调锁定成果。
-   * 缺省（旧状态文件 / 手工清理）⇒ 视为首轮。
-   */
-  lintErrorBaseline?: number;
-  docs: Record<
-    string,
-    {
-      mtime: number;
-      compiledAt: number;
-      /** 内容指纹（K5.1：sha1(raw 字节)，用于 mtime 未变时的内容变更检测） */
-      digest?: string;
-      /**
-       * K9（2026-11-26）：编译时的 raw **字节数**。每次跳过时由已免费的 `stat`
-       * 写回，用于「内容变但 mtime 未变」的**免读取**判定（大小变 ⇒ 立即重编译）。
-       */
-      size?: number;
-      /**
-       * K9（2026-11-26）：上次**读取内容算 digest** 的时间。
-       *
-       * 原实现每轮对所有有 digest 的文件重读全文（真机 16 文件 38.5 MB ⇒ 42.6 ms/轮，
-       * 铺满 593 个将 ≈233 ms/轮）；现在只在 `DIGEST_REVERIFY_INTERVAL_MS` 到期后复检。
-       */
-      digestCheckedAt?: number;
-      /**
-       * K7（2026-11-26）：该 raw 编译产出的页面列表（与 companion `.meta.json`
-       * 内容一致）。增量判定优先读这里 —— 每轮少读 591 个 `.meta.json` 文件。
-       * 缺省（旧状态文件）⇒ 回落读 `.meta.json` 并在此补齐。
-       */
-      pages?: string[];
-    }
-  >;
-  /**
-   * K12（2026-11-26）：页面所在目录的 mtime 快照（目录 → mtimeMs）。
-   *
-   * 语义：**在该值被写下时**，这些目录内的页面都已确认「存在且不旧于 raw」。
-   * 目录 mtime 未变 ⇒ 目录内没有增/删/改名 ⇒ 页面集合与时间戳未变，可跳过逐页 stat。
-   * 目录 mtime 必须在逐页 stat **之前**观测（保守方向）：其后任何增删改名都会使
-   * 下一轮比对不等 ⇒ 自动退回逐页复核。
-   */
-  pageDirMtimes?: Record<string, number>;
-}
-
-/** lint 错误数棘轮的判定结果（纯函数输出，便于单测） */
-export type LintRatchetDecision =
-  | { action: 'adopted'; baseline: number }
-  | { action: 'unchanged'; baseline: number }
-  | { action: 'lowered'; previous: number; baseline: number }
-  | { action: 'exceeded'; baseline: number };
-
-/** 状态文件里的基线可能是脏值（NaN / 负数 / 非数字）⇒ 一律视为"无基线" */
-function normalizeLintBaseline(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) && value >= 0
-    ? value
-    : undefined;
-}
-
-/**
- * C4（2026-11-05）：lint 错误数棘轮。
- *
- * - 无基线 ⇒ `adopted`（采纳当前值为基线，不阻断首轮）；
- * - 高于基线 ⇒ `exceeded`（调用方据此判本次编译失败，基线保持不变）；
- * - 低于基线 ⇒ `lowered`（下调锁定，只能变好）；
- * - 相等 ⇒ `unchanged`。
- */
-export function decideLintRatchet(
-  currentErrors: number,
-  baseline: number | undefined
-): LintRatchetDecision {
-  const current =
-    Number.isFinite(currentErrors) && currentErrors > 0
-      ? Math.floor(currentErrors)
-      : 0;
-  const base = normalizeLintBaseline(baseline);
-  if (base === undefined) return { action: 'adopted', baseline: current };
-  if (current > base) return { action: 'exceeded', baseline: base };
-  if (current < base)
-    return { action: 'lowered', previous: base, baseline: current };
-  return { action: 'unchanged', baseline: base };
-}
-
-/** 计数可能是脏值（NaN / 负数 / 小数）⇒ 归零取整（与棘轮判定同口径） */
-function normalizeLintCount(value: number): number {
-  return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
-}
-
-/** lint 棘轮快照（`/v1/knowledge/health` 的消费面） */
-export interface LintRatchetSnapshot {
-  errors: number;
-  warnings: number;
-  /** 编译状态里的基线；从未编译（或基线为脏值）⇒ null */
-  baseline: number | null;
-  /**
-   * 与基线比对的结果：
-   * - `no_baseline`：尚无基线（只有编译流程才会采纳首轮基线）；
-   * - `unchanged` / `lowered` / `exceeded`：与 `decideLintRatchet` 同义。
-   */
-  status: 'no_baseline' | 'unchanged' | 'lowered' | 'exceeded';
-}
-
-/**
- * C4（2026-11-10）：把「当前 wiki lint 计数 + 编译状态里的基线」折成面板可读快照。
- *
- * 纯函数（只读判定）：基线只由编译流程推进，健康巡检**不得**改动棘轮。
- */
-export function buildLintRatchetSnapshot(
-  errors: number,
-  warnings: number,
-  baseline: unknown
-): LintRatchetSnapshot {
-  const normalizedErrors = normalizeLintCount(errors);
-  const normalizedWarnings = normalizeLintCount(warnings);
-  const base = normalizeLintBaseline(baseline);
-  if (base === undefined) {
-    return {
-      errors: normalizedErrors,
-      warnings: normalizedWarnings,
-      baseline: null,
-      status: 'no_baseline',
-    };
-  }
-  const decision = decideLintRatchet(normalizedErrors, base);
-  return {
-    errors: normalizedErrors,
-    warnings: normalizedWarnings,
-    baseline: base,
-    // base 已定义 ⇒ decision 不可能是 adopted；此分支仅用于类型收窄
-    status: decision.action === 'adopted' ? 'no_baseline' : decision.action,
-  };
-}
+export {
+  decideDigestCheck,
+  decideLintRatchet,
+  buildLintRatchetSnapshot,
+} from './compilePolicy';
+export type {
+  DigestCheckVerdict,
+  LintRatchetDecision,
+  LintRatchetSnapshot,
+} from './compilePolicy';
 
 /** 可编译的文件扩展名（不含 .meta.json 伴侣文件）
  * K1（知识库优化）：加入 PDF/DOCX/XLSX——文档类在 compileFile 入口经 extractor 抽取
@@ -279,8 +124,6 @@ function uniqueDirsOf(pages: string[]): string[] {
 export interface CompileOptions {
   /** 是否强制重编译所有文件，默认 false（仅编译更新的文件） */
   force?: boolean;
-  /** 最大并发编译数，默认 3 */
-  concurrency?: number;
   /** 编译后是否自动运行 lint 检查，默认 true */
   lint?: boolean;
   /** 编译时使用的模型名，默认使用 aiService 的默认模型 */
@@ -328,6 +171,8 @@ export class KnowledgeCompiler {
   /** 编译根（由 `applyKnowledgeRoot()` 统一赋值：构造器一次 + 每次 `compile({domain})`） */
   private knowledgeRoot!: string;
   private rawDir!: string;
+  /** 当前编译域（缺省 knowledge），供图谱/规则/记录抽取归属使用 */
+  private currentDomain: string = 'knowledge';
   private aiService: AIService;
   private indexManager!: IndexManager;
   private graphExtractor?: GraphExtractor;
@@ -369,18 +214,31 @@ export class KnowledgeCompiler {
    * `indexManager` 跟着根换 —— 它按根读写 `index.md`/`log.md`。
    */
   private applyKnowledgeRoot(domain?: string): void {
+    this.currentDomain = domain || 'knowledge';
     this.knowledgeRoot = domain
       ? resolveDomainDir(domain)
-      : join(resolvePyappHome(), 'knowledge');
+      : resolveKnowledgeDir();
     this.rawDir = join(this.knowledgeRoot, 'raw');
     this.indexManager = new IndexManager(this.knowledgeRoot);
   }
 
   /**
-   * 执行编译（many-to-many）
-   * 每条 raw 源文件触发多页面生成，完成后更新索引
+   * 执行编译（many-to-many）——同域/同知识根串行排队，避免状态/页面并发覆盖。
    */
   async compile(options: CompileOptions = {}): Promise<CompileResult> {
+    const lockKey = options.domain
+      ? resolveDomainDir(options.domain)
+      : resolveKnowledgeDir();
+    return withCompileLock(lockKey, () => this.compileInternal(options));
+  }
+
+  /**
+   * 编译实现（调用方必须已持有 compileLocks 锁）
+   * 每条 raw 源文件触发多页面生成，完成后更新索引
+   */
+  private async compileInternal(
+    options: CompileOptions = {}
+  ): Promise<CompileResult> {
     enterPhase('knowledge:compile');
     try {
       const { force = false, model, domain } = options;
@@ -431,6 +289,10 @@ export class KnowledgeCompiler {
         lastVersion: version,
         docs: {},
       };
+      // 棘轮基线跨轮继承：丢失基线会让每轮重新 adopt 当前错误数，只减不增门禁失效
+      if (compileState?.lintErrorBaseline !== undefined) {
+        newState.lintErrorBaseline = compileState.lintErrorBaseline;
+      }
       // K5.1：raw 内容指纹缓存（同一次编译内每个文件至多读一次）
       const digestCache = new Map<string, string>();
       const digestFor = async (file: string): Promise<string> => {
@@ -519,7 +381,7 @@ export class KnowledgeCompiler {
       });
 
       // 持久化编译状态快照
-      await this.saveCompileState(newState);
+      await saveCompileState(newState);
 
       // many-to-many: 全部编译完成后更新索引
       await this.publishCompileIndexUpdate(result);
@@ -768,7 +630,7 @@ export class KnowledgeCompiler {
       const ratchet = decideLintRatchet(error, newState.lintErrorBaseline);
       if (ratchet.action === 'adopted' || ratchet.action === 'lowered') {
         newState.lintErrorBaseline = ratchet.baseline;
-        await this.saveCompileState(newState);
+        await saveCompileState(newState);
         logger.info(
           ratchet.action === 'adopted'
             ? 'knowledge:lint:baseline_adopted — 采纳当前错误数为 lint 基线'
@@ -841,7 +703,7 @@ export class KnowledgeCompiler {
     const incremental = result.pagesCreated > 0;
     try {
       const hasKnowledgeEdges =
-        await this.graphExtractor.hasDomainEdges('knowledge');
+        await this.graphExtractor.hasDomainEdges(this.currentDomain);
       if (!(incremental || !hasKnowledgeEdges)) return false;
 
       const pagesToExtract = incremental
@@ -925,7 +787,7 @@ export class KnowledgeCompiler {
       const content = await readFile(compiledFile, 'utf-8');
       const extracted = await this.graphExtractor!.extract(
         content,
-        'knowledge'
+        this.currentDomain
       );
       // R6：图谱 node 级血缘（doc=编译页；from/to 节点挂血缘）
       if (this.lineage && extracted && (extracted.edges?.length ?? 0) > 0) {
@@ -1207,14 +1069,26 @@ export class KnowledgeCompiler {
         filePath
       );
       await mkdir(dirname(filePath), { recursive: true });
-      await writeFile(filePath, finalContent, 'utf-8');
+      const pageExisted = existsSync(filePath);
+      await writeFileAtomic(filePath, finalContent);
+      await writeAuditLog({
+        timestamp: Date.now(),
+        action: pageExisted ? 'update' : 'create',
+        target: {
+          title: basename(filePath).replace(/\.md$/i, ''),
+          filePath,
+          domain: this.currentDomain,
+        },
+        result: 'success',
+        reason: 'knowledge compiler page write',
+      });
       writtenPages.push(filePath);
     }
 
     // 更新 companion .meta.json 记录 pages 列表
     const metaFile = `${rawFile}.meta.json`;
     const meta = { pages: writtenPages, updatedAt: Date.now() };
-    await writeFile(metaFile, JSON.stringify(meta, null, 2), 'utf-8');
+    await writeFileAtomic(metaFile, JSON.stringify(meta, null, 2));
 
     // 注册编译后的知识文档到 FileRegistry
     try {
@@ -1402,9 +1276,13 @@ summary: 概念简介
     let truncated = false;
     try {
       for (;;) {
-        const response = await this.aiService.generate(messages, model, {
-          max_tokens: retryState.currentMaxTokens,
-        });
+        const response = await callKnowledgeLlm(
+          this.aiService,
+          messages,
+          model,
+          { max_tokens: retryState.currentMaxTokens },
+          'knowledge:compile'
+        );
         rawOutput = response.content.trim();
 
         // 记录 LLM 调用性能（每次真实调用均记录）
@@ -1498,18 +1376,15 @@ summary: 概念简介
 
     for (const block of blocks) {
       const id = this.extractFrontmatterField(block, 'id');
-      const kind = this.extractFrontmatterField(block, 'kind') || 'concept';
+      const kind = this.extractFrontmatterField(block, 'kind');
 
-      // 确定文件名：主摘要页复用 targetPath，概念页用 id.md
+      // 确定文件名：主摘要页复用 targetPath，概念页用安全的 kind/id 路径
       let pagePath: string;
       if (pages.length === 0) {
         // 第一页写为主摘要页
         pagePath = targetPath;
       } else {
-        const safeId = id || `page-${pages.length}`;
-        // 按 kind 分类存放：summary/ entity/ concept
-        const subDir = join(mainDir, kind);
-        pagePath = join(subDir, `${safeId}.md`);
+        pagePath = resolveGeneratedPagePath(mainDir, kind, id, pages.length);
       }
 
       pages.push({ filePath: pagePath, content: block });
@@ -1605,40 +1480,6 @@ summary: 概念简介
     return cleaned;
   }
 
-  /**
-   * 持久化编译状态快照
-   */
-  private async saveCompileState(state: CompileState): Promise<void> {
-    try {
-      const dir = dirname(COMPILE_STATE_PATH);
-      if (!existsSync(dir)) {
-        await mkdir(dir, { recursive: true });
-      }
-      await writeFile(
-        COMPILE_STATE_PATH,
-        JSON.stringify(state, null, 2),
-        'utf-8'
-      );
-    } catch (error) {
-      logger.warning('编译状态快照保存失败', { error: String(error) });
-    }
-  }
-}
-
-/**
- * 加载编译状态快照（只读；文件不存在 / 解析失败 ⇒ null）
- *
- * 与类内 `saveCompileState` 配对；健康巡检也要读基线，故提到模块级以免为读一个
- * 文件去 `new KnowledgeCompiler(aiService)`。
- */
-async function readCompileState(): Promise<CompileState | null> {
-  try {
-    if (!existsSync(COMPILE_STATE_PATH)) return null;
-    const raw = await readFile(COMPILE_STATE_PATH, 'utf-8');
-    return JSON.parse(raw) as CompileState;
-  } catch (_err) {
-    return null;
-  }
 }
 
 /**
@@ -1655,7 +1496,7 @@ async function readCompileState(): Promise<CompileState | null> {
 export async function readLintRatchetSnapshot(): Promise<LintRatchetSnapshot> {
   const state = await readCompileState();
   const report = await new WikiLinter(defaultRules).run(
-    join(resolvePyappHome(), 'knowledge')
+    resolveKnowledgeDir()
   );
   return buildLintRatchetSnapshot(
     report.summary.error,
@@ -1718,6 +1559,7 @@ export async function runKnowledgeCompile(
   const result = await compiler.compile(options);
   const compiledPages = result.compiledFiles ?? [];
   const compileVersion = result.version ?? 1;
+  const compileDomain = options?.domain || 'knowledge';
 
   try {
     // K2 字段级记录：仅本次有新编译页面且声明了 records.yaml 时执行
@@ -1731,7 +1573,8 @@ export async function runKnowledgeCompile(
               aiService,
               recordSchemas,
               compiledPages,
-              store
+              store,
+              compileDomain
             );
             // K5.2 血缘：page → 各 record 行（doc 取编译页，其再经 page 血缘指向源 raw）
             for (const page of compiledPages) {
@@ -1766,7 +1609,8 @@ export async function runKnowledgeCompile(
               aiService,
               ruleSchemas,
               compiledPages,
-              ruleStore
+              ruleStore,
+              compileDomain
             );
             // K5.2 血缘：page → 各 rule 行
             for (const page of compiledPages) {

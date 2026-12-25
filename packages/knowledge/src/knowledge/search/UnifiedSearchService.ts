@@ -31,9 +31,12 @@
  */
 
 import type { KnowledgeRoute } from '@openliri/docs';
+import { getLogger } from '@openliri/infra/monitoring';
 import { KnowledgeRouter } from '../KnowledgeRouter';
 import { getRuleStore } from '../rule/RuleStore';
 import { getFAQService } from '../faq/FAQService';
+
+const logger = getLogger('knowledge:search:unified');
 
 /** 搜索结果项 */
 export interface UnifiedSearchResult {
@@ -108,6 +111,8 @@ export interface BucketedSearchResult {
   faqs: BucketedFaqItem[];
   records: BucketedRecordItem[];
   sources: BucketedSourceItem[];
+  /** 本次检索发生降级的桶（故障被降级为空结果时记录，而非静默吞错） */
+  degraded: string[];
 }
 
 /** 强度 → 中文标签（前端徽标语义） */
@@ -150,34 +155,44 @@ export class UnifiedSearchService {
     query: string,
     options?: { limit?: number; offset?: number; domain?: string }
   ): Promise<UnifiedSearchResult[]> {
-    const limit = options?.limit ?? 10;
-    const offset = options?.offset ?? 0;
-
     try {
-      const results = await this.router.search(query, {
-        maxResults: limit,
-        minScore: 0.05,
-        offset,
-        domain: options?.domain,
+      return await this.searchInternal(query, options);
+    } catch (err) {
+      logger.warn('知识源 docs 检索失败，返回空结果', {
+        query,
+        error: err instanceof Error ? err.message : String(err),
       });
-
-      return results.map((route: KnowledgeRoute) => ({
-        type: 'knowledge' as const,
-        score: route.score,
-        title: route.title,
-        content: route.snippet,
-        snippet: route.snippet,
-        source: `docs/${route.docPath}`,
-        docPath: route.docPath,
-        metadata: {
-          category: route.category,
-          matchType: route.matchType,
-          isKnowledgeDoc: route.isKnowledgeDoc,
-        },
-      }));
-    } catch {
       return [];
     }
+  }
+
+  private async searchInternal(
+    query: string,
+    options?: { limit?: number; offset?: number; domain?: string }
+  ): Promise<UnifiedSearchResult[]> {
+    const limit = options?.limit ?? 10;
+    const offset = options?.offset ?? 0;
+    const results = await this.router.search(query, {
+      maxResults: limit,
+      minScore: 0.05,
+      offset,
+      domain: options?.domain,
+    });
+
+    return results.map((route: KnowledgeRoute) => ({
+      type: 'knowledge' as const,
+      score: route.score,
+      title: route.title,
+      content: route.snippet,
+      snippet: route.snippet,
+      source: `docs/${route.docPath}`,
+      docPath: route.docPath,
+      metadata: {
+        category: route.category,
+        matchType: route.matchType,
+        isKnowledgeDoc: route.isKnowledgeDoc,
+      },
+    }));
   }
 
   /**
@@ -204,11 +219,21 @@ export class UnifiedSearchService {
     const recordLimit = options?.recordLimit ?? 5;
     const sourceLimit = options?.sourceLimit ?? 5;
 
-    const docs = await this.search(query, {
-      limit,
-      offset: options?.offset ?? 0,
-      domain: options?.domain,
-    });
+    const degraded: string[] = [];
+    let docs: UnifiedSearchResult[] = [];
+    try {
+      docs = await this.searchInternal(query, {
+        limit,
+        offset: options?.offset ?? 0,
+        domain: options?.domain,
+      });
+    } catch (err) {
+      degraded.push('docs');
+      logger.warn('检索桶 docs 降级为空结果', {
+        query,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
 
     // rules 桶：kg_rules（B8：domain 过滤 + base 前缀过滤；归属=当前请求身份）
     let rules: BucketedRuleItem[] = [];
@@ -232,8 +257,12 @@ export class UnifiedSearchService {
           sourceFile: r.sourceFile,
           score: Math.max(0, ruleLimit - idx),
         }));
-    } catch {
-      rules = [];
+    } catch (err) {
+      degraded.push('rules');
+      logger.warn('检索桶 rules 降级为空结果', {
+        query,
+        error: err instanceof Error ? err.message : String(err),
+      });
     }
 
     // faqs 桶（B8：base→knowledgeBaseName 过滤；缺省跨 base）
@@ -254,8 +283,12 @@ export class UnifiedSearchService {
         knowledgeBaseName: f.knowledgeBaseName,
         score: Math.max(0, faqLimit - idx),
       }));
-    } catch {
-      faqs = [];
+    } catch (err) {
+      degraded.push('faqs');
+      logger.warn('检索桶 faqs 降级为空结果', {
+        query,
+        error: err instanceof Error ? err.message : String(err),
+      });
     }
 
     // records 桶（B7：knowledge_records 关键字命中；B8：domain/base 过滤）
@@ -279,8 +312,12 @@ export class UnifiedSearchService {
           sourceFile: r.sourceFile,
           score: Math.max(0, recordLimit - idx),
         }));
-    } catch {
-      records = [];
+    } catch (err) {
+      degraded.push('records');
+      logger.warn('检索桶 records 降级为空结果', {
+        query,
+        error: err instanceof Error ? err.message : String(err),
+      });
     }
 
     // sources 桶（B7：R4 原文块页码命中，docPath 优先映射编译页）
@@ -312,8 +349,11 @@ export class UnifiedSearchService {
             docPath = relative(knowledgeRoot, entry).split('\\').join('/');
             title = basename(entry).replace(/\.md$/i, '');
           }
-        } catch {
-          // @ignore-catch 元数据定位失败回退 raw 相对路径
+        } catch (err) {
+          logger.debug('sources 桶元数据定位失败，回退 raw 路径', {
+            rawPath: hit.rawPath,
+            error: err instanceof Error ? err.message : String(err),
+          });
         }
         sources.push({
           bucket: 'source' as const,
@@ -326,11 +366,15 @@ export class UnifiedSearchService {
           score: Math.max(0, sourceLimit - idx),
         });
       }
-    } catch {
-      sources = [];
+    } catch (err) {
+      degraded.push('sources');
+      logger.warn('检索桶 sources 降级为空结果', {
+        query,
+        error: err instanceof Error ? err.message : String(err),
+      });
     }
 
-    return { docs, rules, faqs, records, sources };
+    return { docs, rules, faqs, records, sources, degraded };
   }
 }
 

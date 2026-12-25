@@ -14,7 +14,9 @@ import { existsSync } from 'fs';
 import { getLogger } from '@openliri/infra/monitoring';
 import type { AIService } from '@openliri/infra/utils/aiContract';
 import { AIMessageRole } from '@openliri/infra/utils/aiContract';
-import { resolvePyappHome } from '@openliri/infra/environment';
+import { resolveKnowledgeDir } from '@openliri/infra/environment';
+import { callKnowledgeLlm } from './llmCall';
+import { parseKnowledgeFrontmatter } from './frontmatter';
 
 const logger = getLogger('knowledge:knowledgeLinter');
 
@@ -49,36 +51,7 @@ export interface LintIssue {
  * 获取用户知识库根目录
  */
 function getKnowledgeRoot(): string {
-  return join(resolvePyappHome(), 'knowledge');
-}
-
-/**
- * 解析 Markdown frontmatter
- */
-function parseFrontmatter(content: string): {
-  frontmatter: Record<string, string>;
-  body: string;
-} {
-  const frontmatter: Record<string, string> = {};
-  let body = content;
-
-  if (content.startsWith('---')) {
-    const endIndex = content.indexOf('---', 3);
-    if (endIndex !== -1) {
-      const fmText = content.slice(3, endIndex).trim();
-      body = content.slice(endIndex + 3).trim();
-      for (const line of fmText.split('\n')) {
-        const colonIndex = line.indexOf(':');
-        if (colonIndex !== -1) {
-          const key = line.slice(0, colonIndex).trim();
-          const value = line.slice(colonIndex + 1).trim();
-          frontmatter[key] = value;
-        }
-      }
-    }
-  }
-
-  return { frontmatter, body };
+  return resolveKnowledgeDir();
 }
 
 /**
@@ -190,7 +163,7 @@ export class KnowledgeLinter {
       const relPath = relative(this.knowledgeRoot, filePath);
       try {
         const content = await readFile(filePath, 'utf-8');
-        const { frontmatter, body } = parseFrontmatter(content);
+        const { frontmatter, body } = parseKnowledgeFrontmatter(content);
 
         if (!frontmatter.title && !content.startsWith('#')) {
           issues.push({
@@ -324,20 +297,26 @@ export class KnowledgeLinter {
       .join('\n\n');
 
     try {
-      const response = await this.aiService.generate([
-        {
-          role: AIMessageRole.SYSTEM,
-          content:
-            '你是知识库一致性检查助手。分析以下多个文档，找出内容矛盾或不一致的地方。' +
-            '仅输出矛盾点，每行一条，格式: "文档路径: 矛盾描述"。如果没有矛盾，输出 "无矛盾"。',
-          timestamp: Date.now(),
-        },
-        {
-          role: AIMessageRole.USER,
-          content: allContent,
-          timestamp: Date.now(),
-        },
-      ]);
+      const response = await callKnowledgeLlm(
+        this.aiService,
+        [
+          {
+            role: AIMessageRole.SYSTEM,
+            content:
+              '你是知识库一致性检查助手。分析以下多个文档，找出内容矛盾或不一致的地方。' +
+              '仅输出矛盾点，每行一条，格式: "文档路径: 矛盾描述"。如果没有矛盾，输出 "无矛盾"。',
+            timestamp: Date.now(),
+          },
+          {
+            role: AIMessageRole.USER,
+            content: allContent,
+            timestamp: Date.now(),
+          },
+        ],
+        undefined,
+        undefined,
+        'knowledge:linter'
+      );
 
       const result = response.content.trim();
       if (result && result !== '无矛盾') {
@@ -383,20 +362,26 @@ export class KnowledgeLinter {
           continue;
         }
 
-        const response = await this.aiService.generate([
-          {
-            role: AIMessageRole.SYSTEM,
-            content:
-              '作为知识库质量评估助手，从完整性、清晰度、结构三方面评分（0-100）。' +
-              '仅输出分数，格式: "完整性/清晰度/结构"。例如: "85/70/90"。',
-            timestamp: Date.now(),
-          },
-          {
-            role: AIMessageRole.USER,
-            content: `文档: ${relPath}\n\n${content.slice(0, 2000)}`,
-            timestamp: Date.now(),
-          },
-        ]);
+        const response = await callKnowledgeLlm(
+          this.aiService,
+          [
+            {
+              role: AIMessageRole.SYSTEM,
+              content:
+                '作为知识库质量评估助手，从完整性、清晰度、结构三方面评分（0-100）。' +
+                '仅输出分数，格式: "完整性/清晰度/结构"。例如: "85/70/90"。',
+              timestamp: Date.now(),
+            },
+            {
+              role: AIMessageRole.USER,
+              content: `文档: ${relPath}\n\n${content.slice(0, 2000)}`,
+              timestamp: Date.now(),
+            },
+          ],
+          undefined,
+          undefined,
+          'knowledge:linter'
+        );
 
         const scoreStr = response.content.trim();
         if (/^\d{1,3}\/\d{1,3}\/\d{1,3}$/.test(scoreStr)) {

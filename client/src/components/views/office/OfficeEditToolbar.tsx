@@ -78,6 +78,7 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
   freezePanes: Snowflake,
   columnWidth: MoveHorizontal,
   sheetManage: Sheet,
+  sheetTabColor: Palette,
   formatShape: Type,
   slideNotes: FileText,
   addTextbox: TextCursorInput,
@@ -165,7 +166,7 @@ const GROUP_DEFS: Record<string, ToolbarGroupDef[]> = {
       key: "sheet",
       labelKey: "office.editGroupSheet",
       labelDefault: "工作表",
-      actionKeys: ["sheetManage"],
+      actionKeys: ["sheetManage", "sheetTabColor"],
     },
     {
       key: "template",

@@ -730,6 +730,7 @@ const zhWorkspace = {
     batchNoMatches: "没有匹配的结果",
     batchClear: "清空记录",
     batchCopyAll: "复制全部",
+    batchExport: "导出",
     lastAnalysisView: "查看上次分析",
     batchStatus: {
       pending: "等待中",

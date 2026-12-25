@@ -4,7 +4,8 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import VisionResultCard from "../../vision/VisionResultCard";
-import { visionResultToText } from "../../vision/visionResultText";
+import { downloadVisionText } from "../../vision/visionResultText";
+import { buildBatchAnalysisText } from "./batchAnalysisText";
 import type { BatchAnalysisEntry } from "./useBatchAnalysis";
 
 interface Props {
@@ -31,17 +32,7 @@ export default function BatchAnalysisModal({
 
   const handleCopyAll = async () => {
     try {
-      const lines = entries.map((entry, idx) => {
-        const header = `${idx + 1}. ${entry.label} (${entry.type})`;
-        if (entry.status === "ok" && entry.data) {
-          return `${header}\n${visionResultToText(entry.data)}`;
-        }
-        if (entry.status === "error") {
-          return `${header}\n[error] ${entry.error ?? ""}`;
-        }
-        return `${header}\n[${entry.status}]`;
-      });
-      const text = lines.join("\n\n");
+      const text = buildBatchAnalysisText(entries);
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(text);
       } else {
@@ -77,12 +68,25 @@ export default function BatchAnalysisModal({
           </h3>
           <div className="flex items-center gap-2">
             {entries.length > 0 && (
-              <button
-                onClick={handleCopyAll}
-                className="text-xs text-gray-400 hover:text-blue-500 bg-transparent border-0 cursor-pointer"
-              >
-                {copiedAll ? t("image.copied") : t("media.batchCopyAll")}
-              </button>
+              <>
+                <button
+                  onClick={() =>
+                    downloadVisionText(
+                      "vision-batch-results.txt",
+                      buildBatchAnalysisText(entries),
+                    )
+                  }
+                  className="text-xs text-gray-400 hover:text-blue-500 bg-transparent border-0 cursor-pointer"
+                >
+                  {t("media.batchExport")}
+                </button>
+                <button
+                  onClick={handleCopyAll}
+                  className="text-xs text-gray-400 hover:text-blue-500 bg-transparent border-0 cursor-pointer"
+                >
+                  {copiedAll ? t("image.copied") : t("media.batchCopyAll")}
+                </button>
+              </>
             )}
             {!running && entries.length > 0 && (
               <button

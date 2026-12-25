@@ -241,7 +241,10 @@ const SESSIONS_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
     },
     total: { type: 'number', description: '会话/消息总数' },
     filtered: { type: 'number', description: '按条件过滤后的条数' },
-    truncated: { type: 'boolean', description: 'list 结果是否还有更多（分页截断）' },
+    truncated: {
+      type: 'boolean',
+      description: 'list 结果是否还有更多（分页截断）',
+    },
   },
   required: ['action'],
 };
@@ -317,7 +320,8 @@ export class SessionsTool extends BaseTool {
     {
       name: 'limit',
       type: 'number',
-      description: 'list/history 查询返回的最大条目数（list 默认 20，最大 100）',
+      description:
+        'list/history 查询返回的最大条目数（list 默认 20，最大 100）',
       required: false,
     },
     {
@@ -335,7 +339,8 @@ export class SessionsTool extends BaseTool {
     {
       name: 'workspaceId',
       type: 'string',
-      description: 'list 按会话工作区过滤（metadata.workspaceId/workspacePath）',
+      description:
+        'list 按会话工作区过滤（metadata.workspaceId/workspacePath）',
       required: false,
     },
     {
@@ -413,9 +418,7 @@ export class SessionsTool extends BaseTool {
       ...(params.offset !== undefined ? { offset: params.offset } : {}),
     });
 
-    const sessions: SessionInfo[] = filtered.items.map((s) =>
-      toSessionInfo(s)
-    );
+    const sessions: SessionInfo[] = filtered.items.map((s) => toSessionInfo(s));
 
     const output =
       sessions

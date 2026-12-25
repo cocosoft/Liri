@@ -15,10 +15,7 @@ interface ToolSession extends AgentSessionLike {
   metadata: Record<string, unknown>;
 }
 
-function session(
-  id: string,
-  extra: Partial<ToolSession> = {}
-): ToolSession {
+function session(id: string, extra: Partial<ToolSession> = {}): ToolSession {
   return {
     id,
     title: `title-${id}`,
@@ -110,9 +107,7 @@ describe('SessionsTool 列表与发送防护', () => {
       { action: 'list', includeArchived: true } as never,
       {} as never
     );
-    expect(
-      (archived.data as { total: number }).total
-    ).toBe(4);
+    expect((archived.data as { total: number }).total).toBe(4);
   });
 
   it('send 到归档目标明确失败且不落消息；正常目标发送成功', async () => {

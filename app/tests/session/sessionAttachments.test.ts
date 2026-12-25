@@ -84,9 +84,9 @@ describe('会话附件注册表（Codex thread_attachments 对齐）', () => {
     );
     expect(again.removed).toBe(false);
     expect(again.attachments).toHaveLength(1);
-    expect(
-      readSessionAttachments({ attachments: [{ bad: true }] })
-    ).toEqual([]);
+    expect(readSessionAttachments({ attachments: [{ bad: true }] })).toEqual(
+      []
+    );
   });
 
   it('按 type+identityKey 反查 owner 会话（跨会话去重排序）', () => {

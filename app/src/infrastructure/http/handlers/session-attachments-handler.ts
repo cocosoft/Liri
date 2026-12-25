@@ -14,7 +14,11 @@ import {
   validateAttachmentPayload,
 } from '@modules/session';
 import type { HandlerCtx } from './handler-utils';
-import { sendBadRequest, sendNotFound, tryParseJson } from './session-handlers-utils';
+import {
+  sendBadRequest,
+  sendNotFound,
+  tryParseJson,
+} from './session-handlers-utils';
 import { sendJsonPayload } from './jsonResponse';
 import { REQUEST_URL_PARSE_BASE } from '@openliri/kernel';
 
@@ -69,7 +73,10 @@ export async function handleListSessionAttachments(
         type = normalizeAttachmentType(typeRaw);
       } catch (err) {
         // @ignore-catch — 非法 type 参数已通过 sendBadRequest 返回 400
-        sendBadRequest(res, err instanceof Error ? err.message : 'invalid type');
+        sendBadRequest(
+          res,
+          err instanceof Error ? err.message : 'invalid type'
+        );
         return;
       }
     }
@@ -147,7 +154,10 @@ export async function handleUpsertSessionAttachment(
       payload = validateAttachmentPayload(data.payload);
     } catch (err) {
       // @ignore-catch — 非法附件输入已通过 sendBadRequest 返回 400
-      sendBadRequest(res, err instanceof Error ? err.message : 'invalid attachment');
+      sendBadRequest(
+        res,
+        err instanceof Error ? err.message : 'invalid attachment'
+      );
       return;
     }
     const coreAPI = getCoreAPI();
@@ -209,7 +219,10 @@ export async function handleDeleteSessionAttachment(
       identityKey = normalizeAttachmentIdentityKey(identityKeyRaw);
     } catch (err) {
       // @ignore-catch — 非法附件标识已通过 sendBadRequest 返回 400
-      sendBadRequest(res, err instanceof Error ? err.message : 'invalid attachment');
+      sendBadRequest(
+        res,
+        err instanceof Error ? err.message : 'invalid attachment'
+      );
       return;
     }
     const coreAPI = getCoreAPI();
@@ -266,7 +279,10 @@ export async function handleFindSessionAttachmentOwners(
       );
     } catch (err) {
       // @ignore-catch — 非法查询参数已通过 sendBadRequest 返回 400
-      sendBadRequest(res, err instanceof Error ? err.message : 'invalid attachment');
+      sendBadRequest(
+        res,
+        err instanceof Error ? err.message : 'invalid attachment'
+      );
       return;
     }
     const coreAPI = getCoreAPI();

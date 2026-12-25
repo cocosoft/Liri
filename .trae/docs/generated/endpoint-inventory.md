@@ -3,10 +3,10 @@
 > **GENERATED FILE — DO NOT EDIT**
 > 来源：客户端 `client/src/services/endpoints.ts` + 后端 `app/src/infrastructure/http/handlers/routes/` 与 `app/src/ai/ModelManagementAPI.ts`
 > 重新生成：`cd app && bun run docs:gen` ｜ 校验：`cd app && bun run docs:check`
-> 客户端端点：**450** ｜ 后端路径：**567**
+> 客户端端点：**453** ｜ 后端路径：**568**
 > 注意：路径参数统一归一为 `:p`；方法提取为静态启发式（缺失标记为 —），契约细节仍以 `api-spec.md` 人工契约为准。
 
-## 客户端端点（450）
+## 客户端端点（453）
 
 | key | 路径 |
 |---|---|
@@ -331,11 +331,14 @@
 | `session.turnOutline` | `/v1/sessions/:p/turn-outline` |
 | `session.unarchive` | `/v1/sessions/:p/unarchive` |
 | `session.workspace` | `/v1/sessions/:p/workspace` |
+| `session.sessionAttachments` | `/v1/sessions/%3Ap/attachments` |
+| `session.sessionAttachment` | `/v1/sessions/%3Ap/attachments/undefined/undefined` |
 | `session.eventsExport` | `/v1/sessions/%3Ap/events/export` |
 | `session.eventTrace` | `/v1/sessions/%3Ap/events/undefined/trace` |
 | `session.messagesEncoded` | `/v1/sessions/%3Ap/messages` |
 | `session.messagesTruncateEncoded` | `/v1/sessions/%3Ap/messages/truncate` |
 | `session.messageBlocks` | `/v1/sessions/%3Ap/messages/undefined/blocks` |
+| `session.sessionAttachmentOwners` | `/v1/sessions/attachments/owners` |
 | `session.batchDelete` | `/v1/sessions/batch-delete` |
 | `session.current` | `/v1/sessions/current` |
 | `session.messagesSearch` | `/v1/sessions/messages/search` |
@@ -461,7 +464,7 @@
 | `workspace.teamMemberById` | `/v1/workspaces/:p/teams/undefined/members/undefined` |
 | `workspace.teamMemberRole` | `/v1/workspaces/:p/teams/undefined/members/undefined/role` |
 
-## 后端路由（567）
+## 后端路由（568）
 
 | 路径 | 方法 | 路由来源 |
 |---|---|---|
@@ -873,6 +876,7 @@
 | `/v1/sessions/:p/turn-outline` | `GET` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
 | `/v1/sessions/:p/unarchive` | `POST` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
 | `/v1/sessions/:p/workspace` | `GET` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
+| `/v1/sessions/attachments/owners:p` | — | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
 | `/v1/sessions/batch-delete` | `POST` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
 | `/v1/sessions/current` | `GET` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
 | `/v1/sessions/messages/search` | `GET` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
@@ -1035,7 +1039,7 @@
 
 ## 对拍摘要
 
-- 仅后端有、客户端未匹配路径（121）：
+- 仅后端有、客户端未匹配路径（122）：
 - `/v1/agent-roles`
 - `/v1/agent-roles/:p`
 - `/v1/agents/catalog`
@@ -1115,6 +1119,7 @@
 - `/v1/sessions/:p/recover-stale`
 - `/v1/sessions/:p/timeline`
 - `/v1/sessions/:p/title`
+- `/v1/sessions/attachments/owners:p`
 - `/v1/sessions/references/context:p`
 - `/v1/sessions/references/resolve:p`
 - `/v1/sessions/search/events:p`

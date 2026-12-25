@@ -13,6 +13,7 @@ import {
   getVisionDiagnostics,
 } from "../../../services/visionService";
 import type { ImageAnalysisResult } from "../../../services/visionService";
+import { MAX_PDF_PAGES } from "./pdfPageInput";
 import { addHistory } from "./taskHistoryStore";
 import { createLogger } from "../../../utils/logger";
 import type { useImageGallery } from "./useImageGallery";
@@ -175,11 +176,20 @@ export function useImageToolExecution(gallery: GalleryAPI) {
     [gallery, selectedModel, t],
   );
 
-  /** 分析 PDF（上传到附件目录 → image_analysis(action=pdf) 指定页渲染+完整分析） */
+  /** 分析 PDF（上传到附件目录 → image_analysis(action=pdf) 指定页/多页渲染+完整分析） */
   const handlePdfAnalyze = useCallback(
-    async (file: File, page = 1) => {
+    async (file: File, pages: number[] = [1]) => {
       const startedAt = Date.now();
-      const requestedPage = Math.max(1, Math.floor(page) || 1);
+      const requestedPages = Array.from(
+        new Set(
+          (pages.length > 0 ? pages : [1])
+            .filter((p) => Number.isFinite(p) && p >= 1)
+            .map((p) => Math.floor(p)),
+        ),
+      )
+        .sort((a, b) => a - b)
+        .slice(0, MAX_PDF_PAGES);
+      if (requestedPages.length === 0) requestedPages.push(1);
       setToolLoading(true);
       setError(null);
       setAnalysisResult(null);
@@ -189,17 +199,25 @@ export function useImageToolExecution(gallery: GalleryAPI) {
         uploadedPath = uploaded.path;
         const prompt = t("image.pdfDefaultPrompt");
         const result = await analyzeImage("pdf", uploaded.path, {
-          page: requestedPage,
+          page: requestedPages[0],
+          pages: requestedPages,
           prompt,
         });
         setAnalysisResult(result);
-        setSuccess(t("image.pdfAnalysisComplete", { page: requestedPage }));
+        setSuccess(
+          requestedPages.length === 1
+            ? t("image.pdfAnalysisComplete", { page: requestedPages[0] })
+            : t("image.pdfPagesAnalysisComplete", {
+                count: requestedPages.length,
+              }),
+        );
         addHistory({
           toolName: "image_analysis",
           args: {
             action: "pdf",
             inputPath: uploaded.path,
-            page: requestedPage,
+            page: requestedPages[0],
+            pages: requestedPages,
             prompt,
           },
           success: true,
@@ -216,7 +234,8 @@ export function useImageToolExecution(gallery: GalleryAPI) {
             args: {
               action: "pdf",
               inputPath: uploadedPath,
-              page: requestedPage,
+              page: requestedPages[0],
+              pages: requestedPages,
             },
             success: false,
             error: message,

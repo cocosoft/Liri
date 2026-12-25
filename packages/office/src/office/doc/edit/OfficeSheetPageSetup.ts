@@ -1,0 +1,239 @@
+/**
+ * xlsx 工作表页面设置（原生 OOXML，2026-12-25 二十二批）：
+ * - op=set_sheet_page_setup props { sheet?, orientation?, paper_size?,
+ *   margin_top?, margin_bottom?, margin_left?, margin_right?（cm） }
+ * - 更新/创建 worksheet 的 pageMargins（英寸）与 pageSetup（orientation/paperSize），
+ *   保留既有其他属性并按 OOXML 顺序插入。
+ */
+import { ZipArchive } from '@openliri/infra/media/doc/zipArchive';
+import { resolveXlsxWorksheetPath } from './OfficeLayoutAndStructureEdit';
+import { parseSheetNameProp } from './OfficeSheetLayoutEdit';
+import { rewriteZipEntries, setXmlAttr } from './ooxmlXml';
+
+export type OfficeSheetPageSetupOutcome =
+  | { ok: true; buffer: Buffer; summary: string }
+  | { ok: false; reason: string };
+
+const PAPER_SIZE_CODES: Record<string, number> = {
+  a3: 8,
+  a4: 9,
+  a5: 11,
+  letter: 1,
+  legal: 5,
+};
+
+const PAPER_SIZE_LABELS: Record<string, string> = {
+  a3: 'A3',
+  a4: 'A4',
+  a5: 'A5',
+  letter: 'Letter',
+  legal: 'Legal',
+};
+
+const PAGE_MARGINS_PATTERN =
+  /<pageMargins\b[^>]*\/>|<pageMargins\b[^>]*>[\s\S]*?<\/pageMargins>/;
+const PAGE_SETUP_PATTERN =
+  /<pageSetup\b[^>]*\/>|<pageSetup\b[^>]*>[\s\S]*?<\/pageSetup>/;
+const AFTER_PAGE_MARGINS_TAG =
+  /<(?:pageSetup|headerFooter|rowBreaks|colBreaks|customProperties|cellWatches|ignoredErrors|smartTags|drawing|legacyDrawing|drawingHF|picture|oleObjects|controls|webPublishItems|tableParts|extLst)\b/;
+const AFTER_PAGE_SETUP_TAG =
+  /<(?:headerFooter|rowBreaks|colBreaks|customProperties|cellWatches|ignoredErrors|smartTags|drawing|legacyDrawing|drawingHF|picture|oleObjects|controls|webPublishItems|tableParts|extLst)\b/;
+
+type MarginSide = 'top' | 'bottom' | 'left' | 'right';
+
+function parseMarginCm(
+  raw: unknown,
+  key: string
+): { ok: true; value: number } | { ok: false; reason: string } {
+  const value =
+    typeof raw === 'number'
+      ? raw
+      : typeof raw === 'string' && raw.trim() !== ''
+        ? Number(raw.trim())
+        : NaN;
+  if (!Number.isFinite(value) || value < 0 || value > 10) {
+    return { ok: false, reason: `${key} 必须是 0–10 的数值（cm）` };
+  }
+  return { ok: true, value };
+}
+
+function cmToInchesAttr(cm: number): string {
+  return String(Number((cm / 2.54).toFixed(3)));
+}
+
+function selfClosingOpenTag(full: string, tagName: string): string {
+  const open =
+    new RegExp(`^<${tagName}\\b[^>]*>`).exec(full)?.[0] ?? `<${tagName}>`;
+  return /\/\s*>$/.test(open) ? open : open.replace(/>$/, '/>');
+}
+
+function insertAtAnchor(
+  sheetXml: string,
+  anchor: RegExp,
+  xml: string
+): { ok: true; xml: string } | { ok: false; reason: string } {
+  const match = anchor.exec(sheetXml);
+  let insertAt = match?.index;
+  if (insertAt === undefined) {
+    const closeIndex = sheetXml.lastIndexOf('</worksheet>');
+    if (closeIndex < 0) {
+      return { ok: false, reason: 'xlsx 工作表缺少 worksheet 根节点' };
+    }
+    insertAt = closeIndex;
+  }
+  return {
+    ok: true,
+    xml: sheetXml.slice(0, insertAt) + xml + sheetXml.slice(insertAt),
+  };
+}
+
+export function setXlsxSheetPageSetup(
+  buffer: Buffer,
+  props: Record<string, unknown>
+): OfficeSheetPageSetupOutcome {
+  try {
+    let orientation: 'portrait' | 'landscape' | undefined;
+    if (props.orientation !== undefined) {
+      if (typeof props.orientation !== 'string') {
+        return {
+          ok: false,
+          reason: 'orientation 必须是 portrait/landscape 字符串',
+        };
+      }
+      const normalized = props.orientation.trim().toLowerCase();
+      if (normalized !== 'portrait' && normalized !== 'landscape') {
+        return {
+          ok: false,
+          reason: `orientation 非法：${props.orientation}（支持 portrait/landscape）`,
+        };
+      }
+      orientation = normalized;
+    }
+    let paperCode: number | undefined;
+    let paperLabel: string | undefined;
+    if (props.paper_size !== undefined) {
+      if (typeof props.paper_size !== 'string') {
+        return {
+          ok: false,
+          reason: 'paper_size 必须是 A3/A4/A5/Letter/Legal 字符串',
+        };
+      }
+      const key = props.paper_size.trim().toLowerCase();
+      if (!(key in PAPER_SIZE_CODES)) {
+        return {
+          ok: false,
+          reason: `paper_size 非法：${props.paper_size}（支持 A3/A4/A5/Letter/Legal）`,
+        };
+      }
+      paperCode = PAPER_SIZE_CODES[key]!;
+      paperLabel = PAPER_SIZE_LABELS[key]!;
+    }
+    const margins: Partial<Record<MarginSide, number>> = {};
+    const marginKeys: Array<[MarginSide, string]> = [
+      ['top', 'margin_top'],
+      ['bottom', 'margin_bottom'],
+      ['left', 'margin_left'],
+      ['right', 'margin_right'],
+    ];
+    for (const [side, key] of marginKeys) {
+      if (props[key] === undefined) continue;
+      const parsed = parseMarginCm(props[key], key);
+      if (!parsed.ok) return parsed;
+      margins[side] = parsed.value;
+    }
+    const hasMargins = Object.keys(margins).length > 0;
+    const hasSetup = orientation !== undefined || paperCode !== undefined;
+    if (!hasMargins && !hasSetup) {
+      return {
+        ok: false,
+        reason:
+          'set_sheet_page_setup 至少需要提供 orientation / paper_size / margin_* 之一',
+      };
+    }
+    const sheetProp = parseSheetNameProp(props);
+    if (!sheetProp.ok) return sheetProp;
+    const zip = ZipArchive.open(buffer);
+    const resolved = resolveXlsxWorksheetPath(zip, sheetProp.sheetName);
+    if (!resolved.ok) return resolved;
+    let sheetXml = zip.readText(resolved.partPath);
+
+    if (hasMargins) {
+      const existing = PAGE_MARGINS_PATTERN.exec(sheetXml);
+      let tag: string;
+      if (existing) {
+        const full = existing[0];
+        tag = selfClosingOpenTag(full, 'pageMargins');
+      } else {
+        tag =
+          '<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>';
+      }
+      for (const [side] of marginKeys) {
+        const cm = margins[side];
+        if (cm === undefined) continue;
+        tag = setXmlAttr(tag, side, cmToInchesAttr(cm));
+      }
+      if (existing) {
+        sheetXml =
+          sheetXml.slice(0, existing.index) +
+          tag +
+          sheetXml.slice(existing.index + existing[0].length);
+      } else {
+        const inserted = insertAtAnchor(sheetXml, AFTER_PAGE_MARGINS_TAG, tag);
+        if (!inserted.ok) return inserted;
+        sheetXml = inserted.xml;
+      }
+    }
+
+    if (hasSetup) {
+      const existing = PAGE_SETUP_PATTERN.exec(sheetXml);
+      let tag: string;
+      if (existing) {
+        const full = existing[0];
+        tag = selfClosingOpenTag(full, 'pageSetup');
+      } else {
+        tag = '<pageSetup/>';
+      }
+      if (orientation !== undefined) {
+        tag = setXmlAttr(tag, 'orientation', orientation);
+      }
+      if (paperCode !== undefined) {
+        tag = setXmlAttr(tag, 'paperSize', String(paperCode));
+      }
+      if (existing) {
+        sheetXml =
+          sheetXml.slice(0, existing.index) +
+          tag +
+          sheetXml.slice(existing.index + existing[0].length);
+      } else {
+        const inserted = insertAtAnchor(sheetXml, AFTER_PAGE_SETUP_TAG, tag);
+        if (!inserted.ok) return inserted;
+        sheetXml = inserted.xml;
+      }
+    }
+
+    const out = rewriteZipEntries(
+      buffer,
+      new Map([[resolved.partPath, Buffer.from(sheetXml, 'utf8')]])
+    );
+    const changes: string[] = [];
+    if (orientation) {
+      changes.push(orientation === 'landscape' ? '横向' : '纵向');
+    }
+    if (paperLabel) changes.push(paperLabel);
+    for (const [side, key] of marginKeys) {
+      const cm = margins[side];
+      if (cm !== undefined) changes.push(`${key} ${cm}cm`);
+    }
+    return {
+      ok: true,
+      buffer: out,
+      summary: `工作表「${resolved.sheetName}」页面设置已更新（${changes.join('、')}，原生回退）`,
+    };
+  } catch (err) {
+    // @ignore-catch — 解析/替换失败以结构化 reason 返回（调用方按 tool_error 上报）
+    return {
+      ok: false,
+      reason: `设置工作表页面设置失败：${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
+}

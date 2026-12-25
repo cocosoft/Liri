@@ -1,7 +1,9 @@
 /**
- * Office 文本格式编辑（原生 OOXML，2026-12-25 三批 / 六批 / 十六批扩展）：
- * docx 段落格式 format_paragraph —— bold / italic / underline / alignment / color / font_size /
- * font_name / line_spacing / space_before / space_after / left_indent / right_indent / first_line_indent。
+ * Office 文本格式编辑（原生 OOXML，2026-12-25 三批 / 六批 / 十六批 / 二十二批扩展）：
+ * docx 段落格式 format_paragraph —— bold / italic / underline / strike / highlight_color /
+ * alignment / color / font_size / font_name / line_spacing / space_before / space_after /
+ * left_indent / right_indent / first_line_indent / paragraph_shading /
+ * page_break_before / keep_with_next / keep_lines_together。
  */
 import { ZipArchive } from '@openliri/infra/media/doc/zipArchive';
 import {
@@ -36,6 +38,11 @@ interface ParagraphFormatSpec {
   leftIndentTwips?: number;
   rightIndentTwips?: number;
   firstLineIndentTwips?: number;
+  paragraphShadingHex?: string;
+  paragraphShadingRemoved?: boolean;
+  pageBreakBefore?: boolean;
+  keepWithNext?: boolean;
+  keepLinesTogether?: boolean;
 }
 
 export const PPR_ORDER = [
@@ -254,6 +261,42 @@ function parseFormatSpec(
       any = true;
     }
   }
+  if (props.paragraph_shading !== undefined) {
+    if (typeof props.paragraph_shading !== 'string') {
+      return {
+        ok: false,
+        reason: 'paragraph_shading 必须是 #RRGGBB/#RGB 或 none 字符串',
+      };
+    }
+    if (props.paragraph_shading.trim().toLowerCase() === 'none') {
+      spec.paragraphShadingRemoved = true;
+      any = true;
+    } else {
+      const parsedShading = parseHexColor(props.paragraph_shading);
+      if (!parsedShading.ok) {
+        return {
+          ok: false,
+          reason: parsedShading.reason.replace('color', 'paragraph_shading'),
+        };
+      }
+      spec.paragraphShadingHex = parsedShading.value;
+      any = true;
+    }
+  }
+  for (const key of [
+    'page_break_before',
+    'keep_with_next',
+    'keep_lines_together',
+  ] as const) {
+    const parsed = readBooleanProp(props, key);
+    if (!parsed.ok) return parsed;
+    if (parsed.value !== undefined) {
+      if (key === 'page_break_before') spec.pageBreakBefore = parsed.value;
+      else if (key === 'keep_with_next') spec.keepWithNext = parsed.value;
+      else spec.keepLinesTogether = parsed.value;
+      any = true;
+    }
+  }
   const alignment = parseAlignment(props.alignment);
   if (!alignment.ok) return alignment;
   if (alignment.value !== undefined) {
@@ -364,7 +407,7 @@ function parseFormatSpec(
     return {
       ok: false,
       reason:
-        'format_paragraph 至少需要提供 bold / italic / underline / strike / highlight_color / alignment / color / font_size / font_name / line_spacing / space_before / space_after / left_indent / right_indent / first_line_indent 之一',
+        'format_paragraph 至少需要提供 bold / italic / underline / strike / highlight_color / alignment / color / font_size / font_name / line_spacing / space_before / space_after / left_indent / right_indent / first_line_indent / paragraph_shading / page_break_before / keep_with_next / keep_lines_together 之一',
     };
   }
   return { ok: true, spec };
@@ -551,6 +594,46 @@ function applyParagraphIndent(
   });
 }
 
+function applyParagraphLayout(
+  paraXml: string,
+  spec: ParagraphFormatSpec
+): string {
+  const booleanTags: Array<
+    ['w:pageBreakBefore' | 'w:keepNext' | 'w:keepLines', boolean | undefined]
+  > = [
+    ['w:pageBreakBefore', spec.pageBreakBefore],
+    ['w:keepNext', spec.keepWithNext],
+    ['w:keepLines', spec.keepLinesTogether],
+  ];
+  const hasLayout =
+    spec.paragraphShadingRemoved === true ||
+    spec.paragraphShadingHex !== undefined ||
+    booleanTags.some(([, value]) => value !== undefined);
+  if (!hasLayout) return paraXml;
+  return updateParagraphPPr(paraXml, (pPrInner) => {
+    let next = pPrInner;
+    for (const [tagName, value] of booleanTags) {
+      if (value === undefined) continue;
+      if (value) {
+        next = upsertChildInner(next, tagName, `<${tagName}/>`, PPR_ORDER);
+      } else {
+        next = removeChildTags(next, tagName);
+      }
+    }
+    if (spec.paragraphShadingRemoved) {
+      next = removeChildTags(next, 'w:shd');
+    } else if (spec.paragraphShadingHex !== undefined) {
+      next = upsertChildInner(
+        next,
+        'w:shd',
+        `<w:shd w:val="clear" w:color="auto" w:fill="${spec.paragraphShadingHex}"/>`,
+        PPR_ORDER
+      );
+    }
+    return next;
+  });
+}
+
 function applyRunFormatting(runXml: string, spec: ParagraphFormatSpec): string {
   if (/^<w:r\b[^>]*\/\s*>$/.test(runXml.trim())) return runXml;
   const openTag = /^<w:r\b[^>]*>/.exec(runXml)?.[0];
@@ -655,6 +738,7 @@ function applyParagraphFormat(
     : paraXml;
   updated = applyParagraphSpacing(updated, spec);
   updated = applyParagraphIndent(updated, spec);
+  updated = applyParagraphLayout(updated, spec);
   const runRe = /<w:r\b[^>]*\/>|<w:r\b[^>]*>[\s\S]*?<\/w:r>/g;
   updated = updated.replace(runRe, (runXml) =>
     applyRunFormatting(runXml, spec)

@@ -307,6 +307,33 @@ const PARAGRAPH_FORMAT_FIELDS: FieldDef[] = [
     labelDefault: "首行缩进（cm，负值为悬挂）",
     type: "number",
   },
+  {
+    name: "paragraph_shading",
+    labelKey: "office.editFieldParagraphShading",
+    labelDefault: "段落底纹",
+    placeholder: "#RRGGBB 或 none",
+  },
+  {
+    name: "page_break_before",
+    labelKey: "office.editFieldPageBreakBefore",
+    labelDefault: "段前分页",
+    type: "boolean",
+    options: BOOL_OPTIONS,
+  },
+  {
+    name: "keep_with_next",
+    labelKey: "office.editFieldKeepWithNext",
+    labelDefault: "与下段同页",
+    type: "boolean",
+    options: BOOL_OPTIONS,
+  },
+  {
+    name: "keep_lines_together",
+    labelKey: "office.editFieldKeepLinesTogether",
+    labelDefault: "段中不分页",
+    type: "boolean",
+    options: BOOL_OPTIONS,
+  },
 ];
 
 const PAGE_SETUP_FIELDS: FieldDef[] = [
@@ -660,6 +687,19 @@ const FORMAT_SHAPE_FIELDS: FieldDef[] = [
     labelDefault: "垂直翻转",
     type: "boolean",
     options: BOOL_OPTIONS,
+  },
+  {
+    name: "shadow",
+    labelKey: "office.editFieldShadow",
+    labelDefault: "阴影",
+    type: "boolean",
+    options: BOOL_OPTIONS,
+  },
+  {
+    name: "shadow_color",
+    labelKey: "office.editFieldShadowColor",
+    labelDefault: "阴影颜色",
+    placeholder: "#RRGGBB",
   },
 ];
 
@@ -1186,6 +1226,8 @@ const SHEET_VIEW_FIELDS: FieldDef[] = [
   },
 ];
 
+const SHEET_PAGE_SETUP_FIELDS: FieldDef[] = [SHEET_FIELD, ...PAGE_SETUP_FIELDS];
+
 const SLIDE_TRANSITION_FIELDS: FieldDef[] = [
   SLIDE_FIELD,
   {
@@ -1639,6 +1681,28 @@ const XLSX_ACTIONS: ActionDef[] = [
         return { error: "请至少填写显示网格线或缩放比例" };
       }
       return { input: { op: "set_sheet_view", props: collected.props } };
+    },
+  },
+  {
+    key: "sheetPageSetup",
+    labelKey: "office.editActSheetPageSetup",
+    labelDefault: "工作表页面设置",
+    fields: SHEET_PAGE_SETUP_FIELDS,
+    build: (values) => {
+      const collected = collectProps(SHEET_PAGE_SETUP_FIELDS, values);
+      if (!collected.ok) return { error: collected.error };
+      const hasPageSetting = [
+        "paper_size",
+        "orientation",
+        "margin_top",
+        "margin_bottom",
+        "margin_left",
+        "margin_right",
+      ].some((key) => collected.props[key] !== undefined);
+      if (!hasPageSetting) {
+        return { error: "请至少填写一项页面设置" };
+      }
+      return { input: { op: "set_sheet_page_setup", props: collected.props } };
     },
   },
   REPLACE_TEXT_ACTION,

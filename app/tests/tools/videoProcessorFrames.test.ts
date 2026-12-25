@@ -169,6 +169,34 @@ describe('VideoProcessor.extractFrames', () => {
     );
   });
 
+  it('scene 命中时直接产出（只跑一次）并使用 showinfo 时间戳', async () => {
+    const outDir = path.join(tmpDir, 'frames-scene');
+    const videoPath = path.join(tmpDir, 'v.mp4');
+    fs.writeFileSync(videoPath, Buffer.from('x'));
+    const ffmpeg = fakeFfmpeg({
+      run: async (call) => {
+        writeFramesFromPattern(call.output, 2);
+        return {
+          success: true,
+          stdout: '',
+          stderr: [
+            '[Parsed_showinfo_1 @ 0x1] n:0 pts:5 pts_time:0.5',
+            '[Parsed_showinfo_1 @ 0x1] n:1 pts:25 pts_time:2.25',
+          ].join('\n'),
+        };
+      },
+    });
+    const result = await new VideoProcessor(ffmpeg).extractFrames(
+      videoPath,
+      outDir,
+      { maxFrames: 2 }
+    );
+    expect(result.success).toBe(true);
+    expect(result.frames.map((f) => f.timestamp)).toEqual([0.5, 2.25]);
+    expect(ffmpeg.calls).toHaveLength(1);
+    expect(ffmpeg.calls[0].args[1]).toContain("select='gt(scene,0.3)'");
+  });
+
   it('scene 失败 + fallback 失败 ⇒ EXTRACT_FAILED；fallback 0 帧 ⇒ NO_FRAMES', async () => {
     const outDir = path.join(tmpDir, 'frames-fail');
     const ffmpegFail = fakeFfmpeg({

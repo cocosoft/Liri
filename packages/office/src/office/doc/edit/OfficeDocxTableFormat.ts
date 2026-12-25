@@ -1,8 +1,9 @@
 /**
  * docx 表格属性（原生 OOXML，2026-12-25 二十五批）：
  * - op=format_table path=/body/tbl[N]
- * - props { alignment?: left|center|right, repeat_header?: boolean }
- * - 对齐写入 w:tblPr/w:jc（按 TBLPR 顺序）；首行重复写入首行 w:trPr/w:tblHeader。
+ * - props { alignment?: left|center|right, repeat_header?: boolean, cant_split_rows?: boolean }
+ * - 对齐写入 w:tblPr/w:jc（按 TBLPR 顺序）；首行重复写入首行 w:trPr/w:tblHeader；
+ *   cant_split_rows 为所有行写入/移除 w:trPr/w:cantSplit。
  */
 import { ZipArchive } from '@openliri/infra/media/doc/zipArchive';
 import { findDirectChildTagRanges } from './NativeOfficeEdit';
@@ -115,6 +116,70 @@ function updateFirstRowHeader(
   };
 }
 
+function applyCantSplitRows(
+  tableInner: string,
+  cantSplit: boolean
+): { ok: true; tableInner: string } | { ok: false; reason: string } {
+  const rows = findDirectChildTagRanges(tableInner, 'w:tr');
+  if (rows.length === 0) {
+    return { ok: false, reason: 'docx 表格不包含任何行，无法设置行不跨页' };
+  }
+  let next = tableInner;
+  for (let i = rows.length - 1; i >= 0; i -= 1) {
+    const rowRange = rows[i]!;
+    const rowXml = next.slice(rowRange.start, rowRange.end);
+    const rowOpen = /^<w:tr\b[^>]*>/.exec(rowXml)?.[0];
+    if (!rowOpen || /\/\s*>$/.test(rowOpen)) continue;
+    const rowCloseIndex = rowXml.lastIndexOf('</w:tr>');
+    if (rowCloseIndex < 0) {
+      return { ok: false, reason: '表格行缺少 w:tr 闭合标签' };
+    }
+    const rowInner = rowXml.slice(rowOpen.length, rowCloseIndex);
+    const trPrRange = findDirectChildTagRanges(rowInner, 'w:trPr')[0];
+    let newRowInner: string;
+    if (trPrRange) {
+      const trPrFull = rowInner.slice(trPrRange.start, trPrRange.end);
+      const trPrOpen = /^<w:trPr\b[^>]*>/.exec(trPrFull)?.[0] ?? '<w:trPr>';
+      const trPrSelfClosing = /\/\s*>$/.test(trPrOpen);
+      const trPrInner = trPrSelfClosing
+        ? ''
+        : trPrFull.slice(trPrOpen.length, trPrFull.lastIndexOf('</w:trPr>'));
+      const updatedInner = cantSplit
+        ? upsertChildInner(
+            trPrInner,
+            'w:cantSplit',
+            '<w:cantSplit/>',
+            TRPR_ORDER
+          )
+        : removeChildTags(trPrInner, 'w:cantSplit');
+      if (updatedInner === '') {
+        newRowInner =
+          rowInner.slice(0, trPrRange.start) + rowInner.slice(trPrRange.end);
+      } else {
+        const openTag = trPrSelfClosing
+          ? trPrOpen.replace(/\/\s*>$/, '>')
+          : trPrOpen;
+        newRowInner =
+          rowInner.slice(0, trPrRange.start) +
+          `${openTag}${updatedInner}</w:trPr>` +
+          rowInner.slice(trPrRange.end);
+      }
+    } else if (cantSplit) {
+      const tblPrEx = findDirectChildTagRanges(rowInner, 'w:tblPrEx')[0];
+      const insertAt = tblPrEx ? tblPrEx.end : 0;
+      newRowInner =
+        rowInner.slice(0, insertAt) +
+        '<w:trPr><w:cantSplit/></w:trPr>' +
+        rowInner.slice(insertAt);
+    } else {
+      newRowInner = rowInner;
+    }
+    const newRow = rowOpen + newRowInner + rowXml.slice(rowCloseIndex);
+    next = next.slice(0, rowRange.start) + newRow + next.slice(rowRange.end);
+  }
+  return { ok: true, tableInner: next };
+}
+
 function applyTableAlignment(
   tableInner: string,
   alignment: 'left' | 'center' | 'right'
@@ -172,10 +237,22 @@ export function formatDocxTable(
       }
       repeatHeader = props.repeat_header;
     }
-    if (alignment === undefined && repeatHeader === undefined) {
+    let cantSplitRows: boolean | undefined;
+    if (props.cant_split_rows !== undefined) {
+      if (typeof props.cant_split_rows !== 'boolean') {
+        return { ok: false, reason: 'cant_split_rows 必须是布尔值' };
+      }
+      cantSplitRows = props.cant_split_rows;
+    }
+    if (
+      alignment === undefined &&
+      repeatHeader === undefined &&
+      cantSplitRows === undefined
+    ) {
       return {
         ok: false,
-        reason: 'format_table 至少需要提供 alignment 或 repeat_header 之一',
+        reason:
+          'format_table 至少需要提供 alignment / repeat_header / cant_split_rows 之一',
       };
     }
     const path = pathRaw.trim();
@@ -197,6 +274,11 @@ export function formatDocxTable(
       const updatedRow = updateFirstRowHeader(newTableInner, repeatHeader);
       if (!updatedRow.ok) return updatedRow;
       newTableInner = updatedRow.tableInner;
+    }
+    if (cantSplitRows !== undefined) {
+      const updatedRows = applyCantSplitRows(newTableInner, cantSplitRows);
+      if (!updatedRows.ok) return updatedRows;
+      newTableInner = updatedRows.tableInner;
     }
     if (alignment !== undefined) {
       newTableInner = applyTableAlignment(newTableInner, alignment);
@@ -220,6 +302,9 @@ export function formatDocxTable(
     if (alignment !== undefined) changes.push(`对齐 ${alignment}`);
     if (repeatHeader !== undefined) {
       changes.push(repeatHeader ? '首行重复' : '取消首行重复');
+    }
+    if (cantSplitRows !== undefined) {
+      changes.push(cantSplitRows ? '行不跨页' : '允许行跨页');
     }
     return {
       ok: true,

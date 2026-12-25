@@ -2,15 +2,16 @@
  * xlsx 工作表页面设置（原生 OOXML，2026-12-25 二十二批）：
  * - op=set_sheet_page_setup props { sheet?, orientation?, paper_size?,
  *   margin_top?, margin_bottom?, margin_left?, margin_right?（cm）,
- *   fit_to_width?, fit_to_height? }
- * - 更新/创建 worksheet 的 pageMargins（英寸）与 pageSetup（orientation/paperSize/
- *   fitToWidth/fitToHeight），保留既有其他属性并按 OOXML 顺序插入；
- *   fit_* 同时确保 sheetPr/pageSetUpPr@fitToPage="1"。
+ *   fit_to_width?, fit_to_height?, header?, footer? }
+ * - 更新/创建 worksheet 的 pageMargins（英寸）、pageSetup（orientation/paperSize/
+ *   fitToWidth/fitToHeight）与 headerFooter（oddHeader/oddFooter），保留既有其他属性
+ *   并按 OOXML 顺序插入；fit_* 同时确保 sheetPr/pageSetUpPr@fitToPage="1"。
  */
 import { ZipArchive } from '@openliri/infra/media/doc/zipArchive';
 import { resolveXlsxWorksheetPath } from './OfficeLayoutAndStructureEdit';
 import { parseSheetNameProp } from './OfficeSheetLayoutEdit';
-import { rewriteZipEntries, setXmlAttr } from './ooxmlXml';
+import { removeChildTags, upsertChildInner } from './OfficeTextFormattingEdit';
+import { rewriteZipEntries, setXmlAttr, xmlEscape } from './ooxmlXml';
 
 export type OfficeSheetPageSetupOutcome =
   | { ok: true; buffer: Buffer; summary: string }
@@ -40,6 +41,18 @@ const AFTER_PAGE_MARGINS_TAG =
   /<(?:pageSetup|headerFooter|rowBreaks|colBreaks|customProperties|cellWatches|ignoredErrors|smartTags|drawing|legacyDrawing|drawingHF|picture|oleObjects|controls|webPublishItems|tableParts|extLst)\b/;
 const AFTER_PAGE_SETUP_TAG =
   /<(?:headerFooter|rowBreaks|colBreaks|customProperties|cellWatches|ignoredErrors|smartTags|drawing|legacyDrawing|drawingHF|picture|oleObjects|controls|webPublishItems|tableParts|extLst)\b/;
+const HEADER_FOOTER_PATTERN =
+  /<headerFooter\b[^>]*\/>|<headerFooter\b[^>]*>[\s\S]*?<\/headerFooter>/;
+const AFTER_HEADER_FOOTER_TAG =
+  /<(?:rowBreaks|colBreaks|customProperties|cellWatches|ignoredErrors|smartTags|drawing|legacyDrawing|drawingHF|picture|oleObjects|controls|webPublishItems|tableParts|extLst)\b/;
+const HEADER_FOOTER_ORDER = [
+  'oddHeader',
+  'oddFooter',
+  'evenHeader',
+  'evenFooter',
+  'firstHeader',
+  'firstFooter',
+];
 
 type MarginSide = 'top' | 'bottom' | 'left' | 'right';
 
@@ -240,17 +253,38 @@ export function setXlsxSheetPageSetup(
       if (!parsed.ok) return parsed;
       fitToHeight = parsed.value;
     }
+    let header: string | undefined;
+    let footer: string | undefined;
+    if (props.header !== undefined) {
+      if (typeof props.header !== 'string') {
+        return { ok: false, reason: 'header 必须是字符串' };
+      }
+      if (props.header.length > 255) {
+        return { ok: false, reason: 'header 长度不能超过 255 字符' };
+      }
+      header = props.header;
+    }
+    if (props.footer !== undefined) {
+      if (typeof props.footer !== 'string') {
+        return { ok: false, reason: 'footer 必须是字符串' };
+      }
+      if (props.footer.length > 255) {
+        return { ok: false, reason: 'footer 长度不能超过 255 字符' };
+      }
+      footer = props.footer;
+    }
+    const hasHeaderFooter = header !== undefined || footer !== undefined;
     const hasMargins = Object.keys(margins).length > 0;
     const hasSetup =
       orientation !== undefined ||
       paperCode !== undefined ||
       fitToWidth !== undefined ||
       fitToHeight !== undefined;
-    if (!hasMargins && !hasSetup) {
+    if (!hasMargins && !hasSetup && !hasHeaderFooter) {
       return {
         ok: false,
         reason:
-          'set_sheet_page_setup 至少需要提供 orientation / paper_size / margin_* / fit_to_width / fit_to_height 之一',
+          'set_sheet_page_setup 至少需要提供 orientation / paper_size / margin_* / fit_to_width / fit_to_height / header / footer 之一',
       };
     }
     const sheetProp = parseSheetNameProp(props);
@@ -326,6 +360,66 @@ export function setXlsxSheetPageSetup(
       sheetXml = fit.xml;
     }
 
+    if (hasHeaderFooter) {
+      const existing = HEADER_FOOTER_PATTERN.exec(sheetXml);
+      let open = '<headerFooter>';
+      let inner = '';
+      if (existing) {
+        const full = existing[0];
+        open = /^<headerFooter\b[^>]*>/.exec(full)?.[0] ?? '<headerFooter>';
+        if (/\/\s*>$/.test(open)) {
+          open = open.replace(/\/\s*>$/, '>');
+        } else {
+          inner = full.slice(open.length, full.lastIndexOf('</headerFooter>'));
+        }
+      }
+      if (header !== undefined) {
+        inner =
+          header === ''
+            ? removeChildTags(inner, 'oddHeader')
+            : upsertChildInner(
+                inner,
+                'oddHeader',
+                `<oddHeader>${xmlEscape(header)}</oddHeader>`,
+                HEADER_FOOTER_ORDER
+              );
+      }
+      if (footer !== undefined) {
+        inner =
+          footer === ''
+            ? removeChildTags(inner, 'oddFooter')
+            : upsertChildInner(
+                inner,
+                'oddFooter',
+                `<oddFooter>${xmlEscape(footer)}</oddFooter>`,
+                HEADER_FOOTER_ORDER
+              );
+      }
+      if (inner.trim() === '') {
+        if (existing) {
+          sheetXml =
+            sheetXml.slice(0, existing.index) +
+            sheetXml.slice(existing.index + existing[0].length);
+        }
+      } else {
+        const block = `${open}${inner}</headerFooter>`;
+        if (existing) {
+          sheetXml =
+            sheetXml.slice(0, existing.index) +
+            block +
+            sheetXml.slice(existing.index + existing[0].length);
+        } else {
+          const inserted = insertAtAnchor(
+            sheetXml,
+            AFTER_HEADER_FOOTER_TAG,
+            block
+          );
+          if (!inserted.ok) return inserted;
+          sheetXml = inserted.xml;
+        }
+      }
+    }
+
     const out = rewriteZipEntries(
       buffer,
       new Map([[resolved.partPath, Buffer.from(sheetXml, 'utf8')]])
@@ -337,6 +431,8 @@ export function setXlsxSheetPageSetup(
     if (paperLabel) changes.push(paperLabel);
     if (fitToWidth !== undefined) changes.push(`适配宽 ${fitToWidth} 页`);
     if (fitToHeight !== undefined) changes.push(`适配高 ${fitToHeight} 页`);
+    if (header !== undefined) changes.push(header ? '页眉' : '清除页眉');
+    if (footer !== undefined) changes.push(footer ? '页脚' : '清除页脚');
     for (const [side, key] of marginKeys) {
       const cm = margins[side];
       if (cm !== undefined) changes.push(`${key} ${cm}cm`);

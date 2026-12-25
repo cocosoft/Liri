@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   listTrash: vi.fn(),
   restoreTrash: vi.fn(),
   renameNote: vi.fn(),
+  moveNote: vi.fn(),
 }));
 
 vi.mock("../services/notebookService", () => ({

@@ -95,6 +95,7 @@
 | R06-008 | 分层架构（禁止反向依赖） | architecture-compliance.md |
 | R08-001 | 跨重启状态必须持久化（后台任务禁止纯内存计数） | architecture-compliance.md |
 | R08-002 | 后台任务必须记录 4 类事件（start/skip/fail/complete） | architecture-compliance.md |
+| R49 | 视觉能力域边界：工具不互依 / 云端视觉单实现点 / 可选引擎适配器+诊断 / 能力包开关 / 非 Skill | architecture-compliance.md |
 | TE01 | 单轮工具调用 ≤ 5 次 | task-execution.md |
 | TE08 | 工具结果完整性校验 | task-execution.md |
 | TE09 | 路径解析 2 次内收敛 | task-execution.md |

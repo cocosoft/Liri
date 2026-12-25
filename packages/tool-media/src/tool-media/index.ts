@@ -100,6 +100,12 @@ export { VideoDisplayTool } from './VideoDisplayTool';
 export { CanvasTool, createCanvasTool } from './CanvasTool';
 export type { CanvasOperation, CanvasResult } from './CanvasTool';
 export { ImageAnalysisTool } from './ImageAnalysisTool';
+export { getVisionCapabilities } from './visionDiagnostics';
+export type { VisionCapabilities } from './visionDiagnostics';
+export { getLocalVisionEngines } from '@openliri/infra/media/vision/visionEngines';
+export type { LocalVisionEngines } from '@openliri/infra/media/vision/visionEngines';
+export { probeVisionWorkerCapabilities } from '@openliri/tool-runtime/visionCapabilities';
+export type { VisionWorkerCapabilities } from '@openliri/tool-runtime/visionCapabilities';
 export { ImageGenerateTool } from './ImageGenerateTool/ImageGenerateTool';
 export {
   ImageInputRouter,

@@ -81,6 +81,7 @@ describe('vision_worker.py JSON-RPC 协议', () => {
     const missingVideo = path.join(os.tmpdir(), 'liri-no-such-video-xyz.mp4');
     const messages = await runWorker([
       JSON.stringify({ id: 'h', method: 'health', params: {} }),
+      JSON.stringify({ id: 'c', method: 'capabilities', params: {} }),
       JSON.stringify({
         id: 's',
         method: 'sam_segment',
@@ -133,6 +134,24 @@ describe('vision_worker.py JSON-RPC 协议', () => {
         .map((msg) => [msg.id as string, msg])
     );
     expect(byId.get('h')).toMatchObject({ success: true });
+    const caps = byId.get('c') as {
+      success: boolean;
+      result?: {
+        models?: Record<string, { installed?: boolean; install_hint?: string }>;
+        ffmpeg?: boolean;
+        ffprobe?: boolean;
+        python_version?: string;
+      };
+    };
+    expect(caps.success).toBe(true);
+    expect(typeof caps.result?.python_version).toBe('string');
+    expect(typeof caps.result?.models?.easyocr?.installed).toBe('boolean');
+    expect(typeof caps.result?.models?.sam?.installed).toBe('boolean');
+    expect(caps.result?.models?.sam?.install_hint).toContain(
+      'segment-anything'
+    );
+    expect(typeof caps.result?.ffmpeg).toBe('boolean');
+    expect(typeof caps.result?.ffprobe).toBe('boolean');
     expect(byId.get('s')).toMatchObject({
       success: false,
       error: { code: 'FILE_NOT_FOUND' },

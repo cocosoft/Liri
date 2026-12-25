@@ -1,0 +1,167 @@
+/**
+ * Task 5（MVP）：轮末自动沉淀笔记 —— 门禁关闭零写入、显式信号才捕获、
+ * 内容去重幂等、不覆盖手写笔记、密钥脱敏。
+ */
+import { describe, expect, it } from 'bun:test';
+import {
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  captureTurnNote,
+  maybeCaptureTurnNotes,
+} from '@openliri/hooks/postSampling/NoteCaptureHook';
+
+function makeDirs(): {
+  notesDir: string;
+  quickNotesDir: string;
+  cleanup: () => void;
+} {
+  const root = mkdtempSync(join(tmpdir(), 'liri-note-capture-'));
+  const notesDir = join(root, 'data', 'notebooks');
+  const quickNotesDir = join(root, 'knowledge', 'quick-notes');
+  mkdirSync(notesDir, { recursive: true });
+  mkdirSync(quickNotesDir, { recursive: true });
+  return {
+    notesDir,
+    quickNotesDir,
+    cleanup: () => rmSync(root, { recursive: true, force: true }),
+  };
+}
+
+describe('轮末自动沉淀笔记（Task 5 MVP）', () => {
+  it('门禁关闭（默认）⇒ 零写入', async () => {
+    const dirs = makeDirs();
+    try {
+      const result = await captureTurnNote(
+        {
+          userContent: '记一下：以后都用 bun 管理依赖',
+          assistantContent: '好的',
+          sessionId: 's-disabled',
+        },
+        {
+          enabled: false,
+          notesDir: dirs.notesDir,
+          quickNotesDir: dirs.quickNotesDir,
+        }
+      );
+      expect(result.captured).toBe(false);
+      expect(result.reason).toBe('disabled');
+      expect(readdirSync(dirs.notesDir)).toHaveLength(0);
+    } finally {
+      dirs.cleanup();
+    }
+  });
+
+  it('显式信号 ⇒ 写入带来源/作用域/会话的 Markdown 笔记；重复内容幂等跳过', async () => {
+    const dirs = makeDirs();
+    try {
+      const input = {
+        userContent: '记一下：以后都用 bun 管理依赖，避免 lockfile 漂移。',
+        assistantContent: '好的，已记录。',
+        sessionId: 's-1',
+      };
+      const first = await captureTurnNote(input, {
+        enabled: true,
+        notesDir: dirs.notesDir,
+        quickNotesDir: dirs.quickNotesDir,
+      });
+      expect(first.captured).toBe(true);
+      expect(first.path).toBeTruthy();
+      const written = readFileSync(first.path!, 'utf8');
+      expect(written).toContain('source: "auto-memory"');
+      expect(written).toContain('scope: "session"');
+      expect(written).toContain('savedFrom: "s-1"');
+      expect(written).toContain('bun 管理依赖');
+
+      const second = await captureTurnNote(input, {
+        enabled: true,
+        notesDir: dirs.notesDir,
+        quickNotesDir: dirs.quickNotesDir,
+      });
+      expect(second.captured).toBe(false);
+      expect(second.reason).toBe('duplicate');
+      expect(readdirSync(dirs.notesDir)).toHaveLength(1);
+    } finally {
+      dirs.cleanup();
+    }
+  });
+
+  it('不覆盖手写笔记（同名已存在时跳过错写）', async () => {
+    const dirs = makeDirs();
+    try {
+      const existing = join(dirs.notesDir, 'hand-written.md');
+      writeFileSync(existing, '# 手写笔记\nmanual content', 'utf8');
+      const result = await captureTurnNote(
+        {
+          userContent: '记一下：手写笔记',
+          assistantContent: 'ok',
+          sessionId: 's-2',
+        },
+        {
+          enabled: true,
+          notesDir: dirs.notesDir,
+          quickNotesDir: dirs.quickNotesDir,
+        }
+      );
+      expect(result.captured).toBe(true);
+      expect(readFileSync(existing, 'utf8')).toBe('# 手写笔记\nmanual content');
+    } finally {
+      dirs.cleanup();
+    }
+  });
+
+  it('无捕获信号 ⇒ 不写文件', async () => {
+    const dirs = makeDirs();
+    try {
+      const result = await captureTurnNote(
+        {
+          userContent: '今天天气怎么样？',
+          assistantContent: '晴，25 度。',
+          sessionId: 's-3',
+        },
+        {
+          enabled: true,
+          notesDir: dirs.notesDir,
+          quickNotesDir: dirs.quickNotesDir,
+        }
+      );
+      expect(result.captured).toBe(false);
+      expect(result.reason).toBe('no-signal');
+      expect(readdirSync(dirs.notesDir)).toHaveLength(0);
+    } finally {
+      dirs.cleanup();
+    }
+  });
+
+  it('捕获前脱敏密钥；maybeCaptureTurnNotes 包装不抛错', async () => {
+    const dirs = makeDirs();
+    try {
+      const result = await maybeCaptureTurnNotes(
+        {
+          userContent: '记一下：password: hunter2 token=abc123 这是约定',
+          assistantContent: '好的',
+          sessionId: 's-4',
+        },
+        {
+          enabled: true,
+          notesDir: dirs.notesDir,
+          quickNotesDir: dirs.quickNotesDir,
+        }
+      );
+      expect(result.captured).toBe(true);
+      const written = readFileSync(result.path!, 'utf8');
+      expect(written).not.toContain('hunter2');
+      expect(written).not.toContain('abc123');
+      expect(written).toContain('[REDACTED]');
+    } finally {
+      dirs.cleanup();
+    }
+  });
+});

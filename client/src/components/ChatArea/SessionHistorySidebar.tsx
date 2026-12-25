@@ -347,6 +347,37 @@ function SessionHistorySidebar({
     }
   };
 
+  const isArchived = (sessionId: string): boolean => {
+    const session = sessions.find((s) => s.id === sessionId);
+    if (!session) return false;
+    const archived = (session as unknown as { archivedAt?: unknown })
+      .archivedAt ?? (session as unknown as { metadata?: Record<string, unknown> })
+      .metadata?.archivedAt;
+    return typeof archived === "string" && archived.length > 0;
+  };
+
+  const handleToggleArchive = async (sessionId: string) => {
+    setContextMenu(null);
+    const archived = isArchived(sessionId);
+    try {
+      if (archived) await sessionService.unarchive(sessionId);
+      else await sessionService.archive(sessionId);
+      await loadSessions();
+      toastSuccess(
+        archived
+          ? t("chat.unarchiveDone", "已取消归档")
+          : t("chat.archiveDone", "会话已归档"),
+      );
+    } catch (e) {
+      handleClientError(
+        e,
+        { module: "ui:session-sidebar", action: "archiveSession" },
+        "warn",
+      );
+      toastError(new Error(t("chat.archiveFailed", "归档操作失败")));
+    }
+  };
+
   const handleCompact = async (sessionId: string) => {
     setContextMenu(null);
     try {
@@ -1697,6 +1728,8 @@ function SessionHistorySidebar({
           onTogglePin={handlePinSession}
           onCompact={handleCompact}
           onShowDetail={handleShowDetail}
+          isArchived={isArchived(contextMenu.sessionId)}
+          onToggleArchive={handleToggleArchive}
         />
       )}
 

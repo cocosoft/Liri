@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import {
+  copySessionAttachmentsForFork,
   findAttachmentOwnerIds,
   listSessionAttachments,
   normalizeAttachmentType,
@@ -87,6 +88,22 @@ describe('会话附件注册表（Codex thread_attachments 对齐）', () => {
     expect(readSessionAttachments({ attachments: [{ bad: true }] })).toEqual(
       []
     );
+  });
+
+  it('fork 复制附件成员并深拷贝 payload，无附件返回 undefined', () => {
+    const upserted = upsertSessionAttachment(
+      {},
+      { type: 'file', identityKey: 'k1', payload: { nested: { path: 'a' } } },
+      1
+    );
+    const copied = copySessionAttachmentsForFork({
+      attachments: upserted.attachments,
+    });
+    expect(copied).toHaveLength(1);
+    expect(copied![0]).toEqual(upserted.attachment);
+    expect(copied![0].payload).not.toBe(upserted.attachment.payload);
+    expect(copySessionAttachmentsForFork({})).toBeUndefined();
+    expect(copySessionAttachmentsForFork({ attachments: [] })).toBeUndefined();
   });
 
   it('按 type+identityKey 反查 owner 会话（跨会话去重排序）', () => {

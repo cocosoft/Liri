@@ -30,6 +30,7 @@ import { resolveWorktreeHash } from "@openliri/infra/environment";
 
 import { EventLogStorage } from "../storage/EventLogStorage";
 import { planKernelFork } from "../kernel/SessionFork";
+import { copySessionAttachmentsForFork } from "../kernel/SessionAttachments";
 import type { LiriEvent } from "../types/events.js";
 import type { SessionGatewayKernelFork } from "./kernelFork.js";
 // O10b（v7.1）：Tier1 血缘链（fork 时登记，供控制面祖先判定）
@@ -122,6 +123,7 @@ export async function forkSessionFrom(
         options,
         deps,
         deps.kernelFork,
+        source,
       );
     }
 
@@ -435,6 +437,7 @@ async function forkKernelSessionFrom(
   options: ForkSessionOptions,
   deps: ForkSessionDeps,
   kernelFork: SessionGatewayKernelFork,
+  source?: UnifiedSession,
 ): Promise<ForkSessionResult> {
   const startedAt = Date.now();
   let childId: string | null = null;
@@ -468,12 +471,14 @@ async function forkKernelSessionFrom(
       typeof options.childTitle === "string" && options.childTitle.trim() !== ""
         ? options.childTitle
         : undefined;
+    const forkedAttachments = copySessionAttachmentsForFork(source?.metadata);
     const child = await deps.createSession({
       id: options.childId,
       title: options.childTitle,
       metadata: {
         parentSessionId: sourceId,
         seedLength: boundary,
+        ...(forkedAttachments ? { attachments: forkedAttachments } : {}),
         ...(branchTitle
           ? {
               titleStage: "manual",

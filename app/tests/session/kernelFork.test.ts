@@ -164,7 +164,17 @@ describe('新内核 fork（W4 对齐 DSH）', () => {
       updatedAt: 1,
       lastActivityAt: 1,
       status: 'active',
-      metadata: {},
+      metadata: {
+        attachments: [
+          {
+            type: 'file',
+            identityKey: 'shared',
+            payload: { path: 'doc.md' },
+            createdAt: 1,
+            updatedAt: 1,
+          },
+        ],
+      },
     } as UnifiedSession;
     let childSession: UnifiedSession | null = null;
     let childEvents: LiriEvent[] = [];
@@ -244,6 +254,13 @@ describe('新内核 fork（W4 对齐 DSH）', () => {
       seedLength: 7,
       titleStage: 'manual',
       titleLocked: true,
+      attachments: [
+        expect.objectContaining({
+          type: 'file',
+          identityKey: 'shared',
+          payload: { path: 'doc.md' },
+        }),
+      ],
     });
     expect(childEvents).toHaveLength(7);
     expect(childEvents.every((e) => e.sessionId === 's-child')).toBe(true);

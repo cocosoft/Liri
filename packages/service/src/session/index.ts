@@ -406,6 +406,7 @@ export {
   upsertSessionAttachment,
   removeSessionAttachment,
   findAttachmentOwnerIds,
+  copySessionAttachmentsForFork,
   type SessionAttachment,
   type SessionAttachmentInput,
   type ListSessionAttachmentsOptions,

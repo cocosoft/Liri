@@ -820,15 +820,28 @@ describe('voice_input transcribeFile（G2/G3/G8）', () => {
     }
   });
 
-  it('存在云端 provider 时 check 明示云端模式（G11）', async () => {
-    const spy = spyOn(STTRegistry, 'getAllProviders').mockReturnValue([
-      { id: 'cloud', type: 'cloud' },
+  it('存在可用云端 provider 时 check 明示云端模式（G11）', async () => {
+    const spy = spyOn(STTRegistry, 'getAvailableProviders').mockResolvedValue([
+      { id: 'cloud', type: 'cloud', isAvailable: async () => true },
     ] as never);
     try {
       const r = await tool.execute({ action: 'check' });
       expect(r.status).toBe('success');
       expect(r.output).toContain('云端');
       expect((r.data as { providerMode?: string }).providerMode).toBe('cloud');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('云端 provider 不可用时 check 仍报本地模式', async () => {
+    const spy = spyOn(STTRegistry, 'getAvailableProviders').mockResolvedValue([
+      { id: 'local', type: 'local', isAvailable: async () => true },
+    ] as never);
+    try {
+      const r = await tool.execute({ action: 'check' });
+      expect(r.status).toBe('success');
+      expect((r.data as { providerMode?: string }).providerMode).toBe('local');
     } finally {
       spy.mockRestore();
     }

@@ -87,6 +87,22 @@ describe('VoiceToolBridge', () => {
     expect(bridge.getActiveTools().size).toBe(0);
   });
 
+  it('clearActiveTools 清空内部活跃调用（不是清空副本）', async () => {
+    const bridge = new VoiceToolBridge(60_000);
+    const delegate: ToolExecutorDelegate = {
+      executeTool: () => new Promise(() => {}),
+      getToolDeclarations: () => [],
+    };
+    bridge.setDelegate(delegate);
+
+    void bridge.onToolCall(createToolCall('call-clear', 'hang', '{}'));
+    await Promise.resolve();
+    expect(bridge.getActiveTools().size).toBe(1);
+
+    bridge.clearActiveTools();
+    expect(bridge.getActiveTools().size).toBe(0);
+  });
+
   it('工具异常触发错误结果回调', async () => {
     const bridge = new VoiceToolBridge();
     const delegate: ToolExecutorDelegate = {

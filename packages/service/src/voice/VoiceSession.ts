@@ -671,7 +671,7 @@ export class VoiceSession {
     this.disconnectAdapter();
     this.clearTimeoutTimer();
     this.eventBus.clear();
-    this.toolBridge.getActiveTools().clear();
+    this.toolBridge.clearActiveTools();
   }
 
   /** 启动会话超时计时器 */

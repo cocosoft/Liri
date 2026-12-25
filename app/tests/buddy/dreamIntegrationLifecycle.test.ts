@@ -92,10 +92,7 @@ describe('梦境/任务集成生命周期（P1-06/P1-07）', () => {
       taskId: 'dup-task',
       taskType: 'video_generation',
     });
-    await waitFor(
-      () => tracker.getTaskStats().taskCompletionCount >= 1,
-      500
-    );
+    await waitFor(() => tracker.getTaskStats().taskCompletionCount >= 1, 500);
     await delay(60);
     bus.publish(SystemEvents.TASK_COMPLETED, {
       taskId: 'dup-task',

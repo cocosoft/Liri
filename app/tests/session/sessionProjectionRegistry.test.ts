@@ -25,7 +25,9 @@ describe('SessionProjectionRegistry 通用投影注册表', () => {
     });
     expect(registry.has('count')).toBe(true);
     expect(registry.list()).toEqual([{ key: 'count', stateVersion: 1 }]);
-    expect(registry.derive<number>('count', [ev(1, 'turn/start', { turn: 1 })])).toBe(1);
+    expect(
+      registry.derive<number>('count', [ev(1, 'turn/start', { turn: 1 })])
+    ).toBe(1);
     expect(() => registry.derive('missing', [])).toThrow();
   });
 
@@ -41,7 +43,11 @@ describe('SessionProjectionRegistry 通用投影注册表', () => {
       registry.register({ key: 'Bad Key', stateVersion: 1, derive: () => 1 })
     ).toThrow();
     expect(() =>
-      registry.register({ key: 'bad-version', stateVersion: 0, derive: () => 1 })
+      registry.register({
+        key: 'bad-version',
+        stateVersion: 0,
+        derive: () => 1,
+      })
     ).toThrow();
   });
 

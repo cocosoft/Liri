@@ -94,8 +94,7 @@ describe('Python 运行时解析', () => {
       env: {},
       platform: 'linux',
       probe: async (p) => ({ available: p === 'python3' }),
-      resolveExecutable: (p) =>
-        p === 'python3' ? '/usr/bin/python3' : null,
+      resolveExecutable: (p) => (p === 'python3' ? '/usr/bin/python3' : null),
     });
     expect(absolute.available).toBe(true);
     expect(absolute.path).toBe('/usr/bin/python3');

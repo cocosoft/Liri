@@ -273,10 +273,7 @@ export class DreamGrowthTracker {
     if (taskId) {
       this.processedTaskIds.push(taskId);
       if (this.processedTaskIds.length > 100) {
-        this.processedTaskIds.splice(
-          0,
-          this.processedTaskIds.length - 100
-        );
+        this.processedTaskIds.splice(0, this.processedTaskIds.length - 100);
       }
     }
     this.taskCompletionCount++;

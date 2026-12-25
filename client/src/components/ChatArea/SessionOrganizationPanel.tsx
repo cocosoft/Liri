@@ -6,6 +6,10 @@ import { useSessionStore } from "../../stores/sessionStore";
 import { useChatStore } from "../../stores/chat";
 import { useChatInspectorStore } from "../../stores/chatInspectorStore";
 import { isSessionMetadataConflictError } from "../../utils/sessionMetadataConflict";
+import {
+  formatTurnMetadataSummary,
+  type TurnMetadataSummary,
+} from "../../utils/turnMetadata";
 
 const logger = createLogger("SessionOrganizationPanel");
 
@@ -80,6 +84,12 @@ export default function SessionOrganizationPanel({
   const [readState, setReadState] = useState<ReadState | null>(null);
   const [lineage, setLineage] = useState<Lineage | null>(null);
   const [stats, setStats] = useState<SessionStatsSummary | null>(null);
+  const [turnOutline, setTurnOutline] = useState<Array<{
+    turnIndex: number;
+    startSeq: number;
+    status: "open" | "settled";
+    metadata?: TurnMetadataSummary;
+  }> | null>(null);
   const [sectionInput, setSectionInput] = useState("");
   const [sectionSaving, setSectionSaving] = useState(false);
   const [sectionRevision, setSectionRevision] = useState(0);
@@ -98,11 +108,12 @@ export default function SessionOrganizationPanel({
     setSectionError(null);
     let cancelled = false;
     void (async () => {
-      const [readOutcome, lineageOutcome, statsOutcome] =
+      const [readOutcome, lineageOutcome, statsOutcome, outlineOutcome] =
         await Promise.allSettled([
           sessionService.getReadState(sessionId),
           sessionService.getLineage(sessionId),
           sessionService.getSessionStats(sessionId),
+          sessionService.getTurnOutline(sessionId, 5),
         ]);
       if (cancelled) return;
       if (readOutcome.status === "fulfilled") {
@@ -129,6 +140,15 @@ export default function SessionOrganizationPanel({
         handleClientError(
           statsOutcome.reason,
           { module: "ui:session-organization", action: "loadStats" },
+          "warn",
+        );
+      }
+      if (outlineOutcome.status === "fulfilled") {
+        setTurnOutline(outlineOutcome.value.turns);
+      } else {
+        handleClientError(
+          outlineOutcome.reason,
+          { module: "ui:session-organization", action: "loadTurnOutline" },
           "warn",
         );
       }
@@ -393,6 +413,30 @@ export default function SessionOrganizationPanel({
           <div className="text-gray-400">加载中…</div>
         )}
       </div>
+
+      {turnOutline && turnOutline.length > 0 && (
+        <div>
+          <div className="font-medium text-gray-700 dark:text-gray-300 mb-1">
+            最近轮次
+          </div>
+          <div className="space-y-1">
+            {turnOutline.map((turn) => {
+              const parts = formatTurnMetadataSummary(turn.metadata);
+              return (
+                <div
+                  key={turn.startSeq}
+                  className="text-[10px] text-gray-500 dark:text-gray-400 flex items-center gap-2"
+                >
+                  <span>
+                    #{turn.turnIndex} {turn.status === "open" ? "进行中" : "已结算"}
+                  </span>
+                  {parts.length > 0 && <span>{parts.join(" · ")}</span>}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <div>
         <div className="font-medium text-gray-700 dark:text-gray-300 mb-1">

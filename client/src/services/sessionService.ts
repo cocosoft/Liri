@@ -375,6 +375,14 @@ export const sessionService = {
       status: "open" | "settled";
       userPreview: string;
       assistantPreview: string;
+      metadata?: {
+        files: string[];
+        agents: string[];
+        attachments: string[];
+        mcpTools: string[];
+        webSearches: number;
+        toolCount: number;
+      };
     }>;
     totalTurns: number;
     lastSeq: number;
@@ -395,6 +403,14 @@ export const sessionService = {
             status: "open" | "settled";
             userPreview: string;
             assistantPreview: string;
+            metadata?: {
+              files: string[];
+              agents: string[];
+              attachments: string[];
+              mcpTools: string[];
+              webSearches: number;
+              toolCount: number;
+            };
           }>;
           totalTurns: number;
           lastSeq: number;

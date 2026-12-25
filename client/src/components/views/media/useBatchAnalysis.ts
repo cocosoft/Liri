@@ -40,6 +40,8 @@ export interface BatchAnalysisEntry {
   type: "image" | "video";
   toolName: "image_analysis" | "video_analysis";
   status: BatchAnalysisStatus;
+  /** 原始媒体 URL（失败项重试使用） */
+  url?: string;
   data?: Record<string, unknown>;
   error?: string;
 }
@@ -112,15 +114,14 @@ export function useBatchAnalysis(
     total: 0,
   });
   const cancelRef = useRef(false);
+  const lastOptionsRef = useRef<BatchAnalysisOptions | undefined>(undefined);
 
   useEffect(() => {
     if (!running) persistEntries(entries);
   }, [entries, running]);
 
-  const run = useCallback(
-    async (items: GalleryItem[], options?: BatchAnalysisOptions) => {
-      if (running || items.length === 0) return;
-      cancelRef.current = false;
+  const analyzeItem = useCallback(
+    async (item: GalleryItem, options?: BatchAnalysisOptions) => {
       const imageAction = options?.imageAction ?? "vision";
       const videoMode = options?.videoMode ?? "summary";
       const videoMaxFrames = Math.max(
@@ -128,6 +129,35 @@ export function useBatchAnalysis(
         Math.min(20, Math.floor(options?.videoMaxFrames ?? 8) || 8),
       );
       const prompt = options?.prompt?.trim();
+      if (item.type === "video") {
+        const fullPath = await resolveMediaAbsolutePath("video", item.url);
+        if (!fullPath) throw new Error(t("media.cannotGetVideoPath"));
+        const result = await analyzeVideo(fullPath, {
+          mode: videoMode,
+          maxFrames: videoMaxFrames,
+          ...(prompt ? { prompt } : {}),
+        });
+        return result as unknown as Record<string, unknown>;
+      }
+      const fullPath = await resolveMediaAbsolutePath("image", item.url);
+      if (!fullPath) throw new Error(t("media.cannotGetImagePath"));
+      const result = await analyzeImage(imageAction, fullPath, {
+        ...(prompt
+          ? { prompt }
+          : imageAction === "vision"
+            ? { prompt: t("media.visionAnalyzePrompt") }
+            : {}),
+      });
+      return result as unknown as Record<string, unknown>;
+    },
+    [t],
+  );
+
+  const run = useCallback(
+    async (items: GalleryItem[], options?: BatchAnalysisOptions) => {
+      if (running || items.length === 0) return;
+      cancelRef.current = false;
+      lastOptionsRef.current = options;
       const selected = items.slice(0, MAX_BATCH_ANALYSIS);
       if (items.length > MAX_BATCH_ANALYSIS) {
         addToast("error", t("media.batchTooMany", { max: MAX_BATCH_ANALYSIS }));
@@ -138,6 +168,7 @@ export function useBatchAnalysis(
         type: item.type,
         toolName: item.type === "video" ? "video_analysis" : "image_analysis",
         status: "pending",
+        url: item.url,
       }));
       setEntries(results.map((entry) => ({ ...entry })));
       setProgress({ done: 0, total: selected.length });
@@ -155,34 +186,7 @@ export function useBatchAnalysis(
           results[idx] = { ...results[idx], status: "running" };
           setEntries(results.map((entry) => ({ ...entry })));
           try {
-            let data: Record<string, unknown>;
-            if (item.type === "video") {
-              const fullPath = await resolveMediaAbsolutePath(
-                "video",
-                item.url,
-              );
-              if (!fullPath) throw new Error(t("media.cannotGetVideoPath"));
-              const result = await analyzeVideo(fullPath, {
-                mode: videoMode,
-                maxFrames: videoMaxFrames,
-                ...(prompt ? { prompt } : {}),
-              });
-              data = result as unknown as Record<string, unknown>;
-            } else {
-              const fullPath = await resolveMediaAbsolutePath(
-                "image",
-                item.url,
-              );
-              if (!fullPath) throw new Error(t("media.cannotGetImagePath"));
-              const result = await analyzeImage(imageAction, fullPath, {
-                ...(prompt
-                  ? { prompt }
-                  : imageAction === "vision"
-                    ? { prompt: t("media.visionAnalyzePrompt") }
-                    : {}),
-              });
-              data = result as unknown as Record<string, unknown>;
-            }
+            const data = await analyzeItem(item, options);
             results[idx] = { ...results[idx], status: "ok", data };
             succeeded += 1;
           } catch (err) {
@@ -233,7 +237,7 @@ export function useBatchAnalysis(
         setRunning(false);
       }
     },
-    [running, addToast, t],
+    [running, addToast, t, analyzeItem],
   );
 
   const close = useCallback(() => setOpen(false), []);
@@ -257,6 +261,51 @@ export function useBatchAnalysis(
     setEntries((prev) => prev.filter((e) => e.id !== id));
   }, []);
 
+  const retryEntry = useCallback(
+    async (id: string) => {
+      if (running) return;
+      const entry = entries.find((e) => e.id === id);
+      if (!entry || entry.status !== "error" || !entry.url) return;
+      setRunning(true);
+      setEntries((prev) =>
+        prev.map((e) =>
+          e.id === id ? { ...e, status: "running", error: undefined } : e,
+        ),
+      );
+      try {
+        const data = await analyzeItem(
+          {
+            id: entry.id,
+            type: entry.type,
+            url: entry.url,
+            alt: entry.label,
+          },
+          lastOptionsRef.current,
+        );
+        setEntries((prev) =>
+          prev.map((e) =>
+            e.id === id ? { ...e, status: "ok", data, error: undefined } : e,
+          ),
+        );
+      } catch (err) {
+        setEntries((prev) =>
+          prev.map((e) =>
+            e.id === id
+              ? {
+                  ...e,
+                  status: "error",
+                  error: err instanceof Error ? err.message : String(err),
+                }
+              : e,
+          ),
+        );
+      } finally {
+        setRunning(false);
+      }
+    },
+    [running, entries, analyzeItem],
+  );
+
   const recordResult = useCallback(
     (
       item: GalleryItem,
@@ -269,6 +318,7 @@ export function useBatchAnalysis(
         type: item.type,
         toolName,
         status: "ok",
+        url: item.url,
         data,
       };
       setEntries((prev) =>
@@ -293,5 +343,6 @@ export function useBatchAnalysis(
     clear,
     recordResult,
     removeResult,
+    retryEntry,
   };
 }

@@ -16,6 +16,7 @@ interface Props {
   onClose: () => void;
   onClear: () => void;
   onCancel: () => void;
+  onRetry: (id: string) => void;
 }
 
 export default function BatchAnalysisModal({
@@ -26,6 +27,7 @@ export default function BatchAnalysisModal({
   onClose,
   onClear,
   onCancel,
+  onRetry,
 }: Props) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
@@ -152,7 +154,18 @@ export default function BatchAnalysisModal({
                 <VisionResultCard data={entry.data} toolName={entry.toolName} />
               )}
               {entry.status === "error" && (
-                <div className="text-xs text-red-500">{entry.error}</div>
+                <div className="flex items-center justify-between gap-2 text-xs text-red-500">
+                  <span className="break-words">{entry.error}</span>
+                  {entry.url && (
+                    <button
+                      onClick={() => onRetry(entry.id)}
+                      disabled={running}
+                      className="shrink-0 text-xs text-blue-500 hover:underline bg-transparent border-0 cursor-pointer disabled:opacity-40"
+                    >
+                      {t("media.batchRetry")}
+                    </button>
+                  )}
+                </div>
               )}
               {(entry.status === "pending" || entry.status === "running") && (
                 <div className="text-xs text-gray-400">

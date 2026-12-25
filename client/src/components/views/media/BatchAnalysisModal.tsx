@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import VisionResultCard from "../../vision/VisionResultCard";
+import { visionResultToText } from "../../vision/visionResultText";
 import type { BatchAnalysisEntry } from "./useBatchAnalysis";
 
 interface Props {
@@ -25,7 +26,38 @@ export default function BatchAnalysisModal({
 }: Props) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
+  const [copiedAll, setCopiedAll] = useState(false);
   if (!open) return null;
+
+  const handleCopyAll = async () => {
+    try {
+      const lines = entries.map((entry, idx) => {
+        const header = `${idx + 1}. ${entry.label} (${entry.type})`;
+        if (entry.status === "ok" && entry.data) {
+          return `${header}\n${visionResultToText(entry.data)}`;
+        }
+        if (entry.status === "error") {
+          return `${header}\n[error] ${entry.error ?? ""}`;
+        }
+        return `${header}\n[${entry.status}]`;
+      });
+      const text = lines.join("\n\n");
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const textarea = document.createElement("textarea");
+        textarea.value = text;
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand("copy");
+        textarea.remove();
+      }
+      setCopiedAll(true);
+      setTimeout(() => setCopiedAll(false), 1500);
+    } catch {
+      // 剪贴板不可用时忽略
+    }
+  };
 
   const normalized = query.trim().toLowerCase();
   const visibleEntries = normalized
@@ -44,6 +76,14 @@ export default function BatchAnalysisModal({
             {t("media.batchAnalysis")} ({progress.done}/{progress.total})
           </h3>
           <div className="flex items-center gap-2">
+            {entries.length > 0 && (
+              <button
+                onClick={handleCopyAll}
+                className="text-xs text-gray-400 hover:text-blue-500 bg-transparent border-0 cursor-pointer"
+              >
+                {copiedAll ? t("image.copied") : t("media.batchCopyAll")}
+              </button>
+            )}
             {!running && entries.length > 0 && (
               <button
                 onClick={() => {

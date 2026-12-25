@@ -50,6 +50,7 @@ const zhWorkspace = {
     voice: "语音",
     model: "模型",
     speed: "语速",
+    rate: "语速（SSML rate）",
     pitch: "音调",
     volume: "音量",
     play: "播放",
@@ -728,6 +729,7 @@ const zhWorkspace = {
     batchSearchPlaceholder: "搜索分析结果…",
     batchNoMatches: "没有匹配的结果",
     batchClear: "清空记录",
+    batchCopyAll: "复制全部",
     lastAnalysisView: "查看上次分析",
     batchStatus: {
       pending: "等待中",

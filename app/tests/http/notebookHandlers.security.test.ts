@@ -644,6 +644,59 @@ describe('笔记并发/快照/回收站（Task 3）', () => {
     expect(readFileSync(mdPath, 'utf8')).toBe('# md-trash');
   });
 
+  it('统一列表包含知识库速记，服务端搜索可命中正文（ipynb/md/速记）', async () => {
+    const note = await createNote('搜索命中笔记', 'alpha NEEDLE body');
+    const quickDir = join(root, 'knowledge', 'quick-notes');
+    mkdirSync(quickDir, { recursive: true });
+    const quickPath = join(quickDir, 'quick.md');
+    writeFileSync(quickPath, '# quick\nquick NEEDLE note', 'utf8');
+    const notesDir = join(root, 'data', 'notebooks');
+    mkdirSync(notesDir, { recursive: true });
+    const mdPath = join(notesDir, 'needle-md.md');
+    writeFileSync(mdPath, '# md\nNEEDLE here', 'utf8');
+
+    const listRes = createRes();
+    await handlers.handleListNotebooks(
+      createReq('GET', '/v1/notebooks'),
+      listRes.res
+    );
+    const listed = (listRes.read().body.notebooks ?? []) as Array<{
+      id: string;
+      path?: string;
+    }>;
+    expect(listed.some((n) => n.path === quickPath)).toBe(true);
+
+    const searchRes = createRes();
+    await handlers.handleSearchNotebooks(
+      createReq('GET', '/v1/notebooks/search?q=needle'),
+      searchRes.res,
+      '/v1/notebooks/search?q=needle'
+    );
+    const searchBody = searchRes.read();
+    expect(searchBody.status).toBe(200);
+    const hits = (searchBody.body.notes ?? []) as Array<{
+      id: string;
+      title: string;
+      snippet?: string;
+    }>;
+    const titles = hits.map((h) => h.title);
+    expect(titles).toContain('搜索命中笔记');
+    expect(titles).toContain('quick');
+    expect(titles).toContain('needle-md');
+    expect(hits.some((h) => h.id === note.id)).toBe(true);
+    for (const hit of hits) {
+      expect(hit.snippet?.toLowerCase()).toContain('needle');
+    }
+
+    const emptyRes = createRes();
+    await handlers.handleSearchNotebooks(
+      createReq('GET', '/v1/notebooks/search?q='),
+      emptyRes.res,
+      '/v1/notebooks/search?q='
+    );
+    expect(emptyRes.read().status).toBe(400);
+  });
+
   it('外部修改 .ipynb 后 GET 能读到最新内容与新 revision', async () => {
     const note = await createNote('外部修改', 'initial');
     expect(note.path).toBeTruthy();

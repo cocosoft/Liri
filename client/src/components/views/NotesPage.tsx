@@ -13,6 +13,7 @@ import {
   notebookService,
   NotebookRequestError,
   type NotebookDetail,
+  type NotebookSearchHit,
   type NotebookSummary,
 } from "../../services/notebookService";
 import { isTauri } from "../../services/tauriProxy";
@@ -80,6 +81,9 @@ export default function NotesPage() {
   const [conflictServerNote, setConflictServerNote] =
     useState<NotebookDetail | null>(null);
   const [draftRecovered, setDraftRecovered] = useState(false);
+  const [searchHits, setSearchHits] = useState<NotebookSearchHit[] | null>(
+    null,
+  );
   const requestSeq = useRef(0);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -282,15 +286,47 @@ export default function NotesPage() {
 
   const activeNote = notes.find((n) => n.id === selectedId);
   const activeIsMarkdown = activeNote?.format === "markdown";
-  const filteredNotes = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return notes;
+
+  useEffect(() => {
+    const q = search.trim();
+    if (!q) {
+      setSearchHits(null);
+      return;
+    }
+    setSearchHits(null);
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      void notebookService
+        .searchNotes(q)
+        .then((hits) => {
+          if (!cancelled) setSearchHits(hits);
+        })
+        .catch((e) => {
+          if (cancelled) return;
+          // 服务端搜索失败时退回本地标题/预览过滤
+          handleClientError(e, {
+            module: "views:NotesPage",
+            action: "search",
+          });
+        });
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [search]);
+
+  const filteredNotes = useMemo<NotebookSearchHit[]>(() => {
+    const rawQuery = search.trim();
+    if (!rawQuery) return notes;
+    if (searchHits) return searchHits;
+    const q = rawQuery.toLowerCase();
     return notes.filter(
       (n) =>
         n.title.toLowerCase().includes(q) ||
         n.preview.toLowerCase().includes(q),
     );
-  }, [notes, search]);
+  }, [notes, search, searchHits]);
 
   const isDirty = editingNew
     ? title.trim().length > 0 || content.trim().length > 0
@@ -641,7 +677,9 @@ export default function NotesPage() {
                     )}
                   </div>
                   <div className="mt-0.5 truncate text-[11px] text-gray-400 dark:text-gray-500">
-                    {note.preview || t("notebookNotes.previewEmpty")}
+                    {note.snippet ||
+                      note.preview ||
+                      t("notebookNotes.previewEmpty")}
                   </div>
                 </button>
               ))

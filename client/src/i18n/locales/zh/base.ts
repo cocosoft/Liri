@@ -725,6 +725,7 @@ const zhBase = {
     exportEmptyHint: "当前会话暂无消息可导出",
     archiveSession: "归档会话",
     unarchiveSession: "取消归档",
+    exportTranscriptRedacted: "导出脱敏转录（JSON）",
     archiveDone: "会话已归档",
     unarchiveDone: "已取消归档",
     archiveFailed: "归档操作失败",

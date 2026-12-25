@@ -149,4 +149,4 @@ const report = await auditor.runAudit();
 
 ## Cron 定时任务
 
-参见 [CronScheduler 文档](./cron-scheduler.md) 和 [定时任务用户指南](../../自动化/cron.md)。
+参见 `CronScheduler` 相关实现（`app/src/tasks` 与 `packages/tasks`）及 `app/docs/自动化/` 下的定时任务文档。

@@ -125,7 +125,6 @@ const TARGET_FILES = [
   "src/components/chat/ContextWatermark.tsx",
   "src/components/Terminal/XTermPanel.tsx",
   "src/components/views/DAGView.tsx",
-  "src/components/views/ViewRouter.tsx",
   "src/components/views/media/MasonryGallery.tsx",
   "src/components/views/office/CenterPanel.tsx",
   "src/components/views/office/CreateDocModal.tsx",

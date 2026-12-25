@@ -1002,6 +1002,23 @@ async function launchDaemon(options: LaunchOptions): Promise<void> {
   // 汇总中不含这两项，属已知口径差异。
   await reportBootCompletion();
 
+  // 2026-12-25：非阻塞预热跨会话搜索持久化索引（失败不影响常驻/只读路径）
+  void (async () => {
+    try {
+      const { prewarmSessionEventSearchCache } = await import(
+        './infrastructure/http/handlers/session-event-search-prewarm.js'
+      );
+      logger.info('会话事件搜索缓存预热开始');
+      const report = await prewarmSessionEventSearchCache();
+      logger.info('会话事件搜索缓存预热完成', { ...report });
+    } catch (err) {
+      // @ignore-catch — 预热属派生缓存旁路，失败不影响会话事实源与常驻
+      logger.warn('会话事件搜索缓存预热失败（非关键）', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  })();
+
   // 永远挂住直到 SIGINT/SIGTERM
   logger.info('DAEMON 模式常驻：等待信号退出（SIGINT/SIGTERM）');
   await new Promise<void>((resolve) => {

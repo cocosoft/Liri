@@ -362,6 +362,13 @@ export {
   type GlobalSessionEventPage,
 } from "./kernel/SessionGlobalEventSearch.js";
 export {
+  prewarmSessionEventSearchIndexes,
+  type PrewarmCoreApiPort,
+  type PrewarmSessionSummary,
+  type SessionEventSearchPrewarmOptions,
+  type SessionEventSearchPrewarmReport,
+} from "./kernel/SessionEventSearchPrewarm.js";
+export {
   SESSION_FORMAT_V1_TO_V2,
   SESSION_FORMAT_V2_GENERATION,
   SESSION_FORMAT_V2_MIGRATIONS,

@@ -469,6 +469,22 @@
       "types": "./src/knowledge/schema/schemaValidator.ts",
       "import": "./src/knowledge/schema/schemaValidator.ts"
     },
+    "./search/routerMerge": {
+      "types": "./src/knowledge/search/routerMerge.ts",
+      "import": "./src/knowledge/search/routerMerge.ts"
+    },
+    "./search/routerMerge.js": {
+      "types": "./src/knowledge/search/routerMerge.ts",
+      "import": "./src/knowledge/search/routerMerge.ts"
+    },
+    "./search/routerText": {
+      "types": "./src/knowledge/search/routerText.ts",
+      "import": "./src/knowledge/search/routerText.ts"
+    },
+    "./search/routerText.js": {
+      "types": "./src/knowledge/search/routerText.ts",
+      "import": "./src/knowledge/search/routerText.ts"
+    },
     "./search/SearchCache": {
       "types": "./src/knowledge/search/SearchCache.ts",
       "import": "./src/knowledge/search/SearchCache.ts"

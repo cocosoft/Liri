@@ -45,7 +45,12 @@ import { getOTelTracing } from '@openliri/infra/monitoring/otel/OTelTracing';
 import type { SemanticStore } from './semantic/store';
 import type { IVectorStore } from './semantic/IVectorStore';
 import type { RerankService } from './RerankService';
-import { COMMON_STOP_WORDS } from './stopwords';
+import {
+  tokenizeText,
+  extractSnippet,
+  findFirstMatchLine,
+} from './search/routerText';
+import { mergeRrfResults } from './search/routerMerge';
 import type { EventBus } from '@openliri/kernel';
 import type { KnowledgeGraph } from './graph/KnowledgeGraph';
 import {
@@ -63,7 +68,6 @@ import {
   KNOWLEDGE_SEARCH_CACHE_TTL_MS,
 } from './defaults';
 import { SearchCache } from './search/SearchCache';
-import { reciprocalRankFusion, rrfMaxScore } from '@openliri/infra/utils/rrf';
 
 const logger = getLogger('knowledge:router');
 
@@ -303,7 +307,7 @@ export class KnowledgeRouter implements IKnowledgeSearch {
       this.titleIndex.set(doc.title.toLowerCase(), doc);
 
       const truncatedContent = doc.content.slice(0, INDEX_CONTENT_MAX_LEN);
-      const tokens = this.tokenize(doc.title + ' ' + truncatedContent);
+      const tokens = tokenizeText(doc.title + ' ' + truncatedContent);
       for (const token of tokens) {
         const set = this.tokenIndex.get(token);
         if (set) {
@@ -491,7 +495,7 @@ export class KnowledgeRouter implements IKnowledgeSearch {
       const doc = this.docs[i]!;
       this.titleIndex.set(doc.title.toLowerCase(), doc);
       const truncatedContent = doc.content.slice(0, INDEX_CONTENT_MAX_LEN);
-      const tokens = this.tokenize(doc.title + ' ' + truncatedContent);
+      const tokens = tokenizeText(doc.title + ' ' + truncatedContent);
       for (const token of tokens) {
         const set = this.tokenIndex.get(token);
         if (set) {
@@ -501,49 +505,6 @@ export class KnowledgeRouter implements IKnowledgeSearch {
         }
       }
     }
-  }
-
-  /** 分词 */
-  private tokenize(text: string): string[] {
-    return text
-      .toLowerCase()
-      .split(/[\s,，。、；：（）()\[\]【】{}""''「」『』《》\/\\\-]+/)
-      .filter((t) => t.length > 1)
-      .filter((t) => !COMMON_STOP_WORDS.has(t));
-  }
-
-  /** 提取匹配片段 */
-  private extractSnippet(
-    content: string,
-    queryTokens: string[],
-    maxLen: number = 120
-  ): string {
-    const lines = content.split('\n');
-    for (let i = 0; i < lines.length; i++) {
-      const lower = lines[i].toLowerCase();
-      if (queryTokens.some((t) => lower.includes(t))) {
-        let snippet = lines[i].trim();
-        if (snippet.length > maxLen) {
-          snippet = snippet.slice(0, maxLen) + '...';
-        }
-        return snippet;
-      }
-    }
-    const firstLine = lines.find((l) => l.trim().length > 0);
-    return firstLine ? firstLine.trim().slice(0, maxLen) : '';
-  }
-
-  /** B10：定位正文中首个命中查询词的行号（1 起）；无正文命中返回 undefined */
-  private findFirstMatchLine(
-    content: string,
-    queryTokens: string[]
-  ): number | undefined {
-    const lines = content.split('\n');
-    for (let i = 0; i < lines.length; i++) {
-      const lower = lines[i]!.toLowerCase();
-      if (queryTokens.some((t) => lower.includes(t))) return i + 1;
-    }
-    return undefined;
   }
 
   /**
@@ -610,7 +571,7 @@ export class KnowledgeRouter implements IKnowledgeSearch {
     minScore: number,
     options?: KnowledgeRouterOptions
   ): KnowledgeRoute[] {
-    const queryTokens = this.tokenize(query);
+    const queryTokens = tokenizeText(query);
     const lowerQuery = query.toLowerCase();
 
     if (queryTokens.length === 0) {
@@ -728,13 +689,13 @@ export class KnowledgeRouter implements IKnowledgeSearch {
       if (bestScore > 0 && bestScore >= minScore) {
         // B10：回填首个命中行的行号（正文命中时）——keyword 命中自此可
         // 行级定位/富化（此前落 #L1-L1 兜底，enrichContext 查不到任何块）
-        const matchedLine = this.findFirstMatchLine(doc.content, queryTokens);
+        const matchedLine = findFirstMatchLine(doc.content, queryTokens);
         results.push({
           docPath: doc.docPath,
           title: doc.title,
           score: Math.round(bestScore * 100) / 100,
           category: doc.category,
-          snippet: this.extractSnippet(doc.content, queryTokens),
+          snippet: extractSnippet(doc.content, queryTokens),
           matchType: bestMatchType,
           isKnowledgeDoc: doc.isKnowledgeDoc,
           tags: doc.tags,
@@ -845,66 +806,6 @@ export class KnowledgeRouter implements IKnowledgeSearch {
   }
 
   /**
-   * RRF 合并关键词与语义结果
-   *
-   * 真 RRF（Reciprocal Rank Fusion）：`score(d) = kw / (k + rank_kw(d) + 1) +
-   * sm / (k + rank_sm(d) + 1)`，`k=60`。RRF 对排名敏感而非绝对值，更适合异质评分
-   * （关键词是启发式分数，语义是余弦相似度）。
-   *
-   * 零拷贝：融合阶段只累计引用，`maxResults` 截断后才物化（对象分配量 O(N)→O(K)）。
-   * 同键（docPath）命中两路时，`item` 取语义路（`prefer: 'last'`）——与旧实现
-   * 「语义 snippet 覆盖关键词」的可见行为一致。
-   *
-   * **值域契约（2026-10-10 收敛）**：原始 RRF 和的上界是「各路均 `rank=0`」的
-   * `Σw/(k+1)`（缺省 `k=60`、`w=[0.4,0.6]` ⇒ `1/61`），直接输出会被下游百分比/
-   * 配色压成 `0.00~0.02` 三档；故此处除以该上界，把对外分还原到 `(0, 1]`（保序）。
-   *
-   * **matchType 契约（2026-10-10 收敛）**：同 `docPath` 同时被关键词路与语义路召回
-   * ⇒ 标记 `'hybrid'`；仅单路召回时保留该路的原始 `matchType`。
-   */
-  private mergeResults(
-    keywordResults: KnowledgeRoute[],
-    semanticResults: KnowledgeRoute[],
-    maxResults: number
-  ): KnowledgeRoute[] {
-    const { keywordWeight, semanticWeight } = this.hybridConfig;
-    const entries = reciprocalRankFusion({
-      lists: [keywordResults, semanticResults],
-      keyOf: (r) => r.docPath,
-      weights: [keywordWeight, semanticWeight],
-      prefer: 'last',
-    });
-
-    // 重叠命中判定：`prefer:'last'` 下 item 取自语义路，需显式覆盖否则会被记成 semantic
-    const keywordKeys = new Set(keywordResults.map((r) => r.docPath));
-    const semanticKeys = new Set(semanticResults.map((r) => r.docPath));
-
-    // 上界非正（权重全 ≤ 0）时不归一化，避免 0 除产生 NaN
-    const maxTheoretical = rrfMaxScore([keywordWeight, semanticWeight]);
-    const normalize = (raw: number): number =>
-      maxTheoretical > 0 ? raw / maxTheoretical : raw;
-
-    // 并列打破：score → isKnowledgeDoc → docPath
-    // （RRF 已保证 score 降序 + key(docPath) 升序，此处仅补 isKnowledgeDoc 一层）
-    entries.sort((a, b) => {
-      if (b.score !== a.score) return b.score - a.score;
-      if (a.item.isKnowledgeDoc !== b.item.isKnowledgeDoc) {
-        return a.item.isKnowledgeDoc ? -1 : 1;
-      }
-      return 0;
-    });
-
-    return entries.slice(0, maxResults).map((e) => ({
-      ...e.item,
-      score: Math.round(normalize(e.score) * 10000) / 10000,
-      matchType:
-        keywordKeys.has(e.key) && semanticKeys.has(e.key)
-          ? 'hybrid'
-          : e.item.matchType,
-    }));
-  }
-
-  /**
    * 双通道混合搜索
    *
    * 同时执行关键词搜索和语义搜索，使用 RRF 合并排序。
@@ -1004,7 +905,7 @@ export class KnowledgeRouter implements IKnowledgeSearch {
         .catch(() => {});
 
       let merged = this.filterRoutes(
-        this.mergeResults(keywordResults, semanticResults, fetchCount),
+        mergeRrfResults(keywordResults, semanticResults, fetchCount, this.hybridConfig),
         options
       );
 
@@ -1097,8 +998,8 @@ export class KnowledgeRouter implements IKnowledgeSearch {
     const DEFAULT_EDGE_WEIGHT = 0.3;
 
     try {
-      const entityCandidates = this.tokenize(query)
-        .filter((t) => t.length >= 2 && !COMMON_STOP_WORDS.has(t))
+      const entityCandidates = tokenizeText(query)
+        .filter((t) => t.length >= 2)
         .slice(0, 5);
 
       if (entityCandidates.length === 0) return [];
@@ -1146,7 +1047,7 @@ export class KnowledgeRouter implements IKnowledgeSearch {
               title: doc.title,
               score: weight,
               category: doc.category,
-              snippet: this.extractSnippet(doc.content, [entityLower]),
+              snippet: extractSnippet(doc.content, [entityLower]),
               matchType: 'semantic',
               isKnowledgeDoc: doc.isKnowledgeDoc,
               tags: doc.tags,

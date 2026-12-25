@@ -18,6 +18,7 @@ import {
   writeFile,
 } from 'fs/promises';
 import { randomIdSuffix } from '@openliri/infra/utils/common';
+import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import {
   isPathWithin,
   resolveDataSubDir,
@@ -46,13 +47,19 @@ const externalMdGrantTtlMs = DEFAULT_EXTERNAL_MD_GRANT_TTL_MS;
 const externalMarkdownGrants = new Map<string, number>();
 
 /** 结构化的 Markdown 笔记错误（携带 HTTP 状态，避免按错误文案正则判态） */
-class MarkdownNoteError extends Error {
-  constructor(
-    message: string,
-    readonly status: number
-  ) {
-    super(message);
+class MarkdownNoteError extends AppError {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    const category =
+      status === 403
+        ? ErrorCategory.PERMISSION
+        : status === 404
+          ? ErrorCategory.DATA
+          : ErrorCategory.VALIDATION;
+    super(message, category, ErrorSeverity.LOW, String(status));
     this.name = 'MarkdownNoteError';
+    this.status = status;
   }
 }
 

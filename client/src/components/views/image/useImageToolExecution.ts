@@ -186,6 +186,7 @@ export function useImageToolExecution(gallery: GalleryAPI) {
         const uploaded = await fileService.upload(file);
         const result = await analyzeImage("pdf", uploaded.path, {
           page: requestedPage,
+          prompt: t("image.pdfDefaultPrompt"),
         });
         setAnalysisResult(result);
         setSuccess(t("image.pdfAnalysisComplete", { page: requestedPage }));

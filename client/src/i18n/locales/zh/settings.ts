@@ -1406,6 +1406,8 @@ const zhSettings = {
     pickFromGallery: "从图库选择",
     analyzePdf: "分析 PDF",
     pdfPage: "页码",
+    pdfDefaultPrompt:
+      "请识别并提取这一页中的所有文字，并简要描述页面内容（如为扫描件请重点做 OCR）。",
     pdfAnalysisComplete: "PDF 第 {{page}} 页分析完成",
     invalidPdfFile: "仅支持 PDF 文件",
     pdfTooLarge: "PDF 大小超过 10MB 限制",

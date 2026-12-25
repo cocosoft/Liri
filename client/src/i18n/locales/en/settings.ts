@@ -1468,6 +1468,8 @@ const enSettings = {
     pickFromGallery: "Pick from gallery",
     analyzePdf: "Analyze PDF",
     pdfPage: "Page",
+    pdfDefaultPrompt:
+      "Extract all text from this page and briefly describe its content (focus on OCR for scanned pages).",
     pdfAnalysisComplete: "PDF page {{page}} analysis complete",
     invalidPdfFile: "Only PDF files are supported",
     pdfTooLarge: "PDF exceeds the 10MB limit",

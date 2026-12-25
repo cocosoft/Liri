@@ -5,7 +5,15 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 export type MediaImageAnalysisAction =
-  "vision" | "ocr" | "full" | "objects" | "metadata" | "colors" | "content";
+  | "vision"
+  | "ocr"
+  | "full"
+  | "objects"
+  | "metadata"
+  | "colors"
+  | "content"
+  | "segment"
+  | "depth";
 
 export interface ImageAnalysisOptions {
   action: MediaImageAnalysisAction;
@@ -20,6 +28,8 @@ const ACTIONS: MediaImageAnalysisAction[] = [
   "metadata",
   "colors",
   "content",
+  "segment",
+  "depth",
 ];
 
 interface Props {

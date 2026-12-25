@@ -51,6 +51,11 @@ const DOCX_ACTIONS: EditActionDef[] = [
     labelDefault: "插入分页符（正文末尾）",
   },
   {
+    key: "mergeTableCells",
+    labelKey: "office.editActMergeTableCells",
+    labelDefault: "合并/取消合并表格单元格（说明表格序号、行、列与范围）",
+  },
+  {
     key: "pageSetup",
     labelKey: "office.editActPageSetup",
     labelDefault: "页面设置（纸张、方向、页边距）",

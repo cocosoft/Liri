@@ -20,6 +20,9 @@ interface SessionContextMenuProps {
   onTogglePin: (sessionId: string) => void;
   onCompact?: (sessionId: string) => void;
   onShowDetail?: (sessionId: string) => void;
+  /** 2026-12-25：归档/取消归档 */
+  isArchived?: boolean;
+  onToggleArchive?: (sessionId: string) => void;
 }
 
 function SessionContextMenu({
@@ -33,6 +36,8 @@ function SessionContextMenu({
   onTogglePin,
   onCompact,
   onShowDetail,
+  isArchived = false,
+  onToggleArchive,
 }: SessionContextMenuProps) {
   const { t } = useTranslation();
   // P3-6 修复：菜单位置按实际尺寸钳制到视口内——原实现直接 style={{left:x,top:y}}，
@@ -100,6 +105,17 @@ function SessionContextMenu({
           className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
         >
           🗜️ {t("chat.compactSession", "压缩会话")}
+        </button>
+      )}
+      {onToggleArchive && (
+        <button
+          onClick={() => onToggleArchive(sessionId)}
+          className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+        >
+          🗂️{" "}
+          {isArchived
+            ? t("chat.unarchiveSession", "取消归档")
+            : t("chat.archiveSession", "归档会话")}
         </button>
       )}
       <button

@@ -1216,10 +1216,30 @@ data: {"type":"done","result":{...}}
 
 ---
 
+## §3.34 会话系统升级接口（2026-12-25）
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/v1/sessions/{id}/observation` | 会话读取切面 opening 快照：`{ observation, liveTurnSnapshot }`；返回 `generation/lastSeq/eventCount/eventRevision/summary/surface`；不存在/非内核承载返回 404 |
+| GET | `/v1/sessions/{id}/turn-outline?limit=N` | 全日志轮次轮廓：`{ turns, totalTurns, lastSeq, eventRevision, hasMore }`；`turns[]` 含 `turnIndex/turnId?/startSeq/endSeq/status/userPreview/assistantPreview`（排除注入/tool 内容，未结算轮无 assistant 预览） |
+| GET | `/v1/sessions/{id}/events/search?q=&types=&kinds=&limit=&cursor=` | 全日志结构化事件搜索：`{ hits[], total, nextCursor?, eventRevision }`；`q` 必填、`limit` 1–100（默认 20）、`kinds` 支持 `message/tool`；每条命中含精确 `seq/type/time/snippet/score` |
+| GET | `/v1/sessions/{id}/stats` | 全日志统计（不再 100k 截断）；在既有字段基础上返回 `turns/toolCalls/steps/llmRequests/llmWallMs/toolWallMs/firstTokenMs?/decodeMs?/lastSeq` |
+| GET | `/v1/sessions/{id}/read-state` | `{ sessionId, lastReadSeq, lastReadAt?, lastSeq, hasUnread }` |
+| POST | `/v1/sessions/{id}/read-state` | body `{ lastReadSeq? }`；缺省取当前 `lastSeq`；只允许 `0..lastSeq` 且单调前进，回退/非法返回 400 |
+| POST | `/v1/sessions/{id}/archive` | 写 `archivedAt`；不删除事件/子会话；`GET /v1/sessions` 默认排除已归档，`?includeArchived=true` 返回全部 |
+| POST | `/v1/sessions/{id}/unarchive` | 清除归档标记 |
+| GET | `/v1/sessions/{id}/lineage` | `{ sessionId, parentSessionId?, seedLength?, ancestors[], children[] }` |
+| POST | `/v1/sessions/{id}/steer` | 有活跃 loop 即时注入；无活跃 loop 时持久化 queued 事件并返回 `202 { queued: true, sessionId, inputId }`；支持 `idempotencyKey` |
+| GET | `/v1/sessions/{id}/input-queue` | `{ items: queued[], eventRevision? }` |
+| DELETE | `/v1/sessions/{id}/steer/{inputId}` | 取消 queued 输入（追加 canceled 事件）；已处理/已取消返回 409 |
+
+---
+
 ## §7 版本历史
 
 | 版本 | 日期 | 变更 |
 |------|------|------|
+| 2.12.0 | 2026-12-25 | 新增 §3.34 会话系统升级接口（observation / turn-outline / events/search / 全日志 stats / read-state / archive / lineage / 持久化输入队列）|
 | 2.11.0 | 2026-10-08 | 新增 §3.33 **VFS 挂载管理**（`GET`/`PUT /v1/vfs/mounts`，用户可配置挂载面）+ §4 新增 `vfsService` 映射 —— 承接 Spec `ai-vfs-user-mountable.md` §8（前端管理面） |
 | 2.10.0 | 2026-10-07 | §3.29.1 补 **`POST /v1/patterns/export`**（静态目录快照导出 ⇒ `~/.pyapp/data/reports/pattern_catalog.json`，返回 `{path, entryCount}`）；`GET /v1/patterns` 响应增 **`reachable` / `unreachableReason?` / `featureGate?`**（触发可达性，与 `status` 正交）+ 新增 session 事件 **`pattern/decision`**（模式决策轨迹，log-only） |
 | 2.9.0 | 2026-10-07 | §3.8.2 **A2A v1.0 标准绑定（T4 批次 A–D）**：新增 **`POST /v1/a2a/rpc`**（JSON-RPC 2.0 单入口：11 操作 + v0.3 别名 + 能力门控 `-32003`/`-32004` + `A2A-Version` 校验 `-32009` + **SSE 流式** `SendStreamingMessage`/`SubscribeToTask`）；卡片改为 **v1.0 形状**（`supportedInterfaces[]` 承载端点/绑定/版本，**移除顶层 `url`/`protocolVersion`**）、`capabilities.streaming` 翻 **`true`** |

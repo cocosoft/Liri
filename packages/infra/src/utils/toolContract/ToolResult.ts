@@ -209,7 +209,7 @@ export function isAwaitingApprovalPayload(
   payload: unknown,
   depth = 0,
 ): boolean {
-  if (depth > 4 || payload == null) return false;
+  if (depth > 8 || payload == null) return false;
   let value: unknown = payload;
   if (typeof value === "string") {
     const trimmed = value.trim();

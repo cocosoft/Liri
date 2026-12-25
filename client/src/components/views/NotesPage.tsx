@@ -660,6 +660,26 @@ export default function NotesPage() {
     }
   };
 
+  const handleClearTrash = async () => {
+    if (panelBusy) return;
+    if (!window.confirm(t("notebookNotes.confirmClearTrash"))) return;
+    setPanelBusy(true);
+    setError(null);
+    try {
+      await notebookService.purgeTrash();
+      setTrashItems([]);
+      toastInfo(t("notebookNotes.trashCleared"));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      handleClientError(e, {
+        module: "views:NotesPage",
+        action: "clearTrash",
+      });
+    } finally {
+      setPanelBusy(false);
+    }
+  };
+
   const handleRestoreTrash = async (trashId: string) => {
     if (panelBusy) return;
     setPanelBusy(true);
@@ -1403,7 +1423,17 @@ export default function NotesPage() {
                 ))
               )}
             </div>
-            <div className="flex justify-end border-t border-gray-200 px-4 py-3 dark:border-gray-700">
+            <div className="flex items-center justify-end gap-2 border-t border-gray-200 px-4 py-3 dark:border-gray-700">
+              {trashItems.length > 0 && (
+                <button
+                  onClick={() => void handleClearTrash()}
+                  disabled={panelBusy}
+                  data-testid="notes-trash-clear"
+                  className="rounded-lg px-3 py-1.5 text-sm text-red-600 transition-colors hover:bg-red-50 disabled:opacity-50 dark:text-red-400 dark:hover:bg-red-900/20"
+                >
+                  {t("notebookNotes.clearTrash")}
+                </button>
+              )}
               <button
                 onClick={() => setTrashItems(null)}
                 className="rounded-lg px-3 py-1.5 text-sm text-gray-600 transition-colors hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"

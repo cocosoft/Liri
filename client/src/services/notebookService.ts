@@ -213,6 +213,16 @@ export const notebookService = {
     return unwrap(res, "NOTEBOOK_TRASH_LIST").trash;
   },
 
+  purgeTrash: async (
+    trashId?: string,
+  ): Promise<{ success: boolean; purged?: number }> => {
+    const url = trashId
+      ? `${ENDPOINTS.notebooks.trash}/${encodeURIComponent(trashId)}`
+      : ENDPOINTS.notebooks.trash;
+    const res = await http.delete<{ success: boolean; purged?: number }>(url);
+    return unwrap(res, "NOTEBOOK_TRASH_PURGE");
+  },
+
   restoreTrash: async (
     trashId: string,
   ): Promise<{ success: boolean; notebook?: NotebookDetail }> => {

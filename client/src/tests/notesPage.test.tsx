@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   restoreSnapshot: vi.fn(),
   listTrash: vi.fn(),
   restoreTrash: vi.fn(),
+  purgeTrash: vi.fn(),
   renameNote: vi.fn(),
   moveNote: vi.fn(),
 }));

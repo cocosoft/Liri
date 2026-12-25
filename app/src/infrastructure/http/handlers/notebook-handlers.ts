@@ -73,6 +73,7 @@ interface NoteAuditEntry {
     | 'delete'
     | 'rename'
     | 'move'
+    | 'purge-trash'
     | 'conflict'
     | 'restore-snapshot'
     | 'restore-trash';
@@ -1757,6 +1758,53 @@ export async function handleListNotebookTrash(
     writeJson(res, 200, { trash: await listTrashItems() });
   } catch (err) {
     sendError(res, err);
+  }
+}
+
+/** 永久删除回收站条目（指定 trashId 或清空回收站） */
+export async function handlePurgeNotebookTrash(
+  _req: http.IncomingMessage,
+  res: http.ServerResponse,
+  trashId?: string
+): Promise<void> {
+  try {
+    if (trashId !== undefined) {
+      if (!SAFE_ID_PATTERN.test(trashId)) {
+        throw new MarkdownNoteError('Invalid trashId', 400);
+      }
+      const meta = await readTrashItem(trashId);
+      if (existsSync(meta.trashFilePath)) await unlink(meta.trashFilePath);
+      if (existsSync(trashMetaPath(trashId))) {
+        await unlink(trashMetaPath(trashId));
+      }
+      await appendNoteAudit({
+        timestamp: Date.now(),
+        action: 'purge-trash',
+        target: {
+          id: meta.notebookId,
+          title: meta.title,
+          path: meta.originalPath,
+          format: meta.format,
+        },
+        result: 'success',
+      });
+      writeJson(res, 200, { success: true });
+      return;
+    }
+    const items = await listTrashItems();
+    for (const meta of items) {
+      try {
+        if (existsSync(meta.trashFilePath)) await unlink(meta.trashFilePath);
+        if (existsSync(trashMetaPath(meta.trashId))) {
+          await unlink(trashMetaPath(meta.trashId));
+        }
+      } catch {
+        // @ignore-catch — 单条清理失败不阻断其余条目
+      }
+    }
+    writeJson(res, 200, { success: true, purged: items.length });
+  } catch (err) {
+    sendError(res, err, markdownErrorStatus(err));
   }
 }
 

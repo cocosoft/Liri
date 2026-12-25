@@ -451,6 +451,7 @@ export const ENDPOINTS = {
     export: "/v1/doc/export",
     print: "/v1/doc/print",
     undo: "/v1/doc/undo",
+    edit: "/v1/doc/edit",
     history: "/v1/doc/history",
     rename: "/v1/doc/rename",
     delete: "/v1/doc/delete",

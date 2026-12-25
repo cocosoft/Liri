@@ -15,6 +15,7 @@ import AudioPlayResult from "./AudioPlayResult";
 import AnalysisResultCard from "../../vision/analysis/AnalysisResultCard";
 import VideoAnalysisResult from "../../vision/analysis/VideoAnalysisResult";
 import BrowserVisionResult from "../../vision/analysis/BrowserVisionResult";
+import ComputerScreenshotResult from "../../vision/analysis/ComputerScreenshotResult";
 
 interface Props {
   toolCall: ToolCall;
@@ -109,6 +110,10 @@ export default function ImageToolResult({ toolCall }: Props) {
       return <VideoAnalysisResult data={data as Record<string, unknown>} />;
     case "browser_vision":
       return <BrowserVisionResult data={data as Record<string, unknown>} />;
+    case "computer_use":
+      return (
+        <ComputerScreenshotResult data={data as Record<string, unknown>} />
+      );
     case "canvas":
       return <CanvasResultView data={data as Record<string, unknown>} />;
     case "image":

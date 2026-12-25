@@ -47,6 +47,7 @@ describe('TTSTool.save', () => {
     expect(synthSpy).toHaveBeenCalled();
     const call = synthSpy.mock.calls[0] as unknown[];
     expect(call[0]).toBe('hello');
+    expect(call[1]).toBe('mp3');
     expect(call[2]).toEqual({
       voice: 'zh-CN-YunxiNeural',
       speed: 1.5,

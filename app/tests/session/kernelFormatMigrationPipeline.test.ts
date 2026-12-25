@@ -36,7 +36,7 @@ afterEach(() => {
 });
 
 async function writeV1(root: string) {
-  const port = new JsonlSessionPersistence(join(root, 'kernel'));
+  const port = new JsonlSessionPersistence(join(root, 'kernel'), { currentGeneration: 1 });
   const writer = await port.openForWrite('s-fmt');
   await writer.append({
     type: 'turn/start',
@@ -137,7 +137,7 @@ describe('Task 19 迁移管线与 manifest', () => {
   test('manifest：无 manifest 兼容，有效通过，篡改校验失败', async () => {
     const root = newRoot();
     const sessionDir = await writeV1(root);
-    const port = new JsonlSessionPersistence(join(root, 'kernel'));
+    const port = new JsonlSessionPersistence(join(root, 'kernel'), { currentGeneration: 1 });
     const baseline = await port.verifyFormat('s-fmt');
     expect(baseline.eventCount).toBe(3);
     expect(baseline.lastSeq).toBe(3);

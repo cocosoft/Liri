@@ -146,7 +146,7 @@ describe('格式 v2 迁移与回滚演练', () => {
     expect(v2Lines.map((e) => e.seq)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
     expect(v2Lines.every((e) => e.schemaVersion === 1)).toBe(true);
 
-    const v1Port = new JsonlSessionPersistence(root);
+    const v1Port = new JsonlSessionPersistence(root, { currentGeneration: 1 });
     await expect(v1Port.openReadOnly('s-golden')).rejects.toBeDefined();
   });
 

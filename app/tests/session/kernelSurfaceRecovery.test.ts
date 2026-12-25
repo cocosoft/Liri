@@ -303,7 +303,7 @@ describe('只读恢复规划与写句柄应用（P2）', () => {
     });
     await writer.close();
 
-    const target = join(root, 's_s-recover', 'events.jsonl');
+    const target = join(root, 's_s-recover', 'events.v2.jsonl');
     const before = await Bun.file(target).text();
 
     // 只读扫描不写盘

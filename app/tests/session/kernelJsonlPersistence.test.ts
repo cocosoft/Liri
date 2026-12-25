@@ -7,7 +7,8 @@ import { runSessionPersistenceContractSuite } from './contracts/sessionPersisten
 
 runSessionPersistenceContractSuite({
   name: 'JsonlSessionPersistence (kernel v1)',
-  create: (rootDir) => new JsonlSessionPersistence(rootDir),
+  create: (rootDir) =>
+      new JsonlSessionPersistence(rootDir, { currentGeneration: 1 }),
   eventsFile: (rootDir, sessionId) =>
     join(rootDir, `s_${encodeURIComponent(sessionId)}`, 'events.jsonl'),
   formatFile: (rootDir, sessionId) =>

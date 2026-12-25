@@ -43,7 +43,7 @@ async function writeV1(root: string): Promise<{
   port: JsonlSessionPersistence;
   sessionDir: string;
 }> {
-  const port = new JsonlSessionPersistence(join(root, 'kernel'));
+  const port = new JsonlSessionPersistence(join(root, 'kernel'), { currentGeneration: 1 });
   const writer = await port.openForWrite('s-fmt');
   await writer.append({
     type: 'turn/start',
@@ -181,7 +181,7 @@ describe('内核格式代际迁移与回退（T8）', () => {
       .split('\n')
       .filter((l) => l.trim().length > 0);
     writeFileSync(eventsPath, `${lines[0]}\n${lines[2]}\n`, 'utf-8');
-    const port = new JsonlSessionPersistence(join(root, 'kernel'));
+    const port = new JsonlSessionPersistence(join(root, 'kernel'), { currentGeneration: 1 });
     await expect(port.verifyFormat('s-fmt')).rejects.toThrow();
     await expect(port.openForWrite('s-fmt')).rejects.toThrow();
     const reader = await port.openReadOnly('s-fmt');
@@ -228,7 +228,8 @@ describe('内核格式代际迁移与回退（T8）', () => {
     expect(verified.command).toBe('verify');
     if (verified.command === 'verify') {
       expect(verified.verify.storedGeneration).toBe(1);
-      expect(verified.verify.currentFileExists).toBe(true);
+      // 默认已切 v2；只读 verify 不落盘 ⇒ 当前代目标文件尚未写出
+      expect(verified.verify.currentFileExists).toBe(false);
       expect(verified.verify.lastSeq).toBe(3);
       expect(verified.verify.eventCount).toBe(3);
     }

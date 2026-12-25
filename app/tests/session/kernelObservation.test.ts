@@ -66,12 +66,12 @@ describe('Task 13 SessionObservation', () => {
     });
     const first = await runtime.observe('s-obs');
     expect(first.sessionId).toBe('s-obs');
-    expect(first.generation).toBe(1);
+    expect(first.generation).toBe(2);
     expect(first.lastSeq).toBe(2);
     expect(first.eventCount).toBe(2);
     expect(first.summary.messageCount).toBe(1);
     expect(first.surface.messages.map((m) => m.id)).toEqual(['u1']);
-    expect(first.eventRevision).toBe('1:2:2');
+    expect(first.eventRevision).toBe('2:2:2');
     expect(existsSync(snapshotPathForSession(kernelRoot, 's-obs'))).toBe(true);
 
     const second = await runtime.observe('s-obs');

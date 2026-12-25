@@ -213,7 +213,7 @@ describe('会话内核维护命令入口（P3）', () => {
       expect(report.status.unreadableSessions).toBe(0);
       expect(report.status.totalEvents).toBeGreaterThan(0);
       expect(report.status.totalMessages).toBe(4);
-      expect(report.status.generations['1']).toBe(2);
+      expect(report.status.generations['2']).toBe(2);
       expect(report.status.policy?.mode).toBe('allowlist');
       expect(report.status.missingSwitchedSessions).toEqual(['s-missing']);
       expect(report.status.disabledKernelSessions).toEqual(['s2']);

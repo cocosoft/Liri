@@ -39,7 +39,7 @@ afterEach(() => {
 describe('迁移源文件并发漂移', () => {
   test('迁移过程中旧代源文件被改写：抛出 sourceDrift，不发布目标代', async () => {
     const root = newRoot();
-    const v1 = new JsonlSessionPersistence(join(root, 'kernel'));
+    const v1 = new JsonlSessionPersistence(join(root, 'kernel'), { currentGeneration: 1 });
     const writer = await v1.openForWrite('s-drift');
     await writer.append({
       type: 'turn/start',

@@ -91,7 +91,7 @@ describe('会话内核运行期指标（W5）', () => {
     ).toBeGreaterThanOrEqual(1);
 
     // 追加 torn-tail 后写打开触发截断计数
-    const eventsPath = join(root, 'kernel', 's_s-metric', 'events.jsonl');
+    const eventsPath = join(root, 'kernel', 's_s-metric', 'events.v2.jsonl');
     writeFileSync(
       eventsPath,
       `${JSON.stringify({

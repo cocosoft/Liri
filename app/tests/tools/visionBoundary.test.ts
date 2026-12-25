@@ -312,6 +312,27 @@ describe('视觉能力域边界（R49）', () => {
     ).toContain('application/pdf');
   });
 
+  it('媒体图片分析支持 segment/depth（本地模型结果卡）', () => {
+    const dialog = read(
+      'client/src/components/views/media/ImageAnalysisDialog.tsx'
+    );
+    expect(dialog).toContain('"segment"');
+    expect(dialog).toContain('"depth"');
+  });
+
+  it('PDF 分析入口默认带文本提取提示词', () => {
+    const hook = read(
+      'client/src/components/views/image/useImageToolExecution.ts'
+    );
+    expect(hook).toContain('image.pdfDefaultPrompt');
+    expect(read('client/src/i18n/locales/zh/settings.ts')).toContain(
+      'pdfDefaultPrompt'
+    );
+    expect(read('client/src/i18n/locales/en/settings.ts')).toContain(
+      'pdfDefaultPrompt'
+    );
+  });
+
   it('PDF 分析支持指定页码（后端 page 参数 + 前端入口）', () => {
     const backend = read(
       'packages/tool-media/src/tool-media/ImageAnalysisTool.ts'

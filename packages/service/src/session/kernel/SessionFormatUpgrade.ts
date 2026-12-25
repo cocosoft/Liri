@@ -1,6 +1,7 @@
 import fs from 'fs/promises';
 import { getLogger } from '@openliri/infra/monitoring';
 import { JsonlSessionPersistence } from './JsonlSessionPersistence';
+import { SESSION_FORMAT_GENERATION } from '../contracts/sessionPersistenceContract';
 import {
   SESSION_FORMAT_V2_GENERATION,
   SESSION_FORMAT_V2_MIGRATIONS,
@@ -42,6 +43,8 @@ export interface UpgradeSessionFormatsOptions {
   targetGeneration?: number;
   sessionId?: string;
   execute?: boolean;
+  /** 仅演练/测试：允许目标代高于当前生产默认代；生产未切默认时必须显式传入 */
+  allowTargetAheadOfDefault?: boolean;
 }
 
 /**
@@ -55,6 +58,16 @@ export async function upgradeKernelSessionFormats(
   if (target !== SESSION_FORMAT_V2_GENERATION) {
     throw new Error(
       `upgrade-format 仅支持目标代 v${SESSION_FORMAT_V2_GENERATION}，收到 v${target}`
+    );
+  }
+  if (
+    options.execute === true &&
+    target > SESSION_FORMAT_GENERATION &&
+    options.allowTargetAheadOfDefault !== true
+  ) {
+    throw new Error(
+      `upgrade-format 拒绝执行：目标代 v${target} 高于当前生产默认代 v${SESSION_FORMAT_GENERATION}，` +
+        '默认读端口会 fail-closed；请先切换生产默认代，或显式传 allowTargetAheadOfDefault（仅演练/测试）'
     );
   }
   const port = new JsonlSessionPersistence(options.kernelSessionsDir, {

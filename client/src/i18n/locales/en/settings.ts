@@ -1550,6 +1550,8 @@ const enSettings = {
     videoFrameCount: "Analyzed frames",
     videoAnalysisFailed: "Video analysis failed",
     diagnosticsComplete: "Vision diagnostics complete",
+    copyResult: "Copy result",
+    copied: "Copied",
     browserVisionAnalysis: "Browser vision analysis",
     desktopScreenshotAnalysis: "Desktop screenshot analysis",
     desktopAnalysisFailed: "Vision analysis failed (screenshot info only)",

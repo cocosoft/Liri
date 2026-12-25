@@ -12,6 +12,7 @@ vi.mock("react-i18next", () => ({
 
 import AnalysisResultCard from "../../vision/analysis/AnalysisResultCard";
 import VisionResultCard from "../../vision/VisionResultCard";
+import { visionResultToText } from "../../vision/visionResultText";
 
 describe("AnalysisResultCard — 嵌套分支路由", () => {
   it("metadata 分支 ⇒ MetadataResult", () => {
@@ -190,5 +191,25 @@ describe("AnalysisResultCard — 嵌套分支路由", () => {
     expect(container.textContent).toContain("image.desktopScreenshotAnalysis");
     expect(container.textContent).toContain("桌面分析文本");
     expect(container.textContent).toContain("/tmp/desktop.jpg");
+  });
+
+  it("visionResultToText 提取视频/图片文本并正确格式化", () => {
+    expect(
+      visionResultToText({
+        summary: "视频汇总",
+        frameCount: 1,
+        frames: [{ index: 1, timestamp: 65, analysis: "画面" }],
+      }),
+    ).toContain("[1] 1:05 画面");
+    expect(visionResultToText({ description: "描述" })).toBe("描述");
+    expect(visionResultToText({ text: "OCR 文本" })).toBe("OCR 文本");
+    expect(visionResultToText({ arbitrary: 1 })).toContain('"arbitrary": 1');
+  });
+
+  it("VisionResultCard 提供复制结果按钮", () => {
+    const { container } = render(
+      <VisionResultCard data={{ description: "可复制结果" }} />,
+    );
+    expect(container.textContent).toContain("image.copyResult");
   });
 });

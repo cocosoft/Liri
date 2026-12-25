@@ -1489,6 +1489,8 @@ const zhSettings = {
     videoFrameCount: "成功分析帧数",
     videoAnalysisFailed: "视频分析失败",
     diagnosticsComplete: "视觉能力诊断完成",
+    copyResult: "复制结果",
+    copied: "已复制",
     browserVisionAnalysis: "浏览器视觉分析",
     desktopScreenshotAnalysis: "桌面截图分析",
     desktopAnalysisFailed: "视觉分析失败（仅返回截图信息）",

@@ -131,6 +131,9 @@ export class VoiceSession {
 
   /** 端到端延迟直方图（惰性创建，按 provider 维度） */
   private e2eLatencyHistogram: HistogramMetric | null = null;
+  /** 本轮完整响应计时起点（turn.started），用于统计 turn.started → turn.ended */
+  private turnTotalStartMs: number = 0;
+  private turnLatencyHistogram: HistogramMetric | null = null;
 
   constructor(
     connection: VoiceConnection,
@@ -483,7 +486,24 @@ export class VoiceSession {
 
     // §4.2 端到端延迟观测：本轮开始计时（用户音频到达 → 模型响应）
     if (event.type === 'turn.started') {
-      this.turnStartMs = Date.now();
+      const now = Date.now();
+      this.turnStartMs = now;
+      this.turnTotalStartMs = now;
+    }
+
+    // 整轮耗时（turn.started → turn.ended），与首包延迟互补
+    if (event.type === 'turn.ended' && this.turnTotalStartMs > 0) {
+      const totalLatencyMs = Date.now() - this.turnTotalStartMs;
+      if (this.turnLatencyHistogram === null) {
+        this.turnLatencyHistogram = getMetricsService().createHistogram({
+          name: 'voice.session.turn_latency_ms',
+          description:
+            '实时语音会话整轮响应延迟（turn.started → turn.ended，ms）',
+          labels: { module: 'voice:session' },
+        });
+      }
+      this.turnLatencyHistogram.observe(totalLatencyMs);
+      this.turnTotalStartMs = 0;
     }
 
     // 首个音频回包即端到端首包延迟（STT + LLM + TTS 首包）

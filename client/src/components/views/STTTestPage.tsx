@@ -8,6 +8,7 @@ import {
 } from "../../services/voiceService";
 import { getSupportedMimeType } from "../../utils/audioMime";
 import { createLogger } from "@/utils/logger";
+import { http as apiHttp } from "../../services/httpClient";
 
 const logger = createLogger("components:sttTest");
 
@@ -246,22 +247,24 @@ function STTTestPage() {
         const formData = new FormData();
         formData.append("media", audioFile);
 
-        const response = await fetch("/v1/media/subtitle", {
-          method: "POST",
-          body: formData,
-        });
+        const res = await apiHttp.post<{
+          text?: string;
+          duration?: number;
+          language?: string;
+          segments?: STTResult["segments"];
+          downloadSrt?: string;
+          downloadTxt?: string;
+        }>("/v1/media/subtitle", formData);
 
-        if (!response.ok) {
-          const errData = await response.json().catch(() => ({}));
+        if (!res.ok) {
           throw new Error(
-            errData.error ||
-              t("voice.serverError", { status: response.status }),
+            res.error?.message || t("voice.serverError", { status: res.error?.code }),
           );
         }
 
-        const data = await response.json();
+        const data = res.data ?? {};
         sttResult = {
-          text: data.text,
+          text: data.text ?? "",
           confidence: data.segments?.[0]?.confidence ?? 0,
           isFinal: true,
           duration: data.duration,

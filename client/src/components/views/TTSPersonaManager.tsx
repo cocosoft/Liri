@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { TTSPersonaEditor } from "./TTSPersonaEditor";
-import { getBackendBaseUrl } from "../../services/backendUrl";
+import { http as apiHttp } from "../../services/httpClient";
 
 /**
  * TTS 人设管理模块
@@ -48,10 +48,9 @@ export function TTSPersonaManager() {
   const loadPersonas = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await fetch(`${getBackendBaseUrl()}/v1/tts/personas`);
-      const data = await response.json();
-      if (Array.isArray(data)) {
-        setPersonas(data);
+      const res = await apiHttp.get<TTSPersona[]>("/v1/tts/personas");
+      if (res.ok && Array.isArray(res.data)) {
+        setPersonas(res.data);
       }
     } catch {
       // 后端未就绪时保持空列表
@@ -63,12 +62,11 @@ export function TTSPersonaManager() {
   /** 加载默认人设 */
   const loadDefaultPersona = useCallback(async () => {
     try {
-      const response = await fetch(
-        `${getBackendBaseUrl()}/v1/tts/personas/default`,
+      const res = await apiHttp.get<{ id?: string } | null>(
+        "/v1/tts/personas/default",
       );
-      if (response.ok) {
-        const data = await response.json();
-        setDefaultPersonaId(data.id || null);
+      if (res.ok) {
+        setDefaultPersonaId(res.data?.id || null);
       }
     } catch {
       // 后端尚未实现时保持 null
@@ -78,13 +76,12 @@ export function TTSPersonaManager() {
   /** 加载 Agent 绑定信息 */
   const loadBindings = useCallback(async () => {
     try {
-      const response = await fetch(
-        `${getBackendBaseUrl()}/v1/tts/personas/bindings`,
+      const res = await apiHttp.get<PersonaBindings[]>(
+        "/v1/tts/personas/bindings",
       );
-      if (response.ok) {
-        const data: PersonaBindings[] = await response.json();
+      if (res.ok && Array.isArray(res.data)) {
         const map: Record<string, AgentBinding[]> = {};
-        for (const b of data) {
+        for (const b of res.data) {
           map[b.personaId] = b.agents;
         }
         setBindings(map);
@@ -115,13 +112,8 @@ export function TTSPersonaManager() {
   /** 删除人设 */
   const handleDelete = async (id: string) => {
     try {
-      const response = await fetch(
-        `${getBackendBaseUrl()}/v1/tts/personas/${id}`,
-        {
-          method: "DELETE",
-        },
-      );
-      if (!response.ok) throw new Error(t("tts.deletePersonaFailed"));
+      const res = await apiHttp.delete(`/v1/tts/personas/${id}`);
+      if (!res.ok) throw new Error(t("tts.deletePersonaFailed"));
       await loadPersonas();
       await loadDefaultPersona();
     } catch {
@@ -133,13 +125,8 @@ export function TTSPersonaManager() {
   const handleSetDefault = async (id: string) => {
     setSettingDefault(id);
     try {
-      const response = await fetch(
-        `${getBackendBaseUrl()}/v1/tts/personas/${id}/default`,
-        {
-          method: "PUT",
-        },
-      );
-      if (response.ok) {
+      const res = await apiHttp.put(`/v1/tts/personas/${id}/default`, {});
+      if (res.ok) {
         setDefaultPersonaId(id);
       }
     } catch {

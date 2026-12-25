@@ -6,7 +6,7 @@ import { TTSProviderSection } from "./TTSProviderSection";
 import { VoiceSelector } from "./VoiceSelector";
 import { TTSPersonaManager } from "./TTSPersonaManager";
 import TTSPlayground from "./TTSPlayground";
-import { getBackendBaseUrl } from "../../services/backendUrl";
+import { http as apiHttp } from "../../services/httpClient";
 
 /**
  * TTS 语音管理主页面
@@ -42,11 +42,10 @@ function TTSPage() {
     (async () => {
       try {
         // 从 /v1/tts/providers 获取 TTS Provider 列表（含 supportedFormats）
-        const response = await fetch(`${getBackendBaseUrl()}/v1/tts/providers`);
-        const data: ProviderDetail[] = await response.json();
-        if (Array.isArray(data) && data.length > 0) {
-          setProviderDetails(data);
-          setProviders(data.map((p) => p.name));
+        const res = await apiHttp.get<ProviderDetail[]>("/v1/tts/providers");
+        if (res.ok && Array.isArray(res.data) && res.data.length > 0) {
+          setProviderDetails(res.data);
+          setProviders(res.data.map((p) => p.name));
           setHasProviders(true);
         }
       } catch {

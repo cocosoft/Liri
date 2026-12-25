@@ -281,14 +281,33 @@ class STTCache {
 
   /**
    * 生成缓存键
-   * 复合键：指纹 + 语言 + 格式 + 采样率
+   * 复合键：指纹 + 语言 + 格式 + 采样率 + Provider + 模型 + 标点 + 关键词
    */
-  private buildKey(audioData: Buffer, options?: STTTranscribeOptions): string {
+  private buildKey(
+    audioData: Buffer,
+    options?: STTTranscribeOptions,
+    providerId?: string
+  ): string {
     const fingerprint = computeAudioFingerprint(audioData);
     const lang = options?.language || '';
     const fmt = options?.format || '';
     const rate = options?.sampleRate || '';
-    return `${fingerprint}:${lang}:${fmt}:${rate}`;
+    const model = options?.model || '';
+    const punctuation =
+      options?.punctuation === undefined ? '' : String(options.punctuation);
+    const keyterms = options?.keyterms?.join('\u0001') || '';
+    return `${fingerprint}:${lang}:${fmt}:${rate}:${providerId || ''}:${model}:${punctuation}:${keyterms}`;
+  }
+
+  /** 返回结果副本，避免调用方原地修改污染缓存 */
+  private cloneResult(result: STTResult): STTResult {
+    return {
+      ...result,
+      ...(result.segments
+        ? { segments: result.segments.map((segment) => ({ ...segment })) }
+        : {}),
+      ...(result.error ? { error: { ...result.error } } : {}),
+    };
   }
 
   /**
@@ -297,9 +316,10 @@ class STTCache {
    */
   get(
     audioData: Buffer,
-    options?: STTTranscribeOptions
+    options?: STTTranscribeOptions,
+    providerId?: string
   ): STTResult | undefined {
-    const key = this.buildKey(audioData, options);
+    const key = this.buildKey(audioData, options, providerId);
     const entry = this.store.get(key);
     if (!entry) return undefined;
 
@@ -318,7 +338,7 @@ class STTCache {
       key: key.slice(0, 16),
       hits: entry.hits,
     });
-    return entry.result;
+    return this.cloneResult(entry.result);
   }
 
   /**
@@ -327,15 +347,19 @@ class STTCache {
   set(
     audioData: Buffer,
     result: STTResult,
-    options?: STTTranscribeOptions
+    options?: STTTranscribeOptions,
+    providerId?: string
   ): void {
+    // skipCache 语义：不读也不写
+    if (options?.skipCache) return;
+
     // 跳过过小的音频
     if (audioData.length < this.config.minAudioSize) return;
 
     // 跳过空结果
     if (!result.text && result.confidence === 0) return;
 
-    const key = this.buildKey(audioData, options);
+    const key = this.buildKey(audioData, options, providerId);
 
     // 已存在 → 更新
     if (this.store.has(key)) {
@@ -343,7 +367,7 @@ class STTCache {
     }
 
     this.store.set(key, {
-      result,
+      result: this.cloneResult(result),
       cachedAt: Date.now(),
       hits: 0,
     });
@@ -368,8 +392,12 @@ class STTCache {
   /**
    * 主动失效指定音频的缓存
    */
-  invalidate(audioData: Buffer, options?: STTTranscribeOptions): void {
-    const key = this.buildKey(audioData, options);
+  invalidate(
+    audioData: Buffer,
+    options?: STTTranscribeOptions,
+    providerId?: string
+  ): void {
+    const key = this.buildKey(audioData, options, providerId);
     this.store.delete(key);
   }
 
@@ -959,7 +987,7 @@ export class STTRegistry {
 
     // ========== 缓存检查 ==========
     if (!this.skipCache && !resolvedOptions.skipCache) {
-      const cached = this.sttCache.get(audioData, resolvedOptions);
+      const cached = this.sttCache.get(audioData, resolvedOptions, providerId);
       if (cached) {
         return cached;
       }
@@ -1040,7 +1068,7 @@ export class STTRegistry {
 
         // 转录成功 → 记录恢复，写入缓存
         this.recordProviderSuccess(provider.id);
-        this.sttCache.set(audioData, result, resolvedOptions);
+        this.sttCache.set(audioData, result, resolvedOptions, providerId);
 
         logger.info('STT 转录成功', {
           provider: provider.id,
@@ -1063,12 +1091,14 @@ export class STTRegistry {
       }
     }
 
-    // 全部失败
-    handleError(lastError!, {
-      module: 'services:voice:sttRegistry',
-      action: 'transcribe:all_failed',
-      context: { providerCount: providers.length },
-    });
+    // 全部失败（候选可能全处于降级而被跳过，lastError 可能为空）
+    if (lastError) {
+      handleError(lastError, {
+        module: 'services:voice:sttRegistry',
+        action: 'transcribe:all_failed',
+        context: { providerCount: providers.length },
+      });
+    }
 
     return {
       text: '',

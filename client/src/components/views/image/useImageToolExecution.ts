@@ -178,22 +178,52 @@ export function useImageToolExecution(gallery: GalleryAPI) {
   /** 分析 PDF（上传到附件目录 → image_analysis(action=pdf) 指定页渲染+完整分析） */
   const handlePdfAnalyze = useCallback(
     async (file: File, page = 1) => {
+      const startedAt = Date.now();
       const requestedPage = Math.max(1, Math.floor(page) || 1);
       setToolLoading(true);
       setError(null);
       setAnalysisResult(null);
+      let uploadedPath: string | undefined;
       try {
         const uploaded = await fileService.upload(file);
+        uploadedPath = uploaded.path;
+        const prompt = t("image.pdfDefaultPrompt");
         const result = await analyzeImage("pdf", uploaded.path, {
           page: requestedPage,
-          prompt: t("image.pdfDefaultPrompt"),
+          prompt,
         });
         setAnalysisResult(result);
         setSuccess(t("image.pdfAnalysisComplete", { page: requestedPage }));
+        addHistory({
+          toolName: "image_analysis",
+          args: {
+            action: "pdf",
+            inputPath: uploaded.path,
+            page: requestedPage,
+            prompt,
+          },
+          success: true,
+          startedAt,
+          completedAt: Date.now(),
+        });
       } catch (err) {
-        setError(
-          err instanceof Error ? err.message : t("image.toolExecutionFailed"),
-        );
+        const message =
+          err instanceof Error ? err.message : t("image.toolExecutionFailed");
+        setError(message);
+        if (uploadedPath) {
+          addHistory({
+            toolName: "image_analysis",
+            args: {
+              action: "pdf",
+              inputPath: uploadedPath,
+              page: requestedPage,
+            },
+            success: false,
+            error: message,
+            startedAt,
+            completedAt: Date.now(),
+          });
+        }
       } finally {
         setToolLoading(false);
       }
@@ -203,6 +233,7 @@ export function useImageToolExecution(gallery: GalleryAPI) {
 
   /** 运行视觉能力诊断（本地引擎/worker 模型/云端配置），结果复用分析结果面板 */
   const handleDiagnostics = useCallback(async () => {
+    const startedAt = Date.now();
     setToolLoading(true);
     setError(null);
     setAnalysisResult(null);
@@ -210,10 +241,25 @@ export function useImageToolExecution(gallery: GalleryAPI) {
       const diagnostics = await getVisionDiagnostics();
       setAnalysisResult({ diagnostics });
       setSuccess(t("image.diagnosticsComplete"));
+      addHistory({
+        toolName: "image_analysis",
+        args: { action: "diagnostics" },
+        success: true,
+        startedAt,
+        completedAt: Date.now(),
+      });
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : t("image.toolExecutionFailed"),
-      );
+      const message =
+        err instanceof Error ? err.message : t("image.toolExecutionFailed");
+      setError(message);
+      addHistory({
+        toolName: "image_analysis",
+        args: { action: "diagnostics" },
+        success: false,
+        error: message,
+        startedAt,
+        completedAt: Date.now(),
+      });
     } finally {
       setToolLoading(false);
     }

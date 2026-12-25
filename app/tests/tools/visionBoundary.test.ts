@@ -321,6 +321,18 @@ describe('视觉能力域边界（R49）', () => {
     expect(dialog).toContain('"depth"');
   });
 
+  it('图片工作台 PDF 分析与诊断写入任务历史', () => {
+    const hook = read(
+      'client/src/components/views/image/useImageToolExecution.ts'
+    );
+    const pdfSection = hook.slice(hook.indexOf('handlePdfAnalyze'));
+    expect(pdfSection).toContain('addHistory');
+    expect(pdfSection).toContain('action: "pdf"');
+    const diagSection = hook.slice(hook.indexOf('handleDiagnostics'));
+    expect(diagSection).toContain('addHistory');
+    expect(diagSection).toContain('action: "diagnostics"');
+  });
+
   it('PDF 分析入口默认带文本提取提示词', () => {
     const hook = read(
       'client/src/components/views/image/useImageToolExecution.ts'

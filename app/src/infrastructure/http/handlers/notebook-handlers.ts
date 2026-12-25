@@ -71,6 +71,7 @@ interface NoteAuditEntry {
     | 'create'
     | 'update'
     | 'delete'
+    | 'rename'
     | 'conflict'
     | 'restore-snapshot'
     | 'restore-trash';
@@ -135,6 +136,8 @@ interface NotebookSummary {
   source: string;
   /** 作用域（user / workspace / session） */
   scope: NoteScope;
+  /** 标签（去重、截断后） */
+  tags: string[];
 }
 
 interface NotebookDetail extends NotebookSummary {
@@ -219,6 +222,69 @@ function parseFrontmatterFields(content: string): Record<string, string> {
   return fields;
 }
 
+const MAX_NOTE_TAGS = 20;
+const MAX_TAG_LENGTH = 32;
+
+function normalizeNoteTags(raw: unknown): string[] {
+  let parts: unknown[];
+  if (Array.isArray(raw)) {
+    parts = raw;
+  } else if (typeof raw === 'string') {
+    parts = raw.split(/[,，;；]/);
+  } else {
+    return [];
+  }
+  const tags: string[] = [];
+  const seen = new Set<string>();
+  for (const part of parts) {
+    if (typeof part !== 'string') continue;
+    const tag = part
+      .replace(/[\u0000-\u001f\u007f]/g, '')
+      .trim()
+      .slice(0, MAX_TAG_LENGTH);
+    if (!tag) continue;
+    const key = tag.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    tags.push(tag);
+    if (tags.length >= MAX_NOTE_TAGS) break;
+  }
+  return tags;
+}
+
+function parseMarkdownTags(frontmatterValue: string | undefined): string[] {
+  if (!frontmatterValue) return [];
+  const stripped = frontmatterValue.replace(/^\[|\]$/g, '');
+  return normalizeNoteTags(stripped);
+}
+
+function formatTagsLine(tags: string[]): string | null {
+  if (tags.length === 0) return null;
+  return `tags: "${tags.join(',').replace(/"/g, '\\"')}"`;
+}
+
+/** 在 Markdown frontmatter 中写入/更新 tags 行（保留其它字段与正文） */
+function upsertMarkdownTags(content: string, tags: string[]): string {
+  const tagsLine = formatTagsLine(tags);
+  if (content.startsWith('---')) {
+    const end = content.indexOf('\n---', 3);
+    if (end >= 0) {
+      const lines = content
+        .slice(3, end)
+        .split(/\r?\n/)
+        .filter((line) => !/^tags\s*:/.test(line.trim()));
+      if (tagsLine) lines.push(tagsLine);
+      const nonEmpty = lines.filter((line) => line.trim().length > 0);
+      const afterIndex = content.indexOf('\n', end + 4);
+      const body = afterIndex < 0 ? '' : content.slice(afterIndex + 1);
+      if (nonEmpty.length === 0) return body.replace(/^\n+/, '');
+      return `---\n${nonEmpty.join('\n')}\n---\n${body}`;
+    }
+  }
+  if (!tagsLine) return content;
+  return `---\n${tagsLine}\n---\n\n${content}`;
+}
+
 async function appendNoteAudit(entry: NoteAuditEntry): Promise<void> {
   try {
     const dir = resolveDataSubDir('');
@@ -251,6 +317,7 @@ function toSummary(notebook: Notebook): NotebookSummary {
     revision: contentRevision(notebook.name, content),
     source: normalizeNoteSource(notebook.metadata?.liriSource),
     scope: normalizeNoteScope(notebook.metadata?.liriScope),
+    tags: normalizeNoteTags(notebook.metadata?.liriTags),
   };
 }
 
@@ -421,6 +488,7 @@ async function readMarkdownDetail(filePath: string): Promise<NotebookDetail> {
     ? 'quick-note'
     : normalizeNoteSource(frontmatter.source);
   const scope = normalizeNoteScope(frontmatter.scope);
+  const tags = parseMarkdownTags(frontmatter.tags);
   return {
     id: markdownId(canonicalPath),
     title,
@@ -438,6 +506,7 @@ async function readMarkdownDetail(filePath: string): Promise<NotebookDetail> {
     revision: contentRevision(title, content),
     source,
     scope,
+    tags,
     content,
   };
 }
@@ -479,6 +548,7 @@ async function listMarkdownSummaries(): Promise<NotebookSummary[]> {
           revision: detail.revision,
           source: detail.source,
           scope: detail.scope,
+          tags: detail.tags,
         });
       } catch {
         // @ignore-catch — 单个不可读 Markdown 文件不影响其它笔记列表
@@ -719,6 +789,7 @@ interface NoteListOptions {
   limit?: number;
   offset: number;
   scope?: NoteScope;
+  tag?: string;
 }
 
 function parseNoteListOptions(url: string | undefined): NoteListOptions {
@@ -749,10 +820,13 @@ function parseNoteListOptions(url: string | undefined): NoteListOptions {
     }
     offset = Math.floor(value);
   }
+  const tagRaw = parsedUrl.searchParams.get('tag');
+  const tag = tagRaw?.trim() ? tagRaw.trim().toLowerCase() : undefined;
   return {
     ...(limit !== undefined ? { limit } : {}),
     offset,
     ...(scope ? { scope } : {}),
+    ...(tag ? { tag } : {}),
   };
 }
 
@@ -766,6 +840,11 @@ export async function handleListNotebooks(
     const markdownSummaries = await listMarkdownSummaries();
     const scoped = [...notebookSummaries, ...markdownSummaries]
       .filter((note) => !options.scope || note.scope === options.scope)
+      .filter(
+        (note) =>
+          !options.tag ||
+          note.tags.some((tag) => tag.toLowerCase() === options.tag)
+      )
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     const total = scoped.length;
     const notebooks =
@@ -847,6 +926,7 @@ export async function handleCreateNotebook(
       content?: unknown;
       source?: unknown;
       scope?: unknown;
+      tags?: unknown;
     };
     const content = typeof body.content === 'string' ? body.content : '';
     const trimmedTitle =
@@ -858,6 +938,7 @@ export async function handleCreateNotebook(
       [NOTE_METADATA_KEY]: true,
       liriSource: normalizeNoteSource(body.source),
       liriScope: normalizeNoteScope(body.scope),
+      liriTags: normalizeNoteTags(body.tags),
     };
     notebook.addCell(
       new MarkdownCellImpl(`cell-${Date.now()}-${randomIdSuffix(9)}`, content)
@@ -895,6 +976,7 @@ export async function handleUpdateNotebook(
       const body = JSON.parse(await readRequestBody(req)) as {
         content?: unknown;
         expectedRevision?: unknown;
+        tags?: unknown;
       };
       if (typeof body.content !== 'string') {
         throw new MarkdownNoteError('content is required', 400);
@@ -934,7 +1016,11 @@ export async function handleUpdateNotebook(
         format: 'markdown',
         path: canonicalPath,
       });
-      await writeMarkdownFile(canonicalPath, body.content);
+      const nextContent =
+        body.tags !== undefined
+          ? upsertMarkdownTags(body.content, normalizeNoteTags(body.tags))
+          : body.content;
+      await writeMarkdownFile(canonicalPath, nextContent);
       const updatedDetail = await readMarkdownDetail(canonicalPath);
       await appendNoteAudit({
         timestamp: Date.now(),
@@ -969,6 +1055,7 @@ export async function handleUpdateNotebook(
       expectedRevision?: unknown;
       source?: unknown;
       scope?: unknown;
+      tags?: unknown;
     };
     const expectedRevision = assertExpectedRevision(body.expectedRevision);
     const current = toDetail(notebook);
@@ -1005,7 +1092,11 @@ export async function handleUpdateNotebook(
       format: 'notebook',
       path: notebook.path,
     });
-    if (body.source !== undefined || body.scope !== undefined) {
+    if (
+      body.source !== undefined ||
+      body.scope !== undefined ||
+      body.tags !== undefined
+    ) {
       notebook.metadata = {
         ...notebook.metadata,
         ...(body.source !== undefined
@@ -1013,6 +1104,9 @@ export async function handleUpdateNotebook(
           : {}),
         ...(body.scope !== undefined
           ? { liriScope: normalizeNoteScope(body.scope) }
+          : {}),
+        ...(body.tags !== undefined
+          ? { liriTags: normalizeNoteTags(body.tags) }
           : {}),
       };
     }
@@ -1055,108 +1149,138 @@ export async function handleUpdateNotebook(
   }
 }
 
+async function deleteNoteInternal(id: string): Promise<string | undefined> {
+  if (id.startsWith(MARKDOWN_ID_PREFIX)) {
+    const markdownPath = decodeMarkdownId(id);
+    if (!markdownPath) throw invalidMarkdownIdError();
+    const canonicalPath = await canonicalizeExistingMarkdown(markdownPath);
+    if (canonicalPath !== markdownPath) {
+      throw new MarkdownNoteError(
+        'Markdown path changed since the note was opened; reopen it',
+        403
+      );
+    }
+    await assertMarkdownAllowed(canonicalPath, true);
+    const current = await readMarkdownDetail(canonicalPath);
+    await writeSnapshot(noteKeyFor('md', canonicalPath), {
+      title: current.title,
+      content: current.content,
+      format: 'markdown',
+      path: canonicalPath,
+    });
+    const trash = await moveToTrash(
+      {
+        format: 'markdown',
+        title: current.title,
+        originalPath: canonicalPath,
+        notebookId: id,
+      },
+      canonicalPath
+    );
+    await appendNoteAudit({
+      timestamp: Date.now(),
+      action: 'delete',
+      target: {
+        id,
+        title: current.title,
+        path: canonicalPath,
+        format: 'markdown',
+      },
+      result: 'success',
+    });
+    return trash.trashId;
+  }
+  const notebook = notebookManager.refreshNotebook(id);
+  if (!notebook) throw new MarkdownNoteError('Notebook not found', 404);
+  if (!isNoteNotebook(notebook)) {
+    throw new MarkdownNoteError(
+      'Only notes created from the Notes page can be deleted here',
+      400
+    );
+  }
+  const current = toDetail(notebook);
+  await writeSnapshot(noteKeyFor('notebook', notebook.id), {
+    title: current.title,
+    content: current.content,
+    format: 'notebook',
+    path: notebook.path,
+  });
+  let trashId: string | undefined;
+  if (notebook.path && existsSync(notebook.path)) {
+    const trash = await moveToTrash(
+      {
+        format: 'notebook',
+        title: current.title,
+        originalPath: notebook.path,
+        notebookId: notebook.id,
+      },
+      notebook.path
+    );
+    trashId = trash.trashId;
+  }
+  notebookManager.forgetNotebook(notebook.id);
+  await appendNoteAudit({
+    timestamp: Date.now(),
+    action: 'delete',
+    target: {
+      id: notebook.id,
+      title: current.title,
+      path: notebook.path,
+      format: 'notebook',
+    },
+    result: 'success',
+  });
+  return trashId;
+}
+
 export async function handleDeleteNotebook(
   _req: http.IncomingMessage,
   res: http.ServerResponse,
   id: string
 ): Promise<void> {
-  if (id.startsWith(MARKDOWN_ID_PREFIX)) {
-    const markdownPath = decodeMarkdownId(id);
-    if (!markdownPath) {
-      sendError(res, invalidMarkdownIdError(), 400);
-      return;
-    }
-    try {
-      const canonicalPath = await canonicalizeExistingMarkdown(markdownPath);
-      if (canonicalPath !== markdownPath) {
-        throw new MarkdownNoteError(
-          'Markdown path changed since the note was opened; reopen it',
-          403
-        );
-      }
-      await assertMarkdownAllowed(canonicalPath, true);
-      const current = await readMarkdownDetail(canonicalPath);
-      await writeSnapshot(noteKeyFor('md', canonicalPath), {
-        title: current.title,
-        content: current.content,
-        format: 'markdown',
-        path: canonicalPath,
-      });
-      const trash = await moveToTrash(
-        {
-          format: 'markdown',
-          title: current.title,
-          originalPath: canonicalPath,
-          notebookId: id,
-        },
-        canonicalPath
-      );
-      await appendNoteAudit({
-        timestamp: Date.now(),
-        action: 'delete',
-        target: {
-          id,
-          title: current.title,
-          path: canonicalPath,
-          format: 'markdown',
-        },
-        result: 'success',
-      });
-      writeJson(res, 200, { success: true, trashId: trash.trashId });
-    } catch (err) {
-      sendError(res, err, markdownErrorStatus(err));
-    }
-    return;
-  }
   try {
-    const notebook = notebookManager.refreshNotebook(id);
-    if (!notebook) {
-      sendError(res, new Error('Notebook not found'), 404);
-      return;
-    }
-    if (!isNoteNotebook(notebook)) {
-      sendError(
-        res,
-        new Error('Only notes created from the Notes page can be deleted here'),
-        400
-      );
-      return;
-    }
-    const current = toDetail(notebook);
-    await writeSnapshot(noteKeyFor('notebook', notebook.id), {
-      title: current.title,
-      content: current.content,
-      format: 'notebook',
-      path: notebook.path,
-    });
-    let trashId: string | undefined;
-    if (notebook.path && existsSync(notebook.path)) {
-      const trash = await moveToTrash(
-        {
-          format: 'notebook',
-          title: current.title,
-          originalPath: notebook.path,
-          notebookId: notebook.id,
-        },
-        notebook.path
-      );
-      trashId = trash.trashId;
-    }
-    notebookManager.forgetNotebook(notebook.id);
-    await appendNoteAudit({
-      timestamp: Date.now(),
-      action: 'delete',
-      target: {
-        id: notebook.id,
-        title: current.title,
-        path: notebook.path,
-        format: 'notebook',
-      },
-      result: 'success',
-    });
+    const trashId = await deleteNoteInternal(id);
     writeJson(res, 200, { success: true, trashId });
   } catch (err) {
-    sendError(res, err);
+    sendError(res, err, markdownErrorStatus(err));
+  }
+}
+
+/** 批量删除笔记（逐项执行，成功/失败分别返回；上限 100 条） */
+export async function handleBatchDeleteNotebooks(
+  req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  try {
+    const body = JSON.parse(await readRequestBody(req)) as {
+      ids?: unknown;
+    };
+    if (
+      !Array.isArray(body.ids) ||
+      body.ids.length === 0 ||
+      body.ids.some((id) => typeof id !== 'string')
+    ) {
+      throw new MarkdownNoteError('ids must be a non-empty string array', 400);
+    }
+    if (body.ids.length > 100) {
+      throw new MarkdownNoteError('Too many ids (max 100)', 400);
+    }
+    const deleted: string[] = [];
+    const failed: Array<{ id: string; message: string }> = [];
+    for (const id of body.ids as string[]) {
+      try {
+        await deleteNoteInternal(id);
+        deleted.push(id);
+      } catch (err) {
+        failed.push({
+          id,
+          message: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+    writeJson(res, 200, { deleted, failed });
+  } catch (err) {
+    sendError(res, err, markdownErrorStatus(err));
   }
 }
 
@@ -1270,6 +1394,118 @@ export async function handleRestoreSnapshot(
   }
 }
 
+/** 重命名 Markdown 笔记（同目录内移动文件；不改正文，保留扩展名） */
+export async function handleRenameNotebook(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  id: string
+): Promise<void> {
+  try {
+    if (!id.startsWith(MARKDOWN_ID_PREFIX)) {
+      throw new MarkdownNoteError(
+        'Only markdown notes support rename here; use update for notebooks',
+        400
+      );
+    }
+    const markdownPath = decodeMarkdownId(id);
+    if (!markdownPath) throw invalidMarkdownIdError();
+    const body = JSON.parse(await readRequestBody(req)) as {
+      title?: unknown;
+    };
+    if (typeof body.title !== 'string' || body.title.trim().length === 0) {
+      throw new MarkdownNoteError('title is required', 400);
+    }
+    const safeTitle = body.title
+      .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '')
+      .trim()
+      .slice(0, 80);
+    if (!safeTitle) throw new MarkdownNoteError('Invalid title', 400);
+
+    const canonicalPath = await canonicalizeExistingMarkdown(markdownPath);
+    if (canonicalPath !== markdownPath) {
+      throw new MarkdownNoteError(
+        'Markdown path changed since the note was opened; reopen it',
+        403
+      );
+    }
+    await assertMarkdownAllowed(canonicalPath, true);
+    const current = await readMarkdownDetail(canonicalPath);
+    const ext = path.extname(canonicalPath) || '.md';
+    const targetPath = path.resolve(
+      path.dirname(canonicalPath),
+      `${safeTitle}${ext}`
+    );
+    if (targetPath === canonicalPath) {
+      writeJson(res, 200, { notebook: current });
+      return;
+    }
+    if (existsSync(targetPath)) {
+      throw new MarkdownNoteError('Target note already exists', 409);
+    }
+    await writeSnapshot(noteKeyFor('md', canonicalPath), {
+      title: current.title,
+      content: current.content,
+      format: 'markdown',
+      path: canonicalPath,
+    });
+    await rename(canonicalPath, targetPath);
+    if (!isWithinAllowedMarkdownRoots(targetPath)) {
+      // 外部已授权文件在同目录重命名后延续短期授权
+      grantExternalMarkdownPath(targetPath);
+      externalMarkdownGrants.delete(canonicalPath);
+    }
+    const renamed = await readMarkdownDetail(targetPath);
+    await appendNoteAudit({
+      timestamp: Date.now(),
+      action: 'rename',
+      target: {
+        id: renamed.id,
+        title: renamed.title,
+        path: targetPath,
+        format: 'markdown',
+      },
+      result: 'success',
+    });
+    writeJson(res, 200, { notebook: renamed });
+  } catch (err) {
+    sendError(res, err, markdownErrorStatus(err));
+  }
+}
+
+/** 读取最近笔记审计日志（新的在前；损坏行跳过） */
+export async function handleListNoteAudit(
+  _req: http.IncomingMessage,
+  res: http.ServerResponse,
+  url: string
+): Promise<void> {
+  try {
+    const parsedUrl = new URL(url, 'http://localhost');
+    const limitRaw = Number(parsedUrl.searchParams.get('limit') ?? '50');
+    const limit =
+      Number.isFinite(limitRaw) && limitRaw > 0
+        ? Math.min(Math.floor(limitRaw), 500)
+        : 50;
+    const auditPath = path.join(resolveDataSubDir(''), NOTE_AUDIT_FILE);
+    if (!existsSync(auditPath)) {
+      writeJson(res, 200, { entries: [] });
+      return;
+    }
+    const raw = await readFile(auditPath, 'utf8');
+    const entries: unknown[] = [];
+    const lines = raw.split(/\r?\n/).filter((line) => line.trim().length > 0);
+    for (let i = lines.length - 1; i >= 0 && entries.length < limit; i--) {
+      try {
+        entries.push(JSON.parse(lines[i]));
+      } catch {
+        // @ignore-catch — 损坏的审计行跳过
+      }
+    }
+    writeJson(res, 200, { entries });
+  } catch (err) {
+    sendError(res, err, markdownErrorStatus(err));
+  }
+}
+
 export async function handleListNotebookStats(
   _req: http.IncomingMessage,
   res: http.ServerResponse
@@ -1338,6 +1574,11 @@ export async function handleSearchNotebooks(
     const candidates = entries
       .filter(
         ({ summary }) => !options.scope || summary.scope === options.scope
+      )
+      .filter(
+        ({ summary }) =>
+          !options.tag ||
+          summary.tags.some((tag) => tag.toLowerCase() === options.tag)
       )
       .map(({ summary, content }) => ({
         summary,

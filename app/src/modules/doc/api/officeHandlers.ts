@@ -1511,6 +1511,9 @@ async function handleDocExportOrPrint(
       ...(url.searchParams.get('range')
         ? { range: url.searchParams.get('range')! }
         : {}),
+      ...(url.searchParams.get('pages')
+        ? { pages: url.searchParams.get('pages')! }
+        : {}),
     });
     if (!outcome.ok) {
       if (outcome.reason !== 'export-failed') {
@@ -1540,8 +1543,10 @@ async function handleDocExportOrPrint(
         RENDER_TIMEOUT: { status: 504, code: 'timeout' },
         RENDER_UNSUPPORTED_FORMAT: { status: 400, code: 'unsupported_format' },
         RENDER_INVALID_ARGUMENT: { status: 400, code: 'invalid_argument' },
+        RENDER_PAGE_RANGE_INVALID: { status: 400, code: 'invalid_argument' },
         RENDER_FILE_NOT_FOUND: { status: 404, code: 'not_found' },
         RENDER_INPUT_TOO_LARGE: { status: 413, code: 'file_too_large' },
+        RENDER_OUTPUT_TOO_LARGE: { status: 413, code: 'file_too_large' },
         RENDER_CORRUPT: { status: 422, code: 'corrupt_file' },
       };
       const mapped = passwordProtected

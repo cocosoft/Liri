@@ -3,14 +3,17 @@
  */
 import type http from 'http';
 import {
+  handleBatchDeleteNotebooks,
   handleCreateNotebook,
   handleDeleteNotebook,
   handleGetNotebook,
   handleListNotebooks,
+  handleListNoteAudit,
   handleListNotebookStats,
   handleListNotebookTrash,
   handleListSnapshots,
   handleOpenMarkdown,
+  handleRenameNotebook,
   handleRestoreNotebookTrash,
   handleRestoreSnapshot,
   handleSearchNotebooks,
@@ -38,8 +41,16 @@ export async function dispatchNotebookRoutes(
     await handleOpenMarkdown(req, res);
     return true;
   }
+  if (method === 'POST' && url === '/v1/notebooks/batch-delete') {
+    await handleBatchDeleteNotebooks(req, res);
+    return true;
+  }
   if (method === 'GET' && url === '/v1/notebooks/stats') {
     await handleListNotebookStats(req, res);
+    return true;
+  }
+  if (method === 'GET' && url.startsWith('/v1/notebooks/audit')) {
+    await handleListNoteAudit(req, res, url);
     return true;
   }
   if (method === 'GET' && url === '/v1/notebooks/trash') {
@@ -69,6 +80,11 @@ export async function dispatchNotebookRoutes(
       decodeURIComponent(restoreSnapshotMatch[1]),
       decodeURIComponent(restoreSnapshotMatch[2])
     );
+    return true;
+  }
+  const renameMatch = url.match(/^\/v1\/notebooks\/([^/]+)\/rename$/);
+  if (method === 'POST' && renameMatch) {
+    await handleRenameNotebook(req, res, decodeURIComponent(renameMatch[1]));
     return true;
   }
   const match = url.match(/^\/v1\/notebooks\/([^/]+)$/);

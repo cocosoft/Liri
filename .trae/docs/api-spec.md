@@ -455,13 +455,16 @@ body `{ objective?: string（trim 非空）, tokenBudget?: number（正有限数
 
 | 方法 | 路径 | 后端状态 | 前端调用方 |
 |------|------|----------|-----------|
-| GET | `/v1/notebooks` | ✅ | `notebookService.listNotes`（统一列出 `.ipynb` 笔记、允许根内 `.md`、知识库 `quick-notes`；每项含 `revision` / `source` / `scope`；可选 `?scope=user\|workspace\|session&limit=1..500&offset=`，返回 `{notebooks,total}`） |
-| POST | `/v1/notebooks` | ✅ | `notebookService.createNote`（body 可带 `source`、`scope=user\|workspace\|session`，存 note metadata） |
+| GET | `/v1/notebooks` | ✅ | `notebookService.listNotes`（统一列出 `.ipynb` 笔记、允许根内 `.md`、知识库 `quick-notes`；每项含 `revision` / `source` / `scope` / `tags`；可选 `?scope=user\|workspace\|session&tag=&limit=1..500&offset=`，返回 `{notebooks,total}`） |
+| POST | `/v1/notebooks` | ✅ | `notebookService.createNote`（body 可带 `source`、`scope=user\|workspace\|session`、`tags`（数组或逗号分隔），存 note metadata） |
 | GET | `/v1/notebooks/search?q=` | ✅ **2026-12-25 新增** | `notebookService.searchNotes`（标题/正文搜索返回 `snippet`；可选 `scope`/`limit`；空 `q` 返回 400） |
 | GET | `/v1/notebooks/stats` | ✅ **2026-12-25 新增** | 无前端调用方（返回 `{stats:{total,byFormat,bySource,byScope,trashed}}`） |
+| GET | `/v1/notebooks/audit?limit=` | ✅ **2026-12-25 新增** | 无前端调用方（返回最近审计日志 `{entries}`，新的在前，`limit` 默认 50、上限 500） |
+| POST | `/v1/notebooks/{id}/rename` | ✅ **2026-12-25 新增** | `notebookService.renameNote`（仅 Markdown 签名 id；同目录重命名并保留正文/标签，目标已存在 409，非法标题 400） |
 | POST | `/v1/notebooks/open-md` | ✅ | `notebookService.openMarkdown`（允许根外路径须为已存在 `.md`，登记 30 分钟短期授权后签发签名 id） |
-| PUT | `/v1/notebooks/{id}` | ✅ | `notebookService.updateNote`（body 可带 `expectedRevision`；不匹配返回 409 + 当前 `notebook` 副本；覆盖前写快照） |
+| PUT | `/v1/notebooks/{id}` | ✅ | `notebookService.updateNote`（body 可带 `expectedRevision` / `tags`；不匹配返回 409 + 当前 `notebook` 副本；覆盖前写快照；Markdown 的 tags 写入 frontmatter） |
 | DELETE | `/v1/notebooks/{id}` | ✅ | `notebookService.deleteNote`（note 笔记本与允许根 `.md` 移入回收站返回 `trashId`；非 note 笔记本 400） |
+| POST | `/v1/notebooks/batch-delete` | ✅ **2026-12-25 新增** | `notebookService.batchDeleteNotes`（body `{ids: string[]}` 最多 100；逐项删除移入回收站，返回 `{deleted,failed}`） |
 | GET | `/v1/notebooks/{id}/snapshots` | ✅ **2026-12-25 新增** | 无前端调用方（`id` 可为签名 `md:` id 或 notebook id；返回 `{snapshots:[{snapshotId,savedAt,title,size}]}`） |
 | POST | `/v1/notebooks/{id}/snapshots/{snapshotId}/restore` | ✅ **2026-12-25 新增** | 无前端调用方（恢复前先为当前版本写快照） |
 | GET | `/v1/notebooks/trash` | ✅ **2026-12-25 新增** | 无前端调用方（返回 `{trash:[{trashId,format,title,originalPath,deletedAt}]}`） |
@@ -487,8 +490,8 @@ body `{ objective?: string（trim 非空）, tokenBudget?: number（正有限数
 
 | 方法 | 路径 | 后端状态 | 前端调用方 |
 |------|------|----------|-----------|
-| GET | `/v1/doc/export` | ✅ **2026-12-25 新增** | `officeApi.exportDoc`（`officeDownload.exportOfficeDoc`，CenterPanel/OfficeDocPage「导出」菜单）；query: `file`、`format=pdf\|png\|docx\|xlsx\|pptx\|csv\|txt`（默认 pdf）、`page`、`dpi`、`sheet`、`range`；返回二进制流，响应头 `X-Office-Bytes` / `X-Office-Page-Count` / `X-Office-Missing-Fonts`；错误码 `engine_unavailable(503)` / `timeout(504)` / `unsupported_format(400)` / `invalid_argument(400)` / `not_found(404)` / `forbidden(403)` / `file_too_large(413)` / `password_protected(422)` / `export_failed(500)` |
-| GET | `/v1/doc/print` | ✅ **2026-12-25 新增** | `officeApi.printDoc`（`officeDownload.printOfficeDoc`，CenterPanel/OfficeDocPage「打印」按钮）；等价 `export?format=pdf`，`Content-Disposition: inline` 供隐藏 iframe 唤起打印（与导出 PDF 同源） |
+| GET | `/v1/doc/export` | ✅ **2026-12-25 新增** | `officeApi.exportDoc`（`officeDownload.exportOfficeDoc`，CenterPanel/OfficeDocPage「导出」菜单）；query: `file`、`format=pdf\|png\|docx\|xlsx\|pptx\|csv\|txt`（默认 pdf）、`page`、`dpi`、`sheet`、`range`、`pages`（PDF 导出/打印页范围，如 `1-3` / `1,4,7-9` / `all`；指定后仅输出所选页，按页栅格化为 JPEG 后组装 PDF）；返回二进制流，响应头 `X-Office-Bytes` / `X-Office-Page-Count`（切片时为所选页数） / `X-Office-Missing-Fonts`；错误码 `engine_unavailable(503)` / `timeout(504)` / `unsupported_format(400)` / `invalid_argument(400)`（含页范围非法）/ `not_found(404)` / `forbidden(403)` / `file_too_large(413)` / `password_protected(422)` / `export_failed(500)` |
+| GET | `/v1/doc/print` | ✅ **2026-12-25 新增** | `officeApi.printDoc`（`officeDownload.printOfficeDoc`，CenterPanel/OfficeDocPage「打印」按钮与打印页范围弹层）；等价 `export?format=pdf`，支持 `pages` 页范围切片，`Content-Disposition: inline` 供隐藏 iframe 唤起打印（与导出 PDF 同源） |
 
 ### §3.11d Office 文档撤销 / 多级历史（2026-12-25 增强）
 

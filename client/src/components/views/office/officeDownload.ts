@@ -135,7 +135,13 @@ export function getOfficeExportFormats(
 export async function exportOfficeDoc(
   name: string,
   format: OfficeExportFormat,
-  options: { page?: number; dpi?: number; sheet?: string; range?: string } = {},
+  options: {
+    page?: number;
+    dpi?: number;
+    sheet?: string;
+    range?: string;
+    pages?: string;
+  } = {},
 ): Promise<OfficeDownloadResult> {
   try {
     const res = await officeApi.exportDoc(name, { ...options, format });
@@ -182,12 +188,13 @@ function printPdfBlob(blob: Blob): void {
   }, 60000);
 }
 
-/** 请求服务端生成打印用 PDF 并唤起打印 */
+/** 请求服务端生成打印用 PDF 并唤起打印（可传 pages 页范围切片） */
 export async function printOfficeDoc(
   name: string,
+  options: { pages?: string } = {},
 ): Promise<OfficeDownloadResult> {
   try {
-    const res = await officeApi.printDoc(name);
+    const res = await officeApi.printDoc(name, options);
     const wrapped = res as
       | { ok?: boolean; error?: { message?: string }; data?: unknown }
       | undefined;

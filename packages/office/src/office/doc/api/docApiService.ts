@@ -414,6 +414,8 @@ export interface DocExportQuery {
   dpi?: string;
   sheet?: string;
   range?: string;
+  /** PDF 导出/打印页范围（如 "1-3" / "1,4,7-9" / "all"） */
+  pages?: string;
 }
 
 export type PrepareDocExportResult =
@@ -449,6 +451,7 @@ export async function prepareDocExport(
         ...(dpi !== undefined && Number.isFinite(dpi) ? { dpi } : {}),
         ...(query.sheet?.trim() ? { sheet: query.sheet.trim() } : {}),
         ...(query.range?.trim() ? { range: query.range.trim() } : {}),
+        ...(query.pages?.trim() ? { pages: query.pages.trim() } : {}),
       }
     );
     return {

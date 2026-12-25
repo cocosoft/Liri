@@ -11,6 +11,7 @@ import {
   checkFilePathPermission,
   notifyFileChanged,
 } from './handler-utils';
+import { searchNotesBucketSafe } from './notebook-knowledge-bridge';
 // 2026-10-01 D-186（子批 C）：`SandboxPermission` 是 core 叶子 ⇒ 相对直连，消除 `infrastructure -> app`。
 import { SandboxPermission } from '@openliri/kernel/sandboxPermission.js';
 import { sanitizeFileName } from '@openliri/service/services/file/fileNaming';
@@ -466,8 +467,22 @@ export async function handleSearchKnowledge(
           base,
           domain,
         });
+      // 笔记作为知识检索的补充桶（AutoRAG 检索可复用）：仅根目录/无域时附加
+      const notes =
+        !domain && (!base || base === '根目录')
+          ? await searchNotesBucketSafe(query, filterTags)
+          : [];
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ docs: result, rules, faqs, records, sources }));
+      res.end(
+        JSON.stringify({
+          docs: result,
+          rules,
+          faqs,
+          records,
+          sources,
+          notes,
+        })
+      );
       return;
     }
 

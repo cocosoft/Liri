@@ -48,6 +48,7 @@ import {
   replayTimelineUntil,
   type LiteSessionSummary,
 } from '@modules/session';
+import { filterSessionsBySection } from '@modules/session/kernel/SessionOrganization';
 import {
   tryParseJson,
   sendBadRequest,
@@ -298,6 +299,14 @@ export async function handleListSessions(
           typeof s.archivedAt === 'string' ? s.archivedAt : metadata.archivedAt;
         return !(typeof archived === 'string' && archived.length > 0);
       });
+    }
+    // 2026-12-25：按 section 服务端过滤（与归档/作用域过滤同链路）
+    const sectionFilter = (url.searchParams.get('section') ?? '').trim();
+    if (sectionFilter && Array.isArray(sessions)) {
+      sessions = filterSessionsBySection(
+        sessions as Array<{ section?: unknown; metadata?: unknown }>,
+        sectionFilter
+      ) as typeof sessions;
     }
     // 2026-12-25：按 lastReadAt vs updatedAt 计算未读（无需读事件日志；无已读记录按未读=false）
     if (Array.isArray(sessions)) {

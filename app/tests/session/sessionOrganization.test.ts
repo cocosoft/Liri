@@ -3,6 +3,7 @@ import {
   advanceReadState,
   buildLineage,
   filterArchived,
+  filterSessionsBySection,
   validateReadSeq,
 } from '../../../packages/service/src/session/kernel/SessionOrganization';
 
@@ -25,6 +26,30 @@ describe('会话组织：读状态 / 归档 / 血缘', () => {
     ];
     expect(filterArchived(sessions).map((s) => s.id)).toEqual(['b']);
     expect(filterArchived(sessions, true).map((s) => s.id)).toEqual(['a', 'b']);
+  });
+
+  it('按 section 过滤：all/空不过滤；顶层与 metadata 兼容', () => {
+    const sessions = [
+      { id: 'a', section: '工作' },
+      { id: 'b', metadata: { section: '学习' } },
+      { id: 'c', metadata: {} },
+    ];
+    expect(filterSessionsBySection(sessions).map((s) => s.id)).toEqual([
+      'a',
+      'b',
+      'c',
+    ]);
+    expect(filterSessionsBySection(sessions, 'all').map((s) => s.id)).toEqual([
+      'a',
+      'b',
+      'c',
+    ]);
+    expect(filterSessionsBySection(sessions, '工作').map((s) => s.id)).toEqual([
+      'a',
+    ]);
+    expect(filterSessionsBySection(sessions, ' 学习 ').map((s) => s.id)).toEqual([
+      'b',
+    ]);
   });
 
   it('按 parentSessionId 构建祖先/子会话血缘且隔离其他租户', () => {

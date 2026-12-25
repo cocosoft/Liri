@@ -596,14 +596,45 @@ def _get_midas():
     if _midas_model is None:
         import torch
 
+        ensure_model("timm")
+        # MiDaS_small 的 backbone 在 hubconf 内部还会 torch.hub.load(
+        # "rwightman/gen-efficientnet-pytorch", ...)，而嵌套调用默认 trust_repo="check"：
+        # 非交互环境（worker stdin/stdout 被 RPC 占用）下会因仓库未缓存而报
+        # "Untrusted repository."（真机 2026-12-25 实测）。预先把官方依赖仓库拉入缓存并信任。
         try:
-            # 优先使用 torch.hub 加载轻量 MiDaS small
-            _midas_model = torch.hub.load("intel-isl/MiDaS", "MiDaS_small")
-            _midas_transform = torch.hub.load("intel-isl/MiDaS", "transforms").small_transform
+            torch.hub.load(
+                "rwightman/gen-efficientnet-pytorch",
+                "tf_efficientnet_lite3",
+                pretrained=False,
+                trust_repo=True,
+            )
+        except TypeError:
+            # 旧版 torch 无 trust_repo 参数（亦无信任闸）
+            try:
+                torch.hub.load(
+                    "rwightman/gen-efficientnet-pytorch",
+                    "tf_efficientnet_lite3",
+                    pretrained=False,
+                )
+            except Exception:
+                pass
         except Exception:
-            ensure_model("timm")
-            _midas_model = torch.hub.load("intel-isl/MiDaS", "MiDaS_small", trust_repo=True)
-            _midas_transform = torch.hub.load("intel-isl/MiDaS", "transforms", trust_repo=True).small_transform
+            # 预取失败（网络等）交给主加载路径如实报错
+            pass
+
+        try:
+            _midas_model = torch.hub.load(
+                "intel-isl/MiDaS", "MiDaS_small", trust_repo=True
+            )
+            _midas_transform = torch.hub.load(
+                "intel-isl/MiDaS", "transforms", trust_repo=True
+            ).small_transform
+        except TypeError:
+            # 旧版 torch 无 trust_repo 参数
+            _midas_model = torch.hub.load("intel-isl/MiDaS", "MiDaS_small")
+            _midas_transform = torch.hub.load(
+                "intel-isl/MiDaS", "transforms"
+            ).small_transform
 
         device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         _midas_model.to(device)

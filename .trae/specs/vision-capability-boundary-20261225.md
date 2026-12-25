@@ -112,6 +112,11 @@ app 组合根（app/src）
 - 回归：视觉相关工具测试全量通过；
 - 可选引擎（ffmpeg/ffprobe/Python 模型）按环境实际安装状态由 `getVisionCapabilities()` 如实报告，
   不在仓库内捆绑二进制/模型权重。
+- 真机模型验证（2026-12-25）：安装 ffmpeg 9.1 / ultralytics / open-clip-torch / timm / colorthief 后，
+  EasyOCR（L2 OCR）、YOLOv8 目标检测、CLIP 相似度、MiDaS 深度估计、颜色/元数据 handler 均跑通；
+  其中发现并修复 MiDaS 非交互 hub 嵌套仓库信任问题（`vision_worker.py` 先 `trust_repo=True`
+  预取 rwightman 依赖仓库；回归 `app/tests/tools/visionWorkerMidas.test.ts`）。
+  SAM 仍需用户自备 `segment_anything` 与 checkpoint（诊断如实报告缺失）。
 
 ## 7. 非目标
 

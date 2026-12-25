@@ -23,6 +23,9 @@ interface ParagraphFormatSpec {
   bold?: boolean;
   italic?: boolean;
   underline?: boolean;
+  strike?: boolean;
+  highlightHex?: string;
+  highlightRemoved?: boolean;
   alignment?: 'left' | 'center' | 'right' | 'both';
   color?: string;
   fontSizeHalfPoints?: number;
@@ -226,11 +229,28 @@ function parseFormatSpec(
 ): { ok: true; spec: ParagraphFormatSpec } | { ok: false; reason: string } {
   const spec: ParagraphFormatSpec = {};
   let any = false;
-  for (const key of ['bold', 'italic', 'underline'] as const) {
+  for (const key of ['bold', 'italic', 'underline', 'strike'] as const) {
     const parsed = readBooleanProp(props, key);
     if (!parsed.ok) return parsed;
     if (parsed.value !== undefined) {
       spec[key] = parsed.value;
+      any = true;
+    }
+  }
+  if (props.highlight_color !== undefined) {
+    if (typeof props.highlight_color !== 'string') {
+      return {
+        ok: false,
+        reason: 'highlight_color 必须是 #RRGGBB/#RGB 或 none 字符串',
+      };
+    }
+    if (props.highlight_color.trim().toLowerCase() === 'none') {
+      spec.highlightRemoved = true;
+      any = true;
+    } else {
+      const parsed = parseHexColor(props.highlight_color);
+      if (!parsed.ok) return parsed;
+      spec.highlightHex = parsed.value;
       any = true;
     }
   }
@@ -344,7 +364,7 @@ function parseFormatSpec(
     return {
       ok: false,
       reason:
-        'format_paragraph 至少需要提供 bold / italic / underline / alignment / color / font_size / font_name / line_spacing / space_before / space_after / left_indent / right_indent / first_line_indent 之一',
+        'format_paragraph 至少需要提供 bold / italic / underline / strike / highlight_color / alignment / color / font_size / font_name / line_spacing / space_before / space_after / left_indent / right_indent / first_line_indent 之一',
     };
   }
   return { ok: true, spec };
@@ -556,7 +576,7 @@ function applyRunFormatting(runXml: string, spec: ParagraphFormatSpec): string {
     rPrEnd = existing.index + full.length;
   }
   const setOrRemove = (
-    tagName: 'w:b' | 'w:i' | 'w:u',
+    tagName: 'w:b' | 'w:i' | 'w:u' | 'w:strike',
     value: boolean | undefined,
     enabledXml: string
   ): void => {
@@ -570,6 +590,17 @@ function applyRunFormatting(runXml: string, spec: ParagraphFormatSpec): string {
   setOrRemove('w:b', spec.bold, '<w:b/>');
   setOrRemove('w:i', spec.italic, '<w:i/>');
   setOrRemove('w:u', spec.underline, '<w:u w:val="single"/>');
+  setOrRemove('w:strike', spec.strike, '<w:strike/>');
+  if (spec.highlightRemoved) {
+    rPrInner = removeChildTags(rPrInner, 'w:shd');
+  } else if (spec.highlightHex !== undefined) {
+    rPrInner = upsertChildInner(
+      rPrInner,
+      'w:shd',
+      `<w:shd w:val="clear" w:color="auto" w:fill="${spec.highlightHex}"/>`,
+      RPR_ORDER
+    );
+  }
   if (spec.fontName !== undefined) {
     const existingFonts = childTagPattern('w:rFonts').exec(rPrInner);
     let rFontsTag = `<w:rFonts w:ascii="${xmlEscape(spec.fontName)}" w:hAnsi="${xmlEscape(spec.fontName)}" w:eastAsia="${xmlEscape(spec.fontName)}" w:cs="${xmlEscape(spec.fontName)}"/>`;

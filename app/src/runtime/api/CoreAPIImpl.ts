@@ -1007,6 +1007,107 @@ export class CoreAPIImpl implements CoreAPI {
     return { ok: true, workspace };
   }
 
+  /**
+   * 2026-12-25（对标 DSH session-control）：跨会话 Agent 消息投递。
+   * 运行中会话写入持久 queued 输入（下一输入边界消费）；空闲/暂停会话先 resume 再启动轮次。
+   */
+  async deliverSessionMessage(
+    sessionId: string,
+    input: {
+      content: string;
+      source: string;
+      sourceSessionId?: string;
+      inputId: string;
+      idempotencyKey?: string;
+    }
+  ): Promise<{
+    ok: boolean;
+    delivery: 'queued' | 'started';
+    inputId?: string;
+    reason?: string;
+  }> {
+    const chatManager = this.getChatManager();
+    try {
+      if (chatManager.isSessionStreaming(sessionId)) {
+        const now = Date.now();
+        const appended = await chatManager.appendStreamEvent(sessionId, {
+          type: 'context/steering',
+          schemaVersion: 1,
+          seq: 0,
+          time: now,
+          sessionId,
+          data: {
+            message: input.content,
+            text: input.content,
+            source: input.source,
+            ...(input.sourceSessionId
+              ? { sourceSessionId: input.sourceSessionId }
+              : {}),
+            inputId: input.inputId,
+            status: 'queued',
+            createdAt: now,
+            ...(input.idempotencyKey
+              ? { idempotencyKey: input.idempotencyKey }
+              : {}),
+          },
+        } as LiriEvent);
+        if (appended && typeof appended === 'object' && 'ok' in appended && appended.ok === false) {
+          return {
+            ok: false,
+            delivery: 'queued',
+            reason: 'event_write_failed',
+          };
+        }
+        const barrier = (
+          chatManager as unknown as {
+            ensureDurabilityBarrier?: (
+              sid: string,
+              boundary: string
+            ) => Promise<void>;
+          }
+        ).ensureDurabilityBarrier;
+        if (typeof barrier === 'function') {
+          await barrier.call(chatManager, sessionId, 'before_next_step');
+        }
+        return { ok: true, delivery: 'queued', inputId: input.inputId };
+      }
+      const gateway = chatManager.getSessionGateway();
+      if (typeof gateway.resumeSession === 'function') {
+        await gateway.resumeSession(sessionId).catch((err: unknown) => {
+          // @ignore-catch — 恢复失败不阻断后续 chat 尝试；chat 自身会 fail-loud
+          logger.warn('deliverSessionMessage: resumeSession 失败', {
+            sessionId,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        });
+      }
+      void this.chat({
+        content: input.content,
+        sessionId,
+        metadata: {
+          source: input.source,
+          ...(input.sourceSessionId
+            ? { sourceSessionId: input.sourceSessionId }
+            : {}),
+          inputId: input.inputId,
+        },
+      }).catch((err: unknown) => {
+        // @ignore-catch — 后台唤醒轮次异步失败仅记录日志
+        logger.warn('deliverSessionMessage: 启动目标会话轮次失败', {
+          sessionId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      });
+      return { ok: true, delivery: 'started', inputId: input.inputId };
+    } catch (err) {
+      logger.warn('deliverSessionMessage 失败', {
+        sessionId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return { ok: false, delivery: 'started', reason: 'delivery_failed' };
+    }
+  }
+
   // ---- B2 纯搬迁（2026-10-05）：以下「消息读取 / 事件派生 / 派生校验 / 事件流 / 审批块」
   // 的实现已外迁至同目录 `sessionMessagesRead.ts`（`SessionMessagesRead`）；
   // 此处仅保留对外入口（`implements CoreAPI` + HTTP 消费者）的薄转发。

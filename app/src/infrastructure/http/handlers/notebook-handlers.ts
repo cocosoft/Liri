@@ -501,7 +501,10 @@ interface MarkdownDetailCacheEntry {
 }
 
 /** Markdown 详情缓存：以 mtime+size 失效；写入/移动/删除路径显式清缓存 */
+const MARKDOWN_DETAIL_CACHE_MAX_ENTRIES = 1000;
 const markdownDetailCache = new Map<string, MarkdownDetailCacheEntry>();
+let markdownDetailCacheHits = 0;
+let markdownDetailCacheMisses = 0;
 
 function invalidateMarkdownDetailCache(filePath: string): void {
   markdownDetailCache.delete(path.resolve(filePath));
@@ -516,8 +519,10 @@ async function readMarkdownDetail(filePath: string): Promise<NotebookDetail> {
   }
   const cached = markdownDetailCache.get(canonicalPath);
   if (cached && cached.mtimeMs === info.mtimeMs && cached.size === info.size) {
+    markdownDetailCacheHits++;
     return cached.detail;
   }
+  markdownDetailCacheMisses++;
   const content = await readFile(canonicalPath, 'utf8');
   const title = path.basename(canonicalPath).replace(/\.(md|markdown)$/i, '');
   const quickNoteDir = path.join(resolveKnowledgeDir(), 'quick-notes');
@@ -548,6 +553,13 @@ async function readMarkdownDetail(filePath: string): Promise<NotebookDetail> {
     tags,
     content,
   };
+  if (
+    !markdownDetailCache.has(canonicalPath) &&
+    markdownDetailCache.size >= MARKDOWN_DETAIL_CACHE_MAX_ENTRIES
+  ) {
+    const oldestKey = markdownDetailCache.keys().next().value;
+    if (oldestKey !== undefined) markdownDetailCache.delete(oldestKey);
+  }
   markdownDetailCache.set(canonicalPath, {
     mtimeMs: info.mtimeMs,
     size: info.size,
@@ -1719,6 +1731,11 @@ export async function handleListNotebookStats(
         trashed: trash.length,
         snapshots,
         autoNotes: bySource['auto-memory'] ?? 0,
+        cache: {
+          entries: markdownDetailCache.size,
+          hits: markdownDetailCacheHits,
+          misses: markdownDetailCacheMisses,
+        },
       },
     });
   } catch (err) {

@@ -110,6 +110,106 @@ describe("normalizePptxForPreview", () => {
     expect(bounds(shapes[1]!)).toEqual(["3400", "3200", "200", "100"]);
   });
 
+  it("展开分组时旋转 90° 的子形状按分组轴交换 x/y 缩放比例", () => {
+    const slideXml =
+      '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" ' +
+      'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">' +
+      "<p:cSld><p:spTree>" +
+      '<p:grpSp><p:nvGrpSpPr><p:cNvPr id="2" name="grp"/></p:nvGrpSpPr>' +
+      '<p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="4000" cy="2000"/>' +
+      '<a:chOff x="0" y="0"/><a:chExt cx="1000" cy="1000"/></a:xfrm></p:grpSpPr>' +
+      '<p:sp><p:nvSpPr><p:cNvPr id="3" name="rotated"/></p:nvSpPr><p:spPr>' +
+      '<a:xfrm rot="5400000"><a:off x="100" y="200"/><a:ext cx="300" cy="100"/></a:xfrm>' +
+      "</p:spPr></p:sp></p:grpSp>" +
+      "</p:spTree></p:cSld></p:sld>";
+    const output = normalizePptxForPreview(
+      buildPptx({ "ppt/slides/slide1.xml": slideXml }),
+    );
+    const xml = strFromU8(
+      unzipSync(new Uint8Array(output))["ppt/slides/slide1.xml"]!,
+    );
+    const doc = new DOMParser().parseFromString(xml, "application/xml");
+    const xfrm = doc
+      .getElementsByTagNameNS("*", "sp")[0]!
+      .getElementsByTagNameNS("*", "xfrm")[0]!;
+    const off = xfrm.getElementsByTagNameNS("*", "off")[0]!;
+    const ext = xfrm.getElementsByTagNameNS("*", "ext")[0]!;
+    // 分组 x 缩放 4 倍、y 缩放 2 倍；90° 旋转后本地宽对应 y 轴、高对应 x 轴
+    expect([
+      off.getAttribute("x"),
+      off.getAttribute("y"),
+      ext.getAttribute("cx"),
+      ext.getAttribute("cy"),
+      xfrm.getAttribute("rot"),
+    ]).toEqual(["700", "300", "600", "400", "5400000"]);
+  });
+
+  it("把 pptx-viewer 不支持的圈码自动编号具体化为 ①② 文本", () => {
+    const slideXml =
+      '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" ' +
+      'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">' +
+      "<p:cSld><p:spTree>" +
+      '<p:sp><p:nvSpPr><p:cNvPr id="2" name="list"/></p:nvSpPr><p:spPr/>' +
+      "<p:txBody><a:bodyPr/><a:lstStyle/>" +
+      '<a:p><a:pPr indent="-36195"><a:buAutoNum type="circleNumDbPlain"/></a:pPr>' +
+      '<a:r><a:rPr sz="1200"/><a:t>甲</a:t></a:r></a:p>' +
+      '<a:p><a:pPr indent="-36195"><a:buAutoNum type="circleNumDbPlain"/></a:pPr>' +
+      '<a:r><a:rPr sz="1200"/><a:t>乙</a:t></a:r></a:p>' +
+      '<a:p><a:pPr><a:buAutoNum type="arabicPeriod"/></a:pPr>' +
+      '<a:r><a:rPr sz="1200"/><a:t>丙</a:t></a:r></a:p>' +
+      "</p:txBody></p:sp>" +
+      "</p:spTree></p:cSld></p:sld>";
+    const output = normalizePptxForPreview(
+      buildPptx({ "ppt/slides/slide1.xml": slideXml }),
+    );
+    const xml = strFromU8(
+      unzipSync(new Uint8Array(output))["ppt/slides/slide1.xml"]!,
+    );
+    const doc = new DOMParser().parseFromString(xml, "application/xml");
+    const paragraphs = Array.from(doc.getElementsByTagNameNS("*", "p"));
+    const texts = paragraphs.map((p) =>
+      Array.from(p.getElementsByTagNameNS("*", "t"))
+        .map((t) => t.textContent)
+        .join(""),
+    );
+    expect(texts).toEqual(["①甲", "②乙", "丙"]);
+    expect(xml).not.toContain("circleNumDbPlain");
+    // 原生支持的 arabicPeriod 保留给 pptx-viewer 渲染
+    expect(xml).toContain("buAutoNum");
+    expect(xml).toContain("arabicPeriod");
+  });
+
+  it("版式里的页码字段按页注入到幻灯片并替换为当前页号", () => {
+    const ns =
+      'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" ' +
+      'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ' +
+      'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+    const input = buildPptx({
+      "ppt/presentation.xml":
+        `<p:presentation ${ns}><p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst></p:presentation>`,
+      "ppt/_rels/presentation.xml.rels":
+        '<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide1.xml"/></Relationships>',
+      "ppt/slides/slide1.xml":
+        `<p:sld ${ns}><p:cSld><p:spTree><p:nvGrpSpPr/><p:grpSpPr/></p:spTree></p:cSld></p:sld>`,
+      "ppt/slides/_rels/slide1.xml.rels":
+        '<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/></Relationships>',
+      "ppt/slideLayouts/slideLayout1.xml":
+        `<p:sldLayout ${ns}><p:cSld><p:spTree>` +
+        '<p:sp><p:nvSpPr><p:cNvPr id="2" name="页码"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>' +
+        '<p:spPr><a:xfrm><a:off x="100" y="200"/><a:ext cx="300" cy="50"/></a:xfrm></p:spPr>' +
+        '<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:fld id="{A}" type="slidenum">' +
+        '<a:rPr lang="en-US" sz="1200"/></a:fld></a:p></p:txBody></p:sp>' +
+        "</p:spTree></p:cSld></p:sldLayout>",
+    });
+    const output = normalizePptxForPreview(input);
+    const slide = strFromU8(
+      unzipSync(new Uint8Array(output))["ppt/slides/slide1.xml"]!,
+    );
+    expect(slide).toContain("页码");
+    expect(slide).toContain('<a:t>1</a:t>');
+    expect(slide).not.toContain("slidenum");
+  });
+
   it("展开分组时把子形状的 grpFill 解析为最近分组的填充", () => {
     const slideXml =
       '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" ' +

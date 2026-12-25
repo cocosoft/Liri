@@ -345,6 +345,188 @@ function clampNarrowParagraphMargins(inner: HTMLElement): boolean {
 }
 
 const HANGING_CLOSING_PUNCTUATION = /[、。，．；：？！）】》」』”’]$/;
+const HANGING_PUNCT_CHAR = /^[、。，．；：？！）】》」』”’]$/;
+const PPTX_HANG_SPAN_ATTR = "data-pptx-hang";
+
+interface HangCharBox {
+  node: Text;
+  offset: number;
+  ch: string;
+  top: number;
+  height: number;
+}
+
+function isHangSpan(el: Element): boolean {
+  return el.hasAttribute(PPTX_HANG_SPAN_ATTR);
+}
+
+/** 逐字取文本节点的视口矩形（跳过已悬挂的标点 span） */
+function collectHangChars(content: HTMLElement): HangCharBox[] {
+  const doc = content.ownerDocument;
+  const out: HangCharBox[] = [];
+  const walker = doc.createTreeWalker(content, NodeFilter.SHOW_TEXT);
+  const range = doc.createRange();
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const textNode = node as Text;
+    if (textNode.parentElement?.closest(`[${PPTX_HANG_SPAN_ATTR}]`)) {
+      continue;
+    }
+    const value = textNode.nodeValue ?? "";
+    for (let i = 0; i < value.length; i++) {
+      if (value[i] === "\n" || value[i] === "\r") continue;
+      range.setStart(textNode, i);
+      range.setEnd(textNode, i + 1);
+      const rects = range.getClientRects?.();
+      const rect =
+        rects && rects.length > 0 ? rects[0]! : range.getBoundingClientRect();
+      if (!rect || !(rect.height > 0) || !Number.isFinite(rect.top)) continue;
+      out.push({
+        node: textNode,
+        offset: i,
+        ch: value[i]!,
+        top: rect.top,
+        height: rect.height,
+      });
+    }
+  }
+  return out;
+}
+
+function groupHangLines(chars: HangCharBox[]): HangCharBox[][] {
+  const lines: HangCharBox[][] = [];
+  for (const c of chars) {
+    const line = lines[lines.length - 1];
+    if (!line || Math.abs(c.top - line[0]!.top) > Math.max(2, c.height * 0.5)) {
+      lines.push([c]);
+    } else {
+      line.push(c);
+    }
+  }
+  return lines;
+}
+
+function wrapHangChar(char: HangCharBox): HTMLElement | null {
+  const node = char.node;
+  const parent = node.parentNode;
+  if (!parent) return null;
+  const value = node.nodeValue ?? "";
+  const before = value.slice(0, char.offset);
+  const after = value.slice(char.offset + 1);
+  const doc = node.ownerDocument;
+  const span = doc.createElement("span");
+  span.setAttribute(PPTX_HANG_SPAN_ATTR, "1");
+  // 零宽 inline-block：不参与折行宽度计算，但字形照常向右溢出（PowerPoint 的悬挂标点）
+  span.style.cssText =
+    "display:inline-block;width:0;overflow:visible;white-space:pre;";
+  span.textContent = char.ch;
+  const frag = doc.createDocumentFragment();
+  if (before) frag.appendChild(doc.createTextNode(before));
+  frag.appendChild(span);
+  if (after) frag.appendChild(doc.createTextNode(after));
+  parent.replaceChild(frag, node);
+  return span;
+}
+
+function unwrapHangChar(span: HTMLElement): void {
+  const parent = span.parentNode;
+  if (!parent) return;
+  parent.replaceChild(
+    span.ownerDocument.createTextNode(span.textContent ?? ""),
+    span,
+  );
+  parent.normalize();
+}
+
+/**
+ * PowerPoint 的 hangingPunct 也作用于段落中的折行处：闭合标点可悬挂在行尾右内边距外。
+ * 浏览器不允许标点悬挂，遇到「字 + 闭合标点」刚好超宽时会把前一字连同标点一起折到下一行，
+ * 导致整段折行位置偏移。这里逐行检测，把落在下一行开头的候选标点改为零宽悬挂 span：
+ * 若前一字因此回到上一行则保留，否则回退。
+ */
+function applyHangingLineEndPunctuation(inner: HTMLElement): boolean {
+  if (inner.style.whiteSpace === "nowrap") return false;
+  let changed = false;
+  for (const child of Array.from(inner.children)) {
+    if (child.localName !== "p" && child.localName !== "P") continue;
+    const paragraph = child as HTMLElement;
+    if (paragraph.querySelector("br")) continue;
+    const spans = Array.from(paragraph.children).filter(
+      (el): el is HTMLElement => el.localName === "span",
+    );
+    if (
+      spans.some(
+        (span) => span.style.display === "inline-block" && !isHangSpan(span),
+      )
+    ) {
+      continue;
+    }
+    const content =
+      spans.find(
+        (span) => !isHangSpan(span) && span.style.display !== "inline-block",
+      ) ?? paragraph;
+    if (!(content.clientWidth > 0)) continue;
+    const skipped = new Set<string>();
+    for (let guard = 0; guard < 24; guard += 1) {
+      const lines = groupHangLines(collectHangChars(content));
+      if (lines.length < 2) break;
+      let retry = false;
+      for (let i = 0; i < lines.length - 1; i += 1) {
+        const line = lines[i]!;
+        const next = lines[i + 1]!;
+        const prevTop = line[0]!.top;
+        const key =
+          line
+            .slice(-6)
+            .map((c) => c.ch)
+            .join("") +
+          "|" +
+          next
+            .slice(0, 4)
+            .map((c) => c.ch)
+            .join("");
+        if (skipped.has(key)) continue;
+        let target: HangCharBox | null = null;
+        if (next[0] && HANGING_PUNCT_CHAR.test(next[0].ch)) {
+          target = next[0];
+        } else if (next[1] && HANGING_PUNCT_CHAR.test(next[1].ch)) {
+          target = next[1];
+        }
+        if (!target) continue;
+        const span = wrapHangChar(target);
+        if (!span) continue;
+        const spanRect = span.getBoundingClientRect();
+        // 前一字需真正落在上一行且距右边界仍有少量余量：若仅因去掉标点宽度才勉强挤进
+        // （不足 1px），PowerPoint 实际会整字连同标点一起折行，此时不应悬挂。
+        // 两端对齐的行会被拉伸到右边界，先临时取消两端对齐量出自然行宽再判断。
+        const contentRect = content.getBoundingClientRect();
+        let edgeRight = spanRect.left;
+        const textAlign =
+          content.style.textAlign || getComputedStyle(content).textAlign || "";
+        if (textAlign === "justify") {
+          const previousAlign = content.style.textAlign;
+          content.style.textAlign = "left";
+          edgeRight = span.getBoundingClientRect().left;
+          content.style.textAlign = previousAlign;
+        }
+        const mounted =
+          edgeRight <= contentRect.right - 1 &&
+          Math.abs(spanRect.top - prevTop) <= Math.max(2, target.height * 0.5);
+        if (mounted) {
+          changed = true;
+          skipped.clear();
+        } else {
+          unwrapHangChar(span);
+          skipped.add(key);
+        }
+        // DOM 变更/回退后旧的字符节点引用已失效，重新分行再继续
+        retry = true;
+        break;
+      }
+      if (!retry) break;
+    }
+  }
+  return changed;
+}
 
 /**
  * PowerPoint 的 hangingPunct 允许段末闭合标点悬挂在文本框右内边距外：
@@ -461,6 +643,23 @@ function applyHangingTrailingPunctuation(inner: HTMLElement): boolean {
     }
   }
   return changed;
+}
+
+/** 临时隐藏悬挂标点再测量布局溢出：悬挂字形越界不代表文本框真正溢出 */
+function withoutHangSpans<T>(root: HTMLElement, measure: () => T): T {
+  const spans = Array.from(
+    root.querySelectorAll<HTMLElement>(`[${PPTX_HANG_SPAN_ATTR}]`),
+  );
+  if (spans.length === 0) return measure();
+  const previous = spans.map((span) => span.style.display);
+  for (const span of spans) span.style.display = "none";
+  try {
+    return measure();
+  } finally {
+    spans.forEach((span, index) => {
+      span.style.display = previous[index] ?? "";
+    });
+  }
 }
 
 function scaleTextStyles(inner: HTMLElement, factor: number): boolean {
@@ -680,6 +879,7 @@ export function fitPptxSvgTextOverflow(svg: string): string {
       if (applyDefaultParagraphLineHeight(inner)) changed = true;
       if (syncBulletStyles(inner)) changed = true;
       if (clampNarrowParagraphMargins(inner)) changed = true;
+      if (applyHangingLineEndPunctuation(inner)) changed = true;
       if (applyHangingTrailingPunctuation(inner)) changed = true;
       const originalHeight = inner.clientHeight;
       if (originalHeight <= 0) continue;
@@ -687,13 +887,12 @@ export function fitPptxSvgTextOverflow(svg: string): string {
       const overflowTolerance = 1.5;
       // 横向溢出：按宽度比例缩小字号/行距（迭代直至适配），而不是只扩展高度
       let narrowGuard = 0;
-      while (
-        inner.style.whiteSpace !== "nowrap" &&
-        inner.clientWidth > 0 &&
-        inner.scrollWidth > inner.clientWidth + overflowTolerance &&
-        narrowGuard < 6
-      ) {
-        const ratio = inner.clientWidth / inner.scrollWidth;
+      while (inner.style.whiteSpace !== "nowrap" && narrowGuard < 6) {
+        const scrollWidth = withoutHangSpans(inner, () => inner.scrollWidth);
+        if (!(inner.clientWidth > 0) || scrollWidth <= inner.clientWidth + overflowTolerance) {
+          break;
+        }
+        const ratio = inner.clientWidth / scrollWidth;
         const factor = Math.min(0.98, Math.max(0.5, ratio * 0.98));
         if (!scaleTextStyles(inner, factor)) break;
         changed = true;
@@ -705,12 +904,13 @@ export function fitPptxSvgTextOverflow(svg: string): string {
         "flex-start";
       const prevJustify = inner.style.justifyContent;
       // 居中/底部对齐时 scrollHeight 只反映单侧溢出，先临时改为顶对齐测完整内容高度
-      const measureContentHeight = (): number => {
-        inner.style.justifyContent = "flex-start";
-        const height = inner.scrollHeight;
-        inner.style.justifyContent = prevJustify;
-        return height;
-      };
+      const measureContentHeight = (): number =>
+        withoutHangSpans(inner, () => {
+          inner.style.justifyContent = "flex-start";
+          const height = inner.scrollHeight;
+          inner.style.justifyContent = prevJustify;
+          return height;
+        });
       let contentHeight = measureContentHeight();
       if (contentHeight <= originalHeight + overflowTolerance) continue;
       // PowerPoint 对 noAutofit 文本框允许行框略微溢出（常见约半行）：

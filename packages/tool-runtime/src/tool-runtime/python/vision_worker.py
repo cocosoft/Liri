@@ -23,6 +23,8 @@ import json
 import traceback
 import os
 import importlib
+import importlib.util
+import shutil
 
 # 确保 stdout 使用 UTF-8 编码（Windows 兼容）
 if sys.platform == "win32":
@@ -438,6 +440,44 @@ def handle_health(_params):
     }
 
 
+# 可选模型的 import 模块名（capabilities 用 find_spec 探测，避免导入重量级依赖）
+_MODEL_MODULES = {
+    "colorthief": "colorthief",
+    "pillow": "PIL",
+    "easyocr": "easyocr",
+    "ultralytics": "ultralytics",
+    "open_clip": "open_clip",
+    "cv2": "cv2",
+    "torch": "torch",
+    "sam": "segment_anything",
+    "timm": "timm",
+}
+
+
+def handle_capabilities(_params):
+    """视觉能力探测（轻量：find_spec 不导入模块；供 diagnostics/安装引导）"""
+    models = {}
+    for name, meta in MODELS.items():
+        module = _MODEL_MODULES.get(name)
+        try:
+            installed = bool(
+                module and importlib.util.find_spec(module) is not None
+            )
+        except (ImportError, ValueError, ModuleNotFoundError):
+            installed = False
+        models[name] = {
+            "installed": installed,
+            "install_hint": meta["install_hint"],
+        }
+    return {
+        "python_version": sys.version,
+        "models": models,
+        "ffmpeg": shutil.which("ffmpeg") is not None,
+        "ffprobe": shutil.which("ffprobe") is not None,
+        "sam_checkpoint": _resolve_sam_checkpoint(),
+    }
+
+
 # ---------------------------------------------------------------------------
 #  SAM 分割 & Depth 估计 (P1-7: 高级视觉扩展)
 # ---------------------------------------------------------------------------
@@ -662,11 +702,24 @@ def handle_extract_frames(params):
     output_pattern = os.path.join(output_dir, "frame-%04d.jpg")
 
     try:
+        # FFmpeg >= 5.1 用 -fps_mode vfr（FFmpeg 9 已移除 -vsync），旧版回退 -vsync vfr
+        sync_args = ["-vsync", "vfr"]
+        try:
+            probe_sync = subprocess.run(
+                ["ffmpeg", "-hide_banner", "-loglevel", "quiet",
+                 "-fps_mode", "vfr", "-version"],
+                capture_output=True, text=True, timeout=5,
+            )
+            if probe_sync.returncode == 0:
+                sync_args = ["-fps_mode", "vfr"]
+        except Exception:
+            pass
+
         # 优先使用 scene 检测，失败则均匀间隔
         cmd = [
             "ffmpeg", "-y", "-i", video_path,
             "-vf", "select='gt(scene,0.3)',scale=1024:-1",
-            "-vsync", "vfr",
+            *sync_args,
             "-frames:v", str(max_frames),
             output_pattern,
         ]
@@ -695,6 +748,7 @@ def handle_extract_frames(params):
             cmd2 = [
                 "ffmpeg", "-y", "-i", video_path,
                 "-vf", f"fps=1/{interval},scale=1024:-1",
+                *sync_args,
                 "-frames:v", str(max_frames),
                 output_pattern,
             ]
@@ -725,6 +779,7 @@ HANDLERS = {
     "object_detection": handle_object_detection,
     "image_similarity": handle_image_similarity,
     "health": handle_health,
+    "capabilities": handle_capabilities,
     "sam_segment": handle_sam_segment,
     "depth_estimate": handle_depth_estimate,
     "extract_frames": handle_extract_frames,

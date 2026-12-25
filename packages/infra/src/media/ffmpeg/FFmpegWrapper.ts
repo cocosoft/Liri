@@ -44,6 +44,28 @@ export interface FFprobeResult {
  * FFmpeg 封装器
  */
 export class FFmpegWrapper {
+  /** `-fps_mode vfr` 支持缓存（FFmpeg >= 5.1；旧版用 `-vsync vfr`） */
+  private fpsModeSupported: boolean | null = null;
+
+  /**
+   * 检测当前 ffmpeg 是否支持新式 `-fps_mode vfr`（FFmpeg 9 已移除 `-vsync`）。
+   * 通过 `-version` 的退出码判定（不解析版本文案）。
+   */
+  async supportsFpsMode(): Promise<boolean> {
+    if (this.fpsModeSupported !== null) return this.fpsModeSupported;
+    const supported = await new Promise<boolean>((resolve) => {
+      const proc = spawn(
+        'ffmpeg',
+        ['-hide_banner', '-loglevel', 'quiet', '-fps_mode', 'vfr', '-version'],
+        { stdio: ['ignore', 'ignore', 'ignore'] }
+      );
+      proc.on('close', (code) => resolve(code === 0));
+      proc.on('error', () => resolve(false));
+    });
+    this.fpsModeSupported = supported;
+    return supported;
+  }
+
   /**
    * 运行 FFmpeg
    */
@@ -149,8 +171,17 @@ export class FFmpegWrapper {
    * 检查 FFmpeg 可用性
    */
   async isAvailable(): Promise<boolean> {
+    return this.isBinaryAvailable('ffmpeg');
+  }
+
+  /** 检查 ffprobe 可用性（视频元信息/时长探测；视觉诊断用） */
+  async isProbeAvailable(): Promise<boolean> {
+    return this.isBinaryAvailable('ffprobe');
+  }
+
+  private async isBinaryAvailable(binary: string): Promise<boolean> {
     return new Promise((resolve) => {
-      const proc = spawn('ffmpeg', ['-version'], {
+      const proc = spawn(binary, ['-version'], {
         stdio: ['ignore', 'pipe', 'ignore'],
       });
 

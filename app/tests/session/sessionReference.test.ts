@@ -13,11 +13,13 @@ describe('跨会话引用 URI 与 mention 解析', () => {
     const uri = encodeSessionReferenceUri('session_abc-123');
     expect(uri.startsWith(SESSION_REFERENCE_SCHEME)).toBe(true);
     expect(decodeSessionReferenceUri(uri)).toBe('session_abc-123');
-    expect(formatSessionReferenceMention({ sessionId: 'session_abc-123' })).toBe(
-      `@[session_abc-123](${uri})`
-    );
+    expect(
+      formatSessionReferenceMention({ sessionId: 'session_abc-123' })
+    ).toBe(`@[session_abc-123](${uri})`);
     expect(() => decodeSessionReferenceUri('https://example.com')).toThrow();
-    expect(() => decodeSessionReferenceUri(`${SESSION_REFERENCE_SCHEME}bad!`)).toThrow();
+    expect(() =>
+      decodeSessionReferenceUri(`${SESSION_REFERENCE_SCHEME}bad!`)
+    ).toThrow();
     // 非 canonical（多余 padding/重编码）拒绝
     const nonCanonical = `${SESSION_REFERENCE_SCHEME}${Buffer.from(
       '"session_abc-123"',

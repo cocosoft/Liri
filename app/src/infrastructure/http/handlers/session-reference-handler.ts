@@ -179,9 +179,7 @@ export async function handleResolveSessionReferences(
         ...(metadata ? { metadata } : {}),
       });
       const moduleType =
-        typeof metadata?.moduleType === 'string'
-          ? metadata.moduleType
-          : 'chat';
+        typeof metadata?.moduleType === 'string' ? metadata.moduleType : 'chat';
       return {
         sessionId,
         exists: true,

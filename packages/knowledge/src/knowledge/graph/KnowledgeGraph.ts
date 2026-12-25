@@ -42,11 +42,12 @@ import { getRequestPrincipalKey } from '@openliri/kernel/identity/requestScope.j
 import { SimpleMutex } from '@openliri/kernel';
 import type { EdgeSchema } from '../schema/SchemaLoader';
 import { normalizeRelationType, validateEdgeAgainstSchemas } from './ontology';
+import { KG_EDGES_TABLE, ensureKgEdgesSchema } from './kgSchema';
+export { KG_EDGES_TABLE } from './kgSchema';
+import { generateEntityId, parseEntityId } from './entityId';
 
 const logger = getLogger('knowledge:graph:knowledgeGraph');
 
-/** kg_edges 表名 */
-export const KG_EDGES_TABLE = 'kg_edges';
 
 /**
  * 边记录接口
@@ -213,83 +214,8 @@ export class KnowledgeGraph {
         ErrorCategory.DATABASE,
         ErrorSeverity.HIGH
       );
-
-    await this.dbMutex.run<void>(() => {
-      return new Promise((resolve, reject) => {
-        this.db!.run(
-          `CREATE TABLE IF NOT EXISTS ${KG_EDGES_TABLE} (
-            edge_id     TEXT NOT NULL,
-            from_id     TEXT NOT NULL,
-            to_id       TEXT NOT NULL,
-            edge_type   TEXT NOT NULL,
-            direction   TEXT NOT NULL DEFAULT 'directed',
-            domain      TEXT DEFAULT '',
-            attributes  TEXT DEFAULT '{}',
-            created_at  INTEGER NOT NULL,
-            updated_at  INTEGER NOT NULL,
-            owner_key   TEXT NOT NULL DEFAULT 'local:local',
-            PRIMARY KEY (edge_id, owner_key)
-          )`,
-          (err: Error | null) => {
-            if (err) {
-              reject(err);
-              return;
-            }
-
-            // 并行创建索引
-            this!.db!.run(
-              `CREATE INDEX IF NOT EXISTS idx_kg_from ON ${KG_EDGES_TABLE}(from_id)`
-            );
-            this!.db!.run(
-              `CREATE INDEX IF NOT EXISTS idx_kg_to ON ${KG_EDGES_TABLE}(to_id)`
-            );
-            this!.db!.run(
-              `CREATE INDEX IF NOT EXISTS idx_kg_type ON ${KG_EDGES_TABLE}(edge_type)`
-            );
-            this!.db!.run(
-              `CREATE INDEX IF NOT EXISTS idx_kg_domain ON ${KG_EDGES_TABLE}(domain)`
-            );
-
-            // 迁移：为旧表添加 domain 列（若不存在）
-            this!.db!.run(
-              `ALTER TABLE ${KG_EDGES_TABLE} ADD COLUMN domain TEXT DEFAULT ''`,
-              (alterErr) => {
-                if (
-                  alterErr &&
-                  !alterErr.message.includes('duplicate column')
-                ) {
-                  logger.warning('添加 domain 列失败（非致命，可能已存在）', {
-                    error: alterErr.message,
-                  });
-                }
-              }
-            );
-
-            // 迁移：为旧表添加 owner_key 列（租户库 §6.1；旧库全 `local:local` ⇒ 不碰撞）
-            this!.db!.run(
-              `ALTER TABLE ${KG_EDGES_TABLE} ADD COLUMN owner_key TEXT NOT NULL DEFAULT 'local:local'`,
-              (alterErr) => {
-                if (
-                  alterErr &&
-                  !alterErr.message.includes('duplicate column')
-                ) {
-                  logger.warning(
-                    '添加 owner_key 列失败（非致命，可能已存在）',
-                    {
-                      error: alterErr.message,
-                    }
-                  );
-                }
-              }
-            );
-
-            resolve();
-          }
-        );
-      });
-    });
+    await ensureKgEdgesSchema(this.db, this.dbMutex);
   }
-
   /**
    * 添加一条边
    * @param edge 边数据（不含 id/createdAt/updatedAt）
@@ -629,7 +555,7 @@ export class KnowledgeGraph {
    *   → 'botany:species:venus_flytrap'
    */
   static generateEntityId(domain: string, kind: string, slug: string): string {
-    return `${domain}:${kind}:${slug}`;
+    return generateEntityId(domain, kind, slug);
   }
 
   /**
@@ -640,13 +566,7 @@ export class KnowledgeGraph {
   static parseEntityId(
     entityId: string
   ): { domain: string; kind: string; slug: string } | null {
-    const parts = entityId.split(':');
-    if (parts.length < 3) return null;
-    return {
-      domain: parts[0],
-      kind: parts.slice(1, -1).join(':') || parts[1],
-      slug: parts[parts.length - 1],
-    };
+    return parseEntityId(entityId);
   }
 
   /**

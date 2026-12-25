@@ -803,10 +803,11 @@ export class VoiceService {
             signal,
           };
 
+          this.isSpeaking = true;
           this.emit('start', { totalChunks: 0 });
 
           // 逐片合成 → 逐片播放（边合成边播）
-          await TTSRegistry.speakStreaming(
+          const speakResult = await TTSRegistry.speakStreaming(
             speakOptions,
             async (chunkResult, index, total) => {
               if (signal.aborted) return;
@@ -826,7 +827,15 @@ export class VoiceService {
             },
             providerName
           );
+          if (!speakResult.success) {
+            this.getBreaker(providerName).onFailure();
+            this.recordProviderResult(providerName, false);
+            throw new Error(
+              speakResult.error || `TTS 合成失败（Provider: ${providerName}）`
+            );
+          }
         } finally {
+          this.isSpeaking = false;
           // 方案 15：清除 AbortController
           if (this.speakAbortController === abortController) {
             this.speakAbortController = null;
@@ -866,7 +875,15 @@ export class VoiceService {
       }
     }
 
-    const primaryProvider = resolvedProvider ?? 'unknown';
+    const primaryProvider =
+      resolvedProvider ?? TTSRegistry.getDefaultProvider()?.name;
+    if (!primaryProvider || !TTSRegistry.getProvider(primaryProvider)) {
+      throw new Error(
+        resolvedProvider
+          ? `TTS Provider 不可用: "${resolvedProvider}" 未注册`
+          : 'TTS 没有可用的默认 Provider，请先注册 Provider 或配置人设'
+      );
+    }
 
     // 熔断器检查 + 自动故障转移
     const breaker = this.getBreaker(primaryProvider);

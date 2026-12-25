@@ -104,10 +104,14 @@ export async function handleBuddyInteract(
     if (!companion) {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       // 契约形状保持一致（companion 为 null = 暂无伙伴）
+      const noCompanionMessage =
+        typeof locale === 'string' && locale.toLowerCase().startsWith('en')
+          ? 'No companion hatched yet'
+          : '暂无 Buddy';
       res.end(
         JSON.stringify({
           companion: null,
-          message: '暂无 Buddy',
+          message: noCompanionMessage,
         })
       );
       return;

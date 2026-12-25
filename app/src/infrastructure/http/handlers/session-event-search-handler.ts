@@ -5,7 +5,9 @@ import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import {
   SessionEventLogSearchIndex,
   SessionLogProjectionCache,
+  type SessionEventLogSearchIndexSnapshot,
 } from '@modules/session';
+import { getSessionProjectionPersistentCache } from './session-log-projection-cache';
 import type { HandlerCtx } from './handler-utils';
 import { sendBadRequest, sendNotFound } from './session-handlers-utils';
 import { sendJsonPayload } from './jsonResponse';
@@ -74,15 +76,42 @@ export async function handleSearchSessionEvents(
       lastSeq: observation?.observation.lastSeq ?? 0,
       eventCount: observation?.observation.eventCount ?? 0,
     };
+    const persistentSearchCache = getSessionProjectionPersistentCache<
+      SessionEventLogSearchIndexSnapshot
+    >();
     let index = searchIndexCache.get('event-search', identity);
+    if (!index) {
+      const snapshot = await persistentSearchCache.get(
+        'event-search',
+        identity
+      );
+      if (snapshot) {
+        index =
+          SessionEventLogSearchIndex.fromSnapshot(snapshot, generation) ??
+          undefined;
+      }
+      if (index) searchIndexCache.set('event-search', identity, index);
+    }
     if (!index) {
       const { events } = await coreAPI.getSessionEvents(sessionId, {
         limit: 1_000_000_000,
       });
+      const fullIdentity = {
+        sessionId,
+        generation,
+        lastSeq:
+          events.length > 0 ? events[events.length - 1].seq : 0,
+        eventCount: events.length,
+      };
       index = searchIndexCache.getOrCompute(
         'event-search',
-        { sessionId, generation, lastSeq: events.length > 0 ? events[events.length - 1].seq : 0, eventCount: events.length },
+        fullIdentity,
         () => new SessionEventLogSearchIndex(events, generation)
+      );
+      await persistentSearchCache.set(
+        'event-search',
+        fullIdentity,
+        index.toSnapshot()
       );
     }
     const result = index.searchEvents(q, {

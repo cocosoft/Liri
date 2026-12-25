@@ -60,6 +60,7 @@ import {
 import { paginateSessions } from './sessionPagination';
 import { truncateMessagesPayloadForTransport } from './sessionMessageBlockTransport';
 import { sendJsonPayload } from './jsonResponse';
+import { getSessionProjectionPersistentCache } from './session-log-projection-cache';
 // 2026-11-11：`AppError` 用于把自主度 × 权限档冲突映射成 400（见下方 catch）
 import {
   AppError,
@@ -1796,21 +1797,28 @@ export async function handleGetSessionStats(
       lastSeq: observation?.observation.lastSeq ?? 0,
       eventCount: observation?.observation.eventCount ?? 0,
     };
-    let stats = sessionStatsProjectionCache.get('stats', identity);
+    const persistentStatsCache = getSessionProjectionPersistentCache<
+      ReturnType<typeof deriveSessionLogStats>
+    >();
+    let stats =
+      sessionStatsProjectionCache.get('stats', identity) ??
+      (await persistentStatsCache.get('stats', identity));
     if (!stats) {
       const { events } = await coreAPI.getSessionEvents(sessionId, {
         limit: 1_000_000_000,
       });
+      const fullIdentity = {
+        sessionId,
+        generation,
+        lastSeq: events.length > 0 ? events[events.length - 1].seq : 0,
+        eventCount: events.length,
+      };
       stats = sessionStatsProjectionCache.getOrCompute(
         'stats',
-        {
-          sessionId,
-          generation,
-          lastSeq: events.length > 0 ? events[events.length - 1].seq : 0,
-          eventCount: events.length,
-        },
+        fullIdentity,
         () => deriveSessionLogStats(events)
       );
+      await persistentStatsCache.set('stats', fullIdentity, stats);
     }
 
     res.writeHead(200, { 'Content-Type': 'application/json' });

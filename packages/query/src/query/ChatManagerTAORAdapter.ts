@@ -221,6 +221,22 @@ export interface ChatManagerTAORContext {
   ) => Promise<{ ok: boolean }>;
   /** 当前会话事件尾号（可选）：补发 tool/canceled 时分配 seq 用 */
   getStreamTailSeq?: (sessionId: string) => Promise<number>;
+  /** 2026-12-25：读取会话事件（持久化输入队列消费） */
+  readSessionEvents?: (
+    sessionId: string
+  ) => Promise<
+    Array<{
+      type: string;
+      seq: number;
+      time: number;
+      data?: Record<string, unknown>;
+    }>
+  >;
+  /** 2026-12-25：语义耐久屏障 */
+  ensureDurabilityBarrier?: (
+    sessionId: string,
+    boundary: string
+  ) => Promise<void>;
   /** 等待待处理落盘完成（可选）：补发前确保 tool_call 事件已写入 */
   flushPendingPersists?: () => Promise<void>;
 }
@@ -861,6 +877,13 @@ export function createChatManagerTAORDeps(
       : undefined,
     flushPendingPersists: ctx.flushPendingPersists
       ? () => ctx.flushPendingPersists!()
+      : undefined,
+    readSessionEvents: ctx.readSessionEvents
+      ? (sessionId) => ctx.readSessionEvents!(sessionId)
+      : undefined,
+    ensureDurabilityBarrier: ctx.ensureDurabilityBarrier
+      ? (sessionId, boundary) =>
+          ctx.ensureDurabilityBarrier!(sessionId, boundary)
       : undefined,
 
     // ── needsFollowUp：检查是否有待执行工具调用 ──

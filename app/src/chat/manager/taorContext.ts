@@ -132,6 +132,13 @@ export interface TaorContextDeps {
     event: LiriEvent
   ) => Promise<{ ok: boolean; reason?: string; tailSeq: number }>;
   flushPendingPersists: () => Promise<void>;
+  /** 2026-12-25：读取会话事件（step 边界消费持久化输入队列） */
+  readSessionEvents?: (sessionId: string) => Promise<LiriEvent[]>;
+  /** 2026-12-25：语义耐久屏障 */
+  ensureDurabilityBarrier?: (
+    sessionId: string,
+    boundary: string
+  ) => Promise<void>;
   /**
    * 读取**已落盘**的会话消息（2026-12-03）。
    *
@@ -409,5 +416,24 @@ export function buildTAORContext(
     appendStreamEvent: (sid, event) =>
       deps.appendStreamEvent(sid, event as unknown as LiriEvent),
     flushPendingPersists: () => deps.flushPendingPersists(),
+    ...(deps.readSessionEvents
+      ? {
+          readSessionEvents: (sid: string) =>
+            deps.readSessionEvents!(sid) as unknown as Promise<
+              Array<{
+                type: string;
+                seq: number;
+                time: number;
+                data?: Record<string, unknown>;
+              }>
+            >,
+        }
+      : {}),
+    ...(deps.ensureDurabilityBarrier
+      ? {
+          ensureDurabilityBarrier: (sid: string, boundary: string) =>
+            deps.ensureDurabilityBarrier!(sid, boundary),
+        }
+      : {}),
   };
 }

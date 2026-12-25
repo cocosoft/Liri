@@ -13,3 +13,10 @@ export function getSessionProjectionPersistentCache<T>(): SessionLogPersistentCa
   }
   return sharedCache as SessionLogPersistentCache<T>;
 }
+
+/** 2026-12-25：会话删除后清理派生投影缓存（不触碰事件事实源） */
+export async function clearSessionProjectionCache(
+  sessionId: string
+): Promise<void> {
+  await getSessionProjectionPersistentCache<unknown>().removeSession(sessionId);
+}

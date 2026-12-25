@@ -278,6 +278,20 @@ const PARAGRAPH_FORMAT_FIELDS: FieldDef[] = [
     ]),
   },
   {
+    name: "all_caps",
+    labelKey: "office.editFieldAllCaps",
+    labelDefault: "全部大写",
+    type: "boolean",
+    options: BOOL_OPTIONS,
+  },
+  {
+    name: "small_caps",
+    labelKey: "office.editFieldSmallCaps",
+    labelDefault: "小型大写",
+    type: "boolean",
+    options: BOOL_OPTIONS,
+  },
+  {
     name: "highlight_color",
     labelKey: "office.editFieldHighlightColor",
     labelDefault: "高亮色",
@@ -790,6 +804,18 @@ const FORMAT_SHAPE_FIELDS: FieldDef[] = [
       ["", "保持不变"],
       ["square", "方形换行"],
       ["none", "不换行"],
+    ]),
+  },
+  {
+    name: "text_direction",
+    labelKey: "office.editFieldTextDirection",
+    labelDefault: "文本方向",
+    type: "select",
+    options: selectOptions([
+      ["", "保持不变"],
+      ["horizontal", "水平"],
+      ["vertical", "竖排"],
+      ["vertical270", "竖排（旋转 270°）"],
     ]),
   },
   {
@@ -1491,6 +1517,27 @@ const SHEET_PAGE_SETUP_FIELDS: FieldDef[] = [
     labelKey: "office.editFieldSheetFooter",
     labelDefault: "页脚（可选）",
   },
+  {
+    name: "print_gridlines",
+    labelKey: "office.editFieldPrintGridlines",
+    labelDefault: "打印网格线",
+    type: "boolean",
+    options: BOOL_OPTIONS,
+  },
+  {
+    name: "center_horizontally",
+    labelKey: "office.editFieldCenterHorizontally",
+    labelDefault: "水平居中",
+    type: "boolean",
+    options: BOOL_OPTIONS,
+  },
+  {
+    name: "center_vertically",
+    labelKey: "office.editFieldCenterVertically",
+    labelDefault: "垂直居中",
+    type: "boolean",
+    options: BOOL_OPTIONS,
+  },
 ];
 
 const DATA_VALIDATION_FIELDS: FieldDef[] = [
@@ -2050,6 +2097,9 @@ const XLSX_ACTIONS: ActionDef[] = [
         "fit_to_height",
         "header",
         "footer",
+        "print_gridlines",
+        "center_horizontally",
+        "center_vertically",
       ].some((key) => collected.props[key] !== undefined);
       if (!hasPageSetting) {
         return { error: "请至少填写一项页面设置" };

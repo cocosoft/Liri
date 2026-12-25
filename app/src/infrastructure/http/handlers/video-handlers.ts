@@ -909,22 +909,36 @@ export async function handleVideoThumbnail(
 
     const videoMtime = fs.statSync(fullPath).mtimeMs;
 
+    // 可选时间点（秒）：视频分析逐帧缩略图按 t 参数截帧；缺省仍为第 1 秒
+    const rawTime = urlObj.searchParams.get('t');
+    const parsedTime = rawTime !== null ? Number(rawTime) : 1;
+    const seekTime =
+      Number.isFinite(parsedTime) && parsedTime >= 0
+        ? Math.min(parsedTime, 86400)
+        : 1;
+
     // 缩略图目录（视频目录下 thumbs/，与 VIDEOS_ROOT 同根）
     const thumbsDir = path.join(VIDEOS_ROOT, 'thumbs');
     if (!fs.existsSync(thumbsDir)) {
       fs.mkdirSync(thumbsDir, { recursive: true });
     }
-    const thumbPath = path.join(
-      thumbsDir,
-      `${path.basename(fullPath, path.extname(fullPath))}.jpg`
-    );
+    const baseName = path.basename(fullPath, path.extname(fullPath));
+    const thumbName =
+      rawTime !== null
+        ? `${baseName}-t${Math.round(seekTime * 10)}.jpg`
+        : `${baseName}.jpg`;
+    const thumbPath = path.join(thumbsDir, thumbName);
 
     // 缓存命中：缩略图存在且不比视频旧
     if (
       !fs.existsSync(thumbPath) ||
       fs.statSync(thumbPath).mtimeMs < videoMtime
     ) {
-      const ok = await videoProcessor.extractThumbnail(fullPath, thumbPath, 1);
+      const ok = await videoProcessor.extractThumbnail(
+        fullPath,
+        thumbPath,
+        seekTime
+      );
       if (!ok || !fs.existsSync(thumbPath)) {
         sendApiError(res, {
           status: 500,

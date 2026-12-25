@@ -1484,6 +1484,8 @@ const zhSettings = {
     videoAnalysisFailed: "视频分析失败",
     diagnosticsComplete: "视觉能力诊断完成",
     browserVisionAnalysis: "浏览器视觉分析",
+    desktopScreenshotAnalysis: "桌面截图分析",
+    desktopAnalysisFailed: "视觉分析失败（仅返回截图信息）",
     screenshotPath: "截图路径",
     batchOperations: "批量操作",
     batchCount: "{{count}} 个操作",

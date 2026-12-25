@@ -34,6 +34,7 @@ export { TTSQueuePriority } from './ttsTypes';
 
 import { EdgeTTSProvider } from './edgeTTSProvider';
 import { WAV_HEADER_SIZE } from './audioUtils';
+import { ffmpegPipeConvert } from './audioNormalizer';
 export { EdgeTTSProvider };
 
 const logger = getLogger('voice:ttsProvider');
@@ -643,8 +644,19 @@ class ChunkedSynthesizer {
 
       let chunk = remaining.slice(pos, splitPos);
 
-      // 语义边界修补
-      chunk = this.repairBoundary(chunk);
+      // 语义边界修补只在“后面还有内容”时执行；修补裁掉的尾部必须留给下一片
+      if (splitPos < remaining.length) {
+        const repaired = this.repairBoundary(chunk);
+        if (repaired.trim().length > 0) {
+          const dropped = chunk.length - repaired.length;
+          if (dropped > 0 && splitPos - dropped > pos) {
+            splitPos -= dropped;
+            chunk = repaired;
+          } else if (dropped === 0) {
+            chunk = repaired;
+          }
+        }
+      }
 
       chunks.push(chunk);
       pos = splitPos;
@@ -769,31 +781,34 @@ class ChunkedSynthesizer {
     options: TTSSpeakOptions,
     provider: TTSProvider
   ): Promise<TTSSpeakResult[]> {
-    const results: TTSSpeakResult[] = [];
-    const queue = [...chunks];
+    const results: TTSSpeakResult[] = new Array(chunks.length);
+    const queue = chunks.map((text, index) => ({ text, index }));
     const inFlight = new Set<Promise<void>>();
 
     while (queue.length > 0 || inFlight.size > 0) {
       // 填充并发槽位
       while (queue.length > 0 && inFlight.size < this.config.maxConcurrency) {
-        const chunk = queue.shift()!;
+        const item = queue.shift()!;
         const promise = (async () => {
           // 3.7/P2-4：取消后不再发起新分片合成
           if (options.signal?.aborted) {
-            results.push({ success: false, error: 'TTS 合成已被用户取消' });
+            results[item.index] = {
+              success: false,
+              error: 'TTS 合成已被用户取消',
+            };
             return;
           }
           try {
             const result = await provider.speak({
               ...options,
-              text: chunk,
+              text: item.text,
             });
-            results.push(result);
+            results[item.index] = result;
           } catch (error) {
-            results.push({
+            results[item.index] = {
               success: false,
               error: `分片合成失败: ${error instanceof Error ? error.message : String(error)}`,
-            });
+            };
           }
         })();
         inFlight.add(promise);
@@ -806,7 +821,7 @@ class ChunkedSynthesizer {
       }
     }
 
-    return results;
+    return results.filter((result): result is TTSSpeakResult => result !== undefined);
   }
 
   /**
@@ -818,37 +833,25 @@ class ChunkedSynthesizer {
    * @param sampleRate 输出采样率，默认 24000
    * @returns 拼接后的完整 WAV Buffer
    */
-  concatenateResults(
+  async concatenateResults(
     results: TTSSpeakResult[],
     sampleRate: number = 24000
-  ): Buffer | null {
+  ): Promise<Buffer | null> {
     const pcmChunks: Buffer[] = [];
-    let totalPcmLen = 0;
 
     for (const result of results) {
       if (!result.success || !result.audioData) continue;
-
-      // 提取 PCM 数据
-      const pcm = extractPCMFromWav(result.audioData);
-
-      // 从 WAV 头提取源采样率，若不匹配则重采样
-      const sourceRate = getSampleRateFromWav(result.audioData);
-      const resampled =
-        sourceRate !== sampleRate
-          ? resampleToTargetRate(pcm, sourceRate, sampleRate)
-          : pcm;
-
-      pcmChunks.push(resampled);
-      totalPcmLen += resampled.length;
+      const pcm = await this.decodeResultToPcm(result, sampleRate);
+      if (pcm && pcm.length > 0) {
+        pcmChunks.push(pcm);
+      }
     }
 
     if (pcmChunks.length === 0) return null;
 
-    // 逐片拼接 + 交叉淡化
+    // 逐片拼接 + 交叉淡化（结果已按文本索引排序）
     let merged = pcmChunks[0];
     for (let i = 1; i < pcmChunks.length; i++) {
-      // 跳过失败的切片
-      if (!results[i]?.success) continue;
       merged = crossFade(
         merged,
         pcmChunks[i],
@@ -860,6 +863,44 @@ class ChunkedSynthesizer {
     // 加上 WAV 头
     const wavHeader = buildWavHeader(merged.length, sampleRate, 1, 16);
     return Buffer.concat([wavHeader, merged]);
+  }
+
+  /**
+   * 将单片 Provider 输出解码为目标采样率的 PCM16。
+   * - WAV/无头 PCM：按实际采样率重采样；
+   * - MP3/Opus 等压缩格式：通过 ffmpeg 管道解码，失败则抛出明确错误，禁止按 PCM 伪造 WAV。
+   */
+  private async decodeResultToPcm(
+    result: TTSSpeakResult,
+    targetSampleRate: number
+  ): Promise<Buffer> {
+    const data = result.audioData!;
+    const isRiff =
+      data.length >= 12 && data.toString('ascii', 0, 4) === 'RIFF';
+    const format = (result.audioFormat || 'wav').toLowerCase();
+
+    if (isRiff || format === 'wav') {
+      const pcm = isRiff ? extractPCMFromWav(data) : data;
+      const sourceRate = isRiff ? getSampleRateFromWav(data) : 24000;
+      return sourceRate !== targetSampleRate
+        ? resampleToTargetRate(pcm, sourceRate, targetSampleRate)
+        : pcm;
+    }
+
+    if (format === 'pcm' || format === 'pcm16' || format === 's16le') {
+      const sourceRate =
+        (result as TTSSpeakResult & { sampleRate?: number }).sampleRate ??
+        targetSampleRate;
+      return sourceRate !== targetSampleRate
+        ? resampleToTargetRate(data, sourceRate, targetSampleRate)
+        : data;
+    }
+
+    return await ffmpegPipeConvert(data, {
+      outputFormat: 's16le',
+      sampleRate: targetSampleRate,
+      channels: 1,
+    });
   }
 
   /**
@@ -1159,18 +1200,35 @@ export class TTSRegistry {
           provider
         );
 
-        // 统计失败分片
+        // 统计失败分片：任一分片失败都显式失败，不返回缺段音频
         const failedChunks = results.filter((r) => !r.success);
         if (failedChunks.length > 0) {
-          logger.warn('TTS 分片合成部分失败', {
+          logger.warn('TTS 分片合成失败', {
             failed: failedChunks.length,
             total: results.length,
             firstError: failedChunks[0]?.error,
           });
+          return {
+            success: false,
+            error: `TTS 分片合成失败（${failedChunks.length}/${results.length} 片）: ${failedChunks[0]?.error ?? '未知错误'}`,
+          };
         }
 
-        // 拼接音频
-        const mergedAudio = chunkedSynthesizer.concatenateResults(results);
+        // 拼接音频（格式/采样率归一化；失败时显式返回错误）
+        let mergedAudio: Buffer | null;
+        try {
+          mergedAudio = await chunkedSynthesizer.concatenateResults(results);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          void handleError(error, {
+            module: 'services:voice:ttsProv',
+            action: '分片解码失败',
+          });
+          return {
+            success: false,
+            error: `TTS 分片音频解码失败: ${message}`,
+          };
+        }
         if (!mergedAudio) {
           const error = 'TTS 分片合成全部失败，无音频输出';
           void handleError(new Error(error), {

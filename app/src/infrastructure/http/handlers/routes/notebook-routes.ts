@@ -22,7 +22,10 @@ export async function dispatchNotebookRoutes(
   url: string
 ): Promise<boolean> {
   const method = req.method || 'GET';
-  if (method === 'GET' && url === '/v1/notebooks') {
+  if (
+    method === 'GET' &&
+    (url === '/v1/notebooks' || url.startsWith('/v1/notebooks?'))
+  ) {
     await handleListNotebooks(req, res);
     return true;
   }

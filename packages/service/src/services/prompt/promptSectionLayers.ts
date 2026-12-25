@@ -117,6 +117,11 @@ const SECTION_META = {
   promptEvolution: { layer: 'L3' },
   knowledgeContext: { layer: 'L3' },
   knowledgeDigest: { layer: 'L3' },
+  // 2026-12-25（Task 4）：笔记为会话可见的检索型大块（与 memoryContext 同口径：minimal 不注入）
+  notesContext: {
+    layer: 'L3',
+    visibleIn: ['full', 'conversation', 'local'],
+  },
   // S6 / issue #13（2026-10-29）：域清单是**小体量元数据**（一行一域），放 L2（会话动态类）
   knowledgeDomains: { layer: 'L2' },
   fewShotExamples: { layer: 'L3' },

@@ -19,7 +19,9 @@
  * ```
  */
 
-import { spawn, execSync } from 'child_process';
+import { execSync } from 'child_process';
+import type { ChildProcess } from 'child_process';
+import { getSpawnImpl } from '@openliri/infra/utils/spawnPort';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
 import { randomUUID } from 'crypto';
@@ -226,7 +228,7 @@ function playWavFile(filePath: string): Promise<void> {
       args = [filePath];
     }
 
-    const proc = spawn(cmd, args, { stdio: 'ignore' });
+    const proc = getSpawnImpl()(cmd, args, { stdio: 'ignore' });
     proc.on('close', (code) => {
       if (code === 0) {
         resolve();
@@ -383,15 +385,14 @@ export class PiperTTSProvider implements TTSProvider {
       async () => {
         try {
           await this.runPiper(options.text, modelFile, tempFile, options.speed);
-
-          await playWavFile(tempFile);
+          const audioData = readFileSync(tempFile);
 
           const durationEstimate = this.estimateDuration(
             options.text,
             options.speed
           );
 
-          logger.info('Piper TTS 播放成功', {
+          logger.info('Piper TTS 合成成功', {
             voice: voiceId,
             textLength: options.text.length,
             durationEstimate,
@@ -400,6 +401,8 @@ export class PiperTTSProvider implements TTSProvider {
           return {
             success: true,
             audioDurationSec: durationEstimate,
+            audioData,
+            audioFormat: 'wav',
             voice,
           };
         } catch (error) {
@@ -628,7 +631,7 @@ export class PiperTTSProvider implements TTSProvider {
 
       const lengthScale = speed ? 1.0 / speed : 1.0;
 
-      const piper = spawn(
+      const piper = getSpawnImpl()(
         this.config.binaryPath,
         [
           '--model',
@@ -643,7 +646,7 @@ export class PiperTTSProvider implements TTSProvider {
           signal,
           timeout: this.config.timeoutMs,
         }
-      );
+      ) as unknown as ChildProcess;
 
       const stderrChunks: Buffer[] = [];
       piper.stderr!.on('data', (chunk: Buffer) => {

@@ -166,6 +166,30 @@ describe("NotesPage", () => {
     });
   });
 
+  it("按文件夹筛选列表（子文件夹笔记可单独筛出）", async () => {
+    const nested = {
+      ...baseNote,
+      id: "note-2",
+      title: "项目笔记",
+      path: "C:/Users/a/.pyapp/data/notebooks/工作/项目/n.md",
+      content: "nested content",
+    };
+    mocks.listNotes.mockResolvedValue([baseNote, nested]);
+    render(<NotesPage />);
+    await waitFor(() => {
+      expect(screen.getByTestId("notebook-note-note-2")).toBeInTheDocument();
+    });
+    fireEvent.change(screen.getByTestId("notes-folder-filter"), {
+      target: { value: "工作/项目" },
+    });
+    await waitFor(() => {
+      expect(
+        screen.queryByTestId("notebook-note-note-1"),
+      ).not.toBeInTheDocument();
+    });
+    expect(screen.getByTestId("notebook-note-note-2")).toBeInTheDocument();
+  });
+
   it("409 冲突展示横幅，点击加载服务器版本恢复服务端内容", async () => {
     const serverNote = {
       ...baseNote,

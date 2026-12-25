@@ -14,6 +14,7 @@ type FakeProc = {
   stdout: EventEmitter;
   stderr: EventEmitter;
   on: ReturnType<typeof mock>;
+  kill: ReturnType<typeof mock>;
   _emit: (evt: string, ...payload: unknown[]) => void;
 };
 
@@ -38,6 +39,7 @@ const fakeSpawn = ((cmd: string, args: string[]) => {
       handlers[evt] = cb;
       return proc;
     },
+    kill: mock(),
     _emit: (evt: string, ...payload: unknown[]) => {
       handlers[evt]?.(payload[0]);
     },
@@ -103,6 +105,26 @@ describe('ffmpegPipeConvert（参数化管道转码）', () => {
     const proc = procs[procs.length - 1];
     proc._emit('error', new Error('ENOENT'));
     await expect(promise).rejects.toThrow('ENOENT');
+  });
+
+  it('超时后 kill 进程并 reject', async () => {
+    const promise = ffmpegPipeConvert(Buffer.alloc(4), {
+      outputFormat: 's16le',
+      sampleRate: 16000,
+      channels: 1,
+      timeoutMs: 20,
+    });
+    const proc = procs[procs.length - 1];
+    const result = await Promise.race([
+      promise.then(
+        () => 'resolved',
+        (err: unknown) => (err instanceof Error ? err.message : String(err))
+      ),
+      new Promise<string>((r) => setTimeout(() => r('timeout'), 400)),
+    ]);
+
+    expect(result).toContain('超时');
+    expect(proc.kill).toHaveBeenCalled();
   });
 });
 

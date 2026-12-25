@@ -373,6 +373,10 @@ function buildSsmlPayload(
   ].join('\r\n');
 }
 
+/** Edge 空闲连接池上限与 TTL */
+export const EDGE_IDLE_POOL_MAX_CONNECTIONS = 4;
+export const EDGE_IDLE_POOL_TTL_MS = 60_000;
+
 /** Edge TTS 配置 */
 export interface EdgeTTSConfig {
   voice?: string;
@@ -406,8 +410,26 @@ export class EdgeTTSProvider implements TTSProvider {
     {
       conn: WsConnection;
       ping: ReturnType<typeof setInterval> | null;
+      idleSince: number;
     }
   >();
+
+  /** 关闭并移除空闲池中超过 TTL 的连接 */
+  private pruneIdlePool(now: number = Date.now()): void {
+    for (const [voice, entry] of this.idlePool) {
+      if (now - entry.idleSince <= EDGE_IDLE_POOL_TTL_MS) continue;
+      this.idlePool.delete(voice);
+      if (entry.ping) clearInterval(entry.ping);
+      try {
+        closeConnection(entry.conn);
+      } catch (error) {
+        void handleError(error, {
+          module: 'services:voice:edgeTTS',
+          action: 'pruneIdlePool',
+        });
+      }
+    }
+  }
 
   constructor(config?: EdgeTTSConfig) {
     this.config = {
@@ -816,6 +838,7 @@ export class EdgeTTSProvider implements TTSProvider {
     conn: WsConnection;
     ping: ReturnType<typeof setInterval> | null;
   } | null {
+    this.pruneIdlePool();
     const entry = this.idlePool.get(voice);
     if (!entry) return null;
     this.idlePool.delete(voice);
@@ -831,18 +854,19 @@ export class EdgeTTSProvider implements TTSProvider {
       }
       return null;
     }
-    return entry;
+    return { conn: entry.conn, ping: entry.ping };
   }
 
   /**
    * 归还空闲连接入池（保留心跳，供同 voice 下次合成复用）
-   * 每 voice 至多保留 1 个空闲连接，多余的先关闭。
+   * 每 voice 至多保留 1 个空闲连接；超过总连接上限时淘汰最旧连接。
    */
   private returnIdleConnection(
     voice: string,
     conn: WsConnection,
     ping: ReturnType<typeof setInterval> | null
   ): void {
+    this.pruneIdlePool();
     const existing = this.idlePool.get(voice);
     if (existing && existing.conn !== conn) {
       if (existing.ping) clearInterval(existing.ping);
@@ -854,8 +878,24 @@ export class EdgeTTSProvider implements TTSProvider {
           action: 'returnIdleConnection',
         });
       }
+      this.idlePool.delete(voice);
     }
-    this.idlePool.set(voice, { conn, ping });
+    while (this.idlePool.size >= EDGE_IDLE_POOL_MAX_CONNECTIONS) {
+      const oldestKey = this.idlePool.keys().next().value;
+      if (oldestKey === undefined) break;
+      const oldest = this.idlePool.get(oldestKey);
+      this.idlePool.delete(oldestKey);
+      if (oldest?.ping) clearInterval(oldest.ping);
+      try {
+        if (oldest) closeConnection(oldest.conn);
+      } catch (error) {
+        void handleError(error, {
+          module: 'services:voice:edgeTTS',
+          action: 'evictIdleConnection',
+        });
+      }
+    }
+    this.idlePool.set(voice, { conn, ping, idleSince: Date.now() });
   }
 
   /**

@@ -4,7 +4,11 @@
 import { describe, it, expect, afterEach, spyOn } from 'bun:test';
 import * as edgeTransport from '@openliri/service/services/voice/services/edgeTTSTransport';
 import { buildHandshakeRequest } from '@openliri/service/services/voice/services/edgeTTSTransport';
-import { EdgeTTSProvider } from '@openliri/service/services/voice/services/edgeTTSProvider';
+import {
+  EdgeTTSProvider,
+  EDGE_IDLE_POOL_MAX_CONNECTIONS,
+  EDGE_IDLE_POOL_TTL_MS,
+} from '@openliri/service/services/voice/services/edgeTTSProvider';
 import type { WsConnection } from '@openliri/service/services/voice/services/edgeTTSTransport';
 
 const delay = (ms: number): Promise<void> =>
@@ -133,6 +137,64 @@ describe('EdgeTTSProvider · synthesize onClose', () => {
     const ssml = sent.find((payload) => payload.includes('<speak'));
     expect(ssml).toBeDefined();
     expect(ssml).toContain("rate='+50%'");
+    provider.stop();
+  });
+
+  it('空闲连接池按容量上限淘汰旧连接，并按 TTL 丢弃过期连接', () => {
+    const provider = new EdgeTTSProvider();
+    const internal = provider as unknown as {
+      idlePool: Map<
+        string,
+        {
+          conn: WsConnection;
+          ping: ReturnType<typeof setInterval> | null;
+          idleSince: number;
+        }
+      >;
+      returnIdleConnection: (
+        voice: string,
+        conn: WsConnection,
+        ping: ReturnType<typeof setInterval> | null
+      ) => void;
+      takeIdleConnection: (voice: string) => {
+        conn: WsConnection;
+        ping: ReturnType<typeof setInterval> | null;
+      } | null;
+    };
+    let destroyed = 0;
+    const makeConn = (): WsConnection =>
+      ({
+        socket: {
+          writable: true,
+          destroyed: false,
+          write: () => true,
+          destroy: () => {
+            destroyed++;
+          },
+          end: () => {},
+        },
+        onText: () => {},
+        onBinary: () => {},
+        onClose: () => {},
+        onError: () => {},
+      }) as unknown as WsConnection;
+
+    for (let i = 0; i < EDGE_IDLE_POOL_MAX_CONNECTIONS + 1; i++) {
+      internal.returnIdleConnection(`voice-${i}`, makeConn(), null);
+    }
+    expect(internal.idlePool.size).toBe(EDGE_IDLE_POOL_MAX_CONNECTIONS);
+    expect(internal.idlePool.has('voice-0')).toBe(false);
+    expect(destroyed).toBe(1);
+
+    internal.idlePool.set('stale', {
+      conn: makeConn(),
+      ping: null,
+      idleSince: Date.now() - EDGE_IDLE_POOL_TTL_MS - 1,
+    });
+    expect(internal.takeIdleConnection('stale')).toBeNull();
+    expect(internal.idlePool.has('stale')).toBe(false);
+    expect(destroyed).toBeGreaterThanOrEqual(2);
+
     provider.stop();
   });
 });

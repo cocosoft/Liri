@@ -30,6 +30,7 @@ import {
   Plus,
   Replace,
   Rows3,
+  Settings2,
   Sheet,
   Sigma,
   Snowflake,
@@ -84,6 +85,7 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
   sheetTabColor: Palette,
   sheetVisibility: EyeOff,
   sheetView: Grid3x3,
+  sheetPageSetup: Settings2,
   formatShape: Type,
   slideNotes: FileText,
   addTextbox: TextCursorInput,
@@ -184,6 +186,7 @@ const GROUP_DEFS: Record<string, ToolbarGroupDef[]> = {
         "sheetTabColor",
         "sheetVisibility",
         "sheetView",
+        "sheetPageSetup",
       ],
     },
     {

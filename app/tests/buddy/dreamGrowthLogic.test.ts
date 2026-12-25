@@ -48,18 +48,22 @@ describe('梦境成长逻辑（P1-05）', () => {
 
   it('连续天数按本地日历日推进：同日保持、次日 +1、断档重置', () => {
     const morning = new Date(2026, 11, 25, 0, 30);
-    expect(
-      advanceDreamStreak('2026-12-25', 3, morning)
-    ).toEqual({ lastCompletedDate: '2026-12-25', consecutiveDays: 3 });
-    expect(
-      advanceDreamStreak('2026-12-24', 3, morning)
-    ).toEqual({ lastCompletedDate: '2026-12-25', consecutiveDays: 4 });
-    expect(
-      advanceDreamStreak('2026-12-20', 3, morning)
-    ).toEqual({ lastCompletedDate: '2026-12-25', consecutiveDays: 1 });
-    expect(
-      advanceDreamStreak('', 0, morning)
-    ).toEqual({ lastCompletedDate: '2026-12-25', consecutiveDays: 1 });
+    expect(advanceDreamStreak('2026-12-25', 3, morning)).toEqual({
+      lastCompletedDate: '2026-12-25',
+      consecutiveDays: 3,
+    });
+    expect(advanceDreamStreak('2026-12-24', 3, morning)).toEqual({
+      lastCompletedDate: '2026-12-25',
+      consecutiveDays: 4,
+    });
+    expect(advanceDreamStreak('2026-12-20', 3, morning)).toEqual({
+      lastCompletedDate: '2026-12-25',
+      consecutiveDays: 1,
+    });
+    expect(advanceDreamStreak('', 0, morning)).toEqual({
+      lastCompletedDate: '2026-12-25',
+      consecutiveDays: 1,
+    });
   });
 
   it('一次补齐所有满足条件的成就，并在同一次落盘中持久化', async () => {
@@ -77,11 +81,23 @@ describe('梦境成长逻辑（P1-05）', () => {
     const unlocked = await tracker.recordCompletion(completedEvent('t-1'));
 
     expect(unlocked.map((item) => item.id).sort()).toEqual(
-      ['dreamer_10', 'dreamer_25', 'dreamer_5', 'first_dream', 'week_dream'].sort()
+      [
+        'dreamer_10',
+        'dreamer_25',
+        'dreamer_5',
+        'first_dream',
+        'week_dream',
+      ].sort()
     );
     const persisted = await loadGrowthState();
     expect(persisted.unlockedAchievements.sort()).toEqual(
-      ['dreamer_10', 'dreamer_25', 'dreamer_5', 'first_dream', 'week_dream'].sort()
+      [
+        'dreamer_10',
+        'dreamer_25',
+        'dreamer_5',
+        'first_dream',
+        'week_dream',
+      ].sort()
     );
     expect(persisted.consecutiveDays).toBe(7);
 

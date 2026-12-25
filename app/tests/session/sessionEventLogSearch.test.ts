@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import {
-  SessionEventLogSearchIndex,
-} from '../../../packages/service/src/session/kernel/SessionEventLogSearchIndex';
+import { SessionEventLogSearchIndex } from '../../../packages/service/src/session/kernel/SessionEventLogSearchIndex';
 import type { LiriEvent } from '../../../packages/service/src/session/types/events';
 
 function ev(seq: number, type: string, data: unknown): LiriEvent {
@@ -11,13 +9,20 @@ function ev(seq: number, type: string, data: unknown): LiriEvent {
 describe('全日志结构化事件搜索', () => {
   it('检索消息/工具调用/工具结果并支持类型过滤与稳定 cursor', () => {
     const events: LiriEvent[] = [
-      ev(1, 'user/message', { content: '请读取 package.json', messageId: 'm-1' }),
+      ev(1, 'user/message', {
+        content: '请读取 package.json',
+        messageId: 'm-1',
+      }),
       ev(2, 'assistant/tool_call', {
         toolCallId: 't1',
         name: 'read_file',
         args: { path: 'package.json' },
       }),
-      ev(3, 'tool/result', { callSeq: 2, toolCallId: 't1', result: 'package.json 内容' }),
+      ev(3, 'tool/result', {
+        callSeq: 2,
+        toolCallId: 't1',
+        result: 'package.json 内容',
+      }),
       ev(4, 'context/steering', { message: 'package.json 注入内容' }),
     ];
     const index = new SessionEventLogSearchIndex(events);
@@ -41,9 +46,9 @@ describe('全日志结构化事件搜索', () => {
       index.toSnapshot()
     );
     expect(restored).not.toBeNull();
-    expect(restored!.searchEvents('package.json').hits.map((h) => h.seq)).toEqual([
-      1, 2, 3,
-    ]);
+    expect(
+      restored!.searchEvents('package.json').hits.map((h) => h.seq)
+    ).toEqual([1, 2, 3]);
     expect(SessionEventLogSearchIndex.fromSnapshot({ version: 2 })).toBeNull();
   });
 });

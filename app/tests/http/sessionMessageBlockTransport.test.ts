@@ -31,7 +31,7 @@ describe('会话消息块传输层收敛', () => {
     };
     expect(truncated).not.toBe(message);
     expect(truncated.blocks.length).toBeLessThanOrEqual(
-      MESSAGE_BLOCKS_TRANSPORT_MAX_COUNT,
+      MESSAGE_BLOCKS_TRANSPORT_MAX_COUNT
     );
     expect(truncated.blocksTotal).toBe(100);
     expect(truncated.blocksOffset).toBe(100 - truncated.blocks.length);
@@ -101,7 +101,11 @@ describe('会话消息块传输层收敛', () => {
           id: 'tc_1',
           type: 'tool_call',
           args: { command: 'ls' },
-          toolCall: { id: 'call_1', name: 'bash', arguments: { command: 'ls' } },
+          toolCall: {
+            id: 'call_1',
+            name: 'bash',
+            arguments: { command: 'ls' },
+          },
         },
       ],
     };

@@ -11,6 +11,7 @@ import type { RootState } from "./index";
 import { createLogger } from "@/utils/logger";
 // N-8/N-9：内置模块定义已收敛至 config/builtinModules.ts（单一事实来源）
 import { BUILTIN_MODULES } from "@/config/builtinModules";
+import { mapBackendDisabledToFeatureModules } from "@/config/backendModuleMap";
 
 const logger = createLogger("root-store:featureSlice");
 
@@ -48,6 +49,9 @@ export interface FeatureSlice {
   /** 快速访问的固定模块 ID */
   pinnedModuleIds: string[];
 
+  /** 后端 `/v1/app/info` 同步下来的禁用功能模块 ID（不持久化，按次同步） */
+  backendDisabledModuleIds: string[];
+
   // ─── 注册与查询 ───
 
   registerModule: (module: FeatureModule) => void;
@@ -56,6 +60,9 @@ export interface FeatureSlice {
 
   /** 按当前版本（tier）过滤后对用户可见的模块（一处过滤入口） */
   getVisibleModules: () => FeatureModule[];
+
+  /** 应用后端模块启停快照（禁用列表来自 `/v1/app/info` 的 `modules.disabled`） */
+  applyBackendModuleEnablement: (backendDisabledIds: readonly string[]) => void;
 
   // ─── 用户操作 ───
   // 注：以下 4 个方法当前无外部调用方，但均有真实实现，且 `pinnedModuleIds` 已纳入
@@ -77,6 +84,7 @@ export const createFeatureSlice: StateCreator<
 > = (set, get) => ({
   modules: [...BUILTIN_MODULES],
   pinnedModuleIds: BUILTIN_MODULES.filter((m) => m.pinned).map((m) => m.id),
+  backendDisabledModuleIds: [],
 
   // ─── 注册/注销 ───
   registerModule: (module) => {
@@ -107,9 +115,23 @@ export const createFeatureSlice: StateCreator<
   // 一处过滤：base 版隐藏 pro 模块；license 就绪后由 tier 来源驱动
   getVisibleModules: () => {
     const tier = getCurrentTier();
+    const backendDisabled = new Set(get().backendDisabledModuleIds);
     return get().modules.filter(
-      (m) => (m.tier ?? "base") === "base" || tier === "pro",
+      (m) =>
+        ((m.tier ?? "base") === "base" || tier === "pro") &&
+        !backendDisabled.has(m.id),
     );
+  },
+
+  applyBackendModuleEnablement: (backendDisabledIds) => {
+    const featureDisabled = mapBackendDisabledToFeatureModules(
+      backendDisabledIds,
+    );
+    set({ backendDisabledModuleIds: featureDisabled });
+    logger.debug("后端模块启停同步", {
+      backendDisabledCount: backendDisabledIds.length,
+      featureDisabled,
+    });
   },
 
   // ─── 开关 ───

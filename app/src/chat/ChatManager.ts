@@ -1103,9 +1103,8 @@ export class ChatManagerImpl implements ChatManager {
       | 'before_tool_execution'
       | 'before_next_step'
   ): Promise<void> {
-    const { ensureSessionDurabilityBarrier } = await import(
-      './manager/sessionDurabilityCheckpoint'
-    );
+    const { ensureSessionDurabilityBarrier } =
+      await import('./manager/sessionDurabilityCheckpoint');
     await ensureSessionDurabilityBarrier({
       sessionId,
       boundary,

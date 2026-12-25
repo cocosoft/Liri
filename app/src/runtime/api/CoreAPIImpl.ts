@@ -309,7 +309,9 @@ export class CoreAPIImpl implements CoreAPI {
           !sharedMessageSnapshotStore ||
           sharedMessageSnapshotRoot !== kernelDir
         ) {
-          sharedMessageSnapshotStore = new SessionMessageSnapshotStore(kernelDir);
+          sharedMessageSnapshotStore = new SessionMessageSnapshotStore(
+            kernelDir
+          );
           sharedMessageSnapshotRoot = kernelDir;
         }
         return sharedMessageSnapshotStore;
@@ -999,15 +1001,12 @@ export class CoreAPIImpl implements CoreAPI {
     return this.sessionAgentOps.getSessionRoundSummaries(id, q);
   }
 
-  async getSessionObservation(
-    sessionId: string
-  ): Promise<{
+  async getSessionObservation(sessionId: string): Promise<{
     observation: import('@modules/session').SessionObservation;
     liveTurnSnapshot: import('@modules/session').LiveTurnSnapshot | null;
   } | null> {
-    const { getSharedKernelRuntimeProvider } = await import(
-      '@modules/chat/manager/kernelRuntimeProvider'
-    );
+    const { getSharedKernelRuntimeProvider } =
+      await import('@modules/chat/manager/kernelRuntimeProvider');
     await this.ensureSessionsLoaded();
     const kernelObservation =
       await getSharedKernelRuntimeProvider().observeSession(sessionId);

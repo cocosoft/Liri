@@ -22,14 +22,20 @@ const defs = [
     type: 'function',
     function: {
       name: 'code_run',
-      parameters: { properties: { code: { type: 'string' } }, required: ['code'] },
+      parameters: {
+        properties: { code: { type: 'string' } },
+        required: ['code'],
+      },
     },
   },
   {
     type: 'function',
     function: {
       name: 'file_read',
-      parameters: { properties: { file_path: { type: 'string' } }, required: ['file_path'] },
+      parameters: {
+        properties: { file_path: { type: 'string' } },
+        required: ['file_path'],
+      },
     },
   },
   {

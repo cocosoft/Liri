@@ -2,11 +2,7 @@
  * KnowledgeRouter 关键词搜索通道（从 KnowledgeRouter 拆出）。
  */
 import type { KnowledgeRoute, KnowledgeRouterOptions } from '@openliri/docs';
-import {
-  tokenizeText,
-  extractSnippet,
-  findFirstMatchLine,
-} from './routerText';
+import { tokenizeText, extractSnippet, findFirstMatchLine } from './routerText';
 
 export interface KeywordSearchDoc {
   docPath: string;
@@ -167,8 +163,7 @@ export function keywordSearchRoutes(
 
   results.sort((a, b) => {
     if (b.score !== a.score) return b.score - a.score;
-    if (a.isKnowledgeDoc !== b.isKnowledgeDoc)
-      return a.isKnowledgeDoc ? -1 : 1;
+    if (a.isKnowledgeDoc !== b.isKnowledgeDoc) return a.isKnowledgeDoc ? -1 : 1;
     return 0;
   });
 

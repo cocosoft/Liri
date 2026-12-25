@@ -97,8 +97,6 @@ describe('跨会话结构化事件搜索纯逻辑', () => {
     expect(page2.hits.map((h) => h.seq)).toEqual([1]);
     expect(page2.nextCursor).toBeUndefined();
     expect(paginateGlobalEventHits(hits, 2, 'bad-cursor').hits.length).toBe(2);
-    expect(
-      paginateGlobalEventHits(hits, 2, 'bad-cursor').total
-    ).toBe(3);
+    expect(paginateGlobalEventHits(hits, 2, 'bad-cursor').total).toBe(3);
   });
 });

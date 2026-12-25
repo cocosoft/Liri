@@ -8,7 +8,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
-  handlers: new Map<string, () => void>(),
+  handlers: new Map<string, (data?: unknown) => void>(),
   getBuddy: vi.fn(async () => ({
     name: '阿兔兔',
     level: 1,
@@ -24,7 +24,7 @@ const h = vi.hoisted(() => ({
 
 vi.mock('../services/sseService', () => ({
   sseService: {
-    on: (event: string, handler: () => void) => {
+    on: (event: string, handler: (data?: unknown) => void) => {
       h.handlers.set(event, handler);
     },
     off: () => {
@@ -60,5 +60,38 @@ describe('buddyStore 实时刷新（SSE）', () => {
 
     expect(h.getBuddy).toHaveBeenCalledTimes(1);
     expect(h.getStats).toHaveBeenCalledTimes(1);
+  });
+
+  it('收到升级/成就事件 ⇒ 展示成功 toast 并刷新', async () => {
+    const { useBuddyStore } = await import('../stores/buddyStore');
+    const { useToastStore } = await import('../stores/toastStore');
+    useToastStore.setState({ toasts: [] });
+    useBuddyStore.setState({
+      companion: {
+        name: '阿兔兔',
+        species: 'rabbit',
+        rarity: 'common',
+        eye: '·',
+        hat: 'none',
+        shiny: false,
+        stats: { DEBUGGING: 1, PATIENCE: 1, CHAOS: 1, WISDOM: 1, SNARK: 1 },
+        level: 1,
+        experience: 50,
+        experienceToNext: 100,
+        hatchedAt: 1,
+        personality: '好奇',
+      },
+    });
+
+    h.handlers.get('buddy:growth')?.({
+      level: 2,
+      achievements: [{ id: 'first_dream', title: '🌙 初次入梦' }],
+    });
+
+    expect(
+      useToastStore.getState().toasts.filter((item) => item.type === 'success')
+    ).toHaveLength(2);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(h.getBuddy).toHaveBeenCalled();
   });
 });

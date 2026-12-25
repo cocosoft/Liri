@@ -231,9 +231,7 @@ async function dispatchSessionMessageRoutes(
     method === 'GET' &&
     url.match(/^\/v1\/sessions\/(.+)\/messages\/(.+)\/blocks$/)
   ) {
-    const match = url.match(
-      /^\/v1\/sessions\/(.+)\/messages\/(.+)\/blocks$/
-    );
+    const match = url.match(/^\/v1\/sessions\/(.+)\/messages\/(.+)\/blocks$/);
     const sid = requireSessionId(
       url,
       /^\/v1\/sessions\/(.+)\/messages\/(.+)\/blocks$/,
@@ -499,10 +497,7 @@ async function dispatchSessionObservabilityRoutes(
       exportPath.endsWith('/export') &&
       !exportPath.endsWith('/events/export')
     ) {
-      const sid = exportPath.slice(
-        '/v1/sessions/'.length,
-        -'/export'.length
-      );
+      const sid = exportPath.slice('/v1/sessions/'.length, -'/export'.length);
       if (sid && !sid.includes('/')) {
         await handleExportSessionTranscript(handlerCtx, req, res, sid);
         return true;
@@ -519,13 +514,21 @@ async function dispatchSessionObservabilityRoutes(
   }
   // 2026-12-25：会话读状态 / 归档 / 血缘
   if (method === 'GET' && url.match(/^\/v1\/sessions\/(.+)\/read-state$/)) {
-    const sid = requireSessionId(url, /^\/v1\/sessions\/(.+)\/read-state$/, res);
+    const sid = requireSessionId(
+      url,
+      /^\/v1\/sessions\/(.+)\/read-state$/,
+      res
+    );
     if (sid === null) return true;
     await handleGetSessionReadState(handlerCtx, req, res, sid);
     return true;
   }
   if (method === 'POST' && url.match(/^\/v1\/sessions\/(.+)\/read-state$/)) {
-    const sid = requireSessionId(url, /^\/v1\/sessions\/(.+)\/read-state$/, res);
+    const sid = requireSessionId(
+      url,
+      /^\/v1\/sessions\/(.+)\/read-state$/,
+      res
+    );
     if (sid === null) return true;
     await handleUpdateSessionReadState(handlerCtx, req, res, sid);
     return true;
@@ -550,14 +553,22 @@ async function dispatchSessionObservabilityRoutes(
   }
   // 2026-12-25：运行中输入队列查询/取消
   if (method === 'GET' && url.match(/^\/v1\/sessions\/(.+)\/input-queue$/)) {
-    const sid = requireSessionId(url, /^\/v1\/sessions\/(.+)\/input-queue$/, res);
+    const sid = requireSessionId(
+      url,
+      /^\/v1\/sessions\/(.+)\/input-queue$/,
+      res
+    );
     if (sid === null) return true;
     await handleGetSessionInputQueue(handlerCtx, req, res, sid);
     return true;
   }
   if (method === 'DELETE' && url.match(/^\/v1\/sessions\/(.+)\/steer\/(.+)$/)) {
     const match = url.match(/^\/v1\/sessions\/(.+)\/steer\/(.+)$/);
-    const sid = requireSessionId(url, /^\/v1\/sessions\/(.+)\/steer\/(.+)$/, res);
+    const sid = requireSessionId(
+      url,
+      /^\/v1\/sessions\/(.+)\/steer\/(.+)$/,
+      res
+    );
     if (sid === null) return true;
     await handleCancelSessionInput(handlerCtx, req, res, sid, match![2]);
     return true;

@@ -66,8 +66,7 @@ export async function handleSearchAllSessionsEvents(
       : undefined;
     const cursor = url.searchParams.get('cursor') ?? undefined;
     const moduleType = (url.searchParams.get('moduleType') ?? '').trim();
-    const includeArchived =
-      url.searchParams.get('includeArchived') === 'true';
+    const includeArchived = url.searchParams.get('includeArchived') === 'true';
     const coreAPI = getCoreAPI();
     await coreAPI.ensureSessionsLoaded();
     const sessions = await coreAPI.listSessions();

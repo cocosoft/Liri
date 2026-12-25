@@ -739,9 +739,7 @@ export interface CoreAPI {
    * 首次访问时若 events.jsonl 不存在但 messages.jsonl 存在，自动触发迁移。
    * 返回结果含 tailSeq 与 hasMore，支持增量拉取。
    */
-  getSessionObservation(
-    sessionId: string
-  ): Promise<{
+  getSessionObservation(sessionId: string): Promise<{
     observation: import('@modules/session').SessionObservation;
     liveTurnSnapshot: LiveTurnSnapshot | null;
   } | null>;

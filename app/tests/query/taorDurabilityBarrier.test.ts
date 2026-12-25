@@ -2,7 +2,10 @@ import { describe, expect, it } from 'bun:test';
 import { createChatManagerTAORDeps } from '@modules/query/ChatManagerTAORAdapter';
 import type { ChatManagerTAORContext } from '@modules/query/ChatManagerTAORAdapter';
 
-function makeContext(order: string[], failBarrier = false): ChatManagerTAORContext {
+function makeContext(
+  order: string[],
+  failBarrier = false
+): ChatManagerTAORContext {
   return {
     sessionId: 's-taor',
     toolDefinitions: [],
@@ -42,7 +45,9 @@ describe('非流式 TAOR 语义耐久屏障', () => {
       [{ role: 'user', content: 'hi' }] as never,
       signal
     );
-    await expect(gen.next()).rejects.toThrow('barrier failed:before_model_request');
+    await expect(gen.next()).rejects.toThrow(
+      'barrier failed:before_model_request'
+    );
     expect(failOrder).toEqual(['barrier:before_model_request']);
   });
 

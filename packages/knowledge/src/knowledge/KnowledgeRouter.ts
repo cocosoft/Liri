@@ -700,7 +700,17 @@ export class KnowledgeRouter implements IKnowledgeSearch {
       );
       let keywordResults: KnowledgeRoute[] = [];
       try {
-        keywordResults = keywordSearchRoutes({ docs: this.docs, tokenIndex: this.tokenIndex, knownUsernames: this.knownUsernames }, query, fetchCount, minScore, options);
+        keywordResults = keywordSearchRoutes(
+          {
+            docs: this.docs,
+            tokenIndex: this.tokenIndex,
+            knownUsernames: this.knownUsernames,
+          },
+          query,
+          fetchCount,
+          minScore,
+          options
+        );
         keywordSpan?.setAttribute(
           'knowledge.keyword.count',
           keywordResults.length

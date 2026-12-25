@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPersistence';
@@ -47,14 +55,26 @@ const messageLines = [
 
 async function seedKernelSession(
   kernelDir: string,
-  sessionId: string,
+  sessionId: string
 ): Promise<void> {
   const port = new JsonlSessionPersistence(kernelDir);
   const handle = await port.openForWrite(sessionId);
   await handle.append({ type: 'turn/start', time: 1, data: { turn: 1 } });
-  await handle.append({ type: 'user/message', time: 2, data: { content: 'hi', messageId: 'u1' } });
-  await handle.append({ type: 'assistant/text', time: 3, data: { content: 'ok', messageId: 'a1' } });
-  await handle.append({ type: 'turn/end', time: 4, data: { turn: 1, finishReason: 'stop' } });
+  await handle.append({
+    type: 'user/message',
+    time: 2,
+    data: { content: 'hi', messageId: 'u1' },
+  });
+  await handle.append({
+    type: 'assistant/text',
+    time: 3,
+    data: { content: 'ok', messageId: 'a1' },
+  });
+  await handle.append({
+    type: 'turn/end',
+    time: 4,
+    data: { turn: 1, finishReason: 'stop' },
+  });
   await handle.close();
 }
 
@@ -85,12 +105,12 @@ async function setup(root: string) {
   writeFileSync(
     join(legacyDir, 's-disabled', 'messages.jsonl'),
     `${messageLines}\n${JSON.stringify({ id: 'u2', role: 'user', content: 'x', timestamp: 3 })}`,
-    'utf-8',
+    'utf-8'
   );
   writeFileSync(
     join(legacyDir, 's-mismatch', 'messages.jsonl'),
     `${messageLines}\n${JSON.stringify({ id: 'u2', role: 'user', content: 'x', timestamp: 3 })}`,
-    'utf-8',
+    'utf-8'
   );
   await new SessionCanaryPolicyStore(policyPath).save({
     ...DEFAULT_SESSION_CANARY_POLICY,
@@ -116,12 +136,16 @@ describe('LegacySessionCleanup', () => {
       's-meta',
       's-switched',
     ]);
-    const byId = Object.fromEntries(plan.candidates.map((c) => [c.sessionId, c]));
+    const byId = Object.fromEntries(
+      plan.candidates.map((c) => [c.sessionId, c])
+    );
     expect(byId['s-switched']?.reason).toBe('migrated-switched');
     expect(byId['s-switched']?.kernelSessionExists).toBe(true);
     expect(byId['s-empty']?.reason).toBe('empty');
     expect(byId['s-meta']?.reason).toBe('meta-missing');
-    const skipped = Object.fromEntries(plan.skipped.map((s) => [s.sessionId, s.reason]));
+    const skipped = Object.fromEntries(
+      plan.skipped.map((s) => [s.sessionId, s.reason])
+    );
     expect(skipped['s-disabled']).toBe('disabled-session');
     expect(skipped['s-unmigrated']).toBe('unmigrated-session');
     expect(skipped['s-mismatch']).toBe('shadow-mismatch');
@@ -132,8 +156,10 @@ describe('LegacySessionCleanup', () => {
     const { legacyDir, kernelDir, policyPath } = await setup(root);
     writeFileSync(
       join(legacyDir, 's-switched', 'session.json'),
-      JSON.stringify({ metadata: { messageOverrides: [{ id: 'u1', content: 'edited' }] } }),
-      'utf-8',
+      JSON.stringify({
+        metadata: { messageOverrides: [{ id: 'u1', content: 'edited' }] },
+      }),
+      'utf-8'
     );
     const plan = await planLegacyCleanup({
       legacySessionsDir: legacyDir,
@@ -143,7 +169,9 @@ describe('LegacySessionCleanup', () => {
     const candidates = plan.candidates.map((c) => c.sessionId);
     expect(candidates).not.toContain('s-disabled');
     expect(candidates).not.toContain('s-switched');
-    const skipped = Object.fromEntries(plan.skipped.map((s) => [s.sessionId, s.reason]));
+    const skipped = Object.fromEntries(
+      plan.skipped.map((s) => [s.sessionId, s.reason])
+    );
     expect(skipped['s-disabled']).toBe('disabled-session');
     expect(skipped['s-switched']).toBe('legacy-overlay-present');
   });
@@ -161,7 +189,9 @@ describe('LegacySessionCleanup', () => {
     expect(result.execute).toBe(false);
     expect(result.moved).toBe(0);
     expect(result.manifestPath).toBeUndefined();
-    expect(result.items.filter((i) => i.status === 'would-move')).toHaveLength(3);
+    expect(result.items.filter((i) => i.status === 'would-move')).toHaveLength(
+      3
+    );
     expect(existsSync(join(legacyDir, 's-switched'))).toBe(true);
     expect(existsSync(join(legacyDir, 's-empty'))).toBe(true);
   });
@@ -211,9 +241,11 @@ describe('LegacySessionCleanup', () => {
     });
     expect(result.moved).toBe(2);
     expect(result.items.find((i) => i.sessionId === 's-switched')?.status).toBe(
-      'skipped',
+      'skipped'
     );
     expect(existsSync(join(legacyDir, 's-switched'))).toBe(true);
-    expect(readFileSync(join(conflictDir, 'existing.txt'), 'utf-8')).toBe('keep');
+    expect(readFileSync(join(conflictDir, 'existing.txt'), 'utf-8')).toBe(
+      'keep'
+    );
   });
 });

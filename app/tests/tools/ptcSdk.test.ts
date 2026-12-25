@@ -101,7 +101,9 @@ describe('buildPtcSdkBlock', () => {
       },
     ];
     const block = buildPtcSdkBlockFromToolDefinitions(defs as never[]);
-    expect(block).toContain('file_read: (args: { file_path: string; limit?: number })');
+    expect(block).toContain(
+      'file_read: (args: { file_path: string; limit?: number })'
+    );
     expect(block).toContain('grep: (args: { pattern?: string })');
     expect(block).not.toContain('code_run:');
   });

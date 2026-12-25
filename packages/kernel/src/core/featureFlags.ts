@@ -716,6 +716,14 @@ export const FEATURE_FLAGS = {
    * 运维覆盖：`FEATURE_CODE_MODE_PTC=true`。
    */
   CODE_MODE_PTC: false,
+  /**
+   * PTC Python 入口（默认关闭，实验性）。
+   *
+   * 开 + `CODE_MODE` + `CODE_MODE_PTC` ⇒ `code_run({ language: 'python' })` 允许；
+   * 需本机存在 Python 3（或 `LIRI_PYTHON_RUNTIME`），复用同一子调用执行端口与平台沙箱。
+   * 关 ⇒ 保持仅 TypeScript。
+   */
+  CODE_MODE_PTC_PYTHON: false,
 
   // ───── 研究模式（Teamwork P0-3 竞争编排，默认关闭）─────
   /** 候选生成 + 对抗批评（VerifierAgent）收敛总开关——研究型意图/显式研究模式下启用 */

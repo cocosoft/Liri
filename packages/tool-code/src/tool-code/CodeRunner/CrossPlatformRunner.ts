@@ -23,8 +23,10 @@ import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 
 import { generateWrapperScript } from './wrapper';
+import { generatePythonWrapperScript } from './pythonWrapper';
 import { CodeRunnerBridge } from './RuntimeBridge';
 import { resolveBunRuntime, bunRuntimeUnavailableResult } from './bunRuntime';
+import { resolvePythonRuntime } from './pythonRuntime';
 import { PTC_INSPECT_LIMIT_CHARS, PTC_SURFACE_FILE } from './ptcProtocol';
 import { DEFAULT_CODE_RUN_MAX_RSS_MB, readChildRssKb } from './memoryGuard';
 import type { CodeRunResult } from './types';
@@ -55,12 +57,16 @@ export interface CodeRunnerExecOptions {
   sessionId: string;
   code: string;
   bridge: CodeRunnerBridge;
+  /** 执行语言（缺省 ts；python 为实验性 opt-in） */
+  language?: 'ts' | 'python';
   /** 超时（默认 60s） */
   timeoutMs?: number;
   /** 父级取消信号（中止时 kill 子进程树） */
   signal?: AbortSignal;
-  /** 真实 Bun 运行时（由 runCodeRunnerSafely 解析；缺省内部解析） */
+  /** 运行时路径（Bun 或 Python；由 runCodeRunnerSafely 解析；缺省内部解析） */
   runtimePath?: string;
+  /** Python 只读路径（Linux Landlock 额外放行 stdlib/prefix） */
+  runtimeReadPaths?: string[];
   /** PTC：pinned 工具名（存在则 wrapper 暴露 tools.* 并启用 inspect/auto-done） */
   ptc?: { toolNames: string[] };
   /** 子进程 RSS 上限（MB；null/0 = 关闭；缺省 512） */
@@ -69,11 +75,33 @@ export interface CodeRunnerExecOptions {
   tempRoot?: string;
 }
 
+/** 依据语言构造 spawn 参数（不含可执行文件路径） */
+export function buildRuntimeSpawnArgs(
+  wrapperPath: string,
+  language: 'ts' | 'python' = 'ts'
+): string[] {
+  if (language === 'python') return [wrapperPath, 'user.py'];
+  return ['run', wrapperPath, 'user.ts'];
+}
+
+/** 依据语言构造 shell 命令串（Linux Landlock / macOS Seatbelt 共用） */
+export function buildRuntimeShellCommand(
+  runtimePath: string,
+  wrapperPath: string,
+  language: 'ts' | 'python' = 'ts'
+): string {
+  if (language === 'python') {
+    return `"${runtimePath}" "${wrapperPath}" user.py`;
+  }
+  return `"${runtimePath}" run "${wrapperPath}" user.ts`;
+}
+
 /** 运行目录准备结果 */
 export interface CodeRunnerRunDir {
   runDir: string;
   wrapperPath: string;
   userScriptPath: string;
+  language: 'ts' | 'python';
 }
 
 /** RPC 子进程执行选项 */
@@ -93,15 +121,31 @@ export interface RpcChildOptions {
  * 准备运行目录：写用户脚本 + wrapper（两执行器共用）
  */
 export async function prepareRunDir(
-  opts: Pick<CodeRunnerExecOptions, 'sessionId' | 'code' | 'tempRoot' | 'ptc'>
+  opts: Pick<
+    CodeRunnerExecOptions,
+    'sessionId' | 'code' | 'tempRoot' | 'ptc' | 'language'
+  >
 ): Promise<CodeRunnerRunDir> {
   const tempRoot = opts.tempRoot ?? join(resolveTempDir(), 'code-mode');
   const runDir = join(tempRoot, opts.sessionId);
   await fs.mkdir(runDir, { recursive: true });
-  const userScriptPath = join(runDir, 'user.ts');
-  const wrapperPath = join(runDir, 'wrapper.ts');
+  const language = opts.language === 'python' ? 'python' : 'ts';
+  const userScriptPath = join(
+    runDir,
+    language === 'python' ? 'user.py' : 'user.ts'
+  );
+  const wrapperPath = join(
+    runDir,
+    language === 'python' ? 'wrapper.py' : 'wrapper.ts'
+  );
   await fs.writeFile(userScriptPath, opts.code, 'utf8');
-  await fs.writeFile(wrapperPath, generateWrapperScript(), 'utf8');
+  await fs.writeFile(
+    wrapperPath,
+    language === 'python'
+      ? generatePythonWrapperScript()
+      : generateWrapperScript(),
+    'utf8'
+  );
   const surfacePath = join(runDir, PTC_SURFACE_FILE);
   if (opts.ptc) {
     await fs.writeFile(
@@ -113,7 +157,7 @@ export async function prepareRunDir(
     // runDir 按会话复用：关闭 PTC 时清掉陈旧 surface，避免误暴露 tools.*
     await fs.rm(surfacePath, { force: true });
   }
-  return { runDir, wrapperPath, userScriptPath };
+  return { runDir, wrapperPath, userScriptPath, language };
 }
 
 /**
@@ -420,26 +464,41 @@ export async function runRpcChildProcess(
 export async function runCodeRunner(
   opts: CodeRunnerExecOptions
 ): Promise<CodeRunResult> {
+  const language = opts.language === 'python' ? 'python' : 'ts';
   let runtimePath = opts.runtimePath;
   if (!runtimePath) {
-    const runtime = resolveBunRuntime();
-    if (!runtime.available || !runtime.path) {
-      return bunRuntimeUnavailableResult(
-        runtime.reason ?? 'Bun runtime unavailable'
-      );
+    if (language === 'python') {
+      const py = await resolvePythonRuntime();
+      if (!py.available || !py.path) {
+        return bunRuntimeUnavailableResult(
+          py.reason ?? 'Python runtime unavailable'
+        );
+      }
+      runtimePath = py.path;
+    } else {
+      const runtime = resolveBunRuntime();
+      if (!runtime.available || !runtime.path) {
+        return bunRuntimeUnavailableResult(
+          runtime.reason ?? 'Bun runtime unavailable'
+        );
+      }
+      runtimePath = runtime.path;
     }
-    runtimePath = runtime.path;
   }
   const { runDir, wrapperPath } = await prepareRunDir(opts);
-  // bun 可执行文件 = 解析到的真实 Bun 运行时（编译产物下不是 process.execPath）
-  const child = spawn(runtimePath, ['run', wrapperPath, 'user.ts'], {
-    cwd: runDir,
-    stdio: ['pipe', 'pipe', 'pipe'],
-    // O4（v7.1）"终止按进程组"：POSIX 下让子进程**自成进程组**（组长 pid == 子进程 pid），
-    // 使 `process.kill(-pid, sig)` 能一次终止整组（含用户脚本派生的孙进程）。
-    // Windows 不需要（`taskkill /T` 按父子树终止），且避免多开控制台窗口。
-    detached: process.platform !== 'win32',
-  });
+  // 可执行文件 = 解析到的真实运行时（编译产物下不是 process.execPath）
+  const child = spawn(
+    runtimePath,
+    buildRuntimeSpawnArgs(wrapperPath, language),
+    {
+      cwd: runDir,
+      stdio: ['pipe', 'pipe', 'pipe'],
+      // O4（v7.1）"终止按进程组"：POSIX 下让子进程**自成进程组**（组长 pid == 子进程 pid），
+      // 使 `process.kill(-pid, sig)` 能一次终止整组（含用户脚本派生的孙进程）。
+      // Windows 不需要（`taskkill /T` 按父子树终止），且避免多开控制台窗口。
+      detached: process.platform !== 'win32',
+    }
+  );
   return runRpcChildProcess(child, {
     bridge: opts.bridge,
     timeoutMs: opts.timeoutMs,

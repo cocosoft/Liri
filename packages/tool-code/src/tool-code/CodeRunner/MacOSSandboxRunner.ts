@@ -47,11 +47,13 @@ import {
 import { getLogger } from '@openliri/infra/monitoring';
 
 import {
+  buildRuntimeShellCommand,
   prepareRunDir,
   runRpcChildProcess,
   type CodeRunnerExecOptions,
 } from './CrossPlatformRunner';
 import { resolveBunRuntime, bunRuntimeUnavailableResult } from './bunRuntime';
+import { resolvePythonRuntime } from './pythonRuntime';
 import type { CodeRunResult } from './types';
 
 const logger = getLogger('tools:CodeRunner:macos');
@@ -106,21 +108,32 @@ export async function runCodeRunnerWithMacOSSandbox(
     return null;
   }
 
+  const language = opts.language === 'python' ? 'python' : 'ts';
   let runtimePath = opts.runtimePath;
   if (!runtimePath) {
-    const runtime = resolveBunRuntime();
-    if (!runtime.available || !runtime.path) {
-      return bunRuntimeUnavailableResult(
-        runtime.reason ?? 'Bun runtime unavailable'
-      );
+    if (language === 'python') {
+      const py = await resolvePythonRuntime();
+      if (!py.available || !py.path) {
+        return bunRuntimeUnavailableResult(
+          py.reason ?? 'Python runtime unavailable'
+        );
+      }
+      runtimePath = py.path;
+    } else {
+      const runtime = resolveBunRuntime();
+      if (!runtime.available || !runtime.path) {
+        return bunRuntimeUnavailableResult(
+          runtime.reason ?? 'Bun runtime unavailable'
+        );
+      }
+      runtimePath = runtime.path;
     }
-    runtimePath = runtime.path;
   }
 
   const { runDir, wrapperPath } = await prepareRunDir(opts);
   const profile = buildCodeRunMacOSSandboxProfile([
     runDir,
-    // bun 缓存（首次运行会写 ~/.bun）
+    // 运行时缓存（首次运行会写 ~/.bun 等；Python 无则忽略）
     join(homedir(), '.bun'),
     // 运行时临时文件
     '/tmp',
@@ -129,7 +142,7 @@ export async function runCodeRunnerWithMacOSSandbox(
   ]);
   const argv = buildSandboxExecArgv({
     profile,
-    command: `"${runtimePath}" run "${wrapperPath}" user.ts`,
+    command: buildRuntimeShellCommand(runtimePath, wrapperPath, language),
   });
 
   const child = spawn(MACOS_SANDBOX_EXEC_PATH, argv, {

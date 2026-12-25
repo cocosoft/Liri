@@ -187,6 +187,38 @@ describe('code_run PTC P0', () => {
     expect(String(data.output)).toBe('undefined undefined undefined');
   });
 
+  it('assistant/code_run 事件 output 超 10k 截断并标记 truncated，模型结果保持完整', async () => {
+    process.env.FEATURE_CODE_MODE_PTC = 'true';
+    configManager.setValue('sandbox.landlock.enabled', false);
+    const events: Array<{ type: string; data: Record<string, unknown> }> = [];
+    configureCodeRunner({
+      writeEvent: async (type, data) => {
+        events.push({ type, data: data as Record<string, unknown> });
+      },
+      executeSubTool: async () => ({ ok: true, result: null }),
+    });
+    try {
+      const tool = new CodeRunnerTool();
+      const result = await tool.execute(
+        {
+          code: `inspect('x'.repeat(30000));`,
+          timeoutMs: 10_000,
+        },
+        makeContext([], 'ptc-event-cap-1')
+      );
+      expect(result.success).toBe(true);
+      const event = events.find((e) => e.type === 'assistant/code_run');
+      expect(event).toBeDefined();
+      expect(String(event!.data.output).length).toBeLessThanOrEqual(10_000);
+      expect(event!.data.truncated).toBe(true);
+      expect(
+        String((result.data as Record<string, unknown>).output).length
+      ).toBe(30_000);
+    } finally {
+      configureCodeRunner({ writeEvent: undefined });
+    }
+  });
+
   it('PTC 关闭时 description 不注入 PTC 文案，旧 code_run 行为保持', async () => {
     delete process.env.FEATURE_CODE_MODE_PTC;
     const tool = new CodeRunnerTool();

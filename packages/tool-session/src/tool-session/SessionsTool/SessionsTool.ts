@@ -82,6 +82,8 @@ export interface SessionsInput {
   workspaceId?: string;
 }
 
+export type SessionsSendDelivery = 'queued' | 'started' | 'persisted';
+
 /**
  * 会话操作结果
  */
@@ -100,6 +102,10 @@ export interface SessionsOutput {
   total?: number;
   filtered?: number;
   truncated?: boolean;
+  delivery?: SessionsSendDelivery;
+  queued?: boolean;
+  inputId?: string;
+  senderSessionId?: string;
 }
 
 const SESSION_TYPE_MAP: Record<string, SessionType> = {
@@ -245,6 +251,14 @@ const SESSIONS_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
       type: 'boolean',
       description: 'list 结果是否还有更多（分页截断）',
     },
+    delivery: {
+      type: 'string',
+      enum: ['queued', 'started', 'persisted'],
+      description: 'send 投递方式（运行中入队 / 空闲唤醒 / 仅持久化）',
+    },
+    queued: { type: 'boolean', description: 'send 是否进入持久输入队列' },
+    inputId: { type: 'string', description: 'send 队列 inputId' },
+    senderSessionId: { type: 'string', description: '发送方会话 ID' },
   },
   required: ['action'],
 };
@@ -385,7 +399,7 @@ export class SessionsTool extends BaseTool {
         case 'spawn':
           return await this.handleSpawn(params);
         case 'send':
-          return await this.handleSend(params);
+          return await this.handleSend(params, _context);
         case 'delete':
           return await this.handleDelete(params);
         default:
@@ -548,7 +562,10 @@ export class SessionsTool extends BaseTool {
   /**
    * 发送消息到会话
    */
-  private async handleSend(params: SessionsInput): Promise<ToolResult> {
+  private async handleSend(
+    params: SessionsInput,
+    context?: ToolUseContext
+  ): Promise<ToolResult> {
     if (!params.message) {
       return {
         success: false,
@@ -583,6 +600,44 @@ export class SessionsTool extends BaseTool {
       };
     }
 
+    const senderSessionId =
+      context &&
+      typeof (context as { sessionId?: unknown }).sessionId === 'string'
+        ? ((context as { sessionId: string }).sessionId)
+        : undefined;
+    const inputId = `in_${Date.now().toString(36)}_${crypto
+      .randomUUID()
+      .slice(0, 8)}`;
+    const core = getRuntimeCoreApi();
+    if (core?.deliverSessionMessage) {
+      const delivered = await core.deliverSessionMessage(params.sessionId, {
+        content: params.message,
+        source: senderSessionId ? `agent:${senderSessionId}` : 'agent',
+        ...(senderSessionId ? { sourceSessionId: senderSessionId } : {}),
+        inputId,
+      });
+      if (!delivered.ok) {
+        return {
+          success: false,
+          error: `发送消息到会话失败: ${delivered.reason ?? 'delivery_failed'}`,
+          failureKind: 'tool_error',
+        };
+      }
+      const data: SessionsOutput = {
+        action: 'send',
+        sessionId: params.sessionId,
+        delivery: delivered.delivery,
+        queued: delivered.delivery === 'queued',
+        ...(delivered.inputId ? { inputId: delivered.inputId } : {}),
+        ...(senderSessionId ? { senderSessionId } : {}),
+      };
+      return {
+        success: true,
+        data,
+        output: `Message delivered to ${params.sessionId} (${delivered.delivery}): ${params.message.substring(0, 100)}`,
+      };
+    }
+
     const message: import('@modules/session/types/UnifiedMessage').UnifiedMessage =
       {
         id: crypto.randomUUID(),
@@ -598,6 +653,8 @@ export class SessionsTool extends BaseTool {
     const data: SessionsOutput = {
       action: 'send',
       sessionId: params.sessionId,
+      delivery: 'persisted',
+      ...(senderSessionId ? { senderSessionId } : {}),
     };
 
     return {

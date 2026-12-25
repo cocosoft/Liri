@@ -91,8 +91,28 @@ export interface RuntimeChatManagerPort {
   >;
 }
 
+export interface RuntimeDeliverSessionMessageInput {
+  content: string;
+  source: string;
+  sourceSessionId?: string;
+  inputId: string;
+  idempotencyKey?: string;
+}
+
+export interface RuntimeDeliverSessionMessageResult {
+  ok: boolean;
+  delivery: 'queued' | 'started';
+  inputId?: string;
+  reason?: string;
+}
+
 export interface RuntimeCoreApiPort {
   chatManager?: RuntimeChatManagerPort;
+  /** 2026-12-25：跨会话 Agent 消息投递（运行中入持久队列 / 空闲唤醒） */
+  deliverSessionMessage?(
+    sessionId: string,
+    input: RuntimeDeliverSessionMessageInput
+  ): Promise<RuntimeDeliverSessionMessageResult>;
   /**
    * P1-6（2026-12-05）：会话工作目录**生效值**（审批「本工作区永久信任」的落点）。
    *

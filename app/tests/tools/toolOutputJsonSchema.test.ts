@@ -1180,8 +1180,12 @@ describe('第十四批工具出参结构（U-03）', () => {
       tool: new SessionsTool(),
       keys: [
         'action',
+        'delivery',
         'filtered',
         'history',
+        'inputId',
+        'queued',
+        'senderSessionId',
         'sessionId',
         'sessions',
         'total',

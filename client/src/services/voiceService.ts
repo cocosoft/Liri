@@ -106,10 +106,6 @@ let onWakeWordDetectedCb:
     }) => void)
   | null = null;
 
-/** 唤醒 WS 连接断开回调 — 保留供后续使用（有意占位：`_` 前缀对应 varsIgnorePattern） */
-// @ts-expect-error TS6133: reserved for future use
-let _onWakeDisconnectCb: (() => void) | null = null;
-
 /** 唤醒 WS 是否已主动断开 */
 let wakeDisconnectRequested = false;
 
@@ -133,13 +129,6 @@ export function onWakeWordDetected(
   }) => void,
 ): void {
   onWakeWordDetectedCb = cb;
-}
-
-/**
- * 注册唤醒 WS 连接断开回调
- */
-export function onWakeDisconnect(cb: () => void): void {
-  _onWakeDisconnectCb = cb;
 }
 
 /**
@@ -482,29 +471,6 @@ const voiceService = {
     );
   },
 
-  async getAudioStream(sessionId: string): Promise<MediaStream> {
-    return getOTelTracing().asyncWrap(
-      "services:voice:getAudioStream",
-      async () => {
-        // 加固部署鉴权专项（2026-08-30）：原直连 fetch 无鉴权头 → 加固下 401。
-        // 改走统一 http 客户端（blob 响应走 http_proxy N-1 base64 解码）。
-        const res = await apiHttp.get<Blob>(ENDPOINTS.voice.stream(sessionId), {
-          responseType: "blob",
-        });
-        if (!res.ok) {
-          throw new Error(
-            res.error?.message || i18n.t("voice.getAudioStreamFailed"),
-          );
-        }
-        const blob = res.data as Blob;
-        const url = URL.createObjectURL(blob);
-        const audio = new Audio(url);
-        audio.play();
-        return new MediaStream();
-      },
-    );
-  },
-
   async synthesizeSpeech(text: string, voiceId?: string): Promise<string> {
     const response = await http.post<{ audioUrl: string }>(
       ENDPOINTS.voice.tts,
@@ -528,13 +494,6 @@ const voiceService = {
       { id: string; name: string; language: string }[]
     >(`${ENDPOINTS.voice.voices}?provider=${provider}`);
     return response;
-  },
-
-  async testWakeWord(wakeWordId: string): Promise<boolean> {
-    const response = await http.post<{ detected: boolean }>(
-      ENDPOINTS.voice.wakeWordTest(wakeWordId),
-    );
-    return response.detected;
   },
 
   /**

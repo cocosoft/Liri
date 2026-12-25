@@ -317,6 +317,55 @@ describe("OfficeEditToolbar 编辑工具栏", () => {
     });
   });
 
+  it("docx 表格单元格样式与 pptx 形状位置尺寸字段提交", async () => {
+    editDocMock.mockResolvedValue({ ok: true, filePath: "/docs/report.docx" });
+    const docxView = render(
+      <OfficeEditToolbar fileName="report.docx" filePath="/docs/report.docx" />,
+    );
+    fireEvent.click(screen.getByTestId("office-edit-tableCell"));
+    fireEvent.change(screen.getByTestId("office-edit-field-fill_color"), {
+      target: { value: "#FFE699" },
+    });
+    fireEvent.change(
+      screen.getByTestId("office-edit-field-vertical_alignment"),
+      { target: { value: "center" } },
+    );
+    fireEvent.click(screen.getByTestId("office-edit-submit"));
+    await waitFor(() => expect(editDocMock).toHaveBeenCalledTimes(1));
+    expect(editDocMock).toHaveBeenCalledWith("/docs/report.docx", {
+      op: "format_table_cell",
+      path: "/body/tbl[1]/row[1]/cell[1]",
+      props: { fill_color: "#FFE699", vertical_alignment: "center" },
+    });
+    docxView.unmount();
+
+    editDocMock.mockReset();
+    editDocMock.mockResolvedValue({ ok: true, filePath: "/docs/演示.pptx" });
+    render(
+      <OfficeEditToolbar fileName="演示.pptx" filePath="/docs/演示.pptx" />,
+    );
+    fireEvent.click(screen.getByTestId("office-edit-formatShape"));
+    fireEvent.change(screen.getByTestId("office-edit-field-x"), {
+      target: { value: "1" },
+    });
+    fireEvent.change(screen.getByTestId("office-edit-field-y"), {
+      target: { value: "2.5cm" },
+    });
+    fireEvent.change(screen.getByTestId("office-edit-field-width"), {
+      target: { value: "4" },
+    });
+    fireEvent.change(screen.getByTestId("office-edit-field-height"), {
+      target: { value: "3in" },
+    });
+    fireEvent.click(screen.getByTestId("office-edit-submit"));
+    await waitFor(() => expect(editDocMock).toHaveBeenCalledTimes(1));
+    expect(editDocMock).toHaveBeenCalledWith("/docs/演示.pptx", {
+      op: "format_shape",
+      path: "/slide[1]/shape[1]",
+      props: { x: "1", y: "2.5cm", width: "4", height: "3in" },
+    });
+  });
+
   it("接口失败时展示错误并通知调用方，弹层保持打开", async () => {
     const onError = vi.fn();
     editDocMock.mockResolvedValue({

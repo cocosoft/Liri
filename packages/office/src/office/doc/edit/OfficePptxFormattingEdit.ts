@@ -36,6 +36,10 @@ interface PptxShapeFormatSpec {
   lineColor?: string;
   lineRemoved?: boolean;
   lineWidthEmu?: number;
+  offsetXEmu?: number;
+  offsetYEmu?: number;
+  widthEmu?: number;
+  heightEmu?: number;
 }
 
 const A_RPR_ORDER = [
@@ -116,6 +120,57 @@ function parseAlignment(
   return {
     ok: false,
     reason: `alignment 非法：${raw}（支持 left/center/right/justify）`,
+  };
+}
+
+const PPTX_POSITION_EMU_PER_INCH = 914400;
+const PPTX_POSITION_EMU_PER_CM = 360000;
+
+function parsePptxLengthEmu(
+  raw: unknown,
+  key: string,
+  allowNegative: boolean
+): { ok: true; value: number } | { ok: false; reason: string } {
+  let inches = NaN;
+  if (typeof raw === 'number' && Number.isFinite(raw)) {
+    inches = raw;
+  } else if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    const cm = /^(-?[0-9.]+)\s*cm$/i.exec(trimmed);
+    const inch = /^(-?[0-9.]+)\s*in(?:ch(?:es)?)?$/i.exec(trimmed);
+    if (cm) {
+      const value = Number(cm[1]);
+      if (Number.isFinite(value)) {
+        const emu = Math.round(value * PPTX_POSITION_EMU_PER_CM);
+        if ((!allowNegative && emu <= 0) || Math.abs(value) > 56) {
+          return {
+            ok: false,
+            reason: `${key} 超出范围（需 ${allowNegative ? '-56–56' : '0.01–56'} 英寸，支持 cm/in）`,
+          };
+        }
+        return { ok: true, value: emu };
+      }
+    } else if (inch) {
+      inches = Number(inch[1]);
+    } else if (/^-?[0-9.]+$/.test(trimmed)) {
+      inches = Number(trimmed);
+    }
+  }
+  if (!Number.isFinite(inches)) {
+    return {
+      ok: false,
+      reason: `${key} 必须是数字英寸或 cm/in 字符串`,
+    };
+  }
+  if ((!allowNegative && inches <= 0) || Math.abs(inches) > 56) {
+    return {
+      ok: false,
+      reason: `${key} 超出范围（需 ${allowNegative ? '-56–56' : '0.01–56'} 英寸）`,
+    };
+  }
+  return {
+    ok: true,
+    value: Math.round(inches * PPTX_POSITION_EMU_PER_INCH),
   };
 }
 
@@ -231,11 +286,35 @@ function parseFormatSpec(
     spec.lineWidthEmu = Math.round(value * 12700);
     any = true;
   }
+  if (props.x !== undefined) {
+    const x = parsePptxLengthEmu(props.x, 'x', true);
+    if (!x.ok) return x;
+    spec.offsetXEmu = x.value;
+    any = true;
+  }
+  if (props.y !== undefined) {
+    const y = parsePptxLengthEmu(props.y, 'y', true);
+    if (!y.ok) return y;
+    spec.offsetYEmu = y.value;
+    any = true;
+  }
+  if (props.width !== undefined) {
+    const width = parsePptxLengthEmu(props.width, 'width', false);
+    if (!width.ok) return width;
+    spec.widthEmu = width.value;
+    any = true;
+  }
+  if (props.height !== undefined) {
+    const height = parsePptxLengthEmu(props.height, 'height', false);
+    if (!height.ok) return height;
+    spec.heightEmu = height.value;
+    any = true;
+  }
   if (!any) {
     return {
       ok: false,
       reason:
-        'format_shape 至少需要提供 bold / italic / underline / font_size / color / font_name / alignment / fill_color / line_color / line_width 之一',
+        'format_shape 至少需要提供 bold / italic / underline / font_size / color / font_name / alignment / fill_color / line_color / line_width / x / y / width / height 之一',
     };
   }
   return { ok: true, spec };
@@ -470,6 +549,79 @@ function applyPptxShapeStyle(
     }
   }
 
+  const hasTransform =
+    spec.offsetXEmu !== undefined ||
+    spec.offsetYEmu !== undefined ||
+    spec.widthEmu !== undefined ||
+    spec.heightEmu !== undefined;
+  if (hasTransform) {
+    const xfrmRange = findDirectChildTagRanges(inner, 'a:xfrm')[0];
+    if (!xfrmRange) {
+      return { ok: false, reason: '形状缺少 a:xfrm 节点（无法设置位置/尺寸）' };
+    }
+    const xfrmFull = inner.slice(xfrmRange.start, xfrmRange.end);
+    const xfrmOpenRaw = /^<a:xfrm\b[^>]*>/.exec(xfrmFull)?.[0] ?? '<a:xfrm>';
+    const xfrmSelfClosing = /\/\s*>$/.test(xfrmOpenRaw);
+    let xfrmInner = xfrmSelfClosing
+      ? ''
+      : xfrmFull.slice(xfrmOpenRaw.length, xfrmFull.lastIndexOf('</a:xfrm>'));
+    const xfrmOpen = xfrmSelfClosing
+      ? xfrmOpenRaw.replace(/\/\s*>$/, '>')
+      : xfrmOpenRaw;
+
+    if (spec.offsetXEmu !== undefined || spec.offsetYEmu !== undefined) {
+      const offRange = findDirectChildTagRanges(xfrmInner, 'a:off')[0];
+      if (offRange) {
+        let offTag = xfrmInner.slice(offRange.start, offRange.end);
+        if (spec.offsetXEmu !== undefined) {
+          offTag = setXmlAttr(offTag, 'x', String(spec.offsetXEmu));
+        }
+        if (spec.offsetYEmu !== undefined) {
+          offTag = setXmlAttr(offTag, 'y', String(spec.offsetYEmu));
+        }
+        xfrmInner =
+          xfrmInner.slice(0, offRange.start) +
+          offTag +
+          xfrmInner.slice(offRange.end);
+      } else {
+        const offX = spec.offsetXEmu ?? 0;
+        const offY = spec.offsetYEmu ?? 0;
+        xfrmInner = `<a:off x="${offX}" y="${offY}"/>` + xfrmInner;
+      }
+    }
+
+    if (spec.widthEmu !== undefined || spec.heightEmu !== undefined) {
+      const extRange = findDirectChildTagRanges(xfrmInner, 'a:ext')[0];
+      if (extRange) {
+        let extTag = xfrmInner.slice(extRange.start, extRange.end);
+        if (spec.widthEmu !== undefined) {
+          extTag = setXmlAttr(extTag, 'cx', String(spec.widthEmu));
+        }
+        if (spec.heightEmu !== undefined) {
+          extTag = setXmlAttr(extTag, 'cy', String(spec.heightEmu));
+        }
+        xfrmInner =
+          xfrmInner.slice(0, extRange.start) +
+          extTag +
+          xfrmInner.slice(extRange.end);
+      } else {
+        const width = spec.widthEmu ?? 0;
+        const height = spec.heightEmu ?? 0;
+        const offRange = findDirectChildTagRanges(xfrmInner, 'a:off')[0];
+        const extXml = `<a:ext cx="${width}" cy="${height}"/>`;
+        const insertAt = offRange ? offRange.end : 0;
+        xfrmInner =
+          xfrmInner.slice(0, insertAt) + extXml + xfrmInner.slice(insertAt);
+      }
+    }
+
+    const rebuiltXfrm = `${xfrmOpen}${xfrmInner}</a:xfrm>`;
+    inner =
+      inner.slice(0, xfrmRange.start) +
+      rebuiltXfrm +
+      inner.slice(xfrmRange.end);
+  }
+
   const newOpen = selfClosing ? open.replace(/\/\s*>$/, '>') : open;
   const rebuilt = `${newOpen}${inner}</p:spPr>`;
   return {
@@ -545,7 +697,11 @@ export function formatPptxShape(
       spec.fillRemoved === true ||
       spec.lineColor !== undefined ||
       spec.lineRemoved === true ||
-      spec.lineWidthEmu !== undefined;
+      spec.lineWidthEmu !== undefined ||
+      spec.offsetXEmu !== undefined ||
+      spec.offsetYEmu !== undefined ||
+      spec.widthEmu !== undefined ||
+      spec.heightEmu !== undefined;
     const needsTextBody = hasTextFormat || spec.alignment !== undefined;
     const txBodyRe = /<p:txBody\b[^>]*>[\s\S]*?<\/p:txBody>/;
     const txBodyMatch = txBodyRe.exec(shapeXml);

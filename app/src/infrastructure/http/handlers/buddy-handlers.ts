@@ -24,6 +24,30 @@ import type { HandlerCtx } from './handler-utils';
 // C1（2026-09-30 D-111，零散单点收尾）：改经服务层端口
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import { LOCAL_SERVICE_HOST } from '@openliri/kernel';
+import { getLogger } from '@openliri/infra/monitoring';
+
+const logger = getLogger('http:buddy');
+
+/** `/v1/buddy/dreams` 支持的日志类型过滤值 */
+const DREAM_LOG_TYPES = new Set([
+  'dream:started',
+  'dream:completed',
+  'dream:failed',
+  'dream:skipped',
+]);
+const MAX_DREAM_LOG_LIMIT = 500;
+
+function clampQueryInt(
+  raw: string | null,
+  fallback: number,
+  min: number,
+  max: number
+): number {
+  if (raw === null || raw.trim() === '') return fallback;
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.min(max, Math.max(min, parsed));
+}
 
 // ========== Buddy Handlers ==========
 
@@ -41,9 +65,9 @@ export async function handleGetBuddy(
     ).getBuddyCompanion();
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(companion || null));
-  } catch {
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify(null));
+  } catch (err) {
+    logger.error('读取伙伴快照失败', { error: String(err) });
+    ctx.sendError(res, err);
   }
 }
 
@@ -67,13 +91,12 @@ export async function handleBuddyInteract(
         JSON.stringify({
           companion: null,
           message: '暂无 Buddy',
-          statChanges: {},
         })
       );
       return;
     }
     const result = await buddyOps.executeBuddyInteraction(companion, action);
-    // 2026-11-25 契约收口 A：HTTP 契约 = { companion, message, statChanges }
+    // 2026-11-25 契约收口 A：HTTP 契约 = { companion, message }
     // （此前原样回传 InteractionResult ⇒ 前端 result.companion 为 undefined，交互后伙伴"消失"）
     const updated = await buddyOps.getBuddyCompanion();
     const message = typeof result.response === 'string' ? result.response : '';
@@ -82,7 +105,6 @@ export async function handleBuddyInteract(
       JSON.stringify({
         companion: updated,
         message,
-        statChanges: result.statChanges,
       })
     );
     ctx.broadcastEvent('buddy:interacted', {
@@ -107,7 +129,13 @@ export async function handleUpdateBuddyCompanion(
 ): Promise<void> {
   try {
     const body = await ctx.readRequestBody(req);
-    const patch = JSON.parse(body) as Record<string, unknown>;
+    const parsed = JSON.parse(body) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ success: false, error: 'INVALID_PATCH' }));
+      return;
+    }
+    const patch = parsed as Record<string, unknown>;
     const result = (await (
       await getCoreAPI().getBuddyOpsPort()
     ).updateBuddyCompanion(patch)) as {
@@ -152,26 +180,43 @@ export async function handleGetBuddyStats(
     const growth = await (
       await getCoreAPI().getBuddyOpsPort()
     ).loadBuddyGrowthState();
+    // 梦境完成数统一取 DB dream_cycles 聚合（与 /dreams、/background/status 同源）
+    const dreamData = (await getCoreAPI().queryDreamCycles({
+      limit: 1,
+    })) as { stats?: { completed?: number } };
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
       JSON.stringify({
         interactions: num(growth.interactionCount),
-        dreamsCompleted: num(growth.totalCompleted),
+        dreamsCompleted: Number(dreamData.stats?.completed) || 0,
         totalXp: num(growth.experience),
       })
     );
-  } catch {
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(
-      JSON.stringify({ interactions: 0, dreamsCompleted: 0, totalXp: 0 })
-    );
+  } catch (err) {
+    logger.error('读取伙伴统计失败', { error: String(err) });
+    ctx.sendError(res, err);
   }
 }
 
 /**
  * 处理获取梦境日志请求
  */
+function dreamTypeForCycleStatus(
+  status: string
+): 'dream:started' | 'dream:completed' | 'dream:failed' | 'dream:skipped' {
+  if (status === 'failed') return 'dream:failed';
+  if (status === 'skipped') return 'dream:skipped';
+  if (status === 'completed' || status === 'partial') return 'dream:completed';
+  return 'dream:started';
+}
+
+function summarizeDreamCycle(cycle: DreamCycleRow): string {
+  if (cycle.insights?.length) return cycle.insights.join('；');
+  if (cycle.errors?.length) return cycle.errors.join('；');
+  return `记忆整理：处理 ${cycle.sessionsProcessed ?? 0} 条会话`;
+}
+
 export async function handleGetDreamLogs(
   ctx: HandlerCtx,
   req: http.IncomingMessage,
@@ -182,34 +227,75 @@ export async function handleGetDreamLogs(
       req.url || '',
       `http://${req.headers.host || LOCAL_SERVICE_HOST}`
     );
-    const limit = parseInt(urlObj.searchParams.get('limit') || '50', 10);
-    const offset = parseInt(urlObj.searchParams.get('offset') || '0', 10);
+    const limit = clampQueryInt(
+      urlObj.searchParams.get('limit'),
+      50,
+      1,
+      MAX_DREAM_LOG_LIMIT
+    );
+    const offset = clampQueryInt(
+      urlObj.searchParams.get('offset'),
+      0,
+      0,
+      Number.MAX_SAFE_INTEGER
+    );
     const typeFilter = urlObj.searchParams.get('type') || '';
+    if (typeFilter && !DREAM_LOG_TYPES.has(typeFilter)) {
+      ctx.sendError(res, new Error('INVALID_DREAM_TYPE'), 400);
+      return;
+    }
 
-    const buddyOps = await getCoreAPI().getBuddyOpsPort();
+    // 2026-12-25（P1-04）：梦境事实唯一真相源 = DB dream_cycles（与 /background/status 同源）
+    const dreamData = (await getCoreAPI().queryDreamCycles({
+      limit: MAX_DREAM_LOG_LIMIT,
+    })) as {
+      cycles?: DreamCycleRow[];
+      stats?: { completed?: number; failed?: number };
+    };
+    const cycles = Array.isArray(dreamData.cycles) ? dreamData.cycles : [];
+    const allLogs = cycles
+      .map((cycle) => ({
+        id: cycle.cycleId,
+        type: dreamTypeForCycleStatus(cycle.status ?? ''),
+        taskId: cycle.cycleId,
+        summary: summarizeDreamCycle(cycle),
+        sessionsCount: cycle.sessionsProcessed ?? 0,
+        insightsGenerated: cycle.insights?.length ?? 0,
+        timestamp: cycle.completedAt ?? cycle.startedAt,
+      }))
+      .sort((a, b) => b.timestamp - a.timestamp);
+    const filtered = typeFilter
+      ? allLogs.filter((entry) => entry.type === typeFilter)
+      : allLogs;
+    const total = filtered.length;
+    const logs = filtered.slice(offset, offset + limit);
 
-    const result = typeFilter
-      ? await buddyOps.getBuddyDreamLogsByType(typeFilter, limit, offset)
-      : await buddyOps.getBuddyDreamLogs(limit, offset);
-
-    const stats = await buddyOps.getBuddyDreamStats();
-
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ ...result, stats }));
-  } catch {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
       JSON.stringify({
-        logs: [],
-        total: 0,
+        logs,
+        total,
         stats: {
-          totalCompleted: 0,
-          totalFailed: 0,
-          totalSessions: 0,
-          totalInsights: 0,
+          totalCompleted: Number(dreamData.stats?.completed) || 0,
+          totalFailed: Number(dreamData.stats?.failed) || 0,
+          totalSessions: allLogs.reduce(
+            (sum, entry) => sum + entry.sessionsCount,
+            0
+          ),
+          totalInsights: allLogs.reduce(
+            (sum, entry) => sum + entry.insightsGenerated,
+            0
+          ),
+          lastDreamAt:
+            allLogs.length > 0
+              ? Math.max(...allLogs.map((entry) => entry.timestamp))
+              : null,
         },
       })
     );
+  } catch (err) {
+    logger.error('读取梦境日志失败', { error: String(err) });
+    ctx.sendError(res, err);
   }
 }
 

@@ -14,11 +14,13 @@
  * 不变式：输出只改目标 XML 条目，其余 ZIP 条目原样保留；调用方仍执行
  * `validateOoxmlBuffer`、版本复检与原子重命名。
  */
+import { ZipArchive } from '@openliri/infra/media/doc/zipArchive';
 import {
-  buildZipArchive,
-  ZipArchive,
-  type ZipWriteEntry,
-} from '@openliri/infra/media/doc/zipArchive';
+  decodeXmlEntities,
+  rewriteZipEntries,
+  rewriteZipEntry,
+  xmlEscape,
+} from './ooxmlXml';
 
 export interface NativeOfficeEditInput {
   buffer: Buffer;
@@ -36,46 +38,6 @@ export type NativeOfficeEditOutcome =
   | { ok: true; buffer: Buffer; summary: string }
   | { ok: false; reason: string };
 
-function xmlEscape(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
-}
-
-function decodeXmlEntities(text: string): string {
-  return text.replace(
-    /&(amp|lt|gt|quot|apos|#x[0-9a-fA-F]+|#\d+);/g,
-    (full, body: string) => {
-      switch (body) {
-        case 'amp':
-          return '&';
-        case 'lt':
-          return '<';
-        case 'gt':
-          return '>';
-        case 'quot':
-          return '"';
-        case 'apos':
-          return "'";
-        default: {
-          if (body.startsWith('#x')) {
-            const code = Number.parseInt(body.slice(2), 16);
-            return Number.isFinite(code) ? String.fromCodePoint(code) : full;
-          }
-          if (body.startsWith('#')) {
-            const code = Number.parseInt(body.slice(1), 10);
-            return Number.isFinite(code) ? String.fromCodePoint(code) : full;
-          }
-          return full;
-        }
-      }
-    }
-  );
-}
-
 function attrOf(tag: string, name: string): string | undefined {
   const re = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`);
   const match = re.exec(tag);
@@ -86,32 +48,6 @@ function attrOf(tag: string, name: string): string | undefined {
 function asProps(value: unknown): Record<string, unknown> | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   return value as Record<string, unknown>;
-}
-
-function rewriteZipEntries(
-  buffer: Buffer,
-  replacements: ReadonlyMap<string, Buffer>
-): Buffer {
-  const zip = ZipArchive.open(buffer);
-  const names = zip.names();
-  for (const targetName of replacements.keys()) {
-    if (!names.includes(targetName)) {
-      throw new Error(`OOXML 缺少条目：${targetName}`);
-    }
-  }
-  const entries: ZipWriteEntry[] = names.map((name) => ({
-    name,
-    data: replacements.get(name) ?? zip.read(name),
-  }));
-  return buildZipArchive(entries);
-}
-
-function rewriteZipEntry(
-  buffer: Buffer,
-  targetName: string,
-  replacement: Buffer
-): Buffer {
-  return rewriteZipEntries(buffer, new Map([[targetName, replacement]]));
 }
 
 // ─── docx 段落文本替换 ────────────────────────────────────────

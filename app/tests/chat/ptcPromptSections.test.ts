@@ -16,6 +16,11 @@ import {
 } from '../../src/chat/services/context/ptcPromptSections';
 import { resolvePrompt } from '@openliri/service/services/prompt/PromptVersionManager';
 import { buildSystemPrompt } from '../../src/ai/prompts/SystemPromptBuilder';
+import {
+  clearDiscoveredTools,
+  expandToolDefinitionsWithDiscovered,
+  recordDiscoveredTools,
+} from '@modules/tool/discoveredTools';
 
 const defs = [
   {
@@ -79,6 +84,44 @@ describe('PTC prompt 段', () => {
     const noWait = buildPtcPromptContent(defs, { enabled: true });
     expect(noWait.contract).toContain('程序内不会挂起等待审批');
     expect(noWait.contract).not.toContain('Inbox 审批卡');
+  });
+
+  it('tool_search 发现后扩展 toolDefinitions ⇒ 下一 step 的 PTC SDK/pin 纳入新工具', () => {
+    const sessionId = `ptc-pin-${Date.now()}-${Math.random()}`;
+    const target = [
+      {
+        type: 'function',
+        function: { name: 'code_run', parameters: { properties: {} } },
+      },
+    ] as never[];
+    clearDiscoveredTools(sessionId);
+    try {
+      const before = buildPtcPromptContent(target, { enabled: true });
+      expect(before.sdk).not.toContain('file_read:');
+
+      recordDiscoveredTools(sessionId, ['file_read']);
+      const added = expandToolDefinitionsWithDiscovered(
+        target,
+        sessionId,
+        [
+          {
+            name: 'file_read',
+            description: 'read a file',
+            input_schema: {
+              type: 'object',
+              properties: { file_path: { type: 'string' } },
+              required: ['file_path'],
+            },
+          },
+        ] as never
+      );
+      expect(added).toEqual(['file_read']);
+
+      const after = buildPtcPromptContent(target, { enabled: true });
+      expect(after.sdk).toContain('file_read:');
+    } finally {
+      clearDiscoveredTools(sessionId);
+    }
   });
 
   it('开关关闭或 code_run 不可见 ⇒ 零注入', () => {

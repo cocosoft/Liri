@@ -14,6 +14,7 @@ import {
 import type { SessionFollowOpening } from "@/services/trajectoryService";
 
 export const MESSAGE_MUTATING_EVENT_PREFIXES = [
+  "user/",
   "turn/",
   "assistant/",
   "tool/",

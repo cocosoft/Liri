@@ -1,9 +1,11 @@
 /**
  * xlsx 工作表页面设置（原生 OOXML，2026-12-25 二十二批）：
  * - op=set_sheet_page_setup props { sheet?, orientation?, paper_size?,
- *   margin_top?, margin_bottom?, margin_left?, margin_right?（cm） }
- * - 更新/创建 worksheet 的 pageMargins（英寸）与 pageSetup（orientation/paperSize），
- *   保留既有其他属性并按 OOXML 顺序插入。
+ *   margin_top?, margin_bottom?, margin_left?, margin_right?（cm）,
+ *   fit_to_width?, fit_to_height? }
+ * - 更新/创建 worksheet 的 pageMargins（英寸）与 pageSetup（orientation/paperSize/
+ *   fitToWidth/fitToHeight），保留既有其他属性并按 OOXML 顺序插入；
+ *   fit_* 同时确保 sheetPr/pageSetUpPr@fitToPage="1"。
  */
 import { ZipArchive } from '@openliri/infra/media/doc/zipArchive';
 import { resolveXlsxWorksheetPath } from './OfficeLayoutAndStructureEdit';
@@ -55,6 +57,91 @@ function parseMarginCm(
     return { ok: false, reason: `${key} 必须是 0–10 的数值（cm）` };
   }
   return { ok: true, value };
+}
+
+function parseFitPages(
+  raw: unknown,
+  key: string
+): { ok: true; value: number } | { ok: false; reason: string } {
+  const value =
+    typeof raw === 'number'
+      ? raw
+      : typeof raw === 'string' && raw.trim() !== ''
+        ? Number(raw.trim())
+        : NaN;
+  if (!Number.isInteger(value) || value < 0 || value > 32767) {
+    return { ok: false, reason: `${key} 必须是 0–32767 的整数（页数）` };
+  }
+  return { ok: true, value };
+}
+
+function ensureFitToPage(
+  sheetXml: string
+): { ok: true; xml: string } | { ok: false; reason: string } {
+  const pageSetUpPr = '<pageSetUpPr fitToPage="1"/>';
+  const sheetPrPattern =
+    /<sheetPr\b[^>]*\/>|<sheetPr\b[^>]*>[\s\S]*?<\/sheetPr>/;
+  const existing = sheetPrPattern.exec(sheetXml);
+  if (existing) {
+    const full = existing[0];
+    if (/^<sheetPr\b[^>]*\/\s*>$/.test(full)) {
+      const open = full.replace(/\/\s*>$/, '>');
+      return {
+        ok: true,
+        xml:
+          sheetXml.slice(0, existing.index) +
+          `${open}${pageSetUpPr}</sheetPr>` +
+          sheetXml.slice(existing.index + full.length),
+      };
+    }
+    const open = /^<sheetPr\b[^>]*>/.exec(full)?.[0] ?? '<sheetPr>';
+    const inner = full.slice(open.length, full.lastIndexOf('</sheetPr>'));
+    const pagePrPattern =
+      /<pageSetUpPr\b[^>]*\/>|<pageSetUpPr\b[^>]*>[\s\S]*?<\/pageSetUpPr>/;
+    const pageMatch = pagePrPattern.exec(inner);
+    let newInner: string;
+    if (pageMatch) {
+      const fullPage = pageMatch[0];
+      const openEnd = fullPage.indexOf('>') + 1;
+      const updatedOpen = setXmlAttr(
+        fullPage.slice(0, openEnd),
+        'fitToPage',
+        '1'
+      );
+      newInner =
+        inner.slice(0, pageMatch.index) +
+        updatedOpen +
+        fullPage.slice(openEnd) +
+        inner.slice(pageMatch.index + fullPage.length);
+    } else {
+      const extIndex = inner.search(/<extLst\b/);
+      newInner =
+        extIndex >= 0
+          ? inner.slice(0, extIndex) + pageSetUpPr + inner.slice(extIndex)
+          : inner + pageSetUpPr;
+    }
+    return {
+      ok: true,
+      xml:
+        sheetXml.slice(0, existing.index) +
+        open +
+        newInner +
+        '</sheetPr>' +
+        sheetXml.slice(existing.index + full.length),
+    };
+  }
+  const wsOpen = /<worksheet\b[^>]*>/.exec(sheetXml);
+  if (!wsOpen) {
+    return { ok: false, reason: 'xlsx 工作表缺少 worksheet 根节点' };
+  }
+  const insertAt = wsOpen.index + wsOpen[0].length;
+  return {
+    ok: true,
+    xml:
+      sheetXml.slice(0, insertAt) +
+      `<sheetPr>${pageSetUpPr}</sheetPr>` +
+      sheetXml.slice(insertAt),
+  };
 }
 
 function cmToInchesAttr(cm: number): string {
@@ -141,13 +228,29 @@ export function setXlsxSheetPageSetup(
       if (!parsed.ok) return parsed;
       margins[side] = parsed.value;
     }
+    let fitToWidth: number | undefined;
+    let fitToHeight: number | undefined;
+    if (props.fit_to_width !== undefined) {
+      const parsed = parseFitPages(props.fit_to_width, 'fit_to_width');
+      if (!parsed.ok) return parsed;
+      fitToWidth = parsed.value;
+    }
+    if (props.fit_to_height !== undefined) {
+      const parsed = parseFitPages(props.fit_to_height, 'fit_to_height');
+      if (!parsed.ok) return parsed;
+      fitToHeight = parsed.value;
+    }
     const hasMargins = Object.keys(margins).length > 0;
-    const hasSetup = orientation !== undefined || paperCode !== undefined;
+    const hasSetup =
+      orientation !== undefined ||
+      paperCode !== undefined ||
+      fitToWidth !== undefined ||
+      fitToHeight !== undefined;
     if (!hasMargins && !hasSetup) {
       return {
         ok: false,
         reason:
-          'set_sheet_page_setup 至少需要提供 orientation / paper_size / margin_* 之一',
+          'set_sheet_page_setup 至少需要提供 orientation / paper_size / margin_* / fit_to_width / fit_to_height 之一',
       };
     }
     const sheetProp = parseSheetNameProp(props);
@@ -199,6 +302,12 @@ export function setXlsxSheetPageSetup(
       if (paperCode !== undefined) {
         tag = setXmlAttr(tag, 'paperSize', String(paperCode));
       }
+      if (fitToWidth !== undefined) {
+        tag = setXmlAttr(tag, 'fitToWidth', String(fitToWidth));
+      }
+      if (fitToHeight !== undefined) {
+        tag = setXmlAttr(tag, 'fitToHeight', String(fitToHeight));
+      }
       if (existing) {
         sheetXml =
           sheetXml.slice(0, existing.index) +
@@ -211,6 +320,12 @@ export function setXlsxSheetPageSetup(
       }
     }
 
+    if (fitToWidth !== undefined || fitToHeight !== undefined) {
+      const fit = ensureFitToPage(sheetXml);
+      if (!fit.ok) return fit;
+      sheetXml = fit.xml;
+    }
+
     const out = rewriteZipEntries(
       buffer,
       new Map([[resolved.partPath, Buffer.from(sheetXml, 'utf8')]])
@@ -220,6 +335,8 @@ export function setXlsxSheetPageSetup(
       changes.push(orientation === 'landscape' ? '横向' : '纵向');
     }
     if (paperLabel) changes.push(paperLabel);
+    if (fitToWidth !== undefined) changes.push(`适配宽 ${fitToWidth} 页`);
+    if (fitToHeight !== undefined) changes.push(`适配高 ${fitToHeight} 页`);
     for (const [side, key] of marginKeys) {
       const cm = margins[side];
       if (cm !== undefined) changes.push(`${key} ${cm}cm`);

@@ -345,6 +345,9 @@ describe('ImageAnalysisTool · 修复项', () => {
     expect(result.success).toBe(true);
     expect(String(result.output)).toContain('--- AI Vision Analysis ---');
     expect(String(result.output)).toContain('红色方块');
+    expect((result.data as { description?: string }).description).toBe(
+      '红色方块'
+    );
     expect(captured.mimeType).toBe('image/png');
     expect(captured.imageBuffer?.[0]).toBe(0x89);
     expect(captured.imageBuffer?.toString('utf8')).not.toContain('<svg');

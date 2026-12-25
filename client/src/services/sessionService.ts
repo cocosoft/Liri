@@ -945,6 +945,7 @@ export const sessionService = {
     types?: string[];
     kinds?: Array<"message" | "tool">;
     moduleType?: string;
+    includeArchived?: boolean;
     limit?: number;
     cursor?: string;
   }): Promise<{
@@ -963,6 +964,9 @@ export const sessionService = {
     total: number;
     nextCursor?: string;
     searchedSessions?: number;
+    filteredSessions?: { archivedExcluded: number; moduleExcluded: number };
+    truncated?: boolean;
+    truncationReasons?: string[];
   }> => {
     return getOTelTracing().asyncWrap(
       "services:session:searchAllEvents",
@@ -971,6 +975,7 @@ export const sessionService = {
         if (opts.types?.length) params.types = opts.types.join(",");
         if (opts.kinds?.length) params.kinds = opts.kinds.join(",");
         if (opts.moduleType) params.moduleType = opts.moduleType;
+        if (opts.includeArchived) params.includeArchived = "true";
         if (opts.limit !== undefined) params.limit = String(opts.limit);
         if (opts.cursor) params.cursor = opts.cursor;
         const res = await apiHttp.get<{
@@ -989,6 +994,9 @@ export const sessionService = {
           total: number;
           nextCursor?: string;
           searchedSessions?: number;
+          filteredSessions?: { archivedExcluded: number; moduleExcluded: number };
+          truncated?: boolean;
+          truncationReasons?: string[];
         }>(ENDPOINTS.session.allEventsSearch, { params });
         if (!res.ok || !res.data) {
           throw new Error(

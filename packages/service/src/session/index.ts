@@ -363,6 +363,10 @@ export {
   type GlobalEventIndexSearchResult,
 } from "./kernel/SessionGlobalEventIndex.js";
 export {
+  buildSessionEventTrace,
+  type SessionEventTrace,
+} from "./kernel/SessionEventRelations.js";
+export {
   rankGlobalEventHits,
   paginateGlobalEventHits,
   filterGlobalSearchSessions,

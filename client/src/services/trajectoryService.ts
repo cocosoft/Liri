@@ -115,6 +115,17 @@ export interface SessionFollowOpening {
   liveTurnSnapshot: LiveTurnSnapshot | null;
 }
 
+export interface SessionEventTrace {
+  seq: number;
+  type: string;
+  sourceEventSeqs: number[];
+  derivedEventSeqs: number[];
+  shadowedBy: number[];
+  replacedEventSeqs: number[];
+  replacedBy?: number;
+  replacementChain: number[];
+}
+
 export const trajectoryService = {
   /** 获取会话读取切面 opening 快照（Observation + liveTurnSnapshot） */
   getSessionObservation: (sessionId: string): Promise<SessionFollowOpening> => {
@@ -129,6 +140,27 @@ export const trajectoryService = {
           typeof res.error === "string" && res.error
             ? res.error
             : "获取会话 observation 失败";
+        throw new Error(msg);
+      },
+    );
+  },
+
+  /** 获取单事件关系追踪（source/derived/shadowed/替换链） */
+  getEventTrace: (
+    sessionId: string,
+    seq: number,
+  ): Promise<SessionEventTrace> => {
+    return getOTelTracing().asyncWrap(
+      "services:trajectory:getEventTrace",
+      async () => {
+        const res = await apiHttp.get<SessionEventTrace>(
+          ENDPOINTS.session.eventTrace(sessionId, seq),
+        );
+        if (res.ok && res.data) return res.data;
+        const msg =
+          typeof res.error === "string" && res.error
+            ? res.error
+            : "获取事件关系失败";
         throw new Error(msg);
       },
     );

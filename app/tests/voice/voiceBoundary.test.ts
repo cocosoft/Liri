@@ -40,6 +40,14 @@ describe('语音能力域边界（R50）', () => {
     expect(index).toContain('isWakeListening');
   });
 
+  it('摄像头工具不再依赖语音能力域（dshow 解析归 infra 平台适配器）', () => {
+    const camera = read(
+      'packages/tool-media/src/tool-media/CameraTool/CameraTool.ts'
+    );
+    expect(camera).toContain('@openliri/infra/media/dshowDevices');
+    expect(camera).not.toMatch(/@openliri\/service\/(?:services\/voice|voice)/);
+  });
+
   it('语音实现不反向依赖应用层/HTTP 层', () => {
     const files = [
       'packages/service/src/services/voice/services/voiceService.ts',

@@ -15,7 +15,7 @@ import { dirname, join, resolve } from 'path';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { resolveOutputDir } from '@openliri/infra/environment';
-import { parseDshowDevices } from '@openliri/service/services/voice';
+import { parseDshowDevices } from '@openliri/infra/media/dshowDevices';
 import {
   Tool,
   ToolInfo,

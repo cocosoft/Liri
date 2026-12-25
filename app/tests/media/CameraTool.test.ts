@@ -10,7 +10,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { CameraTool } from '@openliri/tool-media/CameraTool/CameraTool';
 import type { CameraExecResult } from '@openliri/tool-media/CameraTool/CameraTool';
-import { parseDshowDevices } from '@openliri/service/services/voice';
+import { parseDshowDevices } from '@openliri/infra/media/dshowDevices';
 
 const LIST_OUTPUT = `
 [dshow @ 000] "Integrated Camera" (video)

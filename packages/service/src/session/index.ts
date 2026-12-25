@@ -382,6 +382,13 @@ export {
   type SessionSearchOccurrencesResult,
 } from "./kernel/SessionSearchOccurrences.js";
 export {
+  discoverExternalSessionJsonlFiles,
+  type ExternalSessionDiscoveryFile,
+  type ExternalSessionDiscoveryError,
+  type ExternalSessionDiscoveryResult,
+  type ExternalSessionDiscoveryOptions,
+} from "./kernel/SessionExternalImportDiscovery.js";
+export {
   parseExternalSessionJsonl,
   externalImportSourceHash,
   createEmptyExternalImportLedger,

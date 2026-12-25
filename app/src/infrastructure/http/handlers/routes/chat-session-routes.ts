@@ -86,6 +86,7 @@ import { handleSearchSessionEvents } from '../session-event-search-handler';
 import { handleGetSessionEventTrace } from '../session-event-relations-handler';
 import { handleRevertSessionTurn } from '../session-turn-revert-handler';
 import { handleImportExternalSession } from '../session-external-import-handler';
+import { handleDiscoverExternalSessions } from '../session-external-import-discovery-handler';
 import { handleSearchSessionOccurrences } from '../session-search-occurrences-handler';
 import { handleGetSessionTelemetry } from '../session-telemetry-handler';
 import {
@@ -647,6 +648,13 @@ async function dispatchSessionAuxiliaryObservabilityRoutes(
     url.match(/^\/v1\/sessions\/search\/events(\?.*)?$/)
   ) {
     await handleSearchAllSessionsEvents(handlerCtx, req, res);
+    return true;
+  }
+  if (
+    method === 'GET' &&
+    url.match(/^\/v1\/sessions\/import-external\/candidates(\?.*)?$/)
+  ) {
+    await handleDiscoverExternalSessions(handlerCtx, req, res);
     return true;
   }
   return false;

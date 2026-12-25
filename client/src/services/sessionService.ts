@@ -574,6 +574,61 @@ export const sessionService = {
     );
   },
 
+  /** 2026-12-26：扫描外部 Agent 会话 JSONL 候选（Codex detect 对齐） */
+  discoverExternalSessions: (
+    root: string,
+    opts?: { limit?: number },
+  ): Promise<{
+    roots: string[];
+    candidates: Array<{
+      sourcePath: string;
+      fileName: string;
+      size: number;
+      mtimeMs: number;
+      contentHash: string;
+      title?: string;
+      messageCount: number;
+      skippedLines: number;
+      alreadyImported: boolean;
+    }>;
+    scannedFiles: number;
+    matchedFiles: number;
+    truncated: boolean;
+    skippedInvalid: number;
+    skippedTooLarge: number;
+  }> => {
+    return getOTelTracing().asyncWrap(
+      "services:session:discoverExternal",
+      async () => {
+        const params: Record<string, string> = { root };
+        if (opts?.limit !== undefined) params.limit = String(opts.limit);
+        const res = await apiHttp.get<{
+          roots: string[];
+          candidates: Array<{
+            sourcePath: string;
+            fileName: string;
+            size: number;
+            mtimeMs: number;
+            contentHash: string;
+            title?: string;
+            messageCount: number;
+            skippedLines: number;
+            alreadyImported: boolean;
+          }>;
+          scannedFiles: number;
+          matchedFiles: number;
+          truncated: boolean;
+          skippedInvalid: number;
+          skippedTooLarge: number;
+        }>(ENDPOINTS.session.importExternalCandidates, { params });
+        if (!res.ok || !res.data) {
+          throw new Error(res.error?.message || "扫描外部会话候选失败");
+        }
+        return res.data;
+      },
+    );
+  },
+
   /** 2026-12-25：导入外部 Agent 会话 JSONL（sourcePath/content 二选一；ledger 幂等） */
   importExternalSession: (input: {
     sourcePath?: string;

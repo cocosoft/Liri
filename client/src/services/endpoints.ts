@@ -333,6 +333,7 @@ export const ENDPOINTS = {
   recoveryDecision: (sessionId: string) =>
     `/v1/sessions/${encodeURIComponent(sessionId)}/recovery-decision`,
   importExternalSession: "/v1/sessions/import-external",
+  importExternalCandidates: "/v1/sessions/import-external/candidates",
   sessionTelemetry: (sessionId: string) =>
     `/v1/sessions/${encodeURIComponent(sessionId)}/telemetry`,
   sideChat: (sessionId: string) =>

@@ -8,6 +8,8 @@ import {
   closeAllSTTStreamSessions,
   getActiveSTTStreamCount,
   MAX_ACTIVE_STT_STREAM_SESSIONS,
+  STT_STREAM_SESSION_IDLE_TTL_MS,
+  pruneIdleSTTStreamSessions,
 } from '@openliri/service/voice/STTStreamServer';
 
 function upgradeOnce(): {
@@ -52,5 +54,17 @@ describe('STTStreamServer session cap', () => {
     expect(overflow.conn).toBeNull();
     expect(overflow.status).toBe(503);
     expect(getActiveSTTStreamCount()).toBe(MAX_ACTIVE_STT_STREAM_SESSIONS);
+  });
+
+  it('超过空闲 TTL 的会话会被关闭并移出活跃集合', () => {
+    expect(upgradeOnce().conn).not.toBeNull();
+    expect(getActiveSTTStreamCount()).toBe(1);
+
+    const closed = pruneIdleSTTStreamSessions(
+      Date.now() + STT_STREAM_SESSION_IDLE_TTL_MS + 1
+    );
+
+    expect(closed).toBe(1);
+    expect(getActiveSTTStreamCount()).toBe(0);
   });
 });

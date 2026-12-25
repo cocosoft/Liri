@@ -1523,6 +1523,8 @@ const enSettings = {
     videoAnalysisFailed: "Video analysis failed",
     diagnosticsComplete: "Vision diagnostics complete",
     browserVisionAnalysis: "Browser vision analysis",
+    desktopScreenshotAnalysis: "Desktop screenshot analysis",
+    desktopAnalysisFailed: "Vision analysis failed (screenshot info only)",
     screenshotPath: "Screenshot path",
     batchOperations: "Batch Operations",
     batchCount: "{{count}} operations",

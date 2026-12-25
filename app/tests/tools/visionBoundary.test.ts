@@ -258,4 +258,16 @@ describe('视觉能力域边界（R49）', () => {
       'batchAnalysisDone'
     );
   });
+
+  it('computer_use 截图分析结果走专用视觉卡片（其他动作不受影响）', () => {
+    expect(
+      read('client/src/components/ChatArea/ToolCallGroup.tsx')
+    ).toContain('isComputerScreenshot');
+    expect(
+      read('client/src/components/ChatArea/ImageToolResult/ImageToolResult.tsx')
+    ).toContain('ComputerScreenshotResult');
+    expect(
+      read('client/src/components/vision/analysis/ComputerScreenshotResult.tsx')
+    ).toContain('desktopScreenshotAnalysis');
+  });
 });

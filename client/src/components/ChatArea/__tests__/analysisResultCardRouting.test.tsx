@@ -171,4 +171,24 @@ describe("AnalysisResultCard — 嵌套分支路由", () => {
     expect(container.textContent).toContain("页面分析文本");
     expect(container.textContent).toContain("/tmp/shot.jpg");
   });
+
+  it("VisionResultCard：computer_use 截图分析走桌面截图卡片", () => {
+    const { container } = render(
+      <VisionResultCard
+        toolName="computer_use"
+        data={{
+          analyzed: true,
+          analysis: "桌面分析文本",
+          path: "/tmp/desktop.jpg",
+          width: 1280,
+          height: 720,
+          format: "jpeg",
+          size: 2048,
+        }}
+      />,
+    );
+    expect(container.textContent).toContain("image.desktopScreenshotAnalysis");
+    expect(container.textContent).toContain("桌面分析文本");
+    expect(container.textContent).toContain("/tmp/desktop.jpg");
+  });
 });

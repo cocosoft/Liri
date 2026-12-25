@@ -36,10 +36,11 @@ export interface BuddyOpsPort {
    * ⚠️ 必须是**真对象** —— 调用方把它**原样转交**给 `executeBuddyInteraction`。
    */
   getBuddyCompanion(): Promise<unknown>;
-  /** 原 `new InteractionManager().execute(companion, action)`（返回值供 `JSON.stringify` + 读 `response`） */
+  /** 原 `new InteractionManager().execute(companion, action, { locale })`（返回值供 `JSON.stringify` + 读 `response`） */
   executeBuddyInteraction(
     companion: unknown,
-    action: string
+    action: string,
+    locale?: string
   ): Promise<Record<string, unknown>>;
   /** 原 `loadGrowthState()`（供读成长字段） */
   loadBuddyGrowthState(): Promise<Record<string, unknown>>;

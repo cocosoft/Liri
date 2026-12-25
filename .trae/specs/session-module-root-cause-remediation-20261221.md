@@ -56,9 +56,9 @@
 
 **现状证据**
 - 后端同一会话涉及：`events.jsonl`、`messages.jsonl`、`session.json`、内存消息/事件日志缓存、`SessionRuntimeState`、`turnEndRegistry`、`SessionSuspensionRegistry`、`persistedSignatures`、`lastReapedTail` 等。
-- [messagePersistence.ts](app/src/chat/manager/messagePersistence.ts) 在改写工具结果/model 之前计算幂等签名，导致重复行（SESS-15 已修一次，但说明签名与改写分离）。
-- [eventLogStore.ts](app/src/chat/manager/eventLogStore.ts) 有工具结果 callId 幂等表；一旦假结果先落盘，真实结果被过滤（SESS-01 的放大机制）。
-- [sessionSlice.ts](client/src/stores/root-store/sessionSlice.ts) 与 chat slices 同时持有 `messages`、分页游标、streaming 状态、缓存、派生 blocks。
+- [messagePersistence.ts](../../app/src/chat/manager/messagePersistence.ts) 在改写工具结果/model 之前计算幂等签名，导致重复行（SESS-15 已修一次，但说明签名与改写分离）。
+- [eventLogStore.ts](../../app/src/chat/manager/eventLogStore.ts) 有工具结果 callId 幂等表；一旦假结果先落盘，真实结果被过滤（SESS-01 的放大机制）。
+- [sessionSlice.ts](../../client/src/stores/root-store/sessionSlice.ts) 与 chat slices 同时持有 `messages`、分页游标、streaming 状态、缓存、派生 blocks。
 
 **后果**
 - 任何写路径绕过幂等或顺序约束，就可能出现「事件日志 / 磁盘投影 / 前端显示」三者不一致。
@@ -68,7 +68,7 @@
 
 **现状证据**
 - 报告中的 P0-1（审批续跑被孤儿收割器抢先结案）、P0-3（断线续跑成功仍判异常）、P0-4/P0-5（切会话覆盖消息/分页）、F1/F5/F6/F8（前端目标与消息不同源）全部是「异步返回后没有校验当前会话/执行代次」。
-- 后端 [streamResume.ts](app/src/chat/manager/streamResume.ts) 与 [approvalOrphanReaper.ts](app/src/chat/manager/approvalOrphanReaper.ts) 通过共享尾部缓存和注册表协作，缺少显式「续跑在飞」状态机语义；[SessionLifecycleManager.ts](app/src/chat/services/SessionLifecycleManager.ts) 的加载路径会触发收割。
+- 后端 [streamResume.ts](../../app/src/chat/manager/streamResume.ts) 与 [approvalOrphanReaper.ts](../../app/src/chat/manager/approvalOrphanReaper.ts) 通过共享尾部缓存和注册表协作，缺少显式「续跑在飞」状态机语义；[SessionLifecycleManager.ts](../../app/src/chat/services/SessionLifecycleManager.ts) 的加载路径会触发收割。
 - 前端已经加了 `_switchSeq`、消息区 sessionId 校验等点状守卫，但仍是分散检查。
 
 **后果**
@@ -77,8 +77,8 @@
 ### 2.3 病根 C：turn/挂起/审批/续跑状态机没有单一转移表执行者
 
 **现状证据**
-- [root-cause-plan](.trae/specs/session-mxof4d8dda8faa1a8f-root-cause-plan.md) 记录同一会话 14 个 `turn/start`、12 个 `turn/end`、10 次重叠启动；用户「继续」旁路挂起 turn；审批错配到另一个 turn；审批 TTL 过期后挂起轮不闭合。
-- [sessionMachineGuards.ts](app/src/chat/services/sessionMachineGuards.ts) 存在“调用侧归一”补丁（idle 先 start 再 pause）；[sessionStatusReconcile.ts](app/src/chat/manager/sessionStatusReconcile.ts) 承担事后对账。
+- [root-cause-plan](./session-mxof4d8dda8faa1a8f-root-cause-plan.md) 记录同一会话 14 个 `turn/start`、12 个 `turn/end`、10 次重叠启动；用户「继续」旁路挂起 turn；审批错配到另一个 turn；审批 TTL 过期后挂起轮不闭合。
+- [sessionMachineGuards.ts](../../app/src/chat/services/sessionMachineGuards.ts) 存在“调用侧归一”补丁（idle 先 start 再 pause）；[sessionStatusReconcile.ts](../../app/src/chat/manager/sessionStatusReconcile.ts) 承担事后对账。
 - 状态机、事件契约（INV-EC-C1/C3/C4）、审批/续跑注册表、收割器、对账器分别实现部分规则。
 
 **后果**
@@ -88,7 +88,7 @@
 
 **现状证据**
 - 典型会话：676 次工具调用、57 组同参重复、92 次工具失败、约 2287 万 tokens；多次 `circuit_breaker`、`environment_blocked`、用户反复「继续」。
-- 已有 [readReuseCache.ts](app/src/chat/readReuseCache.ts)、[ConvergenceDetector.ts](app/src/chat/services/ConvergenceDetector.ts)、[narrationStallGuard.ts](app/src/chat/manager/narrationStallGuard.ts)、[ReActToolLoop.ts](app/src/chat/ReActToolLoop.ts)，但未形成统一“每轮进展账本 + 全局收敛判定 + 重复调用上限”。
+- 已有 [readReuseCache.ts](../../app/src/chat/readReuseCache.ts)、[ConvergenceDetector.ts](../../app/src/chat/services/ConvergenceDetector.ts)、[narrationStallGuard.ts](../../app/src/chat/manager/narrationStallGuard.ts)、[ReActToolLoop.ts](../../app/src/chat/ReActToolLoop.ts)，但未形成统一“每轮进展账本 + 全局收敛判定 + 重复调用上限”。
 - 失败分类与提示已有改善，但失败后的恢复动作（换策略/请求审批/告知用户/主动收敛）未统一。
 
 **后果**

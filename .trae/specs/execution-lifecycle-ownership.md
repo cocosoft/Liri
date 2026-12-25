@@ -176,7 +176,7 @@ export class StaleExecutionError extends AppError {}
 
 | 交付物 | 落点 |
 |---|---|
-| 新模块 `execution/`（service 层，单一出口） | [types.ts](../../app/src/execution/types.ts) · [errors.ts](../../app/src/execution/errors.ts) · [ExecutionLease.ts](../../app/src/execution/ExecutionLease.ts) · [ExecutionManager.ts](../../app/src/execution/ExecutionManager.ts) · [index.ts](../../app/src/execution/index.ts) |
+| 新模块 `execution/`（service 层，单一出口） | [types.ts](../../packages/service/src/execution/types.ts) · [errors.ts](../../packages/service/src/execution/errors.ts) · [ExecutionLease.ts](../../packages/service/src/execution/ExecutionLease.ts) · [ExecutionManager.ts](../../packages/service/src/execution/ExecutionManager.ts) · [index.ts](../../packages/service/src/execution/index.ts) |
 | 模块注册 | `app/tsconfig.json`（别名）· `scripts/modules-to-layers.json`（`layer: service`） |
 | 契约外显 | `ChatRequest += executionId? / signal?`（`runtime/api/CoreAPI.ts`；`signal` 生产者属 PR2） |
 | Router 接入（**纯记账、零行为变更**） | `channels/routing/messageRouter.ts`：`ExecutionManager.acquire()` 包住 `runSerialized` 回调；成功/错误出口调 `complete()/fail()`（fencing 失败静默忽略）；`chatStream` 传 `executionId` |

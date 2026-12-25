@@ -285,6 +285,14 @@
       "types": "./src/knowledge/KnowledgeAuditLogger.ts",
       "import": "./src/knowledge/KnowledgeAuditLogger.ts"
     },
+    "./knowledgeBaseNames": {
+      "types": "./src/knowledge/knowledgeBaseNames.ts",
+      "import": "./src/knowledge/knowledgeBaseNames.ts"
+    },
+    "./knowledgeBaseNames.js": {
+      "types": "./src/knowledge/knowledgeBaseNames.ts",
+      "import": "./src/knowledge/knowledgeBaseNames.ts"
+    },
     "./KnowledgeBaseRegistry": {
       "types": "./src/knowledge/KnowledgeBaseRegistry.ts",
       "import": "./src/knowledge/KnowledgeBaseRegistry.ts"

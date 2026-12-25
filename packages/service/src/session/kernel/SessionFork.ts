@@ -18,12 +18,21 @@ export interface KernelForkOptions {
   truncateBeforeMessageId?: string;
 }
 
+export interface KernelForkSyntheticCloser {
+  type: "turn/end";
+  data: {
+    turn: number;
+    finishReason: "canceled";
+  };
+}
+
 export type KernelForkPlan =
   | {
       ok: true;
       boundary: number;
       tailSeq: number;
       prefixEvents: LiriEvent[];
+      syntheticClosers: KernelForkSyntheticCloser[];
     }
   | { ok: false; error: string };
 
@@ -42,21 +51,29 @@ function resolveBoundaryBeforeMessage(
   return null;
 }
 
-function findOpenTurnInPrefix(
+function findOpenTurnsInPrefix(
   events: readonly LiriEvent[],
   boundary: number,
-): { seq: number; turn?: unknown } | null {
-  const stack: Array<{ seq: number; turn?: unknown }> = [];
+): Array<{ seq: number; turnNo: number }> {
+  const stack: Array<{ seq: number; turnNo: number }> = [];
+  let turnCounter = 0;
   for (const event of events) {
     if (event.seq > boundary) break;
     if (event.type === "turn/start") {
+      turnCounter += 1;
       const data = event.data as { turn?: unknown } | undefined;
-      stack.push({ seq: event.seq, turn: data?.turn });
+      const turnNo =
+        typeof data?.turn === "number" &&
+        Number.isInteger(data.turn) &&
+        data.turn > 0
+          ? data.turn
+          : turnCounter;
+      stack.push({ seq: event.seq, turnNo });
     } else if (event.type === "turn/end") {
       stack.pop();
     }
   }
-  return stack.length > 0 ? stack[stack.length - 1] : null;
+  return stack;
 }
 
 export function planKernelFork(
@@ -87,14 +104,6 @@ export function planKernelFork(
     }
   }
 
-  const openTurn = boundary > 0 ? findOpenTurnInPrefix(events, boundary) : null;
-  if (openTurn) {
-    return {
-      ok: false,
-      error: `open turn at seq ${openTurn.seq} blocks fork boundary ${boundary}`,
-    };
-  }
-
   const prefixEvents = events.filter(
     (event) => event.seq >= 1 && event.seq <= boundary,
   );
@@ -108,7 +117,18 @@ export function planKernelFork(
       error: `fork boundary mismatch: non-contiguous prefix up to ${boundary}`,
     };
   }
-  return { ok: true, boundary, tailSeq, prefixEvents };
+  // 2026-12-25（对标 DSH session-data fork）：边界落在未闭合 turn 内不再拒绝，
+  // 子会话复制前缀后补 turn/end closer 收尾（倒序关闭所有开放 turn）。
+  const syntheticClosers: KernelForkSyntheticCloser[] = findOpenTurnsInPrefix(
+    prefixEvents,
+    boundary,
+  )
+    .reverse()
+    .map((open) => ({
+      type: "turn/end" as const,
+      data: { turn: open.turnNo, finishReason: "canceled" as const },
+    }));
+  return { ok: true, boundary, tailSeq, prefixEvents, syntheticClosers };
 }
 
 export interface KernelForkSeedResult {
@@ -124,6 +144,7 @@ export async function seedKernelFork(
   port: SessionPersistencePort,
   childId: string,
   prefixEvents: readonly LiriEvent[],
+  syntheticClosers: readonly KernelForkSyntheticCloser[] = [],
 ): Promise<KernelForkSeedResult> {
   try {
     const reader = await port.openReadOnly(childId);
@@ -178,6 +199,21 @@ export async function seedKernelFork(
         };
       }
       copied += 1;
+    }
+    for (const closer of syntheticClosers) {
+      const input: Record<string, unknown> = {
+        type: closer.type,
+        time: Date.now(),
+        data: closer.data,
+      };
+      const result = await writer.append(input as unknown as SessionEventInput);
+      if (!result.ok) {
+        return {
+          ok: false,
+          copied,
+          error: `${result.code}: ${result.message}`,
+        };
+      }
     }
     await writer.flush();
     return { ok: true, copied };

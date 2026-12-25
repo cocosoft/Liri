@@ -170,15 +170,10 @@ export async function forkSessionFrom(
       }
     }
 
-    // open turn 校验：boundary 落在未闭合轮次内 → 拒绝（复制残缺 turn 无意义）
+    // 2026-12-25（对标 DSH fork）：boundary 落在未闭合 turn 内时，子会话前缀复制后
+    // 追加 turn/end closer 收尾，不再直接拒绝。
     const openTurn =
       boundary > 0 ? await findOpenTurnInPrefix(sourceLog, boundary) : null;
-    if (openTurn) {
-      return {
-        success: false,
-        error: `open turn at seq ${openTurn.seq} blocks fork boundary ${boundary}`,
-      };
-    }
 
     // P1-10（C 判据，2026-09-25）：建边**前置**校验 —— 防血缘环与超深链。
     // 环的两个来源：① 显式 `childId` 已是 source 的**祖先** ⇒ 新边让两者互为祖先
@@ -296,6 +291,32 @@ export async function forkSessionFrom(
         copied: copy.copied,
         error: `fork prefix mismatch: ${iso.detail ?? "unknown"}`,
       };
+    }
+
+    if (openTurn) {
+      const turnNo =
+        typeof openTurn.turn === "number" &&
+        Number.isInteger(openTurn.turn) &&
+        openTurn.turn > 0
+          ? openTurn.turn
+          : 1;
+      const closer = await childLog.append({
+        type: "turn/end",
+        seq: 0,
+        time: Date.now(),
+        sessionId: child.id,
+        data: { turn: turnNo, finishReason: "canceled" },
+      } as LiriEvent);
+      if (!closer.ok) {
+        await rollbackForkedChild(deps, child.id, "closer-failed");
+        return {
+          success: false,
+          session: child,
+          boundary,
+          copied: copy.copied,
+          error: `fork closer append failed: ${closer.reason ?? "unknown"}`,
+        };
+      }
     }
 
     // O10b / **M-2（2026-09-22）**：血缘登记**后置到复制成功之后**。
@@ -469,6 +490,9 @@ async function forkKernelSessionFrom(
       sourceId,
       childId: child.id,
       events: plan.prefixEvents,
+      ...(plan.syntheticClosers.length > 0
+        ? { syntheticClosers: plan.syntheticClosers }
+        : {}),
     });
     if (!seed.ok || seed.copied !== boundary) {
       await rollbackKernelForkedChild(

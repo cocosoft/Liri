@@ -17,16 +17,32 @@ export class SessionLogProjectionCache<T> {
 
   constructor(private readonly maxEntries = 128) {}
 
-  getOrCompute(
+  private keyOf(
+    kind: string,
+    identity: SessionLogProjectionIdentity
+  ): { key: string; version: string } {
+    return {
+      key: `${kind}:${identity.sessionId}`,
+      version: `${identity.generation}:${identity.lastSeq}:${identity.eventCount}`,
+    };
+  }
+
+  /** 仅读取命中项；身份不匹配或不存在返回 undefined（不触发计算/读盘） */
+  get(
+    kind: string,
+    identity: SessionLogProjectionIdentity
+  ): T | undefined {
+    const { key, version } = this.keyOf(kind, identity);
+    const hit = this.entries.get(key);
+    return hit && hit.identity === version ? hit.value : undefined;
+  }
+
+  set(
     kind: string,
     identity: SessionLogProjectionIdentity,
-    compute: () => T
-  ): T {
-    const key = `${kind}:${identity.sessionId}`;
-    const version = `${identity.generation}:${identity.lastSeq}:${identity.eventCount}`;
-    const hit = this.entries.get(key);
-    if (hit && hit.identity === version) return hit.value;
-    const value = compute();
+    value: T
+  ): void {
+    const { key, version } = this.keyOf(kind, identity);
     this.entries.delete(key);
     this.entries.set(key, { identity: version, value });
     while (this.entries.size > this.maxEntries) {
@@ -34,6 +50,17 @@ export class SessionLogProjectionCache<T> {
       if (oldest === undefined) break;
       this.entries.delete(oldest);
     }
+  }
+
+  getOrCompute(
+    kind: string,
+    identity: SessionLogProjectionIdentity,
+    compute: () => T
+  ): T {
+    const hit = this.get(kind, identity);
+    if (hit !== undefined) return hit;
+    const value = compute();
+    this.set(kind, identity, value);
     return value;
   }
 

@@ -5,6 +5,7 @@ import {
 import {
   deriveSessionTurnOutline,
 } from '../../../packages/service/src/session/kernel/SessionTurnOutlineProjection';
+import { SessionLogProjectionCache } from '../../../packages/service/src/session/kernel/SessionLogProjectionCache';
 import type { LiriEvent } from '../../../packages/service/src/session/types/events';
 
 function ev(seq: number, type: string, data: unknown = {}): LiriEvent {
@@ -37,6 +38,19 @@ describe('全日志 Stats / TurnOutline 投影', () => {
     expect(stats.steps).toBe(1);
     expect(stats.toolCalls).toBe(1);
     expect(stats.llmWallMs).toBe(120);
+  });
+
+  it('SessionLogProjectionCache 按事件 revision 身份命中，revision 变化后失效', () => {
+    const cache = new SessionLogProjectionCache<number>(8);
+    const id1 = { sessionId: 's', generation: 1, lastSeq: 2, eventCount: 2 };
+    let computed = 0;
+    expect(cache.getOrCompute('stats', id1, () => ++computed)).toBe(1);
+    expect(cache.getOrCompute('stats', id1, () => ++computed)).toBe(1);
+    expect(cache.get('stats', id1)).toBe(1);
+    const id2 = { ...id1, lastSeq: 3, eventCount: 3 };
+    expect(cache.get('stats', id2)).toBeUndefined();
+    expect(cache.getOrCompute('stats', id2, () => ++computed)).toBe(2);
+    expect(computed).toBe(2);
   });
 
   it('deriveSessionTurnOutline 排除注入/tool 内容，未结算轮无 assistant 预览，提供 startSeq', () => {

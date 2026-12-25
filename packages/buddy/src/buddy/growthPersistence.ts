@@ -38,6 +38,8 @@ export interface GrowthState {
   experience: number;
   /** 伙伴互动次数（/v1/buddy/interact 成功次数，供 /v1/buddy/stats 展示） */
   interactionCount: number;
+  /** 已计入成长的梦境任务 ID（幂等键；仅保留最近 100 条） */
+  processedDreamTaskIds: string[];
 }
 
 export function createEmptyGrowthState(): GrowthState {
@@ -53,6 +55,7 @@ export function createEmptyGrowthState(): GrowthState {
     userSessions: 0,
     experience: 0,
     interactionCount: 0,
+    processedDreamTaskIds: [],
   };
 }
 
@@ -73,7 +76,11 @@ interface GrowthStateCacheEntry {
 let growthStateCache: GrowthStateCacheEntry | null = null;
 
 function cloneGrowthState(state: GrowthState): GrowthState {
-  return { ...state, unlockedAchievements: [...state.unlockedAchievements] };
+  return {
+    ...state,
+    unlockedAchievements: [...state.unlockedAchievements],
+    processedDreamTaskIds: [...state.processedDreamTaskIds],
+  };
 }
 
 function normalizeNumber(value: unknown): number {
@@ -95,6 +102,11 @@ function parseGrowthState(parsed: unknown): GrowthState {
         : '',
     unlockedAchievements: Array.isArray(state.unlockedAchievements)
       ? state.unlockedAchievements.filter(
+          (item): item is string => typeof item === 'string'
+        )
+      : [],
+    processedDreamTaskIds: Array.isArray(state.processedDreamTaskIds)
+      ? state.processedDreamTaskIds.filter(
           (item): item is string => typeof item === 'string'
         )
       : [],

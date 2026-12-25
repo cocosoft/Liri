@@ -28,6 +28,7 @@ import {
   mkdirSync,
   readFileSync,
   statSync,
+  writeFileSync,
 } from 'node:fs';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { isPathWithin, resolveOutputDir } from '@openliri/infra/environment';
@@ -64,6 +65,11 @@ import {
   formatOfficeChangeSummary,
   type OfficeChangeSummary,
 } from './OfficeEditDiff';
+import {
+  applyNativeOfficeEdit,
+  checkNativeOfficeEditSupported,
+} from './NativeOfficeEdit';
+import { extractDocument } from '@openliri/infra/media/doc/documentReadService';
 
 const EDIT_FORMATS = new Set(['.docx', '.xlsx', '.pptx']);
 const EDIT_OPS = [
@@ -375,6 +381,19 @@ function buildOfficeLocator(
   return undefined;
 }
 
+/** 原生回退：用 documentReadService 抽取文本（供差异摘要；失败退化为 coarse） */
+async function readNativeDocumentText(
+  filePath: string
+): Promise<string | null> {
+  try {
+    const extracted = await extractDocument(filePath);
+    return extracted.markdown ?? extracted.text ?? null;
+  } catch {
+    // @ignore-catch — 原生文本抽取失败时差异摘要退化为 coarse（不阻断编辑）
+    return null;
+  }
+}
+
 function propsToArgs(props: unknown): string[] | null {
   if (props === undefined || props === null) return [];
   if (typeof props !== 'object' || Array.isArray(props)) return null;
@@ -508,7 +527,8 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
       '变更类操作默认 save_mode=copy：复制到全局输出目录 <name>-edited.<ext> 后仅编辑副本（原文件永不修改）；' +
       'save_mode=overwrite 可覆盖输出目录/工作区内的源文件（需审批，先写多级历史备份再原子写回）；' +
       '执行前记录源文件 (size, mtimeMs, sha256)，保存前复检，被外部修改则失败 file_changed；' +
-      '变更后自动 save、OOXML 结构校验并返回变更摘要（文本级或 coarse）与可点击引用。缺 officecli 时明确报 env_unavailable，不重建 Markdown 冒充编辑。',
+      '变更后自动 save、OOXML 结构校验并返回变更摘要（文本级或 coarse）与可点击引用。' +
+      '缺 officecli 时：docx /body/p[N] 与 xlsx /<工作表名>/<A1> 的 op=set 文本替换走原生 OOXML 回退（结果标 fallback=native-ooxml），其余 op/格式仍如实报 env_unavailable；不重建 Markdown 冒充编辑。',
     params: EDIT_PARAMS,
     aliases: ['office_edit', 'doc_edit'],
     searchTips: [
@@ -564,15 +584,16 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
       }
       const editOp = op as EditOp;
 
-      if (!(await isAvailable())) {
-        return failure(
-          '未安装或无法运行 officecli：无法局部编辑既有文档（请先安装 officecli；或改用 doc_generate 重建，但不会保留原格式）',
-          'env_unavailable',
-          startedAt
-        );
-      }
+      const officeCliAvailable = await isAvailable();
 
       if (editOp === 'help') {
+        if (!officeCliAvailable) {
+          return failure(
+            '未安装或无法运行 officecli：无法查询 help schema（请先安装 officecli）',
+            'env_unavailable',
+            startedAt
+          );
+        }
         const helpArgs = buildHelpArgs(ext.slice(1), input);
         if (!Array.isArray(helpArgs)) {
           return failure(helpArgs.error, 'tool_error', startedAt);
@@ -607,6 +628,32 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
       // 只读操作直接作用于源文件：不复制、不 save，因此不会在输出目录留下 -edited 副本
       const readOnly = READ_ONLY_OPS.has(editOp);
       const outputDir = getOutputDir();
+
+      // 阶段 4（2026-12-25）：officecli 不可用时，docx/xlsx 基础文本替换走原生 OOXML 回退；
+      // 只读/其他 op/格式仍如实 env_unavailable（不伪造成功）。
+      let nativeMode = false;
+      if (!readOnly && !officeCliAvailable) {
+        const support = checkNativeOfficeEditSupported(
+          ext.slice(1),
+          editOp,
+          input
+        );
+        if (!support.supported) {
+          return failure(
+            `未安装或无法运行 officecli：${support.reason}（可先安装 officecli，或改用 file_convert 先转换格式）`,
+            'env_unavailable',
+            startedAt
+          );
+        }
+        nativeMode = true;
+      }
+      if (readOnly && !officeCliAvailable) {
+        return failure(
+          '未安装或无法运行 officecli：无法执行只读读取/校验（原生回退仅覆盖 set 文本替换）',
+          'env_unavailable',
+          startedAt
+        );
+      }
 
       if (readOnly) {
         try {
@@ -753,14 +800,18 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
 
       const baseline = captureFileFingerprint(source);
       let beforeText: string | null = null;
-      try {
-        const beforeView = await runner(['view', source, 'text']);
-        beforeText = beforeView.ok ? beforeView.stdout ?? null : null;
-        // 释放可能产生的 resident 句柄（Windows 下会阻塞后续重命名/覆盖）
-        await runner(['close', source, '--json']);
-      } catch {
-        // @ignore-catch — 基线文本视图缺失时差异摘要退化为 coarse
-        beforeText = null;
+      if (nativeMode) {
+        beforeText = await readNativeDocumentText(source);
+      } else {
+        try {
+          const beforeView = await runner(['view', source, 'text']);
+          beforeText = beforeView.ok ? beforeView.stdout ?? null : null;
+          // 释放可能产生的 resident 句柄（Windows 下会阻塞后续重命名/覆盖）
+          await runner(['close', source, '--json']);
+        } catch {
+          // @ignore-catch — 基线文本视图缺失时差异摘要退化为 coarse
+          beforeText = null;
+        }
       }
 
       const guardian = new ExecutionGuardian();
@@ -777,6 +828,46 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
           'edit',
           dest,
           async (tmpPath) => {
+            if (nativeMode) {
+              const rawProps = input['props'];
+              const nativeProps =
+                rawProps &&
+                typeof rawProps === 'object' &&
+                !Array.isArray(rawProps)
+                  ? (rawProps as Record<string, unknown>)
+                  : {};
+              const native = applyNativeOfficeEdit({
+                buffer: readFileSync(source),
+                format: ext.slice(1),
+                op: editOp,
+                path: locatorPath,
+                props: nativeProps,
+              });
+              if (!native.ok) throw new Error(native.reason);
+              writeFileSync(tmpPath, native.buffer);
+              runStdout = native.summary;
+              const validated = validateOoxmlBuffer(native.buffer, {
+                format: ext.slice(1) as 'docx' | 'xlsx' | 'pptx',
+              });
+              if (!validated.valid) {
+                const codes = validated.issues.map((i) => i.code).join(', ');
+                throw new Error(
+                  `编辑后 OOXML 结构校验失败：${codes || 'unknown'}`
+                );
+              }
+              assertFileUnchanged(source, baseline);
+              const afterText = await readNativeDocumentText(tmpPath);
+              const afterBuf = readFileSync(tmpPath);
+              changeSummary = buildOfficeChangeSummary({
+                beforeText,
+                afterText,
+                beforeSha256: baseline.sha256,
+                afterSha256: sha256OfBuffer(afterBuf),
+                beforeBytes: baseline.size,
+                afterBytes: afterBuf.length,
+              });
+              return;
+            }
             copyFileSync(source, tmpPath);
 
             const built = buildCommandArgs(editOp, tmpPath, input);
@@ -854,6 +945,9 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
             : `已对副本执行 ${editOp}：${dest}`;
         const output = [
           headline,
+          ...(nativeMode
+            ? ['执行方式：原生 OOXML 回退（officecli 不可用）']
+            : []),
           ...(saveMode === 'overwrite' ? [] : [`原文件未修改：${source}`]),
           ...(changeSummary
             ? [formatOfficeChangeSummary(changeSummary)]
@@ -882,6 +976,7 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
             op: editOp,
             saveMode,
             overwritten: saveMode === 'overwrite',
+            ...(nativeMode ? { fallback: 'native-ooxml' } : {}),
             result: runStdout,
             ...(changeSummary ? { changeSummary } : {}),
             ...(writeResult.historyEntryId

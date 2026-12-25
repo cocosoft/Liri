@@ -648,7 +648,14 @@ describe('第九批工具出参结构（U-03）', () => {
     {
       name: 'doc_generate',
       tool: new DocGenerateTool(),
-      keys: ['fileName', 'filePath', 'size', 'type'],
+      keys: [
+        'fileName',
+        'filePath',
+        'pdfPath',
+        'pdfSkippedReason',
+        'size',
+        'type',
+      ],
     },
     {
       name: 'knowledge_save',

@@ -563,6 +563,11 @@ export interface LiriEventMap {
       path: string;
       change: "added" | "modified" | "deleted";
       status: "pending" | "verified" | "failed";
+      /** 阶段 3：超过变更摘要上限（仅登记元数据） */
+      oversized?: boolean;
+      beforeBytes?: number;
+      afterBytes?: number;
+      note?: string;
     }>;
     summary: string;
     checks?: Array<{ name: string; passed: boolean; detail?: string }>;

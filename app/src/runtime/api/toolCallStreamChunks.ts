@@ -32,6 +32,139 @@ export type PendingFileDiff = {
   deletions: number;
 };
 
+/**
+ * 阶段 3（2026-12-25）：每轮变更摘要的单文件上限（对齐 DSH workspace-changes）。
+ * 超过上限的文件只登记元数据并标 `oversized`，不读取正文/不计算 diff（不阻塞交付）。
+ */
+export const MAX_WORKSPACE_CHANGE_FILE_BYTES = 2 * 1024 * 1024;
+
+/** office:edit 及其历史别名（模块工具名，不在内置常量表内） */
+const STREAM_OFFICE_EDIT_TOOL_NAMES = new Set([
+  'office:edit',
+  'office_edit',
+  'doc_edit',
+]);
+
+function statFileSize(filePath: string): number | undefined {
+  try {
+    const st = fs.statSync(filePath);
+    return st.isFile() ? st.size : undefined;
+  } catch {
+    // @ignore-catch — 文件不存在/无法 stat ⇒ 不登记字节元数据
+    return undefined;
+  }
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  if (typeof value === 'string') {
+    try {
+      const parsed = JSON.parse(value) as unknown;
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+        ? (parsed as Record<string, unknown>)
+        : null;
+    } catch {
+      // @ignore-catch — 非 JSON 结果 ⇒ 不按结构化对象解析
+      return null;
+    }
+  }
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    return value as Record<string, unknown>;
+  }
+  return null;
+}
+
+/**
+ * 阶段 3：登记 office 工具（doc_generate / office:edit）交付物到本轮 tracker。
+ * 失败工具不登记；文件不存在不登记幽灵条目；超大文件标 oversized 不阻塞。
+ */
+function registerOfficeArtifacts(
+  toolName: string,
+  data: Record<string, unknown> | null,
+  ctx: ToolCallStreamContext
+): void {
+  if (!data) return;
+  const isDocGenerate = toolName === TOOL_NAME_CONSTANTS.doc_generate;
+  const isOfficeEdit = STREAM_OFFICE_EDIT_TOOL_NAMES.has(toolName);
+  if (!isDocGenerate && !isOfficeEdit) return;
+
+  const tracker = ctx.sessionTitling.getExecutionPhaseTracker(ctx.sessionId);
+  if (!tracker.getCurrentPhase()) {
+    tracker.enter('implementing', '工具执行');
+  }
+
+  if (isDocGenerate) {
+    const filePath = typeof data.filePath === 'string' ? data.filePath : '';
+    if (!filePath) return;
+    const primarySize = statFileSize(filePath);
+    if (primarySize === undefined) return;
+    const pdfPath = typeof data.pdfPath === 'string' ? data.pdfPath : '';
+    const files = [filePath];
+    if (pdfPath && statFileSize(pdfPath) !== undefined) files.push(pdfPath);
+    const oversized = primarySize > MAX_WORKSPACE_CHANGE_FILE_BYTES;
+    const displayName =
+      typeof data.fileName === 'string' && data.fileName
+        ? data.fileName
+        : filePath;
+    tracker.addArtifact({
+      type: 'report',
+      summary: `生成 ${displayName}${files.length > 1 ? ' 与 PDF' : ''}`,
+      files,
+      change: 'added',
+      afterBytes: primarySize,
+      ...(oversized
+        ? {
+            oversized: true,
+            note: '文件超过变更摘要上限，仅登记元数据（未读取正文）',
+          }
+        : {}),
+    });
+    return;
+  }
+
+  const filePath =
+    typeof data.file === 'string' && data.file
+      ? data.file
+      : typeof data.filePath === 'string' && data.filePath
+        ? data.filePath
+        : '';
+  if (!filePath) return;
+  const destSize = statFileSize(filePath);
+  if (destSize === undefined) return;
+  const summaryObj = asRecord(data.changeSummary);
+  const beforeBytes =
+    summaryObj && typeof summaryObj.beforeBytes === 'number'
+      ? summaryObj.beforeBytes
+      : undefined;
+  const afterBytes =
+    summaryObj && typeof summaryObj.afterBytes === 'number'
+      ? summaryObj.afterBytes
+      : destSize;
+  const oversized = afterBytes > MAX_WORKSPACE_CHANGE_FILE_BYTES;
+  const changeSummaryText =
+    summaryObj && typeof summaryObj.summary === 'string'
+      ? summaryObj.summary
+      : '';
+  const overwritten =
+    data.overwritten === true || data.saveMode === 'overwrite';
+  const fileName = filePath.split(/[\\/]/).pop() || filePath;
+  tracker.addArtifact({
+    type: 'report',
+    summary: `编辑 ${fileName}${changeSummaryText ? `：${changeSummaryText}` : ''}`,
+    files: [filePath],
+    change: overwritten ? 'modified' : 'added',
+    ...(typeof beforeBytes === 'number' ? { beforeBytes } : {}),
+    afterBytes,
+    ...(oversized
+      ? {
+          oversized: true,
+          note: '文件超过变更摘要上限，仅登记元数据（未读取正文）',
+        }
+      : changeSummaryText
+        ? { note: changeSummaryText }
+        : {}),
+  });
+}
+
 /** 两阶段共享的上下文：闭包外部状态 + 两处宿主能力 */
 export type ToolCallStreamContext = {
   sessionId: string;
@@ -41,6 +174,8 @@ export type ToolCallStreamContext = {
   toolResultCache: Map<string, unknown>;
   /** 文件写入工具 start 时缓存的旧内容（end 计算 diff 后清理） */
   fileOldContentCache: Map<string, string>;
+  /** 阶段 3：文件写入工具 start 时缓存的旧字节数（用于净变化/oversized 判定） */
+  fileOldSizeCache?: Map<string, number>;
   sessionTitling: SessionTitling;
   chatManager: ChatManager;
   /** 由 chatStream 传入（D-227：app 层符号只在该方法内动态导入，禁止上提到模块顶层） */
@@ -60,7 +195,7 @@ export function emitToolCallStart(
   detail: ToolCallEventDetail | undefined,
   ctx: Pick<
     ToolCallStreamContext,
-    'sessionId' | 'pendingEvents' | 'fileOldContentCache'
+    'sessionId' | 'pendingEvents' | 'fileOldContentCache' | 'fileOldSizeCache'
   >
 ): void {
   // detail 为结构化对象，直接取完整参数（不再截断字符串 JSON.parse）
@@ -92,10 +227,15 @@ export function emitToolCallStart(
     if (typeof filePathArg === 'string' && filePathArg) {
       try {
         if (fs.existsSync(filePathArg)) {
-          ctx.fileOldContentCache.set(
-            filePathArg,
-            fs.readFileSync(filePathArg, 'utf-8')
-          );
+          const oldSize = fs.statSync(filePathArg).size;
+          ctx.fileOldSizeCache?.set(filePathArg, oldSize);
+          // 阶段 3：超大文件不读取正文（避免内存峰值），标 oversized 不阻塞
+          if (oldSize <= MAX_WORKSPACE_CHANGE_FILE_BYTES) {
+            ctx.fileOldContentCache.set(
+              filePathArg,
+              fs.readFileSync(filePathArg, 'utf-8')
+            );
+          }
         }
       } catch {
         // 旧内容读取失败则不计算 diff（不影响工具执行）
@@ -207,20 +347,43 @@ export function emitToolCallEnd(
       extractedArgs = { file_path: winPathMatch[1] };
     }
     // E-1 接入（2026-08-23）：文件写入工具完成 → 记录交付物到 ExecutionPhaseTracker
+    // 阶段 3（2026-12-25）：补净变化元数据（change/beforeBytes/afterBytes/oversized）
     if (winPathMatch) {
       const tracker =
         ctx.sessionTitling.getExecutionPhaseTracker(finalSessionId);
       if (!tracker.getCurrentPhase()) {
         tracker.enter('implementing', '工具执行');
       }
+      const beforeBytes = ctx.fileOldSizeCache?.get(winPathMatch[1]);
+      const afterBytes = statFileSize(winPathMatch[1]);
+      const hadOldContent =
+        ctx.fileOldContentCache.has(winPathMatch[1]) ||
+        beforeBytes !== undefined;
+      const oversized =
+        (afterBytes ?? 0) > MAX_WORKSPACE_CHANGE_FILE_BYTES ||
+        (beforeBytes ?? 0) > MAX_WORKSPACE_CHANGE_FILE_BYTES;
       tracker.addArtifact({
         type: 'code',
         summary: `${toolName} 写入文件`,
         files: [winPathMatch[1]],
+        change: hadOldContent ? 'modified' : 'added',
+        ...(typeof beforeBytes === 'number' ? { beforeBytes } : {}),
+        ...(typeof afterBytes === 'number' ? { afterBytes } : {}),
+        ...(oversized
+          ? {
+              oversized: true,
+              note: '文件超过变更摘要上限，仅登记元数据（未读取正文）',
+            }
+          : {}),
       });
     }
     // E-1 diff（2026-08-23）：文件变更前后 → unified diff（start 时已缓存旧内容）
-    if (winPathMatch && ctx.fileOldContentCache.has(winPathMatch[1])) {
+    // 阶段 3：超大文件不读正文/不算 diff（已标 oversized，不阻塞）
+    if (
+      winPathMatch &&
+      ctx.fileOldContentCache.has(winPathMatch[1]) &&
+      (statFileSize(winPathMatch[1]) ?? 0) <= MAX_WORKSPACE_CHANGE_FILE_BYTES
+    ) {
       try {
         const oldContent = ctx.fileOldContentCache.get(winPathMatch[1])!;
         const newContent = fs.readFileSync(winPathMatch[1], 'utf-8');
@@ -241,7 +404,11 @@ export function emitToolCallEnd(
         // diff 计算失败不影响工具执行
       } finally {
         ctx.fileOldContentCache.delete(winPathMatch[1]);
+        ctx.fileOldSizeCache?.delete(winPathMatch[1]);
       }
+    } else if (winPathMatch) {
+      ctx.fileOldContentCache.delete(winPathMatch[1]);
+      ctx.fileOldSizeCache?.delete(winPathMatch[1]);
     }
     // 排查日志：打印 end 回调接收的完整 result 对象，确认文件路径提取正确
     logger.debug('chatStream:onToolCall end 路径提取', {
@@ -268,6 +435,23 @@ export function emitToolCallEnd(
       toolCallId,
       cachedKeys: Object.keys(cachedResult).slice(0, 10),
     });
+  }
+
+  // 阶段 3：office 工具（生成/编辑）完成 → 登记交付物（doc_generate / office:edit）
+  if (!isFailed) {
+    const officeResultData = asRecord(detail?.result) ?? asRecord(cachedResult);
+    if (officeResultData) {
+      try {
+        registerOfficeArtifacts(toolName, officeResultData, ctx);
+      } catch (artifactErr) {
+        // @ignore-catch — 交付物登记失败不影响工具结果
+        logger.debug('chatStream:office 交付物登记失败', {
+          sessionId: finalSessionId,
+          toolName,
+          error: String(artifactErr),
+        });
+      }
+    }
   }
 
   pendingEvents.push({

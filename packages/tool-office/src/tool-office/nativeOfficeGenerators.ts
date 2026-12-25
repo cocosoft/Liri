@@ -15,7 +15,6 @@ import {
   writeFileSync,
 } from 'fs';
 import { join, extname } from 'path';
-import { deflateRawSync } from 'zlib';
 import {
   DEFAULT_CN_FONT,
   LANG_PROFILES,
@@ -27,6 +26,10 @@ import {
   KATEX_CDN_BASE,
   MERMAID_CDN_MODULE_URL,
 } from '@openliri/infra/media/doc/ooxmlNamespaces';
+import {
+  buildZipArchive,
+  type ZipWriteEntry,
+} from '@openliri/infra/media/doc/zipArchive';
 import {
   XLSX_NUMERIC_RE,
   latexToUnicode,
@@ -44,26 +47,6 @@ const logger = getLogger('tools:nativeOfficeGenerators');
 
 // ─── ZIP / XML 基础工具 ───────────────────────────────────────
 
-const CRC_TABLE = (() => {
-  const table = new Uint32Array(256);
-  for (let n = 0; n < 256; n++) {
-    let c = n;
-    for (let k = 0; k < 8; k++) {
-      c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    }
-    table[n] = c >>> 0;
-  }
-  return table;
-})();
-
-function crc32(buf: Buffer): number {
-  let crc = 0xffffffff;
-  for (let i = 0; i < buf.length; i++) {
-    crc = CRC_TABLE[(crc ^ buf[i]!) & 0xff]! ^ (crc >>> 8);
-  }
-  return (crc ^ 0xffffffff) >>> 0;
-}
-
 /** XML 文本转义 */
 export function xmlEscape(text: string): string {
   return text
@@ -74,73 +57,12 @@ export function xmlEscape(text: string): string {
     .replace(/'/g, '&apos;');
 }
 
-export interface ZipEntry {
-  name: string;
-  data: Buffer;
-}
+/** ZIP 条目（归一化：实现位于 `@openliri/infra/media/doc/zipArchive`） */
+export type ZipEntry = ZipWriteEntry;
 
-/** 手写最小 ZIP 打包（deflate 压缩） */
+/** 手写最小 ZIP 打包（deflate 压缩；归一化到 infra 后保持本导出兼容） */
 export function buildZip(entries: ZipEntry[]): Buffer {
-  const chunks: Buffer[] = [];
-  const central: Buffer[] = [];
-  let offset = 0;
-
-  for (const entry of entries) {
-    const nameBuf = Buffer.from(entry.name, 'utf-8');
-    const crc = crc32(entry.data);
-    const compressed = deflateRawSync(entry.data);
-
-    const local = Buffer.alloc(30);
-    local.writeUInt32LE(0x04034b50, 0);
-    local.writeUInt16LE(20, 4);
-    local.writeUInt16LE(0x0800, 6);
-    local.writeUInt16LE(8, 8);
-    local.writeUInt16LE(0, 10);
-    local.writeUInt16LE(0x21, 12);
-    local.writeUInt32LE(crc, 14);
-    local.writeUInt32LE(compressed.length, 18);
-    local.writeUInt32LE(entry.data.length, 22);
-    local.writeUInt16LE(nameBuf.length, 26);
-    local.writeUInt16LE(0, 28);
-
-    chunks.push(local, nameBuf, compressed);
-
-    const centralHeader = Buffer.alloc(46);
-    centralHeader.writeUInt32LE(0x02014b50, 0);
-    centralHeader.writeUInt16LE(20, 4);
-    centralHeader.writeUInt16LE(20, 6);
-    centralHeader.writeUInt16LE(0x0800, 8);
-    centralHeader.writeUInt16LE(8, 10);
-    centralHeader.writeUInt16LE(0, 12);
-    centralHeader.writeUInt16LE(0x21, 14);
-    centralHeader.writeUInt32LE(crc, 16);
-    centralHeader.writeUInt32LE(compressed.length, 20);
-    centralHeader.writeUInt32LE(entry.data.length, 24);
-    centralHeader.writeUInt16LE(nameBuf.length, 28);
-    centralHeader.writeUInt16LE(0, 30);
-    centralHeader.writeUInt16LE(0, 32);
-    centralHeader.writeUInt16LE(0, 34);
-    centralHeader.writeUInt16LE(0, 36);
-    centralHeader.writeUInt32LE(0, 38);
-    centralHeader.writeUInt32LE(offset, 42);
-    central.push(centralHeader, nameBuf);
-
-    offset += local.length + nameBuf.length + compressed.length;
-  }
-
-  const centralDir = Buffer.concat(central);
-  const centralStart = offset;
-  const eocd = Buffer.alloc(22);
-  eocd.writeUInt32LE(0x06054b50, 0);
-  eocd.writeUInt16LE(0, 4);
-  eocd.writeUInt16LE(0, 6);
-  eocd.writeUInt16LE(entries.length, 8);
-  eocd.writeUInt16LE(entries.length, 10);
-  eocd.writeUInt32LE(centralDir.length, 12);
-  eocd.writeUInt32LE(centralStart, 16);
-  eocd.writeUInt16LE(0, 20);
-
-  return Buffer.concat([...chunks, centralDir, eocd]);
+  return buildZipArchive(entries);
 }
 
 function corePropsXml(title: string): string {

@@ -4,7 +4,7 @@
   "generatedBy": "app/scripts/export-tool-params.ts",
   "counts": {
     "tools": 82,
-    "params": 440
+    "params": 441
   },
   "params": {
     "agent.allowedTools": "逗号分隔的工具名，表示子代理允许使用哪些工具。若为空，则所有工具均可用。",
@@ -117,6 +117,7 @@
     "cron.silent": "op=create：完成时不通知（默认 false）",
     "doc_generate.content": "文档正文内容，支持 Markdown 格式（标题、列表、粗体、表格等）。与 content_file 二选一",
     "doc_generate.content_file": "本地文件路径（html/md/txt 等），内容从该文件读取。适用于内容已存在于磁盘的场景，避免模型复述长内容导致截断与 token 浪费。与 content 二选一",
+    "doc_generate.export_pdf": "生成后是否自动导出 PDF（默认 false；仅 docx/xlsx/pptx 生效；复用统一导出能力，缺少 LibreOffice/Word COM 等引擎时如实说明未执行，不伪造）",
     "doc_generate.fontName": "全局字体名称（仅 officecli 不可用时的原生 docx 生成生效），如 微软雅黑/宋体/黑体。默认内置中文字体「宋体」",
     "doc_generate.fontSize": "正文字号（pt，仅 officecli 不可用时的原生 docx 生成生效），范围 8~72，默认 10.5",
     "doc_generate.language": "文档语言（BCP-47，如 zh-CN / en-US / ja-JP）。未传时依次按 通用设置语言 → 系统语言 → 内容检测 自动解析；用于选择默认字体、lang 标记与 PDF 字体",

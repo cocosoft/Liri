@@ -134,4 +134,49 @@ describe('updateSessionWorkspace', () => {
       reason: 'not_found',
     });
   });
+
+  it('不存在/文件路径 ⇒ invalid_path，且不写 metadata/事件', async () => {
+    const missing = join(base, 'missing-dir');
+    const filePath = join(base, 'plain-file.txt');
+    const { writeFileSync } = await import('fs');
+    writeFileSync(filePath, 'x');
+    for (const badPath of [missing, filePath]) {
+      const { api, metadata, appendStreamEvent, updateSession } = setup({
+        metadata: { workspacePath: live },
+      });
+      const result = await api.updateSessionWorkspace('sess-1', badPath);
+      expect(result).toEqual({ ok: false, reason: 'invalid_path' });
+      expect(metadata?.workspacePath).toBe(live);
+      expect(appendStreamEvent).not.toHaveBeenCalled();
+      expect(updateSession).not.toHaveBeenCalled();
+    }
+  });
+
+  it('正常变更先写事件再更新 metadata', async () => {
+    const order: string[] = [];
+    const { api, metadata, appendStreamEvent, updateSession } = setup({
+      metadata: { workspacePath: live },
+    });
+    appendStreamEvent.mockImplementation(async () => {
+      order.push('event');
+    });
+    updateSession.mockImplementation(async () => {
+      order.push('metadata');
+    });
+    const result = await api.updateSessionWorkspace('sess-1', next);
+    expect(result.ok).toBe(true);
+    expect(order).toEqual(['event', 'metadata']);
+    expect(metadata?.workspacePath).toBe(next);
+  });
+
+  it('事件写入失败 ⇒ event_write_failed，不更新 metadata', async () => {
+    const { api, metadata, appendStreamEvent, updateSession } = setup({
+      metadata: { workspacePath: live },
+    });
+    appendStreamEvent.mockRejectedValue(new Error('disk full'));
+    const result = await api.updateSessionWorkspace('sess-1', next);
+    expect(result).toEqual({ ok: false, reason: 'event_write_failed' });
+    expect(metadata?.workspacePath).toBe(live);
+    expect(updateSession).not.toHaveBeenCalled();
+  });
 });

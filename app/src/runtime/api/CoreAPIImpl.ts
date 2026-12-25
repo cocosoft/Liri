@@ -25,7 +25,7 @@
  * 作为应用唯一对外门面，为所有外部入口提供一致的功能入口
  */
 
-import { existsSync } from 'fs';
+import { existsSync, promises as fsPromises } from 'fs';
 import { join } from 'path';
 import { resolveScopedDataDir } from '@openliri/infra/environment';
 import { SessionMessageSnapshotStore } from '@modules/session';
@@ -939,12 +939,37 @@ export class CoreAPIImpl implements CoreAPI {
       return { ok: false, reason: 'turn_in_progress' };
     }
 
-    await this.sessionAgentOps.updateSessionMeta(sessionId, { workspacePath });
-    const workspace = await this.getSessionWorkspaceInfo(sessionId);
-    if (!workspace) return { ok: false, reason: 'not_found' };
+    // 2026-12-25（对标 DSH working-directory）：目标目录必须真实存在且为目录；
+    // 事件为事实源优先写入，写失败 fail-closed 不改 metadata。
+    if (workspacePath !== null) {
+      try {
+        const st = await fsPromises.stat(workspacePath);
+        if (!st.isDirectory()) return { ok: false, reason: 'invalid_path' };
+      } catch (err) {
+        // @ignore-catch — 不存在/不可访问路径按 invalid_path 返回
+        logger.warn('session/workspace_changed 目标目录校验失败', {
+          sessionId,
+          workspacePath,
+          error: err instanceof Error ? err.message : String(err),
+        });
+        return { ok: false, reason: 'invalid_path' };
+      }
+    }
+
+    const targetMetadata: Record<string, unknown> = { ...(metadata ?? {}) };
+    if (workspacePath === null) delete targetMetadata.workspacePath;
+    else targetMetadata.workspacePath = workspacePath;
+    const workspaceModule = await import('@modules/chat/manager/workspacePath');
+    const targetWorkspace: SessionWorkspaceInfo = {
+      ...workspaceModule.resolveSessionWorkspaceInfoFromMetadata({
+        sessionId,
+        metadata: targetMetadata,
+      }),
+      isStreaming: chat.isSessionStreaming(sessionId),
+    };
 
     try {
-      await chat.appendStreamEvent(sessionId, {
+      const appendResult = await chat.appendStreamEvent(sessionId, {
         type: 'session/workspace_changed',
         // seq 0 ⇒ 交 EventLog 在 mutex 内原子分配（与标题事件同口径）
         seq: 0,
@@ -952,18 +977,32 @@ export class CoreAPIImpl implements CoreAPI {
         sessionId,
         data: {
           workspacePath,
-          source: workspace.source,
-          effectiveCwd: workspace.effectiveCwd,
+          source: targetWorkspace.source,
+          effectiveCwd: targetWorkspace.effectiveCwd,
         },
       } as LiriEvent);
+      if (
+        appendResult &&
+        typeof appendResult === 'object' &&
+        'ok' in appendResult &&
+        (appendResult as { ok?: unknown }).ok === false
+      ) {
+        logger.warn('session/workspace_changed 事件写入返回失败，未修改目录', {
+          sessionId,
+          workspacePath,
+        });
+        return { ok: false, reason: 'event_write_failed' };
+      }
     } catch (err) {
-      /* @ignore-catch — 审计事件写入失败不阻断目录变更主流程 */
-      logger.warn('session/workspace_changed 事件写入失败（不影响目录变更）', {
+      logger.warn('session/workspace_changed 事件写入失败，未修改目录', {
         sessionId,
         error: err instanceof Error ? err.message : String(err),
       });
+      return { ok: false, reason: 'event_write_failed' };
     }
 
+    await this.sessionAgentOps.updateSessionMeta(sessionId, { workspacePath });
+    const workspace = (await this.getSessionWorkspaceInfo(sessionId)) ?? targetWorkspace;
     return { ok: true, workspace };
   }
 

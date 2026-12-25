@@ -11,6 +11,7 @@ import {
   BetweenVerticalStart,
   Columns3,
   Copy,
+  Eraser,
   EyeOff,
   FileMinus2,
   FilePlus2,
@@ -33,6 +34,7 @@ import {
   Sparkles,
   SplitSquareHorizontal,
   Table2,
+  TextCursorInput,
   Trash2,
   Type,
   type LucideIcon,
@@ -103,6 +105,12 @@ function columnValue(raw: string): string | number | undefined {
   const text = raw.trim();
   if (!text) return undefined;
   return /^\d+$/.test(text) ? Number(text) : text;
+}
+
+function lengthValue(raw: string): string | number | undefined {
+  const text = raw.trim();
+  if (!text) return undefined;
+  return /^\d+(?:\.\d+)?$/.test(text) ? Number(text) : text;
 }
 
 function parseJsonArray(
@@ -601,31 +609,67 @@ const FILL_TEMPLATE_ACTION: ActionDef = {
   },
 };
 
+const REPLACE_TEXT_ACTION: ActionDef = {
+  key: "replaceText",
+  labelKey: "office.editActReplaceText",
+  labelDefault: "替换文本",
+  fields: [
+    {
+      name: "find",
+      labelKey: "office.editFieldFind",
+      labelDefault: "旧文本",
+    },
+    {
+      name: "replace",
+      labelKey: "office.editFieldReplace",
+      labelDefault: "新文本",
+    },
+  ],
+  build: (values) => {
+    const find = values.find ?? "";
+    if (!find.trim()) return { error: "请填写旧文本" };
+    return {
+      input: {
+        op: "find_replace",
+        props: { find, replace: values.replace ?? "" },
+      },
+    };
+  },
+};
+
 const DOCX_ACTIONS: ActionDef[] = [
+  REPLACE_TEXT_ACTION,
   {
-    key: "replaceText",
-    labelKey: "office.editActReplaceText",
-    labelDefault: "替换文本",
+    key: "appendParagraph",
+    labelKey: "office.editActAppendParagraph",
+    labelDefault: "追加段落",
     fields: [
       {
-        name: "find",
-        labelKey: "office.editFieldFind",
-        labelDefault: "旧文本",
-      },
-      {
-        name: "replace",
-        labelKey: "office.editFieldReplace",
-        labelDefault: "新文本",
+        name: "text",
+        labelKey: "office.editFieldParagraphText",
+        labelDefault: "段落文本",
+        type: "textarea",
+        prop: false,
       },
     ],
     build: (values) => {
-      const find = values.find ?? "";
-      if (!find.trim()) return { error: "请填写旧文本" };
+      const text = values.text ?? "";
+      if (!text.trim()) return { error: "请填写段落文本" };
       return {
-        input: {
-          op: "find_replace",
-          props: { find, replace: values.replace ?? "" },
-        },
+        input: { op: "add", parent: "/body", type: "p", props: { text } },
+      };
+    },
+  },
+  {
+    key: "deleteParagraph",
+    labelKey: "office.editActDeleteParagraph",
+    labelDefault: "删除段落",
+    fields: [PARAGRAPH_INDEX_FIELD],
+    build: (values) => {
+      const paragraph = str(values, "paragraph");
+      if (!paragraph) return { error: "请填写段落序号" };
+      return {
+        input: { op: "remove", path: `/body/p[${paragraph}]` },
       };
     },
   },
@@ -898,6 +942,22 @@ const XLSX_ACTIONS: ActionDef[] = [
       if (!collected.ok) return { error: collected.error };
       if (!str(values, "range")) return { error: "请填写单元格区域" };
       return { input: { op: "format_cells", props: collected.props } };
+    },
+  },
+  {
+    key: "clearRange",
+    labelKey: "office.editActClearRange",
+    labelDefault: "清空区域内容",
+    fields: [SHEET_FIELD, RANGE_FIELD],
+    build: (values) => {
+      const range = str(values, "range");
+      if (!range) return { error: "请填写单元格区域" };
+      return {
+        input: {
+          op: "clear_range",
+          props: compact({ range, sheet: str(values, "sheet") }),
+        },
+      };
     },
   },
   {
@@ -1210,10 +1270,97 @@ const XLSX_ACTIONS: ActionDef[] = [
       };
     },
   },
+  REPLACE_TEXT_ACTION,
   FILL_TEMPLATE_ACTION,
 ];
 
 const PPTX_ACTIONS: ActionDef[] = [
+  REPLACE_TEXT_ACTION,
+  {
+    key: "addTextbox",
+    labelKey: "office.editActAddTextbox",
+    labelDefault: "插入文本框",
+    fields: [
+      SLIDE_FIELD,
+      {
+        name: "text",
+        labelKey: "office.editFieldTextboxText",
+        labelDefault: "文本框内容",
+        type: "textarea",
+        prop: false,
+      },
+      {
+        name: "x",
+        labelKey: "office.editFieldX",
+        labelDefault: "X 坐标（如 1in / 2.5cm）",
+        prop: false,
+      },
+      {
+        name: "y",
+        labelKey: "office.editFieldY",
+        labelDefault: "Y 坐标（如 1in / 2.5cm）",
+        prop: false,
+      },
+      {
+        name: "width",
+        labelKey: "office.editFieldWidth",
+        labelDefault: "宽度",
+        prop: false,
+      },
+      {
+        name: "height",
+        labelKey: "office.editFieldHeight",
+        labelDefault: "高度",
+        prop: false,
+      },
+    ],
+    build: (values) => {
+      const slide = str(values, "slide");
+      if (!slide) return { error: "请填写幻灯片页码" };
+      const text = values.text ?? "";
+      if (!text.trim()) return { error: "请填写文本框内容" };
+      return {
+        input: {
+          op: "add",
+          parent: `/slide[${slide}]`,
+          type: "textbox",
+          props: compact({
+            text,
+            x: lengthValue(values.x ?? ""),
+            y: lengthValue(values.y ?? ""),
+            width: lengthValue(values.width ?? ""),
+            height: lengthValue(values.height ?? ""),
+          }),
+        },
+      };
+    },
+  },
+  {
+    key: "deleteShape",
+    labelKey: "office.editActDeleteShape",
+    labelDefault: "删除形状",
+    fields: [
+      SLIDE_FIELD,
+      {
+        name: "shape",
+        labelKey: "office.editFieldShape",
+        labelDefault: "形状序号（1-based）",
+        prop: false,
+        defaultValue: "1",
+      },
+    ],
+    build: (values) => {
+      const slide = str(values, "slide");
+      if (!slide) return { error: "请填写幻灯片页码" };
+      const shape = str(values, "shape") || "1";
+      return {
+        input: {
+          op: "remove",
+          path: `/slide[${slide}]/shape[${shape}]`,
+        },
+      };
+    },
+  },
   {
     key: "formatShape",
     labelKey: "office.editActFormatShape",
@@ -1426,6 +1573,8 @@ function actionsForFile(fileName: string): ActionDef[] {
 
 const ACTION_ICONS: Record<string, LucideIcon> = {
   replaceText: Replace,
+  appendParagraph: Plus,
+  deleteParagraph: Trash2,
   formatParagraph: AlignLeft,
   headerFooter: PanelTop,
   addTable: Table2,
@@ -1436,6 +1585,7 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
   metadata: Info,
   fillTemplate: Sparkles,
   formatCells: Palette,
+  clearRange: Eraser,
   setFormula: Sigma,
   mergeCells: Merge,
   unmergeCells: SplitSquareHorizontal,
@@ -1451,6 +1601,8 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
   sheetManage: Sheet,
   formatShape: Type,
   slideNotes: FileText,
+  addTextbox: TextCursorInput,
+  deleteShape: Trash2,
   slideBackground: Palette,
   slideSize: Maximize2,
   slideAdd: Plus,
@@ -1475,6 +1627,8 @@ const GROUP_DEFS: Record<string, ToolbarGroupDef[]> = {
       actionKeys: [
         "replaceText",
         "formatParagraph",
+        "appendParagraph",
+        "deleteParagraph",
         "headerFooter",
         "metadata",
       ],
@@ -1505,10 +1659,12 @@ const GROUP_DEFS: Record<string, ToolbarGroupDef[]> = {
       labelDefault: "单元格",
       actionKeys: [
         "formatCells",
+        "clearRange",
         "setFormula",
         "mergeCells",
         "unmergeCells",
         "autoFilter",
+        "replaceText",
       ],
     },
     {
@@ -1544,7 +1700,13 @@ const GROUP_DEFS: Record<string, ToolbarGroupDef[]> = {
       key: "text",
       labelKey: "office.editGroupText",
       labelDefault: "文本",
-      actionKeys: ["formatShape", "slideNotes"],
+      actionKeys: ["formatShape", "slideNotes", "replaceText"],
+    },
+    {
+      key: "shape",
+      labelKey: "office.editGroupShape",
+      labelDefault: "形状",
+      actionKeys: ["addTextbox", "deleteShape"],
     },
     {
       key: "slides",

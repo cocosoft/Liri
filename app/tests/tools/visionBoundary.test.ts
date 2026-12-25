@@ -330,6 +330,24 @@ describe('视觉能力域边界（R49）', () => {
     );
   });
 
+  it('批量视觉分析结果持久化并支持再次打开/搜索/清空', () => {
+    const hook = read(
+      'client/src/components/views/media/useBatchAnalysis.ts'
+    );
+    expect(hook).toContain('liri.vision.batchAnalysis.v1');
+    expect(hook).toContain('localStorage');
+    expect(hook).toContain('reopen');
+    expect(hook).toContain('clear');
+    const modal = read(
+      'client/src/components/views/media/BatchAnalysisModal.tsx'
+    );
+    expect(modal).toContain('batchSearchPlaceholder');
+    expect(modal).toContain('batchClear');
+    expect(read('client/src/components/views/MediaPage.tsx')).toContain(
+      'batchAnalysis.reopen'
+    );
+  });
+
   it('媒体工作台视频分析支持模式/帧数/自定义提示词', () => {
     const dialog = read(
       'client/src/components/views/media/VideoAnalysisDialog.tsx'

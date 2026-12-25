@@ -1,6 +1,7 @@
 /**
  * BatchAnalysisModal — 批量视觉分析结果弹窗
  */
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import VisionResultCard from "../../vision/VisionResultCard";
 import type { BatchAnalysisEntry } from "./useBatchAnalysis";
@@ -11,6 +12,7 @@ interface Props {
   progress: { done: number; total: number };
   entries: BatchAnalysisEntry[];
   onClose: () => void;
+  onClear: () => void;
 }
 
 export default function BatchAnalysisModal({
@@ -19,9 +21,20 @@ export default function BatchAnalysisModal({
   progress,
   entries,
   onClose,
+  onClear,
 }: Props) {
   const { t } = useTranslation();
+  const [query, setQuery] = useState("");
   if (!open) return null;
+
+  const normalized = query.trim().toLowerCase();
+  const visibleEntries = normalized
+    ? entries.filter((entry) =>
+        `${entry.label} ${entry.error ?? ""} ${JSON.stringify(entry.data ?? {})}`
+          .toLowerCase()
+          .includes(normalized),
+      )
+    : entries;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
@@ -30,16 +43,43 @@ export default function BatchAnalysisModal({
           <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-200">
             {t("media.batchAnalysis")} ({progress.done}/{progress.total})
           </h3>
-          <button
-            onClick={onClose}
-            disabled={running}
-            className="text-xs text-gray-400 hover:text-gray-600 disabled:opacity-40 bg-transparent border-0 cursor-pointer"
-          >
-            ✕
-          </button>
+          <div className="flex items-center gap-2">
+            {!running && entries.length > 0 && (
+              <button
+                onClick={() => {
+                  setQuery("");
+                  onClear();
+                }}
+                className="text-xs text-gray-400 hover:text-red-500 bg-transparent border-0 cursor-pointer"
+              >
+                {t("media.batchClear")}
+              </button>
+            )}
+            <button
+              onClick={onClose}
+              disabled={running}
+              className="text-xs text-gray-400 hover:text-gray-600 disabled:opacity-40 bg-transparent border-0 cursor-pointer"
+            >
+              ✕
+            </button>
+          </div>
         </div>
+        {entries.length > 0 && (
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={t("media.batchSearchPlaceholder")}
+            className="mb-3 w-full rounded border border-gray-300 bg-white px-2 py-1 text-xs text-gray-700 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200"
+          />
+        )}
         <div className="space-y-3 overflow-y-auto">
-          {entries.map((entry) => (
+          {normalized && visibleEntries.length === 0 && (
+            <div className="py-4 text-center text-xs text-gray-400">
+              {t("media.batchNoMatches")}
+            </div>
+          )}
+          {visibleEntries.map((entry) => (
             <div
               key={entry.id}
               className="rounded border border-gray-200 p-2 dark:border-gray-700"

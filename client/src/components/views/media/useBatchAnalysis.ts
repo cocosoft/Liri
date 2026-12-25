@@ -12,6 +12,7 @@ import { analyzeImage, analyzeVideo } from "../../../services/visionService";
 
 export const MAX_BATCH_ANALYSIS = 12;
 const BATCH_CONCURRENCY = 2;
+const STORAGE_KEY = "liri.vision.batchAnalysis.v1";
 
 export type BatchAnalysisStatus = "pending" | "running" | "ok" | "error";
 
@@ -28,6 +29,45 @@ export interface BatchAnalysisEntry {
 interface BatchProgress {
   done: number;
   total: number;
+}
+
+function loadStoredEntries(): BatchAnalysisEntry[] {
+  try {
+    if (typeof localStorage === "undefined") return [];
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (entry): entry is BatchAnalysisEntry =>
+          Boolean(entry) &&
+          typeof entry === "object" &&
+          typeof (entry as BatchAnalysisEntry).id === "string" &&
+          typeof (entry as BatchAnalysisEntry).label === "string" &&
+          ((entry as BatchAnalysisEntry).status === "ok" ||
+            (entry as BatchAnalysisEntry).status === "error"),
+      )
+      .slice(0, MAX_BATCH_ANALYSIS);
+  } catch {
+    return [];
+  }
+}
+
+function persistEntries(entries: BatchAnalysisEntry[]): void {
+  try {
+    if (typeof localStorage === "undefined") return;
+    const serializable = entries.filter(
+      (entry) => entry.status === "ok" || entry.status === "error",
+    );
+    if (serializable.length === 0) {
+      localStorage.removeItem(STORAGE_KEY);
+      return;
+    }
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(serializable));
+  } catch {
+    // 存储不可用/超限：忽略持久化，不影响本次分析
+  }
 }
 
 function itemLabel(item: GalleryItem): string {
@@ -62,7 +102,8 @@ export function useBatchAnalysis(
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [running, setRunning] = useState(false);
-  const [entries, setEntries] = useState<BatchAnalysisEntry[]>([]);
+  const [entries, setEntries] =
+    useState<BatchAnalysisEntry[]>(loadStoredEntries);
   const [progress, setProgress] = useState<BatchProgress>({
     done: 0,
     total: 0,
@@ -137,6 +178,7 @@ export function useBatchAnalysis(
         );
         addToast("success", t("media.batchAnalysisDone", { count: succeeded }));
       } finally {
+        persistEntries(results);
         setRunning(false);
       }
     },
@@ -145,5 +187,17 @@ export function useBatchAnalysis(
 
   const close = useCallback(() => setOpen(false), []);
 
-  return { open, running, entries, progress, run, close };
+  const reopen = useCallback(() => {
+    if (entries.length === 0) return;
+    setProgress({ done: entries.length, total: entries.length });
+    setOpen(true);
+  }, [entries.length]);
+
+  const clear = useCallback(() => {
+    setEntries([]);
+    setOpen(false);
+    persistEntries([]);
+  }, []);
+
+  return { open, running, entries, progress, run, close, reopen, clear };
 }

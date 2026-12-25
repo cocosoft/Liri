@@ -352,6 +352,23 @@ describe('视觉能力域边界（R49）', () => {
     );
   });
 
+  it('批量视觉分析支持失败项单条重试', () => {
+    const hook = read(
+      'client/src/components/views/media/useBatchAnalysis.ts'
+    );
+    expect(hook).toContain('retryEntry');
+    expect(hook).toContain('lastOptionsRef');
+    expect(hook).toContain('url: item.url');
+    const modal = read(
+      'client/src/components/views/media/BatchAnalysisModal.tsx'
+    );
+    expect(modal).toContain('onRetry');
+    expect(modal).toContain('batchRetry');
+    expect(read('client/src/components/views/MediaPage.tsx')).toContain(
+      'onRetry={batchAnalysis.retryEntry}'
+    );
+  });
+
   it('批量视觉分析支持取消进行中的任务', () => {
     const hook = read(
       'client/src/components/views/media/useBatchAnalysis.ts'

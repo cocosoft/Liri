@@ -223,6 +223,7 @@ export const zhWorkspaceOffice = {
   editActClearRange: "清空区域内容",
   editActAddTextbox: "插入文本框",
   editActDeleteShape: "删除形状",
+  editActTableCell: "单元格样式",
   editMenuPromptPrefix: "请对当前文件「{{file}}」执行编辑：{{action}}。",
   editMenuRangeHint: "目标区域：{{range}}",
   editMenuSlideHint: "目标页码：第 {{page}} 页",

@@ -249,6 +249,7 @@ export const enWorkspaceOffice = {
   editActClearRange: "Clear range contents",
   editActAddTextbox: "Insert text box",
   editActDeleteShape: "Delete shape",
+  editActTableCell: "Cell style",
   editMenuPromptPrefix: 'Please edit the current file "{{file}}": {{action}}.',
   editMenuRangeHint: "Target range: {{range}}",
   editMenuSlideHint: "Target slide: {{page}}",

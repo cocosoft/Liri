@@ -1,0 +1,282 @@
+/**
+ * docx 表格单元格样式（原生 OOXML，2026-12-25 十七批）：
+ * - op=format_table_cell path=/body/tbl[N]/row[R]/cell[C]
+ * - props { fill_color?: #RGB/#RRGGBB|none, vertical_alignment?: top|center|bottom }
+ * - 维护 w:tcPr 的 w:shd 与 w:vAlign（按 OOXML 子元素顺序插入），保留其它属性。
+ */
+import { ZipArchive } from '@openliri/infra/media/doc/zipArchive';
+import { findDirectChildTagRanges } from './NativeOfficeEdit';
+import {
+  findRowCells,
+  locateDocxTable,
+  rebuildDocxWithTable,
+  rowInnerOf,
+} from './OfficeDocxTableEdit';
+import { removeChildTags, upsertChildInner } from './OfficeTextFormattingEdit';
+import { rewriteZipEntries } from './ooxmlXml';
+
+export type OfficeDocxTableCellFormatOutcome =
+  | { ok: true; buffer: Buffer; summary: string }
+  | { ok: false; reason: string };
+
+const TCPR_ORDER = [
+  'w:cnfStyle',
+  'w:tcW',
+  'w:gridSpan',
+  'w:hMerge',
+  'w:vMerge',
+  'w:tcBorders',
+  'w:shd',
+  'w:noWrap',
+  'w:tcMar',
+  'w:textDirection',
+  'w:tcFitText',
+  'w:vAlign',
+  'w:hideMark',
+  'w:headers',
+  'w:cellIns',
+  'w:cellDel',
+  'w:cellMerge',
+  'w:tcPrChange',
+];
+
+interface CellFormatSpec {
+  fillHex?: string;
+  fillRemoved?: boolean;
+  verticalAlignment?: 'top' | 'center' | 'bottom';
+}
+
+function parseColorOrNone(
+  raw: unknown
+):
+  | { ok: true; removed: boolean; value?: string }
+  | { ok: false; reason: string } {
+  if (typeof raw !== 'string') {
+    return {
+      ok: false,
+      reason: 'fill_color 必须是 #RGB/#RRGGBB 或 none 字符串',
+    };
+  }
+  const text = raw.trim();
+  if (text.toLowerCase() === 'none') {
+    return { ok: true, removed: true };
+  }
+  const hex = text.replace(/^#/, '');
+  if (/^[0-9a-fA-F]{3}$/.test(hex)) {
+    return {
+      ok: true,
+      removed: false,
+      value: hex
+        .split('')
+        .map((ch) => ch + ch)
+        .join('')
+        .toUpperCase(),
+    };
+  }
+  if (/^[0-9a-fA-F]{6}$/.test(hex)) {
+    return { ok: true, removed: false, value: hex.toUpperCase() };
+  }
+  return {
+    ok: false,
+    reason: `fill_color 格式非法：${raw}（需 #RRGGBB 或 #RGB）`,
+  };
+}
+
+function parseCellFormatSpec(
+  props: Record<string, unknown>
+): { ok: true; spec: CellFormatSpec } | { ok: false; reason: string } {
+  const spec: CellFormatSpec = {};
+  let any = false;
+  if (props.fill_color !== undefined) {
+    const parsed = parseColorOrNone(props.fill_color);
+    if (!parsed.ok) return parsed;
+    if (parsed.removed) spec.fillRemoved = true;
+    else spec.fillHex = parsed.value;
+    any = true;
+  }
+  if (props.vertical_alignment !== undefined) {
+    if (typeof props.vertical_alignment !== 'string') {
+      return {
+        ok: false,
+        reason: 'vertical_alignment 必须是 top/center/bottom 字符串',
+      };
+    }
+    const normalized = props.vertical_alignment.trim().toLowerCase();
+    if (
+      normalized !== 'top' &&
+      normalized !== 'center' &&
+      normalized !== 'bottom'
+    ) {
+      return {
+        ok: false,
+        reason: `vertical_alignment 非法：${props.vertical_alignment}（支持 top/center/bottom）`,
+      };
+    }
+    spec.verticalAlignment = normalized;
+    any = true;
+  }
+  if (!any) {
+    return {
+      ok: false,
+      reason:
+        'format_table_cell 至少需要提供 fill_color / vertical_alignment 之一',
+    };
+  }
+  return { ok: true, spec };
+}
+
+function applyTcPrInner(inner: string, spec: CellFormatSpec): string {
+  let next = inner;
+  if (spec.fillRemoved) {
+    next = removeChildTags(next, 'w:shd');
+  } else if (spec.fillHex !== undefined) {
+    next = upsertChildInner(
+      next,
+      'w:shd',
+      `<w:shd w:val="clear" w:color="auto" w:fill="${spec.fillHex}"/>`,
+      TCPR_ORDER
+    );
+  }
+  if (spec.verticalAlignment !== undefined) {
+    next = upsertChildInner(
+      next,
+      'w:vAlign',
+      `<w:vAlign w:val="${spec.verticalAlignment}"/>`,
+      TCPR_ORDER
+    );
+  }
+  return next;
+}
+
+function formatCellXml(cellXml: string, spec: CellFormatSpec): string {
+  const open = /^<w:tc\b[^>]*>/.exec(cellXml)?.[0];
+  if (!open) return cellXml;
+  const selfClosing = /\/\s*>$/.test(open);
+  const closeIndex = selfClosing ? -1 : cellXml.lastIndexOf('</w:tc>');
+  const inner = selfClosing ? '' : cellXml.slice(open.length, closeIndex);
+  const tcPrPattern = /<w:tcPr\b[^>]*\/>|<w:tcPr\b[^>]*>[\s\S]*?<\/w:tcPr>/;
+  const tcPrMatch = tcPrPattern.exec(inner);
+  let newInner: string;
+  if (tcPrMatch) {
+    const tcPrFull = tcPrMatch[0];
+    const tcPrOpen = /^<w:tcPr\b[^>]*>/.exec(tcPrFull)?.[0] ?? '<w:tcPr>';
+    const tcPrSelfClosing = /\/\s*>$/.test(tcPrOpen);
+    const tcPrInner = tcPrSelfClosing
+      ? ''
+      : tcPrFull.slice(tcPrOpen.length, tcPrFull.lastIndexOf('</w:tcPr>'));
+    const updated = applyTcPrInner(tcPrInner, spec);
+    const openTag = tcPrSelfClosing
+      ? tcPrOpen.replace(/\/\s*>$/, '>')
+      : tcPrOpen;
+    const rebuilt = `${openTag}${updated}</w:tcPr>`;
+    newInner =
+      inner.slice(0, tcPrMatch.index) +
+      rebuilt +
+      inner.slice(tcPrMatch.index + tcPrFull.length);
+  } else {
+    const updated = applyTcPrInner('', spec);
+    newInner = `<w:tcPr>${updated}</w:tcPr>${inner}`;
+  }
+  const newOpen = selfClosing ? open.replace(/\/\s*>$/, '>') : open;
+  return `${newOpen}${newInner}</w:tc>`;
+}
+
+export function formatDocxTableCell(
+  buffer: Buffer,
+  pathRaw: string,
+  props: Record<string, unknown>
+): OfficeDocxTableCellFormatOutcome {
+  try {
+    const parsedSpec = parseCellFormatSpec(props);
+    if (!parsedSpec.ok) return parsedSpec;
+    const path = pathRaw.trim();
+    const match = /^\/body\/tbl\[(\d+)\]\/row\[(\d+)\]\/cell\[(\d+)\]$/.exec(
+      path
+    );
+    if (!match) {
+      return {
+        ok: false,
+        reason: `format_table_cell 仅支持 /body/tbl[N]/row[R]/cell[C]（收到：${path || '(空)'}）`,
+      };
+    }
+    const tableIndex = Number(match[1]);
+    const rowIndex = Number(match[2]);
+    const cellIndex = Number(match[3]);
+    if (
+      !Number.isInteger(tableIndex) ||
+      tableIndex < 1 ||
+      !Number.isInteger(rowIndex) ||
+      rowIndex < 1 ||
+      !Number.isInteger(cellIndex) ||
+      cellIndex < 1
+    ) {
+      return { ok: false, reason: `表格/行/列序号非法：${path}` };
+    }
+    const located = locateDocxTable(buffer, tableIndex);
+    if (!located.ok) return located;
+    const rows = findDirectChildTagRanges(located.tableInner, 'w:tr');
+    if (rowIndex > rows.length) {
+      return {
+        ok: false,
+        reason: `找不到表格行 /body/tbl[${tableIndex}]/row[${rowIndex}]（共 ${rows.length} 行）`,
+      };
+    }
+    const rowRange = rows[rowIndex - 1]!;
+    const rowXml = located.tableInner.slice(rowRange.start, rowRange.end);
+    const rowOpen = /^<w:tr\b[^>]*>/.exec(rowXml)?.[0];
+    if (!rowOpen || /\/\s*>$/.test(rowOpen)) {
+      return { ok: false, reason: `表格行 ${rowIndex} 不含单元格` };
+    }
+    const rowCells = findRowCells(rowXml);
+    if (cellIndex > rowCells.length) {
+      return {
+        ok: false,
+        reason: `找不到单元格 /body/tbl[${tableIndex}]/row[${rowIndex}]/cell[${cellIndex}]（共 ${rowCells.length} 列）`,
+      };
+    }
+    const rowInner = rowInnerOf(rowXml);
+    const cellRange = rowCells[cellIndex - 1]!;
+    const cellXml = rowInner.slice(cellRange.start, cellRange.end);
+    const updatedCell = formatCellXml(cellXml, parsedSpec.spec);
+    const newRowInner =
+      rowInner.slice(0, cellRange.start) +
+      updatedCell +
+      rowInner.slice(cellRange.end);
+    const rowCloseIndex = rowXml.lastIndexOf('</w:tr>');
+    const newRow =
+      rowXml.slice(0, rowOpen.length) +
+      newRowInner +
+      rowXml.slice(rowCloseIndex);
+    const newTableInner =
+      located.tableInner.slice(0, rowRange.start) +
+      newRow +
+      located.tableInner.slice(rowRange.end);
+    const newTableXml = located.tableOpen + newTableInner + '</w:tbl>';
+    const newDoc = rebuildDocxWithTable(
+      located.docXml,
+      located.body,
+      located.tableRange,
+      newTableXml
+    );
+    const zip = ZipArchive.open(buffer);
+    if (!zip.names().includes('word/document.xml')) {
+      return { ok: false, reason: 'docx 缺少 word/document.xml' };
+    }
+    const out = rewriteZipEntries(
+      buffer,
+      new Map([['word/document.xml', Buffer.from(newDoc, 'utf8')]])
+    );
+    const fields = Object.keys(parsedSpec.spec);
+    return {
+      ok: true,
+      buffer: out,
+      summary: `docx 表格单元格 /body/tbl[${tableIndex}]/row[${rowIndex}]/cell[${cellIndex}] 样式已更新（${fields.join(', ')}，原生回退）`,
+    };
+  } catch (err) {
+    // @ignore-catch — 解析/替换失败以结构化 reason 返回（调用方按 tool_error 上报）
+    return {
+      ok: false,
+      reason: `表格单元格样式设置失败：${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
+}

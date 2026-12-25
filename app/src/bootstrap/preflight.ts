@@ -59,6 +59,7 @@ import { setMcpToolScopePortLoader } from '@openliri/service/mcp/MCPTool';
 import {
   setVoiceSessionIntegrationProvider,
   setVoiceToolManagerProvider,
+  type VoiceTranscriptManagerPort,
 } from '@openliri/service/voice/runtimePorts';
 import { setBridgeTaskRegistryLoader } from '@modules/bootstrap/moduleBridge/taskRegistryPort';
 import { setBridgePortProvider } from '@openliri/service/bridge/runtimePorts';
@@ -266,12 +267,22 @@ function wireServiceDeps(): void {
   });
   // 语音工具桥接（P33，原 `voice/VoiceSession` 静态 import app 的 runtime 门面）
   setVoiceToolManagerProvider(() => getCoreAPI().getToolManager());
-  // 语音会话侧上下文（P33，原 `voice/VoiceServiceBridge` 静态 import app 的 session 桶）
-  // 零语义变更：原实现即 `if (SessionManager.instance) setVoiceIntegrationContext(instance, undefined)`
-  // ⇒ 这里同样只在实例存在时返回，未初始化时返回 `null`（包内按既有语义跳过转写/token 回写）。
+  // 语音会话侧上下文（P33/P1-09）：同时注入 SessionManager 与 TranscriptManager
+  // TranscriptManager 来自当前 ChatManager 的 SessionGateway；未初始化时保持 null，
+  // 由语音会话按既有语义跳过转写/token 回写（不静默伪造数据）。
   setVoiceSessionIntegrationProvider(() => {
     const manager = SessionManager.instance;
-    return manager ? { sessionManager: manager } : null;
+    let transcriptManager: VoiceTranscriptManagerPort | undefined;
+    try {
+      transcriptManager = getCoreAPI()
+        .getChatManager()
+        ?.getSessionGateway?.()
+        ?.getTranscriptManager?.();
+    } catch {
+      transcriptManager = undefined;
+    }
+    if (!manager && !transcriptManager) return null;
+    return { sessionManager: manager, transcriptManager };
   });
   // ACP 模块桥的任务注册表（P34，原 `bridge/ModuleBridgeSetup` 动态 import app 的 tasks/TaskRegistry）
   setBridgeTaskRegistryLoader(async () => {

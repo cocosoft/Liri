@@ -28,6 +28,22 @@ export interface SessionEventLogSearchResult {
   eventRevision: string;
 }
 
+export interface SessionEventLogSearchIndexSnapshot {
+  version: 1;
+  eventRevision: string;
+  documents: Array<{
+    seq: number;
+    type: string;
+    time: number;
+    role?: string;
+    toolName?: string;
+    messageId?: string;
+    content: string;
+    snippet: string;
+    tokens: Record<string, number>;
+  }>;
+}
+
 interface IndexedEventDoc {
   seq: number;
   type: string;
@@ -137,7 +153,7 @@ function extractDoc(
 
 export class SessionEventLogSearchIndex {
   private documents: IndexedEventDoc[] = [];
-  private readonly eventRevision: string;
+  private eventRevision: string;
 
   constructor(
     private readonly events: readonly LiriEvent[],
@@ -150,6 +166,75 @@ export class SessionEventLogSearchIndex {
       events.length
     );
     this.build();
+  }
+
+  /** 持久化快照（仅派生索引数据，可校验/可重建） */
+  toSnapshot(): SessionEventLogSearchIndexSnapshot {
+    return {
+      version: 1,
+      eventRevision: this.eventRevision,
+      documents: this.documents.map((doc) => ({
+        seq: doc.seq,
+        type: doc.type,
+        time: doc.time,
+        ...(doc.role ? { role: doc.role } : {}),
+        ...(doc.toolName ? { toolName: doc.toolName } : {}),
+        ...(doc.messageId ? { messageId: doc.messageId } : {}),
+        content: doc.content,
+        snippet: doc.snippet,
+        tokens: Object.fromEntries(doc.tokens),
+      })),
+    };
+  }
+
+  static fromSnapshot(
+    snapshot: unknown,
+    generation = 1
+  ): SessionEventLogSearchIndex | null {
+    if (!snapshot || typeof snapshot !== 'object') return null;
+    const raw = snapshot as Partial<SessionEventLogSearchIndexSnapshot>;
+    if (raw.version !== 1 || !Array.isArray(raw.documents)) return null;
+    if (typeof raw.eventRevision !== 'string') return null;
+    const docs: IndexedEventDoc[] = [];
+    for (const item of raw.documents) {
+      if (
+        !item ||
+        typeof item !== 'object' ||
+        typeof item.seq !== 'number' ||
+        typeof item.type !== 'string' ||
+        typeof item.time !== 'number' ||
+        typeof item.content !== 'string' ||
+        typeof item.snippet !== 'string' ||
+        !item.tokens ||
+        typeof item.tokens !== 'object'
+      ) {
+        return null;
+      }
+      const tokens = new Map<string, number>();
+      for (const [token, count] of Object.entries(item.tokens)) {
+        if (typeof count !== 'number' || !Number.isFinite(count)) return null;
+        tokens.set(token, count);
+      }
+      docs.push({
+        seq: item.seq,
+        type: item.type,
+        time: item.time,
+        ...(typeof item.role === 'string' ? { role: item.role } : {}),
+        ...(typeof item.toolName === 'string'
+          ? { toolName: item.toolName }
+          : {}),
+        ...(typeof item.messageId === 'string'
+          ? { messageId: item.messageId }
+          : {}),
+        content: item.content,
+        snippet: item.snippet,
+        tokens,
+      });
+    }
+    const index = new SessionEventLogSearchIndex([], generation);
+    index.documents = docs;
+    index.eventRevision = raw.eventRevision;
+    return index;
   }
 
   private build(): void {

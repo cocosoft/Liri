@@ -197,6 +197,32 @@ function processWsFrames(
 }
 
 /**
+ * 构建 WebSocket 握手请求报文（纯函数，便于协议回归测试）
+ */
+export function buildHandshakeRequest(
+  config: EdgeTTSTransportConfig,
+  key: string = generateWsKey()
+): string {
+  return [
+    `GET ${config.path} HTTP/1.1`,
+    `Host: ${config.host}:${config.port}`,
+    'Upgrade: websocket',
+    'Connection: Upgrade',
+    'Pragma: no-cache',
+    'Cache-Control: no-cache',
+    `Sec-WebSocket-Key: ${key}`,
+    'Sec-WebSocket-Version: 13',
+    'Accept-Encoding: gzip, deflate, br, zstd',
+    'Accept-Language: en-US,en;q=0.9',
+    `User-Agent: ${config.userAgent || 'Mozilla/5.0'}`,
+    `Origin: ${config.origin || 'chrome-extension://default'}`,
+    ...(config.cookie ? [`Cookie: ${config.cookie}`] : []),
+    '',
+    '',
+  ].join('\r\n');
+}
+
+/**
  * 执行 WebSocket 握手并建立连接
  *
  * 握手流程：
@@ -214,23 +240,7 @@ export function wsConnect(
   return new Promise((resolve, reject) => {
     const key = generateWsKey();
 
-    const handshakeLines = [
-      `GET ${config.path} HTTP/1.1`,
-      `Host: ${config.host}:${config.port}`,
-      'Upgrade: websocket',
-      'Connection: Upgrade',
-      'Pragma: no-cache',
-      'Cache-Control: no-cache',
-      `Sec-WebSocket-Key: ${key}`,
-      'Sec-WebSocket-Version: 13',
-      'Accept-Encoding: gzip, deflate, br, zstd',
-      'Accept-Language: en-US,en;q=0.9',
-      config.userAgent || 'Mozilla/5.0',
-      config.origin || 'chrome-extension://default',
-      config.cookie ? `Cookie: ${config.cookie}` : '',
-      '',
-      '',
-    ].join('\r\n');
+    const handshakeLines = buildHandshakeRequest(config, key);
 
     const socket = tlsConnect(config.port, config.host, {
       servername: config.host,

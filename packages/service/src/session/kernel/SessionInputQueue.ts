@@ -123,6 +123,37 @@ export function deriveSessionInputQueue(
   );
 }
 
+/** 2026-12-26（Codex MAX_QUEUE_ITEMS=100）：单会话待消费输入上限 */
+export const MAX_SESSION_INPUT_QUEUE_ITEMS = 100;
+
+export function countQueuedSessionInputs(events: readonly LiriEvent[]): number {
+  return deriveSessionInputQueue(events).length;
+}
+
+export function planSessionInputEnqueue(
+  events: readonly LiriEvent[],
+  limit: number = MAX_SESSION_INPUT_QUEUE_ITEMS
+): { ok: true; queued: number; limit: number } | {
+  ok: false;
+  reason: 'queue_full';
+  queued: number;
+  limit: number;
+} {
+  const queued = countQueuedSessionInputs(events);
+  const effectiveLimit = Number.isInteger(limit) && limit > 0
+    ? limit
+    : MAX_SESSION_INPUT_QUEUE_ITEMS;
+  if (queued >= effectiveLimit) {
+    return {
+      ok: false,
+      reason: 'queue_full',
+      queued,
+      limit: effectiveLimit,
+    };
+  }
+  return { ok: true, queued, limit: effectiveLimit };
+}
+
 export function nextQueuedInput(
   events: readonly LiriEvent[]
 ): QueuedSessionInput | null {

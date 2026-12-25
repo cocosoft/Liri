@@ -95,6 +95,8 @@ export interface ChatStreamOpsDeps {
 export class ChatStreamOps {
   /** E-1 diff（2026-08-23）：文件变更前后 unified diff 缓存（仅 chatStream 使用） */
   private readonly _fileOldContentCache = new Map<string, string>();
+  /** 阶段 3：文件写入工具 start 时缓存的旧字节数（净变化/oversized 判定） */
+  private readonly _fileOldSizeCache = new Map<string, number>();
 
   constructor(private readonly deps: ChatStreamOpsDeps) {}
 
@@ -251,6 +253,7 @@ export class ChatStreamOps {
               sessionId: finalSessionId,
               pendingEvents,
               fileOldContentCache: this._fileOldContentCache,
+              fileOldSizeCache: this._fileOldSizeCache,
             });
             return;
           }
@@ -260,6 +263,7 @@ export class ChatStreamOps {
             pendingFileDiffs,
             toolResultCache,
             fileOldContentCache: this._fileOldContentCache,
+            fileOldSizeCache: this._fileOldSizeCache,
             sessionTitling: this.deps.getSessionTitling(),
             chatManager: this.deps.getChatManager(),
             computeUnifiedDiff,

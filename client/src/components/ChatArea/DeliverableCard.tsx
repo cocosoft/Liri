@@ -4,6 +4,8 @@ import type { DeliverableData } from "../../types";
 interface DeliverableCardProps {
   data: DeliverableData;
   onAction?: (action: string, file?: string) => void;
+  /** 阶段 3：点击交付文件打开（预览/系统打开由宿主决定） */
+  onFileOpen?: (path: string) => void;
   /** 进入工作模式回调（从聊天界面跳转到工作界面） */
   onEnterWorkMode?: () => void;
   /** 后端 Workspace API 是否就绪（未就绪时禁用按钮） */
@@ -41,6 +43,7 @@ const FILE_STATUS_COLORS: Record<string, string> = {
 export default function DeliverableCard({
   data,
   onAction,
+  onFileOpen,
   onEnterWorkMode,
   workModeReady,
 }: DeliverableCardProps) {
@@ -71,9 +74,42 @@ export default function DeliverableCard({
               >
                 {CHANGE_LABELS[file.change] || file.change}
               </span>
-              <span className="text-gray-700 dark:text-gray-300 font-mono truncate flex-1">
-                {file.path}
-              </span>
+              {onFileOpen ? (
+                <button
+                  type="button"
+                  data-testid="deliverable-file-open"
+                  onClick={() => onFileOpen(file.path)}
+                  title={
+                    file.note ||
+                    t("chat.clickToPreview", {
+                      path: file.path,
+                      defaultValue: "点击打开 {{path}}",
+                    })
+                  }
+                  className="min-w-0 flex-1 truncate text-left font-mono text-blue-600 underline decoration-blue-300 underline-offset-2 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
+                >
+                  {file.path}
+                </button>
+              ) : (
+                <span className="text-gray-700 dark:text-gray-300 font-mono truncate flex-1">
+                  {file.path}
+                </span>
+              )}
+              {file.oversized && (
+                <span
+                  data-testid="deliverable-file-oversized"
+                  className="flex-shrink-0 rounded bg-amber-50 px-1 py-0.5 text-[10px] text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
+                  title={
+                    file.note ||
+                    t(
+                      "chat.deliverableOversizedDetail",
+                      "文件过大，仅登记元数据（未读取正文/未计算差异）",
+                    )
+                  }
+                >
+                  {t("chat.deliverableOversized", "超大文件")}
+                </span>
+              )}
               <span
                 className={`flex-shrink-0 ${FILE_STATUS_COLORS[file.status] || "text-gray-400"}`}
               >

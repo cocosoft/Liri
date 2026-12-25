@@ -1328,6 +1328,23 @@ export async function handleUpdateSessionMeta(
       sendBadRequest(res, 'pinned must be a boolean');
       return;
     }
+    // 2026-12-25：session 分区标签校验（string 最长 40；null/空字符串清除）
+    let sectionValue: string | null | undefined;
+    if (data.section !== undefined) {
+      if (data.section === null) {
+        sectionValue = null;
+      } else if (typeof data.section === 'string') {
+        const trimmed = data.section.trim();
+        if (trimmed.length > 40) {
+          sendBadRequest(res, 'section must be at most 40 characters');
+          return;
+        }
+        sectionValue = trimmed.length > 0 ? trimmed : null;
+      } else {
+        sendBadRequest(res, 'section must be a string or null');
+        return;
+      }
+    }
 
     // 2026-10-04：plan/do 工作模式切换（输入区开关）——边界校验 fail loud，与
     // chat-handlers 的 work_mode 校验同一套语义（非法值 → 400，不静默忽略）。
@@ -1487,6 +1504,7 @@ export async function handleUpdateSessionMeta(
       workMode: data.work_mode as 'plan' | 'do' | undefined,
       autonomy: data.autonomy as 'interactive' | 'demand' | undefined,
       toolProfile: data.tool_profile as string[] | undefined,
+      ...(sectionValue !== undefined ? { section: sectionValue } : {}),
       approvalMode: tierPreset
         ? tierPreset.approvalMode
         : (data.approval_mode as 'ask' | 'auto-local' | undefined),

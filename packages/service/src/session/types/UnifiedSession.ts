@@ -74,6 +74,8 @@ export interface SessionMetadata {
   lastReadSeq?: number;
   lastReadAt?: number;
   archivedAt?: string | null;
+  /** 2026-12-25：会话分区（用户自定义分组标签，空值表示未分区） */
+  section?: string;
   sessionType?: SessionType;
   crashRecovery?: string;
   /**

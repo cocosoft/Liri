@@ -33,6 +33,8 @@ export interface SessionMetadata {
   lastReadSeq?: number;
   lastReadAt?: number;
   archivedAt?: string | null;
+  /** 2026-12-25：会话分区标签（用户自定义分组，不 touch updatedAt） */
+  section?: string;
   /** P4b（2026-10-16）：会话级工具 profile 能力标签（`media` / `coding` 等）——
    * 经 `resolveToolProfileCategories()` 并入工具可见性类别；与 `types/session.ts` 同名副本保持一致 */
   toolProfile?: string[];
@@ -114,6 +116,8 @@ export class SessionMetadata implements SessionMetadata {
 
   /** P4b（2026-10-16）：会话级工具 profile 能力标签（见 `@modules/tools` 的 `TOOL_PROFILE_CATEGORIES`） */
   toolProfile?: string[];
+  /** 2026-12-25：会话分区标签（用户自定义分组） */
+  section?: string;
   /** PR-3（2026-10-23）：会话级审批模式（`auto-local` = 只读 + 工作区内本地写自动执行） */
   approvalMode?: 'ask' | 'auto-local';
   /** 2026-12-19（P0 默认安全）：会话级沙箱权限位（三档 preset 写入；缺省 ⇒ 跟随全局配置） */
@@ -151,6 +155,7 @@ export class SessionMetadata implements SessionMetadata {
         ? { toolProfile: this.toolProfile }
         : {}),
       ...(this.pinned !== undefined ? { pinned: this.pinned } : {}),
+      ...(this.section ? { section: this.section } : {}),
       ...(this.tokenUsage ? { tokenUsage: this.tokenUsage } : {}),
       ...(this.sessionSource ? { sessionSource: this.sessionSource } : {}),
     };
@@ -182,6 +187,9 @@ export class SessionMetadata implements SessionMetadata {
       meta.toolProfile = data.toolProfile.filter(
         (t: unknown): t is string => typeof t === 'string'
       );
+    }
+    if (typeof data.section === 'string' && data.section.trim().length > 0) {
+      meta.section = data.section.trim().slice(0, 40);
     }
     return meta;
   }

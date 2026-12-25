@@ -34,6 +34,8 @@ interface SessionListItemProps {
     crashRecovery?: string;
     statusReconcile?: string;
     hasUnread?: boolean;
+    /** 2026-12-25：会话分区标签（源：metadata.section 展平） */
+    section?: string;
   };
   isActive: boolean;
   isEditing: boolean;
@@ -320,6 +322,14 @@ function SessionListItem({
             </div>
             <div className="text-xs text-gray-400 dark:text-gray-500 truncate">
               {/* 2026-12-07：Web 是桌面端默认来源，逐行展示只是噪音；仅跨渠道来源保留 */}
+              {session.section ? (
+                <span
+                  className="font-medium text-blue-500/80 dark:text-blue-400/80 mr-1"
+                  title={`分区：${session.section}`}
+                >
+                  #{session.section}
+                </span>
+              ) : null}
               {shouldShowSourceLabel(session.source) ? (
                 <span className="font-medium text-gray-400 dark:text-gray-500 mr-1">
                   {getSourceLabel(session.source)}

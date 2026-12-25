@@ -498,6 +498,8 @@ describe('视觉能力域边界（R49）', () => {
     expect(modal).toContain('downloadVisionText');
     expect(modal).toContain('batchCopyAll');
     expect(modal).toContain('batchExport');
+    expect(modal).toContain('batchExportJson');
+    expect(modal).toContain('vision-batch-results.json');
     expect(modal).toContain('handleCopyAll');
   });
 

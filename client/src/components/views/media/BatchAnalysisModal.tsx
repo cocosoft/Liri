@@ -101,6 +101,17 @@ export default function BatchAnalysisModal({
                   {t("media.batchExport")}
                 </button>
                 <button
+                  onClick={() =>
+                    downloadVisionText(
+                      "vision-batch-results.json",
+                      JSON.stringify(entries, null, 2),
+                    )
+                  }
+                  className="text-xs text-gray-400 hover:text-blue-500 bg-transparent border-0 cursor-pointer"
+                >
+                  {t("media.batchExportJson")}
+                </button>
+                <button
                   onClick={handleCopyAll}
                   className="text-xs text-gray-400 hover:text-blue-500 bg-transparent border-0 cursor-pointer"
                 >

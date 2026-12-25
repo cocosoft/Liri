@@ -4,7 +4,7 @@
   "generatedBy": "app/scripts/export-tool-params.ts",
   "counts": {
     "tools": 82,
-    "params": 440
+    "params": 442
   },
   "params": {
     "agent.allowedTools": "逗号分隔的工具名，表示子代理允许使用哪些工具。若为空，则所有工具均可用。",
@@ -271,17 +271,19 @@
     "music.outputPath": "Path for the output audio file",
     "music.startTime": "Start time in seconds for trim action",
     "music.volume": "Volume multiplier (e.g., 0.5 halves volume, 2.0 doubles) for volume action",
-    "notebook.action": "操作类型：create, open, save, addCodeCell, addMarkdownCell, executeCell, executeAllCells, export, list, delete",
+    "notebook.action": "操作类型：create, open, save, addCodeCell, addMarkdownCell, executeCell, executeAllCells, export, list, delete, search",
     "notebook.cellId": "单元格ID",
     "notebook.cell_index": "单元格索引（兼容 NotebookEditTool 接口）",
     "notebook.code": "代码内容",
     "notebook.content": "Markdown内容",
     "notebook.format": "导出格式：html, pdf, markdown",
     "notebook.language": "编程语言",
+    "notebook.limit": "搜索返回条数上限（search 操作可选，默认 20，最大 50）",
     "notebook.name": "Notebook名称（create 操作必填）",
     "notebook.notebookId": "Notebook ID",
     "notebook.notebook_path": "Notebook 文件路径（open/save 操作使用，兼容 NotebookEditTool 接口）",
     "notebook.path": "Notebook路径（与 notebook_path 同义）",
+    "notebook.query": "搜索关键词（search 操作必填，命中笔记标题/正文）",
     "pdf.action": "Action: generate (create PDF). Reading an existing PDF is NOT supported here (extract/info are not available in this build) — use media_pdf_extract or file_read instead.",
     "pdf.content": "Text content to include in the PDF. Use only for small bodies. For large/existing documents prefer content_file path instead.",
     "pdf.content_file": "Local file path (md/html/txt/docx etc.) to use as PDF content source. Strongly preferred over the content parameter for any non-trivial document — 0 output tokens, no truncation risk.",

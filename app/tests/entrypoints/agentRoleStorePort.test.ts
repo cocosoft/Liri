@@ -9,8 +9,9 @@ import {
 } from '@openliri/tool-agent/AgentTool/agentRolePort';
 import { registerAgentRoleStorePort } from '../../src/entrypoints/agentRoleStorePort';
 
-afterEach(() => {
-  registerAgentRoleStoreProvider(undefined);
+afterEach(async () => {
+  // 还原 preload 注册的生产映射，避免顺序污染后续 AgentTool 测试
+  await registerAgentRoleStorePort();
 });
 
 describe('registerAgentRoleStorePort', () => {

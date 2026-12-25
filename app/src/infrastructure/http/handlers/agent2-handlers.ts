@@ -24,6 +24,7 @@ import type { HandlerCtx } from './handler-utils';
 import { sendApiError } from './handler-utils';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import { handleError } from '@openliri/infra/error';
+import { mapAgentTaskState } from './agent1-handlers';
 
 /**
  * 任务消息**可选能力探测**（duck typing，替代原 `as any`）。
@@ -62,6 +63,94 @@ export async function handleCancelAgentTask(
     const success = coordinator.stopTask(taskId);
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ success, taskId }));
+  } catch (err) {
+    await handleError(err, { module: 'infra:http', action: 'handler_error' });
+    if (!res.headersSent) {
+      try {
+        sendApiError(res, {
+          status: 500,
+          code: 'internal_error',
+          message: 'Internal server error',
+        });
+      } catch (err) {
+        handleError(err, {
+          module: 'infrastructure:http:handlers:agent2-handlers',
+          action: 'responseAlreadyEnded',
+        });
+      } /* res可能已结束, 忽略 */
+    }
+  }
+}
+
+export async function handleUpdateAgentTask(
+  ctx: HandlerCtx,
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  taskId: string
+): Promise<void> {
+  try {
+    const body = await ctx.readRequestBody(req);
+    const params = body ? JSON.parse(body) : {};
+    const patch: { description?: string; metadata?: Record<string, unknown> } =
+      {};
+    if (typeof params.description === 'string') {
+      patch.description = params.description;
+    } else if (typeof params.name === 'string') {
+      patch.description = params.name;
+    }
+    if (params.metadata && typeof params.metadata === 'object') {
+      patch.metadata = params.metadata as Record<string, unknown>;
+    }
+    const taskOps = await getCoreAPI().getTaskOpsPort();
+    const updated = await taskOps.updateAgentTask?.(taskId, patch);
+    if (!updated) {
+      sendApiError(res, {
+        status: 404,
+        code: 'not_found',
+        message: 'Task not found',
+      });
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(mapAgentTaskState(updated)));
+  } catch (err) {
+    await handleError(err, { module: 'infra:http', action: 'handler_error' });
+    if (!res.headersSent) {
+      try {
+        sendApiError(res, {
+          status: 500,
+          code: 'internal_error',
+          message: 'Internal server error',
+        });
+      } catch (err) {
+        handleError(err, {
+          module: 'infrastructure:http:handlers:agent2-handlers',
+          action: 'responseAlreadyEnded',
+        });
+      } /* res可能已结束, 忽略 */
+    }
+  }
+}
+
+export async function handleDeleteAgentTask(
+  ctx: HandlerCtx,
+  _req: http.IncomingMessage,
+  res: http.ServerResponse,
+  taskId: string
+): Promise<void> {
+  try {
+    const taskOps = await getCoreAPI().getTaskOpsPort();
+    const deleted = await taskOps.deleteAgentTask?.(taskId);
+    if (!deleted) {
+      sendApiError(res, {
+        status: 404,
+        code: 'not_found',
+        message: 'Task not found',
+      });
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ success: true, taskId }));
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {

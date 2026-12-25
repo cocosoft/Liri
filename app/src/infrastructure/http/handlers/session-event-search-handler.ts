@@ -11,10 +11,12 @@ import { getSessionProjectionPersistentCache } from './session-log-projection-ca
 import type { HandlerCtx } from './handler-utils';
 import { sendBadRequest, sendNotFound } from './session-handlers-utils';
 import { sendJsonPayload } from './jsonResponse';
+import { REQUEST_URL_PARSE_BASE } from '@openliri/kernel';
 
 const logger = getLogger('infra:http:session-event-search');
 const VALID_KINDS = new Set(['message', 'tool']);
-const searchIndexCache = new SessionLogProjectionCache<SessionEventLogSearchIndex>(32);
+const searchIndexCache =
+  new SessionLogProjectionCache<SessionEventLogSearchIndex>(32);
 
 /**
  * GET /v1/sessions/:id/events/search?q=&types=&kinds=&limit=&cursor=
@@ -27,10 +29,7 @@ export async function handleSearchSessionEvents(
   sessionId: string
 ): Promise<void> {
   try {
-    const url = new URL(
-      req.url ?? '/',
-      `http://${req.headers.host || 'localhost'}`
-    );
+    const url = new URL(req.url ?? '/', REQUEST_URL_PARSE_BASE);
     const q = (url.searchParams.get('q') ?? '').trim();
     if (!q) {
       sendBadRequest(res, '缺少搜索关键词 q');
@@ -59,7 +58,10 @@ export async function handleSearchSessionEvents(
     }
     const typesRaw = url.searchParams.get('types');
     const types = typesRaw
-      ? typesRaw.split(',').map((t) => t.trim()).filter(Boolean)
+      ? typesRaw
+          .split(',')
+          .map((t) => t.trim())
+          .filter(Boolean)
       : undefined;
     const cursor = url.searchParams.get('cursor') ?? undefined;
     const coreAPI = getCoreAPI();
@@ -76,9 +78,8 @@ export async function handleSearchSessionEvents(
       lastSeq: observation?.observation.lastSeq ?? 0,
       eventCount: observation?.observation.eventCount ?? 0,
     };
-    const persistentSearchCache = getSessionProjectionPersistentCache<
-      SessionEventLogSearchIndexSnapshot
-    >();
+    const persistentSearchCache =
+      getSessionProjectionPersistentCache<SessionEventLogSearchIndexSnapshot>();
     let index = searchIndexCache.get('event-search', identity);
     if (!index) {
       const snapshot = await persistentSearchCache.get(
@@ -99,8 +100,7 @@ export async function handleSearchSessionEvents(
       const fullIdentity = {
         sessionId,
         generation,
-        lastSeq:
-          events.length > 0 ? events[events.length - 1].seq : 0,
+        lastSeq: events.length > 0 ? events[events.length - 1].seq : 0,
         eventCount: events.length,
       };
       index = searchIndexCache.getOrCompute(

@@ -24,7 +24,7 @@ npm install -g bun
 ## 安装项目依赖
 
 ```powershell
-cd backend
+cd app
 bun install
 ```
 

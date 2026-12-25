@@ -23,7 +23,7 @@ curl -fsSL https://bun.sh/install | sudo bash
 ## 安装项目依赖
 
 ```bash
-cd backend
+cd app
 bun install
 ```
 

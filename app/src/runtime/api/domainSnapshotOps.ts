@@ -930,6 +930,34 @@ export class DomainSnapshotOps {
         (await taskStore()).getTaskState(taskId),
       queryTaskAuditLogs: async (taskId: string) =>
         (await taskStore()).queryAuditLogs(taskId),
+      updateAgentTask: async (taskId, patch) => {
+        const store = await taskStore();
+        const existing = await store.getTaskState(taskId);
+        if (!existing) return null;
+        const next = {
+          ...existing,
+          ...(patch.description !== undefined
+            ? { description: patch.description }
+            : {}),
+          ...(patch.metadata !== undefined
+            ? {
+                metadata: {
+                  ...((existing.metadata as Record<string, unknown>) ?? {}),
+                  ...patch.metadata,
+                },
+              }
+            : {}),
+        };
+        await store.saveTaskState(next as never);
+        return next as never;
+      },
+      deleteAgentTask: async (taskId) => {
+        const store = await taskStore();
+        const existing = await store.getTaskState(taskId);
+        if (!existing) return false;
+        await store.deleteTaskState(taskId);
+        return true;
+      },
 
       // ---- 看板卡片 ----
       listKanbanCards: async () => (await taskStore()).loadKanbanCards(),

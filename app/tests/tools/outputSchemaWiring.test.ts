@@ -29,12 +29,10 @@ describe('outputSchema 校验接线（G5）', () => {
   it('纯函数位于 infra（执行入口不 import 重依赖，LRO 也不直连 @modules/tools）', () => {
     const registry = read('../../../packages/tool/src/tool/ToolRegistry.ts');
     const lro = read('../../src/tasks/lro/stepExecution.ts');
-    expect(registry).toContain(
-      "from '@openliri/infra/utils/toolContract/outputSchemaValidation'"
-    );
-    expect(lro).toContain(
-      "from '@openliri/infra/utils/toolContract/outputSchemaValidation'"
-    );
+    const infraImport =
+      /from ["']@openliri\/infra\/utils\/toolContract\/outputSchemaValidation["']/;
+    expect(registry).toMatch(infraImport);
+    expect(lro).toMatch(infraImport);
     expect(registry).not.toContain("from './ToolExecutor'");
   });
 });

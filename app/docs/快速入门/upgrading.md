@@ -4,7 +4,7 @@
 
 ```bash
 # 查看版本信息
-bun run src/index.ts --version
+bun run src/main.ts --version
 
 # 查看 package.json 中的版本
 cat package.json | grep version

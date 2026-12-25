@@ -9,8 +9,8 @@ Liri 是一个基于 AI 的智能助手应用，提供交互式命令行界面�
 ### 安装
 
 ```bash
-# 进入项目目录
-cd e:\PY\CODES\Liri\backend
+# 进入应用目录
+cd app
 
 # 安装依赖
 bun install
@@ -26,7 +26,7 @@ bun run dev
 bun run start
 
 # 方式3：直接运行
-bun --bun run src/index.ts
+bun run src/main.ts
 ```
 
 启动后会进入交互式 REPL 模式：

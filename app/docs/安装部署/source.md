@@ -30,7 +30,7 @@ cargo test
 ## 构建应用
 
 ```bash
-cd backend
+cd app
 
 # 安装依赖
 bun install

@@ -81,7 +81,10 @@ test.describe("会话消息过程块懒加载 E2E", () => {
     await expect(button).toBeVisible({ timeout: 20_000 });
 
     const readRemaining = async (): Promise<number | null> => {
-      const text = (await button.textContent()) ?? "";
+      // 回补完成后剩余归零，按钮会被组件移除 —— 此时视为剩余 0 块
+      if ((await button.count()) === 0) return 0;
+      const text =
+        (await button.textContent({ timeout: 2000 }).catch(() => "")) ?? "";
       const match = text.match(/剩余\s*(\d+)\s*块/);
       return match ? Number(match[1]) : null;
     };
@@ -99,11 +102,11 @@ test.describe("会话消息过程块懒加载 E2E", () => {
 
     await expect
       .poll(async () => {
-        const after = await readRemaining();
         if (before === null) {
           // i18n 文案未带数字时，以按钮状态变化/消失作为回补成功信号
-          return (await button.count()) === 0 || !(await button.isVisible()) ? 0 : 1;
+          return (await button.count()) === 0 || !(await button.isVisible()) ? 1 : 0;
         }
+        const after = await readRemaining();
         return after === null ? 0 : before - after;
       })
       .toBeGreaterThan(0);

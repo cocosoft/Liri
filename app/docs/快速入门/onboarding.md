@@ -42,7 +42,7 @@ Agent 是 Liri 的核心 AI 实体，负责理解用户意图、调用工具、�
 ### 第一步：启动
 
 ```bash
-cd backend
+cd app
 bun run dev
 ```
 
@@ -84,7 +84,7 @@ bun run dev
 
 ```bash
 /skill debug "Error: Connection refused"
-/skill review src/index.ts
+/skill review src/main.ts
 ```
 
 ---
@@ -168,7 +168,7 @@ Liri 支持多种启动方式：
 | `bun run dev` | 开发模式（热重载） | 开发调试 |
 | `bun run start` | 生产运行 | 正式使用 |
 | `bun run memory` | 内存管理 CLI | 管理技能和工具 |
-| `bun run src/index.ts` | 直接运行 | 快速启动 |
+| `bun run src/main.ts` | 直接运行 | 快速启动 |
 
 ---
 

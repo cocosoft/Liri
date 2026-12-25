@@ -1235,6 +1235,38 @@ describe('笔记并发/快照/回收站（Task 3）', () => {
     expect(existsSync(otherPath)).toBe(true);
   });
 
+  it('审计日志超过大小上限自动轮转并保留最近条目', async () => {
+    const dataDir = join(root, 'data');
+    mkdirSync(dataDir, { recursive: true });
+    const auditPath = join(dataDir, 'notes-audit.log');
+    const lines = Array.from({ length: 15000 }, (_, i) =>
+      JSON.stringify({
+        timestamp: i,
+        action: 'update',
+        target: { title: `old-${i}` },
+        result: 'success',
+      })
+    );
+    writeFileSync(auditPath, `${lines.join('\n')}\n`, 'utf8');
+
+    const createResult = createRes();
+    await handlers.handleCreateNotebook(
+      createReq('POST', '/v1/notebooks', {
+        title: '轮转测试笔记',
+        content: 'rotate',
+      }),
+      createResult.res
+    );
+    expect(createResult.read().status).toBe(200);
+    const afterLines = readFileSync(auditPath, 'utf8')
+      .split('\n')
+      .filter((line) => line.trim().length > 0);
+    expect(afterLines.length).toBeLessThan(5000);
+    expect(afterLines.some((line) => line.includes('轮转测试笔记'))).toBe(true);
+    expect(afterLines.some((line) => line.includes('old-0"'))).toBe(false);
+    expect(afterLines.some((line) => line.includes('old-14999'))).toBe(true);
+  });
+
   it('外部修改 .ipynb 后 GET 能读到最新内容与新 revision', async () => {
     const note = await createNote('外部修改', 'initial');
     expect(note.path).toBeTruthy();

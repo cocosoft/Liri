@@ -42,7 +42,6 @@ import type { LiriEventType } from '@modules/session/types/events';
 import type { SessionWorkspaceInfo } from '@modules/runtime/api/CoreAPI';
 import {
   deriveSessionLogStats,
-  deriveSessionStats,
   SessionLogProjectionCache,
   getYieldRegistry,
   replayTimelineUntil,

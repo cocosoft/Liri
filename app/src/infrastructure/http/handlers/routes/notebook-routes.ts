@@ -7,6 +7,7 @@ import {
   handleCreateNotebook,
   handleDeleteNotebook,
   handleGetNotebook,
+  handleGetNotebookSettings,
   handleListNotebooks,
   handleListNoteAudit,
   handleListNotebookStats,
@@ -20,6 +21,7 @@ import {
   handleRestoreSnapshot,
   handleSearchNotebooks,
   handleUpdateNotebook,
+  handleUpdateNotebookSettings,
 } from '../notebook-handlers';
 
 export async function dispatchNotebookRoutes(
@@ -45,6 +47,14 @@ export async function dispatchNotebookRoutes(
   }
   if (method === 'POST' && url === '/v1/notebooks/batch-delete') {
     await handleBatchDeleteNotebooks(req, res);
+    return true;
+  }
+  if (method === 'GET' && url === '/v1/notebooks/settings') {
+    await handleGetNotebookSettings(req, res);
+    return true;
+  }
+  if (method === 'PUT' && url === '/v1/notebooks/settings') {
+    await handleUpdateNotebookSettings(req, res);
     return true;
   }
   if (method === 'GET' && url === '/v1/notebooks/stats') {

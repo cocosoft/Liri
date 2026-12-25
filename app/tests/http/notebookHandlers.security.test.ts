@@ -7,7 +7,7 @@
  * - open-md 外部路径登记短期授权：授权内可读写，过期后拒绝
  * - 篡改签名、非 .md、缺失文件、符号链接逃逸均被拒绝
  */
-import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
+import { describe, it, expect, beforeAll, afterAll, spyOn } from 'bun:test';
 import type http from 'http';
 import {
   mkdtempSync,
@@ -25,6 +25,7 @@ import {
   setUserDataDirOverride,
 } from '@openliri/infra/environment';
 import { notebookManager } from '@openliri/tool-code';
+import { getConfigManager } from '@openliri/infra/config';
 
 type Handlers =
   typeof import('../../src/infrastructure/http/handlers/notebook-handlers');
@@ -1449,6 +1450,74 @@ describe('笔记并发/快照/回收站（Task 3）', () => {
     expect((get2.read().body.notebook as { content: string }).content).toBe(
       '# v2 with longer content'
     );
+  });
+
+  it('自动沉淀设置：读取/更新配置项并校验非法值', async () => {
+    const manager = getConfigManager();
+    const getSpy = spyOn(manager, 'getValue').mockImplementation(((
+      key: string,
+      def?: unknown
+    ) => {
+      if (key === 'notes.autoCapture.enabled') return true;
+      if (key === 'notes.autoCapture.useLlm') return false;
+      if (key === 'notes.autoCapture.maxNotes') return 30;
+      return def;
+    }) as never);
+    const setSpy = spyOn(manager, 'setConfigValue').mockImplementation(
+      (() => undefined) as never
+    );
+    try {
+      const getRes = createRes();
+      await handlers.handleGetNotebookSettings(
+        createReq('GET', '/v1/notebooks/settings'),
+        getRes.res
+      );
+      const got = getRes.read();
+      expect(got.status).toBe(200);
+      expect(got.body.settings).toEqual({
+        autoCapture: { enabled: true, useLlm: false, maxNotes: 30 },
+      });
+
+      const putRes = createRes();
+      await handlers.handleUpdateNotebookSettings(
+        createReq('PUT', '/v1/notebooks/settings', {
+          autoCapture: { enabled: false, useLlm: true, maxNotes: 20 },
+        }),
+        putRes.res
+      );
+      expect(putRes.read().status).toBe(200);
+      expect(setSpy).toHaveBeenCalledWith('notes.autoCapture.enabled', false);
+      expect(setSpy).toHaveBeenCalledWith('notes.autoCapture.useLlm', true);
+      expect(setSpy).toHaveBeenCalledWith('notes.autoCapture.maxNotes', 20);
+
+      const badRange = createRes();
+      await handlers.handleUpdateNotebookSettings(
+        createReq('PUT', '/v1/notebooks/settings', {
+          autoCapture: { maxNotes: 0 },
+        }),
+        badRange.res
+      );
+      expect(badRange.read().status).toBe(400);
+
+      const badType = createRes();
+      await handlers.handleUpdateNotebookSettings(
+        createReq('PUT', '/v1/notebooks/settings', {
+          autoCapture: { enabled: 'yes' },
+        }),
+        badType.res
+      );
+      expect(badType.read().status).toBe(400);
+
+      const missing = createRes();
+      await handlers.handleUpdateNotebookSettings(
+        createReq('PUT', '/v1/notebooks/settings', {}),
+        missing.res
+      );
+      expect(missing.read().status).toBe(400);
+    } finally {
+      getSpy.mockRestore();
+      setSpy.mockRestore();
+    }
   });
 
   it('外部修改 .ipynb 后 GET 能读到最新内容与新 revision', async () => {

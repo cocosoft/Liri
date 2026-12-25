@@ -15,6 +15,8 @@ const mocks = vi.hoisted(() => ({
   listTrash: vi.fn(),
   restoreTrash: vi.fn(),
   purgeTrash: vi.fn(),
+  getSettings: vi.fn(),
+  updateSettings: vi.fn(),
   renameNote: vi.fn(),
   moveNote: vi.fn(),
 }));
@@ -188,6 +190,35 @@ describe("NotesPage", () => {
       ).not.toBeInTheDocument();
     });
     expect(screen.getByTestId("notebook-note-note-2")).toBeInTheDocument();
+  });
+
+  it("打开自动沉淀设置并保存", async () => {
+    mocks.getSettings.mockResolvedValue({
+      autoCapture: { enabled: false, useLlm: false, maxNotes: 50 },
+    });
+    mocks.updateSettings.mockImplementation(async (params) => ({
+      autoCapture: { enabled: false, useLlm: false, maxNotes: 50, ...params },
+    }));
+    render(<NotesPage />);
+    await waitFor(() => {
+      expect(screen.getByTestId("notebook-note-note-1")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId("notes-settings-open"));
+    await waitFor(() => {
+      expect(screen.getByTestId("notes-settings-enabled")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId("notes-settings-enabled"));
+    fireEvent.change(screen.getByTestId("notes-settings-maxnotes"), {
+      target: { value: "30" },
+    });
+    fireEvent.click(screen.getByTestId("notes-settings-save"));
+    await waitFor(() => {
+      expect(mocks.updateSettings).toHaveBeenCalledWith({
+        enabled: true,
+        useLlm: false,
+        maxNotes: 30,
+      });
+    });
   });
 
   it("409 冲突展示横幅，点击加载服务器版本恢复服务端内容", async () => {

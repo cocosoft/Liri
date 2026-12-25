@@ -91,11 +91,22 @@ describe('upgrade-format 维护命令', () => {
       JSON.parse(readFileSync(join(sessionDir, 'format.json'), 'utf8'))
     ).toEqual({ generation: 1 });
 
+    await expect(
+      runSessionKernelMaintenance({
+        command: 'upgrade-format',
+        legacySessionsDir: legacyDir,
+        kernelSessionsDir: kernelDir,
+        execute: true,
+      })
+    ).rejects.toThrow(/高于当前生产默认代/);
+    expect(existsSync(join(sessionDir, 'events.v2.jsonl'))).toBe(false);
+
     const exec = await runSessionKernelMaintenance({
       command: 'upgrade-format',
       legacySessionsDir: legacyDir,
       kernelSessionsDir: kernelDir,
       execute: true,
+      allowTargetAheadOfDefault: true,
     });
     if (exec.command !== 'upgrade-format') throw new Error('unexpected');
     expect(exec.upgradeFormat.dryRun).toBe(false);
@@ -118,6 +129,7 @@ describe('upgrade-format 维护命令', () => {
       kernelSessionsDir: kernelDir,
       sessionId: 's-upgrade',
       execute: true,
+      allowTargetAheadOfDefault: true,
     });
     if (repeated.command !== 'upgrade-format') throw new Error('unexpected');
     expect(repeated.upgradeFormat.sessions[0].action).toBe('already-current');

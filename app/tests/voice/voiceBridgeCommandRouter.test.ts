@@ -67,6 +67,29 @@ describe('VoiceServiceBridge command router wiring', () => {
     expect(calls).toEqual([{ name: 'web_search', input: { query: 'dogs' } }]);
   });
 
+  it('启用唤醒门控时，无唤醒词的 help 不触发命令', async () => {
+    setVoiceToolManagerProvider(null);
+    const bridge = new VoiceServiceBridge({
+      wake: { triggers: ['你好'] },
+    });
+
+    const result = await bridge.routeTranscript('help');
+    expect(result.matched).toBe(false);
+    expect(result.matchedRule).toBeNull();
+  });
+
+  it('wakeDetectionEnabled=false 时允许无唤醒词直接匹配命令', async () => {
+    setVoiceToolManagerProvider(null);
+    const bridge = new VoiceServiceBridge({
+      wake: { triggers: ['你好'] },
+      commandRouter: { wakeDetectionEnabled: false },
+    });
+
+    const result = await bridge.routeTranscript('help');
+    expect(result.matched).toBe(true);
+    expect(result.output).toContain('help');
+  });
+
   it('注入运行期工具端口后 checkWakeWord 会执行 tool_exec 规则', async () => {
     const calls: Array<{ name: string; input: Record<string, unknown> }> = [];
     setVoiceToolManagerProvider(() => ({

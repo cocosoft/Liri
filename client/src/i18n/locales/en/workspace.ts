@@ -1168,6 +1168,10 @@ const enWorkspace = {
     trashEmpty: "Recycle bin is empty",
     trashRestore: "Restore",
     trashRestored: "Restored from recycle bin",
+    clearTrash: "Empty recycle bin",
+    confirmClearTrash:
+      "Permanently delete all items in the recycle bin? This cannot be undone.",
+    trashCleared: "Recycle bin emptied",
     scopeAll: "All scopes",
     scopeUser: "User",
     scopeWorkspace: "Workspace",

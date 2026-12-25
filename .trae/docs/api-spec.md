@@ -470,6 +470,8 @@ body `{ objective?: string（trim 非空）, tokenBudget?: number（正有限数
 | POST | `/v1/notebooks/{id}/snapshots/{snapshotId}/restore` | ✅ **2026-12-25 新增** | 无前端调用方（恢复前先为当前版本写快照） |
 | GET | `/v1/notebooks/trash` | ✅ **2026-12-25 新增** | 无前端调用方（返回 `{trash:[{trashId,format,title,originalPath,deletedAt}]}`） |
 | POST | `/v1/notebooks/trash/restore` | ✅ **2026-12-25 新增** | 无前端调用方（body `{trashId}`；原路径已存在返回 409） |
+| DELETE | `/v1/notebooks/trash` | ✅ **2026-12-25 新增** | `notebookService.purgeTrash`（清空回收站，返回 `{success,purged}`） |
+| DELETE | `/v1/notebooks/trash/{trashId}` | ✅ **2026-12-25 新增** | `notebookService.purgeTrash(id)`（永久删除单条回收站条目） |
 
 > 安全边界（2026-12-25）：Markdown 笔记 id 为 `md:<base64url(realpath)>.<hmac>`（进程级密钥签名，不可伪造）；仅允许数据目录 `notebooks`、输出目录 `notebooks`、知识库根及 `open-md` 登记的短期外部授权；路径经 `realpath` 包含校验，拒绝符号链接逃逸；错误状态由结构化错误类映射（400/403/404/409），不再匹配错误文案。
 >

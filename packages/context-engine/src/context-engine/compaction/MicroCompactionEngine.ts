@@ -68,7 +68,9 @@ function resolveToolResultPruneBudget(options: ToolResultPruneOptions = {}): {
     !Number.isInteger(tailChars) ||
     tailChars < 0
   ) {
-    throw new Error('invalid tool result prune budget: expect positive integers');
+    throw new Error(
+      'invalid tool result prune budget: expect positive integers'
+    );
   }
   const markerChars = Array.from(TOOL_RESULT_PRUNE_MARKER).length;
   if (headChars + tailChars + markerChars > thresholdChars) {

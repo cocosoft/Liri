@@ -92,9 +92,9 @@ describe('全日志结构化事件搜索', () => {
       [5, 'log-only'],
     ]);
     expect(
-      index.searchEvents('alpha', { surfaces: ['current', 'log-only'] }).hits.map(
-        (h) => h.seq
-      )
+      index
+        .searchEvents('alpha', { surfaces: ['current', 'log-only'] })
+        .hits.map((h) => h.seq)
     ).toEqual([4, 5]);
 
     const snapshot = index.toSnapshot();
@@ -102,9 +102,11 @@ describe('全日志结构化事件搜索', () => {
     const restored = SessionEventLogSearchIndex.fromSnapshot(snapshot);
     expect(restored).not.toBeNull();
     expect(
-      restored!.searchEvents('alpha', {
-        surfaces: ['current', 'shadowed', 'log-only'],
-      }).hits.map((h) => [h.seq, h.surface])
+      restored!
+        .searchEvents('alpha', {
+          surfaces: ['current', 'shadowed', 'log-only'],
+        })
+        .hits.map((h) => [h.seq, h.surface])
     ).toEqual([
       [1, 'shadowed'],
       [2, 'shadowed'],

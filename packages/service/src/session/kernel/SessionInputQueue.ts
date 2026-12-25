@@ -65,6 +65,13 @@ export function deriveSessionInputQueue(
     const inputId = typeof data.inputId === 'string' ? data.inputId : '';
     const statusRaw = typeof data.status === 'string' ? data.status : '';
     if (!inputId || !VALID_STATUSES.has(statusRaw)) continue;
+    // 2026-12-26：工作目录模型通知走 durable steering，但不属于用户输入队列
+    if (
+      data.source === 'workspace' ||
+      inputId.startsWith('workspace_notice_')
+    ) {
+      continue;
+    }
     const status = statusRaw as SessionInputStatus;
     const operation =
       typeof data.operation === 'string' &&

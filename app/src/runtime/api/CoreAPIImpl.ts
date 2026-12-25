@@ -1004,6 +1004,47 @@ export class CoreAPIImpl implements CoreAPI {
     await this.sessionAgentOps.updateSessionMeta(sessionId, { workspacePath });
     const workspace =
       (await this.getSessionWorkspaceInfo(sessionId)) ?? targetWorkspace;
+    // 2026-12-26（DSH working-directory）：目录变更成功后追加 durable steering
+    // 模型可见通知（source='workspace'）；失败不回滚目录变更，仅记录告警。
+    try {
+      const now = Date.now();
+      const noticeText =
+        workspacePath === null
+          ? `[工作目录] 已清除会话覆盖，当前生效目录：${workspace.effectiveCwd}`
+          : `[工作目录] 已切换为：${workspace.effectiveCwd}`;
+      const noticeId = `workspace_notice_${now}_${Math.random().toString(36).slice(2, 8)}`;
+      await chat.appendStreamEvent(sessionId, {
+        type: 'context/steering',
+        schemaVersion: 1,
+        seq: 0,
+        time: now,
+        sessionId,
+        data: {
+          message: noticeText,
+          text: noticeText,
+          source: 'workspace',
+          inputId: noticeId,
+          status: 'queued',
+          createdAt: now,
+        },
+      } as LiriEvent);
+      const barrier = (
+        chat as unknown as {
+          ensureDurabilityBarrier?: (
+            sid: string,
+            boundary: string
+          ) => Promise<void>;
+        }
+      ).ensureDurabilityBarrier;
+      if (typeof barrier === 'function') {
+        await barrier.call(chat, sessionId, 'before_next_step');
+      }
+    } catch (err) {
+      logger.warn('工作目录模型通知写入失败（目录变更已生效）', {
+        sessionId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
     return { ok: true, workspace };
   }
 

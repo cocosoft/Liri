@@ -47,7 +47,9 @@ export type SteeringSource =
   /** 循环守卫（探索预算 / 探索疲劳 / 收敛窗口 / 工具结果后处理） */
   | "loop-guard"
   /** 未归类（如构造期 `steeringMessages` 初始注入） */
-  | "other";
+  | "other"
+  /** 工作目录变更的模型可见通知（2026-12-26，DSH working-directory 对齐） */
+  | "workspace";
 
 /**
  * 一次 LLM 请求尝试的**结局归因**（`request/end.outcome` 的单一事实源）。

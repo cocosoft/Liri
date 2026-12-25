@@ -495,9 +495,7 @@ export class VoiceService {
     const method = deps.method as RecordingMethod;
     const started = await this.recorder.startStream(
       method,
-      deps.method === 'ffmpeg' || deps.method === 'powershell'
-        ? onData
-        : wrappedOnData,
+      wrappedOnData,
       () => {
         this.isRecording = false;
         this.emit('stop');

@@ -1177,6 +1177,10 @@ const enWorkspace = {
     rename: "Rename",
     renamePrompt: "Enter a new note title (renames the Markdown file)",
     renamed: "Note renamed",
+    move: "Move",
+    movePrompt:
+      "Enter target folder (relative to notes root, e.g. work/project; empty for root)",
+    moved: "Note moved",
     selectNote: "Select note",
     selectedCount: "{{count}} selected",
     batchDelete: "Delete selected",

@@ -1163,6 +1163,78 @@ describe('笔记并发/快照/回收站（Task 3）', () => {
     expect(badRes.read().status).toBe(400);
   });
 
+  it('Markdown 移动到文件夹：同根目录内建子目录移动，拒绝穿越与目标冲突', async () => {
+    const notesDir = join(root, 'data', 'notebooks');
+    mkdirSync(notesDir, { recursive: true });
+    const srcPath = join(notesDir, 'move-src.md');
+    writeFileSync(srcPath, '# move me', 'utf8');
+    const listRes = createRes();
+    await handlers.handleListNotebooks(
+      createReq('GET', '/v1/notebooks'),
+      listRes.res
+    );
+    const summary = (
+      (listRes.read().body.notebooks ?? []) as Array<{
+        id: string;
+        path?: string;
+      }>
+    ).find((n) => n.path === srcPath);
+    expect(summary).toBeDefined();
+
+    const moveRes = createRes();
+    await handlers.handleMoveNotebook(
+      createReq('POST', '/v1/notebooks/x/move', { folder: '子目录/项目' }),
+      moveRes.res,
+      summary!.id
+    );
+    const movedBody = moveRes.read();
+    expect(movedBody.status).toBe(200);
+    const moved = movedBody.body.notebook as {
+      id: string;
+      path: string;
+      content: string;
+    };
+    const targetPath = join(notesDir, '子目录', '项目', 'move-src.md');
+    expect(moved.path).toBe(targetPath);
+    expect(moved.content).toContain('# move me');
+    expect(existsSync(targetPath)).toBe(true);
+    expect(existsSync(srcPath)).toBe(false);
+
+    const badRes = createRes();
+    await handlers.handleMoveNotebook(
+      createReq('POST', '/v1/notebooks/x/move', { folder: '../escape' }),
+      badRes.res,
+      moved.id
+    );
+    expect(badRes.read().status).toBe(400);
+
+    // 目标文件名已存在 ⇒ 409
+    const otherPath = join(notesDir, 'move-src.md');
+    writeFileSync(otherPath, '# other', 'utf8');
+    const listRes2 = createRes();
+    await handlers.handleListNotebooks(
+      createReq('GET', '/v1/notebooks'),
+      listRes2.res
+    );
+    const other = (
+      (listRes2.read().body.notebooks ?? []) as Array<{
+        id: string;
+        path?: string;
+      }>
+    ).find((n) => n.path === otherPath);
+    expect(other).toBeDefined();
+    const conflictRes = createRes();
+    await handlers.handleMoveNotebook(
+      createReq('POST', '/v1/notebooks/x/move', {
+        folder: '子目录/项目',
+      }),
+      conflictRes.res,
+      other!.id
+    );
+    expect(conflictRes.read().status).toBe(409);
+    expect(existsSync(otherPath)).toBe(true);
+  });
+
   it('外部修改 .ipynb 后 GET 能读到最新内容与新 revision', async () => {
     const note = await createNote('外部修改', 'initial');
     expect(note.path).toBeTruthy();

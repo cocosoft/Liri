@@ -702,6 +702,13 @@ export abstract class ReActLoop<
   protected steeringQueue: SteeringEntry[] = [];
 
   /**
+   * 2026-12-25：持久化输入队列在 step 边界消费（默认无队列；子类接入事件读取后覆盖）。
+   */
+  protected async collectDurableSteering(): Promise<SteeringEntry[]> {
+    return [];
+  }
+
+  /**
    * run 级状态复位（A2/A3，2026-09-04）
    *
    * 上一条消息的"无进展/疲劳/探索"计数与签名窗口若不清除会污染下一条消息
@@ -1407,6 +1414,10 @@ export abstract class ReActLoop<
         }
 
         // --- Steering 注入（下沉自 TAORLoop 2026-09-01：骨架统一管理，reason 前生效） ---
+        const durableSteering = await this.collectDurableSteering();
+        if (durableSteering.length > 0) {
+          this.steeringQueue.unshift(...durableSteering);
+        }
         if (this.steeringQueue.length > 0) {
           const steering = this.steeringQueue.splice(0);
           await this.onSteering(steering);

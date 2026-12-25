@@ -780,6 +780,256 @@ export const sessionService = {
     );
   },
 
+  /** 2026-12-25：会话读取切面 opening 快照（observation + liveTurnSnapshot） */
+  getObservation: (sessionId: string): Promise<unknown> => {
+    return getOTelTracing().asyncWrap("services:session:observation", async () => {
+      const res = await apiHttp.get<unknown>(
+        ENDPOINTS.session.observation(sessionId),
+      );
+      if (!res.ok || !res.data) {
+        throw new Error(typeof res.error === "string" && res.error ? res.error : "获取会话 observation 失败");
+      }
+      return res.data;
+    });
+  },
+
+  /** 2026-12-25：全日志 turn outline */
+  getTurnOutline: (
+    sessionId: string,
+    limit?: number,
+  ): Promise<{
+    turns: Array<{
+      turnIndex: number;
+      turnId?: string;
+      startSeq: number;
+      endSeq: number | null;
+      status: "open" | "settled";
+      userPreview: string;
+      assistantPreview: string;
+    }>;
+    totalTurns: number;
+    lastSeq: number;
+    eventRevision: string;
+    hasMore?: boolean;
+  }> => {
+    return getOTelTracing().asyncWrap("services:session:turnOutline", async () => {
+      const params: Record<string, string> = {};
+      if (limit !== undefined) params.limit = String(limit);
+      const res = await apiHttp.get<{
+        turns: Array<{
+          turnIndex: number;
+          turnId?: string;
+          startSeq: number;
+          endSeq: number | null;
+          status: "open" | "settled";
+          userPreview: string;
+          assistantPreview: string;
+        }>;
+        totalTurns: number;
+        lastSeq: number;
+        eventRevision: string;
+        hasMore?: boolean;
+      }>(ENDPOINTS.session.turnOutline(sessionId), { params });
+      if (!res.ok || !res.data) {
+        throw new Error(typeof res.error === "string" && res.error ? res.error : "获取会话 turn outline 失败");
+      }
+      return res.data;
+    });
+  },
+
+  /** 2026-12-25：全日志结构化事件搜索 */
+  searchEvents: (
+    sessionId: string,
+    opts: {
+      q: string;
+      types?: string[];
+      kinds?: Array<"message" | "tool">;
+      limit?: number;
+      cursor?: string;
+    },
+  ): Promise<{
+    hits: Array<{
+      seq: number;
+      type: string;
+      time: number;
+      role?: string;
+      toolName?: string;
+      snippet: string;
+      score: number;
+    }>;
+    total: number;
+    nextCursor?: string;
+    eventRevision: string;
+  }> => {
+    return getOTelTracing().asyncWrap("services:session:searchEvents", async () => {
+      const params: Record<string, string> = { q: opts.q };
+      if (opts.types?.length) params.types = opts.types.join(",");
+      if (opts.kinds?.length) params.kinds = opts.kinds.join(",");
+      if (opts.limit !== undefined) params.limit = String(opts.limit);
+      if (opts.cursor) params.cursor = opts.cursor;
+      const res = await apiHttp.get<{
+        hits: Array<{
+          seq: number;
+          type: string;
+          time: number;
+          role?: string;
+          toolName?: string;
+          snippet: string;
+          score: number;
+        }>;
+        total: number;
+        nextCursor?: string;
+        eventRevision: string;
+      }>(ENDPOINTS.session.eventsSearch(sessionId), { params });
+      if (!res.ok || !res.data) {
+        throw new Error(typeof res.error === "string" && res.error ? res.error : "会话事件搜索失败");
+      }
+      return res.data;
+    });
+  },
+
+  /** 2026-12-25：会话读状态 */
+  getReadState: (
+    sessionId: string,
+  ): Promise<{
+    sessionId: string;
+    lastReadSeq: number;
+    lastReadAt?: number;
+    lastSeq: number;
+    hasUnread: boolean;
+  }> => {
+    return getOTelTracing().asyncWrap("services:session:readState", async () => {
+      const res = await apiHttp.get<{
+        sessionId: string;
+        lastReadSeq: number;
+        lastReadAt?: number;
+        lastSeq: number;
+        hasUnread: boolean;
+      }>(ENDPOINTS.session.readState(sessionId));
+      if (!res.ok || !res.data) {
+        throw new Error(typeof res.error === "string" && res.error ? res.error : "获取会话读状态失败");
+      }
+      return res.data;
+    });
+  },
+
+  markRead: (
+    sessionId: string,
+    lastReadSeq?: number,
+  ): Promise<{
+    sessionId: string;
+    lastReadSeq: number;
+    lastReadAt?: number;
+    lastSeq: number;
+    hasUnread: boolean;
+  }> => {
+    return getOTelTracing().asyncWrap("services:session:markRead", async () => {
+      const body: Record<string, unknown> = {};
+      if (lastReadSeq !== undefined) body.lastReadSeq = lastReadSeq;
+      const res = await apiHttp.post<{
+        sessionId: string;
+        lastReadSeq: number;
+        lastReadAt?: number;
+        lastSeq: number;
+        hasUnread: boolean;
+      }>(ENDPOINTS.session.readState(sessionId), body);
+      if (!res.ok || !res.data) {
+        throw new Error(typeof res.error === "string" && res.error ? res.error : "更新会话读状态失败");
+      }
+      return res.data;
+    });
+  },
+
+  /** 2026-12-25：归档/取消归档（不删除事件与子会话） */
+  archive: (sessionId: string): Promise<{ ok: boolean }> => {
+    return getOTelTracing().asyncWrap("services:session:archive", async () => {
+      const res = await apiHttp.post<{ ok: boolean }>(
+        ENDPOINTS.session.archive(sessionId),
+        {},
+      );
+      if (!res.ok) throw new Error(typeof res.error === "string" && res.error ? res.error : "归档会话失败");
+      return res.data ?? { ok: true };
+    });
+  },
+
+  unarchive: (sessionId: string): Promise<{ ok: boolean }> => {
+    return getOTelTracing().asyncWrap("services:session:unarchive", async () => {
+      const res = await apiHttp.post<{ ok: boolean }>(
+        ENDPOINTS.session.unarchive(sessionId),
+        {},
+      );
+      if (!res.ok) throw new Error(typeof res.error === "string" && res.error ? res.error : "取消归档失败");
+      return res.data ?? { ok: true };
+    });
+  },
+
+  getLineage: (
+    sessionId: string,
+  ): Promise<{
+    sessionId: string;
+    parentSessionId?: string;
+    seedLength?: number;
+    ancestors: Array<{ id: string; title?: string }>;
+    children: Array<{ id: string; title?: string }>;
+  }> => {
+    return getOTelTracing().asyncWrap("services:session:lineage", async () => {
+      const res = await apiHttp.get<{
+        sessionId: string;
+        parentSessionId?: string;
+        seedLength?: number;
+        ancestors: Array<{ id: string; title?: string }>;
+        children: Array<{ id: string; title?: string }>;
+      }>(ENDPOINTS.session.lineage(sessionId));
+      if (!res.ok || !res.data) {
+        throw new Error(typeof res.error === "string" && res.error ? res.error : "获取会话血缘失败");
+      }
+      return res.data;
+    });
+  },
+
+  getInputQueue: (
+    sessionId: string,
+  ): Promise<{
+    items: Array<{
+      inputId: string;
+      text: string;
+      source: string;
+      status: string;
+      createdAt: number;
+    }>;
+    eventRevision?: string;
+  }> => {
+    return getOTelTracing().asyncWrap("services:session:inputQueue", async () => {
+      const res = await apiHttp.get<{
+        items: Array<{
+          inputId: string;
+          text: string;
+          source: string;
+          status: string;
+          createdAt: number;
+        }>;
+        eventRevision?: string;
+      }>(ENDPOINTS.session.inputQueue(sessionId));
+      if (!res.ok || !res.data) {
+        throw new Error(typeof res.error === "string" && res.error ? res.error : "获取输入队列失败");
+      }
+      return res.data;
+    });
+  },
+
+  cancelQueuedInput: (
+    sessionId: string,
+    inputId: string,
+  ): Promise<{ ok: boolean }> => {
+    return getOTelTracing().asyncWrap("services:session:cancelInput", async () => {
+      const res = await apiHttp.delete<{ ok: boolean }>(
+        ENDPOINTS.session.steerCancel(sessionId, inputId),
+      );
+      if (!res.ok) throw new Error(typeof res.error === "string" && res.error ? res.error : "取消排队输入失败");
+      return res.data ?? { ok: true };
+    });
+  },
+
   switch: (id: string): Promise<Session> => {
     return getOTelTracing().asyncWrap(
       "services:session:switchSession",
@@ -1580,3 +1830,5 @@ export const sessionService = {
     return null;
   },
 };
+
+

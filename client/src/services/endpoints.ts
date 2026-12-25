@@ -293,6 +293,17 @@ export const ENDPOINTS = {
     // B2（2026-10-30）：按轮摘要（绝对轮号）—— 一次请求补齐轮次导航的未加载轮次
     roundSummaries: (sessionId: string) =>
       `/v1/sessions/${sessionId}/round-summaries`,
+    observation: (sessionId: string) => `/v1/sessions/${sessionId}/observation`,
+    turnOutline: (sessionId: string) => `/v1/sessions/${sessionId}/turn-outline`,
+    eventsSearch: (sessionId: string) =>
+      `/v1/sessions/${sessionId}/events/search`,
+    readState: (sessionId: string) => `/v1/sessions/${sessionId}/read-state`,
+    archive: (sessionId: string) => `/v1/sessions/${sessionId}/archive`,
+    unarchive: (sessionId: string) => `/v1/sessions/${sessionId}/unarchive`,
+    lineage: (sessionId: string) => `/v1/sessions/${sessionId}/lineage`,
+    inputQueue: (sessionId: string) => `/v1/sessions/${sessionId}/input-queue`,
+    steerCancel: (sessionId: string, inputId: string) =>
+      `/v1/sessions/${sessionId}/steer/${encodeURIComponent(inputId)}`,
     messageById: (sessionId: string, messageId: string) =>
       `/v1/sessions/${sessionId}/messages/${messageId}`,
     messagesTruncate: (sessionId: string) =>
@@ -316,7 +327,6 @@ export const ENDPOINTS = {
       `/v1/sessions/${sessionId}/checkpoints/latest`,
     steer: (sessionId: string) => `/v1/sessions/${sessionId}/steer`,
     events: (sessionId: string) => `/v1/sessions/${sessionId}/events`,
-    observation: (sessionId: string) => `/v1/sessions/${sessionId}/observation`,
     stats: (sessionId: string) => `/v1/sessions/${sessionId}/stats`,
     eventsExport: (sessionId: string) =>
       `/v1/sessions/${encodeURIComponent(sessionId)}/events/export`,

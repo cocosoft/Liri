@@ -223,6 +223,8 @@ export const enWorkspaceOffice = {
   editActUnmergeCells: "Unmerge cells (specify range)",
   editActAutoFilter: "Set auto filter (specify range)",
   editActRowHeight: "Set row height (specify row and points)",
+  editActInsertRows: "Insert blank rows (specify start row and count)",
+  editActDeleteRows: "Delete rows (specify start row and count)",
   editActHideRowsCols: "Hide or show rows/columns (specify range)",
   editActFreezePanes: "Freeze panes (specify rows/columns)",
   editActColumnWidth: "Set column width (specify column and width)",

@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { getBackendBaseUrl } from "../../services/backendUrl";
+import { http as apiHttp } from "../../services/httpClient";
 
 /**
  * 语音选择器组件
@@ -46,12 +46,11 @@ export function VoiceSelector({
     (async () => {
       setLoading(true);
       try {
-        const response = await fetch(
-          `${getBackendBaseUrl()}/v1/voice/voices?provider=${encodeURIComponent(provider)}`,
-        );
-        const data = await response.json();
-        if (Array.isArray(data)) {
-          setVoices(data);
+        const res = await apiHttp.get<Voice[]>("/v1/voice/voices", {
+          params: { provider },
+        });
+        if (res.ok && Array.isArray(res.data)) {
+          setVoices(res.data);
         }
       } catch {
         // 后端未就绪时保持空列表

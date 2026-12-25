@@ -22,6 +22,26 @@ import { sanitizeFileName } from '@openliri/service/services/file/fileNaming';
 
 const logger = getLogger('tools:tts');
 
+/** 保存文件扩展名 → 合成目标格式（与 VoiceService.synthesizeSpeech 契约对齐） */
+function formatFromExtension(
+  ext: string
+): 'wav' | 'mp3' | 'opus' | 'pcm16' | undefined {
+  switch (ext.replace(/^\./, '').toLowerCase()) {
+    case 'wav':
+      return 'wav';
+    case 'mp3':
+      return 'mp3';
+    case 'opus':
+    case 'ogg':
+      return 'opus';
+    case 'pcm':
+    case 'pcm16':
+      return 'pcm16';
+    default:
+      return undefined;
+  }
+}
+
 /**
  * 令牌桶限流
  * 用于控制 TTS 调用频率，防止短时间内过量请求。
@@ -386,10 +406,10 @@ export class TTSTool extends BaseTool<Record<string, unknown>> {
                     voice: selectedVoice,
                   });
 
-                  // 通过 voiceService.synthesizeSpeech 获取音频数据（透传音色/语速）
+                  // 通过 voiceService.synthesizeSpeech 获取音频数据（透传音色/语速/目标格式）
                   const audioBuffer = await voiceService.synthesizeSpeech(
                     text,
-                    undefined,
+                    formatFromExtension(pathInfo.ext),
                     { voice: selectedVoice, speed: spd }
                   );
 

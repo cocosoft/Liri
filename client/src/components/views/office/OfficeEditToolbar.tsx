@@ -5,6 +5,38 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import {
+  AlignLeft,
+  BetweenHorizontalStart,
+  BetweenVerticalStart,
+  Columns3,
+  Copy,
+  EyeOff,
+  FileMinus2,
+  FilePlus2,
+  FileText,
+  Filter,
+  Info,
+  ListOrdered,
+  Maximize2,
+  Merge,
+  MoveHorizontal,
+  Palette,
+  PanelTop,
+  PencilRuler,
+  Plus,
+  Replace,
+  Rows3,
+  Sheet,
+  Sigma,
+  Snowflake,
+  Sparkles,
+  SplitSquareHorizontal,
+  Table2,
+  Trash2,
+  Type,
+  type LucideIcon,
+} from "lucide-react";
 import { officeApi } from "../../../services/officeApi";
 import { useOfficeStore } from "../../../stores/officeStore";
 
@@ -1392,6 +1424,165 @@ function actionsForFile(fileName: string): ActionDef[] {
   return [];
 }
 
+const ACTION_ICONS: Record<string, LucideIcon> = {
+  replaceText: Replace,
+  formatParagraph: AlignLeft,
+  headerFooter: PanelTop,
+  addTable: Table2,
+  tableRows: Rows3,
+  pageBreak: FilePlus2,
+  mergeTableCells: Merge,
+  pageSetup: PencilRuler,
+  metadata: Info,
+  fillTemplate: Sparkles,
+  formatCells: Palette,
+  setFormula: Sigma,
+  mergeCells: Merge,
+  unmergeCells: SplitSquareHorizontal,
+  autoFilter: Filter,
+  rowHeight: Rows3,
+  insertRows: BetweenHorizontalStart,
+  deleteRows: FileMinus2,
+  insertColumns: BetweenVerticalStart,
+  deleteColumns: Columns3,
+  hideRowsCols: EyeOff,
+  freezePanes: Snowflake,
+  columnWidth: MoveHorizontal,
+  sheetManage: Sheet,
+  formatShape: Type,
+  slideNotes: FileText,
+  slideBackground: Palette,
+  slideSize: Maximize2,
+  slideAdd: Plus,
+  slideDuplicate: Copy,
+  slideReorder: ListOrdered,
+  slideDelete: Trash2,
+};
+
+interface ToolbarGroupDef {
+  key: string;
+  labelKey: string;
+  labelDefault: string;
+  actionKeys: string[];
+}
+
+const GROUP_DEFS: Record<string, ToolbarGroupDef[]> = {
+  docx: [
+    {
+      key: "text",
+      labelKey: "office.editGroupText",
+      labelDefault: "文本",
+      actionKeys: [
+        "replaceText",
+        "formatParagraph",
+        "headerFooter",
+        "metadata",
+      ],
+    },
+    {
+      key: "table",
+      labelKey: "office.editGroupTable",
+      labelDefault: "表格",
+      actionKeys: ["addTable", "tableRows", "mergeTableCells"],
+    },
+    {
+      key: "page",
+      labelKey: "office.editGroupPage",
+      labelDefault: "页面",
+      actionKeys: ["pageBreak", "pageSetup"],
+    },
+    {
+      key: "template",
+      labelKey: "office.editGroupTemplate",
+      labelDefault: "模板",
+      actionKeys: ["fillTemplate"],
+    },
+  ],
+  xlsx: [
+    {
+      key: "cells",
+      labelKey: "office.editGroupCells",
+      labelDefault: "单元格",
+      actionKeys: [
+        "formatCells",
+        "setFormula",
+        "mergeCells",
+        "unmergeCells",
+        "autoFilter",
+      ],
+    },
+    {
+      key: "rowsCols",
+      labelKey: "office.editGroupRowsCols",
+      labelDefault: "行列",
+      actionKeys: [
+        "insertRows",
+        "deleteRows",
+        "insertColumns",
+        "deleteColumns",
+        "rowHeight",
+        "columnWidth",
+        "hideRowsCols",
+        "freezePanes",
+      ],
+    },
+    {
+      key: "sheet",
+      labelKey: "office.editGroupSheet",
+      labelDefault: "工作表",
+      actionKeys: ["sheetManage"],
+    },
+    {
+      key: "template",
+      labelKey: "office.editGroupTemplate",
+      labelDefault: "模板",
+      actionKeys: ["fillTemplate"],
+    },
+  ],
+  pptx: [
+    {
+      key: "text",
+      labelKey: "office.editGroupText",
+      labelDefault: "文本",
+      actionKeys: ["formatShape", "slideNotes"],
+    },
+    {
+      key: "slides",
+      labelKey: "office.editGroupSlides",
+      labelDefault: "幻灯片",
+      actionKeys: ["slideAdd", "slideDuplicate", "slideReorder", "slideDelete"],
+    },
+    {
+      key: "layout",
+      labelKey: "office.editGroupLayout",
+      labelDefault: "版式",
+      actionKeys: ["slideBackground", "slideSize"],
+    },
+    {
+      key: "template",
+      labelKey: "office.editGroupTemplate",
+      labelDefault: "模板",
+      actionKeys: ["fillTemplate"],
+    },
+  ],
+};
+
+function groupsForFile(
+  fileName: string,
+): Array<ToolbarGroupDef & { actions: ActionDef[] }> {
+  const ext = fileName.split(".").pop()?.toLowerCase() ?? "";
+  const all = actionsForFile(fileName);
+  const defs = GROUP_DEFS[ext] ?? [];
+  return defs
+    .map((def) => ({
+      ...def,
+      actions: def.actionKeys
+        .map((key) => all.find((action) => action.key === key))
+        .filter((action): action is ActionDef => Boolean(action)),
+    }))
+    .filter((group) => group.actions.length > 0);
+}
+
 function buildFormContext(fileName: string, anchor: unknown): FormContext {
   const ext = fileName.split(".").pop()?.toLowerCase() ?? "";
   const ctx: FormContext = {
@@ -1468,9 +1659,11 @@ export function OfficeEditToolbar({
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [popoverLeft, setPopoverLeft] = useState(4);
   const rootRef = useRef<HTMLDivElement>(null);
 
   const actions = useMemo(() => actionsForFile(fileName), [fileName]);
+  const groups = useMemo(() => groupsForFile(fileName), [fileName]);
   const ctx = useMemo(
     () => buildFormContext(fileName, previewAnchor),
     [fileName, previewAnchor],
@@ -1478,6 +1671,9 @@ export function OfficeEditToolbar({
   const activeAction = activeKey
     ? (actions.find((action) => action.key === activeKey) ?? null)
     : null;
+  const ActiveIcon = activeAction
+    ? (ACTION_ICONS[activeAction.key] ?? FileText)
+    : FileText;
 
   useEffect(() => {
     setActiveKey(null);
@@ -1510,8 +1706,17 @@ export function OfficeEditToolbar({
 
   if (actions.length === 0) return null;
 
-  const openAction = (action: ActionDef) => {
+  const openAction = (action: ActionDef, trigger?: HTMLElement) => {
     if (submitting) return;
+    const panelRect = rootRef.current?.getBoundingClientRect();
+    const triggerRect = trigger?.getBoundingClientRect();
+    if (panelRect && triggerRect) {
+      const rawLeft = triggerRect.left - panelRect.left;
+      const maxLeft = Math.max(4, panelRect.width - 288 - 4);
+      setPopoverLeft(Math.max(4, Math.min(rawLeft, maxLeft)));
+    } else {
+      setPopoverLeft(4);
+    }
     setActiveKey(action.key);
     setValues(initialValues(action.fields, ctx));
     setFormError(null);
@@ -1558,38 +1763,62 @@ export function OfficeEditToolbar({
     <div
       ref={rootRef}
       data-testid="office-edit-toolbar"
-      className="relative flex min-w-0 max-w-full items-center"
+      className="relative flex shrink-0 flex-col border-b border-gray-200 bg-gray-50/70 dark:border-gray-700 dark:bg-gray-900/50"
       onClick={(event) => event.stopPropagation()}
     >
       <div
         role="toolbar"
         aria-label={t("office.editToolbarTitle", "编辑工具栏")}
-        className="flex min-w-0 max-w-full items-center gap-0.5 overflow-x-auto"
+        className="flex min-w-0 max-w-full items-stretch gap-1 overflow-x-auto px-2 py-1"
       >
-        {actions.map((action) => (
-          <button
-            key={action.key}
-            type="button"
-            data-testid={`office-edit-${action.key}`}
-            aria-haspopup="dialog"
-            aria-expanded={activeKey === action.key}
-            disabled={submitting}
-            title={t(action.labelKey, action.labelDefault)}
-            onClick={() => openAction(action)}
-            className={`shrink-0 rounded px-1.5 py-0.5 text-xs hover:bg-gray-200 disabled:opacity-40 dark:hover:bg-gray-700 ${
-              activeKey === action.key
-                ? "bg-blue-50 text-blue-700 dark:bg-blue-900/40 dark:text-blue-200"
-                : "text-gray-600 dark:text-gray-400"
-            }`}
+        {groups.map((group) => (
+          <div
+            key={group.key}
+            role="group"
+            aria-label={t(group.labelKey, group.labelDefault)}
+            data-testid={`office-edit-group-${group.key}`}
+            className="flex shrink-0 flex-col items-center gap-0.5 border-r border-gray-200 px-1 dark:border-gray-700"
           >
-            {t(action.labelKey, action.labelDefault)}
-          </button>
+            <div className="flex items-center gap-0.5">
+              {group.actions.map((action) => {
+                const Icon = ACTION_ICONS[action.key] ?? FileText;
+                const label = t(action.labelKey, action.labelDefault);
+                return (
+                  <button
+                    key={action.key}
+                    type="button"
+                    data-testid={`office-edit-${action.key}`}
+                    aria-haspopup="dialog"
+                    aria-expanded={activeKey === action.key}
+                    aria-label={label}
+                    title={label}
+                    disabled={submitting}
+                    onClick={(event) => openAction(action, event.currentTarget)}
+                    className={`flex h-7 w-7 items-center justify-center rounded hover:bg-gray-200 disabled:opacity-40 dark:hover:bg-gray-700 ${
+                      activeKey === action.key
+                        ? "bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-200"
+                        : "text-gray-600 dark:text-gray-300"
+                    }`}
+                  >
+                    <Icon
+                      className="h-4 w-4"
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                    />
+                  </button>
+                );
+              })}
+            </div>
+            <span className="text-[10px] leading-3 text-gray-400 dark:text-gray-500">
+              {t(group.labelKey, group.labelDefault)}
+            </span>
+          </div>
         ))}
         {notice && (
           <span
             data-testid="office-edit-success"
             title={notice}
-            className="max-w-[16rem] shrink-0 truncate text-xs text-green-600 dark:text-green-400"
+            className="ml-1 flex max-w-[16rem] shrink-0 items-center self-center truncate text-xs text-green-600 dark:text-green-400"
           >
             {notice}
           </span>
@@ -1600,13 +1829,19 @@ export function OfficeEditToolbar({
           role="dialog"
           aria-label={t(activeAction.labelKey, activeAction.labelDefault)}
           data-testid="office-edit-form"
-          className="absolute left-0 top-full z-50 mt-1 flex max-h-[420px] w-72 flex-col gap-1.5 overflow-y-auto rounded border border-gray-200 bg-white p-2 shadow-lg dark:border-gray-700 dark:bg-gray-800"
+          style={{ left: `${popoverLeft}px` }}
+          className="absolute top-full z-50 mt-1 flex max-h-[420px] w-72 flex-col gap-1.5 overflow-y-auto rounded border border-gray-200 bg-white p-2 shadow-lg dark:border-gray-700 dark:bg-gray-800"
         >
           <div
             data-testid="office-edit-form-title"
-            className="text-xs font-medium text-gray-700 dark:text-gray-200"
+            className="flex items-center gap-1.5 text-xs font-medium text-gray-700 dark:text-gray-200"
           >
-            {t(activeAction.labelKey, activeAction.labelDefault)}
+            <ActiveIcon
+              className="h-3.5 w-3.5 shrink-0"
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+            <span>{t(activeAction.labelKey, activeAction.labelDefault)}</span>
           </div>
           <div className="text-[11px] leading-4 text-gray-500 dark:text-gray-400">
             {t(

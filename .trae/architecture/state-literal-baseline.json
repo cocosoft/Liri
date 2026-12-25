@@ -1175,6 +1175,7 @@
       "packages/infra/src/chronos/reaper/SessionReaper.ts",
       "packages/infra/src/config/enterprise/audit/ApprovalWorkflow.ts",
       "packages/infra/src/media/image/TempFileManager.ts",
+      "packages/knowledge/src/knowledge/KnowledgeMonitor.ts",
       "packages/proactive/src/proactive/ProactiveNotificationGate.ts",
       "packages/proactive/src/proactive/ProactivePushQueue.ts",
       "packages/proactive/src/proactive/types.ts",
@@ -2195,7 +2196,7 @@
       "packages/infra/src/system/state/migration/MigrationRegistry.ts",
       "packages/knowledge/src/knowledge/ingestion/FileIngestionService.ts",
       "packages/knowledge/src/knowledge/KnowledgeBaseWriter.ts",
-      "packages/knowledge/src/knowledge/tools/KnowledgeSearchTool.ts",
+      "packages/knowledge/src/knowledge/tools/KnowledgeImportTool.ts",
       "packages/knowledge/src/knowledge/tools/types.ts",
       "packages/query/src/query/ResumeManager.ts",
       "packages/service/src/session/kernel/LegacySessionCleanup.ts",
@@ -2233,6 +2234,7 @@
     ],
     "unknown": [
       "app/src/acp/AcpWebSocketServer.ts",
+      "app/src/ai/embedding/EmbeddingManager.ts",
       "app/src/ai/health/ModelHealthCheck.ts",
       "app/src/ai/middleware/Pipeline.ts",
       "app/src/ai/providers/AsyncVideoTaskProvider.ts",
@@ -2510,8 +2512,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "Task 27 LegacySessionCleanup 清理结果状态 moved/would-move/skipped 为新增清理工具接口词汇",
-  "generatedAt": "2026-12-24T14:10:30.067Z",
+  "reason": "同步并行合入后的状态字面量基线",
+  "generatedAt": "2026-12-25T03:31:19.304Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

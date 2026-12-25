@@ -49,7 +49,7 @@
 | `image_svg_generate` | local | none | — / write / derived:effects | no | — | — | — | pass |
 | `kanban` | local | none | — / write / derived:effects | no | — | — | — | pass |
 | `knowledge_delete` | local | none | write / write / declared:static | no | — | — | yes | pass |
-| `knowledge_export` | local | none | write / write / declared:static | yes | — | — | yes | pass |
+| `knowledge_export` | local | none | write / write / declared:static | no | — | — | yes | pass |
 | `knowledge_import` | local | none | write / write / declared:static | no | — | — | yes | pass |
 | `knowledge_restore` | local | none | write / write / declared:static | no | — | — | yes | pass |
 | `knowledge_save` | local | none | write / write / declared:static | no | — | — | yes | pass |

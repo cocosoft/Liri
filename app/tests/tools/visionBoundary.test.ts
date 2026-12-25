@@ -348,6 +348,19 @@ describe('视觉能力域边界（R49）', () => {
     );
   });
 
+  it('媒体工作台图片分析支持选择 action 与自定义 prompt', () => {
+    const dialog = read(
+      'client/src/components/views/media/ImageAnalysisDialog.tsx'
+    );
+    expect(dialog).toContain('MediaImageAnalysisAction');
+    expect(dialog).toContain('supportsPrompt');
+    expect(dialog).toContain('image.actionValues');
+    const page = read('client/src/components/views/MediaPage.tsx');
+    expect(page).toContain('ImageAnalysisDialog');
+    expect(page).toContain('options?.action');
+    expect(page).toContain('options?.prompt');
+  });
+
   it('媒体工作台视频分析支持模式/帧数/自定义提示词', () => {
     const dialog = read(
       'client/src/components/views/media/VideoAnalysisDialog.tsx'

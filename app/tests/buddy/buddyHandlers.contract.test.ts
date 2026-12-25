@@ -174,6 +174,84 @@ describe('Buddy HTTP Handler 契约', () => {
     expect(data.stats.lastDreamAt).toBe(2500);
   });
 
+  it('/v1/buddy/dreams 将 limit/offset/type 下推为 DB 查询并返回全量统计', async () => {
+    const calls: Array<Record<string, unknown>> = [];
+    queryDreamCyclesSpy.mockImplementation(async (filter) => {
+      calls.push(filter as Record<string, unknown>);
+      if (calls.length === 1) {
+        return {
+          cycles: [
+            {
+              cycleId: 'c-global',
+              startedAt: 3000,
+              completedAt: 3000,
+              status: 'completed',
+              sessionsProcessed: 1,
+              insights: [],
+              errors: [],
+            },
+          ],
+          stats: {
+            completed: 5,
+            partial: 1,
+            failed: 1,
+            skipped: 1,
+            total: 8,
+            totalSessions: 10,
+            totalInsights: 4,
+          },
+        } as never;
+      }
+      return {
+        cycles: [
+          {
+            cycleId: 'c-page',
+            startedAt: 2000,
+            completedAt: 2000,
+            status: 'completed',
+            sessionsProcessed: 2,
+            insights: ['洞察'],
+            errors: [],
+          },
+        ],
+        stats: { completed: 5, partial: 1 },
+      } as never;
+    });
+
+    const out = createRes();
+    await handleGetDreamLogs(
+      ctx,
+      {
+        url: '/v1/buddy/dreams?limit=2&offset=1&type=dream%3Acompleted',
+        headers: {},
+      } as http.IncomingMessage,
+      out.res
+    );
+    expect(out.status()).toBe(200);
+    const data = JSON.parse(out.body()) as {
+      logs: Array<{ id: string }>;
+      total: number;
+      stats: {
+        totalCompleted: number;
+        totalSessions: number;
+        totalInsights: number;
+        lastDreamAt: number | null;
+      };
+    };
+    expect(calls).toHaveLength(2);
+    expect(calls[1]).toMatchObject({
+      limit: 2,
+      offset: 1,
+      statusIn: ['completed', 'partial'],
+    });
+    expect(data.logs.map((entry) => entry.id)).toEqual(['c-page']);
+    expect(data.total).toBe(6);
+    expect(data.stats.totalCompleted).toBe(5);
+    expect(data.stats.totalSessions).toBe(10);
+    expect(data.stats.totalInsights).toBe(4);
+    expect(data.stats.lastDreamAt).toBe(3000);
+  });
+
   it('/v1/buddy/stats 的 dreamsCompleted 与 DB 梦境周期口径一致', async () => {
     getBuddyOpsPortSpy.mockImplementation(
       async () =>

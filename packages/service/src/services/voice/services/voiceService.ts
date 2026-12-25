@@ -49,7 +49,7 @@ import { normalizeAudioForSTT } from './audioNormalizer';
 import { pcm16BufferToSamples } from './audioUtils';
 import type { AudioFormat } from './audioFormatConverter';
 import { Recorder, type RecordingMethod } from './recorder';
-import { TTSMetricsCollector } from './metrics';
+import { TTSMetricsCollector, MetricsHook } from './metrics';
 import { PlaybackManager } from './playbackManager';
 import {
   checkVoiceDependencies,
@@ -786,10 +786,15 @@ export class VoiceService {
    * @param result TTS 合成结果
    */
   private async playSynthesizedAudio(result: TTSSpeakResult): Promise<void> {
-    await this.playbackManager.play(
-      result.audioData ?? Buffer.alloc(0),
-      result.audioFormat
-    );
+    this.metricsCollector.startHook(MetricsHook.PCM_PLAYBACK);
+    try {
+      await this.playbackManager.play(
+        result.audioData ?? Buffer.alloc(0),
+        result.audioFormat
+      );
+    } finally {
+      this.metricsCollector.endHook(MetricsHook.PCM_PLAYBACK);
+    }
   }
 
   /**
@@ -819,10 +824,17 @@ export class VoiceService {
         this.speakAbortController = abortController;
         const signal = abortController.signal;
 
+        let metricsStarted = false;
         try {
           // 解析人设 → Provider + 熔断检查 + 故障转移（方案 4 + 方案 24）
           const { providerName, resolvedVoice, resolvedSpeed } =
             this.resolveSpeakConfig(options);
+
+          this.metricsCollector.startHook(MetricsHook.TTS_SYNTHESIS, {
+            provider: providerName,
+            textLength: options.text.length,
+          });
+          metricsStarted = true;
 
           const speakOptions: TTSSpeakOptions = {
             text: options.text,
@@ -844,9 +856,11 @@ export class VoiceService {
               if (chunkResult.success) {
                 this.getBreaker(providerName).onSuccess();
                 this.recordProviderResult(providerName, true);
+                this.metricsCollector.recordProviderResult(providerName, true);
               } else {
                 this.getBreaker(providerName).onFailure();
                 this.recordProviderResult(providerName, false);
+                this.metricsCollector.recordProviderResult(providerName, false);
               }
               await this.playSynthesizedAudio(chunkResult);
               this.emit('progress', {
@@ -859,11 +873,15 @@ export class VoiceService {
           if (!speakResult.success) {
             this.getBreaker(providerName).onFailure();
             this.recordProviderResult(providerName, false);
+            this.metricsCollector.recordProviderResult(providerName, false);
             throw new Error(
               speakResult.error || `TTS 合成失败（Provider: ${providerName}）`
             );
           }
         } finally {
+          if (metricsStarted) {
+            this.metricsCollector.endHook(MetricsHook.TTS_SYNTHESIS);
+          }
           this.isSpeaking = false;
           // 方案 15：清除 AbortController
           if (this.speakAbortController === abortController) {

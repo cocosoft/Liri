@@ -161,6 +161,28 @@ describe('PTC wrapper 协议', () => {
     expect(res.toolCalls.every((c) => c.ok)).toBe(true);
   });
 
+  it('子调用 args 必须为对象 ⇒ tools.* 与 callTool 均返回 INVALID_ARGS', async () => {
+    const viaRuntime = await runWrapper({
+      code: `const r = await __liriRuntime.callTool('file_read', 'bad'); inspect(r.errorCode);`,
+      toolNames: ['file_read'],
+    });
+    expect(viaRuntime.status).toBe('completed');
+    expect(viaRuntime.ptcOutput).toBe('INVALID_ARGS');
+
+    const viaTools = await runWrapper({
+      code: `
+        try {
+          await tools.file_read('bad');
+        } catch (e) {
+          inspect(e.code);
+        }
+      `,
+      toolNames: ['file_read'],
+    });
+    expect(viaTools.status).toBe('completed');
+    expect(viaTools.ptcOutput).toBe('INVALID_ARGS');
+  });
+
   it('排除工具经 __liriRuntime.callTool 也返回 TOOL_NOT_CALLABLE_IN_PTC', async () => {
     const res = await runWrapper({
       code: `const r = await __liriRuntime.callTool('ask_user_question', {}); inspect(r.errorCode);`,

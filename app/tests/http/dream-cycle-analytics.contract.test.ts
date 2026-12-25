@@ -151,6 +151,8 @@ describe('GET /v1/memory/dream/cycles/analytics 契约', () => {
     expect(body.stats.failed).toBe(1);
     expect(body.stats.byTriggerSource).toEqual({ cron: 2, manual: 1 });
     expect(body.stats.avgMemoriesCreated).toBe(4); // (5+3)/2，failed 不入均值
+    expect(body.stats.totalSessions).toBe(3);
+    expect(body.stats.totalInsights).toBe(0);
     expect(typeof body.cycles[0].createdAt).toBe('number'); // createdAt=startedAt
   });
 

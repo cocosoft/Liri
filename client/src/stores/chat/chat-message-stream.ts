@@ -457,9 +457,17 @@ export async function streamMessageImpl(
   const parsedRefs = parseSessionReferencesFromText(content);
   if (parsedRefs.length > 0) {
     try {
-      const ids = Array.from(
+      const allIds = Array.from(
         new Set(parsedRefs.map((ref) => ref.sessionId))
       );
+      const ids = allIds.slice(0, 20);
+      if (allIds.length > ids.length) {
+        logger.warn("streamMessage:会话引用超过上限，仅使用前 20 个", {
+          sessionId,
+          total: allIds.length,
+          used: ids.length,
+        });
+      }
       const context = await sessionService.getSessionReferenceContext(ids, {
         maxMessages: 5,
         maxChars: 8000,

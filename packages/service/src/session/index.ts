@@ -362,6 +362,12 @@ export {
   type GlobalSessionEventPage,
 } from "./kernel/SessionGlobalEventSearch.js";
 export {
+  SessionProjectionRegistry,
+  createDefaultSessionProjectionRegistry,
+  type SessionProjectionContext,
+  type SessionProjectionDefinition,
+} from "./kernel/SessionProjectionRegistry.js";
+export {
   SESSION_REFERENCE_SCHEME,
   encodeSessionReferenceUri,
   decodeSessionReferenceUri,

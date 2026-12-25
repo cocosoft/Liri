@@ -75,15 +75,32 @@ export class CodeRunnerBridge {
     const { id, method, params } = req;
     try {
       switch (method) {
-        case 'callTool':
+        case 'callTool': {
+          const rawArgs = params.args;
+          if (
+            rawArgs !== undefined &&
+            rawArgs !== null &&
+            (typeof rawArgs !== 'object' || Array.isArray(rawArgs))
+          ) {
+            return {
+              id,
+              ok: true,
+              result: {
+                ok: false,
+                error: 'callTool args must be an object',
+                errorCode: 'INVALID_ARGS',
+              },
+            };
+          }
           return {
             id,
             ok: true,
             result: await this.handleCallTool(
               String(params.name ?? ''),
-              (params.args as Record<string, unknown>) ?? {}
+              (rawArgs as Record<string, unknown>) ?? {}
             ),
           };
+        }
         case 'readContext':
           return {
             id,

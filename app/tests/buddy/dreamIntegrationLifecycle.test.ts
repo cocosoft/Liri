@@ -81,6 +81,36 @@ describe('梦境/任务集成生命周期（P1-06/P1-07）', () => {
     expect((await loadGrowthState()).totalCompleted).toBe(1);
   });
 
+  it('同一 taskId 重复完成任务不重复计数/加经验', async () => {
+    const bus = new EventBusImpl();
+    const tracker = new DreamGrowthTracker();
+    const dispose = initBuddyTaskGrowthIntegration(bus, tracker) as
+      | (() => void)
+      | undefined;
+
+    bus.publish(SystemEvents.TASK_COMPLETED, {
+      taskId: 'dup-task',
+      taskType: 'video_generation',
+    });
+    await waitFor(
+      () => tracker.getTaskStats().taskCompletionCount >= 1,
+      500
+    );
+    await delay(60);
+    bus.publish(SystemEvents.TASK_COMPLETED, {
+      taskId: 'dup-task',
+      taskType: 'video_generation',
+    });
+    await delay(100);
+
+    expect(tracker.getTaskStats()).toEqual({
+      taskCompletionCount: 1,
+      totalTaskExp: 10,
+    });
+    expect((await loadGrowthState()).experience).toBe(10);
+    dispose?.();
+  });
+
   it('任务成长按真实 payload 映射 XP，未知来源不计，dispose 后生效', async () => {
     const bus = new EventBusImpl();
     const tracker = new DreamGrowthTracker();

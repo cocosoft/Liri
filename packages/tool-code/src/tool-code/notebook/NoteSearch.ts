@@ -30,6 +30,7 @@ export interface NoteSearchHit {
   snippet?: string;
   scope?: NoteScopeValue;
   source?: string;
+  tags?: string[];
 }
 
 const DEFAULT_LIMIT = 20;
@@ -48,6 +49,15 @@ function normalizeScopeValue(raw: unknown): NoteScopeValue {
     return raw;
   }
   return 'user';
+}
+
+function parseInlineTags(raw: string | undefined): string[] {
+  if (!raw) return [];
+  return raw
+    .split(/[,\s]+/)
+    .map((tag) => tag.replace(/^#/, '').trim())
+    .filter((tag) => tag.length > 0)
+    .slice(0, 20);
 }
 
 function parseSimpleFrontmatter(content: string): Record<string, string> {
@@ -166,6 +176,7 @@ type NoteSearchCandidate = NoteSearchEntry & {
   path?: string;
   scope: NoteScopeValue;
   source: string;
+  tags?: string[];
 };
 
 function toSearchHit(
@@ -179,7 +190,52 @@ function toSearchHit(
     ...(hit.snippet !== undefined ? { snippet: hit.snippet } : {}),
     scope: hit.scope,
     source: hit.source,
+    ...(hit.tags && hit.tags.length > 0 ? { tags: hit.tags } : {}),
   };
+}
+
+export interface NoteKnowledgeBucketEntry {
+  id: string;
+  title: string;
+  content: string;
+  category: string;
+  score: number;
+  matchType: string;
+  docPath: string;
+  tags: string[];
+  source: string;
+  scope: string;
+  kind: 'notebook' | 'markdown';
+}
+
+/** 将笔记检索结果映射为知识库搜索的 `notes` 分桶条目（AutoRAG 检索可复用） */
+export function searchNoteKnowledgeBucket(
+  query: string,
+  filterTags?: string[],
+  limit: number = 5
+): NoteKnowledgeBucketEntry[] {
+  const lowerTags = (filterTags ?? [])
+    .map((tag) => tag.toLowerCase())
+    .filter(Boolean);
+  return searchNotesInStore(query, limit)
+    .filter(
+      (hit) =>
+        lowerTags.length === 0 ||
+        (hit.tags ?? []).some((tag) => lowerTags.includes(tag.toLowerCase()))
+    )
+    .map((hit, index) => ({
+      id: `note-${hit.notebookId ?? hit.path ?? index}`,
+      title: hit.title,
+      content: hit.snippet ?? '',
+      category: '笔记',
+      score: 0.5,
+      matchType: 'keyword',
+      docPath: hit.path ?? hit.notebookId ?? '',
+      tags: hit.tags ?? [],
+      source: 'note',
+      scope: hit.scope ?? 'user',
+      kind: hit.kind,
+    }));
 }
 
 /** 检索 NotebookManager 笔记 + 允许根 Markdown + 知识库速记（供模型工具调用） */
@@ -201,6 +257,11 @@ export function searchNotesInStore(
         typeof notebook.metadata?.liriSource === 'string'
           ? notebook.metadata.liriSource
           : 'manual',
+      tags: Array.isArray(notebook.metadata?.liriTags)
+        ? notebook.metadata.liriTags
+            .filter((tag): tag is string => typeof tag === 'string')
+            .slice(0, 20)
+        : [],
     });
   }
 
@@ -215,6 +276,7 @@ export function searchNotesInStore(
         content,
         scope: normalizeScopeValue(frontmatter.scope),
         source: frontmatter.source ?? 'manual',
+        tags: parseInlineTags(frontmatter.tags),
       });
     } catch {
       // @ignore-catch — 单个不可读文件跳过

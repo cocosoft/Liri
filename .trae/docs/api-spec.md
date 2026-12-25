@@ -1,10 +1,10 @@
 # 前后端接口清单
 
-> **版本**: 2.12.0 | **更新**: 2026-12-25 | **状态**: 持续维护（发版前止血订正）
+> **版本**: 2.13.0 | **更新**: 2026-12-25 | **状态**: 持续维护（发版前订正 + 缺口路径补录）
 >
 > 本文档是前后端通信的**唯一事实来源**。涉及前后端通信的开发、测试、调试场景时，**必须先查阅本文档**，确认接口是否存在、参数是否对齐，再进行编码。
 >
-> ⚠️ **2026-12-25 发版前审计说明**：本文档主体停留在 2026-10，`mail`/`calendar`/`notifications`/`notebooks`/`projects`/`kanban`/`semantic`/`diagnostics` 等新增域尚未逐条登记（完整路由见 `app/src/infrastructure/http/handlers/routes/`、`app/src/ai/ModelManagementAPI.ts` 与客户端 `client/src/services/endpoints.ts`）。本次先订正已知错误事实（端口、旧路径 301、错误 ❌ 状态、Tauri 命令面）；**完整补录仍为后续发版任务**。
+> ✅ **2026-12-25 补录说明**：§3.35 已汇总当前前端在用但正文未逐条展开的接口路径（86 条），§3.36 汇总后端已注册但正文未逐条展开的路径（152 条）；方法/参数/返回以对应 handler 为准，后续接口改动仍需按 §0 在正文同步登记。
 
 ---
 
@@ -464,6 +464,9 @@ body `{ objective?: string（trim 非空）, tokenBudget?: number（正有限数
 | GET | `/v1/notebooks/search?q=` | ✅ **2026-12-25 新增** | `notebookService.searchNotes`（标题/正文搜索返回 `snippet`；可选 `scope`/`limit`；空 `q` 返回 400） |
 | GET | `/v1/notebooks/stats` | ✅ **2026-12-25 新增** | 无前端调用方（返回 `{stats:{total,byFormat,bySource,byScope,trashed,snapshots,autoNotes,cache:{entries,hits,misses},search:{count,avgMs,lastMs}}}`） |
 | GET | `/v1/notebooks/audit?limit=` | ✅ **2026-12-25 新增** | 无前端调用方（返回最近审计日志 `{entries}`，新的在前，`limit` 默认 50、上限 500） |
+| GET | `/v1/notebooks/digest?limit=` | ✅ **2026-12-25 新增** | 无前端调用方（返回最近更新的笔记摘要 `{entries,total}`，供知识检索/AutoRAG 复用） |
+| GET | `/v1/notebooks/settings` | ✅ **2026-12-25 新增** | `notebookService.getSettings`（返回 `{settings:{autoCapture:{enabled,useLlm,maxNotes}}}`） |
+| PUT | `/v1/notebooks/settings` | ✅ **2026-12-25 新增** | `notebookService.updateSettings`（body `{autoCapture:{enabled?,useLlm?,maxNotes?}}`；类型与 1..1000 范围校验，写 `notes.autoCapture.*` 配置） |
 | POST | `/v1/notebooks/{id}/rename` | ✅ **2026-12-25 新增** | `notebookService.renameNote`（仅 Markdown 签名 id；同目录重命名并保留正文/标签，目标已存在 409，非法标题 400） |
 | POST | `/v1/notebooks/{id}/move` | ✅ **2026-12-25 新增** | `notebookService.moveNote`（仅 Markdown 签名 id；同允许根内移动到子文件夹，自动创建缺失目录；拒绝 `..`/越界/目标冲突 409） |
 | POST | `/v1/notebooks/open-md` | ✅ | `notebookService.openMarkdown`（允许根外路径须为已存在 `.md`，登记 30 分钟短期授权后签发签名 id） |
@@ -513,7 +516,7 @@ body `{ objective?: string（trim 非空）, tokenBudget?: number（正有限数
 |------|------|----------|-----------|
 | GET | `/v1/buddy/companion` | ✅ | `buddyService.getBuddy`（`buddyStore.loadBuddy`）；返回伙伴快照：骨骼/灵魂 + `level`/`experience`/`experienceToNext`（由 `buddy-growth.json` 累计经验派生） |
 | PATCH | `/v1/buddy/companion` | ✅ **2026-11-25 新增** | `buddyService.updateCompanion`（伙伴页/人格页「编辑资料」）；body `{name?,personality?,species?}`：名字 1–24 字、性格 ≤120 字、类型须为已登记物种；成功 `{success,companion}` 并广播 `buddy:updated`；校验失败 `400 INVALID_*`、未孵化 `404 NOT_HATCHED` |
-| POST | `/v1/buddy/interact` | ✅ | `buddyService.interact`（`buddyStore.interact`）；返回 `{ companion, message, statChanges }`（2026-11-25 契约收口） |
+| POST | `/v1/buddy/interact` | ✅ | `buddyService.interact`（`buddyStore.interact`）；返回 `{ companion, message }`（2026-12-25 移除不落盘的 statChanges） |
 | GET | `/v1/buddy/stats` | ✅ | `buddyService.getStats`；`interactions`/`dreamsCompleted`/`totalXp` 均读 `buddy-growth.json`（与 companion 同源） |
 | GET | `/v1/buddy/dreams` | ✅ | `dreamService.getDreamLogs` |
 | GET | `/v1/background/status` | ✅ | `backgroundStatusService.getStatus`（运行状况面板） |
@@ -1267,10 +1270,267 @@ data: {"type":"done","result":{...}}
 
 ---
 
+---
+
+## §3.35 前端已调用、正文未逐条登记的接口（2026-12-25 自动补录索引）
+
+> 共 86 条（来自 `client/src/services/endpoints.ts` 与 `api-spec.md` 路径对拍；已剔除已删除的 `/v1/system/exec`）。方法/参数/响应以对应后端 handler 为准，后续新增接口仍须在正文登记。
+
+| 领域 | 路径 | 前端 key |
+| --- | --- | --- |
+| auto-reply | `/v1/auto-reply/rules` | `autoReply.rules` |
+| auto-reply | `/v1/auto-reply/rules/:p` | `autoReply.byId` |
+| calendar | `/v1/calendar/events` | `calendar.events` |
+| calendar | `/v1/calendar/events/:p` | `calendar.eventById` |
+| calendar | `/v1/calendar/events/:p/status` | `calendar.eventStatus` |
+| calendar | `/v1/calendar/events/batch-status` | `calendar.eventsBatchStatus` |
+| calendar | `/v1/calendar/export/:p` | `calendar.exportEvent` |
+| calendar | `/v1/calendar/merged` | `calendar.merged` |
+| calendar | `/v1/calendar/overdue-check` | `calendar.overdueCheck` |
+| calendar | `/v1/calendar/status` | `calendar.status` |
+| chat | `/v1/chat/question-answer` | `chat.questionAnswer` |
+| cost | `/v1/cost/daily-budget` | `cost.dailyBudget` |
+| cost | `/v1/cost/daily-budget/kill-switch` | `cost.dailyBudgetKillSwitch` |
+| cost | `/v1/cost/daily-budget/relief` | `cost.dailyBudgetRelief` |
+| cost | `/v1/cost/daily-budget/reset` | `cost.dailyBudgetReset` |
+| cost | `/v1/cost/daily-budget/suspend` | `cost.dailyBudgetSuspend` |
+| cost | `/v1/cost/estimate-turn` | `cost.estimateTurn` |
+| diagnostics | `/v1/diagnostics` | `diagnostics.base` |
+| diagnostics | `/v1/diagnostics/export` | `diagnostics.exportZip` |
+| doc | `/v1/doc/delete` | `doc.delete` |
+| doc | `/v1/doc/download` | `doc.download` |
+| doc | `/v1/doc/rename` | `doc.rename` |
+| doc | `/v1/doc/status` | `doc.status` |
+| doc | `/v1/doc/upload` | `doc.upload` |
+| files | `/v1/files/list` | `files.list` |
+| files | `/v1/files/read` | `files.read` |
+| images | `/v1/images/static` | `images.staticPrefix` |
+| infrastructure | `/v1/infrastructure/status` | `infrastructure.status` |
+| kanban | `/v1/kanban` | `kanban.base` |
+| kanban | `/v1/kanban/:id` | `kanban.byIdEncoded` |
+| kanban | `/v1/kanban/:id/move` | `kanban.move` |
+| llama | `/v1/llama/download` | `llama.download` |
+| llama | `/v1/llama/force-kill` | `llama.forceKill` |
+| llama | `/v1/llama/force-restart` | `llama.forceRestart` |
+| llama | `/v1/llama/hardware` | `llama.hardware` |
+| llama | `/v1/llama/logs` | `llama.logs` |
+| llama | `/v1/llama/logs/stream` | `llama.logsStream` |
+| llama | `/v1/llama/migrate` | `llama.migrate` |
+| llama | `/v1/llama/migrate/cancel` | `llama.migrateCancel` |
+| llama | `/v1/llama/models/:id` | `llama.modelByFilename` |
+| llama | `/v1/llama/recommendations` | `llama.recommendations` |
+| mail | `/v1/mail/:p` | `mail.byId` |
+| mail | `/v1/mail/:p/read` | `mail.read` |
+| mail | `/v1/mail/config` | `mail.config` |
+| mail | `/v1/mail/inbox` | `mail.inbox` |
+| mail | `/v1/mail/search` | `mail.search` |
+| mail | `/v1/mail/send` | `mail.send` |
+| mail | `/v1/mail/sent` | `mail.sent` |
+| mail | `/v1/mail/status` | `mail.status` |
+| monitor | `/v1/monitor/sessions` | `monitor.sessions` |
+| monitor | `/v1/monitor/sessions/:p` | `monitor.sessionDetail` |
+| notebooks | `/v1/notebooks` | `notebooks.base` |
+| notebooks | `/v1/notebooks/:id` | `notebooks.byId` |
+| notifications | `/v1/notifications` | `notifications.base` |
+| notifications | `/v1/notifications/:p` | `notifications.byId` |
+| notifications | `/v1/notifications/:p/dismiss` | `notifications.dismiss` |
+| notifications | `/v1/notifications/:p/read` | `notifications.markRead` |
+| notifications | `/v1/notifications/batch` | `notifications.batch` |
+| notifications | `/v1/notifications/read-all` | `notifications.readAll` |
+| notifications | `/v1/notifications/unread-count` | `notifications.unreadCount` |
+| plans | `/v1/plans` | `plans.base` |
+| plans | `/v1/plans/:id` | `plans.byIdEncoded` |
+| plans | `/v1/plans/:id/abort` | `plans.abort` |
+| plans | `/v1/plans/:id/dag` | `plans.dag` |
+| plans | `/v1/plans/:id/execute` | `plans.execute` |
+| projects | `/v1/projects` | `project.base` |
+| projects | `/v1/projects/:p` | `project.byId` |
+| research | `/v1/research/start` | `research.start` |
+| research | `/v1/research/status?sessionId=:id` | `research.status` |
+| research | `/v1/research/stop` | `research.stop` |
+| sandbox | `/v1/sandbox/config` | `sandbox.config` |
+| sandbox | `/v1/sandbox/status` | `sandbox.status` |
+| semantic | `/v1/semantic/index` | `semantic.index` |
+| semantic | `/v1/semantic/index/status` | `semantic.indexStatus` |
+| semantic | `/v1/semantic/index/task` | `semantic.indexTask` |
+| semantic | `/v1/semantic/search` | `semantic.search` |
+| tasks | `/v1/tasks` | `tasks.base` |
+| tasks | `/v1/tasks/:id` | `tasks.byId` |
+| tasks | `/v1/tasks/:id/children` | `tasks.children` |
+| tts | `/v1/tts/health` | `tts.health` |
+| tts | `/v1/tts/providers` | `tts.providers` |
+| tts | `/v1/tts/providers/:p/config` | `tts.providerConfig` |
+| video | `/v1/video/tasks` | `video.tasks` |
+| video | `/v1/video/tasks/:id` | `video.task` |
+| wechat | `/v1/wechat/cli-status` | `wechat.cliStatus` |
+| workspaces | `/v1/workspaces` | `workspace.base` |
+
+## §3.36 后端已注册、正文未逐条登记的接口（2026-12-25 自动补录索引）
+
+> 共 152 条（来自 `app/src/infrastructure/http/handlers/routes/` 与 `ModelManagementAPI.ts` 路径对拍）。方法/参数/响应以对应 handler 为准。
+
+| 领域 | 路径 | 路由来源 |
+| --- | --- | --- |
+| agent-roles | `/v1/agent-roles` | `routes/auth-access-routes.ts:239` |
+| agent-roles | `/v1/agent-roles/:p` | `routes/auth-access-routes.ts:243` |
+| agents | `/v1/agents/catalog` | `routes/auth-access-routes.ts:264` |
+| agents | `/v1/agents/control` | `routes/auth-access-routes.ts:294` |
+| agents | `/v1/agents/loops` | `routes/auth-access-routes.ts:278` |
+| agents | `/v1/agents/loops/shadow` | `routes/auth-access-routes.ts:287` |
+| agents | `/v1/agents/pause` | `routes/auth-access-routes.ts:308` |
+| agents | `/v1/agents/resume` | `routes/auth-access-routes.ts:313` |
+| agents | `/v1/agents/runs` | `routes/auth-access-routes.ts:302` |
+| agents | `/v1/agents/usage` | `routes/auth-access-routes.ts:270` |
+| app | `/v1/app/info` | `routes/system-routes.ts:39` |
+| audio | `/v1/audio/static` | `routes/tool-media-routes.ts:158` |
+| auto-reply | `/v1/auto-reply/rules` | `routes/config-skills-routes.ts:361` |
+| auto-reply | `/v1/auto-reply/rules/:p` | `routes/config-skills-routes.ts:369` |
+| autonomy | `/v1/autonomy/status` | `routes/cockpit-routes.ts:28` |
+| calendar | `/v1/calendar/events` | `routes/auth-access-routes.ts:552` |
+| calendar | `/v1/calendar/events/:p/status` | `routes/auth-access-routes.ts:575` |
+| calendar | `/v1/calendar/events/batch-status` | `routes/auth-access-routes.ts:563` |
+| calendar | `/v1/calendar/export` | `routes/auth-access-routes.ts:582` |
+| calendar | `/v1/calendar/merged` | `routes/auth-access-routes.ts:597` |
+| calendar | `/v1/calendar/overdue-check` | `routes/auth-access-routes.ts:568` |
+| calendar | `/v1/calendar/status` | `routes/auth-access-routes.ts:547` |
+| chat | `/v1/chat/question-answer` | `routes/chat-session-routes.ts:168` |
+| checkpoints | `/v1/checkpoints` | `routes/memory-files-routes.ts:96` |
+| checkpoints | `/v1/checkpoints/:p` | `routes/memory-files-routes.ts:104` |
+| checkpoints | `/v1/checkpoints/:p/rollback` | `routes/memory-files-routes.ts:113` |
+| cost | `/v1/cost/daily-budget` | `routes/daily-budget-routes.ts:35` |
+| cost | `/v1/cost/daily-budget/kill-switch` | `routes/daily-budget-routes.ts:52` |
+| cost | `/v1/cost/daily-budget/relief` | `routes/daily-budget-routes.ts:57` |
+| cost | `/v1/cost/daily-budget/reset` | `routes/daily-budget-routes.ts:48` |
+| cost | `/v1/cost/daily-budget/suspend` | `routes/daily-budget-routes.ts:40` |
+| cost | `/v1/cost/estimate-turn` | `routes/daily-budget-routes.ts:29` |
+| diagnostics | `/v1/diagnostics` | `routes/system-routes.ts:71` |
+| diagnostics | `/v1/diagnostics/export` | `routes/system-routes.ts:75` |
+| diagnostics | `/v1/diagnostics/resource-governor` | `routes/monitor-command-routes.ts:243` |
+| diagnostics | `/v1/diagnostics/startup-error` | `routes/monitor-command-routes.ts:238` |
+| doc | `/v1/doc/capabilities` | `routes/auth-access-routes.ts:403` |
+| doc | `/v1/doc/create` | `routes/auth-access-routes.ts:433` |
+| doc | `/v1/doc/delete` | `routes/auth-access-routes.ts:443` |
+| doc | `/v1/doc/download` | `routes/auth-access-routes.ts:453` |
+| doc | `/v1/doc/graph` | `routes/auth-access-routes.ts:458` |
+| doc | `/v1/doc/rename` | `routes/auth-access-routes.ts:438` |
+| doc | `/v1/doc/status` | `routes/auth-access-routes.ts:398` |
+| doc | `/v1/doc/undo` | `routes/auth-access-routes.ts:428` |
+| doc | `/v1/doc/upload` | `routes/auth-access-routes.ts:448` |
+| errors | `/v1/errors/report` | `routes/monitor-command-routes.ts:254` |
+| files | `/v1/files/list` | `routes/memory-files-routes.ts:297` |
+| files | `/v1/files/read` | `routes/memory-files-routes.ts:302` |
+| flows | `/v1/flows` | `routes/plan-flow-routes.ts:117` |
+| flows | `/v1/flows/:p` | `routes/plan-flow-routes.ts:131` |
+| gateway | `/v1/gateway/outbound/stream` | `routes/cost-channel-routes.ts:87` |
+| git | `/v1/git/status` | `routes/auth-access-routes.ts:107` |
+| images | `/v1/images/static` | `routes/tool-media-routes.ts:102` |
+| infrastructure | `/v1/infrastructure/status` | `routes/monitor-command-routes.ts:434` |
+| kanban | `/v1/kanban` | `routes/plan-flow-routes.ts:246` |
+| kanban | `/v1/kanban/:p` | `routes/plan-flow-routes.ts:254` |
+| kanban | `/v1/kanban/:p/move` | `routes/plan-flow-routes.ts:262` |
+| llama | `/v1/llama/download` | `routes/llama-routes.ts:97` |
+| llama | `/v1/llama/force-kill` | `routes/llama-routes.ts:71` |
+| llama | `/v1/llama/force-restart` | `routes/llama-routes.ts:75` |
+| llama | `/v1/llama/hardware` | `routes/llama-routes.ts:89` |
+| llama | `/v1/llama/logs` | `routes/llama-routes.ts:79` |
+| llama | `/v1/llama/logs/stream` | `routes/llama-routes.ts:83` |
+| llama | `/v1/llama/migrate` | `routes/llama-routes.ts:103` |
+| llama | `/v1/llama/migrate/cancel` | `routes/llama-routes.ts:107` |
+| llama | `/v1/llama/models/:p` | `routes/llama-routes.ts:113` |
+| llama | `/v1/llama/recommendations` | `routes/llama-routes.ts:93` |
+| mail | `/v1/mail` | `routes/auth-access-routes.ts:515` |
+| mail | `/v1/mail/config` | `routes/auth-access-routes.ts:478` |
+| mail | `/v1/mail/inbox` | `routes/auth-access-routes.ts:498` |
+| mail | `/v1/mail/refresh` | `routes/auth-access-routes.ts:531` |
+| mail | `/v1/mail/search` | `routes/auth-access-routes.ts:503` |
+| mail | `/v1/mail/send` | `routes/auth-access-routes.ts:493` |
+| mail | `/v1/mail/sent` | `routes/auth-access-routes.ts:508` |
+| mail | `/v1/mail/status` | `routes/auth-access-routes.ts:473` |
+| mcp | `/v1/mcp/oauth/callback` | `routes/marketplace-mcp-routes.ts:274` |
+| media | `/v1/media/subtitle` | `routes/auth-access-routes.ts:358` |
+| media | `/v1/media/subtitle/:p/download` | `routes/auth-access-routes.ts:364` |
+| media | `/v1/media/templates` | `routes/tool-media-routes.ts:169` |
+| metrics | `/v1/metrics/path-guard` | `routes/monitor-command-routes.ts:229` |
+| metrics | `/v1/metrics/path-guard/reset` | `routes/monitor-command-routes.ts:233` |
+| monitor | `/v1/monitor/otel/metrics` | `routes/monitor-command-routes.ts:425` |
+| monitor | `/v1/monitor/sessions` | `routes/monitor-command-routes.ts:291` |
+| monitor | `/v1/monitor/sessions/:p` | `routes/monitor-command-routes.ts:295` |
+| monitor | `/v1/monitor/sessions/summary` | `routes/monitor-command-routes.ts:305` |
+| monitoring | `/v1/monitoring/errors` | `routes/monitor-command-routes.ts:259` |
+| notebooks | `/v1/notebooks` | `routes/notebook-routes.ts:20` |
+| notebooks | `/v1/notebooks/:p` | `routes/notebook-routes.ts:32` |
+| notebooks | `/v1/notebooks/open-md` | `routes/notebook-routes.ts:28` |
+| notifications | `/v1/notifications` | `routes/monitor-command-routes.ts:378` |
+| notifications | `/v1/notifications/:p:p` | `routes/monitor-command-routes.ts:387` |
+| notifications | `/v1/notifications/batch` | `routes/monitor-command-routes.ts:374` |
+| notifications | `/v1/notifications/read-all` | `routes/monitor-command-routes.ts:370` |
+| notifications | `/v1/notifications/search` | `routes/monitor-command-routes.ts:366` |
+| notifications | `/v1/notifications/unread-count` | `routes/monitor-command-routes.ts:362` |
+| oauth | `/v1/oauth/providers` | `routes/auth-access-routes.ts:154` |
+| oauth | `/v1/oauth/providers/:p` | `routes/auth-access-routes.ts:159` |
+| plans | `/v1/plans` | `routes/plan-flow-routes.ts:81` |
+| plans | `/v1/plans/:p` | `routes/plan-flow-routes.ts:97` |
+| plans | `/v1/plans/:p/abort` | `routes/plan-flow-routes.ts:109` |
+| plans | `/v1/plans/:p/dag` | `routes/plan-flow-routes.ts:89` |
+| plans | `/v1/plans/:p/execute` | `routes/plan-flow-routes.ts:101` |
+| projects | `/v1/projects` | `routes/project-routes.ts:186` |
+| projects | `/v1/projects/:p` | `routes/project-routes.ts:324` |
+| projects | `/v1/projects/:p/artifacts` | `routes/project-routes.ts:288` |
+| projects | `/v1/projects/:p/artifacts/:p` | `routes/project-routes.ts:302` |
+| projects | `/v1/projects/:p/autonomy` | `routes/project-routes.ts:215` |
+| projects | `/v1/projects/:p/context` | `routes/project-routes.ts:235` |
+| projects | `/v1/projects/:p/engine-hook` | `routes/project-routes.ts:247` |
+| projects | `/v1/projects/:p/files` | `routes/project-routes.ts:265` |
+| projects | `/v1/projects/:p/files/:p` | `routes/project-routes.ts:277` |
+| projects | `/v1/projects/:p/history` | `routes/project-routes.ts:253` |
+| projects | `/v1/projects/:p/relocate` | `routes/project-routes.ts:207` |
+| projects | `/v1/projects/:p/summaries` | `routes/project-routes.ts:259` |
+| projects | `/v1/projects/migrate` | `routes/project-routes.ts:196` |
+| projects | `/v1/projects/migrate-files` | `routes/project-routes.ts:200` |
+| research | `/v1/research/start` | `routes/plan-flow-routes.ts:155` |
+| research | `/v1/research/status` | `routes/plan-flow-routes.ts:165` |
+| research | `/v1/research/stop` | `routes/plan-flow-routes.ts:160` |
+| sandbox | `/v1/sandbox/config` | `routes/config-skills-routes.ts:326` |
+| sandbox | `/v1/sandbox/integrity` | `routes/config-skills-routes.ts:339` |
+| sandbox | `/v1/sandbox/integrity/repair` | `routes/config-skills-routes.ts:343` |
+| sandbox | `/v1/sandbox/status` | `routes/config-skills-routes.ts:334` |
+| security | `/v1/security/audit-logs` | `routes/monitor-command-routes.ts:460` |
+| security | `/v1/security/dashboard` | `routes/monitor-command-routes.ts:456` |
+| semantic | `/v1/semantic/index` | `routes/memory-files-routes.ts:261` |
+| semantic | `/v1/semantic/index/status` | `routes/memory-files-routes.ts:273` |
+| semantic | `/v1/semantic/index/task` | `routes/memory-files-routes.ts:265` |
+| semantic | `/v1/semantic/search` | `routes/memory-files-routes.ts:269` |
+| soul | `/v1/soul` | `app/src/ai/ModelManagementAPI.ts:373` |
+| task-registry | `/v1/task-registry/tasks` | `routes/task-agent-routes.ts:118` |
+| task-registry | `/v1/task-registry/tasks/:p` | `routes/task-agent-routes.ts:133` |
+| task-registry | `/v1/task-registry/tasks/:p/cancel` | `routes/task-agent-routes.ts:124` |
+| tasks | `/v1/tasks` | `routes/workspace-routes.ts:157` |
+| tasks | `/v1/tasks/:p` | `routes/workspace-routes.ts:152` |
+| tasks | `/v1/tasks/:p/children` | `routes/workspace-routes.ts:147` |
+| tts | `/v1/tts/health` | `routes/task-agent-routes.ts:407` |
+| tts | `/v1/tts/personas` | `routes/task-agent-routes.ts:354` |
+| tts | `/v1/tts/personas/:p` | `routes/task-agent-routes.ts:373` |
+| tts | `/v1/tts/personas/:p/bind` | `routes/task-agent-routes.ts:422` |
+| tts | `/v1/tts/personas/:p/default` | `routes/task-agent-routes.ts:413` |
+| tts | `/v1/tts/personas/bindings` | `routes/task-agent-routes.ts:368` |
+| tts | `/v1/tts/personas/default` | `routes/task-agent-routes.ts:364` |
+| tts | `/v1/tts/providers` | `routes/task-agent-routes.ts:337` |
+| tts | `/v1/tts/providers/:p/config` | `routes/task-agent-routes.ts:343` |
+| tts | `/v1/tts/stop` | `routes/task-agent-routes.ts:403` |
+| tts | `/v1/tts/synthesize` | `routes/task-agent-routes.ts:399` |
+| user | `/v1/user` | `app/src/ai/ModelManagementAPI.ts:375` |
+| video | `/v1/video/tasks` | `routes/tool-media-routes.ts:175` |
+| videos | `/v1/videos/static` | `routes/tool-media-routes.ts:139` |
+| wechat | `/v1/wechat/cli-status` | `routes/channel-surface-routes.ts:54` |
+| workspaces | `/v1/workspaces` | `routes/workspace-routes.ts:73` |
+
+---
+
 ## §7 版本历史
 
 | 版本 | 日期 | 变更 |
 |------|------|------|
+| 2.13.0 | 2026-12-25 | 补录 §3.35 前端在用未展开接口索引（86 条）与 §3.36 后端已注册未展开接口索引（152 条）；正文缺口状态如实标注 |
 | 2.12.0 | 2026-12-25 | 新增 §3.34 会话系统升级接口（observation / turn-outline / events/search / 全日志 stats / read-state / archive / lineage / 持久化输入队列）|
 | 2.12.0 | 2026-12-25 | 发版前止血订正：默认端口 7890→18990；旧 `/v1/balances`、`/v1/balance` 由“假 301”改为已移除（404）；修正 agent logs/channels apply/skills export|import|clone 的 ❌ 误标；Tauri 命令表改为实际 35 个并补记缺失命令；agent 任务 execute/history/update/delete 路由已补齐并同步 §4；`/v1/system/exec` 与 clipboardService 已移除 |
 | 2.11.0 | 2026-10-08 | 新增 §3.33 **VFS 挂载管理**（`GET`/`PUT /v1/vfs/mounts`，用户可配置挂载面）+ §4 新增 `vfsService` 映射 —— 承接 Spec `ai-vfs-user-mountable.md` §8（前端管理面） |

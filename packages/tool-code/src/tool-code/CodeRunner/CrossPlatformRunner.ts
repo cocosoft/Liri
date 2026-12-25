@@ -24,6 +24,8 @@ import { handleError } from '@openliri/infra/error';
 
 import { generateWrapperScript } from './wrapper';
 import { CodeRunnerBridge } from './RuntimeBridge';
+import { resolveBunRuntime, bunRuntimeUnavailableResult } from './bunRuntime';
+import { PTC_INSPECT_LIMIT_CHARS, PTC_SURFACE_FILE } from './ptcProtocol';
 import type { CodeRunResult } from './types';
 
 const logger = getLogger('tools:CodeRunner:runner');
@@ -54,6 +56,12 @@ export interface CodeRunnerExecOptions {
   bridge: CodeRunnerBridge;
   /** 超时（默认 60s） */
   timeoutMs?: number;
+  /** 父级取消信号（中止时 kill 子进程树） */
+  signal?: AbortSignal;
+  /** 真实 Bun 运行时（由 runCodeRunnerSafely 解析；缺省内部解析） */
+  runtimePath?: string;
+  /** PTC：pinned 工具名（存在则 wrapper 暴露 tools.* 并启用 inspect/auto-done） */
+  ptc?: { toolNames: string[] };
   /** 临时目录根（默认 resolveTempDir()/code-mode） */
   tempRoot?: string;
 }
@@ -69,13 +77,14 @@ export interface CodeRunnerRunDir {
 export interface RpcChildOptions {
   bridge: CodeRunnerBridge;
   timeoutMs?: number;
+  signal?: AbortSignal;
 }
 
 /**
  * 准备运行目录：写用户脚本 + wrapper（两执行器共用）
  */
 export async function prepareRunDir(
-  opts: Pick<CodeRunnerExecOptions, 'sessionId' | 'code' | 'tempRoot'>
+  opts: Pick<CodeRunnerExecOptions, 'sessionId' | 'code' | 'tempRoot' | 'ptc'>
 ): Promise<CodeRunnerRunDir> {
   const tempRoot = opts.tempRoot ?? join(resolveTempDir(), 'code-mode');
   const runDir = join(tempRoot, opts.sessionId);
@@ -84,6 +93,17 @@ export async function prepareRunDir(
   const wrapperPath = join(runDir, 'wrapper.ts');
   await fs.writeFile(userScriptPath, opts.code, 'utf8');
   await fs.writeFile(wrapperPath, generateWrapperScript(), 'utf8');
+  const surfacePath = join(runDir, PTC_SURFACE_FILE);
+  if (opts.ptc) {
+    await fs.writeFile(
+      surfacePath,
+      JSON.stringify({ toolNames: opts.ptc.toolNames }),
+      'utf8'
+    );
+  } else {
+    // runDir 按会话复用：关闭 PTC 时清掉陈旧 surface，避免误暴露 tools.*
+    await fs.rm(surfacePath, { force: true });
+  }
   return { runDir, wrapperPath, userScriptPath };
 }
 
@@ -105,6 +125,9 @@ export async function runRpcChildProcess(
     let stderrTruncated = false;
     let settled = false;
     let output: unknown;
+    let ptcOutput: string | undefined;
+    let ptcTruncated = false;
+    let errorCode: string | undefined;
     let structuredError: CodeRunResult['structuredError'];
     let killedByTimeout = false;
     /** G1-A2：真实退出码（`exit` 事件带出；未退出即 settle 时为 null） */
@@ -113,6 +136,7 @@ export async function runRpcChildProcess(
     let killTimer: ReturnType<typeof setTimeout> | undefined;
     let exitWatchdog: ReturnType<typeof setInterval> | undefined;
     let forceSettleTimer: ReturnType<typeof setTimeout> | undefined;
+    let abortListener: (() => void) | undefined;
 
     const settle = (status: CodeRunResult['status'], error?: string): void => {
       if (settled) return;
@@ -120,10 +144,15 @@ export async function runRpcChildProcess(
       if (killTimer) clearTimeout(killTimer);
       if (exitWatchdog) clearInterval(exitWatchdog);
       if (forceSettleTimer) clearTimeout(forceSettleTimer);
+      if (abortListener)
+        opts.signal?.removeEventListener('abort', abortListener);
       twoPhaseKill(child);
       resolvePromise({
         status,
         output,
+        ...(ptcOutput !== undefined ? { ptcOutput } : {}),
+        ...(ptcTruncated ? { ptcTruncated: true } : {}),
+        ...(errorCode ? { errorCode } : {}),
         error,
         structuredError,
         logs,
@@ -132,6 +161,29 @@ export async function runRpcChildProcess(
         ...(lastExitCode !== null ? { exitCode: lastExitCode } : {}),
       });
     };
+
+    /** PTC inspect 输出：宿主侧再兜底截断（wrapper 已截断，防伪造/版本差异） */
+    const capturePtcOutput = (raw: unknown, alreadyTruncated = false): void => {
+      if (typeof raw !== 'string') return;
+      let text = raw;
+      if (text.length > PTC_INSPECT_LIMIT_CHARS) {
+        text = text.slice(0, PTC_INSPECT_LIMIT_CHARS);
+        ptcTruncated = true;
+      }
+      ptcOutput = text;
+      if (alreadyTruncated) ptcTruncated = true;
+    };
+
+    if (opts.signal) {
+      abortListener = () => {
+        if (!settled) settle('canceled', 'code runner aborted');
+      };
+      if (opts.signal.aborted) {
+        abortListener();
+      } else {
+        opts.signal.addEventListener('abort', abortListener, { once: true });
+      }
+    }
 
     /**
      * 子进程退出结算（`exit` / `close` 事件与 `exitCode` 轮询共用）。
@@ -200,11 +252,13 @@ export async function runRpcChildProcess(
       const method = msg.method;
       if (method === 'done') {
         output = msg.result;
+        capturePtcOutput(msg.ptcOutput, msg.ptcTruncated === true);
         settle('completed');
         return;
       }
       if (method === 'error') {
         structuredError = msg.error as CodeRunResult['structuredError'];
+        capturePtcOutput(msg.ptcOutput, msg.ptcTruncated === true);
         settle('failed', structuredError?.message ?? 'code runner error');
         return;
       }
@@ -220,8 +274,14 @@ export async function runRpcChildProcess(
             params: (msg.params as Record<string, unknown>) ?? {},
           });
           if (settled) return;
-          child.stdin?.write(JSON.stringify(response) + '\n');
+
+          let subcallOutcome:
+            | { ok?: boolean; error?: string; errorCode?: string }
+            | undefined;
           if (method === 'callTool') {
+            subcallOutcome = response.result as
+              | { ok?: boolean; error?: string; errorCode?: string }
+              | undefined;
             const params = msg.params as Record<string, unknown> | undefined;
             const name = String(params?.name ?? '');
             toolCalls.push({
@@ -229,12 +289,28 @@ export async function runRpcChildProcess(
               argsHash: hashArgs(
                 params?.args as Record<string, unknown> | undefined
               ),
-              ok: response.ok,
+              ok: response.ok && subcallOutcome?.ok !== false,
+              ...(subcallOutcome?.errorCode
+                ? { errorCode: subcallOutcome.errorCode }
+                : {}),
               truncatedResult: response.ok
                 ? truncate(JSON.stringify(response.result), 200)
                 : undefined,
             });
+            // 子调用配额用尽 ⇒ 终止整个程序（不再写回响应，直接 kill）
+            if (subcallOutcome?.errorCode === 'SUB_CALL_LIMIT_EXCEEDED') {
+              errorCode = 'SUB_CALL_LIMIT_EXCEEDED';
+              const message =
+                typeof subcallOutcome.error === 'string'
+                  ? subcallOutcome.error
+                  : 'sub-call limit exceeded';
+              structuredError = { type: 'SubCallLimitExceeded', message };
+              settle('failed', `[SUB_CALL_LIMIT_EXCEEDED] ${message}`);
+              return;
+            }
           }
+
+          child.stdin?.write(JSON.stringify(response) + '\n');
         } catch (error) {
           void handleError(error, {
             module: 'tools:CodeRunner',
@@ -278,9 +354,19 @@ export async function runRpcChildProcess(
 export async function runCodeRunner(
   opts: CodeRunnerExecOptions
 ): Promise<CodeRunResult> {
+  let runtimePath = opts.runtimePath;
+  if (!runtimePath) {
+    const runtime = resolveBunRuntime();
+    if (!runtime.available || !runtime.path) {
+      return bunRuntimeUnavailableResult(
+        runtime.reason ?? 'Bun runtime unavailable'
+      );
+    }
+    runtimePath = runtime.path;
+  }
   const { runDir, wrapperPath } = await prepareRunDir(opts);
-  // bun 可执行文件 = 当前运行时 process.execPath
-  const child = spawn(process.execPath, ['run', wrapperPath, 'user.ts'], {
+  // bun 可执行文件 = 解析到的真实 Bun 运行时（编译产物下不是 process.execPath）
+  const child = spawn(runtimePath, ['run', wrapperPath, 'user.ts'], {
     cwd: runDir,
     stdio: ['pipe', 'pipe', 'pipe'],
     // O4（v7.1）"终止按进程组"：POSIX 下让子进程**自成进程组**（组长 pid == 子进程 pid），
@@ -291,6 +377,7 @@ export async function runCodeRunner(
   return runRpcChildProcess(child, {
     bridge: opts.bridge,
     timeoutMs: opts.timeoutMs,
+    signal: opts.signal,
   });
 }
 

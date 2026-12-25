@@ -15,6 +15,7 @@ import {
   type NotebookDetail,
   type NotebookSearchHit,
   type NotebookSummary,
+  type NoteCaptureSettings,
   type NoteScope,
   type NoteSnapshotMeta,
   type TrashNoteMeta,
@@ -102,6 +103,10 @@ export default function NotesPage() {
   const [tagsText, setTagsText] = useState("");
   const [baselineTagsText, setBaselineTagsText] = useState("");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [captureSettings, setCaptureSettings] =
+    useState<NoteCaptureSettings | null>(null);
+  const [settingsBusy, setSettingsBusy] = useState(false);
   const requestSeq = useRef(0);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -493,6 +498,41 @@ export default function NotesPage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [handleSave]);
 
+  const openSettings = async () => {
+    setError(null);
+    try {
+      const settings = await notebookService.getSettings();
+      setCaptureSettings(settings.autoCapture);
+      setSettingsOpen(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      handleClientError(e, {
+        module: "views:NotesPage",
+        action: "getSettings",
+      });
+    }
+  };
+
+  const saveSettings = async () => {
+    if (!captureSettings || settingsBusy) return;
+    setSettingsBusy(true);
+    setError(null);
+    try {
+      const settings = await notebookService.updateSettings(captureSettings);
+      setCaptureSettings(settings.autoCapture);
+      setSettingsOpen(false);
+      toastInfo(t("notebookNotes.settingsSaved"));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      handleClientError(e, {
+        module: "views:NotesPage",
+        action: "updateSettings",
+      });
+    } finally {
+      setSettingsBusy(false);
+    }
+  };
+
   const handleMove = async () => {
     if (!selectedId || editingNew || saving) return;
     if (activeNote?.format !== "markdown") return;
@@ -881,6 +921,13 @@ export default function NotesPage() {
             className="rounded-md border border-gray-200 px-2.5 py-1.5 text-xs text-gray-600 transition-colors hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700"
           >
             {t("notebookNotes.openMd")}
+          </button>
+          <button
+            onClick={() => void openSettings()}
+            data-testid="notes-settings-open"
+            className="rounded-md border border-gray-200 px-2.5 py-1.5 text-xs text-gray-600 transition-colors hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700"
+          >
+            {t("notebookNotes.autoCapture")}
           </button>
           <button
             onClick={() => void openHistory()}
@@ -1473,6 +1520,91 @@ export default function NotesPage() {
                 className="rounded-lg px-3 py-1.5 text-sm text-gray-600 transition-colors hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"
               >
                 {t("notebookNotes.close")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {settingsOpen && captureSettings && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4"
+          onClick={() => setSettingsOpen(false)}
+          data-testid="notes-settings-dialog"
+        >
+          <div
+            className="w-full max-w-md overflow-hidden rounded-xl border border-gray-200 bg-white shadow-2xl dark:border-gray-700 dark:bg-gray-800"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="border-b border-gray-200 px-4 py-3 dark:border-gray-700">
+              <h2 className="text-sm font-semibold text-gray-900 dark:text-gray-100">
+                {t("notebookNotes.autoCaptureTitle")}
+              </h2>
+            </div>
+            <div className="space-y-3 p-4 text-sm text-gray-700 dark:text-gray-200">
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={captureSettings.enabled}
+                  onChange={(e) =>
+                    setCaptureSettings({
+                      ...captureSettings,
+                      enabled: e.target.checked,
+                    })
+                  }
+                  data-testid="notes-settings-enabled"
+                />
+                {t("notebookNotes.autoCaptureEnabled")}
+              </label>
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={captureSettings.useLlm}
+                  onChange={(e) =>
+                    setCaptureSettings({
+                      ...captureSettings,
+                      useLlm: e.target.checked,
+                    })
+                  }
+                  data-testid="notes-settings-usellm"
+                />
+                {t("notebookNotes.autoCaptureUseLlm")}
+              </label>
+              <label className="flex items-center gap-2">
+                <span>{t("notebookNotes.autoCaptureMaxNotes")}</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={1000}
+                  value={captureSettings.maxNotes}
+                  onChange={(e) =>
+                    setCaptureSettings({
+                      ...captureSettings,
+                      maxNotes: Math.max(
+                        1,
+                        Math.min(1000, Number(e.target.value) || 1),
+                      ),
+                    })
+                  }
+                  data-testid="notes-settings-maxnotes"
+                  className="w-24 rounded-md border border-gray-200 bg-white px-2 py-1 text-xs text-gray-700 outline-none focus:border-blue-400 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-200"
+                />
+              </label>
+            </div>
+            <div className="flex justify-end gap-2 border-t border-gray-200 px-4 py-3 dark:border-gray-700">
+              <button
+                onClick={() => setSettingsOpen(false)}
+                className="rounded-lg px-3 py-1.5 text-sm text-gray-600 transition-colors hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"
+              >
+                {t("notebookNotes.close")}
+              </button>
+              <button
+                onClick={() => void saveSettings()}
+                disabled={settingsBusy}
+                data-testid="notes-settings-save"
+                className="rounded-lg bg-blue-600 px-3 py-1.5 text-sm text-white transition-colors hover:bg-blue-700 disabled:opacity-50"
+              >
+                {t("notebookNotes.save")}
               </button>
             </div>
           </div>

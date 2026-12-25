@@ -24,8 +24,8 @@ console.log(output);
 | 行内代码 | `code` |
 | 列表 | 有序和无序列表 |
 | 表格 | 表格渲染 |
-| 链接 | [text](url) |
-| 图片 | ![alt](src) |
+| 链接 | Markdown 链接语法（方括号文本 + 圆括号地址） |
+| 图片 | Markdown 图片语法（感叹号 + 方括号 alt + 圆括号地址） |
 | 引用 | > blockquote |
 | 分割线 | --- |
 | 任务列表 | - [x] done |

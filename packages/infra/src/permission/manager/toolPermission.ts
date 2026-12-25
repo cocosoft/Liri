@@ -74,6 +74,11 @@ export type ToolPermissionCallContext = Pick<
    * 缺省 ⇒ 回退已弃用的名字启发式（仅过渡，行为零变更）。
    */
   tool?: Tool;
+  /**
+   * PTC（2026-12-25）：子调用模式 —— 命中 `ask` 时**不提交 Inbox 审批卡**
+   * （不产生新的待办；调用方将其映射为 `APPROVAL_REQUIRED` 引导原生工具）。
+   */
+  suppressInboxApproval?: boolean;
 };
 
 /** `checkPermissionForTool` 的归一化返回结构 */
@@ -187,6 +192,7 @@ export async function checkPermissionForTool(
   if (
     decision.type === PermissionDecisionType.ASK &&
     decision.context?.submittedToInbox !== true &&
+    context?.suppressInboxApproval !== true &&
     isInboxApprovalEnabled()
   ) {
     try {

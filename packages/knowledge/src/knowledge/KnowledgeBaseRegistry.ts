@@ -12,6 +12,8 @@ import { existsSync } from 'fs';
 import { getLogger } from '@openliri/infra/monitoring';
 import { isPathWithin, resolveKnowledgeDir } from '@openliri/infra/environment';
 import { SimpleMutex } from '@openliri/kernel';
+import { assertSafeKnowledgeBaseName } from './knowledgeBaseNames';
+export { assertValidKnowledgeBaseName } from './knowledgeBaseNames';
 
 export interface KnowledgeBaseMeta {
   label: string;
@@ -45,30 +47,6 @@ const REGISTRY_FILENAME = '.pyapp-knowledge.json';
 const TRASH_DIRNAME = '.trash-bases';
 
 const logger = getLogger('knowledge:knowledgeBaseRegistry');
-
-/** 非法知识库名称字符：路径分隔符、控制字符、Windows 保留字符 */
-const INVALID_BASE_NAME_RE = /[\\/\u0000-\u001f<>:"|?*]/;
-
-/**
- * 校验知识库名称（单段安全名称）并返回 trim 后的值；非法则抛错。
- * 仅做字符级校验，根内约束由调用方结合 knowledgeRoot 再次确认。
- */
-export function assertValidKnowledgeBaseName(name: string): string {
-  const trimmed = name.trim();
-  if (!trimmed) {
-    throw new Error('非法知识库名称：不能为空');
-  }
-  if (
-    trimmed === '.' ||
-    trimmed === '..' ||
-    trimmed.startsWith('.') ||
-    /[. ]$/.test(trimmed) ||
-    INVALID_BASE_NAME_RE.test(trimmed)
-  ) {
-    throw new Error(`非法知识库名称: ${name}`);
-  }
-  return trimmed;
-}
 
 export class KnowledgeBaseRegistry {
   private knowledgeRoot: string;
@@ -203,19 +181,6 @@ export class KnowledgeBaseRegistry {
     return all.find((b) => b.name === name) || null;
   }
 
-  /** 校验名称并确保解析后仍在知识库根目录内 */
-  private assertSafeBaseName(name: string): string {
-    const safeName = assertValidKnowledgeBaseName(name);
-    const target = resolve(this.knowledgeRoot, safeName);
-    if (
-      target === resolve(this.knowledgeRoot) ||
-      !isPathWithin(this.knowledgeRoot, target)
-    ) {
-      throw new Error(`非法知识库名称: ${name}`);
-    }
-    return safeName;
-  }
-
   /**
    * 创建新知识库
    */
@@ -224,7 +189,7 @@ export class KnowledgeBaseRegistry {
     label: string,
     icon?: string
   ): Promise<KnowledgeBase> {
-    const safeName = this.assertSafeBaseName(name);
+    const safeName = assertSafeKnowledgeBaseName(this.knowledgeRoot, name);
     const data = await this.load();
 
     if (data.bases[safeName]) {
@@ -265,7 +230,7 @@ export class KnowledgeBaseRegistry {
     name: string,
     updates: Partial<Pick<KnowledgeBaseMeta, 'label' | 'enabled' | 'icon'>>
   ): Promise<KnowledgeBase> {
-    const safeName = this.assertSafeBaseName(name);
+    const safeName = assertSafeKnowledgeBaseName(this.knowledgeRoot, name);
     const data = await this.load();
 
     if (!data.bases[safeName]) {
@@ -306,7 +271,7 @@ export class KnowledgeBaseRegistry {
    * 顺序：先移目录再删注册表条目。移动失败 ⇒ 抛错且注册表不变（不留"删了一半"的状态）。
    */
   async deleteBase(name: string): Promise<void> {
-    const safeName = this.assertSafeBaseName(name);
+    const safeName = assertSafeKnowledgeBaseName(this.knowledgeRoot, name);
     const data = await this.load();
 
     if (!data.bases[safeName]) {
@@ -423,8 +388,8 @@ export class KnowledgeBaseRegistry {
     source: string,
     target: string
   ): Promise<KnowledgeBase> {
-    const safeSource = this.assertSafeBaseName(source);
-    const safeTarget = this.assertSafeBaseName(target);
+    const safeSource = assertSafeKnowledgeBaseName(this.knowledgeRoot, source);
+    const safeTarget = assertSafeKnowledgeBaseName(this.knowledgeRoot, target);
     const data = await this.load();
 
     if (!data.bases[safeSource]) {
@@ -461,8 +426,8 @@ export class KnowledgeBaseRegistry {
    * @param target 目标知识库名称
    */
   async cloneBase(source: string, target: string): Promise<KnowledgeBase> {
-    const safeSource = this.assertSafeBaseName(source);
-    const safeTarget = this.assertSafeBaseName(target);
+    const safeSource = assertSafeKnowledgeBaseName(this.knowledgeRoot, source);
+    const safeTarget = assertSafeKnowledgeBaseName(this.knowledgeRoot, target);
     const data = await this.load();
 
     if (!data.bases[safeSource]) {
@@ -503,7 +468,7 @@ export class KnowledgeBaseRegistry {
    * 确保知识库目录存在
    */
   private async ensureDir(baseName: string): Promise<void> {
-    const safeName = this.assertSafeBaseName(baseName);
+    const safeName = assertSafeKnowledgeBaseName(this.knowledgeRoot, baseName);
     const dir = join(this.knowledgeRoot, safeName);
     if (!existsSync(dir)) {
       await mkdir(dir, { recursive: true });

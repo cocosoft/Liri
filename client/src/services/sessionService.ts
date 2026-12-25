@@ -479,6 +479,58 @@ export const sessionService = {
 
   ...sessionAttachmentService,
 
+  /** 2026-12-26：会话内 occurrence 级查找（匹配区间 + turn/message 锚点） */
+  searchSessionOccurrences: (
+    sessionId: string,
+    opts: {
+      q: string;
+      limit?: number;
+      cursor?: string;
+      caseSensitive?: boolean;
+    },
+  ): Promise<{
+    occurrences: Array<{
+      seq: number;
+      role: "user" | "assistant";
+      messageId?: string;
+      turnId?: string;
+      occurrenceIndex: number;
+      snippet: string;
+      snippetMatchRange: { start: number; end: number };
+    }>;
+    total: number;
+    nextCursor?: string;
+    eventRevision: string;
+  }> => {
+    return getOTelTracing().asyncWrap(
+      "services:session:searchOccurrences",
+      async () => {
+        const params: Record<string, string> = { q: opts.q };
+        if (opts.limit !== undefined) params.limit = String(opts.limit);
+        if (opts.cursor) params.cursor = opts.cursor;
+        if (opts.caseSensitive) params.caseSensitive = "true";
+        const res = await apiHttp.get<{
+          occurrences: Array<{
+            seq: number;
+            role: "user" | "assistant";
+            messageId?: string;
+            turnId?: string;
+            occurrenceIndex: number;
+            snippet: string;
+            snippetMatchRange: { start: number; end: number };
+          }>;
+          total: number;
+          nextCursor?: string;
+          eventRevision: string;
+        }>(ENDPOINTS.session.searchOccurrences(sessionId), { params });
+        if (!res.ok || !res.data) {
+          throw new Error(res.error?.message || "会话 occurrence 搜索失败");
+        }
+        return res.data;
+      },
+    );
+  },
+
   /** 2026-12-25：turn 级就地回退（append-only 区间替换，旧事件保留） */
   revertSessionToTurn: (
     sessionId: string,

@@ -904,6 +904,41 @@ export const sessionService = {
     });
   },
 
+  /** 2026-12-25：服务端转录导出（json 便于客户端直接消费；md 由服务端文本接口提供） */
+  exportTranscriptJson: (
+    sessionId: string,
+    opts?: { redact?: boolean },
+  ): Promise<{
+    sessionId: string;
+    title: string;
+    exportedAt: number;
+    messageCount: number;
+    messages: Array<{ role: string; content: string }>;
+  }> => {
+    return getOTelTracing().asyncWrap(
+      "services:session:exportTranscript",
+      async () => {
+        const params: Record<string, string> = { format: "json" };
+        if (opts?.redact === false) params.redact = "0";
+        const res = await apiHttp.get<{
+          sessionId: string;
+          title: string;
+          exportedAt: number;
+          messageCount: number;
+          messages: Array<{ role: string; content: string }>;
+        }>(ENDPOINTS.session.exportTranscript(sessionId), { params });
+        if (!res.ok || !res.data) {
+          throw new Error(
+            typeof res.error === "string" && res.error
+              ? res.error
+              : "导出会话转录失败",
+          );
+        }
+        return res.data;
+      },
+    );
+  },
+
   /** 2026-12-25：跨会话结构化事件搜索 */
   searchAllEvents: (opts: {
     q: string;

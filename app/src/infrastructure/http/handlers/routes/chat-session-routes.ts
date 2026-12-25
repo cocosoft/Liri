@@ -72,6 +72,7 @@ import {
 } from '../message-handlers';
 import { handleGetSessionMessageBlocks } from '../session-message-blocks-handler';
 import { handleGetSessionObservation } from '../session-observation-handlers';
+import { handleExportSessionTranscript } from '../session-export-handler';
 import { handleGetSessionTurnOutline } from '../session-turn-outline-handler';
 import { handleSearchSessionEvents } from '../session-event-search-handler';
 import { handleSearchAllSessionsEvents } from '../session-global-event-search-handler';
@@ -489,6 +490,24 @@ async function dispatchSessionObservabilityRoutes(
     if (sid === null) return true;
     await handleGetSessionMemory(handlerCtx, req, res, sid);
     return true;
+  }
+  // 2026-12-25：会话转录导出（精确匹配，避免吞掉 /events/export）
+  if (method === 'GET') {
+    const exportPath = url.replace(/\?.*$/, '');
+    if (
+      exportPath.startsWith('/v1/sessions/') &&
+      exportPath.endsWith('/export') &&
+      !exportPath.endsWith('/events/export')
+    ) {
+      const sid = exportPath.slice(
+        '/v1/sessions/'.length,
+        -'/export'.length
+      );
+      if (sid && !sid.includes('/')) {
+        await handleExportSessionTranscript(handlerCtx, req, res, sid);
+        return true;
+      }
+    }
   }
   // 2026-12-25：跨会话结构化事件搜索（须在带参路由之前精确匹配）
   if (

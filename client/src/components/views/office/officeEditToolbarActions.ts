@@ -259,6 +259,19 @@ const PARAGRAPH_FORMAT_FIELDS: FieldDef[] = [
     placeholder: "#RRGGBB",
   },
   {
+    name: "strike",
+    labelKey: "office.editFieldStrike",
+    labelDefault: "删除线",
+    type: "boolean",
+    options: BOOL_OPTIONS,
+  },
+  {
+    name: "highlight_color",
+    labelKey: "office.editFieldHighlightColor",
+    labelDefault: "高亮色",
+    placeholder: "#RRGGBB 或 none",
+  },
+  {
     name: "line_spacing",
     labelKey: "office.editFieldLineSpacing",
     labelDefault: "行距（倍数）",
@@ -602,6 +615,26 @@ const FORMAT_SHAPE_FIELDS: FieldDef[] = [
     labelKey: "office.editFieldLineWidth",
     labelDefault: "轮廓宽度（磅）",
     type: "number",
+  },
+  {
+    name: "rotation",
+    labelKey: "office.editFieldRotation",
+    labelDefault: "旋转角度（度）",
+    type: "number",
+  },
+  {
+    name: "flip_h",
+    labelKey: "office.editFieldFlipH",
+    labelDefault: "水平翻转",
+    type: "boolean",
+    options: BOOL_OPTIONS,
+  },
+  {
+    name: "flip_v",
+    labelKey: "office.editFieldFlipV",
+    labelDefault: "垂直翻转",
+    type: "boolean",
+    options: BOOL_OPTIONS,
   },
 ];
 
@@ -1343,6 +1376,37 @@ const XLSX_ACTIONS: ActionDef[] = [
         input: {
           op: mode === "add" ? "add_sheet" : "delete_sheet",
           props: { name: str(values, "name") },
+        },
+      };
+    },
+  },
+  {
+    key: "sheetTabColor",
+    labelKey: "office.editActSheetTabColor",
+    labelDefault: "工作表标签颜色",
+    fields: [
+      {
+        name: "sheet",
+        labelKey: "office.editFieldSheet",
+        labelDefault: "工作表（留空为当前表）",
+        prop: false,
+        defaultValue: (ctx) => ctx.sheet,
+      },
+      {
+        name: "color",
+        labelKey: "office.editFieldTabColor",
+        labelDefault: "标签颜色（#RRGGBB 或 none）",
+        prop: false,
+        placeholder: "#RRGGBB 或 none",
+      },
+    ],
+    build: (values) => {
+      const color = str(values, "color");
+      if (!color) return { error: "请填写标签颜色（#RRGGBB 或 none）" };
+      return {
+        input: {
+          op: "set_sheet_tab_color",
+          props: compact({ sheet: str(values, "sheet"), color }),
         },
       };
     },

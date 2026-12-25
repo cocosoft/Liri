@@ -116,6 +116,22 @@ describe('PTC wrapper 协议', () => {
     expect(res.ptcOutput).toBe('undefined');
   });
 
+  it('inspect 归一化 Error / BigInt / 循环引用 / undefined 不抛错', async () => {
+    const res = await runWrapper({
+      code: `
+        const o = { a: 1 };
+        o.self = o;
+        inspect(new Error('boom'), 10n, undefined, o, { n: undefined });
+      `,
+      toolNames: [],
+    });
+    expect(res.status).toBe('completed');
+    expect(res.ptcOutput).toContain('Error: boom');
+    expect(res.ptcOutput).toContain('10n');
+    expect(res.ptcOutput).toContain('[Circular]');
+    expect(res.ptcOutput).toContain('undefined');
+  });
+
   it('inspect 超 50k 截断并标记 ptcTruncated', async () => {
     const res = await runWrapper({
       code: `inspect('x'.repeat(60000));`,

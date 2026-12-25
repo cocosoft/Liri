@@ -77,10 +77,17 @@ export interface SessionReferenceContextSource {
   messageCount?: number;
 }
 
+/** 2026-12-25：保守 token 估算（UTF-8 字节 / 3；中文≈1 token/字，英文偏保守上界） */
+export function estimateReferenceTokens(text: string): number {
+  if (!text) return 0;
+  return Math.ceil(Buffer.byteLength(text, 'utf8') / 3);
+}
+
 export interface SessionReferenceContextOptions {
   maxMessagesPerSession?: number;
   maxMessageChars?: number;
   maxChars?: number;
+  maxTokens?: number;
 }
 
 export interface SessionReferenceContextEntry {
@@ -97,6 +104,8 @@ export interface SessionReferenceContextResult {
   references: SessionReferenceContextEntry[];
   text: string;
   truncated: boolean;
+  tokenTruncated: boolean;
+  estimatedTokens: number;
   byteLength: number;
   redactedCount: number;
 }
@@ -112,6 +121,7 @@ export function buildSessionReferenceContext(
   const maxMessages = Math.max(1, options.maxMessagesPerSession ?? 5);
   const maxMessageChars = Math.max(1, options.maxMessageChars ?? 2000);
   const maxChars = Math.max(1, options.maxChars ?? 20_000);
+  const maxTokens = Math.max(1, options.maxTokens ?? 8000);
   let redactedCount = 0;
   let anyTruncated = false;
   const entries: SessionReferenceContextEntry[] = [];
@@ -171,10 +181,32 @@ export function buildSessionReferenceContext(
     text = `${text.slice(0, Math.max(0, maxChars - 1))}…`;
     anyTruncated = true;
   }
+  let tokenTruncated = false;
+  if (estimateReferenceTokens(text) > maxTokens) {
+    tokenTruncated = true;
+    anyTruncated = true;
+    let lo = 0;
+    let hi = text.length;
+    let best = '';
+    while (lo <= hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      const candidate =
+        mid >= text.length ? text : `${text.slice(0, mid)}…`;
+      if (estimateReferenceTokens(candidate) <= maxTokens) {
+        best = candidate;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    text = best || '…';
+  }
   return {
     references: entries,
     text,
     truncated: anyTruncated,
+    tokenTruncated,
+    estimatedTokens: estimateReferenceTokens(text),
     byteLength: Buffer.byteLength(text, 'utf8'),
     redactedCount,
   };

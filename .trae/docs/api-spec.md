@@ -1259,7 +1259,7 @@ data: {"type":"done","result":{...}}
 | GET | `/v1/sessions/{id}/projections` | 已注册会话投影元信息：`{ projections: [{ key, stateVersion }] }`；会话不存在 404 |
 | GET | `/v1/sessions/{id}/projections/{key}` | 派生指定投影：`{ key, stateVersion, eventRevision, value }`；未知 key/会话不存在 404；按事件 revision 持久化缓存 |
 | GET | `/v1/sessions/references/resolve?ids=a,b` | 解析跨会话引用目标（最多 20 个，按请求顺序）：`{ references: [{ sessionId, exists, label, title?, archived, moduleType? }] }` |
-| GET | `/v1/sessions/references/context?ids=a,b&maxMessages=5&maxChars=20000` | 构建跨会话引用只读上下文快照（脱敏、排除 system、消息/字符预算裁剪）：`{ references[], text, truncated, byteLength, redactedCount }` |
+| GET | `/v1/sessions/references/context?ids=a,b&maxMessages=5&maxChars=20000&maxTokens=8000` | 构建跨会话引用只读上下文快照（脱敏、排除 system、消息/字符/token 预算裁剪）：`{ references[], text, truncated, tokenTruncated, estimatedTokens, byteLength, redactedCount }` |
 | GET | `/v1/sessions/{id}/export?format=md|json&redact=1` | 只读导出会话转录：默认 Markdown + 脱敏；排除 system/thinking；响应 `Content-Type`、`Content-Disposition`、`X-Export-Redacted-Count`；不存在 404、非法 format 400 |
 | GET | `/v1/sessions/search/events?q=&types=&kinds=&limit=&cursor=&moduleType=&includeArchived=` | 跨会话结构化事件搜索：默认排除归档会话（`includeArchived=true` 纳入）；响应 `{ hits[], total, nextCursor?, revision, staleCursor?, searchedSessions, filteredSessions, truncated, truncationReasons }`；cursor 绑定语料 revision，revision 变化时重置首页并返回 `staleCursor=true`；命中项额外带 `sessionId/sessionTitle?`；复用逐会话持久化索引快照 |
 | GET | `/v1/sessions/{id}/events/search?q=&types=&kinds=&limit=&cursor=` | 全日志结构化事件搜索：`{ hits[], total, nextCursor?, eventRevision }`；`q` 必填、`limit` 1–100（默认 20）、`kinds` 支持 `message/tool`；每条命中含精确 `seq/type/time/snippet/score` |

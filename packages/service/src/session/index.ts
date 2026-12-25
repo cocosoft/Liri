@@ -390,6 +390,7 @@ export {
   formatSessionReferenceMention,
   parseSessionReferenceText,
   buildSessionReferenceContext,
+  estimateReferenceTokens,
   type SessionReferenceContextSource,
   type SessionReferenceContextOptions,
   type SessionReferenceContextEntry,

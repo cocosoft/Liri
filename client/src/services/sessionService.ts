@@ -726,7 +726,7 @@ export const sessionService = {
   /** 2026-12-25：跨会话引用只读上下文（脱敏 + 预算裁剪） */
   getSessionReferenceContext: (
     ids: string[],
-    opts?: { maxMessages?: number; maxChars?: number },
+    opts?: { maxMessages?: number; maxChars?: number; maxTokens?: number },
   ): Promise<{
     references: Array<{
       sessionId: string;
@@ -739,6 +739,8 @@ export const sessionService = {
     }>;
     text: string;
     truncated: boolean;
+    tokenTruncated: boolean;
+    estimatedTokens: number;
     byteLength: number;
     redactedCount: number;
   }> => {
@@ -752,6 +754,9 @@ export const sessionService = {
         if (opts?.maxChars !== undefined) {
           params.maxChars = String(opts.maxChars);
         }
+        if (opts?.maxTokens !== undefined) {
+          params.maxTokens = String(opts.maxTokens);
+        }
         const res = await apiHttp.get<{
           references: Array<{
             sessionId: string;
@@ -764,6 +769,8 @@ export const sessionService = {
           }>;
           text: string;
           truncated: boolean;
+          tokenTruncated: boolean;
+          estimatedTokens: number;
           byteLength: number;
           redactedCount: number;
         }>(ENDPOINTS.session.sessionReferenceContext, { params });

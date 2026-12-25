@@ -14,7 +14,7 @@ import { getLogger } from '@openliri/infra/monitoring';
 import type { SessionLogProjectionIdentity } from './SessionLogProjectionCache';
 
 const logger = getLogger('session:kernel:persistent-projection-cache');
-const CACHE_VERSION = 2;
+const CACHE_VERSION = 3;
 const DEFAULT_MEMORY_LIMIT = 128;
 const DEFAULT_MAX_TOTAL_BYTES = 128 * 1024 * 1024;
 const DEFAULT_COMPRESS_THRESHOLD_BYTES = 64 * 1024;

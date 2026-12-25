@@ -89,6 +89,70 @@ describe('全日志 Stats / TurnOutline 投影', () => {
     expect(stats.firstTokenMs).toBe(12);
   });
 
+  it('deriveSessionLogStats 按模型聚合请求/耗时/token/错误（缺失配对归 unknown）', () => {
+    const events: LiriEvent[] = [
+      ev(1, 'request/start', { turn: 1, model: 'm-a' }),
+      ev(2, 'metric/timing', {
+        stage: 'request',
+        requestId: 1,
+        inputTokens: 100,
+        outputTokens: 20,
+        cacheReadTokens: 10,
+      }),
+      ev(3, 'request/end', {
+        requestId: 1,
+        outcome: 'success',
+        durationMs: 50,
+      }),
+      ev(4, 'request/start', { turn: 1, model: 'm-b' }),
+      ev(5, 'metric/timing', {
+        stage: 'request',
+        requestId: 4,
+        inputTokens: 50,
+        outputTokens: 5,
+      }),
+      ev(6, 'request/end', { requestId: 4, outcome: 'error', durationMs: 30 }),
+      ev(7, 'request/end', { outcome: 'aborted', durationMs: 10 }),
+      ev(8, 'request/start', { turn: 2 }),
+      ev(9, 'metric/timing', { stage: 'request', requestId: 8, tokens: 9 }),
+      ev(10, 'request/end', { requestId: 8, outcome: 'success', durationMs: 0 }),
+    ];
+    const stats = deriveSessionLogStats(events);
+    expect(stats.modelBreakdown['m-a']).toEqual({
+      llmRequests: 1,
+      llmWallMs: 50,
+      promptTokens: 100,
+      completionTokens: 20,
+      cacheReadTokens: 10,
+      cacheCreationTokens: 0,
+      totalTokens: 120,
+      llmErrorCount: 0,
+      llmAbortedCount: 0,
+    });
+    expect(stats.modelBreakdown['m-b']).toEqual({
+      llmRequests: 1,
+      llmWallMs: 30,
+      promptTokens: 50,
+      completionTokens: 5,
+      cacheReadTokens: 0,
+      cacheCreationTokens: 0,
+      totalTokens: 55,
+      llmErrorCount: 1,
+      llmAbortedCount: 0,
+    });
+    expect(stats.modelBreakdown['unknown']).toEqual({
+      llmRequests: 1,
+      llmWallMs: 10,
+      promptTokens: 0,
+      completionTokens: 0,
+      cacheReadTokens: 0,
+      cacheCreationTokens: 0,
+      totalTokens: 9,
+      llmErrorCount: 0,
+      llmAbortedCount: 1,
+    });
+  });
+
   it('SessionLogProjectionCache 按事件 revision 身份命中，revision 变化后失效', () => {
     const cache = new SessionLogProjectionCache<number>(8);
     const id1 = { sessionId: 's', generation: 1, lastSeq: 2, eventCount: 2 };

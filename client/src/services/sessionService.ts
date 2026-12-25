@@ -495,6 +495,45 @@ export const sessionService = {
 
   ...sessionAttachmentService,
 
+  /** 2026-12-25：导入外部 Agent 会话 JSONL（sourcePath/content 二选一；ledger 幂等） */
+  importExternalSession: (input: {
+    sourcePath?: string;
+    content?: string;
+    title?: string;
+    cwd?: string;
+  }): Promise<{
+    created: boolean;
+    skipped: boolean;
+    reason?: string;
+    sessionId?: string;
+    title?: string;
+    importedCount?: number;
+    eventCount?: number;
+    skippedLines?: number;
+    cwd?: string;
+  }> => {
+    return getOTelTracing().asyncWrap(
+      "services:session:importExternal",
+      async () => {
+        const res = await apiHttp.post<{
+          created: boolean;
+          skipped: boolean;
+          reason?: string;
+          sessionId?: string;
+          title?: string;
+          importedCount?: number;
+          eventCount?: number;
+          skippedLines?: number;
+          cwd?: string;
+        }>(ENDPOINTS.session.importExternalSession, input);
+        if (!res.ok || !res.data) {
+          throw new Error(res.error?.message || "外部会话导入失败");
+        }
+        return res.data;
+      },
+    );
+  },
+
   /** 2026-12-25：崩溃恢复候选列表（含策略决策） */
   listRecoveryCandidates: (): Promise<{
     candidates: Array<{
@@ -508,6 +547,7 @@ export const sessionService = {
       mode: "resume" | "ask" | "off";
       attempts: number;
       settled: boolean;
+      pendingApprovals?: number;
       decision: { action: "resume" | "ask" | "skip"; reason: string };
     }>;
   }> => {
@@ -526,6 +566,7 @@ export const sessionService = {
             mode: "resume" | "ask" | "off";
             attempts: number;
             settled: boolean;
+            pendingApprovals?: number;
             decision: { action: "resume" | "ask" | "skip"; reason: string };
           }>;
         }>(ENDPOINTS.session.recoveryCandidates);

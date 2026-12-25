@@ -120,7 +120,7 @@ export function buildSessionReferenceContext(
     const label = source.label?.trim() || source.sessionId;
     const visible = source.messages.filter((m) => m.role !== 'system');
     const picked = visible.slice(-maxMessages);
-    const entryTruncated = visible.length > picked.length;
+    let entryTruncated = visible.length > picked.length;
     if (entryTruncated) anyTruncated = true;
     const messages: Array<{ role: string; content: string }> = [];
     if (!source.exists) {
@@ -147,6 +147,7 @@ export function buildSessionReferenceContext(
           : message.content;
       if (clipped.length < message.content.length) {
         anyTruncated = true;
+        entryTruncated = true;
       }
       const redacted = redactTranscriptText(clipped);
       redactedCount += redacted.redactedCount;

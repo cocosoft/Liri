@@ -146,7 +146,9 @@ export interface ToolLoopContext {
       | 'before_next_step'
   ) => Promise<void>;
   /** 读取会话事件（用于 step 边界消费持久化输入队列） */
-  readSessionEvents?: (sessionId: string) => Promise<import('@modules/session/types/events').LiriEvent[]>;
+  readSessionEvents?: (
+    sessionId: string
+  ) => Promise<import('@modules/session/types/events').LiriEvent[]>;
 
   // 检查点
   checkpointService: {

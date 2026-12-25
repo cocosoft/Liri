@@ -91,7 +91,7 @@ async function setup(root: string) {
       content: 'tampered',
       timestamp: 1700000000003,
     })}\n`,
-    'utf-8',
+    'utf-8'
   );
   await store.save({
     ...DEFAULT_SESSION_CANARY_POLICY,
@@ -115,15 +115,15 @@ describe('canary 自动提升', () => {
     expect(dry.promoted).toBe(0);
     expect(dry.skippedDisabled).toBe(1);
     expect(dry.mismatched).toBe(1);
-    expect(
-      dry.items.find((i) => i.sessionId === 's-ok')?.action,
-    ).toBe('promote');
-    expect(
-      dry.items.find((i) => i.sessionId === 's-disabled')?.action,
-    ).toBe('skip-disabled');
-    expect(
-      dry.items.find((i) => i.sessionId === 's-mismatch')?.action,
-    ).toBe('skip-mismatch');
+    expect(dry.items.find((i) => i.sessionId === 's-ok')?.action).toBe(
+      'promote'
+    );
+    expect(dry.items.find((i) => i.sessionId === 's-disabled')?.action).toBe(
+      'skip-disabled'
+    );
+    expect(dry.items.find((i) => i.sessionId === 's-mismatch')?.action).toBe(
+      'skip-mismatch'
+    );
     const store = new SessionCanaryPolicyStore(policyPath);
     const before = await store.load();
     expect(before.switched).toEqual([]);
@@ -150,9 +150,9 @@ describe('canary 自动提升', () => {
     });
     expect(second.candidates).toBe(0);
     expect(second.promoted).toBe(0);
-    expect(
-      second.items.find((i) => i.sessionId === 's-ok')?.action,
-    ).toBe('not-ready');
+    expect(second.items.find((i) => i.sessionId === 's-ok')?.action).toBe(
+      'not-ready'
+    );
     const afterSecond = await new SessionCanaryPolicyStore(policyPath).load();
     expect(afterSecond.switched).toEqual(['s-ok']);
   });
@@ -197,7 +197,7 @@ describe('canary 自动提升', () => {
     await handleHealthReport(
       {} as never,
       { headers: {} } as unknown as http.IncomingMessage,
-      res,
+      res
     );
     const parsed = JSON.parse(body) as {
       sessionKernel?: Record<string, unknown>;

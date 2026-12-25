@@ -254,8 +254,9 @@ export async function handleHealthReport(
       if (existsSync(kernelDir)) {
         kernelSessionCount = readdirSync(kernelDir, {
           withFileTypes: true,
-        }).filter((entry) => entry.isDirectory() && entry.name.startsWith('s_'))
-          .length;
+        }).filter(
+          (entry) => entry.isDirectory() && entry.name.startsWith('s_')
+        ).length;
       }
     } catch (dirErr) {
       // @ignore-catch — 健康报告对目录读取失败降级为 0，不阻断系统状态返回
@@ -267,7 +268,7 @@ export async function handleHealthReport(
     // 与 MonitoringService 内存告警阈值统一（RSS 阈值），避免 heapUsed/heapTotal
     // 瞬时比例在 Bun 紧堆分配下产生虚假 memory warning。
     const memoryThreshold = service.getAlertThresholds().memoryUsage;
-    const memoryStatus: 'ok' | 'warning' = 
+    const memoryStatus: 'ok' | 'warning' =
       status.memory.rss > memoryThreshold ? 'warning' : 'ok';
     const components = [
       {

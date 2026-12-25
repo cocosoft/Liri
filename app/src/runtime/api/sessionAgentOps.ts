@@ -1016,7 +1016,8 @@ export class SessionAgentOps {
       (s) =>
         (
           persistedById.get(s.id)?.metadata as
-            { temporary?: unknown } | undefined
+            | { temporary?: unknown }
+            | undefined
         )?.temporary !== true
     );
     const persistedStatus = new Map<string, string | undefined>();
@@ -1031,7 +1032,8 @@ export class SessionAgentOps {
       persistedCountsMeta.set(
         s.id,
         (persistedById.get(s.id)?.metadata as
-          Record<string, unknown> | undefined) ?? {}
+          | Record<string, unknown>
+          | undefined) ?? {}
       );
     });
     // 多租户 P1：`getSessions()` 是**进程级内存 Map**（含其他身份的会话）⇒
@@ -1577,7 +1579,8 @@ export class SessionAgentOps {
       maxFileSize: params.options?.maxFileSize as number | undefined,
       includeMetadata: params.options?.includeMetadata as boolean | undefined,
       formatSpecific: params.options?.formatSpecific as
-        Record<string, unknown> | undefined,
+        | Record<string, unknown>
+        | undefined,
     };
 
     return this.deps.getConverterEngine().convertFile(params.filePath, options);

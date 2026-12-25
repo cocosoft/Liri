@@ -2,7 +2,13 @@
  * 旧会话不变量只读审计：输出历史 ILLEGAL_TRANSITION，不修改文件。
  */
 import { afterEach, describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { auditLegacySessionInvariants } from '@modules/session/storage/LegacySessionInvariantAudit';
@@ -43,9 +49,10 @@ describe('旧会话不变量只读审计', () => {
     mkdirSync(badDir, { recursive: true });
     mkdirSync(okDir, { recursive: true });
     const badPath = join(badDir, 'events.jsonl');
-    const badRaw = [
-      ev(1, 'session_bad', 'turn/end', { turn: 1, finishReason: 'stop' }),
-    ].join('\n') + '\n';
+    const badRaw =
+      [
+        ev(1, 'session_bad', 'turn/end', { turn: 1, finishReason: 'stop' }),
+      ].join('\n') + '\n';
     writeFileSync(badPath, badRaw, 'utf-8');
     writeFileSync(
       join(okDir, 'events.jsonl'),
@@ -53,7 +60,7 @@ describe('旧会话不变量只读审计', () => {
         ev(1, 'session_ok', 'turn/start', { turn: 1 }),
         ev(2, 'session_ok', 'turn/end', { turn: 1, finishReason: 'stop' }),
       ].join('\n') + '\n',
-      'utf-8',
+      'utf-8'
     );
     const result = await auditLegacySessionInvariants({
       sessionsRoot: root,
@@ -64,7 +71,7 @@ describe('旧会话不变量只读审计', () => {
     const entry = result.entries[0];
     expect(entry?.sessionId).toBe('session_bad');
     expect(entry?.violations.some((v) => v.code === 'ILLEGAL_TRANSITION')).toBe(
-      true,
+      true
     );
     expect(readFileSync(badPath, 'utf-8')).toBe(badRaw);
 

@@ -28,7 +28,9 @@ afterEach(() => {
 
 async function seed(root: string) {
   const kernelRoot = join(root, 'kernel');
-  const port = new JsonlSessionPersistence(kernelRoot, { currentGeneration: 1 });
+  const port = new JsonlSessionPersistence(kernelRoot, {
+    currentGeneration: 1,
+  });
   const writer = await port.openForWrite('s-index');
   await writer.append({
     type: 'turn/start',
@@ -66,7 +68,7 @@ describe('Task 20 压缩日志旁路索引', () => {
     const gzPath = join(
       kernelRoot,
       `s_${encodeURIComponent(sessionId)}`,
-      'events.jsonl.gz',
+      'events.jsonl.gz'
     );
     expect(compressedLogIndexPath(gzPath)).toBe(`${gzPath}.index.json`);
     expect(await Bun.file(compressedLogIndexPath(gzPath)).exists()).toBe(true);
@@ -82,17 +84,17 @@ describe('Task 20 压缩日志旁路索引', () => {
     const gzPath = join(
       kernelRoot,
       `s_${encodeURIComponent(sessionId)}`,
-      'events.jsonl.gz',
+      'events.jsonl.gz'
     );
     const indexPath = compressedLogIndexPath(gzPath);
     writeFileSync(indexPath, '{broken', 'utf-8');
     expect(
-      (await port.list()).find((s) => s.sessionId === sessionId)?.lastSeq,
+      (await port.list()).find((s) => s.sessionId === sessionId)?.lastSeq
     ).toBe(3);
     writeFileSync(
       indexPath,
       JSON.stringify({ version: 1, lastSeq: 999, compressedBytes: -1 }),
-      'utf-8',
+      'utf-8'
     );
     expect((await port.stat(sessionId)).lastSeq).toBe(3);
   });

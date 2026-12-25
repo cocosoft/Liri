@@ -221,8 +221,7 @@ export class KernelRuntimeProvider {
         const events = await readEventsForSession(sessionId);
         if (events === null) return null;
         const overlay = await this.readLegacyProjectionOverlay(sessionId);
-        const lastSeq =
-          events.length > 0 ? events[events.length - 1].seq : 0;
+        const lastSeq = events.length > 0 ? events[events.length - 1].seq : 0;
         const key = `${events.length}:${lastSeq}:${overlay ? JSON.stringify(overlay) : ''}`;
         const cached = messageCache.get(sessionId);
         if (cached && cached.key === key) {
@@ -550,7 +549,11 @@ export class KernelRuntimeProvider {
   ): Promise<SessionProjectionOverlay | null> {
     const { dataDir, hash } = this.resolveContext();
     const metadataPath = join(
-      dataDir, 'sessions', hash, sessionId, 'session.json'
+      dataDir,
+      'sessions',
+      hash,
+      sessionId,
+      'session.json'
     );
     let key: string | null = null;
     try {
@@ -565,9 +568,8 @@ export class KernelRuntimeProvider {
       const cached = this.projectionOverlayCache.get(sessionId);
       if (cached && cached.key === key) return cached.overlay;
     }
-    const overlay = await readSessionProjectionOverlayFromMetadataFile(
-      metadataPath
-    );
+    const overlay =
+      await readSessionProjectionOverlayFromMetadataFile(metadataPath);
     if (key) {
       this.projectionOverlayCache.delete(sessionId);
       this.projectionOverlayCache.set(sessionId, { key, overlay });

@@ -36,7 +36,9 @@ afterEach(() => {
 });
 
 async function writeV1(root: string) {
-  const port = new JsonlSessionPersistence(join(root, 'kernel'), { currentGeneration: 1 });
+  const port = new JsonlSessionPersistence(join(root, 'kernel'), {
+    currentGeneration: 1,
+  });
   const writer = await port.openForWrite('s-fmt');
   await writer.append({
     type: 'turn/start',
@@ -102,7 +104,7 @@ describe('Task 19 迁移管线与 manifest', () => {
         sessionId: 's-fmt',
         data: { content: 'more', messageId: 'u2' },
       })}\n`,
-      'utf-8',
+      'utf-8'
     );
     expect(await readAll()).toEqual([1, 2, 3, 4]);
     expect(migratedEventCalls).toBe(7);
@@ -137,7 +139,9 @@ describe('Task 19 迁移管线与 manifest', () => {
   test('manifest：无 manifest 兼容，有效通过，篡改校验失败', async () => {
     const root = newRoot();
     const sessionDir = await writeV1(root);
-    const port = new JsonlSessionPersistence(join(root, 'kernel'), { currentGeneration: 1 });
+    const port = new JsonlSessionPersistence(join(root, 'kernel'), {
+      currentGeneration: 1,
+    });
     const baseline = await port.verifyFormat('s-fmt');
     expect(baseline.eventCount).toBe(3);
     expect(baseline.lastSeq).toBe(3);
@@ -152,7 +156,7 @@ describe('Task 19 迁移管线与 manifest', () => {
         eventCount: 3,
         checksum: sessionFormatManifestChecksum(generation, 3, 3),
       }),
-      'utf-8',
+      'utf-8'
     );
     await expect(port.verifyFormat('s-fmt')).resolves.toMatchObject({
       eventCount: 3,
@@ -167,10 +171,10 @@ describe('Task 19 迁移管线与 manifest', () => {
         eventCount: 3,
         checksum: 'tampered',
       }),
-      'utf-8',
+      'utf-8'
     );
     await expect(port.verifyFormat('s-fmt')).rejects.toBeInstanceOf(
-      SessionFormatUnsupportedError,
+      SessionFormatUnsupportedError
     );
   });
 
@@ -182,17 +186,17 @@ describe('Task 19 迁移管线与 manifest', () => {
     writeFileSync(
       join(sessionsRoot, 'hashA', 'session_a', 'events.jsonl'),
       '{}\n',
-      'utf-8',
+      'utf-8'
     );
     writeFileSync(
       join(sessionsRoot, 'hashA', 'session_a', 'messages.jsonl'),
       '{}\n',
-      'utf-8',
+      'utf-8'
     );
     writeFileSync(
       join(sessionsRoot, 'hashA', 'session_b', 'messages.jsonl'),
       '{}\n',
-      'utf-8',
+      'utf-8'
     );
     const report = await buildLegacySessionUsageReport(sessionsRoot);
     expect(report.totalLegacySessions).toBe(2);

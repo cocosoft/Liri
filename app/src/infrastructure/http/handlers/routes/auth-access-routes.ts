@@ -455,6 +455,16 @@ async function dispatchOfficeDocRoutes(
     await handleDocDownload(req, res);
     return true;
   }
+  if (method === 'GET' && url.startsWith('/v1/doc/export')) {
+    const { handleDocExport } = await import('@modules/doc');
+    await handleDocExport(req, res);
+    return true;
+  }
+  if (method === 'GET' && url.startsWith('/v1/doc/print')) {
+    const { handleDocPrint } = await import('@modules/doc');
+    await handleDocPrint(req, res);
+    return true;
+  }
   if (method === 'GET' && url.startsWith('/v1/doc/graph')) {
     const { handleDocGraph } = await import('@modules/doc');
     await handleDocGraph(req, res);

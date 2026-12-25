@@ -51,9 +51,15 @@ describe('office:edit（T1-3 既有文档局部编辑）', () => {
     expect(data.sourcePath).toBe(source);
     expect(existsSync(data.filePath)).toBe(true);
     expect(readFileSync(source).equals(before)).toBe(true);
-    expect(calls[0]).toEqual([
+    // 阶段 2：先取基线视图并释放源文件句柄，再对同目录临时文件（保扩展名）执行编辑/保存/视图/关闭
+    expect(calls[0]).toEqual(['view', source, 'text']);
+    expect(calls[1]).toEqual(['close', source, '--json']);
+    const tmpPath = calls[2]?.[1] ?? '';
+    expect(tmpPath).toContain('原始文档-edited.tmp-');
+    expect(tmpPath.endsWith('.docx')).toBe(true);
+    expect(calls[2]).toEqual([
       'set',
-      data.filePath,
+      tmpPath,
       '/body/p[1]',
       '--prop',
       'text=新内容',
@@ -61,8 +67,9 @@ describe('office:edit（T1-3 既有文档局部编辑）', () => {
       'bold=true',
       '--json',
     ]);
-    expect(calls[1]).toEqual(['save', data.filePath, '--json']);
-    expect(calls[2]).toEqual(['close', data.filePath, '--json']);
+    expect(calls[3]).toEqual(['save', tmpPath, '--json']);
+    expect(calls[4]).toEqual(['view', tmpPath, 'text']);
+    expect(calls[5]).toEqual(['close', tmpPath, '--json']);
     // OFF-DSH-44/45：编辑副本后输出附带视觉检查下一步提示
     expect(String(r.output)).toContain('document_render');
     expect(String(r.output)).toContain('attachToContext=true');
@@ -124,9 +131,10 @@ describe('office:edit（T1-3 既有文档局部编辑）', () => {
       CTX
     );
     expect(r.status).toBe('success');
-    expect(calls[0]?.[0]).toBe('batch');
-    expect(calls[0]).toContain('--commands');
-    expect(calls[0]).toContain(JSON.stringify(commands));
+    const batchCall = calls.find((args) => args[0] === 'batch');
+    expect(batchCall).toBeDefined();
+    expect(batchCall).toContain('--commands');
+    expect(batchCall).toContain(JSON.stringify(commands));
   });
 
   it('help：查询元素 schema（不复制文件、不 save/close）；非法 verb 报错', async () => {

@@ -1,5 +1,5 @@
 /**
- * `office:edit` 工具（T1-3，2026-12-19）
+ * `office:edit` 工具（T1-3，2026-12-19；阶段 2 增强 2026-12-25）
  *
  * 方案 C：复用本机 officecli 的局部编辑能力（get/query/set/add/remove/move/swap/
  * view/validate/batch），**不**用 Markdown 重建假装编辑。
@@ -7,10 +7,19 @@
  * 契约：
  * - 定位方式：docx `/body/p[1]`、pptx `/slide[1]/shape[2]`、xlsx `/Sheet1/A1`（1-based）；
  *   props 为 key=value，经 `--prop` 数组直传（不经过 shell）；
- * - 另存新文件默认：先复制原文件到输出目录 `<name>-edited.<ext>`，仅编辑副本；
- *   原文件永不修改；`output_path` 可覆盖（仅允许输出目录或源文件同目录）；拒绝覆盖原文件；
+ * - 保存模式 `save_mode`：
+ *   - `copy`（默认）：先复制原文件到输出目录 `<name>-edited.<ext>`，仅编辑副本；
+ *     原文件永不修改；`output_path` 可覆盖（仅允许输出目录或源文件同目录）；拒绝覆盖原文件；
+ *   - `overwrite`：仅允许覆盖全局输出目录或会话工作区内的源文件，必须经审批
+ *     （`requireApproval`），批准后先写多级历史备份再原子写回；
+ * - 并发版本校验：执行前记录源文件 `(size, mtimeMs, sha256)`，保存前复检；不一致失败
+ *   `file_changed`（不覆盖、不半写）；
+ * - 原子写与历史：写入经 `ExecutionGuardian.guardedWrite`（同目录临时文件 + 原子重命名）；
+ *   备份落 `<output>/.office-history/<sessionId>/<timestamp>-<filename>` + `manifest.json`；
+ * - 变更差异：优先 officecli `view text` 前后对比（文本级），不可比时退化 `coarse` 元数据摘要；
+ *   工具结果返回 `{ file, filePath, changeSummary, diffRef? }`；
  * - 校验与失败回退：变更类操作后执行 save + `validateOoxmlBuffer` 结构校验；
- *   任一步失败删除副本（原文件不动）并返回结构化错误；
+ *   任一步失败清理临时文件（原文件/旧副本不动）并返回结构化错误；
  * - 缺 officecli / 非 docx/xlsx/pptx ⇒ 明确失败（env_unavailable / tool_error），不假成功。
  */
 import {
@@ -18,7 +27,6 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
-  rmSync,
   statSync,
 } from 'node:fs';
 import { basename, dirname, extname, join, resolve } from 'node:path';
@@ -26,6 +34,10 @@ import { isPathWithin, resolveOutputDir } from '@openliri/infra/environment';
 import { validateOoxmlBuffer } from '@openliri/infra/media/doc/officeOoxmlValidation';
 import { buildDocumentVisualCheckHint } from '@openliri/infra/media/doc/visualCheckHint';
 import { renderGeneratedDocumentVisualCheck } from '@openliri/infra/media/doc/documentVisualCheck';
+import {
+  getActiveTaskId,
+  isToolCallApproved,
+} from '@openliri/infra/permission';
 import type {
   Tool,
   ToolParam,
@@ -39,6 +51,19 @@ import {
   isOfficeCLIAvailable,
   runOfficeCLI,
 } from '../detection/OfficeCLIClient';
+import { ExecutionGuardian } from '../execution/ExecutionGuardian';
+import { resolveOfficeHistoryRoot } from '../execution/OfficeHistoryStore';
+import {
+  assertFileUnchanged,
+  captureFileFingerprint,
+  OfficeFileChangedError,
+  sha256OfBuffer,
+} from '../execution/FileFingerprint';
+import {
+  buildOfficeChangeSummary,
+  formatOfficeChangeSummary,
+  type OfficeChangeSummary,
+} from './OfficeEditDiff';
 
 const EDIT_FORMATS = new Set(['.docx', '.xlsx', '.pptx']);
 const EDIT_OPS = [
@@ -220,10 +245,19 @@ const EDIT_PARAMS: ToolParam[] = [
     required: false,
   },
   {
+    name: 'save_mode',
+    type: 'string',
+    description:
+      '保存模式：copy（默认，另存副本，原文件不改）| overwrite（覆盖源文件；仅允许输出目录/会话工作区内文件，需审批并先写多级历史备份）',
+    required: false,
+    enum: ['copy', 'overwrite'],
+    default: 'copy',
+  },
+  {
     name: 'output_path',
     type: 'string',
     description:
-      '另存路径（仅变更类操作；只读操作忽略此参数，不产生副本）；默认写入全局输出目录 <name>-edited.<ext>；禁止覆盖原文件',
+      '另存路径（仅变更类操作；只读操作忽略此参数，不产生副本）；默认写入全局输出目录 <name>-edited.<ext>；禁止覆盖原文件（save_mode=copy）',
     required: false,
   },
   {
@@ -257,6 +291,88 @@ function failure(
     toolName: 'office:edit',
     timestamp: Date.now(),
   };
+}
+
+function approvalRequired(
+  reason: string,
+  startedAt: number
+): Awaited<ReturnType<Tool['execute']>> {
+  return {
+    status: ToolExecutionStatus.REQUIRES_APPROVAL,
+    requireApproval: true,
+    approvalReason: reason,
+    data: {
+      success: false,
+      failureKind: 'permission_denied',
+      error: reason,
+    },
+    output: `⚠ 覆盖原文件需要审批确认：${reason}`,
+    errorOutput: '',
+    executionTime: Date.now() - startedAt,
+    executionId: `office_edit_${Date.now()}`,
+    toolName: 'office:edit',
+    timestamp: Date.now(),
+  };
+}
+
+/** 覆盖模式是否已获批（审批放行缓存命中，或 bypass 档已自动放行） */
+function isOverwriteApproved(
+  input: Record<string, unknown>,
+  context?: ToolUseContext
+): boolean {
+  if (context?.policyContext?.autoApproved === true) return true;
+  const sessionId = context?.sessionId;
+  if (!sessionId) return false;
+  return isToolCallApproved(
+    sessionId,
+    'office:edit',
+    input,
+    undefined,
+    getActiveTaskId(sessionId)
+  );
+}
+
+/** 从入参提取用于定位引用的节点路径（path / parent / batch 首条命令） */
+function extractLocatorPath(input: Record<string, unknown>): string {
+  if (typeof input['path'] === 'string' && input['path']) return input['path'];
+  if (typeof input['parent'] === 'string' && input['parent'])
+    return input['parent'];
+  if (Array.isArray(input['commands'])) {
+    for (const cmd of input['commands']) {
+      if (cmd && typeof cmd === 'object') {
+        const record = cmd as Record<string, unknown>;
+        const candidate = record['path'] ?? record['parent'];
+        if (typeof candidate === 'string' && candidate) return candidate;
+      }
+    }
+  }
+  return '';
+}
+
+/** 构造可在聊天中点击的定位引用（复用 20261224 定位 chip 解析） */
+function buildOfficeLocator(
+  filePath: string,
+  input: Record<string, unknown>
+): string | undefined {
+  const spec = extractLocatorPath(input);
+  if (!spec) return undefined;
+  const name = basename(filePath);
+  const ext = extname(filePath).slice(1).toLowerCase();
+  if (ext === 'docx') {
+    const match = /\/body\/p\[(\d+)\]/.exec(spec);
+    return match ? `[[office:${name}#docx:paragraph=${match[1]}]]` : undefined;
+  }
+  if (ext === 'pptx') {
+    const match = /\/slide\[(\d+)\]/.exec(spec);
+    return match ? `[[office:${name}#pptx:${match[1]}]]` : undefined;
+  }
+  if (ext === 'xlsx') {
+    const match = /^\/([^/]+)\/([A-Za-z]{1,3}[1-9]\d*)$/.exec(spec);
+    return match
+      ? `[[office:${name}#xlsx:${match[1]}!${match[2].toUpperCase()}]]`
+      : undefined;
+  }
+  return undefined;
 }
 
 function propsToArgs(props: unknown): string[] | null {
@@ -389,8 +505,10 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
       '局部编辑既有 Office 文档（docx/xlsx/pptx）：基于本机 officecli 的 get/query/set/add/remove/move/swap/validate/view/batch/help。' +
       '支持批注、脚注、页眉页脚、样式、图表、演讲者备注等复杂元素（属性用法可用 op=help 查 schema）。' +
       '只读操作（get/query/validate/view/help）直接读源文件，不生成副本；' +
-      '变更类操作默认先把原文件复制到全局输出目录 <name>-edited.<ext> 后仅编辑副本（原文件永不修改）；' +
-      '变更后自动 save 并做 OOXML 结构校验，失败删除副本。缺 officecli 时明确报 env_unavailable，不重建 Markdown 冒充编辑。',
+      '变更类操作默认 save_mode=copy：复制到全局输出目录 <name>-edited.<ext> 后仅编辑副本（原文件永不修改）；' +
+      'save_mode=overwrite 可覆盖输出目录/工作区内的源文件（需审批，先写多级历史备份再原子写回）；' +
+      '执行前记录源文件 (size, mtimeMs, sha256)，保存前复检，被外部修改则失败 file_changed；' +
+      '变更后自动 save、OOXML 结构校验并返回变更摘要（文本级或 coarse）与可点击引用。缺 officecli 时明确报 env_unavailable，不重建 Markdown 冒充编辑。',
     params: EDIT_PARAMS,
     aliases: ['office_edit', 'doc_edit'],
     searchTips: [
@@ -489,8 +607,109 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
       // 只读操作直接作用于源文件：不复制、不 save，因此不会在输出目录留下 -edited 副本
       const readOnly = READ_ONLY_OPS.has(editOp);
       const outputDir = getOutputDir();
+
+      if (readOnly) {
+        try {
+          const built = buildCommandArgs(editOp, source, input);
+          if (!Array.isArray(built)) {
+            return failure(built.error, 'tool_error', startedAt);
+          }
+          const runResult = await runner(built);
+          if (!runResult.ok) {
+            return failure(
+              `officecli ${editOp} 失败：${runResult.error ?? '未知错误'}`,
+              'tool_error',
+              startedAt
+            );
+          }
+          // 释放 officecli resident（Windows 下保持句柄会阻止临时目录清理）；best-effort
+          await runner(['close', source, '--json']);
+          const output = [
+            `已读取源文件（${editOp}，只读、未生成副本）：${source}`,
+            ...(runResult.stdout ? [runResult.stdout] : []),
+          ].join('\n');
+          return {
+            status: ToolExecutionStatus.SUCCESS,
+            data: {
+              success: true,
+              sourcePath: source,
+              filePath: source,
+              file: source,
+              op: editOp,
+              result: runResult.stdout ?? '',
+            },
+            output,
+            errorOutput: '',
+            executionTime: Date.now() - startedAt,
+            executionId: `office_edit_${Date.now()}`,
+            toolName: 'office:edit',
+            timestamp: Date.now(),
+          };
+        } catch (err) {
+          // @ignore-catch — 已通过 failure() 结构化返回失败结果（工具失败归因），非静默吞掉
+          return failure(
+            err instanceof Error ? err.message : String(err),
+            'tool_error',
+            startedAt
+          );
+        }
+      }
+
+      // 保存模式：copy（默认，另存副本）| overwrite（覆盖源文件，需审批 + 历史备份）
+      let saveMode: 'copy' | 'overwrite' = 'copy';
+      const saveModeRaw = input['save_mode'];
+      if (
+        saveModeRaw !== undefined &&
+        saveModeRaw !== null &&
+        saveModeRaw !== ''
+      ) {
+        if (saveModeRaw === 'copy' || saveModeRaw === 'overwrite') {
+          saveMode = saveModeRaw;
+        } else {
+          return failure(
+            `save_mode 非法：${String(saveModeRaw)}；仅支持 copy / overwrite`,
+            'tool_error',
+            startedAt
+          );
+        }
+      }
+
       let dest = source;
-      if (!readOnly) {
+      if (saveMode === 'overwrite') {
+        if (
+          typeof input['output_path'] === 'string' &&
+          input['output_path'].trim() &&
+          resolve(input['output_path'].trim()) !== source
+        ) {
+          return failure(
+            'save_mode=overwrite 时不能同时指定不同的 output_path',
+            'tool_error',
+            startedAt
+          );
+        }
+        const allowedRoots = [outputDir, context?.options?.cwd].filter(
+          (root): root is string =>
+            typeof root === 'string' && root.trim() !== ''
+        );
+        if (
+          allowedRoots.length === 0 ||
+          !allowedRoots.some((root) => isPathWithin(root, source))
+        ) {
+          return failure(
+            'save_mode=overwrite 仅允许覆盖全局输出目录或会话工作区内的文件',
+            'permission_denied',
+            startedAt
+          );
+        }
+        if (!isOverwriteApproved(input, context)) {
+          return approvalRequired(
+            `将覆盖原文件（save_mode=overwrite）：${source}；` +
+              '批准后先写入 .office-history 多级历史备份，再原子写回',
+            startedAt
+          );
+        }
+        dest = source;
+      } else {
         if (
           typeof input['output_path'] === 'string' &&
           input['output_path'].trim()
@@ -526,55 +745,127 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
         }
       }
 
-      let copied = false;
+      // 参数预检：缺失 path/props 等错误在写入备份前返回
+      const precheck = buildCommandArgs(editOp, dest, input);
+      if (!Array.isArray(precheck)) {
+        return failure(precheck.error, 'tool_error', startedAt);
+      }
+
+      const baseline = captureFileFingerprint(source);
+      let beforeText: string | null = null;
       try {
-        if (!readOnly) {
-          mkdirSync(dirname(dest), { recursive: true });
-          copyFileSync(source, dest);
-          copied = true;
-        }
+        const beforeView = await runner(['view', source, 'text']);
+        beforeText = beforeView.ok ? beforeView.stdout ?? null : null;
+        // 释放可能产生的 resident 句柄（Windows 下会阻塞后续重命名/覆盖）
+        await runner(['close', source, '--json']);
+      } catch {
+        // @ignore-catch — 基线文本视图缺失时差异摘要退化为 coarse
+        beforeText = null;
+      }
 
-        const built = buildCommandArgs(editOp, dest, input);
-        if (!Array.isArray(built)) {
-          throw new Error(built.error);
-        }
-        const runResult = await runner(built);
-        if (!runResult.ok) {
-          throw new Error(
-            `officecli ${editOp} 失败：${runResult.error ?? '未知错误'}`
-          );
-        }
+      const guardian = new ExecutionGuardian();
+      const historyRoot = resolveOfficeHistoryRoot(outputDir);
+      const sessionId = context?.sessionId || 'default';
+      const locatorPath = extractLocatorPath(input);
+      const label = `${editOp}${locatorPath ? ` ${locatorPath}` : ''}`;
 
-        if (MUTATION_OPS.has(editOp)) {
-          const saved = await runner(['save', dest, '--json']);
-          if (!saved.ok) {
-            throw new Error(`保存编辑失败：${saved.error ?? '未知错误'}`);
+      let runStdout = '';
+      let changeSummary: OfficeChangeSummary | undefined;
+      try {
+        mkdirSync(dirname(dest), { recursive: true });
+        const writeResult = await guardian.guardedWrite(
+          'edit',
+          dest,
+          async (tmpPath) => {
+            copyFileSync(source, tmpPath);
+
+            const built = buildCommandArgs(editOp, tmpPath, input);
+            if (!Array.isArray(built)) {
+              throw new Error(built.error);
+            }
+            const runResult = await runner(built);
+            if (!runResult.ok) {
+              throw new Error(
+                `officecli ${editOp} 失败：${runResult.error ?? '未知错误'}`
+              );
+            }
+            runStdout = runResult.stdout ?? '';
+
+            if (MUTATION_OPS.has(editOp)) {
+              const saved = await runner(['save', tmpPath, '--json']);
+              if (!saved.ok) {
+                throw new Error(`保存编辑失败：${saved.error ?? '未知错误'}`);
+              }
+              const validated = validateOoxmlBuffer(readFileSync(tmpPath), {
+                format: ext.slice(1) as 'docx' | 'xlsx' | 'pptx',
+              });
+              if (!validated.valid) {
+                const codes = validated.issues.map((i) => i.code).join(', ');
+                throw new Error(
+                  `编辑后 OOXML 结构校验失败：${codes || 'unknown'}`
+                );
+              }
+            }
+            let afterText: string | null = null;
+            try {
+              const afterView = await runner(['view', tmpPath, 'text']);
+              afterText = afterView.ok ? afterView.stdout ?? null : null;
+            } catch {
+              // @ignore-catch — 编辑后视图缺失时差异摘要退化为 coarse
+              afterText = null;
+            }
+            // 释放 officecli resident（必须在最后一次 view 之后；Windows 下保持句柄会阻止重命名）
+            await runner(['close', tmpPath, '--json']);
+
+            // 保存前复检：编辑期间源文件被其他程序/轮次修改 ⇒ 失败 file_changed
+            assertFileUnchanged(source, baseline);
+
+            const afterBuf = readFileSync(tmpPath);
+            changeSummary = buildOfficeChangeSummary({
+              beforeText,
+              afterText,
+              beforeSha256: baseline.sha256,
+              afterSha256: sha256OfBuffer(afterBuf),
+              beforeBytes: baseline.size,
+              afterBytes: afterBuf.length,
+            });
+          },
+          {
+            history: {
+              root: historyRoot,
+              sessionId,
+              label,
+              ...(context?.toolUseId
+                ? { toolUseId: context.toolUseId }
+                : {}),
+              metadata: () => ({
+                ...(changeSummary ? { changeSummary } : {}),
+                sourcePath: source,
+                saveMode,
+              }),
+            },
           }
-          const validated = validateOoxmlBuffer(readFileSync(dest), {
-            format: ext.slice(1) as 'docx' | 'xlsx' | 'pptx',
-          });
-          if (!validated.valid) {
-            const codes = validated.issues.map((i) => i.code).join(', ');
-            throw new Error(`编辑后 OOXML 结构校验失败：${codes || 'unknown'}`);
-          }
-        }
-        // 释放 officecli resident（Windows 下保持句柄会阻止临时目录清理）；best-effort
-        await runner(['close', dest, '--json']);
+        );
 
+        const reference = buildOfficeLocator(dest, input);
+        const headline =
+          saveMode === 'overwrite'
+            ? `已覆盖原文件执行 ${editOp}：${dest}（编辑前版本已写入历史备份）`
+            : `已对副本执行 ${editOp}：${dest}`;
         const output = [
-          readOnly
-            ? `已读取源文件（${editOp}，只读、未生成副本）：${dest}`
-            : `已对副本执行 ${editOp}：${dest}`,
-          ...(readOnly ? [] : [`原文件未修改：${source}`]),
-          ...(runResult.stdout ? [runResult.stdout] : []),
+          headline,
+          ...(saveMode === 'overwrite' ? [] : [`原文件未修改：${source}`]),
+          ...(changeSummary
+            ? [formatOfficeChangeSummary(changeSummary)]
+            : []),
+          ...(reference ? [`引用：${reference}`] : []),
+          ...(runStdout ? [runStdout] : []),
         ].join('\n');
-        let formattedOutput = readOnly
-          ? output
-          : `${output}${buildDocumentVisualCheckHint(dest)}`;
+        let formattedOutput = `${output}${buildDocumentVisualCheckHint(dest)}`;
         let visualImages: Awaited<
           ReturnType<typeof renderGeneratedDocumentVisualCheck>
         >['images'] = [];
-        if (!readOnly && input['visual_check'] === true) {
+        if (input['visual_check'] === true) {
           const check = await renderGeneratedDocumentVisualCheck(dest, {
             sessionId: context?.sessionId,
           });
@@ -587,8 +878,16 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
             success: true,
             sourcePath: source,
             filePath: dest,
+            file: dest,
             op: editOp,
-            result: runResult.stdout ?? '',
+            saveMode,
+            overwritten: saveMode === 'overwrite',
+            result: runStdout,
+            ...(changeSummary ? { changeSummary } : {}),
+            ...(writeResult.historyEntryId
+              ? { diffRef: writeResult.historyEntryId }
+              : {}),
+            ...(reference ? { reference } : {}),
           },
           output: formattedOutput,
           ...(visualImages.length > 0 ? { images: visualImages } : {}),
@@ -599,12 +898,9 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
           timestamp: Date.now(),
         };
       } catch (err) {
-        if (copied) {
-          try {
-            rmSync(dest, { force: true });
-          } catch {
-            // @ignore-catch — 失败副本清理失败不覆盖主错误
-          }
+        // @ignore-catch — 已通过 failure() 结构化返回失败结果（工具失败归因），非静默吞掉
+        if (err instanceof OfficeFileChangedError) {
+          return failure(err.message, 'file_changed', startedAt);
         }
         return failure(
           err instanceof Error ? err.message : String(err),

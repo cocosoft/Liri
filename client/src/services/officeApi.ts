@@ -24,6 +24,51 @@ export const officeApi = {
       },
     ),
 
+  /** 导出文档（PDF/PNG/Office 格式/CSV/TXT），返回 Blob */
+  exportDoc: (
+    file: string,
+    params: {
+      format?: string;
+      page?: number;
+      dpi?: number;
+      sheet?: string;
+      range?: string;
+    } = {},
+  ) => {
+    const q = new URLSearchParams();
+    q.set("file", file);
+    if (params.format) q.set("format", params.format);
+    if (params.page !== undefined) q.set("page", String(params.page));
+    if (params.dpi !== undefined) q.set("dpi", String(params.dpi));
+    if (params.sheet) q.set("sheet", params.sheet);
+    if (params.range) q.set("range", params.range);
+    return http.get<Blob>(`${ENDPOINTS.doc.export}?${q.toString()}`, {
+      timeout: 120000,
+      responseType: "blob",
+    });
+  },
+
+  /** 打印：内联返回 PDF Blob（与导出 PDF 同源） */
+  printDoc: (file: string) =>
+    http.get<Blob>(
+      `${ENDPOINTS.doc.print}?file=${encodeURIComponent(file)}`,
+      {
+        timeout: 120000,
+        responseType: "blob",
+      },
+    ),
+
+  /**
+   * 撤销最近一次 AI 编辑（阶段 2：支持多级历史回滚）
+   * @param target 目标文件绝对路径
+   * @param version 0=最近一次（默认），1=倒数第二次……
+   */
+  undoDoc: (target: string, version?: number) =>
+    http.post(ENDPOINTS.doc.undo, {
+      target,
+      ...(version !== undefined ? { version } : {}),
+    }),
+
   /**
    * 获取综合状态（含连接状态、文件列表、OfficeCLI 信息）
    * 后端 /v1/doc/status 返回统一结构

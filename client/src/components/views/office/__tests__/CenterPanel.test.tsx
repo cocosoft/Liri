@@ -10,10 +10,17 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 const downloadMock = vi.hoisted(() => vi.fn());
 vi.mock("../officeDownload", () => ({
   downloadOfficeDoc: downloadMock,
+  exportOfficeDoc: vi.fn().mockResolvedValue({ ok: true }),
+  printOfficeDoc: vi.fn().mockResolvedValue({ ok: true }),
+  getOfficeExportFormats: () => ["pdf", "png", "docx", "txt"],
 }));
 const openLocalFileMock = vi.hoisted(() => vi.fn());
 vi.mock("../../../../services/fileOpenService", () => ({
   openLocalFile: openLocalFileMock,
+}));
+
+vi.mock("../renderers/DocxRenderer", () => ({
+  DocxRenderer: () => <div data-testid="docx-preview" />,
 }));
 
 vi.mock("../renderers/GenericFileRenderer", () => ({
@@ -31,6 +38,7 @@ vi.mock("../renderers/GenericFileRenderer", () => ({
 }));
 
 import { useOfficeStore, type FileInfo } from "../../../../stores/officeStore";
+import { officeApi } from "../../../../services/officeApi";
 import { CenterPanel } from "../CenterPanel";
 
 function file(name: string, size = 2048): FileInfo {
@@ -297,6 +305,78 @@ describe("CenterPanel 渲染/缩放/错误处理", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "重试" }));
     expect(useOfficeStore.getState().previewState).toBe("loading");
+  });
+
+  it("工具栏「撤销上次编辑」：调用 /v1/doc/undo 并刷新预览；失败展示提示", async () => {
+    const undoSpy = vi
+      .spyOn(officeApi, "undoDoc")
+      .mockResolvedValueOnce({ success: true, restored: true });
+    const refreshSpy = vi.fn().mockResolvedValue(undefined);
+    const originalRefresh = useOfficeStore.getState().refreshFileList;
+    try {
+      useOfficeStore.setState({
+        selectedFile: file("report.docx"),
+        previewState: "error",
+        previewError: "bad",
+        previewCache: {
+          "report.docx": { html: "<p>x</p>", timestamp: 1, mtime: 1000 },
+        },
+        refreshFileList: refreshSpy,
+      });
+      render(<CenterPanel />);
+
+      // 非 Office 三件套不显示撤销入口
+      act(() => {
+        useOfficeStore.setState({
+          selectedFile: file("note.txt"),
+          previewState: "error",
+          previewError: "bad",
+        });
+      });
+      expect(screen.queryByTestId("undo-last-edit")).toBeNull();
+
+      act(() => {
+        useOfficeStore.setState({
+          selectedFile: file("report.docx"),
+          previewState: "error",
+          previewError: "bad",
+        });
+      });
+      fireEvent.click(screen.getByTestId("undo-last-edit"));
+      await waitFor(() =>
+        expect(undoSpy).toHaveBeenCalledWith("/docs/report.docx"),
+      );
+      await waitFor(() => expect(refreshSpy).toHaveBeenCalled());
+      expect(
+        useOfficeStore.getState().previewCache["report.docx"],
+      ).toBeUndefined();
+      expect(useOfficeStore.getState().previewState).toBe("loading");
+
+      // 失败（无历史备份）→ 错误提示
+      undoSpy.mockResolvedValueOnce({
+        ok: false,
+        error: { message: "无可用备份，无法撤销" },
+      });
+      act(() => {
+        useOfficeStore.setState({
+          selectedFile: file("report.docx"),
+          previewState: "error",
+          previewError: "bad",
+        });
+      });
+      fireEvent.click(screen.getByTestId("undo-last-edit"));
+      await waitFor(() =>
+        expect(screen.getByRole("alert")).toHaveTextContent(
+          "撤销失败（无可用历史备份）",
+        ),
+      );
+    } finally {
+      undoSpy.mockRestore();
+      useOfficeStore.setState({
+        refreshFileList: originalRefresh,
+        previewCache: {},
+      });
+    }
   });
 
   it("选中普通文本文件走 GenericFileRenderer，旧版 .doc 显示不支持提示", () => {

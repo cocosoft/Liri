@@ -33,6 +33,7 @@ import {
   buildMessageWithContext,
   type OfficeContextRef,
 } from "./officeContext";
+import { extractOfficeEditCards } from "./officeEditCards";
 
 const logger = createLogger("components:office:OfficePage");
 
@@ -421,6 +422,7 @@ export default function OfficePage() {
               .getState()
               .chatMessages.some((message) => message.id === lastAssistant.id)
           ) {
+            const editCards = extractOfficeEditCards(lastAssistant);
             officeStore.addChatMessage({
               id: lastAssistant.id,
               role: "assistant",
@@ -429,6 +431,7 @@ export default function OfficePage() {
                 t("office.docGeneratedPlaceholder", "(文档已生成)"),
               ),
               timestamp: lastAssistant.timestamp,
+              ...(editCards.length > 0 ? { editCards } : {}),
             });
           }
         } else {
@@ -480,7 +483,12 @@ export default function OfficePage() {
             (referencedIds.size === 0 && targetFile.name === beforeSelectedId);
           // 同名覆盖：清掉旧渲染缓存，强制重新解析最新内容；不改变 previewZoom
           officeStore.invalidatePreviewCache(targetFile.id);
-          officeStore.selectFile(targetFile);
+          if (beforeSelectedId === targetFile.id) {
+            // 同一文件被编辑/覆盖：保留 previewAnchor（不跳回顶部/首页）
+            useOfficeStore.setState({ selectedFile: targetFile });
+          } else {
+            officeStore.selectFile(targetFile);
+          }
           officeStore.setPreviewState("loading");
           if (lastAssistant && isReferencedFile) {
             officeStore.markChatMessageUpdated(
@@ -580,13 +588,17 @@ export default function OfficePage() {
           ) {
             continue;
           }
+          const editCards = extractOfficeEditCards(message);
           const content = resolveAssistantContent(message, "");
-          if (!content) continue;
+          if (!content && editCards.length === 0) continue;
           officeStore.addChatMessage({
             id: message.id,
             role: "assistant",
-            content,
+            content:
+              content ||
+              t("office.docEditedPlaceholder", "(文档已更新)"),
             timestamp: message.timestamp ?? Date.now(),
+            ...(editCards.length > 0 ? { editCards } : {}),
           });
           existingIds.add(message.id);
           appendedAssistantId = message.id;
@@ -607,8 +619,14 @@ export default function OfficePage() {
               beforeFiles.get(file.name) !== `${file.mtime}:${file.size}`,
           );
         if (changedFile) {
+          const selectedId = useOfficeStore.getState().selectedFile?.id;
           officeStore.invalidatePreviewCache(changedFile.id);
-          officeStore.selectFile(changedFile);
+          if (selectedId === changedFile.id) {
+            // 同一文件被编辑/覆盖：保留 previewAnchor
+            useOfficeStore.setState({ selectedFile: changedFile });
+          } else {
+            officeStore.selectFile(changedFile);
+          }
           officeStore.setPreviewState("loading");
         }
       } catch (err) {

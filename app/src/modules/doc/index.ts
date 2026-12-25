@@ -25,6 +25,8 @@ export {
   handleDocUndo,
   handleDocGraph,
   handleDocDownload,
+  handleDocExport,
+  handleDocPrint,
   handleDocCreate,
   handleDocRename,
   handleDocDelete,

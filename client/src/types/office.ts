@@ -264,3 +264,32 @@ export interface OfficeContextFileLike {
   mtime?: number;
   size?: number;
 }
+
+/** AI 编辑变更摘要（office:edit 工具结果 changeSummary 的前端投影） */
+export interface OfficeEditChangeSummary {
+  /** text = 文本级差异；coarse = 仅文件元数据摘要（视图不可用） */
+  mode: "text" | "coarse";
+  changed: boolean;
+  summary: string;
+  beforeBytes?: number;
+  afterBytes?: number;
+  addedCount?: number;
+  removedCount?: number;
+  additions?: string[];
+  removals?: string[];
+  note?: string;
+}
+
+/** 助手消息下的「改动卡片」（可展开差异；点击文件名定位预览） */
+export interface OfficeEditCard {
+  id: string;
+  /** 编辑后的文件绝对路径（结果 file/filePath） */
+  file: string;
+  fileName: string;
+  op: string;
+  saveMode: "copy" | "overwrite";
+  overwritten: boolean;
+  changeSummary: OfficeEditChangeSummary;
+  diffRef?: string;
+  reference?: string;
+}

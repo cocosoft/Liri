@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import * as XLSX from 'xlsx';
 import {
+  exportOfficeDocument,
   exportOfficeToPdf,
   recalculateXlsxFormulas,
 } from '@openliri/infra/media/doc/officeExportService';
@@ -476,5 +477,120 @@ describe('Office → PDF 导出 / 公式重算（注入 runner）', () => {
     });
     const ws = wb.Sheets[wb.SheetNames[0]!]!;
     expect(ws['B3']?.v).toBe(7);
+  });
+});
+
+describe('统一导出服务 exportOfficeDocument（注入 runner）', () => {
+  let dir = '';
+  let fakeSoffice = '';
+
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), 'office-doc-export-'));
+    fakeSoffice = join(dir, 'soffice-fake');
+    writeFileSync(fakeSoffice, 'fake');
+  });
+
+  afterAll(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('pdf：经 LibreOffice 生成 %PDF- 内容并返回类型/文件名', async () => {
+    const input = join(dir, 'report.docx');
+    writeFileSync(input, 'docx-placeholder');
+    const result = await exportOfficeDocument(input, 'pdf', {
+      sofficePath: fakeSoffice,
+      runner: async (_cmd, args) => {
+        const idx = args.indexOf('--outdir');
+        const outDir = args[idx + 1]!;
+        writeFileSync(join(outDir, 'report.pdf'), '%PDF-1.7\n%%EOF\n');
+        return { code: 0, stderr: '' };
+      },
+    });
+    expect(result.format).toBe('pdf');
+    expect(result.fileName).toBe('report.pdf');
+    expect(result.contentType).toBe('application/pdf');
+    expect(result.content.subarray(0, 5).toString()).toBe('%PDF-');
+  });
+
+  it('png：page 非法 ⇒ RENDER_INVALID_ARGUMENT（不触发渲染）', async () => {
+    const input = join(dir, 'page.docx');
+    writeFileSync(input, 'docx');
+    await expect(
+      exportOfficeDocument(input, 'png', { page: 0 })
+    ).rejects.toMatchObject({ code: 'RENDER_INVALID_ARGUMENT' });
+  });
+
+  it('同格式导出：docx → docx 原样返回', async () => {
+    const input = join(dir, 'same.docx');
+    const bytes = Buffer.from('original-docx-bytes');
+    writeFileSync(input, bytes);
+    const result = await exportOfficeDocument(input, 'docx');
+    expect(result.content.equals(bytes)).toBe(true);
+    expect(result.contentType).toContain('wordprocessingml');
+    expect(result.fileName).toBe('same.docx');
+  });
+
+  it('txt：经 LibreOffice 转换返回 UTF-8 文本', async () => {
+    const input = join(dir, 'note.docx');
+    writeFileSync(input, 'docx');
+    let seenArgs: string[] = [];
+    const result = await exportOfficeDocument(input, 'txt', {
+      sofficePath: fakeSoffice,
+      runner: async (_cmd, args) => {
+        seenArgs = [...args];
+        const outDir = args[args.indexOf('--outdir') + 1]!;
+        writeFileSync(join(outDir, 'note.txt'), 'hello');
+        return { code: 0, stderr: '' };
+      },
+    });
+    expect(seenArgs).toContain('txt:Text (encoded):UTF8');
+    expect(result.content.toString('utf8')).toBe('hello');
+    expect(result.contentType).toContain('text/plain');
+    expect(result.fileName).toBe('note.txt');
+  });
+
+  it('csv：xlsx 多工作表必须指定 sheet，指定后导出该表', async () => {
+    const input = join(dir, 'multi.xlsx');
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.aoa_to_sheet([
+        ['a', 'b'],
+        [1, 2],
+      ]),
+      '表1'
+    );
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.aoa_to_sheet([
+        ['x', 'y'],
+        [3, 4],
+      ]),
+      '表2'
+    );
+    writeFileSync(
+      input,
+      XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer
+    );
+    await expect(exportOfficeDocument(input, 'csv')).rejects.toMatchObject({
+      code: 'RENDER_INVALID_ARGUMENT',
+    });
+    const result = await exportOfficeDocument(input, 'csv', {
+      sheet: '表2',
+    });
+    expect(result.content.toString('utf8')).toContain('x,y');
+    expect(result.content.toString('utf8')).toContain('3,4');
+    expect(result.fileName).toBe('multi.csv');
+  });
+
+  it('不支持的目标格式/来源组合 ⇒ RENDER_UNSUPPORTED_FORMAT', async () => {
+    const input = join(dir, 'doc.docx');
+    writeFileSync(input, 'docx');
+    await expect(exportOfficeDocument(input, 'exe')).rejects.toMatchObject({
+      code: 'RENDER_UNSUPPORTED_FORMAT',
+    });
+    await expect(exportOfficeDocument(input, 'csv')).rejects.toMatchObject({
+      code: 'RENDER_UNSUPPORTED_FORMAT',
+    });
   });
 });

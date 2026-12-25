@@ -9,6 +9,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 import { isPathWithin, resolveOutputDir } from '@openliri/infra/environment';
+import { exportOfficeDocument } from '@openliri/infra/media/doc/officeExportService';
 
 import { officeCliInstallService } from '../installation/OfficeCliInstallService';
 import {
@@ -129,12 +130,45 @@ export async function detectOfficeCliState(
   };
 }
 
-/** 撤销最近一次文档编辑 */
+/**
+ * 撤销最近一次文档编辑（阶段 2：支持按历史版本回滚）
+ *
+ * `options.version`：0 = 最近一次（默认），1 = 倒数第二次……（仅多级历史范围内）。
+ */
 export async function undoDocEdit(
-  guardian: { undo(target: string): Promise<void> },
-  target: string
-): Promise<void> {
-  await guardian.undo(target);
+  guardian: {
+    undo(target: string, options?: { version?: number }): Promise<unknown>;
+  },
+  target: string,
+  options?: { version?: number }
+): Promise<{
+  target: string;
+  restored: boolean;
+  historyEntryId?: string;
+  operation?: string;
+  label?: string;
+  timestamp?: number;
+}> {
+  const result = (await guardian.undo(target, options)) as
+    | {
+        historyEntryId?: string;
+        operation?: string;
+        label?: string;
+        timestamp?: number;
+      }
+    | undefined;
+  return {
+    target,
+    restored: true,
+    ...(result?.historyEntryId
+      ? { historyEntryId: result.historyEntryId }
+      : {}),
+    ...(result?.operation ? { operation: result.operation } : {}),
+    ...(result?.label ? { label: result.label } : {}),
+    ...(typeof result?.timestamp === 'number'
+      ? { timestamp: result.timestamp }
+      : {}),
+  };
 }
 
 /** 查询文档引用图 */
@@ -258,17 +292,14 @@ export async function uploadDocumentFile(
   return { file: input.filename };
 }
 
-export type PrepareDocDownloadResult =
-  | { ok: true; filePath: string; content: Buffer; contentType: string }
-  | { ok: false; reason: 'missing-file'; message: string }
-  | { ok: false; reason: 'forbidden'; message: string }
-  | { ok: false; reason: 'not-found'; message: string };
+type ResolveOutputFileResult =
+  | { ok: true; filePath: string }
+  | { ok: false; reason: 'missing-file' | 'forbidden' | 'not-found'; message: string };
 
-/** 下载前校验路径/存在性并读取内容 + MIME（响应写出留 app） */
-export async function prepareDocDownload(
+function resolveExistingOutputFile(
   file: string,
   deps?: Partial<DocApiDeps>
-): Promise<PrepareDocDownloadResult> {
+): ResolveOutputFileResult {
   if (!file) {
     return { ok: false, reason: 'missing-file', message: '缺少 file 参数' };
   }
@@ -282,6 +313,23 @@ export async function prepareDocDownload(
   if (!fs.existsSync(filePath)) {
     return { ok: false, reason: 'not-found', message: '文件不存在' };
   }
+  return { ok: true, filePath };
+}
+
+export type PrepareDocDownloadResult =
+  | { ok: true; filePath: string; content: Buffer; contentType: string }
+  | { ok: false; reason: 'missing-file'; message: string }
+  | { ok: false; reason: 'forbidden'; message: string }
+  | { ok: false; reason: 'not-found'; message: string };
+
+/** 下载前校验路径/存在性并读取内容 + MIME（响应写出留 app） */
+export async function prepareDocDownload(
+  file: string,
+  deps?: Partial<DocApiDeps>
+): Promise<PrepareDocDownloadResult> {
+  const resolvedFile = resolveExistingOutputFile(file, deps);
+  if (!resolvedFile.ok) return resolvedFile;
+  const filePath = resolvedFile.filePath;
   const content = fs.readFileSync(filePath);
   const ext = path.extname(file).toLowerCase();
   const mimeTypes: Record<string, string> = {
@@ -315,4 +363,69 @@ export async function prepareDocDownload(
     content,
     contentType: mimeTypes[ext] || 'application/octet-stream',
   };
+}
+
+export interface DocExportQuery {
+  format?: string;
+  page?: string;
+  dpi?: string;
+  sheet?: string;
+  range?: string;
+}
+
+export type PrepareDocExportResult =
+  | {
+      ok: true;
+      fileName: string;
+      contentType: string;
+      content: Buffer;
+      pageCount?: number;
+      missingFonts?: string[];
+    }
+  | { ok: false; reason: 'missing-file' | 'forbidden' | 'not-found'; message: string }
+  | { ok: false; reason: 'export-failed'; code: string; message: string };
+
+/** 导出/打印前校验路径，并调用统一 Office 导出服务生成目标格式内容（响应写出留 app） */
+export async function prepareDocExport(
+  file: string,
+  query: DocExportQuery,
+  deps?: Partial<DocApiDeps>
+): Promise<PrepareDocExportResult> {
+  const resolvedFile = resolveExistingOutputFile(file, deps);
+  if (!resolvedFile.ok) return resolvedFile;
+  const pageRaw = query.page?.trim();
+  const dpiRaw = query.dpi?.trim();
+  const page = pageRaw !== undefined && pageRaw !== '' ? Number(pageRaw) : undefined;
+  const dpi = dpiRaw !== undefined && dpiRaw !== '' ? Number(dpiRaw) : undefined;
+  try {
+    const result = await exportOfficeDocument(
+      resolvedFile.filePath,
+      query.format?.trim() || 'pdf',
+      {
+        ...(page !== undefined && Number.isFinite(page) ? { page } : {}),
+        ...(dpi !== undefined && Number.isFinite(dpi) ? { dpi } : {}),
+        ...(query.sheet?.trim() ? { sheet: query.sheet.trim() } : {}),
+        ...(query.range?.trim() ? { range: query.range.trim() } : {}),
+      }
+    );
+    return {
+      ok: true,
+      fileName: result.fileName,
+      contentType: result.contentType,
+      content: result.content,
+      ...(result.pageCount !== undefined
+        ? { pageCount: result.pageCount }
+        : {}),
+      ...(result.missingFonts && result.missingFonts.length > 0
+        ? { missingFonts: result.missingFonts }
+        : {}),
+    };
+  } catch (err) {
+    const code =
+      typeof (err as { code?: unknown })?.code === 'string'
+        ? (err as { code: string }).code
+        : 'RENDER_FAILED';
+    const message = err instanceof Error ? err.message : String(err);
+    return { ok: false, reason: 'export-failed', code, message };
+  }
 }

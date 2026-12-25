@@ -77,7 +77,12 @@ export async function handleGetSessionProjection(
       eventCount: observation?.observation.eventCount ?? 0,
     };
     const persistentCache = getSessionProjectionPersistentCache<unknown>();
-    const cacheKind = `projection:${key}`;
+    const cacheKind =
+      key === 'stats'
+        ? 'stats'
+        : key === 'turnOutline'
+          ? 'turn-outline'
+          : `projection:${key}`;
     let value = await persistentCache.get(cacheKind, identity);
     let revision = `${identity.generation}:${identity.lastSeq}:${identity.eventCount}`;
     if (value === undefined) {

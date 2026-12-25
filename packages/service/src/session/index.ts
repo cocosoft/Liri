@@ -328,3 +328,24 @@ export type {
  * yield 语义（阶段 A：sessions_yield 真实实现）
  */
 export * from "./yield/index.js";
+
+// 2026-12-25：全日志投影与结构化事件搜索（可删除可重建派生层）
+export {
+  deriveSessionLogStats,
+  type SessionLogStats,
+} from "./kernel/SessionLogStatsProjection.js";
+export {
+  deriveSessionTurnOutline,
+  type SessionTurnOutline,
+  type SessionTurnOutlineEntry,
+} from "./kernel/SessionTurnOutlineProjection.js";
+export {
+  SessionLogProjectionCache,
+  type SessionLogProjectionIdentity,
+} from "./kernel/SessionLogProjectionCache.js";
+export {
+  SessionEventLogSearchIndex,
+  type SessionEventLogSearchHit,
+  type SessionEventLogSearchOptions,
+  type SessionEventLogSearchResult,
+} from "./kernel/SessionEventLogSearchIndex.js";

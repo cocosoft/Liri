@@ -1,0 +1,480 @@
+/**
+ * Office 文本格式编辑（原生 OOXML，2026-12-25 三批）：
+ * docx 段落格式 format_paragraph —— bold / italic / underline / alignment / color / font_size。
+ */
+import { ZipArchive } from '@openliri/infra/media/doc/zipArchive';
+import {
+  findDirectBodyParagraphRanges,
+  readDocxBody,
+} from './NativeOfficeEdit';
+import { rewriteZipEntries } from './ooxmlXml';
+
+export type OfficeFormattingEditOutcome =
+  | { ok: true; buffer: Buffer; summary: string }
+  | { ok: false; reason: string };
+
+interface ParagraphFormatSpec {
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  alignment?: 'left' | 'center' | 'right' | 'both';
+  color?: string;
+  fontSizeHalfPoints?: number;
+}
+
+const PPR_ORDER = [
+  'w:pStyle',
+  'w:keepNext',
+  'w:keepLines',
+  'w:pageBreakBefore',
+  'w:framePr',
+  'w:widowControl',
+  'w:numPr',
+  'w:suppressLineNumbers',
+  'w:pBdr',
+  'w:shd',
+  'w:tabs',
+  'w:suppressAutoHyphens',
+  'w:kinsoku',
+  'w:wordWrap',
+  'w:overflowPunct',
+  'w:topLinePunct',
+  'w:autoSpaceDE',
+  'w:autoSpaceDN',
+  'w:bidi',
+  'w:adjustRightInd',
+  'w:snapToGrid',
+  'w:spacing',
+  'w:ind',
+  'w:contextualSpacing',
+  'w:mirrorIndents',
+  'w:suppressOverlap',
+  'w:jc',
+  'w:textDirection',
+  'w:textAlignment',
+  'w:textboxTightWrap',
+  'w:outlineLvl',
+  'w:divId',
+  'w:cnfStyle',
+  'w:rPr',
+  'w:sectPr',
+  'w:pPrChange',
+];
+
+const RPR_ORDER = [
+  'w:rStyle',
+  'w:rFonts',
+  'w:b',
+  'w:bCs',
+  'w:i',
+  'w:iCs',
+  'w:caps',
+  'w:smallCaps',
+  'w:strike',
+  'w:dstrike',
+  'w:outline',
+  'w:shadow',
+  'w:emboss',
+  'w:imprint',
+  'w:noProof',
+  'w:snapToGrid',
+  'w:vanish',
+  'w:webHidden',
+  'w:color',
+  'w:spacing',
+  'w:w',
+  'w:kern',
+  'w:position',
+  'w:sz',
+  'w:szCs',
+  'w:highlight',
+  'w:u',
+  'w:effect',
+  'w:bdr',
+  'w:shd',
+  'w:fitText',
+  'w:vertAlign',
+  'w:rtl',
+  'w:cs',
+  'w:em',
+  'w:lang',
+  'w:eastAsianLayout',
+  'w:specVanish',
+  'w:oMath',
+];
+
+function parseAlignment(
+  raw: unknown
+):
+  | { ok: true; value: ParagraphFormatSpec['alignment'] }
+  | { ok: false; reason: string }
+  | { ok: true; value: undefined } {
+  if (raw === undefined) return { ok: true, value: undefined };
+  if (typeof raw !== 'string') {
+    return {
+      ok: false,
+      reason: 'alignment 必须是 left/center/right/both 字符串',
+    };
+  }
+  const normalized = raw.trim().toLowerCase();
+  if (normalized === 'justify') return { ok: true, value: 'both' };
+  if (
+    normalized === 'left' ||
+    normalized === 'center' ||
+    normalized === 'right' ||
+    normalized === 'both'
+  ) {
+    return { ok: true, value: normalized };
+  }
+  return {
+    ok: false,
+    reason: `alignment 非法：${raw}（支持 left/center/right/both）`,
+  };
+}
+
+function parseHexColor(
+  raw: unknown
+): { ok: true; value: string } | { ok: false; reason: string } {
+  if (typeof raw !== 'string') {
+    return { ok: false, reason: 'color 必须是 #RRGGBB 或 #RGB 字符串' };
+  }
+  const text = raw.trim().replace(/^#/, '');
+  let full: string;
+  if (/^[0-9a-fA-F]{3}$/.test(text)) {
+    full = text
+      .split('')
+      .map((ch) => ch + ch)
+      .join('')
+      .toUpperCase();
+  } else if (/^[0-9a-fA-F]{6}$/.test(text)) {
+    full = text.toUpperCase();
+  } else {
+    return {
+      ok: false,
+      reason: `color 格式非法：${raw}（需 #RRGGBB 或 #RGB）`,
+    };
+  }
+  return { ok: true, value: full };
+}
+
+function readBooleanProp(
+  props: Record<string, unknown>,
+  key: string
+): { ok: true; value: boolean | undefined } | { ok: false; reason: string } {
+  const raw = props[key];
+  if (raw === undefined) return { ok: true, value: undefined };
+  if (typeof raw !== 'boolean') {
+    return { ok: false, reason: `${key} 必须是布尔值` };
+  }
+  return { ok: true, value: raw };
+}
+
+function readFontSizeHalfPoints(
+  raw: unknown
+): { ok: true; value: number | undefined } | { ok: false; reason: string } {
+  if (raw === undefined) return { ok: true, value: undefined };
+  const num =
+    typeof raw === 'number'
+      ? raw
+      : typeof raw === 'string' && raw.trim() !== ''
+        ? Number(raw.trim())
+        : NaN;
+  if (!Number.isInteger(num) || num < 1 || num > 400) {
+    return { ok: false, reason: 'font_size 必须是 1–400 的整数（磅）' };
+  }
+  return { ok: true, value: num * 2 };
+}
+
+function parseFormatSpec(
+  props: Record<string, unknown>
+): { ok: true; spec: ParagraphFormatSpec } | { ok: false; reason: string } {
+  const spec: ParagraphFormatSpec = {};
+  let any = false;
+  for (const key of ['bold', 'italic', 'underline'] as const) {
+    const parsed = readBooleanProp(props, key);
+    if (!parsed.ok) return parsed;
+    if (parsed.value !== undefined) {
+      spec[key] = parsed.value;
+      any = true;
+    }
+  }
+  const alignment = parseAlignment(props.alignment);
+  if (!alignment.ok) return alignment;
+  if (alignment.value !== undefined) {
+    spec.alignment = alignment.value;
+    any = true;
+  }
+  if (props.color !== undefined) {
+    const parsedColor = parseHexColor(props.color);
+    if (!parsedColor.ok) return parsedColor;
+    spec.color = parsedColor.value;
+    any = true;
+  }
+  const fontSize = readFontSizeHalfPoints(props.font_size);
+  if (!fontSize.ok) return fontSize;
+  if (fontSize.value !== undefined) {
+    spec.fontSizeHalfPoints = fontSize.value;
+    any = true;
+  }
+  if (!any) {
+    return {
+      ok: false,
+      reason:
+        'format_paragraph 至少需要提供 bold / italic / underline / alignment / color / font_size 之一',
+    };
+  }
+  return { ok: true, spec };
+}
+
+function childTagPattern(tagName: string): RegExp {
+  return new RegExp(
+    `<${tagName}\\b[^>]*\\/>|<${tagName}\\b[^>]*>[\\s\\S]*?<\\/${tagName}>`
+  );
+}
+
+function removeChildTags(container: string, tagName: string): string {
+  return container.replace(
+    new RegExp(childTagPattern(tagName).source, 'g'),
+    ''
+  );
+}
+
+function insertChildInOrder(
+  innerXml: string,
+  newTagName: string,
+  newTagXml: string,
+  order: readonly string[]
+): string {
+  const targetIndex = order.indexOf(newTagName);
+  if (targetIndex < 0) return innerXml + newTagXml;
+  const childOpenRe = /<([A-Za-z0-9_:-]+)\b[^>]*?>/g;
+  let match: RegExpExecArray | null;
+  while ((match = childOpenRe.exec(innerXml))) {
+    if (innerXml[match.index + 1] === '/') continue;
+    const name = match[1]!;
+    const idx = order.indexOf(name);
+    if (idx > targetIndex) {
+      return (
+        innerXml.slice(0, match.index) + newTagXml + innerXml.slice(match.index)
+      );
+    }
+  }
+  return innerXml + newTagXml;
+}
+
+function upsertChildInner(
+  innerXml: string,
+  tagName: string,
+  newTagXml: string,
+  order: readonly string[]
+): string {
+  const pattern = childTagPattern(tagName);
+  const existing = pattern.exec(innerXml);
+  if (existing) {
+    return innerXml.replace(existing[0], newTagXml);
+  }
+  return insertChildInOrder(innerXml, tagName, newTagXml, order);
+}
+
+function openTagFromFull(full: string, tagName: string): string {
+  const open = new RegExp(`^<${tagName}\\b[^>]*>`).exec(full)?.[0];
+  return open ?? `<${tagName}>`;
+}
+
+function applyParagraphAlignment(paraXml: string, alignment: string): string {
+  const newJc = `<w:jc w:val="${alignment}"/>`;
+  const selfClosing = /^<w:p\b([^>]*?)\/\s*>$/.exec(paraXml.trim());
+  if (selfClosing) {
+    const attrs = selfClosing[1]!.replace(/\/\s*$/, '');
+    return `<w:p${attrs}><w:pPr>${newJc}</w:pPr></w:p>`;
+  }
+  const openTag = /^<w:p\b[^>]*>/.exec(paraXml)?.[0];
+  if (!openTag) return paraXml;
+  const closeIndex = paraXml.lastIndexOf('</w:p>');
+  if (closeIndex < 0) return paraXml;
+  const inner = paraXml.slice(openTag.length, closeIndex);
+  const pPrPattern = childTagPattern('w:pPr');
+  const existing = pPrPattern.exec(inner);
+  let newInner: string;
+  if (existing) {
+    const full = existing[0];
+    const pPrOpen = openTagFromFull(full, 'w:pPr');
+    const selfClosingPPr = /\/\s*>$/.test(pPrOpen);
+    let pPrInner = selfClosingPPr
+      ? ''
+      : full.slice(pPrOpen.length, full.lastIndexOf('</w:pPr>'));
+    pPrInner = upsertChildInner(pPrInner, 'w:jc', newJc, PPR_ORDER);
+    const rebuilt = `${pPrOpen.replace(/\/\s*>$/, '>')}${pPrInner}</w:pPr>`;
+    newInner = inner.replace(full, rebuilt);
+  } else {
+    newInner = `<w:pPr>${newJc}</w:pPr>` + inner;
+  }
+  return openTag + newInner + paraXml.slice(closeIndex);
+}
+
+function applyRunFormatting(runXml: string, spec: ParagraphFormatSpec): string {
+  if (/^<w:r\b[^>]*\/\s*>$/.test(runXml.trim())) return runXml;
+  const openTag = /^<w:r\b[^>]*>/.exec(runXml)?.[0];
+  if (!openTag) return runXml;
+  const closeIndex = runXml.lastIndexOf('</w:r>');
+  if (closeIndex < 0) return runXml;
+  let inner = runXml.slice(openTag.length, closeIndex);
+  const rPrPattern = childTagPattern('w:rPr');
+  const existing = rPrPattern.exec(inner);
+  let rPrOpen = '<w:rPr>';
+  let rPrInner = '';
+  let rPrStart = -1;
+  let rPrEnd = -1;
+  if (existing) {
+    const full = existing[0];
+    const open = openTagFromFull(full, 'w:rPr');
+    const selfClosing = /\/\s*>$/.test(open);
+    rPrOpen = selfClosing ? open.replace(/\/\s*>$/, '>') : open;
+    rPrInner = selfClosing
+      ? ''
+      : full.slice(open.length, full.lastIndexOf('</w:rPr>'));
+    rPrStart = existing.index;
+    rPrEnd = existing.index + full.length;
+  }
+  const setOrRemove = (
+    tagName: 'w:b' | 'w:i' | 'w:u',
+    value: boolean | undefined,
+    enabledXml: string
+  ): void => {
+    if (value === undefined) return;
+    if (value) {
+      rPrInner = upsertChildInner(rPrInner, tagName, enabledXml, RPR_ORDER);
+    } else {
+      rPrInner = removeChildTags(rPrInner, tagName);
+    }
+  };
+  setOrRemove('w:b', spec.bold, '<w:b/>');
+  setOrRemove('w:i', spec.italic, '<w:i/>');
+  setOrRemove('w:u', spec.underline, '<w:u w:val="single"/>');
+  if (spec.color !== undefined) {
+    rPrInner = upsertChildInner(
+      rPrInner,
+      'w:color',
+      `<w:color w:val="${spec.color}"/>`,
+      RPR_ORDER
+    );
+  }
+  if (spec.fontSizeHalfPoints !== undefined) {
+    rPrInner = upsertChildInner(
+      rPrInner,
+      'w:sz',
+      `<w:sz w:val="${spec.fontSizeHalfPoints}"/>`,
+      RPR_ORDER
+    );
+    rPrInner = upsertChildInner(
+      rPrInner,
+      'w:szCs',
+      `<w:szCs w:val="${spec.fontSizeHalfPoints}"/>`,
+      RPR_ORDER
+    );
+  }
+  const rebuiltRPr = `${rPrOpen}${rPrInner}</w:rPr>`;
+  if (rPrStart >= 0) {
+    inner = inner.slice(0, rPrStart) + rebuiltRPr + inner.slice(rPrEnd);
+  } else {
+    inner = rebuiltRPr + inner;
+  }
+  return openTag + inner + runXml.slice(closeIndex);
+}
+
+function applyParagraphFormat(
+  paraXml: string,
+  spec: ParagraphFormatSpec
+): string {
+  let updated = spec.alignment
+    ? applyParagraphAlignment(paraXml, spec.alignment)
+    : paraXml;
+  const runRe = /<w:r\b[^>]*\/>|<w:r\b[^>]*>[\s\S]*?<\/w:r>/g;
+  updated = updated.replace(runRe, (runXml) =>
+    applyRunFormatting(runXml, spec)
+  );
+  return updated;
+}
+
+/** docx 段落格式（path 省略或 /body 表示全部直接段落；/body/p[N] 单段）。 */
+export function formatDocxParagraph(
+  buffer: Buffer,
+  props: Record<string, unknown>,
+  pathRaw?: string
+): OfficeFormattingEditOutcome {
+  try {
+    const parsedSpec = parseFormatSpec(props);
+    if (!parsedSpec.ok) return parsedSpec;
+    const spec = parsedSpec.spec;
+    const path = (pathRaw ?? '').trim();
+    let selectedIndexes: number[] | 'all';
+    if (!path || path === '/body') {
+      selectedIndexes = 'all';
+    } else {
+      const match = /^\/body\/p\[(\d+)\]$/.exec(path);
+      if (!match) {
+        return {
+          ok: false,
+          reason: `format_paragraph 仅支持 /body/p[N] 或 /body（全部正文段落；收到：${path}）`,
+        };
+      }
+      const index = Number(match[1]);
+      if (!Number.isInteger(index) || index < 1) {
+        return { ok: false, reason: `段落序号非法：${match[1]}` };
+      }
+      selectedIndexes = [index];
+    }
+    const zip = ZipArchive.open(buffer);
+    if (!zip.names().includes('word/document.xml')) {
+      return { ok: false, reason: 'docx 缺少 word/document.xml' };
+    }
+    const docXml = zip.readText('word/document.xml');
+    const body = readDocxBody(docXml);
+    if (!body) return { ok: false, reason: 'docx 缺少 w:body 节点' };
+    const ranges = findDirectBodyParagraphRanges(body.bodyXml);
+    if (ranges.length === 0) {
+      return { ok: false, reason: 'docx 正文没有可格式化段落' };
+    }
+    const indexes =
+      selectedIndexes === 'all'
+        ? ranges.map((_, index) => index)
+        : selectedIndexes.map((index) => index - 1);
+    for (const index of indexes) {
+      if (index < 0 || index >= ranges.length) {
+        return {
+          ok: false,
+          reason: `找不到段落 /body/p[${index + 1}]（文档共 ${ranges.length} 段）`,
+        };
+      }
+    }
+    const sorted = [...indexes].sort((a, b) => a - b);
+    let cursor = 0;
+    let newBody = '';
+    for (const index of sorted) {
+      const range = ranges[index]!;
+      newBody += body.bodyXml.slice(cursor, range.start);
+      const paraXml = body.bodyXml.slice(range.start, range.end);
+      newBody += applyParagraphFormat(paraXml, spec);
+      cursor = range.end;
+    }
+    newBody += body.bodyXml.slice(cursor);
+    const newDoc =
+      docXml.slice(0, body.bodyStart) + newBody + docXml.slice(body.bodyClose);
+    const out = rewriteZipEntries(
+      buffer,
+      new Map([['word/document.xml', Buffer.from(newDoc, 'utf8')]])
+    );
+    const fields = Object.keys(spec);
+    return {
+      ok: true,
+      buffer: out,
+      summary: `docx 段落格式已更新（${sorted.length} 段：${fields.join(', ')}，原生回退）`,
+    };
+  } catch (err) {
+    // @ignore-catch — 解析/替换失败以结构化 reason 返回（调用方按 tool_error 上报）
+    return {
+      ok: false,
+      reason: `段落格式设置失败：${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
+}

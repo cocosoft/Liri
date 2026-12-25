@@ -52,7 +52,7 @@ function asProps(value: unknown): Record<string, unknown> | null {
 
 // ─── docx 段落文本替换 ────────────────────────────────────────
 
-interface TagRange {
+export interface TagRange {
   start: number;
   end: number;
 }
@@ -145,7 +145,7 @@ function findDirectChildTagRanges(xml: string, targetTag: string): TagRange[] {
 }
 
 /** 找出 body 下直接子级 `w:p` 的范围（跳过 tables 等嵌套容器内的段落） */
-function findDirectBodyParagraphRanges(bodyXml: string): TagRange[] {
+export function findDirectBodyParagraphRanges(bodyXml: string): TagRange[] {
   return findDirectChildTagRanges(bodyXml, 'w:p');
 }
 
@@ -239,7 +239,7 @@ function editDocxSetParagraph(
   };
 }
 
-function readDocxBody(docXml: string): {
+export function readDocxBody(docXml: string): {
   bodyStart: number;
   bodyClose: number;
   bodyXml: string;

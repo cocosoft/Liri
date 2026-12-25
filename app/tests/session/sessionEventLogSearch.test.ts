@@ -11,7 +11,7 @@ function ev(seq: number, type: string, data: unknown): LiriEvent {
 describe('全日志结构化事件搜索', () => {
   it('检索消息/工具调用/工具结果并支持类型过滤与稳定 cursor', () => {
     const events: LiriEvent[] = [
-      ev(1, 'user/message', { content: '请读取 package.json' }),
+      ev(1, 'user/message', { content: '请读取 package.json', messageId: 'm-1' }),
       ev(2, 'assistant/tool_call', {
         toolCallId: 't1',
         name: 'read_file',
@@ -23,6 +23,7 @@ describe('全日志结构化事件搜索', () => {
     const index = new SessionEventLogSearchIndex(events);
     const all = index.searchEvents('package.json', { limit: 2 });
     expect(all.hits.map((h) => h.seq)).toEqual([1, 2]);
+    expect(all.hits[0].messageId).toBe('m-1');
     expect(all.total).toBe(3);
     expect(all.nextCursor).toBeDefined();
     const page2 = index.searchEvents('package.json', {

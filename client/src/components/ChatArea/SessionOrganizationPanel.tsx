@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { sessionService } from "../../services/sessionService";
 import { handleClientError } from "../../utils/handleError";
 import { createLogger } from "../../utils/logger";
+import { useSessionStore } from "../../stores/sessionStore";
+import { useChatInspectorStore } from "../../stores/chatInspectorStore";
 
 const logger = createLogger("SessionOrganizationPanel");
 
@@ -26,6 +28,7 @@ interface Lineage {
 interface EventHit {
   seq: number;
   type: string;
+  messageId?: string;
   snippet: string;
   score: number;
 }
@@ -105,6 +108,22 @@ export default function SessionOrganizationPanel({
       );
     } finally {
       setSearching(false);
+    }
+  };
+
+  const handleJumpToMessage = async (hit: EventHit) => {
+    if (!hit.messageId) return;
+    try {
+      if (useSessionStore.getState().currentSession?.id !== sessionId) {
+        await useSessionStore.getState().switchSession(sessionId);
+      }
+      useChatInspectorStore.getState().setHighlightedRoundId(hit.messageId);
+    } catch (err) {
+      handleClientError(
+        err,
+        { module: "ui:session-organization", action: "jumpToMessage" },
+        "warn",
+      );
     }
   };
 
@@ -194,9 +213,17 @@ export default function SessionOrganizationPanel({
         {hits.length > 0 && (
           <div className="mt-2 max-h-40 overflow-auto space-y-1">
             {hits.map((hit) => (
-              <div
+              <button
                 key={`${hit.seq}-${hit.type}`}
-                className="p-1.5 rounded bg-gray-50 dark:bg-gray-700/40"
+                type="button"
+                disabled={!hit.messageId}
+                onClick={() => void handleJumpToMessage(hit)}
+                title={
+                  hit.messageId
+                    ? "点击跳转到对应消息"
+                    : "该事件无归属消息，无法跳转"
+                }
+                className="w-full text-left p-1.5 rounded bg-gray-50 dark:bg-gray-700/40 enabled:hover:bg-blue-50 dark:enabled:hover:bg-blue-900/30 disabled:cursor-default"
               >
                 <div className="text-[10px] text-gray-400">
                   #{hit.seq} · {hit.type}
@@ -204,7 +231,7 @@ export default function SessionOrganizationPanel({
                 <div className="text-gray-600 dark:text-gray-300 break-words">
                   {hit.snippet}
                 </div>
-              </div>
+              </button>
             ))}
           </div>
         )}

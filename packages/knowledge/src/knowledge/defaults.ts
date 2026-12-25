@@ -49,6 +49,12 @@ export const KNOWLEDGE_METRICS_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 /** 指标文件单文件容量上限（10 MiB）：超过后轮转 */
 export const KNOWLEDGE_METRICS_MAX_BYTES = 10 * 1024 * 1024;
 
+/** 审计日志保留期（30 天）：超过后轮转为 .1，避免 knowledge-audit.log 无界增长 */
+export const KNOWLEDGE_AUDIT_LOG_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** 审计日志单文件容量上限（20 MiB）：超过后轮转 */
+export const KNOWLEDGE_AUDIT_LOG_MAX_BYTES = 20 * 1024 * 1024;
+
 /** 搜索缓存 TTL（毫秒） */
 export const KNOWLEDGE_SEARCH_CACHE_TTL_MS = 60_000;
 

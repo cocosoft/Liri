@@ -5,7 +5,7 @@
  * 为 undefined，前端（LiriPage/BuddyPage）展示成 undefined。
  */
 import { describe, expect, it } from 'bun:test';
-import { buildCompanionFromStored, rollWithSeed } from '@modules/buddy';
+import { buildCompanionFromStored, roll, rollWithSeed } from '@modules/buddy';
 
 const { bones } = rollWithSeed('companion-shape');
 
@@ -48,5 +48,11 @@ describe('config companion → Companion 形状收口', () => {
       bones
     );
     expect(companion.species).toBe(bones.species);
+  });
+
+  it('roll 缓存多个 userId（LRU），交替访问不重复生成对象', () => {
+    const first = roll('lru-user-1');
+    for (let i = 0; i < 5; i++) roll(`lru-other-${i}`);
+    expect(roll('lru-user-1')).toBe(first);
   });
 });

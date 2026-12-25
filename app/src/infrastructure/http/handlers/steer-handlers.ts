@@ -12,6 +12,8 @@ import {
 } from './handler-utils';
 import { tryParseJson } from './session-handlers-utils';
 import { getLogger } from '@openliri/infra/monitoring';
+import { findQueuedInputByIdempotencyKey } from '@modules/session/kernel/SessionInputQueue';
+
 const logger = getLogger('http:steer');
 
 /** Steering 安全过滤器 */
@@ -163,11 +165,107 @@ export async function handleSteerSession(
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ queued: true, sessionId }));
       } else {
-        sendApiError(res, {
-          status: 503,
-          code: 'service_unavailable',
-          message: 'TAORLoop not available for this session',
+        // 2026-12-25：无活跃 loop 时不再 503；落持久化 queued 事件（重启可恢复）
+        const append = (
+          chatManager as unknown as {
+            appendStreamEvent?: (
+              sid: string,
+              event: Record<string, unknown>
+            ) => Promise<{ ok?: boolean; reason?: string } | undefined>;
+            ensureDurabilityBarrier?: (
+              sid: string,
+              boundary: string
+            ) => Promise<void>;
+          }
+        ).appendStreamEvent;
+        if (typeof append !== 'function') {
+          sendApiError(res, {
+            status: 503,
+            code: 'service_unavailable',
+            message: '会话事件写入不可用',
+          });
+          return;
+        }
+        const idempotencyKey =
+          typeof body.idempotencyKey === 'string' && body.idempotencyKey.trim()
+            ? body.idempotencyKey.trim()
+            : undefined;
+        if (idempotencyKey) {
+          try {
+            const core = await import('@modules/runtime/api/CoreAPIImpl');
+            const { events } = await core
+              .getCoreAPI()
+              .getSessionEvents(sessionId, { limit: 1_000_000_000 });
+            const existing = findQueuedInputByIdempotencyKey(
+              events,
+              idempotencyKey
+            );
+            if (existing) {
+              res.writeHead(202, { 'Content-Type': 'application/json' });
+              res.end(
+                JSON.stringify({
+                  queued: existing.status === 'queued',
+                  sessionId,
+                  inputId: existing.inputId,
+                })
+              );
+              return;
+            }
+          } catch (err) {
+            logger.warn('Steer 幂等键检查失败，继续按新输入入队', {
+              sessionId,
+              error: err instanceof Error ? err.message : String(err),
+            });
+          }
+        }
+        const now = Date.now();
+        const inputId = `in_${now.toString(36)}_${Math.random()
+          .toString(36)
+          .slice(2, 8)}`;
+        const appended = await append.call(chatManager, sessionId, {
+          type: 'context/steering',
+          time: now,
+          data: {
+            message: rawMessage,
+            source: 'user',
+            inputId,
+            status: 'queued',
+            createdAt: now,
+            ...(idempotencyKey ? { idempotencyKey } : {}),
+          },
         });
+        if (!appended?.ok) {
+          sendApiError(res, {
+            status: 500,
+            code: 'session_persist_failed',
+            message: '排队输入落盘失败',
+          });
+          return;
+        }
+        const barrier = (
+          chatManager as unknown as {
+            ensureDurabilityBarrier?: (
+              sid: string,
+              boundary: string
+            ) => Promise<void>;
+          }
+        ).ensureDurabilityBarrier;
+        if (typeof barrier === 'function') {
+          await barrier.call(chatManager, sessionId, 'before_next_step');
+        }
+        logger.info('Steering message queued durably', {
+          sessionId,
+          inputId,
+          length: rawMessage.length,
+        });
+        res.writeHead(202, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            queued: true,
+            sessionId,
+            inputId,
+          })
+        );
       }
     } catch (loopErr) {
       logger.warn('Failed to inject steering message', {

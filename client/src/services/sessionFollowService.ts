@@ -7,6 +7,7 @@
  */
 import type { LiriEvent } from "../types";
 import { sseService } from "./sseService";
+import { handleClientError } from "../utils/handleError";
 import {
   trajectoryService,
   type SessionFollowOpening,
@@ -47,7 +48,14 @@ export function followSessionEvents(
       handlers.onSnapshot?.(opening);
       handlers.onResync?.(0);
     } catch (err: unknown) {
-      handlers.onError?.(err);
+      if (handlers.onError) {
+        handlers.onError(err);
+      } else {
+        handleClientError(err, {
+          module: "services:sessionFollow",
+          action: "getSessionObservation",
+        });
+      }
     } finally {
       resyncing = false;
     }

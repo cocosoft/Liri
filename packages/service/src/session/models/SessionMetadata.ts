@@ -29,6 +29,10 @@ export interface SessionMetadata {
   prLink?: PrLink;
   /** M1-T1.3（2026-08-31）：列表置顶标记——更新时不得 touch updatedAt（防列表重排） */
   pinned?: boolean;
+  /** 2026-12-25：会话级已读游标 / 归档时间 */
+  lastReadSeq?: number;
+  lastReadAt?: number;
+  archivedAt?: string | null;
   /** P4b（2026-10-16）：会话级工具 profile 能力标签（`media` / `coding` 等）——
    * 经 `resolveToolProfileCategories()` 并入工具可见性类别；与 `types/session.ts` 同名副本保持一致 */
   toolProfile?: string[];

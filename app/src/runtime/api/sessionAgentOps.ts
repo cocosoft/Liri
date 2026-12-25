@@ -1352,6 +1352,9 @@ export class SessionAgentOps {
       sandboxPermissionLevel?: 'readonly' | 'standard' | 'full';
       /** §九（2026-11-03）：项目重新定位时同步会话工作区（绝对路径）；`null` = 清除会话覆盖 */
       workspacePath?: string | null;
+      lastReadSeq?: number;
+      lastReadAt?: number;
+      archivedAt?: string | null;
     }
   ): Promise<void> {
     return this.deps.getSessionTitling().updateSessionMeta(sessionId, meta);

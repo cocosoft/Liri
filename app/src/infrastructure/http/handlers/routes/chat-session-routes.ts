@@ -74,6 +74,16 @@ import { handleGetSessionMessageBlocks } from '../session-message-blocks-handler
 import { handleGetSessionObservation } from '../session-observation-handlers';
 import { handleGetSessionTurnOutline } from '../session-turn-outline-handler';
 import { handleSearchSessionEvents } from '../session-event-search-handler';
+import {
+  handleArchiveSession,
+  handleGetSessionLineage,
+  handleGetSessionReadState,
+  handleUpdateSessionReadState,
+} from '../session-organization-handlers';
+import {
+  handleCancelSessionInput,
+  handleGetSessionInputQueue,
+} from '../session-input-queue-handler';
 // 2026-12-05（会话工作目录显示与修改）：生效工作目录只读快照
 import { handleGetSessionWorkspace } from '../session-workspace-handlers';
 import { handleSteerSession } from '../steer-handlers';
@@ -477,6 +487,51 @@ async function dispatchSessionObservabilityRoutes(
     const sid = requireSessionId(url, /^\/v1\/sessions\/(.+)\/memory$/, res);
     if (sid === null) return true;
     await handleGetSessionMemory(handlerCtx, req, res, sid);
+    return true;
+  }
+  // 2026-12-25：会话读状态 / 归档 / 血缘
+  if (method === 'GET' && url.match(/^\/v1\/sessions\/(.+)\/read-state$/)) {
+    const sid = requireSessionId(url, /^\/v1\/sessions\/(.+)\/read-state$/, res);
+    if (sid === null) return true;
+    await handleGetSessionReadState(handlerCtx, req, res, sid);
+    return true;
+  }
+  if (method === 'POST' && url.match(/^\/v1\/sessions\/(.+)\/read-state$/)) {
+    const sid = requireSessionId(url, /^\/v1\/sessions\/(.+)\/read-state$/, res);
+    if (sid === null) return true;
+    await handleUpdateSessionReadState(handlerCtx, req, res, sid);
+    return true;
+  }
+  if (method === 'POST' && url.match(/^\/v1\/sessions\/(.+)\/archive$/)) {
+    const sid = requireSessionId(url, /^\/v1\/sessions\/(.+)\/archive$/, res);
+    if (sid === null) return true;
+    await handleArchiveSession(handlerCtx, req, res, sid, true);
+    return true;
+  }
+  if (method === 'POST' && url.match(/^\/v1\/sessions\/(.+)\/unarchive$/)) {
+    const sid = requireSessionId(url, /^\/v1\/sessions\/(.+)\/unarchive$/, res);
+    if (sid === null) return true;
+    await handleArchiveSession(handlerCtx, req, res, sid, false);
+    return true;
+  }
+  if (method === 'GET' && url.match(/^\/v1\/sessions\/(.+)\/lineage$/)) {
+    const sid = requireSessionId(url, /^\/v1\/sessions\/(.+)\/lineage$/, res);
+    if (sid === null) return true;
+    await handleGetSessionLineage(handlerCtx, req, res, sid);
+    return true;
+  }
+  // 2026-12-25：运行中输入队列查询/取消
+  if (method === 'GET' && url.match(/^\/v1\/sessions\/(.+)\/input-queue$/)) {
+    const sid = requireSessionId(url, /^\/v1\/sessions\/(.+)\/input-queue$/, res);
+    if (sid === null) return true;
+    await handleGetSessionInputQueue(handlerCtx, req, res, sid);
+    return true;
+  }
+  if (method === 'DELETE' && url.match(/^\/v1\/sessions\/(.+)\/steer\/(.+)$/)) {
+    const match = url.match(/^\/v1\/sessions\/(.+)\/steer\/(.+)$/);
+    const sid = requireSessionId(url, /^\/v1\/sessions\/(.+)\/steer\/(.+)$/, res);
+    if (sid === null) return true;
+    await handleCancelSessionInput(handlerCtx, req, res, sid, match![2]);
     return true;
   }
   // 2026-12-25：全日志 turn outline（事件 seq 锚点 + settled 回复预览）

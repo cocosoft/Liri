@@ -75,13 +75,6 @@ export {
   type FPSMetrics,
   type FPSMetricsContextType,
 } from './FPSMetricsContext';
-export {
-  VoiceProvider,
-  useVoice,
-  type VoiceState,
-  type VoiceContextType,
-} from './VoiceContext';
-
 // P3-6: 上下文引擎插件导出
 export { ContextEngineRegistry } from './ContextEnginePlugin';
 export type {

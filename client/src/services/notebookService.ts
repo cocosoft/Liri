@@ -147,6 +147,14 @@ export const notebookService = {
     return unwrap(res, "NOTEBOOK_OPEN_MD").notebook;
   },
 
+  moveNote: async (id: string, folder: string): Promise<NotebookDetail> => {
+    const res = await http.post<{ notebook: NotebookDetail }>(
+      `${ENDPOINTS.notebooks.byId(id)}/move`,
+      { folder },
+    );
+    return unwrap(res, "NOTEBOOK_MOVE").notebook;
+  },
+
   renameNote: async (id: string, title: string): Promise<NotebookDetail> => {
     const res = await http.post<{ notebook: NotebookDetail }>(
       `${ENDPOINTS.notebooks.byId(id)}/rename`,

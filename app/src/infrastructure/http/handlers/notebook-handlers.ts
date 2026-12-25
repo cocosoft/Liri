@@ -72,6 +72,7 @@ interface NoteAuditEntry {
     | 'update'
     | 'delete'
     | 'rename'
+    | 'move'
     | 'conflict'
     | 'restore-snapshot'
     | 'restore-trash';
@@ -285,15 +286,36 @@ function upsertMarkdownTags(content: string, tags: string[]): string {
   return `---\n${tagsLine}\n---\n\n${content}`;
 }
 
+const NOTE_AUDIT_MAX_BYTES = 1024 * 1024;
+const NOTE_AUDIT_KEEP_LINES = 4000;
+
+async function rotateNoteAuditIfNeeded(auditPath: string): Promise<void> {
+  try {
+    const info = await stat(auditPath);
+    if (info.size <= NOTE_AUDIT_MAX_BYTES) return;
+    const raw = await readFile(auditPath, 'utf8');
+    const lines = raw
+      .split(/\r?\n/)
+      .filter((line) => line.trim().length > 0);
+    const kept = lines.slice(-NOTE_AUDIT_KEEP_LINES);
+    await writeFile(
+      auditPath,
+      kept.length > 0 ? `${kept.join('\n')}\n` : '',
+      'utf8'
+    );
+  } catch (err) {
+    if ((err as { code?: string } | null)?.code === 'ENOENT') return;
+    throw err;
+  }
+}
+
 async function appendNoteAudit(entry: NoteAuditEntry): Promise<void> {
   try {
     const dir = resolveDataSubDir('');
     await mkdir(dir, { recursive: true });
-    await appendFile(
-      path.join(dir, NOTE_AUDIT_FILE),
-      `${JSON.stringify(entry)}\n`,
-      'utf8'
-    );
+    const auditPath = path.join(dir, NOTE_AUDIT_FILE);
+    await rotateNoteAuditIfNeeded(auditPath);
+    await appendFile(auditPath, `${JSON.stringify(entry)}\n`, 'utf8');
   } catch (error) {
     logger.warning('笔记审计日志写入失败', {
       action: entry.action,
@@ -1467,6 +1489,113 @@ export async function handleRenameNotebook(
       result: 'success',
     });
     writeJson(res, 200, { notebook: renamed });
+  } catch (err) {
+    sendError(res, err, markdownErrorStatus(err));
+  }
+}
+
+function normalizeNoteFolder(raw: unknown): string {
+  if (raw === undefined || raw === null) return '';
+  if (typeof raw !== 'string') {
+    throw new MarkdownNoteError('folder must be a string', 400);
+  }
+  const normalized = raw.replace(/\\/g, '/').trim();
+  if (!normalized) return '';
+  const parts = normalized
+    .split('/')
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0 && part !== '.');
+  if (parts.length > 5) {
+    throw new MarkdownNoteError('folder too deep (max 5 levels)', 400);
+  }
+  const safeParts: string[] = [];
+  for (const part of parts) {
+    if (part === '..') {
+      throw new MarkdownNoteError('Invalid folder path', 400);
+    }
+    const cleaned = part.replace(/[<>:"|?*\u0000-\u001f]/g, '').trim();
+    if (!cleaned) {
+      throw new MarkdownNoteError('Invalid folder segment', 400);
+    }
+    safeParts.push(cleaned);
+  }
+  return safeParts.join(path.sep);
+}
+
+/** 移动 Markdown 笔记到同根目录下的子文件夹（创建缺失目录；拒绝穿越/越界） */
+export async function handleMoveNotebook(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  id: string
+): Promise<void> {
+  try {
+    if (!id.startsWith(MARKDOWN_ID_PREFIX)) {
+      throw new MarkdownNoteError('Only markdown notes support move here', 400);
+    }
+    const markdownPath = decodeMarkdownId(id);
+    if (!markdownPath) throw invalidMarkdownIdError();
+    const body = JSON.parse(await readRequestBody(req)) as {
+      folder?: unknown;
+    };
+    const folder = normalizeNoteFolder(body.folder);
+    const canonicalPath = await canonicalizeExistingMarkdown(markdownPath);
+    if (canonicalPath !== markdownPath) {
+      throw new MarkdownNoteError(
+        'Markdown path changed since the note was opened; reopen it',
+        403
+      );
+    }
+    await assertMarkdownAllowed(canonicalPath, true);
+    const root = allowedMarkdownRoots().find((candidate) =>
+      isPathWithin(candidate, canonicalPath)
+    );
+    if (!root) {
+      throw new MarkdownNoteError(
+        'Only notes inside allowed roots can be moved',
+        403
+      );
+    }
+    const rootReal = normalizeRealPath(await realpath(root));
+    const targetDir = path.resolve(rootReal, folder);
+    if (!isPathWithin(rootReal, targetDir)) {
+      throw new MarkdownNoteError('Invalid folder path', 400);
+    }
+    if (existsSync(targetDir)) {
+      const targetDirReal = normalizeRealPath(await realpath(targetDir));
+      if (!isPathWithin(rootReal, targetDirReal)) {
+        throw new MarkdownNoteError('Invalid folder path', 403);
+      }
+    }
+    const current = await readMarkdownDetail(canonicalPath);
+    const targetPath = path.resolve(targetDir, path.basename(canonicalPath));
+    if (targetPath === canonicalPath) {
+      writeJson(res, 200, { notebook: current });
+      return;
+    }
+    if (existsSync(targetPath)) {
+      throw new MarkdownNoteError('Target note already exists', 409);
+    }
+    await mkdir(targetDir, { recursive: true });
+    await writeSnapshot(noteKeyFor('md', canonicalPath), {
+      title: current.title,
+      content: current.content,
+      format: 'markdown',
+      path: canonicalPath,
+    });
+    await rename(canonicalPath, targetPath);
+    const moved = await readMarkdownDetail(targetPath);
+    await appendNoteAudit({
+      timestamp: Date.now(),
+      action: 'move',
+      target: {
+        id: moved.id,
+        title: moved.title,
+        path: targetPath,
+        format: 'markdown',
+      },
+      result: 'success',
+    });
+    writeJson(res, 200, { notebook: moved });
   } catch (err) {
     sendError(res, err, markdownErrorStatus(err));
   }

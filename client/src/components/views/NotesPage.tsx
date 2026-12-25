@@ -461,6 +461,36 @@ export default function NotesPage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [handleSave]);
 
+  const handleMove = async () => {
+    if (!selectedId || editingNew || saving) return;
+    if (activeNote?.format !== "markdown") return;
+    const folder = window.prompt(
+      t("notebookNotes.movePrompt"),
+      activeNote.path?.includes("/")
+        ? activeNote.path.slice(0, activeNote.path.lastIndexOf("/"))
+        : "",
+    );
+    if (folder === null) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const moved = await notebookService.moveNote(selectedId, folder);
+      clearNoteDraft(selectedId);
+      setDraftRecovered(false);
+      applyDetail(moved);
+      toastInfo(t("notebookNotes.moved"));
+      await refreshList();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      handleClientError(e, {
+        module: "views:NotesPage",
+        action: "moveNote",
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleRename = async () => {
     if (!selectedId || editingNew || saving) return;
     if (activeNote?.format !== "markdown") return;
@@ -1130,14 +1160,24 @@ export default function NotesPage() {
               {selectedId &&
                 !editingNew &&
                 activeNote?.format === "markdown" && (
-                  <button
-                    onClick={() => void handleRename()}
-                    disabled={saving}
-                    data-testid="notes-rename"
-                    className="rounded-lg px-3 py-1.5 text-sm text-gray-600 transition-colors hover:bg-gray-100 disabled:opacity-50 dark:text-gray-300 dark:hover:bg-gray-700"
-                  >
-                    {t("notebookNotes.rename")}
-                  </button>
+                  <>
+                    <button
+                      onClick={() => void handleMove()}
+                      disabled={saving}
+                      data-testid="notes-move"
+                      className="rounded-lg px-3 py-1.5 text-sm text-gray-600 transition-colors hover:bg-gray-100 disabled:opacity-50 dark:text-gray-300 dark:hover:bg-gray-700"
+                    >
+                      {t("notebookNotes.move")}
+                    </button>
+                    <button
+                      onClick={() => void handleRename()}
+                      disabled={saving}
+                      data-testid="notes-rename"
+                      className="rounded-lg px-3 py-1.5 text-sm text-gray-600 transition-colors hover:bg-gray-100 disabled:opacity-50 dark:text-gray-300 dark:hover:bg-gray-700"
+                    >
+                      {t("notebookNotes.rename")}
+                    </button>
+                  </>
                 )}
               {selectedId &&
                 !editingNew &&

@@ -48,6 +48,16 @@ export interface NoteCaptureInput {
   sessionId: string;
 }
 
+export interface NoteExtractorCandidate {
+  title?: string;
+  content: string;
+}
+
+/** 可替换的结构化抽取器（如 LLM）；返回空数组表示本轮无可沉淀内容 */
+export type NoteExtractor = (
+  input: NoteCaptureInput
+) => Promise<NoteExtractorCandidate[] | null>;
+
 export type NoteCaptureReason =
   | 'disabled'
   | 'no-signal'
@@ -60,6 +70,8 @@ export interface NoteCaptureResult {
   path?: string;
   existingPath?: string;
   title?: string;
+  /** 本次内容被整合进该会话既有自动笔记 */
+  consolidated?: boolean;
 }
 
 export interface NoteCaptureDeps {
@@ -71,6 +83,8 @@ export interface NoteCaptureDeps {
   quickNotesDir?: string;
   /** 覆盖自动笔记保留上限（测试用） */
   maxAutoNotes?: number;
+  /** 可选结构化抽取器（LLM）；缺省使用显式信号规则抽取 */
+  extract?: NoteExtractor;
 }
 
 /** 同目录串行锁：避免并发轮末捕获在 去重→写入→淘汰 之间竞争 */
@@ -108,6 +122,67 @@ function parseFrontmatterValue(text: string, key: string): string | undefined {
     return value;
   }
   return undefined;
+}
+
+function updateFrontmatterField(
+  raw: string,
+  key: string,
+  value: string
+): string {
+  if (!raw.startsWith('---')) return raw;
+  const end = raw.indexOf('\n---', 3);
+  if (end < 0) return raw;
+  const escaped = value.replace(/"/g, '\\"');
+  const lines = raw
+    .slice(3, end)
+    .split(/\r?\n/)
+    .filter((line) => line.trim().length > 0);
+  const matcher = new RegExp(`^${key}\\s*:`);
+  let found = false;
+  const next = lines.map((line) => {
+    if (matcher.test(line.trim())) {
+      found = true;
+      return `${key}: "${escaped}"`;
+    }
+    return line;
+  });
+  if (!found) next.push(`${key}: "${escaped}"`);
+  return `---\n${next.join('\n')}\n---${raw.slice(end + 4)}`;
+}
+
+async function findSessionAutoNote(
+  notesDir: string,
+  sessionId: string
+): Promise<{ path: string; title: string; raw: string } | null> {
+  if (!existsSync(notesDir)) return null;
+  let names: string[];
+  try {
+    names = await readdir(notesDir);
+  } catch {
+    // @ignore-catch — 目录不可读时视为无既有会话笔记
+    return null;
+  }
+  names.sort();
+  for (const name of names) {
+    const ext = extname(name).toLowerCase();
+    if (ext !== '.md' && ext !== '.markdown') continue;
+    const fullPath = join(notesDir, name);
+    try {
+      const raw = await readFile(fullPath, 'utf8');
+      if (parseFrontmatterValue(raw, 'source') !== 'auto-memory') continue;
+      if (parseFrontmatterValue(raw, 'savedFrom') !== sessionId) continue;
+      return {
+        path: fullPath,
+        title:
+          parseFrontmatterValue(raw, 'title') ??
+          name.replace(/\.(md|markdown)$/i, ''),
+        raw,
+      };
+    } catch {
+      // @ignore-catch — 单个文件不可读跳过
+    }
+  }
+  return null;
 }
 
 /** 仅淘汰超出上限的最旧自动笔记（source=auto-memory）；手写笔记永不触碰 */
@@ -284,8 +359,31 @@ export async function captureTurnNote(
   if (!enabled) {
     return { captured: false, reason: 'disabled' };
   }
-  if (!hasCaptureSignal(input.userContent, input.assistantContent)) {
-    return { captured: false, reason: 'no-signal' };
+  let title: string;
+  let body: string;
+  if (deps.extract) {
+    const candidates = await deps.extract(input);
+    const first = (candidates ?? []).find(
+      (candidate) =>
+        candidate &&
+        typeof candidate.content === 'string' &&
+        candidate.content.trim().length > 0
+    );
+    if (!first) {
+      return { captured: false, reason: 'no-signal' };
+    }
+    const rawTitle = first.title?.trim() || deriveTitle(input.userContent);
+    title = redactSecrets(rawTitle.slice(0, 80)) || '自动笔记';
+    body = redactSecrets(first.content.trim()).slice(0, MAX_CAPTURE_CHARS);
+  } else {
+    if (!hasCaptureSignal(input.userContent, input.assistantContent)) {
+      return { captured: false, reason: 'no-signal' };
+    }
+    title = redactSecrets(deriveTitle(input.userContent));
+    const rawBody = [input.userContent.trim(), input.assistantContent.trim()]
+      .filter((part) => part.length > 0)
+      .join('\n\n---\n\n');
+    body = redactSecrets(rawBody).slice(0, MAX_CAPTURE_CHARS);
   }
 
   const notesDir = deps.notesDir ?? resolveDataSubDir('notebooks');
@@ -304,11 +402,6 @@ export async function captureTurnNote(
       : DEFAULT_MAX_AUTO_NOTES;
 
   return withDirLock(notesDir, async () => {
-    const title = redactSecrets(deriveTitle(input.userContent));
-    const rawBody = [input.userContent.trim(), input.assistantContent.trim()]
-      .filter((part) => part.length > 0)
-      .join('\n\n---\n\n');
-    const body = redactSecrets(rawBody).slice(0, MAX_CAPTURE_CHARS);
     const contentHash = hashNormalized(body);
 
     const existing = await collectExistingNoteTexts(notesDir, quickNotesDir);
@@ -325,6 +418,32 @@ export async function captureTurnNote(
         reason: 'duplicate' as const,
         existingPath: duplicate.path,
         title,
+      };
+    }
+
+    // 同一会话已有自动笔记 ⇒ 追加整合（等价于轻量 Phase 2 合并，不新增文件）
+    const sessionNote = await findSessionAutoNote(notesDir, input.sessionId);
+    if (sessionNote) {
+      const updatedRaw = updateFrontmatterField(
+        sessionNote.raw,
+        'savedAt',
+        new Date().toISOString()
+      ).replace(/\s+$/, '');
+      const merged = `${updatedRaw}\n\n---\n\n${body}\n`;
+      const tempPath = `${sessionNote.path}.${process.pid}.${Date.now()}.tmp`;
+      await writeFile(tempPath, merged, 'utf8');
+      await rename(tempPath, sessionNote.path);
+      await pruneAutoNotes(notesDir, maxAutoNotes);
+      logger.info('自动笔记已整合到会话笔记', {
+        path: sessionNote.path,
+        title: sessionNote.title,
+        sessionId: input.sessionId,
+      });
+      return {
+        captured: true,
+        path: sessionNote.path,
+        title: sessionNote.title,
+        consolidated: true,
       };
     }
 

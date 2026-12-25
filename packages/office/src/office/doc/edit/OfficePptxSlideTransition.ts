@@ -1,8 +1,9 @@
 /**
  * pptx 幻灯片切换（原生 OOXML，2026-12-25 二十一批）：
- * - op=slide_transition props { index: number, type: fade|push|wipe|none, speed?: slow|med|fast }
+ * - op=slide_transition props { index: number, type: fade|push|wipe|none,
+ *   speed?: slow|med|fast, direction?: left|right|up|down }
  * - 在目标幻灯片根节点维护 p:transition（位于 p:clrMapOvr 之后、p:timing/p:extLst 之前）；
- * - type=none 移除已有切换。
+ * - type=none 移除已有切换；direction 仅用于 push/wipe。
  */
 import { ZipArchive } from '@openliri/infra/media/doc/zipArchive';
 import { resolvePptxSlidePath } from './NativeOfficeEdit';
@@ -14,6 +15,14 @@ export type OfficePptxSlideTransitionOutcome =
 
 type TransitionType = 'fade' | 'push' | 'wipe';
 type TransitionSpeed = 'slow' | 'med' | 'fast';
+type TransitionDirection = 'left' | 'right' | 'up' | 'down';
+
+const DIRECTION_CODES: Record<TransitionDirection, string> = {
+  left: 'l',
+  right: 'r',
+  up: 'u',
+  down: 'd',
+};
 
 const TRANSITION_PATTERN =
   /<p:transition\b[^>]*\/>|<p:transition\b[^>]*>[\s\S]*?<\/p:transition>/;
@@ -64,12 +73,42 @@ function parseTransitionSpeed(
   };
 }
 
+function parseTransitionDirection(
+  raw: unknown
+):
+  | { ok: true; value: TransitionDirection | undefined }
+  | { ok: false; reason: string } {
+  if (raw === undefined) return { ok: true, value: undefined };
+  if (typeof raw !== 'string') {
+    return {
+      ok: false,
+      reason: 'direction 必须是 left/right/up/down 字符串',
+    };
+  }
+  const normalized = raw.trim().toLowerCase();
+  if (
+    normalized === 'left' ||
+    normalized === 'right' ||
+    normalized === 'up' ||
+    normalized === 'down'
+  ) {
+    return { ok: true, value: normalized };
+  }
+  return {
+    ok: false,
+    reason: `direction 非法：${raw}（支持 left/right/up/down）`,
+  };
+}
+
 function buildTransitionXml(
   type: TransitionType,
-  speed: TransitionSpeed | undefined
+  speed: TransitionSpeed | undefined,
+  direction: TransitionDirection | undefined
 ): string {
   const attrs = speed ? ` spd="${speed}"` : '';
-  return `<p:transition${attrs}><p:${type}/></p:transition>`;
+  const dirAttr =
+    direction && type !== 'fade' ? ` dir="${DIRECTION_CODES[direction]}"` : '';
+  return `<p:transition${attrs}><p:${type}${dirAttr}/></p:transition>`;
 }
 
 export function setPptxSlideTransition(
@@ -94,11 +133,26 @@ export function setPptxSlideTransition(
     if (!typeResult.ok) return typeResult;
     const speedResult = parseTransitionSpeed(props.speed);
     if (!speedResult.ok) return speedResult;
+    const directionResult = parseTransitionDirection(props.direction);
+    if (!directionResult.ok) return directionResult;
     const type = typeResult.value;
     if (type === 'none' && speedResult.value !== undefined) {
       return {
         ok: false,
         reason: 'slide_transition 清除切换（type=none）时不能同时提供 speed',
+      };
+    }
+    if (type === 'none' && directionResult.value !== undefined) {
+      return {
+        ok: false,
+        reason:
+          'slide_transition 清除切换（type=none）时不能同时提供 direction',
+      };
+    }
+    if (type === 'fade' && directionResult.value !== undefined) {
+      return {
+        ok: false,
+        reason: 'slide_transition fade 不支持 direction（仅 push/wipe 支持）',
       };
     }
 
@@ -124,7 +178,11 @@ export function setPptxSlideTransition(
     );
     let newInner = cleaned;
     if (type !== 'none') {
-      const transitionXml = buildTransitionXml(type, speedResult.value);
+      const transitionXml = buildTransitionXml(
+        type,
+        speedResult.value,
+        directionResult.value
+      );
       const following = AFTER_TRANSITION_PATTERN.exec(cleaned);
       newInner =
         following !== null
@@ -141,13 +199,16 @@ export function setPptxSlideTransition(
       Buffer.from(nextXml, 'utf8')
     );
     const speedLabel = speedResult.value ? `，速度 ${speedResult.value}` : '';
+    const directionLabel = directionResult.value
+      ? `，方向 ${directionResult.value}`
+      : '';
     return {
       ok: true,
       buffer: out,
       summary:
         type === 'none'
           ? `第 ${index} 张幻灯片切换效果已清除（原生回退）`
-          : `第 ${index} 张幻灯片切换效果已设为 ${type}${speedLabel}（原生回退）`,
+          : `第 ${index} 张幻灯片切换效果已设为 ${type}${speedLabel}${directionLabel}（原生回退）`,
     };
   } catch (err) {
     // @ignore-catch — 解析/替换失败以结构化 reason 返回（调用方按 tool_error 上报）

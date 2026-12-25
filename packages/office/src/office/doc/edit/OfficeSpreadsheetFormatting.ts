@@ -2,7 +2,7 @@
  * xlsx 单元格样式格式（原生 OOXML，2026-12-25 六批）：
  * - op=format_cells props { range, sheet?, bold?, italic?, underline?, strike?, locked?, font_size?,
  *   font_name?, font_color?, fill_color?, horizontal?, vertical?, wrap_text?,
- *   text_rotation?, number_format?, border_style?, border_color? }
+ *   text_rotation?, indent?, shrink_to_fit?, number_format?, border_style?, border_color? }
  * - 维护 xl/styles.xml 的 fonts / fills / numFmts / cellXfs，并回写工作表单元格 s 索引。
  */
 import { ZipArchive } from '@openliri/infra/media/doc/zipArchive';
@@ -62,6 +62,8 @@ interface XlsxCellFormatSpec {
   vertical?: VerticalAlignment;
   wrapText?: boolean;
   textRotation?: number;
+  indent?: number;
+  shrinkToFit?: boolean;
   numberFormat?: string;
   borderStyle?: BorderStyle;
   borderColor?: string;
@@ -195,6 +197,7 @@ function parseFormatSpec(
     'strike',
     'locked',
     'wrap_text',
+    'shrink_to_fit',
   ] as const) {
     const value = props[key];
     if (value === undefined) continue;
@@ -202,6 +205,7 @@ function parseFormatSpec(
       return { ok: false, reason: `${key} 必须是布尔值` };
     }
     if (key === 'wrap_text') spec.wrapText = value;
+    else if (key === 'shrink_to_fit') spec.shrinkToFit = value;
     else spec[key] = value;
     any = true;
   }
@@ -220,6 +224,23 @@ function parseFormatSpec(
       };
     }
     spec.textRotation = value;
+    any = true;
+  }
+  if (props.indent !== undefined) {
+    const raw = props.indent;
+    const value =
+      typeof raw === 'number'
+        ? raw
+        : typeof raw === 'string' && raw.trim() !== ''
+          ? Number(raw.trim())
+          : NaN;
+    if (!Number.isInteger(value) || value < 0 || value > 250) {
+      return {
+        ok: false,
+        reason: 'indent 必须是 0–250 的整数（缩进级别）',
+      };
+    }
+    spec.indent = value;
     any = true;
   }
   const horizontal = parseAlignment(props.horizontal, 'horizontal', [
@@ -304,7 +325,7 @@ function parseFormatSpec(
     return {
       ok: false,
       reason:
-        'format_cells 至少需要提供 bold / italic / underline / strike / locked / font_size / font_name / font_color / fill_color / horizontal / vertical / wrap_text / text_rotation / number_format / border_style / border_color 之一',
+        'format_cells 至少需要提供 bold / italic / underline / strike / locked / font_size / font_name / font_color / fill_color / horizontal / vertical / wrap_text / text_rotation / indent / shrink_to_fit / number_format / border_style / border_color 之一',
     };
   }
   return { ok: true, spec };
@@ -525,7 +546,9 @@ function buildAlignmentTag(
     spec.horizontal === undefined &&
     spec.vertical === undefined &&
     spec.wrapText === undefined &&
-    spec.textRotation === undefined
+    spec.textRotation === undefined &&
+    spec.indent === undefined &&
+    spec.shrinkToFit === undefined
   ) {
     return null;
   }
@@ -544,6 +567,14 @@ function buildAlignmentTag(
   }
   if (spec.textRotation !== undefined) {
     tag = setXmlAttr(tag, 'textRotation', String(spec.textRotation));
+  }
+  if (spec.indent !== undefined) {
+    tag = setXmlAttr(tag, 'indent', String(spec.indent));
+  }
+  if (spec.shrinkToFit !== undefined) {
+    tag = spec.shrinkToFit
+      ? setXmlAttr(tag, 'shrinkToFit', '1')
+      : removeXmlAttr(tag, 'shrinkToFit');
   }
   return tag;
 }

@@ -51,6 +51,7 @@ import {
   findFirstMatchLine,
 } from './search/routerText';
 import { mergeRrfResults } from './search/routerMerge';
+import { keywordSearchRoutes } from './search/routerKeyword';
 import type { EventBus } from '@openliri/kernel';
 import type { KnowledgeGraph } from './graph/KnowledgeGraph';
 import {
@@ -557,163 +558,6 @@ export class KnowledgeRouter implements IKnowledgeSearch {
   }
 
   /**
-   * 关键字搜索通道
-   *
-   * 使用倒排索引 tokenIndex 先做候选集交集，再在候选集上计算分层权重。
-   * 权重：知识库文档(+0.5) > 用户名匹配(+0.4) > 标题匹配(+0.3) > 内容关键词匹配(+0.2) > 目录名匹配(+0.1)
-   */
-  private keywordSearch(
-    query: string,
-    maxResults: number,
-    minScore: number,
-    options?: KnowledgeRouterOptions
-  ): KnowledgeRoute[] {
-    const queryTokens = tokenizeText(query);
-    const lowerQuery = query.toLowerCase();
-
-    if (queryTokens.length === 0) {
-      return [];
-    }
-
-    // 用倒排索引快速定位候选文档（取所有 token 命中文档的并集）
-    const candidateIdxSet = new Set<number>();
-    for (const token of queryTokens) {
-      const docSet = this.tokenIndex.get(token);
-      if (docSet) {
-        for (const idx of docSet) {
-          candidateIdxSet.add(idx);
-        }
-      }
-    }
-
-    // 如果没有 token 级命中，回退到全量扫描（处理生僻查询）
-    let candidateDocs =
-      candidateIdxSet.size > 0
-        ? Array.from(candidateIdxSet).map((i) => this.docs[i]!)
-        : this.docs;
-
-    // 按域名过滤
-    candidateDocs = this.filterByDomain(candidateDocs, options);
-
-    // B4：仅知识库文档（共享单例混入 app/docs 内置文档时，供 HTTP 保持 KB-only 语义）
-    if (options?.onlyKnowledge) {
-      candidateDocs = candidateDocs.filter((d) => d.isKnowledgeDoc);
-    }
-
-    const results: KnowledgeRoute[] = [];
-
-    for (const doc of candidateDocs) {
-      const lowerTitle = doc.title.toLowerCase();
-      const lowerCategory = doc.category.toLowerCase();
-      const lowerContent = doc.content.toLowerCase();
-
-      let bestScore = 0;
-      let bestMatchType: KnowledgeRoute['matchType'] = 'keyword';
-
-      // 知识库文档 (+0.5)
-      if (doc.isKnowledgeDoc) {
-        const hasMatch = queryTokens.some(
-          (t) =>
-            lowerTitle.includes(t) ||
-            lowerContent.includes(t) ||
-            lowerCategory.includes(t)
-        );
-        if (hasMatch) {
-          bestScore = 0.5;
-          bestMatchType = 'knowledge';
-        }
-      }
-
-      // 用户名匹配 (+0.4)
-      if (this.knownUsernames.length > 0) {
-        const matchedUser = this.knownUsernames.some((u) =>
-          lowerQuery.includes(u.toLowerCase())
-        );
-        if (
-          matchedUser &&
-          lowerContent.includes('@') &&
-          queryTokens.some((t) => lowerContent.includes(t))
-        ) {
-          if (0.4 > bestScore) {
-            bestScore = 0.4;
-            bestMatchType = 'username';
-          }
-        }
-      }
-
-      // 标题匹配 (+0.3)
-      const titleMatchCount = queryTokens.filter((t) =>
-        lowerTitle.includes(t)
-      ).length;
-      if (titleMatchCount > 0) {
-        const titleScore = 0.3 * (titleMatchCount / queryTokens.length);
-        if (doc.isKnowledgeDoc) {
-          bestScore = bestScore + titleScore;
-        } else {
-          bestScore = titleScore;
-        }
-        bestMatchType = 'title';
-      }
-
-      // 内容关键词匹配 (+0.2)
-      const contentMatchCount = queryTokens.filter((t) =>
-        lowerContent.includes(t)
-      ).length;
-      if (contentMatchCount > 0) {
-        const contentScore = 0.2 * (contentMatchCount / queryTokens.length);
-        if (doc.isKnowledgeDoc) {
-          bestScore = bestScore + contentScore;
-        } else {
-          bestScore = contentScore;
-        }
-        bestMatchType = 'keyword';
-      }
-
-      // 目录名匹配 (+0.1)
-      const dirMatchCount = queryTokens.filter((t) =>
-        lowerCategory.includes(t)
-      ).length;
-      if (dirMatchCount > 0) {
-        const dirScore = 0.1 * (dirMatchCount / queryTokens.length);
-        if (doc.isKnowledgeDoc) {
-          bestScore = bestScore + dirScore;
-        } else {
-          bestScore = dirScore;
-        }
-        bestMatchType = 'directory';
-      }
-
-      if (bestScore > 0 && bestScore >= minScore) {
-        // B10：回填首个命中行的行号（正文命中时）——keyword 命中自此可
-        // 行级定位/富化（此前落 #L1-L1 兜底，enrichContext 查不到任何块）
-        const matchedLine = findFirstMatchLine(doc.content, queryTokens);
-        results.push({
-          docPath: doc.docPath,
-          title: doc.title,
-          score: Math.round(bestScore * 100) / 100,
-          category: doc.category,
-          snippet: extractSnippet(doc.content, queryTokens),
-          matchType: bestMatchType,
-          isKnowledgeDoc: doc.isKnowledgeDoc,
-          tags: doc.tags,
-          ...(matchedLine !== undefined
-            ? { startLine: matchedLine, endLine: matchedLine }
-            : {}),
-        });
-      }
-    }
-
-    results.sort((a, b) => {
-      if (b.score !== a.score) return b.score - a.score;
-      if (a.isKnowledgeDoc !== b.isKnowledgeDoc)
-        return a.isKnowledgeDoc ? -1 : 1;
-      return 0;
-    });
-
-    return results.slice(0, maxResults);
-  }
-
-  /**
    * 语义搜索通道
    *
    * 优先使用 IVectorStore（当前唯一实现 JsonlVectorStore，B5 下架 sqlite_vec），
@@ -856,12 +700,7 @@ export class KnowledgeRouter implements IKnowledgeSearch {
       );
       let keywordResults: KnowledgeRoute[] = [];
       try {
-        keywordResults = this.keywordSearch(
-          query,
-          fetchCount,
-          minScore,
-          options
-        );
+        keywordResults = keywordSearchRoutes({ docs: this.docs, tokenIndex: this.tokenIndex, knownUsernames: this.knownUsernames }, query, fetchCount, minScore, options);
         keywordSpan?.setAttribute(
           'knowledge.keyword.count',
           keywordResults.length

@@ -9,6 +9,9 @@
  * 前端下次读取仍然正确。
  */
 import { broadcastEvent } from '@openliri/infra/utils/eventBroadcast';
+import { getLogger } from '@openliri/infra/monitoring';
+
+const logger = getLogger('buddy:events');
 
 /** 孵化成功 */
 export const BUDDY_HATCHED_EVENT = 'buddy:hatched';
@@ -29,7 +32,11 @@ export function broadcastBuddyEvent(
 ): void {
   try {
     broadcastEvent(event, payload);
-  } catch {
-    /* SSE 未启动（CLI/TEST）：状态已持久化，无需补偿 */
+  } catch (e) {
+    // SSE 未启动（CLI/TEST）时广播为 no-op；真正抛错只记 warn，状态已持久化
+    logger.warn('伙伴事件广播失败（状态已持久化）', {
+      event,
+      error: String(e),
+    });
   }
 }

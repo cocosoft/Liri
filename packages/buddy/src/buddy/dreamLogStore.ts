@@ -1,15 +1,21 @@
 /**
  * dreamLogStore.ts — 梦境日志存储模块
  *
- * 记录 AutoDream 每次梦境事件（开始/完成/失败），
+ * 记录 AutoDream 每次梦境事件（开始/完成/失败/跳过），
  * 供前端通过 HTTP API 查询历史梦境日志。
  *
- * 持久化到 ~/.pyapp/data/buddy-dream-log.jsonl（追加式，重启不丢失）。
+ * 持久化到 ~/.pyapp/data/buddy-dream-log.jsonl（重启不丢失）。
+ *
+ * 2026-12-25（P1-03）：
+ * - 加载 Promise 去重（并发首载不会用空数组覆盖刚写入的条目）；
+ * - 写入串行队列 + 原子重写（保留最近 500 条），避免并发/半截文件；
+ * - `clearDreamLogs` 同步清空磁盘文件，重启不复活；
+ * - `addDreamLogEntry` 等待落盘完成，调用方可感知顺序。
  */
 
 import type { DreamEvent } from '@openliri/infra/chronos';
-import { readFile, writeFile, mkdir } from 'fs/promises';
-import { dirname } from 'path';
+import { readFile } from 'fs/promises';
+import { writeFileAtomic } from '@openliri/infra/utils/atomicFileWrite';
 import { resolveDataDir } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('buddy:dreamLog');
@@ -27,16 +33,25 @@ export interface DreamLogEntry {
 let dreamLogs: DreamLogEntry[] = [];
 const MAX_LOG_ENTRIES = 500;
 let logIdCounter = 0;
-let loaded = false;
+let loadPromise: Promise<void> | null = null;
+let persistChain: Promise<void> = Promise.resolve();
 
 export function dreamLogPath(): string {
   return `${resolveDataDir()}/buddy-dream-log.jsonl`;
 }
 
-/** 从 JSONL 文件加载历史日志（幂等，首次调用时执行） */
-async function ensureLoaded(): Promise<void> {
-  if (loaded) return;
-  loaded = true;
+/** 从 JSONL 文件加载历史日志（幂等；并发调用共享同一 Promise） */
+function ensureLoaded(): Promise<void> {
+  if (!loadPromise) {
+    loadPromise = loadLogs().catch((error) => {
+      loadPromise = null;
+      throw error;
+    });
+  }
+  return loadPromise;
+}
+
+async function loadLogs(): Promise<void> {
   try {
     const raw = await readFile(dreamLogPath(), 'utf-8');
     const entries: DreamLogEntry[] = raw
@@ -51,49 +66,56 @@ async function ensureLoaded(): Promise<void> {
       })
       .filter((e): e is DreamLogEntry => e !== null);
     dreamLogs = entries.slice(-MAX_LOG_ENTRIES);
-    logIdCounter = entries.length;
+    logIdCounter = Math.max(logIdCounter, entries.length);
     logger.info('梦境日志已加载', { count: dreamLogs.length });
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') {
-      logger.warn('读取梦境日志失败', { error: String(e) });
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') {
+      dreamLogs = [];
+      return;
     }
+    logger.error('读取梦境日志失败', { error: String(e) });
+    throw e;
   }
 }
 
-/** 追加写入 JSONL（失败仅记录，不阻塞） */
-async function persistLogs(): Promise<void> {
-  try {
-    const file = dreamLogPath();
-    await mkdir(dirname(file), { recursive: true });
-    // 追加式：只写最新一条
-    const latest = dreamLogs[dreamLogs.length - 1];
-    if (!latest) return;
-    const { appendFile } = await import('fs/promises');
-    await appendFile(file, `${JSON.stringify(latest)}\n`, 'utf-8');
-  } catch (e) {
-    logger.warn('追加梦境日志失败', { error: String(e) });
-  }
+/** 将当前日志（最近 500 条）串行原子写入文件；失败记录后不阻塞主流程 */
+function persistLogs(): Promise<void> {
+  const next = persistChain
+    .catch(() => {
+      // 上一次落盘失败不阻塞后续写入
+    })
+    .then(async () => {
+      try {
+        const content = dreamLogs.map((entry) => JSON.stringify(entry)).join('\n');
+        await writeFileAtomic(
+          dreamLogPath(),
+          content.length > 0 ? `${content}\n` : ''
+        );
+      } catch (e) {
+        logger.error('保存梦境日志失败', { error: String(e) });
+      }
+    });
+  persistChain = next;
+  return next;
 }
 
-export function addDreamLogEntry(event: DreamEvent): void {
-  void ensureLoaded().then(() => {
-    const entry: DreamLogEntry = {
-      id: `dream-${++logIdCounter}-${Date.now()}`,
-      type: event.type,
-      taskId: event.taskId,
-      summary: event.summary,
-      sessionsCount: event.sessionsCount,
-      insightsGenerated: event.insightsGenerated,
-      timestamp: event.timestamp,
-    };
+export async function addDreamLogEntry(event: DreamEvent): Promise<void> {
+  await ensureLoaded();
+  const entry: DreamLogEntry = {
+    id: `dream-${++logIdCounter}-${Date.now()}`,
+    type: event.type,
+    taskId: event.taskId,
+    summary: event.summary,
+    sessionsCount: event.sessionsCount,
+    insightsGenerated: event.insightsGenerated,
+    timestamp: event.timestamp,
+  };
 
-    dreamLogs.push(entry);
-
-    if (dreamLogs.length > MAX_LOG_ENTRIES) {
-      dreamLogs.splice(0, dreamLogs.length - MAX_LOG_ENTRIES);
-    }
-    void persistLogs();
-  });
+  dreamLogs.push(entry);
+  if (dreamLogs.length > MAX_LOG_ENTRIES) {
+    dreamLogs.splice(0, dreamLogs.length - MAX_LOG_ENTRIES);
+  }
+  await persistLogs();
 }
 
 export async function getDreamLogs(
@@ -123,6 +145,7 @@ export async function getDreamLogsByType(
 export async function clearDreamLogs(): Promise<void> {
   await ensureLoaded();
   dreamLogs.length = 0;
+  await persistLogs();
 }
 
 export async function getDreamStats(): Promise<{
@@ -140,7 +163,10 @@ export async function getDreamStats(): Promise<{
     totalCompleted: completed.length,
     totalFailed: failed.length,
     totalSessions: completed.reduce((sum, e) => sum + e.sessionsCount, 0),
-    totalInsights: completed.reduce((sum, e) => sum + e.insightsGenerated, 0),
+    totalInsights: completed.reduce(
+      (sum, e) => sum + e.insightsGenerated,
+      0
+    ),
     lastDreamAt:
       dreamLogs.length > 0
         ? Math.max(...dreamLogs.map((e) => e.timestamp))

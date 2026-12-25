@@ -2,7 +2,10 @@
  * PTC SDK 声明块生成（Phase 1）
  */
 import { describe, expect, it } from 'bun:test';
-import { buildPtcSdkBlock } from '@openliri/tool-code/CodeRunner/ptcSdk';
+import {
+  buildPtcSdkBlock,
+  buildPtcSdkBlockFromToolDefinitions,
+} from '@openliri/tool-code/CodeRunner/ptcSdk';
 
 const schemas = [
   {
@@ -67,5 +70,39 @@ describe('buildPtcSdkBlock', () => {
     const block = buildPtcSdkBlock([]);
     expect(block).toContain('declare const tools: {};');
     expect(block).toContain('inspect');
+  });
+
+  it('从模型工具定义（toolDefinitions）生成 SDK，排除不可调用工具', () => {
+    const defs = [
+      {
+        type: 'function',
+        function: {
+          name: 'file_read',
+          parameters: {
+            type: 'object',
+            properties: {
+              file_path: { type: 'string' },
+              limit: { type: 'number' },
+            },
+            required: ['file_path'],
+          },
+        },
+      },
+      {
+        type: 'function',
+        function: { name: 'code_run', parameters: { properties: {} } },
+      },
+      {
+        type: 'function',
+        function: {
+          name: 'grep',
+          parameters: { properties: { pattern: { type: 'string' } } },
+        },
+      },
+    ];
+    const block = buildPtcSdkBlockFromToolDefinitions(defs as never[]);
+    expect(block).toContain('file_read: (args: { file_path: string; limit?: number })');
+    expect(block).toContain('grep: (args: { pattern?: string })');
+    expect(block).not.toContain('code_run:');
   });
 });

@@ -15,7 +15,8 @@ export const BUDDY_INTERACTIONS = [
   "pet",
   "feed",
   "play",
-  "praise",
+  "talk",
+  "compliment",
   "scold",
 ] as const;
 

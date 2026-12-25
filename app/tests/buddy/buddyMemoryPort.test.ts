@@ -28,7 +28,7 @@ describe('伙伴读记忆端口（P2-1）', () => {
   it('注入端口 ⇒ talk 引用最近一条真实记忆', async () => {
     setBuddyMemoryPort({
       getRecentMemories: async (limit) => {
-        expect(limit).toBe(1);
+        expect(limit).toBe(5);
         return [
           {
             name: '偏好',
@@ -45,6 +45,21 @@ describe('伙伴读记忆端口（P2-1）', () => {
     expect(result.response).toContain('用户偏好 TypeScript');
   });
 
+  it('多次 talk 轮换最近记忆，避免连续重复同一句', async () => {
+    setBuddyMemoryPort({
+      getRecentMemories: async () => [
+        { name: 'A', description: '记忆 A' },
+        { name: 'B', description: '记忆 B' },
+      ],
+    });
+    const manager = new InteractionManager();
+    const first = await manager.execute(makeCompanion(), 'talk');
+    const second = await manager.execute(makeCompanion(), 'talk');
+    expect(first.response).not.toBe(second.response);
+    expect(first.response).toContain('记忆 ');
+    expect(second.response).toContain('记忆 ');
+  });
+
   it('非 talk 动作不读取记忆', async () => {
     let called = 0;
     setBuddyMemoryPort({
@@ -56,5 +71,21 @@ describe('伙伴读记忆端口（P2-1）', () => {
 
     await new InteractionManager().execute(makeCompanion(), 'pet');
     expect(called).toBe(0);
+  });
+
+  it('记忆端口抛错时降级为无回响，不阻断互动', async () => {
+    setBuddyMemoryPort({
+      getRecentMemories: async () => {
+        throw new Error('memory index unavailable');
+      },
+    });
+
+    const result = await new InteractionManager().execute(
+      makeCompanion(),
+      'talk'
+    );
+    expect(result.action).toBe('talk');
+    expect(result.response.length).toBeGreaterThan(0);
+    expect(result.response.includes('It recalls')).toBe(false);
   });
 });

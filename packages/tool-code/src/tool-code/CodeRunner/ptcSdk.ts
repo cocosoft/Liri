@@ -22,6 +22,19 @@ export interface BuildPtcSdkOptions {
   maxChars?: number;
 }
 
+/** 模型侧工具定义的最小形状（与 `ToolDefinition` 结构兼容，避免 app 依赖） */
+export interface PtcToolDefinitionLike {
+  type?: string;
+  function?: {
+    name?: string;
+    description?: string;
+    parameters?: {
+      properties?: Record<string, unknown>;
+      required?: string[];
+    };
+  };
+}
+
 const IDENT_RE = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 
 function propertyKey(key: string): string {
@@ -107,4 +120,41 @@ export function buildPtcSdkBlock(
 /** 供调用方预热/调试：判断某工具是否在 PTC 声明面内 */
 export function isPtcDeclarableTool(name: string): boolean {
   return !PTC_EXCLUDED_TOOL_NAMES.has(name);
+}
+
+/**
+ * 从本轮模型工具定义（`ToolDefinition[]`，wire-safe 名）生成 SDK 声明块。
+ * P1 prompt 旁路段消费；同一输入保持字节级确定性。
+ */
+export function buildPtcSdkBlockFromToolDefinitions(
+  definitions: readonly PtcToolDefinitionLike[] | undefined,
+  options: BuildPtcSdkOptions = {}
+): string {
+  const schemas: PtcSdkToolSchema[] = [];
+  for (const def of definitions ?? []) {
+    const fn = def?.function;
+    const name = typeof fn?.name === 'string' ? fn.name : '';
+    if (!name) continue;
+    const params = fn?.parameters;
+    const properties: Record<string, Record<string, unknown>> = {};
+    if (params?.properties && typeof params.properties === 'object') {
+      for (const [key, value] of Object.entries(params.properties)) {
+        properties[key] =
+          value && typeof value === 'object'
+            ? (value as Record<string, unknown>)
+            : {};
+      }
+    }
+    schemas.push({
+      name,
+      input_schema: {
+        type: 'object',
+        properties,
+        ...(Array.isArray(params?.required)
+          ? { required: params.required.filter((r) => typeof r === 'string') }
+          : {}),
+      },
+    });
+  }
+  return buildPtcSdkBlock(schemas, options);
 }

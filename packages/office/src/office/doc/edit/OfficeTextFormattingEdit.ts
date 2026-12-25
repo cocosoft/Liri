@@ -1,14 +1,19 @@
 /**
- * Office 文本格式编辑（原生 OOXML，2026-12-25 三批 / 六批扩展）：
+ * Office 文本格式编辑（原生 OOXML，2026-12-25 三批 / 六批 / 十六批扩展）：
  * docx 段落格式 format_paragraph —— bold / italic / underline / alignment / color / font_size /
- * font_name / line_spacing / space_before / space_after。
+ * font_name / line_spacing / space_before / space_after / left_indent / right_indent / first_line_indent。
  */
 import { ZipArchive } from '@openliri/infra/media/doc/zipArchive';
 import {
   findDirectBodyParagraphRanges,
   readDocxBody,
 } from './NativeOfficeEdit';
-import { rewriteZipEntries, setXmlAttr, xmlEscape } from './ooxmlXml';
+import {
+  removeXmlAttr,
+  rewriteZipEntries,
+  setXmlAttr,
+  xmlEscape,
+} from './ooxmlXml';
 
 export type OfficeFormattingEditOutcome =
   | { ok: true; buffer: Buffer; summary: string }
@@ -25,6 +30,9 @@ interface ParagraphFormatSpec {
   lineSpacingHundredths?: number;
   spaceBeforeTwips?: number;
   spaceAfterTwips?: number;
+  leftIndentTwips?: number;
+  rightIndentTwips?: number;
+  firstLineIndentTwips?: number;
 }
 
 const PPR_ORDER = [
@@ -294,11 +302,49 @@ function parseFormatSpec(
     spec.spaceAfterTwips = Math.round(spaceAfter.value * 20);
     any = true;
   }
+  const leftIndent = readOptionalNumberRange(
+    props.left_indent,
+    'left_indent',
+    0,
+    10,
+    'cm'
+  );
+  if (!leftIndent.ok) return leftIndent;
+  if (leftIndent.value !== undefined) {
+    spec.leftIndentTwips = Math.round((leftIndent.value * 1440) / 2.54);
+    any = true;
+  }
+  const rightIndent = readOptionalNumberRange(
+    props.right_indent,
+    'right_indent',
+    0,
+    10,
+    'cm'
+  );
+  if (!rightIndent.ok) return rightIndent;
+  if (rightIndent.value !== undefined) {
+    spec.rightIndentTwips = Math.round((rightIndent.value * 1440) / 2.54);
+    any = true;
+  }
+  const firstLineIndent = readOptionalNumberRange(
+    props.first_line_indent,
+    'first_line_indent',
+    -10,
+    10,
+    'cm'
+  );
+  if (!firstLineIndent.ok) return firstLineIndent;
+  if (firstLineIndent.value !== undefined) {
+    spec.firstLineIndentTwips = Math.round(
+      (firstLineIndent.value * 1440) / 2.54
+    );
+    any = true;
+  }
   if (!any) {
     return {
       ok: false,
       reason:
-        'format_paragraph 至少需要提供 bold / italic / underline / alignment / color / font_size / font_name / line_spacing / space_before / space_after 之一',
+        'format_paragraph 至少需要提供 bold / italic / underline / alignment / color / font_size / font_name / line_spacing / space_before / space_after / left_indent / right_indent / first_line_indent 之一',
     };
   }
   return { ok: true, spec };
@@ -443,6 +489,48 @@ function applyParagraphSpacing(
   });
 }
 
+function applyParagraphIndent(
+  paraXml: string,
+  spec: ParagraphFormatSpec
+): string {
+  if (
+    spec.leftIndentTwips === undefined &&
+    spec.rightIndentTwips === undefined &&
+    spec.firstLineIndentTwips === undefined
+  ) {
+    return paraXml;
+  }
+  return updateParagraphPPr(paraXml, (pPrInner) => {
+    const existing = childTagPattern('w:ind').exec(pPrInner);
+    let indTag = existing ? openTagFromFull(existing[0], 'w:ind') : '<w:ind/>';
+    if (!/\/\s*>$/.test(indTag)) indTag = indTag.replace(/>$/, '/>');
+    if (spec.leftIndentTwips !== undefined) {
+      indTag = setXmlAttr(indTag, 'w:left', String(spec.leftIndentTwips));
+    }
+    if (spec.rightIndentTwips !== undefined) {
+      indTag = setXmlAttr(indTag, 'w:right', String(spec.rightIndentTwips));
+    }
+    if (spec.firstLineIndentTwips !== undefined) {
+      indTag = removeXmlAttr(indTag, 'w:firstLine');
+      indTag = removeXmlAttr(indTag, 'w:hanging');
+      if (spec.firstLineIndentTwips < 0) {
+        indTag = setXmlAttr(
+          indTag,
+          'w:hanging',
+          String(-spec.firstLineIndentTwips)
+        );
+      } else {
+        indTag = setXmlAttr(
+          indTag,
+          'w:firstLine',
+          String(spec.firstLineIndentTwips)
+        );
+      }
+    }
+    return upsertChildInner(pPrInner, 'w:ind', indTag, PPR_ORDER);
+  });
+}
+
 function applyRunFormatting(runXml: string, spec: ParagraphFormatSpec): string {
   if (/^<w:r\b[^>]*\/\s*>$/.test(runXml.trim())) return runXml;
   const openTag = /^<w:r\b[^>]*>/.exec(runXml)?.[0];
@@ -535,6 +623,7 @@ function applyParagraphFormat(
     ? applyParagraphAlignment(paraXml, spec.alignment)
     : paraXml;
   updated = applyParagraphSpacing(updated, spec);
+  updated = applyParagraphIndent(updated, spec);
   const runRe = /<w:r\b[^>]*\/>|<w:r\b[^>]*>[\s\S]*?<\/w:r>/g;
   updated = updated.replace(runRe, (runXml) =>
     applyRunFormatting(runXml, spec)

@@ -4,7 +4,7 @@
   "generatedBy": "app/scripts/export-tool-params.ts",
   "counts": {
     "tools": 82,
-    "params": 469
+    "params": 471
   },
   "params": {
     "agent.allowedTools": "逗号分隔的工具名，表示子代理允许使用哪些工具。若为空，则所有工具均可用。",
@@ -347,17 +347,19 @@
     "send_message.priority": "消息优先级（normal、high、low）",
     "send_message.to": "接收方代理",
     "sessions.action": "要执行的会话操作",
+    "sessions.includeArchived": "list 是否包含已归档会话（默认 false）",
     "sessions.includeMetadata": "在 history 中包含消息元数据",
     "sessions.includeResourceUsage": "在 status 中包含 CPU/内存使用情况",
-    "sessions.limit": "history 查询返回的最大条目数",
+    "sessions.limit": "list/history 查询返回的最大条目数（list 默认 20，最大 100）",
     "sessions.message": "send 操作的消息内容",
     "sessions.messageType": "send 操作的消息类型",
     "sessions.name": "spawn 操作的会话名称",
-    "sessions.offset": "history 查询的分页偏移量",
+    "sessions.offset": "list/history 查询的分页偏移量",
     "sessions.sessionId": "用于 status/history/delete 操作的会话 ID",
     "sessions.since": "history 的起始时间戳过滤条件",
     "sessions.type": "spawn 操作的会话类型",
     "sessions.until": "history 的结束时间戳过滤条件",
+    "sessions.workspaceId": "list 按会话工作区过滤（metadata.workspaceId/workspacePath）",
     "sessions_yield.message": "传递给接收会话的可选消息",
     "sessions_yield.reason": "交还控制权的原因",
     "skill.arguments": "op=run：传给技能的参数对象（可选）",

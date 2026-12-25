@@ -34,7 +34,6 @@ import {
 } from "./sessionListPrefs";
 
 const logger = createLogger("SessionHistorySidebar");
-import ConfirmDialog from "../common/ConfirmDialog";
 import SessionContextMenu from "./SessionContextMenu";
 import { formatSessionReferenceMention } from "../../utils/sessionReference";
 import { isInsidePanel } from "./sidebarPanelHitTest";
@@ -44,6 +43,7 @@ import { useDreamSessionIds } from "./useDreamSessionIds";
 // 2026-10-16：折叠状态策略外迁为可测 hook（窄屏自动折叠不写偏好 + 回宽屏恢复）
 import { useSidebarCollapse } from "./useSidebarCollapse";
 import SessionDetailModal from "./SessionDetailModal";
+import SessionHistoryConfirmDialogs from "./SessionHistoryConfirmDialogs";
 import {
   FILTER_LABELS,
   PINNED_GROUP_KEY,
@@ -1932,53 +1932,25 @@ function SessionHistorySidebar({
       )}
 
       {/* 删除会话确认对话框 */}
-      <ConfirmDialog
-        open={deleteTarget !== null}
-        title={t("chat.deleteSession")}
-        message={t("chat.confirmDeleteSession", {
-          title:
-            sessions.find((s) => s.id === deleteTarget)?.title ||
-            t("chat.untitledSession"),
-        })}
-        confirmText={t("common.delete")}
-        variant="danger"
-        onConfirm={handleConfirmDelete}
-        onCancel={handleCancelDelete}
-      />
-
-      {/* #23：清理空会话确认对话框 */}
-      <ConfirmDialog
-        open={showClearEmptyConfirm}
-        title={t("chat.clearEmptySessionsTitle")}
-        message={t("chat.clearEmptySessionsConfirm", {
-          count: emptyScopedSessions.length,
-        })}
-        confirmText={t("chat.clearEmptySessionsAction")}
-        variant="danger"
-        onConfirm={() => void handleConfirmClearEmpty()}
-        onCancel={() => setShowClearEmptyConfirm(false)}
-      />
-
-      {/* 清除全部确认对话框 */}
-      <ConfirmDialog
-        open={showClearConfirm}
-        title={t("chat.clearAllTitle")}
-        message={t("chat.clearAllMessage")}
-        confirmText={t("chat.clearAll")}
-        variant="danger"
-        onConfirm={handleConfirmClearAll}
-        onCancel={handleCancelClearAll}
-      />
-
-      {/* 2026-12-07（P2-3）：批量删除确认 */}
-      <ConfirmDialog
-        open={confirmBatchDelete}
-        title={t("chat.batchDeleteConfirmTitle")}
-        message={t("chat.batchDeleteConfirm", { count: selectedIds.size })}
-        confirmText={t("common.delete")}
-        variant="danger"
-        onConfirm={() => void handleConfirmBatchDelete()}
-        onCancel={() => setConfirmBatchDelete(false)}
+      <SessionHistoryConfirmDialogs
+        deleteTarget={deleteTarget}
+        deleteTargetTitle={
+          sessions.find((s) => s.id === deleteTarget)?.title ||
+          t("chat.untitledSession")
+        }
+        onConfirmDelete={handleConfirmDelete}
+        onCancelDelete={handleCancelDelete}
+        showClearEmptyConfirm={showClearEmptyConfirm}
+        emptyCount={emptyScopedSessions.length}
+        onConfirmClearEmpty={() => void handleConfirmClearEmpty()}
+        onCancelClearEmpty={() => setShowClearEmptyConfirm(false)}
+        showClearConfirm={showClearConfirm}
+        onConfirmClearAll={handleConfirmClearAll}
+        onCancelClearAll={handleCancelClearAll}
+        confirmBatchDelete={confirmBatchDelete}
+        selectedCount={selectedIds.size}
+        onConfirmBatchDelete={() => void handleConfirmBatchDelete()}
+        onCancelBatchDelete={() => setConfirmBatchDelete(false)}
       />
 
       {/* 右键上下文菜单 */}

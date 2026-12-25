@@ -58,8 +58,7 @@ export class KnowledgeLLMBudget {
       (Number.isFinite(envHourly) && envHourly > 0 ? envHourly : 20000);
     this.perCallWarningThreshold = 500;
     this.statePath =
-      statePath ??
-      join(resolveDataSubDir(''), 'knowledge-llm-budget.json');
+      statePath ?? join(resolveDataSubDir(''), 'knowledge-llm-budget.json');
     this.loadState();
     this.resetIfNeeded();
   }

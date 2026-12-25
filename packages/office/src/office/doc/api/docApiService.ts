@@ -337,7 +337,11 @@ export async function uploadDocumentFile(
 
 type ResolveOutputFileResult =
   | { ok: true; filePath: string }
-  | { ok: false; reason: 'missing-file' | 'forbidden' | 'not-found'; message: string };
+  | {
+      ok: false;
+      reason: 'missing-file' | 'forbidden' | 'not-found';
+      message: string;
+    };
 
 function resolveExistingOutputFile(
   file: string,
@@ -427,7 +431,11 @@ export type PrepareDocExportResult =
       pageCount?: number;
       missingFonts?: string[];
     }
-  | { ok: false; reason: 'missing-file' | 'forbidden' | 'not-found'; message: string }
+  | {
+      ok: false;
+      reason: 'missing-file' | 'forbidden' | 'not-found';
+      message: string;
+    }
   | { ok: false; reason: 'export-failed'; code: string; message: string };
 
 /** 导出/打印前校验路径，并调用统一 Office 导出服务生成目标格式内容（响应写出留 app） */
@@ -440,8 +448,10 @@ export async function prepareDocExport(
   if (!resolvedFile.ok) return resolvedFile;
   const pageRaw = query.page?.trim();
   const dpiRaw = query.dpi?.trim();
-  const page = pageRaw !== undefined && pageRaw !== '' ? Number(pageRaw) : undefined;
-  const dpi = dpiRaw !== undefined && dpiRaw !== '' ? Number(dpiRaw) : undefined;
+  const page =
+    pageRaw !== undefined && pageRaw !== '' ? Number(pageRaw) : undefined;
+  const dpi =
+    dpiRaw !== undefined && dpiRaw !== '' ? Number(dpiRaw) : undefined;
   try {
     const result = await exportOfficeDocument(
       resolvedFile.filePath,

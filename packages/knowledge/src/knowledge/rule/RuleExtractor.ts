@@ -401,7 +401,13 @@ export async function extractRulesFromPage(
     return result;
   }
 
-  const rules = buildValidRules(candidates, schemas, sourceFile, result, domain);
+  const rules = buildValidRules(
+    candidates,
+    schemas,
+    sourceFile,
+    result,
+    domain
+  );
   if (rules.length === 0) {
     logger.warn('规则抽取无合法候选，保留旧规则', {
       sourceFile,

@@ -14,7 +14,10 @@ import { existsSync } from 'fs';
 import { getLogger } from '@openliri/infra/monitoring';
 import type { AIService } from '@openliri/infra/utils/aiContract';
 import { resolveKnowledgeDir } from '@openliri/infra/environment';
-import { checkConsistencyWithLlm, checkQualityWithLlm } from './lint/llmLintChecks';
+import {
+  checkConsistencyWithLlm,
+  checkQualityWithLlm,
+} from './lint/llmLintChecks';
 import { parseKnowledgeFrontmatter } from './frontmatter';
 
 const logger = getLogger('knowledge:knowledgeLinter');

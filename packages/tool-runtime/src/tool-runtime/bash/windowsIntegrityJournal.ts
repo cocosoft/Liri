@@ -37,15 +37,15 @@ import {
   rmSync,
   statSync,
   writeFileSync,
-} from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { resolveDataDir } from "@openliri/infra/environment";
-import { getLogger } from "@openliri/infra/monitoring";
+} from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { resolveDataDir } from '@openliri/infra/environment';
+import { getLogger } from '@openliri/infra/monitoring';
 
-const logger = getLogger("tools:bash:windows-sandbox");
+const logger = getLogger('tools:bash:windows-sandbox');
 
 /** 完整性级别（`icacls /setintegritylevel` 的取值） */
-export type IntegrityLevel = "Low" | "Medium" | "High" | "System";
+export type IntegrityLevel = 'Low' | 'Medium' | 'High' | 'System';
 
 /** 台账条目（崩溃兜底用；`restoreLevel` = 授权前的生效级别） */
 export interface IntegrityGrantEntry {
@@ -66,7 +66,7 @@ export interface IntegrityJournal {
   owners: Record<string, string[]>;
 }
 
-const JOURNAL_FILE_NAME = "bash-win-integrity-grants.json";
+const JOURNAL_FILE_NAME = 'bash-win-integrity-grants.json';
 const JOURNAL_LOCK_STALE_MS = 30_000;
 const JOURNAL_LOCK_TIMEOUT_MS = 5_000;
 const PROCESS_STARTED_AT_MS = Math.round(Date.now() - process.uptime() * 1000);
@@ -95,9 +95,9 @@ export function getIntegrityJournalOwnerKey(dir: string): string {
 }
 
 function parseOwnerToken(
-  token: string,
+  token: string
 ): { pid: number; startedAt: number } | null {
-  const [pidText, startedText] = token.split("@");
+  const [pidText, startedText] = token.split('@');
   const pid = Number(pidText);
   const startedAt = Number(startedText);
   if (
@@ -126,29 +126,29 @@ export function isOwnerTokenAlive(token: string): boolean {
     return true;
   } catch (err) {
     // @ignore-catch 进程探测：仅把 ESRCH 视为已退出，其他错误按存活处理（保守）
-    return (err as NodeJS.ErrnoException).code === "EPERM";
+    return (err as NodeJS.ErrnoException).code === 'EPERM';
   }
 }
 
 function isGrantEntry(value: unknown): value is IntegrityGrantEntry {
-  if (!value || typeof value !== "object") return false;
+  if (!value || typeof value !== 'object') return false;
   const entry = value as Partial<IntegrityGrantEntry>;
   return (
-    typeof entry.dir === "string" &&
-    typeof entry.restoreLevel === "string" &&
-    ["Low", "Medium", "High", "System"].includes(entry.restoreLevel)
+    typeof entry.dir === 'string' &&
+    typeof entry.restoreLevel === 'string' &&
+    ['Low', 'Medium', 'High', 'System'].includes(entry.restoreLevel)
   );
 }
 
 function normalizeOwnerMap(value: unknown): Record<string, string[]> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
   const result: Record<string, string[]> = {};
   for (const [key, rawOwners] of Object.entries(
-    value as Record<string, unknown>,
+    value as Record<string, unknown>
   )) {
     if (!Array.isArray(rawOwners)) continue;
     const owners = rawOwners.filter(
-      (item): item is string => typeof item === "string" && item.length > 0,
+      (item): item is string => typeof item === 'string' && item.length > 0
     );
     if (owners.length > 0) result[key] = [...new Set(owners)];
   }
@@ -158,7 +158,7 @@ function normalizeOwnerMap(value: unknown): Record<string, string[]> {
 /** 读整份台账（不存在 / 损坏 ⇒ 空，不阻断启动） */
 export function readIntegrityJournal(journalPath: string): IntegrityJournal {
   try {
-    const parsed = JSON.parse(readFileSync(journalPath, "utf8")) as {
+    const parsed = JSON.parse(readFileSync(journalPath, 'utf8')) as {
       entries?: unknown[];
       writeOwners?: unknown[];
       owners?: unknown;
@@ -169,7 +169,7 @@ export function readIntegrityJournal(journalPath: string): IntegrityJournal {
         : [],
       writeOwners: Array.isArray(parsed.writeOwners)
         ? parsed.writeOwners.filter(
-            (dir): dir is string => typeof dir === "string" && dir.length > 0,
+            (dir): dir is string => typeof dir === 'string' && dir.length > 0
           )
         : [],
       owners: normalizeOwnerMap(parsed.owners),
@@ -187,7 +187,7 @@ export function readGrantJournal(journalPath: string): IntegrityGrantEntry[] {
 
 function writeIntegrityJournalUnlocked(
   journalPath: string,
-  journal: IntegrityJournal,
+  journal: IntegrityJournal
 ): boolean {
   try {
     mkdirSync(dirname(journalPath), { recursive: true });
@@ -197,12 +197,12 @@ function writeIntegrityJournalUnlocked(
     writeFileSync(
       tmp,
       JSON.stringify({ version: 2, ...journal }, null, 2),
-      "utf8",
+      'utf8'
     );
     renameSync(tmp, journalPath);
     return true;
   } catch (error) {
-    logger.warn("bash: windows-grant-journal-failed", {
+    logger.warn('bash: windows-grant-journal-failed', {
       error: String(error),
     });
     return false;
@@ -225,7 +225,7 @@ function withJournalLock<T>(journalPath: string, fn: () => T): T {
       break;
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
-      if (code !== "EEXIST") throw error;
+      if (code !== 'EEXIST') throw error;
       try {
         const stat = statSync(lockDir);
         if (Date.now() - stat.mtimeMs > JOURNAL_LOCK_STALE_MS) {
@@ -255,7 +255,7 @@ function withJournalLock<T>(journalPath: string, fn: () => T): T {
 /** 在锁内读取-修改-原子写回台账；失败返回 false（调用方按 fail-closed 处理） */
 export function updateIntegrityJournal(
   journalPath: string,
-  mutate: (current: IntegrityJournal) => IntegrityJournal,
+  mutate: (current: IntegrityJournal) => IntegrityJournal
 ): boolean {
   try {
     return withJournalLock(journalPath, () => {
@@ -263,7 +263,7 @@ export function updateIntegrityJournal(
       return writeIntegrityJournalUnlocked(journalPath, mutate(current));
     });
   } catch (error) {
-    logger.warn("bash: windows-grant-journal-update-failed", {
+    logger.warn('bash: windows-grant-journal-update-failed', {
       error: String(error),
     });
     return false;
@@ -274,7 +274,7 @@ export function addGrantOwner(
   journal: IntegrityJournal,
   dir: string,
   restoreLevel: IntegrityLevel,
-  ownerToken: string,
+  ownerToken: string
 ): IntegrityJournal {
   const key = grantKey(dir);
   const exists = journal.entries.some((entry) => grantKey(entry.dir) === key);
@@ -297,11 +297,11 @@ export function removeGrantOwner(
   journal: IntegrityJournal,
   dir: string,
   ownerToken: string,
-  options: { removeEntryIfNoOwners: boolean },
+  options: { removeEntryIfNoOwners: boolean }
 ): IntegrityJournal {
   const key = grantKey(dir);
   const remaining = (journal.owners[key] ?? []).filter(
-    (token) => token !== ownerToken,
+    (token) => token !== ownerToken
   );
   const owners = { ...journal.owners };
   if (remaining.length > 0) owners[key] = remaining;

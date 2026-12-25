@@ -90,9 +90,7 @@ export interface TAORLoopDeps {
   ) => Promise<{ ok: boolean }>;
 
   /** 2026-12-25：读取会话事件（用于 step 边界消费持久化输入队列） */
-  readSessionEvents?: (
-    sessionId: string
-  ) => Promise<
+  readSessionEvents?: (sessionId: string) => Promise<
     Array<{
       type: string;
       seq: number;

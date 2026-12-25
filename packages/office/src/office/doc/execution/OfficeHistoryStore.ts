@@ -81,10 +81,7 @@ export function historySessionDir(root: string, sessionId: string): string {
 }
 
 function manifestPath(root: string, sessionId: string): string {
-  return join(
-    historySessionDir(root, sessionId),
-    OFFICE_HISTORY_MANIFEST_FILE
-  );
+  return join(historySessionDir(root, sessionId), OFFICE_HISTORY_MANIFEST_FILE);
 }
 
 function isValidEntry(value: unknown): value is OfficeHistoryEntry {
@@ -320,7 +317,8 @@ export function listHistoryEntriesForTarget(
   }
   matched.sort(
     (a, b) =>
-      b.entry.timestamp - a.entry.timestamp || b.entry.id.localeCompare(a.entry.id)
+      b.entry.timestamp - a.entry.timestamp ||
+      b.entry.id.localeCompare(a.entry.id)
   );
   return matched;
 }

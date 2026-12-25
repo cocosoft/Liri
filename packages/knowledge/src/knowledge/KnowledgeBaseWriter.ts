@@ -33,10 +33,7 @@ import { existsSync } from 'fs';
 
 import { Logger, getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
-import {
-  isPathWithin,
-  resolveKnowledgeDir,
-} from '@openliri/infra/environment';
+import { isPathWithin, resolveKnowledgeDir } from '@openliri/infra/environment';
 import { sanitizeFileName as sanitizeFileNameBase } from '@openliri/service/services/file/fileNaming';
 import type { EventBus } from '@openliri/kernel';
 import { KnowledgeDedupStrategy } from './KnowledgeDedupStrategy';

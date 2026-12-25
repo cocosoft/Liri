@@ -38,7 +38,7 @@ interface ParagraphFormatSpec {
   firstLineIndentTwips?: number;
 }
 
-const PPR_ORDER = [
+export const PPR_ORDER = [
   'w:pStyle',
   'w:keepNext',
   'w:keepLines',
@@ -425,7 +425,7 @@ export function openTagFromFull(full: string, tagName: string): string {
   return open ?? `<${tagName}>`;
 }
 
-function updateParagraphPPr(
+export function updateParagraphPPr(
   paraXml: string,
   updater: (pPrInner: string) => string
 ): string {

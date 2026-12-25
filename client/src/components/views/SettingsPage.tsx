@@ -37,6 +37,7 @@ import EstopPanel from "../settings/EstopPanel";
 import RouterConfigPanel from "../settings/RouterConfigPanel";
 import VfsMountsPanel from "../settings/VfsMountsPanel";
 import ToolsPanel from "../settings/ToolsPanel";
+import ModulesPanel from "../settings/ModulesPanel";
 import { useSettingsPanelStore } from "@/stores/settingsPanelStore";
 import type { BackendStatus } from "../../types";
 import {
@@ -85,6 +86,11 @@ const NAV_GROUPS: NavGroup[] = [
         id: "config",
         labelKey: "settings.generalConfig",
         icon: SettingsIcon,
+      },
+      {
+        id: "modules",
+        labelKey: "settings.modules",
+        icon: SlidersIcon,
       },
       {
         id: "notifications",
@@ -1090,6 +1096,8 @@ function SettingsPage() {
         return <VfsMountsPanel isDark={isDark} />;
       case "tools":
         return <ToolsPanel isDark={isDark} />;
+      case "modules":
+        return <ModulesPanel isDark={isDark} />;
       case "memory":
         return (
           <div className="p-6">

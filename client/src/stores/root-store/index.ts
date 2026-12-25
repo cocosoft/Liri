@@ -165,7 +165,30 @@ export const useRootStore = create<RootState>()(
           recentWorkspaceIds: state.recentWorkspaceIds,
           moduleOrder: state.moduleOrder,
           pinnedModuleIds: state.pinnedModuleIds,
+          modules: state.modules,
         }),
+
+        /** 持久化模块启停/固定状态时，按 id 合并到当前内置模块定义（不覆盖新模块） */
+        merge: (persistedState, currentState) => {
+          const persisted = (persistedState ?? {}) as Partial<RootState>;
+          const savedModules = Array.isArray(persisted.modules)
+            ? persisted.modules
+            : [];
+          const modules =
+            savedModules.length > 0
+              ? currentState.modules.map((module) => {
+                  const saved = savedModules.find((m) => m.id === module.id);
+                  return saved
+                    ? {
+                        ...module,
+                        enabled: saved.enabled,
+                        pinned: saved.pinned,
+                      }
+                    : module;
+                })
+              : currentState.modules;
+          return { ...currentState, ...persisted, modules };
+        },
 
         /** 版本迁移：按 MIGRATIONS 数组链式执行（from 升序），与版本无关的清理逻辑保留在此 */
         migrate: (persisted, version) => {

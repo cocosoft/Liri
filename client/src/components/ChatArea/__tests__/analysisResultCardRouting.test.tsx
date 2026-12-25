@@ -193,6 +193,29 @@ describe("AnalysisResultCard — 嵌套分支路由", () => {
     expect(container.textContent).toContain("/tmp/desktop.jpg");
   });
 
+  it("pdfPages 分支 ⇒ PdfPagesResult 并支持多页复制文本", () => {
+    const { container } = render(
+      <AnalysisResultCard
+        data={{
+          pdfPages: [
+            { page: 1, metadata: { fileSize: 1, format: "jpeg" } },
+            { page: 2, description: "第二页文字" },
+          ],
+          pdfFailedPages: [{ page: 3, error: "bad page" }],
+        }}
+      />,
+    );
+    expect(container.textContent).toContain("image.pdfPagesResult");
+    expect(container.textContent).toContain("image.pdfPageLabel");
+    expect(container.textContent).toContain("第二页文字");
+    expect(container.textContent).toContain("image.pdfFailedPages");
+    const text = visionResultToText({
+      pdfPages: [{ page: 2, description: "第二页文字" }],
+    });
+    expect(text).toContain("Page 2");
+    expect(text).toContain("第二页文字");
+  });
+
   it("visionResultToText 提取视频/图片文本并正确格式化", () => {
     expect(
       visionResultToText({

@@ -83,6 +83,34 @@ export interface ImageAnalysisInput {
   labels?: string[];
   /** PDF 页码（从 1 开始，默认 1；仅 action=pdf 使用） */
   page?: number;
+  /** PDF 多页（从 1 开始；最多 10 页；仅 action=pdf 使用，优先于 page） */
+  pages?: Array<number | string>;
+}
+
+/** 单次 PDF 分析最多页数 */
+export const MAX_PDF_PAGES = 10;
+
+/**
+ * 归一化 PDF 分析页码：支持 page / pages、去重排序、最多 10 页；
+ * 无有效页码时回退 [1]（保持旧版默认首页行为）。
+ */
+export function normalizePdfPages(
+  params: Pick<ImageAnalysisInput, 'page' | 'pages'>
+): number[] {
+  const raw = params.pages ?? (params.page !== undefined ? [params.page] : [1]);
+  const list = Array.isArray(raw) ? raw : [raw];
+  const pages = list
+    .map((value) => {
+      if (typeof value === 'number') return value;
+      if (typeof value === 'string') return Number(value);
+      return Number.NaN;
+    })
+    .filter((value) => Number.isFinite(value) && value >= 1)
+    .map((value) => Math.floor(value));
+  const unique = Array.from(new Set(pages))
+    .sort((a, b) => a - b)
+    .slice(0, MAX_PDF_PAGES);
+  return unique.length > 0 ? unique : [1];
 }
 
 /**
@@ -386,6 +414,36 @@ const IMAGE_ANALYSIS_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
       type: 'boolean',
       description: 'L2 分析不可用（OCR/目标检测/相似度降级时置 true）',
     },
+    pdfPages: {
+      type: 'array',
+      description: 'PDF 多页分析结果（pdf 分支；每项含 page 与页面分析字段）',
+      items: {
+        type: 'object',
+        properties: {
+          page: { type: 'number', description: 'PDF 页码（从 1 开始）' },
+          metadata: { type: 'object', description: '页面渲染图元数据' },
+          colors: { type: 'object', description: '页面渲染图色彩分析' },
+          content: { type: 'object', description: '页面渲染图构图分析' },
+          description: {
+            type: 'string',
+            description: '页面视觉描述/文字提取（带 prompt 时）',
+          },
+        },
+        required: ['page'],
+      },
+    },
+    pdfFailedPages: {
+      type: 'array',
+      description: 'PDF 分析失败页（pdf 分支）',
+      items: {
+        type: 'object',
+        properties: {
+          page: { type: 'number', description: '失败页码' },
+          error: { type: 'string', description: '失败原因' },
+        },
+        required: ['page', 'error'],
+      },
+    },
   },
 };
 
@@ -470,6 +528,13 @@ export class ImageAnalysisTool extends BaseTool {
         'PDF page number to analyze (1-based, default 1; used for pdf action)',
       required: false,
       default: 1,
+    },
+    {
+      name: 'pages',
+      type: 'array',
+      description:
+        'PDF page numbers to analyze (1-based, up to 10; used for pdf action, takes precedence over page)',
+      required: false,
     },
   ];
 
@@ -1564,39 +1629,102 @@ export class ImageAnalysisTool extends BaseTool {
   }
 
   /**
-   * PDF 输入处理（P1-2）
-   * 提取指定页（默认第 1 页）为图片后执行默认分析
+   * PDF 输入处理（P1-2 / 2026-12-26 多页）
+   * 提取指定页（默认第 1 页，最多 10 页）为图片后执行默认分析；
+   * 单页保持旧返回形状；多页返回 pdfPages / pdfFailedPages。
    */
   private async handlePdfInput(
     params: ImageAnalysisInput
   ): Promise<ToolResult> {
     try {
-      const requestedPage =
-        typeof params.page === 'number' && Number.isFinite(params.page)
-          ? Math.max(1, Math.floor(params.page))
-          : 1;
+      const requestedPages = normalizePdfPages(params);
       const { extractPdfPages } =
         await import('@openliri/infra/media/pdf/PdfPageExtractor');
-      const pages = await extractPdfPages(params.inputPath, {
-        startPage: requestedPage,
-        endPage: requestedPage,
-      });
+      const pageResults: Array<Record<string, unknown>> = [];
+      const failedPages: Array<{ page: number; error: string }> = [];
+      const outputs: string[] = [];
 
-      if (pages.length === 0) {
+      for (const requestedPage of requestedPages) {
+        try {
+          const pages = await extractPdfPages(params.inputPath, {
+            startPage: requestedPage,
+            endPage: requestedPage,
+          });
+          if (pages.length === 0) {
+            failedPages.push({
+              page: requestedPage,
+              error: `无法从 PDF 第 ${requestedPage} 页提取页面`,
+            });
+            continue;
+          }
+          const pdfParams: ImageAnalysisInput = {
+            ...params,
+            action: 'full',
+            inputPath: pages[0].imagePath,
+          };
+          const pageResult = await this.handleFull(pdfParams);
+          if (
+            pageResult.success &&
+            pageResult.data &&
+            typeof pageResult.data === 'object'
+          ) {
+            pageResults.push({
+              page: requestedPage,
+              ...(pageResult.data as Record<string, unknown>),
+            });
+            if (pageResult.output) {
+              outputs.push(
+                `--- PDF Page ${requestedPage} ---`,
+                pageResult.output
+              );
+            }
+          } else {
+            failedPages.push({
+              page: requestedPage,
+              error: pageResult.error || '页面分析失败',
+            });
+          }
+        } catch (error) {
+          failedPages.push({
+            page: requestedPage,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+      }
+
+      if (pageResults.length === 0) {
         return {
           success: false,
-          error: `无法从 PDF 第 ${requestedPage} 页提取页面`,
+          failureKind: 'tool_error',
+          error: failedPages.map((f) => `第 ${f.page} 页：${f.error}`).join('；'),
         };
       }
 
-      // 对指定页执行分析
-      const pdfParams: ImageAnalysisInput = {
-        ...params,
-        action: 'full',
-        inputPath: pages[0].imagePath,
-      };
+      if (requestedPages.length === 1 && pageResults.length === 1 && failedPages.length === 0) {
+        const { page: _page, ...singleData } = pageResults[0];
+        void _page;
+        return {
+          success: true,
+          data: singleData,
+          output: outputs.join('\n'),
+        };
+      }
 
-      return this.handleFull(pdfParams);
+      const failedOutput = failedPages.length
+        ? [
+            '',
+            '--- Failed Pages ---',
+            ...failedPages.map((f) => `Page ${f.page}: ${f.error}`),
+          ]
+        : [];
+      return {
+        success: true,
+        data: {
+          pdfPages: pageResults,
+          ...(failedPages.length > 0 ? { pdfFailedPages: failedPages } : {}),
+        },
+        output: [...outputs, ...failedOutput].join('\n'),
+      };
     } catch (error) {
       return {
         success: false,

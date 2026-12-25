@@ -194,6 +194,13 @@ export const TOOL_REGISTRY: Record<string, ToolRegistration> = {
           default: 1,
           dependsOn: { field: "action", value: "pdf" },
         },
+        {
+          name: "pages",
+          type: "array",
+          descriptionKey: "image.pdfPages",
+          required: false,
+          dependsOn: { field: "action", value: "pdf" },
+        },
       ],
     },
   },

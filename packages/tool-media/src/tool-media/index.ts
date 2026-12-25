@@ -99,7 +99,11 @@ export { ImageDisplayTool } from './ImageDisplayTool';
 export { VideoDisplayTool } from './VideoDisplayTool';
 export { CanvasTool, createCanvasTool } from './CanvasTool';
 export type { CanvasOperation, CanvasResult } from './CanvasTool';
-export { ImageAnalysisTool } from './ImageAnalysisTool';
+export {
+  ImageAnalysisTool,
+  MAX_PDF_PAGES,
+  normalizePdfPages,
+} from './ImageAnalysisTool';
 export { getVisionCapabilities } from './visionDiagnostics';
 export type { VisionCapabilities } from './visionDiagnostics';
 export { getLocalVisionEngines } from '@openliri/infra/media/vision/visionEngines';

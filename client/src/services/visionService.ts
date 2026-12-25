@@ -100,6 +100,19 @@ export interface VisionSimilarityResult {
   text?: string;
 }
 
+export interface VisionPdfPageResult {
+  page: number;
+  metadata?: VisionImageMetadata;
+  colors?: VisionColorAnalysis;
+  content?: VisionContentAnalysis;
+  description?: string;
+}
+
+export interface VisionPdfFailedPage {
+  page: number;
+  error: string;
+}
+
 export interface VisionDiagnostics {
   engines: {
     sharp: boolean;
@@ -149,6 +162,8 @@ export interface ImageAnalysisResult {
   depth_image?: string;
   min_depth?: number;
   max_depth?: number;
+  pdfPages?: VisionPdfPageResult[];
+  pdfFailedPages?: VisionPdfFailedPage[];
   diagnostics?: VisionDiagnostics;
   l2Unavailable?: boolean;
   imageA?: VisionImageMetadata;

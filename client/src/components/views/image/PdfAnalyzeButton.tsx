@@ -6,11 +6,12 @@
  */
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { MAX_PDF_PAGES, parsePdfPageInput } from "./pdfPageInput";
 
 const MAX_PDF_BYTES = 10 * 1024 * 1024;
 
 interface Props {
-  onFile: (file: File, page: number) => void;
+  onFile: (file: File, pages: number[]) => void;
   disabled?: boolean;
 }
 
@@ -18,7 +19,7 @@ export default function PdfAnalyzeButton({ onFile, disabled }: Props) {
   const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
-  const [page, setPage] = useState(1);
+  const [pageInput, setPageInput] = useState("1");
 
   return (
     <div>
@@ -42,19 +43,28 @@ export default function PdfAnalyzeButton({ onFile, disabled }: Props) {
             setError(t("image.pdfTooLarge"));
             return;
           }
+          const pages = parsePdfPageInput(pageInput);
+          if (pages.length === 0) {
+            setError(t("image.invalidPdfPage"));
+            return;
+          }
+          if (pages.length > MAX_PDF_PAGES) {
+            setError(t("image.tooManyPdfPages", { max: MAX_PDF_PAGES }));
+            return;
+          }
           setError(null);
-          onFile(file, Math.max(1, Math.floor(page) || 1));
+          onFile(file, pages);
         }}
       />
       <div className="flex items-center gap-1">
         <input
-          type="number"
-          min={1}
-          value={page}
-          onChange={(e) => setPage(Number(e.target.value) || 1)}
-          title={t("image.pdfPage")}
-          aria-label={t("image.pdfPage")}
-          className="w-14 rounded border border-gray-600/40 bg-gray-800 px-1.5 py-1.5 text-xs text-gray-300"
+          type="text"
+          value={pageInput}
+          onChange={(e) => setPageInput(e.target.value)}
+          placeholder={t("image.pdfPagePlaceholder")}
+          title={t("image.pdfPages")}
+          aria-label={t("image.pdfPages")}
+          className="w-16 rounded border border-gray-600/40 bg-gray-800 px-1.5 py-1.5 text-xs text-gray-300"
         />
         <button
           type="button"

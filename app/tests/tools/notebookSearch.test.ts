@@ -120,6 +120,24 @@ describe('notebook 工具笔记搜索（Task 4）', () => {
     expect(top[0]?.title).toBe('ws-scope');
   });
 
+  it('知识搜索 notes 分桶映射：支持标签过滤并返回 scope/source/path', () => {
+    const all = toolCode.searchNoteKnowledgeBucket('needle', undefined, 20);
+    const ws = all.find((n) => n.title === 'ws-scope');
+    expect(ws).toBeDefined();
+    expect(ws?.source).toBe('note');
+    expect(ws?.scope).toBe('workspace');
+    expect(ws?.category).toBe('笔记');
+    expect(ws?.tags).toEqual(['工作', '重要']);
+    expect(typeof ws?.docPath).toBe('string');
+
+    const filtered = toolCode.searchNoteKnowledgeBucket('needle', ['工作'], 20);
+    expect(filtered.some((n) => n.title === 'ws-scope')).toBe(true);
+    expect(filtered.some((n) => n.title === 'session-scope')).toBe(false);
+    expect(
+      toolCode.searchNoteKnowledgeBucket('needle', ['无此标签'], 20)
+    ).toEqual([]);
+  });
+
   it('共享片段函数大小写不敏感并首尾截断', () => {
     const snippet = toolCode.noteSearchSnippet(
       `${'x'.repeat(100)}Needle${'y'.repeat(100)}`,

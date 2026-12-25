@@ -2,7 +2,8 @@
  * pptx 形状文本与外观格式（原生 OOXML，2026-12-25 六批 / 十六批扩展）：
  * - op=format_shape path=/slide[N]/shape[M]
  * - 文本：bold / italic / underline / font_size / color / font_name / alignment；
- * - 外观：fill_color（#RGB/#RRGGBB 或 none）/ line_color（同）/ line_width（磅，需配合 line_color）；
+ * - 外观：fill_color（#RGB/#RRGGBB 或 none）/ line_color（同）/ line_width（磅，需配合 line_color）/
+ *   line_dash / text_anchor / shadow（布尔）/ shadow_color（#RGB/#RRGGBB）；
  * - 变换：x / y / width / height（位置尺寸）、rotation（度）/ flip_h / flip_v。
  */
 import { ZipArchive } from '@openliri/infra/media/doc/zipArchive';
@@ -46,6 +47,8 @@ interface PptxShapeFormatSpec {
   flipV?: boolean;
   lineDash?: 'solid' | 'dot' | 'dash' | 'lgDash';
   textAnchor?: 'top' | 'middle' | 'bottom';
+  shadow?: boolean;
+  shadowColor?: string;
 }
 
 const A_RPR_ORDER = [
@@ -343,6 +346,37 @@ function parseFormatSpec(
     else spec.flipV = raw;
     any = true;
   }
+  if (props.shadow !== undefined) {
+    if (typeof props.shadow !== 'boolean') {
+      return { ok: false, reason: 'shadow 必须是布尔值' };
+    }
+    spec.shadow = props.shadow;
+    any = true;
+  }
+  if (props.shadow_color !== undefined) {
+    if (typeof props.shadow_color !== 'string') {
+      return {
+        ok: false,
+        reason: 'shadow_color 必须是 #RGB/#RRGGBB 字符串',
+      };
+    }
+    const parsed = parseHexColor(props.shadow_color);
+    if (!parsed.ok) {
+      return {
+        ok: false,
+        reason: `shadow_color 格式非法：${props.shadow_color}（需 #RRGGBB 或 #RGB）`,
+      };
+    }
+    if (spec.shadow === false) {
+      return {
+        ok: false,
+        reason: 'shadow_color 不能与 shadow=false 同时使用',
+      };
+    }
+    spec.shadowColor = parsed.value;
+    if (spec.shadow === undefined) spec.shadow = true;
+    any = true;
+  }
   if (props.line_dash !== undefined) {
     if (typeof props.line_dash !== 'string') {
       return {
@@ -390,7 +424,7 @@ function parseFormatSpec(
     return {
       ok: false,
       reason:
-        'format_shape 至少需要提供 bold / italic / underline / font_size / color / font_name / alignment / fill_color / line_color / line_width / x / y / width / height / rotation / flip_h / flip_v 之一',
+        'format_shape 至少需要提供 bold / italic / underline / font_size / color / font_name / alignment / fill_color / line_color / line_width / line_dash / text_anchor / x / y / width / height / rotation / flip_h / flip_v / shadow / shadow_color 之一',
     };
   }
   return { ok: true, spec };
@@ -647,6 +681,22 @@ function applyPptxShapeStyle(
     }
   }
 
+  if (spec.shadow !== undefined || spec.shadowColor !== undefined) {
+    inner = removeDirectChildren(inner, ['a:effectLst', 'a:effectDag']);
+    if (spec.shadow !== false) {
+      const shadowColor = spec.shadowColor ?? '000000';
+      const effectXml =
+        `<a:effectLst><a:outerShdw blurRad="40000" dist="30000" dir="2700000" algn="tl" rotWithShape="0">` +
+        `<a:srgbClr val="${shadowColor}"><a:alpha val="40000"/></a:srgbClr>` +
+        '</a:outerShdw></a:effectLst>';
+      inner = insertBeforeDirect(inner, effectXml, [
+        'a:scene3d',
+        'a:sp3d',
+        'a:extLst',
+      ]);
+    }
+  }
+
   const hasTransform =
     spec.offsetXEmu !== undefined ||
     spec.offsetYEmu !== undefined ||
@@ -823,7 +873,9 @@ export function formatPptxShape(
       spec.heightEmu !== undefined ||
       spec.rotationDegrees !== undefined ||
       spec.flipH !== undefined ||
-      spec.flipV !== undefined;
+      spec.flipV !== undefined ||
+      spec.shadow !== undefined ||
+      spec.shadowColor !== undefined;
     const needsTextBody =
       hasTextFormat ||
       spec.alignment !== undefined ||

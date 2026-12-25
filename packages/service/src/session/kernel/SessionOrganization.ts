@@ -48,6 +48,31 @@ export function filterArchived<T extends ArchivableSession>(
   );
 }
 
+export interface SectionedSession {
+  section?: unknown;
+  metadata?: unknown;
+}
+
+/** 2026-12-25：按会话分区过滤（"all"/空不过滤；缺失/空 section 不匹配具体分区） */
+export function filterSessionsBySection<T extends SectionedSession>(
+  sessions: readonly T[],
+  section?: string | null
+): T[] {
+  const target = typeof section === 'string' ? section.trim() : '';
+  if (!target || target === 'all') return [...sessions];
+  return sessions.filter((session) => {
+    const top =
+      typeof session.section === 'string' ? session.section : undefined;
+    const metadata =
+      session.metadata && typeof session.metadata === 'object'
+        ? (session.metadata as Record<string, unknown>)
+        : undefined;
+    const meta =
+      typeof metadata?.section === 'string' ? metadata.section : undefined;
+    return (top ?? meta) === target;
+  });
+}
+
 export interface LineageSession {
   id: string;
   title?: string;

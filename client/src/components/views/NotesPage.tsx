@@ -27,6 +27,7 @@ import {
   readNoteDraft,
   writeNoteDraft,
 } from "@/utils/notesDraft";
+import { extractNoteFolder } from "@/utils/noteFolder";
 import { toastInfo } from "../../stores/toastStore";
 
 const MD_RECENT_KEY = "liri-notes-open-md-paths";
@@ -97,6 +98,7 @@ export default function NotesPage() {
   const [panelBusy, setPanelBusy] = useState(false);
   const [scopeFilter, setScopeFilter] = useState<NoteScope | "">("");
   const [tagFilter, setTagFilter] = useState("");
+  const [folderFilter, setFolderFilter] = useState("");
   const [tagsText, setTagsText] = useState("");
   const [baselineTagsText, setBaselineTagsText] = useState("");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -350,17 +352,35 @@ export default function NotesPage() {
     return Array.from(tags).sort((a, b) => a.localeCompare(b));
   }, [notes]);
 
+  const availableFolders = useMemo(() => {
+    const folders = new Set<string>();
+    for (const note of notes) {
+      const folder = extractNoteFolder(note.path);
+      if (folder) folders.add(folder);
+    }
+    return Array.from(folders).sort((a, b) => a.localeCompare(b));
+  }, [notes]);
+
   const filteredNotes = useMemo<NotebookSearchHit[]>(() => {
     const rawQuery = search.trim();
-    if (!rawQuery) return notes;
-    if (searchHits) return searchHits;
-    const q = rawQuery.toLowerCase();
-    return notes.filter(
-      (n) =>
-        n.title.toLowerCase().includes(q) ||
-        n.preview.toLowerCase().includes(q),
+    let result: NotebookSearchHit[];
+    if (!rawQuery) {
+      result = notes;
+    } else if (searchHits) {
+      result = searchHits;
+    } else {
+      const q = rawQuery.toLowerCase();
+      result = notes.filter(
+        (n) =>
+          n.title.toLowerCase().includes(q) ||
+          n.preview.toLowerCase().includes(q),
+      );
+    }
+    if (!folderFilter) return result;
+    return result.filter(
+      (note) => extractNoteFolder(note.path) === folderFilter,
     );
-  }, [notes, search, searchHits]);
+  }, [notes, search, searchHits, folderFilter]);
 
   const isDirty = editingNew
     ? title.trim().length > 0 ||
@@ -932,6 +952,20 @@ export default function NotesPage() {
               {availableTags.map((tag) => (
                 <option key={tag} value={tag}>
                   #{tag}
+                </option>
+              ))}
+            </select>
+            <select
+              value={folderFilter}
+              onChange={(e) => setFolderFilter(e.target.value)}
+              data-testid="notes-folder-filter"
+              aria-label={t("notebookNotes.folderAll")}
+              className="w-full rounded-md border border-gray-200 bg-gray-50 px-2.5 py-1.5 text-xs text-gray-700 outline-none focus:border-blue-400 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-200"
+            >
+              <option value="">{t("notebookNotes.folderAll")}</option>
+              {availableFolders.map((folder) => (
+                <option key={folder} value={folder}>
+                  {folder}
                 </option>
               ))}
             </select>

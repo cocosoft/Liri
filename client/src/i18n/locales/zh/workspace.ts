@@ -1139,6 +1139,7 @@ const zhWorkspace = {
     exportMd: "导出 Markdown",
     tagsPlaceholder: "标签（逗号分隔，如：工作, 重要）",
     tagAll: "全部标签",
+    folderAll: "全部文件夹",
     rename: "重命名",
     renamePrompt: "输入新的笔记标题（将重命名 Markdown 文件）",
     renamed: "笔记已重命名",

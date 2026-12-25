@@ -60,6 +60,13 @@ interface SpeechRecognitionErrorEvent extends Event {
   message: string;
 }
 
+declare global {
+  interface Window {
+    SpeechRecognition?: typeof SpeechRecognition;
+    webkitSpeechRecognition?: typeof SpeechRecognition;
+  }
+}
+
 interface VoiceInputButtonProps {
   isDark: boolean;
   /** 转录完成后回调，将文字填入聊天输入框 */
@@ -216,6 +223,7 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
       try {
         const SpeechRecognitionAPI =
           window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRecognitionAPI) return;
         const recognition = new SpeechRecognitionAPI() as SpeechRecognition;
         recognition.continuous = true;
         recognition.interimResults = true;

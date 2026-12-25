@@ -1,6 +1,6 @@
 # Liri 工具帮助文档
 
-本文档详细介绍 Liri 中所有可用的工具及其使用方法。
+本文档介绍 Liri 常用工具及其使用方法；内置工具全集（82 个）见 `STATUS.md` 与 `/v1/tools`，精选说明见 [工具参考](工具参考/index.md)。
 
 ---
 
@@ -489,7 +489,20 @@ computer_use({ action: "keyCombination", key: "ctrl+c" })
 | macOS | 系统内置工具 | 需授权屏幕录制和辅助功能权限 |
 | Linux | xdotool, xclip, imagemagick, wmctrl | 仅支持 X11 会话 |
 
-详细说明请参阅 [工具参考/computer-use.md](docs/工具参考/computer-use.md)。
+详细说明请参阅 [工具参考/computer-use.md](工具参考/computer-use.md)。
+
+---
+
+### voice_input - 语音输入
+
+**描述**: 将语音转换为文本（录音、音频文件转写、实时字幕与唤醒词管理）。语音能力配置见 [语音文档](语音/语音生成功.md)。
+
+**输入参数**:
+- `action` (string, 必需): 操作类型：`start`、`stop`、`check`、`transcribeFile`、`partial`（录音中实时字幕）、`wakeStatus`、`wakeStart`、`wakeStop`
+- `language` (string, 可选): 识别语言
+- `inputPath` (string, 可选): 待转写音频文件绝对路径（文件转写场景必填）
+- `segment` (boolean, 可选): 是否按静音切段（长音频建议开启，默认 `true`）
+- `wakeWords` (string[], 可选): 唤醒词列表（唤醒相关操作可选）
 
 ---
 

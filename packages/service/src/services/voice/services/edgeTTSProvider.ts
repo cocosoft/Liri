@@ -508,6 +508,9 @@ export class EdgeTTSProvider implements TTSProvider {
     if (!voice) {
       return { success: false, error: `不支持的语音: "${voiceId}"` };
     }
+    if (options.signal?.aborted) {
+      return { success: false, error: 'Edge TTS 合成已取消' };
+    }
 
     const otel = getOTelTracing();
     return otel.wrap(
@@ -517,10 +520,11 @@ export class EdgeTTSProvider implements TTSProvider {
       },
       async () => {
         try {
-          const audioBuffer = await this.synthesize(
+          const audioBuffer = await this.synthesizeWithSignal(
             options.text,
             voiceId,
-            speedToEdgeRate(options.speed)
+            speedToEdgeRate(options.speed),
+            options.signal
           );
 
           const durationEstimate = this.estimateDuration(
@@ -573,12 +577,16 @@ export class EdgeTTSProvider implements TTSProvider {
     if (!voice) {
       return { success: false, error: `不支持的语音: "${voiceId}"` };
     }
+    if (options.signal?.aborted) {
+      return { success: false, error: 'Edge TTS 合成已取消' };
+    }
 
     try {
-      const audioBuffer = await this.synthesize(
+      const audioBuffer = await this.synthesizeWithSignal(
         options.text,
         voiceId,
-        speedToEdgeRate(options.speed)
+        speedToEdgeRate(options.speed),
+        options.signal
       );
 
       writeFileSync(options.filename, audioBuffer);
@@ -653,6 +661,35 @@ export class EdgeTTSProvider implements TTSProvider {
    * 使用自适应超时（基于历史 P99 延迟），默认 20s，上限 60s。
    * turn.end 后连接不关闭，归还池中供下次同 voice 合成复用；连接失效自动降级新建。
    */
+  private synthesizeWithSignal(
+    text: string,
+    voice: string,
+    rateOverride?: string,
+    signal?: AbortSignal
+  ): Promise<Buffer> {
+    if (!signal) return this.synthesize(text, voice, rateOverride);
+    if (signal.aborted) {
+      return Promise.reject(new Error('Edge TTS 合成已取消'));
+    }
+    return new Promise((resolve, reject) => {
+      const onAbort = (): void => {
+        this.stop();
+        reject(new Error('Edge TTS 合成已取消'));
+      };
+      signal.addEventListener('abort', onAbort, { once: true });
+      this.synthesize(text, voice, rateOverride).then(
+        (buf) => {
+          signal.removeEventListener('abort', onAbort);
+          resolve(buf);
+        },
+        (err) => {
+          signal.removeEventListener('abort', onAbort);
+          reject(err);
+        }
+      );
+    });
+  }
+
   private async synthesize(
     text: string,
     voice: string,

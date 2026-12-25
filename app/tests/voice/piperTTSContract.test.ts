@@ -68,4 +68,32 @@ describe('PiperTTSProvider.speak contract', () => {
     expect(result.audioData?.toString()).toBe('RIFFpiper-wav');
     expect(spawnCalls).toHaveLength(1);
   });
+
+  it('已 abort 的 signal 直接返回取消且不启动 piper', async () => {
+    tempDir = mkdtempSync(join(tmpdir(), 'liri-piper-cancel-'));
+    writeFileSync(join(tempDir, 'testvoice.onnx'), 'model');
+    let spawned = 0;
+    const fakeSpawn = (() => {
+      spawned++;
+      return new EventEmitter();
+    }) as unknown as SpawnFn;
+    setSpawnImpl(fakeSpawn);
+    provider = new PiperTTSProvider({
+      binaryPath: process.execPath,
+      modelDir: tempDir,
+      defaultVoice: 'testvoice',
+    });
+    const controller = new AbortController();
+    controller.abort();
+
+    const result = await provider.speak({
+      text: 'cancel me',
+      voice: 'testvoice',
+      signal: controller.signal,
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('取消');
+    expect(spawned).toBe(0);
+  });
 });

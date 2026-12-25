@@ -307,6 +307,9 @@ export class PiperTTSProvider implements TTSProvider {
    * 合成语音
    */
   async speak(options: TTSSpeakOptions): Promise<TTSSpeakResult> {
+    if (options.signal?.aborted) {
+      return { success: false, error: 'Piper TTS 合成已取消' };
+    }
     if (!PiperTTSProvider.isAvailable(this.config.binaryPath)) {
       return {
         success: false,
@@ -338,7 +341,13 @@ export class PiperTTSProvider implements TTSProvider {
       },
       async () => {
         try {
-          await this.runPiper(options.text, modelFile, tempFile, options.speed);
+          await this.runPiper(
+            options.text,
+            modelFile,
+            tempFile,
+            options.speed,
+            options.signal
+          );
           const audioData = readFileSync(tempFile);
 
           const durationEstimate = this.estimateDuration(
@@ -457,6 +466,9 @@ export class PiperTTSProvider implements TTSProvider {
   async save(
     options: TTSSpeakOptions & { filename: string }
   ): Promise<TTSSpeakResult> {
+    if (options.signal?.aborted) {
+      return { success: false, error: 'Piper TTS 合成已取消' };
+    }
     if (!PiperTTSProvider.isAvailable(this.config.binaryPath)) {
       return {
         success: false,
@@ -480,7 +492,8 @@ export class PiperTTSProvider implements TTSProvider {
         options.text,
         modelFile,
         options.filename,
-        options.speed
+        options.speed,
+        options.signal
       );
 
       const durationEstimate = this.estimateDuration(
@@ -577,11 +590,25 @@ export class PiperTTSProvider implements TTSProvider {
     text: string,
     modelFile: string,
     outputFile: string,
-    speed?: number
+    speed?: number,
+    externalSignal?: AbortSignal
   ): Promise<void> {
     return new Promise((resolve, reject) => {
-      this.abortController = new AbortController();
-      const { signal } = this.abortController;
+      if (externalSignal?.aborted) {
+        reject(new Error('Piper TTS 合成已取消'));
+        return;
+      }
+      const controller = new AbortController();
+      this.abortController = controller;
+      const { signal } = controller;
+      const onExternalAbort = (): void => controller.abort();
+      externalSignal?.addEventListener('abort', onExternalAbort, { once: true });
+      const cleanup = (): void => {
+        externalSignal?.removeEventListener('abort', onExternalAbort);
+        if (this.abortController === controller) {
+          this.abortController = null;
+        }
+      };
 
       const lengthScale = speed ? 1.0 / speed : 1.0;
 
@@ -608,6 +635,7 @@ export class PiperTTSProvider implements TTSProvider {
       });
 
       piper.on('error', (err) => {
+        cleanup();
         if (err.name === 'AbortError') {
           reject(new Error('合成已取消'));
         } else {
@@ -616,6 +644,7 @@ export class PiperTTSProvider implements TTSProvider {
       });
 
       piper.on('close', (code) => {
+        cleanup();
         if (code === 0) {
           if (existsSync(outputFile)) {
             resolve();

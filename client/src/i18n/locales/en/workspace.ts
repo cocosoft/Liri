@@ -1179,6 +1179,7 @@ const enWorkspace = {
     exportMd: "Export Markdown",
     tagsPlaceholder: "Tags (comma separated, e.g. work, important)",
     tagAll: "All tags",
+    folderAll: "All folders",
     rename: "Rename",
     renamePrompt: "Enter a new note title (renames the Markdown file)",
     renamed: "Note renamed",

@@ -69,6 +69,7 @@ import {
   applyNativeOfficeEdit,
   checkNativeOfficeEditSupported,
 } from './NativeOfficeEdit';
+import { fillOfficeTemplate } from '../template/OfficeTemplateFiller';
 import { extractDocument } from '@openliri/infra/media/doc/documentReadService';
 
 const EDIT_FORMATS = new Set(['.docx', '.xlsx', '.pptx']);
@@ -84,6 +85,7 @@ const EDIT_OPS = [
   'view',
   'batch',
   'find_replace',
+  'fill_template',
   'help',
 ] as const;
 
@@ -99,6 +101,7 @@ const MUTATION_OPS: ReadonlySet<EditOp> = new Set<EditOp>([
   'swap',
   'batch',
   'find_replace',
+  'fill_template',
 ]);
 
 /** 只读操作：直接读源文件，不复制副本（也不会走 save） */
@@ -164,7 +167,7 @@ const EDIT_PARAMS: ToolParam[] = [
     name: 'op',
     type: 'string',
     description:
-      'officecli 操作：get（取节点，只读）/ query（按选择器查，只读）/ set（改属性）/ add / remove / move / swap / validate（结构校验，只读）/ view（概览，只读）/ batch（批量，需 commands）/ find_replace（全文文本替换，props 传 {find, replace}）/ help（查询元素类型/属性 schema，只读）',
+      'officecli 操作：get（取节点，只读）/ query（按选择器查，只读）/ set（改属性）/ add / remove / move / swap / validate（结构校验，只读）/ view（概览，只读）/ batch（批量，需 commands）/ find_replace（全文文本替换，props 传 {find, replace}）/ fill_template（模板占位符填充，props 传 {data: {...}, strict?}）/ help（查询元素类型/属性 schema，只读）',
     required: true,
     enum: [...EDIT_OPS],
   },
@@ -205,7 +208,7 @@ const EDIT_PARAMS: ToolParam[] = [
     name: 'props',
     type: 'object',
     description:
-      'set/add 的属性键值（key=value，如 { text: "新内容", bold: true }）；find_replace 传 { find: "旧文本", replace: "新文本" }',
+      'set/add 的属性键值（key=value，如 { text: "新内容", bold: true }）；find_replace 传 { find: "旧文本", replace: "新文本" }；fill_template 传 { data: { 占位符名: "值" }, strict?: true }',
     required: false,
   },
   {
@@ -523,14 +526,14 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
   return {
     name: 'office:edit',
     description:
-      '局部编辑既有 Office 文档（docx/xlsx/pptx）：基于本机 officecli 的 get/query/set/add/remove/move/swap/validate/view/batch/find_replace/help。' +
+      '局部编辑既有 Office 文档（docx/xlsx/pptx）：基于本机 officecli 的 get/query/set/add/remove/move/swap/validate/view/batch/find_replace/fill_template/help。' +
       '支持批注、脚注、页眉页脚、样式、图表、演讲者备注等复杂元素（属性用法可用 op=help 查 schema）。' +
       '只读操作（get/query/validate/view/help）直接读源文件，不生成副本；' +
       '变更类操作默认 save_mode=copy：复制到全局输出目录 <name>-edited.<ext> 后仅编辑副本（原文件永不修改）；' +
       'save_mode=overwrite 可覆盖输出目录/工作区内的源文件（需审批，先写多级历史备份再原子写回）；' +
       '执行前记录源文件 (size, mtimeMs, sha256)，保存前复检，被外部修改则失败 file_changed；' +
       '变更后自动 save、OOXML 结构校验并返回变更摘要（文本级或 coarse）与可点击引用。' +
-      '缺 officecli 时：op=set 文本替换（docx /body/p[N]、xlsx /<工作表名>/<A1> 含新建、pptx /slide[N]/shape[M]）、op=add（docx /body + p 追加段落、pptx /slide[N] + textbox 加文本框）、op=remove（删除 docx 段落 / xlsx 单元格 / pptx 形状）、find_replace（props {find,replace}）以及混合 set/add/remove 的 op=batch 走原生 OOXML 回退（结果标 fallback=native-ooxml），其余 op/格式仍如实报 env_unavailable；不重建 Markdown 冒充编辑。',
+      '缺 officecli 时：op=set 文本替换（docx /body/p[N]、xlsx /<工作表名>/<A1> 含新建、pptx /slide[N]/shape[M]）、op=add（docx /body + p 追加段落、pptx /slide[N] + textbox 加文本框）、op=remove（删除 docx 段落 / xlsx 单元格 / pptx 形状）、find_replace（props {find,replace}）、fill_template（props {data,strict?} 填充 {{key}} 占位符，支持跨 run）以及混合 set/add/remove 的 op=batch 走原生 OOXML 回退（结果标 fallback=native-ooxml），其余 op/格式仍如实报 env_unavailable；不重建 Markdown 冒充编辑。',
     params: EDIT_PARAMS,
     aliases: ['office_edit', 'doc_edit'],
     searchTips: [
@@ -633,22 +636,40 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
 
       // 阶段 4（2026-12-25）：officecli 不可用时，docx/xlsx/pptx 基础文本编辑与 batch / find_replace 走原生 OOXML 回退；
       // 只读/其他 op/格式仍如实 env_unavailable（不伪造成功）。
-      const nativeOnlyOp = editOp === 'find_replace';
+      const nativeOnlyOp =
+        editOp === 'find_replace' || editOp === 'fill_template';
       let nativeMode = false;
       if (!readOnly && (!officeCliAvailable || nativeOnlyOp)) {
-        const support = checkNativeOfficeEditSupported(
-          ext.slice(1),
-          editOp,
-          input
-        );
-        if (!support.supported) {
-          return failure(
-            `未安装或无法运行 officecli：${support.reason}（可先安装 officecli，或改用 file_convert 先转换格式）`,
-            'env_unavailable',
-            startedAt
+        if (editOp === 'fill_template') {
+          const rawProps = input['props'];
+          const props =
+            rawProps && typeof rawProps === 'object' && !Array.isArray(rawProps)
+              ? (rawProps as Record<string, unknown>)
+              : null;
+          const data = props?.['data'];
+          if (!data || typeof data !== 'object' || Array.isArray(data)) {
+            return failure(
+              'fill_template 需要 props.data 对象（占位符名 → 值）',
+              'tool_error',
+              startedAt
+            );
+          }
+          nativeMode = true;
+        } else {
+          const support = checkNativeOfficeEditSupported(
+            ext.slice(1),
+            editOp,
+            input
           );
+          if (!support.supported) {
+            return failure(
+              `未安装或无法运行 officecli：${support.reason}（可先安装 officecli，或改用 file_convert 先转换格式）`,
+              'env_unavailable',
+              startedAt
+            );
+          }
+          nativeMode = true;
         }
-        nativeMode = true;
       }
       if (readOnly && !officeCliAvailable) {
         return failure(
@@ -841,23 +862,44 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
                 !Array.isArray(rawProps)
                   ? (rawProps as Record<string, unknown>)
                   : {};
-              const native = applyNativeOfficeEdit({
-                buffer: readFileSync(source),
-                format: ext.slice(1),
-                op: editOp,
-                path:
-                  typeof input['path'] === 'string'
-                    ? input['path']
-                    : locatorPath,
-                parent:
-                  typeof input['parent'] === 'string'
-                    ? input['parent']
-                    : undefined,
-                type:
-                  typeof input['type'] === 'string' ? input['type'] : undefined,
-                props: nativeProps,
-                commands: input['commands'],
-              });
+              let native:
+                | { ok: true; buffer: Buffer; summary: string }
+                | { ok: false; reason: string };
+              if (editOp === 'fill_template') {
+                const filled = fillOfficeTemplate({
+                  buffer: readFileSync(source),
+                  format: ext.slice(1),
+                  data: nativeProps['data'] as Record<string, unknown>,
+                  strict: nativeProps['strict'] !== false,
+                });
+                native = filled.ok
+                  ? {
+                      ok: true,
+                      buffer: filled.buffer,
+                      summary: filled.summary,
+                    }
+                  : { ok: false, reason: filled.reason };
+              } else {
+                native = applyNativeOfficeEdit({
+                  buffer: readFileSync(source),
+                  format: ext.slice(1),
+                  op: editOp,
+                  path:
+                    typeof input['path'] === 'string'
+                      ? input['path']
+                      : locatorPath,
+                  parent:
+                    typeof input['parent'] === 'string'
+                      ? input['parent']
+                      : undefined,
+                  type:
+                    typeof input['type'] === 'string'
+                      ? input['type']
+                      : undefined,
+                  props: nativeProps,
+                  commands: input['commands'],
+                });
+              }
               if (!native.ok) throw new Error(native.reason);
               writeFileSync(tmpPath, native.buffer);
               runStdout = native.summary;

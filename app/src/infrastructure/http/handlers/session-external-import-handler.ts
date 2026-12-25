@@ -24,13 +24,16 @@ import { sendJsonPayload } from './jsonResponse';
 const logger = getLogger('infra:http:session-external-import');
 const MAX_IMPORT_BYTES = 10 * 1024 * 1024;
 
-function ledgerPath(): string {
+export function getExternalImportLedgerPath(): string {
   return join(resolveScopedDataDir(), 'session-external-import-ledger.json');
 }
 
-async function readLedgerFile(): Promise<ReturnType<typeof readExternalImportLedger>> {
+export async function readExternalImportLedgerFile(): Promise<
+  ReturnType<typeof readExternalImportLedger>
+> {
+  const ledgerPath = getExternalImportLedgerPath();
   try {
-    const raw = await fs.readFile(ledgerPath(), 'utf8');
+    const raw = await fs.readFile(ledgerPath, 'utf8');
     return readExternalImportLedger(JSON.parse(raw));
   } catch (err) {
     // @ignore-catch — ledger 缺失/损坏按空账本处理，重新写入时重建
@@ -39,6 +42,10 @@ async function readLedgerFile(): Promise<ReturnType<typeof readExternalImportLed
     });
     return readExternalImportLedger(null);
   }
+}
+
+async function readLedgerFile(): Promise<ReturnType<typeof readExternalImportLedger>> {
+  return readExternalImportLedgerFile();
 }
 
 /**
@@ -192,7 +199,7 @@ export async function handleImportExternalSession(
     try {
       await fs.mkdir(resolveScopedDataDir(), { recursive: true });
       await fs.writeFile(
-        ledgerPath(),
+        getExternalImportLedgerPath(),
         JSON.stringify(nextLedger, null, 2),
         'utf8'
       );

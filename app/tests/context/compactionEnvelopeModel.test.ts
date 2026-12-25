@@ -35,7 +35,12 @@ function runFull(orch: CompactionOrchestrator) {
       ) => Promise<{
         messages: ChatMessage[];
         applied: boolean;
-        summaryEnvelope?: { model: string; structured: boolean };
+        summaryEnvelope?: {
+          model: string;
+          structured: boolean;
+          routeSource?: 'configured' | 'answered' | 'fallback';
+          routeFallbackReason?: string;
+        };
       }>;
     }
   ).runFullCompaction.bind(orch);
@@ -80,6 +85,7 @@ describe('压缩摘要信封记录实际摘要路由模型', () => {
       expect(seenModels.length).toBeGreaterThan(0);
       expect(seenModels.every((m) => m === 'fast-summary-model')).toBe(true);
       expect(result.summaryEnvelope?.model).toBe('fast-summary-model');
+      expect(result.summaryEnvelope?.routeSource).toBe('configured');
     } finally {
       if (previousPort) registerCompactionRuntimePort(previousPort);
     }
@@ -129,6 +135,64 @@ describe('压缩摘要信封记录实际摘要路由模型', () => {
       expect(seenModels.length).toBeGreaterThan(0);
       expect(seenModels.every((m) => m === 'answered-model')).toBe(true);
       expect(result.summaryEnvelope?.model).toBe('answered-model');
+      expect(result.summaryEnvelope?.routeSource).toBe('answered');
+    } finally {
+      if (previousPort) registerCompactionRuntimePort(previousPort);
+    }
+  });
+
+  it('配置路由解析为空 ⇒ fallback 记录原因且不阻断；空模型禁止发起请求', async () => {
+    const previousPort = hasCompactionRuntimePort()
+      ? getCompactionRuntimePort()
+      : null;
+    registerCompactionRuntimePort({
+      getAiService: async () => ({
+        default: { generate: async () => ({ content: MOCK_SUMMARY }) },
+      }),
+      getModelRouter: async () => ({
+        getTasks: () => ({ summary: 'summary-route' }),
+        resolveAsync: async () => '',
+      }),
+      getUsdState: async () => ({ usedUsd: 0, limitUsd: undefined }),
+      getEscalationSignals: async () => ({
+        entropyPercent: null,
+        thresholdPct: 100,
+      }),
+    });
+    const seenModels: string[] = [];
+    try {
+      const orch = new CompactionOrchestrator({
+        aiService: {
+          generate: async (_msgs: ChatMessage[], model: string) => {
+            seenModels.push(model);
+            return { content: MOCK_SUMMARY };
+          },
+        },
+      });
+      const result = await runFull(orch)(bigHistory(), {
+        model: 'main-model',
+        sessionId: 's-empty-route',
+      });
+      expect(result.applied).toBe(true);
+      expect(seenModels.every((m) => m === 'main-model')).toBe(true);
+      expect(result.summaryEnvelope?.routeSource).toBe('fallback');
+      expect(result.summaryEnvelope?.routeFallbackReason).toBe(
+        'configured-route-empty'
+      );
+
+      const noModel = new CompactionOrchestrator({
+        aiService: {
+          generate: async () => {
+            throw new Error('should not be called');
+          },
+        },
+      });
+      const blocked = await runFull(noModel)(bigHistory(), {
+        model: '',
+        sessionId: 's-no-model',
+      });
+      expect(blocked.applied).toBe(false);
+      expect(blocked.summaryEnvelope).toBeUndefined();
     } finally {
       if (previousPort) registerCompactionRuntimePort(previousPort);
     }

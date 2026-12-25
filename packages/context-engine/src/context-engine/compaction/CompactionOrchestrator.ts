@@ -155,6 +155,28 @@ const COMPACTION_BG_CAS_MAX_RETRIES = 1;
  * 动机：真机 `session_mxaxhbevc6e723c708` 的 Tier3 摘要 5 次全部 60s 超时，
  * 因为摘要与主模型同源；独立路由后可为摘要配响应更快的模型。
  */
+export interface CompactionSummaryRoutePick {
+  model: string;
+  source: 'configured' | 'answered' | 'fallback';
+}
+
+export function pickCompactionSummaryRoute(params: {
+  configured?: string;
+  routed: string;
+  /** 2026-12-25 answered-route：最近 assistant 消息记录的实际应答模型 */
+  answered?: string;
+  fallback: string;
+}): CompactionSummaryRoutePick {
+  if (params.configured) {
+    const routed = params.routed.trim();
+    if (routed) return { model: routed, source: 'configured' };
+    return { model: params.fallback, source: 'fallback' };
+  }
+  const answered = params.answered?.trim();
+  if (answered) return { model: answered, source: 'answered' };
+  return { model: params.fallback, source: 'fallback' };
+}
+
 export function pickCompactionSummaryModel(params: {
   configured?: string;
   routed: string;
@@ -162,34 +184,71 @@ export function pickCompactionSummaryModel(params: {
   answered?: string;
   fallback: string;
 }): string {
-  if (!params.configured) return params.answered || params.fallback;
-  return params.routed || params.fallback;
+  return pickCompactionSummaryRoute(params).model;
 }
 
 /**
  * 解析压缩摘要模型（DB/任务分工 → 模型名）；失败不阻断压缩。
- * 未配置独立 summary 路由时优先 answered-route，再回退主模型。
+ * 未配置独立 summary 路由时优先 answered-route，再回退主模型；
+ * 返回路由来源与失败原因供摘要信封记录。
  */
 async function resolveCompactionSummaryModel(
   fallbackModel: string,
   answeredModel?: string
-): Promise<string> {
+): Promise<{
+  model: string;
+  source: 'configured' | 'answered' | 'fallback';
+  reason?: string;
+}> {
   try {
     const modelRouter = await getCompactionRuntimePort().getModelRouter();
     const configured = modelRouter.getTasks().summary;
-    if (!configured) return answeredModel || fallbackModel;
-    const routed = await modelRouter.resolveAsync('summary');
-    return pickCompactionSummaryModel({
+    if (!configured) {
+      return pickCompactionSummaryRoute({
+        routed: '',
+        ...(answeredModel ? { answered: answeredModel } : {}),
+        fallback: fallbackModel,
+      });
+    }
+    let routed = '';
+    try {
+      routed = await modelRouter.resolveAsync('summary');
+    } catch (err) {
+      logger.warn('compaction:summary_route_resolve_failed', {
+        configured,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return {
+        model: fallbackModel,
+        source: 'fallback',
+        reason: 'configured-route-resolve-failed',
+      };
+    }
+    if (!routed || !routed.trim()) {
+      logger.warn('compaction:summary_route_empty', {
+        configured,
+        fallbackModel,
+      });
+      return {
+        model: fallbackModel,
+        source: 'fallback',
+        reason: 'configured-route-empty',
+      };
+    }
+    return pickCompactionSummaryRoute({
       configured,
       routed,
-      ...(answeredModel ? { answered: answeredModel } : {}),
       fallback: fallbackModel,
     });
   } catch (err) {
     logger.warn('compaction:summary_route_resolve_failed', {
       error: err instanceof Error ? err.message : String(err),
     });
-    return fallbackModel;
+    return {
+      model: fallbackModel,
+      source: 'fallback',
+      reason: 'configured-route-resolve-failed',
+    };
   }
 }
 
@@ -1448,10 +1507,11 @@ export class CompactionOrchestrator {
         }
       }
       // 2026-12-06（R1-4）：摘要模型独立路由；未配置 summary ⇒ answered-route → 主模型
-      const summaryModel = await resolveCompactionSummaryModel(
+      const summaryRoute = await resolveCompactionSummaryModel(
         ctx.model || '',
         answeredModel
       );
+      const summaryModel = summaryRoute.model;
       if (summaryModel && summaryModel !== ctx.model) {
         logger.info('compaction:using_summary_model', {
           sessionId: ctx.sessionId,
@@ -1723,6 +1783,10 @@ export class CompactionOrchestrator {
       // （可重建整体用量）；一批都拿不到 ⇒ 各字段 undefined ⇒ **省略 usage**（不写空壳）。
       const summaryEnvelope: CompactionSummaryEnvelope = {
         model: summaryModel || ctx.model,
+        routeSource: summaryRoute.source,
+        ...(summaryRoute.reason
+          ? { routeFallbackReason: summaryRoute.reason }
+          : {}),
         maxTokens: 2560,
         structured: true,
       };
@@ -1821,7 +1885,16 @@ export class CompactionOrchestrator {
     // （用量/延迟能拿才写）⇒ 此前完全不产请求级事件、区间无边界。
     const requestStartedAt = Date.now();
     // 2026-12-06（R1-4）：请求级事件与真实调用使用同一模型（摘要模型 ≠ 主模型时）
-    const effectiveModel = summaryModel || ctx.model;
+    const effectiveModel = (summaryModel || ctx.model || '').trim();
+    if (!effectiveModel) {
+      if (failureSink) {
+        failureSink.message = 'empty model: compaction summary request blocked';
+      }
+      logger.warn('compaction:summary_model_empty', {
+        sessionId: ctx.sessionId,
+      });
+      return null;
+    }
     const requestCtx =
       effectiveModel === ctx.model ? ctx : { ...ctx, model: effectiveModel };
     const requestId = await this._reportRequestStart(requestCtx);

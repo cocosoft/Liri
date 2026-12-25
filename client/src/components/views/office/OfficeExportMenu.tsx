@@ -6,6 +6,7 @@
  */
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useOfficeStore } from "../../../stores/officeStore";
 import {
   exportOfficeDoc,
   getOfficeExportFormats,
@@ -39,6 +40,14 @@ export function OfficeExportMenu({
   const [menuOpen, setMenuOpen] = useState(false);
   const [printMenuOpen, setPrintMenuOpen] = useState(false);
   const [printPages, setPrintPages] = useState("");
+  const [exportDialog, setExportDialog] = useState<"csv" | "png" | null>(null);
+  const [exportSheet, setExportSheet] = useState("");
+  const [exportPage, setExportPage] = useState("1");
+  const [exportRange, setExportRange] = useState("");
+  const previewAnchor = useOfficeStore((state) => state.previewAnchor);
+  const isSpreadsheet = /\.(xlsx|xls|ods)$/i.test(fileName);
+  const currentSheet =
+    previewAnchor?.kind === "xlsx" ? previewAnchor.sheetName : undefined;
   const formats = getOfficeExportFormats(fileName);
   if (formats.length === 0) return null;
 
@@ -68,12 +77,17 @@ export function OfficeExportMenu({
     }
   }
 
-  async function handleExport(format: OfficeExportFormat) {
-    setMenuOpen(false);
+  async function runExport(
+    format: OfficeExportFormat,
+    options: { page?: number; sheet?: string; range?: string } = {},
+  ) {
     if (busy) return;
     setBusy("export");
     try {
-      const result = await exportOfficeDoc(fileName, format);
+      const result =
+        Object.keys(options).length > 0
+          ? await exportOfficeDoc(fileName, format, options)
+          : await exportOfficeDoc(fileName, format);
       if (!result.ok) {
         onError?.(
           result.message ||
@@ -83,6 +97,40 @@ export function OfficeExportMenu({
     } finally {
       setBusy(null);
     }
+  }
+
+  async function handleExport(format: OfficeExportFormat) {
+    setMenuOpen(false);
+    if (busy) return;
+    if (format === "csv" || format === "png") {
+      setPrintMenuOpen(false);
+      setExportSheet(currentSheet ?? "");
+      setExportPage("1");
+      setExportRange("");
+      setExportDialog(format);
+      return;
+    }
+    await runExport(format);
+  }
+
+  function handleConfirmExport() {
+    const dialog = exportDialog;
+    if (!dialog || busy) return;
+    const sheet = exportSheet.trim();
+    const options: { page?: number; sheet?: string; range?: string } = {};
+    if (sheet) options.sheet = sheet;
+    if (dialog === "png") {
+      const pageText = exportPage.trim();
+      if (!/^[1-9]\d*$/.test(pageText)) {
+        onError?.(t("office.exportInvalidPage", "请输入有效的正整数页码"));
+        return;
+      }
+      options.page = Number(pageText);
+      const range = exportRange.trim();
+      if (range) options.range = range;
+    }
+    setExportDialog(null);
+    void runExport(dialog, options);
   }
 
   return (
@@ -102,6 +150,7 @@ export function OfficeExportMenu({
           className={buttonClass}
           onClick={() => {
             setMenuOpen(false);
+            setExportDialog(null);
             setPrintMenuOpen((open) => !open);
           }}
         >
@@ -147,7 +196,11 @@ export function OfficeExportMenu({
         aria-expanded={menuOpen}
         title={t("office.export", "导出")}
         className={buttonClass}
-        onClick={() => setMenuOpen((open) => !open)}
+        onClick={() => {
+          setPrintMenuOpen(false);
+          setExportDialog(null);
+          setMenuOpen((open) => !open);
+        }}
       >
         {busy === "export"
           ? t("office.exporting", "导出中…")
@@ -172,6 +225,77 @@ export function OfficeExportMenu({
               {t(`office.exportFormat.${format}`, FORMAT_LABELS[format])}
             </button>
           ))}
+        </div>
+      )}
+      {exportDialog && (
+        <div
+          role="dialog"
+          aria-label={t("office.exportOptions", "导出选项")}
+          data-testid="office-export-options"
+          className="absolute right-0 top-full z-50 mt-1 flex min-w-[230px] flex-col gap-1.5 rounded border border-gray-200 bg-white p-2 shadow-lg dark:border-gray-700 dark:bg-gray-800"
+        >
+          {exportDialog === "png" && (
+            <label className="text-xs text-gray-500 dark:text-gray-400">
+              {t("office.exportPageLabel", "页码（PNG 导出）")}
+              <input
+                type="text"
+                data-testid="office-export-page-input"
+                value={exportPage}
+                onChange={(event) => setExportPage(event.target.value)}
+                placeholder={t("office.exportPagePlaceholder", "1")}
+                className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-xs text-gray-800 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
+              />
+            </label>
+          )}
+          {isSpreadsheet && (
+            <label className="text-xs text-gray-500 dark:text-gray-400">
+              {t("office.exportSheetLabel", "工作表（多表工作簿必填）")}
+              <input
+                type="text"
+                data-testid="office-export-sheet-input"
+                value={exportSheet}
+                onChange={(event) => setExportSheet(event.target.value)}
+                placeholder={t(
+                  "office.exportSheetPlaceholder",
+                  "留空用于单表；多表请填写工作表名",
+                )}
+                className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-xs text-gray-800 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
+              />
+            </label>
+          )}
+          {exportDialog === "png" && isSpreadsheet && (
+            <label className="text-xs text-gray-500 dark:text-gray-400">
+              {t("office.exportRangeLabel", "区域（可选，如 A1:D10）")}
+              <input
+                type="text"
+                data-testid="office-export-range-input"
+                value={exportRange}
+                onChange={(event) => setExportRange(event.target.value)}
+                placeholder={t("office.exportRangePlaceholder", "A1:D10")}
+                className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-xs text-gray-800 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
+              />
+            </label>
+          )}
+          <div className="flex gap-1.5">
+            <button
+              type="button"
+              disabled={busy !== null}
+              data-testid="office-export-confirm"
+              onClick={handleConfirmExport}
+              className="rounded bg-blue-600 px-2 py-1 text-xs text-white hover:bg-blue-700 disabled:opacity-50"
+            >
+              {t("office.exportConfirm", "导出")}
+            </button>
+            <button
+              type="button"
+              disabled={busy !== null}
+              data-testid="office-export-cancel"
+              onClick={() => setExportDialog(null)}
+              className="rounded border border-gray-300 px-2 py-1 text-xs text-gray-700 hover:bg-gray-100 disabled:opacity-50 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-700"
+            >
+              {t("office.cancel", "取消")}
+            </button>
+          </div>
         </div>
       )}
     </div>

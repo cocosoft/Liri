@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   encodeSessionReferenceUri,
   formatSessionReferenceMention,
+  parseSessionReferencesFromText,
   SESSION_REFERENCE_SCHEME,
 } from "../utils/sessionReference";
 
@@ -15,6 +16,16 @@ describe("client session reference formatter", () => {
       label: "会话 ] A",
     });
     expect(mention).toBe(`@[会话 \\] A](${uri})`);
+  });
+
+  it("从 Composer 文本解析会话引用并忽略非法 URI", () => {
+    const uri = encodeSessionReferenceUri("s-ref");
+    const text = `看下 @[引用 \\]A](${uri}) 和 ${uri} 以及 @[坏](liri-session:bad!)`;
+    expect(parseSessionReferencesFromText(text)).toEqual([
+      { sessionId: "s-ref", label: "引用 ]A" },
+      { sessionId: "s-ref", label: "s-ref" },
+    ]);
+    expect(parseSessionReferencesFromText("普通文本")).toEqual([]);
   });
 
   it("空 sessionId 抛错；空标签回退 sessionId", () => {

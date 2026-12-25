@@ -294,5 +294,22 @@ describe('新内核 fork（W4 对齐 DSH）', () => {
       sessionId: 's-open',
       data: { turn: 2, finishReason: 'canceled' },
     });
+
+    // sidechat：仅显式请求时写 sideChat 标记，普通 fork 不写
+    expect(
+      'sideChat' in ((childSession as UnifiedSession | null)?.metadata ?? {})
+    ).toBe(false);
+    childSession = null;
+    const side = await forkSessionFrom(
+      's-src',
+      { childId: 's-side', sideChat: true },
+      deps
+    );
+    expect(side.success).toBe(true);
+    expect((childSession as UnifiedSession | null)?.metadata).toMatchObject({
+      parentSessionId: 's-src',
+      sideChat: true,
+    });
+    expect(getSessionParent('s-side')).toBe('s-src');
   });
 });

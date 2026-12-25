@@ -495,6 +495,38 @@ export const sessionService = {
 
   ...sessionAttachmentService,
 
+  /** 2026-12-26：从源会话创建 sidechat 侧会话（sideChat 标记，主侧栏默认隐藏） */
+  createSideChatSession: (
+    sourceId: string,
+    childTitle?: string,
+  ): Promise<{
+    success: boolean;
+    sessionId: string;
+    boundary?: number;
+    copied?: number;
+    sideChat: true;
+  }> => {
+    return getOTelTracing().asyncWrap(
+      "services:session:createSideChat",
+      async () => {
+        const res = await apiHttp.post<{
+          success: boolean;
+          sessionId: string;
+          boundary?: number;
+          copied?: number;
+          sideChat: true;
+        }>(
+          ENDPOINTS.session.sideChat(sourceId),
+          childTitle ? { childTitle } : {},
+        );
+        if (!res.ok || !res.data) {
+          throw new Error(res.error?.message || "创建侧会话失败");
+        }
+        return res.data;
+      },
+    );
+  },
+
   /** 2026-12-26：导出会话遥测（JSON；默认脱敏、不含消息正文/工具载荷） */
   getSessionTelemetry: (
     sessionId: string,

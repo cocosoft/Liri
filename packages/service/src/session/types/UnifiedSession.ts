@@ -68,6 +68,8 @@ export interface SessionMetadata {
   userId?: string;
   createdBy?: string;
   parentSessionId?: string;
+  /** 2026-12-26（DSH sidechat）：侧会话标记（主侧栏默认隐藏，可在父会话血缘发现） */
+  sideChat?: boolean;
   /** D3（2026-08-24）：fork 血缘——源事件前缀数（子会话继承 [1..seedLength] 事件） */
   seedLength?: number;
   /** 2026-12-25：会话级已读游标 / 归档时间（Codex read state/archive 对齐） */

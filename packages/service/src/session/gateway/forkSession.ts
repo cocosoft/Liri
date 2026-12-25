@@ -65,6 +65,8 @@ export interface ForkSessionOptions {
    * 传入时**优先于** `boundary`；解析不出（消息不在事件日志）即失败，不猜测。
    */
   truncateBeforeMessageId?: string;
+  /** 2026-12-26（DSH sidechat）：标记子会话为侧会话 */
+  sideChat?: boolean;
 }
 
 /** fork 结果（与原内联返回类型逐字一致） */
@@ -216,6 +218,7 @@ export async function forkSessionFrom(
       metadata: {
         parentSessionId: sourceId,
         seedLength: boundary,
+        ...(options.sideChat ? { sideChat: true } : {}),
         ...(forkedAttachments ? { attachments: forkedAttachments } : {}),
         ...(branchTitle
           ? {
@@ -480,6 +483,7 @@ async function forkKernelSessionFrom(
       metadata: {
         parentSessionId: sourceId,
         seedLength: boundary,
+        ...(options.sideChat ? { sideChat: true } : {}),
         ...(forkedAttachments ? { attachments: forkedAttachments } : {}),
         ...(branchTitle
           ? {

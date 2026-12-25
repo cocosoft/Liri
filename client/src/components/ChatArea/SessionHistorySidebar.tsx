@@ -37,6 +37,7 @@ const logger = createLogger("SessionHistorySidebar");
 import SessionContextMenu from "./SessionContextMenu";
 import { formatSessionReferenceMention } from "../../utils/sessionReference";
 import { isInsidePanel } from "./sidebarPanelHitTest";
+import { isMainSidebarSession } from "../../utils/sessionVisibility";
 import SessionListItem from "./SessionListItem";
 import TemporarySessionToggle from "./TemporarySessionToggle";
 import { useDreamSessionIds } from "./useDreamSessionIds";
@@ -623,14 +624,15 @@ function SessionHistorySidebar({
     const sourceSessions =
       filterTab === "archived" ? archivedSessions : sessions;
     let result = sourceSessions.filter((s) =>
-      projectScope
+      isMainSidebarSession(s) &&
+      (projectScope
         ? sessionBelongsToProject(s, effectiveProjectId as string)
         : sessionMatchesModuleScope(
             s,
             rootSessions[s.id]?.moduleType,
             effectiveModuleType,
             effectiveProjectId,
-          ),
+          )),
     );
 
     // 1. 搜索过滤（§4.3-8：标题/ID 本地匹配 **或** 消息正文 FTS 命中）

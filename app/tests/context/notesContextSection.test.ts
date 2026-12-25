@@ -48,6 +48,7 @@ describe('notesContext 段落（Task 4）', () => {
     expect(rendered).toContain('## 相关笔记');
     expect(rendered).toContain('plant-note');
     expect(rendered).toContain('needle');
+    expect(rendered).toContain('[user/manual]');
     expect(rendered).toContain('notebook 工具');
   });
 

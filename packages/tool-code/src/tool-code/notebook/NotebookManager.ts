@@ -312,6 +312,14 @@ export class NotebookManager {
     }
   }
 
+  /** 切换笔记目录（清空缓存并在下次访问时重扫；测试隔离/运维迁移用） */
+  setNotebookDir(notebookDir: string): void {
+    this.notebookDir = notebookDir;
+    this.notebooks.clear();
+    this.loaded = false;
+    this.ensureNotebookDir();
+  }
+
   /** 仅移除内存缓存条目（不删除磁盘文件；供回收站删除在移动文件后使用） */
   forgetNotebook(id: string): void {
     this.ensureLoaded();

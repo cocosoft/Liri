@@ -715,19 +715,66 @@ function writeJson(
   res.end(JSON.stringify(payload));
 }
 
+interface NoteListOptions {
+  limit?: number;
+  offset: number;
+  scope?: NoteScope;
+}
+
+function parseNoteListOptions(url: string | undefined): NoteListOptions {
+  const parsedUrl = new URL(url ?? '/', 'http://localhost');
+  const scopeRaw = parsedUrl.searchParams.get('scope');
+  let scope: NoteScope | undefined;
+  if (scopeRaw !== null && scopeRaw !== '') {
+    if (!NOTE_SCOPES.has(scopeRaw)) {
+      throw new MarkdownNoteError(`Invalid scope: ${scopeRaw}`, 400);
+    }
+    scope = scopeRaw as NoteScope;
+  }
+  const limitRaw = parsedUrl.searchParams.get('limit');
+  let limit: number | undefined;
+  if (limitRaw !== null && limitRaw !== '') {
+    const value = Number(limitRaw);
+    if (!Number.isFinite(value) || value <= 0) {
+      throw new MarkdownNoteError('limit must be a positive integer', 400);
+    }
+    limit = Math.min(Math.floor(value), 500);
+  }
+  const offsetRaw = parsedUrl.searchParams.get('offset');
+  let offset = 0;
+  if (offsetRaw !== null && offsetRaw !== '') {
+    const value = Number(offsetRaw);
+    if (!Number.isFinite(value) || value < 0) {
+      throw new MarkdownNoteError('offset must be a non-negative integer', 400);
+    }
+    offset = Math.floor(value);
+  }
+  return {
+    ...(limit !== undefined ? { limit } : {}),
+    offset,
+    ...(scope ? { scope } : {}),
+  };
+}
+
 export async function handleListNotebooks(
-  _req: http.IncomingMessage,
+  req: http.IncomingMessage,
   res: http.ServerResponse
 ): Promise<void> {
   try {
+    const options = parseNoteListOptions(req.url);
     const notebookSummaries = notebookManager.getNotebooks().map(toSummary);
     const markdownSummaries = await listMarkdownSummaries();
-    const notebooks = [...notebookSummaries, ...markdownSummaries].sort(
-      (a, b) => b.updatedAt.localeCompare(a.updatedAt)
-    );
-    writeJson(res, 200, { notebooks });
+    const scoped = [...notebookSummaries, ...markdownSummaries]
+      .filter((note) => !options.scope || note.scope === options.scope)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    const total = scoped.length;
+    const notebooks =
+      options.limit !== undefined
+        ? scoped.slice(options.offset, options.offset + options.limit)
+        : scoped;
+    writeJson(res, 200, { notebooks, total });
   } catch (err) {
-    sendError(res, err);
+    sendError(res, err, markdownErrorStatus(err));
   }
 }
 
@@ -1240,6 +1287,7 @@ export async function handleSearchNotebooks(
     const parsedUrl = new URL(url, 'http://localhost');
     const query = (parsedUrl.searchParams.get('q') ?? '').trim();
     if (!query) throw new MarkdownNoteError('q is required', 400);
+    const options = parseNoteListOptions(url);
     const entries: Array<{ summary: NotebookSummary; content: string }> = [];
     for (const notebook of notebookManager.getNotebooks()) {
       entries.push({
@@ -1256,17 +1304,23 @@ export async function handleSearchNotebooks(
         // @ignore-catch — 单个不可读文件跳过，不影响其它搜索命中
       }
     }
-    const candidates = entries.map(({ summary, content }) => ({
-      summary,
-      title: summary.title,
-      content,
+    const candidates = entries
+      .filter(
+        ({ summary }) => !options.scope || summary.scope === options.scope
+      )
+      .map(({ summary, content }) => ({
+        summary,
+        title: summary.title,
+        content,
+      }));
+    const hits: NoteSearchHit[] = filterNoteSearch(
+      query,
+      candidates,
+      options.limit ?? 20
+    ).map(({ summary, snippet }) => ({
+      ...summary,
+      ...(snippet ? { snippet } : {}),
     }));
-    const hits: NoteSearchHit[] = filterNoteSearch(query, candidates).map(
-      ({ summary, snippet }) => ({
-        ...summary,
-        ...(snippet ? { snippet } : {}),
-      })
-    );
     writeJson(res, 200, { notes: hits });
   } catch (err) {
     sendError(res, err, markdownErrorStatus(err));

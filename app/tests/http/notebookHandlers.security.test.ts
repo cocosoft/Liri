@@ -20,7 +20,11 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { setUserDataDirOverride } from '@openliri/infra/environment';
+import {
+  resolveDataSubDir,
+  setUserDataDirOverride,
+} from '@openliri/infra/environment';
+import { notebookManager } from '@openliri/tool-code';
 
 type Handlers =
   typeof import('../../src/infrastructure/http/handlers/notebook-handlers');
@@ -82,6 +86,8 @@ beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), 'liri-notes-security-'));
   externalRoot = mkdtempSync(join(tmpdir(), 'liri-notes-external-'));
   setUserDataDirOverride(root);
+  // 单例可能在其它测试文件中更早导入（目录已冻结）⇒ 显式切到本测试临时目录
+  notebookManager.setNotebookDir(join(root, 'data', 'notebooks'));
   handlers =
     await import('../../src/infrastructure/http/handlers/notebook-handlers');
 });
@@ -89,6 +95,7 @@ beforeAll(async () => {
 afterAll(() => {
   handlers?.__resetMarkdownSecurityForTest?.();
   setUserDataDirOverride(null);
+  notebookManager.setNotebookDir(resolveDataSubDir('notebooks'));
   if (root) rmSync(root, { recursive: true, force: true });
   if (externalRoot) rmSync(externalRoot, { recursive: true, force: true });
 });
@@ -810,6 +817,84 @@ describe('笔记并发/快照/回收站（Task 3）', () => {
     expect(actions).toContain('delete');
     expect(actions).toContain('conflict');
     expect(updatedRevision).toBeTruthy();
+  });
+
+  it('列表分页/作用域过滤与搜索作用域过滤', async () => {
+    const createScoped = async (title: string, scope: string) => {
+      const r = createRes();
+      await handlers.handleCreateNotebook(
+        createReq('POST', '/v1/notebooks', {
+          title,
+          content: `分页needle-${title}`,
+          scope,
+        }),
+        r.res
+      );
+      const body = r.read();
+      expect(body.status).toBe(200);
+      return (body.body.notebook as { id: string; scope?: string }).id;
+    };
+    const ws1 = await createScoped('分页WS1', 'workspace');
+    const ws2 = await createScoped('分页WS2', 'workspace');
+    const user1 = await createScoped('分页USER1', 'user');
+
+    const page1 = createRes();
+    await handlers.handleListNotebooks(
+      createReq('GET', '/v1/notebooks?scope=workspace&limit=1&offset=0'),
+      page1.res
+    );
+    const p1Body = page1.read();
+    expect(p1Body.status).toBe(200);
+    const p1Notes = (p1Body.body.notebooks ?? []) as Array<{
+      id: string;
+      scope?: string;
+    }>;
+    expect(p1Notes.length).toBe(1);
+    expect(p1Notes[0].scope).toBe('workspace');
+    expect(p1Body.body.total).toBe(2);
+
+    const page2 = createRes();
+    await handlers.handleListNotebooks(
+      createReq('GET', '/v1/notebooks?scope=workspace&limit=1&offset=1'),
+      page2.res
+    );
+    const p2Notes = (page2.read().body.notebooks ?? []) as Array<{
+      id: string;
+    }>;
+    expect(p2Notes.length).toBe(1);
+    expect(p2Notes[0].id).not.toBe(p1Notes[0].id);
+    const wsIds = [ws1, ws2];
+    expect(wsIds).toContain(p1Notes[0].id);
+    expect(wsIds).toContain(p2Notes[0].id);
+
+    const sessionOnly = createRes();
+    await handlers.handleListNotebooks(
+      createReq('GET', '/v1/notebooks?scope=session'),
+      sessionOnly.res
+    );
+    const sessionNotes = (sessionOnly.read().body.notebooks ?? []) as Array<{
+      id: string;
+    }>;
+    expect(sessionNotes.some((n) => n.id === user1)).toBe(false);
+    expect(sessionNotes.some((n) => wsIds.includes(n.id))).toBe(false);
+
+    const searchWs = createRes();
+    await handlers.handleSearchNotebooks(
+      createReq('GET', '/v1/notebooks/search?q=分页needle&scope=workspace'),
+      searchWs.res,
+      '/v1/notebooks/search?q=分页needle&scope=workspace'
+    );
+    const searchBody = searchWs.read();
+    expect(searchBody.status).toBe(200);
+    const hits = (searchBody.body.notes ?? []) as Array<{
+      id: string;
+      scope?: string;
+    }>;
+    expect(hits.length).toBeGreaterThanOrEqual(2);
+    for (const hit of hits) {
+      expect(hit.scope).toBe('workspace');
+      expect(wsIds).toContain(hit.id);
+    }
   });
 
   it('外部修改 .ipynb 后 GET 能读到最新内容与新 revision', async () => {

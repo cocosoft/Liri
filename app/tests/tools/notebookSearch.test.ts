@@ -5,7 +5,10 @@ import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { setUserDataDirOverride } from '@openliri/infra/environment';
+import {
+  resolveDataSubDir,
+  setUserDataDirOverride,
+} from '@openliri/infra/environment';
 
 let root: string;
 let toolCode: typeof import('@openliri/tool-code');
@@ -15,6 +18,7 @@ beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), 'liri-note-search-'));
   setUserDataDirOverride(root);
   toolCode = await import('@openliri/tool-code');
+  toolCode.notebookManager.setNotebookDir(join(root, 'data', 'notebooks'));
   adapter = new toolCode.NotebookToolAdapter();
   const nb = toolCode.notebookManager.createNotebook('搜索笔记本');
   (nb as unknown as { addCell(cell: unknown): void }).addCell(
@@ -37,6 +41,7 @@ beforeAll(async () => {
 
 afterAll(() => {
   setUserDataDirOverride(null);
+  toolCode?.notebookManager.setNotebookDir(resolveDataSubDir('notebooks'));
   if (root) rmSync(root, { recursive: true, force: true });
 });
 

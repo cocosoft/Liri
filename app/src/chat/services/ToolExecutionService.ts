@@ -947,6 +947,22 @@ export class ToolExecutionService {
           abortController: req.parentContext.abortController,
         });
         if (waitOutcome) return waitOutcome;
+        // 等待审批期间工作区可能被切换 ⇒ 批准后再次校验快照（与子调用前同口径）
+        if (
+          isWorkspaceSnapshotChanged(
+            req.parentContext.workspaceSnapshot,
+            this.deps.getSessionWorkspacePath(req.sessionId),
+            this.deps.getSessionWorkspaceRoots?.(req.sessionId) ?? []
+          )
+        ) {
+          return {
+            ok: false,
+            error:
+              'WORKSPACE_CHANGED: session workspace changed while waiting for approval; aborting program',
+            errorCode: 'WORKSPACE_CHANGED',
+            failureKind: 'permission_denied',
+          };
+        }
       } else {
         return this._toSubcallOutcome(permissionGate.result);
       }

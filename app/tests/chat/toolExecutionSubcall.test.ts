@@ -305,6 +305,47 @@ describe('ToolExecutionService.executeSubToolCall（PTC 子调用）', () => {
     expect(Date.now() - startedAt).toBeLessThan(2000);
   });
 
+  it('CODE_MODE_PTC_APPROVAL_WAIT：等待期间工作区切换 ⇒ 批准后仍 WORKSPACE_CHANGED', async () => {
+    process.env['FEATURE_CODE_MODE_PTC_APPROVAL_WAIT'] = 'true';
+    let currentPath = '/ws-a';
+    let checks = 0;
+    const { service } = makeService({
+      permissionOutcome: {
+        allowed: false,
+        decision: { behavior: 'ask', reason: 'need approval' },
+        reason: 'need approval',
+        submittedToInbox: true,
+        inboxItemId: 'inbox-ptc-ws',
+      },
+      isCommandApproved: async () => {
+        checks += 1;
+        if (checks > 1) {
+          currentPath = '/ws-b';
+          return true;
+        }
+        return false;
+      },
+      workspacePath: () => currentPath,
+    });
+    const out = await service.executeSubToolCall({
+      parentToolCallId: 'parent-1',
+      parentContext: {
+        ...(parentContext as Record<string, unknown>),
+        workspaceSnapshot: {
+          workspacePath: '/ws-a',
+          workspaceRoots: [],
+        },
+      } as never,
+      toolName: 'file_write',
+      args: { path: '/ws-a.txt', content: 'x' },
+      sessionId: 'sess-subcall',
+      toolCallId: 'parent-1:ptc:11',
+      approvalWaitTimeoutMs: 1000,
+    });
+    expect(out.ok).toBe(false);
+    expect(out.errorCode).toBe('WORKSPACE_CHANGED');
+  });
+
   it('CODE_MODE_PTC_APPROVAL_WAIT：等待超时 ⇒ APPROVAL_REQUIRED（不挂死）', async () => {
     process.env['FEATURE_CODE_MODE_PTC_APPROVAL_WAIT'] = 'true';
     const { service } = makeService({

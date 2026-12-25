@@ -21,6 +21,7 @@ export async function applySectionBatch(
       await updateOne(id, section);
       updated += 1;
     } catch (err) {
+      // @ignore-catch — 单会话失败汇总到 failed 列表，不中断整批且随结果返回
       failed.push({
         id,
         error: err instanceof Error ? err.message : String(err),

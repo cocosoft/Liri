@@ -179,7 +179,7 @@ async function buildMemoryEcho(
     const prefix = locale === 'zh' ? '它想起：' : 'It recalls: ';
     return `${prefix}${picked.summary.slice(0, MAX_ECHO_CHARS)}`;
   } catch {
-    // 可选增强失败不阻塞互动；端口实现负责记录自身错误
+    // @ignore-catch — 可选增强失败不阻塞互动；端口实现负责记录自身错误
     return null;
   }
 }

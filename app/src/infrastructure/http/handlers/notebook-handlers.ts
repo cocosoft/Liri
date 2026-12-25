@@ -531,6 +531,7 @@ export async function handleBatchDeleteNotebooks(
         await deleteNoteInternal(id);
         deleted.push(id);
       } catch (err) {
+        // @ignore-catch — 单条删除失败汇总到 failed 列表并随响应返回
         failed.push({
           id,
           message: err instanceof Error ? err.message : String(err),

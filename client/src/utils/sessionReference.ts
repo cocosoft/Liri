@@ -40,6 +40,7 @@ function decodeSessionReferenceUri(uri: string): string | null {
     const canonical = encodeSessionReferenceUri(parsed) === uri;
     return canonical ? parsed : null;
   } catch {
+    // @ignore-catch — 非 canonical/损坏引用 URI 按无效引用返回 null，不阻断解析
     return null;
   }
 }

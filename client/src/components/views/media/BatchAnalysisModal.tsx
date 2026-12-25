@@ -6,7 +6,21 @@ import { useTranslation } from "react-i18next";
 import VisionResultCard from "../../vision/VisionResultCard";
 import { downloadVisionText } from "../../vision/visionResultText";
 import { buildBatchAnalysisText } from "./batchAnalysisText";
-import type { BatchAnalysisEntry } from "./useBatchAnalysis";
+import type {
+  BatchAnalysisEntry,
+  BatchAnalysisStatus,
+} from "./useBatchAnalysis";
+
+type StatusFilter = "all" | BatchAnalysisStatus;
+
+const STATUS_FILTERS: StatusFilter[] = [
+  "all",
+  "ok",
+  "error",
+  "canceled",
+  "running",
+  "pending",
+];
 
 interface Props {
   open: boolean;
@@ -31,6 +45,7 @@ export default function BatchAnalysisModal({
 }: Props) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [copiedAll, setCopiedAll] = useState(false);
   if (!open) return null;
 
@@ -55,13 +70,13 @@ export default function BatchAnalysisModal({
   };
 
   const normalized = query.trim().toLowerCase();
-  const visibleEntries = normalized
-    ? entries.filter((entry) =>
-        `${entry.label} ${entry.error ?? ""} ${JSON.stringify(entry.data ?? {})}`
-          .toLowerCase()
-          .includes(normalized),
-      )
-    : entries;
+  const visibleEntries = entries.filter((entry) => {
+    if (statusFilter !== "all" && entry.status !== statusFilter) return false;
+    if (!normalized) return true;
+    return `${entry.label} ${entry.error ?? ""} ${JSON.stringify(entry.data ?? {})}`
+      .toLowerCase()
+      .includes(normalized);
+  });
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
@@ -105,6 +120,7 @@ export default function BatchAnalysisModal({
               <button
                 onClick={() => {
                   setQuery("");
+                  setStatusFilter("all");
                   onClear();
                 }}
                 className="text-xs text-gray-400 hover:text-red-500 bg-transparent border-0 cursor-pointer"
@@ -122,13 +138,29 @@ export default function BatchAnalysisModal({
           </div>
         </div>
         {entries.length > 0 && (
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t("media.batchSearchPlaceholder")}
-            className="mb-3 w-full rounded border border-gray-300 bg-white px-2 py-1 text-xs text-gray-700 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200"
-          />
+          <div className="mb-3 flex items-center gap-2">
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t("media.batchSearchPlaceholder")}
+              className="flex-1 rounded border border-gray-300 bg-white px-2 py-1 text-xs text-gray-700 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200"
+            />
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
+              aria-label={t("media.batchStatusFilter")}
+              className="rounded border border-gray-300 bg-white px-2 py-1 text-xs text-gray-700 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200"
+            >
+              {STATUS_FILTERS.map((status) => (
+                <option key={status} value={status}>
+                  {status === "all"
+                    ? t("common.all")
+                    : t(`media.batchStatus.${status}`)}
+                </option>
+              ))}
+            </select>
+          </div>
         )}
         <div className="space-y-3 overflow-y-auto">
           {normalized && visibleEntries.length === 0 && (

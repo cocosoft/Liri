@@ -652,13 +652,23 @@ const voiceService = {
    */
   async getTTSHealth(): Promise<{
     status: string;
+    available?: boolean;
     providers: string[];
-    providerDetails: Array<{ name: string; supportedFormats: string[] }>;
+    providerDetails: Array<{
+      name: string;
+      supportedFormats: string[];
+      available?: boolean;
+    }>;
   }> {
     const response = await http.get<{
       status: string;
+      available?: boolean;
       providers: string[];
-      providerDetails: Array<{ name: string; supportedFormats: string[] }>;
+      providerDetails: Array<{
+        name: string;
+        supportedFormats: string[];
+        available?: boolean;
+      }>;
     }>(ENDPOINTS.tts.health);
     return response;
   },

@@ -5,7 +5,10 @@ import { describe, it, expect, afterEach } from 'bun:test';
 import type http from 'http';
 import { TTSRegistry } from '@openliri/service/services/voice/services/ttsProvider';
 import type { TTSProvider } from '@openliri/service/services/voice/services/ttsTypes';
-import { handleVoiceHealth } from '../../src/infrastructure/http/handlers/voice-handlers';
+import {
+  handleTTSHealth,
+  handleVoiceHealth,
+} from '../../src/infrastructure/http/handlers/voice-handlers';
 
 const originalProviders: TTSProvider[] = [];
 let hasBackup = false;
@@ -67,6 +70,30 @@ async function callHealth(): Promise<{
   return { status, body: JSON.parse(body) };
 }
 
+async function callTtsHealth(): Promise<{
+  status: number;
+  body: {
+    available?: boolean;
+    providerDetails?: Array<{ name: string; available?: boolean }>;
+  };
+}> {
+  let status = 0;
+  let body = '';
+  const res = {
+    writeHead: (code: number) => {
+      status = code;
+    },
+    end: (chunk?: string) => {
+      body = chunk ?? '';
+    },
+  } as unknown as http.ServerResponse;
+  await handleTTSHealth(
+    { method: 'GET', url: '/v1/tts/health' } as http.IncomingMessage,
+    res
+  );
+  return { status, body: JSON.parse(body) };
+}
+
 describe('voice health TTS probe', () => {
   it('注册了 Provider 但 isAvailable=false 时 tts.available=false', async () => {
     backupProviders();
@@ -87,5 +114,21 @@ describe('voice health TTS probe', () => {
     const result = await callHealth();
 
     expect(result.body.tts?.available).toBe(true);
+  });
+
+  it('/v1/tts/health 返回逐 Provider 真实可用性与总可用性', async () => {
+    backupProviders();
+    TTSRegistry.register(makeProvider('mock-t-unavailable', false), true);
+    TTSRegistry.register(makeProvider('mock-t-ok', true));
+
+    const result = await callTtsHealth();
+
+    expect(result.status).toBe(200);
+    expect(result.body.available).toBe(true);
+    const details = result.body.providerDetails ?? [];
+    expect(
+      details.find((p) => p.name === 'mock-t-unavailable')?.available
+    ).toBe(false);
+    expect(details.find((p) => p.name === 'mock-t-ok')?.available).toBe(true);
   });
 });

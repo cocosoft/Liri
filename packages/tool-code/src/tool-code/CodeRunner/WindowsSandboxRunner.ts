@@ -56,11 +56,13 @@ import type { LandlockConfig } from '@modules/sandbox';
 import { getLogger } from '@openliri/infra/monitoring';
 
 import {
+  buildRuntimeSpawnArgs,
   prepareRunDir,
   runRpcChildProcess,
   type CodeRunnerExecOptions,
 } from './CrossPlatformRunner';
 import { resolveBunRuntime, bunRuntimeUnavailableResult } from './bunRuntime';
+import { resolvePythonRuntime } from './pythonRuntime';
 import type { CodeRunResult } from './types';
 
 const logger = getLogger('tools:CodeRunner:windows');
@@ -69,6 +71,7 @@ const execFileAsync = promisify(execFile);
 export interface CodeRunWinSandboxArgvInput {
   runtimePath: string;
   wrapperPath: string;
+  language?: 'ts' | 'python';
   timeoutMs?: number;
   maxRssMb?: number | null;
 }
@@ -86,7 +89,7 @@ export function buildCodeRunWinSandboxArgv(
       : undefined;
   return buildWinSandboxArgv({
     program: input.runtimePath,
-    args: ['run', input.wrapperPath, 'user.ts'],
+    args: buildRuntimeSpawnArgs(input.wrapperPath, input.language ?? 'ts'),
     // 缺省超时 ⇒ 0（helper 视为不限；由 RPC 层按 opts.timeoutMs 兜底，与其它 runner 同口径）
     timeoutMs: input.timeoutMs ?? 0,
     ...(memMb !== undefined ? { memMb } : {}),
@@ -205,15 +208,26 @@ export async function runCodeRunnerWithWindowsSandbox(
     return null;
   }
 
+  const language = opts.language === 'python' ? 'python' : 'ts';
   let runtimePath = opts.runtimePath;
   if (!runtimePath) {
-    const runtime = resolveBunRuntime();
-    if (!runtime.available || !runtime.path) {
-      return bunRuntimeUnavailableResult(
-        runtime.reason ?? 'Bun runtime unavailable'
-      );
+    if (language === 'python') {
+      const py = await resolvePythonRuntime();
+      if (!py.available || !py.path) {
+        return bunRuntimeUnavailableResult(
+          py.reason ?? 'Python runtime unavailable'
+        );
+      }
+      runtimePath = py.path;
+    } else {
+      const runtime = resolveBunRuntime();
+      if (!runtime.available || !runtime.path) {
+        return bunRuntimeUnavailableResult(
+          runtime.reason ?? 'Bun runtime unavailable'
+        );
+      }
+      runtimePath = runtime.path;
     }
-    runtimePath = runtime.path;
   }
 
   const { runDir, wrapperPath } = await prepareRunDir(opts);
@@ -239,6 +253,7 @@ export async function runCodeRunnerWithWindowsSandbox(
   const argv = buildCodeRunWinSandboxArgv({
     runtimePath,
     wrapperPath,
+    language,
     timeoutMs: opts.timeoutMs,
     maxRssMb: opts.maxRssMb,
   });

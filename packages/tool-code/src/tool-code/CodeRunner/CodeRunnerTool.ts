@@ -53,6 +53,8 @@ import {
   resolvePtcToolNames,
 } from './ptcProtocol';
 import { resolveCodeRunMaxRssMb } from './memoryGuard';
+import { validatePythonPtcCode } from './pythonValidation';
+import { resolvePythonRuntime } from './pythonRuntime';
 import type { CodeRunInput, CodeRunResult } from './types';
 
 const logger = getLogger('tools:CodeRunner:tool');
@@ -352,6 +354,7 @@ export class CodeRunnerTool extends BaseTool<Record<string, unknown>> {
         '\n\nPTC：程序内可用 `await tools.<工具名>(args)` 调用本轮可见工具（同名 wire 名；' +
         '可用工具由本轮工具面固定，未暴露/不可用会返回 UNKNOWN_TOOL / APPROVAL_REQUIRED 等结构化错误）；' +
         '用 `inspect(...values)` 输出摘要（只有 inspect 的内容回传模型）。' +
+        '`language=python`（需 CODE_MODE_PTC_PYTHON）时 `tools.<name>(args)` 为同步调用（不加 await）。' +
         '程序内不能等待审批：需要审批的调用请改用原生工具调用。'
       );
     }
@@ -383,9 +386,10 @@ export class CodeRunnerTool extends BaseTool<Record<string, unknown>> {
     {
       name: 'language',
       type: 'string',
-      description: '语言（默认：ts）',
+      description:
+        '语言（默认：ts；python 为实验性入口，需 CODE_MODE_PTC_PYTHON 开启）',
       required: false,
-      enum: ['ts'],
+      enum: ['ts', 'python'],
       default: 'ts',
     },
     {
@@ -448,12 +452,29 @@ export class CodeRunnerTool extends BaseTool<Record<string, unknown>> {
         error: `code exceeds ${CODE_MAX_BYTES} bytes limit`,
       };
     }
-    if (language && language !== 'ts') {
+    const languageKind: 'ts' | 'python' =
+      language === 'python' ? 'python' : 'ts';
+    if (language && language !== 'ts' && language !== 'python') {
       return {
         failureKind: 'tool_error',
         success: false,
-        error: 'only TypeScript (language=ts) is supported in this version',
+        error: 'language must be ts or python',
       };
+    }
+    if (languageKind === 'python') {
+      if (!feature('CODE_MODE_PTC') || !feature('CODE_MODE_PTC_PYTHON')) {
+        return {
+          failureKind: 'tool_error',
+          success: false,
+          data: {
+            status: 'failed',
+            ok: false,
+            errorCode: 'CODE_RUN_UNAVAILABLE',
+          },
+          error:
+            '[CODE_RUN_UNAVAILABLE] Python PTC is disabled (requires CODE_MODE_PTC + CODE_MODE_PTC_PYTHON)',
+        };
+      }
     }
     if (
       description !== undefined &&
@@ -487,8 +508,11 @@ export class CodeRunnerTool extends BaseTool<Record<string, unknown>> {
         ? PTC_DEFAULT_TIMEOUT_MS
         : CODE_RUNNER_TOOL_DEFAULT_TIMEOUT_MS);
 
-    // 2. 静态校验 → 降级分类
-    const validation = validateCodeRunnerCode(code);
+    // 2. 静态校验 → 降级分类（Python 为 regex 扫描，深扫状态如实记 skipped）
+    const validation =
+      languageKind === 'python'
+        ? validatePythonPtcCode(code)
+        : validateCodeRunnerCode(code);
     if (!validation.ok) {
       const hasForbidden = validation.issues.some(
         (i) =>
@@ -546,6 +570,27 @@ export class CodeRunnerTool extends BaseTool<Record<string, unknown>> {
         sessionId,
         scanStatus: validation.scanStatus,
       });
+    }
+
+    // 2.2 Python 运行时解析（fail-closed：缺失即不消耗轮次/不建子进程）
+    let pythonRuntimePath: string | undefined;
+    let pythonReadPaths: string[] | undefined;
+    if (languageKind === 'python') {
+      const py = await resolvePythonRuntime();
+      if (!py.available || !py.path) {
+        return {
+          failureKind: 'env_unavailable',
+          success: false,
+          data: {
+            status: 'failed',
+            ok: false,
+            errorCode: 'CODE_RUN_UNAVAILABLE',
+          },
+          error: `[CODE_RUN_UNAVAILABLE] ${py.reason ?? 'Python runtime unavailable'}`,
+        };
+      }
+      pythonRuntimePath = py.path;
+      if (py.readPaths) pythonReadPaths = py.readPaths;
     }
 
     // 3. 轮次计数（超限拒绝）；首次调用从事件流重建基线（CM-1 持久化）
@@ -658,10 +703,13 @@ export class CodeRunnerTool extends BaseTool<Record<string, unknown>> {
       sessionId,
       code,
       bridge,
+      language: languageKind,
       timeoutMs,
       maxRssMb: resolveCodeRunMaxRssMb(
         configManager.env('CODE_MODE_MAX_RSS_MB')
       ),
+      ...(pythonRuntimePath ? { runtimePath: pythonRuntimePath } : {}),
+      ...(pythonReadPaths ? { runtimeReadPaths: pythonReadPaths } : {}),
       ...(context.abortController
         ? { signal: context.abortController.signal }
         : {}),

@@ -36,6 +36,7 @@ const PTC_CONTRACT_TEXT = [
   '## PTC（Programmatic Tool Calling）',
   '当 `code_run` 可用时，可在程序内用 `await tools.<工具名>(args)` 调用本轮可见工具（工具名与当前工具定义同名；仅暴露可调用工具）。',
   '使用 `inspect(...values)` 输出摘要；未 `inspect` 的中间结果不会回到上下文。',
+  '`language=python`（需 CODE_MODE_PTC_PYTHON）时 `tools.<name>(args)` 为同步调用（阻塞返回，不加 await）。',
   '程序内不会挂起等待审批：命中审批返回 `APPROVAL_REQUIRED`，请改用原生工具调用发起审批。',
   '`code_run` / `ask_user_question` / `tool_search` 不能在程序内调用（嵌套/交互/发现入口被排除）。',
 ].join('\n');

@@ -1,0 +1,103 @@
+/**
+ * Python PTC 运行时解析（Phase 3，opt-in）。
+ *
+ * - `LIRI_PYTHON_RUNTIME` 显式覆盖（指向不存在 ⇒ fail-closed）；
+ * - 否则按平台候选探测（Windows: python / py；其它: python3 / python）；
+ * - 顺带探测 stdlib 读路径（仅供 Linux Landlock 放行只读目录；其它平台忽略）。
+ */
+
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+
+const execFileAsync = promisify(execFile);
+
+export interface PythonProbeResult {
+  available: boolean;
+  readPaths?: string[];
+}
+
+export interface ResolvePythonRuntimeOptions {
+  env?: NodeJS.ProcessEnv;
+  platform?: NodeJS.Platform;
+  probe?: (candidate: string) => Promise<PythonProbeResult>;
+}
+
+export interface PythonRuntimeResolution {
+  available: boolean;
+  path?: string;
+  source?: 'override' | 'path';
+  reason?: string;
+  readPaths?: string[];
+}
+
+async function defaultProbe(candidate: string): Promise<PythonProbeResult> {
+  try {
+    await execFileAsync(candidate, ['--version'], { timeout: 3000 });
+  } catch {
+    // @ignore-catch — 候选不可用按 unavailable 返回（探测语义）
+    return { available: false };
+  }
+  try {
+    const { stdout } = await execFileAsync(
+      candidate,
+      [
+        '-c',
+        'import sys; print("\\n".join(p for p in [sys.prefix, sys.base_prefix, sys.exec_prefix, *sys.path] if p))',
+      ],
+      { timeout: 3000 }
+    );
+    const readPaths = stdout
+      .split(/\r?\n/)
+      .map((p) => p.trim())
+      .filter((p) => p.length > 0);
+    return { available: true, readPaths: [...new Set(readPaths)] };
+  } catch {
+    // @ignore-catch — 读路径探测失败不阻断运行（仅 Linux 只读放行会少几项）
+    return { available: true };
+  }
+}
+
+export async function resolvePythonRuntime(
+  options: ResolvePythonRuntimeOptions = {}
+): Promise<PythonRuntimeResolution> {
+  const env = options.env ?? process.env;
+  const platform = options.platform ?? process.platform;
+  const probe = options.probe ?? defaultProbe;
+
+  const override = env.LIRI_PYTHON_RUNTIME?.trim();
+  if (override) {
+    const res = await probe(override);
+    if (res.available) {
+      return {
+        available: true,
+        path: override,
+        source: 'override',
+        ...(res.readPaths ? { readPaths: res.readPaths } : {}),
+      };
+    }
+    return {
+      available: false,
+      reason: `LIRI_PYTHON_RUNTIME 指向的 Python 不可用：${override}`,
+    };
+  }
+
+  const candidates =
+    platform === 'win32' ? ['python', 'py'] : ['python3', 'python'];
+  for (const candidate of candidates) {
+    const res = await probe(candidate);
+    if (res.available) {
+      return {
+        available: true,
+        path: candidate,
+        source: 'path',
+        ...(res.readPaths ? { readPaths: res.readPaths } : {}),
+      };
+    }
+  }
+  return {
+    available: false,
+    reason:
+      `未找到可用的 Python 运行时（已尝试 ${candidates.join(', ')}）。` +
+      '请安装 Python 3 或设置 LIRI_PYTHON_RUNTIME。',
+  };
+}

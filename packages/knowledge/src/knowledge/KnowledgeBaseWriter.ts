@@ -27,12 +27,16 @@
  */
 
 import { join } from 'path';
-import { writeFile, mkdir, readFile } from 'fs/promises';
+import { mkdir, readFile } from 'fs/promises';
+import { writeFileAtomic } from '@openliri/infra/utils/atomicFileWrite';
 import { existsSync } from 'fs';
 
 import { Logger, getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
-import { resolvePyappHome } from '@openliri/infra/environment';
+import {
+  isPathWithin,
+  resolveKnowledgeDir,
+} from '@openliri/infra/environment';
 import { sanitizeFileName as sanitizeFileNameBase } from '@openliri/service/services/file/fileNaming';
 import type { EventBus } from '@openliri/kernel';
 import { KnowledgeDedupStrategy } from './KnowledgeDedupStrategy';
@@ -57,6 +61,10 @@ export class KnowledgeBaseWriter {
   private logger: Logger;
   private eventBus?: EventBus;
   private dedup?: KnowledgeDedupStrategy;
+  /** 默认去重索引是否已按当前 baseDir 懒加载 */
+  private dedupIndexLoaded = false;
+  /** 自定义 dedup 由调用方负责加载索引，Writer 不覆盖 */
+  private autoLoadDedupIndex = true;
   /** 每个文档保留的最大快照数 */
   private maxSnapshots: number;
 
@@ -65,20 +73,56 @@ export class KnowledgeBaseWriter {
     eventBus?: EventBus,
     maxSnapshots: number = 10
   ) {
-    this.baseDir = baseDir || join(resolvePyappHome(), 'knowledge');
+    this.baseDir = baseDir || resolveKnowledgeDir();
     this.logger = getLogger('knowledge:writer');
     this.eventBus = eventBus;
     this.maxSnapshots = maxSnapshots;
+    // 默认接入精确内容去重（K17 回潮项：之前仅作为可选策略从未被调用）
+    this.dedup = new KnowledgeDedupStrategy(this.baseDir);
   }
 
   /** 设置去重策略（可选） */
   setDedup(dedup: KnowledgeDedupStrategy): void {
     this.dedup = dedup;
+    this.autoLoadDedupIndex = false;
+    this.dedupIndexLoaded = false;
+  }
+
+  /** 懒加载 baseDir 顶层文档到去重索引（排除状态/快照文件） */
+  private async ensureDedupIndexLoaded(): Promise<void> {
+    if (!this.dedup || !this.autoLoadDedupIndex || this.dedupIndexLoaded) {
+      return;
+    }
+    try {
+      const { readdir } = await import('fs/promises');
+      const entries = await readdir(this.baseDir, { withFileTypes: true });
+      const docs = entries
+        .filter((e) => e.isFile() && e.name.endsWith('.md'))
+        .map((e) => ({
+          title: e.name.replace(/\.md$/i, ''),
+          filePath: e.name,
+        }));
+      await this.dedup.loadIndex(docs);
+    } catch (err) {
+      this.logger.warning('加载去重索引失败，跳过本次去重', {
+        baseDir: this.baseDir,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+    this.dedupIndexLoaded = true;
+  }
+
+  /**
+   * 目标文档路径（与 writeEntry 同一规范化口径）。
+   * 供覆盖判断等调用方复用，避免各自清洗文件名导致审批判断与真实写入不一致。
+   */
+  resolveEntryPath(title: string): string {
+    return join(this.baseDir, `${this.sanitizeFileName(title)}.md`);
   }
 
   async writeEntry(entry: KnowledgeBaseEntry): Promise<WriteResult> {
     const fileName = this.sanitizeFileName(entry.title) + '.md';
-    const filePath = join(this.baseDir, fileName);
+    const filePath = this.resolveEntryPath(entry.title);
 
     try {
       await this.ensureDir();
@@ -99,6 +143,7 @@ export class KnowledgeBaseWriter {
 
       // 去重检查：写入新文件时检测是否与已有文档重复
       if (!exists && this.dedup) {
+        await this.ensureDedupIndexLoaded();
         const dedupResult = await this.dedup.check(entry.title, entry.content);
         if (dedupResult.isDuplicate) {
           return {
@@ -128,12 +173,16 @@ export class KnowledgeBaseWriter {
         // 更新前创建快照
         await this.createSnapshot(fileName, existing);
 
-        await writeFile(filePath, fullContent, 'utf-8');
+        await writeFileAtomic(filePath, fullContent);
         action = 'updated';
       } else {
-        await writeFile(filePath, fullContent, 'utf-8');
+        await writeFileAtomic(filePath, fullContent);
         action = 'created';
       }
+
+      // 注册最新内容到去重索引（更新时先移除旧 hash）
+      this.dedup?.remove(fileName);
+      this.dedup?.register(entry.title, fileName, fullContent);
 
       // 广播知识变更事件，触发索引联动
       this.eventBus?.publish('knowledge:changed', {
@@ -179,7 +228,11 @@ export class KnowledgeBaseWriter {
         .filter((e) => e.startsWith('snapshot_') && e.endsWith('.md'))
         .sort()
         .reverse(); // 最新在前
-    } catch (_err) {
+    } catch (err) {
+      this.logger.warning('快照列表读取失败，返回空列表', {
+        title,
+        error: err instanceof Error ? err.message : String(err),
+      });
       return [];
     }
   }
@@ -191,8 +244,23 @@ export class KnowledgeBaseWriter {
     title: string,
     snapshotFileName: string
   ): Promise<string | null> {
+    // 快照名只允许 listSnapshots 产出的单段安全文件名，禁止 ../ 或分隔符
+    if (!/^snapshot_[A-Za-z0-9._-]+\.md$/.test(snapshotFileName)) {
+      this.logger.warning('快照名非法，拒绝恢复', {
+        title,
+        snapshotFileName,
+      });
+      return null;
+    }
     const snapDir = this.getSnapshotDir(title);
     const snapPath = join(snapDir, snapshotFileName);
+    if (!isPathWithin(snapDir, snapPath)) {
+      this.logger.warning('快照路径越界，拒绝恢复', {
+        title,
+        snapshotFileName,
+      });
+      return null;
+    }
     if (!existsSync(snapPath)) return null;
 
     try {
@@ -206,7 +274,7 @@ export class KnowledgeBaseWriter {
         await this.createSnapshot(fileName, current);
       }
 
-      await writeFile(filePath, content, 'utf-8');
+      await writeFileAtomic(filePath, content);
 
       this.eventBus?.publish('knowledge:changed', {
         action: 'created',
@@ -214,7 +282,12 @@ export class KnowledgeBaseWriter {
       });
 
       return content;
-    } catch (_err) {
+    } catch (err) {
+      this.logger.warning('快照恢复失败', {
+        title,
+        snapshotFileName,
+        error: err instanceof Error ? err.message : String(err),
+      });
       return null;
     }
   }
@@ -235,7 +308,7 @@ export class KnowledgeBaseWriter {
 
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
     const snapFile = join(snapDir, `snapshot_${timestamp}.md`);
-    await writeFile(snapFile, content, 'utf-8');
+    await writeFileAtomic(snapFile, content);
 
     // 清理超出上限的旧快照
     try {
@@ -249,8 +322,12 @@ export class KnowledgeBaseWriter {
           await unlink(join(snapDir, oldest));
         }
       }
-    } catch (_err) {
-      // 清理失败不影响主流程
+    } catch (err) {
+      // 清理失败不影响主流程，但需留痕便于排查快照堆积
+      this.logger.warning('旧快照清理失败', {
+        snapDir,
+        error: err instanceof Error ? err.message : String(err),
+      });
     }
   }
 

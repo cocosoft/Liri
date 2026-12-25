@@ -8,11 +8,13 @@
  *   3. 提供快速查询接口，避免重复读取文件
  *   4. 通过 mtime 检测自动失效重建
  */
-import { readdir, readFile, writeFile, mkdir, stat } from 'fs/promises';
+import { readdir, readFile, mkdir, stat } from 'fs/promises';
+import { writeFileAtomic } from '@openliri/infra/utils/atomicFileWrite';
 import { join, relative } from 'path';
 import { existsSync } from 'fs';
 import { getLogger } from '@openliri/infra/monitoring';
-import { resolvePyappHome } from '@openliri/infra/environment';
+import { resolveKnowledgeDir } from '@openliri/infra/environment';
+import { parseKnowledgeFrontmatter, parseTags } from './frontmatter';
 
 const logger = getLogger('knowledge:knowledgeDigestService');
 
@@ -60,7 +62,7 @@ export class KnowledgeDigestService {
   private cached: DigestCache | null = null;
 
   constructor() {
-    this.knowledgeRoot = join(resolvePyappHome(), 'knowledge');
+    this.knowledgeRoot = resolveKnowledgeDir();
     this.cacheDir = join(this.knowledgeRoot, '.knowledge-cache');
     this.cachePath = join(this.cacheDir, DIGEST_FILENAME);
   }
@@ -176,7 +178,11 @@ export class KnowledgeDigestService {
       let entries;
       try {
         entries = await readdir(dir, { withFileTypes: true });
-      } catch {
+      } catch (err) {
+        logger.warn('摘要服务目录读取失败，跳过', {
+          dir,
+          error: err instanceof Error ? err.message : String(err),
+        });
         return;
       }
       for (const entry of entries) {
@@ -203,7 +209,7 @@ export class KnowledgeDigestService {
       const content = await readFile(filePath, 'utf-8');
       const stats = await stat(filePath);
 
-      const { frontmatter, body } = this.parseFrontmatter(content);
+      const { frontmatter, body } = parseKnowledgeFrontmatter(content);
       const wordCount = body.split(/\s+/).filter(Boolean).length;
       const lineCount = body.split('\n').length;
 
@@ -212,77 +218,19 @@ export class KnowledgeDigestService {
         title: frontmatter.title || relPath.replace(/\.md$/, ''),
         summary:
           frontmatter.summary || body.slice(0, 200).replace(/\n/g, ' ') + '...',
-        tags: this.parseTags(frontmatter),
+        tags: frontmatter.tags ? parseTags(frontmatter.tags) : [],
         category: frontmatter.category || '知识库',
         wordCount,
         lastModified: stats.mtime.toISOString(),
         lineCount,
       };
-    } catch {
+    } catch (err) {
+      logger.warn('单文件摘要提取失败，跳过', {
+        filePath,
+        error: err instanceof Error ? err.message : String(err),
+      });
       return null;
     }
-  }
-
-  /**
-   * 解析 Markdown frontmatter
-   */
-  private parseFrontmatter(content: string): {
-    frontmatter: Record<string, string>;
-    body: string;
-  } {
-    const frontmatter: Record<string, string> = {};
-    let body = content;
-
-    if (content.startsWith('---')) {
-      const endIndex = content.indexOf('---', 3);
-      if (endIndex !== -1) {
-        const fmText = content.slice(3, endIndex).trim();
-        body = content.slice(endIndex + 3).trim();
-        for (const line of fmText.split('\n')) {
-          const colonIndex = line.indexOf(':');
-          if (colonIndex !== -1) {
-            const key = line.slice(0, colonIndex).trim();
-            const value = line.slice(colonIndex + 1).trim();
-            frontmatter[key] = value;
-          }
-        }
-      }
-    }
-
-    return { frontmatter, body };
-  }
-
-  /**
-   * 解析 tags 字段（支持 YAML 数组格式）
-   */
-  private parseTags(frontmatter: Record<string, string>): string[] {
-    const tagsRaw = frontmatter.tags || '';
-    if (!tagsRaw) return [];
-
-    const trimmed = tagsRaw.trim();
-
-    if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
-      try {
-        return JSON.parse(trimmed);
-      } catch {
-        return trimmed
-          .slice(1, -1)
-          .split(',')
-          .map((t) => t.trim().replace(/^['"]|['"]$/g, ''));
-      }
-    }
-
-    if (trimmed.startsWith('-')) {
-      return trimmed
-        .split('\n')
-        .map((t) => t.replace(/^\s*-\s*/, '').trim())
-        .filter(Boolean);
-    }
-
-    return trimmed
-      .split(',')
-      .map((t) => t.trim())
-      .filter(Boolean);
   }
 
   /**
@@ -315,7 +263,7 @@ export class KnowledgeDigestService {
    */
   private async persistDigest(cache: DigestCache): Promise<void> {
     await mkdir(this.cacheDir, { recursive: true });
-    await writeFile(this.cachePath, JSON.stringify(cache, null, 2), 'utf-8');
+    await writeFileAtomic(this.cachePath, JSON.stringify(cache, null, 2));
   }
 }
 

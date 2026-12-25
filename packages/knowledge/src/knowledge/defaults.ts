@@ -39,3 +39,18 @@ export const DIGEST_REVERIFY_INTERVAL_MS = 24 * 3600_000;
  * 并发度只影响句柄/线程瞬时占用；32 在本机实测已到拐点（再高收益 < 1ms）。
  */
 export const RAW_STAT_CONCURRENCY = 32;
+
+/** 知识库单次 LLM 调用默认超时（ms）；可用 env KNOWLEDGE_LLM_TIMEOUT_MS 覆盖 */
+export const KNOWLEDGE_LLM_CALL_TIMEOUT_MS = 120_000;
+
+/** 指标文件保留期（30 天）：超过后轮转为 .1，避免 metrics.jsonl 无界增长 */
+export const KNOWLEDGE_METRICS_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** 指标文件单文件容量上限（10 MiB）：超过后轮转 */
+export const KNOWLEDGE_METRICS_MAX_BYTES = 10 * 1024 * 1024;
+
+/** 搜索缓存 TTL（毫秒） */
+export const KNOWLEDGE_SEARCH_CACHE_TTL_MS = 60_000;
+
+/** 搜索缓存最大条目数 */
+export const KNOWLEDGE_SEARCH_CACHE_MAX_SIZE = 500;

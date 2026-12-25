@@ -1027,10 +1027,10 @@ async function startDeferredPrefetches(): Promise<void> {
           // knowledgeRouter（读取/enrichContext），替代已 @deprecated 的 SemanticStore
           // 单独注入——补齐 vectorStore 新接口调用链并消除"写/读双实例各持内存副本"
           const indexDir = resolveDataSubDir('semantic-index');
-          const vectorStore = createVectorStore(indexDir, {
-            provider: 'local',
-            model: 'nomic-embed-text',
-          });
+          // 索引身份取 EmbeddingManager 实际解析结果（模型来自 DB 任务分工，禁止硬编码）
+          await globalEmbeddingManager.initialize();
+          const embeddingIdentity = globalEmbeddingManager.getIdentity();
+          const vectorStore = createVectorStore(indexDir, embeddingIdentity);
 
           // 初始化语义索引增量更新器（监听 knowledge:changed 事件）
           // KB-SEM（2026-08-27）：传入知识库根目录，updater 归一化路径与 builder 一致
@@ -1052,11 +1052,10 @@ async function startDeferredPrefetches(): Promise<void> {
           // 使用共享单例 knowledgeRouter，确保 KnowledgeDeleteTool 等模块可共享索引
           const { knowledgeRouter } =
             await import('@openliri/knowledge/KnowledgeRouter.js');
-          knowledgeRouter['providers'] = [
-            fileDocsProvider,
-            knowledgeDocsProvider,
-          ];
-          knowledgeRouter['vectorStore'] = vectorStore;
+          knowledgeRouter.configure({
+            providers: [fileDocsProvider, knowledgeDocsProvider],
+            vectorStore,
+          });
 
           // 注入 KnowledgeGraph 用于 GraphRAG 增强
           try {
@@ -1067,8 +1066,10 @@ async function startDeferredPrefetches(): Promise<void> {
               await import('@openliri/knowledge/graph/ScopedKnowledgeGraph.js');
             const graph = new ScopedKnowledgeGraph();
             await graph.init();
-            knowledgeRouter['knowledgeGraph'] =
-              graph as unknown as import('@openliri/knowledge/graph/KnowledgeGraph.js').KnowledgeGraph;
+            knowledgeRouter.configure({
+              knowledgeGraph:
+                graph as unknown as import('@openliri/knowledge/graph/KnowledgeGraph.js').KnowledgeGraph,
+            });
             logger.info('KnowledgeGraph 已注入 KnowledgeRouter');
           } catch (graphErr) {
             // GraphRAG 初始化失败不阻塞搜索
@@ -1087,9 +1088,7 @@ async function startDeferredPrefetches(): Promise<void> {
             globalEventBus.subscribe('knowledge:changed', (event: unknown) => {
               const evt = event as { action: string; filePath: string };
               if (evt.action === 'deleted') {
-                (knowledgeRouter['removeFromIndex'] as (fp: string) => void)?.(
-                  evt.filePath
-                );
+                knowledgeRouter.removeFromIndex(evt.filePath);
               } else if (evt.action === 'created' || evt.action === 'updated') {
                 // 新增/更新：去抖后单次全量重建倒排索引（保守方案确保一致性）。
                 // 编译入库（KnowledgeCompiler）发布 updated 事件后，新文档可被搜索立即命中。
@@ -1122,9 +1121,7 @@ async function startDeferredPrefetches(): Promise<void> {
           // 延迟获取 KnowledgeRouter 中的 KnowledgeGraph（异步初始化可能尚未完成）
           const { knowledgeRouter: kr } =
             await import('@openliri/knowledge/KnowledgeRouter.js');
-          const graph = kr['knowledgeGraph'] as
-            | import('@openliri/knowledge/graph/KnowledgeGraph').KnowledgeGraph
-            | undefined;
+          const graph = kr.getKnowledgeGraph();
 
           if (!graph) {
             logger.info('KnowledgeGraph 未可用，跳过孤儿边清理注册');

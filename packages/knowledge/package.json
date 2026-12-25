@@ -9,9 +9,625 @@
       "types": "./src/knowledge/index.ts",
       "import": "./src/knowledge/index.ts"
     },
-    "./*": {
-      "types": "./src/knowledge/*.ts",
-      "import": "./src/knowledge/*.ts"
+    "./AutoRagService": {
+      "types": "./src/knowledge/AutoRagService.ts",
+      "import": "./src/knowledge/AutoRagService.ts"
+    },
+    "./AutoRagService.js": {
+      "types": "./src/knowledge/AutoRagService.ts",
+      "import": "./src/knowledge/AutoRagService.ts"
+    },
+    "./compileLock": {
+      "types": "./src/knowledge/compileLock.ts",
+      "import": "./src/knowledge/compileLock.ts"
+    },
+    "./compileLock.js": {
+      "types": "./src/knowledge/compileLock.ts",
+      "import": "./src/knowledge/compileLock.ts"
+    },
+    "./compilePolicy": {
+      "types": "./src/knowledge/compilePolicy.ts",
+      "import": "./src/knowledge/compilePolicy.ts"
+    },
+    "./compilePolicy.js": {
+      "types": "./src/knowledge/compilePolicy.ts",
+      "import": "./src/knowledge/compilePolicy.ts"
+    },
+    "./CompileProgressTracker": {
+      "types": "./src/knowledge/CompileProgressTracker.ts",
+      "import": "./src/knowledge/CompileProgressTracker.ts"
+    },
+    "./CompileProgressTracker.js": {
+      "types": "./src/knowledge/CompileProgressTracker.ts",
+      "import": "./src/knowledge/CompileProgressTracker.ts"
+    },
+    "./compileState": {
+      "types": "./src/knowledge/compileState.ts",
+      "import": "./src/knowledge/compileState.ts"
+    },
+    "./compileState.js": {
+      "types": "./src/knowledge/compileState.ts",
+      "import": "./src/knowledge/compileState.ts"
+    },
+    "./datasource/DataSourceConnector": {
+      "types": "./src/knowledge/datasource/DataSourceConnector.ts",
+      "import": "./src/knowledge/datasource/DataSourceConnector.ts"
+    },
+    "./datasource/DataSourceConnector.js": {
+      "types": "./src/knowledge/datasource/DataSourceConnector.ts",
+      "import": "./src/knowledge/datasource/DataSourceConnector.ts"
+    },
+    "./datasource/RSSConnector": {
+      "types": "./src/knowledge/datasource/RSSConnector.ts",
+      "import": "./src/knowledge/datasource/RSSConnector.ts"
+    },
+    "./datasource/RSSConnector.js": {
+      "types": "./src/knowledge/datasource/RSSConnector.ts",
+      "import": "./src/knowledge/datasource/RSSConnector.ts"
+    },
+    "./defaults": {
+      "types": "./src/knowledge/defaults.ts",
+      "import": "./src/knowledge/defaults.ts"
+    },
+    "./defaults.js": {
+      "types": "./src/knowledge/defaults.ts",
+      "import": "./src/knowledge/defaults.ts"
+    },
+    "./domain/DomainManager": {
+      "types": "./src/knowledge/domain/DomainManager.ts",
+      "import": "./src/knowledge/domain/DomainManager.ts"
+    },
+    "./domain/DomainManager.js": {
+      "types": "./src/knowledge/domain/DomainManager.ts",
+      "import": "./src/knowledge/domain/DomainManager.ts"
+    },
+    "./domain/index": {
+      "types": "./src/knowledge/domain/index.ts",
+      "import": "./src/knowledge/domain/index.ts"
+    },
+    "./domain/index.js": {
+      "types": "./src/knowledge/domain/index.ts",
+      "import": "./src/knowledge/domain/index.ts"
+    },
+    "./domain": {
+      "types": "./src/knowledge/domain/index.ts",
+      "import": "./src/knowledge/domain/index.ts"
+    },
+    "./evidence/EvidenceLocator": {
+      "types": "./src/knowledge/evidence/EvidenceLocator.ts",
+      "import": "./src/knowledge/evidence/EvidenceLocator.ts"
+    },
+    "./evidence/EvidenceLocator.js": {
+      "types": "./src/knowledge/evidence/EvidenceLocator.ts",
+      "import": "./src/knowledge/evidence/EvidenceLocator.ts"
+    },
+    "./faq/FAQService": {
+      "types": "./src/knowledge/faq/FAQService.ts",
+      "import": "./src/knowledge/faq/FAQService.ts"
+    },
+    "./faq/FAQService.js": {
+      "types": "./src/knowledge/faq/FAQService.ts",
+      "import": "./src/knowledge/faq/FAQService.ts"
+    },
+    "./faq/types": {
+      "types": "./src/knowledge/faq/types.ts",
+      "import": "./src/knowledge/faq/types.ts"
+    },
+    "./faq/types.js": {
+      "types": "./src/knowledge/faq/types.ts",
+      "import": "./src/knowledge/faq/types.ts"
+    },
+    "./frontmatter": {
+      "types": "./src/knowledge/frontmatter.ts",
+      "import": "./src/knowledge/frontmatter.ts"
+    },
+    "./frontmatter.js": {
+      "types": "./src/knowledge/frontmatter.ts",
+      "import": "./src/knowledge/frontmatter.ts"
+    },
+    "./generatedPagePath": {
+      "types": "./src/knowledge/generatedPagePath.ts",
+      "import": "./src/knowledge/generatedPagePath.ts"
+    },
+    "./generatedPagePath.js": {
+      "types": "./src/knowledge/generatedPagePath.ts",
+      "import": "./src/knowledge/generatedPagePath.ts"
+    },
+    "./graph/GraphExtractor": {
+      "types": "./src/knowledge/graph/GraphExtractor.ts",
+      "import": "./src/knowledge/graph/GraphExtractor.ts"
+    },
+    "./graph/GraphExtractor.js": {
+      "types": "./src/knowledge/graph/GraphExtractor.ts",
+      "import": "./src/knowledge/graph/GraphExtractor.ts"
+    },
+    "./graph/KnowledgeGraph": {
+      "types": "./src/knowledge/graph/KnowledgeGraph.ts",
+      "import": "./src/knowledge/graph/KnowledgeGraph.ts"
+    },
+    "./graph/KnowledgeGraph.js": {
+      "types": "./src/knowledge/graph/KnowledgeGraph.ts",
+      "import": "./src/knowledge/graph/KnowledgeGraph.ts"
+    },
+    "./graph/ontology": {
+      "types": "./src/knowledge/graph/ontology.ts",
+      "import": "./src/knowledge/graph/ontology.ts"
+    },
+    "./graph/ontology.js": {
+      "types": "./src/knowledge/graph/ontology.ts",
+      "import": "./src/knowledge/graph/ontology.ts"
+    },
+    "./graph/ScopedKnowledgeGraph": {
+      "types": "./src/knowledge/graph/ScopedKnowledgeGraph.ts",
+      "import": "./src/knowledge/graph/ScopedKnowledgeGraph.ts"
+    },
+    "./graph/ScopedKnowledgeGraph.js": {
+      "types": "./src/knowledge/graph/ScopedKnowledgeGraph.ts",
+      "import": "./src/knowledge/graph/ScopedKnowledgeGraph.ts"
+    },
+    "./index": {
+      "types": "./src/knowledge/index.ts",
+      "import": "./src/knowledge/index.ts"
+    },
+    "./index.js": {
+      "types": "./src/knowledge/index.ts",
+      "import": "./src/knowledge/index.ts"
+    },
+    "./IndexManager": {
+      "types": "./src/knowledge/IndexManager.ts",
+      "import": "./src/knowledge/IndexManager.ts"
+    },
+    "./IndexManager.js": {
+      "types": "./src/knowledge/IndexManager.ts",
+      "import": "./src/knowledge/IndexManager.ts"
+    },
+    "./ingestion/extractors/PdfExtractor": {
+      "types": "./src/knowledge/ingestion/extractors/PdfExtractor.ts",
+      "import": "./src/knowledge/ingestion/extractors/PdfExtractor.ts"
+    },
+    "./ingestion/extractors/PdfExtractor.js": {
+      "types": "./src/knowledge/ingestion/extractors/PdfExtractor.ts",
+      "import": "./src/knowledge/ingestion/extractors/PdfExtractor.ts"
+    },
+    "./ingestion/extractors/PdfOcrExtractor": {
+      "types": "./src/knowledge/ingestion/extractors/PdfOcrExtractor.ts",
+      "import": "./src/knowledge/ingestion/extractors/PdfOcrExtractor.ts"
+    },
+    "./ingestion/extractors/PdfOcrExtractor.js": {
+      "types": "./src/knowledge/ingestion/extractors/PdfOcrExtractor.ts",
+      "import": "./src/knowledge/ingestion/extractors/PdfOcrExtractor.ts"
+    },
+    "./ingestion/extractors/TextExtractor": {
+      "types": "./src/knowledge/ingestion/extractors/TextExtractor.ts",
+      "import": "./src/knowledge/ingestion/extractors/TextExtractor.ts"
+    },
+    "./ingestion/extractors/TextExtractor.js": {
+      "types": "./src/knowledge/ingestion/extractors/TextExtractor.ts",
+      "import": "./src/knowledge/ingestion/extractors/TextExtractor.ts"
+    },
+    "./ingestion/FileIngestionService": {
+      "types": "./src/knowledge/ingestion/FileIngestionService.ts",
+      "import": "./src/knowledge/ingestion/FileIngestionService.ts"
+    },
+    "./ingestion/FileIngestionService.js": {
+      "types": "./src/knowledge/ingestion/FileIngestionService.ts",
+      "import": "./src/knowledge/ingestion/FileIngestionService.ts"
+    },
+    "./KnowledgeAuditLogger": {
+      "types": "./src/knowledge/KnowledgeAuditLogger.ts",
+      "import": "./src/knowledge/KnowledgeAuditLogger.ts"
+    },
+    "./KnowledgeAuditLogger.js": {
+      "types": "./src/knowledge/KnowledgeAuditLogger.ts",
+      "import": "./src/knowledge/KnowledgeAuditLogger.ts"
+    },
+    "./KnowledgeBaseRegistry": {
+      "types": "./src/knowledge/KnowledgeBaseRegistry.ts",
+      "import": "./src/knowledge/KnowledgeBaseRegistry.ts"
+    },
+    "./KnowledgeBaseRegistry.js": {
+      "types": "./src/knowledge/KnowledgeBaseRegistry.ts",
+      "import": "./src/knowledge/KnowledgeBaseRegistry.ts"
+    },
+    "./KnowledgeBaseWriter": {
+      "types": "./src/knowledge/KnowledgeBaseWriter.ts",
+      "import": "./src/knowledge/KnowledgeBaseWriter.ts"
+    },
+    "./KnowledgeBaseWriter.js": {
+      "types": "./src/knowledge/KnowledgeBaseWriter.ts",
+      "import": "./src/knowledge/KnowledgeBaseWriter.ts"
+    },
+    "./KnowledgeCompiler": {
+      "types": "./src/knowledge/KnowledgeCompiler.ts",
+      "import": "./src/knowledge/KnowledgeCompiler.ts"
+    },
+    "./KnowledgeCompiler.js": {
+      "types": "./src/knowledge/KnowledgeCompiler.ts",
+      "import": "./src/knowledge/KnowledgeCompiler.ts"
+    },
+    "./KnowledgeCompileScheduler": {
+      "types": "./src/knowledge/KnowledgeCompileScheduler.ts",
+      "import": "./src/knowledge/KnowledgeCompileScheduler.ts"
+    },
+    "./KnowledgeCompileScheduler.js": {
+      "types": "./src/knowledge/KnowledgeCompileScheduler.ts",
+      "import": "./src/knowledge/KnowledgeCompileScheduler.ts"
+    },
+    "./KnowledgeConfig": {
+      "types": "./src/knowledge/KnowledgeConfig.ts",
+      "import": "./src/knowledge/KnowledgeConfig.ts"
+    },
+    "./KnowledgeConfig.js": {
+      "types": "./src/knowledge/KnowledgeConfig.ts",
+      "import": "./src/knowledge/KnowledgeConfig.ts"
+    },
+    "./KnowledgeDedupStrategy": {
+      "types": "./src/knowledge/KnowledgeDedupStrategy.ts",
+      "import": "./src/knowledge/KnowledgeDedupStrategy.ts"
+    },
+    "./KnowledgeDedupStrategy.js": {
+      "types": "./src/knowledge/KnowledgeDedupStrategy.ts",
+      "import": "./src/knowledge/KnowledgeDedupStrategy.ts"
+    },
+    "./KnowledgeDigestInjector": {
+      "types": "./src/knowledge/KnowledgeDigestInjector.ts",
+      "import": "./src/knowledge/KnowledgeDigestInjector.ts"
+    },
+    "./KnowledgeDigestInjector.js": {
+      "types": "./src/knowledge/KnowledgeDigestInjector.ts",
+      "import": "./src/knowledge/KnowledgeDigestInjector.ts"
+    },
+    "./KnowledgeDigestService": {
+      "types": "./src/knowledge/KnowledgeDigestService.ts",
+      "import": "./src/knowledge/KnowledgeDigestService.ts"
+    },
+    "./KnowledgeDigestService.js": {
+      "types": "./src/knowledge/KnowledgeDigestService.ts",
+      "import": "./src/knowledge/KnowledgeDigestService.ts"
+    },
+    "./KnowledgeLinter": {
+      "types": "./src/knowledge/KnowledgeLinter.ts",
+      "import": "./src/knowledge/KnowledgeLinter.ts"
+    },
+    "./KnowledgeLinter.js": {
+      "types": "./src/knowledge/KnowledgeLinter.ts",
+      "import": "./src/knowledge/KnowledgeLinter.ts"
+    },
+    "./KnowledgeLLMBudget": {
+      "types": "./src/knowledge/KnowledgeLLMBudget.ts",
+      "import": "./src/knowledge/KnowledgeLLMBudget.ts"
+    },
+    "./KnowledgeLLMBudget.js": {
+      "types": "./src/knowledge/KnowledgeLLMBudget.ts",
+      "import": "./src/knowledge/KnowledgeLLMBudget.ts"
+    },
+    "./KnowledgeMigration": {
+      "types": "./src/knowledge/KnowledgeMigration.ts",
+      "import": "./src/knowledge/KnowledgeMigration.ts"
+    },
+    "./KnowledgeMigration.js": {
+      "types": "./src/knowledge/KnowledgeMigration.ts",
+      "import": "./src/knowledge/KnowledgeMigration.ts"
+    },
+    "./KnowledgeMonitor": {
+      "types": "./src/knowledge/KnowledgeMonitor.ts",
+      "import": "./src/knowledge/KnowledgeMonitor.ts"
+    },
+    "./KnowledgeMonitor.js": {
+      "types": "./src/knowledge/KnowledgeMonitor.ts",
+      "import": "./src/knowledge/KnowledgeMonitor.ts"
+    },
+    "./KnowledgeRouter": {
+      "types": "./src/knowledge/KnowledgeRouter.ts",
+      "import": "./src/knowledge/KnowledgeRouter.ts"
+    },
+    "./KnowledgeRouter.js": {
+      "types": "./src/knowledge/KnowledgeRouter.ts",
+      "import": "./src/knowledge/KnowledgeRouter.ts"
+    },
+    "./KnowledgeSchemaMigration": {
+      "types": "./src/knowledge/KnowledgeSchemaMigration.ts",
+      "import": "./src/knowledge/KnowledgeSchemaMigration.ts"
+    },
+    "./KnowledgeSchemaMigration.js": {
+      "types": "./src/knowledge/KnowledgeSchemaMigration.ts",
+      "import": "./src/knowledge/KnowledgeSchemaMigration.ts"
+    },
+    "./KnowledgeSummarizer": {
+      "types": "./src/knowledge/KnowledgeSummarizer.ts",
+      "import": "./src/knowledge/KnowledgeSummarizer.ts"
+    },
+    "./KnowledgeSummarizer.js": {
+      "types": "./src/knowledge/KnowledgeSummarizer.ts",
+      "import": "./src/knowledge/KnowledgeSummarizer.ts"
+    },
+    "./lineage/contentFingerprint": {
+      "types": "./src/knowledge/lineage/contentFingerprint.ts",
+      "import": "./src/knowledge/lineage/contentFingerprint.ts"
+    },
+    "./lineage/contentFingerprint.js": {
+      "types": "./src/knowledge/lineage/contentFingerprint.ts",
+      "import": "./src/knowledge/lineage/contentFingerprint.ts"
+    },
+    "./lineage/LineageStore": {
+      "types": "./src/knowledge/lineage/LineageStore.ts",
+      "import": "./src/knowledge/lineage/LineageStore.ts"
+    },
+    "./lineage/LineageStore.js": {
+      "types": "./src/knowledge/lineage/LineageStore.ts",
+      "import": "./src/knowledge/lineage/LineageStore.ts"
+    },
+    "./lint/WikiLinter": {
+      "types": "./src/knowledge/lint/WikiLinter.ts",
+      "import": "./src/knowledge/lint/WikiLinter.ts"
+    },
+    "./lint/WikiLinter.js": {
+      "types": "./src/knowledge/lint/WikiLinter.ts",
+      "import": "./src/knowledge/lint/WikiLinter.ts"
+    },
+    "./llmCall": {
+      "types": "./src/knowledge/llmCall.ts",
+      "import": "./src/knowledge/llmCall.ts"
+    },
+    "./llmCall.js": {
+      "types": "./src/knowledge/llmCall.ts",
+      "import": "./src/knowledge/llmCall.ts"
+    },
+    "./llmJson": {
+      "types": "./src/knowledge/llmJson.ts",
+      "import": "./src/knowledge/llmJson.ts"
+    },
+    "./llmJson.js": {
+      "types": "./src/knowledge/llmJson.ts",
+      "import": "./src/knowledge/llmJson.ts"
+    },
+    "./MigrationService": {
+      "types": "./src/knowledge/MigrationService.ts",
+      "import": "./src/knowledge/MigrationService.ts"
+    },
+    "./MigrationService.js": {
+      "types": "./src/knowledge/MigrationService.ts",
+      "import": "./src/knowledge/MigrationService.ts"
+    },
+    "./record/RecordExtractor": {
+      "types": "./src/knowledge/record/RecordExtractor.ts",
+      "import": "./src/knowledge/record/RecordExtractor.ts"
+    },
+    "./record/RecordExtractor.js": {
+      "types": "./src/knowledge/record/RecordExtractor.ts",
+      "import": "./src/knowledge/record/RecordExtractor.ts"
+    },
+    "./record/RecordStore": {
+      "types": "./src/knowledge/record/RecordStore.ts",
+      "import": "./src/knowledge/record/RecordStore.ts"
+    },
+    "./record/RecordStore.js": {
+      "types": "./src/knowledge/record/RecordStore.ts",
+      "import": "./src/knowledge/record/RecordStore.ts"
+    },
+    "./RerankService": {
+      "types": "./src/knowledge/RerankService.ts",
+      "import": "./src/knowledge/RerankService.ts"
+    },
+    "./RerankService.js": {
+      "types": "./src/knowledge/RerankService.ts",
+      "import": "./src/knowledge/RerankService.ts"
+    },
+    "./rule/RuleExtractor": {
+      "types": "./src/knowledge/rule/RuleExtractor.ts",
+      "import": "./src/knowledge/rule/RuleExtractor.ts"
+    },
+    "./rule/RuleExtractor.js": {
+      "types": "./src/knowledge/rule/RuleExtractor.ts",
+      "import": "./src/knowledge/rule/RuleExtractor.ts"
+    },
+    "./rule/RuleStore": {
+      "types": "./src/knowledge/rule/RuleStore.ts",
+      "import": "./src/knowledge/rule/RuleStore.ts"
+    },
+    "./rule/RuleStore.js": {
+      "types": "./src/knowledge/rule/RuleStore.ts",
+      "import": "./src/knowledge/rule/RuleStore.ts"
+    },
+    "./rule/types": {
+      "types": "./src/knowledge/rule/types.ts",
+      "import": "./src/knowledge/rule/types.ts"
+    },
+    "./rule/types.js": {
+      "types": "./src/knowledge/rule/types.ts",
+      "import": "./src/knowledge/rule/types.ts"
+    },
+    "./runtime": {
+      "types": "./src/knowledge/runtime.ts",
+      "import": "./src/knowledge/runtime.ts"
+    },
+    "./runtime.js": {
+      "types": "./src/knowledge/runtime.ts",
+      "import": "./src/knowledge/runtime.ts"
+    },
+    "./schema/SchemaLoader": {
+      "types": "./src/knowledge/schema/SchemaLoader.ts",
+      "import": "./src/knowledge/schema/SchemaLoader.ts"
+    },
+    "./schema/SchemaLoader.js": {
+      "types": "./src/knowledge/schema/SchemaLoader.ts",
+      "import": "./src/knowledge/schema/SchemaLoader.ts"
+    },
+    "./search/SearchCache": {
+      "types": "./src/knowledge/search/SearchCache.ts",
+      "import": "./src/knowledge/search/SearchCache.ts"
+    },
+    "./search/SearchCache.js": {
+      "types": "./src/knowledge/search/SearchCache.ts",
+      "import": "./src/knowledge/search/SearchCache.ts"
+    },
+    "./search/UnifiedSearchService": {
+      "types": "./src/knowledge/search/UnifiedSearchService.ts",
+      "import": "./src/knowledge/search/UnifiedSearchService.ts"
+    },
+    "./search/UnifiedSearchService.js": {
+      "types": "./src/knowledge/search/UnifiedSearchService.ts",
+      "import": "./src/knowledge/search/UnifiedSearchService.ts"
+    },
+    "./semantic/builder": {
+      "types": "./src/knowledge/semantic/builder.ts",
+      "import": "./src/knowledge/semantic/builder.ts"
+    },
+    "./semantic/builder.js": {
+      "types": "./src/knowledge/semantic/builder.ts",
+      "import": "./src/knowledge/semantic/builder.ts"
+    },
+    "./semantic/chunker": {
+      "types": "./src/knowledge/semantic/chunker.ts",
+      "import": "./src/knowledge/semantic/chunker.ts"
+    },
+    "./semantic/chunker.js": {
+      "types": "./src/knowledge/semantic/chunker.ts",
+      "import": "./src/knowledge/semantic/chunker.ts"
+    },
+    "./semantic/IVectorStore": {
+      "types": "./src/knowledge/semantic/IVectorStore.ts",
+      "import": "./src/knowledge/semantic/IVectorStore.ts"
+    },
+    "./semantic/IVectorStore.js": {
+      "types": "./src/knowledge/semantic/IVectorStore.ts",
+      "import": "./src/knowledge/semantic/IVectorStore.ts"
+    },
+    "./semantic/JsonlVectorStore": {
+      "types": "./src/knowledge/semantic/JsonlVectorStore.ts",
+      "import": "./src/knowledge/semantic/JsonlVectorStore.ts"
+    },
+    "./semantic/JsonlVectorStore.js": {
+      "types": "./src/knowledge/semantic/JsonlVectorStore.ts",
+      "import": "./src/knowledge/semantic/JsonlVectorStore.ts"
+    },
+    "./semantic/store": {
+      "types": "./src/knowledge/semantic/store.ts",
+      "import": "./src/knowledge/semantic/store.ts"
+    },
+    "./semantic/store.js": {
+      "types": "./src/knowledge/semantic/store.ts",
+      "import": "./src/knowledge/semantic/store.ts"
+    },
+    "./semantic/VectorStoreFactory": {
+      "types": "./src/knowledge/semantic/VectorStoreFactory.ts",
+      "import": "./src/knowledge/semantic/VectorStoreFactory.ts"
+    },
+    "./semantic/VectorStoreFactory.js": {
+      "types": "./src/knowledge/semantic/VectorStoreFactory.ts",
+      "import": "./src/knowledge/semantic/VectorStoreFactory.ts"
+    },
+    "./SemanticIndexUpdater": {
+      "types": "./src/knowledge/SemanticIndexUpdater.ts",
+      "import": "./src/knowledge/SemanticIndexUpdater.ts"
+    },
+    "./SemanticIndexUpdater.js": {
+      "types": "./src/knowledge/SemanticIndexUpdater.ts",
+      "import": "./src/knowledge/SemanticIndexUpdater.ts"
+    },
+    "./source/sourceChunker": {
+      "types": "./src/knowledge/source/sourceChunker.ts",
+      "import": "./src/knowledge/source/sourceChunker.ts"
+    },
+    "./source/sourceChunker.js": {
+      "types": "./src/knowledge/source/sourceChunker.ts",
+      "import": "./src/knowledge/source/sourceChunker.ts"
+    },
+    "./source/SourceChunkStore": {
+      "types": "./src/knowledge/source/SourceChunkStore.ts",
+      "import": "./src/knowledge/source/SourceChunkStore.ts"
+    },
+    "./source/SourceChunkStore.js": {
+      "types": "./src/knowledge/source/SourceChunkStore.ts",
+      "import": "./src/knowledge/source/SourceChunkStore.ts"
+    },
+    "./stopwords": {
+      "types": "./src/knowledge/stopwords.ts",
+      "import": "./src/knowledge/stopwords.ts"
+    },
+    "./stopwords.js": {
+      "types": "./src/knowledge/stopwords.ts",
+      "import": "./src/knowledge/stopwords.ts"
+    },
+    "./TaskQueue": {
+      "types": "./src/knowledge/TaskQueue.ts",
+      "import": "./src/knowledge/TaskQueue.ts"
+    },
+    "./TaskQueue.js": {
+      "types": "./src/knowledge/TaskQueue.ts",
+      "import": "./src/knowledge/TaskQueue.ts"
+    },
+    "./tools/KnowledgeDeleteTool": {
+      "types": "./src/knowledge/tools/KnowledgeDeleteTool.ts",
+      "import": "./src/knowledge/tools/KnowledgeDeleteTool.ts"
+    },
+    "./tools/KnowledgeDeleteTool.js": {
+      "types": "./src/knowledge/tools/KnowledgeDeleteTool.ts",
+      "import": "./src/knowledge/tools/KnowledgeDeleteTool.ts"
+    },
+    "./tools/KnowledgeExportTool": {
+      "types": "./src/knowledge/tools/KnowledgeExportTool.ts",
+      "import": "./src/knowledge/tools/KnowledgeExportTool.ts"
+    },
+    "./tools/KnowledgeExportTool.js": {
+      "types": "./src/knowledge/tools/KnowledgeExportTool.ts",
+      "import": "./src/knowledge/tools/KnowledgeExportTool.ts"
+    },
+    "./tools/KnowledgeImportTool": {
+      "types": "./src/knowledge/tools/KnowledgeImportTool.ts",
+      "import": "./src/knowledge/tools/KnowledgeImportTool.ts"
+    },
+    "./tools/KnowledgeImportTool.js": {
+      "types": "./src/knowledge/tools/KnowledgeImportTool.ts",
+      "import": "./src/knowledge/tools/KnowledgeImportTool.ts"
+    },
+    "./tools/KnowledgeRestoreTool": {
+      "types": "./src/knowledge/tools/KnowledgeRestoreTool.ts",
+      "import": "./src/knowledge/tools/KnowledgeRestoreTool.ts"
+    },
+    "./tools/KnowledgeRestoreTool.js": {
+      "types": "./src/knowledge/tools/KnowledgeRestoreTool.ts",
+      "import": "./src/knowledge/tools/KnowledgeRestoreTool.ts"
+    },
+    "./tools/KnowledgeSearchTool": {
+      "types": "./src/knowledge/tools/KnowledgeSearchTool.ts",
+      "import": "./src/knowledge/tools/KnowledgeSearchTool.ts"
+    },
+    "./tools/KnowledgeSearchTool.js": {
+      "types": "./src/knowledge/tools/KnowledgeSearchTool.ts",
+      "import": "./src/knowledge/tools/KnowledgeSearchTool.ts"
+    },
+    "./tools/KnowledgeSnapshotsTool": {
+      "types": "./src/knowledge/tools/KnowledgeSnapshotsTool.ts",
+      "import": "./src/knowledge/tools/KnowledgeSnapshotsTool.ts"
+    },
+    "./tools/KnowledgeSnapshotsTool.js": {
+      "types": "./src/knowledge/tools/KnowledgeSnapshotsTool.ts",
+      "import": "./src/knowledge/tools/KnowledgeSnapshotsTool.ts"
+    },
+    "./tools/KnowledgeWriteTool": {
+      "types": "./src/knowledge/tools/KnowledgeWriteTool.ts",
+      "import": "./src/knowledge/tools/KnowledgeWriteTool.ts"
+    },
+    "./tools/KnowledgeWriteTool.js": {
+      "types": "./src/knowledge/tools/KnowledgeWriteTool.ts",
+      "import": "./src/knowledge/tools/KnowledgeWriteTool.ts"
+    },
+    "./tools/types": {
+      "types": "./src/knowledge/tools/types.ts",
+      "import": "./src/knowledge/tools/types.ts"
+    },
+    "./tools/types.js": {
+      "types": "./src/knowledge/tools/types.ts",
+      "import": "./src/knowledge/tools/types.ts"
+    },
+    "./wiki/WikiRenderer": {
+      "types": "./src/knowledge/wiki/WikiRenderer.ts",
+      "import": "./src/knowledge/wiki/WikiRenderer.ts"
+    },
+    "./wiki/WikiRenderer.js": {
+      "types": "./src/knowledge/wiki/WikiRenderer.ts",
+      "import": "./src/knowledge/wiki/WikiRenderer.ts"
     }
   },
   "dependencies": {

@@ -425,6 +425,11 @@ async function dispatchOfficeDocRoutes(
     await handleDocRemoteTemplateUninstall(req, res);
     return true;
   }
+  if (method === 'GET' && url.startsWith('/v1/doc/history')) {
+    const { handleDocHistory } = await import('@modules/doc');
+    await handleDocHistory(req, res);
+    return true;
+  }
   if (method === 'POST' && url === '/v1/doc/undo') {
     const { handleDocUndo } = await import('@modules/doc');
     await handleDocUndo(req, res);

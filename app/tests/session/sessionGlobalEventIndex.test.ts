@@ -61,9 +61,7 @@ describe('SessionGlobalEventIndex 全局事件索引', () => {
       new Set(['s-a', 's-b'])
     );
     const toolOnly = index.search('package.json', { kinds: ['tool'] });
-    expect(toolOnly.hits.map((h) => h.type)).toEqual([
-      'assistant/tool_call',
-    ]);
+    expect(toolOnly.hits.map((h) => h.type)).toEqual(['assistant/tool_call']);
 
     // upsert 相同 identity 不重复/不破坏
     index.upsertSession({
@@ -78,13 +76,17 @@ describe('SessionGlobalEventIndex 全局事件索引', () => {
     index.upsertSession({
       sessionId: 's-a',
       generation: 2,
-      events: [ev('s-a', 1, 'user/message', { content: '无关键词', messageId: 'a-2' })],
+      events: [
+        ev('s-a', 1, 'user/message', { content: '无关键词', messageId: 'a-2' }),
+      ],
     });
     expect(index.search('package.json').hits.length).toBe(0);
 
     index.removeSession('s-b');
     expect(index.size).toBe(1);
-    expect(index.search('package.json', { includeArchived: true }).hits).toEqual([]);
+    expect(
+      index.search('package.json', { includeArchived: true }).hits
+    ).toEqual([]);
   });
 
   it('快照 roundtrip 保留检索结果，非法/旧版本快照拒绝', () => {
@@ -104,7 +106,9 @@ describe('SessionGlobalEventIndex 全局事件索引', () => {
       before
     );
     expect(SessionGlobalEventIndex.fromSnapshot({ version: 2 })).toBeNull();
-    expect(SessionGlobalEventIndex.fromSnapshot({ version: 1, sessions: [] })).not.toBeNull();
+    expect(
+      SessionGlobalEventIndex.fromSnapshot({ version: 1, sessions: [] })
+    ).not.toBeNull();
     expect(
       SessionGlobalEventIndex.fromSnapshot({ version: 1, sessions: 'bad' })
     ).toBeNull();

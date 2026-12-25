@@ -17,9 +17,8 @@
  *   }
  */
 
-import { LogLevel } from '@openliri/infra/monitoring';
+import { getLogger } from '@openliri/infra/monitoring';
 import { buildUserAgent } from '@openliri/infra/constants';
-import { OTelAwareLogger } from '@openliri/infra/monitoring/logs/OTelAwareLogger';
 import type {
   DataSourceConnector,
   DataSourceConfig,
@@ -27,10 +26,7 @@ import type {
   SyncResult,
 } from './DataSourceConnector';
 
-const logger = new OTelAwareLogger({
-  module: 'knowledge:datasource:rss',
-  level: LogLevel.INFO,
-});
+const logger = getLogger('knowledge:datasource:rss');
 
 /**
  * RSS/Atom Feed 连接器

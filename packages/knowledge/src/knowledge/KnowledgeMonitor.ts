@@ -9,11 +9,15 @@
  * 数据保留: 30 天自动轮转
  */
 
-import { appendFile, mkdir } from 'fs/promises';
+import { appendFile, mkdir, rename, rm, stat } from 'fs/promises';
 import { existsSync } from 'fs';
 import { join } from 'path';
 import { getLogger } from '@openliri/infra/monitoring';
 import { resolveDataSubDir } from '@openliri/infra/environment';
+import {
+  KNOWLEDGE_METRICS_MAX_BYTES,
+  KNOWLEDGE_METRICS_RETENTION_MS,
+} from './defaults';
 
 const logger = getLogger('knowledge:monitor');
 
@@ -25,14 +29,9 @@ interface MetricEvent {
 }
 
 export class KnowledgeMonitor {
-  private metricsPath: string;
-
-  constructor() {
-    this.metricsPath = join(
-      resolveDataSubDir(''),
-      'knowledge',
-      'metrics.jsonl'
-    );
+  /** 指标文件路径（运行时解析，尊重数据目录 override） */
+  private getMetricsPath(): string {
+    return join(resolveDataSubDir(''), 'knowledge', 'metrics.jsonl');
   }
 
   /** 记录一个指标事件 */
@@ -43,13 +42,15 @@ export class KnowledgeMonitor {
   ): Promise<void> {
     try {
       await this.ensureDir();
+      const metricsPath = this.getMetricsPath();
+      await this.rotateIfNeeded(metricsPath);
       const event: MetricEvent = {
         ts: new Date().toISOString(),
         name,
         value,
         ...(tags ? { tags } : {}),
       };
-      await appendFile(this.metricsPath, JSON.stringify(event) + '\n', 'utf-8');
+      await appendFile(metricsPath, JSON.stringify(event) + '\n', 'utf-8');
     } catch (err) {
       logger.debug('指标记录失败', {
         error: err instanceof Error ? err.message : String(err),
@@ -95,6 +96,33 @@ export class KnowledgeMonitor {
     const dir = join(resolveDataSubDir(''), 'knowledge');
     if (!existsSync(dir)) {
       await mkdir(dir, { recursive: true });
+    }
+  }
+
+  /** 指标文件超过保留期或容量上限时轮转为 .1，避免无界增长 */
+  private async rotateIfNeeded(metricsPath: string): Promise<void> {
+    try {
+      const info = await stat(metricsPath);
+      const expired =
+        Date.now() - info.mtimeMs > KNOWLEDGE_METRICS_RETENTION_MS;
+      const oversized = info.size >= KNOWLEDGE_METRICS_MAX_BYTES;
+      if (!expired && !oversized) return;
+      const rotatedPath = `${metricsPath}.1`;
+      await rm(rotatedPath, { force: true });
+      await rename(metricsPath, rotatedPath);
+      logger.info('知识库指标文件已轮转', {
+        metricsPath,
+        rotatedPath,
+        reason: expired ? 'expired' : 'oversized',
+      });
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code !== 'ENOENT') {
+        logger.debug('知识库指标文件轮转失败，继续追加', {
+          metricsPath,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
     }
   }
 }

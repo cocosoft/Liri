@@ -4,10 +4,23 @@
  * 轻量级模块级单例，用于 KnowledgeCompiler 报告进度，
  * HTTP 端点查询当前状态。
  * v1.1: 接入 SSE 实时推送，每次进度更新广播到前端。
+ * v1.2: 状态落盘（R08-001 跨重启持久化），重启后不残留 compiling。
  */
 
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from 'fs';
+import { dirname, join } from 'path';
 import { getKnowledgeRuntime } from './runtime';
 import { PROGRESS_BROADCAST_MIN_INTERVAL_MS } from './defaults';
+import { resolveDataSubDir } from '@openliri/infra/environment';
+import { getLogger } from '@openliri/infra/monitoring';
+
+const logger = getLogger('knowledge:compileProgress');
 
 export interface CompileProgress {
   /** 当前状态：idle / compiling / done */
@@ -31,22 +44,93 @@ export interface CompileProgress {
   } | null;
 }
 
-let currentProgress: CompileProgress = {
-  status: 'idle',
-  current: 0,
-  total: 0,
-  startedAt: 0,
-  lastError: null,
-  result: null,
-};
+function idleProgress(): CompileProgress {
+  return {
+    status: 'idle',
+    current: 0,
+    total: 0,
+    startedAt: 0,
+    lastError: null,
+    result: null,
+  };
+}
+
+let currentProgress: CompileProgress = idleProgress();
+let hydrated = false;
+
+function getProgressStatePath(): string {
+  return join(resolveDataSubDir(''), 'knowledge-compile-progress.json');
+}
+
+function parseProgress(raw: unknown): CompileProgress | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+  const status =
+    obj.status === 'compiling' || obj.status === 'done' || obj.status === 'idle'
+      ? obj.status
+      : 'idle';
+  const resultRaw = obj.result;
+  let result: CompileProgress['result'] = null;
+  if (resultRaw && typeof resultRaw === 'object' && !Array.isArray(resultRaw)) {
+    const r = resultRaw as Record<string, unknown>;
+    if (
+      typeof r.compiled === 'number' &&
+      typeof r.skipped === 'number' &&
+      typeof r.errors === 'number'
+    ) {
+      result = { compiled: r.compiled, skipped: r.skipped, errors: r.errors };
+    }
+  }
+  return {
+    status,
+    current: typeof obj.current === 'number' ? obj.current : 0,
+    total: typeof obj.total === 'number' ? obj.total : 0,
+    startedAt: typeof obj.startedAt === 'number' ? obj.startedAt : 0,
+    lastError: typeof obj.lastError === 'string' ? obj.lastError : null,
+    result,
+  };
+}
+
+/** 读取持久化状态；若上次进程停在 compiling，降级为 done 并标注中断 */
+function hydrateProgress(): void {
+  if (hydrated) return;
+  hydrated = true;
+  const statePath = getProgressStatePath();
+  if (!existsSync(statePath)) return;
+  try {
+    const parsed = parseProgress(JSON.parse(readFileSync(statePath, 'utf-8')));
+    if (!parsed) return;
+    currentProgress = parsed;
+    if (currentProgress.status === 'compiling') {
+      currentProgress.status = 'done';
+      currentProgress.lastError = '编译在应用重启前中断（状态已保留）';
+      persistProgress();
+    }
+  } catch (err) {
+    logger.debug('读取编译进度状态失败，使用 idle', {
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+/** 同步原子写进度状态（失败不阻断编译） */
+function persistProgress(): void {
+  const statePath = getProgressStatePath();
+  try {
+    mkdirSync(dirname(statePath), { recursive: true });
+    const tmpPath = `${statePath}.${process.pid}.tmp`;
+    writeFileSync(tmpPath, JSON.stringify(currentProgress), 'utf-8');
+    renameSync(tmpPath, statePath);
+  } catch (err) {
+    logger.debug('写入编译进度状态失败', {
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
 
 /**
  * K8（2026-11-26）：进度 SSE 广播按 `PROGRESS_BROADCAST_MIN_INTERVAL_MS` 节流。
- *
- * 编译循环对**每个** raw 文件调用一次 `updateCompileProgress`（真机 593 次/轮），
- * 逐次广播 ⇒ SSE/EventBus 上每轮 593 个事件，而前端只用来渲染 `current/total`。
- * 节流只降低**广播**频率：内存里的 `current` 仍然每次都更新
- * （`GET /v1/knowledge/compile-status` 精度不变）。
+ * 节流只降低**广播**频率：内存里的 `current` 仍然每次都更新。
  */
 
 /** 上次广播时间戳（`startCompileProgress` 重置；跨轮不继承） */
@@ -54,10 +138,6 @@ let lastBroadcastAt = 0;
 
 /**
  * 是否应把本次进度广播出去（纯函数，便于单测）。
- *
- * - 带错误 ⇒ 必须广播（失败要即时可见）；
- * - 走到最后一个文件 ⇒ 必须广播（前端据此显示 N/N 再等 completed）；
- * - 其余按最小间隔节流。
  */
 export function shouldBroadcastProgress(args: {
   current: number;
@@ -75,6 +155,7 @@ export function shouldBroadcastProgress(args: {
 
 /** 开始新一轮编译 */
 export function startCompileProgress(total: number): void {
+  hydrated = true;
   currentProgress = {
     status: 'compiling',
     current: 0,
@@ -84,6 +165,7 @@ export function startCompileProgress(total: number): void {
     result: null,
   };
   lastBroadcastAt = 0;
+  persistProgress();
   try {
     getKnowledgeRuntime().broadcastEvent('knowledge:compile:started', {
       total,
@@ -95,6 +177,7 @@ export function startCompileProgress(total: number): void {
 
 /** 更新进度 */
 export function updateCompileProgress(current: number, error?: string): void {
+  hydrateProgress();
   currentProgress.current = current;
   if (error) currentProgress.lastError = error;
 
@@ -108,6 +191,7 @@ export function updateCompileProgress(current: number, error?: string): void {
   });
   if (!shouldBroadcast) return;
   lastBroadcastAt = now;
+  persistProgress();
 
   try {
     getKnowledgeRuntime().broadcastEvent('knowledge:compile:progress', {
@@ -126,8 +210,10 @@ export function finishCompileProgress(result?: {
   skipped: number;
   errors: number;
 }): void {
+  hydrateProgress();
   currentProgress.status = 'done';
   currentProgress.result = result ?? null;
+  persistProgress();
   try {
     getKnowledgeRuntime().broadcastEvent('knowledge:compile:completed', {
       total: currentProgress.total,
@@ -138,24 +224,23 @@ export function finishCompileProgress(result?: {
     /* SSE 不可用 */
   }
   // 60 秒后重置为 idle（前端轮询完成/超时后恢复，避免过早重置导致结果丢失）
-  setTimeout(() => {
+  const resetTimer = setTimeout(() => {
     if (currentProgress.status === 'done') {
-      currentProgress = {
-        status: 'idle',
-        current: 0,
-        total: 0,
-        startedAt: 0,
-        lastError: null,
-        result: null,
-      };
+      currentProgress = idleProgress();
+      persistProgress();
     }
   }, 60000);
+  (
+    resetTimer as unknown as { unref?: () => void }
+  ).unref?.();
 }
 
 /** 编译异常中止 */
 export function abortCompileProgress(error: string): void {
+  hydrateProgress();
   currentProgress.status = 'done';
   currentProgress.lastError = error;
+  persistProgress();
   try {
     getKnowledgeRuntime().broadcastEvent('knowledge:compile:aborted', {
       error,
@@ -167,5 +252,6 @@ export function abortCompileProgress(error: string): void {
 
 /** 获取当前进度（供 HTTP 端点使用） */
 export function getCompileProgress(): CompileProgress {
+  hydrateProgress();
   return { ...currentProgress };
 }

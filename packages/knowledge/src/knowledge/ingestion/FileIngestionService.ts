@@ -10,12 +10,12 @@ const MAX_INGEST_FILE_SIZE = 50 * 1024 * 1024;
  */
 import {
   readFile,
-  writeFile,
   mkdir,
   copyFile,
   stat,
   readdir,
 } from 'fs/promises';
+import { writeFileAtomic } from '@openliri/infra/utils/atomicFileWrite';
 import { join, extname, basename, resolve } from 'path';
 import { existsSync } from 'fs';
 import { createHash } from 'crypto';
@@ -28,8 +28,9 @@ import {
 } from './extractors/TextExtractor';
 import type { AIMessage, AIService } from '@openliri/infra/utils/aiContract';
 import { AIMessageRole } from '@openliri/infra/utils/aiContract';
-import { resolvePyappHome } from '@openliri/infra/environment';
+import { resolveKnowledgeDir } from '@openliri/infra/environment';
 import { configManager } from '@openliri/infra/config';
+import { callKnowledgeLlm } from '../llmCall';
 
 const logger = getLogger('knowledge:ingestion:fileIngestionService');
 
@@ -249,7 +250,7 @@ export class FileIngestionService {
   private aiService: AIService | null = null;
 
   constructor(aiService?: AIService) {
-    this.knowledgeRoot = join(resolvePyappHome(), 'knowledge');
+    this.knowledgeRoot = resolveKnowledgeDir();
     this.rawDir = join(this.knowledgeRoot, 'raw');
     this.aiService = aiService || null;
   }
@@ -504,7 +505,8 @@ export class FileIngestionService {
     const ext = extname(filePath).toLowerCase();
     if (DOCUMENT_EXTRACT_EXTS.includes(ext)) {
       try {
-        const doc = await extractDocument(filePath);
+        // 仅分类取文本 ⇒ 不写 sidecar（禁止在用户源文件旁落盘）
+        const doc = await extractDocument(filePath, { writeSidecar: false });
         return doc ? doc.text : null;
       } catch (err) {
         logger.warning('文档类分类内容抽取失败，走默认分类', {
@@ -554,7 +556,13 @@ export class FileIngestionService {
     ];
 
     try {
-      const response = await this.aiService.generate(messages);
+      const response = await callKnowledgeLlm(
+        this.aiService,
+        messages,
+        undefined,
+        undefined,
+        'knowledge:classify'
+      );
       const category = response.content.trim().toLowerCase() as FileCategory;
       const validCategories: FileCategory[] = [
         'documentation',
@@ -613,7 +621,7 @@ export class FileIngestionService {
     }
   ): Promise<void> {
     const metaPath = join(this.rawDir, `${fileName}.meta.json`);
-    await writeFile(metaPath, JSON.stringify(metadata, null, 2), 'utf-8');
+    await writeFileAtomic(metaPath, JSON.stringify(metadata, null, 2));
   }
 
   /**

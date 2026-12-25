@@ -274,6 +274,7 @@ export const sessionService = {
     moduleType?: string;
     projectId?: string;
     includeArchived?: boolean;
+    section?: string;
   }): Promise<Session[]> => {
     return getOTelTracing().asyncWrap("services:session:list", async () => {
       try {
@@ -286,6 +287,9 @@ export const sessionService = {
         }
         if (opts?.includeArchived) {
           params.set("includeArchived", "true");
+        }
+        if (opts?.section?.trim()) {
+          params.set("section", opts.section.trim());
         }
         const query = params.toString();
         const url = query
@@ -324,6 +328,7 @@ export const sessionService = {
     offset: number;
     moduleType?: string;
     projectId?: string;
+    section?: string;
   }): Promise<{ items: Session[]; total: number }> => {
     return getOTelTracing().asyncWrap("services:session:listPage", async () => {
       try {
@@ -336,6 +341,9 @@ export const sessionService = {
         }
         if (opts.projectId?.trim()) {
           params.set("projectId", opts.projectId.trim());
+        }
+        if (opts.section?.trim()) {
+          params.set("section", opts.section.trim());
         }
         const res = await apiHttp.get<{
           items?: Session[];
@@ -798,6 +806,27 @@ export const sessionService = {
           : "更新会话分区失败",
       );
     }
+  },
+
+  /** 2026-12-25：批量应用/清除分区（逐会话调用 updateSection，汇总失败） */
+  batchUpdateSection: (
+    ids: string[],
+    section: string | null,
+  ): Promise<{
+    updated: number;
+    failed: Array<{ id: string; error: string }>;
+  }> => {
+    return getOTelTracing().asyncWrap(
+      "services:session:batchUpdateSection",
+      async () => {
+        const { applySectionBatch } = await import(
+          "../utils/sessionSectionBatch"
+        );
+        return applySectionBatch(ids, section, (id, next) =>
+          sessionService.updateSection(id, next),
+        );
+      },
+    );
   },
 
   /** 2026-12-25：解析跨会话引用目标（存在性/标题/归档状态） */

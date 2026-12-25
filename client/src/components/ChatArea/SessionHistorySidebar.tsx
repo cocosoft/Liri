@@ -195,6 +195,8 @@ function SessionHistorySidebar({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [confirmBatchDelete, setConfirmBatchDelete] = useState(false);
   const [batchBusy, setBatchBusy] = useState(false);
+  /** 2026-12-25：批量移动分区输入（留空清除分区） */
+  const [batchSectionInput, setBatchSectionInput] = useState("");
   /** #23：空会话（0 条消息）默认折叠，按需展开 */
   const [showEmptySessions, setShowEmptySessions] = useState(false);
 
@@ -923,6 +925,43 @@ function SessionHistorySidebar({
     writeSessionGroupMode(window.localStorage, mode);
   };
 
+  const handleBatchSetSection = async () => {
+    if (selectedIds.size === 0) return;
+    setBatchBusy(true);
+    try {
+      const section = batchSectionInput.trim() || null;
+      const result = await sessionService.batchUpdateSection(
+        [...selectedIds],
+        section
+      );
+      if (result.updated > 0) {
+        toastSuccess(
+          section
+            ? t("chat.batchSectionDone", {
+                count: result.updated,
+                section,
+              })
+            : t("chat.batchSectionCleared", { count: result.updated })
+        );
+      }
+      if (result.failed.length > 0) {
+        toastError(
+          new Error(
+            t("chat.batchSectionFailed", { count: result.failed.length })
+          )
+        );
+      }
+      await loadSessions();
+    } catch (e) {
+      handleClientError(e, {
+        module: "ui:session-sidebar",
+        action: "batchSetSection",
+      });
+    } finally {
+      setBatchBusy(false);
+    }
+  };
+
   const handleBatchPin = async () => {
     const targets = selectedSessionList.filter((s) => !s.pinned);
     if (targets.length === 0) return;
@@ -1541,6 +1580,28 @@ function SessionHistorySidebar({
               className="ml-auto text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200"
             >
               {t("chat.exitManage")}
+            </button>
+          </div>
+          <div className="flex items-center gap-1">
+            <input
+              value={batchSectionInput}
+              maxLength={40}
+              onChange={(e) => setBatchSectionInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") void handleBatchSetSection();
+              }}
+              placeholder={t("chat.batchSectionPlaceholder", "分区（留空清除）")}
+              data-testid="batch-section-input"
+              className="flex-1 min-w-0 px-1.5 py-0.5 text-[11px] rounded border border-gray-200 dark:border-gray-600 bg-transparent text-gray-600 dark:text-gray-300"
+            />
+            <button
+              type="button"
+              onClick={() => void handleBatchSetSection()}
+              disabled={selectedIds.size === 0 || batchBusy}
+              data-testid="batch-section-apply"
+              className="px-2 py-0.5 text-[11px] rounded border border-gray-200 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              {t("chat.batchSectionApply", "应用分区")}
             </button>
           </div>
           <div className="flex items-center gap-1">

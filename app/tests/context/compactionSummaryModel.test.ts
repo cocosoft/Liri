@@ -9,7 +9,10 @@
  */
 import { describe, expect, it } from 'bun:test';
 
-import { pickCompactionSummaryModel } from '../../src/context/compaction/CompactionOrchestrator';
+import {
+  pickCompactionSummaryModel,
+  pickCompactionSummaryRoute,
+} from '../../src/context/compaction/CompactionOrchestrator';
 import { ALL_TASK_TYPES, TASK_DEFINITIONS } from '../../src/ai/modelRouter';
 import { ROUTE_TO_TASK, RouteKey } from '../../src/ai/router/routes';
 
@@ -72,6 +75,36 @@ describe('pickCompactionSummaryModel：摘要模型选择', () => {
         fallback: 'main-model',
       })
     ).toBe('fast-model');
+  });
+});
+
+describe('pickCompactionSummaryRoute：路由来源三态', () => {
+  it('configured / answered / fallback 三态明确', () => {
+    expect(
+      pickCompactionSummaryRoute({
+        configured: 'summary-uuid',
+        routed: 'fast-model',
+        fallback: 'main-model',
+      })
+    ).toEqual({ model: 'fast-model', source: 'configured' });
+    expect(
+      pickCompactionSummaryRoute({
+        routed: '',
+        answered: 'answered-model',
+        fallback: 'main-model',
+      })
+    ).toEqual({ model: 'answered-model', source: 'answered' });
+    expect(
+      pickCompactionSummaryRoute({
+        configured: 'summary-uuid',
+        routed: '',
+        answered: 'answered-model',
+        fallback: 'main-model',
+      })
+    ).toEqual({ model: 'main-model', source: 'fallback' });
+    expect(
+      pickCompactionSummaryRoute({ routed: '', fallback: 'main-model' })
+    ).toEqual({ model: 'main-model', source: 'fallback' });
   });
 });
 

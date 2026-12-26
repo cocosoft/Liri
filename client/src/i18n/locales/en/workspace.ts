@@ -1660,6 +1660,7 @@ const enWorkspace = {
     archiveGuardTitle: "Project has active sessions",
     archiveGuardDesc: "Stop the running generations in these sessions before archiving:",
     archiveGuardTasks: "Active orchestration tasks:",
+    archiveGuardOther: "Other active work (job/subagent/schedule):",
     stopAndArchive: "Stop and archive",
     archivedToast: "Project archived",
     undoArchive: "Undo archive",

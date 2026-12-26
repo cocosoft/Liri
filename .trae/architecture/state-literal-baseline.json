@@ -208,6 +208,7 @@
       "client/src/types/events.ts",
       "client/src/types/identity.ts",
       "client/src/types/message.ts",
+      "client/src/utils/projectActiveWork.ts",
       "packages/evals/src/evals/antiCheatAudit.ts",
       "packages/hooks/src/hooks/utils/HookDiagnosticService.ts",
       "packages/infra/src/security/CompleteSecuritySystem.ts",
@@ -1296,7 +1297,6 @@
       "client/src/components/ChatArea/WorkflowRunCard.tsx",
       "client/src/components/ChatInspector/LogTab.tsx",
       "client/src/components/common/ChannelDeliveryPanel.tsx",
-      "client/src/components/common/WorkspaceSwitcher.tsx",
       "client/src/components/Cron/CronExecutionHistory.tsx",
       "client/src/components/Cron/RunLogDetailModal.tsx",
       "client/src/components/Knowledge/FAQ/FAQStatusBadge.tsx",
@@ -1834,7 +1834,6 @@
       "client/src/components/ChatArea/useThinkingPhase.ts",
       "client/src/components/common/OTELTraceViewer/index.tsx",
       "client/src/components/common/OTELTraceViewer/TraceEmpty.tsx",
-      "client/src/components/common/WorkspaceSwitcher.tsx",
       "client/src/components/Knowledge/FAQ/FAQStatusBadge.tsx",
       "client/src/components/views/AgentPage.tsx",
       "client/src/components/views/media/BatchAnalysisModal.tsx",
@@ -1862,6 +1861,7 @@
       "client/src/types/office.ts",
       "client/src/types/work.ts",
       "client/src/utils/planRestore.ts",
+      "client/src/utils/projectActiveWork.ts",
       "packages/channels/src/channels/routing/textApproval.ts",
       "packages/governance/src/governance/RuleSuggestionEngine.ts",
       "packages/governance/src/governance/types/GovernanceTypes.ts",
@@ -2032,7 +2032,6 @@
       "client/src/components/ChatArea/ToolExecutionGroup.tsx",
       "client/src/components/ChatArea/ToolInlineTags.tsx",
       "client/src/components/ChatInspector/LogTab.tsx",
-      "client/src/components/common/WorkspaceSwitcher.tsx",
       "client/src/components/Cron/CronExecutionHistory.tsx",
       "client/src/components/RunningTasksCard.tsx",
       "client/src/components/settings/OfficeProjectSettingsPanel.tsx",
@@ -2075,6 +2074,7 @@
       "client/src/types/project.ts",
       "client/src/types/session.ts",
       "client/src/utils/planRestore.ts",
+      "client/src/utils/projectActiveWork.ts",
       "client/src/utils/sessionLog.ts",
       "packages/agent/src/agent/AgentTelemetry.ts",
       "packages/agent/src/agent/display/index.ts",
@@ -2533,8 +2533,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "Phase 1.4 WorktreeEnvironment: Node child_process 'error' event string literal",
-  "generatedAt": "2026-12-26T07:49:21.578Z",
+  "reason": "Phase 4.2 projectActiveWork: AgentTask active status vocabulary (pending/running) for archive guard",
+  "generatedAt": "2026-12-26T13:54:20.366Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

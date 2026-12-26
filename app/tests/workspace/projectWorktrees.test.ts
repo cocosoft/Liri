@@ -128,12 +128,24 @@ describe('listProjectWorktrees', () => {
       }),
       'utf-8'
     );
+    writeFileSync(
+      join(repo, '.liri', 'environments', 'last-run.json'),
+      JSON.stringify({
+        worktreePath: join(repo, '..', 'linked'),
+        phase: 'setup',
+        ok: true,
+        exitCode: 0,
+        finishedAt: 123,
+      }),
+      'utf-8'
+    );
     const result = await listProjectWorktrees(repo);
-    expect(result.environment).toEqual({
+    expect(result.environment).toMatchObject({
       configured: true,
       setup: true,
       cleanup: true,
       actions: ['test'],
+      lastRun: { phase: 'setup', ok: true, finishedAt: 123 },
     });
   });
 

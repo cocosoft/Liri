@@ -128,6 +128,30 @@ export function ProjectWorktreesPanel({ projectId }: { projectId: string }) {
       {data.environment?.configured && (
         <div className="rounded border border-gray-200 p-2 text-[11px] text-gray-500 dark:border-gray-700 dark:text-gray-400">
           <div>{t("projects.worktreeEnvConfigured")}</div>
+          {data.environment.lastRun && (
+            <div className="mt-1 flex items-center gap-1">
+              <span
+                className={
+                  data.environment.lastRun.ok
+                    ? "text-green-600 dark:text-green-400"
+                    : "text-red-600 dark:text-red-400"
+                }
+              >
+                {data.environment.lastRun.ok ? "✓" : "✗"}
+              </span>
+              <span>
+                {t("projects.worktreeEnvLastRun", {
+                  phase: data.environment.lastRun.action
+                    ? `${data.environment.lastRun.phase}:${data.environment.lastRun.action}`
+                    : data.environment.lastRun.phase,
+                  result: data.environment.lastRun.ok
+                    ? t("projects.worktreeEnvOk")
+                    : data.environment.lastRun.reason ??
+                      t("projects.worktreeEnvFailed"),
+                })}
+              </span>
+            </div>
+          )}
           <div className="mt-1 flex flex-wrap gap-1">
             {data.environment.setup && (
               <span className="rounded bg-blue-50 px-1.5 py-0.5 text-blue-600 dark:bg-blue-900/30 dark:text-blue-300">

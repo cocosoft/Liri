@@ -137,11 +137,23 @@ export interface ProjectWorktreeEntry {
   dirty: boolean;
 }
 
+export interface ProjectWorktreeEnvironmentLastRun {
+  worktreePath: string;
+  phase: "setup" | "cleanup" | "action";
+  action?: string;
+  ok: boolean;
+  reason?: string;
+  exitCode?: number | null;
+  timedOut?: boolean;
+  finishedAt: number;
+}
+
 export interface ProjectWorktreeEnvironment {
   configured: boolean;
   setup: boolean;
   cleanup: boolean;
   actions: string[];
+  lastRun?: ProjectWorktreeEnvironmentLastRun;
 }
 
 export interface ProjectWorktreesResult {

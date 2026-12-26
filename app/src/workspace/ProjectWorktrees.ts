@@ -21,11 +21,23 @@ export interface ProjectWorktreeEntry {
   dirty: boolean;
 }
 
+export interface ProjectWorktreeEnvironmentLastRun {
+  worktreePath: string;
+  phase: 'setup' | 'cleanup' | 'action';
+  action?: string;
+  ok: boolean;
+  reason?: string;
+  exitCode?: number | null;
+  timedOut?: boolean;
+  finishedAt: number;
+}
+
 export interface ProjectWorktreeEnvironmentSummary {
   configured: boolean;
   setup: boolean;
   cleanup: boolean;
   actions: string[];
+  lastRun?: ProjectWorktreeEnvironmentLastRun;
 }
 
 export interface ProjectWorktreesResult {
@@ -172,14 +184,34 @@ export async function listProjectWorktrees(
     }
     let environment: ProjectWorktreeEnvironmentSummary | undefined;
     try {
-      const { loadWorktreeEnvironment } = await import('@modules/workspaces');
+      const { loadWorktreeEnvironment, loadWorktreeEnvironmentLastRun } =
+        await import('@modules/workspaces');
       const config = loadWorktreeEnvironment(repoPath);
       if (config) {
+        const lastRun = loadWorktreeEnvironmentLastRun(repoPath);
         environment = {
           configured: true,
           setup: config.setup !== undefined,
           cleanup: config.cleanup !== undefined,
           actions: Object.keys(config.actions ?? {}),
+          ...(lastRun
+            ? {
+                lastRun: {
+                  worktreePath: lastRun.worktreePath,
+                  phase: lastRun.phase,
+                  ...(lastRun.action ? { action: lastRun.action } : {}),
+                  ok: lastRun.ok,
+                  ...(lastRun.reason ? { reason: lastRun.reason } : {}),
+                  ...(lastRun.exitCode !== undefined
+                    ? { exitCode: lastRun.exitCode }
+                    : {}),
+                  ...(lastRun.timedOut !== undefined
+                    ? { timedOut: lastRun.timedOut }
+                    : {}),
+                  finishedAt: lastRun.finishedAt,
+                },
+              }
+            : {}),
         };
       }
     } catch {

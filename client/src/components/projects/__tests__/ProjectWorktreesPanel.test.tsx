@@ -31,6 +31,12 @@ describe("ProjectWorktreesPanel", () => {
         setup: true,
         cleanup: true,
         actions: ["test"],
+        lastRun: {
+          worktreePath: "/repo",
+          phase: "setup",
+          ok: true,
+          finishedAt: 1,
+        },
       },
       worktrees: [
         {
@@ -58,6 +64,7 @@ describe("ProjectWorktreesPanel", () => {
     expect(screen.getByText("feat")).toBeTruthy();
     expect(screen.getByText("projects.worktreeDirty")).toBeTruthy();
     expect(screen.getByText("projects.worktreeEnvConfigured")).toBeTruthy();
+    expect(screen.getByText("projects.worktreeEnvLastRun")).toBeTruthy();
     expect(screen.getByText("test")).toBeTruthy();
 
     fireEvent.click(screen.getByText("projects.worktreeHandoff"));

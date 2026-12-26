@@ -8,7 +8,7 @@
  * 安全口径：调用方必须显式传 `trusted=true` 才执行脚本；脚本在 worktreePath 内运行，
  * 注入 LIRI_WORKTREE_PATH / LIRI_WORKTREE_PHASE，带超时与输出上限。
  */
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { WORKSPACE_CONFIG_DIR_NAME } from '@openliri/infra/environment';
@@ -30,6 +30,17 @@ export interface WorktreeEnvironmentConfig {
 }
 
 export type WorktreeEnvironmentPhase = 'setup' | 'cleanup';
+
+export interface WorktreeEnvironmentLastRun {
+  worktreePath: string;
+  phase: WorktreeEnvironmentPhase | 'action';
+  action?: string;
+  ok: boolean;
+  reason?: WorktreeEnvironmentRunResult['reason'];
+  exitCode?: number | null;
+  timedOut?: boolean;
+  finishedAt: number;
+}
 
 export interface WorktreeEnvironmentRunResult {
   ran: boolean;
@@ -183,6 +194,72 @@ export function resolveWorktreeEnvironmentAction(
   return resolveWorktreeEnvironmentCommand(command, platform);
 }
 
+/** 记录最近一次环境脚本执行结果（仅 ran=true 时写入；失败不阻断执行结果返回） */
+function persistWorktreeEnvironmentLastRun(
+  workspaceRoot: string,
+  record: WorktreeEnvironmentLastRun
+): void {
+  try {
+    const dir = join(workspaceRoot, WORKSPACE_CONFIG_DIR_NAME, 'environments');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'last-run.json'), JSON.stringify(record, null, 2), 'utf-8');
+  } catch (error) {
+    // @ignore-catch — 记录执行摘要失败不改变脚本退出结果
+    logger.warn('写入 worktree 环境最近执行结果失败', {
+      workspaceRoot,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
+/** 读取最近一次环境脚本执行结果；不存在/损坏返回 null */
+export function loadWorktreeEnvironmentLastRun(
+  workspaceRoot: string
+): WorktreeEnvironmentLastRun | null {
+  const path = join(
+    workspaceRoot,
+    WORKSPACE_CONFIG_DIR_NAME,
+    'environments',
+    'last-run.json'
+  );
+  if (!existsSync(path)) return null;
+  try {
+    const parsed = JSON.parse(readFileSync(path, 'utf-8')) as unknown;
+    if (!isPlainRecord(parsed)) return null;
+    if (typeof parsed.phase !== 'string' || typeof parsed.ok !== 'boolean') {
+      return null;
+    }
+    if (
+      parsed.phase !== 'setup' &&
+      parsed.phase !== 'cleanup' &&
+      parsed.phase !== 'action'
+    ) {
+      return null;
+    }
+    return {
+      worktreePath:
+        typeof parsed.worktreePath === 'string' ? parsed.worktreePath : '',
+      phase: parsed.phase,
+      ...(typeof parsed.action === 'string' ? { action: parsed.action } : {}),
+      ok: parsed.ok,
+      ...(typeof parsed.reason === 'string'
+        ? { reason: parsed.reason as WorktreeEnvironmentRunResult['reason'] }
+        : {}),
+      ...(typeof parsed.exitCode === 'number' || parsed.exitCode === null
+        ? { exitCode: parsed.exitCode }
+        : {}),
+      ...(typeof parsed.timedOut === 'boolean'
+        ? { timedOut: parsed.timedOut }
+        : {}),
+      finishedAt:
+        typeof parsed.finishedAt === 'number' ? parsed.finishedAt : Date.now(),
+    };
+  } catch {
+    // @ignore-catch — 损坏的 last-run.json 按无记录处理
+    return null;
+  }
+}
+
 function appendBounded(target: string, chunk: string): string {
   if (target.length >= MAX_OUTPUT_CHARS) return target;
   const remaining = MAX_OUTPUT_CHARS - target.length;
@@ -229,7 +306,7 @@ export async function runWorktreeEnvironmentPhase(options: {
     return { ran: false, ok: true, reason: 'untrusted', script };
   }
 
-  return executeWorktreeScript({
+  const result = await executeWorktreeScript({
     workspaceRoot: options.workspaceRoot,
     worktreePath: options.worktreePath,
     envPhase: options.phase,
@@ -238,6 +315,20 @@ export async function runWorktreeEnvironmentPhase(options: {
       options.timeoutMs ?? config.timeoutMs ?? WORKTREE_ENV_DEFAULT_TIMEOUT_MS,
     ...(options.env ? { env: options.env } : {}),
   });
+  if (result.ran) {
+    persistWorktreeEnvironmentLastRun(options.workspaceRoot, {
+      worktreePath: options.worktreePath,
+      phase: options.phase,
+      ok: result.ok,
+      ...(result.reason ? { reason: result.reason } : {}),
+      ...(result.exitCode !== undefined ? { exitCode: result.exitCode } : {}),
+      ...(result.timedOut !== undefined
+        ? { timedOut: result.timedOut }
+        : {}),
+      finishedAt: Date.now(),
+    });
+  }
+  return result;
 }
 
 /**
@@ -279,7 +370,7 @@ export async function runWorktreeEnvironmentAction(options: {
     });
     return { ran: false, ok: true, reason: 'untrusted', script };
   }
-  return executeWorktreeScript({
+  const result = await executeWorktreeScript({
     workspaceRoot: options.workspaceRoot,
     worktreePath: options.worktreePath,
     envPhase: 'action',
@@ -289,6 +380,21 @@ export async function runWorktreeEnvironmentAction(options: {
       options.timeoutMs ?? config.timeoutMs ?? WORKTREE_ENV_DEFAULT_TIMEOUT_MS,
     ...(options.env ? { env: options.env } : {}),
   });
+  if (result.ran) {
+    persistWorktreeEnvironmentLastRun(options.workspaceRoot, {
+      worktreePath: options.worktreePath,
+      phase: 'action',
+      action: options.action,
+      ok: result.ok,
+      ...(result.reason ? { reason: result.reason } : {}),
+      ...(result.exitCode !== undefined ? { exitCode: result.exitCode } : {}),
+      ...(result.timedOut !== undefined
+        ? { timedOut: result.timedOut }
+        : {}),
+      finishedAt: Date.now(),
+    });
+  }
+  return result;
 }
 
 async function executeWorktreeScript(params: {

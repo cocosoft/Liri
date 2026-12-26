@@ -120,6 +120,14 @@ export class CronCreateTool {
           default: 'this_session',
         },
         {
+          name: 'execution_mode',
+          type: 'string',
+          description:
+            'Optional explicit execution mode: "lightweight" for a single pure-model call',
+          required: false,
+          enum: ['lightweight'],
+        },
+        {
           name: 'description',
           type: 'string',
           description: 'Optional description for this task',
@@ -273,6 +281,7 @@ export class CronCreateTool {
               name,
               prompt,
               target,
+              executionMode: input.execution_mode as string | undefined,
               scheduleMode,
               expression:
                 scheduleMode === 'every' || scheduleMode === 'at'

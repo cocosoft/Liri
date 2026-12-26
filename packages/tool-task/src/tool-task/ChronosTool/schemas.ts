@@ -20,6 +20,7 @@ export const CronCreateInputSchema = z.strictObject({
   at_date: z.string().optional(),
   at_second: z.string().optional(),
   target: z.enum(['this_session', 'new_once', 'new']).optional(),
+  execution_mode: z.enum(['lightweight']).optional(),
   time: z.string().optional().describe('引导式规则时间 HH:MM'),
   weekdays: z.array(z.number().int().min(1).max(7)).optional(),
   day_of_month: z.number().int().min(1).max(31).optional(),

@@ -304,6 +304,26 @@ describe("CronPage 冒烟", () => {
     ).toBe(true);
   });
 
+  it("轻量纯模型目标提交 executionMode=lightweight", async () => {
+    render(<CronPage />);
+    fireEvent.click(screen.getByText("cron.quickTemplate30min"));
+    fireEvent.change(await screen.findByLabelText("cron.targetLabel"), {
+      target: { value: "lightweight" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("cron.taskNamePlaceholder"), {
+      target: { value: "lightweight-job" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("cron.promptPlaceholder"), {
+      target: { value: "run lightweight" },
+    });
+    fireEvent.click(screen.getByText("cron.create"));
+    await waitFor(() =>
+      expect(storeState.createTask).toHaveBeenCalledWith(
+        expect.objectContaining({ executionMode: "lightweight" }),
+      ),
+    );
+  });
+
   it("创建前预览下次运行时间", async () => {
     render(<CronPage />);
     fireEvent.click(screen.getByText("cron.quickTemplate30min"));

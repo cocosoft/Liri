@@ -4,7 +4,7 @@
   "generatedBy": "app/scripts/export-tool-params.ts",
   "counts": {
     "tools": 82,
-    "params": 495
+    "params": 496
   },
   "params": {
     "agent.allowedTools": "逗号分隔的工具名，表示子代理允许使用哪些工具。若为空，则所有工具均可用。",
@@ -113,6 +113,7 @@
     "cron.description": "op=create：任务描述（可选）",
     "cron.every_unit": "op=create + schedule_mode=every：间隔单位 minutes | hours | days",
     "cron.every_value": "op=create + schedule_mode=every：间隔数值（如 30）",
+    "cron.execution_mode": "op=create/edit：执行模式 lightweight（显式单次纯模型调用，不与会话/Agent 混用）",
     "cron.expected_updated_at": "op=edit：来自 view 的 updatedAt，用于并发冲突检测",
     "cron.expression": "op=create：标准 5 字段 cron 表达式（如 \"*/30 * * * *\"）；schedule_mode=every/at 时不需要",
     "cron.id": "op=view/edit/stop/delete/run：任务 ID（由 create 返回或 list 列出）",

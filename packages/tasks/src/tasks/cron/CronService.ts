@@ -19,6 +19,7 @@ import {
   validateCronTransition,
   type CronJob,
   type CronJobFilter,
+  type CronExecutionMode,
   type CronJobResult,
   type CronOrigin,
   type CronRepeat,
@@ -104,6 +105,15 @@ function normalizeCronTarget(raw: CronTargetInput | undefined): CronTarget {
   throw new CronValidationError(`无效执行目标: ${kind || '(empty)'}`);
 }
 
+function normalizeExecutionMode(
+  raw: string | undefined
+): CronExecutionMode | undefined {
+  const mode = raw?.trim().toLowerCase();
+  if (!mode) return undefined;
+  if (mode === 'lightweight') return 'lightweight';
+  throw new CronValidationError(`不支持的执行模式: ${raw}`);
+}
+
 export interface CronCreateRequest extends CronScheduleRequest {
   id?: string | undefined;
   name: string;
@@ -122,6 +132,8 @@ export interface CronCreateRequest extends CronScheduleRequest {
   repeat?: Partial<CronRepeat> | undefined;
   maxConsecutiveErrors?: number | undefined;
   target?: CronTargetInput | undefined;
+  /** 显式轻量纯模型模式：'lightweight'；空串在更新时表示清除 */
+  executionMode?: string | undefined;
 }
 
 export interface CronUpdatePatch extends CronScheduleRequest {
@@ -142,6 +154,7 @@ export interface CronUpdatePatch extends CronScheduleRequest {
   maxConsecutiveErrors?: number | undefined;
   pausedReason?: string | undefined;
   target?: CronTargetInput | undefined;
+  executionMode?: string | undefined;
   /** 乐观并发 revision（毫秒时间戳或 ISO 字符串）；不匹配 ⇒ cron/conflict */
   expectedUpdatedAt?: number | string | undefined;
 }
@@ -976,6 +989,7 @@ export class CronService {
         times: scheduleRepeatTimes,
         completed: input.repeat?.completed ?? 0,
       };
+      const executionMode = normalizeExecutionMode(input.executionMode);
       const job: CronJob = {
         id: input.id ?? `cron-${nowMs}-${randomIdSuffix(6)}`,
         name,
@@ -1002,6 +1016,7 @@ export class CronService {
           : {}),
         ...(input.origin ? { origin: input.origin } : {}),
         target: normalizeCronTarget(input.target),
+        ...(executionMode ? { executionMode } : {}),
         ...(input.silent !== undefined ? { silent: input.silent } : {}),
         ...(input.maxConsecutiveErrors !== undefined
           ? { maxConsecutiveErrors: input.maxConsecutiveErrors }
@@ -1067,6 +1082,14 @@ export class CronService {
       if (patch.origin !== undefined) updated.origin = patch.origin;
       if (patch.target !== undefined) {
         updated.target = normalizeCronTarget(patch.target);
+      }
+      if (patch.executionMode !== undefined) {
+        const mode = normalizeExecutionMode(patch.executionMode);
+        if (mode) updated.executionMode = mode;
+        else delete updated.executionMode;
+      } else if (patch.target !== undefined && updated.executionMode) {
+        // 切换执行目标时默认退出轻量模式，除非显式再次指定
+        delete updated.executionMode;
       }
       if (patch.repeat !== undefined) {
         updated.repeat = {

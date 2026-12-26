@@ -564,6 +564,7 @@ export default function CronCreateModal({
                   {t("cron.targetLabel", "执行位置")}
                 </label>
                 <select
+                  aria-label={t("cron.targetLabel", "执行位置")}
                   value={form.target}
                   onChange={(e) =>
                     setForm((prev) => ({
@@ -582,6 +583,9 @@ export default function CronCreateModal({
                   <option value="session">
                     {t("cron.targetSession", "指定会话")}
                   </option>
+                  <option value="lightweight">
+                    {t("cron.targetLightweight", "轻量纯模型（单次模型调用）")}
+                  </option>
                 </select>
                 {form.target === "session" && (
                   <input
@@ -597,7 +601,7 @@ export default function CronCreateModal({
                     className="mt-2 w-full px-3 py-2 text-sm bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg text-gray-900 dark:text-gray-100"
                   />
                 )}
-                {form.target !== "session" && (
+                {form.target !== "session" && form.target !== "lightweight" && (
                   <input
                     type="text"
                     aria-label={t("cron.targetWorkspaceLabel", "目标工作区")}

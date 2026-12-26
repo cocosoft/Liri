@@ -122,6 +122,9 @@ export type CronTarget =
   | { kind: 'new_once'; workspaceId?: string; workspacePath?: string }
   | { kind: 'new'; workspaceId?: string; workspacePath?: string };
 
+/** 显式执行模式（Task 1-1）：lightweight = 单次纯模型调用，不与会话/Agent 目标混用 */
+export type CronExecutionMode = 'lightweight';
+
 /** Cron 作业 */
 export interface CronJob {
   id: string;
@@ -177,6 +180,8 @@ export interface CronJob {
   silent?: boolean;
   /** 执行目标（缺省 = 历史任务沿用旧执行路径；CronService 创建默认 new_once） */
   target?: CronTarget;
+  /** 显式轻量模式：单次纯模型调用；优先级高于 target/agentId */
+  executionMode?: CronExecutionMode;
 }
 
 /** 调度锁 */

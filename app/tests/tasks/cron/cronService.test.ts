@@ -100,6 +100,33 @@ describe('CronService（统一任务模型/状态/入口）', () => {
     await store.close();
   });
 
+  it('executionMode=lightweight 显式持久化；更新 target 默认退出轻量模式', async () => {
+    const { service, store } = await makeService();
+    const job = await service.create({
+      name: 'lightweight-job',
+      prompt: 'hello',
+      expression: '0 9 * * *',
+      timezone: 'UTC',
+      executionMode: 'lightweight',
+    });
+    expect(job.executionMode).toBe('lightweight');
+
+    const updated = await service.update(job.id, {
+      target: { kind: 'session', sessionId: 's1' },
+    });
+    expect(updated?.executionMode).toBeUndefined();
+
+    await expect(
+      service.create({
+        name: 'bad-mode',
+        prompt: 'p',
+        expression: '0 9 * * *',
+        executionMode: 'unknown',
+      })
+    ).rejects.toThrow();
+    await store.close();
+  });
+
   it('migrateTimezoneToApplication 迁移 cron/rrule 并重算，跳过 once/interval', async () => {
     const { getApplicationTimezone } =
       await import('@modules/tasks/cron/CronService');

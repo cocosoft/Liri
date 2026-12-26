@@ -254,6 +254,19 @@ describe("CronPage 冒烟", () => {
     ).toBe(true);
   });
 
+  it("单任务删除失败时保留任务并捕获错误（不产生未处理拒绝）", async () => {
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
+    storeState.tasks = [task("a", "alpha", "idle")];
+    storeState.deleteTask.mockRejectedValueOnce(new Error("删除失败"));
+    render(<CronPage />);
+    fireEvent.click(screen.getByTitle("cron.deleteTask"));
+    await waitFor(() =>
+      expect(storeState.deleteTask).toHaveBeenCalledWith("a"),
+    );
+    expect(screen.getByText("alpha")).toBeInTheDocument();
+    confirmSpy.mockRestore();
+  });
+
   it("清理已结束任务入口调用 cleanupEnded", async () => {
     const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
     storeState.cleanupEnded.mockResolvedValueOnce(2);

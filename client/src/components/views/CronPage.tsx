@@ -315,6 +315,23 @@ function CronPage() {
     }
   };
 
+  const handleDeleteTask = async (taskId: string) => {
+    try {
+      await deleteTask(taskId);
+      showNotification(
+        t("cron.deleteSuccess", "Deleted successfully"),
+        "success",
+      );
+    } catch (e) {
+      showNotification(
+        e instanceof Error
+          ? e.message
+          : t("cron.deleteFailed", "Delete failed"),
+        "error",
+      );
+    }
+  };
+
   const handleCreateCronTask = async () => {
     const form = newCronForm;
     const missingSchedule =
@@ -547,7 +564,7 @@ function CronPage() {
                       onRunNow={() => runTaskNow(task.id)}
                       onEdit={() => openEditModal(task)}
                       onToggleEnabled={() => toggleTask(task.id, !task.enabled)}
-                      onDelete={() => deleteTask(task.id)}
+                      onDelete={() => handleDeleteTask(task.id)}
                       onToggleExpand={() =>
                         setExpandedTaskId(
                           expandedTaskId === task.id ? null : task.id,

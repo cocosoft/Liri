@@ -892,6 +892,7 @@ const zhKnowledge = {
     diagnosticsHealthy: "健康",
     diagnosticsDegraded: "降级",
     diagnosticsUnhealthy: "异常",
+    diagnosticsUnavailable: "日志诊断数据不可用（后端版本可能较旧）",
     cleanupExpired: "清理过期轮转日志",
     cleanupConfirm: "确定清理超过保留期的轮转日志吗？",
     cleanupRunning: "清理中...",

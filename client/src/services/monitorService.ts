@@ -239,7 +239,43 @@ export const monitorService = {
       };
     };
   }> {
-    return http.get(`${ENDPOINTS.monitor.logsDiagnostics}`);
+    const result = await http.get<{
+      logsDir: string;
+      files: Array<{ name: string; size: number; mtimeMs: number }>;
+      totalBytes: number;
+      rotatedCount: number;
+      retention: { maxRotatedLogs: number; maxFileSizeBytes: number };
+      diagnostic: {
+        timestamp: number;
+        overall: "healthy" | "degraded" | "unhealthy";
+        checks: Array<{
+          name: string;
+          status: "pass" | "warn" | "fail";
+          message: string;
+          value?: unknown;
+        }>;
+        stats: {
+          totalLines: number;
+          errorCount: number;
+          warnCount: number;
+          infoCount: number;
+          oldestEntry: number;
+          newestEntry: number;
+        };
+      };
+    }>(`${ENDPOINTS.monitor.logsDiagnostics}`);
+    if (
+      !result ||
+      typeof result !== "object" ||
+      !result.diagnostic ||
+      !Array.isArray(result.files) ||
+      !result.retention ||
+      typeof result.totalBytes !== "number" ||
+      typeof result.rotatedCount !== "number"
+    ) {
+      throw new Error(i18n.t("logs.diagnosticsUnavailable"));
+    }
+    return result;
   },
 
   async cleanupLogs(): Promise<{

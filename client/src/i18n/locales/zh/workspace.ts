@@ -1809,6 +1809,7 @@ const zhWorkspace = {
     archiveGuardTitle: "项目仍有活跃会话",
     archiveGuardDesc: "归档前需要先停止这些会话中正在运行的生成：",
     archiveGuardTasks: "进行中的编排任务：",
+    archiveGuardOther: "其它活跃任务（job/subagent/schedule）：",
     stopAndArchive: "停止并归档",
     archivedToast: "项目已归档",
     undoArchive: "撤销归档",

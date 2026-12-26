@@ -9,6 +9,7 @@ export function ProjectArchiveGuardDialog({
   projectName,
   activeSessionCount,
   activeTaskCount = 0,
+  activeOtherCount = 0,
   busy = false,
   onCancel,
   onConfirm,
@@ -17,6 +18,7 @@ export function ProjectArchiveGuardDialog({
   projectName: string;
   activeSessionCount: number;
   activeTaskCount?: number;
+  activeOtherCount?: number;
   busy?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
@@ -47,6 +49,14 @@ export function ProjectArchiveGuardDialog({
             <span>{t("projects.archiveGuardTasks")}</span>
             <span className="rounded bg-amber-50 px-1.5 py-0.5 text-amber-600 dark:bg-amber-900/30 dark:text-amber-300">
               {activeTaskCount}
+            </span>
+          </p>
+        )}
+        {activeOtherCount > 0 && (
+          <p className="mt-1 flex items-center gap-2 text-xs text-gray-700 dark:text-gray-300">
+            <span>{t("projects.archiveGuardOther")}</span>
+            <span className="rounded bg-amber-50 px-1.5 py-0.5 text-amber-600 dark:bg-amber-900/30 dark:text-amber-300">
+              {activeOtherCount}
             </span>
           </p>
         )}

@@ -27,6 +27,12 @@ import {
 import { relocateProject, setProjectAutonomy } from "@/services/projectService";
 import { pdcaService } from "@/services/planService";
 import { isTerminalProjectPdcaTask } from "@/utils/projectPdca";
+import { agentService } from "@/services/agentService";
+import { cronService } from "@/services/backgroundTaskService";
+import {
+  countActiveProjectAgentTasks,
+  countActiveProjectSchedules,
+} from "@/utils/projectActiveWork";
 import CreateProjectModal from "@/components/Workspace/CreateProjectModal";
 import ChatArea from "@/components/ChatArea/ChatArea";
 import SessionHistorySidebar from "@/components/ChatArea/SessionHistorySidebar";
@@ -99,6 +105,7 @@ export default function ProjectsPage() {
     projectId: string;
     sessionIds: string[];
     activeTaskCount: number;
+    activeOtherCount: number;
   } | null>(null);
   const [archiving, setArchiving] = useState(false);
   // 重命名编辑态由页面持有：列表项菜单与头部菜单共用同一编辑入口
@@ -361,23 +368,42 @@ export default function ProjectsPage() {
       Object.keys(streamControllers),
       Object.keys(pausedStreams),
     );
-    void pdcaService
-      .list(projectId)
-      .then((res) => res.items.filter((t) => !isTerminalProjectPdcaTask(t)).length)
-      .catch(() => 0)
-      .then((activeTaskCount) => {
-        if (activeSessionIds.length === 0 && activeTaskCount === 0) {
-          void archiveWorkspace(projectId).then(() =>
-            showArchiveUndoToast(projectId),
-          );
-          return;
-        }
-        setPendingArchive({
-          projectId,
-          sessionIds: activeSessionIds,
-          activeTaskCount,
-        });
+    void Promise.all([
+      pdcaService
+        .list(projectId)
+        .then(
+          (res) => res.items.filter((t) => !isTerminalProjectPdcaTask(t)).length,
+        )
+        .catch(() => 0),
+      agentService
+        .listTasks()
+        .then((tasks) => countActiveProjectAgentTasks(projectId, tasks))
+        .catch(() => 0),
+      cronService
+        .list()
+        .then((tasks) =>
+          countActiveProjectSchedules(projectId, tasks as unknown[]),
+        )
+        .catch(() => 0),
+    ]).then(([activeTaskCount, agentTaskCount, scheduleCount]) => {
+      const activeOtherCount = agentTaskCount + scheduleCount;
+      if (
+        activeSessionIds.length === 0 &&
+        activeTaskCount === 0 &&
+        activeOtherCount === 0
+      ) {
+        void archiveWorkspace(projectId).then(() =>
+          showArchiveUndoToast(projectId),
+        );
+        return;
+      }
+      setPendingArchive({
+        projectId,
+        sessionIds: activeSessionIds,
+        activeTaskCount,
+        activeOtherCount,
       });
+    });
   };
 
   const confirmStopAndArchive = async () => {
@@ -536,6 +562,7 @@ export default function ProjectsPage() {
         }
         activeSessionCount={pendingArchive?.sessionIds.length ?? 0}
         activeTaskCount={pendingArchive?.activeTaskCount ?? 0}
+        activeOtherCount={pendingArchive?.activeOtherCount ?? 0}
         busy={archiving}
         onCancel={() => setPendingArchive(null)}
         onConfirm={() => void confirmStopAndArchive()}

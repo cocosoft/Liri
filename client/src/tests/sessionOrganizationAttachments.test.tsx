@@ -129,6 +129,25 @@ describe("SessionOrganizationPanel 线程附件", () => {
     );
   });
 
+  it("血缘父会话/祖先可点击切换返回", async () => {
+    mocks.getLineage.mockResolvedValue({
+      parentSessionId: "parent-1",
+      seedLength: 3,
+      ancestors: [{ id: "anc-1", title: "祖先会话" }],
+      children: [],
+    });
+    render(<SessionOrganizationPanel sessionId="s1" />);
+    await screen.findByText(/父会话：parent-1/);
+    fireEvent.click(screen.getByText(/父会话：parent-1/));
+    await waitFor(() =>
+      expect(mocks.switchSession).toHaveBeenCalledWith("parent-1"),
+    );
+    fireEvent.click(screen.getByText(/祖先会话/));
+    await waitFor(() =>
+      expect(mocks.switchSession).toHaveBeenCalledWith("anc-1"),
+    );
+  });
+
   it("轮次 outline 支持回退到此轮之前", async () => {
     mocks.getTurnOutline.mockResolvedValue({
       turns: [

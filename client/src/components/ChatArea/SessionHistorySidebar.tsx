@@ -37,7 +37,7 @@ const logger = createLogger("SessionHistorySidebar");
 import SessionContextMenu from "./SessionContextMenu";
 import { formatSessionReferenceMention } from "../../utils/sessionReference";
 import { isInsidePanel } from "./sidebarPanelHitTest";
-import { isMainSidebarSession } from "../../utils/sessionVisibility";
+import { isSessionVisibleInFilter } from "../../utils/sessionVisibility";
 import SessionListItem from "./SessionListItem";
 import TemporarySessionToggle from "./TemporarySessionToggle";
 import { useDreamSessionIds } from "./useDreamSessionIds";
@@ -628,7 +628,7 @@ function SessionHistorySidebar({
     const sourceSessions =
       filterTab === "archived" ? archivedSessions : sessions;
     let result = sourceSessions.filter((s) =>
-      isMainSidebarSession(s) &&
+      isSessionVisibleInFilter(s, filterTab) &&
       (projectScope
         ? sessionBelongsToProject(s, effectiveProjectId as string)
         : sessionMatchesModuleScope(

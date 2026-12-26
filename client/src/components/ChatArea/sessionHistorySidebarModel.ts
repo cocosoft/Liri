@@ -47,6 +47,7 @@ export const FILTER_LABELS = {
   approval: "chat.filterPending",
   abnormal: "chat.filterAbnormal",
   archived: "chat.filterArchived",
+  sidechat: "chat.filterSidechat",
 } as const;
 
 /**

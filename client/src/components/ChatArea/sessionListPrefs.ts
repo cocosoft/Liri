@@ -17,6 +17,7 @@ export const SESSION_FILTERS = [
   "approval",
   "abnormal",
   "archived",
+  "sidechat",
 ] as const;
 
 export type SessionFilter = (typeof SESSION_FILTERS)[number];

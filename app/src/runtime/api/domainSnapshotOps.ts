@@ -1489,6 +1489,10 @@ export class DomainSnapshotOps {
         import('@modules/workspace/ProjectWorktrees').then((m) =>
           m.handoffProjectWorktree(repoPath, worktreePath)
         ),
+      projectWorktreeRemove: (repoPath: string, worktreePath: string) =>
+        import('@modules/workspace/ProjectWorktrees').then((m) =>
+          m.removeProjectWorktree(repoPath, worktreePath)
+        ),
       directoryPickerList: (targetPath?: string) =>
         import('@modules/workspace/DirectoryPicker').then((m) =>
           m.listDirectories(targetPath)
@@ -1548,7 +1552,6 @@ export class DomainSnapshotOps {
           await import('@modules/workspace/ProjectItemStore');
         const { resolveDataDir } = await paths();
         const store = new ProjectItemStore(projectId, resolveDataDir());
-        // 句柄方法保持 app 侧**异步**形态（走 SQLite）
         return {
           initialize: () => store.initialize(),
           close: () => store.close(),
@@ -1560,7 +1563,6 @@ export class DomainSnapshotOps {
         };
       },
 
-      // ---- P1（5 文件 / 5 处；2026-09-30 台账 D-113）----
       analyzeBottlenecks: async (steps: unknown) => {
         const { bottleneckAnalyzer } =
           await import('@modules/workspace/BottleneckAnalyzer');
@@ -1583,7 +1585,6 @@ export class DomainSnapshotOps {
           },
         };
       },
-      // 台账 S24 ①（2026-10-08）：工作流模板落盘 store 经端口取用（避免 service→app 静态倒挂）
       getWorkflowTemplateStore:
         async (): Promise<WorkflowTemplateStorePort> => {
           const { getWorkflowTemplateStore } =
@@ -1620,7 +1621,6 @@ export class DomainSnapshotOps {
         const { createTeamStore } =
           await import('@modules/workspace/TeamStore');
         const store = createTeamStore(teamsDir);
-        // 句柄方法保持 app 侧**同步**形态（规则 37）
         return {
           list: (workspaceId: string) => store.list(workspaceId),
           create: (data: Record<string, unknown>) =>
@@ -1808,7 +1808,6 @@ export class DomainSnapshotOps {
         const { getCouncilEngine } =
           await import('@modules/workspace/CouncilEngine');
         const engine = getCouncilEngine();
-        // 句柄方法保持 app 侧**同步**形态（规则 37）
         return {
           createSession: (
             workspaceId: string,
@@ -1867,7 +1866,6 @@ export class DomainSnapshotOps {
       ): Promise<RuleEnginePort> => {
         const { getRuleEngine } = await import('@modules/workspace/RuleEngine');
         const engine = getRuleEngine(workspacePath);
-        // 句柄方法保持 app 侧**同步**形态（规则 37）
         return {
           listRules: () => engine.listRules(),
           readRule: (specialization) => engine.readRule(specialization),
@@ -1945,7 +1943,6 @@ export class DomainSnapshotOps {
         const { ProjectArtifactStore } =
           await import('@modules/project/ProjectArtifactStore');
         const store = new ProjectArtifactStore(storeDir);
-        // 句柄方法保持 app 侧**同步**形态（规则 37）
         return {
           list: (projectId: string, kind?: ArtifactKindDto) =>
             store.list(projectId, kind),

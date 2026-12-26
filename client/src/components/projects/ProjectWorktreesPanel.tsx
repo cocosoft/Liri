@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import {
   handoffProjectWorktree,
   listProjectWorktrees,
+  removeProjectWorktree,
   type ProjectWorktreesResult,
 } from "@/services/projectService";
 
@@ -47,6 +48,21 @@ export function ProjectWorktreesPanel({ projectId }: { projectId: string }) {
     setActionMessage(null);
     try {
       const result = await handoffProjectWorktree(projectId, worktreePath);
+      setActionMessage(result.message);
+      setReloadTick((n) => n + 1);
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusyPath(null);
+    }
+  };
+
+  const handleRemove = async (worktreePath: string) => {
+    setBusyPath(worktreePath);
+    setActionError(null);
+    setActionMessage(null);
+    try {
+      const result = await removeProjectWorktree(projectId, worktreePath);
       setActionMessage(result.message);
       setReloadTick((n) => n + 1);
     } catch (e) {
@@ -125,14 +141,24 @@ export function ProjectWorktreesPanel({ projectId }: { projectId: string }) {
                 {worktree.path}
               </span>
               {!worktree.isMain && worktree.exists && (
-                <button
-                  type="button"
-                  disabled={busyPath !== null}
-                  onClick={() => void handleHandoff(worktree.path)}
-                  className="shrink-0 rounded border border-gray-200 px-1.5 py-0.5 text-[10px] text-gray-600 hover:bg-gray-100 disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-                >
-                  {t("projects.worktreeHandoff")}
-                </button>
+                <>
+                  <button
+                    type="button"
+                    disabled={busyPath !== null}
+                    onClick={() => void handleHandoff(worktree.path)}
+                    className="shrink-0 rounded border border-gray-200 px-1.5 py-0.5 text-[10px] text-gray-600 hover:bg-gray-100 disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                  >
+                    {t("projects.worktreeHandoff")}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyPath !== null}
+                    onClick={() => void handleRemove(worktree.path)}
+                    className="shrink-0 rounded border border-gray-200 px-1.5 py-0.5 text-[10px] text-red-600 hover:bg-red-50 disabled:opacity-50 dark:border-gray-700 dark:text-red-400 dark:hover:bg-red-900/20"
+                  >
+                    {t("projects.worktreeRemove")}
+                  </button>
+                </>
               )}
             </div>
             {worktree.head && (

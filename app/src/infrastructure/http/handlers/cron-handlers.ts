@@ -490,10 +490,27 @@ export async function handleCronStatus(
       const store = await taskOps.createCronJobStore();
       await store.init();
       const stats = await store.getStats();
-      const enabledJobs = await store.listEnabledJobs();
+      const jobs = await store.loadJobs();
       let activeJobs = 0;
-      for (const job of enabledJobs) {
-        if (job.state === 'running') activeJobs++;
+      const nowMs = Date.now();
+      let nextWakeAt: number | undefined;
+      for (const job of jobs) {
+        if (job.enabled !== false && job.state === 'running') activeJobs++;
+        if (
+          job.enabled === false ||
+          job.state !== 'scheduled' ||
+          !job.nextRunAt
+        ) {
+          continue;
+        }
+        const ms = new Date(job.nextRunAt).getTime();
+        if (
+          Number.isFinite(ms) &&
+          ms > nowMs &&
+          (nextWakeAt === undefined || ms < nextWakeAt)
+        ) {
+          nextWakeAt = ms;
+        }
       }
       await store.close();
 
@@ -504,6 +521,11 @@ export async function handleCronStatus(
           lastTickAt: undefined,
           activeJobs,
           totalJobs: stats.total,
+          pausedJobs: stats.paused,
+          completedJobs: stats.completed,
+          failedJobs: stats.failed,
+          queuedJobs: 0,
+          nextWakeAt,
           uptimeMs: process.uptime() * 1000,
         })
       );

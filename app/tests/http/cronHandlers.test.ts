@@ -46,8 +46,12 @@ afterAll(() => {
   rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
 });
 
-const { handleCreateCron, handleUpdateCron, handleRunCron } =
-  await import('../../src/infrastructure/http/handlers/cron-handlers');
+const {
+  handleCreateCron,
+  handleUpdateCron,
+  handleRunCron,
+  handleCronStatus,
+} = await import('../../src/infrastructure/http/handlers/cron-handlers');
 
 function makeReq(
   method: string,
@@ -107,6 +111,7 @@ async function setup(manualRunner?: (job: unknown) => Promise<CronJobResult>) {
         }),
   });
   activePort = {
+    getCronSchedulerStatus: async () => null,
     createCronJobStore: async () => ({
       init: async () => {},
       loadJobs: () => store.loadJobs(),
@@ -248,5 +253,44 @@ describe('cron handlers（统一 CronService 入口）', () => {
     const after = await store.getJob(created.id);
     expect(after?.state).toBe('paused');
     expect(after?.nextRunAt).toBe(before?.nextRunAt);
+  });
+
+  test('GET /v1/cron/status：空调度器回退统计与运行态字段一致', async () => {
+    const { service } = await setup();
+    await service.create({
+      name: 'scheduled-job',
+      prompt: 'p',
+      expression: '0 9 * * *',
+      timezone: 'UTC',
+    });
+    const paused = await service.create({
+      name: 'paused-job',
+      prompt: 'p',
+      expression: '0 8 * * *',
+      timezone: 'UTC',
+    });
+    await service.pause(paused.id, '暂停');
+
+    const res = makeRes();
+    await handleCronStatus(makeReq('GET', '/v1/cron/status'), res.res);
+    expect(res.status).toBe(200);
+    const body = JSON.parse(res.body) as {
+      running: boolean;
+      activeJobs: number;
+      totalJobs: number;
+      pausedJobs: number;
+      completedJobs: number;
+      failedJobs: number;
+      queuedJobs: number;
+      nextWakeAt?: number;
+    };
+    expect(body.running).toBe(false);
+    expect(body.activeJobs).toBe(0);
+    expect(body.totalJobs).toBe(2);
+    expect(body.pausedJobs).toBe(1);
+    expect(body.completedJobs).toBe(0);
+    expect(body.failedJobs).toBe(0);
+    expect(body.queuedJobs).toBe(0);
+    expect(typeof body.nextWakeAt).toBe('number');
   });
 });

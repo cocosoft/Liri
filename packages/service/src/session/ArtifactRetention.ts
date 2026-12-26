@@ -57,6 +57,8 @@ const logger = getLogger('session:artifact-retention');
 export interface ArtifactRetentionPolicy {
   /** traces/*.jsonl 保留天数 */
   traceKeepDays: number;
+  /** 2026-12-26（Phase 20）：traces 总字节预算（保留最新证据，超出删最旧） */
+  traceMaxTotalBytes: number;
   /** checkpoints/checkpoint-*.json 保留天数 */
   checkpointKeepDays: number;
   /** snapshots 下各会话轮次目录的保留天数 */
@@ -97,6 +99,7 @@ export interface ArtifactRetentionPolicy {
 
 export const DEFAULT_ARTIFACT_RETENTION: ArtifactRetentionPolicy = {
   traceKeepDays: 7,
+  traceMaxTotalBytes: 1024 * 1024 * 1024,
   checkpointKeepDays: 14,
   snapshotKeepDays: 30,
   snapshotKeepRoundsPerSession: 20,
@@ -222,14 +225,22 @@ async function pruneFilesByAge(params: {
   dir: string;
   cutoffMs: number;
   match: (name: string) => boolean;
+  /** 2026-12-26（Phase 20）：可选总字节上限（按 mtime 新→旧保留，至少保留最新 1 份） */
+  maxTotalBytes?: number;
 }): Promise<RetentionStats> {
   const stats = emptyStats();
+  const remaining: Array<{ full: string; mtimeMs: number; size: number }> = [];
   for (const entry of await safeReaddir(params.dir)) {
     if (!entry.isFile() || !params.match(entry.name)) continue;
     const full = join(params.dir, entry.name);
     try {
       const st = await stat(full);
-      if (st.mtimeMs >= params.cutoffMs) continue;
+      if (st.mtimeMs >= params.cutoffMs) {
+        if (params.maxTotalBytes !== undefined) {
+          remaining.push({ full, mtimeMs: st.mtimeMs, size: st.size });
+        }
+        continue;
+      }
       await rm(full, { force: true });
       stats.deleted++;
       stats.bytesFreed += st.size;
@@ -238,6 +249,36 @@ async function pruneFilesByAge(params: {
         file: full,
         error: String(err),
       });
+    }
+  }
+  if (
+    params.maxTotalBytes !== undefined &&
+    params.maxTotalBytes > 0 &&
+    remaining.length > 0
+  ) {
+    remaining.sort(
+      (a, b) =>
+        b.mtimeMs - a.mtimeMs || b.full.localeCompare(a.full)
+    );
+    let keptBytes = 0;
+    for (let i = 0; i < remaining.length; i++) {
+      const item = remaining[i];
+      const withinBudget =
+        keptBytes + item.size <= params.maxTotalBytes || i === 0;
+      if (withinBudget) {
+        keptBytes += item.size;
+        continue;
+      }
+      try {
+        await rm(item.full, { force: true });
+        stats.deleted++;
+        stats.bytesFreed += item.size;
+      } catch (err) {
+        logger.warn('制品保留：超预算删除失败（跳过该条目）', {
+          file: item.full,
+          error: String(err),
+        });
+      }
     }
   }
   return stats;
@@ -500,6 +541,7 @@ export async function runArtifactRetention(
       dir: tracesDir,
       cutoffMs: now - policy.traceKeepDays * MS_PER_DAY,
       match: (n) => n.startsWith('trace_') && n.endsWith('.jsonl'),
+      maxTotalBytes: policy.traceMaxTotalBytes,
     });
     const checkpoints = await pruneFilesByAge({
       dir: checkpointsDir,

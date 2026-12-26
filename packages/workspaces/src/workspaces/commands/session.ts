@@ -283,13 +283,22 @@ export async function enterWorktree(
       });
     }
 
+    const baseCommit = (
+      await git(['rev-parse', 'HEAD'], worktreePath)
+    ).stdout.trim();
     logger.info(`Worktree 已创建: ${slug} (${worktreePath})`);
 
     return {
       success: true,
       type: 'text',
       message: `Worktree "${slug}" 已创建在 ${worktreePath}，基于分支 ${branchName}`,
-      data: { slug, worktree_path: worktreePath, branch: branchName },
+      data: {
+        slug,
+        worktree_path: worktreePath,
+        branch: branchName,
+        base_commit: baseCommit,
+        repository_root: resolve(gitRoot),
+      },
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

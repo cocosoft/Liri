@@ -49,6 +49,8 @@ export interface EnterWorktreeOutput {
   message: string;
   worktree_path?: string;
   branch?: string;
+  base_commit?: string;
+  repository_root?: string;
 }
 
 /**
@@ -183,9 +185,11 @@ export class EnterWorktreeTool extends BaseTool<
       );
 
       if (result.success) {
-        const worktreePath = (result.data as Record<string, unknown>)
-          ?.worktree_path as string;
-        const branch = (result.data as Record<string, unknown>)?.branch as string;
+        const resultData = result.data as Record<string, unknown>;
+        const worktreePath = resultData?.worktree_path as string;
+        const branch = resultData?.branch as string;
+        const baseCommit = resultData?.base_commit as string | undefined;
+        const repositoryRoot = resultData?.repository_root as string | undefined;
         // Phase 1.2：创建成功后切换当前会话工作目录（由执行链路注入回调）。
         if (typeof context.updateSessionWorkspace === 'function') {
           const switched = await context.updateSessionWorkspace(worktreePath);
@@ -197,6 +201,8 @@ export class EnterWorktreeTool extends BaseTool<
                 message: failedMessage,
                 worktree_path: worktreePath,
                 branch,
+                ...(baseCommit ? { base_commit: baseCommit } : {}),
+                ...(repositoryRoot ? { repository_root: repositoryRoot } : {}),
               },
               {
                 newMessages: [
@@ -229,6 +235,8 @@ export class EnterWorktreeTool extends BaseTool<
               message: failedMessage,
               worktree_path: worktreePath,
               branch,
+              ...(baseCommit ? { base_commit: baseCommit } : {}),
+              ...(repositoryRoot ? { repository_root: repositoryRoot } : {}),
             },
             {
               newMessages: [{ role: 'system', content: failedMessage }],
@@ -241,6 +249,8 @@ export class EnterWorktreeTool extends BaseTool<
             message: result.message || 'Worktree created',
             worktree_path: worktreePath,
             branch,
+            ...(baseCommit ? { base_commit: baseCommit } : {}),
+            ...(repositoryRoot ? { repository_root: repositoryRoot } : {}),
           },
           {
             newMessages: [

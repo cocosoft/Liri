@@ -25,6 +25,8 @@ export const EnterWorktreeOutputSchema = z.object({
   message: z.string().describe('操作结果消息'),
   worktree_path: z.string().optional().describe('创建的 worktree 路径'),
   branch: z.string().optional().describe('使用的分支名称'),
+  base_commit: z.string().optional().describe('工作树起始提交（HEAD）'),
+  repository_root: z.string().optional().describe('所属主仓库根路径'),
 });
 
 export type EnterWorktreeInput = z.infer<typeof EnterWorktreeInputSchema>;
@@ -41,6 +43,8 @@ export const EnterWorktreeOutputJsonSchema: Record<string, unknown> = {
     message: { type: 'string', description: '操作结果消息' },
     worktree_path: { type: 'string', description: '创建的 worktree 路径' },
     branch: { type: 'string', description: '使用的分支名称' },
+    base_commit: { type: 'string', description: '工作树起始提交（HEAD）' },
+    repository_root: { type: 'string', description: '所属主仓库根路径' },
   },
   required: ['success', 'message'],
 };

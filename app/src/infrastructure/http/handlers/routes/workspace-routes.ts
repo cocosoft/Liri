@@ -28,6 +28,7 @@
 
 import type http from 'http';
 import type { HandlerCtx } from '../handler-utils';
+import { markLegacyWorkspacesDeprecation } from './legacyWorkspaceDeprecation';
 import {
   handleAddFileChange,
   handleCreateChangeSet,
@@ -234,6 +235,7 @@ export async function dispatchWorkspaceRoutes(
   handlerCtx: HandlerCtx
 ): Promise<boolean> {
   const method = req.method || 'GET';
+  markLegacyWorkspacesDeprecation(res, url);
   // P3-2（2026-11-16）：三段原样外移，调用顺序与匹配顺序一致
   if (await dispatchWorkspaceCoreRoutes(req, res, url, handlerCtx)) return true;
   if (await dispatchWorkspaceTaskRoutes(req, res, url, handlerCtx)) return true;

@@ -79,6 +79,26 @@ interface EventHit {
   score: number;
 }
 
+interface SessionAttachmentItem {
+  type: string;
+  identityKey: string;
+  payload: Record<string, unknown>;
+  createdAt: number;
+  updatedAt: number;
+}
+
+function summarizeAttachmentPayload(payload: Record<string, unknown>): string {
+  for (const key of ["path", "filePath", "url", "name", "title"]) {
+    const value = payload[key];
+    if (typeof value === "string" && value.trim()) return value;
+  }
+  try {
+    return JSON.stringify(payload).slice(0, 120);
+  } catch {
+    return "";
+  }
+}
+
 /**
  * 2026-12-25：会话详情内嵌的读状态 / 血缘 / 全日志事件搜索面板。
  * 仅消费服务端 API，不复制本地事实源。
@@ -120,6 +140,12 @@ export default function SessionOrganizationPanel({
   const [busy, setBusy] = useState(false);
   const [sideChatCreating, setSideChatCreating] = useState(false);
   const [sideChatError, setSideChatError] = useState<string | null>(null);
+  const [attachments, setAttachments] = useState<
+    SessionAttachmentItem[] | null
+  >(null);
+  const [attachmentBusyKey, setAttachmentBusyKey] = useState<string | null>(
+    null,
+  );
   const [exportingTelemetry, setExportingTelemetry] = useState(false);
   const currentSession = useSessionStore
     .getState()
@@ -135,13 +161,19 @@ export default function SessionOrganizationPanel({
     setSectionError(null);
     let cancelled = false;
     void (async () => {
-      const [readOutcome, lineageOutcome, statsOutcome, outlineOutcome] =
-        await Promise.allSettled([
-          sessionService.getReadState(sessionId),
-          sessionService.getLineage(sessionId),
-          sessionService.getSessionStats(sessionId),
-          sessionService.getTurnOutline(sessionId, 5),
-        ]);
+      const [
+        readOutcome,
+        lineageOutcome,
+        statsOutcome,
+        outlineOutcome,
+        attachmentsOutcome,
+      ] = await Promise.allSettled([
+        sessionService.getReadState(sessionId),
+        sessionService.getLineage(sessionId),
+        sessionService.getSessionStats(sessionId),
+        sessionService.getTurnOutline(sessionId, 5),
+        sessionService.listSessionAttachments(sessionId),
+      ]);
       if (cancelled) return;
       if (readOutcome.status === "fulfilled") {
         setReadState(readOutcome.value);
@@ -179,11 +211,52 @@ export default function SessionOrganizationPanel({
           "warn",
         );
       }
+      if (attachmentsOutcome.status === "fulfilled") {
+        setAttachments(attachmentsOutcome.value.items);
+      } else {
+        setAttachments([]);
+        handleClientError(
+          attachmentsOutcome.reason,
+          { module: "ui:session-organization", action: "loadAttachments" },
+          "warn",
+        );
+      }
     })();
     return () => {
       cancelled = true;
     };
   }, [sessionId]);
+
+  const handleRemoveAttachment = async (item: SessionAttachmentItem) => {
+    const key = `${item.type}:${item.identityKey}`;
+    setAttachmentBusyKey(key);
+    try {
+      await sessionService.removeSessionAttachment(
+        sessionId,
+        item.type,
+        item.identityKey,
+      );
+      setAttachments((prev) =>
+        prev
+          ? prev.filter(
+              (att) =>
+                !(
+                  att.type === item.type &&
+                  att.identityKey === item.identityKey
+                ),
+            )
+          : prev,
+      );
+    } catch (err) {
+      handleClientError(
+        err,
+        { module: "ui:session-organization", action: "removeAttachment" },
+        "warn",
+      );
+    } finally {
+      setAttachmentBusyKey(null);
+    }
+  };
 
   const handleSaveSection = async () => {
     setSectionSaving(true);
@@ -533,6 +606,53 @@ export default function SessionOrganizationPanel({
           </div>
         ) : (
           <div className="text-gray-400">加载中…</div>
+        )}
+      </div>
+
+      <div>
+        <div className="font-medium text-gray-700 dark:text-gray-300 mb-1">
+          线程附件
+        </div>
+        {attachments === null ? (
+          <div className="text-gray-400">加载中…</div>
+        ) : attachments.length === 0 ? (
+          <div className="text-gray-400">暂无附件</div>
+        ) : (
+          <div className="space-y-1">
+            {attachments.map((item) => {
+              const key = `${item.type}:${item.identityKey}`;
+              const summary = summarizeAttachmentPayload(item.payload);
+              return (
+                <div
+                  key={key}
+                  className="flex items-center justify-between gap-2 text-gray-500 dark:text-gray-400"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate">
+                      <span className="font-mono text-[10px] text-gray-400">
+                        {item.type}
+                      </span>{" "}
+                      {item.identityKey}
+                    </div>
+                    {summary && (
+                      <div className="truncate text-[10px] text-gray-400">
+                        {summary}
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={isSideChat || attachmentBusyKey === key}
+                    onClick={() => void handleRemoveAttachment(item)}
+                    className="flex-shrink-0 px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-red-500 disabled:opacity-40"
+                    data-testid={`remove-attachment-${item.type}-${item.identityKey}`}
+                  >
+                    {attachmentBusyKey === key ? "移除中" : "移除"}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
         )}
       </div>
 

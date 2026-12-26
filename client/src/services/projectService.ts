@@ -46,6 +46,88 @@ export async function listProjects(): Promise<ProjectListItem[]> {
   return (await res.json()) as ProjectListItem[];
 }
 
+export interface ProjectWorkItemRecord {
+  id: string;
+  title: string;
+  description?: string;
+  status: "pending" | "running" | "paused" | "review" | "done" | "failed";
+  workspaceId?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+/** Phase 0.6：项目级工作项（替代旧 /v1/workspaces/:id/items） */
+export async function listProjectWorkItems(
+  projectId: string,
+): Promise<ProjectWorkItemRecord[]> {
+  const res = await fetch(ENDPOINTS.project.items(projectId));
+  if (!res.ok) throw new Error(`获取工作项失败（HTTP ${res.status}）`);
+  return (await res.json()) as ProjectWorkItemRecord[];
+}
+
+export async function createProjectWorkItem(
+  projectId: string,
+  data: { title: string; description?: string; sessionId?: string },
+): Promise<ProjectWorkItemRecord> {
+  const res = await fetch(ENDPOINTS.project.items(projectId), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+  const payload = (await res.json().catch(() => null)) as
+    | (ProjectWorkItemRecord & { error?: unknown })
+    | null;
+  if (!res.ok || !payload) {
+    throw new Error(
+      typeof payload?.error === "string"
+        ? payload.error
+        : `创建工作项失败（HTTP ${res.status}）`,
+    );
+  }
+  return payload;
+}
+
+export async function updateProjectWorkItem(
+  projectId: string,
+  itemId: string,
+  updates: Partial<Pick<ProjectWorkItemRecord, "status" | "title">> & {
+    tags?: string[];
+  },
+): Promise<ProjectWorkItemRecord> {
+  const res = await fetch(ENDPOINTS.project.itemById(projectId, itemId), {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(updates),
+  });
+  const payload = (await res.json().catch(() => null)) as
+    | (ProjectWorkItemRecord & { error?: unknown })
+    | null;
+  if (!res.ok || !payload) {
+    throw new Error(
+      typeof payload?.error === "string"
+        ? payload.error
+        : `更新工作项失败（HTTP ${res.status}）`,
+    );
+  }
+  return payload;
+}
+
+export async function deleteProjectWorkItem(
+  projectId: string,
+  itemId: string,
+): Promise<boolean> {
+  const res = await fetch(ENDPOINTS.project.itemById(projectId, itemId), {
+    method: "DELETE",
+  });
+  if (!res.ok) {
+    throw new Error(`删除工作项失败（HTTP ${res.status}）`);
+  }
+  const payload = (await res.json().catch(() => null)) as {
+    deleted?: boolean;
+  } | null;
+  return payload?.deleted === true;
+}
+
 export interface ProjectWorktreeEntry {
   path: string;
   branch: string | null;

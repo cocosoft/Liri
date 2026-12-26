@@ -1634,6 +1634,7 @@ const enWorkspace = {
     tabFiles: "Files",
     filesRoot: "Workspace root",
     filesBack: "Up",
+    filesRefresh: "Refresh directory",
     filesLoading: "Loading...",
     filesEmpty: "Directory is empty",
     filesTruncated: "Too many entries; showing the first 1000",

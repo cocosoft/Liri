@@ -1783,6 +1783,7 @@ const zhWorkspace = {
     tabFiles: "文件",
     filesRoot: "工作区根目录",
     filesBack: "上一级",
+    filesRefresh: "刷新目录",
     filesLoading: "加载中...",
     filesEmpty: "目录为空",
     filesTruncated: "条目过多，仅显示前 1000 项",

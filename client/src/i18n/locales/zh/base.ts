@@ -1154,6 +1154,13 @@ const zhBase = {
     viewProcess: "查看过程",
     // 2026-12-06：压缩摘要是喂给模型的内部历史，折叠为一行入口
     compactionSummary: "历史摘要（已压缩）",
+    compactionViewRawEvents: "查看被折叠的原始事件",
+    compactionRawEventsTitle: "被折叠的原始事件",
+    compactionRawEventsLoading: "加载原始事件中...",
+    compactionRawEventsEmpty: "该区间没有可读取的事件",
+    compactionRawEventsFailed: "读取原始事件失败",
+    compactionRawEventsTruncated: "仅显示前 500 条原始事件（只读）",
+    compactionRawEventsClose: "关闭",
     // 2026-12-06：Tier2 中间轮次裁剪是内部上下文提示，不是用户发言
     snipBoundary: "历史消息已裁剪",
     processStatsEditedFiles: "编辑 {{count}} 个文件",

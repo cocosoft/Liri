@@ -1206,6 +1206,13 @@ const enBase = {
     viewProcess: "View process",
     // 2026-12-06: compaction summary is internal model history; collapsed by default
     compactionSummary: "History summary (compacted)",
+    compactionViewRawEvents: "View folded raw events",
+    compactionRawEventsTitle: "Folded raw events",
+    compactionRawEventsLoading: "Loading raw events...",
+    compactionRawEventsEmpty: "No events available in this range",
+    compactionRawEventsFailed: "Failed to load raw events",
+    compactionRawEventsTruncated: "Showing first 500 raw events only (read-only)",
+    compactionRawEventsClose: "Close",
     // 2026-12-06: Tier2 middle-turn trimming is an internal context notice, not a user message
     snipBoundary: "Older messages trimmed",
     processStatsEditedFiles: "{{count}} files edited",

@@ -54,6 +54,9 @@ function formFromTask(task: CronTask): CronFormState {
     } catch {
       // @ignore-catch — 时区回填失败保留默认时间（仅 UI 回填，不影响提交）
     }
+  } else if (schedule?.kind === "rrule" && schedule.rrule) {
+    scheduleMode = "rrule";
+    expression = schedule.rrule;
   } else if (schedule?.expr) {
     expression = schedule.expr;
   }
@@ -100,6 +103,8 @@ function buildCronPayload(form: CronFormState): Record<string, unknown> {
   };
   if (form.scheduleMode === "cron") {
     payload.expression = form.expression.trim();
+  } else if (form.scheduleMode === "rrule") {
+    payload.rrule = form.expression.trim();
   } else if (form.scheduleMode === "every") {
     payload.everyValue = form.everyValue;
     payload.everyUnit = form.everyUnit;
@@ -289,6 +294,7 @@ function CronPage() {
     const form = newCronForm;
     const missingSchedule =
       (form.scheduleMode === "cron" && !form.expression.trim()) ||
+      (form.scheduleMode === "rrule" && !form.expression.trim()) ||
       (form.scheduleMode === "daily" && !form.time.trim()) ||
       (form.scheduleMode === "weekly" && !form.time.trim()) ||
       (form.scheduleMode === "monthly" && !form.dayOfMonth.trim());

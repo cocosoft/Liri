@@ -54,7 +54,13 @@ export interface ExecutionRecord {
 }
 
 export type ScheduleMode =
-  "cron" | "every" | "at" | "daily" | "weekly" | "monthly";
+  | "cron"
+  | "every"
+  | "at"
+  | "daily"
+  | "weekly"
+  | "monthly"
+  | "rrule";
 
 export interface CronTask {
   id: string;

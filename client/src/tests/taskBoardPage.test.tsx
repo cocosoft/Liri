@@ -46,6 +46,7 @@ beforeEach(() => {
   serviceMock.list.mockResolvedValue([card]);
   serviceMock.create.mockResolvedValue(card);
   serviceMock.act.mockResolvedValue({ ...card, status: "in_progress" });
+  serviceMock.move.mockResolvedValue(undefined);
   window.confirm = () => true;
 });
 
@@ -151,6 +152,28 @@ describe("TaskBoardPage", () => {
     );
     await waitFor(() => expect(bodyText()).not.toContain("第二任务"));
     expect(bodyText()).toContain("实现任务板");
+  });
+
+  it("拖拽卡片到目标列触发 move", async () => {
+    render(<TaskBoardPage />);
+    await waitFor(() => expect(bodyText()).toContain("实现任务板"));
+    const cardEl = document.querySelector('[data-card-id="kb_1"]')!;
+    const targetColumn = document.querySelector('[data-column="done"]')!;
+    const store = new Map<string, string>();
+    const dataTransfer = {
+      effectAllowed: "",
+      dropEffect: "",
+      setData: (key: string, value: string) => {
+        store.set(key, value);
+      },
+      getData: (key: string) => store.get(key) ?? "",
+    };
+    fireEvent.dragStart(cardEl, { dataTransfer });
+    fireEvent.dragOver(targetColumn, { dataTransfer });
+    fireEvent.drop(targetColumn, { dataTransfer });
+    await waitFor(() =>
+      expect(serviceMock.move).toHaveBeenCalledWith("kb_1", "done"),
+    );
   });
 
   it("CAS 冲突显示本地化提示", async () => {

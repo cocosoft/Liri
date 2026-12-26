@@ -54,8 +54,8 @@
 | `delivery.broadcast` | `delivery.format` | `delivery.channelCount`、`delivery.totalSuccess`、`delivery.totalFailed` |
 | `task.cron.run` | `task.id`、`task.target`、`task.scheduled_at` | `task.success`、`task.duration_ms` |
 | `task.cron.delivery` | `task.id`、`task.target`、`task.deliver` | `task.success`、`task.duration_ms` |
-| `task.cron.tick` | — | `task.due_count`、`task.launched_count` |
-| `task.cron.catchup` | — | `task.catchup_count` |
+| `task.cron.tick` | — | `task.due_count`、`task.launched_count`、`task.tick_deferred_count` |
+| `task.cron.catchup` | — | `task.catchup_count`、`task.catchup_missed_count`、`task.catchup_skipped_count` |
 | `channel.routeMessage` | `channel.name`、`message.id` | `channel.trace_id` |
 | `gateway.inbound` | `channel.name`、`message.id`、`message.content_length` | 由 `endInboundTrace` 收尾 |
 | `gateway.outbound` | `channel.name`、`output.content_length` | — |

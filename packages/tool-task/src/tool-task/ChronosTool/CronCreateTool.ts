@@ -125,7 +125,6 @@ export class CronCreateTool {
           description:
             'Optional explicit execution mode: "lightweight" for a single pure-model call',
           required: false,
-          enum: ['lightweight'],
         },
         {
           name: 'description',

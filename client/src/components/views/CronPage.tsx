@@ -154,6 +154,10 @@ function buildCronPayload(form: CronFormState): Record<string, unknown> {
 
 function CronPage() {
   const { t } = useTranslation();
+  const browserTimezone =
+    typeof Intl !== "undefined"
+      ? (Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC")
+      : "UTC";
   const {
     tasks,
     isLoading,
@@ -546,7 +550,10 @@ function CronPage() {
               />
             )}
 
-            <div className="flex justify-end mb-2">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-xs text-gray-500 dark:text-gray-400">
+                {t("cron.browserTimezone", "本机时区")}: {browserTimezone}
+              </span>
               <button
                 onClick={handleCleanupEnded}
                 disabled={saving}

@@ -143,6 +143,8 @@ export class CronScheduler implements SchedulerLifecycle {
   private pendingJobs = new Set<Promise<unknown>>();
   /** 正在执行中的 job ID 集合（防止 catchUpMissedJobs 与 tick 竞跑） */
   private inFlightJobs = new Set<string>();
+  /** Task 1-2：重启追赶受限后保留在待执行队列中的作业计数（观测指标） */
+  private catchUpSkipped = 0;
   private deliveryQueue: DeliveryQueue | null = null;
   private deliveryStats: {
     pending: number;
@@ -435,6 +437,24 @@ export class CronScheduler implements SchedulerLifecycle {
         }
 
         span?.setAttribute('task.catchup_count', toRun.length);
+        const runnableCount = missed.filter((item) => item.shouldRun).length;
+        const deferredCount = Math.max(0, runnableCount - toRun.length);
+        span?.setAttribute('task.catchup_missed_count', runnableCount);
+        if (deferredCount > 0) {
+          this.catchUpSkipped += deferredCount;
+          span?.setAttribute('task.catchup_skipped_count', deferredCount);
+          logger.warning(
+            `[CronScheduler] 追赶超出上限，${deferredCount} 个作业保留在待执行队列`,
+            {
+              deferredCount,
+              maxMissedPerRestart: DEFAULT_MAX_MISSED_JOBS_PER_RESTART,
+              jobIds: missed
+                .filter((item) => item.shouldRun)
+                .slice(toRun.length)
+                .map((m) => m.job.id),
+            }
+          );
+        }
         if (toRun.length > 0) {
           logger.warning(`[CronScheduler] 追赶 ${toRun.length} 个遗漏作业`, {
             jobIds: toRun.map((m) => m.job.id),
@@ -1420,6 +1440,9 @@ export class CronScheduler implements SchedulerLifecycle {
       failedJobs: this.failedJobs,
       queuedJobs: this.pendingJobs.size,
       deliveryLimits: this.getDeliveryLimits(),
+      ...(this.catchUpSkipped > 0
+        ? { catchUpSkipped: this.catchUpSkipped }
+        : {}),
       ...(this.deliveryStats ? { deliveryQueue: this.deliveryStats } : {}),
       nextWakeAt: this.timer.getNextWakeMs() ?? undefined,
       uptimeMs: this.startTime > 0 ? Date.now() - this.startTime : 0,

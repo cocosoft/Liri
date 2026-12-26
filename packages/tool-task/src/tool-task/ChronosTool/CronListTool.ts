@@ -17,7 +17,36 @@ export class CronListTool {
       description: 'List all active cron/scheduled tasks',
       /** U-03（2026-10-19）：模型可见出参结构（按实际出口写，zod 契约已删） */
       outputJsonSchema: CronListOutputJsonSchema,
-      params: [],
+      params: [
+        {
+          name: 'status',
+          type: 'string',
+          description:
+            'Optional filter: all | active | scheduled | paused | running | completed | failed',
+          required: false,
+          enum: [
+            'all',
+            'active',
+            'scheduled',
+            'paused',
+            'running',
+            'completed',
+            'failed',
+          ],
+        },
+        {
+          name: 'limit',
+          type: 'number',
+          description: 'Maximum jobs to return (1-100, default 50)',
+          required: false,
+        },
+        {
+          name: 'offset',
+          type: 'number',
+          description: 'Pagination offset (>=0, default 0)',
+          required: false,
+        },
+      ],
       aliases: ['cron_jobs', 'list_cron', 'scheduled', 'tasks'],
       searchTips: ['cron', 'list', 'jobs', 'scheduled', 'tasks'],
       isEnabled: () => true,
@@ -26,8 +55,35 @@ export class CronListTool {
       isReadOnly: () => true,
       isDestructive: () => false,
       isConcurrencySafe: () => true,
-      validateInput: () => ({ result: true }),
-      execute: async (_input, context) => {
+      validateInput: (input: Record<string, unknown>) => {
+        if (
+          input.status !== undefined &&
+          (typeof input.status !== 'string' ||
+            ![
+              'all',
+              'active',
+              'scheduled',
+              'paused',
+              'running',
+              'completed',
+              'failed',
+            ].includes(input.status))
+        ) {
+          return {
+            result: false,
+            message:
+              'status must be one of: all/active/scheduled/paused/running/completed/failed',
+          };
+        }
+        if (input.limit !== undefined && typeof input.limit !== 'number') {
+          return { result: false, message: 'limit must be a number' };
+        }
+        if (input.offset !== undefined && typeof input.offset !== 'number') {
+          return { result: false, message: 'offset must be a number' };
+        }
+        return { result: true };
+      },
+      execute: async (input, context) => {
         const startTime = Date.now();
         if (((context as { subagentDepth?: number }).subagentDepth ?? 0) > 0) {
           return ToolUtils.createFailureResult(
@@ -54,7 +110,28 @@ export class CronListTool {
             await service.close();
           }
 
-          const list = jobs.map((j) => ({
+          const inputRecord = input as Record<string, unknown>;
+          const statusFilter =
+            typeof inputRecord.status === 'string'
+              ? inputRecord.status.trim().toLowerCase()
+              : 'all';
+          const offsetRaw = Number(inputRecord.offset);
+          const offset =
+            Number.isFinite(offsetRaw) && offsetRaw > 0
+              ? Math.floor(offsetRaw)
+              : 0;
+          const limitRaw = Number(inputRecord.limit);
+          const limit =
+            Number.isFinite(limitRaw) && limitRaw > 0
+              ? Math.min(100, Math.floor(limitRaw))
+              : 50;
+          const filtered = jobs.filter((j) => {
+            if (!statusFilter || statusFilter === 'all') return true;
+            if (statusFilter === 'active') return j.enabled;
+            return j.state === statusFilter;
+          });
+          const total = filtered.length;
+          const list = filtered.slice(offset, offset + limit).map((j) => ({
             id: j.id,
             name: j.name,
             schedule: j.schedule?.display || j.schedule?.expr || '',
@@ -64,6 +141,8 @@ export class CronListTool {
             nextRunAt: j.nextRunAt || undefined,
             lastRunAt: j.lastRunAt || undefined,
             silent: j.silent || false,
+            target: j.target,
+            updatedAt: j.updatedAt,
           }));
 
           const executionTime = ToolUtils.calculateExecutionTime(startTime);
@@ -86,7 +165,7 @@ export class CronListTool {
                   .join('\n\n');
 
           return ToolUtils.createSuccessResult(
-            { jobs: list, count: list.length },
+            { jobs: list, count: list.length, total, limit, offset },
             {
               executionTime,
               output,

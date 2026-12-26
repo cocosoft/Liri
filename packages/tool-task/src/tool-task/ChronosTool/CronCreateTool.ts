@@ -310,6 +310,9 @@ export class CronCreateTool {
                 name: job.name,
                 humanSchedule,
                 nextRunAt: job.nextRunAt,
+                updatedAt: job.updatedAt,
+                target: job.target,
+                schedule: job.schedule,
               },
               {
                 executionTime,

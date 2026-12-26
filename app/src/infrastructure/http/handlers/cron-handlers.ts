@@ -288,8 +288,47 @@ export async function handleGetCron(
       respondCronNotFound(res);
       return;
     }
+    const detail: Record<string, unknown> = { ...jobToCronTask(job) };
+    const target = job.target as
+      | { kind?: string; sessionId?: string }
+      | undefined;
+    if (target?.kind === 'session' && target.sessionId) {
+      try {
+        const core = getCoreAPI();
+        if (typeof core.getSession === 'function') {
+          const session = await core.getSession(target.sessionId, {
+            skipMessageCounts: true,
+          });
+          detail.targetSession = session
+            ? { exists: true, archived: session.status === 'archived' }
+            : { exists: false, archived: false };
+        }
+      } catch {
+        // @ignore-catch — 目标会话状态查询失败不阻断任务详情响应
+        detail.targetSession = null;
+      }
+    }
+    try {
+      const runLog = await taskOps.createCronRunLog();
+      await runLog.init();
+      const page = (await runLog.queryPage({
+        jobId: cronId,
+        limit: 5,
+      })) as {
+        entries?: unknown[];
+        total?: number;
+      };
+      detail.historySummary = {
+        total: page.total ?? 0,
+        recent: page.entries ?? [],
+      };
+      await runLog.close();
+    } catch {
+      // @ignore-catch — 运行历史摘要失败不阻断任务详情响应
+      detail.historySummary = null;
+    }
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify(jobToCronTask(job)));
+    res.end(JSON.stringify(detail));
   } catch (err) {
     sendError(res, err);
   }
@@ -464,6 +503,78 @@ export async function handleRunCron(
         })
       );
       broadcastEvent?.('cron:run', { id: cronId });
+    } finally {
+      await service.close();
+    }
+  } catch (err) {
+    if (sendCronError(res, err)) return;
+    sendError(res, err);
+  }
+}
+
+/** 暂停任务 POST /v1/cron/:id/pause */
+export async function handlePauseCron(
+  _req: http.IncomingMessage,
+  res: http.ServerResponse,
+  cronId: string,
+  broadcastEvent?: (event: string, data: Record<string, unknown>) => void
+): Promise<void> {
+  try {
+    const taskOps = await getCoreAPI().getTaskOpsPort();
+    const store = await taskOps.createCronJobStore();
+    await store.init();
+    const existing = await store.getJob(cronId);
+    await store.close();
+    if (!existing || !canAccessCronJob(existing)) {
+      respondCronNotFound(res);
+      return;
+    }
+    const service = await taskOps.createCronService();
+    try {
+      const updated = await service.pause(cronId);
+      if (!updated) {
+        respondCronNotFound(res);
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(updated));
+      broadcastEvent?.('cron:paused', { id: cronId });
+    } finally {
+      await service.close();
+    }
+  } catch (err) {
+    if (sendCronError(res, err)) return;
+    sendError(res, err);
+  }
+}
+
+/** 恢复任务 POST /v1/cron/:id/resume */
+export async function handleResumeCron(
+  _req: http.IncomingMessage,
+  res: http.ServerResponse,
+  cronId: string,
+  broadcastEvent?: (event: string, data: Record<string, unknown>) => void
+): Promise<void> {
+  try {
+    const taskOps = await getCoreAPI().getTaskOpsPort();
+    const store = await taskOps.createCronJobStore();
+    await store.init();
+    const existing = await store.getJob(cronId);
+    await store.close();
+    if (!existing || !canAccessCronJob(existing)) {
+      respondCronNotFound(res);
+      return;
+    }
+    const service = await taskOps.createCronService();
+    try {
+      const updated = await service.resume(cronId);
+      if (!updated) {
+        respondCronNotFound(res);
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(updated));
+      broadcastEvent?.('cron:resumed', { id: cronId });
     } finally {
       await service.close();
     }

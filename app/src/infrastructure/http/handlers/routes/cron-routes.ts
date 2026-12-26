@@ -15,6 +15,8 @@ import {
   handleDeleteEndedCron,
   handleGetCron,
   handleListCron,
+  handlePauseCron,
+  handleResumeCron,
   handleRunCron,
   handleUpdateCron,
 } from '../cron-handlers';
@@ -55,6 +57,20 @@ export async function dispatchCronRoutes(
   const history = url.match(/^\/v1\/cron\/(.+)\/history(?:\?.*)?$/);
   if (method === 'GET' && history) {
     await handleCronJobHistory(req, res, history[1], url);
+    return true;
+  }
+  const pause = url.match(/^\/v1\/cron\/(.+)\/pause$/);
+  if (method === 'POST' && pause) {
+    await handlePauseCron(req, res, pause[1], (event, data) =>
+      broadcastEvent(event, data)
+    );
+    return true;
+  }
+  const resume = url.match(/^\/v1\/cron\/(.+)\/resume$/);
+  if (method === 'POST' && resume) {
+    await handleResumeCron(req, res, resume[1], (event, data) =>
+      broadcastEvent(event, data)
+    );
     return true;
   }
 

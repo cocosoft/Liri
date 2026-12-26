@@ -3,7 +3,7 @@
  */
 
 /** 调度种类 */
-export type ScheduleKind = 'once' | 'interval' | 'cron';
+export type ScheduleKind = 'once' | 'interval' | 'cron' | 'rrule';
 
 /** 解析后的调度信息 */
 export interface CronSchedule {
@@ -17,6 +17,10 @@ export interface CronSchedule {
   anchorAt?: number;
   /** 仅 kind='cron' 时有效：cron 表达式 */
   expr?: string;
+  /** 仅 kind='rrule' 时有效：RFC 5545 RRULE 子集文本 */
+  rrule?: string;
+  /** 仅 kind='rrule' 时有效：UNTIL 终止时间（ISO UTC） */
+  until?: string;
   /** 时区（仅 kind='cron' 时有效），如 Asia/Shanghai */
   tz?: string;
   /** 错峰窗口（毫秒），覆盖默认整点 5 分钟窗口 */

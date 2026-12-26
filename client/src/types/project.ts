@@ -78,6 +78,8 @@ export interface CronTask {
   schedule?: {
     kind: string;
     expr?: string;
+    rrule?: string;
+    until?: string;
     minutes?: number;
     tz?: string;
     runAt?: string;

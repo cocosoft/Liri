@@ -48,6 +48,12 @@ export class CronEditTool {
           required: false,
         },
         {
+          name: 'rrule',
+          type: 'string',
+          description: 'New RFC 5545 RRULE subset (schedule_mode=rrule)',
+          required: false,
+        },
+        {
           name: 'schedule_mode',
           type: 'string',
           description: 'cron | every | at | daily | weekly | monthly',
@@ -104,6 +110,7 @@ export class CronEditTool {
           'description',
           'expression',
           'schedule_mode',
+          'rrule',
           'every_value',
           'every_unit',
           'at_hour',
@@ -162,6 +169,9 @@ export class CronEditTool {
             }
             if (str(input.expression) !== undefined) {
               patch.expression = str(input.expression);
+            }
+            if (str(input.rrule) !== undefined) {
+              patch.rrule = str(input.rrule);
             }
             if (str(input.schedule_mode) !== undefined) {
               patch.scheduleMode = str(input.schedule_mode);

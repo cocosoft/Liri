@@ -71,7 +71,10 @@ function jobToCronTask(job: CronJobRecord): CronTaskResponse {
   return {
     id: job.id,
     name: job.name,
-    expression: (schedule.expr as string | undefined) ?? '',
+    expression:
+      (schedule.expr as string | undefined) ??
+      (schedule.rrule as string | undefined) ??
+      '',
     description: job.prompt ?? job.name,
     prompt: job.prompt || '',
     enabled: job.enabled ?? true,
@@ -213,6 +216,7 @@ export async function handleCreateCron(
           mode === 'every' || mode === 'at'
             ? expression || undefined
             : cronExpr || undefined,
+        rrule: str(rawBody.rrule) || undefined,
         everyValue:
           rawBody.everyValue === undefined
             ? undefined
@@ -319,6 +323,7 @@ export async function handleUpdateCron(
     for (const key of [
       'name',
       'expression',
+      'rrule',
       'enabled',
       'silent',
       'agentId',

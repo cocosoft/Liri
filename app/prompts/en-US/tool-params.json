@@ -4,7 +4,7 @@
   "generatedBy": "manual translation (C-3b, 2026-10-18)",
   "counts": {
     "tools": 82,
-    "params": 482
+    "params": 483
   },
   "params": {
     "agent.allowedTools": "Comma-separated tool names that the subagent is allowed to use. If empty, all tools are available.",
@@ -118,7 +118,8 @@
     "cron.name": "op=create: short task name",
     "cron.op": "Operation: create | list | view | edit | stop | delete | run (default list)",
     "cron.prompt": "op=create: instruction executed by the AI on each trigger",
-    "cron.schedule_mode": "op=create/edit: cron (default) | every | at | daily | weekly | monthly",
+    "cron.rrule": "op=create/edit + schedule_mode=rrule: RFC 5545 RRULE subset (FREQ=DAILY|WEEKLY|MONTHLY, INTERVAL, COUNT|UNTIL, BY*, WKST)",
+    "cron.schedule_mode": "op=create/edit: cron (default) | every | at | daily | weekly | monthly | rrule",
     "cron.silent": "op=create: skip completion notification (default false)",
     "cron.target": "op=create/edit: execution target this_session | new_once | new | session",
     "cron.target_session_id": "op=create/edit + target=session: target session ID",

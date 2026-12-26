@@ -150,14 +150,31 @@ export function normalizePdfPages(
 ): number[] {
   const raw = params.pages ?? (params.page !== undefined ? [params.page] : [1]);
   const list = Array.isArray(raw) ? raw : [raw];
-  const pages = list
-    .map((value) => {
-      if (typeof value === 'number') return value;
-      if (typeof value === 'string') return Number(value);
-      return Number.NaN;
-    })
-    .filter((value) => Number.isFinite(value) && value >= 1)
-    .map((value) => Math.floor(value));
+  const pages: number[] = [];
+  for (const item of list) {
+    if (typeof item === 'number') {
+      if (Number.isFinite(item) && item >= 1) pages.push(Math.floor(item));
+      continue;
+    }
+    if (typeof item !== 'string') continue;
+    for (const part of item.replace(/，/g, ',').split(',')) {
+      const trimmed = part.trim();
+      if (!trimmed) continue;
+      const range = trimmed.match(/^(\d+)\s*-\s*(\d+)$/);
+      if (range) {
+        const start = Number(range[1]);
+        const end = Number(range[2]);
+        if (!Number.isFinite(start) || !Number.isFinite(end)) continue;
+        if (start < 1 || end < start) continue;
+        // 单次展开上限 100，随后统一去重排序并截断到 MAX_PDF_PAGES
+        const limit = Math.min(end, start + 99);
+        for (let page = start; page <= limit; page += 1) pages.push(page);
+        continue;
+      }
+      const value = Number(trimmed);
+      if (Number.isFinite(value) && value >= 1) pages.push(Math.floor(value));
+    }
+  }
   const unique = Array.from(new Set(pages))
     .sort((a, b) => a - b)
     .slice(0, MAX_PDF_PAGES);

@@ -196,20 +196,33 @@ export default function ToolParamForm({
                 type="text"
                 value={
                   Array.isArray(value)
-                    ? (value as string[]).join(", ")
+                    ? (value as string[]).join(
+                        param.name === "points" ? "; " : ", ",
+                      )
                     : value !== undefined
                       ? String(value)
                       : ""
                 }
-                onChange={(e) =>
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  if (!raw) {
+                    handleChange(param.name, []);
+                    return;
+                  }
+                  const items =
+                    param.name === "points"
+                      ? raw.split(/[;\n]+/)
+                      : raw.split(",");
                   handleChange(
                     param.name,
-                    e.target.value
-                      ? e.target.value.split(",").map((s) => s.trim())
-                      : [],
-                  )
+                    items.map((s) => s.trim()).filter(Boolean),
+                  );
+                }}
+                placeholder={
+                  param.name === "points"
+                    ? "100,200; 300,400"
+                    : t(param.descriptionKey)
                 }
-                placeholder={t(param.descriptionKey)}
                 className={`w-full bg-gray-800 border rounded px-2 py-1 text-xs text-gray-200 ${errors[param.name] ? "border-red-500" : "border-gray-600"}`}
               />
             ) : param.enum ? (

@@ -55,7 +55,7 @@ export default function SessionTrashModal({
     setBusyId(item.sessionId);
     setError(null);
     try {
-      await sessionService.restoreTrashSession(item.sessionId);
+      await sessionService.restoreTrashSession(item.sessionId, item.trashId);
       await useSessionStore.getState().loadSessions();
       await load();
     } catch (err) {

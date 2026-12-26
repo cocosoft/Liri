@@ -834,7 +834,7 @@ export interface CoreAPI {
   >;
 
   /** 2026-12-26（Phase 35）：从回收站恢复最近删除的会话 */
-  restoreSessionFromTrash(sessionId: string): Promise<{
+  restoreSessionFromTrash(sessionId: string, trashId?: string): Promise<{
     ok: boolean;
     sessionId: string;
     reason?: 'not_found' | 'already_exists' | 'invalid';

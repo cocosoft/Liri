@@ -1281,7 +1281,10 @@ export class SessionAgentOps {
       .listTrashSessions();
   }
 
-  async restoreSessionFromTrash(sessionId: string): Promise<{
+  async restoreSessionFromTrash(
+    sessionId: string,
+    trashId?: string
+  ): Promise<{
     ok: boolean;
     sessionId: string;
     reason?: 'not_found' | 'already_exists' | 'invalid';
@@ -1289,7 +1292,7 @@ export class SessionAgentOps {
     return this.deps
       .getChatManager()
       .getSessionGateway()
-      .restoreTrashSession(sessionId);
+      .restoreTrashSession(sessionId, trashId);
   }
 
   async clearAllSessions(moduleType?: string): Promise<void> {

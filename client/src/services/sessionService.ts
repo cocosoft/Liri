@@ -955,12 +955,14 @@ export const sessionService = {
   /** 2026-12-26（Phase 35）：从回收站恢复会话 */
   restoreTrashSession: (
     sessionId: string,
+    trashId?: string,
   ): Promise<{ ok: boolean; sessionId: string }> => {
     return getOTelTracing().asyncWrap(
       "services:session:restoreTrash",
       async () => {
         const res = await apiHttp.post<{ ok: boolean; sessionId: string }>(
           ENDPOINTS.session.restoreFromTrash(sessionId),
+          trashId ? { trashId } : undefined,
         );
         if (!res.ok || !res.data) {
           throw new Error(

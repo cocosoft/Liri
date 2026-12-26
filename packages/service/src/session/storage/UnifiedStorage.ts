@@ -119,7 +119,10 @@ export interface UnifiedSessionStorage {
   /** 2026-12-26（Phase 35）：列出软删除回收站条目（可选能力，内存存储可缺省） */
   listTrashSessions?(): Promise<TrashSessionEntry[]>;
   /** 2026-12-26（Phase 35）：按 sessionId 恢复最新软删除条目 */
-  restoreTrashSession?(sessionId: string): Promise<RestoreTrashResult>;
+  restoreTrashSession?(
+    sessionId: string,
+    trashId?: string
+  ): Promise<RestoreTrashResult>;
   listSessions(filter?: SessionFilter): Promise<UnifiedSession[]>;
   searchSessions(query: string): Promise<UnifiedSession[]>;
 

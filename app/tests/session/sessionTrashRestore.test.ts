@@ -70,4 +70,73 @@ describe('Phase 35：会话回收站 list/restore', () => {
     expect(again).toMatchObject({ ok: false, reason: 'already_exists' });
     await storage.close();
   });
+
+  it('按 trashId 精确恢复较早版本，并拒绝跨会话/非法 trashId', async () => {
+    const base = mkdtempSync(join(tmpdir(), 'session-trash-precise-'));
+    dirs.push(base);
+    const storage = new FileSystemUnifiedStorage({
+      type: StorageType.FILESYSTEM,
+      basePath: base,
+    });
+    const id = 'session_trash_precise_a';
+    await storage.createSession({
+      ...makeSession(id),
+      title: 'v1',
+    });
+    await storage.addMessage(id, {
+      id: 'm-v1',
+      sessionId: id,
+      role: 'user',
+      content: 'version-one',
+      timestamp: 1,
+    } as UnifiedMessage);
+    await storage.deleteSession(id);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await storage.createSession({
+      ...makeSession(id),
+      title: 'v2',
+    });
+    await storage.addMessage(id, {
+      id: 'm-v2',
+      sessionId: id,
+      role: 'user',
+      content: 'version-two',
+      timestamp: 2,
+    } as UnifiedMessage);
+    await storage.deleteSession(id);
+
+    const entries = (await storage.listTrashSessions!()).filter(
+      (item) => item.sessionId === id
+    );
+    expect(entries).toHaveLength(2);
+    const older = entries[1]!;
+    const newer = entries[0]!;
+
+    // 非法/跨会话 trashId 必须拒绝且不移动任何目录
+    expect(
+      await storage.restoreTrashSession!(id, '../evil')
+    ).toMatchObject({ ok: false, reason: 'invalid' });
+    expect(
+      await storage.restoreTrashSession!(id, 'session_other_1790000000000')
+    ).toMatchObject({ ok: false, reason: 'invalid' });
+    expect(
+      (await storage.listTrashSessions!()).filter((x) => x.sessionId === id)
+    ).toHaveLength(2);
+
+    const restored = await storage.restoreTrashSession!(id, older.trashId);
+    expect(restored.ok).toBe(true);
+    const session = await storage.getSession(id);
+    expect(session?.title).toBe('v1');
+    const messages = await storage.getMessages(id);
+    expect(messages).toHaveLength(1);
+    expect(messages[0]?.content).toBe('version-one');
+
+    // 新版本仍留在回收站
+    const remaining = (await storage.listTrashSessions!()).filter(
+      (item) => item.sessionId === id
+    );
+    expect(remaining).toHaveLength(1);
+    expect(remaining[0]?.trashId).toBe(newer.trashId);
+    await storage.close();
+  });
 });

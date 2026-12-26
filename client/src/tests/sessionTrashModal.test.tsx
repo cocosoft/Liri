@@ -50,7 +50,10 @@ describe("SessionTrashModal 回收站", () => {
 
     fireEvent.click(screen.getByTestId("session-trash-restore-session_s1"));
     await waitFor(() =>
-      expect(mocks.restoreTrashSession).toHaveBeenCalledWith("session_s1"),
+      expect(mocks.restoreTrashSession).toHaveBeenCalledWith(
+        "session_s1",
+        "session_s1_1790000000000",
+      ),
     );
     expect(mocks.loadSessions).toHaveBeenCalled();
     await waitFor(() =>

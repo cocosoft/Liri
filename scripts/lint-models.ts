@@ -126,6 +126,7 @@ const IGNORE_PATH_FRAGMENTS = [
   'tool-media/src/tool-media/ImageGenerateTool/providers/ProviderCapability.ts',
   // 音频格式 opus（与 Claude 无关）
   'services/voice/',
+  'tool-media/src/tool-media/TTSTool.ts',
   // 渠道/协议类型、MCP、配置字段、CLAUDE.md 生态兼容
   'channels/',
   'services/mcp/',

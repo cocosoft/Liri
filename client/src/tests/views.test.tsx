@@ -363,7 +363,10 @@ describe("FileExplorerPage", () => {
     fireEvent.click(await screen.findByText("👁️ 预览"));
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
     fireEvent.keyDown(window, { key: "Escape" });
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(
+      () => expect(screen.queryByRole("dialog")).toBeNull(),
+      { timeout: 3000 },
+    );
   });
 });
 

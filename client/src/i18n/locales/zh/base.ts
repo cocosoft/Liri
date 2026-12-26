@@ -782,6 +782,8 @@ const zhBase = {
     recoveryDecisionFailed: "设置恢复决策失败",
     occurrenceSearchFailed: "会话 occurrence 搜索失败",
     recoverStaleFailed: "恢复异常会话失败",
+    sessionTrashListFailed: "读取会话回收站失败",
+    sessionTrashRestoreFailed: "恢复回收站会话失败",
     revertTurnFailed: "回退会话 turn 失败",
     updateSectionFailed: "更新会话分区失败",
     allEventsSearchStreamFailed: "跨会话事件搜索流失败",

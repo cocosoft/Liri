@@ -176,8 +176,8 @@ describe('runManualCompaction', () => {
 
 // 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：Tier2 折叠没有摘要，
 // 旧实现仍写空 `session/summary`（5 条）并上卷空记忆 ⇒ 长期记忆永远为空。
-describe('压缩提交：无摘要时不写空 session/summary', () => {
-  it('Tier2（after 无新摘要消息）⇒ 只写 context/compaction', async () => {
+describe('压缩提交：无 LLM 摘要时走抽取式摘要（不写空 summary）', () => {
+  it('Tier2（after 无新摘要消息）⇒ 写含目标/进展的抽取式摘要', async () => {
     const session = makeSession(before.map((m) => ({ ...m })));
     const { host, events } = makeHost();
     const afterTier2: Msg[] = [
@@ -193,14 +193,19 @@ describe('压缩提交：无摘要时不写空 session/summary', () => {
     });
 
     expect(result.committed).toBe(true);
-    expect(events.map((e) => e.type)).toEqual(['context/compaction']);
+    expect(events.map((e) => e.type)).toEqual([
+      'context/compaction',
+      'session/summary',
+    ]);
     const compaction = events[0].data as {
       summary: string;
       summaryEmpty?: boolean;
     };
-    expect(compaction.summary).toBe('');
-    // B20/P1-A：真正无摘要时显式标记，避免消费方把空串当压缩产物
-    expect(compaction.summaryEmpty).toBe(true);
+    expect(compaction.summary).toContain('【当前任务目标】');
+    expect(compaction.summary).not.toBe('');
+    expect(compaction.summaryEmpty).toBeUndefined();
+    const summary = events[1].data as { summaryKind?: string };
+    expect(summary.summaryKind).toBe('extractive');
   });
 });
 
@@ -275,10 +280,10 @@ describe('压缩提交：无 LLM 摘要时的确定性提取式摘要', () => {
     expect(summary.keywords?.length ?? 0).toBeGreaterThan(0);
   });
 
-  it('折叠区无结构化事实 ⇒ 不写 summary（不造假摘要）', async () => {
+  it('折叠区无结构化事实但含用户目标/助手正文 ⇒ 仍写目标+进展摘要（不造假事实）', async () => {
     const plain: Msg[] = [
-      { id: 'u1', role: 'user', content: '闲聊一', lastEventSeq: 1 },
-      { id: 'a1', role: 'assistant', content: '闲聊二', lastEventSeq: 2 },
+      { id: 'u1', role: 'user', content: '请检查会话系统痛点', lastEventSeq: 1 },
+      { id: 'a1', role: 'assistant', content: '发现 Supervisor 周期崩溃', lastEventSeq: 2 },
     ];
     const { host, events } = makeHost();
 
@@ -289,7 +294,17 @@ describe('压缩提交：无 LLM 摘要时的确定性提取式摘要', () => {
       afterMessages: [],
     });
 
-    expect(events.map((e) => e.type)).toEqual(['context/compaction']);
+    expect(events.map((e) => e.type)).toEqual([
+      'context/compaction',
+      'session/summary',
+    ]);
+    const summary = events[1].data as { summaryKind?: string; content: string };
+    expect(summary.summaryKind).toBe('extractive');
+    expect(summary.content).toContain('【当前任务目标】');
+    expect(summary.content).toContain('请检查会话系统痛点');
+    expect(summary.content).toContain('【近期对话进展】');
+    expect(summary.content).toContain('发现 Supervisor 周期崩溃');
+    expect(summary.content).not.toContain('【结构化事实');
   });
 });
 
@@ -306,13 +321,23 @@ describe('buildExtractiveSummary：纯函数口径', () => {
     expect(summary).toContain('E:\\docs\\design.pdf');
   });
 
-  it('无 tool_calls ⇒ 空串', () => {
+  it('无任何可提取文本/事实 ⇒ 空串；有用户文本 ⇒ 保留目标', () => {
     expect(
       buildExtractiveSummary({
-        messages: [{ role: 'user', content: '只有文本' }],
+        messages: [{ role: 'user', content: '   ' }],
         compactedRange: { startSeq: 1, endSeq: 2 },
       })
     ).toBe('');
+    const summary = buildExtractiveSummary({
+      messages: [
+        { role: 'user', content: '只有文本' },
+        { role: 'assistant', content: '' },
+      ],
+      compactedRange: { startSeq: 1, endSeq: 2 },
+    });
+    expect(summary).toContain('【当前任务目标】');
+    expect(summary).toContain('只有文本');
+    expect(summary).not.toContain('【近期对话进展】');
   });
 });
 

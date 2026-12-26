@@ -85,18 +85,81 @@ export interface CompactionCommitResult {
  *
  * 无任何结构化事实 ⇒ 返回空串（调用方保持"不写 summary 事件"，不造假摘要）。
  */
+function clipExtractedText(text: string, maxChars: number): string {
+  const normalized = text.replace(/\s+/g, " ").trim();
+  if (normalized.length <= maxChars) return normalized;
+  return `${normalized.slice(0, maxChars)}…`;
+}
+
+function extractExtractableMessageText(message: unknown): string {
+  if (!message || typeof message !== "object") return "";
+  const record = message as {
+    content?: unknown;
+    blocks?: unknown;
+  };
+  const direct = extractMessageText(record.content);
+  if (direct) return direct;
+  if (!Array.isArray(record.blocks)) return "";
+  const parts: string[] = [];
+  for (const block of record.blocks) {
+    if (typeof block === "string") {
+      parts.push(block);
+      continue;
+    }
+    if (!block || typeof block !== "object") continue;
+    const blockRecord = block as { type?: unknown; text?: unknown; content?: unknown };
+    if (typeof blockRecord.type === "string" && blockRecord.type !== "text") {
+      continue;
+    }
+    if (typeof blockRecord.text === "string") {
+      parts.push(blockRecord.text);
+    } else if (typeof blockRecord.content === "string") {
+      parts.push(blockRecord.content);
+    }
+  }
+  return parts.join("\n").trim();
+}
+
+/**
+ * 2026-12-26（对标 DSH compaction-basic checkpoint 摘要）：无 LLM 摘要时，
+ * 确定性抽取必须保留「当前任务目标（最近用户消息）+ 近期对话进展（最近助手正文）
+ * + 结构化事实（路径/命令）」，不能只留路径/命令导致压缩失忆。
+ */
 export function buildExtractiveSummary(params: {
   messages: readonly unknown[];
   compactedRange: { startSeq: number; endSeq: number };
 }): string {
   const facts = extractStructuredFacts(params.messages as ChatMessage[]);
-  if (!hasStructuredFacts(facts)) return '';
+  const userTexts: string[] = [];
+  const assistantTexts: string[] = [];
+  for (const message of params.messages) {
+    const role = (message as { role?: unknown } | null)?.role;
+    const text = extractExtractableMessageText(message);
+    if (!text) continue;
+    if (role === "user") userTexts.push(text);
+    else if (role === "assistant") assistantTexts.push(text);
+  }
+  const goal = userTexts.length > 0 ? userTexts[userTexts.length - 1] : "";
+  const progress = assistantTexts.slice(-3);
+  const hasFacts = hasStructuredFacts(facts);
+  if (!goal && progress.length === 0 && !hasFacts) return "";
   const { startSeq, endSeq } = params.compactedRange;
-  return [
+  const parts = [
     `【压缩摘要（确定性提取，未调用 LLM）】折叠区间 seq ${startSeq}–${endSeq}，` +
       `共 ${params.messages.length} 条消息。`,
-    renderStructuredFactsBlock(facts),
-  ].join('\n');
+  ];
+  if (goal) {
+    parts.push(`【当前任务目标】\n${clipExtractedText(goal, 600)}`);
+  }
+  if (progress.length > 0) {
+    parts.push(
+      `【近期对话进展】\n${progress
+        .map((text) => `- ${clipExtractedText(text, 400)}`)
+        .join("\n")}`
+    );
+  }
+  if (hasFacts) parts.push(renderStructuredFactsBlock(facts));
+  return parts.join("\n");
 }
 
 /**

@@ -399,6 +399,19 @@ describe('视觉能力域边界（R49）', () => {
     ).toContain('pages: requestedPages');
   });
 
+  it('图片工具表单正确解析 points 与 pages 输入', () => {
+    const form = read(
+      'client/src/components/views/image/ToolParamForm.tsx'
+    );
+    expect(form).toContain('param.name === "points"');
+    expect(form).toContain('[;\\n]+');
+    const backend = read(
+      'packages/tool-media/src/tool-media/ImageAnalysisTool.ts'
+    );
+    expect(backend).toContain('start + 99');
+    expect(backend).toContain("split(',')");
+  });
+
   it('SAM 分割支持点提示交互（后端 points / 前端选点）', () => {
     const backend = read(
       'packages/tool-media/src/tool-media/ImageAnalysisTool.ts'

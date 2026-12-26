@@ -56,12 +56,17 @@ export interface CronSessionRunnerDeps {
   coalesceWindowMs?: number;
 }
 
-function failure(error: string, durationMs: number): CronJobResult {
+function failure(
+  error: string,
+  durationMs: number,
+  code?: string
+): CronJobResult {
   return {
     success: false,
     output: '',
     finalResponse: '',
     error,
+    ...(code ? { code } : {}),
     durationMs,
   };
 }
@@ -234,7 +239,15 @@ async function flushSessionBatch(sessionId: string): Promise<void> {
         error: reason,
       });
       for (const item of items) {
-        item.resolve(failure(reason, nowFn() - item.enqueuedAt));
+        item.resolve(
+          failure(
+            reason,
+            nowFn() - item.enqueuedAt,
+            'missing' in resolved && resolved.missing
+              ? 'cron/not-found'
+              : 'cron/target-archived'
+          )
+        );
       }
       return;
     }
@@ -330,7 +343,13 @@ export async function runCronSessionJob(
         jobId: job.id,
         error: reason,
       });
-      return failure(reason, (deps.now ?? Date.now)() - startTime);
+      return failure(
+        reason,
+        (deps.now ?? Date.now)() - startTime,
+        'missing' in resolved && resolved.missing
+          ? 'cron/not-found'
+          : 'cron/target-archived'
+      );
     }
 
     const occurrenceAt = job.nextRunAt ?? new Date(startTime).toISOString();

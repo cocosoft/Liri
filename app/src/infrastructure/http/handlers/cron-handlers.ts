@@ -492,6 +492,30 @@ export async function handleRunCron(
         typeof (result as { error?: unknown }).error === 'string'
           ? (result as { error: string }).error
           : undefined;
+      const code =
+        typeof result === 'object' &&
+        result !== null &&
+        'code' in result &&
+        typeof (result as { code?: unknown }).code === 'string'
+          ? (result as { code: string }).code
+          : undefined;
+      if (
+        !success &&
+        code !== undefined &&
+        (code === 'cron/execution-pending' ||
+          code === 'cron/target-archived' ||
+          code === 'cron/not-found')
+      ) {
+        res.writeHead(code === 'cron/not-found' ? 404 : 409, {
+          'Content-Type': 'application/json',
+        });
+        res.end(
+          JSON.stringify({
+            error: { message: error ?? 'Task failed', code },
+          })
+        );
+        return;
+      }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(
         JSON.stringify({
@@ -499,6 +523,7 @@ export async function handleRunCron(
           message: success
             ? `Task ${cronId} triggered`
             : (error ?? 'Task failed'),
+          ...(code ? { code } : {}),
           result,
         })
       );

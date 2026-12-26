@@ -33,7 +33,36 @@
 import type { LiriEvent, LiriEventType } from '@modules/session/types/events';
 import { isLiriEvent } from '@modules/session/types/events';
 import { assertEventReadable } from '@modules/session/types/knownEventTypes';
+import { getLogger } from '@openliri/infra/monitoring/logs/Logger';
 import { sanitizeEvent } from './eventSanitize';
+import { MAX_EVENT_BYTES } from './eventSizeGuard';
+
+const logger = getLogger('session:event-log');
+
+/** 2026-12-27 P1：超大行计数/告警状态（不进入业务事实，仅诊断） */
+const oversizedLineStats = { count: 0, totalBytes: 0 };
+const loggedOversizedSizes = new Set<number>();
+
+export function getOversizedLineStats(): { count: number; totalBytes: number } {
+  return { ...oversizedLineStats };
+}
+
+export function resetOversizedLineStatsForTest(): void {
+  oversizedLineStats.count = 0;
+  oversizedLineStats.totalBytes = 0;
+  loggedOversizedSizes.clear();
+}
+
+function recordOversizedLine(bytes: number): void {
+  oversizedLineStats.count += 1;
+  oversizedLineStats.totalBytes += bytes;
+  if (loggedOversizedSizes.has(bytes)) return;
+  loggedOversizedSizes.add(bytes);
+  logger.warn('event-log: 超过单事件上限的超大行已跳过解析', {
+    bytes,
+    limit: MAX_EVENT_BYTES,
+  });
+}
 
 // ─── 损坏行拆分恢复（2026-08-24 根因修复）───────────────────────────────────
 
@@ -57,6 +86,13 @@ import { sanitizeEvent } from './eventSanitize';
 export function splitJsonLine(line: string): unknown[] {
   const rest = line.trim();
   if (!rest) return [];
+  // 2026-12-27 P1：超大行在 JSON.parse 快路径之前拦截（记录计数+一次性告警），
+  // 防 39MB 脏行被反复全量解析；8MB 以内正常行语义保持不变。
+  const oversizedBytes = Buffer.byteLength(rest, 'utf8');
+  if (oversizedBytes > MAX_EVENT_BYTES) {
+    recordOversizedLine(oversizedBytes);
+    return [];
+  }
   // 快路径：整行即为完整 JSON
   try {
     return [JSON.parse(rest)];
@@ -135,6 +171,20 @@ export function extractEventFromLine(
     }
     return true;
   };
+  const rawBytes = Buffer.byteLength(line, 'utf8');
+  if (rawBytes > MAX_EVENT_BYTES) {
+    recordOversizedLine(rawBytes);
+    return {
+      events: [],
+      damaged: false,
+      invalid: 'unreadable',
+      invalidEvent: {
+        seq: 0,
+        type: 'unknown',
+        reason: `oversized-line:${rawBytes}>${MAX_EVENT_BYTES}`,
+      },
+    };
+  }
   try {
     const event = JSON.parse(line) as unknown;
     if (!isLiriEvent(event)) {

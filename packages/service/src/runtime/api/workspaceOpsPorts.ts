@@ -585,6 +585,11 @@ export interface WorkspaceFileSearchResultDto {
   truncated: boolean;
 }
 
+export interface WorkspacePathVersionDto {
+  version: string;
+  truncated: boolean;
+}
+
 /** Phase 4.3：应用内目录选择器 DTO */
 export interface DirectoryPickerEntryDto {
   name: string;
@@ -640,6 +645,10 @@ export interface WorkspaceOpsPort {
       respectGitignore?: boolean;
     }
   ): Promise<WorkspaceFileSearchResultDto>;
+  workspacePathVersion(
+    rootDir: string,
+    targetPath?: string
+  ): Promise<WorkspacePathVersionDto>;
 
   // ---- Phase 4.3：应用内目录选择器（浏览器/远程环境兜底） ----
   directoryPickerList(targetPath?: string): Promise<DirectoryPickerListingDto>;

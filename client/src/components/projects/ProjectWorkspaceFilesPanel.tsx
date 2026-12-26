@@ -2,7 +2,7 @@
  * Phase 2.4：项目右栏工作区只读文件面板。
  * 浏览当前会话工作区（effectiveCwd）目录，点击文件后读取文本预览。
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   workspaceFilesService,
@@ -48,6 +48,7 @@ export function ProjectWorkspaceFilesPanel({
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [truncated, setTruncated] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
+  const versionRef = useRef<string | null>(null);
 
   useEffect(() => {
     setCurrentPath("");
@@ -80,6 +81,35 @@ export function ProjectWorkspaceFilesPanel({
       cancelled = true;
     };
   }, [sessionId, currentPath, refreshTick]);
+
+  // Phase 2.5：路径版本轮询（changes 失效信号）——目录变化时自动刷新列表
+  useEffect(() => {
+    if (!sessionId) return;
+    versionRef.current = null;
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const result = await workspaceFilesService.changes(
+          sessionId,
+          currentPath || undefined,
+          versionRef.current ?? undefined
+        );
+        if (cancelled) return;
+        if (versionRef.current !== null && result.changed) {
+          setRefreshTick((n) => n + 1);
+        }
+        versionRef.current = result.version;
+      } catch {
+        // @ignore-catch — 变更检测失败不打断文件浏览（保留手动刷新）
+      }
+    };
+    void poll();
+    const timer = setInterval(() => void poll(), 5000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [sessionId, currentPath]);
 
   if (!sessionId) {
     return (

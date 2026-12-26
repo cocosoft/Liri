@@ -1418,8 +1418,6 @@ export class DomainSnapshotOps {
         config: ResearchOrchestrationConfigDto
       ) => {
         const { runResearchOrchestration } = await queryModule();
-        // A7：构造收敛到 app 侧唯一装配点（本端口只做跨层转调，不再自建实例 ⇒
-        // 原 `new + as never` 收窄随之删除，配置由类型化 DTO 在边界上守住）
         return runResearchOrchestration(description, signal, config);
       },
       // PC-6（2026-10-07）：编排模式只读目录（注册表 + 装配状态）；app 侧纯函数，本端口只转调
@@ -1445,7 +1443,6 @@ export class DomainSnapshotOps {
           await store.initialize();
           return await store.list('artifact');
         } finally {
-          // 原调用点在 finally 中 `close()` ⇒ 内聚于此（逐字保持"始终关闭"语义）
           await store.close().catch(() => {});
         }
       },
@@ -1485,6 +1482,10 @@ export class DomainSnapshotOps {
         const mod = await import('@modules/workspaces');
         return mod.searchWorkspaceFiles(rootDir, request);
       },
+      workspacePathVersion: (rootDir: string, targetPath?: string) =>
+        import('@modules/workspaces').then((m) =>
+          m.getWorkspacePathVersion(rootDir, targetPath)
+        ),
       directoryPickerList: (targetPath?: string) =>
         import('@modules/workspace/DirectoryPicker').then((m) =>
           m.listDirectories(targetPath)

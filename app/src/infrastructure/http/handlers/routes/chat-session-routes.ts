@@ -348,7 +348,7 @@ async function dispatchSessionMessageRoutes(
   // Phase 2.1：会话工作区只读文件（stat/read/read-bytes/list/search）
   if (method === 'GET') {
     const workspaceFilesRoute =
-      /^\/v1\/sessions\/(.+)\/workspace-files\/(stat|read|read-bytes|list|search)$/;
+      /^\/v1\/sessions\/(.+)\/workspace-files\/(stat|read|read-bytes|list|search|changes)$/;
     const match = url.match(workspaceFilesRoute);
     if (match) {
       const sid = requireSessionId(url, workspaceFilesRoute, res);

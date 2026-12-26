@@ -18,6 +18,7 @@ import {
   stat,
 } from 'node:fs/promises';
 import { constants as fsConstants } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 export type WorkspaceFileErrorCode =
@@ -45,6 +46,73 @@ export const WORKSPACE_FILES_MAX_LINES = 2000;
 export const WORKSPACE_FILES_MAX_LIST_ENTRIES = 1000;
 export const WORKSPACE_FILES_MAX_SEARCH_RESULTS = 200;
 export const WORKSPACE_FILES_MAX_SEARCH_FILES = 10000;
+export const WORKSPACE_FILES_MAX_VERSION_ENTRIES = 5000;
+
+export interface WorkspacePathVersion {
+  version: string;
+  truncated: boolean;
+}
+
+/**
+ * Phase 2.1 changes：计算路径版本指纹（目录递归 mtime/size/相对路径；文件 stat），
+ * 供客户端轮询 `changes` 判断是否需要刷新；超过条目上限返回 truncated（不假装完整）。
+ */
+export async function getWorkspacePathVersion(
+  rootDir: string,
+  targetPath = ''
+): Promise<WorkspacePathVersion> {
+  const { rootReal, absolutePath } = await resolveTarget(rootDir, targetPath);
+  let real: string;
+  try {
+    real = await realpath(absolutePath);
+  } catch {
+    // @ignore-catch — 路径不存在转为类型化 not-found
+    throw new WorkspaceFileError('not-found', `路径不存在: ${targetPath}`);
+  }
+  if (!isWithinRoot(rootReal, real)) {
+    throw new WorkspaceFileError(
+      'outside-workspace',
+      `路径真实位置超出工作区: ${targetPath}`
+    );
+  }
+  const st = await stat(real);
+  const hash = createHash('sha1');
+  if (!st.isDirectory()) {
+    if (!st.isFile()) {
+      throw new WorkspaceFileError('not-file', `不是普通文件: ${targetPath}`);
+    }
+    hash.update(`f:${st.size}:${st.mtimeMs}`);
+    return { version: hash.digest('hex'), truncated: false };
+  }
+  let count = 0;
+  let truncated = false;
+  const walk = async (dir: string, prefix: string): Promise<void> => {
+    if (truncated) return;
+    const entries = (await readdir(dir, { withFileTypes: true })).sort((a, b) =>
+      a.name.localeCompare(b.name)
+    );
+    for (const entry of entries) {
+      if (truncated) return;
+      if (entry.isSymbolicLink()) continue;
+      const full = join(dir, entry.name);
+      const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+      count++;
+      if (count > WORKSPACE_FILES_MAX_VERSION_ENTRIES) {
+        truncated = true;
+        return;
+      }
+      if (entry.isDirectory()) {
+        hash.update(`d:${rel}\n`);
+        await walk(full, rel);
+      } else if (entry.isFile()) {
+        const est = await stat(full);
+        hash.update(`f:${rel}:${est.size}:${est.mtimeMs}\n`);
+      }
+    }
+  };
+  await walk(real, '');
+  return { version: hash.digest('hex'), truncated };
+}
 
 export interface WorkspaceFileStat {
   absolutePath: string;

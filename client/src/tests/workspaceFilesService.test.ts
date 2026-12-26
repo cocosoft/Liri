@@ -98,6 +98,18 @@ describe("workspaceFilesService", () => {
     );
   });
 
+  it("changes 透传 path 与 since 版本指纹", async () => {
+    getMock.mockResolvedValue({
+      ok: true,
+      data: { path: "src", version: "v2", changed: true, truncated: false },
+    });
+    const result = await workspaceFilesService.changes("s1", "src", "v1");
+    expect(result.changed).toBe(true);
+    expect(getMock).toHaveBeenCalledWith(
+      "/v1/sessions/s1/workspace-files/changes?path=src&since=v1",
+    );
+  });
+
   it("失败响应转换为 WorkspaceFilesError", async () => {
     getMock.mockResolvedValue({ ok: false, error: "outside-workspace" });
     await expect(

@@ -27,6 +27,25 @@ function getPromptProjectStore() {
 }
 
 /**
+ * Phase 3.1：会话所属项目的 sandboxPath（供 AGENTS/TOOLS 层级合并定界工作区根）。
+ * 查询失败/无项目 ⇒ undefined（调用方退回仅扫描会话 cwd 顶层）。
+ */
+export function resolvePromptProjectSandboxPath(
+  projectId?: string
+): string | undefined {
+  if (!projectId) return undefined;
+  try {
+    const project = getPromptProjectStore().get(projectId);
+    return typeof project?.sandboxPath === 'string' && project.sandboxPath
+      ? project.sandboxPath
+      : undefined;
+  } catch {
+    // @ignore-catch — 项目查询失败不影响 prompt 组装，按无根处理
+    return undefined;
+  }
+}
+
+/**
  * S5b：项目阶段与进度（来自 ProjectStore）。
  *
  * 查询失败只留空（`''`）—— prompt 组装不得因项目库异常而中断。

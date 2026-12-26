@@ -33,10 +33,19 @@
  */
 import { execFile as nodeExecFile } from 'child_process';
 import { promisify } from 'util';
-import { existsSync, mkdirSync } from 'fs';
+import {
+  copyFileSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+} from 'fs';
 import { basename, dirname, join, resolve } from 'path';
 import type { CommandContext, CommandResult } from '@shared/types/command';
 import { getLogger } from '@openliri/infra/monitoring';
+import {
+  isPathIgnored,
+  parseGitignoreFile,
+} from '@openliri/infra/utils/git/GitignoreParser';
 const logger = getLogger('Workspace');
 
 /**
@@ -107,6 +116,48 @@ export function isInsideGitRepo(startDir: string = process.cwd()): boolean {
     if (parent === current) return false;
     current = parent;
   }
+}
+
+/**
+ * Phase 1.3：按仓库根 `.worktreeinclude`（gitignore 风格模式）复制被忽略的本地文件。
+ *
+ * 仅复制 `git ls-files --others --ignored --exclude-standard` 列出的忽略文件，
+ * 且匹配 `.worktreeinclude` 规则；拒绝符号链接与越界相对路径，不覆盖 worktree 已有文件。
+ */
+async function copyWorktreeIncludeFiles(
+  gitRoot: string,
+  worktreePath: string
+): Promise<number> {
+  const includePath = join(gitRoot, '.worktreeinclude');
+  if (!existsSync(includePath)) return 0;
+  const { rules } = await parseGitignoreFile(includePath);
+  if (rules.length === 0) return 0;
+
+  const { stdout } = await git(
+    ['ls-files', '--others', '--ignored', '--exclude-standard', '-z'],
+    gitRoot
+  );
+  const candidates = stdout.split('\0').filter((entry) => entry.length > 0);
+  let copied = 0;
+  for (const rel of candidates) {
+    const normalized = rel.replace(/\\/g, '/');
+    if (normalized.startsWith('/') || normalized.includes('..')) continue;
+    const source = join(gitRoot, rel);
+    if (!existsSync(source)) continue;
+    try {
+      if (lstatSync(source).isSymbolicLink()) continue;
+    } catch {
+      // @ignore-catch — 单个源文件 stat 失败跳过，不影响其余复制
+      continue;
+    }
+    if (!isPathIgnored(source, rules, gitRoot)) continue;
+    const dest = join(worktreePath, rel);
+    if (existsSync(dest)) continue;
+    mkdirSync(dirname(dest), { recursive: true });
+    copyFileSync(source, dest);
+    copied++;
+  }
+  return copied;
 }
 
 /**
@@ -209,6 +260,22 @@ export async function enterWorktree(
         // @ignore-catch — prune 失败则由下面的重试如实报错
       }
       await git(['worktree', 'add', '--', worktreePath, branchName], gitRoot);
+    }
+
+    try {
+      const copied = await copyWorktreeIncludeFiles(gitRoot, worktreePath);
+      if (copied > 0) {
+        logger.info('Worktree 已复制 .worktreeinclude 忽略文件', {
+          slug,
+          copied,
+        });
+      }
+    } catch (error) {
+      // @ignore-catch — 忽略文件复制失败不阻断工作树创建（保留诊断日志）
+      logger.warn('Worktree .worktreeinclude 复制失败', {
+        slug,
+        error: error instanceof Error ? error.message : String(error),
+      });
     }
 
     logger.info(`Worktree 已创建: ${slug} (${worktreePath})`);

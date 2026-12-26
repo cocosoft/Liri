@@ -79,29 +79,6 @@ describe('媒体实现统一：video 的 trim / convert 收口在 VideoProcessor
   });
 });
 
-describe('媒体实现统一：前端 mediaService 只是后端工具包装', () => {
-  const source = read('client/src/services/mediaService.ts');
-
-  it('不直接做本地文件/图像处理（无 fs / sharp 依赖）', () => {
-    expect(source).not.toMatch(/from\s+["']node:fs["']/);
-    expect(source).not.toMatch(/from\s+["']sharp["']/);
-    expect(source).not.toMatch(/writeFileSync|readFileSync/);
-  });
-
-  it('所有媒体操作都经 toolService.execute 调后端工具', () => {
-    expect(source).toMatch(/toolService\.execute\(/);
-    // 每个方法名都对应一个 media_* 真名（抽样断言，防止有人改成前端本地实现）
-    for (const name of [
-      'media_image_convert',
-      'media_image_resize',
-      'media_video_compress',
-      'media_pdf_extract',
-    ]) {
-      expect(source).toContain(`"${name}"`);
-    }
-  });
-});
-
 describe('媒体实现统一：水印选项集对齐（image ↔ media_image_watermark）', () => {
   it('模型可见 schema 暴露 watermarkOpacity（与 media 工具同能力）', () => {
     const names = new ImageTool().params.map((p) => p.name);

@@ -111,4 +111,19 @@ describe("CronExecutionHistory（真实 runs + Task 2-2 分页）", () => {
       ),
     );
   });
+
+  it("加载失败保留筛选控件并可重试", async () => {
+    getRuns
+      .mockRejectedValueOnce(new Error("network down"))
+      .mockResolvedValueOnce(page());
+
+    render(<CronExecutionHistory tasks={[task]} />);
+
+    expect(await screen.findByText("network down")).toBeInTheDocument();
+    expect(screen.getByLabelText("cron.filterByTask")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("common.retry"));
+    await waitFor(() => expect(getRuns).toHaveBeenCalledTimes(2));
+    expect((await screen.findAllByText("alpha")).length).toBeGreaterThan(0);
+  });
 });

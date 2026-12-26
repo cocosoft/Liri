@@ -46,13 +46,13 @@ describe('DIContainer.bootstrap() 集成测试', () => {
     expect(true).toBe(true);
   });
 
-  it('bootstrap() 完成后应注册 70 个模块到 ModuleRegistry', async () => {
+  it('bootstrap() 完成后应注册 69 个模块到 ModuleRegistry', async () => {
     if (!bootstrapSucceeded) return;
     const { moduleRegistry } = await import('@modules/modules');
     const stats = moduleRegistry.getStatistics();
-    // 70 = 2026-12-08 实测值（较 2026-10-23 的 71 减少 1：移除未接线的 `wizard` 模块登记；
-    // 原值 67 是陈旧值 —— 本用例此前因 bootstrap 调用签名写错而整段空转，P4 移出 src 后才暴露）
-    expect(stats.total).toBe(70);
+    // 69 = 2026-12-26 实测值（较 2026-12-08 的 70 减少 1：模块清单收敛后移除一个旧登记；
+    // ModuleDefinitions / MODULE_INITIALIZATION_ORDER / ModuleInitializer 计数同源）
+    expect(stats.total).toBe(69);
   });
 
   it('bootstrap() 完成后核心模块已初始化', async () => {

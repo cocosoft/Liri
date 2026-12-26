@@ -33,7 +33,10 @@
 
 import { readdir, stat, rm, rmdir } from 'fs/promises';
 import { join } from 'path';
-import { getLogger } from '@openliri/infra/monitoring';
+import {
+  getLogger,
+  LOG_RETENTION_POLICY,
+} from '@openliri/infra/monitoring';
 import { MS_PER_DAY, MS_PER_MINUTE } from '@openliri/infra/constants';
 import { INBOX_RETENTION_DAYS } from '@openliri/infra/constants/common';
 import {
@@ -96,8 +99,8 @@ export const DEFAULT_ARTIFACT_RETENTION: ArtifactRetentionPolicy = {
   snapshotKeepRoundsPerSession: 20,
   // 与 traces 同口径：都是"按日追加的排查类遥测"，7 天够复现窗口
   otelTraceKeepDays: 7,
-  // 轮转日志比遥测更可能被翻查（且单文件可达 71MB）⇒ 给 14 天
-  logKeepDays: 14,
+  // 轮转日志比遥测更可能被翻查（且单文件可达 71MB）⇒ 给 14 天（唯一事实源见 LOG_RETENTION_POLICY）
+  logKeepDays: LOG_RETENTION_POLICY.retentionDays,
   transcriptKeepDays: 30,
   toolResultKeepDays: 30,
   runLogKeepDays: 30,

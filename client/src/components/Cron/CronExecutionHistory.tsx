@@ -11,6 +11,7 @@ import { useConfigStore } from "../../stores/configStore";
 import { cronService } from "../../services/backgroundTaskService";
 import type { CronRunLogEntry } from "../../api/types/cron";
 import type { CronTask } from "../../types";
+import RunLogDetailModal from "./RunLogDetailModal";
 
 const CRON_HISTORY_PAGE_SIZE = 20;
 
@@ -24,6 +25,7 @@ interface ExecutionRecord {
   output: string;
   prompt?: string;
   error?: string;
+  entry: CronRunLogEntry;
 }
 
 interface CronExecutionHistoryProps {
@@ -55,6 +57,8 @@ function CronExecutionHistory({ tasks }: CronExecutionHistoryProps) {
   const [filter, setFilter] = useState<"all" | "success" | "failed">("all");
   const [selectedJobId, setSelectedJobId] = useState<string>("all");
   const [offset, setOffset] = useState(0);
+  const [detailEntry, setDetailEntry] = useState<CronRunLogEntry | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const [pageMeta, setPageMeta] = useState({
     total: 0,
     limit: CRON_HISTORY_PAGE_SIZE,
@@ -91,10 +95,19 @@ function CronExecutionHistory({ tasks }: CronExecutionHistoryProps) {
       .then((page) => {
         if (cancelled) return;
         const nextEntries = Array.isArray(page?.entries) ? page.entries : [];
+        const pageLimit = page?.limit ?? CRON_HISTORY_PAGE_SIZE;
+        const total = page?.total ?? nextEntries.length;
+        // 历史变少/任务删除后 offset 越界：回退到最后一页，避免空列表锁死分页
+        if (offset > 0 && nextEntries.length === 0 && total > 0) {
+          setOffset(
+            Math.max(0, Math.floor((total - 1) / pageLimit) * pageLimit),
+          );
+          return;
+        }
         setEntries(nextEntries);
         setPageMeta({
-          total: page?.total ?? nextEntries.length,
-          limit: page?.limit ?? CRON_HISTORY_PAGE_SIZE,
+          total,
+          limit: pageLimit,
           hasMore: Boolean(page?.hasMore),
         });
         setLoadError(null);
@@ -115,7 +128,7 @@ function CronExecutionHistory({ tasks }: CronExecutionHistoryProps) {
     return () => {
       cancelled = true;
     };
-  }, [taskSignature, selectedJobId, filter, offset]);
+  }, [taskSignature, selectedJobId, filter, offset, reloadKey]);
 
   const records: ExecutionRecord[] = entries.map((entry) => {
     const task = tasks.find((item) => item.id === entry.jobId);
@@ -132,6 +145,7 @@ function CronExecutionHistory({ tasks }: CronExecutionHistoryProps) {
         : (entry.summary ?? t("cron.historyCompleted", "Completed")),
       prompt: entry.prompt,
       error: entry.error ?? entry.deliveryError,
+      entry,
     };
   });
 
@@ -151,46 +165,6 @@ function CronExecutionHistory({ tasks }: CronExecutionHistoryProps) {
           : "bg-gray-100 text-gray-600";
     }
   };
-
-  if (loading) {
-    return (
-      <div className="p-8 text-center text-sm text-gray-400">
-        {t("common.loading", "Loading...")}
-      </div>
-    );
-  }
-
-  if (loadError) {
-    return (
-      <div className="p-8 text-center text-sm text-red-500">{loadError}</div>
-    );
-  }
-
-  if (records.length === 0) {
-    return (
-      <div className="p-8 flex flex-col items-center justify-center text-center">
-        <svg
-          className="w-16 h-16 text-gray-300 dark:text-gray-600 mb-4"
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-          strokeWidth={1}
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
-          />
-        </svg>
-        <p className="text-gray-400 dark:text-gray-500 text-sm mb-1">
-          {t("cron.noHistoryTitle", "No execution history")}
-        </p>
-        <p className="text-gray-400 dark:text-gray-500 text-xs">
-          {t("cron.noHistoryDesc", "Records will appear here after tasks run")}
-        </p>
-      </div>
-    );
-  }
 
   const pageStart = pageMeta.total === 0 ? 0 : offset + 1;
   const pageEnd = Math.min(offset + entries.length, pageMeta.total);
@@ -248,61 +222,110 @@ function CronExecutionHistory({ tasks }: CronExecutionHistoryProps) {
         </div>
       </div>
 
-      <div className="space-y-2">
-        {records.map((record) => (
-          <div
-            key={record.id}
-            className={`rounded-lg border ${isDark ? "border-gray-700 bg-gray-700/30" : "border-gray-200 bg-gray-50"}`}
+      {loading ? (
+        <div className="p-8 text-center text-sm text-gray-400">
+          {t("common.loading", "Loading...")}
+        </div>
+      ) : loadError ? (
+        <div className="p-8 text-center space-y-3 text-sm text-red-500">
+          <div>{loadError}</div>
+          <button
+            type="button"
+            onClick={() => setReloadKey((value) => value + 1)}
+            className={`px-3 py-1 text-xs rounded border ${isDark ? "border-gray-600 text-gray-200 hover:bg-gray-700" : "border-gray-300 text-gray-700 hover:bg-gray-50"}`}
           >
-            <div className="p-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <span
-                    className={`px-2 py-0.5 text-xs rounded-full ${getStatusStyle(record.status)}`}
-                  >
-                    {record.status === "failed"
-                      ? t("cron.statusFailed", "Failed")
-                      : t("cron.statusSuccess", "Success")}
-                  </span>
-                  <span
-                    className={`text-sm font-medium ${isDark ? "text-gray-100" : "text-gray-900"}`}
-                  >
-                    {record.taskName}
-                  </span>
+            {t("common.retry", "Retry")}
+          </button>
+        </div>
+      ) : records.length === 0 ? (
+        <div className="p-8 flex flex-col items-center justify-center text-center">
+          <svg
+            className="w-16 h-16 text-gray-300 dark:text-gray-600 mb-4"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={1}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
+            />
+          </svg>
+          <p className="text-gray-400 dark:text-gray-500 text-sm mb-1">
+            {t("cron.noHistoryTitle", "No execution history")}
+          </p>
+          <p className="text-gray-400 dark:text-gray-500 text-xs">
+            {t(
+              "cron.noHistoryDesc",
+              "Records will appear here after tasks run",
+            )}
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {records.map((record) => (
+            <div
+              key={record.id}
+              className={`rounded-lg border ${isDark ? "border-gray-700 bg-gray-700/30" : "border-gray-200 bg-gray-50"}`}
+            >
+              <div className="p-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <span
+                      className={`px-2 py-0.5 text-xs rounded-full ${getStatusStyle(record.status)}`}
+                    >
+                      {record.status === "failed"
+                        ? t("cron.statusFailed", "Failed")
+                        : t("cron.statusSuccess", "Success")}
+                    </span>
+                    <span
+                      className={`text-sm font-medium ${isDark ? "text-gray-100" : "text-gray-900"}`}
+                    >
+                      {record.taskName}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-4">
+                    <span
+                      className={`text-xs ${isDark ? "text-gray-400" : "text-gray-500"}`}
+                    >
+                      {record.startTime}
+                    </span>
+                    <span
+                      className={`text-xs ${isDark ? "text-gray-400" : "text-gray-500"}`}
+                    >
+                      {formatDuration(record.durationMs)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setDetailEntry(record.entry)}
+                      className={`text-xs underline ${isDark ? "text-blue-400" : "text-blue-600"}`}
+                    >
+                      {t("settings.logViewerViewDetail")}
+                    </button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-4">
-                  <span
-                    className={`text-xs ${isDark ? "text-gray-400" : "text-gray-500"}`}
-                  >
-                    {record.startTime}
-                  </span>
-                  <span
-                    className={`text-xs ${isDark ? "text-gray-400" : "text-gray-500"}`}
-                  >
-                    {formatDuration(record.durationMs)}
-                  </span>
-                </div>
-              </div>
-              {record.prompt && (
-                <pre
-                  className={`mt-2 text-xs p-2 rounded whitespace-pre-wrap break-words ${isDark ? "bg-gray-800 text-gray-300" : "bg-white text-gray-600 border border-gray-200"}`}
-                >
-                  {record.prompt}
-                </pre>
-              )}
-              {record.error && (
-                <div className="mt-2">
+                {record.prompt && (
                   <pre
-                    className={`text-xs p-2 rounded ${isDark ? "bg-red-900/20 text-red-300" : "bg-red-50 text-red-700"}`}
+                    className={`mt-2 text-xs p-2 rounded whitespace-pre-wrap break-words ${isDark ? "bg-gray-800 text-gray-300" : "bg-white text-gray-600 border border-gray-200"}`}
                   >
-                    {record.error}
+                    {record.prompt}
                   </pre>
-                </div>
-              )}
+                )}
+                {record.error && (
+                  <div className="mt-2">
+                    <pre
+                      className={`text-xs p-2 rounded ${isDark ? "bg-red-900/20 text-red-300" : "bg-red-50 text-red-700"}`}
+                    >
+                      {record.error}
+                    </pre>
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
 
       <div className="flex items-center justify-between mt-4">
         <span className="text-xs text-gray-400">
@@ -333,6 +356,16 @@ function CronExecutionHistory({ tasks }: CronExecutionHistoryProps) {
           </button>
         </div>
       </div>
+      {detailEntry && (
+        <RunLogDetailModal
+          entry={detailEntry}
+          taskName={
+            tasks.find((task) => task.id === detailEntry.jobId)?.name ??
+            detailEntry.jobId
+          }
+          onClose={() => setDetailEntry(null)}
+        />
+      )}
     </div>
   );
 }

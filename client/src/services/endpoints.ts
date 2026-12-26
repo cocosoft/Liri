@@ -606,6 +606,7 @@ export const ENDPOINTS = {
     logs: "/v1/monitor/logs",
     logsStream: "/v1/monitor/logs/stream",
     logsDiagnostics: "/v1/monitor/logs/diagnostics",
+    logsCleanup: "/v1/monitor/logs/cleanup",
     runLogs: "/v1/monitor/run-logs",
     sessions: "/v1/monitor/sessions",
     sessionDetail: (sessionId: string) => `/v1/monitor/sessions/${sessionId}`,

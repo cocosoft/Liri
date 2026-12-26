@@ -13,6 +13,8 @@ import { configManager } from '@openliri/infra/config';
 // `performance → monitoring` 构成 R7 内环）。语义不变：SPI 由 performance 侧注册。
 import { profileCheckpoint } from '@openliri/kernel/profilerFacade';
 import { getLogger, Logger } from './index';
+import { flushFile } from './logs/Logger.js';
+import { LOG_RETENTION_POLICY } from './logs/config/LogRetentionPolicy.js';
 import { handleError } from '@openliri/infra/error';
 import {
   AlertPresetLoader,
@@ -34,7 +36,7 @@ import { withPhaseSync } from '@openliri/infra/common';
 const logger = getLogger('monitoring:service');
 
 /** 轮转文件名特征：`<name>.log.<ISO>`（由 `rotateLogs()` 生成，ISO 里 `:`/`.` 已被替换为 `-`） */
-const ROTATED_LOG_RE = /\.log\.\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z$/;
+const ROTATED_LOG_RE = /^(.*\.log)\.\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z$/;
 
 /**
  * 从目录条目里挑出**应删除**的轮转文件（纯函数，供单测）。
@@ -42,13 +44,49 @@ const ROTATED_LOG_RE = /\.log\.\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z$/;
  * 只保留最近 `keep` 个：轮转名内嵌 ISO 时间戳 ⇒ 字典序即时间序。
  * `keep <= 0` 视为"不限"（返回空数组，绝不因误配把日志全删）。
  */
+/**
+ * 按总容量预算选择需删除的最旧轮转文件（纯函数，供单测）。
+ * 仅统计已轮转文件；`maxTotalBytes <= 0` 视为不限。
+ */
+export function selectRotatedLogsOverBudget(
+  entries: Array<{ name: string; size: number }>,
+  maxTotalBytes: number
+): string[] {
+  if (maxTotalBytes <= 0) return [];
+  const rotated = entries
+    .filter((entry) => ROTATED_LOG_RE.test(entry.name))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  let total = rotated.reduce((sum, entry) => sum + entry.size, 0);
+  const toDelete: string[] = [];
+  for (const entry of rotated) {
+    if (total <= maxTotalBytes) break;
+    toDelete.push(entry.name);
+    total -= entry.size;
+  }
+  return toDelete;
+}
+
 export function selectRotatedLogsToDelete(
   names: string[],
   keep: number
 ): string[] {
-  const rotated = names.filter((n) => ROTATED_LOG_RE.test(n)).sort();
   if (keep <= 0) return [];
-  return rotated.slice(0, Math.max(0, rotated.length - keep));
+  // 按源日志文件分组（app.log.* / worker.log.*），每组独立保留最近 keep 个
+  const groups = new Map<string, string[]>();
+  for (const name of names) {
+    const match = ROTATED_LOG_RE.exec(name);
+    if (!match) continue;
+    const base = match[1];
+    const group = groups.get(base) ?? [];
+    group.push(name);
+    groups.set(base, group);
+  }
+  const toDelete: string[] = [];
+  for (const group of groups.values()) {
+    group.sort();
+    toDelete.push(...group.slice(0, Math.max(0, group.length - keep)));
+  }
+  return toDelete.sort();
 }
 
 /**
@@ -127,9 +165,9 @@ export class MonitoringService {
       enabled: true,
       logLevel: 'info',
       metricsInterval: 5000,
-      logRotationInterval: 3600000, // 1小时
-      maxLogSize: 10485760, // 10MB
-      maxRotatedLogs: 10, // 保留最近 10 个轮转文件（LRO-14）
+      logRotationInterval: LOG_RETENTION_POLICY.rotationIntervalMs, // 1小时
+      maxLogSize: LOG_RETENTION_POLICY.maxFileSizeBytes, // 10MB
+      maxRotatedLogs: LOG_RETENTION_POLICY.maxRotatedFiles, // 保留最近 10 个轮转文件（LRO-14）
       healthCheckInterval: 30000, // 30秒
       alertThresholds: {
         memoryUsage: 1024 * 1024 * 1024, // 1GB
@@ -319,7 +357,9 @@ export class MonitoringService {
    */
   private startLogRotation(): void {
     this.logRotationTimer = setInterval(() => {
-      withPhaseSync('monitoring:rotateLogs', () => this.rotateLogs());
+      withPhaseSync('monitoring:rotateLogs', () => {
+        void this.rotateLogs();
+      });
     }, this.config.logRotationInterval);
     // 不阻塞进程退出（周期性日志轮换，可放弃）
     this.logRotationTimer.unref?.();
@@ -398,43 +438,82 @@ export class MonitoringService {
   /**
    * 轮换日志
    */
-  private rotateLogs(): void {
+  private async rotateLogs(): Promise<void> {
     try {
       const logDir = resolveLogsDir();
-      if (!fs.existsSync(logDir)) {
-        fs.mkdirSync(logDir, { recursive: true });
-      }
+      await fs.promises.mkdir(logDir, { recursive: true });
 
-      const logFiles = fs
-        .readdirSync(logDir)
-        .filter((file) => file.endsWith('.log'));
+      const logFiles = (await fs.promises.readdir(logDir)).filter((file) =>
+        file.endsWith('.log')
+      );
 
       for (const file of logFiles) {
         const filePath = path.join(logDir, file);
-        const stats = fs.statSync(filePath);
+        // 先等待该文件缓冲队列落盘，避免 rename 后旧缓冲写入新文件造成乱序
+        await flushFile(filePath);
+        let stats: fs.Stats;
+        try {
+          stats = await fs.promises.stat(filePath);
+        } catch {
+          // @ignore-catch: 文件在轮转前被移除时跳过
+          continue;
+        }
 
         if (stats.size > this.config.maxLogSize) {
           const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
           const rotatedFile = path.join(logDir, `${file}.${timestamp}`);
-          fs.renameSync(filePath, rotatedFile);
-          fs.writeFileSync(filePath, '');
+          await fs.promises.rename(filePath, rotatedFile);
+          await fs.promises.writeFile(filePath, '');
           this.log('info', `日志已轮换: ${file} -> ${rotatedFile}`);
         }
       }
 
-      // LRO-14（2026-10-26）：**保留上限**。此前只轮转、从不删除 ⇒ 无限增长
-      //（实测已积 10 个 / 约 130MB）。删除最旧的、保留最近 `maxRotatedLogs` 个。
+      // LRO-14（2026-10-26）：**保留上限**。按源文件分组独立保留最近 N 个。
       const stale = selectRotatedLogsToDelete(
-        fs.readdirSync(logDir),
+        await fs.promises.readdir(logDir),
         this.config.maxRotatedLogs
       );
       for (const name of stale) {
-        fs.unlinkSync(path.join(logDir, name));
+        try {
+          await fs.promises.unlink(path.join(logDir, name));
+        } catch {
+          // @ignore-catch: 单文件删除失败不阻断其余清理
+        }
       }
       if (stale.length > 0) {
         this.log(
           'info',
-          `日志清理: 删除 ${stale.length} 个旧轮转文件（保留最近 ${this.config.maxRotatedLogs} 个）: ${stale.join(', ')}`
+          `日志清理: 删除 ${stale.length} 个旧轮转文件（按文件保留最近 ${this.config.maxRotatedLogs} 个）: ${stale.join(', ')}`
+        );
+      }
+
+      // 总容量预算：按最旧优先淘汰，避免多源/多文件叠加无限增长
+      const remaining = await fs.promises.readdir(logDir);
+      const rotatedEntries: Array<{ name: string; size: number }> = [];
+      for (const name of remaining) {
+        if (!ROTATED_LOG_RE.test(name)) continue;
+        try {
+          const stat = await fs.promises.stat(path.join(logDir, name));
+          rotatedEntries.push({ name, size: stat.size });
+        } catch {
+          // @ignore-catch: 单文件 stat 失败跳过
+        }
+      }
+      const overBudget = selectRotatedLogsOverBudget(
+        rotatedEntries,
+        LOG_RETENTION_POLICY.maxTotalBytes
+      );
+      for (const name of overBudget) {
+        try {
+          await fs.promises.unlink(path.join(logDir, name));
+        } catch {
+          // @ignore-catch: 单文件删除失败不阻断其余清理
+        }
+      }
+      if (overBudget.length > 0) {
+        this.log(
+          'info',
+          `日志清理: 超过总容量预算，删除 ${overBudget.length} 个最旧轮转文件: ${overBudget.join(', ')}`
         );
       }
     } catch (error) {

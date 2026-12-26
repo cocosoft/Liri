@@ -116,7 +116,7 @@
 | `mcp_auth` | core | `app/tests/tools/mcpAuthTool.test.ts`（测试文件名） | external · pass |
 | `mcp_resource` | core | `app/tests/vfs/mcpResourcesDriver.test.ts`（测试文件名） | read · pass |
 | `mcp_tool` | core | `app/tests/mcp/mcpToolRegistrationPath.test.ts`（测试文件名） | external · pass |
-| `monitor` | core | `app/tests/knowledge/monitorMetricsRotation.test.ts`（测试文件名） | write · pass |
+| `monitor` | core | `app/tests/http/monitoringLogsHandlers.test.ts`（测试文件名） | write · pass |
 | `music` | community | —（无专属测试） | write · pass |
 | `notebook` | core | `app/tests/http/notebookHandlers.security.test.ts`（测试文件名） | write · pass |
 | `pdf` | core | `app/tests/infra/pdfPageOperations.test.ts`（测试文件名） | read · pass |

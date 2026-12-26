@@ -66,10 +66,10 @@ describe('ModuleInitializer 启停接入点（A1）', () => {
     init.registerAllModules({ disabled: ['docs'] });
 
     expect(calls.registered).not.toContain('docs');
-    expect(calls.registered.length).toBe(69);
+    expect(calls.registered.length).toBe(68);
     expect(init.getModuleState('docs')).toBeUndefined();
     expect(Object.keys(init.getAllModuleStates())).not.toContain('docs');
-    expect(Object.keys(init.getAllModuleStates()).length).toBe(69);
+    expect(Object.keys(init.getAllModuleStates()).length).toBe(68);
     expect(init.isModuleEnabled('docs')).toBe(false);
     expect(init.getDisabledModuleIds()).toEqual(['docs']);
 

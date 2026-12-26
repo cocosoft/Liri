@@ -5,7 +5,14 @@
  * 标记协议应让 executeCode 在超时前返回真实输出并保留会话。
  * 无 python 环境时自动跳过（CI 安全）。
  */
-import { describe, expect, test, beforeAll, afterAll } from 'bun:test';
+import {
+  describe,
+  expect,
+  test,
+  beforeAll,
+  afterAll,
+  setDefaultTimeout,
+} from 'bun:test';
 import { spawnSync } from 'child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -39,6 +46,9 @@ const canSpawn = pythonAvailable && sandboxUsable;
  * 单跑却 5/5 通过）。改为**可按环境变量放宽**（`REPL_TEST_TIMEOUT_MS`，默认 8000ms）。
  */
 const EXEC_TIMEOUT_MS = Number(process.env.REPL_TEST_TIMEOUT_MS) || 8000;
+
+// 真实 spawn + Windows 写隔离授权/回收开销：默认 5s 小于内部 8s 超时
+setDefaultTimeout(30000);
 
 describe('REPLToolImpl 真实 spawn（P3-1 完成标记协议）', () => {
   const tool = new REPLToolImpl();

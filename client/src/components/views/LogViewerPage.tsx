@@ -1,5 +1,12 @@
-import { useEffect, useState, useCallback } from "react";
+import {
+  useEffect,
+  useState,
+  useCallback,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import { useTranslation } from "react-i18next";
+import { useSearchParams } from "react-router-dom";
 import SessionTitle from "../ChatArea/SessionTitle";
 import { useConfigStore } from "../../stores/configStore";
 import { monitorService } from "../../services/monitorService";
@@ -12,46 +19,178 @@ import type {
 import { logStore, type FrontendLogEntry } from "../../utils/logStore";
 import SearchInput from "../common/SearchInput";
 import LogViewer from "../common/LogViewer";
+import { LogDialog } from "../common/LogDialog";
+import { LogToolbar } from "../common/LogToolbar";
 import { OTELSpanViewer } from "../common/OTELSpanViewer";
 import { OTELTraceViewer } from "../common/OTELTraceViewer";
 import SecurityDashboard from "./SecurityDashboard";
 import { createLogger } from "@/utils/logger";
 import { ENABLE_TRACE_REDESIGN } from "@/constants/ui";
+import { useLogQuery } from "../../hooks/useLogQuery";
+import { useToastStore } from "../../stores/toastStore";
 
 const logger = createLogger("components:logViewer");
 
-type TabType = "logs" | "frontend" | "sessions" | "security" | "otel";
+const FRONTEND_LOGS_LIMIT = 50;
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+type TabType =
+  "logs" | "frontend" | "sessions" | "runlogs" | "security" | "otel";
 
 function LogViewerPage() {
   const { t, i18n } = useTranslation();
   const config = useConfigStore((s) => s.config);
   const isDark = config.theme === "dark";
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const [activeTab, setActiveTab] = useState<TabType>("logs");
+  // T2-3：Tab/筛选/搜索/Trace 以 URL query 为单一事实源，支持前进后退与深链
+  const tabParam = searchParams.get("tab");
+  const activeTab: TabType = (
+    ["logs", "frontend", "sessions", "runlogs", "security", "otel"] as TabType[]
+  ).includes(tabParam as TabType)
+    ? (tabParam as TabType)
+    : "logs";
+  const setActiveTab = useCallback(
+    (tab: TabType) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (tab === "logs") next.delete("tab");
+          else next.set("tab", tab);
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
 
-  // 日志相关状态
-  const [logs, setLogs] = useState<LogEntry[]>([]);
-  const [logsTotal, setLogsTotal] = useState(0);
-  const [isLoadingLogs, setIsLoadingLogs] = useState(false);
-  const [logsError, setLogsError] = useState<string | null>(null);
+  const levelParam = searchParams.get("level");
+  const levelFilter =
+    levelParam && ["debug", "info", "warn", "error"].includes(levelParam)
+      ? levelParam
+      : "all";
+  const setLevelFilter = useCallback(
+    (value: string) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (value && value !== "all") next.set("level", value);
+          else next.delete("level");
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
 
-  // P2（08-09）：检查点日志开关
+  const sourceParam = searchParams.get("source");
+  const sourceFilter: LogSource = (
+    ["logger", "structured", "otel", "llm"] as LogSource[]
+  ).includes(sourceParam as LogSource)
+    ? (sourceParam as LogSource)
+    : "all";
+  const setSourceFilter = useCallback(
+    (value: LogSource) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (value && value !== "all") next.set("source", value);
+          else next.delete("source");
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
+
+  const searchQuery = searchParams.get("q") || "";
+  const setSearchQuery = useCallback(
+    (value: string) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (value) next.set("q", value);
+          else next.delete("q");
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
+
+  const selectedLogId = searchParams.get("logId") || null;
+  const setSelectedLogId = useCallback(
+    (value: string | null) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (value) next.set("logId", value);
+          else next.delete("logId");
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
+
+  const traceIdFilter = searchParams.get("traceId") || "";
+  const setTraceIdFilter = useCallback(
+    (value: string) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (value) next.set("traceId", value);
+          else next.delete("traceId");
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
+
+  // 系统日志统一查询模型（请求序号/Abort/防抖/游标分页/三态）
+  const addToast = useToastStore((s) => s.addToast);
   const [checkpointLogEnabled, setCheckpointLogEnabled] = useState(false);
   const [checkpointLogLoading, setCheckpointLogLoading] = useState(false);
-
-  const [levelFilter, setLevelFilter] = useState<string>("all");
-  const [sourceFilter, setSourceFilter] = useState<LogSource>("all");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [offset, setOffset] = useState(0);
-  const limit = 50;
+  const [exportingFormat, setExportingFormat] = useState<string | null>(null);
 
   // 会话相关状态
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
+  const [sessionsTotal, setSessionsTotal] = useState(0);
   const [isLoadingSessions, setIsLoadingSessions] = useState(false);
+  const [isLoadingMoreSessions, setIsLoadingMoreSessions] = useState(false);
+  const [loadingSessionId, setLoadingSessionId] = useState<string | null>(null);
   const [sessionsError, setSessionsError] = useState<string | null>(null);
   const [selectedSession, setSelectedSession] = useState<SessionDetail | null>(
     null,
   );
+  const [expandedCallId, setExpandedCallId] = useState<string | null>(null);
+  const sessionsSeqRef = useRef(0);
+  const sessionDetailSeqRef = useRef(0);
+
+  // 运行日志（run-logs）Tab（T2-5）
+  const [runLogDate, setRunLogDate] = useState(() =>
+    new Date().toISOString().slice(0, 10),
+  );
+  const [runLogSessionId, setRunLogSessionId] = useState("");
+  const [runLogs, setRunLogs] = useState<Array<Record<string, unknown>>>([]);
+  const [runLogsTotal, setRunLogsTotal] = useState(0);
+  const [runLogsOffset, setRunLogsOffset] = useState(0);
+  const [runLogsLoading, setRunLogsLoading] = useState(false);
+  const [runLogsError, setRunLogsError] = useState<string | null>(null);
+  const runLogsSeqRef = useRef(0);
+  const runLogsLimit = 50;
 
   // 前端日志相关状态
   const [frontendLogs, setFrontendLogs] = useState<FrontendLogEntry[]>([]);
@@ -60,75 +199,301 @@ function LogViewerPage() {
   const [frontendModuleFilter, setFrontendModuleFilter] = useState<string>("");
   const [frontendSearchQuery, setFrontendSearchQuery] = useState("");
   const [frontendOffset, setFrontendOffset] = useState(0);
-  const frontendLimit = 50;
+  // 最新值 ref：让 fetch 回调依赖稳定，避免 effect 与分页状态互相触发
+  const frontendOffsetRef = useRef(0);
+  frontendOffsetRef.current = frontendOffset;
+  const sessionsLengthRef = useRef(0);
+  sessionsLengthRef.current = sessions.length;
+  const isLoadingMoreSessionsRef = useRef(false);
+  isLoadingMoreSessionsRef.current = isLoadingMoreSessions;
 
-  const fetchLogs = useCallback(
-    async (resetOffset = false) => {
-      if (isLoadingLogs) return; // 防止并发加载导致 offset 偏移
-      setIsLoadingLogs(true);
-      setLogsError(null);
-
-      try {
-        const params = {
-          level:
-            levelFilter !== "all"
-              ? (levelFilter as LogEntry["level"])
-              : undefined,
-          source: sourceFilter !== "all" ? sourceFilter : undefined,
-          search: searchQuery || undefined,
-          limit,
-          offset: resetOffset ? 0 : offset,
-        };
-
-        const result = await monitorService.getLogs(params);
-
-        if (resetOffset) {
-          setLogs(result.logs);
-          setOffset(limit);
-        } else {
-          setLogs((prev) => [...prev, ...result.logs]);
-          setOffset((prev) => prev + limit);
-        }
-        setLogsTotal(result.total);
-      } catch (e) {
-        setLogsError(
-          e instanceof Error
-            ? e.message
-            : t("settings.logViewerErrorFetchLogs"),
-        );
-      } finally {
-        setIsLoadingLogs(false);
-      }
+  const logQuery = useLogQuery<
+    LogEntry,
+    { level: string; source: LogSource; search: string; traceId: string }
+  >({
+    enabled: activeTab === "logs",
+    filters: {
+      level: levelFilter,
+      source: sourceFilter,
+      search: searchQuery,
+      traceId: traceIdFilter,
     },
-    [levelFilter, sourceFilter, searchQuery, offset, t],
-  );
+    fetchPage: async ({ filters, limit, offset, cursor, signal }) => {
+      return monitorService.getLogs({
+        level:
+          filters.level !== "all"
+            ? (filters.level as LogEntry["level"])
+            : undefined,
+        source: filters.source !== "all" ? filters.source : undefined,
+        search: filters.search || undefined,
+        traceId: filters.traceId || undefined,
+        limit,
+        offset,
+        cursor,
+        signal,
+      });
+    },
+    limit: 50,
+    debounceMs: 250,
+    getKey: (log) => log.id,
+  });
 
-  const fetchSessions = useCallback(async () => {
-    setIsLoadingSessions(true);
-    setSessionsError(null);
-
+  // 实时日志流（T1-1）：跟随/暂停/新日志计数/断线重连
+  const [liveFollowing, setLiveFollowing] = useState(true);
+  const [pendingLogCount, setPendingLogCount] = useState(0);
+  const [liveStatus, setLiveStatus] = useState<
+    "connecting" | "live" | "disconnected"
+  >("connecting");
+  const [liveError, setLiveError] = useState<string | null>(null);
+  const liveFollowingRef = useRef(true);
+  liveFollowingRef.current = liveFollowing;
+  const logQueryRef = useRef(logQuery);
+  logQueryRef.current = logQuery;
+  const pendingLogsRef = useRef<LogEntry[]>([]);
+  const { isLoading: logsLoading, prependLiveLogs } = logQuery;
+  const [diagnostics, setDiagnostics] = useState<Awaited<
+    ReturnType<typeof monitorService.getLogDiagnostics>
+  > | null>(null);
+  const [diagnosticsLoading, setDiagnosticsLoading] = useState(false);
+  const [diagnosticsError, setDiagnosticsError] = useState<string | null>(null);
+  const [cleaningLogs, setCleaningLogs] = useState(false);
+  const loadDiagnostics = useCallback(async () => {
+    setDiagnosticsLoading(true);
+    setDiagnosticsError(null);
     try {
-      const result = await monitorService.getSessions({ limit: 50, offset: 0 });
-      setSessions(result.sessions);
-    } catch (e) {
-      setSessionsError(
-        e instanceof Error
-          ? e.message
-          : t("settings.logViewerErrorFetchSessions"),
-      );
+      setDiagnostics(await monitorService.getLogDiagnostics());
+    } catch (err) {
+      setDiagnosticsError(err instanceof Error ? err.message : String(err));
     } finally {
-      setIsLoadingSessions(false);
-    }
-  }, [t]);
-
-  const fetchSessionDetail = useCallback(async (sessionId: string) => {
-    try {
-      const result = await monitorService.getSessionDetail(sessionId);
-      setSelectedSession(result);
-    } catch (e) {
-      logger.error("获取会话详情失败", e);
+      setDiagnosticsLoading(false);
     }
   }, []);
+  useEffect(() => {
+    if (activeTab === "logs") void loadDiagnostics();
+  }, [activeTab, loadDiagnostics]);
+  const handleCleanupLogs = useCallback(async () => {
+    if (!window.confirm(t("logs.cleanupConfirm"))) return;
+    setCleaningLogs(true);
+    try {
+      const result = await monitorService.cleanupLogs();
+      if (result.deleted > 0) {
+        addToast(
+          "success",
+          t("logs.cleanupDone", { count: result.deleted }),
+          t("logs.cleanupBytes", { size: formatBytes(result.bytesFreed) }),
+        );
+      } else {
+        addToast("info", t("logs.cleanupNone"), "");
+      }
+      await loadDiagnostics();
+    } catch (err) {
+      addToast(
+        "error",
+        t("logs.cleanupFailed"),
+        err instanceof Error ? err.message : String(err),
+      );
+    } finally {
+      setCleaningLogs(false);
+    }
+  }, [addToast, loadDiagnostics, t]);
+  const frontendLogSnapshot = useSyncExternalStore(
+    logStore.subscribe,
+    logStore.getSnapshot,
+    logStore.getSnapshot,
+  );
+  const frontendPersistError = useSyncExternalStore(
+    logStore.subscribe,
+    logStore.getPersistError,
+    logStore.getPersistError,
+  );
+
+  useEffect(() => {
+    if (activeTab !== "logs") {
+      setLiveStatus("connecting");
+      return;
+    }
+    let disposed = false;
+    let controller: AbortController | null = null;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let attempt = 0;
+    pendingLogsRef.current = [];
+    setPendingLogCount(0);
+    setLiveError(null);
+    setLiveStatus("connecting");
+
+    const start = (): void => {
+      if (disposed) return;
+      setLiveStatus("connecting");
+      const level =
+        levelFilter !== "all" ? (levelFilter as LogEntry["level"]) : undefined;
+      const source = sourceFilter !== "all" ? sourceFilter : undefined;
+      const search = searchQuery || undefined;
+      const traceId = traceIdFilter || undefined;
+      monitorService
+        .streamLogs(
+          { level, source, search, traceId },
+          {
+            onConnected: () => {
+              if (disposed) return;
+              attempt = 0;
+              setLiveStatus("live");
+              setLiveError(null);
+            },
+            onLog: (entry) => {
+              if (disposed) return;
+              const query = logQueryRef.current;
+              if (query.isLoading || !liveFollowingRef.current) {
+                pendingLogsRef.current.push(entry);
+                setPendingLogCount(pendingLogsRef.current.length);
+                return;
+              }
+              query.prependLiveLogs([entry]);
+            },
+            onError: (message) => {
+              if (disposed) return;
+              setLiveStatus("disconnected");
+              setLiveError(message);
+              if (retryTimer) return;
+              const delay = Math.min(3000 * Math.pow(2, attempt), 15000);
+              attempt += 1;
+              retryTimer = setTimeout(() => {
+                retryTimer = null;
+                start();
+              }, delay);
+            },
+          },
+        )
+        .then((c) => {
+          if (disposed) c.abort();
+          else controller = c;
+        })
+        .catch((err: unknown) => {
+          if (disposed) return;
+          setLiveStatus("disconnected");
+          setLiveError(err instanceof Error ? err.message : String(err));
+          if (retryTimer) return;
+          retryTimer = setTimeout(() => {
+            retryTimer = null;
+            start();
+          }, 3000);
+        });
+    };
+    start();
+
+    return () => {
+      disposed = true;
+      if (retryTimer) clearTimeout(retryTimer);
+      controller?.abort();
+    };
+  }, [activeTab, levelFilter, sourceFilter, searchQuery, traceIdFilter]);
+
+  useEffect(() => {
+    if (logsLoading || !liveFollowing) return;
+    if (pendingLogsRef.current.length === 0) return;
+    const pending = pendingLogsRef.current;
+    pendingLogsRef.current = [];
+    setPendingLogCount(0);
+    prependLiveLogs(pending);
+  }, [logsLoading, liveFollowing, prependLiveLogs]);
+
+  const fetchSessions = useCallback(
+    async (reset = true) => {
+      if (!reset && isLoadingMoreSessionsRef.current) return;
+      const requestId = ++sessionsSeqRef.current;
+      if (reset) {
+        setIsLoadingSessions(true);
+        setSessionsError(null);
+      } else {
+        setIsLoadingMoreSessions(true);
+      }
+      try {
+        const offset = reset ? 0 : sessionsLengthRef.current;
+        const result = await monitorService.getSessions({
+          limit: 50,
+          offset,
+        });
+        if (requestId !== sessionsSeqRef.current) return;
+        setSessions((prev) => {
+          if (reset) return result.sessions;
+          const seen = new Set(prev.map((item) => item.sessionId));
+          return [
+            ...prev,
+            ...result.sessions.filter((item) => !seen.has(item.sessionId)),
+          ];
+        });
+        setSessionsTotal(result.total);
+      } catch (e) {
+        if (requestId !== sessionsSeqRef.current) return;
+        setSessionsError(
+          e instanceof Error
+            ? e.message
+            : t("settings.logViewerErrorFetchSessions"),
+        );
+      } finally {
+        if (requestId === sessionsSeqRef.current) {
+          setIsLoadingSessions(false);
+          setIsLoadingMoreSessions(false);
+        }
+      }
+    },
+    [t],
+  );
+
+  const fetchSessionDetail = useCallback(
+    async (sessionId: string) => {
+      const requestId = ++sessionDetailSeqRef.current;
+      setLoadingSessionId(sessionId);
+      setSessionsError(null);
+      try {
+        const result = await monitorService.getSessionDetail(sessionId);
+        if (requestId !== sessionDetailSeqRef.current) return;
+        setSelectedSession(result);
+        setExpandedCallId(null);
+      } catch (e) {
+        if (requestId !== sessionDetailSeqRef.current) return;
+        const message =
+          e instanceof Error ? e.message : t("logs.sessionDetailFailed");
+        logger.error("获取会话详情失败", e);
+        setSessionsError(message);
+        addToast("error", t("logs.sessionDetailFailed"), message);
+      } finally {
+        if (requestId === sessionDetailSeqRef.current) {
+          setLoadingSessionId(null);
+        }
+      }
+    },
+    [addToast, t],
+  );
+
+  const fetchRunLogs = useCallback(
+    async (offset = 0) => {
+      const seq = ++runLogsSeqRef.current;
+      setRunLogsLoading(true);
+      setRunLogsError(null);
+      try {
+        const result = await monitorService.getRunLogs({
+          date: runLogDate,
+          sessionId: runLogSessionId.trim() || undefined,
+          limit: runLogsLimit,
+          offset,
+        });
+        if (seq !== runLogsSeqRef.current) return;
+        setRunLogs(result.entries);
+        setRunLogsTotal(result.total);
+        setRunLogsOffset(offset);
+      } catch (err) {
+        if (seq !== runLogsSeqRef.current) return;
+        setRunLogsError(err instanceof Error ? err.message : String(err));
+      } finally {
+        if (seq === runLogsSeqRef.current) setRunLogsLoading(false);
+      }
+    },
+    [runLogDate, runLogSessionId],
+  );
+
+  useEffect(() => {
+    if (activeTab === "runlogs") void fetchRunLogs(0);
+  }, [activeTab, fetchRunLogs]);
 
   const fetchFrontendLogs = useCallback(
     (resetOffset = false) => {
@@ -139,38 +504,25 @@ function LogViewerPage() {
             : undefined,
         module: frontendModuleFilter || undefined,
         search: frontendSearchQuery || undefined,
-        limit: frontendLimit,
-        offset: resetOffset ? 0 : frontendOffset,
+        limit: FRONTEND_LOGS_LIMIT,
+        offset: resetOffset ? 0 : frontendOffsetRef.current,
       };
 
       const result = logStore.query(params);
 
       if (resetOffset) {
         setFrontendLogs(result.logs);
-        setFrontendOffset(frontendLimit);
+        setFrontendOffset(FRONTEND_LOGS_LIMIT);
       } else {
         setFrontendLogs((prev) => [...prev, ...result.logs]);
-        setFrontendOffset((prev) => prev + frontendLimit);
+        setFrontendOffset((prev) => prev + FRONTEND_LOGS_LIMIT);
       }
       setFrontendLogsTotal(result.total);
     },
-    [
-      frontendLevelFilter,
-      frontendModuleFilter,
-      frontendSearchQuery,
-      frontendOffset,
-    ],
+    [frontendLevelFilter, frontendModuleFilter, frontendSearchQuery],
   );
 
   useEffect(() => {
-    if (activeTab === "logs") {
-      fetchLogs(true);
-    } else if (activeTab === "frontend") {
-      fetchFrontendLogs(true);
-    } else if (activeTab === "sessions") {
-      fetchSessions();
-    }
-
     // P2（08-09）：加载检查点日志开关状态
     configService
       .get("checkpointLog")
@@ -178,19 +530,19 @@ function LogViewerPage() {
         setCheckpointLogEnabled(val === true);
       })
       .catch(() => {});
-  }, [activeTab]);
+  }, []);
 
   useEffect(() => {
-    if (activeTab === "logs") {
-      fetchLogs(true);
+    if (activeTab === "sessions") {
+      void fetchSessions(true);
     }
-  }, [levelFilter, sourceFilter, searchQuery]);
+  }, [activeTab, fetchSessions]);
 
   useEffect(() => {
     if (activeTab === "frontend") {
       fetchFrontendLogs(true);
     }
-  }, [frontendLevelFilter, frontendModuleFilter, frontendSearchQuery]);
+  }, [activeTab, fetchFrontendLogs, frontendLogSnapshot]);
 
   const handleFrontendSearch = () => {
     fetchFrontendLogs(true);
@@ -201,6 +553,12 @@ function LogViewerPage() {
   };
 
   const handleClearFrontendLogs = () => {
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm(t("logs.clearConfirm"))
+    ) {
+      return;
+    }
     logStore.clear();
     fetchFrontendLogs(true);
   };
@@ -218,11 +576,7 @@ function LogViewerPage() {
   };
 
   const handleSearch = () => {
-    fetchLogs(true);
-  };
-
-  const handleLoadMoreLogs = () => {
-    fetchLogs(false);
+    logQuery.retry();
   };
 
   const handleViewSessionDetail = (sessionId: string) => {
@@ -233,13 +587,25 @@ function LogViewerPage() {
     setSelectedSession(null);
   };
 
-  const handleExportLogs = async (format: "json" | "csv") => {
+  const handleExportLogs = async (format: "json" | "csv", raw = false) => {
+    if (exportingFormat) return;
+    if (
+      raw &&
+      typeof window !== "undefined" &&
+      !window.confirm(t("logs.rawExportConfirm"))
+    ) {
+      return;
+    }
+    const exportKey = raw ? "json-raw" : format;
+    setExportingFormat(exportKey);
     try {
       const blob = await monitorService.exportLogs({
         format,
         level: levelFilter !== "all" ? levelFilter : undefined,
         source: sourceFilter !== "all" ? sourceFilter : undefined,
         search: searchQuery || undefined,
+        traceId: traceIdFilter || undefined,
+        ...(raw ? { raw: true, confirmRaw: true } : {}),
       });
 
       const filename = `logs-${Date.now()}.${format}`;
@@ -251,8 +617,13 @@ function LogViewerPage() {
       a.click();
       document.body.removeChild(a);
       window.URL.revokeObjectURL(url);
+      addToast("success", t("logs.exportSuccess", { format }));
     } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
       logger.error("导出日志失败", e);
+      addToast("error", t("logs.exportFailed"), message);
+    } finally {
+      setExportingFormat(null);
     }
   };
 
@@ -282,13 +653,14 @@ function LogViewerPage() {
     { key: "logs" as TabType, label: t("settings.logViewerTabLogs") },
     { key: "frontend" as TabType, label: t("settings.logViewerTabFrontend") },
     { key: "sessions" as TabType, label: t("settings.logViewerTabSessions") },
+    { key: "runlogs" as TabType, label: t("settings.logViewerTabRunLogs") },
     { key: "security" as TabType, label: t("settings.securityLog") },
     { key: "otel" as TabType, label: t("settings.logViewerTabOtel") },
   ];
 
   return (
     <div
-      className={`flex-1 overflow-hidden flex flex-col ${isDark ? "bg-gray-900" : "bg-gray-50"}`}
+      className={`flex-1 overflow-y-auto ${isDark ? "bg-gray-900" : "bg-gray-50"}`}
     >
       <div className="max-w-7xl mx-auto w-full p-6">
         {/* 标签页切换 */}
@@ -315,8 +687,10 @@ function LogViewerPage() {
         {/* 系统日志标签 */}
         {activeTab === "logs" && (
           <>
-            <div
-              className={`rounded-lg border p-4 mb-6 ${isDark ? "bg-gray-800 border-gray-700" : "bg-white border-gray-200"}`}
+            <LogToolbar
+              isDark={isDark}
+              className="mb-6"
+              ariaLabel={t("settings.logViewerTabLogs")}
             >
               <div className="flex flex-wrap items-center gap-4">
                 <div className="flex-1 min-w-[200px]">
@@ -368,40 +742,74 @@ function LogViewerPage() {
                     {t("settings.logViewerSourceLlm")}
                   </option>
                 </select>
+                {traceIdFilter && (
+                  <span
+                    className={`inline-flex items-center gap-1 px-2 py-1 text-xs rounded-lg border ${isDark ? "border-blue-700 bg-blue-900/30 text-blue-300" : "border-blue-200 bg-blue-50 text-blue-700"}`}
+                    title={traceIdFilter}
+                  >
+                    {t("logs.traceFilter", {
+                      traceId: traceIdFilter.slice(0, 12),
+                    })}
+                    <button
+                      onClick={() => setTraceIdFilter("")}
+                      aria-label={t("logs.clearTraceFilter")}
+                      className="hover:opacity-70"
+                    >
+                      ×
+                    </button>
+                  </span>
+                )}
                 <button
-                  onClick={() => fetchLogs(true)}
-                  disabled={isLoadingLogs}
+                  onClick={() => logQuery.retry()}
+                  disabled={logQuery.isLoading}
                   className={`px-4 py-2 text-sm rounded-lg font-medium ${
                     isDark
                       ? "bg-blue-600 hover:bg-blue-700 text-white"
                       : "bg-blue-600 hover:bg-blue-700 text-white"
                   } disabled:opacity-50`}
                 >
-                  {isLoadingLogs
+                  {logQuery.isLoading
                     ? t("settings.logViewerRefreshing")
                     : t("settings.logViewerRefresh")}
                 </button>
                 <button
-                  onClick={() => handleExportLogs("json")}
-                  disabled={isLoadingLogs}
+                  onClick={() => void handleExportLogs("json")}
+                  disabled={logQuery.isLoading || exportingFormat !== null}
                   className={`px-4 py-2 text-sm rounded-lg font-medium ${
                     isDark
                       ? "bg-green-600 hover:bg-green-700 text-white"
                       : "bg-green-600 hover:bg-green-700 text-white"
                   } disabled:opacity-50`}
                 >
-                  {t("settings.logViewerExportJson")}
+                  {exportingFormat === "json"
+                    ? t("logs.exporting")
+                    : t("settings.logViewerExportJson")}
                 </button>
                 <button
-                  onClick={() => handleExportLogs("csv")}
-                  disabled={isLoadingLogs}
+                  onClick={() => void handleExportLogs("csv")}
+                  disabled={logQuery.isLoading || exportingFormat !== null}
                   className={`px-4 py-2 text-sm rounded-lg font-medium ${
                     isDark
                       ? "bg-green-600 hover:bg-green-700 text-white"
                       : "bg-green-600 hover:bg-green-700 text-white"
                   } disabled:opacity-50`}
                 >
-                  {t("settings.logViewerExportCsv")}
+                  {exportingFormat === "csv"
+                    ? t("logs.exporting")
+                    : t("settings.logViewerExportCsv")}
+                </button>
+                <button
+                  onClick={() => void handleExportLogs("json", true)}
+                  disabled={logQuery.isLoading || exportingFormat !== null}
+                  className={`px-4 py-2 text-sm rounded-lg font-medium border ${
+                    isDark
+                      ? "border-green-600 text-green-400 hover:bg-gray-700"
+                      : "border-green-600 text-green-700 hover:bg-green-50"
+                  } disabled:opacity-50`}
+                >
+                  {exportingFormat === "json-raw"
+                    ? t("logs.exporting")
+                    : t("logs.exportRawJson")}
                 </button>
 
                 {/* P2（08-09）：检查点日志开关 */}
@@ -450,22 +858,149 @@ function LogViewerPage() {
                     />
                   </div>
                 </label>
-              </div>
-            </div>
 
-            {logsError && (
+                <div
+                  className={`h-8 w-px ${isDark ? "bg-gray-600" : "bg-gray-300"}`}
+                />
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`inline-flex items-center gap-1.5 text-xs ${isDark ? "text-gray-300" : "text-gray-600"}`}
+                    title={liveError ?? undefined}
+                  >
+                    <span
+                      className={`w-2 h-2 rounded-full ${
+                        liveStatus === "live"
+                          ? "bg-green-500"
+                          : liveStatus === "connecting"
+                            ? "bg-yellow-400 animate-pulse"
+                            : "bg-red-500"
+                      }`}
+                    />
+                    {t(
+                      liveStatus === "live"
+                        ? "logs.liveConnected"
+                        : liveStatus === "connecting"
+                          ? "logs.liveConnecting"
+                          : "logs.liveDisconnected",
+                    )}
+                  </span>
+                  {pendingLogCount > 0 && (
+                    <button
+                      onClick={() => setLiveFollowing(true)}
+                      className={`px-2 py-1 text-xs rounded-lg font-medium ${
+                        isDark
+                          ? "bg-blue-900/50 text-blue-300 hover:bg-blue-900"
+                          : "bg-blue-50 text-blue-700 hover:bg-blue-100"
+                      }`}
+                    >
+                      {t("logs.newLogs", { count: pendingLogCount })}
+                    </button>
+                  )}
+                  <button
+                    onClick={() => setLiveFollowing((value) => !value)}
+                    className={`px-2 py-1 text-xs rounded-lg border ${
+                      isDark
+                        ? "border-gray-600 text-gray-300 hover:bg-gray-700"
+                        : "border-gray-300 text-gray-600 hover:bg-gray-50"
+                    }`}
+                  >
+                    {liveFollowing ? t("logs.pauseLive") : t("logs.resumeLive")}
+                  </button>
+                </div>
+              </div>
+            </LogToolbar>
+
+            {(diagnostics || diagnosticsLoading || diagnosticsError) && (
               <div
-                className={`mb-4 p-3 rounded-lg text-sm ${isDark ? "bg-red-900/30 text-red-400 border border-red-800" : "bg-red-50 text-red-600 border border-red-200"}`}
+                className={`mb-4 p-3 rounded-lg border flex flex-wrap items-center gap-3 text-xs ${
+                  isDark
+                    ? "border-gray-700 bg-gray-800 text-gray-300"
+                    : "border-gray-200 bg-white text-gray-600"
+                }`}
               >
-                {logsError}
+                <span className="font-medium">
+                  {t("logs.diagnosticsTitle")}
+                </span>
+                {diagnosticsLoading && <span>{t("common.loading")}</span>}
+                {diagnosticsError && (
+                  <span className={isDark ? "text-red-400" : "text-red-600"}>
+                    {diagnosticsError}
+                  </span>
+                )}
+                {diagnostics && (
+                  <>
+                    <span
+                      className={
+                        diagnostics.diagnostic.overall === "healthy"
+                          ? "text-green-600 dark:text-green-400"
+                          : diagnostics.diagnostic.overall === "degraded"
+                            ? "text-yellow-600 dark:text-yellow-400"
+                            : "text-red-600 dark:text-red-400"
+                      }
+                    >
+                      {t(
+                        diagnostics.diagnostic.overall === "healthy"
+                          ? "logs.diagnosticsHealthy"
+                          : diagnostics.diagnostic.overall === "degraded"
+                            ? "logs.diagnosticsDegraded"
+                            : "logs.diagnosticsUnhealthy",
+                      )}
+                    </span>
+                    <span>
+                      {t("logs.diagnosticsFiles", {
+                        count: diagnostics.files.length,
+                      })}
+                    </span>
+                    <span>
+                      {t("logs.diagnosticsSize", {
+                        size: formatBytes(diagnostics.totalBytes),
+                      })}
+                    </span>
+                    <span>
+                      {t("logs.diagnosticsErrors", {
+                        count: diagnostics.diagnostic.stats.errorCount,
+                      })}
+                    </span>
+                    <span>
+                      {t("logs.diagnosticsRotated", {
+                        count: diagnostics.rotatedCount,
+                        max: diagnostics.retention.maxRotatedLogs,
+                      })}
+                    </span>
+                  </>
+                )}
+                <button
+                  onClick={() => void handleCleanupLogs()}
+                  disabled={cleaningLogs || diagnosticsLoading}
+                  className={`ml-auto px-2 py-1 rounded border disabled:opacity-50 ${isDark ? "border-red-700 text-red-300 hover:bg-gray-700" : "border-red-200 text-red-600 hover:bg-red-50"}`}
+                >
+                  {cleaningLogs
+                    ? t("logs.cleanupRunning")
+                    : t("logs.cleanupExpired")}
+                </button>
+                <button
+                  onClick={() => void loadDiagnostics()}
+                  disabled={diagnosticsLoading}
+                  className={`px-2 py-1 rounded border disabled:opacity-50 ${isDark ? "border-gray-600 hover:bg-gray-700" : "border-gray-300 hover:bg-gray-50"}`}
+                >
+                  {t("security.auditRefresh")}
+                </button>
               </div>
             )}
 
             <LogViewer
-              logs={logs}
+              logs={logQuery.logs}
               isDark={isDark}
-              onLoadMore={handleLoadMoreLogs}
-              hasMore={logs.length < logsTotal}
+              onLoadMore={logQuery.loadMore}
+              hasMore={logQuery.hasMore}
+              isLoading={logQuery.isLoading}
+              isLoadingMore={logQuery.isLoadingMore}
+              error={logQuery.error}
+              onRetry={logQuery.retry}
+              searchQuery={searchQuery}
+              onTraceClick={(traceId) => setTraceIdFilter(traceId)}
+              selectedLogId={selectedLogId}
+              onSelectLog={(log) => setSelectedLogId(log?.id ?? null)}
             />
           </>
         )}
@@ -564,6 +1099,14 @@ function LogViewerPage() {
                 </span>
               </div>
             </div>
+
+            {frontendPersistError && (
+              <div
+                className={`mb-4 p-3 rounded-lg text-sm ${isDark ? "bg-yellow-900/30 text-yellow-300 border border-yellow-800" : "bg-yellow-50 text-yellow-700 border border-yellow-200"}`}
+              >
+                {t("logs.persistFailed", { error: frontendPersistError })}
+              </div>
+            )}
 
             {frontendLogs.length === 0 ? (
               <div
@@ -717,14 +1260,191 @@ function LogViewerPage() {
                           </span>
                         </div>
                       </div>
-                      <div
-                        className={`text-sm ${isDark ? "text-gray-400" : "text-gray-500"}`}
-                      >
-                        {formatDate(session.lastCallAt)}
+                      <div className="flex items-center gap-2">
+                        {loadingSessionId === session.sessionId && (
+                          <span
+                            className={`text-xs ${isDark ? "text-gray-400" : "text-gray-500"}`}
+                          >
+                            {t("common.loading")}
+                          </span>
+                        )}
+                        <div
+                          className={`text-sm ${isDark ? "text-gray-400" : "text-gray-500"}`}
+                        >
+                          {formatDate(session.lastCallAt)}
+                        </div>
                       </div>
                     </div>
                   </div>
                 ))}
+                {sessions.length < sessionsTotal && (
+                  <div
+                    className={`p-3 border-t flex justify-center ${isDark ? "border-gray-800" : "border-gray-100"}`}
+                  >
+                    <button
+                      onClick={() => void fetchSessions(false)}
+                      disabled={isLoadingMoreSessions || isLoadingSessions}
+                      className={`px-6 py-2 text-sm rounded-lg font-medium disabled:opacity-50 ${
+                        isDark
+                          ? "bg-gray-700 hover:bg-gray-600 text-gray-300"
+                          : "bg-gray-100 hover:bg-gray-200 text-gray-700"
+                      }`}
+                    >
+                      {isLoadingMoreSessions
+                        ? t("common.loading")
+                        : t("logs.loadMoreSessions")}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </>
+        )}
+
+        {/* 运行日志（run-logs）Tab */}
+        {activeTab === "runlogs" && (
+          <>
+            <LogToolbar
+              isDark={isDark}
+              className="mb-4"
+              ariaLabel={t("settings.logViewerTabRunLogs")}
+            >
+              <div className="flex flex-wrap items-center gap-3">
+                <label
+                  className={`text-xs ${isDark ? "text-gray-400" : "text-gray-500"}`}
+                >
+                  {t("logs.runLogsDate")}
+                  <input
+                    type="date"
+                    value={runLogDate}
+                    onChange={(e) => setRunLogDate(e.target.value)}
+                    className={`ml-2 px-2 py-1.5 text-xs rounded-lg border ${isDark ? "bg-gray-700 border-gray-600 text-gray-200" : "bg-white border-gray-300 text-gray-700"}`}
+                  />
+                </label>
+                <input
+                  type="text"
+                  value={runLogSessionId}
+                  onChange={(e) => setRunLogSessionId(e.target.value)}
+                  placeholder={t("logs.runLogsSessionPlaceholder")}
+                  className={`flex-1 min-w-[180px] px-3 py-1.5 text-xs rounded-lg border ${isDark ? "bg-gray-700 border-gray-600 text-gray-200 placeholder-gray-500" : "bg-white border-gray-300 text-gray-700 placeholder-gray-400"}`}
+                />
+                <button
+                  onClick={() => void fetchRunLogs(0)}
+                  disabled={runLogsLoading}
+                  className="px-4 py-2 text-sm rounded-lg font-medium bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-50"
+                >
+                  {runLogsLoading
+                    ? t("common.loading")
+                    : t("security.auditRefresh")}
+                </button>
+                <span
+                  className={`text-xs ${isDark ? "text-gray-400" : "text-gray-500"}`}
+                >
+                  {t("logs.runLogsCount", { count: runLogsTotal })}
+                </span>
+              </div>
+            </LogToolbar>
+
+            {runLogsError && (
+              <div
+                className={`mb-4 p-3 rounded-lg text-sm ${isDark ? "bg-red-900/30 text-red-400 border border-red-800" : "bg-red-50 text-red-600 border border-red-200"}`}
+              >
+                {t("logs.runLogsLoadFailed")}: {runLogsError}
+              </div>
+            )}
+
+            {runLogsLoading ? (
+              <div
+                className={`text-center py-12 ${isDark ? "text-gray-400" : "text-gray-500"}`}
+              >
+                {t("common.loading")}
+              </div>
+            ) : runLogs.length === 0 ? (
+              <div
+                className={`text-center py-12 ${isDark ? "text-gray-400" : "text-gray-500"}`}
+              >
+                {t("logs.runLogsEmpty")}
+              </div>
+            ) : (
+              <div
+                className={`space-y-2 ${isDark ? "bg-gray-900" : "bg-white"} rounded-lg border ${isDark ? "border-gray-700" : "border-gray-200"} p-3`}
+              >
+                {runLogs.map((entry, index) => (
+                  <div
+                    key={String(entry.runId ?? `${runLogDate}-${index}`)}
+                    className={`p-3 rounded-lg ${isDark ? "bg-gray-800" : "bg-gray-50"}`}
+                  >
+                    <div className="flex flex-wrap items-center gap-3 text-xs">
+                      <span
+                        className={`px-1.5 py-0.5 rounded font-mono ${isDark ? "bg-gray-700 text-gray-300" : "bg-gray-200 text-gray-700"}`}
+                      >
+                        {String(entry.type ?? "run")}
+                      </span>
+                      <span className="font-mono text-blue-500">
+                        {String(entry.sessionId ?? "-")}
+                      </span>
+                      <span
+                        className={isDark ? "text-gray-400" : "text-gray-500"}
+                      >
+                        {String(entry.startedAt ?? entry.ts ?? "")}
+                      </span>
+                      <span
+                        className={isDark ? "text-gray-400" : "text-gray-500"}
+                      >
+                        {String(entry.reason ?? entry.status ?? "")}
+                      </span>
+                    </div>
+                    {typeof entry.prompt === "string" && entry.prompt && (
+                      <pre
+                        className={`mt-2 text-xs p-2 rounded whitespace-pre-wrap break-words ${isDark ? "bg-gray-900 text-gray-300" : "bg-white text-gray-600 border border-gray-200"}`}
+                      >
+                        {entry.prompt}
+                      </pre>
+                    )}
+                    <details className="mt-2 text-xs">
+                      <summary
+                        className={`cursor-pointer ${isDark ? "text-gray-400" : "text-gray-500"}`}
+                      >
+                        JSON
+                      </summary>
+                      <pre
+                        className={`mt-1 p-2 rounded overflow-auto max-h-64 ${isDark ? "bg-gray-900 text-gray-300" : "bg-white text-gray-700 border border-gray-200"}`}
+                      >
+                        {JSON.stringify(entry, null, 2)}
+                      </pre>
+                    </details>
+                  </div>
+                ))}
+                <div className="flex items-center justify-end gap-2 pt-2 text-xs">
+                  <button
+                    disabled={runLogsOffset === 0 || runLogsLoading}
+                    onClick={() =>
+                      void fetchRunLogs(
+                        Math.max(0, runLogsOffset - runLogsLimit),
+                      )
+                    }
+                    className={`px-3 py-1 rounded border disabled:opacity-40 ${isDark ? "border-gray-600 text-gray-300 hover:bg-gray-700" : "border-gray-300 text-gray-600 hover:bg-gray-100"}`}
+                  >
+                    {t("logs.runLogsPrev")}
+                  </button>
+                  <span className={isDark ? "text-gray-400" : "text-gray-500"}>
+                    {runLogsOffset + 1}–
+                    {Math.min(runLogsOffset + runLogs.length, runLogsTotal)} /{" "}
+                    {runLogsTotal}
+                  </span>
+                  <button
+                    disabled={
+                      runLogsOffset + runLogs.length >= runLogsTotal ||
+                      runLogsLoading
+                    }
+                    onClick={() =>
+                      void fetchRunLogs(runLogsOffset + runLogsLimit)
+                    }
+                    className={`px-3 py-1 rounded border disabled:opacity-40 ${isDark ? "border-gray-600 text-gray-300 hover:bg-gray-700" : "border-gray-300 text-gray-600 hover:bg-gray-100"}`}
+                  >
+                    {t("logs.runLogsNext")}
+                  </button>
+                </div>
               </div>
             )}
           </>
@@ -736,246 +1456,255 @@ function LogViewerPage() {
             <SecurityDashboard />
           </div>
         )}
+
+        {/* OTEL 追踪标签 */}
+        {activeTab === "otel" && (
+          <div className="max-w-3xl">
+            {ENABLE_TRACE_REDESIGN ? <OTELTraceViewer /> : <OTELSpanViewer />}
+          </div>
+        )}
       </div>
 
       {/* 会话详情弹窗 */}
       {selectedSession && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+        <LogDialog
+          open
+          onClose={handleCloseSessionDetail}
+          title={
+            selectedSession.title ||
+            `${t("settings.logViewerSessionPrefix")} ${selectedSession.sessionId.substring(0, 8)}`
+          }
+          titleText={
+            selectedSession.title ||
+            `${t("settings.logViewerSessionPrefix")} ${selectedSession.sessionId.substring(0, 8)}`
+          }
+          isDark={isDark}
+          maxWidthClass="max-w-4xl"
+        >
           <div
-            className={`w-full max-w-4xl max-h-[80vh] overflow-hidden rounded-lg ${isDark ? "bg-gray-800" : "bg-white"}`}
+            className={`p-4 border-b ${isDark ? "border-gray-700" : "border-gray-200"}`}
           >
-            <div
-              className={`p-4 border-b flex items-center justify-between ${isDark ? "border-gray-700" : "border-gray-200"}`}
-            >
-              <h2
-                className={`text-lg font-bold ${isDark ? "text-gray-100" : "text-gray-900"}`}
-              >
-                {selectedSession.title ||
-                  `${t("settings.logViewerSessionPrefix")} ${selectedSession.sessionId.substring(0, 8)}`}
-              </h2>
-              <button
-                onClick={handleCloseSessionDetail}
-                className={`p-2 rounded-lg hover:bg-gray-100 ${isDark ? "hover:bg-gray-700" : ""}`}
-              >
-                <span
-                  className={`text-lg ${isDark ? "text-gray-400" : "text-gray-500"}`}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <div>
+                <div
+                  className={`text-xs ${isDark ? "text-gray-500" : "text-gray-400"}`}
                 >
-                  ×
-                </span>
-              </button>
-            </div>
-
-            <div
-              className={`p-4 border-b ${isDark ? "border-gray-700" : "border-gray-200"}`}
-            >
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <div>
-                  <div
-                    className={`text-xs ${isDark ? "text-gray-500" : "text-gray-400"}`}
-                  >
-                    {t("settings.logViewerStatTotalCalls")}
-                  </div>
-                  <div
-                    className={`text-lg font-medium ${isDark ? "text-gray-200" : "text-gray-800"}`}
-                  >
-                    {selectedSession.totalRequests}
-                  </div>
+                  {t("settings.logViewerStatTotalCalls")}
                 </div>
-                <div>
-                  <div
-                    className={`text-xs ${isDark ? "text-gray-500" : "text-gray-400"}`}
-                  >
-                    {t("settings.logViewerStatInputToken")}
-                  </div>
-                  <div
-                    className={`text-lg font-medium ${isDark ? "text-blue-400" : "text-blue-600"}`}
-                  >
-                    {formatTokens(selectedSession.totalInputTokens)}
-                  </div>
-                </div>
-                <div>
-                  <div
-                    className={`text-xs ${isDark ? "text-gray-500" : "text-gray-400"}`}
-                  >
-                    {t("settings.logViewerStatOutputToken")}
-                  </div>
-                  <div
-                    className={`text-lg font-medium ${isDark ? "text-green-400" : "text-green-600"}`}
-                  >
-                    {formatTokens(selectedSession.totalOutputTokens)}
-                  </div>
-                </div>
-                <div>
-                  <div
-                    className={`text-xs ${isDark ? "text-gray-500" : "text-gray-400"}`}
-                  >
-                    {t("settings.logViewerStatTotalCost")}
-                  </div>
-                  <div
-                    className={`text-lg font-medium ${isDark ? "text-yellow-400" : "text-yellow-600"}`}
-                  >
-                    ${formatCost(selectedSession.totalCostUsd)}
-                  </div>
+                <div
+                  className={`text-lg font-medium ${isDark ? "text-gray-200" : "text-gray-800"}`}
+                >
+                  {selectedSession.totalRequests}
                 </div>
               </div>
-              <div className="flex flex-wrap gap-2 mt-4">
-                <span
-                  className={`px-2 py-1 text-xs rounded ${isDark ? "bg-gray-700 text-gray-300" : "bg-gray-100 text-gray-600"}`}
+              <div>
+                <div
+                  className={`text-xs ${isDark ? "text-gray-500" : "text-gray-400"}`}
                 >
-                  {t("settings.logViewerLabelModel")}:{" "}
-                  {selectedSession.models.join(", ")}
-                </span>
-                <span
-                  className={`px-2 py-1 text-xs rounded ${isDark ? "bg-gray-700 text-gray-300" : "bg-gray-100 text-gray-600"}`}
+                  {t("settings.logViewerStatInputToken")}
+                </div>
+                <div
+                  className={`text-lg font-medium ${isDark ? "text-blue-400" : "text-blue-600"}`}
                 >
-                  {t("settings.logViewerLabelProvider")}:{" "}
-                  {selectedSession.providers.join(", ")}
-                </span>
+                  {formatTokens(selectedSession.totalInputTokens)}
+                </div>
+              </div>
+              <div>
+                <div
+                  className={`text-xs ${isDark ? "text-gray-500" : "text-gray-400"}`}
+                >
+                  {t("settings.logViewerStatOutputToken")}
+                </div>
+                <div
+                  className={`text-lg font-medium ${isDark ? "text-green-400" : "text-green-600"}`}
+                >
+                  {formatTokens(selectedSession.totalOutputTokens)}
+                </div>
+              </div>
+              <div>
+                <div
+                  className={`text-xs ${isDark ? "text-gray-500" : "text-gray-400"}`}
+                >
+                  {t("settings.logViewerStatTotalCost")}
+                </div>
+                <div
+                  className={`text-lg font-medium ${isDark ? "text-yellow-400" : "text-yellow-600"}`}
+                >
+                  ${formatCost(selectedSession.totalCostUsd)}
+                </div>
               </div>
             </div>
-
-            <div className="overflow-y-auto max-h-[50vh] p-4">
-              <h3
-                className={`text-sm font-medium mb-3 ${isDark ? "text-gray-300" : "text-gray-700"}`}
+            <div className="flex flex-wrap gap-2 mt-4">
+              <span
+                className={`px-2 py-1 text-xs rounded ${isDark ? "bg-gray-700 text-gray-300" : "bg-gray-100 text-gray-600"}`}
               >
-                {t("settings.logViewerLlmCalls")} (
-                {selectedSession.calls.length})
-              </h3>
-              <div className="space-y-3">
-                {selectedSession.calls.map((call, index) => (
-                  <div
-                    key={call.requestId}
-                    className={`p-3 rounded-lg ${isDark ? "bg-gray-700" : "bg-gray-50"}`}
-                  >
-                    <div className="flex items-start justify-between">
-                      <div className="flex-1">
-                        <div className="flex items-center gap-2">
-                          <span
-                            className={`text-xs font-medium ${isDark ? "text-gray-400" : "text-gray-500"}`}
-                          >
-                            #{index + 1}
-                          </span>
-                          <span
-                            className={`text-sm font-medium ${isDark ? "text-gray-200" : "text-gray-800"}`}
-                          >
-                            {call.model}
-                          </span>
-                          <span
-                            className={`px-1.5 py-0.5 text-xs rounded ${isDark ? "bg-gray-600 text-gray-300" : "bg-gray-200 text-gray-600"}`}
-                          >
-                            {call.provider}
-                          </span>
-                        </div>
-                        <div className="flex flex-wrap gap-4 mt-2 text-xs">
-                          <span
-                            className={
-                              isDark ? "text-gray-400" : "text-gray-500"
-                            }
-                          >
-                            {t("settings.logViewerLabelInput")}:{" "}
-                            <span
-                              className={
-                                isDark ? "text-blue-400" : "text-blue-600"
-                              }
-                            >
-                              {call.inputTokens}
-                            </span>
-                          </span>
-                          <span
-                            className={
-                              isDark ? "text-gray-400" : "text-gray-500"
-                            }
-                          >
-                            {t("settings.logViewerLabelOutput")}:{" "}
-                            <span
-                              className={
-                                isDark ? "text-green-400" : "text-green-600"
-                              }
-                            >
-                              {call.outputTokens}
-                            </span>
-                          </span>
-                          {call.cacheReadTokens > 0 && (
-                            <span
-                              className={
-                                isDark ? "text-gray-400" : "text-gray-500"
-                              }
-                            >
-                              {t("settings.logViewerLabelCacheRead")}:{" "}
-                              <span
-                                className={
-                                  isDark ? "text-cyan-400" : "text-cyan-600"
-                                }
-                              >
-                                {call.cacheReadTokens}
-                              </span>
-                            </span>
-                          )}
-                          {call.cacheCreateTokens > 0 && (
-                            <span
-                              className={
-                                isDark ? "text-gray-400" : "text-gray-500"
-                              }
-                            >
-                              {t("settings.logViewerLabelCacheCreate")}:{" "}
-                              <span
-                                className={
-                                  isDark ? "text-purple-400" : "text-purple-600"
-                                }
-                              >
-                                {call.cacheCreateTokens}
-                              </span>
-                            </span>
-                          )}
-                          <span
-                            className={
-                              isDark ? "text-gray-400" : "text-gray-500"
-                            }
-                          >
-                            {t("settings.logViewerLabelDuration")}:{" "}
-                            <span
-                              className={
-                                isDark ? "text-orange-400" : "text-orange-600"
-                              }
-                            >
-                              {call.durationMs}ms
-                            </span>
-                          </span>
-                          <span
-                            className={
-                              isDark ? "text-gray-400" : "text-gray-500"
-                            }
-                          >
-                            {t("settings.logViewerLabelCost")}:{" "}
-                            <span
-                              className={
-                                isDark ? "text-yellow-400" : "text-yellow-600"
-                              }
-                            >
-                              ${formatCost(call.costUsd)}
-                            </span>
-                          </span>
-                        </div>
-                      </div>
-                      <span
-                        className={`text-xs ${isDark ? "text-gray-500" : "text-gray-400"}`}
-                      >
-                        {formatDate(call.timestamp)}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
+                {t("settings.logViewerLabelModel")}:{" "}
+                {selectedSession.models.join(", ")}
+              </span>
+              <span
+                className={`px-2 py-1 text-xs rounded ${isDark ? "bg-gray-700 text-gray-300" : "bg-gray-100 text-gray-600"}`}
+              >
+                {t("settings.logViewerLabelProvider")}:{" "}
+                {selectedSession.providers.join(", ")}
+              </span>
             </div>
           </div>
-        </div>
-      )}
 
-      {/* OTEL 追踪标签 */}
-      {activeTab === "otel" && (
-        <div className="max-w-3xl">
-          {ENABLE_TRACE_REDESIGN ? <OTELTraceViewer /> : <OTELSpanViewer />}
-        </div>
+          <div className="p-4">
+            <h3
+              className={`text-sm font-medium mb-3 ${isDark ? "text-gray-300" : "text-gray-700"}`}
+            >
+              {t("settings.logViewerLlmCalls")} ({selectedSession.calls.length})
+            </h3>
+            <div className="space-y-3">
+              {selectedSession.calls.map((call, index) => (
+                <div
+                  key={call.requestId}
+                  className={`p-3 rounded-lg ${isDark ? "bg-gray-700" : "bg-gray-50"}`}
+                >
+                  <div className="flex items-start justify-between">
+                    <div className="flex-1">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`text-xs font-medium ${isDark ? "text-gray-400" : "text-gray-500"}`}
+                        >
+                          #{index + 1}
+                        </span>
+                        <span
+                          className={`text-sm font-medium ${isDark ? "text-gray-200" : "text-gray-800"}`}
+                        >
+                          {call.model}
+                        </span>
+                        <span
+                          className={`px-1.5 py-0.5 text-xs rounded ${isDark ? "bg-gray-600 text-gray-300" : "bg-gray-200 text-gray-600"}`}
+                        >
+                          {call.provider}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-4 mt-2 text-xs">
+                        <span
+                          className={isDark ? "text-gray-400" : "text-gray-500"}
+                        >
+                          {t("settings.logViewerLabelInput")}:{" "}
+                          <span
+                            className={
+                              isDark ? "text-blue-400" : "text-blue-600"
+                            }
+                          >
+                            {call.inputTokens}
+                          </span>
+                        </span>
+                        <span
+                          className={isDark ? "text-gray-400" : "text-gray-500"}
+                        >
+                          {t("settings.logViewerLabelOutput")}:{" "}
+                          <span
+                            className={
+                              isDark ? "text-green-400" : "text-green-600"
+                            }
+                          >
+                            {call.outputTokens}
+                          </span>
+                        </span>
+                        {call.cacheReadTokens > 0 && (
+                          <span
+                            className={
+                              isDark ? "text-gray-400" : "text-gray-500"
+                            }
+                          >
+                            {t("settings.logViewerLabelCacheRead")}:{" "}
+                            <span
+                              className={
+                                isDark ? "text-cyan-400" : "text-cyan-600"
+                              }
+                            >
+                              {call.cacheReadTokens}
+                            </span>
+                          </span>
+                        )}
+                        {call.cacheCreateTokens > 0 && (
+                          <span
+                            className={
+                              isDark ? "text-gray-400" : "text-gray-500"
+                            }
+                          >
+                            {t("settings.logViewerLabelCacheCreate")}:{" "}
+                            <span
+                              className={
+                                isDark ? "text-purple-400" : "text-purple-600"
+                              }
+                            >
+                              {call.cacheCreateTokens}
+                            </span>
+                          </span>
+                        )}
+                        <span
+                          className={isDark ? "text-gray-400" : "text-gray-500"}
+                        >
+                          {t("settings.logViewerLabelDuration")}:{" "}
+                          <span
+                            className={
+                              isDark ? "text-orange-400" : "text-orange-600"
+                            }
+                          >
+                            {call.durationMs}ms
+                          </span>
+                        </span>
+                        <span
+                          className={isDark ? "text-gray-400" : "text-gray-500"}
+                        >
+                          {t("settings.logViewerLabelCost")}:{" "}
+                          <span
+                            className={
+                              isDark ? "text-yellow-400" : "text-yellow-600"
+                            }
+                          >
+                            ${formatCost(call.costUsd)}
+                          </span>
+                        </span>
+                      </div>
+                    </div>
+                    <span
+                      className={`text-xs ${isDark ? "text-gray-500" : "text-gray-400"}`}
+                    >
+                      {formatDate(call.timestamp)}
+                    </span>
+                  </div>
+                  {(call.request || call.response) && (
+                    <div className="mt-2">
+                      <button
+                        onClick={() =>
+                          setExpandedCallId(
+                            expandedCallId === call.requestId
+                              ? null
+                              : call.requestId,
+                          )
+                        }
+                        className={`text-xs underline ${isDark ? "text-blue-400" : "text-blue-600"}`}
+                      >
+                        {t("logs.callDetails")}
+                      </button>
+                      {expandedCallId === call.requestId && (
+                        <pre
+                          className={`mt-2 p-2 text-xs rounded overflow-auto max-h-64 ${isDark ? "bg-gray-900 text-gray-300" : "bg-gray-100 text-gray-700"}`}
+                        >
+                          {JSON.stringify(
+                            {
+                              request: call.request,
+                              response: call.response,
+                            },
+                            null,
+                            2,
+                          )}
+                        </pre>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        </LogDialog>
       )}
     </div>
   );

@@ -1,0 +1,172 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+
+vi.mock("../stores/configStore", () => ({
+  useConfigStore: <T,>(selector: (state: { config: { theme: string } }) => T) =>
+    selector({ config: { theme: "light" } }),
+}));
+
+vi.mock("../services/monitorService", () => ({
+  monitorService: {
+    getLogs: vi.fn().mockResolvedValue({ logs: [], total: 0 }),
+    streamLogs: vi.fn().mockResolvedValue({ abort: vi.fn() }),
+    getLogDiagnostics: vi.fn().mockResolvedValue({
+      logsDir: "/tmp/logs",
+      files: [],
+      totalBytes: 0,
+      rotatedCount: 0,
+      retention: { maxRotatedLogs: 10, maxFileSizeBytes: 10 * 1024 * 1024 },
+      diagnostic: {
+        timestamp: Date.now(),
+        overall: "healthy",
+        checks: [],
+        stats: {
+          totalLines: 0,
+          errorCount: 0,
+          warnCount: 0,
+          infoCount: 0,
+          oldestEntry: 0,
+          newestEntry: 0,
+        },
+      },
+    }),
+    cleanupLogs: vi.fn().mockResolvedValue({
+      deleted: 0,
+      files: [],
+      bytesFreed: 0,
+    }),
+    getRunLogs: vi.fn().mockResolvedValue({
+      date: "2026-12-26",
+      entries: [],
+      total: 0,
+      offset: 0,
+      limit: 100,
+      hasMore: false,
+    }),
+    getSessions: vi.fn().mockResolvedValue({ sessions: [], total: 0 }),
+    getSessionDetail: vi.fn(),
+    exportLogs: vi.fn(),
+  },
+}));
+
+vi.mock("../services/configService", () => ({
+  configService: {
+    get: vi.fn().mockResolvedValue(false),
+    set: vi.fn().mockResolvedValue(undefined),
+  },
+}));
+
+vi.mock("../components/common/LogViewer", () => ({
+  default: () => <div data-testid="system-log-viewer" />,
+}));
+
+vi.mock("../components/common/OTELTraceViewer", () => ({
+  OTELTraceViewer: () => <div data-testid="otel-trace-viewer" />,
+}));
+
+vi.mock("../components/common/OTELSpanViewer", () => ({
+  OTELSpanViewer: () => <div data-testid="otel-span-viewer" />,
+}));
+
+vi.mock("../components/views/SecurityDashboard", () => ({
+  default: () => <div data-testid="security-dashboard" />,
+}));
+
+import LogViewerPage from "../components/views/LogViewerPage";
+
+describe("LogViewerPage", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("uses a scrollable page root and keeps OTEL content inside the content container", async () => {
+    const { container } = render(
+      <MemoryRouter>
+        <LogViewerPage />
+      </MemoryRouter>,
+    );
+
+    const root = container.firstElementChild as HTMLElement;
+    expect(root).toHaveClass("overflow-y-auto");
+    expect(root).not.toHaveClass("overflow-hidden");
+
+    const content = root.firstElementChild as HTMLElement;
+    fireEvent.click(screen.getByRole("button", { name: "OTEL 追踪" }));
+
+    const otelViewer = await screen.findByTestId("otel-trace-viewer");
+    expect(otelViewer).toBeInTheDocument();
+    expect(content.contains(otelViewer)).toBe(true);
+    await waitFor(() => expect(root).toBeInTheDocument());
+  });
+
+  it("run-logs Tab 按 URL 深链加载并展示运行日志", async () => {
+    const { monitorService } = await import("../services/monitorService");
+    vi.mocked(monitorService.getRunLogs).mockResolvedValueOnce({
+      date: "2026-12-26",
+      entries: [
+        {
+          runId: "run-1",
+          sessionId: "sess-1",
+          type: "step",
+          prompt: "run prompt",
+          startedAt: "2026-12-26T10:00:00.000Z",
+        },
+      ],
+      total: 1,
+      offset: 0,
+      limit: 50,
+      hasMore: false,
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/logs?tab=runlogs"]}>
+        <LogViewerPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(vi.mocked(monitorService.getRunLogs)).toHaveBeenCalledWith(
+        expect.objectContaining({ limit: 50, offset: 0 }),
+      );
+    });
+    expect(await screen.findByText("run prompt")).toBeInTheDocument();
+    expect(screen.getByText("sess-1")).toBeInTheDocument();
+  });
+
+  it("从 URL 读取 Tab/级别/来源/搜索/Trace 深链并传给查询与实时流", async () => {
+    const { monitorService } = await import("../services/monitorService");
+
+    render(
+      <MemoryRouter
+        initialEntries={[
+          "/logs?tab=logs&level=error&source=logger&q=token&traceId=trace-abc",
+        ]}
+      >
+        <LogViewerPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(vi.mocked(monitorService.getLogs)).toHaveBeenCalledWith(
+        expect.objectContaining({
+          level: "error",
+          source: "logger",
+          search: "token",
+          traceId: "trace-abc",
+        }),
+      );
+    });
+    await waitFor(() => {
+      expect(vi.mocked(monitorService.streamLogs)).toHaveBeenCalledWith(
+        expect.objectContaining({
+          level: "error",
+          source: "logger",
+          search: "token",
+          traceId: "trace-abc",
+        }),
+        expect.any(Object),
+      );
+    });
+  });
+});

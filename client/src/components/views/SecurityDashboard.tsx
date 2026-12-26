@@ -1,7 +1,14 @@
-import { useState, useEffect, useCallback } from "react";
+import { Fragment, useState, useEffect, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useConfigStore } from "../../stores/configStore";
 import { currentLocale } from "../../utils/format";
+import { handleClientError } from "@/utils/handleError";
+import {
+  securityService,
+  type AuditLogEvent,
+  type SecurityStatus,
+} from "../../services/securityService";
+import { useToastStore } from "../../stores/toastStore";
 // PR-3c（2026-10-23）：自动放行来源徽标（沙箱豁免 / 会话自动 / 全局信任）
 import {
   APPROVAL_RULES,
@@ -15,64 +22,10 @@ import {
  * P3-04: 显示安全状态、审计事件摘要和规则风险分布
  */
 
-interface AuditEventSummary {
-  id: string;
-  timestamp: string;
-  decision: string;
-  riskLevel: string;
-  truncatedResult: string;
-  behavior: string;
-  /** PR-3c（2026-10-23）：事件来源（工具名 / CLI 参数） */
-  command?: string;
-  /** PR-3c：命中的规则（`approval:sandbox` / `approval:auto` / `approval:trust`） */
-  matchedRules?: string[];
-}
-
 /**
  * PR-3c（2026-10-23）：自动放行来源徽标 —— 映射与判定在 `utils/approvalRuleLabel`
  * （单独成模块以便 vitest 单测；数据来自后端 `matchedRules`）。
  */
-
-interface SecurityStatus {
-  /** 权限规则总数（A 体系 tool_rules.json） */
-  totalRules: number;
-  activePolicies: number;
-  /** 审计事件总数 */
-  auditEventCount: number;
-  recentEvents: AuditEventSummary[];
-  riskDistribution: Record<string, number>;
-  decisionDistribution: Record<string, number>;
-  denialStats?: {
-    totalDenials: number;
-    consecutiveDenials: number;
-    averageDenialRate: number;
-    suggestion?: string;
-    topDeniedTools: Array<{ tool: string; count: number }>;
-  };
-  /** 2-4：近 7 日按日决策趋势（后端新字段，兼容缺失） */
-  trend?: Array<{ date: string; counts: Record<string, number> }>;
-  /** 2-4：越权拦截类别 Top（2-1 logSecurityBlock 事件） */
-  topBlockKinds?: Array<{ kind: string; count: number }>;
-}
-
-/** 从后端获取安全状态数据 */
-async function fetchSecurityStatus(): Promise<SecurityStatus> {
-  try {
-    const response = await fetch("/v1/security/dashboard");
-    if (!response.ok) throw new Error("HTTP " + response.status);
-    return await response.json();
-  } catch {
-    // 后端 API 不可用时返回空状态
-    return {
-      totalRules: 0,
-      activePolicies: 0,
-      auditEventCount: 0,
-      recentEvents: [],
-      riskDistribution: {},
-      decisionDistribution: {},
-    };
-  }
-}
 
 function SecurityDashboard() {
   const { t } = useTranslation();
@@ -80,6 +33,7 @@ function SecurityDashboard() {
   const isDark = config.theme === "dark";
   const [status, setStatus] = useState<SecurityStatus | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   /** PR-3c：近 N 条「自动放行」事件的来源分布 */
   const [approvalBreakdown, setApprovalBreakdown] = useState<{
     total: number;
@@ -88,18 +42,43 @@ function SecurityDashboard() {
   /** PR-3c：最近事件按「自动放行来源」筛选（`all` = 不筛选） */
   const [ruleFilter, setRuleFilter] = useState<string>("all");
 
+  // 审计日志浏览器（T1-7）
+  const addToast = useToastStore((s) => s.addToast);
+  const [auditEvents, setAuditEvents] = useState<AuditLogEvent[]>([]);
+  const [auditTotal, setAuditTotal] = useState(0);
+  const [auditLoading, setAuditLoading] = useState(false);
+  const [auditError, setAuditError] = useState<string | null>(null);
+  const [auditOffset, setAuditOffset] = useState(0);
+  const [auditSearch, setAuditSearch] = useState("");
+  const [auditDecision, setAuditDecision] = useState("all");
+  const [auditRisk, setAuditRisk] = useState("all");
+  const [auditFrom, setAuditFrom] = useState("");
+  const [auditTo, setAuditTo] = useState("");
+  const [expandedAuditId, setExpandedAuditId] = useState<string | null>(null);
+  const [auditExporting, setAuditExporting] = useState(false);
+  const [auditReload, setAuditReload] = useState(0);
+  const auditSeqRef = useRef(0);
+  const AUDIT_PAGE_SIZE = 20;
+
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       try {
-        const res = await fetch(
-          "/v1/security/audit-logs?decision=auto_allowed&limit=200",
-        );
-        if (!res.ok) return;
-        const events = (await res.json()) as Array<{ matchedRules?: string[] }>;
-        if (!cancelled) setApprovalBreakdown(countApprovalRules(events));
-      } catch {
-        // 审计不可用不影响仪表盘主视图
+        const events = await securityService.getAuditLogs({
+          decision: "auto_allowed",
+          limit: 200,
+        });
+        if (!cancelled) {
+          setApprovalBreakdown(
+            countApprovalRules(events as Array<{ matchedRules?: string[] }>),
+          );
+        }
+      } catch (err) {
+        // 审计不可用不影响仪表盘主视图，但记录客户端错误
+        handleClientError(err, {
+          module: "components:securityDashboard",
+          action: "loadApprovalBreakdown",
+        });
       }
     })();
     return () => {
@@ -109,8 +88,9 @@ function SecurityDashboard() {
 
   const loadStatus = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
-      const data = await fetchSecurityStatus();
+      const data = await securityService.getDashboard();
       // 去重：后端可能返回重复 ID 的事件
       if (data.recentEvents.length > 0) {
         const seen = new Set<string>();
@@ -121,8 +101,14 @@ function SecurityDashboard() {
         });
       }
       setStatus(data);
-    } catch {
-      // 静默处理
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      setStatus(null);
+      setError(message);
+      handleClientError(err, {
+        module: "components:securityDashboard",
+        action: "loadStatus",
+      });
     } finally {
       setLoading(false);
     }
@@ -131,6 +117,104 @@ function SecurityDashboard() {
   useEffect(() => {
     loadStatus();
   }, [loadStatus]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const seq = ++auditSeqRef.current;
+    setAuditLoading(true);
+    setAuditError(null);
+    const timer = setTimeout(() => {
+      const fromIso = auditFrom
+        ? new Date(`${auditFrom}T00:00:00`).toISOString()
+        : undefined;
+      const toIso = auditTo
+        ? new Date(`${auditTo}T23:59:59.999`).toISOString()
+        : undefined;
+      securityService
+        .getAuditLogsPage({
+          search: auditSearch.trim() || undefined,
+          decision: auditDecision === "all" ? undefined : auditDecision,
+          riskLevel: auditRisk === "all" ? undefined : auditRisk,
+          from: fromIso,
+          to: toIso,
+          limit: AUDIT_PAGE_SIZE,
+          offset: auditOffset,
+        })
+        .then((result) => {
+          if (cancelled || seq !== auditSeqRef.current) return;
+          setAuditEvents(result.events);
+          setAuditTotal(result.total);
+        })
+        .catch((err: unknown) => {
+          if (cancelled || seq !== auditSeqRef.current) return;
+          setAuditEvents([]);
+          setAuditTotal(0);
+          setAuditError(err instanceof Error ? err.message : String(err));
+          handleClientError(err, {
+            module: "components:securityDashboard",
+            action: "loadAuditLogs",
+          });
+        })
+        .finally(() => {
+          if (!cancelled && seq === auditSeqRef.current) {
+            setAuditLoading(false);
+          }
+        });
+    }, 200);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [
+    auditSearch,
+    auditDecision,
+    auditRisk,
+    auditFrom,
+    auditTo,
+    auditOffset,
+    auditReload,
+  ]);
+
+  const auditFilterParams = () => ({
+    search: auditSearch.trim() || undefined,
+    decision: auditDecision === "all" ? undefined : auditDecision,
+    riskLevel: auditRisk === "all" ? undefined : auditRisk,
+    from: auditFrom
+      ? new Date(`${auditFrom}T00:00:00`).toISOString()
+      : undefined,
+    to: auditTo ? new Date(`${auditTo}T23:59:59.999`).toISOString() : undefined,
+  });
+
+  const handleExportAuditLogs = async () => {
+    if (auditExporting) return;
+    setAuditExporting(true);
+    try {
+      const result = await securityService.getAuditLogsPage({
+        ...auditFilterParams(),
+        limit: 5000,
+        offset: 0,
+      });
+      const blob = new Blob([JSON.stringify(result, null, 2)], {
+        type: "application/json",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `security-audit-${Date.now()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      addToast("success", t("security.auditExportSuccess"));
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      handleClientError(err, {
+        module: "components:securityDashboard",
+        action: "exportAuditLogs",
+      });
+      addToast("error", t("security.auditLoadFailed"), message);
+    } finally {
+      setAuditExporting(false);
+    }
+  };
 
   const bgCard = isDark
     ? "bg-gray-800 border-gray-700"
@@ -161,6 +245,7 @@ function SecurityDashboard() {
   /** 获取决策对应的中文描述 */
   function decisionLabel(decision: string): string {
     const map: Record<string, string> = {
+      pending: "security.decisionPending",
       approved: "security.decisionApproved",
       rejected: "security.decisionRejected",
       auto_allowed: "security.decisionAutoAllowed",
@@ -198,9 +283,7 @@ function SecurityDashboard() {
   );
 
   return (
-    <div
-      className={`p-6 min-h-screen ${isDark ? "bg-gray-900" : "bg-gray-50"}`}
-    >
+    <div className={`p-6 ${isDark ? "bg-gray-900" : "bg-gray-50"}`}>
       {/* 加载状态 */}
       {loading && (
         <div
@@ -210,8 +293,27 @@ function SecurityDashboard() {
         </div>
       )}
 
+      {/* 错误状态：与“未激活空态”区分，提供重试 */}
+      {!loading && error && (
+        <div
+          className={`p-6 ${bgCard} border rounded-lg text-center space-y-3`}
+        >
+          <p
+            className={`text-sm break-all ${isDark ? "text-red-400" : "text-red-600"}`}
+          >
+            {error}
+          </p>
+          <button
+            onClick={() => void loadStatus()}
+            className={`px-3 py-1.5 text-sm rounded-lg border ${isDark ? "border-gray-600 text-gray-200 hover:bg-gray-700" : "border-gray-300 text-gray-700 hover:bg-gray-50"}`}
+          >
+            {t("common.retry")}
+          </button>
+        </div>
+      )}
+
       {/* 空状态 */}
-      {!loading && (!status || status.auditEventCount === 0) && (
+      {!loading && !error && (!status || status.auditEventCount === 0) && (
         <div
           className={`p-6 ${bgCard} border rounded-lg ${textSecondary} text-center`}
         >
@@ -561,6 +663,244 @@ function SecurityDashboard() {
           </div>
         </div>
       )}
+
+      {/* T1-7 审计日志浏览器 */}
+      <div className={`${bgCard} border rounded-lg overflow-hidden mt-6`}>
+        <div
+          className={`px-4 py-3 border-b flex flex-wrap items-center justify-between gap-2 ${isDark ? "border-gray-700" : "border-gray-200"}`}
+        >
+          <h2 className={`text-sm font-semibold ${textPrimary}`}>
+            {t("security.auditLogsTitle")}
+          </h2>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setAuditReload((value) => value + 1)}
+              disabled={auditLoading}
+              className={`px-2 py-1 text-xs rounded-lg border disabled:opacity-50 ${isDark ? "border-gray-600 text-gray-300 hover:bg-gray-700" : "border-gray-300 text-gray-600 hover:bg-gray-50"}`}
+            >
+              {t("security.auditRefresh")}
+            </button>
+            <button
+              onClick={() => void handleExportAuditLogs()}
+              disabled={auditExporting || auditLoading}
+              className={`px-2 py-1 text-xs rounded-lg border disabled:opacity-50 ${isDark ? "border-gray-600 text-gray-300 hover:bg-gray-700" : "border-gray-300 text-gray-600 hover:bg-gray-50"}`}
+            >
+              {auditExporting
+                ? t("security.auditExporting")
+                : t("security.auditExport")}
+            </button>
+          </div>
+        </div>
+
+        <div
+          className={`p-3 border-b flex flex-wrap items-center gap-2 ${isDark ? "border-gray-700" : "border-gray-200"}`}
+        >
+          <input
+            type="text"
+            value={auditSearch}
+            onChange={(e) => {
+              setAuditSearch(e.target.value);
+              setAuditOffset(0);
+            }}
+            placeholder={t("security.auditSearchPlaceholder")}
+            className={`flex-1 min-w-[160px] px-2 py-1.5 text-xs rounded-lg border ${isDark ? "bg-gray-700 border-gray-600 text-gray-200 placeholder-gray-500" : "bg-white border-gray-300 text-gray-700 placeholder-gray-400"}`}
+          />
+          <select
+            value={auditDecision}
+            onChange={(e) => {
+              setAuditDecision(e.target.value);
+              setAuditOffset(0);
+            }}
+            className={`px-2 py-1.5 text-xs rounded-lg border ${isDark ? "bg-gray-700 border-gray-600 text-gray-200" : "bg-white border-gray-300 text-gray-700"}`}
+          >
+            <option value="all">{t("security.auditAllDecisions")}</option>
+            {[
+              "pending",
+              "approved",
+              "rejected",
+              "auto_allowed",
+              "auto_denied",
+              "timeout_denied",
+            ].map((decision) => (
+              <option key={decision} value={decision}>
+                {decisionLabel(decision)}
+              </option>
+            ))}
+          </select>
+          <select
+            value={auditRisk}
+            onChange={(e) => {
+              setAuditRisk(e.target.value);
+              setAuditOffset(0);
+            }}
+            className={`px-2 py-1.5 text-xs rounded-lg border ${isDark ? "bg-gray-700 border-gray-600 text-gray-200" : "bg-white border-gray-300 text-gray-700"}`}
+          >
+            <option value="all">{t("security.auditAllRisks")}</option>
+            {["critical", "high", "medium", "low", "none"].map((risk) => (
+              <option key={risk} value={risk}>
+                {riskLevelLabel(risk)}
+              </option>
+            ))}
+          </select>
+          <label className={`text-xs ${textSecondary}`}>
+            {t("security.auditFrom")}
+            <input
+              type="date"
+              value={auditFrom}
+              onChange={(e) => {
+                setAuditFrom(e.target.value);
+                setAuditOffset(0);
+              }}
+              className={`ml-1 px-2 py-1.5 text-xs rounded-lg border ${isDark ? "bg-gray-700 border-gray-600 text-gray-200" : "bg-white border-gray-300 text-gray-700"}`}
+            />
+          </label>
+          <label className={`text-xs ${textSecondary}`}>
+            {t("security.auditTo")}
+            <input
+              type="date"
+              value={auditTo}
+              onChange={(e) => {
+                setAuditTo(e.target.value);
+                setAuditOffset(0);
+              }}
+              className={`ml-1 px-2 py-1.5 text-xs rounded-lg border ${isDark ? "bg-gray-700 border-gray-600 text-gray-200" : "bg-white border-gray-300 text-gray-700"}`}
+            />
+          </label>
+        </div>
+
+        {auditError && (
+          <div
+            className={`px-4 py-3 text-xs ${isDark ? "text-red-400" : "text-red-600"}`}
+          >
+            {t("security.auditLoadFailed")}: {auditError}
+          </div>
+        )}
+
+        {auditLoading ? (
+          <div className={`p-6 text-center text-xs ${textSecondary}`}>
+            {t("common.loading")}
+          </div>
+        ) : auditEvents.length === 0 ? (
+          <div className={`p-6 text-center text-xs ${textSecondary}`}>
+            {t("security.auditEmpty")}
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className={`w-full text-sm ${textPrimary}`}>
+              <thead className={isDark ? "bg-gray-700" : "bg-gray-50"}>
+                <tr>
+                  <th className="px-4 py-2 text-left font-medium">
+                    {t("security.colTime")}
+                  </th>
+                  <th className="px-4 py-2 text-left font-medium">
+                    {t("security.colDecision")}
+                  </th>
+                  <th className="px-4 py-2 text-left font-medium">
+                    {t("security.colRisk")}
+                  </th>
+                  <th className="px-4 py-2 text-left font-medium">
+                    {t("security.colCommand")}
+                  </th>
+                  <th className="px-4 py-2 text-left font-medium">
+                    {t("security.auditColSession")}
+                  </th>
+                  <th className="px-4 py-2 text-left font-medium">
+                    {t("security.auditColRules")}
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
+                {auditEvents.map((event, index) => {
+                  const rowKey = `${event.timestamp}-${index}`;
+                  const expanded = expandedAuditId === rowKey;
+                  return (
+                    <Fragment key={rowKey}>
+                      <tr
+                        onClick={() =>
+                          setExpandedAuditId(expanded ? null : rowKey)
+                        }
+                        className="cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700"
+                      >
+                        <td className="px-4 py-2 whitespace-nowrap text-xs">
+                          {new Date(event.timestamp).toLocaleString(
+                            currentLocale(),
+                          )}
+                        </td>
+                        <td className="px-4 py-2 whitespace-nowrap">
+                          <span
+                            className={`text-xs px-1.5 py-0.5 rounded ${riskBadgeClass(event.riskLevel)}`}
+                          >
+                            {decisionLabel(event.decision)}
+                          </span>
+                        </td>
+                        <td className="px-4 py-2 whitespace-nowrap">
+                          <span
+                            className={`text-xs px-1.5 py-0.5 rounded ${riskBadgeClass(event.riskLevel)}`}
+                          >
+                            {riskLevelLabel(event.riskLevel)}
+                          </span>
+                        </td>
+                        <td className="px-4 py-2 max-w-md text-xs font-mono truncate">
+                          {event.truncatedResult || event.command}
+                        </td>
+                        <td className="px-4 py-2 text-xs font-mono">
+                          {event.sessionContext?.sessionId || "-"}
+                        </td>
+                        <td className="px-4 py-2 text-xs">
+                          {(event.matchedRules ?? []).join(", ") || "-"}
+                        </td>
+                      </tr>
+                      {expanded && (
+                        <tr>
+                          <td colSpan={6} className="px-4 py-3">
+                            <pre
+                              className={`p-3 rounded text-xs overflow-auto max-h-64 ${isDark ? "bg-gray-900 text-gray-300" : "bg-gray-100 text-gray-700"}`}
+                            >
+                              {JSON.stringify(event, null, 2)}
+                            </pre>
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        <div
+          className={`px-4 py-2 border-t flex flex-wrap items-center justify-between gap-2 text-xs ${isDark ? "border-gray-700" : "border-gray-200"} ${textSecondary}`}
+        >
+          <span>
+            {t("security.auditPageInfo", {
+              from: auditTotal === 0 ? 0 : auditOffset + 1,
+              to: auditOffset + auditEvents.length,
+              total: auditTotal,
+            })}
+          </span>
+          <div className="flex items-center gap-1">
+            <button
+              onClick={() =>
+                setAuditOffset((offset) => Math.max(0, offset - 20))
+              }
+              disabled={auditOffset <= 0 || auditLoading}
+              className={`px-2 py-1 rounded border disabled:opacity-40 ${isDark ? "border-gray-600 hover:bg-gray-700" : "border-gray-300 hover:bg-gray-50"}`}
+            >
+              {t("security.auditPrev")}
+            </button>
+            <button
+              onClick={() => setAuditOffset((offset) => offset + 20)}
+              disabled={
+                auditOffset + auditEvents.length >= auditTotal || auditLoading
+              }
+              className={`px-2 py-1 rounded border disabled:opacity-40 ${isDark ? "border-gray-600 hover:bg-gray-700" : "border-gray-300 hover:bg-gray-50"}`}
+            >
+              {t("security.auditNext")}
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

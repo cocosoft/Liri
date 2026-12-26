@@ -406,12 +406,14 @@ describe('视觉能力域边界（R49）', () => {
     expect(backend).toContain('normalizeSegmentPoints');
     expect(backend).toContain('requestParams.points');
     expect(backend).toContain("name: 'points'");
-    expect(
-      read('client/src/components/views/media/ImageAnalysisDialog.tsx')
-    ).toContain('MAX_SEGMENT_POINTS');
-    expect(
-      read('client/src/components/views/media/ImageAnalysisDialog.tsx')
-    ).toContain('cursor-crosshair');
+    const dialog = read(
+      'client/src/components/views/media/ImageAnalysisDialog.tsx'
+    );
+    expect(dialog).toContain('MAX_SEGMENT_POINTS');
+    expect(dialog).toContain('cursor-crosshair');
+    expect(dialog).toContain('pointMode');
+    expect(dialog).toContain('segmentBackground');
+    expect(dialog).toContain('point.label');
     expect(read('client/src/components/views/MediaPage.tsx')).toContain(
       'pointLabels: options.pointLabels'
     );

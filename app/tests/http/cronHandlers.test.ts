@@ -46,8 +46,15 @@ afterAll(() => {
   rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
 });
 
-const { handleCreateCron, handleUpdateCron, handleRunCron, handleCronStatus } =
-  await import('../../src/infrastructure/http/handlers/cron-handlers');
+const {
+  handleCreateCron,
+  handleUpdateCron,
+  handleRunCron,
+  handleCronStatus,
+  handleCronLimits,
+  handleCronJobHistory,
+  handleDeleteEndedCron,
+} = await import('../../src/infrastructure/http/handlers/cron-handlers');
 
 function makeReq(
   method: string,
@@ -108,6 +115,17 @@ async function setup(manualRunner?: (job: unknown) => Promise<CronJobResult>) {
   });
   activePort = {
     getCronSchedulerStatus: async () => null,
+    createCronRunLog: async () => ({
+      init: async () => {},
+      queryPage: async (opts: { limit?: number; offset?: number }) => ({
+        entries: [],
+        total: 0,
+        offset: opts.offset ?? 0,
+        limit: opts.limit ?? 50,
+        hasMore: false,
+      }),
+      close: async () => {},
+    }),
     createCronDeliveryQueue: async () => ({
       init: async () => {},
       getStats: async () => ({
@@ -313,5 +331,71 @@ describe('cron handlers（统一 CronService 入口）', () => {
       total: 3,
     });
     expect(typeof body.nextWakeAt).toBe('number');
+  });
+
+  test('GET /v1/cron/limits 返回最小投递间隔', async () => {
+    const res = makeRes();
+    await handleCronLimits(makeReq('GET', '/v1/cron/limits'), res.res);
+    expect(res.status).toBe(200);
+    const body = JSON.parse(res.body) as {
+      minDeliveryIntervalMs: number;
+      manualRunCooldownMs: number;
+    };
+    expect(body.minDeliveryIntervalMs).toBe(60_000);
+    expect(body.manualRunCooldownMs).toBe(60_000);
+  });
+
+  test('GET /v1/cron/:id/history 校验归属并返回分页；不存在 404', async () => {
+    const { service } = await setup();
+    const created = await service.create({
+      name: 'history-job',
+      prompt: 'p',
+      expression: '0 9 * * *',
+      timezone: 'UTC',
+    });
+    const res = makeRes();
+    await handleCronJobHistory(
+      makeReq('GET', `/v1/cron/${created.id}/history?limit=10`),
+      res.res,
+      created.id,
+      `/v1/cron/${created.id}/history?limit=10`
+    );
+    expect(res.status).toBe(200);
+    const body = JSON.parse(res.body) as { limit: number; total: number };
+    expect(body.limit).toBe(10);
+    expect(body.total).toBe(0);
+
+    const missing = makeRes();
+    await handleCronJobHistory(
+      makeReq('GET', '/v1/cron/no-such/history'),
+      missing.res,
+      'no-such',
+      '/v1/cron/no-such/history'
+    );
+    expect(missing.status).toBe(404);
+  });
+
+  test('DELETE /v1/cron/ended 批量清理已结束任务', async () => {
+    const { store, service } = await setup();
+    const ended = await service.create({
+      name: 'ended-job',
+      prompt: 'p',
+      expression: '0 9 * * *',
+      timezone: 'UTC',
+    });
+    const active = await service.create({
+      name: 'active-job',
+      prompt: 'p',
+      expression: '0 8 * * *',
+      timezone: 'UTC',
+    });
+    await store.updateJobState(ended.id, 'completed');
+
+    const res = makeRes();
+    await handleDeleteEndedCron(makeReq('DELETE', '/v1/cron/ended'), res.res);
+    expect(res.status).toBe(200);
+    expect(JSON.parse(res.body)).toEqual({ deleted: 1 });
+    expect(await store.getJob(ended.id)).toBeUndefined();
+    expect(await store.getJob(active.id)).toBeDefined();
   });
 });

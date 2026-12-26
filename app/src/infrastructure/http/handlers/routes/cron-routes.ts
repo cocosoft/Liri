@@ -7,9 +7,12 @@
 import type { RouteDispatchArgs } from './route-dispatch-types';
 import {
   handleCreateCron,
+  handleCronJobHistory,
+  handleCronLimits,
   handleCronRuns,
   handleCronStatus,
   handleDeleteCron,
+  handleDeleteEndedCron,
   handleGetCron,
   handleListCron,
   handleRunCron,
@@ -39,6 +42,19 @@ export async function dispatchCronRoutes(
   }
   if (method === 'GET' && url.startsWith('/v1/cron/runs')) {
     await handleCronRuns(req, res, url);
+    return true;
+  }
+  if (method === 'GET' && url === '/v1/cron/limits') {
+    await handleCronLimits(req, res);
+    return true;
+  }
+  if (method === 'DELETE' && url === '/v1/cron/ended') {
+    await handleDeleteEndedCron(req, res);
+    return true;
+  }
+  const history = url.match(/^\/v1\/cron\/(.+)\/history(?:\?.*)?$/);
+  if (method === 'GET' && history) {
+    await handleCronJobHistory(req, res, history[1], url);
     return true;
   }
 

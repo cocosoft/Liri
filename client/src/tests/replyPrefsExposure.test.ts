@@ -20,7 +20,6 @@ const readClient = (rel: string): string =>
 
 const menuSrc = readClient("../components/ChatArea/ReplyPrefsMenu.tsx");
 const inputSrc = readClient("../components/ChatArea/ChatInput.tsx");
-const sessionServiceSrc = readClient("../services/sessionService.ts");
 const sessionFlattenSrc = readClient("../services/sessionFlatten.ts");
 const typesSrc = readClient("../types/session.ts");
 

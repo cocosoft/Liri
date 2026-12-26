@@ -35,6 +35,8 @@ export interface OTelTracingConfig {
   staleSpanMs?: number;
   /** 存活审计周期（默认 5min；0 ⇒ 关闭周期审计，测试用） */
   staleAuditIntervalMs?: number;
+  /** 硬回收阈值（默认 staleSpanMs * 4）：超过该年龄的疑似泄漏 span 强制结束并移出 activeSpans */
+  staleReapMs?: number;
 }
 
 /**
@@ -58,6 +60,7 @@ export class OTelTracing {
     new Map();
   private readonly maxActiveSpans: number;
   private readonly staleSpanMs: number;
+  private readonly staleReapMs: number;
   private readonly staleAuditIntervalMs: number;
   private staleAuditTimer: ReturnType<typeof setInterval> | null = null;
   private lastOverflowWarnAt = 0;
@@ -73,6 +76,10 @@ export class OTelTracing {
     };
     this.maxActiveSpans = config.maxActiveSpans ?? OTEL_MAX_ACTIVE_SPANS;
     this.staleSpanMs = config.staleSpanMs ?? OTEL_STALE_SPAN_MS;
+    this.staleReapMs =
+      typeof config.staleReapMs === 'number' && config.staleReapMs > this.staleSpanMs
+        ? config.staleReapMs
+        : this.staleSpanMs * 4;
     this.staleAuditIntervalMs =
       config.staleAuditIntervalMs ?? OTEL_STALE_AUDIT_INTERVAL_MS;
 
@@ -169,13 +176,45 @@ export class OTelTracing {
     return stale.length;
   }
 
+  /**
+   * 2026-12-26：硬回收超过 `staleReapMs` 的疑似泄漏 span。
+   *
+   * 只审计不回收会让 activeSpans 长期累积（真机 stale span 存活 6.5–26h）。
+   * 正常长任务远低于该阈值；回收时记录 span 名与年龄供定位缺失的 endSpan。
+   */
+  reapStaleSpans(now: number = Date.now()): number {
+    const reaped: Array<{ spanId: string; name: string; ageMs: number }> = [];
+    for (const [spanId, meta] of this.spanMeta) {
+      const ageMs = now - meta.startedAt;
+      if (ageMs <= this.staleReapMs) continue;
+      const span = this.activeSpans.get(spanId);
+      try {
+        span?.end();
+      } catch {
+        // @ignore-catch — 强制结束失败仍从登记表移除，避免永久占用
+      }
+      this.activeSpans.delete(spanId);
+      this.spanMeta.delete(spanId);
+      reaped.push({ spanId, name: meta.name, ageMs });
+    }
+    if (reaped.length > 0) {
+      logger.warn('otel:reapedStaleSpans — 强制回收超龄活跃 span', {
+        count: reaped.length,
+        total: this.activeSpans.size,
+        staleReapMs: this.staleReapMs,
+        sample: reaped.slice(0, 5),
+      });
+    }
+    return reaped.length;
+  }
+
   /** 首次建 span 时惰性启动存活审计（`unref` ⇒ 不阻止进程退出） */
   private ensureStaleAuditTimer(): void {
     if (this.staleAuditTimer || this.staleAuditIntervalMs <= 0) return;
-    this.staleAuditTimer = setInterval(
-      () => this.auditStaleSpans(),
-      this.staleAuditIntervalMs
-    );
+    this.staleAuditTimer = setInterval(() => {
+      this.auditStaleSpans();
+      this.reapStaleSpans();
+    }, this.staleAuditIntervalMs);
     (
       this.staleAuditTimer as ReturnType<typeof setInterval> & {
         unref?: () => void;

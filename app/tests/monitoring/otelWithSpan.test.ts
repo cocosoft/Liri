@@ -87,6 +87,23 @@ describe('OTelTracing activeSpans 容量与存活审计（P0-2）', () => {
     tracing.endSpan(span);
     expect(tracing.auditStaleSpans(Date.now() + 2000)).toBe(0);
   });
+
+  it('超过硬回收阈值的 span 被强制结束并移出 activeSpans，未超阈值保留', () => {
+    const tracing = new OTelTracing({
+      serviceName: 'test-reap',
+      serviceVersion: '1',
+      staleSpanMs: 1000,
+      staleReapMs: 4000,
+      staleAuditIntervalMs: 0,
+    });
+    tracing.startSpan('leak-span');
+    expect(tracing.getActiveSpanCount()).toBe(1);
+    expect(tracing.reapStaleSpans(Date.now() + 2000)).toBe(0);
+    expect(tracing.getActiveSpanCount()).toBe(1);
+    expect(tracing.reapStaleSpans(Date.now() + 5000)).toBe(1);
+    expect(tracing.getActiveSpanCount()).toBe(0);
+    expect(tracing.auditStaleSpans(Date.now() + 5000)).toBe(0);
+  });
 });
 
 describe('OTelTracing.startSpanOrNoop（结构性长生命周期 span）', () => {

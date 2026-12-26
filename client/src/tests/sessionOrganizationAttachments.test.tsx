@@ -106,7 +106,7 @@ describe("SessionOrganizationPanel 线程附件", () => {
   it("加载并展示线程附件，支持移除", async () => {
     render(<SessionOrganizationPanel sessionId="s1" />);
     await screen.findByText("线程附件");
-    expect(screen.getByText("src/main.ts")).toBeTruthy();
+    expect(screen.getAllByText(/src\/main\.ts/).length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByTestId("remove-attachment-file-src/main.ts"));
     await waitFor(() =>
@@ -116,6 +116,8 @@ describe("SessionOrganizationPanel 线程附件", () => {
         "src/main.ts",
       ),
     );
-    await waitFor(() => expect(screen.queryByText("src/main.ts")).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryAllByText(/src\/main\.ts/)).toHaveLength(0),
+    );
   });
 });

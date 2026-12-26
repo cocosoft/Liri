@@ -62,6 +62,11 @@ import {
 import { describeRoleToolViolation } from './routerRole';
 import { FORK_SUBAGENT_TYPE, isForkSubagentEnabled } from './ForkSubagent';
 import { SubAgentEngine, getSubAgentEngine } from './SubAgentEngine';
+import {
+  deliverToMailbox,
+  type AgentMailbox,
+  type MailboxDelivery,
+} from './agentMailbox';
 // B-4（2026-09-20）：并行执行统一走 AgentSwarm 单引擎（原 ParallelOrchestrator 已删除），
 // 并在此发布 PARALLEL_* 事件以保持前端 SSE 时间线不断供。
 import {
@@ -356,6 +361,9 @@ export class AgentTool implements Tool {
 
   /** 子代理引擎 */
   private engine: SubAgentEngine;
+
+  /** 活跃子代理信箱（followup_task 投递；不依赖 teammate 注册） */
+  private readonly activeMailboxes = new Map<string, AgentMailbox>();
 
   /**
    * 活跃的Agent运行台账（O2-1 单一所有者）：登记/置态/注销/查询只经 `AgentRunLedger`，
@@ -867,7 +875,7 @@ export class AgentTool implements Tool {
     systemPrompt: string,
     isFork: boolean,
     onProgress: ToolCallProgress<AgentToolProgress> | undefined,
-    teammateHandleId: string | null = null,
+    _teammateHandleId: string | null = null,
     mailbox: Array<{ role: 'user'; content: string }> = [],
     toolContext?: ToolUseContext,
     /** T9：该子代理是否被授权再委派（角色策略 × 深度，见 `resolveDelegationGrant`） */
@@ -976,9 +984,8 @@ export class AgentTool implements Tool {
     const result = await this.engine.execute(
       {
         ...engineInput,
-        messageSource: teammateHandleId
-          ? () => mailbox.splice(0, mailbox.length)
-          : undefined,
+        // 活跃 run 始终消费信箱（followup_task 直接投递；不再仅限已注册 teammate）
+        messageSource: () => mailbox.splice(0, mailbox.length),
       },
       engineOnProgress
     );
@@ -1294,6 +1301,7 @@ export class AgentTool implements Tool {
           systemPrompt,
           isFork,
         });
+      this.activeMailboxes.set(agentId, mailbox);
 
       // O5 seam `executeLifecycle`：隔离与 fork 提示词组装。
       // **陷阱处置**：两者均**就地改写** `systemPrompt`（逐段 `+=`）与 `agentInput.prompt`
@@ -1362,6 +1370,7 @@ export class AgentTool implements Tool {
         onProgress,
       });
     } catch (error) {
+      this.activeMailboxes.delete(agentId);
       await this.agentLedgerLifecycle.settleRun(agentId, 'failed');
       // 设计二：失败路径同样清理 teammate（防泄漏）
       await this.agentTeammateIsolation.unregisterTeammate(agentId);
@@ -1412,6 +1421,7 @@ export class AgentTool implements Tool {
       // 该路径的所有退出分支（禁用后台的早返回 / 异常）都必经 `settleRun`，故不会泄漏。
       if (!isBackground) {
         reservation.release();
+        this.activeMailboxes.delete(agentId);
       }
       // G3：清理程序化创建的 worktree（仅前台成功创建时）
       if (worktreeGit) {
@@ -1478,6 +1488,7 @@ export class AgentTool implements Tool {
 
     if (!this.config.allowBackground) {
       logger.warning('Background execution disabled', { agentId });
+      this.activeMailboxes.delete(agentId);
       // 泄漏修复（2026-08-27）：该分支 return 前清理已注册的 teammate
       await this.agentTeammateIsolation.unregisterTeammate(agentId);
       // 台账泄漏修复（B3）：早期返回必须落终态，否则条目以 'running' 永久占用并发槽位
@@ -1536,6 +1547,7 @@ export class AgentTool implements Tool {
           completedAt: Date.now(),
           durationMs: Date.now() - bgInfo.createdAt,
         });
+        this.activeMailboxes.delete(agentId);
         await this.agentLedgerLifecycle.settleRun(
           agentId,
           taskCompleted ? 'completed' : 'failed'
@@ -1557,6 +1569,7 @@ export class AgentTool implements Tool {
           completedAt: Date.now(),
           durationMs: Date.now() - bgInfo.createdAt,
         });
+        this.activeMailboxes.delete(agentId);
         await this.agentLedgerLifecycle.settleRun(agentId, 'failed');
         // 设计二：失败也清理 teammate
         await this.agentTeammateIsolation.unregisterTeammate(agentId);
@@ -1796,6 +1809,16 @@ export class AgentTool implements Tool {
     status: AgentRunStatus;
   }> {
     return this._ledger.listActive();
+  }
+
+  /** 向活跃子代理信箱投递追加消息（followup_task 直连；run 结束如实失败） */
+  deliverMessage(agentId: string, content: string): MailboxDelivery {
+    return deliverToMailbox(
+      this.activeMailboxes,
+      this._ledger.listActive(),
+      agentId,
+      content
+    );
   }
 
   /**

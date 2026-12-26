@@ -44,6 +44,22 @@ export interface AgentControlBackend {
     metadata?: Record<string, unknown>;
     executionId?: string;
   }>;
+  /** 向活跃子代理信箱投递追加消息（AgentTool.deliverMessage；缺省回退 teammate 投递） */
+  deliverMessage?(
+    agentId: string,
+    prompt: string,
+    context?: ToolUseContext
+  ):
+    | {
+        delivered: boolean;
+        queued: boolean;
+        reason?: string;
+      }
+    | Promise<{
+        delivered: boolean;
+        queued: boolean;
+        reason?: string;
+      }>;
 }
 
 export interface AgentControlRunRow {
@@ -89,6 +105,11 @@ function defaultDeps(): AgentControlDeps {
       (await store.listDescendants(id)) as AgentControlRunRow[],
     closeEdge: (id) => store.closeEdge(id),
     deliverMessage: async (agentId, prompt, context) => {
+      const backend = defaultBackend();
+      if (typeof backend?.deliverMessage === 'function') {
+        const direct = await backend.deliverMessage(agentId, prompt, context);
+        if (direct.delivered) return direct;
+      }
       const { getTeammateManager } =
         await import('@modules/subagent/TeammateManager');
       const manager = getTeammateManager();

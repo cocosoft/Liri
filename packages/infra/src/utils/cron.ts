@@ -18,6 +18,81 @@ const CRON_EVAL_CACHE_MAX = 512;
 const cronEvalCache = new Map<string, Cron>();
 const tzFormatterCache = new Map<string, Intl.DateTimeFormat>();
 
+/** Phase 3 / Task 3-1：schedule 解析单一事实源（原 chronos/cron.ts 上移） */
+export type ScheduleKind = 'cron' | 'every' | 'at';
+
+export type ParsedSchedule =
+  | { kind: 'cron'; expr: string }
+  | { kind: 'every'; everyMs: number }
+  | { kind: 'at'; at: string };
+
+export const MACRO_ALIASES: Record<string, string> = {
+  '@yearly': '0 0 1 1 *',
+  '@annually': '0 0 1 1 *',
+  '@monthly': '0 0 1 * *',
+  '@weekly': '0 0 * * 0',
+  '@daily': '0 0 * * *',
+  '@midnight': '0 0 * * *',
+  '@hourly': '0 * * * *',
+};
+
+const EVERY_REGEX =
+  /^every\s+(\d+)\s*(m(?:in(?:ute)?s?)?|hr?s?|h(?:our)?s?|d(?:ay)?s?)$/i;
+const EVERY_MS_MAP: Record<string, number> = {
+  m: 60_000,
+  min: 60_000,
+  mins: 60_000,
+  minute: 60_000,
+  minutes: 60_000,
+  h: 3_600_000,
+  hr: 3_600_000,
+  hrs: 3_600_000,
+  hour: 3_600_000,
+  hours: 3_600_000,
+  d: 86_400_000,
+  day: 86_400_000,
+  days: 86_400_000,
+};
+
+const AT_REGEX = /^at\s+(\d{1,2}):(\d{2})$/i;
+
+/**
+ * Parse a human-friendly schedule expression into a ParsedSchedule.
+ * Accepts: cron 5-field, @macro, every-style, at-style.
+ */
+export function parseSchedule(expr: string): ParsedSchedule | null {
+  const trimmed = expr.trim();
+  if (!trimmed) return null;
+
+  const macro = MACRO_ALIASES[trimmed.toLowerCase()];
+  if (macro) return { kind: 'cron', expr: macro };
+
+  const everyMatch = trimmed.match(EVERY_REGEX);
+  if (everyMatch) {
+    const value = parseInt(everyMatch[1]!, 10);
+    const unit = everyMatch[2]!.toLowerCase();
+    const msPerUnit = EVERY_MS_MAP[unit];
+    if (msPerUnit && value > 0) {
+      return { kind: 'every', everyMs: value * msPerUnit };
+    }
+  }
+
+  const atMatch = trimmed.match(AT_REGEX);
+  if (atMatch) {
+    const hour = parseInt(atMatch[1]!, 10);
+    const minute = parseInt(atMatch[2]!, 10);
+    if (hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59) {
+      return { kind: 'at', at: trimmed };
+    }
+  }
+
+  if (trimmed.split(/\s+/).length === 5) {
+    return { kind: 'cron', expr: trimmed };
+  }
+
+  return null;
+}
+
 /**
  * 计算下次运行毫秒时间戳
  * @param expr cron 表达式 (5 段或 6 段)

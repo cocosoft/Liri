@@ -8,6 +8,16 @@
  *   4. Macro aliases: @daily, @hourly, @weekly, @monthly, @yearly
  */
 
+import {
+  computeNextCronRunMs,
+  MACRO_ALIASES,
+  parseSchedule,
+  type ParsedSchedule,
+} from '../utils/cron';
+
+export { parseSchedule } from '../utils/cron';
+export type { ParsedSchedule, ScheduleKind } from '../utils/cron';
+
 export type CronFields = {
   minute: number[];
   hour: number[];
@@ -16,96 +26,10 @@ export type CronFields = {
   dayOfWeek: number[];
 };
 
-/** Normalized schedule kind, mirroring OpenClaw's CronSchedule union */
-export type ScheduleKind = 'cron' | 'every' | 'at';
-
-/** Parsed human-friendly schedule before normalization to 5-field cron */
-export type ParsedSchedule =
-  | { kind: 'cron'; expr: string }
-  | { kind: 'every'; everyMs: number }
-  | { kind: 'at'; at: string };
-
 type FieldRange = { min: number; max: number };
 
-// ─── Macro aliases ───
-const MACRO_ALIASES: Record<string, string> = {
-  '@yearly': '0 0 1 1 *',
-  '@annually': '0 0 1 1 *',
-  '@monthly': '0 0 1 * *',
-  '@weekly': '0 0 * * 0',
-  '@daily': '0 0 * * *',
-  '@midnight': '0 0 * * *',
-  '@hourly': '0 * * * *',
-};
-
-// ─── Every-style parsing ───
-const EVERY_REGEX =
-  /^every\s+(\d+)\s*(m(?:in(?:ute)?s?)?|hr?s?|h(?:our)?s?|d(?:ay)?s?)$/i;
-const EVERY_MS_MAP: Record<string, number> = {
-  m: 60_000,
-  min: 60_000,
-  mins: 60_000,
-  minute: 60_000,
-  minutes: 60_000,
-  h: 3_600_000,
-  hr: 3_600_000,
-  hrs: 3_600_000,
-  hour: 3_600_000,
-  hours: 3_600_000,
-  d: 86_400_000,
-  day: 86_400_000,
-  days: 86_400_000,
-};
-
 // ─── At-style parsing ───
-const AT_REGEX = /^at\s+(\d{1,2}):(\d{2})$/i;
-
-/**
- * Parse a human-friendly schedule expression into a ParsedSchedule.
- * Accepts:
- *   - Standard 5-field cron: "0 8 * * *"
- *   - Macro aliases: @daily, @hourly, etc.
- *   - Every-style: "every 30m", "every 2 hours"
- *   - At-style: "at 14:00"
- */
-export function parseSchedule(expr: string): ParsedSchedule | null {
-  const trimmed = expr.trim();
-  if (!trimmed) return null;
-
-  // Macro aliases
-  const macro = MACRO_ALIASES[trimmed.toLowerCase()];
-  if (macro) {
-    return { kind: 'cron', expr: macro };
-  }
-
-  // Every-style
-  const everyMatch = trimmed.match(EVERY_REGEX);
-  if (everyMatch) {
-    const value = parseInt(everyMatch[1]!, 10);
-    const unit = everyMatch[2]!.toLowerCase();
-    const msPerUnit = EVERY_MS_MAP[unit];
-    if (msPerUnit && value > 0) {
-      return { kind: 'every', everyMs: value * msPerUnit };
-    }
-  }
-
-  // At-style
-  const atMatch = trimmed.match(AT_REGEX);
-  if (atMatch) {
-    const hour = parseInt(atMatch[1]!, 10);
-    const minute = parseInt(atMatch[2]!, 10);
-    if (hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59) {
-      return { kind: 'at', at: trimmed };
-    }
-  }
-
-  // Standard cron fallback
-  if (trimmed.split(/\s+/).length === 5) {
-    return { kind: 'cron', expr: trimmed };
-  }
-
-  return null;
-}
+const AT_STYLE_EXPR = /^at\s+(\d{1,2}):(\d{2})$/i;
 
 /**
  * Convert a ParsedSchedule to a standard 5-field cron expression.
@@ -113,7 +37,7 @@ export function parseSchedule(expr: string): ParsedSchedule | null {
 export function scheduleToCron(schedule: ParsedSchedule): string {
   if (schedule.kind === 'cron') return schedule.expr;
   if (schedule.kind === 'at') {
-    const m = schedule.at.match(AT_REGEX);
+    const m = schedule.at.match(AT_STYLE_EXPR);
     if (m) return `${parseInt(m[2]!, 10)} ${parseInt(m[1]!, 10)} * * *`;
     return schedule.at;
   }
@@ -244,63 +168,37 @@ export function parseCronExpression(expr: string): CronFields | null {
  * @param from Start time
  * @returns Next run time
  */
+function fieldsToCronExpression(fields: CronFields): string {
+  const encode = (values: number[], min: number, max: number): string => {
+    if (values.length === 0) return '*';
+    const sorted = Array.from(new Set(values)).sort((a, b) => a - b);
+    if (
+      sorted.length === max - min + 1 &&
+      sorted[0] === min &&
+      sorted[sorted.length - 1] === max
+    ) {
+      return '*';
+    }
+    return sorted.join(',');
+  };
+  return [
+    encode(fields.minute, 0, 59),
+    encode(fields.hour, 0, 23),
+    encode(fields.dayOfMonth, 1, 31),
+    encode(fields.month, 1, 12),
+    encode(fields.dayOfWeek, 0, 6),
+  ].join(' ');
+}
+
 export function computeNextCronRun(
   fields: CronFields,
   from: Date
 ): Date | null {
-  const minuteSet = new Set(fields.minute);
-  const hourSet = new Set(fields.hour);
-  const domSet = new Set(fields.dayOfMonth);
-  const monthSet = new Set(fields.month);
-  const dowSet = new Set(fields.dayOfWeek);
-
-  const domWild = fields.dayOfMonth.length === 31;
-  const dowWild = fields.dayOfWeek.length === 7;
-
-  const t = new Date(from.getTime());
-  t.setSeconds(0, 0);
-  t.setMinutes(t.getMinutes() + 1);
-
-  const maxIter = 366 * 24 * 60;
-  for (let i = 0; i < maxIter; i++) {
-    const month = t.getMonth() + 1;
-    if (!monthSet.has(month)) {
-      t.setMonth(t.getMonth() + 1, 1);
-      t.setHours(0, 0, 0, 0);
-      continue;
-    }
-
-    const dom = t.getDate();
-    const dow = t.getDay();
-    const dayMatches =
-      domWild && dowWild
-        ? true
-        : domWild
-          ? dowSet.has(dow)
-          : dowWild
-            ? domSet.has(dom)
-            : domSet.has(dom) || dowSet.has(dow);
-
-    if (!dayMatches) {
-      t.setDate(t.getDate() + 1);
-      t.setHours(0, 0, 0, 0);
-      continue;
-    }
-
-    if (!hourSet.has(t.getHours())) {
-      t.setHours(t.getHours() + 1, 0, 0, 0);
-      continue;
-    }
-
-    if (!minuteSet.has(t.getMinutes())) {
-      t.setMinutes(t.getMinutes() + 1);
-      continue;
-    }
-
-    return t;
-  }
-
-  return null;
+  const nextMs = computeNextCronRunMs(
+    fieldsToCronExpression(fields),
+    from.getTime()
+  );
+  return nextMs === undefined ? null : new Date(nextMs);
 }
 
 const DAY_NAMES = [
@@ -467,7 +365,7 @@ export function scheduleToDisplayText(
   }
 
   if (parsed.kind === 'at') {
-    const m = parsed.at.match(AT_REGEX);
+    const m = parsed.at.match(AT_STYLE_EXPR);
     if (m) {
       const h = parseInt(m[1]!, 10);
       const min = parseInt(m[2]!, 10);

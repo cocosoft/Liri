@@ -8,8 +8,8 @@ import { randomIdSuffix } from '@openliri/kernel';
 import {
   computeNextCronRun,
   isValidCronExpr,
+  parseSchedule,
 } from '@openliri/infra/utils/cron';
-import { parseSchedule } from '@openliri/infra/chronos/cron';
 import { computeNextRruleRun, parseRRule } from './rrule';
 import {
   CRON_JOB_STATE,

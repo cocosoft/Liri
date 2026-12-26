@@ -554,10 +554,11 @@ export interface LiriEventMap {
     stepId: string;
     tool: string;
     description: string;
-    outcome: "completed" | "failed" | "cancelled";
+    outcome: "completed" | "failed" | "cancelled" | "skipped";
     durationMs: number;
     synthesized?: boolean;
     error?: string;
+    attempts?: number;
   };
   "assistant/truncation": {
     reason: "length";

@@ -344,6 +344,34 @@ describe('WorkflowTemplateProvider：数据流与用量计数（2026-12-26）', 
     expect(calls).toEqual([]);
   });
 
+  it('工具返回 success:false（需审批/拒绝/工具失败）⇒ 步骤失败，不当作成功输出', async () => {
+    const provider = new WorkflowTemplateProvider(
+      () => [
+        template('denied', [
+          step('a', 'read:only'),
+          step('b', 'read:only', { dependsOn: ['a'] }),
+        ]),
+      ],
+      async () => ({
+        success: false,
+        error: '工具 read:only 需要人工审批：等待批准（请批准后重试）',
+        metadata: { reason: 'permission_ask' },
+      }),
+      allPure
+    );
+
+    const engine = new WorkflowEngine();
+    engine.registerProvider(provider);
+
+    const result = await engine.execute(templateWorkflowName('denied'), {});
+
+    expect(result.stopReason).toBe('error');
+    expect(result.completedSteps).toEqual([]);
+    expect(result.failedSteps).toContain('a');
+    expect(result.error).toContain('需要人工审批');
+    expect(result.error).toContain('permission_ask');
+  });
+
   it('权限预检通过后计一次用量；权限拒绝不计数', async () => {
     const counted: string[] = [];
     const okProvider = new WorkflowTemplateProvider(
@@ -367,5 +395,48 @@ describe('WorkflowTemplateProvider：数据流与用量计数（2026-12-26）', 
     );
     await rejectedProvider.execute(rejectedProvider.listWorkflows()[0], {});
     expect(counted).toEqual(['flow']);
+  });
+
+  it('policy.allowSideEffects=local 显式放行 local 工具；缺省拒绝并给出可行动提示', async () => {
+    const seenContexts: unknown[] = [];
+    const resolve = (tool: string): 'none' | 'local' =>
+      tool === 'write:local' ? 'local' : 'none';
+    const provider = new WorkflowTemplateProvider(
+      () => [
+        {
+          ...template('flow', [step('a', 'write:local')]),
+          policy: { allowSideEffects: 'local' },
+        },
+      ],
+      async (_tool, _params, stepContext) => {
+        seenContexts.push(stepContext);
+        return { ok: true };
+      },
+      resolve
+    );
+    const engine = new WorkflowEngine();
+    engine.registerProvider(provider);
+    const ok = await engine.execute(
+      templateWorkflowName('flow'),
+      {},
+      {
+        stepContext: { sessionId: 's-1' },
+      }
+    );
+    expect(ok.stopReason).toBe('completed');
+    expect(seenContexts).toEqual([{ sessionId: 's-1' }]);
+
+    const strictProvider = new WorkflowTemplateProvider(
+      () => [template('strict', [step('a', 'write:local')])],
+      async () => ({ ok: true }),
+      resolve
+    );
+    const rejected = await strictProvider.execute(
+      strictProvider.listWorkflows()[0],
+      {}
+    );
+    expect(rejected.stopReason).toBe('error');
+    expect(rejected.error).toContain('allowSideEffects=none');
+    expect(rejected.error).toContain('policy.allowSideEffects');
   });
 });

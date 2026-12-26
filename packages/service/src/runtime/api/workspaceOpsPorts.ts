@@ -197,8 +197,26 @@ export interface WorkflowStepDto {
   estimatedMinutes?: number | undefined;
   /** 显式工具名（逐字镜像 `WorkflowStep.tool`；缺省 = 该模板不可执行） */
   tool?: string | undefined;
+  /** 步骤类型（Phase 2 Task 2-3）：tool（默认）| agent | team_task */
+  kind?: 'tool' | 'agent' | 'team_task' | undefined;
   /** 步骤参数（逐字镜像 `WorkflowStep.params`；运行时参数可覆盖同键） */
   params?: Record<string, unknown> | undefined;
+  /** 单步超时（ms） */
+  timeoutMs?: number | undefined;
+  /** 失败重试 */
+  retry?: { maxAttempts: number; backoffMs?: number } | undefined;
+  /** 执行条件 */
+  when?:
+    | {
+        ref: string;
+        op: 'exists' | 'truthy' | 'equals' | 'notEquals';
+        value?: unknown;
+      }
+    | undefined;
+  /** 列表扇出 */
+  forEach?: { ref: string; concurrency?: number } | undefined;
+  /** 失败策略 */
+  onError?: 'fail' | 'continue' | undefined;
 }
 
 /** 工作流模板**类型位镜像**（P1） */
@@ -211,9 +229,15 @@ export interface WorkflowTemplateDto {
   author: string;
   isPublic: boolean;
   usageCount: number;
+  /** 最近一次运行时间（ISO 文本；Phase 3 Task 3-2） */
+  lastRunAt?: string | undefined;
   createdAt: string;
   updatedAt: string;
   tags?: string[] | undefined;
+  /** 权限策略（缺省 allowSideEffects:'none'） */
+  policy?: { allowSideEffects?: 'none' | 'local' | 'external' } | undefined;
+  /** 独立步骤默认并发上限（缺省 1） */
+  maxConcurrency?: number | undefined;
 }
 
 /** 工作流模板存储**句柄**（S24；单例 `getWorkflowTemplateStore()`，方法均**异步**） */
@@ -579,7 +603,8 @@ export interface WorkspaceOpsPort {
    */
   runWorkflowTemplate(
     templateId: string,
-    params: Record<string, unknown>
+    params: Record<string, unknown>,
+    sessionId?: string
   ): Promise<WorkflowTemplateRunOutcomeDto>;
   /**
    * 原 `createTeamStore(path.join(wsPath, '.liri', 'teams'))`

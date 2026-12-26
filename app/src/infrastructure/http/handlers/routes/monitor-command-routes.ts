@@ -88,7 +88,9 @@ import {
   handleListWorkflowTemplates,
   handleRunWorkflowTemplate,
   handleUpdateWorkflowTemplate,
+  handleValidateWorkflowTemplate,
 } from '../workflow-template-handlers';
+import { handleListWorkflowRuns } from '../workflow-runs-handler';
 import {
   handleCouncilStream,
   handleCreateCouncil,
@@ -474,6 +476,13 @@ async function dispatchWorkflowTemplateRoutes(
   res: http.ServerResponse,
   handlerCtx: HandlerCtx
 ): Promise<boolean> {
+  if (
+    method === 'GET' &&
+    (url === '/v1/workflows/runs' || url.startsWith('/v1/workflows/runs?'))
+  ) {
+    await handleListWorkflowRuns(handlerCtx, req, res);
+    return true;
+  }
   if (method === 'GET' && url === '/v1/workflows/templates') {
     await handleListWorkflowTemplates(handlerCtx, req, res);
     return true;
@@ -481,6 +490,10 @@ async function dispatchWorkflowTemplateRoutes(
   if (method === 'GET' && url.match(/^\/v1\/workflows\/templates\/(.+)$/)) {
     const templateId = url.match(/^\/v1\/workflows\/templates\/(.+)$/)![1];
     await handleGetWorkflowTemplate(handlerCtx, req, res, templateId);
+    return true;
+  }
+  if (method === 'POST' && url === '/v1/workflows/templates/validate') {
+    await handleValidateWorkflowTemplate(handlerCtx, req, res);
     return true;
   }
   if (method === 'POST' && url === '/v1/workflows/templates') {

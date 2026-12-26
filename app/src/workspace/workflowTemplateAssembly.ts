@@ -54,6 +54,20 @@ function hasTool(step: WorkflowStep): step is StepWithTool {
 }
 
 /**
+ * 解析步骤实际执行的工具名（Phase 2 Task 2-3）：
+ * - `agent` ⇒ 固定走公开 `agent` 工具（不直调 SubAgentEngine / AgentSwarm）；
+ * - `team_task` ⇒ 固定走任务板 `kanban` 工具（复用 Task 2-1 单表）；
+ * - 其余（tool / 缺省）必须显式声明非空 `tool`，否则该步骤不可执行。
+ */
+export function resolveTemplateStepTool(step: WorkflowStep): string | null {
+  const kind = step.kind ?? 'tool';
+  if (kind === 'agent') return 'agent';
+  if (kind === 'team_task') return 'kanban';
+  if (hasTool(step)) return step.tool.trim();
+  return null;
+}
+
+/**
  * 装配：`WorkflowTemplate` → `WorkflowDefinition`。
  *
  * **仅当每个步骤都显式带 `tool` 且步骤非空**时产出定义；否则返回 `null`
@@ -64,16 +78,23 @@ export function templateToDefinition(
 ): WorkflowDefinition | null {
   const steps: WorkflowStepSpec[] = [];
   for (const step of template.steps ?? []) {
-    if (!hasTool(step)) return null;
+    const tool = resolveTemplateStepTool(step);
+    if (tool === null) return null;
     steps.push({
       id: step.id,
       // 描述缺省时回退步骤名（seam 的 `description` 必填，用于日志/进度展示）
       description: step.description || step.name,
-      tool: step.tool,
+      tool,
+      ...(step.kind !== undefined ? { kind: step.kind } : {}),
       ...(step.params !== undefined ? { params: { ...step.params } } : {}),
       ...(step.dependsOn && step.dependsOn.length > 0
         ? { dependsOn: [...step.dependsOn] }
         : {}),
+      ...(step.timeoutMs !== undefined ? { timeoutMs: step.timeoutMs } : {}),
+      ...(step.retry !== undefined ? { retry: { ...step.retry } } : {}),
+      ...(step.when !== undefined ? { when: { ...step.when } } : {}),
+      ...(step.forEach !== undefined ? { forEach: { ...step.forEach } } : {}),
+      ...(step.onError !== undefined ? { onError: step.onError } : {}),
     });
   }
   if (steps.length === 0) return null;
@@ -82,5 +103,11 @@ export function templateToDefinition(
     name: templateWorkflowName(template.id),
     description: template.description || template.name,
     steps,
+    ...(template.policy !== undefined
+      ? { policy: { ...template.policy } }
+      : {}),
+    ...(template.maxConcurrency !== undefined
+      ? { maxConcurrency: template.maxConcurrency }
+      : {}),
   };
 }

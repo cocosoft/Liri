@@ -67,12 +67,18 @@ interface WorkflowTemplateRow {
   author: string;
   is_public: number;
   usage_count: number;
+  /** 最近一次运行时间（ISO 文本；NULL = 尚未运行） */
+  last_run_at?: string | null;
   /** ISO 文本 */
   created_at: string;
   /** ISO 文本 */
   updated_at: string;
   /** `string[]` 的 JSON 文本 */
   tags: string;
+  /** `WorkflowPolicy` 的 JSON 文本（NULL = 默认只读策略） */
+  policy?: string | null;
+  /** 独立步骤默认并发上限（NULL = 缺省 1） */
+  max_concurrency?: number | null;
 }
 
 /** 数据行 → 域对象 */
@@ -86,9 +92,14 @@ function rowToTemplate(row: WorkflowTemplateRow): WorkflowTemplate {
     author: row.author,
     isPublic: row.is_public === 1,
     usageCount: row.usage_count,
+    ...(row.last_run_at ? { lastRunAt: row.last_run_at } : {}),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     tags: JSON.parse(row.tags || '[]'),
+    ...(row.policy ? { policy: JSON.parse(row.policy) } : {}),
+    ...(typeof row.max_concurrency === 'number'
+      ? { maxConcurrency: row.max_concurrency }
+      : {}),
   };
 }
 
@@ -149,9 +160,12 @@ export class WorkflowTemplateStore {
           author       TEXT NOT NULL DEFAULT 'user',
           is_public    INTEGER NOT NULL DEFAULT 0,
           usage_count  INTEGER NOT NULL DEFAULT 0,
+          last_run_at  TEXT,
           created_at   TEXT NOT NULL,
           updated_at   TEXT NOT NULL,
-          tags         TEXT NOT NULL DEFAULT '[]'
+          tags         TEXT NOT NULL DEFAULT '[]',
+          policy       TEXT,
+          max_concurrency INTEGER
         )
         `,
         (err: Error | null) => {
@@ -167,19 +181,34 @@ export class WorkflowTemplateStore {
     // **补 owner_key 列**（2026-10-25，租户级 DB §6.1）：已建表的库没有该列。
     // SQLite 的 `ALTER TABLE` 不能改主键 ⇒ 旧库仍是 `id` 单列 PK；本地库只有
     // `local:local` 一种归属 ⇒ 不会与租户行碰撞（存量行落默认值即本地身份）。
-    await new Promise<void>((resolve) => {
-      this.db!.run(
-        `ALTER TABLE ${WORKFLOW_TEMPLATES_TABLE} ADD COLUMN owner_key TEXT NOT NULL DEFAULT 'local:local'`,
-        (err: Error | null) => {
+    const ensureColumn = async (ddl: string, label: string): Promise<void> => {
+      await new Promise<void>((resolve) => {
+        this.db!.run(ddl, (err: Error | null) => {
           if (err && !/duplicate column/i.test(err.message)) {
-            logger.warn('workflow_templates 补 owner_key 失败', {
+            logger.warn(`workflow_templates 补 ${label} 失败`, {
               error: err.message,
             });
           }
           resolve();
-        }
-      );
-    });
+        });
+      });
+    };
+    await ensureColumn(
+      `ALTER TABLE ${WORKFLOW_TEMPLATES_TABLE} ADD COLUMN owner_key TEXT NOT NULL DEFAULT 'local:local'`,
+      'owner_key'
+    );
+    await ensureColumn(
+      `ALTER TABLE ${WORKFLOW_TEMPLATES_TABLE} ADD COLUMN policy TEXT`,
+      'policy'
+    );
+    await ensureColumn(
+      `ALTER TABLE ${WORKFLOW_TEMPLATES_TABLE} ADD COLUMN max_concurrency INTEGER`,
+      'max_concurrency'
+    );
+    await ensureColumn(
+      `ALTER TABLE ${WORKFLOW_TEMPLATES_TABLE} ADD COLUMN last_run_at TEXT`,
+      'last_run_at'
+    );
 
     await new Promise<void>((resolve, reject) => {
       this.db!.run(
@@ -272,8 +301,8 @@ export class WorkflowTemplateStore {
     await new Promise<void>((resolve, reject) => {
       this.db!.run(
         `INSERT INTO ${WORKFLOW_TEMPLATES_TABLE}
-           (id, owner_key, name, description, category, steps, author, is_public, usage_count, created_at, updated_at, tags)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           (id, owner_key, name, description, category, steps, author, is_public, usage_count, last_run_at, created_at, updated_at, tags, policy, max_concurrency)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            name = excluded.name,
            description = excluded.description,
@@ -282,8 +311,11 @@ export class WorkflowTemplateStore {
            author = excluded.author,
            is_public = excluded.is_public,
            usage_count = excluded.usage_count,
+           last_run_at = excluded.last_run_at,
            updated_at = excluded.updated_at,
-           tags = excluded.tags`,
+           tags = excluded.tags,
+           policy = excluded.policy,
+           max_concurrency = excluded.max_concurrency`,
         [
           template.id,
           owner,
@@ -294,9 +326,12 @@ export class WorkflowTemplateStore {
           template.author ?? 'user',
           template.isPublic ? 1 : 0,
           template.usageCount ?? 0,
+          template.lastRunAt ?? null,
           template.createdAt,
           template.updatedAt,
           JSON.stringify(template.tags ?? []),
+          template.policy ? JSON.stringify(template.policy) : null,
+          template.maxConcurrency ?? null,
         ],
         (err: Error | null) => {
           if (err) {
@@ -332,7 +367,7 @@ export class WorkflowTemplateStore {
       this.db!.run(
         `UPDATE ${WORKFLOW_TEMPLATES_TABLE}
             SET name = ?, description = ?, category = ?, steps = ?, author = ?,
-                is_public = ?, updated_at = ?, tags = ?
+                is_public = ?, updated_at = ?, tags = ?, policy = ?, max_concurrency = ?
           WHERE id = ? AND owner_key = ? AND updated_at = ?`,
         [
           template.name,
@@ -343,6 +378,8 @@ export class WorkflowTemplateStore {
           template.isPublic ? 1 : 0,
           template.updatedAt,
           JSON.stringify(template.tags ?? []),
+          template.policy ? JSON.stringify(template.policy) : null,
+          template.maxConcurrency ?? null,
           template.id,
           owner,
           expectedUpdatedAt,
@@ -363,6 +400,11 @@ export class WorkflowTemplateStore {
     const next: WorkflowTemplate = {
       ...template,
       usageCount: previous?.usageCount ?? template.usageCount,
+      ...(previous?.lastRunAt
+        ? { lastRunAt: previous.lastRunAt }
+        : template.lastRunAt !== undefined
+          ? { lastRunAt: template.lastRunAt }
+          : {}),
     };
     this.snapshotByOwner.set(owner, [
       next,
@@ -372,18 +414,19 @@ export class WorkflowTemplateStore {
   }
 
   /**
-   * 模板使用计数 +1（单点：模板经 seam 发起执行时由 Provider 回调调用）。
+   * 模板使用计数 +1，并记录最近运行时间（单点：模板经 seam 发起执行时由 Provider 回调调用）。
    * @returns 命中（当前用户的该模板存在）⇒ true；否则 false
    */
   async incrementUsage(id: string): Promise<boolean> {
     await this.init();
     const owner = this.owner();
+    const lastRunAt = new Date().toISOString();
     const changes = await new Promise<number>((resolve, reject) => {
       this.db!.run(
         `UPDATE ${WORKFLOW_TEMPLATES_TABLE}
-            SET usage_count = usage_count + 1
+            SET usage_count = usage_count + 1, last_run_at = ?
           WHERE id = ? AND owner_key = ?`,
-        [id, owner],
+        [lastRunAt, id, owner],
         function (this: { changes?: number }, err: Error | null) {
           if (err) {
             reject(err);
@@ -400,7 +443,9 @@ export class WorkflowTemplateStore {
       this.snapshotByOwner.set(
         owner,
         bucket.map((item) =>
-          item.id === id ? { ...item, usageCount: item.usageCount + 1 } : item
+          item.id === id
+            ? { ...item, usageCount: item.usageCount + 1, lastRunAt }
+            : item
         )
       );
     }

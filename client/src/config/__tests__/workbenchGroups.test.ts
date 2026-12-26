@@ -52,9 +52,9 @@ describe("工作台分组结构（8 组 × ≤6 项）", () => {
     }
   });
 
-  it("条目总数 33 且 id 唯一（拆分不漏项、不重复登记）", () => {
+  it("条目总数 34 且 id 唯一（拆分不漏项、不重复登记）", () => {
     const items = groups.flatMap((group) => group.items);
-    expect(items).toHaveLength(33);
+    expect(items).toHaveLength(34);
     expect(new Set(items.map((item) => item.id)).size).toBe(items.length);
     // 工作台条目必须是页面型（无 path 的动作型入口不该出现在目录页）
     expect(items.filter((item) => !item.path)).toEqual([]);
@@ -87,10 +87,11 @@ describe("工作台分组结构（8 组 × ≤6 项）", () => {
     ]);
   });
 
-  it("「自动化」组放定时任务 / 自动回复（循环已合并）", () => {
+  it("「自动化」组放定时任务 / 工作流 / 自动回复（循环已合并）", () => {
     const automation = groups.find((group) => group.id === "automation");
     expect(automation?.items.map((item) => item.id)).toEqual([
       "wb-cron",
+      "wb-workflows",
       "wb-autoreply",
     ]);
   });

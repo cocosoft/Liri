@@ -1127,6 +1127,7 @@ const zhWorkspace = {
     dream: "梦境",
     buddy: "伙伴",
     autoreply: "自动回复",
+    workflow: "工作流",
     voiceTest: "语音测试",
   },
   quickNote: {

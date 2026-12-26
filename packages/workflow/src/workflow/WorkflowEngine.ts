@@ -33,6 +33,8 @@ import { projectTaskGraph } from '@openliri/kernel';
 
 import { WorkflowError } from './WorkflowError';
 import { WorkflowStepLedger } from './WorkflowStepLedger';
+import { startWorkflowRunTelemetry } from './WorkflowTelemetry';
+import { runWorkflowScheduler } from './WorkflowScheduler';
 import { attributeFailure } from './failureAttribution';
 import type {
   WorkflowDefinition,
@@ -41,6 +43,8 @@ import type {
   WorkflowRunObserver,
   WorkflowRunResult,
   WorkflowRunStartInfo,
+  WorkflowStepInvocationContext,
+  WorkflowStepInvocationResult,
   WorkflowStepReporter,
   WorkflowStepSpec,
   WorkflowSummary,
@@ -71,8 +75,26 @@ export interface WorkflowProvider {
     definition: WorkflowDefinition,
     params: Record<string, unknown>,
     signal?: AbortSignal,
-    stepReporter?: WorkflowStepReporter
+    stepReporter?: WorkflowStepReporter,
+    stepContext?: unknown
   ): Promise<WorkflowRunResult>;
+  /**
+   * 可选**步骤级调用升级**（Phase 1 Task 1-2）：声明后由 seam 调度器接管
+   * 并发/控制流/重试/超时/扇出；未声明时沿用 `execute()` 原路径（行为不变）。
+   */
+  invokeStep?(
+    step: WorkflowStepSpec,
+    context: WorkflowStepInvocationContext
+  ): Promise<WorkflowStepInvocationResult>;
+  /**
+   * 可选运行前闸门（Phase 1 Task 1-3）：声明 `invokeStep` 时由 seam 在调度前调用，
+   * 用于权限预检/用量计数等（返回 `{ok:false,error}` 则整体拒绝，不发步骤事件）。
+   */
+  beginRun?(
+    definition: WorkflowDefinition,
+    params: Record<string, unknown>,
+    stepContext?: unknown
+  ): Promise<{ ok: true } | { ok: false; error: string }>;
 }
 
 /**
@@ -175,11 +197,106 @@ export class WorkflowEngine {
       }
     }
 
+    for (const step of definition.steps) {
+      this.validateStepControls(definition.name, step);
+    }
+    if (definition.maxConcurrency !== undefined) {
+      if (
+        !Number.isInteger(definition.maxConcurrency) ||
+        definition.maxConcurrency < 1
+      ) {
+        throw new WorkflowError(
+          `工作流 ${definition.name} maxConcurrency 必须是 >=1 的整数`,
+          {
+            code: 'WORKFLOW_STEP_CONTROL_INVALID',
+            context: {
+              workflow: definition.name,
+              maxConcurrency: definition.maxConcurrency,
+            },
+          }
+        );
+      }
+    }
+    if (
+      definition.policy?.allowSideEffects !== undefined &&
+      !['none', 'local', 'external'].includes(
+        definition.policy.allowSideEffects
+      )
+    ) {
+      throw new WorkflowError(
+        `工作流 ${definition.name} policy.allowSideEffects 非法: ${String(definition.policy.allowSideEffects)}`,
+        {
+          code: 'WORKFLOW_POLICY_INVALID',
+          context: { workflow: definition.name },
+        }
+      );
+    }
+
     if (this.hasDependencyCycle(definition)) {
       throw new WorkflowError(`工作流 ${definition.name} 的步骤依赖成环`, {
         code: 'WORKFLOW_DEPENDENCY_CYCLE',
         context: { workflow: definition.name },
       });
+    }
+  }
+
+  /** 校验步骤级控制字段（Phase 1 Task 1-1/1-2） */
+  private validateStepControls(workflow: string, step: WorkflowStepSpec): void {
+    const fail = (message: string): never => {
+      throw new WorkflowError(message, {
+        code: 'WORKFLOW_STEP_CONTROL_INVALID',
+        context: { workflow, stepId: step.id },
+      });
+    };
+    if (
+      step.timeoutMs !== undefined &&
+      (!Number.isFinite(step.timeoutMs) || step.timeoutMs <= 0)
+    ) {
+      fail(`步骤 ${step.id} timeoutMs 必须是正数`);
+    }
+    if (step.retry !== undefined) {
+      if (
+        !Number.isInteger(step.retry.maxAttempts) ||
+        step.retry.maxAttempts < 1
+      ) {
+        fail(`步骤 ${step.id} retry.maxAttempts 必须是 >=1 的整数`);
+      }
+      if (
+        step.retry.backoffMs !== undefined &&
+        (!Number.isFinite(step.retry.backoffMs) || step.retry.backoffMs < 0)
+      ) {
+        fail(`步骤 ${step.id} retry.backoffMs 必须是非负数`);
+      }
+    }
+    if (step.when !== undefined) {
+      if (typeof step.when.ref !== 'string' || step.when.ref.trim() === '') {
+        fail(`步骤 ${step.id} when.ref 必须是非空字符串`);
+      }
+      if (!['exists', 'truthy', 'equals', 'notEquals'].includes(step.when.op)) {
+        fail(`步骤 ${step.id} when.op 非法`);
+      }
+    }
+    if (step.forEach !== undefined) {
+      if (
+        typeof step.forEach.ref !== 'string' ||
+        step.forEach.ref.trim() === ''
+      ) {
+        fail(`步骤 ${step.id} forEach.ref 必须是非空字符串`);
+      }
+      if (
+        step.forEach.concurrency !== undefined &&
+        (!Number.isInteger(step.forEach.concurrency) ||
+          step.forEach.concurrency < 1)
+      ) {
+        fail(`步骤 ${step.id} forEach.concurrency 必须是 >=1 的整数`);
+      }
+    }
+    if (
+      step.onError !== undefined &&
+      step.onError !== 'fail' &&
+      step.onError !== 'continue'
+    ) {
+      fail(`步骤 ${step.id} onError 非法: ${String(step.onError)}`);
     }
   }
 
@@ -275,10 +392,20 @@ export class WorkflowEngine {
     const runId = `wf_${startedAt}_${++runSeq}`;
     const stepIds = ordered.steps.map((step) => step.id);
     // P1-3 待续：成员级账本（配对不变式的唯一执行者）。
-    // 仅在注入观察者时创建——未注入时行为与 run 级一致，且不产生任何步骤开销。
-    const stepLedger = observer
-      ? new WorkflowStepLedger(runId, observer, stepIds)
-      : undefined;
+    // Phase 3 Task 3-2：始终创建以统一记录步骤级指标/span；旧 Provider 在未注入
+    // 观察者时仍收到 undefined 的 reporter（保持既有契约不变）。
+    const stepLedger = new WorkflowStepLedger(
+      runId,
+      observer,
+      stepIds,
+      workflowName
+    );
+    const providerStepReporter = observer ? stepLedger : undefined;
+    const runTelemetry = startWorkflowRunTelemetry({
+      workflow: workflowName,
+      providerId,
+      runId,
+    });
 
     this.notifyRunStart(observer, {
       runId,
@@ -298,7 +425,13 @@ export class WorkflowEngine {
         runId,
       });
       // 先结算成员级账本（此刻无 live 步骤，仅置封闭标记），再通知 run 结束
-      stepLedger?.close('cancelled');
+      stepLedger.close('cancelled');
+      runTelemetry.finish({
+        stopReason: 'cancelled',
+        durationMs,
+        completedSteps: 0,
+        error: cancelError,
+      });
       this.notifyRunEnd(observer, {
         runId,
         workflow: workflowName,
@@ -326,12 +459,48 @@ export class WorkflowEngine {
 
     // P2-2：有界结算——中止后不再等待"正在执行中"的步骤，宽限期到即强制结算。
     // 被放弃的 provider promise 必须挂 catch：否则其最终失败会成为 unhandled rejection。
-    const providerPromise = found.provider.execute(
-      ordered,
-      params,
-      signal,
-      stepLedger
-    );
+    const provider = found.provider;
+    const maxConcurrency =
+      options?.maxConcurrency ?? ordered.maxConcurrency ?? 1;
+    const providerPromise =
+      provider.invokeStep !== undefined
+        ? (async (): Promise<WorkflowRunResult> => {
+            if (provider.beginRun) {
+              const gate = await provider.beginRun(
+                ordered,
+                params,
+                options?.stepContext
+              );
+              if (!gate.ok) {
+                return {
+                  stopReason: 'error',
+                  completedSteps: [],
+                  error: gate.error,
+                };
+              }
+            }
+            return runWorkflowScheduler({
+              definition: ordered,
+              params,
+              provider: {
+                providerId: provider.providerId,
+                invokeStep: (step, context) =>
+                  provider.invokeStep!(step, context),
+              },
+              runId,
+              signal,
+              maxConcurrency,
+              stepReporter: stepLedger,
+              stepContext: options?.stepContext,
+            });
+          })()
+        : provider.execute(
+            ordered,
+            params,
+            signal,
+            providerStepReporter,
+            options?.stepContext
+          );
     providerPromise.catch((error: unknown) => {
       logger.warn('被放弃的工作流执行最终失败（宽限期已强制结算）', {
         workflow: workflowName,
@@ -361,7 +530,13 @@ export class WorkflowEngine {
         });
         // 结算成员级账本：为仍在执行的步骤合成结束事件，并**封闭**账本——
         // 被放弃的 Provider 之后即使继续上报也会被丢弃，不会出现在 run_end 之后
-        stepLedger?.close('cancelled');
+        stepLedger.close('cancelled');
+        runTelemetry.finish({
+          stopReason: 'cancelled',
+          durationMs: graceDurationMs,
+          completedSteps: 0,
+          error: graceError,
+        });
         this.notifyRunEnd(observer, {
           runId,
           workflow: workflowName,
@@ -388,7 +563,13 @@ export class WorkflowEngine {
         durationMs,
         error: String(error),
       });
-      stepLedger?.close('error');
+      stepLedger.close('error');
+      runTelemetry.finish({
+        stopReason: 'error',
+        durationMs,
+        completedSteps: 0,
+        error: String(error),
+      });
       this.notifyRunEnd(observer, {
         runId,
         workflow: workflowName,
@@ -403,10 +584,14 @@ export class WorkflowEngine {
 
     const durationMs = Date.now() - startedAt;
     // 首个未完成的步骤 id（按执行序）——仅在运行期错误时给出
+    const skipped = new Set(result.skippedSteps ?? []);
     const failedStep =
       result.stopReason === 'error'
-        ? ordered.steps.find((step) => !result.completedSteps.includes(step.id))
-            ?.id
+        ? (result.failedSteps?.[0] ??
+          ordered.steps.find(
+            (step) =>
+              !result.completedSteps.includes(step.id) && !skipped.has(step.id)
+          )?.id)
         : undefined;
 
     logger.info('工作流执行结束', {
@@ -420,7 +605,14 @@ export class WorkflowEngine {
 
     // 先结算成员级账本（补齐未上报结束的步骤），再通知 run 结束——
     // 保证事件流中 run_end 恒为该 run 的最后一条
-    stepLedger?.close(result.stopReason);
+    stepLedger.close(result.stopReason);
+    runTelemetry.finish({
+      stopReason: result.stopReason,
+      durationMs,
+      completedSteps: result.completedSteps.length,
+      ...(failedStep ? { failedStep } : {}),
+      ...(result.error ? { error: result.error } : {}),
+    });
     // P0-2（接线期②）：失败时做一次上游回溯，给出根因候选（成功路径不做任何额外计算）
     const attribution = failedStep
       ? attributeFailure({ runId, steps: ordered.steps, failedStep })

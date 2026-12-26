@@ -1165,6 +1165,7 @@ const enWorkspace = {
     dream: "Dreams",
     buddy: "Buddy",
     autoreply: "Auto Reply",
+    workflow: "Workflows",
     voiceTest: "Voice Test",
   },
   quickNote: {

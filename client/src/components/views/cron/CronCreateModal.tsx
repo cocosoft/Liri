@@ -40,7 +40,7 @@ export default function CronCreateModal({
 
   /** 构建调度表达式的可读预览 */
   const buildSchedulePreview = (): string => {
-    if (form.scheduleMode === "cron") {
+    if (form.scheduleMode === "cron" || form.scheduleMode === "rrule") {
       const expr = form.expression.trim();
       return expr || "—";
     }
@@ -211,6 +211,10 @@ export default function CronCreateModal({
                       value: "monthly",
                       label: t("cron.scheduleMonthly", "Monthly"),
                     },
+                    {
+                      value: "rrule",
+                      label: t("cron.scheduleRRule", "RRULE"),
+                    },
                   ] as { value: ScheduleMode; label: string }[]
                 ).map((opt) => (
                   <button
@@ -233,11 +237,14 @@ export default function CronCreateModal({
               </div>
             </div>
 
-            {/* Cron 模式：文本输入 */}
-            {form.scheduleMode === "cron" && (
+            {/* Cron / RRULE 模式：文本输入 */}
+            {(form.scheduleMode === "cron" ||
+              form.scheduleMode === "rrule") && (
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  {t("cron.expression", "Cron Expression")}
+                  {form.scheduleMode === "rrule"
+                    ? t("cron.rrule", "RRULE")
+                    : t("cron.expression", "Cron Expression")}
                 </label>
                 <input
                   type="text"
@@ -248,11 +255,26 @@ export default function CronCreateModal({
                       expression: e.target.value,
                     }))
                   }
-                  placeholder={t("cron.cronPlaceholder", "e.g. 0 8 * * *")}
+                  placeholder={
+                    form.scheduleMode === "rrule"
+                      ? t(
+                          "cron.rrulePlaceholder",
+                          "FREQ=WEEKLY;BYDAY=MO,WE,FR;BYHOUR=9;BYMINUTE=0"
+                        )
+                      : t("cron.cronPlaceholder", "e.g. 0 8 * * *")
+                  }
                   className="w-full px-3 py-2 text-sm bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900 dark:text-gray-100 placeholder-gray-400 font-mono"
                 />
                 <p className="text-xs text-gray-400 mt-1">
-                  {t("cron.cronFormat", "Format: min hour day month weekday")}
+                  {form.scheduleMode === "rrule"
+                    ? t(
+                        "cron.rruleFormat",
+                        "RFC 5545 subset: DAILY / WEEKLY / MONTHLY"
+                      )
+                    : t(
+                        "cron.cronFormat",
+                        "Format: min hour day month weekday"
+                      )}
                 </p>
               </div>
             )}
@@ -556,7 +578,9 @@ export default function CronCreateModal({
               onClick={onSubmit}
               disabled={
                 !form.name.trim() ||
-                (form.scheduleMode === "cron" && !form.expression.trim()) ||
+                ((form.scheduleMode === "cron" ||
+                  form.scheduleMode === "rrule") &&
+                  !form.expression.trim()) ||
                 submitting
               }
               className="px-4 py-2 text-sm bg-blue-600 hover:bg-blue-700 text-white rounded-lg disabled:opacity-50 disabled:cursor-not-allowed"

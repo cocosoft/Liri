@@ -183,6 +183,7 @@ export default {
           `  - Every:      "every 30m"           (每30分钟)\n` +
           `                "every 2 hours"       (每2小时)\n` +
           `  - At:         "at 14:00"            (每天14:00)\n` +
+          `  - RRULE:      "RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR;BYHOUR=9;BYMINUTE=0" (RFC 5545 子集)\n` +
           `  - 别名:       "@daily" "@hourly" "@weekly" "@monthly"\n\n` +
           `选项:\n` +
           `  --silent      静默执行（完成后不发送通知）`,
@@ -206,11 +207,15 @@ export default {
     try {
       const store = await getStore();
       const service = new CronService(store);
+      const isRRule =
+        /^RRULE:/i.test(scheduleExpr) || /^FREQ=/i.test(scheduleExpr);
       const job = await service.create({
         name,
         prompt,
         silent,
-        expression: scheduleExpr,
+        ...(isRRule
+          ? { scheduleMode: 'rrule', rrule: scheduleExpr }
+          : { expression: scheduleExpr }),
         deliver: 'local',
       });
       return {
@@ -229,7 +234,7 @@ export default {
         type: 'text',
         message:
           `创建失败: ${error instanceof Error ? error.message : String(error)}\n\n` +
-          `调度表达式支持: "0 8 * * *" / "every 30m" / "at 14:00" / @daily`,
+          `调度表达式支持: "0 8 * * *" / "every 30m" / "at 14:00" / "RRULE:FREQ=DAILY;BYHOUR=8;BYMINUTE=0" / @daily`,
       };
     }
   },

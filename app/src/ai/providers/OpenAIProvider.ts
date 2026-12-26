@@ -59,7 +59,8 @@ import { ALL_MODEL_CONFIGS, getModelsByProvider } from '../models/ModelConfigs';
 import { BaseAIProvider, type BaseProviderOptions } from './BaseAIProvider';
 import {
   prepareToolResultImagesForRequest,
-  hasToolResultImages,
+  hasProviderVisibleImages,
+  stripMultimodalImagesForRetry,
 } from '../toolResultImages';
 import { isImageInputRejection } from './imageRejection';
 // P3-2（2026-11-17）：流式 tool_calls 累积 / 失败分类分别外移（行为逐字不变）
@@ -266,9 +267,16 @@ export class OpenAIProvider extends BaseAIProvider {
       // 强制 offload 全部工具结果图片后单次重试（对标 DSH compaction-image-offload）。
       for (let imageAttempt = 0; imageAttempt < 2; imageAttempt++) {
         const forceOffloadAll = imageAttempt === 1;
+        const attemptMessages = forceOffloadAll
+          ? stripMultimodalImagesForRetry(messages, {
+              protocol: 'openai',
+              model,
+              onImageOffload: options?.onImageOffload,
+            })
+          : messages;
         // T-11 Phase B1（OpenAI 兼容）：工具结果图片按能力门转为后续 user 附图消息
         const preparedMessages = await prepareToolResultImagesForRequest(
-          messages,
+          attemptMessages,
           model,
           {
             protocol: 'openai',
@@ -305,7 +313,7 @@ export class OpenAIProvider extends BaseAIProvider {
           const errorBody = await response.text();
           if (
             imageAttempt === 0 &&
-            hasToolResultImages(messages) &&
+            hasProviderVisibleImages(messages) &&
             isImageInputRejection(response.status, errorBody)
           ) {
             logger.warn('OpenAIProvider: provider 拒绝图片输入，offload 工具结果图片后重试一次', {
@@ -395,9 +403,16 @@ export class OpenAIProvider extends BaseAIProvider {
     let imageOffloadRetried = false;
     for (let attempt = 0; attempt < MAX_STREAM_ATTEMPTS; attempt++) {
       // T-11 Phase B1（OpenAI 兼容）：工具结果图片按能力门转为后续 user 附图消息；
-      // Phase 11：provider 拒绝图片后再次构建时强制 offload 全部工具结果图片。
+      // Phase 11/14：provider 拒绝图片后再次构建时强制 offload 全部输入图片（工具结果 + 用户附图）。
+      const attemptMessages = imageOffloadRetried
+        ? stripMultimodalImagesForRetry(messages, {
+            protocol: 'openai',
+            model,
+            onImageOffload: options?.onImageOffload,
+          })
+        : messages;
       const preparedMessages = await prepareToolResultImagesForRequest(
-        messages,
+        attemptMessages,
         model,
         {
           protocol: 'openai',
@@ -454,7 +469,7 @@ export class OpenAIProvider extends BaseAIProvider {
           const errorBody = await response.text();
           if (
             !imageOffloadRetried &&
-            hasToolResultImages(messages) &&
+            hasProviderVisibleImages(messages) &&
             isImageInputRejection(response.status, errorBody)
           ) {
             imageOffloadRetried = true;

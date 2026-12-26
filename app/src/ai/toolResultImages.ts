@@ -102,6 +102,79 @@ export function hasToolResultImages(messages: ChatMessage[]): boolean {
   return messages.some((m) => (m.toolResultImages?.length ?? 0) > 0);
 }
 
+/** 请求中是否包含用户手工附图（multimodal image_url 块） */
+export function hasMultimodalImages(messages: ChatMessage[]): boolean {
+  return messages.some(
+    (m) =>
+      Array.isArray(m.multimodal) &&
+      m.multimodal.some((part) => part.type === 'image_url')
+  );
+}
+
+/** 请求中是否存在任何 provider 可见图片（工具结果图片或用户附图） */
+export function hasProviderVisibleImages(messages: ChatMessage[]): boolean {
+  return hasToolResultImages(messages) || hasMultimodalImages(messages);
+}
+
+/**
+ * 2026-12-26（Phase 14）：provider 拒绝图片后的单次重试前，剥离用户 multimodal 图片块。
+ * 保留 text 块；若消息只有图片则删除 multimodal 并回落 content 文本 + 可见占位提示。
+ */
+export function stripMultimodalImagesForRetry(
+  messages: ChatMessage[],
+  options: {
+    protocol?: string;
+    model?: string;
+    onImageOffload?: (decision: ToolResultImageOffloadDecision) => void;
+  }
+): ChatMessage[] {
+  let stripped = 0;
+  const out = messages.map((message) => {
+    const parts = message.multimodal;
+    if (!Array.isArray(parts) || parts.length === 0) return message;
+    const images = parts.filter((part) => part.type === 'image_url');
+    if (images.length === 0) return message;
+    stripped += images.length;
+    const textParts = parts.filter((part) => part.type !== 'image_url');
+    const placeholder =
+      `\n[图片未随请求发送（当前模型/协议拒绝图片输入）：已省略 ${images.length} 张图片；` +
+      `可用 image_analysis(inputPath, action="vision") 查看或重新上传]`;
+    if (textParts.length === 0) {
+      const rest: ChatMessage = { ...message };
+      delete rest.multimodal;
+      return {
+        ...rest,
+        content: `${message.content ?? ''}${placeholder}`,
+      };
+    }
+    const placeholderPart: ContentPart = {
+      type: 'text',
+      text: placeholder.trim(),
+    };
+    return {
+      ...message,
+      multimodal: [...textParts, placeholderPart],
+    };
+  });
+  if (stripped > 0) {
+    options.onImageOffload?.({
+      protocol: options.protocol ?? 'anthropic',
+      resolvedModel: options.model,
+      attached: 0,
+      omitted: Array.from({ length: stripped }, () => ({
+        path: 'inline-image',
+        reason: 'provider_rejected',
+      })),
+    });
+    logger.warn('image_input:provider_rejected_offload', {
+      modelId: options.model,
+      protocol: options.protocol ?? 'anthropic',
+      stripped,
+    });
+  }
+  return out;
+}
+
 interface ImageBudget {
   count: number;
   totalBytes: number;

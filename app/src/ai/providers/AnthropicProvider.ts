@@ -37,7 +37,8 @@ import {
 } from './streamToolCalls';
 import {
   prepareToolResultImagesForRequest,
-  hasToolResultImages,
+  hasProviderVisibleImages,
+  stripMultimodalImagesForRetry,
 } from '../toolResultImages';
 import {
   isImageInputRejection,
@@ -151,14 +152,22 @@ export class AnthropicProvider extends BaseAIProvider {
       // 2026-12-26（Phase 11）：provider 拒绝图片输入时强制 offload 工具结果图片后单次重试。
       let lastError: unknown;
       for (let imageAttempt = 0; imageAttempt < 2; imageAttempt++) {
+        const forceOffloadAll = imageAttempt === 1;
+        const attemptMessages = forceOffloadAll
+          ? stripMultimodalImagesForRetry(messages, {
+              protocol: 'anthropic',
+              model,
+              onImageOffload: options?.onImageOffload,
+            })
+          : messages;
         // T-11 Phase B1：工具结果图片按能力门转图片块（不支持/无图片 ⇒ 原样/文本回落）
         const preparedMessages = await prepareToolResultImagesForRequest(
-          messages,
+          attemptMessages,
           model,
           {
             protocol: 'anthropic',
             onImageOffload: options?.onImageOffload,
-            forceOffloadAll: imageAttempt === 1,
+            forceOffloadAll,
           }
         );
         try {
@@ -168,7 +177,7 @@ export class AnthropicProvider extends BaseAIProvider {
         } catch (err) {
           if (
             imageAttempt === 0 &&
-            hasToolResultImages(messages) &&
+            hasProviderVisibleImages(messages) &&
             isImageRejectionError(err)
           ) {
             logger.warn('AnthropicProvider: provider 拒绝图片输入，offload 工具结果图片后重试一次', {
@@ -220,14 +229,22 @@ export class AnthropicProvider extends BaseAIProvider {
       let response: Response | undefined;
       for (let imageAttempt = 0; imageAttempt < 2; imageAttempt++) {
         // T-11 Phase B1：工具结果图片按能力门转图片块（不支持/无图片 ⇒ 原样/文本回落）；
-        // Phase 11：provider 拒绝图片输入后强制 offload 并重试一次。
+        // Phase 11/14：provider 拒绝图片输入后强制 offload 全部输入图片并重试一次。
+        const forceOffloadAll = imageAttempt === 1;
+        const attemptMessages = forceOffloadAll
+          ? stripMultimodalImagesForRetry(messages, {
+              protocol: 'anthropic',
+              model,
+              onImageOffload: options?.onImageOffload,
+            })
+          : messages;
         const preparedMessages = await prepareToolResultImagesForRequest(
-          messages,
+          attemptMessages,
           model,
           {
             protocol: 'anthropic',
             onImageOffload: options?.onImageOffload,
-            forceOffloadAll: imageAttempt === 1,
+            forceOffloadAll,
           }
         );
         const { systemPrompt } =
@@ -266,7 +283,7 @@ export class AnthropicProvider extends BaseAIProvider {
           const errorBody = await attemptResponse.text();
           if (
             imageAttempt === 0 &&
-            hasToolResultImages(messages) &&
+            hasProviderVisibleImages(messages) &&
             isImageInputRejection(attemptResponse.status, errorBody)
           ) {
             logger.warn('AnthropicProvider.stream: provider 拒绝图片输入，offload 工具结果图片后重试一次', {

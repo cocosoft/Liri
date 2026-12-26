@@ -207,7 +207,6 @@ export class CronCreateTool {
         const prompt = (input.prompt as string).trim();
         const scheduleMode = (input.schedule_mode as string) || 'cron';
         const silent = (input.silent as boolean) ?? false;
-        const description = (input.description as string)?.trim() || prompt;
 
         // P2-10: Cron 防注入扫描 — 创建时即拦截恶意 prompt
         try {

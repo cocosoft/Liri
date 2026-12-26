@@ -54,13 +54,7 @@ export interface ExecutionRecord {
 }
 
 export type ScheduleMode =
-  | "cron"
-  | "every"
-  | "at"
-  | "daily"
-  | "weekly"
-  | "monthly"
-  | "rrule";
+  "cron" | "every" | "at" | "daily" | "weekly" | "monthly" | "rrule";
 
 export interface CronTask {
   id: string;
@@ -100,4 +94,6 @@ export interface CronTask {
       };
   updatedAt?: number;
   pausedReason?: string;
+  /** 后端生命周期状态（scheduled/paused/running/completed/failed） */
+  state?: string;
 }

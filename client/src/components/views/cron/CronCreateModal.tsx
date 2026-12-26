@@ -9,7 +9,7 @@ import { useTranslation } from "react-i18next";
 import type { ScheduleMode } from "../../../types";
 import { cronTemplates } from "../../../config/cronTemplates";
 import type { AgentStrategyOption } from "../agentAdvanced/agentAdvancedSelectors";
-import type { CronFormState } from "./cronForm";
+import { getRecentCronTimezones, type CronFormState } from "./cronForm";
 
 interface Props {
   form: CronFormState;
@@ -454,17 +454,20 @@ export default function CronCreateModal({
                   className="w-full px-3 py-2 text-sm bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg text-gray-900 dark:text-gray-100"
                 />
                 <datalist id="cron-timezone-options">
-                  {[
-                    "UTC",
-                    "Asia/Shanghai",
-                    "Asia/Tokyo",
-                    "Asia/Singapore",
-                    "Europe/London",
-                    "Europe/Berlin",
-                    "America/New_York",
-                    "America/Los_Angeles",
-                    "Australia/Sydney",
-                  ].map((zone) => (
+                  {Array.from(
+                    new Set([
+                      ...getRecentCronTimezones(),
+                      "UTC",
+                      "Asia/Shanghai",
+                      "Asia/Tokyo",
+                      "Asia/Singapore",
+                      "Europe/London",
+                      "Europe/Berlin",
+                      "America/New_York",
+                      "America/Los_Angeles",
+                      "Australia/Sydney",
+                    ]),
+                  ).map((zone) => (
                     <option key={zone} value={zone} />
                   ))}
                 </datalist>
@@ -504,6 +507,24 @@ export default function CronCreateModal({
                       }))
                     }
                     placeholder={t("cron.targetSessionPlaceholder", "会话 ID")}
+                    className="mt-2 w-full px-3 py-2 text-sm bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg text-gray-900 dark:text-gray-100"
+                  />
+                )}
+                {form.target !== "session" && (
+                  <input
+                    type="text"
+                    aria-label={t("cron.targetWorkspaceLabel", "目标工作区")}
+                    value={form.targetWorkspacePath}
+                    onChange={(e) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        targetWorkspacePath: e.target.value,
+                      }))
+                    }
+                    placeholder={t(
+                      "cron.targetWorkspacePlaceholder",
+                      "工作区路径（可选）",
+                    )}
                     className="mt-2 w-full px-3 py-2 text-sm bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg text-gray-900 dark:text-gray-100"
                   />
                 )}

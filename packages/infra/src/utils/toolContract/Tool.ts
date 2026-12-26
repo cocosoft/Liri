@@ -390,6 +390,11 @@ export interface ToolUseContext {
   /** 会话 ID，用于关联到具体的聊天会话 */
   sessionId?: string;
   /**
+   * Phase 1.2：把当前会话工作目录切到指定已存在目录（由执行链路注入，
+   * 工具不直接读写会话存储；失败返回 false）。
+   */
+  updateSessionWorkspace?: (workspacePath: string) => Promise<boolean>;
+  /**
    * PTC（2026-12-25）：**本轮模型可见工具名**（wire-safe 名，来自本轮最终
    * `toolDefinitions`；重放时来自落盘快照）。`code_run` 用它冻结 pinned 快照，
    * 拒绝暴露本轮不可见的工具。

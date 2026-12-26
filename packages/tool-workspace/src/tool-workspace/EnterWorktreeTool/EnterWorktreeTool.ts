@@ -178,13 +178,38 @@ export class EnterWorktreeTool extends BaseTool<
       );
 
       if (result.success) {
+        const worktreePath = (result.data as Record<string, unknown>)
+          ?.worktree_path as string;
+        const branch = (result.data as Record<string, unknown>)?.branch as string;
+        // Phase 1.2：创建成功后切换当前会话工作目录（由执行链路注入回调）。
+        if (typeof context.updateSessionWorkspace === 'function') {
+          const switched = await context.updateSessionWorkspace(worktreePath);
+          if (!switched) {
+            const failedMessage = `Worktree 已创建在 ${worktreePath}，但切换会话工作目录失败`;
+            return createToolResult(
+              {
+                success: false,
+                message: failedMessage,
+                worktree_path: worktreePath,
+                branch,
+              },
+              {
+                newMessages: [
+                  {
+                    role: 'system',
+                    content: failedMessage,
+                  },
+                ],
+              }
+            );
+          }
+        }
         return createToolResult(
           {
             success: true,
             message: result.message || 'Worktree created',
-            worktree_path: (result.data as Record<string, unknown>)
-              ?.worktree_path as string,
-            branch: (result.data as Record<string, unknown>)?.branch as string,
+            worktree_path: worktreePath,
+            branch,
           },
           {
             newMessages: [

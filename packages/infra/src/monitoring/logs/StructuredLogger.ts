@@ -11,6 +11,7 @@ import {
   MODULE_LOG_MEMORY,
   appendLogEntry,
   clearLogMemory,
+  getCurrentLogTenantId,
   getLogMemoryCount,
   type StructuredLogEntry,
   type LogSource,
@@ -82,18 +83,19 @@ export class StructuredLogger extends Logger {
         ? { name: error.name, message: error.message, stack: error.stack }
         : undefined,
       source: source || this.logSource,
+      tenantId: getCurrentLogTenantId(),
     };
 
-    // 统一写入内存一次（通过 writeToOutputs 复用父类输出管线，避免重复）
-    appendLogEntry(entry);
+    // 2026-12-26：先对象级脱敏，再统一写入内存/输出，避免内存与查询接口泄露原文。
+    const safeEntry = logRedact.redactJsonValue(entry);
+    appendLogEntry(safeEntry);
 
     if (this.jsonOutput) {
-      // 2026-12-26（根因修复）：在对象层脱敏后序列化，保证 JSON 合法
+      // 在对象层脱敏后序列化，保证 JSON 合法
       //（此前对整行 JSON 做正则会破坏数值/引号 ⇒ 79 行日志不可解析）。
-      const safeEntry = logRedact.redactJsonValue(entry);
       this.writeToOutputs(JSON.stringify(safeEntry), level);
     } else {
-      const sanitized = logRedact.redact(message);
+      const sanitized = logRedact.redact(safeEntry.message);
       this.writeToOutputs(sanitized, level);
     }
   }

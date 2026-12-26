@@ -5,6 +5,10 @@
 
 import { LogLevel, type LogSource, type StructuredLogEntry } from './types.js';
 import { createHash } from 'crypto';
+import {
+  getRequestPrincipal,
+  isLocalPrincipal,
+} from '@openliri/kernel/identity/requestScope.js';
 
 export type { LogSource, StructuredLogEntry };
 
@@ -16,13 +20,24 @@ export const MAX_MEMORY_ENTRIES = 1000;
 const dedupSet = new Set<string>();
 const MAX_DEDUP_SIZE = 2000;
 
-/** 生成日志条目的去重 ID */
-function buildLogEntryId(entry: StructuredLogEntry): string {
+/**
+ * 当前请求身份对应的日志租户归属。
+ * 本地身份 / 后台任务 / 无作用域 ⇒ undefined（桌面端不写租户字段）。
+ */
+export function getCurrentLogTenantId(): string | undefined {
+  const principal = getRequestPrincipal();
+  return isLocalPrincipal(principal) ? undefined : principal.tenantId;
+}
+
+/** 生成日志条目的稳定去重/查询 ID（跨请求一致） */
+export function getLogEntryId(entry: StructuredLogEntry): string {
   const traceId = entry.traceId ?? '';
   const spanId = entry.spanId ?? '';
   const msg = entry.message;
   return createHash('sha256')
-    .update(`${traceId}:${spanId}:${entry.timestamp}:${msg}`)
+    .update(
+      `${entry.tenantId ?? ''}:${traceId}:${spanId}:${entry.timestamp}:${msg}`
+    )
     .digest('hex')
     .substring(0, 16);
 }
@@ -31,8 +46,15 @@ function buildLogEntryId(entry: StructuredLogEntry): string {
  * 添加日志条目到内存存储（带去重）
  */
 export function appendLogEntry(entry: StructuredLogEntry): void {
+  // 兜底：调用方未显式携带 tenantId 时，从当前请求作用域补齐（非本地身份）。
+  const tenantId = entry.tenantId ?? getCurrentLogTenantId();
+  const scopedEntry =
+    entry.tenantId === undefined && tenantId !== undefined
+      ? { ...entry, tenantId }
+      : entry;
+
   // P2-2.10: 去重 — 同一 trace/span/timestamp/message 的日志只保留一条
-  const entryId = buildLogEntryId(entry);
+  const entryId = getLogEntryId(scopedEntry);
   if (dedupSet.has(entryId)) {
     return;
   }
@@ -42,11 +64,11 @@ export function appendLogEntry(entry: StructuredLogEntry): void {
   if (dedupSet.size > MAX_DEDUP_SIZE) {
     const oldest = MODULE_LOG_MEMORY[0];
     if (oldest) {
-      dedupSet.delete(buildLogEntryId(oldest));
+      dedupSet.delete(getLogEntryId(oldest));
     }
   }
 
-  MODULE_LOG_MEMORY.push(entry);
+  MODULE_LOG_MEMORY.push(scopedEntry);
   if (MODULE_LOG_MEMORY.length > MAX_MEMORY_ENTRIES) {
     MODULE_LOG_MEMORY.shift();
   }

@@ -261,14 +261,6 @@ function ToolRowImpl({
             {t("common.copy")}
           </button>
         )}
-        {isFailed && (
-          <button
-            className="px-1.5 py-0.5 rounded text-[10px] text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-colors"
-            title={t("chatInspector.retryToolCall")}
-          >
-            {t("common.retry")}
-          </button>
-        )}
       </div>
     </div>
   );
@@ -278,17 +270,19 @@ const ToolRow = React.memo(ToolRowImpl);
 function LogRowImpl({
   event,
   isStreaming,
+  expanded,
+  onToggleExpanded,
 }: {
   event: LogEvent;
   isStreaming: boolean;
+  expanded: boolean;
+  onToggleExpanded: () => void;
 }) {
   const { t } = useTranslation();
   const isSystem = event.kind === "system";
   // P1-C（2026-08-26）：thinking/text 默认折叠为标题行，点击展开全文；
   // text（AI 回复）用 💬 图标 + 加粗标题作语义锚点（P0-B）
   const isCollapsible = event.kind === "thinking" || event.kind === "text";
-  // Hook 必须在任何提前 return 之前无条件调用（react-hooks/rules-of-hooks）
-  const [expanded, setExpanded] = useState(!isCollapsible);
   if (event.kind === "tool" && event.record) {
     return <ToolRow event={event} isStreaming={isStreaming} />;
   }
@@ -297,7 +291,7 @@ function LogRowImpl({
     <div className="py-1.5 px-3">
       <button
         type="button"
-        onClick={isCollapsible ? () => setExpanded((v) => !v) : undefined}
+        onClick={isCollapsible ? onToggleExpanded : undefined}
         className={`w-full text-left flex items-start gap-1.5 text-xs ${
           isCollapsible
             ? "cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/40 rounded px-1 -mx-1"
@@ -432,6 +426,18 @@ function LogTab() {
   );
 
   const [view, setView] = useState<LogView>("all");
+  // 展开态提升到列表层，避免虚拟行滚出 overscan 卸载后丢失
+  const [expandedLogKeys, setExpandedLogKeys] = useState<Set<string>>(
+    new Set(),
+  );
+  const toggleLogExpanded = useCallback((key: string) => {
+    setExpandedLogKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }, []);
   // P1-E：视图模式（分组默认 / 平铺兜底）
   const [viewMode, setViewMode] = useState<LogViewMode>("group");
   // P1-D：折叠的 Turn 集合（按 turn 序号），turn 头可一键折叠整个 turn
@@ -714,7 +720,17 @@ function LogTab() {
                       {t("chatInspector.ungroupedEvents")}
                     </div>
                   ) : (
-                    <LogRow event={row.event} isStreaming={isStreaming} />
+                    <LogRow
+                      event={row.event}
+                      isStreaming={isStreaming}
+                      expanded={
+                        row.event.kind === "thinking" ||
+                        row.event.kind === "text"
+                          ? expandedLogKeys.has(row.event.key)
+                          : true
+                      }
+                      onToggleExpanded={() => toggleLogExpanded(row.event.key)}
+                    />
                   )}
                 </div>
               );

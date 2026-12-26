@@ -44,7 +44,13 @@ const ADMIN_READ_METHODS: ReadonlySet<string> = new Set(['GET']);
  * `/v1/permissions/rules` 与 `/metrics` 是设置页/看板的既有读入口（登录用户可见），
  * 一并收窄会改变既有行为；本条目只覆盖真正泄露策略面的 RBAC 快照。
  */
-const ADMIN_READ_PATHS = ['/v1/permissions/rbac'] as const;
+const ADMIN_READ_PATHS = [
+  '/v1/permissions/rbac',
+  // 2026-12-26：进程日志含全模块/错误堆栈，查询与导出纳入管理面。
+  '/v1/monitor/logs',
+  // 2026-12-26：Agent 循环运行日志（run-logs）同样纳入管理面只读诊断。
+  '/v1/monitor/run-logs',
+] as const;
 
 /**
  * 段边界前缀（**不带**尾斜杠；同时匹配自身与其子路径）。
@@ -65,6 +71,8 @@ const ADMIN_WRITE_PREFIXES = [
   '/v1/skills',
   '/v1/system/shutdown',
   '/v1/tenants',
+  // 2026-12-26：日志导出同样属于管理面（POST /v1/monitor/logs/export）。
+  '/v1/monitor/logs',
 ] as const;
 
 /** 插件市场前缀（**带**尾斜杠 ⇒ 本身已是段边界） */

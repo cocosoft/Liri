@@ -81,7 +81,8 @@ export interface StateMachineEntry {
       | 'startup-reset'
       | 'startup-rescan'
       | 'cas-requeue'
-      | 'heartbeat-rescan';
+      | 'heartbeat-rescan'
+      | 'derive-on-read';
     /** 证据锚点：`文件#函数/类` */
     evidence: string;
   };
@@ -320,7 +321,8 @@ export const STATE_MACHINES: readonly StateMachineEntry[] = [
     persistence: 'sqlite',
     terminalStates: ['completed', 'deleted'],
     reconcile: {
-      strategy: 'none',
+      // 状态不独立落盘，按 column_id / deleted_at 读时派生 ⇒ 无需启动回写
+      strategy: 'derive-on-read',
       evidence:
         'packages/tool-task/src/tool-task/KanbanTool/kanbanBoard.ts#deriveTeamTaskStatus',
     },

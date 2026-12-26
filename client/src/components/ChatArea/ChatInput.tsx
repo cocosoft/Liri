@@ -277,9 +277,7 @@ function ChatInput({ fluid = false }: { fluid?: boolean }) {
     () => parseSessionReferencesFromText(input),
     [input],
   );
-  const sessionRefKey = parsedSessionRefs
-    .map((ref) => ref.sessionId)
-    .join(",");
+  const sessionRefKey = parsedSessionRefs.map((ref) => ref.sessionId).join(",");
   const [sessionRefInfo, setSessionRefInfo] = useState<
     Record<
       string,
@@ -1424,8 +1422,8 @@ function ChatInput({ fluid = false }: { fluid?: boolean }) {
                 </span>
                 {Array.from(
                   new Map(
-                    parsedSessionRefs.map((ref) => [ref.sessionId, ref])
-                  ).values()
+                    parsedSessionRefs.map((ref) => [ref.sessionId, ref]),
+                  ).values(),
                 ).map((ref) => {
                   const info = sessionRefInfo[ref.sessionId];
                   const canOpen = Boolean(info?.exists && !info.archived);
@@ -1436,10 +1434,16 @@ function ChatInput({ fluid = false }: { fluid?: boolean }) {
                         !info
                           ? ref.sessionId
                           : !info.exists
-                            ? `目标会话不存在：${ref.sessionId}`
+                            ? t("chat.sessionReferenceMissing", {
+                                id: ref.sessionId,
+                              })
                             : info.archived
-                              ? `目标会话已归档：${ref.sessionId}`
-                              : `打开会话：${info.label}`
+                              ? t("chat.sessionReferenceArchived", {
+                                  id: ref.sessionId,
+                                })
+                              : t("chat.sessionReferenceOpen", {
+                                  label: info.label,
+                                })
                       }
                       className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300"
                     >
@@ -1455,16 +1459,25 @@ function ChatInput({ fluid = false }: { fluid?: boolean }) {
                         className="inline-flex items-center gap-1 disabled:cursor-not-allowed disabled:opacity-70"
                       >
                         🔗 {info?.label ?? ref.label}
-                        {info && !info.exists ? "（不存在）" : ""}
-                        {info?.archived ? "（已归档）" : ""}
+                        {info && !info.exists
+                          ? t("chat.sessionReferenceMissingBadge")
+                          : ""}
+                        {info?.archived
+                          ? t("chat.sessionReferenceArchivedBadge")
+                          : ""}
                       </button>
                       <button
                         type="button"
-                        aria-label={`移除会话引用 ${ref.label}`}
-                        title="移除该引用"
+                        aria-label={t("chat.sessionReferenceRemoveAria", {
+                          label: ref.label,
+                        })}
+                        title={t("chat.sessionReferenceRemoveTitle")}
                         onClick={() => {
                           setInput(
-                            removeSessionReferenceFromText(input, ref.sessionId),
+                            removeSessionReferenceFromText(
+                              input,
+                              ref.sessionId,
+                            ),
                           );
                         }}
                         className="ml-0.5 opacity-70 hover:opacity-100"

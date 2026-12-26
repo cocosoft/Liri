@@ -27,6 +27,7 @@ const readClient = (rel: string): string =>
 const pillSrc = readClient("../SecurityTierPill.tsx");
 const inputSrc = readClient("../ChatInput.tsx");
 const serviceSrc = readClient("../../../services/sessionService.ts");
+const flattenSrc = readClient("../../../services/sessionFlatten.ts");
 const typesSrc = readClient("../../../types/session.ts");
 
 describe("P0 默认安全三档：展示态反推", () => {
@@ -199,8 +200,9 @@ describe("P0 默认安全三档：接线", () => {
     expect(serviceSrc).toContain("updateSessionSecurityTier:");
     expect(serviceSrc).toContain("security_tier");
     expect(serviceSrc).toContain("security_preset");
-    expect(serviceSrc).toContain("sandboxPermissionLevel");
-    expect(serviceSrc).toContain("sessionType");
+    // 展平逻辑已拆至 sessionFlatten.ts（保持 sessionService 行数门禁）
+    expect(flattenSrc).toContain("sandboxPermissionLevel");
+    expect(flattenSrc).toContain("sessionType");
     expect(typesSrc).toContain("SecurityTierPreset");
     expect(typesSrc).toContain("SessionSandboxPermissionLevel");
     expect(typesSrc).toContain(

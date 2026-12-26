@@ -3,7 +3,7 @@
  *
  * 直接 spawn 当前 Bun 运行时执行 wrapper（绕过平台沙箱，专注协议正确性）。
  */
-import { afterEach, describe, expect, it } from 'bun:test';
+import { afterEach, describe, expect, it, setDefaultTimeout } from 'bun:test';
 import { spawn } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
@@ -16,6 +16,9 @@ import {
 import { CodeRunnerBridge } from '@openliri/tool-code/CodeRunner/RuntimeBridge';
 
 const dirs: string[] = [];
+
+// 真实子进程 + Windows 启动开销：默认 5s 小于 runRpcChildProcess 的 10s 超时
+setDefaultTimeout(20000);
 
 afterEach(async () => {
   for (const dir of dirs.splice(0)) {

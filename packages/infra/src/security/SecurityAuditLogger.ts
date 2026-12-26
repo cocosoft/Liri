@@ -89,6 +89,12 @@ export interface AuditLogFilter {
   riskLevel?: string;
   /** 按决策类型过滤 */
   decision?: SecurityAuditEvent['decision'];
+  /** 关键字搜索（命令/结果/决策/风险/规则/会话） */
+  search?: string;
+  /** 分页偏移 */
+  offset?: number;
+  /** 排序（默认 asc 保持既有调用口径） */
+  order?: 'asc' | 'desc';
   /** 最大返回条数 */
   limit?: number;
 }
@@ -320,6 +326,7 @@ export function queryAuditLogs(
     const content = readFileSync(logPath, 'utf-8');
     const lines = content.trim().split('\n').filter(Boolean);
     const events: SecurityAuditEvent[] = [];
+    const searchLower = filter.search?.trim().toLowerCase();
 
     for (const line of lines) {
       try {
@@ -341,16 +348,50 @@ export function queryAuditLogs(
           if (filter.timeRange.end && ts > filter.timeRange.end.getTime())
             continue;
         }
+        if (searchLower) {
+          const haystack = [
+            parsed.command,
+            parsed.originalCommand,
+            parsed.truncatedResult,
+            parsed.sessionContext?.sessionId,
+            parsed.decision,
+            parsed.riskLevel,
+            parsed.behavior,
+            ...(parsed.matchedRules ?? []),
+          ]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase();
+          if (!haystack.includes(searchLower)) continue;
+        }
 
         events.push(parsed);
 
-        if (filter.limit && events.length >= filter.limit) break;
+        // 默认 asc + 无 offset 时保持既有早停行为，避免无谓整文件遍历
+        if (
+          filter.order !== 'desc' &&
+          filter.offset === undefined &&
+          filter.limit &&
+          events.length >= filter.limit
+        ) {
+          break;
+        }
       } catch (err) {
         // 单行解析失败跳过
       }
     }
 
-    return events;
+    let result = events;
+    if (filter.order === 'desc') result = [...result].reverse();
+    const offset = Math.max(0, filter.offset ?? 0);
+    if (offset > 0 || filter.limit !== undefined) {
+      const limit = filter.limit;
+      result =
+        limit !== undefined
+          ? result.slice(offset, offset + Math.max(0, limit))
+          : result.slice(offset);
+    }
+    return result;
   } catch (error) {
     void handleError(error, {
       module: 'security:audit',

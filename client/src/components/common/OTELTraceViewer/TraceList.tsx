@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useEffect, useRef } from "react";
 import { TraceCard } from "./TraceCard";
 import type { GroupedTrace, SanitizedSpan } from "./utils";
 
@@ -25,13 +25,29 @@ export const TraceList = memo(function TraceList({
   highlightedSpanId,
   onSpanClick,
 }: TraceListProps) {
+  const initializedRef = useRef(false);
+
+  // 首次拿到 Trace 时把前 N 条写入 expandedSet（之后完全由集合状态控制，
+  // 用户可正常收起默认展开项，也不会因为点击任意一条而把其余默认项收起）。
+  useEffect(() => {
+    if (traces.length === 0) {
+      initializedRef.current = false;
+      return;
+    }
+    if (!initializedRef.current) {
+      initializedRef.current = true;
+      if (expandedSet.size === 0) {
+        for (const trace of traces.slice(0, MAX_AUTO_EXPAND)) {
+          onToggleExpand(trace.traceId);
+        }
+      }
+    }
+  }, [traces, expandedSet.size, onToggleExpand]);
+
   return (
     <div className="space-y-0">
-      {traces.map((trace, idx) => {
-        /** Auto-expand first N traces if not in the set */
-        const isExplicit = expandedSet.has(trace.traceId);
-        const expanded =
-          isExplicit || (expandedSet.size === 0 && idx < MAX_AUTO_EXPAND);
+      {traces.map((trace) => {
+        const expanded = expandedSet.has(trace.traceId);
 
         return (
           <TraceCard

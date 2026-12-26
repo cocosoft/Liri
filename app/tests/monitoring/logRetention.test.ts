@@ -8,7 +8,10 @@
 
 import { describe, expect, it } from 'bun:test';
 
-import { selectRotatedLogsToDelete } from '@openliri/infra/monitoring/MonitoringService';
+import {
+  selectRotatedLogsOverBudget,
+  selectRotatedLogsToDelete,
+} from '@openliri/infra/monitoring/MonitoringService';
 
 const rotated = (iso: string): string => `app.log.${iso}`;
 
@@ -51,6 +54,37 @@ describe('selectRotatedLogsToDelete（日志保留上限）', () => {
     // 只有 1 个轮转文件 ⇒ keep=1 时无删除；keep=0（不限）也不删
     expect(selectRotatedLogsToDelete(names, 1)).toEqual([]);
     expect(selectRotatedLogsToDelete(names, 0)).toEqual([]);
+  });
+
+  it('不同源日志文件按各自配额独立保留', () => {
+    const names = [
+      'app.log.2026-10-24T09-46-01-530Z',
+      'app.log.2026-10-26T05-49-26-792Z',
+      'worker.log.2026-10-23T10-01-09-188Z',
+      'worker.log.2026-10-25T22-49-26-782Z',
+      'worker.log.2026-10-27T05-49-26-792Z',
+    ];
+    expect(selectRotatedLogsToDelete(names, 1)).toEqual([
+      'app.log.2026-10-24T09-46-01-530Z',
+      'worker.log.2026-10-23T10-01-09-188Z',
+      'worker.log.2026-10-25T22-49-26-782Z',
+    ]);
+  });
+
+  it('总容量预算：按最旧优先淘汰轮转文件，非轮转文件不参与', () => {
+    const entries = [
+      { name: 'app.log.2026-10-24T09-46-01-530Z', size: 60 },
+      { name: 'app.log.2026-10-25T22-49-26-782Z', size: 60 },
+      { name: 'worker.log.2026-10-26T05-49-26-792Z', size: 60 },
+      { name: 'app.log', size: 999 },
+    ];
+    // 总 180 > 130 ⇒ 删除最旧 1 个后 120 ≤ 130
+    expect(selectRotatedLogsOverBudget(entries, 130)).toEqual([
+      'app.log.2026-10-24T09-46-01-530Z',
+    ]);
+    // 预算充足/不限 ⇒ 不删
+    expect(selectRotatedLogsOverBudget(entries, 200)).toEqual([]);
+    expect(selectRotatedLogsOverBudget(entries, 0)).toEqual([]);
   });
 
   it('多个轮转文件时只针对轮转名（当前文件永远不在删除集里）', () => {

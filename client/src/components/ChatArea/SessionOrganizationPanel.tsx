@@ -121,6 +121,8 @@ export default function SessionOrganizationPanel({
   const [sideChatCreating, setSideChatCreating] = useState(false);
   const [sideChatError, setSideChatError] = useState<string | null>(null);
   const [exportingTelemetry, setExportingTelemetry] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const currentSession = useSessionStore
     .getState()
     .sessions.find((s) => s.id === sessionId);
@@ -133,6 +135,7 @@ export default function SessionOrganizationPanel({
     setSectionInput(currentSession?.section ?? "");
     setSectionRevision(currentSession?.metadataRevision ?? 0);
     setSectionError(null);
+    setLoadError(null);
     let cancelled = false;
     void (async () => {
       const [readOutcome, lineageOutcome, statsOutcome, outlineOutcome] =
@@ -179,22 +182,31 @@ export default function SessionOrganizationPanel({
           "warn",
         );
       }
+      const failed = [
+        readOutcome,
+        lineageOutcome,
+        statsOutcome,
+        outlineOutcome,
+      ].find((outcome) => outcome.status === "rejected");
+      if (failed && failed.status === "rejected") {
+        setLoadError(
+          failed.reason instanceof Error
+            ? failed.reason.message
+            : String(failed.reason),
+        );
+      }
     })();
     return () => {
       cancelled = true;
     };
-  }, [sessionId]);
+  }, [sessionId, reloadKey]);
 
   const handleSaveSection = async () => {
     setSectionSaving(true);
     setSectionError(null);
     try {
       const next = sectionInput.trim() || null;
-      await sessionService.updateSection(
-        sessionId,
-        next,
-        sectionRevision,
-      );
+      await sessionService.updateSection(sessionId, next, sectionRevision);
       setSectionInput(next ?? "");
       await useSessionStore.getState().loadSessions();
       const refreshed = useSessionStore
@@ -315,9 +327,7 @@ export default function SessionOrganizationPanel({
         {
           module: "ui:session-organization",
           action:
-            searchMode === "occurrences"
-              ? "searchOccurrences"
-              : "searchEvents",
+            searchMode === "occurrences" ? "searchOccurrences" : "searchEvents",
         },
         "warn",
       );
@@ -359,6 +369,18 @@ export default function SessionOrganizationPanel({
 
   return (
     <div className="mt-3 space-y-3 border-t border-gray-100 dark:border-gray-700 pt-3 text-xs">
+      {loadError && (
+        <div className="flex items-center justify-between gap-2 rounded border border-red-200 bg-red-50 px-2 py-1 text-[10px] text-red-600 dark:border-red-800 dark:bg-red-900/20 dark:text-red-400">
+          <span className="min-w-0 break-all">{loadError}</span>
+          <button
+            type="button"
+            onClick={() => setReloadKey((value) => value + 1)}
+            className="shrink-0 underline"
+          >
+            重试
+          </button>
+        </div>
+      )}
       <div>
         <div className="flex items-center justify-between mb-1">
           <span className="font-medium text-gray-700 dark:text-gray-300">
@@ -381,7 +403,9 @@ export default function SessionOrganizationPanel({
             {readState.hasUnread ? "（有未读）" : "（无未读）"}
           </div>
         ) : (
-          <div className="text-gray-400">加载中…</div>
+          <div className="text-gray-400">
+            {loadError ? "加载失败" : "加载中…"}
+          </div>
         )}
       </div>
 
@@ -433,9 +457,7 @@ export default function SessionOrganizationPanel({
           >
             {exportingTelemetry ? "导出中…" : "导出遥测"}
           </button>
-          <span className="text-[10px] text-gray-400">
-            默认脱敏 · 不含正文
-          </span>
+          <span className="text-[10px] text-gray-400">默认脱敏 · 不含正文</span>
         </div>
         {stats ? (
           <div className="space-y-0.5 text-gray-500 dark:text-gray-400">
@@ -477,7 +499,9 @@ export default function SessionOrganizationPanel({
             </div>
           </div>
         ) : (
-          <div className="text-gray-400">加载中…</div>
+          <div className="text-gray-400">
+            {loadError ? "加载失败" : "加载中…"}
+          </div>
         )}
       </div>
 
@@ -496,7 +520,10 @@ export default function SessionOrganizationPanel({
                   : ""}
               </div>
             )}
-            <div>祖先 {lineage.ancestors.length} 个 / 子会话 {lineage.children.length} 个</div>
+            <div>
+              祖先 {lineage.ancestors.length} 个 / 子会话{" "}
+              {lineage.children.length} 个
+            </div>
             {lineage.ancestors.map((item) => (
               <div key={`a-${item.id}`} className="truncate">
                 ↑ {item.title || item.id}
@@ -532,7 +559,9 @@ export default function SessionOrganizationPanel({
             </div>
           </div>
         ) : (
-          <div className="text-gray-400">加载中…</div>
+          <div className="text-gray-400">
+            {loadError ? "加载失败" : "加载中…"}
+          </div>
         )}
       </div>
 
@@ -550,7 +579,8 @@ export default function SessionOrganizationPanel({
                   className="text-[10px] text-gray-500 dark:text-gray-400 flex items-center gap-2"
                 >
                   <span>
-                    #{turn.turnIndex} {turn.status === "open" ? "进行中" : "已结算"}
+                    #{turn.turnIndex}{" "}
+                    {turn.status === "open" ? "进行中" : "已结算"}
                   </span>
                   {parts.length > 0 && <span>{parts.join(" · ")}</span>}
                 </div>
@@ -655,15 +685,15 @@ export default function SessionOrganizationPanel({
                     void handleJumpToMessage({
                       seq: occ.seq,
                       type:
-                        occ.role === "user"
-                          ? "user/message"
-                          : "assistant/text",
+                        occ.role === "user" ? "user/message" : "assistant/text",
                       messageId: occ.messageId,
                       snippet: occ.snippet,
                       score: 0,
                     })
                   }
-                  title={occ.messageId ? "点击跳转到对应消息" : "点击定位最近消息"}
+                  title={
+                    occ.messageId ? "点击跳转到对应消息" : "点击定位最近消息"
+                  }
                   className="w-full text-left p-1.5 rounded bg-gray-50 dark:bg-gray-700/40 hover:bg-blue-50 dark:hover:bg-blue-900/30"
                 >
                   <div className="text-[10px] text-gray-400">

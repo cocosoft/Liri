@@ -1,6 +1,9 @@
 import { appendFile } from 'fs/promises';
 import { logRedact } from './redact/LogRedact.js';
-import { appendLogEntry } from './LogMemory.js';
+import {
+  appendLogEntry,
+  getCurrentLogTenantId,
+} from './LogMemory.js';
 import { LogLevel, type StructuredLogEntry, type LogSource } from './types.js';
 import { logFilter } from './filter/LogFilter.js';
 
@@ -83,6 +86,8 @@ let globalMaxBufferSize = 1000;
 
 /** 按文件路径分组的异步写入缓冲区 */
 const fileWriteBuffers = new Map<string, string[]>();
+/** 按文件路径串行化 appendFile，避免并发 flush 交错乱序 */
+const fileWriteQueues = new Map<string, Promise<void>>();
 let flushTimer: ReturnType<typeof setInterval> | null = null;
 
 /**
@@ -128,47 +133,67 @@ function enqueueFileWrite(filePath: string, line: string): void {
 }
 
 /**
- * 刷新指定文件的缓冲区
+ * 刷新指定文件的缓冲区（按文件路径串行 appendFile，避免并发乱序）
  */
-async function flushFileBuffer(filePath: string): Promise<void> {
+function flushFileBuffer(filePath: string): Promise<void> {
   const buffer = fileWriteBuffers.get(filePath);
-  if (!buffer || buffer.length === 0) return;
+  if (!buffer || buffer.length === 0) {
+    return fileWriteQueues.get(filePath) ?? Promise.resolve();
+  }
 
   const lines = buffer.splice(0);
   fileWriteBuffers.delete(filePath);
 
-  const writeLines = (): Promise<void> =>
-    appendFile(filePath, lines.join('\n') + '\n', 'utf-8');
-
-  try {
-    await writeLines();
-  } catch (err) {
-    // appendFile 不会创建父目录 — 目录缺失时先创建再重试一次，避免日志静默丢失
+  const previous = fileWriteQueues.get(filePath) ?? Promise.resolve();
+  const writePromise = previous.catch(() => {}).then(async () => {
+    const writeLines = (): Promise<void> =>
+      appendFile(filePath, lines.join('\n') + '\n', 'utf-8');
     try {
-      const { dirname } = await import('path');
-      const { mkdir } = await import('fs/promises');
-      await mkdir(dirname(filePath), { recursive: true });
       await writeLines();
-    } catch (retryErr) {
-      // 文件写入失败时静默处理
-      // @ignore-catch: 日志写入失败不应影响主流程
-      console.warn('Logger file write failed', {
-        context: '文件写入失败时静默处理',
-        error: retryErr instanceof Error ? retryErr.message : String(retryErr),
-      });
+    } catch {
+      // appendFile 不会创建父目录 — 目录缺失时先创建再重试一次，避免日志静默丢失
+      try {
+        const { dirname } = await import('path');
+        const { mkdir } = await import('fs/promises');
+        await mkdir(dirname(filePath), { recursive: true });
+        await writeLines();
+      } catch (retryErr) {
+        // 文件写入失败时静默处理
+        // @ignore-catch: 日志写入失败不应影响主流程
+        console.warn('Logger file write failed', {
+          context: '文件写入失败时静默处理',
+          error: retryErr instanceof Error ? retryErr.message : String(retryErr),
+        });
+      }
     }
-  }
+  });
+  fileWriteQueues.set(filePath, writePromise);
+  void writePromise.finally(() => {
+    if (fileWriteQueues.get(filePath) === writePromise) {
+      fileWriteQueues.delete(filePath);
+    }
+  });
+  return writePromise;
+}
+
+/**
+ * 刷新指定文件并等待其串行写入完成（轮转前调用，避免 rename 竞态）
+ */
+export async function flushFile(filePath: string): Promise<void> {
+  await flushFileBuffer(filePath);
+  const pending = fileWriteQueues.get(filePath);
+  if (pending) await pending.catch(() => {});
 }
 
 /**
  * 刷新所有文件的缓冲区
  */
 async function flushAllBuffers(): Promise<void> {
-  const promises: Promise<void>[] = [];
-  for (const filePath of fileWriteBuffers.keys()) {
-    promises.push(flushFileBuffer(filePath));
+  for (const filePath of Array.from(fileWriteBuffers.keys())) {
+    void flushFileBuffer(filePath);
   }
-  await Promise.allSettled(promises);
+  const pending = Array.from(fileWriteQueues.values());
+  if (pending.length > 0) await Promise.allSettled(pending);
 }
 
 /**
@@ -306,10 +331,9 @@ export class Logger {
   private formatMessage(
     level: LogLevel,
     message: string,
-    meta?: unknown
+    meta: unknown,
+    timestamp: string
   ): string {
-    const timestamp = new Date().toISOString();
-
     if (this.format === 'json') {
       const entry: Record<string, unknown> = {
         timestamp,
@@ -336,31 +360,61 @@ export class Logger {
     // LogFilter 子系统过滤
     if (!logFilter.shouldInclude(this.module, level, message)) return;
 
-    const formatted = this.formatMessage(level, message, meta);
-    const sanitized = logRedact.redact(formatted);
+    const timestamp = new Date().toISOString();
+    const metaObj =
+      meta !== undefined && typeof meta === 'object' && meta !== null
+        ? (meta as Record<string, unknown>)
+        : undefined;
+    const traceId =
+      typeof metaObj?.traceId === 'string' ? metaObj.traceId : undefined;
+    const spanId =
+      typeof metaObj?.spanId === 'string' ? metaObj.spanId : undefined;
 
     // 将日志条目写入内存，供日志查询接口使用
     const logEntry: StructuredLogEntry = {
-      timestamp: new Date().toISOString(),
+      timestamp,
       level,
       module: this.module,
       message,
+      ...(traceId ? { traceId } : {}),
+      ...(spanId ? { spanId } : {}),
       data:
         meta !== undefined
           ? typeof meta === 'object'
             ? (meta as Record<string, unknown>)
-            : { meta }
+            : // 原始值 meta 直接透传（utils/log.test 契约：parsed.meta === 'world'）；
+              // 写入前仍会经 redactJsonValue 处理，JSON 输出合法。
+              (meta as unknown as Record<string, unknown>)
           : undefined,
       source: this.logSource,
+      tenantId: getCurrentLogTenantId(),
     };
-    appendLogEntry(logEntry);
+    // 2026-12-26：脱敏前移到内存/handler/输出之前，避免原文经查询与导出泄露。
+    // 对象级脱敏保证 JSON 输出仍合法（不再对已序列化文本做正则替换）。
+    const safeEntry = logRedact.redactJsonValue(logEntry);
+    appendLogEntry(safeEntry);
 
+    const sanitized =
+      this.format === 'json'
+        ? JSON.stringify({
+            timestamp: safeEntry.timestamp,
+            level: safeEntry.level,
+            module: safeEntry.module,
+            message: safeEntry.message,
+            ...(safeEntry.data !== undefined ? { meta: safeEntry.data } : {}),
+            ...(safeEntry.tenantId ? { tenantId: safeEntry.tenantId } : {}),
+            ...(safeEntry.traceId ? { traceId: safeEntry.traceId } : {}),
+            ...(safeEntry.spanId ? { spanId: safeEntry.spanId } : {}),
+          })
+        : logRedact.redact(
+            this.formatMessage(level, message, meta, timestamp)
+          );
     this.writeToOutputs(sanitized, level);
 
     // 通知全局日志处理器（如 OTelLoggerAdapter）
     for (const handler of logHandlers) {
       try {
-        handler(logEntry);
+        handler(safeEntry);
       } catch (err) {
         // 处理器异常不中断主流程
 

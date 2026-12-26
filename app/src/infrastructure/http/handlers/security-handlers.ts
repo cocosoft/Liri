@@ -13,7 +13,10 @@ import { LOCAL_REQUEST_BASE_URL, LOCAL_SERVICE_HOST } from '@openliri/kernel';
 /** 解析可选日期参数（ISO 或 epoch ms），非法返回 undefined */
 function parseDateParam(value: string | null): Date | undefined {
   if (!value) return undefined;
-  const d = new Date(value);
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  const numeric = /^\d+$/.test(trimmed) ? Number(trimmed) : NaN;
+  const d = Number.isFinite(numeric) ? new Date(numeric) : new Date(trimmed);
   return Number.isNaN(d.getTime()) ? undefined : d;
 }
 
@@ -199,8 +202,29 @@ export async function handleQueryAuditLogs(
     );
     const sessionId = url.searchParams.get('sessionId') || undefined;
     const riskLevel = url.searchParams.get('riskLevel') || undefined;
+    const search = url.searchParams.get('search')?.trim() || undefined;
+    const order =
+      url.searchParams.get('order') === 'desc' ? 'desc' : ('asc' as const);
+    const pageFormat = url.searchParams.get('format') === 'page';
 
-    const decision = url.searchParams.get('decision') as
+    const decisionRaw = url.searchParams.get('decision');
+    const allowedDecisions = new Set([
+      'pending',
+      'approved',
+      'rejected',
+      'auto_allowed',
+      'auto_denied',
+      'timeout_denied',
+    ]);
+    if (decisionRaw && !allowedDecisions.has(decisionRaw)) {
+      sendApiError(res, {
+        status: 400,
+        code: 'invalid_request_error',
+        message: '无效的 decision',
+      });
+      return;
+    }
+    const decision = (decisionRaw || undefined) as
       | 'pending'
       | 'approved'
       | 'rejected'
@@ -208,18 +232,76 @@ export async function handleQueryAuditLogs(
       | 'auto_denied'
       | 'timeout_denied'
       | undefined;
-    const limitStr = url.searchParams.get('limit');
-    const limit = limitStr ? parseInt(limitStr, 10) : undefined;
 
-    const events = queryAuditLogs({
+    const limitRaw = url.searchParams.get('limit');
+    let limit: number | undefined;
+    if (limitRaw !== null && limitRaw !== '') {
+      if (!/^\d+$/.test(limitRaw) || Number(limitRaw) < 1) {
+        sendApiError(res, {
+          status: 400,
+          code: 'invalid_request_error',
+          message: 'limit 必须是正整数',
+        });
+        return;
+      }
+      limit = Math.min(Number(limitRaw), pageFormat ? 500 : 100000);
+    }
+    const offsetRaw = url.searchParams.get('offset');
+    let offset = 0;
+    if (offsetRaw !== null && offsetRaw !== '') {
+      if (!/^\d+$/.test(offsetRaw)) {
+        sendApiError(res, {
+          status: 400,
+          code: 'invalid_request_error',
+          message: 'offset 必须是非负整数',
+        });
+        return;
+      }
+      offset = Number(offsetRaw);
+    }
+
+    const from = parseDateParam(url.searchParams.get('from'));
+    const to = parseDateParam(url.searchParams.get('to'));
+    if (from && to && from.getTime() > to.getTime()) {
+      sendApiError(res, {
+        status: 400,
+        code: 'invalid_request_error',
+        message: 'from 不能晚于 to',
+      });
+      return;
+    }
+
+    const allEvents = queryAuditLogs({
       sessionId,
       riskLevel,
       decision,
-      limit,
+      search,
+      order,
+      ...(from || to
+        ? {
+            timeRange: {
+              start: from ?? new Date(0),
+              end: to ?? new Date(8640000000000000),
+            },
+          }
+        : {}),
     });
+    const total = allEvents.length;
+    const effectiveLimit = pageFormat ? (limit ?? 50) : limit;
+    const events =
+      offset > 0 || effectiveLimit !== undefined
+        ? allEvents.slice(
+            offset,
+            effectiveLimit !== undefined ? offset + effectiveLimit : undefined
+          )
+        : allEvents;
 
-    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify(events));
+    res.writeHead(200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Total-Count': String(total),
+    });
+    res.end(JSON.stringify(pageFormat ? { events, total } : events));
   } catch (error) {
     await handleError(error, {
       module: 'infra:handler:security',

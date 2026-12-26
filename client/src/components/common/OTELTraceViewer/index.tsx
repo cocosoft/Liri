@@ -20,7 +20,6 @@ import { TraceList } from "./TraceList";
 import { SpanDetailDrawer } from "./SpanDetailDrawer";
 import { Skeleton } from "./Skeleton";
 import { TraceEmpty, type EmptyReason } from "./TraceEmpty";
-import { DisconnectBanner } from "./DisconnectBanner";
 import type { SanitizedSpan, GroupedTrace, SortBy } from "./utils";
 import {
   sanitizeSpans,
@@ -67,7 +66,10 @@ function reducer(state: State, action: Action): State {
         traceMap: nextMap,
         allSpans: sanitized,
         subscriptionState: "active",
-        lastUpdateTime: new Date().toLocaleTimeString(),
+        lastUpdateTime:
+          action.spans.length > 0
+            ? new Date().toLocaleTimeString()
+            : state.lastUpdateTime,
         bufferSize: action.spans.length,
       };
     }
@@ -124,10 +126,8 @@ export function OTELTraceViewer({ compact }: OTELTraceViewerProps) {
 
   // Subscribe to SpanCollector
   useEffect(() => {
-    const initial = getSpanRecords();
-    if (initial.length > 0) {
-      dispatch({ type: "sync", spans: initial });
-    }
+    // 初始即使没有 Span 也同步一次，进入明确空态而不是永久骨架屏。
+    dispatch({ type: "sync", spans: getSpanRecords() });
 
     const unsub = subscribeSpanCollector(() => {
       if (paused) return;
@@ -337,7 +337,6 @@ export function OTELTraceViewer({ compact }: OTELTraceViewerProps) {
     return <Skeleton isDark={isDark} />;
   }
 
-  const isDisconnected = state.subscriptionState === "disconnected";
   const showEmpty =
     sortedTraces.length === 0 && state.subscriptionState === "active";
 
@@ -347,19 +346,6 @@ export function OTELTraceViewer({ compact }: OTELTraceViewerProps) {
       onKeyDown={handleKeyDown}
       tabIndex={-1}
     >
-      {/* Disconnect banner */}
-      {isDisconnected && (
-        <DisconnectBanner
-          lastUpdateTime={state.lastUpdateTime}
-          isDark={isDark}
-          onRetry={() => {
-            dispatch({ type: "reset" });
-            const spans = getSpanRecords();
-            if (spans.length > 0) dispatch({ type: "sync", spans });
-          }}
-        />
-      )}
-
       {/* Stats bar */}
       {state.allSpans.length > 0 && (
         <TraceStatsBar
@@ -390,6 +376,7 @@ export function OTELTraceViewer({ compact }: OTELTraceViewerProps) {
           onExport={handleExport}
           onTogglePause={() => setPaused((p) => !p)}
           paused={paused}
+          searchInputRef={searchInputRef}
         />
       )}
 
@@ -410,7 +397,11 @@ export function OTELTraceViewer({ compact }: OTELTraceViewerProps) {
 
       {/* Trace list */}
       {sortedTraces.length > 0 && (
-        <div ref={scrollRef}>
+        <div
+          ref={scrollRef}
+          className="overflow-y-auto"
+          style={{ maxHeight: "60vh" }}
+        >
           <TraceList
             traces={sortedTraces}
             expandedSet={expandedSet}

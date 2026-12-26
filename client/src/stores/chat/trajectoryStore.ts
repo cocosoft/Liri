@@ -40,6 +40,8 @@ import { createLogger } from "@/utils/logger";
 const logger = createLogger("trajectoryStore");
 
 let activeFollowHandle: SessionFollowHandle | null = null;
+/** 会话事件加载 generation：切换会话/重新加载会递增，用于丢弃过期响应与阻止旧会话订阅 */
+let trajectoryLoadSeq = 0;
 
 function stopActiveFollow(): void {
   activeFollowHandle?.unsubscribe();
@@ -165,7 +167,8 @@ export const useTrajectoryStore = create<TrajectoryState>((set, get) => ({
   playbackIndex: 0,
 
   loadEvents: async (sessionId: string) => {
-    if (get().loading) return;
+    // 2026-12-26：不再用全局 loading 拦截新会话请求；用 generation + sessionId 丢弃过期响应。
+    const requestSeq = ++trajectoryLoadSeq;
     // P2-6（2026-09-23）：**会话维度隔离** —— 切换会话时，会话作用域的 UI 状态必须失效：
     // 否则 `ChatInspector` 会用**新会话**的 `events` 去 `find(e.seq === selectedSeq)`，
     // 而两侧 seq 都从 1 起 ⇒ 极易命中 ⇒ 详情面板展示一个**与用户选择无关**的事件。
@@ -188,6 +191,9 @@ export const useTrajectoryStore = create<TrajectoryState>((set, get) => ({
         limit: 1000,
         recent: true,
       });
+      if (requestSeq !== trajectoryLoadSeq || get().sessionId !== sessionId) {
+        return;
+      }
       set({
         events: result.events,
         tailSeq: result.tailSeq,
@@ -213,6 +219,9 @@ export const useTrajectoryStore = create<TrajectoryState>((set, get) => ({
         result.tailSeq,
       );
     } catch (e) {
+      if (requestSeq !== trajectoryLoadSeq || get().sessionId !== sessionId) {
+        return;
+      }
       const msg = e instanceof Error ? e.message : String(e);
       logger.warn("loadEvents 失败", { sessionId, error: msg });
       // 失败时 events 清空 ⇒ 更早方向也无从可谈，一并归零（避免 UI 展示无效入口）
@@ -223,13 +232,18 @@ export const useTrajectoryStore = create<TrajectoryState>((set, get) => ({
   loadMore: async () => {
     const { sessionId, tailSeq, loading, hasMore } = get();
     if (!sessionId || loading || !hasMore) return;
+    const generation = trajectoryLoadSeq;
     set({ loading: true });
     try {
       const result = await trajectoryService.getEvents(sessionId, {
         fromSeq: tailSeq + 1,
         limit: 1000,
       });
+      if (generation !== trajectoryLoadSeq || get().sessionId !== sessionId) {
+        return;
+      }
       set((state) => {
+        if (state.sessionId !== sessionId) return state;
         // 双轨（P2）：流式期间 setLiveEvents 已追加的事件可能与 loadMore 返回重叠
         // （后端落盘与前端流式交错），按 seq 去重后再拼接——验收「loadMore 分页无重复」
         const seen = new Set(state.events.map((e) => e.seq));
@@ -244,6 +258,9 @@ export const useTrajectoryStore = create<TrajectoryState>((set, get) => ({
         };
       });
     } catch (e) {
+      if (generation !== trajectoryLoadSeq || get().sessionId !== sessionId) {
+        return;
+      }
       const msg = e instanceof Error ? e.message : String(e);
       logger.warn("loadMore 失败", { sessionId, error: msg });
       set({ loading: false, error: msg });
@@ -261,13 +278,18 @@ export const useTrajectoryStore = create<TrajectoryState>((set, get) => ({
     if (!sessionId || loading || !hasEarlier) return;
     const firstSeq = events[0]?.seq;
     if (firstSeq === undefined) return;
+    const generation = trajectoryLoadSeq;
     set({ loading: true });
     try {
       const result = await trajectoryService.getEvents(sessionId, {
         beforeSeq: firstSeq,
         limit: 1000,
       });
+      if (generation !== trajectoryLoadSeq || get().sessionId !== sessionId) {
+        return;
+      }
       set((state) => {
+        if (state.sessionId !== sessionId) return state;
         // 去重（与流式追加/并发分页交错安全），只保留本次真正新增的更早段
         const seen = new Set(state.events.map((e) => e.seq));
         const older = result.events.filter((e) => !seen.has(e.seq));
@@ -279,6 +301,9 @@ export const useTrajectoryStore = create<TrajectoryState>((set, get) => ({
         };
       });
     } catch (e) {
+      if (generation !== trajectoryLoadSeq || get().sessionId !== sessionId) {
+        return;
+      }
       const msg = e instanceof Error ? e.message : String(e);
       logger.warn("loadOlder 失败", { sessionId, error: msg });
       set({ loading: false, error: msg });
@@ -365,6 +390,7 @@ export const useTrajectoryStore = create<TrajectoryState>((set, get) => ({
     }),
 
   reset: () => {
+    trajectoryLoadSeq += 1;
     stopActiveFollow();
     set({
       sessionId: null,

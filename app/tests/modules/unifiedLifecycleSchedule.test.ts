@@ -75,9 +75,9 @@ function expectedOnDemandIds(): string[] {
 }
 
 describe('A4-4 定义层调度声明与统一查询', () => {
-  it('全部 70 个模块声明 schedule：23 CRITICAL / 47 DEFERRED / 25 ON_DEMAND', () => {
+  it('全部 69 个模块声明 schedule：23 CRITICAL / 46 DEFERRED / 24 ON_DEMAND', () => {
     const declaredIds = Object.keys(MODULE_DEFINITIONS);
-    expect(declaredIds.length).toBe(70);
+    expect(declaredIds.length).toBe(69);
     const critical = declaredIds.filter(
       (id) => declarationOf(id).priority === ModuleLoadPriority.CRITICAL
     );
@@ -94,7 +94,7 @@ describe('A4-4 定义层调度声明与统一查询', () => {
     }
     expect(expectedEssentialIds().length).toBe(23);
     expect(expectedDeferredBatchIds().length).toBe(22);
-    expect(expectedOnDemandIds().length).toBe(25);
+    expect(expectedOnDemandIds().length).toBe(24);
     // 关键成员哨兵
     expect(declarationOf('workflow')).toEqual({
       priority: ModuleLoadPriority.DEFERRED,
@@ -106,7 +106,7 @@ describe('A4-4 定义层调度声明与统一查询', () => {
     expect(() => assertUnifiedScheduleConsistency()).not.toThrow();
   });
 
-  it('描述符携带 schedule：全部 70 个模块，值与定义层投影一致且为拷贝', () => {
+  it('描述符携带 schedule：全部 69 个模块，值与定义层投影一致且为拷贝', () => {
     for (const id of Object.keys(MODULE_DEFINITIONS)) {
       const descriptor = fromModuleDefinition(MODULE_DEFINITIONS[id]!);
       expect(descriptor.schedule).toEqual(projectModuleSchedule(id));
@@ -115,7 +115,7 @@ describe('A4-4 定义层调度声明与统一查询', () => {
     }
   });
 
-  it('全量 70 模块：统一查询与定义层声明一致（顺序/分层/关键成员）', () => {
+  it('全量 69 模块：统一查询与定义层声明一致（顺序/分层/关键成员）', () => {
     const { lookup } = descriptorLookup();
     const order = [...MODULE_INITIALIZATION_ORDER];
     expect(getInitializationOrderUnified(order, lookup)).toEqual(order);
@@ -140,11 +140,11 @@ describe('A4-4 定义层调度声明与统一查询', () => {
     expect(getDestroyOrderUnified(order, lookup)).toEqual([...order].reverse());
   });
 
-  it('isOnDemandSchedule 与定义层声明一致（25 个 ON_DEMAND）', () => {
+  it('isOnDemandSchedule 与定义层声明一致（24 个 ON_DEMAND）', () => {
     const { lookup } = descriptorLookup();
     const ids = Object.keys(MODULE_DEFINITIONS);
     const onDemandIds = ids.filter((id) => isOnDemandSchedule(id, lookup(id)));
-    expect(onDemandIds.length).toBe(25);
+    expect(onDemandIds.length).toBe(24);
     expect(new Set(onDemandIds)).toEqual(new Set(expectedOnDemandIds()));
     expect(isOnDemandSchedule('core', lookup('core'))).toBe(false);
     expect(isOnDemandSchedule('mail', lookup('mail'))).toBe(true);

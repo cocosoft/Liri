@@ -271,7 +271,7 @@ export function unwrapOrThrow<T>(res: ApiResponse<T>): T {
 export const httpLegacy = {
   async get<T>(
     path: string,
-    options?: { params?: Record<string, unknown> },
+    options?: { params?: Record<string, unknown>; signal?: AbortSignal },
   ): Promise<T> {
     let url = path;
     if (options?.params) {
@@ -283,7 +283,9 @@ export const httpLegacy = {
       });
       url += `?${params.toString()}`;
     }
-    const res = await request<T>("GET", url, undefined);
+    const res = await request<T>("GET", url, undefined, {
+      signal: options?.signal,
+    });
     return unwrapOrThrow(res);
   },
 
@@ -318,6 +320,7 @@ export const http = {
       /** N-1：blob 响应（下载/预览二进制文件） */
       responseType?: "json" | "blob";
       timeout?: number;
+      signal?: AbortSignal;
     },
   ): Promise<ApiResponse<T>> {
     let url = path;
@@ -333,6 +336,7 @@ export const http = {
     return request<T>("GET", url, undefined, {
       timeout: options?.timeout,
       responseType: options?.responseType,
+      signal: options?.signal,
     });
   },
 

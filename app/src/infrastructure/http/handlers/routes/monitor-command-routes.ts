@@ -30,11 +30,15 @@ import type http from 'http';
 import type { HandlerCtx } from '../handler-utils';
 import {
   handleAcknowledgeAlert,
+  handleCleanupRotatedLogs,
   handleExportLogs,
   handleInfrastructureStatus,
   handleMonitorAlerts,
+  handleMonitorLogDiagnostics,
   handleMonitorLogs,
+  handleMonitorLogsStream,
   handleMonitorMetrics,
+  handleMonitorRunLogs,
   handleMonitorSessionDetail,
   handleMonitorSessions,
   handleMonitorSummary,
@@ -210,6 +214,18 @@ async function dispatchMonitorCoreRoutes(
     });
     return true;
   }
+  if (method === 'GET' && url === '/v1/monitor/logs/stream') {
+    await handleMonitorLogsStream(handlerCtx, req, res);
+    return true;
+  }
+  if (method === 'GET' && url === '/v1/monitor/logs/diagnostics') {
+    await handleMonitorLogDiagnostics(handlerCtx, req, res);
+    return true;
+  }
+  if (method === 'GET' && url === '/v1/monitor/run-logs') {
+    await handleMonitorRunLogs(handlerCtx, req, res);
+    return true;
+  }
   if (method === 'GET' && url.startsWith('/v1/monitor/logs')) {
     await handleMonitorLogs(handlerCtx, req, res);
     return true;
@@ -270,6 +286,10 @@ async function dispatchMonitorDiagnosticsRoutes(
   // Trace 统计（必选项 — 暴露真实 API token 消耗数据）
   if (method === 'GET' && url === '/v1/trace/stats') {
     await handleTraceStats(req, res);
+    return true;
+  }
+  if (method === 'POST' && url === '/v1/monitor/logs/cleanup') {
+    await handleCleanupRotatedLogs(handlerCtx, req, res);
     return true;
   }
   if (method === 'POST' && url === '/v1/monitor/logs/export') {

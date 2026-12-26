@@ -34,9 +34,9 @@ describe('A4-1 统一生命周期描述符', () => {
     expect(typeof descriptor.onReady).toBe('function');
   });
 
-  it('70 个模块全部可投影且 id 唯一', () => {
+  it('69 个模块全部可投影且 id 唯一', () => {
     const descriptors = createLifecycleDescriptors(MODULE_DEFINITIONS);
-    expect(descriptors.size).toBe(70);
+    expect(descriptors.size).toBe(69);
     expect(descriptors.size).toBe(Object.keys(MODULE_DEFINITIONS).length);
     expect(descriptors.has('core')).toBe(true);
     expect(descriptors.has('workflow')).toBe(true);

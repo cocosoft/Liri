@@ -134,12 +134,19 @@ describe("FileExplorerPage", () => {
     await waitFor(() =>
       expect(screen.getByTestId("code-preview-search")).toBeInTheDocument(),
     );
-    expect(document.body.textContent).toContain("const a = 1;");
+    await waitFor(() =>
+      expect(document.body.textContent).toContain("const a = 1;"),
+    );
   });
 
   it("图片预览弹窗带鉴权读取文件流，不直连无鉴权 URL", async () => {
     vi.spyOn(fileService, "listDir").mockResolvedValue([
-      { name: "photo.png", path: "E:\\output\\photo.png", type: "file", size: 32 },
+      {
+        name: "photo.png",
+        path: "E:\\output\\photo.png",
+        type: "file",
+        size: 32,
+      },
     ]);
     const httpGet = vi.spyOn(http, "get").mockResolvedValue({
       ok: true,
@@ -258,7 +265,12 @@ describe("FileExplorerPage", () => {
 
   it("预览弹窗头部支持带鉴权下载与系统打开", async () => {
     vi.spyOn(fileService, "listDir").mockResolvedValue([
-      { name: "note.txt", path: "E:\\output\\note.txt", type: "file", size: 12 },
+      {
+        name: "note.txt",
+        path: "E:\\output\\note.txt",
+        type: "file",
+        size: 12,
+      },
     ]);
     vi.spyOn(fileService, "readFileDetail").mockResolvedValue({
       content: "hello",
@@ -325,13 +337,20 @@ describe("FileExplorerPage", () => {
 
   it("预览弹窗支持刷新重新读取文件内容", async () => {
     vi.spyOn(fileService, "listDir").mockResolvedValue([
-      { name: "note.txt", path: "E:\\output\\note.txt", type: "file", size: 12 },
+      {
+        name: "note.txt",
+        path: "E:\\output\\note.txt",
+        type: "file",
+        size: 12,
+      },
     ]);
-    const readDetail = vi.spyOn(fileService, "readFileDetail").mockResolvedValue({
-      content: "hello",
-      isBase64: false,
-      mimeType: "text/plain",
-    });
+    const readDetail = vi
+      .spyOn(fileService, "readFileDetail")
+      .mockResolvedValue({
+        content: "hello",
+        isBase64: false,
+        mimeType: "text/plain",
+      });
     render(
       <MemoryRouter>
         <FileExplorerPage />
@@ -347,7 +366,12 @@ describe("FileExplorerPage", () => {
 
   it("预览弹窗支持 Escape 关闭并具备 dialog 语义", async () => {
     vi.spyOn(fileService, "listDir").mockResolvedValue([
-      { name: "note.txt", path: "E:\\output\\note.txt", type: "file", size: 12 },
+      {
+        name: "note.txt",
+        path: "E:\\output\\note.txt",
+        type: "file",
+        size: 12,
+      },
     ]);
     vi.spyOn(fileService, "readFileDetail").mockResolvedValue({
       content: "hello",

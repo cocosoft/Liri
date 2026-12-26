@@ -1,13 +1,10 @@
 /**
  * LogStore — 前端日志持久化存储
  *
- * 将前端日志保存到 localStorage，支持查询、过滤和清理。
- * 保留最近 500 条日志，超限自动清理最旧记录。
- *
- * 使用方式：
- *   import { logStore } from "./logStore";
- *   logStore.add("info", "components:chat", "会话切换成功", { sessionId: "xxx" });
- *   const logs = logStore.query({ level: "error" });
+ * - 内存环（最近 500 条 / 512KB 上限）+ 防抖批量落盘 localStorage；
+ * - 写入前脱敏并归一化 Error / 循环引用 / BigInt；
+ * - subscribe 供 useSyncExternalStore 订阅；storage 事件做跨标签页同步；
+ * - localStorage 写失败时通过 getPersistError() 暴露，不再静默丢失。
  */
 
 type LogLevel = "debug" | "info" | "warn" | "error";
@@ -21,88 +18,245 @@ export interface FrontendLogEntry {
   data?: unknown;
 }
 
-const FRONTEND_LOG_STORAGE_KEY = "liri-frontend-logs";
+export type FrontendLogListener = () => void;
+
+/** 前端日志本地存储键（旧数据同名迁移） */
+export const FRONTEND_LOG_STORAGE_KEY = "liri-frontend-logs";
 const MAX_LOGS = 500;
+const MAX_STORAGE_BYTES = 512 * 1024;
+const LOG_STORE_PERSIST_DEBOUNCE_MS = 250;
+
+let memoryLogs: FrontendLogEntry[] | null = null;
+let snapshotCache: FrontendLogEntry[] = [];
+let snapshotInitialized = false;
+let levelCountsCache: Record<string, number> = {};
+let persistError: string | null = null;
+let persistTimer: ReturnType<typeof setTimeout> | null = null;
+const listeners = new Set<FrontendLogListener>();
 
 function generateId(): string {
   return `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
 }
 
-function getStoredLogs(): FrontendLogEntry[] {
-  let data: string | null = null;
-  try {
-    data = localStorage.getItem(FRONTEND_LOG_STORAGE_KEY);
-    if (!data) return [];
-    const parsed: unknown = JSON.parse(data);
-    // 仅接受数组（null/对象/原始值视为损坏数据，避免遍历或 slice 崩溃）
-    if (Array.isArray(parsed)) {
-      return parsed as FrontendLogEntry[];
+function byteLength(text: string): number {
+  if (typeof TextEncoder !== "undefined") {
+    return new TextEncoder().encode(text).length;
+  }
+  return text.length * 2;
+}
+
+function redactString(text: string): string {
+  return text
+    .replace(
+      /(api[_-]?key|token|password|passwd|secret|authorization)(["'\s:=]+)([^\s"',}]+)/gi,
+      "$1$2***REDACTED***",
+    )
+    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, "Bearer ***REDACTED***")
+    .replace(/sk-[A-Za-z0-9_-]{8,}/g, "sk-***REDACTED***");
+}
+
+function normalizeData(
+  value: unknown,
+  seen: WeakSet<object> = new WeakSet(),
+  depth = 0,
+): unknown {
+  if (depth > 6) return "[Truncated]";
+  if (value === null || value === undefined) return value;
+  if (typeof value === "string") return redactString(value);
+  if (typeof value === "number" || typeof value === "boolean") return value;
+  if (typeof value === "bigint") return value.toString();
+  if (typeof value === "function") return "[Function]";
+  if (typeof value === "symbol") return value.toString();
+  if (value instanceof Error) {
+    return {
+      name: value.name,
+      message: redactString(value.message),
+      ...(value.stack ? { stack: redactString(value.stack) } : {}),
+    };
+  }
+  if (Array.isArray(value)) {
+    if (seen.has(value)) return "[Circular]";
+    seen.add(value);
+    const out = value.map((item) => normalizeData(item, seen, depth + 1));
+    seen.delete(value);
+    return out;
+  }
+  if (typeof value === "object") {
+    if (seen.has(value)) return "[Circular]";
+    seen.add(value);
+    const out: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(
+      value as Record<string, unknown>,
+    )) {
+      if (key === "__proto__" || key === "prototype" || key === "constructor") {
+        continue;
+      }
+      if (item === undefined) continue;
+      out[key] = normalizeData(item, seen, depth + 1);
     }
-    // 注：此处不可用 createLogger（logger.ts 依赖本模块，会循环依赖且无限递归），
-    // 参照后端 Logger.ts 内部用 console 打印的先例
-    // eslint-disable-next-line no-console
-    console.info("[logStore] 前端日志存储数据损坏，返回空", {
-      dataType: parsed === null ? "null" : typeof parsed,
-      dataPreview: String(data).slice(0, 200),
-    });
-    return [];
+    seen.delete(value);
+    return out;
+  }
+  return String(value);
+}
+
+function normalizeEntry(raw: unknown): FrontendLogEntry | null {
+  if (!raw || typeof raw !== "object") return null;
+  const item = raw as Partial<FrontendLogEntry>;
+  if (
+    typeof item.timestamp !== "number" ||
+    typeof item.message !== "string" ||
+    typeof item.level !== "string"
+  ) {
+    return null;
+  }
+  const level = ["debug", "info", "warn", "error"].includes(item.level)
+    ? (item.level as LogLevel)
+    : "info";
+  return {
+    id: typeof item.id === "string" ? item.id : generateId(),
+    timestamp: item.timestamp,
+    level,
+    module: typeof item.module === "string" ? item.module : "unknown",
+    message: redactString(item.message),
+    ...(item.data !== undefined ? { data: normalizeData(item.data) } : {}),
+  };
+}
+
+function readStoredLogs(): FrontendLogEntry[] {
+  let raw: string | null = null;
+  try {
+    raw = localStorage.getItem(FRONTEND_LOG_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const out: FrontendLogEntry[] = [];
+    for (const item of parsed) {
+      const normalized = normalizeEntry(item);
+      if (normalized) out.push(normalized);
+    }
+    return out.slice(-MAX_LOGS);
   } catch (err) {
+    // 不使用 createLogger：避免与 logger.ts 循环依赖/递归写日志
     // eslint-disable-next-line no-console
-    console.info("[logStore] 前端日志存储 JSON 解析失败，返回空", {
+    console.info("[logStore] 前端日志存储读取失败，返回空", {
       error: err instanceof Error ? err.message : String(err),
-      dataPreview: data ? String(data).slice(0, 200) : String(data),
+      dataPreview: raw ? String(raw).slice(0, 200) : String(raw),
     });
     return [];
   }
 }
 
-function saveLogs(logs: FrontendLogEntry[]): void {
-  try {
-    // 限制日志数量
-    const trimmed = logs.slice(-MAX_LOGS);
-    localStorage.setItem(FRONTEND_LOG_STORAGE_KEY, JSON.stringify(trimmed));
-    // 清除缓存（日志内容变化）
-    _levelCountsCache = null;
-  } catch {
-    // localStorage 不可用，静默忽略
+function ensureMemoryLogs(): FrontendLogEntry[] {
+  if (!memoryLogs) memoryLogs = readStoredLogs();
+  return memoryLogs;
+}
+
+function trimLogs(logs: FrontendLogEntry[]): void {
+  while (logs.length > MAX_LOGS) logs.shift();
+  let serialized = JSON.stringify(logs);
+  while (byteLength(serialized) > MAX_STORAGE_BYTES && logs.length > 1) {
+    logs.shift();
+    serialized = JSON.stringify(logs);
+  }
+  if (byteLength(serialized) > MAX_STORAGE_BYTES && logs.length === 1) {
+    logs.length = 0;
   }
 }
 
-// 级别计数缓存，避免每次 countByLevel 遍历全数组
-let _levelCountsCache: Record<string, number> | null = null;
+function refreshSnapshot(): void {
+  const logs = ensureMemoryLogs();
+  snapshotInitialized = true;
+  snapshotCache = [...logs].sort((a, b) => b.timestamp - a.timestamp);
+  levelCountsCache = {};
+  for (const log of snapshotCache) {
+    levelCountsCache[log.level] = (levelCountsCache[log.level] || 0) + 1;
+  }
+}
 
-function getLevelCountsCache(): Record<string, number> {
-  if (!_levelCountsCache) {
-    const logs = getStoredLogs();
-    _levelCountsCache = {};
-    for (const log of logs) {
-      _levelCountsCache[log.level] = (_levelCountsCache[log.level] || 0) + 1;
+function notify(): void {
+  for (const listener of listeners) {
+    try {
+      listener();
+    } catch {
+      // 单个订阅者异常不影响其他订阅者
     }
   }
-  return _levelCountsCache;
+}
+
+function persistNow(): void {
+  const logs = ensureMemoryLogs();
+  trimLogs(logs);
+  try {
+    localStorage.setItem(FRONTEND_LOG_STORAGE_KEY, JSON.stringify(logs));
+    if (persistError !== null) {
+      persistError = null;
+      notify();
+    }
+  } catch (err) {
+    persistError = err instanceof Error ? err.message : String(err);
+    notify();
+  }
+}
+
+function schedulePersist(): void {
+  if (persistTimer) clearTimeout(persistTimer);
+  persistTimer = setTimeout(() => {
+    persistTimer = null;
+    persistNow();
+  }, LOG_STORE_PERSIST_DEBOUNCE_MS);
+}
+
+function flush(): void {
+  if (persistTimer) {
+    clearTimeout(persistTimer);
+    persistTimer = null;
+  }
+  persistNow();
+}
+
+function subscribe(listener: FrontendLogListener): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+// 跨标签页同步 + 页面隐藏时刷盘（仅浏览器环境）
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (event) => {
+    if (event.key !== FRONTEND_LOG_STORAGE_KEY && event.key !== null) {
+      return;
+    }
+    memoryLogs = null;
+    refreshSnapshot();
+    notify();
+  });
+  window.addEventListener("pagehide", () => {
+    flush();
+  });
 }
 
 export const logStore = {
-  /**
-   * 添加日志条目
-   */
+  /** 添加日志条目（写入前脱敏 + 归一化，防抖批量落盘） */
   add(level: LogLevel, module: string, message: string, data?: unknown): void {
-    const logs = getStoredLogs();
+    const logs = ensureMemoryLogs();
     const entry: FrontendLogEntry = {
       id: generateId(),
       timestamp: Date.now(),
       level,
       module,
-      message,
-      data,
+      message: redactString(message),
+      ...(data !== undefined ? { data: normalizeData(data) } : {}),
     };
     logs.push(entry);
-    saveLogs(logs);
+    trimLogs(logs);
+    refreshSnapshot();
+    schedulePersist();
+    notify();
   },
 
-  /**
-   * 查询日志
-   */
+  /** 查询日志（最新在前） */
   query(
     options: {
       level?: LogLevel;
@@ -112,22 +266,17 @@ export const logStore = {
       offset?: number;
     } = {},
   ): { logs: FrontendLogEntry[]; total: number } {
-    let logs = getStoredLogs();
-
-    // 按级别过滤
+    refreshSnapshot();
+    let logs = snapshotCache;
     if (options.level) {
       logs = logs.filter((log) => log.level === options.level);
     }
-
-    // 按模块过滤（支持模糊匹配）
     if (options.module) {
       const moduleLower = options.module.toLowerCase();
       logs = logs.filter((log) =>
         log.module.toLowerCase().includes(moduleLower),
       );
     }
-
-    // 按搜索词过滤（匹配消息和模块）
     if (options.search) {
       const searchLower = options.search.toLowerCase();
       logs = logs.filter(
@@ -136,46 +285,53 @@ export const logStore = {
           log.module.toLowerCase().includes(searchLower),
       );
     }
-
-    // 按时间倒序排序
-    logs.sort((a, b) => b.timestamp - a.timestamp);
-
     const total = logs.length;
     const offset = options.offset || 0;
     const limit = options.limit || 50;
-
     return {
       logs: logs.slice(offset, offset + limit),
       total,
     };
   },
 
-  /**
-   * 获取所有日志（最新在前）
-   */
+  /** 稳定快照（供 useSyncExternalStore 使用；未变更时返回同一引用） */
+  getSnapshot(): FrontendLogEntry[] {
+    ensureMemoryLogs();
+    if (!snapshotInitialized) refreshSnapshot();
+    return snapshotCache;
+  },
+
+  subscribe,
+
+  /** 全部日志（最新在前） */
   getAll(): FrontendLogEntry[] {
-    const logs = getStoredLogs();
-    return logs.sort((a, b) => b.timestamp - a.timestamp);
+    refreshSnapshot();
+    return [...snapshotCache];
   },
 
-  /**
-   * 清空所有日志
-   */
+  /** 清空所有日志 */
   clear(): void {
-    saveLogs([]);
+    memoryLogs = [];
+    refreshSnapshot();
+    schedulePersist();
+    notify();
   },
 
-  /**
-   * 获取日志数量
-   */
   count(): number {
-    return getStoredLogs().length;
+    return ensureMemoryLogs().length;
   },
 
-  /**
-   * 获取指定级别的日志数量（O(1) 缓存，首次或写操作后重建）
-   */
+  /** 指定级别数量（O(1) 缓存） */
   countByLevel(level: LogLevel): number {
-    return getLevelCountsCache()[level] || 0;
+    refreshSnapshot();
+    return levelCountsCache[level] || 0;
   },
+
+  /** 最近一次持久化失败原因（成功后清空） */
+  getPersistError(): string | null {
+    return persistError;
+  },
+
+  /** 立即同步落盘（页面隐藏/测试/退出前） */
+  flush,
 };

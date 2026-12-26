@@ -267,8 +267,8 @@
       "app/src/tools/agentControlTools.ts",
       "app/src/workspace/TaskStore.ts",
       "app/src/workspace/types.ts",
-      "app/src/workspace/WorkflowTemplateProvider.ts",
       "app/src/workspace/workflowApprovalWait.ts",
+      "app/src/workspace/WorkflowTemplateProvider.ts",
       "app/src/workspace/workflowTemplateRunner.ts",
       "client/src/components/ChatArea/GoalBar.tsx",
       "client/src/components/ChatArea/PdcaActivityStrip.tsx",
@@ -861,6 +861,7 @@
       "client/src/components/views/office/renderers/DocxRenderer.tsx",
       "client/src/components/views/office/renderers/PptxRenderer.tsx",
       "client/src/components/views/office/renderers/XlsxRenderer.tsx",
+      "client/src/components/views/SecurityDashboard.tsx",
       "client/src/components/views/SemanticIndexPage.tsx",
       "client/src/components/views/SkillMarketPage.tsx",
       "client/src/components/views/TerminalPage.tsx",
@@ -901,6 +902,7 @@
       "client/src/types/system.ts",
       "client/src/utils/handleError.ts",
       "client/src/utils/logger.ts",
+      "client/src/utils/logRecord.ts",
       "client/src/utils/logStore.ts",
       "client/src/utils/toolResultText.ts",
       "packages/agent/src/agent/AgentTelemetry.ts",
@@ -1385,6 +1387,7 @@
       "client/src/types/orchestration.ts",
       "client/src/types/project.ts",
       "client/src/types/work.ts",
+      "client/src/utils/logRecord.ts",
       "client/src/utils/planRestore.ts",
       "client/src/utils/sessionLog.ts",
       "client/src/utils/toolHumanSummary.ts",
@@ -1932,6 +1935,7 @@
       "client/src/components/views/MediaPage.tsx",
       "client/src/components/views/office/CalendarAddDialog.tsx",
       "client/src/components/views/office/OfficeCalendarPage.tsx",
+      "client/src/components/views/SecurityDashboard.tsx",
       "client/src/components/views/TaskBoardPage.tsx",
       "client/src/constants/planStatus.ts",
       "client/src/services/planService.ts",
@@ -2467,6 +2471,7 @@
       "client/src/stores/use-cases/sync-git-status.ts",
       "client/src/stores/voiceStore.ts",
       "client/src/types/message.ts",
+      "client/src/utils/logStore.ts",
       "packages/agent/src/agent/ResultClassifier.ts",
       "packages/agent/src/agent/sandbox/index.ts",
       "packages/agent/src/agent/SessionReset.ts",
@@ -2628,8 +2633,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "同步状态字面量基线：包含 Phase 1-3 工作流/任务板/子代理控制面新增与并行 cron 会话合法状态字面量出现点",
-  "generatedAt": "2026-12-26T12:07:25.223Z",
+  "reason": "日志模块前端新增 SecurityDashboard/logRecord/logStore 使用服务端日志严重级别(level)、审计状态决策与未知模块兜底字面量，属外部数据投影而非状态机转移",
+  "generatedAt": "2026-12-26T21:22:21.334Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

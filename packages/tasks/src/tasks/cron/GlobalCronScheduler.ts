@@ -89,6 +89,20 @@ function defaultExecutor(job: CronJob): Promise<CronJobResult> {
  * 确保全局调度器已启动（幂等）
  * 在应用启动时调用一次，后续调用无副作用
  */
+function readCronPositiveNumber(envKey: string, fallback: number): number {
+  try {
+    // 惰性 require 避免 config barrel 在模块加载期形成 tasks 循环依赖
+    const { configManager } =
+      require('@openliri/infra/config') as typeof import('@openliri/infra/config');
+    const raw = configManager.env(envKey);
+    const value = Number(raw);
+    return Number.isFinite(value) && value > 0 ? value : fallback;
+  } catch {
+    // @ignore-catch — config 未启用/读取失败时回退默认调度配置
+    return fallback;
+  }
+}
+
 export async function ensureGlobalCronSchedulerStarted(
   callbacks?: Partial<SchedulerCallbacks>,
   deliveryQueue?: any
@@ -113,6 +127,21 @@ export async function ensureGlobalCronSchedulerStarted(
     notifyCronFailureAttention(job, reason);
   });
 
+  const minDeliveryIntervalMs = readCronPositiveNumber(
+    'CRON_MIN_DELIVERY_INTERVAL_MS',
+    60_000
+  );
+  const schedulerConfig = {
+    checkIntervalMs: undefined, // CronTimer 自己管理
+    maxParallelJobs: readCronPositiveNumber('CRON_MAX_PARALLEL_JOBS', 3),
+    jobTimeoutMs: readCronPositiveNumber('CRON_JOB_TIMEOUT_MS', 5 * 60_000),
+    minDeliveryIntervalMs,
+    newTargetMinDeliveryIntervalMs: readCronPositiveNumber(
+      'CRON_NEW_TARGET_MIN_DELIVERY_INTERVAL_MS',
+      minDeliveryIntervalMs
+    ),
+    enableLock: false,
+  };
   const baseExecutor = callbacks?.executeJob ?? defaultExecutor;
 
   instance = new CronScheduler(
@@ -127,12 +156,7 @@ export async function ensureGlobalCronSchedulerStarted(
       onJobStart: callbacks?.onJobStart,
       onJobEnd: callbacks?.onJobEnd,
     },
-    {
-      checkIntervalMs: undefined, // CronTimer 自己管理
-      maxParallelJobs: 3,
-      jobTimeoutMs: 5 * 60_000,
-      enableLock: false,
-    },
+    schedulerConfig,
     deliveryQueue,
     rl,
     alertService

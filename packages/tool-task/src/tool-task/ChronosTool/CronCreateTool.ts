@@ -111,14 +111,6 @@ export class CronCreateTool {
           required: false,
         },
         {
-          name: 'timezone',
-          type: 'string',
-          description:
-            'Optional IANA timezone for cron/at schedules (e.g. "Asia/Shanghai", "UTC")',
-          required: false,
-          example: 'Asia/Shanghai',
-        },
-        {
           name: 'target',
           type: 'string',
           description:
@@ -305,7 +297,6 @@ export class CronCreateTool {
                 scheduleMode === 'at'
                   ? (input.at_second as string | undefined)
                   : undefined,
-              timezone: input.timezone as string | undefined,
               enabled: true,
               silent,
               deliver: 'origin',

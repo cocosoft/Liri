@@ -4,7 +4,7 @@
   "generatedBy": "manual translation (C-3b, 2026-10-18)",
   "counts": {
     "tools": 82,
-    "params": 496
+    "params": 495
   },
   "params": {
     "agent.allowedTools": "Comma-separated tool names that the subagent is allowed to use. If empty, all tools are available.",
@@ -129,7 +129,6 @@
     "cron.target": "op=create/edit: execution target this_session | new_once | new | session",
     "cron.target_session_id": "op=create/edit + target=session: target session ID",
     "cron.time": "op=create/edit + daily/weekly/monthly: time HH:MM",
-    "cron.timezone": "op=create: IANA timezone (e.g. Asia/Shanghai / UTC)",
     "cron.weekdays": "op=create/edit + weekly: ISO weekdays 1-7, comma separated",
     "doc_generate.content": "Document body content, supports Markdown (headings, lists, bold, tables, etc.). Use either this or content_file.",
     "doc_generate.content_file": "Local file path (html/md/txt, etc.); content is read from that file. Use when the content already exists on disk to avoid the model repeating long content, which causes truncation and token waste. Use either this or content.",

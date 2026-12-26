@@ -97,12 +97,6 @@ export class CronEditTool {
           required: false,
         },
         {
-          name: 'timezone',
-          type: 'string',
-          description: 'IANA timezone (e.g. Asia/Shanghai)',
-          required: false,
-        },
-        {
           name: 'time',
           type: 'string',
           description: 'HH:MM for guided modes',
@@ -173,7 +167,8 @@ export class CronEditTool {
           'every_unit',
           'at_hour',
           'at_minute',
-          'timezone',
+          'at_date',
+          'at_second',
           'time',
           'weekdays',
           'day_of_month',
@@ -247,9 +242,6 @@ export class CronEditTool {
             }
             if (str(input.at_second) !== undefined) {
               patch.atSecond = str(input.at_second);
-            }
-            if (str(input.timezone) !== undefined) {
-              patch.timezone = str(input.timezone);
             }
             if (str(input.time) !== undefined) patch.time = str(input.time);
             if (input.weekdays !== undefined) {

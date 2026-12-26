@@ -6,7 +6,7 @@ import { useChatStore } from "../../stores/chat";
 import { toastError, toastSuccess } from "../../stores/toastStore";
 import { useRootStore } from "../../stores/root-store";
 import { sessionService } from "../../services/sessionService";
-import { cronService } from "../../services/backgroundTaskService";
+import { useCronActivityTasks } from "../../hooks/useCronActivity";
 import { sseService } from "../../services/sseService";
 import { getOTelTracing } from "../../monitoring/otel/OTelTracing";
 import { handleClientError } from "../../utils/handleError";
@@ -101,51 +101,8 @@ function SessionHistorySidebar({
   const streamControllers = useChatStore((s) => s.streamControllers);
   const pausedStreams = useChatStore((s) => s.pausedStreams);
 
-  // Task 3-3（可选）：会话列表的活动定时任务标识（复用 cronService.list，60s 刷新）
-  const [sessionCronTasks, setSessionCronTasks] = useState<
-    Record<string, Array<{ name: string; nextRun?: number }>>
-  >({});
-  useEffect(() => {
-    let cancelled = false;
-    const load = () => {
-      cronService
-        .list()
-        .then((list) => {
-          if (cancelled) return;
-          const map: Record<
-            string,
-            Array<{ name: string; nextRun?: number }>
-          > = {};
-          for (const task of Array.isArray(list) ? list : []) {
-            if (task.enabled && task.target?.kind === "session") {
-              const sessionId = task.target.sessionId;
-              (map[sessionId] ??= []).push({
-                name: task.name,
-                nextRun: task.nextRun,
-              });
-            }
-          }
-          setSessionCronTasks(map);
-        })
-        .catch((err: unknown) => {
-          if (cancelled) return;
-          handleClientError(
-            err,
-            {
-              module: "components:chat:SessionHistorySidebar",
-              action: "loadCronTasks",
-            },
-            "warn",
-          );
-        });
-    };
-    load();
-    const timer = setInterval(load, 60_000);
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-    };
-  }, []);
+  // Task 3-3（可选）：会话列表的活动定时任务标识（共享 store，单一轮询）
+  const sessionCronTasks = useCronActivityTasks();
 
   // 从 rootStore 获取模块上下文 + Hub 记录
   const rootSessions = useRootStore((s) => s.sessions);

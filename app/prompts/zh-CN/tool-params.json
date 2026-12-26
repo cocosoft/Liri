@@ -4,7 +4,7 @@
   "generatedBy": "app/scripts/export-tool-params.ts",
   "counts": {
     "tools": 82,
-    "params": 496
+    "params": 495
   },
   "params": {
     "agent.allowedTools": "逗号分隔的工具名，表示子代理允许使用哪些工具。若为空，则所有工具均可用。",
@@ -128,7 +128,6 @@
     "cron.target": "op=create/edit：执行目标 this_session（当前会话）| new_once（首次新建并复用）| new（每次新建）| session（指定会话）",
     "cron.target_session_id": "op=create/edit + target=session：目标会话 ID",
     "cron.time": "op=create/edit + daily/weekly/monthly：时间 HH:MM",
-    "cron.timezone": "op=create：IANA 时区（如 Asia/Shanghai / UTC）",
     "cron.weekdays": "op=create/edit + weekly：ISO 星期 1-7，逗号分隔",
     "doc_generate.content": "文档正文内容，支持 Markdown 格式（标题、列表、粗体、表格等）。与 content_file 二选一",
     "doc_generate.content_file": "本地文件路径（html/md/txt 等），内容从该文件读取。适用于内容已存在于磁盘的场景，避免模型复述长内容导致截断与 token 浪费。与 content 二选一",

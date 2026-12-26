@@ -58,8 +58,17 @@ async function readJobs() {
   }
 }
 
+async function expectedAppTimezone(): Promise<string> {
+  const { getConfigValue } = await import('@openliri/infra/config');
+  const { DEFAULT_TIMEZONE } = await import('@openliri/infra/constants');
+  const configured = getConfigValue<unknown>('timezone');
+  return typeof configured === 'string' && configured.trim()
+    ? configured.trim()
+    : DEFAULT_TIMEZONE;
+}
+
 describe('Agent cron 工具（统一 CronService）', () => {
-  test('cron_create：cron 表达式 + timezone 落库并计算 nextRunAt', async () => {
+  test('cron_create：cron 表达式落库并按应用时区计算 nextRunAt', async () => {
     const tool = CronCreateTool.create();
     const result = await tool.execute!(
       {
@@ -67,7 +76,6 @@ describe('Agent cron 工具（统一 CronService）', () => {
         prompt: 'daily check',
         expression: '0 9 * * *',
         schedule_mode: 'cron',
-        timezone: 'UTC',
       },
       context
     );
@@ -77,7 +85,7 @@ describe('Agent cron 工具（统一 CronService）', () => {
     expect(data.nextRunAt).toBeDefined();
     const job = (await readJobs()).find((j) => j.id === data.id);
     expect(job?.schedule.kind).toBe('cron');
-    expect(job?.schedule.tz).toBe('UTC');
+    expect(job?.schedule.tz).toBe(await expectedAppTimezone());
     expect(job?.target).toEqual({
       kind: 'session',
       sessionId: 'session-cron-tools',
@@ -211,7 +219,6 @@ describe('Agent cron 工具（统一 CronService）', () => {
         at_hour: '09',
         at_minute: '30',
         at_second: '45',
-        timezone: 'UTC',
       },
       context
     );
@@ -220,7 +227,12 @@ describe('Agent cron 工具（统一 CronService）', () => {
       id: string;
       schedule?: { runAt?: string };
     };
-    expect(data.schedule?.runAt).toBe('2099-01-02T09:30:45.000Z');
+    const { localDateTimeToUtcMs } = await import('@openliri/infra/utils/cron');
+    const tz = await expectedAppTimezone();
+    const baseMs = localDateTimeToUtcMs(2099, 1, 2, 9, 30, tz);
+    expect(data.schedule?.runAt).toBe(
+      new Date((baseMs ?? 0) + 45_000).toISOString()
+    );
   });
 
   test('cron_list 支持 status 过滤与 limit/offset 分页口径', async () => {

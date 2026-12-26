@@ -115,12 +115,6 @@ export function createCronFamilyTool(): FamilyTool {
         required: false,
       },
       {
-        name: 'timezone',
-        type: 'string',
-        description: 'op=create：IANA 时区（如 Asia/Shanghai / UTC）',
-        required: false,
-      },
-      {
         name: 'target',
         type: 'string',
         description:

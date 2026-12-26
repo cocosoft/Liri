@@ -232,6 +232,17 @@ export class InboxManager {
    * 用户永远看不到卡片、也无处批准）。排队后两张卡都会落库。
    */
   private submitChain: Promise<unknown> = Promise.resolve();
+  /** 2026-12-26（Phase 18）：审批快照缓存写入版本（所有写方法递增） */
+  private inboxWriteRevision = 0;
+  private readonly approvalSnapshotCache = new Map<
+    string,
+    {
+      revision: number;
+      at: number;
+      pending: InboxItem[];
+      recent?: InboxItem[];
+    }
+  >();
   /**
    * 过期扫描端口（2026-11-24 FSZ-006 外迁）：卡片块回填依赖 SessionGateway，属宿主私有能力
    * ⇒ 以回调注入；扫描模块（`./inbox/expireScan`）因此无需回头 import 宿主运行时（无环）。
@@ -692,6 +703,7 @@ export class InboxManager {
     /** 可选：关联的消息 ID，用于注入 inbox block */
     messageId?: string
   ): Promise<InboxItem> {
+    this.inboxWriteRevision += 1;
     const run = this.submitChain.then(() =>
       this.submitSerialized(item, sessionId, messageId)
     );
@@ -939,6 +951,7 @@ export class InboxManager {
     reply: string,
     _selectedOption?: string
   ): Promise<InboxItem | null> {
+    this.inboxWriteRevision += 1;
     const db = await this.getDb();
     const otel = getOTelTracing();
     const span = otel.startSpanSafe('inbox.reply', { 'inbox.id': id });
@@ -1130,6 +1143,48 @@ export class InboxManager {
     return { items: rows.map((r) => mapInboxRow(r)), total: countRow.cnt };
   }
 
+  /**
+   * 2026-12-26（Phase 18）：按会话读取审批快照（pending + 可选 recent）。
+   * 写入版本变化或超过 5s TTL 自动失效；容量上限 64，仅供读时合成审批卡使用。
+   */
+  async getApprovalSnapshot(
+    sessionId: string,
+    includeRecent: boolean
+  ): Promise<{ pending: InboxItem[]; recent: InboxItem[] }> {
+    const now = Date.now();
+    let entry = this.approvalSnapshotCache.get(sessionId);
+    if (
+      !entry ||
+      entry.revision !== this.inboxWriteRevision ||
+      now - entry.at > 5000
+    ) {
+      const revision = this.inboxWriteRevision;
+      const { items: pending } = await this.list({
+        sessionId,
+        status: 'pending',
+        type: 'approval',
+      });
+      entry = { revision, at: now, pending };
+      if (
+        this.approvalSnapshotCache.size >= 64 &&
+        !this.approvalSnapshotCache.has(sessionId)
+      ) {
+        const oldest = this.approvalSnapshotCache.keys().next().value;
+        if (oldest) this.approvalSnapshotCache.delete(oldest);
+      }
+      this.approvalSnapshotCache.set(sessionId, entry);
+    }
+    if (includeRecent && entry.recent === undefined) {
+      const { items: recent } = await this.list({
+        sessionId,
+        type: 'approval',
+        limit: 50,
+      });
+      entry.recent = recent;
+    }
+    return { pending: entry.pending, recent: entry.recent ?? [] };
+  }
+
   /** 获取待处理数量 */
   async getPendingCount(sessionId?: string): Promise<number> {
     const db = await this.getDb();
@@ -1232,6 +1287,7 @@ export class InboxManager {
     maxAgeMs: number,
     workspaceMaxAgeMs?: number
   ): Promise<number> {
+    this.inboxWriteRevision += 1;
     return expireOnDb(
       await this.getDb(),
       maxAgeMs,
@@ -1254,6 +1310,7 @@ export class InboxManager {
     maxAgeMs: number,
     workspaceMaxAgeMs?: number
   ): Promise<number> {
+    this.inboxWriteRevision += 1;
     let total = 0;
     if (this.db)
       total += await expireOnDb(
@@ -1285,6 +1342,7 @@ export class InboxManager {
    * 调用方：制品保留调度器（`ArtifactRetention`，5 分钟节拍，30 天口径）。
    */
   async purgeOlderThanAllScopes(cutoffMs: number): Promise<number> {
+    this.inboxWriteRevision += 1;
     // 维护动作必须**按需打开**本地库：调度器无请求作用域 ⇒ 解析为本地身份。
     // 否则进程刚启动、inbox 尚未被任何消费者访问时 `this.db === null`，
     // 回收会静默空转（真机复现：30 天外仍有 23 条终态行未被删）。
@@ -1352,6 +1410,7 @@ export class InboxManager {
     expected: InboxItemStatus,
     target: InboxItemStatus
   ): Promise<boolean> {
+    this.inboxWriteRevision += 1;
     const db = await this.getDb();
     return new Promise<boolean>((resolve, reject) => {
       db.run(
@@ -1379,6 +1438,7 @@ export class InboxManager {
    * @returns 累加后的合并次数；未累加（非 pending / 并发 CAS 失败）⇒ `undefined`
    */
   async bumpApprovalHit(id: string): Promise<number | undefined> {
+    this.inboxWriteRevision += 1;
     const db = await this.getDb();
     const changed = await new Promise<boolean>((resolve, reject) => {
       db.run(
@@ -1531,6 +1591,7 @@ export class InboxManager {
 
   /** 重置审批项状态为 pending（用于审批撤销） */
   async resetStatus(id: string, status: InboxItemStatus): Promise<boolean> {
+    this.inboxWriteRevision += 1;
     const db = await this.getDb();
     // P2-1（R09-013）：先取改态前的 status/sessionId（UPDATE 生效后据此落审计）。
     const before = await this.get(id).catch(() => null);
@@ -1642,6 +1703,7 @@ export class InboxManager {
    * @returns 关闭的审批项数量
    */
   async dismissBySession(sessionId: string): Promise<number> {
+    this.inboxWriteRevision += 1;
     const db = await this.getDb();
     // 2026-11-24（批次 1 / A5）：先取将被关闭的项，用于**终态回调**（UPDATE 后无法区分
     // 本次关闭了哪些）；与过期路径同一收口，否则关联 PDCA 不触发 abort 而卡死任务。
@@ -1700,6 +1762,7 @@ export class InboxManager {
    */
   async expireByIds(ids: string[]): Promise<number> {
     if (ids.length === 0) return 0;
+    this.inboxWriteRevision += 1;
     const db = await this.getDb();
     const placeholders = ids.map(() => '?').join(',');
     // P2-1（R09-013）：先取"将被过期"的行（含 sessionId），供 UPDATE 生效后逐条落审计。
@@ -1766,6 +1829,7 @@ export class InboxManager {
    * 现在缺 traceId 时**明确告警**，把"不可修复"与"修复失败"区分开（CS03：不猜来源）。
    */
   async repairOrphan(inboxItemId: string): Promise<boolean> {
+    this.inboxWriteRevision += 1;
     const item = await this.get(inboxItemId);
     if (!item) return false;
     if (!item.traceId) {

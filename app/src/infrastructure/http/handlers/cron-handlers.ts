@@ -26,7 +26,11 @@ import { sendError, readRequestBody } from './handler-utils';
 // C1（2026-09-30 D-101，`tasks` 域 P2）：改经服务层端口
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import type { CronJobRecord } from '@openliri/service/runtime/api/taskOpsPorts';
-import { CRON_JOB_STATE } from '@openliri/tasks/cron/types';
+import {
+  CRON_JOB_STATE,
+  DEFAULT_CRON_DELIVERY_LIMITS,
+  type CronDeliveryLimits,
+} from '@openliri/tasks/cron/types';
 import { LOCAL_SERVICE_HOST } from '@openliri/kernel';
 // 多租户 P3 归属助手（2026-11-24，R00-003 下沉）：原经动态导入 `@modules/tasks/...` 取用；
 // 现位于 infra（只依赖内核身份原语）⇒ service 层可**静态**引用（service → infra 合法），
@@ -623,13 +627,18 @@ export async function handleCronLimits(
   _req: http.IncomingMessage,
   res: http.ServerResponse
 ): Promise<void> {
+  let limits: CronDeliveryLimits = DEFAULT_CRON_DELIVERY_LIMITS;
+  try {
+    const taskOps = await getCoreAPI().getTaskOpsPort();
+    const status = (await taskOps.getCronSchedulerStatus()) as {
+      deliveryLimits?: CronDeliveryLimits;
+    } | null;
+    if (status?.deliveryLimits) limits = status.deliveryLimits;
+  } catch {
+    // @ignore-catch — 调度器未启动/状态不可用时回退默认投递限制
+  }
   res.writeHead(200, { 'Content-Type': 'application/json' });
-  res.end(
-    JSON.stringify({
-      minDeliveryIntervalMs: 60_000,
-      manualRunCooldownMs: 60_000,
-    })
-  );
+  res.end(JSON.stringify(limits));
 }
 
 /**

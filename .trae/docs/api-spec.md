@@ -555,7 +555,7 @@ body `{ objective?: string（trim 非空）, tokenBudget?: number（正有限数
 | POST | `/v1/cron/{id}/run` | ✅ | `cronService.runNow`（手动执行不移动原计划；受 60s 最小间隔约束；调度器未启动 ⇒ 503 `cron/unavailable`） |
 | GET | `/v1/cron/runs` | ✅ | `cronService.getRuns`（`jobId?&limit?&offset?&status?` → `{entries,total}` 真实运行日志） |
 | GET | `/v1/cron/{id}/history` | ✅ | 单任务运行历史（归属校验后按 `limit/offset/status` 分页，返回 `{entries,total,offset,limit,hasMore}`）；不存在/越权 ⇒ 404 |
-| GET | `/v1/cron/limits` | ✅ | 投递限制 `{minDeliveryIntervalMs:60000,manualRunCooldownMs:60000}` |
+| GET | `/v1/cron/limits` | ✅ | 投递限制 `{minDeliveryIntervalMs,newTargetMinDeliveryIntervalMs,manualRunCooldownMs}`（调度器运行时返回 `deliveryLimits()`，冷启动回退默认 60s） |
 | DELETE | `/v1/cron/ended` | ✅ | 批量清理当前归属下 `completed` 任务，返回 `{deleted}` |
 
 **`CronTask` 响应字段**:

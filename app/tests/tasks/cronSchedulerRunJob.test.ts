@@ -95,6 +95,30 @@ afterEach(() => {
 });
 
 describe('CronScheduler.runJob', () => {
+  it('new 目标使用可配置更高最小间隔并暴露 deliveryLimits', async () => {
+    const job = makeJob({
+      id: 'job-new-target',
+      target: { kind: 'new' },
+      lastRunAt: new Date(Date.now() - 120_000).toISOString(),
+    });
+    const { store } = makeFakeStore({ getJob: async () => job });
+    const scheduler = new CronScheduler(
+      store,
+      { executeJob: async () => OK_RESULT },
+      { newTargetMinDeliveryIntervalMs: 300_000 }
+    );
+
+    expect(scheduler.getDeliveryLimits()).toEqual({
+      minDeliveryIntervalMs: 60_000,
+      newTargetMinDeliveryIntervalMs: 300_000,
+      manualRunCooldownMs: 60_000,
+    });
+    const result = await scheduler.runJobNow(job.id);
+    expect(result.success).toBe(false);
+    expect(result.code).toBe('cron/execution-pending');
+    expect(result.error).toContain('300s');
+  });
+
   it('prompt 命中硬拦截规则 ⇒ 不执行作业，置 failed 并返回拦截原因', async () => {
     const { store, calls } = makeFakeStore();
     let executed = false;

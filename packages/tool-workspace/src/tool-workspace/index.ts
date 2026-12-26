@@ -32,6 +32,7 @@ export { createWorktreeFamilyTool } from './families/WorktreeFamilyTool';
 // 2026-12-09 工具层拆包扫尾（P2）：文件读写 / 搜索域下沉
 export {
   FileReadTool,
+  isFileReadAutoIngestEnabled,
   readFile,
   addLineNumbers,
   resolvePdfPageRange,

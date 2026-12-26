@@ -33,6 +33,10 @@ import {
   findActiveProjectAgentTaskIds,
   findActiveProjectScheduleIds,
 } from "@/utils/projectActiveWork";
+import {
+  rememberDisabledSchedules,
+  takeDisabledSchedules,
+} from "@/utils/archiveScheduleUndo";
 import CreateProjectModal from "@/components/Workspace/CreateProjectModal";
 import ChatArea from "@/components/ChatArea/ChatArea";
 import SessionHistorySidebar from "@/components/ChatArea/SessionHistorySidebar";
@@ -344,20 +348,40 @@ export default function ProjectsPage() {
 
   const hasMessages = messages.length > 0;
 
-  const showArchiveUndoToast = (projectId: string) => {
+  const showArchiveUndoToast = (
+    projectId: string,
+    disabledScheduleIds: string[] = [],
+  ) => {
     if (
       useRootStore.getState().worktrees[projectId]?.status !==
       WORKSPACE_STATUS_ARCHIVED
     ) {
+      // 归档持久化失败（状态已回滚）：恢复本次停用的 schedule
+      for (const id of disabledScheduleIds) {
+        void cronService.toggle(id, true).catch(() => {
+          // @ignore-catch — 回滚失败不改变归档失败结论
+        });
+      }
       return;
     }
+    rememberDisabledSchedules(projectId, disabledScheduleIds);
     useToastStore.getState().push(
       t("projects.archivedToast"),
       "success",
       undefined,
       {
         actionLabel: t("projects.undoArchive"),
-        onAction: () => void unarchiveWorkspace(projectId),
+        onAction: () => {
+          void (async () => {
+            await unarchiveWorkspace(projectId);
+            const ids = takeDisabledSchedules(projectId);
+            await Promise.all(
+              ids.map((id) => cronService.toggle(id, true)),
+            ).catch(() => {
+              // @ignore-catch — 恢复 schedule 失败不阻断项目恢复
+            });
+          })();
+        },
       },
     );
   };
@@ -424,7 +448,10 @@ export default function ProjectsPage() {
         ),
       ]);
       await archiveWorkspace(pendingArchive.projectId);
-      showArchiveUndoToast(pendingArchive.projectId);
+      showArchiveUndoToast(
+        pendingArchive.projectId,
+        pendingArchive.scheduleIds,
+      );
       setPendingArchive(null);
     } catch (e) {
       handleClientError(e, {

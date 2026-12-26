@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   sessionService,
   normalizeMessageList,
+  resetSessionListCache,
 } from "../services/sessionService";
 import { configService } from "../services/configService";
 import { toolService } from "../services/toolService";
@@ -49,6 +50,7 @@ vi.stubGlobal(
 
 beforeEach(() => {
   vi.clearAllMocks();
+  resetSessionListCache();
 });
 
 describe("SessionService (fallback)", () => {
@@ -59,6 +61,22 @@ describe("SessionService (fallback)", () => {
     await expect(sessionService.list()).rejects.toThrow(
       "获取会话列表失败：HTTP 与 Tauri 均不可用",
     );
+  });
+
+  it("有上次成功列表缓存时，HTTP/Tauri 均不可用回退缓存而非清空列表", async () => {
+    const { http } = await import("../services/httpClient");
+    const get = http.get as unknown as {
+      mockResolvedValueOnce: (value: unknown) => void;
+    };
+    get.mockResolvedValueOnce({
+      ok: true,
+      data: [{ id: "cached-session", title: "缓存会话", metadata: {} }],
+    });
+    const first = await sessionService.list();
+    expect(first.map((s) => s.id)).toEqual(["cached-session"]);
+
+    const second = await sessionService.list();
+    expect(second.map((s) => s.id)).toEqual(["cached-session"]);
   });
 
   it("create throws when backend & Tauri unavailable（W1：不再静默返回内存假会话）", async () => {

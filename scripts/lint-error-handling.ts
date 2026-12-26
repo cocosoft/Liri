@@ -90,7 +90,7 @@ const LOG_ENTRY = /\b(logger|console|log)\.\w+\s*\(/;
 
 /** 前端错误态 */
 const CLIENT_STATE =
-  /(set\w*Error|setError|showToast|toast|notification|message\.error|set\s*\(\s*\{[^}]*\berror\s*:|this\.error\s*=|errorMsg\s*=|errorMessage\s*=)/;
+  /(set\w*Error|setError|showToast|addToast|toast|notification|message\.error|set\s*\(\s*\{[^}]*\berror\s*:|this\.error\s*=|errorMsg\s*=|errorMessage\s*=)/;
 
 /** 结构化失败返回（错误被交给调用方，不算静默吞掉） */
 const STRUCTURED_RETURN =

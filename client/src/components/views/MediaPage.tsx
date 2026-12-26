@@ -1111,7 +1111,7 @@ function MediaPage() {
         removeAnalysisResult(item.id);
         success++;
       } catch {
-        // 继续删除其他项
+        // @ignore-catch — 批量删除中单项失败继续处理其余项
       }
     }
     addToast("success", t("media.batchDeleted", { count: success }));

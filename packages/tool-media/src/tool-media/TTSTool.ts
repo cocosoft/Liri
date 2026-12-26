@@ -292,6 +292,7 @@ export class TTSTool extends BaseTool<Record<string, unknown>> {
             voiceDisabled =
               configManager.getGlobalConfig().voiceEnabled === false;
           } catch {
+            // @ignore-catch — 配置读取失败时默认语音未禁用
             voiceDisabled = false;
           }
           if (voiceDisabled) {

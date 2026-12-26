@@ -58,7 +58,7 @@ export async function startPcmCollector(
             audioContext.close();
             stopTracks();
           } catch {
-            // 停止采集失败不影响主流程
+            // @ignore-catch — 停止采集失败不影响主流程
           }
         },
       };
@@ -88,7 +88,7 @@ export async function startPcmCollector(
         audioContext.close();
         stopTracks();
       } catch {
-        // 停止采集失败不影响主流程
+        // @ignore-catch — 停止采集失败不影响主流程
       }
     },
   };

@@ -54,6 +54,6 @@ export function downloadVisionText(filename: string, text: string): void {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   } catch {
-    // 非浏览器环境/下载不可用时忽略
+    // @ignore-catch — 非浏览器环境/下载不可用时忽略
   }
 }

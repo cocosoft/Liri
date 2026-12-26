@@ -302,3 +302,11 @@ app/scripts/session-dedup-backup-*.jsonl
 # 本地工作区与历史归档（2026-11-20）：临时迁移/诊断脚本、一次性探针与归档材料均不入库。
 01_work/*
 archive/*
+analysis/*
+Temp/*
+reports/*
+.superpowers/*
+.agents/*
+2611.18856v2.pdf
+2611.23476v1.pdf
+两篇RSI论文对比分析.docx

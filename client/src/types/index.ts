@@ -36,6 +36,7 @@ export type {
   QuestionOption,
   QuestionData,
   ToolCall,
+  ToolResultImageRef,
   TaskCardData,
   TaskCardTask,
   DeliverableData,

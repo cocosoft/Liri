@@ -557,6 +557,7 @@ const enBase = {
     toolResult: "Tool Result",
     parameters: "Parameters",
     result: "Result",
+    resultImages: "Result Images",
     expandFullResult: "Show Full Result",
     collapse: "Collapse",
     stopGeneration: "Stop Generating",

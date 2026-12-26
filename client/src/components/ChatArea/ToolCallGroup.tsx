@@ -32,6 +32,7 @@ import {
 } from "../../utils/toolHumanSummary";
 import { formatKey } from "../../utils/formatKey";
 import { formatValue } from "../../utils/formatValue";
+import { imageService } from "../../services/imageService";
 
 interface ToolCallGroupProps {
   toolCall: ToolCall;
@@ -167,7 +168,9 @@ function ToolCallGroup({
   const isMediaTool = isMediaToolName(toolCall.name) || isComputerScreenshot;
   // 多媒体展示工具（预览图片/视频/音频）默认展开，用户明确要求查看
   const isMediaDisplay = isMediaDisplayToolName(toolCall.name);
-  const [expanded, setExpanded] = useState(isMediaDisplay);
+  const resultImages = toolCall.resultImages ?? [];
+  const hasResultImages = resultImages.length > 0;
+  const [expanded, setExpanded] = useState(isMediaDisplay || hasResultImages);
   const [showFullResult, setShowFullResult] = useState(false);
   const prevStreaming = useRef(isStreaming);
   const readFileToPreview = useChatStore((s) => s.readFileToPreview);
@@ -188,10 +191,21 @@ function ToolCallGroup({
     const wasStreaming = prevStreaming.current;
     prevStreaming.current = isStreaming;
     // 多媒体展示工具不自动折叠 — 图片/视频/音频结果是用户要看的，不应隐藏
-    if (wasStreaming && !isStreaming && variant === "card" && !isMediaDisplay) {
+    if (
+      wasStreaming &&
+      !isStreaming &&
+      variant === "card" &&
+      !isMediaDisplay &&
+      !hasResultImages
+    ) {
       setExpanded(false);
     }
-  }, [isStreaming, variant, isMediaDisplay]);
+  }, [isStreaming, variant, isMediaDisplay, hasResultImages]);
+
+  // 工具结果图片到达时自动展开，避免图片藏在折叠区
+  useEffect(() => {
+    if (hasResultImages) setExpanded(true);
+  }, [hasResultImages]);
 
   // 2026-11-24（批次 4 / B3）：图标按**派生结果态**取，不再各自解释 status
   const statusIcon =
@@ -265,6 +279,31 @@ function ToolCallGroup({
               toolCall.arguments as Record<string, unknown>,
               readFileToPreview,
             )}
+          </div>
+        </div>
+      )}
+      {hasResultImages && (
+        <div className="mb-1">
+          <div className="text-[10px] font-semibold text-gray-500 dark:text-[#565f89] uppercase tracking-wider mb-0.5">
+            {t("chat.resultImages")}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {resultImages.map((image, idx) => (
+              <button
+                key={`${image.path}-${idx}`}
+                type="button"
+                onClick={() => readFileToPreview(image.path)}
+                title={image.caption || image.path}
+                className="relative overflow-hidden rounded border border-gray-300 bg-black/10 p-0 cursor-pointer dark:border-gray-600"
+              >
+                <img
+                  src={imageService.getImageUrl(image.path)}
+                  alt={image.caption ?? ""}
+                  loading="lazy"
+                  className="h-20 w-20 object-cover"
+                />
+              </button>
+            ))}
           </div>
         </div>
       )}

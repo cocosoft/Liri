@@ -698,7 +698,7 @@ export class FileReadTool extends BaseTool {
   // 避免 `Tool read_file not found` 白烧一轮（真机 `session_mwpj4amge75a67ec4f`）。
   override aliases = ['read', 'cat', 'read_file'];
   override searchHint =
-    'Read content from a file; PDF/Office/binary is converted to Markdown; page/pageRange pagination for PDF/PPTX/OFD';
+    'Read content from a file; PNG/JPEG/WebP/GIF images are returned as image blocks for vision models; PDF/Office/binary is converted to Markdown; page/pageRange pagination for PDF/PPTX/OFD';
   // D-14（2026-12-18）：此前为 Infinity ⇒ 超长读取永不触发统一 spill，单条 200K 字符直接进上下文。
   // 改为有限上限：超限由 ToolResultPersister 落盘 + 8K 预览 + file_read 取回指引兜住。
   override maxResultSizeChars = 50_000;

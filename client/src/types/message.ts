@@ -327,11 +327,21 @@ export interface Tool {
   destructive: boolean;
 }
 
+export interface ToolResultImageRef {
+  path: string;
+  mimeType?: string;
+  width?: number;
+  height?: number;
+  caption?: string;
+}
+
 export interface ToolCall {
   id: string;
   name: string;
   arguments: Record<string, unknown>;
   result?: unknown;
+  /** 工具结果附带的图片引用（file_read 图片、document_render 页面等） */
+  resultImages?: ToolResultImageRef[];
   status?: "running" | "completed" | "failed";
   /** P2-2: 工具审批等待态标记（ask 决策），区别于失败（结构化信号，非字符串匹配） */
   pendingApproval?: boolean;

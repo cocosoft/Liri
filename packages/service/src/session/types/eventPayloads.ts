@@ -25,6 +25,7 @@ import type {
 import type { MermaidLintIssue } from "@openliri/infra/utils/mermaidLint";
 // P2-3（2026-10-27）：工具失败分类随 `tool/result` 落盘（与 `ToolResult.failureKind` 同源）
 import type { ToolFailureKind } from "@openliri/infra/utils/toolContract/ToolResult";
+import type { ToolResultImage } from "@openliri/infra/utils/toolContract/ToolResult";
 
 /**
  * Steering 注入**来源**（2026-10-08，架构治理 P1 · §1.6 红线审计修复）。
@@ -322,6 +323,8 @@ export interface LiriEventMap {
      * 无从判断（续跑短路 LRO-13、误调用率口径都要读它）。缺省 = 未分类。
      */
     failureKind?: ToolFailureKind;
+    /** 工具结果附带的图片引用（文件路径 + 元信息；不内联 base64） */
+    images?: ToolResultImage[];
     /** 归属的 assistant 消息 id（v1 起，= metadata.parentMessageId 回退 parentUuid；A2） */
     messageId?: string;
   };

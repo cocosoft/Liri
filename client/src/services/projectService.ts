@@ -303,6 +303,14 @@ export async function updateProjectPin(
   await patchProject(projectId, { pinned }, "更新置顶状态失败");
 }
 
+/** Phase 4.1：持久化项目手动排序权重（sortOrder 越小越靠前） */
+export async function updateProjectSortOrder(
+  projectId: string,
+  sortOrder: number,
+): Promise<void> {
+  await patchProject(projectId, { sortOrder }, "更新排序失败");
+}
+
 /**
  * 项目「重新定位」：**只改指向，不复制/不移动文件**（§九）。
  *

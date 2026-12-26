@@ -137,6 +137,7 @@ export default function ProjectsPage() {
   const archiveWorkspace = useRootStore((s) => s.archiveWorkspace);
   const unarchiveWorkspace = useRootStore((s) => s.unarchiveWorkspace);
   const togglePinWorkspace = useRootStore((s) => s.togglePinWorkspace);
+  const reorderWorkspaces = useRootStore((s) => s.reorderWorkspaces);
   const enterModule = useRootStore((s) => s.enterModule);
   const leaveModule = useRootStore((s) => s.leaveModule);
   const messages = useChatStore((s) => s.messages);
@@ -567,6 +568,7 @@ export default function ProjectsPage() {
             onCreate={() => setShowCreate(true)}
             onArchive={requestArchive}
             onRestore={(id) => void unarchiveWorkspace(id)}
+            onReorder={(orderedIds) => void reorderWorkspaces(orderedIds)}
           />
         )}
       </main>

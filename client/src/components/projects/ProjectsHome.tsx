@@ -48,6 +48,8 @@ interface Props {
   /** Phase 4.1：归档/恢复项目（持久化由调用方处理） */
   onArchive?: (projectId: string) => void;
   onRestore?: (projectId: string) => void;
+  /** Phase 4.1：手动排序（按新的显示顺序提交项目 id 列表） */
+  onReorder?: (orderedIds: string[]) => void;
 }
 
 export function ProjectsHome({
@@ -57,12 +59,15 @@ export function ProjectsHome({
   loading = false,
   onArchive,
   onRestore,
+  onReorder,
 }: Props) {
   const { t } = useTranslation();
   const chatSessions = useRootStore((s) => s.chatSessions);
   const [query, setQuery] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const [sortMode, setSortMode] = useState<"recent" | "name">("recent");
+  const [sortMode, setSortMode] = useState<"recent" | "name" | "manual">(
+    "recent",
+  );
   const [statusFilter, setStatusFilter] = useState<
     "all" | NonNullable<Workspace["status"]>
   >("all");
@@ -119,6 +124,15 @@ export function ProjectsHome({
           a.id.localeCompare(b.id)
         );
       }
+      if (sortMode === "manual") {
+        const aOrder = a.sortOrder ?? Number.MAX_SAFE_INTEGER;
+        const bOrder = b.sortOrder ?? Number.MAX_SAFE_INTEGER;
+        if (aOrder !== bOrder) return aOrder - bOrder;
+        return (
+          displayName(a).localeCompare(displayName(b)) ||
+          a.id.localeCompare(b.id)
+        );
+      }
       return (
         (b.updatedAt ?? 0) - (a.updatedAt ?? 0) ||
         displayName(a).localeCompare(displayName(b)) ||
@@ -144,6 +158,16 @@ export function ProjectsHome({
       archived: new Set(groups.archivedProjects.map((p) => p.id)),
     };
   }, [projects, chatSessions]);
+
+  const moveProject = (index: number, delta: number) => {
+    const ids = displayed.map((p) => p.id);
+    const target = index + delta;
+    if (target < 0 || target >= ids.length) return;
+    const tmp = ids[index]!;
+    ids[index] = ids[target]!;
+    ids[target] = tmp;
+    onReorder?.(ids);
+  };
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto bg-gray-50 dark:bg-gray-900">
@@ -268,6 +292,19 @@ export function ProjectsHome({
               >
                 {t("projects.sortNameShort")}
               </button>
+              <button
+                type="button"
+                onClick={() => setSortMode("manual")}
+                aria-pressed={sortMode === "manual"}
+                title={t("projects.sortByManual")}
+                className={`rounded px-2 py-1 transition-colors ${
+                  sortMode === "manual"
+                    ? "bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-300"
+                    : "text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800"
+                }`}
+              >
+                {t("projects.sortManualShort")}
+              </button>
             </div>
           </div>
         )}
@@ -314,7 +351,7 @@ export function ProjectsHome({
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-            {displayed.map((project) => {
+            {displayed.map((project, displayIndex) => {
               const name =
                 sanitizeProjectDisplayName(project.name) ||
                 t("projects.untitled");
@@ -357,6 +394,36 @@ export function ProjectsHome({
                       {renderHighlight(name, query)}
                     </span>
                     <div className="flex shrink-0 items-center gap-1">
+                      {sortMode === "manual" && onReorder && (
+                        <>
+                          <button
+                            type="button"
+                            aria-label={t("projects.moveUp")}
+                            title={t("projects.moveUp")}
+                            disabled={displayIndex === 0}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              moveProject(displayIndex, -1);
+                            }}
+                            className="rounded px-1 text-[11px] text-gray-400 hover:bg-gray-100 hover:text-gray-600 disabled:opacity-30 dark:hover:bg-gray-700"
+                          >
+                            ↑
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={t("projects.moveDown")}
+                            title={t("projects.moveDown")}
+                            disabled={displayIndex === displayed.length - 1}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              moveProject(displayIndex, 1);
+                            }}
+                            className="rounded px-1 text-[11px] text-gray-400 hover:bg-gray-100 hover:text-gray-600 disabled:opacity-30 dark:hover:bg-gray-700"
+                          >
+                            ↓
+                          </button>
+                        </>
+                      )}
                       {project.status === WORKSPACE_STATUS_ARCHIVED ? (
                         <button
                           type="button"

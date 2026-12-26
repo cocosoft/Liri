@@ -51,6 +51,9 @@ export interface Workspace {
   /** 置顶标记 */
   pinned?: boolean;
 
+  /** 手动排序权重（越小越靠前；持久化到后端） */
+  sortOrder?: number;
+
   /** 自动创建时间戳（用于30分钟撤销） */
   autoCreatedAt?: number;
 

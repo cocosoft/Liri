@@ -29,6 +29,7 @@ import {
   listProjectWorkItems,
   renameProject,
   updateProjectPin,
+  updateProjectSortOrder,
   updateProjectStatus,
   updateProjectWorkItem,
 } from "@/services/projectService";
@@ -109,6 +110,8 @@ export interface WorkspaceSlice {
     id?: string;
     /** Phase 0.C：后端持久化的置顶状态 */
     pinned?: boolean;
+    /** Phase 4.1：后端持久化的排序权重 */
+    sortOrder?: number;
   }) => string;
   /** @deprecated 使用 enterModule() 替代模块级操作。此方法仅保留工作空间级联动（gitStore/knowledge）。 */
   switchWorkspace: (id: string) => Promise<void>;
@@ -121,6 +124,7 @@ export interface WorkspaceSlice {
       path?: string;
       description?: string;
       status?: Workspace["status"];
+      sortOrder?: number;
     },
   ) => void;
   /** S7: 标记项目为已完成（前端乐观更新 + 后端持久化） */
@@ -135,6 +139,8 @@ export interface WorkspaceSlice {
   unarchiveWorkspace: (id: string) => Promise<void>;
   /** P2/S7: 置顶项目 */
   togglePinWorkspace: (id: string) => Promise<void>;
+  /** Phase 4.1: 手动排序（按 orderedIds 写入 sortOrder 并持久化） */
+  reorderWorkspaces: (orderedIds: string[]) => Promise<void>;
   updateWorkspaceLayout: (layout: Partial<WorkspaceLayout>) => void;
   bindGitRepo: (workspaceId: string, repoPath: string) => void;
   bindModel: (workspaceId: string, modelId: string, providerId: string) => void;
@@ -196,6 +202,9 @@ export const createWorkspaceSlice: StateCreator<
       workspaceSource: config.workspaceSource ?? "user",
       workspaceType: config.workspaceType ?? "project",
       ...(config.pinned !== undefined ? { pinned: config.pinned } : {}),
+      ...(config.sortOrder !== undefined
+        ? { sortOrder: config.sortOrder }
+        : {}),
       modelConfig: { modelId: "", providerId: "" },
       agentId: "",
       knowledgeBaseIds: [],
@@ -353,6 +362,43 @@ export const createWorkspaceSlice: StateCreator<
       set((state) => ({
         worktrees: { ...state.worktrees, [id]: prev },
       }));
+    }
+  },
+
+  reorderWorkspaces: async (orderedIds) => {
+    if (orderedIds.length === 0) return;
+    const prev = new Map<string, number | undefined>();
+    set((state) => {
+      const next = { ...state.worktrees };
+      orderedIds.forEach((id, index) => {
+        const wt = next[id];
+        if (!wt) return;
+        prev.set(id, wt.sortOrder);
+        next[id] = { ...wt, sortOrder: index };
+      });
+      return { worktrees: next };
+    });
+    try {
+      await Promise.all(
+        orderedIds.map((id, index) => {
+          if (!prev.has(id)) return Promise.resolve();
+          return updateProjectSortOrder(id, index);
+        }),
+      );
+    } catch (e) {
+      logger.warn("项目手动排序持久化失败，已回滚", { error: String(e) });
+      set((state) => {
+        const next = { ...state.worktrees };
+        for (const [id, sortOrder] of prev) {
+          const wt = next[id];
+          if (!wt) continue;
+          const restored = { ...wt };
+          if (sortOrder === undefined) delete restored.sortOrder;
+          else restored.sortOrder = sortOrder;
+          next[id] = restored;
+        }
+        return { worktrees: next };
+      });
     }
   },
 

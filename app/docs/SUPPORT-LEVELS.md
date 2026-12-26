@@ -152,4 +152,3 @@
 | `web_search` | core | `app/tests/tools/webSearchRouting.test.ts`（测试文件名） | read · pass |
 | `worktree` | core | `app/tests/tools/worktreeContextCwd.test.ts`（测试文件名） | write · pass |
 | `write_project_file` | core | `app/tests/tools/writeProjectFile-failure.test.ts`（测试文件名） | write · pass |
-

@@ -655,6 +655,21 @@ describe('视觉能力域边界（R49）', () => {
     expect(page).toContain('options?.prompt');
   });
 
+  it('视频/批量分析配置会记忆上次选项', () => {
+    const video = read(
+      'client/src/components/views/media/VideoAnalysisDialog.tsx'
+    );
+    expect(video).toContain('liri.vision.videoAnalysis.options.v1');
+    expect(video).toContain('loadStoredJson');
+    expect(video).toContain('saveStoredJson');
+    const batch = read(
+      'client/src/components/views/media/BatchAnalysisDialog.tsx'
+    );
+    expect(batch).toContain('liri.vision.batchAnalysis.options.v1');
+    expect(batch).toContain('loadStoredJson');
+    expect(batch).toContain('saveStoredJson');
+  });
+
   it('媒体工作台视频分析支持模式/帧数/自定义提示词', () => {
     const dialog = read(
       'client/src/components/views/media/VideoAnalysisDialog.tsx'

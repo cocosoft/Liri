@@ -3,6 +3,15 @@
  */
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { loadStoredJson, saveStoredJson } from "./mediaOptionStorage";
+
+const VIDEO_OPTIONS_KEY = "liri.vision.videoAnalysis.options.v1";
+
+interface StoredVideoOptions {
+  mode?: VideoAnalysisOptions["mode"];
+  maxFrames?: number;
+  prompt?: string;
+}
 
 export interface VideoAnalysisOptions {
   mode: "auto" | "summary" | "frames";
@@ -22,9 +31,25 @@ export default function VideoAnalysisDialog({
   onSubmit,
 }: Props) {
   const { t } = useTranslation();
-  const [mode, setMode] = useState<VideoAnalysisOptions["mode"]>("summary");
-  const [maxFrames, setMaxFrames] = useState(8);
-  const [prompt, setPrompt] = useState("");
+  const [mode, setMode] = useState<VideoAnalysisOptions["mode"]>(() => {
+    const stored = loadStoredJson<StoredVideoOptions>(VIDEO_OPTIONS_KEY);
+    return stored?.mode === "summary" ||
+      stored?.mode === "frames" ||
+      stored?.mode === "auto"
+      ? stored.mode
+      : "summary";
+  });
+  const [maxFrames, setMaxFrames] = useState(() => {
+    const stored = loadStoredJson<StoredVideoOptions>(VIDEO_OPTIONS_KEY);
+    return typeof stored?.maxFrames === "number" &&
+      Number.isFinite(stored.maxFrames)
+      ? Math.max(1, Math.min(20, Math.floor(stored.maxFrames)))
+      : 8;
+  });
+  const [prompt, setPrompt] = useState(() => {
+    const stored = loadStoredJson<StoredVideoOptions>(VIDEO_OPTIONS_KEY);
+    return typeof stored?.prompt === "string" ? stored.prompt : "";
+  });
 
   if (!open) return null;
 
@@ -92,13 +117,15 @@ export default function VideoAnalysisDialog({
               {t("common.cancel")}
             </button>
             <button
-              onClick={() =>
-                onSubmit({
+              onClick={() => {
+                const options: VideoAnalysisOptions = {
                   mode,
                   maxFrames: Math.max(1, Math.min(20, maxFrames)),
                   ...(prompt.trim() ? { prompt: prompt.trim() } : {}),
-                })
-              }
+                };
+                saveStoredJson(VIDEO_OPTIONS_KEY, options);
+                onSubmit(options);
+              }}
               className="rounded bg-blue-500 px-3 py-1 text-xs text-white hover:bg-blue-600"
             >
               {t("media.startAnalysis")}

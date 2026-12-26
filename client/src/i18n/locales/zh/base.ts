@@ -537,6 +537,7 @@ const zhBase = {
     toolResult: "工具结果",
     parameters: "参数",
     result: "结果",
+    resultImages: "结果图片",
     expandFullResult: "展开完整结果",
     collapse: "收起",
     stopGeneration: "停止生成",

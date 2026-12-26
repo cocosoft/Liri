@@ -20,6 +20,15 @@ describe('PDF 多页参数归一化', () => {
     expect(normalizePdfPages({ pages: [5, 1], page: 9 })).toEqual([1, 5]);
   });
 
+  it('支持范围字符串（1-3,5 / 逗号中文逗号）', () => {
+    expect(normalizePdfPages({ pages: ['1-3', '5'] })).toEqual([
+      1, 2, 3, 5,
+    ]);
+    expect(normalizePdfPages({ pages: ['1-3,5'] })).toEqual([1, 2, 3, 5]);
+    expect(normalizePdfPages({ pages: ['1，2-3'] })).toEqual([1, 2, 3]);
+    expect(normalizePdfPages({ pages: ['3-1', '0'] })).toEqual([1]);
+  });
+
   it('非法值回退首页，超过上限截断', () => {
     expect(normalizePdfPages({})).toEqual([1]);
     expect(normalizePdfPages({ pages: [0, -1, 'x'] })).toEqual([1]);

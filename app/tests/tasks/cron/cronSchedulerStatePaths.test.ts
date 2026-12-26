@@ -125,6 +125,36 @@ describe('CronScheduler 状态路径', () => {
     ).toBe(true);
   });
 
+  it('重启追赶按 nextRunAt 最早优先，不被晚到期任务插队', async () => {
+    const jobs = [
+      makeJob({ id: 'miss-late', nextRunAt: '2020-01-01T02:00:00.000Z' }),
+      makeJob({ id: 'miss-early', nextRunAt: '2020-01-01T00:00:00.000Z' }),
+      makeJob({ id: 'miss-mid', nextRunAt: '2020-01-01T01:00:00.000Z' }),
+    ];
+    const { store } = makeFakeStore({
+      findRunningJobs: async () => [],
+      listEnabledJobs: async () => jobs,
+      getJob: async (jobId: string) => jobs.find((job) => job.id === jobId),
+    });
+    const executed: string[] = [];
+    const scheduler = new CronScheduler(
+      store,
+      {
+        executeJob: async (job) => {
+          executed.push(job.id);
+          return OK_RESULT;
+        },
+      },
+      { enableLock: false, maxParallelJobs: 1 }
+    );
+
+    await scheduler.start();
+    await scheduler.waitForAllJobs();
+    scheduler.stop();
+
+    expect(executed[0]).toBe('miss-early');
+  });
+
   it('tick 超容量到期任务记录 deferred 指标并保留待续跑', async () => {
     const jobs = Array.from({ length: 5 }, (_, index) =>
       makeJob({ id: `due-${index}`, nextRunAt: PAST })

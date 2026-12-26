@@ -416,6 +416,17 @@ export class CronScheduler implements SchedulerLifecycle {
           missed.push({ job, shouldRun: true });
         }
 
+        // Task 1-3：追赶按已提交 scheduledAt（nextRunAt）最早优先，避免晚到期任务插队
+        missed.sort((a, b) => {
+          const left = a.job.nextRunAt ? Date.parse(a.job.nextRunAt) : NaN;
+          const right = b.job.nextRunAt ? Date.parse(b.job.nextRunAt) : NaN;
+          const leftMs = Number.isFinite(left) ? left : Number.MAX_SAFE_INTEGER;
+          const rightMs = Number.isFinite(right)
+            ? right
+            : Number.MAX_SAFE_INTEGER;
+          return leftMs - rightMs;
+        });
+
         // 限制追赶数量：同时受“单次追赶上限”和“当前并发余量”约束（P1-3）
         const capacity = Math.max(
           0,

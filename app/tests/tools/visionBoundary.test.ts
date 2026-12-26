@@ -655,6 +655,23 @@ describe('视觉能力域边界（R49）', () => {
     expect(page).toContain('options?.prompt');
   });
 
+  it('模型级视觉图片预算可配置并在请求前生效', () => {
+    const limits = read('app/src/ai/models/modelImageLimits.ts');
+    expect(limits).toContain('imagePixelBudget');
+    expect(limits).toContain('imageMaxBytes');
+    expect(limits).toContain('Math.min(VISION_IMAGE_MAX_PIXELS');
+    const toolImages = read('app/src/ai/toolResultImages.ts');
+    expect(toolImages).toContain('getModelImageLimits');
+    expect(toolImages).toContain('maxPixels: limits.maxPixels');
+    expect(toolImages).toContain('maxBytes: limits.maxBytes');
+    const userImages = read('app/src/chat/services/imageMultimodalParts.ts');
+    expect(userImages).toContain('getModelImageLimits(modelId)');
+    expect(userImages).toContain('shrinkTargetBytes');
+    const editor = read('client/src/components/modelAdmin/ModelMetaEditor.tsx');
+    expect(editor).toContain('imagePixelBudget');
+    expect(editor).toContain('imageMaxBytes');
+  });
+
   it('工具结果图片在聊天工具卡可见（事件 + 历史 + UI）', () => {
     const payloads = read(
       'packages/service/src/session/types/eventPayloads.ts'

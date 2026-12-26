@@ -1140,6 +1140,10 @@ const enKnowledge = {
     displayNameLabel: "Display Name",
     contextWindowLabel: "Context Window",
     maxOutputTokensLabel: "Max Output Tokens",
+    imagePixelBudgetLabel: "Vision Image Pixel Budget",
+    imageMaxBytesLabel: "Vision Image Max Bytes",
+    imageLimitsHint:
+      "Leave blank for defaults; tightens per-image pixel budget and max bytes for this model (oversized images are downscaled before request)",
     maxPixelsLabel: "Max Image Pixels",
     maxPixelsHint:
       "Max width × height per image; 0 or empty = no local pre-check (provider validates)",

@@ -91,11 +91,50 @@ describe('ToolManager.executeTool：执行入口统一授权', () => {
       TOOL_NAME,
       {},
       {}
-    )) as { success?: boolean; error?: string };
+    )) as {
+      success?: boolean;
+      error?: string;
+      metadata?: Record<string, unknown>;
+    };
 
     expect(calls.count).toBe(0);
     expect(result.success).toBe(false);
     expect(result.error).toContain('需要人工审批');
+    expect(result.metadata?.reason).toBe('permission_ask');
+    expect(result.metadata?.pendingApproval).toBeUndefined();
+  });
+
+  test('ask 已提交审批卡 ⇒ 透出 pendingApproval/inboxId 与可行动文案', async () => {
+    const calls = { count: 0 };
+    outcome = {
+      allowed: false,
+      kind: 'ask',
+      reason: 'needs approval',
+      submittedToInbox: true,
+      inboxItemId: 'inbox-123',
+      commandHash: 'hash-abc',
+    };
+
+    const result = (await createManager(calls).executeTool(
+      TOOL_NAME,
+      {},
+      {}
+    )) as {
+      success?: boolean;
+      error?: string;
+      metadata?: Record<string, unknown>;
+    };
+
+    expect(calls.count).toBe(0);
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('已提交审批卡');
+    expect(result.error).toContain('inbox-123');
+    expect(result.metadata).toMatchObject({
+      reason: 'permission_ask',
+      pendingApproval: true,
+      inboxId: 'inbox-123',
+      commandHash: 'hash-abc',
+    });
   });
 
   test('allow ⇒ 执行，并携带本机身份位', async () => {

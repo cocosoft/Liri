@@ -4,10 +4,10 @@
  * 认领-完成-释放-重开 / 墓碑软删除），仍复用 `kanban_cards` 单表与 `getTaskOpsPort()`，
  * 不新建第二套存储或第二套并发语义。
  *
- * **数据源**：`getRuntimeCoreApi().getTaskOpsPort()` —— 与 `GET/POST/PATCH/DELETE /v1/kanban`
+ * **数据源**：`getRuntimeCoreApi().getTaskOpsPort()` —— 与 `GET/POST/PUT/DELETE /v1/kanban`
  * 以及客户端 `kanbanService` **同一张 `kanban_cards` 表**（`SqliteTaskStore`）。
  *
- * **列**：由客户端 `KanbanBoard` 定义（`backlog` / `todo` / `in_progress` / `done`）；
+ * **列**：由客户端 `TaskBoardPage`（`/task-board`）定义（`backlog` / `todo` / `in_progress` / `done`）；
  * 未提供 `columnId` ⇒ `todo`（与 HTTP 建卡默认值一致）。
  * **状态**：不另存第二事实源，由 `deletedAt` + `columnId` 派生
  * （`pending` / `in_progress` / `completed` / `deleted`），见 `kanbanBoard.ts`。
@@ -37,7 +37,7 @@ import {
 
 const logger = getLogger("tools:KanbanTool:KanbanTool");
 
-/** 客户端看板列（与 `client/src/components/Agent/KanbanBoard.tsx` 的 `COLUMNS` 一致） */
+/** 客户端任务板列（与 `client/src/components/views/TaskBoardPage.tsx` 的 `COLUMNS` 一致） */
 export const KANBAN_COLUMNS = [
   "backlog",
   "todo",

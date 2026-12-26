@@ -1579,15 +1579,25 @@ export class DomainSnapshotOps {
           ? createRunRecordCollector({ sessionId })
           : undefined;
         try {
-          return await runWorkflowTemplate(templateId, params, {
-            getTemplate: (id: string) => getWorkflowTemplateStore().get(id),
-            execute: (workflowName: string, p: Record<string, unknown>) =>
-              getWorkflowEngine().execute(
-                workflowName,
-                p,
-                collector ? { observer: collector.observer } : undefined
-              ),
-          });
+          return await runWorkflowTemplate(
+            templateId,
+            params,
+            {
+              getTemplate: (id: string) => getWorkflowTemplateStore().get(id),
+              execute: (
+                workflowName: string,
+                p: Record<string, unknown>,
+                options?: { sessionId?: string }
+              ) =>
+                getWorkflowEngine().execute(workflowName, p, {
+                  ...(collector ? { observer: collector.observer } : {}),
+                  ...(options?.sessionId
+                    ? { stepContext: { sessionId: options.sessionId } }
+                    : {}),
+                }),
+            },
+            sessionId
+          );
         } finally {
           await collector?.drain();
         }

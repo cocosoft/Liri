@@ -131,6 +131,12 @@ export class WorkflowEngine {
   控制流（`maxConcurrency` 缺省 1）；旧 Provider 继续走 `execute()` 原路径。
 - **权限策略**（Phase 1）：`WorkflowDefinition.policy.allowSideEffects` 缺省 `none`（仅只读工具）；
   未声明副作用工具一律拒绝；`beginRun` 在调度前做权限预检并计 `usageCount`/`lastRunAt`。
+- **写步骤审批（2026-12-26 收紧可行动文案）**：步骤工具经 `ToolManager.executeTool` 走统一授权链；
+  当带会话上下文（`workflow:run-template` 的 `ToolUseContext`，或 HTTP `/run` 的 `sessionId`）
+  命中 `ask` 时，权限层按既有审批链提交 Inbox 审批卡，工具结果透出
+  `pendingApproval/inboxId/commandHash`；步骤失败文案给出「批准后重新运行工作流」的可行动路径。
+  **如实边界**：仍不做同一 run 的挂起续跑/自动 resume（见上条恢复边界），批准后需整模板重跑；
+  缺少会话上下文时不会建卡，文案明确提示原因。
 - **恢复边界（Phase 3 Task 3-1）**：seam **不做**进程级自动 resume，也不做断点续跑——
   步骤是带副作用的进程内工具调用，且步骤输出不落会话事件；唯一支持的重试是「整模板重跑」，
   每次都生成新的 `runId` 并落一套新的 4 类 run 事件，旧 run 记录只读不变；禁止静默跳步。

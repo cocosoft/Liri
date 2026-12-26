@@ -370,6 +370,41 @@ describe('WorkflowTemplateProvider：数据流与用量计数（2026-12-26）', 
     expect(result.failedSteps).toContain('a');
     expect(result.error).toContain('需要人工审批');
     expect(result.error).toContain('permission_ask');
+    expect(result.error).toContain('当前运行未创建审批卡');
+  });
+
+  it('permission_ask 已提交审批卡 ⇒ 错误带 inboxId 与批准后重跑指引', async () => {
+    const provider = new WorkflowTemplateProvider(
+      () => [
+        {
+          ...template('pending', [step('a', 'write:local')]),
+          policy: { allowSideEffects: 'local' },
+        },
+      ],
+      async () => ({
+        success: false,
+        error: '工具 write:local 需要人工审批：已提交审批卡',
+        metadata: {
+          reason: 'permission_ask',
+          pendingApproval: true,
+          inboxId: 'inbox-xyz',
+        },
+      }),
+      () => 'local'
+    );
+    const engine = new WorkflowEngine();
+    engine.registerProvider(provider);
+
+    const result = await engine.execute(
+      templateWorkflowName('pending'),
+      {},
+      { stepContext: { sessionId: 's-1' } }
+    );
+
+    expect(result.stopReason).toBe('error');
+    expect(result.error).toContain('inboxId=inbox-xyz');
+    expect(result.error).toContain('批准后重新运行该工作流');
+    expect(result.error).toContain('不支持同一 run 自动续跑');
   });
 
   it('权限预检通过后计一次用量；权限拒绝不计数', async () => {

@@ -122,6 +122,11 @@ function releaseLock(identity: string): void {
   lockRegistry.delete(identity);
 }
 
+/** Task 1-3：`new` 目标每次创建独立会话，可不受全局会话并发槽位限制 */
+function isUnboundedParallelJob(job: CronJob): boolean {
+  return job.target?.kind === 'new';
+}
+
 export class CronScheduler implements SchedulerLifecycle {
   private store: CronJobStore;
   private callbacks: SchedulerCallbacks;
@@ -397,9 +402,19 @@ export class CronScheduler implements SchedulerLifecycle {
         0,
         this.config.maxParallelJobs - this.activeJobs
       );
-      const toRun = missed
-        .filter((m) => m.shouldRun)
-        .slice(0, Math.min(DEFAULT_MAX_MISSED_JOBS_PER_RESTART, capacity));
+      const toRun: { job: CronJob; shouldRun: boolean }[] = [];
+      let normalSlots = Math.min(DEFAULT_MAX_MISSED_JOBS_PER_RESTART, capacity);
+      for (const item of missed) {
+        if (!item.shouldRun) continue;
+        if (toRun.length >= DEFAULT_MAX_MISSED_JOBS_PER_RESTART) break;
+        if (isUnboundedParallelJob(item.job)) {
+          toRun.push(item);
+          continue;
+        }
+        if (normalSlots <= 0) continue;
+        normalSlots -= 1;
+        toRun.push(item);
+      }
 
       if (toRun.length > 0) {
         logger.warning(`[CronScheduler] 追赶 ${toRun.length} 个遗漏作业`, {
@@ -461,10 +476,6 @@ export class CronScheduler implements SchedulerLifecycle {
   /** 执行一次调度检查 */
   async tick(): Promise<number> {
     if (!this.running) return 0;
-    if (this.activeJobs >= this.config.maxParallelJobs) {
-      logger.debug('[CronScheduler] 并行作业数已达上限，跳过本轮');
-      return 0;
-    }
 
     this.lastTickAt = Date.now();
     const nowIso = new Date().toISOString();
@@ -477,8 +488,20 @@ export class CronScheduler implements SchedulerLifecycle {
       const freshJobs = dueJobs.filter((j) => !this.inFlightJobs.has(j.id));
       if (freshJobs.length === 0) return 0;
 
-      const capacity = this.config.maxParallelJobs - this.activeJobs;
-      const toRun = freshJobs.slice(0, capacity);
+      let normalSlots = Math.max(
+        0,
+        this.config.maxParallelJobs - this.activeJobs
+      );
+      const toRun: CronJob[] = [];
+      for (const job of freshJobs) {
+        if (isUnboundedParallelJob(job)) {
+          toRun.push(job);
+          continue;
+        }
+        if (normalSlots <= 0) continue;
+        normalSlots -= 1;
+        toRun.push(job);
+      }
 
       logger.info('[CronScheduler] tick 到期作业', {
         total: dueJobs.length,
@@ -682,7 +705,14 @@ export class CronScheduler implements SchedulerLifecycle {
         durationMs: 0,
       };
     }
-    if (this.activeJobs >= this.config.maxParallelJobs) {
+    const job = await this.store.getJob(jobId);
+    if (!job) {
+      throw new Error(`作业不存在: ${jobId}`);
+    }
+    if (
+      this.activeJobs >= this.config.maxParallelJobs &&
+      !isUnboundedParallelJob(job)
+    ) {
       return {
         success: false,
         output: '',
@@ -690,10 +720,6 @@ export class CronScheduler implements SchedulerLifecycle {
         error: '并行作业数已达上限',
         durationMs: 0,
       };
-    }
-    const job = await this.store.getJob(jobId);
-    if (!job) {
-      throw new Error(`作业不存在: ${jobId}`);
     }
     const minInterval = this.config.minDeliveryIntervalMs;
     if (minInterval > 0 && job.lastRunAt) {

@@ -136,6 +136,51 @@ export const CronStopOutputJsonSchema: Record<string, unknown> = {
   required: ['id', 'name', 'state'],
 };
 
+export const CronViewOutputJsonSchema: Record<string, unknown> = {
+  type: 'object',
+  properties: {
+    id: { type: 'string' },
+    name: { type: 'string' },
+    state: { type: 'string' },
+    enabled: { type: 'boolean' },
+    silent: { type: 'boolean' },
+    prompt: { type: 'string' },
+    schedule: { type: 'object' },
+    target: { type: 'object' },
+    nextRunAt: { type: 'string' },
+    lastRunAt: { type: 'string' },
+    lastStatus: { type: 'string' },
+    lastError: { type: 'string' },
+    updatedAt: { type: 'number' },
+  },
+  required: ['id', 'name', 'state', 'schedule'],
+};
+
+export const CronEditOutputJsonSchema: Record<string, unknown> = {
+  type: 'object',
+  properties: {
+    id: { type: 'string' },
+    name: { type: 'string' },
+    state: { type: 'string' },
+    schedule: { type: 'object' },
+    target: { type: 'object' },
+    nextRunAt: { type: 'string' },
+    updatedAt: { type: 'number' },
+  },
+  required: ['id', 'name', 'schedule'],
+};
+
+export const CronRunOutputJsonSchema: Record<string, unknown> = {
+  type: 'object',
+  properties: {
+    id: { type: 'string' },
+    success: { type: 'boolean' },
+    output: { type: 'string' },
+    error: { type: 'string' },
+  },
+  required: ['id', 'success'],
+};
+
 /**
  * CronListTool 输入模式
  */

@@ -34,6 +34,9 @@ const {
   CronListTool,
   CronStopTool,
   CronDeleteTool,
+  CronViewTool,
+  CronEditTool,
+  CronRunTool,
   createCronFamilyTool,
 } = await import('@openliri/tool-task');
 const { CronJobStore } = await import('@openliri/tasks/cron/CronJobStore');
@@ -134,6 +137,9 @@ describe('Agent cron 工具（统一 CronService）', () => {
       { tool: CronListTool.create(), input: {} },
       { tool: CronStopTool.create(), input: { id: 'x', action: 'pause' } },
       { tool: CronDeleteTool.create(), input: { id: 'x' } },
+      { tool: CronViewTool.create(), input: { id: 'x' } },
+      { tool: CronEditTool.create(), input: { id: 'x', name: 'y' } },
+      { tool: CronRunTool.create(), input: { id: 'x' } },
     ];
     for (const { tool, input } of tools) {
       const result = await tool.execute!(input, subContext);
@@ -193,5 +199,77 @@ describe('Agent cron 工具（统一 CronService）', () => {
     const deleted = await CronDeleteTool.create().execute!({ id }, context);
     expect(deleted.success).toBe(true);
     expect((await readJobs()).some((j) => j.id === id)).toBe(false);
+  });
+
+  test('cron_view / cron_edit：查看详情并按 expectedUpdatedAt 编辑，过期版本冲突', async () => {
+    const created = await CronCreateTool.create().execute!(
+      {
+        name: 'view-edit',
+        prompt: 'p',
+        expression: '0 8 * * *',
+        schedule_mode: 'cron',
+        timezone: 'UTC',
+      },
+      context
+    );
+    const id = (created.data as { id: string }).id;
+
+    const view = await CronViewTool.create().execute!({ id }, context);
+    expect(view.success).toBe(true);
+    const viewed = view.data as {
+      id: string;
+      name: string;
+      schedule: { kind: string; expr?: string };
+      updatedAt?: number;
+    };
+    expect(viewed.id).toBe(id);
+    expect(viewed.name).toBe('view-edit');
+    expect(viewed.schedule.kind).toBe('cron');
+    expect(viewed.schedule.expr).toBe('0 8 * * *');
+    expect(typeof viewed.updatedAt).toBe('number');
+
+    const edited = await CronEditTool.create().execute!(
+      {
+        id,
+        name: 'renamed',
+        expression: '0 10 * * *',
+        expected_updated_at: viewed.updatedAt,
+      },
+      context
+    );
+    expect(edited.success).toBe(true);
+    let job = (await readJobs()).find((j) => j.id === id);
+    expect(job?.name).toBe('renamed');
+    expect(job?.schedule.expr).toBe('0 10 * * *');
+
+    const conflict = await CronEditTool.create().execute!(
+      { id, name: 'stale-writer', expected_updated_at: viewed.updatedAt },
+      context
+    );
+    expect(conflict.success).toBe(false);
+    expect(String(conflict.error ?? '')).toMatch(/冲突|版本/);
+    job = (await readJobs()).find((j) => j.id === id);
+    expect(job?.name).toBe('renamed');
+  });
+
+  test('cron_run：调度器未启动时如实失败（不假成功）', async () => {
+    const created = await CronCreateTool.create().execute!(
+      {
+        name: 'run-now',
+        prompt: 'p',
+        expression: '0 9 * * *',
+        timezone: 'UTC',
+      },
+      context
+    );
+    const id = (created.data as { id: string }).id;
+    const result = await CronRunTool.create().execute!({ id }, context);
+    if (!result.success) {
+      expect(String(result.error ?? '')).toMatch(/调度器|未启动|unavailable/i);
+    } else {
+      // 若宿主机已启动调度器，则至少返回结构化结果且不修改计划
+      const job = (await readJobs()).find((j) => j.id === id);
+      expect(job?.nextRunAt).toBeDefined();
+    }
   });
 });

@@ -131,6 +131,9 @@ const NEW_TOOL_REGISTRY: Readonly<Record<string, string>> = {
   // 实现体仍是原工具类（见 `src/tools/families/`），因此不构成"新数据源应走 VFS/MCP"的情形。
   vfs: '合并 read_vfs/list_vfs/stat_vfs/write_vfs（同一 VFS 挂载命名空间；实现复用原四个工具）',
   cron: '合并 cron_create/cron_list/cron_stop/cron_delete（同一 CronJobStore；实现复用原四个工具）',
+  cron_view: 'cron 族 op=view 的旧名 alias（同一 CronJobStore；非新数据源）',
+  cron_edit: 'cron 族 op=edit 的旧名 alias（同一 CronJobStore；非新数据源）',
+  cron_run: 'cron 族 op=run 的旧名 alias（同一 CronJobStore；非新数据源）',
   worktree:
     '合并 enter_worktree/exit_worktree（同一工作树状态机；实现复用原两个工具）',
   task_list:

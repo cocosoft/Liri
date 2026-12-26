@@ -84,6 +84,8 @@ export interface CronRunLogEntry {
   sessionId?: string;
   sessionKey?: string;
   runAtMs: number;
+  /** 计划发生时刻（scheduledAt，区别于实际开始 runAtMs） */
+  scheduledAtMs?: number;
   durationMs?: number;
   nextRunAtMs?: number;
   model?: string;

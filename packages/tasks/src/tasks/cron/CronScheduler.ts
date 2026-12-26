@@ -4,6 +4,7 @@
  */
 
 import { getLogger } from '@openliri/infra/monitoring';
+import { getOTelTracing } from '@openliri/infra/monitoring/otel/OTelTracing';
 import { CRON_RUNNING_JOB_STALE_MS } from '@openliri/infra/constants';
 import { handleError } from '@openliri/infra/error';
 import {
@@ -642,7 +643,20 @@ export class CronScheduler implements SchedulerLifecycle {
         });
       }
 
-      const result = await this.executeWithTimeout(job);
+      const result = await getOTelTracing().withSpan(
+        'task.cron.run',
+        {
+          'task.id': job.id,
+          'task.target': job.target?.kind ?? 'legacy',
+          'task.scheduled_at': scheduledAt ?? startTime,
+        },
+        async (span) => {
+          const executed = await this.executeWithTimeout(job);
+          span?.setAttribute('task.success', executed.success);
+          span?.setAttribute('task.duration_ms', executed.durationMs ?? 0);
+          return executed;
+        }
+      );
       return {
         result,
         shadowed: false,
@@ -832,7 +846,7 @@ export class CronScheduler implements SchedulerLifecycle {
       let deliveryError: string | undefined;
       if (!shadowed && this.callbacks.dispatchDelivery && !job.silent) {
         try {
-          await this.callbacks.dispatchDelivery(job, result);
+          await this.dispatchDeliveryWithSpan(job, result);
         } catch (deliveryError_) {
           deliveryError =
             deliveryError_ instanceof Error
@@ -1003,7 +1017,7 @@ export class CronScheduler implements SchedulerLifecycle {
       }
       if (!shadowed && this.callbacks.dispatchDelivery && !job.silent) {
         try {
-          await this.callbacks.dispatchDelivery(job, result);
+          await this.dispatchDeliveryWithSpan(job, result);
         } catch (deliveryError_) {
           deliveryError =
             deliveryError_ instanceof Error
@@ -1384,7 +1398,7 @@ export class CronScheduler implements SchedulerLifecycle {
       }
 
       const payload = entry.payload;
-      await this.callbacks.dispatchDelivery(job, {
+      await this.dispatchDeliveryWithSpan(job, {
         success: payload.result.success,
         output: payload.result.output,
         finalResponse: payload.result.finalResponse,
@@ -1394,6 +1408,29 @@ export class CronScheduler implements SchedulerLifecycle {
 
       return true;
     });
+  }
+
+  /** Task 3-2：投递 OTel span（不改变投递语义/错误传播） */
+  private async dispatchDeliveryWithSpan(
+    job: CronJob,
+    result: CronJobResult
+  ): Promise<void> {
+    const dispatch = this.callbacks.dispatchDelivery;
+    if (!dispatch) return;
+    const startedAt = Date.now();
+    await getOTelTracing().withSpan(
+      'task.cron.delivery',
+      {
+        'task.id': job.id,
+        'task.target': job.target?.kind ?? 'legacy',
+        'task.deliver': job.deliver ?? 'local',
+      },
+      async (span) => {
+        await dispatch(job, result);
+        span?.setAttribute('task.success', result.success);
+        span?.setAttribute('task.duration_ms', Date.now() - startedAt);
+      }
+    );
   }
 
   /** 获取运行状态 */

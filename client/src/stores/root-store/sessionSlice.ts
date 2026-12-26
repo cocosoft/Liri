@@ -289,10 +289,7 @@ export interface SessionSlice {
   /** P2-4：加载剩余全部会话（全文搜索需要覆盖未加载历史时使用） */
   loadAllChatSessions: () => Promise<void>;
   /** 创建新会话（调用 sessionService.create，联动 chatStore） */
-  createChatSession: (
-    title: string,
-    opts?: { temporary?: boolean },
-  ) => Promise<Session>;
+  createChatSession: (title: string, opts?: { temporary?: boolean; workMode?: "plan" | "do" }) => Promise<Session>;
   /** 切换会话（停止流、flush、加载消息、恢复模型、联动工作空间） */
   switchChatSession: (id: string) => Promise<void>;
   /** 删除会话 */
@@ -990,7 +987,7 @@ export const createSessionSlice: StateCreator<
     }
   },
 
-  createChatSession: (title: string, opts?: { temporary?: boolean }) => {
+  createChatSession: (title: string, opts?: { temporary?: boolean; workMode?: "plan" | "do" }) => {
     // G2 竞态修复：复用进行中的创建——快速双击"新建"时第二次调用返回同一 Promise，
     // 不并发创建两个会话（原实现无防护，接口 Promise<Session> 保持不变）。
     if (_pendingCreate) {
@@ -1085,6 +1082,8 @@ export const createSessionSlice: StateCreator<
           // 若 moduleContext 残留旧 projectId（离开项目页后的短暂窗口），
           // 在对话模块新建的会话会被错误归到项目里。
           projectId: ctx.moduleType === "project" ? ctx.projectId : undefined,
+          // Phase 0.E：创建时直接落 workMode（替代旧 workspace 创建接口的 mode）
+          workMode: opts?.workMode,
           // A1 临时对话：透传 temporary，后端标记 metadata.temporary
           temporary: opts?.temporary,
         });

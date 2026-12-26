@@ -97,7 +97,7 @@
 | `glob` | core | `app/tests/session/globalSearchStreamParams.test.ts`（测试文件名） | read · pass |
 | `grep` | core | `app/tests/commands/grepArgsParity.test.ts`（测试文件名） | read · pass |
 | `http_probe` | core | `app/tests/tools/httpProbeTool.test.ts`（测试文件名） | read · pass |
-| `image` | core | `app/tests/chat/imagePathGuard.test.ts`（测试文件名） | write · pass |
+| `image` | core | `app/tests/ai/providers/imageRejectionOffload.test.ts`（测试文件名） | write · pass |
 | `image_analysis` | core | `app/tests/tools/imageAnalysisEnvFailure.test.ts`（测试文件名） | read · pass |
 | `image_display` | community | —（无专属测试） | read · pass |
 | `image_generate` | community | —（无专属测试） | write · pass |

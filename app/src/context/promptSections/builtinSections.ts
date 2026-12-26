@@ -53,6 +53,7 @@ import {
   buildProjectFileList,
   buildProjectPhaseInfo,
   buildProjectSummaryInfo,
+  resolvePromptProjectSandboxPath,
 } from './projectContextParts.js';
 import { BUILTIN_EXAMPLES, renderFewShotPrompt } from '@modules/tools';
 import {
@@ -87,9 +88,11 @@ export const BUILTIN_SECTIONS = {
     'projectRules',
     () => {
       // 2026-12-05（P1-5）：按**会话工作区**取 AGENTS.md；无会话工作区才回落应用根。
-      const cwd =
-        getCurrentSessionContext()?.workspacePath ?? resolveProjectRoot();
-      const agentsContent = readAgentsMd(cwd);
+      // Phase 3.1：按 cwd → 所属项目 sandboxPath（工作区根）合并层级指令（根在前）。
+      const ctx = getCurrentSessionContext();
+      const cwd = ctx?.workspacePath ?? resolveProjectRoot();
+      const workspaceRoot = resolvePromptProjectSandboxPath(ctx?.projectId);
+      const agentsContent = readAgentsMd(cwd, workspaceRoot);
       if (!agentsContent) return null;
       return `## 项目规则\n\n${agentsContent}`;
     },
@@ -100,9 +103,11 @@ export const BUILTIN_SECTIONS = {
     'toolsConvention',
     () => {
       // 2026-12-05（P1-5）：与 projectRules 同口径（会话工作区优先）
-      const cwd =
-        getCurrentSessionContext()?.workspacePath ?? resolveProjectRoot();
-      const toolsContent = readToolsMd(cwd);
+      // Phase 3.1：与 AGENTS.md 同样的 cwd → 工作区根层级合并。
+      const ctx = getCurrentSessionContext();
+      const cwd = ctx?.workspacePath ?? resolveProjectRoot();
+      const workspaceRoot = resolvePromptProjectSandboxPath(ctx?.projectId);
+      const toolsContent = readToolsMd(cwd, workspaceRoot);
       if (!toolsContent) return null;
       return `## 工具约定\n\n${toolsContent}`;
     },

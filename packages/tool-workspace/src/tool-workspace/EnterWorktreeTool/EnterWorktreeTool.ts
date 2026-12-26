@@ -12,7 +12,12 @@ import {
 } from '@openliri/infra/utils/toolContract/ToolResult';
 import { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
 import type { ToolCallProgress } from '@openliri/infra/utils/toolContract/Tool';
-import { enterWorktree, isInsideGitRepo } from '@modules/workspaces';
+import {
+  enterWorktree,
+  isInsideGitRepo,
+  isWorktreeEnvironmentTrusted,
+  runWorktreeEnvironmentPhase,
+} from '@modules/workspaces';
 import {
   EnterWorktreeOutputSchema,
   EnterWorktreeOutputJsonSchema,
@@ -44,6 +49,8 @@ export interface EnterWorktreeOutput {
   message: string;
   worktree_path?: string;
   branch?: string;
+  base_commit?: string;
+  repository_root?: string;
 }
 
 /**
@@ -178,13 +185,72 @@ export class EnterWorktreeTool extends BaseTool<
       );
 
       if (result.success) {
+        const resultData = result.data as Record<string, unknown>;
+        const worktreePath = resultData?.worktree_path as string;
+        const branch = resultData?.branch as string;
+        const baseCommit = resultData?.base_commit as string | undefined;
+        const repositoryRoot = resultData?.repository_root as string | undefined;
+        // Phase 1.2：创建成功后切换当前会话工作目录（由执行链路注入回调）。
+        if (typeof context.updateSessionWorkspace === 'function') {
+          const switched = await context.updateSessionWorkspace(worktreePath);
+          if (!switched) {
+            const failedMessage = `Worktree 已创建在 ${worktreePath}，但切换会话工作目录失败`;
+            return createToolResult(
+              {
+                success: false,
+                message: failedMessage,
+                worktree_path: worktreePath,
+                branch,
+                ...(baseCommit ? { base_commit: baseCommit } : {}),
+                ...(repositoryRoot ? { repository_root: repositoryRoot } : {}),
+              },
+              {
+                newMessages: [
+                  {
+                    role: 'system',
+                    content: failedMessage,
+                  },
+                ],
+              }
+            );
+          }
+        }
+        // Phase 1.4：受信工作区自动执行 setup 脚本；未受信/无配置跳过。
+        const workspaceRoot = context.options?.cwd ?? process.cwd();
+        const trusted = await isWorktreeEnvironmentTrusted(workspaceRoot);
+        const setup = await runWorktreeEnvironmentPhase({
+          workspaceRoot,
+          worktreePath: worktreePath ?? '',
+          phase: 'setup',
+          trusted,
+        });
+        if (setup.ran && !setup.ok) {
+          const detail = setup.timedOut
+            ? 'setup 超时'
+            : `setup 失败（exit=${setup.exitCode ?? 'error'}）`;
+          const failedMessage = `Worktree 已创建在 ${worktreePath}，但环境 ${detail}`;
+          return createToolResult(
+            {
+              success: false,
+              message: failedMessage,
+              worktree_path: worktreePath,
+              branch,
+              ...(baseCommit ? { base_commit: baseCommit } : {}),
+              ...(repositoryRoot ? { repository_root: repositoryRoot } : {}),
+            },
+            {
+              newMessages: [{ role: 'system', content: failedMessage }],
+            }
+          );
+        }
         return createToolResult(
           {
             success: true,
             message: result.message || 'Worktree created',
-            worktree_path: (result.data as Record<string, unknown>)
-              ?.worktree_path as string,
-            branch: (result.data as Record<string, unknown>)?.branch as string,
+            worktree_path: worktreePath,
+            branch,
+            ...(baseCommit ? { base_commit: baseCommit } : {}),
+            ...(repositoryRoot ? { repository_root: repositoryRoot } : {}),
           },
           {
             newMessages: [

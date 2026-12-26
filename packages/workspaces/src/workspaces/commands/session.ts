@@ -33,10 +33,25 @@
  */
 import { execFile as nodeExecFile } from 'child_process';
 import { promisify } from 'util';
-import { existsSync, mkdirSync } from 'fs';
+import {
+  copyFileSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+} from 'fs';
 import { basename, dirname, join, resolve } from 'path';
 import type { CommandContext, CommandResult } from '@shared/types/command';
 import { getLogger } from '@openliri/infra/monitoring';
+import {
+  isPathIgnored,
+  parseGitignoreFile,
+} from '@openliri/infra/utils/git/GitignoreParser';
+import { applyWorktreeToProject } from '../apply/WorkspaceApply';
+import {
+  isWorktreeEnvironmentTrusted,
+  loadWorktreeEnvironment,
+  runWorktreeEnvironmentPhase,
+} from '../WorktreeEnvironment';
 const logger = getLogger('Workspace');
 
 /**
@@ -107,6 +122,48 @@ export function isInsideGitRepo(startDir: string = process.cwd()): boolean {
     if (parent === current) return false;
     current = parent;
   }
+}
+
+/**
+ * Phase 1.3：按仓库根 `.worktreeinclude`（gitignore 风格模式）复制被忽略的本地文件。
+ *
+ * 仅复制 `git ls-files --others --ignored --exclude-standard` 列出的忽略文件，
+ * 且匹配 `.worktreeinclude` 规则；拒绝符号链接与越界相对路径，不覆盖 worktree 已有文件。
+ */
+async function copyWorktreeIncludeFiles(
+  gitRoot: string,
+  worktreePath: string
+): Promise<number> {
+  const includePath = join(gitRoot, '.worktreeinclude');
+  if (!existsSync(includePath)) return 0;
+  const { rules } = await parseGitignoreFile(includePath);
+  if (rules.length === 0) return 0;
+
+  const { stdout } = await git(
+    ['ls-files', '--others', '--ignored', '--exclude-standard', '-z'],
+    gitRoot
+  );
+  const candidates = stdout.split('\0').filter((entry) => entry.length > 0);
+  let copied = 0;
+  for (const rel of candidates) {
+    const normalized = rel.replace(/\\/g, '/');
+    if (normalized.startsWith('/') || normalized.includes('..')) continue;
+    const source = join(gitRoot, rel);
+    if (!existsSync(source)) continue;
+    try {
+      if (lstatSync(source).isSymbolicLink()) continue;
+    } catch {
+      // @ignore-catch — 单个源文件 stat 失败跳过，不影响其余复制
+      continue;
+    }
+    if (!isPathIgnored(source, rules, gitRoot)) continue;
+    const dest = join(worktreePath, rel);
+    if (existsSync(dest)) continue;
+    mkdirSync(dirname(dest), { recursive: true });
+    copyFileSync(source, dest);
+    copied++;
+  }
+  return copied;
 }
 
 /**
@@ -211,13 +268,38 @@ export async function enterWorktree(
       await git(['worktree', 'add', '--', worktreePath, branchName], gitRoot);
     }
 
+    try {
+      const copied = await copyWorktreeIncludeFiles(gitRoot, worktreePath);
+      if (copied > 0) {
+        logger.info('Worktree 已复制 .worktreeinclude 忽略文件', {
+          slug,
+          copied,
+        });
+      }
+    } catch (error) {
+      // @ignore-catch — 忽略文件复制失败不阻断工作树创建（保留诊断日志）
+      logger.warn('Worktree .worktreeinclude 复制失败', {
+        slug,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+
+    const baseCommit = (
+      await git(['rev-parse', 'HEAD'], worktreePath)
+    ).stdout.trim();
     logger.info(`Worktree 已创建: ${slug} (${worktreePath})`);
 
     return {
       success: true,
       type: 'text',
       message: `Worktree "${slug}" 已创建在 ${worktreePath}，基于分支 ${branchName}`,
-      data: { slug, worktree_path: worktreePath, branch: branchName },
+      data: {
+        slug,
+        worktree_path: worktreePath,
+        branch: branchName,
+        base_commit: baseCommit,
+        repository_root: resolve(gitRoot),
+      },
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -316,6 +398,50 @@ export async function exitWorktree(
         ? chdirTarget
         : cwd;
 
+    // Phase 1.4：移除前执行 cleanup（仅受信工作区运行；配置非法/执行失败则中止移除，保留工作树）
+    const envRoot = resolve(mainRepoPath || chdirTarget || cwd);
+    // Phase 1.5：永久保留标记优先于 force —— 无论是否强制都拒绝移除
+    try {
+      const envConfig = loadWorktreeEnvironment(envRoot);
+      if (envConfig?.retainWorktrees === true) {
+        logger.warn('exitWorktree 拒绝移除：项目配置标记工作树永久保留', {
+          slug,
+          worktreePath,
+        });
+        return {
+          success: false,
+          type: 'error',
+          error: `Worktree "${slug}" 被项目环境配置标记为永久保留，拒绝移除`,
+          message: `Worktree "${slug}" 已配置 retainWorktrees=true，不能移除；如需移除请先关闭该配置。`,
+        };
+      }
+    } catch {
+      // @ignore-catch — 非法配置由下方 cleanup 阶段统一 fail-closed 处理
+    }
+    const cleanup = await runWorktreeEnvironmentPhase({
+      workspaceRoot: envRoot,
+      worktreePath,
+      phase: 'cleanup',
+      trusted: await isWorktreeEnvironmentTrusted(envRoot),
+    });
+    if ((cleanup.ran && !cleanup.ok) || cleanup.reason === 'invalid_config') {
+      const detail =
+        cleanup.timedOut
+          ? 'cleanup 超时'
+          : cleanup.error ?? cleanup.stderr?.slice(0, 500) ?? 'cleanup 失败';
+      logger.warn('exitWorktree 中止移除：cleanup 失败/配置非法，保留工作树', {
+        slug,
+        worktreePath,
+        reason: cleanup.reason,
+      });
+      return {
+        success: false,
+        type: 'error',
+        error: `Worktree "${slug}" cleanup 失败，已保留工作树：${detail}`,
+        message: `Worktree "${slug}" cleanup 阶段未通过，已保留工作树与改动：${detail}`,
+      };
+    }
+
     // G4（2026-08-31）：移除前检查未提交改动——防止 --force 静默丢弃数据。
     // 2026-12-08：仅在**非强制**档拦截；`remove=true` 是显式高危意图，允许强删。
     if (!remove) {
@@ -355,11 +481,16 @@ export async function exitWorktree(
 
     logger.info(`Worktree 已移除: ${slug}${remove ? '（强制）' : ''}`);
 
+    const mainRepo = mainRepoPath || chdirTarget;
     return {
       success: true,
       type: 'text',
       message: `Worktree "${slug}" 已移除${remove ? '（强制）' : ''}。已返回到主分支。`,
-      data: { slug, previous_branch: currentBranch },
+      data: {
+        slug,
+        previous_branch: currentBranch,
+        main_repo_path: mainRepo ? resolve(mainRepo) : '',
+      },
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -368,6 +499,99 @@ export async function exitWorktree(
       type: 'error',
       error: `退出 worktree 失败: ${message}`,
       message: `退出 worktree 失败: ${message}`,
+    };
+  }
+}
+
+/**
+ * Phase 1.6：Handoff to Local——把 worktree 未提交改动回灌主项目并返回主仓库路径。
+ *
+ * - 不自动 merge/提交：`applyWorktreeToProject` 用 `git apply --3way`，冲突即失败；
+ * - 失败时保留工作树与改动，调用方不得切换 cwd；
+ * - 不删除工作树/分支（保留供检查或后续 clean exit）。
+ */
+export async function handoffWorktree(
+  slug: string,
+  cwd: string
+): Promise<CommandResult> {
+  if (!slug || slug.trim().length === 0) {
+    return {
+      success: false,
+      type: 'error',
+      error: 'slug 是必需的',
+      message: '用法: /workspace handoff <slug>',
+    };
+  }
+  try {
+    const { stdout: worktreeList } = await git(
+      ['worktree', 'list', '--porcelain'],
+      cwd
+    );
+    const wanted = new Set([slug, `${slug}-worktree`]);
+    const blocks = worktreeList.split(/\r?\n\s*\r?\n/);
+    let mainRepoPath = '';
+    let worktreePath = '';
+    for (const block of blocks) {
+      const line = block.split(/\r?\n/).find((l) => l.startsWith('worktree '));
+      if (!line) continue;
+      const p = line.slice('worktree '.length).trim();
+      if (!mainRepoPath) {
+        mainRepoPath = p;
+        continue;
+      }
+      if (!worktreePath && wanted.has(basename(p))) {
+        worktreePath = p;
+      }
+    }
+    if (!worktreePath || !existsSync(worktreePath)) {
+      return {
+        success: false,
+        type: 'error',
+        error: `Worktree "${slug}" 未找到`,
+        message: `找不到 worktree "${slug}"。`,
+      };
+    }
+    if (!mainRepoPath) {
+      return {
+        success: false,
+        type: 'error',
+        error: '无法定位主仓库路径',
+        message: '无法定位主仓库路径，未执行 handoff。',
+      };
+    }
+    const mainRepoAbs = resolve(mainRepoPath);
+    const applied = await applyWorktreeToProject(worktreePath, mainRepoPath);
+    if (!applied.applied) {
+      logger.warn('handoffWorktree: 回灌失败，保留工作树', {
+        slug,
+        worktreePath,
+        error: applied.error,
+      });
+      return {
+        success: false,
+        type: 'error',
+        error: `回灌主项目失败（工作树与改动保留）: ${applied.error ?? 'unknown'}`,
+        message: `回灌主项目失败，工作树与改动已保留：${applied.error ?? 'unknown'}`,
+        data: { diff: applied.diff ?? '' },
+      };
+    }
+    return {
+      success: true,
+      type: 'text',
+      message: `已将 worktree "${slug}" 的改动回灌主项目并切换到主仓库；工作树保留在 ${worktreePath}`,
+      data: {
+        main_repo_path: mainRepoAbs,
+        worktree_path: worktreePath,
+        diff: applied.diff ?? '',
+      },
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return {
+      success: false,
+      type: 'error',
+      error: `handoff 失败: ${message}`,
+      message: `handoff 失败: ${message}`,
     };
   }
 }

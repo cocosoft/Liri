@@ -17,7 +17,7 @@ const state = vi.hoisted(() => ({
   enterModule: vi.fn(),
   switchWorkspace: vi.fn(async () => {}),
   switchChatSession: vi.fn(async () => {}),
-  createChatSession: vi.fn(async (title: string) => {
+  createChatSession: vi.fn(async (title: string, _opts?: unknown) => {
     const session = {
       id: `sess_${state.chatSessions.length + 1}`,
       title,
@@ -42,7 +42,9 @@ vi.mock("@/stores/chat/chatCoordinator", () => ({
   chatCoordinator: { clearMessages: state.clearMessages },
 }));
 
-const { ensureProjectSession } = await import("@/utils/projectSession");
+const { ensureProjectSession, createProjectSession } = await import(
+  "@/utils/projectSession"
+);
 
 const PROJECT_ID = "proj_1_a";
 
@@ -104,5 +106,42 @@ describe("ensureProjectSession（F-16 / F-16b）", () => {
     });
     expect(retried).toBe("sess_1");
     expect(state.createChatSession).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("createProjectSession（Phase 0.E：项目会话统一走 /v1/sessions）", () => {
+  it("先进入项目上下文，再创建带 workMode 的会话并返回 id", async () => {
+    const id = await createProjectSession({
+      projectId: PROJECT_ID,
+      projectName: "项目",
+      title: "规划会话",
+      workMode: "plan",
+    });
+
+    expect(state.enterModule).toHaveBeenCalledWith({
+      moduleType: "project",
+      projectId: PROJECT_ID,
+      projectName: "项目",
+    });
+    expect(state.switchWorkspace).toHaveBeenCalledWith(PROJECT_ID);
+    expect(state.createChatSession).toHaveBeenCalledWith("规划会话", {
+      workMode: "plan",
+    });
+    expect(id).toBe("sess_1");
+  });
+
+  it("创建失败返回 null（不抛给调用方，调用方已有错误提示/日志路径）", async () => {
+    state.createChatSession.mockImplementationOnce(async () => {
+      throw new Error("network down");
+    });
+
+    const id = await createProjectSession({
+      projectId: PROJECT_ID,
+      projectName: "项目",
+      title: "执行会话",
+      workMode: "do",
+    });
+
+    expect(id).toBeNull();
   });
 });

@@ -21,7 +21,6 @@
 
 /**
  * DomainSnapshotOps —— 领域只读快照 / 梦境 / 知识库文档 / 技能·插件·通道端口 / Ops 端口聚合
- *
  * 2026-10-05（文件规模债拆分，CoreAPIImpl 批 B1）：自 `CoreAPIImpl.ts` **纯搬迁**（只搬不改）。
  * 本类实现**零宿主依赖**（不访问宿主 `this` 成员）⇒ 无 deps 对象、可无参构造。
  */
@@ -1399,8 +1398,6 @@ export class DomainSnapshotOps {
     };
   }
 
-  // ---- 查询日志 / Buddy / 命令（零散单点收尾；见 CoreAPI 声明处沿革 D-111）----
-
   async getQueryOpsPort(): Promise<QueryOpsPort> {
     /** `@modules/query` barrel 取用 */
     const queryModule = async () => import('@modules/query');
@@ -1411,28 +1408,20 @@ export class DomainSnapshotOps {
       getErrorStats: async () =>
         (await queryModule()).getQueryLogStore().getErrorStats(),
 
-      // ---- `query` 域静态面（2026-09-30 台账 D-117；A7 2026-10-01 改经装配点）----
       runCompetitiveOrchestration: async (
         description: string,
         signal: AbortSignal,
         config: ResearchOrchestrationConfigDto
       ) => {
         const { runResearchOrchestration } = await queryModule();
-        // A7：构造收敛到 app 侧唯一装配点（本端口只做跨层转调，不再自建实例 ⇒
-        // 原 `new + as never` 收窄随之删除，配置由类型化 DTO 在边界上守住）
         return runResearchOrchestration(description, signal, config);
       },
-      // PC-6（2026-10-07）：编排模式只读目录（注册表 + 装配状态）；app 侧纯函数，本端口只转调
       listOrchestrationPatterns: async () =>
         (await queryModule()).listPatternCatalog(),
-      // 2026-10-07：模式目录**静态快照**落盘（按需，非轮询）；app 侧负责取路径与写盘
       exportPatternCatalogSnapshot: async () =>
         (await queryModule()).writePatternCatalogSnapshot(),
     };
   }
-
-  // 2026-11-24（R00-003 收口）：getBuddyOpsPort 已移入 `CoreAPIImpl`，经组合根注入的
-  // `buddyOps` 门面取值（按需动态导入 buddy 桶 / dreamLogStore / growthPersistence）。
 
   async getWorkspaceOpsPort(): Promise<WorkspaceOpsPort> {
     /** `@modules/core/paths` 取用（原调用点由 handler 自行 `resolveDataDir()`） */
@@ -1448,10 +1437,73 @@ export class DomainSnapshotOps {
           await store.initialize();
           return await store.list('artifact');
         } finally {
-          // 原调用点在 finally 中 `close()` ⇒ 内聚于此（逐字保持"始终关闭"语义）
           await store.close().catch(() => {});
         }
       },
+      workspaceFileStat: async (rootDir: string, targetPath: string) => {
+        const mod = await import('@modules/workspaces');
+        return mod.statWorkspaceFile(rootDir, targetPath);
+      },
+      workspaceFileReadText: async (
+        rootDir: string,
+        targetPath: string,
+        options?: { offset?: number; limit?: number }
+      ) => {
+        const mod = await import('@modules/workspaces');
+        return mod.readWorkspaceFileText(rootDir, targetPath, options);
+      },
+      workspaceFileReadBytes: async (
+        rootDir: string,
+        targetPath: string,
+        options?: { offset?: number; length?: number }
+      ) => {
+        const mod = await import('@modules/workspaces');
+        return mod.readWorkspaceFileBytes(rootDir, targetPath, options);
+      },
+      listWorkspaceDirectory: async (rootDir: string, targetPath?: string) => {
+        const mod = await import('@modules/workspaces');
+        return mod.listWorkspaceDirectory(rootDir, targetPath);
+      },
+      searchWorkspaceFiles: async (
+        rootDir: string,
+        request: {
+          query: string;
+          limit?: number;
+          includeHidden?: boolean;
+          respectGitignore?: boolean;
+        }
+      ) => {
+        const mod = await import('@modules/workspaces');
+        return mod.searchWorkspaceFiles(rootDir, request);
+      },
+      workspacePathVersion: (rootDir: string, targetPath?: string) =>
+        import('@modules/workspaces').then((m) =>
+          m.getWorkspacePathVersion(rootDir, targetPath)
+        ),
+      projectWorktrees: (repoPath: string) =>
+        import('@modules/workspace/ProjectWorktrees').then((m) =>
+          m.listProjectWorktrees(repoPath)
+        ),
+      projectWorktreeHandoff: (repoPath: string, worktreePath: string) =>
+        import('@modules/workspace/ProjectWorktrees').then((m) =>
+          m.handoffProjectWorktree(repoPath, worktreePath)
+        ),
+      projectWorktreeRemove: (
+        repoPath: string,
+        worktreePath: string,
+        options?: { snapshot?: boolean }
+      ) =>
+        import('@modules/workspace/ProjectWorktrees').then((m) =>
+          m.removeProjectWorktree(repoPath, worktreePath, options)
+        ),
+      directoryPickerList: (targetPath?: string) =>
+        import('@modules/workspace/DirectoryPicker').then((m) =>
+          m.listDirectories(targetPath)
+        ),
+      directoryPickerCreate: (parentPath: string, name: string) =>
+        import('@modules/workspace/DirectoryPicker').then((m) =>
+          m.createDirectory(parentPath, name)
+        ),
       getProjectStore: async () => {
         const { createProjectStore } =
           await import('@modules/workspace/ProjectStore');
@@ -1462,8 +1514,6 @@ export class DomainSnapshotOps {
           resolveDataDir(),
           new WorkItemStore(resolveDataDir())
         );
-        // 句柄：`get` 在 app 侧为**同步** ⇒ 保持同步（规则 37）
-        // P4 追加 `list` / `create` / `update` / `delete`（`project-handlers` 需要）
         return {
           get: (projectId: string) => store.get(projectId),
           list: (workspaceId: string) => store.list(workspaceId),
@@ -1472,9 +1522,19 @@ export class DomainSnapshotOps {
           update: (projectId: string, updates: Record<string, unknown>) =>
             store.update(projectId, updates as never),
           delete: (projectId: string) => store.delete(projectId),
-          // P0-1（2026-12-05）：`pdcaIds` 唯一写入口（同步读改写）
           addPdca: (projectId: string, pdcaId: string) =>
             store.addPdca(projectId, pdcaId),
+          attachSession: (projectId: string, sessionId: string) =>
+            store.attachSession(projectId, sessionId),
+          detachSession: (projectId: string, sessionId: string) =>
+            store.detachSession(projectId, sessionId),
+          insertSessionBefore: (
+            projectId: string,
+            sessionId: string,
+            beforeSessionId?: string
+          ) => store.insertSessionBefore(projectId, sessionId, beforeSessionId),
+          listSessionIds: (projectId: string) =>
+            store.listSessionIds(projectId),
           // §九（2026-11-03）：只改指向，不搬文件；最小投影供 handler 用
           relocate: (projectId: string, sandboxPath: string) => {
             const result = store.relocate(projectId, sandboxPath);
@@ -1488,7 +1548,6 @@ export class DomainSnapshotOps {
         };
       },
 
-      // ---- P4（2 文件；2026-09-30 台账 D-116）----
       getProjectItemStore: async (
         projectId: string
       ): Promise<ProjectItemStorePort> => {
@@ -1496,7 +1555,6 @@ export class DomainSnapshotOps {
           await import('@modules/workspace/ProjectItemStore');
         const { resolveDataDir } = await paths();
         const store = new ProjectItemStore(projectId, resolveDataDir());
-        // 句柄方法保持 app 侧**异步**形态（走 SQLite）
         return {
           initialize: () => store.initialize(),
           close: () => store.close(),
@@ -1508,7 +1566,6 @@ export class DomainSnapshotOps {
         };
       },
 
-      // ---- P1（5 文件 / 5 处；2026-09-30 台账 D-113）----
       analyzeBottlenecks: async (steps: unknown) => {
         const { bottleneckAnalyzer } =
           await import('@modules/workspace/BottleneckAnalyzer');
@@ -1531,7 +1588,6 @@ export class DomainSnapshotOps {
           },
         };
       },
-      // 台账 S24 ①（2026-10-08）：工作流模板落盘 store 经端口取用（避免 service→app 静态倒挂）
       getWorkflowTemplateStore:
         async (): Promise<WorkflowTemplateStorePort> => {
           const { getWorkflowTemplateStore } =
@@ -1568,7 +1624,6 @@ export class DomainSnapshotOps {
         const { createTeamStore } =
           await import('@modules/workspace/TeamStore');
         const store = createTeamStore(teamsDir);
-        // 句柄方法保持 app 侧**同步**形态（规则 37）
         return {
           list: (workspaceId: string) => store.list(workspaceId),
           create: (data: Record<string, unknown>) =>
@@ -1756,7 +1811,6 @@ export class DomainSnapshotOps {
         const { getCouncilEngine } =
           await import('@modules/workspace/CouncilEngine');
         const engine = getCouncilEngine();
-        // 句柄方法保持 app 侧**同步**形态（规则 37）
         return {
           createSession: (
             workspaceId: string,
@@ -1815,7 +1869,6 @@ export class DomainSnapshotOps {
       ): Promise<RuleEnginePort> => {
         const { getRuleEngine } = await import('@modules/workspace/RuleEngine');
         const engine = getRuleEngine(workspacePath);
-        // 句柄方法保持 app 侧**同步**形态（规则 37）
         return {
           listRules: () => engine.listRules(),
           readRule: (specialization) => engine.readRule(specialization),
@@ -1893,7 +1946,6 @@ export class DomainSnapshotOps {
         const { ProjectArtifactStore } =
           await import('@modules/project/ProjectArtifactStore');
         const store = new ProjectArtifactStore(storeDir);
-        // 句柄方法保持 app 侧**同步**形态（规则 37）
         return {
           list: (projectId: string, kind?: ArtifactKindDto) =>
             store.list(projectId, kind),
@@ -1928,6 +1980,19 @@ export class DomainSnapshotOps {
         const { migrateWorktrees } =
           await import('@modules/project/MigrationService');
         return migrateWorktrees(worktrees as never, workspaceId);
+      },
+      migrateLegacyWorkspaces: async () => {
+        const { createProjectStore } =
+          await import('@modules/workspace/ProjectStore');
+        const { WorkItemStore } =
+          await import('@modules/workspace/WorkItemStore');
+        const { migrateLegacyWorkspaces } =
+          await import('@modules/workspace/LegacyWorkspaceMigration');
+        const { resolveDataDir } = await import('@openliri/infra/environment');
+        const dataDir = resolveDataDir();
+        return migrateLegacyWorkspaces({
+          store: createProjectStore(dataDir, new WorkItemStore(dataDir)),
+        });
       },
     };
   }

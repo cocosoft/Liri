@@ -12,7 +12,11 @@ import { DashboardIcon, SearchIcon } from "@/assets/icons";
 import { useRootStore } from "@/stores/root-store";
 import { sessionBelongsToProject } from "@/stores/selectors";
 import type { Workspace } from "@/stores/root-store/types";
-import { WORKSPACE_STATUS_COMPLETED } from "@/stores/root-store/types";
+import {
+  WORKSPACE_STATUS_ACTIVE,
+  WORKSPACE_STATUS_ARCHIVED,
+  WORKSPACE_STATUS_COMPLETED,
+} from "@/stores/root-store/types";
 import { buildProjectSearchHits } from "@/utils/projectSearch";
 import { sanitizeProjectDisplayName } from "@/utils/projectDisplay";
 import { groupProjects } from "@/utils/projectGrouping";
@@ -41,6 +45,11 @@ interface Props {
   onCreate: () => void;
   /** 后端项目目录首次加载中（显示占位，避免先展示本地残留再跳变） */
   loading?: boolean;
+  /** Phase 4.1：归档/恢复项目（持久化由调用方处理） */
+  onArchive?: (projectId: string) => void;
+  onRestore?: (projectId: string) => void;
+  /** Phase 4.1：手动排序（按新的显示顺序提交项目 id 列表） */
+  onReorder?: (orderedIds: string[]) => void;
 }
 
 export function ProjectsHome({
@@ -48,12 +57,20 @@ export function ProjectsHome({
   onOpen,
   onCreate,
   loading = false,
+  onArchive,
+  onRestore,
+  onReorder,
 }: Props) {
   const { t } = useTranslation();
   const chatSessions = useRootStore((s) => s.chatSessions);
   const [query, setQuery] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const [sortMode, setSortMode] = useState<"recent" | "name">("recent");
+  const [sortMode, setSortMode] = useState<"recent" | "name" | "manual">(
+    "recent",
+  );
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | NonNullable<Workspace["status"]>
+  >("all");
 
   // P1-2：按名称 / 拼音 / 会话标题统一命中索引（含命中来源，用于展示「会话：<命中标题>」）
   const searchHits = useMemo(() => {
@@ -75,13 +92,23 @@ export function ProjectsHome({
     );
   }, [projects, chatSessions, query, t]);
 
-  const filtered = useMemo(
-    () =>
-      searchHits
-        ? projects.filter((project) => searchHits.has(project.id))
-        : projects,
-    [projects, searchHits],
-  );
+  const filtered = useMemo(() => {
+    const matchesStatus = (project: Workspace) => {
+      if (statusFilter === "all") return true;
+      if (statusFilter === WORKSPACE_STATUS_ACTIVE) {
+        return (
+          project.status !== WORKSPACE_STATUS_COMPLETED &&
+          project.status !== WORKSPACE_STATUS_ARCHIVED
+        );
+      }
+      return project.status === statusFilter;
+    };
+    return projects.filter(
+      (project) =>
+        matchesStatus(project) &&
+        (!searchHits || searchHits.has(project.id)),
+    );
+  }, [projects, searchHits, statusFilter]);
 
   // P1-3：置顶优先 + 最近活跃/名称排序（同分用 id 兜底，保证顺序稳定）
   const displayed = useMemo(() => {
@@ -92,6 +119,15 @@ export function ProjectsHome({
         return a.pinned === true ? -1 : 1;
       }
       if (sortMode === "name") {
+        return (
+          displayName(a).localeCompare(displayName(b)) ||
+          a.id.localeCompare(b.id)
+        );
+      }
+      if (sortMode === "manual") {
+        const aOrder = a.sortOrder ?? Number.MAX_SAFE_INTEGER;
+        const bOrder = b.sortOrder ?? Number.MAX_SAFE_INTEGER;
+        if (aOrder !== bOrder) return aOrder - bOrder;
         return (
           displayName(a).localeCompare(displayName(b)) ||
           a.id.localeCompare(b.id)
@@ -123,6 +159,16 @@ export function ProjectsHome({
     };
   }, [projects, chatSessions]);
 
+  const moveProject = (index: number, delta: number) => {
+    const ids = displayed.map((p) => p.id);
+    const target = index + delta;
+    if (target < 0 || target >= ids.length) return;
+    const tmp = ids[index]!;
+    ids[index] = ids[target]!;
+    ids[target] = tmp;
+    onReorder?.(ids);
+  };
+
   return (
     <div className="flex-1 min-h-0 overflow-y-auto bg-gray-50 dark:bg-gray-900">
       <div className="mx-auto w-full max-w-6xl px-6 py-8">
@@ -145,6 +191,33 @@ export function ProjectsHome({
             + {t("projects.newProject")}
           </button>
         </div>
+
+        {!loading && projects.length > 0 && (
+          <div className="mb-3 flex items-center gap-1 text-xs">
+            {(
+              [
+                ["all", "projects.filterAll"],
+                [WORKSPACE_STATUS_ACTIVE, "projects.filterActive"],
+                [WORKSPACE_STATUS_COMPLETED, "projects.filterCompleted"],
+                [WORKSPACE_STATUS_ARCHIVED, "projects.filterArchived"],
+              ] as const
+            ).map(([id, labelKey]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={statusFilter === id}
+                onClick={() => setStatusFilter(id)}
+                className={`rounded px-2 py-1 transition-colors ${
+                  statusFilter === id
+                    ? "bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-300"
+                    : "text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800"
+                }`}
+              >
+                {t(labelKey)}
+              </button>
+            ))}
+          </div>
+        )}
 
         {!loading && projects.length > 0 && (
           <div className="mb-4 flex max-w-xl items-center gap-3">
@@ -219,6 +292,19 @@ export function ProjectsHome({
               >
                 {t("projects.sortNameShort")}
               </button>
+              <button
+                type="button"
+                onClick={() => setSortMode("manual")}
+                aria-pressed={sortMode === "manual"}
+                title={t("projects.sortByManual")}
+                className={`rounded px-2 py-1 transition-colors ${
+                  sortMode === "manual"
+                    ? "bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-300"
+                    : "text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800"
+                }`}
+              >
+                {t("projects.sortManualShort")}
+              </button>
             </div>
           </div>
         )}
@@ -245,7 +331,9 @@ export function ProjectsHome({
             <p className="text-base font-medium text-gray-600 dark:text-gray-300">
               {projects.length === 0
                 ? t("projects.noProjects")
-                : t("projects.noMatchQuery", { query })}
+                : query.trim()
+                  ? t("projects.noMatchQuery", { query })
+                  : t("projects.noMatchFilter")}
             </p>
             {projects.length === 0 ? (
               <button
@@ -263,7 +351,7 @@ export function ProjectsHome({
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-            {displayed.map((project) => {
+            {displayed.map((project, displayIndex) => {
               const name =
                 sanitizeProjectDisplayName(project.name) ||
                 t("projects.untitled");
@@ -285,10 +373,17 @@ export function ProjectsHome({
                 : "";
               const showDesc = !!desc && descRest.length > 0;
               return (
-                <button
+                <div
                   key={project.id}
-                  type="button"
+                  role="button"
+                  tabIndex={0}
                   onClick={() => onOpen(project.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      onOpen(project.id);
+                    }
+                  }}
                   className="group flex min-h-[112px] flex-col rounded-xl border border-gray-200 bg-white p-4 text-left transition-colors hover:border-blue-300 hover:bg-blue-50/40 dark:border-gray-700 dark:bg-gray-800 dark:hover:border-blue-600 dark:hover:bg-gray-700"
                 >
                   <div className="flex items-start justify-between gap-2">
@@ -298,19 +393,82 @@ export function ProjectsHome({
                     >
                       {renderHighlight(name, query)}
                     </span>
-                    {project.status === WORKSPACE_STATUS_COMPLETED ? (
-                      <span className="shrink-0 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] text-gray-500 dark:bg-gray-700 dark:text-gray-300">
-                        {t("projects.completedBadge")}
-                      </span>
-                    ) : dormantIds.dormant.has(project.id) ? (
-                      <span className="shrink-0 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] text-amber-600 dark:bg-amber-900/30 dark:text-amber-300">
-                        {t("projects.dormantBadge")}
-                      </span>
-                    ) : dormantIds.archived.has(project.id) ? (
-                      <span className="shrink-0 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] text-gray-500 dark:bg-gray-700 dark:text-gray-300">
-                        {t("projects.archived")}
-                      </span>
-                    ) : null}
+                    <div className="flex shrink-0 items-center gap-1">
+                      {sortMode === "manual" && onReorder && (
+                        <>
+                          <button
+                            type="button"
+                            aria-label={t("projects.moveUp")}
+                            title={t("projects.moveUp")}
+                            disabled={displayIndex === 0}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              moveProject(displayIndex, -1);
+                            }}
+                            className="rounded px-1 text-[11px] text-gray-400 hover:bg-gray-100 hover:text-gray-600 disabled:opacity-30 dark:hover:bg-gray-700"
+                          >
+                            ↑
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={t("projects.moveDown")}
+                            title={t("projects.moveDown")}
+                            disabled={displayIndex === displayed.length - 1}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              moveProject(displayIndex, 1);
+                            }}
+                            className="rounded px-1 text-[11px] text-gray-400 hover:bg-gray-100 hover:text-gray-600 disabled:opacity-30 dark:hover:bg-gray-700"
+                          >
+                            ↓
+                          </button>
+                        </>
+                      )}
+                      {project.status === WORKSPACE_STATUS_ARCHIVED ? (
+                        <button
+                          type="button"
+                          aria-label={t("projects.restoreProject")}
+                          title={t("projects.restoreProject")}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onRestore?.(project.id);
+                          }}
+                          className="rounded px-1 text-[11px] text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-700"
+                        >
+                          ↩
+                        </button>
+                      ) : project.status !== WORKSPACE_STATUS_COMPLETED ? (
+                        <button
+                          type="button"
+                          aria-label={t("projects.archiveProject")}
+                          title={t("projects.archiveProject")}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onArchive?.(project.id);
+                          }}
+                          className="rounded px-1 text-[11px] text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-700"
+                        >
+                          📦
+                        </button>
+                      ) : null}
+                      {project.status === WORKSPACE_STATUS_COMPLETED ? (
+                        <span className="shrink-0 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] text-gray-500 dark:bg-gray-700 dark:text-gray-300">
+                          {t("projects.completedBadge")}
+                        </span>
+                      ) : project.status === WORKSPACE_STATUS_ARCHIVED ? (
+                        <span className="shrink-0 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] text-gray-500 dark:bg-gray-700 dark:text-gray-300">
+                          {t("projects.archived")}
+                        </span>
+                      ) : dormantIds.dormant.has(project.id) ? (
+                        <span className="shrink-0 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] text-amber-600 dark:bg-amber-900/30 dark:text-amber-300">
+                          {t("projects.dormantBadge")}
+                        </span>
+                      ) : dormantIds.archived.has(project.id) ? (
+                        <span className="shrink-0 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] text-gray-500 dark:bg-gray-700 dark:text-gray-300">
+                          {t("projects.archived")}
+                        </span>
+                      ) : null}
+                    </div>
                   </div>
                   {sessionHit && (
                     <p className="mt-1 line-clamp-1 text-[11px] text-amber-600 dark:text-amber-400">
@@ -335,7 +493,7 @@ export function ProjectsHome({
                       </span>
                     )}
                   </div>
-                </button>
+                </div>
               );
             })}
           </div>

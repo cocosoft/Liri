@@ -68,6 +68,10 @@ export const PROVIDER_SITE_URLS = {
 } as const;
 
 export const ENDPOINTS = {
+  directoryPicker: {
+    list: "/v1/directory-picker/list",
+    mkdir: "/v1/directory-picker/mkdir",
+  },
   auth: {
     login: "/v1/auth/login",
     register: "/v1/auth/register",
@@ -248,6 +252,11 @@ export const ENDPOINTS = {
   project: {
     base: "/v1/projects",
     byId: (projectId: string) => `/v1/projects/${projectId}`,
+    worktrees: (projectId: string) =>
+      `/v1/projects/${projectId}/worktrees`,
+    items: (projectId: string) => `/v1/projects/${projectId}/items`,
+    itemById: (projectId: string, itemId: string) =>
+      `/v1/projects/${projectId}/items/${itemId}`,
   },
   workflow: {
     templates: "/v1/workflows/templates",
@@ -291,6 +300,9 @@ export const ENDPOINTS = {
     meta: (id: string) => `/v1/sessions/${id}/meta`,
     // 2026-12-05（会话工作目录显示与修改）：生效工作目录只读快照
     workspace: (id: string) => `/v1/sessions/${id}/workspace`,
+    // Phase 2.4：会话工作区只读文件（stat/read/read-bytes/list/search）
+    workspaceFiles: (id: string, op: string) =>
+      `/v1/sessions/${id}/workspace-files/${op}`,
     fork: (sourceId: string) => `/v1/sessions/${sourceId}/fork`,
     switchById: (id: string) => `/v1/sessions/${id}/switch`,
     recoverStale: (id: string) =>

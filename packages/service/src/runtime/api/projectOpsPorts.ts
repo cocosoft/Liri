@@ -77,6 +77,14 @@ export interface MigrateWorktreesResultDto {
   skipped: number;
 }
 
+/** 迁移结果 —— 旧工作区（registry/data-workspaces）级 */
+export interface MigrateLegacyWorkspacesResultDto {
+  scanned: number;
+  created: number;
+  skipped: number;
+  errors: string[];
+}
+
 /** 项目运维端口 */
 export interface ProjectOpsPort {
   /**
@@ -109,4 +117,6 @@ export interface ProjectOpsPort {
     worktrees: Array<Record<string, unknown>>,
     workspaceId?: string | undefined
   ): Promise<MigrateWorktreesResultDto>;
+  /** Phase 0.F：旧 workspaces.json / data/workspaces 幂等迁移到 ProjectStore */
+  migrateLegacyWorkspaces(): Promise<MigrateLegacyWorkspacesResultDto>;
 }

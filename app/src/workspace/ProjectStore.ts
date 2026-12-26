@@ -17,8 +17,15 @@ import {
   unlinkSync,
   rmSync,
   renameSync,
+  realpathSync,
 } from 'fs';
-import { isAbsolute, join } from 'path';
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  resolve as resolvePath,
+} from 'path';
 import type {
   Project,
   ProjectBoard,
@@ -29,7 +36,7 @@ import type {
   WorkItemStatus,
 } from './types';
 import { WorkItemStore } from './WorkItemStore';
-import { resolveDataDir, resolveDataSubDir } from '@openliri/infra/environment';
+import { resolveDataDir } from '@openliri/infra/environment';
 // P2（2026-11-03）：项目工作区根的唯一解析入口（env > 用户设置 > 默认）
 import { resolveProjectWorkspaceRoot } from './projectWorkspaceRoot';
 // 多租户 P3：项目归属（创建请求的身份；本地身份不写字段、也不做过滤）
@@ -47,6 +54,42 @@ const logger = getLogger('workspace:ProjectStore');
 
 /** 项目存储子目录 */
 const PROJECTS_DIR = 'projects';
+
+/**
+ * 工作区路径规范化（Phase 0.A，2026-12-26）：
+ * - 已存在目录 ⇒ realpath（解析尾斜杠、`..`、符号链接/目录联接与平台规范写法）；
+ * - 尚不存在（delaySandbox/迁移）⇒ 取最近存在祖先的 realpath 后拼回缺失尾段；
+ * - 比较键在 Windows 大小写不敏感，其余平台逐字比较。
+ */
+function canonicalizeWorkspacePath(input: string): string {
+  const absolute = resolvePath(input);
+  try {
+    return realpathSync.native(absolute);
+  } catch {
+    // @ignore-catch — 目标尚不存在（ENOENT）时回退向上规范化最近已存在祖先
+    const tail: string[] = [];
+    let current = absolute;
+    while (true) {
+      const parent = dirname(current);
+      if (parent === current) return absolute;
+      tail.unshift(basename(current));
+      current = parent;
+      try {
+        return join(realpathSync.native(current), ...tail);
+      } catch {
+        // @ignore-catch — 继续向上查找最近已存在祖先（路径可能整段尚未创建）
+      }
+    }
+  }
+}
+
+/** 工作区路径唯一性比较键 */
+function workspacePathKey(input: string): string {
+  const absolute = resolvePath(input);
+  const normalized =
+    absolute.length > 1 ? absolute.replace(/[\\/]+$/, '') : absolute;
+  return process.platform === 'win32' ? normalized.toLowerCase() : normalized;
+}
 
 /** 工作项状态到看板列标题的映射 */
 const STATUS_LABELS: Record<WorkItemStatus, string> = {
@@ -284,10 +327,26 @@ export class ProjectStore {
         }
       }
 
-      projects.sort(
-        (a, b) =>
+      // Phase 0.C：置顶优先；同为置顶按 sortOrder 升序；其余按最近更新倒序。
+      projects.sort((a, b) => {
+        const pinnedDiff =
+          Number(Boolean(b.pinned)) - Number(Boolean(a.pinned));
+        if (pinnedDiff !== 0) return pinnedDiff;
+        if (a.pinned && b.pinned) {
+          const aOrder = a.sortOrder ?? Number.MAX_SAFE_INTEGER;
+          const bOrder = b.sortOrder ?? Number.MAX_SAFE_INTEGER;
+          if (aOrder !== bOrder) return aOrder - bOrder;
+        } else if (
+          a.sortOrder !== undefined &&
+          b.sortOrder !== undefined &&
+          a.sortOrder !== b.sortOrder
+        ) {
+          return a.sortOrder - b.sortOrder;
+        }
+        return (
           new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
-      );
+        );
+      });
 
       return projects;
     } catch {
@@ -398,6 +457,23 @@ export class ProjectStore {
         mkdirSync(sandboxPath, { recursive: true });
       }
 
+      // Phase 0.A：规范路径 + 唯一性（同一目录/符号链接/大小写变体不产生重复工作区）
+      const canonicalSandboxPath = canonicalizeWorkspacePath(sandboxPath);
+      const canonicalKey = workspacePathKey(canonicalSandboxPath);
+      const existing = this.list().find(
+        (p) => p.sandboxPath && workspacePathKey(p.sandboxPath) === canonicalKey
+      );
+      if (existing) {
+        logger.info('工作区目录已存在，复用既有项目', {
+          projectId: existing.id,
+          requestedName: params.name,
+          sandboxPath: canonicalSandboxPath,
+        });
+        span?.setAttribute('projectId', existing.id);
+        span?.setStatus({ code: SpanStatusCode.OK });
+        return existing;
+      }
+
       const project: Project = {
         id,
         workspaceId: params.workspaceId,
@@ -406,10 +482,11 @@ export class ProjectStore {
         status: 'active',
         phase: 'active',
         workItemIds: [],
+        sessionIds: [],
         pdcaIds: [],
         template: params.template,
         tags: params.tags || [],
-        sandboxPath,
+        sandboxPath: canonicalSandboxPath,
         // 多租户 P3：归属取创建请求的身份（本地身份 ⇒ undefined ⇒ 字段不落盘，零变更）
         ownerKey: currentOwnerKey(),
         createdAt: now,
@@ -426,7 +503,7 @@ export class ProjectStore {
       globalEventBus.publish('project:created', {
         projectId: project.id,
         name: project.name,
-        path: sandboxPath,
+        path: canonicalSandboxPath,
         ownerKey: project.ownerKey,
       });
       span?.setAttribute('projectId', id);
@@ -464,9 +541,6 @@ export class ProjectStore {
       );
     }
     const previousPath = project.sandboxPath ?? '';
-    if (nextSandboxPath === previousPath) {
-      return { project, previousPath, noop: true };
-    }
     if (!existsSync(nextSandboxPath)) {
       throw new Error(
         `目标目录不存在: ${nextSandboxPath}（请先把目录搬好/恢复到该位置；本操作不会创建或复制文件）`
@@ -476,9 +550,28 @@ export class ProjectStore {
       throw new Error(`目标路径不是目录: ${nextSandboxPath}`);
     }
 
+    // Phase 0.A：按规范路径比较 noop 与冲突（尾斜杠/符号链接/Windows 大小写）
+    const canonicalNextPath = canonicalizeWorkspacePath(nextSandboxPath);
+    const previousKey = previousPath ? workspacePathKey(previousPath) : '';
+    const nextKey = workspacePathKey(canonicalNextPath);
+    if (previousKey && nextKey === previousKey) {
+      return { project, previousPath, noop: true };
+    }
+    const occupiedBy = this.list().find(
+      (p) =>
+        p.id !== id &&
+        p.sandboxPath &&
+        workspacePathKey(p.sandboxPath) === nextKey
+    );
+    if (occupiedBy) {
+      throw new Error(
+        `目标目录已被其他项目使用: ${canonicalNextPath}（projectId=${occupiedBy.id}）`
+      );
+    }
+
     const merged: Project = {
       ...project,
-      sandboxPath: nextSandboxPath,
+      sandboxPath: canonicalNextPath,
       updatedAt: new Date().toISOString(),
     };
     // save() 会幂等重写 project-context.md（含「**文件夹**: <path>」）
@@ -492,7 +585,16 @@ export class ProjectStore {
   update(
     id: string,
     updates: Partial<
-      Pick<Project, 'name' | 'description' | 'status' | 'tags' | 'template'>
+      Pick<
+        Project,
+        | 'name'
+        | 'description'
+        | 'status'
+        | 'tags'
+        | 'template'
+        | 'pinned'
+        | 'sortOrder'
+      >
     >
   ): Project | null {
     const project = this.get(id);
@@ -516,7 +618,88 @@ export class ProjectStore {
   }
 
   /**
-   * 删除项目
+   * Phase 0.D：读取工作区有序会话账本（返回副本；项目不存在 ⇒ 空数组）。
+   */
+  listSessionIds(id: string): string[] {
+    const project = this.get(id);
+    return project?.sessionIds ? [...project.sessionIds] : [];
+  }
+
+  /**
+   * 将会话挂入工作区账本（前插；已存在则幂等不重排）。
+   * 对齐 DSH `Workspace.attachSession`：会话归属由账本显式记录。
+   */
+  attachSession(id: string, sessionId: string): Project | null {
+    const project = this.get(id);
+    if (!project) return null;
+    const ids = project.sessionIds ? [...project.sessionIds] : [];
+    if (ids.includes(sessionId)) return project;
+    const merged: Project = {
+      ...project,
+      sessionIds: [sessionId, ...ids],
+      updatedAt: new Date().toISOString(),
+    };
+    this.save(merged);
+    return merged;
+  }
+
+  /**
+   * 将会话从工作区账本移除（幂等；项目不存在返回 null）。
+   */
+  detachSession(id: string, sessionId: string): Project | null {
+    const project = this.get(id);
+    if (!project) return null;
+    const ids = project.sessionIds ?? [];
+    if (!ids.includes(sessionId)) return project;
+    const merged: Project = {
+      ...project,
+      sessionIds: ids.filter((sid) => sid !== sessionId),
+      updatedAt: new Date().toISOString(),
+    };
+    this.save(merged);
+    return merged;
+  }
+
+  /**
+   * 在账本内移动会话（DOM insertBefore 语义）：
+   * - `beforeSessionId` 省略 ⇒ 追加到末尾；
+   * - 会话或锚点不在账本中 ⇒ 原样返回（不写盘）；
+   * - 位置未变化 ⇒ 原样返回（不写盘）。
+   */
+  insertSessionBefore(
+    id: string,
+    sessionId: string,
+    beforeSessionId?: string
+  ): Project | null {
+    const project = this.get(id);
+    if (!project) return null;
+    const ids = project.sessionIds ? [...project.sessionIds] : [];
+    if (!ids.includes(sessionId)) return project;
+    const next = ids.filter((sid) => sid !== sessionId);
+    if (beforeSessionId !== undefined) {
+      const anchor = next.indexOf(beforeSessionId);
+      if (anchor < 0) return project;
+      next.splice(anchor, 0, sessionId);
+    } else {
+      next.push(sessionId);
+    }
+    if (next.every((sid, index) => sid === ids[index])) return project;
+    const merged: Project = {
+      ...project,
+      sessionIds: next,
+      updatedAt: new Date().toISOString(),
+    };
+    this.save(merged);
+    return merged;
+  }
+
+  /**
+   * 移除工作区注册（Phase 0.B，2026-12-26）。
+   *
+   * 只删除 `<data>/projects/<id>` 注册/业务元数据；**不删除**用户 sandbox 目录、
+   * sandbox 内文件、项目历史（`data/history/<id>`）、会话记录与日志——对齐 DSH
+   * `WorkspaceRegistry.delete` 的「移除注册，保留数据」语义。物理删除文件另设
+   * 显式高危入口，不在本方法内隐式执行。
    */
   delete(id: string): boolean {
     const otel = getOTelTracing();
@@ -566,22 +749,8 @@ export class ProjectStore {
         });
       }
 
-      // E-5 修复：清理历史记录（data/history/<projectId>/*.jsonl）。
-      // 原实现只删项目目录，ProjectHistoryStore 的历史数据残留（磁盘垃圾累积，
-      // 若未来 id 复用存在数据泄漏风险）。
-      try {
-        const historyDir = join(resolveDataSubDir('history'), id);
-        if (existsSync(historyDir)) {
-          rmSync(historyDir, { recursive: true, force: true });
-          logger.info('项目历史记录已删除', { projectId: id });
-        }
-      } catch (e) {
-        // @ignore-catch 历史目录删除失败仅记录，不阻断删除主流程
-        void handleError(e, {
-          module: 'workspace:ProjectStore',
-          action: 'deleteHistory',
-        });
-      }
+      // Phase 0.B：项目历史（data/history/<id>）、sandbox 文件与会话日志均保留。
+      // 仅移除注册记录，供后续“移除工作区/归档工作区”语义使用。
 
       span?.setStatus({ code: SpanStatusCode.OK });
       return deleted;

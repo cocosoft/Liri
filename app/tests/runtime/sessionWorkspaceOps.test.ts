@@ -118,6 +118,18 @@ describe('updateSessionWorkspace', () => {
     expect(appendStreamEvent).not.toHaveBeenCalled();
   });
 
+  it('流式中 allowDuringTurn ⇒ 允许切换（供 create_worktree 工具在轮次内切换 cwd）', async () => {
+    const { api, metadata } = setup({
+      metadata: { workspacePath: live },
+      streaming: true,
+    });
+    const result = await api.updateSessionWorkspace('sess-1', next, {
+      allowDuringTurn: true,
+    });
+    expect(result.ok).toBe(true);
+    expect(metadata?.workspacePath).toBe(next);
+  });
+
   it('严格边界会话 ⇒ 拒绝（任务隔离区管理）', async () => {
     const { api, metadata } = setup({
       metadata: { workspacePath: live, workspaceStrict: true },

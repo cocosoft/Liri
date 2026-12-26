@@ -5,11 +5,13 @@ import { useSessionStore } from "../../stores/sessionStore";
 import { useChatStore } from "../../stores/chat";
 import { toastError, toastSuccess } from "../../stores/toastStore";
 import { useRootStore } from "../../stores/root-store";
+import { findReusableProjectBlankSession } from "../../utils/projectBlankSession";
 import { sessionService } from "../../services/sessionService";
 import { sseService } from "../../services/sseService";
 import { getOTelTracing } from "../../monitoring/otel/OTelTracing";
 import { handleClientError } from "../../utils/handleError";
 import {
+  resolveSessionGroupingWorkspaceId,
   resolveSessionWorkspaceId,
   sessionBelongsToProject,
   sessionMatchesModuleScope,
@@ -829,7 +831,12 @@ function SessionHistorySidebar({
     const latestTs = new Map<string, number>();
     for (const s of filteredSessions) {
       // N-62 V2：与项目作用域过滤同源同判据（只用会话自身值，不取 Hub 覆盖）
-      const wsId = resolveSessionWorkspaceId(s.workspaceId) || GROUP_UNASSIGNED;
+      // Phase 0.D：工作区已移除的工作区会话归入「未分组」，不形成幽灵分组。
+      const wsId =
+        resolveSessionGroupingWorkspaceId(
+          resolveSessionWorkspaceId(s.workspaceId),
+          worktrees,
+        ) || GROUP_UNASSIGNED;
       const key = wsId || GROUP_UNASSIGNED;
       const list = groups.get(key);
       if (list) list.push(s);
@@ -1141,6 +1148,15 @@ function SessionHistorySidebar({
   }, [loadSessions]);
 
   const handleNewSession = async () => {
+    // Phase 4.2：项目作用域内复用已有空白会话（保留未发送草稿）
+    if (scopeModuleType === "project" && scopeProjectId) {
+      const blank = findReusableProjectBlankSession(scopeProjectId);
+      if (blank) {
+        await switchSession(blank.id);
+        navigate(basePath);
+        return;
+      }
+    }
     // 方案 D（2026-09-16）：编号基于全量会话数，避免搜索过滤态新建重名
     const title =
       t("chat.newSession") + ` ${Object.keys(rootSessions).length + 1}`;

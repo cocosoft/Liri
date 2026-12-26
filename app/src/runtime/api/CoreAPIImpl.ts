@@ -926,7 +926,8 @@ export class CoreAPIImpl implements CoreAPI {
    */
   async updateSessionWorkspace(
     sessionId: string,
-    workspacePath: string | null
+    workspacePath: string | null,
+    options?: { allowDuringTurn?: boolean }
   ): Promise<UpdateSessionWorkspaceResult> {
     const chat = this.chatManager;
     const memory = chat.getSessions().find((s) => s.id === sessionId);
@@ -939,7 +940,7 @@ export class CoreAPIImpl implements CoreAPI {
       | undefined;
     if (metadata?.workspaceStrict === true)
       return { ok: false, reason: 'strict' };
-    if (chat.isSessionStreaming(sessionId)) {
+    if (!options?.allowDuringTurn && chat.isSessionStreaming(sessionId)) {
       return { ok: false, reason: 'turn_in_progress' };
     }
 

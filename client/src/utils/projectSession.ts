@@ -106,6 +106,42 @@ export async function ensureProjectSession(params: {
  * 与 `ensureProjectSession` 的区别：这里明确要新建（不复用已有会话）；
  * 标题由调用方从用户描述派生（不造假）。失败返回 null。
  */
+/**
+ * 新建项目作用域会话并指定 Plan/Do 模式（Phase 0.E）。
+ *
+ * 统一走 `POST /v1/sessions`（不再调用旧 `/v1/workspaces/:id/sessions`）：
+ * 先进入项目上下文（moduleContext + currentWorkspace），再由 `createChatSession`
+ * 写入 projectId/workspaceId/workspacePath/workMode 并完成本地列表同步。
+ * 失败返回 null（底层 createChatSession 已记日志 + toast）。
+ */
+export async function createProjectSession(params: {
+  projectId: string;
+  projectName: string;
+  title: string;
+  workMode: "plan" | "do";
+}): Promise<string | null> {
+  try {
+    await prepareProjectContext(params.projectId, params.projectName);
+    const session = await useRootStore
+      .getState()
+      .createChatSession(params.title, { workMode: params.workMode });
+    return session?.id ?? useRootStore.getState().currentSessionId ?? null;
+  } catch (e) {
+    logger.warn("项目模式会话创建失败", {
+      projectId: params.projectId,
+      workMode: params.workMode,
+      error: String(e),
+    });
+    return null;
+  }
+}
+
+/**
+ * 新建一个**编排专用会话**并切换过去（独立编排会话模式）。
+ *
+ * 与 `ensureProjectSession` 的区别：这里明确要新建（不复用已有会话）；
+ * 标题由调用方从用户描述派生（不造假）。失败返回 null。
+ */
 export async function createProjectOrchestrationSession(params: {
   projectId: string;
   projectName: string;

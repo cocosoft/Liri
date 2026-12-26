@@ -230,6 +230,7 @@ function toolCallsTokens(
       try {
         args = JSON.stringify(rawArgs) ?? '';
       } catch {
+        // @ignore-catch — 循环引用/不可序列化工具参数按空参数估算，不影响主流程
         args = '';
       }
     }

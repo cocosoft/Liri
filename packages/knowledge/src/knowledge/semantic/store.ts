@@ -330,6 +330,7 @@ export async function streamIndexEntries(
       try {
         onEntry(deserializeEntry(line));
       } catch (err) {
+        // @ignore-catch — 损坏行交由 onError 上报后继续解析后续行
         onError?.(err);
       }
     }

@@ -231,6 +231,68 @@ describe('runCronSessionJob（会话内执行）', () => {
     expect(fake.delivered.length).toBe(0);
   });
 
+  it('同会话并发到期任务：合并为一条批次消息且各自保留 occurrence', async () => {
+    const fake = makeFakeCore({
+      existingSessions: new Set(['session-existing']),
+    });
+    const jobA = makeJob({
+      id: 'batch-a',
+      prompt: 'A 巡检',
+      nextRunAt: '2026-01-01T09:00:00.000Z',
+    });
+    const jobB = makeJob({
+      id: 'batch-b',
+      prompt: 'B 巡检',
+      nextRunAt: '2026-01-01T09:00:05.000Z',
+    });
+    const [resA, resB] = await Promise.all([
+      runCronSessionJob(jobA, {
+        core: fake.core,
+        now: () => NOW,
+        coalesceWindowMs: 5,
+      }),
+      runCronSessionJob(jobB, {
+        core: fake.core,
+        now: () => NOW,
+        coalesceWindowMs: 5,
+      }),
+    ]);
+    expect(resA.success).toBe(true);
+    expect(resB.success).toBe(true);
+    expect(fake.delivered.length).toBe(1);
+    const input = fake.delivered[0]!.input;
+    expect(input.source).toBe('schedule');
+    expect(input.content).toContain('[SCHEDULED TASKS]');
+    expect(input.content).toContain('batch-a');
+    expect(input.content).toContain('batch-b');
+    expect(input.content).toContain('2026-01-01T09:00:05.000Z');
+  });
+
+  it('不同会话不合并：各自独立投递', async () => {
+    const fake = makeFakeCore({
+      existingSessions: new Set(['session-a', 'session-b']),
+    });
+    const [resA, resB] = await Promise.all([
+      runCronSessionJob(
+        makeJob({
+          id: 'diff-a',
+          target: { kind: 'session', sessionId: 'session-a' },
+        }),
+        { core: fake.core, now: () => NOW, coalesceWindowMs: 5 }
+      ),
+      runCronSessionJob(
+        makeJob({
+          id: 'diff-b',
+          target: { kind: 'session', sessionId: 'session-b' },
+        }),
+        { core: fake.core, now: () => NOW, coalesceWindowMs: 5 }
+      ),
+    ]);
+    expect(resA.success).toBe(true);
+    expect(resB.success).toBe(true);
+    expect(fake.delivered.length).toBe(2);
+  });
+
   it('投递失败（如 queue_full）⇒ 如实失败', async () => {
     const fake = makeFakeCore({
       existingSessions: new Set(['session-existing']),

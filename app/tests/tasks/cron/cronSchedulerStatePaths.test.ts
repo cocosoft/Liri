@@ -257,4 +257,55 @@ describe('CronScheduler 状态路径', () => {
       setTimeoutSpy.mockRestore();
     }
   });
+
+  it('new 目标可超出 maxParallelJobs 并行，普通目标仍受上限约束', async () => {
+    const due = new Date().toISOString();
+    const normal = makeJob({ id: 'cap-normal', nextRunAt: due });
+    const new1 = makeJob({
+      id: 'new-1',
+      target: { kind: 'new' },
+      nextRunAt: due,
+    });
+    const new2 = makeJob({
+      id: 'new-2',
+      target: { kind: 'new' },
+      nextRunAt: due,
+    });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const started: string[] = [];
+    const { store } = makeFakeStore({
+      findRunningJobs: async () => [],
+      listEnabledJobs: async () => [],
+      getDueJobs: async () => [normal, new1, new2],
+      getJob: async (jobId: string) =>
+        [normal, new1, new2].find((job) => job.id === jobId),
+    });
+    const scheduler = new CronScheduler(
+      store,
+      {
+        executeJob: async (job) => {
+          started.push(job.id);
+          await gate;
+          return OK_RESULT;
+        },
+      },
+      { enableLock: false, maxParallelJobs: 1 }
+    );
+    await scheduler.start();
+    try {
+      const launched = await scheduler.tick();
+      expect(launched).toBe(3);
+      for (let i = 0; i < 20 && started.length < 3; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+      expect(started.sort()).toEqual(['cap-normal', 'new-1', 'new-2']);
+    } finally {
+      release();
+      await scheduler.waitForAllJobs();
+      scheduler.stop();
+    }
+  });
 });

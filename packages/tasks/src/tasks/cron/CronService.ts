@@ -619,6 +619,17 @@ function mergeScheduleRequest(
   return base;
 }
 
+/** Task 1-3：进程内管理写 FIFO（跨进程仍依赖 store CAS / expectedUpdatedAt） */
+let managementWriteTail: Promise<void> = Promise.resolve();
+function serializeManagementWrite<T>(operation: () => Promise<T>): Promise<T> {
+  const result = managementWriteTail.then(operation, operation);
+  managementWriteTail = result.then(
+    () => undefined,
+    () => undefined
+  );
+  return result;
+}
+
 export class CronService {
   private readonly now: () => number;
   private readonly wake: () => void;
@@ -661,6 +672,7 @@ export class CronService {
   }
 
   async create(input: CronCreateRequest): Promise<CronJob> {
+    return serializeManagementWrite(async () => {
     const name = input.name?.trim();
     if (!name) throw new CronValidationError('name 不能为空');
     if (
@@ -721,12 +733,14 @@ export class CronService {
     await this.store.upsertJob(job);
     if (enabled) this.wake();
     return job;
+    });
   }
 
   async update(
     id: string,
     patch: CronUpdatePatch
   ): Promise<CronJob | undefined> {
+    return serializeManagementWrite(async () => {
     const existing = await this.store.getJob(id);
     if (!existing) return undefined;
     if (patch.expectedUpdatedAt !== undefined) {
@@ -866,31 +880,36 @@ export class CronService {
     await this.store.upsertJob(updated);
     this.wake();
     return updated;
+    });
   }
 
   async pause(id: string, reason?: string): Promise<CronJob | undefined> {
-    const existing = await this.store.getJob(id);
-    if (!existing) return undefined;
-    if (existing.state === CRON_JOB_STATE.paused) return existing;
-    await this.store.pauseJob(id, reason);
-    this.wake();
-    return this.store.getJob(id);
+    return serializeManagementWrite(async () => {
+      const existing = await this.store.getJob(id);
+      if (!existing) return undefined;
+      if (existing.state === CRON_JOB_STATE.paused) return existing;
+      await this.store.pauseJob(id, reason);
+      this.wake();
+      return this.store.getJob(id);
+    });
   }
 
   async resume(id: string): Promise<CronJob | undefined> {
-    const existing = await this.store.getJob(id);
-    if (!existing) return undefined;
-    if (existing.state === CRON_JOB_STATE.scheduled) return existing;
-    if (existing.state === CRON_JOB_STATE.completed) {
-      throw new CronValidationError('已完成任务需修改调度规则后才能重新启用');
-    }
-    const nextRunAt = computeScheduleNextRun(existing.schedule, this.now());
-    if (!nextRunAt) {
-      throw new CronValidationError('任务没有未来发生时点，无法恢复');
-    }
-    await this.store.resumeJob(id, nextRunAt);
-    this.wake();
-    return this.store.getJob(id);
+    return serializeManagementWrite(async () => {
+      const existing = await this.store.getJob(id);
+      if (!existing) return undefined;
+      if (existing.state === CRON_JOB_STATE.scheduled) return existing;
+      if (existing.state === CRON_JOB_STATE.completed) {
+        throw new CronValidationError('已完成任务需修改调度规则后才能重新启用');
+      }
+      const nextRunAt = computeScheduleNextRun(existing.schedule, this.now());
+      if (!nextRunAt) {
+        throw new CronValidationError('任务没有未来发生时点，无法恢复');
+      }
+      await this.store.resumeJob(id, nextRunAt);
+      this.wake();
+      return this.store.getJob(id);
+    });
   }
 
   async runNow(id: string): Promise<CronJobResult> {
@@ -913,11 +932,13 @@ export class CronService {
   }
 
   async delete(id: string): Promise<boolean> {
-    const existing = await this.store.getJob(id);
-    if (!existing) return false;
-    await this.store.deleteJob(id);
-    this.wake();
-    return true;
+    return serializeManagementWrite(async () => {
+      const existing = await this.store.getJob(id);
+      if (!existing) return false;
+      await this.store.deleteJob(id);
+      this.wake();
+      return true;
+    });
   }
 }
 

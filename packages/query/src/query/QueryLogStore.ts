@@ -175,6 +175,22 @@ export class QueryLogStore {
         }
       );
     });
+
+    // 2026-12-26：工具统计按 owner_key + type='tool_call' 分组 tool_name（真机 222ms）；
+    // 复合覆盖索引避免扫描该 owner 全部 query_logs。
+    await new Promise<void>((resolve, reject) => {
+      this.db?.run(
+        `CREATE INDEX IF NOT EXISTS idx_query_logs_owner_type_tool
+         ON ${QUERY_LOG_TABLE}(owner_key, type, tool_name)`,
+        (err: Error | null) => {
+          if (err) {
+            reject(err);
+          } else {
+            resolve();
+          }
+        }
+      );
+    });
   }
 
   /**

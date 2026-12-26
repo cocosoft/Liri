@@ -319,6 +319,18 @@ export class UsageStatsService {
       ON ${USAGE_LOGS_TABLE}(provider_id)
     `);
 
+    // 2026-12-26：延迟百分位查询按 latency_ms 排序/offset（真机 200-375ms 慢查询）；
+    // 单列索引服务本地全库统计，复合索引服务租户 owner_key + latency_ms 过滤。
+    await run(`
+      CREATE INDEX IF NOT EXISTS idx_usage_logs_latency
+      ON ${USAGE_LOGS_TABLE}(latency_ms)
+    `);
+
+    await run(`
+      CREATE INDEX IF NOT EXISTS idx_usage_logs_owner_latency
+      ON ${USAGE_LOGS_TABLE}(owner_key, latency_ms)
+    `);
+
     logger.info('model_usage_logs 表创建/验证完成');
   }
 

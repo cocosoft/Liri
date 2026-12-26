@@ -68,7 +68,63 @@ import {
 import {
   applyNativeOfficeEdit,
   checkNativeOfficeEditSupported,
+  setXlsxCellFormula,
 } from './NativeOfficeEdit';
+import { fillOfficeTemplate } from '../template/OfficeTemplateFiller';
+import { setOfficeDocumentMetadata } from './OfficeDocumentProperties';
+import { applyOfficeStructureEdit } from './OfficeLayoutAndStructureEdit';
+import { formatDocxParagraph } from './OfficeTextFormattingEdit';
+import {
+  mergeXlsxCells,
+  setXlsxAutoFilter,
+  setXlsxColumnWidth,
+  setXlsxFreezePanes,
+  setXlsxHideColumns,
+  setXlsxHideRows,
+  setXlsxRowHeight,
+  unmergeXlsxCells,
+} from './OfficeSheetLayoutEdit';
+import { addPptxSlide, duplicatePptxSlide } from './OfficePptxDuplicate';
+import { duplicatePptxShape } from './OfficePptxShapeDuplicate';
+import { setPptxSlideNotes } from './OfficePptxNotes';
+import { formatPptxShape } from './OfficePptxFormattingEdit';
+import { formatXlsxCells } from './OfficeSpreadsheetFormatting';
+import { clearXlsxRange } from './OfficeSheetClearRange';
+import { formatDocxTableCell } from './OfficeDocxTableCellFormat';
+import { formatDocxTable } from './OfficeDocxTableFormat';
+import { setXlsxSheetTabColor } from './OfficeSheetTabColor';
+import { setDocxTableRowHeight } from './OfficeDocxTableRowHeight';
+import { setXlsxSheetVisibility } from './OfficeSheetVisibility';
+import { setXlsxSheetView } from './OfficeSheetViewEdit';
+import { setXlsxSheetPageSetup } from './OfficeSheetPageSetup';
+import { setXlsxDataValidation } from './OfficeSheetDataValidation';
+import { setXlsxSheetProtection } from './OfficeSheetProtection';
+import { addPptxShape } from './OfficePptxShapeAdd';
+import { reorderPptxShape } from './OfficePptxShapeOrder';
+import { setPptxSlideHidden } from './OfficePptxSlideVisibility';
+import { setPptxSlideTransition } from './OfficePptxSlideTransition';
+import { deleteXlsxRows, insertXlsxRows } from './OfficeSheetRowStructureEdit';
+import {
+  deleteXlsxColumns,
+  insertXlsxColumns,
+} from './OfficeSheetColumnStructureEdit';
+import {
+  addDocxTableColumn,
+  addDocxTableRow,
+  insertDocxTable,
+  removeDocxTableColumn,
+  removeDocxTableRow,
+} from './OfficeDocxTableEdit';
+import { insertDocxPageBreak } from './OfficeDocxPageBreakEdit';
+import {
+  setPptxSlideBackground,
+  setPptxSlideSize,
+} from './OfficePptxLayoutEdit';
+import { setDocxHeaderFooter } from './OfficeDocxHeaderFooter';
+import {
+  mergeDocxTableCells,
+  unmergeDocxTableCells,
+} from './OfficeDocxTableCellMerge';
 import { extractDocument } from '@openliri/infra/media/doc/documentReadService';
 
 const EDIT_FORMATS = new Set(['.docx', '.xlsx', '.pptx']);
@@ -83,6 +139,54 @@ const EDIT_OPS = [
   'validate',
   'view',
   'batch',
+  'find_replace',
+  'fill_template',
+  'set_metadata',
+  'page_setup',
+  'add_sheet',
+  'rename_sheet',
+  'delete_sheet',
+  'slide_delete',
+  'slide_reorder',
+  'format_paragraph',
+  'format_shape',
+  'format_cells',
+  'clear_range',
+  'set_formula',
+  'insert_rows',
+  'delete_rows',
+  'insert_columns',
+  'delete_columns',
+  'freeze_panes',
+  'column_width',
+  'slide_duplicate',
+  'slide_add',
+  'slide_background',
+  'slide_size',
+  'merge_cells',
+  'unmerge_cells',
+  'merge_table_cells',
+  'unmerge_table_cells',
+  'format_table_cell',
+  'format_table',
+  'set_sheet_tab_color',
+  'set_table_row_height',
+  'set_sheet_visibility',
+  'set_sheet_view',
+  'set_sheet_page_setup',
+  'set_data_validation',
+  'set_sheet_protection',
+  'slide_hidden',
+  'slide_transition',
+  'shape_duplicate',
+  'shape_add',
+  'shape_order',
+  'auto_filter',
+  'header_footer',
+  'slide_notes',
+  'row_height',
+  'hide_rows',
+  'hide_columns',
   'help',
 ] as const;
 
@@ -97,6 +201,116 @@ const MUTATION_OPS: ReadonlySet<EditOp> = new Set<EditOp>([
   'move',
   'swap',
   'batch',
+  'find_replace',
+  'fill_template',
+  'set_metadata',
+  'page_setup',
+  'add_sheet',
+  'rename_sheet',
+  'delete_sheet',
+  'slide_delete',
+  'slide_reorder',
+  'format_paragraph',
+  'format_shape',
+  'format_cells',
+  'clear_range',
+  'set_formula',
+  'insert_rows',
+  'delete_rows',
+  'insert_columns',
+  'delete_columns',
+  'freeze_panes',
+  'column_width',
+  'slide_duplicate',
+  'slide_add',
+  'slide_background',
+  'slide_size',
+  'merge_cells',
+  'unmerge_cells',
+  'merge_table_cells',
+  'unmerge_table_cells',
+  'format_table_cell',
+  'format_table',
+  'set_sheet_tab_color',
+  'set_table_row_height',
+  'set_sheet_visibility',
+  'set_sheet_view',
+  'set_sheet_page_setup',
+  'set_data_validation',
+  'set_sheet_protection',
+  'slide_hidden',
+  'slide_transition',
+  'shape_duplicate',
+  'shape_add',
+  'shape_order',
+  'auto_filter',
+  'header_footer',
+  'slide_notes',
+  'row_height',
+  'hide_rows',
+  'hide_columns',
+]);
+
+/** 无论 officecli 是否可用统一走原生实现的操作（结构/属性/模板/全文替换） */
+const NATIVE_ONLY_OPS: ReadonlySet<EditOp> = new Set<EditOp>([
+  'find_replace',
+  'fill_template',
+  'set_metadata',
+  'page_setup',
+  'add_sheet',
+  'rename_sheet',
+  'delete_sheet',
+  'slide_delete',
+  'slide_reorder',
+  'format_paragraph',
+  'format_shape',
+  'format_cells',
+  'clear_range',
+  'set_formula',
+  'insert_rows',
+  'delete_rows',
+  'insert_columns',
+  'delete_columns',
+  'freeze_panes',
+  'column_width',
+  'slide_duplicate',
+  'slide_add',
+  'slide_background',
+  'slide_size',
+  'merge_cells',
+  'unmerge_cells',
+  'merge_table_cells',
+  'unmerge_table_cells',
+  'format_table_cell',
+  'format_table',
+  'set_sheet_tab_color',
+  'set_table_row_height',
+  'set_sheet_visibility',
+  'set_sheet_view',
+  'set_sheet_page_setup',
+  'set_data_validation',
+  'set_sheet_protection',
+  'slide_hidden',
+  'slide_transition',
+  'shape_duplicate',
+  'shape_add',
+  'shape_order',
+  'auto_filter',
+  'header_footer',
+  'slide_notes',
+  'row_height',
+  'hide_rows',
+  'hide_columns',
+]);
+
+/** 由 OfficeLayoutAndStructureEdit 处理的结构/版式操作 */
+const STRUCTURE_OPS: ReadonlySet<EditOp> = new Set<EditOp>([
+  'page_setup',
+  'add_sheet',
+  'rename_sheet',
+  'delete_sheet',
+  'slide_delete',
+  'slide_reorder',
 ]);
 
 /** 只读操作：直接读源文件，不复制副本（也不会走 save） */
@@ -162,7 +376,7 @@ const EDIT_PARAMS: ToolParam[] = [
     name: 'op',
     type: 'string',
     description:
-      'officecli 操作：get（取节点，只读）/ query（按选择器查，只读）/ set（改属性）/ add / remove / move / swap / validate（结构校验，只读）/ view（概览，只读）/ batch（批量，需 commands）/ help（查询元素类型/属性 schema，只读）',
+      'officecli 操作：get（取节点，只读）/ query（按选择器查，只读）/ set（改属性）/ add / remove / move / swap / validate（结构校验，只读）/ view（概览，只读）/ batch（批量，需 commands）/ find_replace（全文文本替换，props 传 {find, replace}）/ fill_template（模板占位符填充，props 传 {data: {...}, strict?}，支持 {{key}} 与 docx/pptx 的 {{#each}}/{{#if}} 块）/ set_metadata（文档属性 title/author/subject/keywords/description/category）/ page_setup（docx 纸张/方向/页边距）/ add_sheet|rename_sheet|delete_sheet（xlsx 工作表管理）/ freeze_panes（xlsx 冻结窗格）/ column_width（xlsx 列宽）/ row_height（xlsx 行高）/ hide_rows|hide_columns（xlsx 隐藏/显示行或列）/ merge_cells|unmerge_cells（xlsx 合并单元格）/ merge_table_cells|unmerge_table_cells（docx 表格单元格合并/取消合并）/ format_table_cell（docx 表格单元格底纹 fill_color/垂直对齐 vertical_alignment/水平对齐 horizontal_alignment/边框 border_style/border_color/border_size/内边距 margin_top/margin_bottom/margin_left/margin_right）/ format_table（docx 表格对齐 alignment/首行重复 repeat_header/行不跨页 cant_split_rows/边框 border_style/border_color/border_size）/ set_sheet_tab_color（xlsx 工作表标签颜色 color/sheet?）/ set_table_row_height（docx 表格行高 height/rule?）/ set_sheet_visibility（xlsx 工作表隐藏/显示 hidden/sheet?）/ set_sheet_view（xlsx 工作表视图 show_gridlines/zoom/sheet?）/ set_sheet_page_setup（xlsx 工作表页面设置 orientation/paper_size/margin_*/margin_header/margin_footer/scale/fit_to_width/fit_to_height/header/footer/print_gridlines/center_horizontally/center_vertically/sheet?）/ set_data_validation（xlsx 下拉列表数据验证 range/values/sheet?/allow_blank?）/ set_sheet_protection（xlsx 工作表保护 protected/sheet?）/ slide_hidden（pptx 幻灯片隐藏/显示 index/hidden）/ slide_transition（pptx 幻灯片切换 index/type/speed?/direction?）/ shape_duplicate（pptx 复制形状 slide/shape）/ shape_add（pptx 插入预设形状 slide/preset/x?/y?/width?/height?/text?/fill_color?/line_color?）/ shape_order（pptx 形状叠放顺序 slide/shape/direction: forward|backward|front|back）/ auto_filter（xlsx 自动筛选）/ slide_delete|slide_reorder|slide_duplicate|slide_add（pptx 幻灯片管理）/ slide_background（pptx 幻灯片纯色背景/清除）/ slide_size（pptx 幻灯片尺寸 16:9/4:3/自定义）/ slide_notes（pptx 演讲者备注）/ format_paragraph（docx 段落格式 bold/italic/underline/strike/highlight_color/alignment/color/font_size/font_name/letter_spacing/line_spacing/space_before/space_after/left_indent/right_indent/first_line_indent/paragraph_shading/paragraph_border_style/paragraph_border_color/paragraph_border_size/page_break_before/keep_with_next/keep_lines_together）/ format_shape（pptx 形状文本/外观/位置尺寸变换 bold/italic/underline/strike/highlight_color/text_case/font_size/color/font_name/alignment/fill_color/line_color/line_width/line_dash/text_anchor/text_wrap/text_direction/shape_name/alt_text/line_head_arrow/line_tail_arrow/fill_transparency/line_transparency/shadow/shadow_color/x/y/width/height/rotation/flip_h/flip_v）/ format_cells（xlsx 单元格样式 bold/italic/underline/strike/locked/formula_hidden/font_size/font_name/font_color/fill_color/horizontal/vertical/wrap_text/text_rotation/indent/shrink_to_fit/number_format/border_style/border_color）/ clear_range（xlsx 清空区域内容 props {range, sheet?}，保留样式并移除公式计算链缓存）/ set_formula（xlsx 写入公式 props {formula}）/ insert_rows|delete_rows（xlsx 插入/删除行 props {row, count?, sheet?}）/ insert_columns|delete_columns（xlsx 插入/删除列 props {column, count?, sheet?}）/ header_footer（docx 页眉页脚文本）/ help（查询元素类型/属性 schema，只读）',
     required: true,
     enum: [...EDIT_OPS],
   },
@@ -189,7 +403,7 @@ const EDIT_PARAMS: ToolParam[] = [
     name: 'type',
     type: 'string',
     description:
-      'add 的元素类型或 help 查询的元素：docx 如 p / table / picture / comment（批注）/ footnote（脚注）/ header / footer / style / chart / textbox；pptx 如 slide / shape / textbox / notes（演讲者备注）/ chart / table / picture；xlsx 如 sheet / row / column / cell / comment / chart / conditionalformatting / validation / table',
+      'add 的元素类型或 help 查询的元素：docx 如 p / page_break（分页符）/ table / picture / comment（批注）/ footnote（脚注）/ header / footer / style / chart / textbox；pptx 如 slide / shape / textbox / notes（演讲者备注）/ chart / table / picture；xlsx 如 sheet / row / column / cell / comment / chart / conditionalformatting / validation / table',
     required: false,
   },
   {
@@ -203,7 +417,7 @@ const EDIT_PARAMS: ToolParam[] = [
     name: 'props',
     type: 'object',
     description:
-      'set/add 的属性键值（key=value，如 { text: "新内容", bold: true }）',
+      'set/add 的属性键值（如 { text: "新内容", bold: true }）；add type=table 传 { rows: [[...]] }；find_replace 传 { find, replace }；fill_template 传 { data: { 占位符名: "值" }, strict? }（支持占位符与 docx/pptx 的 {{#each items}}...{{/each}}、{{#if key}}...{{else}}...{{/if}} 块）；set_metadata 传 { title?, author?, subject?, keywords?, description?, category? }；page_setup 传 { paper_size?, orientation?, margin_top?, margin_bottom?, margin_left?, margin_right? }（边距单位 cm）；header_footer 传 { header?, footer? }；add_sheet 传 { name }；rename_sheet 传 { old_name, new_name }；delete_sheet 传 { name }；freeze_panes 传 { row?, column?, sheet? }；column_width 传 { column, width, sheet? }；row_height 传 { row, height, sheet? }（height 单位磅）；hide_rows|hide_columns 传 { rows|columns, hidden?, sheet? }；merge_cells|unmerge_cells 传 { range, sheet? }；merge_table_cells 传 { rows?, cols? }（沿 path 指定 /body/tbl[N]/row[R]/cell[C]）；unmerge_table_cells 沿 path 取消该单元格所在合并区域；auto_filter 传 { range?, sheet? }（range 留空清除）；slide_delete 传 { index }；slide_reorder 传 { order }；slide_duplicate 传 { index }；slide_add 传 { after? }；slide_background 传 { index, color }（color 支持 #RGB/#RRGGBB 或 none 清除）；slide_size 传 { preset?: 16:9|4:3, width?, height? }（数字按英寸，字符串支持 cm/in）；slide_notes 传 { index, text }；format_table_cell 传 { fill_color?, vertical_alignment?, horizontal_alignment?, border_style?, border_color?, border_size?, margin_top?, margin_bottom?, margin_left?, margin_right?（cm） }；format_table 传 { alignment?, repeat_header?, cant_split_rows?, border_style?, border_color?, border_size? }（沿 path 指定 /body/tbl[N]）；set_sheet_view 传 { show_gridlines?, zoom?, sheet? }（zoom 10–400 整数）；set_sheet_page_setup 传 { orientation?, paper_size?, margin_top?, margin_bottom?, margin_left?, margin_right?, margin_header?, margin_footer?（cm）, scale?, fit_to_width?, fit_to_height?, header?, footer?, print_gridlines?, center_horizontally?, center_vertically?, sheet? }；set_data_validation 传 { range, values: string[] | 逗号分隔字符串 | "=公式引用", sheet?, allow_blank? }；set_sheet_protection 传 { protected, sheet? }；slide_transition 传 { index, type: fade|push|wipe|none, speed?: slow|med|fast, direction?: left|right|up|down（仅 push/wipe） }；shape_duplicate 传 { slide, shape }（均 1-based）；shape_add 传 { slide, preset, x?, y?, width?, height?, text?, fill_color?, line_color? }；shape_order 传 { slide, shape, direction: forward|backward|front|back }；format_paragraph 传 { bold?, italic?, underline?, strike?, highlight_color?, paragraph_shading?, paragraph_border_style?, paragraph_border_color?, paragraph_border_size?, page_break_before?, keep_with_next?, keep_lines_together?, vertical_align?, all_caps?, small_caps?, alignment?, color?, font_size?, font_name?, letter_spacing?, line_spacing?, line_spacing_rule?, space_before?, space_after?, left_indent?, right_indent?, first_line_indent? }（沿 path 指定段落，省略 path 格式化全部正文段落）；format_shape 传 { bold?, italic?, underline?, strike?, highlight_color?, text_case?, font_size?, color?, font_name?, alignment?, fill_color?, line_color?, line_width?, line_dash?, text_anchor?, text_wrap?, text_direction?, shape_name?, alt_text?, line_head_arrow?, line_tail_arrow?, fill_transparency?, line_transparency?, shadow?, shadow_color?, x?, y?, width?, height?, rotation?, flip_h?, flip_v? }（沿 path 指定 /slide[N]/shape[M]）；format_cells 传 { range, sheet?, bold?, italic?, underline?, strike?, locked?, formula_hidden?, font_size?, font_name?, font_color?, fill_color?, horizontal?, vertical?, wrap_text?, text_rotation?, indent?, shrink_to_fit?, number_format?, border_style?, border_color? }；set_formula 传 { formula }（沿 path 指定 /<工作表名>/<A1>）；insert_rows|delete_rows 传 { row, count?, sheet? }（row 为 1-based 起始行，count 1–1000 默认 1）；insert_columns|delete_columns 传 { column, count?, sheet? }（column 为 A–XFD 或 1-based 列号）',
     required: false,
   },
   {
@@ -521,14 +735,14 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
   return {
     name: 'office:edit',
     description:
-      '局部编辑既有 Office 文档（docx/xlsx/pptx）：基于本机 officecli 的 get/query/set/add/remove/move/swap/validate/view/batch/help。' +
+      '局部编辑既有 Office 文档（docx/xlsx/pptx）：基于本机 officecli 的 get/query/set/add/remove/move/swap/validate/view/batch/find_replace/fill_template/set_metadata/page_setup/add_sheet/rename_sheet/delete_sheet/freeze_panes/column_width/row_height/hide_rows/hide_columns/merge_cells/unmerge_cells/auto_filter/slide_delete/slide_reorder/slide_duplicate/slide_add/slide_background/slide_size/slide_notes/format_paragraph/format_shape/format_cells/set_formula/insert_rows/delete_rows/insert_columns/delete_columns/header_footer/help。' +
       '支持批注、脚注、页眉页脚、样式、图表、演讲者备注等复杂元素（属性用法可用 op=help 查 schema）。' +
       '只读操作（get/query/validate/view/help）直接读源文件，不生成副本；' +
       '变更类操作默认 save_mode=copy：复制到全局输出目录 <name>-edited.<ext> 后仅编辑副本（原文件永不修改）；' +
       'save_mode=overwrite 可覆盖输出目录/工作区内的源文件（需审批，先写多级历史备份再原子写回）；' +
       '执行前记录源文件 (size, mtimeMs, sha256)，保存前复检，被外部修改则失败 file_changed；' +
       '变更后自动 save、OOXML 结构校验并返回变更摘要（文本级或 coarse）与可点击引用。' +
-      '缺 officecli 时：docx /body/p[N]、xlsx /<工作表名>/<A1> 与 pptx /slide[N]/shape[M] 的 op=set 文本替换，以及 commands 全为 set 的 op=batch，走原生 OOXML 回退（结果标 fallback=native-ooxml），其余 op/格式仍如实报 env_unavailable；不重建 Markdown 冒充编辑。',
+      '缺 officecli 时：op=set 文本替换（docx /body/p[N]、xlsx /<工作表名>/<A1> 含新建、pptx /slide[N]/shape[M]）、op=add（docx /body + p 追加段落、docx /body/tbl[N] + row/column 追加或在 props.index 指定位置前插入表格行/列、docx /body + table 新建表格、docx /body + page_break 插入分页符、pptx /slide[N] + textbox 加文本框）、op=remove（删除 docx 段落 / docx 表格行与列 / xlsx 单元格 / pptx 形状）、find_replace（props {find,replace}）、fill_template（props {data,strict?} 填充 {{key}} 占位符，支持跨 run 与 docx/pptx 的 {{#each}}/{{#if}} 块）以及混合 set/add/remove 的 op=batch 走原生 OOXML 回退（结果标 fallback=native-ooxml）；set_metadata（文档属性）/ page_setup（docx 版式）/ header_footer（docx 页眉页脚文本）/ add_sheet|rename_sheet|delete_sheet（xlsx 工作表）/ freeze_panes|column_width|row_height|hide_rows|hide_columns|merge_cells|unmerge_cells|merge_table_cells|unmerge_table_cells|auto_filter（xlsx 表格/docx 表格单元格合并）/ slide_delete|slide_reorder|slide_duplicate|slide_add|slide_background|slide_size|slide_notes（pptx 幻灯片/背景尺寸/备注）/ format_paragraph|format_shape|format_cells|clear_range|format_table_cell|format_table|set_sheet_tab_color|set_table_row_height|set_sheet_visibility|set_sheet_view|set_sheet_page_setup|set_data_validation|set_sheet_protection|slide_hidden|slide_transition|shape_duplicate|shape_add|shape_order|set_formula|insert_rows|delete_rows|insert_columns|delete_columns（三格式文本/单元格格式/区域清空/表格单元格/工作表标签色/表格行高/工作表视图与可见性/幻灯片可见性与切换/公式/行列结构）无论 officecli 是否可用均走原生实现；其余 op/格式仍如实报 env_unavailable。不重建 Markdown 冒充编辑。',
     params: EDIT_PARAMS,
     aliases: ['office_edit', 'doc_edit'],
     searchTips: [
@@ -629,27 +843,61 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
       const readOnly = READ_ONLY_OPS.has(editOp);
       const outputDir = getOutputDir();
 
-      // 阶段 4（2026-12-25）：officecli 不可用时，docx/xlsx/pptx 基础文本替换与 batch(set) 走原生 OOXML 回退；
+      // 阶段 4（2026-12-25）：officecli 不可用时，docx/xlsx/pptx 基础文本编辑与 batch / find_replace 走原生 OOXML 回退；
       // 只读/其他 op/格式仍如实 env_unavailable（不伪造成功）。
+      const isDocxTableNativeEdit =
+        ext === '.docx' &&
+        ((editOp === 'add' &&
+          (input['type'] === 'row' ||
+            input['type'] === 'table' ||
+            input['type'] === 'column' ||
+            input['type'] === 'page_break' ||
+            (typeof input['parent'] === 'string' &&
+              input['parent'].includes('/tbl[')))) ||
+          (editOp === 'remove' &&
+            typeof input['path'] === 'string' &&
+            input['path'].includes('/tbl[')));
+      const nativeOnlyOp = NATIVE_ONLY_OPS.has(editOp);
       let nativeMode = false;
-      if (!readOnly && !officeCliAvailable) {
-        const support = checkNativeOfficeEditSupported(
-          ext.slice(1),
-          editOp,
-          input
-        );
-        if (!support.supported) {
-          return failure(
-            `未安装或无法运行 officecli：${support.reason}（可先安装 officecli，或改用 file_convert 先转换格式）`,
-            'env_unavailable',
-            startedAt
+      if (!readOnly && (!officeCliAvailable || nativeOnlyOp)) {
+        if (editOp === 'fill_template') {
+          const rawProps = input['props'];
+          const props =
+            rawProps && typeof rawProps === 'object' && !Array.isArray(rawProps)
+              ? (rawProps as Record<string, unknown>)
+              : null;
+          const data = props?.['data'];
+          if (!data || typeof data !== 'object' || Array.isArray(data)) {
+            return failure(
+              'fill_template 需要 props.data 对象（占位符名 → 值）',
+              'tool_error',
+              startedAt
+            );
+          }
+          nativeMode = true;
+        } else if (nativeOnlyOp && editOp !== 'find_replace') {
+          nativeMode = true;
+        } else if (isDocxTableNativeEdit) {
+          nativeMode = true;
+        } else {
+          const support = checkNativeOfficeEditSupported(
+            ext.slice(1),
+            editOp,
+            input
           );
+          if (!support.supported) {
+            return failure(
+              `未安装或无法运行 officecli：${support.reason}（可先安装 officecli，或改用 file_convert 先转换格式）`,
+              'env_unavailable',
+              startedAt
+            );
+          }
+          nativeMode = true;
         }
-        nativeMode = true;
       }
       if (readOnly && !officeCliAvailable) {
         return failure(
-          '未安装或无法运行 officecli：无法执行只读读取/校验（原生回退仅覆盖 set 文本替换）',
+          '未安装或无法运行 officecli：无法执行只读读取/校验（原生回退仅覆盖编辑类操作）',
           'env_unavailable',
           startedAt
         );
@@ -792,10 +1040,12 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
         }
       }
 
-      // 参数预检：缺失 path/props 等错误在写入备份前返回
-      const precheck = buildCommandArgs(editOp, dest, input);
-      if (!Array.isArray(precheck)) {
-        return failure(precheck.error, 'tool_error', startedAt);
+      // 参数预检：缺失 path/props 等错误在写入备份前返回（原生回退已在上面完成支持性校验）
+      if (!nativeMode) {
+        const precheck = buildCommandArgs(editOp, dest, input);
+        if (!Array.isArray(precheck)) {
+          return failure(precheck.error, 'tool_error', startedAt);
+        }
       }
 
       const baseline = captureFileFingerprint(source);
@@ -836,14 +1086,383 @@ export function createOfficeEditTool(deps: OfficeEditToolDeps = {}): Tool {
                 !Array.isArray(rawProps)
                   ? (rawProps as Record<string, unknown>)
                   : {};
-              const native = applyNativeOfficeEdit({
-                buffer: readFileSync(source),
-                format: ext.slice(1),
-                op: editOp,
-                path: locatorPath,
-                props: nativeProps,
-                commands: input['commands'],
-              });
+              let native:
+                | { ok: true; buffer: Buffer; summary: string }
+                | { ok: false; reason: string };
+              if (editOp === 'fill_template') {
+                const filled = fillOfficeTemplate({
+                  buffer: readFileSync(source),
+                  format: ext.slice(1),
+                  data: nativeProps['data'] as Record<string, unknown>,
+                  strict: nativeProps['strict'] !== false,
+                });
+                native = filled.ok
+                  ? {
+                      ok: true,
+                      buffer: filled.buffer,
+                      summary: filled.summary,
+                    }
+                  : { ok: false, reason: filled.reason };
+              } else if (editOp === 'set_metadata') {
+                native = setOfficeDocumentMetadata(
+                  readFileSync(source),
+                  ext.slice(1),
+                  nativeProps
+                );
+              } else if (STRUCTURE_OPS.has(editOp)) {
+                native = applyOfficeStructureEdit(
+                  ext.slice(1),
+                  editOp,
+                  readFileSync(source),
+                  nativeProps
+                );
+              } else if (isDocxTableNativeEdit) {
+                const tableSource = readFileSync(source);
+                const parent =
+                  typeof input['parent'] === 'string' ? input['parent'] : '';
+                const type =
+                  typeof input['type'] === 'string' ? input['type'] : '';
+                if (editOp === 'add' && type === 'table') {
+                  native = insertDocxTable(
+                    tableSource,
+                    parent,
+                    type,
+                    nativeProps
+                  );
+                } else if (editOp === 'add' && type === 'column') {
+                  native = addDocxTableColumn(
+                    tableSource,
+                    parent,
+                    type,
+                    nativeProps
+                  );
+                } else if (editOp === 'add' && type === 'page_break') {
+                  native = insertDocxPageBreak(tableSource, parent, type);
+                } else if (editOp === 'add') {
+                  native = addDocxTableRow(
+                    tableSource,
+                    parent,
+                    type,
+                    nativeProps
+                  );
+                } else {
+                  const targetPath =
+                    typeof input['path'] === 'string' ? input['path'] : '';
+                  native = /\/col\[\d+\]$/.test(targetPath)
+                    ? removeDocxTableColumn(tableSource, targetPath)
+                    : removeDocxTableRow(tableSource, targetPath);
+                }
+              } else if (editOp === 'merge_cells') {
+                native =
+                  ext === '.xlsx'
+                    ? mergeXlsxCells(readFileSync(source), nativeProps)
+                    : { ok: false, reason: 'merge_cells 仅支持 xlsx 格式' };
+              } else if (editOp === 'unmerge_cells') {
+                native =
+                  ext === '.xlsx'
+                    ? unmergeXlsxCells(readFileSync(source), nativeProps)
+                    : { ok: false, reason: 'unmerge_cells 仅支持 xlsx 格式' };
+              } else if (editOp === 'merge_table_cells') {
+                native =
+                  ext === '.docx'
+                    ? mergeDocxTableCells(
+                        readFileSync(source),
+                        typeof input['path'] === 'string'
+                          ? input['path']
+                          : locatorPath,
+                        nativeProps
+                      )
+                    : {
+                        ok: false,
+                        reason: 'merge_table_cells 仅支持 docx 格式',
+                      };
+              } else if (editOp === 'unmerge_table_cells') {
+                native =
+                  ext === '.docx'
+                    ? unmergeDocxTableCells(
+                        readFileSync(source),
+                        typeof input['path'] === 'string'
+                          ? input['path']
+                          : locatorPath
+                      )
+                    : {
+                        ok: false,
+                        reason: 'unmerge_table_cells 仅支持 docx 格式',
+                      };
+              } else if (editOp === 'format_table_cell') {
+                native =
+                  ext === '.docx'
+                    ? formatDocxTableCell(
+                        readFileSync(source),
+                        typeof input['path'] === 'string'
+                          ? input['path']
+                          : locatorPath,
+                        nativeProps
+                      )
+                    : {
+                        ok: false,
+                        reason: 'format_table_cell 仅支持 docx 格式',
+                      };
+              } else if (editOp === 'format_table') {
+                native =
+                  ext === '.docx'
+                    ? formatDocxTable(
+                        readFileSync(source),
+                        typeof input['path'] === 'string'
+                          ? input['path']
+                          : locatorPath,
+                        nativeProps
+                      )
+                    : {
+                        ok: false,
+                        reason: 'format_table 仅支持 docx 格式',
+                      };
+              } else if (editOp === 'set_sheet_tab_color') {
+                native =
+                  ext === '.xlsx'
+                    ? setXlsxSheetTabColor(readFileSync(source), nativeProps)
+                    : {
+                        ok: false,
+                        reason: 'set_sheet_tab_color 仅支持 xlsx 格式',
+                      };
+              } else if (editOp === 'set_table_row_height') {
+                native =
+                  ext === '.docx'
+                    ? setDocxTableRowHeight(
+                        readFileSync(source),
+                        typeof input['path'] === 'string'
+                          ? input['path']
+                          : locatorPath,
+                        nativeProps
+                      )
+                    : {
+                        ok: false,
+                        reason: 'set_table_row_height 仅支持 docx 格式',
+                      };
+              } else if (editOp === 'set_sheet_visibility') {
+                native =
+                  ext === '.xlsx'
+                    ? setXlsxSheetVisibility(readFileSync(source), nativeProps)
+                    : {
+                        ok: false,
+                        reason: 'set_sheet_visibility 仅支持 xlsx 格式',
+                      };
+              } else if (editOp === 'set_sheet_view') {
+                native =
+                  ext === '.xlsx'
+                    ? setXlsxSheetView(readFileSync(source), nativeProps)
+                    : {
+                        ok: false,
+                        reason: 'set_sheet_view 仅支持 xlsx 格式',
+                      };
+              } else if (editOp === 'set_sheet_page_setup') {
+                native =
+                  ext === '.xlsx'
+                    ? setXlsxSheetPageSetup(readFileSync(source), nativeProps)
+                    : {
+                        ok: false,
+                        reason: 'set_sheet_page_setup 仅支持 xlsx 格式',
+                      };
+              } else if (editOp === 'set_data_validation') {
+                native =
+                  ext === '.xlsx'
+                    ? setXlsxDataValidation(readFileSync(source), nativeProps)
+                    : {
+                        ok: false,
+                        reason: 'set_data_validation 仅支持 xlsx 格式',
+                      };
+              } else if (editOp === 'set_sheet_protection') {
+                native =
+                  ext === '.xlsx'
+                    ? setXlsxSheetProtection(readFileSync(source), nativeProps)
+                    : {
+                        ok: false,
+                        reason: 'set_sheet_protection 仅支持 xlsx 格式',
+                      };
+              } else if (editOp === 'slide_hidden') {
+                native =
+                  ext === '.pptx'
+                    ? setPptxSlideHidden(readFileSync(source), nativeProps)
+                    : {
+                        ok: false,
+                        reason: 'slide_hidden 仅支持 pptx 格式',
+                      };
+              } else if (editOp === 'slide_transition') {
+                native =
+                  ext === '.pptx'
+                    ? setPptxSlideTransition(readFileSync(source), nativeProps)
+                    : {
+                        ok: false,
+                        reason: 'slide_transition 仅支持 pptx 格式',
+                      };
+              } else if (editOp === 'shape_duplicate') {
+                native =
+                  ext === '.pptx'
+                    ? duplicatePptxShape(readFileSync(source), nativeProps)
+                    : {
+                        ok: false,
+                        reason: 'shape_duplicate 仅支持 pptx 格式',
+                      };
+              } else if (editOp === 'shape_add') {
+                native =
+                  ext === '.pptx'
+                    ? addPptxShape(readFileSync(source), nativeProps)
+                    : { ok: false, reason: 'shape_add 仅支持 pptx 格式' };
+              } else if (editOp === 'shape_order') {
+                native =
+                  ext === '.pptx'
+                    ? reorderPptxShape(readFileSync(source), nativeProps)
+                    : { ok: false, reason: 'shape_order 仅支持 pptx 格式' };
+              } else if (editOp === 'auto_filter') {
+                native =
+                  ext === '.xlsx'
+                    ? setXlsxAutoFilter(readFileSync(source), nativeProps)
+                    : { ok: false, reason: 'auto_filter 仅支持 xlsx 格式' };
+              } else if (editOp === 'slide_add') {
+                native =
+                  ext === '.pptx'
+                    ? addPptxSlide(readFileSync(source), nativeProps)
+                    : { ok: false, reason: 'slide_add 仅支持 pptx 格式' };
+              } else if (editOp === 'slide_background') {
+                native =
+                  ext === '.pptx'
+                    ? setPptxSlideBackground(readFileSync(source), nativeProps)
+                    : {
+                        ok: false,
+                        reason: 'slide_background 仅支持 pptx 格式',
+                      };
+              } else if (editOp === 'slide_size') {
+                native =
+                  ext === '.pptx'
+                    ? setPptxSlideSize(readFileSync(source), nativeProps)
+                    : { ok: false, reason: 'slide_size 仅支持 pptx 格式' };
+              } else if (editOp === 'header_footer') {
+                native =
+                  ext === '.docx'
+                    ? setDocxHeaderFooter(readFileSync(source), nativeProps)
+                    : { ok: false, reason: 'header_footer 仅支持 docx 格式' };
+              } else if (editOp === 'slide_notes') {
+                native =
+                  ext === '.pptx'
+                    ? setPptxSlideNotes(readFileSync(source), nativeProps)
+                    : { ok: false, reason: 'slide_notes 仅支持 pptx 格式' };
+              } else if (editOp === 'row_height') {
+                native =
+                  ext === '.xlsx'
+                    ? setXlsxRowHeight(readFileSync(source), nativeProps)
+                    : { ok: false, reason: 'row_height 仅支持 xlsx 格式' };
+              } else if (editOp === 'hide_rows') {
+                native =
+                  ext === '.xlsx'
+                    ? setXlsxHideRows(readFileSync(source), nativeProps)
+                    : { ok: false, reason: 'hide_rows 仅支持 xlsx 格式' };
+              } else if (editOp === 'hide_columns') {
+                native =
+                  ext === '.xlsx'
+                    ? setXlsxHideColumns(readFileSync(source), nativeProps)
+                    : { ok: false, reason: 'hide_columns 仅支持 xlsx 格式' };
+              } else if (editOp === 'format_paragraph') {
+                native =
+                  ext === '.docx'
+                    ? formatDocxParagraph(
+                        readFileSync(source),
+                        nativeProps,
+                        typeof input['path'] === 'string'
+                          ? input['path']
+                          : undefined
+                      )
+                    : {
+                        ok: false,
+                        reason: 'format_paragraph 仅支持 docx 格式',
+                      };
+              } else if (editOp === 'format_shape') {
+                native =
+                  ext === '.pptx'
+                    ? formatPptxShape(
+                        readFileSync(source),
+                        nativeProps,
+                        typeof input['path'] === 'string'
+                          ? input['path']
+                          : undefined
+                      )
+                    : { ok: false, reason: 'format_shape 仅支持 pptx 格式' };
+              } else if (editOp === 'format_cells') {
+                native =
+                  ext === '.xlsx'
+                    ? formatXlsxCells(readFileSync(source), nativeProps)
+                    : { ok: false, reason: 'format_cells 仅支持 xlsx 格式' };
+              } else if (editOp === 'clear_range') {
+                native =
+                  ext === '.xlsx'
+                    ? clearXlsxRange(readFileSync(source), nativeProps)
+                    : { ok: false, reason: 'clear_range 仅支持 xlsx 格式' };
+              } else if (editOp === 'set_formula') {
+                native =
+                  ext === '.xlsx'
+                    ? setXlsxCellFormula(
+                        readFileSync(source),
+                        typeof input['path'] === 'string'
+                          ? input['path']
+                          : locatorPath,
+                        nativeProps
+                      )
+                    : { ok: false, reason: 'set_formula 仅支持 xlsx 格式' };
+              } else if (editOp === 'insert_rows') {
+                native =
+                  ext === '.xlsx'
+                    ? insertXlsxRows(readFileSync(source), nativeProps)
+                    : { ok: false, reason: 'insert_rows 仅支持 xlsx 格式' };
+              } else if (editOp === 'delete_rows') {
+                native =
+                  ext === '.xlsx'
+                    ? deleteXlsxRows(readFileSync(source), nativeProps)
+                    : { ok: false, reason: 'delete_rows 仅支持 xlsx 格式' };
+              } else if (editOp === 'insert_columns') {
+                native =
+                  ext === '.xlsx'
+                    ? insertXlsxColumns(readFileSync(source), nativeProps)
+                    : { ok: false, reason: 'insert_columns 仅支持 xlsx 格式' };
+              } else if (editOp === 'delete_columns') {
+                native =
+                  ext === '.xlsx'
+                    ? deleteXlsxColumns(readFileSync(source), nativeProps)
+                    : { ok: false, reason: 'delete_columns 仅支持 xlsx 格式' };
+              } else if (editOp === 'freeze_panes') {
+                native =
+                  ext === '.xlsx'
+                    ? setXlsxFreezePanes(readFileSync(source), nativeProps)
+                    : { ok: false, reason: 'freeze_panes 仅支持 xlsx 格式' };
+              } else if (editOp === 'column_width') {
+                native =
+                  ext === '.xlsx'
+                    ? setXlsxColumnWidth(readFileSync(source), nativeProps)
+                    : { ok: false, reason: 'column_width 仅支持 xlsx 格式' };
+              } else if (editOp === 'slide_duplicate') {
+                native =
+                  ext === '.pptx'
+                    ? duplicatePptxSlide(readFileSync(source), nativeProps)
+                    : { ok: false, reason: 'slide_duplicate 仅支持 pptx 格式' };
+              } else {
+                native = applyNativeOfficeEdit({
+                  buffer: readFileSync(source),
+                  format: ext.slice(1),
+                  op: editOp,
+                  path:
+                    typeof input['path'] === 'string'
+                      ? input['path']
+                      : locatorPath,
+                  parent:
+                    typeof input['parent'] === 'string'
+                      ? input['parent']
+                      : undefined,
+                  type:
+                    typeof input['type'] === 'string'
+                      ? input['type']
+                      : undefined,
+                  props: nativeProps,
+                  commands: input['commands'],
+                });
+              }
               if (!native.ok) throw new Error(native.reason);
               writeFileSync(tmpPath, native.buffer);
               runStdout = native.summary;

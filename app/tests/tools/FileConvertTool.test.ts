@@ -39,22 +39,24 @@ import {
 } from '@openliri/infra/permission/types/RiskClass';
 
 describe('file_convert — 新增 Office→PDF 与 xlsx 公式重算目标', () => {
-  test('target_format 暴露 md/docx/pdf/xlsx；pdf/xlsx 为非只读', () => {
+  test('target_format 暴露 md/docx/pdf/xlsx/pptx；非 md 均为非只读', () => {
     const tool = new FileConvertTool();
     const target = tool.params.find((p) => p.name === 'target_format');
-    expect(target?.enum).toEqual(['md', 'docx', 'pdf', 'xlsx']);
+    expect(target?.enum).toEqual(['md', 'docx', 'pdf', 'xlsx', 'pptx']);
     expect(tool.isReadOnly({ target_format: 'md' })).toBe(true);
     expect(tool.isReadOnly({ target_format: 'docx' })).toBe(false);
     expect(tool.isReadOnly({ target_format: 'pdf' })).toBe(false);
     expect(tool.isReadOnly({ target_format: 'xlsx' })).toBe(false);
+    expect(tool.isReadOnly({ target_format: 'pptx' })).toBe(false);
   });
 
-  test('风险按 target_format 分档：md 只读免问，docx/pdf/xlsx 为本地写（不再 undeclared）', () => {
+  test('风险按 target_format 分档：md 只读免问，docx/pdf/xlsx/pptx 为本地写（不再 undeclared）', () => {
     const tool = new FileConvertTool();
     expect(tool.getRiskClass({ target_format: 'md' })).toBe('read');
     expect(tool.getRiskClass({ target_format: 'pdf' })).toBe('write');
     expect(tool.getRiskClass({ target_format: 'docx' })).toBe('write');
     expect(tool.getRiskClass({ target_format: 'xlsx' })).toBe('write');
+    expect(tool.getRiskClass({ target_format: 'pptx' })).toBe('write');
     expect(resolveRiskClass(tool, { target_format: 'md' })).toBe(
       RiskClass.READ
     );

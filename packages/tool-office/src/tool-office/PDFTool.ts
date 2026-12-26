@@ -19,7 +19,7 @@ import {
   writeFileSync,
 } from 'fs';
 import { tmpdir } from 'os';
-import { join, resolve } from 'path';
+import { basename, extname, join, resolve } from 'path';
 import { deflateSync } from 'zlib';
 
 import { getLogger } from '@openliri/infra/monitoring';
@@ -27,6 +27,25 @@ import { sanitizeFileName as sanitizeFileNameBase } from '@openliri/service/serv
 import { GLOBAL_OUTPUT_RECEIPT_NOTE } from './officeFileNaming';
 import { readFileAsMarkdown } from './officeContentSource';
 import { subsetTrueTypeFont } from './pdfFontSubset';
+import {
+  addPdfPageNumbersBuffer,
+  addPdfWatermarkBuffer,
+  cropPdfPagesBuffer,
+  deletePdfPagesBuffer,
+  getPdfPageCount,
+  insertBlankPagesBuffer,
+  insertPdfPagesBuffer,
+  mergePdfBuffers,
+  PdfPageOperationError,
+  reorderPdfPagesBuffer,
+  rotatePdfPagesBuffer,
+  slicePdfPagesBuffer,
+  splitPdfPagesBuffer,
+  updatePdfMetadataBuffer,
+  type PdfMetadataPatch,
+  type PdfPageNumberPosition,
+} from '@openliri/infra/media/doc/pdfPageOperations';
+import { parsePdfPageSelection } from '@openliri/infra/media/pdf/PdfPageSelection';
 import {
   hasAdvancedMarkdown,
   latexToUnicode,
@@ -54,8 +73,24 @@ function pdfFailure(
   return { success: false, error: message, failureKind };
 }
 
+const PDF_ORGANIZE_ACTIONS = [
+  'merge',
+  'extract_pages',
+  'rotate',
+  'reorder',
+  'delete_pages',
+  'watermark',
+  'page_numbers',
+  'set_metadata',
+  'split',
+  'crop',
+  'insert_blank_page',
+  'insert_pages',
+] as const;
+type PdfOrganizeAction = (typeof PDF_ORGANIZE_ACTIONS)[number];
+
 interface PDFInput {
-  action: 'generate' | 'extract' | 'info';
+  action: 'generate' | 'extract' | 'info' | PdfOrganizeAction;
   title?: string;
   content?: string;
   filename?: string;
@@ -874,6 +909,12 @@ function ensurePdfExt(name: string): string {
 
 export class PDFTool extends BaseTool<Record<string, unknown>> {
   name = TOOL_NAME_CONSTANTS.pdf;
+  private readonly resolveOutputDirOverride?: () => string;
+
+  constructor(resolveOutputDirOverride?: () => string) {
+    super();
+    this.resolveOutputDirOverride = resolveOutputDirOverride;
+  }
 
   /**
    * 条件必填（2026-11-23，按 action）：
@@ -893,12 +934,16 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
    * ⇒ 只读调用每次都要人工批准（实测同一会话 6 次）。
    */
   override riskClassFor(input: Record<string, unknown>): 'read' | 'write' {
-    return input?.action === 'generate' ? 'write' : 'read';
+    const action = input?.action;
+    return action === 'generate' ||
+      PDF_ORGANIZE_ACTIONS.includes(action as PdfOrganizeAction)
+      ? 'write'
+      : 'read';
   }
 
   /** 与 `riskClassFor` 保持一致（供能力派生与 lint:risk-consistency 校验） */
   override isReadOnly(input?: Record<string, unknown>): boolean {
-    return input?.action !== 'generate';
+    return this.riskClassFor(input ?? {}) === 'read';
   }
 
   /**
@@ -914,6 +959,22 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
       title: { type: 'string', description: 'PDF 标题' },
       language: { type: 'string', description: '文档语言' },
       pages: { type: 'number', description: '页数' },
+      files: {
+        type: 'array',
+        description:
+          '仅 action=split：拆分产物列表（每项含 filename/filePath/sizeBytes/pages/range）',
+        items: {
+          type: 'object',
+          properties: {
+            filename: { type: 'string' },
+            filePath: { type: 'string' },
+            sizeBytes: { type: 'number' },
+            pages: { type: 'number' },
+            range: { type: 'string' },
+          },
+          required: ['filename', 'filePath', 'sizeBytes', 'pages', 'range'],
+        },
+      },
     },
     required: [
       'filename',
@@ -925,7 +986,8 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
     ],
   };
   description =
-    'Generate simple PDF documents from text content, or convert a local file directly to PDF. ' +
+    'Generate simple PDF documents from text content, or convert a local file directly to PDF, ' +
+    'or edit/organize existing PDFs (merge / split / extract_pages / rotate / reorder / delete_pages / crop / insert_blank_page / insert_pages / watermark / page_numbers / set_metadata) with vector page copy. ' +
     'When the source content already exists on disk (e.g. a markdown/html/text file), ' +
     'you MUST pass content_file instead of reciting the full content — ' +
     'avoids output token explosion and long-content JSON truncation.' +
@@ -941,9 +1003,23 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
       name: 'action',
       type: 'string',
       description:
-        'Action: generate (create PDF). Reading an existing PDF is NOT supported here (extract/info are not available in this build) — use media_pdf_extract or file_read instead.',
+        'Action: generate (create PDF from content), or edit/organize existing PDFs: merge (filepaths), split (filepath + split_ranges?), extract_pages/rotate/delete_pages/watermark/page_numbers/crop (filepath [+ pages]), insert_blank_page (filepath + after_page? + blank_count? + width/height?), insert_pages (filepath + source_filepath + pages? + after_page?), reorder (filepath + order), set_metadata (filepath + title/author/subject/keywords). Reading PDF text is NOT supported here — use media_pdf_extract or file_read instead.',
       required: true,
-      enum: ['generate'],
+      enum: [
+        'generate',
+        'merge',
+        'split',
+        'extract_pages',
+        'rotate',
+        'reorder',
+        'delete_pages',
+        'crop',
+        'insert_blank_page',
+        'insert_pages',
+        'watermark',
+        'page_numbers',
+        'set_metadata',
+      ],
     },
     {
       name: 'title',
@@ -978,7 +1054,174 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
       name: 'filepath',
       type: 'string',
       description:
-        'Path to an existing PDF file (legacy extract/info only; those actions are not available in this build — use media_pdf_extract or file_read)',
+        'Path to an existing PDF file (for split/extract_pages/rotate/reorder/delete_pages/crop/insert_blank_page/insert_pages/watermark/page_numbers/set_metadata; reading PDF text here is unavailable — use media_pdf_extract or file_read)',
+      required: false,
+    },
+    {
+      name: 'filepaths',
+      type: 'array',
+      description:
+        'For action=merge: array of existing PDF file paths to merge in order (at least 2)',
+      required: false,
+    },
+    {
+      name: 'pages',
+      type: 'string',
+      description:
+        'For extract_pages/rotate/delete_pages/watermark/page_numbers/crop: 1-based page selection, e.g. "1-3", "1,4,7-9", "3-", "all" (default all for watermark/page_numbers/crop); for insert_pages: source PDF page selection (default all)',
+      required: false,
+    },
+    {
+      name: 'order',
+      type: 'array',
+      description:
+        'For action=reorder: full 1-based page order permutation, e.g. [3,1,2]',
+      required: false,
+    },
+    {
+      name: 'split_ranges',
+      type: 'array',
+      description:
+        'For action=split: array of page range strings, e.g. ["1-3", "4-6"]; omit to split into one PDF per page',
+      required: false,
+    },
+    {
+      name: 'top',
+      type: 'number',
+      description: 'For action=crop: top margin to remove in pt (default 0)',
+      required: false,
+    },
+    {
+      name: 'bottom',
+      type: 'number',
+      description: 'For action=crop: bottom margin to remove in pt (default 0)',
+      required: false,
+    },
+    {
+      name: 'left',
+      type: 'number',
+      description: 'For action=crop: left margin to remove in pt (default 0)',
+      required: false,
+    },
+    {
+      name: 'right',
+      type: 'number',
+      description: 'For action=crop: right margin to remove in pt (default 0)',
+      required: false,
+    },
+    {
+      name: 'source_filepath',
+      type: 'string',
+      description:
+        'For action=insert_pages: path to the source PDF whose pages are inserted',
+      required: false,
+    },
+    {
+      name: 'after_page',
+      type: 'number',
+      description:
+        'For insert_blank_page/insert_pages: insert after this 1-based target page (0 = insert at beginning; default append at end)',
+      required: false,
+    },
+    {
+      name: 'blank_count',
+      type: 'number',
+      description:
+        'For action=insert_blank_page: number of blank pages to insert (default 1)',
+      required: false,
+    },
+    {
+      name: 'width',
+      type: 'number',
+      description:
+        'For action=insert_blank_page: blank page width in pt (optional; defaults to adjacent page width)',
+      required: false,
+    },
+    {
+      name: 'height',
+      type: 'number',
+      description:
+        'For action=insert_blank_page: blank page height in pt (optional; defaults to adjacent page height)',
+      required: false,
+    },
+    {
+      name: 'rotation',
+      type: 'number',
+      description:
+        'For action=rotate: rotation degrees, multiple of 90 (90 / 180 / 270 / -90; default 90); for watermark: overlay rotation in degrees (default 45)',
+      required: false,
+    },
+    {
+      name: 'text',
+      type: 'string',
+      description: 'For action=watermark: watermark text (required)',
+      required: false,
+    },
+    {
+      name: 'font_size',
+      type: 'number',
+      description:
+        'For watermark/page_numbers: font size in pt (watermark default 48, page_numbers default 10)',
+      required: false,
+    },
+    {
+      name: 'opacity',
+      type: 'number',
+      description:
+        'For watermark/page_numbers: opacity 0–1 (watermark default 0.15, page_numbers default 1)',
+      required: false,
+    },
+    {
+      name: 'color',
+      type: 'string',
+      description:
+        'For watermark/page_numbers: text color #RRGGBB or #RGB (watermark default #808080, page_numbers default #333333)',
+      required: false,
+    },
+    {
+      name: 'page_number_format',
+      type: 'string',
+      description:
+        'For action=page_numbers: format template with {page} (or {n}) and {total} (or {N}), default "{page} / {total}"',
+      required: false,
+    },
+    {
+      name: 'position',
+      type: 'string',
+      description:
+        'For action=page_numbers: placement bottom-center / bottom-right / bottom-left / top-center / top-right / top-left (default bottom-center)',
+      required: false,
+    },
+    {
+      name: 'margin',
+      type: 'number',
+      description: 'For action=page_numbers: page margin in pt (default 24)',
+      required: false,
+    },
+    {
+      name: 'start_number',
+      type: 'number',
+      description:
+        'For action=page_numbers: starting number for selected pages (default 1)',
+      required: false,
+    },
+    {
+      name: 'author',
+      type: 'string',
+      description: 'For action=set_metadata: PDF author',
+      required: false,
+    },
+    {
+      name: 'subject',
+      type: 'string',
+      description: 'For action=set_metadata: PDF subject',
+      required: false,
+    },
+    {
+      name: 'keywords',
+      type: 'array',
+      description:
+        'For action=set_metadata: PDF keywords array (or comma-separated string)',
       required: false,
     },
   ];
@@ -996,10 +1239,19 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
       // 2026-11-28（11-26 盘点 §7.11）：声明面只保留 `generate`；`extract` / `info`
       // **仅作为旧调用/直调的入口**保留（命中即 fail-closed 并给出替代路径）
       const isDeclaredAction = action === 'generate';
+      const isOrganizeAction = PDF_ORGANIZE_ACTIONS.includes(
+        action as PdfOrganizeAction
+      );
       const isLegacyAction = action === 'extract' || action === 'info';
-      if (!isDeclaredAction && !isLegacyAction) {
+      if (!isDeclaredAction && !isOrganizeAction && !isLegacyAction) {
         return pdfFailure(
-          'action must be one of: generate（extract / info 本构建不可用，读取 PDF 请用 media_pdf_extract 或 file_read）'
+          'action must be one of: generate / merge / split / extract_pages / rotate / reorder / delete_pages / crop / insert_blank_page / insert_pages / watermark / page_numbers / set_metadata（extract / info 本构建不可用，读取 PDF 请用 media_pdf_extract 或 file_read）'
+        );
+      }
+      if (isOrganizeAction) {
+        return this.executeOrganize(
+          action as PdfOrganizeAction,
+          input as Record<string, unknown>
         );
       }
 
@@ -1157,6 +1409,432 @@ export class PDFTool extends BaseTool<Record<string, unknown>> {
     } catch (error) {
       return pdfFailure(
         `PDF tool failed: ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
+  }
+
+  private async parsePagesSpec(
+    buffer: Buffer,
+    spec: unknown,
+    allowDefaultAll: boolean
+  ): Promise<number[] | 'all'> {
+    if (
+      spec === undefined ||
+      spec === null ||
+      (typeof spec === 'string' && spec.trim() === '')
+    ) {
+      if (allowDefaultAll) return 'all';
+      throw new PdfPageOperationError('INVALID_ARGUMENT', 'pages 不能为空');
+    }
+    if (typeof spec !== 'string') {
+      throw new PdfPageOperationError('INVALID_ARGUMENT', 'pages 必须是字符串');
+    }
+    const trimmed = spec.trim();
+    if (trimmed === 'all' || trimmed === '*') return 'all';
+    const total = await getPdfPageCount(buffer);
+    const selection = parsePdfPageSelection(trimmed, total);
+    if (!selection.pages) {
+      throw new PdfPageOperationError(
+        'PAGE_RANGE_INVALID',
+        selection.error ?? `页码范围解析失败: ${trimmed}`
+      );
+    }
+    return selection.pages;
+  }
+
+  private async executeOrganize(
+    action: PdfOrganizeAction,
+    input: Record<string, unknown>
+  ): Promise<ToolResult> {
+    try {
+      const rawPaths =
+        action === 'merge'
+          ? Array.isArray(input.filepaths)
+            ? input.filepaths.filter(
+                (item): item is string => typeof item === 'string'
+              )
+            : []
+          : typeof input.filepath === 'string'
+            ? [input.filepath]
+            : [];
+      if (action === 'merge' && rawPaths.length < 2) {
+        return pdfFailure('merge 需要 filepaths 提供至少 2 个 PDF 路径');
+      }
+      if (action !== 'merge' && rawPaths.length !== 1) {
+        return pdfFailure(`${action} 需要 filepath 指定一个 PDF 文件`);
+      }
+      const sourcePaths = rawPaths.map((p) => resolve(p));
+      const buffers: Buffer[] = [];
+      for (const sourcePath of sourcePaths) {
+        if (!existsSync(sourcePath)) {
+          return pdfFailure(`PDF 文件不存在: ${sourcePath}`, 'not_found');
+        }
+        buffers.push(readFileSync(sourcePath));
+      }
+
+      const sourceBuffer = buffers[0];
+      if (action === 'split') {
+        return await this.executeSplit(sourcePaths[0], sourceBuffer, input);
+      }
+      const protectedPaths = [...sourcePaths];
+      let resultBuffer: Buffer;
+      switch (action) {
+        case 'merge':
+          resultBuffer = await mergePdfBuffers(buffers);
+          break;
+        case 'extract_pages': {
+          const spec = input.pages;
+          if (typeof spec !== 'string' || spec.trim() === '') {
+            return pdfFailure('extract_pages 需要 pages 指定页码范围');
+          }
+          const sliced = await slicePdfPagesBuffer(sourceBuffer, spec);
+          resultBuffer = sliced.buffer;
+          break;
+        }
+        case 'rotate': {
+          const selected = await this.parsePagesSpec(
+            sourceBuffer,
+            input.pages,
+            true
+          );
+          const rotation =
+            input.rotation === undefined ? 90 : Number(input.rotation);
+          resultBuffer = await rotatePdfPagesBuffer(
+            sourceBuffer,
+            selected,
+            rotation
+          );
+          break;
+        }
+        case 'reorder': {
+          if (!Array.isArray(input.order) || input.order.length === 0) {
+            return pdfFailure('reorder 需要 order 提供完整页序数组');
+          }
+          const order = input.order.map((n) => Number(n));
+          resultBuffer = await reorderPdfPagesBuffer(sourceBuffer, order);
+          break;
+        }
+        case 'delete_pages': {
+          const spec = input.pages;
+          if (typeof spec !== 'string' || spec.trim() === '') {
+            return pdfFailure('delete_pages 需要 pages 指定要删除的页码');
+          }
+          const selected = await this.parsePagesSpec(sourceBuffer, spec, false);
+          if (selected === 'all') {
+            return pdfFailure('delete_pages 不能删除全部页面');
+          }
+          resultBuffer = await deletePdfPagesBuffer(sourceBuffer, selected);
+          break;
+        }
+        case 'watermark': {
+          const text = typeof input.text === 'string' ? input.text : '';
+          if (!text.trim()) {
+            return pdfFailure('watermark 需要 text 指定水印文本');
+          }
+          const selected = await this.parsePagesSpec(
+            sourceBuffer,
+            input.pages,
+            true
+          );
+          resultBuffer = await addPdfWatermarkBuffer(sourceBuffer, {
+            text,
+            pages: selected,
+            fontSize:
+              typeof input.font_size === 'number' ? input.font_size : undefined,
+            opacity:
+              typeof input.opacity === 'number' ? input.opacity : undefined,
+            rotation:
+              typeof input.rotation === 'number' ? input.rotation : undefined,
+            color: typeof input.color === 'string' ? input.color : undefined,
+          });
+          break;
+        }
+        case 'page_numbers': {
+          const selected = await this.parsePagesSpec(
+            sourceBuffer,
+            input.pages,
+            true
+          );
+          const position =
+            typeof input.position === 'string' && input.position.trim()
+              ? (input.position.trim() as PdfPageNumberPosition)
+              : undefined;
+          resultBuffer = await addPdfPageNumbersBuffer(sourceBuffer, {
+            pages: selected,
+            format:
+              typeof input.page_number_format === 'string'
+                ? input.page_number_format
+                : undefined,
+            fontSize:
+              typeof input.font_size === 'number' ? input.font_size : undefined,
+            opacity:
+              typeof input.opacity === 'number' ? input.opacity : undefined,
+            color: typeof input.color === 'string' ? input.color : undefined,
+            margin: typeof input.margin === 'number' ? input.margin : undefined,
+            startNumber:
+              typeof input.start_number === 'number'
+                ? input.start_number
+                : undefined,
+            position,
+          });
+          break;
+        }
+        case 'set_metadata': {
+          const patch: PdfMetadataPatch = {};
+          if (typeof input.title === 'string') patch.title = input.title;
+          if (typeof input.author === 'string') patch.author = input.author;
+          if (typeof input.subject === 'string') patch.subject = input.subject;
+          if (Array.isArray(input.keywords)) {
+            patch.keywords = input.keywords
+              .filter((item): item is string => typeof item === 'string')
+              .map((item) => item.trim())
+              .filter(Boolean);
+          } else if (typeof input.keywords === 'string') {
+            patch.keywords = input.keywords
+              .split(/[,，]/)
+              .map((item) => item.trim())
+              .filter(Boolean);
+          } else if (input.keywords !== undefined) {
+            return pdfFailure('keywords 必须是字符串数组或逗号分隔字符串');
+          }
+          if (Object.keys(patch).length === 0) {
+            return pdfFailure(
+              'set_metadata 至少需要 title / author / subject / keywords 之一'
+            );
+          }
+          resultBuffer = await updatePdfMetadataBuffer(sourceBuffer, patch);
+          break;
+        }
+        case 'crop': {
+          const selected = await this.parsePagesSpec(
+            sourceBuffer,
+            input.pages,
+            true
+          );
+          resultBuffer = await cropPdfPagesBuffer(sourceBuffer, {
+            pages: selected,
+            top: typeof input.top === 'number' ? input.top : undefined,
+            bottom: typeof input.bottom === 'number' ? input.bottom : undefined,
+            left: typeof input.left === 'number' ? input.left : undefined,
+            right: typeof input.right === 'number' ? input.right : undefined,
+          });
+          break;
+        }
+        case 'insert_blank_page': {
+          resultBuffer = await insertBlankPagesBuffer(sourceBuffer, {
+            afterPage:
+              typeof input.after_page === 'number'
+                ? input.after_page
+                : undefined,
+            count:
+              typeof input.blank_count === 'number'
+                ? input.blank_count
+                : undefined,
+            width: typeof input.width === 'number' ? input.width : undefined,
+            height: typeof input.height === 'number' ? input.height : undefined,
+          });
+          break;
+        }
+        case 'insert_pages': {
+          const sourceRaw =
+            typeof input.source_filepath === 'string'
+              ? input.source_filepath.trim()
+              : '';
+          if (!sourceRaw) {
+            return pdfFailure(
+              'insert_pages 需要 source_filepath 指定源 PDF 文件'
+            );
+          }
+          const sourcePath = resolve(sourceRaw);
+          if (!existsSync(sourcePath)) {
+            return pdfFailure(`源 PDF 文件不存在: ${sourcePath}`, 'not_found');
+          }
+          protectedPaths.push(sourcePath);
+          const otherBuffer = readFileSync(sourcePath);
+          const selected = await this.parsePagesSpec(
+            otherBuffer,
+            input.pages,
+            true
+          );
+          resultBuffer = await insertPdfPagesBuffer(sourceBuffer, otherBuffer, {
+            pages: selected,
+            afterPage:
+              typeof input.after_page === 'number'
+                ? input.after_page
+                : undefined,
+          });
+          break;
+        }
+        default:
+          throw new PdfPageOperationError(
+            'INVALID_ARGUMENT',
+            `不支持的页面操作: ${String(action)}`
+          );
+      }
+
+      const outputDir = this.resolveOutputDirOverride
+        ? this.resolveOutputDirOverride()
+        : (await import('@openliri/infra/environment')).resolveOutputDir();
+      if (!existsSync(outputDir)) mkdirSync(outputDir, { recursive: true });
+      const baseName = sanitizePdfFileName(
+        basename(sourcePaths[0], extname(sourcePaths[0]))
+      );
+      const suffixMap: Record<PdfOrganizeAction, string> = {
+        merge: 'merged',
+        split: 'split',
+        extract_pages: 'pages',
+        rotate: 'rotated',
+        reorder: 'reordered',
+        delete_pages: 'deleted',
+        crop: 'cropped',
+        insert_blank_page: 'inserted',
+        insert_pages: 'inserted',
+        watermark: 'watermarked',
+        page_numbers: 'numbered',
+        set_metadata: 'metadata',
+      };
+      const defaultName = `${baseName}-${suffixMap[action]}.pdf`;
+      const safeName = ensurePdfExt(
+        sanitizePdfFileName(
+          typeof input.filename === 'string' && input.filename.trim()
+            ? input.filename
+            : defaultName
+        )
+      );
+      const outFile = join(outputDir, safeName);
+      if (
+        protectedPaths.some((sourcePath) => resolve(outFile) === sourcePath)
+      ) {
+        return pdfFailure('输出路径不能覆盖源 PDF 文件，请指定其他 filename');
+      }
+      writeFileSync(outFile, resultBuffer);
+      const pages = await getPdfPageCount(resultBuffer);
+      logger.info('PDF 页面操作成功', {
+        action,
+        outFile,
+        pages,
+        sizeBytes: resultBuffer.length,
+      });
+      return {
+        success: true,
+        data: {
+          filename: safeName,
+          filePath: outFile,
+          sizeBytes: resultBuffer.length,
+          title: safeName.replace(/\.pdf$/i, ''),
+          language: 'und',
+          pages,
+        },
+        output: `PDF ${action}: "${safeName}" (${resultBuffer.length} bytes, ${pages} page${pages > 1 ? 's' : ''})\n\n${GLOBAL_OUTPUT_RECEIPT_NOTE}`,
+      };
+    } catch (error) {
+      logger.warn('PDF 页面操作失败', {
+        action,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      if (error instanceof PdfPageOperationError) {
+        return pdfFailure(
+          `PDF 页面操作失败（${error.code}）：${error.message}`
+        );
+      }
+      return pdfFailure(
+        `PDF 页面操作失败：${error instanceof Error ? error.message : String(error)}`
+      );
+    }
+  }
+
+  private async executeSplit(
+    sourcePath: string,
+    sourceBuffer: Buffer,
+    input: Record<string, unknown>
+  ): Promise<ToolResult> {
+    try {
+      let ranges: string[] | undefined;
+      if (input.split_ranges !== undefined) {
+        if (
+          !Array.isArray(input.split_ranges) ||
+          input.split_ranges.some((item) => typeof item !== 'string')
+        ) {
+          return pdfFailure(
+            'split_ranges 必须是页码范围字符串数组，如 ["1-3", "4-6"]'
+          );
+        }
+        ranges = input.split_ranges as string[];
+      }
+      const parts = await splitPdfPagesBuffer(sourceBuffer, ranges);
+      const outputDir = this.resolveOutputDirOverride
+        ? this.resolveOutputDirOverride()
+        : (await import('@openliri/infra/environment')).resolveOutputDir();
+      if (!existsSync(outputDir)) mkdirSync(outputDir, { recursive: true });
+      const rawStem =
+        typeof input.filename === 'string' && input.filename.trim()
+          ? input.filename
+          : basename(sourcePath, extname(sourcePath));
+      const stem =
+        sanitizePdfFileName(rawStem).replace(/\.pdf$/i, '') || 'document';
+      const files: Array<{
+        filename: string;
+        filePath: string;
+        sizeBytes: number;
+        pages: number;
+        range: string;
+      }> = [];
+      let totalPages = 0;
+      let totalBytes = 0;
+      for (let index = 0; index < parts.length; index++) {
+        const part = parts[index]!;
+        const fileName = `${stem}-part${index + 1}.pdf`;
+        const filePath = join(outputDir, fileName);
+        if (resolve(filePath) === resolve(sourcePath)) {
+          return pdfFailure('输出路径不能覆盖源 PDF 文件，请指定其他 filename');
+        }
+        writeFileSync(filePath, part.buffer);
+        totalPages += part.pageCount;
+        totalBytes += part.buffer.length;
+        files.push({
+          filename: fileName,
+          filePath,
+          sizeBytes: part.buffer.length,
+          pages: part.pageCount,
+          range: part.range,
+        });
+      }
+      logger.info('PDF 拆分成功', {
+        sourcePath,
+        parts: files.length,
+        totalPages,
+      });
+      const listed = files
+        .map(
+          (file) =>
+            `- ${file.filename}（${file.range}，${file.pages} 页，${file.sizeBytes} bytes）`
+        )
+        .join('\n');
+      return {
+        success: true,
+        data: {
+          filename: files[0]!.filename,
+          filePath: files[0]!.filePath,
+          sizeBytes: totalBytes,
+          title: stem,
+          language: 'und',
+          pages: totalPages,
+          files,
+        },
+        output: `PDF split: ${files.length} part${files.length > 1 ? 's' : ''} (${totalPages} page${totalPages > 1 ? 's' : ''})\n${listed}\n\n${GLOBAL_OUTPUT_RECEIPT_NOTE}`,
+      };
+    } catch (error) {
+      logger.warn('PDF 拆分失败', {
+        sourcePath,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      if (error instanceof PdfPageOperationError) {
+        return pdfFailure(
+          `PDF 页面操作失败（${error.code}）：${error.message}`
+        );
+      }
+      return pdfFailure(
+        `PDF 页面操作失败：${error instanceof Error ? error.message : String(error)}`
       );
     }
   }

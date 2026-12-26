@@ -46,7 +46,10 @@ import {
   renderDocument,
 } from './renderService';
 import { DocumentRenderError } from './renderErrors';
-import { buildPdfFromJpegPages } from './pdfRasterSlicer';
+import {
+  PdfPageOperationError,
+  slicePdfPagesBuffer,
+} from './pdfPageOperations';
 import {
   convertWordToPdfWithCom,
   isWordComSupportedFormat,
@@ -572,7 +575,7 @@ export interface ExportOfficeDocumentOptions extends OfficeExportOptions {
   range?: string;
   /**
    * 仅 PDF 导出/打印：页范围（如 "1-3" / "1,4,7-9" / "all"）。
-   * 指定后仅输出所选页；切片按页栅格化为 JPEG 后组装 PDF（见 pdfRasterSlicer）。
+   * 指定后仅输出所选页；切片为矢量页复制（文字可选中，见 pdfPageOperations）。
    */
   pages?: string;
 }
@@ -759,45 +762,49 @@ function exportWorkbookSheetAsCsv(
   );
 }
 
-/** 按页范围切片的单次页数上限（栅格化产物内存/耗时上限） */
-const MAX_PRINT_SLICE_PAGES = 100;
-
 function isSliceAllPages(spec: string | undefined): boolean {
   const raw = spec?.trim().toLowerCase() ?? '';
   return raw === '' || raw === 'all' || raw === '*';
 }
 
 /**
- * 按页范围切片 PDF：逐页渲染为 JPEG 后组装为新的 PDF。
- * 仅包含所选页；输出为栅格化页面（文字不可选中），版面与打印件一致。
+ * 按页范围切片 PDF：基于 pdf-lib 复制原页对象（矢量、文字可选中）。
+ * 仅包含所选页；加密/损坏/越界映射为 DocumentRenderError，不产出假成功。
  */
 async function slicePdfByPageRange(
   pdfPath: string,
-  pagesSpec: string,
-  options: ExportOfficeDocumentOptions
+  pagesSpec: string
 ): Promise<{ content: Buffer; pageCount: number }> {
-  const dpi = options.dpi ?? DEFAULT_DOCUMENT_RENDER_DPI;
-  const rendered = await renderDocument(pdfPath, {
-    pageRange: pagesSpec,
-    dpi,
-    format: 'jpeg',
-    maxPages: MAX_PRINT_SLICE_PAGES,
-    ...(options.timeoutMs !== undefined
-      ? { timeoutMs: options.timeoutMs }
-      : {}),
-    ...(options.sofficePath !== undefined
-      ? { sofficePath: options.sofficePath }
-      : {}),
-    ...(options.runner ? { runner: options.runner } : {}),
-    ...(options.kit !== undefined ? { kit: options.kit } : {}),
-    ...(options.kitRunner ? { kitRunner: options.kitRunner } : {}),
-    ...(options.wordComRunner ? { wordComRunner: options.wordComRunner } : {}),
-  });
-  const pages = rendered.pages.map((page) => ({
-    jpeg: readFileSync(page.imagePath),
-    dpi,
-  }));
-  return { content: buildPdfFromJpegPages(pages), pageCount: pages.length };
+  try {
+    const sliced = await slicePdfPagesBuffer(readFileSync(pdfPath), pagesSpec);
+    return { content: sliced.buffer, pageCount: sliced.pageCount };
+  } catch (err) {
+    if (err instanceof PdfPageOperationError) {
+      if (err.code === 'ENCRYPTED') {
+        throw new DocumentRenderError(
+          'RENDER_ENCRYPTED',
+          `PDF 已加密，无法按页切片：${pdfPath}`,
+          { format: 'pdf', hint: '请先解除密码保护后重试。' }
+        );
+      }
+      if (err.code === 'PAGE_RANGE_INVALID') {
+        throw new DocumentRenderError('RENDER_PAGE_RANGE_INVALID', err.message, {
+          format: 'pdf',
+          hint: '支持 "1-3" / "1,4,7-9" / "3-" / "all"。',
+        });
+      }
+      if (err.code === 'INVALID_ARGUMENT') {
+        throw new DocumentRenderError('RENDER_INVALID_ARGUMENT', err.message, {
+          format: 'pdf',
+        });
+      }
+      throw new DocumentRenderError('RENDER_CORRUPT', err.message, {
+        format: 'pdf',
+        hint: '请确认 PDF 文件未损坏后重试。',
+      });
+    }
+    throw err;
+  }
 }
 
 /**
@@ -839,11 +846,7 @@ export async function exportOfficeDocument(
         const content = readFileSync(inputPath);
         return { format, fileName, contentType, content, bytes: content.length };
       }
-      const sliced = await slicePdfByPageRange(
-        inputPath,
-        pagesSpec!,
-        options
-      );
+      const sliced = await slicePdfByPageRange(inputPath, pagesSpec!);
       return {
         format,
         fileName,
@@ -872,11 +875,7 @@ export async function exportOfficeDocument(
       }
       const missingFonts = source.missingFonts ?? [];
       if (!isSliceAllPages(pagesSpec)) {
-        const sliced = await slicePdfByPageRange(
-          source.pdfPath,
-          pagesSpec!,
-          options
-        );
+        const sliced = await slicePdfByPageRange(source.pdfPath, pagesSpec!);
         return {
           format,
           fileName,

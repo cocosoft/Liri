@@ -234,7 +234,7 @@ describe('office:edit 原生 OOXML 回退（officecli 不可用）', () => {
     expect(existsSync(join(outDir, 'missing-shape.pptx'))).toBe(false);
   }, 30000);
 
-  it('batch：全部为 set 时逐条原生应用；含非 set 命令如实 env_unavailable', async () => {
+  it('batch：set/add/remove 可逐条原生应用；含 move 等不支持命令如实 env_unavailable', async () => {
     const source = createNativeDocx('批量', '# 标题\n\n原始正文', dir).filePath;
     const before = readFileSync(source);
     const tool = createOfficeEditTool({
@@ -268,7 +268,7 @@ describe('office:edit 原生 OOXML 回退（officecli 不可用）', () => {
         op: 'batch',
         commands: [
           { command: 'set', path: '/body/p[1]', props: { text: 'x' } },
-          { command: 'add', parent: '/body', type: 'p' },
+          { command: 'move', path: '/body/p[1]', to: '/body/p[2]' },
         ],
       },
       { sessionId: 'sess-native-batch-bad' } as never
@@ -278,7 +278,7 @@ describe('office:edit 原生 OOXML 回退（officecli 不可用）', () => {
       'env_unavailable'
     );
     expect(String(unsupported.errorOutput)).toContain(
-      '原生批量回退仅支持 command=set'
+      '原生批量回退仅支持 command=set/add/remove'
     );
 
     const partialFail = await tool.execute(

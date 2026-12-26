@@ -18,6 +18,7 @@ import { handleClientError } from "../../../utils/handleError";
 import { fillOfficeChatInput } from "./officeChatInput";
 import { downloadOfficeDoc } from "./officeDownload";
 import { OfficeExportMenu } from "./OfficeExportMenu";
+import { OfficeEditToolbar } from "./OfficeEditToolbar";
 import { OfficePrintView } from "./OfficePrintView";
 import { OfficeUndoHistoryMenu } from "./OfficeUndoHistoryMenu";
 import { officeApi } from "../../../services/officeApi";
@@ -590,6 +591,15 @@ export function CenterPanel() {
             </button>
           </div>
         </div>
+      )}
+
+      {selectedFile && (
+        <OfficeEditToolbar
+          fileName={selectedFile.name}
+          filePath={selectedFile.path ?? selectedFile.name}
+          onError={showActionError}
+          onEdited={handleRefreshPreview}
+        />
       )}
 
       {staleChange && selectedFile && (

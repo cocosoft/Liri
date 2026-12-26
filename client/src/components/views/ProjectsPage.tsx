@@ -12,6 +12,8 @@ import { useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useRootStore } from "@/stores/root-store";
+import { useToastStore } from "@/stores/toastStore";
+import { WORKSPACE_STATUS_ARCHIVED } from "@/stores/root-store/types";
 import { useChatStore } from "@/stores/chat";
 import { chatCoordinator } from "@/stores/chat/chatCoordinator";
 import { ProjectArchiveGuardDialog } from "@/components/projects/ProjectArchiveGuardDialog";
@@ -331,6 +333,24 @@ export default function ProjectsPage() {
 
   const hasMessages = messages.length > 0;
 
+  const showArchiveUndoToast = (projectId: string) => {
+    if (
+      useRootStore.getState().worktrees[projectId]?.status !==
+      WORKSPACE_STATUS_ARCHIVED
+    ) {
+      return;
+    }
+    useToastStore.getState().push(
+      t("projects.archivedToast"),
+      "success",
+      undefined,
+      {
+        actionLabel: t("projects.undoArchive"),
+        onAction: () => void unarchiveWorkspace(projectId),
+      },
+    );
+  };
+
   const requestArchive = (projectId: string) => {
     const activeSessionIds = findActiveSessionIdsForProject(
       projectId,
@@ -339,7 +359,9 @@ export default function ProjectsPage() {
       Object.keys(pausedStreams),
     );
     if (activeSessionIds.length === 0) {
-      void archiveWorkspace(projectId);
+      void archiveWorkspace(projectId).then(() =>
+        showArchiveUndoToast(projectId),
+      );
       return;
     }
     setPendingArchive({ projectId, sessionIds: activeSessionIds });
@@ -355,6 +377,7 @@ export default function ProjectsPage() {
         ),
       );
       await archiveWorkspace(pendingArchive.projectId);
+      showArchiveUndoToast(pendingArchive.projectId);
       setPendingArchive(null);
     } catch (e) {
       handleClientError(e, {

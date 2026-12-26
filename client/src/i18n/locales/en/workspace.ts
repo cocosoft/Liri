@@ -1658,6 +1658,8 @@ const enWorkspace = {
     archiveGuardTitle: "Project has active sessions",
     archiveGuardDesc: "Stop the running generations in these sessions before archiving:",
     stopAndArchive: "Stop and archive",
+    archivedToast: "Project archived",
+    undoArchive: "Undo archive",
     cancel: "Cancel",
     selectProjectFirst: "Select a project first",
     pdcaTasks: "PDCA Tasks ({{count}})",

@@ -26,18 +26,29 @@ import {
   getRawErrorMessage,
 } from "../utils/friendlyError";
 
+export interface ToastAction {
+  label: string;
+  onAction: () => void;
+}
+
 export interface Toast {
   id: string;
   message: string;
   detail?: string; // 可折叠的原始异常信息
   type: "error" | "warning" | "info" | "success";
   createdAt: number;
+  action?: ToastAction;
 }
 
 interface ToastState {
   toasts: Toast[];
-  /** 添加 toast */
-  push: (message: string, type?: Toast["type"], detail?: string) => void;
+  /** 添加 toast（可选附带动作按钮，如归档撤销） */
+  push: (
+    message: string,
+    type?: Toast["type"],
+    detail?: string,
+    options?: { actionLabel?: string; onAction?: () => void },
+  ) => void;
   /** 添加 toast（旧签名兼容：type 优先） */
   addToast: (type: Toast["type"], message: string, detail?: string) => void;
   /** 移除指定 toast */
@@ -50,9 +61,20 @@ const MAX_TOASTS = 3;
 export const useToastStore = create<ToastState>((set) => ({
   toasts: [],
 
-  push: (message, type = "error", detail) => {
+  push: (message, type = "error", detail, options) => {
     const id = `toast_${Date.now()}_${++counter}`;
-    const toast: Toast = { id, message, detail, type, createdAt: Date.now() };
+    const action =
+      options?.actionLabel && options.onAction
+        ? { label: options.actionLabel, onAction: options.onAction }
+        : undefined;
+    const toast: Toast = {
+      id,
+      message,
+      detail,
+      type,
+      createdAt: Date.now(),
+      ...(action ? { action } : {}),
+    };
     set((s) => {
       const next = [...s.toasts, toast];
       if (next.length > MAX_TOASTS) {
@@ -60,7 +82,7 @@ export const useToastStore = create<ToastState>((set) => ({
       }
       return { toasts: next };
     });
-    const duration = type === "error" ? 8000 : 4000;
+    const duration = type === "error" || action ? 8000 : 4000;
     setTimeout(() => {
       set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
     }, duration);

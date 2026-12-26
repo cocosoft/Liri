@@ -91,6 +91,42 @@ export type ToolSideEffectResolver = (
 export const PERMISSION_POLICY_NOTE =
   '模板默认仅允许调用**非破坏性**工具（policy.allowSideEffects 缺省 "none"；未声明工具同样拒绝）';
 
+/**
+ * 内层步骤不得继承外层调用的「已授权」标记。
+ *
+ * 外层 `workflow:run-template` 经 CoreAPI/chat 执行时，ToolUseContext 可能带
+ * `policyContext.permissionAuthorized=true`（表示外层工具已判定过）；若原样传给
+ * `globalToolManager.executeTool`，内层步骤会跳过 `authorizeToolCall` ⇒ 越过模板写步骤
+ * 权限链（`allowSideEffects` 之外的第二道门）。这里仅剥离授权标记，保留 sessionId /
+ * abortController / sandbox 等执行上下文。
+ */
+export function stripOuterAuthorization(stepContext: unknown): unknown {
+  if (
+    !stepContext ||
+    typeof stepContext !== 'object' ||
+    Array.isArray(stepContext)
+  ) {
+    return stepContext;
+  }
+  const ctx = stepContext as Record<string, unknown>;
+  const policy = ctx.policyContext;
+  if (!policy || typeof policy !== 'object' || Array.isArray(policy)) {
+    return stepContext;
+  }
+  const {
+    permissionAuthorized: _permissionAuthorized,
+    autoApproved: _autoApproved,
+    ...restPolicy
+  } = policy as Record<string, unknown>;
+  const { policyContext: _policyContext, ...restCtx } = ctx;
+  return {
+    ...restCtx,
+    ...(Object.keys(restPolicy).length > 0
+      ? { policyContext: restPolicy }
+      : {}),
+  };
+}
+
 export class WorkflowTemplateProvider implements WorkflowProvider {
   readonly providerId = WORKFLOW_TEMPLATE_PROVIDER_ID;
 
@@ -194,7 +230,7 @@ export class WorkflowTemplateProvider implements WorkflowProvider {
     const output = await this.execTool(
       effectiveTool,
       toolParams,
-      context.stepContext
+      stripOuterAuthorization(context.stepContext)
     );
     // 工具结果契约（ToolResult.success === false）：权限 ask/拒绝、缺参、工具失败等
     // 都不是步骤成功 —— 必须抛错让调度器按失败处理，禁止当作 output 收集。

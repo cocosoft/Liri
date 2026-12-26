@@ -12,3 +12,4 @@
 - 工作流 `team_task` 步骤只能复用 `kanban` 团队任务板表与 CAS 语义；
 - 模板 `policy.allowSideEffects` 缺省 `none`，使用 `agent`（external）或 `team_task`（local）必须显式声明并由权限链判定。
 - 写步骤命中 `ask` 且带会话上下文时，权限层会提交 Inbox 审批卡并在错误中透出 `pendingApproval/inboxId` 与重跑指引；当前不支持同一 run 自动续跑，批准后需重新运行模板。
+- 内层步骤不继承外层 `policyContext.permissionAuthorized/autoApproved`（Provider 剥离后再经 `ToolManager` 逐步骤授权），避免「外层已批准」绕过模板写步骤权限链。

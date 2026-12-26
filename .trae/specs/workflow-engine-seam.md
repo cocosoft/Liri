@@ -137,6 +137,10 @@ export class WorkflowEngine {
   `pendingApproval/inboxId/commandHash`；步骤失败文案给出「批准后重新运行工作流」的可行动路径。
   **如实边界**：仍不做同一 run 的挂起续跑/自动 resume（见上条恢复边界），批准后需整模板重跑；
   缺少会话上下文时不会建卡，文案明确提示原因。
+- **内层授权隔离（2026-12-26 WF-BMK-10）**：外层 `workflow:run-template` 的
+  `stepContext.policyContext.permissionAuthorized/autoApproved` **不得**下传给内层步骤
+  （Provider 经 `stripOuterAuthorization` 剥离）；内层工具必须各自经统一授权链判定，不能因
+  「外层已批准」跳过模板写步骤的权限门（保留 sessionId / abortController / sandbox 等上下文）。
 - **恢复边界（Phase 3 Task 3-1）**：seam **不做**进程级自动 resume，也不做断点续跑——
   步骤是带副作用的进程内工具调用，且步骤输出不落会话事件；唯一支持的重试是「整模板重跑」，
   每次都生成新的 `runId` 并落一套新的 4 类 run 事件，旧 run 记录只读不变；禁止静默跳步。

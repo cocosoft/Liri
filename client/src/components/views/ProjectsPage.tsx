@@ -25,6 +25,8 @@ import {
   deleteProject,
 } from "@/services/projectArtifactService";
 import { relocateProject, setProjectAutonomy } from "@/services/projectService";
+import { pdcaService } from "@/services/planService";
+import { isTerminalProjectPdcaTask } from "@/utils/projectPdca";
 import CreateProjectModal from "@/components/Workspace/CreateProjectModal";
 import ChatArea from "@/components/ChatArea/ChatArea";
 import SessionHistorySidebar from "@/components/ChatArea/SessionHistorySidebar";
@@ -96,6 +98,7 @@ export default function ProjectsPage() {
   const [pendingArchive, setPendingArchive] = useState<{
     projectId: string;
     sessionIds: string[];
+    activeTaskCount: number;
   } | null>(null);
   const [archiving, setArchiving] = useState(false);
   // 重命名编辑态由页面持有：列表项菜单与头部菜单共用同一编辑入口
@@ -358,13 +361,23 @@ export default function ProjectsPage() {
       Object.keys(streamControllers),
       Object.keys(pausedStreams),
     );
-    if (activeSessionIds.length === 0) {
-      void archiveWorkspace(projectId).then(() =>
-        showArchiveUndoToast(projectId),
-      );
-      return;
-    }
-    setPendingArchive({ projectId, sessionIds: activeSessionIds });
+    void pdcaService
+      .list(projectId)
+      .then((res) => res.items.filter((t) => !isTerminalProjectPdcaTask(t)).length)
+      .catch(() => 0)
+      .then((activeTaskCount) => {
+        if (activeSessionIds.length === 0 && activeTaskCount === 0) {
+          void archiveWorkspace(projectId).then(() =>
+            showArchiveUndoToast(projectId),
+          );
+          return;
+        }
+        setPendingArchive({
+          projectId,
+          sessionIds: activeSessionIds,
+          activeTaskCount,
+        });
+      });
   };
 
   const confirmStopAndArchive = async () => {
@@ -522,6 +535,7 @@ export default function ProjectsPage() {
           pendingArchive ? (worktrees[pendingArchive.projectId]?.name ?? "") : ""
         }
         activeSessionCount={pendingArchive?.sessionIds.length ?? 0}
+        activeTaskCount={pendingArchive?.activeTaskCount ?? 0}
         busy={archiving}
         onCancel={() => setPendingArchive(null)}
         onConfirm={() => void confirmStopAndArchive()}

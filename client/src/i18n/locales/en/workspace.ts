@@ -1659,6 +1659,7 @@ const enWorkspace = {
     noMatchFilter: "No projects match the current filter",
     archiveGuardTitle: "Project has active sessions",
     archiveGuardDesc: "Stop the running generations in these sessions before archiving:",
+    archiveGuardTasks: "Active orchestration tasks:",
     stopAndArchive: "Stop and archive",
     archivedToast: "Project archived",
     undoArchive: "Undo archive",

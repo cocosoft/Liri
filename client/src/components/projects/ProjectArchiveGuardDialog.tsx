@@ -8,6 +8,7 @@ export function ProjectArchiveGuardDialog({
   open,
   projectName,
   activeSessionCount,
+  activeTaskCount = 0,
   busy = false,
   onCancel,
   onConfirm,
@@ -15,6 +16,7 @@ export function ProjectArchiveGuardDialog({
   open: boolean;
   projectName: string;
   activeSessionCount: number;
+  activeTaskCount?: number;
   busy?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
@@ -40,6 +42,14 @@ export function ProjectArchiveGuardDialog({
             {activeSessionCount}
           </span>
         </p>
+        {activeTaskCount > 0 && (
+          <p className="mt-1 flex items-center gap-2 text-xs text-gray-700 dark:text-gray-300">
+            <span>{t("projects.archiveGuardTasks")}</span>
+            <span className="rounded bg-amber-50 px-1.5 py-0.5 text-amber-600 dark:bg-amber-900/30 dark:text-amber-300">
+              {activeTaskCount}
+            </span>
+          </p>
+        )}
         <div className="mt-4 flex justify-end gap-2">
           <button
             type="button"

@@ -59,9 +59,11 @@ JSON 读取统一使用 `readWorkspaceJsonConfig(root, key)`：
 
 ## 4. 相关 API / 实现
 
-- 工作区只读文件：`GET /v1/sessions/:id/workspace-files/{stat|read|read-bytes|list|search}`（见 `.trae/docs/api-spec.md`）
+- 工作区只读文件：`GET /v1/sessions/:id/workspace-files/{stat|read|read-bytes|list|search|changes}`（根 = 会话 effectiveCwd，见 `.trae/docs/api-spec.md`）
+- 项目资料面板：`/v1/projects/:id/artifacts`（上传/列表/删除项目 input/output 成果记录）与 `workspace-files/*` **职责分离**：资料面板管理项目成果条目，不冒充通用工作区文件服务，也不提供目录浏览/任意文件读取（Phase 2.5）。
+- 项目工作项：`/v1/projects/:id/items`（项目沙箱 `.liri/workitems`）；旧 `/v1/workspaces/*` 仅迁移期兼容并带 `Deprecation` / `Link` 响应头。
 - 项目目录：`/v1/projects`（`ProjectStore` 持久化 `data/projects/<id>/project.json`）
-- 工作树：`EnterWorktreeTool` / `ExitWorktreeTool`（`enter` / `exit` + `handoff` / `setup` / `cleanup`）
+- 工作树：`EnterWorktreeTool` / `ExitWorktreeTool`（`enter` / `exit` + `handoff` / `setup` / `cleanup` / `actions`）；项目工作树面板可通过 `POST /v1/projects/:id/worktrees/remove`（可选 `snapshot: true`）快照清理，`retainWorktrees` 标记会拒绝清理。
 
 ## 5. 变更约定
 

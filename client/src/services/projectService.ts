@@ -46,6 +46,40 @@ export async function listProjects(): Promise<ProjectListItem[]> {
   return (await res.json()) as ProjectListItem[];
 }
 
+export interface ProjectWorktreeEntry {
+  path: string;
+  branch: string | null;
+  head: string | null;
+  isMain: boolean;
+  exists: boolean;
+  dirty: boolean;
+}
+
+export interface ProjectWorktreesResult {
+  projectId: string;
+  repoPath: string;
+  isGitRepo: boolean;
+  worktrees: ProjectWorktreeEntry[];
+}
+
+/** Phase 4.5：项目工作树状态（Local 主工作树 + linked worktree） */
+export async function listProjectWorktrees(
+  projectId: string,
+): Promise<ProjectWorktreesResult> {
+  const res = await fetch(ENDPOINTS.project.worktrees(projectId));
+  const data = (await res.json().catch(() => null)) as
+    | (Partial<ProjectWorktreesResult> & { error?: unknown })
+    | null;
+  if (!res.ok) {
+    throw new Error(
+      typeof data?.error === "string"
+        ? data.error
+        : `获取工作树失败（HTTP ${res.status}）`,
+    );
+  }
+  return data as ProjectWorktreesResult;
+}
+
 /** `POST /v1/projects/:id/relocate` 响应（§九口径） */
 export interface RelocateProjectResult {
   success: boolean;

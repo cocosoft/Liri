@@ -252,6 +252,8 @@ export const ENDPOINTS = {
   project: {
     base: "/v1/projects",
     byId: (projectId: string) => `/v1/projects/${projectId}`,
+    worktrees: (projectId: string) =>
+      `/v1/projects/${projectId}/worktrees`,
   },
   workflow: {
     templates: "/v1/workflows/templates",

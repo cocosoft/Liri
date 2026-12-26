@@ -9,6 +9,7 @@ import { ProjectMaterialsPanel } from "@/components/project/ProjectMaterialsPane
 import { ProjectDeliverablesPanel } from "@/components/project/ProjectDeliverablesPanel";
 import { ProjectHistoryPanel } from "@/components/project/ProjectHistoryPanel";
 import { ProjectWorkspaceFilesPanel } from "@/components/projects/ProjectWorkspaceFilesPanel";
+import { ProjectWorktreesPanel } from "@/components/projects/ProjectWorktreesPanel";
 import PlansPanel from "@/components/views/PlansPanel";
 import PdcaPipeline from "@/components/Agent/PdcaPipeline";
 import OrchestrationLivePanel from "@/components/Agent/OrchestrationLivePanel";
@@ -415,6 +416,7 @@ export function ProjectRightPanel({ selectedProjectId, refreshKey }: Props) {
           { id: "deliverables", labelKey: "projects.tabDeliverables" },
           { id: "discussion", labelKey: "projects.tabDiscussion" },
           { id: "files", labelKey: "projects.tabFiles" },
+          { id: "worktrees", labelKey: "projects.tabWorktrees" },
         ].map((item) => (
           <button
             key={item.id}
@@ -650,6 +652,18 @@ export function ProjectRightPanel({ selectedProjectId, refreshKey }: Props) {
               <ProjectWorkspaceFilesPanel
                 sessionId={currentSessionId ?? null}
               />
+            ) : (
+              <div className="p-4 text-sm text-gray-400 text-center">
+                {t("projects.selectProjectFirst")}
+              </div>
+            )}
+          </div>
+        )}
+
+        {tab === "worktrees" && (
+          <div>
+            {selectedProjectId ? (
+              <ProjectWorktreesPanel projectId={selectedProjectId} />
             ) : (
               <div className="p-4 text-sm text-gray-400 text-center">
                 {t("projects.selectProjectFirst")}

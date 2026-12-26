@@ -1399,8 +1399,6 @@ export class DomainSnapshotOps {
     };
   }
 
-  // ---- 查询日志 / Buddy / 命令（零散单点收尾；见 CoreAPI 声明处沿革 D-111）----
-
   async getQueryOpsPort(): Promise<QueryOpsPort> {
     /** `@modules/query` barrel 取用 */
     const queryModule = async () => import('@modules/query');
@@ -1411,7 +1409,6 @@ export class DomainSnapshotOps {
       getErrorStats: async () =>
         (await queryModule()).getQueryLogStore().getErrorStats(),
 
-      // ---- `query` 域静态面（2026-09-30 台账 D-117；A7 2026-10-01 改经装配点）----
       runCompetitiveOrchestration: async (
         description: string,
         signal: AbortSignal,
@@ -1420,10 +1417,8 @@ export class DomainSnapshotOps {
         const { runResearchOrchestration } = await queryModule();
         return runResearchOrchestration(description, signal, config);
       },
-      // PC-6（2026-10-07）：编排模式只读目录（注册表 + 装配状态）；app 侧纯函数，本端口只转调
       listOrchestrationPatterns: async () =>
         (await queryModule()).listPatternCatalog(),
-      // 2026-10-07：模式目录**静态快照**落盘（按需，非轮询）；app 侧负责取路径与写盘
       exportPatternCatalogSnapshot: async () =>
         (await queryModule()).writePatternCatalogSnapshot(),
     };
@@ -1485,6 +1480,10 @@ export class DomainSnapshotOps {
       workspacePathVersion: (rootDir: string, targetPath?: string) =>
         import('@modules/workspaces').then((m) =>
           m.getWorkspacePathVersion(rootDir, targetPath)
+        ),
+      projectWorktrees: (repoPath: string) =>
+        import('@modules/workspace/ProjectWorktrees').then((m) =>
+          m.listProjectWorktrees(repoPath)
         ),
       directoryPickerList: (targetPath?: string) =>
         import('@modules/workspace/DirectoryPicker').then((m) =>

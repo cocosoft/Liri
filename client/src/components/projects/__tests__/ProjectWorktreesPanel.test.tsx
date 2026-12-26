@@ -1,0 +1,60 @@
+import { describe, expect, it, vi } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({ t: (key: string) => key }),
+}));
+
+const listMock = vi.hoisted(() => vi.fn());
+vi.mock("@/services/projectService", () => ({
+  listProjectWorktrees: listMock,
+}));
+
+import { ProjectWorktreesPanel } from "../ProjectWorktreesPanel";
+
+describe("ProjectWorktreesPanel", () => {
+  it("展示 Local/Worktree 列表、分支与 dirty 徽标", async () => {
+    listMock.mockResolvedValue({
+      projectId: "p1",
+      repoPath: "/repo",
+      isGitRepo: true,
+      worktrees: [
+        {
+          path: "/repo",
+          branch: "main",
+          head: "1234567890abcdef",
+          isMain: true,
+          exists: true,
+          dirty: false,
+        },
+        {
+          path: "/wt",
+          branch: "feat",
+          head: "abcdef1234567890",
+          isMain: false,
+          exists: true,
+          dirty: true,
+        },
+      ],
+    });
+    render(<ProjectWorktreesPanel projectId="p1" />);
+    await waitFor(() => expect(screen.getByText("main")).toBeTruthy());
+    expect(screen.getByText("projects.worktreeLocal")).toBeTruthy();
+    expect(screen.getByText("projects.worktreeLabel")).toBeTruthy();
+    expect(screen.getByText("feat")).toBeTruthy();
+    expect(screen.getByText("projects.worktreeDirty")).toBeTruthy();
+  });
+
+  it("非 git 仓库 ⇒ 空态", async () => {
+    listMock.mockResolvedValue({
+      projectId: "p1",
+      repoPath: "/tmp",
+      isGitRepo: false,
+      worktrees: [],
+    });
+    render(<ProjectWorktreesPanel projectId="p1" />);
+    await waitFor(() =>
+      expect(screen.getByText("projects.worktreesEmpty")).toBeTruthy(),
+    );
+  });
+});

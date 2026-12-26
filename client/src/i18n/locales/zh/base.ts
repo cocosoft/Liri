@@ -733,6 +733,7 @@ const zhBase = {
     archiveDone: "会话已归档",
     unarchiveDone: "已取消归档",
     archiveFailed: "归档操作失败",
+    recoverStaleSession: "恢复异常会话",
     unreadSession: "有未读",
     events: "事件",
     eventsShownCount: "已显示 {{shown}} / {{total}}",

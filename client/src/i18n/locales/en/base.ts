@@ -771,6 +771,7 @@ const enBase = {
     archiveDone: "Session archived",
     unarchiveDone: "Session unarchived",
     archiveFailed: "Archive operation failed",
+    recoverStaleSession: "Recover stale session",
     unreadSession: "Unread",
     events: "Events",
     eventsShownCount: "Showing {{shown}} / {{total}}",

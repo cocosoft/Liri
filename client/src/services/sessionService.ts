@@ -841,6 +841,25 @@ export const sessionService = {
     );
   },
 
+  /** 2026-12-26（Phase 17）：恢复启动期崩溃残留的异常/stale 会话 */
+  recoverStaleSession: (
+    sessionId: string,
+  ): Promise<{ success: boolean; recovered: boolean }> => {
+    return getOTelTracing().asyncWrap(
+      "services:session:recoverStale",
+      async () => {
+        const res = await apiHttp.post<{
+          success: boolean;
+          recovered: boolean;
+        }>(ENDPOINTS.session.recoverStale(sessionId));
+        if (!res.ok || !res.data) {
+          throw new Error(res.error?.message || "恢复异常会话失败");
+        }
+        return res.data;
+      },
+    );
+  },
+
   /** 2026-12-25：turn 级就地回退（append-only 区间替换，旧事件保留） */
   revertSessionToTurn: (
     sessionId: string,

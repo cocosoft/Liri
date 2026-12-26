@@ -16,7 +16,6 @@ export interface CronCreateParams {
   silent?: boolean;
   /** P2-1：按 Agent 角色执行 */
   agentId?: string;
-  timezone?: string;
   target?:
     { kind: "session"; sessionId: string } | { kind: "new_once" | "new" };
   everyValue?: number;
@@ -41,7 +40,6 @@ export interface CronUpdateParams {
   silent?: boolean;
   /** P2-1：空串 ⇒ 回退纯模型 */
   agentId?: string;
-  timezone?: string;
   target?:
     { kind: "session"; sessionId: string } | { kind: "new_once" | "new" };
   everyValue?: number;

@@ -112,7 +112,6 @@ function buildCronPayload(form: CronFormState): Record<string, unknown> {
     silent: form.silent,
     agentId: form.agentId.trim(),
     deliver: form.deliver || "local",
-    timezone: form.timezone.trim() || undefined,
     target:
       form.target === "session"
         ? { kind: "session", sessionId: form.targetSessionId.trim() }
@@ -392,10 +391,7 @@ function CronPage() {
     if (isSubmitting) return;
     setIsSubmitting(true);
     try {
-      const payload = {
-        ...buildCronPayload(form),
-        timezone: appTimezone,
-      };
+      const payload = buildCronPayload(form);
       if (editingTask) {
         await updateTask(editingTask.id, {
           ...payload,

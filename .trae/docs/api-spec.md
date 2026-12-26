@@ -556,6 +556,7 @@ body `{ objective?: string（trim 非空）, tokenBudget?: number（正有限数
 | GET | `/v1/cron/runs` | ✅ | `cronService.getRuns`（`jobId?&limit?&offset?&status?` → `{entries,total}` 真实运行日志） |
 | GET | `/v1/cron/{id}/history` | ✅ | 单任务运行历史（归属校验后按 `limit/offset/status` 分页，返回 `{entries,total,offset,limit,hasMore}`）；不存在/越权 ⇒ 404 |
 | GET | `/v1/cron/limits` | ✅ | 投递限制 `{minDeliveryIntervalMs,newTargetMinDeliveryIntervalMs,manualRunCooldownMs}`（调度器运行时返回 `deliveryLimits()`，冷启动回退默认 60s） |
+| POST | `/v1/cron/preview` | ✅ | 调度预览（不落库）：按应用时区校验并返回 `{schedule,nextRunAt}`；非法 ⇒ 400 `cron/input-invalid` |
 | DELETE | `/v1/cron/ended` | ✅ | 批量清理当前归属下 `completed` 任务，返回 `{deleted}` |
 
 **`CronTask` 响应字段**:
@@ -1223,7 +1224,7 @@ data: {"type":"done","result":{...}}
 - **模型配置**: `/v1/models/app-config` CRUD（4 个端点）
 - **知识库**: `/v1/knowledge/save-from-chat`, `upload`, `compile`, `raw-files`, `lineage`, `docs`, `export-to-notebook`, `import-from-file`, `batch-delete`, `batch-tag`
 - **Buddy**: 全部 4 个端点
-- **Cron**: `/v1/cron/runs` 等 13 个端点（CronPage/CronExecutionHistory 已接入部分端点）
+- **Cron**: `/v1/cron/runs` 等 14 个端点（CronPage/CronExecutionHistory 已接入部分端点）
 - **配置**: `DELETE /v1/config/{key}`
 - **设置**: `GET/PUT /v1/settings/data-directory`
 - **费用**: `/api/cost/summary`, `/api/cost/records`, `/api/cost/range`

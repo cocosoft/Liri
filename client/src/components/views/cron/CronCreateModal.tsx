@@ -4,7 +4,7 @@
  * 表单状态仍由父组件持有（提交与重置在父组件完成），本组件只负责渲染与受控更新。
  * 表单契约与初值见 `./cronForm`（单一真源）。
  */
-import type { Dispatch, SetStateAction } from "react";
+import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import type { ScheduleMode } from "../../../types";
 import { cronTemplates } from "../../../config/cronTemplates";
@@ -12,6 +12,8 @@ import type { AgentStrategyOption } from "../agentAdvanced/agentAdvancedSelector
 import { DEFAULT_TIMEZONE } from "../../../constants/locale";
 import { useConfigStore } from "../../../stores/configStore";
 import type { CronFormState } from "./cronForm";
+import { cronService } from "../../../services/backgroundTaskService";
+import { handleClientError } from "../../../utils/handleError";
 
 interface Props {
   form: CronFormState;
@@ -47,6 +49,9 @@ export default function CronCreateModal({
     typeof config.timezone === "string" && config.timezone.trim()
       ? config.timezone.trim()
       : DEFAULT_TIMEZONE;
+  const [previewNextRun, setPreviewNextRun] = useState<string | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
 
   /** 构建调度表达式的可读预览 */
   const buildSchedulePreview = (): string => {
@@ -71,6 +76,67 @@ export default function CronCreateModal({
       form.atSecond && form.atSecond !== "00" ? `:${form.atSecond}` : "";
     return `${form.atDate ? `${form.atDate} ` : ""}${form.atHour}:${form.atMinute}${second}`;
   };
+
+  useEffect(() => {
+    let cancelled = false;
+    setPreviewLoading(true);
+    const timer = setTimeout(() => {
+      cronService
+        .previewSchedule({
+          scheduleMode: form.scheduleMode,
+          expression: form.expression.trim() || undefined,
+          rrule:
+            form.scheduleMode === "rrule"
+              ? form.expression.trim() || undefined
+              : undefined,
+          everyValue: form.everyValue,
+          everyUnit: form.everyUnit,
+          atHour: form.atHour,
+          atMinute: form.atMinute,
+          atDate: form.atDate.trim() || undefined,
+          atSecond: form.atSecond,
+          time: form.time,
+          weekdays: form.weekdays
+            .split(",")
+            .map((value) => Number(value.trim()))
+            .filter((value) => Number.isInteger(value)),
+          dayOfMonth: Number(form.dayOfMonth),
+        })
+        .then((res) => {
+          if (cancelled) return;
+          setPreviewNextRun(res?.nextRunAt ?? null);
+          setPreviewError(null);
+          setPreviewLoading(false);
+        })
+        .catch((err: unknown) => {
+          if (cancelled) return;
+          setPreviewNextRun(null);
+          setPreviewError(err instanceof Error ? err.message : String(err));
+          setPreviewLoading(false);
+          handleClientError(
+            err,
+            { module: "views:cron:CronCreateModal", action: "previewSchedule" },
+            "warn",
+          );
+        });
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [
+    form.scheduleMode,
+    form.expression,
+    form.everyValue,
+    form.everyUnit,
+    form.atHour,
+    form.atMinute,
+    form.atDate,
+    form.atSecond,
+    form.time,
+    form.weekdays,
+    form.dayOfMonth,
+  ]);
 
   return (
     <div
@@ -560,6 +626,27 @@ export default function CronCreateModal({
               <span className="text-sm text-blue-700 dark:text-blue-300 font-mono">
                 {buildSchedulePreview()}
               </span>
+              <div className="mt-1 text-xs">
+                {previewLoading && (
+                  <span className="text-blue-500">
+                    {t("cron.previewLoading", "计算中...")}
+                  </span>
+                )}
+                {!previewLoading && previewError && (
+                  <span className="text-red-600 dark:text-red-400">
+                    {previewError}
+                  </span>
+                )}
+                {!previewLoading && !previewError && previewNextRun && (
+                  <span className="text-blue-700 dark:text-blue-300">
+                    {t("cron.previewNextRun", "下次运行")}:{" "}
+                    {new Date(previewNextRun).toLocaleString(undefined, {
+                      timeZone: appTimezone,
+                    })}{" "}
+                    ({appTimezone})
+                  </span>
+                )}
+              </div>
             </div>
 
             {/* 静默开关 */}

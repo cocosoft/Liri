@@ -92,6 +92,15 @@ export const cronService = {
     );
   },
 
+  previewSchedule: async (
+    input: Record<string, unknown>,
+  ): Promise<{ nextRunAt?: string; schedule?: unknown }> => {
+    return http.post<{ nextRunAt?: string; schedule?: unknown }>(
+      ENDPOINTS.cron.preview,
+      input,
+    );
+  },
+
   deleteEnded: async (): Promise<{ deleted: number }> => {
     return http.delete<{ deleted: number }>(ENDPOINTS.cron.ended);
   },

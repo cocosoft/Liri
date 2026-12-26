@@ -68,6 +68,7 @@ const {
   handleDeleteEndedCron,
   handleGetCron,
   handlePauseCron,
+  handlePreviewCron,
   handleResumeCron,
 } = await import('../../src/infrastructure/http/handlers/cron-handlers');
 const { setCronChangeListener } =
@@ -217,6 +218,38 @@ describe('cron handlers（统一 CronService 入口）', () => {
     expect(job?.schedule.runAt).toBeDefined();
     expect(job?.repeat.times).toBe(1);
     expect(job?.nextRunAt).toBe(job?.schedule.runAt);
+  });
+
+  test('POST /v1/cron/preview：按应用时区返回 nextRunAt，非法调度 400', async () => {
+    const ok = makeRes();
+    await handlePreviewCron(
+      makeReq('POST', '/v1/cron/preview', {
+        scheduleMode: 'cron',
+        expression: '0 9 * * *',
+        timezone: 'UTC',
+      }),
+      ok.res
+    );
+    expect(ok.status).toBe(200);
+    const body = JSON.parse(ok.body) as {
+      schedule: { tz?: string };
+      nextRunAt?: string;
+    };
+    expect(body.schedule.tz).toBe(getApplicationTimezone());
+    expect(body.nextRunAt).toBeDefined();
+
+    const bad = makeRes();
+    await handlePreviewCron(
+      makeReq('POST', '/v1/cron/preview', {
+        scheduleMode: 'cron',
+        expression: 'bad expr',
+      }),
+      bad.res
+    );
+    expect(bad.status).toBe(400);
+    expect(
+      (JSON.parse(bad.body) as { error?: { code?: string } }).error?.code
+    ).toBe('cron/input-invalid');
   });
 
   test('HTTP 忽略任务时区：创建使用应用时区，旧任务更新时迁移', async () => {

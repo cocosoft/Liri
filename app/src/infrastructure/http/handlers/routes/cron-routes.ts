@@ -16,6 +16,7 @@ import {
   handleGetCron,
   handleListCron,
   handlePauseCron,
+  handlePreviewCron,
   handleResumeCron,
   handleRunCron,
   handleUpdateCron,
@@ -48,6 +49,10 @@ export async function dispatchCronRoutes(
   }
   if (method === 'GET' && url === '/v1/cron/limits') {
     await handleCronLimits(req, res);
+    return true;
+  }
+  if (method === 'POST' && url === '/v1/cron/preview') {
+    await handlePreviewCron(req, res);
     return true;
   }
   if (method === 'DELETE' && url === '/v1/cron/ended') {

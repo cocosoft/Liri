@@ -82,6 +82,11 @@ vi.mock("../services/httpClient", () => ({
         },
       ],
     }),
+    post: vi.fn().mockResolvedValue({
+      schedule: {},
+      nextRunAt: "2030-01-01T00:00:00.000Z",
+    }),
+    put: vi.fn().mockResolvedValue({}),
   },
 }));
 
@@ -297,6 +302,14 @@ describe("CronPage 冒烟", () => {
     expect(
       buttons.some((button) => (button as HTMLButtonElement).disabled),
     ).toBe(true);
+  });
+
+  it("创建前预览下次运行时间", async () => {
+    render(<CronPage />);
+    fireEvent.click(screen.getByText("cron.quickTemplate30min"));
+    expect(
+      await screen.findByText(/cron\.previewNextRun/, {}, { timeout: 2000 }),
+    ).toBeInTheDocument();
   });
 
   it("Once 模式支持日期与秒并随创建提交 atDate/atSecond", async () => {

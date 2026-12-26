@@ -1455,6 +1455,8 @@ const enSettings = {
     hourPlaceholder: "H",
     minutePlaceholder: "M",
     previewLabel: "Preview",
+    previewLoading: "Calculating...",
+    previewNextRun: "Next run",
     quickTemplateTitle: "Quick Templates (click to apply)",
     quickTemplate30min: "Every 30min",
     quickTemplate1h: "Every hour",

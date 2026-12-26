@@ -1540,6 +1540,7 @@ const enSettings = {
     similarityScore: "Similarity",
     bestMatch: "Best match",
     segmentResult: "Image Segmentation",
+    segmentPoints: "Segmentation points (x,y pixel coordinates)",
     maskCount: "Masks",
     depthResult: "Depth Estimation",
     depthRange: "Depth range",

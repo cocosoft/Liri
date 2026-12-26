@@ -1,7 +1,7 @@
 /**
  * ImageAnalysisDialog — 媒体工作台图片分析配置（action / 可选 prompt）
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 export type MediaImageAnalysisAction =
@@ -18,7 +18,12 @@ export type MediaImageAnalysisAction =
 export interface ImageAnalysisOptions {
   action: MediaImageAnalysisAction;
   prompt?: string;
+  /** SAM 前景点（像素坐标；segment action） */
+  points?: Array<[number, number]>;
+  pointLabels?: number[];
 }
+
+const MAX_SEGMENT_POINTS = 20;
 
 const ACTIONS: MediaImageAnalysisAction[] = [
   "vision",
@@ -36,16 +41,36 @@ interface Props {
   open: boolean;
   onClose: () => void;
   onSubmit: (options: ImageAnalysisOptions) => void;
+  /** 当前选中图片 URL（segment 交互选点预览） */
+  imageUrl?: string;
 }
 
 export default function ImageAnalysisDialog({
   open,
   onClose,
   onSubmit,
+  imageUrl,
 }: Props) {
   const { t } = useTranslation();
   const [action, setAction] = useState<MediaImageAnalysisAction>("vision");
   const [prompt, setPrompt] = useState("");
+  const [points, setPoints] = useState<Array<[number, number]>>([]);
+  const [naturalSize, setNaturalSize] = useState<{
+    width: number;
+    height: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!open) {
+      setPoints([]);
+      setNaturalSize(null);
+    }
+  }, [open]);
+
+  useEffect(() => {
+    setPoints([]);
+    setNaturalSize(null);
+  }, [imageUrl]);
 
   if (!open) return null;
   const supportsPrompt = action === "vision" || action === "full";
@@ -97,6 +122,85 @@ export default function ImageAnalysisDialog({
               />
             </div>
           )}
+          {action === "segment" && (
+            <div>
+              <label className="mb-1 block text-[11px] text-gray-500 dark:text-gray-400">
+                {t("image.segmentPoints")}
+              </label>
+              {imageUrl ? (
+                <div className="relative w-full">
+                  <img
+                    src={imageUrl}
+                    alt=""
+                    onLoad={(e) =>
+                      setNaturalSize({
+                        width: e.currentTarget.naturalWidth,
+                        height: e.currentTarget.naturalHeight,
+                      })
+                    }
+                    onClick={(e) => {
+                      if (!naturalSize) return;
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      const x = Math.round(
+                        (e.clientX - rect.left) *
+                          (naturalSize.width / rect.width),
+                      );
+                      const y = Math.round(
+                        (e.clientY - rect.top) *
+                          (naturalSize.height / rect.height),
+                      );
+                      if (
+                        x < 0 ||
+                        y < 0 ||
+                        x > naturalSize.width ||
+                        y > naturalSize.height
+                      ) {
+                        return;
+                      }
+                      setPoints((prev) =>
+                        prev.length >= MAX_SEGMENT_POINTS
+                          ? prev
+                          : [...prev, [x, y]],
+                      );
+                    }}
+                    className="max-h-48 w-full cursor-crosshair rounded border border-gray-300 object-contain dark:border-gray-600"
+                  />
+                  {naturalSize &&
+                    points.map(([x, y], idx) => (
+                      <span
+                        key={`${idx}-${x}-${y}`}
+                        className="pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white bg-blue-500"
+                        style={{
+                          left: `${(x / naturalSize.width) * 100}%`,
+                          top: `${(y / naturalSize.height) * 100}%`,
+                        }}
+                      />
+                    ))}
+                </div>
+              ) : (
+                <div className="text-[11px] text-gray-400">
+                  {t("media.segmentNoImage")}
+                </div>
+              )}
+              <div className="mt-1 flex items-center justify-between text-[10px] text-gray-400">
+                <span>
+                  {t("media.segmentPointHint", {
+                    count: points.length,
+                    max: MAX_SEGMENT_POINTS,
+                  })}
+                </span>
+                {points.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setPoints([])}
+                    className="text-blue-500 underline bg-transparent border-0 cursor-pointer"
+                  >
+                    {t("media.segmentClearPoints")}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
           <div className="flex justify-end gap-2">
             <button
               onClick={onClose}
@@ -110,6 +214,12 @@ export default function ImageAnalysisDialog({
                   action,
                   ...(supportsPrompt && prompt.trim()
                     ? { prompt: prompt.trim() }
+                    : {}),
+                  ...(action === "segment" && points.length > 0
+                    ? {
+                        points,
+                        pointLabels: points.map(() => 1),
+                      }
                     : {}),
                 })
               }

@@ -275,3 +275,97 @@ describe('WorkflowTemplateProvider：③ 权限策略（仅非破坏性工具）
     expect(calls).toHaveLength(0);
   });
 });
+
+describe('WorkflowTemplateProvider：数据流与用量计数（2026-12-26）', () => {
+  it('模板步骤 params 独立生效并合并（运行时覆盖）；步骤输出可被 $ref 引用', async () => {
+    const calls: Array<{ tool: string; params: Record<string, unknown> }> = [];
+    const provider = new WorkflowTemplateProvider(
+      () => [
+        template('flow', [
+          step('search', 'grep', { params: { pattern: 'target' } }),
+          step('write', 'file_write', {
+            dependsOn: ['search'],
+            params: {
+              content: { $ref: 'steps.search.output.text' },
+              path: 'out.md',
+              shared: 'step',
+            },
+          }),
+        ]),
+      ],
+      async (tool, params) => {
+        calls.push({ tool, params });
+        return tool === 'grep' ? { text: 'found' } : { ok: true };
+      },
+      allPure
+    );
+    const engine = new WorkflowEngine();
+    engine.registerProvider(provider);
+
+    const result = await engine.execute(templateWorkflowName('flow'), {
+      shared: 'runtime',
+    });
+
+    expect(result.stopReason).toBe('completed');
+    expect(calls).toEqual([
+      { tool: 'grep', params: { pattern: 'target', shared: 'runtime' } },
+      {
+        tool: 'file_write',
+        params: { content: 'found', path: 'out.md', shared: 'runtime' },
+      },
+    ]);
+    expect(result.value).toEqual({
+      steps: ['search', 'write'],
+      outputs: { search: { text: 'found' }, write: { ok: true } },
+    });
+  });
+
+  it('$ref 引用未产出步骤/不存在路径 ⇒ 该步失败、工具不执行（不静默降级）', async () => {
+    const calls: string[] = [];
+    const provider = new WorkflowTemplateProvider(
+      () => [
+        template('bad', [
+          step('a', 'grep', { params: { q: { $ref: 'steps.a.output.x' } } }),
+          step('b', 'grep', { dependsOn: ['a'] }),
+        ]),
+      ],
+      async (tool) => {
+        calls.push(tool);
+        return { ok: true };
+      },
+      allPure
+    );
+
+    const result = await provider.execute(provider.listWorkflows()[0], {});
+
+    expect(result.stopReason).toBe('error');
+    expect(result.completedSteps).toEqual([]);
+    expect(result.error).toContain('参数解析失败');
+    expect(calls).toEqual([]);
+  });
+
+  it('权限预检通过后计一次用量；权限拒绝不计数', async () => {
+    const counted: string[] = [];
+    const okProvider = new WorkflowTemplateProvider(
+      () => [template('flow', [step('a', 'read:only')])],
+      async () => ({ ok: true }),
+      allPure,
+      (id) => {
+        counted.push(id);
+      }
+    );
+    await okProvider.execute(okProvider.listWorkflows()[0], {});
+    expect(counted).toEqual(['flow']);
+
+    const rejectedProvider = new WorkflowTemplateProvider(
+      () => [template('bad', [step('a', 'write:local')])],
+      async () => ({ ok: true }),
+      (tool) => (tool === 'write:local' ? 'local' : 'none'),
+      (id) => {
+        counted.push(id);
+      }
+    );
+    await rejectedProvider.execute(rejectedProvider.listWorkflows()[0], {});
+    expect(counted).toEqual(['flow']);
+  });
+});

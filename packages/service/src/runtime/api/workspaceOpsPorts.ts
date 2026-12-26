@@ -197,6 +197,8 @@ export interface WorkflowStepDto {
   estimatedMinutes?: number | undefined;
   /** 显式工具名（逐字镜像 `WorkflowStep.tool`；缺省 = 该模板不可执行） */
   tool?: string | undefined;
+  /** 步骤参数（逐字镜像 `WorkflowStep.params`；运行时参数可覆盖同键） */
+  params?: Record<string, unknown> | undefined;
 }
 
 /** 工作流模板**类型位镜像**（P1） */
@@ -219,6 +221,13 @@ export interface WorkflowTemplateStorePort {
   list(): Promise<WorkflowTemplateDto[]>;
   get(id: string): Promise<WorkflowTemplateDto | null>;
   upsert(template: WorkflowTemplateDto): Promise<WorkflowTemplateDto>;
+  /** 条件更新（乐观并发）：仅当库中 `updated_at === expectedUpdatedAt` 时写入，返回是否命中 */
+  updateIfUnchanged(
+    template: WorkflowTemplateDto,
+    expectedUpdatedAt: string
+  ): Promise<boolean>;
+  /** 模板发起执行一次 ⇒ `usage_count + 1`；返回是否命中（不存在 / 他人模板 ⇒ false） */
+  incrementUsage(id: string): Promise<boolean>;
   /** 返回**是否确有删除**（供 handler 的 404 判定） */
   remove(id: string): Promise<boolean>;
 }

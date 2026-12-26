@@ -23,6 +23,7 @@ import type {
   WorkflowTemplateDto,
   WorkflowTemplateStorePort,
 } from '@openliri/service/runtime/api/workspaceOpsPorts';
+import { validateWorkflowTemplateSteps } from '@openliri/service/runtime/api/workflowTemplateValidation';
 // 台账 S24 ①（2026-10-08）：用户模板改经**持久化 store** 读写（此前为模块私有内存 Map ⇒ 进程重启即丢）；
 // 规格：`.trae/specs/workflow-template-persistence.md`（D1–D4）。
 // ⚠️ 依 D-113 端口模式：`workspace` 域 store 必须经 **service 侧端口** 取用 ——
@@ -360,6 +361,20 @@ export async function handleCreateWorkflowTemplate(
       return;
     }
 
+    const stepsValidation = validateWorkflowTemplateSteps(data.steps);
+    if (!stepsValidation.ok) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          error: {
+            message: `Invalid template steps: ${stepsValidation.errors.join('; ')}`,
+            details: stepsValidation.errors,
+          },
+        })
+      );
+      return;
+    }
+
     const template: WorkflowTemplateDto = {
       id: `user_${Date.now()}_${randomIdSuffix(6)}`,
       name: data.name,
@@ -429,18 +444,73 @@ export async function handleUpdateWorkflowTemplate(
     const body = await ctx.readRequestBody(req);
     const data = JSON.parse(body || '{}');
 
+    if (data.steps !== undefined) {
+      const stepsValidation = validateWorkflowTemplateSteps(data.steps);
+      if (!stepsValidation.ok) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            error: {
+              message: `Invalid template steps: ${stepsValidation.errors.join('; ')}`,
+              details: stepsValidation.errors,
+            },
+          })
+        );
+        return;
+      }
+    }
+
+    // 乐观并发：客户端可选传 `expectedUpdatedAt`；未传时以本次读取到的快照值做 CAS
+    if (
+      data.expectedUpdatedAt !== undefined &&
+      (typeof data.expectedUpdatedAt !== 'string' ||
+        data.expectedUpdatedAt !== existing.updatedAt)
+    ) {
+      res.writeHead(409, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          error: {
+            message: 'Template has been modified by another request',
+            code: 'workflow_template_conflict',
+          },
+        })
+      );
+      return;
+    }
+    const expectedUpdatedAt =
+      typeof data.expectedUpdatedAt === 'string'
+        ? data.expectedUpdatedAt
+        : existing.updatedAt;
+
+    const nowIso = new Date().toISOString();
     const updated: WorkflowTemplateDto = {
       ...existing,
       name: data.name || existing.name,
       description: data.description || existing.description,
       category: data.category || existing.category,
-      steps: data.steps || existing.steps,
+      steps: data.steps !== undefined ? data.steps : existing.steps,
       isPublic: data.isPublic !== undefined ? data.isPublic : existing.isPublic,
       tags: data.tags || existing.tags,
-      updatedAt: new Date().toISOString(),
+      // 保证 CAS 值前进（同毫秒连续更新也能区分版本）
+      updatedAt:
+        nowIso === existing.updatedAt
+          ? new Date(Date.now() + 1).toISOString()
+          : nowIso,
     };
 
-    await store.upsert(updated);
+    const applied = await store.updateIfUnchanged(updated, expectedUpdatedAt);
+    if (!applied) {
+      res.writeHead(409, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          error: {
+            message: 'Template has been modified by another request',
+            code: 'workflow_template_conflict',
+          },
+        })
+      );
+      return;
+    }
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(updated));
@@ -507,8 +577,9 @@ export async function handleDeleteWorkflowTemplate(
  * 执行模板
  * POST /v1/workflows/templates/:id/run
  *
- * **P0-2(a)（2026-10-08）**：本端点是模板执行的**唯一触发入口** —— 刻意**不**扩
- * `office:workflow` 的参数 `enum`（其由 doc 域静态生成且语义专属文档编排）⇒ **模型不可触发**。
+ * **P0-2(a)（2026-10-08）**：本端点与模型可见工具 `workflow:run-template` 均可触发模板执行
+ * （2026-12-26 订正旧注释：工具已上线，二者同经 seam Provider 收口）；刻意**不**扩
+ * `office:workflow` 的参数 `enum`（其由 doc 域静态生成且语义专属文档编排）。
  *
  * 权限策略（S24 ③）在 seam 侧 Provider 的**执行预检**里（仅非破坏性工具；唯一收口）。
  * 状态码：`not-found` → 404；`not-executable` → 400；`failed` → 400（body 带 `stopReason`）；

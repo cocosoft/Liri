@@ -201,6 +201,13 @@ export const TOOL_REGISTRY: Record<string, ToolRegistration> = {
           required: false,
           dependsOn: { field: "action", value: "pdf" },
         },
+        {
+          name: "points",
+          type: "array",
+          descriptionKey: "image.segmentPoints",
+          required: false,
+          dependsOn: { field: "action", value: "segment" },
+        },
       ],
     },
   },

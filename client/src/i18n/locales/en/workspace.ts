@@ -769,6 +769,10 @@ const enWorkspace = {
     batchSearchPlaceholder: "Search results…",
     batchStatusFilter: "Filter by status",
     onlyAnalyzed: "Analyzed only",
+    segmentPointHint:
+      "Click image to add foreground points ({{count}}/{{max}})",
+    segmentClearPoints: "Clear points",
+    segmentNoImage: "Preview unavailable; default center point will be used",
     batchNoMatches: "No matching results",
     batchClear: "Clear history",
     batchCopyAll: "Copy all",

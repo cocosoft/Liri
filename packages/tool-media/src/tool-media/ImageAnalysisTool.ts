@@ -85,6 +85,57 @@ export interface ImageAnalysisInput {
   page?: number;
   /** PDF 多页（从 1 开始；最多 10 页；仅 action=pdf 使用，优先于 page） */
   pages?: Array<number | string>;
+  /** SAM 前景点提示（像素坐标 [[x,y], ...]；最多 20 个；仅 action=segment 使用） */
+  points?: Array<number[] | string>;
+  /** SAM 点标签（1 前景 / 0 背景；默认全部前景） */
+  pointLabels?: number[];
+}
+
+export const MAX_SEGMENT_POINTS = 20;
+
+/**
+ * 归一化 SAM 点提示：支持 [[x,y], ...] 或 ["x,y", ...]，过滤非法/负值，
+ * 最多 20 个；标签缺省为 1（前景），长度与点对齐。
+ */
+export function normalizeSegmentPoints(
+  rawPoints: unknown,
+  rawLabels?: unknown
+): { points: number[][]; labels: number[] } {
+  if (!Array.isArray(rawPoints)) return { points: [], labels: [] };
+  const points: number[][] = [];
+  const labels: number[] = [];
+  for (const raw of rawPoints) {
+    if (points.length >= MAX_SEGMENT_POINTS) break;
+    let x = Number.NaN;
+    let y = Number.NaN;
+    if (
+      Array.isArray(raw) &&
+      raw.length >= 2 &&
+      typeof raw[0] === 'number' &&
+      typeof raw[1] === 'number'
+    ) {
+      x = raw[0];
+      y = raw[1];
+    } else if (typeof raw === 'string') {
+      const match = raw.match(
+        /^\s*\[?\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*\]?\s*$/
+      );
+      if (match) {
+        x = Number(match[1]);
+        y = Number(match[2]);
+      }
+    }
+    if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0) {
+      continue;
+    }
+    points.push([x, y]);
+  }
+  const normalizedLabels = Array.isArray(rawLabels) ? rawLabels : [];
+  for (let i = 0; i < points.length; i += 1) {
+    const label = normalizedLabels[i];
+    labels.push(label === 0 ? 0 : 1);
+  }
+  return { points, labels };
 }
 
 /** 单次 PDF 分析最多页数 */
@@ -534,6 +585,20 @@ export class ImageAnalysisTool extends BaseTool {
       type: 'array',
       description:
         'PDF page numbers to analyze (1-based, up to 10; used for pdf action, takes precedence over page)',
+      required: false,
+    },
+    {
+      name: 'points',
+      type: 'array',
+      description:
+        'SAM prompt points in pixel coordinates [[x,y], ...] (segment action, up to 20)',
+      required: false,
+    },
+    {
+      name: 'pointLabels',
+      type: 'array',
+      description:
+        'SAM point labels (1 foreground / 0 background, default all foreground; segment action)',
       required: false,
     },
   ];
@@ -1536,9 +1601,20 @@ export class ImageAnalysisTool extends BaseTool {
     sessionId: string | undefined
   ): Promise<ToolResult> {
     try {
+      const { points, labels } = normalizeSegmentPoints(
+        params.points,
+        params.pointLabels
+      );
+      const requestParams: Record<string, unknown> = {
+        image_path: params.inputPath,
+      };
+      if (points.length > 0) {
+        requestParams.points = points;
+        requestParams.labels = labels;
+      }
       const response = await l2Analyze<{ masks?: string[]; scores?: number[] }>(
         'sam_segment',
-        { image_path: params.inputPath },
+        requestParams,
         sessionId
       );
 
@@ -1556,7 +1632,9 @@ export class ImageAnalysisTool extends BaseTool {
       return {
         success: true,
         data: response,
-        output: `SAM 分割完成，生成 ${maskCount} 个 mask`,
+        output: `SAM 分割完成，生成 ${maskCount} 个 mask${
+          points.length > 0 ? `（使用 ${points.length} 个点提示）` : ''
+        }`,
       };
     } catch (error) {
       const envKind = envFailureKindOf(error);

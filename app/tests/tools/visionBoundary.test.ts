@@ -399,6 +399,24 @@ describe('视觉能力域边界（R49）', () => {
     ).toContain('pages: requestedPages');
   });
 
+  it('SAM 分割支持点提示交互（后端 points / 前端选点）', () => {
+    const backend = read(
+      'packages/tool-media/src/tool-media/ImageAnalysisTool.ts'
+    );
+    expect(backend).toContain('normalizeSegmentPoints');
+    expect(backend).toContain('requestParams.points');
+    expect(backend).toContain("name: 'points'");
+    expect(
+      read('client/src/components/views/media/ImageAnalysisDialog.tsx')
+    ).toContain('MAX_SEGMENT_POINTS');
+    expect(
+      read('client/src/components/views/media/ImageAnalysisDialog.tsx')
+    ).toContain('cursor-crosshair');
+    expect(read('client/src/components/views/MediaPage.tsx')).toContain(
+      'pointLabels: options.pointLabels'
+    );
+  });
+
   it('PDF 分析支持指定页码（后端 page 参数 + 前端入口）', () => {
     const backend = read(
       'packages/tool-media/src/tool-media/ImageAnalysisTool.ts'

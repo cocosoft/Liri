@@ -1497,6 +1497,7 @@ const zhSettings = {
     similarityScore: "相似度",
     bestMatch: "最佳匹配",
     segmentResult: "图像分割",
+    segmentPoints: "分割点提示（x,y 像素坐标）",
     maskCount: "Mask 数量",
     depthResult: "深度估计",
     depthRange: "深度范围",

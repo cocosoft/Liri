@@ -108,6 +108,8 @@
     "cron.action": "op=stop: pause | resume",
     "cron.at_hour": "op=create with schedule_mode=at: hour (0-23)",
     "cron.at_minute": "op=create with schedule_mode=at: minute (0-59)",
+    "cron.at_date": "op=create/edit with schedule_mode=at: optional date YYYY-MM-DD (defaults to next occurrence)",
+    "cron.at_second": "op=create/edit with schedule_mode=at: second (0-59, default 00)",
     "cron.day_of_month": "op=create/edit + monthly: day of month 1-31",
     "cron.description": "op=create: optional task description",
     "cron.every_unit": "op=create with schedule_mode=every: minutes | hours | days",

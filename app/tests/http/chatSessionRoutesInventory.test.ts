@@ -112,6 +112,14 @@ describe('chat-session 路由清单', () => {
     expect(workspace).toBeLessThan(generic);
   });
 
+  it('工作区只读文件路由已登记且先于泛型 GET :id', () => {
+    const files = ROUTES.indexOf('workspace-files');
+    const generic = ROUTES.indexOf('/^\\/v1\\/sessions\\/([^/]+)$/');
+    expect(files).toBeGreaterThan(-1);
+    expect(generic).toBeGreaterThan(-1);
+    expect(files).toBeLessThan(generic);
+  });
+
   it('泛型 GET :id 使用单段匹配（BUG-4：不得贪婪吞子路径）', () => {
     expect(ROUTES).toContain('/^\\/v1\\/sessions\\/([^/]+)$/');
   });

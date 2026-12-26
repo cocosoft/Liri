@@ -1452,6 +1452,42 @@ export class DomainSnapshotOps {
           await store.close().catch(() => {});
         }
       },
+      workspaceFileStat: async (rootDir: string, targetPath: string) => {
+        const mod = await import('@modules/workspaces');
+        return mod.statWorkspaceFile(rootDir, targetPath);
+      },
+      workspaceFileReadText: async (
+        rootDir: string,
+        targetPath: string,
+        options?: { offset?: number; limit?: number }
+      ) => {
+        const mod = await import('@modules/workspaces');
+        return mod.readWorkspaceFileText(rootDir, targetPath, options);
+      },
+      workspaceFileReadBytes: async (
+        rootDir: string,
+        targetPath: string,
+        options?: { offset?: number; length?: number }
+      ) => {
+        const mod = await import('@modules/workspaces');
+        return mod.readWorkspaceFileBytes(rootDir, targetPath, options);
+      },
+      listWorkspaceDirectory: async (rootDir: string, targetPath?: string) => {
+        const mod = await import('@modules/workspaces');
+        return mod.listWorkspaceDirectory(rootDir, targetPath);
+      },
+      searchWorkspaceFiles: async (
+        rootDir: string,
+        request: {
+          query: string;
+          limit?: number;
+          includeHidden?: boolean;
+          respectGitignore?: boolean;
+        }
+      ) => {
+        const mod = await import('@modules/workspaces');
+        return mod.searchWorkspaceFiles(rootDir, request);
+      },
       getProjectStore: async () => {
         const { createProjectStore } =
           await import('@modules/workspace/ProjectStore');

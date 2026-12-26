@@ -1392,6 +1392,7 @@ const enSettings = {
     ruleTimezone: "Rule timezone",
     timezoneInfo: "Rule timezone {{tz}} · Browser timezone {{local}}",
     browserTimezone: "Browser timezone",
+    sessionCronIndicator: "Active schedules {{count}}",
     cronPlaceholder: "e.g. 0 8 * * *",
     cronFormat: "Format: min hour day month weekday",
     runDetailTitle: "Execution Detail",

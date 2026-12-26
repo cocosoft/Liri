@@ -102,7 +102,9 @@ export type { CanvasOperation, CanvasResult } from './CanvasTool';
 export {
   ImageAnalysisTool,
   MAX_PDF_PAGES,
+  MAX_SEGMENT_POINTS,
   normalizePdfPages,
+  normalizeSegmentPoints,
 } from './ImageAnalysisTool';
 export { getVisionCapabilities } from './visionDiagnostics';
 export type { VisionCapabilities } from './visionDiagnostics';

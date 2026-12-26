@@ -695,6 +695,12 @@ function MediaPage() {
             : action === "vision"
               ? { prompt: t("media.visionAnalyzePrompt") }
               : {}),
+          ...(action === "segment" && options?.points?.length
+            ? {
+                points: options.points,
+                pointLabels: options.pointLabels,
+              }
+            : {}),
         });
         const data = result as unknown as Record<string, unknown>;
         setMediaAnalysis({ toolName: "image_analysis", data });
@@ -1893,6 +1899,7 @@ function MediaPage() {
           setImageDialogOpen(false);
           void handleAnalyzeImage(options);
         }}
+        imageUrl={selectedItem?.type === "image" ? selectedItem.url : undefined}
       />
       <VideoAnalysisDialog
         open={videoDialogOpen}

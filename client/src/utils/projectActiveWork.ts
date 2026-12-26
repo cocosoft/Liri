@@ -30,38 +30,58 @@ function belongsToProject(item: ProjectScoped, projectId: string): boolean {
   return typeof metaProject === "string" && metaProject === projectId;
 }
 
-export function countActiveProjectAgentTasks(
+export function findActiveProjectAgentTaskIds(
   projectId: string,
   tasks: unknown[],
-): number {
-  let count = 0;
+): string[] {
+  const ids: string[] = [];
   const visit = (items: unknown[]) => {
     for (const raw of items) {
       if (!raw || typeof raw !== "object") continue;
       const task = raw as ProjectScoped & {
+        id?: unknown;
         status?: unknown;
         subTasks?: unknown[];
       };
-      if (typeof task.status === "string" && ACTIVE_AGENT_STATUSES.has(task.status)) {
-        if (belongsToProject(task, projectId)) count++;
+      if (
+        typeof task.status === "string" &&
+        ACTIVE_AGENT_STATUSES.has(task.status) &&
+        belongsToProject(task, projectId)
+      ) {
+        if (typeof task.id === "string" && task.id.length > 0) ids.push(task.id);
       }
       if (Array.isArray(task.subTasks)) visit(task.subTasks);
     }
   };
   visit(tasks);
-  return count;
+  return ids;
+}
+
+export function countActiveProjectAgentTasks(
+  projectId: string,
+  tasks: unknown[],
+): number {
+  return findActiveProjectAgentTaskIds(projectId, tasks).length;
+}
+
+export function findActiveProjectScheduleIds(
+  projectId: string,
+  tasks: unknown[],
+): string[] {
+  const ids: string[] = [];
+  for (const raw of tasks) {
+    if (!raw || typeof raw !== "object") continue;
+    const task = raw as ProjectScoped & { id?: unknown; status?: unknown };
+    if (task.status !== "running") continue;
+    if (!belongsToProject(task, projectId)) continue;
+    if (typeof task.id === "string" && task.id.length > 0) ids.push(task.id);
+  }
+  return ids;
 }
 
 export function countActiveProjectSchedules(
   projectId: string,
   tasks: unknown[],
 ): number {
-  let count = 0;
-  for (const raw of tasks) {
-    if (!raw || typeof raw !== "object") continue;
-    const task = raw as ProjectScoped & { status?: unknown };
-    if (task.status !== "running") continue;
-    if (belongsToProject(task, projectId)) count++;
-  }
-  return count;
+  return findActiveProjectScheduleIds(projectId, tasks).length;
 }

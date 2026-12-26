@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   countActiveProjectAgentTasks,
   countActiveProjectSchedules,
+  findActiveProjectAgentTaskIds,
+  findActiveProjectScheduleIds,
 } from "@/utils/projectActiveWork";
 
 describe("projectActiveWork", () => {
@@ -31,5 +33,23 @@ describe("projectActiveWork", () => {
       { id: "c4", status: "running" },
     ];
     expect(countActiveProjectSchedules("p1", tasks)).toBe(1);
+    expect(findActiveProjectScheduleIds("p1", tasks)).toEqual(["c1"]);
+  });
+
+  it("返回活跃 agent 任务 id（含子任务）", () => {
+    const tasks = [
+      { id: "t1", status: "running", metadata: { projectId: "p1" } },
+      {
+        id: "t4",
+        status: "pending",
+        projectId: "p1",
+        subTasks: [{ id: "sub1", status: "running", workspaceId: "p1" }],
+      },
+    ];
+    expect(findActiveProjectAgentTaskIds("p1", tasks).sort()).toEqual([
+      "sub1",
+      "t1",
+      "t4",
+    ]);
   });
 });

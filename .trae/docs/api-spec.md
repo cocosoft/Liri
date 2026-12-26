@@ -552,6 +552,9 @@ body `{ objective?: string（trim 非空）, tokenBudget?: number（正有限数
 | DELETE | `/v1/cron/{id}` | ✅ | `cronService.delete` |
 | POST | `/v1/cron/{id}/run` | ✅ | `cronService.runNow`（手动执行不移动原计划；受 60s 最小间隔约束；调度器未启动 ⇒ 503 `cron/unavailable`） |
 | GET | `/v1/cron/runs` | ✅ | `cronService.getRuns`（`jobId?&limit?&offset?&status?` → `{entries,total}` 真实运行日志） |
+| GET | `/v1/cron/{id}/history` | ✅ | 单任务运行历史（归属校验后按 `limit/offset/status` 分页，返回 `{entries,total,offset,limit,hasMore}`）；不存在/越权 ⇒ 404 |
+| GET | `/v1/cron/limits` | ✅ | 投递限制 `{minDeliveryIntervalMs:60000,manualRunCooldownMs:60000}` |
+| DELETE | `/v1/cron/ended` | ✅ | 批量清理当前归属下 `completed` 任务，返回 `{deleted}` |
 
 **`CronTask` 响应字段**:
 `id`, `name`, `expression`（rrule 任务回退为 RRULE 文本）, `description`, `prompt`, `enabled`, `scheduleMode` (`cron`/`every`/`at`/`daily`/`weekly`/`monthly`/`rrule`), `scheduleDisplay` (人类可读), `schedule`（原始 schedule 对象：`kind/expr?/rrule?/until?/minutes?/tz?/runAt?/display?`）, `target`（`{kind:'session',sessionId}` | `{kind:'new_once'|'new',workspaceId?,workspacePath?}`）, `silent` (boolean), `agentId` (按 Agent 角色执行，缺省 = 纯模型), `lastRun` (ms), `nextRun` (ms), `lastDurationMs`, `lastStatus`, `lastError`, `consecutiveErrors`, `updatedAt`（乐观并发 revision）, `pausedReason`, `status` (idle/running/error).
@@ -1212,7 +1215,7 @@ data: {"type":"done","result":{...}}
 - **模型配置**: `/v1/models/app-config` CRUD（4 个端点）
 - **知识库**: `/v1/knowledge/save-from-chat`, `upload`, `compile`, `raw-files`, `lineage`, `docs`, `export-to-notebook`, `import-from-file`, `batch-delete`, `batch-tag`
 - **Buddy**: 全部 4 个端点
-- **Cron**: `/v1/cron/runs` 等 8 个端点（CronPage/CronExecutionHistory 已接入部分端点）
+- **Cron**: `/v1/cron/runs` 等 11 个端点（CronPage/CronExecutionHistory 已接入部分端点）
 - **配置**: `DELETE /v1/config/{key}`
 - **设置**: `GET/PUT /v1/settings/data-directory`
 - **费用**: `/api/cost/summary`, `/api/cost/records`, `/api/cost/range`

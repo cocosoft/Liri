@@ -26,6 +26,7 @@ import { sendError, readRequestBody } from './handler-utils';
 // C1（2026-09-30 D-101，`tasks` 域 P2）：改经服务层端口
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import type { CronJobRecord } from '@openliri/service/runtime/api/taskOpsPorts';
+import { CRON_JOB_STATE } from '@openliri/tasks/cron/types';
 import { LOCAL_SERVICE_HOST } from '@openliri/kernel';
 // 多租户 P3 归属助手（2026-11-24，R00-003 下沉）：原经动态导入 `@modules/tasks/...` 取用；
 // 现位于 infra（只依赖内核身份原语）⇒ service 层可**静态**引用（service → infra 合法），
@@ -472,6 +473,20 @@ export async function handleRunCron(
   }
 }
 
+/** 投递间隔限制查询 GET /v1/cron/limits */
+export async function handleCronLimits(
+  _req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  res.writeHead(200, { 'Content-Type': 'application/json' });
+  res.end(
+    JSON.stringify({
+      minDeliveryIntervalMs: 60_000,
+      manualRunCooldownMs: 60_000,
+    })
+  );
+}
+
 /**
  * Cron 调度器状态查询 GET /v1/cron/status
  */
@@ -616,6 +631,87 @@ export async function handleCronRuns(
     res.end(JSON.stringify(page));
 
     await runLog.close();
+  } catch (err) {
+    sendError(res, err);
+  }
+}
+
+/** 单任务运行历史 GET /v1/cron/:id/history */
+export async function handleCronJobHistory(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  cronId: string,
+  url: string
+): Promise<void> {
+  try {
+    const taskOps = await getCoreAPI().getTaskOpsPort();
+    const jobStore = await taskOps.createCronJobStore();
+    await jobStore.init();
+    const job = await jobStore.getJob(cronId);
+    await jobStore.close();
+    if (!job || !canAccessCronJob(job)) {
+      respondCronNotFound(res);
+      return;
+    }
+
+    const urlObj = new URL(
+      url,
+      `http://${req.headers.host || LOCAL_SERVICE_HOST}`
+    );
+    const limit = parseInt(urlObj.searchParams.get('limit') || '50', 10);
+    const offset = parseInt(urlObj.searchParams.get('offset') || '0', 10);
+    const status = (urlObj.searchParams.get('status') || undefined) as
+      | 'ok'
+      | 'failed'
+      | undefined;
+
+    const runLog = await taskOps.createCronRunLog();
+    await runLog.init();
+    try {
+      const page = await runLog.queryPage({
+        jobId: cronId,
+        limit,
+        offset,
+        status,
+      });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(page));
+    } finally {
+      await runLog.close();
+    }
+  } catch (err) {
+    sendError(res, err);
+  }
+}
+
+/** 批量清理已结束任务 DELETE /v1/cron/ended */
+export async function handleDeleteEndedCron(
+  _req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  try {
+    const taskOps = await getCoreAPI().getTaskOpsPort();
+    const store = await taskOps.createCronJobStore();
+    await store.init();
+    const ended = (await store.loadJobs()).filter(
+      (job) => job.state === CRON_JOB_STATE.completed && canAccessCronJob(job)
+    );
+    await store.close();
+
+    let deleted = 0;
+    if (ended.length > 0) {
+      const service = await taskOps.createCronService();
+      try {
+        for (const job of ended) {
+          if (job.id && (await service.delete(job.id))) deleted += 1;
+        }
+      } finally {
+        await service.close();
+      }
+    }
+
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ deleted }));
   } catch (err) {
     sendError(res, err);
   }

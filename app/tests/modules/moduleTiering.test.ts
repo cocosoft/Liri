@@ -2,7 +2,7 @@
  * 内核瘦身 P1b（方案 A）—— 模块分级守卫
  *
  * 钉三件事：
- *  ① 16 个"纯记账"模块确实为 `ON_DEMAND`，且**不在**批次名单里；
+ *  ① 15 个"纯记账"模块确实为 `ON_DEMAND`，且**不在**批次名单里；
  *  ② `cli` **仍然**是 BATCH —— 它是 CRITICAL 模块 `commands` 的必需依赖，
  *     `ModuleRegistry.initialize()` 会递归初始化它 ⇒ 标成 ON_DEMAND 也无效果（有意的例外）；
  *  ③ **真正的回归保护**：名单内每个模块在 `MODULE_DEFINITIONS` 里**必须没有 `initialize()`**
@@ -20,7 +20,7 @@ import {
 } from '../../src/modules/ModuleDefinitions';
 
 /**
- * P1b（2026-10-20）「纯记账」ON_DEMAND 名单（16 项）
+ * P1b（2026-10-20）「纯记账」ON_DEMAND 名单（15 项；`flows` 于 2026-12-26 退役移除）
  *
  * 原常量在 kernel `PURE_ACCOUNTING_ON_DEMAND_MODULES`；A4-4-3 删除旧策略表后，
  * 该名单随回归守卫保留在测试本地（理由：这些模块无 initialize、无启动面静态引用）。
@@ -31,7 +31,6 @@ const PURE_ACCOUNTING_ON_DEMAND_MODULES: readonly string[] = [
   'daemon',
   'credentials',
   'enterprise',
-  'flows',
   'vim',
   'buddy',
   'remote',
@@ -70,8 +69,8 @@ function onDemandIdsFromDefinitions(): string[] {
 }
 
 describe('P1b 方案 A：纯记账模块降级为 ON_DEMAND', () => {
-  it('名单内 16 个模块的生效加载模式都是 ON_DEMAND', () => {
-    expect(PURE_ACCOUNTING_ON_DEMAND_MODULES.length).toBe(16);
+  it('名单内 15 个模块的生效加载模式都是 ON_DEMAND', () => {
+    expect(PURE_ACCOUNTING_ON_DEMAND_MODULES.length).toBe(15);
     for (const id of PURE_ACCOUNTING_ON_DEMAND_MODULES) {
       expect({ id, mode: loadModeOf(id) }).toEqual({
         id,

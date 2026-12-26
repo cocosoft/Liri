@@ -35,7 +35,6 @@ const RESTRICTED_MODULES = new Set([
   'docs',
   'enterprise',
   'featureflags',
-  'flows',
   'governance',
   'hooks',
   'infrastructure',

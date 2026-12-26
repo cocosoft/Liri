@@ -39,7 +39,6 @@ export const BUILTIN_MODULE_PLUGIN_HOST_SWITCH_BATCHES = {
     'keybindings',
     'acp',
     'vim',
-    'flows',
     'auto-reply',
     'extensions',
     'insights',

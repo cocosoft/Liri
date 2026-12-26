@@ -25,6 +25,13 @@ export interface ImageAnalysisOptions {
 
 const MAX_SEGMENT_POINTS = 20;
 
+interface SegmentPoint {
+  x: number;
+  y: number;
+  /** 1 前景 / 0 背景 */
+  label: number;
+}
+
 const ACTIONS: MediaImageAnalysisAction[] = [
   "vision",
   "ocr",
@@ -54,7 +61,8 @@ export default function ImageAnalysisDialog({
   const { t } = useTranslation();
   const [action, setAction] = useState<MediaImageAnalysisAction>("vision");
   const [prompt, setPrompt] = useState("");
-  const [points, setPoints] = useState<Array<[number, number]>>([]);
+  const [points, setPoints] = useState<SegmentPoint[]>([]);
+  const [pointMode, setPointMode] = useState<1 | 0>(1);
   const [naturalSize, setNaturalSize] = useState<{
     width: number;
     height: number;
@@ -63,6 +71,7 @@ export default function ImageAnalysisDialog({
   useEffect(() => {
     if (!open) {
       setPoints([]);
+      setPointMode(1);
       setNaturalSize(null);
     }
   }, [open]);
@@ -160,19 +169,21 @@ export default function ImageAnalysisDialog({
                       setPoints((prev) =>
                         prev.length >= MAX_SEGMENT_POINTS
                           ? prev
-                          : [...prev, [x, y]],
+                          : [...prev, { x, y, label: pointMode }],
                       );
                     }}
                     className="max-h-48 w-full cursor-crosshair rounded border border-gray-300 object-contain dark:border-gray-600"
                   />
                   {naturalSize &&
-                    points.map(([x, y], idx) => (
+                    points.map((point, idx) => (
                       <span
-                        key={`${idx}-${x}-${y}`}
-                        className="pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white bg-blue-500"
+                        key={`${idx}-${point.x}-${point.y}`}
+                        className={`pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white ${
+                          point.label === 1 ? "bg-blue-500" : "bg-red-500"
+                        }`}
                         style={{
-                          left: `${(x / naturalSize.width) * 100}%`,
-                          top: `${(y / naturalSize.height) * 100}%`,
+                          left: `${(point.x / naturalSize.width) * 100}%`,
+                          top: `${(point.y / naturalSize.height) * 100}%`,
                         }}
                       />
                     ))}
@@ -182,6 +193,30 @@ export default function ImageAnalysisDialog({
                   {t("media.segmentNoImage")}
                 </div>
               )}
+              <div className="mt-2 flex items-center gap-2 text-[10px]">
+                <button
+                  type="button"
+                  onClick={() => setPointMode(1)}
+                  className={`rounded px-2 py-0.5 border cursor-pointer ${
+                    pointMode === 1
+                      ? "border-blue-500 bg-blue-500/15 text-blue-500"
+                      : "border-gray-300 text-gray-500 dark:border-gray-600"
+                  }`}
+                >
+                  {t("media.segmentForeground")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPointMode(0)}
+                  className={`rounded px-2 py-0.5 border cursor-pointer ${
+                    pointMode === 0
+                      ? "border-red-500 bg-red-500/15 text-red-500"
+                      : "border-gray-300 text-gray-500 dark:border-gray-600"
+                  }`}
+                >
+                  {t("media.segmentBackground")}
+                </button>
+              </div>
               <div className="mt-1 flex items-center justify-between text-[10px] text-gray-400">
                 <span>
                   {t("media.segmentPointHint", {
@@ -217,8 +252,10 @@ export default function ImageAnalysisDialog({
                     : {}),
                   ...(action === "segment" && points.length > 0
                     ? {
-                        points,
-                        pointLabels: points.map(() => 1),
+                        points: points.map(
+                          (point) => [point.x, point.y] as [number, number],
+                        ),
+                        pointLabels: points.map((point) => point.label),
                       }
                     : {}),
                 })

@@ -45,6 +45,7 @@ import { useDreamSessionIds } from "./useDreamSessionIds";
 import { useSidebarCollapse } from "./useSidebarCollapse";
 import SessionDetailModal from "./SessionDetailModal";
 import RecoveryCandidatesPanel from "./RecoveryCandidatesPanel";
+import ExternalImportModal from "./ExternalImportModal";
 import type { SessionHistorySidebarProps } from "./sessionHistorySidebarModel";
 import SessionHistoryConfirmDialogs from "./SessionHistoryConfirmDialogs";
 import {
@@ -191,6 +192,8 @@ function SessionHistorySidebar({
   const [batchBusy, setBatchBusy] = useState(false);
   /** 2026-12-25：批量移动分区输入（留空清除分区） */
   const [batchSectionInput, setBatchSectionInput] = useState("");
+  /** 2026-12-26：外部 Agent 会话导入模态框 */
+  const [showImportModal, setShowImportModal] = useState(false);
   /** #23：空会话（0 条消息）默认折叠，按需展开 */
   const [showEmptySessions, setShowEmptySessions] = useState(false);
 
@@ -1451,6 +1454,28 @@ function SessionHistorySidebar({
             </svg>
           </button>
           <button
+            type="button"
+            onClick={() => setShowImportModal(true)}
+            className="p-1 text-gray-400 hover:text-blue-500 hover:bg-gray-200 dark:hover:bg-gray-600 rounded-lg transition-colors"
+            title={t("chat.importExternalSessions", "导入外部会话")}
+            aria-label={t("chat.importExternalSessions", "导入外部会话")}
+            data-testid="external-import-toggle"
+          >
+            <svg
+              className="w-4 h-4"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M12 16V4m0 0l-4 4m4-4l4 4M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2"
+              />
+            </svg>
+          </button>
+          <button
             onClick={toggleSidebar}
             className="p-1 text-gray-400 hover:text-blue-500 hover:bg-gray-200 dark:hover:bg-gray-600 rounded-lg transition-colors"
             title={t("chat.collapseSidebar")}
@@ -1986,6 +2011,11 @@ function SessionHistorySidebar({
           onClose={() => setDetailSessionId(null)}
         />
       )}
+      {/* 2026-12-26：外部 Agent 会话导入 */}
+      <ExternalImportModal
+        open={showImportModal}
+        onClose={() => setShowImportModal(false)}
+      />
       {/* 2026-12-07（P2-2）：拖拽调整宽度（220–320px，偏好持久化） */}
       <div
         role="separator"

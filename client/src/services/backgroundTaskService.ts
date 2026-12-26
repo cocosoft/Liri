@@ -6,10 +6,7 @@
  */
 
 import type { CronTask, DreamLogResponse } from "../types";
-import type {
-  CronRunLogEntry,
-  CronRunLogPage,
-} from "../api/types/cron";
+import type { CronRunLogEntry, CronRunLogPage } from "../api/types/cron";
 import { httpLegacy as http } from "./httpClient";
 import { ENDPOINTS } from "./endpoints";
 
@@ -69,6 +66,24 @@ export const cronService = {
     const query = qs.toString();
     return http.get<CronRunLogPage>(
       `${ENDPOINTS.cron.runs}${query ? `?${query}` : ""}`,
+    );
+  },
+
+  getJobHistory: async (
+    id: string,
+    params?: {
+      limit?: number;
+      offset?: number;
+      status?: CronRunLogEntry["status"];
+    },
+  ): Promise<CronRunLogPage> => {
+    const qs = new URLSearchParams();
+    if (params?.limit !== undefined) qs.set("limit", String(params.limit));
+    if (params?.offset !== undefined) qs.set("offset", String(params.offset));
+    if (params?.status) qs.set("status", params.status);
+    const query = qs.toString();
+    return http.get<CronRunLogPage>(
+      `${ENDPOINTS.cron.history(id)}${query ? `?${query}` : ""}`,
     );
   },
 };

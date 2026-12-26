@@ -100,6 +100,7 @@ export const ENDPOINTS = {
     base: "/v1/cron",
     status: "/v1/cron/status",
     runs: "/v1/cron/runs",
+    history: (id: string) => `/v1/cron/${encodeURIComponent(id)}/history`,
     byId: (id: string) => `/v1/cron/${id}`,
     run: (id: string) => `/v1/cron/${id}/run`,
   },
@@ -252,8 +253,12 @@ export const ENDPOINTS = {
   },
   workflow: {
     templates: "/v1/workflows/templates",
+    validateTemplate: "/v1/workflows/templates/validate",
     templateById: (templateId: string) =>
       `/v1/workflows/templates/${templateId}`,
+    runTemplate: (templateId: string) =>
+      `/v1/workflows/templates/${templateId}/run`,
+    runs: "/v1/workflows/runs",
   },
   skill: {
     base: "/v1/skills",

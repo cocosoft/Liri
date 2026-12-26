@@ -1,8 +1,9 @@
 /**
- * 定时任务运行历史（Phase 0 / Task 0-2）
+ * 定时任务运行历史（Phase 0 / Task 0-2 + Task 2-2）
  *
- * 数据源改为 `GET /v1/cron/runs`（真实运行日志），不再从任务 `lastRun` 推导；
- * 失败状态按真实 `status === "failed"` 展示。
+ * - 全量视图读取 `GET /v1/cron/runs`；按任务视图读取 `GET /v1/cron/:id/history`；
+ * - 支持 offset/limit 分页与状态筛选（服务端口径）；
+ * - 展示运行日志中的指令快照 prompt（不拿当前任务指令顶替）。
  */
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -10,6 +11,8 @@ import { useConfigStore } from "../../stores/configStore";
 import { cronService } from "../../services/backgroundTaskService";
 import type { CronRunLogEntry } from "../../api/types/cron";
 import type { CronTask } from "../../types";
+
+const PAGE_SIZE = 20;
 
 interface ExecutionRecord {
   id: string;
@@ -19,6 +22,7 @@ interface ExecutionRecord {
   durationMs: number;
   status: "success" | "failed";
   output: string;
+  prompt?: string;
   error?: string;
 }
 
@@ -49,6 +53,13 @@ function CronExecutionHistory({ tasks }: CronExecutionHistoryProps) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [filter, setFilter] = useState<"all" | "success" | "failed">("all");
+  const [selectedJobId, setSelectedJobId] = useState<string>("all");
+  const [offset, setOffset] = useState(0);
+  const [pageMeta, setPageMeta] = useState({
+    total: 0,
+    limit: PAGE_SIZE,
+    hasMore: false,
+  });
 
   const taskSignature = tasks
     .map((task) => `${task.id}:${task.lastRun ?? ""}`)
@@ -61,16 +72,37 @@ function CronExecutionHistory({ tasks }: CronExecutionHistoryProps) {
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    cronService
-      .getRuns({ limit: 50 })
+    const status: "ok" | "failed" | undefined =
+      filter === "failed" ? "failed" : filter === "success" ? "ok" : undefined;
+    const params: {
+      limit: number;
+      offset: number;
+      status?: "ok" | "failed";
+    } = {
+      limit: PAGE_SIZE,
+      offset,
+      ...(status ? { status } : {}),
+    };
+    const request =
+      selectedJobId === "all"
+        ? cronService.getRuns(params)
+        : cronService.getJobHistory(selectedJobId, params);
+    request
       .then((page) => {
         if (cancelled) return;
-        setEntries(Array.isArray(page?.entries) ? page.entries : []);
+        const nextEntries = Array.isArray(page?.entries) ? page.entries : [];
+        setEntries(nextEntries);
+        setPageMeta({
+          total: page?.total ?? nextEntries.length,
+          limit: page?.limit ?? PAGE_SIZE,
+          hasMore: Boolean(page?.hasMore),
+        });
         setLoadError(null);
       })
       .catch((err: unknown) => {
         if (cancelled) return;
         setEntries([]);
+        setPageMeta({ total: 0, limit: PAGE_SIZE, hasMore: false });
         setLoadError(err instanceof Error ? err.message : String(err));
       })
       .finally(() => {
@@ -79,7 +111,7 @@ function CronExecutionHistory({ tasks }: CronExecutionHistoryProps) {
     return () => {
       cancelled = true;
     };
-  }, [taskSignature]);
+  }, [taskSignature, selectedJobId, filter, offset]);
 
   const records: ExecutionRecord[] = entries.map((entry) => {
     const task = tasks.find((item) => item.id === entry.jobId);
@@ -94,14 +126,10 @@ function CronExecutionHistory({ tasks }: CronExecutionHistoryProps) {
       output: failed
         ? ""
         : (entry.summary ?? t("cron.historyCompleted", "Completed")),
+      prompt: entry.prompt,
       error: entry.error ?? entry.deliveryError,
     };
   });
-
-  const filteredRecords =
-    filter === "all"
-      ? records
-      : records.filter((record) => record.status === filter);
 
   const getStatusStyle = (status: string) => {
     switch (status) {
@@ -160,20 +188,44 @@ function CronExecutionHistory({ tasks }: CronExecutionHistoryProps) {
     );
   }
 
+  const pageStart = pageMeta.total === 0 ? 0 : offset + 1;
+  const pageEnd = Math.min(offset + entries.length, pageMeta.total);
+
   return (
     <div className="p-4">
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex items-center justify-between mb-4 gap-2 flex-wrap">
         <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300">
           {t("cron.tabHistory", "Execution History")}
-          <span className="ml-1 text-xs text-gray-400">
-            ({filteredRecords.length})
-          </span>
+          <span className="ml-1 text-xs text-gray-400">({pageMeta.total})</span>
         </h3>
-        <div className="flex gap-2">
+        <div className="flex items-center gap-2">
+          <select
+            aria-label={t("cron.filterByTask", "Task")}
+            value={selectedJobId}
+            onChange={(e) => {
+              setSelectedJobId(e.target.value);
+              setOffset(0);
+            }}
+            className={`px-2 py-1 text-xs rounded border ${
+              isDark
+                ? "bg-gray-700 border-gray-600 text-gray-200"
+                : "bg-white border-gray-200 text-gray-700"
+            }`}
+          >
+            <option value="all">{t("cron.allTasks", "All tasks")}</option>
+            {tasks.map((task) => (
+              <option key={task.id} value={task.id}>
+                {task.name}
+              </option>
+            ))}
+          </select>
           {(["all", "success", "failed"] as const).map((f) => (
             <button
               key={f}
-              onClick={() => setFilter(f)}
+              onClick={() => {
+                setFilter(f);
+                setOffset(0);
+              }}
               className={`px-3 py-1 text-xs rounded-full transition-colors ${
                 filter === f
                   ? "bg-blue-600 text-white"
@@ -193,58 +245,89 @@ function CronExecutionHistory({ tasks }: CronExecutionHistoryProps) {
       </div>
 
       <div className="space-y-2">
-        {filteredRecords.length === 0 ? (
-          <p className="text-center text-gray-400 py-8 text-sm">
-            {t("cron.noFilterMatch", "No matching records")}
-          </p>
-        ) : (
-          filteredRecords.map((record) => (
-            <div
-              key={record.id}
-              className={`rounded-lg border ${isDark ? "border-gray-700 bg-gray-700/30" : "border-gray-200 bg-gray-50"}`}
-            >
-              <div className="p-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <span
-                      className={`px-2 py-0.5 text-xs rounded-full ${getStatusStyle(record.status)}`}
-                    >
-                      {record.status === "failed"
-                        ? t("cron.statusFailed", "Failed")
-                        : t("cron.statusSuccess", "Success")}
-                    </span>
-                    <span
-                      className={`text-sm font-medium ${isDark ? "text-gray-100" : "text-gray-900"}`}
-                    >
-                      {record.taskName}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-4">
-                    <span
-                      className={`text-xs ${isDark ? "text-gray-400" : "text-gray-500"}`}
-                    >
-                      {record.startTime}
-                    </span>
-                    <span
-                      className={`text-xs ${isDark ? "text-gray-400" : "text-gray-500"}`}
-                    >
-                      {formatDuration(record.durationMs)}
-                    </span>
-                  </div>
+        {records.map((record) => (
+          <div
+            key={record.id}
+            className={`rounded-lg border ${isDark ? "border-gray-700 bg-gray-700/30" : "border-gray-200 bg-gray-50"}`}
+          >
+            <div className="p-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <span
+                    className={`px-2 py-0.5 text-xs rounded-full ${getStatusStyle(record.status)}`}
+                  >
+                    {record.status === "failed"
+                      ? t("cron.statusFailed", "Failed")
+                      : t("cron.statusSuccess", "Success")}
+                  </span>
+                  <span
+                    className={`text-sm font-medium ${isDark ? "text-gray-100" : "text-gray-900"}`}
+                  >
+                    {record.taskName}
+                  </span>
                 </div>
-                {record.error && (
-                  <div className="mt-2">
-                    <pre
-                      className={`text-xs p-2 rounded ${isDark ? "bg-red-900/20 text-red-300" : "bg-red-50 text-red-700"}`}
-                    >
-                      {record.error}
-                    </pre>
-                  </div>
-                )}
+                <div className="flex items-center gap-4">
+                  <span
+                    className={`text-xs ${isDark ? "text-gray-400" : "text-gray-500"}`}
+                  >
+                    {record.startTime}
+                  </span>
+                  <span
+                    className={`text-xs ${isDark ? "text-gray-400" : "text-gray-500"}`}
+                  >
+                    {formatDuration(record.durationMs)}
+                  </span>
+                </div>
               </div>
+              {record.prompt && (
+                <pre
+                  className={`mt-2 text-xs p-2 rounded whitespace-pre-wrap break-words ${isDark ? "bg-gray-800 text-gray-300" : "bg-white text-gray-600 border border-gray-200"}`}
+                >
+                  {record.prompt}
+                </pre>
+              )}
+              {record.error && (
+                <div className="mt-2">
+                  <pre
+                    className={`text-xs p-2 rounded ${isDark ? "bg-red-900/20 text-red-300" : "bg-red-50 text-red-700"}`}
+                  >
+                    {record.error}
+                  </pre>
+                </div>
+              )}
             </div>
-          ))
-        )}
+          </div>
+        ))}
+      </div>
+
+      <div className="flex items-center justify-between mt-4">
+        <span className="text-xs text-gray-400">
+          {pageStart}–{pageEnd} / {pageMeta.total}
+        </span>
+        <div className="flex items-center gap-2">
+          <button
+            disabled={offset === 0}
+            onClick={() => setOffset(Math.max(0, offset - pageMeta.limit))}
+            className={`px-3 py-1 text-xs rounded border disabled:opacity-40 ${
+              isDark
+                ? "border-gray-600 text-gray-300 hover:bg-gray-700"
+                : "border-gray-200 text-gray-600 hover:bg-gray-100"
+            }`}
+          >
+            {t("cron.prevPage", "Prev")}
+          </button>
+          <button
+            disabled={!pageMeta.hasMore}
+            onClick={() => setOffset(offset + pageMeta.limit)}
+            className={`px-3 py-1 text-xs rounded border disabled:opacity-40 ${
+              isDark
+                ? "border-gray-600 text-gray-300 hover:bg-gray-700"
+                : "border-gray-200 text-gray-600 hover:bg-gray-100"
+            }`}
+          >
+            {t("cron.nextPage", "Next")}
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -12,7 +12,12 @@ afterAll(() => {
   rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
 });
 
-function entry(id: string, jobId: string, ts: number) {
+function entry(
+  id: string,
+  jobId: string,
+  ts: number,
+  prompt: string = '指令快照'
+) {
   return {
     id,
     jobId,
@@ -20,6 +25,7 @@ function entry(id: string, jobId: string, ts: number) {
     action: 'finished' as const,
     status: 'ok' as const,
     summary: 'ok',
+    prompt,
     runAtMs: ts,
   };
 }
@@ -40,6 +46,7 @@ describe('CronRunLog.queryPage jobIds 过滤', () => {
       });
       expect(first.total).toBe(2);
       expect(first.entries.map((e) => e.id)).toEqual(['a2']);
+      expect(first.entries[0]?.prompt).toBe('指令快照');
       expect(first.hasMore).toBe(true);
 
       const second = await runLog.queryPage({

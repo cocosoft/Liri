@@ -49,6 +49,11 @@ export default function CronTaskRow({
     error: t("cron.error"),
     idle: t("cron.idle"),
   };
+  const cooldownRemaining =
+    task.lastRun !== undefined
+      ? Math.max(0, 60_000 - (Date.now() - task.lastRun))
+      : 0;
+  const runDisabled = saving || cooldownRemaining > 0;
 
   return (
     <li
@@ -143,9 +148,13 @@ export default function CronTaskRow({
                 e.stopPropagation();
                 onRunNow();
               }}
-              disabled={saving}
+              disabled={runDisabled}
               className="p-1.5 text-green-600 dark:text-green-400 hover:bg-green-50 dark:hover:bg-green-900/30 rounded disabled:opacity-40"
-              title={t("cron.forceRun", "Force Run")}
+              title={
+                cooldownRemaining > 0
+                  ? t("cron.runCooldown", "Cooldown")
+                  : t("cron.forceRun", "Force Run")
+              }
             >
               <svg
                 className="w-4 h-4"

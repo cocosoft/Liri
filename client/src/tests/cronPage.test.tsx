@@ -209,4 +209,47 @@ describe("CronPage 冒烟", () => {
       ),
     );
   });
+
+  it("编辑冲突：保留修改草稿并显示冲突提示", async () => {
+    storeState.tasks = [
+      {
+        ...task("a", "alpha", "idle"),
+        description: "巡检",
+        prompt: "巡检",
+        scheduleMode: "cron",
+        schedule: { kind: "cron", expr: "0 8 * * *", tz: "UTC" },
+        target: { kind: "new_once" },
+        updatedAt: 12345,
+      },
+    ];
+    storeState.updateTask.mockRejectedValueOnce(
+      new Error("任务已在其他位置被修改（版本冲突），请刷新后重试"),
+    );
+    render(<CronPage />);
+
+    fireEvent.click(screen.getByTitle("cron.editTask"));
+    await screen.findByDisplayValue("alpha");
+    fireEvent.change(screen.getByPlaceholderText("cron.taskNamePlaceholder"), {
+      target: { value: "beta" },
+    });
+    fireEvent.click(screen.getByText("cron.saveChanges"));
+
+    await waitFor(() => expect(storeState.updateTask).toHaveBeenCalled());
+    const alerts = await screen.findAllByRole("alert");
+    expect(
+      alerts.some((el) => el.textContent?.includes("cron.conflictKeepDraft")),
+    ).toBe(true);
+    expect(screen.getByDisplayValue("beta")).toBeInTheDocument();
+  });
+
+  it("立即执行在 60s 冷却内禁用并提示", () => {
+    storeState.tasks = [
+      { ...task("a", "alpha", "idle"), lastRun: Date.now() - 5000 },
+    ];
+    render(<CronPage />);
+    const buttons = screen.getAllByTitle("cron.runCooldown");
+    expect(
+      buttons.some((button) => (button as HTMLButtonElement).disabled),
+    ).toBe(true);
+  });
 });

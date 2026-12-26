@@ -34,6 +34,21 @@ describe("ProjectArchiveGuardDialog", () => {
     expect(onCancel).toHaveBeenCalled();
   });
 
+  it("展示进行中的编排任务数量", () => {
+    render(
+      <ProjectArchiveGuardDialog
+        open
+        projectName="项目甲"
+        activeSessionCount={1}
+        activeTaskCount={2}
+        onCancel={() => {}}
+        onConfirm={() => {}}
+      />,
+    );
+    expect(screen.getByText("projects.archiveGuardTasks")).toBeTruthy();
+    expect(screen.getByText("2")).toBeTruthy();
+  });
+
   it("open=false 时不渲染", () => {
     const { container } = render(
       <ProjectArchiveGuardDialog

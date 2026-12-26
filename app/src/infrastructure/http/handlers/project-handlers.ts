@@ -278,12 +278,14 @@ export async function handleUpdateProject(
       json(res, 404, { error: '项目不存在' });
       return;
     }
-    // P2-5：项目完成 ⇒ 自动终止进行中编排（保留 checkpoint / workitem 审计）
-    if (updates.status === 'completed') {
+    // P2-5：项目完成/归档 ⇒ 自动终止进行中编排（保留 checkpoint / workitem 审计）
+    if (updates.status === 'completed' || updates.status === 'archived') {
       try {
         const aborted = await abortProjectPdcaTasks(
           projectId,
-          'project_completed'
+          updates.status === 'archived'
+            ? 'project_archived'
+            : 'project_completed'
         );
         logger.info('project:pdca_aborted_on_complete', {
           projectId,

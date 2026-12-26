@@ -46,6 +46,9 @@ export function ProjectWorkspaceFilesPanel({
   const [previewPath, setPreviewPath] = useState<string | null>(null);
   const [previewText, setPreviewText] = useState<string | null>(null);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
+  const [previewOffset, setPreviewOffset] = useState(1);
+  const [previewEof, setPreviewEof] = useState(true);
+  const [lineInput, setLineInput] = useState("1");
   const [truncated, setTruncated] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
   const versionRef = useRef<string | null>(null);
@@ -55,6 +58,9 @@ export function ProjectWorkspaceFilesPanel({
     setPreviewPath(null);
     setPreviewText(null);
     setPreviewImage(null);
+    setPreviewOffset(1);
+    setPreviewEof(true);
+    setLineInput("1");
   }, [sessionId]);
 
   useEffect(() => {
@@ -132,6 +138,9 @@ export function ProjectWorkspaceFilesPanel({
     setPreviewPath(target);
     setPreviewText(null);
     setPreviewImage(null);
+    setPreviewOffset(1);
+    setPreviewEof(true);
+    setLineInput("1");
     setError(null);
     try {
       const imageMime = imageMimeFor(target);
@@ -139,9 +148,32 @@ export function ProjectWorkspaceFilesPanel({
         const payload = await workspaceFilesService.readBytes(sessionId, target);
         setPreviewImage(`data:${imageMime};base64,${payload.dataBase64}`);
       } else {
-        const page = await workspaceFilesService.read(sessionId, target);
+        const page = await workspaceFilesService.read(sessionId, target, {
+          offset: 1,
+        });
+        setPreviewOffset(page.offset);
+        setPreviewEof(page.eof);
+        setLineInput(String(page.offset));
         setPreviewText(page.text);
       }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const jumpToLine = async () => {
+    if (!sessionId || !previewPath) return;
+    const target = Number.parseInt(lineInput, 10);
+    if (!Number.isFinite(target) || target < 1) return;
+    setError(null);
+    try {
+      const page = await workspaceFilesService.read(sessionId, previewPath, {
+        offset: target,
+      });
+      setPreviewOffset(page.offset);
+      setPreviewEof(page.eof);
+      setLineInput(String(page.offset));
+      setPreviewText(page.text);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -217,8 +249,28 @@ export function ProjectWorkspaceFilesPanel({
 
       {previewPath && (
         <div className="mt-1 rounded border border-gray-200 dark:border-gray-700">
-          <div className="border-b border-gray-200 px-2 py-1 font-mono text-[11px] text-gray-500 dark:border-gray-700 dark:text-gray-400">
-            {previewPath}
+          <div className="flex items-center justify-between gap-2 border-b border-gray-200 px-2 py-1 font-mono text-[11px] text-gray-500 dark:border-gray-700 dark:text-gray-400">
+            <span className="truncate">{previewPath}</span>
+            {!previewImage && (
+              <span className="flex shrink-0 items-center gap-1">
+                <input
+                  aria-label={t("projects.filesJumpLine")}
+                  value={lineInput}
+                  onChange={(e) => setLineInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") void jumpToLine();
+                  }}
+                  className="w-12 rounded border border-gray-200 px-1 py-0.5 text-right text-[11px] dark:border-gray-700 dark:bg-gray-800"
+                />
+                <button
+                  type="button"
+                  onClick={() => void jumpToLine()}
+                  className="rounded border border-gray-200 px-1.5 py-0.5 hover:bg-gray-100 dark:border-gray-700 dark:hover:bg-gray-800"
+                >
+                  {t("projects.filesJump")}
+                </button>
+              </span>
+            )}
           </div>
           {previewImage ? (
             <img
@@ -226,10 +278,28 @@ export function ProjectWorkspaceFilesPanel({
               src={previewImage}
               className="max-h-72 max-w-full object-contain p-2"
             />
-          ) : (
+          ) : previewText === null ? (
             <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words p-2 text-[11px] text-gray-700 dark:text-gray-300">
-              {previewText ?? t("projects.filesLoading")}
+              {t("projects.filesLoading")}
             </pre>
+          ) : (
+            <div className="max-h-72 overflow-auto p-2 font-mono text-[11px] leading-5 text-gray-700 dark:text-gray-300">
+              {previewText.split("\n").map((line, index) => (
+                <div key={index} className="flex">
+                  <span className="w-9 shrink-0 select-none pr-2 text-right text-gray-400 dark:text-gray-500">
+                    {previewOffset + index}
+                  </span>
+                  <span className="whitespace-pre-wrap break-words">
+                    {line || " "}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+          {!previewImage && !previewEof && (
+            <div className="border-t border-gray-200 px-2 py-1 text-[11px] text-amber-600 dark:border-gray-700 dark:text-amber-400">
+              {t("projects.filesMoreLines")}
+            </div>
           )}
         </div>
       )}

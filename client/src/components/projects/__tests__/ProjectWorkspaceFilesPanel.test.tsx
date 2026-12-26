@@ -59,7 +59,49 @@ describe("ProjectWorkspaceFilesPanel", () => {
     fireEvent.click(screen.getByText("README.md"));
 
     await waitFor(() => expect(screen.getByText("hello")).toBeTruthy());
-    expect(readMock).toHaveBeenCalledWith("s1", "README.md");
+    expect(readMock).toHaveBeenCalledWith("s1", "README.md", { offset: 1 });
+    expect(screen.getByText("1")).toBeTruthy();
+  });
+
+  it("跳转到指定行时以 offset 重新读取并更新行号", async () => {
+    listMock.mockResolvedValue({
+      path: "",
+      entries: [{ name: "a.ts", kind: "file" }],
+      truncated: false,
+    });
+    readMock
+      .mockResolvedValueOnce({
+        absolutePath: "/ws/a.ts",
+        version: "v1",
+        bytes: 10,
+        offset: 1,
+        text: "line1\nline2",
+        lines: 2,
+        eof: false,
+      })
+      .mockResolvedValueOnce({
+        absolutePath: "/ws/a.ts",
+        version: "v1",
+        bytes: 10,
+        offset: 10,
+        text: "line10",
+        lines: 1,
+        eof: true,
+      });
+
+    render(<ProjectWorkspaceFilesPanel sessionId="s1" />);
+    await waitFor(() => expect(screen.getByText("a.ts")).toBeTruthy());
+    fireEvent.click(screen.getByText("a.ts"));
+    await waitFor(() => expect(screen.getByText("line1")).toBeTruthy());
+    expect(screen.getByText("projects.filesMoreLines")).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("projects.filesJumpLine"), {
+      target: { value: "10" },
+    });
+    fireEvent.click(screen.getByText("projects.filesJump"));
+    await waitFor(() => expect(screen.getByText("line10")).toBeTruthy());
+    expect(readMock).toHaveBeenLastCalledWith("s1", "a.ts", { offset: 10 });
+    expect(screen.getByText("10")).toBeTruthy();
   });
 
   it("进入子目录时带路径重新列举", async () => {

@@ -268,8 +268,12 @@ describe('agentControlTools', () => {
     ).toBe(true);
     expect(delivered).toEqual(['child:继续']);
 
-    // child 终态后 wait 立即返回 completed
-    rows.set('child', { toolCallId: 'child', status: 'completed' });
+    // child 终态后 wait 立即返回 completed（保留 parentAgentId 供祖先校验）
+    rows.set('child', {
+      toolCallId: 'child',
+      status: 'completed',
+      parentAgentId: 'root',
+    });
     active.delete('child');
     const waited = await tools
       .get('wait_agent')!
@@ -297,6 +301,77 @@ describe('agentControlTools', () => {
       } as never);
     expect(resumed.success).toBe(true);
     expect(resumed.data).toMatchObject({ agentId: 'resumed-agent' });
+  });
+
+  it('跨会话/非祖先控制被拒：wait/followup/close/resume fail-closed', async () => {
+    const stopped: string[] = [];
+    const closed: string[] = [];
+    const executed: string[] = [];
+    const deps = makeDeps({
+      getBackend: () => ({
+        getActiveAgents: () => [
+          { id: 'victim', name: 'victim', status: 'running' },
+        ],
+        stopAgent: async (id) => {
+          stopped.push(id);
+          return true;
+        },
+        execute: async (input) => {
+          executed.push(String(input.description));
+          return { success: true, metadata: { agentId: 'new' } };
+        },
+      }),
+      getRun: async (id) =>
+        id === 'victim'
+          ? {
+              toolCallId: 'victim',
+              status: 'completed',
+              sessionId: 'sess-owner',
+              agentType: 'general',
+              name: 'victim',
+            }
+          : null,
+      closeEdge: async (id) => {
+        closed.push(id);
+        return true;
+      },
+    });
+    const tools = toolMap(deps);
+    const stranger = { sessionId: 'sess-stranger' } as never;
+
+    const waited = await tools
+      .get('wait_agent')!
+      .execute({ agentId: 'victim', timeoutMs: 10 }, stranger);
+    expect(waited.success).toBe(false);
+    expect(waited.error).toContain('AGENT_WAIT_FORBIDDEN');
+
+    const followed = await tools
+      .get('followup_task')!
+      .execute({ agentId: 'victim', prompt: 'x' }, stranger);
+    expect(followed.success).toBe(false);
+    expect(followed.error).toContain('AGENT_FOLLOWUP_FORBIDDEN');
+
+    const closedRes = await tools
+      .get('close_agent')!
+      .execute({ agentId: 'victim' }, stranger);
+    expect(closedRes.success).toBe(false);
+    expect(closedRes.error).toContain('AGENT_CLOSE_FORBIDDEN');
+    expect(stopped).toEqual([]);
+    expect(closed).toEqual([]);
+
+    const resumed = await tools
+      .get('resume_agent')!
+      .execute({ agentId: 'victim', prompt: 'continue' }, stranger);
+    expect(resumed.success).toBe(false);
+    expect(resumed.error).toContain('AGENT_RESUME_FORBIDDEN');
+    expect(executed).toEqual([]);
+
+    const owner = { sessionId: 'sess-owner' } as never;
+    const ownerClosed = await tools
+      .get('close_agent')!
+      .execute({ agentId: 'victim' }, owner);
+    expect(ownerClosed.success).toBe(true);
+    expect(closed).toEqual(['victim']);
   });
 
   it('agents_list 提供 list_agents 别名（单一实现）', async () => {

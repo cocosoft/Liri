@@ -305,6 +305,8 @@ export const ENDPOINTS = {
     observation: (sessionId: string) => `/v1/sessions/${sessionId}/observation`,
     turnOutline: (sessionId: string) =>
       `/v1/sessions/${sessionId}/turn-outline`,
+    timeline: (sessionId: string) =>
+      `/v1/sessions/${encodeURIComponent(sessionId)}/timeline`,
     eventsSearch: (sessionId: string) =>
       `/v1/sessions/${sessionId}/events/search`,
     exportTranscript: (sessionId: string) =>

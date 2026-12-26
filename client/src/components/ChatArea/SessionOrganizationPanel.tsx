@@ -113,6 +113,32 @@ interface SessionProjectionDetail {
   value: unknown;
 }
 
+interface SessionTimelineResult {
+  sessionId: string;
+  untilSeq: number | null;
+  tailSeq: number;
+  eventCount: number;
+  isHistoricalSlice: boolean;
+  messages: Array<{
+    id?: string;
+    role?: string;
+    content?: unknown;
+  }>;
+}
+
+function summarizeTimelineMessage(message: {
+  role?: string;
+  content?: unknown;
+}): string {
+  if (typeof message.content === "string") return message.content.slice(0, 160);
+  try {
+    return JSON.stringify(message.content ?? "").slice(0, 160);
+  } catch {
+    // @ignore-catch — 仅用于历史时点消息摘要降级展示
+    return "";
+  }
+}
+
 interface SessionMemoryItem {
   id?: string;
   type?: string;
@@ -231,6 +257,11 @@ export default function SessionOrganizationPanel({
   const [diagnosticsError, setDiagnosticsError] = useState<string | null>(
     null,
   );
+  const [timelineSeqInput, setTimelineSeqInput] = useState("");
+  const [timeline, setTimeline] = useState<SessionTimelineResult | null>(null);
+  const [timelineLoading, setTimelineLoading] = useState(false);
+  const [timelineError, setTimelineError] = useState<string | null>(null);
+  const timelineSeqRef = useRef(0);
   const [revertBusyTurn, setRevertBusyTurn] = useState<number | null>(null);
   const [revertError, setRevertError] = useState<string | null>(null);
   const [exportingTelemetry, setExportingTelemetry] = useState(false);
@@ -380,6 +411,40 @@ export default function SessionOrganizationPanel({
       setAttachmentFormPayload("{}");
     }
     setAttachmentFormOpen(true);
+  };
+
+  const handleLoadTimeline = async () => {
+    const raw = timelineSeqInput.trim();
+    let untilSeq: number | undefined;
+    if (raw) {
+      const parsed = Number(raw);
+      if (!Number.isInteger(parsed) || parsed < 0) {
+        setTimelineError("untilSeq 必须是非负整数");
+        return;
+      }
+      untilSeq = parsed;
+    }
+    const seq = ++timelineSeqRef.current;
+    setTimelineLoading(true);
+    setTimelineError(null);
+    try {
+      const result = await sessionService.getSessionTimeline(
+        sessionId,
+        untilSeq,
+      );
+      if (seq !== timelineSeqRef.current) return;
+      setTimeline(result);
+    } catch (err) {
+      if (seq !== timelineSeqRef.current) return;
+      setTimelineError("加载历史时点失败");
+      handleClientError(
+        err,
+        { module: "ui:session-organization", action: "loadTimeline" },
+        "warn",
+      );
+    } finally {
+      if (seq === timelineSeqRef.current) setTimelineLoading(false);
+    }
   };
 
   const handleLoadProjection = async (key: string) => {
@@ -913,6 +978,59 @@ export default function SessionOrganizationPanel({
           </div>
         ) : (
           <div className="text-gray-400">加载中…</div>
+        )}
+      </div>
+
+      <div>
+        <div className="font-medium text-gray-700 dark:text-gray-300 mb-1">
+          历史时点
+        </div>
+        <div className="flex gap-1">
+          <input
+            value={timelineSeqInput}
+            onChange={(e) => setTimelineSeqInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") void handleLoadTimeline();
+            }}
+            placeholder="untilSeq（留空=当前尾部）"
+            className="flex-1 min-w-0 px-2 py-1 rounded border border-gray-200 dark:border-gray-600 bg-transparent text-gray-700 dark:text-gray-200"
+            data-testid="timeline-seq-input"
+          />
+          <button
+            type="button"
+            disabled={timelineLoading}
+            onClick={() => void handleLoadTimeline()}
+            className="px-2 py-1 rounded bg-gray-100 dark:bg-gray-700 disabled:opacity-40"
+            data-testid="timeline-load-button"
+          >
+            {timelineLoading ? "加载中" : "加载时点"}
+          </button>
+        </div>
+        {timelineError && (
+          <div className="mt-1 text-[10px] text-red-500">{timelineError}</div>
+        )}
+        {timeline && (
+          <div className="mt-1 space-y-1">
+            <div
+              className="text-[10px] text-gray-400"
+              data-testid="timeline-summary"
+            >
+              untilSeq {timeline.untilSeq ?? "—"} / tailSeq {timeline.tailSeq} ·
+              events {timeline.eventCount} · 历史切片{" "}
+              {timeline.isHistoricalSlice ? "是" : "否"}
+            </div>
+            <div className="max-h-40 overflow-auto space-y-1">
+              {timeline.messages.slice(0, 10).map((msg, index) => (
+                <div
+                  key={msg.id || `${index}-${msg.role ?? "msg"}`}
+                  className="p-1.5 rounded bg-gray-50 dark:bg-gray-700/40 text-[10px] text-gray-600 dark:text-gray-300"
+                >
+                  <span className="text-gray-400">{msg.role ?? "message"}：</span>
+                  {summarizeTimelineMessage(msg)}
+                </div>
+              ))}
+            </div>
+          </div>
         )}
       </div>
 

@@ -392,7 +392,10 @@ function CronPage() {
     if (isSubmitting) return;
     setIsSubmitting(true);
     try {
-      const payload = buildCronPayload(form);
+      const payload = {
+        ...buildCronPayload(form),
+        timezone: appTimezone,
+      };
       if (editingTask) {
         await updateTask(editingTask.id, {
           ...payload,

@@ -3,13 +3,23 @@
  */
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { loadStoredJson, saveStoredJson } from "./mediaOptionStorage";
 import type {
   BatchAnalysisOptions,
   BatchImageAction,
   BatchVideoMode,
 } from "./useBatchAnalysis";
 
-const IMAGE_ACTIONS: BatchImageAction[] = [
+const BATCH_OPTIONS_KEY = "liri.vision.batchAnalysis.options.v1";
+
+interface StoredBatchOptions {
+  imageAction?: BatchImageAction;
+  videoMode?: BatchVideoMode;
+  videoMaxFrames?: number;
+  prompt?: string;
+}
+
+const IMAGE_ACTIONS_LIST: BatchImageAction[] = [
   "vision",
   "ocr",
   "full",
@@ -18,6 +28,8 @@ const IMAGE_ACTIONS: BatchImageAction[] = [
   "colors",
   "content",
 ];
+
+const IMAGE_ACTIONS: BatchImageAction[] = IMAGE_ACTIONS_LIST;
 
 interface Props {
   open: boolean;
@@ -31,10 +43,31 @@ export default function BatchAnalysisDialog({
   onSubmit,
 }: Props) {
   const { t } = useTranslation();
-  const [imageAction, setImageAction] = useState<BatchImageAction>("vision");
-  const [videoMode, setVideoMode] = useState<BatchVideoMode>("summary");
-  const [videoMaxFrames, setVideoMaxFrames] = useState(8);
-  const [prompt, setPrompt] = useState("");
+  const [imageAction, setImageAction] = useState<BatchImageAction>(() => {
+    const stored = loadStoredJson<StoredBatchOptions>(BATCH_OPTIONS_KEY);
+    return stored?.imageAction && IMAGE_ACTIONS.includes(stored.imageAction)
+      ? stored.imageAction
+      : "vision";
+  });
+  const [videoMode, setVideoMode] = useState<BatchVideoMode>(() => {
+    const stored = loadStoredJson<StoredBatchOptions>(BATCH_OPTIONS_KEY);
+    return stored?.videoMode === "summary" ||
+      stored?.videoMode === "frames" ||
+      stored?.videoMode === "auto"
+      ? stored.videoMode
+      : "summary";
+  });
+  const [videoMaxFrames, setVideoMaxFrames] = useState(() => {
+    const stored = loadStoredJson<StoredBatchOptions>(BATCH_OPTIONS_KEY);
+    return typeof stored?.videoMaxFrames === "number" &&
+      Number.isFinite(stored.videoMaxFrames)
+      ? Math.max(1, Math.min(20, Math.floor(stored.videoMaxFrames)))
+      : 8;
+  });
+  const [prompt, setPrompt] = useState(() => {
+    const stored = loadStoredJson<StoredBatchOptions>(BATCH_OPTIONS_KEY);
+    return typeof stored?.prompt === "string" ? stored.prompt : "";
+  });
 
   if (!open) return null;
 
@@ -122,8 +155,8 @@ export default function BatchAnalysisDialog({
               {t("common.cancel")}
             </button>
             <button
-              onClick={() =>
-                onSubmit({
+              onClick={() => {
+                const options: BatchAnalysisOptions = {
                   imageAction,
                   videoMode,
                   videoMaxFrames: Math.max(
@@ -131,8 +164,10 @@ export default function BatchAnalysisDialog({
                     Math.min(20, Math.floor(videoMaxFrames) || 8),
                   ),
                   ...(prompt.trim() ? { prompt: prompt.trim() } : {}),
-                })
-              }
+                };
+                saveStoredJson(BATCH_OPTIONS_KEY, options);
+                onSubmit(options);
+              }}
               className="rounded bg-blue-500 px-3 py-1 text-xs text-white hover:bg-blue-600"
             >
               {t("media.startAnalysis")}

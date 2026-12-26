@@ -295,6 +295,9 @@ export const ENDPOINTS = {
     switchById: (id: string) => `/v1/sessions/${id}/switch`,
     recoverStale: (id: string) =>
       `/v1/sessions/${encodeURIComponent(id)}/recover-stale`,
+    trash: "/v1/sessions/trash",
+    restoreFromTrash: (id: string) =>
+      `/v1/sessions/${encodeURIComponent(id)}/restore`,
     current: "/v1/sessions/current",
     messages: (sessionId: string) => `/v1/sessions/${sessionId}/messages`,
     messageBlocks: (sessionId: string, messageId: string) =>

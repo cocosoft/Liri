@@ -822,6 +822,24 @@ export interface CoreAPI {
   /** 删除会话 */
   deleteSession(sessionId: string): Promise<void>;
 
+  /** 2026-12-26（Phase 35）：列出会话回收站条目 */
+  listSessionTrash(): Promise<
+    Array<{
+      trashId: string;
+      sessionId: string;
+      deletedAt: number;
+      title?: string;
+      messageCount?: number;
+    }>
+  >;
+
+  /** 2026-12-26（Phase 35）：从回收站恢复最近删除的会话 */
+  restoreSessionFromTrash(sessionId: string): Promise<{
+    ok: boolean;
+    sessionId: string;
+    reason?: 'not_found' | 'already_exists' | 'invalid';
+  }>;
+
   /** 清除会话（可选按 moduleType 过滤；仅清理当前身份可访问的会话） */
   clearAllSessions(moduleType?: string): Promise<void>;
 

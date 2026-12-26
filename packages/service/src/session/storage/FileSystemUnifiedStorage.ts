@@ -1472,6 +1472,127 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
     });
   }
 
+  /** 回收站扫描根（当前桶 + 历史分区 + 顶层旧布局） */
+  private trashRoots(): string[] {
+    return [
+      ...new Set([
+        this.basePath,
+        ...this.legacyRoots,
+        resolveLegacySessionsDir(),
+      ]),
+    ];
+  }
+
+  async listTrashSessions(): Promise<
+    import('./UnifiedStorage.js').TrashSessionEntry[]
+  > {
+    const items: import('./UnifiedStorage.js').TrashSessionEntry[] = [];
+    for (const root of this.trashRoots()) {
+      const trashRoot = path.join(root, '.trash');
+      let entries: Dirent[];
+      try {
+        entries = await fs.readdir(trashRoot, { withFileTypes: true });
+      } catch {
+        // @ignore-catch — 无 .trash 属正常路径
+        continue;
+      }
+      for (const entry of entries) {
+        if (!entry.isDirectory()) continue;
+        const sep = entry.name.lastIndexOf('_');
+        if (sep <= 0) continue;
+        const sessionId = entry.name.slice(0, sep);
+        const ts = Number(entry.name.slice(sep + 1));
+        if (!ts || !Number.isFinite(ts)) continue;
+        const dir = path.join(trashRoot, entry.name);
+        let title: string | undefined;
+        let messageCount: number | undefined;
+        try {
+          const raw = await fs.readFile(
+            path.join(dir, 'session.json'),
+            'utf-8'
+          );
+          const parsed = JSON.parse(raw) as {
+            title?: unknown;
+            metadata?: { messageCount?: unknown };
+          };
+          if (typeof parsed.title === 'string') title = parsed.title;
+          if (typeof parsed.metadata?.messageCount === 'number') {
+            messageCount = parsed.metadata.messageCount;
+          }
+        } catch {
+          // @ignore-catch — 损坏/无元数据仍列出，恢复时再校验
+        }
+        items.push({
+          trashId: entry.name,
+          sessionId,
+          deletedAt: ts,
+          ...(title ? { title } : {}),
+          ...(messageCount !== undefined ? { messageCount } : {}),
+        });
+      }
+    }
+    return items.sort((a, b) => b.deletedAt - a.deletedAt);
+  }
+
+  async restoreTrashSession(
+    sessionId: string
+  ): Promise<import('./UnifiedStorage.js').RestoreTrashResult> {
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(sessionId)) {
+      return { ok: false, sessionId, reason: 'invalid' };
+    }
+    const targetDir = sessionDir(this.basePath, sessionId);
+    if (existsSync(targetDir)) {
+      return { ok: false, sessionId, reason: 'already_exists' };
+    }
+    const candidates: Array<{ dir: string; ts: number }> = [];
+    for (const root of this.trashRoots()) {
+      const trashRoot = path.join(root, '.trash');
+      let entries: Dirent[];
+      try {
+        entries = await fs.readdir(trashRoot, { withFileTypes: true });
+      } catch {
+        // @ignore-catch — 无 .trash 属正常路径
+        continue;
+      }
+      for (const entry of entries) {
+        if (!entry.isDirectory()) continue;
+        const prefix = `${sessionId}_`;
+        if (!entry.name.startsWith(prefix)) continue;
+        const ts = Number(entry.name.slice(prefix.length));
+        if (!Number.isFinite(ts) || ts <= 0) continue;
+        candidates.push({ dir: path.join(trashRoot, entry.name), ts });
+      }
+    }
+    candidates.sort((a, b) => b.ts - a.ts);
+    if (candidates.length === 0) {
+      return { ok: false, sessionId, reason: 'not_found' };
+    }
+    const source = candidates[0].dir;
+    if (!existsSync(path.join(source, 'session.json'))) {
+      return { ok: false, sessionId, reason: 'invalid' };
+    }
+    try {
+      await fs.mkdir(path.dirname(targetDir), { recursive: true });
+      await fs.rename(source, targetDir);
+      const parsed = JSON.parse(
+        await fs.readFile(path.join(targetDir, 'session.json'), 'utf-8')
+      ) as UnifiedSession;
+      this.sessions.set(sessionId, parsed);
+      this.messages.delete(sessionId);
+      this.messageCounts.delete(sessionId);
+      this.partitionRootCache.delete(sessionId);
+      this.deletedSessionIds.delete(sessionId);
+      return { ok: true, sessionId };
+    } catch (err) {
+      void handleError(err, {
+        module: 'session:storage',
+        action: 'restoreTrashSession',
+        context: { sessionId },
+      });
+      return { ok: false, sessionId, reason: 'invalid' };
+    }
+  }
+
   async deleteSession(sessionId: string): Promise<void> {
     logger.debug('deleteSession:新链 FileSystemUnifiedStorage 软删除', {
       sessionId,

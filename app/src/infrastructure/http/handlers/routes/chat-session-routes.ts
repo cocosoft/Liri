@@ -117,6 +117,10 @@ import {
 } from '../session-input-queue-handler';
 // 2026-12-05（会话工作目录显示与修改）：生效工作目录只读快照
 import { handleGetSessionWorkspace } from '../session-workspace-handlers';
+import {
+  handleListSessionTrash,
+  handleRestoreSessionTrash,
+} from '../session-trash-handler';
 import { handleSteerSession } from '../steer-handlers';
 import {
   handleDeleteLatestCheckpoint,
@@ -190,6 +194,10 @@ async function dispatchSessionBasicRoutes(
     await handleGetCurrentSession(handlerCtx, req, res);
     return true;
   }
+  if (method === 'GET' && url === '/v1/sessions/trash') {
+    await handleListSessionTrash(req, res);
+    return true;
+  }
   return false;
 }
 
@@ -228,6 +236,13 @@ async function dispatchSessionMessageRoutes(
   handlerCtx: HandlerCtx
 ): Promise<boolean> {
   const method = req.method || 'GET';
+  // 2026-12-26（Phase 35）：从回收站恢复软删除会话（须在带 :id 的通用 POST 前）
+  if (method === 'POST' && url.match(/^\/v1\/sessions\/(.+)\/restore$/)) {
+    const sid = requireSessionId(url, /^\/v1\/sessions\/(.+)\/restore$/, res);
+    if (sid === null) return true;
+    await handleRestoreSessionTrash(req, res, sid);
+    return true;
+  }
   // 2026-11-11：立即复位启动期崩溃恢复标记（failed_stale ⇒ ERROR）
   if (method === 'POST' && url.match(/^\/v1\/sessions\/(.+)\/recover-stale$/)) {
     const sid = requireSessionId(

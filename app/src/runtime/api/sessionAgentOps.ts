@@ -1266,6 +1266,32 @@ export class SessionAgentOps {
     this.deps.getSessionTitling().deleteTracker(sessionId);
   }
 
+  async listSessionTrash(): Promise<
+    Array<{
+      trashId: string;
+      sessionId: string;
+      deletedAt: number;
+      title?: string;
+      messageCount?: number;
+    }>
+  > {
+    return this.deps
+      .getChatManager()
+      .getSessionGateway()
+      .listTrashSessions();
+  }
+
+  async restoreSessionFromTrash(sessionId: string): Promise<{
+    ok: boolean;
+    sessionId: string;
+    reason?: 'not_found' | 'already_exists' | 'invalid';
+  }> {
+    return this.deps
+      .getChatManager()
+      .getSessionGateway()
+      .restoreTrashSession(sessionId);
+  }
+
   async clearAllSessions(moduleType?: string): Promise<void> {
     // moduleType 可选：仅清空指定模块会话（防其他调用方误删项目会话）
     await this.deps.getChatManager().clearAllSessions(moduleType);

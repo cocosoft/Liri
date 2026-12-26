@@ -16,7 +16,6 @@ function makeJob(overrides: Partial<CronJob> = {}): CronJob {
   return {
     id: 'job-attention-1',
     name: '每日报表',
-    skills: [],
     schedule: { kind: 'cron', display: '每天', expr: '0 9 * * *' },
     repeat: { times: null, completed: 0 },
     enabled: true,

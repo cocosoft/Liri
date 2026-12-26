@@ -168,7 +168,6 @@ describe('最小投递间隔（manual runNow）', () => {
       id: 'manual-job',
       name: '手动间隔',
       prompt: 'p',
-      skills: [],
       schedule: { kind: 'interval', minutes: 30, display: '每 30 分钟' },
       repeat: { times: null, completed: 0 },
       enabled: true,

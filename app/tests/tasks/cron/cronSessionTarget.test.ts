@@ -33,7 +33,6 @@ function makeJob(overrides: Partial<CronJob> = {}): CronJob {
     id: 'job-target-1',
     name: '会话任务',
     prompt: '巡检并汇报',
-    skills: [],
     schedule: {
       kind: 'cron',
       display: '每天 9 点',

@@ -127,8 +127,6 @@ export interface CronJob {
   id: string;
   name: string;
   prompt?: string;
-  skills: string[];
-  skill?: string;
   schedule: CronSchedule;
   scheduleDisplay?: string;
   repeat: CronRepeat;
@@ -281,7 +279,6 @@ export interface CronSchedulerStatus {
 export interface CronJobFilter {
   enabled?: boolean;
   state?: CronJobState;
-  skill?: string;
   ids?: string[];
   ownerKey?: string;
   sessionKey?: string;

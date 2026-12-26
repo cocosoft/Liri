@@ -139,8 +139,6 @@ export default {
           filter.state = 'completed';
         } else if (filterStr === 'failed') {
           filter.state = 'failed';
-        } else {
-          filter.skill = filterStr;
         }
       }
 
@@ -436,8 +434,6 @@ export default {
       ];
 
       if (job.prompt) lines.push(`Prompt:    ${job.prompt}`);
-      if (job.skills.length > 0)
-        lines.push(`技能:      ${job.skills.join(', ')}`);
       if (job.nextRunAt) lines.push(`下次运行:  ${formatDate(job.nextRunAt)}`);
       if (job.lastRunAt) lines.push(`上次运行:  ${formatDate(job.lastRunAt)}`);
       if (job.lastStatus) lines.push(`上次状态:  ${job.lastStatus}`);

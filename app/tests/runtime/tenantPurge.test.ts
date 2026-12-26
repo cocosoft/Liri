@@ -93,7 +93,6 @@ async function seedSharedDb(): Promise<void> {
   await cron.upsertJob({
     id: 'job-acme',
     name: 'acme job',
-    skills: [],
     schedule: { kind: 'interval', display: '每 60 分钟', minutes: 60 },
     repeat: { times: null, completed: 0 },
     enabled: true,
@@ -105,7 +104,6 @@ async function seedSharedDb(): Promise<void> {
   await cron.upsertJob({
     id: 'job-other',
     name: 'other job',
-    skills: [],
     schedule: { kind: 'interval', display: '每 60 分钟', minutes: 60 },
     repeat: { times: null, completed: 0 },
     enabled: true,

@@ -36,7 +36,6 @@ function makeTestJob(overrides: Partial<CronJob> = {}): CronJob {
     id: overrides.id ?? 'test-job-001',
     name: overrides.name ?? '测试作业',
     prompt: overrides.prompt ?? '执行测试任务',
-    skills: overrides.skills ?? [],
     schedule: overrides.schedule ?? {
       kind: 'interval',
       minutes: 30,
@@ -115,12 +114,11 @@ describe('CronJobStore', () => {
     expect(loaded!.state).toBe('scheduled');
   });
 
-  it('应该正确存储和恢复 JSON 字段（schedule/skills/origin）', async () => {
+  it('应该正确存储和恢复 JSON 字段（schedule/origin）', async () => {
     store = await createStore('json_test.db');
     const job = makeTestJob({
       id: 'json-fields',
       schedule: { kind: 'cron', expr: '0 */2 * * *', display: '每 2 小时' },
-      skills: ['bash', 'fetch'],
       origin: { platform: 'slack', chatId: 'C12345', chatName: 'general' },
     });
     await store.upsertJob(job);
@@ -128,7 +126,6 @@ describe('CronJobStore', () => {
     const loaded = await store.getJob('json-fields');
     expect(loaded!.schedule.kind).toBe('cron');
     expect(loaded!.schedule.expr).toBe('0 */2 * * *');
-    expect(loaded!.skills).toEqual(['bash', 'fetch']);
     expect(loaded!.origin!.platform).toBe('slack');
     expect(loaded!.origin!.chatId).toBe('C12345');
   });

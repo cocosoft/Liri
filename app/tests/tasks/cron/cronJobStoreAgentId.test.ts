@@ -19,7 +19,6 @@ function makeJob(overrides: Partial<CronJob> = {}): CronJob {
     id: 'job-agent-id',
     name: '按角色执行',
     prompt: '巡检',
-    skills: [],
     schedule: { kind: 'interval', display: '每 60 分钟', minutes: 60 },
     repeat: { times: null, completed: 0 },
     enabled: true,

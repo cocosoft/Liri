@@ -20,7 +20,6 @@ function makeJob(overrides: Partial<CronJob> = {}): CronJob {
   return {
     id: 'retry-job',
     name: '投递重试',
-    skills: [],
     schedule: { kind: 'interval', minutes: 30, display: '每 30 分钟' },
     repeat: { times: null, completed: 0 },
     enabled: true,

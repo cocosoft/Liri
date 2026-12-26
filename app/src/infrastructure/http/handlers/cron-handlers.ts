@@ -63,6 +63,7 @@ interface CronTaskResponse {
   target?: unknown;
   updatedAt?: number;
   pausedReason?: string;
+  state?: string;
 }
 
 /** 将 CronJob 转为前端 CronTask 响应格式 */
@@ -96,6 +97,7 @@ function jobToCronTask(job: CronJobRecord): CronTaskResponse {
     target: job.target,
     updatedAt: job.updatedAt as number | undefined,
     pausedReason: job.pausedReason as string | undefined,
+    state: job.state as string | undefined,
     status:
       job.state === 'running'
         ? ('running' as const)

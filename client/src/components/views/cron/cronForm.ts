@@ -32,6 +32,42 @@ export interface CronFormState {
   dayOfMonth: string;
   target: "new_once" | "new" | "session";
   targetSessionId: string;
+  /** Task 2-2：new_once/new 目标的可选工作区路径 */
+  targetWorkspacePath: string;
+}
+
+const RECENT_TIMEZONES_KEY = "liri.cron.recentTimezones";
+
+export function getRecentCronTimezones(): string[] {
+  try {
+    if (typeof localStorage === "undefined") return [];
+    const raw = localStorage.getItem(RECENT_TIMEZONES_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed
+          .filter((zone): zone is string => typeof zone === "string")
+          .slice(0, 5)
+      : [];
+  } catch {
+    // @ignore-catch — 本地存储不可用或数据损坏时视为无最近时区
+    return [];
+  }
+}
+
+export function rememberCronTimezone(timezone: string): void {
+  const value = timezone.trim();
+  if (!value) return;
+  try {
+    if (typeof localStorage === "undefined") return;
+    const next = [
+      value,
+      ...getRecentCronTimezones().filter((zone) => zone !== value),
+    ].slice(0, 5);
+    localStorage.setItem(RECENT_TIMEZONES_KEY, JSON.stringify(next));
+  } catch {
+    // @ignore-catch — 隐私模式/配额满时忽略最近时区记录
+  }
 }
 
 /** 空白表单（初始值与取消后重置共用） */
@@ -62,5 +98,6 @@ export function createEmptyCronForm(): CronFormState {
     dayOfMonth: "1",
     target: "new_once",
     targetSessionId: "",
+    targetWorkspacePath: "",
   };
 }

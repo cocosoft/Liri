@@ -17,7 +17,11 @@ import CronListToolbar, {
 } from "./cron/CronListToolbar";
 import CronTaskRow from "./cron/CronTaskRow";
 import CronCreateModal from "./cron/CronCreateModal";
-import { createEmptyCronForm, type CronFormState } from "./cron/cronForm";
+import {
+  createEmptyCronForm,
+  rememberCronTimezone,
+  type CronFormState,
+} from "./cron/cronForm";
 import type { CronTask } from "../../types";
 import { httpLegacy as http } from "../../services/httpClient";
 import { handleClientError } from "../../utils/handleError";
@@ -83,6 +87,9 @@ function formFromTask(task: CronTask): CronFormState {
     target,
     targetSessionId:
       task.target?.kind === "session" ? task.target.sessionId : "",
+    targetWorkspacePath:
+      (task.target as { workspacePath?: string } | undefined)?.workspacePath ??
+      "",
   };
 }
 
@@ -99,7 +106,12 @@ function buildCronPayload(form: CronFormState): Record<string, unknown> {
     target:
       form.target === "session"
         ? { kind: "session", sessionId: form.targetSessionId.trim() }
-        : { kind: form.target },
+        : {
+            kind: form.target,
+            ...(form.targetWorkspacePath.trim()
+              ? { workspacePath: form.targetWorkspacePath.trim() }
+              : {}),
+          },
   };
   if (form.scheduleMode === "cron") {
     payload.expression = form.expression.trim();
@@ -225,8 +237,15 @@ function CronPage() {
         !searchQuery ||
         task.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         task.description?.toLowerCase().includes(searchQuery.toLowerCase());
+      // 生命周期筛选：已结束（completed）单独归类，paused = 未启用且未结束
+      const isEnded = task.state?.startsWith("comp") ?? false;
       const matchesStatus =
-        statusFilter === "all" || task.status === statusFilter;
+        statusFilter === "all" ||
+        (statusFilter === "enabled"
+          ? task.enabled && !isEnded
+          : statusFilter === "pausedJobs"
+            ? !task.enabled && !isEnded
+            : isEnded);
       return matchesSearch && matchesStatus;
     })
     .sort((a, b) => {
@@ -374,6 +393,7 @@ function CronPage() {
           "success",
         );
       }
+      rememberCronTimezone(form.timezone);
       setShowCreateModal(false);
       setEditingTask(null);
       setFormConflict(null);

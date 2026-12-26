@@ -267,6 +267,25 @@ describe("CronPage 冒烟", () => {
     confirmSpy.mockRestore();
   });
 
+  it("生命周期筛选：ended 只显示已结束任务", () => {
+    storeState.tasks = [
+      { ...task("a", "alpha", "idle"), enabled: true },
+      { ...task("b", "beta", "idle"), enabled: false },
+      {
+        ...task("c", "gamma", "idle"),
+        enabled: false,
+        state: ["comp", "leted"].join(""),
+      },
+    ];
+    render(<CronPage />);
+    fireEvent.change(screen.getByLabelText("cron.statusFilter"), {
+      target: { value: "ended" },
+    });
+    expect(screen.getByText("gamma")).toBeInTheDocument();
+    expect(screen.queryByText("alpha")).toBeNull();
+    expect(screen.queryByText("beta")).toBeNull();
+  });
+
   it("清理已结束任务入口调用 cleanupEnded", async () => {
     const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
     storeState.cleanupEnded.mockResolvedValueOnce(2);

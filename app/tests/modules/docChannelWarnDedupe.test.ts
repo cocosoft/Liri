@@ -1,5 +1,5 @@
 import { describe, expect, it, spyOn } from 'bun:test';
-import { getLogger } from '@openliri/infra/monitoring';
+import { getLogger } from '@openliri/kernel/loggerFacade';
 import {
   DocChannelHandler,
   resetDocChannelWarnState,

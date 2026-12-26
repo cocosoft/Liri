@@ -1214,6 +1214,8 @@ const zhBase = {
       changeHint: "仅改变后续工具执行目录，不移动已有文件",
       changeFailed: "修改工作目录失败",
       pickerTitle: "选择目录",
+      kindLocal: "Local",
+      kindWorktree: "Worktree",
       pickerPath: "目录路径",
       pickerGo: "前往",
       pickerUp: "上一级",

@@ -11,11 +11,13 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import type { SessionWorkspaceInfo } from "@/types";
 
-const { getWorkspaceInfo, updateSessionMeta, openDialog } = vi.hoisted(() => ({
-  getWorkspaceInfo: vi.fn(),
-  updateSessionMeta: vi.fn(),
-  openDialog: vi.fn(),
-}));
+const { getWorkspaceInfo, updateSessionMeta, openDialog, listProjectWorktrees } =
+  vi.hoisted(() => ({
+    getWorkspaceInfo: vi.fn(),
+    updateSessionMeta: vi.fn(),
+    openDialog: vi.fn(),
+    listProjectWorktrees: vi.fn(),
+  }));
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -29,6 +31,9 @@ vi.mock("@/services/sessionService", () => ({
 }));
 vi.mock("@/services/sseService", () => ({
   sseService: { on: vi.fn(), off: vi.fn() },
+}));
+vi.mock("@/services/projectService", () => ({
+  listProjectWorktrees,
 }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: openDialog }));
 vi.mock("@/stores/chat", () => ({
@@ -62,6 +67,8 @@ beforeEach(() => {
   getWorkspaceInfo.mockReset();
   updateSessionMeta.mockReset();
   openDialog.mockReset();
+  listProjectWorktrees.mockReset();
+  listProjectWorktrees.mockResolvedValue({ worktrees: [] });
 });
 
 describe("WorkspaceChip：目录可见性", () => {
@@ -84,6 +91,17 @@ describe("WorkspaceChip：目录可见性", () => {
     render(<WorkspaceChip sessionId="sess-1" />);
     expect(
       await screen.findByText("chat.workspaceChip.sourceBare"),
+    ).toBeTruthy();
+  });
+
+  it("项目会话 cwd 命中 linked worktree ⇒ 显示 Worktree 标识", async () => {
+    getWorkspaceInfo.mockResolvedValue({ ...base, projectId: "proj_1" });
+    listProjectWorktrees.mockResolvedValue({
+      worktrees: [{ path: "E:\\projects\\demo", isMain: false }],
+    });
+    render(<WorkspaceChip sessionId="sess-1" />);
+    expect(
+      await screen.findByText("chat.workspaceChip.kindWorktree"),
     ).toBeTruthy();
   });
 

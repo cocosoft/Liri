@@ -48,7 +48,7 @@ import { isPlausibleCalibrationFactor } from '@modules/tokenBudget/tokenCalibrat
 const MODEL = 'd1-calibration-test';
 /** 固定 overhead（构造注入；测试内可精确复现 EMA 期望值） */
 const OVERHEAD = { systemPrompt: 100, toolDefs: 50 };
-const ALPHA = 0.3;
+const ALPHA = 0.2;
 
 function makeTracker(): UnifiedTokenTracker {
   const controller = new TokenBudgetController(MODEL, {
@@ -249,9 +249,26 @@ describe('D1 校准数据源（metric/timing 事件载荷）', () => {
     expect(tracker.getCalibrationFactor()).toBeGreaterThan(1);
   });
 
+  it('④ 真实大误差样本之外的 7.44 样本判越界（Phase 35 收紧上界）', async () => {
+    const tracker = makeTracker();
+    const baseline = await setupBaseline(tracker);
+    const overheadTotal = OVERHEAD.systemPrompt + OVERHEAD.toolDefs;
+    const before = tracker.getCalibrationFactor();
+
+    tracker.recordTimingUsage({
+      inputTokens: Math.round(7.44 * baseline) + overheadTotal,
+      outputTokens: 60,
+    });
+    expect(tracker.getCalibrationFactor()).toBe(before);
+    expect(tracker.getCalibrationStats().implausible).toBe(1);
+    expect(tracker.getCalibrationStats().applied).toBe(0);
+  });
+
   it('④ 恢复侧：越界的历史因子被判定不可用（回落默认）', () => {
     expect(isPlausibleCalibrationFactor(1.2)).toBe(true);
-    expect(isPlausibleCalibrationFactor(10)).toBe(true);
+    expect(isPlausibleCalibrationFactor(5)).toBe(true);
+    expect(isPlausibleCalibrationFactor(7.44)).toBe(false);
+    expect(isPlausibleCalibrationFactor(10)).toBe(false);
     expect(isPlausibleCalibrationFactor(22.5)).toBe(false);
     expect(isPlausibleCalibrationFactor(0.1)).toBe(false);
     expect(isPlausibleCalibrationFactor(Number.NaN)).toBe(false);

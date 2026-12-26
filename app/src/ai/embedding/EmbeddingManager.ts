@@ -31,6 +31,61 @@ export interface EmbeddingConfig {
   openai?: OpenAIEmbeddingConfig;
 }
 
+/** 2026-12-26（Phase 35）：嵌入熔断配置（可按需注入测试时钟/窗口） */
+export interface EmbeddingManagerOptions {
+  now?: () => number;
+  failureThreshold?: number;
+  baseCooldownMs?: number;
+  maxCooldownMs?: number;
+}
+
+export type EmbeddingCircuitState = 'closed' | 'open' | 'half-open';
+
+export interface EmbeddingCircuitStatus {
+  state: EmbeddingCircuitState;
+  failures: number;
+  nextRetryAt?: number;
+  cooldownMs?: number;
+}
+
+/** 熔断打开时快速失败的结构化错误（不发网络请求） */
+export class EmbeddingUnavailableError extends Error {
+  readonly code = 'EMBEDDING_CIRCUIT_OPEN';
+  constructor(
+    readonly providerId: string,
+    readonly nextRetryAt: number
+  ) {
+    super(
+      `嵌入服务暂不可用（${providerId}），熔断中，将于 ${new Date(nextRetryAt).toISOString()} 后重试`
+    );
+    this.name = 'EmbeddingUnavailableError';
+  }
+}
+
+function envPositiveInt(key: string, fallback: number): number {
+  const raw = configManager.env(key, '');
+  const parsed = raw ? Number.parseInt(raw, 10) : NaN;
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+function isConnectivityFailure(err: unknown): boolean {
+  const code =
+    err && typeof err === 'object'
+      ? (err as { code?: unknown }).code
+      : undefined;
+  if (
+    code === 'ECONNREFUSED' ||
+    code === 'ENOTFOUND' ||
+    code === 'ETIMEDOUT' ||
+    code === 'ECONNRESET' ||
+    code === 'EHOSTUNREACH'
+  ) {
+    return true;
+  }
+  const message = err instanceof Error ? err.message : String(err);
+  return /ECONNREFUSED|ENOTFOUND|ETIMEDOUT|fetch failed|connect/i.test(message);
+}
+
 /**
  * 嵌入模型管理器
  * 按需初始化提供者，无启动开销
@@ -45,6 +100,126 @@ export class EmbeddingManager {
   private defaultProviderId: string = 'local';
 
   private initialized: boolean = false;
+
+  private readonly circuitOptions: EmbeddingManagerOptions;
+  private readonly circuits = new Map<
+    string,
+    {
+      failures: number;
+      openUntil: number;
+      openCount: number;
+      probeInFlight: boolean;
+    }
+  >();
+
+  constructor(options: EmbeddingManagerOptions = {}) {
+    this.circuitOptions = options;
+  }
+
+  private nowMs(): number {
+    return this.circuitOptions.now
+      ? this.circuitOptions.now()
+      : Date.now();
+  }
+
+  private circuitFailureThreshold(): number {
+    return (
+      this.circuitOptions.failureThreshold ??
+      envPositiveInt('EMBEDDING_CIRCUIT_FAILURE_THRESHOLD', 2)
+    );
+  }
+
+  private circuitBaseCooldownMs(): number {
+    return (
+      this.circuitOptions.baseCooldownMs ??
+      envPositiveInt('EMBEDDING_CIRCUIT_COOLDOWN_MS', 300_000)
+    );
+  }
+
+  private circuitMaxCooldownMs(): number {
+    return (
+      this.circuitOptions.maxCooldownMs ??
+      envPositiveInt('EMBEDDING_CIRCUIT_MAX_COOLDOWN_MS', 1_800_000)
+    );
+  }
+
+  /** 诊断/测试：当前 provider 熔断状态 */
+  getCircuitStatus(providerId: string): EmbeddingCircuitStatus {
+    const state = this.circuits.get(providerId);
+    if (!state) return { state: 'closed', failures: 0 };
+    if (state.openUntil <= this.nowMs()) {
+      return state.openUntil > 0
+        ? { state: 'half-open', failures: state.failures }
+        : { state: 'closed', failures: state.failures };
+    }
+    const cooldownMs = Math.max(0, state.openUntil - this.nowMs());
+    return {
+      state: 'open',
+      failures: state.failures,
+      nextRetryAt: state.openUntil,
+      cooldownMs,
+    };
+  }
+
+  private recordCircuitSuccess(providerId: string): void {
+    this.circuits.delete(providerId);
+  }
+
+  private recordCircuitFailure(providerId: string, err: unknown): void {
+    const now = this.nowMs();
+    const threshold = this.circuitFailureThreshold();
+    const state = this.circuits.get(providerId) ?? {
+      failures: 0,
+      openUntil: 0,
+      openCount: 0,
+      probeInFlight: false,
+    };
+    state.probeInFlight = false;
+    state.failures += isConnectivityFailure(err) ? threshold : 1;
+    if (state.failures >= threshold) {
+      state.openCount += 1;
+      const cooldownMs = Math.min(
+        this.circuitMaxCooldownMs(),
+        this.circuitBaseCooldownMs() * 2 ** (state.openCount - 1)
+      );
+      state.openUntil = now + cooldownMs;
+      state.failures = threshold;
+      logger.warn('Embedding 熔断已打开，跳过后续调用', {
+        providerId,
+        cooldownMs,
+        nextRetryAt: state.openUntil,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+    this.circuits.set(providerId, state);
+  }
+
+  private async runWithCircuit<T>(
+    providerId: string,
+    fn: () => Promise<T>
+  ): Promise<T> {
+    const now = this.nowMs();
+    const state = this.circuits.get(providerId);
+    if (state) {
+      if (state.openUntil > now) {
+        throw new EmbeddingUnavailableError(providerId, state.openUntil);
+      }
+      if (state.openUntil > 0) {
+        if (state.probeInFlight) {
+          throw new EmbeddingUnavailableError(providerId, now);
+        }
+        state.probeInFlight = true;
+      }
+    }
+    try {
+      const result = await fn();
+      this.recordCircuitSuccess(providerId);
+      return result;
+    } catch (err) {
+      this.recordCircuitFailure(providerId, err);
+      throw err;
+    }
+  }
 
   /**
    * 初始化嵌入模块
@@ -209,7 +384,9 @@ export class EmbeddingManager {
         'llm.input_count': texts.length,
       },
       async (span) => {
-        const result = await provider.embed(texts, options);
+        const result = await this.runWithCircuit(providerId, () =>
+          provider.embed(texts, options)
+        );
         span?.setAttribute('llm.embedding_count', result.embeddings.length);
         return result;
       }
@@ -238,7 +415,9 @@ export class EmbeddingManager {
         'llm.input_count': 1,
       },
       async (span) => {
-        const vector = await provider.embedOne(text, options);
+        const vector = await this.runWithCircuit(providerId, () =>
+          provider.embedOne(text, options)
+        );
         span?.setAttribute('llm.embedding_dimensions', vector.length);
         return vector;
       }

@@ -43,7 +43,8 @@ import { handleError } from '@openliri/infra/error';
 // P1-5（2026-11-05）：用户面计数口径（单一事实源在 infra；与运行时读接口共用）
 import { computeConversationCounts } from '@openliri/infra/utils/sessionCounts';
 
-import { getLogger } from '@openliri/infra/monitoring';
+import { getLogger, getMemoryPressureMonitor } from '@openliri/infra/monitoring';
+import { configManager } from '@openliri/infra/config';
 import { enterPhase, exitPhase } from '@openliri/infra/diagnostics';
 import { renameToTrashWithRetry } from './trashRename';
 const logger = getLogger('session:storage:FileSystemUnifiedStorage');
@@ -600,7 +601,65 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
    * loadMessages 反向去重幂等，逐出后再次访问重新加载安全。
    */
   private static readonly MESSAGE_CACHE_MAX = 50;
+  /** 2026-12-26（Phase 35）：消息缓存默认字节预算（可用 env 覆盖） */
+  private static readonly MESSAGE_CACHE_DEFAULT_MAX_BYTES = 128 * 1024 * 1024;
   private messageAccessOrder: string[] = [];
+  private messageCacheEvictions = 0;
+
+  /** 诊断/测试：消息缓存会话数、估算字节与逐出计数 */
+  getMessageCacheStats(): {
+    sessions: number;
+    maxSessions: number;
+    maxBytes: number;
+    estimatedBytes: number;
+    evictions: number;
+  } {
+    let estimatedBytes = 0;
+    for (const msgs of this.messages.values()) {
+      estimatedBytes += this.estimateMessagesBytes(msgs);
+    }
+    return {
+      sessions: this.messages.size,
+      maxSessions: this.messageCacheMaxCount(),
+      maxBytes: this.messageCacheMaxBytes(),
+      estimatedBytes,
+      evictions: this.messageCacheEvictions,
+    };
+  }
+
+  private messageCacheMaxCount(): number {
+    const level = getMemoryPressureMonitor().currentLevel();
+    if (level >= 2) return 16;
+    if (level === 1) return 32;
+    return FileSystemUnifiedStorage.MESSAGE_CACHE_MAX;
+  }
+
+  private messageCacheMaxBytes(): number {
+    const raw = configManager.env('SESSION_MESSAGE_CACHE_MAX_BYTES', '');
+    const parsed = raw ? Number.parseInt(raw, 10) : NaN;
+    const base =
+      Number.isFinite(parsed) && parsed > 0
+        ? parsed
+        : FileSystemUnifiedStorage.MESSAGE_CACHE_DEFAULT_MAX_BYTES;
+    const level = getMemoryPressureMonitor().currentLevel();
+    if (level >= 2) return Math.max(16 * 1024 * 1024, Math.floor(base * 0.25));
+    if (level === 1) return Math.max(32 * 1024 * 1024, Math.floor(base * 0.5));
+    return base;
+  }
+
+  private estimateMessagesBytes(messages: UnifiedMessage[]): number {
+    let bytes = 0;
+    for (const msg of messages) {
+      const content = msg.content as unknown;
+      bytes +=
+        typeof content === 'string'
+          ? content.length
+          : JSON.stringify(content ?? '').length;
+      // 结构字段（id/role/metadata/tool_calls 等）近似常量开销
+      bytes += 256;
+    }
+    return bytes;
+  }
 
   private async ensureMessagesLoaded(
     sessionId: string,
@@ -630,10 +689,16 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
   }
 
   private evictMessageCacheIfNeeded(): void {
+    const maxCount = this.messageCacheMaxCount();
+    const maxBytes = this.messageCacheMaxBytes();
+    let totalBytes = 0;
+    for (const msgs of this.messages.values()) {
+      totalBytes += this.estimateMessagesBytes(msgs);
+    }
     let guard = this.messageAccessOrder.length;
     while (
-      this.messageAccessOrder.length >
-        FileSystemUnifiedStorage.MESSAGE_CACHE_MAX &&
+      (this.messageAccessOrder.length > maxCount ||
+        totalBytes > maxBytes) &&
       guard-- > 0
     ) {
       const oldest = this.messageAccessOrder.shift();
@@ -643,10 +708,13 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
         this.messageAccessOrder.push(oldest);
         continue;
       }
+      const evicted = this.messages.get(oldest);
+      if (evicted) totalBytes -= this.estimateMessagesBytes(evicted);
       this.messages.delete(oldest);
       this.appendCounts.delete(oldest);
       this.appendBytes.delete(oldest);
       this.duplicateAppendBytes.delete(oldest);
+      this.messageCacheEvictions += 1;
     }
   }
 

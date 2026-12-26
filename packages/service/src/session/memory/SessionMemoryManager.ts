@@ -145,6 +145,30 @@ export class SessionMemoryManager implements SessionMemoryPort {
   private memoryDir: string;
   private embeddingManager?: EmbeddingRefPort;
   private vectorIndex: Map<string, VectorEntry[]> = new Map();
+  /** 2026-12-26（Phase 35）：向量索引按会话数有界（删除会话/超过上限时释放） */
+  private static readonly MAX_VECTOR_INDEX_SESSIONS = 64;
+  /** 2026-12-26（Phase 35）：embedding 熔断期间只告警一次，避免每轮重复 warn */
+  private embeddingUnavailableWarned = false;
+
+  /** 诊断/测试：向量索引会话数与条目数 */
+  getVectorIndexStats(): { sessions: number; entries: number } {
+    let entries = 0;
+    for (const list of this.vectorIndex.values()) entries += list.length;
+    return { sessions: this.vectorIndex.size, entries };
+  }
+
+  /** 会话删除时释放对应内存向量索引 */
+  clearSessionMemoryIndex(sessionId: string): void {
+    this.vectorIndex.delete(sessionId);
+  }
+
+  private isCircuitOpenError(err: unknown): boolean {
+    return (
+      typeof err === 'object' &&
+      err !== null &&
+      (err as { code?: unknown }).code === 'EMBEDDING_CIRCUIT_OPEN'
+    );
+  }
 
   /**
    * @param sessionsBaseDir 会话存储根目录（如 ~/.pyapp/data/sessions）
@@ -413,10 +437,18 @@ export class SessionMemoryManager implements SessionMemoryPort {
 
       return scored.slice(0, topK).map((s) => s.item);
     } catch (err) {
-      logger.warn('向量搜索失败，回退到关键词搜索', {
-        sessionId,
-        error: String(err),
-      });
+      const circuitOpen = this.isCircuitOpenError(err);
+      if (circuitOpen && this.embeddingUnavailableWarned) {
+        logger.debug('向量搜索跳过（embedding 熔断中），使用关键词搜索', {
+          sessionId,
+        });
+      } else {
+        if (circuitOpen) this.embeddingUnavailableWarned = true;
+        logger.warn('向量搜索失败，回退到关键词搜索', {
+          sessionId,
+          error: String(err),
+        });
+      }
       return this.keywordSearch(memory.items, query, topK);
     }
   }
@@ -452,8 +484,25 @@ export class SessionMemoryManager implements SessionMemoryPort {
           seen.add(key);
         }
       }
+      if (!this.vectorIndex.has(sessionId)) {
+        while (
+          this.vectorIndex.size >=
+          SessionMemoryManager.MAX_VECTOR_INDEX_SESSIONS
+        ) {
+          const oldest = this.vectorIndex.keys().next().value;
+          if (typeof oldest !== 'string') break;
+          this.vectorIndex.delete(oldest);
+        }
+      }
       this.vectorIndex.set(sessionId, merged);
+      this.embeddingUnavailableWarned = false;
     } catch (err) {
+      const circuitOpen = this.isCircuitOpenError(err);
+      if (circuitOpen && this.embeddingUnavailableWarned) {
+        logger.debug('记忆向量化跳过（embedding 熔断中）', { sessionId });
+        return;
+      }
+      if (circuitOpen) this.embeddingUnavailableWarned = true;
       logger.warn('记忆向量化失败，不影响主流程', {
         sessionId,
         error: String(err),

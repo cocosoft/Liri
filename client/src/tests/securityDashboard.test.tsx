@@ -112,6 +112,20 @@ describe("SecurityDashboard", () => {
     ).toBeInTheDocument();
   });
 
+  it("审计分页响应结构异常时不崩溃并显示空态", async () => {
+    getDashboard.mockResolvedValueOnce(dashboardData(1));
+    getAuditLogsPage.mockResolvedValueOnce({
+      events: undefined,
+      total: undefined,
+    } as never);
+
+    render(<SecurityDashboard />);
+
+    expect(await screen.findByText("权限规则数")).toBeInTheDocument();
+    await waitFor(() => expect(getAuditLogsPage).toHaveBeenCalled());
+    expect(screen.queryByText("页面发生错误")).not.toBeInTheDocument();
+  });
+
   it("加载失败显示错误态和重试，而不是伪装成未激活空态", async () => {
     getDashboard
       .mockRejectedValueOnce(new Error("network down"))

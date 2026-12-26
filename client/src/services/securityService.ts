@@ -1,5 +1,6 @@
 import { httpLegacy as http } from "./httpClient";
 import { ENDPOINTS } from "./endpoints";
+import i18n from "../i18n";
 
 export interface AuditEventSummary {
   id: string;
@@ -123,8 +124,20 @@ export const securityService = {
     if (params.limit !== undefined) search.set("limit", String(params.limit));
     if (params.offset !== undefined)
       search.set("offset", String(params.offset));
-    return http.get<AuditLogPage>(
+    const result = await http.get<AuditLogPage | AuditLogEvent[]>(
       `${ENDPOINTS.security.auditLogs}?${search.toString()}`,
     );
+    // 兼容旧后端：忽略 format=page，直接返回审计事件数组
+    if (Array.isArray(result)) {
+      return { events: result, total: result.length };
+    }
+    if (!result || !Array.isArray(result.events)) {
+      throw new Error(i18n.t("security.auditLoadFailed"));
+    }
+    return {
+      events: result.events,
+      total:
+        typeof result.total === "number" ? result.total : result.events.length,
+    };
   },
 };

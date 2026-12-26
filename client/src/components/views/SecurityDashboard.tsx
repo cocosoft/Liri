@@ -142,8 +142,11 @@ function SecurityDashboard() {
         })
         .then((result) => {
           if (cancelled || seq !== auditSeqRef.current) return;
-          setAuditEvents(result.events);
-          setAuditTotal(result.total);
+          const events = Array.isArray(result?.events) ? result.events : [];
+          setAuditEvents(events);
+          setAuditTotal(
+            typeof result?.total === "number" ? result.total : events.length,
+          );
         })
         .catch((err: unknown) => {
           if (cancelled || seq !== auditSeqRef.current) return;

@@ -1390,6 +1390,7 @@ export const sessionService = {
                 );
               }
             } catch (err) {
+              // @ignore-catch — 交给调用方 onError 显式终止/回退同步搜索
               handlers?.onError?.(err);
             }
           },

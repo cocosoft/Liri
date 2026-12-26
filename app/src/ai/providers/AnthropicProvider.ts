@@ -35,7 +35,14 @@ import {
   collectPendingToolCalls,
   type PendingToolCall,
 } from './streamToolCalls';
-import { prepareToolResultImagesForRequest } from '../toolResultImages';
+import {
+  prepareToolResultImagesForRequest,
+  hasToolResultImages,
+} from '../toolResultImages';
+import {
+  isImageInputRejection,
+  isImageRejectionError,
+} from './imageRejection';
 
 const logger = getLogger('ai:anthropic');
 
@@ -141,16 +148,47 @@ export class AnthropicProvider extends BaseAIProvider {
         this.config.model ||
         (await this.resolveModel('chat'));
 
-      // T-11 Phase B1：工具结果图片按能力门转图片块（不支持/无图片 ⇒ 原样/文本回落）
-      const preparedMessages = await prepareToolResultImagesForRequest(
-        messages,
-        model,
-        { protocol: 'anthropic', onImageOffload: options?.onImageOffload }
+      // 2026-12-26（Phase 11）：provider 拒绝图片输入时强制 offload 工具结果图片后单次重试。
+      let lastError: unknown;
+      for (let imageAttempt = 0; imageAttempt < 2; imageAttempt++) {
+        // T-11 Phase B1：工具结果图片按能力门转图片块（不支持/无图片 ⇒ 原样/文本回落）
+        const preparedMessages = await prepareToolResultImagesForRequest(
+          messages,
+          model,
+          {
+            protocol: 'anthropic',
+            onImageOffload: options?.onImageOffload,
+            forceOffloadAll: imageAttempt === 1,
+          }
+        );
+        try {
+          return await this.withRetry(async () => {
+            return this.sendRequest(model, preparedMessages, options);
+          });
+        } catch (err) {
+          if (
+            imageAttempt === 0 &&
+            hasToolResultImages(messages) &&
+            isImageRejectionError(err)
+          ) {
+            logger.warn('AnthropicProvider: provider 拒绝图片输入，offload 工具结果图片后重试一次', {
+              providerId: this.id,
+            });
+            lastError = err;
+            continue;
+          }
+          throw err;
+        }
+      }
+      throw (
+        lastError ??
+        new AppError(
+          'Anthropic chat failed: image offload retry exhausted',
+          ErrorCategory.API,
+          ErrorSeverity.HIGH,
+          'API_ERROR'
+        )
       );
-
-      return this.withRetry(async () => {
-        return this.sendRequest(model, preparedMessages, options);
-      });
     });
   }
 
@@ -178,52 +216,90 @@ export class AnthropicProvider extends BaseAIProvider {
       ''
     );
 
-    // T-11 Phase B1：工具结果图片按能力门转图片块（不支持/无图片 ⇒ 原样/文本回落）
-    const preparedMessages = await prepareToolResultImagesForRequest(
-      messages,
-      model,
-      { protocol: 'anthropic', onImageOffload: options?.onImageOffload }
-    );
-    const { systemPrompt } = this.transport!.splitMessages(preparedMessages);
-
-    const requestBody = this.transport!.buildRequest({
-      model,
-      messages: preparedMessages,
-      tools: options?.tools,
-      systemPrompt,
-      maxTokens: options?.maxTokens || 4096,
-      temperature: options?.temperature,
-      // 2026-10-23（`/effort` 第二步）：思考配置 → messages API 的 thinking.budget_tokens
-      thinking: options?.thinking,
-      stream: true,
-    });
-
     try {
-      // 使用带连接重试的 fetch，应对 Provider API 网关偶发断连
-      const response = await BaseAIProvider.fetchWithConnectionRetry(
-        `${baseUrl}/v1/messages`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-api-key': apiKey,
-            'anthropic-version': '2023-06-01',
-          },
-          body: JSON.stringify(requestBody),
-          // 外部取消信号（用户停止/会话切换）与请求超时任一触发即中断（CS01：与 OpenAIProvider 一致）
-          signal: options?.signal
-            ? AbortSignal.any([options.signal, AbortSignal.timeout(180000)])
-            : AbortSignal.timeout(180000),
-        }
-      );
+      let response: Response | undefined;
+      for (let imageAttempt = 0; imageAttempt < 2; imageAttempt++) {
+        // T-11 Phase B1：工具结果图片按能力门转图片块（不支持/无图片 ⇒ 原样/文本回落）；
+        // Phase 11：provider 拒绝图片输入后强制 offload 并重试一次。
+        const preparedMessages = await prepareToolResultImagesForRequest(
+          messages,
+          model,
+          {
+            protocol: 'anthropic',
+            onImageOffload: options?.onImageOffload,
+            forceOffloadAll: imageAttempt === 1,
+          }
+        );
+        const { systemPrompt } =
+          this.transport!.splitMessages(preparedMessages);
+        const requestBody = this.transport!.buildRequest({
+          model,
+          messages: preparedMessages,
+          tools: options?.tools,
+          systemPrompt,
+          maxTokens: options?.maxTokens || 4096,
+          temperature: options?.temperature,
+          // 2026-10-23（`/effort` 第二步）：思考配置 → messages API 的 thinking.budget_tokens
+          thinking: options?.thinking,
+          stream: true,
+        });
 
-      if (!response.ok) {
+        // 使用带连接重试的 fetch，应对 Provider API 网关偶发断连
+        const attemptResponse = await BaseAIProvider.fetchWithConnectionRetry(
+          `${baseUrl}/v1/messages`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-api-key': apiKey,
+              'anthropic-version': '2023-06-01',
+            },
+            body: JSON.stringify(requestBody),
+            // 外部取消信号（用户停止/会话切换）与请求超时任一触发即中断（CS01：与 OpenAIProvider 一致）
+            signal: options?.signal
+              ? AbortSignal.any([options.signal, AbortSignal.timeout(180000)])
+              : AbortSignal.timeout(180000),
+          }
+        );
+
+        if (!attemptResponse.ok) {
+          const errorBody = await attemptResponse.text();
+          if (
+            imageAttempt === 0 &&
+            hasToolResultImages(messages) &&
+            isImageInputRejection(attemptResponse.status, errorBody)
+          ) {
+            logger.warn('AnthropicProvider.stream: provider 拒绝图片输入，offload 工具结果图片后重试一次', {
+              providerId: this.id,
+              status: attemptResponse.status,
+              errorBody: errorBody.slice(0, 300),
+            });
+            continue;
+          }
+          throw new AppError(
+            `Anthropic API error: ${attemptResponse.status} ${attemptResponse.statusText}${errorBody ? `: ${errorBody}` : ''}`,
+            ErrorCategory.API,
+            ErrorSeverity.HIGH,
+            'API_ERROR',
+            {
+              status: attemptResponse.status,
+              statusText: attemptResponse.statusText,
+              imageRejected: isImageInputRejection(
+                attemptResponse.status,
+                errorBody
+              ),
+            }
+          );
+        }
+        response = attemptResponse;
+        break;
+      }
+      if (!response) {
         throw new AppError(
-          `Anthropic API error: ${response.status} ${response.statusText}`,
+          'Anthropic stream: image offload retry exhausted',
           ErrorCategory.API,
           ErrorSeverity.HIGH,
-          'API_ERROR',
-          { status: response.status, statusText: response.statusText }
+          'API_ERROR'
         );
       }
 
@@ -534,12 +610,18 @@ export class AnthropicProvider extends BaseAIProvider {
     });
 
     if (!response.ok) {
+      const errorBody = await response.text();
       throw new AppError(
-        `Anthropic API error: ${response.status} ${response.statusText}`,
+        `Anthropic API error: ${response.status} ${response.statusText}${errorBody ? `: ${errorBody}` : ''}`,
         ErrorCategory.API,
         ErrorSeverity.HIGH,
         'API_ERROR',
-        { status: response.status, statusText: response.statusText }
+        {
+          status: response.status,
+          statusText: response.statusText,
+          body: errorBody,
+          imageRejected: isImageInputRejection(response.status, errorBody),
+        }
       );
     }
 

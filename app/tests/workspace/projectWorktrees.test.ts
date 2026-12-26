@@ -116,6 +116,27 @@ describe('listProjectWorktrees', () => {
     expect(existsSync(linked)).toBe(false);
   }, 20_000);
 
+  it('返回工作树环境配置摘要（setup/cleanup/actions）', async () => {
+    const { repo } = makeRepo();
+    mkdirSync(join(repo, '.liri', 'environments'), { recursive: true });
+    writeFileSync(
+      join(repo, '.liri', 'environments', 'worktree.json'),
+      JSON.stringify({
+        setup: 'npm install',
+        cleanup: 'npm run clean',
+        actions: { test: 'npm test' },
+      }),
+      'utf-8'
+    );
+    const result = await listProjectWorktrees(repo);
+    expect(result.environment).toEqual({
+      configured: true,
+      setup: true,
+      cleanup: true,
+      actions: ['test'],
+    });
+  });
+
   it('非 git 目录 ⇒ isGitRepo=false 且空列表', async () => {
     const root = mkdtempSync(join(tmpdir(), 'ws-project-wt-non-'));
     roots.push(root);

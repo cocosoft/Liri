@@ -125,6 +125,31 @@ export function ProjectWorktreesPanel({ projectId }: { projectId: string }) {
           {actionMessage}
         </div>
       )}
+      {data.environment?.configured && (
+        <div className="rounded border border-gray-200 p-2 text-[11px] text-gray-500 dark:border-gray-700 dark:text-gray-400">
+          <div>{t("projects.worktreeEnvConfigured")}</div>
+          <div className="mt-1 flex flex-wrap gap-1">
+            {data.environment.setup && (
+              <span className="rounded bg-blue-50 px-1.5 py-0.5 text-blue-600 dark:bg-blue-900/30 dark:text-blue-300">
+                setup
+              </span>
+            )}
+            {data.environment.cleanup && (
+              <span className="rounded bg-amber-50 px-1.5 py-0.5 text-amber-600 dark:bg-amber-900/30 dark:text-amber-300">
+                cleanup
+              </span>
+            )}
+            {data.environment.actions.map((action) => (
+              <span
+                key={action}
+                className="rounded bg-gray-100 px-1.5 py-0.5 text-gray-600 dark:bg-gray-700 dark:text-gray-300"
+              >
+                {action}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
       <ul className="divide-y divide-gray-100 dark:divide-gray-800">
         {data.worktrees.map((worktree) => (
           <li key={worktree.path} className="py-2">

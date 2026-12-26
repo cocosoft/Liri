@@ -601,10 +601,18 @@ export interface ProjectWorktreeEntryDto {
   dirty: boolean;
 }
 
+export interface ProjectWorktreeEnvironmentDto {
+  configured: boolean;
+  setup: boolean;
+  cleanup: boolean;
+  actions: string[];
+}
+
 export interface ProjectWorktreesResultDto {
   repoPath: string;
   isGitRepo: boolean;
   worktrees: ProjectWorktreeEntryDto[];
+  environment?: ProjectWorktreeEnvironmentDto;
 }
 
 /** Phase 4.3：应用内目录选择器 DTO */

@@ -26,6 +26,12 @@ describe("ProjectWorktreesPanel", () => {
       projectId: "p1",
       repoPath: "/repo",
       isGitRepo: true,
+      environment: {
+        configured: true,
+        setup: true,
+        cleanup: true,
+        actions: ["test"],
+      },
       worktrees: [
         {
           path: "/repo",
@@ -51,6 +57,8 @@ describe("ProjectWorktreesPanel", () => {
     expect(screen.getByText("projects.worktreeLabel")).toBeTruthy();
     expect(screen.getByText("feat")).toBeTruthy();
     expect(screen.getByText("projects.worktreeDirty")).toBeTruthy();
+    expect(screen.getByText("projects.worktreeEnvConfigured")).toBeTruthy();
+    expect(screen.getByText("test")).toBeTruthy();
 
     fireEvent.click(screen.getByText("projects.worktreeHandoff"));
     await waitFor(() =>

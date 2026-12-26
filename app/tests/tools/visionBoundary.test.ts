@@ -655,6 +655,39 @@ describe('视觉能力域边界（R49）', () => {
     expect(page).toContain('options?.prompt');
   });
 
+  it('工具结果图片在聊天工具卡可见（事件 + 历史 + UI）', () => {
+    const payloads = read(
+      'packages/service/src/session/types/eventPayloads.ts'
+    );
+    expect(payloads).toContain('images?: ToolResultImage[]');
+    const migrator = read(
+      'packages/service/src/session/storage/MessageToEventMigrator.ts'
+    );
+    expect(migrator).toContain('normalizeToolResultImages');
+    expect(migrator).toContain('toolResultImages');
+    expect(migrator).toContain('images: toolResultImages');
+    const derive = read(
+      'client/src/stores/chat/deriveConversationBlocks.ts'
+    );
+    expect(derive).toContain('normalizeToolResultImages(data.images)');
+    expect(derive).toContain('resultImages');
+    const setMessages = read(
+      'client/src/stores/chat/chat-message-set-messages.ts'
+    );
+    expect(setMessages).toContain('metadata');
+    expect(setMessages).toContain('toolResultImages');
+    const group = read('client/src/components/ChatArea/ToolCallGroup.tsx');
+    expect(group).toContain('resultImages');
+    expect(group).toContain('chat.resultImages');
+    expect(group).toContain('readFileToPreview(image.path)');
+    expect(read('packages/tool-workspace/src/tool-workspace/FileReadTool/FileReadTool.ts')).toContain(
+      'images are returned as image blocks'
+    );
+    expect(read('app/src/context/promptSections/builtinSections.ts')).toContain(
+      '查看本地图片用'
+    );
+  });
+
   it('视频/批量分析配置会记忆上次选项', () => {
     const video = read(
       'client/src/components/views/media/VideoAnalysisDialog.tsx'

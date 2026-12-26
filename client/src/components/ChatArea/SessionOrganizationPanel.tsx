@@ -96,6 +96,7 @@ function summarizeAttachmentPayload(payload: Record<string, unknown>): string {
   try {
     return JSON.stringify(payload).slice(0, 120);
   } catch {
+    // @ignore-catch — 仅用于附件摘要降级展示，失败返回空摘要
     return "";
   }
 }
@@ -304,6 +305,7 @@ export default function SessionOrganizationPanel({
       }
       payload = parsed as Record<string, unknown>;
     } catch {
+      // @ignore-catch — JSON 解析失败已转为可见表单错误提示
       setAttachmentFormError("payload 不是合法 JSON");
       return;
     }

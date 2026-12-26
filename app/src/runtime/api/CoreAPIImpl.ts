@@ -1393,6 +1393,26 @@ export class CoreAPIImpl implements CoreAPI {
     return this.sessionAgentOps.deleteSession(sessionId);
   }
 
+  async listSessionTrash(): Promise<
+    Array<{
+      trashId: string;
+      sessionId: string;
+      deletedAt: number;
+      title?: string;
+      messageCount?: number;
+    }>
+  > {
+    return this.sessionAgentOps.listSessionTrash();
+  }
+
+  async restoreSessionFromTrash(sessionId: string): Promise<{
+    ok: boolean;
+    sessionId: string;
+    reason?: 'not_found' | 'already_exists' | 'invalid';
+  }> {
+    return this.sessionAgentOps.restoreSessionFromTrash(sessionId);
+  }
+
   async clearAllSessions(moduleType?: string): Promise<void> {
     return this.sessionAgentOps.clearAllSessions(moduleType);
   }

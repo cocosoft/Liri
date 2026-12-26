@@ -70,6 +70,22 @@ export interface Transaction {
 /**
  * 消息查询选项
  */
+/** 2026-12-26（Phase 35）：会话回收站条目（软删除目录） */
+export interface TrashSessionEntry {
+  trashId: string;
+  sessionId: string;
+  deletedAt: number;
+  title?: string;
+  messageCount?: number;
+}
+
+/** 2026-12-26（Phase 35）：回收站恢复结果 */
+export interface RestoreTrashResult {
+  ok: boolean;
+  sessionId: string;
+  reason?: 'not_found' | 'already_exists' | 'invalid';
+}
+
 export interface UnifiedMessageQueryOptions {
   limit?: number;
   offset?: number;
@@ -100,6 +116,10 @@ export interface UnifiedSessionStorage {
    */
   touchSession(sessionId: string): Promise<boolean>;
   deleteSession(sessionId: string): Promise<void>;
+  /** 2026-12-26（Phase 35）：列出软删除回收站条目（可选能力，内存存储可缺省） */
+  listTrashSessions?(): Promise<TrashSessionEntry[]>;
+  /** 2026-12-26（Phase 35）：按 sessionId 恢复最新软删除条目 */
+  restoreTrashSession?(sessionId: string): Promise<RestoreTrashResult>;
   listSessions(filter?: SessionFilter): Promise<UnifiedSession[]>;
   searchSessions(query: string): Promise<UnifiedSession[]>;
 

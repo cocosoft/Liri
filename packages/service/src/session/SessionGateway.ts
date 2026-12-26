@@ -840,6 +840,35 @@ export class SessionGateway {
   /**
    * 删除会话
    */
+  /** 2026-12-26（Phase 35）：列出会话回收站条目 */
+  async listTrashSessions(): Promise<
+    import('./storage/UnifiedStorage.js').TrashSessionEntry[]
+  > {
+    const store = await this.store();
+    return store.listTrashSessions ? await store.listTrashSessions() : [];
+  }
+
+  /** 2026-12-26（Phase 35）：从回收站恢复最近删除的会话 */
+  async restoreTrashSession(
+    sessionId: string
+  ): Promise<import('./storage/UnifiedStorage.js').RestoreTrashResult> {
+    const store = await this.store();
+    if (!store.restoreTrashSession) {
+      return { ok: false, sessionId, reason: 'not_found' };
+    }
+    const result = await store.restoreTrashSession(sessionId);
+    if (result.ok) {
+      this.sessionStore?.invalidate(sessionId);
+      this.eventBus?.emit(
+        createSessionLifecycleEvent('session:created', sessionId, {
+          sessionKey: sessionId,
+          metadata: { restoredFromTrash: true },
+        })
+      );
+    }
+    return result;
+  }
+
   async deleteSession(sessionId: string): Promise<void> {
     const startedAt = Date.now();
     logger.debug("deleteSession:入口，新链存储", { sessionId });

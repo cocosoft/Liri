@@ -750,11 +750,9 @@ export class VoiceInputTool implements Tool {
     }
     const message =
       '唤醒音频源尚未接入，暂不可启动监听（后续版本接入持续 PCM 后启用）';
-    return this.failResult(
-      message,
-      '启动唤醒词监听失败：音频源尚未接入',
-      { listening: false }
-    );
+    return this.failResult(message, '启动唤醒词监听失败：音频源尚未接入', {
+      listening: false,
+    });
   }
 
   /** G14：停止唤醒词监听 */

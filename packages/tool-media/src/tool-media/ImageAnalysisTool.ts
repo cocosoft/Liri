@@ -1791,11 +1791,17 @@ export class ImageAnalysisTool extends BaseTool {
         return {
           success: false,
           failureKind: 'tool_error',
-          error: failedPages.map((f) => `第 ${f.page} 页：${f.error}`).join('；'),
+          error: failedPages
+            .map((f) => `第 ${f.page} 页：${f.error}`)
+            .join('；'),
         };
       }
 
-      if (requestedPages.length === 1 && pageResults.length === 1 && failedPages.length === 0) {
+      if (
+        requestedPages.length === 1 &&
+        pageResults.length === 1 &&
+        failedPages.length === 0
+      ) {
         const { page: _page, ...singleData } = pageResults[0];
         void _page;
         return {

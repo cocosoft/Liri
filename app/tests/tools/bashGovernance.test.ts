@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
-import { buildBashSpawnEnv } from "@openliri/tool-runtime/bash/BashTool";
+import { BashTool, buildBashSpawnEnv } from "@openliri/tool-runtime/bash/BashTool";
+import { ApprovedCommandRegistry } from "@openliri/infra/permission/ApprovedCommandRegistry";
 import {
   REPLACEMENT_CHAR,
   composeShellOutputWithIntegrity,
@@ -42,6 +43,40 @@ describe("Phase 41 bash 专项治理", () => {
     expect(src).toContain("logger.info('bash: policy_auto_skip_ask'");
     // scriptBlock 分支必须读取真实 metadata.reason（probe_script_budget / script_destructive）
     expect(src).toContain("scriptBlock.metadata?.['reason']");
+  });
+
+  it("Bash 描述指向写隔离受管 temp，不再误导 %TEMP%", () => {
+    const reg = new ApprovedCommandRegistry(60_000, false);
+    try {
+      const desc = new BashTool(reg).description;
+      expect(desc).not.toContain("%TEMP%");
+      expect(desc).toContain("~/.pyapp/temp");
+    } finally {
+      reg.dispose();
+    }
+  });
+
+  it("输出编码告警日志携带源数据歧义字段（Bash / PowerShell 同型）", () => {
+    const bash = readFileSync(
+      new URL(
+        "../../../packages/tool-runtime/src/tool-runtime/bash/BashTool.ts",
+        import.meta.url
+      ),
+      "utf8"
+    );
+    const pwsh = readFileSync(
+      new URL(
+        "../../../packages/tool-runtime/src/tool-runtime/PowerShellTool/PowerShellTool.ts",
+        import.meta.url
+      ),
+      "utf8"
+    );
+    expect(bash).toContain(
+      "replacementSourceAmbiguous: integrity.replacementSourceAmbiguous"
+    );
+    expect(pwsh).toContain(
+      "replacementSourceAmbiguous: integrity.replacementSourceAmbiguous"
+    );
   });
 
   it("输出完整性提示区分解码损坏与源数据本身含 U+FFFD", () => {

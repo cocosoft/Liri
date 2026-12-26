@@ -10,6 +10,11 @@ import FullAnalysisResult from "./FullAnalysisResult";
 import VisionAnalysisResult from "./VisionAnalysisResult";
 import OcrResult from "./OcrResult";
 import ObjectDetectionResult from "./ObjectDetectionResult";
+import SimilarityResult from "./SimilarityResult";
+import SegmentResult from "./SegmentResult";
+import DepthResult from "./DepthResult";
+import DiagnosticsResult from "./DiagnosticsResult";
+import PdfPagesResult from "./PdfPagesResult";
 
 interface Props {
   data: Record<string, unknown>;
@@ -29,6 +34,32 @@ export default function AnalysisResultCard({ data }: Props) {
     (data.comparison as Record<string, unknown> | undefined) ?? data;
 
   // 根据 data 的结构判断分析类型
+  if (data.diagnostics !== undefined) {
+    return <DiagnosticsResult data={data} />;
+  }
+  if (Array.isArray(data.pdfPages)) {
+    return <PdfPagesResult data={data} />;
+  }
+  if (
+    data.similarity !== undefined ||
+    data.allScores !== undefined ||
+    data.mode !== undefined
+  ) {
+    return <SimilarityResult data={data} />;
+  }
+  if (
+    data.masks !== undefined ||
+    (Array.isArray(data.scores) && data.scores.length > 0)
+  ) {
+    return <SegmentResult data={data} />;
+  }
+  if (
+    data.depth_image !== undefined ||
+    data.min_depth !== undefined ||
+    data.max_depth !== undefined
+  ) {
+    return <DepthResult data={data} />;
+  }
   if (data.text !== undefined || data.blocks !== undefined) {
     return <OcrResult data={data} />;
   }
@@ -74,7 +105,7 @@ export default function AnalysisResultCard({ data }: Props) {
 
   // 兜底
   return (
-    <pre className="m-0 whitespace-pre-wrap break-words text-[10px] text-gray-800 dark:text-[#a9b1d6] font-mono bg-gray-100 dark:bg-black/15 p-1 rounded max-h-[200px] overflow-y-auto">
+    <pre className="m-0 whitespace-pre-wrap break-words text-[10px] text-gray-800 dark:text-[var(--color-text-primary)] font-mono bg-gray-100 dark:bg-black/15 p-1 rounded max-h-[200px] overflow-y-auto">
       {JSON.stringify(data, null, 2)}
     </pre>
   );

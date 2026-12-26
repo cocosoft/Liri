@@ -7,14 +7,15 @@
  * - Linux: espeak / festival
  */
 
-import { spawn, execSync } from 'child_process';
+import { execSync } from 'child_process';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { randomUUID } from 'crypto';
-import { unlinkSync, writeFileSync } from 'fs';
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'fs';
 import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { getPlatform } from '@openliri/infra/utils/platform';
+import { getSpawnImpl } from '@openliri/infra/utils/spawnPort';
 import type {
   TTSProvider,
   TTSVoice,
@@ -125,6 +126,10 @@ export class CommandTTSProvider implements TTSProvider {
     return detectCommandBackend() !== 'none';
   }
 
+  isAvailable(): boolean {
+    return CommandTTSProvider.isAvailable();
+  }
+
   /**
    * 获取支持的语音列表
    */
@@ -136,6 +141,9 @@ export class CommandTTSProvider implements TTSProvider {
    * 合成语音（播放到扬声器）
    */
   async speak(options: TTSSpeakOptions): Promise<TTSSpeakResult> {
+    if (options.signal?.aborted) {
+      return { success: false, error: 'TTS 合成已取消' };
+    }
     const backend = detectCommandBackend();
 
     if (backend === 'none') {
@@ -153,13 +161,21 @@ export class CommandTTSProvider implements TTSProvider {
         attributes: { backend, textLength: options.text.length },
       },
       async () => {
+        const tempFile = join(
+          tmpdir(),
+          `liri-tts-speak-${randomUUID()}.wav`
+        );
         try {
-          await this.playText(
+          // 统一契约：合成到临时 WAV，返回 audioData 交由统一播放器播放
+          await this.saveToFile(
             backend,
             options.text,
+            tempFile,
             options.voice,
-            options.speed
+            options.speed,
+            options.signal
           );
+          const audioData = readFileSync(tempFile);
 
           const durationEstimate = this.estimateDuration(
             options.text,
@@ -169,6 +185,8 @@ export class CommandTTSProvider implements TTSProvider {
           return {
             success: true,
             audioDurationSec: durationEstimate,
+            audioData,
+            audioFormat: 'wav',
             voice: {
               id: 'default',
               name: '默认语音',
@@ -188,6 +206,12 @@ export class CommandTTSProvider implements TTSProvider {
             success: false,
             error: `TTS 播放失败: ${errorMsg}`,
           };
+        } finally {
+          try {
+            if (existsSync(tempFile)) unlinkSync(tempFile);
+          } catch {
+            // ignore cleanup error
+          }
         }
       }
     )();
@@ -199,6 +223,9 @@ export class CommandTTSProvider implements TTSProvider {
   async save(
     options: TTSSpeakOptions & { filename: string }
   ): Promise<TTSSpeakResult> {
+    if (options.signal?.aborted) {
+      return { success: false, error: 'TTS 合成已取消' };
+    }
     const backend = detectCommandBackend();
 
     if (backend === 'none') {
@@ -214,7 +241,8 @@ export class CommandTTSProvider implements TTSProvider {
         options.text,
         options.filename,
         options.voice,
-        options.speed
+        options.speed,
+        options.signal
       );
 
       const durationEstimate = this.estimateDuration(
@@ -242,122 +270,6 @@ export class CommandTTSProvider implements TTSProvider {
   }
 
   /**
-   * 播放文本语音
-   */
-  private playText(
-    backend: CommandBackend,
-    text: string,
-    voice?: string,
-    speed?: number
-  ): Promise<void> {
-    return new Promise((resolve, reject) => {
-      switch (backend) {
-        case 'powershell':
-          this.playWithPowerShell(text, resolve, reject, voice, speed);
-          break;
-
-        case 'say': {
-          const args = [text];
-          if (voice) {
-            args.unshift('-v', voice);
-          }
-          if (speed && speed !== 1.0) {
-            args.unshift('-r', String(Math.round(speed * 100)));
-          }
-          const proc = spawn('say', args);
-          proc.on('close', (code) => {
-            if (code === 0) resolve();
-            else reject(new Error(`say 命令退出码: ${code}`));
-          });
-          proc.on('error', reject);
-          break;
-        }
-
-        case 'espeak': {
-          const args = [text];
-          if (voice && voice !== 'default') {
-            args.unshift('-v', voice);
-          }
-          if (speed) {
-            args.unshift('-s', String(Math.round(speed * 175)));
-          }
-          const proc = spawn('espeak', args);
-          proc.on('close', (code) => {
-            if (code === 0) resolve();
-            else reject(new Error(`espeak 命令退出码: ${code}`));
-          });
-          proc.on('error', reject);
-          break;
-        }
-
-        case 'festival': {
-          const escaped = text.replace(/'/g, "'\\''");
-          const proc = spawn('sh', [
-            '-c',
-            `echo '${escaped}' | festival --tts`,
-          ]);
-          proc.on('close', (code) => {
-            if (code === 0) resolve();
-            else reject(new Error(`festival 命令退出码: ${code}`));
-          });
-          proc.on('error', reject);
-          break;
-        }
-
-        default:
-          reject(new Error(`不支持的 TTS 后端: ${backend}`));
-      }
-    });
-  }
-
-  /**
-   * 使用 PowerShell SAPI 播放语音
-   */
-  private playWithPowerShell(
-    text: string,
-    resolve: () => void,
-    reject: (error: Error) => void,
-    voice?: string,
-    speed?: number
-  ): void {
-    const escapedText = text
-      .replace(/\\/g, '\\\\')
-      .replace(/"/g, '\\"')
-      .replace(/\n/g, ' ');
-
-    let psScript = `
-$speaker = New-Object -ComObject SAPI.SpVoice;
-$speaker.Volume = 100;
-`;
-
-    if (voice && voice !== 'default') {
-      const voiceName = voice.replace(/'/g, "''");
-      psScript += `
-$voices = $speaker.GetVoices();
-$targetVoice = $voices | Where-Object { $_.GetDescription() -like '*${voiceName}*' };
-if ($targetVoice) { $speaker.Voice = $targetVoice; }
-`;
-    }
-
-    if (speed && speed !== 1.0) {
-      psScript += `$speaker.Rate = ${Math.round((speed - 1) * 10)};\n`;
-    }
-
-    psScript += `$speaker.Speak("${escapedText}");\n`;
-
-    const proc = spawn('powershell', ['-NoProfile', '-Command', psScript], {
-      stdio: 'ignore',
-    });
-
-    proc.on('close', (code) => {
-      if (code === 0) resolve();
-      else reject(new Error(`PowerShell TTS 退出码: ${code}`));
-    });
-
-    proc.on('error', reject);
-  }
-
-  /**
    * 保存语音到文件
    */
   private saveToFile(
@@ -365,9 +277,11 @@ if ($targetVoice) { $speaker.Voice = $targetVoice; }
     text: string,
     filename: string,
     voice?: string,
-    speed?: number
+    speed?: number,
+    signal?: AbortSignal
   ): Promise<void> {
     return new Promise((resolve, reject) => {
+      const spawnOptions = signal ? { signal } : undefined;
       switch (backend) {
         case 'powershell':
           this.saveWithPowerShell(
@@ -376,7 +290,8 @@ if ($targetVoice) { $speaker.Voice = $targetVoice; }
             resolve,
             reject,
             voice,
-            speed
+            speed,
+            signal
           );
           break;
 
@@ -385,7 +300,7 @@ if ($targetVoice) { $speaker.Voice = $targetVoice; }
           if (voice) args.push('-v', voice);
           if (speed && speed !== 1.0)
             args.push('-r', String(Math.round(speed * 100)));
-          const proc = spawn('say', args);
+          const proc = getSpawnImpl()('say', args, spawnOptions);
           proc.on('close', (code) => {
             if (code === 0) resolve();
             else reject(new Error(`say 保存退出码: ${code}`));
@@ -398,7 +313,7 @@ if ($targetVoice) { $speaker.Voice = $targetVoice; }
           const args = ['-w', filename, text];
           if (voice && voice !== 'default') args.unshift('-v', voice);
           if (speed) args.unshift('-s', String(Math.round(speed * 175)));
-          const proc = spawn('espeak', args);
+          const proc = getSpawnImpl()('espeak', args, spawnOptions);
           proc.on('close', (code) => {
             if (code === 0) resolve();
             else reject(new Error(`espeak 保存退出码: ${code}`));
@@ -412,7 +327,7 @@ if ($targetVoice) { $speaker.Voice = $targetVoice; }
           const festivalScript = `(tts_text "${escaped}" nil '${filename}')`;
           const tmpFile = join(tmpdir(), `festival-${randomUUID()}.scm`);
           writeFileSync(tmpFile, festivalScript);
-          const proc = spawn('festival', ['-b', tmpFile]);
+          const proc = getSpawnImpl()('festival', ['-b', tmpFile], spawnOptions);
           proc.on('close', (code) => {
             try {
               unlinkSync(tmpFile);
@@ -448,46 +363,73 @@ if ($targetVoice) { $speaker.Voice = $targetVoice; }
     resolve: () => void,
     reject: (error: Error) => void,
     voice?: string,
-    speed?: number
+    speed?: number,
+    signal?: AbortSignal
   ): void {
-    const escapedText = text
-      .replace(/\\/g, '\\\\')
-      .replace(/"/g, '\\"')
-      .replace(/\n/g, ' ');
-    const absFilename = filename.replace(/\\/g, '\\\\');
-
-    let psScript = `
-Add-Type -AssemblyName System.Speech;
-$synth = New-Object System.Speech.Synthesis.SpeechSynthesizer;
-$synth.Volume = 100;
-`;
-
-    if (voice && voice !== 'default') {
-      const voiceName = voice.replace(/'/g, "''");
-      psScript += `
-$voice = $synth.GetInstalledVoices() | Where-Object { $_.VoiceInfo.Name -like '*${voiceName}*' };
-if ($voice) { $synth.SelectVoice($voice.VoiceInfo.Name); }
-`;
+    const textFile = join(tmpdir(), `liri-tts-save-${randomUUID()}.txt`);
+    try {
+      writeFileSync(textFile, text, 'utf8');
+      const psScript = [
+        'Add-Type -AssemblyName System.Speech;',
+        '$ErrorActionPreference = "Stop";',
+        '$text = [IO.File]::ReadAllText($env:LIRI_TTS_TEXT_FILE, [Text.Encoding]::UTF8);',
+        '$synth = New-Object System.Speech.Synthesis.SpeechSynthesizer;',
+        '$synth.Volume = 100;',
+        'if ($env:LIRI_TTS_VOICE_B64) {',
+        '  $voiceName = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($env:LIRI_TTS_VOICE_B64));',
+        '  $target = $synth.GetInstalledVoices() | Where-Object { $_.VoiceInfo.Name -like ("*" + $voiceName + "*") } | Select-Object -First 1;',
+        '  if ($target) { $synth.SelectVoice($target.VoiceInfo.Name); }',
+        '}',
+        'if ($env:LIRI_TTS_RATE) { $synth.Rate = [int]$env:LIRI_TTS_RATE; }',
+        '$synth.SetOutputToWaveFile($env:LIRI_TTS_OUTPUT_FILE);',
+        '$synth.Speak($text);',
+        '$synth.Dispose();',
+      ].join('\n');
+      const proc = getSpawnImpl()(
+        'powershell',
+        ['-NoProfile', '-NonInteractive', '-Command', psScript],
+        {
+          stdio: 'ignore',
+          env: {
+            ...process.env,
+            LIRI_TTS_TEXT_FILE: textFile,
+            LIRI_TTS_OUTPUT_FILE: filename,
+            LIRI_TTS_VOICE_B64:
+              voice && voice !== 'default'
+                ? Buffer.from(voice, 'utf8').toString('base64')
+                : '',
+            LIRI_TTS_RATE:
+              speed && speed !== 1.0
+                ? String(Math.round((speed - 1) * 10))
+                : '',
+          },
+          ...(signal ? { signal } : {}),
+        }
+      );
+      const cleanup = (): void => {
+        try {
+          unlinkSync(textFile);
+        } catch {
+          // ignore cleanup error
+        }
+      };
+      proc.on('close', (code) => {
+        cleanup();
+        if (code === 0) resolve();
+        else reject(new Error(`PowerShell TTS 保存退出码: ${code}`));
+      });
+      proc.on('error', (error) => {
+        cleanup();
+        reject(error);
+      });
+    } catch (error) {
+      try {
+        unlinkSync(textFile);
+      } catch {
+        // ignore cleanup error
+      }
+      reject(error instanceof Error ? error : new Error(String(error)));
     }
-
-    if (speed && speed !== 1.0) {
-      psScript += `$synth.Rate = ${Math.round((speed - 1) * 10)};\n`;
-    }
-
-    psScript += `$synth.SetOutputToWaveFile("${absFilename}");\n`;
-    psScript += `$synth.Speak("${escapedText}");\n`;
-    psScript += `$synth.Dispose();\n`;
-
-    const proc = spawn('powershell', ['-NoProfile', '-Command', psScript], {
-      stdio: 'ignore',
-    });
-
-    proc.on('close', (code) => {
-      if (code === 0) resolve();
-      else reject(new Error(`PowerShell TTS 保存退出码: ${code}`));
-    });
-
-    proc.on('error', reject);
   }
 
   /**

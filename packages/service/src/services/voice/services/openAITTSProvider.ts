@@ -5,7 +5,19 @@
  */
 
 import { request as httpRequest, RequestOptions } from 'http';
-import { request as httpsRequest } from 'https';
+import { request as httpsRequest, type RequestOptions as HttpsRequestOptions } from 'https';
+
+type HttpsRequestFn = typeof httpsRequest;
+let requestImpl: HttpsRequestFn = httpsRequest;
+
+/** 测试注入请求实现（DI 端口，避免模块 mock 泄漏） */
+export function setOpenAIRequestImpl(fn: HttpsRequestFn): void {
+  requestImpl = fn;
+}
+
+export function resetOpenAIRequestImpl(): void {
+  requestImpl = httpsRequest;
+}
 import { createWriteStream, unlinkSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -47,6 +59,8 @@ export interface OpenAITTSConfig {
   model?: OpenAITTSModel;
   format?: OpenAIResponseFormat;
   baseUrl?: string;
+  /** 单次请求超时（毫秒），默认 30000 */
+  timeoutMs?: number;
 }
 
 /**
@@ -58,12 +72,13 @@ export class OpenAITTSProvider implements TTSProvider {
   readonly supportedFormats = ['mp3', 'opus', 'aac', 'flac', 'wav', 'pcm'];
 
   private config: OpenAITTSConfig;
-  private abortController: AbortController | null = null;
+  private activeControllers = new Set<AbortController>();
 
   constructor(config: OpenAITTSConfig) {
     this.config = {
       model: 'tts-1',
       format: 'mp3',
+      timeoutMs: 30_000,
       ...config,
     };
   }
@@ -92,6 +107,9 @@ export class OpenAITTSProvider implements TTSProvider {
     if (!options.text) {
       return { success: false, error: '合成文本不能为空' };
     }
+    if (options.signal?.aborted) {
+      return { success: false, error: 'TTS 合成已被用户取消' };
+    }
 
     const format = options.format ?? this.config.format;
 
@@ -111,7 +129,7 @@ export class OpenAITTSProvider implements TTSProvider {
       },
       async () => {
         try {
-          const audioBuffer = await this.makeRequest(body);
+          const audioBuffer = await this.makeRequest(body, options.signal);
 
           const durationEstimate = this.estimateDuration(
             options.text,
@@ -156,6 +174,9 @@ export class OpenAITTSProvider implements TTSProvider {
   ): Promise<TTSSpeakResult> {
     const voiceId = options.voice || 'alloy';
     const voice = OPENAI_VOICES.find((v) => v.id === voiceId);
+    if (options.signal?.aborted) {
+      return { success: false, error: 'TTS 合成已被用户取消' };
+    }
 
     const format = options.format ?? this.config.format;
 
@@ -168,7 +189,7 @@ export class OpenAITTSProvider implements TTSProvider {
     };
 
     try {
-      const audioBuffer = await this.makeRequest(body);
+      const audioBuffer = await this.makeRequest(body, options.signal);
 
       const fs = await import('fs');
       fs.writeFileSync(options.filename, audioBuffer);
@@ -208,21 +229,36 @@ export class OpenAITTSProvider implements TTSProvider {
    * 停止合成
    */
   stop(): void {
-    if (this.abortController) {
-      this.abortController.abort();
-      this.abortController = null;
+    for (const controller of this.activeControllers) {
+      controller.abort();
     }
+    this.activeControllers.clear();
   }
 
   /**
    * 发起 HTTPS 请求到 OpenAI TTS API
    */
-  private makeRequest(body: Record<string, unknown>): Promise<Buffer> {
+  private makeRequest(
+    body: Record<string, unknown>,
+    externalSignal?: AbortSignal
+  ): Promise<Buffer> {
     return new Promise((resolve, reject) => {
-      this.abortController = new AbortController();
+      const controller = new AbortController();
+      this.activeControllers.add(controller);
+
+      const onExternalAbort = (): void => controller.abort();
+      if (externalSignal) {
+        if (externalSignal.aborted) controller.abort();
+        else externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+      }
+
+      const cleanup = (): void => {
+        this.activeControllers.delete(controller);
+        externalSignal?.removeEventListener('abort', onExternalAbort);
+      };
 
       const bodyStr = JSON.stringify(body);
-      const options: RequestOptions = {
+      const options: HttpsRequestOptions = {
         hostname: this.config.baseUrl || OPENAI_TTS_ENDPOINT,
         path: OPENAI_TTS_PATH,
         method: 'POST',
@@ -231,10 +267,11 @@ export class OpenAITTSProvider implements TTSProvider {
           'Content-Type': 'application/json',
           'Content-Length': Buffer.byteLength(bodyStr),
         },
-        signal: this.abortController.signal,
+        signal: controller.signal,
+        timeout: this.config.timeoutMs,
       };
 
-      const req = httpsRequest(options, (res) => {
+      const req = requestImpl(options, (res) => {
         const chunks: Buffer[] = [];
 
         res.on('data', (chunk: Buffer) => {
@@ -242,6 +279,7 @@ export class OpenAITTSProvider implements TTSProvider {
         });
 
         res.on('end', () => {
+          cleanup();
           const buffer = Buffer.concat(chunks);
 
           if (res.statusCode && res.statusCode >= 200 && res.statusCode < 300) {
@@ -253,8 +291,13 @@ export class OpenAITTSProvider implements TTSProvider {
         });
       });
 
+      req.on('timeout', () => {
+        req.destroy(new Error('OpenAI TTS 请求超时'));
+      });
+
       req.on('error', (error) => {
-        if (error.name === 'AbortError') {
+        cleanup();
+        if (error.name === 'AbortError' || controller.signal.aborted) {
           reject(new Error('请求已取消'));
         } else {
           reject(error);

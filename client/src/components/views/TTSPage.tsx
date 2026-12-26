@@ -6,7 +6,7 @@ import { TTSProviderSection } from "./TTSProviderSection";
 import { VoiceSelector } from "./VoiceSelector";
 import { TTSPersonaManager } from "./TTSPersonaManager";
 import TTSPlayground from "./TTSPlayground";
-import { getBackendBaseUrl } from "../../services/backendUrl";
+import { http as apiHttp } from "../../services/httpClient";
 
 /**
  * TTS 语音管理主页面
@@ -42,12 +42,22 @@ function TTSPage() {
     (async () => {
       try {
         // 从 /v1/tts/providers 获取 TTS Provider 列表（含 supportedFormats）
-        const response = await fetch(`${getBackendBaseUrl()}/v1/tts/providers`);
-        const data: ProviderDetail[] = await response.json();
-        if (Array.isArray(data) && data.length > 0) {
-          setProviderDetails(data);
-          setProviders(data.map((p) => p.name));
+        const res = await apiHttp.get<ProviderDetail[]>("/v1/tts/providers");
+        if (res.ok && Array.isArray(res.data) && res.data.length > 0) {
+          setProviderDetails(res.data);
+          const names = res.data.map((p) => p.name);
+          setProviders(names);
           setHasProviders(true);
+          // 后端未注册默认 edge 时，选中实际存在的第一个 Provider，避免请求未知 Provider
+          if (!names.includes("edge")) {
+            setActiveProvider(names[0]!);
+            // 默认 edge 音色不适用于其他 Provider，清空后由 VoiceSelector 重新选择
+            setActiveVoice("");
+          }
+          const first = res.data.find((p) => p.name === names[0]);
+          if (first && first.supportedFormats.length > 0) {
+            setActiveFormat(first.supportedFormats[0]!);
+          }
         }
       } catch {
         // 后端未就绪，标记无 Provider

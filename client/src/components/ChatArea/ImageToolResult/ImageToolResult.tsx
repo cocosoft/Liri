@@ -12,7 +12,7 @@ import ImageEditResultView from "./ImageEditResult";
 import ImageDisplayResult from "./ImageDisplayResult";
 import VideoDisplayResult from "./VideoDisplayResult";
 import AudioPlayResult from "./AudioPlayResult";
-import AnalysisResultCard from "./analysis/AnalysisResultCard";
+import VisionResultCard from "../../vision/VisionResultCard";
 
 interface Props {
   toolCall: ToolCall;
@@ -102,7 +102,15 @@ export default function ImageToolResult({ toolCall }: Props) {
     case "audio_play":
       return <AudioPlayResult data={data as Record<string, unknown>} />;
     case "image_analysis":
-      return <AnalysisResultCard data={data as Record<string, unknown>} />;
+    case "video_analysis":
+    case "browser_vision":
+    case "computer_use":
+      return (
+        <VisionResultCard
+          data={data as Record<string, unknown>}
+          toolName={toolCall.name}
+        />
+      );
     case "canvas":
       return <CanvasResultView data={data as Record<string, unknown>} />;
     case "image":

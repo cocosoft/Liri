@@ -324,7 +324,10 @@ describe('messagesHaveApprovalSurface（读时审批查询降载判据）', () =
     ).toBe(true);
     expect(
       messagesHaveApprovalSurface([
-        { role: 'assistant', metadata: { terminationReason: 'awaiting_approval' } },
+        {
+          role: 'assistant',
+          metadata: { terminationReason: 'awaiting_approval' },
+        },
       ])
     ).toBe(true);
   });

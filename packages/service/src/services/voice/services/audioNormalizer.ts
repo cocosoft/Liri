@@ -12,6 +12,7 @@ import { getSpawnImpl } from '@openliri/infra/utils/spawnPort';
 
 import { getLogger } from '@openliri/infra/monitoring';
 import { isFFmpegAvailable } from './audioFormatConverter.js';
+import { WAV_HEADER_SIZE } from './audioUtils';
 
 const logger = getLogger('services:voice:services:audioNormalizer');
 
@@ -101,12 +102,58 @@ export interface NormalizedAudio {
   converted: boolean;
 }
 
+/** 将 PCM16 裸数据包装为 WAV（默认 16kHz mono） */
+export function encodePcm16Wav(
+  pcm: Buffer,
+  sampleRate: number = 16000,
+  channels: number = 1
+): Buffer {
+  const header = Buffer.alloc(WAV_HEADER_SIZE);
+  header.write('RIFF', 0, 'ascii');
+  header.writeUInt32LE(36 + pcm.length, 4);
+  header.write('WAVE', 8, 'ascii');
+  header.write('fmt ', 12, 'ascii');
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(channels, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(sampleRate * channels * 2, 28);
+  header.writeUInt16LE(channels * 2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write('data', 36, 'ascii');
+  header.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([header, pcm]);
+}
+
+/**
+ * Provider 需要 WAV 时统一转换：
+ * - WAV 原样透传；
+ * - 裸 PCM（未知容器/已转码 PCM16 16k mono）包装为 WAV；
+ * - 未转码的 webm/ogg/mp4 显式抛错，禁止把压缩字节伪装成 WAV。
+ */
+export function ensureWavContainer(audioData: Buffer): Buffer {
+  const container = detectAudioContainer(audioData);
+  if (container === 'wav') return audioData;
+  if (container === 'webm' || container === 'ogg' || container === 'mp4') {
+    throw new Error(
+      `音频容器 ${container} 尚未转码为 PCM/WAV，无法按 WAV 传给 Provider`
+    );
+  }
+  return encodePcm16Wav(audioData);
+}
+
 /** ffmpeg 管道转换参数 */
 export interface FfmpegPipeOptions {
   outputFormat: string;
   sampleRate: number;
   channels: number;
+  /** 超时（毫秒），默认 30s */
+  timeoutMs?: number;
 }
+
+const FFMPEG_PIPE_DEFAULT_TIMEOUT_MS = 30_000;
+/** 写入 ffmpeg stdin 的分块大小，避免大音频一次性写入触发背压堆积 */
+const FFMPEG_PIPE_CHUNK_BYTES = 64 * 1024;
 
 /**
  * ffmpeg 管道转码（参数数组避免注入，Buffer in / Buffer out）
@@ -117,6 +164,7 @@ export function ffmpegPipeConvert(
   opts: FfmpegPipeOptions
 ): Promise<Buffer> {
   return new Promise((resolve, reject) => {
+    const timeoutMs = opts.timeoutMs ?? FFMPEG_PIPE_DEFAULT_TIMEOUT_MS;
     const proc = getSpawnImpl()('ffmpeg', [
       '-i',
       'pipe:0',
@@ -128,20 +176,69 @@ export function ffmpegPipeConvert(
       String(opts.channels),
       'pipe:1',
     ]);
+    let settled = false;
+    const finish = (fn: () => void): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      fn();
+    };
+    const timer = setTimeout(() => {
+      try {
+        proc.kill('SIGKILL');
+      } catch {
+        // @ignore-catch — 进程可能已退出
+      }
+      finish(() =>
+        reject(new Error(`ffmpeg 转码超时（${timeoutMs}ms）`))
+      );
+    }, timeoutMs);
+
     const chunks: Buffer[] = [];
     proc.stdout.on('data', (chunk: Buffer) => chunks.push(chunk));
     // stderr 静默消费，错误以退出码判断
     proc.stderr.on('data', () => {});
-    proc.on('error', reject);
-    proc.on('close', (code) => {
-      if (code === 0) {
-        resolve(Buffer.concat(chunks));
-      } else {
-        reject(new Error(`ffmpeg 转码失败，退出码 ${code}`));
-      }
+    proc.on('error', (err: Error) => finish(() => reject(err)));
+    proc.on('close', (code: number | null) => {
+      finish(() => {
+        if (code === 0) {
+          resolve(Buffer.concat(chunks));
+        } else {
+          reject(new Error(`ffmpeg 转码失败，退出码 ${code}`));
+        }
+      });
     });
-    proc.stdin.write(input);
-    proc.stdin.end();
+    try {
+      let offset = 0;
+      const writeNext = (): void => {
+        if (settled) return;
+        while (offset < input.length) {
+          const chunk =
+            offset === 0 && input.length <= FFMPEG_PIPE_CHUNK_BYTES
+              ? input
+              : input.subarray(
+                  offset,
+                  offset + FFMPEG_PIPE_CHUNK_BYTES
+                );
+          offset += chunk.length;
+          const ok = proc.stdin.write(chunk);
+          if (ok === false && typeof proc.stdin.once === 'function') {
+            proc.stdin.once('drain', writeNext);
+            return;
+          }
+        }
+        proc.stdin.end();
+      };
+      if (input.length === 0) {
+        proc.stdin.end();
+      } else {
+        writeNext();
+      }
+    } catch (err) {
+      finish(() =>
+        reject(err instanceof Error ? err : new Error(String(err)))
+      );
+    }
   });
 }
 

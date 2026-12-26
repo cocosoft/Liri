@@ -19,7 +19,9 @@
  * ```
  */
 
-import { spawn, execSync } from 'child_process';
+import { execSync } from 'child_process';
+import type { ChildProcess } from 'child_process';
+import { getSpawnImpl } from '@openliri/infra/utils/spawnPort';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
 import { randomUUID } from 'crypto';
@@ -189,56 +191,6 @@ export function resetPiperCache(): void {
 }
 
 /**
- * 获取系统播放命令
- */
-function getPlayCommand(): string {
-  const platform = process.platform;
-  if (platform === 'win32') {
-    return 'start';
-  }
-  if (platform === 'darwin') {
-    return 'afplay';
-  }
-  return 'aplay';
-}
-
-/**
- * 使用系统命令播放 WAV 文件
- */
-function playWavFile(filePath: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const platform = process.platform;
-    let cmd: string;
-    let args: string[];
-
-    if (platform === 'win32') {
-      // Windows 使用 PowerShell SoundPlayer 播放 WAV
-      cmd = 'powershell';
-      args = [
-        '-c',
-        `(New-Object Media.SoundPlayer '${filePath.replace(/'/g, "''")}').PlaySync()`,
-      ];
-    } else if (platform === 'darwin') {
-      cmd = 'afplay';
-      args = [filePath];
-    } else {
-      cmd = 'aplay';
-      args = [filePath];
-    }
-
-    const proc = spawn(cmd, args, { stdio: 'ignore' });
-    proc.on('close', (code) => {
-      if (code === 0) {
-        resolve();
-      } else {
-        reject(new Error(`播放命令退出码: ${code}`));
-      }
-    });
-    proc.on('error', reject);
-  });
-}
-
-/**
  * Piper 本地离线 TTS 提供者
  *
  * 使用本地 PiperTTS 引擎合成语音，无需网络连接。
@@ -322,6 +274,10 @@ export class PiperTTSProvider implements TTSProvider {
     return isPiperAvailable(binaryPath);
   }
 
+  isAvailable(): boolean {
+    return PiperTTSProvider.isAvailable(this.config.binaryPath);
+  }
+
   /**
    * 获取可用模型目录路径
    */
@@ -351,6 +307,9 @@ export class PiperTTSProvider implements TTSProvider {
    * 合成语音
    */
   async speak(options: TTSSpeakOptions): Promise<TTSSpeakResult> {
+    if (options.signal?.aborted) {
+      return { success: false, error: 'Piper TTS 合成已取消' };
+    }
     if (!PiperTTSProvider.isAvailable(this.config.binaryPath)) {
       return {
         success: false,
@@ -382,16 +341,21 @@ export class PiperTTSProvider implements TTSProvider {
       },
       async () => {
         try {
-          await this.runPiper(options.text, modelFile, tempFile, options.speed);
-
-          await playWavFile(tempFile);
+          await this.runPiper(
+            options.text,
+            modelFile,
+            tempFile,
+            options.speed,
+            options.signal
+          );
+          const audioData = readFileSync(tempFile);
 
           const durationEstimate = this.estimateDuration(
             options.text,
             options.speed
           );
 
-          logger.info('Piper TTS 播放成功', {
+          logger.info('Piper TTS 合成成功', {
             voice: voiceId,
             textLength: options.text.length,
             durationEstimate,
@@ -400,6 +364,8 @@ export class PiperTTSProvider implements TTSProvider {
           return {
             success: true,
             audioDurationSec: durationEstimate,
+            audioData,
+            audioFormat: 'wav',
             voice,
           };
         } catch (error) {
@@ -500,6 +466,9 @@ export class PiperTTSProvider implements TTSProvider {
   async save(
     options: TTSSpeakOptions & { filename: string }
   ): Promise<TTSSpeakResult> {
+    if (options.signal?.aborted) {
+      return { success: false, error: 'Piper TTS 合成已取消' };
+    }
     if (!PiperTTSProvider.isAvailable(this.config.binaryPath)) {
       return {
         success: false,
@@ -523,7 +492,8 @@ export class PiperTTSProvider implements TTSProvider {
         options.text,
         modelFile,
         options.filename,
-        options.speed
+        options.speed,
+        options.signal
       );
 
       const durationEstimate = this.estimateDuration(
@@ -620,15 +590,29 @@ export class PiperTTSProvider implements TTSProvider {
     text: string,
     modelFile: string,
     outputFile: string,
-    speed?: number
+    speed?: number,
+    externalSignal?: AbortSignal
   ): Promise<void> {
     return new Promise((resolve, reject) => {
-      this.abortController = new AbortController();
-      const { signal } = this.abortController;
+      if (externalSignal?.aborted) {
+        reject(new Error('Piper TTS 合成已取消'));
+        return;
+      }
+      const controller = new AbortController();
+      this.abortController = controller;
+      const { signal } = controller;
+      const onExternalAbort = (): void => controller.abort();
+      externalSignal?.addEventListener('abort', onExternalAbort, { once: true });
+      const cleanup = (): void => {
+        externalSignal?.removeEventListener('abort', onExternalAbort);
+        if (this.abortController === controller) {
+          this.abortController = null;
+        }
+      };
 
       const lengthScale = speed ? 1.0 / speed : 1.0;
 
-      const piper = spawn(
+      const piper = getSpawnImpl()(
         this.config.binaryPath,
         [
           '--model',
@@ -643,7 +627,7 @@ export class PiperTTSProvider implements TTSProvider {
           signal,
           timeout: this.config.timeoutMs,
         }
-      );
+      ) as unknown as ChildProcess;
 
       const stderrChunks: Buffer[] = [];
       piper.stderr!.on('data', (chunk: Buffer) => {
@@ -651,6 +635,7 @@ export class PiperTTSProvider implements TTSProvider {
       });
 
       piper.on('error', (err) => {
+        cleanup();
         if (err.name === 'AbortError') {
           reject(new Error('合成已取消'));
         } else {
@@ -659,6 +644,7 @@ export class PiperTTSProvider implements TTSProvider {
       });
 
       piper.on('close', (code) => {
+        cleanup();
         if (code === 0) {
           if (existsSync(outputFile)) {
             resolve();

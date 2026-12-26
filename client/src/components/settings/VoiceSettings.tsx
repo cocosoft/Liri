@@ -115,15 +115,15 @@ function VoiceSettings({ isDark }: VoiceSettingsProps) {
       .then(setSttProviders)
       .catch(() => {
         // 加载失败时使用默认列表
-        setSttProviders(["local", "cloud", "stream"]);
+        setSttProviders(["local", "sensevoice", "cloud", "stream"]);
       });
   }, []);
 
-  /** 加载 TTS 音色列表（聊天自动朗读用，默认 edge） */
+  /** 加载默认 TTS Provider 的音色列表（聊天自动朗读用） */
   useEffect(() => {
     setVoiceLoading(true);
     voiceService
-      .getVoices("edge")
+      .getVoices("")
       .then(setVoices)
       .catch(() => {
         // 音色列表不可用时留空，下拉提供手动输入回退
@@ -180,24 +180,33 @@ function VoiceSettings({ isDark }: VoiceSettingsProps) {
 
         <div>
           <h3
-            className={`text-lg font-medium mb-4 ${isDark ? "text-gray-100" : "text-gray-900"}`}
+            className={`text-lg font-medium mb-2 ${isDark ? "text-gray-100" : "text-gray-900"}`}
           >
             {t("settings.voiceProviderSection")}
           </h3>
+          <p
+            className={`text-xs mb-3 ${isDark ? "text-gray-500" : "text-gray-400"}`}
+          >
+            {t("settings.voiceRealtimeNotAvailable")}
+          </p>
           <div className="grid grid-cols-3 gap-3">
             {(["gemini", "openai", "webapi"] as VoiceProvider[]).map(
               (provider) => (
                 <button
                   key={provider}
+                  type="button"
+                  disabled
+                  aria-disabled="true"
+                  title={t("settings.voiceRealtimeNotAvailable")}
                   onClick={() => setLocalConfig({ ...localConfig, provider })}
-                  className={`p-3 rounded-lg border text-center transition-colors ${
+                  className={`p-3 rounded-lg border text-center transition-colors opacity-60 cursor-not-allowed ${
                     localConfig.provider === provider
                       ? isDark
                         ? "bg-blue-900/30 border-blue-500 text-blue-400"
                         : "bg-blue-50 border-blue-500 text-blue-600"
                       : isDark
-                        ? "bg-gray-800 border-gray-700 text-gray-300 hover:border-gray-600"
-                        : "bg-white border-gray-200 text-gray-700 hover:border-gray-300"
+                        ? "bg-gray-800 border-gray-700 text-gray-300"
+                        : "bg-white border-gray-200 text-gray-700"
                   }`}
                 >
                   <span className="block text-sm font-medium">
@@ -284,6 +293,7 @@ function VoiceSettings({ isDark }: VoiceSettingsProps) {
                 setLocalConfig({
                   ...localConfig,
                   inputLanguage: e.target.value,
+                  sttLanguage: e.target.value,
                 })
               }
               className={`w-full px-3 py-2 rounded-lg border ${
@@ -330,12 +340,13 @@ function VoiceSettings({ isDark }: VoiceSettingsProps) {
 
         <ConfigItem
           label={t("settings.voiceWakeWord")}
-          description={t("settings.voiceWakeWordDesc")}
+          description={`${t("settings.voiceWakeWordDesc")} · ${t("settings.voiceWakeWordNotAvailable")}`}
           isDark={isDark}
         >
           <ToggleConfig
             isDark={isDark}
             checked={wakeWordEnabled}
+            disabled
             onChange={() => toggleWakeWord()}
           />
         </ConfigItem>

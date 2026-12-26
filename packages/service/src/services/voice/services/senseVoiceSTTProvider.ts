@@ -35,10 +35,12 @@ import {
   mkdirSync,
   readFileSync,
 } from 'fs';
+import { writeFile, unlink } from 'fs/promises';
 import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { getPlatform } from '@openliri/infra/utils/platform';
 import { resolveModelsDir } from '@openliri/infra/environment';
+import { ensureWavContainer } from './audioNormalizer';
 import type { STTProvider, STTStreamConnection } from './sttProvider';
 import type {
   STTProviderType,
@@ -264,8 +266,10 @@ export class SenseVoiceSTTProvider implements STTProvider {
           // 参数验证
           validateSenseVoiceConfig(this.config.model!);
 
-          // 写入音频临时文件
-          writeFileSync(audioPath, audioData);
+          // 写入音频临时文件：裸 PCM 先包装为 WAV，未转码压缩容器显式报错；异步写入 + 权限收窄
+          await writeFile(audioPath, ensureWavContainer(audioData), {
+            mode: 0o600,
+          });
 
           // 确保长驻进程已启动
           await this.ensureWorker();
@@ -302,7 +306,7 @@ export class SenseVoiceSTTProvider implements STTProvider {
           };
         } finally {
           try {
-            unlinkSync(audioPath);
+            await unlink(audioPath);
           } catch (err) {
             // 临时文件清理失败不影响主流程
           }

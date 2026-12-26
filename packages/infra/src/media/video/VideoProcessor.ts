@@ -7,12 +7,81 @@ import path from 'path';
 import { spawn } from 'child_process';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error/handleError';
-import { ffmpegWrapper } from '../ffmpeg/FFmpegWrapper';
+import { ffmpegWrapper, type FFmpegWrapper } from '../ffmpeg/FFmpegWrapper';
 
 const logger = getLogger('media:video');
 
 /** ffmpeg 单次调用超时上限（长视频压缩可能耗时，给 10 分钟上限防挂死） */
 const FFMPEG_TIMEOUT_MS = 10 * 60 * 1000;
+
+/** 视频关键帧提取的帧数上限（工具层与 infra 共用同一上限，防整数滥用/长耗时） */
+export const MAX_VIDEO_FRAMES = 20;
+export const DEFAULT_VIDEO_FRAMES = 10;
+
+/** 可注入的 ffmpeg 端口（默认走 infra 单例；单测用替身避免依赖本机 ffmpeg） */
+export type VideoFfmpegPort = Pick<
+  FFmpegWrapper,
+  'run' | 'probe' | 'isAvailable'
+> & {
+  supportsFpsMode?: () => Promise<boolean>;
+};
+
+export interface ExtractedVideoFrame {
+  path: string;
+  /** 帧在视频中的时间戳（秒；来自 ffmpeg showinfo，回退时按采样间隔估算） */
+  timestamp: number;
+}
+
+export type FrameExtractionErrorCode =
+  | 'FFMPEG_UNAVAILABLE'
+  | 'NO_FRAMES'
+  | 'EXTRACT_FAILED';
+
+export interface FrameExtractionResult {
+  success: boolean;
+  frames: ExtractedVideoFrame[];
+  errorCode?: FrameExtractionErrorCode;
+  error?: string;
+}
+
+export interface ExtractFramesOptions {
+  maxFrames?: number;
+  timeoutMs?: number;
+  sceneThreshold?: number;
+}
+
+/**
+ * 解析 ffprobe 的 duration（真机实际输出为字符串 `"12.345000"`，也可能为数字 / `N/A`）。
+ * 无效值返回 null（不伪造 0）。
+ */
+export function parseVideoDuration(value: unknown): number | null {
+  const numeric =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && value.trim() !== ''
+        ? Number(value)
+        : Number.NaN;
+  return Number.isFinite(numeric) && numeric > 0 ? numeric : null;
+}
+
+/** 从 ffmpeg `showinfo` 的 stderr 中按顺序提取每帧 `pts_time`（秒）。 */
+export function parseFfmpegShowinfoTimestamps(stderr: string): number[] {
+  const stamps: number[] = [];
+  const re = /pts_time:\s*(-?\d+(?:\.\d+)?)/g;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(stderr)) !== null) {
+    const time = Number(match[1]);
+    if (Number.isFinite(time) && time >= 0) stamps.push(time);
+  }
+  return stamps;
+}
+
+/** 帧数夹取：非有限/≤0 回默认值，超过上限夹到上限。 */
+export function clampVideoFrameCount(value: unknown): number {
+  const numeric = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(numeric) || numeric <= 0) return DEFAULT_VIDEO_FRAMES;
+  return Math.min(MAX_VIDEO_FRAMES, Math.max(1, Math.floor(numeric)));
+}
 
 /**
  * 视频信息
@@ -53,6 +122,10 @@ export interface VideoProcessOptions {
  * 视频处理器
  */
 export class VideoProcessor {
+  constructor(
+    private readonly ffmpeg: VideoFfmpegPort = ffmpegWrapper
+  ) {}
+
   /**
    * 获取视频信息
    *
@@ -75,7 +148,7 @@ export class VideoProcessor {
       };
 
       try {
-        const probe = await ffmpegWrapper.probe(filePath);
+        const probe = await this.ffmpeg.probe(filePath);
         const videoStream = probe?.streams?.find(
           (s) => s.codec_type === 'video'
         );
@@ -85,8 +158,9 @@ export class VideoProcessor {
         const rawDuration = probe?.format?.duration ?? videoStream?.duration;
         info.width = videoStream?.width ?? 0;
         info.height = videoStream?.height ?? 0;
-        if (rawDuration != null && Number.isFinite(rawDuration)) {
-          info.duration = rawDuration;
+        const duration = parseVideoDuration(rawDuration);
+        if (duration !== null) {
+          info.duration = duration;
         }
         info.codec =
           videoStream?.codec_name ?? audioStream?.codec_name ?? 'unknown';
@@ -167,13 +241,145 @@ export class VideoProcessor {
     }
     args.push('-c', 'copy');
 
-    const result = await ffmpegWrapper.run({
+    const result = await this.ffmpeg.run({
       input: inputPath,
       output: outputPath,
       args,
       timeout: options?.timeoutMs ?? 120000,
     });
     return { success: result.success, stderr: result.stderr };
+  }
+
+  /**
+   * 提取视频关键帧（2026-12-25：视频分析能力落地）。
+   *
+   * 口径：
+   * - 优先 scene 检测（`select='gt(scene,...)'` + `showinfo`）拿场景切换帧与**真实时间戳**；
+   * - 若 ffmpeg 失败 **或退出码 0 但 0 帧**（静态画面无场景切换）⇒ 清空残留并回退均匀 `fps` 采样，
+   *   时间戳优先取 `showinfo`，解析不到时按采样间隔估算；
+   * - 全链路走 `spawn`（`ffmpegWrapper.run`）传参数数组，不经过 shell；
+   * - 缺 ffmpeg / 无帧 / 提取失败返回结构化 `errorCode`，由上层如实归因。
+   */
+  async extractFrames(
+    inputPath: string,
+    outputDir: string,
+    options: ExtractFramesOptions = {}
+  ): Promise<FrameExtractionResult> {
+    const maxFrames = clampVideoFrameCount(options.maxFrames);
+    const timeoutMs = options.timeoutMs ?? FFMPEG_TIMEOUT_MS;
+    const sceneThreshold = options.sceneThreshold ?? 0.3;
+
+    if (!(await this.ffmpeg.isAvailable())) {
+      return {
+        success: false,
+        frames: [],
+        errorCode: 'FFMPEG_UNAVAILABLE',
+        error:
+          'ffmpeg 不可用。请安装 ffmpeg: https://ffmpeg.org/download.html',
+      };
+    }
+
+    try {
+      fs.mkdirSync(outputDir, { recursive: true });
+    } catch (err) {
+      return {
+        success: false,
+        frames: [],
+        errorCode: 'EXTRACT_FAILED',
+        error: `无法创建帧输出目录: ${err instanceof Error ? err.message : String(err)}`,
+      };
+    }
+
+    const outputPattern = path.join(outputDir, 'frame-%04d.jpg');
+    const collectFrames = (): string[] =>
+      fs
+        .readdirSync(outputDir)
+        .filter((file) => /^frame-\d+\.jpg$/.test(file))
+        .sort()
+        .map((file) => path.join(outputDir, file));
+    const clearFrames = (): void => {
+      for (const file of collectFrames()) {
+        try {
+          fs.rmSync(file, { force: true });
+        } catch {
+          /* @ignore-catch — 清理单个临时帧失败不影响提取结果与错误归因 */
+        }
+      }
+    };
+    // FFmpeg 9 移除了 `-vsync`（真机 2026-12-25 验证），改为按能力选择
+    // `-fps_mode vfr`（>=5.1）或旧版 `-vsync vfr`，保持真正的变帧率抽取（避免重复帧）。
+    const syncArgs = (await (this.ffmpeg.supportsFpsMode?.() ?? true))
+      ? ['-fps_mode', 'vfr']
+      : ['-vsync', 'vfr'];
+    const runPass = (videoFilter: string) =>
+      this.ffmpeg.run({
+        input: inputPath,
+        output: outputPattern,
+        args: ['-vf', videoFilter, ...syncArgs, '-frames:v', String(maxFrames)],
+        timeout: timeoutMs,
+      });
+
+    try {
+      let result = await runPass(
+        `select='gt(scene,${sceneThreshold})',scale=1024:-1,showinfo`
+      );
+      let files = collectFrames();
+      let timestamps = parseFfmpegShowinfoTimestamps(result.stderr);
+      let duration = 0;
+
+      if (!result.success || files.length === 0) {
+        if (files.length > 0) clearFrames();
+        const info = await this.getInfo(inputPath);
+        duration = info?.duration && info.duration > 0 ? info.duration : 0;
+        const interval = duration > 0 ? duration / maxFrames : 1;
+        result = await runPass(`fps=1/${interval},scale=1024:-1,showinfo`);
+        files = collectFrames();
+        timestamps = parseFfmpegShowinfoTimestamps(result.stderr);
+
+        if (!result.success) {
+          return {
+            success: false,
+            frames: [],
+            errorCode: 'EXTRACT_FAILED',
+            error: result.stderr.trim() || 'ffmpeg 帧提取失败',
+          };
+        }
+        if (files.length === 0) {
+          return {
+            success: false,
+            frames: [],
+            errorCode: 'NO_FRAMES',
+            error: result.stderr.trim() || '未能从视频中提取到关键帧',
+          };
+        }
+        if (timestamps.length < files.length && duration > 0) {
+          timestamps = files.map((_, i) =>
+            Math.min(duration, ((i + 0.5) * duration) / files.length)
+          );
+        }
+      } else if (timestamps.length < files.length) {
+        const info = await this.getInfo(inputPath);
+        duration = info?.duration && info.duration > 0 ? info.duration : 0;
+        if (duration > 0) {
+          timestamps = files.map((_, i) => (i * duration) / files.length);
+        }
+      }
+
+      const selected = files.slice(0, maxFrames);
+      const frames = selected.map((filePath, index) => ({
+        path: filePath,
+        timestamp:
+          Math.round((timestamps[index] ?? 0) * 1000) / 1000,
+      }));
+      return { success: true, frames };
+    } catch (err) {
+      return {
+        success: false,
+        frames: [],
+        errorCode: 'EXTRACT_FAILED',
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
   }
 
   /**
@@ -186,7 +392,7 @@ export class VideoProcessor {
     outputPath: string,
     options?: { timeoutMs?: number }
   ): Promise<VideoCommandResult> {
-    const result = await ffmpegWrapper.run({
+    const result = await this.ffmpeg.run({
       input: inputPath,
       output: outputPath,
       args: [],

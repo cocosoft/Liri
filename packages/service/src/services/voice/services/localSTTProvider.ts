@@ -7,7 +7,7 @@
  * - 首次转录时启动 Python 进程并加载模型
  * - 后续转录通过 stdin/stdout JSON-line 协议复用同一进程
  * - 配置变更（model/device/computeType）自动重启进程
- * - 进程崩溃自动重启（最多 3 次）
+ * - 进程异常退出自动重启（最多 3 次，就绪后重置计数）
  * - 单次请求超时保护（30s）
  *
  * 依赖：
@@ -21,7 +21,9 @@
  * ```
  */
 
-import { spawn, ChildProcess, execFile } from 'child_process';
+import { execFile } from 'child_process';
+import type { ChildProcess } from 'child_process';
+import { getSpawnImpl } from '@openliri/infra/utils/spawnPort';
 import { promisify } from 'util';
 import { tmpdir } from 'os';
 import { join, isAbsolute, dirname } from 'path';
@@ -37,6 +39,7 @@ import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { getPlatform } from '@openliri/infra/utils/platform';
 import { resolveModelsDir } from '@openliri/infra/environment';
+import { DEFAULT_LOCALE } from '@openliri/infra/constants';
 // 2026-08-06 接入（3.2/P1-2）：stdin 二进制直传，需嗅探容器以决定如何打包 PCM
 import { detectAudioContainer } from './audioNormalizer';
 import type { STTProvider, STTStreamConnection } from './sttProvider';
@@ -208,6 +211,9 @@ export class LocalSTTProvider implements STTProvider {
   /** 进程是否已就绪（收到 ready 信号） */
   private _workerReady = false;
 
+  /** 启动/运行失败错误（spawn error 等），用于立即打断就绪等待 */
+  private _workerStartError: Error | null = null;
+
   /** 进程是否正在关闭（阻止自动重启） */
   private _disposing = false;
 
@@ -306,7 +312,9 @@ export class LocalSTTProvider implements STTProvider {
     audioData: Buffer,
     options?: STTTranscribeOptions
   ): Promise<STTResult> {
-    const language = options?.language ? options.language.split('-')[0] : 'en';
+    const language = options?.language
+      ? options.language.split('-')[0]
+      : DEFAULT_LOCALE.split('-')[0];
     const model = options?.model || this.config.model!;
 
     const otel = getOTelTracing();
@@ -328,10 +336,7 @@ export class LocalSTTProvider implements STTProvider {
           // §6 风险缓解：stdin 一次性读入上限 25MB，超限抛错交故障转移
           assertAudioInputSize(audioData);
 
-          // 确保长驻进程已启动并就绪
-          await this.ensureWorker();
-
-          // 嗅探容器 → 决定如何打包 PCM 载荷
+          // 嗅探容器 → 决定如何打包 PCM 载荷（先校验，再启动 worker，避免无效拉起 Python）
           const container = detectAudioContainer(audioData);
           let pcm: Buffer;
           let sampleRate: number;
@@ -341,6 +346,11 @@ export class LocalSTTProvider implements STTProvider {
             if (!wav) {
               throw new Error(
                 '本地 STT 无法解析 WAV 头（数据损坏或非 PCM 编码）'
+              );
+            }
+            if (wav.bitsPerSample !== 16) {
+              throw new Error(
+                `本地 STT 仅支持 16-bit PCM WAV（收到 ${wav.bitsPerSample}-bit）`
               );
             }
             pcm = audioData.subarray(wav.dataOffset);
@@ -361,6 +371,9 @@ export class LocalSTTProvider implements STTProvider {
             sampleRate = 16000;
             channels = 1;
           }
+
+          // 确保长驻进程已启动并就绪
+          await this.ensureWorker();
 
           // 发送二进制转录请求并等待结果
           const resultJson = await this.sendBinaryRequest(pcm, {
@@ -472,6 +485,7 @@ export class LocalSTTProvider implements STTProvider {
    */
   private async startWorker(): Promise<void> {
     this._workerReady = false;
+    this._workerStartError = null;
 
     // 写入工作进程脚本（仅首次写入，后续复用）
     this.ensureWorkerScript();
@@ -496,10 +510,14 @@ export class LocalSTTProvider implements STTProvider {
       procEnv['HF_ENDPOINT'] = this.config.hfEndpoint;
     }
 
-    const proc = spawn(this.config.pythonCmd!, [this._workerScriptPath!], {
-      stdio: ['pipe', 'pipe', 'pipe'],
-      env: procEnv,
-    });
+    const proc = getSpawnImpl()(
+      this.config.pythonCmd!,
+      [this._workerScriptPath!],
+      {
+        stdio: ['pipe', 'pipe', 'pipe'],
+        env: procEnv,
+      }
+    ) as unknown as ChildProcess;
 
     this._workerProcess = proc;
     this._lastModelConfig = {
@@ -554,6 +572,14 @@ export class LocalSTTProvider implements STTProvider {
         module: 'services:voice:localSTT',
         action: '工作进程错误',
       });
+      this._workerStartError = err;
+      this._workerReady = false;
+      if (this._workerProcess === proc) {
+        this._workerProcess = null;
+      }
+      this.rejectAllPending(
+        new Error(`工作进程启动/运行失败: ${err.message}`)
+      );
     });
 
     // 发送初始配置
@@ -620,6 +646,11 @@ export class LocalSTTProvider implements STTProvider {
         if (this._workerReady) {
           clearTimeout(timeout);
           resolve();
+          return;
+        }
+        if (this._workerStartError) {
+          clearTimeout(timeout);
+          reject(this._workerStartError);
           return;
         }
         if (this._workerProcess?.exitCode !== null) {
@@ -729,6 +760,7 @@ export class LocalSTTProvider implements STTProvider {
         // 就绪信号
         if (response.status === 'ready') {
           this._workerReady = true;
+          this._workerStartError = null;
           this._restartCount = 0;
           logger.info('Whisper 工作进程已就绪', { pid: response.pid });
           continue;
@@ -834,7 +866,12 @@ function assertSafePythonCmd(cmd: string): void {
  */
 export function parseWavHeader(
   buffer: Buffer
-): { sampleRate: number; channels: number; dataOffset: number } | null {
+): {
+  sampleRate: number;
+  channels: number;
+  bitsPerSample: number;
+  dataOffset: number;
+} | null {
   if (
     buffer.length < 44 ||
     buffer.toString('latin1', 0, 4) !== 'RIFF' ||
@@ -844,7 +881,11 @@ export function parseWavHeader(
   }
 
   let offset = 12;
-  let fmt: { sampleRate: number; channels: number } | null = null;
+  let fmt: {
+    sampleRate: number;
+    channels: number;
+    bitsPerSample: number;
+  } | null = null;
   let dataOffset: number | null = null;
 
   while (offset + 8 <= buffer.length) {
@@ -859,6 +900,7 @@ export function parseWavHeader(
       fmt = {
         channels: buffer.readUInt16LE(offset + 10),
         sampleRate: buffer.readUInt32LE(offset + 12),
+        bitsPerSample: buffer.readUInt16LE(offset + 22),
       };
     } else if (chunkId === 'data') {
       dataOffset = offset + 8;

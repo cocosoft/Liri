@@ -37,7 +37,8 @@ export async function handleCreateSideChat(
         sendBadRequest(res, 'childTitle must be a string');
         return;
       }
-      if (data.childTitle.trim().length > 0) childTitle = data.childTitle.trim();
+      if (data.childTitle.trim().length > 0)
+        childTitle = data.childTitle.trim();
     }
     const coreAPI = getCoreAPI();
     await coreAPI.ensureSessionsLoaded();

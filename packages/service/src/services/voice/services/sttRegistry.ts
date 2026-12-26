@@ -43,6 +43,7 @@ import { handleError } from '@openliri/infra/error';
 import { getMetricsService } from '@openliri/infra/monitoring';
 import type { HistogramMetric } from '@openliri/infra/monitoring';
 import { SafeInterval } from '@openliri/infra/utils/SafeInterval';
+import { DEFAULT_LOCALE } from '@openliri/infra/constants';
 
 const logger = getLogger('voice:sttRegistry');
 
@@ -280,14 +281,33 @@ class STTCache {
 
   /**
    * 生成缓存键
-   * 复合键：指纹 + 语言 + 格式 + 采样率
+   * 复合键：指纹 + 语言 + 格式 + 采样率 + Provider + 模型 + 标点 + 关键词
    */
-  private buildKey(audioData: Buffer, options?: STTTranscribeOptions): string {
+  private buildKey(
+    audioData: Buffer,
+    options?: STTTranscribeOptions,
+    providerId?: string
+  ): string {
     const fingerprint = computeAudioFingerprint(audioData);
     const lang = options?.language || '';
     const fmt = options?.format || '';
     const rate = options?.sampleRate || '';
-    return `${fingerprint}:${lang}:${fmt}:${rate}`;
+    const model = options?.model || '';
+    const punctuation =
+      options?.punctuation === undefined ? '' : String(options.punctuation);
+    const keyterms = options?.keyterms?.join('\u0001') || '';
+    return `${fingerprint}:${lang}:${fmt}:${rate}:${providerId || ''}:${model}:${punctuation}:${keyterms}`;
+  }
+
+  /** 返回结果副本，避免调用方原地修改污染缓存 */
+  private cloneResult(result: STTResult): STTResult {
+    return {
+      ...result,
+      ...(result.segments
+        ? { segments: result.segments.map((segment) => ({ ...segment })) }
+        : {}),
+      ...(result.error ? { error: { ...result.error } } : {}),
+    };
   }
 
   /**
@@ -296,9 +316,10 @@ class STTCache {
    */
   get(
     audioData: Buffer,
-    options?: STTTranscribeOptions
+    options?: STTTranscribeOptions,
+    providerId?: string
   ): STTResult | undefined {
-    const key = this.buildKey(audioData, options);
+    const key = this.buildKey(audioData, options, providerId);
     const entry = this.store.get(key);
     if (!entry) return undefined;
 
@@ -317,7 +338,7 @@ class STTCache {
       key: key.slice(0, 16),
       hits: entry.hits,
     });
-    return entry.result;
+    return this.cloneResult(entry.result);
   }
 
   /**
@@ -326,15 +347,19 @@ class STTCache {
   set(
     audioData: Buffer,
     result: STTResult,
-    options?: STTTranscribeOptions
+    options?: STTTranscribeOptions,
+    providerId?: string
   ): void {
+    // skipCache 语义：不读也不写
+    if (options?.skipCache) return;
+
     // 跳过过小的音频
     if (audioData.length < this.config.minAudioSize) return;
 
     // 跳过空结果
     if (!result.text && result.confidence === 0) return;
 
-    const key = this.buildKey(audioData, options);
+    const key = this.buildKey(audioData, options, providerId);
 
     // 已存在 → 更新
     if (this.store.has(key)) {
@@ -342,7 +367,7 @@ class STTCache {
     }
 
     this.store.set(key, {
-      result,
+      result: this.cloneResult(result),
       cachedAt: Date.now(),
       hits: 0,
     });
@@ -367,8 +392,12 @@ class STTCache {
   /**
    * 主动失效指定音频的缓存
    */
-  invalidate(audioData: Buffer, options?: STTTranscribeOptions): void {
-    const key = this.buildKey(audioData, options);
+  invalidate(
+    audioData: Buffer,
+    options?: STTTranscribeOptions,
+    providerId?: string
+  ): void {
+    const key = this.buildKey(audioData, options, providerId);
     this.store.delete(key);
   }
 
@@ -951,9 +980,14 @@ export class STTRegistry {
     options?: STTTranscribeOptions,
     providerId?: string
   ): Promise<STTResult> {
+    // 缺省语言统一走 DEFAULT_LOCALE，避免不同 Provider 各自默认成 en/zh。
+    const resolvedOptions: STTTranscribeOptions = options?.language
+      ? options
+      : { ...options, language: DEFAULT_LOCALE };
+
     // ========== 缓存检查 ==========
-    if (!this.skipCache && !options?.skipCache) {
-      const cached = this.sttCache.get(audioData, options);
+    if (!this.skipCache && !resolvedOptions.skipCache) {
+      const cached = this.sttCache.get(audioData, resolvedOptions, providerId);
       if (cached) {
         return cached;
       }
@@ -989,11 +1023,29 @@ export class STTRegistry {
         continue;
       }
 
+      // 选路前检查可用性，避免调用已缺失依赖/未配置的 Provider 后才失败
+      let providerAvailable = false;
+      try {
+        providerAvailable = await provider.isAvailable();
+      } catch (availabilityError) {
+        logger.debug('STT Provider 可用性检查异常', {
+          provider: provider.id,
+          error:
+            availabilityError instanceof Error
+              ? availabilityError.message
+              : String(availabilityError),
+        });
+      }
+      if (!providerAvailable) {
+        logger.debug('STT 跳过不可用的 Provider', { provider: provider.id });
+        continue;
+      }
+
       // 并发控制：获取信号量许可
       let semAcquired = false;
       const semaphore = this.getOrCreateSemaphore(provider.id);
       try {
-        await semaphore.acquire(options?.timeout);
+        await semaphore.acquire(resolvedOptions.timeout);
         semAcquired = true;
       } catch (semaError) {
         lastError =
@@ -1006,18 +1058,19 @@ export class STTRegistry {
         continue;
       }
 
+      let attemptStart = 0;
       try {
         // 请求级超时
-        const timeout = options?.timeout ?? 0;
-        const attemptStart = Date.now();
+        const timeout = resolvedOptions.timeout ?? 0;
+        attemptStart = Date.now();
         if (timeout > 0) {
           result = await this.withTimeout(
-            provider.transcribe(sttAudio, options),
+            provider.transcribe(sttAudio, resolvedOptions),
             timeout,
             `Provider ${provider.id} 转录超时（${timeout}ms）`
           );
         } else {
-          result = await provider.transcribe(sttAudio, options);
+          result = await provider.transcribe(sttAudio, resolvedOptions);
         }
 
         // 2026-12-16：Provider 内部捕获异常后以 `result.error` 表达失败（Local/SenseVoice 均如此）
@@ -1030,11 +1083,11 @@ export class STTRegistry {
 
         // §4.2 端到端延迟观测：按 Provider 记录转录耗时（混合路由切换阈值数据源）
         const latencyMs = Date.now() - attemptStart;
-        this.observeSttLatency(provider.id, latencyMs);
+        this.observeSttLatency(provider.id, latencyMs, 'success');
 
         // 转录成功 → 记录恢复，写入缓存
         this.recordProviderSuccess(provider.id);
-        this.sttCache.set(audioData, result, options);
+        this.sttCache.set(audioData, result, resolvedOptions, providerId);
 
         logger.info('STT 转录成功', {
           provider: provider.id,
@@ -1043,6 +1096,14 @@ export class STTRegistry {
         });
         return result;
       } catch (error) {
+        // 失败路径同样记录延迟（带 outcome 标签），避免只看成功样本误判耗时
+        if (attemptStart > 0) {
+          this.observeSttLatency(
+            provider.id,
+            Date.now() - attemptStart,
+            'failure'
+          );
+        }
         lastError = error instanceof Error ? error : new Error(String(error));
         handleError(lastError, {
           module: 'services:voice:sttRegistry',
@@ -1057,12 +1118,14 @@ export class STTRegistry {
       }
     }
 
-    // 全部失败
-    handleError(lastError!, {
-      module: 'services:voice:sttRegistry',
-      action: 'transcribe:all_failed',
-      context: { providerCount: providers.length },
-    });
+    // 全部失败（候选可能全处于降级而被跳过，lastError 可能为空）
+    if (lastError) {
+      handleError(lastError, {
+        module: 'services:voice:sttRegistry',
+        action: 'transcribe:all_failed',
+        context: { providerCount: providers.length },
+      });
+    }
 
     return {
       text: '',
@@ -1076,15 +1139,20 @@ export class STTRegistry {
    * 记录 STT 转录耗时（§4.2 端到端延迟观测）
    * 按 Provider 维度记录直方图，供混合路由切换阈值（本地 > N 秒才切云端）参考。
    */
-  private observeSttLatency(providerId: string, latencyMs: number): void {
-    let histogram = this.sttLatencyHistograms.get(providerId);
+  private observeSttLatency(
+    providerId: string,
+    latencyMs: number,
+    outcome: 'success' | 'failure' = 'success'
+  ): void {
+    const key = `${providerId}:${outcome}`;
+    let histogram = this.sttLatencyHistograms.get(key);
     if (!histogram) {
       histogram = getMetricsService().createHistogram({
         name: 'voice.stt.latency_ms',
-        description: `STT 转录耗时（${providerId}，ms）`,
-        labels: { provider: providerId, module: 'voice:stt' },
+        description: `STT 转录耗时（${providerId}/${outcome}，ms）`,
+        labels: { provider: providerId, module: 'voice:stt', outcome },
       });
-      this.sttLatencyHistograms.set(providerId, histogram);
+      this.sttLatencyHistograms.set(key, histogram);
     }
     histogram.observe(latencyMs);
   }

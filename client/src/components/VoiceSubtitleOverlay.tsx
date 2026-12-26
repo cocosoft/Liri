@@ -125,6 +125,8 @@ export default function VoiceSubtitleOverlay({
 
   return (
     <div
+      role="status"
+      aria-live="polite"
       style={{
         ...positionStyle[position],
         display: "flex",

@@ -24,6 +24,8 @@ const MEDIA_TOOL_NAMES: readonly string[] = [
   "image_svg_generate",
   "image_analysis",
   "image_display",
+  "video_analysis",
+  "browser_vision",
   "video_display",
   "audio_play",
   "canvas",
@@ -111,6 +113,8 @@ const TOOL_NAME_MAP: Record<string, string> = {
   image_analysis: "tool.name.image_analysis",
   image_svg_generate: "tool.name.image_svg_generate",
   image_display: "tool.name.image_display",
+  video_analysis: "tool.name.video_analysis",
+  browser_vision: "tool.name.browser_vision",
   video_display: "tool.name.video_display",
   audio_play: "tool.name.audio_play",
   music_generate: "tool.name.music_generate",
@@ -390,6 +394,11 @@ function buildToolHumanSummary(toolCall: ToolSummarySource): string {
         i18n.t("tool.summary.previewingVideo"),
         getArgStr(args, "videos"),
       );
+    case "video_analysis":
+      return formatSummary(
+        i18n.t("tool.summary.analyzingVideo"),
+        getArgStr(args, "videoPath"),
+      );
     case "audio_play":
       return formatSummary(
         i18n.t("tool.summary.playingAudio"),
@@ -436,6 +445,11 @@ function buildToolHumanSummary(toolCall: ToolSummarySource): string {
       return formatSummary(
         i18n.t("tool.summary.browsingWeb"),
         getArgStr(args, "url") || getArgStr(args, "action"),
+      );
+    case "browser_vision":
+      return formatSummary(
+        i18n.t("tool.summary.analyzingWebpage"),
+        getArgStr(args, "prompt"),
       );
     case "agents_list":
       return formatSummary(

@@ -35,7 +35,10 @@ describe('全局搜索流式参数解析与 SSE 格式', () => {
     ).toEqual({ ok: false, message: 'kinds 仅支持 message/tool' });
     expect(
       parseGlobalEventSearchParams(new URL('http://x/s?q=a&surface=bad'))
-    ).toEqual({ ok: false, message: 'surface 仅支持 current/shadowed/log-only' });
+    ).toEqual({
+      ok: false,
+      message: 'surface 仅支持 current/shadowed/log-only',
+    });
   });
 
   it('SSE 事件格式为 event + data + 空行', () => {

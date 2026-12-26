@@ -13,6 +13,10 @@
 import { request as httpsRequest, RequestOptions } from 'https';
 import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
+import {
+  detectAudioContainer,
+  ensureWavContainer,
+} from './audioNormalizer';
 import type { STTProvider, STTStreamConnection } from './sttProvider';
 import type {
   STTProviderType,
@@ -22,6 +26,38 @@ import type {
 } from '../models/types';
 
 const logger = getLogger('voice:stt:cloud');
+
+export interface CloudAudioPayload {
+  data: Buffer;
+  fileName: string;
+  contentType: string;
+}
+
+/**
+ * 按容器选择 Cloud STT 上传载荷：
+ * - 压缩容器（webm/ogg/mp4）保留原格式，OpenAI Whisper 原生支持；
+ * - WAV 原样上传；
+ * - 裸 PCM/未知格式包装为 WAV，避免固定声明 audio.wav 却上传裸 PCM。
+ */
+export function prepareCloudAudioPayload(audioData: Buffer): CloudAudioPayload {
+  const container = detectAudioContainer(audioData);
+  switch (container) {
+    case 'webm':
+      return { data: audioData, fileName: 'audio.webm', contentType: 'audio/webm' };
+    case 'ogg':
+      return { data: audioData, fileName: 'audio.ogg', contentType: 'audio/ogg' };
+    case 'mp4':
+      return { data: audioData, fileName: 'audio.m4a', contentType: 'audio/mp4' };
+    case 'wav':
+      return { data: audioData, fileName: 'audio.wav', contentType: 'audio/wav' };
+    default:
+      return {
+        data: ensureWavContainer(audioData),
+        fileName: 'audio.wav',
+        contentType: 'audio/wav',
+      };
+  }
+}
 
 /** OpenAI Whisper API 端点 */
 const OPENAI_STT_ENDPOINT = 'api.openai.com';
@@ -70,9 +106,6 @@ export class CloudSTTProvider implements STTProvider {
   );
   private static readonly FIELD_PROMPT_HEADER = Buffer.from(
     '\r\nContent-Disposition: form-data; name="prompt"\r\n\r\n'
-  );
-  private static readonly FIELD_FILE_HEADER = Buffer.from(
-    '\r\nContent-Disposition: form-data; name="file"; filename="audio.wav"\r\nContent-Type: audio/wav\r\n\r\n'
   );
   private static readonly FIELD_CRLF = Buffer.from('\r\n');
   private static readonly FIELD_BOUNDARY_PREFIX = Buffer.from('--');
@@ -187,8 +220,9 @@ export class CloudSTTProvider implements STTProvider {
       },
       async () => {
         try {
+          const payload = prepareCloudAudioPayload(audioData);
           const formData = this.buildFormData(
-            audioData,
+            payload,
             model,
             language,
             keyterms
@@ -236,7 +270,7 @@ export class CloudSTTProvider implements STTProvider {
    * 使用预编译的固定 Buffer 模板，减少每次转录时的 Buffer 分配。
    */
   private buildFormData(
-    audioData: Buffer,
+    payload: CloudAudioPayload,
     model: string,
     language?: string,
     keyterms?: string[]
@@ -270,11 +304,15 @@ export class CloudSTTProvider implements STTProvider {
       parts.push(CloudSTTProvider.FIELD_CRLF);
     }
 
-    // --boundary + file 字段 + 音频数据
+    // --boundary + file 字段 + 音频数据（文件名/类型跟随真实容器）
     parts.push(CloudSTTProvider.FIELD_BOUNDARY_PREFIX);
     parts.push(boundaryBytes);
-    parts.push(CloudSTTProvider.FIELD_FILE_HEADER);
-    parts.push(audioData);
+    parts.push(
+      Buffer.from(
+        `\r\nContent-Disposition: form-data; name="file"; filename="${payload.fileName}"\r\nContent-Type: ${payload.contentType}\r\n\r\n`
+      )
+    );
+    parts.push(payload.data);
     parts.push(CloudSTTProvider.FIELD_CRLF);
 
     // --boundary-- 结束

@@ -14,13 +14,38 @@ import type {
   ToolResult,
   ToolUseContext,
 } from '@openliri/infra/utils/toolContract';
-import voiceService from '@openliri/service/services/voice';
+import voiceService, {
+  TTSRegistry,
+  EdgeTTSProvider,
+  type TTSVoice,
+} from '@openliri/service/services/voice';
+import { configManager } from '@openliri/infra/config';
 import { globalEventBus } from '@openliri/kernel';
 import type { EventSubscription } from '@openliri/kernel';
-import { parse, join } from 'path';
+import { parse, join, resolve, relative, isAbsolute } from 'path';
 import { sanitizeFileName } from '@openliri/service/services/file/fileNaming';
 
 const logger = getLogger('tools:tts');
+
+/** 保存文件扩展名 → 合成目标格式（与 VoiceService.synthesizeSpeech 契约对齐） */
+function formatFromExtension(
+  ext: string
+): 'wav' | 'mp3' | 'opus' | 'pcm16' | undefined {
+  switch (ext.replace(/^\./, '').toLowerCase()) {
+    case 'wav':
+      return 'wav';
+    case 'mp3':
+      return 'mp3';
+    case 'opus':
+    case 'ogg':
+      return 'opus';
+    case 'pcm':
+    case 'pcm16':
+      return 'pcm16';
+    default:
+      return undefined;
+  }
+}
 
 /**
  * 令牌桶限流
@@ -83,34 +108,28 @@ interface TTSInput {
   filename?: string;
 }
 
-const AVAILABLE_VOICES = [
-  {
-    id: 'zh-CN-XiaoxiaoNeural',
-    name: 'Xiaoxiao',
-    language: 'zh-CN',
-    gender: 'female',
-  },
-  { id: 'zh-CN-YunxiNeural', name: 'Yunxi', language: 'zh-CN', gender: 'male' },
-  {
-    id: 'en-US-JennyNeural',
-    name: 'Jenny',
-    language: 'en-US',
-    gender: 'female',
-  },
-  { id: 'en-US-GuyNeural', name: 'Guy', language: 'en-US', gender: 'male' },
-  {
-    id: 'ja-JP-NanamiNeural',
-    name: 'Nanami',
-    language: 'ja-JP',
-    gender: 'female',
-  },
-  {
-    id: 'ko-KR-SunHiNeural',
-    name: 'SunHi',
-    language: 'ko-KR',
-    gender: 'female',
-  },
-];
+/** 从 TTSRegistry 动态汇总可用音色；未注册时回退默认 Edge 音色 */
+function getAvailableVoices(): TTSVoice[] {
+  const voices: TTSVoice[] = [];
+  const seen = new Set<string>();
+  for (const name of TTSRegistry.getProviderNames()) {
+    const provider = TTSRegistry.getProvider(name);
+    if (!provider) continue;
+    for (const voice of provider.getVoices()) {
+      if (seen.has(voice.id)) continue;
+      seen.add(voice.id);
+      voices.push(voice);
+    }
+  }
+  if (voices.length === 0) {
+    for (const voice of new EdgeTTSProvider().getVoices()) {
+      if (seen.has(voice.id)) continue;
+      seen.add(voice.id);
+      voices.push(voice);
+    }
+  }
+  return voices;
+}
 
 /**
  * U-03（2026-10-19）：`tts` 的**模型可见出参结构**（JSON Schema）。
@@ -254,7 +273,7 @@ export class TTSTool extends BaseTool<Record<string, unknown>> {
 
   async execute(
     input: Record<string, unknown>,
-    _context: ToolUseContext
+    context: ToolUseContext
   ): Promise<ToolResult> {
     const otel = getOTelTracing();
     return otel.wrap(
@@ -268,6 +287,22 @@ export class TTSTool extends BaseTool<Record<string, unknown>> {
       // 返回类型显式标注：让各分支的 `failureKind` 字面量保持窄类型（否则并集被拓宽成 string）
       async (): Promise<ToolResult> => {
         try {
+          let voiceDisabled = false;
+          try {
+            voiceDisabled =
+              configManager.getGlobalConfig().voiceEnabled === false;
+          } catch {
+            // @ignore-catch — 配置读取失败时默认语音未禁用
+            voiceDisabled = false;
+          }
+          if (voiceDisabled) {
+            return {
+              failureKind: 'tool_error',
+              success: false,
+              error: 'Voice mode is disabled. Run /voice enable first.',
+            };
+          }
+
           const { action, text, voice, language, speed, filename } =
             input as unknown as TTSInput;
 
@@ -284,15 +319,19 @@ export class TTSTool extends BaseTool<Record<string, unknown>> {
           logger.info('TTSTool · 执行', { action, voice, language, speed });
           switch (action) {
             case 'list-voices': {
+              const voices = getAvailableVoices();
               return {
                 success: true,
                 data: {
-                  voices: AVAILABLE_VOICES,
-                  count: AVAILABLE_VOICES.length,
+                  voices,
+                  count: voices.length,
                 },
-                output: `Available voices (${AVAILABLE_VOICES.length}):\n${AVAILABLE_VOICES.map(
-                  (v) => `  - ${v.id} (${v.name}, ${v.language}, ${v.gender})`
-                ).join('\n')}`,
+                output: `Available voices (${voices.length}):\n${voices
+                  .map(
+                    (v) =>
+                      `  - ${v.id} (${v.name}, ${v.language}, ${v.gender ?? 'unknown'})`
+                  )
+                  .join('\n')}`,
               };
             }
 
@@ -308,7 +347,8 @@ export class TTSTool extends BaseTool<Record<string, unknown>> {
               }
 
               const selectedVoice = voice || 'zh-CN-XiaoxiaoNeural';
-              const validVoiceIds = AVAILABLE_VOICES.map((v) => v.id);
+              const availableVoices = getAvailableVoices();
+              const validVoiceIds = availableVoices.map((v) => v.id);
               if (!validVoiceIds.includes(selectedVoice)) {
                 logger.warn('TTSTool · 无效语音', { selectedVoice });
                 return {
@@ -361,6 +401,23 @@ export class TTSTool extends BaseTool<Record<string, unknown>> {
                       sanitizeFileName(pathInfo.name) + pathInfo.ext
                     )
                   : sanitizeFileName(pathInfo.name) + pathInfo.ext;
+                // 路径守卫：只允许写入当前工作目录（或上下文 cwd）内
+                const workspaceRoot = resolve(
+                  context?.options?.cwd || process.cwd()
+                );
+                const targetPath = resolve(safeFilename);
+                const rel = relative(workspaceRoot, targetPath);
+                if (rel.startsWith('..') || isAbsolute(rel)) {
+                  logger.warn('TTSTool · 拒绝写入工作区外路径', {
+                    filename,
+                    workspaceRoot,
+                  });
+                  return {
+                    failureKind: 'tool_error',
+                    success: false,
+                    error: `filename must be within the workspace: ${workspaceRoot}`,
+                  };
+                }
 
                 this.isSynthesizing = true;
                 try {
@@ -369,8 +426,12 @@ export class TTSTool extends BaseTool<Record<string, unknown>> {
                     voice: selectedVoice,
                   });
 
-                  // 通过 voiceService.synthesizeSpeech 获取音频数据
-                  const audioBuffer = await voiceService.synthesizeSpeech(text);
+                  // 通过 voiceService.synthesizeSpeech 获取音频数据（透传音色/语速/目标格式）
+                  const audioBuffer = await voiceService.synthesizeSpeech(
+                    text,
+                    formatFromExtension(pathInfo.ext),
+                    { voice: selectedVoice, speed: spd }
+                  );
 
                   if (!audioBuffer) {
                     return {
@@ -382,18 +443,18 @@ export class TTSTool extends BaseTool<Record<string, unknown>> {
 
                   // 使用 fs 保存文件
                   const { writeFile } = await import('fs/promises');
-                  await writeFile(safeFilename, audioBuffer);
+                  await writeFile(targetPath, audioBuffer);
 
                   return {
                     success: true,
                     data: {
-                      filename: safeFilename,
+                      filename: targetPath,
                       voice: selectedVoice,
                       language: lang,
                       textLength: text.length,
                       audioDurationSec: Math.round(text.length / 15),
                     },
-                    output: `Speech saved to "${safeFilename}". Voice: ${selectedVoice}.`,
+                    output: `Speech saved to "${targetPath}". Voice: ${selectedVoice}.`,
                   };
                 } catch (error) {
                   const errorMsg =
@@ -401,7 +462,7 @@ export class TTSTool extends BaseTool<Record<string, unknown>> {
                   void handleError(error, {
                     module: 'tools:tts',
                     action: 'save',
-                    context: { filename: safeFilename, voice: selectedVoice },
+                    context: { filename: targetPath, voice: selectedVoice },
                   });
                   return {
                     failureKind: 'tool_error',

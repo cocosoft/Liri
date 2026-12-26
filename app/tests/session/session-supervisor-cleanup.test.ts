@@ -138,7 +138,10 @@ describe('SessionSupervisor 联动清理检查点', () => {
     };
     const supervisor = new SessionSupervisor(
       store,
-      { staleThreshold: 30 * 60 * 1000, forceRecycleThreshold: 2 * 60 * 60 * 1000 },
+      {
+        staleThreshold: 30 * 60 * 1000,
+        forceRecycleThreshold: 2 * 60 * 60 * 1000,
+      },
       async () => {}
     );
     await expect(supervisor.check()).resolves.toBeUndefined();

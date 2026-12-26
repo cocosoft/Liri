@@ -9,7 +9,9 @@ import type {
   MessageBlock,
   FilePreview,
   GroupedToolResult,
+  ToolResultImageRef,
 } from "@/types";
+import { normalizeToolResultImages } from "@/utils/toolResultImages";
 import { readGroupedToolResults } from "@/utils/groupedToolResults";
 import {
   addFilePathsFromBlocks,
@@ -233,6 +235,7 @@ function isTerminalAssistantFragment(message: Message): boolean {
 interface ToolResultEntry {
   content: string;
   isError: boolean;
+  images?: ToolResultImageRef[];
 }
 
 /**
@@ -269,6 +272,9 @@ function attachToolResultsToBlocks(
         result: truncateResult(fullResult),
         _hasFullResult:
           fullResult.length > MAX_INLINE_RESULT_LENGTH || undefined,
+        ...(fullResultEntry.images
+          ? { resultImages: fullResultEntry.images }
+          : {}),
         pendingApproval: approvalFlags.pendingApproval,
         inboxId: approvalFlags.inboxId,
         status: isAwaiting
@@ -573,9 +579,14 @@ export function setMessagesImpl(
           isError?: unknown;
           toolResultState?: unknown;
         };
+        const resultImages = normalizeToolResultImages(
+          (msg.metadata as Record<string, unknown> | undefined)
+            ?.toolResultImages,
+        );
         const entry: ToolResultEntry = {
           content: decoded,
           isError: meta.isError === true || meta.toolResultState === "error",
+          ...(resultImages ? { images: resultImages } : {}),
         };
         if (
           preferToolResult(
@@ -660,7 +671,9 @@ export function setMessagesImpl(
         !terminal &&
         // 带 blocksOffset 的消息是传输层裁剪过的分页消息：合并会拼接不同消息的
         // 局部 blocks 并丢失 offset 语义，必须保留独立消息以便按需回补更早过程块。
-        !(typeof lastMsg.blocksOffset === "number" && lastMsg.blocksOffset > 0) &&
+        !(
+          typeof lastMsg.blocksOffset === "number" && lastMsg.blocksOffset > 0
+        ) &&
         !(typeof msg.blocksOffset === "number" && msg.blocksOffset > 0)
       ) {
         // 检测：完全相同 content 的重复 assistant → 跳过

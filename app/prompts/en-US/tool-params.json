@@ -4,7 +4,7 @@
   "generatedBy": "manual translation (C-3b, 2026-10-18)",
   "counts": {
     "tools": 82,
-    "params": 471
+    "params": 475
   },
   "params": {
     "agent.allowedTools": "Comma-separated tool names that the subagent is allowed to use. If empty, all tools are available.",
@@ -87,6 +87,7 @@
     "code_run.timeoutMs": "Timeout in milliseconds (optional; range 5000-600000, default 120000)",
     "code_run.language": "Language (default: ts; python is an experimental entry gated by CODE_MODE_PTC_PYTHON)",
     "code_run.round": "Round marker (for logging only, no state)",
+    "code_run.timeoutMs": "Timeout in ms (optional; range 5000-600000, default 120000)",
     "computer_use.action": "The action to perform on the desktop",
     "computer_use.analyze": "For screenshot/zoom: also analyze the image with the vision model (default false: return file path + size only, no base64).",
     "computer_use.button": "Mouse button for click actions (default: left)",
@@ -183,6 +184,10 @@
     "image_analysis.inputPath": "Path to the input image file",
     "image_analysis.labels": "Labels for similarity matching (e.g. [\"cat\", \"dog\", \"car\"])",
     "image_analysis.languages": "OCR languages (default [ch_sim, en])",
+    "image_analysis.page": "PDF page number to analyze (1-based, default 1; used for pdf action)",
+    "image_analysis.pages": "PDF page numbers to analyze (1-based, up to 10; used for pdf action, takes precedence over page)",
+    "image_analysis.pointLabels": "SAM point labels (1 foreground / 0 background, default all foreground; segment action)",
+    "image_analysis.points": "SAM prompt points in pixel coordinates [[x,y], ...] (segment action, up to 20)",
     "image_analysis.prompt": "AI vision analysis prompt (used for vision / full action)",
     "image_analysis.samplePrecision": "Color sampling precision (1-10, higher is more accurate but slower, default 3)",
     "image_display.images": "Array of image file paths or URLs to display. e.g. [\"/path/to/photo1.png\", \"https://example.com/image.jpg\"]",

@@ -41,7 +41,9 @@ describe('外部 Agent 会话导入（Codex external-agent-sessions 对齐）', 
     ]);
     expect(parsed.messages[2].timestamp).toBe(12345);
 
-    const empty = parseExternalSessionJsonl('bad\n{"role":"system","content":"x"}');
+    const empty = parseExternalSessionJsonl(
+      'bad\n{"role":"system","content":"x"}'
+    );
     expect(empty.ok).toBe(false);
     expect(empty.messages).toEqual([]);
   });
@@ -61,9 +63,13 @@ describe('外部 Agent 会话导入（Codex external-agent-sessions 对齐）', 
       messageCount: 1,
     });
     expect(isExternalSessionImported(ledger, '/tmp/a.jsonl', hash)).toBe(true);
-    expect(isExternalSessionImported(ledger, '/tmp/a.jsonl', 'other')).toBe(false);
+    expect(isExternalSessionImported(ledger, '/tmp/a.jsonl', 'other')).toBe(
+      false
+    );
     expect(isExternalSessionImported(ledger, '/tmp/b.jsonl', hash)).toBe(false);
-    const roundtrip = readExternalImportLedger(JSON.parse(JSON.stringify(ledger)));
+    const roundtrip = readExternalImportLedger(
+      JSON.parse(JSON.stringify(ledger))
+    );
     expect(roundtrip.entries).toHaveLength(1);
     expect(readExternalImportLedger({ version: 99, entries: [] })).toEqual({
       version: 1,

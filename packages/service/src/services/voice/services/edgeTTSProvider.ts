@@ -343,6 +343,15 @@ function buildContext(voice: string): string {
  * 构建 SSML 文本帧（含请求头）
  * 格式与 edge-tts Python 库一致
  */
+/** 将数值语速映射为 Edge SSML rate 百分比字符串 */
+export function speedToEdgeRate(speed?: number): string {
+  if (speed === undefined || !Number.isFinite(speed) || speed <= 0) {
+    return '+0%';
+  }
+  const pct = Math.round((speed - 1) * 100);
+  return `${pct >= 0 ? '+' : ''}${pct}%`;
+}
+
 function buildSsmlPayload(
   text: string,
   voice: string,
@@ -363,6 +372,10 @@ function buildSsmlPayload(
     ssml,
   ].join('\r\n');
 }
+
+/** Edge 空闲连接池上限与 TTL */
+export const EDGE_IDLE_POOL_MAX_CONNECTIONS = 4;
+export const EDGE_IDLE_POOL_TTL_MS = 60_000;
 
 /** Edge TTS 配置 */
 export interface EdgeTTSConfig {
@@ -397,8 +410,26 @@ export class EdgeTTSProvider implements TTSProvider {
     {
       conn: WsConnection;
       ping: ReturnType<typeof setInterval> | null;
+      idleSince: number;
     }
   >();
+
+  /** 关闭并移除空闲池中超过 TTL 的连接 */
+  private pruneIdlePool(now: number = Date.now()): void {
+    for (const [voice, entry] of this.idlePool) {
+      if (now - entry.idleSince <= EDGE_IDLE_POOL_TTL_MS) continue;
+      this.idlePool.delete(voice);
+      if (entry.ping) clearInterval(entry.ping);
+      try {
+        closeConnection(entry.conn);
+      } catch (error) {
+        void handleError(error, {
+          module: 'services:voice:edgeTTS',
+          action: 'pruneIdlePool',
+        });
+      }
+    }
+  }
 
   constructor(config?: EdgeTTSConfig) {
     this.config = {
@@ -477,6 +508,9 @@ export class EdgeTTSProvider implements TTSProvider {
     if (!voice) {
       return { success: false, error: `不支持的语音: "${voiceId}"` };
     }
+    if (options.signal?.aborted) {
+      return { success: false, error: 'Edge TTS 合成已取消' };
+    }
 
     const otel = getOTelTracing();
     return otel.wrap(
@@ -486,7 +520,12 @@ export class EdgeTTSProvider implements TTSProvider {
       },
       async () => {
         try {
-          const audioBuffer = await this.synthesize(options.text, voiceId);
+          const audioBuffer = await this.synthesizeWithSignal(
+            options.text,
+            voiceId,
+            speedToEdgeRate(options.speed),
+            options.signal
+          );
 
           const durationEstimate = this.estimateDuration(
             options.text,
@@ -538,9 +577,17 @@ export class EdgeTTSProvider implements TTSProvider {
     if (!voice) {
       return { success: false, error: `不支持的语音: "${voiceId}"` };
     }
+    if (options.signal?.aborted) {
+      return { success: false, error: 'Edge TTS 合成已取消' };
+    }
 
     try {
-      const audioBuffer = await this.synthesize(options.text, voiceId);
+      const audioBuffer = await this.synthesizeWithSignal(
+        options.text,
+        voiceId,
+        speedToEdgeRate(options.speed),
+        options.signal
+      );
 
       writeFileSync(options.filename, audioBuffer);
 
@@ -614,7 +661,40 @@ export class EdgeTTSProvider implements TTSProvider {
    * 使用自适应超时（基于历史 P99 延迟），默认 20s，上限 60s。
    * turn.end 后连接不关闭，归还池中供下次同 voice 合成复用；连接失效自动降级新建。
    */
-  private async synthesize(text: string, voice: string): Promise<Buffer> {
+  private synthesizeWithSignal(
+    text: string,
+    voice: string,
+    rateOverride?: string,
+    signal?: AbortSignal
+  ): Promise<Buffer> {
+    if (!signal) return this.synthesize(text, voice, rateOverride);
+    if (signal.aborted) {
+      return Promise.reject(new Error('Edge TTS 合成已取消'));
+    }
+    return new Promise((resolve, reject) => {
+      const onAbort = (): void => {
+        this.stop();
+        reject(new Error('Edge TTS 合成已取消'));
+      };
+      signal.addEventListener('abort', onAbort, { once: true });
+      this.synthesize(text, voice, rateOverride).then(
+        (buf) => {
+          signal.removeEventListener('abort', onAbort);
+          resolve(buf);
+        },
+        (err) => {
+          signal.removeEventListener('abort', onAbort);
+          reject(err);
+        }
+      );
+    });
+  }
+
+  private async synthesize(
+    text: string,
+    voice: string,
+    rateOverride?: string
+  ): Promise<Buffer> {
     const audioChunks: Buffer[] = [];
     const startTime = Date.now();
     const timeoutMs = this.calculateTimeout();
@@ -683,6 +763,7 @@ export class EdgeTTSProvider implements TTSProvider {
           }
           // 连接已关闭，若仍在池中则移除
           this.idlePool.delete(voice);
+          reject(new Error('Edge TTS 连接在合成完成前关闭'));
         };
 
         c.onError = (error) => {
@@ -747,7 +828,7 @@ export class EdgeTTSProvider implements TTSProvider {
         const ssmlPayload = buildSsmlPayload(
           text,
           voice,
-          this.config.rate,
+          rateOverride ?? this.config.rate,
           this.config.pitch
         );
         sendWsFrame(c, WsOpcode.TEXT, Buffer.from(ssmlPayload, 'utf8'));
@@ -794,6 +875,7 @@ export class EdgeTTSProvider implements TTSProvider {
     conn: WsConnection;
     ping: ReturnType<typeof setInterval> | null;
   } | null {
+    this.pruneIdlePool();
     const entry = this.idlePool.get(voice);
     if (!entry) return null;
     this.idlePool.delete(voice);
@@ -809,18 +891,19 @@ export class EdgeTTSProvider implements TTSProvider {
       }
       return null;
     }
-    return entry;
+    return { conn: entry.conn, ping: entry.ping };
   }
 
   /**
    * 归还空闲连接入池（保留心跳，供同 voice 下次合成复用）
-   * 每 voice 至多保留 1 个空闲连接，多余的先关闭。
+   * 每 voice 至多保留 1 个空闲连接；超过总连接上限时淘汰最旧连接。
    */
   private returnIdleConnection(
     voice: string,
     conn: WsConnection,
     ping: ReturnType<typeof setInterval> | null
   ): void {
+    this.pruneIdlePool();
     const existing = this.idlePool.get(voice);
     if (existing && existing.conn !== conn) {
       if (existing.ping) clearInterval(existing.ping);
@@ -832,8 +915,24 @@ export class EdgeTTSProvider implements TTSProvider {
           action: 'returnIdleConnection',
         });
       }
+      this.idlePool.delete(voice);
     }
-    this.idlePool.set(voice, { conn, ping });
+    while (this.idlePool.size >= EDGE_IDLE_POOL_MAX_CONNECTIONS) {
+      const oldestKey = this.idlePool.keys().next().value;
+      if (oldestKey === undefined) break;
+      const oldest = this.idlePool.get(oldestKey);
+      this.idlePool.delete(oldestKey);
+      if (oldest?.ping) clearInterval(oldest.ping);
+      try {
+        if (oldest) closeConnection(oldest.conn);
+      } catch (error) {
+        void handleError(error, {
+          module: 'services:voice:edgeTTS',
+          action: 'evictIdleConnection',
+        });
+      }
+    }
+    this.idlePool.set(voice, { conn, ping, idleSince: Date.now() });
   }
 
   /**
@@ -852,6 +951,13 @@ export class EdgeTTSProvider implements TTSProvider {
 
     const dataCallbacks: Array<(chunk: Buffer, isLast: boolean) => void> = [];
     const errorCallbacks: Array<(error: Error) => void> = [];
+    let onAbort: (() => void) | null = null;
+    const cleanupSignal = (): void => {
+      if (onAbort && options.signal) {
+        options.signal.removeEventListener('abort', onAbort);
+      }
+      onAbort = null;
+    };
 
     const stream: TTSStream = {
       onData(cb) {
@@ -862,6 +968,7 @@ export class EdgeTTSProvider implements TTSProvider {
       },
       cancel() {
         isCancelled = true;
+        cleanupSignal();
         if (pingInterval) clearInterval(pingInterval);
         if (conn) {
           closeConnection(conn);
@@ -869,6 +976,15 @@ export class EdgeTTSProvider implements TTSProvider {
         }
       },
     };
+
+    if (options.signal) {
+      if (options.signal.aborted) {
+        isCancelled = true;
+      } else {
+        onAbort = () => stream.cancel();
+        options.signal.addEventListener('abort', onAbort, { once: true });
+      }
+    }
 
     const connectionId = randomUUID().replace(/-/g, '');
     const secMsGec = generateSecMsGec();
@@ -894,11 +1010,13 @@ export class EdgeTTSProvider implements TTSProvider {
 
         c.onError = (error) => {
           if (pingInterval) clearInterval(pingInterval);
+          cleanupSignal();
           errorCallbacks.forEach((cb) => cb(error));
         };
 
         c.onClose = () => {
           if (pingInterval) clearInterval(pingInterval);
+          cleanupSignal();
         };
 
         // 文本帧：检测 turn.end
@@ -908,6 +1026,7 @@ export class EdgeTTSProvider implements TTSProvider {
             // 最后一个空块标记完成
             dataCallbacks.forEach((cb) => cb(Buffer.alloc(0), true));
             if (pingInterval) clearInterval(pingInterval);
+            cleanupSignal();
             c.socket.end();
           }
         };
@@ -929,12 +1048,13 @@ export class EdgeTTSProvider implements TTSProvider {
         const ssmlPayload = buildSsmlPayload(
           options.text,
           voiceId,
-          this.config.rate,
+          speedToEdgeRate(options.speed) ?? this.config.rate,
           this.config.pitch
         );
         sendWsFrame(c, WsOpcode.TEXT, Buffer.from(ssmlPayload, 'utf8'));
       })
       .catch((error) => {
+        cleanupSignal();
         errorCallbacks.forEach((cb) => cb(error));
       });
 

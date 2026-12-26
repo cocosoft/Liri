@@ -108,7 +108,7 @@ describe('输入队列编辑/重排/提前开始', () => {
         inputId: `in_${i}`,
         status: 'queued',
         createdAt: i,
-      }),
+      })
     );
     expect(countQueuedSessionInputs(queued)).toBe(100);
     expect(planSessionInputEnqueue(queued)).toEqual({

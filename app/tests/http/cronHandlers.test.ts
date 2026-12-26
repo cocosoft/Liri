@@ -344,9 +344,11 @@ describe('cron handlers（统一 CronService 入口）', () => {
     expect(res.status).toBe(200);
     const body = JSON.parse(res.body) as {
       minDeliveryIntervalMs: number;
+      newTargetMinDeliveryIntervalMs: number;
       manualRunCooldownMs: number;
     };
     expect(body.minDeliveryIntervalMs).toBe(60_000);
+    expect(body.newTargetMinDeliveryIntervalMs).toBe(60_000);
     expect(body.manualRunCooldownMs).toBe(60_000);
   });
 

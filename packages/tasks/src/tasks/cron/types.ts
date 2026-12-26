@@ -208,6 +208,8 @@ export interface CronSchedulerConfig {
   deliveryRetryIntervalMs?: number;
   /** 手动立即执行最小间隔（毫秒；默认 60000，Phase 1 / Task 1-3） */
   minDeliveryIntervalMs?: number;
+  /** `new` 目标最小投递间隔（毫秒；可配置高于全局下限，默认沿用 minDeliveryIntervalMs） */
+  newTargetMinDeliveryIntervalMs?: number;
   /** 是否启用文件锁 */
   enableLock?: boolean;
   /** 锁身份标识 */
@@ -215,6 +217,19 @@ export interface CronSchedulerConfig {
   /** 工作目录 */
   workdir?: string;
 }
+
+/** Task 1-3：投递限制（deliveryLimits() 暴露给 API/UI） */
+export interface CronDeliveryLimits {
+  minDeliveryIntervalMs: number;
+  newTargetMinDeliveryIntervalMs: number;
+  manualRunCooldownMs: number;
+}
+
+export const DEFAULT_CRON_DELIVERY_LIMITS: CronDeliveryLimits = {
+  minDeliveryIntervalMs: 60_000,
+  newTargetMinDeliveryIntervalMs: 60_000,
+  manualRunCooldownMs: 60_000,
+};
 
 /** 作业执行结果 */
 export interface CronJobResult {
@@ -253,6 +268,8 @@ export interface CronSchedulerStatus {
   failedJobs?: number;
   /** Task 3-2：在飞/排队中的 promise 数与投递队列统计 */
   queuedJobs?: number;
+  /** Task 1-3：当前投递限制（`/v1/cron/limits` 同源） */
+  deliveryLimits?: CronDeliveryLimits;
   deliveryQueue?: {
     pending: number;
     processing: number;

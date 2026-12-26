@@ -17,6 +17,7 @@ import {
 } from '@openliri/infra/system/loopShadow';
 import {
   CRON_JOB_STATE,
+  type CronDeliveryLimits,
   type CronJob,
   type CronJobResult,
   type CronSchedulerConfig,
@@ -197,6 +198,10 @@ export class CronScheduler implements SchedulerLifecycle {
       jobTimeoutMs: config?.jobTimeoutMs ?? DEFAULT_JOB_TIMEOUT_MS,
       deliveryRetryIntervalMs: config?.deliveryRetryIntervalMs ?? 5000,
       minDeliveryIntervalMs: config?.minDeliveryIntervalMs ?? 60_000,
+      newTargetMinDeliveryIntervalMs:
+        config?.newTargetMinDeliveryIntervalMs ??
+        config?.minDeliveryIntervalMs ??
+        60_000,
       enableLock: config?.enableLock ?? true,
       lockIdentity: config?.lockIdentity ?? `cron-scheduler-${process.pid}`,
       workdir: config?.workdir ?? '',
@@ -765,7 +770,10 @@ export class CronScheduler implements SchedulerLifecycle {
         durationMs: 0,
       };
     }
-    const minInterval = this.config.minDeliveryIntervalMs;
+    const minInterval =
+      job.target?.kind === 'new'
+        ? this.config.newTargetMinDeliveryIntervalMs
+        : this.config.minDeliveryIntervalMs;
     if (minInterval > 0 && job.lastRunAt) {
       const lastMs = Date.parse(job.lastRunAt);
       if (Number.isFinite(lastMs) && Date.now() - lastMs < minInterval) {
@@ -1391,6 +1399,16 @@ export class CronScheduler implements SchedulerLifecycle {
   }
 
   /** 获取调度器状态 */
+  /** Task 1-3：当前投递限制（全局下限 / `new` 目标下限 / 手动冷却） */
+  getDeliveryLimits(): CronDeliveryLimits {
+    return {
+      minDeliveryIntervalMs: this.config.minDeliveryIntervalMs,
+      newTargetMinDeliveryIntervalMs:
+        this.config.newTargetMinDeliveryIntervalMs,
+      manualRunCooldownMs: this.config.minDeliveryIntervalMs,
+    };
+  }
+
   getStatus(): CronSchedulerStatus {
     return {
       running: this.running,
@@ -1401,6 +1419,7 @@ export class CronScheduler implements SchedulerLifecycle {
       completedJobs: this.completedJobs,
       failedJobs: this.failedJobs,
       queuedJobs: this.pendingJobs.size,
+      deliveryLimits: this.getDeliveryLimits(),
       ...(this.deliveryStats ? { deliveryQueue: this.deliveryStats } : {}),
       nextWakeAt: this.timer.getNextWakeMs() ?? undefined,
       uptimeMs: this.startTime > 0 ? Date.now() - this.startTime : 0,

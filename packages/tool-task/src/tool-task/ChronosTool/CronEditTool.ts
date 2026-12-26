@@ -121,6 +121,13 @@ export class CronEditTool {
           required: false,
         },
         {
+          name: 'execution_mode',
+          type: 'string',
+          description:
+            'Optional explicit execution mode: "lightweight" (empty clears)',
+          required: false,
+        },
+        {
           name: 'target_session_id',
           type: 'string',
           description: 'Target session ID when target=session',
@@ -173,6 +180,7 @@ export class CronEditTool {
           'weekdays',
           'day_of_month',
           'target',
+          'execution_mode',
           'silent',
         ];
         if (!editableKeys.some((key) => input[key] !== undefined)) {
@@ -242,6 +250,9 @@ export class CronEditTool {
             }
             if (str(input.at_second) !== undefined) {
               patch.atSecond = str(input.at_second);
+            }
+            if (str(input.execution_mode) !== undefined) {
+              patch.executionMode = str(input.execution_mode);
             }
             if (str(input.time) !== undefined) patch.time = str(input.time);
             if (input.weekdays !== undefined) {

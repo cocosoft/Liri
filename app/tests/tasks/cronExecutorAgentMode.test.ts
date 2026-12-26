@@ -63,7 +63,30 @@ describe('createCronExecutor 执行模式分派', () => {
     expect(seen).toEqual([{ jobId: 'cron-agent-1', timeoutMs: 120_000 }]);
   });
 
-  it('未配置 agentId ⇒ 保持纯模型路径', async () => {
+  it('显式 executionMode=lightweight ⇒ 走纯模型路径（优先于 target）', async () => {
+    const { provider, calls } = makeProvider();
+    const executor = createCronExecutor(provider, {
+      runSession: async () => {
+        throw new Error('lightweight 不应走会话路径');
+      },
+      runAgent: async () => {
+        throw new Error('lightweight 不应走 Agent 路径');
+      },
+    });
+
+    const result = await executor(
+      makeJob({
+        executionMode: 'lightweight',
+        target: { kind: 'new_once' },
+      })
+    );
+
+    expect(result.success).toBe(true);
+    expect(result.output).toBe('pure-model-output');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('缺少 target/agentId/executionMode ⇒ 如实失败，不静默降级纯模型', async () => {
     const { provider, calls } = makeProvider();
     const executor = createCronExecutor(provider, {
       runAgent: async () => {
@@ -73,8 +96,9 @@ describe('createCronExecutor 执行模式分派', () => {
 
     const result = await executor(makeJob());
 
-    expect(result.success).toBe(true);
-    expect(result.output).toBe('pure-model-output');
-    expect(calls).toHaveLength(1);
+    expect(result.success).toBe(false);
+    expect(result.code).toBe('cron/execution-mode-missing');
+    expect(result.error).toContain('executionMode=lightweight');
+    expect(calls).toHaveLength(0);
   });
 });

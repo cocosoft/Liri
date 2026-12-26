@@ -72,6 +72,7 @@ interface CronTaskResponse {
   updatedAt?: number;
   pausedReason?: string;
   state?: string;
+  executionMode?: string;
 }
 
 /** 将 CronJob 转为前端 CronTask 响应格式 */
@@ -103,6 +104,7 @@ function jobToCronTask(job: CronJobRecord): CronTaskResponse {
     agentId: (job.agentId as string | undefined) ?? undefined,
     schedule: schedule,
     target: job.target,
+    executionMode: job.executionMode as string | undefined,
     updatedAt: job.updatedAt as number | undefined,
     pausedReason: job.pausedReason as string | undefined,
     state: job.state as string | undefined,
@@ -266,6 +268,7 @@ export async function handleCreateCron(
         provider: typeof provider === 'string' ? provider : undefined,
         ...(agentId ? { agentId } : {}),
         target: (rawBody.target as never) ?? undefined,
+        executionMode: str(rawBody.executionMode) || undefined,
         // 多租户 P3：归属落在创建时的请求身份（本地身份 ⇒ undefined，列保持 NULL）
         ownerKey: currentCronOwnerKey(),
       })) as CronJobRecord;
@@ -396,6 +399,7 @@ export async function handleUpdateCron(
       'schedule',
       'pausedReason',
       'target',
+      'executionMode',
       'time',
       'weekdays',
       'dayOfMonth',

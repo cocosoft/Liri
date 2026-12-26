@@ -4,7 +4,7 @@
   "generatedBy": "manual translation (C-3b, 2026-10-18)",
   "counts": {
     "tools": 82,
-    "params": 495
+    "params": 496
   },
   "params": {
     "agent.allowedTools": "Comma-separated tool names that the subagent is allowed to use. If empty, all tools are available.",
@@ -127,6 +127,7 @@
     "cron.silent": "op=create: skip completion notification (default false)",
     "cron.status": "op=list: filter all | enabled | scheduled | paused | running | completed | failed",
     "cron.target": "op=create/edit: execution target this_session | new_once | new | session",
+    "cron.execution_mode": "op=create/edit: explicit execution mode lightweight (single pure-model call)",
     "cron.target_session_id": "op=create/edit + target=session: target session ID",
     "cron.time": "op=create/edit + daily/weekly/monthly: time HH:MM",
     "cron.weekdays": "op=create/edit + weekly: ISO weekdays 1-7, comma separated",

@@ -73,11 +73,13 @@ function formFromTask(task: CronTask): CronFormState {
     expression = schedule.expr;
   }
   const target =
-    task.target?.kind === "session"
-      ? "session"
-      : task.target?.kind === "new"
-        ? "new"
-        : "new_once";
+    task.executionMode === "lightweight"
+      ? "lightweight"
+      : task.target?.kind === "session"
+        ? "session"
+        : task.target?.kind === "new"
+          ? "new"
+          : "new_once";
   return {
     ...base,
     name: task.name,
@@ -112,15 +114,18 @@ function buildCronPayload(form: CronFormState): Record<string, unknown> {
     silent: form.silent,
     agentId: form.agentId.trim(),
     deliver: form.deliver || "local",
+    ...(form.target === "lightweight" ? { executionMode: "lightweight" } : {}),
     target:
       form.target === "session"
         ? { kind: "session", sessionId: form.targetSessionId.trim() }
-        : {
-            kind: form.target,
-            ...(form.targetWorkspacePath.trim()
-              ? { workspacePath: form.targetWorkspacePath.trim() }
-              : {}),
-          },
+        : form.target === "lightweight"
+          ? { kind: "new_once" }
+          : {
+              kind: form.target,
+              ...(form.targetWorkspacePath.trim()
+                ? { workspacePath: form.targetWorkspacePath.trim() }
+                : {}),
+            },
   };
   if (form.scheduleMode === "cron") {
     payload.expression = form.expression.trim();

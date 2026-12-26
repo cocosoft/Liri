@@ -33,7 +33,7 @@ export interface CronFormState {
   time: string;
   weekdays: string;
   dayOfMonth: string;
-  target: "new_once" | "new" | "session";
+  target: "new_once" | "new" | "session" | "lightweight";
   targetSessionId: string;
   /** Task 2-2：new_once/new 目标的可选工作区路径 */
   targetWorkspacePath: string;

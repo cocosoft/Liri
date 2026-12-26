@@ -96,4 +96,6 @@ export interface CronTask {
   pausedReason?: string;
   /** 后端生命周期状态（scheduled/paused/running/completed/failed） */
   state?: string;
+  /** 显式轻量纯模型执行模式 */
+  executionMode?: "lightweight";
 }

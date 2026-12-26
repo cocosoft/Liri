@@ -12,7 +12,12 @@ import {
 } from '@openliri/infra/utils/toolContract/ToolResult';
 import { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
 import type { ToolCallProgress } from '@openliri/infra/utils/toolContract/Tool';
-import { enterWorktree, isInsideGitRepo } from '@modules/workspaces';
+import {
+  enterWorktree,
+  isInsideGitRepo,
+  isWorktreeEnvironmentTrusted,
+  runWorktreeEnvironmentPhase,
+} from '@modules/workspaces';
 import {
   EnterWorktreeOutputSchema,
   EnterWorktreeOutputJsonSchema,
@@ -203,6 +208,32 @@ export class EnterWorktreeTool extends BaseTool<
               }
             );
           }
+        }
+        // Phase 1.4：受信工作区自动执行 setup 脚本；未受信/无配置跳过。
+        const workspaceRoot = context.options?.cwd ?? process.cwd();
+        const trusted = await isWorktreeEnvironmentTrusted(workspaceRoot);
+        const setup = await runWorktreeEnvironmentPhase({
+          workspaceRoot,
+          worktreePath: worktreePath ?? '',
+          phase: 'setup',
+          trusted,
+        });
+        if (setup.ran && !setup.ok) {
+          const detail = setup.timedOut
+            ? 'setup 超时'
+            : `setup 失败（exit=${setup.exitCode ?? 'error'}）`;
+          const failedMessage = `Worktree 已创建在 ${worktreePath}，但环境 ${detail}`;
+          return createToolResult(
+            {
+              success: false,
+              message: failedMessage,
+              worktree_path: worktreePath,
+              branch,
+            },
+            {
+              newMessages: [{ role: 'system', content: failedMessage }],
+            }
+          );
         }
         return createToolResult(
           {

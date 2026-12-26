@@ -1,0 +1,136 @@
+/**
+ * Phase 1.4：工作树环境配置（`.liri/environments/worktree.json`）与 setup/cleanup 执行。
+ *
+ * 安全口径：默认不自动执行；仅受信工作区（trusted=true）才运行脚本；
+ * 脚本在 worktreePath 内执行，并注入 LIRI_WORKTREE_PATH / LIRI_WORKTREE_PHASE。
+ */
+import { afterAll, describe, expect, it } from 'bun:test';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import {
+  loadWorktreeEnvironment,
+  resolveWorktreeEnvironmentCommand,
+  runWorktreeEnvironmentPhase,
+} from '../../../packages/workspaces/src/workspaces/WorktreeEnvironment';
+
+const roots: string[] = [];
+
+afterAll(() => {
+  for (const root of roots) {
+    try {
+      rmSync(root, { recursive: true, force: true });
+    } catch {
+      /* 清理失败不影响断言 */
+    }
+  }
+});
+
+function makeWorkspace(config: unknown): {
+  root: string;
+  worktree: string;
+} {
+  const root = mkdtempSync(join(tmpdir(), 'ws-env-root-'));
+  const worktree = mkdtempSync(join(tmpdir(), 'ws-env-wt-'));
+  roots.push(root, worktree);
+  const dir = join(root, '.liri', 'environments');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'worktree.json'), JSON.stringify(config), 'utf-8');
+  return { root, worktree };
+}
+
+describe('WorktreeEnvironment — 配置解析', () => {
+  it('缺省配置 ⇒ null', () => {
+    const root = mkdtempSync(join(tmpdir(), 'ws-env-empty-'));
+    roots.push(root);
+    expect(loadWorktreeEnvironment(root)).toBeNull();
+  });
+
+  it('解析 setup/cleanup 与平台覆盖命令', () => {
+    const { root } = makeWorkspace({
+      setup: { windows: 'win-setup', posix: 'posix-setup' },
+      cleanup: 'clean-cmd',
+      timeoutMs: 1000,
+    });
+    const env = loadWorktreeEnvironment(root);
+    expect(env).not.toBeNull();
+    expect(resolveWorktreeEnvironmentCommand(env!.setup, 'win32')).toBe(
+      'win-setup'
+    );
+    expect(resolveWorktreeEnvironmentCommand(env!.setup, 'linux')).toBe(
+      'posix-setup'
+    );
+    expect(resolveWorktreeEnvironmentCommand(env!.cleanup, 'linux')).toBe(
+      'clean-cmd'
+    );
+  });
+
+  it('非法 JSON/非法字段 ⇒ 明确抛错（fail loud）', () => {
+    const { root } = makeWorkspace({ setup: 123 });
+    expect(() => loadWorktreeEnvironment(root)).toThrow();
+  });
+});
+
+describe('WorktreeEnvironment — 执行与信任门槛', () => {
+  it('受信工作区执行 setup：在 worktree cwd 写入文件并注入环境变量', async () => {
+    const cmd = `node -e "const fs=require('fs');fs.writeFileSync('setup.txt', process.env.LIRI_WORKTREE_PHASE + ':' + (process.env.LIRI_WORKTREE_PATH ? 'path' : 'nopath'))"`;
+    const { root, worktree } = makeWorkspace({ setup: cmd });
+    const result = await runWorktreeEnvironmentPhase({
+      workspaceRoot: root,
+      worktreePath: worktree,
+      phase: 'setup',
+      trusted: true,
+    });
+    expect(result.ran).toBe(true);
+    expect(result.ok).toBe(true);
+    expect(readFileSync(join(worktree, 'setup.txt'), 'utf-8')).toBe(
+      'setup:path'
+    );
+  });
+
+  it('未受信工作区 ⇒ 跳过执行，不产生副作用', async () => {
+    const cmd = `node -e "require('fs').writeFileSync('setup.txt','should-not-run')"`;
+    const { root, worktree } = makeWorkspace({ setup: cmd });
+    const result = await runWorktreeEnvironmentPhase({
+      workspaceRoot: root,
+      worktreePath: worktree,
+      phase: 'setup',
+      trusted: false,
+    });
+    expect(result.ran).toBe(false);
+    expect(result.reason).toBe('untrusted');
+    expect(existsSync(join(worktree, 'setup.txt'))).toBe(false);
+  });
+
+  it('无配置/无脚本 ⇒ skipped', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'ws-env-none-'));
+    const worktree = mkdtempSync(join(tmpdir(), 'ws-env-none-wt-'));
+    roots.push(root, worktree);
+    const noConfig = await runWorktreeEnvironmentPhase({
+      workspaceRoot: root,
+      worktreePath: worktree,
+      phase: 'setup',
+      trusted: true,
+    });
+    expect(noConfig.ran).toBe(false);
+    expect(noConfig.reason).toBe('no_config');
+
+    const ws = makeWorkspace({ cleanup: 'echo hi' });
+    const noScript = await runWorktreeEnvironmentPhase({
+      workspaceRoot: ws.root,
+      worktreePath: ws.worktree,
+      phase: 'setup',
+      trusted: true,
+    });
+    expect(noScript.ran).toBe(false);
+    expect(noScript.reason).toBe('no_script');
+  });
+});

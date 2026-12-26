@@ -71,6 +71,8 @@ export interface AgentControlRunRow {
   parentAgentId?: string;
   agentPath?: string;
   depth?: number;
+  /** 归属会话（跨会话控制校验；旧记录缺省时保持兼容放行） */
+  sessionId?: string;
 }
 
 export interface AgentControlDeps {
@@ -203,6 +205,26 @@ async function isAncestorAgent(
   return false;
 }
 
+/**
+ * 统一控制权校验：
+ * - 有 `agentId`（子代理嵌套）⇒ 目标必须是其后代；
+ * - 仅 `sessionId`（根会话）⇒ 目标 run 若有归属会话必须一致（跨会话 fail-closed）；
+ * - 无身份（CLI/测试直调）保持既有行为。
+ */
+async function callerCanControl(
+  deps: AgentControlDeps,
+  targetId: string,
+  context?: ToolUseContext
+): Promise<boolean> {
+  if (context?.agentId) {
+    return isAncestorAgent(deps, context.agentId, targetId);
+  }
+  const sessionId = context?.sessionId;
+  if (!sessionId) return true;
+  const row = await deps.getRun(targetId);
+  return !row?.sessionId || row.sessionId === sessionId;
+}
+
 function normalizeTimeoutMs(value: unknown): number {
   const n = Number(value);
   if (!Number.isFinite(n) || n < 0) return 30_000;
@@ -252,6 +274,14 @@ export function createAgentControlTools(
         typeof input.agentId === 'string' ? input.agentId.trim() : '';
       if (!agentId) {
         return fail('wait_agent', 'agentId 必填', 'invalid_input');
+      }
+      if (!(await callerCanControl(deps, agentId, context))) {
+        return fail(
+          'wait_agent',
+          `调用者无权等待 ${agentId}（非其后代或归属会话不一致）`,
+          'permission_denied',
+          'AGENT_WAIT_FORBIDDEN'
+        );
       }
       const timeoutMs = normalizeTimeoutMs(input.timeoutMs);
       const startedAt = deps.now();
@@ -493,16 +523,13 @@ export function createAgentControlTools(
           'AGENT_NOT_FOUND'
         );
       }
-      if (context?.agentId) {
-        const allowed = await isAncestorAgent(deps, context.agentId, agentId);
-        if (!allowed) {
-          return fail(
-            'close_agent',
-            `调用者 ${context.agentId} 不是 ${agentId} 的祖先，拒绝关闭`,
-            'permission_denied',
-            'AGENT_CLOSE_FORBIDDEN'
-          );
-        }
+      if (!(await callerCanControl(deps, agentId, context))) {
+        return fail(
+          'close_agent',
+          `调用者无权关闭 ${agentId}（非其后代或归属会话不一致）`,
+          'permission_denied',
+          'AGENT_CLOSE_FORBIDDEN'
+        );
       }
       const descendants = await deps.listDescendants(agentId);
       const ids = [agentId, ...descendants.map((row) => row.toolCallId)];
@@ -577,15 +604,23 @@ export function createAgentControlTools(
         return fail('followup_task', 'agentId 与 prompt 必填', 'invalid_input');
       }
       const backend = deps.getBackend();
-      const active = (backend?.getActiveAgents() ?? []).some(
+      const matched = (backend?.getActiveAgents() ?? []).find(
         (a) => a.id === agentId || a.name === agentId
       );
-      if (!active) {
+      if (!matched) {
         return fail(
           'followup_task',
           `子代理 ${agentId} 当前不在活跃态，无法派发追加任务（请用 resume_agent 或重新委派）`,
           'invalid_input',
           'AGENT_NOT_ACTIVE'
+        );
+      }
+      if (!(await callerCanControl(deps, matched.id, context))) {
+        return fail(
+          'followup_task',
+          `调用者无权向 ${agentId} 派发追加任务（非其后代或归属会话不一致）`,
+          'permission_denied',
+          'AGENT_FOLLOWUP_FORBIDDEN'
         );
       }
       const result = await deps.deliverMessage(agentId, prompt, context);
@@ -656,6 +691,14 @@ export function createAgentControlTools(
           `历史子代理不存在: ${agentId}`,
           'not_found',
           'AGENT_NOT_FOUND'
+        );
+      }
+      if (!(await callerCanControl(deps, agentId, context))) {
+        return fail(
+          'resume_agent',
+          `调用者无权恢复 ${agentId}（非其后代或归属会话不一致）`,
+          'permission_denied',
+          'AGENT_RESUME_FORBIDDEN'
         );
       }
       const backend = deps.getBackend();

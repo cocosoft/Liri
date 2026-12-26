@@ -85,6 +85,54 @@ describe('ArtifactRetention：FTS 孤儿分片与旧迁移备份', () => {
     expect(existsSync(store.shardPath('session_gone'))).toBe(false);
   });
 
+  it('traces 同时执行年龄清理与总字节预算，超预算删最旧并保留最新', async () => {
+    const root = newRoot();
+    const tracesDir = join(root, 'traces');
+    mkdirSync(tracesDir, { recursive: true });
+    const oldFile = join(tracesDir, 'trace_old.jsonl');
+    const midFile = join(tracesDir, 'trace_mid.jsonl');
+    const newFile = join(tracesDir, 'trace_new.jsonl');
+    writeFileSync(oldFile, 'a'.repeat(45));
+    writeFileSync(midFile, 'b'.repeat(60));
+    writeFileSync(newFile, 'c'.repeat(60));
+    const now = Date.now();
+    utimesSync(oldFile, new Date(now - 10 * DAY), new Date(now - 10 * DAY));
+    utimesSync(midFile, new Date(now - 2 * 60 * 60 * 1000), new Date(now - 2 * 60 * 60 * 1000));
+    utimesSync(newFile, new Date(now - 60 * 1000), new Date(now - 60 * 1000));
+    const dirsBundle = {
+      traces: tracesDir,
+      checkpoints: join(root, 'checkpoints'),
+      snapshots: join(root, 'snapshots'),
+      otelTraces: join(root, 'otel-traces'),
+      logs: join(root, 'logs'),
+      transcripts: join(root, 'transcripts'),
+      toolResults: join(root, 'tool-results'),
+      runLogs: join(root, 'run-logs'),
+      eventLoopBlocks: join(root, 'eventloop-blocks'),
+    };
+    for (const dir of [
+      dirsBundle.checkpoints,
+      dirsBundle.snapshots,
+      dirsBundle.otelTraces,
+      dirsBundle.logs,
+      dirsBundle.transcripts,
+      dirsBundle.toolResults,
+      dirsBundle.runLogs,
+      dirsBundle.eventLoopBlocks,
+    ]) {
+      mkdirSync(dir, { recursive: true });
+    }
+    const report = await runArtifactRetention({
+      dirs: dirsBundle,
+      policy: { traceKeepDays: 7, traceMaxTotalBytes: 100 },
+    });
+    expect(report.traces.deleted).toBe(2);
+    expect(report.traces.bytesFreed).toBe(105);
+    expect(existsSync(oldFile)).toBe(false);
+    expect(existsSync(midFile)).toBe(false);
+    expect(existsSync(newFile)).toBe(true);
+  });
+
   it('仅清理知识库 legacy inbound/auto_ingest 超龄文件，保留近期与其它 raw', async () => {
     const root = newRoot();
     const rawDir = join(root, 'knowledge', 'raw');

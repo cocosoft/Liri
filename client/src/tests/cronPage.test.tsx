@@ -324,6 +324,20 @@ describe("CronPage 冒烟", () => {
     );
   });
 
+  it("任务行展示执行目标与轻量模式标识", () => {
+    storeState.tasks = [
+      {
+        ...task("a", "alpha", "idle"),
+        target: { kind: "new_once" },
+        executionMode: "lightweight",
+      },
+    ];
+    render(<CronPage />);
+    expect(
+      screen.getAllByText(/cron\.targetLightweight/).length,
+    ).toBeGreaterThan(0);
+  });
+
   it("创建前预览下次运行时间", async () => {
     render(<CronPage />);
     fireEvent.click(screen.getByText("cron.quickTemplate30min"));

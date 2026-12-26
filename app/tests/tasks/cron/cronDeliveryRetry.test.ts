@@ -47,6 +47,7 @@ function makeStore(jobs: CronJob[], target?: CronJob): CronJobStore {
     getJob: async () => target ?? jobs[0],
     updateHeartbeat: async () => {},
     markJobRun: async () => {},
+    getDueJobs: async () => [],
   };
   return new Proxy(
     {},
@@ -89,6 +90,25 @@ describe('Cron 投递重试与调度器状态（Task 0-2）', () => {
     expect(delivered).toBe(1);
     const stats = await queue.getStats();
     expect(stats.completed).toBe(1);
+    await scheduler.tick();
+    let schedulerStatus = scheduler.getStatus() as unknown as {
+      queuedJobs?: number;
+      deliveryQueue?: { completed?: number; total?: number };
+    };
+    for (
+      let i = 0;
+      i < 20 && schedulerStatus.deliveryQueue?.completed !== 1;
+      i += 1
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      schedulerStatus = scheduler.getStatus() as unknown as {
+        queuedJobs?: number;
+        deliveryQueue?: { completed?: number; total?: number };
+      };
+    }
+    expect(schedulerStatus.queuedJobs).toBe(0);
+    expect(schedulerStatus.deliveryQueue?.completed).toBe(1);
+    expect(schedulerStatus.deliveryQueue?.total).toBe(1);
 
     scheduler.stop();
     await queue.close();

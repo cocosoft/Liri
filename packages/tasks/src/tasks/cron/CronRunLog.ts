@@ -23,6 +23,8 @@ export interface CronRunLogEntry {
   sessionId?: string;
   sessionKey?: string;
   runAtMs: number;
+  /** Task 3-2：本次对应的计划发生时刻（scheduledAt，区别于实际开始 runAtMs） */
+  scheduledAtMs?: number;
   durationMs?: number;
   nextRunAtMs?: number;
   model?: string;
@@ -56,6 +58,7 @@ CREATE TABLE IF NOT EXISTS ${TABLE_CRON_RUN_LOGS} (
   session_id TEXT,
   session_key TEXT,
   run_at_ms INTEGER NOT NULL,
+  scheduled_at_ms INTEGER,
   duration_ms INTEGER,
   next_run_at_ms INTEGER,
   model TEXT,
@@ -88,6 +91,7 @@ function rowToEntry(row: Record<string, unknown>): CronRunLogEntry {
     sessionId: row.session_id as string | undefined,
     sessionKey: row.session_key as string | undefined,
     runAtMs: row.run_at_ms as number,
+    scheduledAtMs: (row.scheduled_at_ms as number | undefined) ?? undefined,
     durationMs: (row.duration_ms as number | undefined) ?? undefined,
     nextRunAtMs: (row.next_run_at_ms as number | undefined) ?? undefined,
     model: row.model as string | undefined,
@@ -137,6 +141,13 @@ export class CronRunLog {
           } catch {
             // @ignore-catch — 旧库已存在 prompt 列时 ALTER 会失败，忽略即可
           }
+          try {
+            this.db!.exec(
+              `ALTER TABLE ${TABLE_CRON_RUN_LOGS} ADD COLUMN scheduled_at_ms INTEGER`
+            );
+          } catch {
+            // @ignore-catch — 旧库已存在 scheduled_at_ms 列时 ALTER 会失败，忽略即可
+          }
           logger.info('[CronRunLog] 数据库初始化完成');
           resolve();
         });
@@ -172,9 +183,9 @@ export class CronRunLog {
 
     const sql = `INSERT INTO ${TABLE_CRON_RUN_LOGS}
       (id, job_id, ts, action, status, error, summary, prompt, session_id, session_key,
-       run_at_ms, duration_ms, next_run_at_ms, model, provider,
+       run_at_ms, scheduled_at_ms, duration_ms, next_run_at_ms, model, provider,
        input_tokens, output_tokens, delivery_status, delivery_error, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 
     return new Promise((resolve, reject) => {
       db.run(
@@ -191,6 +202,7 @@ export class CronRunLog {
           entry.sessionId ?? null,
           entry.sessionKey ?? null,
           entry.runAtMs,
+          entry.scheduledAtMs ?? null,
           entry.durationMs ?? null,
           entry.nextRunAtMs ?? null,
           entry.model ?? null,
@@ -224,7 +236,8 @@ export class CronRunLog {
     nextRunAtMs?: number,
     sessionId?: string,
     sessionKey?: string,
-    deliveryError?: string
+    deliveryError?: string,
+    scheduledAtMs?: number
   ): CronRunLogEntry {
     const id = `cron:${job.id}:${startedAt}`;
     return {
@@ -241,6 +254,7 @@ export class CronRunLog {
       sessionId,
       sessionKey,
       runAtMs: startedAt,
+      ...(scheduledAtMs !== undefined ? { scheduledAtMs } : {}),
       durationMs: result.durationMs,
       nextRunAtMs,
       model: result.model || job.model,
@@ -262,7 +276,8 @@ export class CronRunLog {
     nextRunAtMs?: number,
     sessionId?: string,
     sessionKey?: string,
-    deliveryError?: string
+    deliveryError?: string,
+    scheduledAtMs?: number
   ): Promise<void> {
     const entry = this.buildEntry(
       job,
@@ -271,7 +286,8 @@ export class CronRunLog {
       nextRunAtMs,
       sessionId,
       sessionKey,
-      deliveryError
+      deliveryError,
+      scheduledAtMs
     );
     await this.appendEntry(entry);
     await this.prune(job.id);

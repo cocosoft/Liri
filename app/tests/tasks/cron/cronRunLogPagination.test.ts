@@ -27,6 +27,7 @@ function entry(
     summary: 'ok',
     prompt,
     runAtMs: ts,
+    scheduledAtMs: ts - 1000,
   };
 }
 
@@ -47,6 +48,7 @@ describe('CronRunLog.queryPage jobIds 过滤', () => {
       expect(first.total).toBe(2);
       expect(first.entries.map((e) => e.id)).toEqual(['a2']);
       expect(first.entries[0]?.prompt).toBe('指令快照');
+      expect(first.entries[0]?.scheduledAtMs).toBeDefined();
       expect(first.hasMore).toBe(true);
 
       const second = await runLog.queryPage({

@@ -870,7 +870,8 @@ export class CronScheduler implements SchedulerLifecycle {
         job,
         attempt.result,
         startTime,
-        attempt.shadowed
+        attempt.shadowed,
+        attempt.scheduledAt
       );
       return attempt.result;
     } catch (error) {
@@ -898,7 +899,8 @@ export class CronScheduler implements SchedulerLifecycle {
     job: CronJob,
     result: CronJobResult,
     startTime: number,
-    shadowed: boolean
+    shadowed: boolean,
+    scheduledAtMs?: number
   ): Promise<void> {
     try {
       await this.store.markJobRun(
@@ -939,7 +941,8 @@ export class CronScheduler implements SchedulerLifecycle {
             nextRunAtMs,
             undefined,
             job.sessionKey,
-            deliveryError
+            deliveryError,
+            scheduledAtMs
           )
           .catch((logErr) => {
             logger.warning('[CronScheduler] 记录手动运行日志失败', {
@@ -1045,7 +1048,8 @@ export class CronScheduler implements SchedulerLifecycle {
       await this.persistRunOutcome(
         job,
         result,
-        willComplete ? 'completed' : 'scheduled'
+        willComplete ? 'completed' : 'scheduled',
+        scheduledAt
       );
 
       // P1-1（2026-12-03）：循环运行落 loop_runs（失败 fail-open，不阻断投递）
@@ -1144,7 +1148,8 @@ export class CronScheduler implements SchedulerLifecycle {
             nextRunAtMs,
             undefined,
             job.sessionKey,
-            deliveryError
+            deliveryError,
+            scheduledAt
           )
           .catch((logErr) => {
             logger.warning('[CronScheduler] 记录运行日志失败', {
@@ -1229,7 +1234,8 @@ export class CronScheduler implements SchedulerLifecycle {
   private async persistRunOutcome(
     job: CronJob,
     result: CronJobResult,
-    nextState: 'scheduled' | 'completed' = 'scheduled'
+    nextState: 'scheduled' | 'completed' = 'scheduled',
+    scheduledAtMs?: number
   ): Promise<void> {
     const freshJob = await this.store.getJob(job.id);
     const prevErrorCount =

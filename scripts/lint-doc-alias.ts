@@ -61,20 +61,29 @@ const files = [
   resolve(repoRoot, 'README.zh-CN.md'),
 ].filter((f) => existsSync(f));
 
-/** tsconfig 里注册的别名键（去掉 `/*` 后缀） */
-function loadAliasKeys(): Set<string> {
+/** tsconfig 里注册的别名路径映射（原样保留通配符） */
+function loadAliasPaths(): Record<string, string[]> {
   const raw = readFileSync(resolve(repoRoot, 'app/tsconfig.json'), 'utf-8');
-  const paths =
+  return (
     (
       JSON.parse(raw) as {
         compilerOptions?: { paths?: Record<string, string[]> };
       }
-    ).compilerOptions?.paths ?? {};
+    ).compilerOptions?.paths ?? {}
+  );
+}
+
+/** tsconfig 里注册的别名键（去掉 `/*` 后缀） */
+function loadAliasKeys(paths: Record<string, string[]>): Set<string> {
   return new Set(Object.keys(paths).map((k) => k.replace(/\/\*$/, '')));
 }
 
 /** 别名是否可解析：返回 null = 合法（或属占位/泛指）；否则返回原因 */
-function checkAlias(alias: string, keys: Set<string>): string | null {
+function checkAlias(
+  alias: string,
+  keys: Set<string>,
+  paths: Record<string, string[]>
+): string | null {
   const seg = alias.split('/')[1] ?? '';
   // 泛指命名空间（如「除 `@modules/` 之外」）与占位符（`@modules/<模块>` / `@modules/xxx`）
   // 不是可执行指令 ⇒ 不判违规。
@@ -105,6 +114,23 @@ function checkAlias(alias: string, keys: Set<string>): string | null {
         ? null
         : `infra 包未导出 \`${head}\`（见 packages/infra/package.json exports / app/tsconfig.json paths）`;
     }
+    // 其他 @openliri/<pkg>：按 tsconfig paths 精确键 / 通配符前缀解析（含目标存在性）
+    const clean = alias.replace(/\/+$/, '');
+    if (keys.has(clean)) return null;
+    const patterns = Object.keys(paths)
+      .filter((k) => k.endsWith('/*'))
+      .sort((a, b) => b.length - a.length);
+    for (const pattern of patterns) {
+      const prefix = pattern.slice(0, -1);
+      if (!clean.startsWith(prefix)) continue;
+      const rest = clean.slice(prefix.length);
+      for (const target of paths[pattern] ?? []) {
+        const mapped = target.replace('*', rest);
+        if (existsSync(resolve(repoRoot, 'app', 'src', mapped))) return null;
+      }
+      return `@openliri/${pkg} 子路径无法解析：\`${clean}\``;
+    }
+    if (existsSync(resolve(repoRoot, 'packages', pkg))) return null;
     return `未知的 @openliri 子包 \`${pkg}\``;
   }
   if (keys.has(`@${alias.split('/')[0]!.slice(1)}/${seg}`)) return null;
@@ -121,7 +147,8 @@ const PATH_RE =
  */
 const HISTORY_RE = /原为|原写|曾|已删除|历史|订正|更名|已移除|不存在/;
 
-const keys = loadAliasKeys();
+const paths = loadAliasPaths();
+const keys = loadAliasKeys(paths);
 const hits: Array<{
   file: string;
   alias: string;
@@ -144,7 +171,7 @@ for (const abs of files) {
     if (HISTORY_RE.test(line)) return;
     for (const m of line.matchAll(ALIAS_RE)) {
       const alias = m[0].replace(/[.,;:）)]+$/, '');
-      const reason = checkAlias(alias, keys);
+      const reason = checkAlias(alias, keys, paths);
       if (reason) hits.push({ file, alias, reason, line: i + 1 });
     }
     for (const m of line.matchAll(PATH_RE)) {

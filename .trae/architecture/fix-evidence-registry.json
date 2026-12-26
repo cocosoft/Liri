@@ -3464,9 +3464,7 @@
         "packages/docs/src/docs/i18n/LanguageManager.ts",
         "packages/service/src/services/voice/services/ttsConfigOverlay.ts",
         "packages/service/src/services/voice/services/voiceService.ts",
-        "packages/service/src/services/voice/VoiceProvider.ts",
-        "packages/service/src/voice/WakeWordEngine.ts",
-        "app/src/hooks/useVoice.ts"
+        "packages/service/src/voice/WakeWordEngine.ts"
       ],
       "tests": [
         "app/tests/config/defaultLocaleTimezone.test.ts"
@@ -15813,6 +15811,14 @@
         "packages/infra/src/constants/index.ts",
         "app/src/bootstrap/preflight.ts",
         "app/src/main.ts",
+        ".trae/architecture/infra-cycle-baseline.json",
+        "packages/infra/src/constants/envAccess.ts",
+        "packages/infra/src/constants/oauth.ts",
+        "packages/infra/src/constants/system.ts",
+        "packages/infra/src/constants/systemPromptSections.ts",
+        "packages/infra/src/constants/index.ts",
+        "app/src/bootstrap/preflight.ts",
+        "app/src/main.ts",
         ".trae/architecture/infra-cycle-baseline.json"
       ],
       "tests": [
@@ -15841,6 +15847,7 @@
         "e2eVerified": false
       },
       "code": [
+        "packages/infra/src/utils",
         "packages/infra/src/utils"
       ],
       "tests": [

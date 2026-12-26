@@ -130,6 +130,10 @@ export const TOOL_REGISTRY: Record<string, ToolRegistration> = {
             "ocr",
             "objects",
             "similarity",
+            "segment",
+            "depth",
+            "pdf",
+            "diagnostics",
           ],
           descriptionKey: "image.action",
           required: true,
@@ -139,13 +143,16 @@ export const TOOL_REGISTRY: Record<string, ToolRegistration> = {
           type: "string",
           descriptionKey: "image.inputPath",
           required: true,
+          // diagnostics 不需要输入文件（与后端 inputPath 可选对齐）
+          hideWhen: { field: "action", value: "diagnostics" },
         },
         {
           name: "comparePath",
           type: "string",
           descriptionKey: "image.comparePath",
           required: false,
-          dependsOn: { field: "action", value: "compare" },
+          // compare（对比）与 similarity（图-图相似度）都需要第二张图
+          dependsOn: { field: "action", value: ["compare", "similarity"] },
         },
         {
           name: "samplePrecision",
@@ -159,7 +166,11 @@ export const TOOL_REGISTRY: Record<string, ToolRegistration> = {
           type: "string",
           descriptionKey: "image.visionPrompt",
           required: false,
-          dependsOn: { field: "action", value: "vision" },
+          // full / pdf 也支持附 prompt 做视觉描述/文字提取
+          dependsOn: {
+            field: "action",
+            value: ["vision", "full", "pdf"],
+          },
         },
         {
           name: "languages",
@@ -174,6 +185,28 @@ export const TOOL_REGISTRY: Record<string, ToolRegistration> = {
           descriptionKey: "image.similarityLabels",
           required: false,
           dependsOn: { field: "action", value: "similarity" },
+        },
+        {
+          name: "page",
+          type: "number",
+          descriptionKey: "image.pdfPage",
+          required: false,
+          default: 1,
+          dependsOn: { field: "action", value: "pdf" },
+        },
+        {
+          name: "pages",
+          type: "array",
+          descriptionKey: "image.pdfPages",
+          required: false,
+          dependsOn: { field: "action", value: "pdf" },
+        },
+        {
+          name: "points",
+          type: "array",
+          descriptionKey: "image.segmentPoints",
+          required: false,
+          dependsOn: { field: "action", value: "segment" },
         },
       ],
     },
@@ -446,7 +479,9 @@ export const TOOL_REGISTRY: Record<string, ToolRegistration> = {
 /** 图像工具名列表（供枚举遍历）—— B5-2-66：原 `TOOL_NAMES` 与后端生成的真源
  * （`app/src/constants/toolNames.generated.ts`）**同名不同事实**（此处仅图像视图域）⇒ 按域消歧；
  * 取名避开 app 侧已占用的 `IMAGE_TOOL_NAMES`（`chat/services/ToolExecutionService.ts` 内局部名）。 */
-export const IMAGE_REGISTRY_TOOL_NAMES = Object.keys(TOOL_REGISTRY) as readonly string[];
+export const IMAGE_REGISTRY_TOOL_NAMES = Object.keys(
+  TOOL_REGISTRY,
+) as readonly string[];
 
 /** 工具入口列表（供 UI 渲染） */
 export const TOOL_ENTRIES = Object.values(TOOL_REGISTRY).map((r) => r.entry);

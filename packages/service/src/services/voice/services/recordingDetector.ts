@@ -255,7 +255,7 @@ export async function checkVoiceDependencies(): Promise<VoiceDependencies> {
  * @returns 录音可用性结果
  */
 export async function checkRecordingAvailability(): Promise<VoiceDependencies> {
-  if (isEnvTruthy(configManager.env('Liri_REMOTE'))) {
+  if (isEnvTruthy(configManager.env('LIRI_REMOTE'))) {
     return {
       available: false,
       missing: [],
@@ -298,7 +298,7 @@ export async function checkRecordingAvailability(): Promise<VoiceDependencies> {
     available: true,
     missing: [],
     installCommand: null,
-    method: null,
+    method: dependencies.method,
     reason: null,
   };
 }

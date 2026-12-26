@@ -9,7 +9,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { getBackendBaseUrl } from "../../services/backendUrl";
+import { http as apiHttp } from "../../services/httpClient";
 
 /**
  * TTS 人设编辑器（模态弹窗）
@@ -82,15 +82,14 @@ export function TTSPersonaEditor({
 
     setError(null);
 
-    // 加载 Provider 列表
+    // 加载 TTS Provider 列表（/v1/voice/providers 是 STT 列表，不能复用）
     (async () => {
       try {
-        const response = await fetch(
-          `${getBackendBaseUrl()}/v1/voice/providers`,
+        const res = await apiHttp.get<Array<{ name: string }>>(
+          "/v1/tts/providers",
         );
-        const data = await response.json();
-        if (Array.isArray(data)) {
-          setProviders(data);
+        if (res.ok && Array.isArray(res.data)) {
+          setProviders(res.data.map((p) => p.name));
         }
       } catch {
         // 静默降级
@@ -104,12 +103,12 @@ export function TTSPersonaEditor({
 
     (async () => {
       try {
-        const response = await fetch(
-          `${getBackendBaseUrl()}/v1/voice/voices?provider=${encodeURIComponent(provider)}`,
+        const res = await apiHttp.get<{ id: string; name: string }[]>(
+          "/v1/voice/voices",
+          { params: { provider } },
         );
-        const data = await response.json();
-        if (Array.isArray(data)) {
-          setVoices(data);
+        if (res.ok && Array.isArray(res.data)) {
+          setVoices(res.data);
         }
       } catch {
         // 静默降级
@@ -147,22 +146,11 @@ export function TTSPersonaEditor({
 
     try {
       if (isEditing) {
-        const response = await fetch(
-          `${getBackendBaseUrl()}/v1/tts/personas/${persona!.id}`,
-          {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(body),
-          },
-        );
-        if (!response.ok) throw new Error(t("tts.updatePersonaFailed"));
+        const res = await apiHttp.put(`/v1/tts/personas/${persona!.id}`, body);
+        if (!res.ok) throw new Error(t("tts.updatePersonaFailed"));
       } else {
-        const response = await fetch(`${getBackendBaseUrl()}/v1/tts/personas`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        });
-        if (!response.ok) throw new Error(t("tts.createPersonaFailed"));
+        const res = await apiHttp.post("/v1/tts/personas", body);
+        if (!res.ok) throw new Error(t("tts.createPersonaFailed"));
       }
 
       onSaved();

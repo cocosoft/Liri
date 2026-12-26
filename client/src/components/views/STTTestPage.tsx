@@ -7,7 +7,9 @@ import {
   type STTStreamClient,
 } from "../../services/voiceService";
 import { getSupportedMimeType } from "../../utils/audioMime";
+import { startPcmCollector } from "../../utils/pcmCollector";
 import { createLogger } from "@/utils/logger";
+import { http as apiHttp } from "../../services/httpClient";
 
 const logger = createLogger("components:sttTest");
 
@@ -118,9 +120,10 @@ function STTTestPage() {
       updateLevel();
 
       const mimeType = getSupportedMimeType();
-      const ext = mimeType.includes("mp4")
+      const mime = mimeType ?? "";
+      const ext = mime.includes("mp4")
         ? "mp4"
-        : mimeType.includes("ogg")
+        : mime.includes("ogg")
           ? "ogg"
           : "webm";
       const mediaRecorder = new MediaRecorder(stream, {
@@ -246,22 +249,24 @@ function STTTestPage() {
         const formData = new FormData();
         formData.append("media", audioFile);
 
-        const response = await fetch("/v1/media/subtitle", {
-          method: "POST",
-          body: formData,
-        });
+        const res = await apiHttp.post<{
+          text?: string;
+          duration?: number;
+          language?: string;
+          segments?: STTResult["segments"];
+          downloadSrt?: string;
+          downloadTxt?: string;
+        }>("/v1/media/subtitle", formData);
 
-        if (!response.ok) {
-          const errData = await response.json().catch(() => ({}));
+        if (!res.ok) {
           throw new Error(
-            errData.error ||
-              t("voice.serverError", { status: response.status }),
+            res.error?.message || t("voice.serverError", { status: res.error?.code }),
           );
         }
 
-        const data = await response.json();
+        const data = res.data ?? {};
         sttResult = {
-          text: data.text,
+          text: data.text ?? "",
           confidence: data.segments?.[0]?.confidence ?? 0,
           isFinal: true,
           duration: data.duration,
@@ -399,34 +404,11 @@ function STTTestPage() {
         stopStreaming();
       });
 
-      // PCM16 16kHz mono 采集（ScriptProcessorNode，测试场景兼容性优先）
-      const audioContext = new AudioContext({ sampleRate: 16000 });
-      const source = audioContext.createMediaStreamSource(stream);
-      const processor = audioContext.createScriptProcessor(4096, 1, 1);
-      source.connect(processor);
-      processor.connect(audioContext.destination);
-      processor.onaudioprocess = (e) => {
-        const input = e.inputBuffer.getChannelData(0);
-        const pcm = new Int16Array(input.length);
-        for (let i = 0; i < input.length; i++) {
-          const s = Math.max(-1, Math.min(1, input[i]));
-          pcm[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
-        }
-        sttStreamRef.current?.sendPcm(new Uint8Array(pcm.buffer));
-      };
-
-      pcmCollectorRef.current = {
-        stop: () => {
-          try {
-            processor.disconnect();
-            source.disconnect();
-            audioContext.close();
-            stream.getTracks().forEach((t) => t.stop());
-          } catch {
-            // 停止采集失败不影响主流程
-          }
-        },
-      };
+      // 复用共享 PCM16 16kHz mono 采集器（AudioWorklet 优先，ScriptProcessorNode 降级）
+      pcmCollectorRef.current = await startPcmCollector(stream, {
+        onPcm: (pcm) => sttStreamRef.current?.sendPcm(pcm),
+        stopTracks: true,
+      });
 
       setStreamingActive(true);
     } catch (err) {
@@ -495,7 +477,7 @@ function STTTestPage() {
     voiceService
       .getProviders()
       .then((list) => setProviders(list.map((p) => p)))
-      .catch(() => setProviders(["local", "cloud", "stream"]));
+      .catch(() => setProviders(["local", "sensevoice", "cloud", "stream"]));
   }, []);
 
   // S3.4: 同步播放速度到 audio 元素

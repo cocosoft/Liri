@@ -8,19 +8,11 @@
 import { create } from "zustand";
 import {
   voiceService,
-  connectVoiceWebSocket,
-  disconnectVoiceWebSocket,
-  onVoiceStateChange,
-  onVoiceDisconnect,
-  connectWakeWordWebSocket,
-  disconnectWakeWordWebSocket,
-  onWakeWordDetected,
-  onWakeDisconnect,
+  type VoiceHealthStatus,
   type VoiceSettings,
   type VoiceSession,
 } from "../services/voiceService";
 import { handleClientError } from "@/utils/handleError";
-import { http as apiHttp } from "../services/httpClient";
 
 export type { VoiceSettings, VoiceSession };
 
@@ -49,7 +41,6 @@ interface VoiceState {
   // ---- Subtitle ----
   interimText: string;
   finalText: string;
-  subtitleHistory: SubtitleEntry[];
   subtitleStatus: "idle" | "listening" | "processing" | "done";
 
   // ---- Wake Word ----
@@ -62,7 +53,7 @@ interface VoiceState {
   // ---- TTS ----
   ttsProviders: string[];
   ttsVoices: { id: string; name: string; language: string }[];
-  ttsHealth: { status: string; message?: string };
+  ttsHealth: VoiceHealthStatus;
 
   // ---- Actions ----
   loadSettings: () => Promise<void>;
@@ -85,65 +76,10 @@ interface VoiceState {
   checkTTSHealth: () => Promise<void>;
 }
 
-let voiceCallbacksRegistered = false;
-
-/** 注册一次性的语音状态变更回调（幂等） */
-function ensureVoiceCallbacksRegistered(
-  set: (partial: Partial<VoiceState>) => void,
-  get: () => VoiceState,
-) {
-  if (voiceCallbacksRegistered) return;
-  voiceCallbacksRegistered = true;
-
-  onVoiceStateChange((state, _previous) => {
-    set({ sessionState: state });
-
-    if (state === "disconnected" || state === "error") {
-      set({
-        isRecording: false,
-        isProcessing: false,
-        currentSession: null,
-      });
-    }
-  });
-
-  onVoiceDisconnect(() => {
-    set({
-      wsConnected: false,
-      sessionState: "idle",
-      isRecording: false,
-      isProcessing: false,
-      currentSession: null,
-    });
-  });
-
-  onWakeWordDetected((data) => {
-    const store = get();
-
-    set({
-      wakeWordTriggered: data.matchedTrigger,
-      wakeWordListening: false,
-    });
-
-    if (!store.isRecording && !store.isProcessing) {
-      store.startRecording().catch((e) => {
-        handleClientError(
-          e,
-          { module: "stores:voiceStore", action: "wakeWordAutoRecord" },
-          "warn",
-        );
-      });
-    }
-  });
-
-  onWakeDisconnect(() => {
-    set({ wakeWsConnected: false });
-  });
-}
+/** 当前播放的 TTS 音频（供 stopPlayback / 连播替换真正停止旧音频） */
+let currentAudio: HTMLAudioElement | null = null;
 
 export const useVoiceStore = create<VoiceState>((set, get) => {
-  ensureVoiceCallbacksRegistered(set, get);
-
   return {
     // ---- Voice ----
     settings: null,
@@ -161,7 +97,6 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
     // ---- Subtitle ----
     interimText: "",
     finalText: "",
-    subtitleHistory: [],
     subtitleStatus: "idle",
 
     // ---- Wake Word ----
@@ -214,21 +149,15 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
     },
 
     connectWebSocket: async () => {
-      try {
-        await connectVoiceWebSocket();
-        set({ wsConnected: true, sessionState: "connected" });
-      } catch (e) {
-        handleClientError(
-          e,
-          { module: "stores:voiceStore", action: "connectWebSocket" },
-          "warn",
-        );
-        set({ wsConnected: false });
-      }
+      // Phase 1.5 下线：生产 HTTP 服务未分发 /voice upgrade，不发起无效连接或假报 connected
+      set({
+        wsConnected: false,
+        sessionState: "idle",
+        error: "实时语音会话尚未接入（/voice WebSocket 未上线）",
+      });
     },
 
     disconnectWebSocket: () => {
-      disconnectVoiceWebSocket();
       set({ wsConnected: false, sessionState: "idle" });
     },
 
@@ -285,10 +214,21 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
 
     playResponse: async (audioUrl) => {
       try {
+        // 新播放替换旧播放：先停止旧 Audio，避免叠加播放
+        if (currentAudio) {
+          currentAudio.pause();
+          currentAudio.src = "";
+          currentAudio = null;
+        }
         set({ isPlaying: true });
         const audio = new Audio(audioUrl);
-        audio.onended = () => set({ isPlaying: false });
+        currentAudio = audio;
+        audio.onended = () => {
+          if (currentAudio === audio) currentAudio = null;
+          set({ isPlaying: false });
+        };
         audio.onerror = () => {
+          if (currentAudio === audio) currentAudio = null;
           set({ isPlaying: false, error: "音频播放失败" });
         };
         await audio.play();
@@ -303,6 +243,11 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
     },
 
     stopPlayback: () => {
+      if (currentAudio) {
+        currentAudio.pause();
+        currentAudio.src = "";
+        currentAudio = null;
+      }
       set({ isPlaying: false });
     },
 
@@ -310,74 +255,32 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
 
     // ---- Wake Word Actions ----
     toggleWakeWord: async () => {
-      const { wakeWordEnabled } = get();
-      const newEnabled = !wakeWordEnabled;
-      set({ wakeWordEnabled: newEnabled });
-
-      if (newEnabled) {
-        try {
-          // 加固部署鉴权专项（2026-08-30）：原裸 fetch("/v1/voice/wake/start")——
-          // Tauri 下相对路径到不了后端 + 无 X-API-Key 必 401。改走 apiHttp（proxyFetch 注入密钥）。
-          const res = await apiHttp.post<{ status: string }>(
-            "/v1/voice/wake/start",
-          );
-          if (res.ok) {
-            set({ wakeWordListening: res.data?.status === "listening" });
-
-            await get().connectWakeWordWebSocket();
-          }
-        } catch (e) {
-          handleClientError(
-            e,
-            { module: "stores:voiceStore", action: "toggleWakeWord:start" },
-            "warn",
-          );
-          set({ wakeWordEnabled: false, wakeWordListening: false });
-        }
-      } else {
-        try {
-          await apiHttp.post("/v1/voice/wake/stop");
-        } catch (e) {
-          handleClientError(
-            e,
-            { module: "stores:voiceStore", action: "toggleWakeWord:stop" },
-            "warn",
-          );
-        }
-        get().disconnectWakeWordWebSocket();
-        set({ wakeWordListening: false, wakeWordTriggered: null });
-      }
+      // P0 止血：音频源尚未接入时不得假报监听，也不发起 /wake/start 或 /wake WS。
+      get().disconnectWakeWordWebSocket();
+      set({
+        wakeWordEnabled: false,
+        wakeWordListening: false,
+        wakeWordTriggered: null,
+        wakeWsConnected: false,
+        error: "唤醒音频源尚未接入，暂不可用",
+      });
     },
 
     setWakeWordTriggers: async (triggers) => {
-      set({ wakeWordTriggers: triggers });
-      try {
-        await apiHttp.post("/v1/voice/wake/start", { triggers });
-      } catch (e) {
-        handleClientError(
-          e,
-          { module: "stores:voiceStore", action: "setWakeWordTriggers" },
-          "warn",
-        );
-      }
+      // P0 止血：仅保留本地配置展示，不触发后端 Wake start。
+      set({ wakeWordTriggers: triggers, wakeWordListening: false });
     },
 
     connectWakeWordWebSocket: async () => {
-      try {
-        await connectWakeWordWebSocket();
-        set({ wakeWsConnected: true });
-      } catch (e) {
-        handleClientError(
-          e,
-          { module: "stores:voiceStore", action: "connectWakeWordWebSocket" },
-          "warn",
-        );
-        set({ wakeWsConnected: false });
-      }
+      // Phase 1.5 下线：/wake 音频闭环未接入，不发起无效连接或假报 listening
+      set({
+        wakeWsConnected: false,
+        wakeWordListening: false,
+        error: "唤醒词音频源尚未接入（/wake WebSocket 未上线）",
+      });
     },
 
     disconnectWakeWordWebSocket: () => {
-      disconnectWakeWordWebSocket(true);
       set({ wakeWsConnected: false });
     },
 

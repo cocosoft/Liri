@@ -11,7 +11,7 @@
  * - low: 在 high/normal 之后播放
  */
 
-import { spawn, ChildProcess } from 'child_process';
+import type { ChildProcess } from 'child_process';
 import { writeFileSync, unlinkSync, mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -19,6 +19,7 @@ import { randomUUID } from 'crypto';
 import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { getPlatform } from '@openliri/infra/utils/platform';
+import { getSpawnImpl } from '@openliri/infra/utils/spawnPort';
 import type { AudioDevice } from './audioDeviceManager';
 import { WAV_HEADER_SIZE } from './audioUtils';
 
@@ -60,8 +61,12 @@ interface QueueItem {
 
 // WAV 文件头长度已统一到真源 `./audioUtils`（硬编码治理「同名常量」B2b）。
 
-/** 播放超时（毫秒），超过此时间未完成视为完成 */
-const PLAY_TIMEOUT_MS = 1500;
+/** 播放安全超时下限（毫秒）：按音频时长计算，避免短音频被固定阈值截断 */
+const PLAY_TIMEOUT_MIN_MS = 10_000;
+/** 播放安全超时余量（毫秒） */
+const PLAY_TIMEOUT_MARGIN_MS = 5_000;
+/** 播放安全超时上限（毫秒） */
+const PLAY_TIMEOUT_MAX_MS = 10 * 60_000;
 
 /** 常驻 temp 目录 TTL（毫秒），空闲超过此值自动清理 */
 const TEMP_DIR_IDLE_TTL = 30000;
@@ -126,6 +131,8 @@ export class PCMAudioPlayer {
   private activeProcess: ChildProcess | null = null;
   private tempDir: string | null = null;
   private isProcessing: boolean = false;
+  /** 队列代际：stop/重新播放使旧队列循环失效，避免旧循环消费新队列 */
+  private queueRunId: number = 0;
 
   /** 当前播放器状态 */
   get state(): AudioPlayerState {
@@ -165,7 +172,17 @@ export class PCMAudioPlayer {
         this.stopInternal();
         this.queue = [];
         this.queue.push({ data: pcmData, priority });
-        this.scheduleProcessQueue();
+        const runId = ++this.queueRunId;
+        this.isProcessing = true;
+        try {
+          await this.processQueue(runId);
+        } catch (error) {
+          if (this.queueRunId === runId) {
+            this.isProcessing = false;
+            this.setState('stopped');
+          }
+          throw error;
+        }
       }
     )();
   }
@@ -306,6 +323,7 @@ export class PCMAudioPlayer {
    * 停止内部播放处理
    */
   private stopInternal(): void {
+    this.queueRunId++;
     this.isProcessing = false;
     this.killActiveProcess();
   }
@@ -318,7 +336,7 @@ export class PCMAudioPlayer {
       try {
         this.activeProcess.kill('SIGTERM');
         if (getPlatform() === 'win32') {
-          spawn('taskkill', [
+          getSpawnImpl()('taskkill', [
             '/PID',
             String(this.activeProcess.pid),
             '/F',
@@ -371,8 +389,9 @@ export class PCMAudioPlayer {
   private scheduleProcessQueue(): void {
     if (this.isProcessing) return;
     this.isProcessing = true;
+    const runId = this.queueRunId;
     queueMicrotask(() => {
-      this.processQueue().catch((error) => {
+      this.processQueue(runId).catch((error) => {
         void handleError(error, {
           module: 'services:voice:player',
           action: '播放队列处理异常',
@@ -380,8 +399,10 @@ export class PCMAudioPlayer {
             error: error instanceof Error ? error.message : String(error),
           },
         });
-        this.isProcessing = false;
-        this.setState('stopped');
+        if (this.queueRunId === runId) {
+          this.isProcessing = false;
+          this.setState('stopped');
+        }
         try {
           this.callbacks.onError?.(
             error instanceof Error ? error : new Error(String(error))
@@ -397,8 +418,12 @@ export class PCMAudioPlayer {
    * 处理播放队列（循环消费）
    * 每次取优先级最高的项播放
    */
-  private async processQueue(): Promise<void> {
-    while (this.queue.length > 0 && this.isProcessing) {
+  private async processQueue(runId: number = this.queueRunId): Promise<void> {
+    while (
+      this.queue.length > 0 &&
+      this.isProcessing &&
+      this.queueRunId === runId
+    ) {
       if (this._state === 'paused') {
         this.isProcessing = false;
         return;
@@ -412,6 +437,7 @@ export class PCMAudioPlayer {
       await this.playChunk(item.data);
     }
 
+    if (this.queueRunId !== runId) return;
     this.isProcessing = false;
 
     if (this._state === 'playing') {
@@ -429,11 +455,12 @@ export class PCMAudioPlayer {
    */
   private async playChunk(pcmData: Buffer): Promise<void> {
     const wavData = this.pcmToWav(pcmData);
+    const timeoutMs = this.computePlaybackTimeoutMs(pcmData.length);
 
     const tempFile = await this.writeTempFile(wavData);
 
     try {
-      await this.playWavFile(tempFile);
+      await this.playWavFile(tempFile, timeoutMs);
     } finally {
       try {
         unlinkSync(tempFile);
@@ -441,6 +468,20 @@ export class PCMAudioPlayer {
         // 忽略清理错误
       }
     }
+  }
+
+  /** 按 PCM 字节数计算播放安全超时（不按固定 1.5s 截断） */
+  private computePlaybackTimeoutMs(pcmBytes: number): number {
+    const bytesPerSecond =
+      this.options.sampleRate *
+      this.options.channels *
+      (this.options.bitsPerSample / 8);
+    const durationMs =
+      bytesPerSecond > 0 ? (pcmBytes / bytesPerSecond) * 1000 : 0;
+    return Math.min(
+      PLAY_TIMEOUT_MAX_MS,
+      Math.max(PLAY_TIMEOUT_MIN_MS, durationMs + PLAY_TIMEOUT_MARGIN_MS)
+    );
   }
 
   /**
@@ -485,7 +526,7 @@ export class PCMAudioPlayer {
   /**
    * 使用平台默认播放器播放 WAV 文件
    */
-  private playWavFile(filePath: string): Promise<void> {
+  private playWavFile(filePath: string, timeoutMs: number): Promise<void> {
     return new Promise((resolve, reject) => {
       const platform = getPlatform();
       let command: string;
@@ -517,7 +558,7 @@ export class PCMAudioPlayer {
           return;
       }
 
-      const proc = spawn(command, args, { stdio: 'ignore' });
+      const proc = getSpawnImpl()(command, args, { stdio: 'ignore' });
       this.activeProcess = proc;
 
       const timeout = setTimeout(() => {
@@ -529,15 +570,19 @@ export class PCMAudioPlayer {
           }
           this.activeProcess = null;
         }
-        resolve();
-      }, PLAY_TIMEOUT_MS);
+        reject(
+          new Error(
+            `播放超时（${timeoutMs}ms，音频可能未被系统播放器结束）`
+          )
+        );
+      }, timeoutMs);
 
       proc.on('close', (code) => {
         clearTimeout(timeout);
         if (this.activeProcess === proc) {
           this.activeProcess = null;
         }
-        if (code === 0 || code === null) {
+        if (this._state === 'stopped' || code === 0 || code === null) {
           resolve();
         } else {
           reject(new Error(`播放进程退出，退出码: ${code}`));

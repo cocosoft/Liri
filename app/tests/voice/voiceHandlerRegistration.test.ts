@@ -123,6 +123,51 @@ describe('voice-handlers STT 注册接线', () => {
     }
   });
 
+  it('转写响应 provider 返回实际成功 Provider（故障转移后不使用请求 Provider）', async () => {
+    const localProvider = {
+      id: 'local',
+      name: 'Local',
+      type: 'local',
+      isAvailable: async () => true,
+    };
+    const cloudProvider = {
+      id: 'cloud',
+      name: 'Cloud',
+      type: 'cloud',
+      isAvailable: async () => true,
+    };
+    const providers = spyOn(STTRegistry, 'getAllProviders').mockReturnValue([
+      localProvider,
+      cloudProvider,
+    ] as never);
+    const transcribe = spyOn(STTRegistry, 'transcribe').mockResolvedValue({
+      text: '识别成功',
+      confidence: 0.9,
+      isFinal: true,
+      duration: 1,
+      language: 'zh-CN',
+      provider: 'cloud',
+    } as never);
+    try {
+      const { res, read } = createRes();
+      await handleSTTTranscribe(
+        createJsonReq({
+          audioData: Buffer.from('RIFF....WAVE').toString('base64'),
+          providerId: 'local',
+        }),
+        res
+      );
+      expect(read().status).toBe(200);
+      const body = read().body as {
+        provider?: { id?: string };
+      };
+      expect(body.provider?.id).toBe('cloud');
+    } finally {
+      providers.mockRestore();
+      transcribe.mockRestore();
+    }
+  });
+
   it('显式 LIRI_ALLOW_CLOUD_STT=true ⇒ 透传 allowCloudSTT=true', async () => {
     process.env['LIRI_ALLOW_CLOUD_STT'] = 'true';
     const providers = spyOn(STTRegistry, 'getAllProviders').mockReturnValue([]);

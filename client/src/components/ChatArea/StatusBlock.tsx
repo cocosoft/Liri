@@ -1,4 +1,5 @@
 import React from "react";
+import { useTranslation } from "react-i18next";
 import { STYLES } from "../../styles/animations";
 import { isInternalTransitionStatus } from "../../stores/chat/chat-toolcall.slice";
 
@@ -9,6 +10,8 @@ interface StatusBlockProps {
   status?: string;
   /** 压缩状态阶段（status='compaction' 时存在）：compacting=进行中 / done=完成 */
   phase?: "compacting" | "done";
+  /** 图片省略提示数据（status='image_offload' 时存在） */
+  imageOffloadData?: { attached: number; omitted: number; model?: string };
 }
 
 function StatusBlock({
@@ -16,10 +19,26 @@ function StatusBlock({
   isStreaming,
   status,
   phase,
+  imageOffloadData,
 }: StatusBlockProps) {
+  const { t } = useTranslation();
+  const isImageOffload =
+    status === "image_offload" &&
+    imageOffloadData !== undefined &&
+    imageOffloadData.omitted > 0;
+  const displayContent = isImageOffload
+    ? t("chat.imageOffloadNotice", {
+        count: imageOffloadData.omitted,
+        attached: imageOffloadData.attached,
+        model: imageOffloadData.model ?? "?",
+      })
+    : content;
   // 内部过渡状态（AI is thinking 等）→ 不渲染；空 content 无信息价值同样跳过。
   // 覆盖回放/历史数据路径（消息直接来自后端 blocks，不经过流式派生过滤）。
-  if (!content.trim() || isInternalTransitionStatus(content, status)) {
+  if (
+    !displayContent.trim() ||
+    isInternalTransitionStatus(displayContent, status)
+  ) {
     return null;
   }
   // P3-6：折叠功能为死代码（无内容区随 collapsed 隐藏），已移除 collapsed state/箭头/button
@@ -38,6 +57,8 @@ function StatusBlock({
       "📦"
     ) : isCompactionDone ? (
       "🗜️"
+    ) : isImageOffload ? (
+      "🖼️"
     ) : (
       "⚪"
     );
@@ -55,7 +76,7 @@ function StatusBlock({
               : "text-blue-600 dark:text-[#7aa2f7]"
           }`}
         >
-          {content}
+          {displayContent}
         </span>
       </div>
     </div>

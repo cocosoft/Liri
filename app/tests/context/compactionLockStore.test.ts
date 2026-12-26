@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it } from 'bun:test';
-import { mkdirSync, mkdtempSync, existsSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  existsSync,
+  readdirSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CompactionLockStore } from '../../../packages/context-engine/src/context-engine/compaction/CompactionLockStore';
@@ -23,17 +31,26 @@ describe('CompactionLockStore 过期锁主动清扫', () => {
     mkdirSync(locksDir, { recursive: true });
     const oldTime = new Date(Date.now() - 2 * 30 * 24 * 60 * 60 * 1000);
     const oldLock = join(locksDir, 'old-session.lock');
-    writeFileSync(oldLock, JSON.stringify({ compactionId: 'x', startedAt: oldTime.getTime() }));
+    writeFileSync(
+      oldLock,
+      JSON.stringify({ compactionId: 'x', startedAt: oldTime.getTime() })
+    );
     utimesSync(oldLock, oldTime, oldTime);
     const corruptedOld = join(locksDir, 'corrupt-old.lock');
     writeFileSync(corruptedOld, '{bad json');
     utimesSync(corruptedOld, oldTime, oldTime);
     const freshLock = join(locksDir, 'fresh.lock');
-    writeFileSync(freshLock, JSON.stringify({ compactionId: 'y', startedAt: Date.now() }));
+    writeFileSync(
+      freshLock,
+      JSON.stringify({ compactionId: 'y', startedAt: Date.now() })
+    );
 
     const store = new CompactionLockStore(dir);
     const result = store.sweepStale();
-    expect(result.removed.sort()).toEqual(['corrupt-old.lock', 'old-session.lock']);
+    expect(result.removed.sort()).toEqual([
+      'corrupt-old.lock',
+      'old-session.lock',
+    ]);
     expect(result.kept).toEqual(['fresh.lock']);
     expect(existsSync(oldLock)).toBe(false);
     expect(existsSync(corruptedOld)).toBe(false);

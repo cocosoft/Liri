@@ -27,10 +27,7 @@ export async function handleGetSessionTelemetry(
       return;
     }
     const redactRaw = url.searchParams.get('redact');
-    const redact = !(
-      redactRaw === '0' ||
-      redactRaw === 'false'
-    );
+    const redact = !(redactRaw === '0' || redactRaw === 'false');
     const coreAPI = getCoreAPI();
     await coreAPI.ensureSessionsLoaded();
     const session = await coreAPI.getSession(sessionId, {

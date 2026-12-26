@@ -166,8 +166,17 @@ export class VoiceCommandRouter {
       };
     }
 
-    // 检测唤醒词
+    // 检测唤醒词；启用唤醒门控时，未命中唤醒词的转录不得触发命令
     const wakeResult = await this.detectWakeIfEnabled(transcript, wakeTriggers);
+    if (this.config.wakeDetectionEnabled && !wakeResult.detected) {
+      return {
+        matched: false,
+        matchedWakeTrigger: null,
+        matchedRule: null,
+        output: null,
+        error: null,
+      };
+    }
 
     // 匹配命令规则
     const commandText = wakeResult.remainingText || transcript;

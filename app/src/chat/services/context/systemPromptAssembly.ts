@@ -410,7 +410,9 @@ export async function assembleContextualSystemPrompt(
     );
   }
   // 2026-12-26（DSH sidechat）：侧会话只读约束（不修改工作区/不调用副作用工具）
-  if ((session.metadata as Record<string, unknown> | undefined)?.sideChat === true) {
+  if (
+    (session.metadata as Record<string, unknown> | undefined)?.sideChat === true
+  ) {
     extraDynamicSections.push(
       DANGEROUS_uncachedSystemPromptSection(
         'sideChatPolicy',

@@ -65,6 +65,8 @@ export interface TTSProvider {
   getVoices(): TTSVoice[];
   /** 合成语音 */
   speak(options: TTSSpeakOptions): Promise<TTSSpeakResult>;
+  /** 可选：真实可用性探测（未实现默认视为可用） */
+  isAvailable?(): boolean | Promise<boolean>;
   /** 合成并保存到文件 */
   save?(
     options: TTSSpeakOptions & { filename: string }

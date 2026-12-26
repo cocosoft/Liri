@@ -44,7 +44,7 @@ const voiceCommand = {
           '功能说明:',
           '  语音输入         - 按住快捷键开始录音，松开后自动识别',
           '  语音输出         - 自动朗读回复内容',
-          '  实时语音会话     - 通过 WebSocket (/voice) 端点建立实时语音双工通信',
+          '  实时语音会话     - 暂未接入（/voice WebSocket 未上线）',
           '  通道语音集成     - Telegram 语音消息自动下载识别，Discord 语音频道加入/离开',
           '  TTS 提供商       - EdgeTTS（免费）、OpenAI TTS、Command TTS',
           '',

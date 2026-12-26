@@ -35,8 +35,21 @@ export const VoiceInputInputSchema = z.strictObject({
 
 /**
  * VoiceInputTool 输出模式
+ *
+ * 以 action 为判别字段的联合：成功输出必须携带 action，避免全 optional 弱契约。
  */
-export const VoiceInputOutputSchema = z.object({
+const VOICE_INPUT_OUTPUT_ACTIONS = [
+  'start',
+  'stop',
+  'check',
+  'transcribeFile',
+  'partial',
+  'wakeStatus',
+  'wakeStart',
+  'wakeStop',
+] as const;
+
+const voiceInputOutputFields = {
   recording: z.boolean().optional().describe('是否正在录音'),
   language: z.string().optional().describe('识别语言'),
   text: z.string().optional().describe('识别结果文本'),
@@ -92,15 +105,35 @@ export const VoiceInputOutputSchema = z.object({
     .describe('实时字幕是否尚未产生可用文本（结果为空时为 true）'),
   listening: z.boolean().optional().describe('唤醒词监听是否运行中'),
   wakeWords: z.array(z.string()).optional().describe('当前生效的唤醒词列表'),
-});
+  truncated: z.boolean().optional().describe('录音是否因超过大小上限而被截断'),
+};
+
+const voiceInputOutputBase = z.object(voiceInputOutputFields);
+
+export const VoiceInputOutputSchema = z.discriminatedUnion('action', [
+  voiceInputOutputBase.extend({ action: z.literal('start') }),
+  voiceInputOutputBase.extend({ action: z.literal('stop') }),
+  voiceInputOutputBase.extend({ action: z.literal('check') }),
+  voiceInputOutputBase.extend({ action: z.literal('transcribeFile') }),
+  voiceInputOutputBase.extend({ action: z.literal('partial') }),
+  voiceInputOutputBase.extend({ action: z.literal('wakeStatus') }),
+  voiceInputOutputBase.extend({ action: z.literal('wakeStart') }),
+  voiceInputOutputBase.extend({ action: z.literal('wakeStop') }),
+]);
 
 export type VoiceInputInput = z.infer<typeof VoiceInputInputSchema>;
 export type VoiceInputOutput = z.infer<typeof VoiceInputOutputSchema>;
 
-/** 模型可见出参 JSON Schema（与 VoiceInputOutputSchema 字段对齐，全部 optional） */
+/** 模型可见出参 JSON Schema（与 VoiceInputOutputSchema 字段对齐，action 为判别必填） */
 export const VOICE_INPUT_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
   type: 'object',
+  required: ['action'],
   properties: {
+    action: {
+      type: 'string',
+      enum: [...VOICE_INPUT_OUTPUT_ACTIONS],
+      description: '输出判别字段（与输入 action 一致）',
+    },
     recording: { type: 'boolean', description: '是否正在录音' },
     language: { type: 'string', description: '识别语言' },
     text: { type: 'string', description: '识别结果文本' },
@@ -165,6 +198,10 @@ export const VOICE_INPUT_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
       type: 'array',
       description: '当前生效的唤醒词列表',
       items: { type: 'string' },
+    },
+    truncated: {
+      type: 'boolean',
+      description: '录音是否因超过大小上限而被截断',
     },
   },
 };

@@ -67,6 +67,7 @@ import {
   MAX_INLINE_RESULT_LENGTH,
 } from "./chat-message-shared";
 import { createLogger } from "@/utils/logger";
+import { normalizeToolResultImages } from "@/utils/toolResultImages";
 // 事件名单一事实源（台账 D-57）：`KNOWN_EVENT_TYPES` 由此派生，禁用本端手写副本
 import { LIRI_EVENT_NAMES } from "@shared/events/eventNames";
 // L4（2026-12-12）：挂起结算标记（`assistant/status{suspension_settled}`）与提问块的结构化配对
@@ -466,6 +467,8 @@ function handleEvent(
         toolCallId: string;
         result: string;
         isError?: boolean;
+        /** 工具结果图片引用（file_read 图片 / document_render 页面等） */
+        images?: unknown;
         /** 2026-12-02：结构化失败归因（not_found 等 ≠ 执行失败） */
         failureKind?: string;
       };
@@ -538,6 +541,10 @@ function handleEvent(
         block.toolCall._hasFullResult =
           data.result.length > MAX_INLINE_RESULT_LENGTH || undefined;
         block.toolCall.status = data.isError ? "failed" : "completed";
+        const resultImages = normalizeToolResultImages(data.images);
+        if (resultImages) {
+          block.toolCall.resultImages = resultImages;
+        }
         // 2026-12-02：失败归因随结果落块（缺省即清空，避免旧值残留）
         block.toolCall.failureKind = data.failureKind;
         // U-06-5：审批等待结果（awaiting_approval）携带 pendingApproval + inboxId，
@@ -551,6 +558,45 @@ function handleEvent(
         if (block.toolCall.pendingApproval === true) {
           block.toolCall.status = "running";
         }
+      }
+      break;
+    }
+
+    case "context/image-offload": {
+      const data = event.data as {
+        protocol?: string;
+        resolvedModel?: string;
+        attached?: unknown;
+        omitted?: unknown;
+      };
+      const omittedCount = Array.isArray(data.omitted)
+        ? data.omitted.length
+        : 0;
+      if (omittedCount > 0) {
+        ensureCurrent(state, event, sessionId, assistantMessageId);
+        const attached =
+          typeof data.attached === "number" && Number.isFinite(data.attached)
+            ? Math.max(0, Math.floor(data.attached))
+            : 0;
+        const model =
+          typeof data.resolvedModel === "string" && data.resolvedModel
+            ? data.resolvedModel
+            : typeof data.protocol === "string" && data.protocol
+              ? data.protocol
+              : undefined;
+        state.current!.blocks!.push({
+          id: generateBlockId(),
+          type: "status",
+          content: "",
+          status: "image_offload",
+          imageOffloadData: {
+            attached,
+            omitted: omittedCount,
+            ...(model ? { model } : {}),
+          },
+          isStreaming: false,
+          groupId: generateGroupId(),
+        });
       }
       break;
     }

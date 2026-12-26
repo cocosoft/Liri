@@ -13,8 +13,10 @@ export interface ToolParam {
   descriptionKey: string;
   required: boolean;
   default?: unknown;
-  /** 条件显示：仅当指定字段匹配指定值时显示此参数 */
-  dependsOn?: { field: string; value: string };
+  /** 条件显示：仅当指定字段匹配指定值（或其中之一）时显示此参数 */
+  dependsOn?: { field: string; value: string | string[] };
+  /** 条件隐藏：当指定字段匹配指定值时隐藏且不参与必填校验（如 diagnostics 不需要 inputPath） */
+  hideWhen?: { field: string; value: string };
 }
 
 interface Props {
@@ -23,6 +25,10 @@ interface Props {
   loading?: boolean;
   /** 从图库选中的图片路径（外部注入） */
   selectedPath?: string | null;
+  /** 图库选中路径应写入的字段（inputPath / comparePath） */
+  selectedField?: string;
+  /** 请求从图库为指定字段选图 */
+  onPickField?: (field: string) => void;
   /** 取消/关闭回调 */
   onCancel?: () => void;
 }
@@ -32,6 +38,8 @@ export default function ToolParamForm({
   onSubmit,
   loading,
   selectedPath,
+  selectedField,
+  onPickField,
   onCancel,
 }: Props) {
   const { t } = useTranslation();
@@ -47,16 +55,24 @@ export default function ToolParamForm({
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  // 跟踪是否已经填入过路径（避免重复覆盖用户手动输入的）
-  const lastSelectedPath = useRef<string | null | undefined>(null);
+  // 跟踪已填入的路径 + 目标字段（避免重复覆盖用户手动输入；支持 inputPath / comparePath）
+  const lastPickedRef = useRef<{ path: string | null; field: string }>({
+    path: null,
+    field: "inputPath",
+  });
 
-  // 外部 selectedPath 变化时自动填入 inputPath
+  // 外部 selectedPath / selectedField 变化时自动填入对应字段
   useEffect(() => {
-    if (selectedPath && selectedPath !== lastSelectedPath.current) {
-      lastSelectedPath.current = selectedPath;
-      setValues((prev) => ({ ...prev, inputPath: selectedPath }));
+    const field = selectedField || "inputPath";
+    if (
+      selectedPath &&
+      (selectedPath !== lastPickedRef.current.path ||
+        field !== lastPickedRef.current.field)
+    ) {
+      lastPickedRef.current = { path: selectedPath, field };
+      setValues((prev) => ({ ...prev, [field]: selectedPath }));
     }
-  }, [selectedPath]);
+  }, [selectedPath, selectedField]);
 
   const handleChange = useCallback((name: string, value: unknown) => {
     setValues((prev) => ({ ...prev, [name]: value }));
@@ -77,6 +93,9 @@ export default function ToolParamForm({
     const newErrors: Record<string, string> = {};
     if (schema) {
       for (const p of schema.params) {
+        const hidden =
+          p.hideWhen && values[p.hideWhen.field] === p.hideWhen.value;
+        if (hidden) continue;
         const val = values[p.name];
         if (p.required && (val === undefined || val === "" || val === null)) {
           newErrors[p.name] = t("image.validationRequired");
@@ -136,11 +155,19 @@ export default function ToolParamForm({
       </h3>
 
       {schema.params.map((param) => {
-        // 条件显示：检查 dependsOn
+        // 条件隐藏：命中即不渲染（同时不参与必填校验）
+        if (
+          param.hideWhen &&
+          values[param.hideWhen.field] === param.hideWhen.value
+        ) {
+          return null;
+        }
+        // 条件显示：检查 dependsOn（支持单值/多值）
         if (param.dependsOn) {
           const { field, value } = param.dependsOn;
           const fieldValue = values[field];
-          if (fieldValue !== value) return null;
+          const allowed = Array.isArray(value) ? value : [value];
+          if (!allowed.includes(String(fieldValue ?? ""))) return null;
         }
 
         const value = values[param.name];
@@ -169,20 +196,33 @@ export default function ToolParamForm({
                 type="text"
                 value={
                   Array.isArray(value)
-                    ? (value as string[]).join(", ")
+                    ? (value as string[]).join(
+                        param.name === "points" ? "; " : ", ",
+                      )
                     : value !== undefined
                       ? String(value)
                       : ""
                 }
-                onChange={(e) =>
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  if (!raw) {
+                    handleChange(param.name, []);
+                    return;
+                  }
+                  const items =
+                    param.name === "points"
+                      ? raw.split(/[;\n]+/)
+                      : raw.split(",");
                   handleChange(
                     param.name,
-                    e.target.value
-                      ? e.target.value.split(",").map((s) => s.trim())
-                      : [],
-                  )
+                    items.map((s) => s.trim()).filter(Boolean),
+                  );
+                }}
+                placeholder={
+                  param.name === "points"
+                    ? "100,200; 300,400"
+                    : t(param.descriptionKey)
                 }
-                placeholder={t(param.descriptionKey)}
                 className={`w-full bg-gray-800 border rounded px-2 py-1 text-xs text-gray-200 ${errors[param.name] ? "border-red-500" : "border-gray-600"}`}
               />
             ) : param.enum ? (
@@ -194,7 +234,9 @@ export default function ToolParamForm({
                 <option value="">-- {t("image.selectOption")} --</option>
                 {param.enum.map((opt) => (
                   <option key={opt} value={opt}>
-                    {opt}
+                    {param.name === "action"
+                      ? t(`image.actionValues.${opt}`, { defaultValue: opt })
+                      : opt}
                   </option>
                 ))}
               </select>
@@ -271,6 +313,20 @@ export default function ToolParamForm({
                 className={`w-full bg-gray-800 border rounded px-2 py-1 text-xs text-gray-200 ${errors[param.name] ? "border-red-500" : "border-gray-600"}`}
               />
             )}
+            {(param.name === "inputPath" || param.name === "comparePath") &&
+              onPickField && (
+                <button
+                  type="button"
+                  onClick={() => onPickField(param.name)}
+                  className={`text-[10px] underline-offset-2 hover:underline bg-transparent border-0 cursor-pointer ${
+                    selectedField === param.name
+                      ? "text-blue-400"
+                      : "text-gray-400 hover:text-gray-200"
+                  }`}
+                >
+                  {t("image.pickFromGallery")}
+                </button>
+              )}
             {errors[param.name] && (
               <div className="text-[9px] text-red-400">
                 {errors[param.name]}

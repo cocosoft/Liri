@@ -1074,10 +1074,9 @@ export class CoreAPIImpl implements CoreAPI {
     const chatManager = this.getChatManager();
     try {
       if (chatManager.isSessionStreaming(sessionId)) {
-        const { events: queueEvents } = await this.getSessionEvents(
-          sessionId,
-          { limit: 1_000_000_000 }
-        );
+        const { events: queueEvents } = await this.getSessionEvents(sessionId, {
+          limit: 1_000_000_000,
+        });
         const queueCap = planSessionInputEnqueue(queueEvents);
         if (!queueCap.ok) {
           return {

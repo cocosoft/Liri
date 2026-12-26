@@ -10,15 +10,22 @@ import { spawn as realSpawn } from 'child_process';
 import { setSpawnImpl, type SpawnFn } from '@openliri/infra/utils/spawnPort';
 
 type FakeProc = {
-  stdin: { write: ReturnType<typeof mock>; end: ReturnType<typeof mock> };
+  stdin: {
+    write: ReturnType<typeof mock>;
+    end: ReturnType<typeof mock>;
+    once: ReturnType<typeof mock>;
+  };
   stdout: EventEmitter;
   stderr: EventEmitter;
   on: ReturnType<typeof mock>;
+  kill: ReturnType<typeof mock>;
   _emit: (evt: string, ...payload: unknown[]) => void;
 };
 
 const spawnCalls: Array<{ cmd: string; args: string[] }> = [];
 const procs: FakeProc[] = [];
+let fakeWriteBackpressure = false;
+let drainCallbacks: Array<() => void> = [];
 
 /**
  * 假 spawn（P0-8，2026-10-04）：经 DI 端口注入，替代此前的 `mock.module('child_process')`
@@ -28,7 +35,20 @@ const fakeSpawn = ((cmd: string, args: string[]) => {
   spawnCalls.push({ cmd, args });
   const stdout = new EventEmitter();
   const stderr = new EventEmitter();
-  const stdin = { write: mock(), end: mock() };
+  const stdin: FakeProc['stdin'] = {
+    write: mock((): boolean => {
+      if (fakeWriteBackpressure) {
+        fakeWriteBackpressure = false;
+        return false;
+      }
+      return true;
+    }),
+    end: mock(),
+    once: mock((evt: string, cb: () => void) => {
+      if (evt === 'drain') drainCallbacks.push(cb);
+      return stdin;
+    }),
+  };
   const handlers: Record<string, (payload: unknown) => void> = {};
   const proc = {
     stdin,
@@ -38,6 +58,7 @@ const fakeSpawn = ((cmd: string, args: string[]) => {
       handlers[evt] = cb;
       return proc;
     },
+    kill: mock(),
     _emit: (evt: string, ...payload: unknown[]) => {
       handlers[evt]?.(payload[0]);
     },
@@ -103,6 +124,50 @@ describe('ffmpegPipeConvert（参数化管道转码）', () => {
     const proc = procs[procs.length - 1];
     proc._emit('error', new Error('ENOENT'));
     await expect(promise).rejects.toThrow('ENOENT');
+  });
+
+  it('超时后 kill 进程并 reject', async () => {
+    const promise = ffmpegPipeConvert(Buffer.alloc(4), {
+      outputFormat: 's16le',
+      sampleRate: 16000,
+      channels: 1,
+      timeoutMs: 20,
+    });
+    const proc = procs[procs.length - 1];
+    const result = await Promise.race([
+      promise.then(
+        () => 'resolved',
+        (err: unknown) => (err instanceof Error ? err.message : String(err))
+      ),
+      new Promise<string>((r) => setTimeout(() => r('timeout'), 400)),
+    ]);
+
+    expect(result).toContain('超时');
+    expect(proc.kill).toHaveBeenCalled();
+  });
+
+  it('大输入按 64KB 分块，遇背压等待 drain 后再写完并 end', async () => {
+    fakeWriteBackpressure = true;
+    drainCallbacks = [];
+    const input = Buffer.alloc(70 * 1024, 7);
+    const promise = ffmpegPipeConvert(input, {
+      outputFormat: 's16le',
+      sampleRate: 16000,
+      channels: 1,
+    });
+    const proc = procs[procs.length - 1];
+    expect(proc.stdin.write).toHaveBeenCalledTimes(1);
+    expect(proc.stdin.end).not.toHaveBeenCalled();
+    expect(drainCallbacks).toHaveLength(1);
+
+    drainCallbacks.shift()!();
+    expect(proc.stdin.write).toHaveBeenCalledTimes(2);
+    const secondCall = proc.stdin.write.mock.calls[1]?.[0] as Buffer;
+    expect(secondCall.length).toBe(6 * 1024);
+    expect(proc.stdin.end).toHaveBeenCalled();
+
+    proc._emit('close', 0);
+    await expect(promise).resolves.toEqual(Buffer.alloc(0));
   });
 });
 

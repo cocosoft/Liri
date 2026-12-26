@@ -1043,6 +1043,7 @@
 {"id":"FSM-CATALOG-P1","k":"notes","i":6,"c":"allowlist**；本次取证另暴露 **3 项宜先修**：`appInstall` 内联字面量两处重复（无命名类型）、`awaiting_approval` 无集中常量、`budgetMode` 双事实源。⑥ **零语义变更**：不改任何域枚举 / 转移实现。e2eVerified=false。"}
 {"id":"FSM-CATALOG-P1","k":"code#0","i":0,"c":"packages/infra/src/state/engine/stateMachineCatalog.ts"}
 {"id":"FSM-CATALOG-P1","k":"tests#0","i":0,"c":"app/tests/state/stateMachineCatalog.test.ts"}
+{"id":"FSM-CATALOG-P1","k":"source","i":0,"c":".trae/specs/state-machine-governance.md §2（2026-11-24 重新落盘；原 dev_docs/20261012/状态机规范管理方案-20261012.md 已缺失）"}
 {"id":"FSM-CATALOG-HYGIENE","k":"title","i":0,"c":"状态机规范管理 阶段 1.3 配套：消除取证暴露的 **3 项隐患**（命名类型 / 瞬态常量 / 去双事实源）+ 源码守卫"}
 {"id":"FSM-CATALOG-HYGIENE","k":"reopenWhen","i":0,"c":"改应用安装状态 / 工具执行瞬态 / 预算档位 的取值与来源时"}
 {"id":"FSM-CATALOG-HYGIENE","k":"notes","i":0,"c":"① **隐患 1（命名类型）**：应用安装状态原在 `appState/AppState.ts:253` 与 `:259` **两处内联字面量重复** ⇒ 抽出 `export type AppInstallStatus`，两处消费点改引用类型名。② **隐患 2（瞬态常量）**：`awaiting_approval` 原为 `"}
@@ -1056,6 +1057,7 @@
 {"id":"FSM-CATALOG-HYGIENE","k":"code#1","i":0,"c":"app/src/chat/services/ToolExecutionService.ts"}
 {"id":"FSM-CATALOG-HYGIENE","k":"code#2","i":0,"c":"packages/query/src/query/DailyBudgetManager.ts"}
 {"id":"FSM-CATALOG-HYGIENE","k":"tests#0","i":0,"c":"app/tests/state/stateMachineHygiene.test.ts"}
+{"id":"FSM-CATALOG-HYGIENE","k":"source","i":0,"c":".trae/specs/state-machine-governance.md §2（2026-11-24 重新落盘；原 dev_docs/20261012/状态机规范管理方案-20261012.md 已缺失）"}
 {"id":"FSM-CATALOG-GATE14","k":"title","i":0,"c":"状态机规范管理 阶段 1.4：状态机**登记硬门禁**（`lint:arch` → R09-006，error）+ 显式豁免清单 + 规则条文"}
 {"id":"FSM-CATALOG-GATE14","k":"source","i":0,"c":"dev_docs/20261012/状态机规范管理方案-20261012.md §4 阶段 1.4（2026-10-12）"}
 {"id":"FSM-CATALOG-GATE14","k":"reopenWhen","i":0,"c":"新增/改名任一 `export enum *Status|*State` 或 `export const *_STATUSES|*_STATES` 数组、改豁免清单、或改定义目录 `STATE_MACHINES` 的 `verifyRef`/`sourceFile` 时"}
@@ -1133,6 +1135,12 @@
 {"id":"FSM-SESSIONSTATE-P3","k":"notes","i":15,"c":"revert`（**无 DB 变更、无 wire 变更、无持久化格式变更** ⇒ 可安全恢复）。e2eVerified=false（未做真实长会话的会话状态观测端到端核对）。"}
 {"id":"FSM-SESSIONSTATE-P3","k":"tests#0","i":0,"c":"app/tests/state/session/SessionStateMachine.test.ts"}
 {"id":"FSM-SESSIONSTATE-P3","k":"tests#1","i":0,"c":"app/tests/state/stateMachineCatalog.test.ts"}
+{"id":"FSM-SESSIONSTATE-P3","k":"code#0","i":0,"c":"packages/infra/src/state/session/types.ts"}
+{"id":"FSM-SESSIONSTATE-P3","k":"code#1","i":0,"c":"packages/infra/src/state/session/SessionStateMachine.ts"}
+{"id":"FSM-SESSIONSTATE-P3","k":"code#2","i":0,"c":"packages/infra/src/state/index.ts"}
+{"id":"FSM-SESSIONSTATE-P3","k":"code#3","i":0,"c":"packages/infra/src/state/engine/stateMachineCatalog.ts"}
+{"id":"FSM-SESSIONSTATE-P3","k":"code#4","i":0,"c":"app/src/chat/services/EventNotificationService.ts"}
+{"id":"FSM-SESSIONSTATE-P3","k":"code#5","i":0,"c":"packages/service/src/session/models/SessionState.ts"}
 {"id":"FSM-PROJECTION-P4","k":"title","i":0,"c":"状态机规范管理 阶段 4：四原语**只读投影** + 异步 Outbound Broker（telemetry-gated，复用 `globalEventBus`）"}
 {"id":"FSM-PROJECTION-P4","k":"source","i":0,"c":"dev_docs/20261012/状态机规范管理方案-20261012.md §3 裁定 / §4 阶段 4（2026-10-12；执行前含**方案订正**：原「由 `StateMachineRegistry` 直接挂钩」属层禁）"}
 {"id":"FSM-PROJECTION-P4","k":"reopenWhen","i":0,"c":"改四原语词汇 / 改执行域投影表 / 接入真实出站订阅消费者（通道治理阶段 2.3）/ 阶段 5 让 SUSPENDED 可达时"}
@@ -1420,9 +1428,7 @@
 {"id":"HARDCODE-QH2-LOCALE-TZ","k":"code#1","i":0,"c":"packages/docs/src/docs/i18n/LanguageManager.ts"}
 {"id":"HARDCODE-QH2-LOCALE-TZ","k":"code#2","i":0,"c":"packages/service/src/services/voice/services/ttsConfigOverlay.ts"}
 {"id":"HARDCODE-QH2-LOCALE-TZ","k":"code#3","i":0,"c":"packages/service/src/services/voice/services/voiceService.ts"}
-{"id":"HARDCODE-QH2-LOCALE-TZ","k":"code#4","i":0,"c":"packages/service/src/services/voice/VoiceProvider.ts"}
-{"id":"HARDCODE-QH2-LOCALE-TZ","k":"code#5","i":0,"c":"packages/service/src/voice/WakeWordEngine.ts"}
-{"id":"HARDCODE-QH2-LOCALE-TZ","k":"code#6","i":0,"c":"app/src/hooks/useVoice.ts"}
+{"id":"HARDCODE-QH2-LOCALE-TZ","k":"code#4","i":0,"c":"packages/service/src/voice/WakeWordEngine.ts"}
 {"id":"HARDCODE-QH2-LOCALE-TZ","k":"tests#0","i":0,"c":"app/tests/config/defaultLocaleTimezone.test.ts"}
 {"id":"HARDCODE-HDP0-1-FALLBACK-PRICE","k":"title","i":0,"c":"硬编码治理 **HD-P0-1**：兜底价**单一真源** —— 收编 `tokenBudget/PriceManager` 与 `ai/prompts/PromptCacheManager` 两处数值副本（此前未知模型在「闸门折算 / 报表回落 / prompt-cache 估价」可能得**不同单价**）"}
 {"id":"HARDCODE-HDP0-1-FALLBACK-PRICE","k":"source","i":0,"c":"`dev_docs/20261013/硬编码统一治理方案-20261013.md` §4.1 **A2** / §7.2 `HD-P0-1`（2026-10-13 用户裁定「按方案执行」）"}
@@ -2100,18 +2106,18 @@
 {"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"notes","i":15,"c":"第三方对 UA 的接受度）；③ 未收敛 §5 `N10`/`N11`（有意）。"}
 {"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#0","i":0,"c":"packages/infra/src/constants/common.ts"}
 {"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#1","i":0,"c":"packages/service/src/services/api/client.ts"}
-{"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#3","i":0,"c":"packages/tool-web/src/tool-web/WebFetchTool/WebFetchTool.ts"}
-{"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#4","i":0,"c":"packages/tool-web/src/tool-web/WebSearchTool/WebSearchTool.ts"}
-{"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#5","i":0,"c":"packages/tool-web/src/tool-web/WebSearchTool/providers.ts"}
-{"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#6","i":0,"c":"packages/tool-web/src/tool-web/web/WebToolProvider.ts"}
-{"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#7","i":0,"c":"packages/service/src/services/voice/services/streamSTTProvider.ts"}
-{"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#8","i":0,"c":"app/src/cli/updater/GitHubReleaseFetcher.ts"}
-{"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#9","i":0,"c":"packages/tool-media/src/tool-media/ImageDownloader.ts"}
-{"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#10","i":0,"c":"packages/skills/src/skills/loaders/adapter/clawhub/ClawHubAPIClient.ts"}
-{"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#11","i":0,"c":"packages/knowledge/src/knowledge/datasource/RSSConnector.ts"}
-{"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#12","i":0,"c":"packages/mcp/src/mcp/marketplace/adapters/SmitheryRegistryAdapter.ts"}
-{"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#13","i":0,"c":"packages/mcp/src/mcp/marketplace/adapters/NPMRegistryAdapter.ts"}
-{"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#14","i":0,"c":"packages/mcp/src/mcp/marketplace/adapters/GitHubRegistryAdapter.ts"}
+{"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#2","i":0,"c":"packages/tool-web/src/tool-web/WebFetchTool/WebFetchTool.ts"}
+{"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#3","i":0,"c":"packages/tool-web/src/tool-web/WebSearchTool/WebSearchTool.ts"}
+{"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#4","i":0,"c":"packages/tool-web/src/tool-web/WebSearchTool/providers.ts"}
+{"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#5","i":0,"c":"packages/tool-web/src/tool-web/web/WebToolProvider.ts"}
+{"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#6","i":0,"c":"packages/service/src/services/voice/services/streamSTTProvider.ts"}
+{"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#7","i":0,"c":"app/src/cli/updater/GitHubReleaseFetcher.ts"}
+{"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#8","i":0,"c":"packages/tool-media/src/tool-media/ImageDownloader.ts"}
+{"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#9","i":0,"c":"packages/skills/src/skills/loaders/adapter/clawhub/ClawHubAPIClient.ts"}
+{"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#10","i":0,"c":"packages/knowledge/src/knowledge/datasource/RSSConnector.ts"}
+{"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#11","i":0,"c":"packages/mcp/src/mcp/marketplace/adapters/SmitheryRegistryAdapter.ts"}
+{"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#12","i":0,"c":"packages/mcp/src/mcp/marketplace/adapters/NPMRegistryAdapter.ts"}
+{"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"code#13","i":0,"c":"packages/mcp/src/mcp/marketplace/adapters/GitHubRegistryAdapter.ts"}
 {"id":"HARDCODE-HDP1-1-UA-SINGLE-SOURCE","k":"tests#0","i":0,"c":"app/tests/constants/userAgentSingleSource.test.ts"}
 {"id":"HARDCODE-HDP2-2-FORMAT-I18N","k":"title","i":0,"c":"硬编码治理 **HD-P2-2**（优先项）：`formatRelativeTime` 文案入 i18n + 时间/日期格式随语言（原**写死 `zh-CN`**）"}
 {"id":"HARDCODE-HDP2-2-FORMAT-I18N","k":"source","i":0,"c":"dev_docs/20261013/硬编码统一治理方案-20261013.md §3 + §7.2（HD-P2-2）"}
@@ -2168,6 +2174,53 @@
 {"id":"HARDCODE-HDP2-2-BULK-I18N","k":"notes","i":10,"c":"`eslint` 本轮改动文件 0 error / 0 warning。**如实边界**：① **未做真机切 en 走查**（验证停在单元 + 源码守卫）⇒ `e2eVerified=false`；② **剩余 17 处**全属**口径明确不迁**（`logger` / `Error` 参数 · `format.ts` 的 `万` / `千` 单位 · 已 "}
 {"id":"HARDCODE-HDP2-2-BULK-I18N","k":"notes","i":11,"c":"i18n 的默认值多行）⇒ 记入基线；③ ≈35「边界项」（throw 后可上屏）**另立一片**，本片统一登记不治理；④ ≈10 组「数据表」不治理；⑤ 撤回的 6 条 `disable` 对应**存量告警仍在**（本片既不静默、亦未治理）。"}
 {"id":"HARDCODE-HDP2-2-BULK-I18N","k":"tests#0","i":0,"c":"client/src/tests/i18nLiteralRatchet.test.ts"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#0","i":0,"c":"client/src/App.tsx"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#1","i":0,"c":"client/src/components/ChatArea/ChatInput.tsx"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#2","i":0,"c":"client/src/components/ChatArea/ImageToolResult/ImageDisplayResult.tsx"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#3","i":0,"c":"client/src/components/ChatArea/ImageToolResult/ImageGenerateResult.tsx"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#4","i":0,"c":"client/src/components/ChatArea/WorkflowRunCard.tsx"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#5","i":0,"c":"client/src/components/Knowledge/shared/utils.ts"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#6","i":0,"c":"client/src/components/Knowledge/useCompilePolling.ts"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#7","i":0,"c":"client/src/components/Knowledge/useKnowledgeBaseList.ts"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#8","i":0,"c":"client/src/components/Terminal/XTermPanel.tsx"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#9","i":0,"c":"client/src/components/VoiceInputButton.tsx"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#10","i":0,"c":"client/src/components/chat/ContextWatermark.tsx"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#11","i":0,"c":"client/src/components/views/DAGView.tsx"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#12","i":0,"c":"client/src/components/views/HomePage.tsx"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#13","i":0,"c":"client/src/components/views/MediaPage.tsx"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#14","i":0,"c":"client/src/components/views/image/ImageGallery.tsx"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#15","i":0,"c":"client/src/components/views/media/MasonryGallery.tsx"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#16","i":0,"c":"client/src/components/views/media/TemplateCarousel.tsx"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#17","i":0,"c":"client/src/components/views/office/CenterPanel.tsx"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#18","i":0,"c":"client/src/components/views/office/CreateDocModal.tsx"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#19","i":0,"c":"client/src/hooks/useBuddyNotification.ts"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#20","i":0,"c":"client/src/hooks/useVideoTaskPolling.ts"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#21","i":0,"c":"client/src/i18n/locales/en/base.ts"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#22","i":0,"c":"client/src/i18n/locales/en/settings.ts"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#23","i":0,"c":"client/src/i18n/locales/en/knowledge.ts"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#24","i":0,"c":"client/src/i18n/locales/en/workspace.ts"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#25","i":0,"c":"client/src/i18n/locales/en/misc.ts"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#26","i":0,"c":"client/src/i18n/locales/zh/base.ts"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#27","i":0,"c":"client/src/i18n/locales/zh/settings.ts"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#28","i":0,"c":"client/src/i18n/locales/zh/knowledge.ts"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#29","i":0,"c":"client/src/i18n/locales/zh/workspace.ts"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#30","i":0,"c":"client/src/i18n/locales/zh/misc.ts"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#31","i":0,"c":"client/src/services/chatService.ts"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#32","i":0,"c":"client/src/stores/backendStore.ts"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#33","i":0,"c":"client/src/stores/channelStore.ts"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#34","i":0,"c":"client/src/stores/chat/chat-message-actions.ts"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#35","i":0,"c":"client/src/stores/chat/chat-message-shared.ts"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#36","i":0,"c":"client/src/stores/chat/chat-message-stream.ts"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#37","i":0,"c":"client/src/stores/chat/chat-message.slice.ts"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#38","i":0,"c":"client/src/stores/councilStore.ts"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#39","i":0,"c":"client/src/stores/fileStore.ts"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#40","i":0,"c":"client/src/utils/formatValue.ts"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#41","i":0,"c":"client/src/utils/friendlyError.ts"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#42","i":0,"c":"client/src/utils/messageText.ts"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#43","i":0,"c":"client/src/utils/planRestore.ts"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#44","i":0,"c":"client/src/utils/sessionLog.ts"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#45","i":0,"c":"client/src/utils/toolHumanSummary.ts"}
+{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#46","i":0,"c":"client/src/tests/fixtures/i18nLiteralBaseline.json"}
 {"id":"HARDCODE-HDP2-2-ERROR-I18N","k":"title","i":0,"c":"硬编码治理 HD-P2-2 **收尾**：用户可见**错误消息**入 i18n（≈64 处 / 22 文件，53 键）+ 「错误消息不得裸写中文」源码守卫"}
 {"id":"HARDCODE-HDP2-2-ERROR-I18N","k":"source","i":0,"c":"dev_docs/20261013/硬编码统一治理方案-20261013.md §7.2（HD-P2-2）+ 用户裁定「优先推进 ≈35『throw 后可上屏』边界项」（2026-10-13）"}
 {"id":"HARDCODE-HDP2-2-ERROR-I18N","k":"reopenWhen","i":0,"c":"① 若在 22 个文件的错误消息构造点**新增**裸中文 ⇒ `errorMessageI18n.test.ts` 精确变红；② 若把清单外文件纳入该守卫 ⇒ 须**先迁移**再入清单（否则误红）；③ 若 `toastStore.ts` 改为**不再**附 `getRawErrorMessage`（即不再上屏原始消息）⇒ 可重估本片必要性（属**上屏语义**"}
@@ -2201,22 +2254,21 @@
 {"id":"HARDCODE-HDP2-2-ERROR-I18N","k":"code#14","i":0,"c":"client/src/services/tauriProxy.ts"}
 {"id":"HARDCODE-HDP2-2-ERROR-I18N","k":"code#15","i":0,"c":"client/src/services/videoService.ts"}
 {"id":"HARDCODE-HDP2-2-ERROR-I18N","k":"code#16","i":0,"c":"client/src/services/voiceService.ts"}
-{"id":"HARDCODE-HDP2-2-ERROR-I18N","k":"code#17","i":0,"c":"client/src/services/translateService.ts"}
-{"id":"HARDCODE-HDP2-2-ERROR-I18N","k":"code#18","i":0,"c":"client/src/stores/councilStore.ts"}
-{"id":"HARDCODE-HDP2-2-ERROR-I18N","k":"code#19","i":0,"c":"client/src/stores/chat/chat-message-actions.ts"}
-{"id":"HARDCODE-HDP2-2-ERROR-I18N","k":"code#20","i":0,"c":"client/src/components/views/SettingsPage.tsx"}
-{"id":"HARDCODE-HDP2-2-ERROR-I18N","k":"code#21","i":0,"c":"client/src/components/views/image/canvas-editor/components/CanvasEditor.tsx"}
-{"id":"HARDCODE-HDP2-2-ERROR-I18N","k":"code#22","i":0,"c":"client/src/i18n/locales/zh/base.ts"}
-{"id":"HARDCODE-HDP2-2-ERROR-I18N","k":"code#23","i":0,"c":"client/src/i18n/locales/zh/settings.ts"}
-{"id":"HARDCODE-HDP2-2-ERROR-I18N","k":"code#24","i":0,"c":"client/src/i18n/locales/zh/knowledge.ts"}
-{"id":"HARDCODE-HDP2-2-ERROR-I18N","k":"code#25","i":0,"c":"client/src/i18n/locales/zh/workspace.ts"}
-{"id":"HARDCODE-HDP2-2-ERROR-I18N","k":"code#26","i":0,"c":"client/src/i18n/locales/zh/misc.ts"}
-{"id":"HARDCODE-HDP2-2-ERROR-I18N","k":"code#27","i":0,"c":"client/src/i18n/locales/en/base.ts"}
-{"id":"HARDCODE-HDP2-2-ERROR-I18N","k":"code#28","i":0,"c":"client/src/i18n/locales/en/settings.ts"}
-{"id":"HARDCODE-HDP2-2-ERROR-I18N","k":"code#29","i":0,"c":"client/src/i18n/locales/en/knowledge.ts"}
-{"id":"HARDCODE-HDP2-2-ERROR-I18N","k":"code#30","i":0,"c":"client/src/i18n/locales/en/workspace.ts"}
-{"id":"HARDCODE-HDP2-2-ERROR-I18N","k":"code#31","i":0,"c":"client/src/i18n/locales/en/misc.ts"}
-{"id":"HARDCODE-HDP2-2-ERROR-I18N","k":"code#32","i":0,"c":"client/src/tests/fixtures/i18nLiteralBaseline.json"}
+{"id":"HARDCODE-HDP2-2-ERROR-I18N","k":"code#17","i":0,"c":"client/src/stores/councilStore.ts"}
+{"id":"HARDCODE-HDP2-2-ERROR-I18N","k":"code#18","i":0,"c":"client/src/stores/chat/chat-message-actions.ts"}
+{"id":"HARDCODE-HDP2-2-ERROR-I18N","k":"code#19","i":0,"c":"client/src/components/views/SettingsPage.tsx"}
+{"id":"HARDCODE-HDP2-2-ERROR-I18N","k":"code#20","i":0,"c":"client/src/components/views/image/canvas-editor/components/CanvasEditor.tsx"}
+{"id":"HARDCODE-HDP2-2-ERROR-I18N","k":"code#21","i":0,"c":"client/src/i18n/locales/zh/base.ts"}
+{"id":"HARDCODE-HDP2-2-ERROR-I18N","k":"code#22","i":0,"c":"client/src/i18n/locales/zh/settings.ts"}
+{"id":"HARDCODE-HDP2-2-ERROR-I18N","k":"code#23","i":0,"c":"client/src/i18n/locales/zh/knowledge.ts"}
+{"id":"HARDCODE-HDP2-2-ERROR-I18N","k":"code#24","i":0,"c":"client/src/i18n/locales/zh/workspace.ts"}
+{"id":"HARDCODE-HDP2-2-ERROR-I18N","k":"code#25","i":0,"c":"client/src/i18n/locales/zh/misc.ts"}
+{"id":"HARDCODE-HDP2-2-ERROR-I18N","k":"code#26","i":0,"c":"client/src/i18n/locales/en/base.ts"}
+{"id":"HARDCODE-HDP2-2-ERROR-I18N","k":"code#27","i":0,"c":"client/src/i18n/locales/en/settings.ts"}
+{"id":"HARDCODE-HDP2-2-ERROR-I18N","k":"code#28","i":0,"c":"client/src/i18n/locales/en/knowledge.ts"}
+{"id":"HARDCODE-HDP2-2-ERROR-I18N","k":"code#29","i":0,"c":"client/src/i18n/locales/en/workspace.ts"}
+{"id":"HARDCODE-HDP2-2-ERROR-I18N","k":"code#30","i":0,"c":"client/src/i18n/locales/en/misc.ts"}
+{"id":"HARDCODE-HDP2-2-ERROR-I18N","k":"code#31","i":0,"c":"client/src/tests/fixtures/i18nLiteralBaseline.json"}
 {"id":"HARDCODE-HDP2-2-ERROR-I18N","k":"tests#0","i":0,"c":"client/src/tests/errorMessageI18n.test.ts"}
 {"id":"GATE-CANVASEDITOR-DEPS","k":"title","i":0,"c":"**预存 warning 已修**：`CanvasEditor` autosave effect 的 `react-hooks/exhaustive-deps`（缺 `onDirty`）—— 用「最新回调 ref」**正修**（非 disable）"}
 {"id":"GATE-CANVASEDITOR-DEPS","k":"source","i":0,"c":"实测取证（2026-10-13 `eslint`）· 引入方 = 既有 autosave effect（早于 HD-P2-2 i18n 收尾）"}
@@ -2386,9 +2438,8 @@
 {"id":"HARDCODE-HDP2-1-THEME-TOKENS-B4","k":"notes","i":12,"c":"换），**未**与设计确认「是否应统一两套暗色」（该统一属视觉变更，见 `reopenWhen` ①）。"}
 {"id":"HARDCODE-HDP2-1-THEME-TOKENS-B4","k":"code#0","i":0,"c":"client/src/index.css"}
 {"id":"HARDCODE-HDP2-1-THEME-TOKENS-B4","k":"code#1","i":0,"c":"client/src/components/Knowledge/Graph/GraphCanvas.tsx"}
-{"id":"HARDCODE-HDP2-1-THEME-TOKENS-B4","k":"code#2","i":0,"c":"client/src/components/views/TranslatePage.tsx"}
-{"id":"HARDCODE-HDP2-1-THEME-TOKENS-B4","k":"code#3","i":0,"c":"client/src/components/Knowledge/StatsPanel.tsx"}
-{"id":"HARDCODE-HDP2-1-THEME-TOKENS-B4","k":"code#4","i":0,"c":"client/src/tests/fixtures/themeTokenBaseline.json"}
+{"id":"HARDCODE-HDP2-1-THEME-TOKENS-B4","k":"code#2","i":0,"c":"client/src/components/Knowledge/StatsPanel.tsx"}
+{"id":"HARDCODE-HDP2-1-THEME-TOKENS-B4","k":"code#3","i":0,"c":"client/src/tests/fixtures/themeTokenBaseline.json"}
 {"id":"HARDCODE-HDP2-1-THEME-TOKENS-B4","k":"tests#0","i":0,"c":"client/src/tests/themeTokenRatchet.test.ts"}
 {"id":"HARDCODE-HDP2-3-EVENTS-STORAGE","k":"title","i":0,"c":"硬编码治理 `HD-P2-3`：前端**自定义事件名**（6 个 / 36 处）+ **跨文件存储键**（`liri-auth-token` / 3 处）收敛为**单一真源** + 源码守卫"}
 {"id":"HARDCODE-HDP2-3-EVENTS-STORAGE","k":"source","i":0,"c":"dev_docs/20261013/硬编码统一治理方案-20261013.md §7.2（HD-P2-3）"}
@@ -2505,35 +2556,32 @@
 {"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"notes","i":9,"c":" `\"/v1/videos/*\"` 与 `\"/v1/video/*\"` 是**不同前缀**）。"}
 {"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#0","i":0,"c":"client/src/services/endpoints.ts"}
 {"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#1","i":0,"c":"client/src/services/chatService.ts"}
-{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#2","i":0,"c":"client/src/services/clipboardService.ts"}
-{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#3","i":0,"c":"client/src/services/configService.ts"}
-{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#4","i":0,"c":"client/src/services/datasourceService.ts"}
-{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#5","i":0,"c":"client/src/services/faqService.ts"}
-{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#6","i":0,"c":"client/src/services/goalService.ts"}
-{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#7","i":0,"c":"client/src/services/graphService.ts"}
-{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#8","i":0,"c":"client/src/services/imageService.ts"}
-{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#9","i":0,"c":"client/src/services/infrastructureHealthService.ts"}
-{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#10","i":0,"c":"client/src/services/mcpMarketplaceService.ts"}
-{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#11","i":0,"c":"client/src/services/modelAdminService.ts"}
-{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#12","i":0,"c":"client/src/services/modelService.ts"}
-{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#13","i":0,"c":"client/src/services/modelSwitchService.ts"}
-{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#14","i":0,"c":"client/src/services/notificationService.ts"}
-{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#15","i":0,"c":"client/src/services/permissionService.ts"}
-{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#16","i":0,"c":"client/src/services/pluginMarketplaceService.ts"}
-{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#17","i":0,"c":"client/src/services/projectArtifactService.ts"}
-{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#18","i":0,"c":"client/src/services/routerService.ts"}
-{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#19","i":0,"c":"client/src/services/sandboxService.ts"}
-{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#20","i":0,"c":"client/src/services/semanticService.ts"}
-{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#21","i":0,"c":"client/src/services/systemService.ts"}
-{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#22","i":0,"c":"client/src/services/taskService.ts"}
-{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#23","i":0,"c":"client/src/services/toolService.ts"}
-{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#24","i":0,"c":"client/src/services/traceService.ts"}
-{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#25","i":0,"c":"client/src/services/trajectoryService.ts"}
-{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#26","i":0,"c":"client/src/services/translateService.ts"}
-{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#27","i":0,"c":"client/src/services/userService.ts"}
-{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#28","i":0,"c":"client/src/services/vfsService.ts"}
-{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#29","i":0,"c":"client/src/services/videoService.ts"}
-{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#30","i":0,"c":"client/src/tests/fixtures/endpointsBaseline.json"}
+{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#2","i":0,"c":"client/src/services/configService.ts"}
+{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#3","i":0,"c":"client/src/services/datasourceService.ts"}
+{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#4","i":0,"c":"client/src/services/faqService.ts"}
+{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#5","i":0,"c":"client/src/services/goalService.ts"}
+{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#6","i":0,"c":"client/src/services/graphService.ts"}
+{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#7","i":0,"c":"client/src/services/imageService.ts"}
+{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#8","i":0,"c":"client/src/services/infrastructureHealthService.ts"}
+{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#9","i":0,"c":"client/src/services/mcpMarketplaceService.ts"}
+{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#10","i":0,"c":"client/src/services/modelAdminService.ts"}
+{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#11","i":0,"c":"client/src/services/modelService.ts"}
+{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#12","i":0,"c":"client/src/services/modelSwitchService.ts"}
+{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#13","i":0,"c":"client/src/services/notificationService.ts"}
+{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#14","i":0,"c":"client/src/services/permissionService.ts"}
+{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#15","i":0,"c":"client/src/services/pluginMarketplaceService.ts"}
+{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#16","i":0,"c":"client/src/services/projectArtifactService.ts"}
+{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#17","i":0,"c":"client/src/services/routerService.ts"}
+{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#18","i":0,"c":"client/src/services/sandboxService.ts"}
+{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#19","i":0,"c":"client/src/services/semanticService.ts"}
+{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#20","i":0,"c":"client/src/services/systemService.ts"}
+{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#21","i":0,"c":"client/src/services/toolService.ts"}
+{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#22","i":0,"c":"client/src/services/traceService.ts"}
+{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#23","i":0,"c":"client/src/services/trajectoryService.ts"}
+{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#24","i":0,"c":"client/src/services/userService.ts"}
+{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#25","i":0,"c":"client/src/services/vfsService.ts"}
+{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#26","i":0,"c":"client/src/services/videoService.ts"}
+{"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"code#27","i":0,"c":"client/src/tests/fixtures/endpointsBaseline.json"}
 {"id":"HARDCODE-HDP2-4-ENDPOINTS-B2C","k":"tests#0","i":0,"c":"client/src/tests/endpointsRatchet.test.ts"}
 {"id":"HARDCODE-HDP1-2-A8-BACKOFF-DEFAULTS","k":"title","i":0,"c":"硬编码治理 `HD-P1-2` **A8**：退避/重试**默认值合一** —— Bridge 同值副本已删（引用唯一真源）· 3 个消费点改引用 `DEFAULT_RETRY_CONFIG`；同族变体与**有意值差异**登记并由守卫钉住"}
 {"id":"HARDCODE-HDP1-2-A8-BACKOFF-DEFAULTS","k":"source","i":0,"c":"dev_docs/20261013/硬编码统一治理方案-20261013.md §4.1 A8 + §7.2（HD-P1-2）"}
@@ -3090,13 +3138,13 @@
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-1-DEFAULT-TTL-MS","k":"code#0","i":0,"c":"packages/infra/src/cost/DailyCostCache.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-1-DEFAULT-TTL-MS","k":"code#1","i":0,"c":"app/src/tasks/CrossProcessLock.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-1-DEFAULT-TTL-MS","k":"code#2","i":0,"c":"packages/kernel/src/core/cache/SessionCache.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-1-DEFAULT-TTL-MS","k":"code#4","i":0,"c":"packages/infra/src/memory/FrozenSnapshotService.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-1-DEFAULT-TTL-MS","k":"code#5","i":0,"c":"packages/infra/src/media/image/TempFileManager.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-1-DEFAULT-TTL-MS","k":"code#6","i":0,"c":"packages/infra/src/permission/ApprovedCommandRegistry.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-1-DEFAULT-TTL-MS","k":"code#7","i":0,"c":"packages/tool-media/src/tool-media/ImageGenerateTool/ImageGenerationCache.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-1-DEFAULT-TTL-MS","k":"code#8","i":0,"c":"packages/service/src/services/file/FileStatsService.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-1-DEFAULT-TTL-MS","k":"code#9","i":0,"c":"app/tests/constants/sameNameConstsB2.test.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-1-DEFAULT-TTL-MS","k":"code#10","i":0,"c":".trae/architecture/hardcode-gate-baseline.json"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-1-DEFAULT-TTL-MS","k":"code#3","i":0,"c":"packages/infra/src/memory/FrozenSnapshotService.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-1-DEFAULT-TTL-MS","k":"code#4","i":0,"c":"packages/infra/src/media/image/TempFileManager.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-1-DEFAULT-TTL-MS","k":"code#5","i":0,"c":"packages/infra/src/permission/ApprovedCommandRegistry.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-1-DEFAULT-TTL-MS","k":"code#6","i":0,"c":"packages/tool-media/src/tool-media/ImageGenerateTool/ImageGenerationCache.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-1-DEFAULT-TTL-MS","k":"code#7","i":0,"c":"packages/service/src/services/file/FileStatsService.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-1-DEFAULT-TTL-MS","k":"code#8","i":0,"c":"app/tests/constants/sameNameConstsB2.test.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-1-DEFAULT-TTL-MS","k":"code#9","i":0,"c":".trae/architecture/hardcode-gate-baseline.json"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-1-DEFAULT-TTL-MS","k":"tests#0","i":0,"c":"app/tests/constants/sameNameConstsB2.test.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-2-SCHEMA-DDL","k":"title","i":0,"c":"硬编码治理 · **「同名常量」B5-2 第二项**：`SCHEMA` ×6 按域消歧（6 处各为**不同表的 SQL DDL**；含 `tasks/db/schema.ts` 的**公开导出面** ⇒ 5 处消费面同步）⇒ `lint:consts` **254 → 253 键（−1）**"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-2-SCHEMA-DDL","k":"source","i":0,"c":"dev_docs/20261013/硬编码统一治理方案-20261013.md §8（①同名常量，**异值类** ⇒ 按域重命名消歧）+ CS01/CS05 + B5-1①②③④⑤ / B5-2①（同批次判定口径）"}
@@ -3192,10 +3240,10 @@
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-5-CACHE-TTL","k":"notes","i":7,"c":"**client 全量 vitest**（非仅 `typecheck`）；② **未做真机走查**（`e2eVerified=false`）；③ 未跑全量 `bun test`（app 侧仅相关域）；④ **本地化 vendored（`ink/`）二次改动**（见 `reopenWhen` ③）；⑤ 本片是 B5-2 **第五项**。"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-5-CACHE-TTL","k":"notes","i":8,"c":"**2026-11-18 续**：`app/src/lsp/schemas.ts` 随轨 B LSP（S6）删除 ⇒ 现存 **3 处**；`code[]` 同步移除该路径（`lint:fix-evidence` 要求证据路径存在）。"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-5-CACHE-TTL","k":"code#0","i":0,"c":"app/src/ink/ink/line-width-cache.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-5-CACHE-TTL","k":"code#2","i":0,"c":"client/src/components/views/media/thumbCache.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-5-CACHE-TTL","k":"code#3","i":0,"c":"client/src/services/capabilityService.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-5-CACHE-TTL","k":"code#4","i":0,"c":"app/tests/constants/sameNameConstsB2.test.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-5-CACHE-TTL","k":"code#5","i":0,"c":".trae/architecture/hardcode-gate-baseline.json"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-5-CACHE-TTL","k":"code#1","i":0,"c":"client/src/components/views/media/thumbCache.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-5-CACHE-TTL","k":"code#2","i":0,"c":"client/src/services/capabilityService.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-5-CACHE-TTL","k":"code#3","i":0,"c":"app/tests/constants/sameNameConstsB2.test.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-5-CACHE-TTL","k":"code#4","i":0,"c":".trae/architecture/hardcode-gate-baseline.json"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-5-CACHE-TTL","k":"tests#0","i":0,"c":"app/tests/constants/sameNameConstsB2.test.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-6-FENCE-RE","k":"title","i":0,"c":"硬编码治理 · **「同名常量」B5-2 第六项**：`FENCE_RE` ×4 按域消歧（两类语义：**围栏行** `^\\s*``` vs **围栏块** ``` … ```；4 个模块；正则一字未改）⇒ `lint:consts` **250 → 249 键（−1）**"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-6-FENCE-RE","k":"source","i":0,"c":"dev_docs/20261013/硬编码统一治理方案-20261013.md §8（①同名常量，**异值类** ⇒ 按域重命名消歧）+ §4.2（前后端双写 —— **本片只消歧常量名、不动双写**）+ CS01/CS05 + B5-1①–⑤ / B5-2①–⑤（同批次判定口径）"}
@@ -5855,13 +5903,13 @@
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-70-71","k":"source","i":0,"c":"dev_docs/20261013/硬编码统一治理方案-20261013.md §7.2；lint:consts 同名常量组"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-70-71","k":"notes","i":0,"c":"mcp 入口改用 utils 常量；error/api 复用 error/network 的 SSL 集合（同模块无环）；基线 177→175。"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-70-71","k":"code#0","i":0,"c":"app/src/entrypoints/mcp.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-70-71","k":"code#2","i":0,"c":".trae/architecture/hardcode-gate-baseline.json"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-70-71","k":"code#1","i":0,"c":".trae/architecture/hardcode-gate-baseline.json"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-72-73","k":"title","i":0,"c":"U-20/B5-2-72..73：按域消歧 DEFAULT_MAX_ENTRIES 与 MAX_RECORDS"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-72-73","k":"source","i":0,"c":"dev_docs/20261013/硬编码统一治理方案-20261013.md §7.2；lint:consts 同名常量组"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-72-73","k":"notes","i":0,"c":"语义/取值不同 ⇒ 不改值、按域改名（APPROVAL/SESSION_CACHE_MAX_ENTRIES、DREAM/EXECUTION_MAX_RECORDS）；基线 175→173。"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-72-73","k":"code#1","i":0,"c":"packages/kernel/src/core/cache/SessionCache.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-72-73","k":"code#2","i":0,"c":"packages/dream/src/dream/DreamPersistence.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-72-73","k":"code#3","i":0,"c":"packages/service/src/execution/ExecutionManager.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-72-73","k":"code#0","i":0,"c":"packages/kernel/src/core/cache/SessionCache.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-72-73","k":"code#1","i":0,"c":"packages/dream/src/dream/DreamPersistence.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-72-73","k":"code#2","i":0,"c":"packages/service/src/execution/ExecutionManager.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-74","k":"title","i":0,"c":"U-20/B5-2-74：SCHEDULER_CHECK_INTERVAL_MS 收敛到 types/schedulerLifecycle"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-74","k":"source","i":0,"c":"dev_docs/20261013/硬编码统一治理方案-20261013.md §7.2；lint:consts 同名常量组"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-74","k":"notes","i":0,"c":"两处语义一致（cron 每分钟检查）⇒ 统一为 60s 常量；基线 173→172。"}
@@ -5902,6 +5950,7 @@
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-79","k":"code#0","i":0,"c":"packages/hooks/src/hooks/executors/ScriptHookExecutor.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-79","k":"code#1","i":0,"c":"packages/query/src/query/FileTAORCheckpointStorage.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-79","k":"code#2","i":0,"c":".trae/architecture/hardcode-gate-baseline.json"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-79","k":"notes","i":1,"c":"（2026-11-01 B4）其中 utils/secureStorage.ts 因**零引用**已删除 ⇒ 该路径从 code 证据中移出，改名事实仍见其余 3 个文件与提交历史。"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-80","k":"title","i":0,"c":"U-20/B5-2-80：MCP 重连退避收敛与 PathGuard 别名集按域命名"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-80","k":"source","i":0,"c":"dev_docs/20261013/硬编码统一治理方案-20261013.md §7.2；lint:consts 同名常量组"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-80","k":"notes","i":0,"c":"INITIAL/MAX_BACKOFF_MS 收敛到 services/mcp/types（client 侧原为零引用死常量）；PathGuard 的 SEARCH/WRITE_TOOL_NAMES 是含别名的本地集合，改名 *_ALIASES 以免与注册名清单混淆；基线 163→159。"}
@@ -6540,6 +6589,8 @@
 {"id":"LONG-TASK-ROUTING-FORCE-DECOMPOSE","k":"code#2","i":0,"c":"app/src/chat/manager/pdcaLaunch.ts"}
 {"id":"LONG-TASK-ROUTING-FORCE-DECOMPOSE","k":"code#3","i":0,"c":"app/src/chat/ChatManager.ts"}
 {"id":"LONG-TASK-ROUTING-FORCE-DECOMPOSE","k":"tests#0","i":0,"c":"app/tests/chat/longTaskRoutingHint.test.ts"}
+{"id":"LONG-TASK-ROUTING-FORCE-DECOMPOSE","k":"notes","i":3,"c":"【矩阵复核，2026-10-26】路由矩阵已按当前代码逐行复核并落到正式文档 `.trae/specs/long-task-routing.md` §9（唯一事实源）：原 10 行中 7 行证据引用（路径/行号）过期、3 行条件表述不完整（第 6 行兼有），均订正；补充 3 类真实入口（Inbox 审批续跑 / 远程 `/goal` 执行 / `PDCA_AUTO_REPLAN` 自动 replan）。"}
+{"id":"LONG-TASK-ROUTING-FORCE-DECOMPOSE","k":"notes","i":4,"c":"【复核附带发现】`POST /v1/pdca/:id/confirm` 恒 no-op（app 编排器无 `confirm`）；`handleResumeCheckpoint`/`handlePdcaResumeCheckpoint` 已定义但未注册路由（且其注册表是 TAORLoop）。两条均登记到预存错误文档（未修，影响低）。"}
 {"id":"PERMISSION-RULE-SOURCE-REMOVAL-HINT","k":"title","i":0,"c":"规则拒绝来源如实（ruleStore）+ 文案给出可执行的解除入口"}
 {"id":"PERMISSION-RULE-SOURCE-REMOVAL-HINT","k":"source","i":0,"c":"2026-10-26 用户指令「继续处理 LRO-07 剩余项」；依据计划 §LRO-07 ① ② 与真机日志（file_write 6/6 被拒、无 ruleId）"}
 {"id":"PERMISSION-RULE-SOURCE-REMOVAL-HINT","k":"reopenWhen","i":0,"c":"若出现「规则列表来源显示异常」「settings 来源规则被误当成可删」「解除提示与实际接口不一致」：回看 RuleManager.loadRules 迁移段与 PermissionManager._denyByRule；回滚 = revert fa1012fba"}
@@ -6552,8 +6603,6 @@
 {"id":"PERMISSION-RULE-SOURCE-REMOVAL-HINT","k":"code#3","i":0,"c":"packages/service/src/runtime/inboxApproval.ts"}
 {"id":"PERMISSION-RULE-SOURCE-REMOVAL-HINT","k":"tests#0","i":0,"c":"app/tests/permission/ruleSourceAndRemovalHint.test.ts"}
 {"id":"PERMISSION-RULE-SOURCE-REMOVAL-HINT","k":"tests#1","i":0,"c":"app/tests/permission/PermissionDenyLocatable.test.ts"}
-{"id":"LONG-TASK-ROUTING-FORCE-DECOMPOSE","k":"notes","i":3,"c":"【矩阵复核，2026-10-26】路由矩阵已按当前代码逐行复核并落到正式文档 `.trae/specs/long-task-routing.md` §9（唯一事实源）：原 10 行中 7 行证据引用（路径/行号）过期、3 行条件表述不完整（第 6 行兼有），均订正；补充 3 类真实入口（Inbox 审批续跑 / 远程 `/goal` 执行 / `PDCA_AUTO_REPLAN` 自动 replan）。"}
-{"id":"LONG-TASK-ROUTING-FORCE-DECOMPOSE","k":"notes","i":4,"c":"【复核附带发现】`POST /v1/pdca/:id/confirm` 恒 no-op（app 编排器无 `confirm`）；`handleResumeCheckpoint`/`handlePdcaResumeCheckpoint` 已定义但未注册路由（且其注册表是 TAORLoop）。两条均登记到预存错误文档（未修，影响低）。"}
 {"id":"PERMISSION-DENY-STRUCTURED-TOOL-RESULT","k":"title","i":0,"c":"规则拒绝的结构化依据进工具结果（denyInfo → metadata.permissionDeny）"}
 {"id":"PERMISSION-DENY-STRUCTURED-TOOL-RESULT","k":"source","i":0,"c":"2026-10-26 用户指令「继续处理 LRO-07 剩余项」；验收锚点「工具结果与日志都带 ruleId」；LRO-05 实测工具元数据为 null"}
 {"id":"PERMISSION-DENY-STRUCTURED-TOOL-RESULT","k":"reopenWhen","i":0,"c":"若出现「工具结果 metadata 缺 permissionDeny」「ask/allow 被误填 denyInfo」「上游拿 permissionDeny 做业务判定」：回看 PermissionManager._checkPermissionForToolResult 与 ToolExecutionService 的 DENY 分支；回滚 = revert e4d80f233"}
@@ -7360,11 +7409,11 @@
 {"id":"INFRA-CYCLE-BREAK-ERROR","k":"notes","i":1,"c":"setAPISceneEnvReader 注入，启动期由 bootstrap/preflight.wireErrorModuleDeps 接 configManager.env（main.ts 在所有模式调用）；未注入按\"变量不存在\"处理。safeLog 的死导入 LogLevel 一并移除。R7 用 AST 解析 infra→infra 边求 SCC，基线"}
 {"id":"INFRA-CYCLE-BREAK-ERROR","k":"notes","i":2,"c":"锁 13 成员（只许缩小）；缺基线/解析失败 fail-closed。"}
 {"id":"INFRA-CYCLE-BREAK-ERROR","k":"code#0","i":0,"c":"packages/infra/src/error/index.ts"}
-{"id":"INFRA-CYCLE-BREAK-ERROR","k":"code#3","i":0,"c":"app/src/bootstrap/preflight.ts"}
-{"id":"INFRA-CYCLE-BREAK-ERROR","k":"code#4","i":0,"c":"app/src/main.ts"}
-{"id":"INFRA-CYCLE-BREAK-ERROR","k":"code#5","i":0,"c":"app/scripts/infraBoundaryCore.ts"}
-{"id":"INFRA-CYCLE-BREAK-ERROR","k":"code#6","i":0,"c":"app/scripts/lint-infra-boundary.ts"}
-{"id":"INFRA-CYCLE-BREAK-ERROR","k":"code#7","i":0,"c":".trae/architecture/infra-cycle-baseline.json"}
+{"id":"INFRA-CYCLE-BREAK-ERROR","k":"code#1","i":0,"c":"app/src/bootstrap/preflight.ts"}
+{"id":"INFRA-CYCLE-BREAK-ERROR","k":"code#2","i":0,"c":"app/src/main.ts"}
+{"id":"INFRA-CYCLE-BREAK-ERROR","k":"code#3","i":0,"c":"app/scripts/infraBoundaryCore.ts"}
+{"id":"INFRA-CYCLE-BREAK-ERROR","k":"code#4","i":0,"c":"app/scripts/lint-infra-boundary.ts"}
+{"id":"INFRA-CYCLE-BREAK-ERROR","k":"code#5","i":0,"c":".trae/architecture/infra-cycle-baseline.json"}
 {"id":"INFRA-CYCLE-BREAK-ERROR","k":"tests#0","i":0,"c":"app/tests/gates/infraCycleRatchet.test.ts"}
 {"id":"INFRA-CYCLE-BREAK-ERROR","k":"changelog#0","i":0,"c":"P1 解环：error 不再依赖 config/monitoring（出边清零）；新增 R7 层内环棘轮门禁"}
 {"id":"INFRA-CYCLE-BREAK-CONSTANTS","k":"title","i":0,"c":"P1 解环（续）：constants 出环（env 读取 / 快照解冻改注入，日志与错误走 kernel）"}
@@ -7389,14 +7438,14 @@
 {"id":"INFRA-CYCLE-BREAK-CONSTANTS","k":"notes","i":0,"c":"const env 读取（oauth.ts 7 处 / system.ts 2 处）改为 constants/envAccess 的注入入口，实现由 bootstrap/preflight.wireConstantsDeps 接 configManager.env；日志 2 文件改 @openliri/kernel/loggerFacade；"}
 {"id":"INFRA-CYCLE-BREAK-CONSTANTS","k":"notes","i":1,"c":"AppError/ErrorCategory/ErrorSeverity 改 @openliri/kernel/errors；systemPromptSections 的 import(@modules/memory) 动态解冻改为注入 setFrozenSnapshotUnfreezer（未注入 = no-op，与\"该导出无调用方\"等价）。所有 env 读"}
 {"id":"INFRA-CYCLE-BREAK-CONSTANTS","k":"notes","i":2,"c":"取点均在函数体内（调用期），启动期接线先于使用。R7 结果：SCC 13 → 12，constants 出环，基线同步下调。"}
-{"id":"INFRA-CYCLE-BREAK-CONSTANTS","k":"code#0","i":0,"c":"packages/infra/src/constants/envAccess.ts"}
-{"id":"INFRA-CYCLE-BREAK-CONSTANTS","k":"code#1","i":0,"c":"packages/infra/src/constants/oauth.ts"}
-{"id":"INFRA-CYCLE-BREAK-CONSTANTS","k":"code#2","i":0,"c":"packages/infra/src/constants/system.ts"}
-{"id":"INFRA-CYCLE-BREAK-CONSTANTS","k":"code#3","i":0,"c":"packages/infra/src/constants/systemPromptSections.ts"}
-{"id":"INFRA-CYCLE-BREAK-CONSTANTS","k":"code#4","i":0,"c":"packages/infra/src/constants/index.ts"}
-{"id":"INFRA-CYCLE-BREAK-CONSTANTS","k":"code#5","i":0,"c":"app/src/bootstrap/preflight.ts"}
-{"id":"INFRA-CYCLE-BREAK-CONSTANTS","k":"code#6","i":0,"c":"app/src/main.ts"}
-{"id":"INFRA-CYCLE-BREAK-CONSTANTS","k":"code#7","i":0,"c":".trae/architecture/infra-cycle-baseline.json"}
+{"id":"INFRA-CYCLE-BREAK-CONSTANTS","k":"code#8","i":0,"c":"packages/infra/src/constants/envAccess.ts"}
+{"id":"INFRA-CYCLE-BREAK-CONSTANTS","k":"code#9","i":0,"c":"packages/infra/src/constants/oauth.ts"}
+{"id":"INFRA-CYCLE-BREAK-CONSTANTS","k":"code#10","i":0,"c":"packages/infra/src/constants/system.ts"}
+{"id":"INFRA-CYCLE-BREAK-CONSTANTS","k":"code#11","i":0,"c":"packages/infra/src/constants/systemPromptSections.ts"}
+{"id":"INFRA-CYCLE-BREAK-CONSTANTS","k":"code#12","i":0,"c":"packages/infra/src/constants/index.ts"}
+{"id":"INFRA-CYCLE-BREAK-CONSTANTS","k":"code#13","i":0,"c":"app/src/bootstrap/preflight.ts"}
+{"id":"INFRA-CYCLE-BREAK-CONSTANTS","k":"code#14","i":0,"c":"app/src/main.ts"}
+{"id":"INFRA-CYCLE-BREAK-CONSTANTS","k":"code#15","i":0,"c":".trae/architecture/infra-cycle-baseline.json"}
 {"id":"INFRA-CYCLE-BREAK-CONSTANTS","k":"tests#0","i":0,"c":"app/tests/gates/infraCycleRatchet.test.ts"}
 {"id":"INFRA-CYCLE-BREAK-CONSTANTS","k":"changelog#0","i":0,"c":"P1 解环续：constants 不再依赖 config/monitoring/error/memory（出环，SCC 13→12）"}
 {"id":"INFRA-CYCLE-B1-UTILS-MONITORING","k":"title","i":0,"c":"P1 解环 B1：utils 的日志改走 kernel 门面（清 37 处 utils→monitoring 出边）"}
@@ -7413,7 +7462,7 @@
 {"id":"INFRA-CYCLE-B1-UTILS-MONITORING","k":"reopenWhen","i":0,"c":"B2（error 28）需逐处核对 handleError 语义后继续；utils 要全部清零才出环（R7 仍记 12）"}
 {"id":"INFRA-CYCLE-B1-UTILS-MONITORING","k":"notes","i":0,"c":"35 个文件、37 处 import 由 @modules/monitoring 改为 @openliri/kernel/loggerFacade（仅 getLogger 单一符号；kernel ILogger 已含 debug/info/warn/warning/error/fatal）。SCC 成员不变（utils 仍经 "}
 {"id":"INFRA-CYCLE-B1-UTILS-MONITORING","k":"notes","i":1,"c":"error/environment/config/constants/cache/security 留在环内）⇒ 基线不动。"}
-{"id":"INFRA-CYCLE-B1-UTILS-MONITORING","k":"code#0","i":0,"c":"packages/infra/src/utils"}
+{"id":"INFRA-CYCLE-B1-UTILS-MONITORING","k":"code#1","i":0,"c":"packages/infra/src/utils"}
 {"id":"INFRA-CYCLE-B1-UTILS-MONITORING","k":"tests#0","i":0,"c":"app/tests/utils"}
 {"id":"INFRA-CYCLE-B1-UTILS-MONITORING","k":"tests#1","i":0,"c":"app/tests/gates"}
 {"id":"INFRA-CYCLE-B1-UTILS-MONITORING","k":"changelog#0","i":0,"c":"P1 解环 B1：utils 的 35 个文件日志改走 kernel 门面（清 37 处 monitoring 出边）"}
@@ -7443,7 +7492,6 @@
 {"id":"INFRA-CYCLE-B3-ENV-SECURITY-SCOPE","k":"tests#3","i":0,"c":"app/tests/gates"}
 {"id":"INFRA-CYCLE-B3-ENV-SECURITY-SCOPE","k":"tests#4","i":0,"c":"app/tests/tasks"}
 {"id":"INFRA-CYCLE-B3-ENV-SECURITY-SCOPE","k":"changelog#0","i":0,"c":"P1 解环 B3：storageScope 归位 environment，拆 2 元环（SCC 12→10）"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-79","k":"notes","i":1,"c":"（2026-11-01 B4）其中 utils/secureStorage.ts 因**零引用**已删除 ⇒ 该路径从 code 证据中移出，改名事实仍见其余 3 个文件与提交历史。"}
 {"id":"INFRA-CYCLE-B4-UTILS-EXIT","k":"title","i":0,"c":"P1 解环 B4：utils 出环 —— 删 4 个零引用文件、env 读取收敛、缓存契约下沉（SCC 10→9）"}
 {"id":"INFRA-CYCLE-B4-UTILS-EXIT","k":"source","i":0,"c":"utils 还剩 28 条出边 / 7 目标；边分析指出只有 13 条构成回环（constants 2 与 external 1 不可达 utils）。实际把 4 条随零引用文件一并删除，剩 8 条 env 读取改走等价入口、1 条缓存契约下沉。"}
 {"id":"INFRA-CYCLE-B4-UTILS-EXIT","k":"reopenWhen","i":0,"c":"环成员剩 9 个（cache/chronos/config/daemon/diagnostics/memory/monitoring/permission/security）；若 utils 新增对上述模块的引用，R7 立即回退到 B4 前。"}
@@ -8054,11 +8102,11 @@
 {"id":"INFRA-PACKAGE-P27-ERROR","k":"notes","i":5,"c":"校验：两侧 typecheck 绿；`lint` 首跑 16 条 prettier 因别名变长需折行 ⇒ `lint:fix` 归一；全量 CI 9736 pass · 44 skip · 0 fail。负向自证：包内注入 `@modules/chat` ⇒ R6 点名 error/index.ts:116 依赖 app 层模块；注入 `@openliri/infra/config` ⇒ R7 报 2 成员环 config/error（均回滚，SCC 0）。"}
 {"id":"INFRA-PACKAGE-P27-ERROR","k":"code#0","i":0,"c":"packages/infra/src/error/index.ts"}
 {"id":"INFRA-PACKAGE-P27-ERROR","k":"code#1","i":0,"c":"packages/infra/src/error/types.ts"}
-{"id":"INFRA-PACKAGE-P27-ERROR","k":"code#3","i":0,"c":"packages/infra/src/error/handleError.ts"}
-{"id":"INFRA-PACKAGE-P27-ERROR","k":"code#4","i":0,"c":"app/tsconfig.json"}
-{"id":"INFRA-PACKAGE-P27-ERROR","k":"code#5","i":0,"c":"packages/infra/package.json"}
-{"id":"INFRA-PACKAGE-P27-ERROR","k":"code#6","i":0,"c":"scripts/lint-architecture.ts"}
-{"id":"INFRA-PACKAGE-P27-ERROR","k":"code#7","i":0,"c":"app/tests/vfs/vfsPath.test.ts"}
+{"id":"INFRA-PACKAGE-P27-ERROR","k":"code#2","i":0,"c":"packages/infra/src/error/handleError.ts"}
+{"id":"INFRA-PACKAGE-P27-ERROR","k":"code#3","i":0,"c":"app/tsconfig.json"}
+{"id":"INFRA-PACKAGE-P27-ERROR","k":"code#4","i":0,"c":"packages/infra/package.json"}
+{"id":"INFRA-PACKAGE-P27-ERROR","k":"code#5","i":0,"c":"scripts/lint-architecture.ts"}
+{"id":"INFRA-PACKAGE-P27-ERROR","k":"code#6","i":0,"c":"app/tests/vfs/vfsPath.test.ts"}
 {"id":"INFRA-PACKAGE-P27-ERROR","k":"tests#0","i":0,"c":"app/tests/error/errorLogLevel.test.ts"}
 {"id":"INFRA-PACKAGE-P27-ERROR","k":"tests#1","i":0,"c":"app/tests/vfs/mountRegistry.test.ts"}
 {"id":"INFRA-PACKAGE-P28-MONITORING","k":"title","i":0,"c":"P28：monitoring 迁入 packages/infra（72 文件；拆 ambient shim、自引改相对）"}
@@ -8269,7 +8317,6 @@
 {"id":"PERMISSION-RBAC-CHAIN-HARDENING","k":"tests#1","i":0,"c":"app/tests/commands/permissionsModeCommand.test.ts"}
 {"id":"PERMISSION-RBAC-CHAIN-HARDENING","k":"tests#2","i":0,"c":"app/tests/http/permissionRbacHandler.test.ts"}
 {"id":"PERMISSION-RBAC-CHAIN-HARDENING","k":"tests#3","i":0,"c":"app/tests/permission/denyAttribution.test.ts"}
-{"id":"FSM-CATALOG-P1","k":"source","i":0,"c":".trae/specs/state-machine-governance.md §2（2026-11-24 重新落盘；原 dev_docs/20261012/状态机规范管理方案-20261012.md 已缺失）"}
 {"id":"PDCA-THREE-SURFACES-P2A","k":"title","i":0,"c":"PDCA 三面职责收敛 P2-A：消息卡去百分比 / 实时覆盖只作用于最后一张 / 查看详情入口"}
 {"id":"PDCA-THREE-SURFACES-P2A","k":"source","i":0,"c":".trae/specs/frontend-task-tools-governance.md §6 批次 14（P2-A）"}
 {"id":"PDCA-THREE-SURFACES-P2A","k":"reopenWhen","i":0,"c":"再次出现消息卡显示百分比，或多轮 PDCA 时历史卡跟随最新事件"}
@@ -8423,61 +8470,6 @@
 {"id":"APPROVAL-SESSION-SCOPE-TIGHTEN","k":"code#4","i":0,"c":"app/src/chat/manager/toolApproval.ts"}
 {"id":"APPROVAL-SESSION-SCOPE-TIGHTEN","k":"tests#0","i":0,"c":"app/tests/permission/ApprovedCommandRegistry.test.ts"}
 {"id":"APPROVAL-SESSION-SCOPE-TIGHTEN","k":"tests#1","i":0,"c":"app/tests/tools/BashToolApproval.test.ts"}
-{"id":"FSM-CATALOG-HYGIENE","k":"source","i":0,"c":".trae/specs/state-machine-governance.md §2（2026-11-24 重新落盘；原 dev_docs/20261012/状态机规范管理方案-20261012.md 已缺失）"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#0","i":0,"c":"client/src/App.tsx"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#1","i":0,"c":"client/src/components/ChatArea/ChatInput.tsx"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#2","i":0,"c":"client/src/components/ChatArea/ImageToolResult/ImageDisplayResult.tsx"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#3","i":0,"c":"client/src/components/ChatArea/ImageToolResult/ImageGenerateResult.tsx"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#4","i":0,"c":"client/src/components/ChatArea/WorkflowRunCard.tsx"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#5","i":0,"c":"client/src/components/Knowledge/shared/utils.ts"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#6","i":0,"c":"client/src/components/Knowledge/useCompilePolling.ts"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#7","i":0,"c":"client/src/components/Knowledge/useKnowledgeBaseList.ts"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#8","i":0,"c":"client/src/components/Terminal/XTermPanel.tsx"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#9","i":0,"c":"client/src/components/VoiceInputButton.tsx"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#10","i":0,"c":"client/src/components/chat/ContextWatermark.tsx"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#11","i":0,"c":"client/src/components/views/DAGView.tsx"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#12","i":0,"c":"client/src/components/views/HomePage.tsx"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#13","i":0,"c":"client/src/components/views/MediaPage.tsx"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#14","i":0,"c":"client/src/components/views/ViewRouter.tsx"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#15","i":0,"c":"client/src/components/views/image/ImageGallery.tsx"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#16","i":0,"c":"client/src/components/views/media/MasonryGallery.tsx"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#17","i":0,"c":"client/src/components/views/media/TemplateCarousel.tsx"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#18","i":0,"c":"client/src/components/views/office/CenterPanel.tsx"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#19","i":0,"c":"client/src/components/views/office/CreateDocModal.tsx"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#20","i":0,"c":"client/src/hooks/useBuddyNotification.ts"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#21","i":0,"c":"client/src/hooks/useVideoTaskPolling.ts"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#22","i":0,"c":"client/src/i18n/locales/en/base.ts"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#23","i":0,"c":"client/src/i18n/locales/en/settings.ts"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#24","i":0,"c":"client/src/i18n/locales/en/knowledge.ts"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#25","i":0,"c":"client/src/i18n/locales/en/workspace.ts"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#26","i":0,"c":"client/src/i18n/locales/en/misc.ts"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#27","i":0,"c":"client/src/i18n/locales/zh/base.ts"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#28","i":0,"c":"client/src/i18n/locales/zh/settings.ts"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#29","i":0,"c":"client/src/i18n/locales/zh/knowledge.ts"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#30","i":0,"c":"client/src/i18n/locales/zh/workspace.ts"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#31","i":0,"c":"client/src/i18n/locales/zh/misc.ts"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#32","i":0,"c":"client/src/services/chatService.ts"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#33","i":0,"c":"client/src/stores/backendStore.ts"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#34","i":0,"c":"client/src/stores/channelStore.ts"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#35","i":0,"c":"client/src/stores/chat/chat-message-actions.ts"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#36","i":0,"c":"client/src/stores/chat/chat-message-shared.ts"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#37","i":0,"c":"client/src/stores/chat/chat-message-stream.ts"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#38","i":0,"c":"client/src/stores/chat/chat-message.slice.ts"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#39","i":0,"c":"client/src/stores/councilStore.ts"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#40","i":0,"c":"client/src/stores/fileStore.ts"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#41","i":0,"c":"client/src/utils/formatValue.ts"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#42","i":0,"c":"client/src/utils/friendlyError.ts"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#43","i":0,"c":"client/src/utils/messageText.ts"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#44","i":0,"c":"client/src/utils/planRestore.ts"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#45","i":0,"c":"client/src/utils/sessionLog.ts"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#46","i":0,"c":"client/src/utils/toolHumanSummary.ts"}
-{"id":"HARDCODE-HDP2-2-BULK-I18N","k":"code#47","i":0,"c":"client/src/tests/fixtures/i18nLiteralBaseline.json"}
-{"id":"FSM-SESSIONSTATE-P3","k":"code#0","i":0,"c":"packages/infra/src/state/session/types.ts"}
-{"id":"FSM-SESSIONSTATE-P3","k":"code#1","i":0,"c":"packages/infra/src/state/session/SessionStateMachine.ts"}
-{"id":"FSM-SESSIONSTATE-P3","k":"code#2","i":0,"c":"packages/infra/src/state/index.ts"}
-{"id":"FSM-SESSIONSTATE-P3","k":"code#3","i":0,"c":"packages/infra/src/state/engine/stateMachineCatalog.ts"}
-{"id":"FSM-SESSIONSTATE-P3","k":"code#4","i":0,"c":"app/src/chat/services/EventNotificationService.ts"}
-{"id":"FSM-SESSIONSTATE-P3","k":"code#5","i":0,"c":"packages/service/src/session/models/SessionState.ts"}
 {"id":"AI-CHAT-FINISH-REASON","k":"title","i":0,"c":"provider 聊天完成日志补结束原因，流式日志不再恒记 unknown"}
 {"id":"AI-CHAT-FINISH-REASON","k":"source","i":0,"c":"真机 session_mwz477wj251057474e 排查（2026-11-28）"}
 {"id":"AI-CHAT-FINISH-REASON","k":"reopenWhen","i":0,"c":"provider 适配层新增 finish_reason 映射或日志字段改名时重开。"}
@@ -8743,6 +8735,8 @@
 {"id":"TOOL-GOV-NOV-INVENTORY-AUDIT","k":"notes","i":0,"c":"剩余构成：需裁定 ~10（chatMode 矩阵、执行视图 UI、PDCA 端到端、R1 白名单等）；外部条件 ~6（npm 发版/签名、mac/Linux 真机）；大功能 ~4（读/网络隔离、Docker env）；按设计搁置 ~6（G4-M3/观察指标/采样/拆脚本）。"}
 {"id":"TOOL-GOV-NOV-INVENTORY-AUDIT","k":"notes","i":1,"c":"陈旧清单订正 5 处：Q1–Q3、S1–S9/S7-a/b 已落地；§7.5/§7.6/§7.10 已闭合；computer_use 已按 action 分档；agent bubble 已于 Q-24 删除；demand 指标 1–3 已脚本化（stats:demand）。"}
 {"id":"TOOL-GOV-NOV-INVENTORY-AUDIT","k":"notes","i":2,"c":"结论：无阻塞且可直接开工的工程缺口已清空；继续推进需先选方向（产品裁定 / 外部条件 / 设计评估）。"}
+{"id":"TOOL-GOV-NOV-INVENTORY-AUDIT","k":"notes","i":3,"c":"复核补充（2026-11-29）：bin 已登记（Liri/liri-memory/liri-ink/liri-fence）；toolOutcomes 已随计划 JSON 落盘；decideLoopFallback 按 T2.4 设计未接主链（MODEL_FALLBACK_ON_LOOP 默认 false + T2.6 Q1 待拍板），均非缺口。"}
+{"id":"TOOL-GOV-NOV-INVENTORY-AUDIT","k":"notes","i":4,"c":"仍真未完成且需口径：budgetUsedUsd 逐轮折算 —— 调用点只有 tokens、无逐轮 USD 事实（ticketBudget.ts 明写“不臆造”）；需先定定价快照口径。"}
 {"id":"DEMAND-B3-RECEIPT-UI","k":"title","i":0,"c":"demand B3：PDCA 终态回执独立渲染（标记驱动，不造占位）"}
 {"id":"DEMAND-B3-RECEIPT-UI","k":"source","i":0,"c":"dev_docs/20261109/Liri-demand许愿式模式设计方案-20261109.md B3"}
 {"id":"DEMAND-B3-RECEIPT-UI","k":"reopenWhen","i":0,"c":"回执 metadata 结构（pdcaReceipt/taskId）变化、或改为结构化事件下发时重开。"}
@@ -8755,8 +8749,6 @@
 {"id":"DEMAND-B3-RECEIPT-UI","k":"code#3","i":0,"c":"client/src/i18n/locales/zh/base.ts"}
 {"id":"DEMAND-B3-RECEIPT-UI","k":"code#4","i":0,"c":"client/src/i18n/locales/en/base.ts"}
 {"id":"DEMAND-B3-RECEIPT-UI","k":"tests#0","i":0,"c":"client/src/components/ChatArea/__tests__/pdcaReceiptCard.test.tsx"}
-{"id":"TOOL-GOV-NOV-INVENTORY-AUDIT","k":"notes","i":3,"c":"复核补充（2026-11-29）：bin 已登记（Liri/liri-memory/liri-ink/liri-fence）；toolOutcomes 已随计划 JSON 落盘；decideLoopFallback 按 T2.4 设计未接主链（MODEL_FALLBACK_ON_LOOP 默认 false + T2.6 Q1 待拍板），均非缺口。"}
-{"id":"TOOL-GOV-NOV-INVENTORY-AUDIT","k":"notes","i":4,"c":"仍真未完成且需口径：budgetUsedUsd 逐轮折算 —— 调用点只有 tokens、无逐轮 USD 事实（ticketBudget.ts 明写“不臆造”）；需先定定价快照口径。"}
 {"id":"TICKET-BUDGET-USD-EVAL","k":"title","i":0,"c":"Ticket 用量 USD 口径：三个候选与推荐（待裁定）"}
 {"id":"TICKET-BUDGET-USD-EVAL","k":"source","i":0,"c":"dev_docs/20261102/Liri常驻自主执行升级方案-20261102.md §5 P34/P35"}
 {"id":"TICKET-BUDGET-USD-EVAL","k":"reopenWhen","i":0,"c":"用户选定口径、或票据限额改为含 USD 的硬约束时重开。"}
@@ -9035,6 +9027,7 @@
 {"id":"ABORT-NEW-INPUT-RACE","k":"tests#0","i":0,"c":"app/tests/chat/abortNoticeSuppression.test.ts"}
 {"id":"ABORT-NEW-INPUT-RACE","k":"tests#1","i":0,"c":"app/tests/chat/toolResultEntryBuild.test.ts"}
 {"id":"ABORT-NEW-INPUT-RACE","k":"tests#2","i":0,"c":"app/tests/query/environmentBlockedTermination.test.ts"}
+{"id":"ABORT-NEW-INPUT-RACE","k":"notes","i":4,"c":"补强（84d32c71f）：抑制停止提示后必须同时跳过 BUG-E 空输出兜底，否则旧消息会被改写成「本次未能生成回复」；流式 resolveTerminationOutput 与非流式 ChatOrchestrator 两处同步守卫。"}
 {"id":"EXEC-CONTRACT-O2-NOT-FOUND","k":"title","i":0,"c":"路径不存在缺结构化归因（INV-EC-O2 / S1）"}
 {"id":"EXEC-CONTRACT-O2-NOT-FOUND","k":"rootCause","i":0,"c":"file_read 的「路径不可访问」分支只返回文本 + system message，不写 failureKind ⇒ 审计/统计只能解析文案（CS02 违例面）。"}
 {"id":"EXEC-CONTRACT-O2-NOT-FOUND","k":"change","i":0,"c":"TOOL_FAILURE_KINDS 增 not_found；FileReadTool 该分支写入；不升级 isError（升级会让模型按 TE08「工具返回错误必须停止链路」停机，而正确动作是换路径重试）。"}
@@ -9065,14 +9058,6 @@
 {"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"notes","i":3,"c":"seq 修复（54f7c098e）：审批前置无 tool_call ⇒ 工具结果后处理补写一次（续跑重放经 replayedCallIds 跳过）；typecheck 0、64 测试绿；真机复测受压缩失败（500）阻断，待新会话验证。"}
 {"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"notes","i":4,"c":"受控真机验证（2026-11-30，session_mx3cx96m394028a42a）：未受信 workspace + 复合命令出卡；turn/end.suspendedAtCallSeq=20/44（修前全空）；saved 2 条（含 hash/条数）；miss=1 missing+2 messages-differ；tool_call 7 条（补写生效）。"}
 {"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"notes","i":5,"c":"开关开窗口读数（2026-11-30）：28 回合/23 awaiting（82.1%）；saved 4、hit 0、miss 24（0%；missing 4/messages-differ 18/pending-mismatch 2）；turn/end 带 seq 3 条。与基线估算一致，支撑判据③不设阈值。"}
-{"id":"SECURITY-READONLY-ARG-QUOTE-BYPASS","k":"title","i":0,"c":"只读参数禁区引号/转义绕过封堵（安全）"}
-{"id":"SECURITY-READONLY-ARG-QUOTE-BYPASS","k":"rootCause","i":0,"c":"守卫按原文 token 匹配；shell 在 exec 前剥引号/解转义 ⇒ find . 「-exec」 node evil.js + 的 token 为「-exec」，startsWith 失配 ⇒ 只读族放行，find 实际收到 -exec。"}
-{"id":"SECURITY-READONLY-ARG-QUOTE-BYPASS","k":"change","i":0,"c":"splitHeadAndArgs 对每个 token 归一：去引号（含内嵌）；POSIX 反斜杠仅当归一后为 - 开头开关时采用，不误伤 Windows 路径；find/rg/sort/uniq/tree/date/file 禁区共用同一判据。"}
-{"id":"SECURITY-READONLY-ARG-QUOTE-BYPASS","k":"verify","i":0,"c":"readonlyArgGuard 59 例全绿（新增 6 个绕过 + 1 个不误伤）；app typecheck 0；提交前 hooks 通过。"}
-{"id":"SECURITY-READONLY-ARG-QUOTE-BYPASS","k":"boundary","i":0,"c":"仅覆盖 token 归一层；变量展开/命令替换/复合命令仍由上层 deny/operator 判定负责，未被放宽；探针来自复测会话，已由单测钉住。"}
-{"id":"SECURITY-READONLY-ARG-QUOTE-BYPASS","k":"code#0","i":0,"c":"packages/infra/src/security/readOnlyCommands.ts"}
-{"id":"SECURITY-READONLY-ARG-QUOTE-BYPASS","k":"code#1","i":0,"c":"app/tests/security/readonlyArgGuard.test.ts"}
-{"id":"SECURITY-READONLY-ARG-QUOTE-BYPASS","k":"tests#0","i":0,"c":"app/tests/security/readonlyArgGuard.test.ts"}
 {"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"code#0","i":0,"c":"app/src/chat/services/SessionSuspensionRegistry.ts"}
 {"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"code#1","i":0,"c":"app/src/chat/services/approvalSuspension.ts"}
 {"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"code#2","i":0,"c":"app/src/chat/manager/resumeSuspension.ts"}
@@ -9091,7 +9076,14 @@
 {"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"code#12","i":0,"c":"packages/service/src/session/types/knownEventTypes.ts"}
 {"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"code#13","i":0,"c":"client/src/types/events.ts"}
 {"id":"EXEC-CONTRACT-C3-APPROVAL-CALL-SUSPEND","k":"code#14","i":0,"c":".trae/architecture/invariants.md"}
-{"id":"ABORT-NEW-INPUT-RACE","k":"notes","i":4,"c":"补强（84d32c71f）：抑制停止提示后必须同时跳过 BUG-E 空输出兜底，否则旧消息会被改写成「本次未能生成回复」；流式 resolveTerminationOutput 与非流式 ChatOrchestrator 两处同步守卫。"}
+{"id":"SECURITY-READONLY-ARG-QUOTE-BYPASS","k":"title","i":0,"c":"只读参数禁区引号/转义绕过封堵（安全）"}
+{"id":"SECURITY-READONLY-ARG-QUOTE-BYPASS","k":"rootCause","i":0,"c":"守卫按原文 token 匹配；shell 在 exec 前剥引号/解转义 ⇒ find . 「-exec」 node evil.js + 的 token 为「-exec」，startsWith 失配 ⇒ 只读族放行，find 实际收到 -exec。"}
+{"id":"SECURITY-READONLY-ARG-QUOTE-BYPASS","k":"change","i":0,"c":"splitHeadAndArgs 对每个 token 归一：去引号（含内嵌）；POSIX 反斜杠仅当归一后为 - 开头开关时采用，不误伤 Windows 路径；find/rg/sort/uniq/tree/date/file 禁区共用同一判据。"}
+{"id":"SECURITY-READONLY-ARG-QUOTE-BYPASS","k":"verify","i":0,"c":"readonlyArgGuard 59 例全绿（新增 6 个绕过 + 1 个不误伤）；app typecheck 0；提交前 hooks 通过。"}
+{"id":"SECURITY-READONLY-ARG-QUOTE-BYPASS","k":"boundary","i":0,"c":"仅覆盖 token 归一层；变量展开/命令替换/复合命令仍由上层 deny/operator 判定负责，未被放宽；探针来自复测会话，已由单测钉住。"}
+{"id":"SECURITY-READONLY-ARG-QUOTE-BYPASS","k":"code#0","i":0,"c":"packages/infra/src/security/readOnlyCommands.ts"}
+{"id":"SECURITY-READONLY-ARG-QUOTE-BYPASS","k":"code#1","i":0,"c":"app/tests/security/readonlyArgGuard.test.ts"}
+{"id":"SECURITY-READONLY-ARG-QUOTE-BYPASS","k":"tests#0","i":0,"c":"app/tests/security/readonlyArgGuard.test.ts"}
 {"id":"EC-A3-READONLY-FASTLANE","k":"title","i":0,"c":"只读快车道同源收敛（git ls-files / 嵌套 bin·lib 误判）—— INV-EC-A3"}
 {"id":"EC-A3-READONLY-FASTLANE","k":"rootCause","i":0,"c":"同一只读口径分散多表：git ls-files 只在 AUTO_MODE_GIT_READONLY_SUBCOMMANDS，主链判未知⇒转人工；敏感目录正斜杠形态用裸子串 includes ⇒ 任意嵌套 bin/lib 命中 sensitive_directory_access。"}
 {"id":"EC-A3-READONLY-FASTLANE","k":"change","i":0,"c":"① ls-files 补入 GIT_READ_ONLY_PATTERN 与 GIT_READ_ONLY_SUBCOMMANDS（auto⊆strict 对账，grep 作为 pager 例外显式登记）；② checkSensitiveDirectoryAccess 两种分隔符共用路径段边界正则，斜杠仍是合法前导。"}

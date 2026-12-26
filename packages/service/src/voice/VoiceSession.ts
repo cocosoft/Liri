@@ -9,6 +9,7 @@ import { randomUUID } from 'crypto';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { VoiceEventBus } from './VoiceEventBus';
+import { buildVoiceToolDeclarations } from './toolDeclarations';
 import { VoiceToolBridge } from './VoiceToolBridge';
 import type {
   VoiceConnection,
@@ -58,6 +59,8 @@ export interface SessionIntegrationOptions {
   sessionManager?: VoiceSessionManagerPort;
   transcriptManager?: VoiceTranscriptManagerPort;
   memoryManager?: MemoryManagerImpl;
+  /** 用户侧转录文本回调（供命令路由等上游消费） */
+  onUserTranscript?: (text: string) => void;
 }
 
 export class VoiceSession {
@@ -123,6 +126,9 @@ export class VoiceSession {
   /** 记忆管理器（集成注入） */
   private memoryManager: MemoryManagerImpl | null = null;
 
+  /** 用户侧转录回调（集成注入，供命令路由消费） */
+  private onUserTranscript: ((text: string) => void) | null = null;
+
   /**
    * 端到端延迟观测（§4.2 混合路由切换阈值数据源）
    * turn.started 记录本轮开始时间，首个 audio.delta 时记录端到端响应延迟。
@@ -131,6 +137,9 @@ export class VoiceSession {
 
   /** 端到端延迟直方图（惰性创建，按 provider 维度） */
   private e2eLatencyHistogram: HistogramMetric | null = null;
+  /** 本轮完整响应计时起点（turn.started），用于统计 turn.started → turn.ended */
+  private turnTotalStartMs: number = 0;
+  private turnLatencyHistogram: HistogramMetric | null = null;
 
   constructor(
     connection: VoiceConnection,
@@ -142,6 +151,7 @@ export class VoiceSession {
     this.toolBridge = new VoiceToolBridge();
     this.sessionManager = integrationOptions?.sessionManager ?? null;
     this.transcriptManager = integrationOptions?.transcriptManager ?? null;
+    this.onUserTranscript = integrationOptions?.onUserTranscript ?? null;
     this.memoryManager = integrationOptions?.memoryManager ?? null;
     this.setupConnectionHandlers();
     this.setupEventBusHandlers();
@@ -313,22 +323,8 @@ export class VoiceSession {
                 });
               }
             },
-            getToolDeclarations: () => {
-              return toolManager.getAllTools().map((t) => ({
-                name: t.name,
-                description: t.description,
-                parameters: {
-                  type: 'object',
-                  properties: t.params.reduce(
-                    (acc, p) => {
-                      acc[p.name] = { type: p.type, description: p.description };
-                      return acc;
-                    },
-                    {} as Record<string, unknown>
-                  ),
-                },
-              }));
-            },
+            getToolDeclarations: () =>
+              buildVoiceToolDeclarations(toolManager.getAllTools()),
           }
         : null;
       if (toolDelegate) this.toolBridge.setDelegate(toolDelegate);
@@ -473,7 +469,24 @@ export class VoiceSession {
 
     // §4.2 端到端延迟观测：本轮开始计时（用户音频到达 → 模型响应）
     if (event.type === 'turn.started') {
-      this.turnStartMs = Date.now();
+      const now = Date.now();
+      this.turnStartMs = now;
+      this.turnTotalStartMs = now;
+    }
+
+    // 整轮耗时（turn.started → turn.ended），与首包延迟互补
+    if (event.type === 'turn.ended' && this.turnTotalStartMs > 0) {
+      const totalLatencyMs = Date.now() - this.turnTotalStartMs;
+      if (this.turnLatencyHistogram === null) {
+        this.turnLatencyHistogram = getMetricsService().createHistogram({
+          name: 'voice.session.turn_latency_ms',
+          description:
+            '实时语音会话整轮响应延迟（turn.started → turn.ended，ms）',
+          labels: { module: 'voice:session' },
+        });
+      }
+      this.turnLatencyHistogram.observe(totalLatencyMs);
+      this.turnTotalStartMs = 0;
     }
 
     // 首个音频回包即端到端首包延迟（STT + LLM + TTS 首包）
@@ -518,6 +531,17 @@ export class VoiceSession {
             error: String(err),
           });
         });
+      }
+
+      if (this.onUserTranscript) {
+        try {
+          this.onUserTranscript(event.text);
+        } catch (err) {
+          void handleError(
+            err instanceof Error ? err : new Error(String(err)),
+            { module: 'voice:session', action: 'onUserTranscript' }
+          );
+        }
       }
     }
 
@@ -671,7 +695,7 @@ export class VoiceSession {
     this.disconnectAdapter();
     this.clearTimeoutTimer();
     this.eventBus.clear();
-    this.toolBridge.getActiveTools().clear();
+    this.toolBridge.clearActiveTools();
   }
 
   /** 启动会话超时计时器 */
@@ -719,7 +743,7 @@ export class VoiceSession {
 
   /**
    * 解析提供商 API Key
-   * 按优先级：环境变量 → 配置
+   * 仅从环境变量读取（<PROVIDER>_API_KEY / <provider>_API_KEY）
    */
   private resolveApiKey(provider: string): string {
     const envKey = `${provider.toUpperCase()}_API_KEY`;

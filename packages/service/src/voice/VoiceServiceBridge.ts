@@ -18,10 +18,13 @@ import { getMetricsService } from '@openliri/infra/monitoring';
 import type { MetricsService } from '@openliri/infra/monitoring';
 // P33（2026-11-05）：原 `import { SessionManager } from '@modules/session'`（app 桶）
 // 在迁包后不可再用 ⇒ 会话侧上下文改为端口注入，实现由 preflight 接线。
-import { resolveVoiceSessionIntegration } from './runtimePorts';
+import {
+  resolveVoiceSessionIntegration,
+  resolveVoiceToolManager,
+} from './runtimePorts';
 import { getAlertManager, AlertLevel } from '@openliri/infra/monitoring';
 import { getOTelTracing } from '@openliri/infra/monitoring';
-import { SafeInterval } from '@openliri/infra/utils/SafeInterval';
+
 
 import {
   createVoiceService,
@@ -40,6 +43,7 @@ import { SenseVoiceSTTProvider } from '@openliri/service/services/voice/services
 import { CloudSTTProvider } from '@openliri/service/services/voice/services/cloudSTTProvider';
 import { StreamSTTProvider } from '@openliri/service/services/voice/services/streamSTTProvider';
 import { isCloudSttExplicitlyEnabled } from '@openliri/service/services/voice/services/sttBootstrap';
+import { isCloudTtsExplicitlyEnabled } from '@openliri/service/services/voice/services/ttsPrivacy';
 import { VadDetector } from '@openliri/service/services/voice/services/vadDetector';
 import { EnvironmentDetector } from '@openliri/service/services/voice/services/environmentDetector';
 import {
@@ -76,6 +80,8 @@ import {
 import { VoiceChannelIntegration } from './VoiceChannelIntegration';
 import type { VoiceChannelConfig } from './VoiceChannelIntegration';
 import { VoiceCommandRouter } from './VoiceCommandRouter';
+import type { CommandRoutingResult } from './VoiceCommandRouter';
+import { buildVoiceToolDeclarations } from './toolDeclarations';
 import type { VoiceCommandRouterConfig } from './VoiceCommandRouter';
 import { getMemoryManager } from '@openliri/infra/memory';
 
@@ -210,7 +216,6 @@ const DEFAULT_BRIDGE_CONFIG: VoiceBridgeConfig = {
 export class VoiceServiceBridge {
   private config: VoiceBridgeConfig;
   private _isWakeDetectionRunning = false;
-  private _wakeDetectionTimer: SafeInterval | null = null;
   private metrics: MetricsService;
 
   /** 服务模式子系统 */
@@ -280,14 +285,8 @@ export class VoiceServiceBridge {
   /**
    * 语音命令路由器
    *
-   * ⚠️ 未启用（2026-10-06 §21.6 复核，用户裁定「维持现状 + 本注释」）：
-   * 本字段**只被构造、全仓无任何方法调用**（`commandRouter.` 零命中）。它要把「唤醒词 + 转录文本」
-   * 映射到工具/命令，但当前**上游无转录文本来源** —— `checkWakeWord()` 零调用、
-   * `VoiceContext.tsx` 无转录处理、`/voice` 命令仅 status/enable/disable、`ToolExecutorDelegate`
-   * 从未注入 ⇒ 属**设计完成但未接线**的能力，不是死代码，故保留。
-   *
-   * 启用前提（勿在无上游时接用，否则造出无消费者调用链）：先定义**转录文本回流**（谁在何处把
-   * 识别结果交进来）并注入工具委托；届时应同步立 spec（GR15）并补守卫用例。
+   * 已将运行期工具端口注入为 ToolExecutorDelegate；转录文本经 `routeTranscript()` 或
+   * `checkWakeWord()` 进入「唤醒词检测 → 命令规则匹配 → 工具/系统动作」链路。
    */
   readonly commandRouter: VoiceCommandRouter;
 
@@ -385,15 +384,17 @@ export class VoiceServiceBridge {
         TTSRegistry.register(new CommandTTSProvider());
       }
 
-      // 条件注册 OpenAI TTS 提供者（需要 API 密钥）
+      // 条件注册 OpenAI TTS 提供者（需要 API 密钥 + 显式云端 TTS 开关）
       const apiKey = this.config.service?.openAIApiKey;
-      if (apiKey) {
+      if (apiKey && isCloudTtsExplicitlyEnabled()) {
         TTSRegistry.register(
           new OpenAITTSProvider({
             apiKey,
             model: this.config.service?.openAITTSCModel ?? 'tts-1',
           })
         );
+      } else if (apiKey) {
+        logger.info('OpenAI TTS 未注册：未显式开启 LIRI_ALLOW_CLOUD_TTS');
       }
 
       // 条件注册 Piper 本地 TTS（需要模型目录配置）
@@ -477,8 +478,22 @@ export class VoiceServiceBridge {
           );
         }
       }
+      const integration = resolveVoiceSessionIntegration();
       return new VoiceSession(connection, {
         memoryManager: getMemoryManager(),
+        ...(integration?.sessionManager
+          ? { sessionManager: integration.sessionManager }
+          : {}),
+        ...(integration?.transcriptManager
+          ? { transcriptManager: integration.transcriptManager }
+          : {}),
+        onUserTranscript: (text) => {
+          void this.routeTranscript(text).catch((err) => {
+            logger.warn('语音会话转录路由失败', {
+              error: err instanceof Error ? err.message : String(err),
+            });
+          });
+        },
       });
     };
 
@@ -512,17 +527,37 @@ export class VoiceServiceBridge {
     // 初始化通道集成
     this.channel = new VoiceChannelIntegration(this.config.channel);
 
-    // 初始化语音命令路由器
+    // 初始化语音命令路由器，并注入运行期工具端口（preflight 已注入）
     this.commandRouter = new VoiceCommandRouter(this.config.commandRouter);
+    const toolManager = resolveVoiceToolManager();
+    if (toolManager) {
+      this.commandRouter.setToolDelegate({
+        executeTool: async (name, input) => {
+          const result = await toolManager.executeTool(name, input, {
+            sessionId: 'voice-bridge',
+          });
+          return typeof result === 'string' ? result : JSON.stringify(result);
+        },
+        getToolDeclarations: () =>
+          buildVoiceToolDeclarations(toolManager.getAllTools()),
+      });
+    } else {
+      logger.warn('语音命令路由工具端口未注入，tool_exec 规则将显式失败');
+    }
 
     // 设置语音集成上下文（P33：端口注入的 SessionManager/TranscriptManager）
     const integration = resolveVoiceSessionIntegration();
-    if (integration?.sessionManager) {
-      setVoiceIntegrationContext(
-        integration.sessionManager,
-        integration.transcriptManager
-      );
-    }
+    setVoiceIntegrationContext(
+      integration?.sessionManager,
+      integration?.transcriptManager,
+      (text) => {
+        void this.routeTranscript(text).catch((err) => {
+          logger.warn('语音会话转录路由失败', {
+            error: err instanceof Error ? err.message : String(err),
+          });
+        });
+      }
+    );
   }
 
   /** 获取桥接状态 */
@@ -580,24 +615,7 @@ export class VoiceServiceBridge {
 
     this._isWakeDetectionRunning = true;
     logger.info('唤醒词监听已启动');
-
-    // 使用轮询方式监听，每隔 1 秒从录音缓冲区检测一次
-    this._wakeDetectionTimer = new SafeInterval({
-      name: 'voice:bridge:wakeDetection',
-      // 唤醒词监听是用户可见能力，需保持进程存活（不 unref）
-      unref: false,
-      run: () => {
-        logger.debug('唤醒词监听轮询 tick', {
-          running: this._isWakeDetectionRunning,
-        });
-        if (!this._isWakeDetectionRunning) {
-          this.stopWakeWordDetection();
-          return;
-        }
-        // 唤醒词检测由外部 feed 文本触发，此处仅维护生命周期
-      },
-    });
-    this._wakeDetectionTimer.start(1000);
+    // 唤醒词检测由外部转录文本经 checkWakeWord() 触发，不创建空轮询定时器
   }
 
   /**
@@ -605,10 +623,6 @@ export class VoiceServiceBridge {
    */
   stopWakeWordDetection(): void {
     this._isWakeDetectionRunning = false;
-
-    this._wakeDetectionTimer?.stop();
-    this._wakeDetectionTimer = null;
-
     logger.info('唤醒词监听已停止');
   }
 
@@ -633,9 +647,28 @@ export class VoiceServiceBridge {
       if (callback) {
         callback(result);
       }
+      const routing = await this.routeTranscript(transcript);
+      if (routing.error) {
+        logger.warn('语音命令路由失败', {
+          error: routing.error,
+          matchedTrigger: result.matchedTrigger,
+        });
+      }
     }
 
     return result;
+  }
+
+  /**
+   * 路由一段已识别的转录文本：唤醒检测 → 命令规则匹配 → 工具/系统动作
+   *
+   * 由上游转录来源（如实时会话 transcript 事件）调用；也可直接调用以测试/触发命令。
+   */
+  async routeTranscript(transcript: string): Promise<CommandRoutingResult> {
+    return this.commandRouter.processTranscript(
+      transcript,
+      this.config.wake?.triggers
+    );
   }
 }
 

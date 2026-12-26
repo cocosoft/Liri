@@ -25,24 +25,25 @@ import type {
 // 2026-11-21（C5 媒体实现统一）：与 `media_image_*` 共用 infra 单例（不再自建实例）
 import { imageProcessor } from '@openliri/infra/media/image/ImageProcessor';
 import { imageFormatDetector } from '@openliri/infra/media/image/ImageFormatDetector';
-import { normalizeVisionImage } from '@openliri/infra/media/image/visionImageNormalizer';
-import type { AIProvider } from '@openliri/infra/utils/aiContract';
-import { RouteKey } from '@openliri/infra/utils/aiContract';
-import { getAiRuntimePort } from '@openliri/infra/utils/aiContract/runtimePort';
-import { getAiModelCatalogPort } from '@openliri/infra/utils/aiContract/modelCatalog';
 import { imageSanitizationPolicy } from '@openliri/infra/security';
+import { analyzeImageColors } from '@openliri/infra/media/image/imageColorAnalysis';
+import type { ImageColorAnalysis } from '@openliri/infra/media/image/imageColorAnalysis';
+import { analyzeImageFileWithCloudVision } from '@openliri/infra/media/vision/cloudVisionService';
 import { KnowledgeBaseWriter } from '@openliri/knowledge';
-// 2026-12-10（S5 期 4）：Python 桥簇随媒体侧车迁入工具运行时包
-import { WorkerGuard } from '@openliri/tool-runtime/python/WorkerGuard';
+import { resolveReadablePath } from './MediaPathGuard';
 import { imageDownloader } from './ImageDownloader';
-import { isMediaSidecarEnabled } from '@openliri/tool-runtime/sidecar/mediaSidecarLifecycle';
-import {
-  createL2WorkerJobPort,
-  createL2WorkerPort,
-  isMediaSidecarJobEnabled,
-  type L2WorkerJobPort,
-  type L2WorkerPort,
-} from '@openliri/tool-runtime/sidecar/SidecarMediaAnalyzer';
+import { envFailureKindOf, l2Analyze, type OcrResult } from './mediaL2';
+import { getVisionCapabilities } from './visionDiagnostics';
+
+// 兼容既有导入路径（工具/测试仍可从 ImageAnalysisTool 取这些共享符号）
+export {
+  envFailureKindOf,
+  isLocalOcrAvailable,
+  l2Analyze,
+  L2_DEFAULT_TIMEOUT_MS,
+} from './mediaL2';
+export type { OcrResult } from './mediaL2';
+export { isEmptyVisionDescription } from '@openliri/infra/media/vision/cloudVisionService';
 
 /**
  * 分析操作类型
@@ -59,7 +60,8 @@ export type AnalysisAction =
   | 'similarity'
   | 'segment'
   | 'depth'
-  | 'pdf';
+  | 'pdf'
+  | 'diagnostics';
 
 /**
  * 图片分析输入
@@ -79,6 +81,104 @@ export interface ImageAnalysisInput {
   languages?: string[];
   /** 相似度匹配标签列表 */
   labels?: string[];
+  /** PDF 页码（从 1 开始，默认 1；仅 action=pdf 使用） */
+  page?: number;
+  /** PDF 多页（从 1 开始；最多 10 页；仅 action=pdf 使用，优先于 page） */
+  pages?: Array<number | string>;
+  /** SAM 前景点提示（像素坐标 [[x,y], ...]；最多 20 个；仅 action=segment 使用） */
+  points?: Array<number[] | string>;
+  /** SAM 点标签（1 前景 / 0 背景；默认全部前景） */
+  pointLabels?: number[];
+}
+
+export const MAX_SEGMENT_POINTS = 20;
+
+/**
+ * 归一化 SAM 点提示：支持 [[x,y], ...] 或 ["x,y", ...]，过滤非法/负值，
+ * 最多 20 个；标签缺省为 1（前景），长度与点对齐。
+ */
+export function normalizeSegmentPoints(
+  rawPoints: unknown,
+  rawLabels?: unknown
+): { points: number[][]; labels: number[] } {
+  if (!Array.isArray(rawPoints)) return { points: [], labels: [] };
+  const points: number[][] = [];
+  const labels: number[] = [];
+  for (const raw of rawPoints) {
+    if (points.length >= MAX_SEGMENT_POINTS) break;
+    let x = Number.NaN;
+    let y = Number.NaN;
+    if (
+      Array.isArray(raw) &&
+      raw.length >= 2 &&
+      typeof raw[0] === 'number' &&
+      typeof raw[1] === 'number'
+    ) {
+      x = raw[0];
+      y = raw[1];
+    } else if (typeof raw === 'string') {
+      const match = raw.match(
+        /^\s*\[?\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*\]?\s*$/
+      );
+      if (match) {
+        x = Number(match[1]);
+        y = Number(match[2]);
+      }
+    }
+    if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0) {
+      continue;
+    }
+    points.push([x, y]);
+  }
+  const normalizedLabels = Array.isArray(rawLabels) ? rawLabels : [];
+  for (let i = 0; i < points.length; i += 1) {
+    const label = normalizedLabels[i];
+    labels.push(label === 0 ? 0 : 1);
+  }
+  return { points, labels };
+}
+
+/** 单次 PDF 分析最多页数 */
+export const MAX_PDF_PAGES = 10;
+
+/**
+ * 归一化 PDF 分析页码：支持 page / pages、去重排序、最多 10 页；
+ * 无有效页码时回退 [1]（保持旧版默认首页行为）。
+ */
+export function normalizePdfPages(
+  params: Pick<ImageAnalysisInput, 'page' | 'pages'>
+): number[] {
+  const raw = params.pages ?? (params.page !== undefined ? [params.page] : [1]);
+  const list = Array.isArray(raw) ? raw : [raw];
+  const pages: number[] = [];
+  for (const item of list) {
+    if (typeof item === 'number') {
+      if (Number.isFinite(item) && item >= 1) pages.push(Math.floor(item));
+      continue;
+    }
+    if (typeof item !== 'string') continue;
+    for (const part of item.replace(/，/g, ',').split(',')) {
+      const trimmed = part.trim();
+      if (!trimmed) continue;
+      const range = trimmed.match(/^(\d+)\s*-\s*(\d+)$/);
+      if (range) {
+        const start = Number(range[1]);
+        const end = Number(range[2]);
+        if (!Number.isFinite(start) || !Number.isFinite(end)) continue;
+        if (start < 1 || end < start) continue;
+        // 单次展开上限 100，随后统一去重排序并截断到 MAX_PDF_PAGES
+        const limit = Math.min(end, start + 99);
+        for (let page = start; page <= limit; page += 1) pages.push(page);
+        continue;
+      }
+      const value = Number(trimmed);
+      if (Number.isFinite(value) && value >= 1) pages.push(Math.floor(value));
+    }
+  }
+  const unique = Array.from(new Set(pages))
+    .sort((a, b) => a - b)
+    .slice(0, MAX_PDF_PAGES);
+  return unique.length > 0 ? unique : [1];
 }
 
 /**
@@ -96,20 +196,9 @@ export interface ImageMetadata {
 }
 
 /**
- * 色彩分析结果
+ * 色彩分析结果（与 infra 单点定义共用，避免重复建模）
  */
-export interface ColorAnalysis {
-  dominantColors: Array<{
-    hex: string;
-    rgb: [number, number, number];
-    percentage: number;
-  }>;
-  palette: string;
-  isWarm: boolean;
-  isCool: boolean;
-  brightness: number;
-  colorfulness: number;
-}
+export type ColorAnalysis = ImageColorAnalysis;
 
 /**
  * 内容分析结果
@@ -141,20 +230,8 @@ export interface FullAnalysis {
   metadata: ImageMetadata;
   colors: ColorAnalysis;
   content: ContentAnalysis;
-}
-
-/**
- * OCR 结果
- */
-export interface OcrResult {
-  text: string;
-  confidence: number;
-  blocks: Array<{
-    text: string;
-    confidence: number;
-    bbox: number[][];
-  }>;
-  language: string;
+  /** 带 prompt 时视觉分析结果（失败/未传时不出现） */
+  description?: string;
 }
 
 /**
@@ -181,132 +258,34 @@ export interface SimilarityResult {
   allScores?: Record<string, number>;
 }
 
+/**
+ * 归一化 L2 相似度载荷（2026-12-25）。
+ *
+ * - worker 旧版 labels 分支返回 snake_case `all_scores`，而 TS 契约/输出 schema 是 `allScores`
+ *   ⇒ 统一映射，避免候选标签得分在工具结果里永久丢失；
+ * - worker 旧版 labels 分支漏 `mode` ⇒ 按入参补齐 `image_vs_text` / `image_vs_image`。
+ */
+export function normalizeSimilarityResult(
+  raw: SimilarityResult & { all_scores?: Record<string, number> },
+  params: Pick<ImageAnalysisInput, 'labels' | 'comparePath' | 'prompt'>
+): SimilarityResult {
+  const allScores = raw.allScores ?? raw.all_scores;
+  const rawMode = (raw as { mode?: SimilarityResult['mode'] }).mode;
+  const mode: SimilarityResult['mode'] =
+    rawMode ??
+    (params.comparePath && !params.labels && !params.prompt
+      ? 'image_vs_image'
+      : 'image_vs_text');
+  return {
+    similarity: raw.similarity,
+    mode,
+    ...(raw.label !== undefined ? { label: raw.label } : {}),
+    ...(raw.text !== undefined ? { text: raw.text } : {}),
+    ...(allScores ? { allScores } : {}),
+  };
+}
+
 const logger = getLogger('tools:imageAnalysis');
-
-/** L2 分析 WorkerGuard（懒加载单例） */
-let l2WorkerGuard: WorkerGuard | null = null;
-
-/** 媒体侧车 L2 分析端口（`TOOL_SIDECAR_MEDIA` 开时使用；懒加载单例） */
-let l2SidecarWorker: L2WorkerPort | null = null;
-
-/** 媒体侧车 L2 **作业模式**端口（`TOOL_SIDECAR_MEDIA && TOOL_JOB_SUSPEND` 双开时使用；懒加载单例） */
-let l2SidecarJobWorker: L2WorkerJobPort | null = null;
-
-/**
- * L2 模型调用的**默认超时**（2026-12-13 真机实证）。
- *
- * 30s 对**首次调用**不够：easyocr 首跑要下载并加载检测/识别模型 —— 真机日志里
- * worker 刚打印 `Downloading detection model, please wait…`，请求就被 30s 超时打断，
- * 上层只能判 `env_unavailable`（把「模型还没下载完」误报成「本机不可用」）。
- * knowledge 侧扫描件 OCR 早已用 5min（`PdfOcrExtractor.OCR_REQUEST_TIMEOUT_MS`），这里同源。
- *
- * 正常调用仍是毫秒级返回；这段预算只对「首跑加载 / 大图推理」有意义。
- */
-export const L2_DEFAULT_TIMEOUT_MS = 300_000;
-
-/**
- * L2 分析**单一收口**（T1-2② C₂，2026-10-13）：
- *  - `TOOL_SIDECAR_MEDIA && TOOL_JOB_SUSPEND` **双开** ⇒ **作业模式**（提交 → 挂起 → 完成 → 续跑）；
- *  - 否则 ⇒ **既有路径**（`WorkerGuard` / 同步侧车端口），与本改动前**逐字等价**（零行为变更）。
- *
- * @param timeoutMs 同步路径的请求超时（作业模式自带挂起等待，不用超时）；缺省 {@link L2_DEFAULT_TIMEOUT_MS}
- * @returns `null` = L2 不可用（内置 Python worker 熔断）⇒ 调用方按**既有语义**降级 L3；
- *          侧车（同步 / 作业）不可用或未覆盖 ⇒ **抛错**（fail-closed，**不**回落 `WorkerGuard`）。
- */
-export async function l2Analyze<T>(
-  method: string,
-  params: Record<string, unknown>,
-  sessionId: string | undefined,
-  timeoutMs: number = L2_DEFAULT_TIMEOUT_MS
-): Promise<T | null> {
-  if (isMediaSidecarJobEnabled()) {
-    // 作业模式**必须**能定位会话（否则无法登记作业挂起）⇒ 缺失时 **fail-closed 抛错**
-    // （**不**静默退回同步路径：那会造成"同一工具两条隐性轨道"，正是 spec §2 反目标）
-    if (!sessionId) {
-      throw new Error(
-        '媒体侧车作业模式需要 sessionId（当前 ToolUseContext 未提供）⇒ 无法登记作业挂起'
-      );
-    }
-    l2SidecarJobWorker ??= createL2WorkerJobPort();
-    return l2SidecarJobWorker.requestJobResult<T>(method, params, {
-      sessionId,
-    });
-  }
-  const guard = getL2WorkerGuard();
-  if (!guard) return null;
-  return guard.requestResult<T>(method, params, timeoutMs);
-}
-
-/**
- * Python worker 的**环境层**失败码（2026-11-28，真机 `session_mwz477wj251057474e`）。
- *
- * 现场：`analyze.l2.ocr` 因本机没装 `easyocr` 抛错（worker 侧 `code=MODEL_NOT_INSTALLED`），
- * 降级 L3 也失败后按通用失败返回 ⇒ 计入 `consecutiveInvalidTurns`（模型没错，是本机缺依赖）。
- * 这里只认**结构化 code**（CS02：不解析错误文案），由 `WorkerGuard.PythonWorkerRpcError` 携带。
- */
-const ENV_RPC_FAILURE_CODES: ReadonlySet<string> = new Set([
-  'MODEL_NOT_INSTALLED',
-  // worker 进程不可用 / 未就绪（同属环境事实；本次未观测到，纳入以防同类误判）
-  'PYTHON_UNAVAILABLE',
-  'WORKER_NOT_READY',
-]);
-
-/** 从（鸭子类型的）RPC 错误取 env 失败分型；非环境类 ⇒ `undefined`（导出供同类工具/单测复用） */
-export function envFailureKindOf(
-  error: unknown
-): 'env_unavailable' | undefined {
-  const code = (error as { code?: unknown } | null | undefined)?.code;
-  return typeof code === 'string' && ENV_RPC_FAILURE_CODES.has(code)
-    ? 'env_unavailable'
-    : undefined;
-}
-
-/**
- * 本机 L2 媒体识别通道是否**可达**（2026-12-13，供 `doc_inspect` 的 `engines.localOcr`）。
- *
- * 语义边界（如实）：返回 `true` 只说明「worker 通道存在」，**不代表** easyocr 已安装 ——
- * 是否真的能识别只有发起请求时才知道，失败会由调用方按 `env_unavailable` 如实归因。
- * 不发起推理、不阻塞（`WorkerGuard` 构造是懒加载，python 进程在首次请求时才拉起）。
- */
-export function isLocalOcrAvailable(): boolean {
-  if (isMediaSidecarEnabled() || isMediaSidecarJobEnabled()) return true;
-  return getL2WorkerGuard() !== null;
-}
-
-/**
- * B2（2026-12-06）：视觉分析结果是否**空**（非字符串 / 空白串）。
- * 导出供单测锁定「空描述不得当成功」的判据。
- */
-export function isEmptyVisionDescription(description: unknown): boolean {
-  return typeof description !== 'string' || description.trim().length === 0;
-}
-
-/**
- * 获取 L2 分析端口
- *
- * · `TOOL_SIDECAR_MEDIA` 关（默认）⇒ 既有 `WorkerGuard` 路径（与本改动前**逐字等价**，零行为变更）；
- * · 开 ⇒ 经**受管媒体侧车**（`media.analyze`）；侧车不可用/未覆盖 ⇒ fail-closed 抛错（不回落 WorkerGuard）。
- *
- * Python 进程不可用时返回 null，调用方应降级到 L3（开关关路径维持既有语义）。
- */
-function getL2WorkerGuard(): L2WorkerPort | null {
-  if (isMediaSidecarEnabled()) {
-    l2SidecarWorker ??= createL2WorkerPort();
-    return l2SidecarWorker;
-  }
-  if (l2WorkerGuard?.isCircuitOpen()) {
-    return null;
-  }
-  if (!l2WorkerGuard) {
-    l2WorkerGuard = new WorkerGuard({
-      maxRestarts: 5,
-      restartDelayBaseMs: 1000,
-      circuitBreaker: true,
-      healthCheckIntervalMs: 30000,
-    });
-  }
-  return l2WorkerGuard;
-}
 
 /**
  * U-03（2026-10-19）：`image_analysis` 的**模型可见出参结构**（JSON Schema）。
@@ -404,7 +383,7 @@ const IMAGE_ANALYSIS_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
       properties: {
         sameDimensions: { type: 'boolean', description: '尺寸是否相同' },
         dimensionDiff: { type: 'string', description: '尺寸差异描述' },
-        sizeRatio: { type: 'number', description: '体积比（B/A）' },
+        sizeRatio: { type: 'number', description: '体积比（A/B）' },
         aspectRatioDiff: {
           type: 'number',
           description: '宽高比差异（比例值）',
@@ -416,6 +395,11 @@ const IMAGE_ANALYSIS_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
     description: {
       type: 'string',
       description: '视觉模型描述（vision 分支）',
+    },
+    diagnostics: {
+      type: 'object',
+      description:
+        '视觉能力诊断（diagnostics 分支：本地引擎 / Python worker 模型 / 云端视觉配置）',
     },
     durationMs: { type: 'number', description: '视觉分析耗时（毫秒）' },
     text: { type: 'string', description: 'OCR 识别文本（ocr 分支）' },
@@ -498,6 +482,36 @@ const IMAGE_ANALYSIS_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
       type: 'boolean',
       description: 'L2 分析不可用（OCR/目标检测/相似度降级时置 true）',
     },
+    pdfPages: {
+      type: 'array',
+      description: 'PDF 多页分析结果（pdf 分支；每项含 page 与页面分析字段）',
+      items: {
+        type: 'object',
+        properties: {
+          page: { type: 'number', description: 'PDF 页码（从 1 开始）' },
+          metadata: { type: 'object', description: '页面渲染图元数据' },
+          colors: { type: 'object', description: '页面渲染图色彩分析' },
+          content: { type: 'object', description: '页面渲染图构图分析' },
+          description: {
+            type: 'string',
+            description: '页面视觉描述/文字提取（带 prompt 时）',
+          },
+        },
+        required: ['page'],
+      },
+    },
+    pdfFailedPages: {
+      type: 'array',
+      description: 'PDF 分析失败页（pdf 分支）',
+      items: {
+        type: 'object',
+        properties: {
+          page: { type: 'number', description: '失败页码' },
+          error: { type: 'string', description: '失败原因' },
+        },
+        required: ['page', 'error'],
+      },
+    },
   },
 };
 
@@ -527,6 +541,10 @@ export class ImageAnalysisTool extends BaseTool {
         'ocr',
         'objects',
         'similarity',
+        'segment',
+        'depth',
+        'pdf',
+        'diagnostics',
       ],
       description: 'Analysis action to perform',
       required: true,
@@ -535,7 +553,8 @@ export class ImageAnalysisTool extends BaseTool {
       name: 'inputPath',
       type: 'string',
       description: 'Path to the input image file',
-      required: true,
+      // diagnostics 不需要输入文件；其余 action 由 execute 强制校验
+      required: false,
     },
     {
       name: 'comparePath',
@@ -570,11 +589,45 @@ export class ImageAnalysisTool extends BaseTool {
         'Labels for similarity matching (e.g. ["cat", "dog", "car"])',
       required: false,
     },
+    {
+      name: 'page',
+      type: 'number',
+      description:
+        'PDF page number to analyze (1-based, default 1; used for pdf action)',
+      required: false,
+      default: 1,
+    },
+    {
+      name: 'pages',
+      type: 'array',
+      description:
+        'PDF page numbers to analyze (1-based, up to 10; used for pdf action, takes precedence over page)',
+      required: false,
+    },
+    {
+      name: 'points',
+      type: 'array',
+      description:
+        'SAM prompt points in pixel coordinates [[x,y], ...] (segment action, up to 20)',
+      required: false,
+    },
+    {
+      name: 'pointLabels',
+      type: 'array',
+      description:
+        'SAM point labels (1 foreground / 0 background, default all foreground; segment action)',
+      required: false,
+    },
   ];
 
   async execute(input: unknown, context: ToolUseContext): Promise<ToolResult> {
     try {
-      const params = input as ImageAnalysisInput;
+      const params: ImageAnalysisInput = { ...(input as ImageAnalysisInput) };
+
+      // 能力诊断无需输入文件（也不写知识库），直接返回本地引擎/worker/云端配置探测结果
+      if (params.action === 'diagnostics') {
+        return this.handleDiagnostics();
+      }
 
       if (!params.inputPath) {
         logger.warn('ImageAnalysisTool · 缺少 inputPath');
@@ -618,6 +671,21 @@ export class ImageAnalysisTool extends BaseTool {
         }
       }
 
+      // 路径安全校验（与 media_* / doc_inspect 同口径：只读路径守卫，不限受管媒体目录）
+      const safeInput = resolveReadablePath(params.inputPath);
+      if (!safeInput.valid) {
+        logger.warn('ImageAnalysisTool · 输入路径不安全', {
+          inputPath: params.inputPath,
+          error: safeInput.error,
+        });
+        return {
+          failureKind: 'tool_error',
+          success: false,
+          error: safeInput.error,
+        };
+      }
+      params.inputPath = safeInput.path!;
+
       if (!fs.existsSync(params.inputPath)) {
         logger.warn('ImageAnalysisTool · 输入文件不存在', {
           inputPath: params.inputPath,
@@ -639,6 +707,13 @@ export class ImageAnalysisTool extends BaseTool {
           failureKind: 'not_found',
           error: `Not a file: ${params.inputPath}`,
         };
+      }
+
+      // comparePath 与主图同口径：路径守卫 + 存在性 + 图片安全检查（此前完全绕过）
+      if (params.comparePath) {
+        const checkedCompare = this.validateComparePath(params.comparePath);
+        if (!checkedCompare.ok) return checkedCompare.result;
+        params.comparePath = checkedCompare.path;
       }
 
       // 安全检查
@@ -688,7 +763,7 @@ export class ImageAnalysisTool extends BaseTool {
             result = this.handleMetadata(params);
             break;
           case 'colors':
-            result = this.handleColors(params);
+            result = await this.handleColors(params);
             break;
           case 'content':
             result = this.handleContent(params);
@@ -715,10 +790,10 @@ export class ImageAnalysisTool extends BaseTool {
             result = await this.handleSimilarity(params, context.sessionId);
             break;
           case 'segment':
-            result = await this.handleSegment(params);
+            result = await this.handleSegment(params, context.sessionId);
             break;
           case 'depth':
-            result = await this.handleDepth(params);
+            result = await this.handleDepth(params, context.sessionId);
             break;
           case 'pdf':
             result = await this.handlePdfInput(params);
@@ -786,7 +861,11 @@ export class ImageAnalysisTool extends BaseTool {
         'ocr',
         {
           image_path: params.inputPath,
-          languages: params.languages ?? ['ch_sim', 'en'],
+          // 空数组也回默认语言（模型可能传 languages: []；EasyOCR 空语言列表会异常）
+          languages:
+            params.languages && params.languages.length > 0
+              ? params.languages
+              : ['ch_sim', 'en'],
         },
         sessionId
       );
@@ -831,12 +910,12 @@ export class ImageAnalysisTool extends BaseTool {
         });
       }
 
-      // 降级到 L3 云端分析（使用 OCR 独立任务路由）
+      // 降级到 L3 云端分析（使用 OCR 独立任务路由；复用统一入口以获得 SVG 栅格化与空描述守卫）
       logger.warn('ImageAnalysisTool · L2 OCR 失败，降级到 L3');
-      const visionResult = await this.doVisionAnalysis(
+      const visionResult = await this.analyzeWithCloudVision(
         params.inputPath,
         '请识别并提取这张图片中的所有文字。',
-        RouteKey.IMAGE_OCR
+        'ocr'
       );
       if (!visionResult.success) {
         return {
@@ -849,6 +928,8 @@ export class ImageAnalysisTool extends BaseTool {
         success: true,
         data: {
           description: visionResult.description,
+          // OCR 降级走视觉模型时同时给 `text`（与 OCR 分支契约/输出 schema 对齐）
+          text: visionResult.description,
           durationMs: visionResult.durationMs,
         },
         output: visionResult.description,
@@ -969,18 +1050,19 @@ export class ImageAnalysisTool extends BaseTool {
         };
       }
 
-      const scoreText = `Similarity: ${(response.similarity * 100).toFixed(1)}%`;
+      const normalized = normalizeSimilarityResult(response, params);
+      const scoreText = `Similarity: ${(normalized.similarity * 100).toFixed(1)}%`;
       let output = scoreText;
-      if (response.label) output += `\nBest match: ${response.label}`;
-      if (response.allScores) {
+      if (normalized.label) output += `\nBest match: ${normalized.label}`;
+      if (normalized.allScores) {
         output +=
           '\n' +
-          Object.entries(response.allScores)
+          Object.entries(normalized.allScores)
             .map(([k, v]) => `  ${k}: ${(v * 100).toFixed(1)}%`)
             .join('\n');
       }
 
-      return { success: true, data: response, output };
+      return { success: true, data: normalized, output };
     } catch (error) {
       const envKind = envFailureKindOf(error);
       if (envKind) {
@@ -1059,10 +1141,19 @@ export class ImageAnalysisTool extends BaseTool {
     return { success: true, data: { metadata }, output: lines.join('\n') };
   }
 
-  private handleColors(params: ImageAnalysisInput): ToolResult {
+  private async handleColors(params: ImageAnalysisInput): Promise<ToolResult> {
     const precision = Math.max(1, Math.min(10, params.samplePrecision ?? 3));
     const metadata = this.extractMetadata(params.inputPath);
-    const colors = this.analyzeColors(params.inputPath, precision);
+    let colors: ColorAnalysis;
+    try {
+      colors = await analyzeImageColors(params.inputPath, precision);
+    } catch (err) {
+      return {
+        failureKind: 'tool_error',
+        success: false,
+        error: `Color analysis failed: ${err instanceof Error ? err.message : String(err)}`,
+      };
+    }
     const lines = [
       `Color Analysis for: ${params.inputPath}`,
       `Dominant Colors:`,
@@ -1160,7 +1251,7 @@ export class ImageAnalysisTool extends BaseTool {
   private async handleFull(params: ImageAnalysisInput): Promise<ToolResult> {
     const precision = Math.max(1, Math.min(10, params.samplePrecision ?? 3));
     const metadata = this.extractMetadata(params.inputPath);
-    const colors = this.analyzeColors(params.inputPath, precision);
+    const colors = await analyzeImageColors(params.inputPath, precision);
     const content = this.analyzeContent(metadata);
     const lines = [
       '=== Full Image Analysis ===',
@@ -1189,74 +1280,157 @@ export class ImageAnalysisTool extends BaseTool {
       `Content Density: ${content.contentDensity}`,
     ].filter(Boolean);
 
+    let visionDescription: string | undefined;
     if (params.prompt) {
-      const visionResult = await this.doVisionAnalysis(
+      const visionResult = await this.analyzeWithCloudVision(
         params.inputPath,
-        params.prompt
+        params.prompt,
+        'vision'
       );
       if (visionResult.success) {
+        visionDescription = visionResult.description;
         lines.push('', '--- AI Vision Analysis ---', visionResult.description);
+      } else {
+        // 视觉子步骤失败必须如实写入输出（此前静默省略，调用方会以为 full 已含视觉分析）
+        lines.push(
+          '',
+          '--- AI Vision Analysis (failed) ---',
+          visionResult.error || '视觉分析失败'
+        );
       }
     }
     return {
       success: true,
-      data: { metadata, colors, content } satisfies FullAnalysis,
+      data: {
+        metadata,
+        colors,
+        content,
+        ...(visionDescription !== undefined
+          ? { description: visionDescription }
+          : {}),
+      } satisfies FullAnalysis,
+      output: lines.join('\n'),
+    };
+  }
+
+  /** comparePath 与主图同口径校验（路径守卫 + 存在性 + 图片安全检查） */
+  private validateComparePath(
+    comparePath: string
+  ): { ok: true; path: string } | { ok: false; result: ToolResult } {
+    if (/^https?:\/\//i.test(comparePath)) {
+      return {
+        ok: false,
+        result: {
+          failureKind: 'tool_error',
+          success: false,
+          error: 'comparePath 暂不支持 URL，请先下载到本地再比较',
+        },
+      };
+    }
+    const safeCompare = resolveReadablePath(comparePath);
+    if (!safeCompare.valid) {
+      logger.warn('ImageAnalysisTool · comparePath 路径不安全', {
+        comparePath,
+        error: safeCompare.error,
+      });
+      return {
+        ok: false,
+        result: {
+          failureKind: 'tool_error',
+          success: false,
+          error: safeCompare.error,
+        },
+      };
+    }
+    if (
+      !fs.existsSync(safeCompare.path!) ||
+      !fs.statSync(safeCompare.path!).isFile()
+    ) {
+      return {
+        ok: false,
+        result: {
+          failureKind: 'not_found',
+          success: false,
+          error: `Compare file not found: ${comparePath}`,
+        },
+      };
+    }
+    const compareBuffer = fs.readFileSync(safeCompare.path!);
+    const compareExt = path.extname(safeCompare.path!).slice(1).toLowerCase();
+    const compareFormat = imageFormatDetector.detectFormat(compareBuffer);
+    const compareMime =
+      compareFormat?.mimeType ||
+      (compareExt ? `image/${compareExt}` : 'application/octet-stream');
+    const compareSanitize = imageSanitizationPolicy.sanitize(
+      compareBuffer,
+      compareMime
+    );
+    if (!compareSanitize.sanitized) {
+      logger.warn('ImageAnalysisTool · comparePath 安全检查未通过', {
+        comparePath,
+        warnings: compareSanitize.warnings,
+      });
+      return {
+        ok: false,
+        result: {
+          failureKind: 'tool_error',
+          success: false,
+          error: `Compare image failed security check: ${compareSanitize.warnings.join(', ')}`,
+        },
+      };
+    }
+    return { ok: true, path: safeCompare.path! };
+  }
+
+  /** 视觉能力诊断（action=diagnostics；无需输入文件） */
+  private async handleDiagnostics(): Promise<ToolResult> {
+    const caps = await getVisionCapabilities();
+    const lines = [
+      '=== Vision Capabilities ===',
+      `Engines: sharp=${caps.engines.sharp}, ffmpeg=${caps.engines.ffmpeg}, ffprobe=${caps.engines.ffprobe}`,
+      caps.worker.reachable
+        ? `Worker: reachable, python=${caps.worker.pythonVersion?.split(' ')[0] ?? '?'}, ffmpeg=${Boolean(caps.worker.ffmpeg)}, ffprobe=${Boolean(caps.worker.ffprobe)}, samCheckpoint=${caps.worker.samCheckpoint ?? 'none'}`
+        : `Worker: unreachable（${caps.worker.error ?? 'unknown'}）`,
+      ...(caps.worker.reachable
+        ? [
+            'Models:',
+            ...Object.entries(caps.worker.models ?? {}).map(
+              ([name, model]) =>
+                `  ${name}: ${
+                  model.installed
+                    ? 'installed'
+                    : `missing (${model.installHint ?? 'install'})`
+                }`
+            ),
+          ]
+        : []),
+      `Cloud vision: configured=${caps.cloudVision.configured}` +
+        (caps.cloudVision.visionModel
+          ? `, vision=${caps.cloudVision.visionModel}`
+          : '') +
+        (caps.cloudVision.ocrModel
+          ? `, ocr=${caps.cloudVision.ocrModel}`
+          : '') +
+        (caps.cloudVision.error ? ` (${caps.cloudVision.error})` : ''),
+    ];
+    return {
+      success: true,
+      data: { diagnostics: caps },
       output: lines.join('\n'),
     };
   }
 
   private async handleVision(params: ImageAnalysisInput): Promise<ToolResult> {
-    let actualPath = params.inputPath;
-
-    // SVG 文件自动转为 PNG 以便 Vision API 识别
-    if (actualPath.toLowerCase().endsWith('.svg')) {
-      try {
-        const pngPath = actualPath.replace(/\.svg$/i, '.png');
-        // 2026-11-21（C5）：原此处重复动态导入 + 自建实例 ⇒ 统一走 infra 单例
-        const convertResult = await imageProcessor.convert(
-          actualPath,
-          pngPath,
-          'png'
-        );
-        if (convertResult.success) {
-          logger.info('SVG → PNG 转换成功，使用 PNG 进行视觉分析', {
-            svg: actualPath,
-            png: pngPath,
-          });
-          actualPath = pngPath;
-        } else {
-          logger.warn('SVG → PNG 转换失败，尝试提取 SVG 文本信息', {
-            svg: actualPath,
-            error: convertResult.error,
-          });
-        }
-      } catch (err) {
-        logger.warn('SVG → PNG 转换异常，尝试提取 SVG 文本信息', {
-          svg: actualPath,
-          error: String(err),
-        });
-      }
-    }
-
-    const result = await this.doVisionAnalysis(
-      actualPath,
-      params.prompt || '请详细描述这张图片的内容。'
+    const result = await this.analyzeWithCloudVision(
+      params.inputPath,
+      params.prompt || '请详细描述这张图片的内容。',
+      'vision'
     );
     if (!result.success) {
-      return { success: false, failureKind: 'tool_error', error: result.error };
-    }
-    // B2（2026-12-06，INV-EC-O2）：空描述**不得**当成功 —— 真机 vision 通道曾两次返回空，
-    // 模型只拿到 "success" 却无内容，只能盲猜图片质量（与「失败如实」同源）。
-    if (isEmptyVisionDescription(result.description)) {
-      logger.warn('ImageAnalysisTool · 视觉模型返回空结果', {
-        filePath: actualPath,
-      });
       return {
         success: false,
-        error:
-          '视觉模型返回了空结果（未产生任何描述）。' +
-          '请检查「模型管理→任务分工」中"视觉识别"模型是否支持图片输入并已启用，或稍后重试。',
         failureKind: 'tool_error',
+        error: result.error || '视觉分析失败',
       };
     }
     return {
@@ -1269,8 +1443,8 @@ export class ImageAnalysisTool extends BaseTool {
   /**
    * 云端视觉识别入口（供同包其他工具复用，如 `media_pdf_extract` 的 `mode=vision`）。
    *
-   * 复用既有的 UUID 路由链路（任务分工 → 供应商 → `analyzeImage`），**不复制**实现；
-   * 与本类 `execute` 的区别：不写知识库、不构造工具结果信封。
+   * 实现已下沉到 `@openliri/infra/media/vision/cloudVisionService`（视觉域唯一模型路由/
+   * provider 映射/SVG 栅格化/规范化/空描述守卫实现点，R49）。本方法仅保留既有公共 API。
    * `purpose='ocr'` 走 OCR 任务路由（未配置 OCR 时链路内已降级到 vision）。
    */
   async analyzeWithCloudVision(
@@ -1283,175 +1457,8 @@ export class ImageAnalysisTool extends BaseTool {
     error?: string;
     durationMs?: number;
   }> {
-    return this.doVisionAnalysis(
-      filePath,
-      prompt,
-      purpose === 'ocr' ? RouteKey.IMAGE_OCR : RouteKey.IMAGE_ANALYZE
-    );
+    return analyzeImageFileWithCloudVision({ filePath, prompt, purpose });
   }
-
-  private async doVisionAnalysis(
-    filePath: string,
-    prompt: string,
-    route:
-      | typeof RouteKey.IMAGE_ANALYZE
-      | typeof RouteKey.IMAGE_OCR = RouteKey.IMAGE_ANALYZE
-  ): Promise<{
-    success: boolean;
-    description: string;
-    error?: string;
-    durationMs?: number;
-  }> {
-    // 任务分工 → 模型唯一标识 → DB查模型记录 → 供应商ID → 供应商实例
-    // 全程通过 UUID 查找，避免模型名/供应商名重复歧义
-    // route 参数区分 vision 和 ocr 的任务路由
-    let modelIdForError = '';
-    const taskType = route === RouteKey.IMAGE_OCR ? 'ocr' : 'vision';
-    // OCR 降级时 actualTaskType 会变为 'vision'，影响后续路由解析
-    let actualTaskType: string = taskType;
-    let provider: AIProvider | undefined = undefined;
-
-    try {
-      const tasks = getAiModelCatalogPort().getTaskModelMap();
-
-      // OCR 降级策略：OCR 未配置时回退到识图(vision)模型
-      let modelUuid: string | undefined;
-      if (taskType === 'ocr') {
-        modelUuid = tasks['ocr'] || tasks['vision'];
-        if (modelUuid && !tasks['ocr']) {
-          actualTaskType = 'vision';
-          logger.info('ImageAnalysisTool · OCR 任务未配置，降级使用识图模型');
-        }
-      } else {
-        modelUuid = tasks['vision'];
-      }
-
-      if (!modelUuid) {
-        const taskLabel = taskType === 'ocr' ? 'OCR/识图' : '视觉识别';
-        // @tool-failure-exempt 中间结果（{success,description,error}）；ToolResult 信封在 handleVision 归因
-        return {
-          success: false,
-          description: '',
-          error: `任务分工中未配置"${taskLabel}"模型。请在「模型管理→任务分工」中为"${taskLabel}"任务指定一个支持图片分析的模型。`,
-        };
-      }
-      modelIdForError = modelUuid;
-
-      // 通过模型 UUID 从 DB 获取完整记录（含 providerId）；modelId 兜底解析
-      // 2026-11-07 真机：`PUT /v1/models/tasks` 的校验**兼容存 modelId**（`deepseek-v4-flash`），
-      // 但本工具此前只按 UUID 查 ⇒ 存 modelId 时运行期报「在数据库中不存在」，配置"可保存但不可用"。
-      const record = await getAiModelCatalogPort().getModelRecord(modelUuid);
-      if (!record) {
-        // @tool-failure-exempt 中间结果（{success,description,error}）；ToolResult 信封在 handleVision 归因
-        return {
-          success: false,
-          description: '',
-          error: `任务分工中指定的模型「${modelUuid}」在数据库中不存在。请检查模型是否已被删除，或重新配置「模型管理→任务分工」。`,
-        };
-      }
-
-      // 通过 providerId（供应商 UUID）从 ProviderRegistry 获取供应商实例
-      // DB 中的 providerId 是原始 UUID，Registry 中的 key 是 "db:${uuid}" 格式
-      const providerId = record.providerId;
-      if (!providerId) {
-        // @tool-failure-exempt 中间结果（{success,description,error}）；ToolResult 信封在 handleVision 归因
-        return {
-          success: false,
-          description: '',
-          error: `模型「${modelUuid}」未关联供应商。请在「模型管理」中为该模型设置正确的供应商。`,
-        };
-      }
-
-      try {
-        const registryId =
-          getAiModelCatalogPort().resolveProviderRegistryId(providerId) ||
-          `db:${providerId}`;
-        provider = getAiRuntimePort().providerRegistry.get(registryId);
-      } catch (err) {
-        // @tool-failure-exempt 中间结果（{success,description,error}）；ToolResult 信封在 handleVision 归因
-        return {
-          success: false,
-          description: '',
-          error: `模型「${modelUuid}」关联的供应商「${providerId}」未注册到运行时。请检查该供应商是否已正确配置 API Key 并启用。`,
-        };
-      }
-    } catch (err) {
-      // UUID 链路失败，记录详细错误后直接返回，不绕行其他供应商
-      await handleError(err, {
-        module: 'tools:imageAnalysis',
-        action: 'UUID链路查找失败',
-      });
-      // @tool-failure-exempt 中间结果（{success,description,error}）；ToolResult 信封在 handleVision 归因
-      return {
-        success: false,
-        description: '',
-        error:
-          `任务分工查询失败：${err instanceof Error ? err.message : String(err)}。` +
-          '请检查「模型管理→任务分工」中的配置是否正确，并确保对应的供应商已启用。',
-      };
-    }
-
-    if (!provider?.analyzeImage) {
-      // @tool-failure-exempt 中间结果（{success,description,error}）；ToolResult 信封在 handleVision 归因
-      return {
-        success: false,
-        description: '',
-        error:
-          `任务分工中"视觉识别"指定的模型「${modelIdForError}」对应的供应商不支持图片分析。` +
-          '请在「模型管理→任务分工」中将"视觉识别"任务重新配置为支持视觉能力的模型（如 OpenAI GPT-4V 或 Google Gemini），' +
-          '并确保该供应商已正确配置 API Key 且已启用。',
-      };
-    }
-
-    // DB 同步的 provider.id 形如 `db:<uuid>`，不是 providerType（如 'deepseek'）；
-    // 直接拿它查映射表必然落空 ⇒ 经注册表反查真实类型，反查不可用时保留旧回退。
-    const providerType =
-      getAiRuntimePort().providerRegistry.getProviderTypeById?.(provider.id) ??
-      (provider.id.startsWith('db:') ? provider.id.slice(3) : provider.id);
-
-    const imageStat = fs.statSync(filePath);
-    const imageBuffer = fs.readFileSync(filePath);
-    const ext = path.extname(filePath).slice(1).toLowerCase();
-    const formatResult = imageFormatDetector.detectFormat(imageBuffer);
-    const mimeType = formatResult?.mimeType || `image/${ext}` || 'image/png';
-
-    // P1-3（参考 DSH attachment 规范化）：视觉请求前按 provider 视觉 token 网格/统一预算
-    // 确定性降采样（DeepSeek 走公开 1024 token 网格；其它供应商走长边/像素上限），
-    // 同文件重复调用命中变体缓存（path+mtime+size）。
-    const normalized = await normalizeVisionImage(imageBuffer, mimeType, {
-      providerType,
-      cacheKey: `${filePath}|${imageStat.mtimeMs}|${imageStat.size}|${providerType}`,
-    });
-    const finalBuffer = normalized.buffer;
-    const finalMimeType = normalized.mimeType;
-
-    // 通过 record.providerMappings 获取供应商专用的 API 模型名
-    // OCR 降级到 vision 时，使用 vision 路由而非 ocr 路由
-    let apiModel = modelIdForError;
-    {
-      const resolveRoute =
-        actualTaskType === 'vision' && route === RouteKey.IMAGE_OCR
-          ? ('vision' as const)
-          : (taskType as 'vision' | 'ocr');
-      try {
-        const mapped = getAiModelCatalogPort().resolveMappedModel(
-          resolveRoute,
-          providerType
-        );
-        if (mapped) apiModel = mapped;
-      } catch (err) {
-        // 映射失败，使用 modelIdForError 兜底
-      }
-    }
-
-    return provider.analyzeImage({
-      imageBuffer: finalBuffer,
-      mimeType: finalMimeType,
-      prompt,
-      model: apiModel,
-    });
-  }
-
   // ---- 底层分析器 ----
 
   private extractMetadata(filePath: string): ImageMetadata {
@@ -1471,8 +1478,17 @@ export class ImageAnalysisTool extends BaseTool {
       ico: 'ico',
       avif: 'avif',
     };
-    const format = formatMap[ext] || ext;
-    const mimeType = `image/${format === 'jpeg' ? 'jpeg' : format}`;
+    // 2026-12-25：以魔数检测优先（扩展名仅兜底），避免 .jpg 改名的 PNG / 无扩展名文件
+    // 在 metadata/compare/content 中报告错误格式与 MIME。
+    const detected = imageFormatDetector.detectFormatFromFile(filePath);
+    const format = detected?.format || formatMap[ext] || ext;
+    const mimeType =
+      detected?.mimeType ||
+      (format === 'svg'
+        ? 'image/svg+xml'
+        : format
+          ? `image/${format === 'jpeg' ? 'jpeg' : format}`
+          : 'application/octet-stream');
 
     // SVG 文件：由 Sharp 无法读取尺寸，需要从 XML 中提取 viewBox/width/height
     if (!dims && ext === 'svg') {
@@ -1506,7 +1522,7 @@ export class ImageAnalysisTool extends BaseTool {
             }
           }
         }
-      } catch (err) {
+      } catch {
         // 解析失败，使用 undefined dims
       }
     }
@@ -1524,77 +1540,6 @@ export class ImageAnalysisTool extends BaseTool {
       aspectRatio: dims?.aspectRatio,
       bytesPerPixel,
       mimeType,
-    };
-  }
-
-  private analyzeColors(filePath: string, precision: number): ColorAnalysis {
-    const buffer = fs.readFileSync(filePath);
-    const step = Math.max(4, Math.round(12 / precision));
-    const colorBuckets = new Map<string, number>();
-    let totalSampled = 0,
-      totalR = 0,
-      totalG = 0,
-      totalB = 0;
-
-    for (let i = 0; i < buffer.length; i += step * 3) {
-      if (i + 2 >= buffer.length) break;
-      const r = buffer[i],
-        g = buffer[i + 1],
-        b = buffer[i + 2];
-      totalR += r;
-      totalG += g;
-      totalB += b;
-      totalSampled++;
-      const key = `${Math.round(r / 32) * 32},${Math.round(g / 32) * 32},${Math.round(b / 32) * 32}`;
-      colorBuckets.set(key, (colorBuckets.get(key) || 0) + 1);
-    }
-
-    const sorted = [...colorBuckets.entries()]
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 6);
-    const totalCount = sorted.reduce((sum, [, count]) => sum + count, 0);
-    const dominantColors = sorted.map(([key, count]) => {
-      const [r, g, b] = key.split(',').map(Number);
-      return {
-        hex: `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`.toUpperCase(),
-        rgb: [r, g, b] as [number, number, number],
-        percentage: totalCount > 0 ? count / totalCount : 0,
-      };
-    });
-
-    const avgR = totalSampled > 0 ? totalR / totalSampled : 0;
-    const avgG = totalSampled > 0 ? totalG / totalSampled : 0;
-    const avgB = totalSampled > 0 ? totalB / totalSampled : 0;
-    const isWarm = avgR > avgB,
-      isCool = avgB > avgR;
-    const brightness = (avgR + avgG + avgB) / (3 * 255);
-    const colorfulness =
-      dominantColors.length > 1
-        ? Math.min(
-            1,
-            dominantColors.slice(0, 3).reduce((sum, c) => {
-              const [r, g, b] = c.rgb;
-              return (
-                sum + Math.sqrt((r - g) ** 2 + ((r + g) / 2 - b) ** 2) / 255
-              );
-            }, 0) / 3
-          )
-        : 0;
-
-    let palette = 'monochrome';
-    if (dominantColors.length >= 3 && colorfulness > 0.3) palette = 'colorful';
-    else if (isWarm && colorfulness > 0.15) palette = 'warm tones';
-    else if (isCool && colorfulness > 0.15) palette = 'cool tones';
-    else if (brightness > 0.7) palette = 'bright';
-    else if (brightness < 0.3) palette = 'dark';
-
-    return {
-      dominantColors,
-      palette,
-      isWarm,
-      isCool,
-      brightness: Math.round(brightness * 100) / 100,
-      colorfulness: Math.round(colorfulness * 100) / 100,
     };
   }
 
@@ -1668,31 +1613,62 @@ export class ImageAnalysisTool extends BaseTool {
    * SAM 图像分割（P1-7）
    * 委托 Python vision_worker.py 执行 sam_segment 命令
    */
-  private async handleSegment(params: ImageAnalysisInput): Promise<ToolResult> {
+  private async handleSegment(
+    params: ImageAnalysisInput,
+    sessionId: string | undefined
+  ): Promise<ToolResult> {
     try {
-      const worker = this.getVisionWorker();
-      const response = await worker.send('sam_segment', {
+      const { points, labels } = normalizeSegmentPoints(
+        params.points,
+        params.pointLabels
+      );
+      const requestParams: Record<string, unknown> = {
         image_path: params.inputPath,
-      });
+      };
+      if (points.length > 0) {
+        requestParams.points = points;
+        requestParams.labels = labels;
+      }
+      const response = await l2Analyze<{ masks?: string[]; scores?: number[] }>(
+        'sam_segment',
+        requestParams,
+        sessionId
+      );
 
-      if (!response.success) {
+      if (!response) {
         return {
+          failureKind: 'env_unavailable',
           success: false,
-          error: response.error || 'SAM segmentation failed',
+          error:
+            '本机分割模型通道不可用（Python worker 熔断或 SAM 模型未安装）。',
+          data: { l2Unavailable: true },
         };
       }
 
-      const result = response.result as { masks?: string[]; scores?: number[] };
-      const maskCount = result.masks?.length || 0;
+      const maskCount = response.masks?.length || 0;
       return {
         success: true,
-        data: response.result,
-        output: `SAM 分割完成，生成 ${maskCount} 个 mask`,
+        data: response,
+        output: `SAM 分割完成，生成 ${maskCount} 个 mask${
+          points.length > 0 ? `（使用 ${points.length} 个点提示）` : ''
+        }`,
       };
     } catch (error) {
+      const envKind = envFailureKindOf(error);
+      if (envKind) {
+        logger.warn('ImageAnalysisTool · L2 分割缺少本机模型（环境层）', {
+          code: (error as { code?: string }).code,
+        });
+      } else {
+        await handleError(error, {
+          module: 'tools:imageAnalysis',
+          action: 'analyze.l2.sam',
+        });
+      }
       return {
         success: false,
-        error: `SAM segmentation failed: ${(error as Error).message}`,
+        error: `SAM segmentation failed: ${error instanceof Error ? error.message : String(error)}`,
+        failureKind: envKind ?? 'tool_error',
       };
     }
   }
@@ -1701,95 +1677,161 @@ export class ImageAnalysisTool extends BaseTool {
    * MiDaS 深度估计（P1-7）
    * 委托 Python vision_worker.py 执行 depth_estimate 命令
    */
-  private async handleDepth(params: ImageAnalysisInput): Promise<ToolResult> {
+  private async handleDepth(
+    params: ImageAnalysisInput,
+    sessionId: string | undefined
+  ): Promise<ToolResult> {
     try {
-      const worker = this.getVisionWorker();
-      const response = await worker.send('depth_estimate', {
-        image_path: params.inputPath,
-      });
-
-      if (!response.success) {
-        return {
-          success: false,
-          error: response.error || 'Depth estimation failed',
-        };
-      }
-
-      const result = response.result as {
+      const response = await l2Analyze<{
         depth_image?: string;
         min_depth?: number;
         max_depth?: number;
-      };
+      }>('depth_estimate', { image_path: params.inputPath }, sessionId);
+
+      if (!response) {
+        return {
+          failureKind: 'env_unavailable',
+          success: false,
+          error:
+            '本机深度估计模型通道不可用（Python worker 熔断或 MiDaS 模型未安装）。',
+          data: { l2Unavailable: true },
+        };
+      }
+
       return {
         success: true,
-        data: response.result,
-        output: `深度估计完成: 范围 ${result.min_depth?.toFixed(2) || '?'} ~ ${result.max_depth?.toFixed(2) || '?'}`,
+        data: response,
+        output: `深度估计完成: 范围 ${response.min_depth?.toFixed(2) || '?'} ~ ${response.max_depth?.toFixed(2) || '?'}`,
       };
     } catch (error) {
+      const envKind = envFailureKindOf(error);
+      if (envKind) {
+        logger.warn('ImageAnalysisTool · L2 深度估计缺少本机模型（环境层）', {
+          code: (error as { code?: string }).code,
+        });
+      } else {
+        await handleError(error, {
+          module: 'tools:imageAnalysis',
+          action: 'analyze.l2.midas',
+        });
+      }
       return {
         success: false,
-        error: `Depth estimation failed: ${(error as Error).message}`,
+        error: `Depth estimation failed: ${error instanceof Error ? error.message : String(error)}`,
+        failureKind: envKind ?? 'tool_error',
       };
     }
   }
 
   /**
-   * PDF 输入处理（P1-2）
-   * 提取 PDF 页面为图片后，对首页执行默认分析
+   * PDF 输入处理（P1-2 / 2026-12-26 多页）
+   * 提取指定页（默认第 1 页，最多 10 页）为图片后执行默认分析；
+   * 单页保持旧返回形状；多页返回 pdfPages / pdfFailedPages。
    */
   private async handlePdfInput(
     params: ImageAnalysisInput
   ): Promise<ToolResult> {
     try {
+      const requestedPages = normalizePdfPages(params);
       const { extractPdfPages } =
         await import('@openliri/infra/media/pdf/PdfPageExtractor');
-      const pages = await extractPdfPages(params.inputPath, {
-        startPage: 1,
-        endPage: 1,
-      });
+      const pageResults: Array<Record<string, unknown>> = [];
+      const failedPages: Array<{ page: number; error: string }> = [];
+      const outputs: string[] = [];
 
-      if (pages.length === 0) {
-        return { success: false, error: '无法从 PDF 提取页面' };
+      for (const requestedPage of requestedPages) {
+        try {
+          const pages = await extractPdfPages(params.inputPath, {
+            startPage: requestedPage,
+            endPage: requestedPage,
+          });
+          if (pages.length === 0) {
+            failedPages.push({
+              page: requestedPage,
+              error: `无法从 PDF 第 ${requestedPage} 页提取页面`,
+            });
+            continue;
+          }
+          const pdfParams: ImageAnalysisInput = {
+            ...params,
+            action: 'full',
+            inputPath: pages[0].imagePath,
+          };
+          const pageResult = await this.handleFull(pdfParams);
+          if (
+            pageResult.success &&
+            pageResult.data &&
+            typeof pageResult.data === 'object'
+          ) {
+            pageResults.push({
+              page: requestedPage,
+              ...(pageResult.data as Record<string, unknown>),
+            });
+            if (pageResult.output) {
+              outputs.push(
+                `--- PDF Page ${requestedPage} ---`,
+                pageResult.output
+              );
+            }
+          } else {
+            failedPages.push({
+              page: requestedPage,
+              error: pageResult.error || '页面分析失败',
+            });
+          }
+        } catch (error) {
+          failedPages.push({
+            page: requestedPage,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
       }
 
-      // 对首页执行分析
-      const pdfParams: ImageAnalysisInput = {
-        ...params,
-        action: 'full',
-        inputPath: pages[0].imagePath,
-      };
+      if (pageResults.length === 0) {
+        return {
+          success: false,
+          failureKind: 'tool_error',
+          error: failedPages
+            .map((f) => `第 ${f.page} 页：${f.error}`)
+            .join('；'),
+        };
+      }
 
-      return this.handleFull(pdfParams);
+      if (
+        requestedPages.length === 1 &&
+        pageResults.length === 1 &&
+        failedPages.length === 0
+      ) {
+        const { page: _page, ...singleData } = pageResults[0];
+        void _page;
+        return {
+          success: true,
+          data: singleData,
+          output: outputs.join('\n'),
+        };
+      }
+
+      const failedOutput = failedPages.length
+        ? [
+            '',
+            '--- Failed Pages ---',
+            ...failedPages.map((f) => `Page ${f.page}: ${f.error}`),
+          ]
+        : [];
+      return {
+        success: true,
+        data: {
+          pdfPages: pageResults,
+          ...(failedPages.length > 0 ? { pdfFailedPages: failedPages } : {}),
+        },
+        output: [...outputs, ...failedOutput].join('\n'),
+      };
     } catch (error) {
       return {
         success: false,
         error: `PDF input processing failed: ${(error as Error).message}`,
       };
     }
-  }
-
-  /** 获取 Python Vision Worker 实例 */
-  private getVisionWorker(): {
-    send: (
-      method: string,
-      params: Record<string, unknown>
-    ) => Promise<{ success: boolean; result?: unknown; error?: string }>;
-  } {
-    const guard = getL2WorkerGuard();
-    if (!guard) {
-      throw new Error('Vision Worker not available');
-    }
-    return {
-      send: async (method: string, params: Record<string, unknown>) => {
-        try {
-          // requestResult：返回载荷而非完整信封（曾致 SAM/depth 收到信封 → masks/depth 恒空）
-          const result = await guard.requestResult<unknown>(method, params);
-          return { success: true, result };
-        } catch (error) {
-          return { success: false, error: (error as Error).message };
-        }
-      },
-    };
   }
 }
 

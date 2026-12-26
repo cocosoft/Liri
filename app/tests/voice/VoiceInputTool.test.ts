@@ -175,6 +175,16 @@ describe('validateVoiceInputInput', () => {
     }
   });
 
+  it('输出 schema 要求 action 判别字段且校验通过', () => {
+    expect(VoiceInputOutputSchema.safeParse({ recording: true }).success).toBe(
+      false
+    );
+    expect(
+      VoiceInputOutputSchema.safeParse({ action: 'start', recording: true })
+        .success
+    ).toBe(true);
+  });
+
   it('传 null 应该验证失败', () => {
     const result = validateVoiceInputInput(null);
     expect(result.success).toBe(false);
@@ -339,9 +349,12 @@ describe('VoiceInputTool', () => {
   });
 
   describe('isConcurrencySafe()', () => {
-    it('应返回 true', () => {
+    it('录音相关 action 应返回 false，只读/文件转写保持 true', () => {
       expect(tool.isConcurrencySafe()).toBe(true);
-      expect(tool.isConcurrencySafe({ action: 'stop' })).toBe(true);
+      expect(tool.isConcurrencySafe({ action: 'start' })).toBe(false);
+      expect(tool.isConcurrencySafe({ action: 'stop' })).toBe(false);
+      expect(tool.isConcurrencySafe({ action: 'partial' })).toBe(false);
+      expect(tool.isConcurrencySafe({ action: 'transcribeFile' })).toBe(true);
     });
   });
 
@@ -492,7 +505,11 @@ describe('VoiceInputTool', () => {
     it('返回 data 应包含 recording=true', async () => {
       const result = await tool.execute({ action: 'start', language: 'en' });
 
-      expect(result.data).toEqual({ recording: true, language: 'en' });
+      expect(result.data).toEqual({
+        action: 'start',
+        recording: true,
+        language: 'en',
+      });
     });
 
     it('metadata 应包含 language', async () => {
@@ -504,7 +521,11 @@ describe('VoiceInputTool', () => {
     it('未传 language 时默认使用 zh-CN', async () => {
       const result = await tool.execute({ action: 'start' });
 
-      expect(result.data).toEqual({ recording: true, language: 'zh-CN' });
+      expect(result.data).toEqual({
+        action: 'start',
+        recording: true,
+        language: 'zh-CN',
+      });
     });
 
     it('录音启动失败应返回 FAILURE 状态', async () => {
@@ -817,15 +838,28 @@ describe('voice_input transcribeFile（G2/G3/G8）', () => {
     }
   });
 
-  it('存在云端 provider 时 check 明示云端模式（G11）', async () => {
-    const spy = spyOn(STTRegistry, 'getAllProviders').mockReturnValue([
-      { id: 'cloud', type: 'cloud' },
+  it('存在可用云端 provider 时 check 明示云端模式（G11）', async () => {
+    const spy = spyOn(STTRegistry, 'getAvailableProviders').mockResolvedValue([
+      { id: 'cloud', type: 'cloud', isAvailable: async () => true },
     ] as never);
     try {
       const r = await tool.execute({ action: 'check' });
       expect(r.status).toBe('success');
       expect(r.output).toContain('云端');
       expect((r.data as { providerMode?: string }).providerMode).toBe('cloud');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('云端 provider 不可用时 check 仍报本地模式', async () => {
+    const spy = spyOn(STTRegistry, 'getAvailableProviders').mockResolvedValue([
+      { id: 'local', type: 'local', isAvailable: async () => true },
+    ] as never);
+    try {
+      const r = await tool.execute({ action: 'check' });
+      expect(r.status).toBe('success');
+      expect((r.data as { providerMode?: string }).providerMode).toBe('local');
     } finally {
       spy.mockRestore();
     }

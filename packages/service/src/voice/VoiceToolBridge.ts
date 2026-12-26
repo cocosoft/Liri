@@ -73,9 +73,14 @@ export class VoiceToolBridge {
     return this.declarations;
   }
 
-  /** 获取活跃工具调用 */
+  /** 获取活跃工具调用（快照副本） */
   getActiveTools(): Map<string, ActiveToolCall> {
     return new Map(this.activeTools);
+  }
+
+  /** 清空活跃工具调用（会话清理时调用） */
+  clearActiveTools(): void {
+    this.activeTools.clear();
   }
 
   /** 处理工具调用事件 */

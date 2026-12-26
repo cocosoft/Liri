@@ -282,8 +282,18 @@ describe('压缩提交：无 LLM 摘要时的确定性提取式摘要', () => {
 
   it('折叠区无结构化事实但含用户目标/助手正文 ⇒ 仍写目标+进展摘要（不造假事实）', async () => {
     const plain: Msg[] = [
-      { id: 'u1', role: 'user', content: '请检查会话系统痛点', lastEventSeq: 1 },
-      { id: 'a1', role: 'assistant', content: '发现 Supervisor 周期崩溃', lastEventSeq: 2 },
+      {
+        id: 'u1',
+        role: 'user',
+        content: '请检查会话系统痛点',
+        lastEventSeq: 1,
+      },
+      {
+        id: 'a1',
+        role: 'assistant',
+        content: '发现 Supervisor 周期崩溃',
+        lastEventSeq: 2,
+      },
     ];
     const { host, events } = makeHost();
 

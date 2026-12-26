@@ -88,8 +88,18 @@ export interface PrepareToolResultImageOptions {
   protocol?: string;
   /** 测试注入用：默认 `[resolveTempDir(), MEDIA_IMAGES_ROOT]` */
   allowedRoots?: readonly string[];
+  /**
+   * 2026-12-26（Phase 11）：provider 拒绝图片输入后的强制 offload。
+   * 剥离全部工具结果图片并附可见占位提示，不读取图片文件。
+   */
+  forceOffloadAll?: boolean;
   /** 有图片被省略/拒绝时回调（供调用方落 `context/image-offload` 事件） */
   onImageOffload?: (decision: ToolResultImageOffloadDecision) => void;
+}
+
+/** 请求中是否包含待处理的工具结果图片引用 */
+export function hasToolResultImages(messages: ChatMessage[]): boolean {
+  return messages.some((m) => (m.toolResultImages?.length ?? 0) > 0);
 }
 
 interface ImageBudget {
@@ -488,6 +498,39 @@ export async function prepareToolResultImagesForRequest(
   if (!hasImages) return messages;
 
   const protocol = options?.protocol ?? 'anthropic';
+
+  if (options?.forceOffloadAll === true) {
+    let stripped = 0;
+    const omitted: Array<{ path: string; reason: string }> = [];
+    const out = messages.map((message) => {
+      const refs = message.toolResultImages;
+      if (!refs || refs.length === 0) return message;
+      const rest = stripToolResultImages(message);
+      stripped += refs.length;
+      for (const ref of refs) {
+        omitted.push({ path: ref.path, reason: 'provider_rejected' });
+      }
+      return {
+        ...rest,
+        content: ensureFallbackHint(rest.content ?? '', refs[0]?.path),
+      };
+    });
+    if (stripped > 0) {
+      options.onImageOffload?.({
+        protocol,
+        resolvedModel: modelId,
+        attached: 0,
+        omitted,
+      });
+      logger.warn('tool_result_image:provider_rejected_offload', {
+        modelId,
+        protocol,
+        stripped,
+      });
+    }
+    return out;
+  }
+
   const support = await resolveToolResultImageSupport(modelId, protocol);
   const roots = options?.allowedRoots ?? [resolveTempDir(), MEDIA_IMAGES_ROOT];
 

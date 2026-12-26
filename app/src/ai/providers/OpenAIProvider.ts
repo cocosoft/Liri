@@ -57,7 +57,11 @@ import { ChatCompletionsTransport } from '../transports/ChatCompletionsTransport
 import { TransportProviderAdapter } from '../transports/TransportProviderAdapter';
 import { ALL_MODEL_CONFIGS, getModelsByProvider } from '../models/ModelConfigs';
 import { BaseAIProvider, type BaseProviderOptions } from './BaseAIProvider';
-import { prepareToolResultImagesForRequest } from '../toolResultImages';
+import {
+  prepareToolResultImagesForRequest,
+  hasToolResultImages,
+} from '../toolResultImages';
+import { isImageInputRejection } from './imageRejection';
 // P3-2（2026-11-17）：流式 tool_calls 累积 / 失败分类分别外移（行为逐字不变）
 import {
   finalizeStreamToolCalls,
@@ -257,51 +261,78 @@ export class OpenAIProvider extends BaseAIProvider {
     }
   ): Promise<ChatResponse> {
     const model = await this.resolveModel('chat', options);
-    // T-11 Phase B1（OpenAI 兼容）：工具结果图片按能力门转为后续 user 附图消息
-    const preparedMessages = await prepareToolResultImagesForRequest(
-      messages,
-      model,
-      { protocol: 'openai', onImageOffload: options?.onImageOffload }
-    );
-    const requestBody = this.transport!.buildRequest({
-      model,
-      messages: preparedMessages,
-      tools: options?.tools,
-      maxTokens: options?.maxTokens || 4096,
-      temperature: options?.temperature,
-      thinking: options?.thinking,
-    });
-
     try {
-      const response = await fetch(`${this.baseUrl}/chat/completions`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${this.apiKey}`,
-        },
-        body: JSON.stringify(requestBody),
-        signal: options?.signal
-          ? // 外部取消信号（压缩超时）与模型请求超时任一触发即中断
-            AbortSignal.any([
-              options.signal,
-              AbortSignal.timeout(this.resolveRequestTimeoutMs()),
-            ])
-          : AbortSignal.timeout(this.resolveRequestTimeoutMs()),
-      });
+      // 2026-12-26（Phase 11）：先按能力/预算附图片；若 provider 仍拒绝图片输入，
+      // 强制 offload 全部工具结果图片后单次重试（对标 DSH compaction-image-offload）。
+      for (let imageAttempt = 0; imageAttempt < 2; imageAttempt++) {
+        const forceOffloadAll = imageAttempt === 1;
+        // T-11 Phase B1（OpenAI 兼容）：工具结果图片按能力门转为后续 user 附图消息
+        const preparedMessages = await prepareToolResultImagesForRequest(
+          messages,
+          model,
+          {
+            protocol: 'openai',
+            onImageOffload: options?.onImageOffload,
+            forceOffloadAll,
+          }
+        );
+        const requestBody = this.transport!.buildRequest({
+          model,
+          messages: preparedMessages,
+          tools: options?.tools,
+          maxTokens: options?.maxTokens || 4096,
+          temperature: options?.temperature,
+          thinking: options?.thinking,
+        });
 
-      if (!response.ok) {
-        const errorBody = await response.text();
-        throw new AppError(
-          `OpenAI API error (${response.status}): ${errorBody}`,
-          ErrorCategory.EXECUTION,
-          ErrorSeverity.HIGH,
-          '1000'
+        const response = await fetch(`${this.baseUrl}/chat/completions`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${this.apiKey}`,
+          },
+          body: JSON.stringify(requestBody),
+          signal: options?.signal
+            ? // 外部取消信号（压缩超时）与模型请求超时任一触发即中断
+              AbortSignal.any([
+                options.signal,
+                AbortSignal.timeout(this.resolveRequestTimeoutMs()),
+              ])
+            : AbortSignal.timeout(this.resolveRequestTimeoutMs()),
+        });
+
+        if (!response.ok) {
+          const errorBody = await response.text();
+          if (
+            imageAttempt === 0 &&
+            hasToolResultImages(messages) &&
+            isImageInputRejection(response.status, errorBody)
+          ) {
+            logger.warn('OpenAIProvider: provider 拒绝图片输入，offload 工具结果图片后重试一次', {
+              providerId: this.id,
+              status: response.status,
+              errorBody: errorBody.slice(0, 300),
+            });
+            continue;
+          }
+          throw new AppError(
+            `OpenAI API error (${response.status}): ${errorBody}`,
+            ErrorCategory.EXECUTION,
+            ErrorSeverity.HIGH,
+            '1000'
+          );
+        }
+
+        const data = (await response.json()) as Record<string, unknown>;
+        return this.transport!.toChatResponse(
+          this.transport!.normalizeResponse(data)
         );
       }
-
-      const data = (await response.json()) as Record<string, unknown>;
-      return this.transport!.toChatResponse(
-        this.transport!.normalizeResponse(data)
+      throw new AppError(
+        'OpenAI chat failed: image offload retry exhausted',
+        ErrorCategory.EXECUTION,
+        ErrorSeverity.HIGH,
+        '1000'
       );
     } catch (error) {
       if (error instanceof AppError) throw error;
@@ -353,32 +384,6 @@ export class OpenAIProvider extends BaseAIProvider {
     }
   ): AsyncGenerator<string | ThinkingProviderChunk, ChatResponse, unknown> {
     const model = await this.resolveModel('chat', options);
-    // T-11 Phase B1（OpenAI 兼容）：工具结果图片按能力门转为后续 user 附图消息
-    const preparedMessages = await prepareToolResultImagesForRequest(
-      messages,
-      model,
-      { protocol: 'openai', onImageOffload: options?.onImageOffload }
-    );
-    const requestBody = this.transport!.buildRequest({
-      model,
-      messages: preparedMessages,
-      tools: options?.tools,
-      maxTokens: options?.maxTokens || 4096,
-      temperature: options?.temperature,
-      thinking: options?.thinking,
-      stream: true,
-      // TB-11 修复（2026-09-23）：OpenAI 兼容端点在流式模式下**默认不回传 usage**
-      // （实测 deepseek-v4-flash：流式 SSE 无任何 usage 字段），需按 Chat Completions
-      // 规范显式请求 `stream_options.include_usage`，服务端才会在**流末补一个带 usage
-      // 的 chunk**（实测该 chunk 的 `choices[0].finish_reason==='stop'` 且携带 usage）。
-      // 缺此参数 ⇒ `finalResponse.usage` 缺失 ⇒ StreamPipeline.recordUsage 守卫跳过
-      // ⇒ 流式回合不落用量类 metric/timing 事件。
-      // 子类若已知其端点不接受该顶层参数（下发会 400），覆写 wantsStreamUsage() 关闭。
-      ...(this.wantsStreamUsage()
-        ? { extra: { stream_options: { include_usage: true } } }
-        : {}),
-    });
-
     // 流式断连自动重试（2026-08-17）：Bun fetch 在流式读取中 socket 被对端关闭
     // （"The socket connection was closed unexpectedly"）且尚未产出任何内容时，
     // 重新发起请求一次——LLM 无状态，重发安全；已产出内容时不重试避免重复输出。
@@ -387,7 +392,38 @@ export class OpenAIProvider extends BaseAIProvider {
     // 流式请求起始时间（2026-08-24）：用于 SSL/超时错误日志输出实际耗时，
     // 排查"握手阶段长时间无响应后失败"的时序问题
     const streamStartMs = Date.now();
+    let imageOffloadRetried = false;
     for (let attempt = 0; attempt < MAX_STREAM_ATTEMPTS; attempt++) {
+      // T-11 Phase B1（OpenAI 兼容）：工具结果图片按能力门转为后续 user 附图消息；
+      // Phase 11：provider 拒绝图片后再次构建时强制 offload 全部工具结果图片。
+      const preparedMessages = await prepareToolResultImagesForRequest(
+        messages,
+        model,
+        {
+          protocol: 'openai',
+          onImageOffload: options?.onImageOffload,
+          forceOffloadAll: imageOffloadRetried,
+        }
+      );
+      const requestBody = this.transport!.buildRequest({
+        model,
+        messages: preparedMessages,
+        tools: options?.tools,
+        maxTokens: options?.maxTokens || 4096,
+        temperature: options?.temperature,
+        thinking: options?.thinking,
+        stream: true,
+        // TB-11 修复（2026-09-23）：OpenAI 兼容端点在流式模式下**默认不回传 usage**
+        // （实测 deepseek-v4-flash：流式 SSE 无任何 usage 字段），需按 Chat Completions
+        // 规范显式请求 `stream_options.include_usage`，服务端才会在**流末补一个带 usage
+        // 的 chunk**（实测该 chunk 的 `choices[0].finish_reason==='stop'` 且携带 usage）。
+        // 缺此参数 ⇒ `finalResponse.usage` 缺失 ⇒ StreamPipeline.recordUsage 守卫跳过
+        // ⇒ 流式回合不落用量类 metric/timing 事件。
+        // 子类若已知其端点不接受该顶层参数（下发会 400），覆写 wantsStreamUsage() 关闭。
+        ...(this.wantsStreamUsage()
+          ? { extra: { stream_options: { include_usage: true } } }
+          : {}),
+      });
       let fullContent = '';
       try {
         // 使用带连接重试的 fetch，应对 Provider API 网关偶发断连
@@ -413,8 +449,29 @@ export class OpenAIProvider extends BaseAIProvider {
           }
         );
 
-        // 响应就绪断言（状态码 / body reader）自本方法原样外移，P3-2（2026-11-17）
-        await this._requireOkStreamResponse(response);
+        // 响应就绪断言（状态码 / body reader）
+        if (!response.ok) {
+          const errorBody = await response.text();
+          if (
+            !imageOffloadRetried &&
+            hasToolResultImages(messages) &&
+            isImageInputRejection(response.status, errorBody)
+          ) {
+            imageOffloadRetried = true;
+            logger.warn('OpenAIProvider.stream: provider 拒绝图片输入，offload 工具结果图片后重试一次', {
+              providerId: this.id,
+              status: response.status,
+              errorBody: errorBody.slice(0, 300),
+            });
+            continue;
+          }
+          throw new AppError(
+            `OpenAI stream error (${response.status}): ${errorBody}`,
+            ErrorCategory.EXECUTION,
+            ErrorSeverity.HIGH,
+            '1000'
+          );
+        }
         const reader = this._requireStreamReader(response);
 
         const decoder = new TextDecoder();
@@ -565,21 +622,6 @@ export class OpenAIProvider extends BaseAIProvider {
       ErrorSeverity.HIGH,
       '1000'
     );
-  }
-
-  /**
-   * 流式响应状态码断言（自 `chatStreamInternal` 原样外移，P3-2，2026-11-17）。
-   */
-  private async _requireOkStreamResponse(response: Response): Promise<void> {
-    if (!response.ok) {
-      const errorBody = await response.text();
-      throw new AppError(
-        `OpenAI stream error (${response.status}): ${errorBody}`,
-        ErrorCategory.EXECUTION,
-        ErrorSeverity.HIGH,
-        '1000'
-      );
-    }
   }
 
   /** 取响应体 reader（缺失即失败 —— 流式响应必须有 body），原样外移自 `chatStreamInternal` */

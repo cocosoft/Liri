@@ -42,7 +42,13 @@ function warnMissingOnce(
     return;
   }
   warnedMissingKeys.add(key);
-  logger.warn(message, meta);
+  // 2026-12-26：missing-kernel 是新会话（尚未写入内核）常态，降为 debug；
+  // missing-legacy 仍保留 warn 以便发现旧投影缺失。
+  if (status === "missing-kernel") {
+    logger.debug(message, meta);
+  } else {
+    logger.warn(message, meta);
+  }
 }
 
 /** 测试隔离：清空 missing-* 告警去重状态 */

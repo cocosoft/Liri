@@ -117,7 +117,8 @@ function lazyInitNative() {
         nativeAnalyzeSave = null;
         nativeLoadFailed = true;
         nativeDegraded = true;
-        nativeDegradeReason = "原生模块导出缺少 analyzeBashCommand 函数";
+        nativeDegradeReason =
+          "原生模块未加载或导出缺少 analyzeBashCommand 函数";
         logger.warn("Rust原生安全分析器不可用，降级为TypeScript分析", {
           reason: nativeDegradeReason,
         });

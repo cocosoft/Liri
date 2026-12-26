@@ -1626,7 +1626,7 @@
       "app/src/chat/orchestrator/preSendContextProtection.ts",
       "client/src/components/ChatArea/ChatArea.tsx",
       "client/src/components/usage/DailyBudgetPanel.tsx",
-      "client/src/components/views/office/officeEditToolbarActions.ts",
+      "client/src/components/views/office/officeEditToolbarActionsXlsx.ts",
       "client/src/services/usageService.ts",
       "packages/office/src/office/doc/edit/OfficeSpreadsheetFormatting.ts",
       "packages/query/src/query/dailyBudgetGate.ts",
@@ -2532,8 +2532,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "集成分支：合并主干与 PTC 分支的状态字面量基线",
-  "generatedAt": "2026-12-26T01:53:11.876Z",
+  "reason": "集成分支：Office 工具栏拆分后收编 XLSX locked 属性名",
+  "generatedAt": "2026-12-26T02:31:43.934Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

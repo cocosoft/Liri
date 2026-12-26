@@ -52,6 +52,8 @@
 | `llm.embedding` | `llm.provider`、`llm.model`、`llm.input_count` | 成功：`llm.embedding_count`（批量）或 `llm.embedding_dimensions`（单条） |
 | `delivery.send` | `delivery.platform`、`delivery.format`、`delivery.chatId` 或 `delivery.threadId` | `delivery.actualFormat`、`delivery.success`、`delivery.durationMs`、`delivery.fallbackSteps`（JSON 字符串） |
 | `delivery.broadcast` | `delivery.format` | `delivery.channelCount`、`delivery.totalSuccess`、`delivery.totalFailed` |
+| `task.cron.run` | `task.id`、`task.target`、`task.scheduled_at` | `task.success`、`task.duration_ms` |
+| `task.cron.delivery` | `task.id`、`task.target`、`task.deliver` | `task.success`、`task.duration_ms` |
 | `channel.routeMessage` | `channel.name`、`message.id` | `channel.trace_id` |
 | `gateway.inbound` | `channel.name`、`message.id`、`message.content_length` | 由 `endInboundTrace` 收尾 |
 | `gateway.outbound` | `channel.name`、`output.content_length` | — |

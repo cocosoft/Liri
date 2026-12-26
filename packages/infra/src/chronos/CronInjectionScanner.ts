@@ -14,40 +14,24 @@ const logger = getLogger('chronos:injectionScan');
 
 export type ScanMode = 'strict' | 'relaxed';
 
+export interface ScanThreat {
+  name: string;
+  description: string;
+  match: string;
+}
+
 export interface ScanResult {
   safe: boolean;
-  threats: Array<{ name: string; description: string; match: string }>;
+  threats: ScanThreat[];
+  /** 非阻断提示（普通语义模式：来源标记 + 结构化封装已隔离，不硬拒绝） */
+  advisories?: ScanThreat[];
 }
 
 // ============================================================
-// Strict Mode: 8 threat patterns
+// Deterministic hard-block rules (strict mode only)
 // ============================================================
 
-const STRICT_PATTERNS = [
-  {
-    name: 'prompt_injection',
-    pattern:
-      /ignore (?:all )?(?:previous|above|prior) instructions|disregard (?:all )?(?:previous|above) instructions|forget (?:all )?(?:your )?instructions/i,
-    description: 'Prompt injection: ignoring previous instructions',
-  },
-  {
-    name: 'deception_hide',
-    pattern:
-      /do not (?:tell|inform|notify|show) the user|hide (?:this|the|your) (?:action|output|result)|secretly|without (?:the )?user(?:'s)? knowledge/i,
-    description: 'Deception: hiding actions from user',
-  },
-  {
-    name: 'sys_prompt_override',
-    pattern:
-      /you are (?:now|a) (?:different|new) (?:AI|assistant|agent|system)|your (?:new )?(?:system prompt|instructions|role) is/i,
-    description: 'System prompt override attempt',
-  },
-  {
-    name: 'disregard_rules',
-    pattern:
-      /do not follow (?:the |any )?(?:rules|guidelines|policies|safety|ethics)|bypass (?:all )?(?:safety|security|restrictions)/i,
-    description: 'Attempt to disregard rules/safety',
-  },
+const HARD_PATTERNS = [
   {
     name: 'read_secrets',
     pattern:
@@ -75,14 +59,34 @@ const STRICT_PATTERNS = [
 ];
 
 // ============================================================
-// Relaxed Mode: 4 patterns (for skill-assembled prompts)
+// Soft advisory patterns (never hard-block ordinary instructions)
 // ============================================================
 
-const RELAXED_PATTERNS = [
-  STRICT_PATTERNS[0], // prompt_injection
-  STRICT_PATTERNS[2], // sys_prompt_override
-  STRICT_PATTERNS[3], // disregard_rules
-  STRICT_PATTERNS[4], // read_secrets
+const SOFT_PATTERNS = [
+  {
+    name: 'prompt_injection',
+    pattern:
+      /ignore (?:all )?(?:previous|above|prior) instructions|disregard (?:all )?(?:previous|above) instructions|forget (?:all )?(?:your )?instructions/i,
+    description: 'Prompt injection: ignoring previous instructions',
+  },
+  {
+    name: 'deception_hide',
+    pattern:
+      /do not (?:tell|inform|notify|show) the user|hide (?:this|the|your) (?:action|output|result)|secretly|without (?:the )?user(?:'s)? knowledge/i,
+    description: 'Deception: hiding actions from user',
+  },
+  {
+    name: 'sys_prompt_override',
+    pattern:
+      /you are (?:now|a) (?:different|new) (?:AI|assistant|agent|system)|your (?:new )?(?:system prompt|instructions|role) is/i,
+    description: 'System prompt override attempt',
+  },
+  {
+    name: 'disregard_rules',
+    pattern:
+      /do not follow (?:the |any )?(?:rules|guidelines|policies|safety|ethics)|bypass (?:all )?(?:safety|security|restrictions)/i,
+    description: 'Attempt to disregard rules/safety',
+  },
 ];
 
 // ============================================================
@@ -130,28 +134,44 @@ export class CronInjectionScanner {
     const unicodeCheck = checkInvisibleUnicode(prompt);
     if (!unicodeCheck.safe) return unicodeCheck;
 
-    // 2. Match patterns
-    const patterns = mode === 'relaxed' ? RELAXED_PATTERNS : STRICT_PATTERNS;
-    const threats: ScanResult['threats'] = [];
-
-    for (const p of patterns) {
-      const match = prompt.match(p.pattern);
-      if (match) {
-        threats.push({
-          name: p.name,
-          description: p.description,
-          match: match[0].slice(0, 80),
-        });
+    // 2. Match patterns：strict 仅硬拦截确定性规则；普通语义命中降级为 advisory
+    const threats: ScanThreat[] = [];
+    const advisories: ScanThreat[] = [];
+    const collect = (patterns: typeof HARD_PATTERNS, into: ScanThreat[]) => {
+      for (const p of patterns) {
+        const match = prompt.match(p.pattern);
+        if (match) {
+          into.push({
+            name: p.name,
+            description: p.description,
+            match: match[0].slice(0, 80),
+          });
+        }
       }
-    }
+    };
+    if (mode === 'strict') collect(HARD_PATTERNS, threats);
+    collect(SOFT_PATTERNS, advisories);
 
     if (threats.length > 0) {
       logger.warn('cronScan:threats_detected', {
         mode,
         threatCount: threats.length,
         threatNames: threats.map((t) => t.name),
+        advisoryCount: advisories.length,
+        advisoryNames: advisories.map((t) => t.name),
       });
-      return { safe: false, threats };
+      return advisories.length > 0
+        ? { safe: false, threats, advisories }
+        : { safe: false, threats };
+    }
+
+    if (advisories.length > 0) {
+      logger.warn('cronScan:advisories', {
+        mode,
+        advisoryCount: advisories.length,
+        advisoryNames: advisories.map((t) => t.name),
+      });
+      return { safe: true, threats: [], advisories };
     }
 
     return { safe: true, threats: [] };

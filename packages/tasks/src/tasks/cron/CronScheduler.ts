@@ -1130,7 +1130,18 @@ export class CronScheduler implements SchedulerLifecycle {
       await import('@openliri/infra/chronos/CronInjectionScanner');
     const scanner = new CronInjectionScanner();
     const scanResult = scanner.scan(job.prompt, 'strict');
-    if (scanResult.safe) return null;
+    if (scanResult.safe) {
+      if (scanResult.advisories && scanResult.advisories.length > 0) {
+        logger.warn('[CronScheduler] 注入扫描提示（放行，结构化隔离执行）', {
+          jobId: job.id,
+          name: job.name,
+          advisories: scanResult.advisories
+            .map((t) => `${t.name}: ${t.match}`)
+            .join('; '),
+        });
+      }
+      return null;
+    }
 
     const threatList = scanResult.threats
       .map((t) => `${t.name}: ${t.match}`)

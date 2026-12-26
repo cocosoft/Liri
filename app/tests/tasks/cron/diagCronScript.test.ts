@@ -143,8 +143,26 @@ function seed(): void {
      VALUES (?, ?, '{}', ?, ?, ?, ?, ?, ?)`
   );
   const createdAt = new Date(now).toISOString();
-  insertDelivery.run('q-pending-1', 'job-1', 'pending', 0, 5, null, createdAt, now);
-  insertDelivery.run('q-pending-2', 'job-2', 'pending', 0, 5, null, createdAt, now);
+  insertDelivery.run(
+    'q-pending-1',
+    'job-1',
+    'pending',
+    0,
+    5,
+    null,
+    createdAt,
+    now
+  );
+  insertDelivery.run(
+    'q-pending-2',
+    'job-2',
+    'pending',
+    0,
+    5,
+    null,
+    createdAt,
+    now
+  );
   insertDelivery.run(
     'q-failed',
     'job-3',

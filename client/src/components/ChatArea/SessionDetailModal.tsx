@@ -32,7 +32,8 @@ export default function SessionDetailModal({
           onClick={onClose}
         >
           <div
-            className="bg-white dark:bg-gray-800 rounded-lg shadow-xl p-4 w-80 max-w-[90vw]"
+            className="bg-white dark:bg-gray-800 rounded-lg shadow-xl p-4 w-[480px] max-w-[92vw] max-h-[85vh] overflow-y-auto"
+            data-testid="session-detail-panel"
             onClick={(e) => e.stopPropagation()}
           >
             {/* 方案 C #5：详情弹窗新增可换行完整标题行 */}

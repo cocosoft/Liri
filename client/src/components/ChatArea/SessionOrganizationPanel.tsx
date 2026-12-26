@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { sessionService } from "../../services/sessionService";
 import { handleClientError } from "../../utils/handleError";
 import { createLogger } from "../../utils/logger";
@@ -88,6 +88,32 @@ interface SessionAttachmentItem {
   updatedAt: number;
 }
 
+interface SessionMemoryItem {
+  id?: string;
+  type?: string;
+  category?: string;
+  content?: string;
+  text?: string;
+  summary?: string;
+  memory?: string;
+  createdAt?: number;
+  timestamp?: number;
+  [key: string]: unknown;
+}
+
+function summarizeMemoryItem(item: SessionMemoryItem): string {
+  for (const key of ["content", "text", "summary", "memory"] as const) {
+    const value = item[key];
+    if (typeof value === "string" && value.trim()) return value;
+  }
+  try {
+    return JSON.stringify(item).slice(0, 200);
+  } catch {
+    // @ignore-catch — 仅用于记忆摘要降级展示
+    return "";
+  }
+}
+
 function summarizeAttachmentPayload(payload: Record<string, unknown>): string {
   for (const key of ["path", "filePath", "url", "name", "title"]) {
     const value = payload[key];
@@ -160,6 +186,13 @@ export default function SessionOrganizationPanel({
   const [attachmentOwners, setAttachmentOwners] = useState<
     Record<string, string[]>
   >({});
+  const [memoryQuery, setMemoryQuery] = useState("");
+  const [memoryItems, setMemoryItems] = useState<SessionMemoryItem[] | null>(
+    null,
+  );
+  const [memoryLoading, setMemoryLoading] = useState(false);
+  const [memoryError, setMemoryError] = useState<string | null>(null);
+  const memorySeqRef = useRef(0);
   const [revertBusyTurn, setRevertBusyTurn] = useState<number | null>(null);
   const [revertError, setRevertError] = useState<string | null>(null);
   const [exportingTelemetry, setExportingTelemetry] = useState(false);
@@ -283,6 +316,37 @@ export default function SessionOrganizationPanel({
       setAttachmentFormPayload("{}");
     }
     setAttachmentFormOpen(true);
+  };
+
+  const handleLoadMemory = async () => {
+    const seq = ++memorySeqRef.current;
+    const q = memoryQuery.trim();
+    setMemoryLoading(true);
+    setMemoryError(null);
+    try {
+      const result = await sessionService.getMemory(
+        sessionId,
+        q || undefined,
+        q ? 5 : undefined,
+      );
+      if (seq !== memorySeqRef.current) return;
+      if (!result) {
+        setMemoryError("加载会话记忆失败");
+        setMemoryItems([]);
+        return;
+      }
+      setMemoryItems((result.items ?? []) as SessionMemoryItem[]);
+    } catch (err) {
+      if (seq !== memorySeqRef.current) return;
+      setMemoryError("加载会话记忆失败");
+      handleClientError(
+        err,
+        { module: "ui:session-organization", action: "loadMemory" },
+        "warn",
+      );
+    } finally {
+      if (seq === memorySeqRef.current) setMemoryLoading(false);
+    }
   };
 
   const handleSaveAttachment = async () => {
@@ -762,6 +826,75 @@ export default function SessionOrganizationPanel({
           </div>
         ) : (
           <div className="text-gray-400">加载中…</div>
+        )}
+      </div>
+
+      <div>
+        <div className="font-medium text-gray-700 dark:text-gray-300 mb-1">
+          会话记忆
+        </div>
+        <div className="flex gap-1">
+          <input
+            value={memoryQuery}
+            onChange={(e) => setMemoryQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") void handleLoadMemory();
+            }}
+            placeholder="搜索会话记忆（留空加载全部）"
+            className="flex-1 min-w-0 px-2 py-1 rounded border border-gray-200 dark:border-gray-600 bg-transparent text-gray-700 dark:text-gray-200"
+            data-testid="memory-query-input"
+          />
+          <button
+            type="button"
+            disabled={memoryLoading}
+            onClick={() => void handleLoadMemory()}
+            className="px-2 py-1 rounded bg-gray-100 dark:bg-gray-700 disabled:opacity-40"
+            data-testid="memory-load-button"
+          >
+            {memoryLoading
+              ? "加载中"
+              : memoryQuery.trim()
+                ? "搜索记忆"
+                : "加载记忆"}
+          </button>
+        </div>
+        {memoryError && (
+          <div className="mt-1 text-[10px] text-red-500">{memoryError}</div>
+        )}
+        {memoryItems === null ? (
+          <div className="mt-1 text-gray-400">
+            点击“加载记忆”查看当前会话记忆
+          </div>
+        ) : memoryItems.length === 0 ? (
+          <div className="mt-1 text-gray-400">暂无匹配的记忆条目</div>
+        ) : (
+          <div className="mt-1 space-y-1 max-h-40 overflow-auto">
+            {memoryItems.slice(0, 20).map((item, index) => {
+              const label = item.type || item.category || "memory";
+              const ts =
+                typeof item.timestamp === "number"
+                  ? item.timestamp
+                  : typeof item.createdAt === "number"
+                    ? item.createdAt
+                    : undefined;
+              return (
+                <div
+                  key={item.id || `${index}-${label}`}
+                  className="p-1.5 rounded bg-gray-50 dark:bg-gray-700/40 text-[10px] text-gray-600 dark:text-gray-300"
+                >
+                  <div className="text-gray-400">
+                    {label}
+                    {ts !== undefined
+                      ? ` · ${new Date(ts).toLocaleString()}`
+                      : ""}
+                  </div>
+                  <div className="break-words">
+                    {summarizeMemoryItem(item)}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         )}
       </div>
 

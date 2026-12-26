@@ -923,6 +923,55 @@ export const sessionService = {
     );
   },
 
+  /** 2026-12-26（Phase 35）：会话回收站列表 */
+  listTrashSessions: (): Promise<{
+    items: Array<{
+      trashId: string;
+      sessionId: string;
+      deletedAt: number;
+      title?: string;
+      messageCount?: number;
+    }>;
+  }> => {
+    return getOTelTracing().asyncWrap("services:session:listTrash", async () => {
+      const res = await apiHttp.get<{
+        items: Array<{
+          trashId: string;
+          sessionId: string;
+          deletedAt: number;
+          title?: string;
+          messageCount?: number;
+        }>;
+      }>(ENDPOINTS.session.trash);
+      if (!res.ok || !res.data) {
+        throw new Error(
+          res.error?.message || i18n.t("chat.sessionTrashListFailed"),
+        );
+      }
+      return res.data;
+    });
+  },
+
+  /** 2026-12-26（Phase 35）：从回收站恢复会话 */
+  restoreTrashSession: (
+    sessionId: string,
+  ): Promise<{ ok: boolean; sessionId: string }> => {
+    return getOTelTracing().asyncWrap(
+      "services:session:restoreTrash",
+      async () => {
+        const res = await apiHttp.post<{ ok: boolean; sessionId: string }>(
+          ENDPOINTS.session.restoreFromTrash(sessionId),
+        );
+        if (!res.ok || !res.data) {
+          throw new Error(
+            res.error?.message || i18n.t("chat.sessionTrashRestoreFailed"),
+          );
+        }
+        return res.data;
+      },
+    );
+  },
+
   /** 2026-12-25：turn 级就地回退（append-only 区间替换，旧事件保留） */
   revertSessionToTurn: (
     sessionId: string,

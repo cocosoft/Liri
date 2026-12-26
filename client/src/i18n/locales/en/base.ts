@@ -820,6 +820,8 @@ const enBase = {
     recoveryDecisionFailed: "Failed to set recovery decision",
     occurrenceSearchFailed: "Failed to search session occurrences",
     recoverStaleFailed: "Failed to recover stale session",
+    sessionTrashListFailed: "Failed to load session trash",
+    sessionTrashRestoreFailed: "Failed to restore session from trash",
     revertTurnFailed: "Failed to revert session turn",
     updateSectionFailed: "Failed to update session section",
     allEventsSearchStreamFailed: "Cross-session event search stream failed",

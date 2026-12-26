@@ -46,6 +46,7 @@ import { useSidebarCollapse } from "./useSidebarCollapse";
 import SessionDetailModal from "./SessionDetailModal";
 import RecoveryCandidatesPanel from "./RecoveryCandidatesPanel";
 import ExternalImportModal from "./ExternalImportModal";
+import SessionTrashModal from "./SessionTrashModal";
 import type { SessionHistorySidebarProps } from "./sessionHistorySidebarModel";
 import SessionHistoryConfirmDialogs from "./SessionHistoryConfirmDialogs";
 import {
@@ -194,6 +195,7 @@ function SessionHistorySidebar({
   const [batchSectionInput, setBatchSectionInput] = useState("");
   /** 2026-12-26：外部 Agent 会话导入模态框 */
   const [showImportModal, setShowImportModal] = useState(false);
+  const [showTrashModal, setShowTrashModal] = useState(false);
   /** #23：空会话（0 条消息）默认折叠，按需展开 */
   const [showEmptySessions, setShowEmptySessions] = useState(false);
 
@@ -1488,6 +1490,28 @@ function SessionHistorySidebar({
             </svg>
           </button>
           <button
+            type="button"
+            onClick={() => setShowTrashModal(true)}
+            className="p-1 text-gray-400 hover:text-blue-500 hover:bg-gray-200 dark:hover:bg-gray-600 rounded-lg transition-colors"
+            title="会话回收站"
+            aria-label="会话回收站"
+            data-testid="session-trash-toggle"
+          >
+            <svg
+              className="w-4 h-4"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M4 7h16M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2m-8 0l1 13h8l1-13M10 11v6m4-6v6"
+              />
+            </svg>
+          </button>
+          <button
             onClick={toggleSidebar}
             className="p-1 text-gray-400 hover:text-blue-500 hover:bg-gray-200 dark:hover:bg-gray-600 rounded-lg transition-colors"
             title={t("chat.collapseSidebar")}
@@ -2029,6 +2053,10 @@ function SessionHistorySidebar({
         />
       )}
       {/* 2026-12-26：外部 Agent 会话导入 */}
+      <SessionTrashModal
+        open={showTrashModal}
+        onClose={() => setShowTrashModal(false)}
+      />
       <ExternalImportModal
         open={showImportModal}
         onClose={() => setShowImportModal(false)}

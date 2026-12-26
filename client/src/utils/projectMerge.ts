@@ -17,6 +17,7 @@ export interface WorkspaceCreateInput {
   workspaceType: "project";
   pinned?: boolean;
   sortOrder?: number;
+  remoteUpdatedAt?: string;
 }
 
 /** 后端列表中尚未进入本地 worktrees 的项目 */
@@ -42,6 +43,7 @@ export function toWorkspaceCreateInput(
     ...(typeof project.sortOrder === "number"
       ? { sortOrder: project.sortOrder }
       : {}),
+    ...(project.updatedAt ? { remoteUpdatedAt: project.updatedAt } : {}),
   };
 }
 
@@ -99,6 +101,7 @@ export function projectToWorkspace(project: ProjectListItem): Workspace {
     ...(typeof project.sortOrder === "number"
       ? { sortOrder: project.sortOrder }
       : {}),
+    ...(project.updatedAt ? { remoteUpdatedAt: project.updatedAt } : {}),
     workspaceSource: "user",
     workspaceType: "project",
     modelConfig: { modelId: "", providerId: "" },
@@ -137,6 +140,7 @@ export function reconcileProjectCatalog(
       ...(typeof project.sortOrder === "number"
         ? { sortOrder: project.sortOrder }
         : {}),
+      ...(project.updatedAt ? { remoteUpdatedAt: project.updatedAt } : {}),
     };
   });
 }

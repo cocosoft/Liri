@@ -112,6 +112,8 @@ export interface WorkspaceSlice {
     pinned?: boolean;
     /** Phase 4.1：后端持久化的排序权重 */
     sortOrder?: number;
+    /** Phase 0.5：后端 updatedAt 乐观并发基线 */
+    remoteUpdatedAt?: string;
   }) => string;
   /** @deprecated 使用 enterModule() 替代模块级操作。此方法仅保留工作空间级联动（gitStore/knowledge）。 */
   switchWorkspace: (id: string) => Promise<void>;
@@ -205,6 +207,9 @@ export const createWorkspaceSlice: StateCreator<
       ...(config.sortOrder !== undefined
         ? { sortOrder: config.sortOrder }
         : {}),
+      ...(config.remoteUpdatedAt
+        ? { remoteUpdatedAt: config.remoteUpdatedAt }
+        : {}),
       modelConfig: { modelId: "", providerId: "" },
       agentId: "",
       knowledgeBaseIds: [],
@@ -252,7 +257,22 @@ export const createWorkspaceSlice: StateCreator<
       },
     }));
     try {
-      await renameProject(id, name);
+      const updatedAt = prev.remoteUpdatedAt
+        ? await renameProject(id, name, prev.remoteUpdatedAt)
+        : await renameProject(id, name);
+      if (updatedAt) {
+        set((state) => {
+          const wt = state.worktrees[id];
+          return wt
+            ? {
+                worktrees: {
+                  ...state.worktrees,
+                  [id]: { ...wt, remoteUpdatedAt: updatedAt },
+                },
+              }
+            : state;
+        });
+      }
       logger.info("项目已重命名（已持久化）", { workspaceId: id, name });
     } catch (e) {
       logger.warn("项目重命名持久化失败，已回滚", {
@@ -275,7 +295,22 @@ export const createWorkspaceSlice: StateCreator<
       },
     }));
     try {
-      await updateProjectStatus(id, "completed");
+      const updatedAt = prev.remoteUpdatedAt
+        ? await updateProjectStatus(id, "completed", prev.remoteUpdatedAt)
+        : await updateProjectStatus(id, "completed");
+      if (updatedAt) {
+        set((state) => {
+          const wt = state.worktrees[id];
+          return wt
+            ? {
+                worktrees: {
+                  ...state.worktrees,
+                  [id]: { ...wt, remoteUpdatedAt: updatedAt },
+                },
+              }
+            : state;
+        });
+      }
       logger.info("项目已标记完成（已持久化）", { workspaceId: id });
     } catch (e) {
       logger.warn("项目完成状态持久化失败，已回滚", {
@@ -298,7 +333,22 @@ export const createWorkspaceSlice: StateCreator<
       },
     }));
     try {
-      await updateProjectStatus(id, "active");
+      const updatedAt = prev.remoteUpdatedAt
+        ? await updateProjectStatus(id, "active", prev.remoteUpdatedAt)
+        : await updateProjectStatus(id, "active");
+      if (updatedAt) {
+        set((state) => {
+          const wt = state.worktrees[id];
+          return wt
+            ? {
+                worktrees: {
+                  ...state.worktrees,
+                  [id]: { ...wt, remoteUpdatedAt: updatedAt },
+                },
+              }
+            : state;
+        });
+      }
       logger.info("项目已取消完成（已持久化）", { workspaceId: id });
     } catch (e) {
       logger.warn("项目完成状态持久化失败，已回滚", {
@@ -325,7 +375,26 @@ export const createWorkspaceSlice: StateCreator<
       },
     }));
     try {
-      await updateProjectStatus(id, WORKSPACE_STATUS_ARCHIVED);
+      const updatedAt = prev.remoteUpdatedAt
+        ? await updateProjectStatus(
+            id,
+            WORKSPACE_STATUS_ARCHIVED,
+            prev.remoteUpdatedAt,
+          )
+        : await updateProjectStatus(id, WORKSPACE_STATUS_ARCHIVED);
+      if (updatedAt) {
+        set((state) => {
+          const wt = state.worktrees[id];
+          return wt
+            ? {
+                worktrees: {
+                  ...state.worktrees,
+                  [id]: { ...wt, remoteUpdatedAt: updatedAt },
+                },
+              }
+            : state;
+        });
+      }
       logger.info("项目已归档（已持久化）", { workspaceId: id });
     } catch (e) {
       logger.warn("项目归档持久化失败，已回滚", {
@@ -352,7 +421,26 @@ export const createWorkspaceSlice: StateCreator<
       },
     }));
     try {
-      await updateProjectStatus(id, WORKSPACE_STATUS_ACTIVE);
+      const updatedAt = prev.remoteUpdatedAt
+        ? await updateProjectStatus(
+            id,
+            WORKSPACE_STATUS_ACTIVE,
+            prev.remoteUpdatedAt,
+          )
+        : await updateProjectStatus(id, WORKSPACE_STATUS_ACTIVE);
+      if (updatedAt) {
+        set((state) => {
+          const wt = state.worktrees[id];
+          return wt
+            ? {
+                worktrees: {
+                  ...state.worktrees,
+                  [id]: { ...wt, remoteUpdatedAt: updatedAt },
+                },
+              }
+            : state;
+        });
+      }
       logger.info("项目已恢复（已持久化）", { workspaceId: id });
     } catch (e) {
       logger.warn("项目恢复持久化失败，已回滚", {
@@ -368,23 +456,47 @@ export const createWorkspaceSlice: StateCreator<
   reorderWorkspaces: async (orderedIds) => {
     if (orderedIds.length === 0) return;
     const prev = new Map<string, number | undefined>();
+    const remotePrev = new Map<string, string | undefined>();
     set((state) => {
       const next = { ...state.worktrees };
       orderedIds.forEach((id, index) => {
         const wt = next[id];
         if (!wt) return;
         prev.set(id, wt.sortOrder);
+        remotePrev.set(id, wt.remoteUpdatedAt);
         next[id] = { ...wt, sortOrder: index };
       });
       return { worktrees: next };
     });
     try {
-      await Promise.all(
-        orderedIds.map((id, index) => {
-          if (!prev.has(id)) return Promise.resolve();
-          return updateProjectSortOrder(id, index);
+      const results = await Promise.all(
+        orderedIds.map(async (id, index) => {
+          if (!prev.has(id)) return { id, updatedAt: undefined };
+          const expected = remotePrev.get(id);
+          const updatedAt = expected
+            ? await updateProjectSortOrder(id, index, expected)
+            : await updateProjectSortOrder(id, index);
+          return { id, updatedAt };
         }),
       );
+      const nextRemote = new Map(
+        results
+          .filter(
+            (r): r is { id: string; updatedAt: string } =>
+              typeof r.updatedAt === "string" && r.updatedAt.length > 0,
+          )
+          .map((r) => [r.id, r.updatedAt]),
+      );
+      if (nextRemote.size > 0) {
+        set((state) => {
+          const next = { ...state.worktrees };
+          for (const [id, remoteUpdatedAt] of nextRemote) {
+            const wt = next[id];
+            if (wt) next[id] = { ...wt, remoteUpdatedAt };
+          }
+          return { worktrees: next };
+        });
+      }
     } catch (e) {
       logger.warn("项目手动排序持久化失败，已回滚", { error: String(e) });
       set((state) => {
@@ -418,7 +530,22 @@ export const createWorkspaceSlice: StateCreator<
       name: prev.name,
     });
     try {
-      await updateProjectPin(id, nextPinned);
+      const updatedAt = prev.remoteUpdatedAt
+        ? await updateProjectPin(id, nextPinned, prev.remoteUpdatedAt)
+        : await updateProjectPin(id, nextPinned);
+      if (updatedAt) {
+        set((state) => {
+          const wt = state.worktrees[id];
+          return wt
+            ? {
+                worktrees: {
+                  ...state.worktrees,
+                  [id]: { ...wt, remoteUpdatedAt: updatedAt },
+                },
+              }
+            : state;
+        });
+      }
     } catch (e) {
       logger.warn("项目置顶持久化失败，已回滚", {
         workspaceId: id,

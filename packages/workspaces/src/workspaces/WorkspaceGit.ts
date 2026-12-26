@@ -34,6 +34,7 @@ import {
   handleError,
 } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
+import { createWorkspaceSnapshot } from './apply/WorkspaceSnapshot';
 import type { WorktreeInfo } from './types';
 
 const logger = getLogger('workspaces:git');
@@ -146,25 +147,59 @@ export class WorkspaceGit {
    * 移除指定会话的 worktree
    * @param sessionId 会话 ID
    */
-  async removeWorktree(sessionId: string): Promise<void> {
+  async removeWorktree(
+    sessionId: string,
+    options?: { snapshot?: boolean }
+  ): Promise<void> {
     const worktreeInfo = this.worktrees.get(sessionId);
     if (!worktreeInfo) {
       return;
     }
 
     try {
-      // Phase 1.1（安全止血）：有未提交/未跟踪改动时保留工作树（不 force、不 rmSync），
-      // 等待后续受管清理/快照流程处理；避免静默丢弃隔离区成果。
+      // Phase 1.1/1.5：有未提交/未跟踪改动时默认保留工作树；显式 snapshot=true 时
+      // 先创建快照 commit（落在工作树分支，可恢复成果）再走非 force 移除。
       const status = await runGit(
         ['status', '--porcelain'],
         worktreeInfo.worktreePath
       );
       if (status.stdout.trim().length > 0) {
-        logger.warn('工作树存在未提交改动，保留工作树', {
-          sessionId,
-          worktreePath: worktreeInfo.worktreePath,
-        });
-        return;
+        if (!options?.snapshot) {
+          logger.warn('工作树存在未提交改动，保留工作树', {
+            sessionId,
+            worktreePath: worktreeInfo.worktreePath,
+          });
+          return;
+        }
+        try {
+          const snapshot = await createWorkspaceSnapshot(
+            worktreeInfo.worktreePath,
+            `before-remove:${sessionId}`
+          );
+          logger.info('工作树移除前已创建快照', {
+            sessionId,
+            worktreePath: worktreeInfo.worktreePath,
+            hash: snapshot.hash,
+            branch: snapshot.branch,
+          });
+        } catch (snapshotError) {
+          // @ignore-catch — 快照失败则保留工作树，避免数据丢失
+          void handleError(
+            snapshotError instanceof Error
+              ? snapshotError
+              : new Error(String(snapshotError)),
+            {
+              module: 'workspaces:git',
+              action: 'snapshotBeforeRemove',
+              context: { sessionId, worktreePath: worktreeInfo.worktreePath },
+            }
+          );
+          logger.warn('工作树快照失败，保留工作树', {
+            sessionId,
+            worktreePath: worktreeInfo.worktreePath,
+          });
+          return;
+        }
       }
       await runGit(
         ['worktree', 'remove', '--', worktreeInfo.worktreePath],

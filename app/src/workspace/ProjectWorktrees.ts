@@ -37,6 +37,7 @@ export interface ProjectWorktreeEnvironmentSummary {
   setup: boolean;
   cleanup: boolean;
   actions: string[];
+  retainWorktrees: boolean;
   lastRun?: ProjectWorktreeEnvironmentLastRun;
 }
 
@@ -136,6 +137,23 @@ export async function removeProjectWorktree(
   repoPath: string,
   worktreePath: string
 ): Promise<ProjectWorktreeHandoffResult> {
+  try {
+    const { loadWorktreeEnvironment } = await import('@modules/workspaces');
+    if (loadWorktreeEnvironment(repoPath)?.retainWorktrees === true) {
+      return {
+        ok: false,
+        message: '工作树被项目环境配置标记为永久保留，未清理',
+        error: 'retained_by_config',
+      };
+    }
+  } catch {
+    // @ignore-catch — 配置非法时 fail-closed 保留工作树，不执行删除
+    return {
+      ok: false,
+      message: '工作树环境配置非法，已保留工作树',
+      error: 'invalid_environment_config',
+    };
+  }
   const slug = basename(worktreePath);
   const { exitWorktree } = await import('@modules/workspaces');
   const result = await exitWorktree(slug, false, repoPath);
@@ -194,6 +212,7 @@ export async function listProjectWorktrees(
           setup: config.setup !== undefined,
           cleanup: config.cleanup !== undefined,
           actions: Object.keys(config.actions ?? {}),
+          retainWorktrees: config.retainWorktrees === true,
           ...(lastRun
             ? {
                 lastRun: {

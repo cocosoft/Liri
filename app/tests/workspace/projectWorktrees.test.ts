@@ -149,6 +149,27 @@ describe('listProjectWorktrees', () => {
     });
   });
 
+  it('retainWorktrees=true ⇒ 清理被拒绝且保留工作树', async () => {
+    const { repo } = makeRepo();
+    const worktree = join(repo, '..', 'retained');
+    execFileSync('git', ['worktree', 'add', '-b', 'retained', worktree], {
+      cwd: repo,
+      stdio: 'ignore',
+    });
+    mkdirSync(join(repo, '.liri', 'environments'), { recursive: true });
+    writeFileSync(
+      join(repo, '.liri', 'environments', 'worktree.json'),
+      JSON.stringify({ retainWorktrees: true }),
+      'utf-8'
+    );
+    const result = await removeProjectWorktree(repo, worktree);
+    expect(result.ok).toBe(false);
+    expect(result.error).toBe('retained_by_config');
+    expect(existsSync(worktree)).toBe(true);
+    const listed = await listProjectWorktrees(repo);
+    expect(listed.environment?.retainWorktrees).toBe(true);
+  });
+
   it('非 git 目录 ⇒ isGitRepo=false 且空列表', async () => {
     const root = mkdtempSync(join(tmpdir(), 'ws-project-wt-non-'));
     roots.push(root);

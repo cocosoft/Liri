@@ -31,6 +31,7 @@ describe("ProjectWorktreesPanel", () => {
         setup: true,
         cleanup: true,
         actions: ["test"],
+        retainWorktrees: true,
         lastRun: {
           worktreePath: "/repo",
           phase: "setup",
@@ -65,6 +66,7 @@ describe("ProjectWorktreesPanel", () => {
     expect(screen.getByText("projects.worktreeDirty")).toBeTruthy();
     expect(screen.getByText("projects.worktreeEnvConfigured")).toBeTruthy();
     expect(screen.getByText("projects.worktreeEnvLastRun")).toBeTruthy();
+    expect(screen.getByText("projects.worktreeEnvRetain")).toBeTruthy();
     expect(screen.getByText("test")).toBeTruthy();
 
     fireEvent.click(screen.getByText("projects.worktreeHandoff"));

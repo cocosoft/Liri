@@ -25,6 +25,8 @@ export interface WorktreeEnvironmentConfig {
   cleanup?: WorktreeEnvironmentCommand;
   /** 命名动作（按需手动执行；不自动运行） */
   actions?: Record<string, WorktreeEnvironmentCommand>;
+  /** 永久保留标记：true 时拒绝清理任何工作树 */
+  retainWorktrees?: boolean;
   /** 单个脚本超时（毫秒），默认 300000 */
   timeoutMs?: number;
 }
@@ -130,6 +132,13 @@ export function loadWorktreeEnvironment(
       if (command !== undefined) actions[key] = command;
     }
   }
+  let retainWorktrees: boolean | undefined;
+  if (parsed.retainWorktrees !== undefined) {
+    if (typeof parsed.retainWorktrees !== 'boolean') {
+      throw new Error('retainWorktrees 必须是布尔值');
+    }
+    retainWorktrees = parsed.retainWorktrees;
+  }
   let timeoutMs: number | undefined;
   if (parsed.timeoutMs !== undefined) {
     if (
@@ -145,6 +154,7 @@ export function loadWorktreeEnvironment(
     ...(setup !== undefined ? { setup } : {}),
     ...(cleanup !== undefined ? { cleanup } : {}),
     ...(actions !== undefined ? { actions } : {}),
+    ...(retainWorktrees !== undefined ? { retainWorktrees } : {}),
     ...(timeoutMs !== undefined ? { timeoutMs } : {}),
   };
 }

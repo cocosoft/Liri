@@ -147,6 +147,18 @@ export default function SessionOrganizationPanel({
   const [attachmentBusyKey, setAttachmentBusyKey] = useState<string | null>(
     null,
   );
+  const [attachmentFormOpen, setAttachmentFormOpen] = useState(false);
+  const [attachmentFormType, setAttachmentFormType] = useState("");
+  const [attachmentFormKey, setAttachmentFormKey] = useState("");
+  const [attachmentFormPayload, setAttachmentFormPayload] = useState("{}");
+  const [attachmentFormError, setAttachmentFormError] = useState<string | null>(
+    null,
+  );
+  const [attachmentSaving, setAttachmentSaving] = useState(false);
+  const [attachmentError, setAttachmentError] = useState<string | null>(null);
+  const [attachmentOwners, setAttachmentOwners] = useState<
+    Record<string, string[]>
+  >({});
   const [revertBusyTurn, setRevertBusyTurn] = useState<number | null>(null);
   const [revertError, setRevertError] = useState<string | null>(null);
   const [exportingTelemetry, setExportingTelemetry] = useState(false);
@@ -254,6 +266,104 @@ export default function SessionOrganizationPanel({
       );
     } finally {
       setRevertBusyTurn(null);
+    }
+  };
+
+  const openAttachmentForm = (item?: SessionAttachmentItem) => {
+    setAttachmentFormError(null);
+    setAttachmentError(null);
+    if (item) {
+      setAttachmentFormType(item.type);
+      setAttachmentFormKey(item.identityKey);
+      setAttachmentFormPayload(JSON.stringify(item.payload ?? {}, null, 2));
+    } else {
+      setAttachmentFormType("");
+      setAttachmentFormKey("");
+      setAttachmentFormPayload("{}");
+    }
+    setAttachmentFormOpen(true);
+  };
+
+  const handleSaveAttachment = async () => {
+    const type = attachmentFormType.trim();
+    const identityKey = attachmentFormKey.trim();
+    if (!type || !identityKey) {
+      setAttachmentFormError("请填写附件类型与 identityKey");
+      return;
+    }
+    let payload: Record<string, unknown>;
+    try {
+      const parsed: unknown = JSON.parse(attachmentFormPayload || "{}");
+      if (
+        parsed === null ||
+        typeof parsed !== "object" ||
+        Array.isArray(parsed)
+      ) {
+        setAttachmentFormError("payload 必须是 JSON 对象");
+        return;
+      }
+      payload = parsed as Record<string, unknown>;
+    } catch {
+      setAttachmentFormError("payload 不是合法 JSON");
+      return;
+    }
+    setAttachmentSaving(true);
+    setAttachmentFormError(null);
+    setAttachmentError(null);
+    try {
+      const result = await sessionService.upsertSessionAttachment(sessionId, {
+        type,
+        identityKey,
+        payload,
+      });
+      setAttachments((prev) => {
+        const list = prev ?? [];
+        const index = list.findIndex(
+          (att) => att.type === type && att.identityKey === identityKey,
+        );
+        if (index >= 0) {
+          const next = [...list];
+          next[index] = result.attachment;
+          return next;
+        }
+        return [...list, result.attachment];
+      });
+      setAttachmentFormOpen(false);
+      setAttachmentFormError(null);
+    } catch (err) {
+      setAttachmentFormError("保存附件失败");
+      handleClientError(
+        err,
+        { module: "ui:session-organization", action: "upsertAttachment" },
+        "warn",
+      );
+    } finally {
+      setAttachmentSaving(false);
+    }
+  };
+
+  const handleFindAttachmentOwners = async (item: SessionAttachmentItem) => {
+    const key = `${item.type}:${item.identityKey}`;
+    setAttachmentBusyKey(key);
+    setAttachmentError(null);
+    try {
+      const result = await sessionService.findSessionAttachmentOwners(
+        item.type,
+        item.identityKey,
+      );
+      setAttachmentOwners((prev) => ({
+        ...prev,
+        [key]: result.sessionIds ?? [],
+      }));
+    } catch (err) {
+      setAttachmentError("查询附件所属会话失败");
+      handleClientError(
+        err,
+        { module: "ui:session-organization", action: "findAttachmentOwners" },
+        "warn",
+      );
+    } finally {
+      setAttachmentBusyKey(null);
     }
   };
 
@@ -654,9 +764,76 @@ export default function SessionOrganizationPanel({
       </div>
 
       <div>
-        <div className="font-medium text-gray-700 dark:text-gray-300 mb-1">
-          线程附件
+        <div className="flex items-center justify-between mb-1">
+          <span className="font-medium text-gray-700 dark:text-gray-300">
+            线程附件
+          </span>
+          <button
+            type="button"
+            disabled={isSideChat}
+            onClick={() => openAttachmentForm()}
+            className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-[10px] disabled:opacity-40"
+            data-testid="add-attachment-button"
+          >
+            {attachmentFormOpen ? "取消编辑" : "添加/更新"}
+          </button>
         </div>
+        {attachmentFormOpen && !isSideChat && (
+          <div className="mb-2 p-2 rounded border border-gray-100 dark:border-gray-700 space-y-1">
+            <input
+              value={attachmentFormType}
+              onChange={(e) => setAttachmentFormType(e.target.value)}
+              placeholder="类型（如 component）"
+              className="w-full px-2 py-1 rounded border border-gray-200 dark:border-gray-600 bg-transparent text-gray-700 dark:text-gray-200"
+              data-testid="attachment-form-type"
+            />
+            <input
+              value={attachmentFormKey}
+              onChange={(e) => setAttachmentFormKey(e.target.value)}
+              placeholder="identityKey"
+              className="w-full px-2 py-1 rounded border border-gray-200 dark:border-gray-600 bg-transparent text-gray-700 dark:text-gray-200"
+              data-testid="attachment-form-key"
+            />
+            <textarea
+              value={attachmentFormPayload}
+              onChange={(e) => setAttachmentFormPayload(e.target.value)}
+              rows={3}
+              placeholder="payload JSON 对象"
+              className="w-full px-2 py-1 rounded border border-gray-200 dark:border-gray-600 bg-transparent text-gray-700 dark:text-gray-200 font-mono"
+              data-testid="attachment-form-payload"
+            />
+            {attachmentFormError && (
+              <div className="text-[10px] text-red-500">
+                {attachmentFormError}
+              </div>
+            )}
+            <div className="flex gap-1">
+              <button
+                type="button"
+                disabled={attachmentSaving}
+                onClick={() => void handleSaveAttachment()}
+                className="px-2 py-0.5 rounded bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-300 disabled:opacity-40"
+                data-testid="attachment-form-save"
+              >
+                {attachmentSaving ? "保存中…" : "保存附件"}
+              </button>
+              <button
+                type="button"
+                disabled={attachmentSaving}
+                onClick={() => {
+                  setAttachmentFormOpen(false);
+                  setAttachmentFormError(null);
+                }}
+                className="px-2 py-0.5 rounded bg-gray-100 dark:bg-gray-700"
+              >
+                取消
+              </button>
+            </div>
+          </div>
+        )}
+        {attachmentError && (
+          <div className="mb-1 text-[10px] text-red-500">{attachmentError}</div>
+        )}
         {attachments === null ? (
           <div className="text-gray-400">加载中…</div>
         ) : attachments.length === 0 ? (
@@ -666,33 +843,65 @@ export default function SessionOrganizationPanel({
             {attachments.map((item) => {
               const key = `${item.type}:${item.identityKey}`;
               const summary = summarizeAttachmentPayload(item.payload);
+              const owners = attachmentOwners[key];
               return (
                 <div
                   key={key}
-                  className="flex items-center justify-between gap-2 text-gray-500 dark:text-gray-400"
+                  className="text-gray-500 dark:text-gray-400"
                 >
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate">
-                      <span className="font-mono text-[10px] text-gray-400">
-                        {item.type}
-                      </span>{" "}
-                      {item.identityKey}
-                    </div>
-                    {summary && (
-                      <div className="truncate text-[10px] text-gray-400">
-                        {summary}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate">
+                        <span className="font-mono text-[10px] text-gray-400">
+                          {item.type}
+                        </span>{" "}
+                        {item.identityKey}
                       </div>
-                    )}
+                      {summary && (
+                        <div className="truncate text-[10px] text-gray-400">
+                          {summary}
+                        </div>
+                      )}
+                      {owners && (
+                        <div
+                          className="truncate text-[10px] text-gray-400"
+                          data-testid={`attachment-owners-${item.type}-${item.identityKey}`}
+                        >
+                          所属会话：
+                          {owners.length > 0 ? owners.join(", ") : "无"}
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1 flex-shrink-0">
+                      <button
+                        type="button"
+                        disabled={isSideChat || attachmentBusyKey === key}
+                        onClick={() => openAttachmentForm(item)}
+                        className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 disabled:opacity-40"
+                        data-testid={`edit-attachment-${item.type}-${item.identityKey}`}
+                      >
+                        编辑
+                      </button>
+                      <button
+                        type="button"
+                        disabled={attachmentBusyKey === key}
+                        onClick={() => void handleFindAttachmentOwners(item)}
+                        className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 disabled:opacity-40"
+                        data-testid={`owners-attachment-${item.type}-${item.identityKey}`}
+                      >
+                        {attachmentBusyKey === key ? "查询中" : "所属会话"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isSideChat || attachmentBusyKey === key}
+                        onClick={() => void handleRemoveAttachment(item)}
+                        className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-red-500 disabled:opacity-40"
+                        data-testid={`remove-attachment-${item.type}-${item.identityKey}`}
+                      >
+                        {attachmentBusyKey === key ? "移除中" : "移除"}
+                      </button>
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    disabled={isSideChat || attachmentBusyKey === key}
-                    onClick={() => void handleRemoveAttachment(item)}
-                    className="flex-shrink-0 px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-red-500 disabled:opacity-40"
-                    data-testid={`remove-attachment-${item.type}-${item.identityKey}`}
-                  >
-                    {attachmentBusyKey === key ? "移除中" : "移除"}
-                  </button>
                 </div>
               );
             })}

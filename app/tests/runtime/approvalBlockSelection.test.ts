@@ -11,6 +11,7 @@ import {
   APPROVAL_BLOCK_LOOKBACK_MS,
   APPROVAL_BLOCK_MAX_RESOLVED,
   collectPresentPendingInboxIds,
+  messagesHaveApprovalSurface,
   mergeApprovalBlocks,
   refreshPresentApprovalBlocks,
   resolveApprovalHostIndex,
@@ -300,5 +301,31 @@ describe('collectPresentPendingInboxIds（陈旧 pending 卡识别）', () => {
       },
     ]);
     expect(ids.sort()).toEqual(['a', 'd']);
+  });
+});
+
+describe('messagesHaveApprovalSurface（读时审批查询降载判据）', () => {
+  it('普通消息返回 false；inbox 块/awaiting_approval 标记返回 true', () => {
+    expect(
+      messagesHaveApprovalSurface([
+        { role: 'user', content: 'hi' },
+        { role: 'assistant', content: 'ok', blocks: [{ type: 'text' }] },
+      ])
+    ).toBe(false);
+    expect(
+      messagesHaveApprovalSurface([
+        { role: 'assistant', blocks: [{ type: 'inbox' }] },
+      ])
+    ).toBe(true);
+    expect(
+      messagesHaveApprovalSurface([
+        { role: 'assistant', finishReason: 'awaiting_approval' },
+      ])
+    ).toBe(true);
+    expect(
+      messagesHaveApprovalSurface([
+        { role: 'assistant', metadata: { terminationReason: 'awaiting_approval' } },
+      ])
+    ).toBe(true);
   });
 });

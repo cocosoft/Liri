@@ -31,7 +31,7 @@
  *  ④ 目录不可注入时（未传 `dirs`）才用生产路径，测试一律传临时目录。
  */
 
-import { lstat, readdir, stat, rm, rmdir } from 'fs/promises';
+import { lstat, readFile, readdir, stat, rm, rmdir } from 'fs/promises';
 import { join } from 'path';
 import { getLogger } from '@openliri/infra/monitoring';
 import { MS_PER_DAY, MS_PER_MINUTE } from '@openliri/infra/constants';
@@ -82,6 +82,8 @@ export interface ArtifactRetentionPolicy {
   legacyAutoIngestKeepDays: number;
   /** 2026-12-26（Phase 23）：backups 根目录手动迁移快照保留天数 */
   manualBackupKeepDays: number;
+  /** 2026-12-26（Phase 33）：data/plans 终态计划文件保留天数（保留 pending/running） */
+  planKeepDays: number;
   /**
    * `artifacts/eventloop-blocks/<stamp>/` 保留天数（2026-09-22 新增）。
    *
@@ -119,6 +121,8 @@ export const DEFAULT_ARTIFACT_RETENTION: ArtifactRetentionPolicy = {
   legacyAutoIngestKeepDays: 30,
   // 2026-12-26（Phase 23）：backups 根目录手动迁移快照 30 天保留（排除受管 app 目录）
   manualBackupKeepDays: 30,
+  // 2026-12-26（Phase 33）：终态计划 30 天保留（与 snapshots/transcripts 口径一致）
+  planKeepDays: 30,
   // 探针产物：与 traces 同口径 7 天；单进程最多转储 3 份 ⇒ 30 份足够覆盖多轮取证会话
   eventLoopBlockKeepDays: 7,
   eventLoopBlockMaxCount: 30,
@@ -148,6 +152,8 @@ export interface ArtifactRetentionReport {
   knowledgeLegacyAutoIngest: RetentionStats;
   /** 2026-12-26（Phase 23）：backups 根目录手动迁移快照清理统计 */
   manualBackups: RetentionStats;
+  /** 2026-12-26（Phase 33）：终态计划文件清理统计 */
+  plans: RetentionStats;
   eventLoopBlocks: RetentionStats;
   /** A3：`inbox_items` 终态行回收（`bytesFreed` 恒 0 —— 数据库文件不随行删除收缩） */
   inbox: RetentionStats;
@@ -173,6 +179,8 @@ export interface ArtifactRetentionDirs {
   knowledgeRaw?: string;
   /** 2026-12-26（Phase 23）：backups 根目录（用于手动快照保留，排除 app） */
   backups?: string;
+  /** 2026-12-26（Phase 33）：plans 根目录（终态计划按龄保留） */
+  plans?: string;
   eventLoopBlocks?: string;
 }
 
@@ -507,6 +515,56 @@ async function pruneOldSubdirectories(params: {
   return stats;
 }
 
+const TERMINAL_PLAN_STATUSES = new Set([
+  'completed',
+  'failed',
+  'aborted',
+  'cancelled',
+]);
+
+/**
+ * 2026-12-26（Phase 33）：清理超龄**终态**计划文件；pending/running、缺时间、
+ * 损坏或非 JSON 文件一律保留（fail-safe，不猜测计划状态）。
+ */
+async function pruneTerminalPlanFiles(params: {
+  dir: string;
+  cutoffMs: number;
+}): Promise<RetentionStats> {
+  const stats = emptyStats();
+  for (const entry of await safeReaddir(params.dir)) {
+    if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
+    const full = join(params.dir, entry.name);
+    try {
+      const parsed: unknown = JSON.parse(await readFile(full, 'utf-8'));
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        continue;
+      }
+      const record = parsed as Record<string, unknown>;
+      const status = typeof record.status === 'string' ? record.status : '';
+      if (!TERMINAL_PLAN_STATUSES.has(status)) continue;
+      const rawTime =
+        record.completedAt ?? record.lastHeartbeatAt ?? record.createdAt;
+      const timeMs =
+        typeof rawTime === 'number'
+          ? rawTime
+          : typeof rawTime === 'string'
+            ? Date.parse(rawTime)
+            : NaN;
+      if (!Number.isFinite(timeMs) || timeMs >= params.cutoffMs) continue;
+      const st = await stat(full);
+      await rm(full, { force: true });
+      stats.deleted += 1;
+      stats.bytesFreed += st.size;
+    } catch (err) {
+      logger.warn('制品保留：读取/删除旧计划失败（跳过）', {
+        file: full,
+        error: String(err),
+      });
+    }
+  }
+  return stats;
+}
+
 /**
  * 执行一次制品保留（幂等、可重复调用）。
  *
@@ -650,6 +708,14 @@ export async function runArtifactRetention(
           skip: (name) => name === 'app',
         })
       : emptyStats();
+    // 2026-12-26（Phase 33）：终态计划按龄保留（测试显式传 dirs 未注入则跳过）。
+    const plansDir = params.dirs ? params.dirs.plans : resolveDataSubDir('plans');
+    const plans = plansDir
+      ? await pruneTerminalPlanFiles({
+          dir: plansDir,
+          cutoffMs: now - policy.planKeepDays * MS_PER_DAY,
+        })
+      : emptyStats();
     const eventLoopBlocks = await pruneDirsByAgeAndCount({
       dir: eventLoopBlocksDir,
       cutoffMs: now - policy.eventLoopBlockKeepDays * MS_PER_DAY,
@@ -674,6 +740,7 @@ export async function runArtifactRetention(
       migrations,
       knowledgeLegacyAutoIngest,
       manualBackups,
+      plans,
       eventLoopBlocks,
       inbox,
       elapsedMs: Date.now() - started,
@@ -692,6 +759,7 @@ export async function runArtifactRetention(
       migrations.deleted +
       knowledgeLegacyAutoIngest.deleted +
       manualBackups.deleted +
+      plans.deleted +
       eventLoopBlocks.deleted +
       inbox.deleted;
     // 无删除时保持静默（每 5 分钟一条噪音日志没有价值）；有删除则记录可核对的口径
@@ -713,6 +781,7 @@ export async function runArtifactRetention(
         migrations: withMb(migrations),
         knowledgeLegacyAutoIngest: withMb(knowledgeLegacyAutoIngest),
         manualBackups: withMb(manualBackups),
+        plans: withMb(plans),
         eventLoopBlocks: withMb(eventLoopBlocks),
         inbox,
         policy,

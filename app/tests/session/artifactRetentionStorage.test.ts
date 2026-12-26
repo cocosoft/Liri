@@ -85,6 +85,108 @@ describe('ArtifactRetention：FTS 孤儿分片与旧迁移备份', () => {
     expect(existsSync(store.shardPath('session_gone'))).toBe(false);
   });
 
+  it('Phase 33：仅清理超龄终态计划，保留活跃/近期/损坏计划', async () => {
+    const root = newRoot();
+    const plansDir = join(root, 'plans');
+    mkdirSync(plansDir, { recursive: true });
+    const oldIso = new Date(Date.now() - 45 * DAY).toISOString();
+    const recentIso = new Date(Date.now() - 5 * DAY).toISOString();
+    const writePlan = (name: string, obj: unknown): number => {
+      const content = JSON.stringify(obj);
+      writeFileSync(join(plansDir, name), content);
+      return Buffer.byteLength(content);
+    };
+    const deletedBytes = [
+      writePlan('plan_old_completed.json', {
+        id: 'old_completed',
+        status: 'completed',
+        createdAt: oldIso,
+        completedAt: oldIso,
+      }),
+      writePlan('plan_old_failed.json', {
+        id: 'old_failed',
+        status: 'failed',
+        createdAt: oldIso,
+        lastHeartbeatAt: oldIso,
+      }),
+      writePlan('plan_old_aborted.json', {
+        id: 'old_aborted',
+        status: 'aborted',
+        createdAt: oldIso,
+      }),
+      writePlan('plan_old_cancelled.json', {
+        id: 'old_cancelled',
+        status: 'cancelled',
+        createdAt: oldIso,
+      }),
+    ].reduce((a, b) => a + b, 0);
+    writePlan('plan_recent_completed.json', {
+      id: 'recent_completed',
+      status: 'completed',
+      createdAt: recentIso,
+      completedAt: recentIso,
+    });
+    writePlan('plan_old_pending.json', {
+      id: 'old_pending',
+      status: 'pending',
+      createdAt: oldIso,
+    });
+    writePlan('plan_old_running.json', {
+      id: 'old_running',
+      status: 'running',
+      createdAt: oldIso,
+      lastHeartbeatAt: oldIso,
+    });
+    writeFileSync(join(plansDir, 'plan_corrupt.json'), '{not-json');
+    const dirsBundle = {
+      traces: join(root, 'traces'),
+      checkpoints: join(root, 'checkpoints'),
+      snapshots: join(root, 'snapshots'),
+      otelTraces: join(root, 'otel-traces'),
+      logs: join(root, 'logs'),
+      transcripts: join(root, 'transcripts'),
+      toolResults: join(root, 'tool-results'),
+      runLogs: join(root, 'run-logs'),
+      eventLoopBlocks: join(root, 'eventloop-blocks'),
+      plans: plansDir,
+    };
+    for (const dir of [
+      dirsBundle.traces,
+      dirsBundle.checkpoints,
+      dirsBundle.snapshots,
+      dirsBundle.otelTraces,
+      dirsBundle.logs,
+      dirsBundle.transcripts,
+      dirsBundle.toolResults,
+      dirsBundle.runLogs,
+      dirsBundle.eventLoopBlocks,
+    ]) {
+      mkdirSync(dir, { recursive: true });
+    }
+    const report = await runArtifactRetention({
+      dirs: dirsBundle,
+      policy: { planKeepDays: 30 },
+    });
+    expect(report.plans.deleted).toBe(4);
+    expect(report.plans.bytesFreed).toBe(deletedBytes);
+    for (const gone of [
+      'plan_old_completed.json',
+      'plan_old_failed.json',
+      'plan_old_aborted.json',
+      'plan_old_cancelled.json',
+    ]) {
+      expect(existsSync(join(plansDir, gone))).toBe(false);
+    }
+    for (const kept of [
+      'plan_recent_completed.json',
+      'plan_old_pending.json',
+      'plan_old_running.json',
+      'plan_corrupt.json',
+    ]) {
+      expect(existsSync(join(plansDir, kept))).toBe(true);
+    }
+  });
+
   it('仅清理 backups 根目录手动快照超龄目录，永不触碰受管 app', async () => {
     const root = newRoot();
     const backupsDir = join(root, 'backups');

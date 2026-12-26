@@ -59,6 +59,46 @@
       "plan": "预存超限（并行会话合入后超过 2000 行，非本批 office 改动触及）；由会话域拆分职责后移除本例外",
       "expiresAt": "2026-12-31",
       "owner": "@arch-lead"
+    },
+    {
+      "id": "FSZ-007",
+      "ruleId": "R04-001",
+      "file": "client/src/i18n/locales/zh/workspace.ts",
+      "lines": 2026,
+      "targetLines": 2000,
+      "plan": "预存 1970 行，视觉/语音文案合入后 2026 行；后续将视觉/语音键拆到独立分片后移除本例外",
+      "expiresAt": "2026-12-31",
+      "owner": "@arch-lead"
+    },
+    {
+      "id": "FSZ-008",
+      "ruleId": "R04-001",
+      "file": "client/src/services/sessionService.ts",
+      "lines": 2269,
+      "targetLines": 2000,
+      "plan": "预存超限（并行会话合入后超过 2000 行，非本批改动触及）；由会话域拆分职责后移除本例外",
+      "expiresAt": "2026-12-31",
+      "owner": "@arch-lead"
+    },
+    {
+      "id": "FSZ-009",
+      "ruleId": "R04-001",
+      "file": "client/src/components/ChatArea/ChatMessage.tsx",
+      "lines": 2046,
+      "targetLines": 2000,
+      "plan": "预存超限（并行会话合入后超过 2000 行，非本批改动触及）；由聊天域拆分组件后移除本例外",
+      "expiresAt": "2026-12-31",
+      "owner": "@arch-lead"
+    },
+    {
+      "id": "FSZ-010",
+      "ruleId": "R04-001",
+      "file": "client/src/components/ChatArea/SessionHistorySidebar.tsx",
+      "lines": 2003,
+      "targetLines": 2000,
+      "plan": "预存超限（并行会话合入后超过 2000 行，非本批改动触及）；由会话历史域拆分组件后移除本例外",
+      "expiresAt": "2026-12-31",
+      "owner": "@arch-lead"
     }
   ],
   "barrelExceptions": [],

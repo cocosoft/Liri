@@ -49,9 +49,144 @@ export interface BackgroundTaskEvent {
 
 const TASK_LOG_DIR = 'background';
 const TASK_LOG_FILE = 'tasks.jsonl';
+/** 2026-12-26（Phase 27）：单文件轮转阈值与归档保留上限 */
+const TASK_LOG_ROTATE_BYTES = 8 * 1024 * 1024;
+const TASK_LOG_ARCHIVE_MAX_FILES = 5;
+const TASK_LOG_ARCHIVE_MAX_TOTAL_BYTES = 64 * 1024 * 1024;
+const TASK_LOG_ARCHIVE_KEEP_DAYS = 30;
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+function resolveTaskLogRotateBytes(): number {
+  const raw = process.env['LIRI_BACKGROUND_TASK_LOG_MB'];
+  const parsed = raw ? Number.parseInt(raw, 10) : NaN;
+  return Number.isFinite(parsed) && parsed > 0
+    ? parsed * 1024 * 1024
+    : TASK_LOG_ROTATE_BYTES;
+}
+
+function taskLogDir(): string {
+  return resolveDataSubDir(TASK_LOG_DIR);
+}
 
 function taskLogPath(): string {
-  return path.join(resolveDataSubDir(TASK_LOG_DIR), TASK_LOG_FILE);
+  return path.join(taskLogDir(), TASK_LOG_FILE);
+}
+
+export interface TaskLogRotationOptions {
+  dir?: string;
+  maxBytes?: number;
+  maxArchiveFiles?: number;
+  maxArchiveTotalBytes?: number;
+  now?: number;
+}
+
+function listTaskLogArchives(
+  dir: string
+): Array<{ file: string; mtimeMs: number; size: number }> {
+  try {
+    return fs
+      .readdirSync(dir)
+      .filter((name) => name.startsWith('tasks-') && name.endsWith('.jsonl'))
+      .map((name) => {
+        const file = path.join(dir, name);
+        try {
+          const st = fs.statSync(file);
+          return { file, mtimeMs: st.mtimeMs, size: st.size };
+        } catch {
+          // @ignore-catch — 并发删除/不可读归档跳过
+          return null;
+        }
+      })
+      .filter(
+        (item): item is { file: string; mtimeMs: number; size: number } =>
+          item !== null
+      )
+      .sort((a, b) => b.mtimeMs - a.mtimeMs || b.file.localeCompare(a.file));
+  } catch {
+    // @ignore-catch — 目录不存在/不可读按无归档处理
+    return [];
+  }
+}
+
+function cleanupTaskLogArchives(
+  dir: string,
+  maxFiles: number,
+  maxTotalBytes: number,
+  now: number
+): void {
+  let keptFiles = 0;
+  let keptBytes = 0;
+  for (const archive of listTaskLogArchives(dir)) {
+    const tooOld =
+      now - archive.mtimeMs > TASK_LOG_ARCHIVE_KEEP_DAYS * MS_PER_DAY;
+    const beyondCount = keptFiles >= maxFiles;
+    const beyondBytes =
+      keptBytes + archive.size > maxTotalBytes && keptFiles > 0;
+    if (tooOld || beyondCount || beyondBytes) {
+      try {
+        fs.unlinkSync(archive.file);
+      } catch (err) {
+        // @ignore-catch — 单个归档删除失败不阻断轮转
+        logger.warn('删除后台任务旧归档失败', {
+          file: archive.file,
+          error: String(err),
+        });
+      }
+      continue;
+    }
+    keptFiles += 1;
+    keptBytes += archive.size;
+  }
+}
+
+/**
+ * 2026-12-26（Phase 27）：当前 `tasks.jsonl` 达到阈值时重命名为归档文件，
+ * 并按数量/总字节/TTL 清理旧归档；轮转失败返回 null，不阻断当前事件写入。
+ */
+export function rotateBackgroundTaskLogIfNeeded(
+  options: TaskLogRotationOptions = {}
+): string | null {
+  const dir = options.dir ?? taskLogDir();
+  const current = path.join(dir, TASK_LOG_FILE);
+  let st: fs.Stats;
+  try {
+    st = fs.statSync(current);
+  } catch {
+    // @ignore-catch — 当前日志文件不存在属正常路径
+    return null;
+  }
+  const maxBytes = options.maxBytes ?? resolveTaskLogRotateBytes();
+  if (!st.isFile() || st.size < maxBytes) return null;
+  const now = options.now ?? Date.now();
+  const stamp = new Date(now).toISOString().replace(/[:.]/g, '-');
+  let archiveName = `tasks-${stamp}.jsonl`;
+  let counter = 1;
+  while (fs.existsSync(path.join(dir, archiveName))) {
+    archiveName = `tasks-${stamp}-${counter}.jsonl`;
+    counter += 1;
+  }
+  const archivePath = path.join(dir, archiveName);
+  try {
+    fs.renameSync(current, archivePath);
+  } catch (err) {
+    // @ignore-catch — 轮转失败保持当前文件可继续追加
+    logger.warn('后台任务日志轮转失败，继续追加当前文件', {
+      current,
+      error: String(err),
+    });
+    return null;
+  }
+  cleanupTaskLogArchives(
+    dir,
+    options.maxArchiveFiles ?? TASK_LOG_ARCHIVE_MAX_FILES,
+    options.maxArchiveTotalBytes ?? TASK_LOG_ARCHIVE_MAX_TOTAL_BYTES,
+    now
+  );
+  logger.info('后台任务日志已轮转归档', {
+    archivePath,
+    size: st.size,
+  });
+  return archivePath;
 }
 
 /**
@@ -74,8 +209,9 @@ export function recordBackgroundTask(event: BackgroundTaskEvent): void {
   }
 
   try {
-    const dir = resolveDataSubDir(TASK_LOG_DIR);
+    const dir = taskLogDir();
     fs.mkdirSync(dir, { recursive: true });
+    rotateBackgroundTaskLogIfNeeded({ dir });
     fs.appendFileSync(
       path.join(dir, TASK_LOG_FILE),
       `${JSON.stringify(event)}\n`
@@ -86,12 +222,11 @@ export function recordBackgroundTask(event: BackgroundTaskEvent): void {
   }
 }
 
-/** 读取最近的后台任务事件（按时间倒序，limit 条） */
-export function getBackgroundTaskLog(limit = 20): BackgroundTaskEvent[] {
+function parseTaskLogFile(file: string): BackgroundTaskEvent[] {
   try {
-    const raw = fs.readFileSync(taskLogPath(), 'utf-8');
+    const raw = fs.readFileSync(file, 'utf-8');
     const lines = raw.split('\n').filter((l) => l.trim().length > 0);
-    const events = lines
+    return lines
       .map((l) => {
         try {
           const parsed: unknown = JSON.parse(l);
@@ -113,10 +248,35 @@ export function getBackgroundTaskLog(limit = 20): BackgroundTaskEvent[] {
         }
       })
       .filter((e): e is BackgroundTaskEvent => e !== null);
-    return events.slice(-limit).reverse();
   } catch {
     return [];
   }
+}
+
+/**
+ * 读取最近的后台任务事件（按时间倒序，limit 条）。
+ * 2026-12-26（Phase 27）：当前文件不足时自动回溯新→旧归档文件，保持最新优先顺序。
+ */
+export function getBackgroundTaskLog(
+  limit = 20,
+  dir: string = taskLogDir()
+): BackgroundTaskEvent[] {
+  if (limit <= 0) return [];
+  const files = [
+    path.join(dir, TASK_LOG_FILE),
+    ...listTaskLogArchives(dir).map((item) => item.file),
+  ];
+  const newestFirst: BackgroundTaskEvent[] = [];
+  let remaining = limit;
+  for (const file of files) {
+    if (remaining <= 0) break;
+    const events = parseTaskLogFile(file);
+    for (let i = events.length - 1; i >= 0 && remaining > 0; i -= 1) {
+      newestFirst.push(events[i]);
+      remaining -= 1;
+    }
+  }
+  return newestFirst;
 }
 
 /**

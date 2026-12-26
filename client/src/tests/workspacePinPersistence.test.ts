@@ -4,7 +4,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const updateProjectPinMock = vi.hoisted(() =>
-  vi.fn(async (_id: string, _pinned: boolean) => {}),
+  vi.fn(
+    async (
+      _id: string,
+      _pinned: boolean,
+      _expectedUpdatedAt?: string,
+    ): Promise<string | undefined> => undefined,
+  ),
 );
 vi.mock("@/services/projectService", () => ({
   renameProject: vi.fn(),
@@ -46,6 +52,29 @@ describe("workspaceSlice.togglePinWorkspace — 后端持久化", () => {
 
     expect(useRootStore.getState().worktrees.proj_pin?.pinned).toBe(true);
     expect(updateProjectPinMock).toHaveBeenCalledWith("proj_pin", true);
+  });
+
+  it("携带 remoteUpdatedAt 作为乐观并发基线，并回写新 updatedAt", async () => {
+    seed(false);
+    useRootStore.setState({
+      worktrees: {
+        ...useRootStore.getState().worktrees,
+        proj_pin: {
+          ...useRootStore.getState().worktrees.proj_pin!,
+          remoteUpdatedAt: "2026-01-01T00:00:00.000Z",
+        },
+      },
+    });
+    updateProjectPinMock.mockResolvedValueOnce("2026-01-01T00:00:01.000Z");
+    await useRootStore.getState().togglePinWorkspace("proj_pin");
+    expect(updateProjectPinMock).toHaveBeenCalledWith(
+      "proj_pin",
+      true,
+      "2026-01-01T00:00:00.000Z",
+    );
+    expect(
+      useRootStore.getState().worktrees.proj_pin?.remoteUpdatedAt,
+    ).toBe("2026-01-01T00:00:01.000Z");
   });
 
   it("后端持久化失败：回滚本地置顶状态", async () => {

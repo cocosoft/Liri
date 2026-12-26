@@ -269,13 +269,18 @@ async function patchProject(
   projectId: string,
   fields: Record<string, unknown>,
   failMessage: string,
-): Promise<void> {
+  expectedUpdatedAt?: string,
+): Promise<string | undefined> {
   const res = await fetch(
     `${ENDPOINTS.project.base}/${encodeURIComponent(projectId)}`,
     {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(fields),
+      body: JSON.stringify(
+        expectedUpdatedAt
+          ? { ...fields, expectedUpdatedAt }
+          : fields,
+      ),
     },
   );
   if (!res.ok) {
@@ -284,6 +289,10 @@ async function patchProject(
     } | null;
     throw new Error(data?.error || `${failMessage}（HTTP ${res.status}）`);
   }
+  const updated = (await res.json().catch(() => null)) as {
+    updatedAt?: unknown;
+  } | null;
+  return typeof updated?.updatedAt === "string" ? updated.updatedAt : undefined;
 }
 
 /**
@@ -295,8 +304,14 @@ async function patchProject(
 export async function updateProjectStatus(
   projectId: string,
   status: "active" | "completed" | "archived",
-): Promise<void> {
-  await patchProject(projectId, { status }, "更新项目状态失败");
+  expectedUpdatedAt?: string,
+): Promise<string | undefined> {
+  return patchProject(
+    projectId,
+    { status },
+    "更新项目状态失败",
+    expectedUpdatedAt,
+  );
 }
 
 /**
@@ -308,8 +323,9 @@ export async function updateProjectStatus(
 export async function renameProject(
   projectId: string,
   name: string,
-): Promise<void> {
-  await patchProject(projectId, { name }, "重命名失败");
+  expectedUpdatedAt?: string,
+): Promise<string | undefined> {
+  return patchProject(projectId, { name }, "重命名失败", expectedUpdatedAt);
 }
 
 /**
@@ -319,16 +335,28 @@ export async function renameProject(
 export async function updateProjectPin(
   projectId: string,
   pinned: boolean,
-): Promise<void> {
-  await patchProject(projectId, { pinned }, "更新置顶状态失败");
+  expectedUpdatedAt?: string,
+): Promise<string | undefined> {
+  return patchProject(
+    projectId,
+    { pinned },
+    "更新置顶状态失败",
+    expectedUpdatedAt,
+  );
 }
 
 /** Phase 4.1：持久化项目手动排序权重（sortOrder 越小越靠前） */
 export async function updateProjectSortOrder(
   projectId: string,
   sortOrder: number,
-): Promise<void> {
-  await patchProject(projectId, { sortOrder }, "更新排序失败");
+  expectedUpdatedAt?: string,
+): Promise<string | undefined> {
+  return patchProject(
+    projectId,
+    { sortOrder },
+    "更新排序失败",
+    expectedUpdatedAt,
+  );
 }
 
 /**

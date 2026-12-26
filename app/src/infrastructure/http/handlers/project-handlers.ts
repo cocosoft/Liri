@@ -224,6 +224,19 @@ export async function handleSetProjectAutonomy(
   }
 }
 
+/** Phase 0.5：请求携带 expectedUpdatedAt 且与当前不同 ⇒ 乐观并发冲突 */
+export function hasProjectUpdatedAtConflict(
+  currentUpdatedAt: string | undefined,
+  expectedUpdatedAt: unknown
+): boolean {
+  return (
+    typeof expectedUpdatedAt === 'string' &&
+    expectedUpdatedAt.length > 0 &&
+    typeof currentUpdatedAt === 'string' &&
+    currentUpdatedAt !== expectedUpdatedAt
+  );
+}
+
 // ─── PATCH /v1/projects/:projectId — 更新项目 ───
 export async function handleUpdateProject(
   req: http.IncomingMessage,
@@ -269,6 +282,21 @@ export async function handleUpdateProject(
       return;
     }
     const store = await getProjectStore();
+    if (raw.expectedUpdatedAt !== undefined) {
+      const current = store.get(projectId);
+      if (
+        current &&
+        hasProjectUpdatedAtConflict(current.updatedAt, raw.expectedUpdatedAt)
+      ) {
+        span?.setStatus({ code: SpanStatusCode.OK });
+        json(res, 409, {
+          error: '项目已被其他窗口修改，请刷新后重试',
+          code: 'updated_at_conflict',
+          currentUpdatedAt: current.updatedAt,
+        });
+        return;
+      }
+    }
     const project = store.update(
       projectId,
       updates as Parameters<typeof store.update>[1]

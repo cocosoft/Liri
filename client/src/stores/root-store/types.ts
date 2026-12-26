@@ -54,6 +54,9 @@ export interface Workspace {
   /** 手动排序权重（越小越靠前；持久化到后端） */
   sortOrder?: number;
 
+  /** Phase 0.5：后端最近一次返回的 updatedAt（乐观并发基线） */
+  remoteUpdatedAt?: string;
+
   /** 自动创建时间戳（用于30分钟撤销） */
   autoCreatedAt?: number;
 

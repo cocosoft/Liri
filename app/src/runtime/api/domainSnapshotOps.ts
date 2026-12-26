@@ -1050,6 +1050,18 @@ export class DomainSnapshotOps {
           close: () => service.close(),
         };
       },
+      createCronDeliveryQueue: async () => {
+        const { DeliveryQueue } =
+          await import('@modules/tasks/cron/DeliveryQueue');
+        const { resolveTenantDbPath } =
+          await import('@openliri/infra/environment');
+        const queue = new DeliveryQueue(resolveTenantDbPath());
+        return {
+          init: () => queue.init(),
+          getStats: () => queue.getStats(),
+          close: () => queue.close(),
+        };
+      },
       createCronRunLog: async () => {
         const { CronRunLog } = await import('@modules/tasks/cron/CronRunLog');
         // T25-02 补（2026-10-25）：同 `createCronJobStore`，库路径随当前身份。

@@ -137,6 +137,19 @@ export interface CronRunLogPort {
   close(): Promise<void>;
 }
 
+/** Cron 投递重试队列句柄（P2；调用方自持会话） */
+export interface CronDeliveryQueuePort {
+  init(): Promise<void>;
+  getStats(): Promise<{
+    pending: number;
+    processing: number;
+    completed: number;
+    failed: number;
+    total: number;
+  }>;
+  close(): Promise<void>;
+}
+
 /** 计划步骤投影（P3；调用方读 `id` / `status` / `description` / `taskId` / `dependsOn`） */
 export interface PlanStepDto {
   id: string;
@@ -384,6 +397,8 @@ export interface TaskOpsPort {
   createCronService(): Promise<CronServicePort>;
   /** 新建并返回 Cron 运行日志句柄（原 `new CronRunLog(resolveDbPath())`） */
   createCronRunLog(): Promise<CronRunLogPort>;
+  /** Cron 投递重试队列（诊断/状态回退用；同样**调用方自持会话**） */
+  createCronDeliveryQueue(): Promise<CronDeliveryQueuePort>;
   /** 唤醒全局调度器（原 `wakeGlobalCronScheduler()`；**调用方保留 try/catch** 以容忍"未启动"） */
   wakeCronScheduler(): Promise<void>;
   /**

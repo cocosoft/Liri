@@ -941,6 +941,8 @@ export class AgentTool implements Tool {
       toolContext: toolContext
         ? {
             ...toolContext,
+            // Phase 2 Task 2-2：子代理内部工具/再委派的当前身份与父关系
+            agentId,
             subagentDepth: (toolContext.subagentDepth ?? 0) + 1,
           }
         : undefined,

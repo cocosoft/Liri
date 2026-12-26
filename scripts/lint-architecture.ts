@@ -4698,6 +4698,9 @@ const APP_TOOL_EXCEPTION_DIRS: ReadonlyMap<string, string> = new Map([
  * 可绕过；改名/新增根文件必须在此登记并写明用途。
  */
 const APP_TOOL_ROOT_FILES: ReadonlySet<string> = new Set([
+  // 2026-12-26（Phase 2 Task 2-2）：子代理控制面工具的**运行期注册装配**（依赖 app 的
+  // ToolRegistry/globalToolManager 与 runtimeToolMeta；不进入内置工具生成物，非独立工具实现）
+  'agentControlTools.ts',
   'BaseTool.ts',
   'CompatibilityValidator.ts',
   'DependencyGraphScanner.ts',

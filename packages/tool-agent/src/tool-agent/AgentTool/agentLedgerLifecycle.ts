@@ -209,6 +209,11 @@ export class AgentLedgerLifecycle {
       agentType: agentInput.subagent_type || effectiveType,
       status: 'running',
       startedAt: startTime,
+      // Phase 2 Task 2-2：父子关系随起跑落盘（父上下文有 agentId 时记录边）
+      ...(context?.agentId ? { parentAgentId: context.agentId } : {}),
+      ...(typeof context?.subagentDepth === 'number'
+        ? { depth: context.subagentDepth }
+        : {}),
     });
 
     return { agentId, startTime };

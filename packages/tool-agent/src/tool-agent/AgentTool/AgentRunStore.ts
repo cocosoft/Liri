@@ -43,7 +43,9 @@ export const AGENT_RUNS_META_TABLE = 'agent_runs_meta';
 /** 当前 schema 版本（③：升版时靠幂等 DDL/补列迁移，不删改既有结构） */
 // v2（2026-09-21，O19）：新增 `descriptor_source`（描述符来源：role-store / registry / builtin / default）
 // v3（2026-09-24，接线期③ ③-A）：新增 `attribution_json`（未完成 run 的失败归因：图快照 + 根因候选）
-export const AGENT_RUNS_SCHEMA_VERSION = 3;
+// v4（2026-12-26，Phase 2 Task 2-2）：新增父子关系持久化
+//   `parent_agent_id` / `agent_path` / `depth` / `edge_status`（open/closed）
+export const AGENT_RUNS_SCHEMA_VERSION = 4;
 
 /** 保留上限（⑤） */
 export const RETENTION_TERMINAL_MAX = 50;
@@ -75,6 +77,11 @@ export interface AgentRunRecord {
   ownerStartedAt?: number;
   startedAt?: number;
   endedAt?: number;
+  /** Phase 2 Task 2-2：父子关系持久化 */
+  parentAgentId?: string;
+  agentPath?: string;
+  depth?: number;
+  edgeStatus?: 'open' | 'closed';
 }
 
 export interface AgentRunRow extends AgentRunRecord {
@@ -241,6 +248,10 @@ export class AgentRunStore {
         owner_started_at  INTEGER,
         delivery_state    TEXT NOT NULL DEFAULT 'pending',
         delivery_attempts INTEGER NOT NULL DEFAULT 0,
+        parent_agent_id   TEXT,
+        agent_path        TEXT,
+        depth             INTEGER NOT NULL DEFAULT 0,
+        edge_status       TEXT NOT NULL DEFAULT 'open',
         started_at        INTEGER NOT NULL,
         ended_at          INTEGER
       )`
@@ -272,6 +283,11 @@ export class AgentRunStore {
       ['descriptor_source', 'TEXT'],
       // 接线期③ ③-A（v3）：失败归因（图快照 + 根因候选）
       ['attribution_json', 'TEXT'],
+      // Phase 2 Task 2-2（v4）：父子关系持久化
+      ['parent_agent_id', 'TEXT'],
+      ['agent_path', 'TEXT'],
+      ['depth', 'INTEGER NOT NULL DEFAULT 0'],
+      ['edge_status', "TEXT NOT NULL DEFAULT 'open'"],
     ];
     for (const [column, ddl] of additions) {
       if (names.has(column)) continue;
@@ -280,6 +296,10 @@ export class AgentRunStore {
       );
       logger.info('AgentRunStore 已补齐列', { column });
     }
+    // 索引必须在补列之后建（旧库执行 CREATE INDEX 会因缺列失败）
+    await this.run(
+      `CREATE INDEX IF NOT EXISTS idx_agent_runs_parent ON ${AGENT_RUNS_TABLE}(parent_agent_id)`
+    );
   }
 
   /** ③ schema_version 落库（供后续升版判定） */
@@ -366,7 +386,7 @@ export class AgentRunStore {
 
       await this.run(
         `UPDATE ${AGENT_RUNS_TABLE}
-         SET status = 'unknown', ended_at = ?
+         SET status = 'unknown', ended_at = ?, edge_status = 'closed'
          WHERE tool_call_id = ? AND status IN ('running', 'cancel_requested')`,
         [Date.now(), row.tool_call_id]
       );
@@ -405,15 +425,43 @@ export class AgentRunStore {
     return removed;
   }
 
-  /** ① 起跑落盘（按 `tool_call_id` 幂等 upsert） */
+  /** ① 起跑落盘（按 `tool_call_id` 幂等 upsert）；存在父节点时派生 agent_path / depth */
   async startRun(record: AgentRunRecord): Promise<void> {
     await this.init();
     const me = currentOwnerIdentity();
+    const parentAgentId = record.parentAgentId;
+    let agentPath = record.agentPath;
+    let depth = record.depth;
+    const edgeStatus = record.edgeStatus ?? 'open';
+    if (parentAgentId) {
+      const parentRow = await this.get<Record<string, unknown>>(
+        `SELECT agent_id, agent_path, depth FROM ${AGENT_RUNS_TABLE} WHERE tool_call_id = ?`,
+        [parentAgentId]
+      );
+      if (!parentRow) {
+        logger.warn('startRun 未找到父 run（按根节点处理）', {
+          toolCallId: record.toolCallId,
+          parentAgentId,
+        });
+      } else {
+        const parentPath =
+          (parentRow['agent_path'] as string | null) ||
+          String(parentRow['agent_id'] ?? parentAgentId);
+        if (!agentPath) agentPath = `${parentPath}/${record.agentId}`;
+        if (depth === undefined) depth = Number(parentRow['depth'] ?? 0) + 1;
+      }
+    }
+    if (!agentPath) {
+      agentPath = record.agentId;
+      depth = depth ?? 0;
+    }
+    if (depth === undefined) depth = 0;
     await this.run(
       `INSERT INTO ${AGENT_RUNS_TABLE}
         (tool_call_id, agent_id, session_id, name, agent_type, descriptor_source, status,
-         batch_id, task_key, owner_pid, owner_started_at, started_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         batch_id, task_key, owner_pid, owner_started_at, parent_agent_id, agent_path, depth,
+         edge_status, started_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(tool_call_id) DO UPDATE SET
          status = excluded.status,
          session_id = excluded.session_id,
@@ -424,6 +472,10 @@ export class AgentRunStore {
          task_key = excluded.task_key,
          owner_pid = excluded.owner_pid,
          owner_started_at = excluded.owner_started_at,
+         parent_agent_id = COALESCE(excluded.parent_agent_id, parent_agent_id),
+         agent_path = COALESCE(excluded.agent_path, agent_path),
+         depth = excluded.depth,
+         edge_status = excluded.edge_status,
          ended_at = NULL`,
       [
         record.toolCallId,
@@ -437,6 +489,10 @@ export class AgentRunStore {
         record.taskKey ?? null,
         record.ownerPid ?? me.pid,
         record.ownerStartedAt ?? me.startedAt,
+        parentAgentId ?? null,
+        agentPath,
+        depth,
+        edgeStatus,
         record.startedAt ?? Date.now(),
       ]
     );
@@ -466,7 +522,8 @@ export class AgentRunStore {
       `UPDATE ${AGENT_RUNS_TABLE}
        SET status = ?, output_summary = COALESCE(?, output_summary),
            error = COALESCE(?, error), ended_at = ?,
-           attribution_json = COALESCE(?, attribution_json)
+           attribution_json = COALESCE(?, attribution_json),
+           edge_status = 'closed'
        WHERE tool_call_id = ? AND status NOT IN ('completed', 'failed')`,
       [
         status,
@@ -545,6 +602,51 @@ export class AgentRunStore {
     return row ? AgentRunStore.toRow(row) : null;
   }
 
+  /** 直接子级（按 parent_agent_id 查询，稳定按 started_at 升序） */
+  async listChildren(parentAgentId: string): Promise<AgentRunRow[]> {
+    await this.init();
+    const rows = await this.all<Record<string, unknown>>(
+      `SELECT * FROM ${AGENT_RUNS_TABLE}
+       WHERE parent_agent_id = ? ORDER BY started_at ASC, tool_call_id ASC`,
+      [parentAgentId]
+    );
+    return rows.map(AgentRunStore.toRow);
+  }
+
+  /** 全部后代（BFS，稳定顺序：逐层按 started_at/tool_call_id 升序） */
+  async listDescendants(agentId: string): Promise<AgentRunRow[]> {
+    await this.init();
+    const seen = new Set<string>([agentId]);
+    const result: AgentRunRow[] = [];
+    let frontier: string[] = [agentId];
+    while (frontier.length > 0) {
+      const next: string[] = [];
+      for (const parentId of frontier) {
+        const children = await this.listChildren(parentId);
+        for (const child of children) {
+          if (seen.has(child.toolCallId)) continue;
+          seen.add(child.toolCallId);
+          result.push(child);
+          next.push(child.toolCallId);
+        }
+      }
+      frontier = next;
+    }
+    return result;
+  }
+
+  /** 关闭某条父子边（幂等；返回是否确有打开→关闭的迁移） */
+  async closeEdge(toolCallId: string): Promise<boolean> {
+    await this.init();
+    const changed = await this.run(
+      `UPDATE ${AGENT_RUNS_TABLE}
+       SET edge_status = 'closed'
+       WHERE tool_call_id = ? AND edge_status = 'open'`,
+      [toolCallId]
+    );
+    return changed > 0;
+  }
+
   /** 列出指定状态的行（巡检/测试用） */
   async listRuns(status?: PersistedRunStatus): Promise<AgentRunRow[]> {
     // 同 `getRun`：读方法必须等初始化完成（否则冷启动直读 null 连接）
@@ -619,6 +721,11 @@ export class AgentRunStore {
       ownerStartedAt: (raw['owner_started_at'] as number | null) ?? undefined,
       startedAt: Number(raw['started_at']),
       endedAt: (raw['ended_at'] as number | null) ?? undefined,
+      parentAgentId:
+        (raw['parent_agent_id'] as string | null) ?? undefined,
+      agentPath: (raw['agent_path'] as string | null) ?? undefined,
+      depth: Number(raw['depth'] ?? 0),
+      edgeStatus: raw['edge_status'] === 'closed' ? 'closed' : 'open',
       descriptorSource:
         (raw['descriptor_source'] as string | null) ?? undefined,
       attribution: parseAttribution(raw['attribution_json']),

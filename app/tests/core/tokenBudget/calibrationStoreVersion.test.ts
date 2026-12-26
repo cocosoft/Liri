@@ -32,7 +32,7 @@ afterEach(() => {
   try {
     rmSync(root, { recursive: true, force: true });
   } catch {
-    // 临时目录清理失败交给系统回收
+    // @ignore-catch — 临时目录清理失败交给系统回收
   }
 });
 

@@ -110,10 +110,6 @@ export interface CronCreateRequest extends CronScheduleRequest {
   agentId?: string | undefined;
   workdir?: string | undefined;
   skills?: string[] | undefined;
-  enabledToolsets?: string[] | undefined;
-  contextFrom?: string[] | undefined;
-  script?: string | undefined;
-  noAgent?: boolean | undefined;
   ownerKey?: string | undefined;
   sessionKey?: string | undefined;
   origin?: CronOrigin | undefined;
@@ -134,10 +130,6 @@ export interface CronUpdatePatch extends CronScheduleRequest {
   agentId?: string | undefined;
   workdir?: string | undefined;
   skills?: string[] | undefined;
-  enabledToolsets?: string[] | undefined;
-  contextFrom?: string[] | undefined;
-  script?: string | undefined;
-  noAgent?: boolean | undefined;
   ownerKey?: string | undefined;
   sessionKey?: string | undefined;
   origin?: CronOrigin | undefined;
@@ -822,12 +814,6 @@ export class CronService {
       ...(input.baseUrl !== undefined ? { baseUrl: input.baseUrl } : {}),
       ...(input.agentId ? { agentId: input.agentId } : {}),
       ...(input.workdir !== undefined ? { workdir: input.workdir } : {}),
-      ...(input.enabledToolsets
-        ? { enabledToolsets: input.enabledToolsets }
-        : {}),
-      ...(input.contextFrom ? { contextFrom: input.contextFrom } : {}),
-      ...(input.script !== undefined ? { script: input.script } : {}),
-      ...(input.noAgent !== undefined ? { noAgent: input.noAgent } : {}),
       ...(input.ownerKey !== undefined ? { ownerKey: input.ownerKey } : {}),
       ...(input.sessionKey !== undefined
         ? { sessionKey: input.sessionKey }
@@ -895,14 +881,6 @@ export class CronService {
     }
     if (patch.workdir !== undefined) updated.workdir = patch.workdir;
     if (patch.skills !== undefined) updated.skills = patch.skills;
-    if (patch.enabledToolsets !== undefined) {
-      updated.enabledToolsets = patch.enabledToolsets;
-    }
-    if (patch.contextFrom !== undefined) {
-      updated.contextFrom = patch.contextFrom;
-    }
-    if (patch.script !== undefined) updated.script = patch.script;
-    if (patch.noAgent !== undefined) updated.noAgent = patch.noAgent;
     if (patch.ownerKey !== undefined) updated.ownerKey = patch.ownerKey;
     if (patch.sessionKey !== undefined) updated.sessionKey = patch.sessionKey;
     if (patch.origin !== undefined) updated.origin = patch.origin;

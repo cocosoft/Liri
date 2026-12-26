@@ -17,6 +17,8 @@ export const CronCreateInputSchema = z.strictObject({
   every_unit: z.enum(['minutes', 'hours', 'days']).optional(),
   at_hour: z.string().optional(),
   at_minute: z.string().optional(),
+  at_date: z.string().optional(),
+  at_second: z.string().optional(),
   timezone: z.string().optional().describe('IANA 时区（如 Asia/Shanghai）'),
   target: z.enum(['this_session', 'new_once', 'new']).optional(),
   time: z.string().optional().describe('引导式规则时间 HH:MM'),

@@ -102,6 +102,19 @@ export function createCronFamilyTool(): FamilyTool {
         required: false,
       },
       {
+        name: 'at_date',
+        type: 'string',
+        description:
+          'op=create/edit + schedule_mode=at：日期 YYYY-MM-DD（可选，缺省取最近一次）',
+        required: false,
+      },
+      {
+        name: 'at_second',
+        type: 'string',
+        description: 'op=create/edit + schedule_mode=at：秒（0–59，默认 00）',
+        required: false,
+      },
+      {
         name: 'timezone',
         type: 'string',
         description: 'op=create：IANA 时区（如 Asia/Shanghai / UTC）',

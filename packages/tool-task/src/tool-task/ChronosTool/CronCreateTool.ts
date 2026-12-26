@@ -98,6 +98,19 @@ export class CronCreateTool {
           required: false,
         },
         {
+          name: 'at_date',
+          type: 'string',
+          description:
+            'For at-time mode: optional date YYYY-MM-DD (defaults to next occurrence)',
+          required: false,
+        },
+        {
+          name: 'at_second',
+          type: 'string',
+          description: 'For at-time mode: second (0-59, default 00)',
+          required: false,
+        },
+        {
           name: 'timezone',
           type: 'string',
           description:
@@ -284,6 +297,14 @@ export class CronCreateTool {
               atMinute:
                 scheduleMode === 'at'
                   ? ((input.at_minute as string | undefined) ?? '00')
+                  : undefined,
+              atDate:
+                scheduleMode === 'at'
+                  ? (input.at_date as string | undefined)
+                  : undefined,
+              atSecond:
+                scheduleMode === 'at'
+                  ? (input.at_second as string | undefined)
                   : undefined,
               timezone: input.timezone as string | undefined,
               enabled: true,

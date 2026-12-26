@@ -119,7 +119,7 @@ export default function CronTaskRow({
                   )}
                   className="shrink-0 text-xs px-2 py-0.5 rounded-full font-medium bg-indigo-100 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300"
                 >
-                  {t("cron.ruleTimezone", "规则时区")}: {task.schedule.tz}
+                  {t("cron.ruleTimezone", "时区")}: {task.schedule.tz}
                 </span>
               )}
               <h3 className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">

@@ -47,7 +47,6 @@ interface CronStore {
     deliverTo?: string;
     /** P2-1：按 Agent 角色执行（缺省 = 纯模型） */
     agentId?: string;
-    timezone?: string;
     target?:
       { kind: "session"; sessionId: string } | { kind: "new_once" | "new" };
     time?: string;

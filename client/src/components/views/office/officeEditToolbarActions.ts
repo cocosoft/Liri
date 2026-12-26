@@ -298,6 +298,12 @@ const PARAGRAPH_FORMAT_FIELDS: FieldDef[] = [
     placeholder: "#RRGGBB 或 none",
   },
   {
+    name: "letter_spacing",
+    labelKey: "office.editFieldLetterSpacing",
+    labelDefault: "字符间距（磅）",
+    type: "number",
+  },
+  {
     name: "line_spacing_rule",
     labelKey: "office.editFieldLineSpacingRule",
     labelDefault: "行距规则",
@@ -721,6 +727,19 @@ const FORMAT_SHAPE_FIELDS: FieldDef[] = [
     labelKey: "office.editFieldColor",
     labelDefault: "文字颜色",
     placeholder: "#RRGGBB",
+  },
+  {
+    name: "strike",
+    labelKey: "office.editFieldStrike",
+    labelDefault: "删除线",
+    type: "boolean",
+    options: BOOL_OPTIONS,
+  },
+  {
+    name: "highlight_color",
+    labelKey: "office.editFieldHighlightColor",
+    labelDefault: "高亮色",
+    placeholder: "#RRGGBB 或 none",
   },
   {
     name: "fill_color",
@@ -1518,6 +1537,18 @@ const SHEET_PAGE_SETUP_FIELDS: FieldDef[] = [
   SHEET_FIELD,
   ...PAGE_SETUP_FIELDS,
   {
+    name: "margin_header",
+    labelKey: "office.editFieldMarginHeader",
+    labelDefault: "页眉边距（cm）",
+    type: "number",
+  },
+  {
+    name: "margin_footer",
+    labelKey: "office.editFieldMarginFooter",
+    labelDefault: "页脚边距（cm）",
+    type: "number",
+  },
+  {
     name: "scale",
     labelKey: "office.editFieldScale",
     labelDefault: "缩放比例（10–400%）",
@@ -2121,6 +2152,8 @@ const XLSX_ACTIONS: ActionDef[] = [
         "margin_bottom",
         "margin_left",
         "margin_right",
+        "margin_header",
+        "margin_footer",
         "scale",
         "fit_to_width",
         "fit_to_height",

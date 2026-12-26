@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   getSessionStats: vi.fn(),
   getTurnOutline: vi.fn(),
   listSessionAttachments: vi.fn(),
+  upsertSessionAttachment: vi.fn(),
+  findSessionAttachmentOwners: vi.fn(),
   removeSessionAttachment: vi.fn(),
   revertSessionToTurn: vi.fn(),
   staleSessionCache: vi.fn(),
@@ -22,6 +24,8 @@ vi.mock("../services/sessionService", () => ({
     getSessionStats: mocks.getSessionStats,
     getTurnOutline: mocks.getTurnOutline,
     listSessionAttachments: mocks.listSessionAttachments,
+    upsertSessionAttachment: mocks.upsertSessionAttachment,
+    findSessionAttachmentOwners: mocks.findSessionAttachmentOwners,
     removeSessionAttachment: mocks.removeSessionAttachment,
     revertSessionToTurn: mocks.revertSessionToTurn,
     updateSection: vi.fn(),
@@ -106,6 +110,19 @@ beforeEach(() => {
     total: 1,
   });
   mocks.removeSessionAttachment.mockResolvedValue({ removed: true });
+  mocks.upsertSessionAttachment.mockResolvedValue({
+    attachment: {
+      type: "component",
+      identityKey: "card-1",
+      payload: { path: "src/card.tsx" },
+      createdAt: 3,
+      updatedAt: 4,
+    },
+    created: true,
+  });
+  mocks.findSessionAttachmentOwners.mockResolvedValue({
+    sessionIds: ["s1", "s2"],
+  });
   mocks.revertSessionToTurn.mockResolvedValue({ ok: true });
   mocks.loadSessions.mockResolvedValue(undefined);
 });
@@ -146,6 +163,39 @@ describe("SessionOrganizationPanel 线程附件", () => {
     await waitFor(() =>
       expect(mocks.switchSession).toHaveBeenCalledWith("anc-1"),
     );
+  });
+
+  it("支持新增附件并查询所属会话", async () => {
+    render(<SessionOrganizationPanel sessionId="s1" />);
+    await screen.findByText("线程附件");
+    fireEvent.click(screen.getByTestId("add-attachment-button"));
+    fireEvent.change(screen.getByTestId("attachment-form-type"), {
+      target: { value: "component" },
+    });
+    fireEvent.change(screen.getByTestId("attachment-form-key"), {
+      target: { value: "card-1" },
+    });
+    fireEvent.change(screen.getByTestId("attachment-form-payload"), {
+      target: { value: '{"path":"src/card.tsx"}' },
+    });
+    fireEvent.click(screen.getByTestId("attachment-form-save"));
+    await waitFor(() =>
+      expect(mocks.upsertSessionAttachment).toHaveBeenCalledWith("s1", {
+        type: "component",
+        identityKey: "card-1",
+        payload: { path: "src/card.tsx" },
+      }),
+    );
+    await screen.findByText(/card-1/);
+
+    fireEvent.click(screen.getByTestId("owners-attachment-file-src/main.ts"));
+    await waitFor(() =>
+      expect(mocks.findSessionAttachmentOwners).toHaveBeenCalledWith(
+        "file",
+        "src/main.ts",
+      ),
+    );
+    await screen.findByText(/所属会话：s1, s2/);
   });
 
   it("轮次 outline 支持回退到此轮之前", async () => {

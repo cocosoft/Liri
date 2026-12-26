@@ -61,6 +61,8 @@ interface SessionListItemProps {
    * 非当前会话也要可见 —— 挂起/流式时侧栏若显示“空闲”，恢复后就变成“假空闲”。
    */
   streamState?: "streaming" | "paused" | null;
+  /** Task 3-3（可选）：目标为该会话的启用定时任务摘要 */
+  activeCronTasks?: Array<{ name: string; nextRun?: number }>;
   getSourceLabel: (source?: string) => string;
   onSwitch: (id: string) => void;
   onDoubleClick: (id: string, title: string) => void;
@@ -115,6 +117,7 @@ function SessionListItem({
   selected = false,
   onToggleSelect,
   streamState = null,
+  activeCronTasks,
   getSourceLabel,
   onSwitch,
   onDoubleClick,
@@ -139,6 +142,15 @@ function SessionListItem({
       ? `${t(statusBadge.hintKey)} ${t(statusBadge.reasonKey)}`
       : t(statusBadge.hintKey)
     : "";
+  const activeCronSummary =
+    activeCronTasks
+      ?.map((task) => {
+        const next = task.nextRun
+          ? ` · ${new Date(task.nextRun).toLocaleString()}`
+          : "";
+        return `${task.name}${next}`;
+      })
+      .join("\n") ?? "";
 
   // R4 修复：单击延迟 250ms 执行切换，双击时第一次点击被取消——
   // 原 onClick + onDoubleClick 并存，双击先触发 2 次切换再重命名
@@ -304,6 +316,19 @@ function SessionListItem({
                     }`}
                   />
                   {t(statusBadge.shortLabelKey ?? statusBadge.labelKey)}
+                </span>
+              )}
+              {activeCronTasks && activeCronTasks.length > 0 && (
+                <span
+                  role="status"
+                  title={activeCronSummary}
+                  aria-label={t("cron.sessionCronIndicator", {
+                    count: activeCronTasks.length,
+                  })}
+                  className="inline-flex items-center gap-0.5 flex-shrink-0 text-[10px] leading-4 text-amber-600 dark:text-amber-400"
+                >
+                  <span aria-hidden>⏰</span>
+                  {activeCronTasks.length}
                 </span>
               )}
               {session.hasUnread && (

@@ -15,6 +15,7 @@ export interface WorkspaceCreateInput {
   path: string;
   workspaceSource: "user";
   workspaceType: "project";
+  pinned?: boolean;
 }
 
 /** 后端列表中尚未进入本地 worktrees 的项目 */
@@ -36,6 +37,7 @@ export function toWorkspaceCreateInput(
     path: project.sandboxPath ?? "",
     workspaceSource: "user",
     workspaceType: "project",
+    ...(typeof project.pinned === "boolean" ? { pinned: project.pinned } : {}),
   };
 }
 
@@ -87,6 +89,9 @@ export function projectToWorkspace(project: ProjectListItem): Workspace {
     description: project.description,
     // 只透传完成态；未知/缺省不造第二个状态
     ...(project.status === "completed" ? { status: "completed" as const } : {}),
+    ...(typeof project.pinned === "boolean"
+      ? { pinned: project.pinned }
+      : {}),
     workspaceSource: "user",
     workspaceType: "project",
     modelConfig: { modelId: "", providerId: "" },
@@ -113,9 +118,14 @@ export function reconcileProjectCatalog(
   localWorktrees: readonly Workspace[],
 ): Workspace[] {
   const localById = new Map(localWorktrees.map((w) => [w.id, w]));
-  return backendProjects.map(
-    (project) => localById.get(project.id) ?? projectToWorkspace(project),
-  );
+  return backendProjects.map((project) => {
+    const local = localById.get(project.id);
+    if (!local) return projectToWorkspace(project);
+    // Phase 0.C：置顶以后端为事实源；后端未提供该字段时保留本地值。
+    return typeof project.pinned === "boolean"
+      ? { ...local, pinned: project.pinned }
+      : local;
+  });
 }
 
 interface SessionLike {

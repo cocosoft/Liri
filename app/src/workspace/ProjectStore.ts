@@ -36,7 +36,7 @@ import type {
   WorkItemStatus,
 } from './types';
 import { WorkItemStore } from './WorkItemStore';
-import { resolveDataDir, resolveDataSubDir } from '@openliri/infra/environment';
+import { resolveDataDir } from '@openliri/infra/environment';
 // P2（2026-11-03）：项目工作区根的唯一解析入口（env > 用户设置 > 默认）
 import { resolveProjectWorkspaceRoot } from './projectWorkspaceRoot';
 // 多租户 P3：项目归属（创建请求的身份；本地身份不写字段、也不做过滤）
@@ -327,10 +327,26 @@ export class ProjectStore {
         }
       }
 
-      projects.sort(
-        (a, b) =>
+      // Phase 0.C：置顶优先；同为置顶按 sortOrder 升序；其余按最近更新倒序。
+      projects.sort((a, b) => {
+        const pinnedDiff =
+          Number(Boolean(b.pinned)) - Number(Boolean(a.pinned));
+        if (pinnedDiff !== 0) return pinnedDiff;
+        if (a.pinned && b.pinned) {
+          const aOrder = a.sortOrder ?? Number.MAX_SAFE_INTEGER;
+          const bOrder = b.sortOrder ?? Number.MAX_SAFE_INTEGER;
+          if (aOrder !== bOrder) return aOrder - bOrder;
+        } else if (
+          a.sortOrder !== undefined &&
+          b.sortOrder !== undefined &&
+          a.sortOrder !== b.sortOrder
+        ) {
+          return a.sortOrder - b.sortOrder;
+        }
+        return (
           new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
-      );
+        );
+      });
 
       return projects;
     } catch {
@@ -568,7 +584,16 @@ export class ProjectStore {
   update(
     id: string,
     updates: Partial<
-      Pick<Project, 'name' | 'description' | 'status' | 'tags' | 'template'>
+      Pick<
+        Project,
+        | 'name'
+        | 'description'
+        | 'status'
+        | 'tags'
+        | 'template'
+        | 'pinned'
+        | 'sortOrder'
+      >
     >
   ): Project | null {
     const project = this.get(id);
@@ -592,7 +617,12 @@ export class ProjectStore {
   }
 
   /**
-   * 删除项目
+   * 移除工作区注册（Phase 0.B，2026-12-26）。
+   *
+   * 只删除 `<data>/projects/<id>` 注册/业务元数据；**不删除**用户 sandbox 目录、
+   * sandbox 内文件、项目历史（`data/history/<id>`）、会话记录与日志——对齐 DSH
+   * `WorkspaceRegistry.delete` 的「移除注册，保留数据」语义。物理删除文件另设
+   * 显式高危入口，不在本方法内隐式执行。
    */
   delete(id: string): boolean {
     const otel = getOTelTracing();
@@ -642,22 +672,8 @@ export class ProjectStore {
         });
       }
 
-      // E-5 修复：清理历史记录（data/history/<projectId>/*.jsonl）。
-      // 原实现只删项目目录，ProjectHistoryStore 的历史数据残留（磁盘垃圾累积，
-      // 若未来 id 复用存在数据泄漏风险）。
-      try {
-        const historyDir = join(resolveDataSubDir('history'), id);
-        if (existsSync(historyDir)) {
-          rmSync(historyDir, { recursive: true, force: true });
-          logger.info('项目历史记录已删除', { projectId: id });
-        }
-      } catch (e) {
-        // @ignore-catch 历史目录删除失败仅记录，不阻断删除主流程
-        void handleError(e, {
-          module: 'workspace:ProjectStore',
-          action: 'deleteHistory',
-        });
-      }
+      // Phase 0.B：项目历史（data/history/<id>）、sandbox 文件与会话日志均保留。
+      // 仅移除注册记录，供后续“移除工作区/归档工作区”语义使用。
 
       span?.setStatus({ code: SpanStatusCode.OK });
       return deleted;

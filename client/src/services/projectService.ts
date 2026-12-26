@@ -23,6 +23,10 @@ export interface ProjectListItem {
   phase?: string;
   /** 项目沙箱目录（工具默认 cwd 依赖它） */
   sandboxPath?: string;
+  /** 是否置顶（Phase 0.C：服务端持久化） */
+  pinned?: boolean;
+  /** 手动排序权重（越小越靠前） */
+  sortOrder?: number;
   /**
    * 该项目的「自主执行」开关（2026-11-03）：缺省 `true`；
    * `false` ⇒ 项目已暂停自主执行（右键菜单显示「恢复」）。
@@ -104,6 +108,17 @@ export async function renameProject(
   name: string,
 ): Promise<void> {
   await patchProject(projectId, { name }, "重命名失败");
+}
+
+/**
+ * 持久化项目置顶状态（Phase 0.C）。
+ * 旧实现只改本地 zustand，刷新即丢；现走后端 PATCH `pinned`。
+ */
+export async function updateProjectPin(
+  projectId: string,
+  pinned: boolean,
+): Promise<void> {
+  await patchProject(projectId, { pinned }, "更新置顶状态失败");
 }
 
 /**

@@ -297,6 +297,8 @@ export interface Project {
   phase: ProjectPhase;
   /** 关联的工作项 ID 列表 */
   workItemIds: string[];
+  /** 有序会话账本（Phase 0.D：新会话前插，支持显式重排） */
+  sessionIds?: string[];
   /** 关联的 PDCA 任务 ID 列表 */
   pdcaIds: string[];
   /** P1-4：最近一次编排阶段快照（项目上下文注入用） */

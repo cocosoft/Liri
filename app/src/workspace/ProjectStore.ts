@@ -482,6 +482,7 @@ export class ProjectStore {
         status: 'active',
         phase: 'active',
         workItemIds: [],
+        sessionIds: [],
         pdcaIds: [],
         template: params.template,
         tags: params.tags || [],
@@ -612,6 +613,82 @@ export class ProjectStore {
       delete merged.completedAt;
     }
 
+    this.save(merged);
+    return merged;
+  }
+
+  /**
+   * Phase 0.D：读取工作区有序会话账本（返回副本；项目不存在 ⇒ 空数组）。
+   */
+  listSessionIds(id: string): string[] {
+    const project = this.get(id);
+    return project?.sessionIds ? [...project.sessionIds] : [];
+  }
+
+  /**
+   * 将会话挂入工作区账本（前插；已存在则幂等不重排）。
+   * 对齐 DSH `Workspace.attachSession`：会话归属由账本显式记录。
+   */
+  attachSession(id: string, sessionId: string): Project | null {
+    const project = this.get(id);
+    if (!project) return null;
+    const ids = project.sessionIds ? [...project.sessionIds] : [];
+    if (ids.includes(sessionId)) return project;
+    const merged: Project = {
+      ...project,
+      sessionIds: [sessionId, ...ids],
+      updatedAt: new Date().toISOString(),
+    };
+    this.save(merged);
+    return merged;
+  }
+
+  /**
+   * 将会话从工作区账本移除（幂等；项目不存在返回 null）。
+   */
+  detachSession(id: string, sessionId: string): Project | null {
+    const project = this.get(id);
+    if (!project) return null;
+    const ids = project.sessionIds ?? [];
+    if (!ids.includes(sessionId)) return project;
+    const merged: Project = {
+      ...project,
+      sessionIds: ids.filter((sid) => sid !== sessionId),
+      updatedAt: new Date().toISOString(),
+    };
+    this.save(merged);
+    return merged;
+  }
+
+  /**
+   * 在账本内移动会话（DOM insertBefore 语义）：
+   * - `beforeSessionId` 省略 ⇒ 追加到末尾；
+   * - 会话或锚点不在账本中 ⇒ 原样返回（不写盘）；
+   * - 位置未变化 ⇒ 原样返回（不写盘）。
+   */
+  insertSessionBefore(
+    id: string,
+    sessionId: string,
+    beforeSessionId?: string
+  ): Project | null {
+    const project = this.get(id);
+    if (!project) return null;
+    const ids = project.sessionIds ? [...project.sessionIds] : [];
+    if (!ids.includes(sessionId)) return project;
+    const next = ids.filter((sid) => sid !== sessionId);
+    if (beforeSessionId !== undefined) {
+      const anchor = next.indexOf(beforeSessionId);
+      if (anchor < 0) return project;
+      next.splice(anchor, 0, sessionId);
+    } else {
+      next.push(sessionId);
+    }
+    if (next.every((sid, index) => sid === ids[index])) return project;
+    const merged: Project = {
+      ...project,
+      sessionIds: next,
+      updatedAt: new Date().toISOString(),
+    };
     this.save(merged);
     return merged;
   }

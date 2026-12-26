@@ -1475,6 +1475,18 @@ export class DomainSnapshotOps {
           // P0-1（2026-12-05）：`pdcaIds` 唯一写入口（同步读改写）
           addPdca: (projectId: string, pdcaId: string) =>
             store.addPdca(projectId, pdcaId),
+          // Phase 0.D：工作区有序会话账本（同步读改写）
+          attachSession: (projectId: string, sessionId: string) =>
+            store.attachSession(projectId, sessionId),
+          detachSession: (projectId: string, sessionId: string) =>
+            store.detachSession(projectId, sessionId),
+          insertSessionBefore: (
+            projectId: string,
+            sessionId: string,
+            beforeSessionId?: string
+          ) => store.insertSessionBefore(projectId, sessionId, beforeSessionId),
+          listSessionIds: (projectId: string) =>
+            store.listSessionIds(projectId),
           // §九（2026-11-03）：只改指向，不搬文件；最小投影供 handler 用
           relocate: (projectId: string, sandboxPath: string) => {
             const result = store.relocate(projectId, sandboxPath);

@@ -293,6 +293,8 @@ export const sessionService = {
       workspacePath?: string;
       moduleType?: string;
       projectId?: string;
+      /** Plan/Do 工作模式（Phase 0.E：创建时即写入 metadata.workMode） */
+      workMode?: "plan" | "do";
       temporary?: boolean;
     },
   ): Promise<Session> => {
@@ -307,6 +309,7 @@ export const sessionService = {
             body.workspace_path = options.workspacePath;
           if (options?.moduleType) body.moduleType = options.moduleType;
           if (options?.projectId) body.projectId = options.projectId;
+          if (options?.workMode) body.work_mode = options.workMode;
           // A1 临时对话：temporary=true 透传（后端写入 metadata 持久化标记）
           if (options?.temporary === true) body.temporary = true;
           const res = await apiHttp.post<Session>(ENDPOINTS.session.base, body);

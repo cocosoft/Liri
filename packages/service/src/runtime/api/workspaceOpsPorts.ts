@@ -61,6 +61,15 @@ export interface ProjectStorePort {
    * 同步读改写；项目不存在返回 `null`。
    */
   addPdca(projectId: string, pdcaId: string): unknown;
+  /** Phase 0.D：工作区有序会话账本（attach/detach/重排/读取） */
+  attachSession(projectId: string, sessionId: string): unknown;
+  detachSession(projectId: string, sessionId: string): unknown;
+  insertSessionBefore(
+    projectId: string,
+    sessionId: string,
+    beforeSessionId?: string
+  ): unknown;
+  listSessionIds(projectId: string): string[];
   /**
    * §九（2026-11-03）：项目「重新定位」—— 只改指向，不搬文件。
    * 目标必须已存在且是目录（由 `ProjectStore.relocate` 校验）；`null` = 项目不存在。

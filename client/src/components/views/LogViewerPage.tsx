@@ -142,6 +142,20 @@ function LogViewerPage() {
     },
     [setSearchParams],
   );
+  const openTraceInOtel = useCallback(
+    (traceId: string) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.set("tab", "otel");
+          next.set("traceId", traceId);
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
 
   const traceIdFilter = searchParams.get("traceId") || "";
   const setTraceIdFilter = useCallback(
@@ -172,6 +186,8 @@ function LogViewerPage() {
   const [isLoadingMoreSessions, setIsLoadingMoreSessions] = useState(false);
   const [loadingSessionId, setLoadingSessionId] = useState<string | null>(null);
   const [sessionsError, setSessionsError] = useState<string | null>(null);
+  const [sessionsSearchInput, setSessionsSearchInput] = useState("");
+  const [sessionsSearchQuery, setSessionsSearchQuery] = useState("");
   const [selectedSession, setSelectedSession] = useState<SessionDetail | null>(
     null,
   );
@@ -411,6 +427,7 @@ function LogViewerPage() {
         const result = await monitorService.getSessions({
           limit: 50,
           offset,
+          search: sessionsSearchQuery.trim() || undefined,
         });
         if (requestId !== sessionsSeqRef.current) return;
         setSessions((prev) => {
@@ -436,7 +453,7 @@ function LogViewerPage() {
         }
       }
     },
-    [t],
+    [sessionsSearchQuery, t],
   );
 
   const fetchSessionDetail = useCallback(
@@ -1001,6 +1018,7 @@ function LogViewerPage() {
               onTraceClick={(traceId) => setTraceIdFilter(traceId)}
               selectedLogId={selectedLogId}
               onSelectLog={(log) => setSelectedLogId(log?.id ?? null)}
+              onOpenTraceInOtel={openTraceInOtel}
             />
           </>
         )}
@@ -1197,6 +1215,30 @@ function LogViewerPage() {
         {/* LLM 会话标签 */}
         {activeTab === "sessions" && (
           <>
+            <div
+              className={`mb-4 rounded-lg border p-4 ${isDark ? "bg-gray-800 border-gray-700" : "bg-white border-gray-200"} flex flex-wrap items-center gap-3`}
+            >
+              <div className="flex-1 min-w-[200px]">
+                <SearchInput
+                  value={sessionsSearchInput}
+                  onChange={(value) => {
+                    setSessionsSearchInput(value);
+                    if (!value) setSessionsSearchQuery("");
+                  }}
+                  onSearch={() =>
+                    setSessionsSearchQuery(sessionsSearchInput.trim())
+                  }
+                  placeholder={t("logs.sessionSearchPlaceholder")}
+                  isDark={isDark}
+                />
+              </div>
+              <span
+                className={`text-xs ${isDark ? "text-gray-400" : "text-gray-500"}`}
+              >
+                {t("logs.runLogsCount", { count: sessionsTotal })}
+              </span>
+            </div>
+
             {sessionsError && (
               <div
                 className={`mb-4 p-3 rounded-lg text-sm ${isDark ? "bg-red-900/30 text-red-400 border border-red-800" : "bg-red-50 text-red-600 border border-red-200"}`}
@@ -1460,7 +1502,14 @@ function LogViewerPage() {
         {/* OTEL 追踪标签 */}
         {activeTab === "otel" && (
           <div className="max-w-3xl">
-            {ENABLE_TRACE_REDESIGN ? <OTELTraceViewer /> : <OTELSpanViewer />}
+            {ENABLE_TRACE_REDESIGN ? (
+              <OTELTraceViewer
+                traceIdFilter={traceIdFilter || undefined}
+                onClearTraceFilter={() => setTraceIdFilter("")}
+              />
+            ) : (
+              <OTELSpanViewer />
+            )}
           </div>
         )}
       </div>

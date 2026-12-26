@@ -879,6 +879,8 @@ const zhKnowledge = {
     traceFilter: "Trace: {{traceId}}",
     clearTraceFilter: "清除 Trace 过滤",
     filterByTrace: "按 Trace 过滤日志",
+    openTraceInOtel: "在 OTEL 中查看 Trace",
+    sessionSearchPlaceholder: "搜索会话（ID/标题/模型，回车应用）",
     diagnosticsTitle: "日志诊断",
     diagnosticsFiles: "{{count}} 个文件",
     diagnosticsSize: "共 {{size}}",

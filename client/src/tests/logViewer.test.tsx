@@ -69,4 +69,24 @@ describe("LogViewer", () => {
     fireEvent.click(screen.getByRole("button", { name: "关闭" }));
     expect(onSelectLog).toHaveBeenCalledWith(null);
   });
+
+  it("日志详情可跳转到 OTEL Trace", () => {
+    const onOpenTraceInOtel = vi.fn();
+    const tracedLog: LogEntry = {
+      ...makeLog("error", "traced-log"),
+      traceId: "trace-deep-1",
+    };
+    render(
+      <LogViewer
+        logs={[tracedLog]}
+        selectedLogId="log-error"
+        onSelectLog={vi.fn()}
+        onOpenTraceInOtel={onOpenTraceInOtel}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "在 OTEL 中查看 Trace" }),
+    );
+    expect(onOpenTraceInOtel).toHaveBeenCalledWith("trace-deep-1");
+  });
 });

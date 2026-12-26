@@ -134,6 +134,27 @@ describe("LogViewerPage", () => {
     expect(screen.getByText("sess-1")).toBeInTheDocument();
   });
 
+  it("LLM 会话 Tab 支持搜索并传给 getSessions", async () => {
+    const { monitorService } = await import("../services/monitorService");
+    render(
+      <MemoryRouter initialEntries={["/logs?tab=sessions"]}>
+        <LogViewerPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() =>
+      expect(vi.mocked(monitorService.getSessions)).toHaveBeenCalled(),
+    );
+    const input = screen.getByRole("textbox");
+    fireEvent.change(input, { target: { value: "alpha-model" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() =>
+      expect(vi.mocked(monitorService.getSessions)).toHaveBeenCalledWith(
+        expect.objectContaining({ search: "alpha-model" }),
+      ),
+    );
+  });
+
   it("从 URL 读取 Tab/级别/来源/搜索/Trace 深链并传给查询与实时流", async () => {
     const { monitorService } = await import("../services/monitorService");
 

@@ -58,6 +58,7 @@ interface LogViewerProps {
   /** 受控详情选择（URL `logId` 深链）；缺省使用组件内部状态 */
   selectedLogId?: string | null;
   onSelectLog?: (log: LogEntry | null) => void;
+  onOpenTraceInOtel?: (traceId: string) => void;
 }
 
 interface LogDetailModalProps {
@@ -65,6 +66,7 @@ interface LogDetailModalProps {
   isDark: boolean;
   onClose: () => void;
   onTraceClick?: (traceId: string) => void;
+  onOpenTraceInOtel?: (traceId: string) => void;
 }
 
 function LogDetailModal({
@@ -72,6 +74,7 @@ function LogDetailModal({
   isDark,
   onClose,
   onTraceClick,
+  onOpenTraceInOtel,
 }: LogDetailModalProps) {
   const { t } = useTranslation();
   const locale = currentLocale();
@@ -211,6 +214,18 @@ function LogDetailModal({
                       {t("logs.filterByTrace")}
                     </button>
                   )}
+                  {onOpenTraceInOtel && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onOpenTraceInOtel(log.traceId!);
+                        onClose();
+                      }}
+                      className={`ml-2 underline ${isDark ? "text-purple-400" : "text-purple-600"}`}
+                    >
+                      {t("logs.openTraceInOtel")}
+                    </button>
+                  )}
                 </p>
               )}
               {log.spanId && (
@@ -316,6 +331,7 @@ function LogViewer({
   onTraceClick,
   selectedLogId,
   onSelectLog,
+  onOpenTraceInOtel,
 }: LogViewerProps) {
   const { t } = useTranslation();
   const locale = currentLocale();
@@ -606,6 +622,7 @@ function LogViewer({
           isDark={isDark}
           onClose={() => selectLog(null)}
           onTraceClick={onTraceClick}
+          onOpenTraceInOtel={onOpenTraceInOtel}
         />
       )}
     </>

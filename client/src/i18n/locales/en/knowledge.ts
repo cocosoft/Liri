@@ -941,6 +941,9 @@ const enKnowledge = {
     traceFilter: "Trace: {{traceId}}",
     clearTraceFilter: "Clear trace filter",
     filterByTrace: "Filter logs by trace",
+    openTraceInOtel: "View trace in OTEL",
+    sessionSearchPlaceholder:
+      "Search sessions (ID/title/model, Enter to apply)",
     diagnosticsTitle: "Log Diagnostics",
     diagnosticsFiles: "{{count}} files",
     diagnosticsSize: "{{size}} total",

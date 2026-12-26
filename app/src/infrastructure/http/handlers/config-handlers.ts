@@ -152,6 +152,24 @@ async function prepareSandboxLandlockWrite(
   return { ok: true, value: { ...currentSegment, landlock: result.next } };
 }
 
+/** 应用时区变更后迁移现有 cron/rrule 任务并唤醒调度器 */
+async function migrateCronTasksToApplicationTimezone(): Promise<void> {
+  const { getCoreAPI } = await import('@modules/runtime/api/CoreAPIImpl');
+  const { wakeGlobalCronScheduler } =
+    await import('@openliri/tasks/cron/GlobalCronScheduler');
+  const taskOps = await getCoreAPI().getTaskOpsPort();
+  const service = await taskOps.createCronService();
+  try {
+    const migrated = await service.migrateTimezone?.();
+    if (migrated && migrated > 0) {
+      wakeGlobalCronScheduler();
+      logger.info('Cron 任务时区已随应用设置迁移', { migrated });
+    }
+  } finally {
+    await service.close();
+  }
+}
+
 /**
  * 处理设置配置项请求
  */
@@ -204,6 +222,14 @@ export async function handleSetConfig(
     }
     const { configManager } = await import('@openliri/infra/config');
     configManager.setConfigValue(key, writeValue);
+    if (key === 'timezone') {
+      void migrateCronTasksToApplicationTimezone().catch((err: unknown) =>
+        handleError(err, {
+          module: 'http:config',
+          action: 'migrateCronTimezone',
+        })
+      );
+    }
     // P2（08-09）：检查点日志开关变更时刷新缓存
     if (key === 'checkpointLog') {
       refreshCheckpointLogConfig();

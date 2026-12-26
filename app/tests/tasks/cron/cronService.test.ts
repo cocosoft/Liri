@@ -100,6 +100,37 @@ describe('CronService（统一任务模型/状态/入口）', () => {
     await store.close();
   });
 
+  it('migrateTimezoneToApplication 迁移 cron/rrule 并重算，跳过 once/interval', async () => {
+    const { getApplicationTimezone } =
+      await import('@modules/tasks/cron/CronService');
+    const appTimezone = getApplicationTimezone();
+    const foreignTimezone = appTimezone === 'UTC' ? 'Asia/Shanghai' : 'UTC';
+    const { service, store } = await makeService();
+    const cronJob = await service.create({
+      name: 'tz-cron',
+      prompt: 'p',
+      expression: '0 9 * * *',
+      timezone: foreignTimezone,
+    });
+    const onceJob = await service.create({
+      name: 'tz-once',
+      prompt: 'p',
+      scheduleMode: 'at',
+      atDate: '2099-01-02',
+      atHour: '09',
+      atMinute: '30',
+      timezone: foreignTimezone,
+    });
+
+    const migrated = await service.migrateTimezoneToApplication();
+    expect(migrated).toBe(1);
+    const migratedCron = await store.getJob(cronJob.id);
+    expect(migratedCron?.schedule.tz).toBe(appTimezone);
+    expect(migratedCron?.nextRunAt).toBeDefined();
+    expect((await store.getJob(onceJob.id))?.schedule.tz).toBe(foreignTimezone);
+    await store.close();
+  });
+
   it('scheduleMode=at 支持 atDate + atSecond 并按显式时区换算', async () => {
     const { service, store } = await makeService();
     const job = await service.create({

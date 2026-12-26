@@ -27,7 +27,6 @@ export class CronListTool {
       isDestructive: () => false,
       isConcurrencySafe: () => true,
       validateInput: () => ({ result: true }),
-      checkPermissions: async () => ({ behavior: 'allow' as const }),
       execute: async (_input, context) => {
         const startTime = Date.now();
         if (((context as { subagentDepth?: number }).subagentDepth ?? 0) > 0) {

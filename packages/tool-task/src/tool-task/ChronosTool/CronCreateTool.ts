@@ -174,7 +174,6 @@ export class CronCreateTool {
         }
         return { result: true };
       },
-      checkPermissions: async () => ({ behavior: 'allow' as const }),
       execute: async (
         input: Record<string, unknown>,
         context: ToolUseContext

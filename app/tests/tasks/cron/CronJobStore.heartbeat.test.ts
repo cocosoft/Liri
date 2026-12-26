@@ -26,7 +26,6 @@ function makeJob(id: string, state: CronJobState): CronJob {
   return {
     id,
     name: `job-${id}`,
-    skills: [],
     schedule: { kind: 'interval', display: '每 60 分钟', minutes: 60 },
     repeat: { times: null, completed: 0 },
     enabled: true,

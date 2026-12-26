@@ -116,7 +116,6 @@ export interface CronCreateRequest extends CronScheduleRequest {
   baseUrl?: string | undefined;
   agentId?: string | undefined;
   workdir?: string | undefined;
-  skills?: string[] | undefined;
   ownerKey?: string | undefined;
   sessionKey?: string | undefined;
   origin?: CronOrigin | undefined;
@@ -136,7 +135,6 @@ export interface CronUpdatePatch extends CronScheduleRequest {
   baseUrl?: string | undefined;
   agentId?: string | undefined;
   workdir?: string | undefined;
-  skills?: string[] | undefined;
   ownerKey?: string | undefined;
   sessionKey?: string | undefined;
   origin?: CronOrigin | undefined;
@@ -982,7 +980,6 @@ export class CronService {
         id: input.id ?? `cron-${nowMs}-${randomIdSuffix(6)}`,
         name,
         prompt,
-        skills: input.skills ?? [],
         schedule,
         scheduleDisplay: schedule.display,
         repeat,
@@ -1065,7 +1062,6 @@ export class CronService {
         updated.agentId = patch.agentId.trim() || undefined;
       }
       if (patch.workdir !== undefined) updated.workdir = patch.workdir;
-      if (patch.skills !== undefined) updated.skills = patch.skills;
       if (patch.ownerKey !== undefined) updated.ownerKey = patch.ownerKey;
       if (patch.sessionKey !== undefined) updated.sessionKey = patch.sessionKey;
       if (patch.origin !== undefined) updated.origin = patch.origin;

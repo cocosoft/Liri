@@ -14,7 +14,6 @@ function makeJob(overrides: Partial<CronJob> = {}): CronJob {
     id: 'cron-agent-1',
     name: '每日巡检',
     prompt: '检查磁盘占用',
-    skills: [],
     schedule: { kind: 'cron', display: '每天', expr: '0 9 * * *' },
     repeat: { times: null, completed: 0 },
     enabled: true,

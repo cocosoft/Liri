@@ -14,7 +14,6 @@ function baseJob(): CronJob {
     id: 'job-fifo',
     name: '原始名称',
     prompt: 'p',
-    skills: [],
     schedule: {
       kind: 'cron',
       expr: '0 9 * * *',

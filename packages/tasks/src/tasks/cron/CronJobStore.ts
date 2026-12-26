@@ -31,7 +31,6 @@ CREATE TABLE IF NOT EXISTS cron_jobs (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
   prompt TEXT,
-  skills TEXT NOT NULL DEFAULT '[]',
   schedule TEXT NOT NULL,
   schedule_display TEXT,
   repeat_times INTEGER,
@@ -89,14 +88,11 @@ const CRON_JOB_MIGRATIONS: readonly string[] = [
 
 function rowToCronJob(row: any): CronJob {
   const schedule: CronSchedule = JSON.parse(row.schedule);
-  const skills: string[] = JSON.parse(row.skills || '[]');
 
   const job: CronJob = {
     id: row.id,
     name: row.name,
     prompt: row.prompt ?? undefined,
-    skills,
-    skill: skills[0] ?? undefined,
     schedule,
     scheduleDisplay: row.schedule_display ?? undefined,
     repeat: {
@@ -146,7 +142,6 @@ function cronJobToRow(job: CronJob): Record<string, unknown> {
     id: job.id,
     name: job.name,
     prompt: job.prompt ?? null,
-    skills: JSON.stringify(job.skills || []),
     schedule: JSON.stringify(job.schedule),
     schedule_display: job.scheduleDisplay ?? null,
     repeat_times: job.repeat.times,
@@ -336,10 +331,6 @@ export class CronJobStore {
       if (filter.state) {
         conditions.push('state = ?');
         params.push(filter.state);
-      }
-      if (filter.skill) {
-        conditions.push('skills LIKE ?');
-        params.push(`%"${filter.skill}"%`);
       }
       if (filter.ids && filter.ids.length > 0) {
         conditions.push(`id IN (${filter.ids.map(() => '?').join(', ')})`);

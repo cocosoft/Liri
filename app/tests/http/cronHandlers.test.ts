@@ -457,4 +457,31 @@ describe('cron handlers（统一 CronService 入口）', () => {
     expect(resumed.status).toBe(200);
     expect((await store.getJob(created.id))?.state).toBe('scheduled');
   });
+
+  test('POST /v1/cron/:id/run 透传 execution-pending 错误码（409）', async () => {
+    const { service } = await setup(async () => ({
+      success: false,
+      output: '',
+      finalResponse: '',
+      error: '作业正在执行中',
+      code: 'cron/execution-pending',
+      durationMs: 0,
+    }));
+    const created = await service.create({
+      name: 'pending-job',
+      prompt: 'p',
+      expression: '0 9 * * *',
+      timezone: 'UTC',
+    });
+    const res = makeRes();
+    await handleRunCron(
+      makeReq('POST', `/v1/cron/${created.id}/run`),
+      res.res,
+      created.id
+    );
+    expect(res.status).toBe(409);
+    expect(JSON.parse(res.body)).toEqual({
+      error: { message: '作业正在执行中', code: 'cron/execution-pending' },
+    });
+  });
 });

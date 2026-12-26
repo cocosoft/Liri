@@ -744,6 +744,7 @@ export class CronScheduler implements SchedulerLifecycle {
         output: '',
         finalResponse: '',
         error: '作业正在执行中',
+        code: 'cron/execution-pending',
         durationMs: 0,
       };
     }
@@ -760,6 +761,7 @@ export class CronScheduler implements SchedulerLifecycle {
         output: '',
         finalResponse: '',
         error: '并行作业数已达上限',
+        code: 'cron/execution-pending',
         durationMs: 0,
       };
     }
@@ -772,6 +774,7 @@ export class CronScheduler implements SchedulerLifecycle {
           output: '',
           finalResponse: '',
           error: `投递间隔未到（最小 ${Math.ceil(minInterval / 1000)}s）`,
+          code: 'cron/execution-pending',
           durationMs: 0,
         };
       }
@@ -789,6 +792,7 @@ export class CronScheduler implements SchedulerLifecycle {
           output: '',
           finalResponse: '',
           error: 'Another instance is executing this job',
+          code: 'cron/execution-pending',
           durationMs: Date.now() - startTime,
         };
       }
@@ -941,6 +945,7 @@ export class CronScheduler implements SchedulerLifecycle {
           output: '',
           finalResponse: '',
           error: 'Another instance is executing this job',
+          code: 'cron/execution-pending',
           durationMs: Date.now() - startTime,
         };
       }

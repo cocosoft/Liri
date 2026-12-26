@@ -222,6 +222,8 @@ export interface CronJobResult {
   output: string;
   finalResponse: string;
   error?: string;
+  /** Task 2-1：结构化错误码（cron/execution-pending、cron/target-archived 等） */
+  code?: string;
   durationMs: number;
   model?: string;
   provider?: string;

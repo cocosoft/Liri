@@ -1253,6 +1253,152 @@ export const sessionService = {
     );
   },
 
+  /** 2026-12-26：跨会话结构化事件 SSE 流式搜索（partial 增量 + final 权威分页） */
+  searchAllEventsStream: (
+    opts: {
+      q: string;
+      types?: string[];
+      kinds?: Array<"message" | "tool">;
+      surfaces?: Array<"current" | "shadowed" | "log-only">;
+      moduleType?: string;
+      includeArchived?: boolean;
+      limit?: number;
+      cursor?: string;
+    },
+    handlers?: {
+      onPartial?: (payload: {
+        hits: Array<{
+          seq: number;
+          type: string;
+          time: number;
+          role?: string;
+          toolName?: string;
+          messageId?: string;
+          surface: "current" | "shadowed" | "log-only";
+          snippet: string;
+          score: number;
+          sessionId: string;
+          sessionTitle?: string;
+        }>;
+        searchedSessions?: number;
+      }) => void;
+      onFinal?: (payload: {
+        hits: Array<{
+          seq: number;
+          type: string;
+          time: number;
+          role?: string;
+          toolName?: string;
+          messageId?: string;
+          surface: "current" | "shadowed" | "log-only";
+          snippet: string;
+          score: number;
+          sessionId: string;
+          sessionTitle?: string;
+        }>;
+        total: number;
+        nextCursor?: string;
+        revision?: string;
+        staleCursor?: boolean;
+        searchedSessions?: number;
+        filteredSessions?: { archivedExcluded: number; moduleExcluded: number };
+        truncated?: boolean;
+        truncationReasons?: string[];
+      }) => void;
+      onError?: (err: unknown) => void;
+    },
+  ): Promise<AbortController> => {
+    return getOTelTracing().asyncWrap(
+      "services:session:searchAllEventsStream",
+      async () => {
+        const params = new URLSearchParams();
+        params.set("q", opts.q);
+        if (opts.types?.length) params.set("types", opts.types.join(","));
+        if (opts.kinds?.length) params.set("kinds", opts.kinds.join(","));
+        if (opts.surfaces?.length) params.set("surface", opts.surfaces.join(","));
+        if (opts.moduleType) params.set("moduleType", opts.moduleType);
+        if (opts.includeArchived) params.set("includeArchived", "true");
+        if (opts.limit !== undefined) params.set("limit", String(opts.limit));
+        if (opts.cursor) params.set("cursor", opts.cursor);
+        return apiHttp.stream(
+          `${ENDPOINTS.session.allEventsSearchStream}?${params.toString()}`,
+          (data, eventName) => {
+            try {
+              const payload = JSON.parse(data) as {
+                type?: string;
+                hits?: Array<{
+                  seq: number;
+                  type: string;
+                  time: number;
+                  role?: string;
+                  toolName?: string;
+                  messageId?: string;
+                  surface: "current" | "shadowed" | "log-only";
+                  snippet: string;
+                  score: number;
+                  sessionId: string;
+                  sessionTitle?: string;
+                }>;
+                error?: string;
+                searchedSessions?: number;
+                [key: string]: unknown;
+              };
+              if (eventName === "partial" || payload.type === "partial") {
+                handlers?.onPartial?.({
+                  hits: payload.hits ?? [],
+                  searchedSessions: payload.searchedSessions,
+                });
+                return;
+              }
+              if (eventName === "final" || payload.type === "final") {
+                handlers?.onFinal?.({
+                  hits: payload.hits ?? [],
+                  total: Number(payload.total ?? 0),
+                  nextCursor:
+                    typeof payload.nextCursor === "string"
+                      ? payload.nextCursor
+                      : undefined,
+                  revision:
+                    typeof payload.revision === "string"
+                      ? payload.revision
+                      : undefined,
+                  staleCursor:
+                    typeof payload.staleCursor === "boolean"
+                      ? payload.staleCursor
+                      : undefined,
+                  searchedSessions:
+                    typeof payload.searchedSessions === "number"
+                      ? payload.searchedSessions
+                      : undefined,
+                  filteredSessions:
+                    payload.filteredSessions as
+                      | { archivedExcluded: number; moduleExcluded: number }
+                      | undefined,
+                  truncated:
+                    typeof payload.truncated === "boolean"
+                      ? payload.truncated
+                      : undefined,
+                  truncationReasons: Array.isArray(payload.truncationReasons)
+                    ? (payload.truncationReasons as string[])
+                    : undefined,
+                });
+                return;
+              }
+              if (eventName === "error" || payload.type === "error") {
+                handlers?.onError?.(
+                  new Error(payload.error || "跨会话事件搜索流失败"),
+                );
+              }
+            } catch (err) {
+              handlers?.onError?.(err);
+            }
+          },
+          { onError: handlers?.onError },
+        );
+      },
+    );
+  },
+
   /** 2026-12-25：跨会话结构化事件搜索 */
   searchAllEvents: (opts: {
     q: string;

@@ -4,6 +4,7 @@ import { handleClientError } from "../../utils/handleError";
 import { createLogger } from "../../utils/logger";
 import { useSessionStore } from "../../stores/sessionStore";
 import { useChatStore } from "../../stores/chat";
+import { staleSessionCache } from "../../stores/chat/chat-history.slice";
 import { useChatInspectorStore } from "../../stores/chatInspectorStore";
 import { isSessionMetadataConflictError } from "../../utils/sessionMetadataConflict";
 import {
@@ -146,6 +147,8 @@ export default function SessionOrganizationPanel({
   const [attachmentBusyKey, setAttachmentBusyKey] = useState<string | null>(
     null,
   );
+  const [revertBusyTurn, setRevertBusyTurn] = useState<number | null>(null);
+  const [revertError, setRevertError] = useState<string | null>(null);
   const [exportingTelemetry, setExportingTelemetry] = useState(false);
   const currentSession = useSessionStore
     .getState()
@@ -226,6 +229,33 @@ export default function SessionOrganizationPanel({
       cancelled = true;
     };
   }, [sessionId]);
+
+  const handleRevertTurn = async (turnIndex: number) => {
+    if (!window.confirm("回退到此轮之前将隐藏此轮及后续内容（旧事件保留，可审计）。继续？")) {
+      return;
+    }
+    setRevertBusyTurn(turnIndex);
+    setRevertError(null);
+    try {
+      await sessionService.revertSessionToTurn(sessionId, {
+        beforeTurnIndex: turnIndex,
+      });
+      staleSessionCache(sessionId);
+      if (useSessionStore.getState().currentSession?.id === sessionId) {
+        await useSessionStore.getState().switchSession(sessionId);
+      }
+      await useSessionStore.getState().loadSessions();
+    } catch (err) {
+      setRevertError("轮次回退失败");
+      handleClientError(
+        err,
+        { module: "ui:session-organization", action: "revertTurn" },
+        "warn",
+      );
+    } finally {
+      setRevertBusyTurn(null);
+    }
+  };
 
   const handleRemoveAttachment = async (item: SessionAttachmentItem) => {
     const key = `${item.type}:${item.identityKey}`;
@@ -673,10 +703,24 @@ export default function SessionOrganizationPanel({
                     #{turn.turnIndex} {turn.status === "open" ? "进行中" : "已结算"}
                   </span>
                   {parts.length > 0 && <span>{parts.join(" · ")}</span>}
+                  <button
+                    type="button"
+                    disabled={
+                      revertBusyTurn !== null || turn.turnIndex < 1
+                    }
+                    onClick={() => void handleRevertTurn(turn.turnIndex)}
+                    className="ml-auto px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-red-500 disabled:opacity-40"
+                    data-testid={`revert-turn-${turn.turnIndex}`}
+                  >
+                    {revertBusyTurn === turn.turnIndex ? "回退中…" : "回退到此轮之前"}
+                  </button>
                 </div>
               );
             })}
           </div>
+          {revertError && (
+            <div className="mt-1 text-[10px] text-red-500">{revertError}</div>
+          )}
         </div>
       )}
 

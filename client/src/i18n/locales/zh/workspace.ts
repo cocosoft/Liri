@@ -1807,6 +1807,8 @@ const zhWorkspace = {
     archiveGuardTitle: "项目仍有活跃会话",
     archiveGuardDesc: "归档前需要先停止这些会话中正在运行的生成：",
     stopAndArchive: "停止并归档",
+    archivedToast: "项目已归档",
+    undoArchive: "撤销归档",
     cancel: "取消",
     selectProjectFirst: "请先选择项目",
     pdcaTasks: "PDCA 任务 ({{count}})",

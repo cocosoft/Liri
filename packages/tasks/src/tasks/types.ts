@@ -28,7 +28,8 @@ export enum TaskType {
   REMOTE_AGENT = 'remote_agent',
   IN_PROCESS_TEAMMATE = 'in_process_teammate',
   DREAM = 'dream',
-  WORKFLOW = 'local_workflow',
+  /** 纯数据记录任务（/task、/plan 等命令；原 `WORKFLOW = 'local_workflow'` 的误命名已纠正） */
+  NOTE = 'note',
   MONITOR_MCP = 'monitor_mcp',
   BACKGROUND_AGENT = 'background_agent',
   CRON = 'cron',

@@ -72,8 +72,8 @@ export function getPillLabel(tasks: TaskState[]): string {
         ? `${DIAMOND_OPEN} 1 cloud session`
         : `${DIAMOND_OPEN} ${n} cloud sessions`;
 
-    case 'local_workflow':
-      return n === 1 ? '1 background workflow' : `${n} background workflows`;
+    case 'note':
+      return n === 1 ? '1 note' : `${n} notes`;
 
     case 'monitor_mcp':
       return n === 1 ? '1 monitor' : `${n} monitors`;

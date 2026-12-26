@@ -23,6 +23,8 @@ export type WorktreeEnvironmentCommand =
 export interface WorktreeEnvironmentConfig {
   setup?: WorktreeEnvironmentCommand;
   cleanup?: WorktreeEnvironmentCommand;
+  /** 命名动作（按需手动执行；不自动运行） */
+  actions?: Record<string, WorktreeEnvironmentCommand>;
   /** 单个脚本超时（毫秒），默认 300000 */
   timeoutMs?: number;
 }
@@ -35,6 +37,7 @@ export interface WorktreeEnvironmentRunResult {
   reason?:
     | 'no_config'
     | 'no_script'
+    | 'no_action'
     | 'untrusted'
     | 'invalid_config'
     | 'script_failed'
@@ -102,6 +105,20 @@ export function loadWorktreeEnvironment(
   }
   const setup = validateCommand(parsed.setup, 'setup');
   const cleanup = validateCommand(parsed.cleanup, 'cleanup');
+  let actions: Record<string, WorktreeEnvironmentCommand> | undefined;
+  if (parsed.actions !== undefined) {
+    if (!isPlainRecord(parsed.actions)) {
+      throw new Error('actions 必须是对象');
+    }
+    actions = {};
+    for (const [key, value] of Object.entries(parsed.actions)) {
+      if (!/^[A-Za-z0-9_-]+$/.test(key)) {
+        throw new Error(`actions 名称不合法: ${key}`);
+      }
+      const command = validateCommand(value, `actions.${key}`);
+      if (command !== undefined) actions[key] = command;
+    }
+  }
   let timeoutMs: number | undefined;
   if (parsed.timeoutMs !== undefined) {
     if (
@@ -116,6 +133,7 @@ export function loadWorktreeEnvironment(
   return {
     ...(setup !== undefined ? { setup } : {}),
     ...(cleanup !== undefined ? { cleanup } : {}),
+    ...(actions !== undefined ? { actions } : {}),
     ...(timeoutMs !== undefined ? { timeoutMs } : {}),
   };
 }
@@ -152,6 +170,17 @@ export function resolveWorktreeEnvironmentCommand(
         : (command.posix ?? command.windows);
   const trimmed = raw?.trim();
   return trimmed ? trimmed : null;
+}
+
+/** 解析命名 actions 中的动作命令（未登记/空命令返回 null） */
+export function resolveWorktreeEnvironmentAction(
+  config: WorktreeEnvironmentConfig,
+  action: string,
+  platform: NodeJS.Platform = process.platform
+): string | null {
+  const command = config.actions?.[action];
+  if (command === undefined) return null;
+  return resolveWorktreeEnvironmentCommand(command, platform);
 }
 
 function appendBounded(target: string, chunk: string): string {
@@ -200,29 +229,101 @@ export async function runWorktreeEnvironmentPhase(options: {
     return { ran: false, ok: true, reason: 'untrusted', script };
   }
 
-  const timeoutMs = options.timeoutMs ?? config.timeoutMs ?? WORKTREE_ENV_DEFAULT_TIMEOUT_MS;
-  logger.info('执行 worktree 环境脚本', {
+  return executeWorktreeScript({
     workspaceRoot: options.workspaceRoot,
     worktreePath: options.worktreePath,
-    phase: options.phase,
-    timeoutMs,
+    envPhase: options.phase,
+    script,
+    timeoutMs:
+      options.timeoutMs ?? config.timeoutMs ?? WORKTREE_ENV_DEFAULT_TIMEOUT_MS,
+    ...(options.env ? { env: options.env } : {}),
   });
+}
 
+/**
+ * 执行命名 action（不自动运行；受信工作区才执行）。
+ */
+export async function runWorktreeEnvironmentAction(options: {
+  workspaceRoot: string;
+  worktreePath: string;
+  action: string;
+  trusted: boolean;
+  timeoutMs?: number;
+  env?: NodeJS.ProcessEnv;
+}): Promise<WorktreeEnvironmentRunResult> {
+  let config: WorktreeEnvironmentConfig | null;
+  try {
+    config = loadWorktreeEnvironment(options.workspaceRoot);
+  } catch (error) {
+    return {
+      ran: false,
+      ok: false,
+      reason: 'invalid_config',
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
+  if (!config) {
+    return { ran: false, ok: true, reason: 'no_config' };
+  }
+  if (!config.actions || !(options.action in config.actions)) {
+    return { ran: false, ok: true, reason: 'no_action' };
+  }
+  const script = resolveWorktreeEnvironmentAction(config, options.action);
+  if (!script) {
+    return { ran: false, ok: true, reason: 'no_script' };
+  }
+  if (!options.trusted) {
+    logger.info('工作区未受信，跳过 worktree 环境动作', {
+      workspaceRoot: options.workspaceRoot,
+      action: options.action,
+    });
+    return { ran: false, ok: true, reason: 'untrusted', script };
+  }
+  return executeWorktreeScript({
+    workspaceRoot: options.workspaceRoot,
+    worktreePath: options.worktreePath,
+    envPhase: 'action',
+    envAction: options.action,
+    script,
+    timeoutMs:
+      options.timeoutMs ?? config.timeoutMs ?? WORKTREE_ENV_DEFAULT_TIMEOUT_MS,
+    ...(options.env ? { env: options.env } : {}),
+  });
+}
+
+async function executeWorktreeScript(params: {
+  workspaceRoot: string;
+  worktreePath: string;
+  envPhase: string;
+  envAction?: string;
+  script: string;
+  timeoutMs: number;
+  env?: NodeJS.ProcessEnv;
+}): Promise<WorktreeEnvironmentRunResult> {
+  const { script } = params;
+  logger.info('执行 worktree 环境脚本', {
+    workspaceRoot: params.workspaceRoot,
+    worktreePath: params.worktreePath,
+    phase: params.envPhase,
+    ...(params.envAction ? { action: params.envAction } : {}),
+    timeoutMs: params.timeoutMs,
+  });
   return new Promise<WorktreeEnvironmentRunResult>((resolve) => {
     let stdout = '';
     let stderr = '';
     let settled = false;
     let timedOut = false;
     const child = spawn(script, {
-      cwd: options.worktreePath,
+      cwd: params.worktreePath,
       shell: true,
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
       env: {
         ...process.env,
-        ...options.env,
-        LIRI_WORKTREE_PATH: options.worktreePath,
-        LIRI_WORKTREE_PHASE: options.phase,
+        ...params.env,
+        LIRI_WORKTREE_PATH: params.worktreePath,
+        LIRI_WORKTREE_PHASE: params.envPhase,
+        ...(params.envAction ? { LIRI_WORKTREE_ACTION: params.envAction } : {}),
       },
     });
     const finish = (result: WorktreeEnvironmentRunResult) => {
@@ -238,7 +339,7 @@ export async function runWorktreeEnvironmentPhase(options: {
       } catch {
         // @ignore-catch — 超时强杀失败仍由 close/error 收尾
       }
-    }, timeoutMs);
+    }, params.timeoutMs);
     child.stdout?.on('data', (chunk) => {
       stdout = appendBounded(stdout, String(chunk));
     });
@@ -261,7 +362,11 @@ export async function runWorktreeEnvironmentPhase(options: {
       finish({
         ran: true,
         ok,
-        ...(timedOut ? { reason: 'timeout' as const } : ok ? {} : { reason: 'script_failed' as const }),
+        ...(timedOut
+          ? { reason: 'timeout' as const }
+          : ok
+            ? {}
+            : { reason: 'script_failed' as const }),
         exitCode: code,
         script,
         stdout,

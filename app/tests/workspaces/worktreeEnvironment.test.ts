@@ -18,7 +18,9 @@ import { join } from 'node:path';
 
 import {
   loadWorktreeEnvironment,
+  resolveWorktreeEnvironmentAction,
   resolveWorktreeEnvironmentCommand,
+  runWorktreeEnvironmentAction,
   runWorktreeEnvironmentPhase,
 } from '../../../packages/workspaces/src/workspaces/WorktreeEnvironment';
 
@@ -77,6 +79,26 @@ describe('WorktreeEnvironment — 配置解析', () => {
     const { root } = makeWorkspace({ setup: 123 });
     expect(() => loadWorktreeEnvironment(root)).toThrow();
   });
+
+  it('解析 actions 与平台覆盖', () => {
+    const { root } = makeWorkspace({
+      actions: {
+        test: { windows: 'win-test', posix: 'posix-test' },
+        lint: 'lint-cmd',
+      },
+    });
+    const env = loadWorktreeEnvironment(root);
+    expect(env?.actions?.test).toBeDefined();
+    expect(resolveWorktreeEnvironmentAction(env!, 'test', 'win32')).toBe(
+      'win-test'
+    );
+    expect(resolveWorktreeEnvironmentAction(env!, 'lint', 'linux')).toBe(
+      'lint-cmd'
+    );
+    expect(
+      resolveWorktreeEnvironmentAction(env!, 'missing', 'linux')
+    ).toBeNull();
+  });
 });
 
 describe('WorktreeEnvironment — 执行与信任门槛', () => {
@@ -108,6 +130,43 @@ describe('WorktreeEnvironment — 执行与信任门槛', () => {
     expect(result.ran).toBe(false);
     expect(result.reason).toBe('untrusted');
     expect(existsSync(join(worktree, 'setup.txt'))).toBe(false);
+  });
+
+  it('受信工作区执行命名 action 并注入 LIRI_WORKTREE_ACTION', async () => {
+    const cmd = `node -e "require('fs').writeFileSync('action.txt', process.env.LIRI_WORKTREE_ACTION || '')"`;
+    const { root, worktree } = makeWorkspace({ actions: { test: cmd } });
+    const result = await runWorktreeEnvironmentAction({
+      workspaceRoot: root,
+      worktreePath: worktree,
+      action: 'test',
+      trusted: true,
+    });
+    expect(result.ran).toBe(true);
+    expect(result.ok).toBe(true);
+    expect(readFileSync(join(worktree, 'action.txt'), 'utf-8')).toBe('test');
+  });
+
+  it('未受信/未知 action ⇒ 不执行', async () => {
+    const cmd = `node -e "require('fs').writeFileSync('action.txt','x')"`;
+    const { root, worktree } = makeWorkspace({ actions: { test: cmd } });
+    const untrusted = await runWorktreeEnvironmentAction({
+      workspaceRoot: root,
+      worktreePath: worktree,
+      action: 'test',
+      trusted: false,
+    });
+    expect(untrusted.ran).toBe(false);
+    expect(untrusted.reason).toBe('untrusted');
+    expect(existsSync(join(worktree, 'action.txt'))).toBe(false);
+
+    const missing = await runWorktreeEnvironmentAction({
+      workspaceRoot: root,
+      worktreePath: worktree,
+      action: 'nope',
+      trusted: true,
+    });
+    expect(missing.ran).toBe(false);
+    expect(missing.reason).toBe('no_action');
   });
 
   it('无配置/无脚本 ⇒ skipped', async () => {

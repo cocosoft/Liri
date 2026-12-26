@@ -7,6 +7,7 @@ import { randomIdSuffix } from "@openliri/infra/utils/common";
 import { glob } from "glob";
 import type { Memory } from "../types/Memory";
 import { createMemoryMetadata } from "../types/MemoryMetadata";
+import { formatMemoryFreshnessTag } from "../services/memoryFreshness";
 import type { RuleNote } from "../types/MemoryMetadata";
 import { AppError, ErrorCategory, ErrorSeverity } from "@openliri/infra/error";
 import { handleError } from "@openliri/infra/error";
@@ -1143,7 +1144,16 @@ export class MemoryStoreImpl implements MemoryStore {
       const hook = toIndexLine(
         memory.metadata.description || memory.content || "",
       ).slice(0, 120);
-      lines.push(`- [${title}](${memory.id}.md)${hook ? ` — ${hook}` : ""}`);
+      const freshness = formatMemoryFreshnessTag(
+        {
+          verifiedAt: memory.metadata.verifiedAt,
+          updatedAt: memory.metadata.updatedAt ?? memory.updatedAt,
+        },
+        now,
+      );
+      lines.push(
+        `- [${title}](${memory.id}.md)${hook ? ` — ${hook}` : ""} ${freshness}`,
+      );
     }
 
     // 原子写：注入层每轮都读该文件，避免截断时读到半份索引

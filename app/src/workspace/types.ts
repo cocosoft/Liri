@@ -289,6 +289,10 @@ export interface Project {
   description: string;
   /** 项目状态 */
   status: ProjectStatus;
+  /** 是否置顶（Phase 0.C：服务端持久化，替代仅前端状态） */
+  pinned?: boolean;
+  /** 手动排序权重（越小越靠前；缺省按 updatedAt 倒序） */
+  sortOrder?: number;
   /** 项目阶段（内部字段，不暴露到 UI） */
   phase: ProjectPhase;
   /** 关联的工作项 ID 列表 */

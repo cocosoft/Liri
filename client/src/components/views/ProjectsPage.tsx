@@ -11,11 +11,9 @@
 import { useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { sessionBelongsToProject } from "@/stores/selectors";
 import { useRootStore } from "@/stores/root-store";
 import { useChatStore } from "@/stores/chat";
 import { chatCoordinator } from "@/stores/chat/chatCoordinator";
-import { sessionService } from "@/services/sessionService";
 import { handleClientError } from "@/utils/handleError";
 import {
   triggerEngineHook,
@@ -323,23 +321,8 @@ export default function ProjectsPage() {
     setDeleting(true);
     try {
       await chatCoordinator.stopMessage();
-      // N-62 V2：与展示同源（`chatSessions`）—— 删除项目时清理的会话集合应与卡片/侧栏所见一致
-      // F-22（2026-10-29）：此处原只看 `workspaceId` ⇒ 只绑 `projectId` 的会话会被漏删（数据残留），
-      // 改为与展示同一谓词。
-      const state = useRootStore.getState();
-      const projSessions = state.chatSessions.filter((s) =>
-        sessionBelongsToProject(s, selectedProjectId),
-      );
-      for (const s of projSessions) {
-        try {
-          await sessionService.delete(s.id);
-        } catch {
-          /* @ignore-catch 单个会话删除失败不阻塞 */
-        }
-      }
-      // BUG-3 修复：同步删除后端项目实体（project.json/rules.md/items.db/artifacts/
-      // history/.workspace.json）。原实现只调 deleteWorkspace（后端无 DELETE /v1/workspaces
-      // 路由必然失败被忽略），刷新后 listWorkspaces 补全逻辑把项目重新拉回列表（"复活"）。
+      // Phase 0.B：移除工作区只删后端注册与本地投影；会话、日志、项目历史与
+      // sandbox 文件保留（对齐 DSH delete 语义）。不再逐个删除项目会话。
       const backendDeleted = await deleteProject(selectedProjectId);
       if (!backendDeleted) {
         throw new Error(t("projects.deleteBackendFailed"));

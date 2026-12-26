@@ -19,7 +19,11 @@ import type {
   WorkItem as OldWorkItem,
   WorkItemStatus,
 } from "@/stores/workStore";
-import { renameProject, updateProjectStatus } from "@/services/projectService";
+import {
+  renameProject,
+  updateProjectPin,
+  updateProjectStatus,
+} from "@/services/projectService";
 import { createLogger } from "@/utils/logger";
 
 const logger = createLogger("root-store:workspaceSlice");
@@ -95,6 +99,8 @@ export interface WorkspaceSlice {
     workspaceType?: "module" | "project" | "chat";
     /** P0b: 使用后端返回的 projectId 作为 worktree ID，统一前后端 */
     id?: string;
+    /** Phase 0.C：后端持久化的置顶状态 */
+    pinned?: boolean;
   }) => string;
   /** @deprecated 使用 enterModule() 替代模块级操作。此方法仅保留工作空间级联动（gitStore/knowledge）。 */
   switchWorkspace: (id: string) => Promise<void>;
@@ -116,7 +122,7 @@ export interface WorkspaceSlice {
   /** S7: 取消项目完成标记（前端乐观更新 + 后端持久化） */
   uncompleteWorkspace: (id: string) => Promise<void>;
   /** P2/S7: 置顶项目 */
-  togglePinWorkspace: (id: string) => void;
+  togglePinWorkspace: (id: string) => Promise<void>;
   updateWorkspaceLayout: (layout: Partial<WorkspaceLayout>) => void;
   bindGitRepo: (workspaceId: string, repoPath: string) => void;
   bindModel: (workspaceId: string, modelId: string, providerId: string) => void;
@@ -177,6 +183,7 @@ export const createWorkspaceSlice: StateCreator<
       description: config.description,
       workspaceSource: config.workspaceSource ?? "user",
       workspaceType: config.workspaceType ?? "project",
+      ...(config.pinned !== undefined ? { pinned: config.pinned } : {}),
       modelConfig: { modelId: "", providerId: "" },
       agentId: "",
       knowledgeBaseIds: [],
@@ -283,22 +290,39 @@ export const createWorkspaceSlice: StateCreator<
     }
   },
 
-  togglePinWorkspace: (id) => {
-    set((state) => {
-      const wt = state.worktrees[id];
-      if (!wt) return state;
-      return {
-        worktrees: {
-          ...state.worktrees,
-          [id]: { ...wt, pinned: !wt.pinned, updatedAt: Date.now() },
-        },
-      };
-    });
-    const name = get().worktrees[id]?.name ?? id;
-    logger.info(get().worktrees[id]?.pinned ? "项目已置顶" : "取消置顶", {
+  togglePinWorkspace: async (id) => {
+    const prev = get().worktrees[id];
+    if (!prev) return;
+    const nextPinned = !prev.pinned;
+    // Phase 0.C：乐观更新 + 后端 PATCH 持久化，失败回滚。
+    set((state) => ({
+      worktrees: {
+        ...state.worktrees,
+        [id]: { ...prev, pinned: nextPinned, updatedAt: Date.now() },
+      },
+    }));
+    logger.info(nextPinned ? "项目已置顶" : "取消置顶", {
       workspaceId: id,
-      name,
+      name: prev.name,
     });
+    try {
+      await updateProjectPin(id, nextPinned);
+    } catch (e) {
+      logger.warn("项目置顶持久化失败，已回滚", {
+        workspaceId: id,
+        error: String(e),
+      });
+      set((state) => {
+        const current = state.worktrees[id];
+        if (!current) return state;
+        return {
+          worktrees: {
+            ...state.worktrees,
+            [id]: { ...current, pinned: prev.pinned },
+          },
+        };
+      });
+    }
   },
 
   /** @deprecated 使用 enterModule() 替代模块级操作。此方法仅保留工作空间级联动（gitStore/knowledge）。 */
@@ -398,17 +422,8 @@ export const createWorkspaceSlice: StateCreator<
       return;
     }
 
-    // 调用后端 API（失败时仅记录日志，前端状态仍会清理）
-    try {
-      const { workspaceService } = await import("@/services/workspaceService");
-      await workspaceService.deleteWorkspace(id);
-    } catch (e) {
-      logger.warn("后端删除工作空间失败，继续前端清理", {
-        workspaceId: id,
-        error: String(e),
-      });
-    }
-
+    // Phase 0.B：只清理本地投影。后端移除工作区注册由调用方显式走
+    // `deleteProject`，不再调用旧 `/v1/workspaces/:id`（会按路径物理删除目录）。
     const { [id]: _removed, ...rest } = get().worktrees;
 
     set((state) => ({

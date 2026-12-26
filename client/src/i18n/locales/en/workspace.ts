@@ -1673,11 +1673,12 @@ const enWorkspace = {
     pdcaTerminalCompleted: "Completed",
     pdcaTerminalAbort: "Aborted",
     pdcaTerminalFailed: "Failed",
-    deleteProject: "Delete Project",
-    deleteConfirmPrefix: "This will delete",
-    deleteConfirmSuffix: "and all its sessions. This action cannot be undone.",
-    deleting: "Deleting...",
-    deleteBackendFailed: "Failed to delete the backend project, please retry",
+    deleteProject: "Remove Project",
+    deleteConfirmPrefix: "This removes the workspace record for",
+    deleteConfirmSuffix:
+      "; project files, history, and sessions are preserved.",
+    deleting: "Removing...",
+    deleteBackendFailed: "Failed to remove the backend project, please retry",
     creationSummaryLabel: "Summary",
     creationSummaryDesc:
       "Generate a content summary and key points from the project inputs.",

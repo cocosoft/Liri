@@ -241,11 +241,25 @@ export async function handleUpdateProject(
       'status',
       'tags',
       'template',
+      'pinned',
+      'sortOrder',
     ] as const) {
       if (raw[key] !== undefined) updates[key] = raw[key];
     }
     if (updates.tags !== undefined && !Array.isArray(updates.tags)) {
       json(res, 400, { error: 'tags 必须是数组' });
+      return;
+    }
+    if (updates.pinned !== undefined && typeof updates.pinned !== 'boolean') {
+      json(res, 400, { error: 'pinned 必须是布尔值' });
+      return;
+    }
+    if (
+      updates.sortOrder !== undefined &&
+      (typeof updates.sortOrder !== 'number' ||
+        !Number.isFinite(updates.sortOrder))
+    ) {
+      json(res, 400, { error: 'sortOrder 必须是有限数字' });
       return;
     }
     const store = await getProjectStore();

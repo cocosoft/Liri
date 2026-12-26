@@ -3,10 +3,10 @@
 > **GENERATED FILE — DO NOT EDIT**
 > 来源：客户端 `client/src/services/endpoints.ts` + 后端 `app/src/infrastructure/http/handlers/routes/` 与 `app/src/ai/ModelManagementAPI.ts`
 > 重新生成：`cd app && bun run docs:gen` ｜ 校验：`cd app && bun run docs:check`
-> 客户端端点：**474** ｜ 后端路径：**582**
+> 客户端端点：**477** ｜ 后端路径：**582**
 > 注意：路径参数统一归一为 `:p`；方法提取为静态启发式（缺失标记为 —），契约细节仍以 `api-spec.md` 人工契约为准。
 
-## 客户端端点（474）
+## 客户端端点（477）
 
 | key | 路径 |
 |---|---|
@@ -127,6 +127,7 @@
 | `kanban.base` | `/v1/kanban` |
 | `kanban.byIdEncoded` | `/v1/kanban/%3Ap` |
 | `kanban.move` | `/v1/kanban/%3Ap/move` |
+| `kanban.action` | `/v1/kanban/%3Ap/undefined` |
 | `knowledge.base` | `/v1/knowledge` |
 | `knowledge.byId` | `/v1/knowledge/:p` |
 | `knowledge.faqBase` | `/v1/knowledge/%3Ap/faq` |
@@ -236,9 +237,11 @@
 | `monitor.alerts` | `/v1/monitor/alerts` |
 | `monitor.acknowledgeAlert` | `/v1/monitor/alerts/:p/acknowledge` |
 | `monitor.logs` | `/v1/monitor/logs` |
+| `monitor.logsDiagnostics` | `/v1/monitor/logs/diagnostics` |
 | `monitor.logsExport` | `/v1/monitor/logs/export` |
 | `monitor.logsStream` | `/v1/monitor/logs/stream` |
 | `monitor.metrics` | `/v1/monitor/metrics` |
+| `monitor.runLogs` | `/v1/monitor/run-logs` |
 | `monitor.sessions` | `/v1/monitor/sessions` |
 | `monitor.sessionDetail` | `/v1/monitor/sessions/:p` |
 | `monitor.summary` | `/v1/monitor/summary` |
@@ -640,6 +643,7 @@
 | `/v1/infrastructure/status` | `GET` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/kanban` | `GET`, `POST` | `app/src/infrastructure/http/handlers/routes/plan-flow-routes.ts` |
 | `/v1/kanban/:p` | `DELETE`, `PUT` | `app/src/infrastructure/http/handlers/routes/plan-flow-routes.ts` |
+| `/v1/kanban/:p/:p` | — | `app/src/infrastructure/http/handlers/routes/plan-flow-routes.ts` |
 | `/v1/kanban/:p/move` | `PUT` | `app/src/infrastructure/http/handlers/routes/plan-flow-routes.ts` |
 | `/v1/knowledge` | `GET`, `POST` | `app/src/infrastructure/http/handlers/routes/knowledge-routes.ts` |
 | `/v1/knowledge/:p:p` | `DELETE`, `PUT` | `app/src/infrastructure/http/handlers/routes/knowledge-routes.ts` |
@@ -761,7 +765,6 @@
 | `/v1/monitor/alerts/:p/acknowledge` | — | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/monitor/logs` | `GET` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/monitor/logs/export` | `POST` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
-| `/v1/monitor/logs/stream` | `GET` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/monitor/metrics` | `GET` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/monitor/orchestration` | `GET` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/monitor/otel/metrics` | `GET` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
@@ -1200,5 +1203,5 @@
 - `/v1/workspaces/:p/projects/:p/items`
 - `/v1/workspaces/:p/projects/:p/rules`
 - `/v1/workspaces/:p/templates`
-- 仅客户端有、后端未匹配路径（0）：
-- （无）
+- 仅客户端有、后端未匹配路径（1）：
+- `/v1/monitor/run-logs`

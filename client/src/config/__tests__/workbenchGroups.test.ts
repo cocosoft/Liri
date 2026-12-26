@@ -14,7 +14,8 @@
  * （前者合并到定时任务，后者接线前隐藏）并把定时任务归入「自动化」组 ⇒ 29 项 / 7 组；
  * 2026-12-06（M3）自动回复接线验收后恢复 `wb-autoreply`（「自动化」组，order 20）⇒ 30 项；
  * 2026-12-22 办公、媒体入口迁回左侧高频区（`surfaces: ["high","home"]`）⇒ 工作台 28 项；
- * 2026-12-22 新增「常用模块」组，将项目/笔记/办公/媒体/知识库放入工作台供用户选择 ⇒ 33 项 / 8 组。
+ * 2026-12-22 新增「常用模块」组，将项目/笔记/办公/媒体/知识库放入工作台供用户选择 ⇒ 33 项 / 8 组（后续基线 34 项）；
+ * 2026-12-26 新增团队任务板入口 `wb-task-board`（「自动化」组，order 16）⇒ 35 项 / 8 组。
  *  ④ 工作台条目不得再借用 `settings.*` 命名（这些页只存在于工作台，名字应自己拥有）；
  *  ⑤ 同组内 `order.workbench` 唯一（否则渲染顺序依赖数组下标，改一行就乱）。
  */
@@ -52,9 +53,9 @@ describe("工作台分组结构（8 组 × ≤6 项）", () => {
     }
   });
 
-  it("条目总数 34 且 id 唯一（拆分不漏项、不重复登记）", () => {
+  it("条目总数 35 且 id 唯一（拆分不漏项、不重复登记）", () => {
     const items = groups.flatMap((group) => group.items);
-    expect(items).toHaveLength(34);
+    expect(items).toHaveLength(35);
     expect(new Set(items.map((item) => item.id)).size).toBe(items.length);
     // 工作台条目必须是页面型（无 path 的动作型入口不该出现在目录页）
     expect(items.filter((item) => !item.path)).toEqual([]);
@@ -87,11 +88,12 @@ describe("工作台分组结构（8 组 × ≤6 项）", () => {
     ]);
   });
 
-  it("「自动化」组放定时任务 / 工作流 / 自动回复（循环已合并）", () => {
+  it("「自动化」组放定时任务 / 工作流 / 任务板 / 自动回复（循环已合并）", () => {
     const automation = groups.find((group) => group.id === "automation");
     expect(automation?.items.map((item) => item.id)).toEqual([
       "wb-cron",
       "wb-workflows",
+      "wb-task-board",
       "wb-autoreply",
     ]);
   });

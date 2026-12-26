@@ -534,6 +534,8 @@ export const ENDPOINTS = {
     base: "/v1/kanban",
     byIdEncoded: (id: string) => `/v1/kanban/${encodeURIComponent(id)}`,
     move: (id: string) => `/v1/kanban/${encodeURIComponent(id)}/move`,
+    action: (id: string, action: string) =>
+      `/v1/kanban/${encodeURIComponent(id)}/${encodeURIComponent(action)}`,
   },
   research: {
     start: "/v1/research/start",
@@ -603,6 +605,8 @@ export const ENDPOINTS = {
     acknowledgeAlert: (id: string) => `/v1/monitor/alerts/${id}/acknowledge`,
     logs: "/v1/monitor/logs",
     logsStream: "/v1/monitor/logs/stream",
+    logsDiagnostics: "/v1/monitor/logs/diagnostics",
+    runLogs: "/v1/monitor/run-logs",
     sessions: "/v1/monitor/sessions",
     sessionDetail: (sessionId: string) => `/v1/monitor/sessions/${sessionId}`,
     logsExport: "/v1/monitor/logs/export",

@@ -16,6 +16,7 @@ import { getTeammateManager } from '@modules/subagent/TeammateManager';
 import { join } from 'path';
 import { unlinkSync, existsSync, readFileSync } from 'fs';
 import { resolveDataSubDir } from '@openliri/infra/environment';
+import { getRuntimeCoreApi } from '@openliri/service/runtime/api/coreApiProvider';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { configManager } from '@openliri/infra/config';
@@ -46,6 +47,68 @@ export interface TeamDeleteOutput {
   message: string;
   team_name: string;
   terminated_teammates?: string[];
+  /** 被墓碑归档的任务板卡片数 */
+  archived_tasks?: number;
+}
+
+/** 团队任务板最小端口（与 `getTaskOpsPort()` 的结构子集一致） */
+export interface TeamTaskBoardPort {
+  listKanbanCards(options?: { includeDeleted?: boolean }): Promise<unknown>;
+  deleteKanbanCard(cardId: string): Promise<void>;
+}
+
+/** 团队成员管理最小端口（与 `TeammateManager` 的结构子集一致） */
+export interface TeamTeammateControl {
+  getActiveTeammates(): Array<{ id: string; name: string }>;
+  killTeammate(teammateId: string): Promise<void>;
+}
+
+/** 测试注入（生产恒为 undefined，走真实组合根/单例） */
+export interface TeamDeleteOverrides {
+  taskBoard?: TeamTaskBoardPort;
+  teammateManager?: TeamTeammateControl;
+}
+
+interface TeamFileLike {
+  name?: string;
+  leadAgentId?: string;
+  members?: Array<{ name?: string }>;
+  taskBoardTeamId?: string;
+}
+
+/** 仅选中属于该团队的活跃 teammate（成员名 / lead id / `name@team` 归属） */
+export function selectTeamTeammates<T extends { id: string; name: string }>(
+  active: readonly T[],
+  teamFile: TeamFileLike
+): T[] {
+  const memberNames = new Set<string>();
+  if (Array.isArray(teamFile.members)) {
+    for (const member of teamFile.members) {
+      if (typeof member?.name === 'string' && member.name.trim()) {
+        memberNames.add(member.name.trim());
+      }
+    }
+  }
+  const teamName = typeof teamFile.name === 'string' ? teamFile.name : '';
+  const leadAgentId =
+    typeof teamFile.leadAgentId === 'string' ? teamFile.leadAgentId : '';
+  return active.filter((handle) => {
+    if (memberNames.has(handle.name)) return true;
+    if (
+      leadAgentId &&
+      (handle.id === leadAgentId || handle.name === leadAgentId)
+    ) {
+      return true;
+    }
+    if (
+      teamName &&
+      (handle.name.endsWith(`@${teamName}`) ||
+        handle.id.includes(`@${teamName}`))
+    ) {
+      return true;
+    }
+    return false;
+  });
 }
 
 /**
@@ -104,7 +167,7 @@ export class TeamDeleteTool extends BaseTool<
 
   private teamDir: string;
 
-  constructor() {
+  constructor(private readonly overrides?: TeamDeleteOverrides) {
     super();
     this.teamDir = resolveDataSubDir('teams');
   }
@@ -180,14 +243,36 @@ export class TeamDeleteTool extends BaseTool<
 
     try {
       // 读取团队文件
-      const teamFile = JSON.parse(readFileSync(teamFilePath, 'utf8'));
+      const teamFile = JSON.parse(
+        readFileSync(teamFilePath, 'utf8')
+      ) as TeamFileLike;
+      const manager: TeamTeammateControl =
+        this.overrides?.teammateManager ?? getTeammateManager();
+      const teamTeammates = selectTeamTeammates(
+        manager.getActiveTeammates(),
+        teamFile
+      );
+      if (!force && teamTeammates.length > 0) {
+        return createToolResult(
+          {
+            success: false,
+            message: `Team "${team_name}" has ${teamTeammates.length} active teammate(s); pass force=true to terminate them`,
+            team_name,
+          },
+          {
+            newMessages: [
+              {
+                role: 'system',
+                content: `团队 "${team_name}" 仍有 ${teamTeammates.length} 个活跃 teammate，需 force=true 才能删除`,
+              },
+            ],
+          }
+        );
+      }
       const terminatedTeammates: string[] = [];
 
-      // 终止所有teammates
-      const manager = getTeammateManager();
-      const activeTeammates = manager.getActiveTeammates();
-
-      for (const teammate of activeTeammates) {
+      // 仅终止属于本团队的 teammates
+      for (const teammate of teamTeammates) {
         try {
           await manager.killTeammate(teammate.id);
           terminatedTeammates.push(teammate.name);
@@ -199,21 +284,55 @@ export class TeamDeleteTool extends BaseTool<
         }
       }
 
+      // 归档绑定的团队任务板卡片（墓碑软删除，保留历史）
+      const rawBoardPort =
+        this.overrides?.taskBoard ??
+        (await getRuntimeCoreApi()?.getTaskOpsPort?.());
+      if (!rawBoardPort) {
+        throw new Error('团队任务板端口不可用：getTaskOpsPort 未注册');
+      }
+      const boardPort = rawBoardPort as unknown as TeamTaskBoardPort;
+      const boardTeamId =
+        typeof teamFile.taskBoardTeamId === 'string' &&
+        teamFile.taskBoardTeamId.trim()
+          ? teamFile.taskBoardTeamId.trim()
+          : team_name;
+      const rows = await boardPort.listKanbanCards({ includeDeleted: true });
+      const cards = Array.isArray(rows)
+        ? (rows as Array<{
+            id?: unknown;
+            teamId?: unknown;
+            deletedAt?: unknown;
+          }>)
+        : [];
+      let archivedTasks = 0;
+      for (const card of cards) {
+        if (
+          typeof card.id === 'string' &&
+          card.teamId === boardTeamId &&
+          card.deletedAt === undefined
+        ) {
+          await boardPort.deleteKanbanCard(card.id);
+          archivedTasks += 1;
+        }
+      }
+
       // 删除团队文件
       unlinkSync(teamFilePath);
 
       return createToolResult(
         {
           success: true,
-          message: `Team "${team_name}" has been deleted`,
+          message: `Team "${team_name}" has been deleted (archived ${archivedTasks} task(s))`,
           team_name,
           terminated_teammates: terminatedTeammates,
+          archived_tasks: archivedTasks,
         },
         {
           newMessages: [
             {
               role: 'system',
-              content: `团队 "${team_name}" 已删除。终止了 ${terminatedTeammates.length} 个 teammate(s)`,
+              content: `团队 "${team_name}" 已删除。终止了 ${terminatedTeammates.length} 个 teammate(s)，归档了 ${archivedTasks} 个任务`,
             },
           ],
         }

@@ -43,6 +43,8 @@ export interface TeamFile {
   leadAgentId: string;
   leadSessionId: string;
   members: TeamMember[];
+  /** 与团队任务板绑定的 teamId（`kanban` 卡片的 `teamId` 即本值，删除团队时按其清理） */
+  taskBoardTeamId: string;
 }
 
 /**
@@ -72,6 +74,8 @@ export interface TeamCreateOutput {
   team_name: string;
   team_file_path: string;
   lead_agent_id: string;
+  /** 团队任务板绑定 id（传给 `kanban` 的 `teamId`） */
+  task_board_team_id: string;
 }
 
 /**
@@ -208,6 +212,7 @@ export class TeamCreateTool extends BaseTool<
           team_name: '',
           team_file_path: '',
           lead_agent_id: '',
+          task_board_team_id: '',
         },
         {
           newMessages: [
@@ -244,6 +249,7 @@ export class TeamCreateTool extends BaseTool<
           joinedAt: Date.now(),
         },
       ],
+      taskBoardTeamId: finalTeamName,
     };
 
     try {
@@ -258,6 +264,7 @@ export class TeamCreateTool extends BaseTool<
           team_name: finalTeamName,
           team_file_path: teamFilePath,
           lead_agent_id: leadAgentId,
+          task_board_team_id: finalTeamName,
         },
         {
           newMessages: [
@@ -276,6 +283,7 @@ export class TeamCreateTool extends BaseTool<
           team_name: '',
           team_file_path: '',
           lead_agent_id: '',
+          task_board_team_id: '',
         },
         {
           newMessages: [

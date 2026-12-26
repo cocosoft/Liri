@@ -602,14 +602,17 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
   private static readonly MESSAGE_CACHE_MAX = 50;
   private messageAccessOrder: string[] = [];
 
-  private async ensureMessagesLoaded(sessionId: string): Promise<void> {
+  private async ensureMessagesLoaded(
+    sessionId: string,
+    skipMissingReconciliation = false
+  ): Promise<void> {
     if (this.messages.has(sessionId)) {
       this.touchMessageAccess(sessionId);
       return;
     }
     let pending = this.messageLoads.get(sessionId);
     if (!pending) {
-      pending = this.loadMessages(sessionId);
+      pending = this.loadMessages(sessionId, skipMissingReconciliation);
       this.messageLoads.set(sessionId, pending);
       void pending.finally(() => {
         if (this.messageLoads.get(sessionId) === pending) this.messageLoads.delete(sessionId);
@@ -647,7 +650,10 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
     }
   }
 
-  private async loadMessages(sessionId: string): Promise<void> {
+  private async loadMessages(
+    sessionId: string,
+    skipMissingReconciliation = false
+  ): Promise<void> {
     // A（2026-09-26）：读**实体所在分区**的消息文件（历史分区会话不再恒 ENOENT）
     const root = this.rootFor(sessionId);
     const filePath = messagesFilePath(root, sessionId);
@@ -705,14 +711,19 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
       // 仅文件不存在/IO 失败等整体异常才置空（与旧行为一致）
+      this.messages.set(sessionId, []);
+      this.messageCounts.set(sessionId, 0);
+      // 2026-12-26（Phase 34）：删除路径读取 messageIds 时缺文件属预期（空会话），
+      // 静默返回且不触发 K-6 自愈（外层 deleteSession 正在执行）。
+      if (skipMissingReconciliation && code === 'ENOENT') {
+        return;
+      }
       logger.warn('loadMessages:读取消息文件失败', {
         sessionId,
         filePath,
         code,
         error: String(error),
       });
-      this.messages.set(sessionId, []);
-      this.messageCounts.set(sessionId, 0);
 
       // K-6 P2 会话 ENOENT 自愈：messages.jsonl ENOENT 但 session.json 存在
       // → 磁盘会话目录部分文件丢失（messages.jsonl 被删但元数据还在），
@@ -1617,7 +1628,10 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
     options?: UnifiedMessageQueryOptions
   ): Promise<UnifiedMessage[]> {
     // P1-3：按需加载（懒加载会话消息）
-    await this.ensureMessagesLoaded(sessionId);
+    await this.ensureMessagesLoaded(
+      sessionId,
+      options?.skipMissingReconciliation === true
+    );
     const msgs = this.messages.get(sessionId) ?? [];
     let result = msgs.map((m) => ({ ...m }));
     // P1-13 修复：此前仅处理 limit，startDate/endDate/offset/types/roles/parentUuid 被静默吞掉

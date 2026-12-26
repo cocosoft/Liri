@@ -477,6 +477,14 @@ export async function runBeforeReasoning(
               afterMessageCount: compactResult.messages.length,
               toolTurn: deps.loopState.toolTurnCount,
             });
+          } else if (compactResult.noopReason === 'protected_only') {
+            // 2026-12-26（Phase 34）：warn 阶段仅剩受保护小结果属预期无操作，
+            // 不计 no_effect、不触发用户告知（否则每轮刷屏「压缩无效」）。
+            logger.debug('reactToolLoop:compact_protected_noop', {
+              sessionId: session.id,
+              toolTurn: deps.loopState.toolTurnCount,
+              ratio: Number(evalResult.ratio.toFixed(3)),
+            });
           } else {
             deps.loopState.consecutiveCompactNoEffect =
               (deps.loopState.consecutiveCompactNoEffect ?? 0) + 1;

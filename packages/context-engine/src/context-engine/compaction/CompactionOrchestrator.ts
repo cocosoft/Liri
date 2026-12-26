@@ -1016,7 +1016,11 @@ export class CompactionOrchestrator {
           protectedCount: microResult.protectedCount,
           beforeTokens,
         });
-        result = { messages, applied: false };
+        result = {
+          messages,
+          applied: false,
+          noopReason: 'protected_only',
+        };
       } else {
         // Micro 无效果，尝试 Tier 2 Snip
         tier = 2;
@@ -1097,6 +1101,15 @@ export class CompactionOrchestrator {
     }
 
     if (!result.applied) {
+      // 2026-12-26（Phase 34）：warn 阶段 Tier1 仅剩受保护小结果是预期无操作，
+      // 已在上方记 debug；不再按失败落 warn 造成每轮刷屏。
+      if (result.noopReason === 'protected_only') {
+        return {
+          messages,
+          applied: false,
+          noopReason: 'protected_only',
+        };
+      }
       logger.warn('compaction:no_effect', {
         tier,
         trigger: triggerLabel,

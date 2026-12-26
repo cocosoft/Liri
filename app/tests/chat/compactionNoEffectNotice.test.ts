@@ -47,7 +47,8 @@ function makeDeps(options: {
   events: CapturedEvent[];
   threshold?: number;
   /** B4：让"统一评估"路径也触发（默认 skip，只走分层窗口路径） */
-  evalDecision?: 'skip' | 'trigger';
+  evalDecision?: 'skip' | 'trigger' | 'warn';
+  evalRatio?: number;
 }): AgentPreReasoningDeps {
   const { state, events } = options;
   return {
@@ -65,7 +66,7 @@ function makeDeps(options: {
       calibratedTotal: 200_000,
       estimateLowerBound: false,
       maxTokens: 200_000,
-      ratio: 0.9,
+      ratio: options.evalRatio ?? 0.9,
     }),
     options: { model: 'test-model' },
     queueSteering: () => {},
@@ -132,6 +133,32 @@ describe('INV-EC-B2：no_effect 达阈值 ⇒ 告知一次（不中断）', () =
 
     await runBeforeReasoning(deps);
     expect(noEffectEvents(events)).toHaveLength(1);
+  });
+
+  test('warn 阶段 protected-only 预期无操作 ⇒ 不计 no_effect、不发告知', async () => {
+    process.env['REACT_LAYER_WINDOW_TOKENS'] = '0';
+    singleton.compact = async () => ({
+      messages: [],
+      applied: false,
+      noopReason: 'protected_only',
+    });
+
+    const events: CapturedEvent[] = [];
+    const state: AgentPreReasoningDeps['loopState'] = {
+      messages: [{ role: 'user', content: 'x' }],
+      toolTurnCount: 1,
+      lastCompactRatio: 0.9,
+    };
+    const deps = makeDeps({
+      state,
+      events,
+      evalDecision: 'warn',
+      evalRatio: 0.9,
+    });
+    await runBeforeReasoning(deps);
+    expect(state.consecutiveCompactNoEffect ?? 0).toBe(0);
+    expect(noEffectEvents(events)).toHaveLength(0);
+    expect(events.filter((e) => e.type === 'assistant/status')).toHaveLength(0);
   });
 
   test('占用不紧张 ⇒ 不打扰用户（与稳态跳过同口径）', async () => {

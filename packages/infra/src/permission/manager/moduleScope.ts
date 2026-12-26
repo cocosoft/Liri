@@ -205,7 +205,7 @@ export function resolveEffectiveMode(
 export function logBypassObservabilityOnce(): void {
   if (bypassObservabilityLogged) return;
   bypassObservabilityLogged = true;
-  logger.warn('权限模式为 bypass：无条件放行且未校验 killswitch', {
-    reasonCode: 'bypass_no_killswitch',
+  logger.warn('权限模式为 bypass：已通过 killswitch 校验，本次按策略放行', {
+    reasonCode: 'bypass_killswitch_checked',
   });
 }

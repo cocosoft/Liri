@@ -267,6 +267,8 @@ export interface CronSchedulerStatus {
   deliveryLimits?: CronDeliveryLimits;
   /** Task 1-2：重启追赶超上限后保留待执行队列的作业数（累计已跳过次数） */
   catchUpSkipped?: number;
+  /** Task 1-3：tick 时因并发容量不足暂缓的到期任务数（累计） */
+  tickDeferred?: number;
   deliveryQueue?: {
     pending: number;
     processing: number;

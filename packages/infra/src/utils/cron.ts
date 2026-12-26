@@ -16,6 +16,7 @@ const logger = getLogger('utils:cron');
 
 const CRON_EVAL_CACHE_MAX = 512;
 const cronEvalCache = new Map<string, Cron>();
+const tzFormatterCache = new Map<string, Intl.DateTimeFormat>();
 
 /**
  * 计算下次运行毫秒时间戳
@@ -52,6 +53,25 @@ export function computeNextCronRunMs(
     if (retry2) {
       const retry2Ms = retry2.getTime();
       if (Number.isFinite(retry2Ms) && retry2Ms > nowMs) return retry2Ms;
+    }
+    return undefined;
+  }
+
+  // Task 1-2 DST 契约：croner 会把不存在的本地时间（春季跳变）顺延到跳变后的
+  // 同分钟（如 02:30 → 03:30）；要求“不存在本地时间跳过”，因此校验候选是否
+  // 真匹配表达式的本地墙钟字段，不匹配则推进到下一个有效发生点。
+  const timezone = resolveTimezone(tz);
+  if (!matchesLocalWallTime(expr, nextMs, timezone)) {
+    let cursor = nextMs + 1;
+    for (let i = 0; i < 4; i += 1) {
+      const candidate = cron.nextRun(new Date(cursor));
+      if (!candidate) return undefined;
+      const candidateMs = candidate.getTime();
+      if (!Number.isFinite(candidateMs)) return undefined;
+      if (matchesLocalWallTime(expr, candidateMs, timezone)) {
+        return candidateMs;
+      }
+      cursor = candidateMs + 1;
     }
     return undefined;
   }
@@ -166,6 +186,68 @@ function resolveTimezone(tz?: string): string {
   return tz?.trim() || Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
 
+function formatterForTimeZone(
+  timezone: string
+): Intl.DateTimeFormat | undefined {
+  const cached = tzFormatterCache.get(timezone);
+  if (cached) return cached;
+  try {
+    const formatter = new Intl.DateTimeFormat('en-US', {
+      timeZone: timezone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23',
+    });
+    if (tzFormatterCache.size >= CRON_EVAL_CACHE_MAX) {
+      const oldest = tzFormatterCache.keys().next().value;
+      if (oldest) tzFormatterCache.delete(oldest);
+    }
+    tzFormatterCache.set(timezone, formatter);
+    return formatter;
+  } catch {
+    // @ignore-catch — 非法时区无法校验本地墙钟，交由调用方按原候选继续
+    return undefined;
+  }
+}
+
+/**
+ * 候选时间点的本地墙钟是否真的匹配 cron 表达式（UTC 无 DST，借同一 croner
+ * 求值精确判定；用于识别春季 DST 不存在本地时间被 croner 顺延的情况）。
+ */
+function matchesLocalWallTime(
+  expr: string,
+  candidateMs: number,
+  timezone: string
+): boolean {
+  const formatter = formatterForTimeZone(timezone);
+  if (!formatter) return true;
+  const parts = formatter.formatToParts(new Date(candidateMs));
+  const read = (type: string): number => {
+    const raw = parts.find((part) => part.type === type)?.value;
+    return raw === undefined ? NaN : Number(raw);
+  };
+  const year = read('year');
+  const month = read('month');
+  const day = read('day');
+  const hour = read('hour');
+  const minute = read('minute');
+  const second = read('second');
+  if (
+    ![year, month, day, hour, minute, second].every((n) => Number.isFinite(n))
+  ) {
+    return true;
+  }
+  const naiveMs = Date.UTC(year, month - 1, day, hour, minute, second);
+  const utcCron = resolveCachedCron(expr, 'UTC');
+  if (!utcCron) return true;
+  const match = utcCron.nextRun(new Date(naiveMs - 1));
+  return match?.getTime() === naiveMs;
+}
+
 /** LRU 缓存获取/创建 croner 实例 */
 function resolveCachedCron(expr: string, tz?: string): Cron | undefined {
   const timezone = resolveTimezone(tz);
@@ -197,6 +279,7 @@ function resolveCachedCron(expr: string, tz?: string): Cron | undefined {
 /** 测试用：清空缓存 */
 export function clearCronCacheForTest(): void {
   cronEvalCache.clear();
+  tzFormatterCache.clear();
 }
 
 /** 测试用：获取缓存大小 */

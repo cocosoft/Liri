@@ -94,7 +94,7 @@
 | `file_edit` | core | `app/tests/tools/fileEditNoMatch.test.ts`（测试文件名） | write · pass |
 | `file_read` | core | `app/tests/tools/FileReadTool.test.ts`（测试文件名） | read · pass |
 | `file_write` | core | `app/tests/tools/fileWriteReadBeforeWrite.test.ts`（测试文件名） | write · pass |
-| `glob` | core | `app/tests/tools/GlobTool/GlobTool-braces.test.ts`（测试文件名） | read · pass |
+| `glob` | core | `app/tests/session/globalSearchStreamParams.test.ts`（测试文件名） | read · pass |
 | `grep` | core | `app/tests/commands/grepArgsParity.test.ts`（测试文件名） | read · pass |
 | `http_probe` | core | `app/tests/tools/httpProbeTool.test.ts`（测试文件名） | read · pass |
 | `image` | core | `app/tests/chat/imagePathGuard.test.ts`（测试文件名） | write · pass |

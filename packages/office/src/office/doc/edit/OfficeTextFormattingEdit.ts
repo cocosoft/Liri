@@ -1,7 +1,7 @@
 /**
  * Office 文本格式编辑（原生 OOXML，2026-12-25 三批 / 六批 / 十六批 / 二十二批扩展）：
  * docx 段落格式 format_paragraph —— bold / italic / underline / strike / highlight_color /
- * alignment / color / font_size / font_name / line_spacing / space_before / space_after /
+ * alignment / color / font_size / font_name / line_spacing / line_spacing_rule / space_before / space_after /
  * left_indent / right_indent / first_line_indent / paragraph_shading /
  * paragraph_border_style / paragraph_border_color / paragraph_border_size /
  * page_break_before / keep_with_next / keep_lines_together / vertical_align / all_caps / small_caps。
@@ -34,6 +34,7 @@ interface ParagraphFormatSpec {
   fontSizeHalfPoints?: number;
   fontName?: string;
   lineSpacingHundredths?: number;
+  lineSpacingRule?: 'auto' | 'exact' | 'atLeast';
   spaceBeforeTwips?: number;
   spaceAfterTwips?: number;
   leftIndentTwips?: number;
@@ -430,17 +431,46 @@ function parseFormatSpec(
     spec.fontName = fontName;
     any = true;
   }
+  let lineSpacingRule: 'auto' | 'exact' | 'atLeast' | undefined;
+  if (props.line_spacing_rule !== undefined) {
+    if (typeof props.line_spacing_rule !== 'string') {
+      return {
+        ok: false,
+        reason: 'line_spacing_rule 必须是 multiple/exact/atLeast 字符串',
+      };
+    }
+    const normalizedRule = props.line_spacing_rule.trim().toLowerCase();
+    if (normalizedRule === 'multiple') lineSpacingRule = 'auto';
+    else if (normalizedRule === 'exact') lineSpacingRule = 'exact';
+    else if (normalizedRule === 'atleast') lineSpacingRule = 'atLeast';
+    else {
+      return {
+        ok: false,
+        reason: `line_spacing_rule 非法：${props.line_spacing_rule}（支持 multiple/exact/atLeast）`,
+      };
+    }
+  }
+  const usesPointSpacing =
+    lineSpacingRule === 'exact' || lineSpacingRule === 'atLeast';
   const lineSpacing = readOptionalNumberRange(
     props.line_spacing,
     'line_spacing',
-    0.5,
-    10,
-    '倍数'
+    usesPointSpacing ? 1 : 0.5,
+    usesPointSpacing ? 1000 : 10,
+    usesPointSpacing ? '磅' : '倍数'
   );
   if (!lineSpacing.ok) return lineSpacing;
   if (lineSpacing.value !== undefined) {
-    spec.lineSpacingHundredths = Math.round(lineSpacing.value * 240);
+    spec.lineSpacingHundredths = Math.round(
+      lineSpacing.value * (usesPointSpacing ? 20 : 240)
+    );
+    if (lineSpacingRule !== undefined) spec.lineSpacingRule = lineSpacingRule;
     any = true;
+  } else if (lineSpacingRule !== undefined) {
+    return {
+      ok: false,
+      reason: 'line_spacing_rule 需要同时提供 line_spacing',
+    };
   }
   const spaceBefore = readOptionalNumberRange(
     props.space_before,
@@ -508,7 +538,7 @@ function parseFormatSpec(
     return {
       ok: false,
       reason:
-        'format_paragraph 至少需要提供 bold / italic / underline / strike / highlight_color / alignment / color / font_size / font_name / line_spacing / space_before / space_after / left_indent / right_indent / first_line_indent / paragraph_shading / paragraph_border_style / paragraph_border_color / paragraph_border_size / page_break_before / keep_with_next / keep_lines_together / vertical_align / all_caps / small_caps 之一',
+        'format_paragraph 至少需要提供 bold / italic / underline / strike / highlight_color / alignment / color / font_size / font_name / line_spacing / line_spacing_rule / space_before / space_after / left_indent / right_indent / first_line_indent / paragraph_shading / paragraph_border_style / paragraph_border_color / paragraph_border_size / page_break_before / keep_with_next / keep_lines_together / vertical_align / all_caps / small_caps 之一',
     };
   }
   return { ok: true, spec };
@@ -633,7 +663,11 @@ function applyParagraphSpacing(
         'w:line',
         String(spec.lineSpacingHundredths)
       );
-      spacingTag = setXmlAttr(spacingTag, 'w:lineRule', 'auto');
+      spacingTag = setXmlAttr(
+        spacingTag,
+        'w:lineRule',
+        spec.lineSpacingRule ?? 'auto'
+      );
     }
     if (spec.spaceBeforeTwips !== undefined) {
       spacingTag = setXmlAttr(

@@ -2,7 +2,7 @@
  * xlsx 工作表页面设置（原生 OOXML，2026-12-25 二十二批）：
  * - op=set_sheet_page_setup props { sheet?, orientation?, paper_size?,
  *   margin_top?, margin_bottom?, margin_left?, margin_right?（cm）,
- *   fit_to_width?, fit_to_height?, header?, footer?,
+ *   scale?, fit_to_width?, fit_to_height?, header?, footer?,
  *   print_gridlines?, center_horizontally?, center_vertically? }
  * - 更新/创建 worksheet 的 pageMargins（英寸）、pageSetup（orientation/paperSize/
  *   fitToWidth/fitToHeight）与 headerFooter（oddHeader/oddFooter），保留既有其他属性
@@ -278,6 +278,32 @@ export function setXlsxSheetPageSetup(
       }
       footer = props.footer;
     }
+    let scale: number | undefined;
+    if (props.scale !== undefined) {
+      const rawScale = props.scale;
+      const value =
+        typeof rawScale === 'number'
+          ? rawScale
+          : typeof rawScale === 'string' && rawScale.trim() !== ''
+            ? Number(rawScale.trim())
+            : NaN;
+      if (!Number.isInteger(value) || value < 10 || value > 400) {
+        return {
+          ok: false,
+          reason: 'scale 必须是 10–400 的整数（缩放百分比）',
+        };
+      }
+      scale = value;
+    }
+    if (
+      scale !== undefined &&
+      (fitToWidth !== undefined || fitToHeight !== undefined)
+    ) {
+      return {
+        ok: false,
+        reason: 'scale 不能与 fit_to_width / fit_to_height 同时使用',
+      };
+    }
     let printGridlines: boolean | undefined;
     let centerHorizontally: boolean | undefined;
     let centerVertically: boolean | undefined;
@@ -304,13 +330,14 @@ export function setXlsxSheetPageSetup(
     const hasSetup =
       orientation !== undefined ||
       paperCode !== undefined ||
+      scale !== undefined ||
       fitToWidth !== undefined ||
       fitToHeight !== undefined;
     if (!hasMargins && !hasSetup && !hasHeaderFooter && !hasPrintOptions) {
       return {
         ok: false,
         reason:
-          'set_sheet_page_setup 至少需要提供 orientation / paper_size / margin_* / fit_to_width / fit_to_height / header / footer / print_gridlines / center_horizontally / center_vertically 之一',
+          'set_sheet_page_setup 至少需要提供 orientation / paper_size / margin_* / scale / fit_to_width / fit_to_height / header / footer / print_gridlines / center_horizontally / center_vertically 之一',
       };
     }
     const sheetProp = parseSheetNameProp(props);
@@ -361,6 +388,9 @@ export function setXlsxSheetPageSetup(
       }
       if (paperCode !== undefined) {
         tag = setXmlAttr(tag, 'paperSize', String(paperCode));
+      }
+      if (scale !== undefined) {
+        tag = setXmlAttr(tag, 'scale', String(scale));
       }
       if (fitToWidth !== undefined) {
         tag = setXmlAttr(tag, 'fitToWidth', String(fitToWidth));
@@ -486,6 +516,7 @@ export function setXlsxSheetPageSetup(
       changes.push(orientation === 'landscape' ? '横向' : '纵向');
     }
     if (paperLabel) changes.push(paperLabel);
+    if (scale !== undefined) changes.push(`缩放 ${scale}%`);
     if (fitToWidth !== undefined) changes.push(`适配宽 ${fitToWidth} 页`);
     if (fitToHeight !== undefined) changes.push(`适配高 ${fitToHeight} 页`);
     if (header !== undefined) changes.push(header ? '页眉' : '清除页眉');

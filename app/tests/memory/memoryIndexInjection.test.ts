@@ -72,8 +72,8 @@ describe('buildMemoryIndexSection', () => {
     expect(section).toContain('- [用户偏好](a.md) — 偏好中文回答');
     expect(section).toContain('共 2 条长期记忆');
     expect(section).toContain('recall_memory');
-    // P3-3：来源与新鲜度标注（记忆可能过期）
-    expect(section).toContain('可能已过期');
+    // P3-3 / 2026-12-26：逐条新鲜度标记说明
+    expect(section).toContain('新鲜度标记');
   });
 
   it('超出 maxLines ⇒ 截断并如实提示"只载入 N 条"', () => {
@@ -130,6 +130,7 @@ describe('维护期重建索引（runMaintenancePass → MEMORY.md）', () => {
     expect(entryLines.some((l) => l.includes('[用户偏好]('))).toBe(true);
     expect(entryLines.some((l) => l.includes('[提交流程]('))).toBe(true);
     expect(entryLines.every((l) => l.includes(' — '))).toBe(true);
+    expect(entryLines.every((l) => l.includes('〔未验证'))).toBe(true);
   });
 
   it('P2-1：按价值排序（重要度优先），已过期条目不上榜', async () => {

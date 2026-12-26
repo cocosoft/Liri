@@ -904,6 +904,7 @@ const zhKnowledge = {
     runLogsSessionPlaceholder: "按会话 ID 过滤...",
     runLogsEmpty: "该日期没有运行日志",
     runLogsLoadFailed: "加载运行日志失败",
+    runLogsUnsupported: "当前后端不支持运行日志查询（请更新或重启后端）",
     runLogsCount: "共 {{count}} 条",
     runLogsPrev: "上一页",
     runLogsNext: "下一页",

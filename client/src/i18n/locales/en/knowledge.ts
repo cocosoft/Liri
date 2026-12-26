@@ -968,6 +968,8 @@ const enKnowledge = {
     runLogsSessionPlaceholder: "Filter by session ID...",
     runLogsEmpty: "No run logs for this date",
     runLogsLoadFailed: "Failed to load run logs",
+    runLogsUnsupported:
+      "Run log query is not supported by the current backend (update or restart backend)",
     runLogsCount: "{{count}} entries",
     runLogsPrev: "Previous",
     runLogsNext: "Next",

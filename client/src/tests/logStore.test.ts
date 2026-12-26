@@ -94,6 +94,22 @@ describe("logStore 前端日志存储", () => {
     unsubscribe();
   });
 
+  it("只读 query/getAll/getSnapshot 不改变快照引用（useSyncExternalStore 稳定）", async () => {
+    const store = await loadStore();
+    store.add("info", "test:stable", "stable-log");
+    store.flush();
+
+    const snapshot = store.getSnapshot();
+    expect(store.query({ search: "stable" }).total).toBe(1);
+    expect(store.getSnapshot()).toBe(snapshot);
+    const all = store.getAll();
+    expect(all).toHaveLength(1);
+    expect(all).not.toBe(snapshot);
+    expect(store.getSnapshot()).toBe(snapshot);
+    expect(store.countByLevel("info")).toBe(1);
+    expect(store.getSnapshot()).toBe(snapshot);
+  });
+
   it("localStorage 写入失败时暴露 persistError", async () => {
     const store = await loadStore();
     const spy = vi

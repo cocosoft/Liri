@@ -174,6 +174,13 @@ function refreshSnapshot(): void {
   }
 }
 
+/** 只读快照：初始化一次后返回稳定引用，避免 useSyncExternalStore 无限重渲染 */
+function readSnapshot(): FrontendLogEntry[] {
+  ensureMemoryLogs();
+  if (!snapshotInitialized) refreshSnapshot();
+  return snapshotCache;
+}
+
 function notify(): void {
   for (const listener of listeners) {
     try {
@@ -266,8 +273,7 @@ export const logStore = {
       offset?: number;
     } = {},
   ): { logs: FrontendLogEntry[]; total: number } {
-    refreshSnapshot();
-    let logs = snapshotCache;
+    let logs = readSnapshot();
     if (options.level) {
       logs = logs.filter((log) => log.level === options.level);
     }
@@ -296,17 +302,14 @@ export const logStore = {
 
   /** 稳定快照（供 useSyncExternalStore 使用；未变更时返回同一引用） */
   getSnapshot(): FrontendLogEntry[] {
-    ensureMemoryLogs();
-    if (!snapshotInitialized) refreshSnapshot();
-    return snapshotCache;
+    return readSnapshot();
   },
 
   subscribe,
 
   /** 全部日志（最新在前） */
   getAll(): FrontendLogEntry[] {
-    refreshSnapshot();
-    return [...snapshotCache];
+    return [...readSnapshot()];
   },
 
   /** 清空所有日志 */
@@ -323,7 +326,7 @@ export const logStore = {
 
   /** 指定级别数量（O(1) 缓存） */
   countByLevel(level: LogLevel): number {
-    refreshSnapshot();
+    readSnapshot();
     return levelCountsCache[level] || 0;
   },
 

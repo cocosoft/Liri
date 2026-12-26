@@ -20,6 +20,8 @@ export interface CronFormState {
   everyUnit: "minutes" | "hours" | "days";
   atHour: string;
   atMinute: string;
+  atDate: string;
+  atSecond: string;
   deliver: string;
   deliverTo: string;
   /** P2-1：执行该任务的 Agent 角色（空串 = 纯模型） */
@@ -88,6 +90,8 @@ export function createEmptyCronForm(): CronFormState {
     everyUnit: "minutes",
     atHour: "14",
     atMinute: "00",
+    atDate: "",
+    atSecond: "00",
     deliver: "local",
     deliverTo: "",
     agentId: "",

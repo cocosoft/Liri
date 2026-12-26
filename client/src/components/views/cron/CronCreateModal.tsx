@@ -60,10 +60,9 @@ export default function CronCreateModal({
       });
     }
     // at mode
-    return t("cron.atTimeTemplate", {
-      hour: form.atHour,
-      minute: form.atMinute,
-    });
+    const second =
+      form.atSecond && form.atSecond !== "00" ? `:${form.atSecond}` : "";
+    return `${form.atDate ? `${form.atDate} ` : ""}${form.atHour}:${form.atMinute}${second}`;
   };
 
   return (
@@ -332,44 +331,81 @@ export default function CronCreateModal({
               </div>
             )}
 
-            {/* At 模式：时:分 */}
+            {/* At 模式：日期 + 时:分:秒 */}
             {form.scheduleMode === "at" && (
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  {t("cron.atTimeLabel", "Time (Daily)")}
-                </label>
-                <div className="flex items-center gap-2">
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                    {t("cron.atDateLabel", "执行日期（可选）")}
+                  </label>
                   <input
-                    type="number"
-                    min={0}
-                    max={23}
-                    value={form.atHour}
+                    type="date"
+                    aria-label={t("cron.atDateLabel", "执行日期（可选）")}
+                    value={form.atDate}
                     onChange={(e) =>
                       setForm((prev) => ({
                         ...prev,
-                        atHour: e.target.value.padStart(2, "0"),
+                        atDate: e.target.value,
                       }))
                     }
-                    className="w-20 px-3 py-2 text-sm bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900 dark:text-gray-100"
-                    placeholder={t("cron.hourPlaceholder")}
+                    className="w-full px-3 py-2 text-sm bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900 dark:text-gray-100"
                   />
-                  <span className="text-gray-500 dark:text-gray-400 font-bold">
-                    :
-                  </span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={59}
-                    value={form.atMinute}
-                    onChange={(e) =>
-                      setForm((prev) => ({
-                        ...prev,
-                        atMinute: e.target.value.padStart(2, "0"),
-                      }))
-                    }
-                    className="w-20 px-3 py-2 text-sm bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900 dark:text-gray-100"
-                    placeholder={t("cron.minutePlaceholder")}
-                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                    {t("cron.atTimeLabel", "执行时间")}
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      min={0}
+                      max={23}
+                      value={form.atHour}
+                      onChange={(e) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          atHour: e.target.value.padStart(2, "0"),
+                        }))
+                      }
+                      className="w-20 px-3 py-2 text-sm bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900 dark:text-gray-100"
+                      placeholder={t("cron.hourPlaceholder")}
+                    />
+                    <span className="text-gray-500 dark:text-gray-400 font-bold">
+                      :
+                    </span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={59}
+                      value={form.atMinute}
+                      onChange={(e) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          atMinute: e.target.value.padStart(2, "0"),
+                        }))
+                      }
+                      className="w-20 px-3 py-2 text-sm bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900 dark:text-gray-100"
+                      placeholder={t("cron.minutePlaceholder")}
+                    />
+                    <span className="text-gray-500 dark:text-gray-400 font-bold">
+                      :
+                    </span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={59}
+                      aria-label={t("cron.atSecondLabel", "秒")}
+                      value={form.atSecond}
+                      onChange={(e) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          atSecond: e.target.value.padStart(2, "0"),
+                        }))
+                      }
+                      className="w-20 px-3 py-2 text-sm bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900 dark:text-gray-100"
+                      placeholder={t("cron.atSecondLabel", "秒")}
+                    />
+                  </div>
                 </div>
               </div>
             )}

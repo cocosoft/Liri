@@ -1324,6 +1324,8 @@ const zhSettings = {
     filterEnded: "已结束",
     targetWorkspaceLabel: "目标工作区",
     targetWorkspacePlaceholder: "工作区路径（可选）",
+    atDateLabel: "执行日期（可选）",
+    atSecondLabel: "秒",
     cronPlaceholder: "例如: 0 8 * * *",
     cronFormat: "格式: 分 时 日 月 周",
     runDetailTitle: "执行详情",

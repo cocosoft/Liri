@@ -1387,6 +1387,8 @@ const enSettings = {
     filterEnded: "Ended",
     targetWorkspaceLabel: "Target workspace",
     targetWorkspacePlaceholder: "Workspace path (optional)",
+    atDateLabel: "Run date (optional)",
+    atSecondLabel: "Second",
     cronPlaceholder: "e.g. 0 8 * * *",
     cronFormat: "Format: min hour day month weekday",
     runDetailTitle: "Execution Detail",

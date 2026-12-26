@@ -41,6 +41,8 @@ function formFromTask(task: CronTask): CronFormState {
   let everyValue = base.everyValue;
   let atHour = base.atHour;
   let atMinute = base.atMinute;
+  let atDate = base.atDate;
+  let atSecond = base.atSecond;
   if (schedule?.kind === "interval") {
     scheduleMode = "every";
     everyValue = schedule.minutes ?? 30;
@@ -49,12 +51,20 @@ function formFromTask(task: CronTask): CronFormState {
     try {
       const parts = new Intl.DateTimeFormat("en-GB", {
         timeZone: tz || undefined,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
         hour: "2-digit",
         minute: "2-digit",
+        second: "2-digit",
         hour12: false,
       }).formatToParts(new Date(schedule.runAt));
-      atHour = parts.find((p) => p.type === "hour")?.value ?? atHour;
-      atMinute = parts.find((p) => p.type === "minute")?.value ?? atMinute;
+      const part = (type: Intl.DateTimeFormatPartTypes): string =>
+        parts.find((p) => p.type === type)?.value ?? "";
+      atHour = part("hour") || atHour;
+      atMinute = part("minute") || atMinute;
+      atSecond = part("second") || atSecond;
+      atDate = `${part("year")}-${part("month")}-${part("day")}`;
     } catch {
       // @ignore-catch — 时区回填失败保留默认时间（仅 UI 回填，不影响提交）
     }
@@ -81,6 +91,8 @@ function formFromTask(task: CronTask): CronFormState {
     everyValue,
     atHour,
     atMinute,
+    atDate,
+    atSecond,
     silent: Boolean(task.silent),
     agentId: task.agentId ?? "",
     timezone: tz,
@@ -123,6 +135,8 @@ function buildCronPayload(form: CronFormState): Record<string, unknown> {
   } else if (form.scheduleMode === "at") {
     payload.atHour = form.atHour;
     payload.atMinute = form.atMinute;
+    if (form.atDate.trim()) payload.atDate = form.atDate.trim();
+    payload.atSecond = form.atSecond || "00";
   } else {
     payload.time = form.time;
     if (form.scheduleMode === "weekly") {

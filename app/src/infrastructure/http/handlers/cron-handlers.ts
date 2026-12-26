@@ -238,6 +238,11 @@ export async function handleCreateCron(
               ? '00'
               : undefined
             : (rawBody.atMinute as string | number),
+        atDate: str(rawBody.atDate) || undefined,
+        atSecond:
+          rawBody.atSecond === undefined
+            ? undefined
+            : (rawBody.atSecond as string | number),
         timezone:
           (str(rawBody.timezone) || str(rawBody.tz) || undefined) ?? undefined,
         time: rawBody.time === undefined ? undefined : (rawBody.time as string),
@@ -379,6 +384,8 @@ export async function handleUpdateCron(
       'everyUnit',
       'atHour',
       'atMinute',
+      'atDate',
+      'atSecond',
       'workdir',
       'prompt',
       'schedule',

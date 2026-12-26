@@ -8,6 +8,7 @@ import { randomIdSuffix } from '@openliri/kernel';
 import {
   computeNextCronRun,
   isValidCronExpr,
+  localDateTimeToUtcMs,
   parseSchedule,
 } from '@openliri/infra/utils/cron';
 import { computeNextRruleRun, parseRRule } from './rrule';
@@ -50,6 +51,10 @@ export interface CronScheduleRequest {
   everyUnit?: string | undefined;
   atHour?: string | number | undefined;
   atMinute?: string | number | undefined;
+  /** Task 2-2：Once 显式日期 YYYY-MM-DD（缺省 = 今天/明天最近发生时刻） */
+  atDate?: string | undefined;
+  /** Task 2-2：Once 秒（0-59，缺省 0） */
+  atSecond?: string | number | undefined;
   timezone?: string | undefined;
   /** 引导式规则（Phase 1 / Task 1-2）：HH:MM（可带秒，秒忽略） */
   time?: string | undefined;
@@ -156,6 +161,8 @@ const SCHEDULE_PATCH_KEYS: readonly (keyof CronUpdatePatch)[] = [
   'everyUnit',
   'atHour',
   'atMinute',
+  'atDate',
+  'atSecond',
   'timezone',
   'time',
   'weekdays',
@@ -187,26 +194,69 @@ function buildOnceAt(
   minuteRaw: string | number | undefined,
   nowMs: number,
   tz: string,
-  display: string
+  display: string,
+  dateRaw?: string | number,
+  secondRaw?: string | number
 ): { schedule: CronSchedule; nextRunAt: string } {
   const hour = Number.parseInt(String(hourRaw ?? ''), 10);
   const minute = Number.parseInt(String(minuteRaw ?? ''), 10);
+  const second = Number.parseInt(
+    secondRaw === undefined ? '0' : String(secondRaw),
+    10
+  );
   if (
     !Number.isInteger(hour) ||
     !Number.isInteger(minute) ||
+    !Number.isInteger(second) ||
     hour < 0 ||
     hour > 23 ||
     minute < 0 ||
-    minute > 59
+    minute > 59 ||
+    second < 0 ||
+    second > 59
   ) {
     throw new CronValidationError(
-      'at 时间格式非法（需要 hour 0-23 / minute 0-59）'
+      'at 时间格式非法（需要 hour 0-23 / minute 0-59 / second 0-59）'
     );
   }
-  const expr = `${minute} ${hour} * * *`;
-  const runAt = computeNextCronRun(expr, nowMs, tz);
-  if (!runAt) {
-    throw new CronValidationError('at 时间无可计算的发生时点');
+  const date = dateRaw === undefined ? '' : String(dateRaw).trim();
+  let runAt: string;
+  if (date) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+    if (!match) {
+      throw new CronValidationError('at 日期格式非法（需要 YYYY-MM-DD）');
+    }
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    const calendar = new Date(Date.UTC(year, month - 1, day));
+    if (
+      calendar.getUTCFullYear() !== year ||
+      calendar.getUTCMonth() !== month - 1 ||
+      calendar.getUTCDate() !== day
+    ) {
+      throw new CronValidationError(`无效日期: ${date}`);
+    }
+    const baseMs = localDateTimeToUtcMs(year, month, day, hour, minute, tz);
+    if (baseMs === undefined) {
+      throw new CronValidationError('指定时间在该时区不存在（DST 跳变）');
+    }
+    const runMs = baseMs + second * 1000;
+    if (!Number.isFinite(runMs) || runMs <= nowMs) {
+      throw new CronValidationError('一次性任务时间必须在未来');
+    }
+    runAt = new Date(runMs).toISOString();
+  } else {
+    const expr = `${minute} ${hour} * * *`;
+    const next = computeNextCronRun(expr, nowMs - second * 1000, tz);
+    if (!next) {
+      throw new CronValidationError('at 时间无可计算的发生时点');
+    }
+    const runMs = Date.parse(next) + second * 1000;
+    if (!Number.isFinite(runMs) || runMs <= nowMs) {
+      throw new CronValidationError('at 时间无可计算的发生时点');
+    }
+    runAt = new Date(runMs).toISOString();
   }
   return {
     schedule: {
@@ -490,10 +540,23 @@ export function normalizeCronSchedule(
   if (mode === 'at') {
     const hour = input.atHour ?? '00';
     const minute = input.atMinute ?? '00';
+    const secondText =
+      input.atSecond === undefined
+        ? '00'
+        : String(input.atSecond).padStart(2, '0');
+    const dateText = input.atDate?.trim();
     const display =
       expression ||
-      `at ${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
-    return buildOnceAt(hour, minute, nowMs, tz, display);
+      `at ${dateText ? `${dateText} ` : ''}${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}${secondText !== '00' ? `:${secondText}` : ''}`;
+    return buildOnceAt(
+      hour,
+      minute,
+      nowMs,
+      tz,
+      display,
+      input.atDate,
+      input.atSecond
+    );
   }
 
   const rruleMode =
@@ -615,6 +678,34 @@ function scheduleToRequest(schedule: CronSchedule): CronScheduleRequest {
       everyUnit: 'minutes',
     };
   }
+  const runMs = Date.parse(schedule.runAt ?? '');
+  if (Number.isFinite(runMs)) {
+    try {
+      const formatter = new Intl.DateTimeFormat('en-GB', {
+        timeZone: schedule.tz || undefined,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false,
+      });
+      const parts = formatter.formatToParts(new Date(runMs));
+      const part = (type: Intl.DateTimeFormatPartTypes): string =>
+        parts.find((item) => item.type === type)?.value ?? '';
+      return {
+        scheduleMode: 'at',
+        timezone: schedule.tz,
+        atDate: `${part('year')}-${part('month')}-${part('day')}`,
+        atHour: part('hour'),
+        atMinute: part('minute'),
+        atSecond: part('second'),
+      };
+    } catch {
+      // @ignore-catch — 旧 once 调度解析失败时回退为原 schedule 对象
+    }
+  }
   return {
     schedule: {
       kind: 'once',
@@ -650,7 +741,11 @@ function mergeScheduleRequest(
   const wantsRRule = patch.rrule !== undefined || requestedMode === 'rrule';
   const wantsEvery =
     patch.everyValue !== undefined || patch.everyUnit !== undefined;
-  const wantsAt = patch.atHour !== undefined || patch.atMinute !== undefined;
+  const wantsAt =
+    patch.atHour !== undefined ||
+    patch.atMinute !== undefined ||
+    patch.atDate !== undefined ||
+    patch.atSecond !== undefined;
   const wantsGuided =
     patch.time !== undefined ||
     patch.weekdays !== undefined ||
@@ -695,6 +790,8 @@ function mergeScheduleRequest(
       base.everyUnit = undefined;
       base.atHour = undefined;
       base.atMinute = undefined;
+      base.atDate = undefined;
+      base.atSecond = undefined;
       base.time = undefined;
       base.weekdays = undefined;
       base.dayOfMonth = undefined;
@@ -705,6 +802,8 @@ function mergeScheduleRequest(
   if (patch.everyUnit !== undefined) base.everyUnit = patch.everyUnit;
   if (patch.atHour !== undefined) base.atHour = patch.atHour;
   if (patch.atMinute !== undefined) base.atMinute = patch.atMinute;
+  if (patch.atDate !== undefined) base.atDate = patch.atDate;
+  if (patch.atSecond !== undefined) base.atSecond = patch.atSecond;
   if (patch.time !== undefined) base.time = patch.time;
   if (patch.weekdays !== undefined) base.weekdays = patch.weekdays;
   if (patch.dayOfMonth !== undefined) base.dayOfMonth = patch.dayOfMonth;

@@ -21,6 +21,7 @@ const readClient = (rel: string): string =>
 const menuSrc = readClient("../components/ChatArea/ReplyPrefsMenu.tsx");
 const inputSrc = readClient("../components/ChatArea/ChatInput.tsx");
 const sessionServiceSrc = readClient("../services/sessionService.ts");
+const sessionFlattenSrc = readClient("../services/sessionFlatten.ts");
 const typesSrc = readClient("../types/session.ts");
 
 describe("回复设置菜单：写路径复用命令实现", () => {
@@ -48,8 +49,8 @@ describe("回复设置菜单：读路径", () => {
 
   it("详略读会话展平的 effortLevel，默认 auto", () => {
     expect(menuSrc).toContain('effortLevel ?? "auto"');
-    expect(sessionServiceSrc).toContain("effortLevel:");
-    expect(sessionServiceSrc).toContain("raw.metadata?.effortLevel");
+    expect(sessionFlattenSrc).toContain("effortLevel:");
+    expect(sessionFlattenSrc).toContain("raw.metadata?.effortLevel");
   });
 
   it("会话类型暴露 effortLevel（与后端 metadata 同名字面量）", () => {

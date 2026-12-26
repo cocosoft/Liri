@@ -602,7 +602,9 @@ export const sessionService = {
           childTitle ? { childTitle } : {},
         );
         if (!res.ok || !res.data) {
-          throw new Error(res.error?.message || "创建侧会话失败");
+          throw new Error(
+            res.error?.message || i18n.t("chat.createSideChatFailed"),
+          );
         }
         return res.data;
       },
@@ -649,7 +651,9 @@ export const sessionService = {
           records: Array<Record<string, unknown>>;
         }>(ENDPOINTS.session.sessionTelemetry(sessionId), { params });
         if (!res.ok || !res.data) {
-          throw new Error(res.error?.message || "读取会话遥测失败");
+          throw new Error(
+            res.error?.message || i18n.t("chat.sessionTelemetryFailed"),
+          );
         }
         return res.data;
       },
@@ -704,7 +708,9 @@ export const sessionService = {
           skippedTooLarge: number;
         }>(ENDPOINTS.session.importExternalCandidates, { params });
         if (!res.ok || !res.data) {
-          throw new Error(res.error?.message || "扫描外部会话候选失败");
+          throw new Error(
+            res.error?.message || i18n.t("chat.discoverExternalSessionsFailed"),
+          );
         }
         return res.data;
       },
@@ -743,7 +749,9 @@ export const sessionService = {
           cwd?: string;
         }>(ENDPOINTS.session.importExternalSession, input);
         if (!res.ok || !res.data) {
-          throw new Error(res.error?.message || "外部会话导入失败");
+          throw new Error(
+            res.error?.message || i18n.t("chat.importExternalSessionFailed"),
+          );
         }
         return res.data;
       },
@@ -787,7 +795,9 @@ export const sessionService = {
           }>;
         }>(ENDPOINTS.session.recoveryCandidates);
         if (!res.ok || !res.data) {
-          throw new Error(res.error?.message || "读取恢复候选失败");
+          throw new Error(
+            res.error?.message || i18n.t("chat.recoveryCandidatesFailed"),
+          );
         }
         return res.data;
       },
@@ -829,7 +839,9 @@ export const sessionService = {
           metadataRevision: number;
         }>(ENDPOINTS.session.recoveryDecision(sessionId), input);
         if (!res.ok || !res.data) {
-          throw new Error(res.error?.message || "设置恢复决策失败");
+          throw new Error(
+            res.error?.message || i18n.t("chat.recoveryDecisionFailed"),
+          );
         }
         return res.data;
       },
@@ -881,7 +893,9 @@ export const sessionService = {
           eventRevision: string;
         }>(ENDPOINTS.session.searchOccurrences(sessionId), { params });
         if (!res.ok || !res.data) {
-          throw new Error(res.error?.message || "会话 occurrence 搜索失败");
+          throw new Error(
+            res.error?.message || i18n.t("chat.occurrenceSearchFailed"),
+          );
         }
         return res.data;
       },
@@ -900,7 +914,9 @@ export const sessionService = {
           recovered: boolean;
         }>(ENDPOINTS.session.recoverStale(sessionId));
         if (!res.ok || !res.data) {
-          throw new Error(res.error?.message || "恢复异常会话失败");
+          throw new Error(
+            res.error?.message || i18n.t("chat.recoverStaleFailed"),
+          );
         }
         return res.data;
       },
@@ -933,7 +949,9 @@ export const sessionService = {
           eventRevision?: string;
         }>(ENDPOINTS.session.revertTurn(sessionId), target);
         if (!res.ok || !res.data) {
-          throw new Error(res.error?.message || "回退会话 turn 失败");
+          throw new Error(
+            res.error?.message || i18n.t("chat.revertTurnFailed"),
+          );
         }
         return res.data;
       },
@@ -1119,7 +1137,9 @@ export const sessionService = {
             : undefined,
         );
       }
-      throw new Error(res.error?.message || "更新会话分区失败");
+      throw new Error(
+        res.error?.message || i18n.t("chat.updateSectionFailed"),
+      );
     }
   },
 
@@ -1452,7 +1472,9 @@ export const sessionService = {
               }
               if (eventName === "error" || payload.type === "error") {
                 handlers?.onError?.(
-                  new Error(payload.error || "跨会话事件搜索流失败"),
+                  new Error(
+                    payload.error || i18n.t("chat.allEventsSearchStreamFailed"),
+                  ),
                 );
               }
             } catch (err) {

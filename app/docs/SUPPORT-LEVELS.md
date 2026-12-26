@@ -32,7 +32,7 @@
 | 面 | 总数 | core | community | experimental |
 |---|---:|---:|---:|---:|
 | 消息通道 | 27 | 16 | 10 | 1 |
-| 内建工具 | 82 | 65 | 17 | 0 |
+| 内建工具 | 82 | 67 | 15 | 0 |
 
 ## 消息通道
 
@@ -102,7 +102,7 @@
 | `image_display` | community | —（无专属测试） | read · pass |
 | `image_generate` | community | —（无专属测试） | write · pass |
 | `image_svg_generate` | community | —（无专属测试） | write · pass |
-| `kanban` | core | `app/tests/tools/kanbanTool.test.ts`（测试文件名） | write · pass |
+| `kanban` | core | `app/tests/http/kanbanActionHandlers.test.ts`（测试文件名） | write · pass |
 | `knowledge_delete` | core | `app/tests/knowledge/knowledgeLifecycleTools.test.ts`（实现类导入） | write · pass |
 | `knowledge_export` | core | `app/tests/tools/knowledgeExportBoundary.test.ts`（测试文件名） | write · pass |
 | `knowledge_import` | core | `app/tests/tools/knowledgeToolsApproval.test.ts`（实现类导入） | write · pass |
@@ -135,8 +135,8 @@
 | `task_list` | community | —（无专属测试） | read · pass |
 | `task_output` | community | —（无专属测试） | read · pass |
 | `task_stop` | community | —（无专属测试） | write · pass |
-| `team_create` | community | —（无专属测试） | external · pass |
-| `team_delete` | community | —（无专属测试） | external · pass |
+| `team_create` | core | `app/tests/tools/teamBoardBinding.test.ts`（实现类导入） | external · pass |
+| `team_delete` | core | `app/tests/tools/teamBoardBinding.test.ts`（实现类导入） | external · pass |
 | `todo_write` | core | `app/tests/tools/TodoWriteTool.normalize.test.ts`（测试文件名） | write · pass |
 | `tool_search` | core | `app/tests/tools/toolSearchCoverage.test.ts`（测试文件名） | read · pass |
 | `trace_recording` | core | `app/tests/integration/trace-recording.test.ts`（测试文件名） | read · pass |

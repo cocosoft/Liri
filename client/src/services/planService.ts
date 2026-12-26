@@ -337,6 +337,12 @@ export const pdcaService = {
 
 /* ========== 看板管理 ========== */
 
+export type KanbanTaskStatus =
+  | "pending"
+  | "in_progress"
+  | "completed"
+  | "deleted";
+
 export interface KanbanCard {
   id: string;
   title: string;
@@ -348,10 +354,35 @@ export interface KanbanCard {
   sortOrder: number;
   createdAt: number;
   updatedAt: number;
+  blockedBy?: string[];
+  revision?: number;
+  ownerAgentId?: string;
+  ownerName?: string;
+  writeScopes?: string[];
+  teamId?: string;
+  deletedAt?: number;
+  /** 服务端派生（GET /v1/kanban 经 kanban 工具 list） */
+  status?: KanbanTaskStatus;
+  ready?: boolean;
+  writeScopeWarnings?: string[];
 }
 
+export interface KanbanCardInput {
+  title: string;
+  description?: string;
+  columnId?: string;
+  assignee?: string;
+  priority?: "low" | "medium" | "high";
+  tags?: string[];
+  blockedBy?: string[];
+  writeScopes?: string[];
+  teamId?: string;
+}
+
+export type KanbanTaskAction = "claim" | "complete" | "release" | "reopen";
+
 export const kanbanService = {
-  /** 获取所有看板卡片 */
+  /** 获取所有看板卡片（含派生状态 / ready / writeScopeWarnings） */
   list: async (): Promise<KanbanCard[]> => {
     const res = await http.get<KanbanCard[] | { data: KanbanCard[] }>(
       ENDPOINTS.kanban.base,
@@ -361,53 +392,71 @@ export const kanbanService = {
     return [];
   },
 
-  /** 创建卡片 */
-  create: async (card: {
-    title: string;
-    description?: string;
-    priority?: string;
-  }): Promise<boolean> => {
+  /** 创建卡片（服务端校验 DAG/列/优先级并返回派生视图） */
+  create: async (card: KanbanCardInput): Promise<KanbanCard> => {
     try {
-      await http.post(ENDPOINTS.kanban.base, card);
-      return true;
+      return await http.post<KanbanCard>(ENDPOINTS.kanban.base, card);
     } catch (e) {
       handleClientError(e, { module: "services:kanban", action: "create" });
-      return false;
+      throw e;
     }
   },
 
-  /** 更新卡片 */
-  update: async (id: string, data: Partial<KanbanCard>): Promise<boolean> => {
+  /** 更新卡片（服务端合并旧值并走 CAS） */
+  update: async (
+    id: string,
+    data: Partial<KanbanCard> & { expectedRevision?: number },
+  ): Promise<KanbanCard> => {
     try {
-      await http.put(ENDPOINTS.kanban.byIdEncoded(id), data);
-      return true;
+      const res = await http.put<{ ok: boolean; card: KanbanCard }>(
+        ENDPOINTS.kanban.byIdEncoded(id),
+        data,
+      );
+      return res.card;
     } catch (e) {
       handleClientError(e, { module: "services:kanban", action: "update" });
-      return false;
+      throw e;
     }
   },
 
-  /** 删除卡片 */
+  /** 删除卡片（墓碑） */
   delete: async (id: string): Promise<boolean> => {
     try {
       await http.delete(ENDPOINTS.kanban.byIdEncoded(id));
       return true;
     } catch (e) {
       handleClientError(e, { module: "services:kanban", action: "delete" });
-      return false;
+      throw e;
     }
   },
 
   /** 移动卡片到其他列 */
-  move: async (id: string, columnId: string): Promise<boolean> => {
+  move: async (id: string, columnId: string): Promise<void> => {
     try {
-      await http.post(ENDPOINTS.kanban.move(id), {
+      await http.put(ENDPOINTS.kanban.move(id), {
         columnId,
       });
-      return true;
     } catch (e) {
       handleClientError(e, { module: "services:kanban", action: "move" });
-      return false;
+      throw e;
+    }
+  },
+
+  /** 团队任务板动作：认领 / 完成 / 释放 / 重开（带 expectedRevision） */
+  act: async (
+    id: string,
+    action: KanbanTaskAction,
+    expectedRevision?: number,
+  ): Promise<KanbanCard> => {
+    try {
+      const res = await http.post<{ ok: boolean; card: KanbanCard }>(
+        ENDPOINTS.kanban.action(id, action),
+        expectedRevision !== undefined ? { expectedRevision } : {},
+      );
+      return res.card;
+    } catch (e) {
+      handleClientError(e, { module: "services:kanban", action });
+      throw e;
     }
   },
 };

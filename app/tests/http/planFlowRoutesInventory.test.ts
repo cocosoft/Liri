@@ -51,6 +51,7 @@ const CALL_ORDER = [
   'handleKanbanUpdate',
   'handleKanbanDelete',
   'handleKanbanMove',
+  'handleKanbanTaskAction',
 ] as const;
 
 describe('plan-flow 路由清单', () => {

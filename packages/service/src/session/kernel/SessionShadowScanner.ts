@@ -28,6 +28,28 @@ import { listLegacySessionSources } from "./LegacySessionLayout";
 
 const logger = getLogger("session:kernel:shadowScanner");
 
+/** 2026-12-26：同进程内 missing-* 告警按 sessionId+status 去重，避免每轮扫描刷屏 */
+const warnedMissingKeys = new Set<string>();
+function warnMissingOnce(
+  status: "missing-legacy" | "missing-kernel",
+  sessionId: string,
+  message: string,
+  meta: Record<string, unknown>,
+): void {
+  const key = `${status}:${sessionId}`;
+  if (warnedMissingKeys.has(key)) {
+    logger.debug(message, { ...meta, deduped: true });
+    return;
+  }
+  warnedMissingKeys.add(key);
+  logger.warn(message, meta);
+}
+
+/** 测试隔离：清空 missing-* 告警去重状态 */
+export function resetShadowScannerWarnState(): void {
+  warnedMissingKeys.clear();
+}
+
 export type ShadowScanStatus =
   "compared" | "missing-legacy" | "missing-kernel" | "empty-legacy";
 
@@ -72,10 +94,15 @@ export async function scanSessionShadow(
     raw = await fs.readFile(legacyFilePath, "utf-8");
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") {
-      logger.warn("shadowScanner: 旧投影文件不存在，跳过对比", {
+      warnMissingOnce(
+        "missing-legacy",
         sessionId,
-        legacyFilePath,
-      });
+        "shadowScanner: 旧投影文件不存在，跳过对比",
+        {
+          sessionId,
+          legacyFilePath,
+        },
+      );
       return {
         sessionId,
         status: "missing-legacy",
@@ -141,7 +168,12 @@ export async function scanSessionShadow(
     }
   } catch (err) {
     if (err instanceof SessionNotFoundError) {
-      logger.warn("shadowScanner: 新内核会话不存在，无法对比", { sessionId });
+      warnMissingOnce(
+        "missing-kernel",
+        sessionId,
+        "shadowScanner: 新内核会话不存在，无法对比",
+        { sessionId },
+      );
       return {
         sessionId,
         status: "missing-kernel",

@@ -4,9 +4,9 @@
   "fileCount": 87,
   "symbolCount": 638,
   "levelCounts": {
-    "stable": 197,
+    "stable": 195,
     "experimental": 126,
-    "internal": 315
+    "internal": 317
   },
   "entries": [
     {
@@ -1205,7 +1205,7 @@
     "featureFlags.ts#BUILD_VARIANT": "internal",
     "featureFlags.ts#BUILD_VARIANTS": "internal",
     "featureFlags.ts#BuildVariant": "internal",
-    "featureFlags.ts#FEATURE_FLAGS": "stable",
+    "featureFlags.ts#FEATURE_FLAGS": "internal",
     "featureFlags.ts#FeatureFlag": "stable",
     "featureFlags.ts#TOOL_FLAG_KEYS": "stable",
     "featureFlags.ts#feature": "stable",
@@ -1275,7 +1275,7 @@
     "index.ts#ErrorCategory": "stable",
     "index.ts#ErrorHandler": "stable",
     "index.ts#ErrorSeverity": "stable",
-    "index.ts#FEATURE_FLAGS": "stable",
+    "index.ts#FEATURE_FLAGS": "internal",
     "index.ts#FeatureFlag": "stable",
     "index.ts#HEALTH_SEVERITY": "internal",
     "index.ts#HealthStatus": "stable",

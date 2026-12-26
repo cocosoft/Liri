@@ -21,6 +21,10 @@ import {
   requestGracefulShutdown,
 } from '../../shutdownRequest';
 import { handleError } from '@openliri/infra/error';
+import {
+  handleDirectoryPickerList,
+  handleDirectoryPickerMkdir,
+} from '../directory-picker-handlers';
 
 /**
  * dispatchSystemRoutes — 系统领域路由分发
@@ -38,6 +42,16 @@ export async function dispatchSystemRoutes(
   // 应用信息（版本 / 数据目录 / 用户目录）
   if (method === 'GET' && url === '/v1/app/info') {
     await handleAppInfo(req, res);
+    return true;
+  }
+
+  // Phase 4.3：应用内目录选择器（浏览器/远程环境兜底）
+  if (method === 'GET' && url.startsWith('/v1/directory-picker/list')) {
+    await handleDirectoryPickerList(req, res);
+    return true;
+  }
+  if (method === 'POST' && url === '/v1/directory-picker/mkdir') {
+    await handleDirectoryPickerMkdir(req, res);
     return true;
   }
 

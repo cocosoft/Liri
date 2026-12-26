@@ -1272,6 +1272,16 @@ const enBase = {
       changeFailed: "Failed to change the working directory",
       pickUnavailable:
         "This environment cannot open a folder picker. Please use the desktop app.",
+      pickerTitle: "Choose folder",
+      pickerPath: "Folder path",
+      pickerGo: "Go",
+      pickerUp: "Up",
+      pickerLoading: "Loading...",
+      pickerEmpty: "No subfolders",
+      pickerNewPlaceholder: "New folder name",
+      pickerCreate: "Create folder",
+      pickerCancel: "Cancel",
+      pickerSelect: "Select current folder",
       copyPath: "Copy path",
     },
     // ChatMessageList (welcome page official site)

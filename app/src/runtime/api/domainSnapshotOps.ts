@@ -1488,6 +1488,14 @@ export class DomainSnapshotOps {
         const mod = await import('@modules/workspaces');
         return mod.searchWorkspaceFiles(rootDir, request);
       },
+      directoryPickerList: (targetPath?: string) =>
+        import('@modules/workspace/DirectoryPicker').then((m) =>
+          m.listDirectories(targetPath)
+        ),
+      directoryPickerCreate: (parentPath: string, name: string) =>
+        import('@modules/workspace/DirectoryPicker').then((m) =>
+          m.createDirectory(parentPath, name)
+        ),
       getProjectStore: async () => {
         const { createProjectStore } =
           await import('@modules/workspace/ProjectStore');

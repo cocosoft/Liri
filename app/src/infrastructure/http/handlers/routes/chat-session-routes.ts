@@ -121,6 +121,7 @@ import {
   handleListSessionTrash,
   handleRestoreSessionTrash,
 } from '../session-trash-handler';
+import { WORKSPACE_FILE_HANDLERS } from '../session-workspace-files-handler';
 import { handleSteerSession } from '../steer-handlers';
 import {
   handleDeleteLatestCheckpoint,
@@ -358,6 +359,19 @@ async function dispatchSessionMessageRoutes(
     if (sid === null) return true;
     await handleGetSessionWorkspace(handlerCtx, req, res, sid);
     return true;
+  }
+  // Phase 2.1：会话工作区只读文件（stat/read/read-bytes/list/search）
+  if (method === 'GET') {
+    const workspaceFilesRoute =
+      /^\/v1\/sessions\/(.+)\/workspace-files\/(stat|read|read-bytes|list|search|changes)$/;
+    const match = url.match(workspaceFilesRoute);
+    if (match) {
+      const sid = requireSessionId(url, workspaceFilesRoute, res);
+      if (sid === null) return true;
+      const op = match[2] as keyof typeof WORKSPACE_FILE_HANDLERS;
+      await WORKSPACE_FILE_HANDLERS[op](handlerCtx, req, res, sid);
+      return true;
+    }
   }
   // 2026-12-02（B4）：停止后端该会话的回复（含审批后续跑 —— 本页无本地 controller）
   if (method === 'POST' && url.match(/^\/v1\/sessions\/(.+)\/stop$/)) {

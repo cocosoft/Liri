@@ -9,6 +9,11 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { join, dirname } from 'path';
 // HD-P1-3：工作区级 `.liri` 名的**唯一事实源**（`core/paths.ts`）—— 本文件原自行写死两处
 import { WORKSPACE_CONFIG_DIR_NAME } from '@openliri/infra/environment';
+import {
+  WORKSPACE_CONFIG_FILES,
+  WORKSPACE_CONFIG_SUBDIRS,
+  WORKSPACE_CONFIG_TOP_LEVEL_FILES,
+} from './WorkspaceConfigContract';
 import type {
   LiriWorkspaceConfig,
   LiriKnowledgeConfig,
@@ -18,15 +23,15 @@ import type {
   LiriDetectionResult,
 } from './types';
 
-/** .liri/ 目录内的文件名常量（目录名本身见 `WORKSPACE_CONFIG_DIR_NAME`） */
-const CONFIG_FILE = 'config.json';
-const RULES_FILE = 'rules.md';
-const KNOWLEDGE_FILE = 'knowledge.json';
-const TOOLS_FILE = 'tools.json';
-const WORKSPACE_MEMORY_FILE = 'memory.json';
+/** .liri/ 目录内的文件名常量（Phase 3.2：统一来自 WorkspaceConfigContract） */
+const CONFIG_FILE = WORKSPACE_CONFIG_FILES.config;
+const RULES_FILE = WORKSPACE_CONFIG_FILES.rules;
+const KNOWLEDGE_FILE = WORKSPACE_CONFIG_FILES.knowledge;
+const TOOLS_FILE = WORKSPACE_CONFIG_FILES.tools;
+const WORKSPACE_MEMORY_FILE = WORKSPACE_CONFIG_FILES.memory;
 
 /** 默认 .liri/ 子目录 */
-const DEFAULT_SUBDIRS = ['workflows', 'agents', 'projects', 'teams', 'memory'];
+const DEFAULT_SUBDIRS = [...WORKSPACE_CONFIG_SUBDIRS];
 
 /**
  * .liri/ 配置管理器
@@ -77,13 +82,9 @@ export class LiriConfigManager {
       existsSync(join(this.liriDir, dir))
     );
 
-    const configFiles = [
-      CONFIG_FILE,
-      RULES_FILE,
-      KNOWLEDGE_FILE,
-      TOOLS_FILE,
-      WORKSPACE_MEMORY_FILE,
-    ].filter((file) => existsSync(join(this.liriDir, file)));
+    const configFiles = WORKSPACE_CONFIG_TOP_LEVEL_FILES.filter((file) =>
+      existsSync(join(this.liriDir, file))
+    );
 
     return {
       found: true,

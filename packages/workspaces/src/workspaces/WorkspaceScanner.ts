@@ -217,28 +217,54 @@ export function scanContextContent(content: string, source: string): string {
   return result;
 }
 
-export function readAgentsMd(cwd: string): string | null {
-  const files = scanWorkspaceFiles(cwd);
-  if (!files.agentsMd) return null;
+/** 解析 cwd → 工作区根之间的目录链（根在前、cwd 在后；根外/未给根 ⇒ 仅 cwd） */
+function resolveInstructionDirs(cwd: string, workspaceRoot?: string): string[] {
+  if (!workspaceRoot) return [cwd];
+  const root = path.resolve(workspaceRoot);
+  let current = path.resolve(cwd);
+  const rel = path.relative(root, current);
+  if (rel.startsWith('..') || path.isAbsolute(rel)) return [cwd];
+  const dirs: string[] = [];
+  while (true) {
+    dirs.unshift(current);
+    if (current === root) break;
+    const parent = path.dirname(current);
+    if (parent === current) break;
+    current = parent;
+  }
+  return dirs;
+}
 
+export function readAgentsMd(
+  cwd: string,
+  workspaceRoot?: string
+): string | null {
   const parts: string[] = [];
-  parts.push(stripFrontmatter(files.agentsMd.content));
-
-  if (files.agentsDirFiles.length > 0) {
+  for (const dir of resolveInstructionDirs(cwd, workspaceRoot)) {
+    const files = scanWorkspaceFiles(dir);
+    if (files.agentsMd) {
+      parts.push(stripFrontmatter(files.agentsMd.content));
+    }
     for (const f of files.agentsDirFiles) {
       parts.push(`\n---\n\n# ${f.name}\n\n${stripFrontmatter(f.content)}`);
     }
   }
-
+  if (parts.length === 0) return null;
   const merged = parts.join('\n');
   return scanContextContent(merged, 'AGENTS');
 }
 
-export function readToolsMd(cwd: string): string | null {
-  const files = scanWorkspaceFiles(cwd);
-  return files.toolsMd?.content
-    ? scanContextContent(stripFrontmatter(files.toolsMd.content), 'TOOLS')
-    : null;
+export function readToolsMd(
+  cwd: string,
+  workspaceRoot?: string
+): string | null {
+  const parts: string[] = [];
+  for (const dir of resolveInstructionDirs(cwd, workspaceRoot)) {
+    const file = scanWorkspaceFiles(dir).toolsMd;
+    if (file?.content) parts.push(stripFrontmatter(file.content));
+  }
+  if (parts.length === 0) return null;
+  return scanContextContent(parts.join('\n'), 'TOOLS');
 }
 
 export function clearWorkspaceCache(): void {

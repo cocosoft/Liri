@@ -9,6 +9,10 @@ export const ExitWorktreeInputSchema = z.strictObject({
     .boolean()
     .optional()
     .describe('是否删除 worktree 目录，默认为 false'),
+  handoff: z
+    .boolean()
+    .optional()
+    .describe('先回灌工作树改动到主项目并切回主仓库（保留工作树）；默认 false'),
 });
 
 /**

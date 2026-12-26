@@ -372,6 +372,37 @@ export async function handleListSessions(
 /**
  * 处理创建会话请求
  */
+/**
+ * Phase 0.D：把会话挂入/移出所属工作区的有序账本。
+ *
+ * 账本是显式归属记录（对标 DSH Workspace.sessionIds）；项目记录不存在时静默跳过
+ * （自动建项目等路径会在后续补写 projectId，不阻断会话创建/删除主流程）。
+ */
+async function updateWorkspaceSessionLedger(
+  sessionId: string,
+  metadata: Record<string, unknown> | undefined,
+  op: 'attach' | 'detach'
+): Promise<void> {
+  if (!sessionId || !metadata) return;
+  const raw = metadata.projectId ?? metadata.workspaceId;
+  const projectId = typeof raw === 'string' ? raw.trim() : '';
+  if (!projectId) return;
+  try {
+    const port = await getCoreAPI().getWorkspaceOpsPort();
+    const store = await port.getProjectStore();
+    if (!store.get(projectId)) return;
+    if (op === 'attach') store.attachSession(projectId, sessionId);
+    else store.detachSession(projectId, sessionId);
+  } catch (e) {
+    // @ignore-catch — 账本维护失败不得阻断会话创建/删除主流程，记录后可排查
+    void handleError(e, {
+      module: 'infrastructure:http:handlers:session-handlers',
+      action: `workspaceSessionLedger:${op}`,
+      context: { sessionId, projectId },
+    });
+  }
+}
+
 export async function handleCreateSession(
   ctx: HandlerCtx,
   req: http.IncomingMessage,
@@ -391,12 +422,18 @@ export async function handleCreateSession(
       workspace_path,
       moduleType,
       projectId,
+      work_mode,
       temporary,
     } = data;
     // L4-fix: title 类型校验 —— 原实现直接 `title as string | undefined` 硬断言，
     // 传入非 string（对象/数组/数字）会被静默写入，导致前端展示异常。
     if (title !== undefined && typeof title !== 'string') {
       sendBadRequest(res, 'title must be a string');
+      return;
+    }
+    // Phase 0.E：创建时支持 plan/do 模式（旧 /v1/workspaces/:id/sessions 的 mode 迁入）
+    if (work_mode !== undefined && !isWorkMode(work_mode)) {
+      sendBadRequest(res, 'work_mode must be "plan" | "do"');
       return;
     }
     const coreAPI = getCoreAPI();
@@ -409,6 +446,7 @@ export async function handleCreateSession(
     if (workspace_path) metadata.workspacePath = workspace_path as string;
     if (moduleType) metadata.moduleType = moduleType as string;
     if (projectId) metadata.projectId = projectId as string;
+    if (work_mode) metadata.workMode = work_mode as 'plan' | 'do';
     // A1 临时对话：temporary=true 写入 metadata 持久化标记（CS02，禁止字符串匹配）
     if (temporary === true) metadata.temporary = true;
     // 2026-10-31（隔离缺陷 §七裁定 2，写侧补写）：调用方没给 moduleType 时按
@@ -428,6 +466,9 @@ export async function handleCreateSession(
       title: title as string | undefined,
       metadata,
     });
+    if (typeof session?.id === 'string') {
+      await updateWorkspaceSessionLedger(session.id, metadata, 'attach');
+    }
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(session));
     ctx.broadcastEvent('session:created', { id: session?.id });
@@ -946,8 +987,18 @@ export async function handleDeleteSession(
 ): Promise<void> {
   try {
     const coreAPI = getCoreAPI();
+    const existing = await coreAPI.getSession(sessionId, {
+      skipMessageCounts: true,
+    });
     await coreAPI.deleteSession(sessionId);
     await clearSessionProjectionCache(sessionId);
+    if (existing?.metadata) {
+      await updateWorkspaceSessionLedger(
+        sessionId,
+        existing.metadata as Record<string, unknown>,
+        'detach'
+      );
+    }
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ success: true }));
     ctx.broadcastEvent('session:deleted', { id: sessionId });

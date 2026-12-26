@@ -1,0 +1,196 @@
+/**
+ * Phase 4.5：项目工作树状态（供工作树 UI 展示 Local/Worktree、分支、脏状态）。
+ */
+import { afterAll, describe, expect, it } from 'bun:test';
+import { execFileSync } from 'node:child_process';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import {
+  handoffProjectWorktree,
+  listProjectWorktrees,
+  removeProjectWorktree,
+} from '../../src/workspace/ProjectWorktrees';
+
+const roots: string[] = [];
+
+afterAll(() => {
+  for (const root of roots) {
+    try {
+      rmSync(root, { recursive: true, force: true });
+    } catch {
+      /* 清理失败不影响断言 */
+    }
+  }
+});
+
+function makeRepo(): { root: string; repo: string; linked: string } {
+  const root = mkdtempSync(join(tmpdir(), 'ws-project-wt-'));
+  roots.push(root);
+  const repo = join(root, 'repo');
+  const linked = join(root, 'linked');
+  mkdirSync(repo, { recursive: true });
+  const git = (args: string[], cwd = repo) =>
+    execFileSync('git', args, { cwd, stdio: 'ignore' });
+  git(['init', '-q']);
+  git(['config', 'user.name', 'test']);
+  git(['config', 'user.email', 'test@example.com']);
+  writeFileSync(join(repo, 'README.md'), 'init\n', 'utf-8');
+  git(['add', '.']);
+  git(['commit', '-qm', 'init']);
+  git(['worktree', 'add', '-q', '-b', 'feat-one', linked]);
+  return { root, repo, linked };
+}
+
+describe('listProjectWorktrees', () => {
+  it('列出主工作树与 linked worktree（分支/head/isMain/dirty）', async () => {
+    const { repo, linked } = makeRepo();
+    const result = await listProjectWorktrees(repo);
+    expect(result.isGitRepo).toBe(true);
+    expect(result.worktrees.length).toBe(2);
+
+    const main = result.worktrees.find((w) => w.isMain)!;
+    expect(main.isMain).toBe(true);
+    expect(main.branch).toBeTruthy();
+    expect(main.dirty).toBe(false);
+
+    const linkedEntry = result.worktrees.find((w) =>
+      w.path.endsWith('linked')
+    )!;
+    expect(linkedEntry.isMain).toBe(false);
+    expect(linkedEntry.branch).toBe('feat-one');
+    expect(linkedEntry.dirty).toBe(false);
+    expect(linkedEntry.head).toBeTruthy();
+
+    writeFileSync(join(linked, 'dirty.txt'), 'x', 'utf-8');
+    const after = await listProjectWorktrees(repo);
+    expect(after.worktrees.find((w) => w.path.endsWith('linked'))?.dirty).toBe(
+      true
+    );
+  }, 20_000);
+
+  it('移交工作树改动到主项目，工作树保留', async () => {
+    const { repo, linked } = makeRepo();
+    writeFileSync(join(linked, 'handoff.txt'), 'agent work\n', 'utf-8');
+    const result = await handoffProjectWorktree(repo, linked);
+    expect(result.ok).toBe(true);
+    expect(readFileSync(join(repo, 'handoff.txt'), 'utf-8').trim()).toBe(
+      'agent work'
+    );
+    expect(existsSync(linked)).toBe(true);
+  }, 20_000);
+
+  it('移交冲突时返回 diff 并保留双方改动', async () => {
+    const { repo, linked } = makeRepo();
+    writeFileSync(join(repo, 'README.md'), 'main change\n', 'utf-8');
+    writeFileSync(join(linked, 'README.md'), 'worktree change\n', 'utf-8');
+    const result = await handoffProjectWorktree(repo, linked);
+    expect(result.ok).toBe(false);
+    expect(result.diff).toContain('README.md');
+    expect(readFileSync(join(repo, 'README.md'), 'utf-8')).toContain(
+      'main change'
+    );
+    expect(readFileSync(join(linked, 'README.md'), 'utf-8')).toContain(
+      'worktree change'
+    );
+  }, 20_000);
+
+  it('清理工作树：脏工作树拒绝移除并保留；干净工作树移除', async () => {
+    const { repo, linked } = makeRepo();
+    writeFileSync(join(linked, 'dirty.txt'), 'x', 'utf-8');
+    const dirty = await removeProjectWorktree(repo, linked);
+    expect(dirty.ok).toBe(false);
+    expect(existsSync(linked)).toBe(true);
+
+    rmSync(join(linked, 'dirty.txt'));
+    const clean = await removeProjectWorktree(repo, linked);
+    expect(clean.ok).toBe(true);
+    expect(existsSync(linked)).toBe(false);
+  }, 20_000);
+
+  it('快照清理：提交脏改动后移除工作树并保留分支快照', async () => {
+    const { repo, linked } = makeRepo();
+    writeFileSync(join(linked, 'snap.txt'), 'snap\n', 'utf-8');
+    const result = await removeProjectWorktree(repo, linked, {
+      snapshot: true,
+    });
+    expect(result.ok).toBe(true);
+    expect(result.snapshot).toBeTruthy();
+    expect(existsSync(linked)).toBe(false);
+    const content = execFileSync('git', ['show', 'feat-one:snap.txt'], {
+      cwd: repo,
+      encoding: 'utf-8',
+    });
+    expect(content.trim()).toBe('snap');
+  }, 20_000);
+
+  it('返回工作树环境配置摘要（setup/cleanup/actions）', async () => {
+    const { repo } = makeRepo();
+    mkdirSync(join(repo, '.liri', 'environments'), { recursive: true });
+    writeFileSync(
+      join(repo, '.liri', 'environments', 'worktree.json'),
+      JSON.stringify({
+        setup: 'npm install',
+        cleanup: 'npm run clean',
+        actions: { test: 'npm test' },
+      }),
+      'utf-8'
+    );
+    writeFileSync(
+      join(repo, '.liri', 'environments', 'last-run.json'),
+      JSON.stringify({
+        worktreePath: join(repo, '..', 'linked'),
+        phase: 'setup',
+        ok: true,
+        exitCode: 0,
+        finishedAt: 123,
+      }),
+      'utf-8'
+    );
+    const result = await listProjectWorktrees(repo);
+    expect(result.environment).toMatchObject({
+      configured: true,
+      setup: true,
+      cleanup: true,
+      actions: ['test'],
+      lastRun: { phase: 'setup', ok: true, finishedAt: 123 },
+    });
+  });
+
+  it('retainWorktrees=true ⇒ 清理被拒绝且保留工作树', async () => {
+    const { repo } = makeRepo();
+    const worktree = join(repo, '..', 'retained');
+    execFileSync('git', ['worktree', 'add', '-b', 'retained', worktree], {
+      cwd: repo,
+      stdio: 'ignore',
+    });
+    mkdirSync(join(repo, '.liri', 'environments'), { recursive: true });
+    writeFileSync(
+      join(repo, '.liri', 'environments', 'worktree.json'),
+      JSON.stringify({ retainWorktrees: true }),
+      'utf-8'
+    );
+    const result = await removeProjectWorktree(repo, worktree);
+    expect(result.ok).toBe(false);
+    expect(result.error).toBe('retained_by_config');
+    expect(existsSync(worktree)).toBe(true);
+    const listed = await listProjectWorktrees(repo);
+    expect(listed.environment?.retainWorktrees).toBe(true);
+  });
+
+  it('非 git 目录 ⇒ isGitRepo=false 且空列表', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'ws-project-wt-non-'));
+    roots.push(root);
+    const result = await listProjectWorktrees(root);
+    expect(result.isGitRepo).toBe(false);
+    expect(result.worktrees).toEqual([]);
+  }, 20_000);
+});

@@ -23,6 +23,12 @@ export interface ProjectListItem {
   phase?: string;
   /** 项目沙箱目录（工具默认 cwd 依赖它） */
   sandboxPath?: string;
+  /** 是否置顶（Phase 0.C：服务端持久化） */
+  pinned?: boolean;
+  /** 手动排序权重（越小越靠前） */
+  sortOrder?: number;
+  /** 有序会话账本（Phase 0.D，服务端持久化） */
+  sessionIds?: string[];
   /**
    * 该项目的「自主执行」开关（2026-11-03）：缺省 `true`；
    * `false` ⇒ 项目已暂停自主执行（右键菜单显示「恢复」）。
@@ -38,6 +44,215 @@ export async function listProjects(): Promise<ProjectListItem[]> {
     throw new Error(`获取项目列表失败（HTTP ${res.status}）`);
   }
   return (await res.json()) as ProjectListItem[];
+}
+
+export interface ProjectWorkItemRecord {
+  id: string;
+  title: string;
+  description?: string;
+  status: "pending" | "running" | "paused" | "review" | "done" | "failed";
+  workspaceId?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+/** Phase 0.6：项目级工作项（替代旧 /v1/workspaces/:id/items） */
+export async function listProjectWorkItems(
+  projectId: string,
+): Promise<ProjectWorkItemRecord[]> {
+  const res = await fetch(ENDPOINTS.project.items(projectId));
+  if (!res.ok) throw new Error(`获取工作项失败（HTTP ${res.status}）`);
+  return (await res.json()) as ProjectWorkItemRecord[];
+}
+
+export async function createProjectWorkItem(
+  projectId: string,
+  data: { title: string; description?: string; sessionId?: string },
+): Promise<ProjectWorkItemRecord> {
+  const res = await fetch(ENDPOINTS.project.items(projectId), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+  const payload = (await res.json().catch(() => null)) as
+    | (ProjectWorkItemRecord & { error?: unknown })
+    | null;
+  if (!res.ok || !payload) {
+    throw new Error(
+      typeof payload?.error === "string"
+        ? payload.error
+        : `创建工作项失败（HTTP ${res.status}）`,
+    );
+  }
+  return payload;
+}
+
+export async function updateProjectWorkItem(
+  projectId: string,
+  itemId: string,
+  updates: Partial<Pick<ProjectWorkItemRecord, "status" | "title">> & {
+    tags?: string[];
+  },
+): Promise<ProjectWorkItemRecord> {
+  const res = await fetch(ENDPOINTS.project.itemById(projectId, itemId), {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(updates),
+  });
+  const payload = (await res.json().catch(() => null)) as
+    | (ProjectWorkItemRecord & { error?: unknown })
+    | null;
+  if (!res.ok || !payload) {
+    throw new Error(
+      typeof payload?.error === "string"
+        ? payload.error
+        : `更新工作项失败（HTTP ${res.status}）`,
+    );
+  }
+  return payload;
+}
+
+export async function deleteProjectWorkItem(
+  projectId: string,
+  itemId: string,
+): Promise<boolean> {
+  const res = await fetch(ENDPOINTS.project.itemById(projectId, itemId), {
+    method: "DELETE",
+  });
+  if (!res.ok) {
+    throw new Error(`删除工作项失败（HTTP ${res.status}）`);
+  }
+  const payload = (await res.json().catch(() => null)) as {
+    deleted?: boolean;
+  } | null;
+  return payload?.deleted === true;
+}
+
+export interface ProjectWorktreeEntry {
+  path: string;
+  branch: string | null;
+  head: string | null;
+  isMain: boolean;
+  exists: boolean;
+  dirty: boolean;
+}
+
+export interface ProjectWorktreeEnvironmentLastRun {
+  worktreePath: string;
+  phase: "setup" | "cleanup" | "action";
+  action?: string;
+  ok: boolean;
+  reason?: string;
+  exitCode?: number | null;
+  timedOut?: boolean;
+  finishedAt: number;
+}
+
+export interface ProjectWorktreeEnvironment {
+  configured: boolean;
+  setup: boolean;
+  cleanup: boolean;
+  actions: string[];
+  retainWorktrees: boolean;
+  lastRun?: ProjectWorktreeEnvironmentLastRun;
+}
+
+export interface ProjectWorktreesResult {
+  projectId: string;
+  repoPath: string;
+  isGitRepo: boolean;
+  worktrees: ProjectWorktreeEntry[];
+  environment?: ProjectWorktreeEnvironment;
+}
+
+/** Phase 4.5：项目工作树状态（Local 主工作树 + linked worktree） */
+export async function listProjectWorktrees(
+  projectId: string,
+): Promise<ProjectWorktreesResult> {
+  const res = await fetch(ENDPOINTS.project.worktrees(projectId));
+  const data = (await res.json().catch(() => null)) as
+    | (Partial<ProjectWorktreesResult> & { error?: unknown })
+    | null;
+  if (!res.ok) {
+    throw new Error(
+      typeof data?.error === "string"
+        ? data.error
+        : `获取工作树失败（HTTP ${res.status}）`,
+    );
+  }
+  return data as ProjectWorktreesResult;
+}
+
+/** Phase 4.5：把 linked worktree 改动回灌主项目（保留工作树） */
+export async function handoffProjectWorktree(
+  projectId: string,
+  worktreePath: string,
+): Promise<{ ok: boolean; message: string; error?: string; diff?: string }> {
+  const res = await fetch(ENDPOINTS.project.worktrees(projectId) + "/handoff", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ path: worktreePath }),
+  });
+  const data = (await res.json().catch(() => null)) as {
+    ok?: boolean;
+    message?: string;
+    error?: unknown;
+    diff?: unknown;
+  } | null;
+  const diff = typeof data?.diff === "string" ? data.diff : undefined;
+  if (!res.ok) {
+    if (!data) throw new Error(`移交失败（HTTP ${res.status}）`);
+    return {
+      ok: false,
+      message: data.message ?? "回灌失败",
+      error:
+        typeof data.error === "string"
+          ? data.error
+          : `移交失败（HTTP ${res.status}）`,
+      ...(diff ? { diff } : {}),
+    };
+  }
+  return {
+    ok: data?.ok === true,
+    message: data?.message ?? "已移交主项目",
+    ...(diff ? { diff } : {}),
+  };
+}
+
+/** Phase 4.5：安全清理干净工作树（脏树由后端拒绝并返回 409） */
+export async function removeProjectWorktree(
+  projectId: string,
+  worktreePath: string,
+  options?: { snapshot?: boolean },
+): Promise<{ ok: boolean; message: string; snapshot?: string }> {
+  const res = await fetch(ENDPOINTS.project.worktrees(projectId) + "/remove", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      path: worktreePath,
+      ...(options?.snapshot ? { snapshot: true } : {}),
+    }),
+  });
+  const data = (await res.json().catch(() => null)) as {
+    ok?: boolean;
+    message?: string;
+    error?: unknown;
+    snapshot?: unknown;
+  } | null;
+  if (!res.ok) {
+    throw new Error(
+      typeof data?.error === "string"
+        ? data.error
+        : `清理失败（HTTP ${res.status}）`,
+    );
+  }
+  return {
+    ok: data?.ok === true,
+    message: data?.message ?? "工作树已清理",
+    ...(typeof data?.snapshot === "string"
+      ? { snapshot: data.snapshot }
+      : {}),
+  };
 }
 
 /** `POST /v1/projects/:id/relocate` 响应（§九口径） */
@@ -63,13 +278,18 @@ async function patchProject(
   projectId: string,
   fields: Record<string, unknown>,
   failMessage: string,
-): Promise<void> {
+  expectedUpdatedAt?: string,
+): Promise<string | undefined> {
   const res = await fetch(
     `${ENDPOINTS.project.base}/${encodeURIComponent(projectId)}`,
     {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(fields),
+      body: JSON.stringify(
+        expectedUpdatedAt
+          ? { ...fields, expectedUpdatedAt }
+          : fields,
+      ),
     },
   );
   if (!res.ok) {
@@ -78,6 +298,10 @@ async function patchProject(
     } | null;
     throw new Error(data?.error || `${failMessage}（HTTP ${res.status}）`);
   }
+  const updated = (await res.json().catch(() => null)) as {
+    updatedAt?: unknown;
+  } | null;
+  return typeof updated?.updatedAt === "string" ? updated.updatedAt : undefined;
 }
 
 /**
@@ -88,9 +312,15 @@ async function patchProject(
  */
 export async function updateProjectStatus(
   projectId: string,
-  status: "active" | "completed",
-): Promise<void> {
-  await patchProject(projectId, { status }, "更新项目状态失败");
+  status: "active" | "completed" | "archived",
+  expectedUpdatedAt?: string,
+): Promise<string | undefined> {
+  return patchProject(
+    projectId,
+    { status },
+    "更新项目状态失败",
+    expectedUpdatedAt,
+  );
 }
 
 /**
@@ -102,8 +332,40 @@ export async function updateProjectStatus(
 export async function renameProject(
   projectId: string,
   name: string,
-): Promise<void> {
-  await patchProject(projectId, { name }, "重命名失败");
+  expectedUpdatedAt?: string,
+): Promise<string | undefined> {
+  return patchProject(projectId, { name }, "重命名失败", expectedUpdatedAt);
+}
+
+/**
+ * 持久化项目置顶状态（Phase 0.C）。
+ * 旧实现只改本地 zustand，刷新即丢；现走后端 PATCH `pinned`。
+ */
+export async function updateProjectPin(
+  projectId: string,
+  pinned: boolean,
+  expectedUpdatedAt?: string,
+): Promise<string | undefined> {
+  return patchProject(
+    projectId,
+    { pinned },
+    "更新置顶状态失败",
+    expectedUpdatedAt,
+  );
+}
+
+/** Phase 4.1：持久化项目手动排序权重（sortOrder 越小越靠前） */
+export async function updateProjectSortOrder(
+  projectId: string,
+  sortOrder: number,
+  expectedUpdatedAt?: string,
+): Promise<string | undefined> {
+  return patchProject(
+    projectId,
+    { sortOrder },
+    "更新排序失败",
+    expectedUpdatedAt,
+  );
 }
 
 /**

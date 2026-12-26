@@ -2,6 +2,7 @@
  * workspace-item-routes.ts — 工作空间条目检索 / 评审（自 `cost-channel-routes.ts` 拆出，2026-10-20）
  */
 import type { RouteDispatchArgs } from './route-dispatch-types';
+import { markLegacyWorkspacesDeprecation } from './legacyWorkspaceDeprecation';
 import {
   handleSearchWorkItems,
   handleWorkItemReview,
@@ -12,6 +13,7 @@ export async function dispatchWorkspaceItemRoutes(
   args: RouteDispatchArgs
 ): Promise<boolean> {
   const { req, res, method, url, handlerCtx } = args;
+  markLegacyWorkspacesDeprecation(res, url);
 
   const search = url.match(/^\/v1\/workspaces\/(.+)\/items\/search$/);
   if (method === 'POST' && search) {

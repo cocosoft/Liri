@@ -30,6 +30,7 @@ import type http from 'http';
 import type { TaskOpsPort } from '@openliri/service/runtime/api/taskOpsPorts';
 // P39-b-2：驾驶舱端口实现单列（本文件已近 2000 行上限）
 import { createCockpitOps } from './cockpitOps';
+import { createKanbanTaskOpsPort } from './kanbanTaskOpsPort';
 import type {
   AiOpsPort,
   LlamaDownloadProgressDto,
@@ -959,32 +960,8 @@ export class DomainSnapshotOps {
         return true;
       },
 
-      // ---- 看板卡片 ----
-      listKanbanCards: async () => (await taskStore()).loadKanbanCards(),
-      saveKanbanCard: async (card: {
-        id: string;
-        title: string;
-        description?: string | undefined;
-        columnId?: string | undefined;
-        assignee?: string | undefined;
-        priority?: string | undefined;
-        tags?: string[] | undefined;
-        sortOrder?: number | undefined;
-      }) => {
-        await (await taskStore()).saveKanbanCard(card);
-      },
-      deleteKanbanCard: async (cardId: string) => {
-        await (await taskStore()).deleteKanbanCard(cardId);
-      },
-      moveKanbanCard: async (
-        cardId: string,
-        columnId: string,
-        sortOrder: number
-      ) => {
-        await (
-          await taskStore()
-        ).updateKanbanCardColumn(cardId, columnId, sortOrder);
-      },
+      // ---- 看板卡片（Phase 2 Task 2-1 外移至 kanbanTaskOpsPort.ts）----
+      ...createKanbanTaskOpsPort(taskStore),
 
       // ---- 任务注册表（单例取用内聚于此）----
       listAllTasks: async () => (await registry()).getAllTasks(),
@@ -1047,6 +1024,7 @@ export class DomainSnapshotOps {
           resume: (id: string) => service.resume(id),
           runNow: (id: string) => service.runNow(id),
           delete: (id: string) => service.delete(id),
+          migrateTimezone: () => service.migrateTimezoneToApplication(),
           close: () => service.close(),
         };
       },
@@ -1583,22 +1561,36 @@ export class DomainSnapshotOps {
       // P0-2(a)（2026-10-08）：模板执行入口 —— 装配 + seam 执行（均为动态 import ⇒ 无 service→app 静态倒挂）
       runWorkflowTemplate: async (
         templateId: string,
-        params: Record<string, unknown>
+        params: Record<string, unknown>,
+        sessionId?: string
       ): Promise<WorkflowTemplateRunOutcomeDto> => {
         const [
           { runWorkflowTemplate },
           { getWorkflowTemplateStore },
-          { getWorkflowEngine },
+          { getWorkflowEngine, createRunRecordCollector },
         ] = await Promise.all([
           import('@modules/workspace'),
           import('@modules/workspace/WorkflowTemplateStore'),
           import('@openliri/workflow'),
         ]);
-        return await runWorkflowTemplate(templateId, params, {
-          getTemplate: (id: string) => getWorkflowTemplateStore().get(id),
-          execute: (workflowName: string, p: Record<string, unknown>) =>
-            getWorkflowEngine().execute(workflowName, p),
-        });
+        // Phase 3 Task 3-1：带 sessionId 的 HTTP 运行/重跑复用 4 类 run 事件实时落盘，
+        // 使新 run 可见于 `GET /v1/workflows/runs`（旧 run 不变）。
+        const collector = sessionId
+          ? createRunRecordCollector({ sessionId })
+          : undefined;
+        try {
+          return await runWorkflowTemplate(templateId, params, {
+            getTemplate: (id: string) => getWorkflowTemplateStore().get(id),
+            execute: (workflowName: string, p: Record<string, unknown>) =>
+              getWorkflowEngine().execute(
+                workflowName,
+                p,
+                collector ? { observer: collector.observer } : undefined
+              ),
+          });
+        } finally {
+          await collector?.drain();
+        }
       },
       getTeamStore: async (teamsDir: string): Promise<TeamStorePort> => {
         const { createTeamStore } =

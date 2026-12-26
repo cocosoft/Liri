@@ -115,12 +115,14 @@ export interface CronServicePort {
   create(input: Record<string, unknown>): Promise<unknown>;
   update(
     id: string,
-    patch: Record<string, unknown>
+    patch: Record<string, unknown>,
   ): Promise<unknown | undefined>;
   pause(id: string, reason?: string): Promise<unknown | undefined>;
   resume(id: string): Promise<unknown | undefined>;
   runNow(id: string): Promise<unknown>;
   delete(id: string): Promise<boolean>;
+  /** 应用时区变更后迁移现有 cron/rrule 任务（可选，兼容旧端口实现） */
+  migrateTimezone?: () => Promise<number>;
   close(): Promise<void>;
 }
 
@@ -132,7 +134,7 @@ export interface CronRunLogPort {
     jobIds?: string[] | undefined;
     limit?: number | undefined;
     offset?: number | undefined;
-    status?: 'ok' | 'failed' | undefined;
+    status?: "ok" | "failed" | undefined;
   }): Promise<unknown>;
   close(): Promise<void>;
 }
@@ -262,16 +264,16 @@ export interface PdcaStatusSetsDto {
 
 /** 目标状态（P4；与 app 侧同构 —— 终态 = `completed` / `budget_limited` / `failed` / `cancelled`） */
 export type TaskGoalStatusDto =
-  | 'active'
-  | 'blocked'
-  | 'completed'
-  | 'budget_limited'
-  | 'failed'
-  | 'cancelled';
+  | "active"
+  | "blocked"
+  | "completed"
+  | "budget_limited"
+  | "failed"
+  | "cancelled";
 
 /** 取消终态常量（复用 DTO 词表，避免调用方裸写状态字面量触碰状态棘轮） */
 export const TASK_GOAL_STATUS_CANCELLED =
-  'cancelled' as const satisfies TaskGoalStatusDto;
+  "cancelled" as const satisfies TaskGoalStatusDto;
 
 /** 目标实体投影（P4；调用方读 `id` / `objective` / `status` / `sessionId` / `tokenBudget`） */
 export interface TaskGoalDto {
@@ -347,33 +349,61 @@ export interface TaskOpsPort {
   /** 更新 Agent 任务展示字段（name/description/metadata）；未找到返回 `null` */
   updateAgentTask?(
     taskId: string,
-    patch: { description?: string; metadata?: Record<string, unknown> }
+    patch: { description?: string; metadata?: Record<string, unknown> },
   ): Promise<AgentTaskStateDto | null>;
   /** 删除 Agent 任务状态；未找到返回 `false` */
   deleteAgentTask?(taskId: string): Promise<boolean>;
 
   // ---- 看板卡片（P1：同一 `SqliteTaskStore`）----
   /** 原 `new SqliteTaskStore()` + `init()` + `loadKanbanCards()` */
-  listKanbanCards(): Promise<unknown>;
+  listKanbanCards(options?: { includeDeleted?: boolean }): Promise<unknown>;
   /** 原 `saveKanbanCard(card)`（新建 / 更新**同一入口**；参数照 app 侧签名） */
   saveKanbanCard(card: {
     id: string;
     title: string;
     description?: string | undefined;
     columnId?: string | undefined;
-    assignee?: string | undefined;
+    assignee?: string | null | undefined;
     priority?: string | undefined;
     tags?: string[] | undefined;
     sortOrder?: number | undefined;
+    blockedBy?: string[] | undefined;
+    revision?: number | undefined;
+    ownerAgentId?: string | null | undefined;
+    ownerName?: string | null | undefined;
+    writeScopes?: string[] | undefined;
+    teamId?: string | null | undefined;
+    deletedAt?: number | null | undefined;
   }): Promise<void>;
-  /** 原 `deleteKanbanCard(cardId)` */
+  /** 原 `deleteKanbanCard(cardId)`（Phase 2 起为墓碑软删除） */
   deleteKanbanCard(cardId: string): Promise<void>;
   /** 原 `updateKanbanCardColumn(cardId, columnId, sortOrder)` */
   moveKanbanCard(
     cardId: string,
     columnId: string,
-    sortOrder: number
+    sortOrder: number,
   ): Promise<void>;
+  /** 按期望 revision 原子更新（CAS；Phase 2 Task 2-1） */
+  updateKanbanCardIfRevision?(
+    card: {
+      id: string;
+      title: string;
+      description?: string | undefined;
+      columnId?: string | undefined;
+      assignee?: string | null | undefined;
+      priority?: string | undefined;
+      tags?: string[] | undefined;
+      sortOrder?: number | undefined;
+      blockedBy?: string[] | undefined;
+      revision?: number | undefined;
+      ownerAgentId?: string | null | undefined;
+      ownerName?: string | null | undefined;
+      writeScopes?: string[] | undefined;
+      teamId?: string | null | undefined;
+      deletedAt?: number | null | undefined;
+    },
+    expectedRevision: number,
+  ): Promise<boolean>;
 
   // ---- 任务注册表（P1：模块级**单例**，取用内聚实现侧 —— 规则 21）----
   /** 原 `taskRegistry.getAllTasks()`（调用方只读各元素的 `taskState`） */
@@ -458,7 +488,7 @@ export interface TaskOpsPort {
    */
   writePdcaCheckpoint(
     taskId: string,
-    patch: Record<string, unknown>
+    patch: Record<string, unknown>,
   ): Promise<void>;
   /**
    * 原 `syncPdcaWorkItemStatus(taskId, phase)`。
@@ -504,7 +534,7 @@ export interface TaskOpsPort {
   recordPitfall(input: {
     description: string;
     error: string;
-    source: 'verifier';
+    source: "verifier";
     contextSig?: string | undefined;
   }): Promise<void>;
   /**
@@ -512,9 +542,9 @@ export interface TaskOpsPort {
    * 原调用点已 `void` 不 await ⇒ 端口异步化**无时序变更**）。
    */
   emitPdcaLiveEvent(
-    type: 'pdca:stage:phase' | 'pdca:stage:complete' | 'pdca:stage:fail',
+    type: "pdca:stage:phase" | "pdca:stage:complete" | "pdca:stage:fail",
     core: { sessionId?: string | undefined; taskId?: string | undefined },
-    data: Record<string, unknown>
+    data: Record<string, unknown>,
   ): Promise<void>;
 
   // ---- 目标（P4：`routes/goal-routes.ts`；模块级单例取用内聚 —— 规则 21）----
@@ -541,7 +571,7 @@ export interface TaskOpsPort {
       objective?: string | undefined;
       tokenBudget?: number | undefined;
     },
-    reason?: string | undefined
+    reason?: string | undefined,
   ): Promise<TaskGoalDto | null>;
   /** 原 `isTerminalGoalStatus(status)`（app 侧为**同步**函数） */
   isTerminalGoalStatus(status: TaskGoalStatusDto): Promise<boolean>;
@@ -552,7 +582,7 @@ export interface TaskOpsPort {
   markTaskGoalStatusChanged(
     id: string,
     to: TaskGoalStatusDto,
-    reason?: string | undefined
+    reason?: string | undefined,
   ): Promise<boolean>;
   /** 原 `emitGoalStatusChanged({...})`（状态迁移成对落 `goal/status_changed`） */
   emitGoalStatusChanged(params: {
@@ -591,6 +621,6 @@ export interface TaskOpsPort {
   getCockpitHistory(workItemId: string): Promise<CockpitHistoryDto | null>;
   /** 接管候选会话（最新派工优先，其次工作项行；**不校验存在、不新建**） */
   getCockpitTakeoverCandidate(
-    workItemId: string
+    workItemId: string,
   ): Promise<CockpitTakeoverCandidateDto>;
 }

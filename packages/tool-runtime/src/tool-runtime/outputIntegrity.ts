@@ -32,6 +32,11 @@ export interface ShellOutputIntegrity {
   encodingDamaged: boolean;
   /** 替换字符总数（stdout + stderr） */
   replacementCount: number;
+  /**
+   * 2026-12-27 Phase 41：仅凭已解码文本无法区分「解码器把非法字节替换成 U+FFFD」
+   * 与「源数据本身已含 U+FFFD（例如脚本读取了历史损坏日志后原样打印）」⇒ 标记为歧义。
+   */
+  replacementSourceAmbiguous?: true;
   /** 受影响流（模型可见提示要指明是哪一段坏了） */
   damagedStreams: Array<'stdout' | 'stderr'>;
   /** 是否发生软截断（正文内另有工具侧提示，此处是结构化归因） */
@@ -81,6 +86,7 @@ export function composeShellOutputWithIntegrity(input: {
 
   const integrity: ShellOutputIntegrity = {
     encodingDamaged: damagedStreams.length > 0,
+    ...(damagedStreams.length > 0 ? { replacementSourceAmbiguous: true } : {}),
     replacementCount,
     damagedStreams,
     truncated: truncatedStreams.length > 0,
@@ -90,10 +96,11 @@ export function composeShellOutputWithIntegrity(input: {
   if (!integrity.encodingDamaged) return { output: body, integrity };
 
   const notice =
-    `[content integrity] 检测到 ${replacementCount} 个解码替换字符（U+FFFD「${REPLACEMENT_CHAR}」），` +
+    `[content integrity] 检测到 ${replacementCount} 个替换字符（U+FFFD「${REPLACEMENT_CHAR}」），` +
     `受影响: ${damagedStreams.join(' + ')}。\n` +
-    `原因是命令输出未按 UTF-8 编码（Windows 控制台常见 GBK/936），被按 UTF-8 解码后字节序列已损坏 —— ` +
-    `这些「${REPLACEMENT_CHAR}」不是真实内容，请勿据此下结论。\n` +
+    `可能原因：命令输出不是 UTF-8（Windows 控制台常见 GBK/936）被误解码，` +
+    `或脚本读取/输出了本身已含 ${REPLACEMENT_CHAR} 的源数据（如历史损坏日志/文件）——仅凭输出无法区分。\n` +
+    `这些「${REPLACEMENT_CHAR}」不是可靠原文，请勿据此下结论；若源数据本身损坏，切换编码无效，请直接检查源文件。\n` +
     `[需要可读文本时] 先切换控制台编码后重跑（如 \`chcp 65001\`），或让命令把结果写入文件后用 file_read 读取。\n` +
     `---- 以下正文可能不可读 ----\n`;
   return { output: notice + body, integrity };

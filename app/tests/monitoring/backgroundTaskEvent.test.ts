@@ -27,6 +27,7 @@ import {
   detectTaskAlerts,
   getBackgroundTaskLog,
   recordBackgroundTask,
+  rotateBackgroundTaskLogIfNeeded,
 } from '@openliri/infra/monitoring/BackgroundTaskEvent';
 
 let tmpDir: string;
@@ -87,6 +88,85 @@ describe('BackgroundTaskEvent — §9.3 统一后台任务事件', () => {
   test('无日志文件时返回空数组', () => {
     fs.rmSync(path.join(tmpDir, 'background', 'tasks.jsonl'), { force: true });
     expect(getBackgroundTaskLog()).toEqual([]);
+  });
+
+  test('Phase 27：达到阈值后轮转归档，读取跨当前与归档且保持最新优先', () => {
+    const dir = path.join(tmpDir, 'background-rotate');
+    fs.mkdirSync(dir, { recursive: true });
+    const current = path.join(dir, 'tasks.jsonl');
+    const oldEvents = [
+      JSON.stringify({ task: 'old-1', phase: 'complete', startedAt: 1 }),
+      JSON.stringify({ task: 'old-2', phase: 'complete', startedAt: 2 }),
+    ].join('\n') + '\n';
+    fs.writeFileSync(current, oldEvents);
+    const archive = rotateBackgroundTaskLogIfNeeded({
+      dir,
+      maxBytes: 10,
+      now: Date.now(),
+    });
+    expect(archive).not.toBeNull();
+    expect(fs.existsSync(current)).toBe(false);
+    fs.writeFileSync(
+      current,
+      `${JSON.stringify({ task: 'new-1', phase: 'start', startedAt: 3 })}\n`
+    );
+    const log = getBackgroundTaskLog(10, dir);
+    expect(log.map((e) => e.task)).toEqual(['new-1', 'old-2', 'old-1']);
+    expect(getBackgroundTaskLog(2, dir).map((e) => e.task)).toEqual([
+      'new-1',
+      'old-2',
+    ]);
+  });
+
+  test('Phase 27：归档超出数量上限时删除最旧归档', () => {
+    const dir = path.join(tmpDir, 'background-rotate-cap');
+    fs.mkdirSync(dir, { recursive: true });
+    const current = path.join(dir, 'tasks.jsonl');
+    for (let i = 0; i < 4; i += 1) {
+      fs.writeFileSync(
+        current,
+        `${JSON.stringify({ task: `task-${i}`, phase: 'start', startedAt: i })}\n`
+      );
+      rotateBackgroundTaskLogIfNeeded({
+        dir,
+        maxBytes: 1,
+        maxArchiveFiles: 2,
+        maxArchiveTotalBytes: 1024 * 1024,
+        now: Date.now() + i * 1000,
+      });
+    }
+    const archives = fs
+      .readdirSync(dir)
+      .filter((n) => n.startsWith('tasks-') && n.endsWith('.jsonl'));
+    expect(archives.length).toBe(2);
+    const log = getBackgroundTaskLog(10, dir);
+    expect(log.map((e) => e.task)).toEqual(['task-3', 'task-2']);
+  });
+
+  test('Phase 27：recordBackgroundTask 自动触发轮转，旧事件保留在归档中', () => {
+    const originalMb = process.env.LIRI_BACKGROUND_TASK_LOG_MB;
+    const autoDir = path.join(tmpDir, 'background-auto-data', 'background');
+    fs.mkdirSync(autoDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(autoDir, 'tasks.jsonl'),
+      `${JSON.stringify({ task: 'legacy', phase: 'start', startedAt: 1 })}\n` +
+        'x'.repeat(1024 * 1024)
+    );
+    process.env.LIRI_BACKGROUND_TASK_LOG_MB = '1';
+    process.env.LIRI_DATA_DIR = path.join(tmpDir, 'background-auto-data');
+    try {
+      recordBackgroundTask({ task: 'fresh', phase: 'start', startedAt: 2 });
+    } finally {
+      process.env.LIRI_DATA_DIR = tmpDir;
+      if (originalMb === undefined) delete process.env.LIRI_BACKGROUND_TASK_LOG_MB;
+      else process.env.LIRI_BACKGROUND_TASK_LOG_MB = originalMb;
+    }
+    const archives = fs
+      .readdirSync(autoDir)
+      .filter((n) => n.startsWith('tasks-') && n.endsWith('.jsonl'));
+    expect(archives.length).toBeGreaterThanOrEqual(1);
+    const log = getBackgroundTaskLog(10, autoDir);
+    expect(log.map((e) => e.task)).toContain('fresh');
   });
 });
 

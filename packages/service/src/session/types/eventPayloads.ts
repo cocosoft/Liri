@@ -1294,12 +1294,14 @@ export interface LiriEventMap {
     stepId: string;
     tool: string;
     description: string;
-    outcome: "completed" | "failed" | "cancelled";
+    outcome: "completed" | "failed" | "cancelled" | "skipped";
     /** 耗时（ms，由 seam 账本按 start/end 计算） */
     durationMs: number;
     /** 由 seam **强制结算**（Provider 未上报结束，如取消宽限期到期） */
     synthesized?: boolean;
     error?: string;
+    /** 实际尝试次数（重试后 > 1） */
+    attempts?: number;
   };
 
   /**

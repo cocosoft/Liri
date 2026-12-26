@@ -37,6 +37,51 @@ import type { RootCauseCandidate } from '@openliri/kernel';
 
 export type WorkflowStopReason = 'completed' | 'cancelled' | 'error';
 
+/** 工具副作用级别（与 `ToolSideEffect` 同一取值域） */
+export type WorkflowSideEffectLevel = 'none' | 'local' | 'external';
+
+/** 工作流级权限策略（缺省 `allowSideEffects:'none'`，fail-closed） */
+export interface WorkflowPolicy {
+  allowSideEffects?: WorkflowSideEffectLevel;
+}
+
+/** 步骤失败重试策略（默认不重试） */
+export interface WorkflowRetryPolicy {
+  /** 最多尝试次数（含首次） */
+  maxAttempts: number;
+  /** 失败后重试间隔（ms，默认 0） */
+  backoffMs?: number;
+}
+
+export type WorkflowStepConditionOperator =
+  | 'exists'
+  | 'truthy'
+  | 'equals'
+  | 'notEquals';
+
+/** 步骤执行条件（纯数据判断，不做字符串 eval） */
+export interface WorkflowStepCondition {
+  /** 数据引用（`steps.<id>.output[.path]` / `item[.path]` / `index`） */
+  ref: string;
+  op: WorkflowStepConditionOperator;
+  /** `equals` / `notEquals` 的比较值 */
+  value?: unknown;
+}
+
+/** 列表扇出（对引用到的数组每项各执行一次该步骤） */
+export interface WorkflowForEachSpec {
+  /** 数组引用（`steps.<id>.output[.path]`） */
+  ref: string;
+  /** 该项扇出的并发上限（缺省沿用 run 的 maxConcurrency） */
+  concurrency?: number;
+}
+
+/** 步骤失败后的运行策略（默认 fail：首错终止） */
+export type WorkflowStepErrorPolicy = 'fail' | 'continue';
+
+/** 步骤类型（Phase 2 Task 2-3）：默认 tool；agent 经公开 Agent 工具执行；team_task 经任务板工具执行 */
+export type WorkflowStepKind = 'tool' | 'agent' | 'team_task';
+
 /** 单个步骤的定义（声明式，可含依赖） */
 export interface WorkflowStepSpec {
   /** 步骤唯一标识（同一工作流内唯一） */
@@ -45,10 +90,23 @@ export interface WorkflowStepSpec {
   description: string;
   /** 实际调用的工具名；领域别名由各 Provider 自行解析 */
   tool: string;
+  /** 步骤类型（缺省 tool）：agent / team_task 由模板 Provider 映射到公开工具路径 */
+  kind?: WorkflowStepKind;
   /** 步骤参数（可选，与运行时参数合并） */
   params?: Record<string, unknown>;
   /** 前置步骤 id 列表（由 seam 做静态校验与拓扑排序） */
   dependsOn?: string[];
+  /** 单步超时（ms；仅支持步骤调度能力的 Provider 生效） */
+  timeoutMs?: number;
+  /** 失败重试策略（仅显式声明才重试） */
+  retry?: WorkflowRetryPolicy;
+  /** 执行条件（不满足 ⇒ 该步 skipped，不调用工具） */
+  when?: WorkflowStepCondition;
+  /** 列表扇出（与 `$ref` 语法一致） */
+  forEach?: WorkflowForEachSpec;
+  /** 失败策略：默认 `fail` |
+   * `continue` = 记录失败后继续执行无依赖关系的后续步骤 */
+  onError?: WorkflowStepErrorPolicy;
 }
 
 /** 一个工作流的定义 */
@@ -57,6 +115,10 @@ export interface WorkflowDefinition {
   name: string;
   description: string;
   steps: WorkflowStepSpec[];
+  /** 工作流级权限策略（缺省 none）；由 Provider 执行前预检消费 */
+  policy?: WorkflowPolicy;
+  /** 独立步骤的默认并发上限（缺省 1；也可由 execute options 覆盖） */
+  maxConcurrency?: number;
 }
 
 /**
@@ -69,6 +131,10 @@ export interface WorkflowRunResult {
   stopReason: WorkflowStopReason;
   /** 已成功完成的步骤 id（按执行顺序） */
   completedSteps: string[];
+  /** 失败步骤 id（`onError:'continue'` 时可多于一个） */
+  failedSteps?: string[];
+  /** 被条件/上游失败/空扇出跳过的步骤 id */
+  skippedSteps?: string[];
   value?: unknown;
   error?: string;
 }
@@ -141,9 +207,13 @@ export interface WorkflowRunEndInfo {
 /**
  * 步骤结束结果（成员级封闭联合）。
  *
- * 不含 `skipped`：当前执行器在首个失败步骤即终止，不产生"跳过"分支。
+ * `skipped` = 条件不满足 / 上游失败被跳过 / 空扇出（不调用工具，不算成功）。
  */
-export type WorkflowStepOutcome = 'completed' | 'failed' | 'cancelled';
+export type WorkflowStepOutcome =
+  | 'completed'
+  | 'failed'
+  | 'cancelled'
+  | 'skipped';
 
 /**
  * Provider 侧步骤上报契约（Provider → seam）。
@@ -176,6 +246,8 @@ export interface WorkflowStepEndReport {
   outcome: WorkflowStepOutcome;
   /** 失败原因（`outcome !== 'completed'` 时应给出） */
   error?: string;
+  /** 实际尝试次数（重试后 > 1；未提供不展示） */
+  attempts?: number;
 }
 
 /**
@@ -260,4 +332,31 @@ export interface WorkflowExecuteOptions {
    * 默认 5000；`0` 表示中止即结算。
    */
   gracePeriodMs?: number;
+  /** 独立步骤并行上限（覆盖定义上的 maxConcurrency；缺省 1，保持旧 Provider 串行语义） */
+  maxConcurrency?: number;
+  /**
+   * 步骤执行上下文（不透明透传给 Provider；模板 Provider 用其传递 ToolUseContext
+   * 以让内层工具走同一权限/会话链）。
+   */
+  stepContext?: unknown;
+}
+
+/** 步骤级调用（Provider 实现 `invokeStep` 后由 seam 调度器逐/并发调用） */
+export interface WorkflowStepInvocationContext {
+  runId: string;
+  /** 运行时参数（未与步骤 params 合并；提供方自行合并解析） */
+  params: Record<string, unknown>;
+  /** 已完成步骤的输出（`outputs[stepId]`） */
+  outputs: Record<string, unknown>;
+  /** 扇出上下文变量（`item` / `index`） */
+  vars?: Record<string, unknown>;
+  /** 外部/步骤级取消信号 */
+  signal?: AbortSignal;
+  /** 调用方透传上下文（如 ToolUseContext） */
+  stepContext?: unknown;
+}
+
+/** 步骤级返回值（`output` 进入 outputs[stepId]，供后续 `$ref` 引用） */
+export interface WorkflowStepInvocationResult {
+  output?: unknown;
 }

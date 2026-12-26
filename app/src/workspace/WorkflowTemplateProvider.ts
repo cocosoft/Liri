@@ -44,7 +44,11 @@ import type {
   WorkflowEngine,
   WorkflowProvider,
   WorkflowRunResult,
+  WorkflowSideEffectLevel,
+  WorkflowStepInvocationContext,
+  WorkflowStepInvocationResult,
   WorkflowStepReporter,
+  WorkflowStepSpec,
 } from '@openliri/workflow';
 // 类型位镜像（③ 权限策略的取值域来自工具效果声明表；type-only ⇒ 无运行时依赖）
 import type { ToolSideEffect } from '@modules/tools';
@@ -67,7 +71,8 @@ export type WorkflowTemplateSource = () => WorkflowTemplate[];
 /** 单步工具执行器（注入；生产实现 = `globalToolManager.executeTool`） */
 export type WorkflowStepExecutor = (
   tool: string,
-  params: Record<string, unknown>
+  params: Record<string, unknown>,
+  stepContext?: unknown
 ) => Promise<unknown>;
 
 /**
@@ -84,7 +89,7 @@ export type ToolSideEffectResolver = (
 
 /** 模板执行 **③ 权限策略**（S24 ③，2026-10-08）：**仅允许非破坏性工具** */
 export const PERMISSION_POLICY_NOTE =
-  '模板仅允许调用**非破坏性**工具（`sideEffect === "none"`；未声明工具同样拒绝）';
+  '模板默认仅允许调用**非破坏性**工具（policy.allowSideEffects 缺省 "none"；未声明工具同样拒绝）';
 
 export class WorkflowTemplateProvider implements WorkflowProvider {
   readonly providerId = WORKFLOW_TEMPLATE_PROVIDER_ID;
@@ -126,11 +131,138 @@ export class WorkflowTemplateProvider implements WorkflowProvider {
    * 纯函数、无副作用；返回空数组 = 全部合规。
    */
   private unsafeTools(definition: WorkflowDefinition): string[] {
+    const allowed: WorkflowSideEffectLevel =
+      definition.policy?.allowSideEffects ?? 'none';
+    const rank: Record<WorkflowSideEffectLevel, number> = {
+      none: 0,
+      local: 1,
+      external: 2,
+    };
     const unsafe = new Set<string>();
     for (const step of definition.steps) {
-      if (this.resolveSideEffect(step.tool) !== 'none') unsafe.add(step.tool);
+      const tool = this.effectiveStepTool(step);
+      const effect = this.resolveSideEffect(tool);
+      if (effect === undefined || rank[effect] > rank[allowed]) {
+        unsafe.add(tool);
+      }
     }
     return [...unsafe];
+  }
+
+  /** 步骤实际工具名：agent / team_task 固定映射到公开工具（Phase 2 Task 2-3） */
+  private effectiveStepTool(step: WorkflowStepSpec): string {
+    if (step.kind === 'agent') return 'agent';
+    if (step.kind === 'team_task') return 'kanban';
+    return step.tool;
+  }
+
+  /**
+   * 步骤级调用（Phase 1）：由 seam 调度器驱动；只负责参数解析 + 工具执行。
+   * 控制流/并发/重试/超时由调度器统一处理，避免两处策略漂移。
+   */
+  async invokeStep(
+    step: WorkflowStepSpec,
+    context: WorkflowStepInvocationContext
+  ): Promise<WorkflowStepInvocationResult> {
+    const merged = { ...(step.params ?? {}), ...context.params };
+    let resolved: Record<string, unknown>;
+    try {
+      resolved = resolveTemplateStepParams(
+        merged,
+        context.outputs,
+        context.vars
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new Error(`参数解析失败: ${message}`);
+    }
+    const effectiveTool = this.effectiveStepTool(step);
+    let toolParams = resolved;
+    if (step.kind === 'agent') {
+      // 经公开 agent 工具执行（继承父会话权限/预算/深度上限）；描述缺省回退步骤描述
+      toolParams = {
+        description: step.description,
+        ...resolved,
+      };
+    } else if (step.kind === 'team_task') {
+      // 复用 Task 2-1 任务板公开 kanban 工具；缺省 create
+      toolParams = {
+        ...resolved,
+        action: resolved.action === undefined ? 'create' : resolved.action,
+      };
+    }
+    const output = await this.execTool(
+      effectiveTool,
+      toolParams,
+      context.stepContext
+    );
+    // 工具结果契约（ToolResult.success === false）：权限 ask/拒绝、缺参、工具失败等
+    // 都不是步骤成功 —— 必须抛错让调度器按失败处理，禁止当作 output 收集。
+    if (
+      output !== null &&
+      typeof output === 'object' &&
+      (output as { success?: unknown }).success === false
+    ) {
+      const failed = output as {
+        error?: unknown;
+        errorOutput?: unknown;
+        metadata?: { reason?: unknown };
+      };
+      const message =
+        (typeof failed.error === 'string' && failed.error) ||
+        (typeof failed.errorOutput === 'string' && failed.errorOutput) ||
+        '工具返回失败结果';
+      const reason =
+        typeof failed.metadata?.reason === 'string'
+          ? `（${failed.metadata.reason}）`
+          : '';
+      throw new Error(`工具 ${effectiveTool} 执行失败: ${message}${reason}`);
+    }
+    return { output };
+  }
+
+  /**
+   * 运行前闸门（Phase 1 Task 1-3）：权限预检 + 单点用量计数。
+   * - 越界工具 ⇒ `{ ok:false, error }`（显式拒绝，不静默跳过）
+   * - 通过后计一次 `usageCount`（tool 与 HTTP 入口同源）
+   */
+  async beginRun(
+    definition: WorkflowDefinition,
+    _params: Record<string, unknown>,
+    _stepContext?: unknown
+  ): Promise<{ ok: true } | { ok: false; error: string }> {
+    const unsafe = this.unsafeTools(definition);
+    if (unsafe.length > 0) {
+      const allowed = definition.policy?.allowSideEffects ?? 'none';
+      logger.warn('模板执行被权限策略拒绝', {
+        workflow: definition.name,
+        allowedSideEffects: allowed,
+        unsafeTools: unsafe,
+      });
+      return {
+        ok: false,
+        error:
+          `权限策略拒绝：当前 allowSideEffects=${allowed}（${PERMISSION_POLICY_NOTE}）；` +
+          `越界工具: ${unsafe.join(', ')}。如需写操作，请在模板 policy.allowSideEffects 显式声明 local/external。`,
+      };
+    }
+
+    if (
+      this.recordTemplateRun &&
+      definition.name.startsWith(TEMPLATE_WORKFLOW_PREFIX)
+    ) {
+      const templateId = definition.name.slice(TEMPLATE_WORKFLOW_PREFIX.length);
+      try {
+        await this.recordTemplateRun(templateId);
+      } catch (error) {
+        logger.warn('工作流模板用量计数失败（已忽略）', {
+          workflow: definition.name,
+          templateId,
+          error: String(error),
+        });
+      }
+    }
+    return { ok: true };
   }
 
   /**
@@ -149,37 +281,12 @@ export class WorkflowTemplateProvider implements WorkflowProvider {
     definition: WorkflowDefinition,
     params: Record<string, unknown>,
     signal?: AbortSignal,
-    stepReporter?: WorkflowStepReporter
+    stepReporter?: WorkflowStepReporter,
+    stepContext?: unknown
   ): Promise<WorkflowRunResult> {
-    // ③ 权限边界（S24 ③）：越界 ⇒ 显式拒绝（不静默跳过越界步骤 —— CS03）
-    const unsafe = this.unsafeTools(definition);
-    if (unsafe.length > 0) {
-      logger.warn('模板执行被权限策略拒绝', {
-        workflow: definition.name,
-        unsafeTools: unsafe,
-      });
-      return {
-        stopReason: 'error',
-        completedSteps: [],
-        error: `权限策略拒绝：${PERMISSION_POLICY_NOTE}；越界工具: ${unsafe.join(', ')}`,
-      };
-    }
-
-    // 单点用量计数：权限预检通过后、执行前计一次（tool 与 HTTP 入口同经本 Provider）
-    if (
-      this.recordTemplateRun &&
-      definition.name.startsWith(TEMPLATE_WORKFLOW_PREFIX)
-    ) {
-      const templateId = definition.name.slice(TEMPLATE_WORKFLOW_PREFIX.length);
-      try {
-        await this.recordTemplateRun(templateId);
-      } catch (error) {
-        logger.warn('工作流模板用量计数失败（已忽略）', {
-          workflow: definition.name,
-          templateId,
-          error: String(error),
-        });
-      }
+    const gate = await this.beginRun(definition, params, stepContext);
+    if (!gate.ok) {
+      return { stopReason: 'error', completedSteps: [], error: gate.error };
     }
 
     const completedSteps: string[] = [];
@@ -205,32 +312,14 @@ export class WorkflowTemplateProvider implements WorkflowProvider {
         startedAt: Date.now(),
       });
 
-      let resolvedParams: Record<string, unknown>;
       try {
-        const merged = { ...(step.params ?? {}), ...params };
-        resolvedParams = resolveTemplateStepParams(merged, outputs);
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        stepReporter?.onStepEnd?.({
-          stepId: step.id,
-          outcome: 'failed',
-          error: message,
+        const { output } = await this.invokeStep(step, {
+          runId: '',
+          params,
+          outputs,
+          ...(stepContext !== undefined ? { stepContext } : {}),
+          ...(signal ? { signal } : {}),
         });
-        logger.warn('模板工作流步骤参数解析失败', {
-          workflow: definition.name,
-          stepId: step.id,
-          tool: step.tool,
-          error: message,
-        });
-        return {
-          stopReason: 'error',
-          completedSteps: [...completedSteps],
-          error: `步骤 ${step.id}(${step.tool}) 参数解析失败: ${message}`,
-        };
-      }
-
-      try {
-        const output = await this.execTool(step.tool, resolvedParams);
         outputs[step.id] = output;
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
@@ -300,7 +389,14 @@ export async function registerWorkflowTemplateProvider(
   const provider = new WorkflowTemplateProvider(
     // 每次取按当前请求身份解析的 store（租户级实例隔离），不用注册瞬间的实例
     () => getWorkflowTemplateStore().listSync(),
-    (tool, params) => globalToolManager.executeTool(tool, params, {}),
+    (tool, params, stepContext) =>
+      globalToolManager.executeTool(
+        tool,
+        params,
+        stepContext !== undefined
+          ? (stepContext as Parameters<typeof globalToolManager.executeTool>[2])
+          : {}
+      ),
     // ③ 权限策略事实源（编译期强制的唯一声明表）；未声明工具 ⇒ undefined ⇒ 拒绝
     (tool) => resolveToolEffect(tool)?.sideEffect,
     // 用量计数（单点）：按执行时的请求身份更新对应用户模板的 usage_count

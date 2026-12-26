@@ -244,6 +244,15 @@ export const NAV_ENTRIES: NavEntry[] = [
     order: { workbench: 10 },
   },
   {
+    id: "wb-workflows",
+    labelKey: "workbench.workflow",
+    icon: SkillIcon,
+    path: "/workflows",
+    surfaces: ["workbench"],
+    workbenchGroup: "automation",
+    order: { workbench: 15 },
+  },
+  {
     id: "wb-autoreply",
     labelKey: "workbench.autoreply",
     icon: ChatIcon,

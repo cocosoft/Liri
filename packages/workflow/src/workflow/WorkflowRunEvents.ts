@@ -199,6 +199,7 @@ function toStepEnd(
     ...omitUndefined({
       synthesized: info.synthesized === true ? true : undefined,
       error: info.error,
+      attempts: info.attempts,
     }),
   };
 }

@@ -216,18 +216,72 @@ describe('WorkflowTemplateStore：乐观并发与用量计数（2026-12-26）', 
     store.close();
   });
 
-  test('incrementUsage：DB 与快照 +1；未知 id 返回 false', async () => {
+  test('policy / maxConcurrency 落盘往返', async () => {
+    const dbPath = makeDbPath();
+    const store = new WorkflowTemplateStore(dbPath);
+    await store.init();
+    const tpl: WorkflowTemplate = {
+      ...sampleTemplate('user_policy'),
+      policy: { allowSideEffects: 'local' },
+      maxConcurrency: 2,
+    };
+    await store.upsert(tpl);
+    store.close();
+
+    const reopened = new WorkflowTemplateStore(dbPath);
+    await reopened.init();
+    const got = await reopened.get('user_policy');
+    expect(got?.policy).toEqual({ allowSideEffects: 'local' });
+    expect(got?.maxConcurrency).toBe(2);
+    reopened.close();
+  });
+
+  test('incrementUsage：DB 与快照 +1 并更新 lastRunAt；未知 id 返回 false', async () => {
     const store = new WorkflowTemplateStore(makeDbPath());
     await store.init();
     await store.upsert(sampleTemplate('user_use'));
 
     expect(await store.incrementUsage('user_use')).toBe(true);
-    expect((await store.get('user_use'))?.usageCount).toBe(8);
-    expect(store.listSync().find((t) => t.id === 'user_use')?.usageCount).toBe(
-      8
-    );
+    const loaded = await store.get('user_use');
+    expect(loaded?.usageCount).toBe(8);
+    expect(typeof loaded?.lastRunAt).toBe('string');
+    expect(Number.isNaN(Date.parse(loaded?.lastRunAt ?? ''))).toBe(false);
+    expect(store.listSync().find((t) => t.id === 'user_use')).toMatchObject({
+      usageCount: 8,
+      lastRunAt: loaded?.lastRunAt,
+    });
     expect(await store.incrementUsage('no-such-id')).toBe(false);
 
     store.close();
+  });
+
+  test('lastRunAt 跨实例持久化；updateIfUnchanged 不覆盖 lastRunAt', async () => {
+    const dbPath = makeDbPath();
+    const first = new WorkflowTemplateStore(dbPath);
+    await first.init();
+    await first.upsert(sampleTemplate('user_last_run'));
+    await first.incrementUsage('user_last_run');
+    const before = await first.get('user_last_run');
+    expect(before?.lastRunAt).toBeString();
+
+    const updated = {
+      ...before!,
+      name: '改名后',
+      updatedAt: '2026-02-01T00:00:00.000Z',
+    };
+    expect(await first.updateIfUnchanged(updated, before!.updatedAt)).toBe(
+      true
+    );
+    expect((await first.get('user_last_run'))?.lastRunAt).toBe(
+      before!.lastRunAt
+    );
+    first.close();
+
+    const reopened = new WorkflowTemplateStore(dbPath);
+    await reopened.init();
+    const loaded = await reopened.get('user_last_run');
+    expect(loaded?.usageCount).toBe(8);
+    expect(loaded?.lastRunAt).toBe(before!.lastRunAt);
+    reopened.close();
   });
 });

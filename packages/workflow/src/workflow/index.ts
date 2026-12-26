@@ -38,16 +38,33 @@ export type {
 } from './WorkflowRunEvents';
 export { WorkflowError, isFatalWorkflowError } from './WorkflowError';
 export type { WorkflowErrorOptions } from './WorkflowError';
+export { resolveStepOutputRef, resolveTemplateStepParams } from './dataflow';
+export {
+  WORKFLOW_METRICS,
+  recordWorkflowRunMetrics,
+  startWorkflowRunTelemetry,
+  startWorkflowStepTelemetry,
+  finishWorkflowStepTelemetry,
+} from './WorkflowTelemetry';
 export type {
   WorkflowDefinition,
   WorkflowExecuteOptions,
+  WorkflowPolicy,
+  WorkflowRetryPolicy,
   WorkflowRunEndInfo,
   WorkflowRunObserver,
   WorkflowRunRecord,
   WorkflowRunResult,
   WorkflowRunStartInfo,
+  WorkflowSideEffectLevel,
+  WorkflowStepCondition,
+  WorkflowStepConditionOperator,
   WorkflowStepEndInfo,
   WorkflowStepEndReport,
+  WorkflowStepErrorPolicy,
+  WorkflowStepInvocationContext,
+  WorkflowStepInvocationResult,
+  WorkflowStepKind,
   WorkflowStepObserver,
   WorkflowStepOutcome,
   WorkflowStepRecord,
@@ -57,4 +74,5 @@ export type {
   WorkflowStepStartReport,
   WorkflowStopReason,
   WorkflowSummary,
+  WorkflowForEachSpec,
 } from './types';

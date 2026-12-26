@@ -64,6 +64,7 @@ import {
   WORKFLOW_TEMPLATE_TOOL_GOVERNANCE,
   WORKFLOW_TEMPLATE_TOOL_NAME,
 } from './workflowTemplateToolGovernance';
+import { registerWorkflowTemplateManageTool } from './workflowTemplateManageTool';
 
 export { WORKFLOW_TEMPLATE_TOOL_NAME };
 
@@ -141,6 +142,8 @@ export function defaultWorkflowTemplateToolDeps(): WorkflowTemplateToolDeps {
             ...(context?.abortController
               ? { signal: context.abortController.signal, gracePeriodMs: 0 }
               : {}),
+            // Phase 1 Task 1-3：内层工具继承 ToolUseContext（会话/权限链）
+            ...(context !== undefined ? { stepContext: context } : {}),
           }
         );
         return { result, workflowRun };
@@ -377,6 +380,9 @@ export function registerWorkflowTemplateTool(): boolean {
     riskPerAction: WORKFLOW_TEMPLATE_TOOL_GOVERNANCE.riskPerAction,
     readOnly: WORKFLOW_TEMPLATE_TOOL_GOVERNANCE.readOnly,
   });
+
+  // Phase 1 Task 1-4：模板管理工具与执行工具同域注册（幂等）
+  registerWorkflowTemplateManageTool();
 
   if (getToolRegistry().getTool(WORKFLOW_TEMPLATE_TOOL_NAME)) {
     logger.info('工作流模板工具已注册，跳过', {

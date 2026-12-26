@@ -44,6 +44,7 @@ import * as inboxHandlers from '../../src/infrastructure/http/handlers/inbox-han
 import * as notificationHandlers from '../../src/infrastructure/http/handlers/notification-handlers';
 import * as securityHandlers from '../../src/infrastructure/http/handlers/security-handlers';
 import * as workflowTemplateHandlers from '../../src/infrastructure/http/handlers/workflow-template-handlers';
+import * as workflowRunsHandlers from '../../src/infrastructure/http/handlers/workflow-runs-handler';
 import * as councilHandlers from '../../src/infrastructure/http/handlers/council-handlers';
 import * as orchIntelligenceHandlers from '../../src/infrastructure/http/handlers/orch-intelligence-handlers';
 import * as ruleHandlers from '../../src/infrastructure/http/handlers/rule-handlers';
@@ -278,6 +279,24 @@ describe('dispatchMonitorCommandRoutes：路由接线与顺序（特征化）', 
     expect(probe.mock.calls).toHaveLength(1);
     // 与其它诊断 handler 同口径：只拿 req / res，不读 handlerCtx
     expect(probe.mock.calls[0]).toHaveLength(2);
+  });
+
+  it('⑩ Workflow 新增路由：runs / validate 命中对应 handler', async () => {
+    const runs = stub(workflowRunsHandlers, 'handleListWorkflowRuns');
+    const validate = stub(
+      workflowTemplateHandlers,
+      'handleValidateWorkflowTemplate'
+    );
+
+    expect(await dispatch('/v1/workflows/runs?limit=5')).toBe(true);
+    expect(runs.mock.calls).toHaveLength(1);
+    expect(runs.mock.calls[0]![0]).toBe(ctx);
+
+    expect(await dispatch('/v1/workflows/templates/validate', 'POST')).toBe(
+      true
+    );
+    expect(validate.mock.calls).toHaveLength(1);
+    expect(validate.mock.calls[0]![0]).toBe(ctx);
   });
 
   it('⑨ 未匹配 ⇒ false 且不调用任何 handler', async () => {

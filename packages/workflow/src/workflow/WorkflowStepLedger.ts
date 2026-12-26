@@ -35,6 +35,11 @@
 
 import { getLogger } from '@openliri/kernel/loggerFacade.js';
 
+import {
+  finishWorkflowStepTelemetry,
+  startWorkflowStepTelemetry,
+  type WorkflowStepTelemetryHandle,
+} from './WorkflowTelemetry';
 import type {
   WorkflowStepEndInfo,
   WorkflowStepEndReport,
@@ -58,11 +63,17 @@ export class WorkflowStepLedger implements WorkflowStepReporter {
   private readonly live = new Map<string, WorkflowStepStartInfo>();
   /** 结算标记：置位后不再接受任何上报 */
   private closed = false;
+  /** 步骤级可观测性句柄（span 起止按 stepId 配对；不影响事件语义） */
+  private readonly stepTelemetry = new Map<
+    string,
+    WorkflowStepTelemetryHandle
+  >();
 
   constructor(
     private readonly runId: string,
     private readonly observer: WorkflowStepObserver | undefined,
-    plannedStepIds: readonly string[]
+    plannedStepIds: readonly string[],
+    private readonly workflow?: string
   ) {
     this.planned = new Set(plannedStepIds);
   }
@@ -99,6 +110,15 @@ export class WorkflowStepLedger implements WorkflowStepReporter {
       startedAt: report.startedAt,
     };
     this.live.set(report.stepId, info);
+    this.stepTelemetry.set(
+      report.stepId,
+      startWorkflowStepTelemetry({
+        ...(this.workflow !== undefined ? { workflow: this.workflow } : {}),
+        runId: this.runId,
+        stepId: report.stepId,
+        tool: report.tool,
+      })
+    );
     this.emitStart(info);
   }
 
@@ -123,14 +143,24 @@ export class WorkflowStepLedger implements WorkflowStepReporter {
     }
 
     this.live.delete(report.stepId);
+    const telemetry = this.stepTelemetry.get(report.stepId);
+    this.stepTelemetry.delete(report.stepId);
+    const durationMs = Date.now() - start.startedAt;
+    if (telemetry) {
+      finishWorkflowStepTelemetry(telemetry, {
+        outcome: report.outcome,
+        durationMs,
+      });
+    }
     this.emitEnd({
       runId: this.runId,
       stepId: report.stepId,
       outcome: report.outcome,
       tool: start.tool,
       description: start.description,
-      durationMs: Date.now() - start.startedAt,
+      durationMs,
       ...(report.error ? { error: report.error } : {}),
+      ...(report.attempts !== undefined ? { attempts: report.attempts } : {}),
     });
   }
 
@@ -161,18 +191,29 @@ export class WorkflowStepLedger implements WorkflowStepReporter {
         outcome,
         stopReason,
       });
+      const durationMs = now - start.startedAt;
+      const telemetry = this.stepTelemetry.get(start.stepId);
+      this.stepTelemetry.delete(start.stepId);
+      if (telemetry) {
+        finishWorkflowStepTelemetry(telemetry, {
+          outcome,
+          durationMs,
+          synthesized: true,
+        });
+      }
       this.emitEnd({
         runId: this.runId,
         stepId: start.stepId,
         outcome,
         tool: start.tool,
         description: start.description,
-        durationMs: now - start.startedAt,
+        durationMs,
         synthesized: true,
         error: SYNTHESIZED_ERROR,
       });
     }
     this.live.clear();
+    this.stepTelemetry.clear();
   }
 
   /** 通知观察者步骤开始：观察者异常只记日志（监听器包含语义，与 run 级通知一致） */

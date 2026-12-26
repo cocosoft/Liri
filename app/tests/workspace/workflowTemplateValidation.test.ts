@@ -5,7 +5,10 @@
  * 非对象 params/悬空依赖/自依赖/成环）全部 fail-loud 且报错可定位。
  */
 import { describe, expect, it } from 'bun:test';
-import { validateWorkflowTemplateSteps } from '@openliri/service/runtime/api/workflowTemplateValidation';
+import {
+  validateWorkflowTemplateControls,
+  validateWorkflowTemplateSteps,
+} from '@openliri/service/runtime/api/workflowTemplateValidation';
 
 describe('validateWorkflowTemplateSteps', () => {
   it('合法步骤（含 params / dependsOn / 无 tool 的方法论步骤）⇒ ok', () => {
@@ -101,5 +104,58 @@ describe('validateWorkflowTemplateSteps', () => {
     ]);
     expect(cycle.ok).toBe(false);
     expect(cycle.errors.some((e) => e.includes('步骤依赖成环:'))).toBe(true);
+  });
+
+  it('Phase 1 控制字段：合法结构通过；非法 timeout/retry/when/forEach/onError 拒绝', () => {
+    const ok = validateWorkflowTemplateSteps([
+      {
+        id: 'a',
+        name: 'A',
+        timeoutMs: 100,
+        retry: { maxAttempts: 2, backoffMs: 10 },
+        when: { ref: 'steps.x.output.flag', op: 'equals', value: true },
+        forEach: { ref: 'steps.x.output.items', concurrency: 2 },
+        onError: 'continue',
+      },
+    ]);
+    expect(ok).toEqual({ ok: true, errors: [] });
+
+    const bad = validateWorkflowTemplateSteps([
+      {
+        id: 'a',
+        name: 'A',
+        timeoutMs: 0,
+        retry: { maxAttempts: 0, backoffMs: -1 },
+        when: { ref: '', op: 'nope' },
+        forEach: { ref: '', concurrency: 0 },
+        onError: 'skip',
+      },
+    ]);
+    expect(bad.ok).toBe(false);
+    expect(bad.errors.join('; ')).toContain('timeoutMs');
+    expect(bad.errors.join('; ')).toContain('retry.maxAttempts');
+    expect(bad.errors.join('; ')).toContain('when.ref');
+    expect(bad.errors.join('; ')).toContain('forEach.concurrency');
+    expect(bad.errors.join('; ')).toContain('onError');
+  });
+
+  it('validateWorkflowTemplateControls：policy / maxConcurrency', () => {
+    expect(validateWorkflowTemplateControls({})).toEqual({
+      ok: true,
+      errors: [],
+    });
+    expect(
+      validateWorkflowTemplateControls({
+        policy: { allowSideEffects: 'external' },
+        maxConcurrency: 2,
+      })
+    ).toEqual({ ok: true, errors: [] });
+    const bad = validateWorkflowTemplateControls({
+      policy: { allowSideEffects: 'root' },
+      maxConcurrency: 0,
+    });
+    expect(bad.ok).toBe(false);
+    expect(bad.errors.join('; ')).toContain('allowSideEffects');
+    expect(bad.errors.join('; ')).toContain('maxConcurrency');
   });
 });

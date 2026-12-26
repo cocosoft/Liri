@@ -62,6 +62,9 @@ const CouncilAgentRolesPage = lazy(
   () => import("../components/views/CouncilAgentRolesPage"),
 );
 const CronPage = lazy(() => import("../components/views/CronPage"));
+const WorkflowPage = lazy(
+  () => import("../components/views/WorkflowPage")
+);
 const LiriPage = lazy(() => import("../components/views/LiriPage"));
 const BackgroundStatusPage = lazy(
   () => import("../components/views/BackgroundStatusPage"),
@@ -367,6 +370,16 @@ export const routes: RouteObject[] = [
     element: (
       <AuthGuard>
         <CronPage />
+      </AuthGuard>
+    ),
+  },
+
+  // 工作流（Phase 1 Task 1-4：模板管理 + 运行历史）
+  {
+    path: "/workflows",
+    element: (
+      <AuthGuard>
+        <WorkflowPage />
       </AuthGuard>
     ),
   },

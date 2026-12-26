@@ -147,6 +147,9 @@ export function projectWorkflowRunEvents(
           // 条件展开：undefined 键会被 D1 无损 JSON 校验拒绝（见 KB-MIG-SCHEMA）
           ...(stepEnd.synthesized === true ? { synthesized: true } : {}),
           ...(stepError ? { error: stepError } : {}),
+          ...(typeof stepEnd.attempts === 'number'
+            ? { attempts: stepEnd.attempts }
+            : {}),
         },
       });
     }
@@ -231,8 +234,11 @@ function toStopReason(
 /** 步骤结果归一：非法值按缺失处理（不猜测为 failed —— 账本口径不同，此处只做投影） */
 function toStepOutcome(
   value: string | undefined
-): 'completed' | 'failed' | 'cancelled' | undefined {
-  return value === 'completed' || value === 'failed' || value === 'cancelled'
+): 'completed' | 'failed' | 'cancelled' | 'skipped' | undefined {
+  return value === 'completed' ||
+    value === 'failed' ||
+    value === 'cancelled' ||
+    value === 'skipped'
     ? value
     : undefined;
 }

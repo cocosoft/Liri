@@ -562,12 +562,31 @@ export interface WorkflowStep {
    */
   tool?: string;
   /**
+   * 步骤类型（Phase 2 Task 2-3）：缺省 `tool`；`agent` 由 Provider 经公开 `agent` 工具执行；
+   * `team_task` 经任务板 `kanban` 工具执行（两者无需显式 `tool`）。
+   */
+  kind?: 'tool' | 'agent' | 'team_task';
+  /**
    * 本步骤专属参数（2026-12-26，Phase 0 Task 0-2）。
    *
    * 与运行时 params 合并（运行时同键优先）；值内的 `{"$ref":"steps.<id>.output[.path]"}`
    * 会在执行前按已完成步骤输出解析（见 `workflowTemplateDataflow.ts`），解析失败即 fail-loud。
    */
   params?: Record<string, unknown>;
+  /** 单步超时（ms，Phase 1 Task 1-1） */
+  timeoutMs?: number;
+  /** 失败重试（仅显式声明才重试） */
+  retry?: { maxAttempts: number; backoffMs?: number };
+  /** 执行条件（不满足 ⇒ skipped） */
+  when?: {
+    ref: string;
+    op: 'exists' | 'truthy' | 'equals' | 'notEquals';
+    value?: unknown;
+  };
+  /** 列表扇出（引用数组，每项各执行一次） */
+  forEach?: { ref: string; concurrency?: number };
+  /** 失败策略（默认 fail；continue = 记录失败后继续无依赖分支） */
+  onError?: 'fail' | 'continue';
 }
 
 /** 工作流模板 */
@@ -588,12 +607,18 @@ export interface WorkflowTemplate {
   isPublic: boolean;
   /** 使用次数 */
   usageCount: number;
+  /** 最近一次运行时间（ISO 文本；Phase 3 Task 3-2，未运行过则缺省） */
+  lastRunAt?: string;
   /** 创建时间 */
   createdAt: string;
   /** 更新时间 */
   updatedAt: string;
   /** 标签 */
   tags?: string[];
+  /** 权限策略（Phase 1 Task 1-3；缺省 allowSideEffects:'none'，即仅只读工具） */
+  policy?: { allowSideEffects?: 'none' | 'local' | 'external' };
+  /** 独立步骤默认并发上限（Phase 1 Task 1-2；缺省 1） */
+  maxConcurrency?: number;
 }
 
 // ========== 对话式成本感知 ==========

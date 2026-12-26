@@ -50,6 +50,7 @@ const STEP_STATUS_ICON: Record<WorkflowRunStepStatus, string> = {
   failed: "✖",
   cancelled: "■",
   interrupted: "⚠",
+  skipped: "–",
 };
 
 const STEP_STATUS_CLASS: Record<WorkflowRunStepStatus, string> = {
@@ -59,6 +60,7 @@ const STEP_STATUS_CLASS: Record<WorkflowRunStepStatus, string> = {
   failed: "text-red-600 dark:text-red-400",
   cancelled: "text-gray-500 dark:text-gray-400",
   interrupted: "text-amber-600 dark:text-amber-400",
+  skipped: "text-gray-400 dark:text-gray-500",
 };
 
 /** 步骤列表内部滚动阈值（超过则限高滚动，避免长工作流撑爆气泡） */
@@ -159,6 +161,11 @@ export default function WorkflowRunCard({ data }: WorkflowRunCardProps) {
                   {step.synthesized && (
                     <span className="text-amber-600 dark:text-amber-400 flex-shrink-0">
                       {t("chat.workflowForcedSettle")}
+                    </span>
+                  )}
+                  {step.attempts !== undefined && step.attempts > 1 && (
+                    <span className="text-gray-400 dark:text-gray-400 font-mono flex-shrink-0">
+                      ×{step.attempts}
                     </span>
                   )}
                   {step.durationMs !== undefined && (

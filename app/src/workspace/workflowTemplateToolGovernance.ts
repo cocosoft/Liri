@@ -18,9 +18,24 @@ import type { ModuleToolGovernance } from '../tools/moduleToolGovernance';
 /** 运行期注册名（与 `globalToolManager.registerTool` 一致） */
 export const WORKFLOW_TEMPLATE_TOOL_NAME = 'workflow:run-template';
 
+/** 模板管理与校验工具（Phase 1 Task 1-4） */
+export const WORKFLOW_TEMPLATE_MANAGE_TOOL_NAME = 'workflow:manage-template';
+
 /** 治理声明（`run` 会执行用户模板，保守按 write 记；`list` 由 riskClassFor 降为 read） */
 export const WORKFLOW_TEMPLATE_TOOL_GOVERNANCE: ModuleToolGovernance = {
   name: WORKFLOW_TEMPLATE_TOOL_NAME,
+  module: 'workspace',
+  pack: 'workspace',
+  riskClass: 'write',
+  riskPerAction: true,
+  readOnly: false,
+  effect: { idempotent: false, sideEffect: 'local' },
+  destructive: false,
+};
+
+/** 模板管理工具治理声明（list/get/validate=read；create/update/delete=write） */
+export const WORKFLOW_TEMPLATE_MANAGE_GOVERNANCE: ModuleToolGovernance = {
+  name: WORKFLOW_TEMPLATE_MANAGE_TOOL_NAME,
   module: 'workspace',
   pack: 'workspace',
   riskClass: 'write',

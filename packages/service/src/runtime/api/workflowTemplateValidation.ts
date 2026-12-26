@@ -22,10 +22,19 @@ const STEP_FIELDS = new Set([
   'suggestedAgentRole',
   'estimatedMinutes',
   'tool',
+  'kind',
   'params',
+  'timeoutMs',
+  'retry',
+  'when',
+  'forEach',
+  'onError',
 ]);
 
 const STEP_TYPES = new Set(['manual', 'auto', 'review']);
+const STEP_KINDS = new Set(['tool', 'agent', 'team_task']);
+const CONDITION_OPS = new Set(['exists', 'truthy', 'equals', 'notEquals']);
+const SIDE_EFFECT_LEVELS = new Set(['none', 'local', 'external']);
 
 export interface WorkflowStepsValidationResult {
   ok: boolean;
@@ -96,6 +105,12 @@ export function validateWorkflowTemplateSteps(
       errors.push(`${prefix}.tool 必须是非空字符串`);
     }
     if (
+      raw.kind !== undefined &&
+      (typeof raw.kind !== 'string' || !STEP_KINDS.has(raw.kind))
+    ) {
+      errors.push(`${prefix}.kind 必须是 tool | agent | team_task`);
+    }
+    if (
       raw.suggestedAgentRole !== undefined &&
       typeof raw.suggestedAgentRole !== 'string'
     ) {
@@ -111,6 +126,95 @@ export function validateWorkflowTemplateSteps(
     }
     if (raw.params !== undefined && !isPlainObject(raw.params)) {
       errors.push(`${prefix}.params 必须是对象`);
+    }
+    if (
+      raw.timeoutMs !== undefined &&
+      (typeof raw.timeoutMs !== 'number' ||
+        !Number.isFinite(raw.timeoutMs) ||
+        raw.timeoutMs <= 0)
+    ) {
+      errors.push(`${prefix}.timeoutMs 必须是正数`);
+    }
+    if (raw.retry !== undefined) {
+      if (!isPlainObject(raw.retry)) {
+        errors.push(`${prefix}.retry 必须是对象`);
+      } else {
+        if (
+          !Number.isInteger(raw.retry.maxAttempts) ||
+          (raw.retry.maxAttempts as number) < 1
+        ) {
+          errors.push(`${prefix}.retry.maxAttempts 必须是 >=1 的整数`);
+        }
+        if (
+          raw.retry.backoffMs !== undefined &&
+          (typeof raw.retry.backoffMs !== 'number' ||
+            !Number.isFinite(raw.retry.backoffMs) ||
+            raw.retry.backoffMs < 0)
+        ) {
+          errors.push(`${prefix}.retry.backoffMs 必须是非负数`);
+        }
+        for (const key of Object.keys(raw.retry)) {
+          if (key !== 'maxAttempts' && key !== 'backoffMs') {
+            errors.push(`${prefix}.retry 含未知字段: ${key}`);
+          }
+        }
+      }
+    }
+    if (raw.when !== undefined) {
+      if (!isPlainObject(raw.when)) {
+        errors.push(`${prefix}.when 必须是对象`);
+      } else {
+        if (
+          typeof raw.when.ref !== 'string' ||
+          raw.when.ref.trim().length === 0
+        ) {
+          errors.push(`${prefix}.when.ref 必须是非空字符串`);
+        }
+        if (
+          typeof raw.when.op !== 'string' ||
+          !CONDITION_OPS.has(raw.when.op)
+        ) {
+          errors.push(
+            `${prefix}.when.op 必须是 exists | truthy | equals | notEquals`
+          );
+        }
+        for (const key of Object.keys(raw.when)) {
+          if (key !== 'ref' && key !== 'op' && key !== 'value') {
+            errors.push(`${prefix}.when 含未知字段: ${key}`);
+          }
+        }
+      }
+    }
+    if (raw.forEach !== undefined) {
+      if (!isPlainObject(raw.forEach)) {
+        errors.push(`${prefix}.forEach 必须是对象`);
+      } else {
+        if (
+          typeof raw.forEach.ref !== 'string' ||
+          raw.forEach.ref.trim().length === 0
+        ) {
+          errors.push(`${prefix}.forEach.ref 必须是非空字符串`);
+        }
+        if (
+          raw.forEach.concurrency !== undefined &&
+          (!Number.isInteger(raw.forEach.concurrency) ||
+            (raw.forEach.concurrency as number) < 1)
+        ) {
+          errors.push(`${prefix}.forEach.concurrency 必须是 >=1 的整数`);
+        }
+        for (const key of Object.keys(raw.forEach)) {
+          if (key !== 'ref' && key !== 'concurrency') {
+            errors.push(`${prefix}.forEach 含未知字段: ${key}`);
+          }
+        }
+      }
+    }
+    if (
+      raw.onError !== undefined &&
+      raw.onError !== 'fail' &&
+      raw.onError !== 'continue'
+    ) {
+      errors.push(`${prefix}.onError 必须是 fail | continue`);
     }
 
     let deps: string[] = [];
@@ -166,5 +270,39 @@ export function validateWorkflowTemplateSteps(
   };
   for (const id of ids) visit(id);
 
+  return { ok: errors.length === 0, errors };
+}
+
+/** 校验模板顶层控制字段（policy / maxConcurrency）；未提供视为合法（走默认值） */
+export function validateWorkflowTemplateControls(
+  input: unknown
+): WorkflowStepsValidationResult {
+  const errors: string[] = [];
+  if (!isPlainObject(input)) {
+    return { ok: true, errors: [] };
+  }
+  if (input.maxConcurrency !== undefined) {
+    if (
+      !Number.isInteger(input.maxConcurrency) ||
+      (input.maxConcurrency as number) < 1
+    ) {
+      errors.push('maxConcurrency 必须是 >=1 的整数');
+    }
+  }
+  if (input.policy !== undefined) {
+    if (!isPlainObject(input.policy)) {
+      errors.push('policy 必须是对象');
+    } else {
+      for (const key of Object.keys(input.policy)) {
+        if (key !== 'allowSideEffects') {
+          errors.push(`policy 含未知字段: ${key}`);
+        }
+      }
+      const level = input.policy.allowSideEffects;
+      if (level !== undefined && (typeof level !== 'string' || !SIDE_EFFECT_LEVELS.has(level))) {
+        errors.push('policy.allowSideEffects 必须是 none | local | external');
+      }
+    }
+  }
   return { ok: errors.length === 0, errors };
 }

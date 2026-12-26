@@ -1070,21 +1070,13 @@ export class SessionMessagesRead {
       if (!lastAssistant) return;
       // 直查 inbox_items.session_id（而非 JOIN session_inbox_map）：
       // Web 提交的审批项无 channelSessionId 不写 map 表，getBySession 会漏掉。
-      const { items: pendingItems } = await inboxManager.list({
-        sessionId,
-        status: "pending",
-        type: "approval",
-      });
+      // 2026-12-26（Phase 18）：走 InboxManager 审批快照缓存（写入版本 + 5s TTL 失效）。
+      const { pending: pendingItems } =
+        await inboxManager.getApprovalSnapshot(sessionId, false);
       // 2026-12-26：无 pending 且消息无审批表面 ⇒ 跳过 recent 查询（多数普通消息读取省一次 DB 扫）
       const recentItems =
         pendingItems.length > 0 || messagesHaveApprovalSurface(messages)
-          ? (
-              await inboxManager.list({
-                sessionId,
-                type: "approval",
-                limit: 50,
-              })
-            ).items
+          ? (await inboxManager.getApprovalSnapshot(sessionId, true)).recent
           : [];
 
       // 2026-11-24（真机 `session_mwpj4amge75a67ec4f`：审批已处理/已过期，重启后仍「待审批」）：

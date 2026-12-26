@@ -86,6 +86,10 @@ export const cronService = {
       `${ENDPOINTS.cron.history(id)}${query ? `?${query}` : ""}`,
     );
   },
+
+  deleteEnded: async (): Promise<{ deleted: number }> => {
+    return http.delete<{ deleted: number }>(ENDPOINTS.cron.ended);
+  },
 };
 
 export const dreamService = {

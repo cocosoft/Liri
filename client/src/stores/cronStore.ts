@@ -54,6 +54,7 @@ interface CronStore {
     updates: Record<string, unknown> & Partial<CronTask>,
   ) => Promise<void>;
   deleteTask: (id: string) => Promise<void>;
+  cleanupEnded: () => Promise<number>;
   toggleTask: (id: string, enabled: boolean) => Promise<void>;
   runTaskNow: (id: string) => Promise<void>;
 }
@@ -145,6 +146,26 @@ export const useCronStore = create<CronStore>()((set) => ({
       handleClientError(
         e,
         { module: "stores:cronStore", action: "deleteTask" },
+        "warn",
+      );
+      set({ error: String(e) });
+      throw e;
+    } finally {
+      set({ saving: false });
+    }
+  },
+
+  cleanupEnded: async () => {
+    set({ saving: true });
+    try {
+      const deleted = await cronService.deleteEnded();
+      const tasks = await cronService.list();
+      set({ tasks });
+      return deleted.deleted ?? 0;
+    } catch (e) {
+      handleClientError(
+        e,
+        { module: "stores:cronStore", action: "cleanupEnded" },
         "warn",
       );
       set({ error: String(e) });

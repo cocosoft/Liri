@@ -445,6 +445,7 @@ export default function CronCreateModal({
                 </label>
                 <input
                   type="text"
+                  list="cron-timezone-options"
                   value={form.timezone}
                   onChange={(e) =>
                     setForm((prev) => ({ ...prev, timezone: e.target.value }))
@@ -452,6 +453,21 @@ export default function CronCreateModal({
                   placeholder="Asia/Shanghai"
                   className="w-full px-3 py-2 text-sm bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg text-gray-900 dark:text-gray-100"
                 />
+                <datalist id="cron-timezone-options">
+                  {[
+                    "UTC",
+                    "Asia/Shanghai",
+                    "Asia/Tokyo",
+                    "Asia/Singapore",
+                    "Europe/London",
+                    "Europe/Berlin",
+                    "America/New_York",
+                    "America/Los_Angeles",
+                    "Australia/Sydney",
+                  ].map((zone) => (
+                    <option key={zone} value={zone} />
+                  ))}
+                </datalist>
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">

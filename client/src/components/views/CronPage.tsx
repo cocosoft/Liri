@@ -138,6 +138,7 @@ function CronPage() {
     loadStatus,
     toggleTask,
     deleteTask,
+    cleanupEnded,
     runTaskNow,
     createTask,
     updateTask,
@@ -290,6 +291,27 @@ function CronPage() {
       );
     } catch {
       showNotification(t("cron.deleteFailed", "Delete failed"), "error");
+    }
+  };
+
+  const handleCleanupEnded = async () => {
+    if (!confirm(t("cron.cleanupEndedConfirm", "Delete all ended tasks?")))
+      return;
+    try {
+      const deleted = await cleanupEnded();
+      showNotification(
+        t("cron.cleanupEndedDone", "Cleaned up {{count}} ended task(s)", {
+          count: deleted,
+        }),
+        "success",
+      );
+    } catch (e) {
+      showNotification(
+        e instanceof Error
+          ? e.message
+          : t("cron.cleanupFailed", "Cleanup failed"),
+        "error",
+      );
     }
   };
 
@@ -470,6 +492,16 @@ function CronPage() {
                 onDelete={handleBatchDelete}
               />
             )}
+
+            <div className="flex justify-end mb-2">
+              <button
+                onClick={handleCleanupEnded}
+                disabled={saving}
+                className="px-3 py-1.5 text-xs rounded-lg border border-gray-200 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40"
+              >
+                {t("cron.cleanupEnded", "Clean up ended tasks")}
+              </button>
+            </div>
 
             <CronListToolbar
               isAllSelected={isAllSelected}

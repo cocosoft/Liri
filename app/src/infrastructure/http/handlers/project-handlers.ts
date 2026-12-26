@@ -578,10 +578,16 @@ export async function handleMigrateProjects(
       ).migrateWorktrees(worktrees);
     }
 
+    // 3. Phase 0.F：旧工作区（workspaces.json + data/workspaces/.workspace.json）
+    const legacyWorkspaces = await (
+      await getCoreAPI().getProjectOpsPort()
+    ).migrateLegacyWorkspaces();
+
     span?.setStatus({ code: SpanStatusCode.OK });
     json(res, 200, {
       files: fileResult,
       worktrees: wtResult,
+      legacyWorkspaces,
     });
   } catch (e) {
     logger.error('迁移失败', { error: String(e) });

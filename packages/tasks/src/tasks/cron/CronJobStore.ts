@@ -27,6 +27,7 @@ const logger = getLogger('tasks:cron:jobStore');
 const TABLE_CRON_JOBS = 'cron_jobs';
 
 const CRON_JOB_SCHEMA = `
+PRAGMA busy_timeout = 5000;
 CREATE TABLE IF NOT EXISTS cron_jobs (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -195,6 +196,11 @@ export class CronJobStore {
 
   constructor(dbPath: string) {
     this.dbPath = dbPath;
+  }
+
+  /** 数据库路径（用于跨进程管理写锁按 DB 隔离） */
+  getDbPath(): string {
+    return this.dbPath;
   }
 
   /** 初始化数据库 */

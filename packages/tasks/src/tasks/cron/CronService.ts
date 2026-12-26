@@ -4,7 +4,9 @@
  * 目标：HTTP / Agent 工具 / CLI / UI 走同一套创建、校验、重算、暂停恢复、立即执行语义。
  * 不直接依赖会话/渠道；仅负责任务模型与调度状态，执行器与投递仍由 CronScheduler 注入。
  */
+import { createHash } from 'crypto';
 import { randomIdSuffix } from '@openliri/kernel';
+import { createCronLock } from '../CrossProcessLock';
 import {
   computeNextCronRun,
   isValidCronExpr,
@@ -484,8 +486,7 @@ export function normalizeCronSchedule(
   nowMs: number = Date.now(),
   applicationTimezone?: string
 ): { schedule: CronSchedule; nextRunAt: string } {
-  const tz =
-    normalizeTimeZone(applicationTimezone) ?? getApplicationTimezone();
+  const tz = normalizeTimeZone(applicationTimezone) ?? getApplicationTimezone();
   const mode = input.scheduleMode?.trim().toLowerCase();
   const expression =
     input.expression?.trim() ||
@@ -533,17 +534,12 @@ export function normalizeCronSchedule(
       };
     }
     if (sched.kind === 'rrule') {
-      return normalizeRRuleSchedule(
-        sched.rrule ?? '',
-        tz,
-        nowMs,
-        {
-          display: sched.display,
-          anchorAt: sched.anchorAt ?? nowMs,
-          time: input.time,
-          until: sched.until,
-        }
-      );
+      return normalizeRRuleSchedule(sched.rrule ?? '', tz, nowMs, {
+        display: sched.display,
+        anchorAt: sched.anchorAt ?? nowMs,
+        time: input.time,
+        until: sched.until,
+      });
     }
     const expr = sched.expr?.trim() ?? '';
     if (!expr) throw new CronValidationError('cron 表达式不能为空');
@@ -847,10 +843,45 @@ function mergeScheduleRequest(
   return base;
 }
 
-/** Task 1-3：进程内管理写 FIFO（跨进程仍依赖 store CAS / expectedUpdatedAt） */
+/** Task 1-3：管理写串行化（进程内 FIFO + 按 DB 隔离的跨进程单写者锁） */
 let managementWriteTail: Promise<void> = Promise.resolve();
-function serializeManagementWrite<T>(operation: () => Promise<T>): Promise<T> {
-  const result = managementWriteTail.then(operation, operation);
+function serializeManagementWrite<T>(
+  store: CronJobStore,
+  operation: () => Promise<T>
+): Promise<T> {
+  const run = async (): Promise<T> => {
+    let rawDbPath: unknown;
+    try {
+      rawDbPath =
+        typeof store.getDbPath === 'function' ? store.getDbPath() : '';
+    } catch {
+      // @ignore-catch — 测试假 store/未暴露路径时回退共享内存锁名
+      rawDbPath = '';
+    }
+    const dbLockKey =
+      typeof rawDbPath === 'string' && rawDbPath.trim() ? rawDbPath : 'memory';
+    const dbHash = createHash('sha1')
+      .update(dbLockKey)
+      .digest('hex')
+      .slice(0, 16);
+    const lock = createCronLock(`management-${dbHash}`);
+    const deadline = Date.now() + 5_000;
+    while (!lock.tryAcquire()) {
+      if (Date.now() >= deadline) {
+        throw new CronServiceError(
+          '另一个进程正在更新定时任务，请稍后重试',
+          'cron/conflict'
+        );
+      }
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    try {
+      return await operation();
+    } finally {
+      lock.release();
+    }
+  };
+  const result = managementWriteTail.then(run, run);
   managementWriteTail = result.then(
     () => undefined,
     () => undefined
@@ -923,7 +954,7 @@ export class CronService {
    * once 为绝对时刻、interval 无时区，均不迁移。
    */
   async migrateTimezoneToApplication(): Promise<number> {
-    return serializeManagementWrite(async () => {
+    return serializeManagementWrite(this.store, async () => {
       const appTimezone = this.appTimezone();
       const jobs = await this.store.loadJobs();
       let migrated = 0;
@@ -963,7 +994,7 @@ export class CronService {
   }
 
   async create(input: CronCreateRequest): Promise<CronJob> {
-    return serializeManagementWrite(async () => {
+    return serializeManagementWrite(this.store, async () => {
       const name = input.name?.trim();
       if (!name) throw new CronValidationError('name 不能为空');
       if (
@@ -1037,7 +1068,7 @@ export class CronService {
     id: string,
     patch: CronUpdatePatch
   ): Promise<CronJob | undefined> {
-    return serializeManagementWrite(async () => {
+    return serializeManagementWrite(this.store, async () => {
       const existing = await this.store.getJob(id);
       if (!existing) return undefined;
       if (patch.expectedUpdatedAt !== undefined) {
@@ -1194,7 +1225,7 @@ export class CronService {
   }
 
   async pause(id: string, reason?: string): Promise<CronJob | undefined> {
-    return serializeManagementWrite(async () => {
+    return serializeManagementWrite(this.store, async () => {
       const existing = await this.store.getJob(id);
       if (!existing) return undefined;
       if (existing.state === CRON_JOB_STATE.paused) return existing;
@@ -1207,7 +1238,7 @@ export class CronService {
   }
 
   async resume(id: string): Promise<CronJob | undefined> {
-    return serializeManagementWrite(async () => {
+    return serializeManagementWrite(this.store, async () => {
       const existing = await this.store.getJob(id);
       if (!existing) return undefined;
       if (existing.state === CRON_JOB_STATE.scheduled) return existing;
@@ -1246,7 +1277,7 @@ export class CronService {
   }
 
   async delete(id: string): Promise<boolean> {
-    return serializeManagementWrite(async () => {
+    return serializeManagementWrite(this.store, async () => {
       const existing = await this.store.getJob(id);
       if (!existing) return false;
       await this.store.deleteJob(id);

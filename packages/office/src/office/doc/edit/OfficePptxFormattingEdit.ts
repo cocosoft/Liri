@@ -1,7 +1,7 @@
 /**
  * pptx 形状文本与外观格式（原生 OOXML，2026-12-25 六批 / 十六批扩展）：
  * - op=format_shape path=/slide[N]/shape[M]
- * - 文本：bold / italic / underline / strike / highlight_color / font_size / color / font_name / alignment；
+ * - 文本：bold / italic / underline / strike / highlight_color / text_case / font_size / color / font_name / alignment；
  * - 外观：fill_color（#RGB/#RRGGBB 或 none）/ line_color（同）/ line_width（磅，需配合 line_color）/
  *   line_dash / text_anchor / text_wrap / text_direction / shape_name / alt_text /
  *   line_head_arrow / line_tail_arrow /
@@ -38,6 +38,7 @@ interface PptxShapeFormatSpec {
   color?: string;
   highlightHex?: string;
   highlightRemoved?: boolean;
+  textCase?: 'none' | 'all' | 'small';
   fontName?: string;
   alignment?: PptxAlignment;
   fillColor?: string;
@@ -313,6 +314,27 @@ function parseFormatSpec(
       spec.highlightHex = parsed.value;
       any = true;
     }
+  }
+  if (props.text_case !== undefined) {
+    if (typeof props.text_case !== 'string') {
+      return {
+        ok: false,
+        reason: 'text_case 必须是 none/all/small 字符串',
+      };
+    }
+    const normalized = props.text_case.trim().toLowerCase();
+    if (
+      normalized !== 'none' &&
+      normalized !== 'all' &&
+      normalized !== 'small'
+    ) {
+      return {
+        ok: false,
+        reason: `text_case 非法：${props.text_case}（支持 none/all/small）`,
+      };
+    }
+    spec.textCase = normalized;
+    any = true;
   }
   if (props.font_name !== undefined) {
     if (typeof props.font_name !== 'string') {
@@ -630,7 +652,7 @@ function parseFormatSpec(
     return {
       ok: false,
       reason:
-        'format_shape 至少需要提供 bold / italic / underline / strike / highlight_color / font_size / color / font_name / alignment / fill_color / line_color / line_width / line_dash / text_anchor / text_wrap / text_direction / shape_name / alt_text / line_head_arrow / line_tail_arrow / fill_transparency / line_transparency / x / y / width / height / rotation / flip_h / flip_v / shadow / shadow_color 之一',
+        'format_shape 至少需要提供 bold / italic / underline / strike / highlight_color / text_case / font_size / color / font_name / alignment / fill_color / line_color / line_width / line_dash / text_anchor / text_wrap / text_direction / shape_name / alt_text / line_head_arrow / line_tail_arrow / fill_transparency / line_transparency / x / y / width / height / rotation / flip_h / flip_v / shadow / shadow_color 之一',
     };
   }
   return { ok: true, spec };
@@ -708,6 +730,12 @@ function applyRunFormatting(runXml: string, spec: PptxShapeFormatSpec): string {
     rPrOpen = spec.strike
       ? setXmlAttr(rPrOpen, 'strike', 'sng')
       : removeXmlAttr(rPrOpen, 'strike');
+  }
+  if (spec.textCase !== undefined) {
+    rPrOpen =
+      spec.textCase === 'none'
+        ? removeXmlAttr(rPrOpen, 'cap')
+        : setXmlAttr(rPrOpen, 'cap', spec.textCase);
   }
   if (spec.fontSizeHundredths !== undefined) {
     rPrOpen = setXmlAttr(rPrOpen, 'sz', String(spec.fontSizeHundredths));
@@ -1200,6 +1228,7 @@ export function formatPptxShape(
       spec.color !== undefined ||
       spec.highlightHex !== undefined ||
       spec.highlightRemoved === true ||
+      spec.textCase !== undefined ||
       spec.fontName !== undefined;
     const hasShapeStyle =
       spec.fillColor !== undefined ||

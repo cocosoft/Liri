@@ -1,6 +1,6 @@
 /**
  * xlsx 单元格样式格式（原生 OOXML，2026-12-25 六批）：
- * - op=format_cells props { range, sheet?, bold?, italic?, underline?, strike?, locked?, font_size?,
+ * - op=format_cells props { range, sheet?, bold?, italic?, underline?, strike?, locked?, formula_hidden?, font_size?,
  *   font_name?, font_color?, fill_color?, horizontal?, vertical?, wrap_text?,
  *   text_rotation?, indent?, shrink_to_fit?, number_format?, border_style?, border_color? }
  * - 维护 xl/styles.xml 的 fonts / fills / numFmts / cellXfs，并回写工作表单元格 s 索引。
@@ -54,6 +54,7 @@ interface XlsxCellFormatSpec {
   underline?: boolean;
   strike?: boolean;
   locked?: boolean;
+  formulaHidden?: boolean;
   fontSize?: number;
   fontName?: string;
   fontColor?: string;
@@ -196,6 +197,7 @@ function parseFormatSpec(
     'underline',
     'strike',
     'locked',
+    'formula_hidden',
     'wrap_text',
     'shrink_to_fit',
   ] as const) {
@@ -206,6 +208,7 @@ function parseFormatSpec(
     }
     if (key === 'wrap_text') spec.wrapText = value;
     else if (key === 'shrink_to_fit') spec.shrinkToFit = value;
+    else if (key === 'formula_hidden') spec.formulaHidden = value;
     else spec[key] = value;
     any = true;
   }
@@ -325,7 +328,7 @@ function parseFormatSpec(
     return {
       ok: false,
       reason:
-        'format_cells 至少需要提供 bold / italic / underline / strike / locked / font_size / font_name / font_color / fill_color / horizontal / vertical / wrap_text / text_rotation / indent / shrink_to_fit / number_format / border_style / border_color 之一',
+        'format_cells 至少需要提供 bold / italic / underline / strike / locked / formula_hidden / font_size / font_name / font_color / fill_color / horizontal / vertical / wrap_text / text_rotation / indent / shrink_to_fit / number_format / border_style / border_color 之一',
     };
   }
   return { ok: true, spec };
@@ -628,10 +631,30 @@ function deriveXf(state: StylesState, oldStyleIndex: number): number {
     openTag = setXmlAttr(openTag, 'applyBorder', '1');
   }
   const alignmentTag = buildAlignmentTag(inner, spec);
-  const protectionTag =
-    spec.locked !== undefined
-      ? `<protection locked="${spec.locked ? '1' : '0'}"/>`
-      : null;
+  let protectionTag: string | null = null;
+  if (spec.locked !== undefined || spec.formulaHidden !== undefined) {
+    const existingProtection = /<protection\b[^>]*?\/?>/.exec(inner)?.[0];
+    const lockedValue =
+      spec.locked !== undefined
+        ? spec.locked
+          ? '1'
+          : '0'
+        : existingProtection
+          ? getXmlAttr(existingProtection, 'locked')
+          : undefined;
+    const hiddenValue =
+      spec.formulaHidden !== undefined
+        ? spec.formulaHidden
+          ? '1'
+          : '0'
+        : existingProtection
+          ? getXmlAttr(existingProtection, 'hidden')
+          : undefined;
+    const attrs: string[] = [];
+    if (lockedValue !== undefined) attrs.push(`locked="${lockedValue}"`);
+    if (hiddenValue !== undefined) attrs.push(`hidden="${hiddenValue}"`);
+    protectionTag = `<protection ${attrs.join(' ')}/>`;
+  }
   if (alignmentTag || protectionTag) {
     let rest = inner;
     if (alignmentTag) {

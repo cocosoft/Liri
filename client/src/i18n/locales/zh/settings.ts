@@ -1314,7 +1314,7 @@ const zhSettings = {
     allTasks: "全部任务",
     nextPage: "下一页",
     prevPage: "上一页",
-    runCooldown: "冷却中（60 秒内不可重复执行）",
+    runCooldown: "冷却中（{{seconds}} 秒内不可重复执行）",
     cleanupEnded: "清理已结束任务",
     cleanupEndedConfirm: "确定清理所有已结束任务？",
     cleanupEndedDone: "已清理 {{count}} 个已结束任务",

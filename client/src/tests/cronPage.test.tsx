@@ -22,6 +22,11 @@ const storeState = {
     activeJobs: number;
     totalJobs: number;
     uptimeMs: number;
+    deliveryLimits?: {
+      minDeliveryIntervalMs: number;
+      newTargetMinDeliveryIntervalMs: number;
+      manualRunCooldownMs: number;
+    };
   },
   statusLoading: false,
   loadTasks: vi.fn(),
@@ -265,6 +270,32 @@ describe("CronPage 冒烟", () => {
     );
     expect(screen.getByText("alpha")).toBeInTheDocument();
     confirmSpy.mockRestore();
+  });
+
+  it("new 目标冷却按 schedulerStatus.deliveryLimits 生效", () => {
+    storeState.schedulerStatus = {
+      running: true,
+      activeJobs: 0,
+      totalJobs: 1,
+      uptimeMs: 1000,
+      deliveryLimits: {
+        minDeliveryIntervalMs: 60_000,
+        newTargetMinDeliveryIntervalMs: 300_000,
+        manualRunCooldownMs: 60_000,
+      },
+    };
+    storeState.tasks = [
+      {
+        ...task("a", "alpha", "idle"),
+        target: { kind: "new" },
+        lastRun: Date.now() - 120_000,
+      },
+    ];
+    render(<CronPage />);
+    const buttons = screen.getAllByTitle("cron.runCooldown");
+    expect(
+      buttons.some((button) => (button as HTMLButtonElement).disabled),
+    ).toBe(true);
   });
 
   it("Once 模式支持日期与秒并随创建提交 atDate/atSecond", async () => {

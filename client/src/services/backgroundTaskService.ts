@@ -10,12 +10,17 @@ import type { CronRunLogEntry, CronRunLogPage } from "../api/types/cron";
 import { httpLegacy as http } from "./httpClient";
 import { ENDPOINTS } from "./endpoints";
 
-interface CronSchedulerStatus {
+export interface CronSchedulerStatus {
   running: boolean;
   lastTickAt?: number;
   activeJobs: number;
   totalJobs: number;
   uptimeMs: number;
+  deliveryLimits?: {
+    minDeliveryIntervalMs: number;
+    newTargetMinDeliveryIntervalMs: number;
+    manualRunCooldownMs: number;
+  };
 }
 
 export const cronService = {

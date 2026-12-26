@@ -596,6 +596,13 @@ function CronPage() {
                       selected={selectedTaskIds.includes(task.id)}
                       expanded={expandedTaskId === task.id}
                       saving={saving}
+                      cooldownMs={
+                        task.target?.kind === "new"
+                          ? (schedulerStatus?.deliveryLimits
+                              ?.newTargetMinDeliveryIntervalMs ?? 60_000)
+                          : (schedulerStatus?.deliveryLimits
+                              ?.minDeliveryIntervalMs ?? 60_000)
+                      }
                       onToggleSelect={() => toggleSelectTask(task.id)}
                       onRunNow={() => runTaskNow(task.id)}
                       onEdit={() => openEditModal(task)}

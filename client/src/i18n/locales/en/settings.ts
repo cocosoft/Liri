@@ -1377,7 +1377,7 @@ const enSettings = {
     allTasks: "All tasks",
     nextPage: "Next",
     prevPage: "Prev",
-    runCooldown: "Cooling down (wait 60s before running again)",
+    runCooldown: "Cooling down (wait {{seconds}}s before running again)",
     cleanupEnded: "Clean up ended tasks",
     cleanupEndedConfirm: "Delete all ended tasks?",
     cleanupEndedDone: "Cleaned up {{count}} ended task(s)",

@@ -12,6 +12,8 @@ interface Props {
   selected: boolean;
   expanded: boolean;
   saving: boolean;
+  /** 当前任务的投递冷却毫秒数（来自 schedulerStatus.deliveryLimits） */
+  cooldownMs?: number;
   onToggleSelect: () => void;
   onRunNow: () => void;
   onEdit: () => void;
@@ -36,6 +38,7 @@ export default function CronTaskRow({
   selected,
   expanded,
   saving,
+  cooldownMs = 60_000,
   onToggleSelect,
   onRunNow,
   onEdit,
@@ -51,7 +54,7 @@ export default function CronTaskRow({
   };
   const cooldownRemaining =
     task.lastRun !== undefined
-      ? Math.max(0, 60_000 - (Date.now() - task.lastRun))
+      ? Math.max(0, cooldownMs - (Date.now() - task.lastRun))
       : 0;
   const runDisabled = saving || cooldownRemaining > 0;
 
@@ -152,7 +155,9 @@ export default function CronTaskRow({
               className="p-1.5 text-green-600 dark:text-green-400 hover:bg-green-50 dark:hover:bg-green-900/30 rounded disabled:opacity-40"
               title={
                 cooldownRemaining > 0
-                  ? t("cron.runCooldown", "Cooldown")
+                  ? t("cron.runCooldown", "Cooling down ({{seconds}}s)", {
+                      seconds: Math.ceil(cooldownMs / 1000),
+                    })
                   : t("cron.forceRun", "Force Run")
               }
             >

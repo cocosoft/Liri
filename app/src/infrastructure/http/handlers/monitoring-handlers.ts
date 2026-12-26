@@ -863,7 +863,21 @@ export async function handleMonitorSessions(
     const urlObj = new URL(req.url!, `http://${req.headers.host}`);
     const limit = parseInt(urlObj.searchParams.get('limit') || '20', 10);
     const offset = parseInt(urlObj.searchParams.get('offset') || '0', 10);
-    const sessions = llmTracker.getAllSessions();
+    const search = (urlObj.searchParams.get('search') || '')
+      .trim()
+      .toLowerCase();
+    const allSessions = llmTracker.getAllSessions();
+    const sessions = search
+      ? allSessions.filter((session) => {
+          const title = (session.title || '').toLowerCase();
+          const models = (session.models || []).join(' ').toLowerCase();
+          return (
+            session.sessionId.toLowerCase().includes(search) ||
+            title.includes(search) ||
+            models.includes(search)
+          );
+        })
+      : allSessions;
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(
       JSON.stringify({

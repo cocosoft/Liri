@@ -285,10 +285,12 @@ export const monitorService = {
   async getSessions(params: {
     limit?: number;
     offset?: number;
+    search?: string;
   }): Promise<{ sessions: SessionSummary[]; total: number }> {
     const searchParams = new URLSearchParams();
     if (params.limit) searchParams.set("limit", String(params.limit));
     if (params.offset) searchParams.set("offset", String(params.offset));
+    if (params.search) searchParams.set("search", params.search);
 
     return http.get<{ sessions: SessionSummary[]; total: number }>(
       `${ENDPOINTS.monitor.sessions}?${searchParams.toString()}`,

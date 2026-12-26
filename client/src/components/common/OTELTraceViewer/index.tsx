@@ -100,9 +100,16 @@ const BUFFER_MAX = 200;
 
 interface OTELTraceViewerProps {
   compact?: boolean;
+  /** 深度链接：只显示指定 traceId 的 Trace */
+  traceIdFilter?: string;
+  onClearTraceFilter?: () => void;
 }
 
-export function OTELTraceViewer({ compact }: OTELTraceViewerProps) {
+export function OTELTraceViewer({
+  compact,
+  traceIdFilter,
+  onClearTraceFilter,
+}: OTELTraceViewerProps) {
   const { t } = useTranslation();
   const [state, dispatch] = useReducer(reducer, initialState);
   const [expandedSet, setExpandedSet] = useState<Set<string>>(new Set());
@@ -176,10 +183,12 @@ export function OTELTraceViewer({ compact }: OTELTraceViewerProps) {
   );
 
   // Filter
-  const filteredTraces = useMemo(
-    () => filterTraces(groupedTraces, searchQuery, statusFilter, timeRangeMs),
-    [groupedTraces, searchQuery, statusFilter, timeRangeMs],
-  );
+  const filteredTraces = useMemo(() => {
+    const scoped = traceIdFilter
+      ? groupedTraces.filter((trace) => trace.traceId === traceIdFilter)
+      : groupedTraces;
+    return filterTraces(scoped, searchQuery, statusFilter, timeRangeMs);
+  }, [groupedTraces, searchQuery, statusFilter, timeRangeMs, traceIdFilter]);
 
   // Sort
   const sortedTraces = useMemo(
@@ -355,6 +364,28 @@ export function OTELTraceViewer({ compact }: OTELTraceViewerProps) {
           bufferMax={BUFFER_MAX}
           isDark={isDark}
         />
+      )}
+      {traceIdFilter && (
+        <div
+          className={`mx-4 mt-3 flex items-center gap-2 rounded border px-3 py-2 text-xs ${
+            isDark
+              ? "border-purple-700 bg-purple-900/30 text-purple-300"
+              : "border-purple-200 bg-purple-50 text-purple-700"
+          }`}
+        >
+          <span className="min-w-0 truncate">
+            {t("logs.traceFilter", { traceId: traceIdFilter })}
+          </span>
+          {onClearTraceFilter && (
+            <button
+              type="button"
+              onClick={onClearTraceFilter}
+              className="ml-auto shrink-0 underline"
+            >
+              {t("logs.clearTraceFilter")}
+            </button>
+          )}
+        </div>
       )}
 
       {/* Filter bar */}

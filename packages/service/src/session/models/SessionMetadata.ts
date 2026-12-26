@@ -10,6 +10,18 @@ export interface PrLink {
 /**
  * 会话元数据接口
  */
+const UNSAFE_METADATA_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
+const CONSTRUCTOR_METADATA_KEYS = new Set([
+  'title',
+  'tags',
+  'mode',
+  'worktreeState',
+  'prLink',
+  'tokenUsage',
+  'sessionSource',
+  'pinned',
+]);
+
 export interface SessionMetadata {
   title: string;
   tags: string[];
@@ -146,64 +158,86 @@ export class SessionMetadata implements SessionMetadata {
   }
 
   toJSON(): object {
-    return {
-      title: this.title,
-      tags: this.tags,
-      mode: this.mode,
-      worktreeState: this.worktreeState,
-      prLink: this.prLink,
-      ...(this.workMode !== undefined ? { workMode: this.workMode } : {}),
-      ...(this.autonomy !== undefined ? { autonomy: this.autonomy } : {}),
-      ...(this.demandAskUsed === true ? { demandAskUsed: true } : {}),
-      ...(this.toolProfile !== undefined
-        ? { toolProfile: this.toolProfile }
-        : {}),
-      ...(this.pinned !== undefined ? { pinned: this.pinned } : {}),
-      ...(this.section ? { section: this.section } : {}),
-      ...(this.metadataRevision !== undefined
-        ? { metadataRevision: this.metadataRevision }
-        : {}),
-      ...(this.tokenUsage ? { tokenUsage: this.tokenUsage } : {}),
-      ...(this.sessionSource ? { sessionSource: this.sessionSource } : {}),
-    };
+    // 2026-12-26（DSH session-format lossless snapshot 对齐）：保留全部自有字段，
+    // 不再依赖手工字段清单（此前 toJSON 静默丢弃 approvalMode/archivedAt/titleStage 等）。
+    const out: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(this)) {
+      if (UNSAFE_METADATA_KEYS.has(key)) continue;
+      if (value === undefined || typeof value === 'function') continue;
+      out[key] = value;
+    }
+    return out;
   }
 
   static fromJSON(data: any): SessionMetadata {
+    const source =
+      data && typeof data === 'object' && !Array.isArray(data)
+        ? (data as Record<string, unknown>)
+        : {};
     const meta = new SessionMetadata(
-      data.title,
-      data.tags || [],
-      data.mode || 'default',
-      data.worktreeState,
-      data.prLink,
-      data.tokenUsage,
-      data.sessionSource,
-      data.pinned === true ? true : undefined
+      typeof source.title === 'string' ? source.title : '',
+      Array.isArray(source.tags)
+        ? source.tags.filter((t): t is string => typeof t === 'string')
+        : [],
+      typeof source.mode === 'string' && source.mode.length > 0
+        ? source.mode
+        : 'default',
+      source.worktreeState,
+      source.prLink as PrLink | undefined,
+      source.tokenUsage as SessionMetadata['tokenUsage'],
+      source.sessionSource as SessionMetadata['sessionSource'],
+      typeof source.pinned === 'boolean' ? source.pinned : undefined
     );
-    // plan/do 工作模式：仅在合法取值时保留（非法/缺省视为未设置）
-    if (data.workMode === 'plan' || data.workMode === 'do') {
-      meta.workMode = data.workMode;
-    }
-    // B1（2026-11-09）：会话自主度——仅在合法取值时保留（缺省/非法视为未设置）
-    if (data.autonomy === 'interactive' || data.autonomy === 'demand') {
-      meta.autonomy = data.autonomy;
-    }
-    // B7（2026-11-09）：问询预算标记——仅接受 true（缺省/脏值视为未用）
-    if (data.demandAskUsed === true) meta.demandAskUsed = true;
-    // P4b（2026-10-16）：工具 profile 标签——仅接受字符串数组（非法形态视为未设置，不造默认值）
-    if (Array.isArray(data.toolProfile)) {
-      meta.toolProfile = data.toolProfile.filter(
-        (t: unknown): t is string => typeof t === 'string'
-      );
-    }
-    if (typeof data.section === 'string' && data.section.trim().length > 0) {
-      meta.section = data.section.trim().slice(0, 40);
-    }
-    if (
-      typeof data.metadataRevision === 'number' &&
-      Number.isInteger(data.metadataRevision) &&
-      data.metadataRevision >= 0
-    ) {
-      meta.metadataRevision = data.metadataRevision;
+    for (const [key, value] of Object.entries(source)) {
+      if (
+        UNSAFE_METADATA_KEYS.has(key) ||
+        CONSTRUCTOR_METADATA_KEYS.has(key) ||
+        value === undefined ||
+        typeof value === 'function'
+      ) {
+        continue;
+      }
+      if (key === 'workMode') {
+        if (value === 'plan' || value === 'do') meta.workMode = value;
+        continue;
+      }
+      if (key === 'autonomy') {
+        if (value === 'interactive' || value === 'demand') {
+          meta.autonomy = value;
+        }
+        continue;
+      }
+      if (key === 'demandAskUsed') {
+        if (value === true) meta.demandAskUsed = true;
+        continue;
+      }
+      if (key === 'toolProfile') {
+        if (Array.isArray(value)) {
+          meta.toolProfile = value.filter(
+            (t): t is string => typeof t === 'string'
+          );
+        }
+        continue;
+      }
+      if (key === 'section') {
+        if (typeof value === 'string' && value.trim().length > 0) {
+          meta.section = value.trim().slice(0, 40);
+        }
+        continue;
+      }
+      if (key === 'metadataRevision') {
+        if (
+          typeof value === 'number' &&
+          Number.isInteger(value) &&
+          value >= 0
+        ) {
+          meta.metadataRevision = value;
+        }
+        continue;
+      }
+      // 未在类中显式声明的 metadata 字段原样保留（审批模式/沙箱档/标题阶段/
+      // autoResume/sideChat/workspacePath 等），保证往返不丢数据。
+      (meta as unknown as Record<string, unknown>)[key] = value;
     }
     return meta;
   }

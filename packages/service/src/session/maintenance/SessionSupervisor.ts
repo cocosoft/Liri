@@ -149,6 +149,7 @@ export class SessionSupervisor {
 
       for (const session of sessions) {
         aliveIds.add(session.id);
+        try {
         const idleTime = now - session.lastActivityAt;
 
         if (session.status === 'idle' || session.status === 'ended') {
@@ -205,6 +206,15 @@ export class SessionSupervisor {
           if (idleTime >= this.config.staleThreshold) {
             await this.store.markIdle(session.id);
           }
+        }
+        } catch (sessionErr) {
+          // 2026-12-26（根因隔离）：单会话坏数据不得中止整轮监管扫描。
+          await handleError(sessionErr, {
+            module: 'session:supervisor',
+            action: 'check_session',
+            context: { sessionId: session.id },
+            rethrow: false,
+          });
         }
       }
 

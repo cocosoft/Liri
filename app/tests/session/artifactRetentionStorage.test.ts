@@ -85,6 +85,62 @@ describe('ArtifactRetention：FTS 孤儿分片与旧迁移备份', () => {
     expect(existsSync(store.shardPath('session_gone'))).toBe(false);
   });
 
+  it('仅清理知识库 legacy inbound/auto_ingest 超龄文件，保留近期与其它 raw', async () => {
+    const root = newRoot();
+    const rawDir = join(root, 'knowledge', 'raw');
+    const oldFile = join(rawDir, 'inbound', 'auto_ingest', '2026', '10', 'old.json');
+    const recentFile = join(rawDir, 'inbound', 'auto_ingest', '2026', '12', 'recent.json');
+    const topRaw = join(rawDir, 'top.md');
+    const otherInbound = join(rawDir, 'inbound', 'other', 'old.txt');
+    mkdirSync(join(rawDir, 'inbound', 'auto_ingest', '2026', '10'), { recursive: true });
+    mkdirSync(join(rawDir, 'inbound', 'auto_ingest', '2026', '12'), { recursive: true });
+    mkdirSync(join(rawDir, 'inbound', 'other'), { recursive: true });
+    writeFileSync(oldFile, 'x'.repeat(50));
+    writeFileSync(recentFile, 'recent');
+    writeFileSync(topRaw, 'top');
+    writeFileSync(otherInbound, 'other');
+    const oldTime = new Date(Date.now() - 45 * DAY);
+    utimesSync(oldFile, oldTime, oldTime);
+    utimesSync(topRaw, oldTime, oldTime);
+    utimesSync(otherInbound, oldTime, oldTime);
+
+    const dirsBundle = {
+      traces: join(root, 'traces'),
+      checkpoints: join(root, 'checkpoints'),
+      snapshots: join(root, 'snapshots'),
+      otelTraces: join(root, 'otel-traces'),
+      logs: join(root, 'logs'),
+      transcripts: join(root, 'transcripts'),
+      toolResults: join(root, 'tool-results'),
+      runLogs: join(root, 'run-logs'),
+      eventLoopBlocks: join(root, 'eventloop-blocks'),
+      knowledgeRaw: rawDir,
+    };
+    for (const dir of [
+      dirsBundle.traces,
+      dirsBundle.checkpoints,
+      dirsBundle.snapshots,
+      dirsBundle.otelTraces,
+      dirsBundle.logs,
+      dirsBundle.transcripts,
+      dirsBundle.toolResults,
+      dirsBundle.runLogs,
+      dirsBundle.eventLoopBlocks,
+    ]) {
+      mkdirSync(dir, { recursive: true });
+    }
+    const report = await runArtifactRetention({
+      dirs: dirsBundle,
+      policy: { legacyAutoIngestKeepDays: 30 },
+    });
+    expect(report.knowledgeLegacyAutoIngest.deleted).toBe(1);
+    expect(report.knowledgeLegacyAutoIngest.bytesFreed).toBe(50);
+    expect(existsSync(oldFile)).toBe(false);
+    expect(existsSync(recentFile)).toBe(true);
+    expect(existsSync(topRaw)).toBe(true);
+    expect(existsSync(otherInbound)).toBe(true);
+  });
+
   it('旧迁移备份目录按龄清理，近期目录与普通文件保留', async () => {
     const root = newRoot();
     const migrations = join(root, 'migrations');

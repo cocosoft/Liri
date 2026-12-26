@@ -558,6 +558,8 @@ const enBase = {
     parameters: "Parameters",
     result: "Result",
     resultImages: "Result Images",
+    imageOffloadNotice:
+      "Image context limit: omitted {{count}} older image(s) ({{attached}} attached, model {{model}}); use image_analysis to inspect original files",
     expandFullResult: "Show Full Result",
     collapse: "Collapse",
     stopGeneration: "Stop Generating",

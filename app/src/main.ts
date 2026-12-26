@@ -994,6 +994,22 @@ async function launchDaemon(options: LaunchOptions): Promise<void> {
     await import('./entrypoints/channelRuntime');
   await startChannelsForDaemon();
 
+  // 2026-12-26（根因修复）：启动时主动清扫过期 compaction 锁（旧实现只在同会话
+  // 再次 acquire 时清理 ⇒ 2026-10-27 的残留锁挂了近两个月）。
+  try {
+    const { compactionLockStore } =
+      await import('@openliri/context-engine/compaction/CompactionLockStore');
+    const swept = compactionLockStore.sweepStale();
+    if (swept.removed.length > 0) {
+      logger.info('已清理过期压缩锁', { count: swept.removed.length });
+    }
+  } catch (err) {
+    // @ignore-catch — 压缩锁清扫失败不阻塞 DAEMON 常驻
+    logger.warn('压缩锁启动清扫失败（非阻塞）', {
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+
   // 可选后台会话内核维护：默认关闭，仅显式配置 LIRI_SESSION_MAINTENANCE_INTERVAL_MS 时启动。
   try {
     const { startSessionMaintenanceBootstrap } =

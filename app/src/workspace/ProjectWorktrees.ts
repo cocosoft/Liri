@@ -104,6 +104,24 @@ export async function handoffProjectWorktree(
   };
 }
 
+/**
+ * Phase 4.5：清理 linked worktree（安全默认：仅干净工作树可移除；脏工作树拒绝并保留）。
+ */
+export async function removeProjectWorktree(
+  repoPath: string,
+  worktreePath: string
+): Promise<ProjectWorktreeHandoffResult> {
+  const slug = basename(worktreePath);
+  const { exitWorktree } = await import('@modules/workspaces');
+  const result = await exitWorktree(slug, false, repoPath);
+  const ok = result.success === true;
+  return {
+    ok,
+    message: result.message ?? (ok ? '工作树已清理' : '清理失败'),
+    ...(result.error ? { error: result.error } : {}),
+  };
+}
+
 export async function listProjectWorktrees(
   repoPath: string
 ): Promise<ProjectWorktreesResult> {

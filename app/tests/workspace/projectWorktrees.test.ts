@@ -17,6 +17,7 @@ import { join } from 'node:path';
 import {
   handoffProjectWorktree,
   listProjectWorktrees,
+  removeProjectWorktree,
 } from '../../src/workspace/ProjectWorktrees';
 
 const roots: string[] = [];
@@ -85,6 +86,19 @@ describe('listProjectWorktrees', () => {
       'agent work'
     );
     expect(existsSync(linked)).toBe(true);
+  });
+
+  it('清理工作树：脏工作树拒绝移除并保留；干净工作树移除', async () => {
+    const { repo, linked } = makeRepo();
+    writeFileSync(join(linked, 'dirty.txt'), 'x', 'utf-8');
+    const dirty = await removeProjectWorktree(repo, linked);
+    expect(dirty.ok).toBe(false);
+    expect(existsSync(linked)).toBe(true);
+
+    rmSync(join(linked, 'dirty.txt'));
+    const clean = await removeProjectWorktree(repo, linked);
+    expect(clean.ok).toBe(true);
+    expect(existsSync(linked)).toBe(false);
   });
 
   it('非 git 目录 ⇒ isGitRepo=false 且空列表', async () => {

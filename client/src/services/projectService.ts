@@ -108,6 +108,34 @@ export async function handoffProjectWorktree(
   };
 }
 
+/** Phase 4.5：安全清理干净工作树（脏树由后端拒绝并返回 409） */
+export async function removeProjectWorktree(
+  projectId: string,
+  worktreePath: string,
+): Promise<{ ok: boolean; message: string }> {
+  const res = await fetch(ENDPOINTS.project.worktrees(projectId) + "/remove", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ path: worktreePath }),
+  });
+  const data = (await res.json().catch(() => null)) as {
+    ok?: boolean;
+    message?: string;
+    error?: unknown;
+  } | null;
+  if (!res.ok) {
+    throw new Error(
+      typeof data?.error === "string"
+        ? data.error
+        : `清理失败（HTTP ${res.status}）`,
+    );
+  }
+  return {
+    ok: data?.ok === true,
+    message: data?.message ?? "工作树已清理",
+  };
+}
+
 /** `POST /v1/projects/:id/relocate` 响应（§九口径） */
 export interface RelocateProjectResult {
   success: boolean;

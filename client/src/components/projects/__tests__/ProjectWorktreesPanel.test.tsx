@@ -9,9 +9,13 @@ const listMock = vi.hoisted(() => vi.fn());
 const handoffMock = vi.hoisted(() =>
   vi.fn(async () => ({ ok: true, message: "已移交主项目" })),
 );
+const removeMock = vi.hoisted(() =>
+  vi.fn(async () => ({ ok: true, message: "工作树已清理" })),
+);
 vi.mock("@/services/projectService", () => ({
   listProjectWorktrees: listMock,
   handoffProjectWorktree: handoffMock,
+  removeProjectWorktree: removeMock,
 }));
 
 import { ProjectWorktreesPanel } from "../ProjectWorktreesPanel";
@@ -53,6 +57,9 @@ describe("ProjectWorktreesPanel", () => {
       expect(handoffMock).toHaveBeenCalledWith("p1", "/wt"),
     );
     expect(await screen.findByText("已移交主项目")).toBeTruthy();
+
+    fireEvent.click(screen.getByText("projects.worktreeRemove"));
+    await waitFor(() => expect(removeMock).toHaveBeenCalledWith("p1", "/wt"));
   });
 
   it("非 git 仓库 ⇒ 空态", async () => {

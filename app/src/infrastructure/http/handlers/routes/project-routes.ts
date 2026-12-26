@@ -32,6 +32,7 @@ import { json } from '../handler-utils';
 import {
   handleHandoffProjectWorktree,
   handleListProjectWorktrees,
+  handleRemoveProjectWorktree,
 } from '../project-worktrees-handler';
 import {
   handleGetProjectBoard,
@@ -230,6 +231,15 @@ async function dispatchProjectCollectionRoutes(
     const match = url.match(/^\/v1\/projects\/(.+)\/worktrees\/handoff$/)!;
     if (!isSafeProjectId(match[1])) return rejectBadProjectId(res);
     await handleHandoffProjectWorktree(req, res, match[1]);
+    return true;
+  }
+  if (
+    method === 'POST' &&
+    url.match(/^\/v1\/projects\/(.+)\/worktrees\/remove$/)
+  ) {
+    const match = url.match(/^\/v1\/projects\/(.+)\/worktrees\/remove$/)!;
+    if (!isSafeProjectId(match[1])) return rejectBadProjectId(res);
+    await handleRemoveProjectWorktree(req, res, match[1]);
     return true;
   }
 

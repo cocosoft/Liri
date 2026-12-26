@@ -86,14 +86,19 @@ export function useUserProjects(): UserProjectsCatalog {
   }, [refresh]);
 
   // Phase 4.4：项目目录变更 SSE（create/update/delete/relocate/archive/pin）
-  // 触发共享目录刷新；refreshSeq 丢弃过期响应，避免旧列表覆盖新状态。
+  // 以及会话创建/删除（有序会话账本变化）触发共享目录刷新；
+  // refreshSeq 丢弃过期响应，避免旧列表覆盖新状态。
   useEffect(() => {
-    const onProjectChanged = () => {
+    const onCatalogChanged = () => {
       void refresh();
     };
-    sseService.on("project:changed", onProjectChanged);
+    sseService.on("project:changed", onCatalogChanged);
+    sseService.on("session:created", onCatalogChanged);
+    sseService.on("session:deleted", onCatalogChanged);
     return () => {
-      sseService.off("project:changed", onProjectChanged);
+      sseService.off("project:changed", onCatalogChanged);
+      sseService.off("session:created", onCatalogChanged);
+      sseService.off("session:deleted", onCatalogChanged);
     };
   }, [refresh]);
 

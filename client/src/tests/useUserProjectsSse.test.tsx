@@ -57,6 +57,14 @@ describe("useUserProjects — project:changed SSE", () => {
       "project:changed",
       expect.any(Function),
     );
+    expect(onMock).toHaveBeenCalledWith(
+      "session:created",
+      expect.any(Function),
+    );
+    expect(onMock).toHaveBeenCalledWith(
+      "session:deleted",
+      expect.any(Function),
+    );
 
     const handler = handlers.get("project:changed");
     expect(handler).toBeTruthy();
@@ -65,5 +73,13 @@ describe("useUserProjects — project:changed SSE", () => {
 
     unmount();
     expect(offMock).toHaveBeenCalledWith("project:changed", handler);
+    expect(offMock).toHaveBeenCalledWith(
+      "session:created",
+      handlers.get("session:created"),
+    );
+    expect(offMock).toHaveBeenCalledWith(
+      "session:deleted",
+      handlers.get("session:deleted"),
+    );
   });
 });

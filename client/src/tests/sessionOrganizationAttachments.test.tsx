@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   getTurnOutline: vi.fn(),
   listSessionAttachments: vi.fn(),
   removeSessionAttachment: vi.fn(),
+  revertSessionToTurn: vi.fn(),
+  staleSessionCache: vi.fn(),
   loadSessions: vi.fn(),
   switchSession: vi.fn(),
 }));
@@ -21,6 +23,7 @@ vi.mock("../services/sessionService", () => ({
     getTurnOutline: mocks.getTurnOutline,
     listSessionAttachments: mocks.listSessionAttachments,
     removeSessionAttachment: mocks.removeSessionAttachment,
+    revertSessionToTurn: mocks.revertSessionToTurn,
     updateSection: vi.fn(),
     createSideChatSession: vi.fn(),
     getSessionTelemetry: vi.fn(),
@@ -44,6 +47,9 @@ vi.mock("../stores/chat", () => ({
   useChatStore: {
     getState: () => ({ messages: [] }),
   },
+}));
+vi.mock("../stores/chat/chat-history.slice", () => ({
+  staleSessionCache: mocks.staleSessionCache,
 }));
 vi.mock("../stores/chatInspectorStore", () => ({
   useChatInspectorStore: {
@@ -100,6 +106,8 @@ beforeEach(() => {
     total: 1,
   });
   mocks.removeSessionAttachment.mockResolvedValue({ removed: true });
+  mocks.revertSessionToTurn.mockResolvedValue({ ok: true });
+  mocks.loadSessions.mockResolvedValue(undefined);
 });
 
 describe("SessionOrganizationPanel 线程附件", () => {
@@ -119,5 +127,26 @@ describe("SessionOrganizationPanel 线程附件", () => {
     await waitFor(() =>
       expect(screen.queryAllByText(/src\/main\.ts/)).toHaveLength(0),
     );
+  });
+
+  it("轮次 outline 支持回退到此轮之前", async () => {
+    mocks.getTurnOutline.mockResolvedValue({
+      turns: [
+        { turnIndex: 1, startSeq: 1, status: "settled" },
+        { turnIndex: 2, startSeq: 5, status: "open" },
+      ],
+    });
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
+    render(<SessionOrganizationPanel sessionId="s1" />);
+    await screen.findByText("最近轮次");
+    fireEvent.click(screen.getByTestId("revert-turn-2"));
+    await waitFor(() =>
+      expect(mocks.revertSessionToTurn).toHaveBeenCalledWith("s1", {
+        beforeTurnIndex: 2,
+      }),
+    );
+    expect(mocks.staleSessionCache).toHaveBeenCalledWith("s1");
+    expect(mocks.loadSessions).toHaveBeenCalled();
+    confirmSpy.mockRestore();
   });
 });

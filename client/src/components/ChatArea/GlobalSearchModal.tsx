@@ -48,6 +48,23 @@ type EventSearchResult = {
   score: number;
 };
 
+/** 合并 SSE partial 增量命中：按 (sessionId, seq, type, messageId) 去重，按 score 降序截断 */
+function mergeEventSearchHits(
+  prev: EventSearchResult[],
+  incoming: EventSearchResult[],
+  limit: number,
+): EventSearchResult[] {
+  const byKey = new Map<string, EventSearchResult>();
+  for (const hit of [...prev, ...incoming]) {
+    const key = `${hit.sessionId}:${hit.seq}:${hit.type}:${hit.messageId ?? ""}`;
+    const existing = byKey.get(key);
+    if (!existing || hit.score > existing.score) byKey.set(key, hit);
+  }
+  return [...byKey.values()]
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit);
+}
+
 /** M4 修复：扁平化搜索结果项（键盘导航用，判别联合类型） */
 type SearchItem =
   | { kind: "session"; session: SearchResultSession }
@@ -115,6 +132,7 @@ export default function GlobalSearchModal({
   const [searching, setSearching] = useState(false);
   // M4 修复：请求序号，旧请求晚返回时丢弃（防抖竞态）
   const searchSeqRef = useRef(0);
+  const eventStreamRef = useRef<AbortController | null>(null);
   // M4 修复：键盘导航选中项（扁平化结果列表下标）
   const [activeIndex, setActiveIndex] = useState(-1);
   // P1-10: 搜索源从 chatSessions 改为 SessionHub 全量（含 media/office 等模块会话）
@@ -171,6 +189,8 @@ export default function GlobalSearchModal({
   useEffect(() => {
     if (!query.trim()) {
       searchSeqRef.current += 1; // 使在途请求全部失效
+      eventStreamRef.current?.abort();
+      eventStreamRef.current = null;
       setSearching(false);
       setFileResults([]);
       setKnowledgeResults([]);
@@ -190,12 +210,54 @@ export default function GlobalSearchModal({
 
       // 2026-12-07：三路远程搜索**并行**（此前串行 await，总延迟 = 三段之和）。
       // 会话标题命中已改为纯客户端 useMemo，不再参与本次防抖。
+      // 2026-12-26（Phase 9 补齐）：事件搜索走 SSE partial 增量 + final 权威结果；
+      // 流失败/不可用时回退同步端点，保证功能不退化。
+      eventStreamRef.current?.abort();
+      eventStreamRef.current = null;
+      const eventStreamPromise = new Promise<{
+        hits: EventSearchResult[];
+      }>((resolve, reject) => {
+        let settled = false;
+        const finish = (hits: EventSearchResult[]) => {
+          if (settled) return;
+          settled = true;
+          resolve({ hits });
+        };
+        const fail = (err: unknown) => {
+          if (settled) return;
+          settled = true;
+          reject(err);
+        };
+        void sessionService
+          .searchAllEventsStream(
+            { q, limit: 5 },
+            {
+              onPartial: (payload) => {
+                if (seq !== searchSeqRef.current) return;
+                setEventResults((prev) =>
+                  mergeEventSearchHits(prev, payload.hits ?? [], 5),
+                );
+              },
+              onFinal: (payload) => {
+                const hits = payload.hits ?? [];
+                if (seq === searchSeqRef.current) setEventResults(hits);
+                finish(hits);
+              },
+              onError: fail,
+            },
+          )
+          .then((controller) => {
+            eventStreamRef.current = controller;
+            if (seq !== searchSeqRef.current) controller.abort();
+          })
+          .catch(fail);
+      });
       const [fileOutcome, knowledgeOutcome, messageOutcome, eventOutcome] =
         await Promise.allSettled([
           fileService.searchFiles({ query: q, limit: 5 }),
           knowledgeService.search(q),
           sessionService.searchMessagesWithMeta(q, 20),
-          sessionService.searchAllEvents({ q, limit: 5 }),
+          eventStreamPromise,
         ]);
 
       if (seq !== searchSeqRef.current) {
@@ -243,12 +305,23 @@ export default function GlobalSearchModal({
 
       if (eventOutcome.status === "fulfilled") {
         setEventResults(eventOutcome.value.hits ?? []);
+      } else if (seq !== searchSeqRef.current) {
+        // 已被新请求取代，不触发回退同步搜索
       } else {
-        handleClientError(eventOutcome.reason, {
-          module: "components:chat:GlobalSearch",
-          action: "searchAllEvents",
-        });
-        setEventResults([]);
+        try {
+          const fallback = await sessionService.searchAllEvents({ q, limit: 5 });
+          if (seq === searchSeqRef.current) {
+            setEventResults(fallback.hits ?? []);
+          }
+        } catch (err) {
+          if (seq === searchSeqRef.current) {
+            handleClientError(err, {
+              module: "components:chat:GlobalSearch",
+              action: "searchAllEvents",
+            });
+            setEventResults([]);
+          }
+        }
       }
 
       // 竞态排查：请求完成（未被新请求取代）——与 search:start 成对出现；
@@ -272,7 +345,11 @@ export default function GlobalSearchModal({
       setSearching(false);
     }, 300);
 
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      eventStreamRef.current?.abort();
+      eventStreamRef.current = null;
+    };
   }, [query]);
 
   /** M4 修复：扁平化结果列表，供键盘导航定位（顺序 = 会话 → 文件 → 知识库 → 消息） */

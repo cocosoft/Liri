@@ -314,6 +314,7 @@ export const ENDPOINTS = {
     sessionProjection: (sessionId: string, key: string) =>
       `/v1/sessions/${sessionId}/projections/${encodeURIComponent(key)}`,
     allEventsSearch: "/v1/sessions/search/events",
+    allEventsSearchStream: "/v1/sessions/search/events/stream",
     readState: (sessionId: string) => `/v1/sessions/${sessionId}/read-state`,
     archive: (sessionId: string) => `/v1/sessions/${sessionId}/archive`,
     unarchive: (sessionId: string) => `/v1/sessions/${sessionId}/unarchive`,

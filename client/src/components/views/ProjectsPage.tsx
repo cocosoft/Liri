@@ -108,6 +108,8 @@ export default function ProjectsPage() {
   const renameWorkspace = useRootStore((s) => s.renameWorkspace);
   const completeWorkspace = useRootStore((s) => s.completeWorkspace);
   const uncompleteWorkspace = useRootStore((s) => s.uncompleteWorkspace);
+  const archiveWorkspace = useRootStore((s) => s.archiveWorkspace);
+  const unarchiveWorkspace = useRootStore((s) => s.unarchiveWorkspace);
   const togglePinWorkspace = useRootStore((s) => s.togglePinWorkspace);
   const enterModule = useRootStore((s) => s.enterModule);
   const leaveModule = useRootStore((s) => s.leaveModule);
@@ -419,6 +421,8 @@ export default function ProjectsPage() {
             loading={projectsLoading}
             onOpen={handleSelectProject}
             onCreate={() => setShowCreate(true)}
+            onArchive={(id) => void archiveWorkspace(id)}
+            onRestore={(id) => void unarchiveWorkspace(id)}
           />
         )}
       </main>

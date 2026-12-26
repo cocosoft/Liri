@@ -12,7 +12,11 @@ import type {
   WorkspaceTransition,
   WorkItem as RootWorkItem,
 } from "./types";
-import { createDefaultWorkspaceLayout } from "./types";
+import {
+  WORKSPACE_STATUS_ACTIVE,
+  WORKSPACE_STATUS_ARCHIVED,
+  createDefaultWorkspaceLayout,
+} from "./types";
 import type { RootState } from "./index";
 import type { WorkspaceListItem } from "@/services/workspaceService";
 import type {
@@ -121,6 +125,10 @@ export interface WorkspaceSlice {
   renameWorkspace: (id: string, name: string) => Promise<void>;
   /** S7: 取消项目完成标记（前端乐观更新 + 后端持久化） */
   uncompleteWorkspace: (id: string) => Promise<void>;
+  /** Phase 4.1: 归档项目（前端乐观更新 + 后端持久化） */
+  archiveWorkspace: (id: string) => Promise<void>;
+  /** Phase 4.1: 取消归档（恢复为 active） */
+  unarchiveWorkspace: (id: string) => Promise<void>;
   /** P2/S7: 置顶项目 */
   togglePinWorkspace: (id: string) => Promise<void>;
   updateWorkspaceLayout: (layout: Partial<WorkspaceLayout>) => void;
@@ -281,6 +289,60 @@ export const createWorkspaceSlice: StateCreator<
       logger.info("项目已取消完成（已持久化）", { workspaceId: id });
     } catch (e) {
       logger.warn("项目完成状态持久化失败，已回滚", {
+        workspaceId: id,
+        error: String(e),
+      });
+      set((state) => ({
+        worktrees: { ...state.worktrees, [id]: prev },
+      }));
+    }
+  },
+
+  archiveWorkspace: async (id) => {
+    const prev = get().worktrees[id];
+    if (!prev) return;
+    set((state) => ({
+      worktrees: {
+        ...state.worktrees,
+        [id]: {
+          ...prev,
+          status: WORKSPACE_STATUS_ARCHIVED,
+          updatedAt: Date.now(),
+        },
+      },
+    }));
+    try {
+      await updateProjectStatus(id, WORKSPACE_STATUS_ARCHIVED);
+      logger.info("项目已归档（已持久化）", { workspaceId: id });
+    } catch (e) {
+      logger.warn("项目归档持久化失败，已回滚", {
+        workspaceId: id,
+        error: String(e),
+      });
+      set((state) => ({
+        worktrees: { ...state.worktrees, [id]: prev },
+      }));
+    }
+  },
+
+  unarchiveWorkspace: async (id) => {
+    const prev = get().worktrees[id];
+    if (!prev) return;
+    set((state) => ({
+      worktrees: {
+        ...state.worktrees,
+        [id]: {
+          ...prev,
+          status: WORKSPACE_STATUS_ACTIVE,
+          updatedAt: Date.now(),
+        },
+      },
+    }));
+    try {
+      await updateProjectStatus(id, WORKSPACE_STATUS_ACTIVE);
+      logger.info("项目已恢复（已持久化）", { workspaceId: id });
+    } catch (e) {
+      logger.warn("项目恢复持久化失败，已回滚", {
         workspaceId: id,
         error: String(e),
       });

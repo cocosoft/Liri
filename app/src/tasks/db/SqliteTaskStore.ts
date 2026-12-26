@@ -3,6 +3,7 @@ import { Database } from '@openliri/infra/external';
 import { getLogger } from '@openliri/infra/monitoring';
 import { DatabaseError, handleError } from '@openliri/infra/error';
 import { resolveDbPath } from '@openliri/infra/environment';
+import { getRequestPrincipalKey } from '@openliri/kernel/identity/requestScope.js';
 import {
   TASKS_SCHEMA,
   FTS5_SCHEMA,
@@ -214,6 +215,69 @@ export class SqliteTaskStore implements ITaskStore {
         () => resolve()
       );
     });
+
+    // Phase 2 Task 2-1（2026-12-26）：kanban_cards 扩为团队共享任务板（存量库幂等补列）。
+    // 注意：新索引必须在此处（补列之后）建立，不能放进 KANBAN_SCHEMA —— 旧库执行
+    // `CREATE INDEX ... (team_id)` 会因缺列失败并让整个 schema init 回滚。
+    const kanbanColumns = await new Promise<string[]>((resolve, reject) => {
+      this.db!.all(
+        'PRAGMA table_info(kanban_cards)',
+        (err, rows: Array<{ name: string }>) => {
+          if (err) reject(err);
+          else resolve((rows || []).map((r) => r.name));
+        }
+      );
+    });
+    const existingKanban = new Set(kanbanColumns);
+    const kanbanMigrations: Array<[string, string]> = [
+      [
+        'owner_key',
+        "ALTER TABLE kanban_cards ADD COLUMN owner_key TEXT NOT NULL DEFAULT 'local:local'",
+      ],
+      [
+        'blocked_by',
+        "ALTER TABLE kanban_cards ADD COLUMN blocked_by TEXT DEFAULT '[]'",
+      ],
+      [
+        'revision',
+        'ALTER TABLE kanban_cards ADD COLUMN revision INTEGER NOT NULL DEFAULT 1',
+      ],
+      [
+        'owner_agent_id',
+        'ALTER TABLE kanban_cards ADD COLUMN owner_agent_id TEXT',
+      ],
+      ['owner_name', 'ALTER TABLE kanban_cards ADD COLUMN owner_name TEXT'],
+      [
+        'write_scopes',
+        "ALTER TABLE kanban_cards ADD COLUMN write_scopes TEXT DEFAULT '[]'",
+      ],
+      ['team_id', 'ALTER TABLE kanban_cards ADD COLUMN team_id TEXT'],
+      ['deleted_at', 'ALTER TABLE kanban_cards ADD COLUMN deleted_at INTEGER'],
+    ];
+    for (const [col, sql] of kanbanMigrations) {
+      if (existingKanban.has(col)) continue;
+      try {
+        await new Promise<void>((resolve, reject) => {
+          this.db!.run(sql, (err) => (err ? reject(err) : resolve()));
+        });
+        logger.info('kanban_cards 列迁移完成', { column: col });
+      } catch (err) {
+        await handleError(err, {
+          module: 'tasks:sqliteStore',
+          action: 'migrateKanbanColumn',
+          context: { column: col },
+        });
+      }
+    }
+    for (const indexSql of [
+      'CREATE INDEX IF NOT EXISTS idx_kanban_owner ON kanban_cards(owner_key)',
+      'CREATE INDEX IF NOT EXISTS idx_kanban_team ON kanban_cards(team_id)',
+      'CREATE INDEX IF NOT EXISTS idx_kanban_deleted ON kanban_cards(deleted_at)',
+    ]) {
+      await new Promise<void>((resolve) => {
+        this.db!.run(indexSql, () => resolve());
+      });
+    }
 
     // M14（2026-10-30）：下线废弃空表 `work_items`（schema 侧建表语句已删除）
     await this.retireDeadWorkItemsTable();
@@ -1090,11 +1154,20 @@ export class SqliteTaskStore implements ITaskStore {
     });
   }
 
-  async loadKanbanCards(): Promise<any[]> {
+  async loadKanbanCards(options?: {
+    includeDeleted?: boolean;
+  }): Promise<any[]> {
+    const owner = getRequestPrincipalKey();
     return this.withDb(async () => {
       const rows = await new Promise<any[]>((resolve, reject) => {
+        const where = ['owner_key = ?'];
+        const params: unknown[] = [owner];
+        if (options?.includeDeleted !== true) {
+          where.push('deleted_at IS NULL');
+        }
         this.db!.all(
-          'SELECT * FROM kanban_cards ORDER BY sort_order ASC, created_at DESC',
+          `SELECT * FROM kanban_cards WHERE ${where.join(' AND ')} ORDER BY sort_order ASC, created_at DESC`,
+          params,
           (err: Error | null, rows: any[]) => {
             if (err) reject(err);
             else resolve(rows || []);
@@ -1106,14 +1179,28 @@ export class SqliteTaskStore implements ITaskStore {
         title: r.title,
         description: r.description,
         columnId: r.column_id,
-        assignee: r.assignee,
+        assignee: r.assignee ?? undefined,
         priority: r.priority,
-        tags: r.tags ? JSON.parse(r.tags) : [],
+        tags: parseJsonStringArrayField(r.tags),
         sortOrder: r.sort_order,
         createdAt: r.created_at,
         updatedAt: r.updated_at,
+        blockedBy: parseJsonStringArrayField(r.blocked_by),
+        revision: typeof r.revision === 'number' ? r.revision : 1,
+        ...(r.owner_agent_id ? { ownerAgentId: r.owner_agent_id } : {}),
+        ...(r.owner_name ? { ownerName: r.owner_name } : {}),
+        writeScopes: parseJsonStringArrayField(r.write_scopes),
+        ...(r.team_id ? { teamId: r.team_id } : {}),
+        ...(typeof r.deleted_at === 'number' && r.deleted_at > 0
+          ? { deletedAt: r.deleted_at }
+          : {}),
       }));
     });
+  }
+
+  async getKanbanCard(cardId: string): Promise<any | null> {
+    const cards = await this.loadKanbanCards({ includeDeleted: true });
+    return cards.find((card) => card.id === cardId) ?? null;
   }
 
   async saveKanbanCard(card: {
@@ -1121,17 +1208,28 @@ export class SqliteTaskStore implements ITaskStore {
     title: string;
     description?: string;
     columnId?: string;
-    assignee?: string;
+    assignee?: string | null;
     priority?: string;
     tags?: string[];
     sortOrder?: number;
+    blockedBy?: string[];
+    revision?: number;
+    ownerAgentId?: string | null;
+    ownerName?: string | null;
+    writeScopes?: string[];
+    teamId?: string | null;
+    deletedAt?: number | null;
   }): Promise<void> {
+    const owner = getRequestPrincipalKey();
     return this.withDb(async () => {
       const now = Date.now();
       await new Promise<void>((resolve, reject) => {
         this.db!.run(
-          `INSERT INTO kanban_cards (id, title, description, column_id, assignee, priority, tags, sort_order, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO kanban_cards
+             (id, owner_key, title, description, column_id, assignee, priority, tags,
+              blocked_by, revision, owner_agent_id, owner_name, write_scopes, team_id,
+              deleted_at, sort_order, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, 1), ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(id) DO UPDATE SET
              title = excluded.title,
              description = excluded.description,
@@ -1140,15 +1238,37 @@ export class SqliteTaskStore implements ITaskStore {
              priority = excluded.priority,
              tags = excluded.tags,
              sort_order = excluded.sort_order,
+             blocked_by = COALESCE(excluded.blocked_by, kanban_cards.blocked_by),
+             revision = CASE
+               WHEN excluded.revision > kanban_cards.revision THEN excluded.revision
+               ELSE kanban_cards.revision + 1
+             END,
+             owner_agent_id = COALESCE(excluded.owner_agent_id, kanban_cards.owner_agent_id),
+             owner_name = COALESCE(excluded.owner_name, kanban_cards.owner_name),
+             write_scopes = COALESCE(excluded.write_scopes, kanban_cards.write_scopes),
+             team_id = COALESCE(excluded.team_id, kanban_cards.team_id),
+             deleted_at = COALESCE(excluded.deleted_at, kanban_cards.deleted_at),
              updated_at = excluded.updated_at`,
           [
             card.id,
+            owner,
             card.title,
             card.description || '',
             card.columnId || 'todo',
             card.assignee || null,
             card.priority || 'medium',
             JSON.stringify(card.tags || []),
+            card.blockedBy !== undefined
+              ? JSON.stringify(card.blockedBy)
+              : null,
+            card.revision ?? null,
+            card.ownerAgentId ?? null,
+            card.ownerName ?? null,
+            card.writeScopes !== undefined
+              ? JSON.stringify(card.writeScopes)
+              : null,
+            card.teamId ?? null,
+            card.deletedAt ?? null,
             card.sortOrder ?? 0,
             now,
             now,
@@ -1162,13 +1282,79 @@ export class SqliteTaskStore implements ITaskStore {
     });
   }
 
+  /** 按期望 revision 原子更新（CAS）：返回是否命中 */
+  async updateKanbanCardIfRevision(
+    card: {
+      id: string;
+      title: string;
+      description?: string;
+      columnId?: string;
+      assignee?: string | null;
+      priority?: string;
+      tags?: string[];
+      sortOrder?: number;
+      blockedBy?: string[];
+      revision?: number;
+      ownerAgentId?: string | null;
+      ownerName?: string | null;
+      writeScopes?: string[];
+      teamId?: string | null;
+      deletedAt?: number | null;
+    },
+    expectedRevision: number
+  ): Promise<boolean> {
+    const owner = getRequestPrincipalKey();
+    return this.withDb(async () => {
+      const changes = await new Promise<number>((resolve, reject) => {
+        this.db!.run(
+          `UPDATE kanban_cards SET
+             title = ?, description = ?, column_id = ?, assignee = ?, priority = ?,
+             tags = ?, sort_order = ?, blocked_by = ?, revision = revision + 1,
+             owner_agent_id = ?, owner_name = ?, write_scopes = ?, team_id = ?,
+             updated_at = ?
+           WHERE id = ? AND owner_key = ? AND revision = ? AND deleted_at IS NULL`,
+          [
+            card.title,
+            card.description || '',
+            card.columnId || 'todo',
+            card.assignee ?? null,
+            card.priority || 'medium',
+            JSON.stringify(card.tags || []),
+            card.sortOrder ?? 0,
+            JSON.stringify(card.blockedBy || []),
+            card.ownerAgentId ?? null,
+            card.ownerName ?? null,
+            JSON.stringify(card.writeScopes || []),
+            card.teamId ?? null,
+            Date.now(),
+            card.id,
+            owner,
+            expectedRevision,
+          ],
+          function (this: { changes?: number }, err: Error | null) {
+            if (err) reject(err);
+            else resolve(this?.changes ?? 0);
+          }
+        );
+      });
+      return changes > 0;
+    });
+  }
+
   async deleteKanbanCard(id: string): Promise<void> {
+    const owner = getRequestPrincipalKey();
     return this.withDb(async () => {
       await new Promise<void>((resolve, reject) => {
-        this.db!.run('DELETE FROM kanban_cards WHERE id = ?', [id], (err) => {
-          if (err) reject(err);
-          else resolve();
-        });
+        this.db!.run(
+          `UPDATE kanban_cards
+              SET deleted_at = ?, updated_at = ?, revision = revision + 1
+            WHERE id = ? AND owner_key = ? AND deleted_at IS NULL`,
+          [Date.now(), Date.now(), id, owner],
+          (err) => {
+            if (err) reject(err);
+            else resolve();
+          }
+        );
       });
     });
   }
@@ -1178,11 +1364,14 @@ export class SqliteTaskStore implements ITaskStore {
     columnId: string,
     sortOrder: number
   ): Promise<void> {
+    const owner = getRequestPrincipalKey();
     return this.withDb(async () => {
       await new Promise<void>((resolve, reject) => {
         this.db!.run(
-          'UPDATE kanban_cards SET column_id = ?, sort_order = ?, updated_at = ? WHERE id = ?',
-          [columnId, sortOrder, Date.now(), cardId],
+          `UPDATE kanban_cards
+              SET column_id = ?, sort_order = ?, updated_at = ?, revision = revision + 1
+            WHERE id = ? AND owner_key = ? AND deleted_at IS NULL`,
+          [columnId, sortOrder, Date.now(), cardId, owner],
           (err) => {
             if (err) reject(err);
             else resolve();
@@ -1190,6 +1379,19 @@ export class SqliteTaskStore implements ITaskStore {
         );
       });
     });
+  }
+}
+
+function parseJsonStringArrayField(value: unknown): string[] {
+  if (typeof value !== 'string' || value.length === 0) return [];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === 'string')
+      : [];
+  } catch {
+    // @ignore-catch — 非法 JSON 视为空数组（不因历史脏数据阻断任务板读取）
+    return [];
   }
 }
 

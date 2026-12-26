@@ -3,6 +3,7 @@
  *
  * 含折叠面板（表达式 / 下次执行 / 上次执行）；行内动作全部经 props 回调。
  */
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { CronTask } from "../../../types";
 import { currentLocale } from "../../../utils/format";
@@ -54,9 +55,22 @@ export default function CronTaskRow({
     error: t("cron.error"),
     idle: t("cron.idle"),
   };
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    if (task.lastRun === undefined) return;
+    const remaining = cooldownMs - (Date.now() - task.lastRun);
+    if (remaining <= 0) return;
+    setNowMs(Date.now());
+    const timer = setInterval(() => {
+      const current = Date.now();
+      setNowMs(current);
+      if (current - task.lastRun! >= cooldownMs) clearInterval(timer);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [task.lastRun, cooldownMs]);
   const cooldownRemaining =
     task.lastRun !== undefined
-      ? Math.max(0, cooldownMs - (Date.now() - task.lastRun))
+      ? Math.max(0, cooldownMs - (nowMs - task.lastRun))
       : 0;
   const runDisabled = saving || cooldownRemaining > 0;
   const { config } = useConfigStore();

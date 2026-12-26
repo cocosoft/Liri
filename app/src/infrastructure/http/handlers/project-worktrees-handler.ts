@@ -73,7 +73,7 @@ export async function handleRemoveProjectWorktree(
 ): Promise<void> {
   try {
     const raw = await readBody(req);
-    let body: { path?: unknown };
+    let body: { path?: unknown; snapshot?: unknown };
     try {
       body = JSON.parse(raw || '{}') as typeof body;
     } catch {
@@ -83,6 +83,10 @@ export async function handleRemoveProjectWorktree(
     }
     if (typeof body.path !== 'string' || body.path.length === 0) {
       json(res, 400, { error: '缺少工作树 path' });
+      return;
+    }
+    if (body.snapshot !== undefined && typeof body.snapshot !== 'boolean') {
+      json(res, 400, { error: 'snapshot 必须是布尔值' });
       return;
     }
     const port = await getCoreAPI().getWorkspaceOpsPort();
@@ -97,7 +101,9 @@ export async function handleRemoveProjectWorktree(
       json(res, 400, { error: '项目缺少 sandboxPath' });
       return;
     }
-    const result = await port.projectWorktreeRemove(sandboxPath, body.path);
+    const result = await port.projectWorktreeRemove(sandboxPath, body.path, {
+      snapshot: body.snapshot === true,
+    });
     if (!result.ok) {
       json(res, 409, {
         error: result.error ?? result.message,

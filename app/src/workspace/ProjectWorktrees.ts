@@ -106,6 +106,8 @@ export interface ProjectWorktreeHandoffResult {
   error?: string;
   /** 冲突/失败时返回的补丁 diff（供 UI 展示） */
   diff?: string;
+  /** 快照清理时生成的分支提交 */
+  snapshot?: string;
 }
 
 /**
@@ -135,7 +137,8 @@ export async function handoffProjectWorktree(
  */
 export async function removeProjectWorktree(
   repoPath: string,
-  worktreePath: string
+  worktreePath: string,
+  options?: { snapshot?: boolean }
 ): Promise<ProjectWorktreeHandoffResult> {
   try {
     const { loadWorktreeEnvironment } = await import('@modules/workspaces');
@@ -155,12 +158,47 @@ export async function removeProjectWorktree(
     };
   }
   const slug = basename(worktreePath);
+  let snapshotCommit: string | undefined;
+  if (options?.snapshot) {
+    try {
+      const status = await runGit([
+        '-C',
+        worktreePath,
+        'status',
+        '--porcelain',
+      ]);
+      if (status.trim().length > 0) {
+        await runGit(['-C', worktreePath, 'add', '-A']);
+        await runGit([
+          '-C',
+          worktreePath,
+          'commit',
+          '-m',
+          `snapshot: worktree ${slug} before cleanup`,
+        ]);
+        snapshotCommit = (
+          await runGit(['-C', worktreePath, 'rev-parse', 'HEAD'])
+        ).trim();
+      }
+    } catch (error) {
+      return {
+        ok: false,
+        message: `创建快照失败，已保留工作树：${
+          error instanceof Error ? error.message : String(error)
+        }`,
+        error: 'snapshot_failed',
+      };
+    }
+  }
   const { exitWorktree } = await import('@modules/workspaces');
   const result = await exitWorktree(slug, false, repoPath);
   const ok = result.success === true;
   return {
     ok,
-    message: result.message ?? (ok ? '工作树已清理' : '清理失败'),
+    message: snapshotCommit
+      ? `已创建快照 ${snapshotCommit.slice(0, 8)} 并清理工作树`
+      : (result.message ?? (ok ? '工作树已清理' : '清理失败')),
+    ...(snapshotCommit ? { snapshot: snapshotCommit } : {}),
     ...(result.error ? { error: result.error } : {}),
   };
 }

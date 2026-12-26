@@ -223,16 +223,21 @@ export async function handoffProjectWorktree(
 export async function removeProjectWorktree(
   projectId: string,
   worktreePath: string,
-): Promise<{ ok: boolean; message: string }> {
+  options?: { snapshot?: boolean },
+): Promise<{ ok: boolean; message: string; snapshot?: string }> {
   const res = await fetch(ENDPOINTS.project.worktrees(projectId) + "/remove", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ path: worktreePath }),
+    body: JSON.stringify({
+      path: worktreePath,
+      ...(options?.snapshot ? { snapshot: true } : {}),
+    }),
   });
   const data = (await res.json().catch(() => null)) as {
     ok?: boolean;
     message?: string;
     error?: unknown;
+    snapshot?: unknown;
   } | null;
   if (!res.ok) {
     throw new Error(
@@ -244,6 +249,9 @@ export async function removeProjectWorktree(
   return {
     ok: data?.ok === true,
     message: data?.message ?? "工作树已清理",
+    ...(typeof data?.snapshot === "string"
+      ? { snapshot: data.snapshot }
+      : {}),
   };
 }
 

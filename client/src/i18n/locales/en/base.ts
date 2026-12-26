@@ -1569,6 +1569,15 @@ const enBase = {
     workflowRerunTemplateMissing: "Matching template not found; cannot rerun",
     workflowRunDetails: "View details",
     workflowRunCompleted: "Completed steps",
+    workflowFilterWorkflow: "Filter by workflow",
+    workflowFilterStatus: "Filter by status",
+    workflowFilterAll: "All",
+    workflowRunsTotal: "{{total}} total",
+    workflowRunSteps: "Step details",
+    workflowRunAttempts: "Attempts",
+    workflowRootCause: "Root cause candidates",
+    workflowRunsPrev: "Previous",
+    workflowRunsNext: "Next",
     // TaskBoardPage (Phase 2 Task 2-1 · WF-BMK-6)
     taskBoardTitle: "Team Task Board",
     taskBoardSubtitle:

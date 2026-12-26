@@ -35,6 +35,7 @@ import path from 'path';
 import {
   getRuntimeHealthSnapshot,
   probeHealthWithBackoff,
+  readRuntimeHealthReport,
   startRuntimeHealthProbe,
   stopRuntimeHealthProbe,
 } from '@openliri/infra/runtimeHost/RuntimeHealthProbe';
@@ -93,10 +94,60 @@ describe('RuntimeHealthProbe — 运行时心跳', () => {
     ) as Record<string, unknown>;
     expect(snapshot.pid).toBe(process.pid);
     expect(snapshot.startedAt).toBeTruthy();
-    expect(typeof snapshot.uptimeMs).toBe('number');
     expect(Number(snapshot.rssMb)).toBeGreaterThan(0);
     expect(Number(snapshot.heapUsedMb)).toBeGreaterThan(0);
     expect(typeof snapshot.eventLoopLagMs).toBe('number');
+    expect(snapshot.schemaVersion).toBe(2);
+    expect(typeof snapshot.staleAfterMs).toBe('number');
+    expect(Number(snapshot.staleAfterMs)).toBeGreaterThanOrEqual(60_000);
+    expect(typeof snapshot.sampledAtMs).toBe('number');
+    const report = readRuntimeHealthReport(tmpDir);
+    expect(report.stale).toBe(false);
+    expect(report.error).toBeUndefined();
+    expect(report.snapshot?.pid).toBe(process.pid);
+    expect(report.ageMs).toBeGreaterThanOrEqual(0);
+  });
+
+  test('读取端强制新鲜度：46 天前快照/旧格式/损坏均标记 stale=true', async () => {
+    expect(readRuntimeHealthReport(tmpDir).error).toBe('missing');
+
+    const oldAt = new Date(Date.now() - 46 * 24 * 60 * 60 * 1000);
+    fs.writeFileSync(
+      healthFile(),
+      JSON.stringify({
+        schemaVersion: 2,
+        at: oldAt.toISOString(),
+        sampledAtMs: oldAt.getTime(),
+        staleAfterMs: 60_000,
+        pid: 1,
+        rssMb: 430,
+      })
+    );
+    const oldReport = readRuntimeHealthReport(tmpDir);
+    expect(oldReport.stale).toBe(true);
+    expect(oldReport.snapshot?.rssMb).toBe(430);
+    expect(oldReport.ageMs).toBeGreaterThan(45 * 24 * 60 * 60 * 1000);
+
+    // 旧格式（缺 schemaVersion/staleAfterMs）即使时间很新也按 stale 处理
+    fs.writeFileSync(
+      healthFile(),
+      JSON.stringify({ at: new Date().toISOString(), pid: 2, rssMb: 1 })
+    );
+    expect(readRuntimeHealthReport(tmpDir).stale).toBe(true);
+
+    fs.writeFileSync(healthFile(), '{bad json');
+    const invalid = readRuntimeHealthReport(tmpDir);
+    expect(invalid.stale).toBe(true);
+    expect(invalid.snapshot).toBeNull();
+    expect(invalid.error).toBe('invalid');
+
+    // 启动探针后恢复新鲜
+    startRuntimeHealthProbe({ intervalMs: 50, dataDir: tmpDir });
+    await waitFor(() => {
+      const r = readRuntimeHealthReport(tmpDir);
+      return r.snapshot?.pid === process.pid && !r.stale;
+    });
+    expect(readRuntimeHealthReport(tmpDir).stale).toBe(false);
   });
 
   test('重复启动幂等：不重置 startedAt', () => {

@@ -161,6 +161,8 @@ export function createWorkflowTemplateTool(
       'List or run the user-defined workflow templates stored in the workspace. ' +
       'Use action="list" to see the available templates and the tool each step calls, then ' +
       'action="run" with the template id plus its params. ' +
+      'Template steps may carry their own params; values of the form ' +
+      '{"$ref":"steps.<id>.output[.path]"} are resolved from earlier step outputs. ' +
       'Policy: templates may only call non-destructive tools; a template violating this is ' +
       'rejected before any step runs. Templates whose steps lack an explicit tool are not runnable.',
     params: [
@@ -181,7 +183,8 @@ export function createWorkflowTemplateTool(
       {
         name: 'params',
         type: 'object',
-        description: '传给各步骤工具的运行时参数（与步骤参数合并，运行时优先）',
+        description:
+          '传给各步骤工具的运行时参数（与步骤参数合并，运行时优先）；可用 {"$ref":"steps.<id>.output[.path]"} 引用已完成步骤的输出',
         required: false,
       },
     ],

@@ -68,6 +68,29 @@ describe('templateToDefinition：装配', () => {
     ]);
   });
 
+  it('步骤 params 原样透传（浅拷贝，不共享引用）；无 params 时不写空对象', () => {
+    const stepParams = { query: 'x', nested: { k: 1 } };
+    const withParams = templateToDefinition(
+      makeTemplate({
+        steps: [
+          {
+            id: 'a',
+            name: 'A',
+            description: 'A',
+            type: 'auto',
+            tool: 'x:y',
+            params: stepParams,
+          },
+        ],
+      })
+    );
+    expect(withParams!.steps[0].params).toEqual(stepParams);
+    expect(withParams!.steps[0].params).not.toBe(stepParams);
+
+    const withoutParams = templateToDefinition(makeTemplate());
+    expect('params' in withoutParams!.steps[0]).toBe(false);
+  });
+
   it('步骤 description 缺省 ⇒ 回退 name（seam 的 description 必填）', () => {
     const definition = templateToDefinition(
       makeTemplate({

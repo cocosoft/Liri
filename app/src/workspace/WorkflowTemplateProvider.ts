@@ -50,7 +50,11 @@ import type {
 import type { ToolSideEffect } from '@modules/tools';
 
 import type { WorkflowTemplate } from './types';
-import { templateToDefinition } from './workflowTemplateAssembly';
+import {
+  TEMPLATE_WORKFLOW_PREFIX,
+  templateToDefinition,
+} from './workflowTemplateAssembly';
+import { resolveTemplateStepParams } from './workflowTemplateDataflow';
 
 const logger = getLogger('workspace:workflowTemplateProvider');
 
@@ -91,7 +95,14 @@ export class WorkflowTemplateProvider implements WorkflowProvider {
     /**
      * ③ 权限策略的事实源（**必填**：无隐式默认 ⇒ 策略不会因漏注入而静默失效）。
      */
-    private readonly resolveSideEffect: ToolSideEffectResolver
+    private readonly resolveSideEffect: ToolSideEffectResolver,
+    /**
+     * 模板发起执行后的用量计数回调（2026-12-26 Task 0-2；生产 = store `incrementUsage`）。
+     * 可选：测试/嵌入可省略；生产注册点必须传（见 `registerWorkflowTemplateProvider`）。
+     */
+    private readonly recordTemplateRun?: (
+      templateId: string
+    ) => Promise<void> | void
   ) {}
 
   /**
@@ -127,7 +138,9 @@ export class WorkflowTemplateProvider implements WorkflowProvider {
    *
    * 语义（对齐既有 doc Provider）：
    * - **执行前**先过 ③ 权限预检（越界 ⇒ `error` 且 `completedSteps` 为空，**不做任何步骤**）；
-   * - 每步 = 一次 `execTool(step.tool, {...step.params, ...params})`（**运行时参数覆盖步骤参数**）；
+   * - 每步参数 = `{ ...step.params, ...params }`（**运行时参数覆盖步骤参数**），随后解析其中
+   *   的 `$ref`（引用已完成步骤输出；解析失败＝该步失败，不静默降级）；
+   * - 每步返回值按 `step.id` 收集到 `value.outputs`，供后续步骤 `$ref` 引用；
    * - 首个失败步骤即终止，`completedSteps` 只含**此前成功**的步骤；
    * - **步骤边界**检查 `signal` ⇒ 中止时返回 `cancelled`（seam 契约）；
    * - 步骤起止经 `stepReporter` 上报（未实现上报时由 seam 账本兜底合成）。
@@ -152,7 +165,25 @@ export class WorkflowTemplateProvider implements WorkflowProvider {
       };
     }
 
+    // 单点用量计数：权限预检通过后、执行前计一次（tool 与 HTTP 入口同经本 Provider）
+    if (
+      this.recordTemplateRun &&
+      definition.name.startsWith(TEMPLATE_WORKFLOW_PREFIX)
+    ) {
+      const templateId = definition.name.slice(TEMPLATE_WORKFLOW_PREFIX.length);
+      try {
+        await this.recordTemplateRun(templateId);
+      } catch (error) {
+        logger.warn('工作流模板用量计数失败（已忽略）', {
+          workflow: definition.name,
+          templateId,
+          error: String(error),
+        });
+      }
+    }
+
     const completedSteps: string[] = [];
+    const outputs: Record<string, unknown> = {};
     /** 步骤边界取消判定（seam 契约：Provider 在步骤边界返回 cancelled） */
     const cancelledResult = (): WorkflowRunResult | undefined =>
       signal?.aborted
@@ -174,8 +205,33 @@ export class WorkflowTemplateProvider implements WorkflowProvider {
         startedAt: Date.now(),
       });
 
+      let resolvedParams: Record<string, unknown>;
       try {
-        await this.execTool(step.tool, { ...(step.params ?? {}), ...params });
+        const merged = { ...(step.params ?? {}), ...params };
+        resolvedParams = resolveTemplateStepParams(merged, outputs);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        stepReporter?.onStepEnd?.({
+          stepId: step.id,
+          outcome: 'failed',
+          error: message,
+        });
+        logger.warn('模板工作流步骤参数解析失败', {
+          workflow: definition.name,
+          stepId: step.id,
+          tool: step.tool,
+          error: message,
+        });
+        return {
+          stopReason: 'error',
+          completedSteps: [...completedSteps],
+          error: `步骤 ${step.id}(${step.tool}) 参数解析失败: ${message}`,
+        };
+      }
+
+      try {
+        const output = await this.execTool(step.tool, resolvedParams);
+        outputs[step.id] = output;
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         stepReporter?.onStepEnd?.({
@@ -204,7 +260,7 @@ export class WorkflowTemplateProvider implements WorkflowProvider {
     return {
       stopReason: 'completed',
       completedSteps,
-      value: { steps: completedSteps },
+      value: { steps: completedSteps, outputs },
     };
   }
 }
@@ -246,7 +302,11 @@ export async function registerWorkflowTemplateProvider(
     () => getWorkflowTemplateStore().listSync(),
     (tool, params) => globalToolManager.executeTool(tool, params, {}),
     // ③ 权限策略事实源（编译期强制的唯一声明表）；未声明工具 ⇒ undefined ⇒ 拒绝
-    (tool) => resolveToolEffect(tool)?.sideEffect
+    (tool) => resolveToolEffect(tool)?.sideEffect,
+    // 用量计数（单点）：按执行时的请求身份更新对应用户模板的 usage_count
+    async (templateId) => {
+      await getWorkflowTemplateStore().incrementUsage(templateId);
+    }
   );
   const definitions = provider.listWorkflows();
   engine.registerProvider(provider);

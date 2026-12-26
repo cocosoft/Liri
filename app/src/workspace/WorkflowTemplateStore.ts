@@ -318,6 +318,95 @@ export class WorkflowTemplateStore {
     return template;
   }
 
+  /**
+   * 条件更新（乐观并发，2026-12-26 Task 0-2）：仅当库中 `updated_at === expectedUpdatedAt`
+   * 时写入；失配（并发编辑）返回 `false` 且不改库/快照。`usage_count` 不由此更新覆盖。
+   */
+  async updateIfUnchanged(
+    template: WorkflowTemplate,
+    expectedUpdatedAt: string
+  ): Promise<boolean> {
+    await this.init();
+    const owner = this.owner();
+    const changes = await new Promise<number>((resolve, reject) => {
+      this.db!.run(
+        `UPDATE ${WORKFLOW_TEMPLATES_TABLE}
+            SET name = ?, description = ?, category = ?, steps = ?, author = ?,
+                is_public = ?, updated_at = ?, tags = ?
+          WHERE id = ? AND owner_key = ? AND updated_at = ?`,
+        [
+          template.name,
+          template.description ?? '',
+          template.category ?? 'custom',
+          JSON.stringify(template.steps ?? []),
+          template.author ?? 'user',
+          template.isPublic ? 1 : 0,
+          template.updatedAt,
+          JSON.stringify(template.tags ?? []),
+          template.id,
+          owner,
+          expectedUpdatedAt,
+        ],
+        function (this: { changes?: number }, err: Error | null) {
+          if (err) {
+            reject(err);
+            return;
+          }
+          resolve(this?.changes ?? 0);
+        }
+      );
+    });
+    if (changes <= 0) return false;
+
+    const bucket = this.snapshotByOwner.get(owner) ?? [];
+    const previous = bucket.find((item) => item.id === template.id);
+    const next: WorkflowTemplate = {
+      ...template,
+      usageCount: previous?.usageCount ?? template.usageCount,
+    };
+    this.snapshotByOwner.set(owner, [
+      next,
+      ...bucket.filter((item) => item.id !== template.id),
+    ]);
+    return true;
+  }
+
+  /**
+   * 模板使用计数 +1（单点：模板经 seam 发起执行时由 Provider 回调调用）。
+   * @returns 命中（当前用户的该模板存在）⇒ true；否则 false
+   */
+  async incrementUsage(id: string): Promise<boolean> {
+    await this.init();
+    const owner = this.owner();
+    const changes = await new Promise<number>((resolve, reject) => {
+      this.db!.run(
+        `UPDATE ${WORKFLOW_TEMPLATES_TABLE}
+            SET usage_count = usage_count + 1
+          WHERE id = ? AND owner_key = ?`,
+        [id, owner],
+        function (this: { changes?: number }, err: Error | null) {
+          if (err) {
+            reject(err);
+            return;
+          }
+          resolve(this?.changes ?? 0);
+        }
+      );
+    });
+    if (changes <= 0) return false;
+
+    const bucket = this.snapshotByOwner.get(owner);
+    if (bucket) {
+      this.snapshotByOwner.set(
+        owner,
+        bucket.map((item) =>
+          item.id === id ? { ...item, usageCount: item.usageCount + 1 } : item
+        )
+      );
+    }
+    return true;
+  }
+
   /** 删除；返回**是否确有删除**（供 handler 的 404 判定，替代原 `has()` + `delete()` 两次访问） */
   async remove(id: string): Promise<boolean> {
     await this.init();

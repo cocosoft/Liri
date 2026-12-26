@@ -561,6 +561,13 @@ export interface WorkflowStep {
    * 均无法可靠派生工具名）。4 个内建模板不含 `tool` ⇒ 行为与现状一致。
    */
   tool?: string;
+  /**
+   * 本步骤专属参数（2026-12-26，Phase 0 Task 0-2）。
+   *
+   * 与运行时 params 合并（运行时同键优先）；值内的 `{"$ref":"steps.<id>.output[.path]"}`
+   * 会在执行前按已完成步骤输出解析（见 `workflowTemplateDataflow.ts`），解析失败即 fail-loud。
+   */
+  params?: Record<string, unknown>;
 }
 
 /** 工作流模板 */

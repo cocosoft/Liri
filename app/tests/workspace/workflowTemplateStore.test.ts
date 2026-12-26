@@ -182,3 +182,52 @@ describe('WorkflowTemplateStore：同步快照（P1-19 ② seam 桥接）', () =
     store.close();
   });
 });
+
+describe('WorkflowTemplateStore：乐观并发与用量计数（2026-12-26）', () => {
+  test('updateIfUnchanged：期望值匹配才更新；失配返回 false 且不改库', async () => {
+    const store = new WorkflowTemplateStore(makeDbPath());
+    await store.init();
+    const original = sampleTemplate('user_cas');
+    await store.upsert(original);
+
+    const changed = {
+      ...original,
+      name: '改名后',
+      updatedAt: '2026-01-03T00:00:00.000Z',
+    };
+    expect(await store.updateIfUnchanged(changed, original.updatedAt)).toBe(
+      true
+    );
+    expect((await store.get('user_cas'))?.name).toBe('改名后');
+
+    const stale = {
+      ...original,
+      name: '旧版本覆盖',
+      updatedAt: '2026-01-04T00:00:00.000Z',
+    };
+    expect(await store.updateIfUnchanged(stale, original.updatedAt)).toBe(
+      false
+    );
+    expect((await store.get('user_cas'))?.name).toBe('改名后');
+
+    // 快照同步；update 不覆盖 usage_count
+    const snap = store.listSync().find((t) => t.id === 'user_cas');
+    expect(snap).toMatchObject({ name: '改名后', usageCount: 7 });
+    store.close();
+  });
+
+  test('incrementUsage：DB 与快照 +1；未知 id 返回 false', async () => {
+    const store = new WorkflowTemplateStore(makeDbPath());
+    await store.init();
+    await store.upsert(sampleTemplate('user_use'));
+
+    expect(await store.incrementUsage('user_use')).toBe(true);
+    expect((await store.get('user_use'))?.usageCount).toBe(8);
+    expect(store.listSync().find((t) => t.id === 'user_use')?.usageCount).toBe(
+      8
+    );
+    expect(await store.incrementUsage('no-such-id')).toBe(false);
+
+    store.close();
+  });
+});

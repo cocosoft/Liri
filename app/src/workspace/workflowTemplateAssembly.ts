@@ -70,6 +70,7 @@ export function templateToDefinition(
       // 描述缺省时回退步骤名（seam 的 `description` 必填，用于日志/进度展示）
       description: step.description || step.name,
       tool: step.tool,
+      ...(step.params !== undefined ? { params: { ...step.params } } : {}),
       ...(step.dependsOn && step.dependsOn.length > 0
         ? { dependsOn: [...step.dependsOn] }
         : {}),

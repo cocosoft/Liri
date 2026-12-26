@@ -70,11 +70,20 @@ describe("TaskBoardPage", () => {
     render(<TaskBoardPage />);
     await waitFor(() => expect(bodyText()).toContain("实现任务板"));
 
-    const inputs = document.querySelectorAll("input");
-    fireEvent.change(inputs[0]!, { target: { value: "新任务" } });
-    fireEvent.change(inputs[2]!, { target: { value: "beta" } });
-    fireEvent.change(inputs[3]!, { target: { value: "kb_1, kb_2" } });
-    fireEvent.change(inputs[4]!, { target: { value: "src/a, src/b" } });
+    fireEvent.change(document.querySelector('input[aria-label="标题"]')!, {
+      target: { value: "新任务" },
+    });
+    fireEvent.change(document.querySelector('input[aria-label="团队 ID"]')!, {
+      target: { value: "beta" },
+    });
+    fireEvent.change(
+      document.querySelector('input[aria-label="依赖任务 ID（逗号分隔）"]')!,
+      { target: { value: "kb_1, kb_2" } },
+    );
+    fireEvent.change(
+      document.querySelector('input[aria-label="写范围（逗号分隔）"]')!,
+      { target: { value: "src/a, src/b" } },
+    );
 
     const createBtn = [...document.querySelectorAll("button")].find(
       (b) => b.textContent?.trim() === "创建任务",
@@ -92,6 +101,56 @@ describe("TaskBoardPage", () => {
         }),
       ),
     );
+  });
+
+  it("支持团队/状态/认领者/仅就绪筛选并可清除", async () => {
+    const second = {
+      ...card,
+      id: "kb_2",
+      title: "第二任务",
+      teamId: "beta",
+      status: "completed" as const,
+      columnId: "done",
+      ready: false,
+      ownerName: "worker@beta",
+    };
+    serviceMock.list.mockResolvedValue([card, second]);
+    render(<TaskBoardPage />);
+    await waitFor(() => expect(bodyText()).toContain("第二任务"));
+
+    fireEvent.change(
+      document.querySelector('input[aria-label="按团队筛选"]')!,
+      { target: { value: "alpha" } },
+    );
+    await waitFor(() => expect(bodyText()).not.toContain("第二任务"));
+    expect(bodyText()).toContain("实现任务板");
+
+    fireEvent.click(
+      [...document.querySelectorAll("button")].find(
+        (b) => b.textContent?.trim() === "清除筛选",
+      )!,
+    );
+    await waitFor(() => expect(bodyText()).toContain("第二任务"));
+
+    fireEvent.change(
+      document.querySelector('select[aria-label="按状态筛选"]')!,
+      { target: { value: "completed" } },
+    );
+    await waitFor(() => expect(bodyText()).not.toContain("实现任务板"));
+    expect(bodyText()).toContain("第二任务");
+
+    fireEvent.click(
+      [...document.querySelectorAll("button")].find(
+        (b) => b.textContent?.trim() === "清除筛选",
+      )!,
+    );
+    fireEvent.click(
+      [...document.querySelectorAll("label")]
+        .find((label) => label.textContent?.includes("仅看就绪"))!
+        .querySelector("input")!,
+    );
+    await waitFor(() => expect(bodyText()).not.toContain("第二任务"));
+    expect(bodyText()).toContain("实现任务板");
   });
 
   it("CAS 冲突显示本地化提示", async () => {

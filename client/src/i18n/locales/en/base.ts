@@ -507,6 +507,16 @@ const enBase = {
     switchSessionFailed: "Failed to switch session: {{message}}",
     renameSessionFailed: "Failed to rename session: {{message}}",
     flushPendingSavesTimeout: "flushPendingSaves timed out",
+    createSideChatFailed: "Failed to create side chat session",
+    readSessionTelemetryFailed: "Failed to read session telemetry",
+    discoverExternalSessionsFailed:
+      "Failed to scan external session candidates",
+    importExternalSessionFailed: "Failed to import external session",
+    listRecoveryCandidatesFailed: "Failed to load recovery candidates",
+    setRecoveryDecisionFailed: "Failed to set recovery decision",
+    searchSessionOccurrencesFailed: "Failed to search session occurrences",
+    revertSessionTurnFailed: "Failed to revert session turn",
+    updateSectionFailed: "Failed to update session section",
     newSession: "New Session",
     newSessionTitle: "New Session {{n}}",
     temporaryToggle: "Temporary chat",
@@ -582,7 +592,8 @@ const enBase = {
     modeResearch: "Research Mode",
     modeAutoDesc: "Auto-selects model tier and toolset for most conversations",
     modeQuickDesc: "Uses a lower-cost model (global setting) for simple Q&A",
-    modeDeepDesc: "Stronger reasoning and longer thinking budget for complex analysis",
+    modeDeepDesc:
+      "Stronger reasoning and longer thinking budget for complex analysis",
     modeCodeDesc: "Tuned for coding tasks with more tool turns",
     modeCreativeDesc:
       "Creative writing; excludes terminal/code-execution tools",
@@ -703,11 +714,27 @@ const enBase = {
     batchPinDone: "Pinned {{count}} session(s)",
     batchPinFailed: "{{count}} session(s) failed to pin",
     batchExportDone: "Exported metadata for {{count}} session(s)",
+    batchSectionPlaceholder: "Section (leave empty to clear)",
+    batchSectionApply: "Apply section",
+    batchSectionDone: 'Set section "{{section}}" on {{count}} session(s)',
+    batchSectionCleared: "Cleared section on {{count}} session(s)",
+    batchSectionFailed: "Failed to set section on {{count}} session(s)",
+    copySessionReference: "Copy session reference",
+    exportTranscriptRedactedMarkdown: "Export redacted transcript (Markdown)",
+    sessionReferences: "Session references",
+    sessionReferenceMissing: "Referenced session not found: {{id}}",
+    sessionReferenceArchived: "Referenced session archived: {{id}}",
+    sessionReferenceOpen: "Open session: {{label}}",
+    sessionReferenceMissingBadge: " (not found)",
+    sessionReferenceArchivedBadge: " (archived)",
+    sessionReferenceRemoveAria: "Remove session reference {{label}}",
+    sessionReferenceRemoveTitle: "Remove this reference",
     /** 2026-12-07 (P2-2): drag to resize */
     resizeSidebar: "Drag to resize sidebar",
     /** 2026-12-07: grouping view switch */
     groupByTime: "By time",
     groupByProject: "By project",
+    groupBySection: "By section",
     /** 2026-12-07: search result count */
     searchResultCount: "{{count}} results",
     /** 2026-12-07 (P2-4): session list pagination */
@@ -1183,7 +1210,8 @@ const enBase = {
     openInExplorer: "Open in system file explorer",
     // DeliverableCard (stage 3: deliverable card)
     deliverableOversized: "Oversized file",
-    deliverableOversizedDetail: "File too large; only metadata recorded (content/diff skipped)",
+    deliverableOversizedDetail:
+      "File too large; only metadata recorded (content/diff skipped)",
     // FileAttachmentBar
     fileTooLargeSkipped: 'File "{{name}}" exceeds the {{max}} limit, skipped',
     dropFileHere: "Drop files here",
@@ -1524,7 +1552,8 @@ const enBase = {
     workflowPolicy_external: "External effects (external)",
     workflowMaxConcurrency: "Max Concurrency",
     workflowRunParams: "Run Params JSON",
-    workflowConflict: "Template was modified by another request; refresh and retry",
+    workflowConflict:
+      "Template was modified by another request; refresh and retry",
     workflowBuiltinReadonly: "Builtin template (read-only)",
     workflowNoTemplates: "No templates",
     workflowNoRuns: "No runs yet",
@@ -1535,7 +1564,8 @@ const enBase = {
     workflowLastRun: "Last run",
     workflowRerun: "Rerun",
     workflowRerunDone: "Started a new run",
-    workflowRerunUnsupported: "This run is not a user workflow template and cannot be rerun",
+    workflowRerunUnsupported:
+      "This run is not a user workflow template and cannot be rerun",
     workflowRerunTemplateMissing: "Matching template not found; cannot rerun",
     workflowRunDetails: "View details",
     workflowRunCompleted: "Completed steps",
@@ -1574,6 +1604,12 @@ const enBase = {
     taskBoardWriteScopesDisplay: "Write scopes",
     taskBoardWriteScopeWarning: "Write scope warning",
     taskBoardEmpty: "No tasks",
+    taskBoardFilterTeam: "Filter by team",
+    taskBoardFilterStatus: "Filter by status",
+    taskBoardFilterStatusAll: "All statuses",
+    taskBoardFilterOwner: "Filter by owner",
+    taskBoardFilterReadyOnly: "Ready only",
+    taskBoardFilterClear: "Clear filters",
     taskBoardTitleRequired: "Title is required",
     taskBoardPriority_low: "Low",
     taskBoardPriority_medium: "Medium",
@@ -1594,8 +1630,10 @@ const enBase = {
     htmlStaticMode: "Static preview",
     htmlInteractiveMode: "Interactive preview",
     htmlSourceMode: "Source",
-    htmlInteractiveHint: "Allow scripts and external resources inside an isolated sandbox",
-    htmlStaticRestrictedHint: "Static preview disabled scripts and external/relative resources",
+    htmlInteractiveHint:
+      "Allow scripts and external resources inside an isolated sandbox",
+    htmlStaticRestrictedHint:
+      "Static preview disabled scripts and external/relative resources",
     htmlSwitchInteractive: "Switch to interactive preview",
     // DiffBlock (expand/collapse; "Collapse" reuses collapse above)
     expand: "Expand",

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { sessionService } from "../../services/sessionService";
 import { useSessionStore } from "../../stores/sessionStore";
 import { handleClientError } from "../../utils/handleError";
@@ -20,6 +21,7 @@ export default function SessionTrashModal({
   open,
   onClose,
 }: SessionTrashModalProps) {
+  const { t } = useTranslation();
   const [items, setItems] = useState<TrashItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -32,7 +34,7 @@ export default function SessionTrashModal({
       const res = await sessionService.listTrashSessions();
       setItems(res.items ?? []);
     } catch (err) {
-      setError("读取会话回收站失败");
+      setError(t("chat.sessionTrashListFailed"));
       handleClientError(
         err,
         { module: "ui:session-trash", action: "list" },
@@ -57,7 +59,7 @@ export default function SessionTrashModal({
       await useSessionStore.getState().loadSessions();
       await load();
     } catch (err) {
-      setError("恢复会话失败");
+      setError(t("chat.sessionTrashRestoreFailed"));
       handleClientError(
         err,
         { module: "ui:session-trash", action: "restore" },
@@ -73,7 +75,7 @@ export default function SessionTrashModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="会话回收站"
+      aria-label={t("chat.sessionTrashTitle")}
     >
       <div
         className="w-[480px] max-w-[92vw] max-h-[80vh] overflow-hidden rounded-xl bg-white dark:bg-gray-800 shadow-xl flex flex-col"
@@ -81,26 +83,30 @@ export default function SessionTrashModal({
       >
         <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200 dark:border-gray-700">
           <div className="text-sm font-medium text-gray-700 dark:text-gray-200">
-            会话回收站
+            {t("chat.sessionTrashTitle")}
           </div>
           <button
             type="button"
             onClick={onClose}
             className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
-            aria-label="关闭"
+            aria-label={t("chat.sessionTrashClose")}
           >
             ×
           </button>
         </div>
         <div className="p-4 overflow-y-auto flex-1">
           {loading && (
-            <div className="text-xs text-gray-400">加载中...</div>
+            <div className="text-xs text-gray-400">
+              {t("chat.sessionTrashLoading")}
+            </div>
           )}
           {error && (
             <div className="mb-2 text-xs text-red-500">{error}</div>
           )}
           {!loading && items.length === 0 && !error && (
-            <div className="text-xs text-gray-400">回收站为空</div>
+            <div className="text-xs text-gray-400">
+              {t("chat.sessionTrashEmpty")}
+            </div>
           )}
           {items.map((item) => (
             <div
@@ -115,7 +121,9 @@ export default function SessionTrashModal({
                   {item.sessionId} ·{" "}
                   {new Date(item.deletedAt).toLocaleString()}
                   {item.messageCount !== undefined
-                    ? ` · ${item.messageCount} 条消息`
+                    ? ` · ${t("chat.sessionTrashMessages", {
+                        count: item.messageCount,
+                      })}`
                     : ""}
                 </div>
               </div>
@@ -126,7 +134,7 @@ export default function SessionTrashModal({
                 className="px-2 py-1 text-[11px] rounded bg-blue-500 text-white disabled:opacity-40"
                 data-testid={`session-trash-restore-${item.sessionId}`}
               >
-                恢复
+                {t("chat.sessionTrashRestore")}
               </button>
             </div>
           ))}

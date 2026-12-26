@@ -14,7 +14,11 @@ import { resolveTempDir } from '@openliri/infra/environment';
 import { OpenAIProvider } from '../../../src/ai/providers/OpenAIProvider.js';
 import { AnthropicProvider } from '../../../src/ai/providers/AnthropicProvider.js';
 import { ModelPricingService } from '../../../src/ai/models/ModelPricingService.js';
-import { prepareToolResultImagesForRequest } from '../../../src/ai/toolResultImages.js';
+import {
+  prepareToolResultImagesForRequest,
+  hasProviderVisibleImages,
+  stripMultimodalImagesForRetry,
+} from '../../../src/ai/toolResultImages.js';
 import { isImageInputRejection } from '../../../src/ai/providers/imageRejection.js';
 import type { ChatMessage } from '../../../src/ai/models/types.js';
 
@@ -46,6 +50,19 @@ const toolMessage = (): ChatMessage =>
     content: '已读取图片：page.png',
     tool_call_id: 'tc-1',
     toolResultImages: [{ path: imgPath, mimeType: 'image/png' }],
+  }) as ChatMessage;
+
+const userImageMessage = (): ChatMessage =>
+  ({
+    role: 'user',
+    content: '看一下这张图',
+    multimodal: [
+      { type: 'text', text: '看一下这张图' },
+      {
+        type: 'image_url',
+        image_url: { url: 'data:image/png;base64,AAAA' },
+      },
+    ],
   }) as ChatMessage;
 
 const assistantToolCall = (): ChatMessage =>
@@ -124,6 +141,115 @@ describe('Phase 11 图片拒绝分类与强制 offload', () => {
     expect(notice.omitted).toEqual([
       { path: imgPath, reason: 'provider_rejected' },
     ]);
+  });
+
+  it('用户附图检测与剥离：保留文本、移除 image_url 并附占位通知', () => {
+    const messages = [userImageMessage()];
+    expect(hasProviderVisibleImages(messages)).toBe(true);
+    const notices: unknown[] = [];
+    const stripped = stripMultimodalImagesForRetry(messages, {
+      protocol: 'openai',
+      model: 'vision-model',
+      onImageOffload: (notice) => notices.push(notice),
+    });
+    expect(JSON.stringify(stripped)).not.toContain('image_url');
+    expect(JSON.stringify(stripped)).toContain('图片未随请求发送');
+    expect(notices).toHaveLength(1);
+    expect((notices[0] as { omitted: unknown[] }).omitted).toEqual([
+      { path: 'inline-image', reason: 'provider_rejected' },
+    ]);
+  });
+
+  it('OpenAIProvider.chat：用户仅附图被拒绝后第二次请求无图片并成功', async () => {
+    mockVision(['vision']);
+    const bodies: Array<Record<string, unknown>> = [];
+    globalThis.fetch = (async (_url: string, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body ?? '{}')));
+      if (bodies.length === 1) {
+        return new Response(
+          JSON.stringify({
+            error: { message: 'Invalid image_url: image input is not supported' },
+          }),
+          { status: 400, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          id: 'chatcmpl_test',
+          choices: [
+            {
+              finish_reason: 'stop',
+              message: { role: 'assistant', content: 'ok' },
+            },
+          ],
+          usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      );
+    }) as unknown as typeof fetch;
+    const notices: unknown[] = [];
+    const provider = new OpenAIProvider({
+      providerId: 'test-openai-compat',
+      displayName: 'DeepSeek',
+      defaultBaseUrl: 'https://api.deepseek.test',
+      defaultModel: 'vision-model',
+    });
+    const result = await provider.chat([userImageMessage()], {
+      onImageOffload: (notice) => notices.push(notice),
+    });
+    expect(result.content).toBe('ok');
+    expect(bodies).toHaveLength(2);
+    const second = JSON.stringify(bodies[1]?.messages);
+    expect(second).not.toContain('image_url');
+    expect(second).toContain('图片未随请求发送');
+    expect(notices).toHaveLength(1);
+  });
+
+  it('AnthropicProvider.chat：用户仅附图被拒绝后第二次请求无图片块并成功', async () => {
+    mockVision(['vision']);
+    const bodies: Array<Record<string, unknown>> = [];
+    globalThis.fetch = (async (_url: string, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body ?? '{}')));
+      if (bodies.length === 1) {
+        return new Response(
+          JSON.stringify({
+            type: 'error',
+            error: {
+              type: 'invalid_request_error',
+              message: 'image input is not supported for this model',
+            },
+          }),
+          { status: 400, headers: { 'content-type': 'application/json' } }
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          id: 'msg_test',
+          type: 'message',
+          role: 'assistant',
+          model: 'vision-model',
+          content: [{ type: 'text', text: 'ok' }],
+          stop_reason: 'end_turn',
+          usage: { input_tokens: 1, output_tokens: 1 },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      );
+    }) as unknown as typeof fetch;
+    const notices: unknown[] = [];
+    const provider = new AnthropicProvider({
+      providerId: 'test-anthropic',
+      displayName: 'Anthropic',
+      defaultBaseUrl: 'https://api.anthropic.test',
+      defaultModel: 'vision-model',
+    });
+    const result = await provider.chat([userImageMessage()], {
+      onImageOffload: (notice) => notices.push(notice),
+    });
+    expect(result.content).toBe('ok');
+    expect(bodies).toHaveLength(2);
+    expect(JSON.stringify(bodies[1]?.messages)).not.toContain('image_url');
+    expect(JSON.stringify(bodies[1]?.messages)).toContain('图片未随请求发送');
+    expect(notices).toHaveLength(1);
   });
 
   it('OpenAIProvider.chat：图片被拒绝后第二次请求无图片并成功', async () => {

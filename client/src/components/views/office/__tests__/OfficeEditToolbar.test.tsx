@@ -1246,6 +1246,75 @@ describe("OfficeEditToolbar 编辑工具栏", () => {
     });
   });
 
+  it("行距规则、缩放比例与形状名称/替代文字字段提交", async () => {
+    editDocMock.mockResolvedValue({ ok: true, filePath: "/docs/report.docx" });
+    const docxView = render(
+      <OfficeEditToolbar fileName="report.docx" filePath="/docs/report.docx" />,
+    );
+    fireEvent.click(screen.getByTestId("office-edit-formatParagraph"));
+    fireEvent.change(
+      screen.getByTestId("office-edit-field-line_spacing_rule"),
+      { target: { value: "exact" } },
+    );
+    fireEvent.change(screen.getByTestId("office-edit-field-line_spacing"), {
+      target: { value: "24" },
+    });
+    fireEvent.click(screen.getByTestId("office-edit-submit"));
+    await waitFor(() => expect(editDocMock).toHaveBeenCalledTimes(1));
+    expect(editDocMock).toHaveBeenCalledWith("/docs/report.docx", {
+      op: "format_paragraph",
+      path: "/body/p[1]",
+      props: { line_spacing_rule: "exact", line_spacing: 24 },
+    });
+    docxView.unmount();
+
+    editDocMock.mockReset();
+    editDocMock.mockResolvedValue({ ok: true, filePath: "/docs/数据.xlsx" });
+    useOfficeStore.setState({
+      previewAnchor: {
+        kind: "xlsx",
+        sheetIndex: 0,
+        sheetName: "数据",
+        range: "A1",
+        activeCell: "A1",
+      },
+    });
+    const xlsxView = render(
+      <OfficeEditToolbar fileName="数据.xlsx" filePath="/docs/数据.xlsx" />,
+    );
+    fireEvent.click(screen.getByTestId("office-edit-sheetPageSetup"));
+    fireEvent.change(screen.getByTestId("office-edit-field-scale"), {
+      target: { value: "80" },
+    });
+    fireEvent.click(screen.getByTestId("office-edit-submit"));
+    await waitFor(() => expect(editDocMock).toHaveBeenCalledTimes(1));
+    expect(editDocMock).toHaveBeenCalledWith("/docs/数据.xlsx", {
+      op: "set_sheet_page_setup",
+      props: { sheet: "数据", scale: 80 },
+    });
+    xlsxView.unmount();
+
+    editDocMock.mockReset();
+    editDocMock.mockResolvedValue({ ok: true, filePath: "/docs/演示.pptx" });
+    render(
+      <OfficeEditToolbar fileName="演示.pptx" filePath="/docs/演示.pptx" />,
+    );
+    fireEvent.click(screen.getByTestId("office-edit-formatShape"));
+    fireEvent.change(screen.getByTestId("office-edit-field-shape_name"), {
+      target: { value: "标题" },
+    });
+    fireEvent.change(screen.getByTestId("office-edit-field-alt_text"), {
+      target: { value: "说明" },
+    });
+    fireEvent.click(screen.getByTestId("office-edit-submit"));
+    await waitFor(() => expect(editDocMock).toHaveBeenCalledTimes(1));
+    expect(editDocMock).toHaveBeenCalledWith("/docs/演示.pptx", {
+      op: "format_shape",
+      path: "/slide[1]/shape[1]",
+      props: { shape_name: "标题", alt_text: "说明" },
+    });
+  });
+
   it("接口失败时展示错误并通知调用方，弹层保持打开", async () => {
     const onError = vi.fn();
     editDocMock.mockResolvedValue({

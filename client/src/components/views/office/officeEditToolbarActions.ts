@@ -298,9 +298,21 @@ const PARAGRAPH_FORMAT_FIELDS: FieldDef[] = [
     placeholder: "#RRGGBB 或 none",
   },
   {
+    name: "line_spacing_rule",
+    labelKey: "office.editFieldLineSpacingRule",
+    labelDefault: "行距规则",
+    type: "select",
+    options: selectOptions([
+      ["", "保持不变（默认倍数）"],
+      ["multiple", "倍数"],
+      ["exact", "固定值（磅）"],
+      ["atLeast", "最小值（磅）"],
+    ]),
+  },
+  {
     name: "line_spacing",
     labelKey: "office.editFieldLineSpacing",
-    labelDefault: "行距（倍数）",
+    labelDefault: "行距（数值，按规则解释）",
     type: "number",
   },
   {
@@ -817,6 +829,16 @@ const FORMAT_SHAPE_FIELDS: FieldDef[] = [
       ["vertical", "竖排"],
       ["vertical270", "竖排（旋转 270°）"],
     ]),
+  },
+  {
+    name: "shape_name",
+    labelKey: "office.editFieldShapeName",
+    labelDefault: "形状名称（可选）",
+  },
+  {
+    name: "alt_text",
+    labelKey: "office.editFieldAltText",
+    labelDefault: "替代文字 Alt（可选）",
   },
   {
     name: "rotation",
@@ -1496,6 +1518,12 @@ const SHEET_PAGE_SETUP_FIELDS: FieldDef[] = [
   SHEET_FIELD,
   ...PAGE_SETUP_FIELDS,
   {
+    name: "scale",
+    labelKey: "office.editFieldScale",
+    labelDefault: "缩放比例（10–400%）",
+    type: "number",
+  },
+  {
     name: "fit_to_width",
     labelKey: "office.editFieldFitToWidth",
     labelDefault: "适配页宽（页数）",
@@ -2093,6 +2121,7 @@ const XLSX_ACTIONS: ActionDef[] = [
         "margin_bottom",
         "margin_left",
         "margin_right",
+        "scale",
         "fit_to_width",
         "fit_to_height",
         "header",

@@ -24,4 +24,4 @@
 ## 执行记录
 | 任务 | 状态 | 提交 | 验证 |
 |---|---|---|---|
-| Task 1 legacy auto_ingest 按龄清理 | planned | — | — |
+| Task 1 legacy auto_ingest 按龄清理 | done | ed5140e8a | artifactRetentionStorage 3 pass；类型检查 + 门禁通过 |

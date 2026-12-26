@@ -675,7 +675,12 @@ export interface WorkspaceOpsPort {
   projectWorktreeHandoff(
     repoPath: string,
     worktreePath: string
-  ): Promise<{ ok: boolean; message: string; error?: string }>;
+  ): Promise<{
+    ok: boolean;
+    message: string;
+    error?: string;
+    diff?: string;
+  }>;
   projectWorktreeRemove(
     repoPath: string,
     worktreePath: string

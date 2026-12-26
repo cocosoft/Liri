@@ -83,6 +83,8 @@ export interface ProjectWorktreeHandoffResult {
   ok: boolean;
   message: string;
   error?: string;
+  /** 冲突/失败时返回的补丁 diff（供 UI 展示） */
+  diff?: string;
 }
 
 /**
@@ -97,10 +99,13 @@ export async function handoffProjectWorktree(
   const { handoffWorktree } = await import('@modules/workspaces');
   const result = await handoffWorktree(slug, repoPath);
   const ok = result.success === true;
+  const data = result.data as { diff?: unknown } | undefined;
+  const diff = typeof data?.diff === 'string' ? data.diff : undefined;
   return {
     ok,
     message: result.message ?? (ok ? '已回灌主项目' : '回灌失败'),
     ...(result.error ? { error: result.error } : {}),
+    ...(diff ? { diff } : {}),
   };
 }
 

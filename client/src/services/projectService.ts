@@ -84,7 +84,7 @@ export async function listProjectWorktrees(
 export async function handoffProjectWorktree(
   projectId: string,
   worktreePath: string,
-): Promise<{ ok: boolean; message: string; error?: string }> {
+): Promise<{ ok: boolean; message: string; error?: string; diff?: string }> {
   const res = await fetch(ENDPOINTS.project.worktrees(projectId) + "/handoff", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -94,17 +94,25 @@ export async function handoffProjectWorktree(
     ok?: boolean;
     message?: string;
     error?: unknown;
+    diff?: unknown;
   } | null;
+  const diff = typeof data?.diff === "string" ? data.diff : undefined;
   if (!res.ok) {
-    throw new Error(
-      typeof data?.error === "string"
-        ? data.error
-        : `移交失败（HTTP ${res.status}）`,
-    );
+    if (!data) throw new Error(`移交失败（HTTP ${res.status}）`);
+    return {
+      ok: false,
+      message: data.message ?? "回灌失败",
+      error:
+        typeof data.error === "string"
+          ? data.error
+          : `移交失败（HTTP ${res.status}）`,
+      ...(diff ? { diff } : {}),
+    };
   }
   return {
     ok: data?.ok === true,
     message: data?.message ?? "已移交主项目",
+    ...(diff ? { diff } : {}),
   };
 }
 

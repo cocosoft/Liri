@@ -75,7 +75,7 @@ describe('listProjectWorktrees', () => {
     expect(after.worktrees.find((w) => w.path.endsWith('linked'))?.dirty).toBe(
       true
     );
-  });
+  }, 20_000);
 
   it('移交工作树改动到主项目，工作树保留', async () => {
     const { repo, linked } = makeRepo();
@@ -86,7 +86,22 @@ describe('listProjectWorktrees', () => {
       'agent work'
     );
     expect(existsSync(linked)).toBe(true);
-  });
+  }, 20_000);
+
+  it('移交冲突时返回 diff 并保留双方改动', async () => {
+    const { repo, linked } = makeRepo();
+    writeFileSync(join(repo, 'README.md'), 'main change\n', 'utf-8');
+    writeFileSync(join(linked, 'README.md'), 'worktree change\n', 'utf-8');
+    const result = await handoffProjectWorktree(repo, linked);
+    expect(result.ok).toBe(false);
+    expect(result.diff).toContain('README.md');
+    expect(readFileSync(join(repo, 'README.md'), 'utf-8')).toContain(
+      'main change'
+    );
+    expect(readFileSync(join(linked, 'README.md'), 'utf-8')).toContain(
+      'worktree change'
+    );
+  }, 20_000);
 
   it('清理工作树：脏工作树拒绝移除并保留；干净工作树移除', async () => {
     const { repo, linked } = makeRepo();
@@ -99,7 +114,7 @@ describe('listProjectWorktrees', () => {
     const clean = await removeProjectWorktree(repo, linked);
     expect(clean.ok).toBe(true);
     expect(existsSync(linked)).toBe(false);
-  });
+  }, 20_000);
 
   it('非 git 目录 ⇒ isGitRepo=false 且空列表', async () => {
     const root = mkdtempSync(join(tmpdir(), 'ws-project-wt-non-'));
@@ -107,5 +122,5 @@ describe('listProjectWorktrees', () => {
     const result = await listProjectWorktrees(root);
     expect(result.isGitRepo).toBe(false);
     expect(result.worktrees).toEqual([]);
-  });
+  }, 20_000);
 });

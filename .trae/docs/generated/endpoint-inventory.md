@@ -3,10 +3,10 @@
 > **GENERATED FILE — DO NOT EDIT**
 > 来源：客户端 `client/src/services/endpoints.ts` + 后端 `app/src/infrastructure/http/handlers/routes/` 与 `app/src/ai/ModelManagementAPI.ts`
 > 重新生成：`cd app && bun run docs:gen` ｜ 校验：`cd app && bun run docs:check`
-> 客户端端点：**464** ｜ 后端路径：**573**
+> 客户端端点：**468** ｜ 后端路径：**575**
 > 注意：路径参数统一归一为 `:p`；方法提取为静态启发式（缺失标记为 —），契约细节仍以 `api-spec.md` 人工契约为准。
 
-## 客户端端点（464）
+## 客户端端点（468）
 
 | key | 路径 |
 |---|---|
@@ -83,6 +83,7 @@
 | `cron.base` | `/v1/cron` |
 | `cron.byId` | `/v1/cron/:p` |
 | `cron.run` | `/v1/cron/:p/run` |
+| `cron.runs` | `/v1/cron/runs` |
 | `cron.status` | `/v1/cron/status` |
 | `diagnostics.base` | `/v1/diagnostics` |
 | `diagnostics.exportZip` | `/v1/diagnostics/export` |
@@ -435,8 +436,11 @@
 | `voice.voices` | `/v1/voice/voices` |
 | `voice.wakeWordTest` | `/v1/voice/wakeword/:p/test` |
 | `wechat.cliStatus` | `/v1/wechat/cli-status` |
+| `workflow.runs` | `/v1/workflows/runs` |
 | `workflow.templates` | `/v1/workflows/templates` |
 | `workflow.templateById` | `/v1/workflows/templates/:p` |
+| `workflow.runTemplate` | `/v1/workflows/templates/:p/run` |
+| `workflow.validateTemplate` | `/v1/workflows/templates/validate` |
 | `workspace.base` | `/v1/workspaces` |
 | `workspace.byId` | `/v1/workspaces/:p` |
 | `workspace.agentModelBindings` | `/v1/workspaces/:p/agent-model-bindings` |
@@ -475,7 +479,7 @@
 | `workspace.teamMemberById` | `/v1/workspaces/:p/teams/undefined/members/undefined` |
 | `workspace.teamMemberRole` | `/v1/workspaces/:p/teams/undefined/members/undefined/role` |
 
-## 后端路由（573）
+## 后端路由（575）
 
 | 路径 | 方法 | 路由来源 |
 |---|---|---|
@@ -1000,9 +1004,11 @@
 | `/v1/voice/wake/stop` | `POST` | `app/src/infrastructure/http/handlers/routes/voice-routes.ts` |
 | `/v1/voice/wakeword/:p/test` | `POST` | `app/src/infrastructure/http/handlers/routes/voice-routes.ts` |
 | `/v1/wechat/cli-status` | `GET` | `app/src/infrastructure/http/handlers/routes/channel-surface-routes.ts` |
+| `/v1/workflows/runs` | `GET` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/workflows/templates` | `GET`, `POST` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/workflows/templates/:p` | `DELETE`, `GET`, `PUT` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/workflows/templates/:p/run` | — | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
+| `/v1/workflows/templates/validate` | `POST` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/workspaces` | `GET` | `app/src/infrastructure/http/handlers/routes/workspace-routes.ts` |
 | `/v1/workspaces/:p` | `DELETE` | `app/src/infrastructure/http/handlers/routes/workspace-routes.ts` |
 | `/v1/workspaces/:p/agent-model-bindings` | — | `app/src/infrastructure/http/handlers/routes/knowledge-routes.ts` |
@@ -1055,7 +1061,7 @@
 
 ## 对拍摘要
 
-- 仅后端有、客户端未匹配路径（125）：
+- 仅后端有、客户端未匹配路径（124）：
 - `/v1/agent-roles`
 - `/v1/agent-roles/:p`
 - `/v1/agents/catalog`
@@ -1167,7 +1173,6 @@
 - `/v1/voice/wake/start`
 - `/v1/voice/wake/status`
 - `/v1/voice/wake/stop`
-- `/v1/workflows/templates/:p/run`
 - `/v1/workspaces/:p/council/:p/statement`
 - `/v1/workspaces/:p/council/:p/stream`
 - `/v1/workspaces/:p/intelligence/bottleneck`

@@ -545,17 +545,19 @@ body `{ objective?: string（trim 非空）, tokenBudget?: number（正有限数
 | 方法 | 路径 | 后端状态 | 前端调用方 |
 |------|------|----------|-----------|
 | GET | `/v1/cron` | ✅ | `cronService.list` |
-| GET | `/v1/cron/status` | ✅ | `cronService.getStatus`（`running/lastTickAt/activeJobs/totalJobs/uptimeMs`；P3-1 新增 `tick` = 统一 due 源状态 `{ lastRunAt?, listeners: [{ name, lastRunAt?, lastDurationMs?, lastError? }] }`） |
+| GET | `/v1/cron/status` | ✅ | `cronService.getStatus`（`running/lastTickAt/activeJobs/totalJobs/pausedJobs/completedJobs/failedJobs/queuedJobs/deliveryQueue?/nextWakeAt?/uptimeMs`；`tick` = 统一 due 源状态 `{ lastRunAt?, listeners: [{ name, lastRunAt?, lastDurationMs?, lastError? }] }`；调度器未启动时回退静态统计，`running=false`） |
 | POST | `/v1/cron` | ✅ | `cronService.create` |
 | GET | `/v1/cron/{id}` | ✅ | `cronService` (get) |
 | PUT | `/v1/cron/{id}` | ✅ | `cronService.update` |
 | DELETE | `/v1/cron/{id}` | ✅ | `cronService.delete` |
-| POST | `/v1/cron/{id}/run` | ✅ | `cronService.runNow` |
+| POST | `/v1/cron/{id}/run` | ✅ | `cronService.runNow`（手动执行不移动原计划；受 60s 最小间隔约束；调度器未启动 ⇒ 503 `cron/unavailable`） |
+| GET | `/v1/cron/runs` | ✅ | `cronService.getRuns`（`jobId?&limit?&offset?&status?` → `{entries,total}` 真实运行日志） |
 
 **`CronTask` 响应字段**:
-`id`, `name`, `expression`, `description`, `enabled`, `scheduleMode` (cron/every/at), `scheduleDisplay` (人类可读), `silent` (boolean), `agentId` (P2-1：按 Agent 角色执行，缺省 = 纯模型), `lastRun` (ms), `nextRun` (ms), `lastDurationMs`, `lastStatus` (ok/error/skipped), `lastError`, `consecutiveErrors`, `status` (idle/running/error).
+`id`, `name`, `expression`（rrule 任务回退为 RRULE 文本）, `description`, `prompt`, `enabled`, `scheduleMode` (`cron`/`every`/`at`/`daily`/`weekly`/`monthly`/`rrule`), `scheduleDisplay` (人类可读), `schedule`（原始 schedule 对象：`kind/expr?/rrule?/until?/minutes?/tz?/runAt?/display?`）, `target`（`{kind:'session',sessionId}` | `{kind:'new_once'|'new',workspaceId?,workspacePath?}`）, `silent` (boolean), `agentId` (按 Agent 角色执行，缺省 = 纯模型), `lastRun` (ms), `nextRun` (ms), `lastDurationMs`, `lastStatus`, `lastError`, `consecutiveErrors`, `updatedAt`（乐观并发 revision）, `pausedReason`, `status` (idle/running/error).
 
-**创建/更新** 接受额外字段: `scheduleMode`, `silent` (boolean), `agentId` (string；更新时传空串 ⇒ 回退纯模型).
+**创建/更新** 共用字段：`name`, `prompt`/`description`, `scheduleMode`, `expression`（cron/RRULE 文本）, `rrule`（`scheduleMode='rrule'`：RFC 5545 子集 `FREQ=DAILY|WEEKLY|MONTHLY`、`INTERVAL`、`COUNT`/`UNTIL` 互斥、`WKST`、`BYDAY`/`BYMONTHDAY`/`BYMONTH`/`BYHOUR`/`BYMINUTE`）, `timezone`（IANA）, `everyValue`/`everyUnit`, `atHour`/`atMinute`, `time`（引导式 HH:MM）, `weekdays`, `dayOfMonth`, `target`（`session`/`new_once`/`new`；缺省 `new_once`）, `silent`, `deliver`（当前仅 `local`/`origin`）, `agentId`（更新时传空串 ⇒ 回退纯模型）, `enabled`；更新可带 `expectedUpdatedAt`（来自响应 `updatedAt`，版本不匹配 ⇒ 409 `cron/conflict`）。
+**错误语义**：`cron/input-invalid` ⇒ 400，`cron/not-found` ⇒ 404，`cron/conflict` ⇒ 409，`cron/unavailable` ⇒ 503。会话目标投递到目标会话输入队列（`source=schedule`）；同会话并发到期任务合并为 `[SCHEDULED TASKS]` 批次消息，`new` 目标可并行。
 
 ### §3.14 渠道 (Channels)
 
@@ -1210,7 +1212,7 @@ data: {"type":"done","result":{...}}
 - **模型配置**: `/v1/models/app-config` CRUD（4 个端点）
 - **知识库**: `/v1/knowledge/save-from-chat`, `upload`, `compile`, `raw-files`, `lineage`, `docs`, `export-to-notebook`, `import-from-file`, `batch-delete`, `batch-tag`
 - **Buddy**: 全部 4 个端点
-- **Cron**: 全部 6 个端点
+- **Cron**: `/v1/cron/runs` 等 8 个端点（CronPage/CronExecutionHistory 已接入部分端点）
 - **配置**: `DELETE /v1/config/{key}`
 - **设置**: `GET/PUT /v1/settings/data-directory`
 - **费用**: `/api/cost/summary`, `/api/cost/records`, `/api/cost/range`

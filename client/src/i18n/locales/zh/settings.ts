@@ -1392,6 +1392,8 @@ const zhSettings = {
     hourPlaceholder: "时",
     minutePlaceholder: "分",
     previewLabel: "预览",
+    previewLoading: "计算中...",
+    previewNextRun: "下次运行",
     everyNTemplate: "每{{value}}{{unit}}",
     atTimeTemplate: "每天 {{hour}}:{{minute}}",
     quickTemplateTitle: "快速模板（点击套用）",

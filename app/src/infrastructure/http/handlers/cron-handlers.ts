@@ -31,7 +31,10 @@ import {
   DEFAULT_CRON_DELIVERY_LIMITS,
   type CronDeliveryLimits,
 } from '@openliri/tasks/cron/types';
-import { getApplicationTimezone } from '@openliri/tasks/cron/CronService';
+import {
+  getApplicationTimezone,
+  normalizeCronSchedule,
+} from '@openliri/tasks/cron/CronService';
 import { LOCAL_SERVICE_HOST } from '@openliri/kernel';
 // 多租户 P3 归属助手（2026-11-24，R00-003 下沉）：原经动态导入 `@modules/tasks/...` 取用；
 // 现位于 infra（只依赖内核身份原语）⇒ service 层可**静态**引用（service → infra 合法），
@@ -621,6 +624,67 @@ export async function handleResumeCron(
     } finally {
       await service.close();
     }
+  } catch (err) {
+    if (sendCronError(res, err)) return;
+    sendError(res, err);
+  }
+}
+
+/**
+ * 调度预览 POST /v1/cron/preview
+ * 仅校验调度并按应用时区计算下次运行时间，不落库。
+ */
+export async function handlePreviewCron(
+  req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  try {
+    const body = await readRequestBody(req);
+    const raw =
+      body.length > 0 ? (JSON.parse(body) as Record<string, unknown>) : {};
+    const asString = (value: unknown): string | undefined =>
+      typeof value === 'string' ? value : undefined;
+    const mode = asString(raw.scheduleMode);
+    const normalized = normalizeCronSchedule({
+      scheduleMode: mode || undefined,
+      expression: asString(raw.expression) || undefined,
+      rrule: asString(raw.rrule) || undefined,
+      everyValue:
+        raw.everyValue === undefined
+          ? undefined
+          : (raw.everyValue as number | string),
+      everyUnit: asString(raw.everyUnit) || undefined,
+      atHour:
+        raw.atHour === undefined
+          ? mode === 'at'
+            ? '14'
+            : undefined
+          : (raw.atHour as string | number),
+      atMinute:
+        raw.atMinute === undefined
+          ? mode === 'at'
+            ? '00'
+            : undefined
+          : (raw.atMinute as string | number),
+      atDate: asString(raw.atDate) || undefined,
+      atSecond:
+        raw.atSecond === undefined
+          ? undefined
+          : (raw.atSecond as string | number),
+      time: raw.time === undefined ? undefined : (raw.time as string),
+      weekdays: Array.isArray(raw.weekdays)
+        ? (raw.weekdays as number[])
+        : undefined,
+      dayOfMonth:
+        raw.dayOfMonth === undefined ? undefined : (raw.dayOfMonth as number),
+    });
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(
+      JSON.stringify({
+        schedule: normalized.schedule,
+        nextRunAt: normalized.nextRunAt,
+      })
+    );
   } catch (err) {
     if (sendCronError(res, err)) return;
     sendError(res, err);

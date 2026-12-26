@@ -100,6 +100,7 @@ export const ENDPOINTS = {
     base: "/v1/cron",
     status: "/v1/cron/status",
     runs: "/v1/cron/runs",
+    preview: "/v1/cron/preview",
     ended: "/v1/cron/ended",
     history: (id: string) => `/v1/cron/${encodeURIComponent(id)}/history`,
     byId: (id: string) => `/v1/cron/${id}`,
@@ -601,12 +602,17 @@ export const ENDPOINTS = {
     alerts: "/v1/monitor/alerts",
     acknowledgeAlert: (id: string) => `/v1/monitor/alerts/${id}/acknowledge`,
     logs: "/v1/monitor/logs",
+    logsStream: "/v1/monitor/logs/stream",
     sessions: "/v1/monitor/sessions",
     sessionDetail: (sessionId: string) => `/v1/monitor/sessions/${sessionId}`,
     logsExport: "/v1/monitor/logs/export",
   },
   health: {
     report: "/v1/health/report",
+  },
+  security: {
+    dashboard: "/v1/security/dashboard",
+    auditLogs: "/v1/security/audit-logs",
   },
   analytics: {
     dashboard: "/v1/analytics/dashboard",

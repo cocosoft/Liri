@@ -18,6 +18,21 @@ function parentPath(path: string): string {
   return index >= 0 ? path.slice(0, index) : "";
 }
 
+const IMAGE_MIME_BY_EXT: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  bmp: "image/bmp",
+  svg: "image/svg+xml",
+};
+
+function imageMimeFor(path: string): string | null {
+  const ext = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
+  return IMAGE_MIME_BY_EXT[ext] ?? null;
+}
+
 export function ProjectWorkspaceFilesPanel({
   sessionId,
 }: {
@@ -30,12 +45,15 @@ export function ProjectWorkspaceFilesPanel({
   const [error, setError] = useState<string | null>(null);
   const [previewPath, setPreviewPath] = useState<string | null>(null);
   const [previewText, setPreviewText] = useState<string | null>(null);
+  const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [truncated, setTruncated] = useState(false);
+  const [refreshTick, setRefreshTick] = useState(0);
 
   useEffect(() => {
     setCurrentPath("");
     setPreviewPath(null);
     setPreviewText(null);
+    setPreviewImage(null);
   }, [sessionId]);
 
   useEffect(() => {
@@ -61,7 +79,7 @@ export function ProjectWorkspaceFilesPanel({
     return () => {
       cancelled = true;
     };
-  }, [sessionId, currentPath]);
+  }, [sessionId, currentPath, refreshTick]);
 
   if (!sessionId) {
     return (
@@ -75,6 +93,7 @@ export function ProjectWorkspaceFilesPanel({
     if (entry.kind === "directory") {
       setPreviewPath(null);
       setPreviewText(null);
+      setPreviewImage(null);
       setCurrentPath((p) => joinPath(p, entry.name));
       return;
     }
@@ -82,10 +101,17 @@ export function ProjectWorkspaceFilesPanel({
     const target = joinPath(currentPath, entry.name);
     setPreviewPath(target);
     setPreviewText(null);
+    setPreviewImage(null);
     setError(null);
     try {
-      const page = await workspaceFilesService.read(sessionId, target);
-      setPreviewText(page.text);
+      const imageMime = imageMimeFor(target);
+      if (imageMime) {
+        const payload = await workspaceFilesService.readBytes(sessionId, target);
+        setPreviewImage(`data:${imageMime};base64,${payload.dataBase64}`);
+      } else {
+        const page = await workspaceFilesService.read(sessionId, target);
+        setPreviewText(page.text);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -97,19 +123,31 @@ export function ProjectWorkspaceFilesPanel({
         <div className="truncate font-medium text-gray-600 dark:text-gray-300">
           {currentPath ? `/${currentPath}` : t("projects.filesRoot")}
         </div>
-        {currentPath && (
+        <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"
-            onClick={() => {
-              setPreviewPath(null);
-              setPreviewText(null);
-              setCurrentPath(parentPath(currentPath));
-            }}
-            className="shrink-0 rounded border border-gray-200 px-2 py-0.5 text-gray-500 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-400 dark:hover:bg-gray-800"
+            aria-label={t("projects.filesRefresh")}
+            title={t("projects.filesRefresh")}
+            onClick={() => setRefreshTick((n) => n + 1)}
+            className="rounded border border-gray-200 px-1.5 py-0.5 text-gray-500 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-400 dark:hover:bg-gray-800"
           >
-            {t("projects.filesBack")}
+            ↻
           </button>
-        )}
+          {currentPath && (
+            <button
+              type="button"
+              onClick={() => {
+                setPreviewPath(null);
+                setPreviewText(null);
+                setPreviewImage(null);
+                setCurrentPath(parentPath(currentPath));
+              }}
+              className="rounded border border-gray-200 px-2 py-0.5 text-gray-500 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-400 dark:hover:bg-gray-800"
+            >
+              {t("projects.filesBack")}
+            </button>
+          )}
+        </div>
       </div>
 
       {loading && (
@@ -152,9 +190,17 @@ export function ProjectWorkspaceFilesPanel({
           <div className="border-b border-gray-200 px-2 py-1 font-mono text-[11px] text-gray-500 dark:border-gray-700 dark:text-gray-400">
             {previewPath}
           </div>
-          <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words p-2 text-[11px] text-gray-700 dark:text-gray-300">
-            {previewText ?? t("projects.filesLoading")}
-          </pre>
+          {previewImage ? (
+            <img
+              alt={previewPath}
+              src={previewImage}
+              className="max-h-72 max-w-full object-contain p-2"
+            />
+          ) : (
+            <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words p-2 text-[11px] text-gray-700 dark:text-gray-300">
+              {previewText ?? t("projects.filesLoading")}
+            </pre>
+          )}
         </div>
       )}
     </div>

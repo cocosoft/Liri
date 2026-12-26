@@ -10,8 +10,13 @@ vi.mock("react-i18next", () => ({
 
 const listMock = vi.hoisted(() => vi.fn());
 const readMock = vi.hoisted(() => vi.fn());
+const readBytesMock = vi.hoisted(() => vi.fn());
 vi.mock("@/services/workspaceFilesService", () => ({
-  workspaceFilesService: { list: listMock, read: readMock },
+  workspaceFilesService: {
+    list: listMock,
+    read: readMock,
+    readBytes: readBytesMock,
+  },
   WorkspaceFilesError: class extends Error {},
 }));
 
@@ -21,6 +26,7 @@ describe("ProjectWorkspaceFilesPanel", () => {
   beforeEach(() => {
     listMock.mockReset();
     readMock.mockReset();
+    readBytesMock.mockReset();
   });
 
   it("加载目录，点击文件后展示文本预览", async () => {
@@ -76,5 +82,48 @@ describe("ProjectWorkspaceFilesPanel", () => {
     render(<ProjectWorkspaceFilesPanel sessionId={null} />);
     expect(screen.getByText("projects.filesNoSession")).toBeTruthy();
     expect(listMock).not.toHaveBeenCalled();
+  });
+
+  it("点击图片文件 ⇒ readBytes 并以 data URL 预览", async () => {
+    listMock.mockResolvedValue({
+      path: "",
+      entries: [{ name: "logo.png", kind: "file" }],
+      truncated: false,
+    });
+    readBytesMock.mockResolvedValue({
+      absolutePath: "/ws/logo.png",
+      version: "v1",
+      bytes: 8,
+      offset: 0,
+      eof: true,
+      encoding: "base64",
+      dataBase64: "iVBORw0KGgo=",
+    });
+
+    render(<ProjectWorkspaceFilesPanel sessionId="s1" />);
+    await waitFor(() => expect(screen.getByText("logo.png")).toBeTruthy());
+    fireEvent.click(screen.getByText("logo.png"));
+
+    await waitFor(() =>
+      expect(readBytesMock).toHaveBeenCalledWith("s1", "logo.png"),
+    );
+    const img = screen.getByRole("img", { name: "logo.png" });
+    expect(img.getAttribute("src")).toBe(
+      "data:image/png;base64,iVBORw0KGgo=",
+    );
+    expect(readMock).not.toHaveBeenCalled();
+  });
+
+  it("刷新按钮重新列举当前目录", async () => {
+    listMock.mockResolvedValue({
+      path: "",
+      entries: [{ name: "README.md", kind: "file" }],
+      truncated: false,
+    });
+
+    render(<ProjectWorkspaceFilesPanel sessionId="s1" />);
+    await waitFor(() => expect(screen.getByText("README.md")).toBeTruthy());
+    fireEvent.click(screen.getByLabelText("projects.filesRefresh"));
+    await waitFor(() => expect(listMock).toHaveBeenCalledTimes(2));
   });
 });

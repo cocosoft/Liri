@@ -17,6 +17,11 @@ import { useChatStore } from "@/stores/chat";
 import { useSessionStore } from "@/stores/sessionStore";
 import { toastError } from "@/stores/toastStore";
 import { DirectoryPickerModal } from "@/components/common/DirectoryPickerModal";
+import { listProjectWorktrees } from "@/services/projectService";
+import {
+  resolveWorkspaceWorktreeKind,
+  type WorkspaceWorktreeKind,
+} from "@/utils/worktreeKind";
 import type { SessionWorkspaceInfo } from "@/types";
 
 /** 取路径末段（同时兼容 Windows `\` 与 POSIX `/`） */
@@ -52,6 +57,8 @@ export default function WorkspaceChip({ sessionId }: { sessionId?: string }) {
   const [pending, setPending] = useState(false);
   const [copied, setCopied] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [worktreeKind, setWorktreeKind] =
+    useState<WorkspaceWorktreeKind | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
 
   const refresh = useCallback(async (id: string) => {
@@ -74,6 +81,28 @@ export default function WorkspaceChip({ sessionId }: { sessionId?: string }) {
       cancelled = true;
     };
   }, [sessionId]);
+
+  // Phase 4.5：Local / Worktree 标识
+  useEffect(() => {
+    setWorktreeKind(null);
+    const projectId = info?.projectId;
+    const cwd = info?.effectiveCwd;
+    if (!projectId || !cwd) return;
+    let cancelled = false;
+    listProjectWorktrees(projectId)
+      .then((result) => {
+        if (cancelled) return;
+        setWorktreeKind(
+          resolveWorkspaceWorktreeKind(cwd, result.worktrees),
+        );
+      })
+      .catch(() => {
+        // @ignore-catch — 工作树标识查询失败不阻塞目录 chip 展示
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [info?.projectId, info?.effectiveCwd]);
 
   useEffect(() => {
     if (!sessionId) return;
@@ -208,6 +237,21 @@ export default function WorkspaceChip({ sessionId }: { sessionId?: string }) {
             ? resolveWorkspaceChipLabel(info, t)
             : t("chat.workspaceChip.loading")}
         </span>
+        {worktreeKind && (
+          <span
+            className={`shrink-0 rounded px-1 text-[10px] ${
+              worktreeKind === "worktree"
+                ? "bg-purple-50 text-purple-600 dark:bg-purple-900/30 dark:text-purple-300"
+                : "bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-300"
+            }`}
+          >
+            {t(
+              worktreeKind === "worktree"
+                ? "chat.workspaceChip.kindWorktree"
+                : "chat.workspaceChip.kindLocal",
+            )}
+          </span>
+        )}
         {missing && <span className="shrink-0">⚠️</span>}
       </button>
 

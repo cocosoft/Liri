@@ -1271,6 +1271,8 @@ const enBase = {
         "Only affects where future tools run; existing files are not moved",
       changeFailed: "Failed to change the working directory",
       pickerTitle: "Choose folder",
+      kindLocal: "Local",
+      kindWorktree: "Worktree",
       pickerPath: "Folder path",
       pickerGo: "Go",
       pickerUp: "Up",

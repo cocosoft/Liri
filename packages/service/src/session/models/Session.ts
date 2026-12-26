@@ -1,6 +1,6 @@
-import type { SessionMetadata } from './SessionMetadata';
+import { SessionMetadata } from './SessionMetadata';
 import type { SessionMessage } from './SessionMessage';
-import type { SessionState } from './SessionState';
+import { SessionState } from './SessionState';
 import type { SessionSource } from '../key/SessionSource';
 import { getLogger } from '@openliri/infra/monitoring';
 
@@ -157,10 +157,13 @@ export class Session implements Session {
    * @returns 会话实例
    */
   static fromJSON(data: any): Session {
+    // 2026-12-26（根因）：旧实现直接传 plain object ⇒ SessionStore 缓存路径
+    // Session.fromJSON(cached.value.toJSON()) 后 metadata 无 toJSON()，
+    // 导致 SessionSupervisor 每 5 分钟抛 `this.metadata.toJSON is not a function`。
     return new Session(
       data.id,
-      data.metadata,
-      data.state,
+      SessionMetadata.fromJSON(data.metadata ?? {}),
+      SessionState.fromJSON(data.state ?? {}),
       data.messages || [],
       new Date(data.createdAt),
       new Date(data.updatedAt),

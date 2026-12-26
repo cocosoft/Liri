@@ -111,6 +111,40 @@ describe('SessionSupervisor 联动清理检查点', () => {
     }
   });
 
+  it('单会话故障被隔离：一条抛错不影响其余会话监管', async () => {
+    const marked: string[] = [];
+    const store: SessionStore = {
+      listSessions: async () => [
+        {
+          id: 's_bad',
+          lastActivityAt: Date.now() - 60 * 60 * 1000,
+          status: 'running',
+          createdAt: Date.now() - 3 * 60 * 60 * 1000,
+        },
+        {
+          id: 's_good',
+          lastActivityAt: Date.now() - 60 * 60 * 1000,
+          status: 'running',
+          createdAt: Date.now() - 3 * 60 * 60 * 1000,
+        },
+      ],
+      markIdle: async (sessionId: string) => {
+        if (sessionId === 's_bad') {
+          throw new TypeError('this.metadata.toJSON is not a function');
+        }
+        marked.push(sessionId);
+      },
+      deleteSession: async () => {},
+    };
+    const supervisor = new SessionSupervisor(
+      store,
+      { staleThreshold: 30 * 60 * 1000, forceRecycleThreshold: 2 * 60 * 60 * 1000 },
+      async () => {}
+    );
+    await expect(supervisor.check()).resolves.toBeUndefined();
+    expect(marked).toEqual(['s_good']);
+  });
+
   it('活跃会话不被回收、不触发检查点清理', async () => {
     const deleted: string[] = [];
     const store: SessionStore = {

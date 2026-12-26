@@ -147,17 +147,8 @@ export function createCronFamilyTool(): FamilyTool {
         name: 'status',
         type: 'string',
         description:
-          'op=list：过滤 all | active | scheduled | paused | running | completed | failed',
+          'op=list：过滤 all | enabled | scheduled | paused | running | completed | failed',
         required: false,
-        enum: [
-          'all',
-          'active',
-          'scheduled',
-          'paused',
-          'running',
-          'completed',
-          'failed',
-        ],
       },
       {
         name: 'limit',

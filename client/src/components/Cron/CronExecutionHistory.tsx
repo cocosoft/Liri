@@ -12,7 +12,7 @@ import { cronService } from "../../services/backgroundTaskService";
 import type { CronRunLogEntry } from "../../api/types/cron";
 import type { CronTask } from "../../types";
 
-const PAGE_SIZE = 20;
+const CRON_HISTORY_PAGE_SIZE = 20;
 
 interface ExecutionRecord {
   id: string;
@@ -57,7 +57,7 @@ function CronExecutionHistory({ tasks }: CronExecutionHistoryProps) {
   const [offset, setOffset] = useState(0);
   const [pageMeta, setPageMeta] = useState({
     total: 0,
-    limit: PAGE_SIZE,
+    limit: CRON_HISTORY_PAGE_SIZE,
     hasMore: false,
   });
 
@@ -79,7 +79,7 @@ function CronExecutionHistory({ tasks }: CronExecutionHistoryProps) {
       offset: number;
       status?: "ok" | "failed";
     } = {
-      limit: PAGE_SIZE,
+      limit: CRON_HISTORY_PAGE_SIZE,
       offset,
       ...(status ? { status } : {}),
     };
@@ -94,7 +94,7 @@ function CronExecutionHistory({ tasks }: CronExecutionHistoryProps) {
         setEntries(nextEntries);
         setPageMeta({
           total: page?.total ?? nextEntries.length,
-          limit: page?.limit ?? PAGE_SIZE,
+          limit: page?.limit ?? CRON_HISTORY_PAGE_SIZE,
           hasMore: Boolean(page?.hasMore),
         });
         setLoadError(null);
@@ -102,7 +102,11 @@ function CronExecutionHistory({ tasks }: CronExecutionHistoryProps) {
       .catch((err: unknown) => {
         if (cancelled) return;
         setEntries([]);
-        setPageMeta({ total: 0, limit: PAGE_SIZE, hasMore: false });
+        setPageMeta({
+          total: 0,
+          limit: CRON_HISTORY_PAGE_SIZE,
+          hasMore: false,
+        });
         setLoadError(err instanceof Error ? err.message : String(err));
       })
       .finally(() => {

@@ -123,7 +123,7 @@
     "cron.rrule": "op=create/edit + schedule_mode=rrule: RFC 5545 RRULE subset (FREQ=DAILY|WEEKLY|MONTHLY, INTERVAL, COUNT|UNTIL, BY*, WKST)",
     "cron.schedule_mode": "op=create/edit: cron (default) | every | at | daily | weekly | monthly | rrule",
     "cron.silent": "op=create: skip completion notification (default false)",
-    "cron.status": "op=list: filter all | active | scheduled | paused | running | completed | failed",
+    "cron.status": "op=list: filter all | enabled | scheduled | paused | running | completed | failed",
     "cron.target": "op=create/edit: execution target this_session | new_once | new | session",
     "cron.target_session_id": "op=create/edit + target=session: target session ID",
     "cron.time": "op=create/edit + daily/weekly/monthly: time HH:MM",

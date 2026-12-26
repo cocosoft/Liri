@@ -650,7 +650,7 @@ export async function handleCronStatus(
         if (job.enabled !== false && job.state === 'running') activeJobs++;
         if (
           job.enabled === false ||
-          job.state !== 'scheduled' ||
+          job.state !== CRON_JOB_STATE.scheduled ||
           !job.nextRunAt
         ) {
           continue;

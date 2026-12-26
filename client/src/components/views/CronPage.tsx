@@ -306,6 +306,7 @@ function CronPage() {
         "success",
       );
     } catch (e) {
+      // @ignore-catch — 失败已通过 showNotification 向用户展示，保留列表供重试
       showNotification(
         e instanceof Error
           ? e.message
@@ -323,6 +324,7 @@ function CronPage() {
         "success",
       );
     } catch (e) {
+      // @ignore-catch — 删除失败已通过 showNotification 提示，任务行保留供重试
       showNotification(
         e instanceof Error
           ? e.message

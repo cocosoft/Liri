@@ -44,9 +44,17 @@ export class CronCreateTool {
           name: 'expression',
           type: 'string',
           description:
-            'Standard 5-field cron expression: "min hour day month weekday". Examples: "*/30 * * * *" (every 30min), "0 8 * * *" (daily 8am), "0 9 * * 1" (Mon 9am)',
-          required: true,
+            'Standard 5-field cron expression (required for cron mode): "min hour day month weekday". Examples: "*/30 * * * *" (every 30min), "0 8 * * *" (daily 8am), "0 9 * * 1" (Mon 9am)',
+          required: false,
           example: '*/30 * * * *',
+        },
+        {
+          name: 'rrule',
+          type: 'string',
+          description:
+            'RFC 5545 RRULE subset for schedule_mode="rrule": FREQ=DAILY|WEEKLY|MONTHLY;INTERVAL=1-1000;COUNT=1-1000 or UNTIL (mutually exclusive);BYDAY,BYMONTHDAY(monthly only),BYMONTH,BYHOUR,BYMINUTE,WKST',
+          required: false,
+          example: 'FREQ=WEEKLY;BYDAY=MO,WE,FR;BYHOUR=9;BYMINUTE=0',
         },
         {
           name: 'prompt',
@@ -60,7 +68,7 @@ export class CronCreateTool {
           name: 'schedule_mode',
           type: 'string',
           description:
-            'Schedule mode: "cron" for cron expression, "every" for interval mode (use every_value/every_unit), "at" for fixed time (use at_hour/at_minute)',
+            'Schedule mode: "cron" for cron expression, "every" for interval mode (use every_value/every_unit), "at" for fixed time (use at_hour/at_minute), "rrule" for RFC 5545 RRULE subset (use rrule)',
           required: false,
           default: 'cron',
         },
@@ -144,10 +152,18 @@ export class CronCreateTool {
         if (!prompt) {
           return { result: false, message: 'prompt is required' };
         }
-        if (
-          (input.schedule_mode as string) !== 'every' &&
-          (input.schedule_mode as string) !== 'at'
-        ) {
+        const mode = input.schedule_mode as string | undefined;
+        if (mode === 'rrule') {
+          const rrule =
+            (input.rrule as string)?.trim() ||
+            (input.expression as string)?.trim();
+          if (!rrule) {
+            return {
+              result: false,
+              message: 'rrule is required for rrule mode',
+            };
+          }
+        } else if (mode !== 'every' && mode !== 'at') {
           const expr = (input.expression as string)?.trim();
           if (!expr) {
             return {
@@ -252,6 +268,7 @@ export class CronCreateTool {
                 scheduleMode === 'every' || scheduleMode === 'at'
                   ? undefined
                   : (input.expression as string | undefined),
+              rrule: input.rrule as string | undefined,
               everyValue: input.every_value as number | undefined,
               everyUnit: input.every_unit as string | undefined,
               atHour:

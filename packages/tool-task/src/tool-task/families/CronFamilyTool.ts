@@ -60,12 +60,19 @@ export function createCronFamilyTool(): FamilyTool {
         required: false,
       },
       {
+        name: 'rrule',
+        type: 'string',
+        description:
+          'op=create/edit + schedule_mode=rrule：RFC 5545 RRULE 子集（FREQ=DAILY|WEEKLY|MONTHLY 等）',
+        required: false,
+      },
+      {
         name: 'schedule_mode',
         type: 'string',
         description:
-          'op=create/edit：调度方式 cron（默认）| every（按间隔）| at（一次性）| daily | weekly | monthly',
+          'op=create/edit：调度方式 cron（默认）| every（按间隔）| at（一次性）| daily | weekly | monthly | rrule',
         required: false,
-        enum: ['cron', 'every', 'at', 'daily', 'weekly', 'monthly'],
+        enum: ['cron', 'every', 'at', 'daily', 'weekly', 'monthly', 'rrule'],
         default: 'cron',
       },
       {

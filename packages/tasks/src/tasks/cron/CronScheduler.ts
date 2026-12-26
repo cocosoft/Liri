@@ -34,6 +34,7 @@ import {
   computeNextCronRun,
   isValidCronExpr,
 } from '@openliri/infra/utils/cron';
+import { computeNextRruleRun } from './rrule';
 import { SafeInterval } from '@openliri/infra/utils/SafeInterval';
 import { CronTimer } from './CronTimer';
 import { resolveCronStaggerMs, resolveStaggerOffsetMs } from './CronStagger';
@@ -1309,6 +1310,15 @@ export class CronScheduler implements SchedulerLifecycle {
         }
         const next = new Date(nowMs + intervalMs);
         return next.toISOString();
+      }
+
+      case 'rrule': {
+        const rrule = job.schedule.rrule;
+        if (!rrule) return null;
+        return computeNextRruleRun(rrule, nowMs, job.schedule.tz, {
+          anchorAt: job.schedule.anchorAt ?? nowMs,
+          until: job.schedule.until,
+        });
       }
 
       case 'cron': {

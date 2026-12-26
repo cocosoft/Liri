@@ -276,6 +276,114 @@ function resolveCachedCron(expr: string, tz?: string): Cron | undefined {
   }
 }
 
+/** Phase 1 / Task 1-2：取某 UTC 毫秒在指定时区的本地墙钟字段 */
+export interface ZonedDateTimeParts {
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+  second: number;
+}
+
+export function getZonedDateTimeParts(
+  ms: number,
+  tz?: string
+): ZonedDateTimeParts | undefined {
+  const timezone = resolveTimezone(tz);
+  const formatter = formatterForTimeZone(timezone);
+  if (!formatter) return undefined;
+  const parts = formatter.formatToParts(new Date(ms));
+  const read = (type: string): number => {
+    const raw = parts.find((part) => part.type === type)?.value;
+    return raw === undefined ? NaN : Number(raw);
+  };
+  const year = read('year');
+  const month = read('month');
+  const day = read('day');
+  const hour = read('hour');
+  const minute = read('minute');
+  const second = read('second');
+  if (
+    ![year, month, day, hour, minute, second].every((n) => Number.isFinite(n))
+  ) {
+    return undefined;
+  }
+  return { year, month, day, hour, minute, second };
+}
+
+/**
+ * Phase 1 / Task 1-2：把指定时区的本地墙钟时间换算为 UTC 毫秒。
+ * DST 契约：不存在的本地时间返回 undefined（跳过）；重叠时间取较早时刻。
+ */
+export function localDateTimeToUtcMs(
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  minute: number,
+  tz?: string
+): number | undefined {
+  const timezone = resolveTimezone(tz);
+  const formatter = formatterForTimeZone(timezone);
+  if (!formatter) return undefined;
+  const utcGuess = Date.UTC(year, month - 1, day, hour, minute, 0, 0);
+  const readParts = (ms: number): ZonedDateTimeParts | undefined => {
+    const parts = formatter.formatToParts(new Date(ms));
+    const read = (type: string): number => {
+      const raw = parts.find((part) => part.type === type)?.value;
+      return raw === undefined ? NaN : Number(raw);
+    };
+    const values = {
+      year: read('year'),
+      month: read('month'),
+      day: read('day'),
+      hour: read('hour'),
+      minute: read('minute'),
+      second: read('second'),
+    };
+    return Object.values(values).every((n) => Number.isFinite(n))
+      ? values
+      : undefined;
+  };
+  const offsetMinutesAt = (ms: number): number | undefined => {
+    const parts = readParts(ms);
+    if (!parts) return undefined;
+    const asUtc = Date.UTC(
+      parts.year,
+      parts.month - 1,
+      parts.day,
+      parts.hour,
+      parts.minute,
+      parts.second
+    );
+    return Math.round((asUtc - ms) / 60_000);
+  };
+  const offsets = new Set<number>();
+  for (const delta of [-86_400_000, 0, 86_400_000]) {
+    const offset = offsetMinutesAt(utcGuess + delta);
+    if (offset !== undefined) offsets.add(offset);
+  }
+  const candidates: number[] = [];
+  for (const offset of offsets) {
+    const candidateMs = utcGuess - offset * 60_000;
+    const parts = readParts(candidateMs);
+    if (
+      parts &&
+      parts.year === year &&
+      parts.month === month &&
+      parts.day === day &&
+      parts.hour === hour &&
+      parts.minute === minute &&
+      parts.second === 0
+    ) {
+      candidates.push(candidateMs);
+    }
+  }
+  if (candidates.length === 0) return undefined;
+  return Math.min(...candidates);
+}
+
 /** 测试用：清空缓存 */
 export function clearCronCacheForTest(): void {
   cronEvalCache.clear();

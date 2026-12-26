@@ -1,8 +1,8 @@
 {
   "version": 1,
   "note": "工具参数 enum 取值 → 同文件未找到 case/===/includes 分支的清单（只拦增量，不追溯）",
-  "reason": "cron 族 schedule_mode/target 枚举委托 CronCreateTool/CronEditTool 成员实现，族文件仅声明联合参数表",
-  "generatedAt": "2026-12-26T07:19:43.872Z",
+  "reason": "cron 族 schedule_mode 新增 rrule（委托 CronCreateTool/CronEditTool 实现）",
+  "generatedAt": "2026-12-26T08:03:40.494Z",
   "uncovered": [
     "app/src/tools/ToolSearchTool/schemas.ts#alias",
     "app/src/tools/ToolSearchTool/schemas.ts#archived",
@@ -184,6 +184,7 @@
     "packages/tool-task/src/tool-task/families/CronFamilyTool.ts#new_once",
     "packages/tool-task/src/tool-task/families/CronFamilyTool.ts#pause",
     "packages/tool-task/src/tool-task/families/CronFamilyTool.ts#resume",
+    "packages/tool-task/src/tool-task/families/CronFamilyTool.ts#rrule",
     "packages/tool-task/src/tool-task/families/CronFamilyTool.ts#session",
     "packages/tool-task/src/tool-task/families/CronFamilyTool.ts#this_session",
     "packages/tool-task/src/tool-task/families/CronFamilyTool.ts#weekly",

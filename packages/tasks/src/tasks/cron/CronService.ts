@@ -10,6 +10,7 @@ import {
   isValidCronExpr,
 } from '@openliri/infra/utils/cron';
 import { parseSchedule } from '@openliri/infra/chronos/cron';
+import { computeNextRruleRun, parseRRule } from './rrule';
 import {
   CRON_JOB_STATE,
   validateCronTransition,
@@ -56,6 +57,8 @@ export interface CronScheduleRequest {
   weekdays?: number[] | undefined;
   /** 引导式 monthly：1–31（29–31 月份缺失时在月末运行） */
   dayOfMonth?: number | undefined;
+  /** Phase 1 / Task 1-2：RFC 5545 RRULE 子集文本 */
+  rrule?: string | undefined;
 }
 
 export interface CronTargetInput {
@@ -156,6 +159,7 @@ const SCHEDULE_PATCH_KEYS: readonly (keyof CronUpdatePatch)[] = [
   'schedule',
   'scheduleMode',
   'expression',
+  'rrule',
   'everyValue',
   'everyUnit',
   'atHour',
@@ -341,6 +345,54 @@ function normalizeInterval(
   };
 }
 
+function normalizeRRuleSchedule(
+  rruleRaw: string,
+  tz: string,
+  nowMs: number,
+  options: {
+    display?: string;
+    anchorAt?: number;
+    time?: string;
+    until?: string;
+  } = {}
+): { schedule: CronSchedule; nextRunAt: string } {
+  let rrule = rruleRaw.trim();
+  if (!rrule) throw new CronValidationError('RRULE 不能为空');
+  if (options.time && !/BYHOUR=|BYMINUTE=/i.test(rrule)) {
+    const match = /^([01]?\d|2[0-3]):([0-5]\d)(?::\d{2})?$/.exec(
+      options.time.trim()
+    );
+    if (!match) throw new CronValidationError('time 必须为 HH:MM');
+    rrule = `${rrule};BYHOUR=${Number(match[1])};BYMINUTE=${Number(match[2])}`;
+  }
+  let parsed: ReturnType<typeof parseRRule>;
+  try {
+    parsed = parseRRule(rrule);
+  } catch (err) {
+    throw new CronValidationError(
+      `无效 RRULE: ${err instanceof Error ? err.message : String(err)}`
+    );
+  }
+  const anchorAt = options.anchorAt ?? nowMs;
+  const until = options.until ?? parsed.until;
+  const nextRunAt = computeNextRruleRun(rrule, nowMs, tz, {
+    anchorAt,
+    until,
+  });
+  if (!nextRunAt) throw new CronValidationError('RRULE 没有未来发生时点');
+  return {
+    schedule: {
+      kind: 'rrule',
+      display: options.display ?? rrule,
+      rrule,
+      tz,
+      anchorAt,
+      ...(until ? { until } : {}),
+    },
+    nextRunAt,
+  };
+}
+
 /**
  * 归一化任意入口传入的调度请求；非法输入抛 CronValidationError。
  * 返回的 nextRunAt 已基于 nowMs 计算（once 严格未来；cron 必须有未来发生时点）。
@@ -397,6 +449,19 @@ export function normalizeCronSchedule(
         nextRunAt: new Date(nowMs + minutes * 60_000).toISOString(),
       };
     }
+    if (sched.kind === 'rrule') {
+      return normalizeRRuleSchedule(
+        sched.rrule ?? '',
+        normalizeTimeZone(sched.tz) ?? tz,
+        nowMs,
+        {
+          display: sched.display,
+          anchorAt: sched.anchorAt ?? nowMs,
+          time: input.time,
+          until: sched.until,
+        }
+      );
+    }
     const expr = sched.expr?.trim() ?? '';
     if (!expr) throw new CronValidationError('cron 表达式不能为空');
     const schedTz = normalizeTimeZone(sched.tz) ?? tz;
@@ -437,6 +502,20 @@ export function normalizeCronSchedule(
       expression ||
       `at ${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
     return buildOnceAt(hour, minute, nowMs, tz, display);
+  }
+
+  const rruleMode =
+    mode === 'rrule' ||
+    (!mode &&
+      (Boolean(input.rrule?.trim()) ||
+        expression.toUpperCase().startsWith('RRULE:')));
+  if (rruleMode) {
+    const raw = input.rrule?.trim() || expression;
+    return normalizeRRuleSchedule(raw, tz, nowMs, {
+      display: expression || raw,
+      anchorAt: nowMs,
+      time: input.time,
+    });
   }
 
   const guided = buildGuidedCron(mode ?? '', input, nowMs, tz, expression);
@@ -510,11 +589,26 @@ export function computeScheduleNextRun(
     }
     return new Date(nowMs + intervalMs).toISOString();
   }
+  if (schedule.kind === 'rrule') {
+    const rrule = schedule.rrule;
+    if (!rrule) return null;
+    return computeNextRruleRun(rrule, nowMs, schedule.tz, {
+      anchorAt: schedule.anchorAt ?? nowMs,
+      until: schedule.until,
+    });
+  }
   if (!schedule.expr) return null;
   return computeNextCronRun(schedule.expr, nowMs, schedule.tz);
 }
 
 function scheduleToRequest(schedule: CronSchedule): CronScheduleRequest {
+  if (schedule.kind === 'rrule') {
+    return {
+      scheduleMode: 'rrule',
+      rrule: schedule.rrule,
+      timezone: schedule.tz,
+    };
+  }
   if (schedule.kind === 'cron') {
     return {
       scheduleMode: 'cron',
@@ -561,6 +655,7 @@ function mergeScheduleRequest(
   }
   const base = scheduleToRequest(existing);
   const requestedMode = patch.scheduleMode?.trim().toLowerCase();
+  const wantsRRule = patch.rrule !== undefined || requestedMode === 'rrule';
   const wantsEvery =
     patch.everyValue !== undefined || patch.everyUnit !== undefined;
   const wantsAt = patch.atHour !== undefined || patch.atMinute !== undefined;
@@ -577,6 +672,11 @@ function mergeScheduleRequest(
 
   if (requestedMode) {
     base.scheduleMode = requestedMode;
+    base.schedule = undefined;
+    base.expression = undefined;
+    if (requestedMode !== 'rrule') base.rrule = undefined;
+  } else if (wantsRRule) {
+    base.scheduleMode = 'rrule';
     base.schedule = undefined;
     base.expression = undefined;
   } else if (wantsEvery) {
@@ -606,6 +706,7 @@ function mergeScheduleRequest(
       base.time = undefined;
       base.weekdays = undefined;
       base.dayOfMonth = undefined;
+      base.rrule = undefined;
     }
   }
   if (patch.everyValue !== undefined) base.everyValue = patch.everyValue;
@@ -615,6 +716,7 @@ function mergeScheduleRequest(
   if (patch.time !== undefined) base.time = patch.time;
   if (patch.weekdays !== undefined) base.weekdays = patch.weekdays;
   if (patch.dayOfMonth !== undefined) base.dayOfMonth = patch.dayOfMonth;
+  if (patch.rrule !== undefined) base.rrule = patch.rrule;
   if (patch.timezone !== undefined) base.timezone = patch.timezone;
   return base;
 }
@@ -688,8 +790,15 @@ export class CronService {
     const { schedule, nextRunAt } = normalizeCronSchedule(input, nowMs);
     const enabled = input.enabled !== false;
     const prompt = input.prompt?.trim() || name;
+    let scheduleRepeatTimes = input.repeat?.times ?? null;
+    if (schedule.kind === 'once') {
+      scheduleRepeatTimes = 1;
+    } else if (schedule.kind === 'rrule' && schedule.rrule) {
+      const parsed = parseRRule(schedule.rrule);
+      if (parsed.count !== undefined) scheduleRepeatTimes = parsed.count;
+    }
     const repeat: CronRepeat = {
-      times: schedule.kind === 'once' ? 1 : (input.repeat?.times ?? null),
+      times: scheduleRepeatTimes,
       completed: input.repeat?.completed ?? 0,
     };
     const job: CronJob = {
@@ -821,6 +930,15 @@ export class CronService {
         normalized.schedule.kind === 'once'
           ? { ...updated.repeat, times: 1 }
           : updated.repeat;
+      if (
+        normalized.schedule.kind === 'rrule' &&
+        normalized.schedule.rrule
+      ) {
+        const parsed = parseRRule(normalized.schedule.rrule);
+        if (parsed.count !== undefined) {
+          updated.repeat = { ...updated.repeat, times: parsed.count };
+        }
+      }
       nextFromSchedule = normalized.nextRunAt;
     }
 

@@ -1,7 +1,7 @@
 /**
  * Office 文本格式编辑（原生 OOXML，2026-12-25 三批 / 六批 / 十六批 / 二十二批扩展）：
  * docx 段落格式 format_paragraph —— bold / italic / underline / strike / highlight_color /
- * alignment / color / font_size / font_name / line_spacing / line_spacing_rule / space_before / space_after /
+ * alignment / color / font_size / font_name / letter_spacing / line_spacing / line_spacing_rule / space_before / space_after /
  * left_indent / right_indent / first_line_indent / paragraph_shading /
  * paragraph_border_style / paragraph_border_color / paragraph_border_size /
  * page_break_before / keep_with_next / keep_lines_together / vertical_align / all_caps / small_caps。
@@ -33,6 +33,7 @@ interface ParagraphFormatSpec {
   color?: string;
   fontSizeHalfPoints?: number;
   fontName?: string;
+  characterSpacingTwips?: number;
   lineSpacingHundredths?: number;
   lineSpacingRule?: 'auto' | 'exact' | 'atLeast';
   spaceBeforeTwips?: number;
@@ -429,6 +430,18 @@ function parseFormatSpec(
       };
     }
     spec.fontName = fontName;
+    any = true;
+  }
+  const letterSpacing = readOptionalNumberRange(
+    props.letter_spacing,
+    'letter_spacing',
+    -10,
+    100,
+    '磅'
+  );
+  if (!letterSpacing.ok) return letterSpacing;
+  if (letterSpacing.value !== undefined) {
+    spec.characterSpacingTwips = Math.round(letterSpacing.value * 20);
     any = true;
   }
   let lineSpacingRule: 'auto' | 'exact' | 'atLeast' | undefined;
@@ -829,6 +842,18 @@ function applyRunFormatting(runXml: string, spec: ParagraphFormatSpec): string {
   setOrRemove('w:strike', spec.strike, '<w:strike/>');
   setOrRemove('w:caps', spec.allCaps, '<w:caps/>');
   setOrRemove('w:smallCaps', spec.smallCaps, '<w:smallCaps/>');
+  if (spec.characterSpacingTwips !== undefined) {
+    if (spec.characterSpacingTwips === 0) {
+      rPrInner = removeChildTags(rPrInner, 'w:spacing');
+    } else {
+      rPrInner = upsertChildInner(
+        rPrInner,
+        'w:spacing',
+        `<w:spacing w:val="${spec.characterSpacingTwips}"/>`,
+        RPR_ORDER
+      );
+    }
+  }
   if (spec.verticalAlign !== undefined) {
     if (spec.verticalAlign === 'baseline') {
       rPrInner = removeChildTags(rPrInner, 'w:vertAlign');

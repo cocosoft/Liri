@@ -186,6 +186,8 @@ export interface Session {
   metadataRevision?: number;
 /** 2026-12-26：sidechat 侧会话标记（源：metadata.sideChat 展平） */
 sideChat?: boolean;
+  /** 2026-12-26：崩溃恢复自动续跑策略（源：metadata.autoResumeMode 展平） */
+  autoResumeMode?: "resume" | "ask" | "off";
 
   /** ===== 会话绑定资源（用于会话级模型和工作空间管理） ===== */
 

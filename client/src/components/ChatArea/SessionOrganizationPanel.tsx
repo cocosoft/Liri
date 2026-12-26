@@ -257,6 +257,11 @@ export default function SessionOrganizationPanel({
   const [diagnosticsError, setDiagnosticsError] = useState<string | null>(
     null,
   );
+  const [autoResumeMode, setAutoResumeMode] = useState<
+    "resume" | "ask" | "off"
+  >("resume");
+  const [autoResumeSaving, setAutoResumeSaving] = useState(false);
+  const [autoResumeError, setAutoResumeError] = useState<string | null>(null);
   const [timelineSeqInput, setTimelineSeqInput] = useState("");
   const [timeline, setTimeline] = useState<SessionTimelineResult | null>(null);
   const [timelineLoading, setTimelineLoading] = useState(false);
@@ -277,6 +282,8 @@ export default function SessionOrganizationPanel({
     setSectionInput(currentSession?.section ?? "");
     setSectionRevision(currentSession?.metadataRevision ?? 0);
     setSectionError(null);
+    setAutoResumeMode(currentSession?.autoResumeMode ?? "resume");
+    setAutoResumeError(null);
     let cancelled = false;
     void (async () => {
       const [
@@ -411,6 +418,30 @@ export default function SessionOrganizationPanel({
       setAttachmentFormPayload("{}");
     }
     setAttachmentFormOpen(true);
+  };
+
+  const handleAutoResumeChange = async (value: "resume" | "ask" | "off") => {
+    const previous = autoResumeMode;
+    setAutoResumeMode(value);
+    setAutoResumeSaving(true);
+    setAutoResumeError(null);
+    try {
+      const ok = await sessionService.updateSessionMeta(sessionId, {
+        autoResumeMode: value,
+      });
+      if (!ok) throw new Error("保存自动续跑设置失败");
+      await useSessionStore.getState().loadSessions();
+    } catch (err) {
+      setAutoResumeMode(previous);
+      setAutoResumeError("保存自动续跑设置失败");
+      handleClientError(
+        err,
+        { module: "ui:session-organization", action: "updateAutoResumeMode" },
+        "warn",
+      );
+    } finally {
+      setAutoResumeSaving(false);
+    }
   };
 
   const handleLoadTimeline = async () => {
@@ -978,6 +1009,30 @@ export default function SessionOrganizationPanel({
           </div>
         ) : (
           <div className="text-gray-400">加载中…</div>
+        )}
+      </div>
+
+      <div>
+        <div className="font-medium text-gray-700 dark:text-gray-300 mb-1">
+          自动续跑
+        </div>
+        <select
+          value={autoResumeMode}
+          disabled={autoResumeSaving}
+          onChange={(e) =>
+            void handleAutoResumeChange(
+              e.target.value as "resume" | "ask" | "off",
+            )
+          }
+          className="w-full px-2 py-1 rounded border border-gray-200 dark:border-gray-600 bg-transparent text-gray-700 dark:text-gray-200 disabled:opacity-40"
+          data-testid="auto-resume-select"
+        >
+          <option value="resume">自动恢复（默认）</option>
+          <option value="ask">询问后恢复</option>
+          <option value="off">关闭自动恢复</option>
+        </select>
+        {autoResumeError && (
+          <div className="mt-1 text-[10px] text-red-500">{autoResumeError}</div>
         )}
       </div>
 

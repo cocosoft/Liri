@@ -2323,6 +2323,8 @@ export const sessionService = {
        * 2026-12-05：`null` = 清除会话覆盖（回落到项目目录 / 兜底目录）。
        */
       workspacePath?: string | null;
+      /** 2026-12-26（Phase 24）：崩溃恢复自动续跑策略（resume/ask/off） */
+      autoResumeMode?: "resume" | "ask" | "off";
     },
   ): Promise<boolean> => {
     try {
@@ -2347,6 +2349,8 @@ export const sessionService = {
       // P0-1（2026-11-05）：工作区重新定位（后端校验绝对路径 + 已存在目录）
       if (meta.workspacePath !== undefined)
         body.workspace_path = meta.workspacePath;
+      if (meta.autoResumeMode !== undefined)
+        body.auto_resume_mode = meta.autoResumeMode;
       const res = await apiHttp.patch(ENDPOINTS.session.meta(sessionId), body);
       if (res.ok) {
         _isUsingFallback = false;

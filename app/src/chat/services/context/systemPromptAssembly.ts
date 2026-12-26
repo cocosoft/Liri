@@ -33,6 +33,7 @@ import {
   type SessionMemoryInjection,
 } from './sessionMemoryInjection';
 import type { ImageContextService } from '../ImageContextService';
+import { buildContextBudgetGuidance } from './contextBudgetGuidance';
 
 // P1-3: Skills as User Message injection (not System Prompt, avoids breaking cache_control prefix)
 import {
@@ -425,6 +426,18 @@ export async function assembleContextualSystemPrompt(
         'imageContext',
         () => imageContextText,
         '图片上下文随消息变化'
+      )
+    );
+  }
+  // 2026-12-26（Codex context_window_guidance / DSH telemetry 披露）：
+  // 上下文窗口/上次请求占用/压缩次数对模型可见，避免预算收窄只在背后发生。
+  const contextBudgetGuidance = buildContextBudgetGuidance(session);
+  if (contextBudgetGuidance) {
+    extraDynamicSections.push(
+      DANGEROUS_uncachedSystemPromptSection(
+        'contextBudget',
+        () => contextBudgetGuidance.text,
+        '上下文窗口与用量随会话增长变化'
       )
     );
   }

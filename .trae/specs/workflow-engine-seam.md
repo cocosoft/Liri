@@ -135,8 +135,12 @@ export class WorkflowEngine {
   当带会话上下文（`workflow:run-template` 的 `ToolUseContext`，或 HTTP `/run` 的 `sessionId`）
   命中 `ask` 时，权限层按既有审批链提交 Inbox 审批卡，工具结果透出
   `pendingApproval/inboxId/commandHash`；步骤失败文案给出「批准后重新运行工作流」的可行动路径。
-  **如实边界**：仍不做同一 run 的挂起续跑/自动 resume（见上条恢复边界），批准后需整模板重跑；
-  缺少会话上下文时不会建卡，文案明确提示原因。
+  **同 run 审批等待（2026-12-27 WF-BMK-11）**：生产注入 `WorkflowApprovalWaiter` 后，步骤
+  `permission_ask` 已建卡 ⇒ Provider 置 `stepContext.metadata.ptcSubcall=true`（抑制审批落定后的
+  聊天续跑），轮询 Inbox 卡状态；批准后**重试同一步**（依赖权限层放行缓存命中）并在原 run 内继续，
+  拒绝/过期/取消则如实失败。等待受卡片 TTL 与 `signal` 约束，超时/取消会过期卡片。
+  **如实边界**：等待是进程内长轮询（无跨重启持久化恢复）；未建卡（缺少会话上下文/审批通道不可用）
+  仍即时失败并提示原因；省略 waiter 的嵌入式调用保持旧行为（失败并提示重跑）。
 - **内层授权隔离（2026-12-26 WF-BMK-10）**：外层 `workflow:run-template` 的
   `stepContext.policyContext.permissionAuthorized/autoApproved` **不得**下传给内层步骤
   （Provider 经 `stripOuterAuthorization` 剥离）；内层工具必须各自经统一授权链判定，不能因

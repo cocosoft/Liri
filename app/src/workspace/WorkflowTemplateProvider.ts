@@ -52,6 +52,10 @@ import type {
 } from '@openliri/workflow';
 // 类型位镜像（③ 权限策略的取值域来自工具效果声明表；type-only ⇒ 无运行时依赖）
 import type { ToolSideEffect } from '@modules/tools';
+import {
+  createWorkflowApprovalWaiter,
+  type WorkflowApprovalWaiter,
+} from './workflowApprovalWait';
 
 import type { WorkflowTemplate } from './types';
 import {
@@ -100,6 +104,22 @@ export const PERMISSION_POLICY_NOTE =
  * 权限链（`allowSideEffects` 之外的第二道门）。这里仅剥离授权标记，保留 sessionId /
  * abortController / sandbox 等执行上下文。
  */
+function withInPlaceApproval(stepContext: unknown): unknown {
+  const base =
+    stepContext &&
+    typeof stepContext === 'object' &&
+    !Array.isArray(stepContext)
+      ? (stepContext as Record<string, unknown>)
+      : {};
+  const existing =
+    base.metadata &&
+    typeof base.metadata === 'object' &&
+    !Array.isArray(base.metadata)
+      ? (base.metadata as Record<string, unknown>)
+      : {};
+  return { ...base, metadata: { ...existing, ptcSubcall: true } };
+}
+
 export function stripOuterAuthorization(stepContext: unknown): unknown {
   if (
     !stepContext ||
@@ -143,7 +163,9 @@ export class WorkflowTemplateProvider implements WorkflowProvider {
      */
     private readonly recordTemplateRun?: (
       templateId: string
-    ) => Promise<void> | void
+    ) => Promise<void> | void,
+    /** 同 run 审批等待（生产注入 Inbox 轮询；省略 ⇒ 保持旧行为：失败并提示重跑） */
+    private readonly approvalWait?: WorkflowApprovalWaiter
   ) {}
 
   /**
@@ -227,19 +249,31 @@ export class WorkflowTemplateProvider implements WorkflowProvider {
         action: resolved.action === undefined ? 'create' : resolved.action,
       };
     }
+    const stripped = stripOuterAuthorization(context.stepContext);
+    const innerStepContext = this.approvalWait
+      ? withInPlaceApproval(stripped)
+      : stripped;
     const output = await this.execTool(
       effectiveTool,
       toolParams,
-      stripOuterAuthorization(context.stepContext)
+      innerStepContext
     );
-    // 工具结果契约（ToolResult.success === false）：权限 ask/拒绝、缺参、工具失败等
-    // 都不是步骤成功 —— 必须抛错让调度器按失败处理，禁止当作 output 收集。
-    if (
-      output !== null &&
-      typeof output === 'object' &&
-      (output as { success?: unknown }).success === false
-    ) {
-      const failed = output as {
+    type StepFailure = {
+      message: string;
+      reason: string;
+      pendingApproval: boolean;
+      inboxId?: string;
+      rawReason?: string;
+    };
+    const readFailure = (value: unknown): StepFailure | null => {
+      if (
+        value === null ||
+        typeof value !== 'object' ||
+        (value as { success?: unknown }).success !== false
+      ) {
+        return null;
+      }
+      const failed = value as {
         error?: unknown;
         errorOutput?: unknown;
         metadata?: {
@@ -252,24 +286,61 @@ export class WorkflowTemplateProvider implements WorkflowProvider {
         (typeof failed.error === 'string' && failed.error) ||
         (typeof failed.errorOutput === 'string' && failed.errorOutput) ||
         '工具返回失败结果';
-      const reason =
+      const rawReason =
         typeof failed.metadata?.reason === 'string'
-          ? `（${failed.metadata.reason}）`
-          : '';
-      const pendingApproval = failed.metadata?.pendingApproval === true;
-      const inboxId =
-        typeof failed.metadata?.inboxId === 'string'
-          ? failed.metadata.inboxId
+          ? failed.metadata.reason
           : undefined;
-      const approvalHint = pendingApproval
+      return {
+        message,
+        reason: rawReason ? `（${rawReason}）` : '',
+        pendingApproval: failed.metadata?.pendingApproval === true,
+        inboxId:
+          typeof failed.metadata?.inboxId === 'string'
+            ? failed.metadata.inboxId
+            : undefined,
+        ...(rawReason ? { rawReason } : {}),
+      };
+    };
+    let failure = readFailure(output);
+    if (failure?.pendingApproval && failure.inboxId && this.approvalWait) {
+      const resolution = await this.approvalWait.waitForResolution(
+        failure.inboxId,
+        context.signal
+      );
+      if (resolution === 'approved') {
+        const retried = await this.execTool(
+          effectiveTool,
+          toolParams,
+          innerStepContext
+        );
+        const retryFailure = readFailure(retried);
+        if (!retryFailure) return { output: retried };
+        throw new Error(
+          `工具 ${effectiveTool} 审批已通过但重试仍失败: ${retryFailure.message}${retryFailure.reason}`
+        );
+      }
+      const label =
+        resolution === 'denied'
+          ? '审批被拒绝'
+          : resolution === 'cancelled'
+            ? '等待审批被取消'
+            : '审批已过期或审批卡不存在';
+      throw new Error(
+        `工具 ${effectiveTool} 执行失败: ${label}（inboxId=${failure.inboxId}）`
+      );
+    }
+    // 工具结果契约（ToolResult.success === false）：权限 ask/拒绝、缺参、工具失败等
+    // 都不是步骤成功 —— 必须抛错让调度器按失败处理，禁止当作 output 收集。
+    if (failure) {
+      const approvalHint = failure.pendingApproval
         ? `已提交审批卡${
-            inboxId ? `（inboxId=${inboxId}）` : ''
+            failure.inboxId ? `（inboxId=${failure.inboxId}）` : ''
           }；请在收件箱批准后重新运行该工作流（当前不支持同一 run 自动续跑）`
-        : failed.metadata?.reason === 'permission_ask'
+        : failure.rawReason === 'permission_ask'
           ? '当前运行未创建审批卡（缺少会话上下文或审批通道不可用）；请从会话入口运行或在收件箱批准后重试'
           : '';
       throw new Error(
-        `工具 ${effectiveTool} 执行失败: ${message}${reason}${
+        `工具 ${effectiveTool} 执行失败: ${failure.message}${failure.reason}${
           approvalHint ? `。${approvalHint}` : ''
         }`
       );
@@ -458,7 +529,8 @@ export async function registerWorkflowTemplateProvider(
     // 用量计数（单点）：按执行时的请求身份更新对应用户模板的 usage_count
     async (templateId) => {
       await getWorkflowTemplateStore().incrementUsage(templateId);
-    }
+    },
+    createWorkflowApprovalWaiter()
   );
   const definitions = provider.listWorkflows();
   engine.registerProvider(provider);

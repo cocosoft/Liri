@@ -538,6 +538,8 @@ const zhBase = {
     parameters: "参数",
     result: "结果",
     resultImages: "结果图片",
+    imageOffloadNotice:
+      "图片上下文超限：已省略 {{count}} 张较旧图片（本次附带 {{attached}} 张，模型 {{model}}）；原图仍可用 image_analysis 查看",
     expandFullResult: "展开完整结果",
     collapse: "收起",
     stopGeneration: "停止生成",

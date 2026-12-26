@@ -655,6 +655,27 @@ describe('视觉能力域边界（R49）', () => {
     expect(page).toContain('options?.prompt');
   });
 
+  it('图片省略事件转为聊天可见提示（实时 + 历史派生）', () => {
+    const deriver = read(
+      'packages/service/src/session/storage/EventMessageDeriver.ts'
+    );
+    expect(deriver).toContain('"context/image-offload"');
+    expect(deriver).toContain('imageOffloadData');
+    const derive = read(
+      'client/src/stores/chat/deriveConversationBlocks.ts'
+    );
+    expect(derive).toContain('case "context/image-offload"');
+    expect(derive).toContain('imageOffloadData');
+    const statusBlock = read(
+      'client/src/components/ChatArea/StatusBlock.tsx'
+    );
+    expect(statusBlock).toContain('chat.imageOffloadNotice');
+    expect(statusBlock).toContain('imageOffloadData');
+    expect(read('client/src/components/ChatArea/BlockRenderer.tsx')).toContain(
+      'imageOffloadData={block.imageOffloadData}'
+    );
+  });
+
   it('模型级视觉图片预算可配置并在请求前生效', () => {
     const limits = read('app/src/ai/models/modelImageLimits.ts');
     expect(limits).toContain('imagePixelBudget');

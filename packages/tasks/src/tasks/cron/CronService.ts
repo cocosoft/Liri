@@ -186,7 +186,7 @@ function normalizeTimeZone(raw: string | undefined): string | undefined {
  * 定时任务时区跟随 Liri 应用级设置 `config.timezone`（缺省 DEFAULT_TIMEZONE），
  * 不再依赖宿主进程时区或任务级单独设置。
  */
-function resolveApplicationTimezone(): string {
+export function getApplicationTimezone(): string {
   let configured: unknown;
   try {
     // 惰性 require：避免 @openliri/infra/config barrel 在模块加载期形成 tasks 循环依赖
@@ -473,7 +473,7 @@ export function normalizeCronSchedule(
   nowMs: number = Date.now()
 ): { schedule: CronSchedule; nextRunAt: string } {
   const requestedTz = normalizeTimeZone(input.timezone ?? input.schedule?.tz);
-  const tz = requestedTz ?? resolveApplicationTimezone();
+  const tz = requestedTz ?? getApplicationTimezone();
   const mode = input.scheduleMode?.trim().toLowerCase();
   const expression =
     input.expression?.trim() ||

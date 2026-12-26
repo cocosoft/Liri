@@ -72,6 +72,8 @@ const {
 } = await import('../../src/infrastructure/http/handlers/cron-handlers');
 const { setCronChangeListener } =
   await import('@openliri/tasks/cron/changeNotifier');
+const { getApplicationTimezone } =
+  await import('@openliri/tasks/cron/CronService');
 setCronChangeListener((notice) => {
   cronChangeNotices.push(notice);
 });
@@ -191,7 +193,7 @@ beforeEach(() => {
 });
 
 describe('cron handlers（统一 CronService 入口）', () => {
-  test('POST /v1/cron：at → 一次性 once + timezone 落库', async () => {
+  test('POST /v1/cron：at → 一次性 once + 应用时区落库', async () => {
     const { store } = await setup();
     const res = makeRes();
     await handleCreateCron(
@@ -211,10 +213,46 @@ describe('cron handlers（统一 CronService 入口）', () => {
     expect(body.scheduleMode).toBe('once');
     const job = await store.getJob(body.id);
     expect(job?.schedule.kind).toBe('once');
-    expect(job?.schedule.tz).toBe('UTC');
+    expect(job?.schedule.tz).toBe(getApplicationTimezone());
     expect(job?.schedule.runAt).toBeDefined();
     expect(job?.repeat.times).toBe(1);
     expect(job?.nextRunAt).toBe(job?.schedule.runAt);
+  });
+
+  test('HTTP 忽略任务时区：创建使用应用时区，旧任务更新时迁移', async () => {
+    const { store, service } = await setup();
+    const appTimezone = getApplicationTimezone();
+    const createRes = makeRes();
+    await handleCreateCron(
+      makeReq('POST', '/v1/cron', {
+        name: 'tz-follow-app',
+        prompt: 'p',
+        expression: '0 9 * * *',
+        timezone: 'UTC',
+      }),
+      createRes.res
+    );
+    expect(createRes.status).toBe(200);
+    const createdId = (JSON.parse(createRes.body) as { id: string }).id;
+    expect((await store.getJob(createdId))?.schedule.tz).toBe(appTimezone);
+
+    const foreignTimezone = appTimezone === 'UTC' ? 'Asia/Shanghai' : 'UTC';
+    const legacy = await service.create({
+      name: 'legacy-tz',
+      prompt: 'p',
+      expression: '0 8 * * *',
+      timezone: foreignTimezone,
+    });
+    const updateRes = makeRes();
+    await handleUpdateCron(
+      makeReq('PUT', `/v1/cron/${legacy.id}`, {
+        name: 'legacy-tz-migrated',
+      }),
+      updateRes.res,
+      legacy.id
+    );
+    expect(updateRes.status).toBe(200);
+    expect((await store.getJob(legacy.id))?.schedule.tz).toBe(appTimezone);
   });
 
   test('POST /v1/cron：非法 cron 表达式 400 且不落库', async () => {
@@ -251,8 +289,18 @@ describe('cron handlers（统一 CronService 入口）', () => {
     expect(res.status).toBe(200);
     const updated = await store.getJob(created.id);
     expect(updated?.schedule.expr).toBe('0 1 * * *');
+    expect(updated?.schedule.tz).toBe(getApplicationTimezone());
     expect(updated?.nextRunAt).toBeDefined();
-    expect(new Date(updated!.nextRunAt!).getUTCHours()).toBe(1);
+    const localHour = Number(
+      new Intl.DateTimeFormat('en-GB', {
+        timeZone: getApplicationTimezone(),
+        hour: '2-digit',
+        hour12: false,
+      })
+        .formatToParts(new Date(updated!.nextRunAt!))
+        .find((part) => part.type === 'hour')?.value
+    );
+    expect(localHour).toBe(1);
 
     const bad = makeRes();
     await handleUpdateCron(

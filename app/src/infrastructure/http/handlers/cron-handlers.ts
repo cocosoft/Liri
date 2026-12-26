@@ -31,6 +31,7 @@ import {
   DEFAULT_CRON_DELIVERY_LIMITS,
   type CronDeliveryLimits,
 } from '@openliri/tasks/cron/types';
+import { getApplicationTimezone } from '@openliri/tasks/cron/CronService';
 import { LOCAL_SERVICE_HOST } from '@openliri/kernel';
 // 多租户 P3 归属助手（2026-11-24，R00-003 下沉）：原经动态导入 `@modules/tasks/...` 取用；
 // 现位于 infra（只依赖内核身份原语）⇒ service 层可**静态**引用（service → infra 合法），
@@ -247,8 +248,6 @@ export async function handleCreateCron(
           rawBody.atSecond === undefined
             ? undefined
             : (rawBody.atSecond as string | number),
-        timezone:
-          (str(rawBody.timezone) || str(rawBody.tz) || undefined) ?? undefined,
         time: rawBody.time === undefined ? undefined : (rawBody.time as string),
         weekdays: Array.isArray(rawBody.weekdays)
           ? (rawBody.weekdays as number[])
@@ -382,7 +381,6 @@ export async function handleUpdateCron(
       'deliver',
       'model',
       'provider',
-      'timezone',
       'scheduleMode',
       'everyValue',
       'everyUnit',
@@ -404,6 +402,13 @@ export async function handleUpdateCron(
     }
     if (rawUpdates.description !== undefined) {
       patch.prompt = rawUpdates.description;
+    }
+    // 定时任务统一跟随应用时区：旧任务在任意管理更新时迁移到当前应用时区
+    const appTimezone = getApplicationTimezone();
+    const existingTimezone = (existing.schedule as { tz?: string } | undefined)
+      ?.tz;
+    if (existingTimezone !== appTimezone) {
+      patch.timezone = appTimezone;
     }
 
     const service = await taskOps.createCronService();

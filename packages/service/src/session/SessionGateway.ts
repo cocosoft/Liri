@@ -850,13 +850,14 @@ export class SessionGateway {
 
   /** 2026-12-26（Phase 35）：从回收站恢复最近删除的会话 */
   async restoreTrashSession(
-    sessionId: string
+    sessionId: string,
+    trashId?: string
   ): Promise<import('./storage/UnifiedStorage.js').RestoreTrashResult> {
     const store = await this.store();
     if (!store.restoreTrashSession) {
       return { ok: false, sessionId, reason: 'not_found' };
     }
-    const result = await store.restoreTrashSession(sessionId);
+    const result = await store.restoreTrashSession(sessionId, trashId);
     if (result.ok) {
       this.sessionStore?.invalidate(sessionId);
       this.eventBus?.emit(

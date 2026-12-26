@@ -1535,10 +1535,20 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
   }
 
   async restoreTrashSession(
-    sessionId: string
+    sessionId: string,
+    trashId?: string
   ): Promise<import('./UnifiedStorage.js').RestoreTrashResult> {
     if (!/^[A-Za-z0-9_-]{1,128}$/.test(sessionId)) {
       return { ok: false, sessionId, reason: 'invalid' };
+    }
+    if (trashId !== undefined) {
+      const prefix = `${sessionId}_`;
+      const suffix = trashId.startsWith(prefix)
+        ? trashId.slice(prefix.length)
+        : '';
+      if (!trashId.startsWith(prefix) || !/^\d+$/.test(suffix)) {
+        return { ok: false, sessionId, reason: 'invalid' };
+      }
     }
     const targetDir = sessionDir(this.basePath, sessionId);
     if (existsSync(targetDir)) {
@@ -1558,6 +1568,7 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
         if (!entry.isDirectory()) continue;
         const prefix = `${sessionId}_`;
         if (!entry.name.startsWith(prefix)) continue;
+        if (trashId !== undefined && entry.name !== trashId) continue;
         const ts = Number(entry.name.slice(prefix.length));
         if (!Number.isFinite(ts) || ts <= 0) continue;
         candidates.push({ dir: path.join(trashRoot, entry.name), ts });

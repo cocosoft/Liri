@@ -1,7 +1,7 @@
 import type http from 'http';
 import { handleError } from '@openliri/infra/error';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
-import { sendApiError, sendError } from './handler-utils';
+import { readRequestBody, sendApiError, sendError } from './handler-utils';
 import { sendJsonPayload } from './jsonResponse';
 
 /** GET /v1/sessions/trash */
@@ -29,7 +29,34 @@ export async function handleRestoreSessionTrash(
   sessionId: string
 ): Promise<void> {
   try {
-    const result = await getCoreAPI().restoreSessionFromTrash(sessionId);
+    let trashId: string | undefined;
+    const rawBody = (await readRequestBody(req)).trim();
+    if (rawBody) {
+      try {
+        const parsed = JSON.parse(rawBody) as { trashId?: unknown };
+        if (typeof parsed?.trashId === 'string' && parsed.trashId.trim()) {
+          trashId = parsed.trashId.trim();
+        } else if (parsed?.trashId !== undefined) {
+          sendApiError(res, {
+            status: 400,
+            code: 'SESSION_TRASH_INVALID',
+            message: '回收站条目无效',
+          });
+          return;
+        }
+      } catch {
+        sendApiError(res, {
+          status: 400,
+          code: 'SESSION_TRASH_INVALID',
+          message: '回收站条目无效',
+        });
+        return;
+      }
+    }
+    const result = await getCoreAPI().restoreSessionFromTrash(
+      sessionId,
+      trashId
+    );
     if (result.ok) {
       sendJsonPayload(req, res, { ok: true, sessionId }, 200);
       return;

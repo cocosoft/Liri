@@ -49,7 +49,6 @@ export { displayToTaskStatus, taskStatusToDisplay } from './TaskRegistry';
 // 导出其他任务类型
 export { RemoteAgentTask } from './RemoteAgentTask';
 export { DreamTask } from './DreamTask';
-export { LocalWorkflowTask } from './LocalWorkflowTask';
 export { MonitorMcpTask } from './MonitorMcpTask';
 export { stopTask } from './stopTask';
 export { InProcessTeammateTask } from './InProcessTeammateTask';

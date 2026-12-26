@@ -5,6 +5,7 @@ import { useSessionStore } from "../../stores/sessionStore";
 import { useChatStore } from "../../stores/chat";
 import { toastError, toastSuccess } from "../../stores/toastStore";
 import { useRootStore } from "../../stores/root-store";
+import { findReusableProjectBlankSession } from "../../utils/projectBlankSession";
 import { sessionService } from "../../services/sessionService";
 import { sseService } from "../../services/sseService";
 import { getOTelTracing } from "../../monitoring/otel/OTelTracing";
@@ -1130,6 +1131,15 @@ function SessionHistorySidebar({
   }, [loadSessions]);
 
   const handleNewSession = async () => {
+    // Phase 4.2：项目作用域内复用已有空白会话（保留未发送草稿）
+    if (scopeModuleType === "project" && scopeProjectId) {
+      const blank = findReusableProjectBlankSession(scopeProjectId);
+      if (blank) {
+        await switchSession(blank.id);
+        navigate(basePath);
+        return;
+      }
+    }
     // 方案 D（2026-09-16）：编号基于全量会话数，避免搜索过滤态新建重名
     const title =
       t("chat.newSession") + ` ${Object.keys(rootSessions).length + 1}`;

@@ -37,11 +37,18 @@ import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 // （与「将文件内容作为消息发送给AI」的语义一致）。
 // 2026-10-01 D-186（子批 C）：`SandboxPermission` 是 core 叶子 ⇒ 相对直连，消除 `infrastructure -> app`。
 import { SandboxPermission } from '@openliri/kernel/sandboxPermission.js';
+import {
+  hasBinaryExtension,
+  isBinaryContent,
+} from '@openliri/infra/constants/files';
 
 // ========== File Upload Handlers ==========
 
 /** 上传文件大小上限：超过拒绝，避免大文件 base64 解码/写盘导致内存耗尽 */
 const MAX_UPLOAD_SIZE = 100 * 1024 * 1024;
+
+/** send-to-ai 读取并拼入消息的大小上限（防止巨型/二进制内容进入事件日志） */
+const MAX_SEND_TO_AI_BYTES = 5 * 1024 * 1024;
 
 /**
  * 处理文件上传请求
@@ -174,7 +181,7 @@ export async function handleSendFileToAI(
       return;
     }
 
-    const { readFile } = await import('fs/promises');
+    const { readFile, stat } = await import('fs/promises');
     const { existsSync } = await import('fs');
     const { basename } = await import('path');
 
@@ -184,7 +191,47 @@ export async function handleSendFileToAI(
       return;
     }
 
-    const content = await readFile(filePath, 'utf-8');
+    // P0-1（2026-12-27）：send-to-ai 无大小/二进制保护曾把 78MB 二进制按 UTF-8
+    // 拼入 user/message（产生不可回收脏事件）⇒ 先校验体量/扩展名，再对内容做
+    // 二进制探测，命中返回 413/415，绝不拼接进 AI 消息。
+    const fileStat = await stat(filePath);
+    if (!fileStat.isFile()) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: { message: '仅支持发送文件' } }));
+      return;
+    }
+    if (fileStat.size > MAX_SEND_TO_AI_BYTES) {
+      const sizeMB = (fileStat.size / 1024 / 1024).toFixed(1);
+      res.writeHead(413, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          error: {
+            message: `文件过大（${sizeMB}MB），超过发送给 AI 上限 ${MAX_SEND_TO_AI_BYTES / 1024 / 1024}MB`,
+          },
+        })
+      );
+      return;
+    }
+    if (hasBinaryExtension(filePath)) {
+      res.writeHead(415, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          error: { message: '不支持发送二进制文件给 AI 分析' },
+        })
+      );
+      return;
+    }
+    const buffer = await readFile(filePath);
+    if (isBinaryContent(buffer)) {
+      res.writeHead(415, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          error: { message: '不支持发送二进制文件给 AI 分析' },
+        })
+      );
+      return;
+    }
+    const content = buffer.toString('utf-8');
     const fileName = basename(filePath);
 
     // 将文件内容作为消息发送给AI

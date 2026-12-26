@@ -59,6 +59,7 @@ import { broadcastSessionEvent } from '../kernel/SessionEventBroadcast';
 // P1-3（2026-11-04）：文件级单写者队列（同一 events.jsonl 的多实例串行）
 import { enqueueFileWrite } from './fileWriteQueue';
 import { reportInvalidAppend } from './eventAppendRejection';
+import { serializeEventLineForAppend } from './eventSizeGuard';
 import {
   eventFilePathsInOrder,
   hasEventData,
@@ -157,7 +158,9 @@ export interface EventLogAppendResult {
     | 'write-error'
     | 'invalid-event'
     /** TB-14/E1-a：会话目录已不存在（被外部进程软删除）⇒ 主动放弃落盘，非真实写失败 */
-    | 'session-dir-missing';
+    | 'session-dir-missing'
+    /** 2026-12-27 P0-2：单事件超过 MAX_EVENT_BYTES（防不可回收巨型事件行） */
+    | 'event-too-large';
   /** 当前 tailSeq */
   tailSeq: number;
   /** H11：本次写入发生 seq 冲突纠正时的纠正后 seq（供调用方同步 data.callSeq 等派生字段） */
@@ -441,21 +444,10 @@ export class EventLogStorage {
       );
       for await (const line of rl) {
         if (!line.trim()) continue;
-        try {
-          const event = JSON.parse(line) as LiriEvent;
-          if (typeof event.seq === 'number' && event.seq > maxSeq) {
-            maxSeq = event.seq;
-          }
-        } catch {
-          // 损坏行：拆分恢复 seq（防 tailSeq 少算，2026-08-24 根因修复）
-          for (const obj of splitJsonLine(line)) {
-            if (
-              typeof (obj as { seq?: unknown }).seq === 'number' &&
-              (obj as { seq: number }).seq > maxSeq
-            ) {
-              maxSeq = (obj as { seq: number }).seq;
-            }
-          }
+        // 2026-12-27 P1：统一走 splitJsonLine（含超大行前置判定 + 损坏行恢复）
+        for (const obj of splitJsonLine(line)) {
+          const seq = (obj as { seq?: unknown }).seq;
+          if (typeof seq === 'number' && seq > maxSeq) maxSeq = seq;
         }
       }
     } catch (e) {
@@ -500,26 +492,20 @@ export class EventLogStorage {
       const rl = this.createReadlineInterface();
       for await (const line of rl) {
         if (!line.trim()) continue;
-        try {
-          const event = JSON.parse(line) as LiriEvent;
-          if (event.type === 'turn/start' || event.type === 'turn/end') {
-            const data = event.data as { turn?: unknown } | undefined;
-            const turn = data?.turn;
-            if (
-              typeof turn === 'number' &&
-              Number.isFinite(turn) &&
-              turn > maxTurn
-            ) {
-              maxTurn = turn;
-            }
+        // 2026-12-27 P1：统一走 splitJsonLine（超大行前置拦截 + 损坏行恢复）
+        for (const obj of splitJsonLine(line)) {
+          const event = obj as LiriEvent;
+          if (event.type !== 'turn/start' && event.type !== 'turn/end')
+            continue;
+          const data = event.data as { turn?: unknown } | undefined;
+          const turn = data?.turn;
+          if (
+            typeof turn === 'number' &&
+            Number.isFinite(turn) &&
+            turn > maxTurn
+          ) {
+            maxTurn = turn;
           }
-        } catch (parseErr) {
-          // KB-EVENTLOG-BADLINE（2026-08-29）：损坏行静默跳过 → 数据损坏不可感知
-          logger.warn('事件日志损坏行跳过（getMaxTurn）', {
-            sessionId: this.sessionId,
-            error:
-              parseErr instanceof Error ? parseErr.message : String(parseErr),
-          });
         }
       }
     } catch (e) {
@@ -737,7 +723,10 @@ export class EventLogStorage {
               tailSeq: this.tailSeq,
             };
           }
-          const line = JSON.stringify(toWrite) + '\n';
+          const line = serializeEventLineForAppend(this.sessionId, toWrite);
+          if (!line) {
+            return { ok: false, reason: 'event-too-large', tailSeq: this.tailSeq };
+          }
           await fs.appendFile(this.filePath, line, 'utf-8');
           this.tailSeq = toWrite.seq as number;
           // P10（2026-11-12）：maxTurn 缓存随写入前进，否则 turn/end 取到旧最大值（start/end 编号错位）

@@ -359,4 +359,22 @@ describe('BashTool.execute catch 收尾（P3-2 外移前特征化）', () => {
     expect(result.success).toBe(false);
     expect(String(result.error ?? '')).toBe('plain failure');
   });
+
+  it('stdout maxBuffer 超限 ⇒ 给出缩小范围/改用 glob/file_read 的可操作提示', async () => {
+    const result = await runWithExecError(
+      'dir /b huge-dir',
+      makeExecError({
+        message: 'stdout maxBuffer length exceeded',
+        code: 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER',
+      }),
+      { bypassAsk: true }
+    );
+
+    expect(result.success).toBe(false);
+    expect(result.failureKind).toBe('tool_error');
+    const msg = String(result.error ?? '');
+    expect(msg).toContain('输出超过');
+    expect(msg).toContain('glob');
+    expect(msg).toContain('file_read');
+  });
 });

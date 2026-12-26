@@ -1,0 +1,80 @@
+/**
+ * Phase 2.4：工作区只读文件面板（列表 → 点击文件 → 文本预览）。
+ */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({ t: (key: string) => key }),
+}));
+
+const listMock = vi.hoisted(() => vi.fn());
+const readMock = vi.hoisted(() => vi.fn());
+vi.mock("@/services/workspaceFilesService", () => ({
+  workspaceFilesService: { list: listMock, read: readMock },
+  WorkspaceFilesError: class extends Error {},
+}));
+
+import { ProjectWorkspaceFilesPanel } from "../ProjectWorkspaceFilesPanel";
+
+describe("ProjectWorkspaceFilesPanel", () => {
+  beforeEach(() => {
+    listMock.mockReset();
+    readMock.mockReset();
+  });
+
+  it("加载目录，点击文件后展示文本预览", async () => {
+    listMock.mockResolvedValue({
+      path: "",
+      entries: [
+        { name: "src", kind: "directory" },
+        { name: "README.md", kind: "file" },
+      ],
+      truncated: false,
+    });
+    readMock.mockResolvedValue({
+      absolutePath: "/ws/README.md",
+      version: "v1",
+      bytes: 6,
+      offset: 1,
+      text: "hello",
+      lines: 1,
+      eof: true,
+    });
+
+    render(<ProjectWorkspaceFilesPanel sessionId="s1" />);
+
+    await waitFor(() => expect(screen.getByText("README.md")).toBeTruthy());
+    fireEvent.click(screen.getByText("README.md"));
+
+    await waitFor(() => expect(screen.getByText("hello")).toBeTruthy());
+    expect(readMock).toHaveBeenCalledWith("s1", "README.md");
+  });
+
+  it("进入子目录时带路径重新列举", async () => {
+    listMock
+      .mockResolvedValueOnce({
+        path: "",
+        entries: [{ name: "src", kind: "directory" }],
+        truncated: false,
+      })
+      .mockResolvedValueOnce({
+        path: "src",
+        entries: [{ name: "a.ts", kind: "file" }],
+        truncated: false,
+      });
+
+    render(<ProjectWorkspaceFilesPanel sessionId="s1" />);
+    await waitFor(() => expect(screen.getByText("src")).toBeTruthy());
+    fireEvent.click(screen.getByText("src"));
+
+    await waitFor(() => expect(screen.getByText("a.ts")).toBeTruthy());
+    expect(listMock).toHaveBeenLastCalledWith("s1", "src");
+  });
+
+  it("无 sessionId 时显示空态", () => {
+    render(<ProjectWorkspaceFilesPanel sessionId={null} />);
+    expect(screen.getByText("projects.filesNoSession")).toBeTruthy();
+    expect(listMock).not.toHaveBeenCalled();
+  });
+});

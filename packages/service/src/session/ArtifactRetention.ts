@@ -69,6 +69,8 @@ export interface ArtifactRetentionPolicy {
   transcriptKeepDays: number;
   /** tool-results/*.txt 保留天数 */
   toolResultKeepDays: number;
+  /** 2026-12-26：run-logs/*.jsonl 按日运行日志保留天数 */
+  runLogKeepDays: number;
   /**
    * `artifacts/eventloop-blocks/<stamp>/` 保留天数（2026-09-22 新增）。
    *
@@ -98,6 +100,7 @@ export const DEFAULT_ARTIFACT_RETENTION: ArtifactRetentionPolicy = {
   logKeepDays: 14,
   transcriptKeepDays: 30,
   toolResultKeepDays: 30,
+  runLogKeepDays: 30,
   // 探针产物：与 traces 同口径 7 天；单进程最多转储 3 份 ⇒ 30 份足够覆盖多轮取证会话
   eventLoopBlockKeepDays: 7,
   eventLoopBlockMaxCount: 30,
@@ -118,6 +121,7 @@ export interface ArtifactRetentionReport {
   logs: RetentionStats;
   transcripts: RetentionStats;
   toolResults: RetentionStats;
+  runLogs: RetentionStats;
   eventLoopBlocks: RetentionStats;
   /** A3：`inbox_items` 终态行回收（`bytesFreed` 恒 0 —— 数据库文件不随行删除收缩） */
   inbox: RetentionStats;
@@ -133,6 +137,7 @@ export interface ArtifactRetentionDirs {
   logs?: string;
   transcripts?: string;
   toolResults?: string;
+  runLogs?: string;
   eventLoopBlocks?: string;
 }
 
@@ -370,6 +375,10 @@ export async function runArtifactRetention(
       params.dirs?.transcripts ?? resolveDataSubDir('transcripts');
     const toolResultsDir =
       params.dirs?.toolResults ?? resolveDataSubDir('tool-results');
+    // 测试显式传 dirs 时若未注入 runLogs 则跳过，避免扫描生产数据目录
+    const runLogsDir = params.dirs
+      ? params.dirs.runLogs
+      : resolveDataSubDir('run-logs');
     // 事件循环阻塞探针产物：`artifacts/eventloop-blocks/<stamp>/`。
     // 目录名与 `diagnostics/loopProbe` 的 `LOOP_PROBE_DIR_NAME` 同值 ——
     // 由 `artifactRetention.test.ts` 断言两者一致（防漂移），此处刻意不做跨层 import
@@ -418,6 +427,13 @@ export async function runArtifactRetention(
       cutoffMs: now - policy.toolResultKeepDays * MS_PER_DAY,
       match: (n) => n.endsWith('.txt'),
     });
+    const runLogs = runLogsDir
+      ? await pruneFilesByAge({
+          dir: runLogsDir,
+          cutoffMs: now - policy.runLogKeepDays * MS_PER_DAY,
+          match: (n) => n.endsWith('.jsonl'),
+        })
+      : emptyStats();
     const eventLoopBlocks = await pruneDirsByAgeAndCount({
       dir: eventLoopBlocksDir,
       cutoffMs: now - policy.eventLoopBlockKeepDays * MS_PER_DAY,
@@ -437,6 +453,7 @@ export async function runArtifactRetention(
       logs,
       transcripts,
       toolResults,
+      runLogs,
       eventLoopBlocks,
       inbox,
       elapsedMs: Date.now() - started,
@@ -450,6 +467,7 @@ export async function runArtifactRetention(
       logs.deleted +
       transcripts.deleted +
       toolResults.deleted +
+      runLogs.deleted +
       eventLoopBlocks.deleted +
       inbox.deleted;
     // 无删除时保持静默（每 5 分钟一条噪音日志没有价值）；有删除则记录可核对的口径
@@ -466,6 +484,7 @@ export async function runArtifactRetention(
         logs: withMb(logs),
         transcripts: withMb(transcripts),
         toolResults: withMb(toolResults),
+        runLogs: withMb(runLogs),
         eventLoopBlocks: withMb(eventLoopBlocks),
         inbox,
         policy,

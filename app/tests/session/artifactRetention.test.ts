@@ -48,6 +48,7 @@ function makeRoots(): {
   logs: string;
   transcripts: string;
   toolResults: string;
+  runLogs: string;
   eventLoopBlocks: string;
 } {
   const root = mkdtempSync(join(tmpdir(), 'artifact-retention-'));
@@ -59,6 +60,7 @@ function makeRoots(): {
   const logs = join(root, 'logs');
   const transcripts = join(root, 'transcripts');
   const toolResults = join(root, 'tool-results');
+  const runLogs = join(root, 'run-logs');
   // 2026-09-22：必须注入探针产物目录 —— 否则 `dirs` 缺该键时会**回落到生产路径**
   // `~/.pyapp/data/artifacts/eventloop-blocks`，测试就会去扫描/删除真实探针产物。
   const eventLoopBlocks = join(root, 'eventloop-blocks');
@@ -70,6 +72,7 @@ function makeRoots(): {
     logs,
     transcripts,
     toolResults,
+    runLogs,
     eventLoopBlocks,
   ].forEach((d) => mkdirSync(d, { recursive: true }));
   return {
@@ -80,6 +83,7 @@ function makeRoots(): {
     logs,
     transcripts,
     toolResults,
+    runLogs,
     eventLoopBlocks,
   };
 }
@@ -125,6 +129,24 @@ describe('D3：traces 按龄清理', () => {
     expect(existsSync(notTrace)).toBe(true); // 白名单外不动
     expect(report.traces.deleted).toBe(1);
     expect(report.traces.bytesFreed).toBeGreaterThan(0);
+  });
+});
+
+describe('D3：run-logs 按龄清理（2026-12-26）', () => {
+  test('超龄 run-logs jsonl 被删、近期保留、非 jsonl 不动', async () => {
+    const dirs = makeRoots();
+    const old = fileWithAge(dirs.runLogs, '2026-01-01.jsonl', 45);
+    const fresh = fileWithAge(dirs.runLogs, '2026-12-26.jsonl', 0);
+    const other = fileWithAge(dirs.runLogs, 'notes.txt', 45);
+    const report = await runArtifactRetention({
+      dirs,
+      policy: { runLogKeepDays: 30 },
+    });
+    expect(existsSync(old)).toBe(false);
+    expect(existsSync(fresh)).toBe(true);
+    expect(existsSync(other)).toBe(true);
+    expect(report.runLogs.deleted).toBe(1);
+    expect(report.runLogs.bytesFreed).toBeGreaterThan(0);
   });
 });
 

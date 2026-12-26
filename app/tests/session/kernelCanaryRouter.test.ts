@@ -133,6 +133,37 @@ describe('canary 路由编排（P3）', () => {
     expect(d.reason).toBe(CANARY_GATE_REASON.shadowMissing);
   });
 
+  test('missing-kernel 负缓存：重复 decide 不反复扫描旧投影，可失效重扫', async () => {
+    const root = newRoot();
+    const legacyDir = join(root, 'legacy');
+    mkdirSync(legacyDir, { recursive: true });
+    const legacyPath = join(legacyDir, 's-missing-kernel.jsonl');
+    writeFileSync(legacyPath, `${lines.join('\n')}\n`, 'utf-8');
+    const port = new JsonlSessionPersistence(join(root, 'kernel'));
+    const store = new SessionCanaryPolicyStore(join(root, 'canary.json'));
+    let legacyPathCalls = 0;
+    const router = new SessionCanaryRouter({
+      store,
+      port,
+      legacyFilePathForSession: () => {
+        legacyPathCalls += 1;
+        return legacyPath;
+      },
+    });
+    await store.save({ ...DEFAULT_SESSION_CANARY_POLICY, mode: 'all' });
+
+    const first = await router.decide('s-missing-kernel');
+    expect(first.source).toBe(SESSION_FACT_SOURCE.legacy);
+    expect(first.reason).toBe(CANARY_GATE_REASON.shadowMissing);
+    const second = await router.decide('s-missing-kernel');
+    expect(second.reason).toBe(CANARY_GATE_REASON.shadowMissing);
+    expect(legacyPathCalls).toBe(1);
+
+    router.invalidateShadowCache('s-missing-kernel');
+    await router.decide('s-missing-kernel');
+    expect(legacyPathCalls).toBe(2);
+  });
+
   test('已切换会话免影子重扫，直接内核且不读取旧投影', async () => {
     const root = newRoot();
     const port = new JsonlSessionPersistence(join(root, 'kernel'));

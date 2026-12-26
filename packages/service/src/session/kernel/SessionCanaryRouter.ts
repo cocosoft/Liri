@@ -25,6 +25,8 @@ export interface SessionCanaryRouterOptions {
   legacyFilePathForSession: (sessionId: string) => string;
   autoRollbackOnMismatch?: boolean;
   requireShadowForExisting?: boolean;
+  /** 2026-12-26：missing-kernel/missing-legacy 负缓存 TTL（默认 60s），避免每次读取重扫旧投影 */
+  negativeShadowCacheTtlMs?: number;
 }
 
 export interface RouteSessionOptions {
@@ -34,7 +36,25 @@ export interface RouteSessionOptions {
 }
 
 export class SessionCanaryRouter {
-  constructor(private readonly options: SessionCanaryRouterOptions) {}
+  private readonly negativeShadowCache = new Map<
+    string,
+    { at: number; shadow: Awaited<ReturnType<typeof scanSessionShadow>> }
+  >();
+  private readonly negativeShadowCacheTtlMs: number;
+
+  constructor(private readonly options: SessionCanaryRouterOptions) {
+    this.negativeShadowCacheTtlMs =
+      typeof options.negativeShadowCacheTtlMs === 'number' &&
+      options.negativeShadowCacheTtlMs >= 0
+        ? options.negativeShadowCacheTtlMs
+        : 60_000;
+  }
+
+  /** 测试/策略变更时清空负缓存 */
+  invalidateShadowCache(sessionId?: string): void {
+    if (sessionId) this.negativeShadowCache.delete(sessionId);
+    else this.negativeShadowCache.clear();
+  }
 
   async decide(
     sessionId: string,
@@ -63,11 +83,32 @@ export class SessionCanaryRouter {
       !isNewSession &&
       !alreadySwitched
     ) {
-      shadow = await scanSessionShadow({
-        sessionId,
-        legacyFilePath: this.options.legacyFilePathForSession(sessionId),
-        port: this.options.port,
-      });
+      const cached = this.negativeShadowCache.get(sessionId);
+      if (
+        cached &&
+        Date.now() - cached.at < this.negativeShadowCacheTtlMs
+      ) {
+        shadow = cached.shadow;
+      } else {
+        shadow = await scanSessionShadow({
+          sessionId,
+          legacyFilePath: this.options.legacyFilePathForSession(sessionId),
+          port: this.options.port,
+        });
+        if (
+          shadow.status === 'missing-kernel' ||
+          shadow.status === 'missing-legacy'
+        ) {
+          this.negativeShadowCache.set(sessionId, {
+            at: Date.now(),
+            shadow,
+          });
+          if (this.negativeShadowCache.size > 500) {
+            const oldestKey = this.negativeShadowCache.keys().next().value;
+            if (oldestKey) this.negativeShadowCache.delete(oldestKey);
+          }
+        }
+      }
     }
 
     return enforceSessionCanaryGate(policy, sessionId, {

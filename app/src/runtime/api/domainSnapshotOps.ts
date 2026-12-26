@@ -21,7 +21,6 @@
 
 /**
  * DomainSnapshotOps —— 领域只读快照 / 梦境 / 知识库文档 / 技能·插件·通道端口 / Ops 端口聚合
- *
  * 2026-10-05（文件规模债拆分，CoreAPIImpl 批 B1）：自 `CoreAPIImpl.ts` **纯搬迁**（只搬不改）。
  * 本类实现**零宿主依赖**（不访问宿主 `this` 成员）⇒ 无 deps 对象、可无参构造。
  */
@@ -1489,9 +1488,13 @@ export class DomainSnapshotOps {
         import('@modules/workspace/ProjectWorktrees').then((m) =>
           m.handoffProjectWorktree(repoPath, worktreePath)
         ),
-      projectWorktreeRemove: (repoPath: string, worktreePath: string) =>
+      projectWorktreeRemove: (
+        repoPath: string,
+        worktreePath: string,
+        options?: { snapshot?: boolean }
+      ) =>
         import('@modules/workspace/ProjectWorktrees').then((m) =>
-          m.removeProjectWorktree(repoPath, worktreePath)
+          m.removeProjectWorktree(repoPath, worktreePath, options)
         ),
       directoryPickerList: (targetPath?: string) =>
         import('@modules/workspace/DirectoryPicker').then((m) =>

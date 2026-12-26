@@ -116,6 +116,22 @@ describe('listProjectWorktrees', () => {
     expect(existsSync(linked)).toBe(false);
   }, 20_000);
 
+  it('快照清理：提交脏改动后移除工作树并保留分支快照', async () => {
+    const { repo, linked } = makeRepo();
+    writeFileSync(join(linked, 'snap.txt'), 'snap\n', 'utf-8');
+    const result = await removeProjectWorktree(repo, linked, {
+      snapshot: true,
+    });
+    expect(result.ok).toBe(true);
+    expect(result.snapshot).toBeTruthy();
+    expect(existsSync(linked)).toBe(false);
+    const content = execFileSync('git', ['show', 'feat-one:snap.txt'], {
+      cwd: repo,
+      encoding: 'utf-8',
+    });
+    expect(content.trim()).toBe('snap');
+  }, 20_000);
+
   it('返回工作树环境配置摘要（setup/cleanup/actions）', async () => {
     const { repo } = makeRepo();
     mkdirSync(join(repo, '.liri', 'environments'), { recursive: true });

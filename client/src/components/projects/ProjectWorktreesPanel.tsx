@@ -69,13 +69,17 @@ export function ProjectWorktreesPanel({ projectId }: { projectId: string }) {
     }
   };
 
-  const handleRemove = async (worktreePath: string) => {
+  const handleRemove = async (worktreePath: string, snapshot = false) => {
     setBusyPath(worktreePath);
     setActionError(null);
     setActionDiff(null);
     setActionMessage(null);
     try {
-      const result = await removeProjectWorktree(projectId, worktreePath);
+      const result = snapshot
+        ? await removeProjectWorktree(projectId, worktreePath, {
+            snapshot: true,
+          })
+        : await removeProjectWorktree(projectId, worktreePath);
       setActionMessage(result.message);
       setReloadTick((n) => n + 1);
     } catch (e) {
@@ -222,6 +226,16 @@ export function ProjectWorktreesPanel({ projectId }: { projectId: string }) {
                   >
                     {t("projects.worktreeHandoff")}
                   </button>
+                  {worktree.dirty && (
+                    <button
+                      type="button"
+                      disabled={busyPath !== null}
+                      onClick={() => void handleRemove(worktree.path, true)}
+                      className="shrink-0 rounded border border-amber-200 px-1.5 py-0.5 text-[10px] text-amber-600 hover:bg-amber-50 disabled:opacity-50 dark:border-amber-700 dark:text-amber-400 dark:hover:bg-amber-900/20"
+                    >
+                      {t("projects.worktreeSnapshotRemove")}
+                    </button>
+                  )}
                   <button
                     type="button"
                     disabled={busyPath !== null}

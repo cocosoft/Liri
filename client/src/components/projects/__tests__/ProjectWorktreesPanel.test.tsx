@@ -77,6 +77,11 @@ describe("ProjectWorktreesPanel", () => {
 
     fireEvent.click(screen.getByText("projects.worktreeRemove"));
     await waitFor(() => expect(removeMock).toHaveBeenCalledWith("p1", "/wt"));
+
+    fireEvent.click(screen.getByText("projects.worktreeSnapshotRemove"));
+    await waitFor(() =>
+      expect(removeMock).toHaveBeenCalledWith("p1", "/wt", { snapshot: true }),
+    );
   });
 
   it("移交冲突时展示错误与 diff", async () => {

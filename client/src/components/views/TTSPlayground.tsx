@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import TTSHistoryItem, { type SynthesisHistoryItem } from "./TTSHistoryItem";
-import { getBackendBaseUrl } from "../../services/backendUrl";
+import { http as apiHttp } from "../../services/httpClient";
 
 /**
  * TTSPlayground — 合成测试控制台组件
@@ -91,27 +91,26 @@ function TTSPlayground({
     const t0 = performance.now();
 
     try {
-      const response = await fetch(`${getBackendBaseUrl()}/v1/voice/tts`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const res = await apiHttp.post<{ audioUrl?: string }>(
+        "/v1/voice/tts",
+        {
           text: text.trim(),
           voiceId: activeVoice,
           format: activeFormat,
-        }),
-        signal: controller.signal,
-      });
+          provider,
+          speed,
+        },
+        { signal: controller.signal },
+      );
 
-      const result = await response.json();
-
-      if (!response.ok) {
+      if (!res.ok) {
         throw new Error(
-          result?.error?.message ||
-            result?.error ||
-            t("tts.serverError", { status: response.status }),
+          res.error?.message ||
+            t("tts.serverError", { status: res.error?.code ?? 0 }),
         );
       }
 
+      const result = res.data ?? {};
       if (result.audioUrl) {
         setAudioUrl(result.audioUrl);
         setSynthesisMs(Math.round(performance.now() - t0));
@@ -129,10 +128,10 @@ function TTSPlayground({
         };
         saveHistory([...history, item]);
       } else {
-        throw new Error(result.error || t("tts.synthesisFailedShort"));
+        throw new Error(t("tts.synthesisFailedShort"));
       }
     } catch (err: unknown) {
-      if (err instanceof Error && err.name === "AbortError") return;
+      if (controller.signal.aborted) return;
       setSynthesisError(
         err instanceof Error ? err.message : t("tts.synthesisFailedShort"),
       );

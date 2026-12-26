@@ -18,6 +18,14 @@
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { getDefaultConfigOverlay } from './ttsConfigOverlay';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'fs';
+import { join } from 'path';
+import { resolvePyappHome } from '@openliri/infra/environment';
 
 const logger = getLogger('voice:ttsPersona');
 
@@ -75,10 +83,96 @@ export class TTSPersonaManager {
   /** ID 计数器 */
   private static nextId: number = 1;
 
+  /** 持久化懒加载状态 */
+  private static loaded = false;
+  private static loadedHome: string | null = null;
+
+  private static getConfigPath(): string {
+    return join(resolvePyappHome(), 'settings', 'tts-personas.json');
+  }
+
+  /** 首次访问时从磁盘加载；LIRI_HOME 变化时重新加载 */
+  private static ensureLoaded(): void {
+    const home = resolvePyappHome();
+    if (this.loaded && this.loadedHome === home) return;
+    this.loaded = true;
+    this.loadedHome = home;
+    this.personas.clear();
+    this.bindings.clear();
+    this.defaultPersonaId = null;
+    this.nextId = 1;
+
+    const configPath = this.getConfigPath();
+    if (!existsSync(configPath)) return;
+    try {
+      const parsed = JSON.parse(readFileSync(configPath, 'utf-8')) as {
+        nextId?: number;
+        defaultPersonaId?: string | null;
+        personas?: TTSPersona[];
+        bindings?: Array<{ agentId: string; personaId: string }>;
+      };
+      for (const persona of parsed.personas ?? []) {
+        if (persona && typeof persona.id === 'string') {
+          this.personas.set(persona.id, persona);
+        }
+      }
+      for (const binding of parsed.bindings ?? []) {
+        if (binding && typeof binding.agentId === 'string') {
+          this.bindings.set(binding.agentId, binding.personaId);
+        }
+      }
+      this.defaultPersonaId =
+        typeof parsed.defaultPersonaId === 'string'
+          ? parsed.defaultPersonaId
+          : null;
+      this.nextId =
+        typeof parsed.nextId === 'number' && parsed.nextId > 0
+          ? parsed.nextId
+          : this.nextId;
+    } catch (error) {
+      logger.warn('TTSPersonaManager · 配置加载失败，使用空状态', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      this.personas.clear();
+      this.bindings.clear();
+      this.defaultPersonaId = null;
+      this.nextId = 1;
+    }
+  }
+
+  private static persist(): void {
+    try {
+      const configPath = this.getConfigPath();
+      mkdirSync(join(configPath, '..'), { recursive: true });
+      writeFileSync(
+        configPath,
+        JSON.stringify(
+          {
+            nextId: this.nextId,
+            defaultPersonaId: this.defaultPersonaId,
+            personas: Array.from(this.personas.values()),
+            bindings: Array.from(this.bindings.entries()).map(
+              ([agentId, personaId]) => ({ agentId, personaId })
+            ),
+          },
+          null,
+          2
+        ),
+        'utf-8'
+      );
+    } catch (error) {
+      void handleError(error, {
+        module: 'services:voice:ttsPersonaManager',
+        action: 'persist',
+      });
+    }
+  }
+
   /**
    * 列出所有人设
    */
   static list(): TTSPersona[] {
+    this.ensureLoaded();
     return Array.from(TTSPersonaManager.personas.values());
   }
 
@@ -88,6 +182,7 @@ export class TTSPersonaManager {
   static listDetail(): Array<
     TTSPersona & { isActive: boolean; boundAgentIds: string[] }
   > {
+    this.ensureLoaded();
     return Array.from(TTSPersonaManager.personas.values()).map((persona) => ({
       ...persona,
       isActive: persona.id === TTSPersonaManager.defaultPersonaId,
@@ -99,6 +194,7 @@ export class TTSPersonaManager {
    * 获取单个人设
    */
   static get(id: string): TTSPersona | undefined {
+    this.ensureLoaded();
     return TTSPersonaManager.personas.get(id);
   }
 
@@ -108,6 +204,7 @@ export class TTSPersonaManager {
    * @returns 创建完成的人设（含自动生成的 id）
    */
   static create(options: CreatePersonaOptions): TTSPersona {
+    this.ensureLoaded();
     const id = `persona_${TTSPersonaManager.nextId++}`;
 
     const persona: TTSPersona = {
@@ -122,6 +219,7 @@ export class TTSPersonaManager {
     };
 
     TTSPersonaManager.personas.set(id, persona);
+    this.persist();
 
     logger.info('TTSPersonaManager · 创建人设', {
       id,
@@ -140,6 +238,7 @@ export class TTSPersonaManager {
    * @returns 是否更新成功（false 表示人设不存在）
    */
   static update(id: string, partial: Partial<CreatePersonaOptions>): boolean {
+    this.ensureLoaded();
     const existing = TTSPersonaManager.personas.get(id);
     if (!existing) {
       logger.warn('TTSPersonaManager · 更新人设失败：不存在', { id });
@@ -153,6 +252,7 @@ export class TTSPersonaManager {
     };
 
     TTSPersonaManager.personas.set(id, updated);
+    this.persist();
 
     logger.info('TTSPersonaManager · 更新人设', { id, name: updated.name });
 
@@ -167,6 +267,7 @@ export class TTSPersonaManager {
    * @returns 是否删除成功（false 表示人设不存在）
    */
   static delete(id: string): boolean {
+    this.ensureLoaded();
     const existed = TTSPersonaManager.personas.has(id);
     if (!existed) {
       logger.warn('TTSPersonaManager · 删除人设失败：不存在', { id });
@@ -181,6 +282,10 @@ export class TTSPersonaManager {
         TTSPersonaManager.bindings.delete(agentId);
       }
     }
+    if (TTSPersonaManager.defaultPersonaId === id) {
+      TTSPersonaManager.defaultPersonaId = null;
+    }
+    this.persist();
 
     logger.info('TTSPersonaManager · 删除人设', { id });
 
@@ -194,6 +299,7 @@ export class TTSPersonaManager {
    * 同一 Agent 只能绑定一个人设，新绑定会覆盖旧绑定。
    */
   static bindToAgent(agentId: string, personaId: string): boolean {
+    this.ensureLoaded();
     const persona = TTSPersonaManager.personas.get(personaId);
     if (!persona) {
       logger.warn('TTSPersonaManager · 绑定 Agent 失败：人设不存在', {
@@ -204,6 +310,7 @@ export class TTSPersonaManager {
     }
 
     TTSPersonaManager.bindings.set(agentId, personaId);
+    this.persist();
 
     logger.info('TTSPersonaManager · 绑定 Agent', {
       agentId,
@@ -218,7 +325,9 @@ export class TTSPersonaManager {
    * 解除 Agent 的人设绑定
    */
   static unbindFromAgent(agentId: string): void {
+    this.ensureLoaded();
     TTSPersonaManager.bindings.delete(agentId);
+    this.persist();
     logger.info('TTSPersonaManager · 解除 Agent 绑定', { agentId });
   }
 
@@ -226,6 +335,7 @@ export class TTSPersonaManager {
    * 获取 Agent 绑定的人设
    */
   static getPersonaForAgent(agentId: string): TTSPersona | undefined {
+    this.ensureLoaded();
     const personaId = TTSPersonaManager.bindings.get(agentId);
     if (!personaId) {
       return undefined;
@@ -238,6 +348,7 @@ export class TTSPersonaManager {
    * 获取 Agent 绑定的人设 ID
    */
   static getPersonaIdForAgent(agentId: string): string | undefined {
+    this.ensureLoaded();
     return TTSPersonaManager.bindings.get(agentId);
   }
 
@@ -245,6 +356,7 @@ export class TTSPersonaManager {
    * 获取所有人设绑定关系
    */
   static listBindings(): Array<{ agentId: string; personaId: string }> {
+    this.ensureLoaded();
     return Array.from(TTSPersonaManager.bindings.entries()).map(
       ([agentId, personaId]) => ({ agentId, personaId })
     );
@@ -254,6 +366,7 @@ export class TTSPersonaManager {
    * 获取人设的绑定 Agent 列表
    */
   static getAgentBindings(personaId: string): string[] {
+    this.ensureLoaded();
     const agents: string[] = [];
     for (const [agentId, pid] of TTSPersonaManager.bindings) {
       if (pid === personaId) {
@@ -267,8 +380,10 @@ export class TTSPersonaManager {
    * 设为默认人设
    */
   static setDefault(personaId: string | null): boolean {
+    this.ensureLoaded();
     if (personaId === null) {
       TTSPersonaManager.defaultPersonaId = null;
+      this.persist();
       return true;
     }
     const persona = TTSPersonaManager.personas.get(personaId);
@@ -279,6 +394,7 @@ export class TTSPersonaManager {
       return false;
     }
     TTSPersonaManager.defaultPersonaId = personaId;
+    this.persist();
     return true;
   }
 
@@ -286,6 +402,7 @@ export class TTSPersonaManager {
    * 获取默认人设 ID
    */
   static getDefaultId(): string | null {
+    this.ensureLoaded();
     return TTSPersonaManager.defaultPersonaId;
   }
 
@@ -293,6 +410,7 @@ export class TTSPersonaManager {
    * 获取默认人设
    */
   static getDefault(): TTSPersona | undefined {
+    this.ensureLoaded();
     if (!TTSPersonaManager.defaultPersonaId) return undefined;
     return TTSPersonaManager.personas.get(TTSPersonaManager.defaultPersonaId);
   }
@@ -307,6 +425,7 @@ export class TTSPersonaManager {
    * @returns 是否成功应用（false 表示 Agent 未绑定人设）
    */
   static applyPersonaToOverlay(agentId: string): boolean {
+    this.ensureLoaded();
     const persona = TTSPersonaManager.getPersonaForAgent(agentId);
     if (!persona) {
       logger.warn('TTSPersonaManager · 应用人设失败：Agent 未绑定', {
@@ -349,7 +468,10 @@ export class TTSPersonaManager {
     const bindCount = TTSPersonaManager.bindings.size;
     TTSPersonaManager.personas.clear();
     TTSPersonaManager.bindings.clear();
+    TTSPersonaManager.defaultPersonaId = null;
     TTSPersonaManager.nextId = 1;
+    TTSPersonaManager.loaded = false;
+    TTSPersonaManager.loadedHome = null;
     logger.info('TTSPersonaManager · 重置', {
       personaCount: count,
       bindingCount: bindCount,

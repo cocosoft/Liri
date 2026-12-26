@@ -80,7 +80,7 @@
     "tungsten": "Manage terminal sessions (Tungsten). Create, list, switch, and manage interactive terminal sessions.",
     "vfs": "AI-VFS 统一命名空间入口（op 分派）：路径形如 <scheme>://<authority>[/<path>]（如 dev_docs://配置与安全/sandbox.md）。op=\"read\" 读文件内容（可按行分片）；op=\"list\" 列举目录（<scheme>:// 形式列举该 scheme 的挂载点）；op=\"stat\" 查元数据（kind/size/mtime/mount/readOnly）；op=\"write\" 写文件（只读挂载会明确拒绝）。未注册的 scheme 一律明确失败，不回退本地文件系统。",
     "video": "Edit and manipulate videos. Supports trim, compress, extract audio, format conversion, and metadata info.",
-    "video_analysis": "Analyze video content by extracting key frames and performing multi-level analysis (metadata → object detection → AI vision description). Supports mp4, webm, mov, avi, mkv, mpeg up to 50MB.",
+    "video_analysis": "Analyze video content by extracting key frames and describing each frame with the configured AI vision model. Supports mp4, webm, mov, avi, mkv, mpeg up to 50MB.",
     "video_display": "Display/preview videos directly in the chat conversation. MUST call this after generating videos with video_generate to show results to the user. Users cannot open file paths themselves — videos are only visible when you use this tool. Accepts local file paths or URLs. Supports video playback with controls.",
     "video_generate": "Generate videos using AI. Supports text-to-video and image-to-video via FAL.ai (Kling, Runway, MiniMax, etc.).",
     "voice_input": "语音输入工具，用于将语音转换为文本",

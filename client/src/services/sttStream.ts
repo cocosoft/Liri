@@ -9,6 +9,9 @@
 import { getApiSecret } from "./backendUrl";
 import i18n from "../i18n";
 
+/** 建立流式 STT 连接的超时（毫秒） */
+export const STT_STREAM_CONNECT_TIMEOUT_MS = 10_000;
+
 /** 流式 STT 客户端接口 */
 export interface STTStreamClient {
   /** 推送 PCM16 16kHz mono 音频块 */
@@ -54,10 +57,21 @@ export function createSTTStream(options?: {
 
     let resolved = false;
     let closed = false;
+    let closedByUser = false;
+    let finalReceived = false;
+    let errorReported = false;
+
+    const reportError = (error: Error): void => {
+      if (errorReported) return;
+      errorReported = true;
+      errorCbs.forEach((cb) => cb(error));
+    };
 
     const cleanup = () => {
       if (!closed) {
         closed = true;
+        closedByUser = true;
+        clearTimeout(connectTimer);
         ws.onopen = null;
         ws.onmessage = null;
         ws.onerror = null;
@@ -66,7 +80,17 @@ export function createSTTStream(options?: {
       }
     };
 
+    const connectTimer = setTimeout(() => {
+      if (!resolved) {
+        cleanup();
+        reject(
+          new Error(`${i18n.t("voice.streamSttConnectFailed")}（超时）`)
+        );
+      }
+    }, STT_STREAM_CONNECT_TIMEOUT_MS);
+
     ws.onopen = () => {
+      clearTimeout(connectTimer);
       ws.send(
         JSON.stringify({
           type: "config",
@@ -104,6 +128,7 @@ export function createSTTStream(options?: {
         if (data.type === "interim") {
           interimCbs.forEach((cb) => cb(String(data.text ?? "")));
         } else if (data.type === "final") {
+          finalReceived = true;
           finalCbs.forEach((cb) =>
             cb(
               String(data.text ?? ""),
@@ -111,10 +136,8 @@ export function createSTTStream(options?: {
             ),
           );
         } else if (data.type === "error") {
-          errorCbs.forEach((cb) =>
-            cb(
-              new Error(String(data.message ?? i18n.t("voice.streamSttError"))),
-            ),
+          reportError(
+            new Error(String(data.message ?? i18n.t("voice.streamSttError"))),
           );
         }
       } catch {
@@ -123,18 +146,20 @@ export function createSTTStream(options?: {
     };
 
     ws.onerror = () => {
+      clearTimeout(connectTimer);
       if (!resolved) {
         reject(new Error(i18n.t("voice.streamSttConnectFailed")));
       } else {
-        errorCbs.forEach((cb) =>
-          cb(new Error(i18n.t("voice.streamSttConnectError"))),
-        );
+        reportError(new Error(i18n.t("voice.streamSttConnectError")));
       }
     };
 
     ws.onclose = () => {
+      clearTimeout(connectTimer);
       if (!resolved) {
         reject(new Error(i18n.t("voice.streamSttClosed")));
+      } else if (!closedByUser && !finalReceived) {
+        reportError(new Error(i18n.t("voice.streamSttClosed")));
       }
     };
   });

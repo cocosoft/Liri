@@ -399,7 +399,11 @@ export class AudioPipeline {
         const outBuffer = Buffer.alloc(finalCount * 2);
         for (let i = 0; i < finalCount && trimmedStart + i < sampleCount; i++) {
           const val = Math.max(-1, Math.min(1, samples[trimmedStart + i]));
-          outBuffer.writeInt16LE(Math.round(val * 32768), i * 2);
+          const pcmSample = Math.max(
+            -32768,
+            Math.min(32767, Math.round(val * 32768))
+          );
+          outBuffer.writeInt16LE(pcmSample, i * 2);
         }
 
         logger.info('STT 音频前处理完成', {

@@ -37,6 +37,7 @@ import { TTSQueuePriority } from './ttsTypes';
 import type { TTSSpeakOptions } from './ttsTypes';
 import { STTRegistry } from './sttRegistry';
 import { TTSPersonaManager } from './ttsPersonaManager';
+import { getDefaultConfigOverlay } from './ttsConfigOverlay';
 import { AudioLevelMeter } from './audioLevelMeter';
 import {
   AudioFormatConverter,
@@ -45,10 +46,11 @@ import {
 } from './audioFormatConverter';
 import { AudioPipeline } from './audioPipeline';
 import type { AudioPreprocessOptions } from './audioPipeline';
+import { normalizeAudioForSTT } from './audioNormalizer';
 import { pcm16BufferToSamples } from './audioUtils';
 import type { AudioFormat } from './audioFormatConverter';
 import { Recorder, type RecordingMethod } from './recorder';
-import { TTSMetricsCollector } from './metrics';
+import { TTSMetricsCollector, MetricsHook } from './metrics';
 import { PlaybackManager } from './playbackManager';
 import {
   checkVoiceDependencies,
@@ -494,9 +496,7 @@ export class VoiceService {
     const method = deps.method as RecordingMethod;
     const started = await this.recorder.startStream(
       method,
-      deps.method === 'ffmpeg' || deps.method === 'powershell'
-        ? onData
-        : wrappedOnData,
+      wrappedOnData,
       () => {
         this.isRecording = false;
         this.emit('stop');
@@ -607,24 +607,42 @@ export class VoiceService {
     audioData: Buffer,
     options?: STTTranscribeOptions
   ): Promise<STTResult | null> {
-    // STT 音频前处理：噪声门控 + 音量归一化 + 静音裁剪
-    let processedAudio = audioData;
-    try {
-      const pipeline = AudioPipeline.fromBuffer(audioData);
-      const sttBuffer = await pipeline.preprocessForSTT();
-      processedAudio = sttBuffer.data;
-      logger.info('STT 音频前处理完成', {
-        inputSize: audioData.length,
-        outputSize: processedAudio.length,
+    // 先归一化容器/PCM，再做声学预处理；禁止把未知容器当 PCM16 预处理。
+    const normalized = await normalizeAudioForSTT(audioData);
+    let processedAudio = normalized.buffer;
+    const isUnconvertedContainer =
+      !normalized.converted &&
+      (normalized.container === 'webm' ||
+        normalized.container === 'ogg' ||
+        normalized.container === 'mp4');
+    if (!isUnconvertedContainer) {
+      try {
+        const pipeline = AudioPipeline.fromBuffer(
+          normalized.buffer,
+          normalized.converted
+            ? { format: 'pcm_s16le', sampleRate: 16000, channels: 1 }
+            : undefined
+        );
+        const sttBuffer = await pipeline.preprocessForSTT();
+        processedAudio = sttBuffer.data;
+        logger.info('STT 音频前处理完成', {
+          inputSize: audioData.length,
+          normalizedSize: normalized.buffer.length,
+          outputSize: processedAudio.length,
+        });
+      } catch (preprocessError) {
+        logger.warn('STT 音频前处理失败，使用归一化后的音频', {
+          error:
+            preprocessError instanceof Error
+              ? preprocessError.message
+              : String(preprocessError),
+        });
+        // 前处理失败不影响主路径 — CS03 回退最小化
+      }
+    } else {
+      logger.warn('STT 音频容器未转码，跳过 PCM 前处理以避免破坏容器字节', {
+        container: normalized.container,
       });
-    } catch (preprocessError) {
-      logger.warn('STT 音频前处理失败，使用原始音频', {
-        error:
-          preprocessError instanceof Error
-            ? preprocessError.message
-            : String(preprocessError),
-      });
-      // 前处理失败不影响主路径 — CS03 回退最小化
     }
 
     const result: STTResult = await STTRegistry.transcribe(processedAudio, {
@@ -651,8 +669,11 @@ export class VoiceService {
    *
    * @param audioData 音频数据
    */
-  async recognize(audioData: Buffer): Promise<STTResult> {
-    const result = await this.recognizeSpeech(audioData);
+  async recognize(
+    audioData: Buffer,
+    options?: STTTranscribeOptions
+  ): Promise<STTResult> {
+    const result = await this.recognizeSpeech(audioData, options);
     if (!result) {
       return { text: '', confidence: 0, isFinal: true, duration: 0 };
     }
@@ -678,7 +699,8 @@ export class VoiceService {
    */
   async synthesizeSpeech(
     text: string,
-    targetFormat?: AudioFormat
+    targetFormat?: AudioFormat,
+    speakOptions?: { voice?: string; speed?: number }
   ): Promise<Buffer | null> {
     const otel = getOTelTracing();
     return otel.wrap(
@@ -690,7 +712,31 @@ export class VoiceService {
         },
       },
       async () => {
-        const result = await TTSRegistry.speak({ text });
+        const defaultPersona = TTSPersonaManager.getDefault();
+        const personaProvider =
+          defaultPersona && TTSRegistry.getProvider(defaultPersona.provider)
+            ? defaultPersona.provider
+            : undefined;
+        const overlay = getDefaultConfigOverlay();
+        const resolved = overlay.resolve(
+          {
+            text,
+            voice: speakOptions?.voice ?? defaultPersona?.voice,
+            speed: speakOptions?.speed ?? defaultPersona?.speed,
+          },
+          personaProvider
+        );
+        const result = await TTSRegistry.speak(
+          {
+            text,
+            ...(resolved.voice ? { voice: resolved.voice } : {}),
+            ...(resolved.speed !== undefined
+              ? { speed: resolved.speed }
+              : {}),
+            language: resolved.language,
+          },
+          personaProvider
+        );
 
         if (!result.success || !result.audioData) {
           return null;
@@ -757,10 +803,15 @@ export class VoiceService {
    * @param result TTS 合成结果
    */
   private async playSynthesizedAudio(result: TTSSpeakResult): Promise<void> {
-    await this.playbackManager.play(
-      result.audioData ?? Buffer.alloc(0),
-      result.audioFormat
-    );
+    this.metricsCollector.startHook(MetricsHook.PCM_PLAYBACK);
+    try {
+      await this.playbackManager.play(
+        result.audioData ?? Buffer.alloc(0),
+        result.audioFormat
+      );
+    } finally {
+      this.metricsCollector.endHook(MetricsHook.PCM_PLAYBACK);
+    }
   }
 
   /**
@@ -790,10 +841,17 @@ export class VoiceService {
         this.speakAbortController = abortController;
         const signal = abortController.signal;
 
+        let metricsStarted = false;
         try {
           // 解析人设 → Provider + 熔断检查 + 故障转移（方案 4 + 方案 24）
           const { providerName, resolvedVoice, resolvedSpeed } =
             this.resolveSpeakConfig(options);
+
+          this.metricsCollector.startHook(MetricsHook.TTS_SYNTHESIS, {
+            provider: providerName,
+            textLength: options.text.length,
+          });
+          metricsStarted = true;
 
           const speakOptions: TTSSpeakOptions = {
             text: options.text,
@@ -803,10 +861,11 @@ export class VoiceService {
             signal,
           };
 
+          this.isSpeaking = true;
           this.emit('start', { totalChunks: 0 });
 
           // 逐片合成 → 逐片播放（边合成边播）
-          await TTSRegistry.speakStreaming(
+          const speakResult = await TTSRegistry.speakStreaming(
             speakOptions,
             async (chunkResult, index, total) => {
               if (signal.aborted) return;
@@ -814,9 +873,11 @@ export class VoiceService {
               if (chunkResult.success) {
                 this.getBreaker(providerName).onSuccess();
                 this.recordProviderResult(providerName, true);
+                this.metricsCollector.recordProviderResult(providerName, true);
               } else {
                 this.getBreaker(providerName).onFailure();
                 this.recordProviderResult(providerName, false);
+                this.metricsCollector.recordProviderResult(providerName, false);
               }
               await this.playSynthesizedAudio(chunkResult);
               this.emit('progress', {
@@ -826,7 +887,19 @@ export class VoiceService {
             },
             providerName
           );
+          if (!speakResult.success) {
+            this.getBreaker(providerName).onFailure();
+            this.recordProviderResult(providerName, false);
+            this.metricsCollector.recordProviderResult(providerName, false);
+            throw new Error(
+              speakResult.error || `TTS 合成失败（Provider: ${providerName}）`
+            );
+          }
         } finally {
+          if (metricsStarted) {
+            this.metricsCollector.endHook(MetricsHook.TTS_SYNTHESIS);
+          }
+          this.isSpeaking = false;
           // 方案 15：清除 AbortController
           if (this.speakAbortController === abortController) {
             this.speakAbortController = null;
@@ -853,20 +926,59 @@ export class VoiceService {
     let resolvedSpeed = options.speed;
     let resolvedProvider: string | undefined;
 
-    if (options.personaId) {
-      const persona = TTSPersonaManager.get(options.personaId);
-      if (persona) {
-        resolvedVoice = options.voice ?? persona.voice;
-        resolvedSpeed = options.speed ?? persona.speed;
-        resolvedProvider = persona.provider;
-      } else {
-        logger.warn('VoiceService · 人设不存在', {
-          personaId: options.personaId,
+    const explicitPersona = Boolean(options.personaId);
+    const persona = explicitPersona
+      ? TTSPersonaManager.get(options.personaId!)
+      : TTSPersonaManager.getDefault();
+    if (explicitPersona && !persona) {
+      logger.warn('VoiceService · 人设不存在', {
+        personaId: options.personaId,
+      });
+    }
+    if (persona) {
+      resolvedVoice = options.voice ?? persona.voice;
+      resolvedSpeed = options.speed ?? persona.speed;
+      resolvedProvider = persona.provider;
+      // 默认人设指向已卸载 Provider 时不阻断默认 Provider 兜底
+      if (
+        !explicitPersona &&
+        resolvedProvider &&
+        !TTSRegistry.getProvider(resolvedProvider)
+      ) {
+        logger.warn('VoiceService · 默认人设 Provider 未注册，忽略其人设 Provider', {
+          personaId: persona.id,
+          provider: resolvedProvider,
         });
+        resolvedProvider = undefined;
       }
     }
 
-    const primaryProvider = resolvedProvider ?? 'unknown';
+    const primaryProvider =
+      resolvedProvider ?? TTSRegistry.getDefaultProvider()?.name;
+    if (!primaryProvider || !TTSRegistry.getProvider(primaryProvider)) {
+      throw new Error(
+        resolvedProvider
+          ? `TTS Provider 不可用: "${resolvedProvider}" 未注册`
+          : 'TTS 没有可用的默认 Provider，请先注册 Provider 或配置人设'
+      );
+    }
+
+    const overlay = getDefaultConfigOverlay();
+    const applyOverlay = (providerName: string) => {
+      const resolved = overlay.resolve(
+        {
+          text: options.text,
+          voice: resolvedVoice,
+          speed: resolvedSpeed,
+        },
+        providerName
+      );
+      return {
+        providerName,
+        resolvedVoice: resolved.voice,
+        resolvedSpeed: resolved.speed,
+      };
+    };
 
     // 熔断器检查 + 自动故障转移
     const breaker = this.getBreaker(primaryProvider);
@@ -883,11 +995,7 @@ export class VoiceService {
             primary: primaryProvider,
             fallback: fallbackProvider,
           });
-          return {
-            providerName: fallbackProvider,
-            resolvedVoice,
-            resolvedSpeed,
-          };
+          return applyOverlay(fallbackProvider);
         }
       } catch (err) {
         // selectProviderWithFallback 已抛出明确错误
@@ -897,7 +1005,7 @@ export class VoiceService {
       );
     }
 
-    return { providerName: primaryProvider, resolvedVoice, resolvedSpeed };
+    return applyOverlay(primaryProvider);
   }
 
   /**
@@ -914,6 +1022,7 @@ export class VoiceService {
       this.speakAbortController = null;
     }
 
+    this.playbackManager.stop();
     TTSRegistry.stopAll();
     this.isSpeaking = false;
     this.emit('stop');
@@ -1131,15 +1240,16 @@ export class VoiceService {
     // 3.8/P1-3：按 Provider 优先级排序（成本低优先），同优先级内按健康评分降序
     const priority = TTSRegistry.getProviderPriority();
     const scored = providers
-      .map((name) => ({ name, health: this.getProviderHealth(name) }))
-      .filter(
-        (
-          entry
-        ): entry is {
-          name: string;
-          health: import('../models/types').ProviderHealth;
-        } => entry.health !== null
-      )
+      .map((name) => {
+        const health = this.getProviderHealth(name) ?? {
+          providerName: name,
+          circuitState: 'closed' as const,
+          failureRate: 0,
+          avgLatency: 0,
+          score: 100,
+        };
+        return { name, health };
+      })
       .sort((a, b) => {
         const rankA = priority.indexOf(a.name);
         const rankB = priority.indexOf(b.name);

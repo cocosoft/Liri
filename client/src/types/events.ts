@@ -30,6 +30,7 @@
  */
 
 import { LIRI_EVENT_NAMES } from "@shared/events/eventNames";
+import type { ToolResultImageRef } from "./message";
 
 // ─── 事件类型枚举 ───────────────────────────────
 
@@ -192,6 +193,8 @@ export interface LiriEventMap {
     toolCallId: string;
     result: string;
     isError?: boolean;
+    /** 工具结果附带的图片引用 */
+    images?: ToolResultImageRef[];
     /** 归属 assistant 消息 id（P1-5：parentMessageId/parentUuid 回退） */
     messageId?: string;
   };

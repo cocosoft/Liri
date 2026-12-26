@@ -49,6 +49,14 @@ export async function getVoiceKeyterms(
 ): Promise<string[]> {
   const terms = new Set<string>(GLOBAL_KEYTERMS);
 
+  // 隐私默认：不把 cwd/最近文件名中的路径词发送给云端 STT；需显式开启
+  const includePaths =
+    process.env.LIRI_VOICE_KEYTERMS_INCLUDE_PATHS === 'true' ||
+    process.env.LIRI_VOICE_KEYTERMS_INCLUDE_PATHS === '1';
+  if (!includePaths) {
+    return Array.from(terms).slice(0, MAX_KEYTERMS);
+  }
+
   try {
     const projectRoot = process.cwd();
     if (projectRoot) {

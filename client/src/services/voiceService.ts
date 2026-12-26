@@ -40,6 +40,14 @@ export interface AudioConfig {
   useStreamingSTT?: boolean;
 }
 
+/** 语音子系统健康状态（GET /v1/voice/health） */
+export interface VoiceHealthStatus {
+  status: string;
+  message?: string;
+  tts?: { available: boolean; providers: string[] };
+  stt?: { available: boolean; providers: string[] };
+}
+
 /** 唤醒词配置 */
 export interface WakeWord {
   id: string;
@@ -55,324 +63,34 @@ export interface VoiceSettings {
   hotkeys: Record<string, string>;
 }
 
-// ============================================================
-// P2-2: WebSocket 连接管理 + 心跳检测
-// ============================================================
-
-/** 前端 WebSocket 连接实例 */
-let voiceWs: WebSocket | null = null;
-
-/** 心跳定时器句柄 */
-let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
-
-/** 连续未收到 pong 的次数 */
-let missedPongs = 0;
-
-/** 心跳间隔（毫秒） */
-const HEARTBEAT_INTERVAL_MS = 30000;
-
-/** 最大允许连续未收到 pong 的次数 */
-const MAX_MISSED_PONGS = 2;
-
-/** 状态变更回调 */
-let onStateChangeCb: ((state: string, previous: string) => void) | null = null;
-
-/** 连接断开回调 */
-let onDisconnectCb: (() => void) | null = null;
-
-// ============================================================
-// P2-4: 唤醒词 WebSocket 连接管理
-// ============================================================
-
-/** 唤醒词 WebSocket 连接实例 */
-let wakeWs: WebSocket | null = null;
-
-/** 唤醒词 WebSocket 重连定时器 */
-let wakeReconnectTimer: ReturnType<typeof setTimeout> | null = null;
-
-/** 唤醒词检测回调 */
-let onWakeWordDetectedCb:
-  | ((data: {
-      matchedTrigger: string | null;
-      remainingText: string | null;
-    }) => void)
-  | null = null;
-
-/** 唤醒 WS 连接断开回调 — 保留供后续使用（有意占位：`_` 前缀对应 varsIgnorePattern） */
-// @ts-expect-error TS6133: reserved for future use
-let _onWakeDisconnectCb: (() => void) | null = null;
-
-/** 唤醒 WS 是否已主动断开 */
-let wakeDisconnectRequested = false;
-
-/** 重连延迟基数（毫秒） */
-const WAKE_RECONNECT_BASE_MS = 2000;
-
-/** 重连最大延迟（毫秒） */
-const WAKE_RECONNECT_MAX_MS = 30000;
-
-/** 重连指数退避计数器 */
-let wakeReconnectAttempt = 0;
-
-/**
- * 注册唤醒词检测回调
- * 当后端检测到唤醒词时通过 WebSocket 推送，此回调被触发
- */
-export function onWakeWordDetected(
-  cb: (data: {
-    matchedTrigger: string | null;
-    remainingText: string | null;
-  }) => void,
-): void {
-  onWakeWordDetectedCb = cb;
-}
-
-/**
- * 注册唤醒 WS 连接断开回调
- */
-export function onWakeDisconnect(cb: () => void): void {
-  _onWakeDisconnectCb = cb;
-}
-
-/**
- * 建立唤醒词 WebSocket 连接到后端的 /wake 端点
- * 连接成功后自动监听 wakeword_detected 事件
- * 断开时自动重连（指数退避）
- */
-export function connectWakeWordWebSocket(): Promise<void> {
-  return new Promise((resolve, reject) => {
-    // 如果已有连接，先关闭（但不设为主动断开，让重连逻辑继续生效）
-    disconnectWakeWordWebSocket(false);
-
-    wakeDisconnectRequested = false;
-    wakeReconnectAttempt = 0;
-
-    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    // P1-2.16: 注入 traceparent 查询参数
-    const span = getOTelTracing().getActiveSpan();
-    let tpParam = "";
-    if (span) {
-      const ctx = span.spanContext();
-      if (ctx.traceId) {
-        tpParam = `?traceparent=00-${ctx.traceId}-${ctx.spanId}-0${ctx.traceFlags}`;
-      }
-    }
-    const url = `${protocol}//${window.location.host}/wake${tpParam}`;
-    const ws = new WebSocket(url);
-
-    ws.onopen = () => {
-      wakeWs = ws;
-      wakeReconnectAttempt = 0;
-      resolve();
-    };
-
-    ws.onmessage = (event: MessageEvent) => {
-      try {
-        const data = JSON.parse(event.data);
-
-        // 处理唤醒词检测事件
-        if (data.type === "wakeword_detected") {
-          onWakeWordDetectedCb?.({
-            matchedTrigger: data.data?.matchedTrigger ?? null,
-            remainingText: data.data?.remainingText ?? null,
-          });
-          return;
-        }
-
-        // 服务端 ping → 回复 pong
-        if (data.type === "ping") {
-          if (ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: "pong", timestamp: Date.now() }));
-          }
-          return;
-        }
-      } catch {
-        // 非 JSON 消息忽略
-      }
-    };
-
-    ws.onclose = () => {
-      wakeWs = null;
-
-      if (wakeDisconnectRequested) {
-        return;
-      }
-
-      // 自动重连（指数退避）
-      const delay = Math.min(
-        WAKE_RECONNECT_BASE_MS * Math.pow(2, wakeReconnectAttempt),
-        WAKE_RECONNECT_MAX_MS,
-      );
-      wakeReconnectAttempt++;
-
-      wakeReconnectTimer = setTimeout(() => {
-        if (!wakeDisconnectRequested) {
-          connectWakeWordWebSocket().catch(() => {
-            // 重连失败由 onclose 再次触发
-          });
-        }
-      }, delay);
-    };
-
-    ws.onerror = () => {
-      // onerror 后会有 onclose，由 onclose 处理重连
-      reject(new Error(i18n.t("voice.wakeWsConnectFailed")));
-    };
-  });
-}
-
-/**
- * 断开唤醒词 WebSocket 连接
- * @param requested 是否为主动断开（主动断开不触发重连）
- */
-export function disconnectWakeWordWebSocket(requested: boolean = true): void {
-  if (requested) {
-    wakeDisconnectRequested = true;
-  }
-
-  if (wakeReconnectTimer) {
-    clearTimeout(wakeReconnectTimer);
-    wakeReconnectTimer = null;
-  }
-
-  if (wakeWs) {
-    wakeWs.onclose = null;
-    wakeWs.close(1000, "normal closure");
-    wakeWs = null;
-  }
-}
-
-/**
- * 注册状态变更回调
- * 当后端 VoiceSession 状态变更时通过 WebSocket 推送，此回调被触发
- */
-export function onVoiceStateChange(
-  cb: (state: string, previous: string) => void,
-): void {
-  onStateChangeCb = cb;
-}
-
-/**
- * 注册连接断开回调
- * 心跳超时或 WebSocket 断开时触发
- */
-export function onVoiceDisconnect(cb: () => void): void {
-  onDisconnectCb = cb;
-}
-
-/**
- * 建立前端 WebSocket 连接到后端的 /voice 端点
- * 连接成功后自动启动心跳定时器
- */
-export function connectVoiceWebSocket(): Promise<void> {
-  return new Promise((resolve, reject) => {
-    // 如果已有连接，先关闭
-    disconnectVoiceWebSocket();
-
-    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    // P1-2.16: 注入 traceparent 查询参数，实现跨进程 TraceContext 传递
-    const span = getOTelTracing().getActiveSpan();
-    let tpParam = "";
-    if (span) {
-      const ctx = span.spanContext();
-      if (ctx.traceId) {
-        tpParam = `?traceparent=00-${ctx.traceId}-${ctx.spanId}-0${ctx.traceFlags}`;
-      }
-    }
-    const url = `${protocol}//${window.location.host}/voice${tpParam}`;
-    const ws = new WebSocket(url);
-
-    ws.onopen = () => {
-      voiceWs = ws;
-      missedPongs = 0;
-
-      // 启动心跳：每 30s 发送 ping
-      heartbeatTimer = setInterval(() => {
-        if (ws.readyState !== WebSocket.OPEN) return;
-
-        ws.send(JSON.stringify({ type: "ping", timestamp: Date.now() }));
-        missedPongs++;
-
-        // 连续两次未收到 pong → 连接已失效
-        if (missedPongs >= MAX_MISSED_PONGS) {
-          onDisconnectCb?.();
-          disconnectVoiceWebSocket();
-        }
-      }, HEARTBEAT_INTERVAL_MS);
-
-      resolve();
-    };
-
-    ws.onmessage = (event: MessageEvent) => {
-      try {
-        const data = JSON.parse(event.data);
-
-        // P2-2: 心跳响应 — 重置计数器
-        if (data.type === "pong") {
-          missedPongs = 0;
-          return;
-        }
-
-        // P2-2: 状态变更事件 — 分发到注册的回调
-        if (data.type === "session.state_change") {
-          onStateChangeCb?.(data.state, data.previous);
-          return;
-        }
-      } catch {
-        // 非 JSON 消息（如二进制帧）忽略
-      }
-    };
-
-    ws.onclose = () => {
-      disconnectVoiceWebSocket();
-      onDisconnectCb?.();
-    };
-
-    ws.onerror = () => {
-      reject(new Error(i18n.t("voice.wsConnectFailed")));
-    };
-  });
-}
-
-/**
- * 断开 WebSocket 连接并清理心跳定时器
- */
-export function disconnectVoiceWebSocket(): void {
-  if (heartbeatTimer) {
-    clearInterval(heartbeatTimer);
-    heartbeatTimer = null;
-  }
-
-  if (voiceWs) {
-    voiceWs.onclose = null; // 防止递归触发
-    voiceWs.close(1000, "normal closure");
-    voiceWs = null;
-  }
-
-  missedPongs = 0;
-}
-
 const voiceService = {
   /**
    * 获取语音设置
    * Phase 2.3: 端点从 /v1/voice/settings 迁移到统一设置端点
    *   GET /v1/settings/voice，存储后端为 ConfigManager。
    *   响应格式: { namespace, value: VoiceSettings }
+   *   兼容旧端点 GET /v1/voice/settings 的 VoiceSettings 直出格式。
    */
   async getSettings(): Promise<VoiceSettings> {
-    const response = await http.get<{
-      namespace: string;
-      value: VoiceSettings;
-      success?: boolean;
-    }>(ENDPOINTS.settings.voice);
-    if (response?.value && response.value.config) {
-      return response.value;
+    try {
+      const response = await http.get<{
+        namespace: string;
+        value: VoiceSettings;
+        success?: boolean;
+      }>(ENDPOINTS.settings.voice);
+      const normalized = unwrapVoiceSettings(response);
+      if (normalized) return normalized;
+    } catch {
+      // 统一端点不可用时回退旧端点
     }
-    // 回退：旧端点格式
     const legacyResponse = await http.get<VoiceSettings>(
       ENDPOINTS.voice.settings,
     );
-    return legacyResponse;
+    const normalized = unwrapVoiceSettings(legacyResponse);
+    if (!normalized) {
+      throw new Error(i18n.t("voice.settingsLoadFailed"));
+    }
+    return normalized;
   },
 
   /**
@@ -382,21 +100,28 @@ const voiceService = {
   async updateSettings(
     settings: Partial<VoiceSettings>,
   ): Promise<VoiceSettings> {
-    const response = await http.put<{
-      success: boolean;
-      value: VoiceSettings;
-      namespace: string;
-    }>(ENDPOINTS.settings.voice, settings);
-    // 新 API 返回 { success, namespace, value }，value 中即为 VoiceSettings
-    if (response?.value && response.value.config) {
-      return response.value;
+    try {
+      const response = await http.put<{
+        success: boolean;
+        value: VoiceSettings;
+        namespace: string;
+      }>(ENDPOINTS.settings.voice, settings);
+      // 新 API 返回 { success, namespace, value }，value 中即为 VoiceSettings
+      const normalized = unwrapVoiceSettings(response);
+      if (normalized) return normalized;
+    } catch {
+      // 统一端点不可用时回退旧端点
     }
-    // 回退：旧端点格式
+    // 回退：旧端点（后端现同时返回 value 与 config）
     const legacyResponse = await http.put<VoiceSettings>(
       ENDPOINTS.voice.settings,
       settings,
     );
-    return legacyResponse;
+    const normalized = unwrapVoiceSettings(legacyResponse);
+    if (!normalized) {
+      throw new Error(i18n.t("voice.settingsSaveFailed"));
+    }
+    return normalized;
   },
 
   async startSession(): Promise<VoiceSession> {
@@ -430,59 +155,6 @@ const voiceService = {
     return response;
   },
 
-  async uploadAudio(
-    sessionId: string,
-    audioBlob: Blob,
-  ): Promise<{ transcript: string; audioUrl?: string }> {
-    return getOTelTracing().asyncWrap(
-      "services:voice:uploadAudio",
-      async () => {
-        const formData = new FormData();
-        formData.append("audio", audioBlob, "recording.webm");
-        formData.append("sessionId", sessionId);
-
-        // 加固部署鉴权专项（2026-08-30）：原直连 fetch（window.location.origin 在
-        // Tauri 下是 tauri://localhost 到不了后端 + 无鉴权头 → 加固下 401）。
-        // 改走统一 http 客户端（Tauri 走 http_proxy N-2 multipart 序列化 + 注入 key）。
-        const res = await apiHttp.post<{
-          transcript: string;
-          audioUrl?: string;
-        }>(ENDPOINTS.voice.upload, formData);
-
-        if (!res.ok) {
-          throw new Error(
-            res.error?.message || i18n.t("voice.uploadAudioFailed"),
-          );
-        }
-
-        return res.data as { transcript: string; audioUrl?: string };
-      },
-    );
-  },
-
-  async getAudioStream(sessionId: string): Promise<MediaStream> {
-    return getOTelTracing().asyncWrap(
-      "services:voice:getAudioStream",
-      async () => {
-        // 加固部署鉴权专项（2026-08-30）：原直连 fetch 无鉴权头 → 加固下 401。
-        // 改走统一 http 客户端（blob 响应走 http_proxy N-1 base64 解码）。
-        const res = await apiHttp.get<Blob>(ENDPOINTS.voice.stream(sessionId), {
-          responseType: "blob",
-        });
-        if (!res.ok) {
-          throw new Error(
-            res.error?.message || i18n.t("voice.getAudioStreamFailed"),
-          );
-        }
-        const blob = res.data as Blob;
-        const url = URL.createObjectURL(blob);
-        const audio = new Audio(url);
-        audio.play();
-        return new MediaStream();
-      },
-    );
-  },
-
   async synthesizeSpeech(text: string, voiceId?: string): Promise<string> {
     const response = await http.post<{ audioUrl: string }>(
       ENDPOINTS.voice.tts,
@@ -506,13 +178,6 @@ const voiceService = {
       { id: string; name: string; language: string }[]
     >(`${ENDPOINTS.voice.voices}?provider=${provider}`);
     return response;
-  },
-
-  async testWakeWord(wakeWordId: string): Promise<boolean> {
-    const response = await http.post<{ detected: boolean }>(
-      ENDPOINTS.voice.wakeWordTest(wakeWordId),
-    );
-    return response.detected;
   },
 
   /**
@@ -602,11 +267,13 @@ const voiceService = {
 
   /**
    * 获取 TTS 提供商列表
-   * 底层调用 GET /v1/voice/providers，由后端返回已注册的语音提供商 ID 列表。
+   * 底层调用 GET /v1/tts/providers，返回 TTS Provider 名称列表（不要与 STT 的 /v1/voice/providers 混淆）。
    */
   async getTTSProviders(): Promise<string[]> {
-    const response = await http.get<string[]>(ENDPOINTS.voice.providers);
-    return response;
+    const response = await http.get<Array<{ name: string }>>(
+      ENDPOINTS.tts.providers,
+    );
+    return Array.isArray(response) ? response.map((p) => p.name) : [];
   },
 
   /**
@@ -628,13 +295,23 @@ const voiceService = {
    */
   async getTTSHealth(): Promise<{
     status: string;
+    available?: boolean;
     providers: string[];
-    providerDetails: Array<{ name: string; supportedFormats: string[] }>;
+    providerDetails: Array<{
+      name: string;
+      supportedFormats: string[];
+      available?: boolean;
+    }>;
   }> {
     const response = await http.get<{
       status: string;
+      available?: boolean;
       providers: string[];
-      providerDetails: Array<{ name: string; supportedFormats: string[] }>;
+      providerDetails: Array<{
+        name: string;
+        supportedFormats: string[];
+        available?: boolean;
+      }>;
     }>(ENDPOINTS.tts.health);
     return response;
   },
@@ -675,18 +352,39 @@ const voiceService = {
   },
 
   /**
-   * 检测 TTS 服务健康状态
-   * 后端应返回 { status: "ok" } 或 { status: "error", message: string }。
-   * 后端尚未实现此端点时返回 "unavailable"。
+   * 检测语音子系统健康状态
+   * GET /v1/voice/health 返回 { status, tts: { available, providers }, stt: { available, providers } }。
+   * 请求失败时返回 "unavailable"。
    */
-  async checkTTSHealth(): Promise<{ status: string; message?: string }> {
+  async checkTTSHealth(): Promise<VoiceHealthStatus> {
     try {
-      return await http.get(ENDPOINTS.voice.health);
+      return await http.get<VoiceHealthStatus>(ENDPOINTS.voice.health);
     } catch {
-      return { status: "unavailable", message: "健康检测端点未实现" };
+      return { status: "unavailable", message: "健康检测端点不可用" };
     }
   },
 };
+
+/** 从统一设置端点 / 旧语音端点响应中提取 VoiceSettings */
+function unwrapVoiceSettings(raw: unknown): VoiceSettings | null {
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw as Record<string, unknown>;
+  const candidate =
+    obj.value && typeof obj.value === "object"
+      ? (obj.value as Record<string, unknown>)
+      : obj;
+  if (!candidate.config || typeof candidate.config !== "object") return null;
+  return {
+    config: candidate.config as AudioConfig,
+    wakeWords: Array.isArray(candidate.wakeWords)
+      ? (candidate.wakeWords as WakeWord[])
+      : [],
+    hotkeys:
+      candidate.hotkeys && typeof candidate.hotkeys === "object"
+        ? (candidate.hotkeys as Record<string, string>)
+        : {},
+  };
+}
 
 export { voiceService };
 

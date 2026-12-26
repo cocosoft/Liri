@@ -7,6 +7,13 @@
 import { useState, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { imageService, clearImageCache } from "../../../services/imageService";
+import { fileService } from "../../../services/fileService";
+import {
+  analyzeImage,
+  getVisionDiagnostics,
+} from "../../../services/visionService";
+import type { ImageAnalysisResult } from "../../../services/visionService";
+import { MAX_PDF_PAGES } from "./pdfPageInput";
 import { addHistory } from "./taskHistoryStore";
 import { createLogger } from "../../../utils/logger";
 import type { useImageGallery } from "./useImageGallery";
@@ -20,9 +27,12 @@ export function useImageToolExecution(gallery: GalleryAPI) {
 
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [analysisResult, setAnalysisResult] =
+    useState<ImageAnalysisResult | null>(null);
   const [toolLoading, setToolLoading] = useState(false);
   const [activeTool, setActiveTool] = useState<string | null>(null);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
+  const [pickField, setPickField] = useState<string>("inputPath");
   const [selectedModel, setSelectedModel] = useState<string>("");
 
   /** 当前活跃工具是否需要 inputPath */
@@ -56,6 +66,7 @@ export function useImageToolExecution(gallery: GalleryAPI) {
       const startedAt = Date.now();
       setToolLoading(true);
       setError(null);
+      setAnalysisResult(null);
       try {
         const resolvedModel =
           selectedModel || (args.model as string | undefined);
@@ -82,11 +93,12 @@ export function useImageToolExecution(gallery: GalleryAPI) {
             break;
           }
           case "image_analysis": {
-            await imageService.analyze(
-              args.inputPath as string,
+            const result = await analyzeImage(
               args.action as string,
+              args.inputPath as string | undefined,
               args as Record<string, unknown>,
             );
+            setAnalysisResult(result);
             setSuccess(t("image.analysisComplete", { action: args.action }));
             break;
           }
@@ -164,6 +176,114 @@ export function useImageToolExecution(gallery: GalleryAPI) {
     [gallery, selectedModel, t],
   );
 
+  /** 分析 PDF（上传到附件目录 → image_analysis(action=pdf) 指定页/多页渲染+完整分析） */
+  const handlePdfAnalyze = useCallback(
+    async (file: File, pages: number[] = [1]) => {
+      const startedAt = Date.now();
+      const requestedPages = Array.from(
+        new Set(
+          (pages.length > 0 ? pages : [1])
+            .filter((p) => Number.isFinite(p) && p >= 1)
+            .map((p) => Math.floor(p)),
+        ),
+      )
+        .sort((a, b) => a - b)
+        .slice(0, MAX_PDF_PAGES);
+      if (requestedPages.length === 0) requestedPages.push(1);
+      setToolLoading(true);
+      setError(null);
+      setAnalysisResult(null);
+      let uploadedPath: string | undefined;
+      try {
+        const uploaded = await fileService.upload(file);
+        uploadedPath = uploaded.path;
+        const prompt = t("image.pdfDefaultPrompt");
+        const result = await analyzeImage("pdf", uploaded.path, {
+          page: requestedPages[0],
+          pages: requestedPages,
+          prompt,
+        });
+        setAnalysisResult(result);
+        setSuccess(
+          requestedPages.length === 1
+            ? t("image.pdfAnalysisComplete", { page: requestedPages[0] })
+            : t("image.pdfPagesAnalysisComplete", {
+                count: requestedPages.length,
+              }),
+        );
+        addHistory({
+          toolName: "image_analysis",
+          args: {
+            action: "pdf",
+            inputPath: uploaded.path,
+            page: requestedPages[0],
+            pages: requestedPages,
+            prompt,
+          },
+          success: true,
+          startedAt,
+          completedAt: Date.now(),
+        });
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : t("image.toolExecutionFailed");
+        setError(message);
+        if (uploadedPath) {
+          addHistory({
+            toolName: "image_analysis",
+            args: {
+              action: "pdf",
+              inputPath: uploadedPath,
+              page: requestedPages[0],
+              pages: requestedPages,
+            },
+            success: false,
+            error: message,
+            startedAt,
+            completedAt: Date.now(),
+          });
+        }
+      } finally {
+        setToolLoading(false);
+      }
+    },
+    [t],
+  );
+
+  /** 运行视觉能力诊断（本地引擎/worker 模型/云端配置），结果复用分析结果面板 */
+  const handleDiagnostics = useCallback(async () => {
+    const startedAt = Date.now();
+    setToolLoading(true);
+    setError(null);
+    setAnalysisResult(null);
+    try {
+      const diagnostics = await getVisionDiagnostics();
+      setAnalysisResult({ diagnostics });
+      setSuccess(t("image.diagnosticsComplete"));
+      addHistory({
+        toolName: "image_analysis",
+        args: { action: "diagnostics" },
+        success: true,
+        startedAt,
+        completedAt: Date.now(),
+      });
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : t("image.toolExecutionFailed");
+      setError(message);
+      addHistory({
+        toolName: "image_analysis",
+        args: { action: "diagnostics" },
+        success: false,
+        error: message,
+        startedAt,
+        completedAt: Date.now(),
+      });
+    } finally {
+      setToolLoading(false);
+    }
+  }, [t]);
+
   /** 上传成功回调 */
   const handleUploaded = useCallback(
     (result: { path: string; url: string }) => {
@@ -187,16 +307,22 @@ export function useImageToolExecution(gallery: GalleryAPI) {
     setError,
     success,
     setSuccess,
+    analysisResult,
+    setAnalysisResult,
     toolLoading,
     activeTool,
     setActiveTool,
     selectedPath,
+    pickField,
+    setPickField,
     selectedModel,
     setSelectedModel,
     toolNeedsInputPath,
     handleSelectGalleryImage,
     handleDeleteImage,
     handleToolExecute,
+    handlePdfAnalyze,
+    handleDiagnostics,
     handleUploaded,
     handleResume,
   } as const;

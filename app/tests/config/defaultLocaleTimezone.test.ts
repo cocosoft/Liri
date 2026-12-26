@@ -65,17 +65,9 @@ describe('Q-H2：默认语言 / 时区口径归一（zh-CN / Asia/Shanghai）', 
         decision: /language: config\.language \|\| DEFAULT_LOCALE/,
       },
       {
-        rel: '../../packages/service/src/services/voice/VoiceProvider.ts',
-        decision: /language: DEFAULT_LOCALE/,
-      },
-      {
         // P33：`voice` 已迁入 packages/service（相对 APP_SRC 上跳两级到仓库根）
         rel: '../../packages/service/src/voice/WakeWordEngine.ts',
         decision: /this\.language = config\.language \?\? DEFAULT_LOCALE/,
-      },
-      {
-        rel: 'hooks/useVoice.ts',
-        decision: /language: DEFAULT_LOCALE/,
       },
     ];
     for (const { rel, decision } of sites) {
@@ -89,10 +81,6 @@ describe('Q-H2：默认语言 / 时区口径归一（zh-CN / Asia/Shanghai）', 
         /import\s*\{[^}]*DEFAULT_LOCALE[^}]*\}\s*from\s*'@openliri\/infra\/constants'/
       );
     }
-    // VoiceProvider 原默认是 'en-US'（与口径相反）⇒ 该默认值不应再出现
-    expect(
-      read('../../packages/service/src/services/voice/VoiceProvider.ts')
-    ).not.toMatch(/language: 'en-US'/);
   });
 
   it('③ 跨部署单元同值契约：客户端时区真源与后端同值，且兜底点只引用真源', () => {

@@ -1,21 +1,69 @@
 /**
  * 防止系统休眠
  * 在语音录制期间阻止系统进入休眠状态
+ * 支持 macOS (caffeinate) / Linux (systemd-inhibit) / Windows (SetThreadExecutionState)
  * */
 
-import { spawn } from 'child_process';
-
+import type { ChildProcess } from 'child_process';
+import { getSpawnImpl } from '@openliri/infra/utils/spawnPort';
 import { handleError } from '@openliri/infra/error';
-
 import { getLogger } from '@openliri/infra/monitoring';
+
 const logger = getLogger('services:voice:preventSleep');
 
-const CAFFEINATE_TIMEOUT_SECONDS = 300;
+const SLEEP_INHIBIT_TIMEOUT_SECONDS = 300;
 const RESTART_INTERVAL_MS = 4 * 60 * 1000;
+/** ES_CONTINUOUS | ES_SYSTEM_REQUIRED */
+const WINDOWS_ES_FLAGS = 0x80000000 | 0x00000001;
 
-let caffeinateProcess: ReturnType<typeof spawn> | null = null;
+export interface SleepInhibitorSpec {
+  command: string;
+  args: string[];
+}
+
+let inhibitorProcess: ChildProcess | null = null;
 let restartInterval: ReturnType<typeof setInterval> | null = null;
 let refCount = 0;
+
+/**
+ * 构造当前平台防休眠命令（纯函数，便于跨平台测试）
+ */
+export function buildSleepInhibitorSpec(
+  platform: string = process.platform,
+  timeoutSeconds: number = SLEEP_INHIBIT_TIMEOUT_SECONDS
+): SleepInhibitorSpec | null {
+  if (platform === 'darwin') {
+    return {
+      command: 'caffeinate',
+      args: ['-dim', '-t', String(timeoutSeconds)],
+    };
+  }
+  if (platform === 'linux') {
+    return {
+      command: 'systemd-inhibit',
+      args: [
+        '--what=idle:sleep',
+        '--who=Liri',
+        '--why=Voice recording',
+        '--mode=block',
+        'sleep',
+        String(timeoutSeconds),
+      ],
+    };
+  }
+  if (platform === 'win32') {
+    const script = [
+      "Add-Type -TypeDefinition 'using System.Runtime.InteropServices; public static class LiriNativeSleep { [DllImport(\"kernel32.dll\")] public static extern uint SetThreadExecutionState(uint esFlags); }'",
+      `[void][LiriNativeSleep]::SetThreadExecutionState([uint32]${WINDOWS_ES_FLAGS})`,
+      `Start-Sleep -Seconds ${timeoutSeconds}`,
+    ].join('; ');
+    return {
+      command: 'powershell',
+      args: ['-NoProfile', '-NonInteractive', '-Command', script],
+    };
+  }
+  return null;
+}
 
 /**
  * 增加引用计数并开始防止休眠
@@ -24,7 +72,7 @@ export function startPreventSleep(): void {
   refCount++;
 
   if (refCount === 1) {
-    spawnCaffeinate();
+    spawnSleepInhibitor();
     startRestartInterval();
   }
 }
@@ -39,7 +87,7 @@ export function stopPreventSleep(): void {
 
   if (refCount === 0) {
     stopRestartInterval();
-    killCaffeinate();
+    killSleepInhibitor();
   }
 }
 
@@ -49,11 +97,11 @@ export function stopPreventSleep(): void {
 export function forceStopPreventSleep(): void {
   refCount = 0;
   stopRestartInterval();
-  killCaffeinate();
+  killSleepInhibitor();
 }
 
 function startRestartInterval(): void {
-  if (process.platform !== 'darwin') {
+  if (buildSleepInhibitorSpec() === null) {
     return;
   }
 
@@ -63,8 +111,8 @@ function startRestartInterval(): void {
 
   restartInterval = setInterval(() => {
     if (refCount > 0) {
-      killCaffeinate();
-      spawnCaffeinate();
+      killSleepInhibitor();
+      spawnSleepInhibitor();
     }
   }, RESTART_INTERVAL_MS);
 
@@ -78,39 +126,46 @@ function stopRestartInterval(): void {
   }
 }
 
-function spawnCaffeinate(): void {
-  if (process.platform !== 'darwin') {
-    return;
-  }
+function spawnSleepInhibitor(): void {
+  const spec = buildSleepInhibitorSpec();
+  if (!spec) return;
 
   try {
-    caffeinateProcess = spawn(
-      'caffeinate',
-      ['-dim', '-t', String(CAFFEINATE_TIMEOUT_SECONDS)],
-      {
-        stdio: 'ignore',
-      }
-    );
-
-    caffeinateProcess.unref();
-
-    caffeinateProcess.on('error', () => {
-      caffeinateProcess = null;
+    inhibitorProcess = getSpawnImpl()(spec.command, spec.args, {
+      stdio: 'ignore',
+      windowsHide: true,
     });
-  } catch {
-    caffeinateProcess = null;
+
+    inhibitorProcess.unref();
+
+    inhibitorProcess.on('error', (err) => {
+      logger.warn('防休眠进程启动失败', {
+        platform: process.platform,
+        error: String(err),
+      });
+      inhibitorProcess = null;
+    });
+  } catch (err) {
+    inhibitorProcess = null;
+    logger.warn('防休眠进程启动异常', {
+      platform: process.platform,
+      error: String(err),
+    });
   }
 }
 
-function killCaffeinate(): void {
-  if (caffeinateProcess) {
+function killSleepInhibitor(): void {
+  if (inhibitorProcess) {
     try {
-      caffeinateProcess.kill('SIGTERM');
+      inhibitorProcess.kill('SIGTERM');
     } catch (err) {
       // ignore
 
-      handleError(err, { module: 'services:voice', action: 'stopCaffeinate' });
+      handleError(err, {
+        module: 'services:voice',
+        action: 'stopSleepInhibitor',
+      });
     }
-    caffeinateProcess = null;
+    inhibitorProcess = null;
   }
 }

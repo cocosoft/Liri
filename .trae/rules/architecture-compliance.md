@@ -1096,12 +1096,74 @@ bun run eval --model=<模型名> --k=4 --gate      # 关键任务建议 k≥4（
 
 ---
 
+## R49 视觉能力域边界（MUST）
+
+> 背景（2026-12-25）：视觉能力此前存在工具间直接依赖（`VideoAnalysisTool` → `ImageAnalysisTool`；
+> `PdfExtractTool`/`DocInspectTool` → `ImageAnalysisTool`）与云端视觉路由两套实现
+> （`ImageAnalysisTool.doVisionAnalysis` / `visionAnalyze`），且 ffmpeg/sharp/Python 模型等可选引擎
+> 直接散落在工具层。裁定：视觉是**第一方可插拔能力域（bundled capability pack）**，不是 Skill，
+> 也不下沉 kernel/core。完整设计见 `.trae/specs/vision-capability-boundary-20261225.md`。
+
+### R49-001 [MUST] 视觉工具不得互相依赖
+
+- **判据**：`packages/tool-media/src/tool-media/{ImageAnalysisTool,VideoAnalysisTool,PdfExtractTool,DocInspectTool}.ts`
+  与 `packages/tool-browser/src/tool-browser/BrowserVisionTool.ts` 之间不得值导入彼此的工具类
+  （共享 L2 能力放 `mediaL2.ts`；云端视觉走 `infra/media/vision/cloudVisionService`）。
+- **事实源**：`app/tests/tools/visionBoundary.test.ts`（阻断级测试守卫）。
+
+### R49-002 [MUST] 云端视觉模型调用单一实现点
+
+- **判据**：模型路由/provider 专属模型名映射/SVG 栅格化（失败 fail-closed）/图片规范化/空描述守卫，
+  **只允许**在 `packages/infra/src/media/vision/cloudVisionService.ts` 实现；工具文件与
+  `packages/tool-runtime/src/tool-runtime/visionAnalyze.ts` 不得直接 import
+  `runtimePort` / `modelCatalog` / `normalizeVisionImage`，不得直接调用 `.analyzeImage(`。
+  `visionAnalyze.ts` 只保留既有公共 API 的薄转出。
+- **事实源**：`app/tests/tools/visionBoundary.test.ts`。
+
+### R49-003 [MUST] 视觉引擎为可选外部依赖，统一经适配器与诊断探测
+
+- **判据**：工具文件不得直接 `import 'child_process'` / `import 'sharp'`；sharp/ffmpeg/ffprobe 经
+  `infra/media/**` 适配器访问，Python worker/模型经 `tool-runtime` 访问；缺失时业务失败归
+  `env_unavailable`（不得拖垮启动）。能力探测统一经 `getVisionCapabilities()`
+  （`tool-media/visionDiagnostics.ts` + `infra/media/vision/visionEngines.ts` +
+  `tool-runtime/visionCapabilities.ts` + worker `capabilities` RPC）。
+- **事实源**：`app/tests/tools/visionBoundary.test.ts`、`app/tests/tools/visionCapabilities.test.ts`、
+  `app/tests/tools/visionWorkerProtocol.test.ts`。
+
+### R49-004 [MUST] 模型可见工具沿用现有能力包开关；Skill 不承载执行能力
+
+- **判据**：`image_analysis` ∈ `media_image`（`TOOL_PACK_MEDIA_IMAGE`）；`video_analysis` ∈
+  `media_video`（`TOOL_PACK_MEDIA_VIDEO`）；`browser_vision` ∈ `desktop`（`TOOL_PACK_DESKTOP`）；
+  关闭对应包后工具不下发给模型。Skill 仅是提示词模板，不得实现视觉执行/引擎调用。
+- **事实源**：`app/src/tools/toolCategories.ts` + `app/tests/tools/visionBoundary.test.ts`。
+
+## R50 语音能力域边界（MUST）
+
+> 背景（2026-12-25）：语音是**第一方可选能力域（bundled capability pack）**，不是 Skill，
+> 也不下沉 kernel/core。工具、HTTP、CLI、配置通过公开门面或组合根使用语音能力。
+
+### R50-001 [MUST] 工具层只依赖语音公开门面
+
+- **判据**：`packages/tool-media/src/tool-media/{TTSTool,VoiceInputTool,audioSegmenter,VoiceOutputTool,CameraTool}` 不得深度 import
+  `@openliri/service/services/voice/services/*` 或 `@openliri/service/voice/*`；仅允许公开门面
+  `@openliri/service/voice` / `@openliri/service/services/voice`。
+- **事实源**：`app/tests/voice/voiceBoundary.test.ts`。
+
+### R50-002 [MUST] 语音实现不得反向依赖应用层
+
+- **判据**：`packages/service/src/services/voice/**` 与 `packages/service/src/voice/**` 不得 import `app/src/**`；
+  路由/命令/组合根负责装配语音能力。
+- **事实源**：`app/tests/voice/voiceBoundary.test.ts`。
+
+---
+
 ## 规则版本
 
 | 项目 | 值 |
 |------|-----|
-| 版本 | 1.11.0 |
+| 版本 | 1.12.0 |
 | 创建 | 2026-06-09 |
+| 更新 | 2026-12-25 — 新增 **R49 视觉能力域边界**（视觉=第一方可插拔能力域，不是 Skill/内核；工具间禁止互相依赖；云端视觉单一实现点 `infra/media/vision/cloudVisionService.ts`；可选引擎经适配器+`getVisionCapabilities()` 诊断；沿用现有能力包开关；守门 `app/tests/tools/visionBoundary.test.ts`） |
 | 更新 | 2026-12-13 — **场景化分类契约**：新增 `classifyError(err, { effect: 'idempotent' \| 'at-most-once' })`（四轴：Cause / Disposition / Severity / Effect），`categorizeAPIError` 改为其 `idempotent` 投影、query 重试循环显式声明场景；`at-most-once` 仅对 `STALE_CONNECTION` / `TIMEOUT`（请求可能已发出）收口为 `fail`，`CONNECTION_ERROR` 仍可重试；R48 白名单 +1 |
 | 更新 | 2026-12-17 — **门禁数值同步（防文档漂移）**：实测 `lint:infra` 报「合规（R1–R47）」、`lint:gate-parity` 报「78 条（CI 覆盖 77 + 登记豁免 1）」⇒ 订正 §R06 检查覆盖行的旧值（R1–R34 / 75 条），并同步 `AGENTS.md` 的「75 条 → 78 条」「R1–R34 → R1–R47」「规则文件 17 → 18」「执行契约 18 → 19 条」 |
 | 更新 | 2026-12-13 — **重试判据收敛**：`isRetryableError` 改为委托 `categorizeAPIError`（重试语义由 2 个定义点收敛为 1 个）；`categorizeAPIError` 补齐 502/504/408、`ETIMEDOUT`/`EAI_AGAIN`/`ENETUNREACH` 与 `socket hang up`/`failed to fetch` 文案兜底，并让结构化状态码先于文案（并集判定，只增不减）；表征快照 10→16 fixture / 30→48 行 |

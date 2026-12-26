@@ -60,17 +60,14 @@ import {
 import { resolveOfficeKitCli } from '@openliri/infra/media/doc/officeKitAdapter';
 import { getRenderReadiness } from '@openliri/infra/media/doc/renderService';
 import { MAX_TOOL_RESULT_IMAGES_PER_REQUEST } from '@openliri/infra/constants/mediaLimits';
-import {
-  getAiModelCatalogPort,
-  hasAiModelCatalogPort,
-} from '@openliri/infra/utils/aiContract/modelCatalog';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { resolveReadablePath } from './MediaPathGuard';
 import { MediaErrorCode, MEDIA_ERROR_MESSAGES } from './MediaErrorCodes';
 import type { MediaToolResult } from './MediaToolResult';
 import { MEDIA_DOC_INSPECT_OUTPUT_JSON_SCHEMA } from './mediaOutputSchemas';
-import { isLocalOcrAvailable } from './ImageAnalysisTool';
+import { isLocalOcrAvailable } from './mediaL2';
+import { getCloudVisionConfigStatus } from './visionDiagnostics';
 
 const logger = getLogger('media:tool:doc-inspect');
 
@@ -193,20 +190,11 @@ function countEmbeddedImages(
     .length;
 }
 
-/** 读取本机识别引擎可用性（不发起推理） */
+/** 读取本机识别引擎可用性（不发起推理；云端视觉配置经统一诊断模块读取，R49） */
 function readEngines(format: DocFormat): DocEngines {
-  let vision = false;
-  if (hasAiModelCatalogPort()) {
-    try {
-      vision = Boolean(getAiModelCatalogPort().getTaskModelMap()['vision']);
-    } catch (err) {
-      // 任务分工映射是**诊断字段**：读不到（组合根尚未初始化）不得让整次概览失败，
-      // 如实降为 false 并留日志（不代表"没有视觉模型"，只代表"这一刻读不到配置"）。
-      logger.warn('doc_inspect · 任务分工读取失败，vision 按未配置处理', {
-        error: String(err),
-      });
-    }
-  }
+  // 任务分工映射是**诊断字段**：读不到（组合根尚未初始化）不得让整次概览失败，
+  // getCloudVisionConfigStatus 内部已捕获并如实返回 configured:false。
+  const vision = getCloudVisionConfigStatus().configured;
   let localOcr = false;
   try {
     localOcr = isLocalOcrAvailable();

@@ -33,12 +33,14 @@ let integrationContext: SessionIntegrationOptions | null = null;
  */
 export function setVoiceIntegrationContext(
   sessionManager?: VoiceSessionManagerPort,
-  transcriptManager?: VoiceTranscriptManagerPort
+  transcriptManager?: VoiceTranscriptManagerPort,
+  onUserTranscript?: (text: string) => void
 ): void {
-  integrationContext = { sessionManager, transcriptManager };
+  integrationContext = { sessionManager, transcriptManager, onUserTranscript };
   logger.info('语音集成上下文已设置', {
     hasSessionManager: !!sessionManager,
     hasTranscriptManager: !!transcriptManager,
+    hasUserTranscriptHandler: !!onUserTranscript,
   });
 }
 

@@ -32,7 +32,7 @@
 | 面 | 总数 | core | community | experimental |
 |---|---:|---:|---:|---:|
 | 消息通道 | 27 | 16 | 10 | 1 |
-| 内建工具 | 82 | 63 | 19 | 0 |
+| 内建工具 | 82 | 65 | 17 | 0 |
 
 ## 消息通道
 
@@ -73,7 +73,7 @@
 | `agent` | core | `app/tests/agent/agentAssignment.test.ts`（测试文件名） | write · pass |
 | `agents_list` | core | `app/tests/tools/agentsListTool.test.ts`（测试文件名） | read · pass |
 | `ask_user_question` | core | `app/tests/tools/ask-user-question.test.ts`（测试文件名） | discuss · pass |
-| `audio_play` | community | —（无专属测试） | read · pass |
+| `audio_play` | core | `app/tests/voice/audioPlayback.test.ts`（测试文件名） | read · pass |
 | `bash` | core | `app/tests/permission/bashPermissionInjection.test.ts`（测试文件名） | shell · pass |
 | `brief` | core | `app/tests/commands/briefCommand.test.ts`（测试文件名） | write · pass |
 | `broadcast` | community | —（无专属测试） | external · pass |
@@ -140,11 +140,11 @@
 | `todo_write` | core | `app/tests/tools/TodoWriteTool.normalize.test.ts`（测试文件名） | write · pass |
 | `tool_search` | core | `app/tests/tools/toolSearchCoverage.test.ts`（测试文件名） | read · pass |
 | `trace_recording` | core | `app/tests/integration/trace-recording.test.ts`（测试文件名） | read · pass |
-| `tts` | core | `app/tests/voice/ttsStreaming.test.ts`（测试文件名） | write · pass |
+| `tts` | core | `app/tests/voice/ttsCacheBudget.test.ts`（测试文件名） | write · pass |
 | `tungsten` | community | —（无专属测试） | write · pass |
 | `vfs` | core | `app/tests/http/vfs-mounts.test.ts`（测试文件名） | write · pass |
 | `video` | core | `app/tests/http/videoMetadataDuration.test.ts`（测试文件名） | write · pass |
-| `video_analysis` | community | —（无专属测试） | read · pass |
+| `video_analysis` | core | `app/tests/tools/videoAnalysisTool.test.ts`（测试文件名） | read · pass |
 | `video_display` | community | —（无专属测试） | read · pass |
 | `video_generate` | core | `app/tests/tools/VideoGenerateTool.test.ts`（测试文件名） | write · pass |
 | `voice_input` | core | `app/tests/voice/VoiceInputTool.test.ts`（测试文件名） | write · pass |

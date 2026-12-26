@@ -382,32 +382,45 @@ body `{ objective?: string（trim 非空）, tokenBudget?: number（正有限数
 
 ### §3.9 语音
 
-| 方法 | 路径 | 后端状态 | 前端调用方 |
-|------|------|----------|-----------|
-| POST | `/v1/voice/transcribe` | ✅ | `voiceService.transcribe` |
-| GET | `/v1/voice/settings` | ✅ | `voiceService.getSettings` |
-| PUT | `/v1/voice/settings` | ✅ | `voiceService.updateSettings` |
-| POST | `/v1/voice/session/start` | ✅ | `voiceService.startSession` |
-| POST | `/v1/voice/session/{id}/end` | ✅ | `voiceService.endSession` |
-| GET | `/v1/voice/sessions` | ✅ | `voiceService.getSessions` |
-| GET | `/v1/voice/session/{id}` | ✅ | `voiceService.getSession` |
-| POST | `/v1/voice/upload` | ✅ | `voiceService.uploadAudio` |
-| GET | `/v1/voice/stream/{id}` | ✅ | `voiceService.getAudioStream` |
-| POST | `/v1/voice/tts` | ✅ | `voiceService.synthesizeSpeech` |
-| GET | `/v1/voice/providers` | ✅ | `voiceService.getProviders` |
-| GET | `/v1/voice/health` | ✅ | `voiceService.checkTTSHealth` |
-| GET | `/v1/voice/voices` | ✅ | `voiceService.getVoices` |
-| POST | `/v1/voice/wakeword/{id}/test` | ✅ | `voiceService.testWakeWord` |
-| POST | `/v1/voice/wake/start` | ✅ | `voiceStore`（`client/src/stores/voiceStore.ts`） |
-| POST | `/v1/voice/wake/stop` | ✅ | `voiceStore`（`client/src/stores/voiceStore.ts`） |
-| GET | `/v1/voice/wake/status` | ✅ | 无前端调用方（后端监控自用） |
+> 2026-12-25 按实际 handler 校正：`/v1/voice/upload` 与 `/v1/voice/stream/{id}` 为显式 501 桩；`/v1/voice/wake/start` 因音频闭环未接入返回 501；`/v1/voice` 实时 WS 未接入生产 HTTP 分发。
+
+| 方法 | 路径 | 后端状态 | 说明 / 前端调用方 |
+|------|------|----------|------------------|
+| POST | `/v1/voice/transcribe` | ✅ | STT 转写（JSON base64 / multipart，默认语言 `DEFAULT_LOCALE`；受 `voiceEnabled` 约束） |
+| GET | `/v1/voice/settings` | ✅ | 读取设置（ConfigManager → 默认 VoiceService 单例回退） |
+| PUT | `/v1/voice/settings` | ✅ | 更新设置并同步默认 VoiceService 单例 |
+| POST | `/v1/voice/session/start` | ✅ | 创建内存会话；最多 100 个，超限 429 |
+| POST | `/v1/voice/session/{id}/end` | ✅ | 结束会话并写入 duration |
+| GET | `/v1/voice/sessions` | ✅ | 列出会话（24h 过期清理） |
+| GET | `/v1/voice/session/{id}` | ✅ | 会话详情（24h 过期清理） |
+| POST | `/v1/voice/upload` | ❌ 501 | `not_implemented` 桩，请使用 `/v1/voice/transcribe` |
+| GET | `/v1/voice/stream/{id}` | ❌ 501 | `not_implemented` 桩 |
+| POST | `/v1/voice/tts` | ✅ | TTS 合成；支持 `voiceId`/`provider`/`format`/`speed` 透传 |
+| GET | `/v1/voice/providers` | ✅ | STT Provider ID 列表（受 `voiceEnabled` 约束） |
+| GET | `/v1/voice/health` | ✅ | 汇总 TTS/STT 真实可用性（Provider `isAvailable` 探测） |
+| GET | `/v1/voice/voices` | ✅ | 指定/默认 TTS Provider 音色列表 |
+| POST | `/v1/voice/wakeword/{id}/test` | ✅ | 音频文件测试唤醒词 |
+| POST | `/v1/voice/wake/start` | ❌ 501 | 唤醒音频源尚未接入，显式失败 |
+| POST | `/v1/voice/wake/stop` | ✅ | 停止唤醒监听 |
+| GET | `/v1/voice/wake/status` | ✅ | 查询唤醒监听状态 |
+| GET | `/v1/tts/providers` | ✅ | TTS Provider 列表与 supportedFormats |
+| POST | `/v1/tts/providers/{name}/config` | ✅ | Provider 配置更新（字段白名单，越权字段 400） |
+| GET/POST | `/v1/tts/personas` | ✅ | 人设列表 / 创建（持久化到 `LIRI_HOME/settings/tts-personas.json`） |
+| GET | `/v1/tts/personas/default` | ✅ | 默认人设 |
+| GET | `/v1/tts/personas/bindings` | ✅ | Agent 绑定列表 |
+| GET/PUT/DELETE | `/v1/tts/personas/{id}` | ✅ | 人设详情/更新/删除 |
+| PUT | `/v1/tts/personas/{id}/default` | ✅ | 设为/取消默认人设 |
+| POST | `/v1/tts/synthesize` | ✅ | `/v1/voice/tts` 的语义化别名 |
+| POST | `/v1/tts/stop` | ✅ | 停止 TTS 播放 |
+| GET | `/v1/tts/health` | ✅ | TTS Provider 健康详情 |
 
 **WebSocket 升级端点（语音）**：
 
 | 路径 | 类型 | 后端状态 | 前端调用方 | 说明 |
 |------|------|----------|-----------|------|
-| `/v1/voice/stt` | WS 升级 | ✅ | `voiceService.createSTTStream` | 3.4/P1-1 流式 STT：TEXT config → PCM16 二进制帧 → 节流 interim → finalize 最终转录（`STTStreamServer`） |
-| `/v1/voice` | WS 升级 | ✅ | `client/src/services/voice` | 实时语音会话（OpenAI Realtime / Gemini Live）：`session.config`/`audio.append`/`transcript.*`/`audio.delta` 等（`upgrade.ts` → `VoiceSession`） |
+| `/v1/voice/stt` | WS 升级 | ✅ | `voiceService.createSTTStream` | 流式 STT：TEXT config → PCM16 二进制帧 → 节流 interim → finalize 最终转录（`STTStreamServer`；32 会话上限、5 分钟空闲 TTL） |
+| `/voice` | WS 升级 | ❌ 未接线 | 前端已下线（显式报未接入） | 实时语音会话（OpenAI Realtime / Gemini Live）生产 HTTP 未分发；`VoiceGatewayBridge` 资产保留待上线 |
+| `/wake` | WS 升级 | ❌ 未接线 | 前端已下线（显式报未接入） | 唤醒词音频闭环未接入 |
 
 ### §3.10 文件
 

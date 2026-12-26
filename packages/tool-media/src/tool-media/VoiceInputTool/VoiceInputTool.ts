@@ -4,9 +4,15 @@
 
 import { existsSync, statSync } from 'fs';
 import { readFile } from 'fs/promises';
+
+/** 单次录音最大 PCM16 字节数（5 分钟 @16kHz mono 16bit） */
+export const MAX_RECORDING_BYTES = 5 * 60 * 16000 * 2;
+/** 单文件转写最大字节数（100MB） */
+export const MAX_TRANSCRIBE_FILE_BYTES = 100 * 1024 * 1024;
 import { isAbsolute } from 'path';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
+import { configManager } from '@openliri/infra/config';
 import {
   Tool,
   ToolInfo,
@@ -32,10 +38,8 @@ import voiceService, {
 import {
   isWakeListening,
   loadVoiceWakeConfig,
-  setVoiceWakeTriggers,
-  startWakeListening,
   stopWakeListening,
-} from '@openliri/service/voice/VoiceWakeManager';
+} from '@openliri/service/voice';
 import type { STTResult } from '@openliri/service/services/voice';
 import { buildRemediation, formatRemediationText } from './sttRemediation';
 import { pcm16ToWav, segmentAudioFile } from './audioSegmenter';
@@ -147,6 +151,10 @@ export class VoiceInputTool implements Tool {
   params = VOICE_INPUT_PARAMS;
   private isActive: boolean = false;
   private audioChunks: Buffer[] = [];
+  /** 已缓存录音字节数（用于录音大小上限） */
+  private recordedBytes: number = 0;
+  /** 录音是否因超过大小上限被截断 */
+  private recordingTruncated: boolean = false;
   /** 当前录音使用的识别语言（partial 沿用，避免与 start 口径不一致） */
   private activeLanguage: string = 'zh-CN';
 
@@ -154,6 +162,20 @@ export class VoiceInputTool implements Tool {
     input: Record<string, unknown>,
     _context?: ToolUseContext
   ): Promise<ToolResult> {
+    let voiceDisabled = false;
+    try {
+      voiceDisabled = configManager.getGlobalConfig().voiceEnabled === false;
+    } catch {
+      // @ignore-catch — 配置读取失败时默认语音未禁用
+      voiceDisabled = false;
+    }
+    if (voiceDisabled) {
+      return this.failResult(
+        '语音模式已禁用，请先执行 /voice enable',
+        '语音模式已禁用'
+      );
+    }
+
     const action = input.action as string;
 
     logger.info('VoiceInputTool · 执行', { action, language: input.language });
@@ -213,9 +235,26 @@ export class VoiceInputTool implements Tool {
         };
       }
 
+      // 先占用状态再 await，避免 onEnd 先回调后又被置回 active（竞态）
+      this.isActive = true;
+      this.audioChunks = [];
+      this.recordedBytes = 0;
+      this.recordingTruncated = false;
+      this.activeLanguage = language;
       const started = await voiceService.startRecording(
         (chunk: Buffer) => {
-          this.audioChunks.push(chunk);
+          const remaining = MAX_RECORDING_BYTES - this.recordedBytes;
+          if (remaining <= 0) {
+            this.recordingTruncated = true;
+            return;
+          }
+          const slice =
+            chunk.length > remaining ? chunk.subarray(0, remaining) : chunk;
+          this.audioChunks.push(slice);
+          this.recordedBytes += slice.length;
+          if (slice.length < chunk.length) {
+            this.recordingTruncated = true;
+          }
         },
         () => {
           this.isActive = false;
@@ -223,6 +262,7 @@ export class VoiceInputTool implements Tool {
       );
 
       if (!started) {
+        this.isActive = false;
         logger.error('VoiceInputTool · 启动录音失败');
         return {
           status: ToolExecutionStatus.FAILURE,
@@ -238,14 +278,11 @@ export class VoiceInputTool implements Tool {
         };
       }
 
-      this.isActive = true;
-      this.audioChunks = [];
-      this.activeLanguage = language;
       logger.info('VoiceInputTool · 录音已启动', { language });
 
       return {
         status: ToolExecutionStatus.SUCCESS,
-        data: { recording: true, language },
+        data: { action: 'start', recording: true, language },
         error: undefined,
         executionTime: 0,
         output: '语音输入已启动，请开始说话',
@@ -256,6 +293,8 @@ export class VoiceInputTool implements Tool {
         timestamp: Date.now(),
       };
     } catch (error) {
+      this.isActive = false;
+      this.audioChunks = [];
       const errorMsg = error instanceof Error ? error.message : String(error);
       void handleError(error, {
         module: 'tools:voiceInput',
@@ -307,7 +346,9 @@ export class VoiceInputTool implements Tool {
         this.audioChunks = [];
         return this.sttNotReadyResult(readiness);
       }
-      const result = await voiceService.recognize(audioData);
+      const result = await voiceService.recognize(audioData, {
+        language: this.activeLanguage,
+      });
 
       this.audioChunks = [];
       const provider = providerIdOf(result.provider);
@@ -332,7 +373,11 @@ export class VoiceInputTool implements Tool {
 
       return {
         status: ToolExecutionStatus.SUCCESS,
-        data: pickRecognitionData(result, 'zh-CN'),
+        data: {
+          action: 'stop',
+          ...pickRecognitionData(result, 'zh-CN'),
+          ...(this.recordingTruncated ? { truncated: true } : {}),
+        },
         error: undefined,
         executionTime: 0,
         output: `识别结果: ${result.text}`,
@@ -431,6 +476,12 @@ export class VoiceInputTool implements Tool {
           `不是音频文件: ${inputPath}`
         );
       }
+      if (statSync(inputPath).size > MAX_TRANSCRIBE_FILE_BYTES) {
+        return this.failResult(
+          `音频文件过大（上限 ${MAX_TRANSCRIBE_FILE_BYTES} 字节）: ${inputPath}`,
+          `音频文件过大（上限 100MB）: ${inputPath}`
+        );
+      }
 
       const readiness = await ensureSTTProvidersReady();
       if (!readiness.ready) {
@@ -480,6 +531,7 @@ export class VoiceInputTool implements Tool {
               return {
                 status: ToolExecutionStatus.SUCCESS,
                 data: {
+                  action: 'transcribeFile',
                   text,
                   language: detectedLanguage,
                   confidence: 0,
@@ -535,7 +587,10 @@ export class VoiceInputTool implements Tool {
         );
       }
 
-      const data = pickRecognitionData(result, language);
+      const data: Record<string, unknown> = {
+        action: 'transcribeFile',
+        ...pickRecognitionData(result, language),
+      };
       return {
         status: ToolExecutionStatus.SUCCESS,
         data,
@@ -591,6 +646,7 @@ export class VoiceInputTool implements Tool {
         return {
           status: ToolExecutionStatus.SUCCESS,
           data: {
+            action: 'partial',
             text: '',
             language,
             recording: true,
@@ -616,6 +672,7 @@ export class VoiceInputTool implements Tool {
       const provider = providerIdOf(result.provider);
       const text = (result.text ?? '').trim();
       const data = {
+        action: 'partial',
         ...pickRecognitionData(result, language),
         recording: true,
         isFinal: false,
@@ -655,7 +712,7 @@ export class VoiceInputTool implements Tool {
       const listening = isWakeListening();
       return {
         status: ToolExecutionStatus.SUCCESS,
-        data: { listening, wakeWords: config.triggers },
+        data: { action: 'wakeStatus', listening, wakeWords: config.triggers },
         error: undefined,
         executionTime: 0,
         output: `唤醒词监听：${listening ? '监听中' : '未监听'}；唤醒词：${config.triggers.join('、')}`,
@@ -675,52 +732,29 @@ export class VoiceInputTool implements Tool {
     }
   }
 
-  /** G14：启动唤醒词监听（可选 wakeWords 更新并持久化） */
+  /** G14：启动唤醒词监听（P0 止血：音频源未接入前显式失败，不假报 listening） */
   private async handleWakeStart(
     input: Record<string, unknown>
   ): Promise<ToolResult> {
-    try {
-      let triggers: string[];
-      if (input.wakeWords !== undefined) {
-        if (
-          !Array.isArray(input.wakeWords) ||
-          input.wakeWords.some(
-            (w) => typeof w !== 'string' || w.trim().length === 0
-          )
-        ) {
-          return this.failResult(
-            'wakeWords must be a non-empty array of non-empty strings',
-            'wakeWords 必须是非空字符串数组'
-          );
-        }
-        const saved = await setVoiceWakeTriggers(input.wakeWords as string[]);
-        triggers = saved.triggers;
-      } else {
-        triggers = (await loadVoiceWakeConfig()).triggers;
-      }
-
-      await startWakeListening(triggers);
-      const listening = isWakeListening();
-      return {
-        status: ToolExecutionStatus.SUCCESS,
-        data: { listening, wakeWords: triggers },
-        error: undefined,
-        executionTime: 0,
-        output: `唤醒词监听已${listening ? '启动' : '就绪'}；唤醒词：${triggers.join('、')}`,
-        errorOutput: '',
-        metadata: { listening, wakeWords: triggers },
-        executionId: `voice-input-wake-start-${Date.now()}`,
-        toolName: this.name,
-        timestamp: Date.now(),
-      };
-    } catch (error) {
-      const errorMsg = error instanceof Error ? error.message : String(error);
-      void handleError(error, {
-        module: 'tools:voiceInput',
-        action: '启动唤醒词监听异常',
-      });
-      return this.failResult(errorMsg, `启动唤醒词监听失败: ${errorMsg}`);
+    if (
+      input.wakeWords !== undefined &&
+      (!Array.isArray(input.wakeWords) ||
+        input.wakeWords.some(
+          (w) => typeof w !== 'string' || w.trim().length === 0
+        ))
+    ) {
+      return this.failResult(
+        'wakeWords must be a non-empty array of non-empty strings',
+        'wakeWords 必须是非空字符串数组'
+      );
     }
+    const message =
+      '唤醒音频源尚未接入，暂不可启动监听（后续版本接入持续 PCM 后启用）';
+    return this.failResult(
+      message,
+      '启动唤醒词监听失败：音频源尚未接入',
+      { listening: false }
+    );
   }
 
   /** G14：停止唤醒词监听 */
@@ -731,7 +765,7 @@ export class VoiceInputTool implements Tool {
       const listening = isWakeListening();
       return {
         status: ToolExecutionStatus.SUCCESS,
-        data: { listening, wakeWords: config.triggers },
+        data: { action: 'wakeStop', listening, wakeWords: config.triggers },
         error: undefined,
         executionTime: 0,
         output: `唤醒词监听已停止；唤醒词：${config.triggers.join('、')}`,
@@ -751,9 +785,10 @@ export class VoiceInputTool implements Tool {
     }
   }
 
-  private resolveProviderMode(): 'local' | 'cloud' {
+  private async resolveProviderMode(): Promise<'local' | 'cloud'> {
     try {
-      const providers = STTRegistry.getAllProviders();
+      // 按真实可用性判定模式，而不是仅看是否注册了云端 Provider
+      const providers = await STTRegistry.getAvailableProviders();
       return providers.some((p) => p.type === 'cloud') ? 'cloud' : 'local';
     } catch (error) {
       logger.warn('读取 STT provider 失败，回落本地模式', {
@@ -777,7 +812,7 @@ export class VoiceInputTool implements Tool {
       ]),
     ];
     const remediation = buildRemediation(missing);
-    const providerMode = this.resolveProviderMode();
+    const providerMode = await this.resolveProviderMode();
     const modeText = providerMode === 'cloud' ? '云端' : '本地';
     const remediationText = formatRemediationText(remediation);
     const ready = availability.available && readiness.ready;
@@ -790,6 +825,7 @@ export class VoiceInputTool implements Tool {
     return {
       status: ToolExecutionStatus.SUCCESS,
       data: {
+        action: 'check',
         recording: this.isActive,
         available: ready,
         dependenciesAvailable: dependencies.available && readiness.ready,
@@ -836,8 +872,9 @@ export class VoiceInputTool implements Tool {
     return false;
   }
 
-  isConcurrencySafe(_input?: Record<string, unknown>): boolean {
-    return true;
+  isConcurrencySafe(input?: Record<string, unknown>): boolean {
+    const action = typeof input?.action === 'string' ? input.action : '';
+    return action !== 'start' && action !== 'stop' && action !== 'partial';
   }
 
   validateInput(input: Record<string, unknown>): ToolValidationResult {

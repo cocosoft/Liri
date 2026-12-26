@@ -191,6 +191,8 @@ const RICH_BLOCK_TYPES = new Set<LiriEventType>([
   "assistant/diff",
   // CM-5（2026-08-25）：Code Mode 执行块（无 messageId，归属最近 assistant）
   "assistant/code_run",
+  // 图片省略决策（log-only 事件的可见提示，归属最近 assistant）
+  "context/image-offload",
 ]);
 
 function isRichBlockEvent(type: LiriEventType): boolean {
@@ -356,6 +358,32 @@ function applyRichBlock(ev: LiriEvent, agg: Aggregated): void {
   const blocks = agg.blocks;
   const data = ev.data as Record<string, unknown>;
   switch (ev.type) {
+    case "context/image-offload": {
+      const omitted = Array.isArray(data.omitted) ? data.omitted.length : 0;
+      if (omitted <= 0) break;
+      const attached =
+        typeof data.attached === "number" && Number.isFinite(data.attached)
+          ? Math.max(0, Math.floor(data.attached))
+          : 0;
+      const model =
+        typeof data.resolvedModel === "string" && data.resolvedModel
+          ? data.resolvedModel
+          : typeof data.protocol === "string" && data.protocol
+            ? data.protocol
+            : undefined;
+      blocks.push({
+        id: `blk_${ev.seq}`,
+        type: "status",
+        content: "",
+        status: "image_offload",
+        imageOffloadData: {
+          attached,
+          omitted,
+          ...(model ? { model } : {}),
+        },
+      });
+      break;
+    }
     case "assistant/status": {
       const content = (data.content as string) ?? "";
       const statusType = data.statusType as string | undefined;

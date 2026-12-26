@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
+  getWorkspacePathVersion,
   listWorkspaceDirectory,
   readWorkspaceFileBytes,
   readWorkspaceFileText,
@@ -131,6 +132,33 @@ describe('WorkspaceFiles — 读取与边界', () => {
     await expect(listWorkspaceDirectory(root, 'escape')).rejects.toMatchObject({
       code: 'outside-workspace',
     });
+  });
+
+  it('路径版本指纹：新增/修改文件后 version 变化，文件目标单独计算', async () => {
+    const root = makeWorkspace();
+    const before = await getWorkspacePathVersion(root);
+    expect(before.truncated).toBe(false);
+
+    writeFileSync(
+      join(root, 'src', 'new-file.ts'),
+      'export const x = 1;\n',
+      'utf-8'
+    );
+    const afterAdd = await getWorkspacePathVersion(root);
+    expect(afterAdd.version).not.toBe(before.version);
+
+    writeFileSync(
+      join(root, 'src', 'new-file.ts'),
+      'export const x = 2;\n',
+      'utf-8'
+    );
+    const afterModify = await getWorkspacePathVersion(root);
+    expect(afterModify.version).not.toBe(afterAdd.version);
+
+    const fileV1 = await getWorkspacePathVersion(root, 'README.md');
+    writeFileSync(join(root, 'README.md'), 'changed\n', 'utf-8');
+    const fileV2 = await getWorkspacePathVersion(root, 'README.md');
+    expect(fileV2.version).not.toBe(fileV1.version);
   });
 
   it('搜索按名称/相对路径匹配并支持 limit/truncated', async () => {

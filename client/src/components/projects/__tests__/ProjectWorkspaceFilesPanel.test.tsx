@@ -11,11 +11,15 @@ vi.mock("react-i18next", () => ({
 const listMock = vi.hoisted(() => vi.fn());
 const readMock = vi.hoisted(() => vi.fn());
 const readBytesMock = vi.hoisted(() => vi.fn());
+const changesMock = vi.hoisted(() =>
+  vi.fn(async () => ({ path: "", version: "v1", changed: false, truncated: false })),
+);
 vi.mock("@/services/workspaceFilesService", () => ({
   workspaceFilesService: {
     list: listMock,
     read: readMock,
     readBytes: readBytesMock,
+    changes: changesMock,
   },
   WorkspaceFilesError: class extends Error {},
 }));
@@ -27,6 +31,7 @@ describe("ProjectWorkspaceFilesPanel", () => {
     listMock.mockReset();
     readMock.mockReset();
     readBytesMock.mockReset();
+    changesMock.mockClear();
   });
 
   it("加载目录，点击文件后展示文本预览", async () => {

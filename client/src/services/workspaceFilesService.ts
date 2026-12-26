@@ -50,6 +50,13 @@ export interface WorkspaceFileSearchResult {
   truncated: boolean;
 }
 
+export interface WorkspacePathChanges {
+  path: string;
+  version: string;
+  changed: boolean;
+  truncated: boolean;
+}
+
 function buildQuery(
   params: Array<[string, string | number | boolean | undefined]>
 ): string {
@@ -149,6 +156,21 @@ export const workspaceFilesService = {
         ["limit", options?.limit],
         ["includeHidden", options?.includeHidden],
         ["respectGitignore", options?.respectGitignore],
+      ])
+    );
+  },
+
+  changes(
+    sessionId: string,
+    path?: string,
+    since?: string
+  ): Promise<WorkspacePathChanges> {
+    return request<WorkspacePathChanges>(
+      sessionId,
+      "changes",
+      buildQuery([
+        ["path", path],
+        ["since", since],
       ])
     );
   },

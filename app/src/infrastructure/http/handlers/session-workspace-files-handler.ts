@@ -18,7 +18,7 @@ import { LOCAL_REQUEST_BASE_URL } from '@openliri/kernel';
 import { handleError } from '@openliri/infra/error';
 import { json, type HandlerCtx } from './handler-utils';
 
-type FilesOp = 'stat' | 'read' | 'read-bytes' | 'list' | 'search';
+type FilesOp = 'stat' | 'read' | 'read-bytes' | 'list' | 'search' | 'changes';
 
 class WorkspaceFilesRequestError extends Error {
   constructor(
@@ -245,6 +245,31 @@ export async function handleWorkspaceFileSearch(
   );
 }
 
+export async function handleWorkspaceFileChanges(
+  _ctx: HandlerCtx,
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  sessionId: string
+): Promise<void> {
+  await withSessionWorkspace(
+    sessionId,
+    res,
+    'workspace_files_changes',
+    async (root, port) => {
+      const params = readUrl(req).searchParams;
+      const path = params.get('path') ?? '';
+      const since = params.get('since') ?? undefined;
+      const result = await port.workspacePathVersion(root, path);
+      json(res, 200, {
+        path,
+        version: result.version,
+        changed: since !== undefined && since !== result.version,
+        truncated: result.truncated,
+      });
+    }
+  );
+}
+
 export const WORKSPACE_FILE_HANDLERS: Record<
   FilesOp,
   (
@@ -259,4 +284,5 @@ export const WORKSPACE_FILE_HANDLERS: Record<
   'read-bytes': handleWorkspaceFileReadBytes,
   list: handleWorkspaceFileList,
   search: handleWorkspaceFileSearch,
+  changes: handleWorkspaceFileChanges,
 };

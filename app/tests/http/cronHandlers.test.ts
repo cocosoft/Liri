@@ -46,12 +46,8 @@ afterAll(() => {
   rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
 });
 
-const {
-  handleCreateCron,
-  handleUpdateCron,
-  handleRunCron,
-  handleCronStatus,
-} = await import('../../src/infrastructure/http/handlers/cron-handlers');
+const { handleCreateCron, handleUpdateCron, handleRunCron, handleCronStatus } =
+  await import('../../src/infrastructure/http/handlers/cron-handlers');
 
 function makeReq(
   method: string,
@@ -112,6 +108,17 @@ async function setup(manualRunner?: (job: unknown) => Promise<CronJobResult>) {
   });
   activePort = {
     getCronSchedulerStatus: async () => null,
+    createCronDeliveryQueue: async () => ({
+      init: async () => {},
+      getStats: async () => ({
+        pending: 1,
+        processing: 0,
+        completed: 2,
+        failed: 0,
+        total: 3,
+      }),
+      close: async () => {},
+    }),
     createCronJobStore: async () => ({
       init: async () => {},
       loadJobs: () => store.loadJobs(),
@@ -282,6 +289,13 @@ describe('cron handlers（统一 CronService 入口）', () => {
       completedJobs: number;
       failedJobs: number;
       queuedJobs: number;
+      deliveryQueue?: {
+        pending: number;
+        processing: number;
+        completed: number;
+        failed: number;
+        total: number;
+      };
       nextWakeAt?: number;
     };
     expect(body.running).toBe(false);
@@ -291,6 +305,13 @@ describe('cron handlers（统一 CronService 入口）', () => {
     expect(body.completedJobs).toBe(0);
     expect(body.failedJobs).toBe(0);
     expect(body.queuedJobs).toBe(0);
+    expect(body.deliveryQueue).toEqual({
+      pending: 1,
+      processing: 0,
+      completed: 2,
+      failed: 0,
+      total: 3,
+    });
     expect(typeof body.nextWakeAt).toBe('number');
   });
 });

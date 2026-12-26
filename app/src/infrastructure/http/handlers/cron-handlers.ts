@@ -20,6 +20,7 @@
 // SOFTWARE.
 
 import type http from 'http';
+import { handleError } from '@openliri/infra/error';
 import { sendError, readRequestBody } from './handler-utils';
 
 // C1（2026-09-30 D-101，`tasks` 域 P2）：改经服务层端口
@@ -514,6 +515,29 @@ export async function handleCronStatus(
       }
       await store.close();
 
+      let deliveryQueue:
+        | {
+            pending: number;
+            processing: number;
+            completed: number;
+            failed: number;
+            total: number;
+          }
+        | undefined;
+      try {
+        if (typeof taskOps.createCronDeliveryQueue === 'function') {
+          const queue = await taskOps.createCronDeliveryQueue();
+          await queue.init();
+          deliveryQueue = await queue.getStats();
+          await queue.close();
+        }
+      } catch (queueErr) {
+        handleError(queueErr, {
+          module: 'http:cron',
+          action: 'statusDeliveryQueueStats',
+        });
+      }
+
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(
         JSON.stringify({
@@ -525,6 +549,7 @@ export async function handleCronStatus(
           completedJobs: stats.completed,
           failedJobs: stats.failed,
           queuedJobs: 0,
+          ...(deliveryQueue ? { deliveryQueue } : {}),
           nextWakeAt,
           uptimeMs: process.uptime() * 1000,
         })

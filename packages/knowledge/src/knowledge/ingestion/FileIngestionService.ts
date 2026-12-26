@@ -28,6 +28,10 @@ import {
   shouldSkipFile,
   isMediaOnlyFile,
 } from './ingestionRules';
+import {
+  evaluateKnowledgeRawQuota,
+  resolveKnowledgeRawQuota,
+} from './rawQuota';
 import { callKnowledgeLlm } from '../llmCall';
 
 const logger = getLogger('knowledge:ingestion:fileIngestionService');
@@ -180,6 +184,44 @@ export class FileIngestionService {
             action: 'skipped',
           };
         }
+      }
+
+      // 2026-12-26（根因护栏）：新 raw 文件入仓前检查配额，避免知识库 raw 无界增长
+      // （此前 4600+ 文件 / 331MB 且持续增长）。已有同名文件/内容重复已在上面跳过。
+      const quota = resolveKnowledgeRawQuota();
+      let rawFiles = 0;
+      let rawBytes = 0;
+      try {
+        for (const name of await readdir(this.rawDir)) {
+          if (name.endsWith('.meta.json')) continue;
+          rawFiles += 1;
+          const st = await stat(join(this.rawDir, name)).catch(() => null);
+          if (st) rawBytes += st.size;
+        }
+      } catch {
+        // @ignore-catch — raw 目录读取失败按空用量继续（配额降级为不阻断）
+        logger.warn('读取知识库 raw 用量失败，跳过配额检查', { fileName });
+      }
+      const quotaCheck = evaluateKnowledgeRawQuota(
+        { files: rawFiles, bytes: rawBytes },
+        ingestStats?.size ?? 0,
+        quota
+      );
+      if (!quotaCheck.ok) {
+        logger.warn('知识库 raw 配额已满，跳过新文件摄取', {
+          fileName,
+          reason: quotaCheck.reason,
+          rawFiles,
+          rawBytes,
+        });
+        return {
+          success: false,
+          rawPath: '',
+          fileName,
+          category: 'other',
+          action: 'skipped',
+          error: quotaCheck.message,
+        };
       }
 
       let category = options.category || 'other';

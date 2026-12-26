@@ -38,9 +38,9 @@ describe('RRULE 子集解析与求值', () => {
     const parsed = parseRRule(rrule);
     expect(parsed.freq).toBe('DAILY');
     expect(parsed.interval).toBe(2);
-    expect(
-      computeNextRruleRun(rrule, NOW, 'UTC', { anchorAt: NOW })
-    ).toBe('2026-01-01T09:30:00.000Z');
+    expect(computeNextRruleRun(rrule, NOW, 'UTC', { anchorAt: NOW })).toBe(
+      '2026-01-01T09:30:00.000Z'
+    );
     expect(
       computeNextRruleRun(
         rrule,
@@ -53,9 +53,9 @@ describe('RRULE 子集解析与求值', () => {
 
   it('WEEKLY + BYDAY：按星期集合推进', () => {
     const rrule = 'FREQ=WEEKLY;BYDAY=MO,WE,FR;BYHOUR=8;BYMINUTE=0';
-    expect(
-      computeNextRruleRun(rrule, NOW, 'UTC', { anchorAt: NOW })
-    ).toBe('2026-01-02T08:00:00.000Z'); // Friday
+    expect(computeNextRruleRun(rrule, NOW, 'UTC', { anchorAt: NOW })).toBe(
+      '2026-01-02T08:00:00.000Z'
+    ); // Friday
     expect(
       computeNextRruleRun(
         rrule,
@@ -68,9 +68,9 @@ describe('RRULE 子集解析与求值', () => {
 
   it('MONTHLY + BYMONTHDAY=31：无该日期的月份跳过（RFC 语义）', () => {
     const rrule = 'FREQ=MONTHLY;BYMONTHDAY=31;BYHOUR=9;BYMINUTE=0';
-    expect(
-      computeNextRruleRun(rrule, NOW, 'UTC', { anchorAt: NOW })
-    ).toBe('2026-01-31T09:00:00.000Z');
+    expect(computeNextRruleRun(rrule, NOW, 'UTC', { anchorAt: NOW })).toBe(
+      '2026-01-31T09:00:00.000Z'
+    );
     expect(
       computeNextRruleRun(
         rrule,
@@ -83,18 +83,17 @@ describe('RRULE 子集解析与求值', () => {
 
   it('MONTHLY + 序号 BYDAY（-1FR）：月末最后周五', () => {
     const rrule = 'FREQ=MONTHLY;BYDAY=-1FR;BYHOUR=9;BYMINUTE=0';
-    expect(
-      computeNextRruleRun(rrule, NOW, 'UTC', { anchorAt: NOW })
-    ).toBe('2026-01-30T09:00:00.000Z');
+    expect(computeNextRruleRun(rrule, NOW, 'UTC', { anchorAt: NOW })).toBe(
+      '2026-01-30T09:00:00.000Z'
+    );
   });
 
   it('UNTIL 之后返回 null；COUNT 由解析结果暴露给 repeat.times', () => {
-    const rrule =
-      'FREQ=DAILY;UNTIL=20260103T000000Z;BYHOUR=9;BYMINUTE=0';
+    const rrule = 'FREQ=DAILY;UNTIL=20260103T000000Z;BYHOUR=9;BYMINUTE=0';
     expect(parseRRule(rrule).until).toBe('2026-01-03T00:00:00.000Z');
-    expect(
-      computeNextRruleRun(rrule, NOW, 'UTC', { anchorAt: NOW })
-    ).toBe('2026-01-01T09:00:00.000Z');
+    expect(computeNextRruleRun(rrule, NOW, 'UTC', { anchorAt: NOW })).toBe(
+      '2026-01-01T09:00:00.000Z'
+    );
     expect(
       computeNextRruleRun(
         rrule,

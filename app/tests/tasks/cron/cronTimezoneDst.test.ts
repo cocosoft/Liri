@@ -31,11 +31,7 @@ describe('时区 / DST 契约', () => {
 
   it('America/New_York 秋季 DST：重叠的 01:30 取较早时刻', () => {
     const now = Date.parse('2026-11-01T04:00:00.000Z'); // 00:00 EDT
-    const first = computeNextCronRunMs(
-      '30 1 * * *',
-      now,
-      'America/New_York'
-    );
+    const first = computeNextCronRunMs('30 1 * * *', now, 'America/New_York');
     expect(first).toBe(Date.parse('2026-11-01T05:30:00.000Z')); // 01:30 EDT（较早）
     const afterFirst = computeNextCronRunMs(
       '30 1 * * *',

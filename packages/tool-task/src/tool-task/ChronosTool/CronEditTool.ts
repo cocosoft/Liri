@@ -85,6 +85,18 @@ export class CronEditTool {
           required: false,
         },
         {
+          name: 'at_date',
+          type: 'string',
+          description: 'Optional date YYYY-MM-DD for at mode',
+          required: false,
+        },
+        {
+          name: 'at_second',
+          type: 'string',
+          description: 'Second 0-59 for at mode',
+          required: false,
+        },
+        {
           name: 'timezone',
           type: 'string',
           description: 'IANA timezone (e.g. Asia/Shanghai)',
@@ -230,6 +242,12 @@ export class CronEditTool {
             }
             if (input.at_hour !== undefined) patch.atHour = input.at_hour;
             if (input.at_minute !== undefined) patch.atMinute = input.at_minute;
+            if (str(input.at_date) !== undefined) {
+              patch.atDate = str(input.at_date);
+            }
+            if (str(input.at_second) !== undefined) {
+              patch.atSecond = str(input.at_second);
+            }
             if (str(input.timezone) !== undefined) {
               patch.timezone = str(input.timezone);
             }

@@ -201,6 +201,28 @@ describe('Agent cron 工具（统一 CronService）', () => {
     expect((await readJobs()).some((j) => j.id === id)).toBe(false);
   });
 
+  test('cron 工具支持 Once at_date/at_second', async () => {
+    const created = await CronCreateTool.create().execute!(
+      {
+        name: 'tool-at-date',
+        prompt: 'p',
+        schedule_mode: 'at',
+        at_date: '2099-01-02',
+        at_hour: '09',
+        at_minute: '30',
+        at_second: '45',
+        timezone: 'UTC',
+      },
+      context
+    );
+    expect(created.success).toBe(true);
+    const data = created.data as {
+      id: string;
+      schedule?: { runAt?: string };
+    };
+    expect(data.schedule?.runAt).toBe('2099-01-02T09:30:45.000Z');
+  });
+
   test('cron_list 支持 status 过滤与 limit/offset 分页口径', async () => {
     const created = await CronCreateTool.create().execute!(
       {

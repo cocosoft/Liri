@@ -4,7 +4,7 @@
   "generatedBy": "manual translation (C-3b, 2026-10-18)",
   "counts": {
     "tools": 82,
-    "params": 486
+    "params": 496
   },
   "params": {
     "agent.allowedTools": "Comma-separated tool names that the subagent is allowed to use. If empty, all tools are available.",
@@ -221,14 +221,22 @@
     "image_svg_generate.size": "SVG viewBox size, e.g. \"64x64\", \"24x24\". Default: \"64x64\"",
     "image_svg_generate.style": "Visual style: flat, line, solid, or colorful",
     "image_svg_generate.validate": "Enable SVG syntax validation (default true)",
-    "kanban.action": "Action to perform: list (optional columnId filter), create (title required), update (cardId + fields), move (cardId + columnId), delete (cardId)",
+    "kanban.action": "Action: list (filters: columnId/status/owner/teamId/readyOnly/includeDeleted), get, create (title required), update (cardId + fields + optional expectedRevision CAS), move, delete (tombstone), claim (ready task → in_progress owned), complete, release, reopen",
     "kanban.assignee": "Card assignee",
-    "kanban.cardId": "Card ID (required for update / move / delete)",
+    "kanban.blockedBy": "Dependency task ids (must exist and form no cycle)",
+    "kanban.cardId": "Card ID (required for get/update/move/delete/claim/complete/release/reopen)",
     "kanban.columnId": "Column: backlog / todo / in_progress / done (default todo; required for move)",
     "kanban.description": "Card description",
+    "kanban.expectedRevision": "Optimistic concurrency revision (optional for update/claim/complete/release/reopen)",
+    "kanban.includeDeleted": "Whether list/get includes tombstoned tasks (default false)",
+    "kanban.owner": "Filter list by ownerAgentId",
     "kanban.priority": "Card priority: low / medium / high (default medium)",
+    "kanban.readyOnly": "List only ready=true pending tasks",
+    "kanban.status": "Filter list by derived status",
     "kanban.tags": "Card tags",
+    "kanban.teamId": "Team id (write actions require caller identity)",
     "kanban.title": "Card title (required for create)",
+    "kanban.writeScopes": "Workspace-relative path hints (warnings only, non-blocking)",
     "knowledge_delete.confirm": "Must be set to true to confirm deletion. This is a safety measure.",
     "knowledge_delete.docPath": "Exact relative path of the document to delete. Use this when candidates are returned from a previous title-based lookup.",
     "knowledge_delete.title": "Title of the document to delete. If multiple matches, candidates are returned.",

@@ -39,6 +39,8 @@ function makeRepo(): { root: string; repo: string } {
   const git = (args: string[]) =>
     execFileSync('git', args, { cwd: repo, stdio: 'ignore' });
   git(['init', '-q']);
+  git(['config', 'user.name', 'test']);
+  git(['config', 'user.email', 'test@example.com']);
   writeFileSync(join(repo, 'README.md'), 'init\n', 'utf-8');
   git(['add', '.']);
   git([
@@ -74,6 +76,23 @@ describe('WorkspaceGit — 工作树移除安全', () => {
     await manager.removeWorktree('sess-clean');
 
     expect(existsSync(info.worktreePath)).toBe(false);
+  });
+
+  it('snapshot 清理：脏工作树先快照再移除，分支保留成果', async () => {
+    const { repo } = makeRepo();
+    const manager = new WorkspaceGit({ baseDir: repo });
+    const info = await manager.createWorktree('sess-snap');
+
+    writeFileSync(join(info.worktreePath, 'dirty.txt'), 'agent work', 'utf-8');
+    await manager.removeWorktree('sess-snap', { snapshot: true });
+
+    expect(existsSync(info.worktreePath)).toBe(false);
+    const content = execFileSync(
+      'git',
+      ['show', `${info.worktreeBranch}:dirty.txt`],
+      { cwd: repo, encoding: 'utf8' }
+    );
+    expect(content).toBe('agent work');
   });
 
   it('GitWorktreeProvider.dispose 清理干净检出但保留分支', async () => {

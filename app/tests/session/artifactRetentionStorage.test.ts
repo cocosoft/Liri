@@ -85,6 +85,63 @@ describe('ArtifactRetention：FTS 孤儿分片与旧迁移备份', () => {
     expect(existsSync(store.shardPath('session_gone'))).toBe(false);
   });
 
+  it('仅清理 backups 根目录手动快照超龄目录，永不触碰受管 app', async () => {
+    const root = newRoot();
+    const backupsDir = join(root, 'backups');
+    mkdirSync(join(backupsDir, 'app'), { recursive: true });
+    mkdirSync(join(backupsDir, 'session-kernel-enable-old'), { recursive: true });
+    mkdirSync(join(backupsDir, 'session-next-phase-recent'), { recursive: true });
+    writeFileSync(join(backupsDir, 'app', 'app-old.db'), 'a'.repeat(40));
+    writeFileSync(
+      join(backupsDir, 'session-kernel-enable-old', 'old.json'),
+      'b'.repeat(30),
+    );
+    writeFileSync(
+      join(backupsDir, 'session-next-phase-recent', 'recent.json'),
+      'c',
+    );
+    writeFileSync(join(backupsDir, 'loose.json'), 'd');
+    const oldTime = new Date(Date.now() - 45 * DAY);
+    utimesSync(join(backupsDir, 'app'), oldTime, oldTime);
+    utimesSync(join(backupsDir, 'app', 'app-old.db'), oldTime, oldTime);
+    utimesSync(join(backupsDir, 'session-kernel-enable-old'), oldTime, oldTime);
+    const dirsBundle = {
+      traces: join(root, 'traces'),
+      checkpoints: join(root, 'checkpoints'),
+      snapshots: join(root, 'snapshots'),
+      otelTraces: join(root, 'otel-traces'),
+      logs: join(root, 'logs'),
+      transcripts: join(root, 'transcripts'),
+      toolResults: join(root, 'tool-results'),
+      runLogs: join(root, 'run-logs'),
+      eventLoopBlocks: join(root, 'eventloop-blocks'),
+      backups: backupsDir,
+    };
+    for (const dir of [
+      dirsBundle.traces,
+      dirsBundle.checkpoints,
+      dirsBundle.snapshots,
+      dirsBundle.otelTraces,
+      dirsBundle.logs,
+      dirsBundle.transcripts,
+      dirsBundle.toolResults,
+      dirsBundle.runLogs,
+      dirsBundle.eventLoopBlocks,
+    ]) {
+      mkdirSync(dir, { recursive: true });
+    }
+    const report = await runArtifactRetention({
+      dirs: dirsBundle,
+      policy: { manualBackupKeepDays: 30 },
+    });
+    expect(report.manualBackups.deleted).toBe(1);
+    expect(report.manualBackups.bytesFreed).toBe(30);
+    expect(existsSync(join(backupsDir, 'session-kernel-enable-old'))).toBe(false);
+    expect(existsSync(join(backupsDir, 'session-next-phase-recent'))).toBe(true);
+    expect(existsSync(join(backupsDir, 'app', 'app-old.db'))).toBe(true);
+    expect(existsSync(join(backupsDir, 'loose.json'))).toBe(true);
+  });
+
   it('traces 同时执行年龄清理与总字节预算，超预算删最旧并保留最新', async () => {
     const root = newRoot();
     const tracesDir = join(root, 'traces');

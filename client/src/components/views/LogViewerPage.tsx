@@ -6,7 +6,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import SessionTitle from "../ChatArea/SessionTitle";
 import { useConfigStore } from "../../stores/configStore";
 import { monitorService } from "../../services/monitorService";
@@ -28,6 +28,7 @@ import { createLogger } from "@/utils/logger";
 import { ENABLE_TRACE_REDESIGN } from "@/constants/ui";
 import { useLogQuery } from "../../hooks/useLogQuery";
 import { useToastStore } from "../../stores/toastStore";
+import { useSessionStore } from "../../stores/sessionStore";
 
 const logger = createLogger("components:logViewer");
 
@@ -46,6 +47,8 @@ function LogViewerPage() {
   const { t, i18n } = useTranslation();
   const config = useConfigStore((s) => s.config);
   const isDark = config.theme === "dark";
+  const navigate = useNavigate();
+  const addToast = useToastStore((s) => s.addToast);
   const [searchParams, setSearchParams] = useSearchParams();
 
   // T2-3：Tab/筛选/搜索/Trace 以 URL query 为单一事实源，支持前进后退与深链
@@ -156,6 +159,21 @@ function LogViewerPage() {
     },
     [setSearchParams],
   );
+  const openSessionInChat = useCallback(
+    async (sessionId: string) => {
+      try {
+        await useSessionStore.getState().switchSession(sessionId);
+        navigate("/chat");
+      } catch (err) {
+        addToast(
+          "error",
+          t("logs.openSessionFailed"),
+          err instanceof Error ? err.message : String(err),
+        );
+      }
+    },
+    [addToast, navigate, t],
+  );
 
   const traceIdFilter = searchParams.get("traceId") || "";
   const setTraceIdFilter = useCallback(
@@ -174,7 +192,6 @@ function LogViewerPage() {
   );
 
   // 系统日志统一查询模型（请求序号/Abort/防抖/游标分页/三态）
-  const addToast = useToastStore((s) => s.addToast);
   const [checkpointLogEnabled, setCheckpointLogEnabled] = useState(false);
   const [checkpointLogLoading, setCheckpointLogLoading] = useState(false);
   const [exportingFormat, setExportingFormat] = useState<string | null>(null);
@@ -1019,6 +1036,7 @@ function LogViewerPage() {
               selectedLogId={selectedLogId}
               onSelectLog={(log) => setSelectedLogId(log?.id ?? null)}
               onOpenTraceInOtel={openTraceInOtel}
+              onOpenSession={(sessionId) => void openSessionInChat(sessionId)}
             />
           </>
         )}

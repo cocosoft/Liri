@@ -152,6 +152,7 @@ function CronPage() {
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingTask, setEditingTask] = useState<CronTask | null>(null);
+  const [formConflict, setFormConflict] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [newCronForm, setNewCronForm] =
     useState<CronFormState>(createEmptyCronForm);
@@ -204,12 +205,14 @@ function CronPage() {
   /** P2-1：打开新建弹窗并刷新可选 Agent 角色（失败时仅无下拉，不影响创建） */
   const openCreateModal = () => {
     setEditingTask(null);
+    setFormConflict(null);
     setShowCreateModal(true);
     loadAgentOptions();
   };
 
   const openEditModal = (task: CronTask) => {
     setEditingTask(task);
+    setFormConflict(null);
     setNewCronForm(formFromTask(task));
     setShowCreateModal(true);
     loadAgentOptions();
@@ -332,12 +335,20 @@ function CronPage() {
       }
       setShowCreateModal(false);
       setEditingTask(null);
+      setFormConflict(null);
       setNewCronForm(createEmptyCronForm());
     } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      const conflict = /冲突|conflict/i.test(message);
+      const conflictText = conflict
+        ? t(
+            "cron.conflictKeepDraft",
+            "任务已在其他位置更新，当前修改已保留，请刷新后重试",
+          )
+        : null;
+      setFormConflict(conflictText);
       showNotification(
-        e instanceof Error
-          ? e.message
-          : t("cron.createFailed", "Create failed"),
+        conflictText ?? (message || t("cron.createFailed", "Create failed")),
         "error",
       );
     } finally {
@@ -362,12 +373,14 @@ function CronPage() {
   const closeCreateModal = () => {
     setShowCreateModal(false);
     setEditingTask(null);
+    setFormConflict(null);
   };
 
   /** 取消新建/编辑（关闭并重置表单） */
   const cancelCreateModal = () => {
     setShowCreateModal(false);
     setEditingTask(null);
+    setFormConflict(null);
     setNewCronForm(createEmptyCronForm());
   };
 
@@ -530,6 +543,7 @@ function CronPage() {
           agentOptions={agentOptions}
           submitting={isSubmitting}
           mode={editingTask ? "edit" : "create"}
+          errorMessage={formConflict}
           onClose={closeCreateModal}
           onCancel={cancelCreateModal}
           onSubmit={handleCreateCronTask}

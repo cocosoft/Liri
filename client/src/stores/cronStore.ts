@@ -148,6 +148,7 @@ export const useCronStore = create<CronStore>()((set) => ({
         "warn",
       );
       set({ error: String(e) });
+      throw e;
     } finally {
       set({ saving: false });
     }
@@ -183,6 +184,7 @@ export const useCronStore = create<CronStore>()((set) => ({
         "warn",
       );
       set({ error: String(e) });
+      throw e;
     } finally {
       set({ saving: false });
     }

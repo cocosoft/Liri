@@ -77,6 +77,8 @@ export interface CronRunLogEntry {
   status: "ok" | "failed";
   error?: string;
   summary?: string;
+  /** Task 2-2：触发时指令快照 */
+  prompt?: string;
   sessionId?: string;
   sessionKey?: string;
   runAtMs: number;

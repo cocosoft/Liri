@@ -1371,6 +1371,13 @@ const enSettings = {
     editTask: "Edit task",
     saveChanges: "Save changes",
     updateSuccess: "Cron task updated",
+    conflictKeepDraft:
+      "Task was updated elsewhere; your changes are kept. Refresh and retry.",
+    filterByTask: "Filter by task",
+    allTasks: "All tasks",
+    nextPage: "Next",
+    prevPage: "Prev",
+    runCooldown: "Cooling down (wait 60s before running again)",
     cronPlaceholder: "e.g. 0 8 * * *",
     cronFormat: "Format: min hour day month weekday",
     runDetailTitle: "Execution Detail",

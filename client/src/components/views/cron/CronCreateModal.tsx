@@ -19,6 +19,8 @@ interface Props {
   submitting: boolean;
   /** Phase 2-2：新建 / 编辑 */
   mode?: "create" | "edit";
+  /** Task 2-2：提交冲突/错误提示（保留草稿） */
+  errorMessage?: string | null;
   /** 点遮罩关闭（拆分前语义：只关闭，**不**重置表单） */
   onClose: () => void;
   /** 点「取消」（拆分前语义：关闭 **并** 重置表单） */
@@ -32,6 +34,7 @@ export default function CronCreateModal({
   agentOptions,
   submitting,
   mode = "create",
+  errorMessage,
   onClose,
   onCancel,
   onSubmit,
@@ -78,6 +81,14 @@ export default function CronCreateModal({
               ? t("cron.editTask", "编辑定时任务")
               : t("cron.newTask", "新建定时任务")}
           </h3>
+          {errorMessage && (
+            <div
+              role="alert"
+              className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-800 dark:bg-red-900/20 dark:text-red-300"
+            >
+              {errorMessage}
+            </div>
+          )}
 
           {/* 快速模板预设 */}
           <div className="mb-4">
@@ -259,7 +270,7 @@ export default function CronCreateModal({
                     form.scheduleMode === "rrule"
                       ? t(
                           "cron.rrulePlaceholder",
-                          "FREQ=WEEKLY;BYDAY=MO,WE,FR;BYHOUR=9;BYMINUTE=0"
+                          "FREQ=WEEKLY;BYDAY=MO,WE,FR;BYHOUR=9;BYMINUTE=0",
                         )
                       : t("cron.cronPlaceholder", "e.g. 0 8 * * *")
                   }
@@ -269,11 +280,11 @@ export default function CronCreateModal({
                   {form.scheduleMode === "rrule"
                     ? t(
                         "cron.rruleFormat",
-                        "RFC 5545 subset: DAILY / WEEKLY / MONTHLY"
+                        "RFC 5545 subset: DAILY / WEEKLY / MONTHLY",
                       )
                     : t(
                         "cron.cronFormat",
-                        "Format: min hour day month weekday"
+                        "Format: min hour day month weekday",
                       )}
                 </p>
               </div>

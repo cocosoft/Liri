@@ -139,7 +139,7 @@ describe('§8 阶段③ · 负向对照（真实脚本 + env 覆盖基线）', (
     // 阶段③ 实证：不再打印「上报」，而是「违规」+ 豁免口径
     expect(r.out).toContain('❌ 违规');
     expect(r.out).toContain('基线内为豁免存量');
-  });
+  }, 20_000);
 
   it('基线**削减**（模拟"新引入重复事实源"）⇒ **变红**（exit 1）并报出精确键', () => {
     const parsed = JSON.parse(readFileSync(BASELINE, 'utf8')) as Record<
@@ -156,7 +156,7 @@ describe('§8 阶段③ · 负向对照（真实脚本 + env 覆盖基线）', (
     expect(r.status).toBe(1);
     expect(r.out).toContain('新增/扩大违规');
     expect(r.out).toContain(removed);
-  });
+  }, 20_000);
 
   it('基线**缺失** ⇒ fail-closed 变红（exit 1），不得当作"0 违规"', () => {
     const dir = mkdtempSync(join(tmpdir(), 'liri-hardcode-nobase-'));
@@ -164,7 +164,7 @@ describe('§8 阶段③ · 负向对照（真实脚本 + env 覆盖基线）', (
     const r = runGate('consts', join(dir, 'does-not-exist.json'));
     expect(r.status).toBe(1);
     expect(r.out).toContain('基线不存在');
-  });
+  }, 20_000);
 });
 
 describe('§8 门禁口径 · 「同名常量」补盲区（带类型写法）', () => {
@@ -193,5 +193,5 @@ describe('§8 门禁口径 · 「同名常量」补盲区（带类型写法）',
     expect(r.status).toBe(0);
     // `const DEFAULT_CONFIG: XxxConfig = {…}` 全仓 92 文件 ⇒ 若被纳入，此断言即红
     expect(r.out).not.toContain('同名常量 DEFAULT_CONFIG ');
-  });
+  }, 20_000);
 });

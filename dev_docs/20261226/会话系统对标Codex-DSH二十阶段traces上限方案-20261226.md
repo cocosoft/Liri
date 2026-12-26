@@ -21,4 +21,4 @@
 ## 执行记录
 | 任务 | 状态 | 提交 | 验证 |
 |---|---|---|---|
-| Task 1 traces maxTotalBytes | planned | — | — |
+| Task 1 traces maxTotalBytes | done | 5dd243de8 | artifactRetentionStorage 27 pass；typecheck + 门禁通过 |

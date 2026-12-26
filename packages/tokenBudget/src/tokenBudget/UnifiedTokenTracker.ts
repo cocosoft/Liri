@@ -128,7 +128,10 @@ export class UnifiedTokenTracker {
   private readonly calibrationHost: CalibrationHost = {
     recordUsage: (input, output) => this.controller.recordUsage(input, output),
     baselineInputTokens: () => this.streamState().baselineInputTokens,
-    overheadTokens: () => this.overheadSystemPrompt + this.overheadToolDefs,
+    overheadTokens: () =>
+      this.overheadSystemPrompt +
+      this.overheadToolDefs +
+      this.requestOverheadTokens,
     currentModel: () => this.currentModel,
   };
   private compactionHistory: Array<CompactionRecord> = [];
@@ -142,6 +145,12 @@ export class UnifiedTokenTracker {
   // Fixed overhead (set by caller at construction)
   private readonly overheadSystemPrompt: number;
   private readonly overheadToolDefs: number;
+  /**
+   * 2026-12-27（Phase 38）：动态请求 overhead（如工具定义 token）。
+   * baseline 只含 conversation messages 时，显式把固定开销加到 raw/ratio，
+   * 校准样本扣除同一 overhead，避免因子把固定开销吸收成乘性比例。
+   */
+  private requestOverheadTokens = 0;
 
   /** 反抖动参数 */
   private readonly ANTI_FLAP_WINDOW = 3;
@@ -169,6 +178,15 @@ export class UnifiedTokenTracker {
   /** 获取当前校准因子（供调用方诊断/日志；C7 收敛后评估在内部闭环，无需外部同步） */
   getCalibrationFactor(): number {
     return this.calibration.factor;
+  }
+
+  /**
+   * 设置本轮显式固定 overhead（system prompt / tool definitions token）。
+   * 仅在调用方已把对应内容从 messages baseline 中排除时使用，避免重复计入。
+   */
+  setRequestOverheadTokens(tokens: number): void {
+    this.requestOverheadTokens =
+      Number.isFinite(tokens) && tokens > 0 ? Math.round(tokens) : 0;
   }
 
   /**
@@ -265,13 +283,17 @@ export class UnifiedTokenTracker {
       // D-233：`limit` 已在上方（估算封顶处）解析，此处不再重复查询
       const effectiveFactor =
         this.calibration.factor > 0 ? this.calibration.factor : 1.2;
-      const estimatedTotal = state.baselineInputTokens + estimatedOutput;
+      // 2026-12-27（Phase 38）：显式固定 overhead（工具定义等）与消息估算分离，
+      // 避免校准因子把加性 overhead 当乘性比例放大；参数未注入时行为逐字不变。
+      const rawInputTokens =
+        state.baselineInputTokens + this.requestOverheadTokens;
+      const estimatedTotal = rawInputTokens + estimatedOutput;
       const thresholds = getModelThresholds(model);
 
       // C7 收敛（自 AutoCompactionPolicy）：修正后 tokens + 决策快照（调用方显示水位用）。
       // 2026-12-03：判定收敛到纯函数 `decideCompaction` —— 下界不可被校准因子缩小。
       const verdict = decideCompaction({
-        rawInputTokens: state.baselineInputTokens,
+        rawInputTokens,
         uncalibratedTotal: estimatedTotal,
         calibrationFactor: effectiveFactor,
         estimateLowerBound: tailEstimate.capped,
@@ -312,7 +334,7 @@ export class UnifiedTokenTracker {
       }
       return {
         decision,
-        rawInputTokens: state.baselineInputTokens,
+        rawInputTokens,
         uncalibratedTotal: estimatedTotal,
         calibratedTotal: tokens,
         estimateLowerBound: tailEstimate.capped,

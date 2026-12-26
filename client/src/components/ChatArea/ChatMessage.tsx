@@ -29,8 +29,8 @@ import {
   isCompactionSummaryMessage,
   isSnipBoundaryMessage,
   stripSnipBoundaryTags,
-  stripSystemInfoTags,
-} from "./messageBoundaryTags";
+} from "../../utils/messageBoundaryTags";
+import CompactionSummaryBubble from "./CompactionSummaryBubble";
 import { getBodyContent, hashString } from "./chatMessageText";
 // 2026-12-08：过程旁白折叠判据外移（守 lint:size 的 2000 行上限）
 import * as msgFold from "@/utils/chatMessageFold";
@@ -1450,26 +1450,10 @@ function TokenInfoSection({
  * 判据见 `messageBoundaryTags.isCompactionSummaryMessage`（本文件已到 lint:size 上限）。
  */
 
-/** 压缩摘要折叠块：默认只显示一行入口，点开可查看摘要正文（排障/追溯用） */
-function CompactionSummaryBubble({ message }: { message: Message }) {
-  const { t } = useTranslation();
-  const text = useMemo(
-    () => stripSystemInfoTags(message.content ?? ""),
-    [message.content],
-  );
-  return (
-    <div className="text-sm break-words max-w-none">
-      <details className="rounded-[10px] border border-gray-400/20 bg-gray-400/[0.04] px-2.5 py-1.5">
-        <summary className="cursor-pointer select-none text-[11px] text-gray-500 dark:text-gray-400">
-          📦 {t("chat.compactionSummary", "历史摘要（已压缩）")}
-        </summary>
-        <pre className="mt-1 max-h-[320px] overflow-y-auto whitespace-pre-wrap break-words text-[11px] leading-relaxed text-gray-600 dark:text-gray-300">
-          {text}
-        </pre>
-      </details>
-    </div>
-  );
-}
+/**
+ * 压缩摘要折叠块：默认只显示一行入口，点开可查看摘要正文（排障/追溯用）。
+ * 2026-12-27（Phase 39）：拆到独立组件，支持按摘要 seq 区间查看被折叠的原始事件（只读）。
+ */
 
 /**
  * Tier2 中间轮次裁剪（`<snip-boundary>`）识别。

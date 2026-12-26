@@ -17,11 +17,9 @@ import CronListToolbar, {
 } from "./cron/CronListToolbar";
 import CronTaskRow from "./cron/CronTaskRow";
 import CronCreateModal from "./cron/CronCreateModal";
-import {
-  createEmptyCronForm,
-  rememberCronTimezone,
-  type CronFormState,
-} from "./cron/cronForm";
+import { createEmptyCronForm, type CronFormState } from "./cron/cronForm";
+import { useConfigStore } from "../../stores/configStore";
+import { DEFAULT_TIMEZONE } from "../../constants/locale";
 import type { CronTask } from "../../types";
 import { httpLegacy as http } from "../../services/httpClient";
 import { handleClientError } from "../../utils/handleError";
@@ -154,10 +152,11 @@ function buildCronPayload(form: CronFormState): Record<string, unknown> {
 
 function CronPage() {
   const { t } = useTranslation();
-  const browserTimezone =
-    typeof Intl !== "undefined"
-      ? (Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC")
-      : "UTC";
+  const { config } = useConfigStore();
+  const appTimezone =
+    typeof config.timezone === "string" && config.timezone.trim()
+      ? config.timezone.trim()
+      : DEFAULT_TIMEZONE;
   const {
     tasks,
     isLoading,
@@ -237,6 +236,7 @@ function CronPage() {
   const openCreateModal = () => {
     setEditingTask(null);
     setFormConflict(null);
+    setNewCronForm((prev) => ({ ...prev, timezone: appTimezone }));
     setShowCreateModal(true);
     loadAgentOptions();
   };
@@ -244,7 +244,7 @@ function CronPage() {
   const openEditModal = (task: CronTask) => {
     setEditingTask(task);
     setFormConflict(null);
-    setNewCronForm(formFromTask(task));
+    setNewCronForm({ ...formFromTask(task), timezone: appTimezone });
     setShowCreateModal(true);
     loadAgentOptions();
   };
@@ -411,7 +411,6 @@ function CronPage() {
           "success",
         );
       }
-      rememberCronTimezone(form.timezone);
       setShowCreateModal(false);
       setEditingTask(null);
       setFormConflict(null);
@@ -552,7 +551,7 @@ function CronPage() {
 
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs text-gray-500 dark:text-gray-400">
-                {t("cron.browserTimezone", "本机时区")}: {browserTimezone}
+                {t("cron.appTimezone", "应用时区")}: {appTimezone}
               </span>
               <button
                 onClick={handleCleanupEnded}

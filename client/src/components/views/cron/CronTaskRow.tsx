@@ -6,6 +6,8 @@
 import { useTranslation } from "react-i18next";
 import type { CronTask } from "../../../types";
 import { currentLocale } from "../../../utils/format";
+import { useConfigStore } from "../../../stores/configStore";
+import { DEFAULT_TIMEZONE } from "../../../constants/locale";
 
 interface Props {
   task: CronTask;
@@ -57,10 +59,11 @@ export default function CronTaskRow({
       ? Math.max(0, cooldownMs - (Date.now() - task.lastRun))
       : 0;
   const runDisabled = saving || cooldownRemaining > 0;
+  const { config } = useConfigStore();
   const localTimezone =
-    typeof Intl !== "undefined"
-      ? Intl.DateTimeFormat().resolvedOptions().timeZone
-      : "";
+    typeof config.timezone === "string" && config.timezone.trim()
+      ? config.timezone.trim()
+      : DEFAULT_TIMEZONE;
 
   return (
     <li

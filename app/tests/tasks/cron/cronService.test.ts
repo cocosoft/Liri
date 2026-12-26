@@ -82,6 +82,24 @@ describe('CronService（统一任务模型/状态/入口）', () => {
     await store.close();
   });
 
+  it('未指定 timezone 时使用应用级 config.timezone（缺省 DEFAULT_TIMEZONE）', async () => {
+    const { getConfigValue } = await import('@openliri/infra/config');
+    const { DEFAULT_TIMEZONE } = await import('@openliri/infra/constants');
+    const configured = getConfigValue<unknown>('timezone');
+    const expected =
+      typeof configured === 'string' && configured.trim()
+        ? configured.trim()
+        : DEFAULT_TIMEZONE;
+    const { service, store } = await makeService();
+    const job = await service.create({
+      name: 'app-timezone',
+      prompt: 'p',
+      expression: '0 9 * * *',
+    });
+    expect(job.schedule.tz).toBe(expected);
+    await store.close();
+  });
+
   it('scheduleMode=at 支持 atDate + atSecond 并按显式时区换算', async () => {
     const { service, store } = await makeService();
     const job = await service.create({

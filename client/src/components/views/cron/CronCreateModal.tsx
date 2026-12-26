@@ -10,7 +10,8 @@ import type { ScheduleMode } from "../../../types";
 import { cronTemplates } from "../../../config/cronTemplates";
 import type { AgentStrategyOption } from "../agentAdvanced/agentAdvancedSelectors";
 import { DEFAULT_TIMEZONE } from "../../../constants/locale";
-import { getRecentCronTimezones, type CronFormState } from "./cronForm";
+import { useConfigStore } from "../../../stores/configStore";
+import type { CronFormState } from "./cronForm";
 
 interface Props {
   form: CronFormState;
@@ -41,6 +42,11 @@ export default function CronCreateModal({
   onSubmit,
 }: Props) {
   const { t } = useTranslation();
+  const { config } = useConfigStore();
+  const appTimezone =
+    typeof config.timezone === "string" && config.timezone.trim()
+      ? config.timezone.trim()
+      : DEFAULT_TIMEZONE;
 
   /** 构建调度表达式的可读预览 */
   const buildSchedulePreview = (): string => {
@@ -480,34 +486,12 @@ export default function CronCreateModal({
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                   {t("cron.timezoneLabel", "时区")}
                 </label>
-                <input
-                  type="text"
-                  list="cron-timezone-options"
-                  value={form.timezone}
-                  onChange={(e) =>
-                    setForm((prev) => ({ ...prev, timezone: e.target.value }))
-                  }
-                  placeholder={DEFAULT_TIMEZONE}
-                  className="w-full px-3 py-2 text-sm bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg text-gray-900 dark:text-gray-100"
-                />
-                <datalist id="cron-timezone-options">
-                  {Array.from(
-                    new Set([
-                      ...getRecentCronTimezones(),
-                      "UTC",
-                      DEFAULT_TIMEZONE,
-                      "Asia/Tokyo",
-                      "Asia/Singapore",
-                      "Europe/London",
-                      "Europe/Berlin",
-                      "America/New_York",
-                      "America/Los_Angeles",
-                      "Australia/Sydney",
-                    ]),
-                  ).map((zone) => (
-                    <option key={zone} value={zone} />
-                  ))}
-                </datalist>
+                <div className="w-full px-3 py-2 text-sm bg-gray-100 dark:bg-gray-700/50 border border-gray-200 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 flex items-center justify-between gap-2">
+                  <span className="font-mono truncate">{appTimezone}</span>
+                  <span className="shrink-0 text-[10px] text-gray-400 dark:text-gray-500">
+                    {t("cron.timezoneFollowsApp", "跟随应用设置")}
+                  </span>
+                </div>
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">

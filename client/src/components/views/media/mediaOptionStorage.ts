@@ -8,6 +8,7 @@ export function loadStoredJson<T>(key: string): T | null {
     if (!raw) return null;
     return JSON.parse(raw) as T;
   } catch {
+    // @ignore-catch — 本地存储不可用时返回 null（调用方使用默认值）
     return null;
   }
 }
@@ -17,6 +18,6 @@ export function saveStoredJson(key: string, value: unknown): void {
     if (typeof localStorage === "undefined") return;
     localStorage.setItem(key, JSON.stringify(value));
   } catch {
-    // 存储不可用/超限时忽略，不影响当前分析
+    // @ignore-catch — 存储不可用/超限时忽略，不影响当前分析
   }
 }

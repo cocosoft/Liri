@@ -72,6 +72,7 @@ function loadStoredEntries(): BatchAnalysisEntry[] {
       )
       .slice(0, MAX_BATCH_ANALYSIS);
   } catch {
+    // @ignore-catch — 本地缓存解析失败时返回空列表
     return [];
   }
 }
@@ -80,6 +81,7 @@ function entrySize(entry: BatchAnalysisEntry): number {
   try {
     return JSON.stringify(entry.data ?? {}).length;
   } catch {
+    // @ignore-catch — 序列化失败时按无限大处理（跳过该条）
     return Number.POSITIVE_INFINITY;
   }
 }
@@ -101,12 +103,12 @@ function persistEntries(entries: BatchAnalysisEntry[]): void {
         );
         return;
       } catch {
-        // 继续尝试更少条目
+        // @ignore-catch — 继续尝试更少条目
       }
     }
     localStorage.removeItem(STORAGE_KEY);
   } catch {
-    // 存储不可用/超限：忽略持久化，不影响本次分析
+    // @ignore-catch — 存储不可用/超限：忽略持久化，不影响本次分析
   }
 }
 
@@ -117,6 +119,7 @@ function itemLabel(item: GalleryItem): string {
   try {
     return decodeURIComponent(segment);
   } catch {
+    // @ignore-catch — URL 片段解码失败时原样返回
     return segment;
   }
 }
@@ -210,6 +213,7 @@ export function useBatchAnalysis(
             results[idx] = { ...results[idx], status: "ok", data };
             succeeded += 1;
           } catch (err) {
+            // @ignore-catch — 失败结果以 status=error 写入条目状态供 UI 展示
             results[idx] = {
               ...results[idx],
               status: "error",
@@ -321,6 +325,7 @@ export function useBatchAnalysis(
           );
           succeeded += 1;
         } catch (err) {
+          // @ignore-catch — 失败结果以 status=error 写入条目状态供 UI 展示
           setEntries((prev) =>
             prev.map((e) =>
               e.id === entry.id
@@ -372,6 +377,7 @@ export function useBatchAnalysis(
           ),
         );
       } catch (err) {
+        // @ignore-catch — 失败结果以 status=error 写入条目状态供 UI 展示
         setEntries((prev) =>
           prev.map((e) =>
             e.id === id

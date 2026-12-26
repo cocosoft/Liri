@@ -25,6 +25,7 @@ function isVoiceDisabled(): boolean {
   try {
     return configManager.getGlobalConfig().voiceEnabled === false;
   } catch {
+    // @ignore-catch — 配置不可读时默认未禁用语音
     return false;
   }
 }
@@ -121,6 +122,7 @@ export async function handleSTTTranscribe(
         try {
           keyterms = JSON.parse(keytermsField.data);
         } catch (_err) {
+          // @ignore-catch — 关键词字段非 JSON 时按纯文本处理
           keyterms = [keytermsField.data];
         }
       }
@@ -208,6 +210,7 @@ export async function handleSTTTranscribe(
             ? await activeProvider.isAvailable()
             : true;
       } catch {
+        // @ignore-catch — 供应商可用性探测失败时视为不可用
         activeProviderAvailable = false;
       }
     }
@@ -916,9 +919,7 @@ export async function handleSaveProviderConfig(
       Array.isArray(rawConfig)
     ) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({ error: { message: '配置必须是 JSON 对象' } })
-      );
+      res.end(JSON.stringify({ error: { message: '配置必须是 JSON 对象' } }));
       return;
     }
 
@@ -1174,6 +1175,7 @@ export async function handleTTSHealth(
           try {
             available = await provider.isAvailable();
           } catch {
+            // @ignore-catch — 供应商可用性探测失败时视为不可用
             available = false;
           }
         }

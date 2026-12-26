@@ -187,7 +187,7 @@ export function ffmpegPipeConvert(
       try {
         proc.kill('SIGKILL');
       } catch {
-        // 进程可能已退出
+        // @ignore-catch — 进程可能已退出
       }
       finish(() =>
         reject(new Error(`ffmpeg 转码超时（${timeoutMs}ms）`))

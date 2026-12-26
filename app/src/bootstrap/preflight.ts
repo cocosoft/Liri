@@ -206,6 +206,7 @@ export function wireUtilsDeps(): void {
       if (!native || typeof native.closeStructure !== 'function') return null;
       return (code: string, lang: string) => native.closeStructure(code, lang);
     } catch {
+      // @ignore-catch — 可选原生模块缺失时降级为 null（调用方有回退路径）
       return null;
     }
   });
@@ -216,6 +217,7 @@ export function wireUtilsDeps(): void {
       const native = require('../../native') as NativeJsAstModule | null;
       return native && typeof native.scanJsCalls === 'function' ? native : null;
     } catch {
+      // @ignore-catch — 可选原生模块缺失时降级为 null（调用方有回退路径）
       return null;
     }
   });
@@ -228,6 +230,7 @@ export function wireUtilsDeps(): void {
         ? native
         : null;
     } catch {
+      // @ignore-catch — 可选原生模块缺失时降级为 null（调用方有回退路径）
       return null;
     }
   });
@@ -279,6 +282,7 @@ function wireServiceDeps(): void {
         ?.getSessionGateway?.()
         ?.getTranscriptManager?.();
     } catch {
+      // @ignore-catch — 可选 transcript 管理器获取失败时置空（非关键路径降级）
       transcriptManager = undefined;
     }
     if (!manager && !transcriptManager) return null;
@@ -310,6 +314,7 @@ function wireSecurityNativeBridges(): void {
     try {
       return (require('../../native') as NativeBashBridge | null) ?? null;
     } catch {
+      // @ignore-catch — 可选原生模块缺失时降级为 null（调用方有回退路径）
       return null;
     }
   };
@@ -386,6 +391,7 @@ async function isAIConfigured(): Promise<boolean> {
     const models = await modelPricingService.getAllPricing();
     return models.some((m) => localProviderIds.includes(m.providerId));
   } catch {
+    // @ignore-catch — 定价服务探测失败时按无本地模型处理
     return false;
   }
 }
@@ -496,6 +502,7 @@ export async function checkCriticalDependencies(): Promise<{
   try {
     require.resolve('bun:sqlite');
   } catch {
+    // @ignore-catch — 缺少 bun:sqlite 时显式记录到问题列表
     issues.push(
       '缺少 bun:sqlite 模块（数据库核心依赖）。请确保使用 Bun 运行时启动应用。'
     );
@@ -670,6 +677,7 @@ export async function checkFirstRunAndOnboard(): Promise<void> {
     try {
       retryCount = parseInt(readFileSync(onboardRetryFlag, 'utf-8').trim(), 10);
     } catch {
+      // @ignore-catch — 重试标记文件损坏时回落到 0
       retryCount = 0;
     }
   }

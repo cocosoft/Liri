@@ -47,7 +47,7 @@ export default function VisionResultCard({
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {
-      // 剪贴板不可用时不阻塞结果展示
+      // @ignore-catch — 剪贴板不可用时不阻塞结果展示
     }
   };
 

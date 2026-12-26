@@ -67,7 +67,7 @@ export default function BatchAnalysisModal({
       setCopiedAll(true);
       setTimeout(() => setCopiedAll(false), 1500);
     } catch {
-      // 剪贴板不可用时忽略
+      // @ignore-catch — 剪贴板不可用时忽略
     }
   };
 

@@ -77,7 +77,8 @@ export async function handleListProjects(
 // ─── POST /v1/projects — 创建项目 ───
 export async function handleCreateProject(
   req: http.IncomingMessage,
-  res: http.ServerResponse
+  res: http.ServerResponse,
+  broadcastEvent?: (event: string, data: unknown) => void
 ): Promise<void> {
   const otel = getOTelTracing();
   const span = otel.startSpanSafe('project:handlers:createProject');
@@ -129,6 +130,10 @@ export async function handleCreateProject(
     });
 
     logger.info('项目已创建', { projectId: project.id, name });
+    broadcastEvent?.('project:changed', {
+      action: 'created',
+      projectId: project.id,
+    });
     span?.setAttribute('projectId', project.id);
     span?.setStatus({ code: SpanStatusCode.OK });
     json(res, 201, project);
@@ -223,7 +228,8 @@ export async function handleSetProjectAutonomy(
 export async function handleUpdateProject(
   req: http.IncomingMessage,
   res: http.ServerResponse,
-  projectId: string
+  projectId: string,
+  broadcastEvent?: (event: string, data: unknown) => void
 ): Promise<void> {
   const otel = getOTelTracing();
   const span = otel.startSpanSafe('project:handlers:updateProject');
@@ -290,6 +296,10 @@ export async function handleUpdateProject(
         });
       }
     }
+    broadcastEvent?.('project:changed', {
+      action: 'updated',
+      projectId,
+    });
     span?.setStatus({ code: SpanStatusCode.OK });
     json(res, 200, project);
   } catch (e) {
@@ -370,7 +380,8 @@ export async function followSessionsToRelocatedPath(
 export async function handleRelocateProject(
   req: http.IncomingMessage,
   res: http.ServerResponse,
-  projectId: string
+  projectId: string,
+  broadcastEvent?: (event: string, data: unknown) => void
 ): Promise<void> {
   const otel = getOTelTracing();
   const span = otel.startSpanSafe('project:handlers:relocateProject');
@@ -476,6 +487,10 @@ export async function handleRelocateProject(
       sessionsFailed: follow.failed,
     });
 
+    broadcastEvent?.('project:changed', {
+      action: 'relocated',
+      projectId,
+    });
     span?.setStatus({ code: SpanStatusCode.OK });
     json(res, 200, {
       success: true,
@@ -503,7 +518,8 @@ export async function handleRelocateProject(
 export async function handleDeleteProject(
   req: http.IncomingMessage,
   res: http.ServerResponse,
-  projectId: string
+  projectId: string,
+  broadcastEvent?: (event: string, data: unknown) => void
 ): Promise<void> {
   const otel = getOTelTracing();
   const span = otel.startSpanSafe('project:handlers:deleteProject');
@@ -528,6 +544,9 @@ export async function handleDeleteProject(
           error: String(e),
         });
       }
+    }
+    if (deleted) {
+      broadcastEvent?.('project:changed', { action: 'deleted', projectId });
     }
     span?.setStatus({ code: SpanStatusCode.OK });
     json(

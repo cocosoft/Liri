@@ -88,6 +88,31 @@ interface SessionAttachmentItem {
   updatedAt: number;
 }
 
+interface SessionObservationPayload {
+  observation?: {
+    sessionId?: string;
+    generation?: number;
+    lastSeq?: number;
+    eventCount?: number;
+    eventRevision?: string;
+    summary?: Record<string, unknown>;
+    surface?: Record<string, unknown>;
+  };
+  liveTurnSnapshot?: unknown;
+}
+
+interface SessionProjectionMeta {
+  key: string;
+  stateVersion?: number;
+}
+
+interface SessionProjectionDetail {
+  key: string;
+  stateVersion?: number;
+  eventRevision?: string;
+  value: unknown;
+}
+
 interface SessionMemoryItem {
   id?: string;
   type?: string;
@@ -193,6 +218,19 @@ export default function SessionOrganizationPanel({
   const [memoryLoading, setMemoryLoading] = useState(false);
   const [memoryError, setMemoryError] = useState<string | null>(null);
   const memorySeqRef = useRef(0);
+  const [observation, setObservation] =
+    useState<SessionObservationPayload | null>(null);
+  const [projections, setProjections] = useState<
+    SessionProjectionMeta[] | null
+  >(null);
+  const [projectionDetail, setProjectionDetail] =
+    useState<SessionProjectionDetail | null>(null);
+  const [projectionLoadingKey, setProjectionLoadingKey] = useState<
+    string | null
+  >(null);
+  const [diagnosticsError, setDiagnosticsError] = useState<string | null>(
+    null,
+  );
   const [revertBusyTurn, setRevertBusyTurn] = useState<number | null>(null);
   const [revertError, setRevertError] = useState<string | null>(null);
   const [exportingTelemetry, setExportingTelemetry] = useState(false);
@@ -216,12 +254,16 @@ export default function SessionOrganizationPanel({
         statsOutcome,
         outlineOutcome,
         attachmentsOutcome,
+        observationOutcome,
+        projectionsOutcome,
       ] = await Promise.allSettled([
         sessionService.getReadState(sessionId),
         sessionService.getLineage(sessionId),
         sessionService.getSessionStats(sessionId),
         sessionService.getTurnOutline(sessionId, 5),
         sessionService.listSessionAttachments(sessionId),
+        sessionService.getObservation(sessionId),
+        sessionService.listSessionProjections(sessionId),
       ]);
       if (cancelled) return;
       if (readOutcome.status === "fulfilled") {
@@ -267,6 +309,28 @@ export default function SessionOrganizationPanel({
         handleClientError(
           attachmentsOutcome.reason,
           { module: "ui:session-organization", action: "loadAttachments" },
+          "warn",
+        );
+      }
+      if (observationOutcome.status === "fulfilled") {
+        setObservation(
+          (observationOutcome.value ?? null) as SessionObservationPayload | null,
+        );
+      } else {
+        setObservation(null);
+        handleClientError(
+          observationOutcome.reason,
+          { module: "ui:session-organization", action: "loadObservation" },
+          "warn",
+        );
+      }
+      if (projectionsOutcome.status === "fulfilled") {
+        setProjections(projectionsOutcome.value.projections ?? []);
+      } else {
+        setProjections([]);
+        handleClientError(
+          projectionsOutcome.reason,
+          { module: "ui:session-organization", action: "loadProjections" },
           "warn",
         );
       }
@@ -316,6 +380,29 @@ export default function SessionOrganizationPanel({
       setAttachmentFormPayload("{}");
     }
     setAttachmentFormOpen(true);
+  };
+
+  const handleLoadProjection = async (key: string) => {
+    setProjectionLoadingKey(key);
+    setDiagnosticsError(null);
+    try {
+      const detail = await sessionService.getSessionProjection(sessionId, key);
+      setProjectionDetail({
+        key: detail.key,
+        stateVersion: detail.stateVersion,
+        eventRevision: detail.eventRevision,
+        value: detail.value,
+      });
+    } catch (err) {
+      setDiagnosticsError("加载会话投影失败");
+      handleClientError(
+        err,
+        { module: "ui:session-organization", action: "loadProjection" },
+        "warn",
+      );
+    } finally {
+      setProjectionLoadingKey(null);
+    }
   };
 
   const handleLoadMemory = async () => {
@@ -826,6 +913,64 @@ export default function SessionOrganizationPanel({
           </div>
         ) : (
           <div className="text-gray-400">加载中…</div>
+        )}
+      </div>
+
+      <div>
+        <div className="font-medium text-gray-700 dark:text-gray-300 mb-1">
+          观测与投影
+        </div>
+        {observation ? (
+          <div className="space-y-0.5 text-[10px] text-gray-500 dark:text-gray-400">
+            <div>
+              generation {observation.observation?.generation ?? "—"} · lastSeq{" "}
+              {observation.observation?.lastSeq ?? "—"} · events{" "}
+              {observation.observation?.eventCount ?? "—"}
+            </div>
+            <div className="truncate">
+              revision {observation.observation?.eventRevision ?? "—"} · 在途回合快照{" "}
+              {observation.liveTurnSnapshot ? "有" : "无"}
+            </div>
+          </div>
+        ) : (
+          <div className="text-gray-400">加载中…</div>
+        )}
+        {diagnosticsError && (
+          <div className="mt-1 text-[10px] text-red-500">{diagnosticsError}</div>
+        )}
+        {projections === null ? null : projections.length === 0 ? (
+          <div className="mt-1 text-[10px] text-gray-400">暂无已注册投影</div>
+        ) : (
+          <div className="mt-1 flex flex-wrap gap-1">
+            {projections.map((projection) => (
+              <button
+                key={projection.key}
+                type="button"
+                disabled={projectionLoadingKey !== null}
+                onClick={() => void handleLoadProjection(projection.key)}
+                className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-[10px] disabled:opacity-40"
+                data-testid={`projection-${projection.key}`}
+              >
+                {projectionLoadingKey === projection.key
+                  ? `${projection.key}…`
+                  : projection.key}
+              </button>
+            ))}
+          </div>
+        )}
+        {projectionDetail && (
+          <div className="mt-1 p-1.5 rounded bg-gray-50 dark:bg-gray-700/40">
+            <div className="text-[10px] text-gray-400">
+              {projectionDetail.key} · eventRevision{" "}
+              {projectionDetail.eventRevision ?? "—"}
+            </div>
+            <pre
+              className="mt-1 max-h-40 overflow-auto text-[10px] text-gray-600 dark:text-gray-300 whitespace-pre-wrap break-all"
+              data-testid="projection-detail"
+            >
+              {JSON.stringify(projectionDetail.value, null, 2)}
+            </pre>
+          </div>
         )}
       </div>
 

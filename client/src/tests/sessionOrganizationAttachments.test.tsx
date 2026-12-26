@@ -8,6 +8,9 @@ const mocks = vi.hoisted(() => ({
   getSessionStats: vi.fn(),
   getTurnOutline: vi.fn(),
   getMemory: vi.fn(),
+  getObservation: vi.fn(),
+  listSessionProjections: vi.fn(),
+  getSessionProjection: vi.fn(),
   listSessionAttachments: vi.fn(),
   upsertSessionAttachment: vi.fn(),
   findSessionAttachmentOwners: vi.fn(),
@@ -25,6 +28,9 @@ vi.mock("../services/sessionService", () => ({
     getSessionStats: mocks.getSessionStats,
     getTurnOutline: mocks.getTurnOutline,
     getMemory: mocks.getMemory,
+    getObservation: mocks.getObservation,
+    listSessionProjections: mocks.listSessionProjections,
+    getSessionProjection: mocks.getSessionProjection,
     listSessionAttachments: mocks.listSessionAttachments,
     upsertSessionAttachment: mocks.upsertSessionAttachment,
     findSessionAttachmentOwners: mocks.findSessionAttachmentOwners,
@@ -103,6 +109,25 @@ beforeEach(() => {
     sessionId: "s1",
     items: [{ id: "m1", type: "preference", content: "记住用户偏好深色主题" }],
   });
+  mocks.getObservation.mockResolvedValue({
+    observation: {
+      sessionId: "s1",
+      generation: 2,
+      lastSeq: 10,
+      eventCount: 10,
+      eventRevision: "2:10:10",
+    },
+    liveTurnSnapshot: null,
+  });
+  mocks.listSessionProjections.mockResolvedValue({
+    projections: [{ key: "stats", stateVersion: 1 }],
+  });
+  mocks.getSessionProjection.mockResolvedValue({
+    key: "stats",
+    stateVersion: 1,
+    eventRevision: "2:10:10",
+    value: { turns: 3 },
+  });
   mocks.listSessionAttachments.mockResolvedValue({
     items: [
       {
@@ -169,6 +194,18 @@ describe("SessionOrganizationPanel 线程附件", () => {
     await waitFor(() =>
       expect(mocks.switchSession).toHaveBeenCalledWith("anc-1"),
     );
+  });
+
+  it("展示会话观测并可按需加载投影详情", async () => {
+    render(<SessionOrganizationPanel sessionId="s1" />);
+    await screen.findByText("观测与投影");
+    await screen.findByText(/generation 2/);
+    expect(screen.getByText(/revision 2:10:10/)).toBeTruthy();
+    fireEvent.click(screen.getByTestId("projection-stats"));
+    await waitFor(() =>
+      expect(mocks.getSessionProjection).toHaveBeenCalledWith("s1", "stats"),
+    );
+    await screen.findByText(/"turns": 3/);
   });
 
   it("支持加载全部会话记忆与关键词搜索", async () => {

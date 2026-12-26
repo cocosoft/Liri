@@ -129,7 +129,6 @@ export function createCronFamilyTool(): FamilyTool {
         description:
           'op=create/edit：执行模式 lightweight（显式单次纯模型调用，不与会话/Agent 混用）',
         required: false,
-        enum: ['lightweight'],
       },
       {
         name: 'description',

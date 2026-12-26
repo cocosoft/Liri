@@ -363,6 +363,7 @@ export class CronScheduler implements SchedulerLifecycle {
    * 对标 openclaw src/cron/service/ops.ts:runMissedJobs
    */
   private async catchUpMissedJobs(): Promise<void> {
+    return getOTelTracing().withSpan('task.cron.catchup', {}, async (span) => {
     try {
       const enabledJobs = await this.store.listEnabledJobs();
       if (enabledJobs.length === 0) return;
@@ -425,6 +426,7 @@ export class CronScheduler implements SchedulerLifecycle {
         toRun.push(item);
       }
 
+      span?.setAttribute('task.catchup_count', toRun.length);
       if (toRun.length > 0) {
         logger.warning(`[CronScheduler] 追赶 ${toRun.length} 个遗漏作业`, {
           jobIds: toRun.map((m) => m.job.id),
@@ -441,6 +443,7 @@ export class CronScheduler implements SchedulerLifecycle {
         action: '追赶遗漏作业失败',
       });
     }
+    });
   }
 
   /**
@@ -489,8 +492,10 @@ export class CronScheduler implements SchedulerLifecycle {
     this.lastTickAt = Date.now();
     const nowIso = new Date().toISOString();
 
+    return getOTelTracing().withSpan('task.cron.tick', {}, async (span) => {
     try {
       const dueJobs = await this.store.getDueJobs(nowIso);
+      span?.setAttribute('task.due_count', dueJobs.length);
       if (dueJobs.length === 0) return 0;
 
       // 过滤已在飞行中的 job（防止 catchUpMissedJobs 与 tick 竞跑导致重复执行）
@@ -517,6 +522,7 @@ export class CronScheduler implements SchedulerLifecycle {
         toRun: toRun.length,
       });
 
+      span?.setAttribute('task.launched_count', toRun.length);
       for (const job of toRun) {
         this.launchJob(job);
       }
@@ -534,6 +540,7 @@ export class CronScheduler implements SchedulerLifecycle {
       void this.tickSource.run();
       void this.refreshTotalJobs();
     }
+    });
   }
 
   /** Task 0-2：刷新真实任务总数（供 getStatus/状态面板展示） */

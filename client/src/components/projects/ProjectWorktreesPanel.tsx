@@ -22,6 +22,11 @@ export function ProjectWorktreesPanel({ projectId }: { projectId: string }) {
   const [reloadTick, setReloadTick] = useState(0);
 
   useEffect(() => {
+    const timer = setInterval(() => setReloadTick((n) => n + 1), 5000);
+    return () => clearInterval(timer);
+  }, [projectId]);
+
+  useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setError(null);
@@ -80,7 +85,7 @@ export function ProjectWorktreesPanel({ projectId }: { projectId: string }) {
     }
   };
 
-  if (loading) {
+  if (loading && !data) {
     return (
       <div className="p-4 text-xs text-gray-400">
         {t("projects.worktreesLoading")}

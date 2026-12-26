@@ -12,6 +12,7 @@ import type {
   CronSchedule,
   CronRepeat,
   CronOrigin,
+  CronTarget,
   CronJobFilter,
 } from './types';
 import {
@@ -45,6 +46,7 @@ CREATE TABLE IF NOT EXISTS cron_jobs (
   last_status TEXT,
   last_error TEXT,
   last_delivery_error TEXT,
+  last_duration_ms INTEGER,
   deliver TEXT NOT NULL DEFAULT 'local',
   origin TEXT,
   enabled_toolsets TEXT,
@@ -58,6 +60,7 @@ CREATE TABLE IF NOT EXISTS cron_jobs (
   context_from TEXT,
   owner_key TEXT,
   session_key TEXT,
+  target TEXT,
   silent INTEGER NOT NULL DEFAULT 0,
   heartbeat_at INTEGER,
   updated_at INTEGER NOT NULL
@@ -84,6 +87,8 @@ const CRON_JOB_MIGRATIONS: readonly string[] = [
   `ALTER TABLE cron_jobs ADD COLUMN schedule_tz TEXT DEFAULT NULL`,
   `ALTER TABLE cron_jobs ADD COLUMN heartbeat_at INTEGER DEFAULT NULL`,
   `ALTER TABLE cron_jobs ADD COLUMN agent_id TEXT DEFAULT NULL`,
+  `ALTER TABLE cron_jobs ADD COLUMN last_duration_ms INTEGER DEFAULT NULL`,
+  `ALTER TABLE cron_jobs ADD COLUMN target TEXT DEFAULT NULL`,
 ];
 
 function rowToCronJob(row: any): CronJob {
@@ -107,10 +112,12 @@ function rowToCronJob(row: any): CronJob {
     pausedAt: row.paused_at ?? undefined,
     pausedReason: row.paused_reason ?? undefined,
     createdAt: row.created_at,
+    updatedAt: row.updated_at ?? undefined,
     nextRunAt: row.next_run_at ?? undefined,
     runningAtMs: row.running_at_ms ?? undefined,
     heartbeatAt: row.heartbeat_at ?? undefined,
     lastRunAt: row.last_run_at ?? undefined,
+    lastDurationMs: row.last_duration_ms ?? undefined,
     lastStatus: row.last_status ?? undefined,
     lastError: row.last_error ?? undefined,
     lastDeliveryError: row.last_delivery_error ?? undefined,
@@ -129,6 +136,7 @@ function rowToCronJob(row: any): CronJob {
     contextFrom: row.context_from ? JSON.parse(row.context_from) : undefined,
     ownerKey: row.owner_key ?? undefined,
     sessionKey: row.session_key ?? undefined,
+    target: row.target ? (JSON.parse(row.target) as CronTarget) : undefined,
     silent: row.silent === 1,
     consecutiveErrors: row.consecutive_errors ?? 0,
     consecutiveSkipped: row.consecutive_skipped ?? 0,
@@ -162,6 +170,7 @@ function cronJobToRow(job: CronJob): Record<string, unknown> {
     running_at_ms: job.runningAtMs ?? null,
     heartbeat_at: job.heartbeatAt ?? null,
     last_run_at: job.lastRunAt ?? null,
+    last_duration_ms: job.lastDurationMs ?? null,
     last_status: job.lastStatus ?? null,
     last_error: job.lastError ?? null,
     last_delivery_error: job.lastDeliveryError ?? null,
@@ -180,12 +189,13 @@ function cronJobToRow(job: CronJob): Record<string, unknown> {
     context_from: job.contextFrom ? JSON.stringify(job.contextFrom) : null,
     owner_key: job.ownerKey ?? null,
     session_key: job.sessionKey ?? null,
+    target: job.target ? JSON.stringify(job.target) : null,
     silent: job.silent ? 1 : 0,
     consecutive_errors: job.consecutiveErrors ?? 0,
     consecutive_skipped: job.consecutiveSkipped ?? 0,
     schedule_error_count: job.scheduleErrorCount ?? 0,
     schedule_tz: job.schedule.tz ?? null,
-    updated_at: Date.now(),
+    updated_at: job.updatedAt ?? Date.now(),
   };
 }
 
@@ -631,7 +641,8 @@ export class CronJobStore {
     jobId: string,
     success: boolean,
     error?: string,
-    deliveryError?: string
+    deliveryError?: string,
+    durationMs?: number
   ): Promise<void> {
     const db = this.ensureDb();
     const now = new Date().toISOString();
@@ -642,13 +653,22 @@ export class CronJobStore {
           last_status = ?,
           last_error = ?,
           last_delivery_error = ?,
+          last_duration_ms = ?,
           updated_at = ?
       WHERE id = ?`;
 
     return new Promise((resolve, reject) => {
       db.run(
         sql,
-        [now, status, error ?? null, deliveryError ?? null, Date.now(), jobId],
+        [
+          now,
+          status,
+          error ?? null,
+          deliveryError ?? null,
+          durationMs ?? null,
+          Date.now(),
+          jobId,
+        ],
         (err) => {
           if (err) {
             handleError(err, {
@@ -727,6 +747,7 @@ export class CronJobStore {
     const db = this.ensureDb();
     const sql = `UPDATE ${TABLE_CRON_JOBS}
       SET state = '${CRON_JOB_STATE.paused}',
+          enabled = 0,
           paused_at = ?,
           paused_reason = ?,
           next_run_at = NULL,
@@ -774,6 +795,7 @@ export class CronJobStore {
     const db = this.ensureDb();
     const sql = `UPDATE ${TABLE_CRON_JOBS}
       SET state = '${CRON_JOB_STATE.scheduled}',
+          enabled = 1,
           paused_at = NULL,
           paused_reason = NULL,
           next_run_at = ?,

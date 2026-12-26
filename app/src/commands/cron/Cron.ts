@@ -5,13 +5,8 @@
  */
 
 import type { CommandContext, CommandResult } from '@modules/commands';
-import { CronJobStore } from '@modules/tasks';
+import { CronJobStore, CronService } from '@modules/tasks';
 import type { CronJob, CronSchedule, CronJobFilter } from '@modules/tasks';
-import {
-  parseSchedule,
-  scheduleToCron,
-  scheduleToDisplayText,
-} from '@openliri/infra/chronos';
 import { resolveDbPath } from '@openliri/infra/environment';
 import { configManager } from '@openliri/infra/config';
 
@@ -36,6 +31,14 @@ async function getStore(): Promise<CronJobStore> {
     await storeInstance.init();
   }
   return storeInstance;
+}
+
+/** 关闭 CLI 缓存的 Cron 存储句柄（测试/进程退出用） */
+export async function closeCronCommandStore(): Promise<void> {
+  if (!storeInstance) return;
+  const current = storeInstance;
+  storeInstance = null;
+  await current.close();
 }
 
 function formatSchedule(s: CronSchedule): string {
@@ -87,7 +90,7 @@ export default {
     args: string,
     _context: CommandContext
   ): Promise<CommandResult> {
-    const parts = args.trim().split(/\s+/);
+    const parts = splitCommandArgs(args.trim());
     const subcommand = parts[0]?.toLowerCase() || '';
 
     if (!subcommand || subcommand === 'list' || subcommand === 'ls') {
@@ -200,65 +203,35 @@ export default {
     });
     const prompt = remaining.join(' ') || undefined;
 
-    // Parse and validate the schedule expression
-    const parsed = parseSchedule(scheduleExpr);
-    if (!parsed) {
+    try {
+      const store = await getStore();
+      const service = new CronService(store);
+      const job = await service.create({
+        name,
+        prompt,
+        silent,
+        expression: scheduleExpr,
+        deliver: 'local',
+      });
+      return {
+        success: true,
+        type: 'text',
+        message:
+          `✅ 作业已创建\n\n` +
+          `ID:     ${job.id}\n` +
+          `名称:   ${job.name}\n` +
+          `调度:   ${job.schedule.display}${job.nextRunAt ? `\n下次运行: ${formatDate(job.nextRunAt)}` : ''}\n` +
+          `通知:   ${silent ? '🔇 静默' : '📢 通知'}${prompt ? `\nPrompt: ${prompt}` : ''}`,
+      };
+    } catch (error) {
       return {
         success: false,
         type: 'text',
         message:
-          `无效的调度表达式: "${scheduleExpr}"\n\n` +
-          `支持的格式:\n` +
-          `  - Cron: "0 8 * * *"\n` +
-          `  - Every: "every 30m" / "every 2 hours"\n` +
-          `  - At: "at 14:00"\n` +
-          `  - 别名: @daily @hourly @weekly @monthly`,
+          `创建失败: ${error instanceof Error ? error.message : String(error)}\n\n` +
+          `调度表达式支持: "0 8 * * *" / "every 30m" / "at 14:00" / @daily`,
       };
     }
-
-    const cronExpr = scheduleToCron(parsed);
-    const displayText = scheduleToDisplayText(scheduleExpr);
-
-    const store = await getStore();
-    const job: CronJob = {
-      id: generateId(),
-      name,
-      prompt,
-      skills: [],
-      schedule: {
-        kind:
-          parsed.kind === 'at'
-            ? 'once'
-            : parsed.kind === 'every'
-              ? 'interval'
-              : 'cron',
-        expr: cronExpr,
-        display: displayText,
-        minutes:
-          parsed.kind === 'every'
-            ? Math.round(parsed.everyMs / 60_000)
-            : undefined,
-      } as CronSchedule,
-      repeat: { times: null, completed: 0 },
-      enabled: true,
-      state: 'scheduled',
-      createdAt: new Date().toISOString(),
-      deliver: 'local',
-      silent,
-    };
-
-    await store.upsertJob(job);
-
-    return {
-      success: true,
-      type: 'text',
-      message:
-        `✅ 作业已创建\n\n` +
-        `ID:     ${job.id}\n` +
-        `名称:   ${job.name}\n` +
-        `调度:   ${displayText} (${cronExpr})\n` +
-        `通知:   ${silent ? '🔇 静默' : '📢 通知'}${prompt ? `\nPrompt: ${prompt}` : ''}`,
-    };
   },
 
   async handlePause(jobId?: string): Promise<CommandResult> {
@@ -317,8 +290,16 @@ export default {
         };
       }
 
-      const nextRun = new Date(Date.now() + 5 * 60 * 1000).toISOString();
-      await store.resumeJob(jobId, nextRun);
+      const service = new CronService(store);
+      const resumed = await service.resume(jobId);
+      const nextRun = resumed?.nextRunAt ?? '';
+      if (!nextRun) {
+        return {
+          success: false,
+          type: 'text',
+          message: `作业 "${jobId}" 无法恢复（无未来发生时点）`,
+        };
+      }
 
       return {
         success: true,
@@ -502,11 +483,30 @@ export default {
   },
 };
 
-function generateId(): string {
-  const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
-  let id = '';
-  for (let i = 0; i < 8; i++) {
-    id += chars.charAt(Math.floor(Math.random() * chars.length));
+/** 引号感知参数拆分：保留 "0 9 * * *" / "at 14:00" 这类带空格表达式为一个 token */
+function splitCommandArgs(input: string): string[] {
+  const out: string[] = [];
+  let current = '';
+  let quote: '"' | "'" | null = null;
+  for (const ch of input) {
+    if (quote) {
+      if (ch === quote) quote = null;
+      else current += ch;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
+    if (/\s/.test(ch)) {
+      if (current) {
+        out.push(current);
+        current = '';
+      }
+      continue;
+    }
+    current += ch;
   }
-  return id;
+  if (current) out.push(current);
+  return out;
 }

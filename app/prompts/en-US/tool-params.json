@@ -4,7 +4,7 @@
   "generatedBy": "manual translation (C-3b, 2026-10-18)",
   "counts": {
     "tools": 82,
-    "params": 475
+    "params": 477
   },
   "params": {
     "agent.allowedTools": "Comma-separated tool names that the subagent is allowed to use. If empty, all tools are available.",
@@ -118,6 +118,8 @@
     "cron.prompt": "op=create: instruction executed by the AI on each trigger",
     "cron.schedule_mode": "op=create: cron (default) | every | at",
     "cron.silent": "op=create: skip completion notification (default false)",
+  "cron.target": "op=create: execution target this_session | new_once | new",
+  "cron.timezone": "op=create: IANA timezone (e.g. Asia/Shanghai / UTC)",
     "doc_generate.content": "Document body content, supports Markdown (headings, lists, bold, tables, etc.). Use either this or content_file.",
     "doc_generate.content_file": "Local file path (html/md/txt, etc.); content is read from that file. Use when the content already exists on disk to avoid the model repeating long content, which causes truncation and token waste. Use either this or content.",
     "doc_generate.export_pdf": "Whether to automatically export a PDF after generation (default false; docx/xlsx/pptx only; reuses the unified export capability; when no LibreOffice/Word COM engine is available, report honestly that it did not run instead of forging a result).",

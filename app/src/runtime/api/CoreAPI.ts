@@ -282,6 +282,8 @@ export interface SessionInfo {
 
 /** 会话创建参数 */
 export interface SessionCreateParams {
+  /** 可选显式会话 id（Phase 1 / Task 1-1：new_once 目标预留确定性 id） */
+  id?: string;
   title?: string;
   tags?: string[];
   mode?: string;
@@ -636,6 +638,26 @@ export interface CoreAPI {
 
   /** 创建新会话 */
   createSession(params?: SessionCreateParams): Promise<SessionInfo>;
+
+  /**
+   * 跨会话 Agent 消息投递（Phase 1 / Task 1-1）：运行中会话写入持久 queued 输入；
+   * 空闲会话恢复后启动轮次。实现见 `CoreAPIImpl.deliverSessionMessage`。
+   */
+  deliverSessionMessage?(
+    sessionId: string,
+    input: {
+      content: string;
+      source: string;
+      sourceSessionId?: string;
+      inputId: string;
+      idempotencyKey?: string;
+    }
+  ): Promise<{
+    ok: boolean;
+    delivery: 'queued' | 'started';
+    inputId?: string;
+    reason?: string;
+  }>;
 
   /**
    * D3（2026-08-24）：事件级 fork——从源会话任意历史 seq（boundary）fork 出子会话

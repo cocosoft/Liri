@@ -18,7 +18,7 @@ export class CronStopTool {
     return {
       name: 'cron_stop',
       description:
-        'Pause or resume a scheduled cron task by ID. Paused tasks will not fire until resumed.',
+        "Pause or resume a scheduled cron task by ID. Paused tasks will not fire until resumed. Only modify scheduled tasks at the user's explicit request; prior explicit user authorization for the running scheduled task remains valid.",
       /** U-03（2026-10-19）：模型可见出参结构 */
       outputJsonSchema: CronStopOutputJsonSchema,
       params: [
@@ -62,114 +62,97 @@ export class CronStopTool {
       checkPermissions: async () => ({ behavior: 'allow' as const }),
       execute: async (
         input: Record<string, unknown>,
-        _context: ToolUseContext
+        context: ToolUseContext
       ) => {
         const startTime = Date.now();
+        if ((context.subagentDepth ?? 0) > 0) {
+          return ToolUtils.createFailureResult(
+            'A delegated subagent cannot use scheduled tasks.',
+            {
+              executionTime: ToolUtils.calculateExecutionTime(startTime),
+              toolName: 'cron_stop',
+              executionId: ToolUtils.generateExecutionId('cron_stop'),
+              timestamp: Date.now(),
+            }
+          );
+        }
         const id = input.id as string;
         const action = (input.action as string)?.trim().toLowerCase();
         try {
-          const { CronJobStore } =
-            await import('@openliri/tasks/cron/CronJobStore');
+          const { CronService } =
+            await import('@openliri/tasks/cron/CronService');
           const { resolveDbPath } = await import('@openliri/infra/environment');
-          const store = new CronJobStore(resolveDbPath());
-          await store.init();
+          const { canAccessCronJob } =
+            await import('@openliri/infra/utils/cronOwnership');
+          const service = await CronService.open(resolveDbPath());
+          try {
+            const existing = await service.get(id);
+            if (!existing || !canAccessCronJob(existing)) {
+              throw new AppError(
+                `No task with id "${id}"`,
+                ErrorCategory.EXECUTION,
+                ErrorSeverity.HIGH,
+                '1000'
+              );
+            }
 
-          const existing = await store.getJob(id);
-          if (!existing) {
-            await store.close();
-            throw new AppError(
-              `No task with id "${id}"`,
-              ErrorCategory.EXECUTION,
-              ErrorSeverity.HIGH,
-              '1000'
-            );
-          }
+            if (action === 'pause') {
+              if (existing.state === 'paused') {
+                return ToolUtils.createSuccessResult(
+                  { id, name: existing.name, state: 'paused' },
+                  {
+                    executionTime: ToolUtils.calculateExecutionTime(startTime),
+                    output: `Task "${existing.name}" is already paused.`,
+                    toolName: 'cron_stop',
+                    executionId: ToolUtils.generateExecutionId('cron_stop'),
+                    timestamp: Date.now(),
+                  }
+                );
+              }
+              await service.pause(
+                id,
+                'Agent requested pause via cron_stop tool'
+              );
 
-          if (action === 'pause') {
-            if (existing.state === 'paused') {
-              await store.close();
               return ToolUtils.createSuccessResult(
                 { id, name: existing.name, state: 'paused' },
                 {
                   executionTime: ToolUtils.calculateExecutionTime(startTime),
-                  output: `Task "${existing.name}" is already paused.`,
+                  output: `Paused task "${existing.name}" (${id}). It will not fire until resumed.`,
                   toolName: 'cron_stop',
                   executionId: ToolUtils.generateExecutionId('cron_stop'),
                   timestamp: Date.now(),
                 }
               );
-            }
-            await store.pauseJob(
-              id,
-              'Agent requested pause via cron_stop tool'
-            );
-            await store.close();
-
-            return ToolUtils.createSuccessResult(
-              { id, name: existing.name, state: 'paused' },
-              {
-                executionTime: ToolUtils.calculateExecutionTime(startTime),
-                output: `Paused task "${existing.name}" (${id}). It will not fire until resumed.`,
-                toolName: 'cron_stop',
-                executionId: ToolUtils.generateExecutionId('cron_stop'),
-                timestamp: Date.now(),
+            } else {
+              if (existing.state !== 'paused') {
+                return ToolUtils.createSuccessResult(
+                  { id, name: existing.name, state: existing.state },
+                  {
+                    executionTime: ToolUtils.calculateExecutionTime(startTime),
+                    output: `Task "${existing.name}" is not paused (current state: ${existing.state}).`,
+                    toolName: 'cron_stop',
+                    executionId: ToolUtils.generateExecutionId('cron_stop'),
+                    timestamp: Date.now(),
+                  }
+                );
               }
-            );
-          } else {
-            // resume
-            if (existing.state !== 'paused') {
-              await store.close();
+
+              const resumed = await service.resume(id);
+              const nextRunAt = resumed?.nextRunAt ?? '';
               return ToolUtils.createSuccessResult(
-                { id, name: existing.name, state: existing.state },
+                { id, name: existing.name, state: 'scheduled', nextRunAt },
                 {
                   executionTime: ToolUtils.calculateExecutionTime(startTime),
-                  output: `Task "${existing.name}" is not paused (current state: ${existing.state}).`,
+                  output: `Resumed task "${existing.name}" (${id}). Next run: ${nextRunAt ? new Date(nextRunAt).toLocaleString() : 'pending recalculation'}.`,
                   toolName: 'cron_stop',
                   executionId: ToolUtils.generateExecutionId('cron_stop'),
                   timestamp: Date.now(),
                 }
               );
             }
-
-            // 计算下一个运行时间
-            let nextRunAt = '';
-            try {
-              const { computeNextCronRun } =
-                await import('@openliri/infra/utils/cron');
-              if (
-                existing.schedule?.kind === 'interval' &&
-                existing.schedule.minutes
-              ) {
-                const nextMs =
-                  Date.now() + existing.schedule.minutes * 60 * 1000;
-                nextRunAt = new Date(nextMs).toISOString();
-              } else if (
-                existing.schedule?.kind === 'cron' &&
-                existing.schedule.expr
-              ) {
-                const next = computeNextCronRun(
-                  existing.schedule.expr,
-                  Date.now()
-                );
-                if (next) nextRunAt = next;
-              }
-            } catch {
-              nextRunAt = new Date(Date.now() + 5 * 60 * 1000).toISOString(); // fallback: 5min
-            }
-
-            await store.resumeJob(id, nextRunAt);
-            await store.close();
-
-            return ToolUtils.createSuccessResult(
-              { id, name: existing.name, state: 'scheduled', nextRunAt },
-              {
-                executionTime: ToolUtils.calculateExecutionTime(startTime),
-                output: `Resumed task "${existing.name}" (${id}). Next run: ${nextRunAt ? new Date(nextRunAt).toLocaleString() : 'pending recalculation'}.`,
-                toolName: 'cron_stop',
-                executionId: ToolUtils.generateExecutionId('cron_stop'),
-                timestamp: Date.now(),
-              }
-            );
+          } finally {
+            await service.close();
           }
         } catch (error) {
           const executionTime = ToolUtils.calculateExecutionTime(startTime);

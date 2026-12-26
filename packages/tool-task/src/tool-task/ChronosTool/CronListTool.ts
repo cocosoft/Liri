@@ -28,16 +28,32 @@ export class CronListTool {
       isConcurrencySafe: () => true,
       validateInput: () => ({ result: true }),
       checkPermissions: async () => ({ behavior: 'allow' as const }),
-      execute: async (_input, _context) => {
+      execute: async (_input, context) => {
         const startTime = Date.now();
+        if (((context as { subagentDepth?: number }).subagentDepth ?? 0) > 0) {
+          return ToolUtils.createFailureResult(
+            'A delegated subagent cannot use scheduled tasks.',
+            {
+              executionTime: ToolUtils.calculateExecutionTime(startTime),
+              toolName: 'cron_list',
+              executionId: ToolUtils.generateExecutionId('cron_list'),
+              timestamp: Date.now(),
+            }
+          );
+        }
         try {
-          const { CronJobStore } =
-            await import('@openliri/tasks/cron/CronJobStore');
+          const { CronService } =
+            await import('@openliri/tasks/cron/CronService');
           const { resolveDbPath } = await import('@openliri/infra/environment');
-          const store = new CronJobStore(resolveDbPath());
-          await store.init();
-          const jobs = await store.loadJobs();
-          await store.close();
+          const { canAccessCronJob } =
+            await import('@openliri/infra/utils/cronOwnership');
+          const service = await CronService.open(resolveDbPath());
+          let jobs;
+          try {
+            jobs = (await service.list()).filter((j) => canAccessCronJob(j));
+          } finally {
+            await service.close();
+          }
 
           const list = jobs.map((j) => ({
             id: j.id,

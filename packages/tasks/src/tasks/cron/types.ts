@@ -13,6 +13,8 @@ export interface CronSchedule {
   runAt?: string;
   /** 仅 kind='interval' 时有效：间隔分钟数 */
   minutes?: number;
+  /** P0-2（2026-12-26）：固定间隔锚点（毫秒时间戳），用于避免按完成时刻漂移 */
+  anchorAt?: number;
   /** 仅 kind='cron' 时有效：cron 表达式 */
   expr?: string;
   /** 时区（仅 kind='cron' 时有效），如 Asia/Shanghai */
@@ -105,6 +107,17 @@ export function validateCronTransition(
 /** Cron 作业运行状态 */
 export type CronRunStatus = 'ok' | 'failed';
 
+/**
+ * 执行目标（Phase 1 / Task 1-1）：
+ * - session：复用已有会话（向会话输入队列投递 follow-up）；
+ * - new_once：首次投递创建确定性会话并复用；
+ * - new：每次投递新建会话。
+ */
+export type CronTarget =
+  | { kind: 'session'; sessionId: string }
+  | { kind: 'new_once'; workspaceId?: string; workspacePath?: string }
+  | { kind: 'new'; workspaceId?: string; workspacePath?: string };
+
 /** Cron 作业 */
 export interface CronJob {
   id: string;
@@ -120,11 +133,15 @@ export interface CronJob {
   pausedAt?: number;
   pausedReason?: string;
   createdAt: string;
+  /** 最近一次持久化修改时间（毫秒；乐观并发 revision，Phase 2 / Task 2-1） */
+  updatedAt?: number;
   nextRunAt?: string;
   runningAtMs?: number;
   /** P1-8（2026-08-31）：执行期心跳时间戳（长任务续租，防误判卡死） */
   heartbeatAt?: number;
   lastRunAt?: string;
+  /** 上次运行耗时（毫秒；Task 0-2 由 CronRunLog/运行结果回写，供 UI/状态如实展示） */
+  lastDurationMs?: number;
   lastStatus?: CronRunStatus;
   lastError?: string;
   lastDeliveryError?: string;
@@ -164,6 +181,8 @@ export interface CronJob {
   sessionKey?: string;
   /** 静默模式：完成时不发送通知 */
   silent?: boolean;
+  /** 执行目标（缺省 = 历史任务沿用旧执行路径；CronService 创建默认 new_once） */
+  target?: CronTarget;
 }
 
 /** 调度锁 */
@@ -181,6 +200,10 @@ export interface CronSchedulerConfig {
   maxParallelJobs?: number;
   /** 任务超时时间（毫秒） */
   jobTimeoutMs?: number;
+  /** 投递重试队列自动处理间隔（毫秒；默认 5000，Task 0-2） */
+  deliveryRetryIntervalMs?: number;
+  /** 手动立即执行最小间隔（毫秒；默认 60000，Phase 1 / Task 1-3） */
+  minDeliveryIntervalMs?: number;
   /** 是否启用文件锁 */
   enableLock?: boolean;
   /** 锁身份标识 */
@@ -218,6 +241,11 @@ export interface CronSchedulerStatus {
   lastTickAt?: number;
   activeJobs: number;
   totalJobs: number;
+  /** Phase 3：状态分布与下次唤醒（可观测） */
+  pausedJobs?: number;
+  completedJobs?: number;
+  failedJobs?: number;
+  nextWakeAt?: number;
   uptimeMs: number;
   /** P3-1：统一 due 驱动源的监听器状态（可观测） */
   tick?: import('@openliri/infra/system/schedulerTick').SchedulerTickStatus;

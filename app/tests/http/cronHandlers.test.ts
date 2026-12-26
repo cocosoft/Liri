@@ -1,0 +1,252 @@
+/**
+ * Cron HTTP handlers — Phase 0 / Task 0-1 统一入口行为
+ *
+ * 锁住：
+ * - POST /v1/cron scheduleMode=at 创建一次性 once（含 timezone 落库），非法表达式 400；
+ * - PUT /v1/cron/:id 改表达式重算 nextRunAt，非法表达式 400 且不改库；
+ * - POST /v1/cron/:id/run 走立即执行且不修改 nextRunAt/state。
+ */
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  spyOn,
+  test,
+} from 'bun:test';
+import type http from 'http';
+import { mkdtempSync, rmSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+
+import * as coreAPIModule from '../../src/runtime/api/CoreAPIImpl';
+import { CronJobStore } from '@modules/tasks/cron/CronJobStore';
+import { CronService } from '@modules/tasks/cron/CronService';
+import type { CronJobResult } from '@modules/tasks/cron/types';
+
+const dir = mkdtempSync(join(tmpdir(), 'cron-handlers-'));
+let dbSeq = 0;
+let activePort: unknown = null;
+const cleanups: Array<() => Promise<void>> = [];
+
+const getCoreAPISpy = spyOn(coreAPIModule, 'getCoreAPI').mockReturnValue({
+  getTaskOpsPort: async () => activePort,
+} as never);
+
+afterEach(async () => {
+  while (cleanups.length > 0) {
+    const fn = cleanups.pop();
+    if (fn) await fn();
+  }
+});
+
+afterAll(() => {
+  getCoreAPISpy.mockRestore();
+  rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+});
+
+const { handleCreateCron, handleUpdateCron, handleRunCron } =
+  await import('../../src/infrastructure/http/handlers/cron-handlers');
+
+function makeReq(
+  method: string,
+  url: string,
+  body?: Record<string, unknown>
+): http.IncomingMessage {
+  const raw = body ? JSON.stringify(body) : '';
+  return {
+    url,
+    method,
+    headers: {},
+    on(event: string, cb: (arg?: unknown) => void) {
+      if (event === 'data' && raw) cb(Buffer.from(raw));
+      if (event === 'end') queueMicrotask(() => cb());
+      return this;
+    },
+  } as unknown as http.IncomingMessage;
+}
+
+interface CapturedRes {
+  status?: number;
+  body: string;
+  res: http.ServerResponse;
+}
+
+function makeRes(): CapturedRes {
+  const captured: CapturedRes = {
+    body: '',
+    res: undefined as unknown as http.ServerResponse,
+  };
+  captured.res = {
+    writeHead(status: number) {
+      captured.status = status;
+      return captured.res;
+    },
+    end(chunk?: string) {
+      if (chunk) captured.body += chunk;
+      return captured.res;
+    },
+  } as unknown as http.ServerResponse;
+  return captured;
+}
+
+async function setup(manualRunner?: (job: unknown) => Promise<CronJobResult>) {
+  const dbPath = join(dir, `cron-${dbSeq++}.db`);
+  const store = new CronJobStore(dbPath);
+  await store.init();
+  const service = new CronService(store, {
+    wake: () => {},
+    manualRunner: manualRunner
+      ? (job) => manualRunner(job)
+      : async () => ({
+          success: true,
+          output: 'ok',
+          finalResponse: 'ok',
+          durationMs: 1,
+        }),
+  });
+  activePort = {
+    createCronJobStore: async () => ({
+      init: async () => {},
+      loadJobs: () => store.loadJobs(),
+      getJob: async (id: string) => (await store.getJob(id)) ?? null,
+      upsertJob: (job: unknown) => store.upsertJob(job as never),
+      deleteJob: (id: string) => store.deleteJob(id),
+      getStats: () => store.getStats(),
+      listEnabledJobs: () => store.listEnabledJobs(),
+      close: async () => {},
+    }),
+    createCronService: async () => ({
+      create: (input: Record<string, unknown>) =>
+        service.create(input as never),
+      update: (id: string, patch: Record<string, unknown>) =>
+        service.update(id, patch as never),
+      pause: (id: string, reason?: string) => service.pause(id, reason),
+      resume: (id: string) => service.resume(id),
+      runNow: (id: string) => service.runNow(id),
+      delete: (id: string) => service.delete(id),
+      close: async () => {},
+    }),
+    wakeCronScheduler: async () => {},
+  };
+  cleanups.push(async () => {
+    await store.close();
+  });
+  return { store, service };
+}
+
+beforeEach(() => {
+  activePort = null;
+});
+
+describe('cron handlers（统一 CronService 入口）', () => {
+  test('POST /v1/cron：at → 一次性 once + timezone 落库', async () => {
+    const { store } = await setup();
+    const res = makeRes();
+    await handleCreateCron(
+      makeReq('POST', '/v1/cron', {
+        name: 'at-once',
+        prompt: 'p',
+        scheduleMode: 'at',
+        atHour: '09',
+        atMinute: '30',
+        timezone: 'UTC',
+      }),
+      res.res
+    );
+
+    expect(res.status).toBe(200);
+    const body = JSON.parse(res.body) as { id: string; scheduleMode: string };
+    expect(body.scheduleMode).toBe('once');
+    const job = await store.getJob(body.id);
+    expect(job?.schedule.kind).toBe('once');
+    expect(job?.schedule.tz).toBe('UTC');
+    expect(job?.schedule.runAt).toBeDefined();
+    expect(job?.repeat.times).toBe(1);
+    expect(job?.nextRunAt).toBe(job?.schedule.runAt);
+  });
+
+  test('POST /v1/cron：非法 cron 表达式 400 且不落库', async () => {
+    const { store } = await setup();
+    const res = makeRes();
+    await handleCreateCron(
+      makeReq('POST', '/v1/cron', {
+        name: 'bad',
+        prompt: 'p',
+        expression: 'not a cron',
+      }),
+      res.res
+    );
+
+    expect(res.status).toBe(400);
+    expect((await store.loadJobs()).length).toBe(0);
+  });
+
+  test('PUT /v1/cron/:id：改表达式重算 nextRunAt；非法表达式 400 不改库', async () => {
+    const { store, service } = await setup();
+    const created = await service.create({
+      name: 'edit',
+      prompt: 'p',
+      expression: '0 0 * * *',
+      timezone: 'UTC',
+    });
+
+    const res = makeRes();
+    await handleUpdateCron(
+      makeReq('PUT', `/v1/cron/${created.id}`, { expression: '0 1 * * *' }),
+      res.res,
+      created.id
+    );
+    expect(res.status).toBe(200);
+    const updated = await store.getJob(created.id);
+    expect(updated?.schedule.expr).toBe('0 1 * * *');
+    expect(updated?.nextRunAt).toBeDefined();
+    expect(new Date(updated!.nextRunAt!).getUTCHours()).toBe(1);
+
+    const bad = makeRes();
+    await handleUpdateCron(
+      makeReq('PUT', `/v1/cron/${created.id}`, {
+        expression: 'bad expr',
+      }),
+      bad.res,
+      created.id
+    );
+    expect(bad.status).toBe(400);
+    expect((await store.getJob(created.id))?.schedule.expr).toBe('0 1 * * *');
+  });
+
+  test('POST /v1/cron/:id/run：立即执行但 nextRunAt/state 不变', async () => {
+    const ran: string[] = [];
+    const { store, service } = await setup(async (job) => {
+      ran.push((job as { id: string }).id);
+      return {
+        success: true,
+        output: 'manual',
+        finalResponse: 'manual',
+        durationMs: 1,
+      };
+    });
+    const created = await service.create({
+      name: 'run-now',
+      prompt: 'p',
+      expression: '0 0 * * *',
+      timezone: 'UTC',
+    });
+    await service.pause(created.id, '暂停');
+    const before = await store.getJob(created.id);
+
+    const res = makeRes();
+    await handleRunCron(
+      makeReq('POST', `/v1/cron/${created.id}/run`),
+      res.res,
+      created.id
+    );
+
+    expect(res.status).toBe(200);
+    expect(ran).toEqual([created.id]);
+    const after = await store.getJob(created.id);
+    expect(after?.state).toBe('paused');
+    expect(after?.nextRunAt).toBe(before?.nextRunAt);
+  });
+});

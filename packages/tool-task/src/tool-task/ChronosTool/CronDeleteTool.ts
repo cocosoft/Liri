@@ -15,7 +15,8 @@ export class CronDeleteTool {
   static create(): Tool {
     return {
       name: 'cron_delete',
-      description: 'Cancel/delete a scheduled cron task by ID',
+      description:
+        "Cancel/delete a scheduled cron task by ID. Only modify scheduled tasks at the user's explicit request; prior explicit user authorization for the running scheduled task remains valid.",
 
       /**
        * 出参契约（P1-3 A 档；2026-09-29 **T6 批次 3 接线**）。
@@ -54,42 +55,55 @@ export class CronDeleteTool {
       checkPermissions: async () => ({ behavior: 'allow' as const }),
       execute: async (
         input: Record<string, unknown>,
-        _context: ToolUseContext
+        context: ToolUseContext
       ) => {
         const startTime = Date.now();
-        const id = input.id as string;
-        try {
-          const { CronJobStore } =
-            await import('@openliri/tasks/cron/CronJobStore');
-          const { resolveDbPath } = await import('@openliri/infra/environment');
-          const store = new CronJobStore(resolveDbPath());
-          await store.init();
-
-          const existing = await store.getJob(id);
-          if (!existing) {
-            await store.close();
-            throw new AppError(
-              `No task with id "${id}"`,
-              ErrorCategory.EXECUTION,
-              ErrorSeverity.HIGH,
-              '1000'
-            );
-          }
-
-          await store.deleteJob(id);
-          await store.close();
-
-          const executionTime = ToolUtils.calculateExecutionTime(startTime);
-          return ToolUtils.createSuccessResult(
-            { id, name: existing.name },
+        if ((context.subagentDepth ?? 0) > 0) {
+          return ToolUtils.createFailureResult(
+            'A delegated subagent cannot use scheduled tasks.',
             {
-              executionTime,
-              output: `Deleted task "${existing.name}" (${id}).`,
+              executionTime: ToolUtils.calculateExecutionTime(startTime),
               toolName: 'cron_delete',
               executionId: ToolUtils.generateExecutionId('cron_delete'),
               timestamp: Date.now(),
             }
           );
+        }
+        const id = input.id as string;
+        try {
+          const { CronService } =
+            await import('@openliri/tasks/cron/CronService');
+          const { resolveDbPath } = await import('@openliri/infra/environment');
+          const { canAccessCronJob } =
+            await import('@openliri/infra/utils/cronOwnership');
+          const service = await CronService.open(resolveDbPath());
+          try {
+            const existing = await service.get(id);
+            if (!existing || !canAccessCronJob(existing)) {
+              throw new AppError(
+                `No task with id "${id}"`,
+                ErrorCategory.EXECUTION,
+                ErrorSeverity.HIGH,
+                '1000'
+              );
+            }
+
+            await service.delete(id);
+
+            const executionTime = ToolUtils.calculateExecutionTime(startTime);
+            return ToolUtils.createSuccessResult(
+              { id, name: existing.name },
+              {
+                executionTime,
+                output: `Deleted task "${existing.name}" (${id}).`,
+                toolName: 'cron_delete',
+                executionId: ToolUtils.generateExecutionId('cron_delete'),
+                timestamp: Date.now(),
+              }
+            );
+          } finally {
+            await service.close();
+          }
         } catch (error) {
           const executionTime = ToolUtils.calculateExecutionTime(startTime);
           const msg =

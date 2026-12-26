@@ -1,0 +1,929 @@
+/**
+ * CronService — 定时任务统一管理面（Phase 0 / Task 0-1）
+ *
+ * 目标：HTTP / Agent 工具 / CLI / UI 走同一套创建、校验、重算、暂停恢复、立即执行语义。
+ * 不直接依赖会话/渠道；仅负责任务模型与调度状态，执行器与投递仍由 CronScheduler 注入。
+ */
+import { randomIdSuffix } from '@openliri/kernel';
+import {
+  computeNextCronRun,
+  isValidCronExpr,
+} from '@openliri/infra/utils/cron';
+import { parseSchedule } from '@openliri/infra/chronos/cron';
+import {
+  CRON_JOB_STATE,
+  validateCronTransition,
+  type CronJob,
+  type CronJobFilter,
+  type CronJobResult,
+  type CronOrigin,
+  type CronRepeat,
+  type CronSchedule,
+  type CronTarget,
+} from './types';
+import { CronJobStore } from './CronJobStore';
+
+export class CronValidationError extends Error {
+  readonly code = 'cron/input-invalid';
+  constructor(message: string) {
+    super(message);
+    this.name = 'CronValidationError';
+  }
+}
+
+export class CronServiceError extends Error {
+  constructor(
+    message: string,
+    readonly code: string
+  ) {
+    super(message);
+    this.name = 'CronServiceError';
+  }
+}
+
+export interface CronScheduleRequest {
+  schedule?: Partial<CronSchedule> | undefined;
+  scheduleMode?: string | undefined;
+  expression?: string | undefined;
+  everyValue?: number | string | undefined;
+  everyUnit?: string | undefined;
+  atHour?: string | number | undefined;
+  atMinute?: string | number | undefined;
+  timezone?: string | undefined;
+  /** 引导式规则（Phase 1 / Task 1-2）：HH:MM（可带秒，秒忽略） */
+  time?: string | undefined;
+  /** 引导式 weekly：ISO 星期 1=周一 … 7=周日 */
+  weekdays?: number[] | undefined;
+  /** 引导式 monthly：1–31（29–31 月份缺失时在月末运行） */
+  dayOfMonth?: number | undefined;
+}
+
+export interface CronTargetInput {
+  kind: string;
+  sessionId?: string | undefined;
+  workspaceId?: string | undefined;
+  workspacePath?: string | undefined;
+}
+
+function normalizeCronTarget(raw: CronTargetInput | undefined): CronTarget {
+  if (!raw) return { kind: 'new_once' };
+  const kind = typeof raw.kind === 'string' ? raw.kind.trim() : '';
+  if (kind === 'session') {
+    const sessionId =
+      typeof raw.sessionId === 'string' ? raw.sessionId.trim() : '';
+    if (!sessionId) {
+      throw new CronValidationError('target.sessionId 不能为空');
+    }
+    return { kind: 'session', sessionId };
+  }
+  if (kind === 'new_once' || kind === 'new') {
+    const workspaceId =
+      typeof raw.workspaceId === 'string' && raw.workspaceId.trim()
+        ? raw.workspaceId.trim()
+        : undefined;
+    const workspacePath =
+      typeof raw.workspacePath === 'string' && raw.workspacePath.trim()
+        ? raw.workspacePath.trim()
+        : undefined;
+    return {
+      kind,
+      ...(workspaceId ? { workspaceId } : {}),
+      ...(workspacePath ? { workspacePath } : {}),
+    };
+  }
+  throw new CronValidationError(`无效执行目标: ${kind || '(empty)'}`);
+}
+
+export interface CronCreateRequest extends CronScheduleRequest {
+  id?: string | undefined;
+  name: string;
+  prompt?: string | undefined;
+  silent?: boolean | undefined;
+  enabled?: boolean | undefined;
+  deliver?: string | undefined;
+  model?: string | undefined;
+  provider?: string | undefined;
+  baseUrl?: string | undefined;
+  agentId?: string | undefined;
+  workdir?: string | undefined;
+  skills?: string[] | undefined;
+  enabledToolsets?: string[] | undefined;
+  contextFrom?: string[] | undefined;
+  script?: string | undefined;
+  noAgent?: boolean | undefined;
+  ownerKey?: string | undefined;
+  sessionKey?: string | undefined;
+  origin?: CronOrigin | undefined;
+  repeat?: Partial<CronRepeat> | undefined;
+  maxConsecutiveErrors?: number | undefined;
+  target?: CronTargetInput | undefined;
+}
+
+export interface CronUpdatePatch extends CronScheduleRequest {
+  name?: string | undefined;
+  prompt?: string | undefined;
+  silent?: boolean | undefined;
+  enabled?: boolean | undefined;
+  deliver?: string | undefined;
+  model?: string | undefined;
+  provider?: string | undefined;
+  baseUrl?: string | undefined;
+  agentId?: string | undefined;
+  workdir?: string | undefined;
+  skills?: string[] | undefined;
+  enabledToolsets?: string[] | undefined;
+  contextFrom?: string[] | undefined;
+  script?: string | undefined;
+  noAgent?: boolean | undefined;
+  ownerKey?: string | undefined;
+  sessionKey?: string | undefined;
+  origin?: CronOrigin | undefined;
+  repeat?: Partial<CronRepeat> | undefined;
+  maxConsecutiveErrors?: number | undefined;
+  pausedReason?: string | undefined;
+  target?: CronTargetInput | undefined;
+  /** 乐观并发 revision（毫秒时间戳或 ISO 字符串）；不匹配 ⇒ cron/conflict */
+  expectedUpdatedAt?: number | string | undefined;
+}
+
+export interface CronServiceOptions {
+  wake?: (() => void) | undefined;
+  now?: (() => number) | undefined;
+  manualRunner?: ((job: CronJob) => Promise<CronJobResult>) | undefined;
+}
+
+const SCHEDULE_PATCH_KEYS: readonly (keyof CronUpdatePatch)[] = [
+  'schedule',
+  'scheduleMode',
+  'expression',
+  'everyValue',
+  'everyUnit',
+  'atHour',
+  'atMinute',
+  'timezone',
+  'time',
+  'weekdays',
+  'dayOfMonth',
+];
+
+function normalizeTimeZone(raw: string | undefined): string | undefined {
+  const tz = raw?.trim();
+  if (!tz) return undefined;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tz });
+  } catch {
+    throw new CronValidationError(`无效时区: ${tz}`);
+  }
+  return tz;
+}
+
+function requireCronExpression(expr: string, nowMs: number, tz: string): void {
+  if (!isValidCronExpr(expr)) {
+    throw new CronValidationError(`无效 cron 表达式: ${expr}`);
+  }
+  if (!computeNextCronRun(expr, nowMs, tz)) {
+    throw new CronValidationError(`cron 表达式无未来发生时点: ${expr}`);
+  }
+}
+
+function buildOnceAt(
+  hourRaw: string | number | undefined,
+  minuteRaw: string | number | undefined,
+  nowMs: number,
+  tz: string,
+  display: string
+): { schedule: CronSchedule; nextRunAt: string } {
+  const hour = Number.parseInt(String(hourRaw ?? ''), 10);
+  const minute = Number.parseInt(String(minuteRaw ?? ''), 10);
+  if (
+    !Number.isInteger(hour) ||
+    !Number.isInteger(minute) ||
+    hour < 0 ||
+    hour > 23 ||
+    minute < 0 ||
+    minute > 59
+  ) {
+    throw new CronValidationError(
+      'at 时间格式非法（需要 hour 0-23 / minute 0-59）'
+    );
+  }
+  const expr = `${minute} ${hour} * * *`;
+  const runAt = computeNextCronRun(expr, nowMs, tz);
+  if (!runAt) {
+    throw new CronValidationError('at 时间无可计算的发生时点');
+  }
+  return {
+    schedule: {
+      kind: 'once',
+      display,
+      runAt,
+      tz,
+    },
+    nextRunAt: runAt,
+  };
+}
+
+function parseClockTime(input: CronScheduleRequest): {
+  hour: number;
+  minute: number;
+  text: string;
+} {
+  const raw = input.time?.trim();
+  let hour: number;
+  let minute: number;
+  if (raw) {
+    const match = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(raw);
+    if (!match) {
+      throw new CronValidationError(`无效时间格式（需要 HH:MM）: ${raw}`);
+    }
+    hour = Number(match[1]);
+    minute = Number(match[2]);
+  } else if (input.atHour !== undefined && input.atMinute !== undefined) {
+    hour = Number(input.atHour);
+    minute = Number(input.atMinute);
+  } else {
+    throw new CronValidationError('引导式规则需要 time（HH:MM）');
+  }
+  if (
+    !Number.isInteger(hour) ||
+    hour < 0 ||
+    hour > 23 ||
+    !Number.isInteger(minute) ||
+    minute < 0 ||
+    minute > 59
+  ) {
+    throw new CronValidationError('时间超出范围（hour 0-23 / minute 0-59）');
+  }
+  return {
+    hour,
+    minute,
+    text: `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`,
+  };
+}
+
+function buildGuidedCron(
+  mode: string,
+  input: CronScheduleRequest,
+  nowMs: number,
+  tz: string,
+  expression: string
+): { schedule: CronSchedule; nextRunAt: string } | null {
+  if (mode !== 'daily' && mode !== 'weekly' && mode !== 'monthly') {
+    return null;
+  }
+  const { hour, minute, text } = parseClockTime(input);
+  let expr: string;
+  let display: string;
+  if (mode === 'daily') {
+    expr = `${minute} ${hour} * * *`;
+    display = expression || `daily ${text}`;
+  } else if (mode === 'weekly') {
+    if (!Array.isArray(input.weekdays) || input.weekdays.length === 0) {
+      throw new CronValidationError(
+        'weekly 需要 weekdays（1-7，1=周一，7=周日）'
+      );
+    }
+    const days = input.weekdays.map(Number);
+    if (days.some((d) => !Number.isInteger(d) || d < 1 || d > 7)) {
+      throw new CronValidationError('weekdays 仅允许 1-7（1=周一，7=周日）');
+    }
+    const unique = [...new Set(days)].sort((a, b) => a - b);
+    const cronDays = unique.map((d) => (d === 7 ? 0 : d)).sort((a, b) => a - b);
+    expr = `${minute} ${hour} * * ${cronDays.join(',')}`;
+    display = expression || `weekly ${unique.join(',')} ${text}`;
+  } else {
+    const dom = Number(input.dayOfMonth);
+    if (!Number.isInteger(dom) || dom < 1 || dom > 31) {
+      throw new CronValidationError('dayOfMonth 仅允许 1-31');
+    }
+    const domField = dom === 31 ? 'L' : dom >= 29 ? `${dom},L` : String(dom);
+    expr = `${minute} ${hour} ${domField} * *`;
+    display = expression || `monthly ${dom} ${text}`;
+  }
+  requireCronExpression(expr, nowMs, tz);
+  return {
+    schedule: { kind: 'cron', display, expr, tz },
+    nextRunAt: computeNextCronRun(expr, nowMs, tz)!,
+  };
+}
+
+function normalizeInterval(
+  valueRaw: number | string | undefined,
+  unitRaw: string | undefined,
+  nowMs: number,
+  display: string
+): CronSchedule {
+  const value = Number(valueRaw);
+  if (!Number.isFinite(value) || value <= 0 || !Number.isInteger(value)) {
+    throw new CronValidationError('间隔必须为正整数');
+  }
+  const unit = (unitRaw ?? 'minutes').toLowerCase();
+  const factor =
+    unit === 'm' || unit === 'minute' || unit === 'minutes'
+      ? 1
+      : unit === 'h' || unit === 'hour' || unit === 'hours'
+        ? 60
+        : unit === 'd' || unit === 'day' || unit === 'days'
+          ? 1440
+          : NaN;
+  if (!Number.isFinite(factor)) {
+    throw new CronValidationError(`无效间隔单位: ${unitRaw}`);
+  }
+  const minutes = value * factor;
+  if (minutes < 1) {
+    throw new CronValidationError('间隔最小为 1 分钟');
+  }
+  return {
+    kind: 'interval',
+    display,
+    minutes,
+    anchorAt: nowMs,
+  };
+}
+
+/**
+ * 归一化任意入口传入的调度请求；非法输入抛 CronValidationError。
+ * 返回的 nextRunAt 已基于 nowMs 计算（once 严格未来；cron 必须有未来发生时点）。
+ */
+export function normalizeCronSchedule(
+  input: CronScheduleRequest,
+  nowMs: number = Date.now()
+): { schedule: CronSchedule; nextRunAt: string } {
+  const requestedTz = normalizeTimeZone(input.timezone ?? input.schedule?.tz);
+  const tz = requestedTz ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const mode = input.scheduleMode?.trim().toLowerCase();
+  const expression =
+    input.expression?.trim() ||
+    (typeof input.schedule?.expr === 'string'
+      ? input.schedule.expr.trim()
+      : '');
+
+  // 显式 schedule 对象（update patch 或内部调用）
+  if (
+    input.schedule &&
+    !mode &&
+    !expression &&
+    input.everyValue === undefined &&
+    input.atHour === undefined
+  ) {
+    const sched = input.schedule;
+    if (sched.kind === 'once') {
+      const runAtMs = sched.runAt ? Date.parse(sched.runAt) : NaN;
+      if (!Number.isFinite(runAtMs) || runAtMs <= nowMs) {
+        throw new CronValidationError('一次性任务 runAt 必须为未来时间');
+      }
+      return {
+        schedule: {
+          kind: 'once',
+          display: sched.display ?? sched.runAt!,
+          runAt: new Date(runAtMs).toISOString(),
+          tz: normalizeTimeZone(sched.tz) ?? tz,
+        },
+        nextRunAt: new Date(runAtMs).toISOString(),
+      };
+    }
+    if (sched.kind === 'interval') {
+      const minutes = Number(sched.minutes ?? 0);
+      if (!Number.isFinite(minutes) || minutes < 1) {
+        throw new CronValidationError('interval.minutes 必须 ≥ 1');
+      }
+      return {
+        schedule: {
+          kind: 'interval',
+          display: sched.display ?? `每 ${minutes} 分钟`,
+          minutes,
+          anchorAt: sched.anchorAt ?? nowMs,
+        },
+        nextRunAt: new Date(nowMs + minutes * 60_000).toISOString(),
+      };
+    }
+    const expr = sched.expr?.trim() ?? '';
+    if (!expr) throw new CronValidationError('cron 表达式不能为空');
+    const schedTz = normalizeTimeZone(sched.tz) ?? tz;
+    requireCronExpression(expr, nowMs, schedTz);
+    return {
+      schedule: {
+        kind: 'cron',
+        display: sched.display ?? expr,
+        expr,
+        tz: schedTz,
+      },
+      nextRunAt: computeNextCronRun(expr, nowMs, schedTz)!,
+    };
+  }
+
+  if (mode === 'every') {
+    const display =
+      expression ||
+      `every ${input.everyValue ?? 30}${input.everyUnit ?? 'minutes'}`;
+    const schedule = normalizeInterval(
+      input.everyValue,
+      input.everyUnit,
+      nowMs,
+      display
+    );
+    return {
+      schedule,
+      nextRunAt: new Date(
+        nowMs + (schedule.minutes ?? 30) * 60_000
+      ).toISOString(),
+    };
+  }
+
+  if (mode === 'at') {
+    const hour = input.atHour ?? '00';
+    const minute = input.atMinute ?? '00';
+    const display =
+      expression ||
+      `at ${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+    return buildOnceAt(hour, minute, nowMs, tz, display);
+  }
+
+  const guided = buildGuidedCron(mode ?? '', input, nowMs, tz, expression);
+  if (guided) return guided;
+
+  // 未指定 mode：从 expression 推断（cron / every Nm / at HH:MM / @macro）
+  if (!expression) {
+    throw new CronValidationError('调度表达式不能为空');
+  }
+  const parsed = parseSchedule(expression);
+  if (!parsed) {
+    throw new CronValidationError(`无效调度表达式: ${expression}`);
+  }
+  if (parsed.kind === 'every') {
+    if (parsed.everyMs < 60_000) {
+      throw new CronValidationError('间隔最小为 1 分钟');
+    }
+    const minutes = Math.round(parsed.everyMs / 60_000);
+    return {
+      schedule: {
+        kind: 'interval',
+        display: expression,
+        minutes,
+        anchorAt: nowMs,
+      },
+      nextRunAt: new Date(nowMs + minutes * 60_000).toISOString(),
+    };
+  }
+  if (parsed.kind === 'at') {
+    const match = /^at\s+(\d{1,2}):(\d{2})$/i.exec(parsed.at.trim());
+    if (!match) throw new CronValidationError(`无效 at 表达式: ${expression}`);
+    return buildOnceAt(match[1], match[2], nowMs, tz, expression);
+  }
+  const expr = parsed.expr.trim();
+  requireCronExpression(expr, nowMs, tz);
+  return {
+    schedule: {
+      kind: 'cron',
+      display: expression,
+      expr,
+      tz,
+    },
+    nextRunAt: computeNextCronRun(expr, nowMs, tz)!,
+  };
+}
+
+/** 基于已存 schedule 计算下一次未来发生时点（恢复/调度用） */
+export function computeScheduleNextRun(
+  schedule: CronSchedule,
+  nowMs: number = Date.now()
+): string | null {
+  if (schedule.kind === 'once') {
+    if (!schedule.runAt) return null;
+    const ms = Date.parse(schedule.runAt);
+    return Number.isFinite(ms) && ms > nowMs
+      ? new Date(ms).toISOString()
+      : null;
+  }
+  if (schedule.kind === 'interval') {
+    const minutes = schedule.minutes ?? 30;
+    const intervalMs = minutes * 60_000;
+    const anchor = schedule.anchorAt;
+    if (
+      typeof anchor === 'number' &&
+      Number.isFinite(anchor) &&
+      intervalMs > 0
+    ) {
+      const elapsed = Math.max(0, nowMs - anchor);
+      const nextIndex = Math.floor(elapsed / intervalMs) + 1;
+      return new Date(anchor + nextIndex * intervalMs).toISOString();
+    }
+    return new Date(nowMs + intervalMs).toISOString();
+  }
+  if (!schedule.expr) return null;
+  return computeNextCronRun(schedule.expr, nowMs, schedule.tz);
+}
+
+function scheduleToRequest(schedule: CronSchedule): CronScheduleRequest {
+  if (schedule.kind === 'cron') {
+    return {
+      scheduleMode: 'cron',
+      expression: schedule.expr,
+      timezone: schedule.tz,
+    };
+  }
+  if (schedule.kind === 'interval') {
+    return {
+      scheduleMode: 'every',
+      everyValue: schedule.minutes ?? 30,
+      everyUnit: 'minutes',
+    };
+  }
+  return {
+    schedule: {
+      kind: 'once',
+      runAt: schedule.runAt,
+      tz: schedule.tz,
+      display: schedule.display,
+    },
+  };
+}
+
+function hasSchedulePatch(patch: CronUpdatePatch): boolean {
+  return SCHEDULE_PATCH_KEYS.some(
+    (key) => (patch as Record<string, unknown>)[key] !== undefined
+  );
+}
+
+function mergeScheduleRequest(
+  existing: CronSchedule,
+  patch: CronUpdatePatch
+): CronScheduleRequest {
+  if (patch.schedule) {
+    return {
+      ...patch,
+      schedule: {
+        ...existing,
+        ...patch.schedule,
+      },
+      timezone: patch.timezone ?? patch.schedule.tz ?? existing.tz,
+    };
+  }
+  const base = scheduleToRequest(existing);
+  const requestedMode = patch.scheduleMode?.trim().toLowerCase();
+  const wantsEvery =
+    patch.everyValue !== undefined || patch.everyUnit !== undefined;
+  const wantsAt = patch.atHour !== undefined || patch.atMinute !== undefined;
+  const wantsGuided =
+    patch.time !== undefined ||
+    patch.weekdays !== undefined ||
+    patch.dayOfMonth !== undefined;
+  const guidedMode =
+    patch.weekdays !== undefined
+      ? 'weekly'
+      : patch.dayOfMonth !== undefined
+        ? 'monthly'
+        : 'daily';
+
+  if (requestedMode) {
+    base.scheduleMode = requestedMode;
+    base.schedule = undefined;
+    base.expression = undefined;
+  } else if (wantsEvery) {
+    base.scheduleMode = 'every';
+    base.schedule = undefined;
+    base.expression = undefined;
+  } else if (wantsAt) {
+    base.scheduleMode = 'at';
+    base.schedule = undefined;
+    base.expression = undefined;
+  } else if (wantsGuided) {
+    base.scheduleMode = guidedMode;
+    base.schedule = undefined;
+    base.expression = undefined;
+  }
+
+  if (patch.expression !== undefined) {
+    base.expression = patch.expression;
+    // 仅传 expression（未显式指定 mode）⇒ 按表达式重新推断类型
+    if (!requestedMode && !wantsEvery && !wantsAt && !wantsGuided) {
+      base.scheduleMode = undefined;
+      base.schedule = undefined;
+      base.everyValue = undefined;
+      base.everyUnit = undefined;
+      base.atHour = undefined;
+      base.atMinute = undefined;
+      base.time = undefined;
+      base.weekdays = undefined;
+      base.dayOfMonth = undefined;
+    }
+  }
+  if (patch.everyValue !== undefined) base.everyValue = patch.everyValue;
+  if (patch.everyUnit !== undefined) base.everyUnit = patch.everyUnit;
+  if (patch.atHour !== undefined) base.atHour = patch.atHour;
+  if (patch.atMinute !== undefined) base.atMinute = patch.atMinute;
+  if (patch.time !== undefined) base.time = patch.time;
+  if (patch.weekdays !== undefined) base.weekdays = patch.weekdays;
+  if (patch.dayOfMonth !== undefined) base.dayOfMonth = patch.dayOfMonth;
+  if (patch.timezone !== undefined) base.timezone = patch.timezone;
+  return base;
+}
+
+export class CronService {
+  private readonly now: () => number;
+  private readonly wake: () => void;
+
+  constructor(
+    private readonly store: CronJobStore,
+    private readonly options: CronServiceOptions = {}
+  ) {
+    this.now = options.now ?? Date.now;
+    this.wake =
+      options.wake ??
+      (() => {
+        void import('./GlobalCronScheduler')
+          .then((m) => m.wakeGlobalCronScheduler())
+          .catch(() => {
+            // 唤醒失败（调度器未启动）不影响持久化结果
+          });
+      });
+  }
+
+  static async open(
+    dbPath: string,
+    options: CronServiceOptions = {}
+  ): Promise<CronService> {
+    const store = new CronJobStore(dbPath);
+    await store.init();
+    return new CronService(store, options);
+  }
+
+  async close(): Promise<void> {
+    await this.store.close();
+  }
+
+  async list(filter?: CronJobFilter): Promise<CronJob[]> {
+    return this.store.loadJobs(filter);
+  }
+
+  async get(id: string): Promise<CronJob | undefined> {
+    return this.store.getJob(id);
+  }
+
+  async create(input: CronCreateRequest): Promise<CronJob> {
+    const name = input.name?.trim();
+    if (!name) throw new CronValidationError('name 不能为空');
+    if (
+      input.deliver !== undefined &&
+      input.deliver !== 'local' &&
+      input.deliver !== 'origin'
+    ) {
+      throw new CronValidationError(
+        `不支持的投递方式: ${input.deliver}（当前仅支持 local / origin）`
+      );
+    }
+    const nowMs = this.now();
+    const { schedule, nextRunAt } = normalizeCronSchedule(input, nowMs);
+    const enabled = input.enabled !== false;
+    const prompt = input.prompt?.trim() || name;
+    const repeat: CronRepeat = {
+      times: schedule.kind === 'once' ? 1 : (input.repeat?.times ?? null),
+      completed: input.repeat?.completed ?? 0,
+    };
+    const job: CronJob = {
+      id: input.id ?? `cron-${nowMs}-${randomIdSuffix(6)}`,
+      name,
+      prompt,
+      skills: input.skills ?? [],
+      schedule,
+      scheduleDisplay: schedule.display,
+      repeat,
+      enabled,
+      state: enabled ? CRON_JOB_STATE.scheduled : CRON_JOB_STATE.paused,
+      ...(enabled
+        ? { nextRunAt }
+        : { pausedAt: nowMs, pausedReason: '创建时禁用' }),
+      createdAt: new Date(nowMs).toISOString(),
+      updatedAt: Date.now(),
+      deliver: input.deliver ?? 'local',
+      ...(input.model !== undefined ? { model: input.model } : {}),
+      ...(input.provider !== undefined ? { provider: input.provider } : {}),
+      ...(input.baseUrl !== undefined ? { baseUrl: input.baseUrl } : {}),
+      ...(input.agentId ? { agentId: input.agentId } : {}),
+      ...(input.workdir !== undefined ? { workdir: input.workdir } : {}),
+      ...(input.enabledToolsets
+        ? { enabledToolsets: input.enabledToolsets }
+        : {}),
+      ...(input.contextFrom ? { contextFrom: input.contextFrom } : {}),
+      ...(input.script !== undefined ? { script: input.script } : {}),
+      ...(input.noAgent !== undefined ? { noAgent: input.noAgent } : {}),
+      ...(input.ownerKey !== undefined ? { ownerKey: input.ownerKey } : {}),
+      ...(input.sessionKey !== undefined
+        ? { sessionKey: input.sessionKey }
+        : {}),
+      ...(input.origin ? { origin: input.origin } : {}),
+      target: normalizeCronTarget(input.target),
+      ...(input.silent !== undefined ? { silent: input.silent } : {}),
+      ...(input.maxConsecutiveErrors !== undefined
+        ? { maxConsecutiveErrors: input.maxConsecutiveErrors }
+        : {}),
+    };
+    await this.store.upsertJob(job);
+    if (enabled) this.wake();
+    return job;
+  }
+
+  async update(
+    id: string,
+    patch: CronUpdatePatch
+  ): Promise<CronJob | undefined> {
+    const existing = await this.store.getJob(id);
+    if (!existing) return undefined;
+    if (patch.expectedUpdatedAt !== undefined) {
+      const expected =
+        typeof patch.expectedUpdatedAt === 'number'
+          ? patch.expectedUpdatedAt
+          : Date.parse(patch.expectedUpdatedAt);
+      if (!Number.isFinite(expected)) {
+        throw new CronValidationError('expectedUpdatedAt 非法');
+      }
+      if (existing.updatedAt !== expected) {
+        throw new CronServiceError(
+          '任务已在其他位置被修改（版本冲突），请刷新后重试',
+          'cron/conflict'
+        );
+      }
+    }
+
+    const nowMs = this.now();
+    const updated: CronJob = { ...existing };
+    if (patch.name !== undefined) {
+      const name = patch.name.trim();
+      if (!name) throw new CronValidationError('name 不能为空');
+      updated.name = name;
+    }
+    if (patch.prompt !== undefined) {
+      updated.prompt = patch.prompt;
+    }
+    if (patch.silent !== undefined) updated.silent = patch.silent;
+    if (patch.deliver !== undefined) {
+      if (patch.deliver !== 'local' && patch.deliver !== 'origin') {
+        throw new CronValidationError(
+          `不支持的投递方式: ${patch.deliver}（当前仅支持 local / origin）`
+        );
+      }
+      updated.deliver = patch.deliver;
+    }
+    if (patch.model !== undefined) updated.model = patch.model;
+    if (patch.provider !== undefined) updated.provider = patch.provider;
+    if (patch.baseUrl !== undefined) updated.baseUrl = patch.baseUrl;
+    if (patch.agentId !== undefined) {
+      updated.agentId = patch.agentId.trim() || undefined;
+    }
+    if (patch.workdir !== undefined) updated.workdir = patch.workdir;
+    if (patch.skills !== undefined) updated.skills = patch.skills;
+    if (patch.enabledToolsets !== undefined) {
+      updated.enabledToolsets = patch.enabledToolsets;
+    }
+    if (patch.contextFrom !== undefined) {
+      updated.contextFrom = patch.contextFrom;
+    }
+    if (patch.script !== undefined) updated.script = patch.script;
+    if (patch.noAgent !== undefined) updated.noAgent = patch.noAgent;
+    if (patch.ownerKey !== undefined) updated.ownerKey = patch.ownerKey;
+    if (patch.sessionKey !== undefined) updated.sessionKey = patch.sessionKey;
+    if (patch.origin !== undefined) updated.origin = patch.origin;
+    if (patch.target !== undefined) {
+      updated.target = normalizeCronTarget(patch.target);
+    }
+    if (patch.repeat !== undefined) {
+      updated.repeat = {
+        times: patch.repeat.times ?? updated.repeat.times,
+        completed: patch.repeat.completed ?? updated.repeat.completed,
+      };
+    }
+    if (patch.maxConsecutiveErrors !== undefined) {
+      updated.maxConsecutiveErrors = patch.maxConsecutiveErrors;
+    }
+
+    const scheduleChanged = hasSchedulePatch(patch);
+    let nextFromSchedule: string | null = null;
+    if (scheduleChanged) {
+      const req = mergeScheduleRequest(existing.schedule, patch);
+      const normalized = normalizeCronSchedule(req, nowMs);
+      updated.schedule = normalized.schedule;
+      updated.scheduleDisplay = normalized.schedule.display;
+      updated.repeat =
+        normalized.schedule.kind === 'once'
+          ? { ...updated.repeat, times: 1 }
+          : updated.repeat;
+      nextFromSchedule = normalized.nextRunAt;
+    }
+
+    const wantPause = patch.enabled === false;
+    const wantResume = patch.enabled === true;
+
+    if (wantPause) {
+      if (existing.state === CRON_JOB_STATE.completed) {
+        throw new CronValidationError('已完成任务不能暂停');
+      }
+      validateCronTransition(existing.state, CRON_JOB_STATE.paused);
+      updated.state = CRON_JOB_STATE.paused;
+      updated.enabled = false;
+      updated.nextRunAt = undefined;
+      updated.pausedAt = nowMs;
+      updated.pausedReason =
+        patch.pausedReason ?? existing.pausedReason ?? '用户暂停';
+    } else if (wantResume) {
+      if (existing.state === CRON_JOB_STATE.completed && !scheduleChanged) {
+        throw new CronValidationError('已完成任务需修改调度规则后才能重新启用');
+      }
+      if (existing.state !== CRON_JOB_STATE.completed) {
+        validateCronTransition(existing.state, CRON_JOB_STATE.scheduled);
+      }
+      const next =
+        nextFromSchedule ?? computeScheduleNextRun(updated.schedule, nowMs);
+      if (!next) {
+        throw new CronValidationError('任务没有未来发生时点，无法恢复');
+      }
+      updated.state = CRON_JOB_STATE.scheduled;
+      updated.enabled = true;
+      updated.nextRunAt = next;
+      updated.pausedAt = undefined;
+      updated.pausedReason = undefined;
+    } else if (scheduleChanged) {
+      if (
+        existing.state === CRON_JOB_STATE.completed ||
+        existing.state === CRON_JOB_STATE.failed
+      ) {
+        if (!nextFromSchedule) {
+          throw new CronValidationError('任务没有未来发生时点');
+        }
+        updated.state = CRON_JOB_STATE.scheduled;
+        updated.enabled = true;
+        updated.nextRunAt = nextFromSchedule;
+        updated.pausedAt = undefined;
+        updated.pausedReason = undefined;
+      } else if (existing.state === CRON_JOB_STATE.paused) {
+        updated.enabled = false;
+        updated.nextRunAt = undefined;
+      } else if (nextFromSchedule) {
+        updated.nextRunAt = nextFromSchedule;
+      }
+    }
+
+    updated.updatedAt = Date.now();
+    await this.store.upsertJob(updated);
+    this.wake();
+    return updated;
+  }
+
+  async pause(id: string, reason?: string): Promise<CronJob | undefined> {
+    const existing = await this.store.getJob(id);
+    if (!existing) return undefined;
+    if (existing.state === CRON_JOB_STATE.paused) return existing;
+    await this.store.pauseJob(id, reason);
+    this.wake();
+    return this.store.getJob(id);
+  }
+
+  async resume(id: string): Promise<CronJob | undefined> {
+    const existing = await this.store.getJob(id);
+    if (!existing) return undefined;
+    if (existing.state === CRON_JOB_STATE.scheduled) return existing;
+    if (existing.state === CRON_JOB_STATE.completed) {
+      throw new CronValidationError('已完成任务需修改调度规则后才能重新启用');
+    }
+    const nextRunAt = computeScheduleNextRun(existing.schedule, this.now());
+    if (!nextRunAt) {
+      throw new CronValidationError('任务没有未来发生时点，无法恢复');
+    }
+    await this.store.resumeJob(id, nextRunAt);
+    this.wake();
+    return this.store.getJob(id);
+  }
+
+  async runNow(id: string): Promise<CronJobResult> {
+    const job = await this.store.getJob(id);
+    if (!job) {
+      throw new CronServiceError(`任务不存在: ${id}`, 'cron/not-found');
+    }
+    if (this.options.manualRunner) {
+      return this.options.manualRunner(job);
+    }
+    const { getGlobalCronScheduler } = await import('./GlobalCronScheduler');
+    const scheduler = getGlobalCronScheduler();
+    if (!scheduler) {
+      throw new CronServiceError(
+        '调度器未启动，无法立即执行',
+        'cron/unavailable'
+      );
+    }
+    return scheduler.runJobNow(job.id);
+  }
+
+  async delete(id: string): Promise<boolean> {
+    const existing = await this.store.getJob(id);
+    if (!existing) return false;
+    await this.store.deleteJob(id);
+    this.wake();
+    return true;
+  }
+}
+
+export async function openCronService(
+  dbPath: string,
+  options: CronServiceOptions = {}
+): Promise<CronService> {
+  return CronService.open(dbPath, options);
+}

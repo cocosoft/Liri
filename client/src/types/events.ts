@@ -247,7 +247,8 @@ export interface LiriEventMap {
       | "validation"
       | "loop-guard"
       | "other"
-      | "workspace";
+      | "workspace"
+      | "schedule";
   };
   "session/summary": {
     content: string;

@@ -110,6 +110,20 @@ export interface CronJobStorePort {
   close(): Promise<void>;
 }
 
+/** Cron 统一管理服务端口（Phase 0 / Task 0-1：四入口共用同一管理语义） */
+export interface CronServicePort {
+  create(input: Record<string, unknown>): Promise<unknown>;
+  update(
+    id: string,
+    patch: Record<string, unknown>
+  ): Promise<unknown | undefined>;
+  pause(id: string, reason?: string): Promise<unknown | undefined>;
+  resume(id: string): Promise<unknown | undefined>;
+  runNow(id: string): Promise<unknown>;
+  delete(id: string): Promise<boolean>;
+  close(): Promise<void>;
+}
+
 /** Cron 运行日志句柄（P2；同样**调用方自持会话**） */
 export interface CronRunLogPort {
   init(): Promise<void>;
@@ -365,6 +379,8 @@ export interface TaskOpsPort {
    * ⚠️ `resolveDbPath()` **内聚实现侧**（实测 7 处**同参** ⇒ 可内聚，规则 12）。
    */
   createCronJobStore(): Promise<CronJobStorePort>;
+  /** 新建并返回 Cron 统一管理服务（Phase 0 / Task 0-1） */
+  createCronService(): Promise<CronServicePort>;
   /** 新建并返回 Cron 运行日志句柄（原 `new CronRunLog(resolveDbPath())`） */
   createCronRunLog(): Promise<CronRunLogPort>;
   /** 唤醒全局调度器（原 `wakeGlobalCronScheduler()`；**调用方保留 try/catch** 以容忍"未启动"） */

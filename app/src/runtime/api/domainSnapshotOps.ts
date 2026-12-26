@@ -1029,6 +1029,27 @@ export class DomainSnapshotOps {
           close: () => store.close(),
         };
       },
+      createCronService: async () => {
+        const { CronService } = await import('@modules/tasks/cron/CronService');
+        const { CronJobStore } =
+          await import('@modules/tasks/cron/CronJobStore');
+        const { resolveTenantDbPath } =
+          await import('@openliri/infra/environment');
+        const store = new CronJobStore(resolveTenantDbPath());
+        await store.init();
+        const service = new CronService(store);
+        return {
+          create: (input: Record<string, unknown>) =>
+            service.create(input as never),
+          update: (id: string, patch: Record<string, unknown>) =>
+            service.update(id, patch as never),
+          pause: (id: string, reason?: string) => service.pause(id, reason),
+          resume: (id: string) => service.resume(id),
+          runNow: (id: string) => service.runNow(id),
+          delete: (id: string) => service.delete(id),
+          close: () => service.close(),
+        };
+      },
       createCronRunLog: async () => {
         const { CronRunLog } = await import('@modules/tasks/cron/CronRunLog');
         // T25-02 补（2026-10-25）：同 `createCronJobStore`，库路径随当前身份。
@@ -1541,6 +1562,9 @@ export class DomainSnapshotOps {
             list: () => store.list(),
             get: (id: string) => store.get(id),
             upsert: (template) => store.upsert(template),
+            updateIfUnchanged: (template, expectedUpdatedAt) =>
+              store.updateIfUnchanged(template, expectedUpdatedAt),
+            incrementUsage: (id: string) => store.incrementUsage(id),
             remove: (id: string) => store.remove(id),
           };
         },

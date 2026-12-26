@@ -270,12 +270,17 @@ describe('cron handlers（统一 CronService 入口）', () => {
     expect((await store.getJob(createdId))?.schedule.tz).toBe(appTimezone);
 
     const foreignTimezone = appTimezone === 'UTC' ? 'Asia/Shanghai' : 'UTC';
-    const legacy = await service.create({
+    const legacyBase = await service.create({
       name: 'legacy-tz',
       prompt: 'p',
       expression: '0 8 * * *',
-      timezone: foreignTimezone,
     });
+    const legacyRecord = (await store.getJob(legacyBase.id))!;
+    await store.upsertJob({
+      ...legacyRecord,
+      schedule: { ...legacyRecord.schedule, tz: foreignTimezone },
+    });
+    const legacy = { id: legacyBase.id };
     const updateRes = makeRes();
     await handleUpdateCron(
       makeReq('PUT', `/v1/cron/${legacy.id}`, {
@@ -310,7 +315,6 @@ describe('cron handlers（统一 CronService 入口）', () => {
       name: 'edit',
       prompt: 'p',
       expression: '0 0 * * *',
-      timezone: 'UTC',
     });
 
     const res = makeRes();
@@ -362,7 +366,6 @@ describe('cron handlers（统一 CronService 入口）', () => {
       name: 'run-now',
       prompt: 'p',
       expression: '0 0 * * *',
-      timezone: 'UTC',
     });
     await service.pause(created.id, '暂停');
     const before = await store.getJob(created.id);
@@ -387,13 +390,11 @@ describe('cron handlers（统一 CronService 入口）', () => {
       name: 'scheduled-job',
       prompt: 'p',
       expression: '0 9 * * *',
-      timezone: 'UTC',
     });
     const paused = await service.create({
       name: 'paused-job',
       prompt: 'p',
       expression: '0 8 * * *',
-      timezone: 'UTC',
     });
     await service.pause(paused.id, '暂停');
 
@@ -454,7 +455,6 @@ describe('cron handlers（统一 CronService 入口）', () => {
       name: 'history-job',
       prompt: 'p',
       expression: '0 9 * * *',
-      timezone: 'UTC',
     });
     const res = makeRes();
     await handleCronJobHistory(
@@ -484,13 +484,11 @@ describe('cron handlers（统一 CronService 入口）', () => {
       name: 'ended-job',
       prompt: 'p',
       expression: '0 9 * * *',
-      timezone: 'UTC',
     });
     const active = await service.create({
       name: 'active-job',
       prompt: 'p',
       expression: '0 8 * * *',
-      timezone: 'UTC',
     });
     await store.updateJobState(ended.id, 'completed');
 
@@ -508,7 +506,6 @@ describe('cron handlers（统一 CronService 入口）', () => {
       name: 'detail-job',
       prompt: 'p',
       expression: '0 9 * * *',
-      timezone: 'UTC',
       target: { kind: 'session', sessionId: 'session-a' },
     });
     const res = makeRes();
@@ -534,7 +531,6 @@ describe('cron handlers（统一 CronService 入口）', () => {
       name: 'pause-resume',
       prompt: 'p',
       expression: '0 9 * * *',
-      timezone: 'UTC',
     });
 
     const paused = makeRes();
@@ -563,7 +559,6 @@ describe('cron handlers（统一 CronService 入口）', () => {
       name: 'notify-job',
       prompt: 'p',
       expression: '0 9 * * *',
-      timezone: 'UTC',
       target: { kind: 'session', sessionId: 'session-a' },
     });
 
@@ -610,7 +605,6 @@ describe('cron handlers（统一 CronService 入口）', () => {
       name: 'pending-job',
       prompt: 'p',
       expression: '0 9 * * *',
-      timezone: 'UTC',
     });
     const res = makeRes();
     await handleRunCron(

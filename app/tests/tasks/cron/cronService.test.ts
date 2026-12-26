@@ -34,7 +34,10 @@ afterAll(() => {
   rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
 });
 
-async function makeService(now = NOW): Promise<{
+async function makeService(
+  now = NOW,
+  timezone: string | null = 'UTC'
+): Promise<{
   service: CronService;
   store: CronJobStore;
   wakes: () => number;
@@ -48,6 +51,7 @@ async function makeService(now = NOW): Promise<{
     wake: () => {
       wakeCount += 1;
     },
+    ...(timezone ? { timezone } : {}),
   });
   return { service, store, wakes: () => wakeCount };
 }
@@ -70,7 +74,6 @@ describe('CronService（统一任务模型/状态/入口）', () => {
       scheduleMode: 'at',
       atHour: '09',
       atMinute: '30',
-      timezone: 'UTC',
     });
 
     expect(job.schedule.kind).toBe('once');
@@ -90,7 +93,7 @@ describe('CronService（统一任务模型/状态/入口）', () => {
       typeof configured === 'string' && configured.trim()
         ? configured.trim()
         : DEFAULT_TIMEZONE;
-    const { service, store } = await makeService();
+    const { service, store } = await makeService(NOW, null);
     const job = await service.create({
       name: 'app-timezone',
       prompt: 'p',
@@ -106,7 +109,6 @@ describe('CronService（统一任务模型/状态/入口）', () => {
       name: 'lightweight-job',
       prompt: 'hello',
       expression: '0 9 * * *',
-      timezone: 'UTC',
       executionMode: 'lightweight',
     });
     expect(job.executionMode).toBe('lightweight');
@@ -132,21 +134,29 @@ describe('CronService（统一任务模型/状态/入口）', () => {
       await import('@modules/tasks/cron/CronService');
     const appTimezone = getApplicationTimezone();
     const foreignTimezone = appTimezone === 'UTC' ? 'Asia/Shanghai' : 'UTC';
-    const { service, store } = await makeService();
-    const cronJob = await service.create({
+    const { service, store } = await makeService(NOW, null);
+    const cronBase = await service.create({
       name: 'tz-cron',
       prompt: 'p',
       expression: '0 9 * * *',
-      timezone: foreignTimezone,
     });
-    const onceJob = await service.create({
+    const cronJob = (await store.getJob(cronBase.id))!;
+    await store.upsertJob({
+      ...cronJob,
+      schedule: { ...cronJob.schedule, tz: foreignTimezone },
+    });
+    const onceBase = await service.create({
       name: 'tz-once',
       prompt: 'p',
       scheduleMode: 'at',
       atDate: '2099-01-02',
       atHour: '09',
       atMinute: '30',
-      timezone: foreignTimezone,
+    });
+    const onceJob = (await store.getJob(onceBase.id))!;
+    await store.upsertJob({
+      ...onceJob,
+      schedule: { ...onceJob.schedule, tz: foreignTimezone },
     });
 
     const migrated = await service.migrateTimezoneToApplication();
@@ -158,8 +168,8 @@ describe('CronService（统一任务模型/状态/入口）', () => {
     await store.close();
   });
 
-  it('scheduleMode=at 支持 atDate + atSecond 并按显式时区换算', async () => {
-    const { service, store } = await makeService();
+  it('scheduleMode=at 支持 atDate + atSecond 并按应用时区换算', async () => {
+    const { service, store } = await makeService(NOW, 'Asia/Shanghai');
     const job = await service.create({
       name: 'at-date-second',
       prompt: 'run once at date',
@@ -168,7 +178,6 @@ describe('CronService（统一任务模型/状态/入口）', () => {
       atHour: '09',
       atMinute: '30',
       atSecond: '45',
-      timezone: 'Asia/Shanghai',
     });
 
     expect(job.schedule.kind).toBe('once');
@@ -188,7 +197,6 @@ describe('CronService（统一任务模型/状态/入口）', () => {
         atDate: '2025-12-31',
         atHour: '09',
         atMinute: '00',
-        timezone: 'UTC',
       })
     ).rejects.toThrow();
     await expect(
@@ -199,7 +207,6 @@ describe('CronService（统一任务模型/状态/入口）', () => {
         atDate: '2026-02-31',
         atHour: '09',
         atMinute: '00',
-        timezone: 'UTC',
       })
     ).rejects.toThrow();
     expect((await store.loadJobs()).length).toBe(0);
@@ -216,7 +223,6 @@ describe('CronService（统一任务模型/状态/入口）', () => {
       atHour: '09',
       atMinute: '30',
       atSecond: '45',
-      timezone: 'UTC',
     });
     const updated = await service.update(job.id, { atSecond: '10' });
     expect(updated?.schedule.runAt).toBe('2026-01-02T09:30:10.000Z');
@@ -254,25 +260,24 @@ describe('CronService（统一任务模型/状态/入口）', () => {
     await store.close();
   });
 
-  it('显式 IANA 时区参与 cron 下次运行计算；非法时区拒绝', async () => {
-    const { service, store } = await makeService();
+  it('任务级 timezone 入参已移除：显式传入被忽略，始终使用应用时区', async () => {
+    const { service, store } = await makeService(NOW, 'UTC');
     const job = await service.create({
       name: 'utc-cron',
       prompt: 'p',
       expression: '0 9 * * *',
-      timezone: 'UTC',
-    });
+      timezone: 'Asia/Shanghai',
+    } as never);
     expect(job.schedule.tz).toBe('UTC');
     expect(job.nextRunAt).toBe('2026-01-01T09:00:00.000Z');
 
-    await expect(
-      service.create({
-        name: 'bad-tz',
-        prompt: 'p',
-        expression: '0 9 * * *',
-        timezone: 'Not/AZone',
-      })
-    ).rejects.toThrow();
+    const ignored = await service.create({
+      name: 'ignored-tz',
+      prompt: 'p',
+      expression: '0 9 * * *',
+      timezone: 'Not/AZone',
+    } as never);
+    expect(ignored.schedule.tz).toBe('UTC');
     await store.close();
   });
 
@@ -282,7 +287,6 @@ describe('CronService（统一任务模型/状态/入口）', () => {
       name: 'edit-me',
       prompt: 'p',
       expression: '0 8 * * *',
-      timezone: 'UTC',
     });
     const beforeWake = wakes();
 
@@ -307,7 +311,6 @@ describe('CronService（统一任务模型/状态/入口）', () => {
       name: 'pause-resume',
       prompt: 'p',
       expression: '0 9 * * *',
-      timezone: 'UTC',
     });
 
     const paused = await service.pause(job.id, '维护');
@@ -329,7 +332,6 @@ describe('CronService（统一任务模型/状态/入口）', () => {
       name: 'toggle',
       prompt: 'p',
       expression: '0 9 * * *',
-      timezone: 'UTC',
     });
 
     const disabled = await service.update(job.id, { enabled: false });
@@ -364,7 +366,6 @@ describe('CronService（统一任务模型/状态/入口）', () => {
       name: 'manual',
       prompt: 'p',
       expression: '0 9 * * *',
-      timezone: 'UTC',
     });
     await service.pause(job.id, '暂停中');
 
@@ -390,7 +391,6 @@ describe('CronService（统一任务模型/状态/入口）', () => {
 
     const asCron = await service.update(interval.id, {
       expression: '0 9 * * *',
-      timezone: 'UTC',
     });
     expect(asCron?.schedule.kind).toBe('cron');
     expect(asCron?.schedule.expr).toBe('0 9 * * *');
@@ -400,7 +400,6 @@ describe('CronService（统一任务模型/状态/入口）', () => {
       scheduleMode: 'at',
       atHour: '09',
       atMinute: '30',
-      timezone: 'UTC',
     });
     expect(asOnce?.schedule.kind).toBe('once');
     expect(asOnce?.nextRunAt).toBe(asOnce?.schedule.runAt);
@@ -412,7 +411,6 @@ describe('CronService（统一任务模型/状态/入口）', () => {
       name: 'optimistic',
       prompt: 'p',
       expression: '0 9 * * *',
-      timezone: 'UTC',
     });
     expect(typeof job.updatedAt).toBe('number');
     const staleUpdatedAt = job.updatedAt!;
@@ -436,7 +434,6 @@ describe('CronService（统一任务模型/状态/入口）', () => {
         name: 'bad-deliver',
         prompt: 'p',
         expression: '0 9 * * *',
-        timezone: 'UTC',
         deliver: 'webhook',
       })
     ).rejects.toThrow();
@@ -449,7 +446,6 @@ describe('CronService（统一任务模型/状态/入口）', () => {
       name: 'disabled',
       prompt: 'p',
       expression: '0 9 * * *',
-      timezone: 'UTC',
       enabled: false,
     });
     expect(job.state).toBe('paused');

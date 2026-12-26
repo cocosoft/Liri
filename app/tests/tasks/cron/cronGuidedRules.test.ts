@@ -23,7 +23,11 @@ const NOW = Date.parse('2026-01-01T00:00:00.000Z'); // Thursday
 async function makeService() {
   const store = new CronJobStore(join(dir, `guided-${seq++}.db`));
   await store.init();
-  const service = new CronService(store, { now: () => NOW, wake: () => {} });
+  const service = new CronService(store, {
+    now: () => NOW,
+    wake: () => {},
+    timezone: 'UTC',
+  });
   return { store, service };
 }
 
@@ -36,7 +40,6 @@ describe('引导式规则（daily / weekly / monthly）', () => {
         prompt: 'p',
         scheduleMode: 'daily',
         time: '09:30',
-        timezone: 'UTC',
       });
       expect(job.schedule.kind).toBe('cron');
       expect(job.schedule.expr).toBe('30 9 * * *');
@@ -56,7 +59,6 @@ describe('引导式规则（daily / weekly / monthly）', () => {
         scheduleMode: 'weekly',
         time: '08:00',
         weekdays: [1, 2, 3, 4, 5],
-        timezone: 'UTC',
       });
       expect(job.schedule.kind).toBe('cron');
       expect(job.schedule.expr).toBe('0 8 * * 1,2,3,4,5');
@@ -75,7 +77,6 @@ describe('引导式规则（daily / weekly / monthly）', () => {
         scheduleMode: 'weekly',
         time: '10:00',
         weekdays: [7],
-        timezone: 'UTC',
       });
       expect(job.schedule.expr).toBe('0 10 * * 0');
     } finally {
@@ -92,7 +93,6 @@ describe('引导式规则（daily / weekly / monthly）', () => {
         scheduleMode: 'monthly',
         time: '09:00',
         dayOfMonth: 31,
-        timezone: 'UTC',
       });
       expect(job.schedule.kind).toBe('cron');
       expect(job.schedule.expr).toBe('0 9 L * *');

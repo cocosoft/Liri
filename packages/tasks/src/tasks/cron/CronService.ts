@@ -58,7 +58,6 @@ export interface CronScheduleRequest {
   atDate?: string | undefined;
   /** Task 2-2：Once 秒（0-59，缺省 0） */
   atSecond?: string | number | undefined;
-  timezone?: string | undefined;
   /** 引导式规则（Phase 1 / Task 1-2）：HH:MM（可带秒，秒忽略） */
   time?: string | undefined;
   /** 引导式 weekly：ISO 星期 1=周一 … 7=周日 */
@@ -163,6 +162,8 @@ export interface CronServiceOptions {
   wake?: (() => void) | undefined;
   now?: (() => number) | undefined;
   manualRunner?: ((job: CronJob) => Promise<CronJobResult>) | undefined;
+  /** 应用级时区注入（缺省读 config.timezone；测试/嵌入方可显式注入） */
+  timezone?: string | undefined;
 }
 
 const SCHEDULE_PATCH_KEYS: readonly (keyof CronUpdatePatch)[] = [
@@ -176,7 +177,6 @@ const SCHEDULE_PATCH_KEYS: readonly (keyof CronUpdatePatch)[] = [
   'atMinute',
   'atDate',
   'atSecond',
-  'timezone',
   'time',
   'weekdays',
   'dayOfMonth',
@@ -481,10 +481,11 @@ function normalizeRRuleSchedule(
  */
 export function normalizeCronSchedule(
   input: CronScheduleRequest,
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  applicationTimezone?: string
 ): { schedule: CronSchedule; nextRunAt: string } {
-  const requestedTz = normalizeTimeZone(input.timezone ?? input.schedule?.tz);
-  const tz = requestedTz ?? getApplicationTimezone();
+  const tz =
+    normalizeTimeZone(applicationTimezone) ?? getApplicationTimezone();
   const mode = input.scheduleMode?.trim().toLowerCase();
   const expression =
     input.expression?.trim() ||
@@ -511,7 +512,7 @@ export function normalizeCronSchedule(
           kind: 'once',
           display: sched.display ?? sched.runAt!,
           runAt: new Date(runAtMs).toISOString(),
-          tz: normalizeTimeZone(sched.tz) ?? tz,
+          tz,
         },
         nextRunAt: new Date(runAtMs).toISOString(),
       };
@@ -534,7 +535,7 @@ export function normalizeCronSchedule(
     if (sched.kind === 'rrule') {
       return normalizeRRuleSchedule(
         sched.rrule ?? '',
-        normalizeTimeZone(sched.tz) ?? tz,
+        tz,
         nowMs,
         {
           display: sched.display,
@@ -546,16 +547,15 @@ export function normalizeCronSchedule(
     }
     const expr = sched.expr?.trim() ?? '';
     if (!expr) throw new CronValidationError('cron 表达式不能为空');
-    const schedTz = normalizeTimeZone(sched.tz) ?? tz;
-    requireCronExpression(expr, nowMs, schedTz);
+    requireCronExpression(expr, nowMs, tz);
     return {
       schedule: {
         kind: 'cron',
         display: sched.display ?? expr,
         expr,
-        tz: schedTz,
+        tz,
       },
-      nextRunAt: computeNextCronRun(expr, nowMs, schedTz)!,
+      nextRunAt: computeNextCronRun(expr, nowMs, tz)!,
     };
   }
 
@@ -701,14 +701,12 @@ function scheduleToRequest(schedule: CronSchedule): CronScheduleRequest {
     return {
       scheduleMode: 'rrule',
       rrule: schedule.rrule,
-      timezone: schedule.tz,
     };
   }
   if (schedule.kind === 'cron') {
     return {
       scheduleMode: 'cron',
       expression: schedule.expr,
-      timezone: schedule.tz,
     };
   }
   if (schedule.kind === 'interval') {
@@ -736,7 +734,6 @@ function scheduleToRequest(schedule: CronSchedule): CronScheduleRequest {
         parts.find((item) => item.type === type)?.value ?? '';
       return {
         scheduleMode: 'at',
-        timezone: schedule.tz,
         atDate: `${part('year')}-${part('month')}-${part('day')}`,
         atHour: part('hour'),
         atMinute: part('minute'),
@@ -773,7 +770,6 @@ function mergeScheduleRequest(
         ...existing,
         ...patch.schedule,
       },
-      timezone: patch.timezone ?? patch.schedule.tz ?? existing.tz,
     };
   }
   const base = scheduleToRequest(existing);
@@ -848,7 +844,6 @@ function mergeScheduleRequest(
   if (patch.weekdays !== undefined) base.weekdays = patch.weekdays;
   if (patch.dayOfMonth !== undefined) base.dayOfMonth = patch.dayOfMonth;
   if (patch.rrule !== undefined) base.rrule = patch.rrule;
-  if (patch.timezone !== undefined) base.timezone = patch.timezone;
   return base;
 }
 
@@ -881,6 +876,11 @@ export class CronService {
             // 唤醒失败（调度器未启动）不影响持久化结果
           });
       });
+  }
+
+  /** 应用级时区（服务注入优先，否则读 config.timezone/默认时区） */
+  private appTimezone(): string {
+    return normalizeTimeZone(this.options.timezone) ?? getApplicationTimezone();
   }
 
   static async open(
@@ -924,7 +924,7 @@ export class CronService {
    */
   async migrateTimezoneToApplication(): Promise<number> {
     return serializeManagementWrite(async () => {
-      const appTimezone = getApplicationTimezone();
+      const appTimezone = this.appTimezone();
       const jobs = await this.store.loadJobs();
       let migrated = 0;
       const nowMs = this.now();
@@ -934,8 +934,9 @@ export class CronService {
         if (job.schedule.tz === appTimezone) continue;
         try {
           const normalized = normalizeCronSchedule(
-            { ...scheduleToRequest(job.schedule), timezone: appTimezone },
-            nowMs
+            scheduleToRequest(job.schedule),
+            nowMs,
+            appTimezone
           );
           const updated: CronJob = {
             ...job,
@@ -975,7 +976,11 @@ export class CronService {
         );
       }
       const nowMs = this.now();
-      const { schedule, nextRunAt } = normalizeCronSchedule(input, nowMs);
+      const { schedule, nextRunAt } = normalizeCronSchedule(
+        input,
+        nowMs,
+        this.appTimezone()
+      );
       const enabled = input.enabled !== false;
       const prompt = input.prompt?.trim() || name;
       let scheduleRepeatTimes = input.repeat?.times ?? null;
@@ -1101,11 +1106,16 @@ export class CronService {
         updated.maxConsecutiveErrors = patch.maxConsecutiveErrors;
       }
 
-      const scheduleChanged = hasSchedulePatch(patch);
+      const appTimezone = this.appTimezone();
+      const timezoneDrifted =
+        (existing.schedule.kind === 'cron' ||
+          existing.schedule.kind === 'rrule') &&
+        existing.schedule.tz !== appTimezone;
+      const scheduleChanged = hasSchedulePatch(patch) || timezoneDrifted;
       let nextFromSchedule: string | null = null;
       if (scheduleChanged) {
         const req = mergeScheduleRequest(existing.schedule, patch);
-        const normalized = normalizeCronSchedule(req, nowMs);
+        const normalized = normalizeCronSchedule(req, nowMs, appTimezone);
         updated.schedule = normalized.schedule;
         updated.scheduleDisplay = normalized.schedule.display;
         updated.repeat =

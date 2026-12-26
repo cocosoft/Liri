@@ -49,6 +49,7 @@ import {
 import { applyWorktreeToProject } from '../apply/WorkspaceApply';
 import {
   isWorktreeEnvironmentTrusted,
+  loadWorktreeEnvironment,
   runWorktreeEnvironmentPhase,
 } from '../WorktreeEnvironment';
 const logger = getLogger('Workspace');
@@ -399,6 +400,24 @@ export async function exitWorktree(
 
     // Phase 1.4：移除前执行 cleanup（仅受信工作区运行；配置非法/执行失败则中止移除，保留工作树）
     const envRoot = resolve(mainRepoPath || chdirTarget || cwd);
+    // Phase 1.5：永久保留标记优先于 force —— 无论是否强制都拒绝移除
+    try {
+      const envConfig = loadWorktreeEnvironment(envRoot);
+      if (envConfig?.retainWorktrees === true) {
+        logger.warn('exitWorktree 拒绝移除：项目配置标记工作树永久保留', {
+          slug,
+          worktreePath,
+        });
+        return {
+          success: false,
+          type: 'error',
+          error: `Worktree "${slug}" 被项目环境配置标记为永久保留，拒绝移除`,
+          message: `Worktree "${slug}" 已配置 retainWorktrees=true，不能移除；如需移除请先关闭该配置。`,
+        };
+      }
+    } catch {
+      // @ignore-catch — 非法配置由下方 cleanup 阶段统一 fail-closed 处理
+    }
     const cleanup = await runWorktreeEnvironmentPhase({
       workspaceRoot: envRoot,
       worktreePath,

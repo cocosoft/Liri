@@ -161,6 +161,31 @@ describe('WorkspaceFiles — 读取与边界', () => {
     expect(fileV2.version).not.toBe(fileV1.version);
   });
 
+  it('搜索默认遵循 .gitignore；respectGitignore=false 时包含忽略项', async () => {
+    const root = makeWorkspace();
+    writeFileSync(
+      join(root, '.gitignore'),
+      'secret.txt\nignored-dir/\n',
+      'utf-8'
+    );
+    writeFileSync(join(root, 'secret.txt'), 'x', 'utf-8');
+    mkdirSync(join(root, 'ignored-dir'), { recursive: true });
+    writeFileSync(join(root, 'ignored-dir', 'deep.txt'), 'x', 'utf-8');
+
+    const defaultResult = await searchWorkspaceFiles(root, { query: '' });
+    const defaultPaths = defaultResult.matches.map((m) => m.path);
+    expect(defaultPaths).not.toContain('secret.txt');
+    expect(defaultPaths.some((p) => p.startsWith('ignored-dir'))).toBe(false);
+
+    const rawResult = await searchWorkspaceFiles(root, {
+      query: '',
+      respectGitignore: false,
+    });
+    const rawPaths = rawResult.matches.map((m) => m.path);
+    expect(rawPaths).toContain('secret.txt');
+    expect(rawPaths).toContain('ignored-dir/deep.txt');
+  });
+
   it('搜索按名称/相对路径匹配并支持 limit/truncated', async () => {
     const root = makeWorkspace();
     const result = await searchWorkspaceFiles(root, { query: 'src/a' });

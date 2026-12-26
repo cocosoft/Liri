@@ -17,9 +17,13 @@ import {
   realpath,
   stat,
 } from 'node:fs/promises';
-import { constants as fsConstants } from 'node:fs';
+import { constants as fsConstants, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import {
+  isPathIgnored,
+  parseGitignoreFile,
+} from '@openliri/infra/utils/git/GitignoreParser';
 
 export type WorkspaceFileErrorCode =
   | 'invalid-request'
@@ -427,6 +431,11 @@ export async function searchWorkspaceFiles(
   const matches: WorkspaceSearchMatch[] = [];
   let scanned = 0;
   let truncated = false;
+  const gitignorePath = join(rootReal, '.gitignore');
+  const ignoreRules =
+    request.respectGitignore === false || !existsSync(gitignorePath)
+      ? []
+      : (await parseGitignoreFile(gitignorePath)).rules;
 
   const walk = async (dir: string): Promise<void> => {
     if (truncated) return;
@@ -443,6 +452,16 @@ export async function searchWorkspaceFiles(
       if (!request.includeHidden && name.startsWith('.')) continue;
       if (entry.isSymbolicLink()) continue;
       const full = join(dir, name);
+      if (
+        ignoreRules.length > 0 &&
+        isPathIgnored(
+          entry.isDirectory() ? `${full}${sep}` : full,
+          ignoreRules,
+          rootReal
+        )
+      ) {
+        continue;
+      }
       const rel = relative(rootReal, full).replace(/\\/g, '/');
       if (entry.isDirectory()) {
         if (SEARCH_IGNORED_DIRS.has(name)) continue;

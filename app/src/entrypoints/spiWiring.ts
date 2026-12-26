@@ -793,8 +793,9 @@ export async function registerAllSpis(
       const warnedOpenRisks =
         (globalThis as { __liriSandboxRiskWarned?: Set<string> })
           .__liriSandboxRiskWarned ??
-        ((globalThis as { __liriSandboxRiskWarned?: Set<string> }).__liriSandboxRiskWarned =
-          new Set<string>());
+        ((
+          globalThis as { __liriSandboxRiskWarned?: Set<string> }
+        ).__liriSandboxRiskWarned = new Set<string>());
       logger.info('沙箱姿态（本次进程）', {
         mode: posture.mode,
         permissionLevel: posture.permissionLevel,

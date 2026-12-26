@@ -5,14 +5,21 @@ import {
 } from '../../../packages/service/src/session/kernel/SessionTelemetryExport';
 import type { LiriEvent } from '../../../packages/service/src/session/types/events';
 
-function ev(seq: number, type: string, data: Record<string, unknown>): LiriEvent {
+function ev(
+  seq: number,
+  type: string,
+  data: Record<string, unknown>
+): LiriEvent {
   return { type, seq, time: seq, sessionId: 's', data } as LiriEvent;
 }
 
 const events: LiriEvent[] = [
   ev(1, 'turn/start', { turn: 1 }),
   ev(2, 'user/message', { content: 'TOP SECRET user body', messageId: 'u1' }),
-  ev(3, 'assistant/text', { content: 'TOP SECRET assistant body', messageId: 'a1' }),
+  ev(3, 'assistant/text', {
+    content: 'TOP SECRET assistant body',
+    messageId: 'a1',
+  }),
   ev(4, 'request/start', { turn: 1, model: 'm-1', reason: 'chat' }),
   ev(5, 'metric/timing', {
     stage: 'request',

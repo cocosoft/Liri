@@ -30,6 +30,7 @@ export { CronViewTool } from './ChronosTool/CronViewTool';
 export { CronEditTool } from './ChronosTool/CronEditTool';
 export { CronRunTool } from './ChronosTool/CronRunTool';
 export * from './KanbanTool/KanbanTool';
+export * from './KanbanTool/kanbanBoard';
 export { SleepTool } from './SleepTool/SleepTool';
 export {
   createSleepForTool,

@@ -199,6 +199,7 @@ CREATE VIRTUAL TABLE IF NOT EXISTS task_states_fts USING fts5(
 export const KANBAN_SCHEMA = `
 CREATE TABLE IF NOT EXISTS kanban_cards (
   id TEXT PRIMARY KEY,
+  owner_key TEXT NOT NULL DEFAULT 'local:local',
   title TEXT NOT NULL,
   description TEXT NOT NULL DEFAULT '',
   column_id TEXT NOT NULL DEFAULT 'todo',
@@ -210,6 +211,13 @@ CREATE TABLE IF NOT EXISTS kanban_cards (
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
   metadata TEXT,
+  blocked_by TEXT DEFAULT '[]',
+  revision INTEGER NOT NULL DEFAULT 1,
+  owner_agent_id TEXT,
+  owner_name TEXT,
+  write_scopes TEXT DEFAULT '[]',
+  team_id TEXT,
+  deleted_at INTEGER,
   FOREIGN KEY (parent_task_id) REFERENCES task_states(id)
 );
 

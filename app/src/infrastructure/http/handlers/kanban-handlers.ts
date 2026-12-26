@@ -52,8 +52,17 @@ export async function handleKanbanCreate(
 ): Promise<void> {
   try {
     const body = await readRequestBody(req);
-    const { title, description, columnId, assignee, priority, tags } =
-      JSON.parse(body);
+    const {
+      title,
+      description,
+      columnId,
+      assignee,
+      priority,
+      tags,
+      blockedBy,
+      writeScopes,
+      teamId,
+    } = JSON.parse(body);
     const taskOps = await getCoreAPI().getTaskOpsPort();
     const card = {
       id: `kb_${Date.now().toString(36)}`,
@@ -64,6 +73,11 @@ export async function handleKanbanCreate(
       priority: priority || 'medium',
       tags: tags || [],
       sortOrder: Date.now(),
+      ...(Array.isArray(blockedBy) ? { blockedBy } : {}),
+      ...(Array.isArray(writeScopes) ? { writeScopes } : {}),
+      ...(typeof teamId === 'string' && teamId.trim()
+        ? { teamId: teamId.trim() }
+        : {}),
     };
     await taskOps.saveKanbanCard(card);
     res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -84,15 +98,36 @@ export async function handleKanbanUpdate(
 ): Promise<void> {
   try {
     const body = await readRequestBody(req);
-    const { title, description, assignee, priority, tags } = JSON.parse(body);
-    const taskOps = await getCoreAPI().getTaskOpsPort();
-    await taskOps.saveKanbanCard({
-      id: cardId,
-      title: title || '',
+    const {
+      title,
       description,
       assignee,
       priority,
       tags,
+      blockedBy,
+      writeScopes,
+      teamId,
+    } = JSON.parse(body);
+    const taskOps = await getCoreAPI().getTaskOpsPort();
+    const all = (await taskOps.listKanbanCards({
+      includeDeleted: true,
+    })) as Array<Record<string, unknown>>;
+    const existing = Array.isArray(all)
+      ? all.find((card) => card.id === cardId)
+      : undefined;
+    await taskOps.saveKanbanCard({
+      id: cardId,
+      title:
+        title || (typeof existing?.title === 'string' ? existing.title : ''),
+      description,
+      assignee,
+      priority,
+      tags,
+      ...(Array.isArray(blockedBy) ? { blockedBy } : {}),
+      ...(Array.isArray(writeScopes) ? { writeScopes } : {}),
+      ...(typeof teamId === 'string' && teamId.trim()
+        ? { teamId: teamId.trim() }
+        : {}),
     });
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ ok: true }));

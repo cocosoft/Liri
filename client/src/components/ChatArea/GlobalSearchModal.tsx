@@ -21,6 +21,7 @@ import {
   appendEventSearchHits,
   mergeEventSearchHits,
 } from "../../utils/eventSearchResults";
+import { requestEventSearchStreamPage } from "../../utils/eventSearchStreamPage";
 import type { Session } from "../../types";
 
 /** 搜索结果会话：Session + 模块类型（用于跳转正确页面，Session 类型本身无此字段） */
@@ -133,6 +134,7 @@ export default function GlobalSearchModal({
   // M4 修复：请求序号，旧请求晚返回时丢弃（防抖竞态）
   const searchSeqRef = useRef(0);
   const eventStreamRef = useRef<AbortController | null>(null);
+  const eventLoadMoreStreamRef = useRef<AbortController | null>(null);
   // M4 修复：键盘导航选中项（扁平化结果列表下标）
   const [activeIndex, setActiveIndex] = useState(-1);
   // P1-10: 搜索源从 chatSessions 改为 SessionHub 全量（含 media/office 等模块会话）
@@ -194,6 +196,8 @@ export default function GlobalSearchModal({
       searchSeqRef.current += 1; // 使在途请求全部失效
       eventStreamRef.current?.abort();
       eventStreamRef.current = null;
+      eventLoadMoreStreamRef.current?.abort();
+      eventLoadMoreStreamRef.current = null;
       setSearching(false);
       setFileResults([]);
       setKnowledgeResults([]);
@@ -388,6 +392,7 @@ export default function GlobalSearchModal({
     return () => {
       clearTimeout(timer);
       eventStreamRef.current?.abort();
+      eventLoadMoreStreamRef.current?.abort();
       eventStreamRef.current = null;
     };
   }, [query]);
@@ -606,12 +611,42 @@ export default function GlobalSearchModal({
     const seq = searchSeqRef.current;
     setEventLoadingMore(true);
     setEventLoadMoreError(null);
+    eventLoadMoreStreamRef.current?.abort();
+    eventLoadMoreStreamRef.current = null;
     try {
-      const next = await sessionService.searchAllEvents({
-        q,
-        limit: 5,
-        cursor,
-      });
+      let next: {
+        hits: EventSearchResult[];
+        total: number;
+        nextCursor?: string;
+        staleCursor?: boolean;
+      };
+      try {
+        // 2026-12-27（Phase 37）：翻页优先走 SSE 流式端点（携带 cursor），
+        // 流失败回退同步接口，保持结果可用性。
+        next = await requestEventSearchStreamPage<EventSearchResult>({
+          q,
+          cursor,
+          limit: 5,
+          searchAllEventsStream:
+            sessionService.searchAllEventsStream as unknown as Parameters<
+              typeof requestEventSearchStreamPage<EventSearchResult>
+            >[0]["searchAllEventsStream"],
+          onController: (controller) => {
+            eventLoadMoreStreamRef.current = controller;
+            if (seq !== searchSeqRef.current) controller.abort();
+          },
+        });
+      } catch (streamErr) {
+        if (seq !== searchSeqRef.current) return;
+        logger.warn("search:loadMoreStreamFallback", {
+          error: streamErr instanceof Error ? streamErr.message : String(streamErr),
+        });
+        next = await sessionService.searchAllEvents({
+          q,
+          limit: 5,
+          cursor,
+        });
+      }
       if (seq !== searchSeqRef.current) return;
       if (next.staleCursor) {
         setEventSearchMeta({
@@ -643,6 +678,7 @@ export default function GlobalSearchModal({
         });
       }
     } finally {
+      eventLoadMoreStreamRef.current = null;
       if (seq === searchSeqRef.current) setEventLoadingMore(false);
     }
   };

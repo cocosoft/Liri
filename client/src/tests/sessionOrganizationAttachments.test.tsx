@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   getLineage: vi.fn(),
   getSessionStats: vi.fn(),
   getTurnOutline: vi.fn(),
+  getMemory: vi.fn(),
   listSessionAttachments: vi.fn(),
   upsertSessionAttachment: vi.fn(),
   findSessionAttachmentOwners: vi.fn(),
@@ -23,6 +24,7 @@ vi.mock("../services/sessionService", () => ({
     getLineage: mocks.getLineage,
     getSessionStats: mocks.getSessionStats,
     getTurnOutline: mocks.getTurnOutline,
+    getMemory: mocks.getMemory,
     listSessionAttachments: mocks.listSessionAttachments,
     upsertSessionAttachment: mocks.upsertSessionAttachment,
     findSessionAttachmentOwners: mocks.findSessionAttachmentOwners,
@@ -97,6 +99,10 @@ beforeEach(() => {
     lastSeq: 0,
   });
   mocks.getTurnOutline.mockResolvedValue({ turns: [] });
+  mocks.getMemory.mockResolvedValue({
+    sessionId: "s1",
+    items: [{ id: "m1", type: "preference", content: "记住用户偏好深色主题" }],
+  });
   mocks.listSessionAttachments.mockResolvedValue({
     items: [
       {
@@ -163,6 +169,29 @@ describe("SessionOrganizationPanel 线程附件", () => {
     await waitFor(() =>
       expect(mocks.switchSession).toHaveBeenCalledWith("anc-1"),
     );
+  });
+
+  it("支持加载全部会话记忆与关键词搜索", async () => {
+    render(<SessionOrganizationPanel sessionId="s1" />);
+    await screen.findByText("会话记忆");
+    fireEvent.click(screen.getByTestId("memory-load-button"));
+    await waitFor(() =>
+      expect(mocks.getMemory).toHaveBeenCalledWith("s1", undefined, undefined),
+    );
+    await screen.findByText("记住用户偏好深色主题");
+
+    mocks.getMemory.mockResolvedValueOnce({
+      sessionId: "s1",
+      items: [{ id: "m2", type: "fact", content: "项目使用 Bun" }],
+    });
+    fireEvent.change(screen.getByTestId("memory-query-input"), {
+      target: { value: "项目" },
+    });
+    fireEvent.click(screen.getByTestId("memory-load-button"));
+    await waitFor(() =>
+      expect(mocks.getMemory).toHaveBeenCalledWith("s1", "项目", 5),
+    );
+    await screen.findByText("项目使用 Bun");
   });
 
   it("支持新增附件并查询所属会话", async () => {

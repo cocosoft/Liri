@@ -9,4 +9,4 @@
 ## 执行记录
 | 任务 | 状态 | 提交 | 验证 |
 |---|---|---|---|
-| ChatBootstrap 容错 + failureKind 计数对齐 | done | pending | chat 相关 16 pass；chat/http 全量复跑 |
+| ChatBootstrap 容错 + failureKind 计数对齐 | done | 6ad183d0b | chat/http 全量 2568 pass；app typecheck 通过 |

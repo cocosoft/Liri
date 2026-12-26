@@ -913,6 +913,18 @@ function SessionHistorySidebar({
   };
 
   /** 2026-12-07：筛选 / 分组偏好写盘（刷新后保持） */
+  const handleRecoverStale = async (sessionId: string) => {
+    try {
+      await sessionService.recoverStaleSession(sessionId);
+      await useSessionStore.getState().loadSessions();
+    } catch (err) {
+      handleClientError(err, {
+        module: "components:chat:SessionHistorySidebar",
+        action: "recoverStaleSession",
+      });
+    }
+  };
+
   const handleFilterChange = (tab: SessionFilter) => {
     setFilterTab(tab);
     writeSessionFilter(window.localStorage, tab);
@@ -2001,6 +2013,11 @@ function SessionHistorySidebar({
           onShowDetail={handleShowDetail}
           isArchived={isArchived(contextMenu.sessionId)}
           onToggleArchive={handleToggleArchive}
+          isAbnormal={(() => {
+            const target = sessions.find((s) => s.id === contextMenu.sessionId);
+            return target ? isAbnormalSession(target) : false;
+          })()}
+          onRecoverStale={(sessionId) => void handleRecoverStale(sessionId)}
         />
       )}
 

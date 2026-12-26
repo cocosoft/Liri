@@ -293,6 +293,8 @@ export const ENDPOINTS = {
     workspace: (id: string) => `/v1/sessions/${id}/workspace`,
     fork: (sourceId: string) => `/v1/sessions/${sourceId}/fork`,
     switchById: (id: string) => `/v1/sessions/${id}/switch`,
+    recoverStale: (id: string) =>
+      `/v1/sessions/${encodeURIComponent(id)}/recover-stale`,
     current: "/v1/sessions/current",
     messages: (sessionId: string) => `/v1/sessions/${sessionId}/messages`,
     messageBlocks: (sessionId: string, messageId: string) =>

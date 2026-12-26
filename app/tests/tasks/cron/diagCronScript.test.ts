@@ -36,7 +36,8 @@ function seed(): void {
       paused_reason TEXT,
       last_run_at TEXT,
       last_status TEXT,
-      last_error TEXT
+      last_error TEXT,
+      schedule TEXT
     );
     CREATE TABLE channel_delivery_replays (
       delivery_id TEXT PRIMARY KEY,
@@ -44,12 +45,30 @@ function seed(): void {
       claimed_at INTEGER NOT NULL DEFAULT 0,
       owner_token TEXT NOT NULL DEFAULT ''
     );
+    CREATE TABLE delivery_queue (
+      id TEXT PRIMARY KEY,
+      job_id TEXT NOT NULL,
+      payload TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending',
+      attempts INTEGER NOT NULL DEFAULT 0,
+      max_attempts INTEGER NOT NULL DEFAULT 5,
+      next_retry_at TEXT,
+      last_error TEXT,
+      created_at TEXT NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
   `);
 
   const now = Date.now();
+  const validSchedule = JSON.stringify({
+    kind: 'cron',
+    expr: '0 9 * * *',
+    tz: 'UTC',
+    display: '每天 09:00',
+  });
   const insertJob = db.prepare(
-    `INSERT INTO cron_jobs (id, name, state, running_at_ms, heartbeat_at, next_run_at)
-     VALUES (?, ?, ?, ?, ?, ?)`
+    `INSERT INTO cron_jobs (id, name, state, running_at_ms, heartbeat_at, next_run_at, schedule)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`
   );
   insertJob.run(
     'stale',
@@ -57,16 +76,58 @@ function seed(): void {
     'running',
     now - 900_000,
     now - 900_000,
-    null
+    null,
+    validSchedule
   );
-  insertJob.run('fresh', '在跑运行', 'running', now - 1000, now - 1000, null);
+  insertJob.run(
+    'fresh',
+    '在跑运行',
+    'running',
+    now - 1000,
+    now - 1000,
+    null,
+    validSchedule
+  );
   insertJob.run(
     'paused',
     '暂停残留',
     'paused',
     null,
     null,
-    new Date(now + 3_600_000).toISOString()
+    new Date(now + 3_600_000).toISOString(),
+    validSchedule
+  );
+  insertJob.run(
+    'ended',
+    '已完成任务',
+    'completed',
+    null,
+    null,
+    null,
+    validSchedule
+  );
+  insertJob.run(
+    'bad-tz',
+    '非法时区',
+    'scheduled',
+    null,
+    null,
+    new Date(now + 3_600_000).toISOString(),
+    JSON.stringify({
+      kind: 'cron',
+      expr: '0 9 * * *',
+      tz: 'Mars/Olympus',
+      display: 'x',
+    })
+  );
+  insertJob.run(
+    'bad-next',
+    '非法下次时间',
+    'scheduled',
+    null,
+    null,
+    'not-a-date',
+    validSchedule
   );
 
   const insertReplay = db.prepare(
@@ -75,6 +136,35 @@ function seed(): void {
   );
   insertReplay.run('legacy', now, 0, '');
   insertReplay.run('stale-claim', 0, now - 1_200_000, 'token-1');
+
+  const insertDelivery = db.prepare(
+    `INSERT INTO delivery_queue
+       (id, job_id, payload, status, attempts, max_attempts, last_error, created_at, updated_at)
+     VALUES (?, ?, '{}', ?, ?, ?, ?, ?, ?)`
+  );
+  const createdAt = new Date(now).toISOString();
+  insertDelivery.run('q-pending-1', 'job-1', 'pending', 0, 5, null, createdAt, now);
+  insertDelivery.run('q-pending-2', 'job-2', 'pending', 0, 5, null, createdAt, now);
+  insertDelivery.run(
+    'q-failed',
+    'job-3',
+    'failed',
+    5,
+    5,
+    'deliver_failed',
+    createdAt,
+    now
+  );
+  insertDelivery.run(
+    'q-stale-processing',
+    'job-4',
+    'processing',
+    1,
+    5,
+    null,
+    createdAt,
+    now - 900_000
+  );
   db.close();
 }
 
@@ -109,17 +199,29 @@ afterAll(() => {
 });
 
 describe('scripts/diag-cron.ts（只读诊断）', () => {
-  it('五类巡检项计数正确，默认退出码 0', () => {
+  it('巡检项计数正确（含 ended/投递队列/时区），默认退出码 0', () => {
     seed();
     const { exitCode, report } = runDiag();
 
     expect(exitCode).toBe(0);
     expect(report.ok).toBe(true);
+    expect(report.summary.endedTasks).toBe(1);
     expect(report.summary.staleRunning).toBe(1);
     expect(report.summary.pausedResidue).toBe(1);
     expect(report.summary.replayLegacySuspicious).toBe(1);
     expect(report.summary.replayStaleClaims).toBe(1);
-    expect(report.summary.totalIssues).toBe(4);
+    expect(report.summary.deliveryQueueBacklog).toBe(0);
+    expect(report.summary.deliveryRetryExhausted).toBe(1);
+    expect(report.summary.deliveryStaleProcessing).toBe(1);
+    expect(report.summary.timezoneAnomalies).toBe(2);
+    expect(report.summary.totalIssues).toBe(8);
+  });
+
+  it('队列积压阈值可配置并计入 issues', () => {
+    const { exitCode, report } = runDiag(['--queue-backlog-threshold', '1']);
+    expect(exitCode).toBe(0);
+    expect(report.summary.deliveryQueueBacklog).toBe(1);
+    expect(report.summary.totalIssues).toBe(9);
   });
 
   it('--fail-on-issues 且有异常 ⇒ 退出码 2', () => {

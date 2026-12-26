@@ -245,6 +245,15 @@ export interface CronSchedulerStatus {
   pausedJobs?: number;
   completedJobs?: number;
   failedJobs?: number;
+  /** Task 3-2：在飞/排队中的 promise 数与投递队列统计 */
+  queuedJobs?: number;
+  deliveryQueue?: {
+    pending: number;
+    processing: number;
+    completed: number;
+    failed: number;
+    total: number;
+  };
   nextWakeAt?: number;
   uptimeMs: number;
   /** P3-1：统一 due 驱动源的监听器状态（可观测） */

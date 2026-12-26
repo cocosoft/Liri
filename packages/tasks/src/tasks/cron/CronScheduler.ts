@@ -141,6 +141,13 @@ export class CronScheduler implements SchedulerLifecycle {
   /** 正在执行中的 job ID 集合（防止 catchUpMissedJobs 与 tick 竞跑） */
   private inFlightJobs = new Set<string>();
   private deliveryQueue: DeliveryQueue | null = null;
+  private deliveryStats: {
+    pending: number;
+    processing: number;
+    completed: number;
+    failed: number;
+    total: number;
+  } | null = null;
   private runLog: CronRunLog | null = null;
   private alertService: CronAlertService | null = null;
   /** Task 0-2：投递重试自动驱动 + 真实任务总数缓存 */
@@ -542,6 +549,16 @@ export class CronScheduler implements SchedulerLifecycle {
         this.failedJobs = jobs.filter(
           (job) => job.state === CRON_JOB_STATE.failed
         ).length;
+      }
+      if (this.deliveryQueue) {
+        try {
+          this.deliveryStats = await this.deliveryQueue.getStats();
+        } catch (queueErr) {
+          handleError(queueErr, {
+            module: 'tasks:cron:scheduler',
+            action: 'refreshDeliveryQueueStats',
+          });
+        }
       }
     } catch (err) {
       handleError(err, {
@@ -1333,6 +1350,8 @@ export class CronScheduler implements SchedulerLifecycle {
       pausedJobs: this.pausedJobs,
       completedJobs: this.completedJobs,
       failedJobs: this.failedJobs,
+      queuedJobs: this.pendingJobs.size,
+      ...(this.deliveryStats ? { deliveryQueue: this.deliveryStats } : {}),
       nextWakeAt: this.timer.getNextWakeMs() ?? undefined,
       uptimeMs: this.startTime > 0 ? Date.now() - this.startTime : 0,
       tick: this.tickSource.getStatus(),

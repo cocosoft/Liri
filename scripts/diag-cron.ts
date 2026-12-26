@@ -7,10 +7,15 @@
  *   2. 冻结 `running`（心跳/启动时间早于阈值；阈值与 `CRON_RUNNING_JOB_STALE_MS` 同口径）；
  *   3. 暂停残留（`state='paused'` 但 `next_run_at` 非空）；
  *   4. 重投 legacy 可疑行（`replayed_at>0 AND owner_token=''`，无法区分真完成与崩溃）；
- *   5. 重投陈旧占位（`replayed_at=0 AND claimed_at>0` 且早于租约 TTL，可被接管）。
+ *   5. 重投陈旧占位（`replayed_at=0 AND claimed_at>0` 且早于租约 TTL，可被接管）；
+ *   6. ended 任务数（`state='completed'`，信息项不计入 issues）；
+ *   7. 投递队列积压（pending 超过阈值）、重试耗尽（failed 或 attempts>=max_attempts）、
+ *      陈旧 processing 占位（`updated_at` 早于 stale 阈值，待投递预留孤儿）；
+ *   8. 时区/时间异常（cron 规则缺/非法 IANA 时区、`next_run_at` 非法、schedule JSON 损坏）。
  *
  * 用法（仓库根）：
  *   bun run scripts/diag-cron.ts [--db <path>] [--stale-min 5] [--replay-ttl-min 10]
+ *                               [--queue-backlog-threshold 100]
  *                               [--limit 100] [--fail-on-issues]
  *
  * 退出码：扫描成功 = 0（发现异常也返回 0，除非显式 `--fail-on-issues` ⇒ 2）；
@@ -31,11 +36,14 @@ const DEFAULT_STALE_MIN = 5;
 /** 与 `DELIVERY_REPLAY_CLAIM_TTL_MS` 同口径（10min） */
 const DEFAULT_REPLAY_TTL_MIN = 10;
 const DEFAULT_LIMIT = 100;
+/** 投递队列 pending 积压阈值（超过后计 1 类 issue，具体超出数见 summary.deliveryQueueBacklog） */
+const DEFAULT_QUEUE_BACKLOG = 100;
 
 interface Options {
   dbPath: string;
   staleMin: number;
   replayTtlMin: number;
+  backlogThreshold: number;
   limit: number;
   failOnIssues: boolean;
 }
@@ -57,6 +65,9 @@ function parseArgs(argv: string[]): Options {
     dbPath: readValue('--db') ?? join(resolveDataDir(), 'app.db'),
     staleMin: readNumber('--stale-min', DEFAULT_STALE_MIN),
     replayTtlMin: readNumber('--replay-ttl-min', DEFAULT_REPLAY_TTL_MIN),
+    backlogThreshold: Math.floor(
+      readNumber('--queue-backlog-threshold', DEFAULT_QUEUE_BACKLOG)
+    ),
     limit: Math.max(1, Math.floor(readNumber('--limit', DEFAULT_LIMIT))),
     failOnIssues: argv.includes('--fail-on-issues'),
   };
@@ -67,6 +78,23 @@ function tableExists(db: Database, name: string): boolean {
     .query(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?`)
     .get(name) as { name: string } | null;
   return !!row;
+}
+
+function tableColumns(db: Database, name: string): Set<string> {
+  const rows = db.query(`PRAGMA table_info(${name})`).all() as Array<{
+    name: string;
+  }>;
+  return new Set(rows.map((row) => row.name));
+}
+
+function isValidIanaTimeZone(tz: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tz });
+    return true;
+  } catch {
+    // @ignore-catch — 非法 IANA 时区以 false 如实返回给诊断结论
+    return false;
+  }
 }
 
 function iso(ms: number | null | undefined): string | null {
@@ -86,6 +114,7 @@ function main(): void {
     options: {
       staleMin: options.staleMin,
       replayTtlMin: options.replayTtlMin,
+      backlogThreshold: options.backlogThreshold,
       limit: options.limit,
     },
   };
@@ -197,7 +226,156 @@ function main(): void {
       (report.missingTables as string[]).push('channel_delivery_replays');
     }
 
+    // 6) ended 任务（信息项，不计入 issues）
+    if (tableExists(db, 'cron_jobs')) {
+      const ended = db
+        .query(`SELECT COUNT(*) AS count FROM cron_jobs WHERE state = 'completed'`)
+        .get() as { count: number } | null;
+      checks.endedTasks = ended?.count ?? 0;
+    } else {
+      checks.endedTasks = null;
+    }
+
+    // 7) 投递队列：积压 / 重试耗尽 / 陈旧 processing 占位
+    if (tableExists(db, 'delivery_queue')) {
+      const statusRows = db
+        .query(
+          `SELECT COALESCE(status, '(null)') AS status, COUNT(*) AS count
+             FROM delivery_queue GROUP BY status`
+        )
+        .all() as Array<{ status: string; count: number }>;
+      const stats = {
+        pending: 0,
+        processing: 0,
+        completed: 0,
+        failed: 0,
+        total: 0,
+      };
+      for (const row of statusRows) {
+        stats.total += row.count;
+        if (row.status === 'pending') stats.pending = row.count;
+        else if (row.status === 'processing') stats.processing = row.count;
+        else if (row.status === 'completed') stats.completed = row.count;
+        else if (row.status === 'failed') stats.failed = row.count;
+      }
+      checks.deliveryQueueStats = stats;
+      const backlogExceeded = Math.max(
+        0,
+        stats.pending - options.backlogThreshold
+      );
+      checks.deliveryQueueBacklog =
+        backlogExceeded > 0
+          ? {
+              pending: stats.pending,
+              threshold: options.backlogThreshold,
+              exceeded: backlogExceeded,
+            }
+          : null;
+      const exhausted = db
+        .query(
+          `SELECT id, job_id, status, attempts, max_attempts, last_error, updated_at
+             FROM delivery_queue
+            WHERE status = 'failed' OR attempts >= max_attempts
+            ORDER BY updated_at ASC
+            LIMIT ?`
+        )
+        .all(options.limit) as Array<Record<string, string | number | null>>;
+      checks.deliveryRetryExhausted = exhausted.map((row) => ({
+        ...row,
+        updatedAt: iso(row.updated_at as number | null),
+      }));
+      const staleProcessingBefore = now - options.staleMin * 60_000;
+      const staleProcessing = db
+        .query(
+          `SELECT id, job_id, status, attempts, max_attempts, updated_at
+             FROM delivery_queue
+            WHERE status = 'processing' AND updated_at < ?
+            ORDER BY updated_at ASC
+            LIMIT ?`
+        )
+        .all(staleProcessingBefore, options.limit) as Array<
+        Record<string, string | number | null>
+      >;
+      checks.deliveryStaleProcessing = staleProcessing.map((row) => ({
+        ...row,
+        updatedAt: iso(row.updated_at as number | null),
+      }));
+    } else {
+      checks.deliveryQueueStats = null;
+      checks.deliveryQueueBacklog = null;
+      checks.deliveryRetryExhausted = null;
+      checks.deliveryStaleProcessing = null;
+      (report.missingTables as string[] | undefined) ??= [];
+      (report.missingTables as string[]).push('delivery_queue');
+    }
+
+    // 8) 时区/时间异常
+    const timezoneAnomalies: Array<Record<string, unknown>> = [];
+    if (tableExists(db, 'cron_jobs')) {
+      const columns = tableColumns(db, 'cron_jobs');
+      if (columns.has('schedule')) {
+        const nextRunExpr = columns.has('next_run_at')
+          ? 'next_run_at'
+          : 'NULL AS next_run_at';
+        const rows = db
+          .query(
+            `SELECT id, name, state, schedule, ${nextRunExpr}
+               FROM cron_jobs ORDER BY id ASC LIMIT ?`
+          )
+          .all(options.limit) as Array<Record<string, unknown>>;
+        for (const row of rows) {
+          const issues: string[] = [];
+          let tz: string | null = null;
+          let schedule: Record<string, unknown> | null = null;
+          try {
+            if (typeof row.schedule !== 'string' || !row.schedule) {
+              throw new Error('schedule missing');
+            }
+            const parsed: unknown = JSON.parse(row.schedule);
+            if (!parsed || typeof parsed !== 'object') {
+              throw new Error('schedule not object');
+            }
+            schedule = parsed as Record<string, unknown>;
+            tz = typeof schedule.tz === 'string' ? schedule.tz : null;
+          } catch {
+            // @ignore-catch — 损坏 schedule 记录为异常项并继续扫描下一行
+            issues.push('invalid_schedule_json');
+          }
+          if (schedule) {
+            if (schedule.kind === 'cron' && !tz) {
+              issues.push('missing_timezone');
+            } else if (tz && !isValidIanaTimeZone(tz)) {
+              issues.push('invalid_timezone');
+            }
+          }
+          const nextRunAt = row.next_run_at;
+          if (
+            typeof nextRunAt === 'string' &&
+            nextRunAt &&
+            !Number.isFinite(Date.parse(nextRunAt))
+          ) {
+            issues.push('invalid_next_run_at');
+          }
+          if (issues.length > 0) {
+            timezoneAnomalies.push({
+              id: row.id,
+              name: row.name,
+              state: row.state,
+              timezone: tz,
+              nextRunAt,
+              issues,
+            });
+          }
+        }
+      }
+      checks.timezoneAnomalies = timezoneAnomalies;
+    } else {
+      checks.timezoneAnomalies = null;
+    }
+
     const counts = {
+      endedTasks:
+        typeof checks.endedTasks === 'number' ? checks.endedTasks : 0,
       staleRunning: Array.isArray(checks.staleRunning)
         ? checks.staleRunning.length
         : 0,
@@ -210,12 +388,33 @@ function main(): void {
       replayStaleClaims: Array.isArray(checks.replayStaleClaims)
         ? checks.replayStaleClaims.length
         : 0,
+      deliveryQueueBacklog:
+        checks.deliveryQueueBacklog &&
+        typeof checks.deliveryQueueBacklog === 'object' &&
+        'exceeded' in checks.deliveryQueueBacklog
+          ? Number(
+              (checks.deliveryQueueBacklog as { exceeded: number }).exceeded
+            )
+          : 0,
+      deliveryRetryExhausted: Array.isArray(checks.deliveryRetryExhausted)
+        ? checks.deliveryRetryExhausted.length
+        : 0,
+      deliveryStaleProcessing: Array.isArray(checks.deliveryStaleProcessing)
+        ? checks.deliveryStaleProcessing.length
+        : 0,
+      timezoneAnomalies: Array.isArray(checks.timezoneAnomalies)
+        ? checks.timezoneAnomalies.length
+        : 0,
     };
     const totalIssues =
       counts.staleRunning +
       counts.pausedResidue +
       counts.replayLegacySuspicious +
-      counts.replayStaleClaims;
+      counts.replayStaleClaims +
+      counts.deliveryQueueBacklog +
+      counts.deliveryRetryExhausted +
+      counts.deliveryStaleProcessing +
+      counts.timezoneAnomalies;
 
     report.ok = true;
     report.summary = { ...counts, totalIssues };

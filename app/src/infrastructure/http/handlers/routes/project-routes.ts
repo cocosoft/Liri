@@ -35,6 +35,12 @@ import {
   handleRemoveProjectWorktree,
 } from '../project-worktrees-handler';
 import {
+  handleCreateProjectWorkItem,
+  handleDeleteProjectWorkItem,
+  handleListProjectWorkItems,
+  handleUpdateProjectWorkItem,
+} from '../project-work-items-handler';
+import {
   handleGetProjectBoard,
   handleGetProjectRules,
   handleGetTemplates,
@@ -240,6 +246,32 @@ async function dispatchProjectCollectionRoutes(
     const match = url.match(/^\/v1\/projects\/(.+)\/worktrees\/remove$/)!;
     if (!isSafeProjectId(match[1])) return rejectBadProjectId(res);
     await handleRemoveProjectWorktree(req, res, match[1]);
+    return true;
+  }
+
+  // Phase 0.6：项目级工作项（替代旧 /v1/workspaces/:id/items）
+  if (method === 'GET' && url.match(/^\/v1\/projects\/(.+)\/items$/)) {
+    const match = url.match(/^\/v1\/projects\/(.+)\/items$/)!;
+    if (!isSafeProjectId(match[1])) return rejectBadProjectId(res);
+    await handleListProjectWorkItems(req, res, match[1]);
+    return true;
+  }
+  if (method === 'POST' && url.match(/^\/v1\/projects\/(.+)\/items$/)) {
+    const match = url.match(/^\/v1\/projects\/(.+)\/items$/)!;
+    if (!isSafeProjectId(match[1])) return rejectBadProjectId(res);
+    await handleCreateProjectWorkItem(req, res, match[1]);
+    return true;
+  }
+  if (method === 'PATCH' && url.match(/^\/v1\/projects\/(.+)\/items\/(.+)$/)) {
+    const match = url.match(/^\/v1\/projects\/(.+)\/items\/(.+)$/)!;
+    if (!isSafeProjectId(match[1])) return rejectBadProjectId(res);
+    await handleUpdateProjectWorkItem(req, res, match[1], match[2]);
+    return true;
+  }
+  if (method === 'DELETE' && url.match(/^\/v1\/projects\/(.+)\/items\/(.+)$/)) {
+    const match = url.match(/^\/v1\/projects\/(.+)\/items\/(.+)$/)!;
+    if (!isSafeProjectId(match[1])) return rejectBadProjectId(res);
+    await handleDeleteProjectWorkItem(req, res, match[1], match[2]);
     return true;
   }
 

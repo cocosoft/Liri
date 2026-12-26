@@ -57,6 +57,7 @@ export {
   getAuditLogStats,
   clearAuditLogs,
   truncateCommand,
+  rotateLogIfNeeded,
 } from './SecurityAuditLogger';
 export type {
   SecurityAuditEvent,

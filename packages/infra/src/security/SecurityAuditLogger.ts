@@ -14,7 +14,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from 'fs';
-import { join, dirname } from 'path';
+import { join, dirname, basename } from 'path';
 import { homedir, tmpdir } from 'os';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
@@ -179,7 +179,7 @@ export function truncateCommand(
  * @param filePath 日志文件路径
  * @param config 轮转配置
  */
-function rotateLogIfNeeded(
+export function rotateLogIfNeeded(
   filePath: string,
   config: LogRotationConfig = DEFAULT_ROTATION_CONFIG
 ): void {
@@ -189,8 +189,9 @@ function rotateLogIfNeeded(
       return;
     }
 
-    const dir = filePath.substring(0, filePath.lastIndexOf('\\'));
-    const baseName = filePath.substring(filePath.lastIndexOf('\\') + 1);
+    // 2026-12-26（Phase 28）：跨平台路径解析（原硬编码 `\\` 在 Linux/macOS 下失效）。
+    const dir = dirname(filePath);
+    const baseName = basename(filePath);
 
     // 清理最旧的备份文件
     const backupPrefix = `${baseName}.`;

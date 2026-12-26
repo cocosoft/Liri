@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   getTurnOutline: vi.fn(),
   getMemory: vi.fn(),
   getObservation: vi.fn(),
+  getSessionTimeline: vi.fn(),
   listSessionProjections: vi.fn(),
   getSessionProjection: vi.fn(),
   listSessionAttachments: vi.fn(),
@@ -29,6 +30,7 @@ vi.mock("../services/sessionService", () => ({
     getTurnOutline: mocks.getTurnOutline,
     getMemory: mocks.getMemory,
     getObservation: mocks.getObservation,
+    getSessionTimeline: mocks.getSessionTimeline,
     listSessionProjections: mocks.listSessionProjections,
     getSessionProjection: mocks.getSessionProjection,
     listSessionAttachments: mocks.listSessionAttachments,
@@ -122,6 +124,14 @@ beforeEach(() => {
   mocks.listSessionProjections.mockResolvedValue({
     projections: [{ key: "stats", stateVersion: 1 }],
   });
+  mocks.getSessionTimeline.mockResolvedValue({
+    sessionId: "s1",
+    untilSeq: null,
+    tailSeq: 12,
+    eventCount: 12,
+    isHistoricalSlice: false,
+    messages: [{ id: "m1", role: "user", content: "你好" }],
+  });
   mocks.getSessionProjection.mockResolvedValue({
     key: "stats",
     stateVersion: 1,
@@ -194,6 +204,34 @@ describe("SessionOrganizationPanel 线程附件", () => {
     await waitFor(() =>
       expect(mocks.switchSession).toHaveBeenCalledWith("anc-1"),
     );
+  });
+
+  it("支持加载当前与历史时点回放", async () => {
+    render(<SessionOrganizationPanel sessionId="s1" />);
+    await screen.findByText("历史时点");
+    fireEvent.click(screen.getByTestId("timeline-load-button"));
+    await waitFor(() =>
+      expect(mocks.getSessionTimeline).toHaveBeenCalledWith("s1", undefined),
+    );
+    await screen.findByText(/tailSeq 12/);
+    expect(screen.getByText(/你好/)).toBeTruthy();
+
+    mocks.getSessionTimeline.mockResolvedValueOnce({
+      sessionId: "s1",
+      untilSeq: 42,
+      tailSeq: 50,
+      eventCount: 42,
+      isHistoricalSlice: true,
+      messages: [{ id: "m2", role: "assistant", content: "历史时刻回答" }],
+    });
+    fireEvent.change(screen.getByTestId("timeline-seq-input"), {
+      target: { value: "42" },
+    });
+    fireEvent.click(screen.getByTestId("timeline-load-button"));
+    await waitFor(() =>
+      expect(mocks.getSessionTimeline).toHaveBeenCalledWith("s1", 42),
+    );
+    await screen.findByText(/历史切片 是/);
   });
 
   it("展示会话观测并可按需加载投影详情", async () => {

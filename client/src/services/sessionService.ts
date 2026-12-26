@@ -397,6 +397,53 @@ export const sessionService = {
     );
   },
 
+  /** 2026-12-26（Phase 21）：只读历史时点回放（untilSeq 缺省 = 当前尾部） */
+  getSessionTimeline: (
+    sessionId: string,
+    untilSeq?: number,
+  ): Promise<{
+    sessionId: string;
+    untilSeq: number | null;
+    tailSeq: number;
+    eventCount: number;
+    isHistoricalSlice: boolean;
+    messages: Array<{
+      id?: string;
+      role?: string;
+      content?: unknown;
+      [key: string]: unknown;
+    }>;
+  }> => {
+    return getOTelTracing().asyncWrap(
+      "services:session:timeline",
+      async () => {
+        const params: Record<string, string> = {};
+        if (untilSeq !== undefined) params.untilSeq = String(untilSeq);
+        const res = await apiHttp.get<{
+          sessionId: string;
+          untilSeq: number | null;
+          tailSeq: number;
+          eventCount: number;
+          isHistoricalSlice: boolean;
+          messages: Array<{
+            id?: string;
+            role?: string;
+            content?: unknown;
+            [key: string]: unknown;
+          }>;
+        }>(ENDPOINTS.session.timeline(sessionId), { params });
+        if (!res.ok || !res.data) {
+          throw new Error(
+            typeof res.error === "string" && res.error
+              ? res.error
+              : "读取会话历史时点失败",
+          );
+        }
+        return res.data;
+      },
+    );
+  },
+
   /** 2026-12-25：全日志 turn outline */
   getTurnOutline: (
     sessionId: string,

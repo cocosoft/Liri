@@ -30,22 +30,19 @@ let dbSeq = 0;
 let activePort: unknown = null;
 const cleanups: Array<() => Promise<void>> = [];
 
-const scheduleNotices: Array<{
-  sessionId: string;
-  input: { message: string; inputId: string };
+const cronChangeNotices: Array<{
+  jobId: string;
+  name: string;
+  action: string;
+  targetKind?: string;
+  targetSessionId?: string;
+  sessionKey?: string;
 }> = [];
 
 const getCoreAPISpy = spyOn(coreAPIModule, 'getCoreAPI').mockReturnValue({
   getTaskOpsPort: async () => activePort,
   getSession: async (id: string) =>
     id === 'session-a' ? { id, status: 'active' } : undefined,
-  appendScheduleNotice: async (
-    sessionId: string,
-    input: { message: string; inputId: string }
-  ) => {
-    scheduleNotices.push({ sessionId, input });
-    return { ok: true };
-  },
 } as never);
 
 afterEach(async () => {
@@ -73,6 +70,11 @@ const {
   handlePauseCron,
   handleResumeCron,
 } = await import('../../src/infrastructure/http/handlers/cron-handlers');
+const { setCronChangeListener } =
+  await import('@openliri/tasks/cron/changeNotifier');
+setCronChangeListener((notice) => {
+  cronChangeNotices.push(notice);
+});
 
 function makeReq(
   method: string,
@@ -473,9 +475,9 @@ describe('cron handlers（统一 CronService 入口）', () => {
     expect((await store.getJob(created.id))?.state).toBe('scheduled');
   });
 
-  test('任务暂停/删除向关联 session 追加 schedule 变更通知', async () => {
+  test('任务暂停/删除通过 CronService 广播关联 session 变更通知', async () => {
     const { service } = await setup();
-    scheduleNotices.length = 0;
+    cronChangeNotices.length = 0;
     const created = await service.create({
       name: 'notify-job',
       prompt: 'p',
@@ -491,10 +493,14 @@ describe('cron handlers（统一 CronService 入口）', () => {
       created.id
     );
     expect(paused.status).toBe(200);
-    expect(scheduleNotices).toHaveLength(1);
-    expect(scheduleNotices[0]?.sessionId).toBe('session-a');
-    expect(scheduleNotices[0]?.input.message).toContain('暂停');
-    expect(scheduleNotices[0]?.input.message).toContain('notify-job');
+    expect(cronChangeNotices).toHaveLength(1);
+    expect(cronChangeNotices[0]).toMatchObject({
+      jobId: created.id,
+      name: 'notify-job',
+      action: 'pause',
+      targetKind: 'session',
+      targetSessionId: 'session-a',
+    });
 
     const deleted = makeRes();
     await handleDeleteCron(
@@ -503,8 +509,11 @@ describe('cron handlers（统一 CronService 入口）', () => {
       created.id
     );
     expect(deleted.status).toBe(200);
-    expect(scheduleNotices).toHaveLength(2);
-    expect(scheduleNotices[1]?.input.message).toContain('删除');
+    expect(cronChangeNotices).toHaveLength(2);
+    expect(cronChangeNotices[1]).toMatchObject({
+      jobId: created.id,
+      action: 'delete',
+    });
   });
 
   test('POST /v1/cron/:id/run 透传 execution-pending 错误码（409）', async () => {

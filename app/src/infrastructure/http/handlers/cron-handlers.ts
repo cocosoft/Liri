@@ -413,11 +413,6 @@ export async function handleUpdateCron(
         respondCronNotFound(res);
         return;
       }
-      await notifyScheduleChange(
-        updated as unknown as CronJobRecord,
-        '更新',
-        cronId
-      );
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(
         JSON.stringify(jobToCronTask(updated as unknown as CronJobRecord))
@@ -463,7 +458,6 @@ export async function handleDeleteCron(
     } finally {
       await service.close();
     }
-    await notifyScheduleChange(job, '删除', cronId);
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ success: true }));
 
@@ -556,45 +550,6 @@ export async function handleRunCron(
   }
 }
 
-function sanitizeScheduleNoticeName(name: string): string {
-  return name
-    .replace(/[\u0000-\u001f\u007f]/g, ' ')
-    .trim()
-    .slice(0, 80);
-}
-
-/** Task 3-3：向关联会话追加任务变更通知（不开启轮次，失败不影响管理操作） */
-async function notifyScheduleChange(
-  job: CronJobRecord,
-  action: '更新' | '暂停' | '恢复' | '删除',
-  jobId: string
-): Promise<void> {
-  const target = job.target as
-    | { kind?: string; sessionId?: string }
-    | undefined;
-  const sessionIds = new Set<string>();
-  if (target?.kind === 'session' && target.sessionId) {
-    sessionIds.add(target.sessionId);
-  }
-  const sessionKey = (job as { sessionKey?: string }).sessionKey;
-  if (typeof sessionKey === 'string' && sessionKey) sessionIds.add(sessionKey);
-  if (sessionIds.size === 0) return;
-  const core = getCoreAPI();
-  if (typeof core.appendScheduleNotice !== 'function') return;
-  const now = Date.now();
-  let index = 0;
-  for (const sessionId of sessionIds) {
-    try {
-      await core.appendScheduleNotice(sessionId, {
-        message: `[定时任务] 任务已${action}：${sanitizeScheduleNoticeName(job.name ?? '')} (${jobId})`,
-        inputId: `schedule_notice_${jobId}_${now}_${index++}`,
-      });
-    } catch {
-      // @ignore-catch — 变更通知写入失败不影响任务管理操作结果
-    }
-  }
-}
-
 /** 暂停任务 POST /v1/cron/:id/pause */
 export async function handlePauseCron(
   _req: http.IncomingMessage,
@@ -619,11 +574,6 @@ export async function handlePauseCron(
         respondCronNotFound(res);
         return;
       }
-      await notifyScheduleChange(
-        (updated ?? existing) as unknown as CronJobRecord,
-        '暂停',
-        cronId
-      );
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(updated));
       broadcastEvent?.('cron:paused', { id: cronId });
@@ -660,11 +610,6 @@ export async function handleResumeCron(
         respondCronNotFound(res);
         return;
       }
-      await notifyScheduleChange(
-        (updated ?? existing) as unknown as CronJobRecord,
-        '恢复',
-        cronId
-      );
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(updated));
       broadcastEvent?.('cron:resumed', { id: cronId });

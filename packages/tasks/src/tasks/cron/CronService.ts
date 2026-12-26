@@ -12,6 +12,7 @@ import {
   parseSchedule,
 } from '@openliri/infra/utils/cron';
 import { computeNextRruleRun, parseRRule } from './rrule';
+import { notifyCronChange, type CronChangeAction } from './changeNotifier';
 import {
   CRON_JOB_STATE,
   validateCronTransition,
@@ -856,6 +857,24 @@ export class CronService {
     await this.store.close();
   }
 
+  /** Task 3-3：广播任务变更（宿主监听写入相关会话；无监听时 no-op） */
+  private emitChange(job: CronJob, action: CronChangeAction): void {
+    notifyCronChange({
+      jobId: job.id,
+      name: job.name ?? '',
+      action,
+      ...(job.target?.kind === 'session'
+        ? {
+            targetKind: job.target.kind,
+            targetSessionId: job.target.sessionId,
+          }
+        : job.target
+          ? { targetKind: job.target.kind }
+          : {}),
+      ...(job.sessionKey ? { sessionKey: job.sessionKey } : {}),
+    });
+  }
+
   async list(filter?: CronJobFilter): Promise<CronJob[]> {
     return this.store.loadJobs(filter);
   }
@@ -1073,6 +1092,7 @@ export class CronService {
       updated.updatedAt = Date.now();
       await this.store.upsertJob(updated);
       this.wake();
+      this.emitChange(updated, 'update');
       return updated;
     });
   }
@@ -1084,7 +1104,9 @@ export class CronService {
       if (existing.state === CRON_JOB_STATE.paused) return existing;
       await this.store.pauseJob(id, reason);
       this.wake();
-      return this.store.getJob(id);
+      const updated = await this.store.getJob(id);
+      this.emitChange(updated ?? existing, 'pause');
+      return updated;
     });
   }
 
@@ -1102,7 +1124,9 @@ export class CronService {
       }
       await this.store.resumeJob(id, nextRunAt);
       this.wake();
-      return this.store.getJob(id);
+      const updated = await this.store.getJob(id);
+      this.emitChange(updated ?? existing, 'resume');
+      return updated;
     });
   }
 
@@ -1131,6 +1155,7 @@ export class CronService {
       if (!existing) return false;
       await this.store.deleteJob(id);
       this.wake();
+      this.emitChange(existing, 'delete');
       return true;
     });
   }

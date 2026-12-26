@@ -3,10 +3,10 @@
 > **GENERATED FILE — DO NOT EDIT**
 > 来源：客户端 `client/src/services/endpoints.ts` + 后端 `app/src/infrastructure/http/handlers/routes/` 与 `app/src/ai/ModelManagementAPI.ts`
 > 重新生成：`cd app && bun run docs:gen` ｜ 校验：`cd app && bun run docs:check`
-> 客户端端点：**457** ｜ 后端路径：**569**
+> 客户端端点：**464** ｜ 后端路径：**573**
 > 注意：路径参数统一归一为 `:p`；方法提取为静态启发式（缺失标记为 —），契约细节仍以 `api-spec.md` 人工契约为准。
 
-## 客户端端点（457）
+## 客户端端点（464）
 
 | key | 路径 |
 |---|---|
@@ -341,12 +341,19 @@
 | `session.messagesEncoded` | `/v1/sessions/%3Ap/messages` |
 | `session.messagesTruncateEncoded` | `/v1/sessions/%3Ap/messages/truncate` |
 | `session.messageBlocks` | `/v1/sessions/%3Ap/messages/undefined/blocks` |
+| `session.recoveryDecision` | `/v1/sessions/%3Ap/recovery-decision` |
 | `session.revertTurn` | `/v1/sessions/%3Ap/revert-turn` |
+| `session.searchOccurrences` | `/v1/sessions/%3Ap/search/occurrences` |
+| `session.sideChat` | `/v1/sessions/%3Ap/side-chat` |
+| `session.sessionTelemetry` | `/v1/sessions/%3Ap/telemetry` |
 | `session.sessionAttachmentOwners` | `/v1/sessions/attachments/owners` |
 | `session.batchDelete` | `/v1/sessions/batch-delete` |
 | `session.current` | `/v1/sessions/current` |
+| `session.importExternalSession` | `/v1/sessions/import-external` |
+| `session.importExternalCandidates` | `/v1/sessions/import-external/candidates` |
 | `session.messagesSearch` | `/v1/sessions/messages/search` |
 | `session.prune` | `/v1/sessions/prune` |
+| `session.recoveryCandidates` | `/v1/sessions/recovery/candidates` |
 | `session.sessionReferenceContext` | `/v1/sessions/references/context` |
 | `session.resolveSessionReferences` | `/v1/sessions/references/resolve` |
 | `session.allEventsSearch` | `/v1/sessions/search/events` |
@@ -468,7 +475,7 @@
 | `workspace.teamMemberById` | `/v1/workspaces/:p/teams/undefined/members/undefined` |
 | `workspace.teamMemberRole` | `/v1/workspaces/:p/teams/undefined/members/undefined/role` |
 
-## 后端路由（569）
+## 后端路由（573）
 
 | 路径 | 方法 | 路由来源 |
 |---|---|---|
@@ -884,11 +891,15 @@
 | `/v1/sessions/attachments/owners:p` | — | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
 | `/v1/sessions/batch-delete` | `POST` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
 | `/v1/sessions/current` | `GET` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
+| `/v1/sessions/import-external:p` | — | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
+| `/v1/sessions/import-external/candidates:p` | — | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
 | `/v1/sessions/messages/search` | `GET` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
 | `/v1/sessions/prune` | `POST` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
+| `/v1/sessions/recovery/candidates:p` | — | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
 | `/v1/sessions/references/context:p` | — | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
 | `/v1/sessions/references/resolve:p` | — | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
 | `/v1/sessions/search/events:p` | — | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
+| `/v1/sessions/search/events/stream:p` | — | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
 | `/v1/settings/:p` | `GET`, `PUT` | `app/src/infrastructure/http/handlers/routes/config-skills-routes.ts` |
 | `/v1/settings/data-directory` | `GET`, `PUT` | `app/src/infrastructure/http/handlers/routes/config-skills-routes.ts` |
 | `/v1/settings/projects-directory` | `GET`, `PUT` | `app/src/infrastructure/http/handlers/routes/config-skills-routes.ts` |
@@ -939,17 +950,17 @@
 | `/v1/translate/history/delete` | `POST` | `app/src/ai/ModelManagementAPI.ts` |
 | `/v1/translate/history/export` | `POST` | `app/src/ai/ModelManagementAPI.ts` |
 | `/v1/translate/stream` | `POST` | `app/src/ai/ModelManagementAPI.ts` |
-| `/v1/tts/health` | `GET` | `app/src/infrastructure/http/handlers/routes/task-agent-routes.ts` |
-| `/v1/tts/personas` | `GET`, `POST` | `app/src/infrastructure/http/handlers/routes/task-agent-routes.ts` |
-| `/v1/tts/personas/:p` | `DELETE`, `GET`, `PUT` | `app/src/infrastructure/http/handlers/routes/task-agent-routes.ts` |
-| `/v1/tts/personas/:p/bind` | `PUT` | `app/src/infrastructure/http/handlers/routes/task-agent-routes.ts` |
-| `/v1/tts/personas/:p/default` | — | `app/src/infrastructure/http/handlers/routes/task-agent-routes.ts` |
-| `/v1/tts/personas/bindings` | `GET` | `app/src/infrastructure/http/handlers/routes/task-agent-routes.ts` |
-| `/v1/tts/personas/default` | `GET` | `app/src/infrastructure/http/handlers/routes/task-agent-routes.ts` |
-| `/v1/tts/providers` | `GET` | `app/src/infrastructure/http/handlers/routes/task-agent-routes.ts` |
-| `/v1/tts/providers/:p/config` | — | `app/src/infrastructure/http/handlers/routes/task-agent-routes.ts` |
-| `/v1/tts/stop` | `POST` | `app/src/infrastructure/http/handlers/routes/task-agent-routes.ts` |
-| `/v1/tts/synthesize` | `POST` | `app/src/infrastructure/http/handlers/routes/task-agent-routes.ts` |
+| `/v1/tts/health` | `GET` | `app/src/infrastructure/http/handlers/routes/voice-routes.ts` |
+| `/v1/tts/personas` | `GET`, `POST` | `app/src/infrastructure/http/handlers/routes/voice-routes.ts` |
+| `/v1/tts/personas/:p` | `DELETE`, `GET`, `PUT` | `app/src/infrastructure/http/handlers/routes/voice-routes.ts` |
+| `/v1/tts/personas/:p/bind` | `PUT` | `app/src/infrastructure/http/handlers/routes/voice-routes.ts` |
+| `/v1/tts/personas/:p/default` | — | `app/src/infrastructure/http/handlers/routes/voice-routes.ts` |
+| `/v1/tts/personas/bindings` | `GET` | `app/src/infrastructure/http/handlers/routes/voice-routes.ts` |
+| `/v1/tts/personas/default` | `GET` | `app/src/infrastructure/http/handlers/routes/voice-routes.ts` |
+| `/v1/tts/providers` | `GET` | `app/src/infrastructure/http/handlers/routes/voice-routes.ts` |
+| `/v1/tts/providers/:p/config` | — | `app/src/infrastructure/http/handlers/routes/voice-routes.ts` |
+| `/v1/tts/stop` | `POST` | `app/src/infrastructure/http/handlers/routes/voice-routes.ts` |
+| `/v1/tts/synthesize` | `POST` | `app/src/infrastructure/http/handlers/routes/voice-routes.ts` |
 | `/v1/usage/balance` | `POST` | `app/src/ai/ModelManagementAPI.ts` |
 | `/v1/usage/balances` | `GET` | `app/src/ai/ModelManagementAPI.ts` |
 | `/v1/usage/cost/range` | `GET` | `app/src/infrastructure/http/handlers/routes/cost-usage-routes.ts` |
@@ -972,22 +983,22 @@
 | `/v1/videos/metadata` | `GET` | `app/src/infrastructure/http/handlers/routes/tool-media-routes.ts` |
 | `/v1/videos/static` | — | `app/src/infrastructure/http/handlers/routes/tool-media-routes.ts` |
 | `/v1/videos/thumbnail` | `GET` | `app/src/infrastructure/http/handlers/routes/tool-media-routes.ts` |
-| `/v1/voice/health` | `GET` | `app/src/infrastructure/http/handlers/routes/task-agent-routes.ts` |
-| `/v1/voice/providers` | `GET` | `app/src/infrastructure/http/handlers/routes/task-agent-routes.ts` |
-| `/v1/voice/session/:p` | `GET` | `app/src/infrastructure/http/handlers/routes/task-agent-routes.ts` |
-| `/v1/voice/session/:p/end` | `POST` | `app/src/infrastructure/http/handlers/routes/task-agent-routes.ts` |
-| `/v1/voice/session/start` | `POST` | `app/src/infrastructure/http/handlers/routes/task-agent-routes.ts` |
-| `/v1/voice/sessions` | `GET` | `app/src/infrastructure/http/handlers/routes/task-agent-routes.ts` |
-| `/v1/voice/settings` | `GET`, `PUT` | `app/src/infrastructure/http/handlers/routes/task-agent-routes.ts` |
-| `/v1/voice/stream/:p` | `GET` | `app/src/infrastructure/http/handlers/routes/task-agent-routes.ts` |
-| `/v1/voice/transcribe` | `POST` | `app/src/infrastructure/http/handlers/routes/task-agent-routes.ts` |
-| `/v1/voice/tts` | `POST` | `app/src/infrastructure/http/handlers/routes/task-agent-routes.ts` |
-| `/v1/voice/upload` | `POST` | `app/src/infrastructure/http/handlers/routes/task-agent-routes.ts` |
-| `/v1/voice/voices` | `GET` | `app/src/infrastructure/http/handlers/routes/task-agent-routes.ts` |
-| `/v1/voice/wake/start` | `POST` | `app/src/infrastructure/http/handlers/routes/task-agent-routes.ts` |
-| `/v1/voice/wake/status` | `GET` | `app/src/infrastructure/http/handlers/routes/task-agent-routes.ts` |
-| `/v1/voice/wake/stop` | `POST` | `app/src/infrastructure/http/handlers/routes/task-agent-routes.ts` |
-| `/v1/voice/wakeword/:p/test` | `POST` | `app/src/infrastructure/http/handlers/routes/task-agent-routes.ts` |
+| `/v1/voice/health` | `GET` | `app/src/infrastructure/http/handlers/routes/voice-routes.ts` |
+| `/v1/voice/providers` | `GET` | `app/src/infrastructure/http/handlers/routes/voice-routes.ts` |
+| `/v1/voice/session/:p` | `GET` | `app/src/infrastructure/http/handlers/routes/voice-routes.ts` |
+| `/v1/voice/session/:p/end` | `POST` | `app/src/infrastructure/http/handlers/routes/voice-routes.ts` |
+| `/v1/voice/session/start` | `POST` | `app/src/infrastructure/http/handlers/routes/voice-routes.ts` |
+| `/v1/voice/sessions` | `GET` | `app/src/infrastructure/http/handlers/routes/voice-routes.ts` |
+| `/v1/voice/settings` | `GET`, `PUT` | `app/src/infrastructure/http/handlers/routes/voice-routes.ts` |
+| `/v1/voice/stream/:p` | `GET` | `app/src/infrastructure/http/handlers/routes/voice-routes.ts` |
+| `/v1/voice/transcribe` | `POST` | `app/src/infrastructure/http/handlers/routes/voice-routes.ts` |
+| `/v1/voice/tts` | `POST` | `app/src/infrastructure/http/handlers/routes/voice-routes.ts` |
+| `/v1/voice/upload` | `POST` | `app/src/infrastructure/http/handlers/routes/voice-routes.ts` |
+| `/v1/voice/voices` | `GET` | `app/src/infrastructure/http/handlers/routes/voice-routes.ts` |
+| `/v1/voice/wake/start` | `POST` | `app/src/infrastructure/http/handlers/routes/voice-routes.ts` |
+| `/v1/voice/wake/status` | `GET` | `app/src/infrastructure/http/handlers/routes/voice-routes.ts` |
+| `/v1/voice/wake/stop` | `POST` | `app/src/infrastructure/http/handlers/routes/voice-routes.ts` |
+| `/v1/voice/wakeword/:p/test` | `POST` | `app/src/infrastructure/http/handlers/routes/voice-routes.ts` |
 | `/v1/wechat/cli-status` | `GET` | `app/src/infrastructure/http/handlers/routes/channel-surface-routes.ts` |
 | `/v1/workflows/templates` | `GET`, `POST` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/workflows/templates/:p` | `DELETE`, `GET`, `PUT` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
@@ -1044,7 +1055,7 @@
 
 ## 对拍摘要
 
-- 仅后端有、客户端未匹配路径（122）：
+- 仅后端有、客户端未匹配路径（125）：
 - `/v1/agent-roles`
 - `/v1/agent-roles/:p`
 - `/v1/agents/catalog`
@@ -1125,9 +1136,12 @@
 - `/v1/sessions/:p/timeline`
 - `/v1/sessions/:p/title`
 - `/v1/sessions/attachments/owners:p`
+- `/v1/sessions/import-external/candidates:p`
+- `/v1/sessions/recovery/candidates:p`
 - `/v1/sessions/references/context:p`
 - `/v1/sessions/references/resolve:p`
 - `/v1/sessions/search/events:p`
+- `/v1/sessions/search/events/stream:p`
 - `/v1/settings/data-directory`
 - `/v1/settings/projects-directory`
 - `/v1/soul`

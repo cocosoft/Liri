@@ -5,7 +5,7 @@
  */
 import { useTranslation } from "react-i18next";
 
-export type CronStatusFilter = "all" | "running" | "idle" | "error";
+export type CronStatusFilter = "all" | "enabled" | "pausedJobs" | "ended";
 export type CronSortBy = "lastRun" | "name" | "nextRun";
 
 interface Props {
@@ -79,6 +79,7 @@ export default function CronListToolbar({
       </div>
       <div className="flex items-center gap-3">
         <select
+          aria-label={t("cron.statusFilter", "Status Filter")}
           value={statusFilter}
           onChange={(e) =>
             onStatusFilterChange(e.target.value as CronStatusFilter)
@@ -86,9 +87,9 @@ export default function CronListToolbar({
           className="px-3 py-2 text-sm bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-gray-900 dark:text-gray-100"
         >
           <option value="all">{t("cron.allStatus", "All Status")}</option>
-          <option value="running">{t("cron.running", "Running")}</option>
-          <option value="idle">{t("cron.idle", "Idle")}</option>
-          <option value="error">{t("cron.error", "Error")}</option>
+          <option value="enabled">{t("cron.filterEnabled", "Enabled")}</option>
+          <option value="pausedJobs">{t("cron.filterPaused", "Paused")}</option>
+          <option value="ended">{t("cron.filterEnded", "Ended")}</option>
         </select>
         <select
           value={sortBy}

@@ -50,7 +50,9 @@ export type SteeringSource =
   /** 未归类（如构造期 `steeringMessages` 初始注入） */
   | "other"
   /** 工作目录变更的模型可见通知（2026-12-26，DSH working-directory 对齐） */
-  | "workspace";
+  | "workspace"
+  /** 定时任务投递（Phase 1 / Task 1-1：Cron 目标会话 follow-up） */
+  | "schedule";
 
 /**
  * 一次 LLM 请求尝试的**结局归因**（`request/end.outcome` 的单一事实源）。
@@ -1292,12 +1294,14 @@ export interface LiriEventMap {
     stepId: string;
     tool: string;
     description: string;
-    outcome: "completed" | "failed" | "cancelled";
+    outcome: "completed" | "failed" | "cancelled" | "skipped";
     /** 耗时（ms，由 seam 账本按 start/end 计算） */
     durationMs: number;
     /** 由 seam **强制结算**（Provider 未上报结束，如取消宽限期到期） */
     synthesized?: boolean;
     error?: string;
+    /** 实际尝试次数（重试后 > 1） */
+    attempts?: number;
   };
 
   /**

@@ -1,8 +1,12 @@
 # WorkflowEngine Seam 收敛 Spec
 
-> 版本: 1.1 | 创建: 2026-09-13 | 更新: 2026-10-11 | 状态: **首版已完成（实现经 2026-10-11 复核确认真实）**
+> 版本: 1.2 | 创建: 2026-09-13 | 更新: 2026-12-26 | 状态: **首版已完成 + Phase 1/3 扩展已落地**
+> 📍 **路径订正（2026-12-26，Phase 3 Task 3-3）**：seam 实现已迁至 **`packages/workflow/src/workflow/`**
+> （`WorkflowEngine.ts` / `WorkflowStepLedger.ts` / `WorkflowScheduler.ts` / `WorkflowTelemetry.ts` /
+> `WorkflowError.ts` / `types.ts` 等）；下文历史章节的 `modules/workflow/` 仅保留当时决策上下文，
+> 事实源以包路径为准。
 > ⚠️ **2026-10-11 复核更正（CS06）**：下面那段 ⚠️ 模板**对本 spec 属误植**（其反证物属 `workflow-run-record.md`）。
-> 本 spec 的 seam 构件经实测**全部在册**：`modules/workflow/WorkflowEngine.ts`、`WorkflowStepLedger.ts`、
+> 本 spec 的 seam 构件经实测**全部在册**：`packages/workflow/src/workflow/WorkflowEngine.ts`、`WorkflowStepLedger.ts`、
 > `WorkflowError.ts`、`types.ts`（含 `WorkflowExecuteOptions`）⇒ **"首版已完成"成立**。
 >
 > > 原始 ⚠️（2026-09-26，**系 `workflow-run-record.md` 的模板误植至此**）：部分交付物不在本仓（据台账逐项反证：`modules/doc/orchestration/DocOrchestratorProvider.ts`、`metadata.workflowRun` 投影、`assistant/workflow_run_*` 事件、前端 `WorkflowRunCard`、跨端守卫 `EventSchemaConsistency.test.ts`）。
@@ -111,10 +115,46 @@ export class WorkflowEngine {
 
 ### 4.4 依赖调度（V-2 接入）
 
+> 2026-12-26 订正：实现位于 `packages/workflow/src/workflow/WorkflowEngine.ts#validate` 与
+> `orderSteps()`（经 `@openliri/kernel` 的 `projectTaskGraph` 图内核；原 `TaskDependencyService`
+> 已随 seam 迁包收口）。
+
 - **复用** `TaskDependencyService`：`register()` + `getTopologicalOrder()` + `hasCycle()`（其拓扑与环检测不依赖 TaskRegistry，可直接复用）。
 - seam 补足其**静态校验缺口**（TaskDependencyService 不检查引用是否存在）：步骤 id 唯一性、`dependsOn` 引用必须存在、非法引用拒绝。
 - **禁止**在 seam 内新写拓扑排序或环检测（CS01）。
 - 执行顺序：按拓扑序执行；无依赖声明时保持原顺序（不改变 `DocOrchestrator` 现有行为）。
+
+### 4.5 执行边界（2026-12-26 Phase 1/3）
+
+- **步骤控制流**（Phase 1）：`WorkflowStepSpec` 支持 `timeoutMs` / `retry` / `when` / `forEach` /
+  `onError`；Provider 可选实现 `invokeStep(step, ctx)` 时由 `WorkflowScheduler` 接管有界并发与
+  控制流（`maxConcurrency` 缺省 1）；旧 Provider 继续走 `execute()` 原路径。
+- **权限策略**（Phase 1）：`WorkflowDefinition.policy.allowSideEffects` 缺省 `none`（仅只读工具）；
+  未声明副作用工具一律拒绝；`beginRun` 在调度前做权限预检并计 `usageCount`/`lastRunAt`。
+- **写步骤审批（2026-12-26 收紧可行动文案）**：步骤工具经 `ToolManager.executeTool` 走统一授权链；
+  当带会话上下文（`workflow:run-template` 的 `ToolUseContext`，或 HTTP `/run` 的 `sessionId`）
+  命中 `ask` 时，权限层按既有审批链提交 Inbox 审批卡，工具结果透出
+  `pendingApproval/inboxId/commandHash`；步骤失败文案给出「批准后重新运行工作流」的可行动路径。
+  **同 run 审批等待（2026-12-27 WF-BMK-11）**：生产注入 `WorkflowApprovalWaiter` 后，步骤
+  `permission_ask` 已建卡 ⇒ Provider 置 `stepContext.metadata.ptcSubcall=true`（抑制审批落定后的
+  聊天续跑），轮询 Inbox 卡状态；批准后**重试同一步**（依赖权限层放行缓存命中）并在原 run 内继续，
+  拒绝/过期/取消则如实失败。等待受卡片 TTL 与 `signal` 约束，超时/取消会过期卡片。
+  **如实边界**：等待是进程内长轮询（无跨重启持久化恢复）；未建卡（缺少会话上下文/审批通道不可用）
+  仍即时失败并提示原因；省略 waiter 的嵌入式调用保持旧行为（失败并提示重跑）。
+- **内层授权隔离（2026-12-26 WF-BMK-10）**：外层 `workflow:run-template` 的
+  `stepContext.policyContext.permissionAuthorized/autoApproved` **不得**下传给内层步骤
+  （Provider 经 `stripOuterAuthorization` 剥离）；内层工具必须各自经统一授权链判定，不能因
+  「外层已批准」跳过模板写步骤的权限门（保留 sessionId / abortController / sandbox 等上下文）。
+- **恢复边界（Phase 3 Task 3-1）**：seam **不做**进程级自动 resume，也不做断点续跑——
+  步骤是带副作用的进程内工具调用，且步骤输出不落会话事件；唯一支持的重试是「整模板重跑」，
+  每次都生成新的 `runId` 并落一套新的 4 类 run 事件，旧 run 记录只读不变；禁止静默跳步。
+- **运行历史详情**（Phase 3 Task 3-1）：`GET /v1/workflows/runs` 从既有四类 run/step 事件派生
+  `steps[]`（步骤耗时/结果/尝试次数/合成结算/错误）与 `rootCauseCandidates[]`；缺 `step_start`
+  的 `step_end` 不建摘要（CS06）。前端 `WorkflowPage` 提供工作流/状态筛选、分页与步骤明细展示。
+- **观测**（Phase 3 Task 3-2）：`packages/workflow/src/workflow/WorkflowTelemetry.ts` 记录
+  `workflow.run` / `workflow.step` span 与 `workflow.runs_total` / `workflow.run_duration_ms` /
+  `workflow.steps_total` / `workflow.step_duration_ms` 指标；模板变更审计落
+  `<dataDir>/audit/workflow-templates.jsonl`。
 
 ## 5. Functional Requirements
 

@@ -1,0 +1,118 @@
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import LogViewer from "../components/common/LogViewer";
+import type { LogEntry } from "../types";
+
+vi.mock("@tanstack/react-virtual", () => ({
+  useVirtualizer: ({ count }: { count: number }) => ({
+    getTotalSize: () => count * 56,
+    getVirtualItems: () =>
+      Array.from({ length: count }, (_, index) => ({
+        index,
+        key: index,
+        start: index * 56,
+        size: 56,
+      })),
+    measureElement: () => {},
+    scrollToIndex: vi.fn(),
+  }),
+}));
+
+function makeLog(level: string, message: string): LogEntry {
+  return {
+    id: `log-${level}`,
+    level: level as LogEntry["level"],
+    message,
+    timestamp: Date.parse("2026-12-26T10:00:00.000Z"),
+    source: "logger",
+    module: "test:logs",
+  };
+}
+
+describe("LogViewer", () => {
+  it("未知/未映射日志级别安全兜底显示，不抛异常", () => {
+    render(
+      <LogViewer
+        logs={[makeLog("fatal", "fatal-line"), makeLog("trace", "trace-line")]}
+      />,
+    );
+
+    expect(screen.getByText("FATAL")).toBeInTheDocument();
+    expect(screen.getByText("TRACE")).toBeInTheDocument();
+    expect(screen.getByText("fatal-line")).toBeInTheDocument();
+    expect(screen.getByText("trace-line")).toBeInTheDocument();
+  });
+
+  it("搜索时高亮匹配并显示匹配计数", () => {
+    render(
+      <LogViewer
+        logs={[makeLog("info", "token-err-token")]}
+        searchQuery="token"
+      />,
+    );
+
+    expect(screen.getByText("1 条匹配")).toBeInTheDocument();
+    expect(screen.getAllByText("token")).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "下一个" })).toBeInTheDocument();
+  });
+
+  it("受控 selectedLogId 打开详情，关闭时回调 null", () => {
+    const onSelectLog = vi.fn();
+    render(
+      <LogViewer
+        logs={[makeLog("info", "deep-link-log")]}
+        selectedLogId="log-info"
+        onSelectLog={onSelectLog}
+      />,
+    );
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "关闭" }));
+    expect(onSelectLog).toHaveBeenCalledWith(null);
+  });
+
+  it("日志详情可跳转到 OTEL Trace", () => {
+    const onOpenTraceInOtel = vi.fn();
+    const tracedLog: LogEntry = {
+      ...makeLog("error", "traced-log"),
+      traceId: "trace-deep-1",
+    };
+    render(
+      <LogViewer
+        logs={[tracedLog]}
+        selectedLogId="log-error"
+        onSelectLog={vi.fn()}
+        onOpenTraceInOtel={onOpenTraceInOtel}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "在 OTEL 中查看 Trace" }),
+    );
+    expect(onOpenTraceInOtel).toHaveBeenCalledWith("trace-deep-1");
+  });
+
+  it("日志详情展示关联上下文并可跳转会话", () => {
+    const onOpenSession = vi.fn();
+    const sessionLog: LogEntry = {
+      ...makeLog("info", "session-log"),
+      details: JSON.stringify({
+        sessionId: "sess-1",
+        turn: 2,
+        toolName: "bash",
+        toolCallId: "tc-1",
+      }),
+    };
+    render(
+      <LogViewer
+        logs={[sessionLog]}
+        selectedLogId="log-info"
+        onSelectLog={vi.fn()}
+        onOpenSession={onOpenSession}
+      />,
+    );
+    expect(screen.getByText("sess-1")).toBeInTheDocument();
+    expect(screen.getByText("2")).toBeInTheDocument();
+    expect(screen.getByText("bash")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "在会话中查看" }));
+    expect(onOpenSession).toHaveBeenCalledWith("sess-1");
+  });
+});

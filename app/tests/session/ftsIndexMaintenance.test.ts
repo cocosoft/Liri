@@ -38,7 +38,9 @@ function makeIndex(): {
   const indexDir = join(root, 'fts-index');
   const sessionsDir = join(root, 'sessions');
   const kernelDir = join(root, 'session-kernel');
-  mkdirSync(join(sessionsDir, 'partitionA', 'session_known'), { recursive: true });
+  mkdirSync(join(sessionsDir, 'partitionA', 'session_known'), {
+    recursive: true,
+  });
   mkdirSync(join(sessionsDir, 'partitionA', '.trash', 'session_trash'), {
     recursive: true,
   });
@@ -88,7 +90,11 @@ describe('FTS 孤儿分片清理（Phase 8 存储治理）', () => {
     expect(dry.removedBytes).toBe(100);
     expect(existsSync(orphanPath)).toBe(true);
 
-    const real = await pruneOrphanFtsShards({ indexDir, sessionsDir, kernelDir });
+    const real = await pruneOrphanFtsShards({
+      indexDir,
+      sessionsDir,
+      kernelDir,
+    });
     expect(real.removedIds).toEqual(['session_orphan']);
     expect(real.removedCount).toBe(1);
     expect(real.protectedIds).toEqual(['__nope__']);

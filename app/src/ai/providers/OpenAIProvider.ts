@@ -316,11 +316,14 @@ export class OpenAIProvider extends BaseAIProvider {
             hasProviderVisibleImages(messages) &&
             isImageInputRejection(response.status, errorBody)
           ) {
-            logger.warn('OpenAIProvider: provider 拒绝图片输入，offload 工具结果图片后重试一次', {
-              providerId: this.id,
-              status: response.status,
-              errorBody: errorBody.slice(0, 300),
-            });
+            logger.warn(
+              'OpenAIProvider: provider 拒绝图片输入，offload 工具结果图片后重试一次',
+              {
+                providerId: this.id,
+                status: response.status,
+                errorBody: errorBody.slice(0, 300),
+              }
+            );
             continue;
           }
           throw new AppError(
@@ -473,11 +476,14 @@ export class OpenAIProvider extends BaseAIProvider {
             isImageInputRejection(response.status, errorBody)
           ) {
             imageOffloadRetried = true;
-            logger.warn('OpenAIProvider.stream: provider 拒绝图片输入，offload 工具结果图片后重试一次', {
-              providerId: this.id,
-              status: response.status,
-              errorBody: errorBody.slice(0, 300),
-            });
+            logger.warn(
+              'OpenAIProvider.stream: provider 拒绝图片输入，offload 工具结果图片后重试一次',
+              {
+                providerId: this.id,
+                status: response.status,
+                errorBody: errorBody.slice(0, 300),
+              }
+            );
             continue;
           }
           throw new AppError(

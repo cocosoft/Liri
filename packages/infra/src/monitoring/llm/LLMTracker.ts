@@ -7,6 +7,7 @@ import { createLogger, LogLevel } from '../logs/Logger.js';
 import { OTelAwareLogger } from '../logs/OTelAwareLogger.js';
 import {
   appendLogEntry,
+  getCurrentLogTenantId,
   type StructuredLogEntry,
   type LogSource,
 } from '../logs/LogMemory.js';
@@ -612,6 +613,7 @@ export class LLMTracker {
         durationMs: params.durationMs,
       },
       source: 'llm' as LogSource,
+      tenantId: getCurrentLogTenantId(),
     };
     appendLogEntry(logEntry);
 

@@ -109,6 +109,7 @@
 **建议处置**：**只登记不删**（CD07：关键模块不得以"静态零引用"为删据；编排/流程域后续可能由其承载）。
 **备选**：若不接线，按 CD05（先摘入口 → 观察 → 再删）+ CD06（独立提交 + 回滚路径）单独处理。
 **触发条件**：编排域落地"流程引擎"承载（PDL / 工作流步骤执行）时**接线**；或明确废弃时按 CD05/CD06 摘除。
+**处置结果（2026-12-26）**：工作流编排已统一收口到 `packages/workflow` seam，`flows` 明确废弃 ⇒ 已按 CD05 摘除模块注册入口（并跑模块相关测试确认无消费者）→ 删除 `app/src/flows/**` 与 `modules-to-layers.json` 映射；本条闭环。
 
 ### UW-5 轨 B 常驻 LSP `app/src/lsp/**`：**动态可发现但当前不可达**（**2026-10-13 登记**，对齐侧车化 S0）
 
@@ -302,7 +303,7 @@
 | **UW-1** `additionalDirectories` | 仍**只写不读**：`permissionsLoader.ts:54-59` 写入、`PermissionContext.ts:53` 定义，无读取方 | ✅ 维持现状（安全姿态变更须另裁） |
 | **UW-2** settings 权限灰度 | 仍无 feature flag（按 2026-10-07 裁定） | ✅ 维持 |
 | **UW-3** `ICollaborationPort` | 现位于 `packages/kernel/src/core/spi/CollaborationService.ts`；全仓仍**零生产消费**（仅 kernel-api-surface 登记） | ✅ 维持（用户已裁定建层） |
-| **UW-4** `FlowEngine` | `app/src/flows/FlowEngine.ts` 仍仅 barrel `flows/index.ts:24` 转出，无外部 import | ✅ 维持登记（CD07） |
+| **UW-4** `FlowEngine` | **已于 2026-12-26 退役**：先摘 `flows` 模块注册入口并跑测试（CD05），再删除 `app/src/flows/**` 与映射（CD06）；工作流编排唯一事实源为 `packages/workflow` seam | ✅ **闭环** |
 | **UW-5** 轨 B LSP | **已于 2026-11-18 删除**（`fd29c967f`，14 文件 + 别名 + eslint 覆写） | ✅ **闭环** |
 | **UW-6** `ALL_UNIFIED_RULES` | 复核仍成立：唯一生产入口 `checkDangerousCommand` → `PermissionPolicyManager.checkCommandPermission`，后者全仓零调用 ⇒ 仅测试引用 | ✅ 维持登记（CD07 安全域） |
 | **BR-1** `CLAUDE.md` 兼容族 | 维持项未变；`MemdirService.ts:41` 仍写 `~/.pyapp/CLAUDE.md`（本仓自有布局残留） | ✅ 维持；Memdir 改名待产品裁定 |
@@ -333,7 +334,7 @@
 | **DC-2** | 全仓仍无 `ToolDef.prompt` 读取点（命中均为**入参**：`params.prompt` / `input.prompt` / `snapshot.prompt`） | 一致 | ✅ 维持（§8.1-B） |
 | **UW-1** | 仍**只写不读**；且两种形状并存：`permission/permissions.ts:17`（`string[]`，loader `:57-60` 写入，实际被使用者）· `utils/toolContract/PermissionContext.ts:53`（`Map`，**另一形状、同样零读取方**） | 一致（补充：两形状仍未统一） | ✅ 维持 |
 | **UW-3** | `ICollaborationPort` 仅 kernel `spi/**` + 3 个 `agent/orchestration/*Adapter` + `spiWiring` + barrel；`packages/channels/…/OutboundGatewayPortAdapter` 属**入站网关端口**（同名不同物，勿并入） | 一致 | ✅ 维持 |
-| **UW-4** | `FlowEngine` 仅 `flows/FlowEngine.ts` 自身 + `flows/index.ts:24` barrel | 一致 | ✅ 维持 |
+| **UW-4** | `FlowEngine` 已于 2026-12-26 按 CD05/CD06 退役删除（先摘 `flows` 模块注册入口 → 测试确认 → 删实现与映射） | 一致 | ✅ **闭环** |
 | **UW-6** | 已按用户裁定 ① 收口（`@deprecated` + 每进程一次 `DeprecationWarning`，见上方 2026-11-19 记录） | **已推进** | ✅ 观察期 |
 | **DCX-2/3/4** | 调用点仍**仅测试**；另 `SessionActivityTracker.ts:106` 的 `.heartbeat()` 属**同名不同物**（会话活动心跳，非 Execution 续期） | 一致 | ✅ 维持 |
 | **BR-1** | `MemdirService.ts:41/267` 读 `~/.pyapp/CLAUDE.md`（本仓自有布局残留；**只读不写**） | ✅ **2026-11-19 已改读 `Liri.md`**（缺失回退旧名；测试 `memdirUserFile.test.ts`） |

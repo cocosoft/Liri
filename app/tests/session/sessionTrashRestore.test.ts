@@ -113,9 +113,10 @@ describe('Phase 35：会话回收站 list/restore', () => {
     const newer = entries[0]!;
 
     // 非法/跨会话 trashId 必须拒绝且不移动任何目录
-    expect(
-      await storage.restoreTrashSession!(id, '../evil')
-    ).toMatchObject({ ok: false, reason: 'invalid' });
+    expect(await storage.restoreTrashSession!(id, '../evil')).toMatchObject({
+      ok: false,
+      reason: 'invalid',
+    });
     expect(
       await storage.restoreTrashSession!(id, 'session_other_1790000000000')
     ).toMatchObject({ ok: false, reason: 'invalid' });

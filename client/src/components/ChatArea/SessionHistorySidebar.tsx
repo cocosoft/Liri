@@ -7,6 +7,7 @@ import { toastError, toastSuccess } from "../../stores/toastStore";
 import { useRootStore } from "../../stores/root-store";
 import { findReusableProjectBlankSession } from "../../utils/projectBlankSession";
 import { sessionService } from "../../services/sessionService";
+import { useCronActivityTasks } from "../../hooks/useCronActivity";
 import { sseService } from "../../services/sseService";
 import { getOTelTracing } from "../../monitoring/otel/OTelTracing";
 import { handleClientError } from "../../utils/handleError";
@@ -104,6 +105,9 @@ function SessionHistorySidebar({
   const streamControllers = useChatStore((s) => s.streamControllers);
   const pausedStreams = useChatStore((s) => s.pausedStreams);
 
+  // Task 3-3（可选）：会话列表的活动定时任务标识（共享 store，单一轮询）
+  const sessionCronTasks = useCronActivityTasks();
+
   // 从 rootStore 获取模块上下文 + Hub 记录
   const rootSessions = useRootStore((s) => s.sessions);
   const moduleContext = useRootStore((s) => s.moduleContext);
@@ -160,9 +164,7 @@ function SessionHistorySidebar({
         new Set(
           [...sessions, ...archivedSessions]
             .map((s) => (s as unknown as { section?: unknown }).section)
-            .filter(
-              (v): v is string => typeof v === "string" && v.length > 0,
-            ),
+            .filter((v): v is string => typeof v === "string" && v.length > 0),
         ),
       ).sort((a, b) => a.localeCompare(b)),
     [sessions, archivedSessions],
@@ -397,9 +399,10 @@ function SessionHistorySidebar({
   const isArchived = (sessionId: string): boolean => {
     const session = sessions.find((s) => s.id === sessionId);
     if (!session) return false;
-    const archived = (session as unknown as { archivedAt?: unknown })
-      .archivedAt ?? (session as unknown as { metadata?: Record<string, unknown> })
-      .metadata?.archivedAt;
+    const archived =
+      (session as unknown as { archivedAt?: unknown }).archivedAt ??
+      (session as unknown as { metadata?: Record<string, unknown> }).metadata
+        ?.archivedAt;
     return typeof archived === "string" && archived.length > 0;
   };
 
@@ -612,7 +615,12 @@ function SessionHistorySidebar({
     return () => {
       cancelled = true;
     };
-  }, [filterTab, effectiveModuleType, effectiveProjectId, archivedRefreshNonce]);
+  }, [
+    filterTab,
+    effectiveModuleType,
+    effectiveProjectId,
+    archivedRefreshNonce,
+  ]);
   /** 2026-12-07：没有项目数据时「按项目」只会得到单个「未分组」，隐藏切换以省一行高度 */
   const hasProjectGroups = Object.keys(worktrees).length > 0;
 
@@ -694,7 +702,8 @@ function SessionHistorySidebar({
     // 1.5 2026-12-25：按分区筛选（不选分区时不改变原列表）
     if (sectionFilter !== "all") {
       result = result.filter(
-        (s) => (s as unknown as { section?: unknown }).section === sectionFilter,
+        (s) =>
+          (s as unknown as { section?: unknown }).section === sectionFilter,
       );
     }
 
@@ -812,9 +821,7 @@ function SessionHistorySidebar({
           key: `group:${collapseKey}`,
           wsId: collapseKey,
           name:
-            key === GROUP_UNASSIGNED
-              ? t("chat.ungroupedSessions")
-              : `#${key}`,
+            key === GROUP_UNASSIGNED ? t("chat.ungroupedSessions") : `#${key}`,
           count: list.length,
         });
         if (collapsedGroups.has(collapseKey)) continue;
@@ -959,7 +966,7 @@ function SessionHistorySidebar({
       const result = await sessionService.batchUpdateSection(
         [...selectedIds],
         section,
-        expectedRevisions
+        expectedRevisions,
       );
       if (result.updated > 0) {
         toastSuccess(
@@ -968,14 +975,14 @@ function SessionHistorySidebar({
                 count: result.updated,
                 section,
               })
-            : t("chat.batchSectionCleared", { count: result.updated })
+            : t("chat.batchSectionCleared", { count: result.updated }),
         );
       }
       if (result.failed.length > 0) {
         toastError(
           new Error(
-            t("chat.batchSectionFailed", { count: result.failed.length })
-          )
+            t("chat.batchSectionFailed", { count: result.failed.length }),
+          ),
         );
       }
       await loadSessions();
@@ -1672,7 +1679,10 @@ function SessionHistorySidebar({
               onKeyDown={(e) => {
                 if (e.key === "Enter") void handleBatchSetSection();
               }}
-              placeholder={t("chat.batchSectionPlaceholder", "分区（留空清除）")}
+              placeholder={t(
+                "chat.batchSectionPlaceholder",
+                "分区（留空清除）",
+              )}
               data-testid="batch-section-input"
               className="flex-1 min-w-0 px-1.5 py-0.5 text-[11px] rounded border border-gray-200 dark:border-gray-600 bg-transparent text-gray-600 dark:text-gray-300"
             />
@@ -1716,36 +1726,37 @@ function SessionHistorySidebar({
       )}
 
       {/* 2026-12-07（P1-1）：分组视图切换（项目作用域 / 无项目数据时不显示） */}
-      {!scopeProjectId && (hasProjectGroups || availableSections.length > 0) && (
-        <div className="flex items-center gap-1 px-3 py-1 border-b border-gray-200 dark:border-gray-700">
-          {(
-            [
-              "time",
-              ...(hasProjectGroups ? (["project"] as const) : []),
-              ...(availableSections.length > 0 ? (["section"] as const) : []),
-            ] as SessionGroupMode[]
-          ).map((mode) => (
-            <button
-              key={mode}
-              type="button"
-              onClick={() => handleGroupModeChange(mode)}
-              aria-pressed={groupMode === mode}
-              className={`px-2 py-0.5 text-[10px] rounded transition-colors ${
-                groupMode === mode
-                  ? "bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 font-medium"
-                  : "text-gray-400 dark:text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700"
-              }`}
-              data-testid={`session-group-mode-${mode}`}
-            >
-              {mode === "time"
-                ? t("chat.groupByTime")
-                : mode === "project"
-                  ? t("chat.groupByProject")
-                  : t("chat.groupBySection", "按分区")}
-            </button>
-          ))}
-        </div>
-      )}
+      {!scopeProjectId &&
+        (hasProjectGroups || availableSections.length > 0) && (
+          <div className="flex items-center gap-1 px-3 py-1 border-b border-gray-200 dark:border-gray-700">
+            {(
+              [
+                "time",
+                ...(hasProjectGroups ? (["project"] as const) : []),
+                ...(availableSections.length > 0 ? (["section"] as const) : []),
+              ] as SessionGroupMode[]
+            ).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => handleGroupModeChange(mode)}
+                aria-pressed={groupMode === mode}
+                className={`px-2 py-0.5 text-[10px] rounded transition-colors ${
+                  groupMode === mode
+                    ? "bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 font-medium"
+                    : "text-gray-400 dark:text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700"
+                }`}
+                data-testid={`session-group-mode-${mode}`}
+              >
+                {mode === "time"
+                  ? t("chat.groupByTime")
+                  : mode === "project"
+                    ? t("chat.groupByProject")
+                    : t("chat.groupBySection", "按分区")}
+              </button>
+            ))}
+          </div>
+        )}
 
       {/* 切换加载指示器 */}
       {switching && (
@@ -1900,6 +1911,7 @@ function SessionHistorySidebar({
                       manageMode={manageMode}
                       selected={selectedIds.has(row.session.id)}
                       onToggleSelect={handleToggleSelect}
+                      activeCronTasks={sessionCronTasks[row.session.id]}
                       streamState={
                         pausedStreams[row.session.id]
                           ? "paused"

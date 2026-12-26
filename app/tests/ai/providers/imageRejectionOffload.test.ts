@@ -106,7 +106,10 @@ describe('Phase 11 图片拒绝分类与强制 offload', () => {
       )
     ).toBe(true);
     expect(
-      isImageInputRejection(400, '{"error":{"message":"model does not support vision"}}')
+      isImageInputRejection(
+        400,
+        '{"error":{"message":"model does not support vision"}}'
+      )
     ).toBe(true);
     expect(isImageInputRejection(400, 'maximum context length exceeded')).toBe(
       false
@@ -117,11 +120,7 @@ describe('Phase 11 图片拒绝分类与强制 offload', () => {
   it('forceOffloadAll 剥离全部工具结果图片并发出 provider_rejected 通知', async () => {
     const notices: unknown[] = [];
     const out = await prepareToolResultImagesForRequest(
-      [
-        { role: 'user', content: '看页面' },
-        assistantToolCall(),
-        toolMessage(),
-      ],
+      [{ role: 'user', content: '看页面' }, assistantToolCall(), toolMessage()],
       'vision-model',
       {
         protocol: 'openai',
@@ -168,7 +167,9 @@ describe('Phase 11 图片拒绝分类与强制 offload', () => {
       if (bodies.length === 1) {
         return new Response(
           JSON.stringify({
-            error: { message: 'Invalid image_url: image input is not supported' },
+            error: {
+              message: 'Invalid image_url: image input is not supported',
+            },
           }),
           { status: 400, headers: { 'content-type': 'application/json' } }
         );
@@ -289,11 +290,7 @@ describe('Phase 11 图片拒绝分类与强制 offload', () => {
       defaultModel: 'vision-model',
     });
     const result = await provider.chat(
-      [
-        { role: 'user', content: '看页面' },
-        assistantToolCall(),
-        toolMessage(),
-      ],
+      [{ role: 'user', content: '看页面' }, assistantToolCall(), toolMessage()],
       { onImageOffload: (notice) => notices.push(notice) }
     );
     expect(result.content).toBe('ok');
@@ -302,9 +299,11 @@ describe('Phase 11 图片拒绝分类与强制 offload', () => {
       role: string;
       content: string;
     }>;
-    expect(secondMessages.some((m) => m.role === 'user' && m.content.includes('image_url'))).toBe(
-      false
-    );
+    expect(
+      secondMessages.some(
+        (m) => m.role === 'user' && m.content.includes('image_url')
+      )
+    ).toBe(false);
     expect(secondMessages[2]?.content).toContain('image_analysis(');
     expect(notices).toHaveLength(1);
   });
@@ -317,7 +316,9 @@ describe('Phase 11 图片拒绝分类与强制 offload', () => {
       if (bodies.length === 1) {
         return new Response(
           JSON.stringify({
-            error: { message: 'Invalid image_url: image input is not supported' },
+            error: {
+              message: 'Invalid image_url: image input is not supported',
+            },
           }),
           { status: 400, headers: { 'content-type': 'application/json' } }
         );
@@ -343,9 +344,9 @@ describe('Phase 11 图片拒绝分类与强制 offload', () => {
     expect(step.value.content).toBe('ok');
     expect(bodies).toHaveLength(2);
     expect(
-      (
-        bodies[1]?.messages as Array<{ role: string; content: string }>
-      ).some((m) => m.role === 'user' && m.content.includes('image_url'))
+      (bodies[1]?.messages as Array<{ role: string; content: string }>).some(
+        (m) => m.role === 'user' && m.content.includes('image_url')
+      )
     ).toBe(false);
   });
 

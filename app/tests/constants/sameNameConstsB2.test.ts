@@ -1675,10 +1675,16 @@ describe('同名常量 B2 · 协议/格式常量唯一真源', () => {
   });
 
   test('B5-2㊵：`EYES` 已按域消歧（client/app 异域同值，取值一字未改）', () => {
-    // 真源：app/src/buddy/types.ts（导出 + 派生 Eye 类型）；client BuddyAvatar 私有副本消歧为 BUDDY_EYES
+    // 真源已收口至 shared/types/buddy.ts（BUDDY_EYES + 派生 BuddyEye）；
+    // app/src/buddy/types.ts 仅做同域转出；client BuddyAvatar 私有副本消歧为 BUDDY_EYES
+    const shared = read('../shared/types/buddy.ts');
+    expect(shared).toContain('export const BUDDY_EYES = [');
+    expect(shared).toContain(
+      'export type BuddyEye = (typeof BUDDY_EYES)[number];'
+    );
     const truth = read('src/buddy/types.ts');
-    expect(truth).toContain('export const EYES = [');
-    expect(truth).toContain('export type Eye = (typeof EYES)[number];');
+    expect(truth).toContain('export const EYES = BUDDY_EYES;');
+    expect(truth).toContain('export type Eye = BuddyEye;');
     const avatar = read('../client/src/components/Buddy/BuddyAvatar.tsx');
     expect(avatar).not.toMatch(/(^|[^_A-Za-z])const EYES\s*=/);
     expect(avatar).toContain('const BUDDY_EYES = [');
@@ -2062,8 +2068,8 @@ describe('同名常量 B2 · 协议/格式常量唯一真源', () => {
     ).toContain('export const TOOL_NAMES = [');
     const client = read('../client/src/components/views/image/toolRegistry.ts');
     expect(client).not.toMatch(/(^|[^_A-Za-z])const TOOL_NAMES\s*=/);
-    expect(client).toContain(
-      'export const IMAGE_REGISTRY_TOOL_NAMES = Object.keys(TOOL_REGISTRY)'
+    expect(client).toMatch(
+      /export const IMAGE_REGISTRY_TOOL_NAMES = Object\.keys\(\s*TOOL_REGISTRY,?\s*\)/
     );
   });
 

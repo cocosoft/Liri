@@ -1,4 +1,4 @@
-import { memo, useCallback } from "react";
+import { memo, useCallback, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import type { SortBy } from "./utils";
 
@@ -19,6 +19,7 @@ interface TraceFilterBarProps {
   onExport?: () => void;
   onTogglePause?: () => void;
   paused?: boolean;
+  searchInputRef?: RefObject<HTMLInputElement | null>;
 }
 
 const TIME_RANGES: { labelKey: string; ms: number }[] = [
@@ -69,6 +70,7 @@ export const TraceFilterBar = memo(function TraceFilterBar({
   onExport,
   onTogglePause,
   paused,
+  searchInputRef,
 }: TraceFilterBarProps) {
   const { t } = useTranslation();
   const handleSearch = useCallback(
@@ -100,6 +102,7 @@ export const TraceFilterBar = memo(function TraceFilterBar({
 
         {/* Search */}
         <input
+          ref={searchInputRef}
           type="text"
           placeholder={t("otel.searchSpanPlaceholder")}
           value={searchQuery}

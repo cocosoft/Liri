@@ -138,20 +138,20 @@ describe('A6-4-3 PluginHost 影子登记（只读无副作用）', () => {
   });
 });
 
-describe('A6-4-3 影子观察对拍（70 模块 + modules.disabled）', () => {
-  it('默认 70 模块影子与真实 ModuleRegistry 描述符对拍一致', () => {
+describe('A6-4-3 影子观察对拍（69 模块 + modules.disabled）', () => {
+  it('默认 69 模块影子与真实 ModuleRegistry 描述符对拍一致', () => {
     resetKernelServiceRegistry();
     const host = new PluginHost({}, {}, stubPorts);
     const actualDescriptors = fullDescriptorsMap();
 
-    expect(actualDescriptors.size).toBe(70);
+    expect(actualDescriptors.size).toBe(69);
     const report = observeBuiltinModuleShadow(host, {
       actualDescriptors,
       disabledModuleIds: [],
     });
 
-    expect(report.shadowCount).toBe(70);
-    expect(report.registryCount).toBe(70);
+    expect(report.shadowCount).toBe(69);
+    expect(report.registryCount).toBe(69);
     expect(report.missingInRegistry).toEqual([]);
     expect(report.unexpectedRegisteredDisabled).toEqual([]);
     expect(report.extraInRegistry).toEqual([]);
@@ -259,9 +259,9 @@ describe('A6-4-3 启动期影子开关（默认关 / 显式 observe）', () => {
       disabledModuleIds: [],
     });
     expect(report?.consistent).toBe(true);
-    expect(report?.shadowCount).toBe(70);
-    expect(host.getBuiltinModuleShadowCount()).toBe(70);
-    expect(createBuiltinModuleDescriptors().length).toBe(70);
+    expect(report?.shadowCount).toBe(69);
+    expect(host.getBuiltinModuleShadowCount()).toBe(69);
+    expect(createBuiltinModuleDescriptors().length).toBe(69);
     resetKernelServiceRegistry();
   });
 });

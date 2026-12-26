@@ -586,8 +586,8 @@ export class PlanTool extends BaseTool<
   }
 
   /**
-   * 单步执行分派（从 `execute` 原样外移）：tool 步骤走逐次授权，command 步骤走 bash，
-   * 其余类型直接跳过。
+   * 单步执行分派（从 `execute` 原样外移）：tool 步骤走逐次授权，command 步骤走 bash；
+   * 其余类型**未实现 ⇒ fail-loud**（不再返回「已跳过 = success:true」的假成功）。
    */
   private async _executeStep(
     step: PlanStep,
@@ -706,10 +706,12 @@ export class PlanTool extends BaseTool<
       return await bashTool.execute(bashArgs, context);
     }
 
-    return {
-      success: true,
-      message: `步骤 ${step.name} (${step.type}) 已跳过`,
-    };
+    throw new AppError(
+      `不支持的步骤类型: ${step.type}（${step.name}）；当前仅支持 tool | command`,
+      ErrorCategory.VALIDATION,
+      ErrorSeverity.HIGH,
+      'PLAN_STEP_TYPE_UNSUPPORTED'
+    );
   }
 }
 

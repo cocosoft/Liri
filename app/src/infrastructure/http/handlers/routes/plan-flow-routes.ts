@@ -63,7 +63,9 @@ import {
   handleKanbanDelete,
   handleKanbanList,
   handleKanbanMove,
+  handleKanbanTaskAction,
   handleKanbanUpdate,
+  type KanbanTaskAction,
 } from '../kanban-handlers';
 
 /**
@@ -251,19 +253,42 @@ async function dispatchPlanFlowKanbanRoutes(
     await handleKanbanCreate(req, res);
     return true;
   }
-  if (method === 'PUT' && url.match(/^\/v1\/kanban\/(.+)$/)) {
-    await handleKanbanUpdate(req, res, url.match(/^\/v1\/kanban\/(.+)$/)![1]);
+  if (method === 'PUT' && url.match(/^\/v1\/kanban\/([^/]+)$/)) {
+    await handleKanbanUpdate(
+      req,
+      res,
+      url.match(/^\/v1\/kanban\/([^/]+)$/)![1]
+    );
     return true;
   }
-  if (method === 'DELETE' && url.match(/^\/v1\/kanban\/(.+)$/)) {
-    await handleKanbanDelete(req, res, url.match(/^\/v1\/kanban\/(.+)$/)![1]);
+  if (method === 'DELETE' && url.match(/^\/v1\/kanban\/([^/]+)$/)) {
+    await handleKanbanDelete(
+      req,
+      res,
+      url.match(/^\/v1\/kanban\/([^/]+)$/)![1]
+    );
     return true;
   }
-  if (method === 'PUT' && url.match(/^\/v1\/kanban\/(.+)\/move$/)) {
+  if (method === 'PUT' && url.match(/^\/v1\/kanban\/([^/]+)\/move$/)) {
     await handleKanbanMove(
       req,
       res,
-      url.match(/^\/v1\/kanban\/(.+)\/move$/)![1]
+      url.match(/^\/v1\/kanban\/([^/]+)\/move$/)![1]
+    );
+    return true;
+  }
+  if (
+    method === 'POST' &&
+    url.match(/^\/v1\/kanban\/([^/]+)\/(claim|complete|release|reopen)$/)
+  ) {
+    const match = url.match(
+      /^\/v1\/kanban\/([^/]+)\/(claim|complete|release|reopen)$/
+    )!;
+    await handleKanbanTaskAction(
+      req,
+      res,
+      match[1],
+      match[2] as KanbanTaskAction
     );
     return true;
   }

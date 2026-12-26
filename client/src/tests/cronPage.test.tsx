@@ -22,14 +22,21 @@ const storeState = {
     activeJobs: number;
     totalJobs: number;
     uptimeMs: number;
+    deliveryLimits?: {
+      minDeliveryIntervalMs: number;
+      newTargetMinDeliveryIntervalMs: number;
+      manualRunCooldownMs: number;
+    };
   },
   statusLoading: false,
   loadTasks: vi.fn(),
   loadStatus: vi.fn(),
   toggleTask: vi.fn(),
   deleteTask: vi.fn(),
+  cleanupEnded: vi.fn().mockResolvedValue(0),
   runTaskNow: vi.fn(),
   createTask: vi.fn(),
+  updateTask: vi.fn(),
 };
 
 vi.mock("react-i18next", () => ({
@@ -44,9 +51,6 @@ vi.mock("../components/RunningTasksCard", () => ({
 }));
 vi.mock("../components/Cron/CronExecutionHistory", () => ({
   default: () => <div data-testid="history" />,
-}));
-vi.mock("../components/Cron/CronRetryConfig", () => ({
-  default: () => <div data-testid="retry" />,
 }));
 vi.mock("../components/common/Skeleton", () => ({
   SkeletonCard: () => <div data-testid="skeleton" />,
@@ -78,10 +82,16 @@ vi.mock("../services/httpClient", () => ({
         },
       ],
     }),
+    post: vi.fn().mockResolvedValue({
+      schedule: {},
+      nextRunAt: "2030-01-01T00:00:00.000Z",
+    }),
+    put: vi.fn().mockResolvedValue({}),
   },
 }));
 
 import CronPage from "../components/views/CronPage";
+import { useConfigStore } from "../stores/configStore";
 
 function task(id: string, name: string, status: string) {
   return {
@@ -100,6 +110,7 @@ beforeEach(() => {
   storeState.statusLoading = false;
   storeState.isLoading = false;
   storeState.createTask.mockClear();
+  storeState.updateTask.mockClear();
 });
 
 describe("CronPage 冒烟", () => {
@@ -154,6 +165,39 @@ describe("CronPage 冒烟", () => {
     await screen.findByLabelText("cron.agentMode");
   });
 
+  it("编辑任务：回填表单并提交 expectedUpdatedAt", async () => {
+    storeState.tasks = [
+      {
+        ...task("a", "alpha", "idle"),
+        description: "巡检",
+        prompt: "巡检",
+        scheduleMode: "cron",
+        schedule: { kind: "cron", expr: "0 8 * * *", tz: "UTC" },
+        target: { kind: "new_once" },
+        updatedAt: 12345,
+      },
+    ];
+    render(<CronPage />);
+
+    fireEvent.click(screen.getByTitle("cron.editTask"));
+    expect(await screen.findByDisplayValue("alpha")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByPlaceholderText("cron.taskNamePlaceholder"), {
+      target: { value: "beta" },
+    });
+    fireEvent.click(screen.getByText("cron.saveChanges"));
+
+    await waitFor(() =>
+      expect(storeState.updateTask).toHaveBeenCalledWith(
+        "a",
+        expect.objectContaining({
+          name: "beta",
+          expectedUpdatedAt: 12345,
+        }),
+      ),
+    );
+  });
+
   it("新建弹窗可选 Agent 角色并随创建提交 agentId（P2-1）", async () => {
     render(<CronPage />);
     fireEvent.click(screen.getByText("cron.quickTemplate30min"));
@@ -176,5 +220,222 @@ describe("CronPage 冒烟", () => {
         expect.objectContaining({ agentId: "analyst" }),
       ),
     );
+  });
+
+  it("编辑冲突：保留修改草稿并显示冲突提示", async () => {
+    storeState.tasks = [
+      {
+        ...task("a", "alpha", "idle"),
+        description: "巡检",
+        prompt: "巡检",
+        scheduleMode: "cron",
+        schedule: { kind: "cron", expr: "0 8 * * *", tz: "UTC" },
+        target: { kind: "new_once" },
+        updatedAt: 12345,
+      },
+    ];
+    storeState.updateTask.mockRejectedValueOnce(
+      new Error("任务已在其他位置被修改（版本冲突），请刷新后重试"),
+    );
+    render(<CronPage />);
+
+    fireEvent.click(screen.getByTitle("cron.editTask"));
+    await screen.findByDisplayValue("alpha");
+    fireEvent.change(screen.getByPlaceholderText("cron.taskNamePlaceholder"), {
+      target: { value: "beta" },
+    });
+    fireEvent.click(screen.getByText("cron.saveChanges"));
+
+    await waitFor(() => expect(storeState.updateTask).toHaveBeenCalled());
+    const alerts = await screen.findAllByRole("alert");
+    expect(
+      alerts.some((el) => el.textContent?.includes("cron.conflictKeepDraft")),
+    ).toBe(true);
+    expect(screen.getByDisplayValue("beta")).toBeInTheDocument();
+  });
+
+  it("立即执行在 60s 冷却内禁用并提示", () => {
+    storeState.tasks = [
+      { ...task("a", "alpha", "idle"), lastRun: Date.now() - 5000 },
+    ];
+    render(<CronPage />);
+    const buttons = screen.getAllByTitle("cron.runCooldown");
+    expect(
+      buttons.some((button) => (button as HTMLButtonElement).disabled),
+    ).toBe(true);
+  });
+
+  it("单任务删除失败时保留任务并捕获错误（不产生未处理拒绝）", async () => {
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
+    storeState.tasks = [task("a", "alpha", "idle")];
+    storeState.deleteTask.mockRejectedValueOnce(new Error("删除失败"));
+    render(<CronPage />);
+    fireEvent.click(screen.getByTitle("cron.deleteTask"));
+    await waitFor(() =>
+      expect(storeState.deleteTask).toHaveBeenCalledWith("a"),
+    );
+    expect(screen.getByText("alpha")).toBeInTheDocument();
+    confirmSpy.mockRestore();
+  });
+
+  it("new 目标冷却按 schedulerStatus.deliveryLimits 生效", () => {
+    storeState.schedulerStatus = {
+      running: true,
+      activeJobs: 0,
+      totalJobs: 1,
+      uptimeMs: 1000,
+      deliveryLimits: {
+        minDeliveryIntervalMs: 60_000,
+        newTargetMinDeliveryIntervalMs: 300_000,
+        manualRunCooldownMs: 60_000,
+      },
+    };
+    storeState.tasks = [
+      {
+        ...task("a", "alpha", "idle"),
+        target: { kind: "new" },
+        lastRun: Date.now() - 120_000,
+      },
+    ];
+    render(<CronPage />);
+    const buttons = screen.getAllByTitle("cron.runCooldown");
+    expect(
+      buttons.some((button) => (button as HTMLButtonElement).disabled),
+    ).toBe(true);
+  });
+
+  it("轻量纯模型目标提交 executionMode=lightweight", async () => {
+    render(<CronPage />);
+    fireEvent.click(screen.getByText("cron.quickTemplate30min"));
+    fireEvent.change(await screen.findByLabelText("cron.targetLabel"), {
+      target: { value: "lightweight" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("cron.taskNamePlaceholder"), {
+      target: { value: "lightweight-job" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("cron.promptPlaceholder"), {
+      target: { value: "run lightweight" },
+    });
+    fireEvent.click(screen.getByText("cron.create"));
+    await waitFor(() =>
+      expect(storeState.createTask).toHaveBeenCalledWith(
+        expect.objectContaining({ executionMode: "lightweight" }),
+      ),
+    );
+  });
+
+  it("任务行展示执行目标与轻量模式标识", () => {
+    storeState.tasks = [
+      {
+        ...task("a", "alpha", "idle"),
+        target: { kind: "new_once" },
+        executionMode: "lightweight",
+      },
+    ];
+    render(<CronPage />);
+    expect(
+      screen.getAllByText(/cron\.targetLightweight/).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("创建前预览下次运行时间", async () => {
+    render(<CronPage />);
+    fireEvent.click(screen.getByText("cron.quickTemplate30min"));
+    expect(
+      await screen.findByText(/cron\.previewNextRun/, {}, { timeout: 2000 }),
+    ).toBeInTheDocument();
+  });
+
+  it("Once 模式支持日期与秒并随创建提交 atDate/atSecond", async () => {
+    render(<CronPage />);
+    fireEvent.click(screen.getByText("cron.quickTemplate30min"));
+    fireEvent.click(await screen.findByText("cron.scheduleAt"));
+    fireEvent.change(screen.getByLabelText("cron.atDateLabel"), {
+      target: { value: "2099-01-02" },
+    });
+    fireEvent.change(screen.getByLabelText("cron.atSecondLabel"), {
+      target: { value: "45" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("cron.taskNamePlaceholder"), {
+      target: { value: "once-job" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("cron.promptPlaceholder"), {
+      target: { value: "run once" },
+    });
+    fireEvent.click(screen.getByText("cron.create"));
+
+    await waitFor(() =>
+      expect(storeState.createTask).toHaveBeenCalledWith(
+        expect.objectContaining({
+          scheduleMode: "at",
+          atDate: "2099-01-02",
+          atSecond: "45",
+        }),
+      ),
+    );
+  });
+
+  it("展示任务时区与应用时区标识", () => {
+    storeState.tasks = [
+      {
+        ...task("a", "alpha", "idle"),
+        schedule: { kind: "cron", expr: "0 8 * * *", tz: "Asia/Shanghai" },
+        scheduleDisplay: "0 8 * * *",
+      },
+    ];
+    render(<CronPage />);
+    expect(screen.getAllByText(/Asia\/Shanghai/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/cron\.appTimezone/).length).toBeGreaterThan(0);
+  });
+
+  it("定时任务时区跟随应用设置，不提供任务级时区输入", async () => {
+    const prev = useConfigStore.getState().config;
+    useConfigStore.setState({
+      config: { ...prev, timezone: "America/New_York" },
+    });
+    try {
+      render(<CronPage />);
+      expect(screen.getAllByText(/cron\.appTimezone/).length).toBeGreaterThan(
+        0,
+      );
+      expect(screen.getAllByText(/America\/New_York/).length).toBeGreaterThan(
+        0,
+      );
+      fireEvent.click(screen.getByText("cron.quickTemplate30min"));
+      expect(
+        await screen.findByText("cron.timezoneFollowsApp"),
+      ).toBeInTheDocument();
+      expect(screen.queryByPlaceholderText("Asia/Shanghai")).toBeNull();
+    } finally {
+      useConfigStore.setState({ config: prev });
+    }
+  });
+
+  it("生命周期筛选：ended 只显示已结束任务", () => {
+    storeState.tasks = [
+      { ...task("a", "alpha", "idle"), enabled: true },
+      { ...task("b", "beta", "idle"), enabled: false },
+      {
+        ...task("c", "gamma", "idle"),
+        enabled: false,
+        state: ["comp", "leted"].join(""),
+      },
+    ];
+    render(<CronPage />);
+    fireEvent.change(screen.getByLabelText("cron.statusFilter"), {
+      target: { value: "ended" },
+    });
+    expect(screen.getByText("gamma")).toBeInTheDocument();
+    expect(screen.queryByText("alpha")).toBeNull();
+    expect(screen.queryByText("beta")).toBeNull();
+  });
+
+  it("清理已结束任务入口调用 cleanupEnded", async () => {
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
+    storeState.cleanupEnded.mockResolvedValueOnce(2);
+    render(<CronPage />);
+    fireEvent.click(screen.getByText("cron.cleanupEnded"));
+    await waitFor(() => expect(storeState.cleanupEnded).toHaveBeenCalled());
+    confirmSpy.mockRestore();
   });
 });

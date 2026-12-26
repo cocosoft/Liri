@@ -10,10 +10,7 @@ function makeTracker(): UnifiedTokenTracker {
     remaining: 1_000_000,
     used: 0,
   });
-  return new UnifiedTokenTracker(
-    controller,
-    {} as unknown as ContextTracker
-  );
+  return new UnifiedTokenTracker(controller, {} as unknown as ContextTracker);
 }
 
 describe('Phase 38：显式请求 overhead（system/tools）计入估算与校准', () => {

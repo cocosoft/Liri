@@ -247,7 +247,8 @@ export interface LiriEventMap {
       | "validation"
       | "loop-guard"
       | "other"
-      | "workspace";
+      | "workspace"
+      | "schedule";
   };
   "session/summary": {
     content: string;
@@ -553,10 +554,11 @@ export interface LiriEventMap {
     stepId: string;
     tool: string;
     description: string;
-    outcome: "completed" | "failed" | "cancelled";
+    outcome: "completed" | "failed" | "cancelled" | "skipped";
     durationMs: number;
     synthesized?: boolean;
     error?: string;
+    attempts?: number;
   };
   "assistant/truncation": {
     reason: "length";

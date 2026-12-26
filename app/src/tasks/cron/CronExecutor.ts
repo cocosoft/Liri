@@ -30,6 +30,8 @@ export interface CronExecutorConfig {
     job: CronJob,
     opts: { timeoutMs: number }
   ) => Promise<CronJobResult>;
+  /** Phase 1 / Task 1-1：目标会话执行（缺省动态加载 cronSessionRunner） */
+  runSession?: (job: CronJob) => Promise<CronJobResult>;
 }
 
 const DEFAULT_CONFIG: CronExecutorConfig = {
@@ -58,9 +60,25 @@ export function createCronExecutor(
   return async (job: CronJob): Promise<CronJobResult> => {
     const startTime = Date.now();
 
+    // Phase 1 / Task 1-1：显式 lightweight ⇒ 单次纯模型调用（优先级高于 target/agentId）。
+    const useLightweight = job.executionMode === 'lightweight';
+
+    // 配置执行目标 ⇒ 投递到目标会话，由完整 Agent 执行（工具/技能/工作区）。
+    if (!useLightweight && job.target) {
+      logger.info('[CronExecutor] 执行模式：session-target', {
+        jobId: job.id,
+        target: job.target.kind,
+      });
+      const runSession =
+        cfg.runSession ??
+        (async (targetJob: CronJob) =>
+          (await import('./cronSessionRunner')).runCronSessionJob(targetJob));
+      return runSession(job);
+    }
+
     // P2-1（2026-12-03）：配置 agentId ⇒ 经 AgentTool 执行（角色提示词/工具面/模型来自目录）；
     // 未配置 ⇒ 纯模型路径（显式标注 mode，便于日志与排查）。
-    if (job.agentId) {
+    if (!useLightweight && job.agentId) {
       logger.info('[CronExecutor] 执行模式：agent', {
         jobId: job.id,
         agentId: job.agentId,
@@ -69,7 +87,23 @@ export function createCronExecutor(
         cfg.runAgent ?? (await import('./cronAgentRunner')).runCronAgentJob;
       return runAgent(job, { timeoutMs: cfg.timeoutMs! });
     }
-    logger.info('[CronExecutor] 执行模式：pure-model', { jobId: job.id });
+    if (!useLightweight) {
+      logger.warn('[CronExecutor] 缺少执行模式，拒绝静默回退纯模型', {
+        jobId: job.id,
+      });
+      return {
+        success: false,
+        output: '',
+        finalResponse: '',
+        error:
+          '未配置执行模式：请设置 target、agentId 或 executionMode=lightweight',
+        code: 'cron/execution-mode-missing',
+        durationMs: Date.now() - startTime,
+      };
+    }
+    logger.info('[CronExecutor] 执行模式：lightweight（显式纯模型）', {
+      jobId: job.id,
+    });
 
     // 动态读取模型配置（通过 ModelRouter 统一路由）
     const model =

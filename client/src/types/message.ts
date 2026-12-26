@@ -446,7 +446,13 @@ export type WorkflowRunStatus =
 
 /** 工作流步骤状态（成员级；`pending` = 计划内但未开始） */
 export type WorkflowRunStepStatus =
-  "pending" | "running" | "completed" | "failed" | "cancelled" | "interrupted";
+  | "pending"
+  | "running"
+  | "completed"
+  | "failed"
+  | "cancelled"
+  | "interrupted"
+  | "skipped";
 
 /** 工作流步骤数据（由 workflow_step_* 事件聚合；`stepId === tool` 见 docWorkflows.ts） */
 export interface WorkflowRunStepData {
@@ -461,6 +467,8 @@ export interface WorkflowRunStepData {
   error?: string;
   /** 由账本强制结算（Provider 未上报 end）——如实标注，不编造 */
   synthesized?: boolean;
+  /** 实际尝试次数（重试后 > 1） */
+  attempts?: number;
 }
 
 /**

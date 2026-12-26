@@ -231,5 +231,6 @@ describe('Phase 2 T2-3 办公生成矩阵与特殊路径', () => {
     expect(slidesXml).not.toContain('```');
     expect(slidesXml).not.toContain('LIRIMATHPLACEHOLDER');
     expect(slidesXml).not.toContain('$E = mc^2$');
-  }, 120000);
+    // Windows 上 officecli 富内容单跑约 57s，整文件约 106s；全量并行时需留足余量
+  }, 240000);
 });

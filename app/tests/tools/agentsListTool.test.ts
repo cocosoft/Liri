@@ -60,6 +60,10 @@ describe('agents_list：活跃代理投影（shapeAgentsList）', () => {
     expect(r.returned).toBe(3);
     expect(r.running).toBe(2);
     expect(r.cancelRequested).toBe(1);
+    expect(r.capacity).toEqual({
+      running: 3,
+      limit: expect.any(Number),
+    });
     expect(r.agents.map((a) => a.id)).toEqual(['a1', 'a2', 'a3']);
   });
 
@@ -116,6 +120,7 @@ describe('agents_list：工具声明（接线口径）', () => {
     ).toEqual([
       'agents',
       'cancelRequested',
+      'capacity',
       'filtered',
       'returned',
       'running',

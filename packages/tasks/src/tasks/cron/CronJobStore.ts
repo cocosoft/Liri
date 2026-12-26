@@ -12,6 +12,7 @@ import type {
   CronSchedule,
   CronRepeat,
   CronOrigin,
+  CronTarget,
   CronJobFilter,
 } from './types';
 import {
@@ -26,11 +27,11 @@ const logger = getLogger('tasks:cron:jobStore');
 const TABLE_CRON_JOBS = 'cron_jobs';
 
 const CRON_JOB_SCHEMA = `
+PRAGMA busy_timeout = 5000;
 CREATE TABLE IF NOT EXISTS cron_jobs (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
   prompt TEXT,
-  skills TEXT NOT NULL DEFAULT '[]',
   schedule TEXT NOT NULL,
   schedule_display TEXT,
   repeat_times INTEGER,
@@ -45,19 +46,17 @@ CREATE TABLE IF NOT EXISTS cron_jobs (
   last_status TEXT,
   last_error TEXT,
   last_delivery_error TEXT,
+  last_duration_ms INTEGER,
   deliver TEXT NOT NULL DEFAULT 'local',
   origin TEXT,
-  enabled_toolsets TEXT,
   workdir TEXT,
   model TEXT,
   provider TEXT,
   base_url TEXT,
-  script TEXT,
-  no_agent INTEGER NOT NULL DEFAULT 0,
   agent_id TEXT,
-  context_from TEXT,
   owner_key TEXT,
   session_key TEXT,
+  target TEXT,
   silent INTEGER NOT NULL DEFAULT 0,
   heartbeat_at INTEGER,
   updated_at INTEGER NOT NULL
@@ -84,18 +83,17 @@ const CRON_JOB_MIGRATIONS: readonly string[] = [
   `ALTER TABLE cron_jobs ADD COLUMN schedule_tz TEXT DEFAULT NULL`,
   `ALTER TABLE cron_jobs ADD COLUMN heartbeat_at INTEGER DEFAULT NULL`,
   `ALTER TABLE cron_jobs ADD COLUMN agent_id TEXT DEFAULT NULL`,
+  `ALTER TABLE cron_jobs ADD COLUMN last_duration_ms INTEGER DEFAULT NULL`,
+  `ALTER TABLE cron_jobs ADD COLUMN target TEXT DEFAULT NULL`,
 ];
 
 function rowToCronJob(row: any): CronJob {
   const schedule: CronSchedule = JSON.parse(row.schedule);
-  const skills: string[] = JSON.parse(row.skills || '[]');
 
   const job: CronJob = {
     id: row.id,
     name: row.name,
     prompt: row.prompt ?? undefined,
-    skills,
-    skill: skills[0] ?? undefined,
     schedule,
     scheduleDisplay: row.schedule_display ?? undefined,
     repeat: {
@@ -107,28 +105,25 @@ function rowToCronJob(row: any): CronJob {
     pausedAt: row.paused_at ?? undefined,
     pausedReason: row.paused_reason ?? undefined,
     createdAt: row.created_at,
+    updatedAt: row.updated_at ?? undefined,
     nextRunAt: row.next_run_at ?? undefined,
     runningAtMs: row.running_at_ms ?? undefined,
     heartbeatAt: row.heartbeat_at ?? undefined,
     lastRunAt: row.last_run_at ?? undefined,
+    lastDurationMs: row.last_duration_ms ?? undefined,
     lastStatus: row.last_status ?? undefined,
     lastError: row.last_error ?? undefined,
     lastDeliveryError: row.last_delivery_error ?? undefined,
     deliver: row.deliver,
     origin: row.origin ? JSON.parse(row.origin) : undefined,
-    enabledToolsets: row.enabled_toolsets
-      ? JSON.parse(row.enabled_toolsets)
-      : undefined,
     workdir: row.workdir ?? undefined,
     model: row.model ?? undefined,
     provider: row.provider ?? undefined,
     baseUrl: row.base_url ?? undefined,
-    script: row.script ?? undefined,
-    noAgent: row.no_agent === 1,
     agentId: row.agent_id ?? undefined,
-    contextFrom: row.context_from ? JSON.parse(row.context_from) : undefined,
     ownerKey: row.owner_key ?? undefined,
     sessionKey: row.session_key ?? undefined,
+    target: row.target ? (JSON.parse(row.target) as CronTarget) : undefined,
     silent: row.silent === 1,
     consecutiveErrors: row.consecutive_errors ?? 0,
     consecutiveSkipped: row.consecutive_skipped ?? 0,
@@ -148,7 +143,6 @@ function cronJobToRow(job: CronJob): Record<string, unknown> {
     id: job.id,
     name: job.name,
     prompt: job.prompt ?? null,
-    skills: JSON.stringify(job.skills || []),
     schedule: JSON.stringify(job.schedule),
     schedule_display: job.scheduleDisplay ?? null,
     repeat_times: job.repeat.times,
@@ -162,30 +156,26 @@ function cronJobToRow(job: CronJob): Record<string, unknown> {
     running_at_ms: job.runningAtMs ?? null,
     heartbeat_at: job.heartbeatAt ?? null,
     last_run_at: job.lastRunAt ?? null,
+    last_duration_ms: job.lastDurationMs ?? null,
     last_status: job.lastStatus ?? null,
     last_error: job.lastError ?? null,
     last_delivery_error: job.lastDeliveryError ?? null,
     deliver: job.deliver,
     origin: job.origin ? JSON.stringify(job.origin) : null,
-    enabled_toolsets: job.enabledToolsets
-      ? JSON.stringify(job.enabledToolsets)
-      : null,
     workdir: job.workdir ?? null,
     model: job.model ?? null,
     provider: job.provider ?? null,
     base_url: job.baseUrl ?? null,
-    script: job.script ?? null,
-    no_agent: job.noAgent ? 1 : 0,
     agent_id: job.agentId ?? null,
-    context_from: job.contextFrom ? JSON.stringify(job.contextFrom) : null,
     owner_key: job.ownerKey ?? null,
     session_key: job.sessionKey ?? null,
+    target: job.target ? JSON.stringify(job.target) : null,
     silent: job.silent ? 1 : 0,
     consecutive_errors: job.consecutiveErrors ?? 0,
     consecutive_skipped: job.consecutiveSkipped ?? 0,
     schedule_error_count: job.scheduleErrorCount ?? 0,
     schedule_tz: job.schedule.tz ?? null,
-    updated_at: Date.now(),
+    updated_at: job.updatedAt ?? Date.now(),
   };
 }
 
@@ -206,6 +196,11 @@ export class CronJobStore {
 
   constructor(dbPath: string) {
     this.dbPath = dbPath;
+  }
+
+  /** 数据库路径（用于跨进程管理写锁按 DB 隔离） */
+  getDbPath(): string {
+    return this.dbPath;
   }
 
   /** 初始化数据库 */
@@ -342,10 +337,6 @@ export class CronJobStore {
       if (filter.state) {
         conditions.push('state = ?');
         params.push(filter.state);
-      }
-      if (filter.skill) {
-        conditions.push('skills LIKE ?');
-        params.push(`%"${filter.skill}"%`);
       }
       if (filter.ids && filter.ids.length > 0) {
         conditions.push(`id IN (${filter.ids.map(() => '?').join(', ')})`);
@@ -631,7 +622,8 @@ export class CronJobStore {
     jobId: string,
     success: boolean,
     error?: string,
-    deliveryError?: string
+    deliveryError?: string,
+    durationMs?: number
   ): Promise<void> {
     const db = this.ensureDb();
     const now = new Date().toISOString();
@@ -642,13 +634,22 @@ export class CronJobStore {
           last_status = ?,
           last_error = ?,
           last_delivery_error = ?,
+          last_duration_ms = ?,
           updated_at = ?
       WHERE id = ?`;
 
     return new Promise((resolve, reject) => {
       db.run(
         sql,
-        [now, status, error ?? null, deliveryError ?? null, Date.now(), jobId],
+        [
+          now,
+          status,
+          error ?? null,
+          deliveryError ?? null,
+          durationMs ?? null,
+          Date.now(),
+          jobId,
+        ],
         (err) => {
           if (err) {
             handleError(err, {
@@ -727,6 +728,7 @@ export class CronJobStore {
     const db = this.ensureDb();
     const sql = `UPDATE ${TABLE_CRON_JOBS}
       SET state = '${CRON_JOB_STATE.paused}',
+          enabled = 0,
           paused_at = ?,
           paused_reason = ?,
           next_run_at = NULL,
@@ -774,6 +776,7 @@ export class CronJobStore {
     const db = this.ensureDb();
     const sql = `UPDATE ${TABLE_CRON_JOBS}
       SET state = '${CRON_JOB_STATE.scheduled}',
+          enabled = 1,
           paused_at = NULL,
           paused_reason = NULL,
           next_run_at = ?,

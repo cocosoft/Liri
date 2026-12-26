@@ -7,7 +7,7 @@
  *
  * 纪律：
  * - **不静默回退**：配置了 `agentId` 但 Agent 工具不可用 ⇒ 如实失败（不偷偷改回纯模型）；
- * - `noAgent`（脚本直投）优先级更高，本模块不会被调用；
+ * - 无 Agent / 脚本直投等旧模式已移除，本模块仅处理显式 `agentId` 执行；
  * - 超时用 AbortController + race 双保险（防止子代理永不返回）。
  */
 import { getLogger } from '@openliri/infra/monitoring';

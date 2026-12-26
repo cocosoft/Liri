@@ -53,7 +53,8 @@ export interface ExecutionRecord {
   tokenUsed?: number;
 }
 
-export type ScheduleMode = "cron" | "every" | "at";
+export type ScheduleMode =
+  "cron" | "every" | "at" | "daily" | "weekly" | "monthly" | "rrule";
 
 export interface CronTask {
   id: string;
@@ -68,8 +69,33 @@ export interface CronTask {
   lastRun?: number;
   nextRun?: number;
   lastDurationMs?: number;
-  lastStatus?: "ok" | "error" | "skipped";
+  lastStatus?: "ok" | "failed" | "error" | "skipped";
   lastError?: string;
   consecutiveErrors?: number;
   status: "idle" | "running" | "error";
+  agentId?: string;
+  agentMode?: string;
+  schedule?: {
+    kind: string;
+    expr?: string;
+    rrule?: string;
+    until?: string;
+    minutes?: number;
+    tz?: string;
+    runAt?: string;
+    display?: string;
+  };
+  target?:
+    | { kind: "session"; sessionId: string }
+    | {
+        kind: "new_once" | "new";
+        workspaceId?: string;
+        workspacePath?: string;
+      };
+  updatedAt?: number;
+  pausedReason?: string;
+  /** 后端生命周期状态（scheduled/paused/running/completed/failed） */
+  state?: string;
+  /** 显式轻量纯模型执行模式 */
+  executionMode?: "lightweight";
 }

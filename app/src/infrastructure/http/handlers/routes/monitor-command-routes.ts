@@ -30,11 +30,15 @@ import type http from 'http';
 import type { HandlerCtx } from '../handler-utils';
 import {
   handleAcknowledgeAlert,
+  handleCleanupRotatedLogs,
   handleExportLogs,
   handleInfrastructureStatus,
   handleMonitorAlerts,
+  handleMonitorLogDiagnostics,
   handleMonitorLogs,
+  handleMonitorLogsStream,
   handleMonitorMetrics,
+  handleMonitorRunLogs,
   handleMonitorSessionDetail,
   handleMonitorSessions,
   handleMonitorSummary,
@@ -88,7 +92,9 @@ import {
   handleListWorkflowTemplates,
   handleRunWorkflowTemplate,
   handleUpdateWorkflowTemplate,
+  handleValidateWorkflowTemplate,
 } from '../workflow-template-handlers';
+import { handleListWorkflowRuns } from '../workflow-runs-handler';
 import {
   handleCouncilStream,
   handleCreateCouncil,
@@ -208,6 +214,18 @@ async function dispatchMonitorCoreRoutes(
     });
     return true;
   }
+  if (method === 'GET' && url === '/v1/monitor/logs/stream') {
+    await handleMonitorLogsStream(handlerCtx, req, res);
+    return true;
+  }
+  if (method === 'GET' && url === '/v1/monitor/logs/diagnostics') {
+    await handleMonitorLogDiagnostics(handlerCtx, req, res);
+    return true;
+  }
+  if (method === 'GET' && url === '/v1/monitor/run-logs') {
+    await handleMonitorRunLogs(handlerCtx, req, res);
+    return true;
+  }
   if (method === 'GET' && url.startsWith('/v1/monitor/logs')) {
     await handleMonitorLogs(handlerCtx, req, res);
     return true;
@@ -268,6 +286,10 @@ async function dispatchMonitorDiagnosticsRoutes(
   // Trace 统计（必选项 — 暴露真实 API token 消耗数据）
   if (method === 'GET' && url === '/v1/trace/stats') {
     await handleTraceStats(req, res);
+    return true;
+  }
+  if (method === 'POST' && url === '/v1/monitor/logs/cleanup') {
+    await handleCleanupRotatedLogs(handlerCtx, req, res);
     return true;
   }
   if (method === 'POST' && url === '/v1/monitor/logs/export') {
@@ -474,6 +496,13 @@ async function dispatchWorkflowTemplateRoutes(
   res: http.ServerResponse,
   handlerCtx: HandlerCtx
 ): Promise<boolean> {
+  if (
+    method === 'GET' &&
+    (url === '/v1/workflows/runs' || url.startsWith('/v1/workflows/runs?'))
+  ) {
+    await handleListWorkflowRuns(handlerCtx, req, res);
+    return true;
+  }
   if (method === 'GET' && url === '/v1/workflows/templates') {
     await handleListWorkflowTemplates(handlerCtx, req, res);
     return true;
@@ -481,6 +510,10 @@ async function dispatchWorkflowTemplateRoutes(
   if (method === 'GET' && url.match(/^\/v1\/workflows\/templates\/(.+)$/)) {
     const templateId = url.match(/^\/v1\/workflows\/templates\/(.+)$/)![1];
     await handleGetWorkflowTemplate(handlerCtx, req, res, templateId);
+    return true;
+  }
+  if (method === 'POST' && url === '/v1/workflows/templates/validate') {
+    await handleValidateWorkflowTemplate(handlerCtx, req, res);
     return true;
   }
   if (method === 'POST' && url === '/v1/workflows/templates') {

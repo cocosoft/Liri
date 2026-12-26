@@ -275,3 +275,337 @@ describe('WorkflowTemplateProvider：③ 权限策略（仅非破坏性工具）
     expect(calls).toHaveLength(0);
   });
 });
+
+describe('WorkflowTemplateProvider：数据流与用量计数（2026-12-26）', () => {
+  it('模板步骤 params 独立生效并合并（运行时覆盖）；步骤输出可被 $ref 引用', async () => {
+    const calls: Array<{ tool: string; params: Record<string, unknown> }> = [];
+    const provider = new WorkflowTemplateProvider(
+      () => [
+        template('flow', [
+          step('search', 'grep', { params: { pattern: 'target' } }),
+          step('write', 'file_write', {
+            dependsOn: ['search'],
+            params: {
+              content: { $ref: 'steps.search.output.text' },
+              path: 'out.md',
+              shared: 'step',
+            },
+          }),
+        ]),
+      ],
+      async (tool, params) => {
+        calls.push({ tool, params });
+        return tool === 'grep' ? { text: 'found' } : { ok: true };
+      },
+      allPure
+    );
+    const engine = new WorkflowEngine();
+    engine.registerProvider(provider);
+
+    const result = await engine.execute(templateWorkflowName('flow'), {
+      shared: 'runtime',
+    });
+
+    expect(result.stopReason).toBe('completed');
+    expect(calls).toEqual([
+      { tool: 'grep', params: { pattern: 'target', shared: 'runtime' } },
+      {
+        tool: 'file_write',
+        params: { content: 'found', path: 'out.md', shared: 'runtime' },
+      },
+    ]);
+    expect(result.value).toEqual({
+      steps: ['search', 'write'],
+      outputs: { search: { text: 'found' }, write: { ok: true } },
+    });
+  });
+
+  it('$ref 引用未产出步骤/不存在路径 ⇒ 该步失败、工具不执行（不静默降级）', async () => {
+    const calls: string[] = [];
+    const provider = new WorkflowTemplateProvider(
+      () => [
+        template('bad', [
+          step('a', 'grep', { params: { q: { $ref: 'steps.a.output.x' } } }),
+          step('b', 'grep', { dependsOn: ['a'] }),
+        ]),
+      ],
+      async (tool) => {
+        calls.push(tool);
+        return { ok: true };
+      },
+      allPure
+    );
+
+    const result = await provider.execute(provider.listWorkflows()[0], {});
+
+    expect(result.stopReason).toBe('error');
+    expect(result.completedSteps).toEqual([]);
+    expect(result.error).toContain('参数解析失败');
+    expect(calls).toEqual([]);
+  });
+
+  it('工具返回 success:false（需审批/拒绝/工具失败）⇒ 步骤失败，不当作成功输出', async () => {
+    const provider = new WorkflowTemplateProvider(
+      () => [
+        template('denied', [
+          step('a', 'read:only'),
+          step('b', 'read:only', { dependsOn: ['a'] }),
+        ]),
+      ],
+      async () => ({
+        success: false,
+        error: '工具 read:only 需要人工审批：等待批准（请批准后重试）',
+        metadata: { reason: 'permission_ask' },
+      }),
+      allPure
+    );
+
+    const engine = new WorkflowEngine();
+    engine.registerProvider(provider);
+
+    const result = await engine.execute(templateWorkflowName('denied'), {});
+
+    expect(result.stopReason).toBe('error');
+    expect(result.completedSteps).toEqual([]);
+    expect(result.failedSteps).toContain('a');
+    expect(result.error).toContain('需要人工审批');
+    expect(result.error).toContain('permission_ask');
+    expect(result.error).toContain('当前运行未创建审批卡');
+  });
+
+  it('permission_ask 已提交审批卡 ⇒ 错误带 inboxId 与批准后重跑指引', async () => {
+    const provider = new WorkflowTemplateProvider(
+      () => [
+        {
+          ...template('pending', [step('a', 'write:local')]),
+          policy: { allowSideEffects: 'local' },
+        },
+      ],
+      async () => ({
+        success: false,
+        error: '工具 write:local 需要人工审批：已提交审批卡',
+        metadata: {
+          reason: 'permission_ask',
+          pendingApproval: true,
+          inboxId: 'inbox-xyz',
+        },
+      }),
+      () => 'local'
+    );
+    const engine = new WorkflowEngine();
+    engine.registerProvider(provider);
+
+    const result = await engine.execute(
+      templateWorkflowName('pending'),
+      {},
+      { stepContext: { sessionId: 's-1' } }
+    );
+
+    expect(result.stopReason).toBe('error');
+    expect(result.error).toContain('inboxId=inbox-xyz');
+    expect(result.error).toContain('批准后重新运行该工作流');
+    expect(result.error).toContain('不支持同一 run 自动续跑');
+  });
+
+  it('同 run 审批等待：批准后重试同一步并成功（卡片带 ptcSubcall 抑制续跑）', async () => {
+    const calls: Array<{ tool: string; stepContext: unknown }> = [];
+    const seenInbox: string[] = [];
+    const provider = new WorkflowTemplateProvider(
+      () => [
+        {
+          ...template('wait-approve', [step('a', 'write:local')]),
+          policy: { allowSideEffects: 'local' },
+        },
+      ],
+      async (tool, _params, stepContext) => {
+        calls.push({ tool, stepContext });
+        if (calls.length === 1) {
+          return {
+            success: false,
+            error: '需要人工审批：已提交审批卡',
+            metadata: {
+              reason: 'permission_ask',
+              pendingApproval: true,
+              inboxId: 'inbox-wait',
+            },
+          };
+        }
+        return { ok: true };
+      },
+      () => 'local',
+      undefined,
+      {
+        waitForResolution: async (inboxId) => {
+          seenInbox.push(inboxId);
+          return 'approved';
+        },
+      }
+    );
+    const engine = new WorkflowEngine();
+    engine.registerProvider(provider);
+
+    const result = await engine.execute(
+      templateWorkflowName('wait-approve'),
+      {},
+      { stepContext: { sessionId: 's-1' } }
+    );
+
+    expect(result.stopReason).toBe('completed');
+    expect(calls).toHaveLength(2);
+    expect(seenInbox).toEqual(['inbox-wait']);
+    expect(calls[1]!.stepContext).toMatchObject({
+      sessionId: 's-1',
+      metadata: { ptcSubcall: true },
+    });
+  });
+
+  it('同 run 审批等待：拒绝/过期/取消不重试，如实失败', async () => {
+    for (const resolution of ['denied', 'expired', 'cancelled'] as const) {
+      let calls = 0;
+      const provider = new WorkflowTemplateProvider(
+        () => [
+          {
+            ...template('wait-deny', [step('a', 'write:local')]),
+            policy: { allowSideEffects: 'local' },
+          },
+        ],
+        async () => {
+          calls += 1;
+          return {
+            success: false,
+            error: '需要人工审批',
+            metadata: {
+              reason: 'permission_ask',
+              pendingApproval: true,
+              inboxId: 'inbox-deny',
+            },
+          };
+        },
+        () => 'local',
+        undefined,
+        { waitForResolution: async () => resolution }
+      );
+      const engine = new WorkflowEngine();
+      engine.registerProvider(provider);
+      const result = await engine.execute(
+        templateWorkflowName('wait-deny'),
+        {},
+        { stepContext: { sessionId: 's-1' } }
+      );
+      expect(result.stopReason).toBe('error');
+      expect(calls).toBe(1);
+      expect(result.error).toContain('inboxId=inbox-deny');
+      expect(result.error).toMatch(/审批被拒绝|审批已过期|等待审批被取消/);
+    }
+  });
+
+  it('内层步骤不继承外层 policyContext.permissionAuthorized（保留其余上下文）', async () => {
+    const seen: unknown[] = [];
+    const provider = new WorkflowTemplateProvider(
+      () => [
+        {
+          ...template('inner-auth', [step('a', 'write:local')]),
+          policy: { allowSideEffects: 'local' },
+        },
+      ],
+      async (_tool, _params, stepContext) => {
+        seen.push(stepContext);
+        return { ok: true };
+      },
+      () => 'local'
+    );
+    const engine = new WorkflowEngine();
+    engine.registerProvider(provider);
+
+    const result = await engine.execute(
+      templateWorkflowName('inner-auth'),
+      {},
+      {
+        stepContext: {
+          sessionId: 's-1',
+          policyContext: {
+            permissionAuthorized: true,
+            autoApproved: true,
+            permissionMode: 'bypass',
+          },
+        },
+      }
+    );
+
+    expect(result.stopReason).toBe('completed');
+    expect(seen).toEqual([
+      {
+        sessionId: 's-1',
+        policyContext: { permissionMode: 'bypass' },
+      },
+    ]);
+  });
+
+  it('权限预检通过后计一次用量；权限拒绝不计数', async () => {
+    const counted: string[] = [];
+    const okProvider = new WorkflowTemplateProvider(
+      () => [template('flow', [step('a', 'read:only')])],
+      async () => ({ ok: true }),
+      allPure,
+      (id) => {
+        counted.push(id);
+      }
+    );
+    await okProvider.execute(okProvider.listWorkflows()[0], {});
+    expect(counted).toEqual(['flow']);
+
+    const rejectedProvider = new WorkflowTemplateProvider(
+      () => [template('bad', [step('a', 'write:local')])],
+      async () => ({ ok: true }),
+      (tool) => (tool === 'write:local' ? 'local' : 'none'),
+      (id) => {
+        counted.push(id);
+      }
+    );
+    await rejectedProvider.execute(rejectedProvider.listWorkflows()[0], {});
+    expect(counted).toEqual(['flow']);
+  });
+
+  it('policy.allowSideEffects=local 显式放行 local 工具；缺省拒绝并给出可行动提示', async () => {
+    const seenContexts: unknown[] = [];
+    const resolve = (tool: string): 'none' | 'local' =>
+      tool === 'write:local' ? 'local' : 'none';
+    const provider = new WorkflowTemplateProvider(
+      () => [
+        {
+          ...template('flow', [step('a', 'write:local')]),
+          policy: { allowSideEffects: 'local' },
+        },
+      ],
+      async (_tool, _params, stepContext) => {
+        seenContexts.push(stepContext);
+        return { ok: true };
+      },
+      resolve
+    );
+    const engine = new WorkflowEngine();
+    engine.registerProvider(provider);
+    const ok = await engine.execute(
+      templateWorkflowName('flow'),
+      {},
+      {
+        stepContext: { sessionId: 's-1' },
+      }
+    );
+    expect(ok.stopReason).toBe('completed');
+    expect(seenContexts).toEqual([{ sessionId: 's-1' }]);
+
+    const strictProvider = new WorkflowTemplateProvider(
+      () => [template('strict', [step('a', 'write:local')])],
+      async () => ({ ok: true }),
+      resolve
+    );
+    const rejected = await strictProvider.execute(
+      strictProvider.listWorkflows()[0],
+      {}
+    );
+    expect(rejected.stopReason).toBe('error');
+    expect(rejected.error).toContain('allowSideEffects=none');
+    expect(rejected.error).toContain('policy.allowSideEffects');
+  });
+});

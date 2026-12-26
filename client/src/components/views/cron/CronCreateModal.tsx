@@ -4,12 +4,16 @@
  * 表单状态仍由父组件持有（提交与重置在父组件完成），本组件只负责渲染与受控更新。
  * 表单契约与初值见 `./cronForm`（单一真源）。
  */
-import type { Dispatch, SetStateAction } from "react";
+import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import type { ScheduleMode } from "../../../types";
 import { cronTemplates } from "../../../config/cronTemplates";
 import type { AgentStrategyOption } from "../agentAdvanced/agentAdvancedSelectors";
+import { DEFAULT_TIMEZONE } from "../../../constants/locale";
+import { useConfigStore } from "../../../stores/configStore";
 import type { CronFormState } from "./cronForm";
+import { cronService } from "../../../services/backgroundTaskService";
+import { handleClientError } from "../../../utils/handleError";
 
 interface Props {
   form: CronFormState;
@@ -17,6 +21,10 @@ interface Props {
   /** P2-1：可委派的 Agent 角色（空 = 仅纯模型） */
   agentOptions: AgentStrategyOption[];
   submitting: boolean;
+  /** Phase 2-2：新建 / 编辑 */
+  mode?: "create" | "edit";
+  /** Task 2-2：提交冲突/错误提示（保留草稿） */
+  errorMessage?: string | null;
   /** 点遮罩关闭（拆分前语义：只关闭，**不**重置表单） */
   onClose: () => void;
   /** 点「取消」（拆分前语义：关闭 **并** 重置表单） */
@@ -29,15 +37,25 @@ export default function CronCreateModal({
   setForm,
   agentOptions,
   submitting,
+  mode = "create",
+  errorMessage,
   onClose,
   onCancel,
   onSubmit,
 }: Props) {
   const { t } = useTranslation();
+  const { config } = useConfigStore();
+  const appTimezone =
+    typeof config.timezone === "string" && config.timezone.trim()
+      ? config.timezone.trim()
+      : DEFAULT_TIMEZONE;
+  const [previewNextRun, setPreviewNextRun] = useState<string | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
 
   /** 构建调度表达式的可读预览 */
   const buildSchedulePreview = (): string => {
-    if (form.scheduleMode === "cron") {
+    if (form.scheduleMode === "cron" || form.scheduleMode === "rrule") {
       const expr = form.expression.trim();
       return expr || "—";
     }
@@ -54,11 +72,71 @@ export default function CronCreateModal({
       });
     }
     // at mode
-    return t("cron.atTimeTemplate", {
-      hour: form.atHour,
-      minute: form.atMinute,
-    });
+    const second =
+      form.atSecond && form.atSecond !== "00" ? `:${form.atSecond}` : "";
+    return `${form.atDate ? `${form.atDate} ` : ""}${form.atHour}:${form.atMinute}${second}`;
   };
+
+  useEffect(() => {
+    let cancelled = false;
+    setPreviewLoading(true);
+    const timer = setTimeout(() => {
+      cronService
+        .previewSchedule({
+          scheduleMode: form.scheduleMode,
+          expression: form.expression.trim() || undefined,
+          rrule:
+            form.scheduleMode === "rrule"
+              ? form.expression.trim() || undefined
+              : undefined,
+          everyValue: form.everyValue,
+          everyUnit: form.everyUnit,
+          atHour: form.atHour,
+          atMinute: form.atMinute,
+          atDate: form.atDate.trim() || undefined,
+          atSecond: form.atSecond,
+          time: form.time,
+          weekdays: form.weekdays
+            .split(",")
+            .map((value) => Number(value.trim()))
+            .filter((value) => Number.isInteger(value)),
+          dayOfMonth: Number(form.dayOfMonth),
+        })
+        .then((res) => {
+          if (cancelled) return;
+          setPreviewNextRun(res?.nextRunAt ?? null);
+          setPreviewError(null);
+          setPreviewLoading(false);
+        })
+        .catch((err: unknown) => {
+          if (cancelled) return;
+          setPreviewNextRun(null);
+          setPreviewError(err instanceof Error ? err.message : String(err));
+          setPreviewLoading(false);
+          handleClientError(
+            err,
+            { module: "views:cron:CronCreateModal", action: "previewSchedule" },
+            "warn",
+          );
+        });
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [
+    form.scheduleMode,
+    form.expression,
+    form.everyValue,
+    form.everyUnit,
+    form.atHour,
+    form.atMinute,
+    form.atDate,
+    form.atSecond,
+    form.time,
+    form.weekdays,
+    form.dayOfMonth,
+  ]);
 
   return (
     <div
@@ -71,8 +149,18 @@ export default function CronCreateModal({
       >
         <div className="p-6">
           <h3 className="text-lg font-medium text-gray-900 dark:text-gray-100 mb-4">
-            {t("cron.newTask", "新建定时任务")}
+            {mode === "edit"
+              ? t("cron.editTask", "编辑定时任务")
+              : t("cron.newTask", "新建定时任务")}
           </h3>
+          {errorMessage && (
+            <div
+              role="alert"
+              className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-800 dark:bg-red-900/20 dark:text-red-300"
+            >
+              {errorMessage}
+            </div>
+          )}
 
           {/* 快速模板预设 */}
           <div className="mb-4">
@@ -194,6 +282,22 @@ export default function CronCreateModal({
                       label: t("cron.scheduleEvery", "Interval"),
                     },
                     { value: "at", label: t("cron.scheduleAt", "At Time") },
+                    {
+                      value: "daily",
+                      label: t("cron.scheduleDaily", "Daily"),
+                    },
+                    {
+                      value: "weekly",
+                      label: t("cron.scheduleWeekly", "Weekly"),
+                    },
+                    {
+                      value: "monthly",
+                      label: t("cron.scheduleMonthly", "Monthly"),
+                    },
+                    {
+                      value: "rrule",
+                      label: t("cron.scheduleRRule", "RRULE"),
+                    },
                   ] as { value: ScheduleMode; label: string }[]
                 ).map((opt) => (
                   <button
@@ -216,11 +320,14 @@ export default function CronCreateModal({
               </div>
             </div>
 
-            {/* Cron 模式：文本输入 */}
-            {form.scheduleMode === "cron" && (
+            {/* Cron / RRULE 模式：文本输入 */}
+            {(form.scheduleMode === "cron" ||
+              form.scheduleMode === "rrule") && (
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  {t("cron.expression", "Cron Expression")}
+                  {form.scheduleMode === "rrule"
+                    ? t("cron.rrule", "RRULE")
+                    : t("cron.expression", "Cron Expression")}
                 </label>
                 <input
                   type="text"
@@ -231,11 +338,26 @@ export default function CronCreateModal({
                       expression: e.target.value,
                     }))
                   }
-                  placeholder={t("cron.cronPlaceholder", "e.g. 0 8 * * *")}
+                  placeholder={
+                    form.scheduleMode === "rrule"
+                      ? t(
+                          "cron.rrulePlaceholder",
+                          "FREQ=WEEKLY;BYDAY=MO,WE,FR;BYHOUR=9;BYMINUTE=0",
+                        )
+                      : t("cron.cronPlaceholder", "e.g. 0 8 * * *")
+                  }
                   className="w-full px-3 py-2 text-sm bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900 dark:text-gray-100 placeholder-gray-400 font-mono"
                 />
                 <p className="text-xs text-gray-400 mt-1">
-                  {t("cron.cronFormat", "Format: min hour day month weekday")}
+                  {form.scheduleMode === "rrule"
+                    ? t(
+                        "cron.rruleFormat",
+                        "RFC 5545 subset: DAILY / WEEKLY / MONTHLY",
+                      )
+                    : t(
+                        "cron.cronFormat",
+                        "Format: min hour day month weekday",
+                      )}
                 </p>
               </div>
             )}
@@ -282,47 +404,223 @@ export default function CronCreateModal({
               </div>
             )}
 
-            {/* At 模式：时:分 */}
+            {/* At 模式：日期 + 时:分:秒 */}
             {form.scheduleMode === "at" && (
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  {t("cron.atTimeLabel", "Time (Daily)")}
-                </label>
-                <div className="flex items-center gap-2">
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                    {t("cron.atDateLabel", "执行日期（可选）")}
+                  </label>
                   <input
-                    type="number"
-                    min={0}
-                    max={23}
-                    value={form.atHour}
+                    type="date"
+                    aria-label={t("cron.atDateLabel", "执行日期（可选）")}
+                    value={form.atDate}
                     onChange={(e) =>
                       setForm((prev) => ({
                         ...prev,
-                        atHour: e.target.value.padStart(2, "0"),
+                        atDate: e.target.value,
                       }))
                     }
-                    className="w-20 px-3 py-2 text-sm bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900 dark:text-gray-100"
-                    placeholder={t("cron.hourPlaceholder")}
+                    className="w-full px-3 py-2 text-sm bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900 dark:text-gray-100"
                   />
-                  <span className="text-gray-500 dark:text-gray-400 font-bold">
-                    :
-                  </span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={59}
-                    value={form.atMinute}
-                    onChange={(e) =>
-                      setForm((prev) => ({
-                        ...prev,
-                        atMinute: e.target.value.padStart(2, "0"),
-                      }))
-                    }
-                    className="w-20 px-3 py-2 text-sm bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900 dark:text-gray-100"
-                    placeholder={t("cron.minutePlaceholder")}
-                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                    {t("cron.atTimeLabel", "执行时间")}
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      min={0}
+                      max={23}
+                      value={form.atHour}
+                      onChange={(e) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          atHour: e.target.value.padStart(2, "0"),
+                        }))
+                      }
+                      className="w-20 px-3 py-2 text-sm bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900 dark:text-gray-100"
+                      placeholder={t("cron.hourPlaceholder")}
+                    />
+                    <span className="text-gray-500 dark:text-gray-400 font-bold">
+                      :
+                    </span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={59}
+                      value={form.atMinute}
+                      onChange={(e) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          atMinute: e.target.value.padStart(2, "0"),
+                        }))
+                      }
+                      className="w-20 px-3 py-2 text-sm bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900 dark:text-gray-100"
+                      placeholder={t("cron.minutePlaceholder")}
+                    />
+                    <span className="text-gray-500 dark:text-gray-400 font-bold">
+                      :
+                    </span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={59}
+                      aria-label={t("cron.atSecondLabel", "秒")}
+                      value={form.atSecond}
+                      onChange={(e) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          atSecond: e.target.value.padStart(2, "0"),
+                        }))
+                      }
+                      className="w-20 px-3 py-2 text-sm bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900 dark:text-gray-100"
+                      placeholder={t("cron.atSecondLabel", "秒")}
+                    />
+                  </div>
                 </div>
               </div>
             )}
+
+            {/* 引导式规则：每天 / 每周 / 每月 */}
+            {(form.scheduleMode === "daily" ||
+              form.scheduleMode === "weekly" ||
+              form.scheduleMode === "monthly") && (
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                    {t("cron.timeLabel", "时间 (HH:MM)")}
+                  </label>
+                  <input
+                    type="time"
+                    value={form.time}
+                    onChange={(e) =>
+                      setForm((prev) => ({ ...prev, time: e.target.value }))
+                    }
+                    className="w-full px-3 py-2 text-sm bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg text-gray-900 dark:text-gray-100"
+                  />
+                </div>
+                {form.scheduleMode === "weekly" && (
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                      {t(
+                        "cron.weekdaysLabel",
+                        "星期（1=周一 … 7=周日，逗号分隔）",
+                      )}
+                    </label>
+                    <input
+                      type="text"
+                      value={form.weekdays}
+                      onChange={(e) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          weekdays: e.target.value,
+                        }))
+                      }
+                      placeholder="1,2,3,4,5"
+                      className="w-full px-3 py-2 text-sm bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg text-gray-900 dark:text-gray-100"
+                    />
+                  </div>
+                )}
+                {form.scheduleMode === "monthly" && (
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                      {t("cron.dayOfMonthLabel", "每月日期（1-31）")}
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={31}
+                      value={form.dayOfMonth}
+                      onChange={(e) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          dayOfMonth: e.target.value,
+                        }))
+                      }
+                      className="w-full px-3 py-2 text-sm bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg text-gray-900 dark:text-gray-100"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* 时区与执行目标 */}
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                  {t("cron.timezoneLabel", "时区")}
+                </label>
+                <div className="w-full px-3 py-2 text-sm bg-gray-100 dark:bg-gray-700/50 border border-gray-200 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 flex items-center justify-between gap-2">
+                  <span className="font-mono truncate">{appTimezone}</span>
+                  <span className="shrink-0 text-[10px] text-gray-400 dark:text-gray-500">
+                    {t("cron.timezoneFollowsApp", "跟随应用设置")}
+                  </span>
+                </div>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                  {t("cron.targetLabel", "执行位置")}
+                </label>
+                <select
+                  aria-label={t("cron.targetLabel", "执行位置")}
+                  value={form.target}
+                  onChange={(e) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      target: e.target.value as CronFormState["target"],
+                    }))
+                  }
+                  className="w-full px-3 py-2 text-sm bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg text-gray-900 dark:text-gray-100"
+                >
+                  <option value="new_once">
+                    {t("cron.targetNewOnce", "首次新建会话并复用")}
+                  </option>
+                  <option value="new">
+                    {t("cron.targetNew", "每次新建会话")}
+                  </option>
+                  <option value="session">
+                    {t("cron.targetSession", "指定会话")}
+                  </option>
+                  <option value="lightweight">
+                    {t("cron.targetLightweight", "轻量纯模型（单次模型调用）")}
+                  </option>
+                </select>
+                {form.target === "session" && (
+                  <input
+                    type="text"
+                    value={form.targetSessionId}
+                    onChange={(e) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        targetSessionId: e.target.value,
+                      }))
+                    }
+                    placeholder={t("cron.targetSessionPlaceholder", "会话 ID")}
+                    className="mt-2 w-full px-3 py-2 text-sm bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg text-gray-900 dark:text-gray-100"
+                  />
+                )}
+                {form.target !== "session" && form.target !== "lightweight" && (
+                  <input
+                    type="text"
+                    aria-label={t("cron.targetWorkspaceLabel", "目标工作区")}
+                    value={form.targetWorkspacePath}
+                    onChange={(e) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        targetWorkspacePath: e.target.value,
+                      }))
+                    }
+                    placeholder={t(
+                      "cron.targetWorkspacePlaceholder",
+                      "工作区路径（可选）",
+                    )}
+                    className="mt-2 w-full px-3 py-2 text-sm bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg text-gray-900 dark:text-gray-100"
+                  />
+                )}
+              </div>
+            </div>
 
             {/* 人类可读预览 */}
             <div className="p-2.5 bg-blue-50 dark:bg-blue-900/20 rounded-lg border border-blue-200 dark:border-blue-700">
@@ -332,6 +630,27 @@ export default function CronCreateModal({
               <span className="text-sm text-blue-700 dark:text-blue-300 font-mono">
                 {buildSchedulePreview()}
               </span>
+              <div className="mt-1 text-xs">
+                {previewLoading && (
+                  <span className="text-blue-500">
+                    {t("cron.previewLoading", "计算中...")}
+                  </span>
+                )}
+                {!previewLoading && previewError && (
+                  <span className="text-red-600 dark:text-red-400">
+                    {previewError}
+                  </span>
+                )}
+                {!previewLoading && !previewError && previewNextRun && (
+                  <span className="text-blue-700 dark:text-blue-300">
+                    {t("cron.previewNextRun", "下次运行")}:{" "}
+                    {new Date(previewNextRun).toLocaleString(undefined, {
+                      timeZone: appTimezone,
+                    })}{" "}
+                    ({appTimezone})
+                  </span>
+                )}
+              </div>
             </div>
 
             {/* 静默开关 */}
@@ -360,51 +679,14 @@ export default function CronCreateModal({
               </button>
             </div>
 
-            {/* 投递配置 */}
+            {/* 投递配置：当前仅实现 local / origin（announce/webhook 后端未实现，先隐藏） */}
             <div className="p-3 bg-gray-50 dark:bg-gray-700/50 rounded-lg">
               <label className="text-sm font-medium text-gray-700 dark:text-gray-300">
                 {t("cron.deliveryConfig", "Delivery Config")}
               </label>
-              <div className="mt-2 flex items-center gap-2">
-                <select
-                  value={form.deliver || "local"}
-                  onChange={(e) =>
-                    setForm((prev) => ({
-                      ...prev,
-                      deliver: e.target.value,
-                    }))
-                  }
-                  className="flex-1 px-2 py-1.5 text-xs bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded text-gray-900 dark:text-gray-100"
-                >
-                  <option value="local">
-                    {t("cron.deliverLocal", "Local")}
-                  </option>
-                  <option value="announce">
-                    {t("cron.deliverAnnounce", "Announce")}
-                  </option>
-                  <option value="webhook">
-                    {t("cron.deliverWebhook", "Webhook")}
-                  </option>
-                </select>
-                {(form.deliver === "announce" ||
-                  form.deliver === "webhook") && (
-                  <input
-                    type="text"
-                    value={form.deliverTo || ""}
-                    onChange={(e) =>
-                      setForm((prev) => ({
-                        ...prev,
-                        deliverTo: e.target.value,
-                      }))
-                    }
-                    placeholder={t(
-                      "cron.deliverToPlaceholder",
-                      "Channel or URL",
-                    )}
-                    className="flex-1 px-2 py-1.5 text-xs bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded text-gray-900 dark:text-gray-100"
-                  />
-                )}
-              </div>
+              <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+                {t("cron.deliverLocal", "Local")}
+              </p>
             </div>
 
             <div>
@@ -456,14 +738,18 @@ export default function CronCreateModal({
               onClick={onSubmit}
               disabled={
                 !form.name.trim() ||
-                (form.scheduleMode === "cron" && !form.expression.trim()) ||
+                ((form.scheduleMode === "cron" ||
+                  form.scheduleMode === "rrule") &&
+                  !form.expression.trim()) ||
                 submitting
               }
               className="px-4 py-2 text-sm bg-blue-600 hover:bg-blue-700 text-white rounded-lg disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {submitting
                 ? t("cron.creating", "Creating...")
-                : t("cron.create", "Create")}
+                : mode === "edit"
+                  ? t("cron.saveChanges", "保存修改")
+                  : t("cron.create", "Create")}
             </button>
           </div>
         </div>

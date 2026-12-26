@@ -3,9 +3,7 @@ import { MonitoringService } from '@openliri/infra/monitoring';
 
 describe('Phase 19 启动备份清理：无新备份也执行保留策略', () => {
   it('backupIfNeeded 返回空时仍调用 cleanup', () => {
-    const service = Object.create(
-      MonitoringService.prototype,
-    ) as unknown as {
+    const service = Object.create(MonitoringService.prototype) as unknown as {
       backupManager: {
         backupIfNeeded: () => [];
         cleanup: () => Array<{

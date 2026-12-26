@@ -28,6 +28,8 @@ import {
 import { getToolAccessPort } from '@openliri/infra/utils/toolContract/toolAccessPort';
 
 import { getLogger } from '@openliri/infra/monitoring';
+import { getTaskConcurrencyLimits } from '@openliri/infra/constants/taskLimits';
+import { getAgentRunStore } from '../AgentTool/AgentRunStore';
 // R03-002：必须走模块出口（子路径直连会判违规）
 import {
   AGENTS_LIST_DEFAULT_LIMIT,
@@ -42,6 +44,10 @@ export interface AgentEntry {
   type: AgentType;
   startTime: number;
   status: AgentRunStatus;
+  /** Phase 2 Task 2-2：父子关系路径/深度（来自 AgentRunStore 合并；缺省不写） */
+  parentAgentId?: string;
+  agentPath?: string;
+  depth?: number;
 }
 
 export interface AgentsListFilter {
@@ -65,6 +71,8 @@ export interface AgentsListResult {
   /** 过滤后的状态分布（仅活跃态：`running` / `cancel_requested`） */
   running: number;
   cancelRequested: number;
+  /** 容量：当前活跃占用（running + cancel_requested）与全局并发上限 */
+  capacity: { running: number; limit: number };
 }
 
 /**
@@ -96,6 +104,10 @@ export function shapeAgentsList(
     running: matched.filter((a) => a.status === 'running').length,
     cancelRequested: matched.filter((a) => a.status === 'cancel_requested')
       .length,
+    capacity: {
+      running: raw.length,
+      limit: getTaskConcurrencyLimits().agentConcurrency,
+    },
   };
 }
 
@@ -115,6 +127,8 @@ function normalizeOffset(value: unknown): number {
 
 export class AgentsListTool extends BaseTool {
   name = TOOL_NAME_CONSTANTS.agents_list;
+  /** Phase 2 Task 2-2：与 `list_agents` 名称别名统一（单一实现，不建第二工具） */
+  override aliases = ['list_agents'];
 
   description =
     '列出当前活跃的子代理（运行态投影）与 spawn 暂停状态。可按类型/状态过滤并分页；只读，不启动也不停止代理。';
@@ -172,6 +186,9 @@ export class AgentsListTool extends BaseTool {
             type: { type: 'string' },
             startTime: { type: 'number' },
             status: { type: 'string' },
+            parentAgentId: { type: 'string' },
+            agentPath: { type: 'string' },
+            depth: { type: 'number' },
           },
         },
       },
@@ -180,6 +197,13 @@ export class AgentsListTool extends BaseTool {
       returned: { type: 'number' },
       running: { type: 'number' },
       cancelRequested: { type: 'number' },
+      capacity: {
+        type: 'object',
+        properties: {
+          running: { type: 'number' },
+          limit: { type: 'number' },
+        },
+      },
     },
   };
 
@@ -198,10 +222,28 @@ export class AgentsListTool extends BaseTool {
     }
 
     try {
-      const result = shapeAgentsList(
-        agentTool.getActiveAgents() as readonly AgentEntry[],
-        filter
-      );
+      const active = agentTool.getActiveAgents() as readonly AgentEntry[];
+      let enriched = active;
+      try {
+        // Phase 2 Task 2-2：合并持久化父子路径/深度（读取失败仅降级为内存投影）
+        const rows = await getAgentRunStore().listRuns();
+        const byId = new Map(rows.map((row) => [row.toolCallId, row]));
+        enriched = active.map((entry) => {
+          const row = byId.get(entry.id);
+          if (!row) return entry;
+          return {
+            ...entry,
+            ...(row.parentAgentId ? { parentAgentId: row.parentAgentId } : {}),
+            ...(row.agentPath ? { agentPath: row.agentPath } : {}),
+            ...(row.depth !== undefined ? { depth: row.depth } : {}),
+          };
+        });
+      } catch (error) {
+        logger.warn('agents_list 合并父子路径失败（降级为内存投影）', {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+      const result = shapeAgentsList(enriched, filter);
       logger.info('agents_list', {
         total: result.total,
         filtered: result.filtered,

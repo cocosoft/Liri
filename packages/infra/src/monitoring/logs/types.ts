@@ -26,4 +26,6 @@ export interface StructuredLogEntry {
   data?: Record<string, unknown>;
   error?: { name: string; message: string; stack?: string };
   source: LogSource;
+  /** 非本地请求身份写入时的租户归属；本地/后台日志不写，保持桌面端原文不变 */
+  tenantId?: string;
 }

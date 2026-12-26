@@ -117,9 +117,7 @@ export class EmbeddingManager {
   }
 
   private nowMs(): number {
-    return this.circuitOptions.now
-      ? this.circuitOptions.now()
-      : Date.now();
+    return this.circuitOptions.now ? this.circuitOptions.now() : Date.now();
   }
 
   private circuitFailureThreshold(): number {

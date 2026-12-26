@@ -609,6 +609,7 @@ export class SessionAgentOps {
 
   async createSession(params?: SessionCreateParams): Promise<SessionInfo> {
     const session = await this.deps.getChatManager().createSession({
+      ...(params?.id ? { id: params.id } : {}),
       title: params?.title || 'New Session',
       tags: params?.tags,
       mode: params?.mode,
@@ -1275,10 +1276,7 @@ export class SessionAgentOps {
       messageCount?: number;
     }>
   > {
-    return this.deps
-      .getChatManager()
-      .getSessionGateway()
-      .listTrashSessions();
+    return this.deps.getChatManager().getSessionGateway().listTrashSessions();
   }
 
   async restoreSessionFromTrash(

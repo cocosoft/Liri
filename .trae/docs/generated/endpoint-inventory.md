@@ -3,10 +3,10 @@
 > **GENERATED FILE — DO NOT EDIT**
 > 来源：客户端 `client/src/services/endpoints.ts` + 后端 `app/src/infrastructure/http/handlers/routes/` 与 `app/src/ai/ModelManagementAPI.ts`
 > 重新生成：`cd app && bun run docs:gen` ｜ 校验：`cd app && bun run docs:check`
-> 客户端端点：**475** ｜ 后端路径：**582**
+> 客户端端点：**489** ｜ 后端路径：**595**
 > 注意：路径参数统一归一为 `:p`；方法提取为静态启发式（缺失标记为 —），契约细节仍以 `api-spec.md` 人工契约为准。
 
-## 客户端端点（475）
+## 客户端端点（489）
 
 | key | 路径 |
 |---|---|
@@ -83,6 +83,10 @@
 | `cron.base` | `/v1/cron` |
 | `cron.byId` | `/v1/cron/:p` |
 | `cron.run` | `/v1/cron/:p/run` |
+| `cron.history` | `/v1/cron/%3Ap/history` |
+| `cron.ended` | `/v1/cron/ended` |
+| `cron.preview` | `/v1/cron/preview` |
+| `cron.runs` | `/v1/cron/runs` |
 | `cron.status` | `/v1/cron/status` |
 | `diagnostics.base` | `/v1/diagnostics` |
 | `diagnostics.exportZip` | `/v1/diagnostics/export` |
@@ -125,6 +129,7 @@
 | `kanban.base` | `/v1/kanban` |
 | `kanban.byIdEncoded` | `/v1/kanban/%3Ap` |
 | `kanban.move` | `/v1/kanban/%3Ap/move` |
+| `kanban.action` | `/v1/kanban/%3Ap/undefined` |
 | `knowledge.base` | `/v1/knowledge` |
 | `knowledge.byId` | `/v1/knowledge/:p` |
 | `knowledge.faqBase` | `/v1/knowledge/%3Ap/faq` |
@@ -234,8 +239,12 @@
 | `monitor.alerts` | `/v1/monitor/alerts` |
 | `monitor.acknowledgeAlert` | `/v1/monitor/alerts/:p/acknowledge` |
 | `monitor.logs` | `/v1/monitor/logs` |
+| `monitor.logsCleanup` | `/v1/monitor/logs/cleanup` |
+| `monitor.logsDiagnostics` | `/v1/monitor/logs/diagnostics` |
 | `monitor.logsExport` | `/v1/monitor/logs/export` |
+| `monitor.logsStream` | `/v1/monitor/logs/stream` |
 | `monitor.metrics` | `/v1/monitor/metrics` |
+| `monitor.runLogs` | `/v1/monitor/run-logs` |
 | `monitor.sessions` | `/v1/monitor/sessions` |
 | `monitor.sessionDetail` | `/v1/monitor/sessions/:p` |
 | `monitor.summary` | `/v1/monitor/summary` |
@@ -300,6 +309,8 @@
 | `router.config` | `/v1/router/config` |
 | `sandbox.config` | `/v1/sandbox/config` |
 | `sandbox.status` | `/v1/sandbox/status` |
+| `security.auditLogs` | `/v1/security/audit-logs` |
+| `security.dashboard` | `/v1/security/dashboard` |
 | `semantic.index` | `/v1/semantic/index` |
 | `semantic.indexStatus` | `/v1/semantic/index/status` |
 | `semantic.indexTask` | `/v1/semantic/index/task` |
@@ -446,8 +457,11 @@
 | `voice.voices` | `/v1/voice/voices` |
 | `voice.wakeWordTest` | `/v1/voice/wakeword/:p/test` |
 | `wechat.cliStatus` | `/v1/wechat/cli-status` |
+| `workflow.runs` | `/v1/workflows/runs` |
 | `workflow.templates` | `/v1/workflows/templates` |
 | `workflow.templateById` | `/v1/workflows/templates/:p` |
+| `workflow.runTemplate` | `/v1/workflows/templates/:p/run` |
+| `workflow.validateTemplate` | `/v1/workflows/templates/validate` |
 | `workspace.base` | `/v1/workspaces` |
 | `workspace.byId` | `/v1/workspaces/:p` |
 | `workspace.agentModelBindings` | `/v1/workspaces/:p/agent-model-bindings` |
@@ -486,7 +500,7 @@
 | `workspace.teamMemberById` | `/v1/workspaces/:p/teams/undefined/members/undefined` |
 | `workspace.teamMemberRole` | `/v1/workspaces/:p/teams/undefined/members/undefined/role` |
 
-## 后端路由（582）
+## 后端路由（595）
 
 | 路径 | 方法 | 路由来源 |
 |---|---|---|
@@ -579,7 +593,13 @@
 | `/v1/cost/estimate-turn` | — | `app/src/infrastructure/http/handlers/routes/daily-budget-routes.ts` |
 | `/v1/cron` | `GET`, `POST` | `app/src/infrastructure/http/handlers/routes/cron-routes.ts` |
 | `/v1/cron/:p` | — | `app/src/infrastructure/http/handlers/routes/cron-routes.ts` |
+| `/v1/cron/:p/history:p` | — | `app/src/infrastructure/http/handlers/routes/cron-routes.ts` |
+| `/v1/cron/:p/pause` | — | `app/src/infrastructure/http/handlers/routes/cron-routes.ts` |
+| `/v1/cron/:p/resume` | — | `app/src/infrastructure/http/handlers/routes/cron-routes.ts` |
 | `/v1/cron/:p/run` | — | `app/src/infrastructure/http/handlers/routes/cron-routes.ts` |
+| `/v1/cron/ended` | `DELETE` | `app/src/infrastructure/http/handlers/routes/cron-routes.ts` |
+| `/v1/cron/limits` | `GET` | `app/src/infrastructure/http/handlers/routes/cron-routes.ts` |
+| `/v1/cron/preview` | `POST` | `app/src/infrastructure/http/handlers/routes/cron-routes.ts` |
 | `/v1/cron/runs` | `GET` | `app/src/infrastructure/http/handlers/routes/cron-routes.ts` |
 | `/v1/cron/status` | `GET` | `app/src/infrastructure/http/handlers/routes/cron-routes.ts` |
 | `/v1/diagnostics` | `GET` | `app/src/infrastructure/http/handlers/routes/system-routes.ts` |
@@ -637,6 +657,7 @@
 | `/v1/infrastructure/status` | `GET` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/kanban` | `GET`, `POST` | `app/src/infrastructure/http/handlers/routes/plan-flow-routes.ts` |
 | `/v1/kanban/:p` | `DELETE`, `PUT` | `app/src/infrastructure/http/handlers/routes/plan-flow-routes.ts` |
+| `/v1/kanban/:p/:p` | — | `app/src/infrastructure/http/handlers/routes/plan-flow-routes.ts` |
 | `/v1/kanban/:p/move` | `PUT` | `app/src/infrastructure/http/handlers/routes/plan-flow-routes.ts` |
 | `/v1/knowledge` | `GET`, `POST` | `app/src/infrastructure/http/handlers/routes/knowledge-routes.ts` |
 | `/v1/knowledge/:p:p` | `DELETE`, `PUT` | `app/src/infrastructure/http/handlers/routes/knowledge-routes.ts` |
@@ -757,10 +778,14 @@
 | `/v1/monitor/alerts` | `GET` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/monitor/alerts/:p/acknowledge` | — | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/monitor/logs` | `GET` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
+| `/v1/monitor/logs/cleanup` | `POST` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
+| `/v1/monitor/logs/diagnostics` | `GET` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/monitor/logs/export` | `POST` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
+| `/v1/monitor/logs/stream` | `GET` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/monitor/metrics` | `GET` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/monitor/orchestration` | `GET` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/monitor/otel/metrics` | `GET` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
+| `/v1/monitor/run-logs` | `GET` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/monitor/sessions` | `GET` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/monitor/sessions/:p` | `GET` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/monitor/sessions/summary` | `GET` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
@@ -1020,9 +1045,11 @@
 | `/v1/voice/wake/stop` | `POST` | `app/src/infrastructure/http/handlers/routes/voice-routes.ts` |
 | `/v1/voice/wakeword/:p/test` | `POST` | `app/src/infrastructure/http/handlers/routes/voice-routes.ts` |
 | `/v1/wechat/cli-status` | `GET` | `app/src/infrastructure/http/handlers/routes/channel-surface-routes.ts` |
+| `/v1/workflows/runs` | — | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/workflows/templates` | `GET`, `POST` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/workflows/templates/:p` | `DELETE`, `GET`, `PUT` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/workflows/templates/:p/run` | — | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
+| `/v1/workflows/templates/validate` | `POST` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/workspaces` | `GET` | `app/src/infrastructure/http/handlers/routes/legacyWorkspaceDeprecation.ts`<br>`app/src/infrastructure/http/handlers/routes/workspace-routes.ts` |
 | `/v1/workspaces/:p` | `DELETE` | `app/src/infrastructure/http/handlers/routes/workspace-routes.ts` |
 | `/v1/workspaces/:p/agent-model-bindings` | — | `app/src/infrastructure/http/handlers/routes/knowledge-routes.ts` |
@@ -1097,6 +1124,9 @@
 - `/v1/checkpoints`
 - `/v1/checkpoints/:p`
 - `/v1/checkpoints/:p/rollback`
+- `/v1/cron/:p/history:p`
+- `/v1/cron/:p/pause`
+- `/v1/cron/:p/resume`
 - `/v1/diagnostics/resource-governor`
 - `/v1/diagnostics/startup-error`
 - `/v1/doc/capabilities`
@@ -1150,8 +1180,6 @@
 - `/v1/projects/:p/worktrees/remove`
 - `/v1/sandbox/integrity`
 - `/v1/sandbox/integrity/repair`
-- `/v1/security/audit-logs`
-- `/v1/security/dashboard`
 - `/v1/sessions/:p/continue`
 - `/v1/sessions/:p/events/search:p`
 - `/v1/sessions/:p/title`
@@ -1187,7 +1215,6 @@
 - `/v1/voice/wake/start`
 - `/v1/voice/wake/status`
 - `/v1/voice/wake/stop`
-- `/v1/workflows/templates/:p/run`
 - `/v1/workspaces/:p/council/:p/statement`
 - `/v1/workspaces/:p/council/:p/stream`
 - `/v1/workspaces/:p/intelligence/bottleneck`

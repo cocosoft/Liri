@@ -19,6 +19,7 @@ export const TeamCreateOutputSchema = z.object({
   team_name: z.string().describe('创建的团队名称'),
   team_file_path: z.string().describe('团队文件路径'),
   lead_agent_id: z.string().describe('团队负责人 Agent ID'),
+  task_board_team_id: z.string().describe('团队任务板绑定 ID（kanban teamId）'),
 });
 
 export type TeamCreateInput = z.infer<typeof TeamCreateInputSchema>;
@@ -34,8 +35,17 @@ export const TeamCreateOutputJsonSchema: Record<string, unknown> = {
     team_name: { type: 'string', description: '创建的团队名称' },
     team_file_path: { type: 'string', description: '团队文件路径' },
     lead_agent_id: { type: 'string', description: '团队负责人 Agent ID' },
+    task_board_team_id: {
+      type: 'string',
+      description: '团队任务板绑定 ID（kanban teamId）',
+    },
   },
-  required: ['team_name', 'team_file_path', 'lead_agent_id'],
+  required: [
+    'team_name',
+    'team_file_path',
+    'lead_agent_id',
+    'task_board_team_id',
+  ],
 };
 
 /**

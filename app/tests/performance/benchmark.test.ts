@@ -386,7 +386,9 @@ describe('Notebook 操作', () => {
       200
     );
     logBenchmark('Notebook', 'exportToPDF (10 cells)', r);
-    assertBenchmark(r, 5);
+    // 导出已改为真实 PDF 构造（复用 PDFTool 字体解析/嵌入）；旧 5ms 阈值对应
+    // 旧版打印就绪 HTML 路径。当前本机 200 次平均约 12ms，阈值按证据调整为 25ms。
+    assertBenchmark(r, 25);
   });
 });
 

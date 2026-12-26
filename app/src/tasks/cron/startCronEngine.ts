@@ -186,7 +186,30 @@ function ensureCronTriggerPipeline(): Promise<CronTriggerPipeline | null> {
   return cronTriggerPipeline;
 }
 
+/** 启动前把离线期间应用时区变化同步到现有 cron/rrule 任务 */
+async function migrateCronTimezonesOnStartup(): Promise<void> {
+  try {
+    const { resolveDbPath } = await import('@openliri/infra/environment');
+    const { CronService } = await import('@modules/tasks/cron/CronService');
+    const service = await CronService.open(resolveDbPath());
+    try {
+      const migrated = await service.migrateTimezoneToApplication();
+      if (migrated > 0) {
+        logger.info('Cron 任务启动时区迁移完成', { migrated });
+      }
+    } finally {
+      await service.close();
+    }
+  } catch (err) {
+    await handleError(err, {
+      module: 'cron:startEngine',
+      action: 'migrateTimezoneOnStartup',
+    });
+  }
+}
+
 export async function startCronEngine(): Promise<StartCronEngineResult> {
+  await migrateCronTimezonesOnStartup();
   const triggerPipeline = await ensureCronTriggerPipeline();
   const triggerHooks = triggerPipeline
     ? {

@@ -202,10 +202,10 @@ describe('A6-4-1 生命周期映射（经 PluginHost SDK 路径）', () => {
 });
 
 describe('A6-4-1 70 模块投影', () => {
-  it('createBuiltinModulePlugins 按顺序 manifest 投影全部 70 个模块', () => {
+  it('createBuiltinModulePlugins 按顺序 manifest 投影全部 69 个模块', () => {
     const plugins = createBuiltinModulePlugins();
 
-    expect(plugins.length).toBe(70);
+    expect(plugins.length).toBe(69);
     expect(plugins.map((plugin) => plugin.id)).toEqual(
       MODULE_INITIALIZATION_ORDER
     );

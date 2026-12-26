@@ -6,6 +6,39 @@ import { extractInternalSource } from "./logSourceUtils";
 import { currentLocale } from "../../utils/format";
 import { LogDialog } from "./LogDialog";
 
+function parseLogDetails(details: unknown): Record<string, unknown> | null {
+  if (!details) return null;
+  if (typeof details === "object" && !Array.isArray(details)) {
+    return details as Record<string, unknown>;
+  }
+  if (typeof details !== "string") return null;
+  try {
+    const parsed: unknown = JSON.parse(details);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    // @ignore-catch: details 非 JSON 文本时不做上下文提取
+    return null;
+  }
+}
+
+function firstString(...values: unknown[]): string | undefined {
+  for (const value of values) {
+    if (typeof value === "string" && value.trim()) return value;
+  }
+  return undefined;
+}
+
+function firstScalar(...values: unknown[]): string | undefined {
+  for (const value of values) {
+    if (typeof value === "string" && value.trim()) return value;
+    if (typeof value === "number" && Number.isFinite(value))
+      return String(value);
+  }
+  return undefined;
+}
+
 async function copyToClipboard(text: string): Promise<boolean> {
   try {
     if (navigator.clipboard?.writeText) {
@@ -59,6 +92,7 @@ interface LogViewerProps {
   selectedLogId?: string | null;
   onSelectLog?: (log: LogEntry | null) => void;
   onOpenTraceInOtel?: (traceId: string) => void;
+  onOpenSession?: (sessionId: string) => void;
 }
 
 interface LogDetailModalProps {
@@ -67,6 +101,7 @@ interface LogDetailModalProps {
   onClose: () => void;
   onTraceClick?: (traceId: string) => void;
   onOpenTraceInOtel?: (traceId: string) => void;
+  onOpenSession?: (sessionId: string) => void;
 }
 
 function LogDetailModal({
@@ -75,11 +110,42 @@ function LogDetailModal({
   onClose,
   onTraceClick,
   onOpenTraceInOtel,
+  onOpenSession,
 }: LogDetailModalProps) {
   const { t } = useTranslation();
   const locale = currentLocale();
   const internalSource = extractInternalSource(log);
   const [copied, setCopied] = useState(false);
+  const detailsObj = parseLogDetails(log.details);
+  const nestedContext =
+    detailsObj?.context &&
+    typeof detailsObj.context === "object" &&
+    !Array.isArray(detailsObj.context)
+      ? (detailsObj.context as Record<string, unknown>)
+      : undefined;
+  const linkedSessionId = firstString(
+    detailsObj?.sessionId,
+    detailsObj?.session_id,
+    nestedContext?.sessionId,
+    nestedContext?.session_id,
+  );
+  const linkedTurn = firstScalar(
+    detailsObj?.turn,
+    detailsObj?.turnIndex,
+    detailsObj?.turn_index,
+    nestedContext?.turn,
+    nestedContext?.turnIndex,
+  );
+  const linkedToolName = firstString(
+    detailsObj?.toolName,
+    detailsObj?.tool_name,
+    nestedContext?.toolName,
+  );
+  const linkedToolCallId = firstString(
+    detailsObj?.toolCallId,
+    detailsObj?.tool_call_id,
+    nestedContext?.toolCallId,
+  );
 
   const formatTime = (timestamp: number) => {
     return new Date(timestamp).toLocaleString(locale, {
@@ -185,6 +251,78 @@ function LogDetailModal({
               >
                 {log.details}
               </pre>
+            </div>
+          )}
+          {(linkedSessionId ||
+            linkedTurn ||
+            linkedToolName ||
+            linkedToolCallId) && (
+            <div>
+              <label
+                className={`block text-sm font-medium mb-1 ${isDark ? "text-gray-400" : "text-gray-500"}`}
+              >
+                {t("logs.linkedContext")}
+              </label>
+              <div
+                className={`space-y-1 text-xs font-mono ${isDark ? "text-gray-300" : "text-gray-600"}`}
+              >
+                {linkedSessionId && (
+                  <p>
+                    <span
+                      className={isDark ? "text-gray-500" : "text-gray-400"}
+                    >
+                      sessionId:{" "}
+                    </span>
+                    <span
+                      className={isDark ? "text-blue-400" : "text-blue-600"}
+                    >
+                      {linkedSessionId}
+                    </span>
+                    {onOpenSession && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onOpenSession(linkedSessionId);
+                          onClose();
+                        }}
+                        className={`ml-2 underline ${isDark ? "text-blue-400" : "text-blue-600"}`}
+                      >
+                        {t("logs.openSession")}
+                      </button>
+                    )}
+                  </p>
+                )}
+                {linkedTurn !== undefined && (
+                  <p>
+                    <span
+                      className={isDark ? "text-gray-500" : "text-gray-400"}
+                    >
+                      turn:{" "}
+                    </span>
+                    {linkedTurn}
+                  </p>
+                )}
+                {linkedToolName && (
+                  <p>
+                    <span
+                      className={isDark ? "text-gray-500" : "text-gray-400"}
+                    >
+                      tool:{" "}
+                    </span>
+                    {linkedToolName}
+                  </p>
+                )}
+                {linkedToolCallId && (
+                  <p>
+                    <span
+                      className={isDark ? "text-gray-500" : "text-gray-400"}
+                    >
+                      toolCallId:{" "}
+                    </span>
+                    {linkedToolCallId}
+                  </p>
+                )}
+              </div>
             </div>
           )}
           {(log.traceId || log.spanId) && (
@@ -332,6 +470,7 @@ function LogViewer({
   selectedLogId,
   onSelectLog,
   onOpenTraceInOtel,
+  onOpenSession,
 }: LogViewerProps) {
   const { t } = useTranslation();
   const locale = currentLocale();
@@ -623,6 +762,7 @@ function LogViewer({
           onClose={() => selectLog(null)}
           onTraceClick={onTraceClick}
           onOpenTraceInOtel={onOpenTraceInOtel}
+          onOpenSession={onOpenSession}
         />
       )}
     </>

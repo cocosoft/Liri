@@ -942,6 +942,9 @@ const enKnowledge = {
     clearTraceFilter: "Clear trace filter",
     filterByTrace: "Filter logs by trace",
     openTraceInOtel: "View trace in OTEL",
+    linkedContext: "Linked context",
+    openSession: "Open session",
+    openSessionFailed: "Failed to open session",
     sessionSearchPlaceholder:
       "Search sessions (ID/title/model, Enter to apply)",
     diagnosticsTitle: "Log Diagnostics",

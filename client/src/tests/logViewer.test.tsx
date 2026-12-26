@@ -89,4 +89,30 @@ describe("LogViewer", () => {
     );
     expect(onOpenTraceInOtel).toHaveBeenCalledWith("trace-deep-1");
   });
+
+  it("日志详情展示关联上下文并可跳转会话", () => {
+    const onOpenSession = vi.fn();
+    const sessionLog: LogEntry = {
+      ...makeLog("info", "session-log"),
+      details: JSON.stringify({
+        sessionId: "sess-1",
+        turn: 2,
+        toolName: "bash",
+        toolCallId: "tc-1",
+      }),
+    };
+    render(
+      <LogViewer
+        logs={[sessionLog]}
+        selectedLogId="log-info"
+        onSelectLog={vi.fn()}
+        onOpenSession={onOpenSession}
+      />,
+    );
+    expect(screen.getByText("sess-1")).toBeInTheDocument();
+    expect(screen.getByText("2")).toBeInTheDocument();
+    expect(screen.getByText("bash")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "在会话中查看" }));
+    expect(onOpenSession).toHaveBeenCalledWith("sess-1");
+  });
 });

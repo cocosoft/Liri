@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 数据库备份管理器
  * 提供 SQLite 数据库的全量备份、恢复和自动清理功能
  * 备份目录: app/data/backups/（第二层，不跟踪）
@@ -86,6 +86,8 @@ export interface BackupConfig {
   backupDir: string;
   /** 最大保留备份数（默认 7） */
   maxBackups: number;
+  /** 2026-12-26：单库备份总容量上限（默认 1.5GB；至少保留最新 1 份） */
+  maxTotalBytes: number;
   /** 是否启用启动时自动备份 */
   enabled: boolean;
   /** 备份间隔（毫秒），启动时检查：距上次备份超过此值才备份 */
@@ -94,6 +96,8 @@ export interface BackupConfig {
 
 /** 默认备份保留数量 */
 const DEFAULT_MAX_BACKUPS = 7;
+/** 2026-12-26：默认单库备份总容量上限（1.5GB，防 7×398MB 备份占满数 GB） */
+const DEFAULT_MAX_TOTAL_BYTES = 1536 * 1024 * 1024;
 
 /** 默认备份间隔（24 小时） */
 const DEFAULT_BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -115,9 +119,21 @@ export class BackupManager {
    * @param config 备份配置
    */
   constructor(config?: Partial<BackupConfig>) {
+    const envMaxTotalMb = Number.parseInt(
+      process.env['LIRI_DB_BACKUP_MAX_TOTAL_MB'] ?? '',
+      10
+    );
+    const envMaxTotalBytes =
+      Number.isFinite(envMaxTotalMb) && envMaxTotalMb > 0
+        ? envMaxTotalMb * 1024 * 1024
+        : undefined;
     this.config = {
       backupDir: config?.backupDir ?? getDefaultBackupDir(),
       maxBackups: config?.maxBackups ?? DEFAULT_MAX_BACKUPS,
+      maxTotalBytes:
+        config?.maxTotalBytes ??
+        envMaxTotalBytes ??
+        DEFAULT_MAX_TOTAL_BYTES,
       enabled: config?.enabled ?? true,
       backupIntervalMs: config?.backupIntervalMs ?? DEFAULT_BACKUP_INTERVAL_MS,
     };
@@ -392,7 +408,23 @@ export class BackupManager {
     }
 
     const backups = this.listBackups(name);
-    if (backups.length <= this.config.maxBackups) {
+    const keep: string[] = [];
+    const toDelete: string[] = [];
+    let keptBytes = 0;
+    for (let i = 0; i < backups.length; i += 1) {
+      const file = backups[i];
+      const size = statSync(file).size;
+      const withinCount = i < this.config.maxBackups;
+      const withinBytes =
+        keptBytes + size <= this.config.maxTotalBytes || keep.length === 0;
+      if (withinCount && withinBytes) {
+        keep.push(file);
+        keptBytes += size;
+      } else {
+        toDelete.push(file);
+      }
+    }
+    if (toDelete.length === 0) {
       return {
         name,
         deletedCount: 0,
@@ -400,8 +432,6 @@ export class BackupManager {
         freedBytes: 0,
       };
     }
-
-    const toDelete = backups.slice(this.config.maxBackups);
     let freedBytes = 0;
 
     for (const file of toDelete) {
@@ -419,12 +449,14 @@ export class BackupManager {
     logger.info(`已清理 ${name} 的旧备份`, {
       deletedCount: toDelete.length,
       freedBytes,
+      remainingCount: keep.length,
+      maxTotalBytes: this.config.maxTotalBytes,
     });
 
     return {
       name,
       deletedCount: toDelete.length,
-      remainingCount: this.config.maxBackups,
+      remainingCount: keep.length,
       freedBytes,
     };
   }

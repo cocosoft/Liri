@@ -1329,6 +1329,7 @@ const zhSettings = {
     ruleTimezone: "规则时区",
     timezoneInfo: "规则时区 {{tz}} · 本机时区 {{local}}",
     browserTimezone: "本机时区",
+    sessionCronIndicator: "活动定时任务 {{count}}",
     cronPlaceholder: "例如: 0 8 * * *",
     cronFormat: "格式: 分 时 日 月 周",
     runDetailTitle: "执行详情",

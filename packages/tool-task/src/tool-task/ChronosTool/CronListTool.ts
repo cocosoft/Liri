@@ -3,12 +3,8 @@
  */
 
 import { Tool } from '@openliri/infra/utils/toolContract/Tool';
-import { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
 import { ToolUtils } from '@openliri/tool-base/utils/ToolUtils';
 import { CronListOutputJsonSchema } from './schemas';
-
-import { getLogger } from '@openliri/infra/monitoring';
-const logger = getLogger('tools:ChronosTool:CronListTool');
 
 export class CronListTool {
   static create(): Tool {

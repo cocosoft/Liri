@@ -43,6 +43,11 @@ export default function TaskBoardPage() {
   const [blockedByText, setBlockedByText] = useState("");
   const [writeScopesText, setWriteScopesText] = useState("");
 
+  const [filterTeam, setFilterTeam] = useState("");
+  const [filterStatus, setFilterStatus] = useState<string>("all");
+  const [filterOwner, setFilterOwner] = useState("");
+  const [readyOnly, setReadyOnly] = useState(false);
+
   const refresh = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -309,6 +314,69 @@ export default function TaskBoardPage() {
         </div>
       )}
 
+      <div className="rounded-lg border border-gray-200 dark:border-gray-700 p-3 flex flex-wrap items-end gap-3">
+        <label className="text-xs text-gray-600 dark:text-gray-400">
+          {t("chat.taskBoardFilterTeam")}
+          <input
+            aria-label={t("chat.taskBoardFilterTeam")}
+            value={filterTeam}
+            onChange={(e) => setFilterTeam(e.target.value)}
+            className="mt-1 w-36 px-2 py-1.5 text-sm rounded border border-gray-300 dark:border-gray-600 bg-transparent"
+          />
+        </label>
+        <label className="text-xs text-gray-600 dark:text-gray-400">
+          {t("chat.taskBoardFilterStatus")}
+          <select
+            aria-label={t("chat.taskBoardFilterStatus")}
+            value={filterStatus}
+            onChange={(e) => setFilterStatus(e.target.value)}
+            className="mt-1 px-2 py-1.5 text-sm rounded border border-gray-300 dark:border-gray-600 bg-transparent"
+          >
+            <option value="all">{t("chat.taskBoardFilterStatusAll")}</option>
+            <option value="pending">{t("chat.taskBoardStatus_pending")}</option>
+            <option value="in_progress">
+              {t("chat.taskBoardStatus_in_progress")}
+            </option>
+            <option value="completed">
+              {t("chat.taskBoardStatus_completed")}
+            </option>
+          </select>
+        </label>
+        <label className="text-xs text-gray-600 dark:text-gray-400">
+          {t("chat.taskBoardFilterOwner")}
+          <input
+            aria-label={t("chat.taskBoardFilterOwner")}
+            value={filterOwner}
+            onChange={(e) => setFilterOwner(e.target.value)}
+            className="mt-1 w-36 px-2 py-1.5 text-sm rounded border border-gray-300 dark:border-gray-600 bg-transparent"
+          />
+        </label>
+        <label className="flex items-center gap-1.5 text-xs text-gray-600 dark:text-gray-400 pb-1.5">
+          <input
+            type="checkbox"
+            checked={readyOnly}
+            onChange={(e) => setReadyOnly(e.target.checked)}
+          />
+          {t("chat.taskBoardFilterReadyOnly")}
+        </label>
+        {(filterTeam.trim() ||
+          filterStatus !== "all" ||
+          filterOwner.trim() ||
+          readyOnly) && (
+          <button
+            onClick={() => {
+              setFilterTeam("");
+              setFilterStatus("all");
+              setFilterOwner("");
+              setReadyOnly(false);
+            }}
+            className="px-2 py-1.5 text-xs rounded border border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-800"
+          >
+            {t("chat.taskBoardFilterClear")}
+          </button>
+        )}
+      </div>
+
       <div className="rounded-lg border border-gray-200 dark:border-gray-700 p-4 space-y-3">
         <h2 className="text-sm font-medium text-gray-700 dark:text-gray-300">
           {t("chat.taskBoardNewCard")}
@@ -317,6 +385,7 @@ export default function TaskBoardPage() {
           <label className="text-xs text-gray-600 dark:text-gray-400">
             {t("chat.taskBoardCardTitle")}
             <input
+              aria-label={t("chat.taskBoardCardTitle")}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               className="mt-1 w-full px-2 py-1.5 text-sm rounded border border-gray-300 dark:border-gray-600 bg-transparent"
@@ -353,6 +422,7 @@ export default function TaskBoardPage() {
           <label className="text-xs text-gray-600 dark:text-gray-400 md:col-span-2">
             {t("chat.taskBoardCardDescription")}
             <input
+              aria-label={t("chat.taskBoardCardDescription")}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               className="mt-1 w-full px-2 py-1.5 text-sm rounded border border-gray-300 dark:border-gray-600 bg-transparent"
@@ -361,6 +431,7 @@ export default function TaskBoardPage() {
           <label className="text-xs text-gray-600 dark:text-gray-400">
             {t("chat.taskBoardTeamId")}
             <input
+              aria-label={t("chat.taskBoardTeamId")}
               value={teamId}
               onChange={(e) => setTeamId(e.target.value)}
               className="mt-1 w-full px-2 py-1.5 text-sm rounded border border-gray-300 dark:border-gray-600 bg-transparent"
@@ -369,6 +440,7 @@ export default function TaskBoardPage() {
           <label className="text-xs text-gray-600 dark:text-gray-400">
             {t("chat.taskBoardBlockedBy")}
             <input
+              aria-label={t("chat.taskBoardBlockedBy")}
               value={blockedByText}
               onChange={(e) => setBlockedByText(e.target.value)}
               className="mt-1 w-full px-2 py-1.5 text-sm rounded border border-gray-300 dark:border-gray-600 bg-transparent"
@@ -377,6 +449,7 @@ export default function TaskBoardPage() {
           <label className="text-xs text-gray-600 dark:text-gray-400 md:col-span-2">
             {t("chat.taskBoardWriteScopes")}
             <input
+              aria-label={t("chat.taskBoardWriteScopes")}
               value={writeScopesText}
               onChange={(e) => setWriteScopesText(e.target.value)}
               className="mt-1 w-full px-2 py-1.5 text-sm rounded border border-gray-300 dark:border-gray-600 bg-transparent"
@@ -393,7 +466,28 @@ export default function TaskBoardPage() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
         {COLUMNS.map((col) => {
-          const columnCards = cards.filter((card) => card.columnId === col);
+          const teamQuery = filterTeam.trim().toLowerCase();
+          const ownerQuery = filterOwner.trim().toLowerCase();
+          const columnCards = cards.filter((card) => {
+            if (card.columnId !== col) return false;
+            if (
+              teamQuery &&
+              !(card.teamId ?? "").toLowerCase().includes(teamQuery)
+            ) {
+              return false;
+            }
+            if (filterStatus !== "all" && card.status !== filterStatus) {
+              return false;
+            }
+            if (ownerQuery) {
+              const owner = `${card.ownerName ?? ""} ${
+                card.ownerAgentId ?? ""
+              }`.toLowerCase();
+              if (!owner.includes(ownerQuery)) return false;
+            }
+            if (readyOnly && card.ready !== true) return false;
+            return true;
+          });
           return (
             <div key={col} className="space-y-2">
               <h2 className="text-sm font-medium text-gray-700 dark:text-gray-300">

@@ -94,7 +94,7 @@ async function patchProject(
  */
 export async function updateProjectStatus(
   projectId: string,
-  status: "active" | "completed",
+  status: "active" | "completed" | "archived",
 ): Promise<void> {
   await patchProject(projectId, { status }, "更新项目状态失败");
 }

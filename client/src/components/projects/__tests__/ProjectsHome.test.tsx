@@ -253,4 +253,42 @@ describe("ProjectsHome", () => {
     expect(screen.getByText("休眠项目")).toBeTruthy();
     expect(screen.getByText("归档项目")).toBeTruthy();
   });
+
+  it("状态筛选：全部/进行中/已完成/已归档，并提供归档/恢复操作", () => {
+    const onArchive = vi.fn();
+    const onRestore = vi.fn();
+    render(
+      <ProjectsHome
+        projects={[
+          project("p1", "活跃项目", { status: "active" }),
+          project("p2", "完成项目", { status: "completed" }),
+          project("p3", "归档项目", { status: "archived" }),
+        ]}
+        onOpen={() => {}}
+        onCreate={() => {}}
+        onArchive={onArchive}
+        onRestore={onRestore}
+      />,
+    );
+
+    expect(screen.getByText("活跃项目")).toBeTruthy();
+    expect(screen.getByText("完成项目")).toBeTruthy();
+    expect(screen.getByText("归档项目")).toBeTruthy();
+
+    fireEvent.click(screen.getByText("projects.filterArchived"));
+    expect(screen.queryByText("活跃项目")).toBeNull();
+    expect(screen.getByText("归档项目")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("projects.restoreProject"));
+    expect(onRestore).toHaveBeenCalledWith("p3");
+
+    fireEvent.click(screen.getByText("projects.filterActive"));
+    expect(screen.getByText("活跃项目")).toBeTruthy();
+    expect(screen.queryByText("归档项目")).toBeNull();
+    fireEvent.click(screen.getByLabelText("projects.archiveProject"));
+    expect(onArchive).toHaveBeenCalledWith("p1");
+
+    fireEvent.click(screen.getByText("projects.filterCompleted"));
+    expect(screen.getByText("完成项目")).toBeTruthy();
+    expect(screen.queryByText("活跃项目")).toBeNull();
+  });
 });

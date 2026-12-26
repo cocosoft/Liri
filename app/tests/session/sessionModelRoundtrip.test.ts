@@ -35,12 +35,16 @@ describe('会话模型无损往返（DSH session-format lossless snapshot 对齐
       providerId: 'p-1',
     });
     expect((round as unknown as Record<string, unknown>).section).toBe('分区');
-    expect((round as unknown as Record<string, unknown>).metadataRevision).toBe(7);
+    expect((round as unknown as Record<string, unknown>).metadataRevision).toBe(
+      7
+    );
 
     const polluted = SessionMetadata.fromJSON(
       JSON.parse('{"title":"x","__proto__":{"polluted":true}}')
     );
-    expect((polluted as unknown as Record<string, unknown>).polluted).toBeUndefined();
+    expect(
+      (polluted as unknown as Record<string, unknown>).polluted
+    ).toBeUndefined();
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
   });
 
@@ -48,7 +52,14 @@ describe('会话模型无损往返（DSH session-format lossless snapshot 对齐
     const meta = new SessionMetadata('会话', [], 'default');
     (meta as unknown as Record<string, unknown>).titleStage = 'final';
     const state = new SessionState('idle');
-    const session = new Session('s1', meta, state, [], new Date(1), new Date(2));
+    const session = new Session(
+      's1',
+      meta,
+      state,
+      [],
+      new Date(1),
+      new Date(2)
+    );
     const json = JSON.parse(JSON.stringify(session));
     const restored = Session.fromJSON(json);
     expect(restored.metadata).toBeInstanceOf(SessionMetadata);

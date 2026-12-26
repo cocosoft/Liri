@@ -26,15 +26,21 @@ describe('知识库 raw 摄取配额护栏', () => {
 
   it('文件数/字节数超限返回明确原因，边界允许写入', () => {
     const quota = { maxFiles: 2, maxBytes: 100 };
-    expect(evaluateKnowledgeRawQuota({ files: 1, bytes: 50 }, 50, quota)).toEqual({
+    expect(
+      evaluateKnowledgeRawQuota({ files: 1, bytes: 50 }, 50, quota)
+    ).toEqual({
       ok: true,
     });
-    expect(evaluateKnowledgeRawQuota({ files: 2, bytes: 0 }, 1, quota)).toEqual({
-      ok: false,
-      reason: 'max-files',
-      message: '知识库 raw 文件数已达上限（2/2）',
-    });
-    expect(evaluateKnowledgeRawQuota({ files: 1, bytes: 90 }, 20, quota)).toMatchObject({
+    expect(evaluateKnowledgeRawQuota({ files: 2, bytes: 0 }, 1, quota)).toEqual(
+      {
+        ok: false,
+        reason: 'max-files',
+        message: '知识库 raw 文件数已达上限（2/2）',
+      }
+    );
+    expect(
+      evaluateKnowledgeRawQuota({ files: 1, bytes: 90 }, 20, quota)
+    ).toMatchObject({
       ok: false,
       reason: 'max-bytes',
     });

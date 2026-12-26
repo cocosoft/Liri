@@ -30,7 +30,11 @@ describe('结构化日志 JSON 安全脱敏（Codex redaction / 日志可解析�
   it('redactJsonValue 递归脱敏字符串并保留数值结构', () => {
     const out = logRedact.redactJsonValue({
       raw: 0.657455123456789,
-      nested: { api_key: 'api_key: abc123', count: 3, list: ['sk-abcdefgh1234'] },
+      nested: {
+        api_key: 'api_key: abc123',
+        count: 3,
+        list: ['sk-abcdefgh1234'],
+      },
     });
     expect(out.raw).toBe(0.657455123456789);
     expect(out.nested.count).toBe(3);

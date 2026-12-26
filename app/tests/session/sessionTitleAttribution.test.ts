@@ -33,7 +33,10 @@ describe('标题事件来源归因（DSH session-title 对齐）', () => {
   it('_appendTitleEvent 落盘归因字段，未知字段省略', async () => {
     const appended: Array<Record<string, unknown>> = [];
     const chatManager = {
-      appendStreamEvent: async (_sid: string, event: Record<string, unknown>) => {
+      appendStreamEvent: async (
+        _sid: string,
+        event: Record<string, unknown>
+      ) => {
         appended.push(event);
         return { ok: true };
       },
@@ -74,7 +77,7 @@ describe('标题事件来源归因（DSH session-title 对齐）', () => {
     expect('route' in (appended[0].data as object)).toBe(false);
 
     await priv._appendTitleEvent('s1', 'Manual', 'final', {});
-    expect((appended[1].data as Record<string, unknown>)).toEqual({
+    expect(appended[1].data as Record<string, unknown>).toEqual({
       title: 'Manual',
       source: 'final',
     });

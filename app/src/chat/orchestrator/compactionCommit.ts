@@ -86,38 +86,42 @@ export interface CompactionCommitResult {
  * 无任何结构化事实 ⇒ 返回空串（调用方保持"不写 summary 事件"，不造假摘要）。
  */
 function clipExtractedText(text: string, maxChars: number): string {
-  const normalized = text.replace(/\s+/g, " ").trim();
+  const normalized = text.replace(/\s+/g, ' ').trim();
   if (normalized.length <= maxChars) return normalized;
   return `${normalized.slice(0, maxChars)}…`;
 }
 
 function extractExtractableMessageText(message: unknown): string {
-  if (!message || typeof message !== "object") return "";
+  if (!message || typeof message !== 'object') return '';
   const record = message as {
     content?: unknown;
     blocks?: unknown;
   };
   const direct = extractMessageText(record.content);
   if (direct) return direct;
-  if (!Array.isArray(record.blocks)) return "";
+  if (!Array.isArray(record.blocks)) return '';
   const parts: string[] = [];
   for (const block of record.blocks) {
-    if (typeof block === "string") {
+    if (typeof block === 'string') {
       parts.push(block);
       continue;
     }
-    if (!block || typeof block !== "object") continue;
-    const blockRecord = block as { type?: unknown; text?: unknown; content?: unknown };
-    if (typeof blockRecord.type === "string" && blockRecord.type !== "text") {
+    if (!block || typeof block !== 'object') continue;
+    const blockRecord = block as {
+      type?: unknown;
+      text?: unknown;
+      content?: unknown;
+    };
+    if (typeof blockRecord.type === 'string' && blockRecord.type !== 'text') {
       continue;
     }
-    if (typeof blockRecord.text === "string") {
+    if (typeof blockRecord.text === 'string') {
       parts.push(blockRecord.text);
-    } else if (typeof blockRecord.content === "string") {
+    } else if (typeof blockRecord.content === 'string') {
       parts.push(blockRecord.content);
     }
   }
-  return parts.join("\n").trim();
+  return parts.join('\n').trim();
 }
 
 /**
@@ -136,13 +140,13 @@ export function buildExtractiveSummary(params: {
     const role = (message as { role?: unknown } | null)?.role;
     const text = extractExtractableMessageText(message);
     if (!text) continue;
-    if (role === "user") userTexts.push(text);
-    else if (role === "assistant") assistantTexts.push(text);
+    if (role === 'user') userTexts.push(text);
+    else if (role === 'assistant') assistantTexts.push(text);
   }
-  const goal = userTexts.length > 0 ? userTexts[userTexts.length - 1] : "";
+  const goal = userTexts.length > 0 ? userTexts[userTexts.length - 1] : '';
   const progress = assistantTexts.slice(-3);
   const hasFacts = hasStructuredFacts(facts);
-  if (!goal && progress.length === 0 && !hasFacts) return "";
+  if (!goal && progress.length === 0 && !hasFacts) return '';
   const { startSeq, endSeq } = params.compactedRange;
   const parts = [
     `【压缩摘要（确定性提取，未调用 LLM）】折叠区间 seq ${startSeq}–${endSeq}，` +
@@ -155,11 +159,11 @@ export function buildExtractiveSummary(params: {
     parts.push(
       `【近期对话进展】\n${progress
         .map((text) => `- ${clipExtractedText(text, 400)}`)
-        .join("\n")}`
+        .join('\n')}`
     );
   }
   if (hasFacts) parts.push(renderStructuredFactsBlock(facts));
-  return parts.join("\n");
+  return parts.join('\n');
 }
 
 /**

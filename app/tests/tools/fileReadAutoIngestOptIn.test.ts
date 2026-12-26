@@ -4,7 +4,8 @@ import { isFileReadAutoIngestEnabled } from '@openliri/tool-workspace';
 describe('file_read 自动知识摄取 opt-in（只读工具根因修复）', () => {
   const original = process.env['LIRI_FILE_READ_AUTO_INGEST'];
   afterEach(() => {
-    if (original === undefined) delete process.env['LIRI_FILE_READ_AUTO_INGEST'];
+    if (original === undefined)
+      delete process.env['LIRI_FILE_READ_AUTO_INGEST'];
     else process.env['LIRI_FILE_READ_AUTO_INGEST'] = original;
   });
 

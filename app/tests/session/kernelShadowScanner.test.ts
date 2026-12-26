@@ -105,7 +105,9 @@ describe('只读影子扫描器（P3）', () => {
   test('missing-kernel / missing-legacy 告警按会话去重，不刷屏且状态不变', async () => {
     resetShadowScannerWarnState();
     const logger = getLogger('session:kernel:shadowScanner');
-    const warnSpy = (await import('bun:test')).spyOn(logger, 'warn').mockImplementation(() => {});
+    const warnSpy = (await import('bun:test'))
+      .spyOn(logger, 'warn')
+      .mockImplementation(() => {});
     try {
       const root = newRoot();
       const port = new JsonlSessionPersistence(join(root, 'kernel'));

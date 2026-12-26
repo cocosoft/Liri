@@ -189,7 +189,11 @@ export async function handleStreamAllSessionsEvents(
         if (pendingPartialHits.length === 0 || cancelled) return;
         const hits = pendingPartialHits;
         pendingPartialHits = [];
-        writeEvent('partial', { type: 'partial', hits, searchedSessions: searched });
+        writeEvent('partial', {
+          type: 'partial',
+          hits,
+          searchedSessions: searched,
+        });
       };
       const indexWorker = async (): Promise<void> => {
         while (!cancelled) {
@@ -240,10 +244,10 @@ export async function handleStreamAllSessionsEvents(
             >;
             const archived = isArchivedGlobalSearchSession({
               id: session.id,
-              ...((session as { archivedAt?: unknown }).archivedAt !==
-              undefined
+              ...((session as { archivedAt?: unknown }).archivedAt !== undefined
                 ? {
-                    archivedAt: (session as { archivedAt?: unknown }).archivedAt,
+                    archivedAt: (session as { archivedAt?: unknown })
+                      .archivedAt,
                   }
                 : {}),
               ...(metadata ? { metadata } : {}),

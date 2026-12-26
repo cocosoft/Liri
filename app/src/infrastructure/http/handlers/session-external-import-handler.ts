@@ -14,10 +14,7 @@ import {
   recordExternalSessionImport,
 } from '@modules/session';
 import type { HandlerCtx } from './handler-utils';
-import {
-  sendBadRequest,
-  tryParseJson,
-} from './session-handlers-utils';
+import { sendBadRequest, tryParseJson } from './session-handlers-utils';
 import { sendApiError } from './handler-utils';
 import { sendJsonPayload } from './jsonResponse';
 
@@ -44,7 +41,9 @@ export async function readExternalImportLedgerFile(): Promise<
   }
 }
 
-async function readLedgerFile(): Promise<ReturnType<typeof readExternalImportLedger>> {
+async function readLedgerFile(): Promise<
+  ReturnType<typeof readExternalImportLedger>
+> {
   return readExternalImportLedgerFile();
 }
 
@@ -138,7 +137,10 @@ export async function handleImportExternalSession(
         sid: string,
         event: Record<string, unknown>
       ) => Promise<{ ok?: boolean; reason?: string } | undefined>;
-      ensureDurabilityBarrier?: (sid: string, boundary: string) => Promise<void>;
+      ensureDurabilityBarrier?: (
+        sid: string,
+        boundary: string
+      ) => Promise<void>;
     };
     if (typeof chatManager.appendStreamEvent !== 'function') {
       await coreAPI.deleteSession(session.id).catch(() => {
@@ -164,13 +166,19 @@ export async function handleImportExternalSession(
           sessionId: session.id,
           data: template.data,
         });
-        if (!appended || (typeof appended === 'object' && appended.ok === false)) {
+        if (
+          !appended ||
+          (typeof appended === 'object' && appended.ok === false)
+        ) {
           throw new Error(`事件追加失败: ${template.type}`);
         }
         appendedCount += 1;
       }
       if (typeof chatManager.ensureDurabilityBarrier === 'function') {
-        await chatManager.ensureDurabilityBarrier(session.id, 'before_next_step');
+        await chatManager.ensureDurabilityBarrier(
+          session.id,
+          'before_next_step'
+        );
       }
     } catch (err) {
       logger.warn('外部会话导入写入事件失败，回滚子会话', {

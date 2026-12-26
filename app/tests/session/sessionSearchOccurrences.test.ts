@@ -2,7 +2,11 @@ import { describe, expect, it } from 'bun:test';
 import { searchSessionOccurrences } from '../../../packages/service/src/session/kernel/SessionSearchOccurrences';
 import type { LiriEvent } from '../../../packages/service/src/session/types/events';
 
-function ev(seq: number, type: string, data: Record<string, unknown>): LiriEvent {
+function ev(
+  seq: number,
+  type: string,
+  data: Record<string, unknown>
+): LiriEvent {
   return { type, seq, time: seq, sessionId: 's', data } as LiriEvent;
 }
 
@@ -40,9 +44,7 @@ describe('会话 occurrence 级查找（Codex searchOccurrences 对齐）', () =
       const { start, end } = occurrence.snippetMatchRange;
       expect(occurrence.snippet.slice(start, end).toLowerCase()).toBe('alpha');
     }
-    expect(
-      result.occurrences.some((o) => o.seq === 4)
-    ).toBe(false);
+    expect(result.occurrences.some((o) => o.seq === 4)).toBe(false);
   });
 
   it('caseSensitive 精确匹配；cursor 分页不重不漏；空 query 返回空', () => {
@@ -50,7 +52,15 @@ describe('会话 occurrence 级查找（Codex searchOccurrences 对齐）', () =
       caseSensitive: true,
     });
     expect(sensitive.total).toBe(2);
-    expect(sensitive.occurrences.every((o) => o.snippet.slice(o.snippetMatchRange.start, o.snippetMatchRange.end) === 'Alpha')).toBe(true);
+    expect(
+      sensitive.occurrences.every(
+        (o) =>
+          o.snippet.slice(
+            o.snippetMatchRange.start,
+            o.snippetMatchRange.end
+          ) === 'Alpha'
+      )
+    ).toBe(true);
 
     const page1 = searchSessionOccurrences(events, 'alpha', { limit: 2 });
     expect(page1.occurrences).toHaveLength(2);

@@ -19,7 +19,10 @@ describe('长期记忆逐条新鲜度标记', () => {
     expect(formatMemoryFreshnessTag({}, now)).toBe('〔未验证〕');
     expect(
       formatMemoryFreshnessTag(
-        { verifiedAt: 'bad-date', updatedAt: new Date('2026-12-26T00:00:00.000Z') },
+        {
+          verifiedAt: 'bad-date',
+          updatedAt: new Date('2026-12-26T00:00:00.000Z'),
+        },
         now
       )
     ).toBe('〔未验证 · 更新 2026-12-26〕');

@@ -31,12 +31,9 @@ export async function handleListRecoveryCandidates(
   try {
     const coreAPI = getCoreAPI();
     await coreAPI.ensureSessionsLoaded();
-    const { resumeManager } = await import(
-      '@modules/query/ResumeManager.js'
-    );
-    const { inboxManager, INBOX_STATUS_PENDING } = await import(
-      '@openliri/service/runtime/InboxManager'
-    );
+    const { resumeManager } = await import('@modules/query/ResumeManager.js');
+    const { inboxManager, INBOX_STATUS_PENDING } =
+      await import('@openliri/service/runtime/InboxManager');
     const candidates = await resumeManager.scanPending();
     const result = [];
     for (const candidate of candidates) {
@@ -170,8 +167,7 @@ export async function handleSetRecoveryDecision(
       sendNotFound(res, 'Session not found');
       return;
     }
-    const expected =
-      expectedRevision ?? readMetadataRevision(session.metadata);
+    const expected = expectedRevision ?? readMetadataRevision(session.metadata);
     const patch: Record<string, unknown> = {
       ...(mode !== undefined ? { autoResumeMode: mode } : {}),
       ...(data.resetAttempts === true

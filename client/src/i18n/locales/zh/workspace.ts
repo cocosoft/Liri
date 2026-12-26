@@ -199,14 +199,14 @@ const zhWorkspace = {
     permissionStandard: "标准（读写）",
     permissionReadonly: "只读（仅可读）",
     permissionHint:
-      "决定新沙箱工作空间的授权范围：完整 = 读写 + 执行，标准 = 读写（默认）， 只读 = 仅可读。现有工作空间不受影响。",
+      "决定新沙箱工作区的授权范围：完整 = 读写 + 执行，标准 = 读写（默认）， 只读 = 仅可读。现有工作区不受影响。",
     permissionLevelInactive:
       "本机没有生效的命令写隔离（无 Landlock / Seatbelt / Low IL 证据），命令类豁免不使用权限级别，已停用。注：权限级别只影响「命令类」豁免；文件类仍要求隔离工作区（写隔离不覆盖主进程文件 IO）。",
     runtimeStatus: "运行时状态",
     enabledStatus: "启用状态",
     notEnabled: "未启用",
     violationCount: "违规拦截次数",
-    activeWorkspaces: "活跃工作空间",
+    activeWorkspaces: "活跃工作区",
     processTotal: "进程总数",
     runningCount: "（运行中 {{count}}）",
     resourceLimitPlugins: "资源限制插件",
@@ -1261,7 +1261,7 @@ const zhWorkspace = {
     // 此处只保留卡片副标题（descKey），避免同一功能出现第二个名称来源
     card: {
       chatDesc: "与 AI 助手对话，处理各种任务",
-      projectsDesc: "项目工作空间与目标闭环",
+      projectsDesc: "项目工作区与目标闭环",
       officeDesc: "文档、邮件与日历等办公能力",
       mediaDesc: "图像生成、语音合成等媒体能力",
       knowledgeDesc: "管理文档，进行知识检索",

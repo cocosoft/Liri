@@ -23,6 +23,8 @@ export interface CronCreateParams {
   everyUnit?: "minutes" | "hours" | "days";
   atHour?: string;
   atMinute?: string;
+  atDate?: string;
+  atSecond?: string;
   time?: string;
   weekdays?: number[];
   dayOfMonth?: number;
@@ -46,6 +48,8 @@ export interface CronUpdateParams {
   everyUnit?: "minutes" | "hours" | "days";
   atHour?: string;
   atMinute?: string;
+  atDate?: string;
+  atSecond?: string;
   time?: string;
   weekdays?: number[];
   dayOfMonth?: number;

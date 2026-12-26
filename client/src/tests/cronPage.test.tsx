@@ -267,6 +267,35 @@ describe("CronPage 冒烟", () => {
     confirmSpy.mockRestore();
   });
 
+  it("Once 模式支持日期与秒并随创建提交 atDate/atSecond", async () => {
+    render(<CronPage />);
+    fireEvent.click(screen.getByText("cron.quickTemplate30min"));
+    fireEvent.click(await screen.findByText("cron.scheduleAt"));
+    fireEvent.change(screen.getByLabelText("cron.atDateLabel"), {
+      target: { value: "2099-01-02" },
+    });
+    fireEvent.change(screen.getByLabelText("cron.atSecondLabel"), {
+      target: { value: "45" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("cron.taskNamePlaceholder"), {
+      target: { value: "once-job" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("cron.promptPlaceholder"), {
+      target: { value: "run once" },
+    });
+    fireEvent.click(screen.getByText("cron.create"));
+
+    await waitFor(() =>
+      expect(storeState.createTask).toHaveBeenCalledWith(
+        expect.objectContaining({
+          scheduleMode: "at",
+          atDate: "2099-01-02",
+          atSecond: "45",
+        }),
+      ),
+    );
+  });
+
   it("生命周期筛选：ended 只显示已结束任务", () => {
     storeState.tasks = [
       { ...task("a", "alpha", "idle"), enabled: true },

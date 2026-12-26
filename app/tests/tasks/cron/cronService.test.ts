@@ -82,6 +82,72 @@ describe('CronService（统一任务模型/状态/入口）', () => {
     await store.close();
   });
 
+  it('scheduleMode=at 支持 atDate + atSecond 并按显式时区换算', async () => {
+    const { service, store } = await makeService();
+    const job = await service.create({
+      name: 'at-date-second',
+      prompt: 'run once at date',
+      scheduleMode: 'at',
+      atDate: '2026-01-02',
+      atHour: '09',
+      atMinute: '30',
+      atSecond: '45',
+      timezone: 'Asia/Shanghai',
+    });
+
+    expect(job.schedule.kind).toBe('once');
+    expect(job.schedule.runAt).toBe('2026-01-02T01:30:45.000Z');
+    expect(job.nextRunAt).toBe('2026-01-02T01:30:45.000Z');
+    expect(job.schedule.display).toContain('2026-01-02');
+    await store.close();
+  });
+
+  it('scheduleMode=at 显式日期过去或非法时拒绝且不落库', async () => {
+    const { service, store } = await makeService();
+    await expect(
+      service.create({
+        name: 'at-past',
+        prompt: 'p',
+        scheduleMode: 'at',
+        atDate: '2025-12-31',
+        atHour: '09',
+        atMinute: '00',
+        timezone: 'UTC',
+      })
+    ).rejects.toThrow();
+    await expect(
+      service.create({
+        name: 'at-invalid-date',
+        prompt: 'p',
+        scheduleMode: 'at',
+        atDate: '2026-02-31',
+        atHour: '09',
+        atMinute: '00',
+        timezone: 'UTC',
+      })
+    ).rejects.toThrow();
+    expect((await store.loadJobs()).length).toBe(0);
+    await store.close();
+  });
+
+  it('once 更新 atSecond 时保留原 atDate/atHour/atMinute', async () => {
+    const { service, store } = await makeService();
+    const job = await service.create({
+      name: 'at-update-second',
+      prompt: 'p',
+      scheduleMode: 'at',
+      atDate: '2026-01-02',
+      atHour: '09',
+      atMinute: '30',
+      atSecond: '45',
+      timezone: 'UTC',
+    });
+    const updated = await service.update(job.id, { atSecond: '10' });
+    expect(updated?.schedule.runAt).toBe('2026-01-02T09:30:10.000Z');
+    expect(updated?.nextRunAt).toBe('2026-01-02T09:30:10.000Z');
+    await store.close();
+  });
+
   it('scheduleMode=every 按 unit 换算分钟并写 anchorAt', async () => {
     const { service, store } = await makeService();
     const job = await service.create({

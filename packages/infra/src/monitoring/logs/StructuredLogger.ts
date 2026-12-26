@@ -88,9 +88,10 @@ export class StructuredLogger extends Logger {
     appendLogEntry(entry);
 
     if (this.jsonOutput) {
-      const jsonLine = JSON.stringify(entry);
-      const sanitized = logRedact.redact(jsonLine);
-      this.writeToOutputs(sanitized, level);
+      // 2026-12-26（根因修复）：在对象层脱敏后序列化，保证 JSON 合法
+      //（此前对整行 JSON 做正则会破坏数值/引号 ⇒ 79 行日志不可解析）。
+      const safeEntry = logRedact.redactJsonValue(entry);
+      this.writeToOutputs(JSON.stringify(safeEntry), level);
     } else {
       const sanitized = logRedact.redact(message);
       this.writeToOutputs(sanitized, level);

@@ -54,7 +54,7 @@ const TASK_LOG_ROTATE_BYTES = 8 * 1024 * 1024;
 const TASK_LOG_ARCHIVE_MAX_FILES = 5;
 const TASK_LOG_ARCHIVE_MAX_TOTAL_BYTES = 64 * 1024 * 1024;
 const TASK_LOG_ARCHIVE_KEEP_DAYS = 30;
-const MS_PER_DAY = 24 * 60 * 60 * 1000;
+const TASK_LOG_MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 function resolveTaskLogRotateBytes(): number {
   const raw = process.env['LIRI_BACKGROUND_TASK_LOG_MB'];
@@ -118,7 +118,7 @@ function cleanupTaskLogArchives(
   let keptBytes = 0;
   for (const archive of listTaskLogArchives(dir)) {
     const tooOld =
-      now - archive.mtimeMs > TASK_LOG_ARCHIVE_KEEP_DAYS * MS_PER_DAY;
+      now - archive.mtimeMs > TASK_LOG_ARCHIVE_KEEP_DAYS * TASK_LOG_MS_PER_DAY;
     const beyondCount = keptFiles >= maxFiles;
     const beyondBytes =
       keptBytes + archive.size > maxTotalBytes && keptFiles > 0;

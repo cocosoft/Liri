@@ -21,6 +21,11 @@ interface CronStore {
     activeJobs: number;
     totalJobs: number;
     uptimeMs: number;
+    deliveryLimits?: {
+      minDeliveryIntervalMs: number;
+      newTargetMinDeliveryIntervalMs: number;
+      manualRunCooldownMs: number;
+    };
   } | null;
   statusLoading: boolean;
 

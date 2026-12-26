@@ -16,13 +16,17 @@ interface QueuedInputsBarProps {
 }
 
 /**
- * 2026-12-25：展示并取消当前会话持久化排队输入（GET input-queue / DELETE steer/{id}）。
- * 仅在存在 queued 输入时渲染，不改变正常输入链路。
+ * 2026-12-26（Phase 9 前后端连通性）：展示/编辑/重排/提前开始/取消持久化排队输入。
+ * 对接 GET input-queue、PATCH input-queue/{id}、POST input-queue/reorder、
+ * POST input-queue/{id}/start、DELETE steer/{id}。
  */
 export default function QueuedInputsBar({ sessionId }: QueuedInputsBarProps) {
   const { t } = useTranslation();
   const [items, setItems] = useState<QueuedInput[]>([]);
-  const [cancelingId, setCancelingId] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editText, setEditText] = useState("");
+  const [reordering, setReordering] = useState(false);
 
   const refresh = useCallback(async () => {
     if (!sessionId) {
@@ -50,7 +54,7 @@ export default function QueuedInputsBar({ sessionId }: QueuedInputsBarProps) {
 
   const handleCancel = async (inputId: string) => {
     if (!sessionId) return;
-    setCancelingId(inputId);
+    setBusyId(inputId);
     try {
       await sessionService.cancelQueuedInput(sessionId, inputId);
       setItems((prev) => prev.filter((item) => item.inputId !== inputId));
@@ -61,7 +65,80 @@ export default function QueuedInputsBar({ sessionId }: QueuedInputsBarProps) {
         "warn",
       );
     } finally {
-      setCancelingId(null);
+      setBusyId(null);
+    }
+  };
+
+  const handleStart = async (inputId: string) => {
+    if (!sessionId) return;
+    setBusyId(inputId);
+    try {
+      await sessionService.startInputQueueItem(sessionId, inputId);
+      await refresh();
+    } catch (err) {
+      handleClientError(
+        err,
+        { module: "ui:queued-inputs", action: "start" },
+        "warn",
+      );
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleBeginEdit = (item: QueuedInput) => {
+    setEditingId(item.inputId);
+    setEditText(item.text);
+  };
+
+  const handleSaveEdit = async (inputId: string) => {
+    if (!sessionId) return;
+    const nextText = editText.trim();
+    if (!nextText) return;
+    setBusyId(inputId);
+    try {
+      await sessionService.updateInputQueueItem(sessionId, inputId, nextText);
+      setItems((prev) =>
+        prev.map((item) =>
+          item.inputId === inputId ? { ...item, text: nextText } : item,
+        ),
+      );
+      setEditingId(null);
+      setEditText("");
+    } catch (err) {
+      handleClientError(
+        err,
+        { module: "ui:queued-inputs", action: "update" },
+        "warn",
+      );
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleMove = async (index: number, delta: -1 | 1) => {
+    if (!sessionId || reordering) return;
+    const targetIndex = index + delta;
+    if (targetIndex < 0 || targetIndex >= items.length) return;
+    const next = [...items];
+    const [moved] = next.splice(index, 1);
+    next.splice(targetIndex, 0, moved);
+    setItems(next);
+    setReordering(true);
+    try {
+      await sessionService.reorderInputQueue(
+        sessionId,
+        next.map((item) => item.inputId),
+      );
+    } catch (err) {
+      handleClientError(
+        err,
+        { module: "ui:queued-inputs", action: "reorder" },
+        "warn",
+      );
+      await refresh();
+    } finally {
+      setReordering(false);
     }
   };
 
@@ -80,21 +157,102 @@ export default function QueuedInputsBar({ sessionId }: QueuedInputsBarProps) {
         </span>
       </div>
       <div className="space-y-1">
-        {items.map((item) => (
-          <div key={item.inputId} className="flex items-center gap-2">
-            <span className="flex-1 min-w-0 truncate text-gray-700 dark:text-gray-200">
-              {item.text}
-            </span>
-            <button
-              type="button"
-              disabled={cancelingId === item.inputId}
-              onClick={() => void handleCancel(item.inputId)}
-              className="flex-shrink-0 px-2 py-0.5 rounded bg-white/70 dark:bg-gray-700 text-red-600 dark:text-red-300 disabled:opacity-40"
+        {items.map((item, index) => {
+          const busy = busyId === item.inputId;
+          const editing = editingId === item.inputId;
+          return (
+            <div
+              key={item.inputId}
+              className="flex items-center gap-2"
+              data-testid={`queued-input-${item.inputId}`}
             >
-              {t("common.cancel", "取消")}
-            </button>
-          </div>
-        ))}
+              {editing ? (
+                <>
+                  <input
+                    value={editText}
+                    onChange={(e) => setEditText(e.target.value)}
+                    aria-label={t("chat.queuedInputEdit", "编辑排队输入")}
+                    className="flex-1 min-w-0 px-2 py-0.5 rounded border border-blue-200 dark:border-blue-700 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") void handleSaveEdit(item.inputId);
+                      if (e.key === "Escape") {
+                        setEditingId(null);
+                        setEditText("");
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    disabled={busy || !editText.trim()}
+                    onClick={() => void handleSaveEdit(item.inputId)}
+                    className="flex-shrink-0 px-2 py-0.5 rounded bg-white/70 dark:bg-gray-700 text-blue-600 dark:text-blue-300 disabled:opacity-40"
+                  >
+                    {t("common.save", "保存")}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      setEditingId(null);
+                      setEditText("");
+                    }}
+                    className="flex-shrink-0 px-2 py-0.5 rounded bg-white/70 dark:bg-gray-700"
+                  >
+                    {t("common.cancel", "取消")}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span className="flex-1 min-w-0 truncate text-gray-700 dark:text-gray-200">
+                    {item.text}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={index === 0 || reordering}
+                    onClick={() => void handleMove(index, -1)}
+                    aria-label={t("chat.queuedInputMoveUp", "上移")}
+                    className="flex-shrink-0 px-1.5 py-0.5 rounded bg-white/70 dark:bg-gray-700 disabled:opacity-30"
+                  >
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    disabled={index === items.length - 1 || reordering}
+                    onClick={() => void handleMove(index, 1)}
+                    aria-label={t("chat.queuedInputMoveDown", "下移")}
+                    className="flex-shrink-0 px-1.5 py-0.5 rounded bg-white/70 dark:bg-gray-700 disabled:opacity-30"
+                  >
+                    ↓
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => handleBeginEdit(item)}
+                    className="flex-shrink-0 px-2 py-0.5 rounded bg-white/70 dark:bg-gray-700 disabled:opacity-40"
+                  >
+                    {t("common.edit", "编辑")}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleStart(item.inputId)}
+                    className="flex-shrink-0 px-2 py-0.5 rounded bg-white/70 dark:bg-gray-700 text-blue-600 dark:text-blue-300 disabled:opacity-40"
+                  >
+                    {t("chat.queuedInputStartNow", "提前开始")}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleCancel(item.inputId)}
+                    className="flex-shrink-0 px-2 py-0.5 rounded bg-white/70 dark:bg-gray-700 text-red-600 dark:text-red-300 disabled:opacity-40"
+                  >
+                    {t("common.cancel", "取消")}
+                  </button>
+                </>
+              )}
+            </div>
+          );
+        })}
       </div>
     </div>
   );

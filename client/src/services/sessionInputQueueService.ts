@@ -15,6 +15,7 @@ export const sessionInputQueueService = {
       createdAt: number;
     }>;
     eventRevision?: string;
+    queueRevision?: string;
   }> => {
     return getOTelTracing().asyncWrap(
       "services:session:inputQueue",
@@ -28,6 +29,7 @@ export const sessionInputQueueService = {
             createdAt: number;
           }>;
           eventRevision?: string;
+          queueRevision?: string;
         }>(ENDPOINTS.session.inputQueue(sessionId));
         if (!res.ok || !res.data) {
           throw new Error(

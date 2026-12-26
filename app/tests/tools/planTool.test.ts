@@ -25,6 +25,29 @@ type ExecuteResult = ToolResult<PlanToolOutput>;
 
 const CONTEXT = {} as unknown as ToolUseContext;
 
+/** 执行路径用的假工具（仅 `_executeStep` 的 tool 分支会读取 `name/execute`） */
+const echoTool = {
+  name: 'echo',
+  aliases: [],
+  description: 'echo',
+  params: [],
+  execute: async (args: unknown) => ({ ok: true, args }),
+};
+
+/** 带 `echo` 工具的上下文（通过权限默认放行路径） */
+const CONTEXT_WITH_ECHO = {
+  options: { tools: [echoTool] },
+} as unknown as ToolUseContext;
+
+/** 可实际执行的 tool 步骤（工具名固定为 `echo`） */
+function execStep(partial: Partial<PlanStep> & { id: string }): PlanStep {
+  return step({
+    type: 'tool',
+    params: { tool_name: 'echo', tool_args: {} },
+    ...partial,
+  });
+}
+
 async function run(
   tool: PlanTool,
   input: PlanToolInput
@@ -132,7 +155,7 @@ describe('PlanTool.execute 既有行为', () => {
     expect((res.data as PlanToolOutput).message).toBe('Plan not found: nope');
   });
 
-  it('execute：condition 步骤跳过 ⇒ 计划置 completed', async () => {
+  it('execute：condition 步骤未实现 ⇒ fail-loud（不假成功，计划置 active）', async () => {
     const tool = new PlanTool();
     const planId = await createPlan(tool, [
       step({ id: 's1', name: '条件判断' }),
@@ -140,32 +163,50 @@ describe('PlanTool.execute 既有行为', () => {
 
     const out = (await run(tool, { action: 'execute', plan_id: planId }))
       .data as PlanToolOutput;
-    expect(out.success).toBe(true);
-    expect(out.message).toBe(`计划执行成功: ${planId}`);
+    expect(out.success).toBe(false);
+    expect(out.message).toContain('不支持的步骤类型: condition');
 
     const exec = out.execution_result as {
       has_errors: boolean;
-      steps: Array<{ step_id: string; status: string; result: unknown }>;
+      steps: Array<{ step_id: string; status: string; error?: string }>;
     };
-    expect(exec.has_errors).toBe(false);
-    expect(exec.steps[0].status).toBe('completed');
-    expect(exec.steps[0].result).toMatchObject({ success: true });
+    expect(exec.has_errors).toBe(true);
+    expect(exec.steps[0]).toMatchObject({
+      step_id: 's1',
+      status: 'failed',
+      error:
+        '不支持的步骤类型: condition（条件判断）；当前仅支持 tool | command',
+    });
 
     const got = (await run(tool, { action: 'get', plan_id: planId }))
       .data as PlanToolOutput;
-    expect(got.plan?.status).toBe('completed');
+    expect(got.plan?.status).toBe('active');
+  });
+
+  it('execute：loop 步骤未实现 ⇒ fail-loud', async () => {
+    const tool = new PlanTool();
+    const planId = await createPlan(tool, [
+      step({ id: 's1', name: '循环', type: 'loop' }),
+    ]);
+    const out = (await run(tool, { action: 'execute', plan_id: planId }))
+      .data as PlanToolOutput;
+    expect(out.success).toBe(false);
+    expect(out.message).toContain('不支持的步骤类型: loop');
   });
 
   it('execute：按依赖拓扑顺序执行（声明的逆序被打平）', async () => {
     const tool = new PlanTool();
     const planId = await createPlan(tool, [
-      step({ id: 's2', name: '第二步', dependencies: ['s1'] }),
-      step({ id: 's1', name: '第一步' }),
+      execStep({ id: 's2', name: '第二步', dependencies: ['s1'] }),
+      execStep({ id: 's1', name: '第一步' }),
     ]);
 
-    const out = (await run(tool, { action: 'execute', plan_id: planId }))
-      .data as PlanToolOutput;
-    const exec = out.execution_result as {
+    const out = (await tool.execute(
+      { action: 'execute', plan_id: planId },
+      CONTEXT_WITH_ECHO
+    )) as ExecuteResult;
+    const data = out.data as PlanToolOutput;
+    const exec = data.execution_result as {
       steps: Array<{ step_id: string }>;
     };
     expect(exec.steps.map((s) => s.step_id)).toEqual(['s1', 's2']);
@@ -174,15 +215,19 @@ describe('PlanTool.execute 既有行为', () => {
   it('execute：每步都回调 onProgress（文案带步骤名）', async () => {
     const tool = new PlanTool();
     const planId = await createPlan(tool, [
-      step({ id: 's1', name: '步骤一' }),
-      step({ id: 's2', name: '步骤二' }),
+      execStep({ id: 's1', name: '步骤一' }),
+      execStep({ id: 's2', name: '步骤二' }),
     ]);
 
     const seen: string[] = [];
-    await tool.execute({ action: 'execute', plan_id: planId }, CONTEXT, (p) => {
-      const data = p.data as ToolProgressData & { value?: string };
-      seen.push(data.value ?? '');
-    });
+    await tool.execute(
+      { action: 'execute', plan_id: planId },
+      CONTEXT_WITH_ECHO,
+      (p) => {
+        const data = p.data as ToolProgressData & { value?: string };
+        seen.push(data.value ?? '');
+      }
+    );
 
     expect(seen).toEqual(['执行步骤: 步骤一', '执行步骤: 步骤二']);
   });
@@ -249,10 +294,13 @@ describe('PlanTool.execute 既有行为', () => {
 
   it('execute 结果保留计划 id 与完成时间字段', async () => {
     const tool = new PlanTool();
-    const planId = await createPlan(tool, [step({ id: 's1' })]);
-    const out = (await run(tool, { action: 'execute', plan_id: planId }))
-      .data as PlanToolOutput;
-    const exec = out.execution_result as {
+    const planId = await createPlan(tool, [execStep({ id: 's1' })]);
+    const out = (await tool.execute(
+      { action: 'execute', plan_id: planId },
+      CONTEXT_WITH_ECHO
+    )) as ExecuteResult;
+    const data = out.data as PlanToolOutput;
+    const exec = data.execution_result as {
       plan_id: string;
       completed_at: string;
     };

@@ -1,0 +1,308 @@
+/**
+ * 工作流模板 `steps` 结构校验（2026-12-26，Phase 0 Task 0-2）
+ *
+ * 纯函数、零依赖，放 service 层供 HTTP handler（service）与 app 侧复用；
+ * **不要求**每步必须有 `tool`：缺 `tool` 的模板是「人工方法论清单」（合法但不可执行，
+ * 见 `.trae/specs/workflow-template-execution-binding.md`），只有 `tool` 存在时才校验其非空。
+ *
+ * 校验内容：
+ * - `steps` 为非空数组，每项为对象，字段名白名单（拒绝未知键，防拼写错误静默丢失）；
+ * - `id` 非空且唯一；`name` 非空；可选字段类型正确（`type`/`tool`/`params`/`dependsOn` 等）；
+ * - `dependsOn` 引用存在、不得自依赖、依赖图不得成环。
+ *
+ * 返回全部错误（不短路），便于调用方一次性反馈。
+ */
+
+const STEP_FIELDS = new Set([
+  'id',
+  'name',
+  'description',
+  'type',
+  'dependsOn',
+  'suggestedAgentRole',
+  'estimatedMinutes',
+  'tool',
+  'kind',
+  'params',
+  'timeoutMs',
+  'retry',
+  'when',
+  'forEach',
+  'onError',
+]);
+
+const STEP_TYPES = new Set(['manual', 'auto', 'review']);
+const STEP_KINDS = new Set(['tool', 'agent', 'team_task']);
+const CONDITION_OPS = new Set(['exists', 'truthy', 'equals', 'notEquals']);
+const SIDE_EFFECT_LEVELS = new Set(['none', 'local', 'external']);
+
+export interface WorkflowStepsValidationResult {
+  ok: boolean;
+  errors: string[];
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.getPrototypeOf(value) === Object.prototype
+  );
+}
+
+/** 校验模板 `steps` 结构；`ok:false` 时 `errors` 逐条说明（含 `steps[i]` 路径） */
+export function validateWorkflowTemplateSteps(
+  steps: unknown
+): WorkflowStepsValidationResult {
+  const errors: string[] = [];
+  if (!Array.isArray(steps)) {
+    return { ok: false, errors: ['steps 必须是数组'] };
+  }
+  if (steps.length === 0) {
+    return { ok: false, errors: ['steps 不能为空'] };
+  }
+
+  const ids = new Set<string>();
+  const depsById = new Map<string, string[]>();
+
+  steps.forEach((raw, index) => {
+    const prefix = `steps[${index}]`;
+    if (!isPlainObject(raw)) {
+      errors.push(`${prefix} 必须是对象`);
+      return;
+    }
+
+    for (const key of Object.keys(raw)) {
+      if (!STEP_FIELDS.has(key)) {
+        errors.push(`${prefix} 含未知字段: ${key}`);
+      }
+    }
+
+    if (typeof raw.id !== 'string' || raw.id.trim().length === 0) {
+      errors.push(`${prefix}.id 必须是非空字符串`);
+    } else if (ids.has(raw.id)) {
+      errors.push(`${prefix}.id 重复: ${raw.id}`);
+    } else {
+      ids.add(raw.id);
+    }
+
+    if (typeof raw.name !== 'string' || raw.name.trim().length === 0) {
+      errors.push(`${prefix}.name 必须是非空字符串`);
+    }
+    if (raw.description !== undefined && typeof raw.description !== 'string') {
+      errors.push(`${prefix}.description 必须是字符串`);
+    }
+    if (
+      raw.type !== undefined &&
+      (typeof raw.type !== 'string' || !STEP_TYPES.has(raw.type))
+    ) {
+      errors.push(`${prefix}.type 必须是 manual | auto | review`);
+    }
+    if (
+      raw.tool !== undefined &&
+      (typeof raw.tool !== 'string' || raw.tool.trim().length === 0)
+    ) {
+      errors.push(`${prefix}.tool 必须是非空字符串`);
+    }
+    if (
+      raw.kind !== undefined &&
+      (typeof raw.kind !== 'string' || !STEP_KINDS.has(raw.kind))
+    ) {
+      errors.push(`${prefix}.kind 必须是 tool | agent | team_task`);
+    }
+    if (
+      raw.suggestedAgentRole !== undefined &&
+      typeof raw.suggestedAgentRole !== 'string'
+    ) {
+      errors.push(`${prefix}.suggestedAgentRole 必须是字符串`);
+    }
+    if (
+      raw.estimatedMinutes !== undefined &&
+      (typeof raw.estimatedMinutes !== 'number' ||
+        !Number.isFinite(raw.estimatedMinutes) ||
+        raw.estimatedMinutes < 0)
+    ) {
+      errors.push(`${prefix}.estimatedMinutes 必须是非负数`);
+    }
+    if (raw.params !== undefined && !isPlainObject(raw.params)) {
+      errors.push(`${prefix}.params 必须是对象`);
+    }
+    if (
+      raw.timeoutMs !== undefined &&
+      (typeof raw.timeoutMs !== 'number' ||
+        !Number.isFinite(raw.timeoutMs) ||
+        raw.timeoutMs <= 0)
+    ) {
+      errors.push(`${prefix}.timeoutMs 必须是正数`);
+    }
+    if (raw.retry !== undefined) {
+      if (!isPlainObject(raw.retry)) {
+        errors.push(`${prefix}.retry 必须是对象`);
+      } else {
+        if (
+          !Number.isInteger(raw.retry.maxAttempts) ||
+          (raw.retry.maxAttempts as number) < 1
+        ) {
+          errors.push(`${prefix}.retry.maxAttempts 必须是 >=1 的整数`);
+        }
+        if (
+          raw.retry.backoffMs !== undefined &&
+          (typeof raw.retry.backoffMs !== 'number' ||
+            !Number.isFinite(raw.retry.backoffMs) ||
+            raw.retry.backoffMs < 0)
+        ) {
+          errors.push(`${prefix}.retry.backoffMs 必须是非负数`);
+        }
+        for (const key of Object.keys(raw.retry)) {
+          if (key !== 'maxAttempts' && key !== 'backoffMs') {
+            errors.push(`${prefix}.retry 含未知字段: ${key}`);
+          }
+        }
+      }
+    }
+    if (raw.when !== undefined) {
+      if (!isPlainObject(raw.when)) {
+        errors.push(`${prefix}.when 必须是对象`);
+      } else {
+        if (
+          typeof raw.when.ref !== 'string' ||
+          raw.when.ref.trim().length === 0
+        ) {
+          errors.push(`${prefix}.when.ref 必须是非空字符串`);
+        }
+        if (
+          typeof raw.when.op !== 'string' ||
+          !CONDITION_OPS.has(raw.when.op)
+        ) {
+          errors.push(
+            `${prefix}.when.op 必须是 exists | truthy | equals | notEquals`
+          );
+        }
+        for (const key of Object.keys(raw.when)) {
+          if (key !== 'ref' && key !== 'op' && key !== 'value') {
+            errors.push(`${prefix}.when 含未知字段: ${key}`);
+          }
+        }
+      }
+    }
+    if (raw.forEach !== undefined) {
+      if (!isPlainObject(raw.forEach)) {
+        errors.push(`${prefix}.forEach 必须是对象`);
+      } else {
+        if (
+          typeof raw.forEach.ref !== 'string' ||
+          raw.forEach.ref.trim().length === 0
+        ) {
+          errors.push(`${prefix}.forEach.ref 必须是非空字符串`);
+        }
+        if (
+          raw.forEach.concurrency !== undefined &&
+          (!Number.isInteger(raw.forEach.concurrency) ||
+            (raw.forEach.concurrency as number) < 1)
+        ) {
+          errors.push(`${prefix}.forEach.concurrency 必须是 >=1 的整数`);
+        }
+        for (const key of Object.keys(raw.forEach)) {
+          if (key !== 'ref' && key !== 'concurrency') {
+            errors.push(`${prefix}.forEach 含未知字段: ${key}`);
+          }
+        }
+      }
+    }
+    if (
+      raw.onError !== undefined &&
+      raw.onError !== 'fail' &&
+      raw.onError !== 'continue'
+    ) {
+      errors.push(`${prefix}.onError 必须是 fail | continue`);
+    }
+
+    let deps: string[] = [];
+    if (raw.dependsOn !== undefined) {
+      if (
+        !Array.isArray(raw.dependsOn) ||
+        raw.dependsOn.some(
+          (dep) => typeof dep !== 'string' || dep.trim().length === 0
+        )
+      ) {
+        errors.push(`${prefix}.dependsOn 必须是非空字符串数组`);
+      } else {
+        deps = raw.dependsOn as string[];
+      }
+    }
+    if (typeof raw.id === 'string' && raw.id.trim().length > 0) {
+      depsById.set(raw.id, deps);
+    }
+  });
+
+  for (const [id, deps] of depsById) {
+    for (const dep of deps) {
+      if (dep === id) {
+        errors.push(`步骤 ${id} 不能依赖自身`);
+      } else if (!ids.has(dep)) {
+        errors.push(`步骤 ${id} 依赖了不存在的步骤: ${dep}`);
+      }
+    }
+  }
+
+  // 环检测（仅对已存在节点；缺失引用已在上面单独报错）
+  const state = new Map<string, 'visiting' | 'done'>();
+  const stack: string[] = [];
+  let cycleReported = false;
+  const visit = (id: string): void => {
+    if (cycleReported) return;
+    const current = state.get(id);
+    if (current === 'done') return;
+    if (current === 'visiting') {
+      const start = stack.indexOf(id);
+      const path = [...stack.slice(start), id].join(' -> ');
+      errors.push(`步骤依赖成环: ${path}`);
+      cycleReported = true;
+      return;
+    }
+    state.set(id, 'visiting');
+    stack.push(id);
+    for (const dep of depsById.get(id) ?? []) {
+      if (ids.has(dep) && dep !== id) visit(dep);
+    }
+    stack.pop();
+    state.set(id, 'done');
+  };
+  for (const id of ids) visit(id);
+
+  return { ok: errors.length === 0, errors };
+}
+
+/** 校验模板顶层控制字段（policy / maxConcurrency）；未提供视为合法（走默认值） */
+export function validateWorkflowTemplateControls(
+  input: unknown
+): WorkflowStepsValidationResult {
+  const errors: string[] = [];
+  if (!isPlainObject(input)) {
+    return { ok: true, errors: [] };
+  }
+  if (input.maxConcurrency !== undefined) {
+    if (
+      !Number.isInteger(input.maxConcurrency) ||
+      (input.maxConcurrency as number) < 1
+    ) {
+      errors.push('maxConcurrency 必须是 >=1 的整数');
+    }
+  }
+  if (input.policy !== undefined) {
+    if (!isPlainObject(input.policy)) {
+      errors.push('policy 必须是对象');
+    } else {
+      for (const key of Object.keys(input.policy)) {
+        if (key !== 'allowSideEffects') {
+          errors.push(`policy 含未知字段: ${key}`);
+        }
+      }
+      const level = input.policy.allowSideEffects;
+      if (level !== undefined && (typeof level !== 'string' || !SIDE_EFFECT_LEVELS.has(level))) {
+        errors.push('policy.allowSideEffects 必须是 none | local | external');
+      }
+    }
+  }
+  return { ok: errors.length === 0, errors };
+}

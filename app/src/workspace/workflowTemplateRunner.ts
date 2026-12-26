@@ -62,7 +62,8 @@ export interface WorkflowTemplateRunnerDeps {
   /** 执行 seam 工作流（按名查找；本模块只关心结果） */
   execute(
     workflowName: string,
-    params: Record<string, unknown>
+    params: Record<string, unknown>,
+    options?: { sessionId?: string }
   ): Promise<WorkflowRunResult>;
 }
 
@@ -74,7 +75,8 @@ export interface WorkflowTemplateRunnerDeps {
 export async function runWorkflowTemplate(
   templateId: string,
   params: Record<string, unknown>,
-  deps: WorkflowTemplateRunnerDeps
+  deps: WorkflowTemplateRunnerDeps,
+  sessionId?: string
 ): Promise<WorkflowTemplateRunOutcome> {
   const template = await deps.getTemplate(templateId);
   if (!template) return { kind: 'not-found' };
@@ -88,7 +90,11 @@ export async function runWorkflowTemplate(
     };
   }
 
-  const result = await deps.execute(definition.name, params);
+  const result = await deps.execute(
+    definition.name,
+    params,
+    sessionId ? { sessionId } : undefined
+  );
   if (result.stopReason === 'completed') {
     return {
       kind: 'completed',

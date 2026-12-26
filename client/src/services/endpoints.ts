@@ -103,6 +103,10 @@ export const ENDPOINTS = {
   cron: {
     base: "/v1/cron",
     status: "/v1/cron/status",
+    runs: "/v1/cron/runs",
+    preview: "/v1/cron/preview",
+    ended: "/v1/cron/ended",
+    history: (id: string) => `/v1/cron/${encodeURIComponent(id)}/history`,
     byId: (id: string) => `/v1/cron/${id}`,
     run: (id: string) => `/v1/cron/${id}/run`,
   },
@@ -260,8 +264,12 @@ export const ENDPOINTS = {
   },
   workflow: {
     templates: "/v1/workflows/templates",
+    validateTemplate: "/v1/workflows/templates/validate",
     templateById: (templateId: string) =>
       `/v1/workflows/templates/${templateId}`,
+    runTemplate: (templateId: string) =>
+      `/v1/workflows/templates/${templateId}/run`,
+    runs: "/v1/workflows/runs",
   },
   skill: {
     base: "/v1/skills",
@@ -324,8 +332,7 @@ export const ENDPOINTS = {
       `/v1/sessions/${encodeURIComponent(sessionId)}/timeline`,
     eventsSearch: (sessionId: string) =>
       `/v1/sessions/${sessionId}/events/search`,
-    exportTranscript: (sessionId: string) =>
-      `/v1/sessions/${sessionId}/export`,
+    exportTranscript: (sessionId: string) => `/v1/sessions/${sessionId}/export`,
     resolveSessionReferences: "/v1/sessions/references/resolve",
     sessionReferenceContext: "/v1/sessions/references/context",
     sessionProjections: (sessionId: string) =>
@@ -339,25 +346,25 @@ export const ENDPOINTS = {
     unarchive: (sessionId: string) => `/v1/sessions/${sessionId}/unarchive`,
     lineage: (sessionId: string) => `/v1/sessions/${sessionId}/lineage`,
     inputQueue: (sessionId: string) => `/v1/sessions/${sessionId}/input-queue`,
-  inputQueueItem: (sessionId: string, inputId: string) =>
-    `/v1/sessions/${encodeURIComponent(sessionId)}/input-queue/${encodeURIComponent(inputId)}`,
-  inputQueueStart: (sessionId: string, inputId: string) =>
-    `/v1/sessions/${encodeURIComponent(sessionId)}/input-queue/${encodeURIComponent(inputId)}/start`,
-  inputQueueReorder: (sessionId: string) =>
-    `/v1/sessions/${encodeURIComponent(sessionId)}/input-queue/reorder`,
-  revertTurn: (sessionId: string) =>
-    `/v1/sessions/${encodeURIComponent(sessionId)}/revert-turn`,
-  searchOccurrences: (sessionId: string) =>
-    `/v1/sessions/${encodeURIComponent(sessionId)}/search/occurrences`,
-  recoveryCandidates: "/v1/sessions/recovery/candidates",
-  recoveryDecision: (sessionId: string) =>
-    `/v1/sessions/${encodeURIComponent(sessionId)}/recovery-decision`,
-  importExternalSession: "/v1/sessions/import-external",
-  importExternalCandidates: "/v1/sessions/import-external/candidates",
-  sessionTelemetry: (sessionId: string) =>
-    `/v1/sessions/${encodeURIComponent(sessionId)}/telemetry`,
-  sideChat: (sessionId: string) =>
-    `/v1/sessions/${encodeURIComponent(sessionId)}/side-chat`,
+    inputQueueItem: (sessionId: string, inputId: string) =>
+      `/v1/sessions/${encodeURIComponent(sessionId)}/input-queue/${encodeURIComponent(inputId)}`,
+    inputQueueStart: (sessionId: string, inputId: string) =>
+      `/v1/sessions/${encodeURIComponent(sessionId)}/input-queue/${encodeURIComponent(inputId)}/start`,
+    inputQueueReorder: (sessionId: string) =>
+      `/v1/sessions/${encodeURIComponent(sessionId)}/input-queue/reorder`,
+    revertTurn: (sessionId: string) =>
+      `/v1/sessions/${encodeURIComponent(sessionId)}/revert-turn`,
+    searchOccurrences: (sessionId: string) =>
+      `/v1/sessions/${encodeURIComponent(sessionId)}/search/occurrences`,
+    recoveryCandidates: "/v1/sessions/recovery/candidates",
+    recoveryDecision: (sessionId: string) =>
+      `/v1/sessions/${encodeURIComponent(sessionId)}/recovery-decision`,
+    importExternalSession: "/v1/sessions/import-external",
+    importExternalCandidates: "/v1/sessions/import-external/candidates",
+    sessionTelemetry: (sessionId: string) =>
+      `/v1/sessions/${encodeURIComponent(sessionId)}/telemetry`,
+    sideChat: (sessionId: string) =>
+      `/v1/sessions/${encodeURIComponent(sessionId)}/side-chat`,
     steerCancel: (sessionId: string, inputId: string) =>
       `/v1/sessions/${sessionId}/steer/${encodeURIComponent(inputId)}`,
     messageById: (sessionId: string, messageId: string) =>
@@ -383,13 +390,13 @@ export const ENDPOINTS = {
       `/v1/sessions/${sessionId}/checkpoints/latest`,
     steer: (sessionId: string) => `/v1/sessions/${sessionId}/steer`,
     events: (sessionId: string) => `/v1/sessions/${sessionId}/events`,
-  eventTrace: (sessionId: string, seq: number) =>
-    `/v1/sessions/${encodeURIComponent(sessionId)}/events/${seq}/trace`,
-  sessionAttachments: (sessionId: string) =>
-    `/v1/sessions/${encodeURIComponent(sessionId)}/attachments`,
-  sessionAttachment: (sessionId: string, type: string, identityKey: string) =>
-    `/v1/sessions/${encodeURIComponent(sessionId)}/attachments/${encodeURIComponent(type)}/${encodeURIComponent(identityKey)}`,
-  sessionAttachmentOwners: "/v1/sessions/attachments/owners",
+    eventTrace: (sessionId: string, seq: number) =>
+      `/v1/sessions/${encodeURIComponent(sessionId)}/events/${seq}/trace`,
+    sessionAttachments: (sessionId: string) =>
+      `/v1/sessions/${encodeURIComponent(sessionId)}/attachments`,
+    sessionAttachment: (sessionId: string, type: string, identityKey: string) =>
+      `/v1/sessions/${encodeURIComponent(sessionId)}/attachments/${encodeURIComponent(type)}/${encodeURIComponent(identityKey)}`,
+    sessionAttachmentOwners: "/v1/sessions/attachments/owners",
     stats: (sessionId: string) => `/v1/sessions/${sessionId}/stats`,
     eventsExport: (sessionId: string) =>
       `/v1/sessions/${encodeURIComponent(sessionId)}/events/export`,
@@ -547,6 +554,8 @@ export const ENDPOINTS = {
     base: "/v1/kanban",
     byIdEncoded: (id: string) => `/v1/kanban/${encodeURIComponent(id)}`,
     move: (id: string) => `/v1/kanban/${encodeURIComponent(id)}/move`,
+    action: (id: string, action: string) =>
+      `/v1/kanban/${encodeURIComponent(id)}/${encodeURIComponent(action)}`,
   },
   research: {
     start: "/v1/research/start",
@@ -615,12 +624,20 @@ export const ENDPOINTS = {
     alerts: "/v1/monitor/alerts",
     acknowledgeAlert: (id: string) => `/v1/monitor/alerts/${id}/acknowledge`,
     logs: "/v1/monitor/logs",
+    logsStream: "/v1/monitor/logs/stream",
+    logsDiagnostics: "/v1/monitor/logs/diagnostics",
+    logsCleanup: "/v1/monitor/logs/cleanup",
+    runLogs: "/v1/monitor/run-logs",
     sessions: "/v1/monitor/sessions",
     sessionDetail: (sessionId: string) => `/v1/monitor/sessions/${sessionId}`,
     logsExport: "/v1/monitor/logs/export",
   },
   health: {
     report: "/v1/health/report",
+  },
+  security: {
+    dashboard: "/v1/security/dashboard",
+    auditLogs: "/v1/security/audit-logs",
   },
   analytics: {
     dashboard: "/v1/analytics/dashboard",

@@ -818,21 +818,6 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
     },
   },
 
-  flows: {
-    id: 'flows',
-    schedule: {
-      priority: ModuleLoadPriority.DEFERRED,
-      loadMode: DynamicLoadMode.ON_DEMAND,
-    },
-    name: 'flows',
-    displayName: '流程引擎模块',
-    version: '1.0.0',
-    category: ModuleCategory.OTHER,
-    description: '流程引擎模块，提供工作流引擎和流程编排功能',
-    dependencies: ['core'],
-    optionalDependencies: [],
-  },
-
   workflow: {
     id: 'workflow',
     schedule: { priority: ModuleLoadPriority.DEFERRED },
@@ -1219,7 +1204,6 @@ export const MODULE_INITIALIZATION_ORDER: string[] = [
 
   // 第八阶段：其他模块 + ON_DEMAND 模块
   'enterprise',
-  'flows',
   'workflow',
   'media',
   'vim',

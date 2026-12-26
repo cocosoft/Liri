@@ -1,4 +1,4 @@
-import { memo, useRef } from "react";
+import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { SpanRow } from "./SpanRow";
 import type { SanitizedSpan, TreeSpan } from "./utils";
@@ -26,7 +26,10 @@ export const SpanList = memo(function SpanList({
   onSpanClick,
 }: SpanListProps) {
   // Build tree or flat list
-  const tree = viewMode === "tree" ? buildTree(spans) : null;
+  const tree = useMemo(
+    () => (viewMode === "tree" ? buildTree(spans) : null),
+    [viewMode, spans],
+  );
 
   // For waterfall: compute CSS positions
   const traceEarliest =
@@ -35,8 +38,32 @@ export const SpanList = memo(function SpanList({
     spans.length > 0 ? Math.max(...spans.map((s) => s.endTime)) : 0;
   const traceDuration = traceLatest - traceEarliest;
 
+  // 折叠集合由列表层统一维护；SpanRow 不再递归渲染子节点。
+  const [collapsedIds, setCollapsedIds] = useState<Set<string>>(new Set());
+  const toggleExpand = useCallback((id: string) => {
+    setCollapsedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  const flatTree = useMemo(() => {
+    if (!tree) return [];
+    const result: TreeSpan[] = [];
+    const walk = (list: TreeSpan[]) => {
+      for (const node of list) {
+        result.push(node);
+        if (!collapsedIds.has(node.id)) walk(node.children);
+      }
+    };
+    walk(tree);
+    return result;
+  }, [tree, collapsedIds]);
+
   // Total rows for virtualizer
-  const totalRows = viewMode === "tree" ? countTreeRows(tree!) : spans.length;
+  const totalRows = viewMode === "tree" ? flatTree.length : spans.length;
 
   const parentRef = useRef<HTMLDivElement>(null);
 
@@ -44,29 +71,19 @@ export const SpanList = memo(function SpanList({
     count: totalRows,
     getScrollElement: () => parentRef.current,
     estimateSize: () => ESTIMATED_ROW_HEIGHT,
+    measureElement: (element) => element.getBoundingClientRect().height,
     overscan: 5,
   });
 
-  // Check if a span name matches the search query
-  const isSearchHit = (name: string) => {
+  // 搜索命中按 Span 自身 name / errorMessage 计算，不继承父节点状态
+  const isSearchHit = (span: SanitizedSpan) => {
     if (!searchQuery) return false;
-    return name.toLowerCase().includes(searchQuery.toLowerCase());
+    const query = searchQuery.toLowerCase();
+    return (
+      span.name.toLowerCase().includes(query) ||
+      (span.errorMessage?.toLowerCase().includes(query) ?? false)
+    );
   };
-
-  // Flatten tree to rows for virtual scrolling
-  const flattenTree = (nodes: TreeSpan[]): TreeSpan[] => {
-    const result: TreeSpan[] = [];
-    const walk = (list: TreeSpan[]) => {
-      for (const node of list) {
-        result.push(node);
-        walk(node.children);
-      }
-    };
-    walk(nodes);
-    return result;
-  };
-
-  const flatTree = tree ? flattenTree(tree) : [];
 
   // Render a single row
   const renderRow = (index: number) => {
@@ -79,7 +96,10 @@ export const SpanList = memo(function SpanList({
           depth={node.depth}
           isLastChild={node.isLastChild}
           isHighlighted={node.id === highlightedSpanId}
-          isSearchHit={isSearchHit(node.name)}
+          isSearchHit={isSearchHit(node)}
+          hasChildren={node.children.length > 0}
+          isExpanded={!collapsedIds.has(node.id)}
+          onToggleExpand={toggleExpand}
           viewMode="tree"
           isDark={isDark}
           onClick={onSpanClick}
@@ -97,7 +117,7 @@ export const SpanList = memo(function SpanList({
           depth={0}
           isLastChild={false}
           isHighlighted={span.id === highlightedSpanId}
-          isSearchHit={isSearchHit(span.name)}
+          isSearchHit={isSearchHit(span)}
           viewMode="waterfall"
           waterfallStyle={ws}
           isDark={isDark}
@@ -124,12 +144,13 @@ export const SpanList = memo(function SpanList({
         {rowVirtualizer.getVirtualItems().map((virtualItem) => (
           <div
             key={virtualItem.key}
+            ref={rowVirtualizer.measureElement}
+            data-index={virtualItem.index}
             style={{
               position: "absolute",
               top: 0,
               left: 0,
               width: "100%",
-              height: `${virtualItem.size}px`,
               transform: `translateY(${virtualItem.start}px)`,
             }}
           >
@@ -171,15 +192,3 @@ export const SpanList = memo(function SpanList({
     </div>
   );
 });
-
-function countTreeRows(nodes: TreeSpan[]): number {
-  let count = 0;
-  const walk = (list: TreeSpan[]) => {
-    for (const node of list) {
-      count++;
-      walk(node.children);
-    }
-  };
-  walk(nodes);
-  return count;
-}

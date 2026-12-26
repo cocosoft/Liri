@@ -1,4 +1,4 @@
-import { memo, useState } from "react";
+import { memo } from "react";
 import type { SanitizedSpan, TreeSpan } from "./utils";
 
 interface SpanRowProps {
@@ -7,6 +7,11 @@ interface SpanRowProps {
   isLastChild: boolean;
   isHighlighted?: boolean;
   isSearchHit?: boolean;
+  /** 列表层传入：是否存在子节点（仅用于渲染展开按钮，不在此递归渲染子行） */
+  hasChildren?: boolean;
+  /** 列表层维护的展开态；默认展开 */
+  isExpanded?: boolean;
+  onToggleExpand?: (spanId: string) => void;
   viewMode: "tree" | "waterfall";
   waterfallStyle?: { left: string; width: string } | null;
   isDark?: boolean;
@@ -27,17 +32,20 @@ export const SpanRow = memo(function SpanRow({
   isLastChild,
   isHighlighted,
   isSearchHit,
+  hasChildren: hasChildrenProp,
+  isExpanded = true,
+  onToggleExpand,
   viewMode,
   waterfallStyle,
   isDark,
   onClick,
 }: SpanRowProps) {
-  const [expanded, setExpanded] = useState(true);
-
   const durationMs = span.durationMs;
   const isError = span.status === "error";
   const isOrphan = span._orphan;
-  const hasChildren = span.children && span.children.length > 0;
+  const hasChildren =
+    hasChildrenProp ?? Boolean(span.children && span.children.length > 0);
+  const expanded = isExpanded;
 
   // Line prefix for tree
   let prefix = "";
@@ -74,8 +82,9 @@ export const SpanRow = memo(function SpanRow({
             <button
               onClick={(e) => {
                 e.stopPropagation();
-                setExpanded(!expanded);
+                onToggleExpand?.(span.id);
               }}
+              aria-expanded={expanded}
               className="shrink-0 w-4 text-center text-gray-400 hover:text-gray-600"
             >
               {expanded ? "▾" : "▸"}
@@ -148,25 +157,6 @@ export const SpanRow = memo(function SpanRow({
           </div>
         )}
       </div>
-
-      {/* Children (tree view only) */}
-      {viewMode === "tree" && expanded && hasChildren && (
-        <div>
-          {span.children.map((child, idx) => (
-            <SpanRow
-              key={child.id}
-              span={child}
-              depth={depth + 1}
-              isLastChild={idx === span.children.length - 1}
-              isHighlighted={isHighlighted}
-              isSearchHit={isSearchHit}
-              viewMode={viewMode}
-              isDark={isDark}
-              onClick={onClick}
-            />
-          ))}
-        </div>
-      )}
     </div>
   );
 });

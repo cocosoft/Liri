@@ -24,7 +24,6 @@ const JOB: CronJob = {
   id: 'job-1',
   name: '每日巡检',
   prompt: '检查构建',
-  skills: [],
   schedule: { kind: 'cron', display: '每天 09:00', expr: '0 9 * * *' },
   repeat: { times: null, completed: 0 },
   enabled: true,

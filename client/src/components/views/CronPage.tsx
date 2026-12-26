@@ -4,7 +4,6 @@ import { useCronStore } from "../../stores/cronStore";
 import { useOnceOnMount } from "../../hooks/useOnceOnMount";
 import { SkeletonCard } from "../common/Skeleton";
 import CronExecutionHistory from "../Cron/CronExecutionHistory";
-import CronRetryConfig from "../Cron/CronRetryConfig";
 import RunningTasksCard from "../RunningTasksCard";
 import CronStatsGrid from "./cron/CronStatsGrid";
 import CronSchedulerStatusBar from "./cron/CronSchedulerStatusBar";
@@ -19,6 +18,9 @@ import CronListToolbar, {
 import CronTaskRow from "./cron/CronTaskRow";
 import CronCreateModal from "./cron/CronCreateModal";
 import { createEmptyCronForm, type CronFormState } from "./cron/cronForm";
+import { useConfigStore } from "../../stores/configStore";
+import { DEFAULT_TIMEZONE } from "../../constants/locale";
+import type { CronTask } from "../../types";
 import { httpLegacy as http } from "../../services/httpClient";
 import { handleClientError } from "../../utils/handleError";
 import {
@@ -27,8 +29,138 @@ import {
   type AgentStrategyOption,
 } from "./agentAdvanced/agentAdvancedSelectors";
 
+/** 从任务响应回填编辑表单（Phase 2-2） */
+function formFromTask(task: CronTask): CronFormState {
+  const base = createEmptyCronForm();
+  const schedule = task.schedule;
+  const tz = schedule?.tz ?? base.timezone;
+  let scheduleMode: CronFormState["scheduleMode"] = base.scheduleMode;
+  let expression = task.expression ?? "";
+  let everyValue = base.everyValue;
+  let atHour = base.atHour;
+  let atMinute = base.atMinute;
+  let atDate = base.atDate;
+  let atSecond = base.atSecond;
+  if (schedule?.kind === "interval") {
+    scheduleMode = "every";
+    everyValue = schedule.minutes ?? 30;
+  } else if (schedule?.kind === "once" && schedule.runAt) {
+    scheduleMode = "at";
+    try {
+      const parts = new Intl.DateTimeFormat("en-GB", {
+        timeZone: tz || undefined,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: false,
+      }).formatToParts(new Date(schedule.runAt));
+      const part = (type: Intl.DateTimeFormatPartTypes): string =>
+        parts.find((p) => p.type === type)?.value ?? "";
+      atHour = part("hour") || atHour;
+      atMinute = part("minute") || atMinute;
+      atSecond = part("second") || atSecond;
+      atDate = `${part("year")}-${part("month")}-${part("day")}`;
+    } catch {
+      // @ignore-catch — 时区回填失败保留默认时间（仅 UI 回填，不影响提交）
+    }
+  } else if (schedule?.kind === "rrule" && schedule.rrule) {
+    scheduleMode = "rrule";
+    expression = schedule.rrule;
+  } else if (schedule?.expr) {
+    expression = schedule.expr;
+  }
+  const target =
+    task.executionMode === "lightweight"
+      ? "lightweight"
+      : task.target?.kind === "session"
+        ? "session"
+        : task.target?.kind === "new"
+          ? "new"
+          : "new_once";
+  return {
+    ...base,
+    name: task.name,
+    prompt: task.prompt ?? task.description ?? "",
+    description: task.description ?? "",
+    enabled: task.enabled,
+    scheduleMode,
+    expression,
+    everyValue,
+    atHour,
+    atMinute,
+    atDate,
+    atSecond,
+    silent: Boolean(task.silent),
+    agentId: task.agentId ?? "",
+    timezone: tz,
+    target,
+    targetSessionId:
+      task.target?.kind === "session" ? task.target.sessionId : "",
+    targetWorkspacePath:
+      (task.target as { workspacePath?: string } | undefined)?.workspacePath ??
+      "",
+  };
+}
+
+function buildCronPayload(form: CronFormState): Record<string, unknown> {
+  const payload: Record<string, unknown> = {
+    name: form.name.trim(),
+    prompt: form.prompt.trim(),
+    enabled: form.enabled,
+    scheduleMode: form.scheduleMode,
+    silent: form.silent,
+    agentId: form.agentId.trim(),
+    deliver: form.deliver || "local",
+    ...(form.target === "lightweight" ? { executionMode: "lightweight" } : {}),
+    target:
+      form.target === "session"
+        ? { kind: "session", sessionId: form.targetSessionId.trim() }
+        : form.target === "lightweight"
+          ? { kind: "new_once" }
+          : {
+              kind: form.target,
+              ...(form.targetWorkspacePath.trim()
+                ? { workspacePath: form.targetWorkspacePath.trim() }
+                : {}),
+            },
+  };
+  if (form.scheduleMode === "cron") {
+    payload.expression = form.expression.trim();
+  } else if (form.scheduleMode === "rrule") {
+    payload.rrule = form.expression.trim();
+  } else if (form.scheduleMode === "every") {
+    payload.everyValue = form.everyValue;
+    payload.everyUnit = form.everyUnit;
+  } else if (form.scheduleMode === "at") {
+    payload.atHour = form.atHour;
+    payload.atMinute = form.atMinute;
+    if (form.atDate.trim()) payload.atDate = form.atDate.trim();
+    payload.atSecond = form.atSecond || "00";
+  } else {
+    payload.time = form.time;
+    if (form.scheduleMode === "weekly") {
+      payload.weekdays = form.weekdays
+        .split(",")
+        .map((s) => Number(s.trim()))
+        .filter((n) => Number.isInteger(n));
+    }
+    if (form.scheduleMode === "monthly") {
+      payload.dayOfMonth = Number(form.dayOfMonth);
+    }
+  }
+  return payload;
+}
+
 function CronPage() {
   const { t } = useTranslation();
+  const { config } = useConfigStore();
+  const appTimezone =
+    typeof config.timezone === "string" && config.timezone.trim()
+      ? config.timezone.trim()
+      : DEFAULT_TIMEZONE;
   const {
     tasks,
     isLoading,
@@ -39,13 +171,13 @@ function CronPage() {
     loadStatus,
     toggleTask,
     deleteTask,
+    cleanupEnded,
     runTaskNow,
     createTask,
+    updateTask,
   } = useCronStore();
 
-  const [activeTab, setActiveTab] = useState<"tasks" | "history" | "retry">(
-    "tasks",
-  );
+  const [activeTab, setActiveTab] = useState<"tasks" | "history">("tasks");
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<CronStatusFilter>("all");
@@ -53,6 +185,8 @@ function CronPage() {
   const [sortBy, setSortBy] = useState<CronSortBy>("lastRun");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [editingTask, setEditingTask] = useState<CronTask | null>(null);
+  const [formConflict, setFormConflict] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [newCronForm, setNewCronForm] =
     useState<CronFormState>(createEmptyCronForm);
@@ -85,9 +219,7 @@ function CronPage() {
     setTimeout(() => setNotification(null), 3000);
   };
 
-  /** P2-1：打开新建弹窗并刷新可选 Agent 角色（失败时仅无下拉，不影响创建） */
-  const openCreateModal = () => {
-    setShowCreateModal(true);
+  const loadAgentOptions = () => {
     void (async () => {
       try {
         const res = await http.get<{ entries: AgentCatalogEntry[] }>(
@@ -104,14 +236,38 @@ function CronPage() {
     })();
   };
 
+  /** P2-1：打开新建弹窗并刷新可选 Agent 角色（失败时仅无下拉，不影响创建） */
+  const openCreateModal = () => {
+    setEditingTask(null);
+    setFormConflict(null);
+    setNewCronForm((prev) => ({ ...prev, timezone: appTimezone }));
+    setShowCreateModal(true);
+    loadAgentOptions();
+  };
+
+  const openEditModal = (task: CronTask) => {
+    setEditingTask(task);
+    setFormConflict(null);
+    setNewCronForm({ ...formFromTask(task), timezone: appTimezone });
+    setShowCreateModal(true);
+    loadAgentOptions();
+  };
+
   const filteredTasks = tasks
     .filter((task) => {
       const matchesSearch =
         !searchQuery ||
         task.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         task.description?.toLowerCase().includes(searchQuery.toLowerCase());
+      // 生命周期筛选：已结束（completed）单独归类，paused = 未启用且未结束
+      const isEnded = task.state?.startsWith("comp") ?? false;
       const matchesStatus =
-        statusFilter === "all" || task.status === statusFilter;
+        statusFilter === "all" ||
+        (statusFilter === "enabled"
+          ? task.enabled && !isEnded
+          : statusFilter === "pausedJobs"
+            ? !task.enabled && !isEnded
+            : isEnded);
       return matchesSearch && matchesStatus;
     })
     .sort((a, b) => {
@@ -179,15 +335,55 @@ function CronPage() {
     }
   };
 
-  const handleCreateCronTask = async () => {
-    // Build expression from schedule mode
-    let expression = newCronForm.expression.trim();
-    if (newCronForm.scheduleMode === "every") {
-      expression = `every ${newCronForm.everyValue}${newCronForm.everyUnit === "minutes" ? "m" : newCronForm.everyUnit === "hours" ? "h" : "d"}`;
-    } else if (newCronForm.scheduleMode === "at") {
-      expression = `at ${newCronForm.atHour}:${newCronForm.atMinute}`;
+  const handleCleanupEnded = async () => {
+    if (!confirm(t("cron.cleanupEndedConfirm", "Delete all ended tasks?")))
+      return;
+    try {
+      const deleted = await cleanupEnded();
+      showNotification(
+        t("cron.cleanupEndedDone", "Cleaned up {{count}} ended task(s)", {
+          count: deleted,
+        }),
+        "success",
+      );
+    } catch (e) {
+      // @ignore-catch — 失败已通过 showNotification 向用户展示，保留列表供重试
+      showNotification(
+        e instanceof Error
+          ? e.message
+          : t("cron.cleanupFailed", "Cleanup failed"),
+        "error",
+      );
     }
-    if (!newCronForm.name.trim() || !newCronForm.prompt.trim() || !expression) {
+  };
+
+  const handleDeleteTask = async (taskId: string) => {
+    try {
+      await deleteTask(taskId);
+      showNotification(
+        t("cron.deleteSuccess", "Deleted successfully"),
+        "success",
+      );
+    } catch (e) {
+      // @ignore-catch — 删除失败已通过 showNotification 提示，任务行保留供重试
+      showNotification(
+        e instanceof Error
+          ? e.message
+          : t("cron.deleteFailed", "Delete failed"),
+        "error",
+      );
+    }
+  };
+
+  const handleCreateCronTask = async () => {
+    const form = newCronForm;
+    const missingSchedule =
+      (form.scheduleMode === "cron" && !form.expression.trim()) ||
+      (form.scheduleMode === "rrule" && !form.expression.trim()) ||
+      (form.scheduleMode === "daily" && !form.time.trim()) ||
+      (form.scheduleMode === "weekly" && !form.time.trim()) ||
+      (form.scheduleMode === "monthly" && !form.dayOfMonth.trim());
+    if (!form.name.trim() || !form.prompt.trim() || missingSchedule) {
       showNotification(
         t(
           "cron.fillRequired",
@@ -200,30 +396,43 @@ function CronPage() {
     if (isSubmitting) return;
     setIsSubmitting(true);
     try {
-      await createTask({
-        name: newCronForm.name.trim(),
-        expression,
-        prompt: newCronForm.prompt.trim(),
-        description: newCronForm.description.trim(),
-        enabled: newCronForm.enabled,
-        scheduleMode: newCronForm.scheduleMode,
-        silent: newCronForm.silent,
-        everyValue: newCronForm.everyValue,
-        everyUnit: newCronForm.everyUnit,
-        atHour: newCronForm.atHour,
-        atMinute: newCronForm.atMinute,
-        deliver: newCronForm.deliver,
-        deliverTo: newCronForm.deliverTo,
-        agentId: newCronForm.agentId.trim() || undefined,
-      });
+      const payload = buildCronPayload(form);
+      if (editingTask) {
+        await updateTask(editingTask.id, {
+          ...payload,
+          ...(editingTask.updatedAt !== undefined
+            ? { expectedUpdatedAt: editingTask.updatedAt }
+            : {}),
+        });
+        showNotification(
+          t("cron.updateSuccess", "Cron task updated"),
+          "success",
+        );
+      } else {
+        await createTask(payload as never);
+        showNotification(
+          t("cron.createSuccess", "Cron task created successfully"),
+          "success",
+        );
+      }
       setShowCreateModal(false);
+      setEditingTask(null);
+      setFormConflict(null);
       setNewCronForm(createEmptyCronForm());
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      const conflict = /冲突|conflict/i.test(message);
+      const conflictText = conflict
+        ? t(
+            "cron.conflictKeepDraft",
+            "任务已在其他位置更新，当前修改已保留，请刷新后重试",
+          )
+        : null;
+      setFormConflict(conflictText);
       showNotification(
-        t("cron.createSuccess", "Cron task created successfully"),
-        "success",
+        conflictText ?? (message || t("cron.createFailed", "Create failed")),
+        "error",
       );
-    } catch {
-      showNotification(t("cron.createFailed", "Create failed"), "error");
     } finally {
       setIsSubmitting(false);
     }
@@ -242,14 +451,18 @@ function CronPage() {
     }));
   };
 
-  /** 关闭新建弹窗（遮罩点击：只关闭，不重置 —— 与拆分前一致） */
+  /** 关闭新建/编辑弹窗（遮罩点击：只关闭，不重置——与拆分前一致） */
   const closeCreateModal = () => {
     setShowCreateModal(false);
+    setEditingTask(null);
+    setFormConflict(null);
   };
 
-  /** 取消新建（关闭并重置表单 —— 与拆分前一致） */
+  /** 取消新建/编辑（关闭并重置表单） */
   const cancelCreateModal = () => {
     setShowCreateModal(false);
+    setEditingTask(null);
+    setFormConflict(null);
     setNewCronForm(createEmptyCronForm());
   };
 
@@ -317,16 +530,6 @@ function CronPage() {
           >
             {t("cron.tabHistory")}
           </button>
-          <button
-            onClick={() => setActiveTab("retry")}
-            className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
-              activeTab === "retry"
-                ? "border-blue-500 text-blue-600 dark:text-blue-400"
-                : "border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300"
-            }`}
-          >
-            {t("cron.tabRetry")}
-          </button>
         </div>
 
         {activeTab === "tasks" && (
@@ -349,6 +552,19 @@ function CronPage() {
                 onDelete={handleBatchDelete}
               />
             )}
+
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-xs text-gray-500 dark:text-gray-400">
+                {t("cron.appTimezone", "应用时区")}: {appTimezone}
+              </span>
+              <button
+                onClick={handleCleanupEnded}
+                disabled={saving}
+                className="px-3 py-1.5 text-xs rounded-lg border border-gray-200 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40"
+              >
+                {t("cron.cleanupEnded", "Clean up ended tasks")}
+              </button>
+            </div>
 
             <CronListToolbar
               isAllSelected={isAllSelected}
@@ -390,10 +606,18 @@ function CronPage() {
                       selected={selectedTaskIds.includes(task.id)}
                       expanded={expandedTaskId === task.id}
                       saving={saving}
+                      cooldownMs={
+                        task.target?.kind === "new"
+                          ? (schedulerStatus?.deliveryLimits
+                              ?.newTargetMinDeliveryIntervalMs ?? 60_000)
+                          : (schedulerStatus?.deliveryLimits
+                              ?.minDeliveryIntervalMs ?? 60_000)
+                      }
                       onToggleSelect={() => toggleSelectTask(task.id)}
                       onRunNow={() => runTaskNow(task.id)}
+                      onEdit={() => openEditModal(task)}
                       onToggleEnabled={() => toggleTask(task.id, !task.enabled)}
-                      onDelete={() => deleteTask(task.id)}
+                      onDelete={() => handleDeleteTask(task.id)}
                       onToggleExpand={() =>
                         setExpandedTaskId(
                           expandedTaskId === task.id ? null : task.id,
@@ -412,12 +636,6 @@ function CronPage() {
             <CronExecutionHistory tasks={tasks} />
           </div>
         )}
-
-        {activeTab === "retry" && (
-          <div className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700">
-            <CronRetryConfig tasks={tasks} />
-          </div>
-        )}
       </div>
 
       {showCreateModal && (
@@ -426,6 +644,8 @@ function CronPage() {
           setForm={setNewCronForm}
           agentOptions={agentOptions}
           submitting={isSubmitting}
+          mode={editingTask ? "edit" : "create"}
+          errorMessage={formConflict}
           onClose={closeCreateModal}
           onCancel={cancelCreateModal}
           onSubmit={handleCreateCronTask}

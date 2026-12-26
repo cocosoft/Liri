@@ -608,9 +608,8 @@ export class ChatBootstrap {
         // 无策略元数据降级（默认 resume），不阻断启动恢复。
         const resumeGateway = this.deps.getSessionGateway();
         const resumeSession =
-          typeof (
-            resumeGateway as unknown as { getSession?: unknown }
-          ).getSession === 'function'
+          typeof (resumeGateway as unknown as { getSession?: unknown })
+            .getSession === 'function'
             ? await resumeGateway.getSession(cp.sessionId)
             : null;
         const resumeMeta = resumeSession?.metadata as

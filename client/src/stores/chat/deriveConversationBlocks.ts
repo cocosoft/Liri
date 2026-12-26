@@ -106,7 +106,10 @@ function findWorkflowCardIndex(blocks: MessageBlock[], runId: string): number {
 
 /** 步骤结果归一：仅接受账本封闭联合（未知值 ⇒ undefined，不猜测 —— CS06） */
 function toStepStatus(value: unknown): WorkflowRunStepStatus | undefined {
-  return value === "completed" || value === "failed" || value === "cancelled"
+  return value === "completed" ||
+    value === "failed" ||
+    value === "cancelled" ||
+    value === "skipped"
     ? value
     : undefined;
 }
@@ -869,6 +872,7 @@ function handleEvent(
         durationMs?: number;
         error?: string;
         synthesized?: boolean;
+        attempts?: number;
       };
       const blocks = state.current!.blocks!;
       const idx = findWorkflowCardIndex(blocks, String(data.runId ?? ""));
@@ -886,6 +890,7 @@ function handleEvent(
           ? { durationMs: data.durationMs }
           : {}),
         ...(data.synthesized === true ? { synthesized: true } : {}),
+        ...(typeof data.attempts === "number" ? { attempts: data.attempts } : {}),
         ...(typeof data.error === "string" && data.error
           ? { error: data.error }
           : {}),

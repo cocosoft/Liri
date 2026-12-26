@@ -520,11 +520,15 @@ export class ToolManager extends EventEmitter {
           : undefined;
       // F13（2026-11-22）：按**真名**授权并带上工具对象 —— 别名调用此前会绕过
       // 按真名配置的 rules（F3 的同类遗漏，本入口在 ToolManager 内）。
+      const contextMetadata = (
+        context as { metadata?: Record<string, unknown> } | undefined
+      )?.metadata;
       const outcome = await authorizeToolCall(PermissionManager.getInstance(), {
         toolName: tool.name,
         args: (execInput ?? {}) as Record<string, unknown>,
         context: {
           ...(sessionId ? { sessionId } : {}),
+          ...(contextMetadata ? { metadata: contextMetadata } : {}),
           tool,
           userId: getRequestPrincipal().userId,
           userRoles: getEffectivePermissionRoles(),
@@ -537,11 +541,27 @@ export class ToolManager extends EventEmitter {
           reason: outcome.reason,
         });
         if (outcome.kind === 'ask') {
+          const submitted = outcome.submittedToInbox === true;
+          const inboxId =
+            typeof outcome.inboxItemId === 'string'
+              ? outcome.inboxItemId
+              : undefined;
           return createToolResult(null, {
             success: false,
-            error: `工具 ${name} 需要人工审批：${outcome.reason ?? '等待批准'}（请批准后重试）`,
-            // F28（2026-11-22）：机器可读拦截码
-            metadata: { reason: 'permission_ask' },
+            error: submitted
+              ? `工具 ${name} 需要人工审批：已提交审批卡${
+                  inboxId ? `（inboxId: ${inboxId}）` : ''
+                }；请在收件箱批准后重试`
+              : `工具 ${name} 需要人工审批：${outcome.reason ?? '等待批准'}（请批准后重试）`,
+            // F28（2026-11-22）：机器可读拦截码；审批已提交时带 pendingApproval/inboxId
+            metadata: {
+              reason: 'permission_ask',
+              ...(submitted ? { pendingApproval: true } : {}),
+              ...(inboxId ? { inboxId } : {}),
+              ...(outcome.commandHash
+                ? { commandHash: outcome.commandHash }
+                : {}),
+            },
           });
         }
         return createToolResult(null, {

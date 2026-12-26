@@ -3,17 +3,23 @@
  *
  * 含折叠面板（表达式 / 下次执行 / 上次执行）；行内动作全部经 props 回调。
  */
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { CronTask } from "../../../types";
 import { currentLocale } from "../../../utils/format";
+import { useConfigStore } from "../../../stores/configStore";
+import { DEFAULT_TIMEZONE } from "../../../constants/locale";
 
 interface Props {
   task: CronTask;
   selected: boolean;
   expanded: boolean;
   saving: boolean;
+  /** 当前任务的投递冷却毫秒数（来自 schedulerStatus.deliveryLimits） */
+  cooldownMs?: number;
   onToggleSelect: () => void;
   onRunNow: () => void;
+  onEdit: () => void;
   onToggleEnabled: () => void;
   onDelete: () => void;
   onToggleExpand: () => void;
@@ -35,8 +41,10 @@ export default function CronTaskRow({
   selected,
   expanded,
   saving,
+  cooldownMs = 60_000,
   onToggleSelect,
   onRunNow,
+  onEdit,
   onToggleEnabled,
   onDelete,
   onToggleExpand,
@@ -47,6 +55,43 @@ export default function CronTaskRow({
     error: t("cron.error"),
     idle: t("cron.idle"),
   };
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    if (task.lastRun === undefined) return;
+    const remaining = cooldownMs - (Date.now() - task.lastRun);
+    if (remaining <= 0) return;
+    setNowMs(Date.now());
+    const timer = setInterval(() => {
+      const current = Date.now();
+      setNowMs(current);
+      if (current - task.lastRun! >= cooldownMs) clearInterval(timer);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [task.lastRun, cooldownMs]);
+  const cooldownRemaining =
+    task.lastRun !== undefined
+      ? Math.max(0, cooldownMs - (nowMs - task.lastRun))
+      : 0;
+  const runDisabled = saving || cooldownRemaining > 0;
+  const { config } = useConfigStore();
+  const localTimezone =
+    typeof config.timezone === "string" && config.timezone.trim()
+      ? config.timezone.trim()
+      : DEFAULT_TIMEZONE;
+  const targetLabel =
+    task.executionMode === "lightweight"
+      ? t("cron.targetLightweight", "轻量纯模型（单次模型调用）")
+      : task.target?.kind === "session"
+        ? `${t("cron.targetSession", "指定会话")}: ${task.target.sessionId.slice(0, 8)}`
+        : task.target?.kind === "new"
+          ? t("cron.targetNew", "每次新建会话")
+          : task.target?.kind === "new_once"
+            ? t("cron.targetNewOnce", "首次新建会话并复用")
+            : null;
+  const targetTitle =
+    task.target?.kind === "session"
+      ? task.target.sessionId
+      : (targetLabel ?? undefined);
 
   return (
     <li
@@ -93,6 +138,26 @@ export default function CronTaskRow({
                   {task.scheduleDisplay}
                 </span>
               )}
+              {task.schedule?.tz && (
+                <span
+                  title={t(
+                    "cron.timezoneInfo",
+                    "规则时区 {{tz}} · 本机时区 {{local}}",
+                    { tz: task.schedule.tz, local: localTimezone },
+                  )}
+                  className="shrink-0 text-xs px-2 py-0.5 rounded-full font-medium bg-indigo-100 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300"
+                >
+                  {t("cron.ruleTimezone", "时区")}: {task.schedule.tz}
+                </span>
+              )}
+              {targetLabel && (
+                <span
+                  title={targetTitle}
+                  className="shrink-0 text-xs px-2 py-0.5 rounded-full font-medium bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300"
+                >
+                  {targetLabel}
+                </span>
+              )}
               <h3 className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">
                 {task.name}
               </h3>
@@ -116,11 +181,40 @@ export default function CronTaskRow({
             <button
               onClick={(e) => {
                 e.stopPropagation();
-                onRunNow();
+                onEdit();
               }}
               disabled={saving}
+              className="p-1.5 text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-900/30 rounded disabled:opacity-40"
+              title={t("cron.editTask", "编辑")}
+            >
+              <svg
+                className="w-4 h-4"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"
+                />
+              </svg>
+            </button>
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                onRunNow();
+              }}
+              disabled={runDisabled}
               className="p-1.5 text-green-600 dark:text-green-400 hover:bg-green-50 dark:hover:bg-green-900/30 rounded disabled:opacity-40"
-              title={t("cron.forceRun", "Force Run")}
+              title={
+                cooldownRemaining > 0
+                  ? t("cron.runCooldown", "Cooling down ({{seconds}}s)", {
+                      seconds: Math.ceil(cooldownMs / 1000),
+                    })
+                  : t("cron.forceRun", "Force Run")
+              }
             >
               <svg
                 className="w-4 h-4"
@@ -282,6 +376,15 @@ export default function CronTaskRow({
               <p className="mt-1 text-sm text-blue-600 dark:text-blue-300">
                 {formatTimestamp(task.nextRun)}
               </p>
+              {task.schedule?.tz && (
+                <p className="mt-1 text-xs text-blue-500 dark:text-blue-400">
+                  {t(
+                    "cron.timezoneInfo",
+                    "规则时区 {{tz}} · 本机时区 {{local}}",
+                    { tz: task.schedule.tz, local: localTimezone },
+                  )}
+                </p>
+              )}
             </div>
           )}
 

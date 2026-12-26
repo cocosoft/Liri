@@ -191,16 +191,20 @@ describe('ArtifactRetention：FTS 孤儿分片与旧迁移备份', () => {
     const root = newRoot();
     const backupsDir = join(root, 'backups');
     mkdirSync(join(backupsDir, 'app'), { recursive: true });
-    mkdirSync(join(backupsDir, 'session-kernel-enable-old'), { recursive: true });
-    mkdirSync(join(backupsDir, 'session-next-phase-recent'), { recursive: true });
+    mkdirSync(join(backupsDir, 'session-kernel-enable-old'), {
+      recursive: true,
+    });
+    mkdirSync(join(backupsDir, 'session-next-phase-recent'), {
+      recursive: true,
+    });
     writeFileSync(join(backupsDir, 'app', 'app-old.db'), 'a'.repeat(40));
     writeFileSync(
       join(backupsDir, 'session-kernel-enable-old', 'old.json'),
-      'b'.repeat(30),
+      'b'.repeat(30)
     );
     writeFileSync(
       join(backupsDir, 'session-next-phase-recent', 'recent.json'),
-      'c',
+      'c'
     );
     writeFileSync(join(backupsDir, 'loose.json'), 'd');
     const oldTime = new Date(Date.now() - 45 * DAY);
@@ -238,8 +242,12 @@ describe('ArtifactRetention：FTS 孤儿分片与旧迁移备份', () => {
     });
     expect(report.manualBackups.deleted).toBe(1);
     expect(report.manualBackups.bytesFreed).toBe(30);
-    expect(existsSync(join(backupsDir, 'session-kernel-enable-old'))).toBe(false);
-    expect(existsSync(join(backupsDir, 'session-next-phase-recent'))).toBe(true);
+    expect(existsSync(join(backupsDir, 'session-kernel-enable-old'))).toBe(
+      false
+    );
+    expect(existsSync(join(backupsDir, 'session-next-phase-recent'))).toBe(
+      true
+    );
     expect(existsSync(join(backupsDir, 'app', 'app-old.db'))).toBe(true);
     expect(existsSync(join(backupsDir, 'loose.json'))).toBe(true);
   });
@@ -256,7 +264,11 @@ describe('ArtifactRetention：FTS 孤儿分片与旧迁移备份', () => {
     writeFileSync(newFile, 'c'.repeat(60));
     const now = Date.now();
     utimesSync(oldFile, new Date(now - 10 * DAY), new Date(now - 10 * DAY));
-    utimesSync(midFile, new Date(now - 2 * 60 * 60 * 1000), new Date(now - 2 * 60 * 60 * 1000));
+    utimesSync(
+      midFile,
+      new Date(now - 2 * 60 * 60 * 1000),
+      new Date(now - 2 * 60 * 60 * 1000)
+    );
     utimesSync(newFile, new Date(now - 60 * 1000), new Date(now - 60 * 1000));
     const dirsBundle = {
       traces: tracesDir,
@@ -295,12 +307,30 @@ describe('ArtifactRetention：FTS 孤儿分片与旧迁移备份', () => {
   it('仅清理知识库 legacy inbound/auto_ingest 超龄文件，保留近期与其它 raw', async () => {
     const root = newRoot();
     const rawDir = join(root, 'knowledge', 'raw');
-    const oldFile = join(rawDir, 'inbound', 'auto_ingest', '2026', '10', 'old.json');
-    const recentFile = join(rawDir, 'inbound', 'auto_ingest', '2026', '12', 'recent.json');
+    const oldFile = join(
+      rawDir,
+      'inbound',
+      'auto_ingest',
+      '2026',
+      '10',
+      'old.json'
+    );
+    const recentFile = join(
+      rawDir,
+      'inbound',
+      'auto_ingest',
+      '2026',
+      '12',
+      'recent.json'
+    );
     const topRaw = join(rawDir, 'top.md');
     const otherInbound = join(rawDir, 'inbound', 'other', 'old.txt');
-    mkdirSync(join(rawDir, 'inbound', 'auto_ingest', '2026', '10'), { recursive: true });
-    mkdirSync(join(rawDir, 'inbound', 'auto_ingest', '2026', '12'), { recursive: true });
+    mkdirSync(join(rawDir, 'inbound', 'auto_ingest', '2026', '10'), {
+      recursive: true,
+    });
+    mkdirSync(join(rawDir, 'inbound', 'auto_ingest', '2026', '12'), {
+      recursive: true,
+    });
     mkdirSync(join(rawDir, 'inbound', 'other'), { recursive: true });
     writeFileSync(oldFile, 'x'.repeat(50));
     writeFileSync(recentFile, 'recent');
@@ -352,7 +382,10 @@ describe('ArtifactRetention：FTS 孤儿分片与旧迁移备份', () => {
     const root = newRoot();
     const migrations = join(root, 'migrations');
     mkdirSync(join(migrations, 'old-migration'), { recursive: true });
-    writeFileSync(join(migrations, 'old-migration', 'backup.json'), 'x'.repeat(50));
+    writeFileSync(
+      join(migrations, 'old-migration', 'backup.json'),
+      'x'.repeat(50)
+    );
     const oldTime = new Date(Date.now() - 45 * DAY);
     utimesSync(join(migrations, 'old-migration'), oldTime, oldTime);
     mkdirSync(join(migrations, 'recent-migration'), { recursive: true });

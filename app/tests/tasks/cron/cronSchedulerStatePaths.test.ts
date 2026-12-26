@@ -45,7 +45,6 @@ function makeJob(overrides: Partial<CronJob> = {}): CronJob {
   return {
     id: 'job-1',
     name: '测试作业',
-    skills: [],
     schedule: { kind: 'interval', minutes: 30, display: '每 30 分钟' },
     repeat: { times: null, completed: 0 },
     enabled: true,
@@ -126,6 +125,67 @@ describe('CronScheduler 状态路径', () => {
     ).toBe(true);
   });
 
+  it('重启追赶按 nextRunAt 最早优先，不被晚到期任务插队', async () => {
+    const jobs = [
+      makeJob({ id: 'miss-late', nextRunAt: '2020-01-01T02:00:00.000Z' }),
+      makeJob({ id: 'miss-early', nextRunAt: '2020-01-01T00:00:00.000Z' }),
+      makeJob({ id: 'miss-mid', nextRunAt: '2020-01-01T01:00:00.000Z' }),
+    ];
+    const { store } = makeFakeStore({
+      findRunningJobs: async () => [],
+      listEnabledJobs: async () => jobs,
+      getJob: async (jobId: string) => jobs.find((job) => job.id === jobId),
+    });
+    const executed: string[] = [];
+    const scheduler = new CronScheduler(
+      store,
+      {
+        executeJob: async (job) => {
+          executed.push(job.id);
+          return OK_RESULT;
+        },
+      },
+      { enableLock: false, maxParallelJobs: 1 }
+    );
+
+    await scheduler.start();
+    await scheduler.waitForAllJobs();
+    scheduler.stop();
+
+    expect(executed[0]).toBe('miss-early');
+  });
+
+  it('tick 超容量到期任务记录 deferred 指标并保留待续跑', async () => {
+    const jobs = Array.from({ length: 5 }, (_, index) =>
+      makeJob({ id: `due-${index}`, nextRunAt: PAST })
+    );
+    const { store } = makeFakeStore({
+      findRunningJobs: async () => [],
+      listEnabledJobs: async () => [],
+      getDueJobs: async () => jobs,
+      getJob: async (jobId: string) => jobs.find((job) => job.id === jobId),
+    });
+    let executed = 0;
+    const scheduler = new CronScheduler(
+      store,
+      {
+        executeJob: async () => {
+          executed += 1;
+          return OK_RESULT;
+        },
+      },
+      { enableLock: false, maxParallelJobs: 2, checkIntervalMs: 60_000 }
+    );
+
+    await scheduler.start();
+    await scheduler.tick();
+    await scheduler.waitForAllJobs();
+    scheduler.stop();
+
+    expect(executed).toBe(2);
+    expect(scheduler.getStatus().tickDeferred).toBe(3);
+  });
+
   it('启动追赶受 maxParallelJobs 约束', async () => {
     const jobs = Array.from({ length: 5 }, (_, index) =>
       makeJob({ id: `miss-${index}`, nextRunAt: PAST })
@@ -152,6 +212,7 @@ describe('CronScheduler 状态路径', () => {
     scheduler.stop();
 
     expect(executed.length).toBe(2);
+    expect(scheduler.getStatus().catchUpSkipped).toBe(3);
   });
 
   it('T7：结果落库期间再次触发 ⇒ in-flight 挡住，不重复执行', async () => {
@@ -255,6 +316,57 @@ describe('CronScheduler 状态路径', () => {
     } finally {
       clearTimeoutSpy.mockRestore();
       setTimeoutSpy.mockRestore();
+    }
+  });
+
+  it('new 目标可超出 maxParallelJobs 并行，普通目标仍受上限约束', async () => {
+    const due = new Date().toISOString();
+    const normal = makeJob({ id: 'cap-normal', nextRunAt: due });
+    const new1 = makeJob({
+      id: 'new-1',
+      target: { kind: 'new' },
+      nextRunAt: due,
+    });
+    const new2 = makeJob({
+      id: 'new-2',
+      target: { kind: 'new' },
+      nextRunAt: due,
+    });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const started: string[] = [];
+    const { store } = makeFakeStore({
+      findRunningJobs: async () => [],
+      listEnabledJobs: async () => [],
+      getDueJobs: async () => [normal, new1, new2],
+      getJob: async (jobId: string) =>
+        [normal, new1, new2].find((job) => job.id === jobId),
+    });
+    const scheduler = new CronScheduler(
+      store,
+      {
+        executeJob: async (job) => {
+          started.push(job.id);
+          await gate;
+          return OK_RESULT;
+        },
+      },
+      { enableLock: false, maxParallelJobs: 1 }
+    );
+    await scheduler.start();
+    try {
+      const launched = await scheduler.tick();
+      expect(launched).toBe(3);
+      for (let i = 0; i < 20 && started.length < 3; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+      expect(started.sort()).toEqual(['cap-normal', 'new-1', 'new-2']);
+    } finally {
+      release();
+      await scheduler.waitForAllJobs();
+      scheduler.stop();
     }
   });
 });

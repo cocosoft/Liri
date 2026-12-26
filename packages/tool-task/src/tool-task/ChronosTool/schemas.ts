@@ -4,23 +4,28 @@ import { z } from 'zod';
  * CronCreateTool 输入模式
  */
 export const CronCreateInputSchema = z.strictObject({
-  cron: z
+  name: z.string().min(1).describe('任务名称'),
+  prompt: z.string().min(1).describe('每次触发时交给 AI 执行的指令内容'),
+  expression: z
     .string()
-    .min(1)
-    .describe('标准 5 字段 cron 表达式（如 "*/5 * * * *" 表示每 5 分钟）'),
-  prompt: z.string().min(1).describe('每次触发时入队的提示词内容'),
-  recurring: z
-    .boolean()
     .optional()
-    .describe(
-      'true 表示重复触发直到删除，false 表示触发一次后自动删除，默认为 true'
-    ),
-  durable: z
-    .boolean()
-    .optional()
-    .describe(
-      'true 表示持久化到文件并在重启后保留，false 表示仅内存驻留，默认为 false'
-    ),
+    .describe('cron 表达式（schedule_mode=cron）'),
+  schedule_mode: z
+    .enum(['cron', 'every', 'at', 'daily', 'weekly', 'monthly'])
+    .optional(),
+  every_value: z.number().optional(),
+  every_unit: z.enum(['minutes', 'hours', 'days']).optional(),
+  at_hour: z.string().optional(),
+  at_minute: z.string().optional(),
+  at_date: z.string().optional(),
+  at_second: z.string().optional(),
+  target: z.enum(['this_session', 'new_once', 'new']).optional(),
+  execution_mode: z.enum(['lightweight']).optional(),
+  time: z.string().optional().describe('引导式规则时间 HH:MM'),
+  weekdays: z.array(z.number().int().min(1).max(7)).optional(),
+  day_of_month: z.number().int().min(1).max(31).optional(),
+  description: z.string().optional(),
+  silent: z.boolean().optional(),
 });
 
 /**
@@ -68,6 +73,12 @@ export const CronCreateOutputJsonSchema: Record<string, unknown> = {
     name: { type: 'string', description: '任务名称' },
     humanSchedule: { type: 'string', description: '人类可读的调度表达式' },
     nextRunAt: { type: 'string', description: '下次运行时间（ISO，可缺省）' },
+    updatedAt: {
+      type: 'number',
+      description: '乐观并发 revision（updatedAt）',
+    },
+    target: { type: 'object', description: '执行目标' },
+    schedule: { type: 'object', description: '调度结构' },
   },
   required: ['id', 'name', 'humanSchedule'],
 };
@@ -102,6 +113,8 @@ export const CronListOutputJsonSchema: Record<string, unknown> = {
           nextRunAt: { type: 'string', description: '下次运行时间（ISO）' },
           lastRunAt: { type: 'string', description: '上次运行时间（ISO）' },
           silent: { type: 'boolean', description: '是否静默执行' },
+          target: { type: 'object', description: '执行目标' },
+          updatedAt: { type: 'number', description: '乐观并发 revision' },
         },
         required: [
           'id',
@@ -114,7 +127,10 @@ export const CronListOutputJsonSchema: Record<string, unknown> = {
         ],
       },
     },
-    count: { type: 'number', description: '任务条数' },
+    count: { type: 'number', description: '本页返回条数' },
+    total: { type: 'number', description: '过滤后总条数' },
+    limit: { type: 'number', description: '分页 limit' },
+    offset: { type: 'number', description: '分页 offset' },
   },
   required: ['jobs', 'count'],
 };
@@ -134,6 +150,51 @@ export const CronStopOutputJsonSchema: Record<string, unknown> = {
     },
   },
   required: ['id', 'name', 'state'],
+};
+
+export const CronViewOutputJsonSchema: Record<string, unknown> = {
+  type: 'object',
+  properties: {
+    id: { type: 'string' },
+    name: { type: 'string' },
+    state: { type: 'string' },
+    enabled: { type: 'boolean' },
+    silent: { type: 'boolean' },
+    prompt: { type: 'string' },
+    schedule: { type: 'object' },
+    target: { type: 'object' },
+    nextRunAt: { type: 'string' },
+    lastRunAt: { type: 'string' },
+    lastStatus: { type: 'string' },
+    lastError: { type: 'string' },
+    updatedAt: { type: 'number' },
+  },
+  required: ['id', 'name', 'state', 'schedule'],
+};
+
+export const CronEditOutputJsonSchema: Record<string, unknown> = {
+  type: 'object',
+  properties: {
+    id: { type: 'string' },
+    name: { type: 'string' },
+    state: { type: 'string' },
+    schedule: { type: 'object' },
+    target: { type: 'object' },
+    nextRunAt: { type: 'string' },
+    updatedAt: { type: 'number' },
+  },
+  required: ['id', 'name', 'schedule'],
+};
+
+export const CronRunOutputJsonSchema: Record<string, unknown> = {
+  type: 'object',
+  properties: {
+    id: { type: 'string' },
+    success: { type: 'boolean' },
+    output: { type: 'string' },
+    error: { type: 'string' },
+  },
+  required: ['id', 'success'],
 };
 
 /**

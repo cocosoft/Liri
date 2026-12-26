@@ -94,10 +94,11 @@ describe('BackgroundTaskEvent — §9.3 统一后台任务事件', () => {
     const dir = path.join(tmpDir, 'background-rotate');
     fs.mkdirSync(dir, { recursive: true });
     const current = path.join(dir, 'tasks.jsonl');
-    const oldEvents = [
-      JSON.stringify({ task: 'old-1', phase: 'complete', startedAt: 1 }),
-      JSON.stringify({ task: 'old-2', phase: 'complete', startedAt: 2 }),
-    ].join('\n') + '\n';
+    const oldEvents =
+      [
+        JSON.stringify({ task: 'old-1', phase: 'complete', startedAt: 1 }),
+        JSON.stringify({ task: 'old-2', phase: 'complete', startedAt: 2 }),
+      ].join('\n') + '\n';
     fs.writeFileSync(current, oldEvents);
     const archive = rotateBackgroundTaskLogIfNeeded({
       dir,
@@ -158,7 +159,8 @@ describe('BackgroundTaskEvent — §9.3 统一后台任务事件', () => {
       recordBackgroundTask({ task: 'fresh', phase: 'start', startedAt: 2 });
     } finally {
       process.env.LIRI_DATA_DIR = tmpDir;
-      if (originalMb === undefined) delete process.env.LIRI_BACKGROUND_TASK_LOG_MB;
+      if (originalMb === undefined)
+        delete process.env.LIRI_BACKGROUND_TASK_LOG_MB;
       else process.env.LIRI_BACKGROUND_TASK_LOG_MB = originalMb;
     }
     const archives = fs

@@ -261,8 +261,11 @@ function readStr(value: unknown): string {
 /** 步骤结果归一：仅接受账本封闭联合（未知值 ⇒ undefined，不猜测 —— CS06） */
 function toWorkflowStepOutcome(
   value: unknown,
-): "completed" | "failed" | "cancelled" | undefined {
-  return value === "completed" || value === "failed" || value === "cancelled"
+): "completed" | "failed" | "cancelled" | "skipped" | undefined {
+  return value === "completed" ||
+    value === "failed" ||
+    value === "cancelled" ||
+    value === "skipped"
     ? value
     : undefined;
 }
@@ -531,6 +534,7 @@ function applyRichBlock(ev: LiriEvent, agg: Aggregated): void {
       if (typeof data.durationMs === "number")
         patch.durationMs = data.durationMs;
       if (data.synthesized === true) patch.synthesized = true;
+      if (typeof data.attempts === "number") patch.attempts = data.attempts;
       const stepError = readStr(data.error);
       if (stepError) patch.error = stepError;
       const steps = asStepRecords(prev.steps);

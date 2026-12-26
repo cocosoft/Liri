@@ -40,10 +40,7 @@ import {
   hasProviderVisibleImages,
   stripMultimodalImagesForRetry,
 } from '../toolResultImages';
-import {
-  isImageInputRejection,
-  isImageRejectionError,
-} from './imageRejection';
+import { isImageInputRejection, isImageRejectionError } from './imageRejection';
 
 const logger = getLogger('ai:anthropic');
 
@@ -180,9 +177,12 @@ export class AnthropicProvider extends BaseAIProvider {
             hasProviderVisibleImages(messages) &&
             isImageRejectionError(err)
           ) {
-            logger.warn('AnthropicProvider: provider 拒绝图片输入，offload 工具结果图片后重试一次', {
-              providerId: this.id,
-            });
+            logger.warn(
+              'AnthropicProvider: provider 拒绝图片输入，offload 工具结果图片后重试一次',
+              {
+                providerId: this.id,
+              }
+            );
             lastError = err;
             continue;
           }
@@ -286,11 +286,14 @@ export class AnthropicProvider extends BaseAIProvider {
             hasProviderVisibleImages(messages) &&
             isImageInputRejection(attemptResponse.status, errorBody)
           ) {
-            logger.warn('AnthropicProvider.stream: provider 拒绝图片输入，offload 工具结果图片后重试一次', {
-              providerId: this.id,
-              status: attemptResponse.status,
-              errorBody: errorBody.slice(0, 300),
-            });
+            logger.warn(
+              'AnthropicProvider.stream: provider 拒绝图片输入，offload 工具结果图片后重试一次',
+              {
+                providerId: this.id,
+                status: attemptResponse.status,
+                errorBody: errorBody.slice(0, 300),
+              }
+            );
             continue;
           }
           throw new AppError(

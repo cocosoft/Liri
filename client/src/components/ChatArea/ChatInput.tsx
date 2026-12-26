@@ -277,9 +277,7 @@ function ChatInput({ fluid = false }: { fluid?: boolean }) {
     () => parseSessionReferencesFromText(input),
     [input],
   );
-  const sessionRefKey = parsedSessionRefs
-    .map((ref) => ref.sessionId)
-    .join(",");
+  const sessionRefKey = parsedSessionRefs.map((ref) => ref.sessionId).join(",");
   const [sessionRefInfo, setSessionRefInfo] = useState<
     Record<
       string,
@@ -1424,8 +1422,8 @@ function ChatInput({ fluid = false }: { fluid?: boolean }) {
                 </span>
                 {Array.from(
                   new Map(
-                    parsedSessionRefs.map((ref) => [ref.sessionId, ref])
-                  ).values()
+                    parsedSessionRefs.map((ref) => [ref.sessionId, ref]),
+                  ).values(),
                 ).map((ref) => {
                   const info = sessionRefInfo[ref.sessionId];
                   const canOpen = Boolean(info?.exists && !info.archived);
@@ -1476,7 +1474,10 @@ function ChatInput({ fluid = false }: { fluid?: boolean }) {
                         title={t("chat.sessionReferenceRemoveTitle")}
                         onClick={() => {
                           setInput(
-                            removeSessionReferenceFromText(input, ref.sessionId),
+                            removeSessionReferenceFromText(
+                              input,
+                              ref.sessionId,
+                            ),
                           );
                         }}
                         className="ml-0.5 opacity-70 hover:opacity-100"

@@ -3,12 +3,8 @@
  */
 
 import { Tool } from '@openliri/infra/utils/toolContract/Tool';
-import { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
 import { ToolUtils } from '@openliri/tool-base/utils/ToolUtils';
 import { CronListOutputJsonSchema } from './schemas';
-
-import { getLogger } from '@openliri/infra/monitoring';
-const logger = getLogger('tools:ChronosTool:CronListTool');
 
 export class CronListTool {
   static create(): Tool {
@@ -17,7 +13,27 @@ export class CronListTool {
       description: 'List all active cron/scheduled tasks',
       /** U-03（2026-10-19）：模型可见出参结构（按实际出口写，zod 契约已删） */
       outputJsonSchema: CronListOutputJsonSchema,
-      params: [],
+      params: [
+        {
+          name: 'status',
+          type: 'string',
+          description:
+            'Optional filter: all | enabled | scheduled | paused | running | completed | failed',
+          required: false,
+        },
+        {
+          name: 'limit',
+          type: 'number',
+          description: 'Maximum jobs to return (1-100, default 50)',
+          required: false,
+        },
+        {
+          name: 'offset',
+          type: 'number',
+          description: 'Pagination offset (>=0, default 0)',
+          required: false,
+        },
+      ],
       aliases: ['cron_jobs', 'list_cron', 'scheduled', 'tasks'],
       searchTips: ['cron', 'list', 'jobs', 'scheduled', 'tasks'],
       isEnabled: () => true,
@@ -26,20 +42,67 @@ export class CronListTool {
       isReadOnly: () => true,
       isDestructive: () => false,
       isConcurrencySafe: () => true,
-      validateInput: () => ({ result: true }),
-      checkPermissions: async () => ({ behavior: 'allow' as const }),
-      execute: async (_input, _context) => {
+      validateInput: (input: Record<string, unknown>) => {
+        if (input.status !== undefined && typeof input.status !== 'string') {
+          return { result: false, message: 'status must be a string' };
+        }
+        if (input.limit !== undefined && typeof input.limit !== 'number') {
+          return { result: false, message: 'limit must be a number' };
+        }
+        if (input.offset !== undefined && typeof input.offset !== 'number') {
+          return { result: false, message: 'offset must be a number' };
+        }
+        return { result: true };
+      },
+      execute: async (input, context) => {
         const startTime = Date.now();
+        if (((context as { subagentDepth?: number }).subagentDepth ?? 0) > 0) {
+          return ToolUtils.createFailureResult(
+            'A delegated subagent cannot use scheduled tasks.',
+            {
+              executionTime: ToolUtils.calculateExecutionTime(startTime),
+              toolName: 'cron_list',
+              executionId: ToolUtils.generateExecutionId('cron_list'),
+              timestamp: Date.now(),
+            }
+          );
+        }
         try {
-          const { CronJobStore } =
-            await import('@openliri/tasks/cron/CronJobStore');
+          const { CronService } =
+            await import('@openliri/tasks/cron/CronService');
           const { resolveDbPath } = await import('@openliri/infra/environment');
-          const store = new CronJobStore(resolveDbPath());
-          await store.init();
-          const jobs = await store.loadJobs();
-          await store.close();
+          const { canAccessCronJob } =
+            await import('@openliri/infra/utils/cronOwnership');
+          const service = await CronService.open(resolveDbPath());
+          let jobs;
+          try {
+            jobs = (await service.list()).filter((j) => canAccessCronJob(j));
+          } finally {
+            await service.close();
+          }
 
-          const list = jobs.map((j) => ({
+          const inputRecord = input as Record<string, unknown>;
+          const statusFilter =
+            typeof inputRecord.status === 'string'
+              ? inputRecord.status.trim().toLowerCase()
+              : 'all';
+          const offsetRaw = Number(inputRecord.offset);
+          const offset =
+            Number.isFinite(offsetRaw) && offsetRaw > 0
+              ? Math.floor(offsetRaw)
+              : 0;
+          const limitRaw = Number(inputRecord.limit);
+          const limit =
+            Number.isFinite(limitRaw) && limitRaw > 0
+              ? Math.min(100, Math.floor(limitRaw))
+              : 50;
+          const filtered = jobs.filter((j) => {
+            if (!statusFilter || statusFilter === 'all') return true;
+            if (statusFilter === 'enabled') return j.enabled;
+            return j.state === statusFilter;
+          });
+          const total = filtered.length;
+          const list = filtered.slice(offset, offset + limit).map((j) => ({
             id: j.id,
             name: j.name,
             schedule: j.schedule?.display || j.schedule?.expr || '',
@@ -49,6 +112,8 @@ export class CronListTool {
             nextRunAt: j.nextRunAt || undefined,
             lastRunAt: j.lastRunAt || undefined,
             silent: j.silent || false,
+            target: j.target,
+            updatedAt: j.updatedAt,
           }));
 
           const executionTime = ToolUtils.calculateExecutionTime(startTime);
@@ -71,7 +136,7 @@ export class CronListTool {
                   .join('\n\n');
 
           return ToolUtils.createSuccessResult(
-            { jobs: list, count: list.length },
+            { jobs: list, count: list.length, total, limit, offset },
             {
               executionTime,
               output,

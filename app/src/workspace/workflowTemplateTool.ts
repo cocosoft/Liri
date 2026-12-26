@@ -64,6 +64,7 @@ import {
   WORKFLOW_TEMPLATE_TOOL_GOVERNANCE,
   WORKFLOW_TEMPLATE_TOOL_NAME,
 } from './workflowTemplateToolGovernance';
+import { registerWorkflowTemplateManageTool } from './workflowTemplateManageTool';
 
 export { WORKFLOW_TEMPLATE_TOOL_NAME };
 
@@ -141,6 +142,8 @@ export function defaultWorkflowTemplateToolDeps(): WorkflowTemplateToolDeps {
             ...(context?.abortController
               ? { signal: context.abortController.signal, gracePeriodMs: 0 }
               : {}),
+            // Phase 1 Task 1-3：内层工具继承 ToolUseContext（会话/权限链）
+            ...(context !== undefined ? { stepContext: context } : {}),
           }
         );
         return { result, workflowRun };
@@ -161,6 +164,8 @@ export function createWorkflowTemplateTool(
       'List or run the user-defined workflow templates stored in the workspace. ' +
       'Use action="list" to see the available templates and the tool each step calls, then ' +
       'action="run" with the template id plus its params. ' +
+      'Template steps may carry their own params; values of the form ' +
+      '{"$ref":"steps.<id>.output[.path]"} are resolved from earlier step outputs. ' +
       'Policy: templates may only call non-destructive tools; a template violating this is ' +
       'rejected before any step runs. Templates whose steps lack an explicit tool are not runnable.',
     params: [
@@ -181,7 +186,8 @@ export function createWorkflowTemplateTool(
       {
         name: 'params',
         type: 'object',
-        description: '传给各步骤工具的运行时参数（与步骤参数合并，运行时优先）',
+        description:
+          '传给各步骤工具的运行时参数（与步骤参数合并，运行时优先）；可用 {"$ref":"steps.<id>.output[.path]"} 引用已完成步骤的输出',
         required: false,
       },
     ],
@@ -374,6 +380,9 @@ export function registerWorkflowTemplateTool(): boolean {
     riskPerAction: WORKFLOW_TEMPLATE_TOOL_GOVERNANCE.riskPerAction,
     readOnly: WORKFLOW_TEMPLATE_TOOL_GOVERNANCE.readOnly,
   });
+
+  // Phase 1 Task 1-4：模板管理工具与执行工具同域注册（幂等）
+  registerWorkflowTemplateManageTool();
 
   if (getToolRegistry().getTool(WORKFLOW_TEMPLATE_TOOL_NAME)) {
     logger.info('工作流模板工具已注册，跳过', {

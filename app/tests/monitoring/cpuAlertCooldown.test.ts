@@ -27,9 +27,7 @@ describe('Phase 35：CPU 告警冷却去重', () => {
       internals.checkThresholds(memory, highCpu);
       internals.checkThresholds(memory, highCpu);
       expect(alertSpy).toHaveBeenCalledTimes(1);
-      expect(String(alertSpy.mock.calls[0]?.[0])).toContain(
-        'CPU使用超过阈值'
-      );
+      expect(String(alertSpy.mock.calls[0]?.[0])).toContain('CPU使用超过阈值');
     } finally {
       alertSpy.mockRestore();
     }

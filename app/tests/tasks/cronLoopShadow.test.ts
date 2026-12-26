@@ -47,7 +47,6 @@ function makeJob(): CronJob {
     id: 'job-shadow',
     name: '影子巡检',
     prompt: '巡检',
-    skills: [],
     schedule: { kind: 'interval', display: '每 60 分钟', minutes: 60 },
     repeat: { times: null, completed: 0 },
     enabled: true,

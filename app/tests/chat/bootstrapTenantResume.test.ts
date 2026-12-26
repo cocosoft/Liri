@@ -104,7 +104,11 @@ function makeDeps(loops: Array<{ sessionId: string; summary: string[] }>): {
   deps: ChatBootstrapDeps;
 } {
   const deps = {
-    getSessionGateway: () => ({ getMessages: async () => [] }),
+    getSessionGateway: () => ({
+      getMessages: async () => [],
+      // 2026-12-25：恢复策略读取 metadata 需 getSession；假 gateway 补齐该方法
+      getSession: async () => null,
+    }),
     getTokenBudget: () => ({
       getCurrentBudgetState: () => ({ totalTokensUsed: 0 }),
     }),

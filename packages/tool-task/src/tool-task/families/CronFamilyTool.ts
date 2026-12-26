@@ -10,12 +10,18 @@ import { CronCreateTool } from '../ChronosTool/CronCreateTool';
 import { CronListTool } from '../ChronosTool/CronListTool';
 import { CronStopTool } from '../ChronosTool/CronStopTool';
 import { CronDeleteTool } from '../ChronosTool/CronDeleteTool';
+import { CronViewTool } from '../ChronosTool/CronViewTool';
+import { CronEditTool } from '../ChronosTool/CronEditTool';
+import { CronRunTool } from '../ChronosTool/CronRunTool';
 // 2026-11-20（U-03 补齐）：族工具按 op 并集下发成员出参结构
 import {
   CronCreateOutputJsonSchema,
   CronListOutputJsonSchema,
   CronStopOutputJsonSchema,
   CronDeleteOutputJsonSchema,
+  CronViewOutputJsonSchema,
+  CronEditOutputJsonSchema,
+  CronRunOutputJsonSchema,
 } from '../ChronosTool/schemas';
 import { FamilyTool } from './familyTool';
 
@@ -23,12 +29,14 @@ export function createCronFamilyTool(): FamilyTool {
   return new FamilyTool({
     name: TOOL_NAME_CONSTANTS.cron,
     description:
-      '定时任务统一入口（op 分派）：op="create" 新建 cron/interval/at 任务；' +
-      'op="list" 列出任务；op="stop" 暂停或恢复（需 action=pause|resume）；' +
-      'op="delete" 删除任务。省略 op 时按只读的 list 处理。',
+      '定时任务统一入口（op 分派）：op="create" 新建任务；op="list" 列出任务；' +
+      'op="view" 查看详情；op="edit" 修改任务（可带 expected_updated_at 乐观并发）；' +
+      'op="stop" 暂停或恢复（需 action=pause|resume）；op="delete" 删除任务；' +
+      'op="run" 立即执行（不移动原计划）。省略 op 时按只读的 list 处理。' +
+      " Only create or modify scheduled tasks at the user's explicit request; prior explicit user authorization for the running scheduled task remains valid.",
     discriminator: 'op',
     discriminatorDescription:
-      '操作：create（新建）| list（列出）| stop（暂停/恢复）| delete（删除）',
+      '操作：create（新建）| list（列出）| view（详情）| edit（修改）| stop（暂停/恢复）| delete（删除）| run（立即执行）',
     searchTips: ['cron', 'schedule', 'timer', 'recurring task'],
     defaultKey: 'list',
     params: [
@@ -52,12 +60,19 @@ export function createCronFamilyTool(): FamilyTool {
         required: false,
       },
       {
+        name: 'rrule',
+        type: 'string',
+        description:
+          'op=create/edit + schedule_mode=rrule：RFC 5545 RRULE 子集（FREQ=DAILY|WEEKLY|MONTHLY 等）',
+        required: false,
+      },
+      {
         name: 'schedule_mode',
         type: 'string',
         description:
-          'op=create：调度方式 cron（默认）| every（按间隔）| at（固定时刻）',
+          'op=create/edit：调度方式 cron（默认）| every（按间隔）| at（一次性）| daily | weekly | monthly | rrule',
         required: false,
-        enum: ['cron', 'every', 'at'],
+        enum: ['cron', 'every', 'at', 'daily', 'weekly', 'monthly', 'rrule'],
         default: 'cron',
       },
       {
@@ -87,6 +102,35 @@ export function createCronFamilyTool(): FamilyTool {
         required: false,
       },
       {
+        name: 'at_date',
+        type: 'string',
+        description:
+          'op=create/edit + schedule_mode=at：日期 YYYY-MM-DD（可选，缺省取最近一次）',
+        required: false,
+      },
+      {
+        name: 'at_second',
+        type: 'string',
+        description: 'op=create/edit + schedule_mode=at：秒（0–59，默认 00）',
+        required: false,
+      },
+      {
+        name: 'target',
+        type: 'string',
+        description:
+          'op=create/edit：执行目标 this_session（当前会话）| new_once（首次新建并复用）| new（每次新建）| session（指定会话）',
+        required: false,
+        enum: ['this_session', 'new_once', 'new', 'session'],
+        default: 'this_session',
+      },
+      {
+        name: 'execution_mode',
+        type: 'string',
+        description:
+          'op=create/edit：执行模式 lightweight（显式单次纯模型调用，不与会话/Agent 混用）',
+        required: false,
+      },
+      {
         name: 'description',
         type: 'string',
         description: 'op=create：任务描述（可选）',
@@ -102,7 +146,8 @@ export function createCronFamilyTool(): FamilyTool {
       {
         name: 'id',
         type: 'string',
-        description: 'op=stop/delete：任务 ID（由 create 返回或 list 列出）',
+        description:
+          'op=view/edit/stop/delete/run：任务 ID（由 create 返回或 list 列出）',
         required: false,
       },
       {
@@ -111,6 +156,55 @@ export function createCronFamilyTool(): FamilyTool {
         description: 'op=stop：pause（暂停）| resume（恢复）',
         required: false,
         enum: ['pause', 'resume'],
+      },
+      {
+        name: 'status',
+        type: 'string',
+        description:
+          'op=list：过滤 all | enabled | scheduled | paused | running | completed | failed',
+        required: false,
+      },
+      {
+        name: 'limit',
+        type: 'number',
+        description: 'op=list：每页数量 1-100（默认 50）',
+        required: false,
+      },
+      {
+        name: 'offset',
+        type: 'number',
+        description: 'op=list：分页偏移（默认 0）',
+        required: false,
+      },
+      {
+        name: 'time',
+        type: 'string',
+        description: 'op=create/edit + daily/weekly/monthly：时间 HH:MM',
+        required: false,
+      },
+      {
+        name: 'weekdays',
+        type: 'string',
+        description: 'op=create/edit + weekly：ISO 星期 1-7，逗号分隔',
+        required: false,
+      },
+      {
+        name: 'day_of_month',
+        type: 'number',
+        description: 'op=create/edit + monthly：每月日期 1-31',
+        required: false,
+      },
+      {
+        name: 'target_session_id',
+        type: 'string',
+        description: 'op=create/edit + target=session：目标会话 ID',
+        required: false,
+      },
+      {
+        name: 'expected_updated_at',
+        type: 'number',
+        description: 'op=edit：来自 view 的 updatedAt，用于并发冲突检测',
+        required: false,
       },
     ],
     members: [
@@ -130,6 +224,33 @@ export function createCronFamilyTool(): FamilyTool {
         readOnly: true,
         outputJsonSchema: CronListOutputJsonSchema,
         create: () => CronListTool.create(),
+      },
+      {
+        key: 'view',
+        legacyName: TOOL_NAME_CONSTANTS.cron_view,
+        legacyAliases: ['cron_get', 'view_cron', 'get_cron'],
+        required: ['id'],
+        readOnly: true,
+        outputJsonSchema: CronViewOutputJsonSchema,
+        create: () => CronViewTool.create(),
+      },
+      {
+        key: 'edit',
+        legacyName: TOOL_NAME_CONSTANTS.cron_edit,
+        legacyAliases: ['cron_update', 'update_cron', 'edit_cron'],
+        required: ['id'],
+        readOnly: false,
+        outputJsonSchema: CronEditOutputJsonSchema,
+        create: () => CronEditTool.create(),
+      },
+      {
+        key: 'run',
+        legacyName: TOOL_NAME_CONSTANTS.cron_run,
+        legacyAliases: ['run_cron', 'trigger_cron', 'cron_trigger'],
+        required: ['id'],
+        readOnly: false,
+        outputJsonSchema: CronRunOutputJsonSchema,
+        create: () => CronRunTool.create(),
       },
       {
         key: 'stop',

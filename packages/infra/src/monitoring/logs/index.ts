@@ -11,6 +11,9 @@ export {
   setGlobalConfigProvider,
   setGlobalBufferConfig,
   flush,
+  flushFile,
+  addLogHandler,
+  removeLogHandler,
 } from './Logger.js';
 export type { LoggerConfig } from './Logger.js';
 
@@ -20,11 +23,14 @@ export {
   MODULE_LOG_MEMORY,
   appendLogEntry,
   clearLogMemory,
+  getCurrentLogTenantId,
+  getLogEntryId,
   getLogMemoryCount,
 } from './LogMemory.js';
 
 export { logConfigManager, LogConfigManager } from './config/LogConfig.js';
 export type { LogTarget, LogConfiguration } from './config/LogConfig.js';
+export { LOG_RETENTION_POLICY } from './config/LogRetentionPolicy.js';
 
 export { logRedact, LogRedact } from './redact/LogRedact.js';
 export type { RedactPattern, LogRedactConfig } from './redact/LogRedact.js';

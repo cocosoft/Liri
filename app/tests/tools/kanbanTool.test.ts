@@ -23,30 +23,130 @@ import {
 } from '@openliri/tool-task';
 import { deriveToolRiskClass } from '../../src/tools/toolRiskClass';
 
-/** 内存替身：模拟端口（仅测试用，生产走 SQLite） */
+/** 内存替身：模拟端口（仅测试用，生产走 SQLite）；支持 CAS / 墓碑 / 新任务板字段 */
 function makePort(initial: KanbanCard[] = []): {
   port: KanbanPort;
   cards: Map<string, KanbanCard>;
 } {
-  const cards = new Map(initial.map((c) => [c.id, { ...c }]));
+  const cards = new Map<string, KanbanCard>(
+    initial.map((c) => [
+      c.id,
+      {
+        ...c,
+        blockedBy: c.blockedBy ?? [],
+        writeScopes: c.writeScopes ?? [],
+        revision: c.revision ?? 1,
+      },
+    ])
+  );
   const port: KanbanPort = {
-    listKanbanCards: async () => Array.from(cards.values()),
+    listKanbanCards: async (options) =>
+      Array.from(cards.values()).filter(
+        (c) => options?.includeDeleted === true || c.deletedAt === undefined
+      ),
     saveKanbanCard: async (card) => {
+      const existing = cards.get(card.id);
+      if (existing) {
+        cards.set(card.id, {
+          ...existing,
+          ...(card as Partial<KanbanCard>),
+          assignee:
+            card.assignee === null
+              ? undefined
+              : (card.assignee ?? existing.assignee),
+          revision:
+            card.revision !== undefined &&
+            card.revision > (existing.revision ?? 1)
+              ? card.revision
+              : (existing.revision ?? 1) + 1,
+        } as KanbanCard);
+        return;
+      }
       cards.set(card.id, {
-        ...(cards.get(card.id) ?? ({} as KanbanCard)),
-        ...card,
-      } as KanbanCard);
+        id: card.id,
+        title: card.title,
+        description: card.description ?? '',
+        columnId: card.columnId ?? 'todo',
+        priority: card.priority ?? 'medium',
+        tags: card.tags ?? [],
+        sortOrder: card.sortOrder ?? 0,
+        createdAt: 1,
+        updatedAt: 1,
+        blockedBy: card.blockedBy ?? [],
+        writeScopes: card.writeScopes ?? [],
+        revision: card.revision ?? 1,
+        ...(card.assignee ? { assignee: card.assignee } : {}),
+        ...(card.ownerAgentId ? { ownerAgentId: card.ownerAgentId } : {}),
+        ...(card.ownerName ? { ownerName: card.ownerName } : {}),
+        ...(card.teamId ? { teamId: card.teamId } : {}),
+        ...(card.deletedAt ? { deletedAt: card.deletedAt } : {}),
+      });
     },
     deleteKanbanCard: async (id) => {
-      cards.delete(id);
+      const existing = cards.get(id);
+      if (existing && existing.deletedAt === undefined) {
+        cards.set(id, {
+          ...existing,
+          deletedAt: Date.now(),
+          revision: (existing.revision ?? 1) + 1,
+        });
+      }
     },
     moveKanbanCard: async (id, columnId, sortOrder) => {
       const existing = cards.get(id);
-      if (existing) cards.set(id, { ...existing, columnId, sortOrder });
+      if (existing) {
+        cards.set(id, {
+          ...existing,
+          columnId,
+          sortOrder,
+          revision: (existing.revision ?? 1) + 1,
+        });
+      }
+    },
+    updateKanbanCardIfRevision: async (card, expectedRevision) => {
+      const existing = cards.get(card.id);
+      if (
+        !existing ||
+        existing.deletedAt !== undefined ||
+        (existing.revision ?? 1) !== expectedRevision
+      ) {
+        return false;
+      }
+      cards.set(card.id, {
+        id: card.id,
+        title: card.title,
+        description: card.description ?? '',
+        columnId: card.columnId ?? 'todo',
+        assignee: card.assignee ?? undefined,
+        priority: card.priority ?? 'medium',
+        tags: card.tags ?? [],
+        sortOrder: card.sortOrder ?? existing.sortOrder,
+        createdAt: existing.createdAt,
+        updatedAt: Date.now(),
+        blockedBy: card.blockedBy ?? [],
+        writeScopes: card.writeScopes ?? [],
+        revision: expectedRevision + 1,
+        ...(card.ownerAgentId ? { ownerAgentId: card.ownerAgentId } : {}),
+        ...(card.ownerName ? { ownerName: card.ownerName } : {}),
+        ...(card.teamId ? { teamId: card.teamId } : {}),
+        ...(card.deletedAt ? { deletedAt: card.deletedAt } : {}),
+      });
+      return true;
     },
   };
   return { port, cards };
 }
+
+const ALICE = {
+  agentId: 'agent-a',
+  agentType: 'researcher',
+  sessionId: 's-1',
+} as never;
+const BOB = {
+  agentId: 'agent-b',
+  agentType: 'coder',
+  sessionId: 's-2',
+} as never;
 
 const CARD: KanbanCard = {
   id: 'kb_1',
@@ -156,7 +256,15 @@ describe('kanban：卡片 CRUD 走端口（无内存 Map）', () => {
       {} as never
     );
     expect(deleted.success).toBe(true);
-    expect(cards.size).toBe(0);
+    // Phase 2 Task 2-1：delete 改为墓碑软删除（活动列表不可见，但保留记录）
+    expect(cards.get('kb_1')?.deletedAt).toBeDefined();
+    const active = await tool.execute({ action: 'list' }, {} as never);
+    expect((active.data as { total: number }).total).toBe(0);
+    const withDeleted = await tool.execute(
+      { action: 'list', includeDeleted: true },
+      {} as never
+    );
+    expect((withDeleted.data as { total: number }).total).toBe(1);
 
     const missing = await tool.execute(
       { action: 'delete', cardId: 'kb_1' },
@@ -181,8 +289,195 @@ describe('kanban：卡片 CRUD 走端口（无内存 Map）', () => {
   });
 });
 
+describe('kanban：团队共享任务板语义（Phase 2 Task 2-1）', () => {
+  it('DAG：被阻塞任务不可认领，前置完成后 ready 并可认领', async () => {
+    const tool = new KanbanTool(makePort().port);
+    const createdA = await tool.execute(
+      { action: 'create', title: '前置 A' },
+      {} as never
+    );
+    const aId = (createdA.data as { cardId: string }).cardId;
+    const createdB = await tool.execute(
+      { action: 'create', title: '后续 B', blockedBy: [aId] },
+      {} as never
+    );
+    const bId = (createdB.data as { cardId: string }).cardId;
+
+    const bView = await tool.execute(
+      { action: 'get', cardId: bId },
+      {} as never
+    );
+    expect((bView.data as { card: { ready: boolean } }).card.ready).toBe(false);
+
+    const blocked = await tool.execute({ action: 'claim', cardId: bId }, ALICE);
+    expect(blocked.success).toBe(false);
+    expect(blocked.error).toContain('TEAM_TASK_BLOCKED');
+
+    expect(
+      (await tool.execute({ action: 'claim', cardId: aId }, ALICE)).success
+    ).toBe(true);
+    expect(
+      (await tool.execute({ action: 'complete', cardId: aId }, ALICE)).success
+    ).toBe(true);
+
+    const readyView = await tool.execute(
+      { action: 'get', cardId: bId },
+      {} as never
+    );
+    expect((readyView.data as { card: { ready: boolean } }).card.ready).toBe(
+      true
+    );
+    const claimed = await tool.execute({ action: 'claim', cardId: bId }, ALICE);
+    expect(claimed.success).toBe(true);
+    expect(claimed.data as unknown).toMatchObject({
+      card: { status: 'in_progress', ownerAgentId: 'agent-a' },
+    });
+  });
+
+  it('DAG：悬空依赖与成环引用均拒绝（fail-closed）', async () => {
+    const tool = new KanbanTool(makePort().port);
+    const dangling = await tool.execute(
+      { action: 'create', title: 'X', blockedBy: ['missing'] },
+      {} as never
+    );
+    expect(dangling.success).toBe(false);
+    expect(dangling.error).toContain('TEAM_TASK_DEPENDENCY_INVALID');
+
+    const a = await tool.execute({ action: 'create', title: 'A' }, {} as never);
+    const b = await tool.execute({ action: 'create', title: 'B' }, {} as never);
+    const aId = (a.data as { cardId: string }).cardId;
+    const bId = (b.data as { cardId: string }).cardId;
+
+    expect(
+      (
+        await tool.execute(
+          { action: 'update', cardId: bId, blockedBy: [aId] },
+          {} as never
+        )
+      ).success
+    ).toBe(true);
+    const cyclic = await tool.execute(
+      { action: 'update', cardId: aId, blockedBy: [bId] },
+      {} as never
+    );
+    expect(cyclic.success).toBe(false);
+    expect(cyclic.error).toContain('TEAM_TASK_DEPENDENCY_INVALID');
+  });
+
+  it('CAS：expectedRevision 失配拒绝；并发认领只有一个成功', async () => {
+    const tool = new KanbanTool(makePort().port);
+    const created = await tool.execute(
+      { action: 'create', title: '并发任务' },
+      {} as never
+    );
+    const id = (created.data as { cardId: string }).cardId;
+
+    const stale = await tool.execute(
+      { action: 'update', cardId: id, title: 'x', expectedRevision: 99 },
+      {} as never
+    );
+    expect(stale.success).toBe(false);
+    expect(stale.error).toContain('TEAM_TASK_STALE_REVISION');
+
+    const results = await Promise.all([
+      tool.execute({ action: 'claim', cardId: id, expectedRevision: 1 }, ALICE),
+      tool.execute({ action: 'claim', cardId: id, expectedRevision: 1 }, BOB),
+    ]);
+    expect(results.filter((r) => r.success)).toHaveLength(1);
+    const failed = results.find((r) => !r.success);
+    expect(failed?.error).toContain('TEAM_TASK_');
+  });
+
+  it('认领/完成/释放/重开 + 调用者身份与 owner 校验', async () => {
+    const tool = new KanbanTool(makePort().port);
+    const created = await tool.execute(
+      { action: 'create', title: '生命周期', teamId: 'team-1' },
+      {} as never
+    );
+    const id = (created.data as { cardId: string }).cardId;
+
+    const noIdentity = await tool.execute(
+      { action: 'claim', cardId: id },
+      {} as never
+    );
+    expect(noIdentity.success).toBe(false);
+    expect(noIdentity.error).toContain('TEAM_TASK_IDENTITY_REQUIRED');
+
+    expect(
+      (await tool.execute({ action: 'claim', cardId: id }, ALICE)).success
+    ).toBe(true);
+    // 无身份写团队任务被拒（teamId 存在）
+    const teamUpdateNoIdentity = await tool.execute(
+      { action: 'update', cardId: id, title: 'hack' },
+      {} as never
+    );
+    expect(teamUpdateNoIdentity.success).toBe(false);
+    expect(teamUpdateNoIdentity.error).toContain('TEAM_TASK_IDENTITY_REQUIRED');
+    // 非 owner 不能完成
+    const wrongOwner = await tool.execute(
+      { action: 'complete', cardId: id },
+      BOB
+    );
+    expect(wrongOwner.success).toBe(false);
+    expect(wrongOwner.error).toContain('TEAM_TASK_NOT_OWNER');
+
+    const released = await tool.execute(
+      { action: 'release', cardId: id },
+      ALICE
+    );
+    expect(released.success).toBe(true);
+    expect(released.data as unknown).toMatchObject({
+      card: { status: 'pending' },
+    });
+    expect(
+      (released.data as { card: { ownerAgentId?: string } }).card.ownerAgentId
+    ).toBeUndefined();
+
+    expect(
+      (await tool.execute({ action: 'claim', cardId: id }, ALICE)).success
+    ).toBe(true);
+    const completed = await tool.execute(
+      { action: 'complete', cardId: id },
+      ALICE
+    );
+    expect(completed.success).toBe(true);
+    expect(completed.data as unknown).toMatchObject({
+      card: { status: 'completed' },
+    });
+
+    const reopenByOther = await tool.execute(
+      { action: 'reopen', cardId: id },
+      BOB
+    );
+    expect(reopenByOther.success).toBe(false);
+    const reopened = await tool.execute(
+      { action: 'reopen', cardId: id },
+      ALICE
+    );
+    expect(reopened.success).toBe(true);
+    expect(reopened.data as unknown).toMatchObject({
+      card: { status: 'pending' },
+    });
+  });
+
+  it('writeScopes 仅告警不阻断', async () => {
+    const tool = new KanbanTool(makePort().port);
+    const created = await tool.execute(
+      {
+        action: 'create',
+        title: 'scope',
+        writeScopes: ['src/a.ts', '/abs/path'],
+      },
+      {} as never
+    );
+    const card = (created.data as { card: { writeScopeWarnings: string[] } })
+      .card;
+    expect(card.writeScopeWarnings.join(';')).toContain('工作区相对路径');
+  });
+});
+
 describe('kanban：工具声明', () => {
-  it('本地写（风险 write）；动作面收敛为卡片 CRUD', () => {
+  it('本地写（风险 write）；动作面包含任务板操作', () => {
     const tool = new KanbanTool(makePort().port);
 
     expect(deriveToolRiskClass(tool, {})).toBe('write');
@@ -196,13 +491,26 @@ describe('kanban：工具声明', () => {
       'priority',
       'assignee',
       'tags',
+      'blockedBy',
+      'writeScopes',
+      'teamId',
+      'expectedRevision',
+      'status',
+      'owner',
+      'includeDeleted',
+      'readyOnly',
     ]);
     expect(tool.params[0]?.enum).toEqual([
       'list',
+      'get',
       'create',
       'update',
       'move',
       'delete',
+      'claim',
+      'complete',
+      'release',
+      'reopen',
     ]);
   });
 });

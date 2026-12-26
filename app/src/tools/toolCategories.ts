@@ -284,6 +284,15 @@ const RUNTIME_TOOL_CATEGORIES = {
   // 2026-12-13：`knowledge_*` 7 件已恢复为**内置注册**，类别迁至 `TOOL_CATEGORY_ENTRIES`。
   // P0-2 续（2026-10-08）：用户工作流模板工具（运行期注册，tools 域外）。
   'workflow:run-template': 'assist',
+  // Phase 1 Task 1-4（2026-12-26）：模板管理/校验工具
+  'workflow:manage-template': 'assist',
+  // Phase 2 Task 2-2（2026-12-26）：子代理控制面（运行期注册）
+  wait_agent: 'agent',
+  interrupt_agent: 'agent',
+  followup_task: 'agent',
+  resume_agent: 'agent',
+  close_agent: 'agent',
+  list_agents: 'agent',
 } as const satisfies Record<string, ToolCategory>;
 
 /**

@@ -94,7 +94,7 @@ export const TOOL_EFFECTS: Record<ToolName, ToolEffect> = {
   cron: {
     ...LOCAL,
     discriminator: 'op',
-    byOperation: { list: NONE },
+    byOperation: { list: NONE, view: NONE },
   },
   doc_generate: LOCAL,
   // 2026-12-21：按 target_format 分档 —— md 只读提取（NONE，可复放）；

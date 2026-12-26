@@ -21,15 +21,23 @@ describe('Phase 28 安全审计日志轮转', () => {
     const dir = newDir();
     const current = join(dir, 'security-audit.log');
     writeFileSync(current, 'x'.repeat(200));
-    writeFileSync(join(dir, 'security-audit.log.2026-01-01T00-00-00-000Z'), 'old');
-    writeFileSync(join(dir, 'security-audit.log.2026-01-02T00-00-00-000Z'), 'new');
+    writeFileSync(
+      join(dir, 'security-audit.log.2026-01-01T00-00-00-000Z'),
+      'old'
+    );
+    writeFileSync(
+      join(dir, 'security-audit.log.2026-01-02T00-00-00-000Z'),
+      'new'
+    );
 
     rotateLogIfNeeded(current, { maxFileSize: 100, maxBackupFiles: 2 });
     const backups = readdirSync(dir).filter((name) =>
-      name.startsWith('security-audit.log.'),
+      name.startsWith('security-audit.log.')
     );
     expect(backups).toHaveLength(2);
-    expect(backups).not.toContain('security-audit.log.2026-01-01T00-00-00-000Z');
+    expect(backups).not.toContain(
+      'security-audit.log.2026-01-01T00-00-00-000Z'
+    );
     expect(backups).toContain('security-audit.log.2026-01-02T00-00-00-000Z');
   });
 

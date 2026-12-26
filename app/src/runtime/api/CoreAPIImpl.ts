@@ -70,6 +70,10 @@ import { LlmChatOps } from './llmChatOps';
 // S2（2026-11-19）：流式对话（chatStream + 私有助手）**纯搬迁**至 chatStreamOps.ts → 薄转发
 import { ChatStreamOps } from './chatStreamOps';
 import type { CoreAPI } from './CoreAPI';
+import {
+  setCronChangeListener,
+  type CronChangeNotice,
+} from '@openliri/tasks/cron/changeNotifier';
 import type {
   ChatRequest,
   ChatResponse,
@@ -415,6 +419,38 @@ export class CoreAPIImpl implements CoreAPI {
       configManager.env('DEEPSEEK_MODEL') ??
       configManager.env('AI_MODEL') ??
       '';
+    setCronChangeListener((notice) => this.handleCronChangeNotice(notice));
+  }
+
+  /** Task 3-3：CronService 变更广播 → 关联会话 schedule 通知（不开启轮次） */
+  private async handleCronChangeNotice(
+    notice: CronChangeNotice
+  ): Promise<void> {
+    const actionLabel: Record<CronChangeNotice['action'], string> = {
+      update: '更新',
+      pause: '暂停',
+      resume: '恢复',
+      delete: '删除',
+    };
+    const safeName = notice.name
+      .replace(/[\u0000-\u001f\u007f]/g, ' ')
+      .trim()
+      .slice(0, 80);
+    const message = `[定时任务] 任务已${actionLabel[notice.action]}：${safeName} (${notice.jobId})`;
+    const sessionIds = new Set<string>();
+    if (notice.targetKind === 'session' && notice.targetSessionId) {
+      sessionIds.add(notice.targetSessionId);
+    }
+    if (notice.sessionKey) sessionIds.add(notice.sessionKey);
+    if (sessionIds.size === 0) return;
+    const now = Date.now();
+    let index = 0;
+    for (const sessionId of sessionIds) {
+      await this.appendScheduleNotice(sessionId, {
+        message,
+        inputId: `schedule_notice_${notice.jobId}_${now}_${index++}`,
+      });
+    }
   }
 
   /**
@@ -1051,6 +1087,66 @@ export class CoreAPIImpl implements CoreAPI {
       });
     }
     return { ok: true, workspace };
+  }
+
+  /**
+   * Task 3-3：向相关已加载/已存在会话追加定时任务变更通知。
+   * 只写 durable `context/steering` 事件（source='schedule'），不启动轮次。
+   */
+  async appendScheduleNotice(
+    sessionId: string,
+    input: { message: string; inputId: string }
+  ): Promise<{ ok: boolean; reason?: string }> {
+    const session = await this.getSession(sessionId, {
+      skipMessageCounts: true,
+    });
+    if (!session) return { ok: false, reason: 'not_found' };
+    if (session.status === 'archived') return { ok: false, reason: 'archived' };
+    const chatManager = this.getChatManager();
+    const now = Date.now();
+    try {
+      const appended = await chatManager.appendStreamEvent(sessionId, {
+        type: 'context/steering',
+        schemaVersion: 1,
+        seq: 0,
+        time: now,
+        sessionId,
+        data: {
+          message: input.message,
+          text: input.message,
+          source: 'schedule',
+          inputId: input.inputId,
+          status: 'queued',
+          createdAt: now,
+        },
+      } as LiriEvent);
+      if (
+        appended &&
+        typeof appended === 'object' &&
+        'ok' in appended &&
+        appended.ok === false
+      ) {
+        return { ok: false, reason: 'append_failed' };
+      }
+      const barrier = (
+        chatManager as unknown as {
+          ensureDurabilityBarrier?: (
+            sid: string,
+            boundary: string
+          ) => Promise<void>;
+        }
+      ).ensureDurabilityBarrier;
+      if (typeof barrier === 'function') {
+        await barrier.call(chatManager, sessionId, 'before_next_step');
+      }
+      return { ok: true };
+    } catch (err) {
+      logger.warn('定时任务变更通知写入失败', {
+        sessionId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return { ok: false, reason: 'append_failed' };
+    }
   }
 
   /**

@@ -43,9 +43,9 @@ describe('Phase 35：Embedding 失败熔断', () => {
     const provider = new FlakyEmbeddingProvider();
     manager.registerProvider('flaky', provider);
 
-    await expect(
-      manager.embedOne('a', { provider: 'flaky' })
-    ).rejects.toThrow('ECONNREFUSED');
+    await expect(manager.embedOne('a', { provider: 'flaky' })).rejects.toThrow(
+      'ECONNREFUSED'
+    );
     expect(provider.calls).toBe(1);
     expect(manager.getCircuitStatus('flaky').state).toBe('open');
 

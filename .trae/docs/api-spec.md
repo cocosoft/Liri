@@ -548,17 +548,25 @@ body `{ objective?: string（trim 非空）, tokenBudget?: number（正有限数
 | 方法 | 路径 | 后端状态 | 前端调用方 |
 |------|------|----------|-----------|
 | GET | `/v1/cron` | ✅ | `cronService.list` |
-| GET | `/v1/cron/status` | ✅ | `cronService.getStatus`（`running/lastTickAt/activeJobs/totalJobs/uptimeMs`；P3-1 新增 `tick` = 统一 due 源状态 `{ lastRunAt?, listeners: [{ name, lastRunAt?, lastDurationMs?, lastError? }] }`） |
+| GET | `/v1/cron/status` | ✅ | `cronService.getStatus`（`running/lastTickAt/activeJobs/totalJobs/pausedJobs/completedJobs/failedJobs/queuedJobs/deliveryQueue?/nextWakeAt?/uptimeMs`；`tick` = 统一 due 源状态 `{ lastRunAt?, listeners: [{ name, lastRunAt?, lastDurationMs?, lastError? }] }`；调度器未启动时回退静态统计，`running=false`） |
 | POST | `/v1/cron` | ✅ | `cronService.create` |
-| GET | `/v1/cron/{id}` | ✅ | `cronService` (get) |
+| GET | `/v1/cron/{id}` | ✅ | `cronService` (get)：返回 CronTask 全字段 + `targetSession?`（会话目标存在/归档状态）+ `historySummary`（最近 5 条运行与 total） |
 | PUT | `/v1/cron/{id}` | ✅ | `cronService.update` |
 | DELETE | `/v1/cron/{id}` | ✅ | `cronService.delete` |
-| POST | `/v1/cron/{id}/run` | ✅ | `cronService.runNow` |
+| POST | `/v1/cron/{id}/pause` | ✅ | 暂停任务（归属校验，返回更新后任务） |
+| POST | `/v1/cron/{id}/resume` | ✅ | 恢复任务并重算未来时点（归属校验） |
+| POST | `/v1/cron/{id}/run` | ✅ | `cronService.runNow`（手动执行不移动原计划；受 60s 最小间隔约束；调度器未启动 ⇒ 503 `cron/unavailable`） |
+| GET | `/v1/cron/runs` | ✅ | `cronService.getRuns`（`jobId?&limit?&offset?&status?` → `{entries,total}` 真实运行日志） |
+| GET | `/v1/cron/{id}/history` | ✅ | 单任务运行历史（归属校验后按 `limit/offset/status` 分页，返回 `{entries,total,offset,limit,hasMore}`）；不存在/越权 ⇒ 404 |
+| GET | `/v1/cron/limits` | ✅ | 投递限制 `{minDeliveryIntervalMs,newTargetMinDeliveryIntervalMs,manualRunCooldownMs}`（调度器运行时返回 `deliveryLimits()`，冷启动回退默认 60s） |
+| POST | `/v1/cron/preview` | ✅ | 调度预览（不落库）：按应用时区校验并返回 `{schedule,nextRunAt}`；非法 ⇒ 400 `cron/input-invalid` |
+| DELETE | `/v1/cron/ended` | ✅ | 批量清理当前归属下 `completed` 任务，返回 `{deleted}` |
 
 **`CronTask` 响应字段**:
-`id`, `name`, `expression`, `description`, `enabled`, `scheduleMode` (cron/every/at), `scheduleDisplay` (人类可读), `silent` (boolean), `agentId` (P2-1：按 Agent 角色执行，缺省 = 纯模型), `lastRun` (ms), `nextRun` (ms), `lastDurationMs`, `lastStatus` (ok/error/skipped), `lastError`, `consecutiveErrors`, `status` (idle/running/error).
+`id`, `name`, `expression`（rrule 任务回退为 RRULE 文本）, `description`, `prompt`, `enabled`, `scheduleMode` (`cron`/`every`/`at`/`daily`/`weekly`/`monthly`/`rrule`), `scheduleDisplay` (人类可读), `schedule`（原始 schedule 对象：`kind/expr?/rrule?/until?/minutes?/tz?/runAt?/display?`）, `target`（`{kind:'session',sessionId}` | `{kind:'new_once'|'new',workspaceId?,workspacePath?}`）, `silent` (boolean), `agentId` (按 Agent 角色执行，缺省 = 纯模型), `lastRun` (ms), `nextRun` (ms), `lastDurationMs`, `lastStatus`, `lastError`, `consecutiveErrors`, `updatedAt`（乐观并发 revision）, `pausedReason`, `status` (idle/running/error).
 
-**创建/更新** 接受额外字段: `scheduleMode`, `silent` (boolean), `agentId` (string；更新时传空串 ⇒ 回退纯模型).
+**创建/更新** 共用字段：`name`, `prompt`/`description`, `scheduleMode`, `expression`（cron/RRULE 文本）, `rrule`（`scheduleMode='rrule'`：RFC 5545 子集 `FREQ=DAILY|WEEKLY|MONTHLY`、`INTERVAL`、`COUNT`/`UNTIL` 互斥、`WKST`、`BYDAY`/`BYMONTHDAY`/`BYMONTH`/`BYHOUR`/`BYMINUTE`）, `everyValue`/`everyUnit`, `atHour`/`atMinute`/`atDate`/`atSecond`, `time`（引导式 HH:MM）, `weekdays`, `dayOfMonth`, `target`（`session`/`new_once`/`new`；缺省 `new_once`）, `silent`, `deliver`（当前仅 `local`/`origin`）, `agentId`（更新时传空串 ⇒ 回退纯模型）, `enabled`；更新可带 `expectedUpdatedAt`（来自响应 `updatedAt`，版本不匹配 ⇒ 409 `cron/conflict`）。**时区统一跟随应用设置 `config.timezone`（缺省 `DEFAULT_TIMEZONE`）；任务级 `timezone`/`tz` 入参已移除（传入会被忽略），旧任务在更新时自动迁移。**
+**错误语义**：`cron/input-invalid` ⇒ 400，`cron/not-found` ⇒ 404，`cron/conflict` ⇒ 409，`cron/execution-pending` ⇒ 409（立即执行在飞/并发上限/冷却中），`cron/target-archived` ⇒ 409（目标会话归档），`cron/unavailable` ⇒ 503。会话目标投递到目标会话输入队列（`source=schedule`）；同会话并发到期任务合并为 `[SCHEDULED TASKS]` 批次消息，`new` 目标可并行。
 
 ### §3.14 渠道 (Channels)
 
@@ -1021,12 +1029,18 @@ data: {"type":"done","result":{...}}
 
 | 方法 | 路径 | 后端状态 | 前端调用方 |
 |------|------|----------|-----------|
-| GET | `/v1/workflows/templates` | ✅ | `workspaceService.getWorkflowTemplates`（**无组件引用**，属预留接口 P3-1） |
-| GET | `/v1/workflows/templates/:id` | ✅ 未命中 → 404 | `workspaceService.getWorkflowTemplate`（同上，预留） |
-| POST | `/v1/workflows/templates` | ✅ 201；缺 `name`/`steps` → 400；服务端生成 `user_*` id | `workspaceService.createWorkflowTemplate`（同上，预留） |
-| PUT | `/v1/workflows/templates/:id` | ✅ 200；`builtin:*` → 403；未命中 → 404 | `workspaceService.updateWorkflowTemplate`（同上，预留） |
-| DELETE | `/v1/workflows/templates/:id` | ✅ 200 `{success:true}`；`builtin:*` → 403；未命中 → 404 | `workspaceService.deleteWorkflowTemplate`（同上，预留） |
-| POST | `/v1/workflows/templates/:id/run` | ✅ **2026-10-08 新增（P0-2(a)）**；body `{params?}`；200 `{success:true,completedSteps,value?}` / 404 / 400（`builtin:*` = **存在但不可执行**（人工方法论清单、未声明 `tool`）；或 `not-executable` / `failed`，后者含 `stopReason`） | **后端已实现；前端暂无调用方**（模板 UI 未做，P3-1） |
+| GET | `/v1/workflows/templates` | ✅ 返回含 `usageCount` / `lastRunAt` / `policy` / `maxConcurrency`（Phase 3 Task 3-2 起 `lastRunAt` 随运行落库） | `workspaceService.getWorkflowTemplates`（`views/WorkflowPage.tsx` 使用） |
+| GET | `/v1/workflows/templates/:id` | ✅ 未命中 → 404 | `workspaceService.getWorkflowTemplate` |
+| POST | `/v1/workflows/templates` | ✅ 201；缺 `name`/`steps` → 400；`steps`/`policy`/`maxConcurrency` 结构校验（Task 0-2/1-1/1-2）；服务端生成 `user_*` id；写审计（Task 3-2） | `workspaceService.createWorkflowTemplate`（`WorkflowPage.tsx`） |
+| PUT | `/v1/workflows/templates/:id` | ✅ 200；`builtin:*` → 403；未命中 → 404；支持 `expectedUpdatedAt` 乐观并发（失配 409 `workflow_template_conflict`）；写审计 | `workspaceService.updateWorkflowTemplate`（`WorkflowPage.tsx`） |
+| DELETE | `/v1/workflows/templates/:id` | ✅ 200 `{success:true}`；`builtin:*` → 403；未命中 → 404；写审计 | `workspaceService.deleteWorkflowTemplate`（`WorkflowPage.tsx`） |
+| POST | `/v1/workflows/templates/validate` | ✅ 200 `{valid,errors[]}`（不落库；复用同一 `steps`/控件校验器，Phase 1 Task 1-4） | `workspaceService.validateWorkflowTemplate`（`WorkflowPage.tsx`） |
+| POST | `/v1/workflows/templates/:id/run` | ✅ **2026-10-08 新增（P0-2(a)）**；body `{params?, sessionId?}`（`sessionId` 可选：传入时复现 4 类 run 事件实时落该会话，新 run 进入 `/v1/workflows/runs`）；200 `{success:true,completedSteps,value?}` / 404 / 400（`builtin:*` = **存在但不可执行**（人工方法论清单、未声明 `tool`）；或 `not-executable` / `failed`，后者含 `stopReason`）；每次执行计一次 `usageCount` 并更新 `lastRunAt`（Phase 0 Task 0-2 / Phase 3 Task 3-2） | `workspaceService.runWorkflowTemplate`（`WorkflowPage.tsx` / 历史列表「重跑」，传当前会话 id） |
+| GET | `/v1/workflows/runs` | ✅ 200 `{runs,total,limit,offset}`；query `workflow` / `status` / `limit`（1..100 默认 20）/ `offset`；数据从既有会话事件 `assistant/workflow_run_start|workflow_run_end|workflow_step_start|workflow_step_end` 派生（Phase 1 Task 1-4）；每条 run 含 `steps[]`（stepId/tool/outcome/durationMs/attempts/synthesized/error，缺 `step_start` 的 `step_end` 不建摘要）与可选 `rootCauseCandidates[]`（Phase 3 Task 3-1） | `workspaceService.getWorkflowRuns`（`WorkflowPage.tsx` 最近运行列表 / 工作流与状态筛选 / 分页 / 详情含步骤明细与根因候选 / 重跑） |
+
+**恢复边界（Phase 3 Task 3-1）**：seam **不做**进程级自动恢复/断点续跑（步骤是带副作用的进程内工具调用，且步骤输出不落会话事件）；`/run` 与「重跑」均创建**新的 `runId`**，不改写旧运行记录。失败后唯一支持的动作是「整模板重跑」，不静默跳过已完成步骤（详见 `.trae/specs/workflow-engine-seam.md` §4.5）。
+
+**可观测性（Phase 3 Task 3-2）**：seam 记录 span `workflow.run` / `workflow.step` 与指标 `workflow.runs_total` / `workflow.run_duration_ms` / `workflow.steps_total` / `workflow.step_duration_ms`；模板 create/update/delete 写 JSONL 审计（`<dataDir>/audit/workflow-templates.jsonl`）与结构化日志。
 
 **说明**：2026-10-08 前用户模板仅存于模块私有内存 Map，**进程重启即丢**；本批改为经 `WorkflowTemplateStore` 落盘（语义/状态码不变）。
 
@@ -1213,7 +1227,7 @@ data: {"type":"done","result":{...}}
 - **模型配置**: `/v1/models/app-config` CRUD（4 个端点）
 - **知识库**: `/v1/knowledge/save-from-chat`, `upload`, `compile`, `raw-files`, `lineage`, `docs`, `export-to-notebook`, `import-from-file`, `batch-delete`, `batch-tag`
 - **Buddy**: 全部 4 个端点
-- **Cron**: 全部 6 个端点
+- **Cron**: `/v1/cron/runs` 等 14 个端点（CronPage/CronExecutionHistory 已接入部分端点）
 - **配置**: `DELETE /v1/config/{key}`
 - **设置**: `GET/PUT /v1/settings/data-directory`
 - **费用**: `/api/cost/summary`, `/api/cost/records`, `/api/cost/range`

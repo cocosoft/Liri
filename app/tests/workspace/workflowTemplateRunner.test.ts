@@ -145,6 +145,35 @@ describe('runWorkflowTemplate：四态归一', () => {
     }
   });
 
+  it('HTTP 运行带 sessionId ⇒ 透传给 seam execute 作为会话上下文', async () => {
+    const seen: Array<{
+      name: string;
+      params: Record<string, unknown>;
+      options?: { sessionId?: string };
+    }> = [];
+    const outcome = await runWorkflowTemplate(
+      't1',
+      { topic: 'x' },
+      {
+        getTemplate: async () => template('t1', [step('a', 'read:only')]),
+        execute: async (name, params, options) => {
+          seen.push({ name, params, options });
+          return { stopReason: 'completed', completedSteps: ['a'] };
+        },
+      },
+      's-9'
+    );
+
+    expect(outcome.kind).toBe('completed');
+    expect(seen).toEqual([
+      {
+        name: templateWorkflowName('t1'),
+        params: { topic: 'x' },
+        options: { sessionId: 's-9' },
+      },
+    ]);
+  });
+
   it('seam 未给 error 文案 ⇒ 回退为派生名提示（不产出空 error）', async () => {
     const outcome = await runWorkflowTemplate(
       't1',

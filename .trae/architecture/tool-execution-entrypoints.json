@@ -87,6 +87,13 @@
       "note": "G6：本函数仅在授权后调用固定 video_generate（:517-521）。"
     },
     {
+      "file": "src/infrastructure/http/handlers/kanban-handlers.ts",
+      "status": "needs-review",
+      "authorizedBy": null,
+      "occurrences": 6,
+      "note": "P0 台账（2026-12-26，WF-BMK-6）：原 /v1/kanban 直写 taskOps；本轮改为委托 kanban 工具（新增 DAG/CAS/身份校验），供本地任务板 UI 与 HTTP API 使用。HTTP 入口未接 ToolExecutionService permissionGate（与既有本地看板端点同权限面，非模型工具面）；是否需显式授权待治理复核。"
+    },
+    {
       "file": "../packages/agent/src/agent/agent.ts",
       "status": "unreachable",
       "authorizedBy": null,

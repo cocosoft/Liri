@@ -23,6 +23,12 @@ import type {
   WorkflowTemplateDto,
   WorkflowTemplateStorePort,
 } from '@openliri/service/runtime/api/workspaceOpsPorts';
+import {
+  validateWorkflowTemplateControls,
+  validateWorkflowTemplateSteps,
+} from '@openliri/service/runtime/api/workflowTemplateValidation';
+import { recordWorkflowTemplateAudit } from '@openliri/service/runtime/api/workflowTemplateAudit';
+import { getRequestPrincipal } from '@openliri/kernel/identity/requestScope.js';
 // 台账 S24 ①（2026-10-08）：用户模板改经**持久化 store** 读写（此前为模块私有内存 Map ⇒ 进程重启即丢）；
 // 规格：`.trae/specs/workflow-template-persistence.md`（D1–D4）。
 // ⚠️ 依 D-113 端口模式：`workspace` 域 store 必须经 **service 侧端口** 取用 ——
@@ -360,6 +366,37 @@ export async function handleCreateWorkflowTemplate(
       return;
     }
 
+    const stepsValidation = validateWorkflowTemplateSteps(data.steps);
+    if (!stepsValidation.ok) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          error: {
+            message: `Invalid template steps: ${stepsValidation.errors.join('; ')}`,
+            details: stepsValidation.errors,
+          },
+        })
+      );
+      return;
+    }
+
+    const controlsValidation = validateWorkflowTemplateControls({
+      policy: data.policy,
+      maxConcurrency: data.maxConcurrency,
+    });
+    if (!controlsValidation.ok) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          error: {
+            message: `Invalid template controls: ${controlsValidation.errors.join('; ')}`,
+            details: controlsValidation.errors,
+          },
+        })
+      );
+      return;
+    }
+
     const template: WorkflowTemplateDto = {
       id: `user_${Date.now()}_${randomIdSuffix(6)}`,
       name: data.name,
@@ -372,6 +409,10 @@ export async function handleCreateWorkflowTemplate(
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       tags: data.tags,
+      ...(data.policy !== undefined ? { policy: data.policy } : {}),
+      ...(data.maxConcurrency !== undefined
+        ? { maxConcurrency: data.maxConcurrency }
+        : {}),
     };
 
     const store = await templateStore();
@@ -379,6 +420,12 @@ export async function handleCreateWorkflowTemplate(
     logger.info('工作流模板已创建', {
       templateId: template.id,
       name: template.name,
+    });
+    recordWorkflowTemplateAudit({
+      action: 'create',
+      templateId: template.id,
+      actor: getRequestPrincipal().userId,
+      after: template,
     });
 
     res.writeHead(201, { 'Content-Type': 'application/json' });
@@ -429,19 +476,104 @@ export async function handleUpdateWorkflowTemplate(
     const body = await ctx.readRequestBody(req);
     const data = JSON.parse(body || '{}');
 
+    if (data.steps !== undefined) {
+      const stepsValidation = validateWorkflowTemplateSteps(data.steps);
+      if (!stepsValidation.ok) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            error: {
+              message: `Invalid template steps: ${stepsValidation.errors.join('; ')}`,
+              details: stepsValidation.errors,
+            },
+          })
+        );
+        return;
+      }
+    }
+
+    const controlsValidation = validateWorkflowTemplateControls({
+      ...(data.policy !== undefined ? { policy: data.policy } : {}),
+      ...(data.maxConcurrency !== undefined
+        ? { maxConcurrency: data.maxConcurrency }
+        : {}),
+    });
+    if (!controlsValidation.ok) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          error: {
+            message: `Invalid template controls: ${controlsValidation.errors.join('; ')}`,
+            details: controlsValidation.errors,
+          },
+        })
+      );
+      return;
+    }
+
+    // 乐观并发：客户端可选传 `expectedUpdatedAt`；未传时以本次读取到的快照值做 CAS
+    if (
+      data.expectedUpdatedAt !== undefined &&
+      (typeof data.expectedUpdatedAt !== 'string' ||
+        data.expectedUpdatedAt !== existing.updatedAt)
+    ) {
+      res.writeHead(409, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          error: {
+            message: 'Template has been modified by another request',
+            code: 'workflow_template_conflict',
+          },
+        })
+      );
+      return;
+    }
+    const expectedUpdatedAt =
+      typeof data.expectedUpdatedAt === 'string'
+        ? data.expectedUpdatedAt
+        : existing.updatedAt;
+
+    const nowIso = new Date().toISOString();
     const updated: WorkflowTemplateDto = {
       ...existing,
       name: data.name || existing.name,
       description: data.description || existing.description,
       category: data.category || existing.category,
-      steps: data.steps || existing.steps,
+      steps: data.steps !== undefined ? data.steps : existing.steps,
       isPublic: data.isPublic !== undefined ? data.isPublic : existing.isPublic,
       tags: data.tags || existing.tags,
-      updatedAt: new Date().toISOString(),
+      ...(data.policy !== undefined ? { policy: data.policy } : {}),
+      ...(data.maxConcurrency !== undefined
+        ? { maxConcurrency: data.maxConcurrency }
+        : {}),
+      // 保证 CAS 值前进（同毫秒连续更新也能区分版本）
+      updatedAt:
+        nowIso === existing.updatedAt
+          ? new Date(Date.now() + 1).toISOString()
+          : nowIso,
     };
 
-    await store.upsert(updated);
+    const applied = await store.updateIfUnchanged(updated, expectedUpdatedAt);
+    if (!applied) {
+      res.writeHead(409, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          error: {
+            message: 'Template has been modified by another request',
+            code: 'workflow_template_conflict',
+          },
+        })
+      );
+      return;
+    }
 
+    recordWorkflowTemplateAudit({
+      action: 'update',
+      templateId: updated.id,
+      actor: getRequestPrincipal().userId,
+      before: existing,
+      after: updated,
+    });
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(updated));
   } catch (err) {
@@ -479,12 +611,19 @@ export async function handleDeleteWorkflowTemplate(
     }
 
     const store = await templateStore();
+    const before = await store.get(templateId);
     // D4：由 store 的 `remove` 返回值判定 404（替代原 `has()` + `delete()` 两次访问）
     if (!(await store.remove(templateId))) {
       res.writeHead(404, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: { message: 'Template not found' } }));
       return;
     }
+    recordWorkflowTemplateAudit({
+      action: 'delete',
+      templateId,
+      actor: getRequestPrincipal().userId,
+      ...(before ? { before } : {}),
+    });
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ success: true }));
@@ -504,11 +643,49 @@ export async function handleDeleteWorkflowTemplate(
 }
 
 /**
+ * 校验模板载荷（不落库；Phase 1 Task 1-4）
+ * POST /v1/workflows/templates/validate
+ */
+export async function handleValidateWorkflowTemplate(
+  ctx: HandlerCtx,
+  req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  try {
+    const body = await ctx.readRequestBody(req);
+    const data = JSON.parse(body || '{}');
+    const stepsValidation = validateWorkflowTemplateSteps(data.steps);
+    const controlsValidation = validateWorkflowTemplateControls({
+      ...(data.policy !== undefined ? { policy: data.policy } : {}),
+      ...(data.maxConcurrency !== undefined
+        ? { maxConcurrency: data.maxConcurrency }
+        : {}),
+    });
+    const errors = [...stepsValidation.errors, ...controlsValidation.errors];
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ valid: errors.length === 0, errors }));
+  } catch (err) {
+    await handleError(err, {
+      module: 'infra:http',
+      action: 'validate_workflow_template',
+    });
+    if (!res.headersSent) {
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Failed to validate workflow template',
+      });
+    }
+  }
+}
+
+/**
  * 执行模板
  * POST /v1/workflows/templates/:id/run
  *
- * **P0-2(a)（2026-10-08）**：本端点是模板执行的**唯一触发入口** —— 刻意**不**扩
- * `office:workflow` 的参数 `enum`（其由 doc 域静态生成且语义专属文档编排）⇒ **模型不可触发**。
+ * **P0-2(a)（2026-10-08）**：本端点与模型可见工具 `workflow:run-template` 均可触发模板执行
+ * （2026-12-26 订正旧注释：工具已上线，二者同经 seam Provider 收口）；刻意**不**扩
+ * `office:workflow` 的参数 `enum`（其由 doc 域静态生成且语义专属文档编排）。
  *
  * 权限策略（S24 ③）在 seam 侧 Provider 的**执行预检**里（仅非破坏性工具；唯一收口）。
  * 状态码：`not-found` → 404；`not-executable` → 400；`failed` → 400（body 带 `stopReason`）；
@@ -523,10 +700,17 @@ export async function handleRunWorkflowTemplate(
   try {
     const body = await ctx.readRequestBody(req);
     let params: Record<string, unknown> = {};
+    let sessionId: string | undefined;
     if (body && body.trim()) {
-      const data = JSON.parse(body) as { params?: Record<string, unknown> };
+      const data = JSON.parse(body) as {
+        params?: Record<string, unknown>;
+        sessionId?: unknown;
+      };
       if (data.params && typeof data.params === 'object') {
         params = data.params;
+      }
+      if (typeof data.sessionId === 'string' && data.sessionId.trim() !== '') {
+        sessionId = data.sessionId.trim();
       }
     }
 
@@ -550,7 +734,7 @@ export async function handleRunWorkflowTemplate(
 
     const outcome = await (
       await getCoreAPI().getWorkspaceOpsPort()
-    ).runWorkflowTemplate(templateId, params);
+    ).runWorkflowTemplate(templateId, params, sessionId);
 
     switch (outcome.kind) {
       case 'not-found':

@@ -80,7 +80,10 @@ describe('媒体实现统一：video 的 trim / convert 收口在 VideoProcessor
 });
 
 describe('媒体实现统一：前端 mediaService 只是后端工具包装', () => {
-  const mediaServicePath = resolve(REPO_DIR, 'client/src/services/mediaService.ts');
+  const mediaServicePath = resolve(
+    REPO_DIR,
+    'client/src/services/mediaService.ts'
+  );
   // 2026-12-26（Phase 31）：该文件已在“清理孤儿前端”提交中删除；若未来重新
   // 引入，下面的守卫仍生效，防止前端本地媒体实现回潮。
   const source = existsSync(mediaServicePath)

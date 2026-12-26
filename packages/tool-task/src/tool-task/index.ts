@@ -26,7 +26,11 @@ export { CronCreateTool } from './ChronosTool/CronCreateTool';
 export { CronDeleteTool } from './ChronosTool/CronDeleteTool';
 export { CronListTool } from './ChronosTool/CronListTool';
 export { CronStopTool } from './ChronosTool/CronStopTool';
+export { CronViewTool } from './ChronosTool/CronViewTool';
+export { CronEditTool } from './ChronosTool/CronEditTool';
+export { CronRunTool } from './ChronosTool/CronRunTool';
 export * from './KanbanTool/KanbanTool';
+export * from './KanbanTool/kanbanBoard';
 export { SleepTool } from './SleepTool/SleepTool';
 export {
   createSleepForTool,

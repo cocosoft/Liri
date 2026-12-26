@@ -532,12 +532,22 @@ function LogViewerPage() {
         setRunLogsOffset(offset);
       } catch (err) {
         if (seq !== runLogsSeqRef.current) return;
-        setRunLogsError(err instanceof Error ? err.message : String(err));
+        const status =
+          typeof err === "object" && err !== null && "status" in err
+            ? (err as { status?: number }).status
+            : undefined;
+        setRunLogsError(
+          status === 404
+            ? t("logs.runLogsUnsupported")
+            : err instanceof Error
+              ? err.message
+              : String(err),
+        );
       } finally {
         if (seq === runLogsSeqRef.current) setRunLogsLoading(false);
       }
     },
-    [runLogDate, runLogSessionId],
+    [runLogDate, runLogSessionId, t],
   );
 
   useEffect(() => {
@@ -1442,7 +1452,7 @@ function LogViewerPage() {
               >
                 {t("common.loading")}
               </div>
-            ) : runLogs.length === 0 ? (
+            ) : runLogsError ? null : runLogs.length === 0 ? (
               <div
                 className={`text-center py-12 ${isDark ? "text-gray-400" : "text-gray-500"}`}
               >

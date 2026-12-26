@@ -134,6 +134,37 @@ describe("LogViewerPage", () => {
     expect(screen.getByText("sess-1")).toBeInTheDocument();
   });
 
+  it("前端日志 Tab 正常渲染且不触发无限更新", async () => {
+    render(
+      <MemoryRouter initialEntries={["/logs?tab=frontend"]}>
+        <LogViewerPage />
+      </MemoryRouter>,
+    );
+    await waitFor(() =>
+      expect(screen.getByPlaceholderText(/搜索/)).toBeInTheDocument(),
+    );
+    expect(screen.queryByText("页面发生错误")).not.toBeInTheDocument();
+  });
+
+  it("运行日志接口 404 时提示后端不支持而非误报空日志", async () => {
+    const { monitorService } = await import("../services/monitorService");
+    vi.mocked(monitorService.getRunLogs).mockRejectedValueOnce({
+      status: 404,
+      message: "Not found",
+    });
+    render(
+      <MemoryRouter initialEntries={["/logs?tab=runlogs"]}>
+        <LogViewerPage />
+      </MemoryRouter>,
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByText(/当前后端不支持运行日志查询/),
+      ).toBeInTheDocument(),
+    );
+    expect(screen.queryByText("该日期没有运行日志")).not.toBeInTheDocument();
+  });
+
   it("诊断接口返回旧/异常结构时不崩溃并提示不可用", async () => {
     const { monitorService } = await import("../services/monitorService");
     vi.mocked(monitorService.getLogDiagnostics).mockResolvedValueOnce({

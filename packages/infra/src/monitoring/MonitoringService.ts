@@ -120,7 +120,10 @@ export class MonitoringService {
    * 每次采集（5s）都超阈值会连续刷屏 warn（实测 05:58 每 5s 一条）。
    * 冷却窗口内同告警只报一次，保留真实告警能力同时去噪。 */
   private lastMemoryAlertAt = 0;
+  /** 2026-12-26（Phase 35）：CPU 告警 60s 冷却（与内存告警同口径，避免启动尖峰连续刷屏） */
+  private lastCpuAlertAt = 0;
   private readonly MEMORY_ALERT_COOLDOWN_MS = 60_000;
+  private readonly CPU_ALERT_COOLDOWN_MS = 60_000;
 
   constructor(config: Partial<MonitoringConfig> = {}) {
     this.config = {
@@ -485,8 +488,12 @@ export class MonitoringService {
       const cpuPercent =
         (cpuUsage.user + cpuUsage.system) / (Date.now() - this.startTime) / 10;
       if (cpuPercent > this.config.alertThresholds.cpuUsage) {
-        const alert = `CPU使用超过阈值: ${cpuPercent.toFixed(2)}%`;
-        this.addAlert(alert);
+        const now = Date.now();
+        if (now - this.lastCpuAlertAt >= this.CPU_ALERT_COOLDOWN_MS) {
+          this.lastCpuAlertAt = now;
+          const alert = `CPU使用超过阈值: ${cpuPercent.toFixed(2)}%`;
+          this.addAlert(alert);
+        }
       }
     }
   }

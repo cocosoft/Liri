@@ -201,7 +201,9 @@ describe('PTC wrapper 协议', () => {
     });
     expect(falsyRuntime.status).toBe('completed');
     expect(falsyRuntime.ptcOutput).toBe('INVALID_ARGS');
-  });
+    // 2026-12-26（Phase 31）：本用例起 4 个 Python 子进程（~5s）；默认 5s 超时
+    // 在满载回归下必抖动，放宽至 20s（断言不变）。
+  }, 20_000);
 
   it('排除工具经 __liriRuntime.callTool 也返回 TOOL_NOT_CALLABLE_IN_PTC', async () => {
     const res = await runWrapper({

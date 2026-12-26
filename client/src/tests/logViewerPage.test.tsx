@@ -134,6 +134,26 @@ describe("LogViewerPage", () => {
     expect(screen.getByText("sess-1")).toBeInTheDocument();
   });
 
+  it("诊断接口返回旧/异常结构时不崩溃并提示不可用", async () => {
+    const { monitorService } = await import("../services/monitorService");
+    vi.mocked(monitorService.getLogDiagnostics).mockResolvedValueOnce({
+      logs: [],
+      total: 0,
+    } as never);
+    render(
+      <MemoryRouter initialEntries={["/logs"]}>
+        <LogViewerPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() =>
+      expect(
+        screen.getByText("日志诊断数据不可用（后端版本可能较旧）"),
+      ).toBeInTheDocument(),
+    );
+    expect(screen.queryByText("页面发生错误")).not.toBeInTheDocument();
+  });
+
   it("LLM 会话 Tab 支持搜索并传给 getSessions", async () => {
     const { monitorService } = await import("../services/monitorService");
     render(

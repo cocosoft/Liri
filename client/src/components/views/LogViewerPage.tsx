@@ -294,13 +294,28 @@ function LogViewerPage() {
     setDiagnosticsLoading(true);
     setDiagnosticsError(null);
     try {
-      setDiagnostics(await monitorService.getLogDiagnostics());
+      const result = await monitorService.getLogDiagnostics();
+      const valid =
+        result &&
+        typeof result === "object" &&
+        result.diagnostic &&
+        Array.isArray(result.files) &&
+        result.retention &&
+        typeof result.totalBytes === "number" &&
+        typeof result.rotatedCount === "number";
+      if (!valid) {
+        setDiagnostics(null);
+        setDiagnosticsError(t("logs.diagnosticsUnavailable"));
+        return;
+      }
+      setDiagnostics(result);
     } catch (err) {
+      setDiagnostics(null);
       setDiagnosticsError(err instanceof Error ? err.message : String(err));
     } finally {
       setDiagnosticsLoading(false);
     }
-  }, []);
+  }, [t]);
   useEffect(() => {
     if (activeTab === "logs") void loadDiagnostics();
   }, [activeTab, loadDiagnostics]);
@@ -961,7 +976,7 @@ function LogViewerPage() {
                     {diagnosticsError}
                   </span>
                 )}
-                {diagnostics && (
+                {diagnostics && diagnostics.diagnostic ? (
                   <>
                     <span
                       className={
@@ -982,26 +997,34 @@ function LogViewerPage() {
                     </span>
                     <span>
                       {t("logs.diagnosticsFiles", {
-                        count: diagnostics.files.length,
+                        count: diagnostics.files?.length ?? 0,
                       })}
                     </span>
                     <span>
                       {t("logs.diagnosticsSize", {
-                        size: formatBytes(diagnostics.totalBytes),
+                        size: formatBytes(diagnostics.totalBytes ?? 0),
                       })}
                     </span>
                     <span>
                       {t("logs.diagnosticsErrors", {
-                        count: diagnostics.diagnostic.stats.errorCount,
+                        count: diagnostics.diagnostic.stats?.errorCount ?? 0,
                       })}
                     </span>
                     <span>
                       {t("logs.diagnosticsRotated", {
-                        count: diagnostics.rotatedCount,
-                        max: diagnostics.retention.maxRotatedLogs,
+                        count: diagnostics.rotatedCount ?? 0,
+                        max: diagnostics.retention?.maxRotatedLogs ?? 0,
                       })}
                     </span>
                   </>
+                ) : (
+                  diagnostics && (
+                    <span
+                      className={isDark ? "text-yellow-400" : "text-yellow-600"}
+                    >
+                      {t("logs.diagnosticsUnavailable")}
+                    </span>
+                  )
                 )}
                 <button
                   onClick={() => void handleCleanupLogs()}

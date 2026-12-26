@@ -955,6 +955,8 @@ const enKnowledge = {
     diagnosticsHealthy: "Healthy",
     diagnosticsDegraded: "Degraded",
     diagnosticsUnhealthy: "Unhealthy",
+    diagnosticsUnavailable:
+      "Log diagnostics unavailable (backend may be outdated)",
     cleanupExpired: "Clean expired rotated logs",
     cleanupConfirm: "Delete rotated log files older than the retention period?",
     cleanupRunning: "Cleaning...",

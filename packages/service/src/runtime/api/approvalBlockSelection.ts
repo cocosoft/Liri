@@ -128,6 +128,44 @@ export interface ApprovalHostMessageLike {
  * 一直读到 pending 块，会话就永久"等待审批"。
  * 调用方据此按 id 回查后端真实状态（见 `sessionMessagesRead._attachPendingApprovalBlocks`）。
  */
+/**
+ * 2026-12-26：消息里是否存在审批相关表面（历史 inbox 块 / awaiting_approval 收尾标记）。
+ * 用于读时合成优化：会话无 pending 审批且消息无审批表面时跳过 recent 审批查询。
+ */
+export function messagesHaveApprovalSurface(
+  messages: readonly unknown[]
+): boolean {
+  for (const message of messages) {
+    if (!message || typeof message !== 'object') continue;
+    const m = message as {
+      blocks?: unknown;
+      finishReason?: unknown;
+      terminationReason?: unknown;
+      metadata?: Record<string, unknown>;
+    };
+    if (
+      m.finishReason === 'awaiting_approval' ||
+      m.terminationReason === 'awaiting_approval' ||
+      m.metadata?.finishReason === 'awaiting_approval' ||
+      m.metadata?.terminationReason === 'awaiting_approval'
+    ) {
+      return true;
+    }
+    if (Array.isArray(m.blocks)) {
+      for (const block of m.blocks) {
+        if (
+          block &&
+          typeof block === 'object' &&
+          (block as { type?: unknown }).type === 'inbox'
+        ) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
 export function collectPresentPendingInboxIds(
   messages: ReadonlyArray<ApprovalBlockMessageLike>
 ): string[] {

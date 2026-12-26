@@ -99,6 +99,7 @@ import {
   selectResolvedApprovalsLinkedToToolCalls,
   // 2026-11-24：消息里落盘态仍是 pending 的块按 id 回查真实状态（历史老卡永不刷新的缺口）
   collectPresentPendingInboxIds,
+  messagesHaveApprovalSurface,
 } from "./approvalBlockSelection";
 
 const logger = getLogger("runtime:api:CoreAPIImpl");
@@ -1063,27 +1064,28 @@ export class SessionMessagesRead {
   ): Promise<void> {
     try {
       const { inboxManager } = await import("../InboxManager");
-      // 直查 inbox_items.session_id（而非 JOIN session_inbox_map）：
-      // Web 提交的审批项无 channelSessionId 不写 map 表，getBySession 会漏掉。
-      const pendingQuery = inboxManager.list({
-        sessionId,
-        status: "pending",
-        type: "approval",
-      });
-      // P3-1（2026-11-06）：同一回合窗口内已处理/已过期的审批也要合成（带状态留痕），
-      // 否则卡片一被处理就整块消失，而消息里"请批准"的文字还在。
-      const recentQuery = inboxManager.list({
-        sessionId,
-        type: "approval",
-        limit: 50,
-      });
-      const [{ items: pendingItems }, { items: recentItems }] =
-        await Promise.all([pendingQuery, recentQuery]);
-
       const lastAssistant = messages
         .filter((m) => m.role === "assistant")
         .pop();
       if (!lastAssistant) return;
+      // 直查 inbox_items.session_id（而非 JOIN session_inbox_map）：
+      // Web 提交的审批项无 channelSessionId 不写 map 表，getBySession 会漏掉。
+      const { items: pendingItems } = await inboxManager.list({
+        sessionId,
+        status: "pending",
+        type: "approval",
+      });
+      // 2026-12-26：无 pending 且消息无审批表面 ⇒ 跳过 recent 查询（多数普通消息读取省一次 DB 扫）
+      const recentItems =
+        pendingItems.length > 0 || messagesHaveApprovalSurface(messages)
+          ? (
+              await inboxManager.list({
+                sessionId,
+                type: "approval",
+                limit: 50,
+              })
+            ).items
+          : [];
 
       // 2026-11-24（真机 `session_mwpj4amge75a67ec4f`：审批已处理/已过期，重启后仍「待审批」）：
       // 会话已**没有**待审批项，但投影里的末条助手仍带 `awaiting_approval` 收尾标记 ⇒ 前端
@@ -1154,11 +1156,18 @@ export class SessionMessagesRead {
         (i) => i.status !== "pending",
       ).length;
       // 排查 J-1.3：记录读时合成的待审批/已处理数量，确认审批卡片能注入会话消息
-      logger.info("attachPendingApprovalBlocks: 查询待审批项", {
-        sessionId,
-        pendingCount: pendingItems.length,
-        resolvedCount,
-      });
+      // 2026-12-26：普通消息读取（无待审批/无已处理卡片）不再落 info，减少日志噪音。
+      if (pendingItems.length > 0 || resolvedCount > 0) {
+        logger.info("attachPendingApprovalBlocks: 查询待审批项", {
+          sessionId,
+          pendingCount: pendingItems.length,
+          resolvedCount,
+        });
+      } else {
+        logger.debug("attachPendingApprovalBlocks: 查询待审批项（空）", {
+          sessionId,
+        });
+      }
 
       // 2026-11-24（真机 `session_mwpj4amge75a67ec4f`：审批已处理/已过期，重启后仍「待审批」）：
       // `messages.jsonl` 是追加式投影，历史卡片可能永远停留在提交时的 `pending`；而上面的

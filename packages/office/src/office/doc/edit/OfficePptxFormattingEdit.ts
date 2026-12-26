@@ -1,7 +1,7 @@
 /**
  * pptx 形状文本与外观格式（原生 OOXML，2026-12-25 六批 / 十六批扩展）：
  * - op=format_shape path=/slide[N]/shape[M]
- * - 文本：bold / italic / underline / font_size / color / font_name / alignment；
+ * - 文本：bold / italic / underline / strike / highlight_color / font_size / color / font_name / alignment；
  * - 外观：fill_color（#RGB/#RRGGBB 或 none）/ line_color（同）/ line_width（磅，需配合 line_color）/
  *   line_dash / text_anchor / text_wrap / text_direction / shape_name / alt_text /
  *   line_head_arrow / line_tail_arrow /
@@ -33,8 +33,11 @@ interface PptxShapeFormatSpec {
   bold?: boolean;
   italic?: boolean;
   underline?: boolean;
+  strike?: boolean;
   fontSizeHundredths?: number;
   color?: string;
+  highlightHex?: string;
+  highlightRemoved?: boolean;
   fontName?: string;
   alignment?: PptxAlignment;
   fillColor?: string;
@@ -254,7 +257,7 @@ function parseFormatSpec(
 ): { ok: true; spec: PptxShapeFormatSpec } | { ok: false; reason: string } {
   const spec: PptxShapeFormatSpec = {};
   let any = false;
-  for (const key of ['bold', 'italic', 'underline'] as const) {
+  for (const key of ['bold', 'italic', 'underline', 'strike'] as const) {
     const value = props[key];
     if (value === undefined) continue;
     if (typeof value !== 'boolean') {
@@ -288,6 +291,28 @@ function parseFormatSpec(
     if (!parsed.ok) return parsed;
     spec.color = parsed.value;
     any = true;
+  }
+  if (props.highlight_color !== undefined) {
+    if (typeof props.highlight_color !== 'string') {
+      return {
+        ok: false,
+        reason: 'highlight_color 必须是 #RRGGBB/#RGB 或 none 字符串',
+      };
+    }
+    if (props.highlight_color.trim().toLowerCase() === 'none') {
+      spec.highlightRemoved = true;
+      any = true;
+    } else {
+      const parsed = parseHexColor(props.highlight_color);
+      if (!parsed.ok) {
+        return {
+          ok: false,
+          reason: parsed.reason.replace('color', 'highlight_color'),
+        };
+      }
+      spec.highlightHex = parsed.value;
+      any = true;
+    }
   }
   if (props.font_name !== undefined) {
     if (typeof props.font_name !== 'string') {
@@ -605,7 +630,7 @@ function parseFormatSpec(
     return {
       ok: false,
       reason:
-        'format_shape 至少需要提供 bold / italic / underline / font_size / color / font_name / alignment / fill_color / line_color / line_width / line_dash / text_anchor / text_wrap / text_direction / shape_name / alt_text / line_head_arrow / line_tail_arrow / fill_transparency / line_transparency / x / y / width / height / rotation / flip_h / flip_v / shadow / shadow_color 之一',
+        'format_shape 至少需要提供 bold / italic / underline / strike / highlight_color / font_size / color / font_name / alignment / fill_color / line_color / line_width / line_dash / text_anchor / text_wrap / text_direction / shape_name / alt_text / line_head_arrow / line_tail_arrow / fill_transparency / line_transparency / x / y / width / height / rotation / flip_h / flip_v / shadow / shadow_color 之一',
     };
   }
   return { ok: true, spec };
@@ -679,6 +704,11 @@ function applyRunFormatting(runXml: string, spec: PptxShapeFormatSpec): string {
       ? setXmlAttr(rPrOpen, 'u', 'sng')
       : removeXmlAttr(rPrOpen, 'u');
   }
+  if (spec.strike !== undefined) {
+    rPrOpen = spec.strike
+      ? setXmlAttr(rPrOpen, 'strike', 'sng')
+      : removeXmlAttr(rPrOpen, 'strike');
+  }
   if (spec.fontSizeHundredths !== undefined) {
     rPrOpen = setXmlAttr(rPrOpen, 'sz', String(spec.fontSizeHundredths));
   }
@@ -690,6 +720,16 @@ function applyRunFormatting(runXml: string, spec: PptxShapeFormatSpec): string {
       rPrInner,
       'a:solidFill',
       `<a:solidFill><a:srgbClr val="${spec.color}"/></a:solidFill>`,
+      A_RPR_ORDER
+    );
+  }
+  if (spec.highlightRemoved) {
+    rPrInner = removeChildTags(rPrInner, 'a:highlight');
+  } else if (spec.highlightHex !== undefined) {
+    rPrInner = upsertChildInner(
+      rPrInner,
+      'a:highlight',
+      `<a:highlight><a:srgbClr val="${spec.highlightHex}"/></a:highlight>`,
       A_RPR_ORDER
     );
   }
@@ -1155,8 +1195,11 @@ export function formatPptxShape(
       spec.bold !== undefined ||
       spec.italic !== undefined ||
       spec.underline !== undefined ||
+      spec.strike !== undefined ||
       spec.fontSizeHundredths !== undefined ||
       spec.color !== undefined ||
+      spec.highlightHex !== undefined ||
+      spec.highlightRemoved === true ||
       spec.fontName !== undefined;
     const hasShapeStyle =
       spec.fillColor !== undefined ||

@@ -100,6 +100,7 @@ export const ENDPOINTS = {
     base: "/v1/cron",
     status: "/v1/cron/status",
     runs: "/v1/cron/runs",
+    ended: "/v1/cron/ended",
     history: (id: string) => `/v1/cron/${encodeURIComponent(id)}/history`,
     byId: (id: string) => `/v1/cron/${id}`,
     run: (id: string) => `/v1/cron/${id}/run`,

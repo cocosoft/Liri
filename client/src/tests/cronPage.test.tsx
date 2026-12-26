@@ -28,6 +28,7 @@ const storeState = {
   loadStatus: vi.fn(),
   toggleTask: vi.fn(),
   deleteTask: vi.fn(),
+  cleanupEnded: vi.fn().mockResolvedValue(0),
   runTaskNow: vi.fn(),
   createTask: vi.fn(),
   updateTask: vi.fn(),
@@ -251,5 +252,14 @@ describe("CronPage 冒烟", () => {
     expect(
       buttons.some((button) => (button as HTMLButtonElement).disabled),
     ).toBe(true);
+  });
+
+  it("清理已结束任务入口调用 cleanupEnded", async () => {
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
+    storeState.cleanupEnded.mockResolvedValueOnce(2);
+    render(<CronPage />);
+    fireEvent.click(screen.getByText("cron.cleanupEnded"));
+    await waitFor(() => expect(storeState.cleanupEnded).toHaveBeenCalled());
+    confirmSpy.mockRestore();
   });
 });

@@ -50,7 +50,9 @@ export type SteeringSource =
   /** 未归类（如构造期 `steeringMessages` 初始注入） */
   | "other"
   /** 工作目录变更的模型可见通知（2026-12-26，DSH working-directory 对齐） */
-  | "workspace";
+  | "workspace"
+  /** 定时任务投递（Phase 1 / Task 1-1：Cron 目标会话 follow-up） */
+  | "schedule";
 
 /**
  * 一次 LLM 请求尝试的**结局归因**（`request/end.outcome` 的单一事实源）。

@@ -30,6 +30,7 @@ const storeState = {
   deleteTask: vi.fn(),
   runTaskNow: vi.fn(),
   createTask: vi.fn(),
+  updateTask: vi.fn(),
 };
 
 vi.mock("react-i18next", () => ({
@@ -44,9 +45,6 @@ vi.mock("../components/RunningTasksCard", () => ({
 }));
 vi.mock("../components/Cron/CronExecutionHistory", () => ({
   default: () => <div data-testid="history" />,
-}));
-vi.mock("../components/Cron/CronRetryConfig", () => ({
-  default: () => <div data-testid="retry" />,
 }));
 vi.mock("../components/common/Skeleton", () => ({
   SkeletonCard: () => <div data-testid="skeleton" />,
@@ -100,6 +98,7 @@ beforeEach(() => {
   storeState.statusLoading = false;
   storeState.isLoading = false;
   storeState.createTask.mockClear();
+  storeState.updateTask.mockClear();
 });
 
 describe("CronPage 冒烟", () => {
@@ -152,6 +151,39 @@ describe("CronPage 冒烟", () => {
     expect(screen.getByText(/cron\.promptLabel/)).toBeInTheDocument();
     // 目录请求在打开弹窗后异步返回，等待其落地以避免 act 告警
     await screen.findByLabelText("cron.agentMode");
+  });
+
+  it("编辑任务：回填表单并提交 expectedUpdatedAt", async () => {
+    storeState.tasks = [
+      {
+        ...task("a", "alpha", "idle"),
+        description: "巡检",
+        prompt: "巡检",
+        scheduleMode: "cron",
+        schedule: { kind: "cron", expr: "0 8 * * *", tz: "UTC" },
+        target: { kind: "new_once" },
+        updatedAt: 12345,
+      },
+    ];
+    render(<CronPage />);
+
+    fireEvent.click(screen.getByTitle("cron.editTask"));
+    expect(await screen.findByDisplayValue("alpha")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByPlaceholderText("cron.taskNamePlaceholder"), {
+      target: { value: "beta" },
+    });
+    fireEvent.click(screen.getByText("cron.saveChanges"));
+
+    await waitFor(() =>
+      expect(storeState.updateTask).toHaveBeenCalledWith(
+        "a",
+        expect.objectContaining({
+          name: "beta",
+          expectedUpdatedAt: 12345,
+        }),
+      ),
+    );
   });
 
   it("新建弹窗可选 Agent 角色并随创建提交 agentId（P2-1）", async () => {

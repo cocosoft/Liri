@@ -14,12 +14,12 @@ import {
   isLoopShadowObserve,
   recordLoopShadow,
 } from '@openliri/infra/system/loopShadow';
-import type {
-  CronJob,
-  CronJobResult,
-  CronJobState,
-  CronSchedulerConfig,
-  CronSchedulerStatus,
+import {
+  CRON_JOB_STATE,
+  type CronJob,
+  type CronJobResult,
+  type CronSchedulerConfig,
+  type CronSchedulerStatus,
 } from './types';
 import { CronJobStore } from './CronJobStore';
 import {
@@ -138,6 +138,12 @@ export class CronScheduler implements SchedulerLifecycle {
   private deliveryQueue: DeliveryQueue | null = null;
   private runLog: CronRunLog | null = null;
   private alertService: CronAlertService | null = null;
+  /** Task 0-2：投递重试自动驱动 + 真实任务总数缓存 */
+  private retryTimer: SafeInterval | null = null;
+  private totalJobs = 0;
+  private pausedJobs = 0;
+  private completedJobs = 0;
+  private failedJobs = 0;
   /**
    * P3-1（2026-12-03）：统一 due 驱动源。
    *
@@ -175,6 +181,8 @@ export class CronScheduler implements SchedulerLifecycle {
       checkIntervalMs: config?.checkIntervalMs ?? 1000,
       maxParallelJobs: config?.maxParallelJobs ?? DEFAULT_MAX_PARALLEL_JOBS,
       jobTimeoutMs: config?.jobTimeoutMs ?? DEFAULT_JOB_TIMEOUT_MS,
+      deliveryRetryIntervalMs: config?.deliveryRetryIntervalMs ?? 5000,
+      minDeliveryIntervalMs: config?.minDeliveryIntervalMs ?? 60_000,
       enableLock: config?.enableLock ?? true,
       lockIdentity: config?.lockIdentity ?? `cron-scheduler-${process.pid}`,
       workdir: config?.workdir ?? '',
@@ -203,6 +211,23 @@ export class CronScheduler implements SchedulerLifecycle {
 
     // 追赶遗漏的作业
     await this.catchUpMissedJobs();
+    await this.refreshTotalJobs();
+
+    if (this.deliveryQueue) {
+      this.retryTimer = new SafeInterval({
+        name: 'tasks:cron:deliveryRetry',
+        unref: true,
+        run: () => {
+          void this.processDeliveries().catch((err) => {
+            handleError(err, {
+              module: 'tasks:cron:scheduler',
+              action: 'processDeliveries',
+            });
+          });
+        },
+      });
+      this.retryTimer.start(this.config.deliveryRetryIntervalMs);
+    }
 
     // NEW-BUG-7 fix: 给 catchUp 启动的作业一点时间到达 inFlightJobs.add，
     // 避免 timer 的第一个 tick 在 catchUp 作业 entry 之前就触发同一 job。
@@ -227,6 +252,8 @@ export class CronScheduler implements SchedulerLifecycle {
   stop(): void {
     this.running = false;
     this.timer.stop();
+    this.retryTimer?.stop();
+    this.retryTimer = null;
     // NEW-BUG-6 fix: 清理 inFlightJobs，避免重启时残留 ID 阻止 catchUp
     this.inFlightJobs.clear();
     if (this.lock) {
@@ -400,6 +427,7 @@ export class CronScheduler implements SchedulerLifecycle {
     try {
       const enabledJobs = await this.store.listEnabledJobs();
       let earliest: number | undefined;
+      const nowMs = Date.now();
 
       for (const job of enabledJobs) {
         // 2026-12-09（P1-2）：只有 scheduled 才产生唤醒时间。
@@ -408,7 +436,14 @@ export class CronScheduler implements SchedulerLifecycle {
         if (job.state !== 'scheduled') continue;
         if (!job.nextRunAt) continue;
         const ms = new Date(job.nextRunAt).getTime();
-        if (Number.isFinite(ms) && (earliest === undefined || ms < earliest)) {
+        // Phase 1 / Task 1-3：已到期但尚未执行的任务（容量已满/等待排队）不参与
+        // “下次唤醒时间”；否则会以过去时间反复唤醒形成 100ms 空转。
+        // 容量释放时 runJob finally 会 wake()，届时再处理排队任务。
+        if (
+          Number.isFinite(ms) &&
+          ms > nowMs &&
+          (earliest === undefined || ms < earliest)
+        ) {
           earliest = ms;
         }
       }
@@ -465,6 +500,31 @@ export class CronScheduler implements SchedulerLifecycle {
       // P3-1: 每次 tick 收尾驱动统一 due 源（selfWake / KnowledgeCompile 等）
       // 不阻塞本轮调度；监听器自身的失败由 SchedulerTick 记录。
       void this.tickSource.run();
+      void this.refreshTotalJobs();
+    }
+  }
+
+  /** Task 0-2：刷新真实任务总数（供 getStatus/状态面板展示） */
+  private async refreshTotalJobs(): Promise<void> {
+    try {
+      const jobs = await this.store.loadJobs();
+      if (Array.isArray(jobs)) {
+        this.totalJobs = jobs.length;
+        this.pausedJobs = jobs.filter(
+          (job) => job.state === CRON_JOB_STATE.paused
+        ).length;
+        this.completedJobs = jobs.filter(
+          (job) => job.state === CRON_JOB_STATE.completed
+        ).length;
+        this.failedJobs = jobs.filter(
+          (job) => job.state === CRON_JOB_STATE.failed
+        ).length;
+      }
+    } catch (err) {
+      handleError(err, {
+        module: 'tasks:cron:scheduler',
+        action: 'refreshTotalJobs',
+      });
     }
   }
 
@@ -482,7 +542,8 @@ export class CronScheduler implements SchedulerLifecycle {
   private async attemptJobRun(
     job: CronJob,
     startTime: number,
-    cronLock: { release: () => void }
+    cronLock: { release: () => void },
+    manualScheduledAt?: number
   ): Promise<{
     result: CronJobResult;
     shadowed: boolean;
@@ -530,7 +591,8 @@ export class CronScheduler implements SchedulerLifecycle {
     try {
       // P35：作业开始钩子（发出 Trigger；回调失败不阻断执行）
       const parsed = job.nextRunAt ? Date.parse(job.nextRunAt) : NaN;
-      scheduledAt = Number.isFinite(parsed) ? parsed : startTime;
+      scheduledAt =
+        manualScheduledAt ?? (Number.isFinite(parsed) ? parsed : startTime);
       try {
         await this.callbacks.onJobStart?.(job, scheduledAt);
       } catch (hookErr) {
@@ -600,6 +662,176 @@ export class CronScheduler implements SchedulerLifecycle {
     } finally {
       this.activeJobs--;
       this.inFlightJobs.delete(job.id);
+      // Phase 1 / Task 1-3：容量释放立即唤醒调度器，避免等待未来唤醒或 100ms 轮询
+      if (this.running) this.wake();
+    }
+  }
+
+  /**
+   * Phase 0 / Task 0-1：立即执行一次（手动触发），**不修改**任务状态与 nextRunAt。
+   *
+   * 暂停/已完成任务也可执行；仅记录本次运行日志与投递，不参与调度状态机推进。
+   */
+  async runJobNow(jobId: string): Promise<CronJobResult> {
+    if (this.inFlightJobs.has(jobId)) {
+      return {
+        success: false,
+        output: '',
+        finalResponse: '',
+        error: '作业正在执行中',
+        durationMs: 0,
+      };
+    }
+    if (this.activeJobs >= this.config.maxParallelJobs) {
+      return {
+        success: false,
+        output: '',
+        finalResponse: '',
+        error: '并行作业数已达上限',
+        durationMs: 0,
+      };
+    }
+    const job = await this.store.getJob(jobId);
+    if (!job) {
+      throw new Error(`作业不存在: ${jobId}`);
+    }
+    const minInterval = this.config.minDeliveryIntervalMs;
+    if (minInterval > 0 && job.lastRunAt) {
+      const lastMs = Date.parse(job.lastRunAt);
+      if (Number.isFinite(lastMs) && Date.now() - lastMs < minInterval) {
+        return {
+          success: false,
+          output: '',
+          finalResponse: '',
+          error: `投递间隔未到（最小 ${Math.ceil(minInterval / 1000)}s）`,
+          durationMs: 0,
+        };
+      }
+    }
+
+    this.activeJobs++;
+    this.inFlightJobs.add(jobId);
+    const startTime = Date.now();
+    try {
+      const { createCronLock } = await import('../CrossProcessLock');
+      const cronLock = createCronLock(job.id);
+      if (!cronLock.tryAcquire()) {
+        return {
+          success: false,
+          output: '',
+          finalResponse: '',
+          error: 'Another instance is executing this job',
+          durationMs: Date.now() - startTime,
+        };
+      }
+      const attempt = await this.attemptJobRun(
+        job,
+        startTime,
+        cronLock,
+        startTime
+      );
+      if (attempt.scheduledAt !== undefined) {
+        try {
+          await this.callbacks.onJobEnd?.(
+            job,
+            attempt.result,
+            attempt.scheduledAt
+          );
+        } catch (hookErr) {
+          logger.warn('[CronScheduler] 手动执行 onJobEnd 回调失败', {
+            jobId: job.id,
+            error: hookErr instanceof Error ? hookErr.message : String(hookErr),
+          });
+        }
+      }
+      await this.recordManualRun(
+        job,
+        attempt.result,
+        startTime,
+        attempt.shadowed
+      );
+      return attempt.result;
+    } catch (error) {
+      const result: CronJobResult = {
+        success: false,
+        output: '',
+        finalResponse: '',
+        error: error instanceof Error ? error.message : String(error),
+        durationMs: Date.now() - startTime,
+      };
+      handleError(error, {
+        module: 'tasks:cron:scheduler',
+        action: '手动执行异常',
+        context: { jobId },
+      });
+      return result;
+    } finally {
+      this.activeJobs--;
+      this.inFlightJobs.delete(jobId);
+    }
+  }
+
+  /** 手动执行收尾：只写运行记录/投递，不触碰任务状态与 nextRunAt */
+  private async recordManualRun(
+    job: CronJob,
+    result: CronJobResult,
+    startTime: number,
+    shadowed: boolean
+  ): Promise<void> {
+    try {
+      await this.store.markJobRun(
+        job.id,
+        result.success,
+        result.error,
+        undefined,
+        result.durationMs
+      );
+      let deliveryError: string | undefined;
+      if (!shadowed && this.callbacks.dispatchDelivery && !job.silent) {
+        try {
+          await this.callbacks.dispatchDelivery(job, result);
+        } catch (deliveryError_) {
+          deliveryError =
+            deliveryError_ instanceof Error
+              ? deliveryError_.message
+              : String(deliveryError_);
+          handleError(deliveryError_, {
+            module: 'tasks:cron:scheduler',
+            action: '手动执行投递失败',
+            context: { jobId: job.id },
+          });
+          if (this.deliveryQueue) {
+            await this.deliveryQueue.enqueue(job, result, deliveryError);
+          }
+        }
+      }
+      if (this.runLog) {
+        const nextRunAtMs = job.nextRunAt
+          ? new Date(job.nextRunAt).getTime()
+          : undefined;
+        await this.runLog
+          .recordRun(
+            job,
+            result,
+            startTime,
+            nextRunAtMs,
+            undefined,
+            job.sessionKey,
+            deliveryError
+          )
+          .catch((logErr) => {
+            logger.warning('[CronScheduler] 记录手动运行日志失败', {
+              jobId: job.id,
+              error: logErr instanceof Error ? logErr.message : String(logErr),
+            });
+          });
+      }
+    } catch (storeErr) {
+      handleError(storeErr, {
+        module: 'tasks:cron:scheduler',
+        action: '手动执行结果落盘失败',
+        context: { jobId: job.id },
+      });
     }
   }
 
@@ -743,7 +975,8 @@ export class CronScheduler implements SchedulerLifecycle {
             job.id,
             result.success,
             result.error,
-            deliveryError
+            deliveryError,
+            result.durationMs
           );
 
           // 将失败投递加入重试队列
@@ -872,7 +1105,13 @@ export class CronScheduler implements SchedulerLifecycle {
     const maxErrors = job.maxConsecutiveErrors ?? 10;
 
     // 持久化执行结果
-    await this.store.markJobRun(job.id, result.success, result.error);
+    await this.store.markJobRun(
+      job.id,
+      result.success,
+      result.error,
+      undefined,
+      result.durationMs
+    );
 
     if (result.success) {
       // 成功：重置连续错误计数
@@ -999,7 +1238,19 @@ export class CronScheduler implements SchedulerLifecycle {
 
       case 'interval': {
         const minutes = job.schedule.minutes || 30;
-        const next = new Date(nowMs + minutes * 60 * 1000);
+        const intervalMs = minutes * 60 * 1000;
+        const anchor = job.schedule.anchorAt;
+        if (
+          typeof anchor === 'number' &&
+          Number.isFinite(anchor) &&
+          intervalMs > 0
+        ) {
+          // Phase 1 / Task 1-2：对齐创建时锚点，不按完成时刻漂移
+          const elapsed = Math.max(0, nowMs - anchor);
+          const nextIndex = Math.floor(elapsed / intervalMs) + 1;
+          return new Date(anchor + nextIndex * intervalMs).toISOString();
+        }
+        const next = new Date(nowMs + intervalMs);
         return next.toISOString();
       }
 
@@ -1052,7 +1303,11 @@ export class CronScheduler implements SchedulerLifecycle {
       running: this.running,
       lastTickAt: this.lastTickAt > 0 ? this.lastTickAt : undefined,
       activeJobs: this.activeJobs,
-      totalJobs: 0,
+      totalJobs: this.totalJobs,
+      pausedJobs: this.pausedJobs,
+      completedJobs: this.completedJobs,
+      failedJobs: this.failedJobs,
+      nextWakeAt: this.timer.getNextWakeMs() ?? undefined,
       uptimeMs: this.startTime > 0 ? Date.now() - this.startTime : 0,
       tick: this.tickSource.getStatus(),
     };

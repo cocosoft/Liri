@@ -4,8 +4,6 @@
  */
 
 import { Tool } from '@openliri/infra/utils/toolContract/Tool';
-// C1（2026-10-09）：cron id 熵源改用 crypto
-import { randomIdSuffix } from '@openliri/infra/utils/common';
 // 2026-11-24（R00-003 下沉）：cron 归属助手在 infra（原 app 层 `tasks/cron/cronOwnership`）
 import {
   canAccessCronJob,
@@ -31,7 +29,7 @@ export class CronCreateTool {
     return {
       name: 'cron_create',
       description:
-        'Create a recurring or one-shot scheduled cron task. The task will execute at the specified schedule using the AI engine.',
+        "Create a recurring or one-shot scheduled cron task. The task will execute at the specified schedule using the AI engine. Only create or modify scheduled tasks at the user's explicit request; prior explicit user authorization for the running scheduled task remains valid.",
       /** U-03（2026-10-19）：模型可见出参结构（zod 出口契约已于 2026-09-29 删除，按实际出口写） */
       outputJsonSchema: CronCreateOutputJsonSchema,
       params: [
@@ -92,6 +90,23 @@ export class CronCreateTool {
           required: false,
         },
         {
+          name: 'timezone',
+          type: 'string',
+          description:
+            'Optional IANA timezone for cron/at schedules (e.g. "Asia/Shanghai", "UTC")',
+          required: false,
+          example: 'Asia/Shanghai',
+        },
+        {
+          name: 'target',
+          type: 'string',
+          description:
+            'Where to run: "this_session" (default in a conversation), "new_once" (create one conversation on first run and reuse), "new" (new conversation every run)',
+          required: false,
+          enum: ['this_session', 'new_once', 'new'],
+          default: 'this_session',
+        },
+        {
           name: 'description',
           type: 'string',
           description: 'Optional description for this task',
@@ -149,6 +164,17 @@ export class CronCreateTool {
         context: ToolUseContext
       ) => {
         const startTime = Date.now();
+        if ((context.subagentDepth ?? 0) > 0) {
+          return ToolUtils.createFailureResult(
+            'A delegated subagent cannot use scheduled tasks.',
+            {
+              executionTime: ToolUtils.calculateExecutionTime(startTime),
+              toolName: 'cron_create',
+              executionId: ToolUtils.generateExecutionId('cron_create'),
+              timestamp: Date.now(),
+            }
+          );
+        }
         const name = (input.name as string).trim();
         const prompt = (input.prompt as string).trim();
         const scheduleMode = (input.schedule_mode as string) || 'cron';
@@ -179,117 +205,100 @@ export class CronCreateTool {
         }
 
         try {
-          // 构建 expression
-          let expression = (input.expression as string)?.trim() || '';
-          if (scheduleMode === 'every') {
-            const v = (input.every_value as number) || 30;
-            const u = (input.every_unit as string) || 'minutes';
-            expression = `every ${v}${u === 'minutes' ? 'm' : u === 'hours' ? 'h' : 'd'}`;
-          } else if (scheduleMode === 'at') {
-            const h = (input.at_hour as string) || '14';
-            const m = (input.at_minute as string) || '00';
-            expression = `${m} ${h} * * *`;
-          }
-
-          // 解析调度
-          const { parseSchedule } = await import('@openliri/infra/chronos');
-          const { computeNextCronRun } =
-            await import('@openliri/infra/utils/cron');
-          const { CronJobStore } =
-            await import('@openliri/tasks/cron/CronJobStore');
+          const { CronService } =
+            await import('@openliri/tasks/cron/CronService');
           const { resolveDbPath } = await import('@openliri/infra/environment');
-
-          const parsed: any = parseSchedule(expression) || {
-            kind: 'cron',
-            expr: expression,
-            display: expression,
-          };
-
-          if (scheduleMode === 'every') {
-            const everyValue = (input.every_value as number) || 30;
-            parsed.kind = 'interval';
-            parsed.minutes = everyValue;
-            parsed.expr = undefined;
-          }
-
-          // 检查任务数限制（多租户 P3：按**归属**计数 —— 本地身份仍看全量，零变更）
-          const store = new CronJobStore(resolveDbPath());
-          await store.init();
-          // 2026-11-24（R00-003 下沉）：归属助手已移入 infra ⇒ 静态引用（原为动态导入 app 层）
-          const ownerKey = currentCronOwnerKey();
-          const allJobs = (await store.loadJobs()).filter((j) =>
-            canAccessCronJob(j)
-          );
-          if (allJobs.length >= MAX_JOBS) {
-            await store.close();
-            throw new AppError(
-              `Too many cron jobs (max ${MAX_JOBS}). Delete some first.`,
-              ErrorCategory.EXECUTION,
-              ErrorSeverity.HIGH,
-              '1000'
-            );
-          }
-
-          const job: any = {
-            id: `cron-${Date.now()}-${randomIdSuffix(6)}`,
-            name,
-            prompt,
-            schedule: parsed,
-            scheduleDisplay: parsed.display || expression,
-            repeat: { times: null, completed: 0 },
-            enabled: true,
-            state: 'scheduled',
-            createdAt: new Date().toISOString(),
-            silent,
-            deliver: 'origin',
-            // sessionKey 供 dispatchDelivery 通过 ChannelSessionManager 反查渠道信息
-            sessionKey: context.sessionId || undefined,
-            // origin: platform 信息（来自 ToolUseContext.options.querySource）
-            origin: context.options?.querySource
-              ? { platform: context.options.querySource }
-              : undefined,
-            // 多租户 P3：归属落在发起这次工具调用的请求身份（本地身份 ⇒ undefined）
-            ownerKey,
-          };
-
-          // 计算首次运行时间
-          const nowMs = Date.now();
-          if (parsed.kind === 'interval') {
-            const mins = parsed.minutes || 30;
-            job.nextRunAt = new Date(nowMs + mins * 60 * 1000).toISOString();
-          } else if (parsed.kind === 'cron' && parsed.expr) {
-            const next = computeNextCronRun(parsed.expr, nowMs);
-            if (next) job.nextRunAt = next;
-          }
-
-          await store.upsertJob(job);
-          await store.close();
-
-          // 唤醒全局调度器，确保新作业立即被检查
+          const service = await CronService.open(resolveDbPath());
           try {
-            const { wakeGlobalCronScheduler } =
-              await import('@openliri/tasks/cron/GlobalCronScheduler');
-            wakeGlobalCronScheduler();
-          } catch (err) {
-            handleError(err, {
-              module: 'tools:chronos',
-              action: 'wakeGlobalCronScheduler',
-            });
-          }
-
-          const humanSchedule = parsed.display || expression;
-          const executionTime = ToolUtils.calculateExecutionTime(startTime);
-
-          return ToolUtils.createSuccessResult(
-            { id: job.id, name, humanSchedule, nextRunAt: job.nextRunAt },
-            {
-              executionTime,
-              output: `Created task "${name}" (${humanSchedule}). Next run: ${job.nextRunAt ? new Date(job.nextRunAt).toLocaleString() : 'unknown'}`,
-              toolName: 'cron_create',
-              executionId: ToolUtils.generateExecutionId('cron_create'),
-              timestamp: Date.now(),
+            // 检查任务数限制（多租户 P3：按**归属**计数 —— 本地身份仍看全量，零变更）
+            const ownerKey = currentCronOwnerKey();
+            const allJobs = (await service.list()).filter((j) =>
+              canAccessCronJob(j)
+            );
+            if (allJobs.length >= MAX_JOBS) {
+              throw new AppError(
+                `Too many cron jobs (max ${MAX_JOBS}). Delete some first.`,
+                ErrorCategory.EXECUTION,
+                ErrorSeverity.HIGH,
+                '1000'
+              );
             }
-          );
+
+            const targetInput =
+              typeof input.target === 'string' && input.target.trim()
+                ? input.target.trim()
+                : 'this_session';
+            let target:
+              | { kind: 'session'; sessionId: string }
+              | { kind: 'new_once' }
+              | { kind: 'new' };
+            if (targetInput === 'this_session') {
+              if (!context.sessionId) {
+                throw new Error('target=this_session requires a sessionId');
+              }
+              target = { kind: 'session', sessionId: context.sessionId };
+            } else if (targetInput === 'new_once' || targetInput === 'new') {
+              target = { kind: targetInput };
+            } else {
+              throw new Error(`无效 target: ${targetInput}`);
+            }
+
+            const job = await service.create({
+              name,
+              prompt,
+              target,
+              scheduleMode,
+              expression:
+                scheduleMode === 'every' || scheduleMode === 'at'
+                  ? undefined
+                  : (input.expression as string | undefined),
+              everyValue: input.every_value as number | undefined,
+              everyUnit: input.every_unit as string | undefined,
+              atHour:
+                scheduleMode === 'at'
+                  ? ((input.at_hour as string | undefined) ?? '14')
+                  : undefined,
+              atMinute:
+                scheduleMode === 'at'
+                  ? ((input.at_minute as string | undefined) ?? '00')
+                  : undefined,
+              timezone: input.timezone as string | undefined,
+              enabled: true,
+              silent,
+              deliver: 'origin',
+              // sessionKey 供 dispatchDelivery 通过 ChannelSessionManager 反查渠道信息
+              sessionKey: context.sessionId || undefined,
+              // origin: platform 信息（来自 ToolUseContext.options.querySource）
+              origin: context.options?.querySource
+                ? ({
+                    platform: context.options.querySource,
+                  } as never)
+                : undefined,
+              // 多租户 P3：归属落在发起这次工具调用的请求身份（本地身份 ⇒ undefined）
+              ownerKey,
+            });
+
+            const humanSchedule = job.scheduleDisplay || job.schedule.display;
+            const executionTime = ToolUtils.calculateExecutionTime(startTime);
+
+            return ToolUtils.createSuccessResult(
+              {
+                id: job.id,
+                name: job.name,
+                humanSchedule,
+                nextRunAt: job.nextRunAt,
+              },
+              {
+                executionTime,
+                output: `Created task "${job.name}" (${humanSchedule}). Next run: ${job.nextRunAt ? new Date(job.nextRunAt).toLocaleString() : 'unknown'}`,
+                toolName: 'cron_create',
+                executionId: ToolUtils.generateExecutionId('cron_create'),
+                timestamp: Date.now(),
+              }
+            );
+          } finally {
+            await service.close();
+          }
         } catch (error) {
           const executionTime = ToolUtils.calculateExecutionTime(startTime);
           return ToolUtils.createFailureResult(

@@ -99,6 +99,7 @@ export const ENDPOINTS = {
   cron: {
     base: "/v1/cron",
     status: "/v1/cron/status",
+    runs: "/v1/cron/runs",
     byId: (id: string) => `/v1/cron/${id}`,
     run: (id: string) => `/v1/cron/${id}/run`,
   },
@@ -305,8 +306,7 @@ export const ENDPOINTS = {
       `/v1/sessions/${sessionId}/turn-outline`,
     eventsSearch: (sessionId: string) =>
       `/v1/sessions/${sessionId}/events/search`,
-    exportTranscript: (sessionId: string) =>
-      `/v1/sessions/${sessionId}/export`,
+    exportTranscript: (sessionId: string) => `/v1/sessions/${sessionId}/export`,
     resolveSessionReferences: "/v1/sessions/references/resolve",
     sessionReferenceContext: "/v1/sessions/references/context",
     sessionProjections: (sessionId: string) =>
@@ -319,25 +319,25 @@ export const ENDPOINTS = {
     unarchive: (sessionId: string) => `/v1/sessions/${sessionId}/unarchive`,
     lineage: (sessionId: string) => `/v1/sessions/${sessionId}/lineage`,
     inputQueue: (sessionId: string) => `/v1/sessions/${sessionId}/input-queue`,
-  inputQueueItem: (sessionId: string, inputId: string) =>
-    `/v1/sessions/${encodeURIComponent(sessionId)}/input-queue/${encodeURIComponent(inputId)}`,
-  inputQueueStart: (sessionId: string, inputId: string) =>
-    `/v1/sessions/${encodeURIComponent(sessionId)}/input-queue/${encodeURIComponent(inputId)}/start`,
-  inputQueueReorder: (sessionId: string) =>
-    `/v1/sessions/${encodeURIComponent(sessionId)}/input-queue/reorder`,
-  revertTurn: (sessionId: string) =>
-    `/v1/sessions/${encodeURIComponent(sessionId)}/revert-turn`,
-  searchOccurrences: (sessionId: string) =>
-    `/v1/sessions/${encodeURIComponent(sessionId)}/search/occurrences`,
-  recoveryCandidates: "/v1/sessions/recovery/candidates",
-  recoveryDecision: (sessionId: string) =>
-    `/v1/sessions/${encodeURIComponent(sessionId)}/recovery-decision`,
-  importExternalSession: "/v1/sessions/import-external",
-  importExternalCandidates: "/v1/sessions/import-external/candidates",
-  sessionTelemetry: (sessionId: string) =>
-    `/v1/sessions/${encodeURIComponent(sessionId)}/telemetry`,
-  sideChat: (sessionId: string) =>
-    `/v1/sessions/${encodeURIComponent(sessionId)}/side-chat`,
+    inputQueueItem: (sessionId: string, inputId: string) =>
+      `/v1/sessions/${encodeURIComponent(sessionId)}/input-queue/${encodeURIComponent(inputId)}`,
+    inputQueueStart: (sessionId: string, inputId: string) =>
+      `/v1/sessions/${encodeURIComponent(sessionId)}/input-queue/${encodeURIComponent(inputId)}/start`,
+    inputQueueReorder: (sessionId: string) =>
+      `/v1/sessions/${encodeURIComponent(sessionId)}/input-queue/reorder`,
+    revertTurn: (sessionId: string) =>
+      `/v1/sessions/${encodeURIComponent(sessionId)}/revert-turn`,
+    searchOccurrences: (sessionId: string) =>
+      `/v1/sessions/${encodeURIComponent(sessionId)}/search/occurrences`,
+    recoveryCandidates: "/v1/sessions/recovery/candidates",
+    recoveryDecision: (sessionId: string) =>
+      `/v1/sessions/${encodeURIComponent(sessionId)}/recovery-decision`,
+    importExternalSession: "/v1/sessions/import-external",
+    importExternalCandidates: "/v1/sessions/import-external/candidates",
+    sessionTelemetry: (sessionId: string) =>
+      `/v1/sessions/${encodeURIComponent(sessionId)}/telemetry`,
+    sideChat: (sessionId: string) =>
+      `/v1/sessions/${encodeURIComponent(sessionId)}/side-chat`,
     steerCancel: (sessionId: string, inputId: string) =>
       `/v1/sessions/${sessionId}/steer/${encodeURIComponent(inputId)}`,
     messageById: (sessionId: string, messageId: string) =>
@@ -363,13 +363,13 @@ export const ENDPOINTS = {
       `/v1/sessions/${sessionId}/checkpoints/latest`,
     steer: (sessionId: string) => `/v1/sessions/${sessionId}/steer`,
     events: (sessionId: string) => `/v1/sessions/${sessionId}/events`,
-  eventTrace: (sessionId: string, seq: number) =>
-    `/v1/sessions/${encodeURIComponent(sessionId)}/events/${seq}/trace`,
-  sessionAttachments: (sessionId: string) =>
-    `/v1/sessions/${encodeURIComponent(sessionId)}/attachments`,
-  sessionAttachment: (sessionId: string, type: string, identityKey: string) =>
-    `/v1/sessions/${encodeURIComponent(sessionId)}/attachments/${encodeURIComponent(type)}/${encodeURIComponent(identityKey)}`,
-  sessionAttachmentOwners: "/v1/sessions/attachments/owners",
+    eventTrace: (sessionId: string, seq: number) =>
+      `/v1/sessions/${encodeURIComponent(sessionId)}/events/${seq}/trace`,
+    sessionAttachments: (sessionId: string) =>
+      `/v1/sessions/${encodeURIComponent(sessionId)}/attachments`,
+    sessionAttachment: (sessionId: string, type: string, identityKey: string) =>
+      `/v1/sessions/${encodeURIComponent(sessionId)}/attachments/${encodeURIComponent(type)}/${encodeURIComponent(identityKey)}`,
+    sessionAttachmentOwners: "/v1/sessions/attachments/owners",
     stats: (sessionId: string) => `/v1/sessions/${sessionId}/stats`,
     eventsExport: (sessionId: string) =>
       `/v1/sessions/${encodeURIComponent(sessionId)}/events/export`,

@@ -6,6 +6,10 @@
  */
 
 import type { CronTask, DreamLogResponse } from "../types";
+import type {
+  CronRunLogEntry,
+  CronRunLogPage,
+} from "../api/types/cron";
 import { httpLegacy as http } from "./httpClient";
 import { ENDPOINTS } from "./endpoints";
 
@@ -26,11 +30,16 @@ export const cronService = {
     return http.get<CronSchedulerStatus>(ENDPOINTS.cron.status);
   },
 
-  create: async (task: Omit<CronTask, "id" | "status">): Promise<CronTask> => {
+  create: async (
+    task: Record<string, unknown> & Omit<Partial<CronTask>, "id" | "status">,
+  ): Promise<CronTask> => {
     return http.post<CronTask>(ENDPOINTS.cron.base, task);
   },
 
-  update: async (id: string, updates: Partial<CronTask>): Promise<CronTask> => {
+  update: async (
+    id: string,
+    updates: Record<string, unknown>,
+  ): Promise<CronTask> => {
     return http.put<CronTask>(ENDPOINTS.cron.byId(id), updates);
   },
 
@@ -44,6 +53,23 @@ export const cronService = {
 
   runNow: async (id: string): Promise<void> => {
     return http.post<void>(ENDPOINTS.cron.run(id));
+  },
+
+  getRuns: async (params?: {
+    jobId?: string;
+    limit?: number;
+    offset?: number;
+    status?: CronRunLogEntry["status"];
+  }): Promise<CronRunLogPage> => {
+    const qs = new URLSearchParams();
+    if (params?.jobId) qs.set("jobId", params.jobId);
+    if (params?.limit !== undefined) qs.set("limit", String(params.limit));
+    if (params?.offset !== undefined) qs.set("offset", String(params.offset));
+    if (params?.status) qs.set("status", params.status);
+    const query = qs.toString();
+    return http.get<CronRunLogPage>(
+      `${ENDPOINTS.cron.runs}${query ? `?${query}` : ""}`,
+    );
   },
 };
 

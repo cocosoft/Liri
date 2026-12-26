@@ -1,4 +1,12 @@
 export { CronJobStore } from './CronJobStore';
+export {
+  CronService,
+  openCronService,
+  normalizeCronSchedule,
+  computeScheduleNextRun,
+  CronValidationError,
+  CronServiceError,
+} from './CronService';
 export { CronScheduler } from './CronScheduler';
 export { DeliveryQueue } from './DeliveryQueue';
 export { CronRunLog } from './CronRunLog';
@@ -45,6 +53,7 @@ export type {
 export type {
   CronJob,
   CronSchedule,
+  CronTarget,
   CronRepeat,
   CronOrigin,
   CronJobState,

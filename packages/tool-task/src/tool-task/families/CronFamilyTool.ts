@@ -25,7 +25,8 @@ export function createCronFamilyTool(): FamilyTool {
     description:
       '定时任务统一入口（op 分派）：op="create" 新建 cron/interval/at 任务；' +
       'op="list" 列出任务；op="stop" 暂停或恢复（需 action=pause|resume）；' +
-      'op="delete" 删除任务。省略 op 时按只读的 list 处理。',
+      'op="delete" 删除任务。省略 op 时按只读的 list 处理。' +
+      " Only create or modify scheduled tasks at the user's explicit request; prior explicit user authorization for the running scheduled task remains valid.",
     discriminator: 'op',
     discriminatorDescription:
       '操作：create（新建）| list（列出）| stop（暂停/恢复）| delete（删除）',
@@ -85,6 +86,21 @@ export function createCronFamilyTool(): FamilyTool {
         type: 'string',
         description: 'op=create + schedule_mode=at：分钟（0–59）',
         required: false,
+      },
+      {
+        name: 'timezone',
+        type: 'string',
+        description: 'op=create：IANA 时区（如 Asia/Shanghai / UTC）',
+        required: false,
+      },
+      {
+        name: 'target',
+        type: 'string',
+        description:
+          'op=create：执行目标 this_session（当前会话）| new_once（首次新建并复用）| new（每次新建）',
+        required: false,
+        enum: ['this_session', 'new_once', 'new'],
+        default: 'this_session',
       },
       {
         name: 'description',

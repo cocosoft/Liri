@@ -4,23 +4,23 @@ import { z } from 'zod';
  * CronCreateTool 输入模式
  */
 export const CronCreateInputSchema = z.strictObject({
-  cron: z
-    .string()
-    .min(1)
-    .describe('标准 5 字段 cron 表达式（如 "*/5 * * * *" 表示每 5 分钟）'),
-  prompt: z.string().min(1).describe('每次触发时入队的提示词内容'),
-  recurring: z
-    .boolean()
-    .optional()
-    .describe(
-      'true 表示重复触发直到删除，false 表示触发一次后自动删除，默认为 true'
-    ),
-  durable: z
-    .boolean()
-    .optional()
-    .describe(
-      'true 表示持久化到文件并在重启后保留，false 表示仅内存驻留，默认为 false'
-    ),
+  name: z.string().min(1).describe('任务名称'),
+  prompt: z.string().min(1).describe('每次触发时交给 AI 执行的指令内容'),
+  expression: z.string().optional().describe('cron 表达式（schedule_mode=cron）'),
+  schedule_mode: z
+    .enum(['cron', 'every', 'at', 'daily', 'weekly', 'monthly'])
+    .optional(),
+  every_value: z.number().optional(),
+  every_unit: z.enum(['minutes', 'hours', 'days']).optional(),
+  at_hour: z.string().optional(),
+  at_minute: z.string().optional(),
+  timezone: z.string().optional().describe('IANA 时区（如 Asia/Shanghai）'),
+  target: z.enum(['this_session', 'new_once', 'new']).optional(),
+  time: z.string().optional().describe('引导式规则时间 HH:MM'),
+  weekdays: z.array(z.number().int().min(1).max(7)).optional(),
+  day_of_month: z.number().int().min(1).max(31).optional(),
+  description: z.string().optional(),
+  silent: z.boolean().optional(),
 });
 
 /**

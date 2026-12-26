@@ -20,11 +20,8 @@
 // SOFTWARE.
 
 import type http from 'http';
-// C1（2026-10-09）：cron id 熵源改用 crypto
-import { randomIdSuffix } from '@openliri/infra/utils/common';
 import { sendError, readRequestBody } from './handler-utils';
 
-import { handleError } from '@openliri/infra/error';
 // C1（2026-09-30 D-101，`tasks` 域 P2）：改经服务层端口
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import type { CronJobRecord } from '@openliri/service/runtime/api/taskOpsPorts';
@@ -50,7 +47,7 @@ interface CronTaskResponse {
   silent: boolean;
   lastRun: number | undefined;
   nextRun: number | undefined;
-  lastDurationMs: undefined;
+  lastDurationMs: number | undefined;
   lastStatus: unknown;
   lastError: unknown;
   consecutiveErrors: number;
@@ -59,18 +56,12 @@ interface CronTaskResponse {
   /** P2-1：按 Agent 角色执行（缺省 = 纯模型） */
   agentId?: string | undefined;
   status: 'running' | 'error' | 'idle';
+  /** Phase 2-2：编辑回填所需完整字段 */
+  schedule?: unknown;
+  target?: unknown;
+  updatedAt?: number;
+  pausedReason?: string;
 }
-
-/**
- * 调度输入 —— `parseSchedule()` 的三种形态，叠加本处理器按 `scheduleMode`
- * 覆盖后的字段（`interval` / `minutes`）。
- */
-type CronScheduleInput = {
-  kind: string;
-  expr?: string | undefined;
-  display?: string | undefined;
-  minutes?: number | undefined;
-};
 
 /** 将 CronJob 转为前端 CronTask 响应格式 */
 function jobToCronTask(job: CronJobRecord): CronTaskResponse {
@@ -89,13 +80,17 @@ function jobToCronTask(job: CronJobRecord): CronTaskResponse {
     silent: job.silent ?? false,
     lastRun: ms(job.lastRunAt),
     nextRun: ms(job.nextRunAt),
-    lastDurationMs: undefined,
+    lastDurationMs: job.lastDurationMs as number | undefined,
     lastStatus: job.lastStatus,
     lastError: job.lastError,
     consecutiveErrors: (job.consecutiveErrors as number | undefined) ?? 0,
     model: job.model,
     provider: job.provider,
     agentId: (job.agentId as string | undefined) ?? undefined,
+    schedule: schedule,
+    target: job.target,
+    updatedAt: job.updatedAt as number | undefined,
+    pausedReason: job.pausedReason as string | undefined,
     status:
       job.state === 'running'
         ? ('running' as const)
@@ -115,6 +110,40 @@ function jobToCronTask(job: CronJobRecord): CronTaskResponse {
 function respondCronNotFound(res: http.ServerResponse): void {
   res.writeHead(404, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify({ error: { message: 'Cron task not found' } }));
+}
+
+function errorCodeOf(err: unknown): string | undefined {
+  if (typeof err !== 'object' || err === null || !('code' in err)) {
+    return undefined;
+  }
+  const code = (err as { code?: unknown }).code;
+  return typeof code === 'string' ? code : undefined;
+}
+
+/** 统一错误出口：输入非法 400 / 任务不存在 404 / 调度器不可用 503；其余交 sendError */
+function sendCronError(res: http.ServerResponse, err: unknown): boolean {
+  const code = errorCodeOf(err);
+  const message = err instanceof Error ? err.message : String(err);
+  if (code === 'cron/input-invalid') {
+    res.writeHead(400, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: { message, code } }));
+    return true;
+  }
+  if (code === 'cron/not-found') {
+    respondCronNotFound(res);
+    return true;
+  }
+  if (code === 'cron/unavailable') {
+    res.writeHead(503, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: { message, code } }));
+    return true;
+  }
+  if (code === 'cron/conflict') {
+    res.writeHead(409, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: { message, code } }));
+    return true;
+  }
+  return false;
 }
 
 /**
@@ -171,87 +200,65 @@ export async function handleCreateCron(
     const cronExpr = (expression || str(rawBody.cron)).trim();
     const jobName = (name || bodyPrompt || cronExpr || 'Untitled').trim();
     const jobPrompt = (bodyPrompt || description || jobName).trim();
+    const mode = str(scheduleMode).trim();
 
-    if (!cronExpr && !jobName) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({ error: { message: 'name or expression is required' } })
-      );
-      return;
-    }
-
-    const { parseSchedule } = await import('@openliri/infra/chronos');
     const taskOps = await getCoreAPI().getTaskOpsPort();
-
-    const parsed: CronScheduleInput = parseSchedule(cronExpr) ?? {
-      kind: 'cron',
-      expr: cronExpr,
-      display: cronExpr,
-    };
-
-    // 根据 scheduleMode 覆盖调度解析
-    if (scheduleMode === 'every') {
-      parsed.kind = 'interval';
-      parsed.minutes = parseInt(String(rawBody.everyValue), 10) || 30;
-      parsed.expr = undefined;
-    } else if (scheduleMode === 'at') {
-      parsed.kind = 'cron';
-      parsed.expr = `${String(rawBody.atMinute || '00')} ${String(
-        rawBody.atHour || '14'
-      )} * * *`;
-    }
-
-    const job: CronJobRecord = {
-      id: `cron-${Date.now()}-${randomIdSuffix(6)}`,
-      name: jobName,
-      prompt: jobPrompt,
-      schedule: parsed,
-      repeat: { times: null, completed: 0 },
-      enabled: enabled !== false,
-      state: 'scheduled',
-      createdAt: new Date().toISOString(),
-      silent: typeof silent === 'boolean' ? silent : false,
-      deliver: deliver ?? 'local',
-      model: model ?? undefined,
-      provider: provider ?? undefined,
-      ...(agentId ? { agentId } : {}),
-      scheduleDisplay: parsed.display || cronExpr,
-      // 多租户 P3：归属落在创建时的请求身份（本地身份 ⇒ undefined，列保持 NULL）
-      ownerKey: currentCronOwnerKey(),
-    };
-
-    // 计算首次运行时间
-    const nowMs = Date.now();
-    if (parsed.kind === 'interval') {
-      const mins = parsed.minutes || 30;
-      job.nextRunAt = new Date(nowMs + mins * 60 * 1000).toISOString();
-    } else if (parsed.kind === 'cron' && parsed.expr) {
-      const next = await taskOps.computeNextCronRun(parsed.expr, nowMs);
-      if (next) job.nextRunAt = next;
-    }
-
-    const store = await taskOps.createCronJobStore();
-    await store.init();
-    await store.upsertJob(job);
-    await store.close();
-
-    // 唤醒全局调度器
+    const service = await taskOps.createCronService();
     try {
-      await taskOps.wakeCronScheduler();
-    } catch (err) {
-      // 调度器未启动，忽略
+      const job = (await service.create({
+        name: jobName,
+        prompt: jobPrompt,
+        scheduleMode: mode || undefined,
+        expression:
+          mode === 'every' || mode === 'at'
+            ? expression || undefined
+            : cronExpr || undefined,
+        everyValue:
+          rawBody.everyValue === undefined
+            ? undefined
+            : (rawBody.everyValue as number | string),
+        everyUnit: str(rawBody.everyUnit) || undefined,
+        atHour:
+          rawBody.atHour === undefined
+            ? mode === 'at'
+              ? '14'
+              : undefined
+            : (rawBody.atHour as string | number),
+        atMinute:
+          rawBody.atMinute === undefined
+            ? mode === 'at'
+              ? '00'
+              : undefined
+            : (rawBody.atMinute as string | number),
+        timezone:
+          (str(rawBody.timezone) || str(rawBody.tz) || undefined) ?? undefined,
+        time: rawBody.time === undefined ? undefined : (rawBody.time as string),
+        weekdays: Array.isArray(rawBody.weekdays)
+          ? (rawBody.weekdays as number[])
+          : undefined,
+        dayOfMonth:
+          rawBody.dayOfMonth === undefined
+            ? undefined
+            : (rawBody.dayOfMonth as number),
+        enabled: enabled !== false,
+        silent: typeof silent === 'boolean' ? silent : false,
+        deliver: typeof deliver === 'string' ? deliver : undefined,
+        model: typeof model === 'string' ? model : undefined,
+        provider: typeof provider === 'string' ? provider : undefined,
+        ...(agentId ? { agentId } : {}),
+        target: (rawBody.target as never) ?? undefined,
+        // 多租户 P3：归属落在创建时的请求身份（本地身份 ⇒ undefined，列保持 NULL）
+        ownerKey: currentCronOwnerKey(),
+      })) as CronJobRecord;
 
-      handleError(err, {
-        module: 'infrastructure:http:handlers:cron-handlers',
-        action: 'schedulerNotStarted',
-      });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(jobToCronTask(job)));
+      broadcastEvent?.('cron:created', { id: job.id });
+    } finally {
+      await service.close();
     }
-
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify(jobToCronTask(job)));
-
-    broadcastEvent?.('cron:created', { id: job.id });
   } catch (err) {
+    if (sendCronError(res, err)) return;
     sendError(res, err);
   }
 }
@@ -305,34 +312,58 @@ export async function handleUpdateCron(
       respondCronNotFound(res);
       return;
     }
-
-    // Apply allowed updates
-    if (updates.name !== undefined) existing.name = updates.name;
-    if (updates.description !== undefined)
-      existing.prompt = updates.description;
-    if (updates.enabled !== undefined) existing.enabled = updates.enabled;
-    if (updates.silent !== undefined) existing.silent = updates.silent;
-    if (updates.expression !== undefined && existing.schedule) {
-      existing.schedule.expr = updates.expression;
-    }
-    if (updates.lastFiredAt !== undefined) {
-      existing.lastRunAt = new Date(updates.lastFiredAt).toISOString();
-    }
-    // P2-1：agentId 可显式置空（空串 ⇒ 回退纯模型）
-    if (updates.agentId !== undefined) {
-      existing.agentId =
-        typeof updates.agentId === 'string' && updates.agentId.trim()
-          ? updates.agentId.trim()
-          : undefined;
-    }
-
-    await store.upsertJob(existing);
     await store.close();
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify(jobToCronTask(existing)));
 
-    broadcastEvent?.('cron:updated', { id: cronId });
+    const rawUpdates = updates as Record<string, unknown>;
+    const patch: Record<string, unknown> = {};
+    for (const key of [
+      'name',
+      'expression',
+      'enabled',
+      'silent',
+      'agentId',
+      'deliver',
+      'model',
+      'provider',
+      'timezone',
+      'scheduleMode',
+      'everyValue',
+      'everyUnit',
+      'atHour',
+      'atMinute',
+      'workdir',
+      'prompt',
+      'schedule',
+      'pausedReason',
+      'target',
+      'time',
+      'weekdays',
+      'dayOfMonth',
+      'expectedUpdatedAt',
+    ]) {
+      if (rawUpdates[key] !== undefined) patch[key] = rawUpdates[key];
+    }
+    if (rawUpdates.description !== undefined) {
+      patch.prompt = rawUpdates.description;
+    }
+
+    const service = await taskOps.createCronService();
+    try {
+      const updated = await service.update(cronId, patch);
+      if (!updated) {
+        respondCronNotFound(res);
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify(jobToCronTask(updated as unknown as CronJobRecord))
+      );
+      broadcastEvent?.('cron:updated', { id: cronId });
+    } finally {
+      await service.close();
+    }
   } catch (err) {
+    if (sendCronError(res, err)) return;
     sendError(res, err);
   }
 }
@@ -357,8 +388,17 @@ export async function handleDeleteCron(
       respondCronNotFound(res);
       return;
     }
-    await store.deleteJob(cronId);
     await store.close();
+    const service = await taskOps.createCronService();
+    try {
+      const deleted = await service.delete(cronId);
+      if (!deleted) {
+        respondCronNotFound(res);
+        return;
+      }
+    } finally {
+      await service.close();
+    }
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ success: true }));
 
@@ -389,19 +429,39 @@ export async function handleRunCron(
       respondCronNotFound(res);
       return;
     }
-
-    job.nextRunAt = new Date().toISOString();
-    job.state = 'scheduled';
-    await store.upsertJob(job);
     await store.close();
 
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(
-      JSON.stringify({ success: true, message: `Task ${cronId} triggered` })
-    );
-
-    broadcastEvent?.('cron:run', { id: cronId });
+    const service = await taskOps.createCronService();
+    try {
+      const result = await service.runNow(cronId);
+      const success =
+        typeof result === 'object' &&
+        result !== null &&
+        'success' in result &&
+        (result as { success?: unknown }).success !== false;
+      const error =
+        typeof result === 'object' &&
+        result !== null &&
+        'error' in result &&
+        typeof (result as { error?: unknown }).error === 'string'
+          ? (result as { error: string }).error
+          : undefined;
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          success,
+          message: success
+            ? `Task ${cronId} triggered`
+            : (error ?? 'Task failed'),
+          result,
+        })
+      );
+      broadcastEvent?.('cron:run', { id: cronId });
+    } finally {
+      await service.close();
+    }
   } catch (err) {
+    if (sendCronError(res, err)) return;
     sendError(res, err);
   }
 }

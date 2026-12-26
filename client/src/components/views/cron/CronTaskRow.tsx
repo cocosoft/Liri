@@ -14,6 +14,7 @@ interface Props {
   saving: boolean;
   onToggleSelect: () => void;
   onRunNow: () => void;
+  onEdit: () => void;
   onToggleEnabled: () => void;
   onDelete: () => void;
   onToggleExpand: () => void;
@@ -37,6 +38,7 @@ export default function CronTaskRow({
   saving,
   onToggleSelect,
   onRunNow,
+  onEdit,
   onToggleEnabled,
   onDelete,
   onToggleExpand,
@@ -113,6 +115,29 @@ export default function CronTaskRow({
         </div>
         <div className="flex items-center gap-3 shrink-0">
           <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                onEdit();
+              }}
+              disabled={saving}
+              className="p-1.5 text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-900/30 rounded disabled:opacity-40"
+              title={t("cron.editTask", "编辑")}
+            >
+              <svg
+                className="w-4 h-4"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"
+                />
+              </svg>
+            </button>
             <button
               onClick={(e) => {
                 e.stopPropagation();

@@ -38,6 +38,7 @@ import {
 import {
   logTokenSnapshot,
   applyPreSendProtection,
+  estimateToolsTokens,
   // S4/B3（2026-11-30）：截断落事件 + 状态块统一出口（外移，缩小主生成器）
   yieldContextStatus,
 } from './preSendContextProtection.js';
@@ -78,7 +79,7 @@ import type {
 } from '@modules/session/types/message.js';
 import type { ChatResponse } from '@modules/session/types/message.js';
 import type { LiriEventMap } from '@modules/session/types/eventPayloads.js';
-import type { ChatMessage } from '@modules/ai';
+import { estimateMessagesTokens, type ChatMessage } from '@modules/ai';
 import type { ChatStreamChunk } from '@modules/runtime/api/CoreAPI.js';
 
 // 大文件拆分（spec file-size-debt-partition-plan §43）：顶层纯助手外迁 `./streamMessageHelpers`；
@@ -497,8 +498,19 @@ export async function* runStreamMessage(
     }
     // 缺陷 C 修复: 推理前容量预检
     if (options?.model) {
+      // 2026-12-27（Phase 38）：显式拆分固定 overhead（system prompt + tool definitions）
+      // 与 conversation baseline，校准样本扣除 overhead，避免校准因子把工具/系统开销
+      // 吸收成乘性比例后放大上下文估算。
+      const systemMessages = apiMessages.filter((m) => m.role === 'system');
+      const conversationMessages = apiMessages.filter(
+        (m) => m.role !== 'system'
+      );
+      const overheadTokens =
+        estimateToolsTokens(toolDefinitions) +
+        estimateMessagesTokens(systemMessages as never);
+      host.unifiedTracker.setRequestOverheadTokens?.(overheadTokens);
       const preCheck = await host.unifiedTracker.checkBeforeRequest(
-        apiMessages as unknown as readonly {
+        conversationMessages as unknown as readonly {
           role?: string;
           content?: string | unknown;
         }[],

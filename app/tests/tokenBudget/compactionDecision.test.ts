@@ -108,7 +108,7 @@ describe('decideCompaction：常规分档不回归', () => {
     expect(out.decision).toBe('skip');
   });
 
-  it('消息数软信号：60 条 + ratio 40% ⇒ warn（只走便宜压缩，不升级 Tier3）', () => {
+  it('消息数软信号：60 条 + ratio 40% ⇒ skip（低水位不尝试压缩）', () => {
     const out = decide({
       rawInputTokens: 50_000,
       uncalibratedTotal: 50_000,
@@ -116,11 +116,11 @@ describe('decideCompaction：常规分档不回归', () => {
       messageCount: 60,
     });
 
-    // 2026-12-06（真机 session_mxaxhbevc6e723c708）：消息数不能单独触发 Tier3。
-    // 工具型会话消息数长期 >50，但 token 仅占窗口 30%–40% ⇒ 旧 trigger 导致压缩抖动。
-    expect(out.decision).toBe('warn');
+    // 2026-12-27：低水位消息数软信号不再触发 warn/cheap compaction，
+    // 仅保留 skip 原因，避免打开/继续会话时默认尝试压缩历史。
+    expect(out.decision).toBe('skip');
     expect(out.reason).toContain('message count');
-    expect(out.reason).toContain('no Tier3');
+    expect(out.reason).toContain('no compaction');
   });
 
   it('反抖动覆盖消息数软信号：连续压不动 ⇒ skip', () => {

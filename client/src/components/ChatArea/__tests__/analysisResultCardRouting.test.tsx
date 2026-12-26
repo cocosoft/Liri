@@ -210,6 +210,16 @@ describe("AnalysisResultCard — 嵌套分支路由", () => {
     expect(onSeek).toHaveBeenCalledWith(65);
   });
 
+  it("segment 结果可展示 mask 与得分", () => {
+    const { container } = render(
+      <AnalysisResultCard data={{ masks: ["abc"], scores: [0.8] }} />,
+    );
+    expect(container.textContent).toContain("image.segmentResult");
+    expect(container.querySelector("img")?.getAttribute("src")).toContain(
+      "data:image/png;base64,abc",
+    );
+  });
+
   it("视频逐帧结果可按时间点生成缩略图 URL", () => {
     const { container } = render(
       <VisionResultCard

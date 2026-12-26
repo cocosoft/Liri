@@ -590,6 +590,21 @@ export interface WorkspacePathVersionDto {
   truncated: boolean;
 }
 
+export interface ProjectWorktreeEntryDto {
+  path: string;
+  branch: string | null;
+  head: string | null;
+  isMain: boolean;
+  exists: boolean;
+  dirty: boolean;
+}
+
+export interface ProjectWorktreesResultDto {
+  repoPath: string;
+  isGitRepo: boolean;
+  worktrees: ProjectWorktreeEntryDto[];
+}
+
 /** Phase 4.3：应用内目录选择器 DTO */
 export interface DirectoryPickerEntryDto {
   name: string;
@@ -656,6 +671,7 @@ export interface WorkspaceOpsPort {
     parentPath: string,
     name: string
   ): Promise<{ path: string }>;
+  projectWorktrees(repoPath: string): Promise<ProjectWorktreesResultDto>;
 
   // ---- P1（5 文件 / 5 处；2026-09-30 台账 D-113）----
   /** 原 `bottleneckAnalyzer.analyze(steps)`（**单例** · 单方法 ⇒ 原子方法） */

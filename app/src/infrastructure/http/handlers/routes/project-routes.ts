@@ -29,6 +29,7 @@
 import type http from 'http';
 import type { HandlerCtx } from '../handler-utils';
 import { json } from '../handler-utils';
+import { handleListProjectWorktrees } from '../project-worktrees-handler';
 import {
   handleGetProjectBoard,
   handleGetProjectRules,
@@ -209,6 +210,14 @@ async function dispatchProjectCollectionRoutes(
     const match = url.match(/^\/v1\/projects\/(.+)\/relocate$/)!;
     if (!isSafeProjectId(match[1])) return rejectBadProjectId(res);
     await handleRelocateProject(req, res, match[1], broadcastEvent);
+    return true;
+  }
+
+  // Phase 4.5：项目工作树状态（Local/Worktree 列表）
+  if (method === 'GET' && url.match(/^\/v1\/projects\/(.+)\/worktrees$/)) {
+    const match = url.match(/^\/v1\/projects\/(.+)\/worktrees$/)!;
+    if (!isSafeProjectId(match[1])) return rejectBadProjectId(res);
+    await handleListProjectWorktrees(req, res, match[1]);
     return true;
   }
 

@@ -1,0 +1,76 @@
+/**
+ * Phase 4.5：项目工作树状态（供工作树 UI 展示 Local/Worktree、分支、脏状态）。
+ */
+import { afterAll, describe, expect, it } from 'bun:test';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { listProjectWorktrees } from '../../src/workspace/ProjectWorktrees';
+
+const roots: string[] = [];
+
+afterAll(() => {
+  for (const root of roots) {
+    try {
+      rmSync(root, { recursive: true, force: true });
+    } catch {
+      /* 清理失败不影响断言 */
+    }
+  }
+});
+
+function makeRepo(): { root: string; repo: string; linked: string } {
+  const root = mkdtempSync(join(tmpdir(), 'ws-project-wt-'));
+  roots.push(root);
+  const repo = join(root, 'repo');
+  const linked = join(root, 'linked');
+  mkdirSync(repo, { recursive: true });
+  const git = (args: string[], cwd = repo) =>
+    execFileSync('git', args, { cwd, stdio: 'ignore' });
+  git(['init', '-q']);
+  git(['config', 'user.name', 'test']);
+  git(['config', 'user.email', 'test@example.com']);
+  writeFileSync(join(repo, 'README.md'), 'init\n', 'utf-8');
+  git(['add', '.']);
+  git(['commit', '-qm', 'init']);
+  git(['worktree', 'add', '-q', '-b', 'feat-one', linked]);
+  return { root, repo, linked };
+}
+
+describe('listProjectWorktrees', () => {
+  it('列出主工作树与 linked worktree（分支/head/isMain/dirty）', async () => {
+    const { repo, linked } = makeRepo();
+    const result = await listProjectWorktrees(repo);
+    expect(result.isGitRepo).toBe(true);
+    expect(result.worktrees.length).toBe(2);
+
+    const main = result.worktrees.find((w) => w.isMain)!;
+    expect(main.isMain).toBe(true);
+    expect(main.branch).toBeTruthy();
+    expect(main.dirty).toBe(false);
+
+    const linkedEntry = result.worktrees.find((w) =>
+      w.path.endsWith('linked')
+    )!;
+    expect(linkedEntry.isMain).toBe(false);
+    expect(linkedEntry.branch).toBe('feat-one');
+    expect(linkedEntry.dirty).toBe(false);
+    expect(linkedEntry.head).toBeTruthy();
+
+    writeFileSync(join(linked, 'dirty.txt'), 'x', 'utf-8');
+    const after = await listProjectWorktrees(repo);
+    expect(after.worktrees.find((w) => w.path.endsWith('linked'))?.dirty).toBe(
+      true
+    );
+  });
+
+  it('非 git 目录 ⇒ isGitRepo=false 且空列表', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'ws-project-wt-non-'));
+    roots.push(root);
+    const result = await listProjectWorktrees(root);
+    expect(result.isGitRepo).toBe(false);
+    expect(result.worktrees).toEqual([]);
+  });
+});

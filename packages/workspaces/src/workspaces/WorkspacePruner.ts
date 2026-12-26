@@ -20,30 +20,36 @@
 // SOFTWARE.
 
 /**
- * WorkspacePruner — worktree 残留回收（G5）
+ * WorkspacePruner — worktree 残留扫描与安全回收（Phase 1.5）
  *
- * 清理崩溃/异常退出后遗留的孤儿 worktree：
- *   1. `git worktree prune` —— 清理 git 侧已失效的注册（gitdir 引用丢失）
- *   2. 扫描 `{gitRoot}/../worktrees/`，删除不在 `git worktree list` 中的孤儿目录
- *
- * 安全边界：仅删除 worktrees 目录下的子目录，且该目录未被 git 注册——绝不触碰
- * 主项目或其他用户目录。
+ * - `git worktree prune` 清理失效注册；
+ * - 未注册目录只上报/保留，不再自动 rmSync（可能含用户成果）；
+ * - 命名空间内残留工作树仅在干净时非 force 移除，带改动保留，分支默认保留。
  */
-import { exec as nodeExec } from 'child_process';
+import { execFile as nodeExecFile } from 'child_process';
 import { promisify } from 'util';
-import { existsSync, readdirSync, rmSync } from 'fs';
+import { existsSync, readdirSync } from 'fs';
 import { join } from 'path';
 import { getLogger } from '@openliri/infra/monitoring';
 
 const logger = getLogger('workspaces:pruner');
 
 /**
- * 外部命令执行（**异步**，阻塞源收敛 2026-10-04，台账 V-2）。
- *
- * 原 `execSync` 会让 `git worktree prune` / `list` 同步阻塞事件循环（`list` 在大仓可达秒级）。
- * 本函数本就是 async ⇒ 改 `promisify(exec)`，零签名变化。
+ * 外部命令执行（**异步**，阻塞源收敛 2026-10-04）。
+ * Phase 1.5：改用 execFile 数组参数（不经 shell），避免路径/分支名注入。
  */
-const execAsync = promisify(nodeExec);
+const execFileAsync = promisify(nodeExecFile);
+
+async function runGit(
+  args: string[],
+  cwd: string
+): Promise<{ stdout: string; stderr: string }> {
+  const { stdout, stderr } = await execFileAsync('git', args, {
+    cwd,
+    windowsHide: true,
+  });
+  return { stdout: String(stdout), stderr: String(stderr) };
+}
 
 /** 路径归一化（Windows 反斜杠 → 正斜杠），供 git 输出与 join 结果比较 */
 function normPath(p: string): string {
@@ -51,16 +57,17 @@ function normPath(p: string): string {
 }
 
 /**
- * 清理指定 git 仓库的孤儿 worktree
+ * 清理指定 git 仓库的失效注册，并列出**未注册目录**（Phase 1.5：不静默删除）。
+ *
  * @param gitRoot 主仓库根目录
- * @returns 被删除的孤儿 worktree 路径列表
+ * @returns 发现但未删除的未注册目录路径（等待人工确认/后续受管清理）
  */
 export async function pruneOrphanWorktrees(gitRoot: string): Promise<string[]> {
-  const pruned: string[] = [];
+  const retained: string[] = [];
 
-  // 1. git 侧清理失效注册（崩溃导致 gitdir 引用丢失的条目）
+  // 1. git 侧清理失效注册（仅移除 .git/worktrees 中的失效元数据，不动用户目录）
   try {
-    await execAsync('git worktree prune', { cwd: gitRoot });
+    await runGit(['worktree', 'prune'], gitRoot);
   } catch {
     // @ignore-catch — prune 失败不阻断目录扫描
   }
@@ -68,9 +75,10 @@ export async function pruneOrphanWorktrees(gitRoot: string): Promise<string[]> {
   // 2. 获取当前注册的 worktree 路径
   const registered = new Set<string>();
   try {
-    const { stdout: list } = await execAsync('git worktree list --porcelain', {
-      cwd: gitRoot,
-    });
+    const { stdout: list } = await runGit(
+      ['worktree', 'list', '--porcelain'],
+      gitRoot
+    );
     for (const line of list.split('\n')) {
       if (line.startsWith('worktree ')) {
         registered.add(normPath(line.slice('worktree '.length).trim()));
@@ -80,10 +88,10 @@ export async function pruneOrphanWorktrees(gitRoot: string): Promise<string[]> {
     // @ignore-catch — list 失败（非 git 仓库等）则跳过注册检查
   }
 
-  // 3. 扫描 worktrees 目录，删除未注册的孤儿目录
+  // 3. 扫描 worktrees 目录：未注册目录只上报/保留，不自动 rmSync（可能含用户成果）
   const worktreesDir = join(gitRoot, '..', 'worktrees');
   if (!existsSync(worktreesDir)) {
-    return pruned;
+    return retained;
   }
 
   try {
@@ -92,22 +100,16 @@ export async function pruneOrphanWorktrees(gitRoot: string): Promise<string[]> {
       if (!entry.isDirectory()) continue;
       const p = join(worktreesDir, entry.name);
       if (registered.has(normPath(p))) continue;
-      try {
-        rmSync(p, { recursive: true, force: true });
-        pruned.push(p);
-        logger.info('pruneOrphanWorktrees: 已删除孤儿 worktree', { path: p });
-      } catch (error) {
-        logger.warn('pruneOrphanWorktrees: 孤儿删除失败', {
-          path: p,
-          error: error instanceof Error ? error.message : String(error),
-        });
-      }
+      retained.push(p);
+      logger.warn('pruneOrphanWorktrees: 发现未注册目录，保留待确认（不自动删除）', {
+        path: p,
+      });
     }
   } catch {
     // @ignore-catch — 目录不可读则跳过
   }
 
-  return pruned;
+  return retained;
 }
 
 /**
@@ -129,7 +131,7 @@ export async function pruneWorkspaceResidue(
     }
   }
   if (pruned.length > 0) {
-    logger.warn('pruneWorkspaceResidue: 发现并清理孤儿 worktree', {
+    logger.warn('pruneWorkspaceResidue: 发现未注册工作树目录（保留待确认）', {
       count: pruned.length,
     });
   }
@@ -199,9 +201,10 @@ export async function pruneNamespaceWorktrees(
 
   let gitRoot: string;
   try {
-    const { stdout } = await execAsync('git rev-parse --show-toplevel', {
-      cwd: projectRoot,
-    });
+    const { stdout } = await runGit(
+      ['rev-parse', '--show-toplevel'],
+      projectRoot
+    );
     gitRoot = stdout.trim();
     if (!gitRoot) return removed;
   } catch {
@@ -211,9 +214,10 @@ export async function pruneNamespaceWorktrees(
 
   let porcelain: string;
   try {
-    const { stdout } = await execAsync('git worktree list --porcelain', {
-      cwd: gitRoot,
-    });
+    const { stdout } = await runGit(
+      ['worktree', 'list', '--porcelain'],
+      gitRoot
+    );
     porcelain = stdout;
   } catch {
     // @ignore-catch — list 失败则无法判定，保持原状（不误删）
@@ -226,25 +230,30 @@ export async function pruneNamespaceWorktrees(
     prefix
   );
   for (const target of targets) {
+    // Phase 1.5：只回收"干净"工作树；有未提交/未跟踪改动或状态不可读 ⇒ 保留。
     try {
-      await execAsync(`git worktree remove --force "${target.path}"`, {
-        cwd: gitRoot,
-      });
+      const status = await runGit(
+        ['status', '--porcelain'],
+        target.path
+      );
+      if (status.stdout.trim().length > 0) {
+        logger.warn('pruneNamespaceWorktrees: 工作树有改动，保留', {
+          prefix,
+          path: target.path,
+        });
+        continue;
+      }
+      await runGit(['worktree', 'remove', '--', target.path], gitRoot);
       removed.push(target.path);
     } catch (error) {
-      logger.warn('pruneNamespaceWorktrees: 移除残留 worktree 失败', {
+      logger.warn('pruneNamespaceWorktrees: 移除残留 worktree 失败（保留）', {
         prefix,
         path: target.path,
         error: error instanceof Error ? error.message : String(error),
       });
       continue;
     }
-    if (!target.branch) continue;
-    try {
-      await execAsync(`git branch -D "${target.branch}"`, { cwd: gitRoot });
-    } catch {
-      // @ignore-catch — 分支删除失败不阻断（worktree 已移除）
-    }
+    // Phase 1.5：分支默认保留（由用户/后续受管清理决定），不在此处 -D 删除。
   }
 
   if (removed.length > 0) {

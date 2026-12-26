@@ -23,25 +23,39 @@
  * Git Worktree 工作空间管理
  * 基于 git worktree 为 Agent 会话创建隔离的代码工作目录
  */
-import { exec as nodeExec } from 'child_process';
+import { execFile as nodeExecFile } from 'child_process';
 import { promisify } from 'util';
 import { join } from 'path';
-import { existsSync, mkdirSync, rmSync } from 'fs';
+import { mkdirSync } from 'fs';
 import {
   AppError,
   ErrorCategory,
   ErrorSeverity,
   handleError,
 } from '@openliri/infra/error';
+import { getLogger } from '@openliri/infra/monitoring';
 import type { WorktreeInfo } from './types';
 
+const logger = getLogger('workspaces:git');
+
 /**
- * 外部命令执行（**异步**，阻塞源收敛 2026-10-04，台账 V-2）。
+ * 外部命令执行（**异步**，阻塞源收敛 2026-10-04）。
  *
- * 原 `execSync` 让 `git worktree add/remove`、`git rev-parse` 同步阻塞事件循环
- * （worktree 操作在大仓可达秒级）。本类公开方法本就 async ⇒ 改 `promisify(exec)`。
+ * Phase 1.1：改为 `execFile('git', args[])` 数组参数（不经 shell），消除仓库路径/
+ * 分支名含 shell 元字符时的命令注入面；与 `commands/session.ts` 的安全口径一致。
  */
-const execAsync = promisify(nodeExec);
+const execFileAsync = promisify(nodeExecFile);
+
+async function runGit(
+  args: string[],
+  cwd: string
+): Promise<{ stdout: string; stderr: string }> {
+  const { stdout, stderr } = await execFileAsync('git', args, {
+    cwd,
+    windowsHide: true,
+  });
+  return { stdout: String(stdout), stderr: String(stderr) };
+}
 
 /**
  * WorkspaceGit 构造选项
@@ -105,13 +119,8 @@ export class WorkspaceGit {
       // 为 Unix 命令，在 Windows 的 execSync 环境失败，导致 worktree 创建不可用。
       mkdirSync(join(gitRoot, '..', 'worktrees'), { recursive: true });
 
-      await execAsync(`git worktree add --detach "${worktreePath}"`, {
-        cwd: gitRoot,
-      });
-
-      await execAsync(`git checkout -b "${worktreeBranch}"`, {
-        cwd: worktreePath,
-      });
+      await runGit(['worktree', 'add', '--detach', '--', worktreePath], gitRoot);
+      await runGit(['checkout', '-b', worktreeBranch], worktreePath);
 
       const worktreeInfo: WorktreeInfo = {
         worktreePath,
@@ -144,24 +153,37 @@ export class WorkspaceGit {
     }
 
     try {
-      // --force：隔离区内 execute 必然产生未提交改动（agent 写入的文件），
-      // git 默认拒绝删除含未提交改动的 worktree；force 直接丢弃并清除元数据
-      await execAsync(
-        `git worktree remove --force "${worktreeInfo.worktreePath}"`,
+      // Phase 1.1（安全止血）：有未提交/未跟踪改动时保留工作树（不 force、不 rmSync），
+      // 等待后续受管清理/快照流程处理；避免静默丢弃隔离区成果。
+      const status = await runGit(
+        ['status', '--porcelain'],
+        worktreeInfo.worktreePath
+      );
+      if (status.stdout.trim().length > 0) {
+        logger.warn('工作树存在未提交改动，保留工作树', {
+          sessionId,
+          worktreePath: worktreeInfo.worktreePath,
+        });
+        return;
+      }
+      await runGit(
+        ['worktree', 'remove', '--', worktreeInfo.worktreePath],
+        worktreeInfo.gitRoot
+      );
+      this.worktrees.delete(sessionId);
+    } catch (error) {
+      // @ignore-catch — 保留工作树与映射：清理失败不丢数据，记录错误后可重试/人工处理
+      void handleError(
+        error instanceof Error ? error : new Error(String(error)),
         {
-          cwd: worktreeInfo.gitRoot,
+          module: 'workspaces:git',
+          action: 'removeWorktree',
+          context: {
+            sessionId,
+            worktreePath: worktreeInfo.worktreePath,
+          },
         }
       );
-    } catch {
-      void handleError(new Error('removeWorktree'), {
-        module: 'workspaces:git',
-        action: 'removeWorktree',
-      });
-      if (existsSync(worktreeInfo.worktreePath)) {
-        rmSync(worktreeInfo.worktreePath, { recursive: true, force: true });
-      }
-    } finally {
-      this.worktrees.delete(sessionId);
     }
   }
 
@@ -187,9 +209,10 @@ export class WorkspaceGit {
    */
   private async getGitRoot(): Promise<string | null> {
     try {
-      const { stdout } = await execAsync('git rev-parse --show-toplevel', {
-        cwd: this.baseDir,
-      });
+      const { stdout } = await runGit(
+        ['rev-parse', '--show-toplevel'],
+        this.baseDir
+      );
       return stdout.trim();
     } catch {
       void handleError(new Error('getGitRoot'), {

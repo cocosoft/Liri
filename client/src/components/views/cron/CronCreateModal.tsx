@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import type { ScheduleMode } from "../../../types";
 import { cronTemplates } from "../../../config/cronTemplates";
 import type { AgentStrategyOption } from "../agentAdvanced/agentAdvancedSelectors";
+import { DEFAULT_TIMEZONE } from "../../../constants/locale";
 import { getRecentCronTimezones, type CronFormState } from "./cronForm";
 
 interface Props {
@@ -486,7 +487,7 @@ export default function CronCreateModal({
                   onChange={(e) =>
                     setForm((prev) => ({ ...prev, timezone: e.target.value }))
                   }
-                  placeholder="Asia/Shanghai"
+                  placeholder={DEFAULT_TIMEZONE}
                   className="w-full px-3 py-2 text-sm bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg text-gray-900 dark:text-gray-100"
                 />
                 <datalist id="cron-timezone-options">
@@ -494,7 +495,7 @@ export default function CronCreateModal({
                     new Set([
                       ...getRecentCronTimezones(),
                       "UTC",
-                      "Asia/Shanghai",
+                      DEFAULT_TIMEZONE,
                       "Asia/Tokyo",
                       "Asia/Singapore",
                       "Europe/London",

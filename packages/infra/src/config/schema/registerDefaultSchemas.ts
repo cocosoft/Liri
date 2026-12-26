@@ -87,19 +87,36 @@ function registerThemeSettings(): void {
 
   configSchema.registerItem('主题设置', {
     key: 'companion.soul',
-    description: '伙伴个性设定',
+    description: '伙伴个性设定（历史字段，读取时回退为 personality）',
     type: 'string',
     defaultValue: '',
     example: '你是一个友好的 AI 助手',
   });
 
   configSchema.registerItem('主题设置', {
-    key: 'companionMuted',
-    description: '是否静音伙伴消息',
-    type: 'boolean',
-    defaultValue: false,
-    example: true,
+    key: 'companion.personality',
+    description: '伙伴个性（缺省回退 soul）',
+    type: 'string',
+    defaultValue: '',
+    example: '好奇',
   });
+
+  configSchema.registerItem('主题设置', {
+    key: 'companion.species',
+    description: '伙伴类型（物种 id；缺省按 userId 派生）',
+    type: 'string',
+    defaultValue: '',
+    example: 'duck',
+  });
+
+  configSchema.registerItem('主题设置', {
+    key: 'companion.hatchedAt',
+    description: '伙伴孵化时间（毫秒时间戳；缺省 0）',
+    type: 'number',
+    defaultValue: 0,
+    example: 1735000000000,
+  });
+
 }
 
 function registerAiSettings(): void {

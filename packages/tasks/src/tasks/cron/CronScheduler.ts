@@ -364,85 +364,88 @@ export class CronScheduler implements SchedulerLifecycle {
    */
   private async catchUpMissedJobs(): Promise<void> {
     return getOTelTracing().withSpan('task.cron.catchup', {}, async (span) => {
-    try {
-      const enabledJobs = await this.store.listEnabledJobs();
-      if (enabledJobs.length === 0) return;
+      try {
+        const enabledJobs = await this.store.listEnabledJobs();
+        if (enabledJobs.length === 0) return;
 
-      const nowMs = Date.now();
-      const missed: { job: CronJob; shouldRun: boolean }[] = [];
+        const nowMs = Date.now();
+        const missed: { job: CronJob; shouldRun: boolean }[] = [];
 
-      for (const job of enabledJobs) {
-        // 2026-12-09（P0-2）：只追赶 `scheduled`。
-        // `paused`/`failed` 不参与执行；历史残留的 next_run_at 顺带清空，
-        // 避免拖住下次唤醒（否则定时器会以过去时间反复唤醒，形成 100ms 空转）。
-        if (job.state !== 'scheduled') {
-          if (job.nextRunAt) {
-            await this.store.updateNextRun(job.id, null);
+        for (const job of enabledJobs) {
+          // 2026-12-09（P0-2）：只追赶 `scheduled`。
+          // `paused`/`failed` 不参与执行；历史残留的 next_run_at 顺带清空，
+          // 避免拖住下次唤醒（否则定时器会以过去时间反复唤醒，形成 100ms 空转）。
+          if (job.state !== 'scheduled') {
+            if (job.nextRunAt) {
+              await this.store.updateNextRun(job.id, null);
+            }
+            continue;
           }
-          continue;
-        }
-        if (!job.nextRunAt) continue;
-        const nextRunMs = new Date(job.nextRunAt).getTime();
+          if (!job.nextRunAt) continue;
+          const nextRunMs = new Date(job.nextRunAt).getTime();
 
-        // 下一个运行时间在过去超过 60 秒时认为遗漏
-        const missedByMs = nowMs - nextRunMs;
-        if (missedByMs < 60_000) continue;
+          // 下一个运行时间在过去超过 60 秒时认为遗漏
+          const missedByMs = nowMs - nextRunMs;
+          if (missedByMs < 60_000) continue;
 
-        // 一次性作业：120s 宽限期（对标 hermes）
-        if (job.schedule.kind === 'once') {
-          if (missedByMs < 120_000) {
-            missed.push({ job, shouldRun: true });
-          } else {
-            // 超宽限期，标记完成
-            await this.store.updateJobState(job.id, 'completed');
-            this.emitCalendarStateChange(job.id, 'completed');
-            logger.info('[CronScheduler] 一次性作业已过期，标记完成', {
-              jobId: job.id,
-              name: job.name,
-            });
+          // 一次性作业：120s 宽限期（对标 hermes）
+          if (job.schedule.kind === 'once') {
+            if (missedByMs < 120_000) {
+              missed.push({ job, shouldRun: true });
+            } else {
+              // 超宽限期，标记完成
+              await this.store.updateJobState(job.id, 'completed');
+              this.emitCalendarStateChange(job.id, 'completed');
+              logger.info('[CronScheduler] 一次性作业已过期，标记完成', {
+                jobId: job.id,
+                name: job.name,
+              });
+            }
+            continue;
           }
-          continue;
+
+          missed.push({ job, shouldRun: true });
         }
 
-        missed.push({ job, shouldRun: true });
-      }
-
-      // 限制追赶数量：同时受“单次追赶上限”和“当前并发余量”约束（P1-3）
-      const capacity = Math.max(
-        0,
-        this.config.maxParallelJobs - this.activeJobs
-      );
-      const toRun: { job: CronJob; shouldRun: boolean }[] = [];
-      let normalSlots = Math.min(DEFAULT_MAX_MISSED_JOBS_PER_RESTART, capacity);
-      for (const item of missed) {
-        if (!item.shouldRun) continue;
-        if (toRun.length >= DEFAULT_MAX_MISSED_JOBS_PER_RESTART) break;
-        if (isUnboundedParallelJob(item.job)) {
+        // 限制追赶数量：同时受“单次追赶上限”和“当前并发余量”约束（P1-3）
+        const capacity = Math.max(
+          0,
+          this.config.maxParallelJobs - this.activeJobs
+        );
+        const toRun: { job: CronJob; shouldRun: boolean }[] = [];
+        let normalSlots = Math.min(
+          DEFAULT_MAX_MISSED_JOBS_PER_RESTART,
+          capacity
+        );
+        for (const item of missed) {
+          if (!item.shouldRun) continue;
+          if (toRun.length >= DEFAULT_MAX_MISSED_JOBS_PER_RESTART) break;
+          if (isUnboundedParallelJob(item.job)) {
+            toRun.push(item);
+            continue;
+          }
+          if (normalSlots <= 0) continue;
+          normalSlots -= 1;
           toRun.push(item);
-          continue;
         }
-        if (normalSlots <= 0) continue;
-        normalSlots -= 1;
-        toRun.push(item);
-      }
 
-      span?.setAttribute('task.catchup_count', toRun.length);
-      if (toRun.length > 0) {
-        logger.warning(`[CronScheduler] 追赶 ${toRun.length} 个遗漏作业`, {
-          jobIds: toRun.map((m) => m.job.id),
+        span?.setAttribute('task.catchup_count', toRun.length);
+        if (toRun.length > 0) {
+          logger.warning(`[CronScheduler] 追赶 ${toRun.length} 个遗漏作业`, {
+            jobIds: toRun.map((m) => m.job.id),
+          });
+        }
+
+        for (const { job } of toRun) {
+          // 追赶执行（异步，不等待）；异常由 launchJob 统一消费
+          this.launchJob(job);
+        }
+      } catch (err) {
+        handleError(err, {
+          module: 'tasks:cron:scheduler',
+          action: '追赶遗漏作业失败',
         });
       }
-
-      for (const { job } of toRun) {
-        // 追赶执行（异步，不等待）；异常由 launchJob 统一消费
-        this.launchJob(job);
-      }
-    } catch (err) {
-      handleError(err, {
-        module: 'tasks:cron:scheduler',
-        action: '追赶遗漏作业失败',
-      });
-    }
     });
   }
 
@@ -493,53 +496,53 @@ export class CronScheduler implements SchedulerLifecycle {
     const nowIso = new Date().toISOString();
 
     return getOTelTracing().withSpan('task.cron.tick', {}, async (span) => {
-    try {
-      const dueJobs = await this.store.getDueJobs(nowIso);
-      span?.setAttribute('task.due_count', dueJobs.length);
-      if (dueJobs.length === 0) return 0;
+      try {
+        const dueJobs = await this.store.getDueJobs(nowIso);
+        span?.setAttribute('task.due_count', dueJobs.length);
+        if (dueJobs.length === 0) return 0;
 
-      // 过滤已在飞行中的 job（防止 catchUpMissedJobs 与 tick 竞跑导致重复执行）
-      const freshJobs = dueJobs.filter((j) => !this.inFlightJobs.has(j.id));
-      if (freshJobs.length === 0) return 0;
+        // 过滤已在飞行中的 job（防止 catchUpMissedJobs 与 tick 竞跑导致重复执行）
+        const freshJobs = dueJobs.filter((j) => !this.inFlightJobs.has(j.id));
+        if (freshJobs.length === 0) return 0;
 
-      let normalSlots = Math.max(
-        0,
-        this.config.maxParallelJobs - this.activeJobs
-      );
-      const toRun: CronJob[] = [];
-      for (const job of freshJobs) {
-        if (isUnboundedParallelJob(job)) {
+        let normalSlots = Math.max(
+          0,
+          this.config.maxParallelJobs - this.activeJobs
+        );
+        const toRun: CronJob[] = [];
+        for (const job of freshJobs) {
+          if (isUnboundedParallelJob(job)) {
+            toRun.push(job);
+            continue;
+          }
+          if (normalSlots <= 0) continue;
+          normalSlots -= 1;
           toRun.push(job);
-          continue;
         }
-        if (normalSlots <= 0) continue;
-        normalSlots -= 1;
-        toRun.push(job);
+
+        logger.info('[CronScheduler] tick 到期作业', {
+          total: dueJobs.length,
+          toRun: toRun.length,
+        });
+
+        span?.setAttribute('task.launched_count', toRun.length);
+        for (const job of toRun) {
+          this.launchJob(job);
+        }
+
+        return toRun.length;
+      } catch (error) {
+        handleError(error, {
+          module: 'tasks:cron:scheduler',
+          action: 'tick 检查失败',
+        });
+        return 0;
+      } finally {
+        // P3-1: 每次 tick 收尾驱动统一 due 源（selfWake / KnowledgeCompile 等）
+        // 不阻塞本轮调度；监听器自身的失败由 SchedulerTick 记录。
+        void this.tickSource.run();
+        void this.refreshTotalJobs();
       }
-
-      logger.info('[CronScheduler] tick 到期作业', {
-        total: dueJobs.length,
-        toRun: toRun.length,
-      });
-
-      span?.setAttribute('task.launched_count', toRun.length);
-      for (const job of toRun) {
-        this.launchJob(job);
-      }
-
-      return toRun.length;
-    } catch (error) {
-      handleError(error, {
-        module: 'tasks:cron:scheduler',
-        action: 'tick 检查失败',
-      });
-      return 0;
-    } finally {
-      // P3-1: 每次 tick 收尾驱动统一 due 源（selfWake / KnowledgeCompile 等）
-      // 不阻塞本轮调度；监听器自身的失败由 SchedulerTick 记录。
-      void this.tickSource.run();
-      void this.refreshTotalJobs();
-    }
     });
   }
 

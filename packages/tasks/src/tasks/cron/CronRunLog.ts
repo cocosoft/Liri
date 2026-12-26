@@ -312,9 +312,7 @@ export class CronRunLog {
       if (opts.jobIds.length === 0) {
         return { entries: [], total: 0, offset, limit, hasMore: false };
       }
-      conditions.push(
-        `job_id IN (${opts.jobIds.map(() => '?').join(',')})`
-      );
+      conditions.push(`job_id IN (${opts.jobIds.map(() => '?').join(',')})`);
       params.push(...opts.jobIds);
     }
     if (opts.status) {

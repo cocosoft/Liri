@@ -140,7 +140,10 @@ function parseUntil(raw: string): string {
 }
 
 export function parseRRule(raw: string): ParsedRRule {
-  const text = raw.trim().replace(/^RRULE:/i, '').trim();
+  const text = raw
+    .trim()
+    .replace(/^RRULE:/i, '')
+    .trim();
   if (!text) throw new RRuleValidationError('RRULE 不能为空');
   const seen = new Set<string>();
   let freq: ParsedRRule['freq'] | undefined;
@@ -336,7 +339,9 @@ export function computeNextRruleRun(
     const month = date.getUTCMonth() + 1;
     const day = date.getUTCDate();
     const weekday = isoWeekday(year, month, day);
-    const relativeDays = Math.round((naiveMs - anchorNaive) / RRULE_DAY_DURATION);
+    const relativeDays = Math.round(
+      (naiveMs - anchorNaive) / RRULE_DAY_DURATION
+    );
     if (relativeDays < 0) continue;
     if (parsed.byMonth && !parsed.byMonth.includes(month)) continue;
 
@@ -351,7 +356,9 @@ export function computeNextRruleRun(
     } else if (parsed.freq === 'WEEKLY') {
       const weekStart = weekStartNaiveMs(naiveMs, parsed.wkst);
       const anchorWeekStart = weekStartNaiveMs(anchorNaive, parsed.wkst);
-      const weeks = Math.round((weekStart - anchorWeekStart) / (7 * RRULE_DAY_DURATION));
+      const weeks = Math.round(
+        (weekStart - anchorWeekStart) / (7 * RRULE_DAY_DURATION)
+      );
       if (weeks < 0 || weeks % parsed.interval !== 0) continue;
       const allowedWeekdays = parsed.byDay
         ? parsed.byDay.map((entry) => entry.weekday)
@@ -371,7 +378,13 @@ export function computeNextRruleRun(
       if (parsed.byDay) {
         const byDayMatches = parsed.byDay.some((entry) =>
           entry.ordinal !== undefined
-            ? matchesOrdinalByDay(year, month, day, entry.weekday, entry.ordinal)
+            ? matchesOrdinalByDay(
+                year,
+                month,
+                day,
+                entry.weekday,
+                entry.ordinal
+              )
             : weekday === entry.weekday
         );
         if (!byDayMatches) continue;

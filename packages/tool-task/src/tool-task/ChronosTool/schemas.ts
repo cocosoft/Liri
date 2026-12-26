@@ -6,7 +6,10 @@ import { z } from 'zod';
 export const CronCreateInputSchema = z.strictObject({
   name: z.string().min(1).describe('任务名称'),
   prompt: z.string().min(1).describe('每次触发时交给 AI 执行的指令内容'),
-  expression: z.string().optional().describe('cron 表达式（schedule_mode=cron）'),
+  expression: z
+    .string()
+    .optional()
+    .describe('cron 表达式（schedule_mode=cron）'),
   schedule_mode: z
     .enum(['cron', 'every', 'at', 'daily', 'weekly', 'monthly'])
     .optional(),

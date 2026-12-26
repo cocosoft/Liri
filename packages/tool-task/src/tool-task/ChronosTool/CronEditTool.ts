@@ -6,11 +6,7 @@ import { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContex
 import { ToolUtils } from '@openliri/tool-base/utils/ToolUtils';
 import { CronEditOutputJsonSchema } from './schemas';
 
-function failure(
-  message: string,
-  startTime: number,
-  error?: unknown
-) {
+function failure(message: string, startTime: number, error?: unknown) {
   return ToolUtils.createFailureResult(message, {
     executionTime: ToolUtils.calculateExecutionTime(startTime),
     errorOutput: error instanceof Error ? error.stack || '' : '',
@@ -34,7 +30,12 @@ export class CronEditTool {
           description: 'Task ID returned by cron_create or shown in cron_list',
           required: true,
         },
-        { name: 'name', type: 'string', description: 'New task name', required: false },
+        {
+          name: 'name',
+          type: 'string',
+          description: 'New task name',
+          required: false,
+        },
         {
           name: 'prompt',
           type: 'string',
@@ -59,33 +60,78 @@ export class CronEditTool {
           description: 'cron | every | at | daily | weekly | monthly',
           required: false,
         },
-        { name: 'every_value', type: 'number', description: 'Interval value for every mode', required: false },
-        { name: 'every_unit', type: 'string', description: 'minutes | hours | days', required: false },
-        { name: 'at_hour', type: 'string', description: 'Hour 0-23 for at mode', required: false },
-        { name: 'at_minute', type: 'string', description: 'Minute 0-59 for at mode', required: false },
-        { name: 'timezone', type: 'string', description: 'IANA timezone (e.g. Asia/Shanghai)', required: false },
-        { name: 'time', type: 'string', description: 'HH:MM for guided modes', required: false },
+        {
+          name: 'every_value',
+          type: 'number',
+          description: 'Interval value for every mode',
+          required: false,
+        },
+        {
+          name: 'every_unit',
+          type: 'string',
+          description: 'minutes | hours | days',
+          required: false,
+        },
+        {
+          name: 'at_hour',
+          type: 'string',
+          description: 'Hour 0-23 for at mode',
+          required: false,
+        },
+        {
+          name: 'at_minute',
+          type: 'string',
+          description: 'Minute 0-59 for at mode',
+          required: false,
+        },
+        {
+          name: 'timezone',
+          type: 'string',
+          description: 'IANA timezone (e.g. Asia/Shanghai)',
+          required: false,
+        },
+        {
+          name: 'time',
+          type: 'string',
+          description: 'HH:MM for guided modes',
+          required: false,
+        },
         {
           name: 'weekdays',
           type: 'string',
           description: 'Comma-separated ISO weekdays 1-7 for weekly mode',
           required: false,
         },
-        { name: 'day_of_month', type: 'number', description: 'Day of month 1-31', required: false },
+        {
+          name: 'day_of_month',
+          type: 'number',
+          description: 'Day of month 1-31',
+          required: false,
+        },
         {
           name: 'target',
           type: 'string',
           description: 'this_session | new_once | new | session',
           required: false,
         },
-        { name: 'target_session_id', type: 'string', description: 'Target session ID when target=session', required: false },
+        {
+          name: 'target_session_id',
+          type: 'string',
+          description: 'Target session ID when target=session',
+          required: false,
+        },
         {
           name: 'target_session',
           type: 'string',
           description: 'Alias of target_session_id',
           required: false,
         },
-        { name: 'silent', type: 'boolean', description: 'Skip completion notification', required: false },
+        {
+          name: 'silent',
+          type: 'boolean',
+          description: 'Skip completion notification',
+          required: false,
+        },
         {
           name: 'expected_updated_at',
           type: 'number',
@@ -160,7 +206,8 @@ export class CronEditTool {
             const str = (value: unknown): string | undefined =>
               typeof value === 'string' ? value : undefined;
             if (str(input.name) !== undefined) patch.name = str(input.name);
-            if (str(input.prompt) !== undefined) patch.prompt = str(input.prompt);
+            if (str(input.prompt) !== undefined)
+              patch.prompt = str(input.prompt);
             if (
               str(input.prompt) === undefined &&
               str(input.description) !== undefined
@@ -200,7 +247,8 @@ export class CronEditTool {
             if (input.day_of_month !== undefined) {
               patch.dayOfMonth = Number(input.day_of_month);
             }
-            if (input.silent !== undefined) patch.silent = Boolean(input.silent);
+            if (input.silent !== undefined)
+              patch.silent = Boolean(input.silent);
             if (input.expected_updated_at !== undefined) {
               patch.expectedUpdatedAt = input.expected_updated_at;
             }
@@ -213,7 +261,10 @@ export class CronEditTool {
                     startTime
                   );
                 }
-                patch.target = { kind: 'session', sessionId: context.sessionId };
+                patch.target = {
+                  kind: 'session',
+                  sessionId: context.sessionId,
+                };
               } else if (rawTarget === 'session') {
                 const sessionId =
                   str(input.target_session_id) ??

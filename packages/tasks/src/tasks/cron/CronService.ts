@@ -767,67 +767,67 @@ export class CronService {
 
   async create(input: CronCreateRequest): Promise<CronJob> {
     return serializeManagementWrite(async () => {
-    const name = input.name?.trim();
-    if (!name) throw new CronValidationError('name 不能为空');
-    if (
-      input.deliver !== undefined &&
-      input.deliver !== 'local' &&
-      input.deliver !== 'origin'
-    ) {
-      throw new CronValidationError(
-        `不支持的投递方式: ${input.deliver}（当前仅支持 local / origin）`
-      );
-    }
-    const nowMs = this.now();
-    const { schedule, nextRunAt } = normalizeCronSchedule(input, nowMs);
-    const enabled = input.enabled !== false;
-    const prompt = input.prompt?.trim() || name;
-    let scheduleRepeatTimes = input.repeat?.times ?? null;
-    if (schedule.kind === 'once') {
-      scheduleRepeatTimes = 1;
-    } else if (schedule.kind === 'rrule' && schedule.rrule) {
-      const parsed = parseRRule(schedule.rrule);
-      if (parsed.count !== undefined) scheduleRepeatTimes = parsed.count;
-    }
-    const repeat: CronRepeat = {
-      times: scheduleRepeatTimes,
-      completed: input.repeat?.completed ?? 0,
-    };
-    const job: CronJob = {
-      id: input.id ?? `cron-${nowMs}-${randomIdSuffix(6)}`,
-      name,
-      prompt,
-      skills: input.skills ?? [],
-      schedule,
-      scheduleDisplay: schedule.display,
-      repeat,
-      enabled,
-      state: enabled ? CRON_JOB_STATE.scheduled : CRON_JOB_STATE.paused,
-      ...(enabled
-        ? { nextRunAt }
-        : { pausedAt: nowMs, pausedReason: '创建时禁用' }),
-      createdAt: new Date(nowMs).toISOString(),
-      updatedAt: Date.now(),
-      deliver: input.deliver ?? 'local',
-      ...(input.model !== undefined ? { model: input.model } : {}),
-      ...(input.provider !== undefined ? { provider: input.provider } : {}),
-      ...(input.baseUrl !== undefined ? { baseUrl: input.baseUrl } : {}),
-      ...(input.agentId ? { agentId: input.agentId } : {}),
-      ...(input.workdir !== undefined ? { workdir: input.workdir } : {}),
-      ...(input.ownerKey !== undefined ? { ownerKey: input.ownerKey } : {}),
-      ...(input.sessionKey !== undefined
-        ? { sessionKey: input.sessionKey }
-        : {}),
-      ...(input.origin ? { origin: input.origin } : {}),
-      target: normalizeCronTarget(input.target),
-      ...(input.silent !== undefined ? { silent: input.silent } : {}),
-      ...(input.maxConsecutiveErrors !== undefined
-        ? { maxConsecutiveErrors: input.maxConsecutiveErrors }
-        : {}),
-    };
-    await this.store.upsertJob(job);
-    if (enabled) this.wake();
-    return job;
+      const name = input.name?.trim();
+      if (!name) throw new CronValidationError('name 不能为空');
+      if (
+        input.deliver !== undefined &&
+        input.deliver !== 'local' &&
+        input.deliver !== 'origin'
+      ) {
+        throw new CronValidationError(
+          `不支持的投递方式: ${input.deliver}（当前仅支持 local / origin）`
+        );
+      }
+      const nowMs = this.now();
+      const { schedule, nextRunAt } = normalizeCronSchedule(input, nowMs);
+      const enabled = input.enabled !== false;
+      const prompt = input.prompt?.trim() || name;
+      let scheduleRepeatTimes = input.repeat?.times ?? null;
+      if (schedule.kind === 'once') {
+        scheduleRepeatTimes = 1;
+      } else if (schedule.kind === 'rrule' && schedule.rrule) {
+        const parsed = parseRRule(schedule.rrule);
+        if (parsed.count !== undefined) scheduleRepeatTimes = parsed.count;
+      }
+      const repeat: CronRepeat = {
+        times: scheduleRepeatTimes,
+        completed: input.repeat?.completed ?? 0,
+      };
+      const job: CronJob = {
+        id: input.id ?? `cron-${nowMs}-${randomIdSuffix(6)}`,
+        name,
+        prompt,
+        skills: input.skills ?? [],
+        schedule,
+        scheduleDisplay: schedule.display,
+        repeat,
+        enabled,
+        state: enabled ? CRON_JOB_STATE.scheduled : CRON_JOB_STATE.paused,
+        ...(enabled
+          ? { nextRunAt }
+          : { pausedAt: nowMs, pausedReason: '创建时禁用' }),
+        createdAt: new Date(nowMs).toISOString(),
+        updatedAt: Date.now(),
+        deliver: input.deliver ?? 'local',
+        ...(input.model !== undefined ? { model: input.model } : {}),
+        ...(input.provider !== undefined ? { provider: input.provider } : {}),
+        ...(input.baseUrl !== undefined ? { baseUrl: input.baseUrl } : {}),
+        ...(input.agentId ? { agentId: input.agentId } : {}),
+        ...(input.workdir !== undefined ? { workdir: input.workdir } : {}),
+        ...(input.ownerKey !== undefined ? { ownerKey: input.ownerKey } : {}),
+        ...(input.sessionKey !== undefined
+          ? { sessionKey: input.sessionKey }
+          : {}),
+        ...(input.origin ? { origin: input.origin } : {}),
+        target: normalizeCronTarget(input.target),
+        ...(input.silent !== undefined ? { silent: input.silent } : {}),
+        ...(input.maxConsecutiveErrors !== undefined
+          ? { maxConsecutiveErrors: input.maxConsecutiveErrors }
+          : {}),
+      };
+      await this.store.upsertJob(job);
+      if (enabled) this.wake();
+      return job;
     });
   }
 
@@ -836,146 +836,145 @@ export class CronService {
     patch: CronUpdatePatch
   ): Promise<CronJob | undefined> {
     return serializeManagementWrite(async () => {
-    const existing = await this.store.getJob(id);
-    if (!existing) return undefined;
-    if (patch.expectedUpdatedAt !== undefined) {
-      const expected =
-        typeof patch.expectedUpdatedAt === 'number'
-          ? patch.expectedUpdatedAt
-          : Date.parse(patch.expectedUpdatedAt);
-      if (!Number.isFinite(expected)) {
-        throw new CronValidationError('expectedUpdatedAt 非法');
-      }
-      if (existing.updatedAt !== expected) {
-        throw new CronServiceError(
-          '任务已在其他位置被修改（版本冲突），请刷新后重试',
-          'cron/conflict'
-        );
-      }
-    }
-
-    const nowMs = this.now();
-    const updated: CronJob = { ...existing };
-    if (patch.name !== undefined) {
-      const name = patch.name.trim();
-      if (!name) throw new CronValidationError('name 不能为空');
-      updated.name = name;
-    }
-    if (patch.prompt !== undefined) {
-      updated.prompt = patch.prompt;
-    }
-    if (patch.silent !== undefined) updated.silent = patch.silent;
-    if (patch.deliver !== undefined) {
-      if (patch.deliver !== 'local' && patch.deliver !== 'origin') {
-        throw new CronValidationError(
-          `不支持的投递方式: ${patch.deliver}（当前仅支持 local / origin）`
-        );
-      }
-      updated.deliver = patch.deliver;
-    }
-    if (patch.model !== undefined) updated.model = patch.model;
-    if (patch.provider !== undefined) updated.provider = patch.provider;
-    if (patch.baseUrl !== undefined) updated.baseUrl = patch.baseUrl;
-    if (patch.agentId !== undefined) {
-      updated.agentId = patch.agentId.trim() || undefined;
-    }
-    if (patch.workdir !== undefined) updated.workdir = patch.workdir;
-    if (patch.skills !== undefined) updated.skills = patch.skills;
-    if (patch.ownerKey !== undefined) updated.ownerKey = patch.ownerKey;
-    if (patch.sessionKey !== undefined) updated.sessionKey = patch.sessionKey;
-    if (patch.origin !== undefined) updated.origin = patch.origin;
-    if (patch.target !== undefined) {
-      updated.target = normalizeCronTarget(patch.target);
-    }
-    if (patch.repeat !== undefined) {
-      updated.repeat = {
-        times: patch.repeat.times ?? updated.repeat.times,
-        completed: patch.repeat.completed ?? updated.repeat.completed,
-      };
-    }
-    if (patch.maxConsecutiveErrors !== undefined) {
-      updated.maxConsecutiveErrors = patch.maxConsecutiveErrors;
-    }
-
-    const scheduleChanged = hasSchedulePatch(patch);
-    let nextFromSchedule: string | null = null;
-    if (scheduleChanged) {
-      const req = mergeScheduleRequest(existing.schedule, patch);
-      const normalized = normalizeCronSchedule(req, nowMs);
-      updated.schedule = normalized.schedule;
-      updated.scheduleDisplay = normalized.schedule.display;
-      updated.repeat =
-        normalized.schedule.kind === 'once'
-          ? { ...updated.repeat, times: 1 }
-          : updated.repeat;
-      if (
-        normalized.schedule.kind === 'rrule' &&
-        normalized.schedule.rrule
-      ) {
-        const parsed = parseRRule(normalized.schedule.rrule);
-        if (parsed.count !== undefined) {
-          updated.repeat = { ...updated.repeat, times: parsed.count };
+      const existing = await this.store.getJob(id);
+      if (!existing) return undefined;
+      if (patch.expectedUpdatedAt !== undefined) {
+        const expected =
+          typeof patch.expectedUpdatedAt === 'number'
+            ? patch.expectedUpdatedAt
+            : Date.parse(patch.expectedUpdatedAt);
+        if (!Number.isFinite(expected)) {
+          throw new CronValidationError('expectedUpdatedAt 非法');
+        }
+        if (existing.updatedAt !== expected) {
+          throw new CronServiceError(
+            '任务已在其他位置被修改（版本冲突），请刷新后重试',
+            'cron/conflict'
+          );
         }
       }
-      nextFromSchedule = normalized.nextRunAt;
-    }
 
-    const wantPause = patch.enabled === false;
-    const wantResume = patch.enabled === true;
+      const nowMs = this.now();
+      const updated: CronJob = { ...existing };
+      if (patch.name !== undefined) {
+        const name = patch.name.trim();
+        if (!name) throw new CronValidationError('name 不能为空');
+        updated.name = name;
+      }
+      if (patch.prompt !== undefined) {
+        updated.prompt = patch.prompt;
+      }
+      if (patch.silent !== undefined) updated.silent = patch.silent;
+      if (patch.deliver !== undefined) {
+        if (patch.deliver !== 'local' && patch.deliver !== 'origin') {
+          throw new CronValidationError(
+            `不支持的投递方式: ${patch.deliver}（当前仅支持 local / origin）`
+          );
+        }
+        updated.deliver = patch.deliver;
+      }
+      if (patch.model !== undefined) updated.model = patch.model;
+      if (patch.provider !== undefined) updated.provider = patch.provider;
+      if (patch.baseUrl !== undefined) updated.baseUrl = patch.baseUrl;
+      if (patch.agentId !== undefined) {
+        updated.agentId = patch.agentId.trim() || undefined;
+      }
+      if (patch.workdir !== undefined) updated.workdir = patch.workdir;
+      if (patch.skills !== undefined) updated.skills = patch.skills;
+      if (patch.ownerKey !== undefined) updated.ownerKey = patch.ownerKey;
+      if (patch.sessionKey !== undefined) updated.sessionKey = patch.sessionKey;
+      if (patch.origin !== undefined) updated.origin = patch.origin;
+      if (patch.target !== undefined) {
+        updated.target = normalizeCronTarget(patch.target);
+      }
+      if (patch.repeat !== undefined) {
+        updated.repeat = {
+          times: patch.repeat.times ?? updated.repeat.times,
+          completed: patch.repeat.completed ?? updated.repeat.completed,
+        };
+      }
+      if (patch.maxConsecutiveErrors !== undefined) {
+        updated.maxConsecutiveErrors = patch.maxConsecutiveErrors;
+      }
 
-    if (wantPause) {
-      if (existing.state === CRON_JOB_STATE.completed) {
-        throw new CronValidationError('已完成任务不能暂停');
+      const scheduleChanged = hasSchedulePatch(patch);
+      let nextFromSchedule: string | null = null;
+      if (scheduleChanged) {
+        const req = mergeScheduleRequest(existing.schedule, patch);
+        const normalized = normalizeCronSchedule(req, nowMs);
+        updated.schedule = normalized.schedule;
+        updated.scheduleDisplay = normalized.schedule.display;
+        updated.repeat =
+          normalized.schedule.kind === 'once'
+            ? { ...updated.repeat, times: 1 }
+            : updated.repeat;
+        if (normalized.schedule.kind === 'rrule' && normalized.schedule.rrule) {
+          const parsed = parseRRule(normalized.schedule.rrule);
+          if (parsed.count !== undefined) {
+            updated.repeat = { ...updated.repeat, times: parsed.count };
+          }
+        }
+        nextFromSchedule = normalized.nextRunAt;
       }
-      validateCronTransition(existing.state, CRON_JOB_STATE.paused);
-      updated.state = CRON_JOB_STATE.paused;
-      updated.enabled = false;
-      updated.nextRunAt = undefined;
-      updated.pausedAt = nowMs;
-      updated.pausedReason =
-        patch.pausedReason ?? existing.pausedReason ?? '用户暂停';
-    } else if (wantResume) {
-      if (existing.state === CRON_JOB_STATE.completed && !scheduleChanged) {
-        throw new CronValidationError('已完成任务需修改调度规则后才能重新启用');
-      }
-      if (existing.state !== CRON_JOB_STATE.completed) {
-        validateCronTransition(existing.state, CRON_JOB_STATE.scheduled);
-      }
-      const next =
-        nextFromSchedule ?? computeScheduleNextRun(updated.schedule, nowMs);
-      if (!next) {
-        throw new CronValidationError('任务没有未来发生时点，无法恢复');
-      }
-      updated.state = CRON_JOB_STATE.scheduled;
-      updated.enabled = true;
-      updated.nextRunAt = next;
-      updated.pausedAt = undefined;
-      updated.pausedReason = undefined;
-    } else if (scheduleChanged) {
-      if (
-        existing.state === CRON_JOB_STATE.completed ||
-        existing.state === CRON_JOB_STATE.failed
-      ) {
-        if (!nextFromSchedule) {
-          throw new CronValidationError('任务没有未来发生时点');
+
+      const wantPause = patch.enabled === false;
+      const wantResume = patch.enabled === true;
+
+      if (wantPause) {
+        if (existing.state === CRON_JOB_STATE.completed) {
+          throw new CronValidationError('已完成任务不能暂停');
+        }
+        validateCronTransition(existing.state, CRON_JOB_STATE.paused);
+        updated.state = CRON_JOB_STATE.paused;
+        updated.enabled = false;
+        updated.nextRunAt = undefined;
+        updated.pausedAt = nowMs;
+        updated.pausedReason =
+          patch.pausedReason ?? existing.pausedReason ?? '用户暂停';
+      } else if (wantResume) {
+        if (existing.state === CRON_JOB_STATE.completed && !scheduleChanged) {
+          throw new CronValidationError(
+            '已完成任务需修改调度规则后才能重新启用'
+          );
+        }
+        if (existing.state !== CRON_JOB_STATE.completed) {
+          validateCronTransition(existing.state, CRON_JOB_STATE.scheduled);
+        }
+        const next =
+          nextFromSchedule ?? computeScheduleNextRun(updated.schedule, nowMs);
+        if (!next) {
+          throw new CronValidationError('任务没有未来发生时点，无法恢复');
         }
         updated.state = CRON_JOB_STATE.scheduled;
         updated.enabled = true;
-        updated.nextRunAt = nextFromSchedule;
+        updated.nextRunAt = next;
         updated.pausedAt = undefined;
         updated.pausedReason = undefined;
-      } else if (existing.state === CRON_JOB_STATE.paused) {
-        updated.enabled = false;
-        updated.nextRunAt = undefined;
-      } else if (nextFromSchedule) {
-        updated.nextRunAt = nextFromSchedule;
+      } else if (scheduleChanged) {
+        if (
+          existing.state === CRON_JOB_STATE.completed ||
+          existing.state === CRON_JOB_STATE.failed
+        ) {
+          if (!nextFromSchedule) {
+            throw new CronValidationError('任务没有未来发生时点');
+          }
+          updated.state = CRON_JOB_STATE.scheduled;
+          updated.enabled = true;
+          updated.nextRunAt = nextFromSchedule;
+          updated.pausedAt = undefined;
+          updated.pausedReason = undefined;
+        } else if (existing.state === CRON_JOB_STATE.paused) {
+          updated.enabled = false;
+          updated.nextRunAt = undefined;
+        } else if (nextFromSchedule) {
+          updated.nextRunAt = nextFromSchedule;
+        }
       }
-    }
 
-    updated.updatedAt = Date.now();
-    await this.store.upsertJob(updated);
-    this.wake();
-    return updated;
+      updated.updatedAt = Date.now();
+      await this.store.upsertJob(updated);
+      this.wake();
+      return updated;
     });
   }
 

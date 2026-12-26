@@ -198,6 +198,7 @@ export class CronRunLog {
             reject(err);
             return;
           }
+          resolve();
         }
       );
     });
@@ -292,6 +293,7 @@ export class CronRunLog {
   /** 分页查询运行日志 */
   async queryPage(opts: {
     jobId?: string;
+    jobIds?: string[];
     limit?: number;
     offset?: number;
     status?: CronRunStatus;
@@ -306,6 +308,14 @@ export class CronRunLog {
     if (opts.jobId) {
       conditions.push('job_id = ?');
       params.push(opts.jobId);
+    } else if (opts.jobIds) {
+      if (opts.jobIds.length === 0) {
+        return { entries: [], total: 0, offset, limit, hasMore: false };
+      }
+      conditions.push(
+        `job_id IN (${opts.jobIds.map(() => '?').join(',')})`
+      );
+      params.push(...opts.jobIds);
     }
     if (opts.status) {
       conditions.push('status = ?');

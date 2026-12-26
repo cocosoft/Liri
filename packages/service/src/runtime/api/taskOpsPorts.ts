@@ -129,6 +129,7 @@ export interface CronRunLogPort {
   init(): Promise<void>;
   queryPage(opts: {
     jobId?: string | undefined;
+    jobIds?: string[] | undefined;
     limit?: number | undefined;
     offset?: number | undefined;
     status?: 'ok' | 'failed' | undefined;

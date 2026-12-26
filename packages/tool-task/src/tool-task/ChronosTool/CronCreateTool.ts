@@ -209,6 +209,13 @@ export class CronCreateTool {
               { executionTime: Date.now() - startTime }
             );
           }
+          if (scanResult.advisories && scanResult.advisories.length > 0) {
+            logger.warn('cron_create: advisory prompts allowed (structured) ', {
+              advisories: scanResult.advisories
+                .map((t) => `${t.name}: ${t.match}`)
+                .join('; '),
+            });
+          }
         } catch (scanErr) {
           handleError(scanErr, {
             module: 'tools:chronos',
